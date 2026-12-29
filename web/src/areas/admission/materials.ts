@@ -5,6 +5,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError, putFile } from "../../shared/core/api";
+import { purgeDialog } from "./purge";
 import { filePick } from "../../shared/ui/file_pick";
 import { ask, busyFlag, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import { moreNote, typedMore } from "../../shared/ui/typed_more";
@@ -14,7 +15,13 @@ import { head } from "../../shell/layout";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
 import { admWide, wideNote } from "./wide";
 
-const MAX = 18 * 1024 * 1024;
+const MAX = 18 * 1024 * 1024, NAME_MAX = 200;
+/** 올릴 수 없는 까닭("" = 올림). 이름이 길면 서버가 잘라 넣지 않고 거절하므로, 파일을 다 보낸 뒤가 아니라 고를 때 알린다(틀96) */
+const refuse = (f: File): string => {
+  const n = [...f.name.normalize("NFC").trim()].length;
+  return !/\.pdf$/i.test(f.name) ? "PDF 파일만 올릴 수 있습니다." : f.size > MAX ? "파일이 18MB를 넘습니다. 용량을 줄여 주세요."
+    : n > NAME_MAX ? `파일 이름은 ${NAME_MAX}자까지입니다(지금 ${n}자). 파일 이름을 줄인 뒤 다시 고르세요.` : "";
+};
 interface Mat { id: number; school_name: string; file_name: string; file_size: number; created_at: string; by_name: string }
 /** path = 저장소에 올린 위치(등록 응답을 못 받아도 남김 — 다시 보내면 새로 올리지 않고 같은 위치로 다시 등록, 항목 128 L11) */
 //  kind = 고를 때의 자료 종류. 올리는 동안 다른 탭으로 옮겨도 이 종류로 들어가고, 이 종류 탭에만 보인다(틀111)
@@ -80,14 +87,15 @@ export function materialsMain(app: App): TemplateResult {
           @change=${(e: Event) => { M.archived = (e.target as HTMLInputElement).checked; reset(app); }}>숨긴 파일 보기</label>` : nothing}
       </div>
       ${M.err ? html`<div class="empty" role="alert">${M.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { M.err = ""; void load(app); }}>다시 시도</button></div></div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t mat-t many">
-        <thead><tr><th>파일 이름</th><th class="fit">학교</th><th class="fit">크기</th><th class="fit">올린 날</th><th class="fit">올린 사람</th><th class="fit">보기</th>${ed ? html`<th class="fit">내려받기</th>` : nothing}${wide ? html`<th class="fit">고치기</th><th class="fit">${M.archived ? "다시 보이기" : "숨기기"}</th>` : nothing}</tr></thead>
+        <thead><tr><th>파일 이름</th><th class="fit">학교</th><th class="fit">크기</th><th class="fit">올린 날</th><th class="fit">올린 사람</th><th class="fit">보기</th>${ed ? html`<th class="fit">내려받기</th>` : nothing}${wide ? html`<th class="fit">고치기</th><th class="fit">${M.archived ? "다시 보이기" : "숨기기"}</th><th class="fit">완전히 삭제</th>` : nothing}</tr></thead>
         <tbody>${list.length ? list.map((m) => html`<tr>
           <td class="l" data-wrap style="text-align:left;overflow-wrap:anywhere"><b>${m.file_name}</b></td><td class="fit">${schoolOf(m)}</td><td class="num fit">${mb(m.file_size)}</td><td class="fit">${nw(ymd(m.created_at))}</td><td class="fit">${m.by_name || "-"}</td>
           <td class="fit"><button class="lnk" style="min-height:24px" aria-label=${`${m.file_name} 보기`} @click=${() => void open(m, false)}>보기</button></td>
           ${ed ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => open(m, true)}>내려받기</button></td>` : nothing}
           ${wide ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 고치기`} @click=${() => editDialog(app, m)}>고치기</button></td>
-            <td class="fit"><button class="btn sm" ?disabled=${ARC.busy} aria-label=${`${m.file_name} ${M.archived ? "다시 보이기" : "숨기기"}`} @click=${() => archive(app, m)}>${M.archived ? "다시 보이기" : "숨기기"}</button></td>` : nothing}
-          </tr>`) : html`<tr><td colspan=${6 + (ed ? 1 : 0) + (wide ? 2 : 0)} class="empty">${all.length ? "조건에 맞는 파일이 없습니다." : admin ? "파일이 없습니다." : "파일이 없습니다. 관리 권한 선생님이 올리면 여기에 보입니다."}</td></tr>`}</tbody></table></div>`}
+            <td class="fit"><button class="btn sm" ?disabled=${ARC.busy} aria-label=${`${m.file_name} ${M.archived ? "다시 보이기" : "숨기기"}`} @click=${() => archive(app, m)}>${M.archived ? "다시 보이기" : "숨기기"}</button></td>
+            <td class="fit"><button class="btn sm bad" ?disabled=${ARC.busy} aria-label=${`${m.file_name} 완전히 삭제`} @click=${() => purge(app, m)}>완전히 삭제</button></td>` : nothing}
+          </tr>`) : html`<tr><td colspan=${6 + (ed ? 1 : 0) + (wide ? 3 : 0)} class="empty">${all.length ? "조건에 맞는 파일이 없습니다." : admin ? "파일이 없습니다." : "파일이 없습니다. 관리 권한 선생님이 올리면 여기에 보입니다."}</td></tr>`}</tbody></table></div>`}
     </div></div>
   </div>`;
 }
@@ -111,11 +119,14 @@ async function archive(app: App, m: Mat): Promise<void> {
     await load(app); // 다시 읽기까지 막는다(그 줄이 목록에서 빠지기 전에 다시 누르지 못하게)
   });
 }
+function purge(app: App, m: Mat): void {
+  purgeDialog({ file: m.file_name, words: { gone: "저장소의 파일, 이 목록의 줄(학생 링크의 입학요강 목록에서도 사라집니다)", keep: "없음" }, action: "admMatPurge", body: { id: m.id }, after: () => load(app) });
+}
 function editDialog(app: App, m: Mat): void {
   const f = { name: m.file_name, school: m.school_name, err: "", kept: false };
   const sv = { busy: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
   openDialog("파일 고치기", (close, redraw, cancel) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
-    <label class="fld"><span>파일 이름</span><input aria-label="파일 이름" maxlength="200" .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>
+    <label class="fld"><span>파일 이름</span><input aria-label="파일 이름" data-max="200" .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>학교(비우면 파일 이름에서 찾음)</span><select class="sel" aria-label="자료 학교" .value=${f.school} @change=${(e: Event) => { f.school = (e.target as HTMLSelectElement).value; }}>
       <option value="">(파일 이름에서)</option>${schoolOpts(f.school)}</select></label>
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}${moreNote(f.kept)}</div>
@@ -129,7 +140,7 @@ function editDialog(app: App, m: Mat): void {
 function uploadCard(app: App): TemplateResult {
   const pick = (fs: File[]) => {
     for (const file of fs) {
-      const bad = !/\.pdf$/i.test(file.name) ? "PDF 파일만 올릴 수 있습니다." : file.size > MAX ? "파일이 18MB를 넘습니다. 용량을 줄여 주세요." : "";
+      const bad = refuse(file);
       M.ups.push({ file, kind: M.kind, name: file.name, school: findSchool(file.name), state: bad ? "fail" : "", msg: bad });
     }
     app.redraw();
@@ -139,14 +150,15 @@ function uploadCard(app: App): TemplateResult {
     <h2 style="font-size:var(--fs-l);margin:0 0 6px">${MAT_KIND_KO[M.kind]} 올리기 <span class="note">(관리)</span></h2>
     <p class="note" style="margin:0 0 8px">PDF 를 고르면 학교를 파일 이름에서 찾아 채웁니다. 다르면 고친 뒤 올리세요. 비공개 저장소에 저장되어 W-HUB 로그인한 선생님만 봅니다.</p>
     ${filePick({ name: `${MAT_KIND_KO[M.kind]} PDF 고르기`, label: "PDF 고르기", accept: "application/pdf,.pdf", multiple: true, disabled: M.busy, hint: "18MB 까지", onFiles: pick })}
-    ${ups.length ? html`<div class="tbox" style="margin-top:8px"><table class="t"><thead><tr><th>파일</th><th>학교</th><th>상태</th><th>다시 보내기 · 빼기</th></tr></thead><tbody>
+    ${ups.length ? html`<div class="tbox" style="margin-top:8px"><table class="t"><thead><tr><th>파일</th><th>학교</th><th>상태</th><th>다시 보내기</th><th>빼기</th></tr></thead><tbody>
       ${ups.map((u, i) => html`<tr><td class="l">${u.name} <span class="note">${mb(u.file.size)}</span></td>
         <td><select class="sel" aria-label=${`${i + 1}번째 파일 학교`} style="width:auto" ?disabled=${u.state !== ""} .value=${live(u.school)}
           @change=${(e: Event) => { u.school = (e.target as HTMLSelectElement).value; }}><option value="">기타(학교 없음)</option>
           ${schoolOpts(u.school)}</select></td>
         <td>${u.state === "done" ? html`<span class="chip ok">완료</span>` : u.state === "up" ? html`<span class="chip info">올리는 중</span>`
           : u.state === "fail" ? html`<span class="chip bad" title=${u.msg}>실패</span> <span class="note">${u.msg}</span>` : html`<span class="chip">대기</span>`}</td>
-        <td>${u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 다시 보내기`} ?disabled=${M.busy} @click=${() => { u.state = ""; u.msg = ""; void upload(app); }}>다시 보내기</button> ` : nothing}${u.state === "" || u.state === "fail" ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups.splice(i, 1); app.redraw(); }}>빼기</button>` : nothing}</td></tr>`)}
+        <td class="fit">${u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 다시 보내기`} ?disabled=${M.busy} @click=${() => { u.state = ""; u.msg = ""; void upload(app); }}>다시 보내기</button>` : "-"}</td>
+        <td class="fit">${u.state === "" || u.state === "fail" ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups.splice(i, 1); app.redraw(); }}>빼기</button>` : "-"}</td></tr>`)}
     </tbody></table></div>
     <div style="margin-top:8px;display:flex;gap:8px"><button class="btn pri" ?disabled=${M.busy || !ready.length} @click=${() => upload(app)}>${ready.length}개 올리기</button>
       ${ups.some((u) => u.state === "done" || u.state === "fail") && !M.busy ? html`<button class="btn" @click=${() => { M.ups = M.ups.filter((u) => u.state === "" || u.kind !== M.kind); app.redraw(); }}>끝난 줄 빼기</button>` : nothing}</div>` : nothing}
@@ -159,6 +171,8 @@ async function upload(app: App): Promise<void> {
   for (const u of list) {
     u.state = "up"; app.redraw();
     try {
+      const no = refuse(u.file);
+      if (no) throw new Error(no); // [다시 보내기]를 눌러도 같은 까닭이면 보내지 않음
       if (!u.path) {
         const p = await api<{ path: string; url: string }>("admMatUploadUrl", { ws, kind, size: u.file.size });
         await putFile(p.url, u.file);

@@ -8,6 +8,7 @@ import { href, withQ } from "../../../shared/core/route";
 import { stuHref as oneHref } from "../../../shared/core/sturoute";
 import { stuName } from "../../../shared/ui/stuname";
 import { gradeTxt, inSchoolOf, peopleOf, personKey, personView, type QRow, qFilter, schoolTable, schoolTrend, stat, statsView } from "../../../shared/core/naesin_calc";
+import { isNamed } from "../../../shared/core/name_find";
 import { api } from "../../../shared/core/api";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
@@ -130,7 +131,7 @@ export function studentMain(app: App): TemplateResult {
   const search = (e: Event) => { const v = (e.target as HTMLInputElement).value; const q = v.trim();
     if (!q) return;
     // 목록에서 고른 줄이면 그 학생, 이름만 적었으면 같은 이름이 한 명일 때 바로 연다(모의고사 이름 검색과 같게 — 전에는 아무 일도 없었음, 찾기 시험 A09)
-    const hit = people.find((x) => q.startsWith(x.name + " · " + x.school)), same = hit ? [hit] : people.filter((x) => x.name === q);
+    const hit = people.find((x) => q.startsWith(x.name + " · " + x.school)), full = hit ? [hit] : people.filter((x) => x.name === q), same = full.length ? full : people.filter((x) => isNamed(q, x.who)); // 새 꼴 '이름 (2)' · 옛 꼴 '이름2' · 이름만
     if (same.length === 1) go(same[0].key);
     else toast(same.length ? `${q} 학생이 ${same.length}명입니다. 이름을 적으면 나오는 목록에서 학교까지 보고 골라 주세요.` : `${q} 학생이 이 센터의 ${N.subject} 기록에 없습니다.`);
   };

@@ -79,11 +79,11 @@ async function limitOf(s: Store, b: { id: string; maxBytes: number; mime: string
  *  서버가 PDF 로 보지 않는 파일은 올려도 진단할 수 없으므로 같은 기준으로 거른다 */
 export const isPdf = (b: Uint8Array) => new TextDecoder().decode(b.subarray(0, 1024)).indexOf("%PDF-") >= 0;
 
-/** 짝 만들기: 원본 줄(옛 위치) + W-HUB 줄(legacy_key → 새 위치). W-HUB 에 줄이 없는 것(확인 필요 학생 등)은 짝이 없다 */
+/** 짝 만들기: 원본 줄(옛 위치) + W-HUB 줄(legacy_key → 새 위치). W-HUB 에 줄이 없는 것(확인 필요 학생 등)은 짝이 없다. W-HUB 에서 완전히 삭제한 파일의 남은 줄('purged/<번호>')도 짝이 아니다 — 다시 올리면 삭제한 PDF 가 되살아난다 */
 export async function pairsOf(sql: postgres.Sql | postgres.TransactionSql, data: ExtractResult, rules = FILE_JOBS.record.rules): Promise<Pair[]> {
   const rows = data.rows as Record<string, unknown>[], out: Pair[] = [];
   for (const u of rules) {
-    const w = new Map((await sql.unsafe(`select legacy_key, storage_bucket, storage_path from admission.${u.table} where legacy_key like $1 and storage_path is not null`, [u.ref + "%"]))
+    const w = new Map((await sql.unsafe(`select legacy_key, storage_bucket, storage_path from admission.${u.table} where legacy_key like $1 and storage_path is not null and storage_path not like 'purged/%'`, [u.ref + "%"]))
       .map((r) => [r.legacy_key as string, [r.storage_bucket, r.storage_path] as [string, string]]));
     for (const r of rows) {
       const path = r[u.pathKey] as string | null;

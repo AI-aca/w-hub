@@ -9,10 +9,10 @@ import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
 import { soleCenter } from "../../shared/ui/table";
 import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
-import { D, L, label, type Reg, sch } from "./state";
+import { D, L, label, type Reg, regSaved, sch, shownIn } from "./state";
 import { stuDrop } from "../../shell/stuslot";
 
-interface HRow { track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_name: string; school_year: number; track_status: string; student_status: string; ver: number; hidden_at: string }
+interface HRow { track_id: number; student_id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string; school_year: number; track_status: string; student_status: string; ver: number; hidden_at: string }
 const H = { ws: "", rows: null as HRow[] | null, err: "", busy: 0, seq: 0, loading: false };
 /** 생기부 설정을 새로 열 때마다 다시 읽게(다른 화면에서 숨긴 학생이 바로 보이게) — settings.ts 가 갈래를 바꿀 때 부름 */
 export function hiddenReset(): void { Object.assign(H, { rows: null, err: "", busy: 0, loading: false }); H.seq++; }
@@ -58,7 +58,7 @@ export function hiddenStudentsCard(app: App): TemplateResult {
       : !H.rows.length ? html`<p class="note" role="status" style="margin:0">숨긴 학생이 없습니다.</p>`
       : html`<div class="tbox"><table class="t" aria-label="숨긴 학생 목록">
         <thead><tr><th>학생</th>${soleCenter() ? nothing : html`<th>센터</th>`}<th>학교</th><th>입시 학년도</th><th>숨긴 때</th><th>다시 보이기</th></tr></thead><tbody>
-        ${H.rows.map((r) => html`<tr><td class="l"><b>${label(r)}</b>${st(r)}</td>${soleCenter() ? nothing : html`<td>${cn(r.center_id)}</td>`}<td>${sch(r.school_name)}</td><td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
+        ${H.rows.map((r) => html`<tr><td class="l"><b>${shownIn(r, { school: r.school_name, center: soleCenter() ? undefined : cn(r.center_id) })}</b>${st(r)}</td>${soleCenter() ? nothing : html`<td>${cn(r.center_id)}</td>`}<td>${sch(r.school_name)}</td><td>${r.school_year}</td><td>${dtcell(r.hidden_at)}</td>
           <td><button class="btn sm" ?disabled=${!!H.busy} aria-label=${`${label(r)} 다시 보이기`} @click=${() => void show(app, r)}>${H.busy === r.track_id ? "바꾸는 중…" : "다시 보이기"}</button></td></tr>`)}
       </tbody></table></div>`}
   </div></div>`;
@@ -82,7 +82,7 @@ async function toggle(app: App, sid: string, act: Reg[], hide: boolean): Promise
   HB.busy = true; app.redraw();
   try {
     const r = await api<{ hidden: boolean; tracks: { track_id: number; ver: number }[] }>("admRecordListHide", { hidden: hide, tracks: send.map((x) => ({ track_id: x.id, ver: x.ver ?? 0 })) });
-    if (D.id === sid) for (const t of r.tracks) { const g = act.find((x) => x.id === t.track_id); if (g) Object.assign(g, { ver: t.ver, diag_hidden: r.hidden }); }
+    regSaved(app, sid, r.tracks.map((t) => ({ id: t.track_id, ver: t.ver, diag_hidden: r.hidden })));
     L.data = null; hiddenReset(); // 생기부 목록·숨긴 학생 표를 다음에 열 때 새로 읽게
     if (hide) stuDrop(sid, ["record"]); // 생기부 목록에서 열었으면 왼쪽 명단에서도 바로 뺀다(셋째 찾기 시험 A27 — 다시 보이기는 목록을 다시 열 때 들어옴)
     toast(hide ? `${who} 학생을 생기부 목록에서 숨겼습니다.` : `${who} 학생을 생기부 목록에 다시 보이게 했습니다.`, "ok");

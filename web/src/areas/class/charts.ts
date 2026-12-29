@@ -44,7 +44,7 @@ function runs(pts: Pt[], rounds: number[]): Pt[][] {
 
 function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[], hiFrom?: number, rn?: (m: number) => string, gap: { round: number; t: string }[] = []): TemplateResult {
   const RN = rn ?? ((m: number) => `${m}회`);
-  if (!rounds.length) return html`<div class="empty">${EV} 기록이 없습니다. 같은 회차에 수학·과학 원점수와 만점이 있어야 종합이 나옵니다(본 과목만 더함).</div>`;
+  if (!rounds.length) return html`<div class="empty">${EV} 기록이 없습니다. 같은 회차에 수학·과학 원점수와 만점이 있어야 종합이 나옵니다(안 본 과목은 0점으로 셈).</div>`;
   const W = 560, H = 240, pl = 40, pr = 84, pt = 18, pb = 30;
   const vals = [...me.map((t) => t.v), ...av.map((t) => t.v), ...cut.map((t) => t.v)];
   const lo = Math.max(0, Math.floor((Math.min(...vals) - 10) / 20) * 20), hi = Math.min(200, Math.ceil((Math.max(...vals) + 10) / 20) * 20);

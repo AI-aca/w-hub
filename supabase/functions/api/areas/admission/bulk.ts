@@ -14,6 +14,7 @@ import { AREA, centerIds, onlyWeizAdm, recordOf } from "../../lib/admission_scop
 import { type Claim, startStep } from "../../lib/admission_job.ts";
 import { exAutoForStudent } from "../../lib/admission_exauto.ts";
 import { ownerCols, ownerNow, ownerOf, ownerOut, type OwnerRow } from "../../lib/admission_owner.ts";
+import { withSame } from "../../lib/same_tag.ts";
 
 export default [
   defineAction({
@@ -22,10 +23,10 @@ export default [
     run: async ({ tx, ws, body: b, access }) => {
       onlyWeizAdm(ws);
       const { rec, student } = await recordOf(tx, ws, access!, b.record_file_id);
-      const [t] = await tx`select f.parsed_text as text, f.owner_check from admission.record_files f where f.id = ${rec.id}`;
+      const [t] = await tx`select f.parsed_text as text, f.owner_check, coalesce(o.name, '') as check_by from admission.record_files f left join core.users o on o.email = f.owner_by and f.owner_by <> '' where f.id = ${rec.id}`;
       if (t?.text == null) return { ok: true, ready: false, name_ok: false, school_ok: false, has_school: !!student.school_name };
       const o = ownerOf(t.text, student);
-      return { ok: true, ready: true, name_ok: o.name_ok, school_ok: o.school_ok, has_school: !!student.school_name, read_name: o.read, check: t.owner_check };
+      return { ok: true, ready: true, name_ok: o.name_ok, school_ok: o.school_ok, has_school: !!student.school_name, read_name: o.read, check: t.owner_check, ...(t.owner_check === "yes" ? { check_by: t.check_by } : {}) };
     },
   }),
 
@@ -38,9 +39,9 @@ export default [
       const ids = centerIds(access!);
       const rows = await tx`
         select f.id::int as record_file_id, s.id::text as student_id, s.name, s.name_no, s.school_name, s.center_id::int as center_id,
-               f.stage, f.file_name, f.uploaded_at, f.via_bulk, f.src_name, ${ownerCols(tx)},
+               f.stage, f.file_name, f.uploaded_at, f.via_bulk, f.src_name, ${ownerCols(tx)}, coalesce(o.name, '') as check_by, f.owner_at as check_at,
                j.id as job_id, j.status as job_status, j.kind as job_kind
-        from admission.record_files f join people.students s on s.id = f.student_id
+        from admission.record_files f join people.students s on s.id = f.student_id left join core.users o on o.email = f.owner_by and f.owner_by <> ''
         left join (select distinct on (x.target->>'student_id') x.target->>'student_id' as sid, x.id::text as id, x.status, x.kind from core.jobs x
                    where x.workspace_id = ${ws} and x.area = ${AREA} and x.status in ('queued', 'running')
                    order by x.target->>'student_id', x.created_at desc) j on j.sid = s.id::text
@@ -54,7 +55,7 @@ export default [
           and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
         order by f.uploaded_at, f.id
         limit 500`;
-      return { ok: true, items: rows.map((r) => ownerOut(r as unknown as OwnerRow)) };
+      return { ok: true, items: (await withSame(tx, rows)).map((r) => ownerOut(r as unknown as OwnerRow)) };
     },
   }),
 

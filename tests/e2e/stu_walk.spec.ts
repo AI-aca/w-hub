@@ -1,8 +1,8 @@
 // 위 띠 [학생]을 선생님이 하는 일 차례로 화면에서 끝까지 걷는다(PC 1707, 작업공간 A · B) — 걸음마다 누른 수 · 새로 고친 뒤 값 · 손 계산 대조.
 //   A: 등록(한 명 · 여러 명) → 찾기 · 거르기(센터 · 구분 · 연도) → 학생 한 명 › [정보 고치기](학교 · 센터 옮기기 · 연락처) → 새로 고침 · 목록 센터 거르기
 //      → 실전특강 › 학생·반편성(학생 넣기 · 반 넣기 · 반 옮기기 · 그만둠 · 다시 수강) → 학생 한 명 › [실전특강] 탭 · 머리 [바뀐 내역]이 같은 값
-//      → [보관] → 목록에서 빠짐 · '보관한 학생도 보기' → [보관 풀기] → 홈 '재원 학생' = 학생 목록 수.
-//   B: 등록(센터 하나 — 고르기 없음) → 찾기 → [정보 고치기] → 보관 · 풀기 → 홈 '재원 학생'.
+//      → [보관] → 목록에서 빠짐 · '보관한 학생도 보기' → [보관 풀기] → 홈 '기록 학생' = 학생 목록 수.
+//   B: 등록(센터 하나 — 고르기 없음) → 찾기 → [정보 고치기] → 보관 · 풀기 → 홈 '기록 학생'.
 // 준비(다른 메뉴의 일)만 서버 기능으로: 실전특강 과정 · 학기 · 반 둘(실전특강 설정). 학생은 모두 화면에서 넣는다.
 // 자료는 모두 가상(가명 학생 · 가명 학교 · 가명 센터 '달빛(지역)' · '물빛(지역)'). 사진은 SHOTS_DIR 아래 stu_walk/(작업공간 이름 가림).
 import { execFileSync } from "node:child_process";
@@ -146,7 +146,7 @@ const toast = (page: Page) => page.locator("#toasts .toast").last();
 async function toList(page: Page) { await page.goto("/#/weiz/students?y=all&k=all"); await idle(page); }
 const names = async (page: Page) => (await list(page).locator("td:first-child a").allInnerTexts()).map((t) => t.trim()).sort();
 /** 보관한 학생 줄의 칩(이름 칸) */
-const archivedChip = (page: Page, name: string) => rowOf(page, name).locator("td:first-child");
+const archivedChip = (page: Page, name: string) => rowOf(page, name).locator("td", { hasText: /^보관$/ });
 
 test("A 2. 찾기 · 거르기: 이름 찾기 · 센터 거르기 → 줄 수 = 손 계산", async ({ page }) => {
   test.setTimeout(180_000);
@@ -313,12 +313,12 @@ test("A 4. 실전특강 › 학생·반편성: 넣기 · 반 넣기 · 반 옮�
   done("A4. 학생·반편성: 넣기 · 반 · 옮기기 · 그만둠 · 다시 수강", "새로 고침 뒤 그대로", `${S.kpi}`);
 });
 
-test("A 5. [보관] → 목록에서 빠짐 · '보관한 학생도 보기' → [보관 해제] · 홈 '재원 학생' = 목록 수", async ({ page }) => {
+test("A 5. [보관] → 목록에서 빠짐 · '보관한 학생도 보기' → [보관 해제] · 홈 '기록 학생' = 목록 수", async ({ page }) => {
   test.setTimeout(240_000);
   await open(page);
   await page.goto("/#/weiz/home"); await idle(page);
   S.home0 = (await page.locator("main").innerText()).replace(/\s+/g, " ");
-  const m0 = /재원 학생\s*(\d+)\s*명/.exec(S.home0);
+  const m0 = /기록 학생\s*(\d+)\s*명/.exec(S.home0);
   console.log("HOME0", m0?.[0], S.home0.slice(0, 200));
   await page.goto(S.gapUrl); await idle(page);
   await press(head(page).getByRole("button", { name: "보관", exact: true }));
@@ -338,23 +338,23 @@ test("A 5. [보관] → 목록에서 빠짐 · '보관한 학생도 보기' → 
   await expect(archivedChip(page, "가상걷기갑")).toContainText("보관");
   await shot(page, "A13_보관한학생도보기");
   await page.goto("/#/weiz/home"); await idle(page);
-  const m1 = /재원 학생\s*(\d+)\s*명/.exec((await page.locator("main").innerText()).replace(/\s+/g, " "));
+  const m1 = /기록 학생\s*(\d+)\s*명/.exec((await page.locator("main").innerText()).replace(/\s+/g, " "));
   console.log("HOME1", m1?.[0]);
-  if (m0 && m1) expect(Number(m1[1]), "보관하면 재원 학생이 한 명 줄어든다").toBe(Number(m0[1]) - 1);
+  if (m0 && m1) expect(Number(m1[1]), "보관하면 기록 학생이 한 명 줄어든다").toBe(Number(m0[1]) - 1);
   await page.goto(S.gapUrl); await idle(page);
   await press(head(page).getByRole("button", { name: "보관 해제" }));
   await expect(head(page)).not.toContainText("보관됨");
   await toList(page);
   await expect.poll(() => names(page)).toEqual(["가상걷기갑", "가상걷기병", "가상걷기을"]);
-  // 홈 재원 학생 = 학생 목록(전체 센터 · 모든 연도 · 모든 구분 · 보관 빼고) 수: 서버로 센다
+  // 홈 기록 학생 = 학생 목록(전체 센터 · 모든 연도 · 모든 구분 · 보관 빼고) 수: 서버로 센다
   const st = await call(page.request, "studentList", {});
   const n = Array.isArray(st.rows) ? st.rows.filter((r: J) => r.status !== "archived").length : -1;
   await page.goto("/#/weiz/home"); await idle(page);
-  const m2 = /재원 학생\s*(\d+)\s*명/.exec((await page.locator("main").innerText()).replace(/\s+/g, " "));
+  const m2 = /기록 학생\s*(\d+)\s*명/.exec((await page.locator("main").innerText()).replace(/\s+/g, " "));
   console.log("HOME2", m2?.[0], "list", n, Object.keys(st));
-  expect(Number(m2?.[1]), "홈 재원 학생 = 학생 목록(보관 빼고) 수").toBe(n);
-  await shot(page, "A14_홈_재원학생");
-  done("A5. 보관 → 빠짐 → 보관 해제 · 홈 재원 학생", "새로 고침 뒤 그대로", `홈 ${m0?.[1]}→${m1?.[1]}→${m2?.[1]} · 목록 ${n}`);
+  expect(Number(m2?.[1]), "홈 기록 학생 = 학생 목록(보관 빼고) 수").toBe(n);
+  await shot(page, "A14_홈_기록학생");
+  done("A5. 보관 → 빠짐 → 보관 해제 · 홈 기록 학생", "새로 고침 뒤 그대로", `홈 ${m0?.[1]}→${m1?.[1]}→${m2?.[1]} · 목록 ${n}`);
 });
 
 test("B 1. 작업공간 B: 등록(센터 하나) → 찾기 → [정보 고치기] → 보관 · 해제", async ({ page }) => {

@@ -6,9 +6,10 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, str, strIn } from "../../lib/util.ts";
 import { download, ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { admWideOnly, admWs, AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { notPurging } from "../../lib/admission_purge.ts";
 import { pdfHeadOk } from "../../lib/exam_ai_store.ts";
 import { UNASSIGNED } from "../../lib/admission_essaysave.ts";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind } from "../../lib/admission_sci.ts";
@@ -21,14 +22,13 @@ const kindIn = (v: unknown, ws: string): MatKind => {
   if (k === "exam" && isForeign(ws)) fail("외고·국제고 입시에는 기출문제 자료가 없습니다. 입학요강만 올릴 수 있습니다.", 404, "not_found");
   return k as MatKind;
 };
-/** 파일 이름(보이는 이름): 경로 글자·못 쓰는 글자 빼고 1~200자, '.pdf' 로 끝나게 */
-const nameIn = (v: unknown): string => {
-  let n = str(v, 200).replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").trim();
-  if (!/\.pdf$/i.test(n)) n = (n.slice(0, 196) + ".pdf").trim();
-  if (n.length < 5) fail("파일 이름을 넣으세요.");
-  return n;
+/** 파일 이름(보이는 이름): 경로 글자·못 쓰는 글자 빼고 1~200자, '.pdf' 로 끝나게. 넘으면 자르지 않고 거절(틀96). old = 지금 저장된 이름(그대로면 받음) */
+const nameIn = (v: unknown, old?: string): string => {
+  const n = strIn(v, 200, "파일 이름은", old).replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").trim();
+  if (/\.pdf$/i.test(n) ? n.length < 5 : !n) fail("파일 이름을 넣으세요.");
+  return /\.pdf$/i.test(n) ? n : strIn(`${n}.pdf`, 200, "파일 이름은 끝에 붙는 .pdf 까지 더해", old);
 };
-const schoolIn = (v: unknown): string => str(v, 60);
+const schoolIn = (v: unknown, old?: string): string => strIn(v, 60, "학교 이름은", old);
 async function matOf(tx: Tx, ws: string, id: unknown) {
   const n = Number(id);
   if (!Number.isSafeInteger(n) || n <= 0) fail("파일을 고르세요.");
@@ -122,7 +122,7 @@ export default [
       admWs(ws);
       admWideOnly(access!, "입학요강·기출 자료");
       const m = await matOf(tx, ws, b.id);
-      const file_name = nameIn(b.file_name), school = schoolIn(b.school);
+      const file_name = nameIn(b.file_name, m.file_name), school = schoolIn(b.school, m.school_name);
       if (file_name === m.file_name && school === m.school_name) return { ok: true, unchanged: true };
       await tx`update admission.materials set file_name = ${file_name}, school_name = ${school} where id = ${m.id}`;
       await log(tx, me.email, "입시 자료 고치기", { id: m.id }, ws, AREA);
@@ -140,6 +140,7 @@ export default [
       const to = b.archived === true ? "archived" : "active";
       if (m.status === to) return { ok: true, unchanged: true };
       await tx`update admission.materials set status = ${to} where id = ${m.id}`;
+      if (to === "active") await notPurging(tx, "mat", Number(m.id)); // 줄을 잡은 뒤에 봐야 같은 순간의 완전히 삭제가 보임
       await log(tx, me.email, to === "archived" ? "입시 자료 숨기기" : "입시 자료 다시 보이기", { id: m.id }, ws, AREA);
       return { ok: true };
     },

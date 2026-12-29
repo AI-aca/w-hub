@@ -83,6 +83,17 @@ export function rowsOff(): void {
   for (const g of boxes(c)) g.style.removeProperty("overflow");
 }
 
+/** 이 상자의 옆 굴림을 꺼야 하는가: 높이를 묶지 않았고(머리가 본문 위 끝에 붙어야 함) 표가 상자에 다 들어갈 때만 */
+const whole = (g: HTMLElement): boolean => g.style.maxHeight === "none" && g.scrollWidth <= g.clientWidth + 1;
+/** 표 폭을 다시 맞춘 뒤(fit.ts gridFitted): 창 폭 · 확대가 바뀌면 표 폭은 아래 rowsOn 보다 한 그림 늦게 바뀐다. 끈 채로 남으면 오른쪽 칸을 볼 길이 없고,
+ *  켠 채로 남으면 머리가 본문 위 끝에 붙지 않는다. 어긋났으면 그 자리에서 바로잡고 true(높이 · 여백도 다시 재야 함) */
+export function rollAgain(g: HTMLElement): boolean {
+  const off = whole(g);
+  if (off === (g.style.overflow === "clip")) return false;
+  if (off) g.style.overflow = "clip"; else g.style.removeProperty("overflow");
+  return true;
+}
+
 /** 높이를 잰 뒤(fit.ts): 높이를 묶지 않은 표 상자의 머리를 본문 위 끝에 붙이고, ② 아래 여백을 맞춘다.
  *  높이를 묶은 상자(안에서 따로 굴러감)의 아래 끝을 줄 경계에 맞추는 일은 fit.ts 몫이라 여기서는 건드리지 않는다.
  *  붙이는 법: 상자를 굴림 상자에서 뺀다(clip — 둥근 모서리는 그대로 잘림). auto 로 두면 머리가 상자 기준으로만 붙어 본문을 내리면 조건 줄 밑으로 반쯤 가려졌다(내신 성적 입력).
@@ -90,7 +101,7 @@ export function rowsOff(): void {
 export function rowsOn(): void {
   const c = main();
   if (!c || !wide()) return;
-  for (const g of boxes(c)) if (g.style.maxHeight === "none" && g.scrollWidth <= g.clientWidth + 1) g.style.overflow = "clip";
+  for (const g of boxes(c)) if (whole(g)) g.style.overflow = "clip";
   const max = c.scrollHeight - c.clientHeight;
   if (max <= 0) return;
   const to = stops(c, max).find((x) => x >= max - 1);

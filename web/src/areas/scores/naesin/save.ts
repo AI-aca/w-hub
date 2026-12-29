@@ -15,7 +15,7 @@ import { ask, clearToast, errMsg, openChoice, toast } from "../../../shared/ui/u
 import { askCell } from "../../../shared/ui/conflict";
 import { type App, can } from "../../../shell/app";
 import { leftName } from "./pick";
-import { busy, dropRow, examId, examName, keyOf, loadList, loadMarks, loadSheet, myRev, N, putRow, type Row, saving } from "./state";
+import { busy, dropRow, examId, examName, keyOf, loadList, loadMarks, loadSheet, myRev, N, nameOf, putRow, putSame, type Row, type Same, saving } from "./state";
 import { josa } from "../../../shared/core/josa";
 
 export const D = drafts();
@@ -39,7 +39,7 @@ export function badScore(r: Row): { raw: string; why: string } | undefined {
 }
 const badRows = (): Row[] => (BAD.size ? (N.sheet?.rows ?? []).filter((r) => badScore(r)) : []);
 export const cellKey = (aid: number | string, f: string) => `${examId()}:${aid}:${f}`;
-export const label = (r: Pick<Row, "school_name" | "grade_at" | "name" | "name_no">) => `${r.school_name} ${r.grade_at} ${r.name}${r.name_no || ""}`;
+export const label = (r: Pick<Row, "school_name" | "grade_at" | "student_id" | "name" | "name_no">, same?: Same) => `${r.school_name} ${r.grade_at} ${nameOf(r, same)}`;
 /** 칸의 저장된 값(화면 글자) */
 export function shown(r: Row, f: Field): string {
   if (f === "score") return r.score == null ? "" : String(r.score);
@@ -52,7 +52,7 @@ const before = (r: Row, f: Field): string | number | null => (f === "score" ? r.
 
 // ---- 칸 저장(보관·다시 보내기) ----
 interface Q extends Held { app: App; aid: number; field: Field; before: string | number | null }
-interface CellRes { row: Row; rev: number; conflict?: boolean; deleted?: boolean }
+interface CellRes { row: Row; rev: number; same?: Same; conflict?: boolean; deleted?: boolean }
 /** 그사이 다른 분이 바꾼 칸: 저장되지 않았으므로 '저장됨'이 아니라 실패로 끝내고(검수 R-3) 충돌 창을 띄운다 */
 class Conflict extends ApiError { constructor(public res: CellRes) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
 const RQ = cellQueue<Q>({
@@ -61,7 +61,7 @@ const RQ = cellQueue<Q>({
     const r = await saving(q.app, () => api<CellRes>("naesinCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, field: q.field, value: q.raw, from: q.before }));
     if (r.conflict) throw new Conflict(r);
     D.saved(q.key, q.raw);
-    if (examId() === q.exam) { putRow(r.row); myRev(r.rev); }
+    if (examId() === q.exam) { putRow(r.row); putSame(r.same); myRev(r.rev); }
     return before(r.row, q.field);
   },
   // 틀린 점수 등으로 거절됐는데 그사이 더 친 글이 있으면 그 글은 남긴다. 충돌은 창에서 다시 묻고, 로그인이 바뀌면(e 없음) 모두 버린다
@@ -158,12 +158,12 @@ export function choose(title: string, msg: string, btns: [string, string, boolea
   return p;
 }
 function theirs(r: Row, f: Field): string {
-  return f === "school_id" ? r.school_name : f === "student_id" ? `${r.name}${r.name_no || ""}` : f === "grade_at" ? r.grade_at : shown(r, f);
+  return f === "school_id" ? r.school_name : f === "student_id" ? nameOf(r) : f === "grade_at" ? r.grade_at : shown(r, f);
 }
 /** 충돌 창(원본 rConflict, B-53): 다른 분이 그 칸을 먼저 바꿈 → [내 값으로 바꾸기][그대로 두기]. 삭제된 줄은 알리고 지움 */
 async function conflict(q: Q, r: CellRes): Promise<void> {
   if (r.deleted) { NK.forget(`${q.exam}:${q.aid}:`); toast(`다른 분이 ${label(r.row)} 학생 줄을 삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.`, "bad"); dropRow(q.aid); q.app.redraw(); return; }
-  putRow(r.row); q.app.redraw();
+  putRow(r.row); putSame(r.same); q.app.redraw();
   const mine = q.field === "school_id" ? N.boot?.schools.find((s) => String(s.id) === q.raw)?.name ?? "내가 고른 학교" : q.field === "student_id" ? "내가 고른 학생" : q.raw;
   const a = await askCell({ who: r.row.by_name || r.row.updated_by, what: `${label(r.row)} ${FIELD_KO[q.field]}`, theirs: theirs(r.row, q.field), mine });
   q.app.redraw(); // 머리의 저장 표시
@@ -238,20 +238,20 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
         void loadList(app);
       }
       const sent = { ...nr.f };
-      const r = await api<{ row: Row; rev: number; exists?: boolean }>("naesinRowAdd", {
+      const r = await api<{ row: Row; rev: number; exists?: boolean; same?: Same }>("naesinRowAdd", {
         ws: st.ws, id, school_id: nr.school_id, grade_at: levelOf(nr.school_id) + nr.grade, student_id: nr.student!.id, ...sent,
       });
       await calm(newSel(nr.lk));
       const more = (Object.keys(sent) as NF[]).filter((k) => nr.f[k] !== sent[k]); // 보내는 동안 바뀐 칸
       if (keyOf() !== at || !N.sheet) { // 답이 오기 전에 다른 시험으로 옮김: 그 시험 번호로 마저 보내고, 지금 보는 표에는 넣지 않는다
-        if (r.exists) { nr.err = `${label(r.row)} 학생은 이미 입력되어 있습니다.`; toast(`[${name}] ${nr.err} 새 줄(${wrote(nr)})은 넣지 않고 그 시험에 남겨 두었습니다.`, "bad", { keep: true }); return; }
+        if (r.exists) { nr.err = `${label(r.row, r.same)} 학생은 이미 입력되어 있습니다.`; toast(`[${name}] ${nr.err} 새 줄(${wrote(nr)})은 넣지 않고 그 시험에 남겨 두었습니다.`, "bad", { keep: true }); return; }
         gone();
         for (const k of more) void sendCell(cellQ(app, id, r.row, k, clean(k, nr.f[k]), st));
         return;
       }
       const cur = cursorIn(newSel(nr.lk));
       gone();
-      putRow(r.row);
+      putRow(r.row); putSame(r.same);
       if (nr.roster) ROSTER.set(r.row.id, nr.roster);
       if (r.exists) { void merge(app, nr, r.row, more); return; }
       myRev(r.rev);
@@ -298,8 +298,8 @@ export async function removeRow(app: App, r: Row): Promise<void> {
   const id = examId();
   if (!(await ask("줄 삭제", `${label(r)} 학생 줄을 삭제할까요? 삭제한 줄은 [바뀐 내역]에서 되살릴 수 있습니다.`, "삭제")) || examId() !== id) return;
   try {
-    const x = await saving(app, () => api<{ rev: number }>("naesinRowDelete", { id, attempt_id: r.id }));
-    NK.forget(`${id}:${r.id}:`); if (examId() === id) { dropRow(r.id); myRev(x.rev); } void loadMarks(app, true); toast("삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.", "ok");
+    const x = await saving(app, () => api<{ rev: number; same?: Same }>("naesinRowDelete", { id, attempt_id: r.id }));
+    NK.forget(`${id}:${r.id}:`); if (examId() === id) { dropRow(r.id); putSame(x.same); myRev(x.rev); } void loadMarks(app, true); toast("삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
 }
@@ -336,8 +336,15 @@ export async function paste(app: App, e: ClipboardEvent, rows: Row[], r0: number
   }
   UI.pend++; app.redraw();
   try {
-    const r = await saving(app, () => api<{ rows: Row[]; rev: number; changed: number }>("naesinPaste", { id, cells }));
-    if (N.sheet && examId() === id) { N.sheet.rows = r.rows; myRev(r.rev); } // 답을 기다리는 사이 옮겼으면 옮긴 시험의 표를 덮지 않는다(틀116)
+    const at = new Map(cells.map((c) => [`${id}:${c.attempt_id}:${c.field}`, c])), bads = new Map([...at.keys()].map((k) => [k, BAD.get(k)]));
+    const r = await RQ.hold(() => saving(app, () => api<{ rows: Row[]; rev: number; changed: number; same?: Same }>("naesinPaste", { id, cells })),
+      (k, x) => { const c = at.get(k), row = c && x.rows.find((y) => y.id === c.attempt_id); return row && before(row, c!.field); }); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
+    for (const [k, c] of at) {
+      const b = BAD.get(k), row = r.rows.find((y) => y.id === c.attempt_id); // 붙여넣는 동안 친 틀린 점수는 남긴다
+      if (b && row && b !== bads.get(k)) b.base = shown(row, c.field);
+      D.mine(k);
+    }
+    if (N.sheet && examId() === id) { N.sheet.rows = r.rows; putSame(r.same); myRev(r.rev); } // 답을 기다리는 사이 옮겼으면 옮긴 시험의 표를 덮지 않는다(틀116)
     UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
     if (skipped) toast(`표 밖으로 넘친 ${skipped}칸(새 줄·읽기 칸 포함)은 넣지 않았습니다.`, "", { keep: true }); // 빠진 칸 수는 [닫기]까지 남김(다음 알림에 접히지 않게)

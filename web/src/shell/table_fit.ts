@@ -2,9 +2,9 @@
 //   남는 폭을 모두 칸 양옆 여백으로 고르게 나눈다(오른쪽에 모으지 않음 — 총괄 결정 msg_03985a4c924e 2). 칸 사이 글자 간격(이웃 두 칸 본문 글자 사이)이
 //   좁은 곳부터 1px 씩 채운다(물 채우기 — 칸 사이와 표 양 끝, 끝은 표 끝에서 글자까지 거리의 두 배로 셈). 머리 글자가 길어 이미 간격이 넓은 곳은 덜 받고 좁은 곳이 더 받는다. 다 나눈 뒤 간격이 192px 를 넘는 표는 화면 점수표가 "칸이 적은 표"로 잡는다(틀은 막지 않음). 1px 아래 나머지만 tr::after 에 남는다.
 //   긴 글 칸(data-wrap)이 있는 표·종이(인쇄 꼴) 표는 그대로. 좁은 화면(767 아래)은 표가 상자 안에 들 때만 나눈다(넘치면 옆으로 굴림 — 그대로). layout.ts markMore 가 표 상자(.tbox)를 볼 때마다(그린 뒤 · 크기가 바뀔 때) 부른다.
+import { gridFitted } from "../shared/ui/fit";
 import { after } from "../shared/ui/ui";
 
-const ROWS = 60;
 const wide = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
 const wide1600 = typeof matchMedia === "function" ? matchMedia("(min-width:1600px)") : null;
 
@@ -30,6 +30,7 @@ export function fitTables(box: HTMLElement): void {
   fit(box);
   for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t")) headTops(t);
   for (const [e, top] of rolls) if (e.scrollTop !== top) e.scrollTop = top;
+  gridFitted(box);
   if (box.scrollLeft !== left) box.scrollLeft = left; // 옆으로 넘기는 상자(.fit-roll)를 재는 동안 풀었다 거는 사이 맨 왼쪽으로 돌아가지 않게
 }
 /** 머리가 여러 줄인 표: 둘째 · 셋째 줄이 붙을 자리 = 윗줄들의 실제 높이(--head2 · --head3, mock.css). 정해 둔 값이 실제보다 작으면 윗줄과 겹치고 아래에 틈이 생겨 지나가는 줄이 비쳤다 */
@@ -63,7 +64,7 @@ function fit(box: HTMLElement): void {
     const rows = [...t.rows].filter((r) => r.cells.length === n);
     for (const r of rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
     t.classList.remove("fit-wrap", "fit-tight", "fit-lnk", "fit-any");
-    if (t.querySelector("td[data-wrap]")) continue;
+    if (t.querySelector("td[data-wrap]") || (t.classList.contains("steady") && getComputedStyle(t).tableLayout === "fixed")) continue; // .steady = 칸 몫을 정해 둔 표(table.ts Col.w)
     const over = t.getBoundingClientRect().width > box.clientWidth + 1;
     if (!wide?.matches && over) continue;
     // 칸이 많아 표가 상자보다 넓으면(넓은 화면에서 본문 밖으로 나감 — CI 화면 흠 '표_카드밖') 칸 양옆 여백을 24 → 12px 로 줄여 상자 안에 넣는다
@@ -87,11 +88,18 @@ function fit(box: HTMLElement): void {
       if (t.getBoundingClientRect().width > box.clientWidth + 1 && getComputedStyle(box).overflowX === "visible") { t.classList.remove("fit-any"); box.classList.add("fit-roll"); }
       continue;
     } // 꺾는 표는 남는 폭이 없음(나누면 여백이 늘어 더 꺾임)
-    const body = rows.filter((r) => r.parentElement?.tagName === "TBODY").slice(0, ROWS);
+    // 모든 줄에서 잰다 — 앞 60줄만 재던 때는 정렬을 바꿔 앞 60줄이 달라질 때마다 칸 폭이 달라졌다(원장님 12-29). 같은 칸의 같은 글은 폭도 같으므로 한 번만(긴 표도 빠르게)
+    const body = rows.filter((r) => r.parentElement?.tagName === "TBODY");
     const lo: number[] = [], hi: number[] = [];
     for (let i = 0; i < n; i++) {
       let l = Infinity, r = -Infinity;
-      for (const row of body) { const s = textSpan(row.cells[i]); if (s) { l = Math.min(l, s[0]); r = Math.max(r, s[1]); } }
+      const seen = new Set<string>();
+      for (const row of body) {
+        const x = row.cells[i].textContent!.trim();
+        if (x && seen.has(x)) continue;
+        seen.add(x);
+        const s = textSpan(row.cells[i]); if (s) { l = Math.min(l, s[0]); r = Math.max(r, s[1]); }
+      }
       lo.push(l); hi.push(r);
     }
     // 지금 칸 글자 사이 간격(본문 글자 기준 — 화면 점수표와 같은 잼). 자리 k = 0 은 표 왼쪽 끝, 1..n-1 은 칸 k-1 과 k 사이, n 은 표 오른쪽 끝.

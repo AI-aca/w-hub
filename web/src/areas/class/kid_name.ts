@@ -15,7 +15,7 @@ export function kidView(x: { student_id: string; name: string }, to?: string | n
   return withTag(stuName(plain, to, { sheet: x.student_id, label: tag ? `${plain} ${tag}` : undefined }), tag);
 }
 
-// ---- '학교' 칸이 따로 있는 표(주간 기록 · 합친 석차 · 리포트 목록 — 원장님 12-29): 이름 칸에는 이름만, 학교는 바로 오른쪽 칸 ----
+// ---- '학교' 칸이 따로 있는 표(실전특강의 목록 표 모두 — 원장님 12-29): 이름 칸에는 이름만, 학교는 바로 오른쪽 칸 ----
 /** 이름 뒤 구별 글에서 학교를 뺀 것(센터 · 번호) */
 export const restTag = (id: string): string => tagOf(S.same, id, S.schools[id] ?? "");
 /** 이름 칸(읽어 주는 이름은 학교까지 그대로 — 칸을 따로 듣지 않아도 갈리게) */
@@ -26,9 +26,18 @@ export function kidCol(x: { student_id: string; name: string }, to?: string | nu
 /** 학교 이름(없으면 '-') */
 export const schoolOf = (id: string): string => S.schools[id] || "-";
 /** '학교' 칸: 일곱 글자까지는 늘 한 줄(표가 칸을 좁혀도 글자마다 꺾이지 않게 폭을 지킴), 더 긴 이름은 그 폭에서 꺾음. 1.07 = 글자가 글자 크기보다 조금 넓은 글꼴에서도 일곱 글자가 들게 */
-export const schoolTd = (id: string, cls = ""): TemplateResult => {
+export const schoolTd = (id: string, cls = ""): TemplateResult => html`<td class=${cls} data-school style="white-space:normal">${schoolText(id)}</td>`;
+/** 그 칸 속(공용 표 table.ts 의 cell 에는 이것만) */
+export const schoolText = (id: string): TemplateResult => {
   const s = schoolOf(id);
-  return html`<td class=${cls} data-school style="white-space:normal"><span style=${`display:inline-block;min-width:${(Math.min(s.length, 7) * 1.07).toFixed(2)}em;overflow-wrap:anywhere`}>${s}</span></td>`;
+  return html`<span style=${`display:inline-block;white-space:normal;min-width:${(Math.min(s.length, 7) * 1.07).toFixed(2)}em;overflow-wrap:anywhere`}>${s}</span>`;
+};
+/** 좁은 화면 카드: 이름 옆 작은 글의 앞머리(학교가 없으면 빈 글) */
+export const schoolLead = (id: string): string => (S.schools[id] ? `${S.schools[id]} · ` : "");
+/** 엑셀 이름 칸 글: 이름 + 센터 · 번호(학교는 옆 칸에). name 은 구별 글이 붙은 것이어도 된다 */
+export const nameCol = (x: { student_id: string; name: string }): string => {
+  const full = dupTag(x.student_id), plain = full && x.name.endsWith(` ${full}`) ? x.name.slice(0, -full.length - 1) : x.name;
+  return [plain, restTag(x.student_id)].filter(Boolean).join(" ");
 };
 /** 학생 · 학교 머리글을 눌러 바꾸는 줄 차례(처음 = 이름 차례) */
 export interface KidSort { by: "name" | "school"; desc: boolean }

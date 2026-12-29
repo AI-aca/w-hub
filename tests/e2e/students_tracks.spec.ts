@@ -131,7 +131,7 @@ test("연도·구분: 처음에는 전체 연도, 올해·지난 해·연도 없
   await page.getByLabel("학생 검색").fill("영과만");
   await expect(row(page, "영과만")).toContainText(`${Y}년`); // 입시 준비 해 Y·Y+1 중 올해까지의 가장 최근(앞으로의 해 Y+1 이 아님)
   await page.getByLabel("학생 검색").fill("새학");
-  await expect(row(page, "새학생")).toContainText("연도 없음");
+  await expect(row(page, "새학생").locator("td").nth(5), "최근 연도 칸: 자료가 없으면 -").toHaveText("-");
   await shot(page, "44_학생_검색_지난학생");
   await page.getByLabel("학생 검색").fill("");
   // 끝냄 → 바뀐 내역에 남음. 그 해 입시 관리 학생이었으므로 그 해 명단·상세 머리(같은 기준)에는 남는다(검수 M-3)

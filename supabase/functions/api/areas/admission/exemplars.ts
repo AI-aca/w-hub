@@ -9,16 +9,18 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import { sameVer } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, str, strIn } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { admWideOnly, AREA, centerIds, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { exAutoSync } from "../../lib/admission_exauto.ts";
 import { askCol } from "../../lib/admission_owner.ts";
+import { notPurging } from "../../lib/admission_purge.ts";
 import { claimStep, type Claim, exBlock, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
 import { softBlock } from "../../lib/admission_ai.ts";
-import { EX_DOC_MIN, EXEMPLAR_BUCKET } from "../../lib/admission_exemplar.ts";
+import { EX_DOC_MIN, EXEMPLAR_BUCKET, isPurged } from "../../lib/admission_exemplar.ts";
 import { CAT_KO, EX_MAX, EX_MIN, exNorm, kindOf, OUTCOMES, schShort } from "../../lib/admission_exwords.ts";
 import { josa } from "../../lib/josa.ts";
+import { withSame } from "../../lib/same_tag.ts";
 
 const PAGE = 150;
 const idIn = (v: unknown, what: string): number => {
@@ -31,12 +33,13 @@ const outcomeIn = (v: unknown): string => {
   if (!OUTCOMES.includes(o)) fail("합격 구분을 고르세요.");
   return o;
 };
-/** 합격자 이름(보관 이름): 파일 이름에 못 쓰는 글자 빼고 1~200자 */
-const personIn = (v: unknown): string => {
-  const p = exNorm(v).replace(/[\\/:*?"<>|]/g, "").slice(0, 200);
+/** 합격자 이름(보관 이름): 파일 이름에 못 쓰는 글자 빼고 1~200자. 넘으면 자르지 않고 거절(틀96). old = 지금 저장된 이름(그대로면 받음) */
+const personIn = (v: unknown, old?: string): string => {
+  const p = exNorm(strIn(v, 200, "합격자 이름은", old)).replace(/[\\/:*?"<>|]/g, "");
   if (!p) fail("합격자 이름을 넣으세요.");
   return p;
 };
+const schoolIn = (v: unknown, old?: string): string => schShort(strIn(v, 40, "학교 이름은", old));
 const pathFor = () => `${Date.now()}_${Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, "0")).join("")}.pdf`;
 const PATH_RE = /^\d{10,16}_[0-9a-f]{12}\.pdf$/;
 type AddPrep = { path: string; outcome: string; person: string; school: string; again?: { file_id: number; job_id: string | null } };
@@ -50,6 +53,8 @@ async function fileOf(tx: Tx, ws: string, id: unknown) {
   if (!f) fail("없는 합격 사례 파일입니다.", 404, "not_found");
   return f;
 }
+/** 원본을 완전히 삭제한 파일이면 멈춘다(보기 · 글자로 바꾸기 · 뽑기) */
+const notPurged = (f: { storage_path?: unknown }): void => { if (isPurged(f.storage_path)) fail("원본을 완전히 삭제한 파일입니다. 저장한 사례만 남아 있습니다.", 404, "purged"); };
 
 /** 이미 합격한 학생 채우기 대상(항목 169): 최종 합격인데 자동 사례가 없는 트랙 — ok = 쓸 생기부(PDF·글자)가 있음. 채우기(admExAutoFill)와 보기(admExView 의 fill 수)가 같은 줄을 센다 */
 /** 사례로 쓸 생기부가 있는지(바깥 조회문의 t = 트랙 · s = 학생). ask = 이름 확인이 필요한 것만 세기(lib/admission_owner.ts — 쓰지 않는다) */
@@ -59,7 +64,7 @@ const fillTracks = (tx: Tx, ws: string) => tx`
   select t.id::int as id, ${usable(tx)} as ok
   from people.student_tracks t join people.students s on s.id = t.student_id join admission.profiles p on p.track_id = t.id
   where s.workspace_id = ${ws} and t.track = 'sci' and (p.gifted_final = '합' or p.result_final = '합')
-    and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto')
+    and not exists (select 1 from admission.exemplar_files x where x.track_id = t.id and x.source = 'auto' and not (x.storage_path like 'purged/%'))
   order by t.id limit 1000`;
 
 export default [
@@ -88,7 +93,7 @@ export default [
     run: async ({ tx, ws, body: b, access }): Promise<AddPrep> => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       admWideOnly(access!, "합격 사례");
-      const path = str(b.path, 300), outcome = outcomeIn(b.outcome), person = personIn(b.person), school = schShort(b.school);
+      const path = str(b.path, 300), outcome = outcomeIn(b.outcome), person = personIn(b.person), school = schoolIn(b.school);
       if (!safePath(path) || !PATH_RE.test(path)) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
       const [had] = await tx`select id::int as id from admission.exemplar_files where storage_bucket = ${EXEMPLAR_BUCKET.id} and storage_path = ${path}`;
       if (had) {
@@ -135,6 +140,7 @@ export default [
       const status = b.archived === true ? "archived" : "active";
       const rows = await tx`
         select f.id::int as id, f.outcome, case when ${wide} then f.display_name else '' end as display_name, f.school_name, f.file_size::int as file_size, f.parse_status, f.status, f.created_at,
+               f.storage_path like 'purged/%' as purged, f.record_file_id is not null as shared,
                coalesce(length(coalesce(f.parsed_text, r.parsed_text)), 0)::int as chars, coalesce(u.name, '') as by_name,
                (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
                exists (select 1 from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract' and d.status = 'done'
@@ -159,7 +165,7 @@ export default [
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id);
-      const person = personIn(b.person), school = schShort(b.school), outcome = outcomeIn(b.outcome);
+      const person = personIn(b.person, f.display_name), school = schoolIn(b.school, f.school_name), outcome = outcomeIn(b.outcome);
       await tx`update admission.exemplar_files set display_name = ${person}, school_name = ${school}, outcome = ${outcome} where id = ${f.id}`;
       if (outcome !== f.outcome) await tx`update admission.exemplars set outcome = ${outcome}, updated_at = now() where file_id = ${f.id}`;
       await log(tx, me.email, "합격 사례 파일 고치기", { file_id: f.id, outcome }, ws, AREA);
@@ -174,6 +180,7 @@ export default [
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id);
+      notPurged(f);
       if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
       if (f.chars >= EX_DOC_MIN && f.parse_status === "done") fail("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");
       await tx`update admission.exemplar_files set parse_status = 'parsing' where id = ${f.id}`;
@@ -190,6 +197,7 @@ export default [
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id);
+      notPurged(f);
       if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
       if (f.parse_status !== "done") fail("아직 글자로 바꾸지 않은 파일입니다. 바꾸기가 끝난 뒤 다시 해 주세요.", 409, "not_ready");
       if (f.chars < EX_DOC_MIN) fail("바꾼 글자가 너무 짧아(200자 미만) 사례를 뽑을 수 없습니다. 원본 PDF를 확인해 주세요.");
@@ -216,6 +224,7 @@ export default [
       const ids = centerIds(access!);
       if (ids && f.source === "auto" && !(await tx`select 1 from admission.exemplar_files x join people.student_tracks t on t.id = x.track_id join people.students s on s.id = t.student_id
           where x.id = ${f.id} and s.center_id = any(${ids}::int[])`).length) fail("맡은 센터 학생의 생기부가 아닙니다.", 403, "forbidden");
+      notPurged(f);
       await log(tx, me.email, "합격 사례 원본 보기", { file_id: f.id }, ws, AREA);
       return { bucket: f.storage_bucket, path: f.storage_path };
     },
@@ -233,6 +242,7 @@ export default [
       admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id), archived = b.archived !== false;
       await tx`update admission.exemplar_files set status = ${archived ? "archived" : "active"} where id = ${f.id}`;
+      if (!archived) await notPurging(tx, "ex", Number(f.id)); // 줄을 잡은 뒤에 봐야 같은 순간의 완전히 삭제가 보임
       await log(tx, me.email, archived ? "합격 사례 파일 숨기기" : "합격 사례 파일 다시 보이기", { file_id: f.id }, ws, AREA);
       return { ok: true };
     },
@@ -313,8 +323,9 @@ export default [
       const files = await tx`
         -- 어디서: 옛 사이트에서 옮긴 줄은 legacy_key 로도 가린다(0039 뒤에 옮기기 도구가 다시 넣은 줄은 source 가 기본값 manual 이라)
         select f.id::int as id, case when f.source = 'auto' then 'auto' when f.legacy_key is not null then 'legacy' else f.source end as source,
-               f.outcome, f.status, f.school_name, f.created_at, f.parse_status, t.school_year,
+               f.outcome, f.status, f.school_name, f.created_at, f.parse_status, t.school_year, f.storage_path like 'purged/%' as purged, f.record_file_id is not null as shared,
                case when ${wide} then coalesce(nullif(f.display_name, ''), s.name, '') else '' end as name, case when ${wide} then s.name_no end as name_no,
+               case when ${wide} and coalesce(nullif(f.display_name, ''), s.name) = s.name then s.id::text end as student_id, -- 손으로 적은 이름에는 구별 글을 붙이지 않는다
                coalesce(length(coalesce(f.parsed_text, r.parsed_text)), 0)::int as chars,
                (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
                exists (select 1 from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract' and d.status = 'done'
@@ -335,7 +346,7 @@ export default [
       //   has_file = 올린 생기부 파일은 있음(글이 짧아도) — 화면이 '생기부 글이 짧음(다시 올리기)'과 '생기부 없음'을 나눈다(원장님 12-22 13번)
       const waiting = await tx`
         select t.id::int as track_id, t.school_year, case when p.gifted_final = '합' then 'gifted_final' else 'sci_final' end as outcome,
-               case when ${wide} then s.name else '' end as name, case when ${wide} then s.name_no end as name_no,
+               case when ${wide} then s.name else '' end as name, case when ${wide} then s.name_no end as name_no, case when ${wide} then s.id::text end as student_id,
                ${usable(tx)} as has_record, ${usable(tx, true)} as name_ask,
                exists (select 1 from admission.record_files r where r.student_id = t.student_id and r.status = 'active' and r.storage_path is not null) as has_file
         from people.student_tracks t join people.students s on s.id = t.student_id join admission.profiles p on p.track_id = t.id
@@ -344,7 +355,8 @@ export default [
         order by t.school_year desc, s.name, s.name_no limit 500`;
       // fill = [이미 합격한 학생 채우기]로 지금 등록될 학생 수(센터 제한 없는 관리만 — 채우기 자체가 그렇다). 0 이면 화면이 단추를 그리지 않는다(총괄 msg_fc97057afaa7 1)
       const fill = wide ? (await fillTracks(tx, ws)).filter((r) => r.ok).length : 0;
-      return { ok: true, files, waiting, wide, fill, ready: { extract: await softBlock(exBlock(tx, ws, "ex_extract")) } };
+      const both = await withSame(tx, [...files, ...waiting] as Record<string, unknown>[]);
+      return { ok: true, files: both.slice(0, files.length), waiting: both.slice(files.length), wide, fill, ready: { extract: await softBlock(exBlock(tx, ws, "ex_extract")) } };
     },
   }),
 

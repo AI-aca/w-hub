@@ -351,6 +351,39 @@ Deno.test({ name: "homeroomRotate: 권한 · 값 검사 · 미리보기(쓰지 �
   eq(ok200(await W("hm", "rosterSave", { course_id: H.course, student_id: H.s6, field: "homeroom_staff_id", value: H.t다, from: H.t나 })).value, H.t다);
 }});
 
+// 담임 기록의 '이전' 은 선생님 번호(글자)라 반 번호로 읽으면 DB 가 거절해 [바뀐 내역]이 통째로 안 열렸다(12-29)
+Deno.test({ name: "바뀐 내역: 담임을 바꿈 · 비움 · 돌려 맡기 뒤에도 열림(선생님 이름 앞 · 뒤) · 하나씩 되돌리기 · 없어진 선생님으로는 못 되돌림", ...opts, fn: async () => {
+  const set = async (value: string | null) => ok200(await W("owner", "rosterSave", { course_id: H.course, student_id: H.s1, field: "homeroom_staff_id", value }));
+  const logs = async (n: number) => ok200(await W("owner", "classLog", { course_id: H.course, screen: "roster", student_id: H.s1, limit: n })).rows.map((r: J) => ({ id: r.id, f: r.field, ko: [r.before_ko, r.after_ko], undo: r.can_undo }));
+  await set(H.t가); await set(H.t다); await set(null);
+  const L = await logs(2);
+  eq(L.map((x: J) => [x.f, x.ko, x.undo]), [["homeroom_staff_id", ["가상강사다", "빈칸"], true], ["homeroom_staff_id", ["가상강사가", "가상강사다"], false]], "이름으로 보이고, 가장 최근 것만 되돌릴 수 있음");
+  // 비운 것 되돌리기 → 다시 가상강사다. 되돌린 기록도 되돌릴 수 있음(→ 다시 빈칸)
+  ok200(await W("owner", "classUndo", { log_id: L[0].id }));
+  eq((await hrOf())[H.s1], H.t다);
+  const [u] = await logs(1);
+  eq([u.ko, u.undo], [["빈칸", "가상강사다"], true]);
+  ok200(await W("owner", "classUndo", { log_id: u.id }));
+  eq((await hrOf())[H.s1], null);
+  // 돌려 맡기 뒤(있던 담임을 덮어쓴 기록이 여럿)
+  await set(H.t다);
+  const r = ok200(await W("hm", "homeroomRotate", { course_id: H.course, exam_a: H.e1, exam_b: H.e2, staff_ids: [H.t가, H.t나], apply: true }));
+  ok(r.changed > 1);
+  const all = ok200(await W("owner", "classLog", { course_id: H.course, screen: "roster", limit: 100 })).rows.filter((x: J) => x.field === "homeroom_staff_id");
+  ok(all.length > r.changed && all.every((x: J) => ["빈칸", "가상강사가", "가상강사나", "가상강사다"].includes(x.before_ko)), "모두 선생님 이름");
+  const top = all.find((x: J) => x.student_id === H.s1);
+  ok200(await W("owner", "classUndo", { log_id: top.id }));
+  eq((await hrOf())[H.s1], H.t다, "돌려 맡기 한 줄 되돌리기");
+  // 되돌아갈 선생님이 그사이 없어짐: 목록에서 되돌리기가 없고, 눌러도 까닭을 알리며 거절
+  const gone = ok200(await W("owner", "staffSave", { name: "가상강사갈" })).id ?? (await sql`select id::text as id from org.staff where name = '가상강사갈'`)[0].id;
+  await set(gone); await set(H.t가);
+  await sql`delete from org.staff where id = ${gone}`;
+  const [g] = await logs(1);
+  eq([g.ko, g.undo], [["가상강사갈", "가상강사가"], false]);
+  eq((await W("owner", "classUndo", { log_id: g.id })).status, 400);
+  await set(H.t다);
+}});
+
 Deno.test({ name: "같이 쓰기: 담임 돌려 맡기 적용 둘이 같은 순간 → 둘 다 200 · 결과는 한 가지(학생 줄 잠금)", ...opts, fn: async () => {
   await race(["homeroomRotate"], {
     rounds: 3, ok: 2,

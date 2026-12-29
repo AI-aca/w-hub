@@ -22,7 +22,7 @@ export const GATE_BLANK = "반영할 과목 성취도를 찾지 못해 내신 �
 
 export interface Last { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; owner_ask?: boolean }
 export interface Row {
-  track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_name: string;
+  track_id: number; student_id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string;
   school_year: number; track_status: "active" | "done"; student_status: string; files: number; last: Last | null;
   /** 작업공간 B: [진단하기]가 고를 파일의 바꾼 글자가 진단 최소(100자)보다 짧음 — 단추 대신 까닭 */
   short_text?: boolean;
@@ -58,7 +58,7 @@ export const noTermList = (ts: string[]): string => ts.map((t) => (/[가-힣]/.t
 /** 성적이 빠진 학기 알림 글(진단 이력 · 결과 요약 · 점수 근거가 같은 말) */
 export const noTermText = (ts: string[]): string => `${noTermList(ts)} 성적이 생기부에 없어 그 학기를 만점으로 본 점수입니다. 그 학기까지 적힌 생기부인지 확인하고, 아니면 반영 학기를 낮추거나 새 생기부를 올려 다시 진단하세요.`;
 export interface StudentResp {
-  student: { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string };
+  student: { id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string; memo: string; status: string };
   regs: Reg[]; work?: Record<number, WorkCounts>;
   files: FileRow[]; diagnoses: DiagRow[]; hidden: number; job_id: string | null; target: number; ai: boolean; ready?: RecordReady;
 }
@@ -143,6 +143,14 @@ export async function loadStudent(app: App, id: string, again = false): Promise<
   app.redraw();
 }
 
+/** 등록 줄을 저장한 뒤: 새 값을 지금 화면 자료에 얹고(저장하는 사이 다시 받은 자료로 바뀌었을 수 있다), 저장 전에 불러 아직 오지 않은 답은 버리고 새로 받는다 —
+ *  학생 화면으로 돌아온 직후 누르면 늦게 온 옛 답이 저장한 값을 덮어 단추가 앞 모습으로 남았다(틀136) */
+export function regSaved(app: App, id: string, rows: (Partial<Reg> & { id: number })[]): void {
+  if (D.id !== id) return;
+  for (const g of D.data?.regs ?? []) Object.assign(g, rows.find((r) => r.id === g.id));
+  if (askNo > usedNo) { void loadStudent(app, id, true); usedNo = askNo; }
+}
+
 export async function loadDiag(app: App, id: number): Promise<void> {
   D.diag = id; D.diagErr = "";
   try {
@@ -154,4 +162,4 @@ export async function loadDiag(app: App, id: number): Promise<void> {
 
 /** 학교 표시: 끝의 '중학교' → '중'(원본 sch). 화면 상태와 떨어진 순수 함수 파일에 두고 여기서 다시 내보낸다(원본 대조 시험이 Node 에서 읽게) */
 export { sch } from "./bulkmatch";
-export const label = (r: { name: string; name_no: number }) => r.name + (r.name_no ? ` (${r.name_no})` : "");
+export { namedAs, shownIn, shownName as label } from "../../shared/core/same_name";

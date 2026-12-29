@@ -115,7 +115,7 @@ test("준비(다른 메뉴의 일): 둘째 센터 · 센터 하나만 맡은 선
   }
 });
 
-test("1 홈: 재원 학생 · 진단 전 입시 학생 — 선생님 센터만 · 원장보다 하나 적음 · 화면 수와 같음", async ({ page, browser }) => {
+test("1 홈: 기록 학생 · 진단 전 입시 학생 — 선생님 센터만 · 원장보다 하나 적음 · 화면 수와 같음", async ({ page, browser }) => {
   test.setTimeout(300_000);
   await teacher(page);
   await shot(page, "홈_선생님");
@@ -124,7 +124,7 @@ test("1 홈: 재원 학생 · 진단 전 입시 학생 — 선생님 센터만 �
   console.log("홈:", home.slice(0, 1200));
   const roster = await homeKey(page, '.pg[data-key="students"]');
   const adm = await homeKey(page, '.ht-g[data-key="admission"]');
-  const rN = num(roster, /재원 학생\s*([\d,]+)/), aN = num(adm, /([\d,]+)\s*명/);
+  const rN = num(roster, /기록 학생\s*([\d,]+)/), aN = num(adm, /([\d,]+)\s*명/);
   // 화면: 학생 목록 · 생기부 목록
   await press(top(page, "학생"));
   await idle(page);
@@ -137,10 +137,10 @@ test("1 홈: 재원 학생 · 진단 전 입시 학생 — 선생님 센터만 �
   const op = await (await browser.newContext({ baseURL: WEB, viewport: { width: 1707, height: 960 } })).newPage();
   await prepare(op); await op.goto("/"); await loginAs(op, "owner@test.kr", "원장");
   const oAdm = num(await homeKey(op, '.ht-g[data-key="admission"]'), /([\d,]+)\s*명/);
-  const oRoster = num(await homeKey(op, '.pg[data-key="students"]'), /재원 학생\s*([\d,]+)/);
+  const oRoster = num(await homeKey(op, '.pg[data-key="students"]'), /기록 학생\s*([\d,]+)/);
   await op.context().close();
   done("1. 홈 → 학생 목록", "-", `선생님 재원 ${rN} · 진단 전 ${aN} / 원장 재원 ${oRoster} · 진단 전 ${oAdm} / 학생 목록 ${stu.length}줄`);
-  expect(rN, "홈 재원 학생 = 학생 목록 줄").toBe(stu.length);
+  expect(rN, "홈 기록 학생 = 학생 목록 줄").toBe(stu.length);
   expect(rN, "선생님 센터 셋").toBe(MINE.length);
   expect(aN, "진단 전 입시 학생 = 원장 - 1").toBe(oAdm - 1);
   expect(oRoster, "원장 재원 = 넷").toBe(MINE.length + 1);

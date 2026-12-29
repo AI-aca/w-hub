@@ -35,11 +35,11 @@ export function exPerson(fileName: string): string {
   const n = raw.replace(/^(\s*\[[^\]]*\])+\s*/, "").replace(/[（(].*$/, "").trim();
   return n || raw.trim();
 }
-/** 학교 짧은 이름: 끝의 '중학교' → '중'(원본 sch), 40자까지 */
-export const schShort = (v: unknown): string => exNorm(v).replace(/중학교$/, "중").slice(0, 40);
-/** 보관 이름(원본 exemplarRename 규칙): '합격자 이름 학교 합격 구분', 파일 이름에 못 쓰는 글자 빼고 200자까지 */
+/** 학교 짧은 이름: 끝의 '중학교' → '중'(원본 sch). 글자 수는 저장할 때 서버가 본다(자르지 않고 거절, 틀96) */
+export const schShort = (v: unknown): string => exNorm(v).replace(/중학교$/, "중");
+/** 보관 이름(원본 exemplarRename 규칙): '합격자 이름 학교 합격 구분', 파일 이름에 못 쓰는 글자 뺌 */
 export const exDisplayName = (person: string, school: string, outcome: string): string =>
-  exNorm([exNorm(person), schShort(school), OUT_KO[outcome] ?? ""].filter(Boolean).join(" ")).replace(/[\\/:*?"<>|]/g, "").slice(0, 200);
+  exNorm([exNorm(person), schShort(school), OUT_KO[outcome] ?? ""].filter(Boolean).join(" ")).replace(/[\\/:*?"<>|]/g, "");
 
 /** 생기부 앞부분(4,000자)에서 학교 이름 찾기 — 'OO중학교' 중 가장 많이 나온 것(같으면 먼저 나온 것). 못 찾으면 "".
  *  원본은 AI 에게 물었다(서버 exemplarSchool). W-HUB 는 AI 를 부르지 않고 글자에서 찾는다(52번 4-7 X-3). 못 찾으면 원본처럼 직접 넣는다 */
