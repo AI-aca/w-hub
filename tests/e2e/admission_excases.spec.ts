@@ -276,7 +276,7 @@ test("다시 들어오면 새로 읽음: 합격 사례를 본 뒤 지원·합격
   await expect(list.getByRole("row", { name: /가상합격라/ })).toHaveCount(0);
   await page.goto("/#/weiz/apply");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "과학고" }).click(); // 영재학교 지원 학생이 있어 처음 탭은 영재학교
+  await page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: "과학고" }).click(); // 영재학교 지원 학생이 있어 처음 탭은 영재학교
   for (const [k, col] of [["1차", "result_1st"], ["2차", "result_2nd"], ["최종", "result_final"]]) {
     await page.getByLabel(`가상합격라 과학고 ${k} 합불`).selectOption("합");
     // 한 칸씩 서버 저장을 기다린 뒤 다음 칸(바로 이어 고르면 같은 줄 ver 가 겹쳐 409)

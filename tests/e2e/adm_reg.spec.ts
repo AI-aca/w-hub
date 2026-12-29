@@ -166,7 +166,7 @@ test("118 입시 칸은 [한 명] 탭 · 입시 등록을 켰을 때만(끄면 �
   await p2.close();
 });
 
-test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없음) + 지원학교(고르기)·담당·학급·참고용 → 입시 목록·[연락처] 표·[입시 정보] 창에 그대로", async ({ page, request }) => {
+test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없음) + 지원학교(고르기)·담당·학급·참고용 → 입시 목록·[연락처·담당] 표·[입시 정보] 창에 그대로", async ({ page, request }) => {
   await open(page, "owner@test.kr", "/#/yonsei/essay");
   const reg = await regOpen(page);
   await expect(reg.getByLabel("외고·국제고 입시 등록까지 함께")).toBeChecked();
@@ -185,9 +185,9 @@ test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없�
   await reg.getByRole("button", { name: "등록", exact: true }).click();
   await expect(reg).toHaveCount(0, { timeout: 15_000 });
   await expect(row(page, "가상등록을")).toHaveCount(1, { timeout: 15_000 });
-  // 지원·합격 › [연락처] 표(항목 167)
+  // 지원·합격 › [연락처·담당] 표(항목 167)
   await page.goto("/#/yonsei/apply");
-  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처" }).click();
+  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처·담당" }).click();
   await expect(row(page, "가상등록을")).toHaveCount(1);
   await expect(await cell(page, "가상등록을", "학급")).toHaveText("B반");
   await expect(await cell(page, "가상등록을", "지원학교")).toHaveText(SCH_B);

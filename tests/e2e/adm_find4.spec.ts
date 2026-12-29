@@ -116,7 +116,7 @@ test("2·3 학생 화면 [지원·합격]: '지원·합격에서 넣기' → 그
     await expect(page).toHaveURL(new RegExp(`#/weiz/apply\\?.*s=${S["1"]}`));
     await expect(page.locator(".content table.t tbody tr")).toHaveCount(1, { timeout: 20_000 });
     await expect(row(page, "가상찾기가")).toHaveCount(1);
-    await expect(page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "과학고" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: "과학고" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("combobox", { name: "가상찾기가 과학고 최종 합불" })).toBeVisible();
   }
 });

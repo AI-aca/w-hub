@@ -30,7 +30,7 @@ import { openCiqTab, settingsMain } from "./settings";
 import { guideMain } from "./guide";
 import { exCasesMain, exemplarsMain, recLogMain } from "./excases"; // 생기부 › 합격 사례 묶음 세 화면(excases.ts 가 함께 내보냄 — view.ts 400줄)
 import { materialsMain } from "./materials";
-import { autoSciKind, giftedOnly, kindForOne, passSave, schoolOf, sciCols } from "./scilist";
+import { autoSciKind, giftedOnly, kindForOne, kindSeg, passSave, schoolOf, sciCols } from "./scilist";
 import { infoBar, infoCols, infoMode } from "./infolist";
 import { giftedPassed, KIND_KO, kindKeys, passOpen } from "./sciwords";
 import { admNav, LIST_PAGES, listLabel, PAGES } from "./tabs"; import { chipsInSide, midChips, sideChips } from "./chipside"; // 생기부 진단의 빠른 거름 = 왼쪽 목록 안(요구 22)
@@ -364,14 +364,14 @@ function listMain(app: App, only = ""): TemplateResult {
   if (es && (EL.ws !== app.ws || EL.done !== L.withDone || EL.seen !== E.loads || (!EL.data && !EL.loading)) && !EL.err) { EL.seen = E.loads; void loadEssayList(app, L.withDone); }
   if (iq && (IL.ws !== app.ws || IL.done !== L.withDone || IL.seen !== Q.loads || (!IL.data && !IL.loading)) && !IL.err) { IL.seen = Q.loads; void loadIqList(app, L.withDone); }
   // 작업공간 B(외고·국제고, 7단계): 칸·숫자·안내가 다르다(foreign_list.ts·foreign_pass.ts). [면접] 보기는 공통과제 상태도 받는다
-  const fo = isFo(app.ws), info = infoMode(app, sci, L.withDone); // info = 지원·합격 [연락처] 표(두 작업공간·입력 이상, 167 — infolist.ts)
+  const fo = isFo(app.ws), info = infoMode(app, sci, L.withDone); // info = 지원·합격 [연락처·담당] 표(두 작업공간·입력 이상, 167 — infolist.ts)
   if (fo && iq && (AL.ws !== app.ws || AL.seen !== Q.loads || (!AL.data && !AL.loading)) && !AL.err) { AL.seen = Q.loads; void loadAsgList(app); }
   // 두 작업공간 같은 lean(학생 칸 아래 학교 · 학년도 칸은 '관리 중 전체'일 때만, 다섯째 묶음)
   const cols: Col<Row>[] = fo ? lean(iq ? foIqCols(app) : es ? essayCols(app, (r) => dlgHref(app, "e", r.student_id, r.track_id)) : info ? infoCols(app) : sci ? foSciCols(app)
       : foDiagCols(app, all, (r) => html`<a class="lnk" data-act="record-file" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>원본 보기</a>`))
     : lean(iq ? iqCols(app) : es ? essayCols(app, (r) => dlgHref(app, "e", r.student_id, r.track_id)) : info ? infoCols(app) : sci ? sciCols(app) : diagCols(app, target));
   // 좁은 폭 차례(항목 117 E8): 줄 끝 단추·합불 고르기가 그 줄의 주된 일인 생기부·합격·링크 목록은 좁은 화면에서 학생 바로 뒤에(센터 등은 그 뒤). 자소서·면접 목록도 상태·할 일 칸을 학생 뒤로(PR 315 판)
-  //   [연락처]은 학생 → 연락처 둘 → [입시 정보] 차례(그 표를 여는 까닭이 연락처)
+  //   [연락처·담당]은 학생 → 연락처 둘 → [입시 정보] 차례(그 표를 여는 까닭이 연락처)
   const narrow = info ? ["n", "pp", "sp", "m"] : sci ? ["n", ...(fo ? ["result_1st", "result_final"] : kindKeys(L.kind))] : es ? ["n", "st", "todo", "go"] : iq ? ["n", "q", "qn", "qa", "rec", "reca", "ps", "psa"] : ["n", "up", "r", "v", "p"];
   const chips = chipsOf(list);
   const shown = byChip(sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, chips, L.chip);
@@ -383,7 +383,7 @@ function listMain(app: App, only = ""): TemplateResult {
     // 작업공간 B: 공통면접질문 보기(입력 권한 이상, 54번 E-11) — 면접 목록에만(다섯째 묶음)
     actions: fo && iq && can(app, "admission", "editor") ? html`<button class="btn" @click=${() => ciqViewDialog(can(app, "admission", "admin") ? { href: href(app.ws, "interview", "settings"), go: openCiqTab } : undefined)}>공통면접질문</button>` : undefined })}
     <div class="content">
-      ${sci ? infoBar(app, L.withDone, fo) : nothing}
+      ${sci ? infoBar(app, L.withDone, fo ? nothing : kindSeg(app)) : nothing}
       ${all.length ? otherYears(app, (L.data.rows).filter((r) => (!L.center || String(r.center_id ?? "") === L.center) && inWork(r) && (!L.q.trim() || (r.name + r.school_name + sch(r.school_name)).includes(L.q.trim()))), () => markQ("admission", qOf(true))) : nothing}
       ${fo ? classLine(all) : nothing}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}

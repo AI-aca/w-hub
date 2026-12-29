@@ -63,7 +63,7 @@ for (const [who, email] of WHO) {
     await page.goto(`/#/${S.wsA}/class/${S.term}/roster`);
     await page.waitForTimeout(2500);
     await shot(page, `26_${who}_2_주소로열기`);
-    await expect(page.getByTestId("denied")).toContainText("‘수업’ 영역이 닫혀 있어");
+    await expect(page.getByTestId("denied")).toContainText("‘수업’ 영역이 꺼져 있어");
     flip(true);
     await page.reload();
     for (const name of CLASS) await expect(link(name), `다시 열림: ${name}`).toBeVisible();

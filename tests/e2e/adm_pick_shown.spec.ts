@@ -49,7 +49,7 @@ test("준비: 영재학교 · 과학고 둘 다 지원한 가상 학생 하나",
 
 test("지원·합격: 영재 1차 합 · 2차 불 → 과학고 1차 · 2차 · 최종 합 → 탭을 오가도 칸이 저장된 값 그대로", async ({ page }) => {
   await open(page, "/#/weiz/apply");
-  const tab = (n: string) => page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: n }).click();
+  const tab = (n: string) => page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: n }).click();
   const shown = () => page.locator("select.pass").evaluateAll((x) => x.map((e) => (e as HTMLSelectElement).value));
   const pick = (i: number, v: string) => saved(page, "admPassSave", () => page.locator("select.pass").nth(i).selectOption(v));
   await tab("영재학교");

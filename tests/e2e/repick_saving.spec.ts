@@ -57,13 +57,13 @@ for (const [ms, how] of SPEEDS) {
 
   for (const [ws, lab] of [["weiz", "과학고 1차"], ["yonsei", "서류 전형"]] as const) test(`입시 합불(작업공간 ${ws === "weiz" ? "A" : "B"}): 대기 → 합 → 대기 — ${how}`, async ({ page }) => {
     await openAs(page, OWNER, `/#/${ws}/apply`, 60_000);
-    if (ws === "weiz") await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "과학고" }).click();
+    if (ws === "weiz") await page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: "과학고" }).click();
     const c = page.getByLabel(`가상칸${end} ${lab} 합불`);
     await expect(c).toBeVisible(OPEN);
     const h = await slow(page, ["admPassSave"], ms);
     await retype(page, c, "합", "대기", h);
     expect(h.bodies.map((b) => b.value)).toEqual(["합", "대기"]);
-    await again(page); if (ws === "weiz") await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "과학고" }).click();
+    await again(page); if (ws === "weiz") await page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: "과학고" }).click();
     await expect(c).toHaveValue("대기", OPEN);
   });
 

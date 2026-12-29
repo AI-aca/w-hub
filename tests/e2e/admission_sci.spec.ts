@@ -58,8 +58,8 @@ const row = (page: Page, name: string) => page.locator(".content table.t tbody t
 const sciView = async (page: Page) => { await page.locator(".top").getByRole("link", { name: "지원·합격", exact: true }).click(); await expect(page).toHaveURL(/#\/weiz\/apply(\?.*)?$/); };
 /** 학교 구분(영재학교 | 과학고) 고르기 — 지금 보는 구분이 늘 보임 */
 const kind = async (page: Page, k: "영재학교" | "과학고") => {
-  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: k }).click();
-  await expect(page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: k })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: k }).click();
+  await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: k })).toHaveAttribute("aria-selected", "true");
 };
 /** 빠른 거름 칩의 숫자(통계 상자 대신, 항목 117) */
 const chipsOf = (page: Page) => page.getByRole("group", { name: "빠른 거름" });
@@ -95,8 +95,8 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   // 위 띠 입시 메뉴의 첫 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름
   await expect(page.getByRole("heading", { name: "합격·링크" })).toBeVisible();
   // 학교 구분: 영재학교가 먼저, 처음은 영재학교 탭 — 영재학교 지원학교가 있는 학생이 없으면 과학고(원장님 12-22 11번, 아래 '영재학교만' 시험). 같은 자리의 지원학교·1차·2차·최종이 고른 구분의 것(칸을 여섯 개 늘어놓지 않음)
-  await expect(page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab")).toHaveText(["영재학교 결과", "과학고 결과", "연락처"]);
-  await expect(page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "과학고" }), "지금 보는 구분 = 켜진 탭(따로 칩 없음)").toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab")).toHaveText(["영재학교", "과학고"]);
+  await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: "과학고" }), "지금 보는 구분 = 켜진 탭(따로 칩 없음)").toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".kindbar .chip")).toHaveCount(0);
   await expect(page.locator("[data-ai-block]"), "합격·링크는 AI 를 쓰지 않아 AI 키 띠 없음").toHaveCount(0);
   await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "과학고 지원학교", "과학고 1차", "2차", "최종", "링크 복사", "문자 복사", "입시 정보 고치기"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
@@ -115,10 +115,10 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(a.getByLabel("가상과갑 과학고 2차 합불")).toBeDisabled();
   await expect(a.getByLabel("가상과갑 과학고 최종 합불")).toHaveValue("불");
   await expect(page).toHaveURL(/#\/weiz\/apply(\?.*)?$/); // 고르기는 학생 화면으로 넘어가지 않음
-  // 영재학교로 바꾸면 같은 자리가 영재학교 칸 (과학고 결과는 섞이지 않음)
+  // 영재학교로 바꾸면 같은 자리가 영재학교 칸 · 최종 옆에 과학고 최종(불)이 작게 보임
   await kind(page, "영재학교");
   await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "영재학교 지원학교", "영재학교 1차", "2차", "최종", "링크 복사", "문자 복사", "입시 정보 고치기"]);
-  await expect(a, "지금 보는 학교 결과만").not.toContainText("과학고 불");
+  await expect(a.locator(".chip.mini")).toHaveText("과학고 불");
   // 영재학교 지원학교가 없으면 영재학교 합불은 고르는 칸 대신 '-'(까닭은 마우스 글) — 지원학교를 넣으면 고를 수 있음
   await expect(a.locator("select")).toHaveCount(0);
   await expect(a.getByTitle("영재학교 지원학교를 먼저 넣으세요")).toHaveText(["-", "-", "-"]);
@@ -152,6 +152,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(a.getByLabel("가상과갑 과학고 칸에 값이 남아 있습니다: 1차 불 · 2차 불 · 최종 불")).toBeVisible();
   await expect(a.getByText("남은 값: 1차 불 · 2차 불 · 최종 불"), "마우스 없이도 남은 값이 글로 보임").toBeVisible();
   await expect(a.getByText("영재학교 합격 — 과학고 지원 안 함")).toHaveCount(1);
+  await expect(a.locator(".chip.mini"), "과학고 지원 안 함이라 최종 아래 작은 표시 없음").toHaveCount(0);
   await expect(kv(page, "과학고 최종 합격")).toHaveText("0");
   await expect.poll(async () => (await db`select result_1st, result_2nd, result_final from admission.profiles where track_id = ${S.tA}`)[0]).toEqual({ result_1st: "불", result_2nd: "불", result_final: "불" });
   await clean(page, "합격·링크(과학고, 영재학교 합격)");
@@ -164,7 +165,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await a.getByLabel("가상과갑 과학고 1차 합불").selectOption("합");
   await expect(a.getByLabel("가상과갑 과학고 2차 합불")).toBeEnabled();
   await expect(a.getByLabel("가상과갑 과학고 2차 합불")).toHaveValue("대기");
-  await expect(a, "지금 보는 학교 결과만").not.toContainText("영재학교 불");
+  await expect(a.locator(".chip.mini"), "최종 옆에 영재학교 최종(불)").toHaveText("영재학교 불");
   await expect.poll(async () => (await db`select result_1st, result_2nd, result_final from admission.profiles where track_id = ${S.tA}`)[0]).toEqual({ result_1st: "합", result_2nd: "대기", result_final: "대기" });
   // 링크·문자
   await a.getByRole("button", { name: "가상과갑 링크 복사" }).click();
@@ -234,6 +235,7 @@ test("넓은 화면·좁은 화면: 구분을 바꿔도 칸 너비가 같음 · 
     await kind(page, "영재학교");
     expect(await widths(), "구분을 바꿔도 칸 너비 같음").toEqual(sci);
     expect(await oneLine()).toBe(true);
+    await expect(b.locator(".chip.mini"), "영재학교 합격 학생은 과학고 최종 표시 없음").toHaveCount(0);
     await shot(page, "10_넓은화면_영재학교");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator(".content table.t").scrollIntoViewIfNeeded();
@@ -590,7 +592,7 @@ test("합격·링크 처음 탭 = 영재학교(영재학교 학생이 있을 때
   await db`insert into admission.profiles (track_id, gifted_school) values (${S.tG}, '가상영재학교') on conflict (track_id) do update set gifted_school = '가상영재학교', ver = admission.profiles.ver + 1`;
   await open(page, "sci-ed@test.kr");
   await sciView(page);
-  await expect(page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "영재학교" }), "영재학교 지원 학생이 있으면 영재학교 탭으로 열림").toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab", { name: "영재학교" }), "영재학교 지원 학생이 있으면 영재학교 탭으로 열림").toHaveAttribute("aria-selected", "true");
   await expect(row(page, "가상과영")).toContainText("가상영재학교");
   await kind(page, "과학고");
   const g = row(page, "가상과영");
