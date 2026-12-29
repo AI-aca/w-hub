@@ -4,6 +4,7 @@
 //   다시 돌려도 같은 결과(옛 번호 열쇠·'없을 때만'), 사람이 고친 줄은 덮지 않음(따라잡기 부딪힘).
 import { DECIDE_BAD, FILL_SCHOOL, ROWS, SAVE_STATE } from "./admission_common.ts";
 import { BY, PROMPT_MAP, REF, SMS_KEY_B, SRC, WS_B } from "./ysie_src.ts";
+import { PURGED } from "../purged.ts";
 import { CENTER_LOAD } from "./ysie_center.ts";
 import { CU, IN_ACTS, IQ_KINDS, LK, MATCH, PV, RES, RES_FREE } from "./ysie_parts.ts";
 import { CU_X, LOAD_X } from "./ysie_extra.ts";
@@ -126,7 +127,7 @@ insert into admission.record_files (student_id, stage, storage_bucket, storage_p
     coalesce(regexp_replace(s.x->>'rpath', '^.*/', ''), ''), (s.x->>'rsize')::bigint, p.x->>'content', case when p.x->>'content' is not null then now() end,
     '${REF.rec}' || s.okey, '${BY}', coalesce((s.x->>'rat')::timestamptz, now())
   from _st s left join ${INROWS("parsed")} p on p.okey = s.okey
-  where s.act in ${IN_ACTS} and (s.x->>'rpath' is not null or p.x->>'content' is not null)
+  where s.act in ${IN_ACTS} and (s.x->>'rpath' is not null or p.x->>'content' is not null) and not ${PURGED(`'${REF.rec}' || s.okey`)}
   order by (s.x->>'rat')::timestamptz, s.okey collate "C" on conflict (legacy_key) do nothing;
 insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, tb_string, alert, missing_terms, extracted_json, report_md, legacy_key, created_by, created_at)
   select ${SID("r.okey")}, (select f.id from admission.record_files f where f.legacy_key = '${REF.rec}' || r.okey), 'foreign', 'ALL',

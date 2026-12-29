@@ -6,6 +6,7 @@
 //   입학요강 파일 줄(7-C-2, 옛 입학요강 목록에 보이던 것만) · 저장소 파일 복사(record_files_copy --job=ysie, 가짜 저장소 — 미리 보기·복사·크기·sha256·두 번째 건너뜀·다른 파일 감지·작업공간 A 파일 그대로)
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
+import { purgeStep } from "./purge_kit.ts";
 import postgres from "postgres";
 import { centerAliasOpt, decideOpt, extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";
 import { loadOver } from "./conflict_kit.ts";
@@ -344,6 +345,13 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       await undo(job, URL, true);
       eq(Object.values(await counts()).every((v) => v === 0), true, "남은 것 없음");
       eq(await others(), { n: 3, a: "가상 A 문구" });
+    });
+    await t.step("W-HUB 에서 완전히 삭제한 생기부 · 입학요강: 다시 들어오지 않음 · 기록이 없으면 들어옴(재현) · 미리 보기 건수 · PDF 짝에서 빠짐 · 대조", async () => {
+      await purgeStep(sql, eq, { job, url: URL, opts, ref: REF, fileRules: FILE_JOBS.ysie.rules, compare: (d) => compareYsie(sql, d) });
+      await undo(job, URL, true);
+      await sql`delete from admission.diagnoses where legacy_key like ${REF.basis + "%"}`;
+      await undo(job, URL, true);
+      eq(Object.values(await counts()).every((v) => v === 0), true, "남은 것 없음");
     });
     await t.step("같은 이름 두 명(--decide): 번호만 받음 · 맞지 않는 답은 막음 · 다른 사람 / 넣지 않음 / 명부 학생에 잇기 · 같은 파일로 다시 돌려도 그대로 · 대조 차이 0 · 되돌리기", async () => {
       for (const bad of [{}, { decide: [] }, { decide: [{ old_id: "가상", to: "new" }] }, { decide: [{ old_id: S.dupA, to: "가상외고동명" }] }, { decide: [{ old_id: S.dupA, to: "new" }, { old_id: S.dupA, to: "skip" }] }]) {

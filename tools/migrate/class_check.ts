@@ -5,7 +5,7 @@
 import { evalOf, termPre } from "../../supabase/functions/api/areas/weekly/dashboard.ts";
 import { type Comp, RULES_DEF } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
-import { PARTS, type Total } from "./class_sheet.ts";
+import { PARTS, type Row, type Total } from "./class_sheet.ts";
 import { matchPlan } from "./jobs/class_import.ts";
 import job from "./jobs/class_import.ts";
 import type { ExtractResult } from "./lib.ts";
@@ -56,5 +56,39 @@ export async function check(target: Target, data: ExtractResult, opts: Record<st
       "평가 규칙 줄": { 과정: own.course, 이_학기: own.term, 셈_방식: [r.mock_mode, r.act_mode, r.test_mode].join(" · ") },
       "새 사이트 기본 규칙 ↔ 지금 사이트 식": defaultRuleDiff().length ? defaultRuleDiff() : "같음",
     };
+  }, timeoutMin);
+}
+
+/** 주차마다 칸 수 대조(읽기만 · 수만): 엑셀 반 × 과목 탭의 채워진 칸 ↔ 사이트 같은 반 · 과목 · 주차의 기록. 엑셀 수는 '이은 학생 + 못 이은 학생'으로 나눠 적는다(못 이은 학생의 칸은 넣지 않으므로) */
+export async function cells(target: Target, data: ExtractResult, opts: Record<string, unknown>, timeoutMin?: number) {
+  const m = await preview({ ...job, plan: matchPlan }, target, data, opts, undefined, timeoutMin) as
+    { term: number | null; who: { k: string; sid: string | null }[]; subjects: Record<string, number>; classes: Record<string, { id: number; name: string }> };
+  if (!m.term) throw new Error("과정이나 기록 학기를 찾지 못했습니다.");
+  const sid = new Map(m.who.map((w) => [w.k, w.sid])), rows = data.rows as Row[];
+  return await readOnly(target, async (tx) => {
+    const db = await tx`select c.class_id::int as cls, c.subject_id::int as sub, s.week_label as wk, count(distinct s.id)::int as ses, count(r.student_id)::int as n, count(r.hw)::int as hw, count(r.act_g)::int as act, count(r.att)::int as att
+      from class.sessions s join class.session_cells c on c.session_id = s.id left join class.records r on r.session_id = s.id and r.class_id = c.class_id
+      where s.term_id = ${m.term} and s.kind = 'class' group by 1, 2, 3`;
+    const rev = await tx`select class_id::int as cls, subject_id::int as sub, no::int as no, count(*)::int as n from class.review_scores where term_id = ${m.term} group by 1, 2, 3`;
+    const car = await tx`select e.class_id::int as cls, x.subject_id::int as sub, count(*)::int as n from class.carried_counts x join class.terms t on t.id = x.term_id join class.enrollments e on e.course_id = t.course_id and e.student_id = x.student_id where x.term_id = ${m.term} group by 1, 2`;
+    const out: Record<string, Record<string, string>> = {}, odd: string[] = [];
+    const of = (L: Row[], f: (r: Row) => boolean) => { const g = L.filter(f), a = g.filter((r) => sid.get(String(r.p))).length; return { a, b: g.length - a }; };
+    const ko = (x: { a: number; b: number }) => `${x.a + x.b}${x.b ? `(못 이은 학생 ${x.b})` : ""}`;
+    for (const tab of [...new Set(rows.filter((r) => ["rec", "rev", "cnt"].includes(r.t)).map((r) => `${r.cls}|${r.subject}`))]) {
+      const [cls, subject] = tab.split("|"), k = m.classes[cls], sub = m.subjects[subject], name = `${cls}반(${k?.name ?? "정하지 못함"}) ${subject}`, line: Record<string, string> = {};
+      const L = rows.filter((r) => r.cls === cls && r.subject === subject), R = L.filter((r) => r.t === "rec"), D = db.filter((x) => x.cls === k?.id && x.sub === sub);
+      const no = (w: string) => Number(/\d+/.exec(w)?.[0] ?? 0);
+      for (const w of [...new Set([...R.map((r) => `${r.week}주차`), ...D.map((x) => String(x.wk))])].sort((a, b) => no(a) - no(b) || a.localeCompare(b))) {
+        const g = R.filter((r) => `${r.week}주차` === w), hw = of(g, (r) => r.hw != null), act = of(g, (r) => r.act != null), d = D.find((x) => x.wk === w);
+        const ok = hw.a === (d?.hw ?? 0) && act.a === (d?.act ?? 0);
+        line[w || "(주차 이름 없음)"] = `엑셀 과제 ${ko(hw)} · 적극성 ${ko(act)} | ${d ? `사이트 ${d.n}줄: 과제 ${d.hw} · 적극성 ${d.act} · 출결 ${d.att}${d.ses > 1 ? ` (수업 ${d.ses}번)` : ""}` : "사이트에 이 주차 수업이 없음"}${ok ? "" : " ← 다름"}`;
+        if (!ok) odd.push(`${name} ${w}`);
+      }
+      for (const n of [1, 2]) { const x = of(L, (r) => r.t === "rev" && r.no === n), d = rev.find((y) => y.cls === k?.id && y.sub === sub && y.no === n)?.n ?? 0; line[`복습 ${n}`] = `엑셀 ${ko(x)} | 사이트 ${d}${x.a === d ? "" : " ← 다름"}`; if (x.a !== d) odd.push(`${name} 복습 ${n}`); }
+      const x = of(L, (r) => r.t === "cnt"), d = car.find((y) => y.cls === k?.id && y.sub === sub)?.n ?? 0;
+      line["날짜 없는 횟수(결석 · 지각 · 미지참 · 저해)가 있는 학생"] = `엑셀 ${ko(x)} | 사이트 ${d}${x.a === d ? "" : " ← 다름"}`; if (x.a !== d) odd.push(`${name} 날짜 없는 횟수`);
+      out[name] = line;
+    }
+    return { "반 · 과목 · 주차마다": out, "수가 다른 곳": odd.length ? odd : "없음" };
   }, timeoutMin);
 }
