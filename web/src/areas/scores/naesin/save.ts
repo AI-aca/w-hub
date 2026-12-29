@@ -336,7 +336,14 @@ export async function paste(app: App, e: ClipboardEvent, rows: Row[], r0: number
   }
   UI.pend++; app.redraw();
   try {
-    const r = await saving(app, () => api<{ rows: Row[]; rev: number; changed: number }>("naesinPaste", { id, cells }));
+    const at = new Map(cells.map((c) => [`${id}:${c.attempt_id}:${c.field}`, c])), bads = new Map([...at.keys()].map((k) => [k, BAD.get(k)]));
+    const r = await RQ.hold(() => saving(app, () => api<{ rows: Row[]; rev: number; changed: number }>("naesinPaste", { id, cells })),
+      (k, x) => { const c = at.get(k), row = c && x.rows.find((y) => y.id === c.attempt_id); return row && before(row, c!.field); }); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
+    for (const [k, c] of at) {
+      const b = BAD.get(k), row = r.rows.find((y) => y.id === c.attempt_id); // 붙여넣는 동안 친 틀린 점수는 남긴다
+      if (b && row && b !== bads.get(k)) b.base = shown(row, c.field);
+      D.mine(k);
+    }
     if (N.sheet && examId() === id) { N.sheet.rows = r.rows; myRev(r.rev); } // 답을 기다리는 사이 옮겼으면 옮긴 시험의 표를 덮지 않는다(틀116)
     UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
