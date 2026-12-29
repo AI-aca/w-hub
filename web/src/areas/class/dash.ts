@@ -147,7 +147,7 @@ type Col = { k: string; l: string; v: (r: EvRow) => number | string | null; num?
 function colsOf(d: EvResp): Col[] {
   const math = d.subjects.filter((s) => s.category === "수학"), sci = d.subjects.filter((s) => s.category === "과학");
   return [
-    // 기록 없음 학생(noRec): 석차 · 과목 · 최종은 빈 값(화면 '—' · '기록 없음')
+    // 기록 없음 학생(noRec): 석차 · 과목 · 최종은 빈 값(화면 '-' · '기록 없음')
     { k: "rank", l: "석차", v: (r) => noRec(r) ? null : r.rank, num: true }, { k: "name", l: "이름", v: nameCol }, { k: "sch", l: "학교", v: (r) => S.schools[r.student_id] || null },
     ...math.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => noRec(r) ? null : r.sub[s.id] ?? null, num: true })), { k: "math", l: "수학", v: (r) => noRec(r) ? null : r.math, num: true },
     ...sci.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => noRec(r) ? null : r.sub[s.id] ?? null, num: true })), { k: "sci", l: "과학", v: (r) => noRec(r) ? null : r.sci, num: true },
@@ -218,7 +218,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
       const v = c.v(r);
       if (c.k === "name") return html`<td class="l"><b>${inRow(r)}</b></td>`;
       if (c.k === "sch") return html`${schoolTd(r.student_id)}<td class="c">${see(r)}</td><td class="c">${fset.has(r.student_id) ? "대상" : "-"}</td>`;
-      if (c.k === "rank") return html`<td class="num">${v ?? html`<span class="note">—</span>`}</td>`;
+      if (c.k === "rank") return html`<td class="num">${v ?? html`<span class="note">-</span>`}</td>`;
       if (c.k === "final" && noRec(r)) return html`<td class="num"><span class="note">기록 없음</span></td>`;
       if (c.k === "h1") return html`<td style="white-space:nowrap">${h1(r)}</td>`;
       if (c.k === "mock") return html`<td class="num" style="white-space:nowrap">${f1(v as number | null)}${partTag(r.mockPart, r.trend)}</td>`;

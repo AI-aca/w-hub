@@ -52,7 +52,7 @@ function validAt(s: string): boolean {
 /** 기록 줄 모양(ULog) — 목록·되돌리기가 같이 읽는 칸 */
 const COLS = (tx: Tx) => tx`l.id::int as id, l.course_id::int as course_id, l.term_id::int as term_id, l.target, l.kind, l.field,
   l.session_id::int as session_id, l.class_id::int as class_id, l.subject_id::int as subject_id, l.student_id::text as student_id, l.ref_id::int as ref_id,
-  l.before, l.after, l.row_new, ${LATER(tx)} as later`;
+  l.before, l.after, l.row_new, l.email, ${LATER(tx)} as later`;
 
 export default [
   /** 바뀐 내역. 보냄: { course_id | term_id, screen?, session_id?, class_id?, student_id?, before?: { at, id }, limit?(1~100, 기본 50) }
