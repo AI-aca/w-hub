@@ -8,6 +8,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail } from "../../lib/util.ts";
 import { missingTermsOf, type Stage, STAGES } from "../../lib/admission_score.ts";
+import { sciAreas } from "../../lib/admission_scicards.ts";
 import { admStudent, AREA, isForeign, recordOf } from "../../lib/admission_scope.ts";
 import { claimStep, type Claim, newJob, startStep } from "../../lib/admission_job.ts";
 import { shortTerms } from "../../lib/admission_terms.ts";
@@ -73,7 +74,8 @@ export default [
       const n = Number(b.diagnosis_id);
       if (!Number.isSafeInteger(n)) fail("진단을 고르세요.");
       const [d] = await tx`select id::int as id, student_id::text as student_id, record_file_id::int as record_file_id, engine, stage, total::float8 as total,
-          gate_status, scores_json, advice_json is not null as has_advice, advice_json->>'summary' as summary, model, created_at, jsonb_build_object('mathGrades', extracted_json->'mathGrades', 'sciGrades', extracted_json->'sciGrades', 'allGrades', extracted_json->'allGrades') as grades from admission.diagnoses where id = ${n} and status = 'active'`;
+          gate_status, scores_json, advice_json is not null as has_advice, advice_json->>'summary' as summary, model, created_at, jsonb_build_object('mathGrades', extracted_json->'mathGrades', 'sciGrades', extracted_json->'sciGrades', 'allGrades', extracted_json->'allGrades') as grades,
+          case when engine = 'sci' then extracted_json end as basis from admission.diagnoses where id = ${n} and status = 'active'`;
       if (!d) fail("없는 진단입니다.", 404, "not_found");
       await admStudent(tx, ws, access!, d.student_id);
       const s = obj(d.scores_json), g = obj(s.gate);
@@ -84,7 +86,8 @@ export default [
         diagnosis: {
           id: d.id, record_file_id: d.record_file_id, engine: d.engine, stage: d.stage, stage_label: STAGES[d.stage as Stage]?.label ?? "", total: d.total,
           created_at: d.created_at, has_advice: d.has_advice, owner_ask: await ownerAsk(tx, d.record_file_id), summary: pub(d.summary, "teacher"), no_terms: d.engine === "record" ? missingTermsOf(d.grades, d.stage as Stage) : [],
-          scores: pick(s, ["currentTotal", "bestCaseTotal", "targetScore", "gapToTarget", "reachableTarget", "currentBand", "bestCaseBand", "areaCurrent", "areaMax"]),
+          // 옮겨 온 채점 결과는 영역 점수를 저장하지 않았다 → [점수 근거]와 같은 계산으로(lib/admission_scicards.ts sciAreas)
+          scores: { ...(d.engine === "sci" ? sciAreas(d.basis) : null), ...pick(s, ["currentTotal", "bestCaseTotal", "targetScore", "gapToTarget", "reachableTarget", "currentBand", "bestCaseBand", "areaCurrent", "areaMax"]) },
           gate: Object.keys(g).length ? pick(g, ["status", "message", "counted", "bCount", "cCount", "mathSciB", "belowA", "reasons"]) : null,
         },
       };

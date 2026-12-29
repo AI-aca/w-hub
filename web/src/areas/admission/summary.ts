@@ -31,10 +31,11 @@ export function summaryCard(app: App): TemplateResult {
   if (!d || d.id !== D.diag) return html`<div class="card"><div class="loading">결과 요약 불러오는 중…</div></div>`;
   const s = d.scores, g = d.gate, gs = g ? gateOf(g) : "", cur = s.currentTotal ?? d.total ?? 0, best = s.bestCaseTotal ?? null, target = s.targetScore ?? null;
   const ac = s.areaCurrent ?? [], am = s.areaMax ?? [];
+  const old = d.engine === "sci", sum = ac.reduce((a, b) => a + b, 0); // 옮겨 온 채점 결과: 영역 점수 = [점수 근거]와 같은 계산(서버 sciAreas)
   const gap = target != null ? Math.max(0, target - cur) : null;
   const box = (k: string, v: string | TemplateResult) => html`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`;
   return html`<div class="card" aria-label="결과 요약"><div class="ch"><h3>결과 요약</h3>
-      <span class="note">${ymdhm(d.created_at)} · 반영 학기 ${STAGE_KO[d.stage as keyof typeof STAGE_KO] ?? d.stage_label}${d.engine === "sci" ? " · 옮겨 온 채점 결과" : ""}</span></div>
+      <span class="note">${ymdhm(d.created_at)} · 반영 학기 ${STAGE_KO[d.stage as keyof typeof STAGE_KO] ?? d.stage_label}${old ? " · 옮겨 온 채점 결과" : ""}</span></div>
     <div class="cb">
       ${d.owner_ask ? askNote() : nothing}
       ${d.no_terms?.length ? html`<div class="callout al-in" role="note" aria-label="성적 누락 안내">${noTermText(d.no_terms)}</div>` : nothing}
@@ -53,6 +54,8 @@ export function summaryCard(app: App): TemplateResult {
       <h4 style="margin:0 0 6px">③ 영역별 현황</h4>
       ${ac.map((c, i) => bar(AREA_KO[i] ?? `영역 ${i + 1}`, c, am[i] ?? 0, null))}
       ${bar("전체 합계", cur, am.reduce((a, b) => a + b, 0) || 400, best)}
+      ${!old ? nothing : !ac.length ? html`<p class="note" style="margin:6px 0 0" data-testid="area-note">저장된 채점 근거가 없어 영역별 점수를 나눌 수 없습니다.</p>`
+        : Math.abs(sum - cur) > 0.005 ? html`<p class="note" style="margin:6px 0 0" data-testid="area-note">영역별 점수의 합(${nt(sum)}점)이 전체 합계(${nt(cur)}점)와 ${nt(Math.abs(sum - cur))}점 다릅니다. 전체 합계는 채점할 때 저장한 점수이고, 영역별 점수는 저장된 근거로 다시 계산한 것입니다.</p>` : nothing}
       ${d.summary ? html`<h4 style="margin:14px 0 6px">총평</h4><p style="margin:0;white-space:pre-wrap">${d.summary}</p>` : nothing}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><span class="note">${d.has_advice ? "" : "조언이 아직 없습니다. "}진단 결과표(30개 항목·실행 계획·인쇄·PDF):</span>
         ${D.id ? reportLinks(app, D.id, d) : nothing}</div>

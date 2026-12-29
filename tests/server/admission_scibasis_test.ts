@@ -94,6 +94,25 @@ Deno.test({ name: "역할별로 보내는 것: 관리 = 점수/배점·설명·�
   deepStrictEqual(C.sciBasis(null, null, null, true).cards, [], "근거가 없으면 빈 카드(원본처럼)");
 }});
 
+Deno.test({ name: "옮겨 온 채점 결과의 영역별 점수(결과 요약의 막대) = [점수 근거] 항목 점수의 합 = 종합 평가 글의 영역 점수 = 원본 계산 · 근거가 없으면 null", ...opts, fn: () => {
+  const r = rng(1229);
+  let n = 0, none = 0;
+  for (let i = 0; i < CASES; i++) {
+    const d = makeExtract(r, r() < 0.8), a = C.sciAreas(d);
+    const b = C.sciBasis(d, "**학업역량 (210점 만점)**: 1 점\n**진로적합성 (75점 만점)**: 1 점\n**인성 (115점 만점)**: 1 점", 300, true);
+    if (!a) { none++; deepStrictEqual(b.cards.length, 0, "영역을 못 내면 점수 근거도 빈 카드"); continue; }
+    n++;
+    const cards = b.cards as { score: number; max: number }[], sum = (x: number, y: number, k: "score" | "max") => cards.slice(x, y).reduce((m, c) => m + c[k], 0);
+    deepStrictEqual(a.areaCurrent, [sum(0, 12, "score"), sum(12, 18, "score"), sum(18, 30, "score")], "항목 점수의 합");
+    deepStrictEqual(a.areaMax, [sum(0, 12, "max"), sum(12, 18, "max"), sum(18, 30, "max")], "배점의 합");
+    deepStrictEqual([...b.report.matchAll(/만점\)\*\*: (-?[\d.]+) 점/g)].map((m) => Number(m[1])), a.areaCurrent, "종합 평가 글");
+    deepStrictEqual(a.areaCurrent, W.scoreByStage(d, "ALL").areaCurrent, "계산 모듈의 영역 점수");
+  }
+  console.log(`  영역별 점수: 비교 ${n}건 · 낼 수 없는 근거 ${none}건`);
+  ok(n > CASES / 2, "비교한 것이 너무 적음");
+  for (const d of [null, undefined, {}, [], "글자", 3]) deepStrictEqual(C.sciAreas(d), null, `근거 ${JSON.stringify(d)}`);
+}});
+
 // 항목 116 고칠 것 2: 새 진단·옮겨 온 옛 생기부분석 결과(engine 'record')도 같은 '점수 근거' 모양(recordBasis). AI 는 부르지 않는다.
 /** 원본 카드에 없는 칸(탐색 범위)을 뺀 카드 — 나머지는 원본과 글자까지 같아야 함 */
 // deno-lint-ignore no-explicit-any
