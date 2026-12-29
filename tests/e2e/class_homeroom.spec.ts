@@ -141,6 +141,27 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await expect(tch.getByRole("button", { name: /^가상강사병T/ })).toContainText("1");
 });
 
+// 담임 기록의 '이전'(선생님 번호)을 반 번호로 읽어 [바뀐 내역]이 "서버 오류"만 내던 것(12-29) — 앞 시험의 돌려 맡기 · 한 명씩 바꾸기 뒤에 이어 본다
+test("바뀐 내역: 담임을 바꾸고 비운 뒤에도 열림 · 선생님 이름으로 앞 → 뒤 · 되돌리기", async ({ page, request }) => {
+  await owner(page, `/#/weiz/class/${S.term}/roster`);
+  const row = page.getByRole("table", { name: "학생·반편성 표" }).locator("tbody tr", { hasText: "가상다2" });
+  await row.getByLabel("가상다2 담임").selectOption({ label: "가상강사갑" });
+  await expect.poll(async () => (await homeOf(request))["가상다2"]).toBe(S.t["가상강사갑"]);
+  await row.getByLabel("가상다2 담임").selectOption("");
+  await expect.poll(async () => (await homeOf(request))["가상다2"]).toBeNull();
+  await page.getByRole("button", { name: "바뀐 내역" }).click();
+  const log = page.locator("dialog.drawer"), top = log.locator("tbody tr").first();
+  await page.waitForTimeout(1500); // 사진은 확인 앞에서(고치기 전 코드로 돌리면 고치기 전 모습)
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await page.screenshot({ path: `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/class_homeroom/바뀐내역_담임.png` });
+  await expect(top).toContainText("가상강사갑 → 빈칸");
+  await expect(log.locator("tbody tr").nth(1)).toContainText("가상강사병 → 가상강사갑");
+  await expect(log).not.toContainText("서버 오류");
+  await top.getByRole("button", { name: "되돌리기" }).click();
+  await page.locator("dialog[open]", { hasText: "이 내역을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
+  await expect.poll(async () => (await homeOf(request))["가상다2"], "비운 담임이 되돌아옴").toBe(S.t["가상강사갑"]);
+});
+
 test("관리 › 기관 선생님: 직함 · 영역 · 지메일 · 연락처 · 비고 칸 · 편집 창 직함", async ({ page }) => {
   await owner(page, "/#/weiz/admin/org");
   const t = page.getByRole("table", { name: "선생님 목록" });
