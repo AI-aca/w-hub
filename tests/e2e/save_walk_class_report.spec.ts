@@ -345,32 +345,35 @@ test("다시 열면 새로 받음(12-27): 다른 메뉴에 있는 동안 다른 
   }
 });
 
-test("학기 모의고사 풀기: 묻기 · 서버 오류·끊김이면 남음 · 두 창 — 다른 창이 바꾼 회차는 풀지 않고 안내 → 풀기 · 새로 고쳐도 없음(점수는 남음)", async ({ page, request }) => {
+test("모의고사 평가에서 빼기: 묻기 · 서버 오류·끊김이면 남음 · 두 창 — 다른 창이 바꾼 회차는 빼지 않고 안내 → 빼기 · 새로 고쳐도 없음(점수는 남음)", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("rules"));
-  const tb = page.getByRole("table", { name: "학기 모의고사 표" }), row = tb.locator("tbody tr").last();
+  const tb = page.getByRole("table", { name: "평가에 넣는 모의고사 표" }), row = tb.locator("tbody tr").last(), tick = row.getByRole("checkbox");
   await expect(tb.locator("tbody tr")).toHaveCount(3, { timeout: 30_000 });
-  const ask = dlg(page, "학기에서 풀까요?"), off = async () => { await row.getByRole("button", { name: "풀기" }).click(); await ask.getByRole("button", { name: "풀기" }).click(); };
+  const ask = dlg(page, "평가 · 리포트에서 뺄까요?"), off = async () => { await tick.click(); await ask.getByRole("button", { name: "빼기" }).click(); };
   const rounds = async () => (await call(request, "evalRounds", { term_id: S.term })).rounds as J[];
-  await row.getByRole("button", { name: "풀기" }).click();
+  await tick.click();
   await ask.getByRole("button", { name: "취소" }).click();
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "termMockDelete", how);
     await off();
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
     f.off();
-    await noFalseSaved(page, /풀었습니다/);
-    await expect(tb.locator("tbody tr"), `${how}: 남음`).toHaveCount(3, { timeout: 15_000 });
+    await noFalseSaved(page, /리포트에서 뺐습니다/);
+    await expect(tick, `${how}: 남음`).toBeEnabled({ timeout: 15_000 });
+    await expect(tick, `${how}: 남음`).toBeChecked();
   }
   // 다른 창이 석차 기준을 바꿈 → 이 창의 풀기는 거절 · 표를 새로 받음
   const r = (await rounds()).find((x) => x.no === 3)!;
   await call(request, "termMockSave", { term_id: S.term, id: r.id, ver: r.ver, assessment_id: r.assessment_id, on_date: r.own_date ?? "", rank_basis: "all" });
   await sent(page, "termMockDelete", off);
-  await noFalseSaved(page, /풀었습니다/);
-  await expect(row.getByLabel("3회 석차 기준"), "다른 창이 바꾼 기준을 받아 옴").toHaveValue("all", { timeout: 15_000 });
+  await noFalseSaved(page, /리포트에서 뺐습니다/);
+  await expect(row.getByLabel(/3회 석차 기준$/), "다른 창이 바꾼 기준을 받아 옴").toHaveValue("all", { timeout: 15_000 });
   expect(await rounds()).toHaveLength(3);
   await sent(page, "termMockDelete", off);
-  await expect(tb.locator("tbody tr")).toHaveCount(2, { timeout: 15_000 });
+  await expect(tick).not.toBeChecked({ timeout: 15_000 });
   await page.reload();
-  await expect(tb.locator("tbody tr"), "새로 고쳐도 없음").toHaveCount(2, { timeout: 45_000 });
+  await expect(tb.locator("tbody tr"), "목록에는 남고").toHaveCount(3, { timeout: 45_000 });
+  await expect(tick, "새로 고쳐도 체크가 꺼져 있음").not.toBeChecked();
+  expect((await rounds()).map((x) => x.no)).toEqual([1, 2]);
   expect((await call(request, "mockGet", { id: r.assessment_id })).takers, "모의고사 점수는 남음").toHaveLength(2);
 });

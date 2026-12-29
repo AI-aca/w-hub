@@ -56,11 +56,11 @@ export const slotLabel = (s: Record<string, unknown> | null) => (s ? `${WD[Numbe
 // ---- 설정(과정·학기·과목·반) 한 항목 — classMeta 와 같은 모양 ----
 export type SetupKind = "course" | "term" | "subject" | "class";
 export const SETUP_FIELDS: Record<SetupKind, string[]> = {
-  course: ["name", "sort", "active"], term: ["name", "starts_on", "ends_on", "sort"],
+  course: ["name", "school_year", "sort", "active"], term: ["name", "starts_on", "ends_on", "sort"],
   subject: ["name", "category", "emoji", "sort", "active"], class: ["name", "short", "sort", "active", "homeroom_staff_id", "cap", "rank_grp"],
 };
 export async function setupRow(tx: Tx, kind: SetupKind, id: number): Promise<Record<string, unknown> | null> {
-  const [r] = kind === "course" ? await tx`select id::int as id, name, sort, active from class.courses where id = ${id}`
+  const [r] = kind === "course" ? await tx`select id::int as id, name, (to_jsonb(c) ->> 'school_year')::int as school_year, sort, active from class.courses c where id = ${id}`
     : kind === "term" ? await tx`select id::int as id, course_id::int as course_id, name, starts_on::text as starts_on, ends_on::text as ends_on, sort from class.terms where id = ${id}`
     : kind === "subject" ? await tx`select id::int as id, course_id::int as course_id, name, category, emoji, sort, active from class.subjects where id = ${id}`
     : await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id, cap::int as cap, rank_grp from class.classes where id = ${id}`;
