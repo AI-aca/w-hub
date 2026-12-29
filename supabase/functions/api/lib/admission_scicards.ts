@@ -6,7 +6,7 @@
 //   역할: 관리 권한 = 원본 '관리자'(점수/배점·탐색 범위·설명·소계), 그 밖(열람·입력) = 원본 '교사'(근거 문장만). 거르기는 서버가 한다(원본은 화면이 숨김 — 52번 4-10).
 import { AREA_MAX, GATE_BLANK_MSG, gateBlank, scoreByStage, type Stage, STAGES, toSciShape, withinStage } from "./admission_score.ts";
 import { unknownTerms } from "./admission_termtag.ts";
-import { type Mode, pub } from "./admission_pub.ts";
+import { type Mode, noPoints, sayTo } from "./admission_pub.ts";
 import { cleanReport } from "./admission_reporttext.ts";
 
 /** 30항목의 탐색 범위 글(옛 과학고 원본 generateScoreCardsData 의 range, backend_logic.js 1179~1242줄 — 앞의 그림 글자만 뺌).
@@ -145,14 +145,24 @@ const areaSums = (cards: { score: number }[]): number[] =>
 /** 원본 openScoreDetailsModal 의 보고서 다듬기: SYSTEM_DATA 뒤 지우기 → 영역·합계 점수를 카드 점수로 바꿔 끼우기 → ADMIN_ONLY 구역 지우기(누구에게나).
  *  지우기 두 식은 작업공간 B 와 같은 함수(lib/admission_reporttext.ts cleanReport, 기본값 = 원본 그대로) */
 export function sciReport(report: string | null | undefined, cards: { score: number }[], total: number | null | undefined): string {
+  const l = sumLines(cards, total);
+  return cleanReport(report || NO_REPORT, { between: (r) => putLines(r, l) });
+}
+const NO_REPORT = "진단 결과표가 아직 없습니다.";
+/** 숫자 칸으로 만드는 네 줄: 영역 1 · 2 · 3 점수와 총점 */
+function sumLines(cards: { score: number }[], total: number | null | undefined): string[] {
   const [a1, a2, a3] = areaSums(cards), fin = total || (a1 + a2 + a3) || 0;
-  return cleanReport(report || "진단 결과표가 아직 없습니다.", {
-    between: (r) => r
-      .replace(/\*\*학업역량.*\*\*.*점/g, "**학업역량 (210점 만점)**: " + a1 + " 점")
-      .replace(/\*\*진로적합성.*\*\*.*점/g, "**진로적합성 (75점 만점)**: " + a2 + " 점")
-      .replace(/\*\*인성.*\*\*.*점/g, "**인성 (115점 만점)**: " + a3 + " 점")
-      .replace(/\*\*🔥 종합 생기부 평가 점수\*\*:.*만점/g, "**🔥 종합 생기부 평가 점수**: " + fin + " 점 / 400점 만점"),
-  });
+  return [`**학업역량 (210점 만점)**: ${a1} 점`, `**진로적합성 (75점 만점)**: ${a2} 점`, `**인성 (115점 만점)**: ${a3} 점`, `**🔥 종합 생기부 평가 점수**: ${fin} 점 / 400점 만점`];
+}
+/** 원본 식: 보고서의 그 네 줄을 준 글로 바꿔 끼운다 */
+const putLines = (r: string, l: string[]): string => r
+  .replace(/\*\*학업역량.*\*\*.*점/g, () => l[0]).replace(/\*\*진로적합성.*\*\*.*점/g, () => l[1])
+  .replace(/\*\*인성.*\*\*.*점/g, () => l[2]).replace(/\*\*🔥 종합 생기부 평가 점수\*\*:.*만점/g, () => l[3]);
+/** 입시 관리 권한이 없는 계정의 종합 평가 글: 저장된 글의 점수 글자는 모두 지우고, 네 줄만 숫자 칸에서 만들어 제자리에 넣는다. 깨진 관리자 구역도 지운다(strict) */
+export function publicReport(report: string | null | undefined, cards: { score: number }[], total: number | null | undefined): string {
+  const l = sumLines(cards, total), at = l.map((_, i) => String.fromCharCode(0xe020 + i)); // 자리 표시(글에 없는 글자)
+  const text = cleanReport((report || NO_REPORT).replace(/[\uE010-\uE02F]/g, ""), { strict: true, between: (r) => putLines(r, at) });
+  return sayTo(text, "teacher", false).replace(/[\uE020-\uE023]/g, (c) => l[c.charCodeAt(0) - 0xe020]);
 }
 
 /** 원본 renderScoreBasisCards 의 근거 문장 거르기: 관리자가 아니면 '소계 N점' 지움, 교사는 '(-25점)'도 지움 */
@@ -176,16 +186,16 @@ export function sciAreas(extracted: unknown): { areaCurrent: number[]; areaMax: 
 }
 
 /** 화면에 보낼 점수 근거 한 건. 관리 = 점수/배점·탐색 범위·설명·소계까지, 그 밖 = 종합 평가 글과 카드의 제목 · 근거 문장만(원장님 12-29 "옛 사이트처럼").
- *  그 밖의 종합 평가 글은 원본 식에 더해 깨진 관리자 구역도 지우고(strict) '(+3점)' 같은 항목 점수 글자를 뗀다(결과표의 영역별 총평과 같은 거르기) */
+ *  그 밖의 종합 평가 글은 publicReport */
 export function sciBasis(extracted: unknown, report: string | null, total: number | null, admin: boolean) {
   const cards = sciScored(extracted);
   return {
-    report: admin ? sciReport(report, cards, total) : pub(cleanReport(sciReport(report, cards, total), { strict: true }), "teacher"),
+    report: admin ? sciReport(report, cards, total) : publicReport(report, cards, total),
     cards: cardsFor(cards, admin),
   };
 }
-/** 원본 거르기(sciQuote)에 남는 점수 글자: 0 보다 작은 소계 · -25점 아닌 감점 표시. 점수는 관리만 본다는 원칙대로 더 지운다(일부러 다름, 대조표 52) */
-const noPoint = (q: unknown): string => String(sciQuote(q, false)).replace(/소계\s*[-−]\s*\d+(\.\d+)?점/g, "").replace(/\(\s*[-−+＋]\s*\d+(\.\d+)?\s*점\s*\)/g, "").trim();
+/** 원본 거르기(sciQuote)는 '소계 N점' · '(-25점)' 두 꼴만 지운다. 점수는 관리만 본다는 원칙대로 '숫자 + 점'을 모두 지운다(일부러 다름, 대조표 52) */
+const noPoint = (q: unknown): string => noPoints(sciQuote(q, false)).trim();
 /** 보기에 맞춘 카드: 관리 = 점수/배점·탐색 범위·설명·소계까지, 그 밖 = 제목·근거 문장만 */
 const cardsFor = (cards: SciCard[], admin: boolean) =>
   cards.map((c, i) => (admin ? { ...c, range: SCI_RANGE[i] } : { title: c.title, quote: c.quote.map(noPoint) }));
@@ -243,12 +253,12 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   const parts = [lines.join("\n\n")];
   // 3학년 1학기까지(ALL)는 남은 학기가 없다 — 저장된 관문 문장('남은 학기 전 과목 A 유지')대신 끝난 생기부 문장(진단지 report.ts 와 같은 말)
   const gm = gateBlank(gate) ? GATE_BLANK_MSG : st === "ALL" && typeof gate.status === "string" && gate.status in FIN_GATE ? FIN_GATE[gate.status as keyof typeof FIN_GATE] : gate.message;
-  if (typeof gm === "string" && gm) parts.push(`**내신 관문**: ${pub(gm, mode)}`);
-  const summary = adv ? pub(adv.summary, mode).trim() : "";
-  const whole = pub(overall, mode).trim(), lost = unknownTerms(extracted, STAGES[st]);
+  if (typeof gm === "string" && gm) parts.push(`**내신 관문**: ${sayTo(gm, mode, admin)}`);
+  const summary = adv ? sayTo(adv.summary, mode, admin).trim() : "";
+  const whole = sayTo(overall, mode, admin).trim(), lost = unknownTerms(extracted, STAGES[st]);
   if (whole) parts.push(`**영역별 총평**\n\n${whole.replace(/\s*(\[종합 총평\])/, "\n\n$1")}`);
   if (summary) parts.push(`**${whole ? "조언 요약" : "총평"}**\n\n${summary}`);
-  const warns = adv && Array.isArray(adv.penaltyWarnings) ? (adv.penaltyWarnings as unknown[]).map((w) => pub(w, mode).trim()).filter(Boolean) : [];
+  const warns = adv && Array.isArray(adv.penaltyWarnings) ? (adv.penaltyWarnings as unknown[]).map((w) => sayTo(w, mode, admin).trim()).filter(Boolean) : [];
   if (warns.length) parts.push(`**감점 주의**\n\n${warns.map((w) => `- ${w}`).join("\n")}`);
   // 없앤 관리자용 진단지에만 있던 것(원장님 12-29): 항목마다 남은 학기에 더 얻을 수 있는 점수 · 사례 부족 분류
   const left = new Map((Array.isArray(o(scores0 ?? {}).items) ? o(scores0).items as unknown[] : []).map((x) => [Number(o(x).no), Number(o(x).remaining) || 0]));

@@ -30,10 +30,13 @@ export function advicePrep(s: Scores, stage: Stage, extracted: unknown, pool: Re
   return { plan, items, sel, titles, payload };
 }
 
+/** 조언 · 총평 지시문 뒤에 늘 붙이는 줄(점수 숫자는 입시 관리 권한만 — 나가는 길에서도 lib/admission_pub.ts 가 지운다) */
+export const NO_POINT_RULE = "[글쓰기 규칙] 항목 점수 · 배점 · 감점 · 남은 점수의 숫자를 글에 쓰지 마세요('15점 감점' 대신 '감점 요인'처럼 까닭만 씁니다).";
+
 /** 지시문 + 값 → AI 에 보낼 글. 지시문에 {{PLAN}} 표지가 없으면 null(옛 형식 — 원본은 코드에 박힌 기본 지시문을 썼지만 W-HUB 는 코드에 지시문을 두지 않음) */
 export function advicePrompt(tpl: string, payload: unknown): string | null {
   if (!tpl.includes("{{PLAN}}")) return null;
-  return tpl.replace("{{PAYLOAD}}", JSON.stringify(payload));
+  return `${tpl.replace("{{PAYLOAD}}", () => JSON.stringify(payload))}\n\n${NO_POINT_RULE}`;
 }
 
 /** AI 답 → 조언(advice_json). 원본과 같은 모양: summary·itemAdvice·roadmap·finalChecks·penaltyWarnings·exampleShortage·planShort */
