@@ -16,6 +16,7 @@ import { cf, centerPick, condBar, head, screenNav } from "./layout";
 import { unknownScreen } from "./denied";
 import { NAESIN_SCREENS, naesinView } from "../areas/scores/naesin/view";
 import { keyOf as nKeyOf, loadMarks as loadNMarks, N, savePick as saveN, schoolsOf as nSchools, subjectsOf as nSubjects } from "../areas/scores/naesin/state";
+import { applyBlankQ, blankQ } from "../areas/scores/naesin/blank";
 import { applyHonorQ, honorExam, honorQ } from "../areas/scores/naesin/honor";
 import { applyStudentQ, fewWhy, manyTakers, qRows, studentQ, takersOf } from "../areas/scores/naesin/results";
 import { analysisView, PAPER_SCREENS, paperPick } from "../areas/analysis/view";
@@ -49,7 +50,7 @@ type Q = Record<string, string | number>;
 const qOf = (paper: boolean, screen = ""): Q => {
   const q: Q = paper
     ? { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: A.sem ? `${A.sem}-${A.period}` : "" }
-    : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}`, ...(screen === "honor" ? honorQ(N.ws, N.center) : screen === "student" ? studentQ() : {}), // 우수자 명단만: 기준 점수·거른 학교 · 학생별 추이만: 고른 학생
+    : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}`, ...(screen === "honor" ? honorQ(N.ws, N.center) : screen === "student" ? studentQ() : screen === "input" ? blankQ() : {}), // 우수자 명단만: 기준 점수·거른 학교 · 학생별 추이만: 고른 학생
       ...(SEE.has(screen) && (OWN.has(screen) ? handAt === screen : handAt) ? { h: 1 } : {}) }; // h = 사람이 고른 시험(주소를 받은 분에게도 · 새로 고쳐도 그 시험 그대로)
   for (const f of hiddenOf(paper, tabOf(paper, screen))) delete q[Q_KEY[f]];
   return q;
@@ -170,7 +171,7 @@ export function naesinMenu(app: App): View {
     else { pend.n = true; N.marksKey = ""; }
     pend.paper = paper;
   }
-  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false, want); applyHonorQ(app.route.q, app.ws, N.center); if (want === "student") applyStudentQ(app.route.q); pend.n = false; }
+  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false, want); applyHonorQ(app.route.q, app.ws, N.center); if (want === "student") applyStudentQ(app.route.q); applyBlankQ(want === "input" ? app.route.q : {}); pend.n = false; }
   if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true, want); pend.a = false; }
   if (paper ? !!A.boot && A.ws === app.ws : !!N.boot && N.ws === app.ws) seeExam(app, paper, paper ? paperKey ?? "input" : want);
   const why = moved?.why ? html`<p class="note" role="status" data-testid="exam-why" style="margin:0 0 12px">${moved.why}</p>` : undefined;
@@ -248,10 +249,12 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   if (!paper && N.subject && N.marksKey !== `${N.center}|${N.year}|${N.subject}`) void loadNMarks(app);
   const rows = noExam ? [] : N.sheet?.rows ?? []; // 건수는 고른 시험의 기록 — 시험 칸을 숨긴 화면에서는 세지 않는다
   const cnt = (id: number) => paper ? (A.marks?.papers ?? A.list ?? []).filter((p) => p.school_id === id).length : rows.filter((r) => r.school_id === id).length;
-  // 성적 화면의 학교 이름 옆: 그 학년도 · 과목에 넣은 점수 수(상태가 정상인 줄만 — 옛 화면과 같음 — 어느 학교에 성적이 있는지 고르기 전에 보임). 여러 학년도를 보는 추이 화면 · 받는 중 · 성적 권한 없음이면 적지 않는다
+  // 고른 학년(0 = 전체 학년 · 학년 칸을 숨긴 화면). 학교 이름 옆 건수 · 기출의 '리포트 있음' 묶음은 이 학년 것만(원장님 12-29: 2학년을 골랐는데 세 학년을 합친 34건이 보였다)
+  const gradeOn = hid.has("grade") ? 0 : S.grade, inGrade = (at: string) => !gradeOn || Number(at.slice(1)) === gradeOn;
+  // 성적 화면의 학교 이름 옆: 그 학년도 · 과목 · 학년에 넣은 점수 수(상태가 정상인 줄만 — 옛 화면과 같음 — 어느 학교에 성적이 있는지 고르기 전에 보임). 여러 학년도를 보는 추이 화면 · 받는 중 · 성적 권한 없음이면 적지 않는다
   const recs = !paper && !noYear && !noExam && N.subject && N.marksAt === `${N.center}|${N.year}|${N.subject}` ? N.marks?.scores ?? null : null;
   const live1 = N.sheet && N.sheetKey === nKeyOf() ? N.sheet.rows : null; // 지금 연 시험은 화면의 줄로 센다(칸을 고치면 바로 맞게)
-  const recOf = (id: number) => (recs ? ` · ${recs.reduce((a, m) => a + (m.school_id === id && !(live1 && m.semester === N.sem && m.period === N.period) ? m.scored : 0), 0) + (live1 ?? []).filter((r) => r.school_id === id && isValid(r)).length}건` : "");
+  const recOf = (id: number) => (recs ? ` · ${recs.reduce((a, m) => a + (m.school_id === id && inGrade(m.grade_at) && !(live1 && m.semester === N.sem && m.period === N.period) ? m.scored : 0), 0) + (live1 ?? []).filter((r) => r.school_id === id && inGrade(r.grade_at) && isValid(r)).length}건` : "");
   // 시험 칸을 숨긴 추이 화면(학교별·학생별)은 고른 시험이 없으니, '사용 안 함' 학교도 모든 학년도 기록에 있으면 목록에 둔다(#154 확인 검수 L-3). 그 화면 본문과 같은 자료(qRows 전 학년도)
   const everRows = !paper && noExam ? qRows(app, true) ?? [] : [];
   const ever = (id: number) => everRows.some((r) => r.school_id === id);
@@ -280,7 +283,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     if (sc) { A.level = sc.level; N.level = sc.level; }
   }), html`
     <option value="0" .selected=${live(schoolVal === "0")}>${!paper ? allName : tab === "stats" ? statsAll : "학교를 고르세요"}</option>
-    ${(curLvl ? [curLvl] : lvls).map((l) => repGroups(schools.filter((s) => s.level === l && (paper || s.active || cnt(s.id) || ever(s.id))), (s) => reps!.some((p) => p.school_id === s.id), LEVEL[l], (s, cls) =>
+    ${(curLvl ? [curLvl] : lvls).map((l) => repGroups(schools.filter((s) => s.level === l && (paper || s.active || cnt(s.id) || ever(s.id))), (s) => reps!.some((p) => p.school_id === s.id && (!gradeOn || p.grade === gradeOn)), LEVEL[l], (s, cls) =>
       html`<option class=${cls} value=${String(s.id)} .selected=${live(schoolVal === String(s.id))}>${s.name}${s.active ? "" : " (사용 안 함)"}${recOf(s.id)}</option>`))}`);
   const grades: [string, string][] = allowAll ? [["0", "전체 학년"], ["1", "1학년"], ["2", "2학년"], ["3", "3학년"]] : [["1", "1학년"], ["2", "2학년"], ["3", "3학년"]];
   const mark = (sem: number, period: string): string | undefined => {

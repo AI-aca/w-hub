@@ -240,7 +240,7 @@ test("기간을 고르지 않고 열면 점수가 들어온 가장 최근 기간
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls[K1]}`, 60_000);
   await expect(page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr").first()).toBeVisible();
   await shot(page, "처음_연_기간");
-  await expect(page.getByLabel("리포트 기간")).toHaveValue("2");
+  await expect(page.getByLabel("몇 차 리포트")).toHaveValue("2");
 });
 
 for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
@@ -277,10 +277,12 @@ for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
 test("학기 첫 주: 모의고사 한 회뿐(주간 기록은 아직 없음) — 리포트는 기간이 없다고 알리고, 기간을 직접 정하면 한 회로 열림 · 숫자 = 손셈 · 종이 3쪽", async ({ page, request }) => {
   test.setTimeout(180_000);
   const s = STU[0], sid = S.stu[s.n];
+  // 같은 과정의 앞 학기 시험은 새 학기에도 누적으로 들어온다 → 체크를 풀어 '한 회뿐'인 학기로 만든다(마지막 시험이라 앞 학기 값은 더 보지 않음)
+  for (const x of ((await call(request, "evalRounds", { term_id: S.term2 })).year_mocks as J[]).filter((y) => y.on)) await call(request, "termMockDelete", { term_id: S.term2, assessment_id: x.assessment_id, ver: x.ver });
   const m = await seedTermMock((a, b) => call(request, a, b), { term_id: S.term2, school_year: 2027, round: 1, date: "2026-09-05", mathMax: 40, sciMax: 30, title: "가상 첫 주 모의", rows: [{ student_id: sid, m: 30, s: 18 }] });
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term2}/report/${S.cls[K1]}`, 60_000);
-  await expect(page.locator(".content")).toContainText("아직 리포트 기간이 없습니다");
-  await expect(page.locator(".content")).toContainText("(지금 1회)");
+  await expect(page.locator(".content")).toContainText("아직 리포트가 없습니다");
+  await expect(page.locator(".content")).toContainText("지금 1회입니다");
   await shot(page, "첫주_기간없음");
   await call(request, "reportPeriodSave", { term_id: S.term2, from: [], periods: [{ no: 1, name: "첫 주", ids: [m.aid] }] });
   await page.reload();

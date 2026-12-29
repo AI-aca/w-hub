@@ -150,7 +150,7 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
   // 2. 학생 리포트 2차(4~6회): 정 — 숫자는 6회만, 그래프 4 · 5회 자리 '휴회' · 선 끊김, 설명 글 · 성적표 칸 '휴회'
   await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}`);
   await idle(page);
-  await page.getByLabel("리포트 기간").selectOption({ label: "리포트 2차 · 4~6회" });
+  await page.getByLabel("몇 차 리포트").selectOption({ label: "리포트 2차 · 4~6회" });
   await idle(page);
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
   await list.locator("tbody tr").filter({ hasText: "가상휴회정" }).locator(".pv-open").click();
