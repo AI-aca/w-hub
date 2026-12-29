@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { SHEET_MODES } from "./sheet_rules";
 
 test.describe.configure({ mode: "serial" });
@@ -84,6 +85,7 @@ async function build(rq: APIRequestContext, n: number): Promise<J> {
     await seedTermMock((a, b) => call(rq, a, b), { term_id: term, school_year: 2080 + n, round: w + 1, date: d, mathMax: 40, sciMax: 30, rows });
   }
   await call(rq, "followupSave", { term_id: term, student_id: stu[cls[0]][1], subject_id: math, staff_id: stf("반수학"), on_date: "2026-03-25", kind: "보충수업", body: "오답 보충" });
+  await seedReport((a, b) => call(rq, a, b), term);
   return { course: c, term, cls, stu };
 }
 

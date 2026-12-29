@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -82,6 +83,7 @@ test("준비: 오늘 기준 학기·시간표·성적·업무를 서버 기능�
   for (const [d, title, status, important] of [[0, "2차 학부모 상담 일정 안내", "todo", true], [3, "모의고사 4회 문제 검토", "todo", false], [-7, "3회 성적표 발송", "done", false]] as [number, string, string, boolean][])
     await call(request, "eventSave", { term_id: term, on_date: ymd(plus(sat(0), d)), title, status, important });
   S.term = term;
+  await seedReport((a, b) => call(request, a, b), term);
 });
 
 const at = async (page: Page, path: string, heading: string) => {

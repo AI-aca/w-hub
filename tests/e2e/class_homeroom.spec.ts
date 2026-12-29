@@ -209,6 +209,7 @@ test("인쇄물 점검: 11월 진단 학생 리포트 반 전체 인쇄(A4 미�
   const pv = await call(request, "reportPeriods", { term_id: S.term });
   const ids = (pv.choices as J[]).map((x) => x.id);
   expect(ids.length, "학기에 잇지 않은 가상 모의고사 둘").toBe(2);
+  await call(request, "setupCell", { kind: "course", id: S.course, field: "school_year", value: 2096, from: null }); // 학년도를 정해야 그 학년도 모의고사를 고를 수 있음
   const no = await seedReport((a, b) => call(request, a, b), S.term, { name: "11월 진단", only: ids });
   await owner(page, `/#/weiz/class/${S.term}/report/${S.cls[0]}/${no}`);
   const all = page.getByRole("button", { name: "반 전체 인쇄" });

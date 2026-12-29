@@ -140,6 +140,10 @@ test("학생 리포트: 시험 2회 → [리포트 만들기](처음 고른 값 
   const d = page.getByRole("dialog", { name: "리포트 만들기" });
   await expect(d.getByLabel("리포트 이름")).toHaveValue("1번째 리포트");
   await expect(d.getByLabel("시작 주").locator("option:checked")).toHaveText(/1주차/);
+  // 끝 주의 처음 값 = 기록이 있는 마지막 주(1주차). 2주차로 늘리면 그 주에 본 2회도 골라짐
+  await expect(d.getByLabel("끝 주").locator("option:checked")).toHaveText(/1주차/);
+  await expect(d.getByLabel("1회 넣기")).toBeChecked(); await expect(d.getByLabel("2회 넣기")).not.toBeChecked();
+  await d.getByLabel("끝 주").selectOption({ label: (await d.getByLabel("끝 주").locator("option", { hasText: "2주차" }).innerText()).trim() });
   for (const n of [1, 2]) await expect(d.getByLabel(`${n}회 넣기`), "범위 안에 본 시험이 처음부터 골라져 있음").toBeChecked();
   await shot(page, 6, "리포트_만들기_창");
   await d.getByRole("button", { name: "만들기", exact: true }).click();

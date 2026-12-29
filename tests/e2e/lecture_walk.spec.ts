@@ -601,21 +601,17 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await shot(page, "21_관리대상", true);
   writeFileSync(`${OUT}/care_text.txt`, await page.locator(".content").innerText());
   done("21. 관리 대상 보기");
-  // 22. 리포트 기간: 모의고사가 3회 미만이면 기간이 저절로 안 생김 → [실전특강 설정 › 평가·경보 기준] 리포트 기간 [고치기] → [기간 추가] → 1회 고르기 → 저장
-  await press(page.getByRole("link", { name: "실전특강 설정", exact: true }));
-  await press(tab(page, "평가·경보 기준"));
-  const rp = page.locator('[data-card="report-periods"]');
-  await expect(rp).toBeVisible(LOAD);
-  await press(rp.getByRole("button", { name: "고치기", exact: true }));
-  await press(rp.getByRole("button", { name: "리포트 추가", exact: true }));
-  await press(rp.getByRole("checkbox", { name: /^1차 1회/ }));
-  await press(rp.getByRole("button", { name: "고른 대로 저장", exact: true }));
-  if (await okIfAsked(page, "리포트에 넣는 모의고사 바꾸기", "바꾸기")) clicks++; // 기록이 있는 학기면 묻는다(12-23)
-  await expect(rp.getByRole("list", { name: "리포트에 넣는 모의고사" })).toContainText("1회", LOAD);
-  done("22. 리포트 기간 1차 = 1회(설정)", "-", "모의고사 3회 전에는 손으로 정해야 리포트가 열림");
+  // 22. 리포트 만들기: 이름 · 범위 · 모의고사 · 누구 것이 이미 골라져 있음 → [만들기]
+  await press(side(page, "학생 리포트"));
+  await press(page.getByRole("button", { name: "리포트 만들기", exact: true }));
+  const mk = page.getByRole("dialog", { name: "리포트 만들기" });
+  if (!(await mk.getByLabel("1회 넣기", { exact: true }).isChecked())) await press(mk.getByLabel("1회 넣기", { exact: true })); // 기록이 있는 마지막 주보다 뒤에 본 시험은 손으로 고름
+  await shot(page, "22_리포트_만들기_창");
+  await press(mk.getByRole("button", { name: "만들기", exact: true }));
+  await expect(mk).toHaveCount(0, LOAD);
+  done("22. 리포트 만들기(처음 고른 값)", "-", "모의고사가 1회뿐이어도 바로 만들어짐");
 
   // 23. 학생 리포트: A반 · 1차 → 목록 → 가상특강일 보기 창
-  await press(side(page, "학생 리포트"));
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
   await pick(page.locator(".head .cond").getByLabel("반", { exact: true }), { label: CLS[0] });
   await expect(list.locator("tbody tr")).toHaveCount(3, LOAD);

@@ -18,7 +18,7 @@ const KID = { rec: "가상다넣음", none: "가상기록없음" };
 test("준비: 과목 일곱 · 모의고사 세 회(여덟 학교 커트라인) · 한 명은 주간 기록까지", async ({ request }) => {
   const owner = await token(request, "owner@test.kr", "원장"), call = (a: string, b: J = {}) => apiCall(request, a, b, owner, "weiz");
   await call("classSetup", { kind: "course", name: "가상 쪽 과정" });
-  const course = (await call("classMeta")).courses[0].id;
+  const course = S.course = (await call("classMeta")).courses[0].id;
   await call("classSetup", { kind: "term", course_id: course, name: "[시험] 쪽", starts_on: "2026-03-01", ends_on: "2026-06-30" });
   await call("classSetup", { kind: "class", course_id: course, name: "가상쪽반" });
   for (const name of [...MATH, ...SCI]) await call("classSetup", { kind: "subject", course_id: course, name, category: MATH.includes(name) ? "수학" : "과학" });
@@ -115,7 +115,9 @@ for (const [who, name] of Object.entries(KID)) {
 }
 test("11월 진단 두 쪽도 저마다 한 쪽에 들어감", async ({ page, request }) => {
   const owner = await token(request, "owner@test.kr", "원장"), call = (a: string, b: J = {}) => apiCall(request, a, b, owner, "weiz");
-  await look(page, String(await seedReport(call, S.term, { name: "11월 진단", only: S.nov })), KID.rec, "11월진단", 2);
+  await call("setupCell", { kind: "course", id: S.course, field: "school_year", value: 2098, from: null }); // 학년도를 정해야 그 학년도 모의고사를 고를 수 있음
+  S.novNo = await seedReport(call, S.term, { name: "11월 진단", only: S.nov });
+  await look(page, String(S.novNo), KID.rec, "11월진단", 2);
 });
 // 틀128: 커트라인 줄은 있는데 이름이 영재학교와 하나도 안 이어지면 '커트라인 없음'이 아니라 학기 리포트와 같은 '해당 학교 없음'
 for (const [cut, head, line] of [["가상이름", /우리 판단 해당 학교 없음$/, /^해당 학교 없음 — 고른 모의고사 커트라인 가운데 이름이 맞는 영재학교가 없습니다\.$/], [null, /모의고사$/, /^커트라인 없음 — 고른 모의고사에 커트라인이 없어 지원 가능 판단을 하지 않았습니다\.$/]] as [string | null, RegExp, RegExp][]) {
@@ -129,7 +131,7 @@ for (const [cut, head, line] of [["가상이름", /우리 판단 해당 학교 �
     const read = async (root: Locator) => { const p2 = root.locator(".rp-page").nth(1), t = (x: string) => x.replace(/\s+/g, " ").trim();
       return { head: t(await p2.locator(".rp-h", { hasText: "지원 가능 영재학교" }).innerText()), lines: (await p2.locator("p.note").allInnerTexts()).map(t).filter((x) => /^(커트라인|해당 학교)/.test(x)), tables: await p2.locator("table", { hasText: "안전선 평균" }).count() }; };
     let seen: unknown;
-    await look(page, "nov", KID.rec, cut ? "11월진단_이어지는학교없음" : "11월진단_커트라인없음", 2, async (print) => {
+    await look(page, String(S.novNo), KID.rec, cut ? "11월진단_이어지는학교없음" : "11월진단_커트라인없음", 2, async (print) => {
       const got = await read(print);
       expect.soft(got.head, "인쇄 제목").toMatch(head);
       expect.soft([got.lines.length, got.tables], JSON.stringify(got)).toEqual([1, 0]);

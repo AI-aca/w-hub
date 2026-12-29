@@ -197,7 +197,7 @@ test("학생 상세 회차 표: 이 회차 빼기(까닭) → 모의 몫 · 최�
   await page.keyboard.press("Escape");
 
   // 5. 옛 빼기 기록(학생 · 회차 id · 까닭이 없는 모양, 객체가 아닌 detail): 갑 2회를 DB 로 뺌 → '적지 않음' · 최종 · 석차 다시 셈 · 바뀐 내역 '까닭 없음'
-  sql(`insert into class.mock_skips (mock_id, student_id, updated_by) select m.id, '${S.stu["가상회차갑"]}'::uuid, 'owner@test.kr' from class.term_mocks m where m.term_id = ${S.term} and m.no = 2;
+  sql(`insert into class.course_mock_skips (course_id, assessment_id, student_id, updated_by) select t.course_id, r.assessment_id, '${S.stu["가상회차갑"]}'::uuid, 'owner@test.kr' from class.term_rounds r join class.terms t on t.id = r.term_id where r.term_id = ${S.term} and r.no = 2;
        insert into core.audit_log (email, workspace_id, area, action, detail) values
          ('owner@test.kr', 'weiz', 'scores_weekly', '모의고사 빼기', jsonb_build_object('term', ${S.term}, 'round', 2, 'skip', true)),
          ('owner@test.kr', 'weiz', 'scores_weekly', '모의고사 빼기', '"옛 모양"'::jsonb)`);
