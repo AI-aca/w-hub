@@ -24,9 +24,9 @@ test.beforeAll(async ({ playwright }) => {
 test.afterAll(() => S.rq?.dispose());
 
 const reg = async (): Promise<J> => (await S.call("admStudent", { student_id: S.sid })).regs[0];
-/** 학생 화면을 열고 → 목록 → 다시 학생 화면(다시 받는 답은 4초 늦음). done = 늦은 답이 옴 */
-async function comeBack(page: Page): Promise<{ on: boolean; done: boolean }> {
-  const h = { on: false, done: false }, at = `/#/weiz/record/${S.sid}`;
+/** 학생 화면을 열고 → 목록 → 다시 학생 화면(다시 받는 답은 free() 를 부를 때까지 붙듦 — 정한 시간만 붙들면 느린 컴퓨터에서 저장보다 먼저 왔다). done = 늦은 답이 옴 */
+async function comeBack(page: Page): Promise<{ on: boolean; done: boolean; free: () => void }> {
+  const h = { on: false, done: false, free: () => {} }, held = new Promise<void>((ok) => { h.free = ok; }), at = `/#/weiz/record/${S.sid}`;
   await openAs(page, OWNER, at, 60_000);
   await expect(page.getByRole("button", { name: /^생기부 목록(에 다시 보이기|에서 숨기기)$/ })).toBeVisible({ timeout: 60_000 });
   await page.goto("/#/weiz/record");
@@ -35,7 +35,7 @@ async function comeBack(page: Page): Promise<{ on: boolean; done: boolean }> {
     if ((r.request().postDataJSON() as J | null)?.action !== "admStudent" || h.on) return r.fallback();
     h.on = true;
     const x = await r.fetch();
-    await new Promise((ok) => setTimeout(ok, 4000));
+    await held;
     h.done = true; await r.fulfill({ response: x });
   });
   await page.goto(at);
@@ -50,6 +50,7 @@ test("[생기부 목록에 다시 보이기]: 저장한 뒤 늦게 온 옛 답�
   await page.getByRole("button", { name: "생기부 목록에 다시 보이기" }).click();
   await expect(page.locator("#toasts")).toContainText("생기부 목록에 다시 보이게 했습니다.");
   expect(h.done, "아직 옛 답이 오기 전").toBe(false);
+  h.free();
   await expect.poll(() => h.done).toBe(true); await page.waitForTimeout(700);
   await shot(page, "1_다시_보이기");
   expect((await reg()).diag_hidden).toBe(false);
@@ -64,6 +65,7 @@ test("'입시 관리' 체크칸을 끔: 저장한 뒤 늦게 온 옛 답이 체�
   await page.getByRole("dialog", { name: "입시 관리 끄기" }).getByRole("button", { name: "생기부 진단만으로" }).click();
   await expect(page.locator("#toasts")).toContainText("으로 바꿨습니다. 자료는 그대로 있습니다.");
   expect(h.done, "아직 옛 답이 오기 전").toBe(false);
+  h.free();
   await expect.poll(() => h.done).toBe(true); await page.waitForTimeout(700);
   await shot(page, "2_입시_관리");
   expect((await reg()).work_manage).toBe(false);

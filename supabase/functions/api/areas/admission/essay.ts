@@ -18,6 +18,7 @@ import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEd
 import { blockUndecided, type Conf, effTarget, type EssayCtx, essayCtx, essayReviewWait, essayRows, essaySchools, type FbItem, latestOf, mustBeOpen, mustSchool, overallStatus, saveEssay, type SaveItem, setLock, UNASSIGNED, UNASSIGNED_CONF, unlockFinal } from "../../lib/admission_essaysave.ts";
 import { type AiKind, essayAiJob, essayBlock, runEssayAi, type AiStart, startEssayAi } from "../../lib/admission_essayai.ts";
 import { mustManage } from "../../lib/admission_work.ts";
+import { withSame } from "../../lib/same_tag.ts";
 
 /** 등록 줄 확인(작업공간·맡은 센터) 뒤 자소서 바탕. lock = 저장처럼 줄마다 차례로. 예상질문(interview.ts)도 같은 확인을 쓴다.
  *  school = 고를 지원학교(영재학교·과학고 둘 다 지원한 학생 — lib essayCtx 의 pick). 비우면 첫 학교 */
@@ -84,7 +85,7 @@ export default [
       for (const r of er) lastAt[r.student] = r.saved_at;
       return {
         ok: true,
-        rows: tracks.map((t) => {
+        rows: (await withSame(tx, tracks)).map((t) => {
           // 외고·국제고 지원학교 미정: 글 꼬리표 '지원학교 미정' + 그 기본 문항(설정 줄, 없으면 기본 세트)으로 센다. target 칸은 그대로(빈 값 = 화면의 '미지정')
           // 작업공간 A: 과학고 지원학교 → 영재학교 지원학교 차례로 학교마다 상태·글자수 현황(편집창의 학교들과 같음 — lib essayCtx, 항목 116 검수 낮음 2).
           //   essay_status = 학생 한 명의 값(lib overallStatus: 모든 학교가 최종제출이어야 '최종제출') · progress·essay_school = 첫 학교(학생 화면 [입시] 탭 등 옛 칸)
@@ -121,7 +122,7 @@ export default [
           and status in ('queued', 'running') order by created_at desc`;
       const latest = latestOf(rows as never, c.primary);
       return {
-        ok: true, student: s, track_id: c.track_id, school_year: c.school_year, track_status: c.track_status, student_status: c.student_status,
+        ok: true, student: (await withSame(tx, [s], "id"))[0], track_id: c.track_id, school_year: c.school_year, track_status: c.track_status, student_status: c.student_status,
         target: c.target, conf: c.conf, schools: c.schools, profile: c.profile, rows, feedback: fb, annotations: an, ai, jobs,
         latest: Object.fromEntries([...latest].map(([k, r]) => [k, r.id])), base: rows.reduce((m, r) => Math.max(m, r.id as number), 0),
         ai_ready: await aiReady(tx),

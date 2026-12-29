@@ -4,12 +4,14 @@
 //   $D run  …같은 옵션…                      넣어 보고 대조한 뒤 되돌림(시험 실행)
 //   $D run  …같은 옵션… --apply              실제로 넣기(실서버면 --confirm-prod=<ref> --approval="<승인 근거>" 도)
 //   $D check …같은 옵션…                    넣은 뒤 대조(읽기만): 엑셀 과목 종합점수 ↔ 서버 셈, 같은 수 · 다른 수
+//   $D cells …같은 옵션…                    엑셀 반 × 과목 탭의 주차마다 채워진 칸 수 ↔ 사이트 기록 줄 수를 나란히(읽기만, 수만)
 //   $D undo [--apply]                        이 도구가 넣었고 그 뒤 사람이 고치지 않은 것만 빼기(기본은 시험 실행)
 // --excel(지난 기록) 과 --plan(새 학기 자료) 은 하나만 주어도 된다. 자료 모양은 class_sheet.ts 머리말 · PlanFile.
 // --add-staff: 강사 목록에 없는 선생님의 강사 줄을 만든다(이름 · 과목만, 계정에는 잇지 않음). 없으면 강사 없이 넣고 개수로 알린다.
+//   이름은 한글만 남기고 뒤의 직함을 뗀 꼴로 견준다. 목록에 비슷한 이름이 있어 헷갈리는 선생님이 한 명이라도 있으면 전부 막는다.
 // --term-rules: 기록 학기에만 엑셀 식(출결 5 · 교재 5 · 태도 10 · 과제 15 · 적극성 5 · 복습 25 · 모의 35)을 평가 규칙으로 넣는다. 과정에 규칙 줄이 하나라도 있으면 넣지 않는다.
 // --record-mocks=<회>:<학년도>-<차수>:<시행일>,…: 모의고사 메뉴에 이미 있는 시험을 학년도 · 차수로 골라 기록 학기의 그 회로 잇는다(점수는 넣지 않음). 시험이 없거나 여럿이면 잇지 않고 알린다.
-// --names=<파일>: plan 에서 못 이은 학생의 이름을 그 파일에만 쓴다(사용자 임시 폴더 아래 whub- 로 시작하는 폴더 안만).
+// --names=<파일>: plan 에서 못 이은 학생과 헷갈리는 선생님의 이름을 그 파일에만 쓴다(사용자 임시 폴더 아래 whub- 로 시작하는 폴더 안만).
 // --mismatch=skip|put: 이름은 맞지만 센터 글자 · 지금 반 · 수강 상태가 다른 학생이 있으면 기본은 전부 막는다. skip = 그 학생만 빼고 넣기, put = 그 학생도 넣기.
 //   센터 글자는 센터 이름의 앞이나 뒤와 같으면 같은 센터로 본다. 뒤쪽으로 맞은 수와 짝(엑셀 글자 → 사이트 센터)은 '한눈에'에 나온다. 한 글자이거나 그 작업공간의 센터(과거 자료용도 셈) 둘 이상에 맞으면 다른 것으로 보고 막는다.
 // --no-center=skip|put: 엑셀에 센터 글자가 없어 견줄 수 없는 학생이 있으면 기본은 전부 막는다. 뜻은 --mismatch 와 같다.
@@ -20,7 +22,7 @@ import { readXlsx } from "../../web/src/shared/core/xlsx_read.ts";
 import { RULES_DEF } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { whubTmpBase } from "../tmp.mjs";
 import { mocksOpt, type PlanFile, readPlan, readRecordSheets, type Row, type SheetSummary, toExtract } from "./class_sheet.ts";
-import { check } from "./class_check.ts";
+import { cells, check } from "./class_check.ts";
 import job, { namesPlan } from "./jobs/class_import.ts";
 import { approvalOf, assertLiveOk, explain, load, preview, resolveTarget, timeoutOpt, undo } from "./run.ts";
 
@@ -76,6 +78,7 @@ export function glance(p: any, s: SheetSummary | null, rows: Row[]): Record<stri
     "엑셀 학생 수": `${e["줄"]} = 찾음 ${e["찾음"]} + 못 찾음 ${e["못 찾음"]} ${e["줄"] === e["찾음"] + e["못 찾음"] ? "(맞음)" : "(맞지 않음)"}`,
     "평가 규칙": p["평가 규칙"] ?? "넣기를 고르지 않음(--term-rules 없음)",
     "읽지 못한 칸(odd)": s?.odd ?? 0, "평균에서 뺀 복습(dropped)": `1차 ${s?.dropped[0] ?? 0}(평균 칸이 빈 줄 ${s?.avg_blank ?? 0}) · 2차 ${s?.dropped[1] ?? 0}`,
+    "선생님": `${m["강사"]["모두"]}명 가운데 찾음 ${m["강사"]["찾음"]} · 새로 만듦 ${m["강사"]["새로 만듦"]} · 다듬은 이름이 목록의 사람과 비슷해 헷갈림 ${m["강사"]["목록의 사람과 헷갈림"]}(0 이어야 함)`,
     "새 학기 자료의 담임 줄(homeroom)": rows.filter((r) => r.t === "home").length,
   };
 }
@@ -91,7 +94,7 @@ async function main(args: string[]) {
   const [cmd] = args.filter((a) => !a.startsWith("--"));
   const apply = args.includes("--apply"), tmin = timeoutOpt(args);
   const tRaw = argVal(args, "target") ?? Deno.env.get("TARGET_DB_URL");
-  if (!["plan", "run", "check", "undo"].includes(cmd ?? "")) { console.log("사용법은 파일 맨 위 주석을 보세요."); Deno.exit(1); }
+  if (!["plan", "run", "check", "cells", "undo"].includes(cmd ?? "")) { console.log("사용법은 파일 맨 위 주석을 보세요."); Deno.exit(1); }
   if (!tRaw) throw new Error("--target 또는 환경 변수 TARGET_DB_URL 이 필요합니다.");
   if (apply) assertLiveOk(job, tRaw, args); // 접속하기 전에
   if (cmd === "undo") {
@@ -104,11 +107,16 @@ async function main(args: string[]) {
   if (summary) console.log("엑셀 요약:", JSON.stringify(summary, null, 1));
   const t = await resolveTarget(tRaw);
   if (cmd === "check") { console.log("대조(읽기만):", JSON.stringify(await check(t, data, opts, totals, tmin), null, 1)); return; }
+  if (cmd === "cells") {
+    if (!summary) throw new Error("--excel=<기록 엑셀> 이 필요합니다.");
+    console.log("주차마다 칸 수(읽기만):", JSON.stringify(await cells(t, data, opts, tmin), null, 1));
+    return;
+  }
   if (cmd === "plan") {
     const p = await preview(job, t, data, opts, undefined, tmin) as { blocked?: Record<string, unknown>; 어디에?: unknown };
     console.log("넣는 곳:", placeOf(tRaw), JSON.stringify(p["어디에"], null, 1));
     console.log("미리 보기(쓰지 않음):", JSON.stringify(p, null, 1));
-    if (names) { await Deno.writeTextFile(names, JSON.stringify(await preview({ ...job, plan: namesPlan }, t, data, opts, undefined, tmin), null, 1)); console.log("못 이은 학생 이름은 파일에만 적었습니다:", names); }
+    if (names) { await Deno.writeTextFile(names, JSON.stringify(await preview({ ...job, plan: namesPlan }, t, data, opts, undefined, tmin), null, 1)); console.log("못 이은 학생 · 헷갈리는 선생님 이름은 파일에만 적었습니다:", names); }
     console.log("한눈에:", JSON.stringify(glance(p, summary, data.rows as Row[]), null, 1));
     if (Object.keys(p.blocked ?? {}).length) throw new Error("막힌 것(blocked)이 있어 이대로는 넣을 수 없습니다.");
   } else console.log(`${apply ? "반영" : "시험 실행(되돌림)"} 완료:`, JSON.stringify(shown(await load(job, t, data, { apply, runBy: "class_import.ts", opts, timeoutMin: tmin, approval: approvalOf(args) })), null, 1));
