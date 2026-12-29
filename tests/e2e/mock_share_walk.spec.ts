@@ -122,7 +122,7 @@ test("준비(다른 메뉴의 일): 과정 · 학기 · 과목 둘 · 반 · 수
   }
 });
 
-test("모의고사 순위별 정리 · 시험 둘 합계 → 실전특강 학기에 잇기 → 평가(모의고사 몫) → 셈 방식 과목마다", async ({ page }) => {
+test("모의고사 순위별 정리 · 시험 둘 합계 → 실전특강 학기에 잇기 → 평가(모의고사 몫) → 셈 방식 과목마다", async ({ page, request }) => {
   test.setTimeout(300_000);
   await prepare(page);
   await page.setViewportSize({ width: 1707, height: 960 });

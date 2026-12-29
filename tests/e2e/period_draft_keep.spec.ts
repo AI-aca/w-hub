@@ -87,7 +87,7 @@ test("고치던 사이 다른 분이 기간을 바꿈: 모의고사 표를 새�
   await sent(page, "termMockSave", () => dlg(page, "석차 기준 바꾸기").getByRole("button", { name: "바꾸기" }).click());
   await expect(name1(page)).toHaveValue("내가 고친 이름");
   await card(page).getByRole("button", { name: "고른 대로 저장" }).click();
-  await expect.poll(async () => { const q = dlg(page, "리포트에 넣는 모의고사 바꾸기"); if (await q.isVisible()) await q.getByRole("button", { name: "바꾸기" }).click(); return await page.locator("#toasts").innerText(); }, { timeout: 20_000 }).toContain("다른 분이 먼저 리포트 기간을 바꿨습니다");
+  await expect.poll(async () => { const q = dlg(page, "리포트에 넣는 모의고사 바꾸기"); if (await q.isVisible()) await q.getByRole("button", { name: "바꾸기" }).click(); return await page.locator("#toasts").innerText(); }, { timeout: 20_000 }).toContain("다른 분이 먼저 리포트에 넣는 모의고사를 바꿨습니다");
   expect(((await periods(request)).periods as J[]).find((p) => p.no === 1)!.name).toBe("다른 분 이름");
 });
 
