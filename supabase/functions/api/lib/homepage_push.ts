@@ -11,6 +11,7 @@ import { Fail, fail, numMsg, sha256, strIn } from "./util.ts";
 import { cleanUnit, countBy, diffRank, type CodeKind, type Question, reportView } from "./paper_calc.ts";
 import { type HonorListRow, honorListOrder, honorListScore, round2 } from "./naesin_calc.ts";
 import { josa } from "./josa.ts";
+import { detailOf, type QuestionRow } from "./homepage_detail.ts";
 
 export const CENTER_CODES = ["songdo", "cheongna", "baegot", "gimpo", "sanbon"] as const;
 export type CenterCode = typeof CENTER_CODES[number];
@@ -18,10 +19,11 @@ export const PUSH_TIMEOUT_MS = 15_000;
 const SUBJECTS: Record<string, string> = { 수학: "math", 과학: "science" };
 const PERIODS: Record<string, string> = { 중간: "mid", 기말: "final" };
 
-export interface HomepageConfig { url: string; secret: string; centerMap: Record<string, CenterCode>; timeoutMs?: number }
+/** detail = 기출 분석에 유형 분포 · 문항별 표(type_dist · questions)도 보냄. 받는 쪽이 받을 준비가 됐다고 알리기 전에는 켜지 않는다 — 꺼져 있으면 보내는 글자가 예전과 같다 */
+export interface HomepageConfig { url: string; secret: string; centerMap: Record<string, CenterCode>; timeoutMs?: number; detail?: boolean }
 const NOT_SET = "홈페이지 전송 설정이 되어 있지 않습니다. 관리자에게 설정을 요청하세요.";
 
-/** 배포 변수 셋을 읽는다. 하나라도 비었거나 모양이 틀리면 503 not_configured(값은 글에 넣지 않음) */
+/** 배포 변수 셋(+ 켜고 끄는 WHUB_HOMEPAGE_QUESTION_DETAIL — 글자 on 일 때만 켜짐, 없으면 꺼짐)을 읽는다. 하나라도 비었거나 모양이 틀리면 503 not_configured(값은 글에 넣지 않음) */
 export function loadHomepageConfig(env: (k: string) => string | undefined = (k) => Deno.env.get(k)): HomepageConfig {
   const url = (env("WHUB_HOMEPAGE_INGEST_URL") ?? "").trim(), secret = env("WHUB_HOMEPAGE_INGEST_SECRET") ?? "", raw = env("WHUB_HOMEPAGE_CENTER_MAP") ?? "";
   if (!url || !secret.trim() || !raw.trim()) fail(NOT_SET, 503, "not_configured");
@@ -36,7 +38,7 @@ export function loadHomepageConfig(env: (k: string) => string | undefined = (k) 
     if (!(CENTER_CODES as readonly unknown[]).includes(v)) fail(NOT_SET, 503, "not_configured");
     centerMap[k.replace(/\s+/g, "")] = v as CenterCode;
   }
-  return { url, secret, centerMap };
+  return { url, secret, centerMap, ...((env("WHUB_HOMEPAGE_QUESTION_DETAIL") ?? "").trim() === "on" ? { detail: true } : {}) };
 }
 
 /** 보내기 설정이 갖춰졌는지만(값은 주지 않음) — 화면이 누르기 전에 단추를 잠그고 까닭을 보인다 */
@@ -90,6 +92,7 @@ export interface AnalysisPayload extends Common {
     unit_weights: { unit: string; weight: number; note: string }[]; // 받는 쪽 규격: weight 필수(0~100 숫자)
     form_dist: { form: string; count: number; ratio: number }[];
     difficulty_dist: { level: string; count: number; ratio: number }[];
+    type_dist?: { label: string; count: number; ratio: number }[]; questions?: QuestionRow[]; // detail 을 켰을 때만
   };
 }
 export const LIST_LABELS = ["중1", "중2", "중3", "고등"] as const;
@@ -121,6 +124,8 @@ export interface AnalysisInput {
   ws: string; centerCode: CenterCode;
   paper: { id: number; ver: number; school_year: number; subject: string; grade: number; semester: number; period: string; comment: string | null };
   school: { name: string; level: string }; layout: string; questions: Question[]; codes: (kind: CodeKind) => string[];
+  /** 있으면 유형 분포 · 문항별 표도 보냄(설정이 켜졌을 때만). names = 그 센터 학생 이름 — 세부 내용에 있으면 보내지 않음 */
+  detail?: { names: string[] };
 }
 /** 기출 분석 → 보낼 글. 허용 칸만 새로 조립(메모·작성자·문항 비고·문항 원문은 넣지 않음) */
 export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPayload> {
@@ -145,6 +150,7 @@ export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPa
       form_dist: countBy(qs, "form").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]).map(([form, count]) => ({ form, count, ratio: r1(count * 100 / n) })),
       difficulty_dist: countBy(qs, "difficulty").filter(([k]) => k !== "(미입력)").sort((x, y) => diffRank(x[0], rv.dOrder) - diffRank(y[0], rv.dOrder))
         .map(([level, count]) => ({ level, count, ratio: r1(count * 100 / n) })),
+      ...(a.detail ? detailOf(qs, a.detail.names) : {}),
     },
   };
   assertNoPii(body); // 멱등 키를 붙이기 전에(검수 M-3)
