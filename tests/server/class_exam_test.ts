@@ -252,4 +252,27 @@ Deno.test({ name: "평가의 모의 몫(과목마다): 과목 생물 = 영역 �
   eq([no[sub.생물], no[sub.화학].mock], [undefined, 50]);
 }});
 
+Deno.test({ name: "모의고사 점수 목록(year · year_mocks): 그 학년도 시험 전부 · 같은 과정의 다른 학기에서도 같은 목록 · 평가에 넣은 회차만 번호 · 학년도 = 넣은 시험 → 과정 이름 → 모름 · 셈은 그대로", ...opts, fn: async () => {
+  const at = async (term_id: number) => { const j = ok200(await W("viewer", "evalRounds", { term_id })); return { year: j.year, rounds: j.rounds as J[], list: j.year_mocks as J[] }; };
+  const was = await at(I.term), ev = await W("viewer", "evalClass", { term_id: I.term, class_id: I.A });
+  const m8 = await mkMock(8, "2026-12-05", { [I.가]: [1, null, null, null, null, null] }), m9 = await mkMock(9, null, { [I.가]: [null, null, null, null, null, null] });
+  const [{ id: other }] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date) values ('weiz', 'mock', 2090, 1, '가상 다른 학년도', '2025-10-01') returning id::int as id`;
+  const mk = async (course: number, name: string) => (await sql`insert into class.terms (course_id, name, starts_on, ends_on) values (${course}, ${name}, '2027-01-01', '2027-07-31') returning id::int as id`)[0].id as number;
+  const [{ course_id }] = await sql`select course_id::int as course_id from class.terms where id = ${I.term}`;
+  const t2 = await mk(course_id as number, "가상 다음 학기"), now = await at(I.term), next = await at(t2);
+  eq([now.year, next.year, next.rounds.length], [2091, 2091, 0]);
+  const key = (x: J) => [x.assessment_id, x.name, x.on_date ?? "", x.takers, x.has];
+  const byId = (a: J[][]) => a.sort((x, y) => x[0] - y[0]);
+  eq(byId(now.list.filter((x) => x.no == null).map(key)), byId([...was.list.filter((x) => x.no == null).map(key), [m8, "가상 모의 8회", "2026-12-05", 1, true], [m9, "가상 모의 9회", "", 1, false]]), "넣지 않은 시험: 점수가 하나라도 있어야 있음");
+  eq(now.list.filter((x) => x.no != null).map((x) => [x.assessment_id, x.no, x.on_date, x.has]), now.rounds.map((x) => [x.assessment_id, x.no, x.on_date, x.has]), "넣은 시험은 학기 회차 값 그대로");
+  eq(next.list.map((x) => [x.assessment_id, x.no]), now.list.map((x) => [x.assessment_id, null]), "다른 학기: 같은 목록, 평가에 넣은 것은 없음");
+  eq([now.list.some((x) => x.assessment_id === other), now.list.every((x) => x.school_year === 2091)], [false, true], "다른 학년도는 빠짐");
+  eq([(await at(I.term)).rounds, (await W("viewer", "evalClass", { term_id: I.term, class_id: I.A })).json], [was.rounds, ev.json], "목록만 — 회차 · 평가 셈은 그대로");
+  for (const [name, year, n] of [["2091 가상 이름 과정", 2091, now.list.length], ["2091학년도가상", 2091, now.list.length], ["가상 2091", null, 0], ["20912 가상", null, 0]] as const) {
+    const [{ id }] = await sql`insert into class.courses (workspace_id, name) values ('weiz', ${name}) returning id::int as id`;
+    const x = await at(await mk(id as number, "가상 학기"));
+    eq([x.year, x.list.length], [year, n], name);
+  }
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

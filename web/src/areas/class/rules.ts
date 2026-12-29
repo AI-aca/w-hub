@@ -258,7 +258,7 @@ function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
     <p class="note" style="margin:0;flex:1 1 100%" data-testid="blank-how">${sheetWay(f) ? "빈 항목: 0점으로 셈(엑셀 기록표 방식)" : "빈 항목: 과제 · 테스트 · 모의고사가 비면 빼고 남은 비율로 셈"}</p></div></div>`;
 }
 
-/** 학기 모의고사: 이 학기의 ${EV} 회차 = 모의고사 시험을 잇는다(관리 권한). 점수·커트라인은 모의고사에서 넣고 여기서는 잇기·풀기·석차 기준만 */
+/** 이 학기 평가에 넣는 모의고사: 이 학기의 ${EV} 회차(관리 권한이 넣고 뺌). 점수·커트라인은 모의고사에서 넣고 여기서는 넣기 · 빼기 · 석차 기준만 */
 function termMockCard(app: App, ad: boolean): TemplateResult {
   const d = R.tm;
   const linked = new Set((d?.rounds ?? []).map((r) => r.assessment_id));
@@ -269,7 +269,7 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
   const body = (): TemplateResult => {
     if (R.tmErr) return failHere(R.tmErr, () => { R.tmTerm = 0; R.tmErr = ""; app.redraw(); });
     if (!d) return html`<div class="loading">불러오는 중…</div>`;
-    return html`${d.rounds.length ? html`<div class="tbox" style="overflow:auto"><table class="t" aria-label="학기 모의고사 표"><thead><tr><th class="num">회차</th><th>모의고사</th><th>시험 날</th><th>석차 기준</th><th>점수</th>${ad ? html`<th>풀기</th>` : nothing}</tr></thead>
+    return html`${d.rounds.length ? html`<div class="tbox" style="overflow:auto"><table class="t" aria-label="이 학기 평가에 넣는 모의고사 표"><thead><tr><th class="num">회차</th><th>모의고사</th><th>시험 날</th><th>석차 기준</th><th>점수</th>${ad ? html`<th>빼기</th>` : nothing}</tr></thead>
       <tbody>${d.rounds.map((r) => html`<tr><td class="num">${r.no}회</td>
         <td><a href=${href(app.ws, "mock", String(r.assessment_id), "total")} title="모의고사 종합성적으로 갑니다">${mlabel(r.school_year, r.mock_round, r.name)}</a></td>
         <td>${r.on_date ? nw(dlabel(r.on_date)) : html`<span class="note">날짜 없음</span>`}${r.mock_date || !r.on_date ? nothing : html` <span class="note">(전에 학기에서 넣은 날 · 모의고사에 시행일을 넣으면 그 날로 바뀜)</span>`}</td>
@@ -284,23 +284,23 @@ function termMockCard(app: App, ad: boolean): TemplateResult {
           : r.rank_basis === "all" ? "응시자 전체" : "특강 수강생"}</td>
         <td>${r.has ? "있음" : html`<span class="note">아직 없음</span>`}</td>
         ${ad ? html`<td><button class="btn sm" ?disabled=${R.tmBusy} @click=${async () => {
-          if (!await ask("학기에서 풀까요?", `${r.no}회(${r.name})를 이 학기에서 풉니다. 모의고사 점수는 그대로 남고, 이 학기 평가·리포트에서만 빠집니다.${r.cuts || r.skips ? ` 이 회차에 넣은 ${[r.cuts ? `커트라인 ${r.cuts}칸` : "", r.skips ? `빼기 표시 ${r.skips}명` : ""].filter(Boolean).join(" · ")}도 함께 삭제됩니다(값은 관리 › 변경 기록에 남음).` : ""}`, "풀기")) return;
-          await tmDo(app, "termMockDelete", { id: r.id, ver: r.ver }, "학기에서 풀었습니다.");
-        }}>풀기</button></td>` : nothing}</tr>`)}</tbody></table></div>`
-      : html`<div class="empty">이 학기에 이은 모의고사가 없습니다.${ad ? " 아래에서 모의고사를 골라 이으세요." : ""}</div>`}
+          if (!await ask("이 학기 평가에서 뺄까요?", `${r.no}회(${r.name})를 이 학기 평가에서 뺍니다. 모의고사 점수는 그대로 남고, 이 학기 평가 · 리포트에서만 빠집니다.${r.cuts || r.skips ? ` 이 회차에 넣은 ${[r.cuts ? `커트라인 ${r.cuts}칸` : "", r.skips ? `빼기 표시 ${r.skips}명` : ""].filter(Boolean).join(" · ")}도 함께 삭제됩니다(값은 관리 › 변경 기록에 남음).` : ""}`, "빼기")) return;
+          await tmDo(app, "termMockDelete", { id: r.id, ver: r.ver }, "이 학기 평가에서 뺐습니다.");
+        }}>평가에서 빼기</button></td>` : nothing}</tr>`)}</tbody></table></div>`
+      : html`<div class="empty">이 학기 평가에 넣은 모의고사가 없습니다.${ad ? " 아래에서 모의고사를 골라 [평가에 넣기]를 누르세요." : ""}</div>`}
     ${ad ? html`<div class="rl" style="margin-top:var(--sp-3)">
-      <label><span style="white-space:nowrap">이을 모의고사</span><select class="sel" aria-label="이을 모의고사" ?disabled=${R.tmBusy} @change=${(e: Event) => { R.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
+      <label><span style="white-space:nowrap">평가에 넣을 모의고사</span><select class="sel" aria-label="평가에 넣을 모의고사" ?disabled=${R.tmBusy} @change=${(e: Event) => { R.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
         <option value="0" .selected=${live(!pick)}>고르세요</option>${opts.map((m) => html`<option value=${String(m.id)} .selected=${live(m.id === R.pick)}>${mlabel(m.school_year, m.round, m.title)}${m.date ? ` (${dlabel(m.date)})` : " (날짜 없음)"} · 응시 ${m.takers}명</option>`)}</select></label>
       ${pick ? html`<span data-testid="tm-date" style="align-self:center">시험 날 ${pick.date ? html`<b>${dlabel(pick.date)}</b>` : html`<b>없음</b> <span class="note bad">${can(app, "scores_mock", "editor") ? html`<a href=${href(app.ws, "mock", String(pick.id), "settings")}>모의고사 설정</a>에서 시행일을 먼저 넣어 주세요` : "시행일을 넣어 달라고 관리자에게 요청하세요"}</span>`}</span>` : nothing}
       <button class="btn" ?disabled=${!pick || R.tmBusy || needDate}
         @click=${async () => {
-          // 응시가 있는 모의고사를 이으면 이 학기 평가의 모의고사 몫이 다시 계산되므로 묻는다
-          if (pick && pick.takers && !(await ask("학기에 잇기", `${mlabel(pick.school_year, pick.round, pick.title)}(응시 ${pick.takers}명)을 이 학기에 이으면 이 학기 평가 · 리포트의 모의고사 몫(${EV})이 이 회차를 넣어 다시 계산됩니다. 이을까요?`, "잇기"))) return;
-          await tmDo(app, "termMockSave", { assessment_id: R.pick }, "학기에 이었습니다.");
-        }}>학기에 잇기</button></div>` : nothing}`;
+          // 응시가 있는 모의고사를 넣으면 이 학기 평가의 모의고사 몫이 다시 계산되므로 묻는다
+          if (pick && pick.takers && !(await ask("평가에 넣기", `${mlabel(pick.school_year, pick.round, pick.title)}(응시 ${pick.takers}명)을 넣으면 이 학기 평가 · 리포트의 모의고사 몫(${EV})이 이 회차를 넣어 다시 계산됩니다. 넣을까요?`, "넣기"))) return;
+          await tmDo(app, "termMockSave", { assessment_id: R.pick }, "이 학기 평가에 넣었습니다.");
+        }}>평가에 넣기</button></div>` : nothing}`;
   };
-  return html`<div class="card" style="margin-top:12px"><div class="ch"><b>학기 모의고사</b>
-    <span class="note">${S.meta?.terms.find((t) => t.id === S.termId)?.name ?? ""} · ${ad ? "잇기·풀기는 바로 바뀜" : "보기 전용(관리 권한이 바꿈)"}</span></div>
+  return html`<div class="card" style="margin-top:12px"><div class="ch"><b>이 학기 평가에 넣는 모의고사</b>
+    <span class="note">${S.meta?.terms.find((t) => t.id === S.termId)?.name ?? ""} · ${ad ? "넣기 · 빼기는 바로 바뀜" : "보기 전용(관리 권한이 바꿈)"}</span></div>
     <div class="cb">${body()}
     <div class="note" style="margin-top:8px">시험 날(시행일)·점수·만점·커트라인은 <a href=${href(app.ws, "mock")}>모의고사</a>에서 넣습니다.</div></div></div>`;
 }
