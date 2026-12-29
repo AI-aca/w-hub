@@ -66,14 +66,15 @@ create table if not exists class.report_sets (
   check (target <> 'student' or cardinality(student_ids) > 0)
 );
 
--- 총평 · 실행 계획 · 발송 기록의 번호 한도 0~9 → 0~9999
+-- 총평 · 실행 계획 · 발송 기록의 번호 한도 0~9 → 0~9999(파일을 모두 다시 돌리면 0042 가 0~9 한도를 되살리므로, 넓힌 한도가 있어도 좁은 한도는 늘 걷는다)
 do $$ declare t text; c text; begin
   foreach t in array array['reports', 'report_plans', 'sends'] loop
-    if exists (select 1 from pg_constraint where conrelid = ('class.' || t)::regclass and conname = t || '_k_wide') then continue; end if;
     for c in select conname from pg_constraint where conrelid = ('class.' || t)::regclass and contype = 'c' and pg_get_constraintdef(oid) ~ '\mk >= 0\M.*\mk <= 9\M' loop
       execute format('alter table class.%I drop constraint %I', t, c);
     end loop;
-    execute format('alter table class.%I add constraint %I check (k between 0 and 9999)', t, t || '_k_wide');
+    if not exists (select 1 from pg_constraint where conrelid = ('class.' || t)::regclass and conname = t || '_k_wide') then
+      execute format('alter table class.%I add constraint %I check (k between 0 and 9999)', t, t || '_k_wide');
+    end if;
   end loop;
 end $$;
 
