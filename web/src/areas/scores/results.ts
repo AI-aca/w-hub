@@ -45,7 +45,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
   const sumRow = (cls: string, name: string, of: string, v: (x: (typeof vis)[number]) => string) => html`<tr class=${cls}><th class="mk-rl">${name}</th><th class="stk"></th><th></th><th></th><th>${of}</th>${vis.map((x) => html`<th class="num">${v(x)}</th><th></th><th></th>`)}</tr>`;
   const sumCls = (key: string) => (["mt", "st", "tot", "conv"].includes(key) ? "sum" : "");
   const xls = () => {
-    const rows: Cell[][] = [["번호", "이름", "센터", "학년", "반(지금)", ...keys.flatMap(([, l]) => [l, l + " 석차", l + " 백분위"])]];
+    const rows: Cell[][] = [["번호", "이름", "센터", "학년", "반(지금)", ...keys.flatMap(([, l]) => [l, l + " 석차", l + " 상위 %"])]];
     shownIdx.forEach((i, n) => { const t = s.takers[i]; rows.push([n + 1, labelOf(t), t.center, t.grade || "", classText(t), ...keys.flatMap(([key]) => { const c = k.cols[key]; return [c.v[i] == null ? "-" : numFmt(c.v[i], "0.0"), c.rk[i] ?? "미응시", pctCell(c.pct[i], "미응시")]; })]); });
     downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}${gradeTag()}${M.cls ? "_" + M.cls : ""}.xlsx`, [{ name: "종합성적", rows, head: 1 }]);
   };
@@ -91,7 +91,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
     @click=${() => { R.sort = sr && sr.key === key && sr.f === f ? { ...sr, asc: !sr.asc } : { key, f, asc: f !== "v" }; app.redraw(); }}>${label}${sr && sr.key === key && sr.f === f ? html`<span class="sort-ar"> ${sr.asc ? "▲" : "▼"}</span>` : ""}</th>`;
   const c3 = (key: string, i: number) => html`<td class="num">${f1(k.cols[key].v[i])}</td><td class="num note">${k.cols[key].rk[i] ?? "-"}</td><td class="num note">${fp(k.cols[key].pct[i])}</td>`;
   const xls = () => downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 ${BY[R.by]}${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "석차", rows: [
-    ["기준 석차", "학년 석차", "이름", "센터", "학년", "수학", "수학 석차", "수학 백분위", "과학", "과학 석차", "과학 백분위", "총점", "총점 석차", "총점 백분위", "환산", "환산 석차", "환산 백분위"],
+    ["기준 석차", "학년 석차", "이름", "센터", "학년", "수학", "수학 석차", "수학 상위 %", "과학", "과학 석차", "과학 상위 %", "총점", "총점 석차", "총점 상위 %", "환산", "환산 석차", "환산 상위 %"],
     ...idx.map((i) => [col.rk[i] ?? "", gRk[i] ?? "-", labelOf(s.takers[i]), s.takers[i].center, k.rows[i].grade || "-",
       ...["mt", "st", "tot", "conv"].flatMap((key) => [k.cols[key].v[i] == null ? "-" : numFmt(k.cols[key].v[i], "0.0"), k.cols[key].rk[i] ?? "-", pctCell(k.cols[key].pct[i], "-")])])], head: 1 }]);
   return html`<div class="content">
