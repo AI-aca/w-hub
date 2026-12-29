@@ -29,7 +29,7 @@ export interface Why { status: number; code: string; msg: string }
 export interface ULog {
   id: number; target: string; kind: string; field: string; course_id: number; term_id: number | null;
   session_id: number | null; class_id: number | null; subject_id: number | null; student_id: string | null; ref_id: number | null;
-  before: unknown; after: unknown; later: boolean;
+  before: unknown; after: unknown; later: boolean; email: string;
 }
 
 const W = (status: number, code: string, msg: string): Why => ({ status, code, msg });
@@ -124,7 +124,8 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
       if (f === "class_id" && nk != null && classes.get(nk)?.course_id !== l.course_id) return W(400, "bad_request", "이 과정의 반이 아닙니다.");
       if (f === "homeroom_staff_id" && back != null && !staff.has(String(back))) return W(400, "bad_request", "이 작업공간의 선생님이 아닙니다."); // 그사이 지워진 선생님(rosterWrite 와 같은 규칙)
       const sc = await scope("cls", { course_id: l.course_id });
-      if (sc && !(ownKid(sc, e.class_id as number | null) && (f !== "class_id" || (nk != null && sc.classes.has(nk))))) return MINE;
+      // 넣을 반은 어느 반이든(화면이 먼저 물음). 내가 한 반 바꿈이면 지금 다른 선생님 반에 있어도 · 미배정으로도 되돌린다(잘못 넣은 것을 스스로 바로잡게)
+      if (sc && !(f === "class_id" && l.email === me.email) && !(ownKid(sc, e.class_id as number | null) && (f !== "class_id" || nk != null))) return MINE;
       // 숨긴 반: 새로 배정하거나 그 반에서 '수강 중'으로 되돌리지 못함(rosterWrite 와 같은 규칙)
       if (nk != null && next.status === "active" && (nk !== e.class_id || e.status !== "active") && classes.get(nk)?.active === false) {
         return W(400, "class_hidden", "숨긴 반에는 수강 중인 학생을 둘 수 없습니다. 설정에서 반을 '목록에 보이기'로 되살리거나 다른 반을 고르세요.");
