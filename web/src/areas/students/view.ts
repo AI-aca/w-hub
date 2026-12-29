@@ -6,6 +6,7 @@
 // 연도(두 작업공간 같음, 설계 60번): 처음에는 올해 학생. 지난 해·연도 없음·전체는 고를 때만. 검색은 연도·구분과 상관없이 명부 전체에서 찾는다.
 // 구분은 명단·표·건수·학생 상세 머리·구분 카드 머리 모두 '고른 연도의 구분' 한 가지로 보인다(검수 M-3).
 // 센터가 하나뿐인 작업공간(작업공간 B)은 센터 고르기를 보이지 않는다(57번 4절).
+import { namedAs } from "../../shared/core/same_name";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { markQ, parseRoute, qChanged, replaceHash } from "../../shared/core/route";
@@ -24,7 +25,7 @@ import { studentReg } from "../../shell/studentreg";
 import { detailMain } from "./detail";
 import { stuBack } from "./stutabs";
 import { cameBackStale } from "../../shell/fresh";
-import { byCenter, centerName, defaultPicks, inYearRows, label, leaveDetail, LIST, loadDetail, loadList, qOf, refreshSummary, type Row, S, staleOne, toList, toOne, toTab } from "./state";
+import { byCenter, centerName, defaultPicks, inYearRows, label, leaveDetail, LIST, loadDetail, loadList, qOf, refreshSummary, type Row, S, shownIn, staleOne, toList, toOne, toTab } from "./state";
 import "../../shared/ui/qchips.css";
 import { countPicks, countYears, inPick, TRACKS, TRACKS_SHOWN, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 import { stuName } from "../../shared/ui/stuname";
@@ -49,7 +50,7 @@ function applyQ(app: App, q: Record<string, string>, list: boolean): void {
 function filtered(): Row[] {
   const q = S.q.trim();
   // 구분 칩 = 줄에 붙는 해(그 학생의 가장 최근 연도)의 구분 — 고른 연도에 구분이 없는 학생도 칩이 보이게(둘러보기 1)
-  if (q) return S.rows.filter((r) => byCenter(r) && (r.name.includes(q) || r.school_name.includes(q))).map((r) => ({ ...r, tracks: tracksIn(r, lastYear(r) || "none") }));
+  if (q) return S.rows.filter((r) => byCenter(r) && (r.name.includes(q) || r.school_name.includes(q) || namedAs(q, r))).map((r) => ({ ...r, tracks: tracksIn(r, lastYear(r) || "none") }));
   return inYearRows(S.rows.filter(byCenter)).filter((r) => !S.tracked || !S.pick || inPick(r, S.pick));
 }
 
@@ -167,7 +168,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
   const searching = !!S.q.trim();
   const cols: Col<Row>[] = [
     // 이름 칸에는 이름만. 최근 연도(검색 중)와 상태(보관한 학생도 보기)는 필요할 때만 나오는 칸(원장님 결정 12-29)
-    { key: "name", label: "이름", left: true, value: label, cell: (r) => stuName(label(r), toOne(app, r.id)) },
+    { key: "name", label: "이름", left: true, value: label, cell: (r) => stuName(shownIn(r, { school: r.school_name, center: cn(r.center_id) }), toOne(app, r.id)) },
     { key: "center", label: "센터", center: true, value: (r) => cn(r.center_id) }, // 칸 차례 이름 → 센터 → 학교 → 학년(중1 입학) → 그 밖(구분·마지막 수정) — 학생 줄 표 공통(항목 117 점검 1)
     { key: "school", label: "학교", left: true, value: (r) => r.school_name, cell: (r) => r.school_name || "-" },
     { key: "entry", label: "중1 입학", value: (r) => r.entry_year, num: true },
