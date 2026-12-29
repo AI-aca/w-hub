@@ -50,9 +50,11 @@ const NEW_GO = ["view", "t", "f", "k", "only", "s"];
 const oldGo = (j: J): unknown => JSON.parse(JSON.stringify(j), (k: string, v: unknown) => (k === "params" && v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([x]) => !NEW_GO.includes(x))) : v));
 /** homeData 홈 짜임(항목 117 — 총괄 결정 msg_b381a217f346 · msg_4cb28463b030): 진행 판(progress) · 재원 학생 덧글(roster)을 더하고, 할 일 줄 상한 5 → 8 ·
  *  이어서 하기 3 → 12 건, 카드 4장 자르기에서 할 일로 옮겨 그리는 카드를 뺌(앞 4장은 그대로). 옛 모양(앞 4장 · 할 일 앞 5줄 · 이어서 하기 앞 3건, 더한 칸 뺌)으로 되돌려 비교 */
-/** 카드 · 할 일 이름 셋('처리할 과목 경보' → '처리할 경보', '집중관리 학생 · 미조치' → '관리 대상 학생 · 미조치')도 옛 이름으로 되돌려 비교 */
-const HOME_OLD: Record<string, string> = { "처리할 경보": "처리할 과목 경보", "관리 대상 학생": "집중관리 학생", "관리 대상 미조치": "집중관리 미조치" };
-const oldNames = (j: unknown): unknown => JSON.parse(JSON.stringify(j), (_k, v) => (typeof v === "string" ? HOME_OLD[v] ?? v : v));
+/** 카드 · 할 일 이름 셋('처리할 과목 경보' → '처리할 경보', '집중관리 학생 · 미조치' → '관리 대상 학생 · 조치 전')도 옛 이름으로 되돌려 비교 */
+const HOME_OLD: Record<string, string> = { "처리할 경보": "처리할 과목 경보", "관리 대상 학생": "집중관리 학생", "관리 대상 조치 전": "집중관리 미조치" };
+/** '조치' 하나로 모은 말(총괄 결정 2026-12-29)도 옛 말로: 조치 전 · 2일 지남 → 기한 경과, 조치 전 · 6일 남음 → 대응 대기, 조치 전 → 미조치, 기한 지남 n → 기한 경과 n */
+const oldAct = (v: string): string => v.replace(/ · 조치 전 · \d+일 지남$/, " · 기한 경과").replace(/ · 조치 전 · (?:\d+일 남음|오늘까지)$/, " · 대응 대기").replace(/ · 조치 전(?= \d+$|$)/, " · 미조치").replace(/ · 기한 지남(?= \d+$)/, " · 기한 경과");
+const oldNames = (j: unknown): unknown => JSON.parse(JSON.stringify(j), (_k, v) => (typeof v === "string" ? HOME_OLD[v] ?? oldAct(v) : v));
 const oldHome = (j: J): unknown => {
   const { progress: _p, roster: _r, ...rest } = j;
   return oldNames(oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).filter((t) => t.key !== "class_todo").map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5) })),
