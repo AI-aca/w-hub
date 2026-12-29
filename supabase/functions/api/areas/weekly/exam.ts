@@ -1,6 +1,6 @@
 // 실전특강의 시험 = 모의고사(원장님 확정 2026-12-19). 점수는 성적 › 모의고사 한 곳에서만 넣는다 — 여기에는 점수 넣기가 없다.
 // 여기서 하는 일: 평가 · 리포트에 넣을 모의고사 고르기(class.course_mocks — 과정마다, 관리 권한) · 빼기 표시(class.course_mock_skips, 입력 권한) · 회차 목록 · 회차 표 · 결과 보기(열람).
-//   학기의 회차 = 그 학년도 시험 가운데 넣기로 둔 것 · 그 학기가 끝나는 날까지(보기 class.term_rounds, 0053). 줄이 없는 시험은 넣은 것으로 본다.
+//   학기의 회차 = 그 학년도 시험 가운데 넣기로 둔 것 · 그 학기가 끝나는 날까지(보기 class.term_rounds, 0052). 줄이 없는 시험은 넣은 것으로 본다.
 // 계산은 lib/exam_calc.ts(회차) · lib/weekly_eval.ts(평가), 읽기는 dashboard.ts examWorld·evalData 한 곳(모의고사 점수는 lib/class_mock.ts 로 읽기만).
 // 같이 쓰기: 시험 넣기 · 빼기는 과정마다 차례로(advisory), 학생 빼기 저장은 그 잠금을 나눠 쥔다(시험 빼기와 학생 빼기가 겹쳐도 차례로).
 import type { Tx } from "../../lib/db.ts";
