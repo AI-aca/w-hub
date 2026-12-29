@@ -604,7 +604,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   expect((await sent1).postDataJSON()).toMatchObject({ student_id: who1, kind: "학부모 상담", body: "전화 상담 15분" });
   await expect(dlg(page)).toHaveCount(0);
   await expect(page.locator(".kpi", { hasText: "조치함" }).locator(".v")).toHaveText("1/ 1건");
-  await expect(fu1).toContainText("조치 1건");
+  await expect(fu1).toContainText("조치함 · 1건");
   await expect(fu1.locator(".lg-line.row-in"), "방금 적은 기록 줄만 나타나는 움직임").toHaveCount(1);
   await expect(fu1.locator(".lg-line")).toContainText("학부모 상담");
   await shot(page, "23_관리대상_반별");
