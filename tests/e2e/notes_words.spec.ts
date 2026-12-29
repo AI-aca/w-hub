@@ -1,4 +1,4 @@
-// 실전특강 낱말 · 표시 고침: 보고·요청 묶음(총괄 결정 2026-12-29).
+// 실전특강 낱말 · 표시 고침: 특이사항·요청 묶음(총괄 결정 2026-12-29).
 //   요청 상태는 셋(답 기다림 · 보는 중 · 끝남) · 특이사항은 상태와 확인을 한 칸으로(확인한 사람 이름) · 답글 n개 · 반을 정하지 않음. 자료는 모두 가상.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
