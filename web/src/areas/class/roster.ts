@@ -16,6 +16,7 @@ import { grow } from "../../shared/ui/textbox";
 import { repeat } from "lit-html/directives/repeat.js";
 import { drafts } from "../../shared/ui/drafts";
 import { api } from "../../shared/core/api";
+import { mySaves } from "../../shared/ui/cell_queue";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -69,10 +70,16 @@ function openMoves(app: App, r: Enr, to?: number): void {
 /** 표의 반 고르기: 반으로 옮기는 것은 날짜 · 까닭을 묻는 창을 거친다(고른 반을 채워 연다 — 고르기 칸은 창에서 저장할 때까지 지금 반 그대로).
  *  미배정(반 비우기)과 반이 없던 학생의 첫 반(입반 — 까닭이 없음)은 칸 저장 그대로(반 이력에 오늘 한 줄 — 서버 rosterSave). 새 학생 여럿을 표에서 바로 반에 넣는 일을 창이 막지 않게 */
 function pickClass(app: App, r: Enr, v: string): void {
-  if (!v || r.class_id == null) { save(app, r, "class_id", v); return; }
+  // 저장하는 중이면 화면 자료(답이 와야 바뀜)가 아니라 보내는 중인 값을 지금 반으로 본다(틀129): 미배정을 보내는 사이 앞 반을 다시 고르면 되돌리기라 바로 이어 저장하고,
+  //   다른 반은 창을 거친다. 첫 반을 보내는 사이 다른 반을 고른 것도 반 → 반이라 창을 거친다
+  const k = qk(r, "class_id"), was = String(r.class_id ?? ""), busy = sendingCell(k), n = ++picks;
+  if (!v || v === was || (!was && !busy)) { save(app, r, "class_id", v); return; }
   app.redraw(); // 고르기 칸을 지금 반으로 되돌려 둔다(창에서 옮기면 명단을 다시 읽어 바뀜)
-  openMoves(app, r, Number(v));
+  if (!busy) { openMoves(app, r, Number(v)); return; }
+  const at = S.courseId; // 창은 열 때 서버의 지금 반을 읽으므로 가던 저장이 끝난 뒤에 연다. 그사이 다시 골랐거나 과정을 옮겼으면 열지 않는다
+  void mySaves(() => (sendingCell(k) ? 1 : 0)).then(() => { if (n === picks && at === S.courseId) openMoves(app, r, Number(v)); });
 }
+let picks = 0;
 
 const NOTE_MAX = 500; // 서버 rosterSave 와 같게
 const noteLen = (v: string) => [...v.normalize("NFC").trim()].length;
@@ -98,7 +105,7 @@ function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop
       return { value: x.value };
     },
     show: (v) => show(f, v), set: (v) => setVal(r, f, v),
-    ok: done?.ok, drop: done?.drop, keep: f === "note" || f === "prev_class", check: f === "note" ? noteBad : undefined,
+    pick: f === "class_id" || f === "homeroom_staff_id", ok: done?.ok, drop: done?.drop, keep: f === "note" || f === "prev_class", check: f === "note" ? noteBad : undefined,
     again: (at) => { if (at.course === S.rosterCourse) void loadRoster(app, at.course); },
   });
 }

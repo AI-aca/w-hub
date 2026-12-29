@@ -49,7 +49,7 @@ export default [
       else if (f === "conv.math" || f === "conv.sci") want = convIn(b.value, f === "conv.math" ? "수학" : "과학");
       else want = areasIn(b.value, f === "areas.math" ? "math" : "sci");
       const out = async (x: Record<string, unknown>) => ({ ok: true, ...x, exam: await examPart(tx, await examOf(tx, ws, e.id)) });
-      if (sameEV(want, now)) return await out({ value: now, ver: e.ver });
+      if (sameEV(want, now)) return await out({ value: now }); // 올린 것이 없으면 번호를 주지 않는다(scores.ts revsOf 와 같은 까닭)
       const from = typeof now === "number" ? Number(b.from) : Array.isArray(now) ? (Array.isArray(b.from) ? b.from.map((x) => str(x, 30)) : null)
         : typeof now === "boolean" ? b.from : b.from == null ? "" : String(b.from);
       if (!sameEV(from, now)) return await out({ conflict: true, value: now, ver: e.ver });
@@ -105,7 +105,7 @@ export default [
       const s = row.key as Subj;
       const it = (await itemRows(tx, e.id, s)).find((x) => x.id === iid)!;
       const want = itemWant(f, b.value, s, areasOf(e, s), it);
-      if (sameVal(f, want, it[f])) return { ok: true, value: it[f], item: itemOut(it), ver: e.ver };
+      if (sameVal(f, want, it[f])) return { ok: true, value: it[f], item: itemOut(it) };
       if (!sameVal(f, fromOf(f, b.from), it[f])) return { ok: true, conflict: true, value: it[f], item: itemOut(it), ver: e.ver };
       if (f === "max" && Array.isArray(b.cap)) {
         const max = want as number, over = await overCells(tx, it, max);

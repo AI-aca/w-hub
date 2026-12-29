@@ -11,7 +11,7 @@ import { failHere } from "../../shared/ui/net";
 import { grow } from "../../shared/ui/textbox";
 import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
-import { L } from "./state";
+import { L, loadList } from "./state";
 import { admWide, wideNote } from "./wide";
 import { kstYear } from "../../shared/core/kst";
 
@@ -35,6 +35,8 @@ async function load(app: App, mine = false): Promise<void> {
   app.redraw();
 }
 export function ciqSettingsTab(app: App): TemplateResult {
+  // 처음 학년도는 입시 명단에서 정한다 — 명단이 오기 전에 정하면 '다음 학년도'가 골라져, 저장해 둔 질문이 0개로 보였다(틀135). 한 번 정한 뒤에는 명단을 다시 받아도 그대로
+  if (C.ws !== app.ws && !L.data) return L.err ? failHere(L.err, () => { L.err = ""; void loadList(app); app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`;
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, year: defYear(), data: null, err: "", school: ALL }); void load(app); }
   if (C.err) return failHere(C.err, () => { C.err = ""; void load(app); });
   if (!C.data) return html`<div class="loading">불러오는 중…</div>`;

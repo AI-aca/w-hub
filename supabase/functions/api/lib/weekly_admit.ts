@@ -25,13 +25,24 @@ export const SCHOOL_NAMES: readonly string[] = SCHOOLS.map((s) => s[0]);
 export const schoolOf = (sch: string | null | undefined): number | null => { const i = SCHOOL_NAMES.indexOf(sch ?? ""); return i < 0 ? null : i; };
 /** 커트라인 줄 이름의 글자들(쉼표 · 가운뎃점 · 빗금 · 띄어쓰기로 나눔) */
 const wordsOf = (name: string) => name.split(/[,·/\s]+/).map((w) => w.trim()).filter(Boolean);
+/** 학교 이름을 다 적은 줄도 잇는다(총괄 12-29): 짧은 글자 + 그 학교 갈래의 꼬리가 통째로 맞을 때만. 앞 글자만 보고 짐작하지 않는다 —
+ *  인천과학고 · 부산과학고 · 경기북과학고는 이름이 비슷한 다른 학교라 잇지 않는다(그래서 꼬리는 갈래마다 다르다) */
+const GIFTED = ["영재학교", "영재고", "영재고등학교", "과학영재학교", "과학영재고", "과학영재고등학교"];
+const SCI_TAILS = ["과학고", "과학고등학교", "과고", ...GIFTED], ART_TAILS = ["과학예술영재학교", "과학예술영재고", "과학예술영재고등학교", ...GIFTED];
+const FULL_NAMES: Record<string, ReadonlySet<string>> = Object.fromEntries(SCHOOLS.map(([s]) => [s, new Set(
+  s === "한국과학영재학교" ? ["한국", "부산", "KSA"].flatMap((w) => GIFTED.map((t) => w + t)).flatMap((n) => [n, `${n}(부산)`, `${n}(KSA)`])
+    : (s.endsWith("과학고") ? SCI_TAILS : ART_TAILS).map((t) => s.slice(0, 2) + t))]));
+const byWord = (school: string, name: string) => wordsOf(name).some((w) => (SCHOOL_WORDS[school] ?? []).includes(w));
+/** 빈칸으로 나눈 글자 하나, 또는 쉼표 사이를 빈칸 없이 붙인 글('경기 과학고' · '한국 과학 영재학교') */
+const byFull = (school: string, name: string) => [...wordsOf(name), ...name.split(/[,·/]+/).map((w) => w.replace(/\s+/g, ""))].some((w) => !!FULL_NAMES[school]?.has(w));
 /** 학교가 그 커트라인 줄(이름)에 드는가 — 11월 진단의 줄(그룹) 표 '지망' 칸 */
-export const schoolInRow = (school: string, name: string) => wordsOf(name).some((w) => (SCHOOL_WORDS[school] ?? []).includes(w));
-/** 한 회 모의고사 커트라인 줄들 → 학교 번호 → 값(환산 눈금: 수학 + 과학 — 모의고사 계산 파일과 같음, 둘 다 비면 total). 맞는 줄이 없거나 둘 이상이면 null */
+export const schoolInRow = (school: string, name: string) => byWord(school, name) || byFull(school, name);
+/** 한 회 모의고사 커트라인 줄들 → 학교 번호 → 값(환산 눈금: 수학 + 과학 — 모의고사 계산 파일과 같음, 둘 다 비면 total). 맞는 줄이 없거나 둘 이상이면 null.
+ *  짧은 이름의 줄이 있으면 그 줄로만 본다(다 적은 이름의 줄이 더해져도 이어지던 결과가 바뀌지 않게) */
 export function cutBySchool(rows: { name: string; math: number | null; sci: number | null; total: number | null }[]): Record<number, number | null> {
   const out: Record<number, number | null> = {};
   SCHOOL_NAMES.forEach((sch, i) => {
-    const hit = rows.filter((r) => wordsOf(r.name).some((w) => SCHOOL_WORDS[sch].includes(w)));
+    const short = rows.filter((r) => byWord(sch, r.name)), hit = short.length ? short : rows.filter((r) => byFull(sch, r.name));
     if (hit.length !== 1) { out[i] = null; return; }
     const r = hit[0];
     out[i] = r.math != null || r.sci != null ? (r.math ?? 0) + (r.sci ?? 0) : r.total;

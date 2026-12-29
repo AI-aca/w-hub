@@ -15,7 +15,7 @@ import { saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { askCell } from "../../shared/ui/conflict";
-import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
+import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, numIn, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 import { josa } from "../../shared/core/josa";
 
 export const SD = drafts();
@@ -37,9 +37,6 @@ const areaList = (t: string) => t.split(",").map((x) => x.trim()).filter(Boolean
 const EXAM_KO: Record<string, string> = { title: "시험 이름", date: "시행일", school_year: "학년도", round: "차수", memo: "메모", in_mock_total: "모의 종합 반영",
   "conv.math": "수학 환산 비율", "conv.sci": "과학 환산 비율", "areas.math": "수학 영역", "areas.sci": "과학 영역" };
 const FIELD_KO: Record<string, string> = { no: "번호", area: "영역", max: "배점", name: "이름", math: "수학 환산", sci: "과학 환산" };
-
-/** 숫자 칸의 글 → 보낼 값. 숫자로 읽히지 않는 글('95점')은 글 그대로 보내 서버가 거절하게 한다(NaN 은 보낼 때 null 이 되어 있던 값이 지워졌다) */
-const numIn = (raw: string): number | string | null => { const t = raw.trim(), n = Number(t); return t === "" ? null : Number.isFinite(n) ? n : t; };
 
 /** 서버로 보낼 값: 글 → 칸마다 맞는 모양 */
 function toValue(kind: Kind, field: string, raw: string): unknown {
@@ -80,7 +77,7 @@ function apply(kind: Kind, row: number, r: Res): void {
   const s = M.sheet;
   if (!s) return;
   if (kind === "exam" && r.exam) {
-    s.exam = r.exam; dropCalc(s);
+    s.exam = { ...r.exam, ver: s.exam.ver, revs: s.exam.revs }; dropCalc(s); // 번호는 아래 myVer 로만: 그사이 다른 분이 올린 번호까지 따라가면 그분의 값을 받지 않는다
     // 조건 줄 시험 칸·시험 목록도 바로 맞춘다(목록은 다음 받기 전까지 옛 값)
     const row = M.list?.find((x) => x.id === r.exam!.id);
     if (row) Object.assign(row, { title: r.exam.title, date: r.exam.date || null, in_mock_total: r.exam.in_mock_total, school_year: r.exam.school_year, round: r.exam.round });
@@ -149,12 +146,13 @@ export async function saveSetup(app: App, kind: Kind, row: number, field: string
     : (field === "max" || field === "math" || field === "sci" || field === "school_year" || field === "round") && raw.trim() !== "" && !Number.isFinite(Number(raw)) ? "숫자가 아닙니다"
     : kind === "exam" && field.startsWith("conv.") && !ratioOk(raw) ? "환산 비율은 1.2 나 2/3 처럼 0 보다 큰 수로 입력하세요(0 으로 나누기 · 0 · 음수 · 글자는 안 됨)" : "";
   if (bad) { SD.drop(key); toast(`${label}: ${bad}. 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
-  if (txt(toValue(kind, field, raw)) === txt(before) && !RQ.has(key)) { SD.drop(key); app.redraw(); return; }
+  const now = txt(toValue(kind, field, raw)), going = RQ.current(key), last = going ? toValue(kind, field, going.raw) : before; // last = 보내는 중인 값이 있으면 그 값(없으면 화면 값)
+  if (RQ.skip(key, now === txt(before), () => now === txt(last), SD)) { app.redraw(); return; }
   // 이미 넣은 점수의 계산 값이 바뀌는 칸이면 먼저 묻는다(총괄 결정 12-23: 다시 세는 것은 그대로, 묻지 않고 바뀌는 것만 막음). 걸리는 학생이 없으면 묻지 않는다
-  const why = recalcWhy(kind, row, field, before, raw);
+  const why = recalcWhy(kind, row, field, last, raw);
   if (why && !(await ask(why.title, why.msg, "바꾸기"))) { SD.drop(key); app.redraw(); return; }
   if (field === "in_mock_total") M.sheet.exam.in_mock_total = raw === "1"; // 체크 칸은 보관 글이 없어 누른 값을 먼저 보인다(실패하면 다시 받아 되돌림)
-  await sendSetup({ key, app, kind, row, field, label, raw, before: RQ.current(key)?.before ?? from, ...RQ.stamp(), exam: M.id, fails: 0 });
+  await sendSetup({ key, app, kind, row, field, label, raw, before: RQ.current(key)?.before ?? (going && txt(cur(kind, row, field)) === txt(last) ? cur(kind, row, field) : from), ...RQ.stamp(), exam: M.id, fails: 0 });
 }
 async function sendSetup(q: Q): Promise<void> {
   const { key, app } = q;

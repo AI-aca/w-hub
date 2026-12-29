@@ -114,7 +114,8 @@ Deno.test({ name: "S1 기본 정보 칸: 칸마다 저장·ver 올림·같은 �
   let v0 = (await get()).exam.ver;
   const r = ok200(await cell("title", "  11월 모의고사 ", "1차"));
   eq([r.value, r.exam.title, r.ver, r.exam.ver], ["11월 모의고사", "11월 모의고사", v0 + 1, v0 + 1], "앞뒤 공백 정리, ver +1");
-  eq(ok200(await cell("title", "11월 모의고사", "아무거나")).ver, v0 + 1, "이미 그 값이면 from 이 달라도 그대로 성공(다시 보내기 안전), ver 그대로");
+  const again = ok200(await cell("title", "11월 모의고사", "아무거나"));
+  eq([again.value, again.exam.ver, "ver" in again], ["11월 모의고사", v0 + 1, false], "이미 그 값이면 from 이 달라도 그대로 성공(다시 보내기 안전), ver 그대로 · 올린 것이 없으면 번호를 주지 않음");
   const cf = ok200(await cell("title", "내 값", "1차"));
   eq([cf.conflict, cf.value, cf.exam.title], [true, "11월 모의고사", "11월 모의고사"], "그사이 바뀜 → 쓰지 않고 지금 값");
   ok200(await cell("date", "2041-11-07", ""));
@@ -474,6 +475,43 @@ Deno.test({ name: "속도 1 mockChanged: 처음 = 시험 한 장(full) · 바뀐
   ok200(await W(T.adm, "mockCell", { id: I.e, attempt_id: k.id, item_id: x, value: 1, from: null }));
   const kv = ok200(await W(T.vw, "mockChanged", { id: I.e, since: at, ver: (await get()).exam.ver })).takers.find((t: J) => t.id === k.id);
   eq([kv.name, kv.taker_name, kv.keep], ["", "", true]);
+}});
+
+Deno.test({ name: "mockChanged 도중 끝난 저장: 이번에 값이 빠졌으면 변경 번호도 옛것이라 다음 확인에서 받는다(12-29 검수 768)", ...opts, fn: async () => {
+  await sql`update assess.attempt_log set at = at - interval '1 minute' where assessment_id = ${I.e}`;
+  const f0 = ok200(await W(T.ed, "mockChanged", { id: I.e }));
+  let sh = merge({}, f0);
+  const xi = sh.items.math.findIndex((it: J) => it.max >= 2), x = sh.items.math[xi].id, flip = (n: string) => (taker(sh, n).m[xi] === 2 ? 1 : 2);
+  const one = (u: string, n: string) => W(T[u], "mockCell", { id: I.e, attempt_id: taker(sh, n).id, item_id: x, value: flip(n), from: taker(sh, n).m[xi] });
+  ok200(await one("ed2", "가")); // 바뀐 줄이 있어야 줄을 읽으러 간다
+  // 받기가 바뀐 줄 목록을 읽은 뒤 커트라인 읽기에서 잠깐 멈추게 하고, 그사이 다른 분이 다른 줄을 저장한다
+  const hold = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+  let go = () => {}; const gate = new Promise<void>((f) => { go = f; }); let held = () => {}; const locked = new Promise<void>((f) => { held = f; });
+  const lock = hold.begin(async (tx) => { await tx`lock table assess.cutoffs in access exclusive mode`; held(); await gate; });
+  let c: J;
+  try {
+    await locked;
+    const got = W(T.ed, "mockChanged", { id: I.e, since: f0.at, ver: sh.exam.ver });
+    for (let i = 0; ; i++) { if ((await sql`select 1 from pg_locks where not granted and relation = 'assess.cutoffs'::regclass`).length) break; ok(i < 200, "받기가 멈춤"); await new Promise((f) => setTimeout(f, 25)); }
+    ok200(await one("ed2", "다"));
+    go(); c = ok200(await got);
+  } finally { go(); await lock; await hold.end(); }
+  const want = flip("다"); sh = merge(sh, c);
+  eq(taker(sh, "다").m[xi] === want, false, "이번 받기에는 빠짐");
+  const now = ok200(await W(T.ed, "mockRev", { id: I.e }));
+  ok(now.revs.math > sh.exam.revs.math, "그래서 다음 확인에서 번호가 다름");
+  sh = merge(sh, ok200(await W(T.ed, "mockChanged", { id: I.e, since: c.at, ver: sh.exam.ver })));
+  eq(taker(sh, "다").m[xi], want);
+}});
+
+Deno.test({ name: "저장의 답에는 그 저장이 올린 변경 번호만: 다른 과목 번호 · 이미 그 값인 저장의 번호는 주지 않음(12-29 검수 768)", ...opts, fn: async () => {
+  const g = await get(), xi = g.items.math.findIndex((it: J) => it.max >= 2), t = taker(g, "가"), v = t.m[xi] === 2 ? 1 : 2, b = { id: I.e, attempt_id: t.id, item_id: g.items.math[xi].id, value: v };
+  eq(ok200(await W(T.ed, "mockCell", { ...b, from: t.m[xi] })).revs, { math: g.exam.revs.math + 1 });
+  eq(ok200(await W(T.ed, "mockCell", { ...b, from: t.m[xi] })), { ok: true, value: v }, "다시 보내기 = 그대로 성공");
+  eq(ok200(await W(T.ed, "mockTakerSave", { id: I.e, attempt_id: t.id, ver: t.ver, grade: "중3" })).revs, { math: g.exam.revs.math + 2 });
+  const it = g.items.math[xi], k = g.cutoffs[0];
+  eq("ver" in ok200(await W(T.ed, "mockItemCell", { id: I.e, item_id: it.id, field: "max", value: it.max, from: it.max })), false, "문항");
+  eq("ver" in ok200(await W(T.ed, "mockCutoffCell", { id: I.e, cutoff_id: k.id, field: "math", value: k.math, from: k.math })), false, "커트라인");
 }});
 
 /** 바꾸기 전 mockTrend(시험마다 차례로 읽기)를 그대로 */

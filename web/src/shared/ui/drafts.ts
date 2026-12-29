@@ -32,6 +32,10 @@ export interface Drafts {
   drop(key: string, sent?: string): void;
   /** 다른 칸(새 줄)에 쓰던 글을 이 칸으로 이어받는다. el = 커서가 옮겨 간 칸(없으면 곧바로 sending 을 불러야 지켜진다) */
   hold(key: string, value: string, el?: Field): void;
+  /** 이 칸의 저장된 값을 내가 바꿈(붙여넣기): 치던 글의 '고치기 전 값'을 다음에 그릴 때의 값으로 — 아니면 내 붙여넣기를 다른 분이 바꾼 것으로 알린다(틀130) */
+  mine(key: string): void;
+  /** 칸 열쇠가 바뀜(새 시험이 번호를 받음): 쓰던 글 · 보내는 중 표시를 새 열쇠로 옮긴다. 없으면 아무 일도 하지 않는다 */
+  move(from: string, to: string): void;
 }
 
 export function drafts(): Drafts {
@@ -50,7 +54,8 @@ export function drafts(): Drafts {
       const el = els.get(key);
       const abandoned = !pending.has(key) && (!el || !el.isConnected || document.activeElement !== el);
       const moved = base.get(key) !== saved; // 쓰는 동안 다른 분이 바꿈(내 저장이 오가는 중이면 내 값일 수 있어 알리지 않음)
-      if (abandoned || (d === saved && !moved)) { forget(key); return saved; }
+      if (abandoned || (d === saved && !moved && !pending.has(key))) { // 저장 중에 앞 값으로 되돌려 친 글은 그 저장이 끝날 때까지 지킨다(지우면 앞 저장의 답이 와 되돌린 글이 잠깐 바뀐다 — 틀129)
+        forget(key); return saved; }
       if (moved && d !== saved && !pending.has(key)) showTip(el!, saved); else hideTip(el);
       return d;
     },
@@ -63,7 +68,7 @@ export function drafts(): Drafts {
     blur: (key, saved) => () => {
       const d = m.get(key), el = els.get(key), now = drawn.get(key);
       if (d === undefined) return;
-      if (d === saved) { forget(key); return; }
+      if (d === saved && !pending.has(key)) { forget(key); return; }
       // 처음 글로 되돌리고 나감(change 없음)인데 그사이 다른 분이 바꿨으면 그 값을 보인다(줄을 다시 그리지 않는 표에서 옛 글이 남지 않게)
       if (d === base.get(key) && now !== undefined && !pending.has(key)) { forget(key); if (el) el.value = now; }
     },
@@ -71,5 +76,7 @@ export function drafts(): Drafts {
     saved(key, sent) { settle(key); if (m.get(key) === sent) forget(key); renew(key); },
     drop(key, sent) { settle(key); if (sent === undefined || m.get(key)?.trim() === sent.trim()) { forget(key); renew(key); } },
     hold(key, value, el) { m.set(key, value); if (el) els.set(key, el); },
+    mine: renew,
+    move(from, to) { if (from !== to) for (const x of [m, els, base, drawn, pending] as Map<string, unknown>[]) if (x.has(from)) { x.set(to, x.get(from)); x.delete(from); } },
   };
 }

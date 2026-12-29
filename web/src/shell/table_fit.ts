@@ -2,6 +2,9 @@
 //   남는 폭을 모두 칸 양옆 여백으로 고르게 나눈다(오른쪽에 모으지 않음 — 총괄 결정 msg_03985a4c924e 2). 칸 사이 글자 간격(이웃 두 칸 본문 글자 사이)이
 //   좁은 곳부터 1px 씩 채운다(물 채우기 — 칸 사이와 표 양 끝, 끝은 표 끝에서 글자까지 거리의 두 배로 셈). 머리 글자가 길어 이미 간격이 넓은 곳은 덜 받고 좁은 곳이 더 받는다. 다 나눈 뒤 간격이 192px 를 넘는 표는 화면 점수표가 "칸이 적은 표"로 잡는다(틀은 막지 않음). 1px 아래 나머지만 tr::after 에 남는다.
 //   긴 글 칸(data-wrap)이 있는 표·종이(인쇄 꼴) 표는 그대로. 좁은 화면(767 아래)은 표가 상자 안에 들 때만 나눈다(넘치면 옆으로 굴림 — 그대로). layout.ts markMore 가 표 상자(.tbox)를 볼 때마다(그린 뒤 · 크기가 바뀔 때) 부른다.
+import { gridFitted } from "../shared/ui/fit";
+import { after } from "../shared/ui/ui";
+
 const ROWS = 60;
 const wide = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
 const wide1600 = typeof matchMedia === "function" ? matchMedia("(min-width:1600px)") : null;
@@ -28,6 +31,7 @@ export function fitTables(box: HTMLElement): void {
   fit(box);
   for (const t of box.querySelectorAll<HTMLTableElement>(":scope > table.t")) headTops(t);
   for (const [e, top] of rolls) if (e.scrollTop !== top) e.scrollTop = top;
+  gridFitted(box);
   if (box.scrollLeft !== left) box.scrollLeft = left; // 옆으로 넘기는 상자(.fit-roll)를 재는 동안 풀었다 거는 사이 맨 왼쪽으로 돌아가지 않게
 }
 /** 머리가 여러 줄인 표: 둘째 · 셋째 줄이 붙을 자리 = 윗줄들의 실제 높이(--head2 · --head3, mock.css). 정해 둔 값이 실제보다 작으면 윗줄과 겹치고 아래에 틈이 생겨 지나가는 줄이 비쳤다 */
@@ -121,12 +125,23 @@ function fit(box: HTMLElement): void {
 
 /** 크기가 바뀌었다는 알림에 표를 다시 맞출지. 맞추면 표의 높이(때로는 상자의 폭)가 바뀌어 같은 알림이 또 오므로, 그대로 두면 '재고 → 맞추고 → 알림'이 끝없이 돌 수 있다(총괄 12-25 표 떨림).
  *  ① 맞춘 뒤로 상자 폭이 그대로면 맞추지 않는다(글이 바뀌면 watchMore 가 따로 부른다)
- *  ② 폭이 두 값 사이를 되풀이하면(a → b → a → b, 0.3초 안) 거기서 멈춘다 */
-const widths = new WeakMap<HTMLElement, [number, number][]>();
-export function fitAgain(box: HTMLElement): boolean {
+ *  ② 폭이 두 값 사이를 되풀이하면(a → b → a → b, 0.3초 안) 거기서 멈춘다
+ *  ③ 창 너비가 정말로 빨리 네 번 바뀐 것도 ②에 걸려 표가 옛 폭으로 남았다(uiux 398) — 멈춘 뒤 0.3초 동안 조용하면 한 번만 더 맞춘다(again).
+ *     그 뒤 1초 안에 또 ②에 걸리면 정말로 끝없이 도는 표이므로 다시 부르지 않는다 */
+const QUIET = 300, LOOP = 1000;
+const widths = new WeakMap<HTMLElement, [number, number][]>(), late = new WeakMap<HTMLElement, () => void>(), tried = new WeakMap<HTMLElement, number>();
+export function fitAgain(box: HTMLElement, again: () => void): boolean {
   const w = box.clientWidth, now = performance.now();
+  late.get(box)?.(); late.delete(box); // 아직 조용하지 않음
   if (box.dataset.fitW === String(w)) return false;
   const h = [...(widths.get(box) ?? []), [w, now] as [number, number]].slice(-4);
   widths.set(box, h);
-  return !(h.length === 4 && h[0][0] === h[2][0] && h[1][0] === h[3][0] && now - h[0][1] < 300);
+  if (!(h.length === 4 && h[0][0] === h[2][0] && h[1][0] === h[3][0] && now - h[0][1] < QUIET)) return true;
+  if (now - (tried.get(box) ?? -Infinity) > LOOP) late.set(box, after(QUIET, () => {
+    late.delete(box);
+    if (!box.isConnected || box.dataset.fitW === String(box.clientWidth)) return;
+    tried.set(box, performance.now());
+    again();
+  }));
+  return false;
 }
