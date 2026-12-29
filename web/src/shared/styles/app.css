@@ -768,7 +768,7 @@ ul.sw{margin:0;padding-left:var(--sp-4);line-height:1.7}
 .head .seg button{white-space:nowrap;padding:var(--sp-dense) var(--sp-3)}
 /* 집중관리·과목 경보 */
 .lead{margin:0 0 var(--sp-3);line-height:1.7}
-table.t.fu td{vertical-align:top}
+table.t.fu td{vertical-align:middle} /* 관리 대상: 글 가운데와 [기록 남기기] 단추 가운데가 같은 높이 */
 table.t tr.warnrow td{background:var(--bad-soft)}
 .lg-line{display:flex;gap:var(--sp-dense);align-items:baseline;flex-wrap:wrap;font-size:var(--fs-s)}
 table.t .lg-line{justify-content:center;flex-wrap:nowrap;white-space:nowrap} /* 날짜 · 종류는 한 줄 */

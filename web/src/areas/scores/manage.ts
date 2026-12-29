@@ -37,7 +37,7 @@ function centersOf(p: ToolExam): [string, string][] {
 function payload(x: Pend): Record<string, unknown> {
   const p = x.p!;
   const rows = p.students.filter((s) => !x.center || normCenter(s.center) === x.center)
-    .map((s) => ({ name: s.name, center: s.center, m: x.subj === "sci" ? [] : s.m, s: x.subj === "math" ? [] : s.s }));
+    .map((s) => ({ name: s.name, center: s.center, ...(s.sid ? { sid: s.sid } : {}), m: x.subj === "sci" ? [] : s.m, s: x.subj === "math" ? [] : s.s }));
   return { file: x.file, school_year: p.year, round: p.round, title: p.config.title, items: { math: p.config.math.items, sci: p.config.sci.items },
     cutoffs: p.config.cutoffs, rows, subj: x.subj, center: x.center };
 }
@@ -105,7 +105,7 @@ async function exportExam(e: ExamRow): Promise<void> {
   try {
     const s = M.sheet && M.sheet.exam.id === e.id ? M.sheet : await api<Sheet>("mockGet", { id: e.id });
     const k = calcOf(s);
-    const rows = s.takers.filter((t) => visible(t) && !(t.keep && !t.name)).map((t) => ({ name: labelOf(t), center: t.center, m: t.m, s: t.s }));
+    const rows = s.takers.filter((t) => visible(t) && !(t.keep && !t.name)).map((t) => ({ name: labelOf(t), center: t.center, sid: t.student_id ?? "", m: t.m, s: t.s }));
     const it = (x: { no: string; area: string; max: number }) => ({ no: x.no, area: x.area, max: x.max });
     downloadXlsx(`${e.school_year}학년도 ${e.round}차 ${e.title}.xlsx`, toolSheets({ year: e.school_year, round: e.round, title: s.exam.title,
       items: { math: s.items.math.map(it), sci: s.items.sci.map(it) }, cutoffs: s.cutoffs.map((c) => ({ name: c.name, math: c.math, sci: c.sci })), rows, avg: k.itemAvg }));

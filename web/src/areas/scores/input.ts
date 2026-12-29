@@ -2,6 +2,7 @@
 // 보기 갈래 수학만·과학만·전체는 머리 4줄 탭(주소 v). 조건 줄의 센터·학년·과거 자료 보기는 보이는 줄만 거른다(계산은 시험 전체).
 // 0점은 0, 미응시는 빈칸(빈칸은 평균·순위에서 빠짐). 자동 계산 열(영역 점수·과목 합계·총계)은 계산 파일(서버와 같은 파일)로 낸다.
 // 만점을 넘는 글은 칸이 빨갛게(td.inp.over) 보이고 저장하지 않는다(칸을 떠나도 그대로, 까닭은 줄 아래). 저장 중인 칸은 td.inp.saving.
+import { withTag } from "../../shared/core/same_name";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
@@ -170,7 +171,7 @@ function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: n
     @keydown=${(e: KeyboardEvent) => gridMove(e, r, c)} @paste=${(e: ClipboardEvent) => paste(app, rows, cols, r, c, e)}></td>`;
 }
 
-interface Cand { id: string; name: string; name_no: number; center: string; tracks: string[]; entry_year?: number | null }
+interface Cand { id: string; name: string; name_no: number; tag?: string; center: string; tracks: string[]; entry_year?: number | null }
 /** 넣을 학생의 학년 힌트(공용 학년 셈 — 명부 입학 연도, 시험 시행일 기준 · 없으면 오늘). 서버는 같은 학년도 앞 차수 시험에 적힌 학년을 먼저 쓰고, 없을 때 이 값(총괄 결정 12-22 판단 2) */
 const gradeHint = (c: Cand): string => { const g = gradeOf(c.entry_year, gradeYear(M.sheet?.exam.date ? new Date(M.sheet.exam.date) : undefined)); return GRADES.includes(g) ? g : ""; };
 const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 진단만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
@@ -190,6 +191,11 @@ function addDialog(app: App): void {
     for (const c of add) { st.seen.set(c.id, c); st.pick.add(c.id); }
     st.rows = [...add, ...(st.rows ?? []).filter((r) => !add.some((c) => c.id === r.id))];
     d.redraw();
+    // 새 학생과 이름이 같은 학생이 이미 있으면 구별 글이 붙는다(번호는 서버가 센다)
+    for (const name of new Set(add.map((c) => c.name))) void api<{ rows: Cand[] }>("mockStudents", { id, q: name }).then((r) => {
+      for (const c of [...add, ...(st.rows ?? [])]) { const x = r.rows.find((y) => y.id === c.id); if (x) c.tag = x.tag; }
+      d.redraw();
+    }, () => {});
   };
   const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
       <div style="display:flex;gap:8px"><input class="sel" data-nodirty aria-label="이름 검색" placeholder="이름으로 검색(명부 전체)" .value=${st.q}
@@ -202,7 +208,7 @@ function addDialog(app: App): void {
           @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.rows!.forEach((r) => st.pick.add(r.id)); else st.pick.clear(); redraw(); }}> 모두 고르기</label>
         <div style="max-height:320px;overflow:auto">${st.rows.map((r) => html`<label class="item" style="cursor:pointer"><input type="checkbox" .checked=${st.pick.has(r.id)}
           @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.pick.add(r.id); else st.pick.delete(r.id); redraw(); }}>
-          <b>${r.name}${r.name_no > 0 ? r.name_no : ""}</b><span class="note">${r.center}</span>${r.tracks.map((x) => html`<span class="chip">${TK[x] ?? x}</span>`)}</label>`)}</div>`}
+          <b>${withTag(r.name, r.tag)}</b><span class="note">${r.center}</span>${r.tracks.map((x) => html`<span class="chip">${TK[x] ?? x}</span>`)}</label>`)}</div>`}
       ${st.err ? html`<div class="note" style="color:var(--bad)"><b>${st.err}</b></div>` : nothing}
     </div>
     <div class="df"><button class="btn" @click=${close}>닫기</button>

@@ -9,13 +9,12 @@ import { chars, fail, Fail, str } from "../../lib/util.ts";
 import { naesinExamOf } from "../../lib/naesin_scope.ts";
 import { applyCell } from "../../lib/naesin_cell.ts";
 import {
-  bump, cleanValue, cmpVal, type Field, FIELD_KO, gradeOf, isField, lockRow, logRow, type NRow, PASTE_FIELDS, rowCmp, rowsOf, sameRow, schoolOf, studentOf, TEXT_MAX,
+  bump, cleanValue, cmpVal, type Field, FIELD_KO, gradeOf, isField, labelIn, lockRow, logRow, type NRow, PASTE_FIELDS, rowCmp, rowsOf, sameRow, schoolOf, studentOf, tagsOf, TEXT_MAX,
 } from "../../lib/naesin_rows.ts";
 
 const AREA = "scores_naesin";
 /** 한 번에 붙여넣을 수 있는 칸 수(모의고사와 같음). 넘으면 말없이 자르지 않고 아무것도 넣지 않는다 */
 export const MAX_PASTE = 5000;
-const label = (r: NRow) => `${r.school_name} ${r.grade_at} ${r.name}${r.name_no || ""}`;
 /** 화면이 보낸 값의 비교 글자(학교·학생·학년은 그대로, 나머지는 저장할 모양으로 정리한 뒤) */
 const wantCmp = (f: Field, v: unknown) => (f === "school_id" || f === "student_id" || f === "grade_at" ? cmpVal(f, v == null ? "" : String(v).trim()) : cmpVal(f, cleanValue(f, v)));
 
@@ -34,13 +33,13 @@ export default [
         teacher_name: String(cleanValue("teacher_name", b.teacher_name)), memo: String(cleanValue("memo", b.memo)),
       };
       const ex = await sameRow(tx, e.id, { school_id: sc.id, grade_at: g, detail_subject: v.detail_subject, student_id: s.id });
-      if (ex) return { ok: true, exists: true, row: ex, rev: e.rev };
+      if (ex) return { ok: true, exists: true, row: ex, rev: e.rev, same: await tagsOf(tx, e.id) };
       const [n] = await tx`insert into assess.attempts ${tx({
         assessment_id: e.id, center_id: e.center_id, student_id: s.id, school_id: sc.id, school_name_at: sc.name, grade_at: g, ...v, created_by: me.email, updated_by: me.email,
       } as unknown as Record<string, string>)} returning id::int as id`;
       await logRow(tx, e.id, n.id, "add", "", { deleted: true }, { deleted: false }, me.email);
       const rev = await bump(tx, e.id, me.email);
-      return { ok: true, row: (await rowsOf(tx, e.id, { ids: [n.id] }))[0], rev };
+      return { ok: true, row: (await rowsOf(tx, e.id, { ids: [n.id] }))[0], rev, same: await tagsOf(tx, e.id) };
     },
   }),
 
@@ -56,10 +55,10 @@ export default [
       if (r.deleted) return { ok: true, conflict: true, deleted: true, row: r, rev: e.rev };
       const want = wantCmp(f, b.value), now = rowCmp(r, f);
       if (want === now) return { ok: true, row: r }; // 올린 것이 없으면 번호를 주지 않는다: 다른 분이 올린 번호를 화면이 제 것으로 따라가 그분의 값을 받지 않는다
-      if (cmpVal(f, b.from == null ? null : (f === "score" && String(b.from).trim() === "" ? null : b.from)) !== now) return { ok: true, conflict: true, row: r, rev: e.rev };
+      if (cmpVal(f, b.from == null ? null : (f === "score" && String(b.from).trim() === "" ? null : b.from)) !== now) return { ok: true, conflict: true, row: r, rev: e.rev, same: await tagsOf(tx, e.id) };
       const out = await applyCell(tx, ws, e, access!, r, f, b.value, me.email);
       const rev = out.changed ? await bump(tx, e.id, me.email) : undefined;
-      return { ok: true, row: out.row, rev };
+      return { ok: true, row: out.row, rev, ...(f === "student_id" ? { same: await tagsOf(tx, e.id) } : {}) };
     },
   }),
 
@@ -78,7 +77,8 @@ export default [
       const locked = await tx`select id::int as id from assess.attempts where assessment_id = ${e.id} and kind = 'naesin' and id = any(${ids}::bigint[]) order by id for update`;
       if (locked.length !== ids.length) fail("이 시험의 줄이 아닌 것이 있습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       const rows = new Map((await rowsOf(tx, e.id, { ids })).map((r) => [r.id, r]));
-      const bad: string[] = [], long: string[] = [], clash: string[] = [], todo: { r: NRow; f: Field; before: unknown; v: string | number | null }[] = [];
+      type Said = [NRow, string];
+      const bad: Said[] = [], long: Said[] = [], clash: Said[] = [], todo: { r: NRow; f: Field; before: unknown; v: string | number | null }[] = [];
       const seen = new Set<string>();
       for (const x of cells) {
         const r = rows.get(Number(x.attempt_id))!, f = String(x.field) as Field;
@@ -86,19 +86,20 @@ export default [
         const k = `${r.id}:${f}`;
         if (seen.has(k)) continue;
         seen.add(k);
-        if (r.deleted) { clash.push(`${label(r)}(삭제된 줄)`); continue; }
+        if (r.deleted) { clash.push([r, "(삭제된 줄)"]); continue; }
         let v: string | number | null;
         try { v = cleanValue(f, x.value); } catch (err) {
           if (!(err instanceof Fail)) throw err;
-          if (TEXT_MAX[f]) long.push(`${label(r)} ${FIELD_KO[f]}(${chars(str(x.value, Infinity)).toLocaleString()}자 — ${TEXT_MAX[f]}자까지)`); else bad.push(`${label(r)} ${FIELD_KO[f]}(${str(x.value, 10)})`);
+          if (TEXT_MAX[f]) long.push([r, ` ${FIELD_KO[f]}(${chars(str(x.value, Infinity)).toLocaleString()}자 — ${TEXT_MAX[f]}자까지)`]); else bad.push([r, ` ${FIELD_KO[f]}(${str(x.value, 10)})`]);
           continue;
         }
         const now = rowCmp(r, f);
         if (cmpVal(f, v) === now) continue;
-        if (cmpVal(f, x.from == null || (f === "score" && String(x.from).trim() === "") ? null : x.from) !== now) { clash.push(`${label(r)} ${FIELD_KO[f]}(지금 ${now || "빈칸"})`); continue; }
+        if (cmpVal(f, x.from == null || (f === "score" && String(x.from).trim() === "") ? null : x.from) !== now) { clash.push([r, ` ${FIELD_KO[f]}(지금 ${now || "빈칸"})`]); continue; }
         todo.push({ r, f, before: f === "status" ? (r.status || "정상") : r[f], v });
       }
-      const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? " …" : ""}`;
+      const tags = bad.length || long.length || clash.length ? await tagsOf(tx, e.id) : {}; // 이름의 구별 글은 틀렸을 때만 만든다
+      const list = (a: Said[]) => `${a.slice(0, 15).map(([r, x]) => labelIn(tags, r) + x).join(", ")}${a.length > 15 ? " …" : ""}`;
       if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${list(bad)}. 점수는 0~100(소수 첫째 자리까지), 상태는 정상·미응시·특강신청·휴회·기타입니다.`, 400, "bad_value");
       if (long.length) fail(`글이 너무 긴 칸이 ${long.length}개 있어 아무것도 넣지 않았습니다: ${list(long)}. 줄여서 다시 붙여넣어 주세요.`, 400, "bad_value");
       if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${list(clash)}. 새 값을 확인한 뒤 다시 붙여넣어 주세요.`, 409, "cell_conflict");
@@ -128,7 +129,7 @@ export default [
       }
       const rev = todo.length ? await bump(tx, e.id, me.email) : e.rev;
       await log(tx, me.email, "내신 성적 붙여넣기", { id: e.id, cells: cells.length, changed: todo.length }, ws, AREA);
-      return { ok: true, rows: await rowsOf(tx, e.id), rev, changed: todo.length };
+      return { ok: true, rows: await rowsOf(tx, e.id), rev, changed: todo.length, same: await tagsOf(tx, e.id) };
     },
   }),
 
@@ -141,7 +142,7 @@ export default [
       if (r.deleted) return { ok: true };
       await tx`update assess.attempts set deleted_at = now(), deleted_by = ${me.email}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${r.id}`;
       await logRow(tx, e.id, r.id, "delete", "", { deleted: false }, { deleted: true }, me.email);
-      return { ok: true, rev: await bump(tx, e.id, me.email) };
+      return { ok: true, rev: await bump(tx, e.id, me.email), same: await tagsOf(tx, e.id) };
     },
   }),
 
@@ -153,7 +154,7 @@ export default [
       const r = await lockRow(tx, e.id, b.attempt_id);
       if (!r.deleted) return { ok: true, row: r };
       const d = await sameRow(tx, e.id, r, r.id);
-      if (d) fail(`${label(d)} 줄이 그사이 새로 생겨 되살릴 수 없습니다. 그 줄을 쓰세요.`, 409, "dup_row");
+      if (d) fail(`${labelIn(await tagsOf(tx, e.id), d)} 줄이 그사이 새로 생겨 되살릴 수 없습니다. 그 줄을 쓰세요.`, 409, "dup_row");
       await tx`update assess.attempts set deleted_at = null, deleted_by = '', ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${r.id}`;
       await logRow(tx, e.id, r.id, "restore", "", { deleted: true }, { deleted: false }, me.email);
       const rev = await bump(tx, e.id, me.email);
