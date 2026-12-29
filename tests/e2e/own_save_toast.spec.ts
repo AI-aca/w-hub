@@ -195,3 +195,22 @@ test("모의고사 성적 추이: 내가 고친 것이면 묻지 않고 새로 �
   await otherPuts(S.e, "가상하나", 2, 4);
   await expect(page.locator(".mk-fresh")).toContainText("다른 분이 새로 입력한 점수가 있습니다");
 });
+
+test("모의고사 성적 추이: 점수를 받는 사이 다른 분이 저장해도 안내가 나오고, 다시 불러오면 그 점수가 보임(틀131)", async ({ page }) => {
+  let gets = 0;
+  await page.route(API, async (r) => {
+    if ((r.request().postDataJSON() as J)?.action !== "mockTrend") return r.fallback();
+    const res = await r.fetch();
+    if (!gets++) await otherPuts(S.e, "가상두리", 1, (await mockNow(S.e))["가상두리"][0] === 1 ? 2 : 1); // 서버가 점수를 읽은 뒤, 답이 화면에 닿기 전에 끝난 저장
+    return r.fulfill({ response: res });
+  });
+  await openAs(page, ME, `/#/weiz/mock/${S.e}/trend`, 60_000);
+  const table = page.locator(".mtrend table.mk-tr");
+  await expect(table).toBeVisible({ timeout: 60_000 });
+  const was = await table.innerText();
+  await expect(page.locator(".mk-fresh"), "10초 확인이 그 저장을 알아챔").toContainText("다른 분이 새로 입력한 점수가 있습니다");
+  await page.locator(".mk-fresh").getByRole("button", { name: "다시 불러오기" }).click();
+  await expect(page.locator(".mk-fresh")).toHaveCount(0);
+  await expect.poll(() => table.innerText(), "그 점수가 보임").not.toBe(was);
+  expect(gets).toBe(2);
+});
