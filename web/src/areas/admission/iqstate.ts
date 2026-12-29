@@ -21,7 +21,7 @@ export interface IqAnnot extends AnnotView { id: number; kind: IqKind; basis: Iq
  *  school·ps_status·ps_why = 자소서 기반도 나뉠 때(두 학교 학생, 항목 116)만: 그 기준 학교 · 그 학교 자소서 상태 · 자소서 기반을 못 만드는 까닭 */
 export interface IqBaseOpt { basis: IqBasis; ko: string; stage: string; stage_ko: string; applied: boolean; why: string; school?: string; ps_status?: string; ps_why?: string }
 export interface IqResp {
-  student: { id: string; name: string; name_no: number; school_name: string; center_id: number | null };
+  student: { id: string; name: string; name_no: number; same_tag?: string; school_name: string; center_id: number | null };
   track_id: number; school_year: number; track_status: string; student_status: string; target: string; essay_status: string;
   sets: IqSet[]; answers: IqAns[]; jobs: { id: string; kind: IqKind; basis: IqBasis }[]; ready: Record<IqKind, string>; ai_ready: boolean; missing: string[];
   annotations?: IqAnnot[];

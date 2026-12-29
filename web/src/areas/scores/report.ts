@@ -1,4 +1,4 @@
-// 모의고사 › 성적표(원본 성적표 출력 탭 L1678~L1784): 학생 1명 = A4 2쪽. 화면 = 학생 목록(조건 줄의 센터·학년 안, 가나다순),
+// 모의고사 › 성적표(원본 성적표 출력 탭 L1678~L1784): 학생 1명 = A4 2쪽. 화면 = 학생 목록(조건 줄의 센터·학년 안, 처음은 가나다순 · 칸 머리를 누르면 그 칸으로 정렬),
 // 줄을 누르면 출력물 보기 창(shared/ui/paper_viewer.ts, 화면_기준 4-8)에서 성적표를 읽고 인쇄한다 — 앞·뒤 학생(← →)·인쇄·PDF로 저장·이미지로 저장·고치러 가기.
 //   목록 위: 평균 칩(모든 학생·일괄 내보내기에 같이 들어감) · 일괄 (N명): [고른 학생 인쇄] [일괄 PDF (ZIP)] [일괄 ZIP 이미지] — 원본 1d05daa 의 두 묶음(문서 64)
 //   주소: …/report?s=<학생>&o=1 — 창을 열면 방문 기록 하나, 뒤로 가기 = 닫기, 새로 고침·주소 공유 = 같은 창. 닫으면 목록의 그 학생 줄로 돌아간다.
@@ -12,7 +12,7 @@ import { backToRow, closeViewer, openViewer, redrawViewer, viewerKey, type Viewe
 import { printPapers } from "../../shared/ui/paper";
 import { can, type App } from "../../shell/app";
 import { mockHref, type Opt, stuPick } from "./cond";
-import { calcOf, labelOf, M, qOf, type Sheet, shown, stuKey, toCalc, visible } from "./state";
+import { calcOf, GRADES, labelOf, M, qOf, type Sheet, shown, stuKey, toCalc, visible } from "./state";
 import { avgBar, avgNote, fitPages, reportPages } from "./report_view";
 import { qtip } from "../../shared/ui/qtip";
 import { nameLink, noTakers } from "./results";
@@ -21,12 +21,44 @@ import { convNa } from "./conv_bad";
 import "./report.css";
 
 type P = Opt & { i: number };
-/** 학생 목록(가나다순): list = 조건 줄의 센터·학년 안, all = 이름 찾기(전체 센터, 과거 자료는 보기를 켤 때만) */
+/** 줄 차례(칸 머리를 눌러 바꿈 — 원장님 12-29). 순위별 정리와 같은 규칙: 점수는 큰 것부터, 나머지는 작은 것부터 · 빈 값(미응시 · 학년 없음)은 어느 쪽이든 맨 아래 · 같으면 가나다순 ·
+ *  다른 화면에 갔다 와도 그대로, 새로 고치면 처음 차례(가나다순) */
+type SortKey = "name" | "center" | "grade" | "conv" | "pct" | "tot";
+const SORT: { key: SortKey; asc: boolean } = { key: "name", asc: true };
+const HEADS: [SortKey, string][] = [["name", "학생"], ["center", "센터"], ["grade", "학년"], ["conv", "환산 총점"], ["pct", "환산 백분위"], ["tot", "종합 점수"]];
+const isScore = (k: SortKey) => k === "conv" || k === "tot";
+function sortVal(s: Sheet, i: number): string | number | null {
+  const k = calcOf(s);
+  switch (SORT.key) {
+    case "center": return s.takers[i].center || null;
+    case "grade": { const g = GRADES.indexOf(k.rows[i].grade as typeof GRADES[number]); return g < 0 ? null : g; }
+    case "conv": return k.cols.conv.v[i] ?? null;
+    case "pct": return k.cols.conv.pct[i] ?? null;
+    case "tot": return k.cols.tot.v[i] ?? null;
+    default: return null;
+  }
+}
+/** 가나다순으로 놓인 줄을 고른 칸 차례로(창의 앞 · 다음 학생, 고른 학생 인쇄, 일괄 내려받기도 이 차례) */
+function inOrder(s: Sheet, rows: P[]): P[] {
+  if (SORT.key === "name") return SORT.asc ? rows : rows.reverse();
+  const v = new Map(rows.map((p) => [p, sortVal(s, p.i)])), d = SORT.asc ? 1 : -1;
+  return rows.sort((a, b) => { // 같으면 앞 차례(가나다순) 그대로 — sort 는 같은 값의 차례를 지킨다
+    const x = v.get(a)!, y = v.get(b)!;
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    return d * (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "ko"));
+  });
+}
+const sortTh = (app: App, [key, label]: [SortKey, string]): TemplateResult => {
+  const on = SORT.key === key;
+  return html`<th class=${isScore(key) || key === "pct" ? "num sort" : "sort"} aria-sort=${on ? (SORT.asc ? "ascending" : "descending") : "none"}
+    @click=${() => { Object.assign(SORT, { key, asc: on ? !SORT.asc : !isScore(key) }); app.redraw(); }}>${label}${on ? html` <span class="sort-ar">${SORT.asc ? "▲" : "▼"}</span>` : nothing}</th>`;
+};
+/** 학생 목록: list = 조건 줄의 센터·학년 안(칸 머리로 고른 차례), all = 이름 찾기(전체 센터, 과거 자료는 보기를 켤 때만) */
 function people(s: Sheet): { list: P[]; all: P[] } {
   const opt = (i: number) => ({ i, key: stuKey(s.takers[i]), label: `${labelOf(s.takers[i])} (${s.takers[i].center})`, center: s.takers[i].center, who: { name: s.takers[i].name, name_no: s.takers[i].name_no, tag: s.takers[i].tag ?? "" } });
   const by = (a: Opt, b: Opt) => a.label.localeCompare(b.label, "ko");
   const idx = s.takers.map((_, i) => i);
-  return { list: idx.filter((i) => shown(s.takers[i])).map(opt).sort(by), all: idx.filter((i) => visible(s.takers[i])).map(opt).sort(by) };
+  return { list: inOrder(s, idx.filter((i) => shown(s.takers[i])).map(opt).sort(by)), all: idx.filter((i) => visible(s.takers[i])).map(opt).sort(by) };
 }
 /** 고른 학생(인쇄용 체크) · 창을 닫은 뒤 목록에서 돌아갈 학생 · 창을 이 화면에서 열었는지(닫을 때 뒤로 가기) */
 const L = { examId: 0, pick: new Set<string>(), after: "", pushed: false };
@@ -131,7 +163,7 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
     <div class="mk-avgrow">${avgBar(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }, onPick)}${qtip(html`${[...avgNote(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }), "석차·백분위·평균은 이 시험 응시자 전체(전 센터) 기준입니다. 성적표 칸의 [보기]로 성적표를 엽니다."].map((t) => html`<span class="mk-note">${t}</span>`)}`)}</div>
     <div class="card"><div class="tbox"><table class="t mk-rp-list" aria-label="성적표 학생 목록">
       <thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const p of list) toggle(p.key, on); }}></th>
-        <th>학생</th><th>센터</th><th>학년</th><th class="num">환산 총점</th><th class="num">환산 백분위</th><th class="num">종합 점수</th><th>성적표</th></tr></thead>
+        ${HEADS.map((h) => sortTh(app, h))}<th>성적표</th></tr></thead>
       <tbody>${list.map((p) => { const r = k.rows[p.i], on = L.pick.has(p.key);
         return html`<tr data-stu=${p.key} class=${p.key === cur.key ? "pick" : ""}>
           <td class="c"><input type="checkbox" aria-label=${`${labelOf(s.takers[p.i])} 고르기`} .checked=${on} @change=${(e: Event) => toggle(p.key, (e.target as HTMLInputElement).checked)}></td>

@@ -16,7 +16,7 @@ import { S, type Term, terms, today } from "./state";
  *  왼쪽 목록 주소에 붙여 화면을 옮겨도 이어진다(미리 훑기 ⑥) */
 export const EVC = { cls: 0 };
 
-/** 평가(반 명단 · 합친 석차)의 기준일 = 그날의 반으로 명단과 석차를 매긴다(짜임 글 6절). 처음 값은 오늘, 이미 끝난 학기는 그 학기의 끝나는 날 —
+/** 평가(반 명단 · 합친 석차)의 명단 기준일(이름 · 옆 설명 한 줄 = 원장님 12-29) = 그날의 반으로 명단과 석차를 매긴다(짜임 글 6절). 처음 값은 오늘, 이미 끝난 학기는 그 학기의 끝나는 날 —
  *  반을 옮기거나 새 학기 반을 적용한 뒤에도 지난 학기 명단이 그때 반으로 보이게. 고른 날은 학기를 바꾸면 처음 값으로.
  *  고른 날은 주소(?on=)에도 적는다 — 새로 고치거나 다른 학기에 갔다가 뒤로 와도 그날 그대로(말없이 오늘로 돌아가던 것, 틀78) */
 const ON = { term: 0, on: "" };
@@ -29,13 +29,13 @@ export const evalOn = (): string => {
   if (okOn(q)) { ON.term = S.termId; ON.on = q; } // 주소에 적힌 날이 먼저
   return (ON.term === S.termId && ON.on) || onFirst();
 };
-/** 평가 읽기에 붙일 기준일(오늘이면 보내지 않음 — 서버 기본) */
+/** 평가 읽기에 붙일 명단 기준일(오늘이면 보내지 않음 — 서버 기본) */
 export const onBody = (): { on_date?: string } => { const on = evalOn(); return on === today() ? {} : { on_date: on }; };
 /** 이 학기에 고른 날(안 골랐으면 "") — 보기 탭 주소에도 붙인다 */
 export const onPicked = (): string => (ON.term === S.termId ? ON.on : "");
 function pickOn(app: App, v: string): void {
   // 오늘 뒤의 날은 그날 반을 아직 모른다: 보던 날을 그대로 두고 까닭을 알린다
-  if (v && !okOn(v)) { toast(`기준일은 오늘까지만 고를 수 있습니다. ${mdw(evalOn())} 기준 그대로 둡니다.`, "bad"); app.redraw(); return; }
+  if (v && !okOn(v)) { toast(`명단 기준일은 오늘까지만 고를 수 있습니다. ${mdw(evalOn())} 기준 그대로 둡니다.`, "bad"); app.redraw(); return; }
   ON.term = S.termId; ON.on = v;
   if (onRoute()) keepQ({ on: v });
   app.redraw();
@@ -44,8 +44,8 @@ export const evalOnPick = (app: App): TemplateResult => {
   // 반 · 보기 탭을 옮기면 주소에 날이 없다: 고른 날이 이어지는 동안 새 주소에도 적어 둔다
   const r = onRoute(), on = onPicked();
   if (r && (r.q.on ?? "") !== on) keepQ({ ...r.q, on });
-  return cf(html`<input type="date" class="sel" aria-label="기준일" title="이 날의 반으로 명단과 석차를 봅니다" max=${today()} .value=${live(evalOn())}
-  @change=${(e: Event) => pickOn(app, (e.target as HTMLInputElement).value)}>`, "기준일");
+  return html`${cf(html`<input type="date" class="sel" aria-label="명단 기준일" aria-describedby="ev-on-note" max=${today()} .value=${live(evalOn())}
+  @change=${(e: Event) => pickOn(app, (e.target as HTMLInputElement).value)}>`, "명단 기준일")}<span class="note" id="ev-on-note">이 날의 반 명단으로 봅니다. 점수는 학기 전체 기록입니다.</span>`;
 };
 
 /** 조건 줄 고르기 여럿을 왼쪽에 붙여 한 묶음으로(내용 폭 · 좁으면 다음 줄로). frame.css 는 줄 바로 아래 칸(.cf)만 늘리므로 묶음 안 칸은 늘지 않는다(총괄 12-20 — 고르기 흩어짐) */
