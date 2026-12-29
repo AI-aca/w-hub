@@ -122,10 +122,10 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     ? html`<div class="card"><div class="empty">${!cols.length || !opts.length ? html`${cat} 과목이나 반이 없습니다.${setupGo(app, "과목·반")}` : `주차가 없습니다. ${ed ? "‘+ 주차 추가’를 누르세요." : ""}`}</div></div>`
     : inputGrid({
       label: `${cat} 진도 표`, cls: "plan", style: "width:100%",
-      // 머리 한 줄: 반(과목) 이름마다 진도 글 칸 하나([중요] 칸은 뺌 — 원장님 12-27 항목 208). 주차 [고치기]는 맨 오른쪽(머리 "고치기" — 다른 표와 같은 이름)(짜임 12-20 (1)~(4))
-      head: html`<tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:160px">${c.name}${mine ? html`<div class="note">담당 ${who(c.id)}</div>` : nothing}</th>`)}${ed ? html`<th class="fx end" style="right:0;width:1%">고치기</th>` : nothing}</tr>`,
-      body: html`${weeks.map((w, r) => html`<tr><td class="fx" style="left:0;text-align:center"><b>${w.label}</b></td>
-        ${cols.map((c, ci) => cell(w, r, ci, c))}${ed ? html`<td class="c fx end" style="right:0"><button class="btn sm" aria-label=${`${w.label} 고치기`} @click=${() => editWeek(app, cat, w)}>고치기</button></td>` : nothing}</tr>`)}`,
+      // 머리 한 줄: 반(과목) 이름마다 진도 글 칸 하나([중요] 칸은 뺌 — 원장님 12-27 항목 208). 주차 이름 바꾸기 · 삭제는 맨 왼쪽 주차 이름을 눌러서(맨 오른쪽 [고치기] 칸은 없앰 — 원장님 12-29)
+      head: html`<tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:160px">${c.name}${mine ? html`<div class="note">담당 ${who(c.id)}</div>` : nothing}</th>`)}</tr>`,
+      body: html`${weeks.map((w, r) => html`<tr><td class="fx" style="left:0;text-align:center">${ed ? html`<button class="lnk" style="white-space:normal" title="이름 바꾸기 · 삭제" aria-label=${`${w.label} 이름 바꾸기 · 삭제`} @click=${() => editWeek(app, cat, w)}>${w.label}</button>` : html`<b>${w.label}</b>`}</td>
+        ${cols.map((c, ci) => cell(w, r, ci, c))}</tr>`)}`,
     });
   return html`${head({ cond, title: "진도·계획",
     save: saveView(app, "plan", ed),

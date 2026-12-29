@@ -106,20 +106,20 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
       ? html`<tr data-testid="pause-edit"><td><input type="date" aria-label="고칠 휴회 시작 날" max=${today()} .value=${live(ed.start)} @input=${(e: Event) => { ed!.start = (e.target as HTMLInputElement).value; }}></td>
         <td><input type="date" aria-label="고칠 복귀 날" max=${today()} .value=${live(ed.end)} @input=${(e: Event) => { ed!.end = (e.target as HTMLInputElement).value; }}></td>
         <td><input aria-label="고칠 휴회 메모" aria-invalid=${LG.bad("edit")} .value=${live(ed.note)} @input=${(e: Event) => { ed!.note = (e.target as HTMLInputElement).value; LG.input("edit", ed!.note, redrawRef); }}>${LG.why("edit")}</td>
-        <td style="white-space:nowrap"><button class="btn sm" ?disabled=${busy} @click=${() => { ed = null; LG.input("edit", "", () => {}); redrawRef(); }}>취소</button>
-          <button class="btn sm pri" ?disabled=${busy} @click=${async () => {
+        <td style="white-space:nowrap"><button class="btn sm pri" ?disabled=${busy} @click=${async () => {
             if (!ed!.start) return void toast("휴회 시작 날을 넣으세요.", "bad");
             if (LG.stop("edit")) return;
             if (await send("classPauseSet", { id: p.id, start: ed!.start, end: ed!.end || null, note: ed!.note.trim() }, "휴회를 고쳤습니다.")) { ed = null; redrawRef(); } // send 가 다시 그린 뒤라 한 번 더
-          }}>저장</button></td></tr>`
+          }}>저장</button></td>
+        <td style="white-space:nowrap"><button class="btn sm" ?disabled=${busy} @click=${() => { ed = null; LG.input("edit", "", () => {}); redrawRef(); }}>취소</button></td></tr>`
       : html`<tr data-testid="pause-row"><td>${p.start}</td><td>${p.end ?? html`<span class="chip warn">휴회 중</span>`}</td><td>${p.note || "-"}</td>
-        <td style="white-space:nowrap">${left ? "-" : html`<button class="btn sm" aria-label=${`${p.start} 휴회 고치기`} ?disabled=${busy} @click=${() => { ed = { id: p.id, start: p.start, end: p.end ?? "", note: p.note }; LG.input("edit", "", () => {}); ed0 = JSON.stringify(ed); redrawRef(); }}>고치기</button>
-          <button class="btn sm" aria-label=${`${p.start} 휴회 거두기`} ?disabled=${busy} @click=${async () => {
+        <td style="white-space:nowrap">${left ? "-" : html`<button class="btn sm" aria-label=${`${p.start} 휴회 고치기`} ?disabled=${busy} @click=${() => { ed = { id: p.id, start: p.start, end: p.end ?? "", note: p.note }; LG.input("edit", "", () => {}); ed0 = JSON.stringify(ed); redrawRef(); }}>고치기</button>`}</td>
+        <td style="white-space:nowrap">${left ? "-" : html`<button class="btn sm" aria-label=${`${p.start} 휴회 거두기`} ?disabled=${busy} @click=${async () => {
             if (await ask("휴회 거두기", `${p.start} ~ ${p.end ? `${p.end} 복귀` : "복귀 전"} 휴회를 없던 것으로 할까요? 그 기간 시험 회차는 다시 미응시로 셉니다. 바뀐 내역에는 남습니다.`, "거두기")) {
               await send("classPauseSet", { id: p.id, drop: true }, "휴회를 거뒀습니다.");
             }
           }}>거두기</button>`}</td></tr>`;
-    return html`${l.periods.length ? html`<div class="tbox" style="margin-bottom:12px"><table class="t" data-testid="pause-list"><thead><tr><th>휴회 시작 날</th><th>복귀 날</th><th>메모</th><th>고치기 · 거두기</th></tr></thead>
+    return html`${l.periods.length ? html`<div class="tbox" style="margin-bottom:12px"><table class="t" data-testid="pause-list"><thead><tr><th>휴회 시작 날</th><th>복귀 날</th><th>메모</th><th>고치기</th><th>거두기</th></tr></thead>
       <tbody>${l.periods.map(row)}</tbody></table></div>` : html`<p class="note" style="margin:0 0 12px">휴회한 적이 없습니다.</p>`}
       ${left ? html`<p class="note">그만둔 학생입니다. 반편성 표에서 다시 수강으로 바꾼 뒤 휴회를 넣거나 고치세요.</p>`
         : open ? html`<div class="form" data-testid="pause-back"><label class="fld"><span>복귀 날(이날부터 다시 셈)</span><input type="date" aria-label="복귀 날" max=${today()} .value=${live(np.end || today())}

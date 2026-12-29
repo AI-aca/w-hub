@@ -28,6 +28,10 @@ export interface PlanFile {
 
 /** 이름 견주기 꼴: 한글만(붙은 번호 · 괄호 속 영문 · 빈칸은 뺌). SQL 쪽 NM 과 같은 규칙 */
 export const nm = (v: unknown): string => String(v ?? "").replace(/[^가-힣]/g, "");
+/** 선생님 이름 뒤에 붙는 직함(견줄 때 뗀다) */
+export const TITLES = "선생님|선생|쌤|부원장|원장|팀장|실장|부장|과장|강사|님";
+/** 선생님 이름 견주기 꼴: nm 에서 뒤의 직함까지 뺌('홍길동T' · '홍길동 팀장님' → 홍길동). 두 글자는 남긴다. SQL 쪽 TNM 과 같은 규칙 */
+export const tnm = (v: unknown): string => nm(v).replace(new RegExp(`^(.{2,}?)(${TITLES})+$`), "$1");
 const txt = (v: unknown): string => String(v ?? "").trim();
 /** 실제로 있는 날짜(02-31 같은 날은 아님). 여기서 거르지 않으면 미리 보기는 지나가고 넣을 때 실패한다 */
 const isDay = (v: unknown): boolean => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? "")); return !!m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toISOString().slice(0, 10) === m[0]; };
@@ -140,7 +144,7 @@ const bad = (what: string, i: number) => new Error(`새 학기 자료의 ${what}
 export function readPlan(f: PlanFile): Row[] {
   const rows: Row[] = [], cells = (cs: Cell[] | undefined, what: string, i: number) => (cs ?? []).map((c) => {
     if (!txt(c.class) || !txt(c.subject)) throw bad(what, i);
-    return { cls: txt(c.class), subject: txt(c.subject), staff: nm(c.staff), note: txt(c.note) };
+    return { cls: txt(c.class), subject: txt(c.subject), staff: tnm(c.staff), note: txt(c.note) };
   });
   (f.slots ?? []).forEach((x, i) => {
     if (!Number.isInteger(x.weekday) || x.weekday < 0 || x.weekday > 6 || !HM.test(x.start) || !HM.test(x.end)) throw bad("요일 틀", i);
@@ -176,7 +180,7 @@ export function readPlan(f: PlanFile): Row[] {
     return people.get(key);
   };
   (f.next ?? []).forEach((x, i) => { if (!txt(x.to)) throw bad("새학기 반", i); rows.push({ t: "next", p: person(x, "새학기 반", i), cls: txt(x.to) }); });
-  (f.homeroom ?? []).forEach((x, i) => { if (!nm(x.staff)) throw bad("담임", i); rows.push({ t: "home", p: person(x, "담임", i), staff: nm(x.staff) }); });
+  (f.homeroom ?? []).forEach((x, i) => { if (!tnm(x.staff)) throw bad("담임", i); rows.push({ t: "home", p: person(x, "담임", i), staff: tnm(x.staff) }); });
   (f.events ?? []).forEach((x, i) => { if (!isDay(x.date) || !txt(x.title)) throw bad("달력", i); rows.push({ t: "event", date: x.date, title: txt(x.title), note: txt(x.note) }); });
   (f.mocks ?? []).forEach((m, i) => { if (![m.no, m.school_year, m.round].every(Number.isInteger) || m.no < 1 || m.no > 99 || !isDay(m.on_date)) throw bad("모의고사 잇기", i); rows.push({ t: "mock", term: "plan", ...m }); });
   return rows;
