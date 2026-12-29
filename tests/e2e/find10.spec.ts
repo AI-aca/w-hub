@@ -49,7 +49,7 @@ const write = async (page: Page, text: string, date = "") => {
   await expect(d).toHaveCount(0);
 };
 
-const cell = (page: Page) => row(page).locator("td").nth(7);
+const cell = (page: Page) => row(page).locator("td").nth(8); // 학생 · 학교 · 반 · 과목 · 종류 · 까닭 · 날짜 · 상태 · 최근 기록
 const more = (page: Page) => row(page).locator(".lg-more");
 const win = (page: Page) => page.getByRole("dialog", { name: /^조치 기록 보기/ });
 const lines = (page: Page) => win(page).locator("tbody tr");

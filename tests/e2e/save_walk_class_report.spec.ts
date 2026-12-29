@@ -276,9 +276,9 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const path = url(`reportsend/${S.cls}/1`), clip = () => page.evaluate(() => navigator.clipboard.readText()), row = (p: Page, n: string) => p.locator("table.t tbody tr", { hasText: n });
   await openAs(page, "owner@test.kr", path);
-  await expect(page.locator("table.t thead th")).toHaveText(["학생", "반", "학부모 연락처", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
-  await expect(row(page, "가상걷기일").locator("td").nth(2)).toContainText("010-0000-1234", { timeout: 30_000 });
-  await expect(row(page, "가상걷기이").locator("td").nth(2)).toHaveText("-");
+  await expect(page.locator("table.t thead th")).toHaveText(["학생", "학교", "반", "학부모 연락처", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
+  await expect(row(page, "가상걷기일").locator("td").nth(3)).toContainText("010-0000-1234", { timeout: 30_000 });
+  await expect(row(page, "가상걷기이").locator("td").nth(3)).toHaveText("-");
   await page.getByRole("button", { name: "가상걷기일 학부모 연락처 복사" }).click();
   await expect.poll(clip).toBe("010-0000-1234");
   const g = page.getByLabel("가상걷기일 안내 문구", { exact: true }), text = "가상 안내 첫 줄\n둘째 줄";
@@ -320,7 +320,7 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   // 학생 영역이 없는 분: 연락처 칸이 없고 부르지도 않음
   await call(request, "userSave", { email: "nophone@test.kr", name: "가상연락처없음", status: "approved", memberships: ["class", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "editor" })) });
   const b = await secondWindow(browser, "nophone@test.kr", path);
-  await expect(b.locator("table.t thead th")).toHaveText(["학생", "반", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
+  await expect(b.locator("table.t thead th")).toHaveText(["학생", "학교", "반", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
   await expect(b.locator("body")).not.toContainText("010-0000-1234");
   await b.context().close();
 });

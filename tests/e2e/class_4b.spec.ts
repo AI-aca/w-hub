@@ -139,7 +139,7 @@ test("주간 기록 › 주간 입력: 주·반·과목은 조건 줄 고르기 
   const t = page.getByLabel("가상가일 과제");
   await expect(t).toHaveValue("A");
   // 평가 › 반 명단 대수 칸: 되돌리기 뒤 새로 고침 없이 처음 값으로 돌아와야 한다(검수 M-1, 되돌리기도 다른 화면 다시 읽기 신호)
-  const dashCell = page.locator("table.ev tbody tr", { hasText: "가상가일" }).locator("td").nth(4); // 석차 · 이름 · 종합 · 집중관리 · 대수
+  const dashCell = page.locator("table.ev tbody tr", { hasText: "가상가일" }).locator("td").nth(5); // 석차 · 이름 · 학교 · 평가 상세 · 관리 대상 · 대수
   const toDash = async () => { await side(page).getByRole("link", { name: "평가", exact: true }).click(); await expect(dashCell).toBeVisible(); };
   const back = async () => { await page.goBack(); await expect(t).toBeVisible(); };
   await toDash();
