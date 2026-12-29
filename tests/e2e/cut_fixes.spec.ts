@@ -240,7 +240,6 @@ test("모의고사 종합성적: 끝까지 내려도 표 머리 세 줄과 만�
   // 과목 이름 칸에는 이름만, 만점 · 평균은 성적 입력 표와 같은 이름의 줄에
   await expect(g.locator("thead tr.r2")).not.toContainText(/만점|평균/);
   await expect(g.locator("thead .mk-rl")).toHaveText(["만점", "평균"]);
-  await shotAt(page, "cut_fixes/종합성적_아래로");
   const bar = page.locator("main .pickbar");
   await expect(bar).toHaveCount(1);
   expect(new Set(await bar.getByRole("button").evaluateAll((a) => a.map((b) => Math.round(b.getBoundingClientRect().top)))).size, "단추 셋이 한 줄").toBe(1);
