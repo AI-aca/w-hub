@@ -1134,7 +1134,7 @@ Deno.test({ name: "답하지 않은 보고·요청(총괄 판단 1): 답할 권�
     eq(t.total, n0, `${u}: 홈 수 = 보고·요청 화면 확인 전 + 처리 전`);
     eq(t.view, undefined, `${u}: 할 일(보기만 아님)`);
     const it = (t.items as J[]).find((x) => x.go.params.id === r2);
-    ok(it && it.text === "가상 요청 둘" && it.go.screen === "requests" && it.sub.includes("요청 · 접수"), `${u}: 요청 줄 = 그 글 ${JSON.stringify(it)}`);
+    ok(it && it.text === "가상 요청 둘" && it.go.screen === "requests" && it.sub.includes("요청 · 답 기다림"), `${u}: 요청 줄 = 그 글 ${JSON.stringify(it)}`);
     const ii = (t.items as J[]).find((x) => x.go.params.id === i1);
     ok(ii && ii.go.screen === "incidents" && ii.text === "특이사항 · 기타 · 긴급", `${u}: 특이사항 줄 = 그 글 ${JSON.stringify(ii)}`);
     ok(t.more.params.term_id && ["todo", "open"].includes(t.more.params.st), "모두 보기 = 그 학기 보고·요청(거른 채)");

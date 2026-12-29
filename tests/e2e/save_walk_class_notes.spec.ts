@@ -197,7 +197,7 @@ test("답글 · 상태: 서버 오류·끊김이면 쓴 답글이 남음 → 답
   await sb.getByLabel("상태").selectOption("done");
   await sb.getByLabel("답글").fill("늦은 창 답글");
   await bs.click();
-  await expect(sb.getByTestId("req-clash")).toContainText("검토 중", { timeout: 15_000 });
+  await expect(sb.getByTestId("req-clash")).toContainText("보는 중", { timeout: 15_000 });
   await oneNotice(b, "req-clash");
   await shot(b, "걷기_답글_두창_안내");
   await noFalseSaved(b, /저장했습니다/);
@@ -214,5 +214,5 @@ test("답글 · 상태: 서버 오류·끊김이면 쓴 답글이 남음 → 답
   expect([await now(), await replies()], "상태 그대로").toEqual(["done", ["가상 답글 하나", "늦은 창 답글", "답글만 씀"]]);
   await b.context().close();
   await page.reload();
-  await expect(rows(page).first(), "새로 고쳐도 처리 완료").toContainText("처리 완료", { timeout: 45_000 });
+  await expect(rows(page).first(), "새로 고쳐도 끝남").toContainText("끝남", { timeout: 45_000 });
 });

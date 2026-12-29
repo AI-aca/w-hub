@@ -509,7 +509,7 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
       return Number((await v.innerText()).replace(/[^0-9]/g, ""));
     };
     await page.goto(`/${b0.href}`);
-    const listN = (await kpi("요청·건의", "처리 전")) + (await kpi("특이사항", "확인 전"));
+    const listN = (await kpi("요청·건의", "끝나지 않음")) + (await kpi("특이사항", "확인 전"));
     expect(listN, "홈 수 = 처리 전 요청 + 확인 전 특이사항").toBe(b0.n);
     expect((await todo(tp, A, "board")).n, "올린 선생님(편집) 홈에는 '답하지 않은' 묶음 없음").toBe(0);
     done("4b. 원장 홈 '답하지 않은 보고·요청' 수 = 화면 처리 전 + 확인 전 · 선생님 홈엔 없음", "-", `홈 ${b0.n} = 화면 ${listN}`);
@@ -528,12 +528,12 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
     await expect(dlg(page)).toContainText("가상 답: 302호를 씁니다", LOAD);
     await pick(dlg(page).getByRole("combobox", { name: "상태", exact: true }), "done");
     await press(dlg(page).getByRole("button", { name: "저장", exact: true }));
-    await expect(dlg(page).locator(".note .chip")).toHaveText("처리 완료", LOAD); // 저장 뒤 창 머리 상태
-    await expect(trow(page).filter({ hasNotText: "처리 완료" })).toHaveCount(0, LOAD); // 뒤 목록도 새로 고치지 않고 바뀜(처리 전으로 거른 채면 줄이 빠지고, 아니면 처리 완료)
+    await expect(dlg(page).locator(".note .chip")).toHaveText("끝남", LOAD); // 저장 뒤 창 머리 상태
+    await expect(trow(page).filter({ hasNotText: "끝남" })).toHaveCount(0, LOAD); // 뒤 목록도 새로 고치지 않고 바뀜(처리 전으로 거른 채면 줄이 빠지고, 아니면 처리 완료)
     await shot(page, "14_원장_요청_답글_처리완료");
     await page.keyboard.press("Escape");
     await page.reload();
-    await expect(trow(page)).toContainText("처리 완료", LOAD);
+    await expect(trow(page)).toContainText("끝남", LOAD);
     await expect(dlg(page)).toHaveCount(0); // 새로 고쳐도 창이 다시 열리지 않음(주소의 id 는 읽은 뒤 뺌)
     const b1 = await todo(page, A, "board");
     expect(b1.n, `처리 완료 뒤 홈 ${b0.n} → ${b0.n - 1}`).toBe(b0.n - 1);
@@ -541,7 +541,7 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
 
     // 4d. 선생님: 새로 고치면 처리 완료 · 답글이 보임
     await tp.goto(`/#/${A}/class`); await press(side(tp, "보고·요청")); await press(tab(tp, "요청·건의")); // 선생님 화면을 다시 엶(위에서 홈을 봄)
-    await expect(trow(tp)).toContainText("처리 완료", LOAD);
+    await expect(trow(tp)).toContainText("끝남", LOAD);
     await press(tp.getByRole("link", { name: "가상 요청: 3주차 보강 교실" }));
     await expect(dlg(tp)).toContainText("가상 답: 302호를 씁니다", LOAD);
     await shot(tp, "15_선생님_요청_답_보임");

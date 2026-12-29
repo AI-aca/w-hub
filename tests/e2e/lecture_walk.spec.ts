@@ -671,7 +671,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await shot(page, "24_요청_옆창");
   await page.reload();
   const rq = page.locator(".content table tbody tr", { hasText: "가상 요청: 교실 프린터 토너" });
-  await expect(rq).toContainText("처리 완료", LOAD);
+  await expect(rq).toContainText("끝남", LOAD);
   const kst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const rqHd = (await page.locator(".content table thead th").allInnerTexts()).map((t) => t.trim());
   const rqText = (await rq.locator("td").allInnerTexts())[rqHd.indexOf("마지막 답")].trim(); // 마지막 답 칸만(날짜 칸과 섞이지 않게)
