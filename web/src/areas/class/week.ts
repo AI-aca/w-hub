@@ -107,9 +107,9 @@ async function backup(app: App): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
 }
-/** 그 주(날짜 범위) 그 반 · 과목의 첫 수업 회차 id(없으면 0) — 서버 weekSheet 의 첫 칸과 같은 차례(날짜 · 시작 · 번호) */
+/** 그 주(주차 이름) 그 반 · 과목의 첫 수업 회차 id(없으면 0) — 서버 weekSheet 의 첫 칸과 같은 차례(날짜 · 시작 · 번호) */
 function firstSid(w: Wk, cls: number, sub: number): number {
-  const ss = (S.term?.sessions ?? []).filter((s) => s.kind === "class" && w.from && s.on_date >= w.from && s.on_date <= w.to && s.cells.some((c) => c.class_id === cls && c.subject_id === sub))
+  const ss = (S.term?.sessions ?? []).filter((s) => s.kind === "class" && s.week_label === w.label && s.cells.some((c) => c.class_id === cls && c.subject_id === sub))
     .sort((a, b) => a.on_date.localeCompare(b.on_date) || a.start_t.localeCompare(b.start_t) || a.id - b.id);
   return ss[0]?.id ?? 0;
 }

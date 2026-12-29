@@ -18,17 +18,19 @@ import { evalOf, termPre } from "./dashboard.ts";
 import { meStaff } from "./focus.ts";
 import { subjectAndN } from "./review.ts";
 import { rules } from "./actions.ts";
+import { weekFrom } from "../../lib/week_days.ts";
 import { ruleSet } from "../../lib/weekly_rules_used.ts";
 
 type T = { id: number; course_id: number };
-export interface Week { id: number; no: number; label: string; from: string; to: string }
+export interface Week { id: number; no: number; label: string; from: string; to: string; /** 수업 날(이른 날부터) — 어느 주인지는 from ~ to 가 아니라 이것으로(lib/week_days.ts) */ days: string[] }
 interface Sess { session_id: number; on_date: string; start_t: string; week_id: number; class_id: number; subject_id: number; staff_id: string | null }
 type Student = { id: string; name: string; name_no: number; center_id: number | null; school_name: string };
 
 /** 학기 주차(수학 줄). from·to = 그 주차에 붙은 수업(휴강 줄 포함) 날짜의 처음·끝(없으면 빈 글) */
 export async function termWeeks(tx: Tx, termId: number): Promise<Week[]> {
   return await tx`select w.id::int as id, w.no::int as no, w.label,
-                         coalesce(min(s.on_date)::text, '') as from, coalesce(max(s.on_date)::text, '') as to
+                         coalesce(min(s.on_date)::text, '') as from, coalesce(max(s.on_date)::text, '') as to,
+                         coalesce(array_agg(distinct s.on_date::text order by s.on_date::text) filter (where s.id is not null), '{}') as days
                   from class.weeks w left join class.sessions s on s.week_id = w.id
                   where w.term_id = ${termId} and w.category = '수학' group by w.id order by w.no, w.id` as unknown as Week[];
 }
@@ -98,7 +100,7 @@ export default [
       const rec = new Map(recs.map((r) => [r.student_id as string, r]));
       /** 옮겨 온 주: 이 반에 들어온 반 이동 줄(lib/class_on.ts joinedOn) 날짜 뒤 첫 수업이 든 학기 주차(첫 주 수업 전에 옮겼으면 null — 학기 처음부터) */
       const first = weeks.find((w) => w.from)?.from ?? "";
-      const weekOfDate = (d: string) => (!first || d <= first ? null : weeks.find((w) => w.to && w.to >= d)?.no ?? null);
+      const weekOfDate = (d: string) => (!first || d <= first ? null : weekFrom(weeks, d)?.no ?? null);
       const rows = ids.map((sid) => {
         const m = mem.get(sid)!, r = rec.get(sid), j = joinedOn(m.moves, cls, day);
         return {

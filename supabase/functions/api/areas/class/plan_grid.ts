@@ -12,6 +12,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { logChanges, teacherScope } from "../../lib/class_change.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { termWeeks } from "../weekly/week.ts";
+import { spansOf, weekNext } from "../../lib/week_days.ts";
 import { currWrite } from "./plan.ts";
 import { fillWeekIdTerm } from "./timetable.ts";
 import { weekNoFor } from "../../lib/week_no.ts";
@@ -35,9 +36,9 @@ export default [
       const view = str(body.view, 8);
       if (view !== "compare" && view !== "class") fail("보기는 compare · class 중 하나입니다.");
       const today = kstToday();
-      const weeks = (await termWeeks(tx, t.id)).map((w) => ({ ...w, now: !!w.from && w.from <= today && today <= w.to }));
+      const weeks = (await termWeeks(tx, t.id)).map((w) => ({ ...w, now: spansOf(w.days).some(([a, b]) => a <= today && today <= b) }));
       // 오늘이 주차 사이(지난 주 끝 ~ 이번 주 처음)면 다음 주를 '이번 주'로
-      if (!weeks.some((w) => w.now)) { const nx = weeks.find((w) => w.from && w.from > today); if (nx && weeks.some((w) => w.to && w.to < today)) nx.now = true; }
+      if (!weeks.some((w) => w.now)) { const nx = weekNext(weeks, today); if (nx && weeks.some((w) => w.from && w.from < today)) nx.now = true; }
       let cols: { class_id?: number; subject_id?: number; label: string }[];
       let cells;
       if (view === "compare") {
