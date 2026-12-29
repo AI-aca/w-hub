@@ -150,7 +150,7 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
     if (!sel.length) { cb.checked = true; toast("평균은 하나 이상 골라야 합니다."); return; }
     if (RP.mode === "default") {
       cb.checked = !cb.checked; // 확인 전에는 그대로
-      if (!(await ask("평균 직접 고르기", "기본값은 학생마다 '자기 학년 평균 + 윗학년 평균'이 자동으로 들어갑니다(학년이 없으면 전체 평균). 평균을 직접 고르면 고른 평균이 모든 학생 성적표에 똑같이 들어갑니다(일괄 PDF·일괄 이미지 포함). 직접 고르시겠습니까? [기본값]을 누르면 언제든 되돌릴 수 있습니다.", "직접 고르기"))) return;
+      if (!(await ask("평균 직접 고르기", "기본값은 학생마다 '자기 학년 평균 + 윗학년 평균'이 자동으로 들어갑니다(학년이 없으면 전체 평균). 평균을 직접 고르면 고른 평균이 모든 학생 성적표에 똑같이 들어갑니다(모두 받기(PDF)·일괄 이미지 포함). 직접 고르시겠습니까? [기본값]을 누르면 언제든 되돌릴 수 있습니다.", "직접 고르기"))) return;
       RP.mode = "pick";
     }
     RP.sel = sel; app.redraw();
