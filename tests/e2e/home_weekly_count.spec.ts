@@ -110,7 +110,7 @@ test("정할 것이 남은 수업 · 숨긴 반: 미입력에 안 셈 → 홈 �
   const g = page.locator('.ht-g[data-key="class_todo"]');
   const h = await homeAt(page, AT);
   expect(h.n, "세 수업 모두 미입력이 아님").toBe(4);
-  await expect(g.locator("h4")).toHaveText("정할 것이 남은 수업");
+  await expect(g.locator("h4")).toHaveText("과목이나 주차가 비어 있는 수업");
   await expect(g.locator(".ht-n")).toHaveText("2개");
   await expect(g.locator("li a").nth(0)).toContainText("12-18 (금) 17:00");
   await expect(g.locator("li a").nth(0)).toContainText("과목 없음(가2반)");
@@ -140,7 +140,7 @@ test("정할 것이 남은 수업 · 숨긴 반: 미입력에 안 셈 → 홈 �
   const cell = page.locator("dialog[open]");
   await cell.locator("label.fld", { hasText: "과목" }).first().locator("select").selectOption(String(S.sub));
   await cell.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(page.getByTestId("tt-todo")).toContainText("정할 것이 남은 수업이 없습니다.", { timeout: 20_000 });
+  await expect(page.getByTestId("tt-todo")).toContainText("과목이나 주차가 비어 있는 수업이 없습니다.", { timeout: 20_000 });
 
   const h2 = await homeAt(page, AT);
   await expect(g).toHaveCount(0);

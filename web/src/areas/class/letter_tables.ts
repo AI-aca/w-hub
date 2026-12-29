@@ -1,7 +1,7 @@
 // 학부모 안내장의 일정 · 시간표 두 표(원장님 12-22 '빠진 것은 먼저 만듭니다' — 대조표 41 · 42줄). 읽기만.
 //   일정: 날짜마다 한 줄 — 날짜 · 주차 · 수업(반별 = 그 반 시간 차례 '10:00 대수 · 13:00 물리', 통합 = 과목 한 번씩) · 모의고사 · 비고(휴강 · 달력의 특별 일정 제목). 일정 메모는 안쪽 글이라 내보내지 않는다.
-//   시간표: 날짜별 수업을 보통 주 · 모의고사 보는 주로 나눠(시간표 › 요일별 시간표 아래 표와 같은 나눔 — tt_more.ts weekSplit) 요일 · 시간마다 반 칸에 과목(강사).
-//     과목이 중간에 바뀌면 바뀐 차례로 '대수 1주차~6주차' 처럼 한 줄씩, 자주 번갈아 바뀌면 '대수 9회' 처럼 횟수로. 주차 회차가 아직 없으면 요일별 시간표 그대로 한 표.
+//   시간표: 날짜별 회차를 정상주 · 모의고사주로 나눠(시간표 › 요일 틀 아래 표와 같은 나눔 — tt_more.ts weekSplit) 요일 · 시간마다 반 칸에 과목(강사).
+//     과목이 중간에 바뀌면 바뀐 차례로 '대수 1주차~6주차' 처럼 한 줄씩, 자주 번갈아 바뀌면 '대수 9회' 처럼 횟수로. 주차 회차가 아직 없으면 요일 틀 그대로 한 표.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { EV } from "../../shared/core/class_words";
 import { type Cell, type Klass, S, type Session, staffName, subjName, WD } from "./state";
@@ -50,7 +50,7 @@ function weekRanges(xs: string[]): string {
   return runs.map((r) => r.length > 1 ? `${r[0]}~${r[r.length - 1]}` : r[0]).join(", ");
 }
 
-/** 시간표: 보통 주 · 모의고사 보는 주 표(회차에서), 없으면 요일별 시간표 한 표 */
+/** 시간표: 정상주 · 모의고사주 표(회차에서), 없으면 요일 틀 한 표 */
 export function timeTables(cls: Klass[], mocks: MockDay[]): TemplateResult {
   const t = S.term!;
   const table = (name: string, note: string, rows: { when: string; cells: string[][] }[]) => {
@@ -59,7 +59,7 @@ export function timeTables(cls: Klass[], mocks: MockDay[]): TemplateResult {
       <div class="tbox"><table class="t" aria-label=${`안내장 ${name}`}><thead><tr><th>요일 · 시간</th>${cls.map((c) => html`<th>${c.name}</th>`)}</tr></thead>
         <tbody>${body.map((r) => html`<tr><td class="nw">${r.when}</td>${r.cells.map((c) => html`<td>${c.length ? c.map((x) => html`<div>${x}</div>`) : "-"}</td>`)}</tr>`)}</tbody></table></div></div>` : nothing;
   };
-  const kinds = weekSplit(mocks);
+  const kinds = weekSplit(mocks).map((k) => ({ ...k, name: k.mock ? "모의고사주" : "정상주" })); // 학부모께 나가는 종이의 표 이름은 그대로 둔다(화면 이름 = 보통 주 · 모의고사 보는 주)
   if (kinds.length) {
     const labels = (ws: Session[][]) => weekRanges(ws.map((w) => w[0].week_label));
     // 반이 셋까지면 두 표를 나란히(종이 1쪽에 담기게), 넷부터는 칸이 좁아져 위아래로
@@ -72,6 +72,6 @@ export function timeTables(cls: Klass[], mocks: MockDay[]): TemplateResult {
       }));
     })}</div>`;
   }
-  if (!t.slots.length) return html`<p class="note">요일별 시간표가 없습니다.</p>`;
+  if (!t.slots.length) return html`<p class="note">요일 틀이 없습니다.</p>`;
   return html`${table("시간표", "", t.slots.map((x) => ({ when: `${WD[x.weekday]} ${x.start_t}~${x.end_t}`, cells: cls.map((c) => [cellText(x.cells.find((y) => y.class_id === c.id))].filter(Boolean)) })))}`;
 }

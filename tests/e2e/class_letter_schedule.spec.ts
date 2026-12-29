@@ -1,7 +1,7 @@
 // 실전특강 걷기 12-22(총괄 결정 msg_dea4d287c1b3):
 //   (2) 학부모 안내장 '일정'은 날짜마다 표 한 줄(날짜 · 주차 · 수업 · 모의고사 · 비고) — 반별은 그 반의 시간 차례로 '10:00 대수 · 13:00 물리', 통합은 과목을 한 번씩 '대수, 물리'(전에는 시간대마다 시각 없이 두 줄).
-//       비고 = 휴강 · 달력의 특별 일정 제목(메모는 안 나감). '시간표'는 보통 주 · 모의고사 보는 주 표 — 중간에 바뀐 과목은 바뀐 차례로 · 회차가 없으면 요일별 시간표.
-//   (3) 모의고사 메뉴의 시험 날(시간표 날짜별 수업의 모의고사 칸과 같은 자료)도 모의고사 칸에 'n회'로(수업 없는 날도 한 줄).
+//       비고 = 휴강 · 달력의 특별 일정 제목(메모는 안 나감). '시간표'는 정상주 · 모의고사주 표 — 중간에 바뀐 과목은 바뀐 차례로 · 회차가 없으면 요일 틀.
+//   (3) 모의고사 메뉴의 시험 날(시간표 날짜별 회차의 모의고사 칸과 같은 자료)도 모의고사 칸에 'n회'로(수업 없는 날도 한 줄).
 //   (4) 수업 현황 요약 머리에 저장 표시('쓰면 바로 저장' → 작년과 달라지는 점을 저장하면 '저장됨').
 // 자료는 서버 기능으로 넣는다(가상 이름). 파일마다 DB 를 비우고(resetDb) 스스로 만든다. 1707 사진.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -83,16 +83,16 @@ test("안내장 일정 표: 통합 = 과목 한 번씩 · 모의고사 n회 · �
   await shot(page, "letter_sched_02_A반_1707", true);
 });
 
-test("안내장 시간표: 보통 주 · 모의고사 보는 주 두 표 — 한 주만 있는 시간은 그 주차 · 중간에 바뀐 과목은 바뀐 차례로", async ({ page, request }) => {
+test("안내장 시간표: 정상주 · 모의고사주 두 표 — 한 주만 있는 시간은 그 주차 · 중간에 바뀐 과목은 바뀐 차례로", async ({ page, request }) => {
   await owner(page, "letter");
   const base = ["토 10:00~12:00 | 대수 | 물리", "토 13:00~15:00 | 물리 | 대수"];
-  await expect.poll(() => rows(page, "안내장 보통 주 시간표"), LOAD).toEqual(base);
-  await expect.poll(() => rows(page, "안내장 모의고사 보는 주 시간표")).toEqual(base);
-  // 3주차(보통 주)는 10시 A반 과목이 물리로 바뀌고, 수요일 보강이 한 번 더 있음
+  await expect.poll(() => rows(page, "안내장 정상주 시간표"), LOAD).toEqual(base);
+  await expect.poll(() => rows(page, "안내장 모의고사주 시간표")).toEqual(base);
+  // 3주차(정상주)는 10시 A반 과목이 물리로 바뀌고, 수요일 보강이 한 번 더 있음
   await call(request, "sessionSave", { term_id: S.term, kind: "class", on_date: "2026-11-28", start_t: "10:00", end_t: "12:00", week_label: "3주차", note: "", cells: [{ class_id: S.A, subject_id: S.phy }, { class_id: S.B, subject_id: S.phy }] });
   await call(request, "sessionSave", { term_id: S.term, kind: "class", on_date: "2026-11-25", start_t: "19:00", end_t: "21:00", week_label: "3주차", note: "", cells: [{ class_id: S.A, subject_id: S.alg }] });
   await page.reload();
-  await expect.poll(() => rows(page, "안내장 보통 주 시간표"), LOAD).toEqual([
+  await expect.poll(() => rows(page, "안내장 정상주 시간표"), LOAD).toEqual([
     "수 19:00~21:00 (3주차) | 대수 | -",
     "토 10:00~12:00 | 대수 1주차 / 물리 3주차 | 물리",
     "토 13:00~15:00 (1주차) | 물리 | 대수",
@@ -128,7 +128,7 @@ test("종이 1쪽: 8주 · 모의고사 두 회 · 휴강 · 특별 일정 두 �
   await page.goto(`/#/weiz/class/${term}/letter`);
   await expect(page.locator('article[aria-label="학부모 안내장"]')).toContainText("7주 · 1주차, 3주차~8주차", LOAD);
   const top = async (n: string) => (await page.getByRole("table", { name: n, exact: true }).boundingBox())!.y;
-  expect(await top("안내장 보통 주 시간표")).toBe(await top("안내장 모의고사 보는 주 시간표"));
+  expect(await top("안내장 정상주 시간표")).toBe(await top("안내장 모의고사주 시간표"));
   await page.evaluate(() => { window.print = () => {}; });
   for (const [name, cls] of [["통합", ""], ["반", String(S.A)]]) {
     if (cls) await page.locator(".head .cond").getByLabel("반", { exact: true }).selectOption(cls);

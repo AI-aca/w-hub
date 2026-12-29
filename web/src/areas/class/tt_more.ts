@@ -101,12 +101,12 @@ function teachers(): TemplateResult | typeof nothing {
 export const slotKey = (s: Session): string => `${new Date(`${s.on_date}T00:00:00`).getDay()}|${s.start_t}|${s.end_t}`;
 export const slotKeys = (ss: Session[]): string[] => [...new Set(ss.map(slotKey))].sort((a, b) => { const [wa, sa] = a.split("|"), [wb, sb] = b.split("|"); return ((Number(wa) + 6) % 7) - ((Number(wb) + 6) % 7) || sa.localeCompare(sb); });
 /** 주차 이름으로 묶은 주를 보통 주 · 모의고사 보는 주로 나눔(모의고사 날이 든 주 = 모의고사 보는 주). 주차 회차가 없으면 빈 목록 */
-export function weekSplit(days: MockDay[]): { name: string; weeks: Session[][] }[] {
+export function weekSplit(days: MockDay[]): { name: string; mock: boolean; weeks: Session[][] }[] {
   const byWeek = new Map<string, Session[]>();
   for (const s of S.term!.sessions) if (s.kind === "class" && s.week_label) byWeek.set(s.week_label, [...(byWeek.get(s.week_label) ?? []), s]);
   const isMock = (ss: Session[]) => { const ds = ss.map((s) => s.on_date).sort(); return days.some((d) => d.date >= ds[0] && d.date <= ds[ds.length - 1]); };
   const all = [...byWeek.values()];
-  return [{ name: "보통 주", weeks: all.filter((ss) => !isMock(ss)) }, { name: `${EV} 보는 주`, weeks: all.filter(isMock) }].filter((k) => k.weeks.length);
+  return [{ name: "보통 주", mock: false, weeks: all.filter((ss) => !isMock(ss)) }, { name: `${EV} 보는 주`, mock: true, weeks: all.filter(isMock) }].filter((k) => k.weeks.length);
 }
 
 /** 보통 주 / 모의고사 보는 주 시간표: 주차 이름으로 묶은 주를 둘로 나눠, 요일 · 시간마다 반 칸에 가장 많은 '과목 · 강사' */

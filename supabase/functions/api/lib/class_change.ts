@@ -98,7 +98,7 @@ export function mustOwnTo(sc: TeacherScope, now: number | null, to: number | nul
 
 // ---- 한국어 이름(바뀐 내역 조회가 그대로 보여 준다) ----------------------------------------------------------------
 export const TARGET_KO: Record<Target, string> = {
-  record: "성적", slot: "요일 틀", slot_cell: "요일 틀 칸", session: "날짜별 회차", session_cell: "회차 칸", week: "진도 주차", curr: "진도",
+  record: "성적", slot: "요일별 시간표", slot_cell: "요일별 시간표 칸", session: "날짜별 수업", session_cell: "날짜별 수업 칸", week: "진도 주차", curr: "진도",
   roster: "반편성", course: "과정", term: "학기", subject: "과목", class: "반", rules: "평가·경보 기준", mock_max: "회차별 만점", cut: "커트라인", hope: "지망", report: "리포트 총평", carried: "옮겨 온 횟수",
 };
 export const KIND_KO: Record<Kind, string> = { edit: "고침", paste: "붙여넣기", add: "추가", delete: "삭제", undo: "되돌리기", bulk: "한꺼번에 만들기", order: "순서 바꿈" };

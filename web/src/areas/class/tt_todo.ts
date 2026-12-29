@@ -26,7 +26,7 @@ export function todoPick(): { todo: boolean; id: number; fresh: boolean } {
 }
 /** 정할 것만 볼 때 표 위 한 줄 */
 export function todoLine(app: App, n: number): TemplateResult {
-  return html`<div class="callout al-in" role="status" data-testid="tt-todo">${n ? `과목이나 주차가 비어 있는 수업 ${n}개만 보입니다. ‘주차 없음’은 [날짜·시간 고치기]에서 주차 이름을, ‘과목 없음’은 그 반 칸을 눌러 과목을 정합니다.` : "정할 것이 남은 수업이 없습니다."}
+  return html`<div class="callout al-in" role="status" data-testid="tt-todo">${n ? `과목이나 주차가 비어 있는 수업 ${n}개만 보입니다. ‘주차 없음’은 [날짜·시간 고치기]에서 주차 이름을, ‘과목 없음’은 그 반 칸을 눌러 과목을 정합니다.` : "과목이나 주차가 비어 있는 수업이 없습니다."}
     <a class="btn" href=${href(app.ws, "class", String(S.termId), "detail")}>모든 수업 보기</a></div>`;
 }
 const chip = (t: string) => html`<span class="chip bad">${t}</span>`;
