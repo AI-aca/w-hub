@@ -117,6 +117,15 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await expect(pv.locator("tbody tr").first()).toContainText("가상가1");
   await expect(pv.locator("tbody tr").first().locator("td").last()).toHaveText("가상강사을");
   await expect(pv.locator("tbody tr").last()).toContainText("가상다2"); // 2차 점수 없음 → 맨 뒤
+  expect((await pv.locator("thead th").allTextContents()).slice(0, 4), "미리 보기: 학교는 이름 바로 옆 칸").toEqual(["차례", "학생", "학교", "반"]);
+  for (const width of [1280, 1707]) {
+    const vp = page.viewportSize()!;
+    await page.setViewportSize({ width, height: 897 });
+    expect(await pv.evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth), `미리 보기 ${width}: 표가 상자 안`).toBeLessThanOrEqual(1);
+    await pv.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/shots/class_homeroom/돌려맡기_미리보기_${width}.png` });
+    await page.setViewportSize(vp);
+  }
   await expect(d.locator("[data-preview-sum]")).toContainText("이미 담임이 있던 학생 1명");
   await d.getByRole("button", { name: "적용" }).click();
   const confirm = page.locator("dialog[open]").last();
@@ -131,7 +140,7 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   const t = page.getByRole("table", { name: "담임 학생 목록" });
   await expect(t.locator("tbody tr")).toHaveCount(4);
   await expect(t.locator("tbody tr").first()).toContainText("가상가1");
-  expect((await t.locator("thead th").allTextContents()).slice(0, 4), "학생 표 앞 칸 차례: 이름 → 센터 → 반(요구 1)").toEqual(["합계 석차", "학생", "센터", "반"]);
+  expect((await t.locator("thead th").allTextContents()).slice(0, 5), "학생 표 앞 칸 차례: 이름 → 학교 → 센터 → 반(요구 1 · 학교는 이름 바로 옆 칸)").toEqual(["합계 석차", "학생", "학교", "센터", "반"]);
   // 적용 뒤에도 반편성 줄에서 한 명씩
   await page.getByRole("tab", { name: "반편성" }).click();
   const row = page.getByRole("table", { name: "학생·반편성 표" }).locator("tbody tr", { hasText: "가상다2" });

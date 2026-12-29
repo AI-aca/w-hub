@@ -3,6 +3,7 @@
 //       attempts(응시 줄: 명부 학생 = student_id, 보존용 기록 = student_id 없이 taker_name) · item_scores(값 있는 칸만 행)
 import type { Tx } from "./db.ts";
 import type { MockExam, Num } from "./mock_calc.ts";
+import { sameNamesOf } from "./same_name.ts";
 import { fail, numIn } from "./util.ts";
 
 export const SUBJ = ["math", "sci"] as const;
@@ -166,15 +167,22 @@ export async function sheetOut(tx: Tx, e: Exam, seeKeep: boolean) {
 }
 
 /** 여러 시험을 한 번에(성적 추이): 시험마다 sheetOut 과 같은 값 · 받은 차례 그대로. 질의 수는 시험 수와 상관없다(loadSheets) */
+/** 이 시험 응시자(명부 학생)의 같은 이름 구별 글(학생 번호 → 글, lib/same_name.ts). more = 지금 응시 줄은 없지만 함께 보이는 학생(바뀐 내역의 삭제한 응시자 등) */
+export async function examTags(tx: Tx, examId: number, more: (string | null)[] = []): Promise<Record<string, string>> {
+  const ids = (await tx`select student_id::text as id from assess.attempts where assessment_id = ${examId} and student_id is not null`).map((r) => r.id as string);
+  return await sameNamesOf(tx, [...new Set([...ids, ...more.filter((x): x is string => !!x)])]);
+}
+
 export async function sheetsOut(tx: Tx, es: Exam[], seeKeep: boolean) {
   if (!es.length) return [];
   const sheets = await loadSheets(tx, es.map((e) => e.id));
   const who = new Map((await tx`select email, coalesce(name, '') as name from core.users where email = any(${[...new Set(es.map((e) => e.updated_by))]})`)
     .map((u) => [u.email as string, u.name as string])); // 고친 사람 이름(남은 화면 일)
-  return es.map((e) => outOf(e, sheets.get(e.id)!, who.get(e.updated_by) ?? "", seeKeep));
+  const tags = await sameNamesOf(tx, [...new Set([...sheets.values()].flatMap((s) => s.takers.flatMap((t) => (t.student_id ? [t.student_id] : []))))]);
+  return es.map((e) => outOf(e, sheets.get(e.id)!, who.get(e.updated_by) ?? "", seeKeep, tags));
 }
 
-function outOf(e: Exam, sh: Sheet, by: string, seeKeep: boolean) {
+function outOf(e: Exam, sh: Sheet, by: string, seeKeep: boolean, tags: Record<string, string>) {
   return {
     ok: true,
     exam: {
@@ -184,7 +192,7 @@ function outOf(e: Exam, sh: Sheet, by: string, seeKeep: boolean) {
     items: sh.items,
     cutoffs: sh.cutoffs,
     takers: sh.takers.map((t) => ({
-      ...t, name: t.keep && !seeKeep ? "" : t.name, taker_name: seeKeep ? t.taker_name : "",
+      ...t, name: t.keep && !seeKeep ? "" : t.name, taker_name: seeKeep ? t.taker_name : "", tag: tags[t.student_id ?? ""] ?? "",
       m: sh.scores.get(t.id)!.math, s: sh.scores.get(t.id)!.sci,
     })),
   };

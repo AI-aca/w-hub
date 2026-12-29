@@ -61,7 +61,7 @@ export const pvOf = (m: number | null): string | null => m == null ? null : PVL.
  *  (전에는 안전선과 딱 같은 학생 열에 하나쯤이 '안전' 대신 '근접' — 12-25 경계값 확인). 경계가 아닌 값은 그대로 */
 export const gapOf = (stu: number, cut: number): number => { const m = stu - cut; return PVL.find(([b]) => Math.abs(m - b) < 1e-9)?.[0] ?? m; };
 
-/** part: 판단에 쓴 회차 중 '일부 과목'(결석 과목이 있어 본 과목만으로 낸 값) 회차 — 화면이 표시한다(검수 M-2) */
+/** part: 판단에 쓴 회차 중 '일부 과목'(안 본 과목을 0점으로 센) 회차 — 화면이 표시한다(검수 M-2) */
 export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
 
 /** 학생의 모의 종합 추이에서 커트라인이 있는 최근 3회를 골라 그룹마다 비교 */

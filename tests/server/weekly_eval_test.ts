@@ -3,9 +3,9 @@
 import "../local/guard_first.ts"; // 맨 앞: 가져오는 서버 코드가 DB 에 닿는 모듈을 끌어와도 시험 DB 지킴이를 거침
 import { deepStrictEqual } from "node:assert";
 import { evaluate, type ExamIn, type Rec, type Review, weeksOf } from "../../supabase/functions/api/lib/weekly_eval.ts";
-import { type EPart, type EScore, examOf, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
+import { type EPart, type EScore, areasOf, type ExamOf, examOf, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
 import { subjectsOn, trackOf } from "../../supabase/functions/api/lib/class_track.ts";
-import { actionPlan, chartNote, hwLetter, type Stats, strengths, summaryText, vsAvg, vsCut } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { actionPlan, chartNote, hwLetter, mockTable, type Stats, strengths, summaryText, vsAvg, vsCut } from "../../supabase/functions/api/lib/weekly_report.ts";
 import { FIELD_KO, valueKo } from "../../supabase/functions/api/lib/class_change.ts";
 import { fix1, sign1 } from "../../supabase/functions/api/lib/round1.ts";
 import { cause } from "../../supabase/functions/api/lib/weekly_focus.ts";
@@ -74,19 +74,62 @@ Deno.test("같은 점수 같은 석차(1,1,3), 과학 과목이 있으면 수학
   deepStrictEqual(ranks.c, 1);
 });
 
-Deno.test("시험 회차 계산: 환산 120·80, 수학 빈칸 = 안 본 회, 과학 빈칸 = 0, 빼기 = 회 빼기, 같은 점수 같은 석차, 기준 인원", () => {
+Deno.test("시험 회차 계산: 환산 120·80, 안 본 과목 = 0점(수학도, 원장님 12-29), 빼기 = 회 빼기, 같은 점수 같은 석차, 기준 인원", () => {
   const P: EPart[] = [{ id: 1, key: 1, label: "수학", category: "수학", max: 100, sort: 0 }, { id: 2, key: 2, label: "물리", category: "과학", max: 30, sort: 1 },
     { id: 3, key: 3, label: "화학", category: "과학", max: 30, sort: 2 }];
   const sc = (part_id: number, student_id: string, score: number | null, state: EScore["state"] = "응시"): EScore => ({ part_id, student_id, score, state, class_id: 7 });
   const S = examStats(P, [sc(1, "x", 80), sc(2, "x", 15), sc(1, "w", 80), sc(2, "w", 15), sc(3, "w", 0), sc(2, "y", 30), sc(1, "z", 90, "빼기"), sc(1, "v", 50), sc(2, "v", 30), sc(3, "v", 30)],
     { km: 1.2, ks: 4 / 3 }, new Set(["x", "w", "y", "z"])); // 모의고사 환산 비율: 수학 100 × 1.2 = 120 · 과학 60 × 4/3 = 80
   near(S.by.x.conv, 80 / 100 * 120 + 15 / 60 * 80, "x 116"); near(S.by.w.conv, 116, "w 같은 값");
-  deepStrictEqual([S.by.y.conv, S.skip.has("z"), S.ranked.has("v"), S.cnt], [undefined, true, false, 2], "y 수학 빈칸 → 환산 없음, z 빼기, v 는 기준 인원 밖");
+  near(S.by.y.conv, 30 / 60 * 80, "y 물리만 → 수학 0 · 화학 0 → 40");
+  deepStrictEqual([S.skip.has("z"), S.ranked.has("v"), S.cnt, S.rank(S.by.y.conv!)], [true, false, 3, 3], "z 빼기, v 는 기준 인원 밖, y 도 석차에 듦");
   deepStrictEqual([S.rank(S.by.x.conv!), S.rank(S.by.w.conv!)], [1, 1]);
   deepStrictEqual(examOf(S, "z", () => ""), "skip");
-  deepStrictEqual(examOf(S, "x", (k) => P[k - 1].label), { math: 80, sci: 15 / 60 * 100, comp: 116, part: ["화학"], areas: { 수학: 80, 물리: 50 } }); // areas = 본 영역마다 100점 눈금(mock_mode subject)
+  deepStrictEqual(examOf(S, "x", (k) => P[k - 1].label), { math: 80, sci: 15 / 60 * 100, comp: 116, part: ["화학"], areas: { 수학: 80, 물리: 50, 화학: 0 } }); // areas = 영역마다 100점 눈금, 안 본 영역은 0(mock_mode subject)
   const N = examStats(P, [sc(1, "v", 50), sc(2, "v", 30), sc(3, "v", 30)], { km: 1.2, ks: 4 / 3 }, null);
   deepStrictEqual([N.cnt, N.rank(N.by.v.conv!)], [1, 1], "응시자 전체 기준이면 수강생 밖도 석차");
+});
+
+Deno.test("안 본 과목은 0점(원장님 결정 12-29), 손셈: 환산 · 석차 · 과목 칸 · 두 셈 방식의 최종 · 리포트 성적표 · 안 본 회와 넣기 전은 전과 같음", () => {
+  const P: EPart[] = [["대수", "수학", 40], ["기하", "수학", 60], ["물리", "과학", 30], ["화학", "과학", 30]].map(([label, category, max], i) => ({ id: i + 1, key: i + 1, label: label as string, category: category as string, max: max as number, sort: i }));
+  const row = (sid: string, v: (number | null)[], st: EScore["state"] = "응시"): EScore[] => v.flatMap((score, i) => score == null ? [] : [{ part_id: i + 1, student_id: sid, score, state: st, class_id: 7 }]);
+  const conv = { km: 1.2, ks: 4 / 3 }, name = (k: number) => P[k - 1].label;
+  const all: [string, (number | null)[]][] = [
+    ["다봄", [32, 48, 24, 12]], // 수학 80% · 과학 60% → 96 + 48 = 144
+    ["수학만", [32, 48, null, null]], // 96 + 0 = 96
+    ["과학만", [null, null, 24, 21]], // 0 + 45/60 × 80 = 60(전에는 안 본 회)
+    ["대수안봄", [null, 45, 30, 15]], // 45/100 × 120 = 54, 45/60 × 80 = 60 → 114
+    ["과학0점", [32, 48, 0, 0]], // 수학만과 같은 값
+  ];
+  const S = examStats(P, [...all.flatMap(([n, v]) => row(n, v)), { part_id: 1, student_id: "미응시", score: null, state: "미응시", class_id: 7 }], conv, null);
+  const r6 = (v: number | null | undefined) => v == null ? null : Math.round(v * 1e6) / 1e6;
+  const want: Record<string, number | null> = { 다봄: 144, 수학만: 96, 과학만: 60, 대수안봄: 114, 과학0점: 96, 미응시: null };
+  deepStrictEqual(Object.fromEntries(Object.entries(S.by).map(([k, o]) => [k, r6(o.conv)])), want);
+  deepStrictEqual(["다봄", "대수안봄", "수학만", "과학0점", "과학만"].map((k) => S.rank(S.by[k].conv!)), [1, 2, 3, 3, 5], "석차: 안 본 학생이 다 본 학생 아래, 0점을 받은 학생과 같음");
+  deepStrictEqual([S.cnt, r6(S.conv.avg), r6(S.sub[3].avg)], [5, (144 + 96 + 60 + 114 + 96) / 5, (24 + 0 + 24 + 30 + 0) / 5], "평균도 0점으로");
+  const E = (sid: string) => examOf(S, sid, name) as ExamOf;
+  deepStrictEqual([E("수학만"), E("과학만")].map((x) => [r6(x.math), r6(x.sci), r6(x.comp), x.part, x.areas]), [
+    [80, 0, 96, ["물리", "화학"], { 대수: 80, 기하: 80, 물리: 0, 화학: 0 }], [0, 75, 60, ["대수", "기하"], { 대수: 0, 기하: 0, 물리: 80, 화학: 70 }]]);
+  deepStrictEqual({ ...E("수학만"), part: null }, E("과학0점"), "안 본 과목과 0점은 표시만 다르고 값이 같음");
+  deepStrictEqual([S.by.수학만[3], S.by.수학만.zero], [undefined, [3, 4]], "과목 칸 원점수는 빈 채(엑셀 백업에서 안 봄과 0점을 가름)");
+  deepStrictEqual(examOf(S, "미응시", name), null, "한 과목도 안 본 회는 전처럼 셈에서 뺌");
+  // 두 셈 방식 모두: 안 본 학생 = 0점을 받은 학생, 다 본 학생은 다른 학생이 안 봤든 0점이든 값이 같음
+  const subjects = P.map((p) => ({ id: p.key, name: p.label, category: p.category, sort: p.sort })), students = all.map(([n], i) => ({ student_id: n, name: n, name_no: i + 1 }));
+  for (const mock_mode of ["subject", "avg"]) {
+    const out = evaluate({ ...base, subjects, students, rules: { ...base.rules, mock_mode }, records: [], reviews: [], exam: { rounds: [1], of: (_, sid) => examOf(S, sid, name) }, subjectsOf: () => [1, 2, 3, 4] });
+    const of = (n: string) => out.rows.find((r) => r.student_id === n)!;
+    deepStrictEqual([of("수학만").final, of("수학만").sub, of("수학만").rank], [of("과학0점").final, of("과학0점").sub, of("과학0점").rank], mock_mode);
+    deepStrictEqual(["수학만", "과학만", "대수안봄"].map((n) => of(n).final! < of("다봄").final!), [true, true, true], `${mock_mode}: 다 본 학생 아래`);
+    // 리포트 성적표: 안 본 과목 칸이 0(평균 · 상위 % 도 나옴)
+    const T = mockTable(of("과학만"), 1, 1, subjects, () => S, () => "")[0], c = (l: string) => T.rows.find((x) => x.label === l)!.c;
+    deepStrictEqual([c("대수").v, c("수학 합계").v, c("수학 합계").max, c("과학 합계").v, r6(T.conv.v), T.miss], [0, 0, 100, 45, 60, ["대수", "기하"]]);
+    deepStrictEqual([c("대수").avg != null, c("수학 합계").avg != null, c("총점").avg != null], [true, true, true]);
+  }
+  // 아직 아무도 넣지 않은 과목은 안 본 것이 아니다: 과목 칸은 비고, 수학을 아무도 넣기 전이면 환산이 없음(전과 같음)
+  const onlySci = examStats(P, [...row("a", [null, null, 24, 21]), ...row("b", [null, null, 30, null])], conv, null);
+  deepStrictEqual([onlySci.by.a.conv, onlySci.cnt, areasOf(onlySci, "a", name), areasOf(onlySci, "b", name)], [undefined, 0, { 물리: 80, 화학: 70 }, { 물리: 100, 화학: 0 }]);
+  const onlyMath = examStats(P, row("a", [32, 48, null, null]), conv, null);
+  deepStrictEqual([r6(onlyMath.by.a.conv), areasOf(onlyMath, "a", name)], [96, { 대수: 80, 기하: 80 }]);
 });
 
 Deno.test("반 이력(lib/class_on.ts 를 학생 번호로 — dashboard.ts trackOf): 그 날짜의 반 · 휴회 · 옮겨 온 표시", () => {
