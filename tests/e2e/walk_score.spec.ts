@@ -213,7 +213,7 @@ test("9 (12-17 결정) Q4 표 위 안내는 390 에서 세 줄 이하 · 옮긴 
   // 옛 성적 입력 주소는 주간 기록으로(319). 표 위 안내는 입력 수 · 빈 출결 · 과제 한 줄(만점은 모의고사에서 넣어 칩 없음 — 0044)
   await expect(page.locator("main h1")).toHaveText("주간 기록");
   const note = page.getByTestId("week-note");
-  await expect(note).toContainText("명 입력 · 빈 출결(-)은 출석으로 셉니다");
+  await expect(note).toContainText("명 입력 · ‘출석(안 넣음)’은 아직 넣지 않은 칸이고 출석으로 셉니다");
   await expect(page.locator("main .content")).not.toContainText("원점수 ÷ 만점");
   expect(await linesAbove(page), "주간 기록").toBeLessThanOrEqual(3);
   for (const k of ["focus", "alerts"]) {

@@ -155,7 +155,7 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정은 없앰"
   await expect(cell).toHaveValue("S-Core 1 (Sec.1 Challenge)");
   await cell.fill("S-Core 1 (Sec.1 늦은 응답)");
   release();
-  await expect(side(page).getByRole("link", { name: "평가", exact: true }), "왼쪽 [평가]의 숫자(관리 대상 처리할 것 — 학생이 없어 경보 하나)").toContainText("1");
+  await expect(side(page).getByRole("link", { name: "평가", exact: true }), "왼쪽 [평가]의 숫자(관리 대상 처리할 것 — 학생이 없어 경보 하나)").toContainText("할 일 1");
   const saved2 = page.waitForResponse((r) => isAction(r.request(), "currSave"));
   await cell.blur();
   await saved2;
@@ -231,7 +231,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await expect(page).toHaveURL(new RegExp(`/week/now/${pClass}/\\d+/\\d+$`));
   await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
   const att = page.getByLabel("김하나 출결", { exact: true });
-  await expect(att.locator("option:checked")).toHaveText("-"); // 빈 칸 = "-"(빈 표시는 하나 — 12-20)
+  await expect(att.locator("option:checked")).toHaveText("출석(안 넣음)"); // 빈 출결은 셈에서 출석이라 다른 칸의 "-" 와 가름
   // 칸마다 저장 응답을 기다린다(안 기다리면 느린 서버에서 아래 새로 고침이 저장 요청을 끊는다)
   const savedField = (f: string) => page.waitForResponse((r) => isAction(r.request(), "recordSave") && (r.request().postDataJSON() as { field?: string }).field === f);
   let saving = savedField("att");
@@ -603,7 +603,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await saveChecks(page, fuCase); // 두 번 눌러도 요청 하나 · 저장 중 닫기 물음 · 닫힌 뒤 커서는 [기록 남기기]
   expect((await sent1).postDataJSON()).toMatchObject({ student_id: who1, kind: "학부모 상담", body: "전화 상담 15분" });
   await expect(dlg(page)).toHaveCount(0);
-  await expect(page.locator(".kpi", { hasText: "조치 완료" }).locator(".v")).toHaveText("1/ 1건");
+  await expect(page.locator(".kpi", { hasText: "조치함" }).locator(".v")).toHaveText("1/ 1건");
   await expect(fu1).toContainText("조치 1건");
   await expect(fu1.locator(".lg-line.row-in"), "방금 적은 기록 줄만 나타나는 움직임").toHaveCount(1);
   await expect(fu1.locator(".lg-line")).toContainText("학부모 상담");
@@ -623,9 +623,9 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await expect(row).toBeVisible();
   // 왼쪽 [평가] 숫자 = 관리 대상 처리할 것(처음 보기 = 반별 전체 — 학생은 P반뿐이라 이 반의 수와 같음, 총괄 결정 12-20): 경보 하나(3명 반이라 반 하위 5 는 반 평균 아래 이두리뿐이고 이미 조치함, 원장님 12-22 18번)
   await expect(page.locator(".kpi", { hasText: "처리할 것" }).locator(".v")).toHaveText("1건");
-  await expect(side(page).getByRole("link", { name: "평가", exact: true }).locator("small")).toHaveText("1");
+  await expect(side(page).getByRole("link", { name: "평가", exact: true }).locator("small")).toHaveText("할 일 1");
   await expect(row).toContainText("과제 C·D 2회 연속");
-  await expect(row).toContainText("기한 경과");
+  await expect(row).toContainText(/조치 전 · \d+일 지남/);
   await expect(page.locator(".head").getByRole("button", { name: "요약 복사" })).toBeEnabled();
   await shot(page, "24_관리대상_경보");
   await row.getByRole("button", { name: "기록 남기기" }).click();
@@ -638,7 +638,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await expect(dlg(page)).toHaveCount(0);
   await expect(page.locator('table.fu tbody tr[data-kind="alert"]'), "처리할 것에서 빠짐").toHaveCount(0);
   await cond.getByLabel("상태", { exact: true }).selectOption("all");
-  await expect(page.locator('table.fu tbody tr[data-kind="alert"]', { hasText: "김하나" })).toContainText("늦은 조치");
+  await expect(page.locator('table.fu tbody tr[data-kind="alert"]', { hasText: "김하나" })).toContainText("늦게 조치함");
   // 강사별 · 전체: 강사별 대응 현황(접힌 칸) · 강사를 고르면 그 강사의 과목 하위 3 + 경보
   await cond.getByLabel("묶음", { exact: true }).selectOption("teacher");
   await expect(page.locator("details", { hasText: "선생님별 대응 현황" })).toContainText("소속선생");

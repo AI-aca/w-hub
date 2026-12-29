@@ -1,5 +1,5 @@
 // 실전특강 › 평가 › 관리 대상(짜임 글 2절 5번 · 4-2, 총괄 승인 12-20): 옛 집중관리(반별 하위 5명 · 교사별 과목 하위 3명)와 과목 경보를 한 표로.
-//   묶음 반별 = 반 하위 5명 + 그 반 경보(담임이 봄) · 강사별 = 맡은 반·과목 하위 3명 + 그 강사 경보. 상태(처리할 것 · 조치 완료 · 전체)로 거름.
+//   묶음 반별 = 반 하위 5명 + 그 반 경보(담임이 봄) · 강사별 = 맡은 반·과목 하위 3명 + 그 강사 경보. 상태(처리할 것 · 조치함 · 전체)로 거름.
 //   하는 일은 줄의 [기록 남기기] 하나(조치 기록 — followup.ts openFu). 서버는 그대로(focusData · alertsTerm — 숫자는 옛 두 화면과 같음).
 // 주소: #/<ws>/class/<학기>/care/<class|teacher>/<반 id | 강사 id | all>?k=<리포트 차수>&f=<open|done|all>. 옛 focus · alerts 주소는 view.ts 가 이리로 바꿔 적는다.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -19,7 +19,7 @@ import { classes, className, dupName, mdText, metaDirty, S, staffName, subjName,
 import { kidCol, schoolLead, schoolTd } from "./kid_name";
 import { condRow, classCond, EVC, onPicked } from "./cond";
 import { weeklyDirty } from "./week_state";
-import { type Alert, isOpen, stChip } from "./alerts";
+import { type Alert, isOpen, stChip, stText } from "./alerts";
 import { EV } from "../../shared/core/class_words";
 import { SEL_FIT } from "./syllabus";
 
@@ -139,8 +139,8 @@ function stats(L: Row[]) {
 
 function summaryText(L: Row[], title: string, today: string): string {
   const O = sortRows(L.filter(open));
-  return `[관리 대상] ${title} · 처리할 것 ${O.length}건 (${md(today)} 기준)\n` + O.map((r) =>
-    `- ${className(r.class_id)} ${r.name}${r.subject_id ? ` ${subjName(r.subject_id)}` : ""}: ${KIND[r.kind]}${r.kind === "alert" ? ` ${C.a?.alerts.find((x) => x.id === r.fu.alert_key)?.rs.map((x) => x.x).join(", ") ?? ""}` : ""} [${r.st === "over" ? "기한 경과" : r.st === "wait" ? "대응 대기" : "미조치"}]`).join("\n");
+  return `[관리 대상] ${title} · 처리할 것 ${O.length}건 (${md(today)} 기준)\n` + O.map((r) => { const al = r.kind === "alert" ? C.a?.alerts.find((x) => x.id === r.fu.alert_key) : undefined;
+    return `- ${className(r.class_id)} ${r.name}${r.subject_id ? ` ${subjName(r.subject_id)}` : ""}: ${KIND[r.kind]}${al ? ` ${al.rs.map((x) => x.x).join(", ")}` : ""} [${al ? stText(al) : "조치 전"}]`; }).join("\n");
 }
 async function copy(text: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast("요약을 복사했습니다. 메신저에 붙여넣으세요.", "ok"); }
@@ -251,7 +251,7 @@ export function oldCareHref(app: App, screen: string, view: string | undefined):
   return q.t ? careHref(app, "teacher", q.t, f, k, q.s) : `${href(app.ws, "class", String(S.termId), "care")}?f=${f}`;
 }
 
-/** 왼쪽 [평가] 숫자 = 관리 대상 '처리할 것'(처음 보기와 같은 묶음 — 강사로 이어진 계정은 내 것, 그 밖은 반별 전체 · 총괄 결정 12-20).
+/** 왼쪽 [평가] 옆 '할 일 n' = 관리 대상 '처리할 것'(처음 보기와 같은 묶음 — 강사로 이어진 계정은 내 것, 그 밖은 반별 전체 · 총괄 결정 12-20).
  *  관리 대상을 보는 동안은 그 화면이 고른 묶음(반별 · 선생님별, 반 · 선생님 하나)으로 — 왼쪽은 반별로, 화면은 선생님별로 세어 2 와 3 으로 다르던 것(찾기 시험 넷째).
  *  관리 대상 화면이 리포트 차수를 고른 채면 그 자료를 그대로 쓴다(차수마다 다시 받지 않게) */
 export function careBadge(app: App): string {
@@ -260,7 +260,7 @@ export function careBadge(app: App): string {
   if (!d) return "";
   const r = app.route.parts, p = readPick(d, r[1] === "care" ? r.slice(2) : []);
   const n = pickRows(allRows(d), p.by, p.pick).filter(open).length;
-  return n ? String(n) : "";
+  return n ? `할 일 ${n}` : "";
 }
 
 /** 반 명단 위 한 줄: 그 반의 관리 대상 줄 수 · 처리할 것(관리 대상 › 반별 · 그 반과 같은 수). 자료를 받기 전이면 null */

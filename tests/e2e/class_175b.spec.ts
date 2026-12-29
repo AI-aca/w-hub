@@ -57,18 +57,18 @@ test("8 날짜별 회차: 모의고사 날 회차 = '1회'(같은 날 마지막 
   await expect(head.filter({ hasText: /^모의고사$/ })).toHaveCount(1, LOAD);
   await expect(head.filter({ hasText: /^해설$/ })).toHaveCount(1);
   const rowOf = (date: string, time: string) => page.locator("table.tt tbody tr").filter({ hasText: date }).filter({ hasText: time });
-  await expect(rowOf("11-14", "13:00~15:00")).toContainText("1회", LOAD);
+  await expect(rowOf("11-14", "13:00~15:00")).toContainText("모의고사 1회", LOAD);
   await expect(rowOf("11-14", "10:00~12:00")).not.toContainText("1회");
   await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회 해설");
   await expect(rowOf("11-21", "13:00~15:00")).not.toContainText("해설");
-  await expect(page.getByTestId("tt-mock-loose")).toContainText("2회");
+  await expect(page.getByTestId("tt-mock-loose")).toContainText("모의고사 2회");
 });
 
 test("8-2 해설 날 고치기(원장님 12-24): 다른 수업 날 · 수업 없는 날 · 다음 수업 날로 되돌리기 · 새로 고침 뒤에도 그대로", async ({ page }) => {
   await owner(page, "detail");
   const rowOf = (date: string, time: string) => page.locator("table.tt tbody tr").filter({ hasText: date }).filter({ hasText: time });
   const dlg = page.locator("dialog[open]");
-  const edit = page.getByRole("button", { name: "1회 해설 날 고치기" });
+  const edit = page.getByRole("button", { name: "모의고사 1회 해설 날 바꾸기" });
   const set = async (d: string) => { await edit.click(); await dlg.getByLabel("해설 날").fill(d); await dlg.getByRole("button", { name: "저장", exact: true }).click(); await expect(dlg).toHaveCount(0, LOAD); };
   await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회 해설", LOAD);
   // 뒤에 수업이 없는 2회는 표 아래에서 정한다
