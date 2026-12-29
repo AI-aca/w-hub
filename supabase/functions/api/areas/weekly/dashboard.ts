@@ -1,6 +1,6 @@
 // 평가 대시보드(성적·주말반 열람): 학기 × 반의 평가 계산 결과. 계산 규칙은 lib/weekly_eval.ts(원장님 기록표 기준, 화면 짜임 '실전특강' 7절).
 // 반 = 기준일(기본 오늘)에 그 반에 있는 학생(class_moves 로 정함, lib/class_on.ts). 학생 점수는 학기 전체 기록(반과 무관 — 6절).
-// 시험 = 모의고사(점수는 모의고사 영역 assess.*, 학기에 이은 회차 = class.term_mocks — lib/class_mock.ts, examWorld). 회차 번호 = term_mocks.no(커트라인 round 와 같은 번호).
+// 시험 = 모의고사(점수는 모의고사 영역 assess.*, 학기 회차 = 보기 class.term_rounds — lib/class_mock.ts, examWorld). 회차 번호 = term_rounds.no(커트라인 round 와 같은 번호).
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
@@ -20,7 +20,7 @@ import { sameSubj } from "../../lib/subject_name.ts";
  *  실전특강 class.cutlines(옛 입력)는 지우지 않되 읽지 않는다. */
 export async function cutOf(tx: Tx, termId: number): Promise<Cut> {
   const rows = await tx`select m.no::int as round, c.name, c.math::float as math, c.sci::float as sci, c.total::float as total
-                        from class.term_mocks m join assess.assessments a on a.id = m.assessment_id and a.kind = 'mock' and a.status = 'active'
+                        from class.term_rounds m join assess.assessments a on a.id = m.assessment_id
                         join assess.cutoffs c on c.assessment_id = a.id where m.term_id = ${termId} order by m.no, c.sort, c.id`;
   const by = new Map<number, { name: string; math: number | null; sci: number | null; total: number | null }[]>();
   for (const x of rows) by.set(x.round as number, [...(by.get(x.round as number) ?? []), { name: x.name as string, math: x.math as number | null, sci: x.sci as number | null, total: x.total as number | null }]);
@@ -38,10 +38,10 @@ export type XRow = Row & {
 export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
 /** 학기의 시험(= 모의고사) 자료와 회차 계산. 평가·결과·리포트·성적표·엑셀 백업·경보가 모두 이 계산 하나를 쓴다.
- *  회차 = 이 학기에 이은 모의고사(class.term_mocks), 칸·점수 = 모의고사 영역의 과목 칸 점수(lib/class_mock.ts — 읽기만).
+ *  회차 = 이 학기 평가에 들어가는 모의고사(class.term_rounds), 칸·점수 = 모의고사 영역의 과목 칸 점수(lib/class_mock.ts — 읽기만).
  *  칸 번호(key) = 학기 안 시험 칸 이름의 번호(1부터, 회차 번호·칸 차례 순으로 처음 나온 차례) — 성적표·리포트 표가 과목 대신 칸을 줄로 쓴다(partSubjects).
  *  학생의 '그 회차 반' = 시험 날(모의고사 날짜, 비면 학기 칸 날짜)의 반(반 이력). 회차 석차는 반과 무관(rank_basis 기준 인원 안에서).
- *  빼기(class.mock_skips) = 그 회를 그 학생 셈에서 뺌. */
+ *  빼기(class.course_mock_skips) = 그 회를 그 학생 셈에서 뺌. */
 /** mocks: 회차 자료를 따로 줄 때(11월 진단 — 학기에 잇지 않은 시험). 없으면 학기 회차(termMockData) */
 export async function examWorld(tx: Tx, t: { id: number; course_id: number }, given?: MockData) {
   // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림만 준다 — 첫 화면 속도)
