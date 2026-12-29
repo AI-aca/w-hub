@@ -51,6 +51,7 @@ import type { Job } from "../lib.ts";
 import { ADV_REPORT, CLS, CU_SUMMARY, FILL_REPORT, FILL_SCHOOL, FP, KEEP_STUDENTS, MATCH_PLAN, matchSql, MD, ROWS, SAVE_STATE, STATE, UNDO_DIAGS, UNDO_FILL, UNDO_STATE, UNDO_STATE_PRE,
   UNDO_STATE_REPORT, WS }
   from "./admission_common.ts";
+import { PURGED } from "../purged.ts";
 import { deriveSci, OLD_MAT_BUCKET, OLD_REC_BUCKET } from "./sci_derive.ts";
 import { BY as RECORD_BY } from "./record.ts";
 
@@ -207,7 +208,7 @@ select x->>'t' as t, x->>'id' as id, k.okey,
       when length(x->>'memo') > 2000 then 'too_long' when (x->>'occ') !~ '^[0-9]{1,9}$' then 'bad_value' else 'in' end
     when x->>'t' = 'iq' then case when length(x->>'ps_base') > 200 or length(x->>'rec_base') > 200 then 'too_long' when x->'ps' <> 'null'::jsonb or x->'rec' <> 'null'::jsonb then 'in' when (x->>'ps_bad')::boolean or (x->>'rec_bad')::boolean then 'broken' else 'empty' end
     when x->>'t' = 'parsed' then case when x->>'id' = (select p.x->>'id' from ${ROWS_ANY(["parsed"])} p, ${lk} k2 where k2.v = p.x->>'link' and k2.n = 1 and k2.okey = k.okey
-      order by (p.x->>'at')::timestamptz desc nulls last, p.x->>'id' collate "C" desc limit 1) then 'in' else 'dup' end
+      order by (p.x->>'at')::timestamptz desc nulls last, p.x->>'id' collate "C" desc limit 1) then case when ${PURGED(`'${REF.rec}' || k.okey`)} then 'purged' else 'in' end else 'dup' end
     else 'in' end as oc
 from ${ROWS_ANY(["ps", "fb", "ai", "ann", "ivn", "iq", "parsed", "basis"])} r
   left join ${lk} k on k.v = r.x->>'link' and k.n = 1
@@ -227,7 +228,7 @@ select x->>'t' as t, x->>'id' as id, null::text as okey,
       when x->>'key' = 'schools' then case when jsonb_array_length(coalesce(x->'schools', '[]')) > 0 then 'in' else 'broken' end
       when x->>'key' = 'sms_notice' then case when length(coalesce(x->>'value', '')) <= 1000 then 'in' else 'too_long' end
       when x->>'key' in ('${Object.keys(PROMPT_MAP).join("','")}') then case when coalesce(x->>'value', '') <> '' then 'in' else 'empty' end else 'not_moved' end
-    when x->>'bucket' = '${OLD_MAT_BUCKET}' then case when not (x->>'pdf')::boolean then 'not_pdf' when x->>'kind' is null then 'kind_unknown' when length(x->>'dname') > 200 then 'too_long' else 'in' end
+    when x->>'bucket' = '${OLD_MAT_BUCKET}' then case when not (x->>'pdf')::boolean then 'not_pdf' when x->>'kind' is null then 'kind_unknown' when length(x->>'dname') > 200 then 'too_long' when ${PURGED(`'${REF.mat}' || (x->>'id')`)} then 'purged' else 'in' end
     else 'ref' end as oc
 from ${ROWS_ANY(["set", "obj"])} r`;
 
@@ -489,7 +490,7 @@ insert into admission.record_files (student_id, stage, storage_bucket, storage_p
     coalesce(regexp_replace(s.x->>'rpath', '^.*/', ''), ''), (s.x->>'rsize')::bigint, p.x->>'content', case when p.x->>'content' is not null then now() end,
     '${REF.rec}' || s.okey, '${BY}', coalesce((s.x->>'rat')::timestamptz, now())
   from _st s left join ${INROWS("parsed")} p on p.okey = s.okey
-  where s.act in ${IN_ACTS} and (s.x->>'rpath' is not null or p.x->>'content' is not null)
+  where s.act in ${IN_ACTS} and (s.x->>'rpath' is not null or p.x->>'content' is not null) and not ${PURGED(`'${REF.rec}' || s.okey`)}
   order by (s.x->>'rat')::timestamptz, s.okey collate "C" on conflict (legacy_key) do nothing;
 insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, missing_terms, extracted_json, report_md, legacy_key, created_by, created_at)
   select ${SID("r.okey")}, (select f.id from admission.record_files f where f.legacy_key = '${REF.rec}' || r.okey), 'sci', 'ALL',
@@ -616,6 +617,7 @@ select jsonb_build_object(
     'bad_shape', (select count(*) from st where act in ${IN_ACTS} and x->>'link' <> '' and not (x->>'link_ok')::boolean),
     'empty', (select count(*) from st where act in ${IN_ACTS} and x->>'link' = '')),
   'record_pdf', jsonb_build_object('linked', (select count(*) from st where act in ${IN_ACTS} and x->>'rpath' is not null),
+    'purged', (select count(*) from st where act in ${IN_ACTS} and ${PURGED(`'${REF.rec}' || okey`)}),
     'not_in_old_store', (select count(*) from st where act in ${IN_ACTS} and x->>'rpath' is not null and not (x->>'robj')::boolean),
     'link_elsewhere', (select count(*) from st where act in ${IN_ACTS} and coalesce(x->>'rlink', '') <> '' and x->>'rpath' is null),
     'bytes', (select coalesce(sum((x->>'rsize')::bigint), 0) from st where act in ${IN_ACTS})),

@@ -5,6 +5,7 @@
 //   중간 실패면 전부 안 들어감 · 실서버로 보이면 확인 글자 없이는 넣지 않음 · 저장소 파일 옮기기(목록·크기·지문 대조) · 올린 파일 되돌리기(쓰는 것·다시 올릴 수 없는 것은 남김)
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
+import { dropPrints, dropPurgeLogs, loadAsIs, purgeLike, rowsOf } from "./purge_kit.ts";
 import postgres from "postgres";
 import { assertLiveOk, extract, load, looksLive, preview, undo, yearsOpt } from "../../tools/migrate/run.ts";
 import { loadOver } from "./conflict_kit.ts";
@@ -432,6 +433,30 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
     throws(() => yearsOpt({ years: { [O.new1]: "2028" } }), /정수/);
     throws(() => yearsOpt({ years: { "가상 이름": 2028 } }), /옛 학생 번호/);
     throws(() => yearsOpt([2028]), /모양/);
+  });
+
+  await t.step("W-HUB 에서 완전히 삭제한 것: 지문 없는 줄도 다시 들어오지 않음 · 기록이 없으면 들어옴(재현) · 미리 보기 건수 · PDF 짝에서 빠짐 · 대조 차이 0", async () => {
+    const d = await extract(job, URL), go = () => loadAsIs(job, URL, d, { apply: true, runBy: "test", opts });
+    await go();
+    const keys = [REF.file + F.textOnly, REF.file + F.b, REF.xfile + X.a], prints = ["file:" + F.textOnly, "file:" + F.b, "xfile:" + X.a];
+    eq(Object.keys(await rowsOf(sql, keys)).sort(), keys.slice().sort(), "시작: 세 줄 모두 있음");
+    const diffs0 = (await compareRecord(sql, d, YEARS)).diffs;
+    // 재현: 지문도 삭제 기록도 없으면 없앤 줄이 '넣음'으로 되살아남
+    await purgeLike(sql, [keys[0]], false); await dropPrints(sql, "record", prints);
+    eq((await preview(job, URL, d, opts) as J).catchup.by_type.file.add, 1);
+    await go();
+    eq(Object.keys(await rowsOf(sql, [keys[0]])).length, 1, "기록이 없으면 다시 들어옴");
+    // 삭제 기록이 있으면: 줄이 없는 것 · '원본 삭제됨'으로 남은 것 모두 그대로
+    await purgeLike(sql, keys, true); await dropPrints(sql, "record", prints);
+    const was = await rowsOf(sql, keys);
+    eq([was[keys[0]], was[keys[1]], was[keys[2]][0], was[keys[2]][1]?.startsWith("purged/")], [undefined, ["archived", null], "archived", true]);
+    const p = await preview(job, URL, d, opts) as J;
+    eq([p.purged, p.files.add, p.exemplar_files.add, p.catchup.by_type.file.gone_whub, p.catchup.by_type.xfile.gone_whub], [{ files: 2, exemplar_files: 1 }, 0, 0, 2, 1]);
+    await go();
+    eq(await rowsOf(sql, keys), was, "넣기를 다시 돌려도 그대로");
+    ok(!(await pairsOf(sql, d)).some((x) => [F.textOnly, F.b, X.a].includes(x.old_id)), "PDF 를 다시 올리지 않음");
+    eq((await compareRecord(sql, d, YEARS)).diffs, diffs0, "전수 대조가 '없음'으로 세지 않음");
+    await dropPurgeLogs(sql);
   });
 
   await sql.unsafe(`drop table if exists public.students, public.record_files, public.analyses, public.exemplar_files, public.exemplars, public.prompt_templates, public.app_settings`);

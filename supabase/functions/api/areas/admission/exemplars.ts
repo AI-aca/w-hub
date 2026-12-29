@@ -9,7 +9,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import { sameVer } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, str, strIn } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { admWideOnly, AREA, centerIds, onlyWeizAdm, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { exAutoSync } from "../../lib/admission_exauto.ts";
@@ -32,12 +32,13 @@ const outcomeIn = (v: unknown): string => {
   if (!OUTCOMES.includes(o)) fail("합격 구분을 고르세요.");
   return o;
 };
-/** 합격자 이름(보관 이름): 파일 이름에 못 쓰는 글자 빼고 1~200자 */
-const personIn = (v: unknown): string => {
-  const p = exNorm(v).replace(/[\\/:*?"<>|]/g, "").slice(0, 200);
+/** 합격자 이름(보관 이름): 파일 이름에 못 쓰는 글자 빼고 1~200자. 넘으면 자르지 않고 거절(틀96). old = 지금 저장된 이름(그대로면 받음) */
+const personIn = (v: unknown, old?: string): string => {
+  const p = exNorm(strIn(v, 200, "합격자 이름은", old)).replace(/[\\/:*?"<>|]/g, "");
   if (!p) fail("합격자 이름을 넣으세요.");
   return p;
 };
+const schoolIn = (v: unknown, old?: string): string => schShort(strIn(v, 40, "학교 이름은", old));
 const pathFor = () => `${Date.now()}_${Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, "0")).join("")}.pdf`;
 const PATH_RE = /^\d{10,16}_[0-9a-f]{12}\.pdf$/;
 type AddPrep = { path: string; outcome: string; person: string; school: string; again?: { file_id: number; job_id: string | null } };
@@ -91,7 +92,7 @@ export default [
     run: async ({ tx, ws, body: b, access }): Promise<AddPrep> => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       admWideOnly(access!, "합격 사례");
-      const path = str(b.path, 300), outcome = outcomeIn(b.outcome), person = personIn(b.person), school = schShort(b.school);
+      const path = str(b.path, 300), outcome = outcomeIn(b.outcome), person = personIn(b.person), school = schoolIn(b.school);
       if (!safePath(path) || !PATH_RE.test(path)) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
       const [had] = await tx`select id::int as id from admission.exemplar_files where storage_bucket = ${EXEMPLAR_BUCKET.id} and storage_path = ${path}`;
       if (had) {
@@ -163,7 +164,7 @@ export default [
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
       admWideOnly(access!, "합격 사례");
       const f = await fileOf(tx, ws, b.file_id);
-      const person = personIn(b.person), school = schShort(b.school), outcome = outcomeIn(b.outcome);
+      const person = personIn(b.person, f.display_name), school = schoolIn(b.school, f.school_name), outcome = outcomeIn(b.outcome);
       await tx`update admission.exemplar_files set display_name = ${person}, school_name = ${school}, outcome = ${outcome} where id = ${f.id}`;
       if (outcome !== f.outcome) await tx`update admission.exemplars set outcome = ${outcome}, updated_at = now() where file_id = ${f.id}`;
       await log(tx, me.email, "합격 사례 파일 고치기", { file_id: f.id, outcome }, ws, AREA);

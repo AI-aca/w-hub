@@ -20,6 +20,7 @@ import { deriveYsie } from "./ysie_derive.ts";
 import { BY, extract, L_AI, L_ANN, L_BASIS, L_CIQ, L_FB, L_FLAG, L_IVN, L_MID, L_MIS, L_PARSED, L_PS, LIVE_OK, PROMPT_MAP, REF, SMS_KEY_B, SRC, WS_B } from "./ysie_src.ts";
 import { CENTER_PLAN, CENTER_REPORT, CENTER_UNDO, CENTER_UNDO_REPORT } from "./ysie_center.ts";
 import { CU, CU_KEY, IN_ACTS, LK, MATCH, PF_FIELDS, PV, RES, RES_FREE, ROWS_ANY, TS_SQL } from "./ysie_parts.ts";
+import { PURGED } from "../purged.ts";
 import { CU_X, CUR_X, FLAG_JOIN, J_CIQ, J_MID, J_MIS, OLD_GONE_X, UNDO_X, UNDO_X_REPORT } from "./ysie_extra.ts";
 import { INROWS, load, TID } from "./ysie_load.ts";
 
@@ -117,6 +118,7 @@ select jsonb_build_object(
     'bad_shape', (select count(*) from st where act in ${IN_ACTS} and x->>'link' <> '' and not (x->>'link_ok')::boolean),
     'empty', (select count(*) from st where act in ${IN_ACTS} and x->>'link' = '')),
   'record_pdf', jsonb_build_object('linked', (select count(*) from st where act in ${IN_ACTS} and x->>'rpath' is not null),
+    'purged', (select count(*) from st where act in ${IN_ACTS} and ${PURGED(`'${REF.rec}' || okey`)}),
     'not_in_old_store', (select count(*) from st where act in ${IN_ACTS} and x->>'rpath' is not null and not (x->>'robj')::boolean),
     'bytes', (select coalesce(sum((x->>'rsize')::bigint), 0) from st where act in ${IN_ACTS})),
   'materials', (select jsonb_build_object('in', count(*), 'bytes', coalesce(sum((q.x->>'size')::bigint), 0), 'no_school', count(*) filter (where q.x->>'school' = ''),
