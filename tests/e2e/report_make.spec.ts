@@ -171,7 +171,10 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   // [삭제한 리포트](관리 권한)에서 되살리면 목록에 돌아오고, 다시 삭제한 뒤 정말 삭제하면 글은 바뀐 내역에만 남음
   const bin = page.getByRole("dialog", { name: "삭제한 리포트" }), openBin = () => page.getByRole("button", { name: "삭제한 리포트", exact: true }).click();
   await openBin();
-  await expect(bin.getByRole("table", { name: "삭제한 리포트 목록" }).locator("tbody tr")).toHaveCount(1, LOAD);
+  const binned = bin.getByRole("table", { name: "삭제한 리포트 목록" });
+  await expect(binned.locator("tbody tr")).toHaveCount(1, LOAD);
+  expect(await binned.locator("td").evaluateAll((tds) => tds.map((td) => td.querySelectorAll("button").length).filter((n) => n > 1)), "단추마다 칸 하나").toEqual([]);
+  expect(await binned.evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth), "창 안에서 옆으로 밀리지 않음").toBeLessThanOrEqual(1);
   await shot(page, "10_삭제한_리포트");
   await bin.getByRole("button", { name: "봄 리포트 되살리기" }).click();
   await expect(bin.getByTestId("rp-trash-none")).toBeVisible(LOAD);
