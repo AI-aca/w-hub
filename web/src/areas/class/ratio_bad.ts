@@ -9,10 +9,10 @@ export const RATIO_BAD = "비율 오류";
 export interface OddRound { name: string; full: number }
 export function oddBanner(xs: OddRound[] | undefined): TemplateResult | typeof nothing {
   if (!xs?.length) return nothing;
-  return html`<div class="callout al-in" role="status" data-testid="full-odd" style="margin-bottom:12px"><b>환산 만점이 ${FULL}점이 아닌 ${EV}</b> — ${xs.map((x) => `${x.name} ${x.full}점`).join(", ")}. 나머지 회는 ${FULL}점입니다. [모의고사 설정]에서 그 시험의 배점과 수학 · 과학 환산 비율이 맞는지 확인하세요. 커트라인을 이미 넣은 시험은 비율을 고치면 환산 점수만 바뀌어 커트라인과 눈금이 어긋날 수 있습니다.</div>`;
+  return html`<div class="callout al-in" role="status" data-testid="full-odd" style="margin-bottom:12px"><b>환산 만점이 ${FULL}점이 아닌 ${EV}</b> ${xs.map((x) => `${x.name} ${x.full}점`).join(", ")}. 나머지 회는 ${FULL}점입니다. [모의고사 설정]에서 그 시험의 배점과 수학 · 과학 환산 비율이 맞는지 확인하세요. 커트라인을 이미 넣은 시험은 비율을 고치면 환산 점수만 바뀌어 커트라인과 눈금이 어긋날 수 있습니다.</div>`;
 }
 export interface BadRound { name: string; bad: string[] }
 export function ratioBanner(xs: BadRound[] | undefined): TemplateResult | typeof nothing {
   if (!xs?.length) return nothing;
-  return html`<div class="callout al-in" role="alert" data-testid="ratio-bad" style="margin-bottom:12px"><b>${RATIO_BAD}</b> — ${EV} ${xs.map((x) => `${x.name}(${x.bad.join(" · ")})`).join(", ")}의 환산 비율이 잘못돼 있어 그 회의 환산 점수 · 석차를 내지 않고 환산 평균과 지원 판단에서 뺐습니다(미응시가 아닙니다). [모의고사 설정]에서 1.2 나 2/3 처럼 0 보다 큰 수로 고치면 들어갑니다.</div>`;
+  return html`<div class="callout al-in" role="alert" data-testid="ratio-bad" style="margin-bottom:12px"><b>${RATIO_BAD}</b> ${EV} ${xs.map((x) => `${x.name}(${x.bad.join(" · ")})`).join(", ")}의 환산 비율이 잘못돼 있어 그 회의 환산 점수 · 석차를 내지 않고 환산 평균과 지원 판단에서 뺐습니다(미응시가 아닙니다). [모의고사 설정]에서 1.2 나 2/3 처럼 0 보다 큰 수로 고치면 들어갑니다.</div>`;
 }
