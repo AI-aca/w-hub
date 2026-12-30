@@ -157,7 +157,7 @@ test("시간표: 요일별 시간표 줄 삭제 물음에 없어지는 반 칸 �
   const cells = async () => ((await call(request, "classTerm", { term_id: S.term })).slots as J[]).find((x) => x.start_t === "10:00")!.cells.length;
   const p = await secondWindow(browser, TEACHER, url("summary")), n = countSent(p, "slotCellSave");
   const question = async (q: Page, at: string, title: string) => {
-    await q.getByRole("button", { name: new RegExp(`${at}.* (시간대|회차) 고치기$`) }).click(long);
+    await q.getByRole("button", { name: new RegExp(`${at}.* 시간 고치기$`) }).click(long);
     await q.getByRole("dialog", { name: /고치기$/ }).getByRole("button", { name: "삭제", exact: true }).click(long);
     return q.getByRole("dialog", { name: title });
   };
