@@ -33,7 +33,7 @@ import { carriedTable } from "./carried";
 import { mockHow, mockSkipTable } from "./mockskip";
 import { EV } from "../../shared/core/class_words";
 import { MOCK_MEAN, mockMeanOf } from "../../shared/core/mock_mean";
-import { careCount, careHref, careWhy, evalTabs } from "./care";
+import { careCount, careHref, careWhy, evalTabs, type Why } from "./care";
 import { SEL_FIT } from "./syllabus";
 import { cameBack, newSeen } from "../../shell/fresh";
 
@@ -169,16 +169,20 @@ function sorted(d: EvResp, cols: Col[]): EvRow[] {
     return D.desc ? -c : c;
   });
 }
-/** 관리 대상인 까닭(학생 번호 → 글): 표 위 한 줄의 건수와 같은 자료. 그 자료가 오기 전에는 이 표의 총점으로 고른 아래 5명만 */
-const whyOf = (app: App, cls: number, list: EvRow[]): Map<string, string> => careWhy(app, cls) ?? new Map(focusPick(list).map((r) => [r.student_id, LOW5]));
+/** 관리 대상인 까닭(학생마다): 표 위 한 줄의 건수와 같은 자료. 그 자료가 오기 전에는 이 표의 총점으로 고른 아래 5명만 알고, 경보는 '확인 전' */
+function whyOf(app: App, cls: number, list: EvRow[]): (sid: string) => Why {
+  const by = careWhy(app, cls), low = by ? null : new Set(focusPick(list).map((r) => r.student_id));
+  return (sid) => by ? by.get(sid) ?? { low: "", alert: 0 } : { low: low!.has(sid) ? LOW5 : "", alert: null };
+}
+const alertText = (w: Why): string => w.alert == null ? "확인 전" : w.alert ? `${w.alert}건` : "";
 /** 엑셀: 시트 하나(머리 한 줄 + 학생 줄). 1지망 판단은 학교 · 판단 · 안전선과의 차이 세 칸으로 나눔 */
 function exportDash(app: App, d: EvResp, cname: string): void {
   const cols = colsOf(d).filter((c) => c.k !== "h1"), why = whyOf(app, EVC.cls, d.rows.filter((r) => r.final != null && !noRec(r)));
   const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : c.k === "final" && noRec(r) ? "기록 없음" : v ?? ""; }),
-    r.hope1 || "", r.h1?.pv ?? "", numFmt(r.h1?.m ?? null, "0.0"), why.get(r.student_id) ?? ""]);
+    r.hope1 || "", r.h1?.pv ?? "", numFmt(r.h1?.m ?? null, "0.0"), why(r.student_id).low, alertText(why(r.student_id))]);
   // 파일 이름 날짜 = 실전특강 화면의 오늘(class/state today — PR 316 에서 한국 날짜 kstDay 로 바뀜)
   downloadXlsx(`실전특강_평가_${cname.replace(/[\\/:*?"<>|]/g, " ").trim()}_${today().replace(/-/g, "")}.xlsx`,
-    [{ name: cname.slice(0, 30) || "반 명단", head: 1, rows: [[...cols.map((c) => c.l), "1지망", "1지망 판단", "합격선과 차이", "관리 대상"], ...rows] }]);
+    [{ name: cname.slice(0, 30) || "반 명단", head: 1, rows: [[...cols.map((c) => c.l), "1지망", "1지망 판단", "합격선과 차이", "관리 대상", "경보"], ...rows] }]);
   toast("이 반 평가 명단을 엑셀로 내려받습니다.", "ok");
 }
 
@@ -187,6 +191,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   const cw = d.cat_weights ?? {};
   if (!list.length) return html`<div class="card"><div class="empty">${d.rows.length ? html`${cname}에 아직 입력된 성적이 없습니다. ${termGo(app, "week", "주간 기록")}에서 기록하면 여기에 바로 반영됩니다.` : html`${cname}에 배정된 수강생이 없습니다. ${termGo(app, "roster", "학생·반편성")}에서 넣습니다.`}</div></div>`;
   const why = whyOf(app, Number(cls), list);
+  const careTo = (r: EvRow, text: string, what: string) => text ? html`<a class="lnk" href=${careHref(app, "class", cls, "all", null, r.student_id)} aria-label=${`${r.name} ${what} 관리 대상으로`}>${text}</a>` : "-";
   const cols = colsOf(d);
   const rows = sorted(d, cols);
   const sortBy = (k: string) => { D.desc = D.sort === k ? !D.desc : !["rank", "name", "sch", "ntM", "ntS"].includes(k); D.sort = k; redraw(); };
@@ -216,11 +221,11 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   ${careLine(app, Number(cls))}
   ${d.mock_miss?.length ? html`<div class="callout" role="status" data-testid="mock-miss" style="margin-bottom:var(--sp-3)">${EV}에 같은 이름의 과목 칸이 없어 ${EV} 점수를 빼고 셈한 과목: <b>${d.mock_miss.join(", ")}</b>. 과목 이름을 ${EV} 설정의 영역 이름과 같게 하면 들어갑니다.</div>` : nothing}
   ${phone() ? cards(rows, why, inRow, see) : html`<div class="card" style="margin-bottom:12px"><div class="ch"><b>반별 성적</b><span class="note">과목 점수는 100점 만점 · 출결 · 과제 · 모의고사 합산 · 머리글을 누르면 정렬</span></div>
-    <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "sch" ? html`<th class="c">성적 자세히</th><th class="c" title="총점이 반에서 아래 5명(반이 5명 이하이면 반 평균보다 낮은 학생만)이거나 경보가 있는 학생">관리 대상</th>` : nothing}`)}</tr></thead>
+    <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "sch" ? html`<th class="c">성적 자세히</th><th class="c" title="총점이 반에서 아래 5명(반이 5명 이하이면 반 평균보다 낮은 학생만)">관리 대상</th><th class="c" title="관리 대상 화면에 있는 이 학생의 경보 건수">경보</th>` : nothing}`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class=${r.student_id === pick ? "pick" : ""} data-sid=${r.student_id}>${cols.map((c) => {
       const v = c.v(r);
       if (c.k === "name") return html`<td class="l"><b>${inRow(r)}</b></td>`;
-      if (c.k === "sch") return html`${schoolTd(r.student_id)}<td class="c">${see(r)}</td><td class="c">${why.has(r.student_id) ? html`<a class="lnk" href=${careHref(app, "class", cls, "all", null, r.student_id)} aria-label=${`${r.name} ${why.get(r.student_id)} 관리 대상으로`}>${why.get(r.student_id)}</a>` : "-"}</td>`;
+      if (c.k === "sch") return html`${schoolTd(r.student_id)}<td class="c">${see(r)}</td><td class="c">${careTo(r, why(r.student_id).low, LOW5)}</td><td class="c">${why(r.student_id).alert == null ? html`<span class="note">확인 전</span>` : careTo(r, alertText(why(r.student_id)), `경보 ${why(r.student_id).alert}건`)}</td>`;
       if (c.k === "rank") return html`<td class="num">${v ?? html`<span class="note">-</span>`}</td>`;
       if (c.k === "final" && noRec(r)) return html`<td class="num"><span class="note">기록 없음</span></td>`;
       if (c.k === "h1") return html`<td style="white-space:nowrap">${h1(r)}</td>`;
@@ -311,9 +316,9 @@ function careLine(app: App, cls: number): TemplateResult {
 }
 
 /** 390: 학생 카드(석차 · 이름 · 최종 · 수학 · 과학 · 1지망 판단 · 평가 상세 보기). 나머지는 학생 상세 옆 창 */
-function cards(rows: EvRow[], why: Map<string, string>, link: (r: EvRow) => TemplateResult | string, see: (r: EvRow) => TemplateResult): TemplateResult {
+function cards(rows: EvRow[], why: (sid: string) => Why, link: (r: EvRow) => TemplateResult | string, see: (r: EvRow) => TemplateResult): TemplateResult {
   return html`<div role="list" aria-label="반별 성적">${rows.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} style="margin-bottom:var(--sp-3)">
-    <div class="ch"><b>${noRec(r) ? "" : `${r.rank}위 `}${link(r)}</b>${S.schools[r.student_id] ? html` <span class="note">${S.schools[r.student_id]}</span>` : nothing}${why.has(r.student_id) ? html` <span class="chip warn">${why.get(r.student_id)}</span>` : nothing}<span style="margin-left:auto">${see(r)}</span></div>
+    <div class="ch"><b>${noRec(r) ? "" : `${r.rank}위 `}${link(r)}</b>${S.schools[r.student_id] ? html` <span class="note">${S.schools[r.student_id]}</span>` : nothing}${why(r.student_id).low ? html` <span class="chip warn">${why(r.student_id).low}</span>` : nothing}${why(r.student_id).alert ? html` <span class="chip warn">경보 ${why(r.student_id).alert}건</span>` : nothing}<span style="margin-left:auto">${see(r)}</span></div>
     <div class="cb"><div>${noRec(r) ? html`총점 <span class="note">기록 없음</span>` : html`총점 <b>${f1(r.final)}</b> · 수학 평균 ${f1(r.math)} · 과학 평균 ${f1(r.sci)}`}</div>
       <div class="note">1지망 ${r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> ${r.hope1}${r.h1.m == null ? "" : ` · 합격선 ${sg(r.h1.m)}점`}` : "-"}</div></div></div>`)}</div>`;
 }
