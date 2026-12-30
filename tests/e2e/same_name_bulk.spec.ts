@@ -3,6 +3,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { seedReport } from "./report_seed";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -91,7 +92,8 @@ test("동명이인으로 새로 넣은 두 학생: 주간 기록 · 평가 · �
   await expect(page.getByLabel(`${NAME} (2) 과제`, { exact: true })).toHaveValue("A");
   await see("2_평가", `dash/${cls}`);
   await see("3_합친석차", `rank/${cls}`);
-  await see("4_리포트목록", `report/${cls}`);
+  const no = await seedReport((a, b) => c(page, a, b), term, { rounds: [] });
+  await see("4_리포트목록", `report/${cls}/${no}`);
   await see("5_학생반편성", "roster");
   await expect.soft(page.getByLabel(`${NAME} (1) 반`, { exact: true })).toHaveCount(1);
   // 정렬을 바꿔도 같은 학생이 같은 번호(칸 이름과 줄의 학생이 그대로)

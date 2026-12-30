@@ -635,6 +635,30 @@
    ]
   },
   {
+   "action": "reportSets",
+   "area": "scores_weekly",
+   "does": "만든 리포트 목록과 [리포트 만들기] 창의 고를 거리(과정의 학기 · 주 · 학년도 모의고사 · 반 · 학생 · 처음 값)(0052)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "reportSetSave",
+   "area": "scores_weekly",
+   "does": "리포트 만들기 · 범위 고치기(관리): 이름 · 수업 기록 범위(학기를 넘어도 됨) 또는 모의고사만 · 넣을 모의고사 · 전체/반/학생. 같은 이름과 범위에 같은 학생이 있으면 묻고 합침(0052)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "reportSetDelete",
+   "area": "scores_weekly",
+   "does": "만든 리포트 삭제(관리, 고친 총평 · 실행 계획이 있으면 학생 수를 먼저 물음 · 발송 기록은 남김)(0052)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "reportPlanSave",
    "area": "scores_weekly",
    "does": "리포트 실행 계획 칸 하나 저장(제목 · 학원 · 가정 · 목표, 줄 1~3, from 충돌, 넷 다 비면 줄 지움)(0044)",

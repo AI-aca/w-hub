@@ -17,7 +17,7 @@ const n1 = (v: number | null | undefined) => (v == null ? "-" : String(Math.roun
 function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
   const ev = w.eval;
   const t = c.term_id ? String(c.term_id) : "";
-  const report = (k: number, termId = t) => (termId && c.class_id ? withQ(href(app.ws, "class", termId, "report", String(c.class_id), String(k)), { o: SS.tabs.id }) : ""); // o = 그 학생 리포트를 연 채
+  const report = (k: number, termId = t, cid = c.class_id) => (termId && cid ? withQ(href(app.ws, "class", termId, "report", String(cid), k ? String(k) : "nov"), { o: SS.tabs.id }) : ""); // o = 그 학생 리포트를 연 채
   return html`
     ${ev ? kpiGrid([
       { k: "최종 점수", v: n1(ev.final), s: `수학 ${n1(ev.math)} · 과학 ${n1(ev.sci)} · ${MOCK_MEAN} ${n1(ev.mock_recent)}` },
@@ -30,9 +30,9 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
         ${t ? html`<a class="btn sm" href=${withQ(href(app.ws, "class", t, "care", "class", String(c.class_id ?? "all")), { f: "all", s: SS.tabs.id })}>관리 대상 화면</a>` : nothing}` : nothing}
       ${c.hope1 || c.hope2 ? html`<span class="note">1지망 ${c.hope1 || "-"} · 2지망 ${c.hope2 || "-"}</span>` : nothing}
     </div>
-    ${w.report_ks.length ? html`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px"><span class="note">${c.term} 학생 리포트</span>
-      ${w.report_ks.map((k) => (report(k.k) ? html`<a class="btn sm" href=${report(k.k)}>${k.label}</a>` : html`<span class="chip">${k.label}</span>`))}</div>` : nothing}
-    ${w.reports.length ? html`<div class="note">저장한 총평: ${w.reports.map((r, i) => html`${i ? " · " : ""}${report(r.k, String(r.term_id)) ? html`<a href=${report(r.k, String(r.term_id))}>${r.term} 리포트 ${r.k}차</a>` : `${r.term} 리포트 ${r.k}차`} ${dt(ymd(r.updated_at))}`)}</div>` : nothing}`;
+    ${w.report_ks.length ? html`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px"><span class="note">학생 리포트</span>
+      ${w.report_ks.map((k) => html`<a class="btn sm" href=${report(k.k, String(k.term_id), k.class_id)}>${k.label}</a>`)}</div>` : nothing}
+    ${w.reports.length ? html`<div class="note">저장한 총평: ${w.reports.map((r, i) => html`${i ? " · " : ""}${report(r.k, String(r.term_id)) ? html`<a href=${report(r.k, String(r.term_id))}>${r.term} ${r.name}</a>` : `${r.term} ${r.name}`} ${dt(ymd(r.updated_at))}`)}</div>` : nothing}`;
 }
 
 function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
