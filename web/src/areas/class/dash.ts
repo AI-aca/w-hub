@@ -288,7 +288,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
     </div>
     ${mockSkipTable(app, EVC.cls, d, r)}
     <h4>항목별 점수 <span class="note" style="font-weight:400">100점으로 바꾼 점수 · 태도 점수 = 100 − 태도 지적×${pt.beh} · ${actWord(d)} = ${byCount ? `발표 횟수×${pt.act}, 100까지` : "수업 참여 등급 평균"}</span></h4>
-    <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>과목</th>${items.map(([, l, k]) => html`<th class="num" title=${HOW[k]}>${l}<br><small style="font-size:var(--fs-xs)">(전체의 ${Math.round(Number(W[k] ?? 0) / wsum * 100)}%)</small></th>`)}<th class="num">노트 미흡</th><th class="num">과목 점수</th><th class="num">반 평균 대비</th></tr></thead>
+    <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>과목</th>${items.map(([, l, k]) => html`<th class="num" title=${HOW[k]}>${l}<br><small style="font-size:var(--fs-xs);white-space:normal">(전체의 ${Math.round(Number(W[k] ?? 0) / wsum * 100)}%)</small></th>`)}<th class="num">노트 미흡</th><th class="num">과목 점수</th><th class="num">반 평균 대비</th></tr></thead>
       <tbody>${subs.map((s) => { const c = r.comp[s.id], a = st.sub[s.id]; return html`<tr><td class="l">${s.name}</td>
         ${items.map(([f]) => { const v = c[f] as number | null; return html`<td class="num" style=${v != null && v < 60 ? "color:var(--bad)" : ""}>${f1(v)}</td>`; })}
         <td class="num">${c.nt ? html`<b style="color:var(--warn)">${c.nt}회 (−${f1(c.ded)})</b>` : "0"}</td><td class="num"><b>${f1(c.total)}</b></td><td class="num">${a != null ? sg(c.total - a) : ""}</td></tr>`; })}</tbody></table></div>

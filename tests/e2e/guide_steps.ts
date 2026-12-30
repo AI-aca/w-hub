@@ -782,7 +782,7 @@ export const TASKS: Task[] = [
     },
     "c-rep-5": async (p) => {
       await click(p, p.locator(".main tbody input[type=checkbox]").first());
-      await point(p, p.getByRole("button", { name: ui("c-rep-5", 0) })); await point(p, p.getByRole("button", { name: ui("c-rep-5", 1), exact: true }));
+      await point(p, p.getByRole("button", { name: ui("c-rep-5", 0) })); await point(p, p.getByRole("button", { name: ui("c-rep-5", 1) }));
     },
   } },
   { id: "c-focus", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {

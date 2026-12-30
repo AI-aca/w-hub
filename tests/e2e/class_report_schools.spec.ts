@@ -67,7 +67,7 @@ test("안전선과의 차이가 0.0 으로 보일 때: 같음 0.0 · 모자람 '
     cutoffs: [line("서울, 경기, KSA", 146), line("인천, 대구, 대전", 146.03), line("광주", 145.97), line(SJ, 146.2)] });
   const rep = await seedReport(call, S.term, { name: "차이", rounds: [no!] });
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls}/${rep}`, 60_000);
-  await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: kid(0), exact: true }).click();
+  await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: `${kid(0)} 리포트 보기`, exact: true }).click();
   const p2 = page.getByRole("dialog", { name: "학생 리포트" }).locator(".rp-page").nth(1), tb = p2.locator("table", { hasText: "안전선 평균" });
   await tb.locator("tbody tr").first().scrollIntoViewIfNeeded();
   await shot(page, "안전선_차이_네_경우");
