@@ -5,7 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
-import { fmax, parseRatio } from "../../shared/core/mock_calc";
+import { badRatios, fmax, parseRatio } from "../../shared/core/mock_calc";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { gridMove } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
@@ -35,7 +35,7 @@ const tdCls = (kind: Kind, row: number, field: string) => `inp${SSAVING.has(sKey
 function basic(app: App, s: Sheet): TemplateResult {
   const e = s.exam, f = (field: string, type = "text") => html`<label>${labelOfCell("exam", field)}${cell(app, "exam", e.id, field, labelOfCell("exam", field), { type })}${SK.why(sKey("exam", e.id, field))}</label>`;
   const mt = s.items.math.reduce((a, x) => a + (Number(x.max) || 0), 0), st = s.items.sci.reduce((a, x) => a + (Number(x.max) || 0), 0);
-  const km = parseRatio(e.conv.math), ks = parseRatio(e.conv.sci), mk = sKey("exam", e.id, "memo"), was = SK.raw(mk, e.memo ?? ""), memo = SD.value(mk, was);
+  const ok = !badRatios(e.conv).length, km = ok ? parseRatio(e.conv.math) : NaN, ks = ok ? parseRatio(e.conv.sci) : NaN, mk = sKey("exam", e.id, "memo"), was = SK.raw(mk, e.memo ?? ""), memo = SD.value(mk, was);
   return html`<div class="mk-cols">
     <div class="card"><div class="ch"><h3>기본 정보</h3></div><div class="cb frm">
       ${f("school_year", "number")}${f("round", "number")}${f("title")}${f("date", "date")}${f("conv.math")}${f("conv.sci")}

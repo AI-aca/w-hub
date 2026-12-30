@@ -71,12 +71,23 @@ function avgWant(ex: any, k: any) {
   return (i: number) => O.avgList(min, k, i).map((a: W.AvgLine) => ({ ...a, N: n(a.key) }));
 }
 
-let compared = 0, dropped = 0;
+/** 일부러 다름(총괄 결정 12-30): 환산 비율이 잘못된 시험은 환산 값을 비운다(원본은 0 이나 음수를 곱한 점수). 원점수 쪽 값은 원본과 같아야 한다 */
+function blankSame(got: W.Calc, want: W.Calc, at: string): void {
+  const raw = (k: W.Calc) => [k.rows.map((x) => [x.name, x.m, x.s, x.mt, x.st, x.tot]), Object.entries(k.cols).filter(([c]) => c !== "conv"), [k.max.m, k.max.s, k.max.mt, k.max.st, k.max.tot], [k.A.m, k.A.s, k.A.mt, k.A.st, k.A.tot], k.itemAvg, k.N, k.km, k.ks];
+  deepStrictEqual(raw(got), raw(want), `${at} 원점수 쪽 다름`);
+  deepStrictEqual([got.rows.every((x) => x.conv === null && x.cm === null && x.cs === null), got.cols.conv.n, W.f1(got.A.ct), W.fmax(got.max.ct)], [true, 0, "-", "-"], `${at} 환산이 비지 않음`);
+}
+
+let compared = 0, dropped = 0, blanked = 0;
 for (const seed of SEEDS) {
   Deno.test(`원본 calc·cutPct·학년 석차·avgList·표시와 차이 0 (씨앗 ${seed}, ${CASES}건)`, () => {
     const r = rng(seed);
     for (let n = 0; n < CASES; n++) {
       const ex = makeExam(r);
+      if (W.badRatios(ex.config.conv).length) { // 비운 것을 본 뒤, 비율만 맞는 값으로 바꿔 나머지 대조를 그대로 이어 간다
+        blankSame(W.calc(structuredClone(ex) as W.MockExam), O.calc(structuredClone(ex)), `씨앗 ${seed} ${n}번째 자료`);
+        ex.config.conv = { math: "1.2", sci: "2/3" }; blanked++;
+      }
       const want = O.calc(structuredClone(ex)), got = W.calc(structuredClone(ex) as W.MockExam);
       deepStrictEqual(got, want, `씨앗 ${seed} ${n}번째 자료 calc 다름`);
       for (const key of Object.keys(want.cols)) {
@@ -105,8 +116,9 @@ for (const seed of SEEDS) {
 }
 
 Deno.test("대조 건수 기록", () => {
-  console.log(`[계산 대조] 씨앗 ${SEEDS.join(",")} · 자료 ${compared}건 · 차이 0 · 점수 없는 줄 때문에 원본과 달리 빠진 학년 ${dropped}개`);
+  console.log(`[계산 대조] 씨앗 ${SEEDS.join(",")} · 자료 ${compared}건 · 차이 0 · 점수 없는 줄 때문에 원본과 달리 빠진 학년 ${dropped}개 · 비율이 잘못돼 환산을 비운 자료 ${blanked}건`);
   strictEqual(compared, SEEDS.length * CASES);
+  strictEqual(blanked > 0, true, "잘못된 비율 자료도 섞여 있어야 함");
 });
 
 Deno.test("점수 칸 검사: 빈칸·0·소수·음수·숫자 아님·만점 초과(만점 그대로는 통과)", () => {
@@ -174,4 +186,21 @@ Deno.test("종합성적 손셈: 환산 · 합계 · 석차 · 백분위 · 평�
   const none = W.calc(ex([], "1.2", "2/3")), one = W.calc(ex([["가", 40, 30]], "1.2", "2/3"));
   deepStrictEqual([none.N, W.f1(none.A.ct)], [0, "-"]);
   deepStrictEqual(see(one, "conv"), [["68.0", 1, "100.0%"]]);
+});
+
+// 환산 비율이 잘못 저장된 시험("0" · 글 · "1/0"): 0 을 곱한 틀린 환산 점수 · 석차를 내지 않고 비운다(화면 · 엑셀은 '비율 오류', 총괄 결정 12-30). 원점수 쪽은 그대로
+Deno.test("잘못된 환산 비율: 한쪽만 잘못돼도 환산 점수 · 석차 · 만점 · 평균이 비고 총점 석차는 그대로", () => {
+  const ex = (math: string, sci: string): W.MockExam => ({
+    config: { math: { areas: ["대수"], items: [{ no: "1", area: "대수", max: 50 }] }, sci: { areas: ["물리"], items: [{ no: "1", area: "물리", max: 60 }] }, conv: { math, sci }, cutoffs: [{ name: "가상", math: 30, sci: 20 }] },
+    students: ([["가", 40, 30], ["나", null, 45], ["다", 45, null]] as [string, number | null, number | null][]).map(([name, m, s]) => ({ name, center: "센터 1", grade: "중2", m: [m], s: [s] })),
+  });
+  const good = W.calc(ex("1.2", "2/3"));
+  for (const [m, s, why] of [["0", "2/3", ['수학 "0"']], ["1.2", "가상글", ['과학 "가상글"']], ["1/0", "2/3", ['수학 "1/0"']], ["-1", "", ['수학 "-1"', '과학 ""']]] as [string, string, string[]][]) {
+    const k = W.calc(ex(m, s));
+    deepStrictEqual([k.cols.conv.v, k.cols.conv.rk, k.cols.conv.pct, k.cols.conv.n], [[null, null, null], [null, null, null], [null, null, null], 0], `${m} · ${s}`);
+    deepStrictEqual([W.fmax(k.max.ct), W.f1(k.A.ct), k.cuts[0].pt], ["-", "-", null], `${m} · ${s} 만점 · 평균 · 커트라인`);
+    deepStrictEqual([k.cols.tot.rk, k.cols.mt.rk], [good.cols.tot.rk, good.cols.mt.rk], "원점수 석차는 그대로");
+    deepStrictEqual(W.badRatios({ math: m, sci: s }), why);
+  }
+  deepStrictEqual(W.badRatios({}), [], "적지 않은 비율은 처음 값(1.2 · 2/3)");
 });

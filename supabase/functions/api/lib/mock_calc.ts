@@ -54,10 +54,15 @@ export interface Calc {
   mA: string[]; sA: string[]; N: number; itemAvg: { m: Num[]; s: Num[] }; stu: MockStu[];
 }
 
-/** 종합 계산(C-01~C-12, C-14). 원본 calc 와 같은 결과(차이 0). */
+/** 잘못 저장된 환산 비율 글(예: '수학 "1/0"'). 없으면 빈 목록 */
+export const badRatios = (conv: { math?: unknown; sci?: unknown } | null | undefined): string[] =>
+  ([["수학", conv?.math ?? "1.2"], ["과학", conv?.sci ?? "2/3"]] as [string, unknown][]).filter(([, v]) => !ratioOk(v)).map(([n, v]) => `${n} "${String(v)}"`);
+
+/** 종합 계산(C-01~C-12, C-14). 원본 calc 와 같은 결과(차이 0). 일부러 다름: 환산 비율이 하나라도 잘못되면(0 · 글 · 1/0) 환산 값을 내지 않고 비운다(원본은 0 을 곱한 점수 — 총괄 결정 12-30) */
 export function calc(ex: MockExam): Calc {
   const c = ex.config, st = ex.students.filter((s) => s.name);
-  const km = parseRatio(c.conv?.math ?? "1.2"), ks = parseRatio(c.conv?.sci ?? "2/3");
+  const raw = { km: parseRatio(c.conv?.math ?? "1.2"), ks: parseRatio(c.conv?.sci ?? "2/3") }, bad = badRatios(c.conv).length > 0;
+  const km = bad ? NaN : raw.km, ks = bad ? NaN : raw.ks; // NaN = 빈 값(표시 · 석차 · 평균이 모두 뺌)
   const mA = c.math.areas, sA = c.sci.areas;
   const areaIdx = (items: MockItem[], area: string) => items.map((it, i) => (it.area === area ? i : -1)).filter((i) => i >= 0);
   const mIdx = mA.map((a) => areaIdx(c.math.items, a)), sIdx = sA.map((a) => areaIdx(c.sci.items, a));
@@ -70,8 +75,8 @@ export function calc(ex: MockExam): Calc {
   const rows: Row[] = st.map((s) => {
     const m = mIdx.map((ix) => areaScore(s.m, ix)), sc = sIdx.map((ix) => areaScore(s.s, ix));
     const mt = sumOrDash(m), stt = sumOrDash(sc), tot = sumOrDash([mt, stt]);
-    const conv = tot === null ? null : (isNum(mt) ? mt * km : 0) + (isNum(stt) ? stt * ks : 0);
-    return { name: s.name, center: s.center, grade: s.grade || "", m, s: sc, mt, st: stt, tot, conv, cm: isNum(mt) ? mt * km : null, cs: isNum(stt) ? stt * ks : null };
+    const conv = tot === null || bad ? null : (isNum(mt) ? mt * km : 0) + (isNum(stt) ? stt * ks : 0);
+    return { name: s.name, center: s.center, grade: s.grade || "", m, s: sc, mt, st: stt, tot, conv, cm: isNum(mt) && !bad ? mt * km : null, cs: isNum(stt) && !bad ? stt * ks : null };
   });
   // 순위·백분위 (백분위 = 석차 / 응시자 수)
   const cols: Record<string, Col> = {};
@@ -98,14 +103,14 @@ export function calc(ex: MockExam): Calc {
   });
   // 커트라인 백분위 (C-12)
   const cuts: CutRes[] = (c.cutoffs || []).map((x) => {
-    const pm = isNum(x.math) ? cutPct(cols.mt.v, x.math / km) : null;
-    const ps = isNum(x.sci) ? cutPct(cols.st.v, x.sci / ks) : null;
+    const pm = isNum(x.math) && !bad ? cutPct(cols.mt.v, x.math / km) : null;
+    const ps = isNum(x.sci) && !bad ? cutPct(cols.st.v, x.sci / ks) : null;
     const t = (isNum(x.math) || isNum(x.sci)) ? (x.math || 0) + (x.sci || 0) : null;
     const pt = t != null ? cutPct(cols.conv.v, t) : null;
     return { name: x.name, math: x.math, sci: x.sci, tot: t, pm, ps, pt };
   });
   const itemAvg = { m: c.math.items.map((_, i) => avg(st.map((s) => s.m[i]))), s: c.sci.items.map((_, i) => avg(st.map((s) => s.s[i]))) };
-  return { rows, cols, A, max, bands, cuts, km, ks, mA, sA, N: rows.length, itemAvg, stu: st };
+  return { rows, cols, A, max, bands, cuts, ...raw, mA, sA, N: rows.length, itemAvg, stu: st };
 }
 
 /** 화면에 적는 '인원' = 점수가 하나라도 있는 학생 수(총괄 결정 12-25 — 백분위의 분모 · 학생 화면과 같은 수). 원본은 응시 줄 수(N)를 적는다 — 일부러 다름(51번 16-4) */

@@ -20,7 +20,8 @@ import { href } from "../../shared/core/route";
 interface HStaff { id: string; name: string; title: string; active: boolean; tt: string[] }
 interface HExam { id: number; school_year: number; round: number; title: string; date: string | null }
 interface HScore { student_id: string; a: number; b: number; sum: number; rk: number }
-interface HPair { a: HExam; b: HExam; max: number; rows: HScore[] }
+/** bad = 합계를 셀 수 없는 까닭(환산 비율이 잘못된 시험) */
+interface HPair { a: HExam; b: HExam; max: number; bad?: string; rows: HScore[] }
 interface HList { staff: HStaff[]; rotate_why: string; mock: { exams: HExam[]; pair: HPair | null } | null }
 interface RotRow { student_id: string; staff_id: string; order: number; before: string | null; a?: number; b?: number; sum?: number }
 interface RotResp { rows: RotRow[]; changed: number; overwrite: number; a: HExam; b: HExam }
@@ -76,17 +77,17 @@ export function homeroomMain(app: App): TemplateResult {
   const why = d?.rotate_why ?? "";
   const ed = can(app, "class", "editor");
   // 모의고사 시험이 둘 없으면 단추를 잠근 채 보이고 까닭을 단추 아래 한 줄로(실전특강 걷기 12-22 총괄 결정 — 전에는 단추가 아예 안 보여 새 과정에서 찾지 못함)
-  const noPair = !!(ed && d && !why && mock && !pair);
+  const noPair = !!(ed && d && !why && mock && !pair), off = noPair ? NO_PAIR : pair?.bad ?? "";
   const hd = head({ cond, title: "학생·반편성",
-    primary: ed && d && !why && pair ? html`<button class="btn pri" @click=${() => rotateDialog(app, d, pair)}>담임 차례로 나눠 주기</button>`
-      : noPair ? html`<button class="btn pri" disabled aria-describedby="hr-rotate-why" title=${NO_PAIR}>담임 차례로 나눠 주기</button>` : undefined });
+    primary: ed && d && !why && pair && !off ? html`<button class="btn pri" @click=${() => rotateDialog(app, d, pair)}>담임 차례로 나눠 주기</button>`
+      : ed && d && !why && off ? html`<button class="btn pri" disabled aria-describedby="hr-rotate-why" title=${off}>담임 차례로 나눠 주기</button>` : undefined });
   if (H.err) return html`${hd}<div class="content">${failHere(H.err, () => { H.key = ""; H.err = ""; app.redraw(); })}</div>`;
   if (!d || !S.roster) return html`${hd}<div class="loading">불러오는 중…</div>`;
 
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
   const sc = new Map((pair?.rows ?? []).map((r) => [r.student_id, r]));
   /** 머리 칸의 만점: 두 시험 저마다 200점(환산 총점), 합계는 둘을 더한 것 */
-  const full = (n: 1 | 2) => (pair ? ` (${f1(n === 2 ? pair.max : pair.max / 2).replace(/\.0$/, "")}점)` : "");
+  const full = (n: 1 | 2) => (pair && !pair.bad ? ` (${f1(n === 2 ? pair.max : pair.max / 2).replace(/\.0$/, "")}점)` : "");
   const list = act.filter((r) => !H.pick || (H.pick === "none" ? !r.homeroom_staff_id : r.homeroom_staff_id === H.pick))
     .sort((x, y) => { const a = sc.get(x.student_id), b = sc.get(y.student_id);
       return a && b ? a.rk - b.rk || b.b - a.b || x.name.localeCompare(y.name, "ko") : a ? -1 : b ? 1 : x.name.localeCompare(y.name, "ko"); });
@@ -98,7 +99,7 @@ export function homeroomMain(app: App): TemplateResult {
   return html`${hd}
   <div class="content">
     ${classHomeroomLine(app)}
-    ${noPair ? html`<p class="note" id="hr-rotate-why" data-testid="hr-rotate-why" style="margin:0 0 var(--sp-2)">${NO_PAIR}</p>` : nothing}
+    ${off ? html`<p class="note" id="hr-rotate-why" data-testid="hr-rotate-why" style="margin:0 0 var(--sp-2)">${off}</p>` : nothing}
     <div class="card"><div class="ch"><h3 data-hr-title>${title}</h3></div><div class="cb">
       ${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr><th class="c">합계 석차</th><th>학생</th><th class="c">학교</th><th class="c">센터</th><th class="c">반</th>
         <th class="c">앞 시험${full(1)}</th><th class="c">뒤 시험${full(1)}</th><th class="c">합계${full(2)}</th>${H.pick === "" ? html`<th class="c">학생 담임</th>` : nothing}</tr></thead>

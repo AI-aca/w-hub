@@ -11,7 +11,7 @@ import { courseOf } from "../../lib/scope.ts";
 import { fail, uuidIn } from "../../lib/util.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 import { type AreaAccess, inCenters } from "../../lib/perm.ts";
-import { calc, pairCalc } from "../../lib/mock_calc.ts";
+import { badRatios, calc, pairCalc } from "../../lib/mock_calc.ts";
 import { examOf, loadSheet, toCalc } from "../../lib/mock_data.ts";
 import { NOT_READY_0044, ready0044, rotate, type RotScore } from "../../lib/class_homeroom.ts";
 import { rosterLog, teacherScope } from "../../lib/class_change.ts";
@@ -47,7 +47,9 @@ async function pairOf(tx: Tx, ws: string, ma: AreaAccess, xa: unknown, xb: unkno
     map.set(r.key, { a: Number(r.a), b: Number(r.b), sum: r.sum, rk: r.rk }); // 합계에 든 줄은 두 시험 모두 점수가 있다(pairCalc)
   }
   const lab = (e: typeof a) => ({ id: e.id, school_year: e.school_year, round: e.round, title: e.title });
-  return { map, a: lab(a), b: lab(b), max: k.max };
+  // 환산 비율이 잘못된 시험은 합계를 셀 수 없다: 모두 점수 없는 학생으로 보고 이름순으로 나눠 주지 않게 까닭을 돌려준다
+  const bad = [a, b].flatMap((e) => { const w = badRatios(e.config?.conv); return w.length ? [`${e.round}차 시험의 환산 비율이 잘못돼(${w.join(" · ")}) 합계와 차례를 셀 수 없습니다.`] : []; });
+  return { map, a: lab(a), b: lab(b), max: bad.length ? 0 : k.max, bad: bad.length ? `${bad.join(" ")} 모의고사 설정에서 1.2 나 2/3 처럼 0 보다 큰 수로 고쳐 주세요.` : "" };
 }
 
 async function students(tx: Tx, cid: number) {
@@ -102,7 +104,7 @@ export default [
       const two = exId(body.exam_a) && exId(body.exam_b) ? [body.exam_a, body.exam_b] : pickTwo(exams as never);
       if (!two) return { ...base, mock: { exams, pair: null } };
       const p = await pairOf(tx, ws, ma, two[0], two[1]);
-      return { ...base, mock: { exams, pair: { a: p.a, b: p.b, max: p.max, rows: [...p.map].map(([student_id, v]) => ({ student_id, ...v })) } } };
+      return { ...base, mock: { exams, pair: { a: p.a, b: p.b, max: p.max, bad: p.bad, rows: [...p.map].map(([student_id, v]) => ({ student_id, ...v })) } } };
     },
   }),
 
@@ -121,6 +123,7 @@ export default [
       const ok = await tx`select id from org.staff where id = any(${ids}::uuid[]) and workspace_id = ${ws}`;
       if (ok.length !== ids.length) fail("이 작업공간의 선생님이 아닌 것이 있습니다.");
       const p = await pairOf(tx, ws, ma!, body.exam_a, body.exam_b);
+      if (p.bad) fail(p.bad);
       const apply = body.apply === true;
       const st = apply
         ? await tx`select e.student_id::text as student_id, s.name, s.name_no, e.homeroom_staff_id::text as homeroom_staff_id
