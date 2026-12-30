@@ -43,6 +43,9 @@ export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출
   m?.act === "count" ? ["act", "발표"] : ["act_g", "수업 참여"], m?.test === "week" ? ["test", "테스트"] : ["review", "복습 테스트"]];
 /** 과제 환산 한 줄(이 학기가 쓰는 기준의 hw_scale — own = 학기에 따로 정함) */
 export const hwLine = (m: Modes | undefined) => `과제 환산 ${["A", "B", "C", "D"].map((g) => `${g} ${m?.hw_scale?.[g] ?? "-"}`).join(" · ")}(${m?.own ? "이 학기 기준" : "과정 설정"})`;
+/** 표 바로 위 한 줄: 이 학기가 어떻게 넣는 학기인지(칸 이름을 가르는 것과 같은 셈 방식을 읽음 — 총괄 결정 12-30) */
+export const wayLine = (m: Modes, /** 이 주 표에 복습 칸이 있는가(차수를 한도까지 넣은 뒤의 주에는 없음) — 없는 칸은 말하지 않는다 */ rev: boolean) =>
+  `이 학기는 ${[m.act === "count" ? "발표를 횟수로" : "수업 참여를 A~C 로", m.test === "week" ? "테스트를 점수로" : rev ? "복습 테스트를 차수로" : ""].filter(Boolean).join(", ")} 넣습니다.`;
 export const VIEWS = [["now", "주간 입력"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
 export type View = typeof VIEWS[number][0];
 
