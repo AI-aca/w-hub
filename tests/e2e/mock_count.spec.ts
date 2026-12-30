@@ -245,4 +245,17 @@ test("2: 엑셀로 만든 새 시험 — 시행일이 없어 학년은 빈칸(�
   await expect(last).toHaveValue("");
   await expect(page.getByText("1개 파일을 가져왔습니다.")).toHaveCount(0);
   await shot(page, "2_엑셀_새시험_학년");
+  // 시행일을 넣으면 학년이 빈칸인 줄만 그날의 학교 학년으로 채우고, 채운 수를 알림(입학 연도를 모르는 학생은 빈칸 그대로)
+  sql(`update people.students set entry_year = 2026 where name in ('${NAMES[0]}', '${NAMES[1]}')`);
+  await page.goto(page.url().replace(/\/mock\/(\d+)\/.*$/, "/mock/$1/settings"));
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await page.getByLabel("시행일").fill("2027-03-01");
+  await page.getByLabel("시행일").blur();
+  await expect(page.locator("#toasts")).toContainText("학년이 비어 있던 2명을 채웠습니다.");
+  await shot(page, "2_시행일_학년채움");
+  await page.goto(page.url().replace(/\/mock\/(\d+)\/.*$/, "/mock/$1/input"));
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await expect(page.getByLabel(`${NAMES[0]} 학년`, { exact: true })).toHaveValue("중2");
+  await expect(page.getByLabel(`${NAMES[1]} 학년`, { exact: true })).toHaveValue("중2");
+  await expect(last).toHaveValue("");
 });

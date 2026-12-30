@@ -201,7 +201,7 @@ function addDialog(app: App): void {
         <button class="btn" @click=${() => load(redraw)}>검색</button>
         ${studentReg.open ? html`<button class="btn" @click=${() => studentReg.open?.(app, { via: "scores_mock", done: (_n, _s, L) => made(L) })}>명부에 새 학생 등록</button>` : nothing}</div>
       <p class="note">${st.searched ? "이름으로 찾은 학생" : "지금 다니는 입시 · 실전특강 학생"} · 이미 넣은 학생은 빠져 있습니다.</p>
-      ${M.sheet?.exam.date ? nothing : html`<p class="note" data-testid="no-day">이 시험에 시행일이 없어 학년은 빈칸으로 들어갑니다. [모의고사 설정]에서 시행일을 먼저 넣으면 그날의 학교 학년으로 채웁니다.</p>`}
+      ${M.sheet?.exam.date ? nothing : html`<p class="note" data-testid="no-day">이 시험에 시행일이 없어 학년은 빈칸으로 들어갑니다. [모의고사 설정]에서 시행일을 넣으면 그날의 학교 학년으로 채웁니다.</p>`}
       ${st.ferr ? failHere(st.ferr, () => void load(redraw)) : !st.rows ? html`<div class="loading">불러오는 중…</div>` : !st.rows.length ? html`<div class="empty" style="padding:20px">넣을 학생이 없습니다. 이름을 쓰고 [검색]을 누르세요.</div>` : html`
         <label class="note" style="display:flex;gap:6px;margin-bottom:6px"><input type="checkbox" .checked=${st.pick.size === st.rows.length}
           @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.rows!.forEach((r) => st.pick.add(r.id)); else st.pick.clear(); redraw(); }}> 모두 고르기</label>

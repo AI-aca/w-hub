@@ -506,8 +506,27 @@ Deno.test({ name: "응시자 넣기 학년 = 시험 본 날의 학교 학년(원
   await sql`update assess.assessments set date = '2042-03-01' where id = ${e1}`;
   sh = ok200(await W(T.ed, "mockTakerAdd", { id: e1, student_ids: st }));
   eq(gradesOf(sh), ["중3", "", "중1", ""], "이미 있는 학년은 건드리지 않음");
+  // 시행일을 넣거나 고쳐 저장하면 학년이 빈칸인 줄만 채운다(원장님 결정 12-30). 채운 수를 돌려주고 바뀐 내역에 '학년' 한 줄씩
+  const e4 = await mk(4, null);
+  sh = ok200(await W(T.ed, "mockTakerAdd", { id: e4, student_ids: st }));
+  const t0 = sh.takers.find((x: J) => x.student_id === st[0]);
+  ok200(await W(T.ed, "mockTakerSave", { id: e4, attempt_id: t0.id, ver: t0.ver, grade: "중3" }));
+  const day = async (value: string, from: string) => ok200(await W(T.ed, "mockExamCell", { id: e4, field: "date", value, from }));
+  const get4 = async () => ok200(await W(T.ed, "mockGet", { id: e4 }));
+  const rev0 = (await get4()).exam.revs.math;
+  eq((await day("2042-02-28", "")).filled, 1, "을만 채움(갑은 값이 있음 · 병은 입학 연도 모름 · 정은 모의고사 학년 밖)");
+  sh = await get4();
+  eq([gradesOf(sh), sh.exam.revs.math], [["중3", "초6", "", ""], rev0 + 1]);
+  eq(ok200(await W(T.ed, "mockLog", { id: e4, v: 2, kind: "taker" })).rows.filter((r: J) => r.field_ko === "학년").map((r: J) => String(r.after)).sort(), ["중3", "초6"], "바뀐 내역");
+  eq("filled" in await day("2042-03-01", "2042-02-28"), false, "시행일을 고쳐도 이미 채워진 학년은 그대로");
+  eq("filled" in await day("", "2042-03-01"), false, "시행일을 비우면 아무것도 안 함");
+  eq(gradesOf(await get4()), ["중3", "초6", "", ""]);
+  // 설정을 통째로 저장해도 같음
+  const t1 = (await get4()).takers.find((x: J) => x.student_id === st[1]);
+  ok200(await W(T.ed, "mockTakerSave", { id: e4, attempt_id: t1.id, ver: t1.ver, grade: "" }));
+  eq(gradesOf(ok200(await W(T.adm, "mockConfigSave", { id: e4, ...cfg(await get4()), date: "2042-03-01" }))), ["중3", "중1", "", ""]);
   // 다른 시험 파일이 학년도 목록을 보므로 만든 시험을 지운다
-  for (const id of [e1, e2, e3]) ok200(await W(T.adm, "mockDelete", { id, ver: (await W(T.adm, "mockGet", { id })).json.exam.ver }));
+  for (const id of [e1, e2, e3, e4]) ok200(await W(T.adm, "mockDelete", { id, ver: (await W(T.adm, "mockGet", { id })).json.exam.ver }));
 } });
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
