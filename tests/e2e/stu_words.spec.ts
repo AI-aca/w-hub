@@ -25,6 +25,7 @@ const go = async (page: Page, path: string) => {
   await expect(page.locator(".head .title").first()).toBeVisible();
   await expect(page.locator(".main .loading")).toHaveCount(0);
 };
+const shot = async (page: Page, n: string) => { await page.waitForTimeout(500); await page.screenshot({ path: `test-results/shots/stu_words/${n}.png` }); };
 
 test("학생 목록 · 등록 창: 자료 없는 학생 · 모두 이 센터로 · 입시 명단에 넣기", async ({ page }) => {
   await go(page, "students");
