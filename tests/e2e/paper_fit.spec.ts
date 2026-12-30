@@ -101,7 +101,10 @@ async function look(page: Page, name: string): Promise<void> {
 }
 const paperBtn = (page: Page) => page.getByRole("button", { name: "보기·인쇄" }).first().click();
 
-test("학생 리포트", async ({ page }) => { await kind(page, "학생리포트", `/#/${A}/class/${S.term}/report`, (p) => p.locator(".rp-list button.pv-open").first().click()); });
+test("학생 리포트", async ({ page }) => { await kind(page, "학생리포트", `/#/${A}/class/${S.term}/report`, async (p) => {
+  await p.getByRole("table", { name: "만든 리포트 목록" }).getByRole("link").first().click(); // 첫 화면 = 만든 리포트 목록 → 리포트를 누르면 학생 목록
+  await p.getByRole("table", { name: "학생 리포트 목록" }).locator(".pv-open").first().click();
+}); });
 test("모의고사 성적표", async ({ page }) => { await kind(page, "모의고사성적표", `/#/${A}/mock/${S.exam}/report`, (p) => p.locator(".mk-rp-list button.pv-open").first().click()); });
 test("문항 리포트", async ({ page }) => { await kind(page, "문항리포트", `/#/${A}/naesin/qreport?${exam()}`, paperBtn); });
 test("출제 통계", async ({ page }) => { await kind(page, "출제통계", `/#/${A}/naesin/qstats?${exam()}`, paperBtn); });
