@@ -3,7 +3,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { classNameOf, enrollHistory, enrollAddLogs, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { courseOf, refsOf, sameVer } from "../../lib/scope.ts";
+import { courseOf, refsOf, sameVer, ymdDate } from "../../lib/scope.ts";
 import { sameNames, sameNumbers } from "../../lib/same_name.ts";
 import { schoolNames } from "../../lib/school_names.ts";
 import { fail, numVal, str, strIn, uuidIn } from "../../lib/util.ts";
@@ -14,7 +14,7 @@ import homeroom from "./homeroom.ts"; // 담임 탭 액션(항목 175) — handl
 import { type Change, logChanges, mustOwn, mustOwnMove, mustOwnTo, ownClasses, ownKid, pickedTerm, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
-import { addMove, movesOf, pausePeriods } from "../../lib/class_move.ts";
+import { addMove, joinDateOk, joinFrom, movesOf, pausePeriods } from "../../lib/class_move.ts";
 import { fixesOf, type MoveRow } from "../../lib/class_on.ts";
 import { kstToday } from "../../lib/week_score.ts";
 
@@ -45,10 +45,12 @@ async function roster(tx: Tx, courseId: number, term?: number) {
   const r44 = await ready0044(tx), h57 = r44 && await ready0057(tx);
   const rows = await tx`
     select e.student_id, e.class_id::int as class_id, e.scores, e.note, e.status, e.ver, ${r44 ? tx`e.prev_class, ${homeCol(tx, h57, term)} as homeroom_staff_id` : tx`''::text as prev_class, null::text as homeroom_staff_id`},
-           s.name, s.name_no, s.center_id::int as center_id, s.school_name, s.entry_year
+           s.name, s.name_no, s.center_id::int as center_id, s.school_name, s.entry_year,
+           exists (select 1 from class.class_moves m where m.course_id = e.course_id and m.student_id = e.student_id) as moved
     from class.enrollments e join people.students s on s.id = e.student_id
     where e.course_id = ${courseId} order by s.name, s.name_no`;
-  return { ok: true, rows, same: await sameNames(tx, courseId), schools: await schoolNames(tx, courseId) };
+  // join = 이력 없는 학생(moved 거짓)의 첫 반을 넣을 때 들어온 날을 묻는 학기의 시작일(물을 일이 없으면 null)
+  return { ok: true, rows, join: await joinFrom(tx, courseId), same: await sameNames(tx, courseId), schools: await schoolNames(tx, courseId) };
 }
 
 function scores(raw: unknown): Record<string, number | null> {
@@ -70,6 +72,9 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     const cid = await courseOf(tx, ws, body.course_id);
     const sid = uuidIn(body.student_id, "학생");
     const cellMode = "field" in body;
+    // 들어온 날(반이 없던 학생의 첫 반 — 반 옮기기 창의 '이 날부터'). 안 보내면(처음부터 · 옛 길 · 되돌리기) 전과 같다
+    const joined = kind === "edit" && cellMode && body.field === "class_id" && body.joined_on != null && body.joined_on !== "" ? ymdDate(body.joined_on) : null;
+    const joinNote = joined ? strIn(body.note, 300, "메모는") : "";
     // 줄을 잠그고 읽는다(for update): 두 사람이 같은 ver 로 동시에 저장하면 뒤 사람은 앞 사람이 끝날 때까지 기다렸다가 바뀐 ver 를 읽어 409.
     // 잠금이 없으면 둘 다 옛 ver 를 읽고 통과해 뒤 저장이 앞 저장을 몰래 덮고, 바뀐 내역도 옛 값 기준으로 틀리게 남았다(검수 R8kP 높음-3, 덮어쓰기는 이 PR 전부터 있던 문제).
     const r44 = await ready0044(tx);
@@ -95,6 +100,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
         : f === "status" ? (body.value === "left" ? "left" : body.value === "active" ? (e.status === "paused" ? fail(PAUSE_MSG) : "active") : fail("수강 상태는 active·left 입니다."))
         : f === "note" ? strIn(body.value, 500, "메모는", String(e.note ?? "")) : f === "prev_class" ? strIn(body.value, 20, "지난 반은", String(e.prev_class ?? ""))
         : f === "homeroom_staff_id" ? await staffOf(tx, ws, body.value) : scores({ [f]: body.value })[f];
+      if (joined && (val == null || (e.class_id != null && !("from" in body)))) fail("들어온 날은 반이 없던 학생에게 반을 넣을 때만 적습니다.");
       if (sc && f === "class_id") mustOwnTo(e.class_id, val as number | null);
       const resp = (x: Record<string, unknown>) => ({ ok: true, ver: e.ver as number, scores: scores(old0), value: cur[f] ?? null, ...x });
       if (same(cur[f], val)) return resp({});
@@ -122,10 +128,13 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     if (!x) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict"); // 잠금과 함께 두 번째 지킴
     if (ht != null && (e.homeroom_staff_id ?? null) !== v.homeroom_staff_id) await putKidHome(tx, ht, sid, v.homeroom_staff_id, me.email);
     // 반 이력(lib/class_move.ts): 반이 바뀌면 오늘 날짜 '기타' 한 줄(반이 없던 학생은 '입반'). 이력이 아직 없는 학생의 첫 반 정하기(빈 반 → 반)는
-    // 학기 처음부터의 반으로 보고 줄을 남기지 않는다(이력이 없으면 어느 날이든 지금 반 — lib/class_on.ts)
+    // 학기 처음부터의 반으로 보고 줄을 남기지 않는다(이력이 없으면 어느 날이든 지금 반 — lib/class_on.ts). 들어온 날을 보냈으면 그 날짜로 '입반'(그 전 주는 셈에서 빠짐)
     if (v.class_id !== e.class_id) {
       const ms = await movesOf(tx, cid, sid);
-      if (ms.length || e.class_id != null) {
+      if (joined) {
+        joinDateOk(await joinFrom(tx, cid), ms, joined);
+        await addMove(tx, me.email, { course_id: cid, student_id: sid, on_date: joined, from_class: null, to_class: v.class_id, kind: "입반", note: joinNote });
+      } else if (ms.length || e.class_id != null) {
         await addMove(tx, me.email, { course_id: cid, student_id: sid, on_date: kstToday(), from_class: e.class_id, to_class: v.class_id,
           kind: e.class_id == null ? "입반" : "기타", note: kind === "undo" ? "되돌리기" : "반편성 표에서 바꿈" });
       }
@@ -140,6 +149,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     // 바뀐 내역: 누가·언제·어느 과정에서·무엇을 무엇에서 무엇으로(반은 그때 이름). 바뀐 것이 없어도 한 줄 남긴다(전과 같음 — 실전특강 '처음 알려진 해'가 읽음)
     const changes: Record<string, [unknown, unknown]> = {};
     if (v.class_id !== e.class_id) changes["반"] = [await classNameOf(tx, e.class_id), await classNameOf(tx, v.class_id)];
+    if (joined && v.class_id !== e.class_id) changes["들어온 날"] = ["", joined];
     if (v.status !== e.status) changes["수강 상태"] = [STATUS_KO[e.status] ?? e.status, STATUS_KO[v.status]];
     const old = (e.scores ?? {}) as Record<string, unknown>;
     for (const k of SCORE_KEYS) if ((old[k] ?? null) !== v.scores[k]) changes[`반편성 ${SCORE_KO[k]}`] = [old[k] ?? null, v.scores[k]];
@@ -220,6 +230,7 @@ export default [
    *   (옛 화면) 줄 전체 + ver — 그대로(응답 { ok, ver, scores }, 다른 칸을 동시에 고쳐도 409 conflict).
    *   (새 화면, 서버 바탕 5 S1) field(class_id·status·alg·geo·com·note) + value + from — 그 칸만 비교·저장. 줄 ver 는 보지 않는다(같은 학생의 다른 칸은 서로 막지 않음).
    *     저장됨 { ok, ver, scores, value } · 이미 그 값 { …같음 } · 그사이 다른 분이 바꿈 → 쓰지 않고 200 { ok, conflict: true, value(지금 값), ver, scores }.
+   *     반이 없던 학생의 첫 반에는 joined_on(들어온 날 — 그 학기 시작일부터 오늘까지)과 note 를 함께 보낼 수 있다 → 그 날짜로 '입반' 한 줄. 안 보내면 학기 처음부터.
    *   담당 강사(편집까지 + 강사 연결 + 이 과정에 맡은 칸)는 두 길 모두 맡은 반 학생과 미배정 학생만 고친다(403 not_mine).
    *   넣을 반은 맡지 않은 반이어도 된다 — 화면이 넣기 전에 한 번 묻는다(원장님 결정 12-29). */
   defineAction({
