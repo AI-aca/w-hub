@@ -8,6 +8,7 @@ import { fail, numMsg } from "../../lib/util.ts";
 import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
 import { type Carried, evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
 import { type EPart, type EScore, type ExamS, areasOf, badTook, examOf, examStats } from "../../lib/exam_calc.ts";
+import { FULL, fullOf } from "../../lib/mock_full.ts";
 import { type MockData, skipNotes, termMockData } from "../../lib/class_mock.ts";
 import { membersOf, stay } from "../../lib/class_on.ts";
 import { type SubCell, subjectsOn, trackOf } from "../../lib/class_track.ts";
@@ -103,9 +104,14 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }, gi
     cache.set(no, S);
     return S;
   };
+  /** 환산 만점이 200 이 아닌 회에만 싣는 칸(화면 알림 · 종이의 만점) */
+  const fullAt = (x: { id: number; no: number }): { full?: number } => {
+    const sum = (cat: string) => partsOf(x.id).filter((p) => p.category === cat).reduce((a, p) => a + p.max, 0), full = fullOf(sum("수학"), sum("과학"), ratioOf(x.no));
+    return full === FULL ? {} : { full };
+  };
   const rounds = rounds0.map((x) => ({ round: x.no, id: x.id, name: x.title, date: x.date ?? "", label: x.date ? md(x.date) : "",
     rank_basis: x.rank_basis, ver: x.ver, has: hasRound.has(x.id), assessment_id: x.assessment_id, mock_date: x.mock_date, on_date: x.on_date,
-    school_year: x.school_year, mock_round: x.round, ...(badOf.has(x.no) ? { bad: badOf.get(x.no)! } : {}) }));
+    school_year: x.school_year, mock_round: x.round, ...(badOf.has(x.no) ? { bad: badOf.get(x.no)! } : {}), ...fullAt(x) }));
   /** 평가 계산(evaluate)용 그 회 학생 값. 안 봤는데 시험 날 휴회 중이면 '빼기'(6절 — 휴회 기간 빈 칸은 0점으로 세지 않음) */
   const ofEval = (no: number, sid: string) => {
     const o = examOf(statsOf(no), sid, evalName);
@@ -211,7 +217,7 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
   // 모의 몫이 과목마다일 때, 이은 모의고사에 같은 이름의 과목 칸이 없는 과목(그 과목은 모의 몫 없이 셈 — 화면이 알린다)
   const named = new Set(W.evalNames);
   const mockMiss = r.mock_mode === "subject" && named.size ? out.subjects.filter((s) => !named.has(s.name) && out.rows.some((x) => x.comp[s.id])).map((s) => s.name) : [];
-  return { ...out, mockMiss, rules: r, cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[], rounds: W.rounds.map((x) => ({ round: x.round, id: x.id, name: x.name, date: x.date, has: x.has, ...(x.bad ? { bad: x.bad } : {}) })) };
+  return { ...out, mockMiss, rules: r, cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[], rounds: W.rounds.map((x) => ({ round: x.round, id: x.id, name: x.name, date: x.date, has: x.has, ...(x.bad ? { bad: x.bad } : {}), ...(x.full ? { full: x.full } : {}) })) };
 }
 export type EvalD = Awaited<ReturnType<typeof evalData>>;
 

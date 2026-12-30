@@ -221,7 +221,7 @@ Deno.test("경계: 태도·출결·교재는 0 아래로 안 감 · 적은 0점�
   near(a.sub[1], 100 * 0.15 + 50 * 0.25, "가 대수 27.5");
   deepStrictEqual([b.comp[1].attitude, b.comp[1].test, c.comp[1].test], [1, 80, 0], "지적 33회 = 1 · 미응시는 빼고 80(점수 없는 칸 안 셈) · 0점 하나 → 0");
   deepStrictEqual(a.trend.map((t) => [t.round, t.comp]), [[1, 0]], "모의 0점 = 본 회(추이에 남음)");
-  deepStrictEqual([80, 79.99, 50, 49.99, 20, 19.99, 0, null].map(hwLetter), ["A", "B", "B", "C", "C", "D", "D", "-"], "리포트 과제 등급 글자 경계(80 · 50 · 20)");
+  deepStrictEqual([80, 79.99, 50, 49.99, 20, 19.99, 0, null].map((v) => hwLetter(v)), ["A", "B", "B", "C", "C", "D", "D", "-"], "리포트 과제 등급 글자 경계(80 · 50 · 20)");
 });
 
 Deno.test("반 하위 5(focusTop, 손 계산): 낮은 차례 · 같은 점수는 학생 목록 차례(서버는 반 · 이름 · 동명 번호 차례로 줌) · 딱 5명에서 자름 · 5번째 동점자는 목록 뒤쪽이 빠짐", async () => {

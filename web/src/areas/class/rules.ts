@@ -216,7 +216,7 @@ export function rulesMain(app: App): TemplateResult {
       ${WL.map(([k, l]) => html`<label>${wlName(f, k, l)}${n(f.weights, k, 100, "1", "weights")}</label>`)}</div></div>
     ${modeCard(app, f, ad)}
     <div class="card"><div class="ch"><b>경보 기준</b></div><div class="cb rl">${AL.map(([k, l, u]) => html`<label style=${COL}><span style="white-space:nowrap">${l}</span><span style="display:flex;align-items:center;gap:var(--sp-2);white-space:nowrap">${n(f.alert, k, 100, "1", "alert")}${u}</span></label>`)}</div></div>
-    <div class="card"><div class="ch"><b>최종 점수 비율</b><span class="note">${EV} 종합(200점)도 같은 비율</span></div><div class="cb rl">
+    <div class="card"><div class="ch"><b>최종 점수 비율</b><span class="note">${EV} 종합은 그 시험의 환산 비율을 씀(처음 값은 200점 만점)</span></div><div class="cb rl">
       ${["수학", "과학"].map((k) => html`<label>${k}${n(f.cat_weights, k, 100, "1", "cat_weights")}</label>`)}</div></div>
     <div class="card"><div class="ch"><b>과제 등급 → 점수</b><span class="note">5점 만점</span></div><div class="cb rl">${["A", "B", "C", "D"].map((k) => html`<label>${k}${n(f.hw_scale, k, 5, "0.5", "hw_scale", 20)}</label>`)}</div></div>
     <div class="card"><div class="ch"><b>노트 미흡 감점</b></div><div class="cb rl"><label>1회당${n(f as unknown as Record<string, number>, "note_penalty", 20, "0.5", "note_penalty")}점</label></div></div>
@@ -244,6 +244,6 @@ function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
 function termMockCard(app: App, ad: boolean): TemplateResult {
   return html`<div class="card" style="margin-top:12px"><div class="ch"><b>평가 · 리포트에 넣는 모의고사</b>
     <span class="note">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""} · ${ad ? "체크하면 바로 바뀜" : "보기 전용(관리 권한이 바꿈)"}</span></div>
-    <div class="cb">${mockPick(app, true)}
+    <div class="cb">${mockPick(app)}
     <div class="note" style="margin-top:8px">시험 날(시행일)·점수·만점·커트라인은 <a href=${href(app.ws, "mock")}>모의고사</a>에서 넣습니다.</div></div></div>`;
 }

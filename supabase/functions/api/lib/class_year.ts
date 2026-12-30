@@ -16,10 +16,10 @@ export async function courseYear(tx: Tx, courseId: number): Promise<number | nul
 }
 
 /** 그 학년도의 모의고사 전부 + 이 학기 평가에 넣은 시험(다른 학년도여도 빠지지 않게). rounds = 이 학기 회차(no · 시험 날 · 점수 유무는 그 값 그대로).
- *  on = 평가 · 리포트에 넣기 체크 · ver = 그 줄의 판 번호(없으면 0) · no = 이 학기 평가의 회차 번호(이 학기 평가에 들어가지 않는 시험은 null — 뺐거나 이 학기가 끝난 뒤에 봄 · 날짜 없음) · takers = 명부 학생 응시 수 · has = 점수가 하나라도 있음(학기 회차와 같은 규칙) */
+ *  on = 평가 · 리포트에 넣기 체크(손대지 않은 시험은 모의고사 설정의 '모의 종합 반영' 값 — 보기 class.term_rounds 와 같은 규칙, 0055) · total_off = 반영을 끈 시험에만 · ver = 그 줄의 판 번호(없으면 0) · no = 이 학기 평가의 회차 번호(이 학기 평가에 들어가지 않는 시험은 null — 뺐거나 이 학기가 끝난 뒤에 봄 · 날짜 없음) · takers = 명부 학생 응시 수 · has = 점수가 하나라도 있음(학기 회차와 같은 규칙) */
 export async function yearMocks(tx: Tx, ws: string, t: { course_id: number }, year: number | null, rounds: { no: number; assessment_id: number; on_date: string | null; has: boolean }[]) {
   const inTerm = new Map(rounds.map((x) => [x.assessment_id, x]));
-  const rows = await tx`select a.id::int as id, a.school_year::int as school_year, a.round::int as round, a.title, a.date::text as date, coalesce(cm.included, true) as included, coalesce(cm.ver, 0)::int as ver, coalesce(cm.rank_basis, 'course') as rank_basis, cm.on_date::text as own_date,
+  const rows = await tx`select a.id::int as id, a.school_year::int as school_year, a.round::int as round, a.title, a.date::text as date, coalesce(cm.included, a.in_mock_total) as included, a.in_mock_total as in_total, coalesce(cm.ver, 0)::int as ver, coalesce(cm.rank_basis, 'course') as rank_basis, cm.on_date::text as own_date,
       (select count(*)::int from assess.attempts t where t.assessment_id = a.id and t.kind = 'mock' and t.student_id is not null) as takers
     from assess.assessments a left join class.course_mocks cm on cm.course_id = ${t.course_id} and cm.assessment_id = a.id
     where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
@@ -29,7 +29,7 @@ export async function yearMocks(tx: Tx, ws: string, t: { course_id: number }, ye
   const has = new Map((await mocksLoad(tx, rest)).map((x) => [x.m.assessment_id, x.scores.some((s) => s.score != null)]));
   return rows.map((x) => { const r = inTerm.get(x.id as number); return { assessment_id: x.id as number, school_year: x.school_year as number, mock_round: x.round as number, name: x.title as string,
     on_date: r ? r.on_date : (x.date ?? x.own_date) as string | null, takers: x.takers as number, has: r ? r.has : has.get(x.id as number) ?? false, no: r?.no ?? null,
-    on: x.included as boolean, ver: x.ver as number, rank_basis: x.rank_basis as string, mock_date: x.date as string | null, own_date: x.own_date as string | null }; });
+    on: x.included as boolean, ver: x.ver as number, ...(x.in_total ? {} : { total_off: true }), rank_basis: x.rank_basis as string, mock_date: x.date as string | null, own_date: x.own_date as string | null }; });
 }
 
 /** 이 학기가 끝난 뒤에 본 시험 → 이 학기 끝 날(ends_on)과 그 시험이 처음 들어가는 학기 이름(next — 같은 과정에서 그날까지 끝나지 않은 학기 가운데 가장 먼저 끝나는 것, 아직 없으면 null). class.term_rounds 와 같은 규칙이고 읽기만 한다.

@@ -6,6 +6,7 @@
 //   시험 경보는 학생이 듣는 과목마다 한 줄(과목 담당 선생님이 각각 챙김). 반 평균 = 그 회 같은 반(시험 날의 반) 학생의 환산 평균.
 import { type Session, weeksOf } from "./weekly_eval.ts";
 import { EV } from "./class_words.ts";
+import { type ExamS, in200 } from "./exam_calc.ts";
 import { fix1, sign1 } from "./round1.ts";
 
 export interface AlertCfg { drop: number; gap: number; rep: number; days: number }
@@ -13,8 +14,24 @@ export interface ACell { session_id: number; class_id: number; subject_id: numbe
 export interface ARec { session_id: number; class_id: number; student_id: string; att: string | null; hw: string | null; nt: number | null; book?: boolean | null; beh?: number | null; act_g?: string | null; act?: number | null }
 /** 복습 테스트 한 칸. date = 본 날(수업 칸이 있으면 그 날, 없으면 넣은 날) */
 export interface AReview { student_id: string; subject_id: number; no: number; score: number | null; state: string; date: string; session_id?: number | null }
-/** 시험 회마다 학생 값(100점 기준 = 환산 ÷ 2)과 그 회 반. avg = 그 회 그 반 평균(100점) */
+/** 시험 회마다 학생 값(100점 기준 = 환산 ÷ 그 회 만점 × 100, 만점 200 이면 ÷ 2)과 그 회 반. avg = 그 회 그 반 평균(100점) */
 export interface AExam { rounds: { round: number; date: string }[]; of: (round: number, sid: string) => { v: number; cls: number | null } | null; avg: (round: number, cls: number | null) => number | null }
+/** 시험 회차 계산 → 경보가 읽는 값. 반 = 점수 칸의 반, 반 평균 = 그 회 같은 반 학생 값 평균('빼기' 회 · 환산이 없는 학생은 없음) */
+export function examIn(rounds: { round: number; date: string }[], statsOf: (no: number) => ExamS): AExam {
+  const avgs = new Map<string, number | null>(), at100 = (S: ExamS, conv: number) => in200(S, conv) / 2;
+  return {
+    rounds: rounds.map((x) => ({ round: x.round, date: x.date })),
+    of: (no, sid) => { const S = statsOf(no), o = S.by[sid]; return o && o.conv != null && !S.skip.has(sid) ? { v: at100(S, o.conv), cls: S.cls[sid] ?? null } : null; },
+    avg: (no, cls) => {
+      const key = `${no}|${cls}`;
+      if (!avgs.has(key)) {
+        const S = statsOf(no), v = Object.entries(S.by).filter(([sid, o]) => o.conv != null && !S.skip.has(sid) && (S.cls[sid] ?? null) === cls).map(([, o]) => at100(S, o.conv!));
+        avgs.set(key, v.length ? v.reduce((x, y) => x + y, 0) / v.length : null);
+      }
+      return avgs.get(key)!;
+    },
+  };
+}
 export interface AFollow { student_id: string; subject_id: number | null; on_date: string; alert_key: string | null }
 export interface AInput {
   cfg: AlertCfg; subjects: { id: number; name: string; category: string }[]; sessions: Session[]; cells: ACell[];

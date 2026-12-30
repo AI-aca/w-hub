@@ -146,7 +146,7 @@ test("학생 상세 회차 표: 이 회차 빼기(까닭) → 모의 몫 · 최�
   await expect(row(1)).toContainText("넣음");
   await expect(row(1).locator("td").nth(2)).toHaveText(comp(STU[2][1]).toFixed(1));
   await expect(row(2).locator("td").nth(2)).toHaveText(comp(STU[2][2]!).toFixed(1));
-  await expect(sh.locator("th", { hasText: /^모의고사 \d+%$/ })).toHaveAttribute("title", /회 환산 총점\(200점\) ÷ 2 의 평균/);
+  await expect(sh.locator("th", { hasText: /^모의고사 \d+%$/ })).toHaveAttribute("title", /회마다 환산 총점 ÷ 그 회 만점 × 100 의 평균/);
   await shot(page, "학생상세_회차표", rt);
 
   // 2. [1회 빼기] → 까닭 한 줄 → [빼기 저장]: 그 회 흐리게 · 까닭 · 뺀 분, 최종 · 석차 다시 셈(병 1회 30점을 빼면 200점 한 회 → 3위 → 1위)
