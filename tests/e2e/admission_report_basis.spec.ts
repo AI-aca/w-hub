@@ -192,7 +192,7 @@ for (const k of ["rec", "sci", "no"]) {
         await shot(p2, `열람_${ko}_점수근거_${at === "큰 창" ? "창" : "화면"}_종합평가`);
         await box.locator(".bs-card").filter({ hasText: "10. 수학 세특" }).scrollIntoViewIfNeeded();
         await shot(p2, `열람_${ko}_점수근거_${at === "큰 창" ? "창" : "화면"}_카드`);
-        if (k === "rec" && at === "큰 창") await prShot(p2, 0, "basis-teacher");
+        if (k === "rec" && at === "큰 창") await prShot(p2, 905, "basis-teacher");
       }
     }
     // 주소로 직접: 점수 근거 큰 창도 같은 카드, 관리자용(화면 · 큰 창)은 선생님용으로
