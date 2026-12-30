@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type Download, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { prPhoto } from "./pr_photo";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -420,6 +421,7 @@ test("[시험 목록]의 시행일 칸: 적힌 날은 날짜로, 비면 '정하�
       await page.waitForTimeout(500);
       expect(await box.evaluate((b) => [b.scrollWidth - b.clientWidth, b.classList.contains("fit-roll")]), `${w}: 옆으로 밀림`).toEqual([0, false]);
       expect(await row("가상 2차 모의고사").locator("td").nth(at).locator(".nw").evaluate((c) => c.getClientRects().length), `${w}: 시행일이 한 줄`).toBe(1);
+      await prPhoto(page, 917, w === 1707 ? "exam-list" : "exam-list-1280", w);
     }
   } finally { sql(`update assess.assessments set date = '2026-11-07' where id = ${S.e2}`); }
 });
