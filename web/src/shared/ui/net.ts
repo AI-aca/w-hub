@@ -188,10 +188,8 @@ export const savesLive = (): boolean => [...live].some(saving);
 export function done(r: Req | null, unsaved = false): void {
   if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
-  // 같은 저장이 다시 성공했으면 그 저장의 앞 실패 띠를 거둔다(다른 저장의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다)
-  if (saving(r) && !unsaved && ui.band && bandOf === r.action) dropBand();
-  // 못 받았던 읽기를 그 뒤에 다시 불러 받았으면 그 띠도 거둔다. 실패보다 먼저 부른 같은 이름의 읽기(함께 부른 다른 조건)가 늦게 온 것은 거두지 않는다
-  if (r.read && r.kind !== "quiet" && ui.band && bandRead === r.action && r.at > bandAt) dropBand();
+  // 같은 저장이 다시 성공했거나 못 받은 읽기를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다(다른 저장의 성공 · 실패보다 먼저 부른 같은 이름의 읽기는 거두지 않는다 — 그 실패는 아직 풀리지 않았다)
+  if (ui.band && r.kind !== "quiet" && bandOf === r.action && (r.read ? r.at > bandAt : !unsaved)) dropBand();
   // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다. 읽기가 아직 돌면 안내를 읽기 글([그만두기] [다시 시도])로 바꾼다(그 밖 1)
   if (saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) {
     if (!unsaved) toast("기다리던 저장이 끝났습니다.", "ok");
@@ -202,10 +200,7 @@ export function done(r: Req | null, unsaved = false): void {
 /** 실패: 화면이 스스로 알렸는지(실패 알림·본문·창 안 오류 줄에 그 글이 보이는지) 잠깐 뒤 보고, 아무것도 없으면 실패 띠.
  *  code = api.ts 의 오류 종류(cancel 그만두기 · timeout 60초 · network 연결 · 그 밖 서버 답). 누름이 저장됐는지 모르게 끝났으면 화면이 알렸어도 띠([다시 불러오기]) */
 export function fail(r: Req | null, msg: string, code = "", status = 0): void {
-  if (r === null) {
-    if (++bgFails === BG_FAILS) showConn();
-    return;
-  }
+  if (r === null) { if (++bgFails === BG_FAILS) showConn(); return; }
   release(r);
   if (code === "cancel" || r.kind === "quiet") return;
   if (r.held && (code === "timeout" || code === "network" || status >= 500)) return; // 칸 저장이 보관하고 스스로 알린다(heldSave)
@@ -224,7 +219,7 @@ export function fail(r: Req | null, msg: string, code = "", status = 0): void {
     if (location.hash !== hash) return;
     if (!unsure && started.get(r.action ?? "") !== seq) return; // 그새 같은 동작을 다시 시작함(다시 누름) — 화면이 새 요청 때문에 앞 안내를 지웠을 수 있다
     if (topDialog() !== dlg && topDialog() !== null) return;
-    if (unsure || !(seen || shownSomewhere(msg))) { showBand(msg, kind, unsure); bandOf = kind === "write" && !unsure ? r.action ?? "" : ""; bandRead = r.read ? r.action ?? "" : ""; bandAt = at; }
+    if (unsure || !(seen || shownSomewhere(msg))) { showBand(msg, kind, unsure); bandOf = unsure ? "" : r.action ?? ""; bandAt = at; }
   });
 }
 /** 화면이 이 실패를 알고 다른 화면으로 이어 갔다(예: 입시 주소의 센터 밖 학생 403 → 예전 입시 학생 화면 — students/state.ts) — 실패한 것이 아니므로 실패 띠를 띄우지 않는다.
@@ -337,13 +332,11 @@ function showLong(): void {
 }
 /** 실패 띠의 종류: nav 주소를 바꾼 읽기 · read 누름으로 부른 읽기(창 안 [바뀐 내역] 등) · write 저장 */
 type Band = "nav" | "read" | "write";
-/** 지금 띠가 '서버가 처리하지 못했습니다'(저장 실패)이면 그 동작 이름 — 같은 동작이 성공하면 거둔다(done) */
-let bandOf = "";
-/** 지금 띠가 읽기 실패이면 그 동작 이름과 실패한 때(그 뒤에 다시 불러 받으면 거둔다 — done) · 읽기 띠의 까닭 글(화면 안 failHere 가 같은 글을 보이면 거둔다). 저장 실패 띠는 까닭 글을 비워 둔다 */
-let bandRead = "", bandAt = 0, bandWhy = "";
-function dropBand(): void { ui.band?.remove(); ui.band = null; bandOf = bandRead = bandWhy = ""; place(); }
+/** 지금 띠의 동작 이름('저장됐는지 모름'이면 비움) · 실패한 때 — 같은 동작이 성공하면 거둔다(done). bandWhy = 읽기 띠의 까닭 글(화면 안 failHere 가 같은 글을 보이면 거둔다) */
+let bandOf = "", bandAt = 0, bandWhy = "";
+function dropBand(): void { ui.band?.remove(); ui.band = null; bandOf = bandWhy = ""; place(); }
 function showBand(msg: string, kind: Band, unsure = false): void {
-  ui.band?.remove(); bandOf = bandRead = ""; bandWhy = kind === "write" ? "" : msg;
+  ui.band?.remove(); bandOf = ""; bandWhy = kind === "write" ? "" : msg;
   const m = mainEl();
   const old = kind === "nav" && !!m && !m.querySelector(".loading") && m.innerText.trim().length > 40;
   const close = btn("닫기", dropBand);
