@@ -1,4 +1,4 @@
-// 실전특강 걷기에서 나온 것 고치기(총괄 묶음 나, 2026-12-25): 주차 한꺼번에 만들기 '몇 주' · 시험 1 · 2회 학기의 [지금까지로 리포트 만들기] · 최종 종합 아래 셈한 날 ·
+// 실전특강 걷기에서 나온 것 고치기(총괄 묶음 나, 2026-12-25): 주차 한꺼번에 만들기 '몇 주' · 시험 1 · 2회 학기의 [리포트 만들기] · 최종 종합 아래 셈한 범위 ·
 // 이번 주에 수업이 없을 때의 말(마지막 수업 주 · 밀린 입력) · 셈 방식을 바꿀 때 안 보이게 되는 칸 · 시험 날은 모의고사 시행일 하나만 · 과목 이름과 영역 이름이 다를 때 알림.
 // 자료는 모두 가상(날짜는 돌리는 날에 맞춰 만듦). 사진은 SHOTS_DIR 아래 lecture_flow_b/(왼쪽 위에 번호).
 import { mkdirSync } from "node:fs";
@@ -131,23 +131,29 @@ test("이번 주에 수업이 없으면: 입력 현황은 '마지막 수업 주'
   await shot(page, 4, "홈");
 });
 
-test("학생 리포트: 시험 2회 → [지금까지로 리포트 만들기] → 목록 · 최종 종합 아래 '까지'", async ({ page, request }) => {
-  await enter(page, "owner@test.kr", "원장", `class/${S.term}/report/${S.cls}`);
-  await expect(page.locator(".content")).toContainText("아직 리포트가 없습니다", LOAD);
-  await expect(page.getByTestId("rp-none")).toContainText("지금 2회입니다. 학생 리포트는 모의고사 3회마다 한 번 자동으로 만들어집니다(1차 리포트 = 1~3회).");
-  await expect(page.getByTestId("rp-none")).toContainText("한 학기에 한 번만 누르면, 이 학기 모든 반 학생의 1차 리포트가 지금까지 본 모의고사로 만들어집니다. 눌러도 학부모에게 나가는 것은 없습니다.");
+test("학생 리포트: 시험 2회 → [리포트 만들기](처음 고른 값 그대로) → 목록 · 최종 종합 아래 셈한 범위", async ({ page, request }) => {
+  await enter(page, "owner@test.kr", "원장", `class/${S.term}/report`);
+  await expect(page.getByTestId("rp-none")).toContainText("아직 만든 리포트가 없습니다", LOAD);
+  await expect(page.getByTestId("rp-none")).toContainText("만들어도 학부모에게 나가는 것은 없습니다.");
   await shot(page, 5, "리포트_빈_자리");
-  await page.getByRole("button", { name: "지금까지로 리포트 만들기" }).click();
-  await expect(dlg(page)).toContainText(`이 학기 모든 반 학생의 1차 리포트를 지금까지 본 모의고사 1회(${md(day(-4, 5))}) · 2회(${md(day(-3, 5))})로 만듭니다. 한 번만 누르면 되고, 학부모에게 나가는 것은 없습니다. 만든 뒤에는 3회마다 자동으로 만들어지지 않습니다.`);
-  await shot(page, 6, "리포트_만들기_물음");
-  await dlg(page).getByRole("button", { name: "만들기", exact: true }).click();
+  await page.getByRole("button", { name: "리포트 만들기" }).click();
+  const d = page.getByRole("dialog", { name: "리포트 만들기" });
+  await expect(d.getByLabel("리포트 이름")).toHaveValue("1번째 리포트");
+  await expect(d.getByLabel("시작 주").locator("option:checked")).toHaveText(/1주차/);
+  // 끝 주의 처음 값 = 기록이 있는 마지막 주(1주차). 2주차로 늘리면 그 주에 본 2회도 골라짐
+  await expect(d.getByLabel("끝 주").locator("option:checked")).toHaveText(/1주차/);
+  await expect(d.getByLabel("1회 넣기")).toBeChecked(); await expect(d.getByLabel("2회 넣기")).not.toBeChecked();
+  await d.getByLabel("끝 주").selectOption({ label: (await d.getByLabel("끝 주").locator("option", { hasText: "2주차" }).innerText()).trim() });
+  for (const n of [1, 2]) await expect(d.getByLabel(`${n}회 넣기`), "범위 안에 본 시험이 처음부터 골라져 있음").toBeChecked();
+  await shot(page, 6, "리포트_만들기_창");
+  await d.getByRole("button", { name: "만들기", exact: true }).click();
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
   await expect(list.locator("tbody tr").filter({ hasText: "가상학생가" })).toBeVisible(LOAD);
-  expect((await call(request, "reportPeriods", { term_id: S.term })).periods.map((p: J) => [p.no, p.name])).toEqual([[1, "1차"]]);
+  expect((await call(request, "reportSets", { term_id: S.term })).sets.map((p: J) => [p.no, p.name, p.n])).toEqual([[1, "1번째 리포트", 3]]);
   await list.locator("tbody tr").filter({ hasText: "가상학생가" }).locator(".pv-open").click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });
-  await expect(v.getByTestId("rp-upto").first()).toHaveText(`${md(day(-3, 5))} 까지`, LOAD);
-  await shot(page, 7, "리포트_셈한_날");
+  await expect(v.getByTestId("rp-upto").first()).toHaveText(/^1주차.* 기록으로 계산$/, LOAD);
+  await shot(page, 7, "리포트_셈한_범위");
 });
 
 test("평가·경보 기준: 셈 방식을 바꿔 저장하면 안 보이게 되는 칸 한 줄 · 시험 날은 모의고사 시행일을 보여 주기만", async ({ page }) => {

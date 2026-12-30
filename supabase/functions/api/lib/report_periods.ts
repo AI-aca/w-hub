@@ -4,6 +4,9 @@
 import type { Tx } from "./db.ts";
 import { type Period, type Win, windowsFrom, windowsOf } from "./weekly_focus.ts";
 
+/** 리포트 번호(총평 · 실행 계획 · 발송 기록의 k) 한도 — DB 검사(0052)와 같음 */
+export const K_MAX = 9999;
+
 export async function periodsReady(tx: Tx): Promise<boolean> {
   const [r] = await tx`select to_regclass('class.report_periods') is not null as ok`;
   return !!r?.ok;

@@ -7,6 +7,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { gradeOf } from "../../web/src/shared/core/grade";
 
 test.describe.configure({ mode: "serial" });
@@ -202,15 +203,15 @@ test("반편성 승급 · 유급 후보: 받은 총점에 소수 꼬리가 있�
   await page.unroute(API);
 });
 
-// 11월 진단 학생 리포트 인쇄: 학기에 잇지 않은 가상 모의고사 둘(준비의 11월 두 회)을 리포트 기간 0(11월 진단)으로 저장 → 반 전체 인쇄를 A4 로 점검
+// 11월 진단 학생 리포트 인쇄: 학기에 잇지 않은 가상 모의고사 둘(준비의 11월 두 회)으로 모의고사만 리포트를 만들고 → 반 전체 인쇄를 A4 로 점검
 test("인쇄물 점검: 11월 진단 학생 리포트 반 전체 인쇄(A4 미리보기)", async ({ page, request }) => {
   test.setTimeout(240_000);
   const pv = await call(request, "reportPeriods", { term_id: S.term });
   const ids = (pv.choices as J[]).map((x) => x.id);
   expect(ids.length, "학기에 잇지 않은 가상 모의고사 둘").toBe(2);
-  const saved = await call(request, "reportPeriodSave", { term_id: S.term, periods: [{ no: 0, name: "11월 진단", ids }], from: pv.saved ? (pv.periods as J[]).map((p) => ({ no: p.no, ver: p.ver })) : [] });
-  expect(saved.conflict ?? false).toBe(false);
-  await owner(page, `/#/weiz/class/${S.term}/report/${S.cls[0]}/nov`);
+  await call(request, "setupCell", { kind: "course", id: S.course, field: "school_year", value: 2096, from: null }); // 학년도를 정해야 그 학년도 모의고사를 고를 수 있음
+  const no = await seedReport((a, b) => call(request, a, b), S.term, { name: "11월 진단", only: ids });
+  await owner(page, `/#/weiz/class/${S.term}/report/${S.cls[0]}/${no}`);
   const all = page.getByRole("button", { name: "반 전체 인쇄" });
   await expect(all).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => { window.print = () => {}; });
