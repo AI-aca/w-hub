@@ -121,7 +121,7 @@ function asgCell(app: App, r: Row, part: "n" | "go"): TemplateResult {
 }
 /** 예상질문 칸에서 센터·수학/과학 담당을 빼고 학급·담당 1칸·공통과제를 더한다 */
 export function foIqCols(app: App): Col<Row>[] {
-  const base = iqCols(app).filter((c) => c.key !== "c" && c.key !== "m").map((c) => (c.key === "t" ? { ...c, value: (r: Row) => foTarget(r.target_school), cell: targetCell } : c));
+  const base = iqCols(app).filter((c) => c.key !== "c" && c.key !== "m" && c.key !== "m2").map((c) => (c.key === "t" ? { ...c, value: (r: Row) => foTarget(r.target_school), cell: targetCell } : c));
   const at = base.findIndex((c) => c.key === "rec");
   return [...base.slice(0, at),
     { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },

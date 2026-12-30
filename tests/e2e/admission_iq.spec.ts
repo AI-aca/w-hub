@@ -73,7 +73,7 @@ const seen: Record<string, string> = {};
 async function tone(page: Page, ko: "생기부" | "자소서") {
   const color = (l: ReturnType<Page["locator"]>) => l.evaluate((e) => getComputedStyle(e).color);
   const c = await color(page.locator(".head h1.title")), th = page.locator(".content table.t thead th");
-  for (const n of [`${ko} 질문`, "질문 · 답", `${ko} 답`]) expect(await color(th.filter({ hasText: n })), `${n} 칸 머리`).toBe(c);
+  for (const n of [`${ko} 질문`, "질문 수", "답 수", "학생 답"]) expect(await color(th.filter({ hasText: n })), `${n} 칸 머리`).toBe(c);
   expect(await color(page.locator(".side a.item.on")), "왼쪽 켜진 줄").toBe(c);
   expect(await color(th.filter({ hasText: "지원학교" })), "다른 칸 머리").not.toBe(c);
   seen[ko] = c;
@@ -128,29 +128,30 @@ test("예상질문 보기(열람): 왼쪽 생기부로 만든 질문 · 자소�
   await tabs.getByRole("tab", { name: "과학고" }).click();
   await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "수학/과학 선생님", "생기부 질문", "질문 · 답", "학생 답"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '입시가 안 끝난 학생 모두'일 때만(lean, 설계 2-2)
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "수학 선생님", "과학 선생님", "생기부 질문", "질문 수", "답 수", "학생 답"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '입시가 안 끝난 학생 모두'일 때만(lean, 설계 2-2)
   await tone(page, "생기부");
   await schoolFits(page);
   // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로. 탭(주소 kind)은 그대로
   const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await yr.selectOption("");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "입시 학년도", "지원학교", "수학/과학 선생님", "생기부 질문", "질문 · 답", "학생 답"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "입시 학년도", "지원학교", "수학 선생님", "과학 선생님", "생기부 질문", "질문 수", "답 수", "학생 답"]);
   await yr.selectOption("2028");
   await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(설계 2-2: 미생성 · 생성됨 · 답 있음, 항목 117)
   await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^아직 없음\d+$/, /^만듦\d+$/, /^답 있음\d+$/, /^내가 볼 답이 있는 학생\d+$/]);
   const a = row(page, "가상질갑");
   // 관리가 아닌 계정: 단추 대신 뜻(찾기 시험 A32 — '-'만 보여 질문이 없는 줄 앎). 이 종류는 없고 다른 종류(자소서 기반)에 있으면 문항 칸에 그 수
-  await expect(a.locator("td").nth(5), "생기부 기반(과학고용) 질문 없음 — 열람은 [질문 만들기] 없이 이 종류만 없다고").toHaveText("생기부 질문만 없음");
-  await expect(a.locator("td").nth(6)).toHaveText(/^자소서 질문 \d+개$/);
+  await expect(a.locator("td").nth(6), "생기부 기반(과학고용) 질문 없음 — 열람은 [질문 만들기] 없이 이 종류만 없다고").toHaveText("생기부 질문만 없음");
+  await expect(a.locator("td").nth(7)).toHaveText(/^자소서 질문 \d+개$/);
   // 왼쪽 [자소서 기반 질문]으로 옮겨도 고른 탭(과학고)은 그대로
   await page.locator(".side").getByRole("link", { name: "자소서로 만든 질문" }).click();
   await expect(page.getByRole("heading", { name: "자소서로 만든 질문" })).toBeVisible();
   await tone(page, "자소서");
   await expect(tabs.getByRole("tab", { selected: true })).toHaveText("과학고");
-  await expect(a.locator("td").nth(6), "문항 · 답 칸(글)").toHaveText(/^질문 \d+개 중 답 \d+개$/);
-  await expect(a.locator("td").nth(7).locator('[data-act="iq-answers"]'), "답 칸(단추만 — 한 칸에 한 종류)").toBeVisible();
-  await expect(a.locator("td").nth(5), "열람: [질문] 칸은 누를 단추 없이 '만듦'(전에는 '-' — 찾기 시험 A32)").toHaveText("만듦");
+  await expect(a.locator("td").nth(7), "질문 수 칸").toHaveText(/^\d+개$/);
+  await expect(a.locator("td").nth(8), "답 수 칸").toHaveText(/^\d+개$/);
+  await expect(a.locator("td").nth(9).locator('[data-act="iq-answers"]'), "답 칸(단추만 — 한 칸에 한 종류)").toBeVisible();
+  await expect(a.locator("td").nth(6), "열람: [질문] 칸은 누를 단추 없이 '만듦'(전에는 '-' — 찾기 시험 A32)").toHaveText("만듦");
   await expect(row(page, "가상질을")).not.toContainText("답 확인");
   await clean(page, "예상질문 보기");
   await shot(page, "01_예상질문_목록");

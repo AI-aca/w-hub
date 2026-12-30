@@ -87,7 +87,7 @@ export const SEEN_WORDS = [
   { g: 28, w: "자기소개서", bad: /자기소개서/, good: "자소서", why: "메뉴 이름이 '자소서'(종이로 나가는 결과지 제목만 '자기소개서')", skip: /^자기소개서$/, srv: /./ },
   { g: 28, w: "자기소개서(홀로 쓴 이름)", bad: /^자기소개서$/, good: "자소서", why: "종이 제목 두 곳만 '자기소개서'", srv: /./,
     keep: kept("종이로 나가는 자소서의 제목", "areas/admission/essayview.ts", "areas/admission/stuessay.ts") },
-  { g: 29, w: "답변", bad: /답변/, good: "답", why: "학생이 쓴 것은 '답'(칸 이름 '질문 · 답', 거름 '내가 볼 답이 있는 학생'과 같게)", srv: /./ },
+  { g: 29, w: "답변", bad: /답변/, good: "답", why: "학생이 쓴 것은 '답'(칸 이름 '답 수', 거름 '내가 볼 답이 있는 학생'과 같게)", srv: /./ },
   { g: 34, w: "선생님 잠금", bad: /선생님 잠금|잠금 (?:풀기|해제)/, good: "학생이 못 고치게 하기 · 다시 고치게 하기", why: "누가 무엇을 못 하게 되는지 보이게(12-30 낱말 목록)", only: /areas\/admission|shell\/guide/ },
   { g: 34, w: "AI 도움받기·체크리스트", bad: /도움받기|체크리스트/, good: "AI 의견 받기 · 빠진 것 점검", why: "누르면 무엇이 나오는지 보이게(12-30 낱말 목록)", only: /areas\/admission|shell\/guide\/content_adm/ },
   { g: 34, w: "소문항·세부 항목·상세 추가", bad: /소문항|세부 항목(?!별)|상세 추가|항목명/, good: "작은 문항 · 문항 이름", why: "같은 것을 네 이름으로 부르던 자리(12-30 낱말 목록)", only: /areas\/admission/ },

@@ -79,7 +79,8 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
       // 선생님 잠금 = 상태 칩 뒤 '잠금' 칩(그림 글자 없이 · 학생 칸은 이름만, 항목 170)
       cell: (r) => (!of(r) ? html`<span class="note">-</span>` : html`${SL.kind ? html`<span class=${STATUS_CLS[stOf(of(r)!)] ?? "chip"}>${statusKo(stOf(of(r)!))}</span>` : perSchool(of(r)!, (s) => html`<span class=${STATUS_CLS[s.status] ?? "chip"}>${statusKo(s.status)}</span>`,
         html`<span class=${STATUS_CLS[of(r)!.essay_status] ?? "chip"}>${statusKo(of(r)!.essay_status)}</span>`)}${of(r)!.locked ? html` <span class="chip warn" title=${of(r)!.lock_note || "학생이 못 고치게 해 두었습니다"}>학생이 못 고침</span>` : nothing}`) },
-    { key: "pg", label: "쓴 글자 수(모든 문항)", value: (r) => (of(r) ? pgOf(of(r)!).progress?.percent ?? -1 : -1), cell: (r) => (!of(r) ? progress(undefined) : SL.kind ? progress(pgOf(of(r)!)) : perSchool(of(r)!, (s) => progress({ ...of(r)!, progress: s.progress, target: s.name }), progress(of(r)))) },
+    { key: "pr", label: "쓴 비율", value: (r) => (of(r) ? pgOf(of(r)!).progress?.percent ?? null : null), cell: (r) => (!of(r) ? ratio(undefined) : SL.kind ? ratio(pgOf(of(r)!)) : perSchool(of(r)!, (s) => ratio({ ...of(r)!, progress: s.progress, target: s.name }), ratio(of(r)))) },
+    { key: "pg", label: "쓴 글자 수(모든 문항)", value: (r) => (of(r) ? pgOf(of(r)!).progress?.written ?? null : null), cell: (r) => (!of(r) ? progress(undefined) : SL.kind ? progress(pgOf(of(r)!)) : perSchool(of(r)!, (s) => progress({ ...of(r)!, progress: s.progress, target: s.name }), progress(of(r)))) },
     { key: "te", label: "선생님이 고친 횟수", num: true, value: (r) => of(r)?.teacher_edits ?? 0, cell: (r) => (of(r)?.teacher_edits ? `${of(r)!.teacher_edits}회` : html`<span class="note">-</span>`) },
     { key: "la", label: "마지막 저장", value: (r) => of(r)?.last_at ?? "", cell: (r) => (of(r)?.last_at ? html`<span class="note" style="white-space:nowrap">${ymdhm(of(r)!.last_at)}</span>` : html`<span class="note">-</span>`) },
     // 하는 일 칸 먼저 · 보는 일 칸 뒤(생기부 목록과 같은 차례): [첨삭] = 단추 [첨삭하기](입력 이상) · [자소서 보기] = 글 링크 '보기'(원장님 의견, 총괄 msg_26c80c9147f9)
@@ -97,12 +98,17 @@ function perSchool(x: ERowL, one: (s: ESchool) => TemplateResult, single: Templa
   return html`<div class="ps-per">${x.schools.map((s) => html`<div><span class="note">${s.kind === "gifted" ? "영재" : KIND_KO[s.kind]}</span> ${one(s)}</div>`)}</div>`;
 }
 
+/** [쓴 비율] 칸: 막대와 % (글자 수는 옆 칸 — 한 칸에 한 가지, 12-30) */
+function ratio(x: ERowL | undefined): TemplateResult {
+  const p = x?.progress;
+  if (!p) return html`<span class="note">-</span>`;
+  return html`<span style="white-space:nowrap"><span class="ps-bar"><i style=${`width:${p.width}%`} class=${p.percent >= 100 ? "full" : ""}></i></span> <span class="note">${p.percent}%</span></span>`;
+}
 function progress(x: ERowL | undefined): TemplateResult {
   if (!x) return html`<span class="note">-</span>`;
   // 둘러보기(12-17): '정보없음'은 무엇이 없는지 몰랐다 — 지원학교가 없으면 '-'(옆 지원학교 칸이 '미정'), 문항에 글자 수 제한이 없으면 '제한 없음'
   if (!x.progress) return x.target ? html`<span class="note" title="지원학교 문항에 글자 수 제한이 없습니다">제한 없음</span>` : html`<span class="note" title="지원학교 미정 — 지원·합격 › 지원 결과 표의 [고치기]에서 정합니다">-</span>`;
   const p = x.progress;
-  return html`<span class="ps-bar" title=${`${p.written.toLocaleString()}자 / ${p.limit.toLocaleString()}자`}><i style=${`width:${p.width}%`} class=${p.percent >= 100 ? "full" : ""}></i></span>
-    <span class="note" style="white-space:nowrap">${p.percent}% (${p.written.toLocaleString()}/${p.limit.toLocaleString()})</span>`;
+  return html`<span class="note" style="white-space:nowrap">${p.written.toLocaleString()} / ${p.limit.toLocaleString()}자</span>`;
 }
 
