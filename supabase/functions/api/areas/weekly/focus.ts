@@ -50,9 +50,10 @@ export const focusTop = <T extends { final: number | null }>(list: T[]): T[] => 
 
 /** 같은 요청에서 이미 읽은 맡은 칸 · 조치 기록(focusLight · alertsCalc 가 다시 읽지 않게) */
 export interface Got { assign?: Awaited<ReturnType<typeof assignOf>>; follows?: Awaited<ReturnType<typeof followsOf>> }
-export async function followsOf(tx: Tx, termId: number) {
+/** 학기의 조치 기록. created_by(쓴 사람 메일)는 본 사람(mail) 자기 기록에만 싣고 남의 것은 빈 글 — 화면이 자기 기록에만 [삭제]를 보이는 데 씀 */
+export async function followsOf(tx: Tx, termId: number, mail = "") {
   return await tx`select f.id::int as id, f.student_id, f.class_id::int as class_id, f.subject_id::int as subject_id, f.staff_id,
-                         coalesce(st.name, '') as staff_name, f.on_date::text as on_date, f.kind, f.body, f.alert_key, f.created_by
+                         coalesce(st.name, '') as staff_name, f.on_date::text as on_date, f.kind, f.body, f.alert_key, case when f.created_by = ${mail} then f.created_by else '' end as created_by
                   from class.followups f left join org.staff st on st.id = f.staff_id where f.term_id = ${termId} order by f.on_date, f.id`;
 }
 export async function meStaff(tx: Tx, ws: string, email: string) {
@@ -66,13 +67,13 @@ export const mineOf = (assign: readonly { staff_id?: unknown }[], me: string | n
 
 /** 집중관리 계산(focusData 화면과 첫 화면이 같이 쓴다): 차수 구간·반마다 최종 하위 5명·맡은 반·과목마다 과목 하위 3명·그 구간 조치 기록.
  *  pre 는 첫 화면만 넘긴다(dashboard.ts termPre — 반마다 같은 표를 다시 읽지 않게, 계산은 같음). */
-export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k: unknown, pre?: TermPre) {
+export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k: unknown, pre?: TermPre, mail = "") {
   // 서로 기대지 않는 읽기는 한꺼번에(같은 연결에 차례로 쌓임 — 결과 같음)
   const [{ wins, w }, assign, classes, P, follows0] = await Promise.all([
     focusWin(tx, t.id, k, pre), assignOf(tx, t.id),
     tx`select id::int as id, name, homeroom_staff_id from class.classes where course_id = ${t.course_id} and active order by sort, id`,
     pre ?? termPre(tx, t), // 반마다 같은 학기 자료를 다시 읽지 않게 한 번만(결과 같음)
-    followsOf(tx, t.id),
+    followsOf(tx, t.id, mail),
   ]);
   const out = [];
   for (const c of classes) {
@@ -178,7 +179,7 @@ export default [
     name: "focusData", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const { wins, w, classes, follows } = await focusCalc(tx, t, numOpt(body.k, "차수", 0));
+      const { wins, w, classes, follows } = await focusCalc(tx, t, numOpt(body.k, "차수", 0), undefined, me.email);
       return { ok: true, wins, k: w.k, win: w, classes, follows, me_staff: await meStaff(tx, ws, me.email), kinds: KINDS, today: todayKST() };
     },
   }),
@@ -187,7 +188,7 @@ export default [
     name: "alertsTerm", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const calc = await alertsCalc(tx, t);
+      const calc = await alertsCalc(tx, t, undefined, { follows: await followsOf(tx, t.id, me.email) }); // 경보마다 딸린 조치 기록(logs)에도 남의 메일이 없게
       const { cfg, today, sessions, cells } = calc;
       let alerts = calc.alerts;
       const qs = numOpt(body.session_id, "회차"), qc = numOpt(body.class_id, "반");

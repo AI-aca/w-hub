@@ -81,7 +81,7 @@ const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
 
 /** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.
  *  alertsTerm 의 alert.left 는 (due - today) 로 날짜가 지나면 하루씩 바뀌므로, 기준값(class_golden.json)을 만든 2026-12-11 기준으로 보정한다(계산 자체는 그대로 검증). */
-const DROP = new Set(["at", "updated_at", "today", "created_at"]);
+const DROP = new Set(["at", "updated_at", "today", "created_at", "updated_by", "created_by", "staff_email"]); // 뒤 셋 = 메일 칸: 남의 메일을 싣지 않게 바꿈(12-31) — 기준값은 바꾸기 전 서버 코드로 이 칸만 빼고 다시 만듦
 const GOLD_DAY = Date.parse("2026-12-11T00:00:00Z");
 function norm(v: unknown, dayShift = 0): unknown {
   if (Array.isArray(v)) return v.map((x) => norm(x, dayShift));
