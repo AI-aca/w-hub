@@ -63,7 +63,7 @@ async function load(app: App, key: string, classId: number): Promise<void> {
 export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResult {
   const cls = classes();
   const k = cls.find((c) => c.id === Number(cPart)) ?? cls.find((c) => c.id === EVC.cls) ?? cls[0];
-  if (!k) return html`${head({ cond: classCond(app), title: "평가" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
+  if (!k) return html`${head({ cond: classCond(app, { summary: "", lead: evalTabs(app, "dash") }), title: "평가" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   EVC.cls = k.id;
   const key = `${S.termId}:${k.id}:${evalOn()}`;
   if (cameBack(SEEN) || D.key !== key || D.dirty !== weeklyDirty.n) void load(app, key, k.id);
