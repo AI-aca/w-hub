@@ -12,6 +12,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, PROMPTS_B } from "./ai_prompts";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -137,6 +138,7 @@ test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 총평에 관�
   await expect(card).toContainText("가상 옛 총평 문장입니다.");
   const text = await card.innerText();
   for (const bad of ["ADMIN_ONLY", "SYSTEM_DATA", "가상옛학생", "관리자 전용", "가상 관리자 문장", "가상비밀", "#", "**", "```"]) expect(text, `총평에 '${bad}' 없음`).not.toContain(bad);
+  expect(text, "총평에 그림 글자 없음(보일 때 뗌 — 원장님 12-18)").not.toMatch(/\p{Extended_Pictographic}/u);
   mkdirSync(OUT, { recursive: true });
   for (const [w, h] of [[1280, 800], [360, 780]]) {
     await page.setViewportSize({ width: w, height: h });
@@ -146,6 +148,7 @@ test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 총평에 관�
     await page.mouse.move(1, 1); await card.screenshot({ path: `${OUT}/31_옛보고서_총평_${w}.png` });
   }
   await page.setViewportSize({ width: 1360, height: 860 });
+  await card.scrollIntoViewIfNeeded(); await prPhoto(page, 910, "foreign-report", 1280);
 });
 
 test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 것 있으면 그대로 + [불러오기] · L-1 멈춘 다시 채점 [다시 시작]은 확인 뒤 redo", async ({ page }) => {
