@@ -5,6 +5,7 @@
 // 발송 기록(class.sends, kind report · letter): 학생 × 기간(k, 안내장은 0)마다 보낸 날 · 메모. 보낸 날을 넣으면 보낸 사람 = 넣은 계정. 칸 하나씩 저장.
 // 사람은 이름으로 돌려준다(이메일은 보내지 않음).
 import type { Tx } from "../../lib/db.ts";
+import { K_MAX } from "../../lib/report_periods.ts";
 import { log } from "../../lib/audit.ts";
 import { type AreaAccess, ROLE_RANK } from "../../lib/perm.ts";
 import type { Me } from "../../lib/auth.ts";
@@ -146,7 +147,7 @@ export default [
       const sid = uuidIn(body.student_id, "학생");
       const kind = body.kind === "report" ? "report" : body.kind === "letter" ? "letter" : fail("리포트 · 안내장 가운데 고르세요.");
       const k = kind === "letter" ? 0 : numIn(body.k, "리포트 번호", 0);
-      if (k < 0 || k > 9) fail("리포트 번호는 0~9 입니다.");
+      if (k < 0 || k > K_MAX) fail("리포트 번호가 올바르지 않습니다.");
       const [e] = await tx`select 1 from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!e) fail("이 과정의 학생이 아닙니다.");
       const f = String(body.field ?? "");
