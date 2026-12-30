@@ -11,7 +11,8 @@ import { K_MAX, latestWin, termPeriods } from "../../lib/report_periods.ts";
 import { novData } from "../class/report_more.ts";
 import { pctOf, sumPct } from "../../lib/weekly_report.ts";
 import { round1 } from "../../lib/round1.ts";
-import { reportsOf, tchOf } from "../../lib/report_calc.ts";
+import { badRounds, noneOf, reportsOf, tchOf } from "../../lib/report_calc.ts";
+import { badTook } from "../../lib/exam_calc.ts";
 import reportSets, { setData } from "./report_set.ts";
 import { mustReport, setOf } from "../../lib/report_range.ts";
 import { cutOf, evalData, examWorld, termPre } from "./dashboard.ts";
@@ -70,8 +71,8 @@ export default [
       const tch = await tchOf(tx, t.id, classId);
       const reports = await reportsOf(tx, ws, { t, d, W, R, RR, k, pname, saved, tch, wins, follows });
       return {
-        ok: true, wins: kwins, k, win: w, students: d.rows.map((r) => ({ student_id: r.student_id, name: r.name, has: reports.some((x) => x.student_id === r.student_id) })),
-        reports, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, mockCount: W.rounds.length, periods, saved: TP.saved, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode,
+        ok: true, wins: kwins, k, win: w, students: d.rows.map((r) => { const has = reports.some((x) => x.student_id === r.student_id); return { student_id: r.student_id, name: r.name, has, ...noneOf(W, R, r.student_id, has) }; }),
+        reports, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, mockCount: W.rounds.length, periods, saved: TP.saved, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, ...badRounds(W, R),
       };
     },
   }),
@@ -240,7 +241,7 @@ export default [
         for (const [sid, o] of Object.entries(S.by)) {
           const c = S.cls[sid];
           mockRows.push([`${x.round}회`, x.date, c != null ? cname.get(c) ?? "" : "", nameOf(sid), ...W.partSubjects.map((s) => o[s.id] ?? ""), o.ms ?? "", o.ss ?? "", o.tot ?? "",
-            o.cm != null ? round1(o.cm) : "", o.cs != null ? round1(o.cs) : "", o.conv != null ? round1(o.conv) : "", S.skip.has(sid) ? "빼기" : ""]);
+            o.cm != null ? round1(o.cm) : "", o.cs != null ? round1(o.cs) : "", o.conv != null ? round1(o.conv) : badTook(S, sid) ? "비율 오류" : "", S.skip.has(sid) ? "빼기" : ""]);
         }
       }
       const sheets = [

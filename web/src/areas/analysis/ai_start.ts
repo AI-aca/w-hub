@@ -1,4 +1,4 @@
-// 시험지로 AI 분석(항목 150) — 시작 창: ① 시험 정보(학년도 포함, 처음 값 = 조건 줄)·할 일(분석까지 / 한글 변환만)·파일 고르기(쪽 작은 그림·순서·90° 돌리기) → ② 확인("맞습니까?") → 중복 경고 → 올리기.
+// 시험지 사진·PDF 올려 분석(항목 150) — 시작 창: ① 시험 정보(학년도 포함, 처음 값 = 조건 줄)·할 일(분석까지 / 한글 변환만)·파일 고르기(쪽 작은 그림·순서·90° 돌리기) → ② 확인("맞습니까?") → 중복 경고 → 올리기.
 //   30초 안에 끝나는 일이라 창(뼈대 9절). 올린 뒤에는 창을 닫고 문항 입력 화면의 진행 카드(ai_view.ts)가 이어 보인다.
 //   스캔 PDF(총괄 결정 2): 브라우저가 쪽마다 pdf.js 로 그려 쪽 그림으로 만들어 사진과 같은 길로 올린다(① 쪽 방향 · 회전 보정 · ② 쪽마다 읽기 · 실패한 쪽만 다시).
 //     PDF 원본도 함께 올려 보관한다(파일 한 개 30MB 까지). 쪽 번호(no)는 PDF 안의 실제 쪽 — 서버 쪽 열쇠 f<파일>p<쪽>. PDF 와 사진을 섞어 골라도 된다.
@@ -49,13 +49,13 @@ const changed = () => { SD.ck = ""; SD.runId = 0; };
 /** 이 과목 형식·할 일로 시작할 수 없는 까닭(분석까지: AI 대상 과목 · AI 키·지시문 / 한글 변환만: AI 키·지시문 — 대상 과목 제한 없음, 검수 Rv286 2차 7) */
 const modeBlock = (m: Mode) => (m === "full" ? subjectOff(SD.subject) : null) ?? (AIS.ready ? (m === "hwpx" ? AIS.ready.hwpx : AIS.ready[layoutOf(SD.subject) === "english" ? "english" : "basic"]) : null);
 
-/** [시험지로 AI 분석] — 조건 줄 값으로 미리 채워 연다. 학년도만은 올해가 기본(조건 줄이 지난 해를 보고 있어도 — 새 해 시험지를 지난 해로 넣지 않게, 12-23). 학교 학년도는 3월에 넘어가므로 1 · 2월에는 앞 해 */
+/** [시험지 사진·PDF 올려 분석] — 조건 줄 값으로 미리 채워 연다. 학년도만은 올해가 기본(조건 줄이 지난 해를 보고 있어도 — 새 해 시험지를 지난 해로 넣지 않게, 12-23). 학교 학년도는 3월에 넘어가므로 1 · 2월에는 앞 해 */
 export function openAiStart(app: App): void {
   if (dlg) return;
   free();
   Object.assign(SD, { step: "pick", school: A.school, year: Math.max(gradeYear(), A.year), grade: A.grade || 1, sem: A.sem || 1, period: A.period || "중간", subject: A.subject, note: "", busy: false, msg: "", render: "", ck: "", runId: 0 });
   SD.mode = modeBlock("full") && !modeBlock("hwpx") ? "hwpx" : "full";
-  dlg = openDialog("시험지로 AI 분석", () => body(app), {
+  dlg = openDialog("시험지 사진·PDF 올려 분석", () => body(app), {
     size: "l", leave: savingLeave(() => SD.busy),
     dirty: () => !SD.busy && SD.items.length > 0,
     onClose: () => { dlg = null; free(); app.redraw(); },
