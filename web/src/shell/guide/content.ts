@@ -128,7 +128,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [성적표]를 누릅니다. 성적표에 넣을 평균은 '성적표 평균' 줄에서 고르고, [기본값]을 켜 두면 학년 인원에 맞춰 저절로 고릅니다.", clip: "m-rep-1", go: mock("report") },
       { text: "학생 줄의 [보기]를 누르면 성적표가 인쇄되는 모양 그대로 큰 창에 뜹니다. [다음 학생 ▶]으로 다음 학생을 봅니다. 표의 칸 머리를 누르면 그 칸 차례로 놓이고, 창에서 넘기는 차례도 같아집니다.", clip: "m-rep-2", go: mock("report") },
       { text: "창 머리의 [인쇄]·[PDF로 저장]으로 인쇄하거나 파일로 받습니다. ✕·Esc 로 닫으면 목록의 그 줄로 돌아옵니다.", clip: "m-rep-3", go: mock("report") },
-      { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄]를 누릅니다. [모두 PDF로 받기]은 목록 전체를 한 번에 받습니다. 시험을 보지 않은 학생도 목록과 일괄 파일에 '미응시'로 들어갑니다 — 빼려면 볼 학생만 골라 인쇄합니다.", clip: "m-rep-4", go: mock("report") },
+      { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄]를 누릅니다. [모두 PDF로 받기]를 목록 전체를 한 번에 받습니다. 시험을 보지 않은 학생도 목록과 일괄 파일에 '미응시'로 들어갑니다 — 빼려면 볼 학생만 골라 인쇄합니다.", clip: "m-rep-4", go: mock("report") },
     ] },
     { id: "m-trend", title: "학생 성적 추이 보기", need: { area: MOCK, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [성적 추이]를 누르고 [학생] 칸에서 학생을 고르면 차수마다 점수·석차·상위 %가 나옵니다.", clip: "m-trend-1", go: mock("trend") },
@@ -189,7 +189,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [성적표]에서 학생 줄의 [보기]를 누르면 인쇄되는 모양 그대로 큰 창이 뜹니다. 창에서 [인쇄]합니다.", clip: "c-sht-3", go: mock("report") },
     ] },
     { id: "c-report", title: "학생 리포트 보기·인쇄", need: { area: WEEKLY, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [학생 리포트]를 누르고 반과 [몇 차 리포트]를 고릅니다. 리포트 1차 = 모의고사 1~3회입니다.", clip: "c-rep-1", go: cls("report") },
+      { text: "왼쪽 목록의 [학생 리포트]를 누르면 만든 리포트 목록이 나옵니다. 볼 리포트를 누르고 반을 고릅니다. 새로 만들 때는 [리포트 만들기]로 기간과 모의고사, 누구 것을 만들지 고릅니다(관리 권한).", clip: "c-rep-1", go: cls("report") },
       { text: "학생 이름을 누르면 리포트가 큰 창으로 열립니다. [다음 학생 ▶]으로 다음 학생을 봅니다.", clip: "c-rep-2", go: cls("report") },
       { text: "창 머리의 [인쇄]·[PDF로 저장]으로 인쇄하거나 파일로 받습니다. ✕·Esc 로 닫으면 목록으로 돌아옵니다.", clip: "c-rep-3", go: cls("report") },
       { text: "총평은 줄의 [고치기]로 옆 창을 열어 씁니다. 칸을 떠나면 바로 저장됩니다(입력 권한).", clip: "c-rep-4", go: cls("report") },

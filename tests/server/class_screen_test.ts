@@ -8,6 +8,7 @@ import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { asReport } from "./as_report.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
@@ -303,14 +304,14 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   eq(code(await W("v", "hopeSave", { ...hp, value: "", from: "서울과학고" })), [403, "forbidden"]);
   // 총평
   const rp = { term_id: I.term, student_id: I.가상가, k: 1 };
-  eq(ok200(await W("t1", "reportTextSave", { ...rp, body: "고친 총평", from: "" })), { ok: true, saved: true, body: "고친 총평" });
-  eq(ok200(await W("t1", "reportTextSave", { ...rp, body: "다시", from: "" })), { ok: true, conflict: true, body: "고친 총평", saved: true });
+  eq(ok200(await asReport(sql, I.term, [1], () => W("t1", "reportTextSave", { ...rp, body: "고친 총평", from: "" }))), { ok: true, saved: true, body: "고친 총평" });
+  eq(ok200(await asReport(sql, I.term, [1], () => W("t1", "reportTextSave", { ...rp, body: "다시", from: "" }))), { ok: true, conflict: true, body: "고친 총평", saved: true });
   eq(code(await W("t1", "reportTextSave", { term_id: I.term, student_id: I.가상다, k: 1, body: "x", from: "" })), [403, "not_mine"]);
   // 실행 계획도 총평과 같은 확인: 맡은 반 학생만(총괄 결정 12-28)
   const pl = { term_id: I.term, k: 1, line: 1, field: "title", value: "가상 계획", from: "" };
-  eq(ok200(await W("t1", "reportPlanSave", { ...pl, student_id: I.가상가 })).value, "가상 계획");
+  eq(ok200(await asReport(sql, I.term, [1], () => W("t1", "reportPlanSave", { ...pl, student_id: I.가상가 }))).value, "가상 계획");
   eq(code(await W("t1", "reportPlanSave", { ...pl, student_id: I.가상다 })), [403, "not_mine"]);
-  eq(ok200(await W("ed", "reportPlanSave", { ...pl, student_id: I.가상다 })).value, "가상 계획", "강사 연결 없는 편집은 전과 같음");
+  eq(ok200(await asReport(sql, I.term, [1], () => W("ed", "reportPlanSave", { ...pl, student_id: I.가상다 }))).value, "가상 계획", "강사 연결 없는 편집은 전과 같음");
   // 글자 한도를 넘으면 뒤를 말없이 자르지 않고 거절(틀79~81 · 86): 새 줄이 생기지 않음
   const wk = async () => (ok200(await W("ed", "classTerm", { term_id: I.term })).weeks as J[]).length, w0 = await wk();
   for (const [a, x, say] of [["weekSave", { category: "수학", label: "가".repeat(31) }, "주차 이름은 30자까지"], ["weekAdd", { label: "가".repeat(31) }, "주차 이름은 30자까지"],
@@ -324,7 +325,7 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
     const r = await W("adm", "classSetup", { kind, course_id: I.course, name: "가".repeat(31), category: "수학" });
     eq([r.status, String(r.json.error).includes("이름은 30자까지")], [400, true], `${kind} 이름 31자`);
   }
-  eq(ok200(await W("ed", "reportTextSave", { term_id: I.term, student_id: I.가상다, k: 1, body: "편집 총평" })), { ok: true, saved: true });
+  eq(ok200(await asReport(sql, I.term, [1], () => W("ed", "reportTextSave", { term_id: I.term, student_id: I.가상다, k: 1, body: "편집 총평" }))), { ok: true, saved: true });
   // 평가 기준 묶음
   const cur = ok200(await W("adm", "rulesGet", { course_id: I.course })).rules;
   const body = { course_id: I.course, weights: { ...cur.weights, test: 30, mock: 40 }, hw_scale: cur.hw_scale, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights };
@@ -938,9 +939,9 @@ Deno.test({ name: "동시 저장(틀): 시간표 틀 칸·설정 칸·지망·�
     },
     calls: ["ed", "adm"].map((u, k) => ({ from, vals }: { from: string; vals: string[] }) => W(u, "hopeSave", { term_id: I.term, student_id: I.가상다, field: "hope1", value: vals[k], from })) });
   const rp = { term_id: I.term, student_id: I.가상다, k: 2 };
-  await race(["reportTextSave"], { rounds: 5, ok: 2, check: conflictOne,
-    setup: async (i) => { ok200(await W("ed", "reportTextSave", { ...rp, body: `총평${i}` })); return `총평${i}`; },
-    calls: ["ed", "adm"].map((u) => (from: string) => W(u, "reportTextSave", { ...rp, body: `${from}${u}`, from })) });
+  await asReport(sql, I.term, [2], () => race(["reportTextSave"], { rounds: 5, ok: 2, check: conflictOne,
+    setup: async (i) => { ok200(await asReport(sql, I.term, [2], () => W("ed", "reportTextSave", { ...rp, body: `총평${i}` }))); return `총평${i}`; },
+    calls: ["ed", "adm"].map((u) => (from: string) => W(u, "reportTextSave", { ...rp, body: `${from}${u}`, from })) }));
   // 진도 칸
   const wk = ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학" })).weeks.at(-1);
   const cc = { week_id: wk.id, subject_id: I.alg, class_id: I.A, field: "content" };
@@ -1154,12 +1155,12 @@ Deno.test({ name: "맡은 반 확인은 요청 모양과 상관없이: from · f
   eq(await st(), was, "막히면 자료가 그대로");
   // 맡은 반은 됨
   ok200(await W("t1", "hopeSave", { term_id: I.term, student_id: I.가상가, field: "hope2", value: "경기과학고" }));
-  ok200(await W("t1", "reportTextSave", { term_id: I.term, student_id: I.가상가, k: 2, body: "가상 총평" }));
-  ok200(await W("t1", "reportPlanSave", { term_id: I.term, student_id: I.가상가, k: 2, line: 1, field: "goal", value: "가상 목표" }));
+  ok200(await asReport(sql, I.term, [2], () => W("t1", "reportTextSave", { term_id: I.term, student_id: I.가상가, k: 2, body: "가상 총평" })));
+  ok200(await asReport(sql, I.term, [2], () => W("t1", "reportPlanSave", { term_id: I.term, student_id: I.가상가, k: 2, line: 1, field: "goal", value: "가상 목표" })));
   ok200(await W("t1", "currSave", await curr(I.alg, I.A)));
   ok200(await W("t1", "rosterSave", await line(I.가상가, { note: "가상 맡은 반" })));
   // 관리 · 원장 · 강사 연결 없는 편집은 어느 반이든 전처럼
-  for (const u of ["adm", "owner", "ed"]) for (const [a, b] of no) ok200(await W(u, a, await b()));
+  await asReport(sql, I.term, [2], async () => { for (const u of ["adm", "owner", "ed"]) for (const [a, b] of no) ok200(await W(u, a, await b())); });
 }});
 
 Deno.test({ name: "맡지 않은 반에 넣기 · 옮기기(담당 강사, 원장님 결정 12-29): 칸 · 줄 · 옮기기 창 모두 됨 · 누가 했는지 남음 · 자기가 한 것은 되돌리기 · 바로잡기 됨 · 다른 반 학생 데려오기와 새 학기 반 나누기는 전처럼 막힘", ...opts, fn: async () => {
