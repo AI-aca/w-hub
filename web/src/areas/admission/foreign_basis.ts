@@ -120,7 +120,7 @@ export function foPart(app: App, id: string): StuPart {
       : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 진단 불러오는 중…</div>` : html`
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
         <h2 style="margin:0;font-size:var(--fs-l)">${cur ? html`생기부 점수 <b>${foPt(cur.total)}</b>${B.data.list.find((x) => x.id === cur.id)?.alert ? html` ${ALERT} <span class="note" style="font-weight:400">${ALERT_WHY}</span>` : nothing}` : "아직 점수 기록이 없습니다"}
-          <span class="note" style="font-weight:400"> · 160점 만점 · 3학년 1학기까지${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록 · ${TIE} <span class="nw" title=${tieTitle(cur.tb_string)}>${foTie(cur.tb_string)}</span>` : nothing}</span></h2></div></div>
+          <span class="note" style="font-weight:400"> · 160점 만점 · 2~3학년 네 학기 성적${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록 · ${TIE} <span class="nw" title=${tieTitle(cur.tb_string)}>${foTie(cur.tb_string)}</span>` : nothing}</span></h2></div></div>
       ${cur?.owner_ask ? askNote() : nothing}
       ${cur?.missing_terms ? missingNote() : nothing}
       ${foRecordCard(app, id)}
