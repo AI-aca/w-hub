@@ -316,4 +316,25 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   eq(d.term, "1차");
 }});
 
+// 뒤 학기의 회차 번호는 1부터가 아니다(0059 뒤로 앞 학기에 본 시험이 빠짐). 저장한 기간이 없으면 3회씩은 번호(3k-2~3k)가 아니라 그 학기 시험의 차례로 끊는다
+Deno.test({ name: "회차가 4부터 시작하는 학기(저장한 기간 없음): 1차 리포트에 그 학기의 첫 세 시험 · 번호가 비어도 차례대로 · 1부터인 학기는 그대로", ...opts, fn: async () => {
+  await W(owner, "classSetup", { kind: "term", course_id: I.course, name: "3차", starts_on: "2027-07-01", ends_on: "2027-12-31" });
+  const t3 = (await W(owner, "classMeta")).json.terms.find((t: J) => t.name === "3차").id;
+  const nos = [4, 5, 6, 7, 9, 10], at = async (term_id: number, k: number) => (await W(viewer, "reportData", { term_id, class_id: I.A, k })).json;
+  for (const [i, no] of nos.entries()) {
+    const x = await mkRound(t3, `2027-07-${String(3 + i * 4).padStart(2, "0")}`, no);
+    await score(t3, x.math, I["가학생"], 20 + i); await score(t3, x.sci, I["가학생"], 15);
+  }
+  const first = (await W(viewer, "reportPeriods", { term_id: t3 })).json;
+  eq([first.saved, first.periods.map((p: J) => p.rounds)], [false, [[4, 5, 6], [7, 9, 10]]]);
+  for (const [k, R, say] of [[1, [4, 5, 6], "4~6"], [2, [7, 9, 10], "7·9·10"]] as [number, number[], string][]) {
+    const d = await at(t3, k), ga = d.reports.find((x: J) => x.student_id === I["가학생"]);
+    eq([d.k, d.wins[k - 1].upto, d.reports.length, ga.mock.map((m: J) => m.round), [ga.chart.from, ga.chart.to]], [k, k === 1 ? "2027-07-11" : "2027-07-23", 1, R, [R[0], R[2]]], `${k}차 성적표에 든 회차`);
+    eq(ga.summary.auto.startsWith(`가학생 학생은 리포트 ${k}차 기간(모의고사 ${say}회) 모의고사 종합 평균 `), true, ga.summary.auto);
+    eq(ga.chartNote.startsWith(`${say}회 모의고사 환산 총점은 `), true, ga.chartNote);
+  }
+  const d1 = await at(I.term, 1);
+  eq([d1.reports.length, d1.reports[0].mock.map((m: J) => m.round)], [3, [1, 2, 3]], "번호가 1부터인 학기는 그대로");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
