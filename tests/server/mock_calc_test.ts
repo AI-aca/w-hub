@@ -8,6 +8,7 @@ import * as O0 from "./wmock/calc_original.js";
 // deno-lint-ignore no-explicit-any
 const O: any = O0; // 원본은 타입 없는 JS 라 그대로 받는다
 import * as W from "../../supabase/functions/api/lib/mock_calc.ts";
+import { gradeOnDay } from "../../supabase/functions/api/lib/mock_grade.ts";
 
 const SEEDS = [20261130, 4242, 77];
 const CASES = Number(Deno.env.get("MOCK_CALC_CASES") ?? 1200);
@@ -220,4 +221,15 @@ Deno.test("성적표 '합격 안전선 n곳': 보이는 한 자리가 아니라 
   for (const [total, over, near] of [[149.94, 0, 0], [149.95, 0, 1], [149.96, 0, 1], [150, 1, 0], [150.04, 1, 0]]) deepStrictEqual(at(100, Number((total - 100).toFixed(2)), 90), { all: 1, over, near }, String(total));
   // 총점은 넘어도 수학 환산이 모자라면 넘은 것이 아님. 수학이 0.1점 미만 모자라 같은 값으로 보이면 near
   deepStrictEqual([at(80, 90, 90), at(89.96, 90, 90), at(90, 90, 90), at(80, 90, null)], [{ all: 1, over: 0, near: 0 }, { all: 1, over: 0, near: 1 }, { all: 1, over: 1, near: 0 }, { all: 1, over: 1, near: 0 }]);
+});
+
+Deno.test("응시자 학년 = 시험 본 날의 학교 학년: 2월 28일 · 3월 1일 · 시행일 없음 · 입학 연도 모름 · 모의고사 학년 밖", () => {
+  strictEqual(gradeOnDay(2025, "2026-02-28"), "중1");
+  strictEqual(gradeOnDay(2025, "2026-03-01"), "중2");
+  strictEqual(gradeOnDay(2025, "2025-11-15"), "중1");
+  strictEqual(gradeOnDay(2025, "2025-02-28"), "초6");
+  strictEqual(gradeOnDay(2025, "2028-02-29"), "중3");
+  for (const d of ["2028-03-01", "2024-02-28"]) strictEqual(gradeOnDay(2025, d), null, "고1 · 초5 는 모의고사 학년이 아님");
+  for (const d of [null, undefined, "", "2026"]) strictEqual(gradeOnDay(2025, d), null, "시행일 없음");
+  for (const e of [null, undefined]) strictEqual(gradeOnDay(e, "2026-03-01"), null, "입학 연도 모름");
 });

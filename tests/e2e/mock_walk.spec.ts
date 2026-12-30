@@ -194,9 +194,8 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   await press(ad.getByText("모두 고르기"));
   await press(ad.getByRole("button", { name: "4명 넣기" }));
   await expect(page.locator("table.mki tbody tr")).toHaveCount(4);
-  // 1차에 적은 학년(갑·을 중2)이 2차에 채워짐, 1차에 학년이 없고 명부 입학 연도도 없는 병·정은 빈칸(총괄 결정 2)
-  await expect(page.getByLabel(`${STU[0]} 학년`)).toHaveValue("중2");
-  await expect(page.getByLabel(`${STU[1]} 학년`)).toHaveValue("중2");
+  // 시행일 · 명부 입학 연도가 없어 모두 빈칸(1차에 적은 학년을 가져오지 않음, 원장님 결정 12-30) → 갑 · 을은 손으로 중2
+  for (const n of STU.slice(0, 2)) { await expect(page.getByLabel(`${n} 학년`)).toHaveValue(""); await pick(page.getByLabel(`${n} 학년`), "중2"); await saved(page); }
   await expect(page.getByLabel(`${STU[2]} 학년`)).toHaveValue("");
   await press(page.getByRole("tab", { name: "전체" }));
   await press(sc(STU[0], "수학", 1));
@@ -206,7 +205,7 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   });
   await saved(page);
   await expect(page.locator("#toasts")).toContainText("16칸을 붙여넣어 저장했습니다");
-  done("6-0. 2차 시험(복사) 만들고 점수 붙여넣기", "-", "앞 차수 복사 칸은 처음부터 켜짐 · 1차 학년(중2)이 2차에 채워짐");
+  done("6-0. 2차 시험(복사) 만들고 점수 붙여넣기", "-", "앞 차수 복사 칸은 처음부터 켜짐 · 학년은 빈칸이라 손으로 중2");
 
   // 6. 학생별 추이: [성적 추이] → 학생 탭(기본) → 첫 학생(갑) — 1차 39.6(1등) · 2차 35.2(2등)
   await press(side(page, "성적 추이"));

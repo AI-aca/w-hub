@@ -21,7 +21,6 @@ import { badOf, D, grade, gradeKey, gradeShown, heldInv, keyOf, paste, removeTak
 import { mockHref } from "./cond";
 import { type RegStudent, studentReg, stuSees } from "../../shell/studentreg";
 import { stuName } from "../../shared/ui/stuname";
-import { gradeOf, gradeYear } from "../../shared/core/grade";
 
 type V = Subj | "all";
 /** 문항 머리의 영역 이름: 두 글자까지는 그대로(대수·기하·물리), 더 길면 첫 글자(생명과학 → 생) */
@@ -172,24 +171,22 @@ function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: n
     @keydown=${(e: KeyboardEvent) => gridMove(e, r, c)} @paste=${(e: ClipboardEvent) => paste(app, rows, cols, r, c, e)}></td>`;
 }
 
-interface Cand { id: string; name: string; name_no: number; tag?: string; center: string; tracks: string[]; entry_year?: number | null }
-/** 넣을 학생의 학년 힌트(공용 학년 셈 — 명부 입학 연도, 시험 시행일 기준 · 없으면 오늘). 서버는 같은 학년도 앞 차수 시험에 적힌 학년을 먼저 쓰고, 없을 때 이 값(총괄 결정 12-22 판단 2) */
-const gradeHint = (c: Cand): string => { const g = gradeOf(c.entry_year, gradeYear(M.sheet?.exam.date ? new Date(M.sheet.exam.date) : undefined)); return GRADES.includes(g) ? g : ""; };
+interface Cand { id: string; name: string; name_no: number; tag?: string; center: string; tracks: string[] }
 const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 진단만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
 /** 학생 넣기: 기본 목록 = 영재학교·과학고 ∪ 실전특강 지금 학생, 이름으로 찾으면 명부 전체(지난 학년도 학생 포함) */
 function addDialog(app: App): void {
   const id = M.id; // 창을 연 때의 시험
   // ferr = 목록 받기 실패(그 자리에 까닭 + [다시 시도]) · err = 넣기(저장) 실패(아래 줄). 같은 칸을 쓰면 받기 실패에 '넣을 학생이 없습니다'가 같이 보였다
-  const st = { q: "", rows: null as Cand[] | null, seen: new Map<string, Cand>(), pick: new Set<string>(), err: "", ferr: "", busy: false, searched: false };
+  const st = { q: "", rows: null as Cand[] | null, pick: new Set<string>(), err: "", ferr: "", busy: false, searched: false };
   const load = async (redraw: () => void) => {
     st.rows = null; st.ferr = ""; redraw();
-    try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id, q: st.q }); st.rows = r.rows; st.searched = r.searched; for (const c of r.rows) st.seen.set(c.id, c); } catch (e) { st.ferr = errMsg(e); }
+    try { const r = await api<{ rows: Cand[]; searched: boolean }>("mockStudents", { id, q: st.q }); st.rows = r.rows; st.searched = r.searched; } catch (e) { st.ferr = errMsg(e); }
     redraw();
   };
   /** [학생 등록] 창에서 만든 학생을 목록 맨 위에 골라 둔 채로 보인다 */
   const made = (L: RegStudent[]) => {
-    const add = L.map((x): Cand => ({ id: x.id, name: x.name, name_no: x.name_no, center: centersOf(app).find((c) => c.id === x.center_id)?.name ?? "", tracks: [], entry_year: x.entry_year }));
-    for (const c of add) { st.seen.set(c.id, c); st.pick.add(c.id); }
+    const add = L.map((x): Cand => ({ id: x.id, name: x.name, name_no: x.name_no, center: centersOf(app).find((c) => c.id === x.center_id)?.name ?? "", tracks: [] }));
+    for (const c of add) st.pick.add(c.id);
     st.rows = [...add, ...(st.rows ?? []).filter((r) => !add.some((c) => c.id === r.id))];
     d.redraw();
     // 새 학생과 이름이 같은 학생이 이미 있으면 구별 글이 붙는다(번호는 서버가 센다)
@@ -204,6 +201,7 @@ function addDialog(app: App): void {
         <button class="btn" @click=${() => load(redraw)}>검색</button>
         ${studentReg.open ? html`<button class="btn" @click=${() => studentReg.open?.(app, { via: "scores_mock", done: (_n, _s, L) => made(L) })}>명부에 새 학생 등록</button>` : nothing}</div>
       <p class="note">${st.searched ? "이름으로 찾은 학생" : "지금 다니는 입시 · 실전특강 학생"} · 이미 넣은 학생은 빠져 있습니다.</p>
+      ${M.sheet?.exam.date ? nothing : html`<p class="note" data-testid="no-day">이 시험에 시행일이 없어 학년은 빈칸으로 들어갑니다. [모의고사 설정]에서 시행일을 먼저 넣으면 그날의 학교 학년으로 채웁니다.</p>`}
       ${st.ferr ? failHere(st.ferr, () => void load(redraw)) : !st.rows ? html`<div class="loading">불러오는 중…</div>` : !st.rows.length ? html`<div class="empty" style="padding:20px">넣을 학생이 없습니다. 이름을 쓰고 [검색]을 누르세요.</div>` : html`
         <label class="note" style="display:flex;gap:6px;margin-bottom:6px"><input type="checkbox" .checked=${st.pick.size === st.rows.length}
           @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.rows!.forEach((r) => st.pick.add(r.id)); else st.pick.clear(); redraw(); }}> 모두 고르기</label>
@@ -215,7 +213,7 @@ function addDialog(app: App): void {
     <div class="df"><button class="btn" @click=${close}>닫기</button>
       <button class="btn pri" ?disabled=${!st.pick.size || st.busy} @click=${async () => {
         st.busy = true; redraw();
-        try { const s = await api<Sheet>("mockTakerAdd", { id, student_ids: [...st.pick], grades: Object.fromEntries([...st.pick].map((x) => [x, st.seen.has(x) ? gradeHint(st.seen.get(x)!) : ""])) }); if (M.id === id) M.sheet = s; toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); await loadList(app); }
+        try { const s = await api<Sheet>("mockTakerAdd", { id, student_ids: [...st.pick] }); if (M.id === id) M.sheet = s; toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); await loadList(app); }
         catch (e) { st.err = errMsg(e); st.busy = false; redraw(); }
       }}>${st.pick.size}명 넣기</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
   void load(d.redraw);
