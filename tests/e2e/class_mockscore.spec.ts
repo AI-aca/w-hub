@@ -71,7 +71,7 @@ test("준비: 학기 둘 · 그 학년도 시험 셋(1학기 평가에 둘) · �
   }
 });
 
-test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 끝난 뒤 시험은 까닭 → [점수 넣기] → 모의고사 성적 입력의 그 시험 · 점수를 넣고 돌아오면 '있음' · 다른 학기에서도 같은 목록 · 학년도를 모르면 까닭", async ({ page }) => {
+test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 끝난 뒤 시험은 들어갈 학기와 못 누르는 체크칸 → [점수 넣기] → 모의고사 성적 입력의 그 시험 · 점수를 넣고 돌아오면 '있음' · 다른 학기에서도 같은 목록 · 학년도를 모르면 까닭", async ({ page }) => {
   await enter(page, "owner@test.kr", "원장", `class/${S.t1}/week`);
   await page.getByRole("navigation", { name: "실전특강 화면" }).getByRole("link", { name: "모의고사 점수" }).click(LOAD);
   await expect(page.getByRole("heading", { name: "모의고사 점수" })).toBeVisible(LOAD);
@@ -80,7 +80,9 @@ test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 �
   const ticks = rows.getByRole("checkbox"), used = () => ticks.evaluateAll((xs) => xs.map((x) => (x as HTMLInputElement).checked)), rounds = () => rows.locator("td:nth-child(2)").allInnerTexts();
   expect(await rounds()).toEqual(["2026학년도 1회", "2026학년도 2회", "2026학년도 3회", "2026학년도 4회"]);
   expect(await used()).toEqual([true, true, false, true]);
-  await expect(rows.nth(3).locator("td").first()).toContainText("이 학기가 끝난 뒤 시험이라 이 학기에는 안 들어감");
+  await expect(rows.nth(3).locator("td").first()).toContainText("'가상 2학기' 평가에 들어갑니다(이 학기는 12월 31일까지)");
+  await expect(ticks.nth(3), "이 학기에서는 못 누름").toBeDisabled();
+  await expect(ticks.nth(0)).toBeEnabled();
   await expect(rows.nth(0)).toContainText("2026-10-10");
   await expect(rows.nth(0).locator("td").nth(5)).toHaveText("있음");
   await expect(rows.nth(1).locator("td").nth(4)).toHaveText("2명");
@@ -101,7 +103,8 @@ test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 �
   await expect(rows.nth(1).locator("td").nth(5)).toHaveText("있음", LOAD);
   await page.goto(`/#/weiz/class/${S.t2}/mockscore`);
   await expect(rows).toHaveCount(4, LOAD);
-  await expect(rows.nth(3).locator("td").first()).not.toContainText("안 들어감", LOAD);
+  await expect(rows.nth(3).locator("td").first()).not.toContainText("들어갑니다", LOAD);
+  await expect(ticks.nth(3), "들어가는 학기에서는 누를 수 있음").toBeEnabled();
   expect(await used(), "체크는 과정 것 — 어느 학기에서 봐도 같음").toEqual([true, true, false, true]);
   expect(await rounds()).toEqual(["2026학년도 1회", "2026학년도 2회", "2026학년도 3회", "2026학년도 4회"]);
   await expect(rows.nth(1).locator("td").nth(5)).toHaveText("있음");
@@ -128,6 +131,9 @@ test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 �
   // 과정 이름 앞의 숫자로 찾기 · 알 수 없으면 까닭
   await page.goto(`/#/weiz/class/${S.t3}/mockscore`);
   await expect(rows).toHaveCount(4, LOAD);
+  await expect(rows.nth(3).locator("td").first(), "뒤 학기가 없는 과정").toContainText("들어갈 학기가 아직 없습니다(이 학기는 12월 31일까지)");
+  await expect(ticks.nth(3)).toBeDisabled();
+  await shot(page, 7, "들어갈_학기가_없음");
   await page.goto(`/#/weiz/class/${S.t4}/mockscore`);
   await expect(page.locator(".content")).toContainText("이 과정이 몇 학년도인지 알 수 없어 모의고사를 찾지 못했습니다.", LOAD);
 });

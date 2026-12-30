@@ -269,6 +269,17 @@ Deno.test({ name: "학년도 자동 목록(원장님 12-29): 과정의 학년도
   ok200(await set(2031, null));
   eq(await at(t1).then((x) => [x.year, x.rounds, x.list]), [2031, [[51, m1]], [[m1, true, 51, true], [m2, true, null, true], [m3, true, null, false]]], "1차 = 1차가 끝나는 날까지 본 시험만");
   eq((await at(t2)).rounds, [[51, m1], [52, m2]], "2차 = 1회부터 누적");
+  // 이 학기가 끝난 뒤 시험(late): 1차에서 2회 = 2차에 들어감 · 2차에서는 없음. 어느 학기보다 뒤면 들어갈 학기가 없음(null). 손으로 넣어 둔 시험은 뒤에 봤어도 late 가 아님
+  const late = async (term_id: number) => (await at(term_id)).raw.map((r) => [r.assessment_id, r.late]), E1 = "2030-06-30", E2 = "2030-12-31";
+  eq([await late(t1), await late(t2)], [[[m1, null], [m2, { ends_on: E1, next: "2차" }], [m3, null]], [[m1, null], [m2, null], [m3, null]]], "들어갈 학기");
+  await sql`update assess.assessments set date = '2031-01-04' where id = ${m2}`;
+  eq([(await late(t1))[1][1], (await late(t2))[1][1]], [{ ends_on: E1, next: null }, { ends_on: E2, next: null }], "들어갈 학기가 아직 없음");
+  await sql`update assess.assessments set date = '2030-12-31' where id = ${m2}`;
+  eq([(await late(t1))[1][1], (await late(t2))[1][1], (await at(t2)).rounds.length], [{ ends_on: E1, next: "2차" }, null, 2], "끝나는 날 당일은 들어감");
+  await sql`insert into class.term_mocks (term_id, assessment_id, no) values (${t1}, ${m2}, 52)`;
+  eq([(await late(t1))[1][1], (await at(t1)).list[1][2]], [null, 52], "손으로 넣어 둔 시험은 이 학기에 들어감");
+  await sql`delete from class.term_mocks where term_id = ${t1} and assessment_id = ${m2}`;
+  await sql`update assess.assessments set date = '2030-08-03' where id = ${m2}`;
   const mock100 = async (term_id: number) => ok200(await W("viewer", "evalClass", { term_id, class_id: cls })).rows[0]?.mock100;
   const was = [await mock100(t1), await mock100(t2)];
   near(was[0], 100, "1차 = 만점 한 회"); near(was[1], 100, "2차 = 만점 두 회");
