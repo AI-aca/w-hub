@@ -22,12 +22,12 @@ test.beforeAll(async ({ request }) => {
   const cen = me.centers.find((x: J) => x.workspace_id === S.wsA).id, ids: string[] = [];
   for (const [n] of KIDS) ids.push((await c("studentSave", { name: `가상정렬${n}`, center_id: cen, school_name: "가상중학교", entry_year: 2025 })).id);
   S.ex = [];
-  for (const round of [1, 2]) {
-    const id = (await c("mockCreate", { school_year: 2033, round, title: `가상 정렬 모의 ${round}` })).id;
+  for (const [year, round, math] of [[2033, 1, ["대수", "기하"]], [2033, 2, ["대수", "기하"]], [2034, 1, ["확률", "대수"]]] as const) { // 셋째 시험은 대수가 둘째 칸
+    const id = (await c("mockCreate", { school_year: year, round, title: `가상 정렬 모의 ${round}` })).id;
     let g = await c("mockGet", { id });
     const it = (a: string[]) => a.map((area, i) => ({ id: null, no: String(i + 1), area, max: 10 }));
-    g = await c("mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2033, round, title: g.exam.title, date: "", conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: true, class_session_id: null,
-      items: { math: it(["대수", "기하"]), sci: it(["물리", "화학"]) }, cutoffs: [{ name: "가상 컷", math: 10, sci: 10, grp: null }] });
+    g = await c("mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: year, round, title: g.exam.title, date: "", conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: true, class_session_id: null,
+      items: { math: it([...math]), sci: it(["물리", "화학"]) }, cutoffs: [{ name: "가상 컷", math: 10, sci: 10, grp: null }] });
     g = await c("mockTakerAdd", { id, student_ids: ids });
     const kid = (t: J) => KIDS[ids.indexOf(t.student_id)], cells: J[] = [];
     for (const t of g.takers) {
@@ -108,6 +108,22 @@ test("종합성적: 과목마다 점수 · 석차 · 상위 % 와 이름 · 학�
   await expect.poll(() => order(tb), "다른 화면에 갔다 옴").toBe(want(first, conv, true));
   await page.reload();
   await expect.poll(() => order(tb), "새로 고침").toBe(first);
+});
+
+test("종합성적: 다른 시험으로 옮기면 정렬이 칸 차례가 아니라 같은 영역을 따라감 · 그 영역이 없으면 처음 차례", async ({ page }) => {
+  let tb = await go(page, `${S.ex[1]}/total`, "종합성적", 6);
+  const r3 = () => tb.locator("thead tr.r3 th");
+  const move = async (id: number) => { await page.goto(`/#/${S.wsA}/mock/${id}/total`); tb = page.getByRole("table", { name: "종합성적", exact: true }); await expect(tb.locator("thead")).toContainText(id === S.ex[2] ? "확률" : "기하"); };
+  await r3().nth(0).click(); // 대수 점수
+  await expect(r3().nth(0)).toHaveAttribute("aria-sort", "descending");
+  await move(S.ex[2]);
+  await expect(r3().nth(3), "셋째 시험의 대수 = 둘째 영역").toHaveAttribute("aria-sort", "descending");
+  await expect(r3().nth(0), "첫 칸(확률)을 따라가지 않음").toHaveAttribute("aria-sort", "none");
+  await move(S.ex[1]);
+  await r3().nth(3).click(); // 기하 점수: 셋째 시험에는 없음
+  await move(S.ex[2]);
+  await expect(tb.locator(".sort-ar")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "처음 차례로" })).toHaveCount(0);
 });
 
 test("순위별 정리: 정렬 셈을 같이 쓴 뒤에도 점수 · 석차 · 상위 % 가 전과 같이 정렬 · 너비 그대로", async ({ page }) => {

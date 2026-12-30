@@ -28,6 +28,8 @@ export const gradeAt = (g: string): number | null => { const n = GRADES.indexOf(
 type Part = "v" | "rk" | "pct";
 /** 점수 칸 셋의 머리(점수 · 석차 · 상위 %). 정렬 열쇠 = "과목.칸" */
 const head3 = (app: App, st: { sort: Sort | null }, key: string) => ([["v", "점수"], ["rk", "석차"], ["pct", "상위 %"]] as [Part, string][]).map(([f, l]) => sortTh(app, st, `${key}.${f}`, l, { num: true, big: f === "v" }));
+/** 정렬에서 부르는 칸 이름: 영역은 과목 + 영역 이름, 합계 넷은 그대로 */
+const sortKey = (key: string, name: string): string => (/^[ms]\d+$/.test(key) ? `${key[0]}:${name}` : key);
 const PCT_NOTE = "상위 %(백분위)는 석차 ÷ 응시자 수입니다(예: 3.0% = 상위 3%, 작을수록 잘한 것).";
 const gradeTag = () => (M.grade ? "_" + (M.grade === "none" ? "학년미입력" : M.grade) : "");
 /** 학생 이름: 명부 학생이면 학생 요약 옆 창를 여는 링크(보존용 기록·센터 밖 학생은 글자만) */
@@ -40,12 +42,14 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
   if (!k.N) return noTakers(app, s, "total");
   // 처음 차례 = 성적 입력의 학생 차례. 고른 칸이 이 시험에 없으면(시험마다 영역이 다름) 처음 차례
   const first = s.takers.map((_, i) => i).filter((i) => shown(s.takers[i]) && inClass(s.takers[i]));
-  const [sk, sf] = (T.sort?.key ?? "").split(".") as [string, Part | undefined];
-  const by: ((i: number) => string | number | null | undefined) | null = sf ? (k.cols[sk] ? (i) => k.cols[sk][sf][i] : null)
-    : sk === "name" ? (i) => labelOf(s.takers[i]) : sk === "center" ? (i) => s.takers[i].center : sk === "grade" ? (i) => gradeAt(s.takers[i].grade || "") : sk === "cls" ? (i) => classText(s.takers[i]) : null;
-  const shownIdx = by ? sortBy(first, by, T.sort!.asc) : first;
   const keys: [string, string, number][] = [...k.mA.map((a, i) => ["m" + i, a, k.max.m[i]] as [string, string, number]), ["mt", "수학 합계", k.max.mt],
     ...k.sA.map((a, i) => ["s" + i, a, k.max.s[i]] as [string, string, number]), ["st", "과학 합계", k.max.st], ["tot", "총점", k.max.tot], ["conv", "환산 총점", k.max.ct]];
+  // 정렬은 영역 이름으로 기억한다(칸 차례로 기억하면 다른 시험에서 다른 영역으로 정렬됨)
+  const at = (T.sort?.key ?? "").lastIndexOf("."), sk = at < 0 ? T.sort?.key ?? "" : T.sort!.key.slice(0, at), sf = at < 0 ? undefined : T.sort!.key.slice(at + 1) as Part;
+  const col = sf ? keys.find(([key, name]) => sortKey(key, name) === sk)?.[0] : undefined;
+  const by: ((i: number) => string | number | null | undefined) | null = sf ? (col ? (i) => k.cols[col][sf][i] : null)
+    : sk === "name" ? (i) => labelOf(s.takers[i]) : sk === "center" ? (i) => s.takers[i].center : sk === "grade" ? (i) => gradeAt(s.takers[i].grade || "") : sk === "cls" ? (i) => classText(s.takers[i]) : null;
+  const shownIdx = by ? sortBy(first, by, T.sort!.asc) : first;
   // 구간별 평균은 창으로 연다: 표 위에 카드로 두면 표 상자에 남는 높이가 모자라 본문째 굴러가고, 표 머리 세 줄이 지나가 버린다(총괄 12-25)
   const bands = () => openDialog("상위 % 구간별 환산 총점 평균", () => html`<div class="db"><div class="tbox">
       <table class="t mk-band"><thead><tr><th>구분</th>${k.bands.map((b) => html`<th>${Math.round(b.lo * 100)}~${Math.round(b.hi * 100)}%</th>`)}</tr></thead>
@@ -75,7 +79,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
           <th class="grp click" colspan=${(R.foldS ? 1 : k.sA.length + 1) * 3} @click=${() => { R.foldS = !R.foldS; app.redraw(); }}>과학 ${R.foldS ? "▸" : "▾"}</th>
           <th class="grp" colspan="6">합계</th></tr>
         <tr class="r2">${vis.map(([key, l]) => html`<th colspan="3" class="grp ${sumCls(key)}">${l}</th>`)}</tr>
-        <tr class="r3">${vis.map(([key]) => head3(app, T, key))}</tr>
+        <tr class="r3">${vis.map(([key, name]) => head3(app, T, sortKey(key, name)))}</tr>
         ${sumRow("mx", "만점", "", ([, , mx]) => fmax(mx))}${sumRow("av", "평균", byCls ? M.cls : "", ([key]) => f1(avgOf(key)))}
       </thead>
       <tbody>${shownIdx.length ? shownIdx.map((i, n) => { const t = s.takers[i]; return html`<tr class=${isPast(t) ? "past" : ""}>
