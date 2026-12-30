@@ -85,14 +85,16 @@ async function save(app: App, key: string, next: number): Promise<void> {
   if (!d || !N.edit.size || N.busy) return;
   const mine = new Map(N.edit), old = new Map(d.rows.map((r) => [r.student.id, saved(r)]));
   N.busy = true; N.late = "";
-  const done = SW.start();
+  const done = SW.start(), wait = SW.now();
   try {
     const x = await saveOnce(app, "roster", () => api<{ conflict?: boolean; warnings?: unknown[] }>("nextPlace", { term_id: S.termId, next_term_id: next, from: d.from,
       rows: d.rows.filter((r) => mine.has(r.student.id)).map((r) => ({ student_id: r.student.id, class_id: mine.get(r.student.id)!.cls, paused: mine.get(r.student.id)!.paused, note: r.next_note })) }), true);
     if (!x.conflict) for (const [id, p] of mine) if (N.edit.get(id) === p) N.edit.delete(id);
+    const left = SW.now() !== wait; // 답을 기다리지 않고 [그래도 옮기기]로 떠남 — 고친 것은 그때 버렸다
     done(!x.conflict);
     await load(app, key, next);
-    if (x.conflict) {
+    if (x.conflict && left) toast("다른 분이 먼저 저장해 새 학기 반 배정이 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 배정해 주세요.", "bad", { away: true });
+    else if (x.conflict) {
       // 다른 분이 먼저 저장함: 새로 받은 배정 위에 내가 고친 것은 그대로 두고, 둘이 같이 고친 학생을 알린다. 한 번 더 [저장]하면 내 것으로
       const both = (N.data?.rows ?? []).filter((r) => mine.has(r.student.id) && (old.get(r.student.id)?.cls !== r.next_class || old.get(r.student.id)?.paused !== r.next_paused));
       N.late = `다른 분이 먼저 저장해 다시 불러왔습니다. 고친 것은 아직 저장되지 않았습니다.${both.length ? ` 두 분이 같이 고친 학생: ${both.map((r) => `${nameOf(r)}(다른 분: ${r.next_class ? className(r.next_class) : "미배정"})`).join(" · ")}.` : ""} 확인하고 [저장]을 다시 눌러 주세요.`;

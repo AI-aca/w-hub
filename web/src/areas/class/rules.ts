@@ -163,7 +163,7 @@ async function saveRules(app: App): Promise<void> {
   try {
     const got = await saveOnce(app, "rules", () => api<{ rules: Rules; own_terms?: number[] }>("rulesSave", { course_id: c, ...scope, ...f, from }));
     rulesChanged();
-    if (R.course !== c || R.at !== at) return; // 그사이 과정이나 쓸 곳을 바꿨으면 새 화면을 건드리지 않음
+    if (R.course !== c || R.at !== at) { done(true); return; } // 그사이 과정이나 쓸 곳을 바꿨으면 새 화면을 건드리지 않음(저장은 됨)
     R.rules = got.rules; R.ownTerms = got.own_terms ?? R.ownTerms;
     const left = SW.now() === wait && more(); // 저장하는 동안 더 고친 값은 칸에 남긴다
     if (!left) R.form = structuredClone(R.rules);

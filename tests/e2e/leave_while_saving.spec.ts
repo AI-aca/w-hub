@@ -23,16 +23,18 @@ const leave = (page: Page) => page.getByLabel("실전특강 화면").getByRole("
 const openThen = async (page: Page, seen: Locator) => { await expect(seen).toBeVisible(LOAD); await page.reload(); };
 const gone = (page: Page) => expect(page).toHaveURL(/\/class\/\d+\/(summary|detail)/, LOAD);
 
-/** action 의 답을 붙잡아 둔다. free("ok" 그대로 보냄 · "500" 거절 · "cut" 끊음) */
-async function hold(page: Page, action: string): Promise<{ sent: Promise<void>; free: (how: "ok" | "500" | "cut") => void }> {
-  let free!: (h: "ok" | "500" | "cut") => void, got!: () => void;
-  const how = new Promise<"ok" | "500" | "cut">((f) => { free = f; }), sent = new Promise<void>((f) => { got = f; });
+type How = "ok" | "500" | "cut" | "late";
+/** action 의 답을 붙잡아 둔다. free("ok" 그대로 보냄 · "500" 거절 · "cut" 끊음 · "late" 다른 분이 먼저 저장함) */
+async function hold(page: Page, action: string): Promise<{ sent: Promise<void>; free: (how: How) => void }> {
+  let free!: (h: How) => void, got!: () => void;
+  const how = new Promise<How>((f) => { free = f; }), sent = new Promise<void>((f) => { got = f; });
   await page.route(API, async (r) => {
     if (!(r.request().postData() ?? "").includes(`"action":"${action}"`)) return r.fallback();
     got();
     const h = await how;
     if (h === "cut") return r.abort("internetdisconnected");
     if (h === "500") return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류", code: "server" }) });
+    if (h === "late") return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, conflict: true }) });
     return r.continue();
   });
   return { sent, free };
@@ -146,6 +148,17 @@ test("새 학기 반 배정: 보내는 중에 옮기면 기다렸다가 옮김 �
   await gone(page);
   await page.goto(url(`roster/next/${S.next}`)); await openThen(page, pick);
   await expect(pick).toHaveValue(String(S.cls[1]), LOAD);
+});
+
+test("새 학기 반 배정: [그래도 옮기기]로 떠난 뒤 다른 분이 먼저 저장한 것으로 끝나면 저장되지 않았다고 알림", async ({ page }) => {
+  await openAs(page, "owner@test.kr", url(`roster/next/${S.next}`), 60_000);
+  await page.getByLabel("가상옮김일 배정 반").selectOption(String(S.cls[0]), LOAD);
+  const h = await hold(page, "nextPlace");
+  await page.getByRole("button", { name: "저장 (1명)" }).click(LOAD); await h.sent; await leave(page);
+  await box(page, MOVE).getByRole("button", { name: "그래도 옮기기" }).click({ timeout: 25_000 });
+  await gone(page);
+  h.free("late");
+  await expect(page.locator("#toasts")).toContainText("다른 분이 먼저 저장해 새 학기 반 배정이 저장되지 않았습니다.", LOAD);
 });
 
 test("평가·경보 기준: 고친 채 옮기면 물음 · 보내는 중이면 기다림 · 끊기면 머무름 · 저장한 뒤에는 묻지 않음", async ({ page }) => {
