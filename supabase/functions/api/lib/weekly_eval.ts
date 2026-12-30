@@ -57,6 +57,8 @@ export interface Rec {
 export interface Review { student_id: string; subject_id: number; no: number; score: number | null; state: string }
 /** 시험 회차의 학생 값(lib/exam_calc.ts examOf): 'skip' = 빼기 회, null = 안 본 회 */
 export interface ExamIn { rounds: number[]; of: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number> } | "skip" | null;
+  /** 봤지만 환산 비율이 잘못돼 환산이 없는 회(비율 오류) */
+  badOf?: (round: number, studentId: string) => boolean;
   /** 환산이 없는 회(수학을 아무도 넣기 전)의 과목 칸 100점 — mock_mode subject 만 읽는다 */
   areasOf?: (round: number, studentId: string) => Record<string, number> | null }
 /** 옮겨 온 횟수 한 줄(학생 × 과목) */
@@ -177,11 +179,12 @@ export function evaluate(inp: Input) {
       note: 0, ntM: 0, ntS: 0, ntBy: { m: {}, s: {} }, agg: { att: null, hw: null, test: null, act: 0 }, trend: [], raw: {}, mockMath: null, mockSci: null,
       mockRecent: null, mock100: 0, mockPart: [], nrec: recN.get(s.student_id) ?? 0 };
     // 시험: 회마다 환산(200). 모의 몫 = 본 회 환산 합 ÷ 2 ÷ 본 회 수(기록표 산식 차례 그대로). 빼기 회는 건너뜀, 본 회가 없으면 0
-    let sum = 0, n = 0, only = 0;
+    let sum = 0, n = 0, only = 0, bad = 0;
     const areaBy: Record<string, number>[] = []; // 본 회마다 과목 칸 → 100점(mock_mode subject)
     for (const no of inp.exam.rounds) {
       const o = inp.exam.of(no, s.student_id);
       if (o === "skip") continue;
+      if (!o && inp.exam.badOf?.(no, s.student_id)) { r.raw[no] = {}; bad++; } // 비율 오류: 원점수는 성적표에 싣고 추이 · 평균에는 넣지 않음
       if (!o) { const ar = bySubj ? inp.exam.areasOf?.(no, s.student_id) : null; if (ar && Object.keys(ar).length) { areaBy.push(ar); only++; } continue; }
       r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}) });
       r.raw[no] = {};
@@ -206,7 +209,7 @@ export function evaluate(inp: Input) {
       const c: Comp = {
         attendance: Math.max(0, 100 - pt.abs * abs - pt.late * late), textbook: Math.max(0, 100 - pt.book * book), attitude: Math.max(0, 100 - pt.beh * beh) /* 태도 지적은 횟수대로(원장님 확정 12-20 — 2회면 6점) */,
         homework: sheet || a.hw.length ? hwScore(a.hw, rules.hw_scale) : null, activity: byCount ? Math.min(100, pt.act * a.actCnt) : sheet || a.act.length ? gradeScore(a.act) : null, test: testV,
-        mock: bySubj ? subMock : sheet || n ? r.mock100 : null,
+        mock: bySubj ? subMock : n || (sheet && !bad) ? r.mock100 : null /* 비율 오류 회만 봤으면 0점이 아니라 모의 몫을 뺌 */,
         nt: a.nt, ded: 0, total: 0, actN: byCount ? a.actCnt : a.act.length, behN: beh, ...(car ? { car: { abs: car.abs, late: car.late, book: car.book, beh: car.beh } } : {}), off: [],
       };
       // 기록표 과목종합 = D×0.05 + F×0.05 + H×0.1 + S×0.15 + AD×0.05 + AG×0.25 + AJ×0.35 — 비율 합이 100 이고 뺀 항목이 없으면 같은 식·같은 차례

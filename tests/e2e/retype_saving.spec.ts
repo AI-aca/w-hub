@@ -117,3 +117,20 @@ for (const [ms, how] of SPEEDS) {
     await again(page); await expect(sum).toHaveValue("", OPEN); await expect(by).toHaveValue("");
   });
 }
+
+// 같은 칸을 두 번 고친 직후(첫 값을 보내는 중) 옮기면 둘째 값이 말없이 사라졌다: 묻지 않고 답을 기다린 뒤 옮긴다
+for (const how of ["작업공간 옮기기", "로그아웃"]) test(`모의고사 점수: 한 칸을 두 번 고친 직후 ${how} — 둘째 값까지 저장된 뒤 옮김`, async ({ page }) => {
+  const kid = "가상두리", to = how === "로그아웃" ? 7 : 6;
+  await openAs(page, OWNER, `/#/weiz/mock/${S.e}/input`, 60_000);
+  const c = page.getByLabel(`${kid} 수학 1번`);
+  await expect(c).toBeVisible(OPEN);
+  const h = await slow(page, ["mockCell"], 2000);
+  await c.fill("5"); await c.press("Tab"); await expect.poll(() => h.n).toBe(1);
+  await c.fill(String(to)); await c.press("Tab");
+  if (how === "로그아웃") { await page.getByRole("button", { name: "내 계정" }).click(); await page.getByRole("button", { name: "로그아웃" }).click(); }
+  else await page.evaluate(() => { location.hash = "#/yonsei/home"; });
+  await expect(page.getByRole("dialog", { name: "저장하는 중입니다…" })).toBeVisible();
+  await expect(c).toHaveCount(0);
+  expect(h.bodies.map((b) => Number(b.value))).toEqual([5, to]);
+  expect(((await mock()).takers as J[]).find((t) => t.name === kid)!.m[0]).toBe(to);
+});

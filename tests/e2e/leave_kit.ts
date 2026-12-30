@@ -4,6 +4,7 @@ import { prPhoto } from "./pr_photo";
 
 const expect = base.configure({ timeout: 15_000 });
 export const moveAsk = (page: Page) => page.getByRole("dialog", { name: "화면을 옮길까요?" });
+export const outAsk = (page: Page) => page.getByRole("dialog", { name: "로그아웃할까요?" });
 export async function pressLogout(page: Page): Promise<void> {
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.locator(".top .me .pop").getByRole("button", { name: "로그아웃" }).click();
@@ -21,23 +22,26 @@ export async function reloadAsks(page: Page): Promise<string[]> {
 /** msg = 물음 글 · away = 옮겨 갈 주소 · kept = 쓴 글이 그대로인지 보는 일 */
 export async function asksBeforeLeave(page: Page, o: { msg: string; away: string; kept: () => Promise<void> }): Promise<void> {
   const at = await page.evaluate(() => location.hash);
-  const stay = async () => {
-    await expect(moveAsk(page)).toContainText(o.msg);
-    await moveAsk(page).getByRole("button", { name: "머무르기" }).click();
-    await expect(moveAsk(page)).toHaveCount(0);
+  const stay = async (out = false) => {
+    const d = (out ? outAsk : moveAsk)(page);
+    await expect(d).toContainText(o.msg);
+    await expect(d).toContainText(out ? "로그아웃하면" : "옮기면");
+    await expect(d.getByRole("button", { name: out ? "버리고 로그아웃" : "버리고 옮기기", exact: true })).toBeVisible();
+    await d.getByRole("button", { name: "머무르기" }).click();
+    await expect(d).toHaveCount(0);
     expect(await page.evaluate(() => location.hash), "[머무르기]면 보던 화면").toBe(at);
     await o.kept();
   };
   await page.evaluate((h) => { location.hash = h; }, o.away);
   await stay();
   await pressLogout(page);
-  await stay();
+  await stay(true);
   expect(await reloadAsks(page)).toEqual(["beforeunload"]);
   await o.kept();
 }
 /** 창 닫기 경고만 거는 화면의 로그아웃: 물음 → [머무르기]면 쓴 글 그대로 → [버리고 로그아웃]이면 로그인 화면(브라우저 물음이 또 뜨지 않음) */
 export async function logoutAsks(page: Page, kept: () => Promise<void>, then: "out" | "stay" = "out", photo = ""): Promise<void> {
-  const d = page.getByRole("dialog", { name: "로그아웃할까요?" });
+  const d = outAsk(page);
   await pressLogout(page);
   await expect(d).toContainText("저장하지 않은 내용이 있거나 저장하는 중입니다.");
   if (photo) await prPhoto(page, 885, photo);
