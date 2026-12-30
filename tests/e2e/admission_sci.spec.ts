@@ -236,6 +236,11 @@ test("넓은 화면·좁은 화면: 구분을 바꿔도 칸 너비가 같음 · 
     })));
     const sci = await widths();
     expect(await oneLine(), "센터·학생 한 줄").toBe(true);
+    const cut = () => page.locator(".content table.t select.pass").evaluateAll((els) => els.map((e) => { // 고른 글(가장 긴 '발표 전')이 칸 안에 다 보이는지: 글 폭과 칸 안쪽 폭을 견줌
+      const s = e as HTMLSelectElement, c = getComputedStyle(s), g = document.createElement("canvas").getContext("2d")!; g.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
+      return Math.max(...[...s.options].map((x) => g.measureText(x.text).width)) - (s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight));
+    }).filter((n) => n > 0));
+    expect(await cut(), "고르기 칸의 글이 잘리지 않음").toEqual([]);
     await shot(page, "09_넓은화면_과학고");
     await kind(page, "영재학교");
     expect(await widths(), "구분을 바꿔도 칸 너비 같음").toEqual(sci);

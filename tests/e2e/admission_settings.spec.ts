@@ -301,7 +301,7 @@ test("학생에게 보낼 문자 글: 고친 글을 두고 옮김 · 로그아�
   await open(page, "st-ad@test.kr", "/#/weiz/apply/settings");
   const c = smsCard(page), ta = page.getByRole("textbox", { name: "학생에게 보낼 문자 글" });
   await ta.fill("가상 저장 전 안내");
-  await asksBeforeLeave(page, { msg: "저장하지 않은 학생에게 보낼 문자 글가 있습니다.", away: "#/weiz/essay", kept: () => expect(ta).toHaveValue("가상 저장 전 안내") });
+  await asksBeforeLeave(page, { msg: "저장하지 않은 학생에게 보낼 문자 글이 있습니다.", away: "#/weiz/essay", kept: () => expect(ta).toHaveValue("가상 저장 전 안내") });
   await page.route("**/api", async (r) => {
     if ((r.request().postDataJSON() as J | null)?.action === "admSmsNoticeSave") await new Promise((x) => setTimeout(x, 1500));
     await r.continue();
