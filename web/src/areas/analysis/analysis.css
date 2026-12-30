@@ -69,6 +69,7 @@
 .rp-rest h5{font-size:var(--fs-xs);font-weight:700;color:var(--ink2);margin:0 0 var(--sp-1)}
 .rp-rest .rl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:var(--sp-4)}
 .rp-rest .rl span{display:flex;align-items:flex-start;gap:var(--sp-dense);padding:var(--sp-hair) 0;border-bottom:1px solid var(--hair);font-size:var(--fs-xs);line-height:1.45;color:var(--ink)}
+.ana-paper .rp-rest :is(h5,.rl span){line-height:14px} /* 종이: 목록 아래 표가 소수 화소만큼 밀리면 저장 그림과 보기 창의 줄 자리가 어긋난다 → 정수 높이 */
 .rp-rest .rl em{font-style:normal;flex:1;min-width:0;word-break:keep-all;overflow-wrap:anywhere}
 .rp-rest .rl b,.rp-rest .rl small{font-variant-numeric:tabular-nums}
 .rp-rest .rl small{color:var(--p-mute);width:34px;text-align:right;font-size:var(--fs-xs)}
