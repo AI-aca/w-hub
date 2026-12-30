@@ -124,6 +124,25 @@ Deno.test({ name: "학기를 넘는 범위: 1차 2주차 ~ 2차 1주차 = 손셈
   eq([Math.round(w2.bars.find((x: J) => x.name === "대수").v * 1e6) / 1e6, w2.carried, w2.notes], [(73 + 95 + 94 + 0) / 4, [{ name: "대수", abs: 3, late: 0, book: 0, beh: 0 }], ["물리 수업은 1차에만 있어 그 기록으로 계산했습니다."]]);
 }});
 
+Deno.test({ name: "리포트의 선생님 = 고른 범위 안에서 맡은 분: 범위 밖 선생님은 붙지 않음 · 범위 안에서 바뀌면 두 분 · 1차에만 있던 과목도 그 선생님", ...opts, fn: async () => {
+  const st = async (name: string) => String((await sql`insert into org.staff (workspace_id, name) values ('weiz', ${name}) returning id::text as id`)[0].id);
+  const [a, b, c, p] = [await st("가상앞강사"), await st("가상새강사"), await st("가상이차강사"), await st("가상물리강사")];
+  const put = async (d: string, id: string | null) => { await sql`update class.session_cells set staff_id = ${id} where class_id = ${I.A} and session_id in (select s.id from class.sessions s join class.terms t on t.id = s.term_id where t.course_id = ${I.x} and s.on_date = ${d})`; };
+  for (const [d, id] of [["2026-09-05", a], ["2026-09-12", b], ["2026-09-13", p], ["2026-09-19", b], ["2026-10-03", c], ["2026-10-10", c]]) await put(d, id);
+  const { tchOf, spanOf } = await import("../../supabase/functions/api/lib/report_calc.ts");
+  // deno-lint-ignore no-explicit-any
+  const who = async (terms: number[], from: string, to: string) => { const f = await tchOf(sql as any, terms, I.A, from, to); return [f(I.ma), f(I.ph)]; };
+  eq(await who([I.t1], "2026-09-12", "2026-09-19"), ["가상새강사", "가상물리강사"], "9/5 의 앞 선생님은 붙지 않음");
+  eq(await who([I.t1], "2026-09-05", "2026-09-19"), ["가상앞강사 · 가상새강사", "가상물리강사"], "범위 안에서 바뀜");
+  eq(await who([I.t1, I.t2], "2026-09-12", "2026-10-03"), ["가상새강사 · 가상이차강사", "가상물리강사"], "학기를 넘으면 두 학기 모두");
+  eq(await who([I.t2], "2026-10-10", "2026-10-10"), ["가상이차강사", "담당"], "그 학기에 없는 과목");
+  eq([spanOf([{ k: 1, upto: "2026-09-12" }, { k: 2, upto: "2026-10-03" }] as never, { upto: "2026-10-03" } as never), spanOf([], { upto: "2026-09-12" } as never)], [["2026-09-13", "2026-10-03"], ["0000-01-01", "2026-09-12"]], "저장된 기간의 범위");
+  // 화면이 받는 글(실행 계획)에도: 1번째 리포트 = 9/12 ~ 10/3 — 9/5 만 맡은 선생님 이름이 없음
+  const txt = JSON.stringify((await rep(1)).d.reports);
+  eq(txt.includes("가상앞강사"), false);
+  for (const d of ["2026-09-05", "2026-09-12", "2026-09-13", "2026-09-19", "2026-10-03", "2026-10-10"]) await put(d, null);
+}});
+
 Deno.test({ name: "대상: 반 · 학생만 골라도 반 평균 · 석차는 반 전체 · 같은 이름과 범위에 같은 학생이 두 번 들지 않음(합치기)", ...opts, fn: async () => {
   const base = { term_id: I.t2, name: "가상 대상", mocks_only: false, ...range("2026-10-03", "t2", "2026-10-10", "t2"), mock_ids: [I.m2] };
   const a = await ok(W("mgr", "reportSetSave", { ...base, target: "student", class_ids: [], student_ids: [kid(1)] })), no = a.made.no as number;
