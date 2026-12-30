@@ -13,6 +13,7 @@
 //   - 같은 학생으로 보이는 줄은 원본처럼 '이미 등록됨'으로 건너뛰지 않고 사람이 고른다: 이미 있는 학생으로 · 동명이인으로 새로(동명 번호) · 빼기.
 //   - 한 줄이 실패해도 나머지는 저장(원본과 같음). 저장된 줄은 표에서 빠지고 남은 줄 옆에 사유가 보인다(원본과 같음).
 // 좁은 화면(390px)에서는 한 줄의 칸들이 아래로 접힌다.
+import { refPick } from "../../shared/ui/ref_student";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -141,13 +142,13 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
     const sel = (lab: string, k: "tgt" | "cls", opts: [string, string][]) => html`<label class="fld"><span>${lab}</span>
       <select class="sel" aria-label=${lab} aria-invalid=${bad(k)} .value=${live(l[k])} @change=${txt2(l, k)}>${opts.map(([v, t]) => html`<option value=${v} ?selected=${l[k] === v}>${t}</option>`)}</select></label>`;
     const ref = html`<label style="display:flex;gap:6px;align-items:center;grid-column:1/-1"><input type="checkbox" aria-label="참고용 학생" aria-invalid=${bad("ref")} .checked=${live(l.ref)}
-      @change=${(e: Event) => { l.ref = (e.target as HTMLInputElement).checked; }}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>`;
+      @change=${refPick(fo, (on) => { l.ref = on; })}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>`;
     const inScope = admCenterOk(app, centerOf(F, l));
-    return html`<div role="group" aria-label="입시 정보" style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3);margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:1px dashed var(--line)">
-      <b style="grid-column:1/-1">입시 정보${admEd && inScope ? html` <small class="note">비워도 됩니다(나중에 지원·합격 표의 [고치기]에서 고침)</small>` : nothing}</b>
+    return html`<div role="group" aria-label="지원학교 · 담당" style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3);margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:1px dashed var(--line)">
+      <b style="grid-column:1/-1">지원학교 · 담당${admEd && inScope ? html` <small class="note">비워도 됩니다(나중에 지원·합격 표의 [고치기]에서 고침)</small>` : nothing}</b>
       ${l.admErr ? html`<div role="alert" style="grid-column:1/-1;color:var(--bad);font-size:var(--fs-s)">${l.admErr}</div>` : nothing}
-      ${!admEd ? html`<span class="note" style="grid-column:1/-1">입시 정보를 넣으려면 입시 입력 권한이 필요합니다.</span>`
-        : !inScope ? html`<span class="note" style="grid-column:1/-1">이 센터 학생의 입시 정보를 넣으려면 그 센터 입시 권한이 필요합니다.</span>`
+      ${!admEd ? html`<span class="note" style="grid-column:1/-1">지원학교 · 담당을 넣으려면 입시 입력 권한이 필요합니다.</span>`
+        : !inScope ? html`<span class="note" style="grid-column:1/-1">이 센터 학생의 지원학교 · 담당을 넣으려면 그 센터 입시 권한이 필요합니다.</span>`
         : fo ? html`${F.schools.length ? sel("지원학교", "tgt", [["", "미정(아직 정하지 않음)"], ...F.schools.map((s): [string, string] => [s, s])]) : inp("지원학교", "tgt", 60)}
           ${inp("담당 선생님", "tch", 40)}${sel("학급", "cls", [["", "미정"], ...FO_CLASSES.map((c): [string, string] => [c, c])])}${ref}`
         : html`${inp("영재학교 지원학교", "gif", 60, "reg-adm-schools")}${inp("과학고 지원학교", "tgt", 60, "reg-adm-schools")}

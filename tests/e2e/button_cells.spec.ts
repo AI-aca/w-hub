@@ -44,7 +44,7 @@ async function oneEach(page: Page, t: Locator, name: string): Promise<void> {
   }
 }
 
-test("합격 사례 ③ 보관된 원본 PDF: 단추마다 제 칸 · 글자로 바꾸기에 실패한 파일 · 숨긴 파일 보기", async ({ page }) => {
+test("합격 사례 ③ 보관된 원본 PDF: 단추마다 제 칸 · PDF 읽기에 실패한 파일 · 숨긴 파일 보기", async ({ page }) => {
   const add = (person: string, school: string, status: string, o: { archived?: boolean; size?: number } = {}) => db`insert into admission.exemplar_files (workspace_id, outcome, display_name, school_name, storage_bucket, storage_path, file_size, parse_status, parsed_text, status)
     values ('weiz', 'sci_final', ${person}, ${school}, 'exemplars', ${`${person}.pdf`}, ${o.size ?? 523456}, ${status}, ${status === "done" ? "가상 합격자 생기부 글 ".repeat(30) : ""}, ${o.archived ? "archived" : "active"})`;
   await add("가상합격하나", "가상중", "done"); await add("가상합격둘", "가상한빛대학교사범대학부속중학교", "done", { size: 15_800_000 }); await add("가상숨김", "가상중", "done", { archived: true });
@@ -52,10 +52,10 @@ test("합격 사례 ③ 보관된 원본 PDF: 단추마다 제 칸 · 글자로 
   const card = page.getByLabel("보관된 원본 PDF"), t = card.locator("table"), row = (n: string) => t.locator("tbody tr").filter({ hasText: n });
   await expect(t.locator("tbody tr")).toHaveCount(2);
   await oneEach(page, t, "1_합격사례_원본");
-  if (!process.env.BEFORE) await expect(t.locator("thead th")).toHaveText(["파일명", "구분", "크기", "올린 날", "사례", /^생기부\s*보기$/, /^다시 뽑기 ·\s*바꾸기$/, /^이름·학교\s*고치기$/, "숨기기", "완전히 삭제"]);
+  if (!process.env.BEFORE) await expect(t.locator("thead th")).toHaveText(["파일명", "구분", "크기", "올린 날", "문장", /^생기부\s*보기$/, /^다시 모으기 ·\s*다시 읽기$/, /^이름·학교\s*고치기$/, "숨기기", "완전히 삭제"]);
   await add("가상실패", "", "failed");
   await page.reload();
-  await expect(row("가상실패").getByRole("button", { name: "글자로 다시 바꾸기" })).toBeVisible();
+  await expect(row("가상실패").getByRole("button", { name: "PDF 다시 읽기" })).toBeVisible();
   await oneEach(page, t, "2_합격사례_바꾸기실패");
   await card.getByText("숨긴 파일 보기").click();
   await expect(t.locator("tbody tr")).toHaveCount(1);
