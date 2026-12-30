@@ -15,7 +15,8 @@ import { detailOf, type QuestionRow } from "./homepage_detail.ts";
 
 export const CENTER_CODES = ["songdo", "cheongna", "baegot", "gimpo", "sanbon"] as const;
 export type CenterCode = typeof CENTER_CODES[number];
-export const PUSH_TIMEOUT_MS = 15_000;
+/** 홈페이지가 말투를 다듬으면 응답이 16초쯤 걸린다. 서버 함수 한 번의 한도(150초)와 화면이 기다리는 60초 안 */
+export const PUSH_TIMEOUT_MS = 30_000;
 const SUBJECTS: Record<string, string> = { 수학: "math", 과학: "science" };
 const PERIODS: Record<string, string> = { 중간: "mid", 기말: "final" };
 

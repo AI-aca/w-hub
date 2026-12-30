@@ -8,6 +8,8 @@ import { log } from "../../lib/audit.ts";
 import { termOf } from "../../lib/scope.ts";
 import { fail, numIn, strIn, uuidIn } from "../../lib/util.ts";
 import { SCHOOL_NAMES, SCHOOLS } from "../../lib/weekly_admit.ts";
+import { logChanges } from "../../lib/class_change.ts";
+import { goneOf } from "../../lib/report_gone.ts";
 import { courseYear, yearMocks } from "../../lib/class_year.ts";
 import { sameNames, tagged } from "../../lib/same_name.ts";
 import { K_MAX, termPeriods } from "../../lib/report_periods.ts";
@@ -17,7 +19,7 @@ import { EV } from "../../lib/class_words.ts";
 import { novData } from "../class/report_more.ts";
 import { evalData, type TermPre, termPre, termRows, type XRow } from "./dashboard.ts";
 import { followsOf } from "./focus.ts";
-import { reportsOf, tchOf } from "../../lib/report_calc.ts";
+import { noneOf, badRounds, reportsOf, tchOf } from "../../lib/report_calc.ts";
 import { EDITED, foldedNos, MADE, mergePlan, mergeSets, moveTexts } from "../../lib/report_merge.ts";
 import { courseWeeks, dayOf, inTarget, kidsOf, pickedMocks, rangeLabel, type RSet, setOf, setsOf, type TermWeeks } from "../../lib/report_range.ts";
 
@@ -78,8 +80,8 @@ export async function setData(tx: Tx, ws: string, t: T, classId: number, s: RSet
   const skipped = new Set(mocks.flatMap((x) => [...x.skip].map((sid) => `${sid}|${x.m.no}`)));
   const reports = await reportsOf(tx, ws, { t, d, W, R: rounds, RR: rounds, k: s.no, pname: s.name, saved, tch, wins: [], follows, range: { from: s.from_on!, to: s.to_on!, label, skipped, notesOf } });
   const has = new Set(reports.map((x) => x.student_id as string));
-  return { ...head, win: { k: s.no, upto: s.to_on!, from: s.from_on!, to: s.to_on!, label }, students: mine(d.rows.map((r) => ({ student_id: r.student_id, name: r.name, has: has.has(r.student_id) }))),
-    reports: mine(reports as { student_id: string }[]), cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode };
+  return { ...head, win: { k: s.no, upto: s.to_on!, from: s.from_on!, to: s.to_on!, label }, students: mine(d.rows.map((r) => ({ student_id: r.student_id, name: r.name, has: has.has(r.student_id), ...noneOf(W, rounds, r.student_id, has.has(r.student_id)) }))),
+    reports: mine(reports as { student_id: string }[]), cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, ...badRounds(W, rounds) };
 }
 
 const day1 = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10); };
@@ -102,10 +104,14 @@ async function listOf(tx: Tx, ws: string, t: T) {
     courseYear(tx, t.course_id), termMocks(tx, t.id)]);
   const tags = await sameNames(tx, t.course_id), nameOf = new Map(names.map((x) => [x.id as string, tagged(tags, x.id as string, x.name as string)]));
   const mocks = (await yearMocks(tx, ws, t, year, tm.map((m) => ({ no: m.no, assessment_id: m.assessment_id, on_date: m.date, has: true })))).map((m) => ({ id: m.assessment_id, year: m.school_year, round: m.mock_round, name: m.name, date: m.on_date, on: m.on, has: m.takers > 0 }));
-  const edits = await tx`select term_id::int as term_id, k::int as k, count(distinct student_id)::int as n from (select term_id, k, student_id from class.reports union select term_id, k, student_id from class.report_plans) x where term_id = any(${terms.map((x) => x.id)}::bigint[]) group by term_id, k`;
+  // 삭제하면 잃는 것(묻는 창): 고친 글이 있는 학생 수 · 총평 · 실행 계획 건수, 보낸 날을 적은 학생 수
+  const edits = await tx`select term_id::int as term_id, k::int as k, count(distinct student_id) filter (where w <> 'sent')::int as n, count(*) filter (where w = 'text')::int as texts, count(*) filter (where w = 'plan')::int as plans,
+      count(distinct student_id) filter (where w = 'sent')::int as sent
+    from (select term_id, k, student_id, 'text' as w from class.reports union all select term_id, k, student_id, 'plan' from class.report_plans union all select term_id, k, student_id, 'sent' from class.sends where kind = 'report' and sent_on is not null) x
+    where term_id = any(${terms.map((x) => x.id)}::bigint[]) group by term_id, k`;
   const rows = sets.map((s) => {
-    const term = terms.find((x) => x.id === s.term_id)!, K = kidsAt.of(s, dayOf(s, term));
-    return { ...s, term: term.name, label: rangeLabel(terms, s), edited: (edits.find((x) => x.term_id === s.term_id && x.k === s.no)?.n as number | undefined) ?? 0, n: K.length,
+    const term = terms.find((x) => x.id === s.term_id)!, K = kidsAt.of(s, dayOf(s, term)), e = edits.find((x) => x.term_id === s.term_id && x.k === s.no);
+    return { ...s, term: term.name, label: rangeLabel(terms, s), edited: (e?.n ?? 0) as number, texts: (e?.texts ?? 0) as number, plans: (e?.plans ?? 0) as number, sent: (e?.sent ?? 0) as number, n: K.length,
       who: s.target === "student" ? s.student_ids.map((id) => nameOf.get(id) ?? "").filter(Boolean) : [], classes: classes.map((c) => ({ id: c.id, name: c.name, n: K.filter((x) => x.cls === c.id).length })).filter((c) => c.n) };
   });
   // 전에 '리포트 기간'으로 저장해 둔 것(0044)도 열 수 있게 목록에 둔다(고치지는 않음)
@@ -125,12 +131,12 @@ export default [
     run: async ({ tx, ws, body }) => ({ ok: true, ...(await listOf(tx, ws, await termOf(tx, ws, body.term_id))) }),
   }),
 
-  /** 리포트 만들기 · 범위 고치기(관리): { term_id, no?, ver?, name, mocks_only, from: { term_id, on }, to: { term_id, on }, mock_ids, target, class_ids, student_ids, remake? }.
+  /** 리포트 만들기 · 범위 고치기(입력 권한 누구나 — 원장님 12-30, 한 리포트에 여러 과목이 들어가 맡은 반으로 가르지 않음): { term_id, no?, ver?, name, mocks_only, from: { term_id, on }, to: { term_id, on }, mock_ids, target, class_ids, student_ids, remake? }.
    *  term_id = 만들 때는 보던 학기, 고칠 때는 그 리포트의 학기. 저장 자리는 끝 주의 학기(고쳐서 끝 학기가 바뀌면 총평 · 실행 계획 · 발송 기록도 따라 옮긴다).
    *  같은 이름 · 같은 범위의 리포트(여럿일 수 있음)에 이미 든 학생이 있으면 쓰지 않고 { dup: 겹치는 리포트 모두 · 사람 수 }. 답을 받아 다시 보낸다: how = 'merge'(겹치는 리포트를 모두 하나로 합침 — 고른 모의고사는 이번 것, 고친 글과 보낸 기록은 그대로)
    *  또는 'apart'(겹치지 않는 학생만 따로 만듦), seen = 물을 때 보인 { no, ver }. 그사이 달라졌으면 쓰지 않고 다시 묻는다({ dup: { again } }). */
   defineAction({
-    name: "reportSetSave", who: { area: "scores_weekly", need: "admin" },
+    name: "reportSetSave", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
       const name = strIn(body.name, 30, "리포트 이름은", "").trim();
@@ -209,9 +215,10 @@ export default [
     },
   }),
 
-  /** 리포트 삭제(관리): { term_id, no, ver, sure? }. 손으로 고친 총평 · 실행 계획이 있으면 먼저 { ask: 학생 수 }. 발송 기록은 남긴다 */
+  /** 리포트 삭제(입력 권한 누구나): { term_id, no, ver, sure?, seen? }. 손으로 고친 총평 · 실행 계획이 있으면 먼저 { ask: 학생 수, texts, plans }(되살리는 길은 없고, 글 전체를 바뀐 내역에 학생마다 남긴다).
+   *  seen = 묻는 창에 적은 '학생|총평|계획' 수 — 그사이 글이 늘거나 줄었으면 지우지 않고 다시 묻는다. 발송 기록은 남긴다 */
   defineAction({
-    name: "reportSetDelete", who: { area: "scores_weekly", need: "admin" },
+    name: "reportSetDelete", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id), no = numIn(body.no, "리포트 번호");
       await tx`select pg_advisory_xact_lock(hashtext(${`report-sets|${t.course_id}`}))`;
@@ -220,12 +227,13 @@ export default [
       if (cur.ver !== Number(body.ver)) return { ok: true, conflict: true, ...(await listOf(tx, ws, t)) };
       await tx`select 1 from class.report_sets where term_id = ${t.id} and no = ${no} for update`; // 총평 · 실행 계획 저장(mustReport)이 끝난 뒤에 센다
       const ks = [no, ...(await foldedNos(tx, ws, t.id, no))]; // 합칠 때 안 보이게 남긴 글도 같이(남겨 두면 화면에서 지울 길이 없다)
-      const [{ n }] = await tx`select count(distinct student_id)::int as n from (select student_id from class.reports where term_id = ${t.id} and k = any(${ks}::int[]) union all select student_id from class.report_plans where term_id = ${t.id} and k = any(${ks}::int[])) x`;
-      if (n && body.sure !== true) return { ok: true, ask: n };
+      const gone = await goneOf(tx, t.id, no, ks), n = gone.length, texts = gone.reduce((x, g) => x + g.texts, 0), plans = gone.reduce((x, g) => x + g.plans, 0);
+      if (n && (body.sure !== true || (body.seen != null && body.seen !== `${n}|${texts}|${plans}`))) return { ok: true, ask: n, texts, plans };
+      await logChanges(tx, ws, me.email, gone.map((g) => ({ course_id: t.course_id, term_id: t.id, target: "report", kind: "delete", field: "all", student_id: g.student_id, ref_id: no, before: g.text, after: null, label: cur.name })));
       await tx`delete from class.reports where term_id = ${t.id} and k = any(${ks}::int[])`;
       await tx`delete from class.report_plans where term_id = ${t.id} and k = any(${ks}::int[])`;
       await tx`delete from class.report_sets where term_id = ${t.id} and no = ${no}`;
-      await log(tx, me.email, "학생 리포트 삭제", { term_id: t.id, no, name: cur.name, edited: n }, ws, "scores_weekly");
+      await log(tx, me.email, "학생 리포트 삭제", { term_id: t.id, no, name: cur.name, edited: n, ...(n ? { texts, plans } : {}) }, ws, "scores_weekly");
       return { ok: true, ...(await listOf(tx, ws, t)) };
     },
   }),
