@@ -15,7 +15,7 @@ import { AIS, loadReady, subjectOff } from "./ai_state";
 
 /** 두 카드의 저장은 누른 차례대로 하나씩 — 저장하는 동안 칸을 잠그거나 다음 저장을 버리지 않는다(틀122) */
 const TURN = inTurn(), WAIT = new Map<string, number>();
-const send = (app: App, key: string, what: string, fn: () => Promise<void>): Promise<void> => {
+const send = (app: App, key: string, what: string, fn: () => Promise<boolean>): Promise<void> => {
   WAIT.set(key, (WAIT.get(key) ?? 0) + 1); app.redraw();
   return TURN.add(what, fn).finally(() => { const n = WAIT.get(key)! - 1; if (n) WAIT.set(key, n); else { WAIT.delete(key); FLIP.delete(key); } app.redraw(); });
 };
@@ -25,6 +25,10 @@ const C = { subj: "", level: "중" as "중" | "고", key: "", notes: null as Rec
   /** 쓰는 중이거나 저장하지 못한 글(열쇠 = 작업공간|과목|학교급|단원). 저장이 실패해도 칸에 남기고 [다시 저장]으로 다시 보낸다 — 전에는 옛 값으로 돌아가 쓴 글이 사라졌다 */
   draft: {} as Record<string, string>, failed: {} as Record<string, string> };
 const dk = (u: string) => `${A.ws}|${C.subj}|${C.level}|${u}`;
+/** 쓰는 중이거나 저장하지 못한 설명의 단원. 다른 화면 · 다른 작업공간에 다녀와도 남으므로 창을 닫거나 로그아웃할 때만 묻는다(leave.ts) */
+export const notesLeft = (): string[] => Object.entries(C.draft).map(([k, v]) => ({ k, v, u: k.split("|").slice(3).join("|") }))
+  .filter((x) => C.failed[x.k] || !C.notes || !x.k.startsWith(`${C.key}|`) || (C.notes[x.u] ?? "") !== x.v.trim()).map((x) => `${x.u} 설명`);
+export const dropNotes = (): void => { C.draft = {}; C.failed = {}; };
 const wideOf = (app: App) => !accessOf(app, "analysis")?.center_ids;
 
 /** 켜고 끄기는 그 과목 하나만 보낸다(서버가 지금 저장된 목록에서 그 과목만 바꿈) — 목록을 통째로 보내면 그사이 다른 분이 켜고 끈 과목이 말없이 되돌아간다(저장 걷기 12-24) */
@@ -33,12 +37,13 @@ function saveSubjects(app: App, body: { subject?: string; on?: boolean; all?: st
   if (body.subject) FLIP.set(k, body.on === true); else FLIP.clear();
   return send(app, k, "AI 분석 대상 과목", () => sendSubjects(body, ws));
 }
-async function sendSubjects(body: Record<string, unknown>, ws: string): Promise<void> {
+async function sendSubjects(body: Record<string, unknown>, ws: string): Promise<boolean> {
   try {
     const r = await api<{ subjects: string[]; set: boolean; base: string[] }>("anaAiSubjectsSave", { ws, ...body });
     if (AIS.ready && A.ws === ws) Object.assign(AIS.ready, { subjects: r.subjects, set: r.set, base: r.base });
     toast("AI 대상 과목을 저장했습니다.", "ok");
-  } catch (e) { toast(errMsg(e), "bad"); }
+    return true;
+  } catch (e) { toast(errMsg(e), "bad"); return false; }
 }
 
 export function aiSubjectsCard(app: App): TemplateResult {
@@ -73,14 +78,15 @@ function saveNote(app: App, name: string, note: string): Promise<void> {
   if (!WAIT.get(k) && (C.notes?.[name] ?? "") === note.trim()) { delete C.draft[k]; delete C.failed[k]; app.redraw(); return Promise.resolve(); }
   return send(app, k, `${name} 설명`, () => sendNote(name, note, k, at));
 }
-async function sendNote(name: string, note: string, k: string, at: { ws: string; subject: string; level: string; key: string }): Promise<void> {
+async function sendNote(name: string, note: string, k: string, at: { ws: string; subject: string; level: string; key: string }): Promise<boolean> {
   try {
     const r = await api<{ note: string }>("anaUnitNoteSave", { ws: at.ws, subject: at.subject, level: at.level, name, note });
     if (C.notes && C.key === at.key) C.notes[name] = r.note;
     if (C.draft[k] === note) delete C.draft[k];
     delete C.failed[k];
     toast("단원 설명을 저장했습니다.", "ok");
-  } catch (e) { C.draft[k] ??= note; C.failed[k] = errMsg(e); toast(`${name} 설명을 저장하지 못했습니다. 쓴 글은 칸에 남겨 두었습니다. [다시 저장]을 눌러 주세요.`, "bad"); }
+    return true;
+  } catch (e) { C.draft[k] ??= note; C.failed[k] = errMsg(e); toast(`${name} 설명을 저장하지 못했습니다. 쓴 글은 칸에 남겨 두었습니다. [다시 저장]을 눌러 주세요.`, "bad"); return false; }
 }
 
 export function unitNotesCard(app: App): TemplateResult {
