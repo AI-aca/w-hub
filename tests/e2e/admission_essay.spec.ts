@@ -10,6 +10,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { noMarginBoxes } from "./print_engines";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { prShot } from "./pr_shot";
 import { annotPieces, layoutAnnots, pickQuote } from "../../web/src/areas/admission/annot_layout";
 
 test.describe.configure({ mode: "serial" });
@@ -93,11 +94,11 @@ test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생�
   await essayView(page);
   // 위 띠 입시 메뉴의 첫 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름
   await expect(page.getByRole("heading", { name: "자소서" })).toBeVisible();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "자소서 상태", "쓴 비율", "쓴 글자 수(모든 문항)", "선생님이 고친 횟수", "마지막 저장", "첨삭", "자소서 보기"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '입시가 안 끝난 학생 모두'일 때만(lean, 설계 2-2)
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "자소서 상태", "쓴 비율", "쓴 글자 수(모든 문항)", "선생님이 고친 횟수", "마지막 저장", "첨삭", "보기"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '입시가 안 끝난 학생 모두'일 때만(lean, 설계 2-2)
   // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로
   const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await yr.selectOption("");
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "입시 학년도", "지원학교", "자소서 상태", "쓴 비율", "쓴 글자 수(모든 문항)", "선생님이 고친 횟수", "마지막 저장", "첨삭", "자소서 보기"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "입시 학년도", "지원학교", "자소서 상태", "쓴 비율", "쓴 글자 수(모든 문항)", "선생님이 고친 횟수", "마지막 저장", "첨삭", "보기"]);
   await yr.selectOption("2028");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 항목 117)
   await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^작성전\d+$/, /^작성중\d+$/, /^최종 제출\d+$/, /^첨삭 대기\d+$/, /^학생이 못 고침\d+$/]);
@@ -108,6 +109,7 @@ test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생�
   await expect(row(page, "가상자을")).toContainText("작성전");
   await clean(page, "자소서 보기");
   await shot(page, "01_자소서_목록");
+  await prShot(page, 862, "essay-list");
   await a.click();
   await expect(page).toHaveURL(new RegExp(`/essay/${S.A}/${S.tA}(\\?.*)?$`));
   await expect(page.getByRole("heading", { name: "가상자갑", exact: true })).toBeVisible();
@@ -173,7 +175,7 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await expect.poll(async () => (await db`select content from admission.essays where track_id = ${S.tA} and question_label = ${Q2} order by id desc limit 1`)[0]?.content).toBe("가상 소문항 첫째 글[상세분할]가상 둘째 고침");
   // 첨삭: 문장 고르기 → 색·메모
   await page.getByRole("combobox", { name: "문항" }).selectOption(`${SCH}|${Q1}`);
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await expect(page.locator(".ps-alist li")).toContainText(["가상 첨삭 메모"]);
   await expect(page.locator("mark.ps-mk.blue")).toHaveText("1탐구를 좋아해서");
   await page.getByRole("textbox", { name: "자소서 글" }).evaluate((el: HTMLTextAreaElement) => { const s = el.value.indexOf("가상 실험"); el.focus(); el.setSelectionRange(s, s + 5); el.dispatchEvent(new Event("mouseup", { bubbles: true })); });
@@ -199,7 +201,7 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await shot(page, "02a_첨삭_동시고침");
   await fixDlg.getByRole("button", { name: "다시 불러오기" }).click();
   await expect(fixDlg).toHaveCount(0);
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await expect(page.locator(".ps-alist li")).toContainText(["가상 다른 선생님 메모"]);
   // AI: 가상 결과는 제목·목록·굵게로 보임 · 지시문이 없으면 쉬운 말로 멈춤(AI 를 부르지 않음)
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
@@ -239,7 +241,7 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await expect(page.locator(".head")).toContainText("학생이 못 고침");
   await expect(page.locator(".head"), "그림 글자 없음(항목 170)").not.toContainText("🔒");
   await expect(page.getByText("메모: 가상 잠금 메모")).toBeVisible();
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await clean(page, "편집창(잠금)");
   await shot(page, "03_편집창_잠금_첨삭");
   sql(`update core.settings set value = '""'::jsonb where key = 'gemini_key'`);

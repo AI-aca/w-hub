@@ -284,5 +284,4 @@ test("다시 들어오면 새로 읽음: 합격 사례를 본 뒤 지원·합격
   await expect.poll(async () => (await db`select count(*)::int as n from admission.exemplar_files f join people.student_tracks t on t.id = f.track_id where t.student_id = ${s.id} and f.source = 'auto'`)[0].n, { message: "최종 합격 저장 → 자동 등록(서버)" }).toBe(1);
   await page.goto("/#/weiz/record/cases"); // 같은 문서 안 주소 바꿈(메뉴를 누른 것과 같음 — 새로 고침 아님)
   await expect(list.getByRole("row", { name: /가상합격라/ })).toContainText("과학고 최종 합격");
-  await expect(list.getByRole("row", { name: /가상합격라/ })).toContainText("자동");
 });

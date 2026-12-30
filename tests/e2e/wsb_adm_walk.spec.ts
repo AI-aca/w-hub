@@ -220,7 +220,7 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   await idle(page);
   const ta = page.getByRole("textbox", { name: "자소서 글" });
   await expect(ta, "선생님 편집창에 학생 글").toHaveValue(TXT);
-  await press(page.getByRole("tab", { name: /첨삭/ }));
+  await press(page.getByRole("tab", { name: /문장 표시/ }));
   await ta.evaluate((el: HTMLTextAreaElement) => { const s = el.value.indexOf("영어 신문"); el.focus(); el.setSelectionRange(s, s + 5); el.dispatchEvent(new Event("mouseup", { bubbles: true })); });
   await press(page.getByRole("button", { name: "색·메모 달기" }));
   const ad = dlg(page, "첨삭 달기");
@@ -229,13 +229,13 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   await press(ad.getByRole("button", { name: "저장" }));
   await expect(page.locator(".toast").last()).toContainText("첨삭을 달았습니다.");
   await reload(page);
-  await press(page.getByRole("tab", { name: /첨삭/ }));
+  await press(page.getByRole("tab", { name: /문장 표시/ }));
   await expect(page.locator("body"), "새로 고친 뒤 선생님 화면 첨삭").toContainText("가상 첨삭: 요약한 기사 하나를 예로 드세요");
   await shot(page, "첨삭_선생님");
   await sp.reload();
   await idle(sp);
   await sp.getByRole("button", { name: "본인 자소서 쓰기" }).click();
-  await sp.getByRole("tab", { name: /첨삭 메모/ }).click();
+  await sp.getByRole("tab", { name: /문장 표시/ }).click();
   await expect(sp.locator(".ps-side")).toContainText("가상 첨삭: 요약한 기사 하나를 예로 드세요");
   await expect(sp.locator("mark.ps-mk")).toContainText("영어 신문");
   await shot(sp, "첨삭_학생에게보임");
@@ -252,7 +252,7 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   const kt = await kinds.getByRole("tab").allTextContents();
   const ivNote = (await page.getByRole("status").allTextContents()).filter((t) => t.trim()).join(" ");
   console.log("예상질문 종류:", kt.join(" / "));
-  await press(kinds.getByRole("tab", { name: /생기부 기반/ })); // 자소서 기반은 최종 제출 뒤에만(화면 안내)
+  await press(kinds.getByRole("tab", { name: /생기부로 만든/ })); // 자소서 기반은 최종 제출 뒤에만(화면 안내)
   await press(page.getByRole("button", { name: "질문 만들기", exact: true }));
   await press(page.getByRole("dialog").getByRole("button", { name: "만들기" }));
   await expect(page.getByText("가상 AI 면접 질문 1").first()).toBeVisible({ timeout: 90_000 });

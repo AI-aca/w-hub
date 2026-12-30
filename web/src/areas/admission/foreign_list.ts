@@ -66,12 +66,12 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
 const DASH = html``; // 할 수 없거나 해당 없는 칸은 빈칸(작업공간 A 생기부 목록과 같게 — 12-30)
 
 /** 빠른 거름 칩(다섯째 묶음 — 숫자 상자 5칸을 작업공간 A 와 같은 칩으로, 같은 셈).
- *  [생기부] 진단 끝 · 진단 전 · 주의(그림 글자 없이 — 총괄 msg_8a37a6466e00 3) · 지원학교 미지정 / [지원·합격] 서류 전형 합격 · 최종 합격 · 불합격 · 지원학교 미지정 */
+ *  [생기부] 진단 끝 · 진단할 학생 · 주의(그림 글자 없이 — 총괄 msg_8a37a6466e00 3) · 지원학교 미지정 / [지원·합격] 서류 전형 합격 · 최종 합격 · 불합격 · 지원학교 미지정 */
 export function foChips(view: "diag" | "sci"): QChip<Row>[] {
   const nt: QChip<Row> = { key: "nt", label: "지원학교 미정", test: (r) => !foTarget(r.target_school), tone: "warn" };
   return view === "diag" ? [
     { key: "done", label: "진단 끝", test: scored },
-    { key: "wait", label: "진단 전", test: waiting, title: "아직 진단하지 않은 학생(최종 결과가 정해진 학생은 뺌)" },
+    { key: "wait", label: "진단할 학생", test: waiting, title: "아직 진단하지 않은 학생(최종 결과가 정해진 학생은 뺌)" },
     { key: "alert", label: "주의", test: (r) => scored(r) && r.alert === true, tone: "bad", title: "영어 B 이하 또는 국어·사회 B 이하" }, // 설명은 알약 줄 밖(올렸을 때) — 총괄 msg_6c7ae424412a 마
     nt,
   ] : [

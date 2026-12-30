@@ -237,7 +237,7 @@ test("(나-2) 관리 계정: 이미 있는 학생 등록 → 지원·합격에�
   await expect(kinds.getByRole("tab").first()).toBeVisible();
   S.kindFirst = (await kinds.getByRole("tab", { selected: true }).allTextContents()).join("");
   console.log("IV row", S.ivRow0, "| first kind", S.kindFirst);
-  await press(kinds.getByRole("tab", { name: /자소서 기반/ }));
+  await press(kinds.getByRole("tab", { name: /자소서로 만든/ }));
   await press(page.getByRole("button", { name: "질문 만들기", exact: true }).first());
   await press(page.getByRole("dialog").getByRole("button", { name: "만들기" }));
   await expect(page.getByText("가상 AI 면접 질문 1").first()).toBeVisible({ timeout: 90_000 });

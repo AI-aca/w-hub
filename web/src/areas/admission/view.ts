@@ -228,7 +228,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
   const on = more.filter(([a]) => a).length;
   // 작업공간 B 생기부 목록: 진단 상태(홈 '진단 전 입시 학생'에서 오면 ?g=none 으로 걸린 채) — 작업공간 A 는 '거름 더 보기'의 내신 관문 칸
   const foWait = fo && diag ? cf(html`<select class="sel" aria-label="진단 상태" .value=${L.gate} @change=${set("gate")}>
-      <option value="">전체</option><option value="none">진단 전</option></select>`, "진단 상태") : nothing;
+      <option value="">전체</option><option value="none">진단할 학생</option></select>`, "진단 상태") : nothing;
   // 거르기가 하나라도 걸리면 [거르기 풀기](두 작업공간 같은 부품). 학년도·끝낸 학생(왼쪽 위 칸)은 그대로
   const clear = narrowed() ? html`<button class="lnk" @click=${() => { Object.assign(L, { gate: "", stage: "", school: "", q: "", cls: "", work: "", center: "", chip: "", sid: "" }); markQ("admission", qOf(true)); app.redraw(); }}>조건 풀기</button>` : nothing;
   // 첫 학년도가 지난 해로 열렸을 때 까닭(확인 검수 Cf162 N2): 그 해에 결과를 적지 않은 입시 관리 학생 수

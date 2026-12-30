@@ -198,7 +198,7 @@ test("학생 링크 예상질문 답(저장 2초 늦춤): [답 저장] 뒤 저�
   await page.goto(`/?student=${encodeURIComponent(S.link)}`);
   await idle(page);
   await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
-  await page.locator(".card, li, tr, div").filter({ hasText: /자소서 기반/ }).last().waitFor();
+  await page.locator(".card, li, tr, div").filter({ hasText: /자소서로 만든/ }).last().waitFor();
   await page.getByRole("button", { name: "연습하기" }).last().click();
   const ta = page.getByLabel("내 답", { exact: true });
   await ta.fill("가상 답.");

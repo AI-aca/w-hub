@@ -271,11 +271,11 @@ test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서�
   const row = files(page).locator("tbody tr").filter({ hasText: TWIN });
   await both(page, row, "33_학교_학생화면", !BEFORE && NOSCH);
   if (BEFORE) return;
-  // 아직 [맞음]을 누르지 않고 돌아오면 올리기 표의 줄은 그대로 '확인 필요'
+  // 아직 [맞음]을 누르지 않고 돌아오면 올리기 표의 줄은 그대로 '다시 해야 함'
   await page.goto("/#/weiz/record/bulk");
   await idle(page);
   await expect(br).toHaveCount(1, { timeout: 30_000 });
-  await expect(up).toContainText("확인 필요");
+  await expect(up).toContainText("다시 해야 함");
   await expect(up.getByRole("button", { name: "이 학생 것이 맞음" })).toBeVisible();
   // 다시 열 때 부른 자료의 답을 [맞음] 뒤까지 늦춤: 늦게 온 앞 답이 '확인 필요'로 되돌리지 않는다
   let go = () => {}, held = 0;

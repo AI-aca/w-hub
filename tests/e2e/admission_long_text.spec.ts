@@ -61,7 +61,7 @@ test.beforeAll(async () => {
 
 test("선생님 자소서: 첨삭 메모 2,000자 — 넘치면 남고 거절돼도 남음 → 줄이면 저장 · 잠금 메모 300자", async ({ page }) => {
   await openAs(page, OWNER, `/#/weiz/essay/${S.weiz}/${S.t_weiz}`, 60_000);
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await page.locator(".ps-alist li").first().getByRole("button", { name: "고치기" }).click();
   const d = page.getByRole("dialog", { name: "첨삭 고치기" }), memo = d.locator("textarea"), save = d.getByRole("button", { name: "저장", exact: true });
   await over(page, memo, 2000, "자소서첨삭");

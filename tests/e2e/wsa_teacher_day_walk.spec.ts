@@ -382,7 +382,7 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
   await press(row(page, who).locator("td").first());
   await idle(page);
   const kinds = page.getByRole("tablist", { name: "예상질문 종류" });
-  await press(kinds.getByRole("tab", { name: /생기부 기반/ }));
+  await press(kinds.getByRole("tab", { name: /생기부로 만든/ }));
   // 질문 만들기는 관리 권한만(iqview.ts · 원장님 확정 12-19) — 편집 선생님에게는 단추가 없어야 하고, 빈 칸에 까닭이 보여야 한다
   await page.waitForTimeout(500);
   const mk = await page.getByRole("button", { name: /질문 만들기|^만들기$/ }).count();

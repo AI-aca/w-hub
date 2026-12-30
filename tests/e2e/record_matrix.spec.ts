@@ -148,7 +148,7 @@ test("면접 › 생기부 기반: 영재학교용은 2-2까지 · 과학고용�
       if (ko === "영재학교용" ? !x.gifted : x.gifted && !x.sci) continue;
       await request.delete(AI_CALLS);
       await page.goto(`/#/weiz/interview/${S.sid[x.k]}/${S.tid[x.k]}`);
-      await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click({ timeout: SLOW });
+      await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부로 만든/ }).click({ timeout: SLOW });
       const tab = page.getByRole("tablist", { name: "생기부 기반 기준" }).getByRole("tab", { name: new RegExp(ko) });
       if (x.gifted && x.sci) await tab.click();
       await expect(tab, `${x.k}: 처음 고른 기준`).toHaveAttribute("aria-selected", "true", { timeout: SLOW });

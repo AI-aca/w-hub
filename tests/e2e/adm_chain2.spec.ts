@@ -88,7 +88,7 @@ test("2-1. 첨삭 달 때 고친 글이 있으면 '함께 저장할까요?' — 
   await open(page, "owner@test.kr", edUrl());
   const ta = page.getByRole("textbox", { name: "자소서 글" });
   await expect(ta).toHaveValue(OLD);
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   // [취소]: 글은 그대로(저장 줄 수 같음), 색만 단다
   const NEW1 = OLD + " 가상 고친 줄 하나.";
   await ta.fill(NEW1);
@@ -181,7 +181,7 @@ test("4. 열람 계정: 첨삭·AI·만들기 단추가 없고, 서버에 직접
   await open(page, VW, edUrl());
   await expect(page.getByRole("textbox", { name: "자소서 글" }), "글은 읽기만(essayedit.ts readonly)").not.toBeEditable();
   await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await expect(page.getByRole("button", { name: "색·메모 달기" })).toHaveCount(0);
   // 열람은 AI 도움받기·체크리스트 탭 자체가 없음(피드백·첨삭만 — 입시 둘러보기 117)
   for (const t of ["AI 의견 받기", "빠진 것 점검"]) await expect(page.locator(".ps-side").getByRole("tab", { name: t })).toHaveCount(0);
