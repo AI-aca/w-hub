@@ -18,7 +18,7 @@ import { novData } from "../class/report_more.ts";
 import { evalData, type TermPre, termPre, termRows, type XRow } from "./dashboard.ts";
 import { followsOf } from "./focus.ts";
 import { reportsOf, tchOf } from "../../lib/report_calc.ts";
-import { mergePlan, mergeSets } from "../../lib/report_merge.ts";
+import { foldedNos, MADE, mergePlan, mergeSets } from "../../lib/report_merge.ts";
 import { courseWeeks, dayOf, inTarget, kidsOf, pickedMocks, rangeLabel, type RSet, setOf, setsOf, type TermWeeks } from "../../lib/report_range.ts";
 
 type T = { id: number; course_id: number };
@@ -176,10 +176,10 @@ export default [
         if (cur) fail("같은 이름 · 같은 범위의 리포트에 이 학생들이 이미 있습니다. 이름이나 범위를 바꾸세요.");
         const inAny = new Set(hits.flatMap((x) => x.kids)), rest = row.student_ids.filter((k) => !inAny.has(k)), every = [...new Set([...inAny, ...mine])].sort();
         const seen = (Array.isArray(body.seen) ? body.seen : []).map((x) => `${(x as { no?: unknown })?.no}:${(x as { ver?: unknown })?.ver}`), how = body.how === "merge" || body.how === "apart" ? body.how : null;
-        const P = await mergePlan(tx, end, kidsAt, hits, every, row.class_on!), sum = `${P.day}|${P.lost}|${P.changed}|${P.over}`; // 묻는 창에 적은 것(반을 보는 날 · 빠지는 수 …)이 그사이 달라졌으면 다시 묻는다
-        if (!how || list(seen) !== list(hits.map((x) => `${x.s.no}:${x.s.ver}`)) || (how === "merge" && (P.lost || P.changed || P.over) && body.sum !== sum)) {
+        const P = await mergePlan(tx, end, kidsAt, hits, every, row.class_on!), sum = `${P.day}|${P.lost}|${P.changed}|${P.fresh}|${P.over}`; // 묻는 창에 적은 것(반을 보는 날 · 빠지는 수 …)이 그사이 달라졌으면 다시 묻는다
+        if (!how || list(seen) !== list(hits.map((x) => `${x.s.no}:${x.s.ver}`)) || (how === "merge" && (P.lost || P.changed || P.fresh || P.over) && body.sum !== sum)) {
           const cn = new Map((await tx`select id::int as id, name from class.classes where course_id = ${t.course_id} order by sort, name, id`).map((x) => [x.id as number, x.name as string]));
-          return { ok: true, dup: { again: !!how, total: mine.size, in: mine.size - rest.length, rest: rest.length, merged: every.length - P.lost, day: P.day, lost: P.lost, changed: P.changed, over: P.over, sum,
+          return { ok: true, dup: { again: !!how, total: mine.size, in: mine.size - rest.length, rest: rest.length, merged: every.length - P.lost, day: P.day, lost: P.lost, changed: P.changed, fresh: P.fresh, over: P.over, sum,
             sets: hits.map(({ s, kids }) => { const on = new Set(kidsAt.of(s, dayOf(s, termAt(s.term_id))).map((k) => k.cls)); return { no: s.no, ver: s.ver, n: kids.length, both: kids.filter((k) => mine.has(k)).length, mocks: list(s.mock_ids) !== list(mock_ids), classes: [...cn].filter(([id]) => on.has(id)).map(([, x]) => x) }; }) } };
         }
         if (how === "apart") {
@@ -187,7 +187,7 @@ export default [
           Object.assign(row, { target: "student", class_ids: [], student_ids: rest });
         } else {
           const no = await mergeSets(tx, end, hits, P, { ...row, student_ids: every }, me.email);
-          await log(tx, me.email, "학생 리포트 만들기", { term_id: end, no, name, merged: hits.map((x) => x.s.no), students: every.length - P.lost, mocks: mock_ids.length, ...(P.over ? { hidden: P.over } : {}) }, ws, "scores_weekly");
+          await log(tx, me.email, MADE, { term_id: end, no, name, merged: hits.map((x) => x.s.no), students: every.length - P.lost, mocks: mock_ids.length, ...(P.over ? { hidden: P.over } : {}) }, ws, "scores_weekly");
           return { ok: true, made: { term_id: end, no }, ...(await listOf(tx, ws, t)) };
         }
       }
@@ -204,7 +204,7 @@ export default [
         await tx`update class.report_sets set ${tx({ ...row, no, updated_by: me.email })}, ver = ver + 1, updated_at = now() where term_id = ${cur.term_id} and no = ${cur.no}`;
         if (cur.term_id !== end) for (const tb of ["reports", "report_plans", "sends"]) await tx`update ${tx(`class.${tb}`)} set term_id = ${end}, k = ${no} where term_id = ${cur.term_id} and k = ${cur.no} ${tb === "sends" ? tx`and kind = 'report'` : tx``}`;
       }
-      await log(tx, me.email, cur ? "학생 리포트 범위 고치기" : "학생 리포트 만들기", { term_id: end, no, name, from: row.from_on, to: row.to_on, mocks_only: only, mocks: mock_ids.length, target: { all: "전체", class: "반", student: "학생" }[target], students: mine.size }, ws, "scores_weekly");
+      await log(tx, me.email, cur ? "학생 리포트 범위 고치기" : MADE, { term_id: end, no, name, from: row.from_on, to: row.to_on, mocks_only: only, mocks: mock_ids.length, target: { all: "전체", class: "반", student: "학생" }[target], students: mine.size }, ws, "scores_weekly");
       return { ok: true, made: { term_id: end, no }, ...(await listOf(tx, ws, t)) };
     },
   }),
@@ -219,10 +219,11 @@ export default [
       if (!cur) return { ok: true, gone: true, ...(await listOf(tx, ws, t)) };
       if (cur.ver !== Number(body.ver)) return { ok: true, conflict: true, ...(await listOf(tx, ws, t)) };
       await tx`select 1 from class.report_sets where term_id = ${t.id} and no = ${no} for update`; // 총평 · 실행 계획 저장(mustReport)이 끝난 뒤에 센다
-      const [{ n }] = await tx`select count(distinct student_id)::int as n from (select student_id from class.reports where term_id = ${t.id} and k = ${no} union all select student_id from class.report_plans where term_id = ${t.id} and k = ${no}) x`;
+      const ks = [no, ...(await foldedNos(tx, ws, t.id, no))]; // 합칠 때 안 보이게 남긴 글도 같이(남겨 두면 화면에서 지울 길이 없다)
+      const [{ n }] = await tx`select count(distinct student_id)::int as n from (select student_id from class.reports where term_id = ${t.id} and k = any(${ks}::int[]) union all select student_id from class.report_plans where term_id = ${t.id} and k = any(${ks}::int[])) x`;
       if (n && body.sure !== true) return { ok: true, ask: n };
-      await tx`delete from class.reports where term_id = ${t.id} and k = ${no}`;
-      await tx`delete from class.report_plans where term_id = ${t.id} and k = ${no}`;
+      await tx`delete from class.reports where term_id = ${t.id} and k = any(${ks}::int[])`;
+      await tx`delete from class.report_plans where term_id = ${t.id} and k = any(${ks}::int[])`;
       await tx`delete from class.report_sets where term_id = ${t.id} and no = ${no}`;
       await log(tx, me.email, "학생 리포트 삭제", { term_id: t.id, no, name: cur.name, edited: n }, ws, "scores_weekly");
       return { ok: true, ...(await listOf(tx, ws, t)) };

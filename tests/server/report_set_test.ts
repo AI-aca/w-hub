@@ -9,6 +9,7 @@ import { buildWorld, type World } from "./class_world.ts";
 import { fill0052 } from "./fill_0052.ts";
 import { race, watch } from "./race.ts";
 import { testPort } from "../local/ports.mjs";
+import { mergeDay } from "../../supabase/functions/api/lib/report_merge.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8103);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -205,6 +206,7 @@ Deno.test({ name: "합치기와 글: 명단에서 빠졌던 학생이 다시 들
   const two = (await mk(only(2, 3))).made.no as number;
   await write(two, 2, "가상 빠진 글"); await write(two, 3, "가상 둘째 글");
   await ok(W("mgr", "reportPlanSave", { term_id: I.t2, student_id: kid(2), k: two, line: 1, field: "title", value: "가상 빠진 계획", from: "" }));
+  await sql`insert into class.sends (term_id, student_id, kind, k, sent_on, updated_by) values (${I.t2}, ${kid(2)}, 'report', ${two}, '2026-10-11', 'x@test.kr')`;
   await mk({ ...only(3), no: two, ver: 1 });
   const seen = [{ no: one, ver: 2 }, { no: two, ver: 2 }], q = (await mk(all)).dup;
   eq([q.sets.map((s: J) => ({ no: s.no, ver: s.ver })), q.merged, q.over, q.lost, q.changed], [seen, 3, 1, 0, 0]);
@@ -215,7 +217,22 @@ Deno.test({ name: "합치기와 글: 명단에서 빠졌던 학생이 다시 들
   eq([await text(2, "A"), await text(3, "B")], ["가상 빠진 글", "가상 둘째 글"], "다시 든 학생의 옛 글 · 글이 둘이면 지금 든 리포트의 글");
   eq((await ok(W("viewer", "reportExtra", { term_id: I.t2, k: one }))).plans.map((p: J) => [p.student_id, p.title]), [[kid(2), "가상 빠진 계획"]]);
   eq((await sql`select k::int as k, body from class.reports where term_id = ${I.t2} and student_id = ${kid(3)} and k = any(${[one, two]}::int[]) order by k`).map((x) => [x.k, x.body]), [[one, "가상 둘째 글"], [two, "가상 첫째 글"]], "안 쓰는 글도 지우지 않음");
+  eq((await sql`select k::int as k, sent_on::text as d from class.sends where term_id = ${I.t2} and kind = 'report' and student_id = ${kid(2)} and k = any(${[one, two]}::int[])`).map((x) => [x.k, x.d]), [[one, "2026-10-11"]], "다시 든 학생의 보낸 날도 따라옴");
+  // 합친 리포트를 삭제하면 숨어 있던 글까지 함께(남으면 화면에 없는 글 때문에 학기를 지울 수 없음)
+  const s = (await ok(W("viewer", "reportSets", { term_id: I.t2 }))).sets.find((x: J) => x.no === one), del = async (sure: boolean) => await ok(W("mgr", "reportSetDelete", { term_id: I.t2, no: one, ver: s.ver, sure }));
+  eq((await del(false)).ask, 2, "글이 있는 학생 2 · 3");
+  await del(true);
+  eq((await sql`select (select count(*)::int from class.reports where term_id = ${I.t2} and k = any(${[one, two]}::int[])) as t, (select count(*)::int from class.report_plans where term_id = ${I.t2} and k = any(${[one, two]}::int[])) as p`)[0], { t: 0, p: 0 });
 }});
+
+Deno.test("합칠 때 반을 보는 날의 수: 새로 드는 학생이 그 뒤 반을 옮겼으면 센다 · 그날 반이 없어 빠지는 학생은 달라지는 수에 넣지 않음", () => {
+  const cls: Record<string, Record<string, number>> = { "12-20": { a: 1, b: 1, c: 3, d: 3 }, "12-29": { a: 1, b: 1, c: 1, d: 2, e: 2 } };
+  const at = (d: string) => Object.entries(cls[d]).map(([sid, c]) => ({ sid, cls: c }));
+  const K = { on: at, of: (s: { student_ids: string[] }, d: string) => at(d).filter((k) => s.student_ids.includes(k.sid)) } as unknown as Parameters<typeof mergeDay>[0];
+  const hit = (day: string, ...kids: string[]) => ({ s: {}, kids, day }) as unknown as Parameters<typeof mergeDay>[1][number];
+  eq(mergeDay(K, [hit("12-20", "a", "b", "x")], ["a", "b", "c", "x"], "12-29"), { day: "12-20", lost: 1, changed: 0, fresh: 1 }, "c 는 12-20 의 반으로 들어감 · x 는 어느 날에도 반이 없음");
+  eq(mergeDay(K, [hit("12-20", "a", "b")], ["a", "b", "c", "d", "e"], "12-29"), { day: "12-29", lost: 0, changed: 2, fresh: 0 }, "e 가 빠지지 않는 날이 먼저");
+});
 
 Deno.test({ name: "합치기와 반을 보는 날: 이미 있던 리포트의 반이 가장 덜 달라지는 날을 씀 · 그래도 달라지면 몇 명인지 묻고, 그날 반이 없는 학생이 적은 쪽이 먼저", ...opts, fn: async () => {
   const base = { term_id: I.t2, mocks_only: false, ...range("2026-10-03", "t2", "2026-10-10", "t2"), mock_ids: [I.m1] };
@@ -239,6 +256,11 @@ Deno.test({ name: "합치기와 반을 보는 날: 이미 있던 리포트의 �
   eq([y.q.day, y.q.lost, y.q.changed, y.r.made, y.r.dup?.again, await saved(y.a)], ["2026-10-04", 0, 1, undefined, true, "2026-10-04"]);
   const done = await mk("가상 반 날 둘", { ...all, how: "merge", seen: y.q.sets.map((s: J) => ({ no: s.no, ver: s.ver })), sum: y.sum });
   eq([done.made.no, await saved(y.a), done.sets.find((s: J) => s.no === y.a).n], [y.a, "2026-10-04", 3]);
+  // 이미 있던 리포트(1 · 3)는 그대로 두고 새로 드는 학생 2 가 옛 반으로 들어가면 그 수를 묻고, 답이 와야 합침
+  const f1 = (await mk("가상 반 날 넷", only(1, 3))).made.no as number; await dayIs(f1, "2026-10-04");
+  const fq = (await mk("가상 반 날 넷", all)).dup, fs = { ...all, how: "merge", seen: fq.sets.map((s: J) => ({ no: s.no, ver: s.ver })) };
+  eq([fq.day, fq.lost, fq.changed, fq.fresh], ["2026-10-04", 0, 0, 1]);
+  eq([(await mk("가상 반 날 넷", fs)).dup?.again, (await mk("가상 반 날 넷", { ...fs, sum: fq.sum })).made?.no], [true, f1]);
   // 7일에 들어온 학생 9: 4일에는 반이 없어 빠지므로, 달라지는 학생이 있어도 모두 나오는 10일
   await sql`insert into class.enrollments (course_id, student_id, class_id, status) values (${I.x}, ${kid(9)}, ${I.A}, 'active')`;
   await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${I.x}, ${kid(9)}, '2026-10-07', null, ${I.A}, '입반')`;
