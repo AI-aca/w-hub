@@ -63,12 +63,17 @@ function lateNote(r: Mock, l: NonNullable<Mock["late"]>): string {
   if (l.next == null) return `들어갈 학기가 아직 없습니다(${end})`;
   return r.on ? `'${l.next}' 평가에 들어갑니다(${end})` : `안 넣음 — '${l.next}'에서 넣을 수 있습니다(${end})`;
 }
-/** '들어가는 학기' 칸: 뒤 학기에 들어가는 시험 · 이 학기에서 회차 번호가 다른 시험 · 체크했는데 안 들어가는 까닭. 적을 것이 없으면 - (체크칸과 따로 둔 칸, 한 칸에 한 가지) */
-function whereIn(app: App, r: Mock): TemplateResult | string {
-  if (r.late) return html`<span class="note">${lateNote(r, r.late)}</span>`;
-  if (!r.on || r.no != null) return r.no != null && r.no !== r.mock_round ? html`<span class="note">이 학기 ${r.no}회</span>` : "-";
-  if (!r.on_date) return html`<span class="note bad">시험 날이 없어 아직 안 들어감 — ${can(app, "scores_mock", "editor") ? html`<a href=${href(app.ws, "mock", String(r.assessment_id), "settings")}>모의고사 설정</a>에서 시행일을 넣으세요` : "모의고사 관리 선생님이 시행일을 넣으면 들어갑니다"}</span>`;
-  return "-";
+/** '들어가는 학기' 칸: 체크한 시험은 들어가는 학기의 이름, 체크하지 않은 시험은 -. 까닭(뒤 학기에 들어감 · 이 학기 회차 번호가 다름 · 시험 날이 없음)이 있으면 그 아래 줄에(총괄 12-30) */
+function whereIn(app: App, r: Mock): TemplateResult {
+  const why = whyNote(app, r), name = !r.on ? "-" : r.late ? r.late.next : r.no != null ? S.meta?.terms.find((t) => t.id === M.term)?.name : null;
+  return html`${name ? html`<div>${name}</div>` : nothing}${why ?? (name ? nothing : "-")}`;
+}
+function whyNote(app: App, r: Mock): TemplateResult | null {
+  if (r.late) return html`<div class="note">${lateNote(r, r.late)}</div>`;
+  if (!r.on) return null;
+  if (r.no != null) return r.no !== r.mock_round ? html`<div class="note">이 학기 ${r.no}회</div>` : null;
+  if (!r.on_date) return html`<div class="note bad">시험 날이 없어 아직 안 들어감 — ${can(app, "scores_mock", "editor") ? html`<a href=${href(app.ws, "mock", String(r.assessment_id), "settings")}>모의고사 설정</a>에서 시행일을 넣으세요` : "모의고사 관리 선생님이 시행일을 넣으면 들어갑니다"}</div>`;
+  return null;
 }
 
 /** 학년도 모의고사 표. rank = 석차 기준 칸을 보인다(설정) · 없으면 점수 넣기 칸(모의고사 점수 화면) */

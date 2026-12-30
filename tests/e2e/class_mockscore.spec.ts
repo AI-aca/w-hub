@@ -81,9 +81,10 @@ test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 �
   expect(await rounds()).toEqual(["2026학년도 1회", "2026학년도 2회", "2026학년도 3회", "2026학년도 4회"]);
   expect(await used()).toEqual([true, true, false, true]);
   await expect(rows.nth(3).locator("td").nth(1)).toContainText("'가상 2학기' 평가에 들어갑니다(이 학기는 12월 31일까지)");
-  // 한 칸에 한 가지: 체크칸 칸에는 글이 없고, 적을 것이 없는 줄은 -
+  // 한 칸에 한 가지: 체크칸 칸에는 글이 없고, 둘째 칸은 들어가는 학기 이름(체크하지 않은 줄만 -)
   expect((await rows.locator("td:nth-child(1)").allInnerTexts()).map((x) => x.trim())).toEqual(["", "", "", ""]);
-  await expect(rows.nth(0).locator("td").nth(1)).toHaveText("-");
+  for (const [i, t] of ["가상 1학기", "가상 1학기", "-"].entries()) await expect(rows.nth(i).locator("td").nth(1)).toHaveText(t);
+  await expect(rows.nth(3).locator("td").nth(1).locator("div").first()).toHaveText("가상 2학기");
   await expect(ticks.nth(3), "이 학기에서는 못 누름").toBeDisabled();
   await expect(ticks.nth(0)).toBeEnabled();
   await expect(rows.nth(0)).toContainText("2026-10-10");
@@ -107,6 +108,8 @@ test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 �
   await page.goto(`/#/weiz/class/${S.t2}/mockscore`);
   await expect(rows).toHaveCount(4, LOAD);
   await expect(rows.nth(3).locator("td").nth(1)).not.toContainText("들어갑니다", LOAD);
+  await expect(rows.nth(3).locator("td").nth(1).locator("div").first()).toHaveText("가상 2학기");
+  await expect(rows.nth(2).locator("td").nth(1)).toHaveText("-");
   await expect(ticks.nth(3), "들어가는 학기에서는 누를 수 있음").toBeEnabled();
   expect(await used(), "체크는 과정 것 — 어느 학기에서 봐도 같음").toEqual([true, true, false, true]);
   expect(await rounds()).toEqual(["2026학년도 1회", "2026학년도 2회", "2026학년도 3회", "2026학년도 4회"]);
