@@ -35,7 +35,7 @@ export function perSubject(k: any): any {
 
 const dec = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, n: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " }[n]!));
 /** 일부러 다름(낱말, 2026-12-29): 수학 + 과학 합의 이름을 '총점' 하나로, 작을수록 잘한 백분위는 '상위 %' 로 보인다(값은 원본과 같음) */
-const NOW = new Map([["종합", "총점"], ["종합 점수", "총점"], ["백분위", "상위 %"], ["환산 백분위", "환산 상위 %"]]);
+const NOW = new Map([["종합", "총점"], ["종합 점수", "총점"], ["백분위", "상위 %"], ["환산 백분위", "환산 상위 %"], ["환산 점수", "환산 총점"]]);
 const word = (t: string): string => NOW.get(t) ?? t.replace("종합 점수는 수학·과학", "총점은 수학·과학");
 export function tokens(src: string, orig = false): string[] {
   const h = src.replace(/<!--[\s\S]*?-->/g, "").replace(/<canvas\b[\s\S]*?<\/canvas>/g, "").replace(/<svg\b[\s\S]*?<\/svg>/g, "");

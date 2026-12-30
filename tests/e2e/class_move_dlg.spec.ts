@@ -252,7 +252,7 @@ test("휴회 중(복귀 날 비움) → 명단에 남고 칩 '휴회' → 학생
   await idle(page);
   const card = page.getByTestId("stu-course").filter({ hasText: COURSE });
   await expect(card.locator(".chip.warn")).toHaveText("휴회");
-  await card.getByRole("button", { name: "반 · 휴회" }).click();
+  await card.getByRole("button", { name: "반 옮기기 · 쉬기" }).click();
   const d2 = dlg(page);
   await d2.getByRole("tab", { name: "휴회 · 복귀" }).click();
   await d2.getByTestId("pause-back").getByLabel("복귀 날").fill("2026-04-08");
@@ -290,7 +290,7 @@ test("반 옮기기: 명단 반 고르기 → 같은 창(고른 반 · 오늘 ·
   await idle(page);
   const card = page.getByTestId("stu-course").filter({ hasText: COURSE });
   await expect(card).toContainText(`반: ${CLS[1]}`);
-  await card.getByRole("button", { name: "반 · 휴회" }).click();
+  await card.getByRole("button", { name: "반 옮기기 · 쉬기" }).click();
   const d2 = dlg(page);
   await expect(d2.getByTestId("move-now-class")).toHaveText(CLS[1]);
   await d2.locator("summary").click();

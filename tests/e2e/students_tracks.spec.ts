@@ -79,7 +79,7 @@ test("연도·구분: 처음에는 전체 연도, 올해·지난 해·연도 없
   await row(page, "실전001").click();
   const card = page.getByLabel("학생 구분");
   await expect(card).toContainText("반 등록: 2028 영재학교반");
-  await expect(card).toContainText("내신 성적 자료가 들어오면 보입니다");
+  await expect(card).toContainText("내신 점수를 넣으면 여기에 보입니다");
   await card.getByRole("button", { name: "입시 등록", exact: true }).click(); // 구분 카드 [입시 등록] → 작은 창(항목 117 뼈대 9절)
   const tdg = page.getByRole("dialog", { name: "입시 등록" });
   await tdg.getByLabel("영재학교·과학고 입시 학년도").selectOption(String(Y + 2));
