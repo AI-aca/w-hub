@@ -55,5 +55,5 @@ test("브라우저 UTC · 한국 오늘 00:30(UTC 어제 15:30): 홈 '실전특�
   const cur = grid.locator("tbody tr.pick");
   await expect(cur).toHaveCount(1);
   await expect(cur.locator("td").first(), "이번 주 = 한국 월요일 수업 주('오늘')").toContainText(/^오늘/);
-  await expect(cur.locator("a[aria-label$='명 입력']").filter({ hasText: /^0\/\d+$/ }).first()).toBeVisible();
+  await expect(cur.locator("a[aria-label$='명 입력']").filter({ hasText: /^0\/\d+명$/ }).first()).toBeVisible();
 });

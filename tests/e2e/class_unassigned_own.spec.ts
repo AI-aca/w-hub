@@ -193,7 +193,7 @@ test("다른 선생님 반의 학생을 데려오기는 막고 까닭을 알림 
 
   await page.goto(`/#/weiz/class/${S.term}/roster/next`);
   await expect(page.locator(".main")).toContainText("보기 전용입니다. 배정은 수업 관리 권한이 있는 분이 합니다.", long);
-  await expect(page.getByLabel("가상내반 배정 반", { exact: true })).toBeDisabled();
+  await expect(page.getByLabel("가상내반 새 학기 반", { exact: true })).toBeDisabled();
   await expect(page.locator(".main").getByRole("button", { name: /^(저장|적용하기)$/ })).toHaveCount(0);
 });
 

@@ -572,6 +572,7 @@ test("첫 화면은 기록이 있는 가장 최근 시험(덧붙임 9-8): 주소
 test("내신 표 정렬: 성적 통계 두 표 · 학생별 점수 · 우수자 명단과 학교별 — 점수는 높은 것부터, 이름은 가나다부터, 빈 값은 맨 아래, [처음 차례로]", async ({ page }) => {
   await page.setViewportSize({ width: 1707, height: 897 });
   await open(page, "nr-adm@test.kr", "stats");
+  await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click(); // 앞 시험이 기말에 넣은 600명과 섞이지 않게
   const main = page.locator(".main"), first = (t: Locator) => t.locator("tbody td:first-child").allInnerTexts();
   const head = (t: Locator, n: string) => t.getByRole("columnheader", { name: n, exact: false });
   const press = async (t: Locator, n: string, sort: "ascending" | "descending", want: string[]) => {
