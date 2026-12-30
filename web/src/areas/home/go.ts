@@ -7,7 +7,7 @@
 //             alerts·focus 줄 하나 {…, s}              → 위 주소 + &s=학생 (관리 대상에서 그 학생 줄만 — 줄을 누르면 전체 표가 열려 다시 찾던 것)
 //   class     status {term_id, only}                   → #/ws/class/:term/status?only=1|0 (내 칸만 — 홈에서 연 길은 그 창이 기억한 고름보다 앞섬)
 //   class     input {term_id, session_id, class_id}    → #/ws/class/:term/input/:session/:class (그 반·과목·회차 칸)
-//   class     requests·incidents {term_id, id | st}    → #/ws/class/:term/<requests|incidents>?id=글 · ?st=todo|open (홈 '답하지 않은 보고·요청' — 그 글 · 처리 전/확인 전으로 거른 목록)
+//   class     requests·incidents {term_id, id | st}    → #/ws/class/:term/<requests|incidents>?id=글 · ?st=todo|open (홈 '답하지 않은 특이사항·요청' — 그 글 · 처리 전/확인 전으로 거른 목록)
 //   class     detail {term_id, todo, id?}              → #/ws/class/:term/detail?todo=1[&id=회차] (홈 '정할 것이 남은 수업' — 시간표 날짜별 회차를 그런 수업만 모아)
 //   class     (없음) {term_id}                          → #/ws/class/:term (그 학기 첫 화면) · 학기 없음 → #/ws/class
 //   class     detail {term_id, id}                     → #/ws/class/:term/detail?id=회차 (이어서 하기 '휴강 저장' 등 — 그 회차 줄)

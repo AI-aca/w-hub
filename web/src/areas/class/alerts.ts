@@ -9,6 +9,10 @@ export interface Alert {
 }
 export const isOpen = (a: Alert) => a.st === "wait" || a.st === "over";
 
-export const stChip = (a: Alert) => a.st === "wait" ? html`<span class="chip info">대응 대기 · D-${Math.max(0, a.left ?? 0)}</span>`
-  : a.st === "over" ? html`<span class="chip bad">기한 경과 +${-(a.left ?? 0)}일</span>`
-  : a.st === "done" ? html`<span class="chip ok">조치 완료 · ${a.days}일</span>` : html`<span class="chip warn">늦은 조치 · ${a.days}일</span>`;
+/** 조치 상태 한 줄(말은 '조치' 하나로): 조치 전 · 6일 남음 / 조치 전 · 2일 지남 / 조치함 · 3일 만에 / 늦게 조치함 · 9일 만에 */
+export const stText = (a: Alert): string => {
+  const left = a.left ?? 0, took = a.days ? `${a.days}일 만에` : "그날";
+  return a.st === "wait" ? `조치 전 · ${left > 0 ? `${left}일 남음` : "오늘까지"}` : a.st === "over" ? `조치 전 · ${-left}일 지남` : `${a.st === "done" ? "조치함" : "늦게 조치함"} · ${took}`;
+};
+const ST_CHIP: Record<Alert["st"], string> = { wait: "info", over: "bad", done: "ok", late: "warn" };
+export const stChip = (a: Alert) => html`<span class="chip ${ST_CHIP[a.st]}">${stText(a)}</span>`;

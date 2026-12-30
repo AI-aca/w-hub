@@ -22,7 +22,7 @@ export const INNER: Record<"overview" | "timetable" | "plan" | "eval" | "setting
   settings: [{ key: "setup", label: "과정·반", area: "class", need: "admin" }, { key: "rules", label: "평가·경보 기준", area: "scores_weekly", need: "admin" }],
   // 학생 리포트(0044 (가)): 리포트 · 발송 기록
   report: [{ key: "report", label: "리포트", area: "scores_weekly", need: "viewer" }, { key: "reportsend", label: "발송 기록", area: "scores_weekly", need: "viewer" }],
-  // 보고·요청(0044 짜임 승인 12-20): 특이사항 · 요청·건의
+  // 특이사항·요청(0044 짜임 승인 12-20): 특이사항 · 요청·건의
   notes: [{ key: "incidents", label: "특이사항", area: "class", need: "viewer" }, { key: "requests", label: "요청·건의", area: "class", need: "viewer" }],
 };
 /** 이 사람이 볼 수 있는 안쪽 탭(화면 머리 3줄째) */

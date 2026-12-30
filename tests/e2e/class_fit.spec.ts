@@ -109,7 +109,7 @@ test("고르기 칸: 실전특강 · 모의고사에서 가장 긴 선택지도 
   test.setTimeout(90_000);
   await page.setViewportSize(W);
   await owner(page, "roster/homeroom");
-  await expect(page.getByLabel("1차 시험")).toBeVisible(LOAD);
+  await expect(page.getByLabel("앞 시험")).toBeVisible(LOAD);
   expect(await cut(page), "학생별 담임").toEqual([]);
   for (const k of ["overview", "calendar", "detail", "byteacher", "math", "letter", "week", "dash", "care", "report", "roster", "incidents", "requests"]) {
     await page.goto(`/#/weiz/class/${S.term}/${k}`);

@@ -105,7 +105,7 @@ test("6 달력: 모의고사 날 칩 · [+ 일정 추가] → 그날 칸에 제�
   await page.locator(".head .cond").getByLabel("달력 보기", { exact: true }).selectOption("mock");
   const list = page.getByTestId("ov-mocks");
   await expect(list.locator("tbody tr")).toHaveCount(2, LOAD);
-  await expect(list.locator("tbody tr").nth(0)).toContainText("1회");
+  await expect(list.locator("tbody tr").nth(0)).toContainText("모의고사 1회");
   await expect(list.locator("tbody tr").nth(0)).toContainText("2주차");
   await expect(list.locator("tbody tr").nth(0)).toContainText("2026-11-21");
   await expect(list.locator("tbody tr").nth(1)).toContainText("수업 없음");

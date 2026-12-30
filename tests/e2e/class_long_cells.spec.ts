@@ -92,11 +92,11 @@ test("준비: 가상 과정 · 학기 · 반 · 과목 · 학생 둘 · 시간�
   for (const [i, v] of [90, 40].entries()) await call(request, "recordSave", { session_id: sid, class_id: S.cls, student_id: stu[i], field: "test", value: v });
 });
 
-test("보고 · 요청: 특이사항 2,000자 · 요청 제목 80자와 내용 2,000자 · 답글 1,000자", async ({ page, request }) => {
+test("특이사항 · 요청: 특이사항 2,000자 · 요청 제목 80자와 내용 2,000자 · 답글 1,000자", async ({ page, request }) => {
   await open(page, "incidents");
-  await page.getByRole("button", { name: "+ 보고 쓰기" }).click(long);
-  let d = dlg(page, "특이사항 보고");
-  await dialogCells(page, d, [{ box: d.locator("textarea"), what: "내용은", max: 2000 }], () => d.getByRole("button", { name: "보고 쓰기" }).click(), "incidentSave", "특이사항");
+  await page.getByRole("button", { name: "+ 특이사항 쓰기" }).click(long);
+  let d = dlg(page, "특이사항 쓰기");
+  await dialogCells(page, d, [{ box: d.locator("textarea"), what: "내용은", max: 2000 }], () => d.getByRole("button", { name: "특이사항 쓰기" }).click(), "incidentSave", "특이사항");
   await expect(d).toHaveCount(0, long);
   await go(page, "requests");
   await page.getByRole("button", { name: "+ 요청 쓰기" }).click(long);

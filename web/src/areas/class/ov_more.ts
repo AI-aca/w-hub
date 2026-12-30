@@ -95,12 +95,12 @@ export function mockList(days: MockDay[]): TemplateResult {
   const now = today();
   const gap = (d: string) => Math.round((Date.parse(`${d}T00:00:00Z`) - Date.parse(`${now}T00:00:00Z`)) / 86_400_000);
   return html`<div class="card" data-testid="ov-mocks"><div class="tbox"><table class="t" aria-label=${`${EV} 일정`}>
-    <thead><tr><th class="num">회차</th><th>날짜</th><th>그날 수업</th><th>해설</th><th class="num">남은 날</th></tr></thead>
+    <thead><tr><th>${EV}</th><th>날짜</th><th>그날 수업</th><th>해설</th><th class="num">남은 날</th></tr></thead>
     <tbody>${days.map((d) => {
       const same = t.sessions.filter((s) => s.on_date === d.date && s.kind === "class");
       const rv = review.get(d.no);
       const g = gap(d.date);
-      return html`<tr class=${d.date < now ? "past" : ""}><td class="num">${d.no}회</td><td class="c nw">${dlabel(d.date)}</td>
+      return html`<tr class=${d.date < now ? "past" : ""}><td class="c nw">${EV} ${d.no}회</td><td class="c nw">${dlabel(d.date)}</td>
         <td class="c">${same.length ? `${same[0].week_label || "수업"} · ${[...new Set(same.flatMap((s) => s.cells.map((c) => subjName(c.subject_id)).filter(Boolean)))].join(", ")}` : "수업 없음"}</td>
         <td class="c nw">${rv ? `${dlabel(rv.on_date)}${rv.week_label ? ` · ${rv.week_label}` : ""}` : d.review_on ? `${dlabel(d.review_on)} · 수업 없음` : "-"}</td>
         <td class="num">${g > 0 ? `${g}일 뒤` : g === 0 ? "오늘" : "지남"}</td></tr>`;

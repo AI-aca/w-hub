@@ -150,7 +150,7 @@ test("조치 기록 날짜가 고른 기간 밖: 저장 전에 그 자리에 한
   const row = page.locator('table.fu tbody tr[data-kind="low5"]').first();
   await row.getByRole("button", { name: "기록 남기기" }).click();
   const d = page.getByRole("dialog", { name: /^조치 기록/ }), day = d.getByLabel("날짜"), note = d.locator("#fu-out");
-  const OUT = "이 기록은 고른 기간(03-21 (토) ~ 06-30 (화)) 밖이라 이 목록에는 안 보이고 미조치로 남습니다.";
+  const OUT = "이 기록은 고른 기간(03-21 (토) ~ 06-30 (화)) 밖이라 이 목록에는 안 보이고 ‘조치 전’으로 남습니다.";
   await day.fill("2026-04-01");
   await expect(note, "기간 안이면 없음").toHaveCount(0);
   for (const [v, out] of [["2026-03-20", true], ["2026-03-21", false], ["2026-06-30", false], ["2026-07-01", true]] as const) {

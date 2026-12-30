@@ -100,10 +100,10 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
   const wk = allRows.filter((r) => r.on_date >= mon && r.on_date <= sun);
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
   const part = rows.filter((r) => r.filled > 0 && r.filled < r.total).length;
-  // ② 과목 경보: 처리할 경보(대응 대기·기한 경과). 순서는 전체 현황 화면과 같게(기한 경과 먼저, 기한 빠른 것 먼저)
+  // ② 과목 경보: 처리할 경보(조치 전). 순서는 전체 현황 화면과 같게(기한 지난 것 먼저, 기한 빠른 것 먼저)
   const al = (await alertsCalc(tx, t, pre, { follows })).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
     .sort((a, b) => (a.st === "over" ? 0 : 1) - (b.st === "over" ? 0 : 1) || a.due.localeCompare(b.due));
-  // ③ 집중관리(가장 최근 리포트 구간): 내 담당이면 교사별(맡은 반·과목의 과목 하위 3명), 아니면 반별(반마다 최종 하위 5명). 조치 기록이 없으면 미조치
+  // ③ 집중관리(가장 최근 리포트 구간): 내 담당이면 교사별(맡은 반·과목의 과목 하위 3명), 아니면 반별(반마다 최종 하위 5명). 조치 기록이 없으면 조치 전
   const f = await focusLight(tx, t, pre, { assign, follows }); // 홈은 가벼운 길(반마다 지원 가능 판단까지 세지 않음 — 고르는 학생은 focusCalc 와 같음)
   const fo = mine
     ? f.classes.flatMap((c) => c.subjects.filter((s) => s.staff_id === mine).flatMap((s) => s.items.map((i) => ({
@@ -122,10 +122,10 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
       text: `${cls.get(r.class_id) ?? ""} ${sub.get(r.subject_id!) ?? ""}`.trim(), sub: `${t.course} · ${weekText(r)}`,
       go: { menu: "class", screen: "input", params: { ...P, session_id: r.session_id, class_id: r.class_id } } })) },
     alerts: { n: al.length, over: al.filter((a) => a.st === "over").length, items: al.slice(0, MAX_ITEMS).map((a): Item => ({
-      text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · ${a.st === "over" ? "기한 경과" : "대응 대기"}`,
+      text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · 조치 전 · ${(a.left ?? 0) > 0 ? `${a.left}일 남음` : a.left === 0 ? "오늘까지" : `${-(a.left ?? 0)}일 지남`}`,
       go: { menu: "class", screen: "alerts", params: { ...AV, s: a.student_id } } })) }, // s = 그 학생 줄만
     focus: { n: fo.length, pend: pend.length, items: pend.slice(0, MAX_ITEMS).map((x): Item => ({
-      text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 미조치`, go: { menu: "class", screen: "focus", params: { ...FV, s: x.student_id } } })) },
+      text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 조치 전`, go: { menu: "class", screen: "focus", params: { ...FV, s: x.student_id } } })) },
     go: (screen: string): Go => ({ menu: "class", screen, params: screen === "alerts" ? AV : screen === "focus" ? FV : screen === "status" ? SV : P }),
   };
 }
@@ -138,8 +138,8 @@ function weeklyCards(W: WeeklyW): Card[] {
     ({ key, label: lab, value: v, unit: "건", note: W ? `${W.t.course} ${W.t.name}${mine ? " · 내 담당" : ""}${note}` : "학기 없음", go: W ? W.go(screen) : { menu: "class" } });
   return [
     wk("weekly_missing", "실전특강 성적 미입력", W?.missing.n ?? 0, W ? ` · 일부만 ${W.missing.part}` : "", "status", !!W?.mine),
-    wk("weekly_alerts", "처리할 경보", W?.alerts.n ?? 0, W ? ` · 기한 경과 ${W.alerts.over}` : "", "alerts", !!W?.mineA),
-    { ...wk("weekly_focus", "관리 대상 학생", W?.focus.n ?? 0, W ? ` · 미조치 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" },
+    wk("weekly_alerts", "처리할 경보", W?.alerts.n ?? 0, W ? ` · 기한 지남 ${W.alerts.over}` : "", "alerts", !!W?.mineA),
+    { ...wk("weekly_focus", "관리 대상 학생", W?.focus.n ?? 0, W ? ` · 조치 전 ${W.focus.pend}` : "", "focus", !!W?.mine), unit: "명" },
   ];
 }
 /** 진행 판의 실전특강 이번 주 입력 한 칸 — homeData(늦추지 않을 때)·homeWeekly 가 같은 함수로 만든다.
@@ -148,12 +148,12 @@ function weeklyProg(W: NonNullable<WeeklyW>): Prog {
   return { key: "weekly", label: "실전특강 이번 주 입력", done: W.week.done, total: W.week.total, unit: "칸", basis: [W.mine ? "" : ALL_CENTERS, W.week.total > 0 ? "시작 전 수업 포함" : ""].filter(Boolean).join(" · ") || undefined,
     note: [W.mine ? "" : ALL_CENTERS, `${W.week.mon.slice(5)}~${W.week.sun.slice(5)}`, W.week.total > 0 ? "시작 전 수업 포함" : "", left(W.week.done, W.week.total, "칸", "아직 입력 없음") || "이번 주 수업 없음"].filter(Boolean).join(" · "), go: W.go("status") };
 }
-/** 실전특강 할 일(미입력·경보·집중관리 미조치). view = 입력 권한이 없으면 보기만(homeData 의 규칙과 같음) */
+/** 실전특강 할 일(미입력·경보·관리 대상 조치 전). view = 입력 권한이 없으면 보기만(homeData 의 규칙과 같음) */
 function weeklyTodos(W: WeeklyW, canEdit: boolean): Todo[] {
   const out: Todo[] = [];
   if (W?.missing.n) out.push({ key: "weekly_missing", title: "실전특강 성적 미입력", total: W.missing.n, items: W.missing.items, more: W.go("status"), ...(W.week.total === 0 ? { word: "밀린 입력" } : {}) });
   if (W?.alerts.n) out.push({ key: "weekly_alerts", title: "처리할 경보", total: W.alerts.n, items: W.alerts.items, more: W.go("alerts") });
-  if (W?.focus.pend) out.push({ key: "weekly_focus", title: "관리 대상 미조치", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
+  if (W?.focus.pend) out.push({ key: "weekly_focus", title: "관리 대상 조치 전", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
   if (!canEdit) for (const t of out) t.view = true;
   return out;
 }
@@ -363,8 +363,8 @@ export default [
         const g = adm?.[t.part];
         if (g?.n) todos.push({ key: t.key, title: t.title, total: g.n, items: g.items, more: { menu: "admission", screen: "list", params: { page: t.page, f: t.f } } });
       }
-      // 보고·요청은 답할 권한이 있는 계정에만 세므로 늘 할 일(보기만 없음)
-      if (bd) todos.push({ key: "board", title: "답하지 않은 보고·요청", total: bd.n, items: bd.items, more: bd.more });
+      // 특이사항·요청은 답할 권한이 있는 계정에만 세므로 늘 할 일(보기만 없음)
+      if (bd) todos.push({ key: "board", title: "답하지 않은 특이사항·요청", total: bd.n, items: bd.items, more: bd.more });
       // 실패한 AI 작업(lib/home_aifail.ts): 줄마다 다시 돌리는 권한이 달라(진단·예상질문 관리, 자소서·분석 입력) 할 수 있는 줄은 할 일, 아니면 현황(보기만)으로 나눠 준다
       for (const mine of [true, false]) {
         const rows = ai.filter((x) => x.can === mine);
