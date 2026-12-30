@@ -12,9 +12,9 @@ test.beforeAll(async ({ request }) => {
   test.setTimeout(240_000);
   resetDb();
   const { owner, me } = await seedBase(request);
-  Object.assign(S, await seedNormal(request, owner, me));
+  Object.assign(S, await seedNormal(request, owner, me), { owner });
   const m = await call(request, owner, "classMeta", {}, S.wsA);
-  S.term = m.terms.find((t: J) => t.name === "가상 학기").id; S.cls = m.classes[0].id;
+  S.crs = m.courses[0].id; S.term = m.terms.find((t: J) => t.name === "가상 학기").id; S.cls = m.classes[0].id;
   S.math = m.subjects.find((x: J) => x.name === "대수").id; S.sci = m.subjects.find((x: J) => x.name === "물리").id;
 });
 async function go(page: Page, path: string): Promise<void> {
@@ -53,7 +53,10 @@ test("한 주씩 쓰기: 탭 이름 · 태도 지적한 번수 · 수학은 오�
   expect(await cutHeads(page)).toEqual([]);
 });
 
-test("한 항목씩 쓰기: 교재 미지참 · 태도 지적 · 항목 점수(이번 학기) · 복습은 평균에서 뺌(저장되는 값은 그대로)", async ({ page }) => {
+test("한 항목씩 쓰기: 교재 미지참 · 태도 지적 · 항목 점수(이번 학기) · 복습은 평균에서 뺌(저장되는 값은 그대로)", async ({ page, request }) => {
+  // 복습 항목은 테스트를 '복습 테스트'로 세는 과정에만 있다(처음 값은 수업마다 테스트 칸)
+  const { rules } = await call(request, S.owner, "rulesGet", { course_id: S.crs }, S.wsA);
+  await call(request, S.owner, "rulesSave", { ...rules, course_id: S.crs, test_mode: "review" }, S.wsA);
   await open(page, `week/item/${S.cls}/${S.math}/att`);
   await shot(page, "4_한항목씩_출결");
   await expect(page.getByRole("columnheader", { name: "출결 점수(이번 학기)" })).toBeVisible();

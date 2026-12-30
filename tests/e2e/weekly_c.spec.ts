@@ -319,7 +319,7 @@ test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 
     // 옛 입력 현황 = 주간 기록 › 입력 현황 보기(옛 주소는 그리로 감)
     await page.goto(`/#/weiz/class/${S.term}/status`);
     await expect(page.getByRole("heading", { name: "주간 기록" })).toBeVisible();
-    await expect(page.locator(".head .cond").getByRole("tab", { name: "입력 현황", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".head .cond").getByRole("tab", { name: "안 쓴 곳 보기", exact: true })).toHaveAttribute("aria-selected", "true");
     return { page, ctx };
   };
   for (const [email, role] of [["wc-view@test.kr", "보기"], ["wc-edit@test.kr", "입력"]] as const) {

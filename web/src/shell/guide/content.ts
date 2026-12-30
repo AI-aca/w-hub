@@ -164,7 +164,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "c-dash", title: "평가 › 반별 성적에서 학생 보기", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [평가]를 누르면 [반별 성적]이 열립니다. 조건 줄의 [반] 칸으로 반을 고릅니다.", clip: "c-dash-1", go: cls("dash") },
       { text: "'반별 성적' 표의 머리(예: [석차])를 누르면 그 순서로 정렬됩니다. 한 번 더 누르면 거꾸로입니다.", clip: "c-dash-2", go: cls("dash") },
-      { text: "[성적 자세히]를 누르면 '학생 상세' 옆 창에 그 학생의 강점·보완과 그래프가 나옵니다. 옆 창의 [다음 학생]으로 표 차례대로 넘겨 봅니다(앞 학생 단추도 있습니다).", clip: "c-dash-3", go: cls("dash") },
+      { text: "'성적 자세히' 칸의 [자세히]를 누르면 '학생 상세' 옆 창에 그 학생의 강점·보완과 그래프가 나옵니다. 옆 창의 [다음 학생]으로 표 차례대로 넘겨 봅니다(앞 학생 단추도 있습니다).", clip: "c-dash-3", go: cls("dash") },
     ] },
     { id: "c-time", title: "시간표 만들기", need: { area: CLASS, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [시간표]를 누릅니다. 요일별 시간표가 비어 있으면 [여러 주 수업 한꺼번에 만들기]가 잠겨 있고 표 자리 맨 위에 까닭이 적힙니다.", clip: "c-time-1", go: cls("summary") },

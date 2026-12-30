@@ -5,7 +5,7 @@ import type { GuideStep, GuideTask } from "./content";
 type Go = NonNullable<GuideStep["go"]>;
 export const classMove = (cls: (screen: string) => Go): GuideTask[] => [
   { id: "c-move", title: "반 옮기기 · 휴회 · 복귀", need: { area: "class", role: "editor" }, steps: [
-    { text: "왼쪽 목록의 [학생·반편성]에서 그 학생 줄의 [반 옮기기·쉬기]를 누릅니다. 반이 있는 학생은 줄의 반 칸에서 다른 반을 골라도 같은 창이 열립니다.", go: cls("roster") },
+    { text: "왼쪽 목록의 [학생·반편성]에서 그 학생 줄의 '반 옮기기·쉬기' 칸에서 [옮기기·쉬기]를 누릅니다. 반이 있는 학생은 줄의 반 칸에서 다른 반을 골라도 같은 창이 열립니다.", go: cls("roster") },
     { text: "창의 [반 옮기기]에서 [옮길 반]과 [옮긴 날]을 정하고 까닭(승급·하락·기타)을 고른 뒤 [옮기기]를 누릅니다. 옮긴 날부터 새 반으로 셉니다.", go: cls("roster") },
     { text: "쉬는 학생은 [휴회 · 복귀]에서 [휴회 시작 날]을 넣고 [휴회 넣기]를 누릅니다. 쉬는 동안 보지 않은 시험은 평가와 학생 리포트의 셈에서 빠집니다.", go: cls("roster") },
     { text: "돌아오면 같은 곳에서 [복귀 날]을 넣고 [복귀]를 누릅니다. 날짜는 오늘까지만 넣을 수 있습니다.", go: cls("roster") },
