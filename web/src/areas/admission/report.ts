@@ -1,5 +1,5 @@
-// 입시 › 생기부 진단 › 진단 결과표 3종(학부모용·선생님용·관리자용) — 원본 생기부분석 viewResult(7f88baf index.html 1408~1531)·xShow·downloadPdf. 6-4.
-// 주소: #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher|admin>
+// 입시 › 생기부 진단 › 진단 결과표 2종(학부모용·선생님용) — 원본 생기부분석 viewResult(7f88baf index.html 1408~1531)·xShow·downloadPdf. 6-4.
+// 주소: #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher> — 없앤 관리자용(admin, 원장님 12-29) 주소는 route.ts legacyRoute 가 선생님용으로
 // 글자·순서·쪽은 원본과 같게(52번 4-2). 값은 서버 admReport 가 보기마다 고른 것만 온다(선생님용에는 30항목 점수·배점 숫자가 없다, P-1·D-12).
 // 화면이 하는 계산은 막대 길이·% 와 점수 링 그리기뿐(원본과 같음). 고정 문구(감점 주의 2줄·안내 문장)는 원본 화면에 박힌 글 그대로.
 // 인쇄·PDF 는 학부모용만(원본과 같음). PDF 는 외부 도구 없이(shared/core/pdf.ts) 원본과 같은 규칙으로 자른다: A4 폭 184mm, 쪽 높이 271mm,
@@ -17,16 +17,16 @@ import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
-import { GATE_BLANK, gateOf, type Job, label, noTermList, sch, type Stage, TERM_UP } from "./state";
+import { canBasis, GATE_BLANK, gateOf, type Job, label, noTermList, sch, type Stage, TERM_UP } from "./state";
 import { askNote } from "./owner"; import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
 import { swapTo } from "./bigview";
 import { dgHead, dgStu, noPicDeep, TERM_CHECKS } from "./dgframe"; import { cameBack, newSeen } from "../../shell/fresh";
-import { basisPart, missBox, overallBox, type PaperItem } from "./dgbasis";
+import { missBox, overallBox } from "./dgbasis";
 
-export type Mode = "parent" | "teacher" | "admin";
-const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "선생님용", admin: "관리자용" };
+export type Mode = "parent" | "teacher";
+const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "선생님용" };
 /** 원본 TERM_KO */
 const TERM_KO: Record<Stage, string> = { A: "1학년 2학기", B: "2학년 1학기", C: "2학년 2학기", ALL: "3학년 1학기" }; // ALL = 3-1까지(생기부 전체, 항목 116 고칠 것 3)
 const AREA_KO = ["학업역량", "진로적합성", "인성"];
@@ -37,17 +37,17 @@ const PENALTY: [number, string][] = [
   [30, "학교폭력·징계 관련 기록이나 인성 결함을 지적하는 표현(예: 이기적, 산만함, '~하려는 노력이 필요함')이 생기부에 기재되지 않도록 학교생활을 관리하십시오."],
 ];
 
-interface Cell { no: number; title: string; status: string; xp: boolean; current?: number; max?: number; pct?: number | null }
+interface Cell { no: number; title: string; status: string; xp: boolean; pct: number | null }
 type Act = string | { what: string; why?: string; how: string };
 interface Rep {
   mode: Mode;
   scores: { currentTotal: number; bestCaseTotal: number; targetScore: number; gapToTarget: number; bestCaseBand: string; areaCurrent: number[]; areaMax: number[]; areaRemaining: number[] };
   gate: { status: "pass" | "warn" | "fail"; message: string; counted: number; belowA: string[]; remainingTerms: string[]; sum: string } | null;
   items: Cell[] | null;
-  advice: { summary: string; items: { no: number | null; title: string; right: string; advice: string; examples: string[] }[]; shortage: string[] } | null;
+  advice: { summary: string; items: { no: number | null; title: string; right: string; advice: string; examples: string[] }[] } | null;
   roadmap: { kind: "new"; tasks: { what: string; term: string; how: string; why: string }[]; finalChecks: string[] }
     | { kind: "old"; terms: { term: string; focus: string; actions: Act[]; checks: string[] }[] } | { kind: "none" };
-  penalty: Record<"24" | "30", boolean>; overall: string; basis: PaperItem[];
+  penalty: Record<"24" | "30", boolean>; overall: string;
 }
 interface Resp {
   student: { id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; center?: string; school_name: string };
@@ -65,20 +65,18 @@ async function load(app: App, did: number, mode: Mode): Promise<void> {
 /** 진단 결과표 큰 창(목록 위, bigview.ts) 한 벌: 제목·종류 탭·단추·종이. modeHref = 종류 탭 주소(창 주소), 점수 근거 탭은 부르는 쪽이 basisHref 로 */
 export function reportDialog(app: App, did0: string, mode0: string, o: { modeHref: (m: Mode) => string; basisHref: string; editHref: string }):
   { title: string | TemplateResult; tabs?: TemplateResult; actions?: TemplateResult; body: TemplateResult } {
-  const did = Number(did0), mode: Mode = mode0 === "teacher" || mode0 === "admin" ? mode0 : "parent";
+  const did = Number(did0), mode: Mode = mode0 === "teacher" ? "teacher" : "parent";
   ensure(app, did, mode);
   if (R.err) return { title: "진단 결과표를 열 수 없습니다", body: html`<div class="card"><div class="empty" role="alert">${R.err}
     <div style="margin-top:12px"><button class="btn pri" @click=${() => { R.key = ""; R.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>` };
   const d = R.data;
   if (!d) return { title: "진단 결과표", body: html`<div class="loading" role="status" aria-live="polite">진단 결과표 불러오는 중…</div>` };
   const s = d.student, a = d.diagnosis, par = mode === "parent", name = label(s), fname = fileName(s, a.stage, mode);
-  const isAdmin = can(app, "admission", "admin");
-  const tab = (m: Mode) => m === "admin" && !isAdmin ? nothing
-    : html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${o.modeHref(m)} @click=${swapTo(o.modeHref(m))}>${MODE_KO[m]}</a>`;
+  const tab = (m: Mode) => html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${o.modeHref(m)} @click=${swapTo(o.modeHref(m))}>${MODE_KO[m]}</a>`;
   return {
     title: html`${name} 진단 결과표 <span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>`,
-    tabs: html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}${tab("admin")}
-      <a role="tab" aria-selected="false" href=${o.basisHref} @click=${swapTo(o.basisHref)}>점수 근거</a></div>`,
+    tabs: html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}
+      ${canBasis(app) ? html`<a role="tab" aria-selected="false" href=${o.basisHref} @click=${swapTo(o.basisHref)}>점수 근거</a>` : nothing}</div>`,
     actions: html`${par ? html`<button class="btn sm" @click=${() => printIt(fname)}>인쇄</button>
         <button class="btn sm" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>` : nothing}
       <a class="btn sm" href=${o.editHref}>고치러 가기</a>`,
@@ -87,31 +85,27 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
 }
 const fileName = (s: Resp["student"], stage: Stage, mode: Mode) => `[진단 결과표] ${label(s)} ${sch(s.school_name)} ${TERM_KO[stage]}까지${mode === "teacher" ? " 선생님용" : ""}`.replace(/\s+/g, " ");
 /** 지금 열쇠(진단·종류)의 결과표를 부른다(바뀌면 앞 요청을 기다리지 않음 — 늦게 온 앞 응답은 load 가 버림) */
-const NO_ADMIN = "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 관리자에게 권한을 요청하세요.";
 function ensure(app: App, did: number, mode: Mode): void {
   const key = `${did}/${mode}`, back = cameBack(R.seen);
   if (R.key === key) { if (back && R.data) void load(app, did, mode); return; } // 다시 열면 보이던 것은 둔 채 새로 받음
   R.stop?.(); Object.assign(R, { key, data: null, err: "", busy: "", stop: null });
-  // 관리자용은 관리 권한만 — 서버도 같은 말로 막지만 요청을 보내기 전에 화면이 먼저 알린다
-  if (mode === "admin" && !can(app, "admission", "admin")) { R.err = NO_ADMIN; return; }
   void load(app, did, mode);
 }
 /** 결과표 종이(종류 경고 + 쪽들) — 화면(reportMain)과 큰 창이 같이 쓴다 */
 function dgPaper(app: App, d: Resp, mode: Mode): TemplateResult {
-  const s = d.student, a = d.diagnosis, par = mode === "parent", adm = mode === "admin";
+  const s = d.student, a = d.diagnosis, par = mode === "parent";
   const center = s.center || (centersOf(app).find((c) => c.id === s.center_id)?.name ?? ""); // 서버가 준 이름(지난 센터 포함) 먼저
   return html`<div class=${`dg${par ? "" : " lock"}`}>
-    ${a.owner_ask ? askNote() : nothing}${adm ? html`<div class="dg-warn">관리자 전용 보기 · 항목별 점수·배점 포함 · 학부모에게 제공하지 마세요</div>`
-      : mode === "teacher" ? html`<div class="dg-warn">선생님용 보기 · 인쇄·PDF 불가 · 학부모에게 제공하지 마세요</div>` : nothing}
-    ${par ? nothing : html`${a.no_terms?.length ? html`<div class="dg-warn" aria-label="성적 누락 안내">${noTermList(a.no_terms)} 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다</div>` : nothing}<div class="dg-pnote">선생님용·관리자용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
+    ${a.owner_ask ? askNote() : nothing}${mode === "teacher" ? html`<div class="dg-warn">선생님용 보기 · 인쇄·PDF 불가 · 학부모에게 제공하지 마세요</div>` : nothing}
+    ${par ? nothing : html`${a.no_terms?.length ? html`<div class="dg-warn" aria-label="성적 누락 안내">${noTermList(a.no_terms)} 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다</div>` : nothing}<div class="dg-pnote">선생님용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
     ${pages(app, d.report, { name: label(s), school: s.school_name, center, center_id: s.center_id, stage: a.stage, did: a.id, no_terms: par ? a.no_terms : [] })}</div>`;
 }
 
 export function reportMain(app: App, sid: string, did0: string, mode0: string): TemplateResult {
-  const did = Number(did0), mode: Mode = mode0 === "teacher" || mode0 === "admin" ? mode0 : "parent";
+  const did = Number(did0), mode: Mode = mode0 === "teacher" ? "teacher" : "parent";
   ensure(app, did, mode);
   const back = admHref(app.ws, sid);
-  if (R.err) return html`${head({ crumb: admCrumb(app), title: "진단 결과표를 열 수 없습니다" })}<div class="content">${R.err === NO_ADMIN ? nothing : failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}<div class="card"><div class="empty">${R.err === NO_ADMIN ? R.err : nothing}
+  if (R.err) return html`${head({ crumb: admCrumb(app), title: "진단 결과표를 열 수 없습니다" })}<div class="content">${failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}<div class="card"><div class="empty">
     <div style="margin-top:12px"><a class="btn" href=${back}>학생 화면으로</a></div></div></div></div>`;
   const d = R.data;
   if (!d) return html`<div class="loading">불러오는 중…</div>`;
@@ -119,9 +113,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   const name = label(s);
   const fname = fileName(s, a.stage, mode);
   const isAdmin = can(app, "admission", "admin");
-  const tab = (m: Mode) => m === "admin" && !isAdmin
-    ? html`<a role="tab" aria-selected="false" @click=${() => toast(NO_ADMIN, "bad")}>${MODE_KO[m]}</a>`
-    : html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${admHref(app.ws, sid, "report", String(a.id), m)}>${MODE_KO[m]}</a>`;
+  const tab = (m: Mode) => html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${admHref(app.ws, sid, "report", String(a.id), m)}>${MODE_KO[m]}</a>`;
   return html`${head({ crumb: admCrumb(app), title: html`${name} 진단 결과표`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>` })}
   <div class="content"><div class="dg-wrap">
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
@@ -130,14 +122,14 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
       ${par ? html`<button class="btn pri" id="pdfdl" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>
         <button class="btn" @click=${() => printIt(fname)}>인쇄</button>` : nothing}
     </div>
-    <div class="dg-tabs noprint" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}${tab("admin")}</div>
+    <div class="dg-tabs noprint" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}</div>
     ${dgPaper(app, d, mode)}
   </div></div>`;
 }
 
 /** 쪽들(원본 viewResult 의 section.page 들). 화면 시험이 원본과 글자를 대조한다 */
 function pages(app: App, r: Rep, w: { name: string; school: string; center: string; center_id: number | null; stage: Stage; did: number; no_terms?: string[] }): TemplateResult {
-  const s = r.scores, g = r.gate, par = r.mode === "parent", adm = r.mode === "admin", blank = !!g && gateOf(g) === "blank"; // blank: 반영할 성적이 한 과목도 없으면 통과가 아니라 '성적 없음'
+  const s = r.scores, g = r.gate, par = r.mode === "parent", blank = !!g && gateOf(g) === "blank"; // blank: 반영할 성적이 한 과목도 없으면 통과가 아니라 '성적 없음'
   // 3학년 1학기까지(생기부 전체, 항목 116 고칠 것 3): 남은 학기가 없다 — '남은 학기(…)'·'+0점' 대신 끝난 생기부라고 쓴다(원본에 없던 단계라 원본 글과 대조하지 않음)
   const fin = w.stage === "ALL";
   const FIN_GATE = { fail: "3학년 1학기까지 반영한 내신 기준으로는 서류 평가에서 불리한 상태입니다. 남은 학기가 없어 내신은 이대로 반영되니, 서류·면접 준비에 집중하세요.",
@@ -173,14 +165,12 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     <div class="dg-lg hero"><span><i class="k-cur"></i>현재 점수</span>${fin ? nothing : html`<span><i class="k-best"></i>남은 학기 최대 도달</span>`}<span><i class="k-tick"></i>목표 점수 위치</span></div>`;
   const rows = [0, 1, 2].map((i) => ({ name: `영역 ${i + 1} · ${AREA_KO[i]}`, cur: s.areaCurrent[i], max: s.areaMax[i], rem: s.areaRemaining[i] }));
 
-  // ④ 30개 항목(선생님용·관리자용만 — 학부모용은 서버가 항목 값을 보내지 않는다)
+  // ④ 30개 항목(선생님용만 — 학부모용은 서버가 항목 값을 보내지 않는다)
   // 합격자 근거 창에 사례가 없을 때 관리에게만 [합격 사례] 탭으로 가는 길(6-6)
   const exHref = can(app, "admission", "admin") ? admHref(app.ws, "exemplars") : "";
   const cell = (i: Cell) => {
-    const mx = i.no === 30 ? 0 : i.max ?? 0;
-    const pct = adm ? (mx > 0 ? Math.max(0, i.current ?? 0) / mx * 100 : 0) : (i.pct ?? 0);
-    const cv = adm ? html`<b>${i.current}</b><span>${i.no === 30 ? "점 (감점)" : "/ " + mx + "점"}</span>`
-      : i.pct != null ? html`<b>${pct.toFixed(1)}</b><span>%</span>` : html`<b class="sm">${i.status === "penalized" ? "감점 발생" : "감점 없음"}</b>`;
+    const pct = i.pct ?? 0;
+    const cv = i.pct != null ? html`<b>${pct.toFixed(1)}</b><span>%</span>` : html`<b class="sm">${i.status === "penalized" ? "감점 발생" : "감점 없음"}</b>`;
     return html`<div class=${`dg-cell ${i.status}${i.xp ? " xp" : ""}`} data-no=${i.no} role=${i.xp ? "button" : nothing} tabindex=${i.xp ? "0" : nothing}
       @click=${i.xp ? () => xShow(i.no, i.title, exHref) : nothing} @keydown=${i.xp ? (e: KeyboardEvent) => { if (e.key === "Enter") xShow(i.no, i.title, exHref); } : nothing}>
       <div class="ct">${i.no}. ${i.title}</div><div class="cv">${cv}</div><div class="mb"><i style=${`width:${pct}%`}></i></div></div>`;
@@ -237,9 +227,8 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
       ${grp}`)}
     ${page(html`
       <div class="dg-sec t0">${par ? "④" : "⑤"} 총평</div>
-      ${overallBox(r.overall)}${adviceItems}
-      ${adm && adv && adv.shortage.length ? html`<p class="dg-muted" style="font-size:12.5px;margin-top:8px"><b>사례 부족 분류(관리자 전용):</b> ${adv.shortage.join(" · ")} — 합격 사례를 더 뽑으면 채워집니다.</p>` : nothing}`)}
-    ${rmPages}${r.basis.length ? page(basisPart(r.basis, par ? "⑥" : "⑦", AREA_KO, fin)) : nothing}`;
+      ${overallBox(r.overall)}${adviceItems}`)}
+    ${rmPages}`;
 }
 
 /** 원본 PDF: 서버가 10분짜리 주소를 만들면 새 창으로 연다(열람 기록은 서버가 남김) */
@@ -336,7 +325,7 @@ async function pdfBytes(): Promise<Uint8Array> {
         const sec = box.firstElementChild as HTMLElement, base = sec.getBoundingClientRect().top, total = Math.ceil(sec.getBoundingClientRect().height);
         const atoms: Element[] = [];
         collect(sec, atoms);
-        const T = atoms.filter((x) => !x.matches(".dg-pf")).map((x) => ({ t: x.getBoundingClientRect().top - base, h: x.matches(".dg-sec,.dg-sub,.dg-bt") }));
+        const T = atoms.filter((x) => !x.matches(".dg-pf")).map((x) => ({ t: x.getBoundingClientRect().top - base, h: x.matches(".dg-sec,.dg-sub") }));
         const cuts = [0];
         let y0 = 0;
         while (total - y0 > H + 30) {
