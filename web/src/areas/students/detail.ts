@@ -129,9 +129,9 @@ const KIND: Record<string, string> = { students: "학생 정보", class: "실전
 const OLD_KO: Record<string, string> = { 입학년도: COL_KO.entry_year };
 
 function openHistory(app: App): void {
-  const val = (v: unknown) => String(v ?? "") || "(없음)";
+  const val = (v: unknown) => String(v ?? "") || "빈칸";
   // 센터 칸은 서버가 번호(center_id)로 남긴다 — 이름으로 보인다('센터 3 → 5'로 보이던 것, 학생 메뉴 걷기 12-23)
-  const cen = (v: unknown) => v == null || v === "" ? "(없음)" : centersOf(app).find((c) => c.id === Number(v))?.name ?? `센터 ${String(v)}`;
+  const cen = (v: unknown) => v == null || v === "" ? "빈칸" : centersOf(app).find((c) => c.id === Number(v))?.name ?? `센터 ${String(v)}`;
   const shown = (k: string, v: unknown) => (k === "센터" ? cen(v) : val(v));
   const id = S.detail?.student.id ?? "";
   let got: Promise<Detail["history"]> | null = null;

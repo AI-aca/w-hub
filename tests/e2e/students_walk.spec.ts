@@ -81,11 +81,11 @@ test("2 등록 창: [한 명]은 센터 칸 하나(내 학생 권한의 첫 센�
   await open(page, `/#/${WS}/students`);
   await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
   const reg = page.getByRole("dialog", { name: "학생 등록" });
-  await expect(reg.getByLabel("기본 센터")).toHaveCount(0);
+  await expect(reg.getByLabel("모두 이 센터로")).toHaveCount(0);
   await expect(reg.getByLabel("센터", { exact: true })).toHaveValue(String(I.c1));
   await shot(page, "03_등록창_한명");
   await reg.getByRole("tab", { name: "여러 명" }).click();
-  await expect(reg.getByLabel("기본 센터")).toHaveValue("");
+  await expect(reg.getByLabel("모두 이 센터로")).toHaveValue("");
 });
 
 test("3 고치기 창: 학년 고르기(저장 = 입학 연도) · 고르기 밖은 '그 밖' + 입학 연도 칸", async ({ page, request }) => {

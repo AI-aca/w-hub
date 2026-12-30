@@ -113,12 +113,12 @@ test("A 1. 학생 등록: 한 명 · 여러 명 → 목록 줄(센터 · 학교 
   }
   writeFileSync(`${OUT}/A01_여러명_채움.yml`, await d.ariaSnapshot());
   // 기본 센터는 비어 있고(센터가 여럿인 계정), 고르지 않으면 넣지 않음
-  await expect(d.getByLabel("기본 센터")).toHaveValue("");
+  await expect(d.getByLabel("모두 이 센터로")).toHaveValue("");
   await press(d.getByRole("button", { name: /등록/ }).last());
-  await expect(d.getByRole("status").filter({ hasText: "기본 센터를 고르세요" })).toBeVisible();
+  await expect(d.getByRole("status").filter({ hasText: "센터를 고르세요" })).toBeVisible();
   await shot(page, "A02a_등록_여러명_기본센터_안고름");
   // 고르기: 0 '고르세요' · 1 '(센터 없음)' · 2 첫 센터(씨앗 — 이름은 코드에 적지 않음). 을 · 병은 달빛 · 물빛이 아닌 센터
-  await pick(d.getByLabel("기본 센터"), { index: 2 });
+  await pick(d.getByLabel("모두 이 센터로"), { index: 2 });
   await shot(page, "A02_등록_여러명_채움");
   await press(d.getByRole("button", { name: /등록/ }).last());
   await expect(d).toHaveCount(0);

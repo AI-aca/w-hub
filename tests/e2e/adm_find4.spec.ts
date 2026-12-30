@@ -128,7 +128,7 @@ test("4 지원·합격 [+ 학생 등록] › '이미 있는 학생' → 입시 �
   await expect(reg).toBeVisible();
   await shot(page, "4a_등록창");
   if (BEFORE) return;
-  await reg.getByRole("tab", { name: "이미 있는 학생" }).click();
+  await reg.getByRole("tab", { name: "입시 명단에 넣기" }).click();
   await reg.getByLabel("학생 검색").fill("가상찾기라");
   await reg.getByRole("radio", { name: /가상찾기라/ }).check();
   await reg.getByLabel("입시 학년도").selectOption(AY);
@@ -142,7 +142,7 @@ test("4 지원·합격 [+ 학생 등록] › '이미 있는 학생' → 입시 �
   expect(rows.filter((x) => x.student_id === S.ra).map((x) => String(x.school_year))).toEqual([AY]);
   // 이미 그 학년도에 있는 학생을 다시 고르면 까닭(새 줄을 만들지 않음)
   await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
-  await reg.getByRole("tab", { name: "이미 있는 학생" }).click();
+  await reg.getByRole("tab", { name: "입시 명단에 넣기" }).click();
   await reg.getByLabel("학생 검색").fill("가상찾기라");
   await reg.getByRole("radio", { name: /가상찾기라/ }).check();
   await reg.getByLabel("입시 학년도").selectOption(AY);

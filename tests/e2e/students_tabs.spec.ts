@@ -136,7 +136,7 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   await tabOf(page, "naesin").click();
   const nae = page.getByTestId("stu-naesin");
   await expect(nae).toContainText("2회");
-  await expect(nae.locator(".kpi", { hasText: "평균 점수" })).toContainText("89.5");
+  await expect(nae.locator(".kpi", { hasText: "모든 과목 평균" })).toContainText("89.5");
   await expect(nae).toContainText("88");
   await expect(nae).toContainText("91");
   await shot(page, "5a_02_내신_1440");
@@ -195,7 +195,7 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   await expect(page.getByTestId("stu-mock")).toContainText("아직 모의고사 기록이 없습니다.");
   await expect.poll(() => labels(tabs(page))).toEqual(ALL);
   for (const k of ["mock", "naesin", "class"]) await expect(tabOf(page, k).locator("small")).toHaveText("기록 없음");
-  for (const k of ["record", "essay", "interview", "apply"]) await expect(tabOf(page, k).locator("small")).toHaveText("대상 아님");
+  for (const k of ["record", "essay", "interview", "apply"]) await expect(tabOf(page, k).locator("small")).toHaveText("입시 명단에 없음");
   await expect(tabOf(page, "mock")).toHaveClass(/\bon\b/); // 흐린 탭도 열 수 있음
   await shot(page, "5a_05b_기록없음_흐린탭_1440");
   await page.goto(one(I.탭나, "naesin"));
@@ -295,7 +295,7 @@ test("실전특강 평가 요약(최종·등수·평균·약한 과목·집중�
   await expect(c.locator(".kpi", { hasText: "최종 점수" })).toContainText("82.4");
   await expect(c.locator(".kpi", { hasText: "반 석차" })).toContainText("3 / 12");
   await expect(c.locator(".kpi", { hasText: "반 평균" })).toContainText("75.1");
-  await expect(c.locator(".kpi", { hasText: "약한 과목" })).toContainText("기하");
+  await expect(c.locator(".kpi", { hasText: "점수가 가장 낮은 과목" })).toContainText("기하");
   await expect(page.getByTestId("stu-focus")).toHaveText("2차 관리 대상");
   await expect(c).toContainText("1지망 가상과학고");
   await expect(c.getByRole("link", { name: "2차" })).toHaveAttribute("href", new RegExp(`#/${WS}/class/${I.term}/report/\\d+/2\\?o=[0-9a-f-]{36}$`));
@@ -334,7 +334,7 @@ test("학생 정보는 읽는 모양 · [정보 고치기] 창 [저장] · 동�
   await expect(d.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
   for (const [w, h] of [[1440, 900], [1280, 800], [390, 844]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `5a_08_충돌복구_${w}`); }
   await page.setViewportSize({ width: 1360, height: 860 });
-  await box.getByRole("button", { name: "내 내용 유지" }).click();
+  await box.getByRole("button", { name: "내가 고친 칸만 내 내용으로" }).click();
   await expect(d).toHaveCount(0);
   let s = (await call(request, "studentGet", { id: I.탭나 })).student;
   expect([s.school_name, s.memo]).toEqual(["가상중3", "다른 분 메모"]); // 내가 고친 칸만 내 것, 나머지는 다른 분 것
@@ -345,7 +345,7 @@ test("학생 정보는 읽는 모양 · [정보 고치기] 창 [저장] · 동�
   await d.locator('input[name="school_name"]').fill("버릴 학교");
   await d.getByRole("button", { name: "저장", exact: true }).click();
   await expect(box).toBeVisible();
-  await box.getByRole("button", { name: "다시 불러오기" }).click();
+  await box.getByRole("button", { name: "다른 분 내용으로 (내 것 버림)" }).click();
   await expect(box).toHaveCount(0);
   await expect(d.locator('input[name="school_name"]')).toHaveValue("가상중3");
   await expect(d.locator('textarea[name="memo"]')).toHaveValue("다른 분 메모 2");

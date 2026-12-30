@@ -26,7 +26,7 @@ function mockCard(app: App, m: NonNullable<Scores["mock"]>): TemplateResult {
     { key: "st", label: "과학", num: true, value: (l) => l.r?.st ?? null, cell: (l) => mf1(l.r?.st) },
     { key: "tot", label: "총점", num: true, value: (l) => l.r?.tot ?? null, cell: (l) => mf1(l.r?.tot) },
     { key: "conv", label: "환산 점수", num: true, value: (l) => l.r?.conv ?? null, cell: (l) => mf1(l.r?.conv) },
-    { key: "rank", label: "석차", num: true, value: (l) => l.r?.rank ?? null, cell: (l) => (l.r?.rank == null ? "-" : nw(`${l.r.rank} / ${l.ex.n}`)) },
+    { key: "rank", label: "환산 석차", num: true, value: (l) => l.r?.rank ?? null, cell: (l) => (l.r?.rank == null ? "-" : nw(`${l.r.rank} / ${l.ex.n}`)) },
     { key: "pct", label: "상위 %", num: true, value: (l) => l.r?.pct ?? null, cell: (l) => fp(l.r?.pct) },
   ];
   return html`<div class="card" data-testid="stu-mock"><div class="ch"><h3>모의고사</h3></div><div class="cb">
@@ -76,14 +76,15 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
     { key: "school", label: "학교", left: true, value: (r) => r.school_name, cell: (r) => nw(r.school_name) },
     { key: "grade", label: "학년", value: (r) => `${r.level}${r.grade}`, cell: (r) => nw(`${r.level}${r.grade}`) },
     { key: "score", label: "점수", num: true, value: (r) => r.score, cell: scoreText },
-    { key: "ach", label: "성취도·등급", value: (r) => [r.achievement, r.rank_grade].filter(Boolean).join(" · ") },
-    { key: "teacher", label: "담당", value: (r) => r.teacher_name },
+    { key: "ach", label: "성취도", value: (r) => r.achievement || null, cell: (r) => r.achievement || "-" },
+    { key: "rg", label: "등급", value: (r) => r.rank_grade || null, cell: (r) => r.rank_grade || "-" },
+    { key: "teacher", label: "담당 선생님", value: (r) => r.teacher_name },
   ];
   return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3></div><div class="cb">
     ${kpiGrid([
-      { k: "기록한 시험", v: `${exams(rows)}회`, s: all.n !== all.all ? `점수 있는 시험 ${scored(rows)}회` : undefined },
-      { k: "평균 점수", v: num(all.avg) },
-      { k: "최고 점수", v: num(all.max) },
+      { k: "본 시험", v: `${exams(rows)}번`, s: all.n !== all.all ? `점수 넣은 시험 ${scored(rows)}번` : undefined },
+      { k: "모든 과목 평균", v: num(all.avg) },
+      { k: "가장 높은 점수", v: num(all.max) },
       { k: "최근 시험", v: scoreText(last), s: dt(`${examShort(last.school_year, last.semester, last.period)} · ${last.subject}${last.detail_subject ? ` ${last.detail_subject}` : ""}`) },
     ])}
     <ul class="stu-trends">${trend}</ul>

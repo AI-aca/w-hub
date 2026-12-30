@@ -87,7 +87,7 @@ test("여러 명 등록: 서버 오류·끊김이면 줄이 모두 남음 → �
   await openReg(page, "여러 명");
   const names = ["가상걷기여럿가", "가상걷기여럿나", "가상걷기여럿다"];
   for (const [i, nm] of names.entries()) await reg(page).getByLabel(`${i + 1}번째 줄 이름`, { exact: true }).fill(nm);
-  await reg(page).getByLabel("기본 센터").selectOption({ index: 2 });
+  await reg(page).getByLabel("모두 이 센터로").selectOption({ index: 2 });
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "studentBulkSave", how);
     await regBtn(page).click();

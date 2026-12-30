@@ -70,10 +70,10 @@ test("학생 화면 탭 한 줄: 영재학교만 넣은 학생은 학교 이름 
     await page.reload();
     await expect(tab.locator("small")).toHaveText(want, LOAD);
   };
-  await see({ gifted_1st: "합", gifted_2nd: "대기", gifted_final: "대기" }, "영재학교 1차 합");
-  await see({ gifted_2nd: "합" }, "영재학교 2차 합");
-  await see({ gifted_final: "합" }, "영재학교 최종 합");
-  await see({ gifted_2nd: "불", gifted_final: "불" }, "영재학교 최종 불");
+  await see({ gifted_1st: "합", gifted_2nd: "대기", gifted_final: "대기" }, "영재학교 1차 합격");
+  await see({ gifted_2nd: "합" }, "영재학교 2차 합격");
+  await see({ gifted_final: "합" }, "영재학교 최종 합격");
+  await see({ gifted_2nd: "불", gifted_final: "불" }, "영재학교 최종 불합격");
   await db`update admission.profiles set gifted_1st = '', gifted_2nd = '', gifted_final = '' where track_id = ${S.tg}`;
 });
 

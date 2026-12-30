@@ -72,7 +72,7 @@ test("입시 입력만: [+ 학생 등록]으로 새 학생을 입시 명단까�
   // 앞 사진 끝
   await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
   await expect(reg(page).getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeChecked();
-  await expect(reg(page).getByRole("tab", { name: "이미 있는 학생" })).toBeVisible(); // 원장님 결정 12-28: 입시 입력 권한만 있어도 맡은 센터 학생은 넣음
+  await expect(reg(page).getByRole("tab", { name: "입시 명단에 넣기" })).toBeVisible(); // 원장님 결정 12-28: 입시 입력 권한만 있어도 맡은 센터 학생은 넣음
   await shot(page, "nsp_2_admission_dialog");
   await register(page, "넣기나");
   await expect(page.locator("#toasts")).toContainText("1명을 등록했습니다.");
@@ -91,7 +91,7 @@ test("입시 입력만: 이미 명부에 있는 학생을 골라 입시 명단�
   await expect(reg(page).getByLabel("1번째 줄 이름")).toBeVisible();
   await shot(page, "exs_1_window");
   // 앞 사진 끝(이미 있는 학생)
-  await reg(page).getByRole("tab", { name: "이미 있는 학생" }).click();
+  await reg(page).getByRole("tab", { name: "입시 명단에 넣기" }).click();
   await reg(page).getByLabel("학생 검색").fill("있던");
   await expect(reg(page).getByRole("radio", { name: /있던가/ })).toBeVisible();
   await expect(reg(page).getByRole("radio", { name: /있던먼/ }), "맡지 않은 센터 학생은 보이지 않음").toHaveCount(0);
