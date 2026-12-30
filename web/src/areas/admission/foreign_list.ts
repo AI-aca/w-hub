@@ -13,7 +13,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { L, label, type Row, sch, shownIn } from "./state";
 import { waiting } from "./work";
-import { classCounts, compareForeign, foTarget, scoreText } from "./fowords";
+import { classCounts, compareForeign, foPt, foTarget, foTie, TIE, tieTitle } from "./fowords";
 import { passOpen } from "./sciwords";
 import { iqCols } from "./iqlist";
 import { asgOpenFor } from "./assignments";
@@ -26,9 +26,8 @@ export const targetCell = (r: { target_school: string }): TemplateResult | strin
   foTarget(r.target_school) || html`<span class="note">미정</span>`;
 /** 학급 칸('' = 미정) */
 export const classCell = (r: Row): TemplateResult | string => r.class_group || html`<span class="note">미정</span>`;
-/** 160점 글자(채점 전이면 '-') — '158.8 점 (A-B-미정-A)'. 주의(영어·국어·사회 B 이하)는 그림 글자 대신 '확인' 칸의 알약 '주의' */
+/** 160점으로 채점한 줄 — 점수와 동점일 때 보는 성적은 칸을 나눔(한 칸에 한 종류). 주의(영어·국어·사회 B 이하)는 그림 글자 대신 '확인' 칸의 알약 '주의' */
 const scored = (r: Row) => r.last?.engine === "foreign" && r.last.total != null;
-export const scoreOf = (r: Row): string => (scored(r) ? scoreText(r.last!.total!, r.tb_string ?? "", false) : "");
 const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;
 
 /** 원본 목록 정렬 순서(160점 → 동점자 앞 4칸) 그대로의 차례 번호 — 공용 표가 숫자로 정렬하게 */
@@ -37,7 +36,7 @@ function rankOf(rows: Row[]): Map<number, number> {
   return new Map(s.map((r, i) => [r.track_id, i]));
 }
 
-/** [생기부] 표 칸: 학생 · 학교 · 학급 · 입시 학년도 · 지원학교 · 생기부 점수(160점) · 확인(주의 · 확인 필요) · 진단일 */
+/** [생기부] 표 칸: 학생 · 학교 · 학급 · 입시 학년도 · 지원학교 · 생기부 점수(160점) · 동점일 때 보는 성적 · 확인(주의 · 확인 필요) · 진단일 */
 /*  다섯째 묶음(항목 117): 작업공간 A 와 같은 부품 — 학생 칸 아래 학교·학년도 칸은 '관리 중 전체'일 때만(view.ts lean) · 줄 끝 단추 칸(진단 전 = [진단하기]/[생기부 올리기], [생기부 보기] 큰 창 또는 '원본 없음') */
 export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => TemplateResult): Col<Row>[] {
   const rank = rankOf(rows), ed = can(app, "admission", "editor"), ad = can(app, "admission", "admin");
@@ -51,7 +50,8 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: targetCell },
     { key: "p", label: "생기부 점수", num: true, value: (r) => rank.get(r.track_id) ?? null,
-      cell: (r) => (scored(r) ? html`<b>${one(scoreOf(r))}</b>` : html`<span class="note">진단 전</span>`) },
+      cell: (r) => (scored(r) ? html`<b>${one(foPt(r.last!.total!))}</b>` : html`<span class="note">진단 전</span>`) },
+    { key: "tb", label: TIE, value: (r) => (scored(r) ? foTie(r.tb_string ?? "") : null), cell: (r) => (scored(r) ? html`<span title=${tieTitle(r.tb_string ?? "")} style="white-space:nowrap">${foTie(r.tb_string ?? "")}</span>` : DASH) },
     // 점수 · 진단일 칸에 붙어 있던 표시를 한 칸으로(요구 32): 확인 필요(이름 · 학교) 먼저, 그다음 주의(성적)
     { key: "ck", label: "확인", value: (r) => (!scored(r) ? null : r.last!.owner_ask ? 1 : r.alert ? 2 : null), cell: (r) => (scored(r) && (r.last!.owner_ask || r.alert)
       ? one(html`${r.last!.owner_ask ? askChip() : nothing}${r.last!.owner_ask && r.alert ? " " : nothing}${r.alert ? html`<span class="chip bad" title="영어 B 이하 또는 국어·사회 B 이하">주의</span>` : nothing}`) : DASH) },
@@ -90,7 +90,7 @@ export function classLine(rows: Row[]): TemplateResult {
     !L.withDone, L.year || "전체");
   // 칩(지원학교·학급·검색·한 학생 등, view.ts filtered)으로 좁히기 전 수(base) — 무엇을 센 수인지 앞에 붙여 칩 '전체'와 헷갈리지 않게(총괄 결정)
   const what = L.year ? `${L.year}학년도 전체 · 학급별` : "모든 학년도 · 학급별";
-  return html`<p class="note fo-classes" aria-label="학급별 인원" style="margin:0 0 8px">${what}: ${c.text}</p>`;
+  return html`<p class="note fo-classes" aria-label="학급별 인원" style="margin:0 0 8px">${what}: ${c.text}</p>${L.view === "diag" ? html`<p class="note" data-testid="adm-score-note" style="margin:0 0 8px">생기부 점수: 160점 만점. 점수가 같으면 3학년 2학기 국어 · 사회, 3학년 1학기 국어 · 사회 성적 차례로 견줍니다. 성적이 없는 학기는 '미정'입니다.</p>` : nothing}`;
 }
 
 // ── [면접] 보기: 예상질문 칸(iqlist) + 공통과제 상태 · 학급 ─────────────────────────

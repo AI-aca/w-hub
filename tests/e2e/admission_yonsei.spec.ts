@@ -171,6 +171,11 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await page.getByLabel("학급", { exact: true }).selectOption("");
   await view(page, "생기부");
   await expect(row(page, "가상외가")).toContainText("점");
+  // 점수 칸에는 점수만, 동점일 때 보는 성적 넷은 옆 칸(12-30 — 한 칸에 둘이고 괄호가 무엇인지 알 수 없었음)
+  const hs = await heads(page).allInnerTexts(), cell = (h: string) => row(page, "가상외가").locator("td").nth(hs.findIndex((x) => x.trim().startsWith(h)));
+  await expect(cell("생기부 점수")).toHaveText(/^\d+(\.\d)?점$/);
+  await expect(cell("동점일 때 보는 성적")).toHaveText(/^([A-E]|미정)(-([A-E]|미정)){3}$/);
+  await expect(page.getByTestId("adm-score-note")).toContainText("160점 만점");
   await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^진단 끝\d+$/, /^진단할 학생\d+$/, /^주의\d+$/, /^지원학교 미정\d+$/]);
   // 줄 끝 '생기부 원본' 칸(원본 있으면 글 링크, 없으면 '-' — 한 칸에 한 종류, 총괄 msg_c95a9ad83beb 2)
   await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학생", "생기부 원본"]));
@@ -384,7 +389,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 읽은 �
     await expect(c2.getByRole("button", { name: "진단", exact: true }), "채점 중에는 막음").toBeDisabled();
     await expect(p2.getByLabel("작업 진행")).toContainText("AI 자동 채점을 마쳤습니다", { timeout: 15_000 });
     expect(started).toEqual([`${f.id} true`]);
-    await expect(p2.getByLabel("지금 점수")).toContainText("156 점", { timeout: 10_000 });
+    await expect(p2.getByLabel("지금 점수")).toContainText("156점", { timeout: 10_000 });
     await expect(p2.getByLabel("점수 기록")).toContainText("AI 진단");
     await expect(p2.getByLabel("점수 넣기").getByLabel("영어 2학년 2학기"), "점수 넣기 칸도 새 진단 값").toHaveValue("B");
     await expect(p2.getByRole("textbox", { name: "총평", exact: true })).toHaveValue("가상 사정관 총평");
