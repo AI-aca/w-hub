@@ -78,7 +78,7 @@ test("관리 걷기(1707)", async ({ browser }) => {
   done("2. 학교 추가", "-");
 
   // 3. 강사 추가: 강사 [+ 추가] → 이름 · 소속 센터 · 과목 → [저장]
-  await press(card("staff").getByRole("button", { name: "+ 추가" }));
+  await press(card("staff").getByRole("button", { name: "+ 선생님 추가" }));
   dlg = page.getByRole("dialog", { name: "선생님 추가" });
   await type(dlg.getByLabel("이름 (40자까지)"), STAFF);
   await pick(dlg.getByLabel("소속 센터"), { label: CEN });
@@ -124,18 +124,18 @@ test("관리 걷기(1707)", async ({ browser }) => {
   await type(dlg.locator("[data-f=name]"), LOWN);
   const ws1 = dlg.locator(".perm-ws").first();
   const role = (ws: Locator, area: string, r: string) => ws.locator(".perm-row").filter({ has: page.locator(`b:text-is("${area}")`) }).getByRole("button", { name: r, exact: true });
-  await press(role(ws1, "성적·모의고사", "입력"));
+  await press(role(ws1, "모의고사", "입력"));
   await press(role(ws1, "학생", "열람"));
   await shot(page, "03_계정추가_창");
   await press(dlg.getByRole("button", { name: "저장" }));
   await toastHas(page, "저장했습니다.");
   const urow = page.locator(".content tbody tr").filter({ hasText: LOW });
   await expect(urow).toContainText("승인");
-  await expect(urow).toContainText("입력 1 · 열람 1");
+  await expect(urow).toContainText("입력 1곳 · 열람 1곳");
   await page.reload(); await idle(page);
-  await expect(urow).toContainText("입력 1 · 열람 1");
+  await expect(urow).toContainText("입력 1곳 · 열람 1곳");
   await shot(page, "04_계정목록");
-  done("5. 계정 만들기", "남음(상태 승인 · 입력 1 · 열람 1)");
+  done("5. 계정 만들기", "남음(상태 승인 · 입력 1곳 · 열람 1곳)");
 
   // 6. 권한 낮은 계정으로 들어가기(다른 브라우저): 위 띠 메뉴 · 관리 주소 · 모의고사 설정 주소 · 시험 만들기 단추
   const lc = await browser.newContext({ viewport: { width: 1707, height: 960 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
@@ -167,11 +167,11 @@ test("관리 걷기(1707)", async ({ browser }) => {
   await press(page.getByRole("button", { name: `${LOWN} 고치기` }));
   dlg = page.getByRole("dialog", { name: "계정 고치기" });
   const ws1e = dlg.locator(".perm-ws").first();
-  await press(role(ws1e, "성적·모의고사", "열람"));
+  await press(role(ws1e, "모의고사", "열람"));
   await press(role(ws1e, "학생", "없음"));
   await press(dlg.getByRole("button", { name: "저장" }));
   await toastHas(page, "바뀐 권한은 바로 적용됩니다");
-  await expect(urow).toContainText("열람 1");
+  await expect(urow).toContainText("모의고사 열람");
   await lp.goto("/#/weiz/home");
   await lp.reload(); await idle(lp);
   const menus2 = (await lp.locator(".top .menu a").allInnerTexts()).map((x) => x.trim());

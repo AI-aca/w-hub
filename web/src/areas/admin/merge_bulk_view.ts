@@ -15,7 +15,7 @@ export const GRPS: Record<MGrp, { name: string; ans: string; why: string }> = {
   one: { name: "학교를 옮긴 한 사람", ans: "한 사람", why: "학년이 같고 두 학교의 기간이 겹치지 않아 전학으로 봅니다." },
   split: { name: "학교가 다른 두 사람", ans: "두 사람", why: "한 시험에 두 학교 성적이 함께 있어 두 사람입니다. 학교별로 나눕니다." },
   same: { name: "명부 학생과 같음", ans: "같은 사람", why: "명부 학생과 이름·학교·학년이 모두 같습니다." },
-  slip: { name: "반 전체의 학년이 1 어긋남", ans: "같은 사람", why: "같은 시험·학교·학년의 여러 학생이 함께 1년씩 어긋나고 선생님도 같아, 학년을 잘못 적은 한 사람으로 권합니다." },
+  slip: { name: "반 전체의 학년이 1 다름", ans: "같은 사람", why: "같은 시험·학교·학년의 여러 학생이 함께 1년씩 어긋나고 선생님도 같아, 학년을 잘못 적은 한 사람으로 권합니다." },
 };
 const ORDER = Object.keys(GRPS) as MGrp[];
 

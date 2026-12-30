@@ -37,7 +37,7 @@ const loadOrg = async (app: App): Promise<boolean> => {
   return ok;
 };
 
-/** 선생님을 이름만으로 바로 추가(옛 사이트처럼 두 번에 — 찾기 시험 A48). 나머지 칸은 [고치기]에서. 창으로 넣는 [+ 추가]는 그대로 */
+/** 선생님을 이름만 넣고 바로 추가(옛 사이트처럼 두 번에 — 찾기 시험 A48). 나머지 칸은 [고치기]에서. 창으로 넣는 [+ 추가]는 그대로 */
 const Q = { name: "", busy: false }, L = longCells("staff-quick", { name: ["선생님 이름은", 40] });
 async function quickStaff(app: App): Promise<void> {
   const name = Q.name.trim();
@@ -52,7 +52,7 @@ async function quickStaff(app: App): Promise<void> {
 }
 const quickRow = (app: App): TemplateResult => html`<form style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px" @submit=${(e: Event) => { e.preventDefault(); if (!stillLong((e.currentTarget as HTMLElement).querySelector("input"))) void quickStaff(app); }}>
     <input aria-label="추가할 선생님 이름" placeholder="선생님 이름" data-max="40" aria-invalid=${L.bad("name")} style="flex:0 1 220px;min-width:0;margin:0" ?readonly=${Q.busy} .value=${live(Q.name)} @input=${(e: Event) => { Q.name = (e.target as HTMLInputElement).value; L.input("name", Q.name, app.redraw); }}>
-    <button class="btn" type="submit" data-act="staff-quick" ?disabled=${Q.busy}>이름만으로 바로 추가</button>
+    <button class="btn" type="submit" data-act="staff-quick" ?disabled=${Q.busy}>이름만 넣고 바로 추가</button>
     ${L.bad("name") === "true" ? html`<div style="flex:1 0 100%">${L.why("name")}</div>` : nothing}</form>`;
 
 export function orgMain(app: App): TemplateResult {
@@ -60,22 +60,22 @@ export function orgMain(app: App): TemplateResult {
   const ws = app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "";
   if (!o) return html`${head({ title: "센터·학교·선생님" })}${S.err ? html`<div class="content">${failHere(S.err, () => { S.ws = ""; S.err = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`}`;
   const cn = (id: number | null) => o.centers.find((c) => c.id === id)?.name ?? "-";
-  const use = (a: boolean) => a ? "사용" : html`<span class="chip">사용 안 함</span>`;
+  const use = (a: boolean) => a ? "지금 씀" : html`<span class="chip">안 씀</span>`;
   // 명부 셋은 표(항목 117 짜임 글 27 승인 msg_cf40a2eaba08): 줄 누르기 대신 끝 칸 [고치기]. 칸 = 이름 · 그 명부의 구분 · 사용 · 고치기
   const edit = (kind: OrgKind, r: OrgCenter | OrgSchool | OrgStaff) => html`<td><button class="btn sm" aria-label=${`${r.name} 고치기`} @click=${() => editOrg(app, kind, r)}>고치기</button></td>`;
   const card = (kind: OrgKind, heads: string[], rows: TemplateResult[], empty: string) => html`<div class="card" data-org=${kind}>
-    <div class="ch"><h3>${KO[kind]}</h3><div class="sp"></div><button class="btn sm" @click=${() => editOrg(app, kind, null)}>+ 추가</button></div>
+    <div class="ch"><h3>${KO[kind]}</h3><div class="sp"></div><button class="btn sm" @click=${() => editOrg(app, kind, null)}>${kind === "staff" ? "+ 선생님 추가" : "+ 추가"}</button></div>
     <div class="cb">${kind === "staff" ? quickRow(app) : nothing}${rows.length ? html`<div class="tbox"><table class="t" aria-label=${`${KO[kind]} 목록`}><thead><tr>${heads.map((h) => html`<th ?data-wrap=${h === "비고"}>${h}</th>`)}<th>사용</th><th>고치기</th></tr></thead>
       <tbody>${rows}</tbody></table></div>` : html`<div class="note org-empty">${empty}</div>`}</div></div>`;
   return html`${head({ title: "센터·학교·선생님", chips: html`<span class="chip">${ws} 것만 보입니다</span>` })}
   <div class="content org-grid">
-    ${card("center", ["센터", "구분"], o.centers.map((c) => html`<tr><td>${c.name}</td><td class="nw">${c.kind === "past" ? html`<span class="chip">과거 자료용</span>` : "운영"}</td><td class="nw">${use(c.active)}</td>${edit("center", c)}</tr>`),
+    ${card("center", ["센터", "구분"], o.centers.map((c) => html`<tr><td>${c.name}</td><td class="nw">${c.kind === "past" ? html`<span class="chip">과거 자료용</span>` : "지금 센터"}</td><td class="nw">${use(c.active)}</td>${edit("center", c)}</tr>`),
       "등록된 센터가 없습니다. [+ 추가]를 눌러 센터를 등록하세요.")}
     ${card("school", ["학교", "학교급", "센터"], o.schools.map((s) => html`<tr><td>${s.name}</td><td class="nw">${LEVEL_KO[s.level] ?? s.level}</td><td class="nw">${cn(s.center_id)}</td><td class="nw">${use(s.active)}</td>${edit("school", s)}</tr>`),
       "등록된 학교가 없습니다. [+ 추가]를 눌러 학교를 등록하면 학생 정보와 내신에서 고를 수 있습니다.")}
-    ${card("staff", ["선생님", "직함", "센터", "영역(과목)", "지메일", "연락처", "비고"], o.staff.map((s) => html`<tr><td>${s.name}</td><td>${s.title || "-"}</td><td>${s.center_id ? cn(s.center_id) : "-"}</td><td>${s.subjects.join("·") || "-"}</td>
+    ${card("staff", ["선생님", "직함", "센터", "과목", "이메일(구글 계정)", "연락처", "비고"], o.staff.map((s) => html`<tr><td>${s.name}</td><td>${s.title || "-"}</td><td>${s.center_id ? cn(s.center_id) : "-"}</td><td>${s.subjects.join("·") || "-"}</td>
       <td>${s.email || "-"}</td><td>${s.phone || "-"}</td><td data-wrap style="max-width:280px">${s.memo || "-"}</td><td class="nw">${use(s.active)}</td>${edit("staff", s)}</tr>`),
-      "등록된 선생님이 없습니다. [+ 추가]를 눌러 선생님을 등록하세요.")}
+      "등록된 선생님이 없습니다. [+ 선생님 추가]를 눌러 선생님을 등록하세요.")}
   </div>`;
 }
 
@@ -123,7 +123,7 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
           <option value="">(없음)</option>${o.centers.filter((c) => c.kind !== "past" || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} .selected=${live(Number(f.center_id) === c.id)}>${c.name}</option>`)}</select></label>` : nothing}
       ${kind === "staff" ? html`<label class="fld"><span>소속 센터</span><select aria-label="소속 센터" @change=${(e: Event) => { f.center_id = (e.target as HTMLSelectElement).value || null; }}>
           <option value="">(없음)</option>${o.centers.filter((c) => (c.active && c.kind !== "past") || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} .selected=${live(Number(f.center_id) === c.id)}>${c.name}</option>`)}</select></label>
-        ${inp("title", "직함 (20자까지, 예: 팀장)")}<div class="fld">${inp("email", "지메일 — 연결할 계정 이메일(선택)")}<div class="note" data-testid="no-cell-note">실전특강: 이 학기 시간표에 맡은 칸이 하나도 없으면 맡은 반 제한 없이 모든 반을 고칠 수 있습니다.</div></div>${inp("phone", "연락처 (30자까지)", "tel", "010-0000-0000")}
+        ${inp("title", "직함 (20자까지, 예: 팀장)")}<div class="fld">${inp("email", "이메일(구글 계정 · 선택)")}<div class="note" data-testid="no-cell-note">실전특강: 이 학기 시간표에 맡은 칸이 하나도 없으면 맡은 반 제한 없이 모든 반을 고칠 수 있습니다.</div></div>${inp("phone", "연락처 (30자까지)", "tel", "010-0000-0000")}
         <label class="fld"><span>과목(쉼표로 구분, 한 과목 20자·10개까지)</span><input data-f="subjects" aria-invalid=${bad("subjects").inv} style=${bad("subjects").st}
           .value=${Array.isArray(f.subjects) ? f.subjects.join(", ") : String(f.subjects ?? "")} @input=${(e: Event) => { f.subjects = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "subjects")}</label>
         <label class="fld full"><span>비고 (500자까지)</span><textarea ${grow()} data-f="memo" aria-invalid=${bad("memo").inv} style=${bad("memo").st}

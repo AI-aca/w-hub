@@ -1305,7 +1305,7 @@ export const TASKS: Task[] = [
       await click(p, p.locator(".mq-slot").getByRole("button", { name: ui("a-mrg-4"), exact: true }));
       await click(p, dlg(p).getByRole("button", { name: ui("a-mrg-4"), exact: true }));
       await expect(p.locator(".mq-slot")).toContainText("3건을 되돌렸습니다", LOAD);
-      await point(p, p.locator(".mq-seg").getByRole("button", { name: /^고른 것/ })); await rest(p, 600);
+      await point(p, p.locator(".mq-seg").getByRole("button", { name: /^이미 정한 것/ })); await rest(p, 600);
     },
   } },
   // 학생(그림 s-*): 한별(NAMES[0]) 학생 화면 · 새 학생 가람(NEW) 등록 · 모의고사 성적 입력 표의 이름 → 요약 옆 창 · 생기부 탭 진단 이력 → 큰 창

@@ -360,8 +360,8 @@ test("6 관리: 선생님에게는 없음 · 원장은 학교 · 선생님 넣�
   const op = await (await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1707, height: 897 } })).newPage();
   await open(op, "owner@test.kr", "원장");
   await press(op.locator(".top").getByRole("link", { name: "관리", exact: true }));
-  await expect(side(op, "변경 기록")).toBeVisible();
-  const SCR = ["계정·권한", "센터·학교·선생님", "메뉴 켜기·끄기", "같은 학생 확인", "변경 기록", "관리 설정"];
+  await expect(side(op, "바뀐 내역")).toBeVisible();
+  const SCR = ["계정·권한", "센터·학교·선생님", "메뉴 켜기·끄기", "같은 학생 확인", "바뀐 내역", "관리 설정"];
   for (const a of SCR) { await press(side(op, a)); await idle(op); await look(op, `관리_${a}`, true); }
   done("6a. 관리 화면 여섯", "-", SCR.join(" / "));
   // 학교 · 강사 넣기 → 새로 고침

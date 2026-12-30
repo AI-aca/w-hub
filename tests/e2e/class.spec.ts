@@ -352,7 +352,7 @@ test("관리: 선생님 소속 센터", async ({ page }) => {
   await loginAs(page, "owner@test.kr", "원장");
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "관리" }).click();
   await page.getByRole("link", { name: "센터·학교·선생님" }).click();
-  await page.locator(".card", { has: page.getByRole("heading", { name: "선생님", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
+  await page.locator(".card", { has: page.getByRole("heading", { name: "선생님", exact: true }) }).getByRole("button", { name: "+ 선생님 추가" }).click();
   await dlg(page).getByLabel("이름").fill("소속선생");
   await dlg(page).getByLabel("소속 센터").selectOption({ label: "송도" });
   await dlg(page).getByRole("button", { name: "저장" }).click();

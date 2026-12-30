@@ -99,7 +99,7 @@ export function logsMain(app: App): TemplateResult {
   const count = rows ? html`<span class="chip" data-testid="log-count">${rows.length}건${S.more ? " 보는 중" : ""}</span>` : undefined;
   const moreBtn = rows && S.more ? html`<div class="log-more"><button class="btn" data-testid="log-more" ?disabled=${S.busy} @click=${() => loadLogs(app, true)}>
     ${S.busy ? "불러오는 중…" : "이전 기록 더 보기"}</button></div>` : nothing;
-  return html`${head({ title: "변경 기록", cond: bar, chips: count })}<div class="content">
-    <div class="card log-card">${rows ? table(rows, cols, S.t, { redraw: app.redraw, narrow, empty: S.more ? "이 구간에는 맞는 기록이 없습니다. [이전 기록 더 보기]를 눌러 더 앞의 기록을 찾아보세요." : "조건에 맞는 기록이 없습니다. 검색어·종류·기간을 바꿔 보세요." }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}
+  return html`${head({ title: "바뀐 내역", cond: bar, chips: count })}<div class="content">
+    <div class="card log-card">${rows ? table(rows, cols, S.t, { redraw: app.redraw, narrow, empty: S.more ? "지금까지 불러온 기록에는 없습니다. 더 앞의 기록은 아직 찾지 않았습니다. [이전 기록 더 보기]를 누르면 이어서 찾습니다." : "조건에 맞는 기록이 없습니다. 검색어·종류·기간을 바꿔 보세요." }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}
     ${moreBtn}</div></div>`;
 }

@@ -178,7 +178,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await press(page.getByRole("button", { name: `${NEWN} 고치기` }));
   dlg = page.getByRole("dialog", { name: "계정 고치기" });
   await press(prow("학생").getByRole("button", { name: "없음", exact: true }));
-  await press(prow("수업").getByRole("button", { name: "열람", exact: true }));
+  await press(prow("실전특강 · 수업").getByRole("button", { name: "열람", exact: true }));
   await press(dlg.getByRole("button", { name: "저장" }));
   await expect(dlg, "저장이 끝나 창이 닫힘").toHaveCount(0, { timeout: 20_000 });
   await toastHas(page, "저장했습니다");
@@ -199,19 +199,19 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await np.goto("/#/weiz/class"); await idle(np);
   await press(side(page, "메뉴 켜기·끄기"));
   await idle(page);
-  const arow = page.locator(".area-card").first().locator("tbody tr").filter({ has: page.locator("td", { hasText: /^수업$/ }) });
+  const arow = page.locator(".area-card").first().locator("tbody tr").filter({ has: page.locator("td", { hasText: /^실전특강 · 수업$/ }) });
   await expect(arow).toContainText("켜짐");
   await expect(page.locator(".area-card td", { hasText: /^일정$/ })).toHaveCount(0); // 위 띠 메뉴가 없는 일정은 목록에 없음(총괄 결정 12-23)
   await shot(page, "08_영역열기닫기_목록");
   await press(arow.getByRole("button", { name: /이 메뉴 끄기$/ }));
   const ask = page.getByRole("dialog", { name: "이 메뉴를 끌까요?" });
   await expect(ask).toContainText("실전특강");
-  await expect(ask).toContainText("명은 이 영역 화면과 자료를 바로 볼 수 없습니다");
+  await expect(ask).toContainText("명은 이 화면과 자료를 바로 볼 수 없습니다");
   await expect(ask).toContainText("[이 메뉴 켜기]를 누르면 그대로 돌아옵니다");
   S.closeAsk = (await ask.innerText()).replace(/\s+/g, " ").trim();
   await shot(page, "09_영역닫기_확인창");
   await press(ask.getByRole("button", { name: "이 메뉴 끄기", exact: true }));
-  await toastHas(page, "영역을 껐습니다");
+  await toastHas(page, "메뉴를 껐습니다");
   await expect(arow).toContainText("꺼짐");
   await expect(np.locator("#toasts")).not.toContainText("권한이 바뀌어", { timeout: 20_000 }); // 앞 걸음(4)의 알림이 사라진 뒤
   await backTo(np, async () => (/#\/weiz\/home/.test(np.url()) ? 1 : 0), "닫힌 영역 화면에 있던 선생님 → 창으로 돌아오면 홈으로");
@@ -223,7 +223,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await expect(page.locator(".main .btn.pri")).toHaveCount(0);
   await press(arow.getByRole("button", { name: /이 메뉴 켜기$/ }));
   await press(page.getByRole("dialog", { name: "이 메뉴를 켤까요?" }).getByRole("button", { name: "이 메뉴 켜기", exact: true }));
-  await toastHas(page, "영역을 켰습니다");
+  await toastHas(page, "메뉴를 켰습니다");
   await expect(arow).toContainText("켜짐");
   await backTo(np, () => np.getByRole("navigation", { name: "메뉴" }).filter({ hasText: "실전특강" }).count(), "다시 열면 그 선생님 메뉴도 돌아옴(권한 그대로)");
   done("4-2. 영역 닫기 · 다시 열기(작업공간 A 수업)", "다시 열면 권한 그대로", `확인 창: ${S.closeAsk.slice(0, 200)}`);
@@ -233,7 +233,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await idle(page);
   await press(page.getByRole("button", { name: `${NEWN} 고치기` }));
   dlg = page.getByRole("dialog", { name: "계정 고치기" });
-  await press(prow("수업").getByRole("button", { name: "없음", exact: true }));
+  await press(prow("실전특강 · 수업").getByRole("button", { name: "없음", exact: true }));
   await press(dlg.getByRole("button", { name: "저장" }));
   await expect(dlg, "저장이 끝나 창이 닫힘").toHaveCount(0, { timeout: 20_000 });
   await backTo(np, () => np.getByRole("heading", { name: "아직 맡은 업무가 없습니다" }).count(), "권한을 모두 빼면 창으로 돌아올 때 '맡은 업무 없음'");
@@ -250,7 +250,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await press(dlg.getByRole("button", { name: "저장" }));
   await expect(dlg, "저장이 끝나 창이 닫힘").toHaveCount(0, { timeout: 20_000 });
   await toastHas(page, "저장했습니다");
-  await expect(card("center").locator("tbody tr").filter({ hasText: CB })).toContainText("사용 안 함");
+  await expect(card("center").locator("tbody tr").filter({ hasText: CB })).toContainText("안 씀");
   await press(card("school").getByRole("button", { name: `${SCH} 고치기` }));
   dlg = page.getByRole("dialog", { name: "학교 고치기" });
   await type(dlg.getByLabel("이름 (40자까지)"), SCH2);
@@ -259,7 +259,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await toastHas(page, "저장했습니다");
   await page.reload(); await idle(page);
   await expect(card("school").locator("tbody tr").filter({ hasText: SCH2 })).toHaveCount(1);
-  await expect(card("center").locator("tbody tr").filter({ hasText: CB })).toContainText("사용 안 함");
+  await expect(card("center").locator("tbody tr").filter({ hasText: CB })).toContainText("안 씀");
   await shot(page, "12_기준자료_센터사용안함_학교이름");
   await press(side(page, "계정·권한"));
   await idle(page);
@@ -274,7 +274,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   done("5. 기준 자료(센터 사용 안 함 · 학교 이름 고치기)", "남음(사용 안 함 · 새 학교 이름) · 계정 창 센터 고르기에서 빠짐");
 
   // 6. 변경 기록: 새 선생님 이메일로 찾기 → 승인 · 넓히기 · 빼기 세 번 + 차단 · 센터 · 학교 기록
-  await press(side(page, "변경 기록"));
+  await press(side(page, "바뀐 내역"));
   await idle(page);
   await type(page.getByLabel("검색"), NEW);
   await page.getByLabel("검색").press("Enter");
@@ -301,7 +301,7 @@ test("관리 걷기 2(1707): 승인 · 거절 · 권한 주기(센터) · 넓히
   await idle(page);
   const areaRows = page.locator(".content tbody tr").filter({ hasText: "영역 닫기" });
   await expect.poll(() => areaRows.count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
-  await expect(areaRows.first(), "닫았는지 열었는지 읽힘('기타 항목: 아니요'로 나오던 것)").toContainText("상태: 닫힘");
+  await expect(areaRows.first(), "닫았는지 열었는지 읽힘('기타 항목: 아니요'로 나오던 것)").toContainText("상태: 꺼짐");
   await expect(areaRows.first()).not.toContainText("기타 항목");
   const nLogArea = await areaRows.count();
   expect(nLogCen, "센터 사용 안 함 기록").toBeGreaterThanOrEqual(1);

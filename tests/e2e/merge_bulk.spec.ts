@@ -51,7 +51,7 @@ const side = (page: Page, t: string) => page.locator(".mq-list a").filter({ hasT
 test("갈래 표 → 체크를 풀면 새 학생 수가 바뀜 → 물음 뒤 확정 → 방금 한 것 묶음 되돌리기", async ({ page }) => {
   await open(page);
   const grp = page.getByTestId("mq-grp"), adds = page.getByTestId("mq-adds"), dlg = page.getByRole("dialog");
-  await expect(page.getByRole("tab", { name: /내신/ })).toContainText("남은 것 11건");
+  await expect(page.getByRole("tab", { name: /내신/ })).toContainText("아직 안 정한 것 11건");
   await expect(page.locator(".mq-list a")).toHaveCount(7); // 갈래 다섯 + 직접 볼 라온 둘
   await expect(grp.locator("h3")).toHaveText("다른 사람 — 같은 시험에 성적이 따로");
   await expect(grp.locator("tbody tr")).toHaveCount(4);
@@ -70,7 +70,7 @@ test("갈래 표 → 체크를 풀면 새 학생 수가 바뀜 → 물음 뒤 �
   await grp.getByRole("button", { name: "3건 정하기(새 학생 3명 생김)" }).click();
   await dlg.getByRole("button", { name: "정하기", exact: true }).click();
   await expect(slotT(page)).toContainText("방금 다른 사람 3건 정함 · 새 학생 3명");
-  await expect(page.getByRole("tab", { name: /내신/ })).toContainText("남은 것 8건");
+  await expect(page.getByRole("tab", { name: /내신/ })).toContainText("아직 안 정한 것 8건");
   expect([await students("가온"), await students("나래"), await linked()]).toEqual([2, 1, 3]);
   await expect(side(page, "같은 시험에 성적이 따로"), "체크를 푼 건은 갈래 그대로 남음").toContainText("1건");
   await expect(page.locator(".toast")).toHaveCount(0);
@@ -78,7 +78,7 @@ test("갈래 표 → 체크를 풀면 새 학생 수가 바뀜 → 물음 뒤 �
   await slotT(page).getByRole("button", { name: "되돌리기" }).click();
   await dlg.getByRole("button", { name: "되돌리기", exact: true }).click();
   await expect(slotT(page)).toContainText("3건을 되돌렸습니다.");
-  await expect(page.getByRole("tab", { name: /내신/ })).toContainText("남은 것 11건");
+  await expect(page.getByRole("tab", { name: /내신/ })).toContainText("아직 안 정한 것 11건");
   expect([await students("가온"), await students("나래"), await linked()]).toEqual([0, 0, 0]);
 });
 
@@ -92,12 +92,12 @@ test("학교별로 두 사람 · 전학 한 사람 · 명부와 같음 → 고�
     await dlg.getByRole("button", { name: "정하기", exact: true }).click();
     await expect(slotT(page)).toContainText(`${n}건 정함`);
   };
-  // 두 사람으로 나누는 건은 이름을 눌러 한 건으로도 볼 수 있고, 거기에도 둘로 나누기 단추
+  // 두 사람으로 나누는 건은 이름을 눌러 한 건으로도 볼 수 있고, 거기에도 두 학생으로 나누기 단추
   await side(page, "학교가 다른 두 사람").click();
   await expect(grp).toHaveAttribute("data-grp", "split");
   await expect(grp.locator("tbody tr")).toContainText("새 학생 2명");
   await grp.getByRole("link", { name: "차오", exact: true }).click();
-  await expect(card.locator("[data-act=split]")).toHaveText(/둘로 나누기\s*두 사람 · 학교별로/);
+  await expect(card.locator("[data-act=split]")).toHaveText(/두 학생으로 나누기\s*두 사람 · 학교별로/);
   await expect(card.locator("[data-act=split]")).toHaveClass(/pri/);
   await shot(page, "merge_bulk_4_split");
   await go("학교가 다른 두 사람", 1, "새 학생 2명이 생깁니다(지금 1명 → 3명)");
@@ -108,7 +108,7 @@ test("학교별로 두 사람 · 전학 한 사람 · 명부와 같음 → 고�
   expect(await students("하람")).toBe(1);
   await go("같은 시험에 성적이 따로", 4, "새 학생 4명");
   // 고른 것: 나눈 건의 글, 묶음 모두 되돌리기
-  await page.getByRole("button", { name: /고른 것 7건/ }).click();
+  await page.getByRole("button", { name: /이미 정한 것 7건/ }).click();
   await side(page, "차오").click();
   await expect(card).toContainText("두 사람 — 새 학생 차오 · 차오");
   sql("insert into people.student_tracks (student_id, track, school_year) select student_id, 'sci', 2028 from assess.attempts where legacy_ref = 'b1'");
@@ -123,7 +123,7 @@ test("학교별로 두 사람 · 전학 한 사람 · 명부와 같음 → 고�
   await noOverflow(page);
 });
 
-test("반 전체의 학년이 1 어긋남: 미리 고르지 않음 → 원장님이 켠 것만 확정(두 기록이 새 학생 하나)", async ({ page }) => {
+test("반 전체의 학년이 1 다름: 미리 고르지 않음 → 원장님이 켠 것만 확정(두 기록이 새 학생 하나)", async ({ page }) => {
   sql(`
     insert into assess.attempts (assessment_id, center_id, taker_name, school_id, school_name_at, grade_at, teacher_name, score, source, legacy_ref)
       select a.id, a.center_id, v.n, s.id, s.name, '중1', '가상샘', 80, 'legacy', 's' || v.n || a.school_year
@@ -135,7 +135,7 @@ test("반 전체의 학년이 1 어긋남: 미리 고르지 않음 → 원장님
   `);
   await open(page);
   const grp = page.getByTestId("mq-grp"), adds = page.getByTestId("mq-adds"), dlg = page.getByRole("dialog");
-  await side(page, "반 전체의 학년이 1 어긋남").click();
+  await side(page, "반 전체의 학년이 1 다름").click();
   await expect(grp).toHaveAttribute("data-grp", "slip");
   await expect(grp.locator("tbody tr")).toHaveCount(3); // 여섯 건이 세 줄(짝은 한 줄)
   for (const c of await grp.locator("tbody").getByRole("checkbox").all()) await expect(c).not.toBeChecked();

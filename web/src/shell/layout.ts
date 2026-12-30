@@ -18,7 +18,7 @@ import { pickMenu } from "../shared/ui/pick_menu";
 /** 위 띠 왼쪽 로고(흰 바탕, 항목 117 공용 틀): 서버가 준 그 작업공간의 top 로고 → 작업공간 A 는 저장소의 확정 로고(원 + W, 밝은 바탕용 — 홈페이지 머리와 같은 판)
  *  → 없으면 글자 표시 W. 옆의 'W-HUB' 글자는 늘 둔다(그림은 대체 글자를 비워 이름이 두 번 읽히지 않게) */
 const A_MARK = (h: number) => `${import.meta.env.BASE_URL}brand/a-mark-h${h}.png`;
-const topLogo = (ws: string) => {
+export const topLogo = (ws: string) => {
   const l = logo(ws, "top");
   if (l) return html`<img class="brand-top" src=${l.url} alt="" width=${l.w} height=${l.h}>`;
   return ws === "weiz" ? html`<img class="brand-top" src=${A_MARK(40)} srcset=${`${A_MARK(40)} 1x, ${A_MARK(80)} 2x, ${A_MARK(120)} 3x`} alt="" width="42" height="40">` : html`<i>W</i>`;

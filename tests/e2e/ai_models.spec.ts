@@ -31,7 +31,7 @@ async function open(page: Page, w: number) {
   return card;
 }
 const KEY = "gemini_models_essay_help";
-const HELP = "입시 · 함께 자소서 도움받기 모델 차례";
+const HELP = "입시 · 함께 자소서 AI 의견 받기 모델 차례";
 
 test("AI 기능별 모델: 나란히 보기 · 저장 · 목록에 없는 이름은 묻기 · 이전 사이트 값 채우기 · 비우기", async ({ page }) => {
   test.setTimeout(180_000);
@@ -89,7 +89,7 @@ test("AI 기능별 모델: 나란히 보기 · 저장 · 목록에 없는 이름
 
   // 비우면 공통 모델 · 온도 빼기
   await box.fill("");
-  await card.getByRole("checkbox", { name: "입시 · 함께 자소서 도움받기 온도 보내지 않기" }).check();
+  await card.getByRole("checkbox", { name: "입시 · 함께 자소서 AI 의견 받기 온도 보내지 않기" }).check();
   await card.getByRole("button", { name: "저장", exact: true }).click();
   await expect.poll(() => val(KEY)).toMatch(/"no_temp":true/);
   expect(await val(KEY)).toMatch(/"models":\[\]/);
