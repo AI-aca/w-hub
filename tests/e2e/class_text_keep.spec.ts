@@ -6,6 +6,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { logoutAsks } from "./leave_kit";
 import { lastToast, secondWindow } from "./save_walk_kit";
 import { seedTermMock } from "./term_mock_seed";
 import { seedReport } from "./report_seed";
@@ -60,6 +61,7 @@ test("(1) 안내 문구 틀: 없는 자리를 쓰면 보내지 않고 알림 · 
   await expect(savest(page)).toHaveText("저장 안 됨");
   expect(f.n, "보내지 않음").toBe(0);
   await shot(page, "1_없는_자리");
+  await logoutAsks(page, () => expect(box, "로그아웃을 멈추면 쓴 글 그대로").toHaveValue(bad), "stay");
   // 다른 화면에 다녀와도 남음
   await page.evaluate((h) => { location.hash = h; }, `/weiz/class/${S.term}/summary`);
   await expect(box).toHaveCount(0);

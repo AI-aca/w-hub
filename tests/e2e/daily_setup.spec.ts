@@ -8,6 +8,8 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
 import { expectBad, resetDb } from "./fixtures";
+import { logoutAsks, pressLogout } from "./leave_kit";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -513,4 +515,23 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   expect([M1.prev.special, M1.cur.special, M1.cur.regular]).toEqual([M0.prev.special + 2, M0.cur.special + 2, M0.cur.regular]);
   await expect(call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "quit", course: "special", student_name: "가상학생51", amount: 0 } }, S.ed)).rejects.toThrow(serverWhy); // 서버 글(끝에 권한 한마디) — 화면 글(why)과 다름
   expect(await mar()).toEqual(M1);
+});
+
+test("저장을 보내는 도중 로그아웃하면 물음 → 머무르면 저장이 끝나고, 그 뒤에는 묻지 않고 로그아웃", async ({ page, request }) => {
+  await openAs(page, "ds-ad@test.kr", SET);
+  const fee = page.getByLabel("진단비 기본 금액");
+  await expect(fee).not.toHaveValue("");
+  let go = () => {}, sent = 0; const gate = new Promise<void>((ok) => { go = ok; });
+  await page.route(API, async (r) => {
+    if (!(r.request().postData() ?? "").includes('"action":"dailySettingsSave"')) return r.fallback();
+    sent++; await gate; return r.fallback();
+  });
+  await fee.fill("31,000"); await fee.press("Tab");
+  await expect.poll(() => sent).toBe(1);
+  await logoutAsks(page, () => expect(fee).toHaveValue("31,000"), "stay");
+  go();
+  await saved(page);
+  expect((await settings(request)).settings.diag_fee).toBe(31000);
+  await pressLogout(page);
+  await expect(page.getByRole("button", { name: "Google 계정으로 로그인" })).toBeVisible();
 });

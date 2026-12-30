@@ -34,6 +34,22 @@ export async function asksBeforeLeave(page: Page, o: { msg: string; away: string
   expect(await reloadAsks(page)).toEqual(["beforeunload"]);
   await o.kept();
 }
+/** 창 닫기 경고만 거는 화면의 로그아웃: 물음 → [머무르기]면 쓴 글 그대로 → [버리고 로그아웃]이면 로그인 화면(브라우저 물음이 또 뜨지 않음) */
+export async function logoutAsks(page: Page, kept: () => Promise<void>, then: "out" | "stay" = "out"): Promise<void> {
+  const d = page.getByRole("dialog", { name: "로그아웃할까요?" });
+  await pressLogout(page);
+  await expect(d).toContainText("저장하지 않은 내용이 있거나 저장하는 중입니다.");
+  await d.getByRole("button", { name: "머무르기" }).click();
+  await expect(d).toHaveCount(0);
+  await kept();
+  if (then === "stay") return;
+  const again: string[] = [];
+  page.on("dialog", (x) => { again.push(x.type()); void x.accept(); });
+  await pressLogout(page);
+  await d.getByRole("button", { name: "버리고 로그아웃" }).click();
+  await expect(page.getByRole("button", { name: "Google 계정으로 로그인" })).toBeVisible();
+  expect(again, "브라우저 물음은 뜨지 않음").toEqual([]);
+}
 /** 저장한 뒤: 묻지 않고 옮겨진다 */
 export async function leavesQuietly(page: Page, away: string): Promise<void> {
   expect(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), "새로 고침 앞 물음 없음").toBe(true);
