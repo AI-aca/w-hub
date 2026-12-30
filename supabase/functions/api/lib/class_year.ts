@@ -16,7 +16,7 @@ export async function courseYear(tx: Tx, courseId: number): Promise<number | nul
 }
 
 /** 그 학년도의 모의고사 전부 + 이 학기 평가에 넣은 시험(다른 학년도여도 빠지지 않게). rounds = 이 학기 회차(no · 시험 날 · 점수 유무는 그 값 그대로).
- *  on = 평가 · 리포트에 넣기 체크(손대지 않은 시험은 모의고사 설정의 '모의 종합 반영' 값 — 보기 class.term_rounds 와 같은 규칙, 0056) · total_off = 반영을 끈 시험에만 · ver = 그 줄의 판 번호(없으면 0) · no = 이 학기 평가의 회차 번호(이 학기 평가에 들어가지 않는 시험은 null — 뺐거나 이 학기가 끝난 뒤에 봄 · 날짜 없음) · takers = 명부 학생 응시 수 · has = 점수가 하나라도 있음(학기 회차와 같은 규칙) */
+ *  on = 평가 · 리포트에 넣기 체크(손대지 않은 시험은 모의고사 설정의 '모의 종합 반영' 값 — 보기 class.term_rounds 와 같은 규칙, 0055) · total_off = 반영을 끈 시험에만 · ver = 그 줄의 판 번호(없으면 0) · no = 이 학기 평가의 회차 번호(이 학기 평가에 들어가지 않는 시험은 null — 뺐거나 이 학기가 끝난 뒤에 봄 · 날짜 없음) · takers = 명부 학생 응시 수 · has = 점수가 하나라도 있음(학기 회차와 같은 규칙) */
 export async function yearMocks(tx: Tx, ws: string, t: { course_id: number }, year: number | null, rounds: { no: number; assessment_id: number; on_date: string | null; has: boolean }[]) {
   const inTerm = new Map(rounds.map((x) => [x.assessment_id, x]));
   const rows = await tx`select a.id::int as id, a.school_year::int as school_year, a.round::int as round, a.title, a.date::text as date, coalesce(cm.included, a.in_mock_total) as included, a.in_mock_total as in_total, coalesce(cm.ver, 0)::int as ver, coalesce(cm.rank_basis, 'course') as rank_basis, cm.on_date::text as own_date,

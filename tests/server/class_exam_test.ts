@@ -357,7 +357,7 @@ Deno.test({ name: "학년도 자동 목록(원장님 12-29): 과정의 학년도
   const e1 = JSON.stringify(ok200(await W("viewer", "evalClass", { term_id: t1, class_id: cls })));
   const m4 = await mk(54, "2030-10-05", true);
   eq([(await at(t2)).rounds, JSON.stringify(ok200(await W("viewer", "evalClass", { term_id: t1, class_id: cls }))) === e1], [[[51, m1], [52, m2], [54, m4]], true]);
-  // 0056: 모의 종합 반영을 끈 시험은 저절로 들어가지 않음 · 체크하면 들어감 · 체크가 반영 값보다 먼저 · 반영을 켜면 저절로 들어감
+  // 0055: 모의 종합 반영을 끈 시험은 저절로 들어가지 않음 · 체크하면 들어감 · 체크가 반영 값보다 먼저 · 반영을 켜면 저절로 들어감
   const before5 = await at(t2), m5 = await mk(55, "2030-10-12", true), onOff = async (v: boolean, id = m5) => { await sql`update assess.assessments set in_mock_total = ${v} where id = ${id}`; };
   await onOff(false);
   const five = async (term_id: number) => { const x = await at(term_id), r = x.raw.find((y) => y.assessment_id === m5)!; return [r.on, r.total_off ?? false, r.no, r.ver, x.rounds.some(([, id]) => id === m5)]; };
