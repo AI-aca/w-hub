@@ -9,6 +9,7 @@
 // 이 파일은 글·주소만 둔다(화면 코드를 가져오지 않음 — 시험 쪽도 그대로 읽는다).
 import { href, type Route } from "../../shared/core/route";
 import { ADM_MENUS } from "./content_adm";
+import { classMake, classMove } from "./content_class";
 import { DIAG_MENUS } from "./content_diag";
 
 export type Need = { area: string; role: "viewer" | "editor" | "admin" };
@@ -151,7 +152,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
     { id: "c-input", title: "주간 기록 넣기", need: { area: WEEKLY, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [주간 기록]을 누릅니다. 처음에는 이번 주가 열립니다(선생님으로 이어진 계정은 맡은 반·과목). 이 학기 시간표에 맡은 칸이 하나도 없으면 맡은 반 제한 없이 모든 반을 고칠 수 있습니다.", clip: "c-input-1", go: cls("week") },
-      { text: "조건 줄의 [주] 칸으로 주를, [반] 칸으로 반을 고릅니다. [과목] 칸에는 그 반의 과목과 담당 선생님이 나옵니다.", clip: "c-input-2", go: cls("week") },
+      { text: "조건 줄의 [주] 칸으로 주를, [반] 칸으로 반을 고릅니다. [과목] 칸에는 그 반의 과목과 담당 선생님이 나옵니다. 한 주에 그 과목 수업이 둘 이상이면 '회차' 칸이 하나 더 나옵니다.", clip: "c-input-2", go: cls("week") },
       { text: "출결·과제는 고르고, 횟수 칸은 쓰고 Enter 로 아래 칸에 갑니다. 칸을 바꾸면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨').", clip: "c-input-3", go: cls("week") },
       { text: "엑셀 표는 머리의 [엑셀에서 붙여넣기]로 한 번에 넣습니다.", clip: "c-input-4", go: cls("week") },
     ] },
@@ -175,10 +176,11 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [학생·반편성]을 누르면 이 과정의 수강생과 반·반편성 점수가 나옵니다.", clip: "c-ros-1", go: cls("roster") },
       { text: "[+ 학생 넣기]를 누르고 [학생 검색] 칸에 이름을 써서 [검색]을 누릅니다.", clip: "c-ros-2", go: cls("roster") },
       { text: "넣을 학생을 골라 [넣기]를 누릅니다.", clip: "c-ros-3", go: cls("roster") },
-      { text: "그 학생 줄의 반 칸에서 반을 고르면 바로 저장됩니다. 그만둔 학생은 줄 끝 '그만둠'을 누릅니다.", clip: "c-ros-4", go: cls("roster") },
+      { text: "아직 반이 없는 학생은 줄의 반 칸에서 반을 고르면 바로 저장됩니다. 이미 반이 있는 학생은 옮긴 날과 까닭을 묻는 창이 열립니다('반 옮기기 · 휴회 · 복귀' 안내). 그만둔 학생은 줄 끝 '그만둠'을 누릅니다.", clip: "c-ros-4", go: cls("roster") },
     ] },
+    ...classMove(cls),
     { id: "c-status", title: "입력이 빠진 곳 찾기", need: { area: WEEKLY, role: "viewer" }, steps: [
-      { text: "[주간 기록]에서 조건 줄 맨 앞의 [안 쓴 곳 보기]를 누르면 주차 × 반·과목 표에 '넣은 학생 / 그 주 학생' 수가 나옵니다. 이번 주 줄은 색으로 표시됩니다.", clip: "c-stat-1", go: cls("week") },
+      { text: "[주간 기록]에서 조건 줄 맨 앞의 [안 쓴 곳 보기]를 누르면 주차 × 반·과목 표에 '넣은 학생 / 그 주 학생' 수가 나옵니다. 이번 주 줄은 색으로 표시됩니다. 선생님으로 이어진 계정은 '누구 수업' 칸에서 내 수업만 볼 수 있습니다.", clip: "c-stat-1", go: cls("week") },
       { text: "수를 누르면 그 주 · 그 반 · 그 과목의 [한 주씩 쓰기] 표로 갑니다.", clip: "c-stat-2", go: cls("week") },
       { text: "[한 항목씩 쓰기]를 누르면 한 항목(예: 출결)을 학생 × 주차 표로 학기 전체에 걸쳐 봅니다.", clip: "c-stat-3", go: cls("week") },
     ] },
@@ -192,14 +194,15 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [학생 리포트]를 누르면 만든 리포트 목록이 나옵니다. 볼 리포트를 누르고 반을 고릅니다. 새로 만들 때는 [리포트 만들기]로 기간과 모의고사, 누구 것을 만들지 고릅니다(관리 권한).", clip: "c-rep-1", go: cls("report") },
       { text: "그 학생 줄의 [리포트 보기]를 누르면 리포트가 큰 창으로 열립니다. [다음 학생 ▶]으로 다음 학생을 봅니다.", clip: "c-rep-2", go: cls("report") },
       { text: "창 머리의 [인쇄]·[PDF로 저장]으로 인쇄하거나 파일로 받습니다. ✕·Esc 로 닫으면 목록으로 돌아옵니다.", clip: "c-rep-3", go: cls("report") },
-      { text: "총평은 줄의 [총평·계획 쓰기]로 옆 창을 열어 씁니다. 칸을 떠나면 바로 저장됩니다(입력 권한).", clip: "c-rep-4", go: cls("report") },
-      { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄], 반 전체는 [반 전체 인쇄]를 누릅니다.", clip: "c-rep-5", go: cls("report") },
+      { text: "총평과 실행 계획 3줄은 줄의 [총평·계획 쓰기]로 옆 창을 열어 씁니다. 칸을 떠나면 바로 저장됩니다(입력 권한).", clip: "c-rep-4", go: cls("report") },
+      { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄], 반 전체는 [반 전체 인쇄]를 누릅니다. 반이 둘 이상인 리포트는 '리포트 전체 인쇄'로 모든 반을 한 번에 인쇄합니다.", clip: "c-rep-5", go: cls("report") },
     ] },
+    ...classMake(cls),
     { id: "c-focus", title: "관리 대상 보기(하위 학생 · 경보)", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [평가]를 누르고 조건 줄 맨 앞의 [관리 대상]을 누르면 반별 종합점수 하위 학생과 경보가 한 표에 나옵니다.", clip: "c-foc-1", go: cls("care") },
       { text: "조치를 했으면 그 줄의 [조치 기록 쓰기]를 누릅니다(입력 권한).", clip: "c-foc-2", go: cls("care") },
       { text: "창에서 [내용]을 쓰고 [저장]을 누르면 '최근 기록' 칸에 나옵니다.", clip: "c-foc-3", go: cls("care") },
-      { text: "경보는 점수를 저장할 때마다 회차별로 계산됩니다. 조건 줄의 [모아 보기] 칸에서 반별·선생님별을, [상태] 칸에서 처리할 것·조치함을 고릅니다.", clip: "c-foc-4", go: cls("care") },
+      { text: "경보는 점수를 저장할 때마다 회차별로 계산됩니다. 조건 줄의 [모아 보기] 칸에서 반별·선생님별을, [상태] 칸에서 처리할 것·조치함·전체를 고릅니다. '볼 때' 칸에서는 어느 때까지의 기록으로 볼지 고릅니다.", clip: "c-foc-4", go: cls("care") },
     ] },
     { id: "c-set", title: "과정·반과 평가 기준 정하기", need: { area: CLASS, role: "admin" }, steps: [
       { text: "왼쪽 목록 맨 아래 [실전특강 설정]을 누르면 [과정·반]이 열립니다.", clip: "c-set-1", go: cls("setup") },

@@ -441,7 +441,7 @@ test("실전특강 '이 메뉴 사용법': 하려는 일(과정·학기 고르�
   for (const t of cls) {
     await titles(page).filter({ hasText: t.title }).click();
     await expect(guide(page).locator(".gd-step")).toHaveCount(t.steps.length);
-    await expect(guide(page).locator(".gd-step video")).toHaveCount(t.steps.length);
+    await expect(guide(page).locator(".gd-step video"), t.title).toHaveCount(t.steps.filter((x) => x.clip).length); // 아직 글만 있는 일(content_class.ts)은 0
   }
   await snap(page, "g07_사용안내_실전특강");
   // [그 화면으로 가기]: 보고 있던 학기 그대로 평가(반 명단)로
