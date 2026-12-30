@@ -935,7 +935,7 @@ button.chip{min-height:24px}
 .kindbar .seg{flex:none;max-width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin} /* 칸이 많아도(학년도 열 개) 넓은 화면에서 카드 밖으로 나가지 않고 옆으로 밀림 */
 .kindbar .seg button:focus-visible{outline-offset:-2px} /* 옆으로 미는 줄이라 커서 테두리가 잘리지 않게 안쪽으로 */
 .kindbar .seg button{flex:none;padding:var(--sp-dense) var(--sp-3)}
-@media (min-width:768px) and (max-width:1399px){:root{--pass-w:78px;--pass-w1:78px;--pass-of:84px} select.sel.pass{padding-left:var(--sp-1);padding-right:calc(var(--sp-4) + var(--sp-1));background-position:right 8px center}} /* 합격·링크의 1차 · 2차 · 최종 칸(scilist.ts PASS_W): 노트북 폭에서 다른 구분의 최종 칸까지 카드 안에 들어오게 · 다른 구분의 최종은 머리('영재학교 최종')보다 넓게 · 고르기 칸은 '발표 전'이 잘리지 않게 양옆을 줄임 */
+@media (min-width:768px) and (max-width:1399px){:root{--pass-w:78px;--pass-w1:78px;--pass-of:84px} select.sel.pass:not([multiple]):not([size]){padding-left:var(--sp-1);padding-right:calc(var(--sp-4) + var(--sp-1));background-position:right 8px center}} /* 합격·링크의 1차 · 2차 · 최종 칸(scilist.ts PASS_W): 노트북 폭에서 다른 구분의 최종 칸까지 카드 안에 들어오게 · 다른 구분의 최종은 머리('영재학교 최종')보다 넓게 · 고르기 칸은 '발표 전'이 잘리지 않게 양옆을 줄임(frame.css 의 공용 고르기 규칙보다 앞서게 :not 을 붙임) */
 .star{min-width:24px;min-height:24px}
 table.g.st .stc{min-height:24px}
 .note small{font-size:var(--fs-xs)}

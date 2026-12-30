@@ -670,7 +670,7 @@ test("모의면접 일정 칸 저장 중 서버 오류(500)·연결 끊김: 오�
   const pick = `가상외다 · ${SCH2}`;
   const saved = async () => (await db`select count(*)::int as n from admission.mock_interview_slots where student_id = ${S.F3}`)[0].n;
   const st = page.locator(".head .savest");
-  const rounds = page.locator(".content td .chip", { hasText: "차" });
+  const rounds = page.locator(".content td .chip", { hasText: "번째" });
   await expect(rounds, "앞 시험에서 넣은 칸 하나").toHaveCount(1);
   // ① 서버 오류(500, 본문 없음)
   await failOnly(page, "admMockSlotSave", "500");
