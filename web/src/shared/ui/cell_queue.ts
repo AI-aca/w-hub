@@ -66,7 +66,7 @@ export interface CellQueue<Q extends Held> {
  *  busy = 보관 말고도 창 닫기 경고가 필요한지(보내는 중). cleared = 보관을 비운 뒤. */
 export function cellQueue<Q extends Held>(o: {
   what: string; put: (q: Q) => Promise<unknown>; dropped: (q: Q, e?: unknown) => void; skipped?: (q: Q) => void;
-  failed?: (q: Q, e: unknown) => Promise<void> | void; quiet?: (e: unknown) => boolean; busy?: () => boolean;
+  failed?: (q: Q, e: unknown) => Promise<void> | void; quiet?: (e: unknown, q: Q) => boolean; busy?: () => boolean;
   /** 화면 안의 안내 줄이 보관한 수를 늘 보이는 화면(일일보고) — 같은 말을 알림으로 겹치지 않는다 */
   line?: boolean;
   /** 보관을 비운 뒤(남은 칸이 있었을 때) — 저장 상태 글자 지우기 등 */
@@ -77,11 +77,22 @@ export function cellQueue<Q extends Held>(o: {
   const stuckSaid = new Map<string, string>(); // 서버 오류로 멈춘 칸 → 그때 알린 글(그 칸이 끝나면 접는다)
   const unsay = (key: string) => { const t = stuckSaid.get(key); stuckSaid.delete(key); if (t) bandSaid(t); heldDone(); };
   const latest = new Map<string, Q>(); // 칸마다 가장 새로 넣은 값(보내는 중·기다리는 중 포함)
-  const lines = new Map<string, Promise<unknown>>(); // 칸마다 저장 줄
+  const lines = new Map<string, Promise<Sent>>(); // 칸마다 저장 줄
+  const flying = new Set<Q>(); // 서버로 보내 답을 기다리는 값
   let gate: Promise<void> | null = null; // 여러 칸 저장이 도는 중(hold)
   const late = new Set<Q>(); // 그동안 친 칸
   let stop: null | (() => void) = null, last: Sent | null = null;
   addEventListener("beforeunload", (e) => { if (!leavingPage() && (m.size || latest.size || o.busy?.())) { e.preventDefault(); e.returnValue = ""; } });
+  /** 답이 아직 안 온 칸이 있는가(보내는 중 · 그 뒤에 줄 선 값). 비운 뒤에는 없음 */
+  const going = (): boolean => [...latest.keys()].some((k) => lines.has(k));
+  /** 보내는 중인 칸이 모두 끝날 때까지. 서버가 거절해 버린 칸이 있으면 false(까닭은 이미 알림) — 못 보내 보관한 칸은 옮기기 전 물음(dirty)이 맡는다 */
+  const settle = async (): Promise<boolean> => {
+    let ok = true;
+    while (going()) if ((await Promise.all(lines.values())).includes("fail")) ok = false;
+    return ok;
+  };
+  /** 아직 한 번도 보내지 않은 값(같은 칸의 앞 저장을 기다리는 중) */
+  const waiting = (): number => [...latest.values()].filter((q) => !m.has(q.key) && !flying.has(q)).length;
   const empty = (): number => {
     stop?.(); stop = null;
     latest.clear();
@@ -95,12 +106,14 @@ export function cellQueue<Q extends Held>(o: {
     return n;
   };
   // 작업공간을 바꾸거나 로그아웃하면 못 보낸 칸이 사라지므로 옮기기 전에 묻는다(틀120 — 전에는 묻지 않고 버린 뒤 알리기만 했다). 다른 시험 · 화면으로 옮기는 것은 제 시험으로 마저 보내므로 묻지 않는다
-  guardLeave({ dirty: () => m.size > 0, leaves: (old, now) => leavesWs(old, now, [...m.values()].map((q) => q.ws)), discard: () => void empty(), msg: () => {
+  //   아직 보내지 않은 값이 있으면 묻지 않고 다 보낼 때까지 기다린다(leave_wait.ts). 이미 보낸 값만 있으면 기다리지 않고 옮긴다 — 끊겨도 보관했다가 돌아오면 다시 보낸다(ask_before_move.spec). 같은 칸을 두 번 고친 직후 옮기면, 앞 값의 답을 기다리던 둘째 값이 작업공간이 바뀐 뒤에 차례가 와 말없이 사라졌다
+  guardLeave({ dirty: () => m.size > 0, saving: () => (waiting() ? settle() : null), leaves: (old, now) => leavesWs(old, now, [...m.values(), ...latest.values()].map((q) => q.ws)), discard: () => clear("화면을 옮겨", true), msg: () => {
     const l = [...m.values()].map((q) => `${q.label} ${q.raw || "빈칸"}`);
-    return `보내지 못한 ${o.what} 칸이 ${l.length}개 있습니다: ${l.slice(0, 5).join(" · ")}${l.length > 5 ? ` 외 ${l.length - 5}개` : ""}. 옮기면 쓴 값이 없어집니다.`;
+    return !l.length ? "" : `보내지 못한 ${o.what} 칸이 ${l.length}개 있습니다: ${l.slice(0, 5).join(" · ")}${l.length > 5 ? ` 외 ${l.length - 5}개` : ""}. 옮기면 쓴 값이 없어집니다.`;
   } });
-  const clear = (why: string) => {
-    const n = empty();
+  /** asked = 못 보낸 칸은 이미 묻고 버리는 것이라 다시 알리지 않는다(아직 보내지 않은 값만 알림) */
+  const clear = (why: string, asked = false) => {
+    const w = waiting(), n = w + (asked ? (empty(), 0) : empty());
     if (n) toast(`${why} 보내지 못한 ${o.what} 칸 ${n}개를 버렸습니다(저장되지 않음).`, "bad");
   };
   token.onChange(() => clear("로그인이 바뀌어"));
@@ -112,7 +125,8 @@ export function cellQueue<Q extends Held>(o: {
     try {
       // 칸 저장은 누른 칸에 묶지 않고, 보관할 실패에는 공용 실패 띠를 겹치지 않는다(net.ts heldSave): 고르기 칸 · 체크 칸을 바꾼 저장이 그 칸에 묶여, 저장 뒤 다시 읽기(표 · 옆 경보)가 끝날 때까지 그 칸만 옅게 보이던 것
       //   (주간 기록 출결: 방금 고른 줄의 '출석'만 흐림 — 뜻 없는 표시). 띠 · 8초 안내 · 끝 알림은 그대로(quietly 로 하면 오래 걸린 저장 안내까지 사라짐 — net_state N1)
-      const v = await heldSave(() => o.put(q));
+      flying.add(q);
+      const v = await heldSave(() => o.put(q)).finally(() => flying.delete(q));
       const newer = latest.get(q.key);
       if (newer && newer !== q && v !== undefined) newer.before = v; // 내가 방금 저장한 값이 다음 값의 '고치기 전 값'
       done(q);
@@ -130,7 +144,7 @@ export function cellQueue<Q extends Held>(o: {
         return (last = "stuck");
       }
       done(q); o.dropped(q, e);
-      if (!o.quiet?.(e)) toast(errMsg(e), "bad");
+      if (!o.quiet?.(e, q)) toast(errMsg(e), "bad");
       last = "fail";
       await o.failed?.(q, e);
       return "fail";

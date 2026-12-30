@@ -1,5 +1,6 @@
 // 실전특강 › 학생 리포트 › [리포트 만들기](원장님 12-29 "어디부터 어디까지의 기록으로 나갈지와 모의고사 반영될 내용을 선택" · "학생별, 반별, 전체를 만들수 있게"): 학기를 넘는 범위 · 한 학기 · 반 · 학생 ·
 //   같은 이름과 범위면 묻기 · 범위 고치기 · 삭제(고친 총평이 있으면 학생 수를 물음) · 보기 권한에는 단추 없음. 값은 서버 시험 report_set_test.ts 가 손셈과 견준다. 자료는 모두 가상.
+import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
@@ -44,6 +45,8 @@ test("준비: 학기 둘(1차 세 주 · 2차 두 주) · 반 둘 · 학생 넷 
   for (const [i, [t, date]] of [["t1", "2026-03-07"], ["t1", "2026-03-14"], ["t1", "2026-03-21"], ["t2", "2026-04-11"]].entries()) await seedTermMock((a, b) => call(request, a, b), { term_id: S[t], school_year: 2098, round: i + 1, date, mathMax: 40, sciMax: 30,
     rows: (S.stu as string[]).map((student_id, j) => ({ student_id, m: 36 - 4 * j + i, s: 26 - 3 * j })), cutoffs: [{ name: "경기", math: 80, sci: 60 }] });
   await call(request, "hopeSave", { term_id: S.t2, student_id: S.stu[0], field: "hope1", value: "경기과학고", from: "" });
+  await token(request, "writer@test.kr", "가상입력샘");
+  await call(request, "userSave", { email: "writer@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "class", role: "viewer" }, { workspace_id: "weiz", area: "scores_weekly", role: "editor" }] });
   await token(request, "seer@test.kr", "보는샘");
   await call(request, "userSave", { email: "seer@test.kr", status: "approved", memberships: ["class", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "viewer" })) });
 });
@@ -137,17 +140,96 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await expect(list(c2).locator("tbody tr")).toHaveCount(2, LOAD);
   for (const name of [/리포트 만들기/, /범위 고치기/, /삭제/]) await expect(c2.locator("main, .head").getByRole("button", { name })).toHaveCount(0);
   await c2.context().close();
+  // 입력 권한이면 만들기 · 고치기 · 삭제가 모두 보임(원장님 12-30)
+  const c3 = await (await browser.newContext()).newPage();
+  await open(c3, `${S.t2}/report`, "writer@test.kr");
+  await expect(list(c3).locator("tbody tr")).toHaveCount(2, LOAD);
+  await expect(c3.getByRole("button", { name: "리포트 만들기" })).toBeEnabled();
+  for (const name of [/범위 고치기/, /삭제/]) await expect(c3.locator("main").getByRole("button", { name })).toHaveCount(2);
+  await c3.context().close();
   await page.getByRole("button", { name: "봄 리포트 삭제" }).click();
   const q = page.getByRole("dialog", { name: "리포트를 삭제할까요?" });
-  await expect(q).toContainText("학생 1명의 글도 함께 삭제되고 되돌릴 수 없습니다");
+  await expect(q).toContainText(/학생 1명의 글\((총평 \d+건)?( · )?(실행 계획 \d+건)?\)도 함께 삭제됩니다\. 되살리는 단추는 없고, 글은 \[바뀐 내역\]에서 다시 읽을 수 있습니다/);
+  await shot(page, "8_삭제를_묻는_창");
   await q.getByRole("button", { name: "취소" }).click();
   await expect(list(page).locator("tbody tr")).toHaveCount(2);
   await page.getByRole("button", { name: "봄 리포트 삭제" }).click();
   await q.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(list(page).locator("tbody tr")).toHaveCount(1, LOAD);
   expect((await sets(request)).map((s) => s.name)).toEqual(["1차 리포트"]);
+  // 삭제된 글은 바뀐 내역에서 다시 읽힘
+  await page.getByRole("button", { name: "바뀐 내역", exact: true }).click();
+  const gone = page.getByRole("table", { name: "바뀐 내역" }).locator("tbody tr").first();
+  await expect(gone).toContainText("봄 리포트", LOAD);
+  await expect(gone).toContainText("쓴 사람");
+  await shot(page, "9_삭제된_글_바뀐내역");
+  await page.keyboard.press("Escape");
   await page.goto(`/#/weiz/class/${S.t2}/report/${S.a}/1`);
   await expect(page.getByTestId("rp-gone"), "삭제한 리포트의 주소").toBeVisible(LOAD);
+});
+
+test("환산 만점이 200 이 아닌 시험: 리포트 만들기 · 리포트 목록에는 알림, 종이에는 그 회의 만점만", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  const [s] = await sets(request), aid = ((await call(request, "reportSets", { term_id: S.t2 })).mocks as J[]).find((m) => m.id === s.mock_ids[0])!.id as number;
+  const ratio = async (sci: string) => {
+    const g = await call(request, "mockGet", { id: aid });
+    await call(request, "mockConfigSave", { id: aid, ver: g.exam.ver, revs: g.exam.revs, school_year: g.exam.school_year, round: g.exam.round, title: g.exam.title, date: g.exam.date, conv: { math: g.exam.conv.math, sci }, memo: "", areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: g.items, cutoffs: g.cutoffs });
+    return g.exam.conv.sci as string;
+  };
+  const was = await ratio("1"), m = ((await call(request, "reportSets", { term_id: S.t2 })).mocks as J[]).find((x) => x.id === aid)!;
+  expect(m.full, "수학 120 + 과학 만점 × 1").not.toBe(200);
+  await open(page, `${s.term_id}/report/${S.a}/${s.no}`);
+  await expect(page.getByTestId("full-odd").first()).toContainText(`${m.full}점`, LOAD);
+  await page.goto(`/#/weiz/class/${s.term_id}/report/${S.a}/${s.no}?o=${S.stu[0]}`);
+  const paper = page.locator(".rp-sheet").first();
+  await expect(paper).toContainText(`/${m.full}`, LOAD);
+  await expect(paper.getByTestId("full-odd"), "종이에는 알림 글이 없음").toHaveCount(0);
+  await expect(paper).not.toContainText("환산 비율을 고치");
+  await shot(page, "8_종이_환산_만점");
+  await page.goto(`/#/weiz/class/${S.t2}/report`);
+  await page.getByRole("button", { name: /리포트 만들기/ }).first().click(LOAD);
+  const d = dlg(page), box = d.getByLabel(`${m.round}회 넣기`);
+  await expect(d).toContainText(`환산 만점 ${m.full}점`);
+  await box.uncheck(); await expect(d.getByTestId("full-odd"), "고르지 않으면 알림 없음").toHaveCount(0);
+  await box.check(); await expect(d.getByTestId("full-odd")).toContainText(`${m.round}회 ${m.full}점`);
+  await shot(page, "7_만들기_환산_만점_알림");
+  await ratio(was);
+});
+
+test("환산 비율이 잘못된 시험이 든 리포트: 인쇄 · PDF 저장 전에 한 번 알림 → 취소하면 인쇄하지 않고, 그대로 인쇄하면 인쇄됨 · 비율이 맞으면 묻지 않음", async ({ page, request }) => {
+  test.setTimeout(300_000);
+  const [s] = await sets(request), id = Number(s.mock_ids[0]);
+  const conv = (v: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update assess.assessments set config = jsonb_set(config, '{conv,math}', '"${v}"') where id = ${id}`], { stdio: "inherit" });
+  const was = (await call(request, "mockGet", { id })).exam.conv.math as string, paper = page.locator("#paper-print"), q = page.getByRole("dialog", { name: "그대로 인쇄할까요?" });
+  const at = `${s.term_id}/report/${S.a}/${s.no}`, noPrint = () => page.evaluate(() => { window.print = () => {}; }), done = async () => { await page.evaluate(() => dispatchEvent(new Event("afterprint"))); await expect(paper).toHaveCount(0); };
+  conv("1/0"); // 예전에 잘못 저장된 값(지금은 서버가 받지 않음)
+  try {
+    await open(page, at); await noPrint();
+    const all = page.getByRole("button", { name: /^리포트 전체 인쇄/ });
+    for (const b of [page.getByRole("button", { name: "반 전체 인쇄" }), all]) {
+      await b.click(LOAD);
+      await expect(q).toContainText(/학생 \d+명의 리포트에 환산 총점 대신 '비율 오류' 글이 그대로 찍힙니다/, LOAD);
+      await q.getByRole("button", { name: "취소" }).click();
+      await expect(q).toHaveCount(0); await expect(paper, "취소하면 인쇄하지 않음").toHaveCount(0);
+    }
+    await expect(all).toBeEnabled(LOAD);
+    await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: KIDS[0], exact: true }).click();
+    const v = page.getByRole("dialog", { name: "학생 리포트" });
+    for (const name of ["인쇄", "PDF로 저장"]) {
+      await v.getByRole("button", { name, exact: true }).click(LOAD);
+      await expect(q).toContainText("학생 1명의 리포트", LOAD);
+      if (name === "인쇄") await shot(page, "9_비율오류_인쇄전_알림");
+      await q.getByRole("button", { name: "그대로 인쇄" }).click();
+      await expect(paper.locator(".rp-page").first(), `${name}: 막지 않음`).toBeAttached(LOAD);
+      await expect(paper).toContainText("비율 오류");
+      await done();
+    }
+  } finally { conv(was); }
+  await page.reload(); await noPrint();
+  await page.getByRole("dialog", { name: "학생 리포트" }).getByRole("button", { name: "인쇄", exact: true }).click(LOAD);
+  await expect(paper.locator(".rp-page").first(), "비율이 맞으면 바로 인쇄").toBeAttached(LOAD);
+  await expect(q).toHaveCount(0);
+  await done();
 });
 
 test("총평을 쓰는 사이 그 리포트가 삭제되면: 저장하지 않고 까닭을 알리며 쓴 글은 칸에 그대로", async ({ page, request }) => {
@@ -164,6 +246,33 @@ test("총평을 쓰는 사이 그 리포트가 삭제되면: 저장하지 않고
     await expect(box, "그 칸에 저장 안 됨 표시").toHaveAttribute("aria-invalid", "true", LOAD);
     await expect(box).toHaveValue(text);
   }
+  await expect(page.getByText("이 리포트는 지워졌거나 바뀌었습니다."), "칸마다 한 번씩만").toHaveCount(2);
   await shot(page, "6_지워진_리포트에_쓴_글");
   expect(((await call(request, "reportExtra", { term_id: s.term_id, k: s.no })).plans as J[]).length).toBe(0);
+});
+
+test("합칠 때 한 학생의 글이 두 리포트에 따로 있으면 몇 명인지 묻는 창에 적고, 합치면 지금 명단에 있던 리포트의 글이 보임", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  const wk = ((await call(request, "reportSets", { term_id: S.t1 })).terms as J[]).find((x) => x.id === S.t1)!.weeks as J[];
+  const base = { term_id: S.t1, name: "글 둘 리포트", mocks_only: false, from: { term_id: S.t1, on: wk[0].from }, to: { term_id: S.t1, on: wk[2].to }, mock_ids: [], target: "student", class_ids: [] };
+  const mk = async (who: number[], b: J = {}) => (await call(request, "reportSetSave", { ...base, student_ids: who.map((i) => S.stu[i]), ...b })).made.no as number;
+  const write = (k: number, body: string) => call(request, "reportTextSave", { term_id: S.t1, student_id: S.stu[2], k, body, from: "" });
+  const one = await mk([0, 2]); await write(one, "가상 먼저 쓴 글"); await mk([0], { no: one, ver: 1 });
+  const two = await mk([2]); await write(two, "가상 나중 쓴 글");
+  await open(page, `${S.t1}/report`);
+  await page.getByRole("button", { name: "리포트 만들기" }).click();
+  const d = dlg(page);
+  await d.getByLabel("리포트 이름").fill(base.name);
+  await d.getByLabel("끝 주").selectOption({ index: 2 }); await d.getByLabel("시작 주").selectOption({ index: 0 });
+  await d.getByRole("button", { name: "만들기", exact: true }).click();
+  const q = page.getByRole("dialog", { name: "이미 만든 리포트가 있습니다" });
+  await expect(q).toContainText("학생 1명은 고친 글이 두 리포트에 따로 있어 하나만 보입니다.", LOAD);
+  await expect(q, "반이 바뀐 학생이 없으면 반 이야기는 없음").not.toContainText("반 평균 · 석차가 달라질 수 있습니다");
+  await shot(page, "7_글이_둘일_때_묻는_창");
+  await q.getByRole("button", { name: "합치기", exact: true }).click();
+  await expect(kids(page)).toHaveCount(2, LOAD);
+  expect((await sets(request)).filter((s) => s.name === base.name).map((s) => [s.no, s.n])).toEqual([[one, 4]]);
+  await page.goto(`/#/weiz/class/${S.t1}/report/${S.b}/${one}`);
+  await page.getByRole("button", { name: `${KIDS[2]} 리포트 고치기`, exact: true }).click(LOAD);
+  await expect(page.getByLabel("총평", { exact: true })).toHaveValue("가상 나중 쓴 글", LOAD);
 });

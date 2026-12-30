@@ -18,7 +18,7 @@ import { parseExtract, sha256 } from "./lib.ts";
 import { assertDifferent, assertWhub, explain, extract, resolveTarget } from "./run.ts";
 import { pgOptions } from "./conn.ts";
 import { type CenterHit, matchCenters, oneCenter } from "./centers.ts";
-import papersJob, { BY, YONSEI_REGIONS } from "./jobs/naesin_papers.ts";
+import papersJob, { BY, UNMEMO, YONSEI_REGIONS } from "./jobs/naesin_papers.ts";
 import resultsJob from "./jobs/naesin_results.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -92,15 +92,15 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
   const papers = await sql`select id::int as id, workspace_id as ws, school_id::int as school_id, school_year, subject, grade, semester, period, author, comment, memo,
                                   legacy_by, legacy_ref, updated_at, ver, updated_by from exam_analysis.papers where legacy_ref like 'naesin.exams:%'` as unknown as J[];
   const byRef = new Map(papers.map((p) => [`${p.ws}|${p.legacy_ref}`, p]));
-  const qs = await sql`select paper_id::int as paper_id, seq, no, form, source, qtype, unit, difficulty, variant, content, note from exam_analysis.paper_questions
-                       where paper_id in (select id from exam_analysis.papers where legacy_ref like 'naesin.exams:%') order by paper_id, seq` as unknown as J[];
+  const qs = await sql`select q.paper_id::int as paper_id, q.seq, q.no, q.form, q.source, q.qtype, q.unit, q.difficulty, q.variant, ${sql.unsafe(UNMEMO("q", "p"))} as content, q.note
+                       from exam_analysis.paper_questions q join exam_analysis.papers p on p.id = q.paper_id where p.legacy_ref like 'naesin.exams:%' order by q.paper_id, q.seq` as unknown as J[];
   const qBy = new Map<number, J[]>();
   for (const q of qs) (qBy.get(q.paper_id) ?? qBy.set(q.paper_id, []).get(q.paper_id)!).push([q.seq, q.no, q.form, q.source, q.qtype, q.unit, q.difficulty, q.variant, q.content, q.note]);
   for (const e of rows.filter((x) => x.t === "exam")) {
     const where = `시험 ${e.ref}`;
     const p = byRef.get(`${wsOf(e.region)}|${e.ref}`);
     if (!p) { bad(where, "시험 없음"); continue; }
-    if (p.ver !== 1 || p.updated_by !== BY) { note("새 사이트에서 고쳐 건너뛴 시험"); continue; }
+    if (p.updated_by !== BY) { note("새 사이트에서 고쳐 건너뛴 시험"); continue; }
     res.exams++;
     chk(where, "학교", p.school_id, oldSchool.get(e.school)?.w?.id);
     chk(where, "시험 열쇠", [p.school_year, p.subject, p.grade, p.semester, p.period], [e.year, e.subject, e.grade, e.semester, e.term]);

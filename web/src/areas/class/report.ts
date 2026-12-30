@@ -29,9 +29,10 @@ import { classCond, condRow, EVC, setupGo } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
+import { askRatio, oddBanner, ratioBanner } from "./ratio_bad";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
-import { admTable, barsOf, goodNone, habitRow, hasK, kName, kpiBox, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, ourPick, type Rep, repName, type Resp } from "./report_paper";
+import { admTable, barsOf, flowFull, goodNone, habitRow, hasK, kName, kpiBox, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, ourPick, type Rep, repName, type Resp } from "./report_paper";
 import { rangeText, reportListMain, type RSet, setAt, setsErr, setsOf } from "./report_make";
 import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
@@ -70,8 +71,10 @@ const repsIn = (d: Resp): Rep[] => rowsOf(d).flatMap((s) => d.reports.find((r) =
 const reportHref = (app: App, cid: number, k: KP, o = "") => withQ(href(app.ws, "class", String(S.termId), "report", String(cid), ...kSeg(k)), { o });
 
 /** 리포트 종이(한 학생 3쪽)들만 인쇄 창으로. PDF 는 인쇄 창의 'PDF로 저장'(기존 방법) */
-const printReps = async (app: App, d: Resp, cname: string, reps: Rep[]): Promise<void> => {
+const printReps = async (app: App, d: Resp, cname: string, reps: Rep[], pdf = false): Promise<void> => {
   if (hasK(d) && !(await extraReady(app, d.k))) { toast(`적어 둔 실행 계획을 받지 못해 인쇄하지 않았습니다. 다시 눌러 주세요. ${E.err}`, "bad"); return; }
+  if (!(await askRatio([{ reports: reps, bad: d.bad_rounds }]))) return;
+  if (pdf) toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요.");
   return printPapers(() => html`${reps.map((r) => d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d))}`, undefined,
   `[학습 성취 분석 리포트] ${reps.length === 1 ? `${reps[0].name}(${cname})` : `${cname} ${reps.length}명`}`);
 };
@@ -119,6 +122,7 @@ async function printAll(app: App, s: RSet): Promise<void> {
     if (!(await extraReady(app, s.no))) { toast(`적어 둔 실행 계획을 받지 못해 인쇄하지 않았습니다. 다시 눌러 주세요. ${E.err}`, "bad"); return; }
     const n = ds.reduce((a, [d]) => a + d.reports.length, 0);
     if (!n) { toast("인쇄할 리포트가 없습니다.", "bad"); return; }
+    if (!(await askRatio(ds.map(([d]) => ({ reports: d.reports, bad: d.bad_rounds }))))) return;
     await printPapers(() => html`${ds.map(([d, cn]) => d.reports.map((r) => (d.nov ? novSheet(app, r, cn, d, planOf(r)) : sheet(app, r, cn, d))))}`, undefined, `[학습 성취 분석 리포트] ${s.name} ${n}명`);
   } catch (e) { toast(errMsg(e), "bad"); } finally { ALL.busy = false; app.redraw(); }
 }
@@ -144,7 +148,7 @@ function viewerSpec(app: App, d: Resp, cname: string): ViewerSpec {
     list: () => rowsOf(d).filter((s) => repOf(s.student_id)).map((s) => ({ key: s.student_id, label: s.name })),
     load: (sid) => { const r = repOf(sid); if (!r) throw new Error(`${EV} 성적이 없어 리포트가 없습니다.`); return d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d); },
     print: (sid) => { const r = repOf(sid); return r ? printReps(app, d, cname, [r]) : undefined; },
-    pdf: (sid) => { const r = repOf(sid); if (!r) return; toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요."); return printReps(app, d, cname, [r]); },
+    pdf: (sid) => { const r = repOf(sid); if (!r) return; return printReps(app, d, cname, [r], true); },
     // 고치러 가기 = 총평 옆 창(리포트에서 사람이 쓰는 칸은 총평뿐 — 점수는 성적 입력에서). 연 기록을 되돌린 뒤에 연다(옆 창은 주소가 바뀌면 닫힘)
     edit: ed ? (sid) => {
       const r = repOf(sid), pushed = V.pushed;
@@ -181,7 +185,7 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
   const toggle = (sid: string, on: boolean) => { if (on) V.pick.add(sid); else V.pick.delete(sid); app.redraw(); };
   const allOn = d.reports.length > 0 && d.reports.every((r) => V.pick.has(r.student_id));
   const th = (by: string, label: string) => colTh(V.sort, by, label, app.redraw, "", by === "avg"); // 모의 평균은 높은 것부터
-  return html`  <div class="card"><div class="tbox"><table class="t rp-list" aria-label="학생 리포트 목록">
+  return html`${ratioBanner(d.bad_rounds)}${oddBanner(d.odd_rounds)}  <div class="card"><div class="tbox"><table class="t rp-list" aria-label="학생 리포트 목록">
     <thead><tr><th class="c" style="width:64px;text-align:center"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} ?disabled=${!d.reports.length}
         @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const r of d.reports) toggle(r.student_id, on); }}></th>
       ${th("name", "학생")}${th("school", "학교")}${stuOk ? html`<th>상세</th>` : nothing}${th("avg", "모의 평균")}${th("sum", "총평")}${th("plan", "실행 계획")}${th("sent", "보낸 날")}${ed ? html`<th>고치기</th>` : nothing}</tr></thead>
@@ -190,7 +194,7 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
       return html`<tr data-stu=${s.student_id} class=${s.student_id === R.sid ? "pick" : ""}>
         <td class="c">${r ? html`<input type="checkbox" aria-label=${`${s.name} 고르기`} .checked=${V.pick.has(s.student_id)} @change=${(e: Event) => toggle(s.student_id, (e.target as HTMLInputElement).checked)}>` : "-"}</td>
         <td>${r ? html`<button class="pv-open" aria-label=${s.name} @click=${() => open(s.student_id)}>${kidCol(s)}</button>` : kidCol(s)}</td>${schoolTd(s.student_id)}${stuOk ? html`<td class="det"><a class="lnk" data-name=${s.name} href=${stuHref(app.ws, "class", s.student_id)} data-sheet=${s.student_id} title="학생 요약 보기" aria-label=${`${s.name} 상세`}>상세</a></td>` : nothing}
-        <td class="num">${r ? f1(r.kpi[0]?.v ?? null) : d.nov && !d.set ? `11월 ${EV} 안 봄` : d.set && !d.mockCount ? "수업 기록 없음" : `${EV} 점수 없음`}</td>
+        <td class="num">${r ? f1(r.kpi[0]?.v ?? null) : s.none === "ratio" ? "환산 점수 없음" : s.none === "absent" ? `${EV} 안 봄` : d.nov && !d.set ? `11월 ${EV} 안 봄` : d.set && !d.mockCount ? "수업 기록 없음" : `${EV} 점수 없음`}</td>
         <td>${r ? (r.summary.saved ? "고침" : "자동") : "-"}</td>
         <td>${r ? `${n} / 3` : "-"}</td>
         <td>${sent ?? "-"}</td>
@@ -241,7 +245,7 @@ function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
       ok: () => { T.done(key, body); redraw(); },
       // 3000자 넘으면 보내지 않고 알림. 칸의 글은 그대로 두어 줄여서 다시 저장할 수 있게(서버도 거절) — 줄여 저장하면 그 알림도 접힌다(log.ts cellSave)
       check: (v) => (v.trim().length > 3000 ? `총평은 3000자까지 쓸 수 있습니다. 지금 ${v.trim().length}자입니다. 줄여 주세요.` : ""),
-      keep: !reset, drop: () => { T.done(key, body); weeklyDirty.n++; app.redraw(); redraw(); }, // 서버가 막음(담당 강사의 남의 반 학생 등) → 서버 값으로 다시 읽음. 쓴 글은 칸에 남긴다(log.ts keep)
+      keep: !reset, noted: () => OPEN?.key === key, drop: () => { T.done(key, body); weeklyDirty.n++; app.redraw(); redraw(); }, // 서버가 막음(담당 강사의 남의 반 학생 등) → 서버 값으로 다시 읽음. 쓴 글은 칸에 남긴다(log.ts keep)
     }).then(redraw); // 보관 중이면 창의 칸에도 빨간 바깥선(옆 창은 app.redraw 로 다시 그려지지 않음)
   };
   const who = R.data?.students.find((s) => s.student_id === r.student_id)?.name ?? r.name; // 창 제목은 같은 이름을 가른 이름으로(종이의 이름은 그대로)
@@ -252,7 +256,7 @@ function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
         <button class="btn sm" @click=${() => { T.forget(key); save("", true); }}>자동 문안 다시 넣기</button></div></div>
       <p class="note">리포트 1쪽 맨 위 총평 칸에 들어갑니다. 비우고 저장하면 자동 문안으로 돌아갑니다.</p>
       ${planEditor(app, r, k, T, redraw)}</div>`,
-    { subtitle: () => `${who} · ${repName(kn)}`, dirty: () => T.dirty() || keptIn(...mine), onClose: () => { dropKept(...mine); app.redraw(); }, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
+    { subtitle: () => `${who} · ${repName(kn)}`, dirty: () => T.dirty() || keptIn(...mine), onClose: () => { dropKept(...mine); if (OPEN?.r === r) OPEN = null; app.redraw(); }, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
   E.sheet = h.redraw;
   OPEN = { key, r, fresh: () => {
     const n = R.data?.k === k && key === `report:${S.termId}:${r.student_id}:${k}` ? R.data.reports.find((x) => x.student_id === r.student_id) : undefined;
@@ -277,7 +281,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
       <span class="pill">${at ? nothing : `${term} · `}<span class="nw">${kn}</span> <span class="nw">(${what})</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum"><p>${r.summary.text}</p>
       <div class="rp-kpi">${r.kpi.map((x) => html`<div>${kpiBox(x, x.l.startsWith(EV) ? "본 회차 반 평균" : "반 평균")}${x.l === "최종 종합점수" && d.win ? html`<small data-testid="rp-upto">${at ? `${mdText(at)} 기록으로 계산` : `${countDay(d.win.upto)} 까지`}</small>` : nothing}</div>`)}</div></div>
-    <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선${at ? "" : " · 연한 칸이 이번 기간"}</small></h3>
+    <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>${flowFull(r)} · 학생 / 반 평균 / 1지망 합격 안전선${at ? "" : " · 연한 칸이 이번 기간"}</small></h3>
     <div class="rp-card">${trendFromSeries(r.name, r.chart)}</div>
     <div class="rp-call"><b>이 차트에서 보이는 것</b>${r.chartNote}</div>
     <div class="two rp-two"><div class="rp-box g"><b>이번 기간 강점</b><ul>${r.good.length ? r.good.map((x) => html`<li>${x}</li>`) : html`<li>${goodNone(r)}</li>`}</ul></div>
@@ -345,6 +349,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
 function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, redraw: () => void): TemplateResult {
   const auto = r.plan;
   const val = (line: number, f: PlanF) => E.plans.find((p) => p.student_id === r.student_id && p.line === line)?.[f] ?? "";
+  const sheetKey = `report:${S.termId}:${r.student_id}:${k}`; // 이 칸들이 놓인 고치기 창
   const mine = `${S.termId}:${k}`; // 이 창을 연 학기 · 차수
   const put = (line: number, f: PlanF, v: string) => {
     if (E.key !== mine) return; // 다른 학기 · 차수로 옮긴 뒤 끝난 저장이 그쪽 계획에 섞이지 않게
@@ -365,7 +370,7 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
     show: (x) => String(x ?? "") || "(빈칸)",
     set: (x) => put(line, f, String(x ?? "")),
     ok: () => { T.done(keyOf(line, f), v); E.sheet?.(); },
-    keep: true, drop: () => { T.done(keyOf(line, f), v); E.sheet?.(); }, again: (at) => extraAgain(app, at.term),
+    keep: true, noted: () => OPEN?.key === sheetKey, drop: () => { T.done(keyOf(line, f), v); E.sheet?.(); }, again: (at) => extraAgain(app, at.term),
   }).then(() => E.sheet?.()); // 닫은 창의 저장이어도 지금 열린 창을 다시 그림
   const hd = html`<h3 style="margin:var(--sp-5) 0 var(--sp-2)">실행 계획</h3>`;
   if (!extraOk(k)) return html`${hd}${E.err ? failHere(E.err, () => { void extraReady(app, k).then(redraw); redraw(); }) : html`<div class="loading">불러오는 중…</div>`}`;

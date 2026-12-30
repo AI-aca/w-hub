@@ -94,6 +94,7 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   await items("수학", [["대수", 10], ["기하", 10]]);
   await items("과학", [["물리", 15], ["화학", 15]]);
   await expect(page.getByText("환산 만점: 수학 24 + 과학 20 = 44")).toBeVisible();
+  await expect(page.getByTestId("full-odd"), "200 이 아니면 알림").toContainText("이 시험의 환산 만점은 44점입니다");
   await shot(page, "04_문항_만점", true);
   await page.reload(); await idle(page);
   await expect(page.getByLabel("시행일")).toHaveValue("2026-12-20");

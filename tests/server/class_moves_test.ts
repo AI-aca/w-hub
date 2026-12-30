@@ -236,6 +236,7 @@ Deno.test({ name: "같이 쓰기: 같은 학생 휴회 넣기를 같은 from_ver
 //   → 차례 담3(200) · 담1(170, 2차 90) · 담2(170, 2차 80) · 담4(110, 이름) · 담7(110) · 담5(점수 빠짐, 이름) · 담6.
 const H: J = {};
 const hrOf = async () => Object.fromEntries((await sql`select student_id::text as s, homeroom_staff_id::text as h from class.enrollments where course_id = ${H.course}`).map((r) => [r.s, r.h]));
+const enrH = async (sid: string) => (await sql`select class_id::int as class_id, ver::int as ver from class.enrollments where course_id = ${H.course} and student_id = ${sid}`)[0];
 Deno.test({ name: "담임 준비: 과정·반·강사·시간표·학생·모의고사 셋 · 권한(모의 보기 있는 편집 · 모의 센터 한정 · 수업만)", ...opts, fn: async () => {
   // 모의고사 영역을 센터 범위가 있는 영역으로(센터 한정 계정 hmc 를 만들려고 — 기본 DB 값은 센터 범위 없음)
   await sql`update core.workspace_areas set ready = true, uses_centers = true where workspace_id = 'weiz' and area = 'scores_mock'`;
@@ -322,8 +323,53 @@ Deno.test({ name: "homeroomList: 모의 보기 권한이 없으면 점수 없음
   eq(sum, { [H.s1]: 204, [H.s2]: 204, [H.s3]: 240, [H.s4]: 132, [H.s7]: 132 }, "두 시험 모두 본 학생만(환산 = 수학 × 1.2)");
   const sw = ok200(await W("hm", "homeroomList", { course_id: H.course, exam_a: H.e3, exam_b: H.e2 }));
   eq([sw.mock.pair.a.id, sw.mock.pair.b.id], [H.e2, H.e3], "고른 차례와 상관없이 앞 차수 = 1차");
+  // 모의 종합 반영을 끈 시험은 처음에 고르지 않음(직접 고르면 됨) · 만점이 다른 두 시험은 만점을 따로 보냄
+  eq(o.mock.pair.full.map((x: number) => Math.round(x * 10) / 10), [186.7, 186.7], "시험마다 환산 만점(수학 100 × 1.2 + 과학 100 × 2/3)");
+  const first = async () => { const p = ok200(await W("hm", "homeroomList", { course_id: H.course })).mock.pair; return p && [p.a.id, p.b.id]; };
+  const total = async (id: number, v: boolean) => { await sql`update assess.assessments set in_mock_total = ${v} where id = ${id}`; };
+  await total(H.e2, false);
+  eq(await first(), [H.e1, H.e3], "끈 시험을 뺀 나머지에서 고름");
+  const own = ok200(await W("hm", "homeroomList", { course_id: H.course, exam_a: H.e1, exam_b: H.e2 })).mock;
+  eq([own.pair.b.id, own.exams.length >= 3], [H.e2, true], "끈 시험도 목록에 있고 직접 고를 수 있음");
+  await sql`update assess.items set max = 80 where assessment_id = ${H.e2} and area = '물리'`;
+  const df = ok200(await W("hm", "homeroomList", { course_id: H.course, exam_a: H.e1, exam_b: H.e2 })).mock.pair;
+  eq([...df.full, df.max].map((x: number) => Math.round(x * 10) / 10), [186.7, 173.3, 360], "만점이 다른 두 시험");
+  await sql`update assess.items set max = 100 where assessment_id = ${H.e2} and area = '물리'`;
+  await total(H.e1, false); await total(H.e3, false);
+  const none = ok200(await W("hm", "homeroomList", { course_id: H.course })).mock;
+  ok(none.exams.length >= 3 && (none.pair === null || ![none.pair.a.id, none.pair.b.id].some((x: number) => [H.e1, H.e2, H.e3].includes(x))), "켠 시험이 둘보다 적으면 끈 시험으로 채우지 않음");
+  for (const id of [H.e1, H.e2, H.e3]) await total(id, true);
+  eq(await first(), [H.e1, H.e2], "다시 켜면 그대로");
   eq(ok200(await W("hmc", "homeroomList", { course_id: H.course })).mock.pair.rows.length, 0, "모의 센터 한정 → 그 센터 응시 줄만(여기서는 없음)");
   ok(ok200(await W("hmc", "homeroomList", { course_id: H.course })).rotate_why);
+}});
+
+Deno.test({ name: "학기마다 선생님이 다름: '자기 반' · 담임 탭의 맡은 반은 고른 학기 것만 · 지난 학기에만 맡은 선생님 · 새 학기 시간표 전 · 다른 과정의 학기는 막음", ...opts, fn: async () => {
+  // hm(수업 입력) = 가상강사가: 담임 학기에 P반을 맡음. 다음 학기에는 가상강사다가 P반을 맡음
+  await sql`update org.staff set email = 'hm@test.kr' where id = ${H.t가}`;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: H.course, name: "다음 학기", starts_on: "2027-01-01", ends_on: "2027-06-30" }));
+  const t2 = ok200(await W("owner", "classMeta")).terms.find((t: J) => t.name === "다음 학기").id as number;
+  const own = async (term?: number) => ok200(await W("hm", "rosterList", { course_id: H.course, term_id: term })).own;
+  const s = H.s6, before = await enrH(s);
+  await sql`update class.enrollments set class_id = ${H.P} where course_id = ${H.course} and student_id = ${s}`;
+  const memo = (term?: number) => W("hm", "rosterSave", { course_id: H.course, term_id: term, student_id: s, field: "note", value: `가상 ${term ?? "없음"}` });
+  const pause = async (term?: number) => (await W("hm", "classPause", { course_id: H.course, term_id: term, student_id: s, paused: true, from_ver: (await enrH(s)).ver })).status;
+  eq([await own(H.term), await own(t2), await own()], [[H.P], [H.P], [H.P]], "다음 학기 시간표에 선생님이 아직 없으면 전처럼 모든 학기");
+  const [sl] = await sql`insert into class.slots (term_id, weekday) values (${t2}, 6) returning id::int as id`;
+  await sql`insert into class.slot_cells (slot_id, class_id, staff_id) values (${sl.id}, ${H.P}, ${H.t다})`;
+  eq([await own(H.term), await own(t2), await own()], [[H.P], [], [H.P]], "다음 학기에는 맡은 반이 없음(null 이면 묻지도 막지도 않게 되므로 빈 목록)");
+  eq([(await memo(H.term)).status, (await memo(t2)).status, (await memo()).status], [200, 403, 200]);
+  eq(await pause(t2), 403, "휴회도 고른 학기 것만");
+  eq((await W("hm", "classMove", { course_id: H.course, term_id: t2, student_id: s, to_class: H.P, from_ver: (await enrH(s)).ver })).status, 400, "이미 그 반");
+  eq((await W("hm", "classHistory", { course_id: H.course, term_id: t2, student_id: s })).json.own, []);
+  eq(ok200(await W("owner", "rosterList", { course_id: H.course, term_id: t2 })).own, null, "원장은 가리지 않음");
+  const tt = async (term?: number) => (ok200(await W("owner", "homeroomList", { course_id: H.course, term_id: term })).staff as J[]).filter((x) => x.tt.length).map((x) => x.name).sort();
+  eq([await tt(H.term), await tt(t2), await tt()], [["가상강사가", "가상강사나"], ["가상강사다"], ["가상강사가", "가상강사나", "가상강사다"]], "담임 탭의 맡은 반 · 과목");
+  eq((await W("owner", "rosterList", { course_id: H.course, term_id: I.term })).status, 400, "다른 과정의 학기");
+  // 뒤 시험이 보던 자료로 되돌림
+  await sql`delete from class.slots where id = ${sl.id}`; await sql`delete from class.terms where id = ${t2}`;
+  await sql`update org.staff set email = null where id = ${H.t가}`;
+  await sql`update class.enrollments set class_id = ${before.class_id}, note = '' where course_id = ${H.course} and student_id = ${s}`;
 }});
 
 Deno.test({ name: "homeroomRotate: 권한 · 값 검사 · 미리보기(쓰지 않음) · 규칙 차례 · 적용(바뀐 학생만 · 바뀐 내역) · 다시 적용 0명", ...opts, fn: async () => {
