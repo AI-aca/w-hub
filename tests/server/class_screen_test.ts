@@ -508,6 +508,20 @@ Deno.test({ name: "S6 바뀐 내역 읽기(classLog): 영역마다 보이는 것
     next = p.next;
   } while (next);
   eq(keys, all.rows.map((x: J) => x.key), "넘겨 읽어도 겹침·빠짐 없음");
+  // 한 번에 저장한 여러 줄(같은 시각, 밀리초 아래 자리까지 있음)이 쪽 경계에 걸려도 빠지지 않음
+  const bulk = (await sql`insert into class.change_log (at, workspace_id, email, course_id, target, kind, label)
+    select '2020-01-02 03:04:05.123456+00'::timestamptz, workspace_id, email, course_id, 'week', 'edit', '가상 한꺼번에' from class.change_log, generate_series(1, 9)
+    where id = (select max(id) from class.change_log where course_id = ${I.course}) returning id::int as id`).map((x) => x.id as number).sort((x, y) => y - x);
+  try {
+    const got: number[] = [];
+    next = { at: "2020-01-03 00:00:00+00", id: 1 };
+    do {
+      const p: J = ok200(await W("owner", "classLog", { course_id: I.course, limit: 4, before: next }));
+      got.push(...p.rows.filter((x: J) => bulk.includes(x.id)).map((x: J) => x.id));
+      next = p.next;
+    } while (next);
+    eq(got, bulk, "한 번에 저장한 9줄을 4줄씩 넘겨 읽음");
+  } finally { await sql`delete from class.change_log where id = any(${bulk}::bigint[])`; }
   // 영역별: 수업만 열람(cv) → 성적·평가 기록은 안 보임 / 성적만 열람(swv) → 시간표·반편성 안 보임
   const cvr = ok200(await W("cv", "classLog", { course_id: I.course, limit: 100 })).rows;
   ok(cvr.length && cvr.every((x: J) => ["roster", "curr", "week", "session", "session_cell", "slot", "slot_cell", "course", "term", "subject", "class"].includes(x.target)));
