@@ -234,7 +234,6 @@ test("작업공간 B 문자 복사 · 자소서 체크리스트 탭(입력)", as
     expect((await side.locator(".ck-grid").first().locator(":scope>*").evaluateAll((xs) => xs.map((x) => getComputedStyle(x).borderRightWidth))).slice(0, 6), "칸 사이 세로 선").toEqual(["1px", "1px", "0px", "1px", "1px", "0px"]);
     expect(await side.locator(".ck-grid").first().evaluate((g) => { const [a, b] = [...g.children].map((x) => x.getBoundingClientRect()); return Math.abs(b.left - a.right) < 1; }), "가로 선이 칸 사이에서 끊기지 않음").toBe(true);
     await prShot(page, 920, "check-grid");
-    await prShot(page, 920, "check-grid-1280", 1280);
   } finally {
     await db`delete from core.settings where key in ('admission_sms_head_yonsei', 'admission_sms_notice_yonsei')`;
     await db`delete from admission.ai_results where track_id = ${S.tF1} and kind = 'checklist' and model = 'test-model'`;
