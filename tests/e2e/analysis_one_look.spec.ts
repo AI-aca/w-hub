@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Download, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { near } from "./paper_near";
 import { prShot as prPic } from "./pr_shot";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
@@ -84,16 +85,6 @@ async function save(page: Page, name: string, n: number, keep: string): Promise<
   mkdirSync(OUT, { recursive: true });
   for (const [i, d] of got.entries()) await d.saveAs(`${OUT}/${keep}${n > 1 ? `_${i + 1}` : ""}.${d.suggestedFilename().split(".").pop()}`);
   return got;
-}
-/** 저장한 그림과 보기 창의 종이를 같은 크기로 줄여 화소로 견줌 → 크기와 많이 다른 화소 비율(%) */
-async function near(page: Page, png: Buffer, sheet: Buffer): Promise<{ w: number; h: number; off: number }> {
-  return await page.evaluate(async ([a, b]) => {
-    const px = async (u: string) => { const i = new Image(); i.src = `data:image/png;base64,${u}`; await i.decode(); const c = document.createElement("canvas"); c.width = 397; c.height = 561; const g = c.getContext("2d")!; g.drawImage(i, 0, 0, 397, 561); return { d: g.getImageData(3, 3, 391, 555).data, w: i.width, h: i.height }; };
-    const [x, y] = [await px(a), await px(b)];
-    let off = 0;
-    for (let i = 0; i < x.d.length; i += 4) if (Math.abs(x.d[i] - y.d[i]) + Math.abs(x.d[i + 1] - y.d[i + 1]) + Math.abs(x.d[i + 2] - y.d[i + 2]) > 150) off++;
-    return { w: x.w, h: x.h, off: Math.round(off * 40000 / x.d.length) / 100 };
-  }, [png.toString("base64"), sheet.toString("base64")]);
 }
 
 for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출제통계"], ["weiz", "qreport", 2, "1-중간", "A_리포트"], ["weiz", "qreport", 3, "1-중간", "A_리포트_두문항"], ["yonsei", "qstats", 2, "1-중간", "B_출제통계"], ["yonsei", "qreport", 2, "1-중간", "B_리포트"]] as const) {

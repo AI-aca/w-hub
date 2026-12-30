@@ -7,8 +7,10 @@
 //   빼기(그 회를 그 학생 셈에서 뺌) = class.course_mock_skips(과정 × 시험 × 학생). 모의고사 영역의 응시 줄(attempts.status)은 쓰지 않는다.
 //   보존용 기록(명부 학생이 아닌 응시 줄)은 학생 번호가 없어 실전특강 셈·석차에 넣지 않는다.
 import type { Tx } from "./db.ts";
-import { loadSheets, toCalc } from "./mock_data.ts";
-import { mockParts } from "./mock_parts.ts";
+import { areasOf, convOf, loadSheets, toCalc } from "./mock_data.ts";
+import { badConv, mockParts } from "./mock_parts.ts";
+import { parseRatio } from "./mock_calc.ts";
+import { FULL, fullOf } from "./mock_full.ts";
 export { mockParts };
 import { EV } from "./class_words.ts";
 
@@ -40,6 +42,23 @@ export async function mocksLoad(tx: Tx, list: TermMock[]) {
   });
 }
 export type MockData = (Awaited<ReturnType<typeof mocksLoad>>[number] & { skip: Set<string> })[];
+
+/** 환산 만점이 200 이 아닌 시험만: 시험 → 환산 만점. 점수를 읽지 않고 배점 합과 비율로만 센다([리포트 만들기]의 시험 고르기 — 아직 점수가 없는 시험도) */
+export async function oddFulls(tx: Tx, ids: number[]): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  if (!ids.length) return out;
+  const [exams, sums] = await Promise.all([tx`select id::int as id, config from assess.assessments where id = any(${ids}::bigint[])`,
+    tx`select i.assessment_id::int as id, c.key, i.area, sum(i.max)::float8 as max from assess.items i join assess.sections c on c.id = i.section_id
+       where i.assessment_id = any(${ids}::bigint[]) group by i.assessment_id, c.key, i.area`]);
+  for (const x of exams) {
+    const e = { config: (x.config ?? {}) as never }, c = convOf(e);
+    if (badConv(c).length) continue; // 비율 오류는 따로 알린다
+    const sum = (s: "math" | "sci") => { const on = areasOf(e, s); return sums.filter((y) => y.id === x.id && y.key === s && on.includes(y.area as string)).reduce((a, y) => a + Number(y.max), 0); };
+    const full = fullOf(sum("math"), sum("sci"), { km: parseRatio(c.math), ks: parseRatio(c.sci) });
+    if (full !== FULL) out.set(x.id as number, full);
+  }
+  return out;
+}
 
 /** 학기 모의고사 회차마다 칸·점수·환산 비율·빼기 학생을 읽는다 */
 export async function termMockData(tx: Tx, termId: number) {
