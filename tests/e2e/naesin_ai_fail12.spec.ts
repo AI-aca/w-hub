@@ -123,7 +123,7 @@ test("문항 입력 표 1707: 좁은 칸은 글에 맞게 · 단원 이름 다 �
   await mc.blur();
   await expect(mark).toHaveText("메모", { timeout: 15_000 });
   await expect(mark).toHaveAttribute("title", MT);
-  expect(await mark.evaluate((e) => { const a = e.previousElementSibling as HTMLElement; return e.getBoundingClientRect().left - (a.getBoundingClientRect().right - parseFloat(getComputedStyle(a).paddingRight)); }), "글이 끝나는 자리보다 오른쪽").toBeGreaterThanOrEqual(0);
+  expect(await mark.evaluate((e) => { const a = e.previousElementSibling as HTMLElement; return e.getBoundingClientRect().left - (a.getBoundingClientRect().right - parseFloat(getComputedStyle(a).borderRightWidth)); }), "글이 그려지는 끝(테두리 안쪽)보다 오른쪽").toBeGreaterThanOrEqual(0);
   await prShot(page, 901, "memo-mark"); await prShot(page, 901, "memo-mark-1280", 1280);
   await mark.click();
   await expect(mc).toBeFocused();
