@@ -283,9 +283,9 @@ test("지원학교 미정 4가지 막음: 자소서 AI 도움받기·체크리�
   await p2.close();
 });
 
-test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/배점 · 3학년 1학기까지 안내", async ({ page, browser }) => {
+test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/배점 · 점수에 드는 학기 안내", async ({ page, browser }) => {
   await open(page, "ys-vw@test.kr", `/#/${WS}/record/${S.F1}`);
-  await expect(page.getByLabel("지금 점수")).toContainText("160점 만점 · 3학년 1학기까지"); // 긴 안내 띠 대신 점수 옆 한 마디(항목 170)
+  await expect(page.getByLabel("지금 점수")).toContainText("160점 만점 · 2~3학년 네 학기 성적"); // 긴 안내 띠 대신 점수 옆 한 마디(항목 170)
   await rosterOneLine(page);
   const cards = page.getByLabel("점수 근거 카드").locator(".fo-card");
   await expect(cards).toHaveCount(4);
