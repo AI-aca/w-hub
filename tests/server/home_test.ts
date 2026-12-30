@@ -242,12 +242,12 @@ Deno.test({ name: "숫자마다 그 화면 조회가 주는 값과 같음(실전
   ok(ow.open > 0 && ow.fn > 0, "경보·집중관리가 실제로 생겼음(0 만 비교하지 않음)");
   const todo = (await home("tw")).todos as J[];
   eq(todo.filter((x) => x.view).map((x) => x.key), [], "실전특강 입력 권한 → 실전특강 할 일은 모두 할 일(H3)");
-  eq(todoOf({ todos: todo }, "weekly_missing").title, "실전특강 성적 미입력", "할 일 제목 = 카드 이름(H7)");
+  eq(todoOf({ todos: todo }, "weekly_missing").title, "주간 기록 안 쓴 수업", "할 일 제목 = 카드 이름(H7)");
   eq(todoOf({ todos: todo }, "weekly_missing").items[0].go, { menu: "class", screen: "input", params: { term_id: I.term, session_id: I.last, class_id: I.cls[0] } }, "할 일: 그 반·과목·회차 성적 입력으로 바로");
 
   const mk = await screenMock("mk"), hm = card(await home("mk"), "mock");
   eq([hm.value, hm.go.params.id], [mk.takers, mk.id], "모의고사: 처음 열리는 시험(가장 큰 차수)·응시 인원"); eq(mk.takers, 80);
-  ok(hm.note.startsWith("전 센터 · ") && hm.basis === "전 센터", "모의고사 덧글: 센터로 나뉘지 않는 수라고 적음");
+  ok(hm.note.startsWith("전체 센터 · ") && hm.basis === "전체 센터", "모의고사 덧글: 센터로 나뉘지 않는 수라고 적음");
   eq(card(await home("nae"), "naesin").value, await screenNaesin("nae"), "내신만 계정 내신");
   eq(card(await home("nae"), "naesin").value, 400, "소라만: 소라 줄 400(지운 줄·다래 줄 빼고)");
   eq(card(await home("ys", "yonsei"), "naesin").value, await screenNaesin("ys", "yonsei"), "작업공간 B 내신");
@@ -296,7 +296,7 @@ Deno.test({ name: "0 건도 카드로 주고, 할 일은 있을 때만", ...opts
   // 모의고사가 하나도 없으면 0 과 '시험 없음'
   await sql`update assess.assessments set status = 'deleted' where kind = 'mock'`;
   const c = card(await home("mk"), "mock");
-  eq([c.value, c.go], [0, { menu: "mock" }]); ok(c.note.includes("시험 없음") && c.note.startsWith("전 센터 · "));
+  eq([c.value, c.go], [0, { menu: "mock" }]); ok(c.note.includes("시험 없음") && c.note.startsWith("전체 센터 · "));
   await sql`update assess.assessments set status = 'active' where kind = 'mock'`;
   // 승인 대기가 없으면 카드는 0, 할 일 묶음은 없음
   await sql`update core.users set status = 'approved' where status = 'pending'`;
@@ -1110,12 +1110,14 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   const pre = ((hc.todos as J[]).find((t) => t.key === "admission")?.total as number | undefined) ?? 0;
   // 최종 결과가 정해진 학생도 진단 전 할 일에서 빠지므로 같은 덧글에(총괄 결정 12-25)
   const un = (ok200(await W(T.cadm, "admList")).rows as J[]).filter((r) => !r.last && !r.diag_hidden), fin = (r: J) => r.gifted_final === "합" || [r.result_1st, r.result_2nd, r.result_final].includes("불") || r.result_final === "합";
-  const why = [un.some((r) => !r.files) ? "생기부 없는 학생" : "", un.some(fin) ? "결과가 정해진 학생" : ""].filter(Boolean).join("과 "), noFile = why ? `${why} 포함` : "";
+  const nf = un.filter((r) => !r.files).length, fn = un.filter((r) => r.files && fin(r)).length;
+  eq(ad.total - ad.done, pre + nf + fn, "남음 = 할 일(진단 전) + 생기부 없음 + 결과가 정해짐");
+  const why = [nf ? `생기부 없는 학생 ${nf}명` : "", fn ? `결과가 정해진 학생 ${fn}명` : ""].filter(Boolean).join(", "), noFile = why ? `${why} 포함` : "";
   ok(why || ad.total - ad.done === pre, "덧글이 없으면 남은 수 = 할 일 수");
-  eq(ad.note, [`남은 ${ad.total - ad.done}명`, noFile].filter(Boolean).join(" · "), "생기부 진단 덧글 = 남은 · 생기부 없는 학생 포함(진단 전 할 일은 파일 올린 학생만)");
+  eq(ad.note, [`${ad.total - ad.done}명 남음`, noFile].filter(Boolean).join(" · "), "생기부 진단 덧글 = 남음 · 생기부 없는 학생 수 포함(진단 전 할 일은 파일 올린 학생만)");
   ok(wk.total === 0 || String(wk.note).includes("시작 전 수업 포함"), "실전특강 판 덧글: 시작 전 수업 포함");
   // basis = 덧글 가운데 세는 것이 다른 까닭만(좁은 화면은 이것만 보임 — 총괄 051252 결정 나))
-  eq([ad.basis ?? "", wk.basis ?? ""], [noFile, wk.total > 0 ? "전 센터 · 시작 전 수업 포함" : "전 센터"], "판 basis(실전특강은 센터로 나뉘지 않는 수)");
+  eq([ad.basis ?? "", wk.basis ?? ""], [noFile, wk.total > 0 ? "전체 센터 · 시작 전 수업 포함" : "전체 센터"], "판 basis(실전특강은 센터로 나뉘지 않는 수)");
   // 센터 고르기: 원장이 센터 하나를 고르면 학생·내신·입시가 그 센터만 = 그 센터만 맡은 센터 관리자와 같은 수. 실전특강은 센터로 나뉘지 않아 그대로
   const c1 = Number((await sql`select id from org.centers where workspace_id = 'weiz' and name = ${cp[0].name}`)[0].id);
   const h1 = await home("owner", "weiz", c1);

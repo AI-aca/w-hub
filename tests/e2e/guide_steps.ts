@@ -1152,7 +1152,7 @@ export const TASKS: Task[] = [
       await expect(p.getByLabel("비용 구분 2", { exact: true })).toBeVisible(LOAD); await rest(p, 600);
     },
   } },
-  // 홈(그림 h-*): 원장 계정의 할 일 카드·줄·이어서 하기 → 열람 계정(USERS.viewer)으로 다시 로그인해 '현황(보기만)'
+  // 홈(그림 h-*): 원장 계정의 할 일 카드·줄·이어서 하기 → 열람 계정(USERS.viewer)으로 다시 로그인해 '다른 분이 할 일(보기만)'
   // 새로 읽고 시작: 기출 시험 목록은 받아 둔 것을 다시 쓰는데, AI 총평이 확정보다 늦게 들어오면 '총평' 칸이 '-' 로 남아 h-todo-4 가 때에 따라 달랐다(화면 쪽 흠 — ai_view.ts summaryDone 이 목록을 다시 받지 않음, 총괄에 알림)
   { id: "h-todo", prep: (p) => go(p, mockUrl(S.e2, "total"), true), steps: {
     // 홈은 진행 판(누르는 것 아님) + 할 일 묶음(항목 117) — 그 일로 가는 길은 묶음의 줄 · [모두 보기]
@@ -1178,10 +1178,10 @@ export const TASKS: Task[] = [
   { id: "h-view", prep: (p) => relog(p, { email: USERS.viewer, name: USERS.viewer }, `/#/${WS}/home`), steps: {
     "h-view-1": async (p) => {
       await point(p, p.locator(".home-todo .ht-view h3"));
-      await point(p, p.locator(".home-todo .ht-grid[aria-label='현황(보기만)'] .ht-list a").first()); await rest(p, 500);
+      await point(p, p.locator(".home-todo .ht-grid[aria-label='다른 분이 할 일(보기만)'] .ht-list a").first()); await rest(p, 500);
     },
     "h-view-2": async (p) => {
-      await click(p, p.locator(".home-todo .ht-grid[aria-label='현황(보기만)'] .ht-list a").first().locator(".ht-go", { hasText: ui("h-view-2") })); // 줄 전체가 링크(항목 117)
+      await click(p, p.locator(".home-todo .ht-grid[aria-label='다른 분이 할 일(보기만)'] .ht-list a").first().locator(".ht-go", { hasText: ui("h-view-2") })); // 줄 전체가 링크(항목 117)
       await expect(p.locator(".main .loading")).toHaveCount(0, LOAD); await idle(p);
     },
     "h-view-3": async (p) => {

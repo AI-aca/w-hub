@@ -175,7 +175,7 @@ test("모의고사 성적 입력: 원래 되던 길 · 가운데/맨 앞 빈칸�
   await expect(page.locator(".main table tr", { hasText: N[0] }).first()).toContainText(sum);
   await textOf(page, `${S.wsA}/mock/${S.ids[0]}`);
   await expect(page.locator(".main table tr", { hasText: "2026학년도 1차".replace("2026", String(year)) }).first()).toContainText(sum);
-  expect(await textOf(page, `${S.wsA}/home`)).toContain("최근 모의고사 응시 6 명");
+  expect(await textOf(page, `${S.wsA}/home`)).toContain("최근 모의고사에 넣은 학생 6 명");
   // 설정: 커트라인 수학만 비운 두 칸
   await page.goto(`/#/${S.wsA}/mock/${S.mock}/settings`);
   const m = page.locator('.main input[data-gc="41"]').first(), s = page.locator('.main input[data-gc="42"]').first();
