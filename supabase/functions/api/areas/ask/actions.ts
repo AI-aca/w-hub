@@ -37,18 +37,23 @@ const brief = (h: Hit, v: See) => (h.task ? { key: h.task.id, menu: menuName(h.t
 type Ask = { reply: Record<string, unknown> } | { reply: Record<string, unknown>; ai: { key: AiKey; q: string }; v: See };
 
 export default [
-  /** 보냄: { ws, q(300자까지), menu(지금 보는 메뉴, 없어도 됨) }
+  /** 보냄: { ws, q(300자까지), menu(지금 보는 메뉴, 없어도 됨) } 또는 { ws, key(답의 more 에서 고른 안내) }
    *  받음: { ok, kind: guide|screen|near|none, answer, guide{ key, menu, title, best, steps[{ n, text, clip, href }] }, screens[{ menu, name, href }], more[], via: find|ai } */
   defineAction({
     name: "guideAsk", who: "user",
     run: async ({ tx, me, body }): Promise<Ask> => {
       const ws = str(body.ws, 20);
       if (!ws || !(await tx`select 1 from core.workspaces where id = ${ws}`).length) fail("없는 작업공간입니다.", 404, "not_found");
-      if (typeof body.q !== "string" || !body.q.trim()) fail("물어볼 말을 적어 주세요.");
+      const picked = typeof body.key === "string" && body.key ? body.key : "";
+      if (!picked && (typeof body.q !== "string" || !body.q.trim())) fail("물어볼 말을 적어 주세요.");
       const q = str(body.q, Infinity).normalize("NFC");
       if (chars(q) > MAX_Q) fail(`물음은 ${MAX_Q}자까지입니다. 줄여서 다시 물어보세요.`);
       const mine = await menuAreas(tx, me, ws, AREAS);
       const v: See = { ws, owner: me.is_owner, can: (a, n) => !!mine[a] && ROLE_RANK[mine[a].role] >= ROLE_RANK[n as Need] };
+      if (picked) { // 고른 안내 하나. 볼 수 없는 것과 없는 것은 같은 답(있다는 것을 알리지 않음)
+        const p = ASK_TASKS.find((x) => x.id === picked && seeTask(x, v));
+        return { reply: { ok: true, kind: p ? "guide" : "none", answer: p ? "고른 안내입니다." : NONE, guide: p ? guideOf(p, 0, v) : null, screens: [], more: [], via: "find" } };
+      }
       const here = Object.keys(ASK_MENUS).find((m) => m === body.menu); // 아는 메뉴만(그 메뉴 것을 조금 먼저)
       const f = find(q, v, here), [t, ...rest] = f.tasks, screens = f.screens.map((h) => screenOf(h.screen!, v));
       if (t || screens.length) {
