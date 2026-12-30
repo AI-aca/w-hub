@@ -63,7 +63,7 @@ test("작업공간 B: 화면에서 총평을 저장 → 목록의 칩은 '주의
   await shot(page, "1_화면의_총평");
   await page.goto("/#/yonsei/record");
   const tr = page.locator(".content tbody tr").filter({ hasText: "가상총평" });
-  await expect(tr.locator(".chip.bad"), "목록 '확인' 칸 칩의 글자").toHaveText("주의", LOAD);
+  await expect(tr.locator(".chip.bad"), "목록 '성적 주의' 칸 칩의 글자").toHaveText("주의", LOAD);
   if (!BEFORE) await checkCol(page, tr, "생기부 점수", "주의");
   await shot(page, "2_목록의_칩");
   await page.setViewportSize({ width: 1280, height: 897 });
@@ -79,12 +79,12 @@ test("작업공간 B: 화면에서 총평을 저장 → 목록의 칩은 '주의
     await page.locator("header.top").getByRole("button", { name: "사용 안내" }).click();
     const d = page.locator("dialog[open][aria-label='사용 안내']");
     await d.getByRole("tab", { name: "규칙 · 셈 설명", exact: true }).click();
-    await expect(d).toContainText("'확인' 칸의 '주의'는 영어 또는 국어·사회에 B 이하가 있다는 뜻입니다.");
+    await expect(d).toContainText("'성적 주의' 칸의 '주의'는 영어 또는 국어·사회에 B 이하가 있다는 뜻입니다.");
     await page.keyboard.press("Escape");
   }
   // 백업 파일을 받아 '진단' 시트를 연다
   await page.goto("/#/yonsei/apply/settings");
-  await page.getByLabel("엑셀 백업", { exact: true }).getByRole("button", { name: "엑셀로 내보내기" }).click(LOAD);
+  await page.getByLabel("엑셀로 내보내기", { exact: true }).getByRole("button", { name: "엑셀로 내보내기" }).click(LOAD);
   const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), page.getByRole("dialog", { name: "엑셀로 내보내기" }).getByRole("button", { name: "내려받기" }).click()]);
   const rows = (await readXlsx(new Uint8Array(readFileSync(await dl.path())))).find((s) => s.name === "진단")!.rows as unknown[][];
   const at = rows[0].indexOf(BEFORE ? "옛 과학고 보고서" : "총평"), mine = rows.slice(1).find((r) => String(r[0]).startsWith("가상총평"))!;

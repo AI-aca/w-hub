@@ -62,7 +62,7 @@ export const toSave = (i: Item): string => (i.q?.details.length ? splitParts(tex
 export const isFinal = (school?: string): boolean => !!P.data && statusOf(schools().find((s) => s.name === school) ?? schools()[0], P.data.profile.essay_status) === "최종제출";
 /** 학생이 지금 학교 글을 고칠 수 있는지(서버도 같은 규칙으로 거부): 그 학교 최종 제출·선생님 잠금이면 읽기만 */
 export const canWrite = (): boolean => !!P.data && !P.data.profile.locked && !isFinal(curSchool()?.name);
-export const name = (i: Item) => (i.old ? `(지금 문항에 없음) [${i.school}] ${i.label}` : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
+export const name = (i: Item) => (i.old ? `(${schools().some((x) => x.name === i.school) ? "없어진 문항" : "앞 지원학교"}) [${i.school}] ${i.label}` : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
 addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 /** 보던 문항이 지원학교 문항인지 · was = 닫기 전(또는 다시 읽기 전)에 그랬는지 */
@@ -95,7 +95,7 @@ export function essayHome(h: Home): TemplateResult {
     ...(isFoHome(h) ? [] : [["센터명", h.student.center] as [string, string]]), ["현재 학교", h.student.school_name], ["지원학교", homeSchools(h)],
     ["최종여부", chips(h)],
     // 학교가 둘이면 학교마다 한 줄(항목 116 — 선생님 목록과 같음)
-    ["글자 수 현황", (h.schools?.length ?? 0) > 1 ? html`${h.schools!.map((s, i) => html`${i ? html`<br>` : nothing}<span class="note">${KIND_KO[s.kind]} </span>${cnt(s.progress)}`)}` : cnt(pr)],
+    ["쓴 글자 수(모든 문항)", (h.schools?.length ?? 0) > 1 ? html`${h.schools!.map((s, i) => html`${i ? html`<br>` : nothing}<span class="note">${KIND_KO[s.kind]} </span>${cnt(s.progress)}`)}` : cnt(pr)],
     ["자소서 보기", html`<button class="lnk" style="min-height:24px" @click=${() => openPage("view")}>보기</button>`], // 보기 = 글 링크(화면 기준)
     ["쓰기", html`<button class="btn sm pri" @click=${() => openPage("edit")}>본인 자소서 쓰기</button>`], // 학생에게 '관리'는 뜻이 맞지 않아 '쓰기'(둘러보기 12-17)
   ], "내 자소서");
@@ -140,7 +140,7 @@ function dropSent(cur: Record<string, string>, sent: Record<string, string>): vo
 type SaveResp = { ok: boolean; saved?: number; /** 저장 뒤 마지막 자소서 줄 */ last?: number; status?: string; conflict?: { writer: string } };
 /** 서버가 말한 까닭을 그대로 담는다 — 다른 말로 바꾸면 실패 띠(net.ts)가 알리지 않은 줄 알고 같은 일을 또 알린다 */
 const lockMsg = (e: unknown) => ((e as { code?: string }).code === "PS_TEACHER_LOCKED"
-  ? `[선생님 잠금] ${errMsg(e)} 이번 것은 저장되지 않았고, 작성한 글은 화면에 그대로 있습니다. 필요하면 복사해 두세요. (잠금이 풀리면 다시 저장할 수 있습니다.)` : errMsg(e));
+  ? `[지금은 못 고침] ${errMsg(e)} 이번 것은 저장되지 않았고, 작성한 글은 화면에 그대로 있습니다. 필요하면 복사해 두세요. (선생님이 다시 고치게 하면 저장할 수 있습니다.)` : errMsg(e));
 /** 서버가 답하고 거절(잠금·최종 제출 등)했을 때만 다시 불러온다. 연결 끊김·시간 초과(status 0)면 쓰던 글과 [저장 안 됨] 다시 시도를 그대로 둔다 */
 const refusal = (e: unknown): boolean => ((e as { status?: number }).status ?? 0) > 0;
 const OVERWRITE = "이 창을 연 뒤에 다른 분(학생 또는 선생님)이 이 학생의 자소서를 먼저 저장했습니다. 지금 저장하면 이 화면의 글이 최신본이 됩니다(먼저 저장된 글은 이전 버전 목록에 남습니다). 그래도 저장하시겠습니까? [취소]를 누르면 저장하지 않습니다.";

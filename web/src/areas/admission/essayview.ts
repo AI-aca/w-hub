@@ -10,8 +10,8 @@ import { dt, ymd } from "../../shared/ui/ui";
 import { type App, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { qSetupGo } from "./sciset";
-import { label } from "./state";
-import { curSchool, dirty, E, load, openLoad, pickSchool, retry, saved, schools, SPLIT, splitParts } from "./essaystate";
+import { L, label } from "./state";
+import { curSchool, dirty, E, items, load, openLoad, pickSchool, retry, saved, schools, SPLIT, splitParts } from "./essaystate";
 import { failView, loadingView } from "./loading";
 import { schoolTabs } from "./essayschools";
 import { essayFileName } from "./print";
@@ -19,9 +19,13 @@ import { essayTabs, otherDirty } from "./essayedit";
 import "./essay.css";
 import { admCrumb } from "./crumb";
 import { stuHead } from "./stuhead";
+import { refOff, refOffPage } from "./work";
+import { REF_MSG } from "../../shared/ui/ref_student";
 import { kstDay } from "../../shared/core/kst";
 
 export function essayViewMain(app: App, sid: string, tid: number): TemplateResult {
+  const off = refOffPage(app, sid, tid);
+  if (off) return off;
   // 앞 학생 요청을 기다리지 않는다(불러오는 열쇠 = 등록 번호, 검수 Es150)
   if (E.tid && E.tid !== tid && dirty()) return otherDirty(app, tid);
   openLoad(app, tid, "view");
@@ -38,7 +42,7 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
     chips: html`${sh.facts}<span class="chip info">${d.school_year}학년도 입시</span><span class="chip">보기</span>`, // 머리 = 학생 한 명 화면 꼴(항목 117 E9)
     tabs: essayTabs(app, sid, tid), tab: "essay",
     primary: html`<button class="btn pri" @click=${() => void outEssay(app, printJob)}>인쇄</button>`,
-    actions: html`${sh.back}<button class="btn" @click=${() => void outEssay(app, savePdf)}>PDF로 저장</button><a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭으로</a>`,
+    actions: html`${sh.back}<button class="btn" @click=${() => void outEssay(app, savePdf)}>PDF로 저장</button><a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭하기</a>`,
   })}<div class="content adm-ev">
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 보기에 나오지 않습니다. 첨삭 화면으로 돌아가 저장하세요.</div>` : nothing}
     ${paper(app)}
@@ -48,11 +52,12 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
 /** 자소서 보기 큰 창(목록 위, bigview.ts) 한 벌: 제목·단추·종이. 학교 고르기(두 학교 학생)는 종이 위에 */
 export function essayDialog(app: App, sid: string, tid: number, editHref: string, who = ""): { title: string | TemplateResult; actions?: TemplateResult; body: TemplateResult } {
   // 편집창에 저장하지 않은 다른 학생 글이 있으면 그 글을 버리지 않는다(편집창과 같은 규칙) — 창 대신 안내
+  if (L.data?.rows.some((r) => r.track_id === tid && refOff(r))) return { title: "자소서 보기", body: html`<div class="card"><div class="empty" role="status">${REF_MSG}.</div></div>` };
   if (E.tid && E.tid !== tid && dirty()) return { title: "자소서 보기", body: otherDirty(app, tid) };
   openLoad(app, tid, "big");
   const d = E.data;
   if (E.err && E.tid === tid) return { title: "자소서를 열 수 없습니다", body: html`<div class="card"><div class="empty" role="alert">${E.err}
-    <div style="margin-top:12px"><button class="btn pri" @click=${() => retry(app, tid)}>다시 시도</button></div></div></div>` };
+    <div style="margin-top:12px"><button class="btn" @click=${() => retry(app, tid)}>다시 시도</button></div></div></div>` };
   // 누른 직후 누구의 것인지 보인다(목록 줄의 이름 — #155 와 같은 규칙)
   if (!d || d.track_id !== tid) return { title: who ? `${who} 자소서` : "자소서 보기", body: html`<div class="loading" role="status" aria-live="polite">${who ? `${who} · ` : ""}자소서 불러오는 중…</div>` };
   if (d.student.id !== sid) return { title: "자소서를 열 수 없습니다", body: html`<div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 목록에서 다시 열어 주세요.</div></div>` };
@@ -60,7 +65,7 @@ export function essayDialog(app: App, sid: string, tid: number, editHref: string
   return {
     title: html`${name} 자소서 <span class="chip">${d.school_year}학년도 입시</span>`,
     actions: html`<button class="btn sm" @click=${() => void outEssay(app, printJob)}>인쇄</button><button class="btn sm" @click=${() => void outEssay(app, savePdf)}>PDF로 저장</button>
-      <a class="btn sm" href=${editHref}>고치러 가기</a>`,
+      <a class="btn sm" href=${editHref}>첨삭하기</a>`,
     body: html`<div class="adm-ev">${paper(app)}</div>`,
   };
 }
@@ -86,15 +91,20 @@ function paper(app: App): TemplateResult {
 function evPage(app: App): TemplateResult {
   const d = E.data!;
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student), qs = (sc ? sc.conf : d.conf)?.questions ?? [];
+  // 설정에서 없어지거나 이름이 바뀐 문항에 쓴 글도 그 이름으로 보인다(빈 자소서로 보이지 않게)
+  const gone = items().filter((i) => i.old && (!target || i.school === target) && saved(i.key).trim());
   return html`<div class="ev-page">
       <h2 class="ev-title noprint">${name} 학생의 자소서</h2>
       <div class="ev-meta noprint">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(kstDay()))} 기준</div>
-      ${qs.length ? qs.map((q) => {
+      ${qs.map((q) => {
         const t = saved(`${target}|${q.label}`);
         const parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;
         return html`<section class="ev-q"><h2>[${q.label}]</h2>${q.content ? html`<div class="ev-prompt">${q.content}</div>` : nothing}
           <div class="ev-ans">${!t.trim() ? html`<span class="note">내용 없음</span>` : parts ? parts.map((p, i) => html`<div class="ev-part"><b>[${q.details[i]?.title || `세부항목 ${i + 1}`}]</b><div class="ev-txt">${p.trim() || html`<span class="note">내용 없음</span>`}</div></div>`)
             : html`<div class="ev-txt">${t}</div>`}</div></section>`;
-      }) : html`<div class="empty">작성된 자소서 내용이 없습니다.<span class="noprint"> 지원학교 문항이 아직 없습니다 — ${qSetupGo(app)}</span></div>`}
+      })}
+      ${gone.map((i) => html`<section class="ev-q" data-testid="ev-gone"><h2>[${i.label}]</h2><div class="ev-prompt noprint">지금 설정에 없는 문항에 쓴 글입니다.</div>
+          <div class="ev-ans"><div class="ev-txt">${saved(i.key).split(SPLIT).map((p) => p.trim()).join("\n\n")}</div></div></section>`)}
+      ${qs.length || gone.length ? nothing : html`<div class="empty">작성된 자소서 내용이 없습니다.<span class="noprint"> 지원학교 문항이 아직 없습니다 — ${qSetupGo(app)}</span></div>`}
     </div>`;
 }

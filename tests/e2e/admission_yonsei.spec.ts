@@ -1,10 +1,11 @@
 // 7-B 화면 시험: 작업공간 B(외고·국제고) 입시 — 목록(센터 거르기 없음·학급 거르기·반별 인원)·표 보기 4개·합불 2칸(서류 전형·최종 합격)
 //   ·지원학교 미정 4가지 막음(최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문)·160점 근거 카드 4장(열람 = 근거 문장만, 관리 = 점수/배점)
 //   ·입시 설정의 공통과제·공통면접질문·모의면접 일정·입학요강·학생 링크 메뉴 4개(공통과제 답 저장·답 첨삭 읽기)·학생 한 명 [입시] 탭.
-//   ·7-D [생기부 진단]의 생기부 PDF 카드: 업로드(학기 없이)·원본 보기(10분 주소 새 창)·바꾼 글자 보기(관리)·AI 자동 채점(관리, 작업·저장소는 가짜 응답).
+//   ·7-D [생기부 진단]의 생기부 PDF 카드: 업로드(학기 없이)·원본 보기(10분 주소 새 창)·읽은 글 보기(관리)·AI 자동 채점(관리, 작업·저장소는 가짜 응답).
 // 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·하늘외고). 입시 영역은 이 시험 DB 에서만 켠다. AI 는 부르지 않는다(막힘만 확인).
 // 화면마다 1440·1280·390·360 너비에서 화면 기준 검사(가로 넘침·표 꺾임 포함) 0건. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_yonsei/.
 import { execFileSync } from "node:child_process";
+import { prPhoto } from "./pr_photo";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
@@ -69,7 +70,7 @@ const rows = (page: Page) => page.locator(".content table.t tbody tr");
 const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
 /** 위 띠 입시 메뉴로 그 목록을 연다(표 보기 줄 대신, 항목 117) */
 const view = async (page: Page, v: string) => {
-  await page.locator(".top").getByRole("link", { name: v === "합격·링크" ? "지원·합격" : v, exact: true }).click();
+  await page.locator(".top").getByRole("link", { name: v === "지원 결과" ? "지원·합격" : v, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/(${({ 생기부: "record", 자소서: "essay", 면접: "interview" } as Record<string, string>)[v] ?? "apply"})(\\?.*)?$`));
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 };
@@ -112,26 +113,27 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await open(page, "ys-ed@test.kr");
   await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
   await expect(page.getByLabel("센터", { exact: true }), "작업공간 B 는 센터 거르기 없음").toHaveCount(0);
-  await expect(page.getByLabel("내신 관문")).toHaveCount(0);
+  await expect(page.getByLabel("내신으로 지원")).toHaveCount(0);
   await expect(page.getByRole("tablist", { name: "학교 구분" }), "영재학교·과학고 구분 없음").toHaveCount(0);
   await expect(page.locator(".top .mgrp").getByRole("link")).toHaveText(["생기부", "자소서", "면접", "지원·합격"]);
   await expect(page.getByLabel("학급별 인원")).toContainText("A반 1명");
   await expect(page.getByLabel("학급별 인원")).toContainText("B반 1명");
   // 무엇을 센 수인지 앞에 이름(칩 '전체'와 다름 — 학년도 전체, 총괄 결정)
   await expect(page.getByLabel("학급별 인원")).toHaveText(/^(\d{4}학년도 전체|모든 학년도) · 학급별: 전체 \d+명, /);
-  for (const v of ["생기부", "합격·링크", "자소서", "면접"]) {
+  for (const v of ["생기부", "지원 결과", "자소서", "면접"]) {
     await view(page, v);
     await expect(rows(page)).toHaveCount(3);
     expect(await heads(page).allInnerTexts(), `${v}: 센터 칸 없음`).not.toContain("센터");
   }
-  await view(page, "합격·링크");
+  await view(page, "지원 결과");
   await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "지원학교", "서류 전형", "최종 합격", "담당 선생님"]));
   // 다섯째 묶음: 숫자 상자 대신 작업공간 A 와 같은 빠른 거름 칩(같은 셈) · 목록 위 안내 글 없음(입시 사용 안내에 있음)
   const chips = page.getByRole("group", { name: "빠른 거름" });
-  await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^서류 전형 합격\d+$/, /^최종 합격\d+$/, /^불합격\d+$/, /^합불 미입력\d+$/, /^지원학교 미정\d+$/]);
+  await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^서류 전형 합격\d+$/, /^최종 합격\d+$/, /^불합격\d+$/, /^결과 안 넣은 학생\d+$/, /^지원학교 미정\d+$/]);
   await expect(page.locator(".kpis")).toHaveCount(0);
   await expect(page.locator(".content")).not.toContainText("외고·국제고 입시 관리 학생(학생 › 구분에서 등록한 학생)");
-  await expect(row(page, "가상외나").locator(".note", { hasText: /^미정$/ })).toBeVisible();
+  const goal = (await heads(page).allInnerTexts()).findIndex((x) => x.trim().startsWith("지원학교")); // 담당 선생님 칸도 '미정'이라 칸을 짚어 봄
+  await expect(row(page, "가상외나").locator("td").nth(goal).locator(".note", { hasText: /^미정$/ })).toBeVisible();
   await expect(row(page, "가상외나").locator(".chip.bad")).toHaveCount(0);
   const a = row(page, "가상외가");
   await a.getByLabel("가상외가 서류 전형 합불").selectOption("합");
@@ -150,7 +152,7 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   // 2차 칸은 화면에 없고 연쇄·옮긴 옛 자료로만 들어온다: 2차 '불'(최종 칸 잠김)인 학생도 '불합격' 칩에 든다(합불 미입력에도, 불합격에도 안 드는 학생이 없게 — #179 검수)
   await db`update admission.profiles set result_2nd = '불' where track_id = ${S.tF2}`;
   await page.reload();
-  await view(page, "합격·링크");
+  await view(page, "지원 결과");
   await expect(chips.getByRole("button", { name: /^불합격/ })).toHaveText(/^불합격1$/);
   await chips.getByRole("button", { name: /^불합격/ }).click();
   await expect(rows(page)).toHaveCount(1);
@@ -158,9 +160,9 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await chips.getByRole("button", { name: /^불합격/ }).click();
   await db`update admission.profiles set result_2nd = '' where track_id = ${S.tF2}`;
   await page.reload();
-  await view(page, "합격·링크");
+  await view(page, "지원 결과");
   await expect(chips.getByRole("button", { name: /^불합격/ })).toHaveText(/^불합격0$/);
-  await widths(page, "합격·링크", "01_합격링크");
+  await widths(page, "지원 결과", "01_합격링크");
   // 학급 거르기: A반만 → 1명 · 학급 미정 → 가상외다
   await page.getByLabel("학급", { exact: true }).selectOption("A반");
   await expect(rows(page)).toHaveCount(1);
@@ -171,7 +173,12 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await page.getByLabel("학급", { exact: true }).selectOption("");
   await view(page, "생기부");
   await expect(row(page, "가상외가")).toContainText("점");
-  await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^진단 끝\d+$/, /^진단 전\d+$/, /^주의\d+$/, /^지원학교 미정\d+$/]);
+  // 점수 칸에는 점수만, 동점일 때 보는 성적 넷은 옆 칸(12-30 — 한 칸에 둘이고 괄호가 무엇인지 알 수 없었음)
+  const hs = await heads(page).allInnerTexts(), cell = (h: string) => row(page, "가상외가").locator("td").nth(hs.findIndex((x) => x.trim().startsWith(h)));
+  await expect(cell("생기부 점수")).toHaveText(/^\d+(\.\d)?점$/);
+  await expect(cell("동점일 때 보는 성적")).toHaveText(/^([A-E]|미정)(-([A-E]|미정)){3}$/);
+  await expect(page.getByTestId("adm-score-note")).toContainText("160점 만점");
+  await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^진단 끝\d+$/, /^진단할 학생\d+$/, /^주의\d+$/, /^지원학교 미정\d+$/]);
   // 줄 끝 '생기부 원본' 칸(원본 있으면 글 링크, 없으면 '-' — 한 칸에 한 종류, 총괄 msg_c95a9ad83beb 2)
   await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학생", "생기부 원본"]));
   expect((await heads(page).allInnerTexts()).slice(0, 3), "앞 세 칸 = 학생 · 학교 · 학급(입시 네 목록 같음, 항목 117 점검 1 — 이름 → 센터 → 학교 → 학년(학급))").toEqual(["학생", "학교", "학급"]);
@@ -209,9 +216,9 @@ test("작업공간 B 문자 복사 · 자소서 체크리스트 탭(입력)", as
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (t: string) => { w.__copied.push(t); return Promise.resolve(); } } });
     });
     await open(page, "ys-ed@test.kr");
-    await view(page, "합격·링크");
-    await rows(page).filter({ hasText: "가상외가" }).getByRole("button", { name: /가상외가.*문자 복사/ }).click();
-    await expect(page.locator(".toast").last()).toContainText("배포용 문자 내용과 링크가 복사되었습니다.");
+    await view(page, "지원 결과");
+    await rows(page).filter({ hasText: "가상외가" }).getByRole("button", { name: /가상외가.*문자에 붙일 글 복사/ }).click();
+    await expect(page.locator(".toast").last()).toContainText("문자 글과 링크를 복사했습니다.");
     const sms = (await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).at(-1) ?? "";
     expect(sms.startsWith("[가상 B 머리말]\n\n외고·국제고 합격을 위한 개별 관리 링크를 보내드립니다."), sms.slice(0, 80)).toBe(true);
     expect(sms).toContain("가상 B 추가 안내\n* 모바일");
@@ -219,14 +226,14 @@ test("작업공간 B 문자 복사 · 자소서 체크리스트 탭(입력)", as
     // 체크리스트 탭
     await page.goto(`/#/${WS}/essay/${S.F1}/${S.tF1}`);
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    await page.getByRole("tab", { name: "체크리스트" }).click();
+    await page.getByRole("tab", { name: "빠진 것 점검" }).click();
     const side = page.locator(".ps-side");
     const ex = side.locator(".ck-ex");
     await expect(ex).toContainText("🔴 [배제 사항 감지] 아래 문장을 고치거나 빼야 합니다.");
     await expect(ex.locator(".chip")).toHaveText(["0점 위험 1", "감점 위험 1"]);
     await expect(ex.locator("li")).toHaveText(["가상 영점 문장 — 가상 까닭 하나", "가상 감점 문장 — 가상 까닭 둘"]);
-    await expect(side.getByRole("table", { name: "가상 범주 하나 체크리스트" }).locator(".ck-st")).toHaveText(["완료", "보완"]);
-    await expect(side.getByRole("table", { name: "가상 범주 둘 체크리스트" }).locator(".ck-st")).toHaveText(["위기"]);
+    await expect(side.getByRole("table", { name: "가상 범주 하나 점검" }).locator(".ck-st")).toHaveText(["완료", "보완"]);
+    await expect(side.getByRole("table", { name: "가상 범주 둘 점검" }).locator(".ck-st")).toHaveText(["위기"]);
     await expect(side).toContainText("총평 가상 총평");
     await shot(page, "20_B_체크리스트");
   } finally {
@@ -237,9 +244,9 @@ test("작업공간 B 문자 복사 · 자소서 체크리스트 탭(입력)", as
 
 test("지원학교 바꾸기: [입시 정보] 창에서 학교를 바꾸면 확인 창 · 취소하면 저장 안 됨", async ({ page, request }) => {
   await open(page, "ys-ed@test.kr");
-  await view(page, "합격·링크");
-  await row(page, "가상외다").getByRole("button", { name: "입시 정보" }).click();
-  const d = dlg(page, "입시 정보");
+  await view(page, "지원 결과");
+  await row(page, "가상외다").getByRole("button", { name: "지원학교 · 담당" }).click();
+  const d = dlg(page, "지원학교 · 담당");
   await expect(d).toBeVisible();
   await d.getByLabel("지원학교").selectOption(SCH1);
   await d.locator(".df .btn.pri").click();
@@ -247,7 +254,7 @@ test("지원학교 바꾸기: [입시 정보] 창에서 학교를 바꾸면 확�
   await expect(c).toContainText(`'${SCH2}'에서 '${SCH1}'`);
   await shot(page, "05_지원학교_바꾸기_확인", false);
   await c.getByRole("button", { name: "취소" }).click();
-  await expect(dlg(page, "입시 정보")).toBeVisible();
+  await expect(dlg(page, "지원학교 · 담당")).toBeVisible();
   expect(((await call(request, "admList", {}, S.ad)).rows as J[]).find((r) => r.track_id === S.tF3).target_school, "취소하면 그대로").toBe(SCH2);
 });
 
@@ -259,12 +266,12 @@ test("지원학교 미정 4가지 막음: 자소서 AI 도움받기·체크리�
   await expect(page.getByLabel("학생 메모", { exact: true })).toContainText("가상 B 학생 메모");
   await expect(page.getByLabel("학생 메모", { exact: true }).getByRole("textbox")).toHaveCount(0);
   await expect(page.locator(".head .chip", { hasText: "지원학교 미정" })).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문은 지원학교를 정한 뒤" })).toBeVisible();
-  for (const b of await page.getByRole("button", { name: /AI 도움받기|체크리스트 확인/ }).all()) await expect(b).toBeDisabled();
+  await expect(page.getByRole("status").filter({ hasText: "최종 제출·AI 의견 받기·AI 점검·자소서로 만드는 예상질문은 지원학교를 정한 뒤" })).toBeVisible();
+  for (const b of await page.getByRole("button", { name: /AI 의견 받기|AI로 빠진 것 점검하기/ }).all()) await expect(b).toBeDisabled();
   await widths(page, "자소서 편집(미정)", "06_자소서_미정");
   await page.goto(`/#/${WS}/interview/${S.F2}/${S.tF2}`);
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  await expect(page.getByRole("status").filter({ hasText: "지원학교가 미정입니다. 지원·합격 › 합격·링크 표의 [고치기]에서 정해 주세요." })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "지원학교가 미정입니다. 지원·합격 › 지원 결과 표의 [고치기]에서 정해 주세요." })).toBeVisible();
   await expect(page.locator(".head .chip", { hasText: "지원학교 미정" }), "작업공간 A 와 같은 칩 — 미지정·빨강 아님").toBeVisible();
   await expect(page.locator(".head").getByText("미지정")).toHaveCount(0);
   await widths(page, "예상질문(미정)", "07_예상질문_미정");
@@ -278,9 +285,9 @@ test("지원학교 미정 4가지 막음: 자소서 AI 도움받기·체크리�
   await p2.close();
 });
 
-test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/배점 · 3학년 1학기까지 안내", async ({ page, browser }) => {
+test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/배점 · 점수에 드는 학기 안내", async ({ page, browser }) => {
   await open(page, "ys-vw@test.kr", `/#/${WS}/record/${S.F1}`);
-  await expect(page.getByLabel("지금 점수")).toContainText("160점 만점 · 3학년 1학기까지"); // 긴 안내 띠 대신 점수 옆 한 마디(항목 170)
+  await expect(page.getByLabel("지금 점수")).toContainText("160점 만점 · 2~3학년 네 학기 성적"); // 긴 안내 띠 대신 점수 옆 한 마디(항목 170)
   await rosterOneLine(page);
   const cards = page.getByLabel("점수 근거 카드").locator(".fo-card");
   await expect(cards).toHaveCount(4);
@@ -308,23 +315,24 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   await p2.close();
 });
 
-test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 글자 보기·AI 자동 채점 → 점수·이력·채점 입력 새로 읽음 (작업·저장소는 가짜 응답)", async ({ page, browser }) => {
+test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 읽은 글 보기·AI 자동 채점 → 점수·이력·채점 입력 새로 읽음 (작업·저장소는 가짜 응답)", async ({ page, browser }) => {
   test.setTimeout(120_000); // 네 너비 검사 두 번 + 작업 진행 확인(3초 주기)
-  // AI 키(시험 DB 만, 끝에 지움)와 글자로 바꾼 가상 생기부 한 줄(학생 가상외다)
+  // AI 키(시험 DB 만, 끝에 지움)와 읽은 가상 생기부 한 줄(학생 가상외다)
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
   sql(addPromptsSql(WS, PROMPTS_B)); // AI 잠금을 푸는 지어낸 지시문(끝에 지움)
   // 진단 최소(100자, 서버 FO_MIN_TEXT)를 넘는 길이 — 짧으면 [진단] 대신 까닭이 보인다(admission_shorttext.spec.ts)
-  const TXT = "가상 바꾼 글자(가상외다 가상중): 2학년 영어 A, 3학년 1학기 국어 B 가 적힌 가상의 생활기록부 글자입니다. 가상 세특·창체·행특 문장이 여러 줄 이어지는 가상의 생활기록부 본문입니다. 가상 끝 줄.";
+  const TXT = "가상 읽은 글(가상외다 가상중): 2학년 영어 A, 3학년 1학기 국어 B 가 적힌 가상의 생활기록부 글자입니다. 가상 세특·창체·행특 문장이 여러 줄 이어지는 가상의 생활기록부 본문입니다. 가상 끝 줄.";
   const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
     values (${S.F3}, 'ALL', ${S.F3 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외다 가상중 전 학기.pdf', 123456, ${TXT}, now(), 'ys-ed@test.kr') returning id::int as id`;
   try {
-    // ── 입력: 업로드 · 원본 보기 (바꾼 글자 보기·AI 채점 단추 없음)
+    // ── 입력: 업로드 · 원본 보기 (읽은 글 보기·AI 채점 단추 없음)
     const seen: string[] = [];
     await open(page, "ys-ed@test.kr", `/#/${WS}/record/${S.F3}`);
-    const card = page.getByLabel("생기부 PDF");
+    const card = page.getByLabel("올린 생기부");
     await expect(card).toContainText("[생기부] 가상외다 가상중 전 학기.pdf");
+    await prPhoto(page, 898, "record-files-b");
     await expect(card.getByRole("button", { name: "진단", exact: true })).toHaveCount(0);
-    await expect(card.getByRole("button", { name: "바꾼 글자 보기" })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "읽은 글 보기" })).toHaveCount(0);
     await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`${r.request().method()} ${r.request().headers()["content-type"] ?? ""}`.trim()); return r.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.4 가상" }); });
     await page.route(API, async (r: Route) => {
       const b = r.request().postDataJSON() as J;
@@ -333,7 +341,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
       if (b.action === "admRecordUrl") { seen.push(`view ${b.record_file_id}`); return r.fulfill({ json: { ok: true, url: `${WEB}/__fake_store/view.pdf`, seconds: 600, file_name: "가상.pdf" } }); }
       if (b.action === "admJobGet") {
         const now = new Date().toISOString();
-        return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_parse", status: "done", step: 1, steps: 1, message: "글자로 바꾸기를 마쳤습니다.", error: null, result: { record_file_id: 999 }, created_at: now, started_at: now, finished_at: now, now } } });
+        return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_parse", status: "done", step: 1, steps: 1, message: "PDF 읽기를 마쳤습니다.", error: null, result: { record_file_id: 999 }, created_at: now, started_at: now, finished_at: now, now } } });
       }
       return r.continue();
     });
@@ -346,20 +354,20 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
     await expect(page.locator(".content .btn.pri"), "주 단추는 화면에 1개 이하").toHaveCount(0);
     await widths(page, "생기부 올리기(입력)", "26_생기부PDF_업로드");
     await box.getByRole("button", { name: "올리기", exact: true }).click();
-    await expect(page.getByLabel("작업 진행")).toContainText("글자로 바꾸기를 마쳤습니다.");
+    await expect(page.getByLabel("작업 진행")).toContainText("PDF 읽기를 마쳤습니다.");
     expect(seen).toEqual(["url ALL false", "PUT application/pdf", `add ${S.F3}/9_ALL_test.pdf`]);
-    const [pop] = await Promise.all([page.waitForEvent("popup"), page.getByLabel("생기부 PDF").getByRole("button", { name: "원본 보기" }).click()]);
+    const [pop] = await Promise.all([page.waitForEvent("popup"), page.getByLabel("올린 생기부").getByRole("button", { name: "원본 보기" }).click()]);
     await expect.poll(() => pop.url()).toContain("/__fake_store/view.pdf");
     expect(seen).toContain(`view ${f.id}`);
     await pop.close();
 
-    // ── 관리: 바꾼 글자 보기(진짜 서버) · AI 자동 채점(작업은 가짜 — 끝날 때 채점 한 줄을 넣고 '끝남'을 돌려줌)
+    // ── 관리: 읽은 글 보기(진짜 서버) · AI 자동 채점(작업은 가짜 — 끝날 때 채점 한 줄을 넣고 '끝남'을 돌려줌)
     const p2 = await browser.newPage();
     await open(p2, "ys-ad@test.kr", `/#/${WS}/record/${S.F3}`);
-    const c2 = p2.getByLabel("생기부 PDF");
-    await c2.getByRole("button", { name: "바꾼 글자 보기" }).click();
+    const c2 = p2.getByLabel("올린 생기부");
+    await c2.getByRole("button", { name: "읽은 글 보기" }).click();
     const d = p2.getByRole("dialog");
-    await expect(d).toContainText("바꾼 글자 — [생기부] 가상외다 가상중 전 학기.pdf");
+    await expect(d).toContainText("읽은 글 — [생기부] 가상외다 가상중 전 학기.pdf");
     await expect(d).toContainText(TXT);
     await p2.keyboard.press("Escape");
     await expect(p2.getByLabel("지금 점수")).toContainText("아직 점수 기록이 없습니다");
@@ -375,17 +383,17 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
           did = (await call(p2.request, "admForeignSave", { student_id: S.F3, record_file_id: f.id, basis: { englishGrades: { "2-1": "A", "2-2": "B", "3-1": "A" }, koreanGrades: { "3-1": "A" }, socialGrades: { "3-1": "A" }, attendance: {}, schoolViolence: "" }, report: "가상 사정관 총평" }, S.ad)).id;
           await db`update admission.diagnoses set model = 'test-model' where id = ${did}`;
         }
-        return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_fo", status: "done", step: 1, steps: 1, message: "AI 자동 채점을 마쳤습니다: 156 점 (미정-미정-A-A)", error: null, result: { record_file_id: f.id, diagnosis_id: did }, created_at: st, started_at: st, finished_at: now, now } } });
+        return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_fo", status: "done", step: 1, steps: 1, message: "진단을 마쳤습니다: 생기부 점수 156점 · 동점일 때 보는 성적 미정-미정-A-A", error: null, result: { record_file_id: f.id, diagnosis_id: did }, created_at: st, started_at: st, finished_at: now, now } } });
       }
       return r.continue();
     });
     await c2.getByRole("button", { name: "진단", exact: true }).click();
     await expect(p2.getByLabel("작업 진행")).toContainText("AI가 성적·출결을 뽑고 160점을 계산하는 중");
     await expect(c2.getByRole("button", { name: "진단", exact: true }), "채점 중에는 막음").toBeDisabled();
-    await expect(p2.getByLabel("작업 진행")).toContainText("AI 자동 채점을 마쳤습니다", { timeout: 15_000 });
+    await expect(p2.getByLabel("작업 진행")).toContainText("진단을 마쳤습니다", { timeout: 15_000 });
     expect(started).toEqual([`${f.id} true`]);
-    await expect(p2.getByLabel("지금 점수")).toContainText("156 점", { timeout: 10_000 });
-    await expect(p2.getByLabel("점수 기록")).toContainText("AI 진단");
+    await expect(p2.getByLabel("지금 점수")).toContainText("156점", { timeout: 10_000 });
+    await expect(p2.getByLabel("점수 기록")).toContainText("AI");
     await expect(p2.getByLabel("점수 넣기").getByLabel("영어 2학년 2학기"), "점수 넣기 칸도 새 진단 값").toHaveValue("B");
     await expect(p2.getByRole("textbox", { name: "총평", exact: true })).toHaveValue("가상 사정관 총평");
     await expect(p2.locator(".btn.pri")).toHaveText(["점수 저장"]);
@@ -414,9 +422,9 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
     await expect(up.getByLabel("반영 학기"), "작업공간 B 는 학기 고르기 없음").toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(up).toHaveCount(0);
-    // 글자로 바꾼 가상 파일 하나를 넣고 목록을 새로 → [진단하기] · [생기부 원본] 링크(다시 올리기는 학생 화면 [생기부] 탭에만)
+    // 읽은 가상 파일 하나를 넣고 목록을 새로 → [진단하기] · [생기부 원본] 링크(다시 올리기는 학생 화면 [생기부] 탭에만)
     const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
-      values (${S.F2}, 'ALL', ${S.F2 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외나 목록 단추.pdf', 1234, ${"가상외나 가상중 바꾼 글자 ".repeat(15)}, now(), 'ys-ad@test.kr') returning id::int as id`;
+      values (${S.F2}, 'ALL', ${S.F2 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외나 목록 단추.pdf', 1234, ${"가상외나 가상중 읽은 글 ".repeat(15)}, now(), 'ys-ad@test.kr') returning id::int as id`;
     const started: string[] = [];
     const pdf = `${WEB}/__fake_pdf/fo.pdf`;
     // 가상 2쪽 PDF. 틀 안 보이기를 막는 머리·내려받기 머리를 붙여도(브라우저 PDF 보기 <object> 는 대체 글만 보이던 경우) 창 안에 그려져야 한다(#169 일 2)
@@ -478,8 +486,8 @@ test("설정(관리): 생기부 설정에 400점 구간 없음 · 면접 설정�
   await widths(page, "자소서 설정", "11b_설정_자소서");
   await page.goto(`/#/${WS}/apply/settings`);
   await expect(page.getByRole("heading", { name: "지원·합격 설정" })).toBeVisible();
-  await expect(page.locator('.card[aria-label="엑셀 백업"]')).toBeVisible();
-  await expect(page.locator('.card[aria-label="문자 추가 안내"]')).toBeVisible();
+  await expect(page.locator('.card[aria-label="엑셀로 내보내기"]')).toBeVisible();
+  await expect(page.locator('.card[aria-label="학생에게 보낼 문자 글"]')).toBeVisible();
   await widths(page, "지원·합격 설정", "11c_설정_지원합격");
   await page.goto(`/#/${WS}/interview/settings`);
   const seg = page.getByRole("tablist", { name: "면접 설정 갈래" });
@@ -527,7 +535,7 @@ test("공통면접질문 보기(입력): 면접 목록 머리 단추 → 보기 
   await expect(d).toContainText("가상 공통 질문 하나");
   await d.getByLabel("지원학교").selectOption(SCH1);
   await expect(d).toContainText("가상 공통 질문 둘");
-  await expect(d.locator(".chip", { hasText: "전체 공통" })).toHaveCount(2);
+  await expect(d.locator(".chip", { hasText: "모든 학교 질문" })).toHaveCount(2);
   await expect(d.getByRole("link", { name: "공통 질문 고치기" }), "고치기 링크는 관리만").toHaveCount(0);
   await clean(page, "공통면접질문 보기");
   await shot(page, "14_공통면접질문_보기", false);
@@ -563,7 +571,7 @@ test("모의면접 일정(입력): 날짜 추가 → 칸에 학생 고르면 저
   const cell = page.getByLabel(/09:00 가상면접관1 학생$/);
   await cell.selectOption({ label: `가상외가 · ${SCH1}` });
   await expect.poll(async () => (await db`select count(*)::int as n from admission.mock_interview_slots where student_id = ${S.F1}`)[0].n).toBe(1);
-  await expect(page.locator(".content .chip", { hasText: "1차" }).first()).toBeVisible();
+  await expect(page.locator(".content .chip", { hasText: "첫 번째" }).first()).toBeVisible();
   await expect(page.getByLabel("실제 면접일", { exact: true })).toContainText(SCH1);
   // 실제 면접일이 모의면접 날과 같으면(10/5) 확인 필요에 나옴
   // 날짜 칸(117 2절 표 21): 고른 날짜는 서버 확인 필요 셈이 읽는 'M/D' 글자로 저장
@@ -664,7 +672,7 @@ test("모의면접 일정 칸 저장 중 서버 오류(500)·연결 끊김: 오�
   const pick = `가상외다 · ${SCH2}`;
   const saved = async () => (await db`select count(*)::int as n from admission.mock_interview_slots where student_id = ${S.F3}`)[0].n;
   const st = page.locator(".head .savest");
-  const rounds = page.locator(".content td .chip", { hasText: "차" });
+  const rounds = page.locator(".content td .chip", { hasText: "번째" });
   await expect(rounds, "앞 시험에서 넣은 칸 하나").toHaveCount(1);
   // ① 서버 오류(500, 본문 없음)
   await failOnly(page, "admMockSlotSave", "500");
@@ -786,14 +794,14 @@ test("입학요강(입력): 기출 탭 없음 · 제목 '입학요강' · 사용
   await open(page, "ys-ed@test.kr", `/#/${WS}/apply/materials`);
   await expect(page.getByRole("heading", { name: "입학요강" })).toBeVisible();
   await expect(page.getByText("기출", { exact: false })).toHaveCount(0);
-  await expect(page.locator("nav[aria-label='입시 화면'] a")).toHaveText(["합격·링크", "입학요강"]); // 위 띠 [지원·합격] 왼쪽(항목 117)
+  await expect(page.locator("nav[aria-label='입시 화면'] a")).toHaveText(["지원 결과", "입학요강"]); // 위 띠 [지원·합격] 왼쪽(항목 117)
   await widths(page, "입학요강", "17_입학요강");
   await page.goto(`/#/${WS}/record/guide`);
   await expect(page.locator(".loading")).toHaveCount(0);
   await expect(page.locator(".content")).toContainText("서류 전형");
   await expect(page.locator(".content")).not.toContainText("400점");
   // 자소서 안내(기능 지도 739) · 관리 안내는 관리만(470)
-  await expect(page.locator(".content")).toContainText("자소서 고치기·첨삭·선생님 잠금·최종 제출 반려는 영재학교·과학고와 같습니다. 외고·국제고 학교 문항은 띄어쓰기를 빼고 셉니다");
+  await expect(page.locator(".content")).toContainText("자소서 고치기·첨삭·학생이 못 고치게 하기·최종 제출한 글 돌려주기는 영재학교·과학고와 같습니다. 외고·국제고 학교 문항은 띄어쓰기를 빼고 셉니다");
   await expect(page.locator(".content")).not.toContainText("5. 설정(관리");
   await widths(page, "사용안내", "18_사용안내");
   const ap = await browser.newPage(); // 관리 계정은 새 창에서(같은 창은 이미 로그인됨)
@@ -807,7 +815,7 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await openStu(page, S.LF1);
   await expect(page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button")).toHaveText(["자소서", "과제 및 예상질문 연습", "입학요강", "사용안내"]);
   // 작업공간 B 는 센터 1곳뿐이라 센터명 줄 없음(원장님 확정 E-8 ①)
-  await expect(page.getByLabel("내 자소서").locator("dt")).toHaveText(["현재 학교", "지원학교", "최종여부", "글자 수 현황", "자소서 보기", "쓰기"]);
+  await expect(page.getByLabel("내 자소서").locator("dt")).toHaveText(["현재 학교", "지원학교", "최종여부", "쓴 글자 수(모든 문항)", "자소서 보기", "쓰기"]);
   await widths(page, "학생 첫 화면", "19_학생_첫화면");
   await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
   await expect(page.getByRole("heading", { name: "과제 및 예상질문 연습" })).toBeVisible();
@@ -833,8 +841,8 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await page.getByLabel("내 과제 및 예상질문 연습").getByRole("button", { name: "연습하기" }).nth(1).click();
   await expect(page.getByText("첨삭 1").first()).toBeVisible();
   await widths(page, "학생 생기부 기반 연습", "22_학생_첨삭");
-  await menuPaper(page, "생기부 기반 예상 면접 질문");
-  await stuPaper(page, page.getByRole("button", { name: "인쇄", exact: true }), "생기부 기반 예상 면접 질문", "가상외가", async (pp) => {
+  await menuPaper(page, "생기부 예상 면접 질문");
+  await stuPaper(page, page.getByRole("button", { name: "인쇄", exact: true }), "생기부 예상 면접 질문", "가상외가", async (pp) => {
     await expect(pp.locator("tbody tr")).toHaveCount(1);
     await expect(pp).toContainText("가상 외고 학생 답 하나");
   });
@@ -854,7 +862,7 @@ test("선생님 예상질문 탭: 공통과제 답 카드 · 답 첨삭 공유(i
   await expect(c).toContainText("1/2 답함");
   await c.locator("summary").click();
   await expect(c).toContainText("가상 학생 공통과제 답");
-  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();
+  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부로 만든/ }).click();
   await expect(page.getByLabel("첨삭 메모")).toContainText("가상 첨삭 메모");
   await widths(page, "선생님 예상질문", "24_선생님_예상질문");
 });
@@ -900,7 +908,7 @@ test("면접 목록에서 바로 열기(품질 E4): [답 확인]은 누른 칸�
   await row(page, "가상외가").getByRole("link", { name: "답 확인" }).click();
   await expect(page.locator(".head .tabs a.on"), "요약 글('질문 1개')이 붙기 전에도 뒤에도 같은 탭").toHaveAttribute("data-tab", "interview");
   await expect(page.locator(".head .tabs a.on")).toHaveText(/^면접/);
-  await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "자소서 기반이 아니라 누른 칸의 종류").toContainText("생기부 기반");
+  await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "자소서 기반이 아니라 누른 칸의 종류").toContainText("생기부로 만든");
   await expect(page.getByLabel("공통과제 답").getByText("가상 학생 공통과제 답"), "그냥 열면 공통과제 답은 접힘").toBeHidden();
   await page.goto(`/#/${WS}/interview`);
   await row(page, "가상외가").getByRole("link", { name: "답 보기" }).click();
@@ -982,7 +990,8 @@ test("학생 한 명 [입시] 탭: 지원학교·담당·학급 · 서류 전형
   await page.locator(".head .tabs a[data-tab=apply]").click();
   await expect(page).toHaveURL(new RegExp(`/apply/${S.F1}(\\?[^?]*)?$`));
   await expect(t).toContainText(SCH1);
-  await expect(t).toContainText("담당 가상 담당");
+  await expect(t).toContainText("담당 선생님");
+  await expect(t).toContainText("가상 담당");
   await expect(t).toContainText("학급 A반");
   await expect(t).toContainText("서류 전형 합");
   await rosterOneLine(page);

@@ -1,12 +1,12 @@
 // 영재학교·과학고 입시 — 옛 과학고 채점 결과의 '점수 근거' 화면(52번 결정 P-3). 순수 계산(DB 없음).
 //   원본(옛 과학고 저장소 eb11e38): generateScoreCardsData(backend_logic.js L1108~L1243) · openScoreDetailsModal 의 보고서 다듬기(script.js L3779~L3795)
 //   · renderScoreBasisCards 의 역할별 근거 문장 거르기(script.js L3836~L3842)를 W-HUB 로 옮긴 것.
-//   원본 줄은 tests/server/wadmission/sci_more_original.js 에 손대지 않고 떼어 두었고 tests/server/admission_scibasis_test.ts 가 무작위 자료로 비교한다(차이 0).
+//   원본 줄은 tests/server/wadmission/sci_more_original.js 에 손대지 않고 떼어 두었고 tests/server/admission_scibasis_test.ts 가 무작위 자료로 비교한다(차이 0 — 성적 없는 학기를 이르는 말만 일부러 다름, admission_pub.ts NO_TERM).
 //   점수는 저장된 숫자가 아니라 근거 JSON 에 계산을 다시 돌려 만든다(원본과 같음 — 6-2 계산 모듈 scoreByStage 단계 '전체' = calculateRecordScore).
 //   역할: 관리 권한 = 원본 '관리자'(점수/배점·탐색 범위·설명·소계), 그 밖(열람·입력) = 원본 '교사'(근거 문장만). 거르기는 서버가 한다(원본은 화면이 숨김 — 52번 4-10).
 import { AREA_MAX, GATE_BLANK_MSG, gateBlank, scoreByStage, type Stage, STAGES, toSciShape, withinStage } from "./admission_score.ts";
 import { unknownTerms } from "./admission_termtag.ts";
-import { type Mode, noPoints, sayAi, sayTo } from "./admission_pub.ts";
+import { type Mode, NO_TERM, noPoints, noTermWord, sayAi, sayTo } from "./admission_pub.ts";
 import { cleanReport } from "./admission_reporttext.ts";
 
 /** 30항목의 탐색 범위 글(옛 과학고 원본 generateScoreCardsData 의 range, backend_logic.js 1179~1242줄 — 앞의 그림 글자만 뺌).
@@ -84,11 +84,11 @@ export function sciCards(d: unknown, scores: Record<string, number>): SciCard[] 
     if (x.korEng) list.push(...(x.korEng as Iterable<unknown>));
     if (x.socHisInfo) list.push(...(x.socHisInfo as Iterable<unknown>));
     if (x.moralTech) list.push(...(x.moralTech as Iterable<unknown>));
-    return [...new Set(list)].map((s) => (String(s).includes("누락") ? String(s).replace(/누락/g, "미산출 (만점 반영)") : s));
+    return [...new Set(list)].map((s) => (String(s).includes("누락") ? String(s).replace(/누락/g, NO_TERM) : s));
   };
   const grades = (v: unknown) => {
     const arr = getArrText(v), joined = arr.join(" ");
-    for (const term of ["2-1", "2-2", "3-1"]) if (!joined.includes(term)) arr.push(`${term}학기 미산출 (만점 반영)`);
+    for (const term of ["2-1", "2-2", "3-1"]) if (!joined.includes(term)) arr.push(`${term}학기 ${NO_TERM}`);
     return arr;
   };
   const seteuk = (v: O) => Math.min(4, count(v.deepArr) * 2 + count(v.basicArr) * 1 - count(v.negativeArr) * 1);
@@ -135,7 +135,7 @@ export function sciCards(d: unknown, scores: Record<string, number>): SciCard[] 
       () => getNestedArrText(D.peerRelationsExtracted, (v) => (count(v.altruisticArr) > 0 ? 5 : count(v.friendlyArr) > 0 ? 3 : 2))],
     ["area3_item12", "30. 부정적 평가 감점", 0, "학교폭력 -30점, 치명적 -7점, 보통 -5점, 경미 -3점 (최대 -35점)", () => getNestedArrText(D.negativeCharacterExtracted)],
   ];
-  return specs.map(([key, title, max, desc, quote]) => ({ title, max, score: scores[key] !== undefined ? scores[key] : 0, desc, quote: quote() }));
+  return specs.map(([key, title, max, desc, quote]) => ({ title, max, score: scores[key] !== undefined ? scores[key] : 0, desc, quote: quote().map((q) => (typeof q === "string" ? noTermWord(q) : q)) }));
 }
 
 /** 30개 항목 점수 → 영역 1 · 2 · 3 합. [점수 근거]의 종합 평가 글과 결과 요약의 영역 막대가 이 셈 하나를 쓴다 */
@@ -146,7 +146,7 @@ const areaSums = (cards: { score: number }[]): number[] =>
  *  지우기 두 식은 작업공간 B 와 같은 함수(lib/admission_reporttext.ts cleanReport, 기본값 = 원본 그대로) */
 export function sciReport(report: string | null | undefined, cards: { score: number }[], total: number | null | undefined): string {
   const l = sumLines(cards, total);
-  return cleanReport(report || NO_REPORT, { between: (r) => putLines(r, l) });
+  return noTermWord(cleanReport(report || NO_REPORT, { between: (r) => putLines(r, l) }));
 }
 const NO_REPORT = "진단 결과표가 아직 없습니다.";
 /** 숫자 칸으로 만드는 네 줄: 영역 1 · 2 · 3 점수와 총점 */
@@ -253,7 +253,7 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   const parts = [lines.join("\n\n")];
   // 3학년 1학기까지(ALL)는 남은 학기가 없다 — 저장된 관문 문장('남은 학기 전 과목 A 유지')대신 끝난 생기부 문장(진단지 report.ts 와 같은 말)
   const gm = gateBlank(gate) ? GATE_BLANK_MSG : st === "ALL" && typeof gate.status === "string" && gate.status in FIN_GATE ? FIN_GATE[gate.status as keyof typeof FIN_GATE] : gate.message;
-  if (typeof gm === "string" && gm) parts.push(`**내신 관문**: ${sayTo(gm, mode, admin)}`);
+  if (typeof gm === "string" && gm) parts.push(`**내신으로 지원할 수 있나**: ${sayTo(gm, mode, admin)}`);
   const summary = adv ? sayAi(adv.summary, mode, admin).trim() : "";
   const whole = sayAi(overall, mode, admin).trim(), lost = unknownTerms(extracted, STAGES[st]);
   if (whole) parts.push(`**영역별 총평**\n\n${whole.replace(/\s*(\[종합 총평\])/, "\n\n$1")}`);

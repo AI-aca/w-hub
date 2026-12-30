@@ -80,11 +80,11 @@ export function iqHome(h: Home): TemplateResult {
   if (isFoHome(h)) return html`<h1 class="stu-h">과제 및 예상질문 연습</h1>${rowCard([
     ["현재 학교", h.student.school_name], ["지원학교", h.undecided || !h.target ? "미정" : h.target],
     ["담당 선생님", h.teacher_name ?? ""], ["공통과제", h.has_common_assignment ? html`<button class="btn sm" @click=${() => stuAsgOpen(sapi, redraw)}>연습하기</button>` : html`<span class="note">아직 없음</span>`],
-    ["생기부 기반 연습", cell("record")], ["자소서 기반 연습", h.undecided && !h.interviews.ps ? html`<span class="note">지원학교를 정한 뒤 만들어집니다</span>` : cell("ps")],
+    ["생기부로 만든 질문", cell("record")], ["자소서로 만든 질문", h.undecided && !h.interviews.ps ? html`<span class="note">지원학교를 정한 뒤 만들어집니다</span>` : cell("ps")],
   ], "내 과제 및 예상질문 연습")}`;
   return html`<h1 class="stu-h">예상질문 연습</h1>${rowCard([
     ["센터명", h.student.center], ["현재 학교", h.student.school_name], ["지원학교", homeSchools(h)], // 학년도·학생명은 화면 맨 위 한 줄에 있음 · 지원학교는 자소서 카드와 같은 꼴
-    ["수학 담당", h.math_teacher], ["과학 담당", h.science_teacher], ["생기부 기반 연습", cell("record")], ["자소서 기반 연습", cell("ps")],
+    ["수학 선생님", h.math_teacher], ["과학 선생님", h.science_teacher], ["생기부로 만든 질문", cell("record")], ["자소서로 만든 질문", cell("ps")],
   ], "내 예상질문 연습")}`;
 }
 
@@ -106,11 +106,11 @@ function practice(): TemplateResult {
   if (Q.err) return html`${top}<div class="card">${stuFail(Q.err, Q.again && Q.kind ? () => void open(Q.kind!, Q.basis) : null)}</div>`;
   if (!Q.data) return html`${top}<div class="loading">불러오는 중…</div>`;
   const list = qs(), q = list.find((x) => x.title === Q.sel) ?? list[0];
-  if (!q) return html`${top}<div class="card"><div class="empty">${setName()} 기반 예상질문이 아직 없습니다.</div></div>`;
+  if (!q) return html`${top}<div class="card"><div class="empty">${setName()} 예상질문이 아직 없습니다.</div></div>`;
   menuPrint("body.stu-body .iq-grid", () => (Q.data && qs().length ? iqJob(Q.data, qs()) : null)); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이
   const ch = list.filter((x) => isChanged(x.title)).map((x) => short(x.title)), un = list.filter((x) => !isChanged(x.title)).map((x) => short(x.title));
   return html`${top}
-    <h1 class="stu-h noprint">${setName()} 기반 예상 질문 연습</h1>
+    <h1 class="stu-h noprint">${setName()} 예상 질문 연습</h1>
     ${Q.conflict ? conflictBox() : nothing}
     ${Q.qchg ? html`<div class="callout al-in noprint" role="alert" aria-label="질문이 바뀜"><b>질문이 바뀌었습니다.</b> ${QCHG}</div>` : nothing}
     <div class="card stu-ind noprint" role="status" aria-label="저장 상태"><div class="cb">
@@ -206,7 +206,7 @@ async function save(): Promise<void> {
 /** [인쇄] · [PDF로 저장] · 메뉴 인쇄 = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것). 원본 PDF 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 답. 출제 의도는 넣지 않음 */
 function iqJob(d: Resp, list: IqQ[]): StuJob {
   const info = [stuWho(ST.home, d.student.name || "이름없음"), `지원학교 ${d.target || "미정"}`].join(" · ");
-  return stuJob(ST.home, `${setName()} 기반 예상 면접 질문`, info, html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
+  return stuJob(ST.home, `${setName()} 예상 면접 질문`, info, html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${list.map((q) => html`<tr><td><b>${noPic(q.title)}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${tailText(t)}</li>`)}</ul>` : nothing}</td>
         <td>${draft(q.title)}</td></tr>`)}
     </tbody></table></div>`, iqFileName(setName(), d.student.name || "이름없음", d.student.school_name));

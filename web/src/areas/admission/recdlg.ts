@@ -20,7 +20,7 @@ async function loadUrl(app: App, fid: number): Promise<void> {
 export function recordDialog(app: App, sid: string, editHref: string): { title: string | TemplateResult; actions?: TemplateResult; body: TemplateResult } {
   openStudent(app, sid);
   const s = D.id === sid ? D.data : null;
-  const retry = html`<button class="btn pri" @click=${() => { RV.fid = 0; if (D.err) { D.id = ""; openStudent(app, sid); } app.redraw(); }}>다시 시도</button>`;
+  const retry = html`<button class="btn" @click=${() => { RV.fid = 0; if (D.err) { D.id = ""; openStudent(app, sid); } app.redraw(); }}>다시 시도</button>`;
   if (D.id === sid && D.err) return { title: "생기부 보기", body: html`<div class="card"><div class="empty" role="alert">${D.err}<div style="margin-top:12px">${retry}</div></div></div>` };
   if (!s) return { title: "생기부 보기", body: html`<div class="loading" role="status" aria-live="polite">생기부 불러오는 중…</div>` };
   const f = s.files.filter((x) => x.has_file).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
