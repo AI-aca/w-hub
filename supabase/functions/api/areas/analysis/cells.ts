@@ -140,7 +140,7 @@ export default [
         if (v === now) continue;
         if (fromText(c.from) !== now) { clash.push(where); continue; }
         if (r && why === "paste" && c.field === "content" && memoOf(now) && memoOf(v) !== memoOf(now)) {
-          if (!memoOf(v) && publicContent(v) === publicContent(now)) continue; // 세부 내용은 그대로이고 메모만 빠진 글 → 메모를 남긴다
+          if (!memoOf(v) && publicContent(v) === publicContent(now) && now.length <= PAPER_LIMIT.content) continue; // 세부 내용은 그대로이고 메모만 빠진 글 → 메모를 남긴다(합쳐서 한도를 넘으면 keepMemo 와 같이 묻는다)
           lost.push(r.no ? `${r.no}번` : "번호 없는 줄");
         }
         todo.push({ c, where, before: now, v });
