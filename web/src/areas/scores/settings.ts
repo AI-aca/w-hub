@@ -45,7 +45,7 @@ function basic(app: App, s: Sheet): TemplateResult {
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "memo", (ev.target as HTMLTextAreaElement).value, "메모")}></textarea></label>
       <div class="note">성적표 제목: [ ${e.school_year}학년도 영재학교 대비 ] ${e.title} [${e.round}차] 결과표</div>
       <div class="note">환산 만점: 수학 ${fmax(mt * km)} + 과학 ${fmax(st * ks)} = <b>${fmax(mt * km + st * ks)}</b>${mt + st ? nothing : html` <span class="chip warn">배점 없음</span>`}</div>
-      ${full === FULL ? nothing : html`<div class="callout al-in" role="status" data-testid="full-odd">이 시험의 환산 만점은 <b>${full}점</b>입니다. 실전특강의 합격 안전선은 ${FULL}점 만점 기준이라 안전선과의 차이와 지원 판단이 맞지 않을 수 있습니다. 위의 수학 · 과학 환산 비율을 고쳐 합계를 ${FULL}점으로 맞추세요.</div>`}
+      ${full === FULL ? nothing : html`<div class="callout al-in" role="status" data-testid="full-odd">이 시험의 환산 만점은 <b>${full}점</b>입니다. 보통은 ${FULL}점입니다(처음 값 수학 100 × 1.2 + 과학 120 × 2/3). 배점과 위의 환산 비율이 맞는지 확인하세요. 커트라인을 이미 넣은 시험은 비율을 고치면 환산 점수만 바뀌어 커트라인과 눈금이 어긋날 수 있습니다.</div>`}
     </div></div>
     <div class="card"><div class="ch"><h3>모의 종합 반영</h3></div><div class="cb frm">
       <label class="mk-chk"><input type="checkbox" aria-invalid=${heldInv(sKey("exam", e.id, "in_mock_total"))} .checked=${live(e.in_mock_total)}

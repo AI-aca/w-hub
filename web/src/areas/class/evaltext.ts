@@ -98,7 +98,8 @@ export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[], m: { act
   if (r.mockSci != null && st.mockSci != null) { const d = r.mockSci - st.mockSci; push(d, `${EV} 과학 평균 ${f1(r.mockSci)}점, 반 평균 ${f1(st.mockSci)}보다 ${sg(d)}`, `${EV} 과학(${sg(d)})`); }
   if (r.trend.length >= 2) {
     const a = r.trend[0], b = r.trend[r.trend.length - 1], d = b.comp - a.comp;
-    if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${a.round}회 ${f1(a.comp)} → ${b.round}회 ${f1(b.comp)} (${sg(d)}, ${fullShort([a.round, b.round], fullIn(m.rounds), "점")})`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`);
+    // 만점이 다른 두 회는 점수를 그대로 견줄 수 없어 흐름 글을 내지 않는다(리포트와 같음)
+    if (Math.abs(d) >= 6 && fullIn(m.rounds)(a.round) === fullIn(m.rounds)(b.round)) push(d / 2, `${EV} 종합 ${a.round}회 ${f1(a.comp)} → ${b.round}회 ${f1(b.comp)} (${sg(d)}, ${fullShort([a.round, b.round], fullIn(m.rounds), "점")})`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`);
   }
   if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `${testWord(m)} 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `테스트(${sg(d)})`); }
   if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도"); }

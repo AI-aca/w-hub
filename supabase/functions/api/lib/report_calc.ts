@@ -56,7 +56,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
   const { t, d, W, R, RR, k, pname, saved, tch, wins, follows } = x, a = R.length ? Math.min(...R) : 0, b = R.length ? Math.max(...R) : 0;
   const dateOf = (m: number) => W.rounds.find((y) => y.round === m)?.label ?? "";
   const anyWeek = d.rows.some((r) => !d.noWeek.has(r.student_id)); // 반에 주간 기록이 하나라도 있음(없으면 반 평균도 적지 않음)
-  const st = d.st, tw = testWord(d.rules), byCount = d.rules.act_mode === "count", per = pointsOf(d.rules.points).act;
+  const st = { ...d.st, hw_scale: d.rules.hw_scale }, tw = testWord(d.rules), byCount = d.rules.act_mode === "count", per = pointsOf(d.rules.points).act;
   // 빈 회(그래프 · 성적표 · 설명 글): 반이 본 회인데 이 학생 점수가 셈에 없는 회 = 결시, 그 회를 학생 상세에서 뺐으면 '뺌', 시험 날 휴회 중이었으면 '휴회'(평가 화면 학생 상세 회차 표와 같은 뜻)
   const roundOfMock = new Map(W.rounds.map((x) => [x.id, x.round]));
   const skipped = x.range?.skipped ?? new Set((await skipNotes(tx, ws, t.id, d.rows.map((r) => r.student_id))).map((z) => `${z.student_id}|${roundOfMock.get(z.mock_id)}`));
@@ -103,7 +103,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
       adm: r.adm, rec: rec ? { gname: rec.gname, pv: rec.pv } : null, hopeG: [schoolOf(r.hope1), schoolOf(r.hope2)],
       bars: d.subjects.filter((s) => r.sub[s.id] != null).map((s) => ({ name: s.name, v: r.sub[s.id], avg: st.sub[s.id] ?? null })),
       habit: ((no, avg) => ({ // 주간 기록이 하나도 없는 학생은 모든 칸이 빈 값('기록 없음') — 0.0 · 0회로 적지 않는다
-        att: no ? null : r.agg.att, attAvg: avg(st.att), hw: no ? null : r.agg.hw, hwAvg: avg(st.hw), hwL: hwLetter(r.agg.hw), act: no ? null : r.agg.act, actAvg: avg(st.act),
+        att: no ? null : r.agg.att, attAvg: avg(st.att), hw: no ? null : r.agg.hw, hwAvg: avg(st.hw), hwL: hwLetter(r.agg.hw, st.hw_scale), act: no ? null : r.agg.act, actAvg: avg(st.act),
         test: no ? null : r.agg.test, testAvg: avg(st.test), ntM: no ? null : r.ntM, ntMAvg: avg(st.ntM), ntS: no ? null : r.ntS, ntSAvg: avg(st.ntS),
       }))(d.noWeek.has(r.student_id), (v: number | null) => anyWeek ? v : null),
       // 옮겨 온 횟수가 있는 과목만(출결 · 교재 · 태도 점수에 이미 더해져 있음 — 따로 밝힌다)
@@ -111,7 +111,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
       care: x.range ? fuRange(r.student_id, x.range, follows) : fuSummary(r.student_id, k, wins, follows),
       ...(x.range ? { notes: x.range.notesOf(r) } : {}),
       // 주간 기록이 없어 최종 종합이 비면 '최종 종합 - 이상 유지'가 되므로 이 기간 모의고사 평균으로(11월 진단과 같은 꼴)
-      plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, tch, { tw, byCount, per, keep: r.final == null ? `${EV} 종합 ${f1(pm("comp"))}점 이상 유지` : undefined }),
+      plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, tch, { tw, byCount, per, full, keep: r.final == null ? `${EV} 종합 ${f1(pm("comp"))}점 이상 유지` : undefined }),
     });
   }
   return reports;

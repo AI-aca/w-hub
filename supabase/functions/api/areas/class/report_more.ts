@@ -281,7 +281,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const grp = grpOfRow(r), rec = grp.find((g) => g.m != null && g.m >= 0) ?? [...grp].filter((g) => g.m != null).sort((a, b) => b.m! - a.m!)[0];
     const sw = strengths(r, st, [], nameOf, undefined, undefined, undefined, full);
     const x = pm("comp"), y = pc("comp");
-    const plan = actionPlan(r, st, r.adm, [], r.hope1, tch, { rn: nameOf, keep: `${EV} 종합 ${f1(x)}점 이상 유지` });
+    const plan = actionPlan(r, st, r.adm, [], r.hope1, tch, { rn: nameOf, full, keep: `${EV} 종합 ${f1(x)}점 이상 유지` });
     const auto = novSummary(r.name, head.title, x, y, sw, fullWord(r.trend.map((t) => t.round), full, nameOf), !!o);
     reports.push({
       student_id: r.student_id, name: r.name, n: took.length, hope1: r.hope1, hope2: r.hope2,

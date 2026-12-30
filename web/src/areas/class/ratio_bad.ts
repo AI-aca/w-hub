@@ -5,11 +5,11 @@ import { FULL } from "../../shared/core/mock_full";
 
 /** 환산 칸에 숫자 대신 적는 글 */
 export const RATIO_BAD = "비율 오류";
-/** 환산 만점이 200 이 아닌 시험(선생님에게만 — 종이에는 넣지 않는다). 셈은 그대로 두고, 안전선과 견준 값이 맞지 않을 수 있음과 고치는 자리를 알린다 */
+/** 환산 만점이 200 이 아닌 시험(선생님에게만 — 종이에는 넣지 않는다). 셈은 그대로 두고, 사실과 확인할 자리만 알린다 */
 export interface OddRound { name: string; full: number }
 export function oddBanner(xs: OddRound[] | undefined): TemplateResult | typeof nothing {
   if (!xs?.length) return nothing;
-  return html`<div class="callout al-in" role="status" data-testid="full-odd" style="margin-bottom:12px"><b>환산 만점이 ${FULL}점이 아닌 ${EV}</b> — ${xs.map((x) => `${x.name} ${x.full}점`).join(", ")}. 합격 안전선은 ${FULL}점 만점 기준이라 이 시험이 들어간 안전선과의 차이와 지원 판단이 맞지 않을 수 있습니다. [모의고사 설정]에서 그 시험을 골라 수학 · 과학 환산 비율을 고치고 환산 만점 합계를 ${FULL}점으로 맞추세요.</div>`;
+  return html`<div class="callout al-in" role="status" data-testid="full-odd" style="margin-bottom:12px"><b>환산 만점이 ${FULL}점이 아닌 ${EV}</b> — ${xs.map((x) => `${x.name} ${x.full}점`).join(", ")}. 나머지 회는 ${FULL}점입니다. [모의고사 설정]에서 그 시험의 배점과 수학 · 과학 환산 비율이 맞는지 확인하세요. 커트라인을 이미 넣은 시험은 비율을 고치면 환산 점수만 바뀌어 커트라인과 눈금이 어긋날 수 있습니다.</div>`;
 }
 export interface BadRound { name: string; bad: string[] }
 export function ratioBanner(xs: BadRound[] | undefined): TemplateResult | typeof nothing {

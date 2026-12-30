@@ -3,7 +3,7 @@ import { deepStrictEqual } from "node:assert";
 import { badConv, mockParts } from "../../supabase/functions/api/lib/mock_parts.ts";
 import { areasOf, badTook, type EPart, examOf, type ExamS, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
 import { evaluate, RULES_DEF } from "../../supabase/functions/api/lib/weekly_eval.ts";
-import { mockTable, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { actionPlan, hwLetter, mockTable, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
 import { fullOf, fullShort, fullWord } from "../../supabase/functions/api/lib/mock_full.ts";
 import type { MockExam } from "../../supabase/functions/api/lib/mock_calc.ts";
 
@@ -78,5 +78,30 @@ Deno.test("환산 만점이 200 이 아닌 시험: 성적표 · 총평 · 흐름
   const say = (R: number[], f?: (m: number) => number) => summaryText(row, st, [], 1, [], "", R, undefined, undefined, undefined, f);
   deepStrictEqual([say([1]), say([1], full), say([2], full), say([1, 2, 3], full)].map((x) => x.match(/점\((.*?)\)으로/)?.[1]), ["200점 만점", "200점 만점", "180점 만점", "만점 1회 200점, 2회 180점, 3회 240점"]);
   const flow = (f?: (m: number) => number) => strengths(row, st, [], undefined, undefined, undefined, undefined, f).good.map((x) => x.t);
-  deepStrictEqual([flow(), flow(full)], [["모의고사 종합 1회 156.0 → 3회 186.0 (+30.0, 200점)"], ["모의고사 종합 1회 156.0 → 3회 186.0 (+30.0, 만점 200 · 240)"]]);
+  deepStrictEqual([flow(), flow(full), flow(() => 180)], [["모의고사 종합 1회 156.0 → 3회 186.0 (+30.0, 200점)"], [], ["모의고사 종합 1회 156.0 → 3회 186.0 (+30.0, 180점)"]], "만점이 같은 회끼리만 견줌");
+});
+
+Deno.test("만점이 다른 두 회: 같은 백분율이어도 점수가 달라지므로 상승 · 하락 글 · 총평 · 목표 · 흐름 회복 계획을 내지 않음", () => {
+  const st = { sub: {}, round: {}, note: null, act: null, test: null, hw: null, mockMath: null, mockSci: null } as never;
+  const of = (a: number, b: number, f: (m: number) => number) => {
+    const row = { student_id: "a", name: "가", sub: {}, agg: { att: null, hw: null, test: null, act: 0 }, note: 0, ntM: 0, ntS: 0, mockMath: null, mockSci: null, trend: [{ round: 1, comp: a }, { round: 2, comp: b }] } as never;
+    const sw = strengths(row, st, [], undefined, undefined, undefined, undefined, f), sum = summaryText(row, st, [], 1, [], "", [1, 2], undefined, undefined, undefined, f), plan = actionPlan(row, st, [], [], "", () => "", { full: f, keep: "유지" });
+    return [sw.good.length, sw.bad.length, /흐름\(|하락 흐름/.test(sum), plan.map((p) => p.t)];
+  };
+  const odd = (m: number) => (m === 2 ? 186.7 : 200), rev = (m: number) => (m === 1 ? 186.7 : 200), same = () => 200;
+  deepStrictEqual([of(180, 168, odd), of(168, 180, rev)], [[0, 0, false, ["지금의 흐름 유지"]], [0, 0, false, ["지금의 흐름 유지"]]], "두 회 모두 90%");
+  deepStrictEqual([of(180, 168, same), of(168, 180, same)], [[0, 1, true, ["모의고사 흐름 회복"]], [1, 0, true, ["지금의 흐름 유지"]]], "만점이 같으면 전과 같음");
+});
+
+Deno.test("과제 등급 글자 · 목표는 평가 설정의 등급 점수를 따르고, 처음 값이면 80 · 50 · 20 그대로", () => {
+  const S = (A: number, B: number, C: number) => ({ A, B, C, D: 0 }), all = (s: Record<string, number>) => ["A", "B", "C", "D"].map((g) => hwLetter(s[g], s));
+  deepStrictEqual([S(100, 60, 20), S(90, 70, 50), S(100, 80, 60), S(100, 70, 40)].map(all), Array(4).fill(["A", "B", "C", "D"]), "한 등급만 받은 학생은 그 등급");
+  for (let v = 0; v <= 100; v += 0.5) deepStrictEqual(hwLetter(v, S(100, 60, 20)), v >= 80 ? "A" : v >= 50 ? "B" : v >= 20 ? "C" : "D", String(v));
+  deepStrictEqual(hwLetter(null, S(90, 70, 50)), "-");
+  const goal = (hw: number, scale?: Record<string, number>) => {
+    const row = { student_id: "a", name: "가", sub: {}, agg: { att: null, hw, test: null, act: 0 }, note: 0, ntM: 0, ntS: 0, mockMath: null, mockSci: null, trend: [], final: 70 } as never;
+    const st = { sub: {}, round: {}, note: null, act: null, test: null, hw: 95, mockMath: null, mockSci: null, final: 80, hw_scale: scale } as never;
+    return [strengths(row, st, []).bad[0].g, actionPlan(row, st, [], [], "", () => "")[0].goal];
+  };
+  deepStrictEqual([goal(70), goal(70, S(100, 80, 60))], [["과제 등급을 B 이상으로 유지하는 것", "과제 평균 B 이상 유지 (현재 70.0점 · 반 평균 95.0)"], ["과제 등급을 B 이상으로 올리는 것", "과제 평균 70.0 → 95.0점 이상 (반 평균 95.0)"]]);
 });

@@ -3,7 +3,7 @@
 // 셈(환산 · 석차 · 안전선과의 차이)은 바꾸지 않는다 — 만점을 적는 자리와 선생님 알림만 이것을 쓴다.
 import { round1 } from "./round1.ts";
 
-/** 보통 만점 · 합격 안전선의 기준 */
+/** 보통 만점: 처음 값(수학 100 × 1.2 + 과학 120 × 2/3) */
 export const FULL = 200;
 /** 환산 만점(소수 한 자리). 수학 · 과학 가운데 하나만 있는 시험은 셈이 백분율 × 2 라 늘 200(exam_calc). 비율이 잘못된 시험(conv null)은 환산이 없으므로 200 으로 둔다 */
 export function fullOf(math: number | null | undefined, sci: number | null | undefined, conv: { km: number; ks: number } | null): number {
