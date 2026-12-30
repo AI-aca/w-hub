@@ -93,7 +93,7 @@ test("[학생] 메뉴: '입시 관리'·'생기부 진단만' 구분 · 내신�
   await open(page, "/#/weiz/students");
   const pick = page.getByRole("combobox", { name: "구분", exact: true });
   await expect(pick.locator("option[value=manage]")).toHaveText("입시 관리 · 3명");
-  await expect(pick.locator("option[value=record]")).toHaveText("생기부 진단만 1");
+  await expect(pick.locator("option[value=record]")).toHaveText("생기부 진단만 · 1명");
   await pick.selectOption("record");
   await expect(page.locator(".main table")).toContainText("가상생기부만");
   await expect(page.locator(".main table")).not.toContainText("가상내신관리");

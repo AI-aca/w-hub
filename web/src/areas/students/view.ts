@@ -176,7 +176,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
     { key: "entry", label: "중1 입학", w: wEntry, value: (r) => r.entry_year, num: true },
     ...(S.tracked ? [{ key: "tracks", label: "구분", value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, true)}` } as Col<Row>] : []),
     ...(searching ? [{ key: "last", label: "최근 연도", w: 8, value: (r: Row) => lastYear(r) || null, cell: (r: Row) => (lastYear(r) ? nw(`${lastYear(r)}년`) : "-") } as Col<Row>] : []),
-    ...(S.archived ? [{ key: "status", label: "상태", w: 9, value: (r: Row) => (r.status === "archived" ? "명단에서 뺌" : "명단에 있음"), cell: (r: Row) => (r.status === "archived" ? html`<span class="chip">명단에서 뺌</span>` : "재원") } as Col<Row>] : []),
+    ...(S.archived ? [{ key: "status", label: "상태", w: 9, value: (r: Row) => (r.status === "archived" ? "명단에서 뺌" : "명단에 있음"), cell: (r: Row) => (r.status === "archived" ? html`<span class="chip">명단에서 뺌</span>` : "명단에 있음") } as Col<Row>] : []),
     { key: "upd", label: "마지막 수정", w: wUpd, value: (r) => r.updated_at, cell: (r) => nw(ymd(r.updated_at)) },
   ];
   return html`${head({ title: "학생", chips: html`<span class="chip info" data-testid="stu-what">${what}</span>`, cond,

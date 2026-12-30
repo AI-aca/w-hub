@@ -135,7 +135,7 @@ test("센터 범위(소라만)·내신만 있는 계정·학생 탭 '내신' 구
   await shot(page, "64_내신_소라만계정");
   await page.goto("/#/weiz/students");
   const pick = page.getByRole("combobox", { name: "구분" });
-  await expect(pick).toContainText("내신 4");
+  await expect(pick).toContainText("내신 · 4명");
   await pick.selectOption("naesin");
   await expect(page.locator(".main")).toContainText("내신가");
   await shot(page, "65_학생_구분_내신4");

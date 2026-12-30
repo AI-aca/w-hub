@@ -693,7 +693,7 @@ test("작업공간 B 보관 창: 자소서 링크 닫힘 문구도 나옴(7-B, �
   await expect(page.getByRole("heading", { name: "B탭가" })).toBeVisible();
   await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   const d = page.getByTestId("stu-archive");
-  await expect(d).toContainText("명단에서만 빠집니다");
+  await expect(d).toContainText("성적·기록은 그대로 남고");
   await expect(d).toContainText("열려 있는 학생 자소서 링크는 닫힙니다");
   await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
 });

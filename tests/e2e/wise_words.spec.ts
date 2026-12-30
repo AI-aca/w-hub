@@ -76,8 +76,9 @@ test("모의고사: 상위 % · 총점 · 모두 받기", async ({ page }) => {
   await expect.soft(page.locator("dialog.pv")).not.toContainText(/백분위|종합 점수/);
 });
 
-test("내신 문항 입력: 있던 문항이 모두 바뀐다는 이름", async ({ page }) => {
+test("내신 문항 입력: [엑셀로 넣기] · 있던 문항이 모두 바뀐다는 설명", async ({ page }) => {
   await go(page, `naesin/qinput?c=${S.cA}&y=${S.year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=1&g=2&e=${encodeURIComponent("1-중간")}`);
   await shot(page, "8_문항입력");
-  await expect.soft(page.locator(".head").getByText("엑셀로 모두 바꾸기", { exact: true })).toBeVisible();
+  await expect.soft(page.locator(".head").getByText("엑셀로 넣기", { exact: true })).toBeVisible();
+  await expect.soft(page.locator(".head [title*='모두 바뀝니다']").first()).toBeVisible(); // 단추는 짧게, 있던 문항이 모두 바뀐다는 말은 설명 글에
 });

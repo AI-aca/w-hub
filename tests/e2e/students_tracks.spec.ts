@@ -43,7 +43,7 @@ test("실서버와 같은 모양(54명 모두 실전특강): 처음 화면은 '�
   await expect(pick(page)).toHaveValue("all");
   await expect(pick(page).locator("option:checked")).toHaveText("모든 구분 · 54명");
   await expect(what(page)).toContainText("모든 구분 54명");
-  await expect(pick(page).locator("option[value=special]")).toHaveText("실전특강 54");
+  await expect(pick(page).locator("option[value=special]")).toHaveText("실전특강 · 54명");
   await expect(rows(page)).toHaveCount(54);
   await expect(rows(page).first()).toContainText("실전");
   await expect(page.locator(".main table")).toContainText("구분");
@@ -190,7 +190,7 @@ test("400명 넘는 경우: 처음 화면은 고른 구분의 앞 400명 + 검�
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/weiz/students");
   await pick(page).selectOption("special");
-  await expect(pick(page).locator("option:checked")).toHaveText("실전특강 474");
+  await expect(pick(page).locator("option:checked")).toHaveText("실전특강 · 474명");
   await expect(what(page)).toContainText("실전특강 474명");
   await expect(rows(page)).toHaveCount(474); // 목록 표는 모두
   await expect(page.locator(".main .head")).toContainText("474명");
