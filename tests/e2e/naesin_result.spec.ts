@@ -3,6 +3,7 @@
 // scores_naesin 영역은 운영에서 꺼져 있고(ready=false) 이 시험에서만 켠다.
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { naesinYear } from "./naesin_year";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { homepageOn } from "./homepage_on";
 import { burst, folded } from "./toast_kit";
@@ -23,7 +24,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = naesinYear;
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
   return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;

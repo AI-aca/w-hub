@@ -8,6 +8,7 @@ import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
+import { thisSchoolYear } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { testPort } from "../local/ports.mjs";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8093);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -98,12 +99,12 @@ Deno.test({ name: "구분 계산: 겹침·반에서 빠진 학생·닫은 과정
   eq((await W(T.adm, "studentArchive", { id: S.바, archived: false })).status, 200);
 }});
 
-Deno.test({ name: "구분 계산: 내신은 올해(1월 기준) 내신 성적, 보존용 응시 기록은 어떤 구분에도 없음", ...opts, fn: async () => {
+Deno.test({ name: "구분 계산: 내신은 올해(학교 학년도, 3월에 넘어감) 내신 성적, 보존용 응시 기록은 어떤 구분에도 없음", ...opts, fn: async () => {
   // 5단계(0014) 모양: 내신 시험 = 센터·학년도·학기·중간/기말·과목, 응시 줄 = 학교·학년(중1~고3)
   const [ss] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:송도"]}, '소라중', '중') returning id`;
   const [cs] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:청라"]}, '다래중', '중') returning id`;
-  const [n1] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${year}, '올해', ${C["weiz:송도"]}, 1, '중간', '수학') returning id`;
-  const [n0] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${year - 1}, '작년', ${C["weiz:청라"]}, 1, '중간', '수학') returning id`;
+  const [n1] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${thisSchoolYear()}, '올해', ${C["weiz:송도"]}, 1, '중간', '수학') returning id`;
+  const [n0] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${thisSchoolYear() - 1}, '작년', ${C["weiz:청라"]}, 1, '중간', '수학') returning id`;
   await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at) values (${n1.id}, ${S.라}, ${C["weiz:송도"]}, ${ss.id}, '중2'), (${n0.id}, ${S.마}, ${C["weiz:청라"]}, ${cs.id}, '중1')`;
   const [m] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title) values ('weiz', 'mock', 2027, 1, '옛 모의') returning id`;
   await sql`insert into assess.attempts (assessment_id, center_id, taker_name) values (${m.id}, ${C["weiz:송도"]}, '다른센터응시자')`;
