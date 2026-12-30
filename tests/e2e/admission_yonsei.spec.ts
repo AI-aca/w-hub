@@ -380,7 +380,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 읽은 �
           did = (await call(p2.request, "admForeignSave", { student_id: S.F3, record_file_id: f.id, basis: { englishGrades: { "2-1": "A", "2-2": "B", "3-1": "A" }, koreanGrades: { "3-1": "A" }, socialGrades: { "3-1": "A" }, attendance: {}, schoolViolence: "" }, report: "가상 사정관 총평" }, S.ad)).id;
           await db`update admission.diagnoses set model = 'test-model' where id = ${did}`;
         }
-        return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_fo", status: "done", step: 1, steps: 1, message: "AI 자동 채점을 마쳤습니다: 156 점 (미정-미정-A-A)", error: null, result: { record_file_id: f.id, diagnosis_id: did }, created_at: st, started_at: st, finished_at: now, now } } });
+        return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_fo", status: "done", step: 1, steps: 1, message: "AI 자동 채점을 마쳤습니다: 생기부 점수 156점 · 동점일 때 보는 성적 미정-미정-A-A", error: null, result: { record_file_id: f.id, diagnosis_id: did }, created_at: st, started_at: st, finished_at: now, now } } });
       }
       return r.continue();
     });

@@ -9,9 +9,5 @@ export const isFo = (ws: string): boolean => ws === "yonsei";
 export { FO_CLASSES as CLASSES } from "../../shared/core/adm_fields";
 /** 화면에 보이는 지원학교: 비었거나 '지원학교 미정' 꼬리표면 빈 값(→ 빨간 '미지정') */
 export const foTarget = (t: string | null | undefined): string => (!t || t === UNASSIGNED ? "" : t);
-/** 160점 글자('158.8점') · 점수가 같을 때 견주는 성적 네 개(3학년 2학기 국어 · 사회, 3학년 1학기 국어 · 사회) — 한 칸에 둘을 묶지 않고 따로 적는다 */
-export const foPt = (total: number): string => `${total.toFixed(1).replace(".0", "")}점`;
-export const foTie = (tb: string): string => tb.split("-").slice(0, 4).join("-");
-export const TIE = "동점일 때 보는 성적";
 /** 그 네 글자가 무엇인지(칸에 올렸을 때) */
 export const tieTitle = (tb: string): string => { const g = tb.split("-"); return ["3학년 2학기 국어", "3학년 2학기 사회", "3학년 1학기 국어", "3학년 1학기 사회"].map((k, i) => `${k} ${g[i] || "미정"}`).join(" · "); };
