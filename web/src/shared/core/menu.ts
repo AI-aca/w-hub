@@ -26,5 +26,11 @@ export const ADMIN_MENU: MenuDef = { key: "admin", name: "관리", areas: [] };
 
 /** 메뉴 차례(0부터). 관리는 메뉴들 뒤, 모르는 것은 그 뒤 */
 export const menuRank = (key: string): number => { const i = MENUS.findIndex((m) => m.key === key); return i >= 0 ? i : key === ADMIN_MENU.key ? MENUS.length : MENUS.length + 1; };
+/** 권한 · 메뉴 켜기 화면에 적는 이름: 위 메뉴 이름을 앞에(12-30 낱말 목록 — '수업' · '분석'만으로는 어느 메뉴인지 모름). 표에 없으면 DB 이름 */
+const AREA_KO: Record<string, string> = {
+  scores_naesin: "내신 · 점수", analysis: "내신 · 기출 분석", scores_mock: "모의고사", scores_diag: "온라인 진단 · 점수", bank: "온라인 진단 · 문제은행",
+  class: "실전특강 · 수업", scores_weekly: "실전특강 · 점수", daily: "일일보고",
+};
+export const areaKo = (area: string, name: string | undefined): string => AREA_KO[area] ?? name ?? area;
 /** 권한 영역의 차례 = 그 영역이 처음 나오는 메뉴의 차례(입시 넷은 admission 하나 → 생기부 자리) */
 export const areaRank = (area: string): number => { const i = MENUS.findIndex((m) => m.areas.includes(area)); return i >= 0 ? i : MENUS.length + 1; };

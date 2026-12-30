@@ -163,7 +163,7 @@ test("선생님 자소서 편집창(1440): 색이 쓰는 칸 안에 · 글자와
   const ta = page.getByRole("textbox", { name: "자소서 글" }), main = page.locator(".ps-main");
   await expect(main.locator(".an-bd mark.an-mk.red")).toHaveText("가상 실험");
   await expect(main.locator(".an-bd mark.an-mk.green")).toHaveText("스무째 줄에 쓴");
-  await expect(page.getByRole("tab", { name: "피드백" })).toHaveAttribute("aria-selected", "true"); // 첨삭 탭이 아니어도 칸 안에 색(점검 an_05)
+  await expect(page.getByRole("tab", { name: "선생님 의견" })).toHaveAttribute("aria-selected", "true"); // 첨삭 탭이 아니어도 칸 안에 색(점검 an_05)
   await aligned(ta, "처음");
   await clean(page, "편집창 칸 안 색");
   await shot(page, "01_선생님_편집창_1440");
@@ -206,7 +206,7 @@ test("선생님 자소서 편집창(1440): 색이 쓰는 칸 안에 · 글자와
   await cdp.send("Input.insertText", { text: "가상한" });
   await aligned(ta, "조합 끝난 뒤");
   // [첨삭] 탭 목록을 누르면 쓰는 칸의 그 문장을 고름(원본 goTo)
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await page.locator(".ps-side .ps-alist li .ps-qbtn").filter({ hasText: "스무째 줄에 쓴" }).click();
   const sel = await ta.evaluate((t: HTMLTextAreaElement) => t.value.slice(t.selectionStart, t.selectionEnd));
   expect(sel).toBe("스무째 줄에 쓴");
@@ -262,7 +262,7 @@ test("학생 링크 자소서(1440): 색이 쓰는 칸 안에 · 칠한 곳을 �
   const tip = await tipAt(page, ta, 0);
   await expect(tip).toContainText("가상 첨삭 메모: 실험을 더 자세히");
   await shot(page, "06_학생_자소서_커서메모_1440", false);
-  await page.getByRole("tab", { name: /첨삭 메모/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await page.locator(".ps-side .ps-qbtn").filter({ hasText: "스무째 줄에 쓴" }).click();
   expect(await ta.evaluate((t: HTMLTextAreaElement) => t.value.slice(t.selectionStart, t.selectionEnd))).toBe("스무째 줄에 쓴");
   await aligned(ta, "학생 목록에서 고른 뒤");
@@ -336,7 +336,7 @@ test("영재학교 지원 학생(선생님): 영재만 → \x27지원학교 미�
   await expect(page.locator(".ps-prompt")).toHaveText("가상 영재학교 문항입니다.");
   await expect(page.getByRole("combobox", { name: "문항" }).locator("option")).toHaveText([`${GIFT} · ${GQ}`]);
   await shot(page, "12_둘다_영재학교_고름_1440");
-  await page.getByRole("link", { name: "보기·인쇄" }).click();
+  await page.getByRole("link", { name: "보기", exact: true }).click();
   await expect(page.locator(".ev-meta")).toContainText(`영재학교 ${GIFT}`);
   await expect(page.locator(".ev-q h2")).toHaveText([`[${GQ}]`]);
   // 목록(항목 170): 왼쪽 영재학교 자소서 · 과학고 자소서. 영재학교만 지원한 학생은 영재학교 자소서에만 · 지원학교 칸 = 그 학교
@@ -460,8 +460,8 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   const kv = (k: string) => card.locator(`dt:text-is("${k}") + dd`);
   await expect(kv("최종여부")).toContainText("과학고 최종 제출");
   await expect(kv("최종여부")).toContainText("영재학교 최종 제출");
-  await expect(kv("글자 수 현황")).toContainText("과학고");
-  await expect(kv("글자 수 현황")).toContainText("영재학교");
+  await expect(kv("쓴 글자 수(모든 문항)")).toContainText("과학고");
+  await expect(kv("쓴 글자 수(모든 문항)")).toContainText("영재학교");
   await clean(page, "두 학교 제출 뒤 첫 화면");
   await shot(page, "16_두학교_둘다_제출_첫화면");
   await narrow("16_두학교_둘다_제출_첫화면_390");

@@ -3,7 +3,7 @@ import { PUSH_AREA } from "../../shared/ui/homepage_push";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { areaRank, MENUS } from "../../shared/core/menu";
+import { areaKo, areaRank, MENUS } from "../../shared/core/menu";
 import { href } from "../../shared/core/route";
 import type { AreaDef, Center, Role, Workspace } from "../../shared/core/types";
 import { ROLE_KO } from "../../shared/core/types";
@@ -54,12 +54,12 @@ export function openAsked(app: App): void {
 
 export function usersMain(app: App): TemplateResult {
   const d = S.users;
-  const aname = (m: Mem) => d?.areas.find((a) => a.workspace_id === m.workspace_id && a.area === m.area)?.name ?? m.area;
+  const aname = (m: Mem) => areaKo(m.area, d?.areas.find((a) => a.workspace_id === m.workspace_id && a.area === m.area)?.name);
   // 권한 칩·권한 표의 영역 차례 = 위 띠 메뉴 차례(menu.ts 한 곳), 같은 메뉴 안은 DB 차례
   const wsAt = (id: string) => d?.workspaces.findIndex((w) => w.id === id) ?? 0;
   const memOrder = (ms: Mem[]) => [...ms].sort((a, b) => wsAt(a.workspace_id) - wsAt(b.workspace_id) || areaRank(a.area) - areaRank(b.area));
-  // 권한 칩: 작업공간마다 칸 하나(칸 하나에 누르는 것 하나 — 총괄 msg_8d4680aa2bfc, 머리 = 작업공간 이름 + 권한). 한 단계뿐이면 '모든 영역 관리'(그 작업공간 영역 전부)
-  //   또는 '관리 n', 섞였으면 '관리 3 · 입력 2 · 열람 1'(H6 총괄 결정). 누르면 그 작업공간의 칩 전체를 펼친다
+  // 권한 칩: 작업공간마다 칸 하나(칸 하나에 누르는 것 하나 — 총괄 msg_8d4680aa2bfc, 머리 = 작업공간 이름 + 권한). 한 단계뿐이면 '모든 메뉴 관리'(그 작업공간 영역 전부)
+  //   또는 '관리 n곳'(하나뿐이면 그 이름 '모의고사 입력'), 섞였으면 '관리 3곳 · 입력 2곳 · 열람 1곳'(H6 총괄 결정). 누르면 그 작업공간의 칩 전체를 펼친다
   const permCell = (u: User, ws: string) => {
     const own = memOrder(u.memberships).filter((m) => m.workspace_id === ws), ms = own.filter((m) => m.area !== PUSH_AREA), push = own.length > ms.length; // 홈페이지 보내기는 영역이 아니라 따로 켜는 권한 — 요약 끝에 따로 적음
     if (!own.length) return html`<span class="note">없음</span>`;
@@ -67,8 +67,8 @@ export function usersMain(app: App): TemplateResult {
     const n = (r: Mem["role"]) => ms.filter((m) => m.role === r).length;
     const roles = (["admin", "editor", "viewer"] as const).filter((r) => n(r));
     const all = d?.areas.filter((a) => a.workspace_id === ws && a.area !== PUSH_AREA).length ?? 0;
-    const sum = roles.length === 1 ? (ms.length === all ? `모든 영역 ${ROLE_KO[roles[0]]}` : `${ROLE_KO[roles[0]]} ${ms.length}`) : roles.map((r) => `${ROLE_KO[r]} ${n(r)}`).join(" · ");
-    return html`<div class="perm-grp"><button type="button" class="chip perm-sum" aria-expanded=${open ? "true" : "false"} title=${open ? "접기" : "영역마다 펼쳐 보기"}
+    const sum = roles.length === 1 ? (ms.length === all ? `모든 메뉴 ${ROLE_KO[roles[0]]}` : ms.length === 1 ? `${aname(ms[0])} ${ROLE_KO[roles[0]]}` : `${ROLE_KO[roles[0]]} ${ms.length}곳`) : roles.map((r) => `${ROLE_KO[r]} ${n(r)}곳`).join(" · ");
+    return html`<div class="perm-grp"><button type="button" class="chip perm-sum" aria-expanded=${open ? "true" : "false"} title=${open ? "접기" : "메뉴마다 펼쳐 보기"}
       @click=${() => { if (open) S.open.delete(k); else S.open.add(k); app.redraw(); }}>${[sum, push ? "홈페이지 보내기" : ""].filter(Boolean).join(" · ")} ${open ? "▴" : "▾"}</button>
       ${open ? ms.map((m) => html`<span class="chip">${aname(m)} ${ROLE_KO[m.role]}</span>`) : nothing}${open && push ? html`<span class="chip">홈페이지 보내기</span>` : nothing}</div>`;
   };
@@ -104,7 +104,7 @@ function ownerGuard(app: App, u: User | null, users: User[]): string {
 /** 권한 이름(분석 · 수업…)이 위 띠 메뉴 이름과 다르면 그 메뉴를 같이 적는다(찾기 시험 A46 — 어느 화면의 권한인지 모름) */
 function menuHint(a: AreaDef): TemplateResult | typeof nothing {
   const names = MENUS.filter((m) => m.areas.includes(a.area)).map((m) => m.name);
-  return names.length && names.join() !== a.name ? html`<div class="note" style="word-break:keep-all">메뉴 ${names.join(" · ")}</div>` : nothing;
+  return names.length && !areaKo(a.area, a.name).startsWith(names.join()) ? html`<div class="note" style="word-break:keep-all">메뉴 ${names.join(" · ")}</div>` : nothing;
 }
 
 function editUser(app: App, u: User | null): void {
@@ -141,8 +141,8 @@ function editUser(app: App, u: User | null): void {
       redraw();
     };
     return html`<div class="perm-row" data-area=${a.area}>
-      <div><b>${a.name}</b>${menuHint(a)}${a.ready ? nothing : html`<span class="chip" title="아직 위쪽 메뉴에 나오지 않는 영역입니다. 권한은 미리 줄 수 있습니다.">메뉴에 안 보임</span>`}</div>
-      <div class="seg" role="group" aria-label=${a.name + " 권한"}>${(a.area === PUSH_AREA ? ["", "admin"] as const : ["", "viewer", "editor", "admin"] as const).map((r) => html`
+      <div><b>${areaKo(a.area, a.name)}</b>${menuHint(a)}${a.ready ? nothing : html`<span class="chip" title="아직 맨 위 메뉴에 나오지 않습니다. 권한은 미리 줄 수 있습니다.">메뉴에 안 보임</span>`}</div>
+      <div class="seg" role="group" aria-label=${areaKo(a.area, a.name) + " 권한"}>${(a.area === PUSH_AREA ? ["", "admin"] as const : ["", "viewer", "editor", "admin"] as const).map((r) => html`
         <button type="button" class=${(m?.role ?? "") === r ? "on" : ""} @click=${() => setRole(r)}>${!r ? "없음" : a.area === PUSH_AREA ? "보낼 수 있음" : ROLE_KO[r]}</button>`)}</div>
       <div class="cens">${a.uses_centers && m ? html`<button type="button" class=${m.center_ids ? "" : "on"} @click=${() => togC(null)}>전체 센터</button>
         ${cens.map((c) => html`<button type="button" class=${m.center_ids?.includes(c.id) ? "on" : ""} @click=${() => togC(c.id)}>${c.name}</button>`)}` : nothing}</div>
@@ -206,12 +206,12 @@ function editUser(app: App, u: User | null): void {
         <label class="fld"><span>상태</span><select aria-label="상태" @change=${(e: Event) => { f.status = (e.target as HTMLSelectElement).value as User["status"]; redraw(); }}>
           ${(["approved", "pending", "blocked"] as const).map((s) => html`<option value=${s} .selected=${live(f.status === s)}>${STATUS_KO[s]}</option>`)}</select>${wait ? html`<small class="note">지금은 승인 대기 — 저장해야 바뀝니다</small>` : nothing}</label>
         <label class="fld"><span>원장 권한</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" aria-label="원장 권한" .checked=${f.is_owner}
-          @change=${(e: Event) => { f.is_owner = (e.target as HTMLInputElement).checked; redraw(); }}>모든 영역·관리 메뉴</span></label>
+          @change=${(e: Event) => { f.is_owner = (e.target as HTMLInputElement).checked; redraw(); }}>모든 메뉴와 관리</span></label>
       </div>
       ${f.status === "approved" && !f.is_owner && !f.mem.size ? html`<div class="callout al-in" role="status" data-testid="no-perm" style="margin-top:12px">고른 권한이 없습니다. 이대로 저장하면 이 선생님은 들어와도 볼 메뉴가 없습니다.</div>` : nothing}
-      ${f.is_owner ? html`<p class="note">원장은 모든 영역을 다 씁니다.</p>` : d.workspaces.map((w) => html`<div class="perm-ws" data-ws=${w.id}><h4>${w.name}</h4>
+      ${f.is_owner ? html`<p class="note">원장은 모든 메뉴를 다 씁니다.</p>` : d.workspaces.map((w) => html`<div class="perm-ws" data-ws=${w.id}><h4>${w.name}</h4>
         ${d.areas.filter((a) => a.workspace_id === w.id).sort((a, b) => areaRank(a.area) - areaRank(b.area) || a.sort - b.sort).map((a) => row(a, redraw))}</div>`)}
-      <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 넣기·고치기 · 관리 = 보관·설정까지. 센터를 고르면 그 센터 학생만 보입니다. 홈페이지 보내기는 다른 영역의 관리 권한과 따로 켭니다.</p>
+      <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 넣기·고치기 · 관리 = 보관·설정까지. 센터를 고르면 그 센터 학생만 보입니다. 홈페이지 보내기는 다른 메뉴의 관리 권한과 따로 켭니다.</p>
     </div>
     <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" ?disabled=${busy} @click=${() => del(close, redraw)}>삭제</button>` : nothing}
       <button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>${wait && f.status === "approved" ? "승인하고 저장" : "저장"}</button></div>`;

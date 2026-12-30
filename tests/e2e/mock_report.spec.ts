@@ -458,7 +458,8 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   await expect(imp3).not.toContainText("✕");
   await expect(page.getByRole("button", { name: "가져오기 실행" })).toBeDisabled();
   await shot(page, "61_모의_가져오기_만점초과");
-  await imp3.scrollIntoViewIfNeeded();
+  await page.setViewportSize({ width: 1280, height: 800 }); // 사진 크기로 먼저 줄인 뒤 그 줄을 가운데로(줄이면 자리가 밀려 사진에 안 찍힘)
+  await imp3.evaluate((e) => e.scrollIntoView({ block: "center" }));
   await prPhoto(page, 910, "mock-import-blocked", 1280);
   expect((await call(request, S.owner, "mockList")).rows.some((e: J) => e.round === 4)).toBeFalsy();
 });

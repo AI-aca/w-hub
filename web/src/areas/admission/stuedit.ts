@@ -33,10 +33,10 @@ export function editPage(d: Resp): TemplateResult {
     <h1 class="stu-h">자소서 쓰기</h1>
     ${two ? (schools().some((s) => isFinal(s.name)) ? html`<div class="ps-row">${schools().filter((s) => isFinal(s.name)).map((s) => html`<span class="chip ok">${KIND_KO[s.kind]} 최종 제출 완료</span>`)}</div>` : nothing)
       : html`<div class="ps-row"><span>${curSchool()?.kind === "gifted" ? KIND_KO.gifted : "지원학교"}: <b>${curSchool()?.name || d.target || "미정"}</b></span>${fin ? html`<span class="chip ok">최종 제출 완료</span>` : nothing}</div>`}
-    ${p.locked ? html`<div class="callout al-in" role="alert"><b>[선생님 잠금]</b> 선생님이 자소서를 잠갔습니다. 지금은 고치기·저장·최종 제출을 할 수 없고 읽기만 할 수 있습니다.
+    ${p.locked ? html`<div class="callout al-in" role="alert"><b>[지금은 못 고침]</b> 선생님이 자소서를 고치지 못하게 해 두었습니다. 지금은 고치기·저장·최종 제출을 할 수 없고 읽기만 할 수 있습니다.
       ${p.lock_note ? html`<div style="white-space:pre-wrap;margin-top:4px">선생님 메모: ${p.lock_note}</div>` : nothing}</div>` : nothing}
-    ${fin && two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> ${sname} 자소서는 최종 제출되었습니다. 이 학교 자소서는 더 이상 고칠 수 없습니다. 다른 학교 자소서는 계속 쓸 수 있습니다. 고치려면 담당 선생님께 반려(잠금 해제)를 요청하세요.</div>` : nothing}
-    ${fin && !two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> 본 자소서는 최종 제출되었습니다. 더 이상 고칠 수 없으며 저장 단추가 보이지 않습니다. 고치려면 담당 선생님께 반려(잠금 해제)를 요청하세요.</div>` : nothing}
+    ${fin && two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> ${sname} 자소서는 최종 제출되었습니다. 이 학교 자소서는 더 이상 고칠 수 없습니다. 다른 학교 자소서는 계속 쓸 수 있습니다. 고치려면 담당 선생님께 다시 고치게 돌려 달라고 하세요.</div>` : nothing}
+    ${fin && !two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> 본 자소서는 최종 제출되었습니다. 더 이상 고칠 수 없으며 저장 단추가 보이지 않습니다. 고치려면 담당 선생님께 다시 고치게 돌려 달라고 하세요.</div>` : nothing}
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); redraw(); })}
     ${leftBox(left(), (x) => { delete P.texts[x.key]; redraw(); })}
     ${it ? html`<div class="ps-grid">${writePane(d, it, w)}${side(d, it)}</div>
@@ -60,8 +60,8 @@ function writePane(d: Resp, it: Item, w: boolean): TemplateResult {
       ${history(d, it, w)}
     </div>
     ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">지금 지원학교가 아닌 학교(${it.school})에 썼던 글입니다.</div>` : nothing}
-    ${parts ? q!.details.map((dt, i) => html`<div class="ps-part"><div class="ps-ph"><b>${dt.title || `세부 항목 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0, t)}</div>
-        ${annotField(parts[i], segs[i], shown, html`<textarea ${grow()} ${annotSync(segs[i], shown)} class="ps-ta ps-body" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!w || P.busy === "submit"} .value=${live(parts[i])}
+    ${parts ? q!.details.map((dt, i) => html`<div class="ps-part"><div class="ps-ph"><b>${dt.title || `작은 문항 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0, t)}</div>
+        ${annotField(parts[i], segs[i], shown, html`<textarea ${grow()} ${annotSync(segs[i], shown)} class="ps-ta ps-body" aria-label=${dt.title || `작은 문항 ${i + 1}`} ?readonly=${!w || P.busy === "submit"} .value=${live(parts[i])}
           @input=${(e: Event) => { const a = [...parts]; a[i] = (e.target as HTMLTextAreaElement).value; set(a.join(SPLIT)); }}></textarea>`)}</div>`)
       : annotField(t, segs[0], shown, html`<textarea ${grow()} ${annotSync(segs[0], shown)} class="ps-ta ps-body" data-max="20000" aria-label="자소서 글" ?readonly=${!w || P.busy === "submit"} .value=${live(t)} @input=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}></textarea>`)}
     <div class="ps-row" style="margin-top:6px">${counter(count(t), lim, t, true)}<span class="note">${(curSchool()?.conf ?? d.conf)?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
@@ -89,7 +89,7 @@ function history(d: Resp, it: Item, w: boolean): TemplateResult {
 
 function side(d: Resp, it: Item): TemplateResult {
   const memo = P.memo ?? d.profile.student_memo, an = d.annotations.filter((a) => a.school_name === it.school && a.question_label === it.label);
-  const tabs = [["fb", "선생님 피드백"], ["check", "체크리스트"], ["annot", `첨삭 메모${an.length ? ` ${an.length}` : ""}`]] as const;
+  const tabs = [["fb", "선생님 의견"], ["check", "빠진 것 점검"], ["annot", `문장 표시${an.length ? ` ${an.length}` : ""}`]] as const;
   return html`<div class="ps-side" ${fitDown()}>
     <div class="card" aria-label="학생 메모"><div class="ch"><h3>학생 메모 <span class="note">(기준일: ${d.profile.memo_at ? when(d.profile.memo_at) : "-"})</span></h3></div>
       <div class="cb"><textarea ${grow()} class="ps-ta" data-max="5000" aria-label="학생 메모 글" placeholder="메모를 입력하세요…" .value=${live(memo)}
@@ -104,13 +104,13 @@ function side(d: Resp, it: Item): TemplateResult {
 
 function feedback(d: Resp, it: Item): TemplateResult {
   const f = d.feedback.find((x) => k2(x.school_name, x.question_label) === it.key);
-  return f ? html`<div class="ps-read stu-fb" aria-label="문항별 선생님 피드백">${f.feedback}</div><div class="note">${dt(ymdhm(f.updated_at))} 저장</div>`
-    : html`<div class="empty stu-lockbox">선생님 문항별 피드백 보기 전용 영역입니다. 학생은 고칠 수 없습니다.</div>`;
+  return f ? html`<div class="ps-read stu-fb" aria-label="문항별 선생님 의견">${f.feedback}</div><div class="note">${dt(ymdhm(f.updated_at))} 저장</div>`
+    : html`<div class="empty stu-lockbox">아직 선생님 의견이 없습니다.</div>`;
 }
 function checklist(d: Resp, it: Item): TemplateResult {
   const c = d.checklist.find((x) => k2(x.school_name, x.question_label) === it.key);
-  return html`<h4 class="stu-h4">항목별 체크리스트 확인하기${c ? html` <span class="note">(기준일: ${when(c.created_at)})</span>` : nothing}</h4>
-    ${c ? html`<div class="ps-ai" aria-label="항목별 체크리스트 결과">${checklistView(noPicText(c.body), ST.home?.ws === "yonsei")}</div>`
+  return html`<h4 class="stu-h4">빠진 것 점검${c ? html` <span class="note">(기준일: ${when(c.created_at)})</span>` : nothing}</h4>
+    ${c ? html`<div class="ps-ai" aria-label="빠진 것 점검 결과">${checklistView(noPicText(c.body), ST.home?.ws === "yonsei")}</div>`
       : html`<div class="empty stu-lockbox">기재하면 절대 안되는 사항이나 질문의 핵심요점과 어울리지 않는지 등을 체크합니다.<br><br>적어도 자소서 초안이 입력되어야만, 선생님들이 확인하여 작성할 수 있습니다.</div>`}`;
 }
 

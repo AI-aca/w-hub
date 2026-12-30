@@ -73,7 +73,7 @@ test("이어서 하기 › 입시: 합불 · 입시 정보 · 끝냄은 지원·
   await start(page);
   const a = S.adm;
   const name = "가상학생11", isApply = async (y: number) => {
-    await expect(h1(page)).toContainText("합격·링크");
+    await expect(h1(page)).toContainText("지원 결과");
     await expect(page).toHaveURL(new RegExp(`/apply\\?y=${y}&s=${a.student_id}`));
     await expect(body(page)).toHaveCount(1);
     await expect(body(page).first()).toContainText(name);

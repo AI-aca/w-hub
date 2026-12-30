@@ -86,7 +86,7 @@ async function admissionFails(tx: Tx, ws: string, acc: AreaAccess): Promise<AiFa
       out.push({ text: `${what} · ${who}`, sub: `${when(b.at)} · ${b.stale ? CUT : oneWord(b.advice ? "진단은 저장했고 조언만 만들지 못했습니다" : b.error)}`, go, at: b.at, can: can(acc, need) });
     if (b.ex) {
       const f = exs.get(b.ex);
-      if (f) add(b.kind === "ex_parse" ? "합격 사례 글자로 바꾸기" : "합격 사례 뽑기", String(f.display_name || f.school_name || `${b.ex}번 파일`), { menu: "admission", screen: "exemplars" }, "admin");
+      if (f) add(b.kind === "ex_parse" ? "합격생 PDF 읽기" : "합격생 문장 모으기", String(f.display_name || f.school_name || `${b.ex}번 파일`), { menu: "admission", screen: "exemplars" }, "admin");
     } else if (b.student) {
       const t = ofStudent(b.student), advice = b.kind === "record_advice" || b.advice;
       if (!t || t.hidden || done.has(t.id as number)) continue;
@@ -96,7 +96,7 @@ async function admissionFails(tx: Tx, ws: string, acc: AreaAccess): Promise<AiFa
       if (advice && !diags.some((d) => d.id === b.diag && d.status === "active")) continue;
       // 그 뒤에 같은 생기부·같은 반영 학기의 진단이 저장됨(손으로 넣은 채점 포함) → 할 일이 아님
       if (!b.advice && diags.some((d) => d.student === b.student && d.status === "active" && d.created_at > b.at && (d.file === b.file || d.stage === b.stage))) continue;
-      add(advice ? "생기부 조언" : b.kind === "record_parse" ? "생기부 글자로 바꾸기" : b.kind === "record_fo" ? "생기부 자동 채점" : "생기부 진단", tagged(tags, t.student, t.name),
+      add(advice ? "생기부 조언" : b.kind === "record_parse" ? "생기부 PDF 읽기" : b.kind === "record_fo" ? "생기부 자동 채점" : "생기부 진단", tagged(tags, t.student, t.name),
         { menu: "admission", screen: "student", params: { student_id: b.student } }, b.kind === "record_parse" ? "editor" : "admin");
     } else if (b.track) {
       const t = tracks.find((x) => x.key === b.track);
