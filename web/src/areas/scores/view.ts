@@ -28,6 +28,7 @@ import { settingsMain } from "./settings";
 import { clearSetupQueue, setupSave } from "./setup_save";
 import { openMockLog } from "./log";
 import { openRestore } from "./restore";
+import { clearXls, xlsBtn } from "./xls_btn";
 import { reportActions, reportCond, reportMain, reportPrimary } from "./report";
 import { trendCond, trendMain, trendTabs } from "./trend";
 import { manageMain } from "./manage";
@@ -103,6 +104,7 @@ export function mockView(app: App): View {
   if (want0 === "log" && s) { history.replaceState(history.state, "", mockHref(app, id, "input")); queueMicrotask(() => openMockLog(app, id)); }
   const centers = s ? [...new Set(s.takers.filter(visible).map((t) => t.center).filter(Boolean))] : [];
   const past = !!s?.takers.some(isPast);
+  clearXls();
   const body: TemplateResult = tab === "trend" ? trendMain(app) : tab === "manage" ? manageMain(app)
     : M.sheetErr && M.loadingId === id ? html`<div class="content">${failHere(M.sheetErr, () => { M.loadingId = 0; M.sheetErr = ""; app.redraw(); })}</div>`
     : !s ? html`<div class="loading">불러오는 중…</div>`
@@ -123,7 +125,7 @@ export function mockView(app: App): View {
       chips: html`${tab === "settings" ? html`<span class="chip info mk-name" data-testid="setup-exam" title=${`${ex.school_year}학년도 ${ex.round}차 · ${ex.title}`}>${ex.school_year}학년도 ${ex.round}차 · ${ex.title}</span>` : nothing}${examChips && date ? html`<span class="chip">시험 본 날 ${ymd(date)}</span>` : nothing}${examChips && !inTotal ? html`<span class="chip warn">모의 평균에서 뺀 시험</span>` : nothing}
         ${examChips && M.viewers.length ? html`<span class="chip info" title="이 시험을 지금 열어 둔 분">지금 같이 보는 분: ${M.viewers.join(", ")}</span>` : nothing}`,
       primary: tab === "manage" ? makeBtn(app) : tab === "report" && s ? reportPrimary(app, s) : undefined,
-      actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" ? makeBtn(app, "btn") ?? nothing : nothing}${tab === "input" && s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openRestore(app)}>점수 한꺼번에 되돌리기</button>` : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? centerBtn(app, id) : nothing}`,
+      actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" ? makeBtn(app, "btn") ?? nothing : nothing}${tab === "input" && s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openRestore(app)}>점수 한꺼번에 되돌리기</button>` : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? html`${xlsBtn()}${centerBtn(app, id)}` : nothing}`,
       save: tab === "input" && s ? mockSave(app) : tab === "settings" && s ? setupSave(app) : undefined,
       cond, tabs: tt?.tabs, tab: tt?.on, tabEnd: tab === "total" && M.pair && s ? pairCond(app, s) : undefined,
     })}${tab !== "manage" && tab !== "trend" ? convBanner(s?.exam) : nothing}${body}`,

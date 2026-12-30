@@ -16,7 +16,8 @@ import { classReady, classWait, inClass } from "./class_pick";
 import { setQ } from "./cond";
 import { convBad } from "./conv_bad";
 import { gradeAt, nameLink } from "./results";
-import { type Sort, sortBy, sortTh } from "./sort_rows";
+import { putXls } from "./xls_btn";
+import { type Sort, sortBy, sortTh } from "../../shared/ui/sort_rows";
 import { isPast, labelOf, M, qOf, type Sheet, shown, toCalc } from "./state";
 
 const P = { key: "", loading: false, err: "", sheets: [] as Sheet[], calc: new WeakMap<Sheet, Calc>() };
@@ -88,8 +89,9 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
     const body = rows.map((r) => { const t = sb.takers[r.ib]; return [r.rk, labelOf(t), t.center, t.grade || "", n(r.am), n(r.as), n(r.a), n(r.bm), n(r.bs), n(r.b), n(r.sum), gap(r.diff), ...k.cuts.map((c) => gap(r.avg - c.tot))] as Cell[]; });
     downloadXlsx(`${s.exam.school_year}학년도 ${tA}·${tB} 두 시험 합산 · 비교${M.center ? "_" + M.center : ""}${byCls ? "_" + M.cls : ""}.xlsx`, [{ name: "두 시험 합산 · 비교", rows: [head, ...body], head: 1 }]);
   };
+  putXls(xls, M.cls && classWait() ? "반을 받은 뒤에 내보낼 수 있습니다." : "");
   return html`<div class="content">
-    <div class="pickbar"><span class="note">${tA} · ${sa.exam.title} + ${tB} · ${sb.exam.title} — 환산 총점으로 셈</span>${by ? html`<button class="btn sm" @click=${() => { T.sort = null; app.redraw(); }}>석차순으로</button>` : nothing}<div class="sp"></div><button class="btn sm" ?disabled=${!!M.cls && classWait()} @click=${xls}>엑셀로 내보내기</button></div>
+    <div class="pickbar"><span class="note">${tA} · ${sa.exam.title} + ${tB} · ${sb.exam.title} — 환산 총점으로 셈</span>${by ? html`<button class="btn sm" @click=${() => { T.sort = null; app.redraw(); }}>석차순으로</button>` : nothing}</div>
     <div class="kpis">${kpi(byCls ? `${M.cls} 두 시험 응시` : "두 시험 응시", `${st.N}명`)}${kpi(`${tA} 환산 총점 평균`, f1(st.avgA))}${kpi(`${tB} 환산 총점 평균`, f1(st.avgB))}${kpi(`합계 평균(만점 ${fmax(k.max)})`, f1(st.avgSum))}${kpi("오른 학생", `${st.up}명`)}${kpi("내린 학생", `${st.down}명`)}
       ${st.cuts.map((c) => kpi(`${c.name} 커트라인 이상`, `${c.over}명`))}</div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="두 시험 합산 · 비교">

@@ -20,6 +20,7 @@ import { N } from "./state";
 import { centerName, fewWhy, inputGo, manyTakers, qRows, takersOf, wrap } from "./results";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
+import { type SortBox, sortBack, sortBy, sortTh } from "../../../shared/ui/sort_rows";
 
 const GROUP_LABEL: Record<HonorGroup, string> = { 중1: "중1", 중2: "중2", 중3: "중3", 고등: "고등학교" };
 const FULL = 100, BASE = 90;
@@ -91,6 +92,8 @@ export function honorPushBtn(app: App): TemplateResult | undefined {
     @click=${() => pushHonorsList(app, centerName())}>홈페이지에 명단 보내기</button>`;
 }
 
+/** 두 표에 고른 정렬 */
+const HS = { school: { sort: null } as SortBox, list: { sort: null } as SortBox };
 export function honorMain(app: App, why?: TemplateResult): TemplateResult {
   const rows = qRows(app, false);
   if (!rows) return html`<div class="loading">불러오는 중…</div>`;
@@ -117,6 +120,12 @@ export function honorMain(app: App, why?: TemplateResult): TemplateResult {
   const countOf = (g: HonorGroup) => groups.find(([k]) => k === g)?.[1].length ?? 0;
   const tot = html`<tfoot><tr><td class="l"><b>합계</b></td>${on.map((g) => html`<td class="c num"><b>${countOf(g)}</b></td>`)}<td class="c num"><b>${n}</b></td></tr></tfoot>`; // 묶음마다 · 모두의 수는 이 줄 하나(옛 숫자 카드 다섯 장 대신 — 같은 수 한 곳)
 
+  // 칸 머리 정렬(처음 차례: 학교별 = 많은 학교부터, 명단 = 묶음 차례). 이름을 가린 동안은 보이는 글자로 — 차례로 실제 이름을 알 수 없게
+  const ss = HS.school.sort, sg = on.find((g) => g === ss?.key);
+  const schoolRows = ss && (sg || ss.key === "sum" || ss.key === "name") ? sortBy(schools, ([s, c]) => (sg ? c[sg] : ss.key === "sum" ? sum(c) : s), ss.asc) : schools;
+  const ls = HS.list.sort, listVal = (r: QRow) => (ls?.key === "score" ? Number(r.score) : ls?.key === "grade" ? (r.level === "고" ? 10 : 0) + r.grade : ls?.key === "school" ? r.school_name : real ? rowName(r) : maskName(r.name));
+  const rowsNow = ls ? sortBy(picked, ({ r }) => listVal(r), ls.asc) : picked;
+
   const { shown, canPush, subjOk, pushWhy } = pushState(app);
   const nameCell = (r: QRow) => {
     if (!real) return maskName(r.name);
@@ -140,13 +149,13 @@ export function honorMain(app: App, why?: TemplateResult): TemplateResult {
       ${shown && pushWhy && (subjOk || !canPush) ? html`<span class="note" id="nr-push-no">${pushWhy}</span>` : nothing}
     </div></div></div>`;
   return wrap(html`${why ?? nothing}${n ? duo([bar, html`
-      <div class="card"><div class="ch"><h3>학교별</h3><span class="note">${schools.length}곳 · 줄을 누르면 명단을 그 학교만으로</span></div>
-        <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="학교별 우수자 수"><thead><tr><th>학교</th>${on.map((g) => html`<th>${GROUP_LABEL[g]}</th>`)}<th>합계</th></tr></thead>
-          <tbody>${schools.map(([s, c]) => { const id = idOf.get(s) ?? 0, on1 = filtered && H.school === id; return html`<tr class=${on1 ? "click pick" : "click"} tabindex="0" aria-pressed=${on1 ? "true" : "false"}
+      <div class="card"><div class="ch"><h3>학교별</h3><span class="note">${schools.length}곳 · 줄을 누르면 명단을 그 학교만으로</span><span class="sp"></span>${sortBack(app, HS.school)}</div>
+        <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="학교별 우수자 수"><thead><tr>${sortTh(app, HS.school, "name", "학교")}${on.map((g) => sortTh(app, HS.school, g, GROUP_LABEL[g], { big: true }))}${sortTh(app, HS.school, "sum", "합계", { big: true })}</tr></thead>
+          <tbody>${schoolRows.map(([s, c]) => { const id = idOf.get(s) ?? 0, on1 = filtered && H.school === id; return html`<tr class=${on1 ? "click pick" : "click"} tabindex="0" aria-pressed=${on1 ? "true" : "false"}
             title=${on1 ? "다시 누르면 모든 학교" : "명단을 이 학교만으로 거르기"} @click=${() => toggle(id)} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(id); } }}><td class="l">${s}</td>${on.map((g) => html`<td class="c num">${c[g] || 0}</td>`)}<td class="c num"><b>${sum(c)}</b></td></tr>`; })}</tbody>${tot}</table></div></div></div>`], html`
-      <div class="card"><div class="ch"><h3>명단</h3>${filtered ? html`<span class="chip info">${pickedName}만 · ${picked.length}명</span><button class="btn sm" @click=${() => toggle(H.school)}>모든 학교 보기</button>` : nothing}<span class="note">${real ? "실제 이름(화면만) · 이름을 누르면 학생 요약" : "이름 가림"}</span></div>
-        <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="우수자 명단"><thead><tr><th>이름</th><th>학교</th><th>학년</th><th>점수</th></tr></thead>
-          <tbody>${picked.map(({ r }) => html`<tr><td class="l">${nameCell(r)}</td><td class="l">${r.school_name}</td>
+      <div class="card"><div class="ch"><h3>명단</h3>${filtered ? html`<span class="chip info">${pickedName}만 · ${picked.length}명</span><button class="btn sm" @click=${() => toggle(H.school)}>모든 학교 보기</button>` : nothing}<span class="note">${real ? "실제 이름(화면만) · 이름을 누르면 학생 요약" : "이름 가림"}</span><span class="sp"></span>${sortBack(app, HS.list)}</div>
+        <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="우수자 명단"><thead><tr>${sortTh(app, HS.list, "name", "이름")}${sortTh(app, HS.list, "school", "학교")}${sortTh(app, HS.list, "grade", "학년")}${sortTh(app, HS.list, "score", "점수", { big: true })}</tr></thead>
+          <tbody>${rowsNow.map(({ r }) => html`<tr><td class="l">${nameCell(r)}</td><td class="l">${r.school_name}</td>
             <td class="c">${r.level}${r.grade}</td><td class="c num">${Number(r.score) >= FULL ? html`<b>${f1(Number(r.score))}</b>` : f1(Number(r.score))}</td></tr>`)}</tbody></table></div></div></div>`, "6+6")
     : html`${bar}<div class="card nr-mt"><div class="empty blank"><p>${cutText(H.cut)} 학생이 없습니다.</p>${otherExams(app, rows)}${takersOf(app, { sem: N.sem, period: N.period, school: 0, grade: 0, level: "" }) === 0 ? inputGo(app) : nothing}
       ${shown && !pushWhy ? html`<p class="note full" id="nr-push-why">명단이 비어 [홈페이지에 명단 보내기]는 꺼져 있습니다.</p>` : nothing}</div></div>`}`);

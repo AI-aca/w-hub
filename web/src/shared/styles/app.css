@@ -698,7 +698,7 @@ table.t:not(.fit-tight) th .sort-ar{display:inline-block;width:0;white-space:pre
 .loading{padding:var(--sp-6);text-align:center;color:var(--mute)}
 .btn{text-decoration:none}
 /* 수업(주말반) */
-table.g td.click,table.g th.click{cursor:pointer}
+table.g td.click,table:is(.t,.g) th.click{cursor:pointer;user-select:none}
 table.g td.click:hover{background:var(--edit-bg)}
 table.tt td{height:auto;padding:var(--sp-dense) var(--sp-2);vertical-align:top}
 .ttc{display:flex;flex-direction:column;gap:var(--sp-hair);line-height:1.25}

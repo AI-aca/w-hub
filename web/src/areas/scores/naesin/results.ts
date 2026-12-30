@@ -14,7 +14,7 @@ import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { N, schoolsOf, SLOTS } from "./state";
-import { lines, personTable, statsBody, studentTable, table } from "./result_view";
+import { lines, personTable, statsBody, studentBack, studentTable, table } from "./result_view";
 import { duo } from "../../../shared/ui/duo";
 import { MIN_TREND, trendFew } from "../../../shared/ui/chart";
 import "./result.css";
@@ -148,7 +148,7 @@ export function studentMain(app: App): TemplateResult {
     if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">학교나 학생을 고르면 시험별 점수가 나옵니다</div></div>`);
     const t = schoolTable(all, inSchool, N.school);
     return wrap(html`${bar}<div class="card"><div class="ch"><h3>${schoolName()} ${N.grade ? `${N.grade}학년(올해)` : "전체"} 학생별 점수</h3>
-      <span class="note">${inSchool.length}명 · 이름을 누르면 그 학생의 점수 변화</span></div><div class="cb">${studentTable(t.labels, t.lines, go)}</div></div>`);
+      <span class="note">${inSchool.length}명 · 이름을 누르면 그 학생의 점수 변화</span><span class="sp"></span>${studentBack(() => app.redraw())}</div><div class="cb">${studentTable(t.labels, t.lines, go, () => app.redraw())}</div></div>`);
   }
   const v = personView(all, me.key);
   const meUrl = stuHref(me.key);

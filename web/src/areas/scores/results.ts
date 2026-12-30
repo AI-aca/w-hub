@@ -11,7 +11,7 @@ import { type Cell, downloadXlsx, numFmt } from "../../shared/core/xlsx";
 /** 엑셀 백분위 칸: 숫자 칸(엑셀에서 3.0% 로 보임 — 화면 fp 와 같은 자리). 값이 없으면 화면과 같은 글자 */
 const pctCell = (v: number | null | undefined, dash: string): Cell => (v == null || !Number.isFinite(v) ? dash : numFmt(v, "0.0%"));
 import type { App } from "../../shell/app";
-import { type Sort, sortBy, sortTh } from "./sort_rows";
+import { type Sort, sortBy, sortTh } from "../../shared/ui/sort_rows";
 import { calcOf, GRADES, isPast, labelOf, M, type Sheet, shown, type Taker, toCalc } from "./state";
 import { stuSees } from "../../shell/studentreg";
 import { stuName } from "../../shared/ui/stuname";
@@ -19,6 +19,7 @@ import { openDialog } from "../../shared/ui/ui";
 import { classReady, classWait, classText, inClass } from "./class_pick";
 import { convNa } from "./conv_bad";
 import { otherExam } from "./cond";
+import { putXls } from "./xls_btn";
 
 const R = { foldM: false, foldS: false, by: "conv", sort: null as Sort | null };
 /** 종합성적의 정렬(순위별 정리와 따로) */
@@ -66,12 +67,12 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
     shownIdx.forEach((i, n) => { const t = s.takers[i]; rows.push([n + 1, labelOf(t), t.center, t.grade || "", classText(t), ...keys.flatMap(([key]) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "미응시") : "미응시"; return [isNum(c.v[i]) ? numFmt(c.v[i], "0.0") : "-", c.rk[i] ?? na, pctCell(c.pct[i], na)]; })]); });
     downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}${gradeTag()}${M.cls ? "_" + M.cls : ""}.xlsx`, [{ name: "종합성적", rows, head: 1 }]);
   };
+  putXls(xls, classWait() ? "반을 받은 뒤에 내보낼 수 있습니다." : "");
   return html`<div class="content">
     <div class="pickbar">${byCls ? html`<span class="note" data-testid="cls-avg">${M.cls} 응시 <b>${scoredN(ak)}명</b> · 환산 총점 평균 <b>${f1(ak.A.ct)}</b> (만점 ${fmax(k.max.ct)})</span>` : nothing}
       ${by ? html`<button class="btn sm" @click=${() => { T.sort = null; app.redraw(); }}>처음 차례로</button>` : nothing}<div class="sp"></div>
       <button class="btn sm" @click=${bands}>구간별 환산 평균</button>
-      <button class="btn sm" @click=${() => { const f = !(R.foldM || R.foldS); R.foldM = R.foldS = f; app.redraw(); }}>${R.foldM || R.foldS ? "전체 펼치기" : "전체 접기"}</button>
-      <button class="btn sm" ?disabled=${classWait()} title=${classWait() ? "반을 받은 뒤에 내보낼 수 있습니다." : ""} @click=${xls}>엑셀로 내보내기</button></div>
+      <button class="btn sm" @click=${() => { const f = !(R.foldM || R.foldS); R.foldM = R.foldS = f; app.redraw(); }}>${R.foldM || R.foldS ? "전체 펼치기" : "전체 접기"}</button></div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="종합성적">
       <thead>
         <tr><th rowspan="3">번호</th>${sortTh(app, T, "name", "이름", { cls: "stk", span: 3 })}${sortTh(app, T, "center", "센터", { span: 3 })}${sortTh(app, T, "grade", "학년", { span: 3 })}${sortTh(app, T, "cls", "반(지금)", { span: 3 })}
@@ -104,11 +105,11 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
     ["석차", "학년 석차", "이름", "센터", "학년", "수학", "수학 석차", "수학 상위 %", "과학", "과학 석차", "과학 상위 %", "총점", "총점 석차", "총점 상위 %", "환산", "환산 석차", "환산 상위 %"],
     ...idx.map((i) => [col.rk[i] ?? "", gRk[i] ?? "-", labelOf(s.takers[i]), s.takers[i].center, k.rows[i].grade || "-",
       ...["mt", "st", "tot", "conv"].flatMap((key) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "-") : "-"; return [isNum(c.v[i]) ? numFmt(c.v[i], "0.0") : "-", c.rk[i] ?? na, pctCell(c.pct[i], na)]; })])], head: 1 }]);
+  putXls(xls);
   return html`<div class="content">
     <div class="pickbar"><span class="note">석차 매길 점수</span>
       <select class="sel" style="width:auto" aria-label="석차 매길 점수" @change=${(e: Event) => { R.by = (e.target as HTMLSelectElement).value; R.sort = null; app.redraw(); }}>${Object.entries(BY).map(([key, l]) => html`<option value=${key} .selected=${live(key === R.by)}>${l}</option>`)}</select>
-      ${sr ? html`<button class="btn sm" @click=${() => { R.sort = null; app.redraw(); }}>석차순으로</button>` : nothing}
-      <div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 내보내기</button></div>
+      ${sr ? html`<button class="btn sm" @click=${() => { R.sort = null; app.redraw(); }}>석차순으로</button>` : nothing}</div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="순위별 정리">
       <thead><tr><th rowspan="2" class="num">석차</th><th rowspan="2" class="num">학년 석차</th><th rowspan="2" class="stk">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
         <th class="grp" colspan="3">수학</th><th class="grp" colspan="3">과학</th><th class="grp" colspan="3">총점</th><th class="grp" colspan="3">환산 총점</th></tr>
