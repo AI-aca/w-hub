@@ -7,6 +7,7 @@ import { type J, seedBase, seedNormal } from "./click_audit_seed";
 import { apiCall, openAs, shooter } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake } from "./diag_kit";
 import { resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -70,6 +71,7 @@ async function printKeeps(page: Page, base: number, n: number): Promise<void> {
   expect(got.length, "인쇄 쪽 수").toBe(n);
   for (const w of got) expect(Math.abs(w - base), `인쇄 종이 폭 ${w}`).toBeLessThanOrEqual(2);
 }
+const EN: Record<string, string> = { 학생리포트: "class-report", 모의고사성적표: "mock-report", 문항리포트: "question-report", 출제통계: "question-stats", 일별보고: "daily", 진단성적표_세로: "diag-tall", 진단성적표_가로: "diag-wide" };
 async function kind(page: Page, name: string, url: string, open: (p: Page) => Promise<void>): Promise<void> {
   await page.setViewportSize({ width: 1707, height: 897 });
   await openAs(page, OWNER, url);
@@ -81,6 +83,7 @@ async function look(page: Page, name: string): Promise<void> {
   await expect(page.locator(PAPER).first()).toBeVisible();
   await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
   await page.evaluate(() => document.fonts.ready);
+  for (const w of [1707, 1280] as const) await prPhoto(page, 829, `${EN[name]}-${w}`, w); // 종이마다 한 장씩(총괄 지시) · 키우는 위 한계를 두 폭에서 견줌
   await shot(page, `${name}_1707`); // 재기 전에 찍음: 고치기 전 화면도 사진이 남게
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(300); // 창 크기 따라 다시 맞춘 뒤의 사진
