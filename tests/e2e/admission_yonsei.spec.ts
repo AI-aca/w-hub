@@ -238,7 +238,7 @@ test("작업공간 B 문자 복사 · 자소서 체크리스트 탭(입력)", as
     await expect(side.getByRole("table", { name: "가상 범주 둘 점검" }).locator(".ck-st")).toHaveText(["위기"]);
     await expect(side).toContainText("총평 가상 총평");
     await shot(page, "20_B_체크리스트");
-    await prShot(page, 918, "check-strip");
+    await prShot(page, 920, "check-strip");
   } finally {
     await db`delete from core.settings where key in ('admission_sms_head_yonsei', 'admission_sms_notice_yonsei')`;
     await db`delete from admission.ai_results where track_id = ${S.tF1} and kind = 'checklist' and model = 'test-model'`;
