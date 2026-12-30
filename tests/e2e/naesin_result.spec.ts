@@ -575,7 +575,7 @@ test("내신 표 정렬: 성적 통계 두 표 · 학생별 점수 · 우수자 
   await open(page, "nr-adm@test.kr", "stats");
   await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click(); // 앞 시험이 기말에 넣은 600명과 섞이지 않게
   const main = page.locator(".main"), first = (t: Locator) => t.locator("tbody td:first-child").allInnerTexts();
-  const head = (t: Locator, n: string) => t.getByRole("columnheader", { name: n, exact: false });
+  const head = (t: Locator, n: string) => t.getByRole("columnheader", { name: new RegExp(`^${n.replace(/[()]/g, "\\$&")}`) }); // 앞에서부터 맞춤: "학교" 가 "고등학교" 칸에 걸리지 않게(정렬하면 뒤에 ▲▼ 가 붙음)
   const press = async (t: Locator, n: string, sort: "ascending" | "descending", want: string[]) => {
     await head(t, n).click();
     await expect(head(t, n)).toHaveAttribute("aria-sort", sort);

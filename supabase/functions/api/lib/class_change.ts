@@ -111,10 +111,11 @@ export async function ownClasses(tx: Tx, ws: string, me: Me, acc: AreaAccess | n
 // ---- 한국어 이름(바뀐 내역 조회가 그대로 보여 준다) ----------------------------------------------------------------
 export const TARGET_KO: Record<Target, string> = {
   record: "성적", slot: "요일별 시간표", slot_cell: "요일별 시간표 칸", session: "날짜별 수업", session_cell: "날짜별 수업 칸", week: "진도 주차", curr: "진도",
-  roster: "반편성", course: "과정", term: "학기", subject: "과목", class: "반", rules: "평가·경보 기준", mock_max: "회차별 만점", cut: "커트라인", hope: "지망", report: "리포트 총평", carried: "날짜 모르는 지난 기록",
+  roster: "반편성", course: "과정", term: "학기", subject: "과목", class: "반", rules: "평가·경보 기준", mock_max: "회차별 만점", cut: "커트라인", hope: "지망", report: "학생 리포트", carried: "날짜 모르는 지난 기록",
 };
 export const KIND_KO: Record<Kind, string> = { edit: "고침", paste: "붙여넣기", add: "추가", delete: "삭제", undo: "되돌리기", bulk: "한꺼번에 만들기", order: "순서 바꿈" };
 const CELL_F = { subject_id: "과목", staff_id: "선생님", note: "메모", "": "칸" };
+const PLAN_KO = Object.fromEntries([1, 2, 3].flatMap((n) => [["title", "제목"], ["academy", "학원에서 할 일"], ["home", "가정에서 할 일"], ["goal", "목표"]].map(([f, l]) => [`p${n}_${f}`, `실행 계획 ${n} ${l}`])));
 export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
   record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "수업 참여" },
   slot: { weekday: "요일", start_t: "시작", end_t: "끝", "": "시간대" },
@@ -126,7 +127,7 @@ export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
   subject: { name: "이름", category: "구분", emoji: "과목 앞 그림 글자", sort: "순서", active: "목록에 보이기", "": "과목" },
   class: { name: "이름", short: "짧은 이름", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "담임", cap: "정원", rank_grp: "같이 석차 낼 반", "": "반" },
   rules: { "*": "평가·경보 기준" }, mock_max: { max_score: "만점" }, cut: Object.fromEntries(GROUPS.map((g, i) => [`g${i}`, g])),
-  hope: { hope1: "1지망", hope2: "2지망" }, report: { body: "총평" }, carried: { abs: "결석", late: "지각", book: "교재 미지참", beh: "태도 지적" },
+  hope: { hope1: "1지망", hope2: "2지망" }, report: { body: "총평", all: "총평 · 실행 계획", ...PLAN_KO }, carried: { abs: "결석", late: "지각", book: "교재 미지참", beh: "태도 지적" },
 };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 const RULE_KO: Record<string, string> = { att: "출석", book: "교재", beh: "태도", act: "발표", hw: "과제", test: "테스트", mock: "평가" };

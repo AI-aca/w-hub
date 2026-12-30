@@ -327,7 +327,7 @@ test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 
     expect(j.ok, `${role} 권한은 서버가 거절`).toBe(false);
     expect(j.sheets).toBeUndefined();
     const { page, ctx } = await statusAs(email);
-    await expect(page.getByRole("button", { name: "엑셀로 내보내기", exact: true }), `${role} 권한은 단추 없음`).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "학기 기록 전체 엑셀로 내보내기", exact: true }), `${role} 권한은 단추 없음`).toHaveCount(0);
     if (role === "보기") await shot(page, "42_입력현황_보기권한_백업단추_없음");
     await ctx.close();
   }
@@ -335,14 +335,14 @@ test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 
   expect(a.ok).not.toBe(false);
   expect(a.sheets.length).toBe(7); // 복습 테스트 시트 더함(DB 0038)
   const { page, ctx } = await statusAs("wc-admin@test.kr");
-  await expect(page.getByRole("button", { name: "엑셀로 내보내기", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "학기 기록 전체 엑셀로 내보내기", exact: true })).toBeVisible();
   await ctx.close();
 });
 
 test("엑셀 백업: 내려받은 .xlsx 의 시트 7개와 내용", async ({ page }) => {
   await ownerAt(page, "status");
   await expect(page.getByRole("heading", { name: "주간 기록" })).toBeVisible();
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기", exact: true }).click()]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "학기 기록 전체 엑셀로 내보내기", exact: true }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^실전특강_.+_백업_\d{8}\.xlsx$/);
   const path = await dl.path();
   const buf = (await import("node:fs")).readFileSync(path);

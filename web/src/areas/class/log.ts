@@ -226,10 +226,10 @@ const backTo = (l: LogRow): string => (l.target === "roster" && l.field === "cla
 const SCREEN_KO: Record<LogScreen, string> = { timetable: "시간표", plan: "진도", roster: "학생·반편성", setup: "과정·반 설정", rules: "평가·경보 기준",
   weekly: "주간 기록", dash: "평가 › 반별 성적", report: "학생 리포트" };
 const SERVER_SCREEN: Record<LogScreen, string> = { timetable: "timetable", plan: "plan", roster: "roster", setup: "setup", rules: "rules", weekly: "input", dash: "dash", report: "report" };
-const NOTE_UNDO = "최근 100건. 되돌리기는 그 칸의 가장 최근 기록부터 됩니다. 되돌린 것도 기록에 남고 다시 되돌릴 수 있습니다.";
-const NOTE_VIEW = "최근 100건. 이 화면의 기록은 보기만 합니다(되돌리기는 성적·진도·반편성 칸만 됩니다).";
+const NOTE_UNDO = "최근 것부터 100건씩 보입니다. 되돌리기는 그 칸의 가장 최근 기록부터 됩니다. 되돌린 것도 기록에 남고 다시 되돌릴 수 있습니다.";
+const NOTE_VIEW = "최근 것부터 100건씩 보입니다. 이 화면의 기록은 보기만 합니다(되돌리기는 성적·진도·반편성 칸만 됩니다).";
 /** 기록을 좁히는 조건(성적 입력 = 그 회차·반, 학생 리포트 = 그 반) — 화면에 보이는 것과 같은 범위 */
-export interface LogScope { session_id?: number; class_id?: number; extra?: string }
+export interface LogScope { session_id?: number; class_id?: number; extra?: string; /** 과정 전체(여러 학기의 것이 한 목록에 보이는 화면) */ course?: boolean }
 
 /** 머리 오른쪽 보조 단추 [바뀐 내역]. after = 되돌린 뒤(또는 되돌리기가 막혀 새로 읽어야 할 때) 화면 자료를 다시 받기 */
 export function classLogButton(app: App, screen: LogScreen, after: () => Promise<void> | void, scope: LogScope = {}): TemplateResult {
@@ -240,29 +240,32 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
   const course = S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? "";
   const term = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
   // 과정 단위 자료(설정·반편성)는 과정 전체, 나머지는 지금 학기(학기와 상관없는 과정 기록 포함 — 서버가 term_id 없는 줄도 같이 준다)
-  const byCourse = screen === "setup" || screen === "roster" || !S.termId;
+  const byCourse = screen === "setup" || screen === "roster" || !!scope.course || !S.termId;
   const undoable = screen === "plan" || screen === "roster" || screen === "weekly";
   // 되돌릴 수 있는 기록은 그 칸을 고칠 수 있는 분만: 성적 칸은 성적·실전특강 편집, 진도·반편성 칸은 수업 편집(서버 classUndo 도 같은 판정)
   const edit = screen === "weekly" ? can(app, "scores_weekly", "editor") : can(app, "class", "editor");
   const box = { note: undoable ? NOTE_UNDO : NOTE_VIEW }, other = new Map<HistoryRow["id"], string>();
+  let next: { at: string; id: number } | null = null; // [더 보기] = 앞에 받은 줄 다음부터
   const where = { ...(scope.session_id ? { session_id: scope.session_id } : {}), ...(scope.class_id ? { class_id: scope.class_id } : {}) };
   openHistoryDrawer({
     title: "바뀐 내역",
     subtitle: [SCREEN_KO[screen], course, byCourse ? "" : term, scope.extra ?? ""].filter(Boolean).join(" · "),
     empty: "이 화면에서 바뀐 내역이 아직 없습니다.",
     get note() { return box.note; },
-    load: async (): Promise<HistoryRow[]> => {
-      const r = await api<{ ready: boolean; rows: LogRow[] }>("classLog", { ...(byCourse ? { course_id: S.courseId } : { term_id: S.termId }), screen: SERVER_SCREEN[screen], ...where, limit: 100 });
+    load: async ({ more }) => {
+      const r = await api<{ ready: boolean; rows: LogRow[]; next: typeof next }>("classLog", { ...(byCourse ? { course_id: S.courseId } : { term_id: S.termId }), screen: SERVER_SCREEN[screen], ...where, limit: 100, ...(more && next ? { before: next } : {}) });
+      next = r.next;
       if (!r.ready) box.note = "바뀐 내역 저장을 아직 쓸 수 없어 반 이동 내역만 보입니다.";
       // 진도 칸의 '중요' 표시는 화면에서 뺐다(원장님 12-27 항목 208) — 지난 내역도 보이지 않게(기록은 DB 에 그대로)
       for (const l of r.rows) other.set(l.id, backTo(l));
-      return r.rows.filter((l) => !(l.target === "curr" && l.field === "important")).map((l) => ({
+      const rows = r.rows.filter((l) => !(l.target === "curr" && l.field === "important")).map((l) => ({
         id: l.id, at: l.at, who: l.by_name || "-", action: l.kind_ko,
         target: [l.target_ko, l.label, l.name].filter(Boolean).join(" · "),
         field: l.field_ko === l.target_ko ? "" : l.field_ko,
         diff: `${l.before_ko} → ${l.after_ko}`,
         undoable: edit && l.can_undo,
       }));
+      return { rows, more: !!r.next };
     },
     onUndo: edit && undoable ? async (row, send) => {
       if (!(await ask("되돌리기", `${other.get(row.id) ?? ""} ${row.target} ${row.field}: ${row.diff} — 이 내역을 되돌릴까요?`.trim(), "되돌리기"))) return false;

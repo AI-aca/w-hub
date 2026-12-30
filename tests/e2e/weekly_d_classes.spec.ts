@@ -186,7 +186,7 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   await shot(page, "69_반설정_목록");
   // 이름·약어 바꾸기
   await card.getByRole("button", { name: "W1반 고치기" }).click();
-  await dlg(page).getByLabel("이름").fill("Photon");
+  await dlg(page).getByRole("textbox", { name: "이름", exact: true }).fill("Photon");
   await dlg(page).getByLabel(/^짧은 이름/).fill("P");
   await shot(page, "70_반설정_이름바꾸기");
   await dlg(page).getByRole("button", { name: "저장" }).click();
