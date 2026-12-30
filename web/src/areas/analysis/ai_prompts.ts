@@ -1,4 +1,4 @@
-// 내신 설정 › AI 지시문(시험지로 AI 분석, 항목 150): ai.prompts area exam_analysis 의 키 6개(공통·① 쪽 방향·② 원문 읽기·③ 문항 분석 둘·④ 총평).
+// 내신 설정 › AI 지시문(시험지 사진·PDF 올려 분석, 항목 150): ai.prompts area exam_analysis 의 키 6개(공통·① 쪽 방향·② 원문 읽기·③ 문항 분석 둘·④ 총평).
 //   공용 AI 지시문 표 + 고치기 창(shared/ui/ai_prompts.ts): [저장] = 새 버전(anaAiPromptSave content, base = 본 버전 — 그사이 바뀌면 409) · [이 버전으로 되돌리기](restore).
 //   보기·저장 = 관리 권한. 지시문은 모든 센터가 같이 쓰므로 센터 제한 관리는 보기만(서버도 403).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -39,7 +39,7 @@ export function promptsCard(app: App): TemplateResult {
   };
   // 과목 형식마다 막힘(지시문 없음 등)은 아래 표의 '없음'과 같은 말이라 되풀이하지 않는다 — 키·모델만 제목 옆 작은 표시(항목 117 총괄 판정 msg_d25bb3d6a1a7)
   const key = !ready ? html`<span class="chip">AI 키·모델 …</span>` : ready.basic?.code === "ai_off" ? html`<span class="chip warn">AI 키·모델 없음</span>` : html`<span class="chip ok">AI 키·모델 있음</span>`;
-  return card("AI 지시문(시험지로 AI 분석)", html`
+  return card("AI 지시문(시험지 사진·PDF 올려 분석)", html`
     ${P.err ? html`<p class="ai-warn" role="alert">${P.err}</p>` : nothing}
     ${aiPromptTable(kit)}`,
   html`작업공간마다 · 저장하면 새 버전 ${key}`);

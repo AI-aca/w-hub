@@ -1,6 +1,6 @@
 // 내신 설정 › 시험지 AI 분석 설정 카드 두 개(0037 — 서버 areas/analysis/ai_cfg.ts).
 //   AI 대상 과목(총괄 결정 11): 과목마다 켜고 끔 → anaAiSubjectsSave(켠 과목 이름 목록). [기본값으로] = 설정을 지움(작업공간 기본값 — 서버 lib/exam_ai_cfg.ts).
-//     대상이 아닌 과목은 문항 입력의 [시험지로 AI 분석] 단추를 숨기지 않고 끈 채 까닭을 보인다.
+//     대상이 아닌 과목은 문항 입력의 [시험지 사진·PDF 올려 분석] 단추를 숨기지 않고 끈 채 까닭을 보인다.
 //   단원 설명(원장님 프롬프트 63줄): 선택 목록의 단원마다 설명 한 칸 → ③ 문항 분석에 {단원 이름, 설명}으로 보낸다(없으면 빈 글). 칸을 벗어나면 자동 저장.
 //   둘 다 모든 센터가 같이 쓰므로 센터 제한 없는 관리 권한만 고친다(그 밖은 보기만 — 서버도 403).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -56,7 +56,7 @@ export function aiSubjectsCard(app: App): TemplateResult {
   const flip = (name: string, v: boolean) => void saveSubjects(app, { subject: name, on: v, all: all().map((s) => s.name) });
   const now = r ? (r.subjects.length ? r.subjects.join("·") : "모든 과목") : "…";
   return card("AI 분석 대상 과목", html`
-    <p class="note" style="margin:0 0 8px">지금: ${now}${r && !r.set ? " (기본값)" : ""} · 대상이 아닌 과목은 [시험지로 AI 분석]을 끄고 까닭을 보입니다.</p>
+    <p class="note" style="margin:0 0 8px">지금: ${now}${r && !r.set ? " (기본값)" : ""} · 대상이 아닌 과목은 [시험지 사진·PDF 올려 분석]을 끄고 까닭을 보입니다.</p>
     <div class="an-filters">${subs.map((s) => html`<label class="chk"><input type="checkbox" aria-label=${`${s.name} AI 분석 대상`} .checked=${live(!!r && on(s.name))}
       ?disabled=${!wide || !r} @change=${(e: Event) => flip(s.name, (e.target as HTMLInputElement).checked)}> ${s.name}</label>`)}</div>
     ${wide && r?.set ? html`<div class="an-tools" style="margin-top:8px"><button class="btn sm" @click=${() => void saveSubjects(app, { reset: true })}>기본값으로(${r.base.length ? r.base.join("·") : "모든 과목"})</button></div>` : nothing}
