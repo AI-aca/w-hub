@@ -22,7 +22,7 @@ export async function seedPaper(call: Call, math: string[], sci: string[], kids:
   for (const [i, date] of ["2026-03-07", "2026-03-14", "2026-03-21", "2026-04-04", "2026-04-11"].entries()) {
     const id = (await call("mockCreate", { school_year: 2098, round: i + 1, title: `가상 모의 ${i + 1}회` })).id;
     let g = await call("mockGet", { id });
-    await call("mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2098, round: i + 1, title: g.exam.title, date, conv: { math: "120/60", sci: "80/80" }, memo: "", areas: { math, sci }, in_mock_total: true, class_session_id: null,
+    await call("mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2098, round: i + 1, title: g.exam.title, date, conv: { math: `120/${20 * math.length}`, sci: `80/${20 * sci.length}` }, memo: "", areas: { math, sci }, in_mock_total: true, class_session_id: null,
       items: { math: it(math), sci: it(sci) }, cutoffs: SCHOOL_NAMES.map((s, k) => ({ name: s === "한국과학영재학교" ? "KSA" : s.slice(0, 2), math: 90, sci: 60 - 3 * k, grp: null })) });
     g = await call("mockTakerAdd", { id, student_ids: ids });
     await call("mockPaste", { id, cells: (g.takers as J[]).flatMap((t, j) => [...g.items.math, ...g.items.sci].map((x: J) => ({ attempt_id: t.id, item_id: x.id, value: 15 - 2 * j, from: null }))) });

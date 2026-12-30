@@ -281,15 +281,17 @@ for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
   });
 }
 
-test("학기 첫 주: 모의고사 한 회뿐(주간 기록은 아직 없음) — 만든 리포트가 없다고 알리고, 만들면 한 회로 열림 · 숫자 = 손셈 · 종이 3쪽", async ({ page, request }) => {
+test("학기 첫 주: 모의고사 한 회뿐(주간 기록은 아직 없음) — 목록에는 앞 학기 리포트만 있고, 만들면 한 회로 열림 · 숫자 = 손셈 · 종이 3쪽", async ({ page, request }) => {
   test.setTimeout(180_000);
   const s = STU[0], sid = S.stu[s.n];
   // 같은 과정의 앞 학기 시험은 새 학기에도 누적으로 들어온다 → 체크를 풀어 '한 회뿐'인 학기로 만든다(마지막 시험이라 앞 학기 값은 더 보지 않음)
   for (const x of ((await call(request, "evalRounds", { term_id: S.term2 })).year_mocks as J[]).filter((y) => y.on)) await call(request, "termMockDelete", { term_id: S.term2, assessment_id: x.assessment_id, ver: x.ver });
   await seedTermMock((a, b) => call(request, a, b), { term_id: S.term2, school_year: 2027, round: 1, date: "2026-09-05", mathMax: 40, sciMax: 30, title: "가상 첫 주 모의", rows: [{ student_id: sid, m: 30, s: 18 }] });
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term2}/report/${S.cls[K1]}`, 60_000);
-  await expect(page.locator(".content")).toContainText("아직 만든 리포트가 없습니다");
-  await shot(page, "첫주_리포트없음");
+  // 만든 리포트 목록은 과정의 모든 학기 것을 함께 보인다(범위에 학기 이름이 붙음) — 새 학기 것은 아직 없음
+  const made = page.getByRole("table", { name: "만든 리포트 목록" });
+  await expect(made.locator("tbody tr")).toHaveText([/2차\s*가상 표학기/, /1차\s*가상 표학기/]);
+  await shot(page, "첫주_앞학기_리포트만");
   const no = await seedReport((a, b) => call(request, a, b), S.term2, { name: "첫 주", rounds: [1] });
   await page.goto(`/#/weiz/class/${S.term2}/report/${S.cls[K1]}/${no}`);
   await page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr").filter({ hasText: s.n }).locator(".pv-open").click();

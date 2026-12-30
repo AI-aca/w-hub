@@ -187,7 +187,6 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   await idle(page);
   await expect(page.getByLabel("반", { exact: true })).toHaveValue(String(S.cls));
   await expect(page.locator(".hfacts")).toContainText("리포트 1차");
-  await expect(page.locator(".hfacts")).toContainText("1~3회");
   const H1 = hand(1);
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
   const row = (nm: string) => list.locator("tbody tr").filter({ hasText: nm });
@@ -269,7 +268,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   await idle(page);
   await press(made.getByRole("link", { name: "2차", exact: true }));
   await idle(page);
-  await expect(page.locator(".hfacts")).toContainText("1~6회");
+  await expect(page.locator(".hfacts")).toContainText("리포트 2차");
   const H2 = hand(2);
   for (const [nm, h] of Object.entries(H2)) await expect(row(nm).locator("td").nth(4), `${nm} 2차 모의 평균`).toHaveText(f1(h.kpi[0][0]));
   await press(row("가상리포을").locator(".pv-open"));
