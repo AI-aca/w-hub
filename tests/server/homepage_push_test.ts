@@ -104,8 +104,8 @@ Deno.test({ name: "① 기출 분석 정상 전송: 서명 통과·허용 칸만
   const r2 = ok200(await W("ad", "anaPushHomepage", key()));
   eq([r2.deduplicated, r2.post_id], [true, r1.post_id], "같은 내용 = 같은 키");
   eq(fake.received[n0 + 1].key, fake.received[n0].key);
-  // 내용을 고쳐 저장(ver 증가) → 새 키 → 새 건
-  ok200(await W("ad", "anaSave", { ...key(), comment: "고친 총평입니다.", memo: "내부 메모 비밀", author: "작성 가명", questions: [q("1"), q("2")] }));
+  // 내용을 고쳐 저장(ver 증가) → 새 키 → 새 건(메모가 있는 문항을 일부러 빼므로 memo_ok — 물음은 question_note_test)
+  ok200(await W("ad", "anaSave", { ...key(), memo_ok: true, comment: "고친 총평입니다.", memo: "내부 메모 비밀", author: "작성 가명", questions: [q("1"), q("2")] }));
   const r3 = ok200(await W("ad", "anaPushHomepage", key()));
   eq(r3.deduplicated, false);
   ok(fake.received[n0 + 2].key !== fake.received[n0].key, "새 멱등 키");
@@ -152,7 +152,7 @@ Deno.test({ name: "③ 개인정보: 총평·설명의 전화번호·이메일�
 }});
 
 Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고, 켜면 유형 분포 · 문항 줄이 나가고 세부 내용으로 옮긴 옛 비고(0054)는 안 나감, 그 센터 학생 이름이 세부 내용에 있으면 막음", ...opts, fn: async () => {
-  const n0 = fake.received.length, k = key({ period: "기말" }), save = (content: string) => W("ad", "anaSave", { ...k, comment: "가상 총평", questions: [q("1", { content, note: "", qtype: "계산" }), q("2", { qtype: "", note: "" })] });
+  const n0 = fake.received.length, k = key({ period: "기말" }), save = (content: string) => W("ad", "anaSave", { ...k, memo_ok: true, comment: "가상 총평", questions: [q("1", { content, note: "", qtype: "계산" }), q("2", { qtype: "", note: "" })] });
   ok200(await save("가상 세부 글"));
   // 옛 화면에서 적은 비고가 0054 로 옮겨 붙은 줄
   await sql`update exam_analysis.paper_questions set note = '내부 비고 비밀' where content = '가상 세부 글'`;
@@ -173,7 +173,7 @@ Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고,
     ok200(await save("가상다른솔 이야기"));
     ok200(await W("ad", "anaPushHomepage", k));
     // 번호 12자까지는 보내고, 넘으면 어느 줄인지 알리고 막음(받는 쪽이 글 전체를 거절하므로)
-    const nos = (no: string) => W("ad", "anaSave", { ...k, comment: "가상 총평", questions: [q("1"), q(no)] });
+    const nos = (no: string) => W("ad", "anaSave", { ...k, memo_ok: true, comment: "가상 총평", questions: [q("1"), q(no)] });
     ok200(await nos("서술형 가상 1-2번".padEnd(13, "가")));
     const long = await W("ad", "anaPushHomepage", k);
     code(long, 400, "question_no_long", "13자");
@@ -255,7 +255,7 @@ Deno.test({ name: "⑦ 동시: 같은 내용 두 번 동시 → 받는 쪽 새 �
   const one = (rs: R[]) => eq(rs.map((r) => r.json.deduplicated).sort(), [false, true]);
   await race(["anaPushHomepage"], {
     rounds: 3, ok: 2, check: one,
-    setup: async (i) => { ok200(await W("ad", "anaSave", { ...k, comment: `동시 ${i}회 총평`, questions: [q("1"), q(String(i + 2))] })); },
+    setup: async (i) => { ok200(await W("ad", "anaSave", { ...k, memo_ok: true, comment: `동시 ${i}회 총평`, questions: [q("1"), q(String(i + 2))] })); },
     calls: same(2, () => W("ad", "anaPushHomepage", k)),
   });
   const keys = fake.received.slice(-6).map((x) => x.key);
