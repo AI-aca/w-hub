@@ -1,4 +1,4 @@
-// 실전특강 왼쪽 [모의고사 점수](총괄 묶음 다, 12-25): 이 과정 학년도의 모의고사 전부(어느 학기에서 봐도 같음 — 원장님 12-29) → 줄의 [점수 넣기]는 모의고사 › 성적 입력의 그 시험으로(새 입력 화면을 만들지 않음 — 원장님 12-19).
+// 실전특강 › 평가 › [모의고사 점수] 탭(왼쪽 메뉴를 빼고 옮김 — 원장님 결정. 옛 총괄 묶음 다, 12-25): 이 과정 학년도의 모의고사 전부(어느 학기에서 봐도 같음 — 원장님 12-29) → 줄의 [점수 넣기]는 모의고사 › 성적 입력의 그 시험으로(새 입력 화면을 만들지 않음 — 원장님 12-19).
 // 모의고사 입력 권한이 없는 선생님에게는 요청 글만, 학년도를 알 수 없으면 까닭과 할 일. 자료는 모두 가상. 사진은 SHOTS_DIR 아래 class_mockscore/.
 import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -73,8 +73,17 @@ test("준비: 학기 둘 · 그 학년도 시험 셋(1학기 평가에 둘) · �
 
 test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 끝난 뒤 시험은 들어갈 학기와 못 누르는 체크칸 → [점수 넣기] → 모의고사 성적 입력의 그 시험 · 점수를 넣고 돌아오면 '있음' · 다른 학기에서도 같은 목록 · 학년도를 모르면 까닭", async ({ page }) => {
   await enter(page, "owner@test.kr", "원장", `class/${S.t1}/week`);
-  await page.getByRole("navigation", { name: "실전특강 화면" }).getByRole("link", { name: "모의고사 점수" }).click(LOAD);
-  await expect(page.getByRole("heading", { name: "모의고사 점수" })).toBeVisible(LOAD);
+  // 왼쪽에는 [모의고사 점수] 메뉴가 없고, 평가의 넷째 보기 탭이다. 들어가 있으면 왼쪽은 [평가]가 켜진다
+  const nav = page.getByRole("navigation", { name: "실전특강 화면" });
+  await expect(nav.getByRole("link", { name: /^평가/ })).toBeVisible(LOAD);
+  await expect(nav.getByRole("link", { name: "모의고사 점수" })).toHaveCount(0);
+  await nav.getByRole("link", { name: /^평가/ }).click(LOAD);
+  await expect(page.getByRole("tablist", { name: "보기" }).getByRole("tab")).toHaveText(["반 명단", "합친 석차", "관리 대상", "모의고사 점수"], LOAD);
+  await page.getByRole("tab", { name: "모의고사 점수" }).click(LOAD);
+  await expect(page).toHaveURL(new RegExp(`/class/${S.t1}/mockscore$`));
+  await expect(page.getByRole("tab", { name: "모의고사 점수" })).toHaveAttribute("aria-selected", "true", LOAD);
+  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible(LOAD);
+  await expect(nav.getByRole("link", { name: /^평가/ })).toHaveClass(/(^| )on( |$)/);
   const rows = page.getByRole("table", { name: "모의고사 점수 표" }).locator("tbody tr");
   await expect(rows).toHaveCount(4, LOAD);
   const ticks = rows.getByRole("checkbox"), used = () => ticks.evaluateAll((xs) => xs.map((x) => (x as HTMLInputElement).checked)), rounds = () => rows.locator("td:nth-child(3)").allInnerTexts();
