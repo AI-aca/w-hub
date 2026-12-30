@@ -260,7 +260,7 @@ Deno.test({ name: "1차도 2차와 같은 칸(원장님 답 12-31): 전에 든 A
   eq([(await rv())[1].score, (await raw(I.s2, I.가)).test, (await raw(I.s2, I.나)).test], [95, null, 50], "붙여넣기도 같음");
   await sql`update class.review_scores set score = null, state = '미응시' where student_id = ${I.가} and subject_id = ${I.alg} and no = 1`;
   const m = rowOf(await sheet("viewer", I.A, I.w1), I.가);
-  eq([m.test, m.test_state], [null, "미응시"]);
+  eq([m.test, "test_state" in m], [null, false], "안 본 것은 빈칸(표시 글 없음)");
   ok200(await put(I.s1, I.가, "test", 80, null));
   eq((await rv())[0], { no: 1, score: 80, state: "응시", s: I.s1 }, "점수를 넣으면 응시로");
 }});

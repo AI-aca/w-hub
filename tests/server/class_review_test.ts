@@ -162,7 +162,7 @@ Deno.test({ name: "붙여넣기: 보던 값(from)을 보내면 그사이 바뀐 
   ok200(await W("owner", "reviewSave", { term_id: I.term, subject_id: I.sub2, student_id: I.다, no: 2, state: "빼기" }));
   const from = { score: 50, state: "응시" };
   const p = ok200(await paste([I.가, I.나, I.다].map((sid) => ({ student_id: sid, score: 90, from }))));
-  eq([p.rows, p.blocked], [1, [{ student_id: I.나, score: 60, state: "응시" }, { student_id: I.다, score: 50, state: "빼기" }]]);
+  eq([p.rows, p.blocked], [1, [{ student_id: I.나, score: 60, state: "응시" }, { student_id: I.다, score: null, state: "빼기" }]], "전에 빼기로 둔 점수는 안 본 것으로 보임");
   const got = async () => new Map((await sql`select student_id::text as s, score::float as v from class.review_scores where subject_id = ${I.sub2} and no = 2`).map((x) => [x.s, x.v]));
   const m = await got();
   eq([I.가, I.나, I.다].map((x) => m.get(x)), [90, 60, 50]);

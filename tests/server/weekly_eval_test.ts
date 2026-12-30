@@ -162,11 +162,11 @@ Deno.test("학생이 듣는 과목(subjectsOn): 옮겨 간 반의 과목은 옮�
   deepStrictEqual(run(of(1, [mv(1, "2026-09-06", 1, 2, "기타"), mv(2, "2026-09-08", 2, 1, "바로잡음")]), end, "2026-12-01"), [1, 3], "바로잡음: 옮기지 않은 것과 같음");
 });
 
-Deno.test("복습 테스트: 미응시 = 0점, 빼기 회는 빼고, 모두 빼기면 0점(기록표 '2차만 반영' 빈칸 = 0)", () => {
+Deno.test("복습 테스트: 점수를 적은 회만 평균 — 미응시 · 빼기 · 빈칸은 안 본 것(원장님 12-31), 셀 회가 없으면 엑셀 방식은 0점", () => {
   const out = evaluate({ ...base, records: [], exam: ex({}), subjectsOf: () => [1],
     reviews: [V("a", 1, 1, 90), V("a", 1, 2, null, "미응시"), V("b", 1, 1, 70, "빼기"), V("b", 1, 2, 50), V("c", 1, 1, 40, "빼기")] });
   const t = (sid: string) => out.rows.find((r) => r.student_id === sid)!.comp[1].test;
-  deepStrictEqual([t("a"), t("b"), t("c")], [45, 50, 0]);
+  deepStrictEqual([t("a"), t("b"), t("c")], [90, 50, 0]);
 });
 
 Deno.test("과정 설정 셈 방식(총괄 결정 12-19): 모의 몫 과목마다 · 적극성 발표 횟수 · 테스트 수업마다 · 과제 등급표(hw_scale). 기본값은 기록표 셈 그대로", () => {
@@ -209,7 +209,7 @@ Deno.test("같은 과목으로 보는 이름(sameSubj): 띄어쓰기 · 생물 =
   deepStrictEqual([["생물", "생명과학"], ["지구 과학", "지학"], ["물 리", "물리"], ["대수", "정수"], ["", ""]].map(([a, b]) => sameSubj(a, b)), [true, true, true, false, false]);
 });
 
-Deno.test("경계: 태도·출결·교재는 0 아래로 안 감 · 0점과 미응시는 0으로 셈(빈 칸은 안 셈) · 모의 0점은 본 회", async () => {
+Deno.test("경계: 태도·출결·교재는 0 아래로 안 감 · 적은 0점은 0으로 셈(미응시 · 빈 칸은 안 셈) · 모의 0점은 본 회", async () => {
   const ss = Array.from({ length: 21 }, (_, i) => ({ id: 100 + i, on_date: new Date(Date.UTC(2026, 8, 5 + 7 * i)).toISOString().slice(0, 10), start_t: "18:30", week_label: `${i + 1}주차` }));
   const out = evaluate({ ...base, sessions: ss,
     records: [...ss.map((s) => R(s.id, "a", 1, { att: "결석", book: true })), R(100, "a", 1, { beh: 34, hw: "A" }), R(101, "a", 1, { hw: null }), R(100, "b", 1, { beh: 33 })],
@@ -219,7 +219,7 @@ Deno.test("경계: 태도·출결·교재는 0 아래로 안 감 · 0점과 미�
   deepStrictEqual([a.comp[1].attendance, a.comp[1].textbook, a.comp[1].attitude, a.comp[1].homework, a.comp[1].test, a.comp[1].mock], [0, 0, 0, 100, 50, 0],
     "결석 21주 = 100 − 105 → 0 · 미지참 21주 → 0 · 지적 34회 = 100 − 102 → 0 · 과제 빈 칸은 안 셈(A 하나 = 100) · 복습 0·100 → 50");
   near(a.sub[1], 100 * 0.15 + 50 * 0.25, "가 대수 27.5");
-  deepStrictEqual([b.comp[1].attitude, b.comp[1].test, c.comp[1].test], [1, 40, 0], "지적 33회 = 1 · 미응시 0 + 80 → 40(점수 없는 칸 안 셈) · 0점 하나 → 0");
+  deepStrictEqual([b.comp[1].attitude, b.comp[1].test, c.comp[1].test], [1, 80, 0], "지적 33회 = 1 · 미응시는 빼고 80(점수 없는 칸 안 셈) · 0점 하나 → 0");
   deepStrictEqual(a.trend.map((t) => [t.round, t.comp]), [[1, 0]], "모의 0점 = 본 회(추이에 남음)");
   deepStrictEqual([80, 79.99, 50, 49.99, 20, 19.99, 0, null].map(hwLetter), ["A", "B", "B", "C", "C", "D", "D", "-"], "리포트 과제 등급 글자 경계(80 · 50 · 20)");
 });
@@ -444,7 +444,7 @@ Deno.test("발표 0~5점 · 테스트 한 칸(원장님 답 12-31): 전에 든 A
   deepStrictEqual(test([{ test: 90 }], [rv(1, 80), rv(2, 60)]), [v, v], "80 · 60 + 90 → 76.7");
   strictEqual(v.toFixed(1), "76.7");
   deepStrictEqual([test([{ hw: "A" }], [rv(1, 80), rv(2, 60)]), test([{ test: null }, { test: 90 }], [rv(1, 80), rv(2, 60, "빼기")]), test([{ test: 0 }], [rv(1, 80)]), test([{ test: 90 }], [rv(1, null, "미응시")]), test([{ test: 90 }], []), test([{ hw: "A" }], [])],
-    [[70, 70], [85, 85], [40, 40], [45, 45], [90, 90], [0, null]], "주간 점수가 없으면 지금과 같음 · 빈칸은 뺌 · 0 은 0점 · 빼기 · 미응시는 전과 같음");
+    [[70, 70], [85, 85], [40, 40], [90, 90], [90, 90], [0, null]], "주간 점수가 없으면 지금과 같음 · 빈칸 · 빼기 · 미응시는 안 본 것 · 적은 0 은 0점");
 });
 
 Deno.test("바뀐 내역: 발표 칸에 전에 든 A · B · C 는 5 · 3 · 1 로, 이름은 어느 과정이나 발표", () => {

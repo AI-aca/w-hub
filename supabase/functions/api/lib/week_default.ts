@@ -1,6 +1,7 @@
 // 주간 기록의 빈 과제 칸을 기본값으로 읽는다(원장님 답 12-31 "아무 내용도 없는 거는 기본값으로" · "기본이 B입니다" · "결석했으면 과제도 D입니다. 안한겁니다").
 //   저장하지 않고 셈과 화면에서만 친다 — 결석을 넣고 풀면 저절로 D 와 넣은 값(없으면 B)으로 바뀌고, 저장된 과제는 그대로 남는다.
 //   한 수업 칸(회차 × 반)에 기록이 하나라도 있을 때만: 그날 그 반이던 학생(휴회 빼고) 모두. 아무것도 넣지 않은 수업은 세지 않는다.
+//   이 학기에 기록이 하나도 없는 학생은 채우지 않는다 — '기록 없음'(석차에서 뺌) 그대로.
 //   출결 · 교재 · 태도 · 노트의 빈칸은 셈이 이미 출석 · 가져옴 · 0회로 읽고, 테스트 빈칸은 안 본 것이라 여기서 채우지 않는다.
 import { FILLED } from "./week_fill.ts";
 
@@ -13,8 +14,8 @@ interface Rec { session_id: number; class_id: number; student_id: string; subjec
 interface Day { classOn: (sid: string, d: string) => number | null; pausedOn: (sid: string, d: string) => boolean }
 /** 학기 기록에 과제 기본값을 채운다. cells = 학기 수업 칸, students = 과정 수강생 */
 export function withDefaults<R extends Rec>(records: R[], cells: readonly { session_id: number; class_id: number; subject_id: number | null; on_date: string }[], students: readonly string[], day: Day): R[] {
-  const key = (s: number, k: number) => `${s}|${k}`, on = new Map<string, Set<string>>();
-  for (const r of records) { const k = key(r.session_id, r.class_id); if (!on.has(k) && FILLED(r as unknown as Record<string, unknown>)) on.set(k, new Set()); }
+  const key = (s: number, k: number) => `${s}|${k}`, on = new Map<string, Set<string>>(), has = new Set<string>();
+  for (const r of records) if (FILLED(r as unknown as Record<string, unknown>)) { const k = key(r.session_id, r.class_id); has.add(r.student_id); if (!on.has(k)) on.set(k, new Set()); }
   const at = new Map(cells.map((c) => [c.session_id, c.on_date]));
   const out = records.map((r) => {
     const s = on.get(key(r.session_id, r.class_id));
@@ -28,7 +29,7 @@ export function withDefaults<R extends Rec>(records: R[], cells: readonly { sess
     let m = days.get(d);
     if (!m) {
       days.set(d, m = new Map());
-      for (const id of students) { const k = day.classOn(id, d); if (k != null && !day.pausedOn(id, d)) m.set(k, [...(m.get(k) ?? []), id]); }
+      for (const id of students) if (has.has(id)) { const k = day.classOn(id, d); if (k != null && !day.pausedOn(id, d)) m.set(k, [...(m.get(k) ?? []), id]); }
     }
     return m;
   };
