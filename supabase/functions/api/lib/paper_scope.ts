@@ -126,7 +126,7 @@ export const keyText = (k: PaperKey) => `${k.year}학년도 ${k.school} ${k.grad
 export const sameQs = (a: Question[], b: Question[]) => a.length === b.length && a.every((q, i) => QF.every((f) => (q[f] || "") === (b[i][f] || "")));
 
 const lf = (s: string): string => s.replace(/\r\n?/g, "\n").trim();
-const memoOf = (content: string): string => lf(content.trim().slice(publicContent(content).length));
+export const memoOf = (content: string): string => lf(content.trim().slice(publicContent(content).length));
 /** 문항을 통째로 바꿀 때(엑셀 · 가져오기 · AI 확정 · 통째 저장) 있던 메모('[메모]' 줄부터)를 말없이 지우지 않는다.
  *  있던 메모 한 줄마다 새 줄 하나를 짝짓는다(새 줄 하나는 한 번만, 메모는 글 전체가 같을 때만 남은 것):
  *  ① 세부 내용과 메모가 같은 줄(번호도 같은 것 먼저, 그다음 번호만 밀린 것) ② 세부 내용은 고쳤어도 번호와 메모가 같은 줄 ③ 번호와 세부 내용이 그대로인데 메모가 없는 줄 → 메모를 이어 붙임.
