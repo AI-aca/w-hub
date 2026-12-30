@@ -5,6 +5,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { PAPER_LIMIT, POINTS_ONLY, type QField, type Question } from "../../lib/paper_calc.ts";
 import type { Tx } from "../../lib/db.ts";
+import { seenNotes } from "../../lib/paper_notes.ts";
 import {
   blankRow, bumpPaper, type CellLog, idIn, isPaperField, isQField, logCell, type PaperField, logSel, paperById, pickQ, qRows, type RowSnap, snapOf, WHOLE_KINDS, writeOrder,
 } from "../../lib/paper_cells.ts";
@@ -150,6 +151,7 @@ export default [
         const v = String(d.before ?? "");
         if (blankRow({ ...pickQ(r!), [f]: v })) fail("되돌리면 빈 줄이 됩니다. 줄 삭제를 쓰세요.", 409, "empty_row");
         await tx`update exam_analysis.paper_questions set ${tx({ [f]: v } as Record<string, string>)} where id = ${r!.id}`;
+        if (f === "content") await seenNotes(tx, [r!.id]);
         await undo({ q_id: r!.id, field: f, before: r![f], after: v, label: d.label });
       }
       const ver = await bumpPaper(tx, p.id, me.email);

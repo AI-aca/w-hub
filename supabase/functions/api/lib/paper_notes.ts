@@ -29,3 +29,11 @@ export async function carryNotes(tx: Tx, paperId: number, notes: string[]): Prom
   await tx`insert into exam_analysis.question_note_moves (q_id, paper_id, before, note, after)
            select id, paper_id, content, note, content from exam_analysis.paper_questions where paper_id = ${paperId} and note ~ '\\S' and note = any(${notes}::text[])`;
 }
+
+/** 선생님이 세부 내용을 저장한 줄: 합치면 한도를 넘어 settleNotes 가 못 옮긴 비고도 이제 본 것이다 — 기록을 남겨, 지운 메모가 다시 읽을 때 붙지 않게 한다 */
+export async function seenNotes(tx: Tx, ids: number[]): Promise<void> {
+  if (!ids.length) return;
+  await tx`insert into exam_analysis.question_note_moves (q_id, paper_id, before, note, after)
+           select q.id, q.paper_id, q.content, q.note, q.content from exam_analysis.paper_questions q where q.id = any(${ids}::bigint[]) and q.note ~ '\\S'
+             and not exists (select 1 from exam_analysis.question_note_moves m where m.q_id = q.id and m.note = q.note)`;
+}

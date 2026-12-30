@@ -225,4 +225,19 @@ Deno.test({ name: "두 번째 0054 앞에 옛 서버에서 적은 비고: 새 �
   eq((await now(S.p)).map((x) => x[0]), read);
 }});
 
+Deno.test({ name: "합치면 2,000자를 넘는 틈 비고: 읽을 때 자르지 않고 함께 보이고, 세부 내용을 줄여 저장하면 지운 메모가 되살아나지 않음(칸 하나 · 여러 칸)", ...opts, fn: async () => {
+  const sheet = async () => ok200(await W("o", "anaSheet", k()));
+  for (const way of ["anaCell", "anaCells"]) {
+    await sql`delete from exam_analysis.question_note_moves`;
+    await put(S.p, [[big, big2]]);
+    const q = (await sheet()).questions[0], all = `${big}\n[메모] ${big2}`;
+    eq(q.content, all, way);
+    const cell = { q_id: q.id, field: "content", value: big, from: all };
+    ok200(await W("o", way, way === "anaCell" ? { id: S.p, ...cell } : { id: S.p, cells: [cell] }));
+    eq((await sheet()).questions[0].content, big, `${way}: 지운 메모는 그대로 없음`);
+    await run(MIG);
+    eq(await now(S.p), [[big, big2]], `${way}: 0054 를 다시 돌려도 같음`);
+  }
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

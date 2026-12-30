@@ -11,6 +11,7 @@ import { fail, Fail, numIn, numOpt, str } from "../../lib/util.ts";
 import { PAPER_LIMIT, QF, type QField, type Question } from "../../lib/paper_calc.ts";
 import { askMemo, backupInfo, backupOf, keepMemo, paperKey, questionsIn, textIn } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
+import { seenNotes } from "../../lib/paper_notes.ts";
 import {
   blankRow, bumpPaper, ensurePaper, idIn, isPaperField, isQField, logCell, PAPER_FIELD_KO, type PaperField, paperById, paperNow,
   paperValue, pickQ, qIdIn, qRows, Q_KO, qValue, rowLabel, snapOf, writeOrder,
@@ -100,6 +101,7 @@ export default [
         return { ok: true, removed: true, row: null, ver: await bumpPaper(tx, p.id, me.email), prev_ver: p.ver };
       }
       await tx`update exam_analysis.paper_questions set ${tx({ [f]: want } as Record<string, string>)} where id = ${r.id}`;
+      if (f === "content") await seenNotes(tx, [r.id]);
       await logCell(tx, ws, me.email, { paper_id: p.id, q_id: r.id, field: f, kind: "edit", before: now, after: want, label: where });
       const ver = await bumpPaper(tx, p.id, me.email);
       return { ok: true, row: { ...r, [f]: want }, ver, prev_ver: p.ver };
@@ -153,6 +155,7 @@ export default [
         if (removed.includes(id)) continue;
         await tx`update exam_analysis.paper_questions set ${tx(next.get(id)! as unknown as Record<string, string>, ...QF.filter((f) => f !== "note"))} where id = ${id}`;
       }
+      await seenNotes(tx, todo.filter((t) => t.c.field === "content").map((t) => t.c.q_id!));
       if (removed.length) await tx`delete from exam_analysis.paper_questions where id = any(${removed}::bigint[])`;
       for (const t of todo) {
         if (t.c.q_id !== null && removed.includes(t.c.q_id)) continue;
