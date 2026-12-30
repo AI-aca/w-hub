@@ -25,6 +25,8 @@ import { actionPlan, f1, mockTable, type Stats, strengths, vsAvg, vsCut } from "
 import { kstToday } from "../../lib/week_score.ts";
 import { EV } from "../../lib/class_words.ts";
 import { examWorld } from "../weekly/dashboard.ts";
+import { badTook } from "../../lib/exam_calc.ts";
+import { noneOf, badRounds } from "../../lib/report_calc.ts";
 import { mustReport, setOf } from "../../lib/report_range.ts";
 
 /** 리포트 기간 설정 화면 자료: 기간(저장본, 없으면 3회씩 기본 — saved false) · 학기 회차 · 11월 진단에 고를 수 있는 시험 */
@@ -243,6 +245,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const r = blank(s);
     for (const no of R) {
       const o = W.ofEval(no, r.student_id);
+      if (!o && badTook(W.statsOf(no), r.student_id)) r.raw[no] = {}; // 비율 오류: 성적표에 원점수만
       if (!o || o === "skip") continue;
       r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}) });
       r.raw[no] = {};
@@ -269,7 +272,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
   for (const r of took) {
     const pm = (f: "comp" | "math" | "sci") => mean(nums(r.trend.map((x) => x[f])));
     const pc = (f: "comp" | "math" | "sci") => mean(nums(r.trend.map((x) => st.round[x.round] ? st.round[x.round][f] : null)));
-    const none = R.filter((m) => !r.trend.some((x) => x.round === m)), off = none.filter((m) => mocks[m - 1].skip.has(r.student_id)).map(nameOf), un = none.map(nameOf).filter((x) => !off.includes(x)), miss = none.map(nameOf);
+    const none = R.filter((m) => !r.trend.some((x) => x.round === m)), off = none.filter((m) => mocks[m - 1].skip.has(r.student_id)).map(nameOf), err = none.filter((m) => badTook(W.statsOf(m), r.student_id)).map(nameOf), un = none.map(nameOf).filter((x) => !off.includes(x) && !err.includes(x)), miss = none.map(nameOf);
     const part = r.trend.filter((x) => x.part).map((x) => x.round);
     const sum = miss.length ? null : r.trend.reduce((p, x) => p + x.comp, 0);
     const g1 = schoolOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null;
@@ -285,7 +288,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
         { l: `${EV} 환산 총점 (200)`, v: x, c: y, part }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part },
         { l: `${EV} 과학 (100 환산)`, v: pm("sci"), c: pc("sci"), part }, { l: sumLabel, v: sum, c: clsSum, sum: true },
       ],
-      miss, missNote: miss.length ? `${[un.length ? `${un.join(" · ")} ${EV}를 보지 않아` : "", off.length ? `${off.join(" · ")} ${EV}는 이 학생 셈에서 빼 두어` : ""].filter(Boolean).join(", ")} 평균은 본 회차만으로 냈고, 합계는 비워 두었습니다.` : "",
+      miss, missNote: miss.length ? `${[un.length ? `${un.join(" · ")} ${EV}를 보지 않아` : "", off.length ? `${off.join(" · ")} ${EV}는 이 학생 셈에서 빼 두어` : "", err.length ? `${err.join(" · ")} ${EV}는 환산 비율이 잘못돼(비율 오류) 환산 점수를 내지 않아` : ""].filter(Boolean).join(", ")} 평균은 본 회차만으로 냈고, 합계는 비워 두었습니다.` : "",
       chart: {
         rounds: R, from: R[0], to: R[R.length - 1], me: r.trend.map((t) => ({ round: t.round, comp: t.comp })),
         avg: R.filter((m) => st.round[m]).map((m) => ({ round: m, comp: st.round[m].comp })),
@@ -300,7 +303,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
   }
   return {
     ...head, on, cut, noCut, groups: SCHOOL_NAMES, schools: SCHOOLS, st: { round: st.round, sum: clsSum },
-    students: rs.map((r) => ({ student_id: r.student_id, name: r.name, has: r.trend.length > 0 })), reports,
+    students: rs.map((r) => ({ student_id: r.student_id, name: r.name, has: r.trend.length > 0, ...noneOf(W, R, r.student_id, r.trend.length > 0) })), reports, ...badRounds(W, R, nameOf),
   };
 }
 
