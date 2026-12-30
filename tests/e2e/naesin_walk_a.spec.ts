@@ -148,7 +148,7 @@ test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학
   await idle(page);
   const all1 = hand(at(1)), a1 = hand(at(1, SCH)), b1 = hand(at(1, SCH2));
   await expect.poll(flat(page)).toContain(`평균${all1.avg}점`);
-  for (const t of [`최고${all1.max}·최저${all1.min}`, `만점${all1.full}명${all1.fullPc}`, `90점이상${all1.p90}명${all1.p90Pc}`]) expect(await flat(page)(), t).toContain(t);
+  for (const t of [`최고${all1.max}·최저${all1.min}`, `만점${all1.full}명응시한학생의${all1.fullPc}`, `90점이상${all1.p90}명응시한학생의${all1.p90Pc}`]) expect(await flat(page)(), t).toContain(t);
   const bySch = page.locator(".card", { has: page.getByRole("heading", { name: "학교·학년별" }) }).locator("tbody tr");
   await expect(bySch).toHaveCount(2);
   const sRows = await Promise.all([0, 1].map(async (i) => cells(bySch.nth(i))));
