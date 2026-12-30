@@ -33,6 +33,7 @@ import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { carriedTable } from "./carried";
 import { mockHow, mockSkipTable } from "./mockskip";
+import { ratioBanner } from "./ratio_bad";
 import { EV } from "../../shared/core/class_words";
 import { MOCK_MEAN, mockMeanOf } from "../../shared/core/mock_mean";
 import { careCount, careHref, evalTabs } from "./care";
@@ -215,6 +216,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     <div class="kpi"><div class="k">노트 미흡(학생 한 명당)</div><div class="v">${f1(st.note)}<small>번</small></div><div class="s">오답노트 ${f1(st.ntM)}번 · 이론노트 ${f1(st.ntS)}번</div></div>
   </div>
   ${careLine(app, Number(cls))}
+  ${ratioBanner(d.rounds.filter((x) => x.bad && x.has).map((x) => ({ name: `${x.round}회`, bad: x.bad! })))}
   ${d.mock_miss?.length ? html`<div class="callout" role="status" data-testid="mock-miss" style="margin-bottom:var(--sp-3)">${EV}에 같은 이름의 과목 칸이 없어 ${EV} 점수를 빼고 셈한 과목: <b>${d.mock_miss.join(", ")}</b>. 과목 이름을 ${EV} 설정의 영역 이름과 같게 하면 들어갑니다.</div>` : nothing}
   ${phone() ? cards(rows, fset, inRow, see) : html`<div class="card" style="margin-bottom:12px"><div class="ch"><b>반별 성적</b><span class="note">과목 점수는 100점 만점 · 출결 · 과제 · 모의고사 합산 · 머리글을 누르면 정렬</span></div>
     <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "sch" ? html`<th class="c">성적 자세히</th><th class="c" title="총점이 반에서 아래 5명 · 반이 5명 이하이면 반 평균보다 낮은 학생만(관리 대상 › 반별)">관리 대상</th>` : nothing}`)}</tr></thead>

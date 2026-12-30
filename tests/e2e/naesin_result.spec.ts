@@ -600,6 +600,7 @@ test("내신 표 정렬: 성적 통계 두 표 · 학생별 점수 · 우수자 
   await press(tch, "담당 선생님", "descending", ["담당B", "담당A", ...blank]);
   // 우수자 명단: 가린 동안은 보이는 글자로
   await page.goto("/#/weiz/naesin/honor");
+  await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click(); // 우수자 명단은 다른 화면에서 고른 시험을 따라오지 않는다(이 화면에서 고른 것만)
   const list = main.getByRole("table", { name: "우수자 명단" }), bySchool = main.getByRole("table", { name: "학교별 우수자 수" });
   await press(list, "점수", "descending", ["결O가", "결O다"]);
   await press(list, "점수", "ascending", ["결O다", "결O가"]);

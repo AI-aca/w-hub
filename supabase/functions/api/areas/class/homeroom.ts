@@ -21,12 +21,14 @@ const exId = (v: unknown) => (v == null || v === "" ? null : v);
 
 /** 모의고사 시험 목록(고르기용, 최근 학년도·차수 먼저) */
 async function examList(tx: Tx, ws: string) {
-  return await tx`select id::int as id, school_year, round, title, date::text as date from assess.assessments
+  return await tx`select id::int as id, school_year, round, title, date::text as date, in_mock_total from assess.assessments
                   where workspace_id = ${ws} and kind = 'mock' and status = 'active' order by school_year desc, round desc, id desc limit 60`;
 }
 /** 처음 고를 두 시험: 가장 최근 학년도에서 11월에 본 시험이 둘 이상이면 그 마지막 둘(지금 사이트의 11월 1·2차), 아니면 그 학년도의 마지막 두 차수,
- *  그 학년도에 시험이 하나뿐이면 목록의 가장 최근 둘(학년도를 넘어). 조건 줄에서 바꿀 수 있다 */
-function pickTwo(list: { id: number; school_year: number; round: number; date: string | null }[]): [number, number] | null {
+ *  그 학년도에 시험이 하나뿐이면 목록의 가장 최근 둘(학년도를 넘어). 조건 줄에서 바꿀 수 있다.
+ *  모의고사 설정에서 '모의 종합 반영'을 끈 시험(형성평가 등)은 처음에 고르지 않는다(총괄 결정 12-30) — 직접 고르는 것은 막지 않는다 */
+function pickTwo(all: { id: number; school_year: number; round: number; date: string | null; in_mock_total: boolean }[]): [number, number] | null {
+  const list = all.filter((e) => e.in_mock_total);
   const y = list[0]?.school_year;
   const same = list.filter((e) => e.school_year === y);
   const nov = same.filter((e) => (e.date ?? "").slice(5, 7) === "11");
@@ -40,7 +42,8 @@ async function pairOf(tx: Tx, ws: string, ma: AreaAccess, xa: unknown, xb: unkno
   if (e1.id === e2.id) fail("서로 다른 시험 둘을 고르세요.");
   const [a, b] = [e1, e2].sort((x, y) => x.school_year - y.school_year || x.round - y.round || x.id - y.id);
   const sa = await loadSheet(tx, a.id), sb = await loadSheet(tx, b.id);
-  const k = pairCalc(calc(toCalc(a, sa)), calc(toCalc(b, sb)), sa.takers.map((t) => t.student_id), sb.takers.map((t) => t.student_id));
+  const ca = calc(toCalc(a, sa)), cb = calc(toCalc(b, sb));
+  const k = pairCalc(ca, cb, sa.takers.map((t) => t.student_id), sb.takers.map((t) => t.student_id));
   const map = new Map<string, RotScore>();
   for (const r of k.rows) {
     if (!inCenters(ma, sa.takers[r.ia].center_id) || !inCenters(ma, sb.takers[r.ib].center_id)) continue;
@@ -49,7 +52,7 @@ async function pairOf(tx: Tx, ws: string, ma: AreaAccess, xa: unknown, xb: unkno
   const lab = (e: typeof a) => ({ id: e.id, school_year: e.school_year, round: e.round, title: e.title });
   // 환산 비율이 잘못된 시험은 합계를 셀 수 없다: 모두 점수 없는 학생으로 보고 이름순으로 나눠 주지 않게 까닭을 돌려준다
   const bad = [a, b].flatMap((e) => { const w = badRatios(e.config?.conv); return w.length ? [`${e.round}차 시험의 환산 비율이 잘못돼(${w.join(" · ")}) 합계와 차례를 셀 수 없습니다.`] : []; });
-  return { map, a: lab(a), b: lab(b), max: bad.length ? 0 : k.max, bad: bad.length ? `${bad.join(" ")} 모의고사 설정에서 1.2 나 2/3 처럼 0 보다 큰 수로 고쳐 주세요.` : "" };
+  return { map, a: lab(a), b: lab(b), max: bad.length ? 0 : k.max, bad: bad.length ? `${bad.join(" ")} 모의고사 설정에서 1.2 나 2/3 처럼 0 보다 큰 수로 고쳐 주세요.` : "", full: [ca.max.ct, cb.max.ct] };
 }
 
 async function students(tx: Tx, cid: number) {
@@ -104,7 +107,7 @@ export default [
       const two = exId(body.exam_a) && exId(body.exam_b) ? [body.exam_a, body.exam_b] : pickTwo(exams as never);
       if (!two) return { ...base, mock: { exams, pair: null } };
       const p = await pairOf(tx, ws, ma, two[0], two[1]);
-      return { ...base, mock: { exams, pair: { a: p.a, b: p.b, max: p.max, bad: p.bad, rows: [...p.map].map(([student_id, v]) => ({ student_id, ...v })) } } };
+      return { ...base, mock: { exams, pair: { a: p.a, b: p.b, max: p.max, full: p.full, bad: p.bad, rows: [...p.map].map(([student_id, v]) => ({ student_id, ...v })) } } };
     },
   }),
 
