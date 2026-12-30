@@ -38,7 +38,7 @@ test("학생 목록 · 등록 창: 자료 없는 학생 · 모두 이 센터로 
   await page.getByRole("button", { name: "+ 학생 등록" }).first().click();
   const d = page.locator("dialog[open]");
   await expect(d).toBeVisible();
-  await expect.soft(d.getByRole("tab")).toHaveText(["한 명", "여러 명", "입시 명단에 넣기"]);
+  await expect.soft(d.getByRole("tab")).toHaveText(["한 명", "여러 명"]);
   await d.getByRole("tab", { name: "여러 명" }).click();
   const all = d.getByLabel(/^(모두 이 센터로|기본 센터)$/);
   await expect(all).toBeVisible();
@@ -47,7 +47,12 @@ test("학생 목록 · 등록 창: 자료 없는 학생 · 모두 이 센터로 
   await shot(page, "2_여러_명_등록");
   await expect.soft(d.getByLabel("1번째 줄 센터").locator("option").first()).toHaveText(`위와 같음(${cen})`);
   await expect.soft(d).not.toContainText("기본 센터");
-  await d.getByRole("tab").nth(2).click();
+  // 셋째 탭은 입시 메뉴에서 연 창에만 있다
+  await page.goto("about:blank");
+  await go(page, "apply");
+  await page.getByRole("button", { name: "+ 학생 등록" }).first().click();
+  await expect.soft(d.getByRole("tab")).toHaveText(["한 명", "여러 명", "입시 명단에 넣기"]);
+  await d.getByRole("tab", { name: "입시 명단에 넣기" }).click();
   await shot(page, "3_입시_명단에_넣기");
 });
 
