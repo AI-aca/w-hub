@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { expect as base, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { asksBeforeLeave, leavesQuietly, moveAsk } from "./leave_kit";
 import { API } from "./urls";
 
@@ -85,10 +86,12 @@ for (const [why, slow] of [["설정 자료가 먼저 옴", 0], ["설정 자료�
     await expect(here).toBeVisible();
     await page.waitForTimeout(800); // 띠는 실패 0.3초 뒤에 뜬다
     await expect(said, "실패 글은 하나").toHaveCount(1);
+    if (slow) await prShot(page, 846, "list-fail-one");
     bad = false;
     await here.getByRole("button", { name: "다시 시도" }).click();
     await saved(page);
     await expect(page.locator(".net-band"), "받은 뒤에는 남지 않음").toHaveCount(0);
+    if (slow) await prShot(page, 846, "list-back");
   });
 }
 
@@ -117,4 +120,5 @@ test("까닭 글이 같은 읽기 둘을 함께 못 받고 하나만 화면에 �
   await expect(page.locator(".content .net-here")).toContainText("가상 같은 실패");
   await page.waitForTimeout(800);
   await expect(page.locator(".net-band:not(.net-here)").filter({ hasText: "가상 같은 실패" }), "명단을 못 받은 띠").toHaveCount(1);
+  await prShot(page, 846, "two-fail-band");
 });
