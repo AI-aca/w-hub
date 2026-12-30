@@ -89,7 +89,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
   }
   const sh = (key: string, f: "v" | "rk" | "pct", label: string) => html`<th class="num click" aria-sort=${sr && sr.key === key && sr.f === f ? (sr.asc ? "ascending" : "descending") : "none"}
     @click=${() => { R.sort = sr && sr.key === key && sr.f === f ? { ...sr, asc: !sr.asc } : { key, f, asc: f !== "v" }; app.redraw(); }}>${label}${sr && sr.key === key && sr.f === f ? html`<span class="sort-ar"> ${sr.asc ? "▲" : "▼"}</span>` : ""}</th>`;
-  const c3 = (key: string, i: number) => html`<td class="num">${f1(k.cols[key].v[i])}</td><td class="num note">${k.cols[key].rk[i] ?? "미응시"}</td><td class="num note">${fp(k.cols[key].pct[i], "미응시")}</td>`;
+  const c3 = (key: string, i: number) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "미응시") : "미응시"; return html`<td class="num">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? na}</td><td class="num note">${fp(c.pct[i], na)}</td>`; };
   const xls = () => downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 ${BY[R.by]} 석차${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "석차", rows: [
     ["석차", "학년 석차", "이름", "센터", "학년", "수학", "수학 석차", "수학 상위 %", "과학", "과학 석차", "과학 상위 %", "총점", "총점 석차", "총점 상위 %", "환산", "환산 석차", "환산 상위 %"],
     ...idx.map((i) => [col.rk[i] ?? "", gRk[i] ?? "-", labelOf(s.takers[i]), s.takers[i].center, k.rows[i].grade || "-",

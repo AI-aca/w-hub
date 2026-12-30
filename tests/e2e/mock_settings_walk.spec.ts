@@ -159,5 +159,10 @@ test("환산 비율 · 커트라인 바꾸기 → 확인 창(걸리는 학생 �
   const row = (await page.getByRole("table", { name: "종합성적" }).locator("tbody tr").first().locator("td").allInnerTexts()).map((x) => x.trim());
   expect(row.slice(-2), "환산 석차 · 백분위 = 비율 오류").toEqual(["비율 오류", "비율 오류"]);
   await toRight(page); await shot(page, "07_잘못저장된비율_알림");
+  // [순위별 정리]도 같은 까닭으로(본 학생이 미응시로 보이지 않게)
+  await page.goto(`/#/weiz/mock/${S.e}/rank`); await idle(page);
+  await page.getByLabel("석차 매길 점수", { exact: true }).selectOption("tot");
+  const rk = (await page.getByRole("table", { name: "순위별 정리" }).locator("tbody tr").first().locator("td").allInnerTexts()).map((x) => x.trim());
+  expect(rk.slice(-2), "순위별 정리 환산 석차 · 상위 % = 비율 오류").toEqual(["비율 오류", "비율 오류"]);
   sql(`update assess.assessments set config = jsonb_set(config, '{conv,math}', '"1.2"') where id = ${S.e}`);
 });
