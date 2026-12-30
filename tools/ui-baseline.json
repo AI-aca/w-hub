@@ -45,10 +45,6 @@
    "#2c2380": 1,
    "#f5f6f9": 1
   },
-  "web/src/areas/analysis/paper_export.ts": {
-   "rgb(140,140,140)": 1,
-   "rgb(150,150,150)": 1
-  },
   "web/src/shared/core/pdf.ts": {
    "#fff": 2
   },

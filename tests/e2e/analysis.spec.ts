@@ -9,7 +9,7 @@ import { conflictLook } from "./conflict_kit";
 import { expectBad, expectSaved, loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
-import { auditPrint } from "./print_audit";
+import { auditPrint, savedPdf } from "./print_audit";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -535,11 +535,8 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)�
   expect(got[0].suggestedFilename()).toBe(`${base0}_흰배경.png`);
   expect(readFileSync((await got[0].path())!).subarray(1, 4).toString("latin1")).toBe("PNG");
   if (shots) await got[0].saveAs(`${shots}/an_png_문항리포트_흰배경.png`); // 보기·인쇄 종이 사진과 나란히 보려고
-  await page.getByRole("button", { name: "PDF로 저장" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "검은 배경" }).click();
-  await expect.poll(() => got.length, { timeout: 30_000 }).toBe(2);
-  expect(got[1].suggestedFilename()).toBe(`${base0}_검은배경.pdf`);
-  expect(readFileSync((await got[1].path())!).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  // [PDF로 저장]: 머리 단추도 보기 창 단추도 배경을 묻지 않고 보기 창 종이를 같은 이름으로(총괄 결정 12-30)
+  await savedPdf(page, page.getByRole("button", { name: "PDF로 저장" }), PRINT_OUT, "A_내신_문항리포트_머리단추", `${base0}.pdf`);
   // [보기·인쇄]: 종이 안 문항 표 = 화면 문항 표(칸 이름으로 맞춰 같은 값 — 저장 그림은 칸 차례가 다르고 번호 칸 이름이 'No.')
   const rowsOf = (sel: string) => page.locator(sel).evaluate((t) => {
     const hs = [...t.querySelectorAll("thead th")].map((h) => (h.textContent ?? "").trim().replace(/^No\.$/, "번호"));
@@ -549,6 +546,7 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)�
   const pv = await paperOpen(page, page.getByRole("button", { name: "보기·인쇄" }), "문항 리포트", "an_paper_문항리포트");
   await expect(pv.locator(".paper-info")).toContainText("문항중 2학년 1학기 중간고사 · 수학");
   expect(await rowsOf("dialog.pv .paper table.rp-q")).toEqual(screen);
+  await savedPdf(page, pv.getByRole("button", { name: "PDF로 저장" }), PRINT_OUT, "A_내신_문항리포트_보기창", `${base0}.pdf`);
   await closePv(page);
 });
 

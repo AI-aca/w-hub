@@ -53,6 +53,15 @@
 .paper.over::after{content:"내용이 이 쪽을 넘어 아래가 잘렸습니다"; position:absolute; left:0; right:0; bottom:0; padding:var(--sp-1) var(--sp-2); background:var(--bad); color:var(--on-brand); font-size:var(--fs-s); font-weight:700; text-align:center}
 @media print{.paper.over{outline:0}.paper.over::after{content:none}}
 #paper-print{position:fixed; left:-10000px; top:0}
+/* [PDF로 저장](paper_pdf.ts)이 종이를 찍는 자리: 인쇄(아래 @media print)와 같은 모양 — 바깥 선 · 그림자 · '잘림' 표시 없음, 이어지는 종이는 위아래 여백과 꼬리를 쪽마다 따로 적음.
+   붙어 있는 표 머리(sticky)는 그림에서 제자리에 */
+.paper-shot .paper{box-shadow:none; border-color:transparent; margin:0}
+.paper-shot .paper.over{outline:0} .paper-shot .paper.over::after{content:none}
+.paper-shot .paper.flow{min-height:0; padding-top:0; padding-bottom:0; border-top:0; border-bottom:0}
+.paper-shot .paper.flow>.paper-f{display:none}
+.paper-shot :is(th,td){position:static!important}
+.paper-shot :is(.no-print,.noprint){display:none!important}
+.paper-shot *{animation:none!important; transition:none!important}
 
 @page paper{size:A4 portrait; margin:0}
 @page paper-land{size:A4 landscape; margin:0}

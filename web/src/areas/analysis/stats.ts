@@ -10,6 +10,7 @@ import { errMsg, nw, toast, ymd } from "../../shared/ui/ui";
 import { type App, wsName } from "../../shell/app";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
+import { krFontCss } from "../../shared/core/font_kr";
 import { A, centerName, codesOf, layoutOf, loadList, type PaperItem, schoolsOf, statsLevel } from "./state";
 import { blankBox, blankLine } from "./blank";
 import { statsChart, statsImage } from "./paper_view";
@@ -65,7 +66,7 @@ function openPaper(app: App): void {
   const sv = statsImageView(r, f, layoutOf(), A.subject, school, centerName(), (k) => codesOf(k, A.subject, f.level));
   const info = [sv.title, centerName()].filter(Boolean).join(" · "); // 센터는 머리 사실 줄에 한 번(안쪽 머리·꼬리는 종이에서 뺌)
   const pages = () => paperSheet({ ws: app.ws, org: wsName(app), title: "출제 통계", info }, html`<div class="ana-paper light">${statsImage(sv, r, f.year, A.subject, centerName())}</div>`, { page: 1, pages: 1, cls: "ana-sheet flow" });
-  openPaperOne({ title: "출제 통계", label: info, pages });
+  openPaperOne({ title: "출제 통계", label: info, pages, file: statsFileBase(f, school, centerName(), A.subject), css: krFontCss });
 }
 /** 기록이 없어 꺼진 단추: 까닭은 본문 빈 상자에 글로도(WHY_ID) */
 const WHY_ID = "ana-stats-why", none = (): boolean => !!ST.r && !ST.r.total;

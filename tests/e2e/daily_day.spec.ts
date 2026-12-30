@@ -10,7 +10,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { conflictLook } from "./conflict_kit";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { auditPrint } from "./print_audit";
+import { auditPrint, savedPdf } from "./print_audit";
 import { audit } from "./uiux_audit";
 import { API, WEB } from "./urls";
 
@@ -78,6 +78,7 @@ async function paperSame(page: import("@playwright/test").Page, src: string, tit
   await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
   await expect(page).toHaveTitle(t0);
   expect(await pageCss(), "인쇄 뒤 쪽 꾸밈 지움").toBe("");
+  await savedPdf(page, pv.getByRole("button", { name: "PDF로 저장" }), `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, `B_일일보고_${title.replace(/\s+/g, "")}`, new RegExp(`^${title} .*20\\d\\d.*\\.pdf$`));
   await pv.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(pv).toHaveCount(0);
 }

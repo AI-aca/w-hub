@@ -47,7 +47,7 @@ export function weekMain(app: App, cond: TemplateResult): TemplateResult {
     title: "주별 보고", cond,
     primary: html`<button class="btn pri" ?disabled=${!w} @click=${() => w && exportWeek(w)}>엑셀로 내보내기</button>`,
     actions: html`<button class="btn" ?disabled=${!w} @click=${() => void saveImage("daily-week", `주별 보고_${w?.from ?? D.day}`, `주별 보고 · ${range}`)}>이미지로 저장</button>
-      <button class="btn" ?disabled=${!w} title="보고를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => openDailyPaper(app, { title: "주별 보고", info: range, id: "daily-week", base: `주별 보고_${w?.from ?? D.day}` })}>보기·인쇄</button>`,
+      <button class="btn" ?disabled=${!w} title="보고를 종이 모양으로 보고 인쇄하거나 PDF로 저장" @click=${() => openDailyPaper(app, { title: "주별 보고", info: range, id: "daily-week", base: `주별 보고_${w?.from ?? D.day}` })}>보기·인쇄</button>`,
   });
   const reload = () => void loadRange(app, "week", D.day);
   if (R.err && !w) return withHead(hd, html`<div class="content">${failHere(R.err, reload)}</div>`);

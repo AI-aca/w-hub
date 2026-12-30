@@ -17,7 +17,9 @@ import { blankBox, paperHref } from "./blank";
 import { A, centerName, codesOf, keyArgs, keyStr, schoolOf } from "./state";
 import { offCount } from "./offlist";
 import { type PaperHead, reportExport, reportScreen } from "./paper_view";
-import { savePaperPdf, savePaperPng } from "./paper_export";
+import { savePaperPng } from "./paper_export";
+import { savePapers } from "../../shared/ui/paper_pdf";
+import { krFontCss } from "../../shared/core/font_kr";
 import { cameBack, newSeen } from "../../shell/fresh";
 
 interface Paper { author: string; comment: string }
@@ -57,26 +59,28 @@ function push(): void {
     questions: R.qs.length, comment: h.comment }, () => api<PushOutcome>("anaPushHomepage", keyArgs()));
 }
 
+const fileBase = (h: PaperHead): string => reportFileBase(A.year, h.school, A.grade, A.sem, A.period, A.subject);
+/** [이미지로 저장]: 배경(흰 · 검은)을 묻고 그림으로. [PDF로 저장]: 보기 창과 같은 종이를 파일로(배경을 묻지 않음) */
 async function save(app: App, kind: "png" | "pdf"): Promise<void> {
   if (R.busy) return;
-  const t = await askTheme(kind === "png" ? "이미지로 저장" : "PDF로 저장");
-  if (!t) return;
+  const t = kind === "png" ? await askTheme("이미지로 저장") : null;
+  if (kind === "png" && !t) return;
   R.busy = true; app.redraw();
-  const h = head(), base = reportFileBase(A.year, h.school, A.grade, A.sem, A.period, A.subject);
-  const paper = html`<div class="ana-paper">${reportExport(view(), R.qs, h)}</div>`;
+  const h = head(), base = fileBase(h);
   try {
-    if (kind === "png") { const n = await savePaperPng(paper, t, base); toast(n > 1 ? `리포트가 길어 이미지 ${n}장으로 나눠 저장했습니다.` : "이미지를 저장했습니다.", "ok"); }
-    else { const n = await savePaperPdf(paper, t, base); toast(`PDF를 저장했습니다. (${n}쪽)`, "ok"); }
+    if (t) { const n = await savePaperPng(html`<div class="ana-paper">${reportExport(view(), R.qs, h)}</div>`, t, base); toast(n > 1 ? `리포트가 길어 이미지 ${n}장으로 나눠 저장했습니다.` : "이미지를 저장했습니다.", "ok"); }
+    else await savePapers(paperOf(app));
   } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; app.redraw(); }
 }
 
 /** [보기·인쇄](공용 틀, paper-rest-117): 저장 그림(흰 배경, rp-* 그대로)을 공용 종이(머리 로고·기관 이름·꼬리) 안에 담아 보기 창으로.
- *  이미지·PDF 저장(흰/검은 배경)은 그대로 둔다(총괄 결정 — 바꾸지 않고 나란히). 길면 이어지는 종이 한 장(인쇄는 표 줄 사이에서 쪽이 넘어감) */
-function openPaper(app: App): void {
+ *  [PDF로 저장]은 머리 단추도 이 창도 이 종이를 저장하고(총괄 결정 12-30), 흰 · 검은 배경은 [이미지로 저장]에만. 길면 이어지는 종이 한 장(인쇄는 표 줄 사이에서 쪽이 넘어감) */
+function paperOf(app: App): { t: () => TemplateResult; name: string; info: string; css: () => Promise<string> } {
   const h = head(), info = [`${h.school} ${A.grade}학년 ${A.sem}학기 ${A.period}고사`, A.subject, h.center].filter(Boolean).join(" · "); // 센터는 머리 사실 줄에 한 번(안쪽 머리·꼬리는 종이에서 뺌)
-  const pages = () => paperSheet({ ws: app.ws, org: wsName(app), title: "문항 리포트", info }, html`<div class="ana-paper light">${reportExport(view(), R.qs, h)}</div>`, { page: 1, pages: 1, cls: "ana-sheet flow" });
-  openPaperOne({ title: "문항 리포트", label: info, pages });
+  const t = () => paperSheet({ ws: app.ws, org: wsName(app), title: "문항 리포트", info }, html`<div class="ana-paper light">${reportExport(view(), R.qs, h)}</div>`, { page: 1, pages: 1, cls: "ana-sheet flow" });
+  return { t, info, name: fileBase(h), css: krFontCss };
 }
+function openPaper(app: App): void { const p = paperOf(app); openPaperOne({ title: "문항 리포트", label: p.info, pages: p.t, file: p.name, css: p.css }); }
 
 /** 문항이 없으면 만들 것이 없어 저장 · 인쇄 · 보내기를 모두 끈다. 까닭은 본문 빈 상자에 글로도(WHY_ID — 꺼진 단추가 가리킴) */
 const WHY_ID = "ana-blank-why", NO_Q = "문항이 없어 만들 것이 없습니다";

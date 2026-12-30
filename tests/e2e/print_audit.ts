@@ -7,7 +7,7 @@
 //   자료에는 작업공간 이름이 들어가므로 사진에서 가린다(종이 머리 · 꼬리 · 쪽 여백 칸 글은 PDF 로 그리기 전에 바꿔 둔다).
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export interface PrintAudit {
   name: string; pages: number; blank: number[]; outside: string[]; controls: string[]; wide: string[]; over: number; rowsLoose: number; clipped: string[];
@@ -190,4 +190,19 @@ export async function auditPdfFile(page: Page, out: string, name: string, bytes:
   if (o.minPages) expect.soft(r.pages, `${name}: 쪽 수(아래)`).toBeGreaterThanOrEqual(o.minPages);
   if (o.maxPages) expect.soft(r.pages, `${name}: 쪽 수(위)`).toBeLessThanOrEqual(o.maxPages);
   return r;
+}
+
+/** 보기 창 [PDF로 저장](shared/ui/paper_pdf.ts): 인쇄 창을 열지 않고 파일이 바로 저장됨 · 파일 이름 · 저장된 파일 점검(A4 · 빈 쪽 · 쪽 경계 잘림) · 그림 폭 = A4 288dpi · 화면 밖에 그린 종이를 치움 */
+export async function savedPdf(page: Page, btn: Locator, out: string, name: string, file: string | RegExp, o: { minPages?: number; maxPages?: number } = {}): Promise<void> {
+  await page.evaluate(() => { const w = window as unknown as { __pr: number }; w.__pr = 0; window.print = () => { w.__pr++; }; });
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), btn.click()]);
+  if (typeof file === "string") expect(dl.suggestedFilename()).toBe(file); else expect(dl.suggestedFilename()).toMatch(file);
+  const bytes = readFileSync((await dl.path())!);
+  expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  expect(await page.evaluate(() => (window as unknown as { __pr: number }).__pr), `${name}: 인쇄 창을 열지 않음`).toBe(0);
+  const widths = [...bytes.toString("latin1").matchAll(/\/Width (\d+)/g)].map((m) => Number(m[1]));
+  const { pages } = await auditPdfFile(page, out, `${name}_PDF파일`, bytes, o);
+  expect(widths, `${name}: 쪽마다 그림 한 장 · 폭 794px 의 3배`).toEqual(Array.from({ length: pages }, () => 2382));
+  await expect(page.locator("#toasts .toast").filter({ hasText: `PDF를 저장했습니다. (${pages}쪽)` }).last()).toBeVisible();
+  await expect(page.locator(".paper-shot")).toHaveCount(0);
 }
