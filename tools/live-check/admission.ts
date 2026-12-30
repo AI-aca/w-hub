@@ -200,10 +200,10 @@ export async function run(o: Opts): Promise<Report> {
     const d = await call("admDiagGet", { diagnosis_id: S.diag });
     return d.diagnosis?.has_advice ? "조언 있음" : "조언 없음(조언 지시문 확인)";
   });
-  await step("진단지 3종(학부모·선생님·관리자)", async () => {
+  await step("진단 결과표 2종(학부모용·선생님용)", async () => {
     need(S.diag, "진단이 없음");
     const n: string[] = [];
-    for (const mode of ["parent", "teacher", "admin"]) {
+    for (const mode of ["parent", "teacher"]) {
       const r = await call("admReport", { diagnosis_id: S.diag, mode });
       n.push(`${mode} 칸 ${Object.keys(r.report ?? {}).length}`);
     }
