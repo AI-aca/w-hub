@@ -147,3 +147,15 @@ test("모의고사 권한이 없는 선생님: 목록은 보이고 [점수 넣�
   await expect(page.locator(".main").getByRole("link", { name: /점수 넣기/ })).toHaveCount(0);
   await shot(page, 3, "권한_없는_선생님");
 });
+
+test("모의 종합 반영을 끈 시험: 체크되지 않은 채 보이고 체크칸 옆에 넣을 수 있다고 적힘 · 체크하면 들어감", async ({ page, request }) => {
+  const aid = (await seedTermMock((a, b) => call(request, a, b), { term_id: S.t1, school_year: 2026, round: 5, date: "2026-12-19", mathMax: 50, sciMax: 50, rows: [], link: false })).aid;
+  sql(`update assess.assessments set in_mock_total = false where id = ${aid}`);
+  await enter(page, "owner@test.kr", "원장", `class/${S.t1}/mockscore`);
+  const row = page.getByRole("table", { name: "모의고사 점수 표" }).locator("tbody tr", { hasText: "2026학년도 5회" }), tick = row.getByRole("checkbox");
+  await expect(row.getByTestId("total-off")).toContainText("모의 종합 반영을 끈 시험 — 체크하면 넣을 수 있습니다", LOAD);
+  await expect(tick).not.toBeChecked();
+  await tick.click(); // 점수가 없는 시험이라 묻지 않고 바로 저장
+  await expect(tick).toBeEnabled(LOAD); await expect(tick).toBeChecked();
+  await expect(row.getByTestId("total-off")).toHaveCount(0);
+});

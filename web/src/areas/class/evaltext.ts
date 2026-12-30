@@ -2,6 +2,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { EV } from "../../shared/core/class_words";
 import { fix1 as f1, sign1 as sg } from "../../shared/core/round1";
+import { FULL, fullShort } from "../../shared/core/mock_full";
 export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number;
   /** 옮겨 온 횟수(날짜를 모르는 지난 결석 · 지각 · 교재 미지참 · 태도 지적). 0 이 아닐 때만 옴 — 위 점수에 이미 더해져 있다 */
   car?: Car }
@@ -38,7 +39,9 @@ export interface EvStats {
 }
 export interface EvWeek { no: number; label: string; from: string; to: string; mock: boolean; round: number | null }
 /** 실전특강 평가 시험 회차(DB 0038 eval_rounds — 수업과 따로). 커트라인은 이 번호에 붙는다 */
-export interface EvRound { round: number; id: number; name: string; date: string; has: boolean; /** 잘못 저장된 환산 비율 글(이 회는 환산 · 석차를 내지 않음 — 비율 오류) */ bad?: string[] }
+export interface EvRound { round: number; id: number; name: string; date: string; has: boolean; /** 잘못 저장된 환산 비율 글(이 회는 환산 · 석차를 내지 않음 — 비율 오류) */ bad?: string[]; /** 환산 만점이 200 이 아닌 회에만 */ full?: number }
+/** 회차 → 환산 만점(보통 200) */
+export const fullIn = (rounds?: { round: number; full?: number }[]) => (m: number): number => rounds?.find((x) => x.round === m)?.full ?? FULL;
 /** 모의고사 빼기(그 회를 그 학생 셈에서 뺌) · 까닭 한 줄(옛 기록은 "") · 뺀 때 · 뺀 분(계정 이름) */
 export interface EvSkip { mock_id: number; student_id: string; reason: string; at: string; by_name: string }
 export interface EvSubject { id: number; name: string; category: string; sort: number }
@@ -82,7 +85,7 @@ export { f1, sg };
 
 interface Item { d: number; t: string; s: string }
 /** 강점·보완할 점 각 3개까지(원본 strengths 와 같은 항목·기준·문구) */
-export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[], m: { act_mode?: string; test_mode?: string }): { good: Item[]; bad: Item[] } {
+export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[], m: { act_mode?: string; test_mode?: string; rounds?: { round: number; full?: number }[] }): { good: Item[]; bad: Item[] } {
   const G: Item[] = [], B: Item[] = [];
   const push = (d: number, t: string, s: string) => { if (d >= 3) G.push({ d, t, s }); if (d <= -3) B.push({ d: -d, t, s }); };
   for (const sb of subjects) {
@@ -95,7 +98,8 @@ export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[], m: { act
   if (r.mockSci != null && st.mockSci != null) { const d = r.mockSci - st.mockSci; push(d, `${EV} 과학 평균 ${f1(r.mockSci)}점, 반 평균 ${f1(st.mockSci)}보다 ${sg(d)}`, `${EV} 과학(${sg(d)})`); }
   if (r.trend.length >= 2) {
     const a = r.trend[0], b = r.trend[r.trend.length - 1], d = b.comp - a.comp;
-    if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${a.round}회 ${f1(a.comp)} → ${b.round}회 ${f1(b.comp)} (${sg(d)}, 200점)`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`);
+    // 만점이 다른 두 회는 점수를 그대로 견줄 수 없어 흐름 글을 내지 않는다(리포트와 같음)
+    if (Math.abs(d) >= 6 && fullIn(m.rounds)(a.round) === fullIn(m.rounds)(b.round)) push(d / 2, `${EV} 종합 ${a.round}회 ${f1(a.comp)} → ${b.round}회 ${f1(b.comp)} (${sg(d)}, ${fullShort([a.round, b.round], fullIn(m.rounds), "점")})`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`);
   }
   if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `${testWord(m)} 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `테스트(${sg(d)})`); }
   if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도"); }
