@@ -196,7 +196,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date", redraw)}${inp("ends_on", "끝나는 날", "date", redraw, bad() ? "끝나는 날이 시작일보다 이릅니다." : "")}` : nothing}
     ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; }}>
       <option value="">미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} .selected=${live(s.id === f.homeroom_staff_id)}>${s.name}</option>`)}</select></label>
-      ${term && terms().length > 1 ? html`<p class="note full" data-testid="set-home-term">반 담임은 지금 보는 학기(${termName(term)}) 부터 바뀝니다. 앞 학기는 그대로이고, 뒤 학기는 담임을 따로 적지 않은 학기만 같이 바뀝니다.</p>` : nothing}
+      ${term && terms().length > 1 ? html`<p class="note full" data-testid="set-home-term">반 담임은 지금 보는 학기(${termName(term)})부터 바뀝니다. 앞 학기는 그대로이고, 뒤 학기는 담임을 따로 적지 않은 학기만 같이 바뀝니다.</p>` : nothing}
       ${inp("cap", "정원(비우면 없음 · 새 학기 반 나누기에서 씀)", "number")}${rankPick(f, st, L, redraw)}` : nothing}
     ${cur && kind !== "term" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.active !== false}
       @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>목록에 보이기</label>` : nothing}
