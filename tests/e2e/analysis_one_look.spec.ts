@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Download, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prShot as prPic } from "./pr_shot";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -16,6 +17,8 @@ test.use({ viewport: { width: 1707, height: 897 }, deviceScaleFactor: 2, launchO
 test.beforeAll(resetDb);
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/one_look`;
 const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ scale: "css", path: `${OUT}/${name}.png` }); };
+/** PR 사진(docs/화면_기준.md 'PR 사진'). 작업공간 이름은 준비 시험에서 이미 가상 이름 */
+const prShot = (page: Page, name: string) => page.screenshot({ scale: "css", path: `${OUT}/../pr/830/${name}.png` });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 const S: J = {};
@@ -100,6 +103,13 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     await expect(main.locator(".rs .dn").first()).toBeVisible();
     await page.waitForTimeout(400);
     await shot(page, `${name}_1화면`);
+    const pr = name === "A_출제통계" ? "qstats" : name === "A_리포트" ? "qreport" : "";
+    if (pr) {
+      await prShot(page, pr);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await prShot(page, `${pr}-1280`); // 머리의 단추가 한 줄에 드는지
+      await page.setViewportSize({ width: 1707, height: 897 });
+    }
     const acts = await page.locator(".head .hacts button").allTextContents();
     expect(acts.map((x) => x.trim()).filter((x) => x === "보기·인쇄" || x === "이미지로 저장"), "같은 차례").toEqual(["보기·인쇄", "이미지로 저장"]);
     for (const b of ["보기·인쇄", "이미지로 저장"]) await expect(page.locator(".head").getByRole("button", { name: b, exact: true }), "보통 단추").not.toHaveClass(/\bpri\b/);
@@ -110,6 +120,7 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     const pv = await openPv(page);
     await page.waitForTimeout(400);
     await shot(page, `${name}_2보기`);
+    if (pr) await prShot(page, `${pr}-print`);
     expect(await panels(page, "dialog.pv .rp-panel"), "종이 = 화면").toEqual(scr);
     const rest = await rests(page, "main.main");
     expect(await rests(page, "dialog.pv"), "'그 외' 목록도 종이 = 화면").toEqual(rest);
@@ -131,6 +142,19 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     }
   });
 }
+
+test("기출 시험 목록: '마지막 저장' 칸에는 날짜만, 누가는 '저장한 사람' 칸에 · 1280 에서도 옆으로 넘치지 않음", async ({ page }) => {
+  await openAs(page, "owner@test.kr", url("weiz", "qlist", 0, "1-중간"));
+  const t = page.locator("main.main table.t");
+  await expect(t.locator("tbody tr").first()).toBeVisible();
+  const th = (await t.locator("thead th").allTextContents()).map(words), at = th.findIndex((x) => x.startsWith("저장한사람"));
+  expect(at, "'저장한 사람' 칸").toBe(th.findIndex((x) => x.startsWith("마지막저장")) + 1);
+  await expect(t.locator("tbody tr").first().locator("td").nth(at)).toHaveText("원장");
+  await expect(t.locator("tbody tr").first().locator("td").nth(at - 1)).not.toContainText("원장");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "가로로 넘치지 않음").toBeLessThanOrEqual(0);
+  await prPic(page, 860, "qlist"); await prPic(page, 860, "qlist-1280", 1280);
+});
 
 test("긴 시험(문항 60 · 긴 총평): 장마다 같은 머리 · 꼬리 · 표 머리, 문항과 총평이 빠짐없이 한 번씩, 그림 · PDF 장 수가 같음", async ({ page }) => {
   await openAs(page, "owner@test.kr", url("weiz", "qreport", 2, "1-기말"));
