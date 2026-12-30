@@ -554,7 +554,7 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
     return [...t.querySelectorAll("tbody tr")].map((tr) => Object.fromEntries([...tr.querySelectorAll("td")].map((c, i) => [hs[i], (c.textContent ?? "").replace(/\s+/g, " ").trim()])));
   });
   const screen = await rowsOf(".main .rs-q");
-  await prShot(page, 918, "report-lines");
+  await prShot(page, 920, "report-lines");
   const pv = await paperOpen(page, page.getByRole("button", { name: "보기·인쇄" }), "문항 리포트", "an_paper_문항리포트");
   await expect(pv.locator(".paper-info")).toContainText("문항중 2학년 1학기 중간고사 · 수학");
   expect(await rowsOf("dialog.pv .paper table.rp-q")).toEqual(screen);
