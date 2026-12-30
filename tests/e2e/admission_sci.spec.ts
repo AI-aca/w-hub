@@ -253,6 +253,13 @@ test("넓은 화면·좁은 화면: 구분을 바꿔도 칸 너비가 같음 · 
     expect(await oneLine()).toBe(true);
     await expect(await otherFin(page, b), "영재학교 합격 학생은 과학고 최종을 보이지 않음").toHaveText("");
     await shot(page, "10_넓은화면_영재학교");
+    // 1280 도 같음(앞의 1280 시험은 표가 넘치지 않는 것만 봄)
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(400); // 폭 맞춤(table_fit.ts)이 끝난 뒤
+    const low = await widths();
+    await kind(page, "과학고");
+    await expect.poll(widths, { message: "1280 에서 구분을 바꿔도 칸 너비 같음" }).toEqual(low);
+    await kind(page, "영재학교");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator(".content table.t").scrollIntoViewIfNeeded();
     await page.locator(".content table.t").evaluate((t) => { t.closest(".card")!.scrollLeft = 330; }); // 표는 카드 안에서 옆으로 밀림 — 합불 칸이 보이게
