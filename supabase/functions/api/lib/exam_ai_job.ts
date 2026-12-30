@@ -251,7 +251,7 @@ async function analyzeStep(ws: string, runId: number, until: number): Promise<St
   const scope = prep.pages.map((x) => (x.t as { cover_scope_text?: unknown } | null)?.cover_scope_text).find((v) => typeof v === "string" && v.trim()) ?? "";
   const base = { exam: examInfo(prep.r), units: lists.unit.map((name) => ({ name, description: prep.notes.get(name) ?? "" })), forms: lists.form, difficulties: lists.difficulty,
     qtypes: lists.qtype, sources: lists.source, variants: lists.variant, cover_scope_text: scope };
-  const head = `${prep.p.text.common}\n\n${prep.p.text[analyzeKey(prep.layout)]}\n\n[입력]\n`;
+  const head = `${prep.p.text.common}\n\n${prep.p.text[analyzeKey(prep.layout)]}\n\n${EXAM_ADDON.tone_analyze}\n\n[입력]\n`;
   const parts: unknown[] = [];
   let calls = 0, used = prep.p.key.model;
   // 그림이 있는 문항은 그 그림을 함께 보낸다(원장님 프롬프트 ③ '함께 제공된 그림을 활용' — 총괄 결정): 그림이 있는 쪽의 그림 전체 + 그 쪽 id.

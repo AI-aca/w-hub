@@ -486,6 +486,14 @@ Deno.test("결함1 q_map: 저장 번호 '7' 과 원문 번호 '7.' 이 이어진
   eq(a.qs.map((x) => x.src), ["p1#1", "p1#2"]);
 });
 
+// 원장님 12-29: AI 가 쓰는 글은 '~입니다 · ~합니다'로 — 지시문 뒤에 덧붙이는 글과, 그래도 다르게 온 글을 알리는 셈
+Deno.test("말투: '~입니다 · ~합니다'로 끝나지 않는 문장 찾기(제목 줄 · 부호 · 괄호 설명)", async () => {
+  const { plainEnds } = await import("../../supabase/functions/api/lib/exam_ai_text.ts");
+  for (const t of ["", "기울기를 구하는 문항입니다.", "계산이 깁니다. 풀이가 두 갈래입니다", "가상 문항입니다(그림 포함).", "가상 글입니다.\n둘째 줄도 합니다!", "x² + 1", "1.5배 넓이를 구합니다."]) eq(plainEnds(t), [], t);
+  for (const [t, n] of [["기울기 구하기", 1], ["기울기를 구하는 문항이다.", 1], ["계산이 복잡함", 1], ["가상 글입니다. 어렵다. 대비가 필요함.", 2], ["첫 줄입니다.\n둘째 줄임", 1]] as [string, number][]) eq(plainEnds(t).length, n, t);
+  eq([plainEnds("출제 경향\n고르게 나왔습니다.", true), plainEnds("출제 경향\n고르게 나왔다.\n대비 필요함", true).length], [[], 2], "총평의 제목 줄은 세지 않음");
+});
+
 // 총괄 결정 12-22(항목 150): AI 가 문항 입력 표를 채우는 규칙 — AI note 는 표에 넣지 않음(12-29 비고 칸을 없앰, 검수 화면의 메모로만) · 유형(수학·과학) = AI category 가 유형 선택 목록에 있을 때만
 Deno.test("③ 분석 → 표 칸: note 는 표에 넣지 않음 · category 는 유형 목록에 있을 때만 유형에(없으면 비움, 범주는 늘 cats) · 영어는 AI qtype 그대로", async () => {
   const { analyzeOf } = await import("../../supabase/functions/api/lib/exam_ai.ts");

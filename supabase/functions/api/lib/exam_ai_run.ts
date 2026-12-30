@@ -9,6 +9,7 @@ import { type CodeKind, foldNote, type Question, unitOptions } from "./paper_cal
 import { pdfGaps } from "./exam_ai_pdf.ts";
 import { cleanNo } from "./hwpx/tidy.ts";
 import { type CurKey, META_KO, type MetaField } from "./exam_ai_meta.ts";
+import { plainEnds } from "./exam_ai_text.ts";
 import { type Look, lookChecks } from "./exam_ai_look.ts";
 import { NOT_EXAM, pointsSummary, readChecks, transcriptItems, transcriptLoose } from "./exam_ai_qs.ts";
 import { josa } from "./josa.ts";
@@ -150,8 +151,9 @@ export async function checksOf(tx: Tx, runId: number) {
   const orient = (await tx`select page_key, orient_note from exam_analysis.ai_pages where run_id = ${runId} and rotate_cw is null and status <> 'pending' and image_path !~ '/src/[0-9]+\\.pdf$' order by seq`)
     .map((p) => ({ page: p.page_key as string, note: String(p.orient_note ?? "") }));
   const issues = (a?.issues ?? null) as { missing: string[]; dup: string[]; extra: string[] } | null;
+  const tone = ((a?.draft as { questions?: Question[] } | null)?.questions ?? []).flatMap((q, i) => (plainEnds(q.content).length ? [q.no || `${i + 1}번째 줄`] : []));
   const anChecks = (Array.isArray(a?.an_checks) ? a.an_checks : []) as { id: string; number: string; reason: string }[];
-  const base = { read, read_total: all.length, points: pointsSummary(items), issues, stale, items: items.length, orient, an_checks: anChecks.slice(0, 30),
+  const base = { read, read_total: all.length, points: pointsSummary(items), issues, stale, items: items.length, orient, an_checks: anChecks.slice(0, 30), tone,
     scope_units: (Array.isArray(a?.scope_units) ? a.scope_units : []) as string[], cover_scope_text: String(a?.cover_scope_text ?? ""), mode: String(a?.mode ?? "full") };
   return { ...base, todo: todoOf({ ...base, all, look: lookChecks(items), anChecks, edits: ps.map((p) => `${p.page_key}${p.ea}`).join("|") }, a ?? {}, await pdfGapsOf(tx, runId)) };
 }
