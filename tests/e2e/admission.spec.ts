@@ -417,7 +417,7 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   await expect(hist.locator("tbody tr")).toHaveCount(nD);
   // 원본 PDF 숨기기 → 목록에서 빠지고 진단은 남음
   // 드문 일(PDF 다시 읽기 · 숨기기)은 [관리] 창 안(항목 170)
-  await files.locator("tbody tr").first().getByRole("button", { name: /숨기기 · 삭제$/ }).click();
+  await files.locator("tbody tr").first().getByRole("button", { name: /파일 관리$/ }).click();
   const fm = page.getByRole("dialog", { name: "파일 관리" });
   await expect(fm.getByRole("button", { name: "PDF 다시 읽기" }), "이미 읽은 PDF").toBeDisabled();
   await expect(fm).toContainText("이미 읽은 PDF입니다.");
