@@ -13,6 +13,8 @@ test.beforeAll(async ({ request }) => {
   const { owner, me } = await seedBase(request);
   Object.assign(S, await seedNormal(request, owner, me), { owner });
   S.term = (await call(request, owner, "classMeta", {}, S.wsA)).terms.find((t: J) => t.name === "가상 학기").id;
+  const s = (await call(request, owner, "reportSets", { term_id: S.term }, S.wsA)).sets[0];
+  S.rep = `report/${s.classes[0].id}/${s.no}`; // [바뀐 내역]은 리포트를 연 화면에 있음
 });
 const go = async (page: Page, path: string) => {
   await page.goto(`/#/${S.wsA}/class/${S.term}/${path}`);
@@ -27,7 +29,7 @@ test("[바뀐 내역]은 단추 줄 맨 왼쪽 · [+ 일정 추가]는 주 단�
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.name);
   const bad: string[] = [];
-  for (const [path, name] of [["week", "주간기록"], ["dash", "평가"], ["report", "리포트"], ["detail", "시간표"], ["math", "진도"], ["roster", "반편성"], ["setup", "과정반"]]) {
+  for (const [path, name] of [["week", "주간기록"], ["dash", "평가"], [S.rep, "리포트"], ["detail", "시간표"], ["math", "진도"], ["roster", "반편성"], ["setup", "과정반"]]) {
     await go(page, path);
     const btn = page.locator(".head").getByRole("button", { name: "바뀐 내역", exact: true });
     await expect(btn).toBeVisible();

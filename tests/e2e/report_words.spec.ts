@@ -1,5 +1,5 @@
 // 실전특강 낱말 · 표시 고침: 학생 리포트 묶음(총괄 결정 2026-12-29).
-//   이 기간 모의고사 평균(200점) · 직접 씀/자동 글 · 3줄 가운데 n줄 씀 · 안 보냄 · 목록과 보기 창이 같은 [총평·계획 쓰기] · [보낸 날 적기] 탭의 [번호 복사] · [글 복사]. 종이의 글은 그대로. 자료는 모두 가상.
+//   넣은 모의고사 평균(200점) · 직접 씀/자동 글 · 3줄 가운데 n줄 씀 · 안 보냄 · 목록과 보기 창이 같은 [총평·계획 쓰기] · [보낸 날 적기] 탭의 [번호 복사] · [글 복사]. 종이의 글은 그대로. 자료는 모두 가상.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -14,6 +14,7 @@ test.beforeAll(async ({ request }) => {
   Object.assign(S, await seedNormal(request, owner, me), { owner });
   const m = await call(request, owner, "classMeta", {}, S.wsA);
   S.term = m.terms.find((t: J) => t.name === "가상 학기").id; S.cls = m.classes[0].id; S.sub = m.subjects.find((x: J) => x.name === "대수").id;
+  S.rep = (await call(request, owner, "reportSets", { term_id: S.term }, S.wsA)).sets[0].no;
 });
 async function open(page: Page, path: string): Promise<void> {
   await page.setViewportSize({ width: 1707, height: 897 });
@@ -30,25 +31,25 @@ const go = async (page: Page, path: string) => {
 const shot = async (page: Page, n: string) => { await page.waitForTimeout(500); await page.screenshot({ path: `test-results/shots/report_words/${n}.png` }); };
 const wide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-test("리포트 목록: 칸 이름 · 자동 글 · 3줄 가운데 0줄 씀 · 안 보냄 · 바꾼 점수 설명 한 줄 · 관리 기간", async ({ page }) => {
-  await open(page, "report");
+test("리포트 목록: 칸 이름 · 자동 글 · 3줄 가운데 0줄 씀 · 안 보냄 · 바꾼 점수 설명 한 줄 · 리포트 이름과 범위", async ({ page }) => {
+  await open(page, `report/${S.cls}/${S.rep}`);
   const list = page.getByRole("table", { name: "학생 리포트 목록" }), row = list.locator("tbody tr").filter({ has: page.locator(".pv-open") }).first();
   await expect(row).toBeVisible();
   await shot(page, "1_리포트_목록");
   const heads = (await list.locator("thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim());
-  expect(heads.slice(4)).toEqual(["이 기간 모의고사 평균(200점)", "총평", "실행 계획", "보낸 날", "총평·계획 쓰기"]);
+  expect(heads.slice(4)).toEqual(["넣은 모의고사 평균(200점)", "총평", "실행 계획", "보낸 날", "총평·계획 쓰기"]);
   await expect(row).toContainText("자동 글");
   await expect(row).toContainText("3줄 가운데 0줄 씀");
   await expect(row).toContainText("안 보냄");
   await expect(page.getByTestId("rep-mean")).toContainText("수학 60% + 과학 40%");
-  await expect(page.locator(".hfacts")).toContainText("이 리포트 뒤 관리 기간");
+  await expect(page.locator(".hfacts")).toContainText("리포트 1차");
   await page.setViewportSize({ width: 1280, height: 800 });
   await shot(page, "2_리포트_목록_1280");
   expect(await wide(page)).toBeLessThanOrEqual(0);
 });
 
 test("총평·계획 쓰기: 보기 창의 단추도 목록과 같은 이름이고 같은 옆 창 · 쓰면 '직접 씀'", async ({ page }) => {
-  await open(page, "report");
+  await open(page, `report/${S.cls}/${S.rep}`);
   const list = page.getByRole("table", { name: "학생 리포트 목록" }), row = list.locator("tbody tr").filter({ has: page.locator(".pv-open") }).first();
   await row.locator(".pv-open").click();
   const pv = page.locator("dialog.pv");
@@ -67,7 +68,7 @@ test("총평·계획 쓰기: 보기 창의 단추도 목록과 같은 이름이�
 });
 
 test("보낸 날 적기: 탭 이름 · [번호 복사]와 [글 복사]가 이름으로 갈림", async ({ page }) => {
-  await open(page, "report");
+  await open(page, `report/${S.cls}/${S.rep}`);
   await page.getByRole("tab", { name: "보낸 날 적기", exact: true }).click();
   const t = page.locator(".snd-rep table");
   await expect(t).toBeVisible();
