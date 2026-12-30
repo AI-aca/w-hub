@@ -9,6 +9,7 @@ import { ask, busyFlag, dt, errMsg, openDialog, savingLeave, toast, ymdhm } from
 import { type App, can } from "../../shell/app";
 import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, save, startAi, SPLIT, toSave } from "./essaystate";
 import { md } from "./mdview";
+import { noPicText } from "./nopic";
 import { checklistView } from "./checklist";
 import { UNASSIGNED } from "./fowords";
 import { grow } from "../../shared/ui/textbox";
@@ -70,7 +71,7 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
     </div>
     ${aiWhy(app, off, "AI 키가 아직 없어 쓸 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}
     ${job ? html`<div class="callout al-in" role="status">${job.msg} 이 창을 닫아도 계속 만들어집니다.</div>` : nothing}
-    ${r ? html`<div class="ps-ai" aria-label=${`${what} 결과`}>${kind === "checklist" ? checklistView(r.body, app.ws === "yonsei") : md(r.body)}<div class="note">${dt(ymdhm(r.created_at))} 결과</div></div>`
+    ${r ? html`<div class="ps-ai" aria-label=${`${what} 결과`}>${kind === "checklist" ? checklistView(noPicText(r.body), app.ws === "yonsei") : md(noPicText(r.body))}<div class="note">${dt(ymdhm(r.created_at))} 결과</div></div>`
       : job ? nothing : html`<div class="empty">아직 받은 결과가 없습니다.</div>`}`;
 }
 /** 한 번에 하는 삭제(AI 결과 초기화·첨삭 삭제): 응답·다시 읽기 동안 다시 누르지 못하게(?disabled=${ONE.busy}) */

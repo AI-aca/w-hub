@@ -29,7 +29,7 @@ import { SEMS } from "./fowords";
 import { foRecordCard } from "./foreign_record";
 import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
-import { noPic } from "./nopic";
+import { noPic, noPicText } from "./nopic";
 import { askChip, askNote } from "./owner";
 import { josa } from "../../shared/core/josa";
 
@@ -165,10 +165,10 @@ function missingNote(): TemplateResult {
     생기부 PDF 에 그 학기 성적이 있는지 확인해 주세요.</span></div>`;
 }
 
-/** 총평 읽기 칸(열람 이상). 글자로만 넣는다(HTML 로 풀지 않음) · 줄바꿈 그대로 · 긴 낱말도 칸 안에서 꺾음 */
+/** 총평 읽기 칸(열람 이상). 그림 글자는 보일 때만 뗌(작업공간 A 점수 근거와 같은 noPicText — 저장된 글과 고치는 칸은 그대로). 글자로만 넣는다(HTML 로 풀지 않음) · 줄바꿈 그대로 · 긴 낱말도 칸 안에서 꺾음 */
 function reportCard(text: string): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="총평"><div class="ch"><h3>총평</h3></div>
-    <div class="cb"><div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:var(--fs-m)">${text}</div></div></div>`;
+    <div class="cb"><div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:var(--fs-m)">${noPicText(text)}</div></div></div>`;
 }
 
 function histCard(app: App, id: string): TemplateResult {
