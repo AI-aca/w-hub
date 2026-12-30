@@ -1,5 +1,6 @@
 // 공용 목록 표: 열 정의만 주면 정렬·행 클릭이 된다. 정렬·폭 규칙은 app.css table.t(내용 폭, 가운데 기본, 이름·제목 칸 left). (점수 입력표는 grid.ts — 성적 단계에서)
 import { html, nothing, type TemplateResult } from "lit-html";
+import { blankLast } from "../core/blank_last";
 
 export interface Col<T> {
   key: string;
@@ -31,15 +32,11 @@ export interface Col<T> {
 const tail = (s: string) => { const i = s.lastIndexOf(" ("); return i < 0 ? s : html`${s.slice(0, i)} <span class="nw">${s.slice(i + 1)}</span>`; };
 export interface TableState { sort: string; desc: boolean }
 
-/** 표가 보이는 차례 그대로(정렬 칸·방향). 창의 [◀ 앞 학생]·[뒤 학생 ▶]처럼 표 바깥에서 같은 차례가 필요할 때 */
+/** 표가 보이는 차례 그대로(정렬 칸·방향). 빈 값은 어느 방향이든 맨 아래(blank_last.ts). 창의 [◀ 앞 학생]·[뒤 학생 ▶]처럼 표 바깥에서 같은 차례가 필요할 때 */
 export function sortRows<T>(rows: T[], cols: Col<T>[], st: TableState): T[] {
   const col = cols.find((c) => c.key === st.sort);
   return col
-    ? [...rows].sort((a, b) => {
-      const x = col.value(a), y = col.value(b);
-      const r = x == null ? 1 : y == null ? -1 : typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "ko");
-      return st.desc ? -r : r;
-    })
+    ? [...rows].sort((a, b) => blankLast(col.value(a), col.value(b), st.desc))
     : rows;
 }
 

@@ -12,6 +12,7 @@ import { guardLeave } from "../../shared/ui/dialog";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import { type App, can } from "../../shell/app";
+import { blankLast } from "../../shared/core/blank_last";
 import { josa } from "../../shared/core/josa";
 
 /** 학급을 더하는 곳 — '학급 목록' 탭은 문제은행 관리 권한에만 있다(view.ts tabsOk.classes). 탭이 없는 분에게는 누가 하는지 */
@@ -35,8 +36,8 @@ const withTotal = (v: Vals): Vals => (SECS.every((k) => v[k].trim() === "") ? { 
 /** 머리글 정렬(원본 sortTableByConfig: 처음 누르면 큰 값부터 · 학급은 이름). 누른 때의 차례를 기억한다 — 고치는 동안 줄이 움직이지 않게(원본도 누를 때만 줄을 옮김) */
 function sortBy(k: K | "class", rows: { cls: string; v: Vals }[]): void {
   C.desc = C.sort === k ? !C.desc : true; C.sort = k;
-  const d = C.desc ? -1 : 1;
-  C.order = [...rows].sort((a, b) => d * (k === "class" ? a.cls.localeCompare(b.cls, "ko") : (parseFloat(a.v[k]) || 0) - (parseFloat(b.v[k]) || 0))).map((r) => r.cls);
+  const num = (v: string): number | null => { const n = parseFloat(v); return Number.isNaN(n) ? null : n; };
+  C.order = [...rows].sort((a, b) => (k === "class" ? blankLast(a.cls, b.cls, C.desc) : blankLast(num(a.v[k]), num(b.v[k]), C.desc))).map((r) => r.cls);
 }
 const sorted = <T extends { cls: string }>(rows: T[]): T[] => {
   if (!C.sort) return rows;
