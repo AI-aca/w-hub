@@ -341,7 +341,7 @@ Deno.test({ name: "주차 삭제를 묻기 전: 남을 수업 · 점수 수만 �
   const wk = (await sql`select id::int as id from class.weeks where term_id = ${I.term} and category = '수학' and label = '가상 지울주'`)[0].id as number;
   const q = (b: J) => W("owner", "weekSave", { term_id: I.term, category: "수학", id: wk, remove: true, ...b });
   eq([ok200(await q({ ask: true })).sessions, ok200(await q({ ask: true })).scores], [1, 0]);
-  for (const k of [I.가, I.나]) ok200(await rec("owner", s, I.A, k, "beh", 1));
+  for (const k of [I.가, I.라]) ok200(await rec("owner", s, I.A, k, "beh", 1));
   eq([ok200(await q({ ask: true })).sessions, ok200(await q({ ask: true })).scores], [1, 2]);
   eq((await sql`select count(*)::int as n from class.weeks where id = ${wk}`)[0].n, 1, "묻기만 하면 그대로");
   const sci = (await sql`select id::int as id from class.weeks where term_id = ${I.term} and category = '과학' limit 1`)[0].id;
