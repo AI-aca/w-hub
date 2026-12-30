@@ -135,7 +135,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   await idle(page);
   const heads = page.getByRole("table", { name: /주간 기록 표$/ }).locator("thead");
   await expect(heads).toContainText("발표(횟수)", { timeout: 30_000 });
-  await expect(page.locator(".main")).toContainText("(과정 설정)");
+  await expect(page.locator(".main")).toContainText("과제 점수: A 100점");
 
   await page.goto(`/#/${S.ws}/class/${S.term}/rules`);
   await idle(page);

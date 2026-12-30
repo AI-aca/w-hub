@@ -65,7 +65,7 @@ test("학생별 담임: 앞 시험 · 뒤 시험", async ({ page }) => {
   await open(page, "roster/homeroom");
   await expect(page.getByRole("table", { name: "담임 학생 목록" })).toBeVisible();
   await shot(page, "4_학생별담임");
-  for (const n of ["앞 시험", "뒤 시험"]) { await expect(page.getByLabel(n, { exact: true })).toBeVisible(); await expect(page.getByRole("columnheader", { name: n, exact: true })).toBeVisible(); }
+  for (const n of ["앞 시험", "뒤 시험"]) { await expect(page.getByLabel(n, { exact: true })).toBeVisible(); await expect(page.getByRole("columnheader", { name: new RegExp(`^${n}( \\(|$)`) })).toBeVisible(); }
 });
 
 test("주간 기록: 빈 출결은 흐린 '출석(안 넣음)' · 저장되는 값은 그대로 빈 값 · 수업이 없는 주는 회색 '수업 없음'", async ({ page }) => {
