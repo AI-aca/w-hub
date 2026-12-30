@@ -116,7 +116,7 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   // 새로 고침 없이(같은 창에서 메뉴로 옮김) 생기부 목록에 새 점수 — 예전에는 받아 둔 목록이 남아 '진단 전'이었음(bulk.ts L.data = null)
   for (const n of [A, B]) {
-    const hs = await page.locator(".content table.t thead th").allTextContents(), i = hs.findIndex((h) => h.trim().startsWith("점수"));
+    const hs = await page.locator(".content table.t thead th").allTextContents(), i = hs.findIndex((h) => h.trim().startsWith("생기부 점수"));
     expect(i, "점수 열").toBeGreaterThanOrEqual(0);
     await expect(page.locator(".content table.t tbody tr").filter({ hasText: n }).locator("td").nth(i), `${n} 목록 점수(점수 칸만 — PR #195 검수 11)`).toHaveText(String(WANT));
   }
