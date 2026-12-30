@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { moveAsk, pressLogout, reloadAsks } from "./leave_kit";
+import { outAsk, pressLogout, reloadAsks } from "./leave_kit";
 import { prPhoto } from "./pr_photo";
 import { between, failAction, lastToast, noFalseSaved } from "./save_walk_kit";
 import { testDb } from "./test_db";
@@ -192,10 +192,12 @@ const quiet = (page: Page) => expect.poll(() => page.evaluate(() => window.dispa
 /** 로그아웃 → 저장되지 않은 글 물음 → [머무르기] */
 async function logoutStay(page: Page, msg: string, photo: string): Promise<void> {
   await pressLogout(page);
-  await expect(moveAsk(page)).toContainText(msg, { timeout: 15_000 });
+  await expect(outAsk(page)).toContainText(msg, { timeout: 15_000 });
+  await expect(outAsk(page)).toContainText("로그아웃하면 쓴 글이 없어집니다. 머무르면 글이 그대로 있고, [다시 저장]을 누르면 다시 저장합니다.");
+  await expect(outAsk(page).getByRole("button", { name: "버리고 로그아웃", exact: true })).toBeVisible();
   await prPhoto(page, 885, photo);
-  await moveAsk(page).getByRole("button", { name: "머무르기" }).click();
-  await expect(moveAsk(page)).toHaveCount(0);
+  await outAsk(page).getByRole("button", { name: "머무르기" }).click();
+  await expect(outAsk(page)).toHaveCount(0);
 }
 
 test("단원 설명: 글을 치고 창을 닫으면 묻고 머무르면 글 그대로 · 저장이 끊긴 채 로그아웃해도 물음 · 저장한 뒤에는 묻지 않음", async ({ page, request }) => {
@@ -236,6 +238,7 @@ test("AI 대상 과목: 저장을 보내는 도중 창을 닫으면 묻고 로�
   await pressLogout(page);
   const wait = page.getByRole("dialog", { name: "저장하는 중입니다…" });
   await expect(wait).toBeVisible({ timeout: 15_000 });
+  await expect(wait).toContainText("저장이 끝나면 로그아웃합니다.");
   await prPhoto(page, 885, "logout-saving");
   await wait.getByRole("button", { name: "머무르기" }).click();
   await expect(wait).toHaveCount(0);
