@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { SHEET_MODES } from "./sheet_rules";
 
 test.describe.configure({ mode: "serial" });
@@ -84,7 +85,8 @@ async function build(rq: APIRequestContext, n: number): Promise<J> {
     await seedTermMock((a, b) => call(rq, a, b), { term_id: term, school_year: 2080 + n, round: w + 1, date: d, mathMax: 40, sciMax: 30, rows });
   }
   await call(rq, "followupSave", { term_id: term, student_id: stu[cls[0]][1], subject_id: math, staff_id: stf("반수학"), on_date: "2026-03-25", kind: "보충수업", body: "오답 보충" });
-  return { course: c, term, cls, stu };
+  const rep = await seedReport((a, b) => call(rq, a, b), term);
+  return { course: c, term, cls, stu, rep };
 }
 
 test("준비: 반 3개 과정·반 5개 과정을 서버 기능으로 넣기", async ({ request }) => {
@@ -133,7 +135,7 @@ for (const n of [3, 5]) {
     await expect(clsPick).toHaveValue(String(S[n].cls[n - 1]));
     await expect(page.locator("table.ev tbody tr")).toHaveCount(2);
     await shot(page, `63_반${n}개_평가_반명단`);
-    await ownerAt(page, T, `report/${S[n].cls[n - 1]}`); await heading("학생 리포트");
+    await ownerAt(page, T, `report/${S[n].cls[n - 1]}/${S[n].rep}`); await heading("학생 리포트");
     await expect(clsPick.locator("option")).toHaveCount(n); // 리포트의 반 고르기도 고르기 칸(0044)
     // 학생 리포트는 목록 → 이름을 누르면 보기 창(화면_기준 4-8): 창 안 리포트의 반 표시
     await page.locator(".rp-list button.pv-open").first().click();

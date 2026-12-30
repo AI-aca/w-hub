@@ -136,13 +136,13 @@ export function iqCols(app: App): Col<Row>[] {
     { key: "m2", label: "과학 선생님", value: (r) => r.science_teacher || null, cell: (r) => r.science_teacher || html`<span class="note">미정</span>` },
     // 칸 이름에 종류를 붙이고 종류마다 색 하나(원장님 12-24 — 두 목록이 같은 학생이라 헷갈림). 색은 iq.css 가 칸 자리로 칠하므로 이 칸들은 늘 표의 맨 뒤에 둔다
     // 작업공간 A(항목 170): 왼쪽에서 고른 종류 · 위 탭 학교의 묶음 한 칸. 작업공간 B 는 두 종류 칸 그대로
-    ...(SL.iq ? [{ key: "q", label: `${IQ_KO[SL.iq]} 질문`, value: (r: Row) => sliceSet(r)?.count ?? -1, cell: (r: Row) => sliceCell(app, r, "q") },
+    ...(SL.iq ? [{ key: "q", label: `${IQ_KO[SL.iq]} 질문`, value: (r: Row) => sliceSet(r)?.count ?? null, cell: (r: Row) => sliceCell(app, r, "q") },
       { key: "qn", label: "질문 수", value: (r: Row) => sliceSet(r)?.count ?? null, cell: (r: Row) => sliceCell(app, r, "n") },
       { key: "an", label: "답 수", value: (r: Row) => (sliceSet(r) ? of(r)?.answered?.[sliceKey(r).key] ?? 0 : null), cell: (r: Row) => sliceCell(app, r, "an") },
       { key: "qa", label: "학생 답", act: true, value: (r: Row) => (sliceSet(r) ? 1 : 0), cell: (r: Row) => sliceCell(app, r, "a") }] : [
-      { key: "rec", label: "생기부 질문", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : -1), cell: (r: Row) => cell(app, r, "record", "q") },
+      { key: "rec", label: "생기부 질문", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : null), cell: (r: Row) => cell(app, r, "record", "q") },
       { key: "reca", label: "생기부 답", act: true, value: (r: Row) => (has(r, "record") ? 1 : 0), cell: (r: Row) => cell(app, r, "record", "a") },
-      { key: "ps", label: "자소서 질문", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : -1), cell: (r: Row) => cell(app, r, "ps", "q") },
+      { key: "ps", label: "자소서 질문", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : null), cell: (r: Row) => cell(app, r, "ps", "q") },
       { key: "psa", label: "학생 답", act: true, value: (r: Row) => (has(r, "ps") ? 1 : 0), cell: (r: Row) => cell(app, r, "ps", "a") }]),
   ];
 }

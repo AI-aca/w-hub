@@ -75,13 +75,13 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
       // 작업공간 A: 과학고 지원학교 + 영재학교 지원학교(항목 116 — 영재학교만 지원해도 자소서를 쓴다). 둘 다 없으면 미정
       : { key: "t", label: "지원학교", value: (r) => [r.target_school, r.gifted_school].filter(Boolean).join(" "),
         cell: (r) => admSchoolCell(r.target_school, r.gifted_school) }, // 규칙은 shared/ui/adm_school.ts 한 곳(점수 근거·면접 목록·학생 화면과 같음)
-    { key: "st", label: "자소서 상태", value: (r) => ({ 작성전: 0, 작성중: 1, 최종제출: 2 } as Record<string, number>)[of(r) ? stOf(of(r)!) : ""] ?? -1,
+    { key: "st", label: "자소서 상태", value: (r) => ({ 작성전: 0, 작성중: 1, 최종제출: 2 } as Record<string, number>)[of(r) ? stOf(of(r)!) : ""] ?? null,
       // 선생님 잠금 = 상태 칩 뒤 '잠금' 칩(그림 글자 없이 · 학생 칸은 이름만, 항목 170)
       cell: (r) => (!of(r) ? dash : html`${SL.kind ? html`<span class=${STATUS_CLS[stOf(of(r)!)] ?? "chip"}>${statusKo(stOf(of(r)!))}</span>` : perSchool(of(r)!, (s) => html`<span class=${STATUS_CLS[s.status] ?? "chip"}>${statusKo(s.status)}</span>`,
         html`<span class=${STATUS_CLS[of(r)!.essay_status] ?? "chip"}>${statusKo(of(r)!.essay_status)}</span>`)}${of(r)!.locked ? html` <span class="chip warn" title=${of(r)!.lock_note || "학생이 못 고치게 해 두었습니다"}>학생이 못 고침</span>` : nothing}`) },
     { key: "pr", label: "쓴 비율", value: (r) => (of(r) ? pgOf(of(r)!).progress?.percent ?? null : null), cell: (r) => (!of(r) ? ratio(undefined) : SL.kind ? ratio(pgOf(of(r)!)) : perSchool(of(r)!, (s) => ratio({ ...of(r)!, progress: s.progress, target: s.name }), ratio(of(r)))) },
     { key: "pg", label: "쓴 글자 수(모든 문항)", value: (r) => (of(r) ? pgOf(of(r)!).progress?.written ?? null : null), cell: (r) => (!of(r) ? progress(undefined) : SL.kind ? progress(pgOf(of(r)!)) : perSchool(of(r)!, (s) => progress({ ...of(r)!, progress: s.progress, target: s.name }), progress(of(r)))) },
-    { key: "te", label: "선생님이 고친 횟수", num: true, value: (r) => of(r)?.teacher_edits ?? 0, cell: (r) => (of(r)?.teacher_edits ? `${of(r)!.teacher_edits}회` : dash) },
+    { key: "te", label: "선생님이 고친 횟수", num: true, value: (r) => of(r)?.teacher_edits || null, cell: (r) => (of(r)?.teacher_edits ? `${of(r)!.teacher_edits}회` : dash) },
     { key: "la", label: "마지막 저장", value: (r) => of(r)?.last_at ?? "", cell: (r) => (of(r)?.last_at ? html`<span class="note" style="white-space:nowrap">${ymdhm(of(r)!.last_at)}</span>` : dash) },
     // 하는 일 칸 먼저 · 보는 일 칸 뒤(생기부 목록과 같은 차례): [첨삭] = 단추 [첨삭하기](입력 이상) · [자소서 보기] = 글 링크 '보기'(원장님 의견, 총괄 msg_26c80c9147f9)
     { key: "todo", label: "첨삭", act: true, value: () => "", cell: (r) => (blank(r) || !can(app, "admission", "editor") ? dash

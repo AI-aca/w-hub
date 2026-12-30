@@ -9,7 +9,7 @@ import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SC
 import { type Carried, evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
 import { type EPart, type EScore, type ExamS, areasOf, examOf, examStats } from "../../lib/exam_calc.ts";
 import { type MockData, skipNotes, termMockData } from "../../lib/class_mock.ts";
-import { membersOf } from "../../lib/class_on.ts";
+import { membersOf, stay } from "../../lib/class_on.ts";
 import { type SubCell, subjectsOn, trackOf } from "../../lib/class_track.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
 import { rules } from "./actions.ts";
@@ -18,8 +18,11 @@ import { sameSubj } from "../../lib/subject_name.ts";
 /** 학기의 커트라인 표(이은 회차 번호 → 학교 번호(SCHOOLS 차례) → 값). 커트라인 = 그 회 모의고사의 커트라인 줄(assess.cutoffs, 모의고사 › 시험 설정에서 넣음 — 총괄 결정 12-19).
  *  회차 키가 있으면 그 회 모의고사에 커트라인 줄이 있다는 뜻(원본 cut[회차]). 학교와 줄은 줄 이름의 학교 글자로 잇는다(lib/weekly_admit.ts cutBySchool — 맞는 줄이 없거나 둘 이상이면 null).
  *  실전특강 class.cutlines(옛 입력)는 지우지 않되 읽지 않는다. */
-export async function cutOf(tx: Tx, termId: number): Promise<Cut> {
-  const rows = await tx`select m.no::int as round, c.name, c.math::float as math, c.sci::float as sci, c.total::float as total
+export async function cutOf(tx: Tx, termId: number, given?: MockData): Promise<Cut> {
+  const no = new Map((given ?? []).map((x) => [x.m.assessment_id, x.m.no])); // 고른 시험의 회차 번호(고른 범위의 리포트)
+  const rows = given ? (await tx`select c.assessment_id::int as aid, c.name, c.math::float as math, c.sci::float as sci, c.total::float as total
+                        from assess.cutoffs c where c.assessment_id = any(${[...no.keys()]}::bigint[]) order by c.sort, c.id`).map((c) => ({ ...c, round: no.get(c.aid as number)! }) as Record<string, unknown>)
+    : await tx`select m.no::int as round, c.name, c.math::float as math, c.sci::float as sci, c.total::float as total
                         from class.term_rounds m join assess.assessments a on a.id = m.assessment_id
                         join assess.cutoffs c on c.assessment_id = a.id where m.term_id = ${termId} order by m.no, c.sort, c.id`;
   const by = new Map<number, { name: string; math: number | null; sci: number | null; total: number | null }[]>();
@@ -43,7 +46,8 @@ export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
  *  학생의 '그 회차 반' = 시험 날(모의고사 날짜, 비면 학기 칸 날짜)의 반(반 이력). 회차 석차는 반과 무관(rank_basis 기준 인원 안에서).
  *  빼기(class.course_mock_skips) = 그 회를 그 학생 셈에서 뺌. */
 /** mocks: 회차 자료를 따로 줄 때(11월 진단 — 학기에 잇지 않은 시험). 없으면 학기 회차(termMockData) */
-export async function examWorld(tx: Tx, t: { id: number; course_id: number }, given?: MockData) {
+export async function examWorld(tx: Tx, t: { id: number; course_id: number }, given?: MockData, /** 그만뒀어도 넣을 학생(만든 리포트의 명단) */ keep?: Set<string>) {
+  const kept = [...(keep ?? [])];
   // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림만 준다 — 첫 화면 속도)
   const [r, subjects, classes, enr, mem, mocks] = await Promise.all([
     rules(tx, t.course_id, t.id),
@@ -51,11 +55,12 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }, gi
     tx`select id::int as id, name, sort, rank_grp, cap from class.classes where course_id = ${t.course_id} order by sort, name, id`,
     tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2, e.status
                        from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
-                       where e.course_id = ${t.course_id} and e.status in ('active', 'paused') order by k.sort nulls last, s.name, s.name_no`,
+                       where e.course_id = ${t.course_id} and (e.status in ('active', 'paused') or e.student_id = any(${kept}::uuid[])) order by k.sort nulls last, s.name, s.name_no`,
     membersOf(tx, t.course_id),
     given ?? termMockData(tx, t.id),
   ]);
   const cw = { m: Number(r.cat_weights?.["수학"] ?? 60), s: Number(r.cat_weights?.["과학"] ?? 40) };
+  for (const sid of kept) { const m = mem.get(sid); if (m) mem.set(sid, { ...m, e: stay(m.e) }); }
   const track = trackOf(mem);
   // 특강 학생 = 이 과정에 수강 등록이 있는 학생(그만둔 학생 포함 — 그 회차에 수강생이었을 수 있다)
   const course = new Set(mem.keys());
@@ -113,14 +118,14 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }, gi
 }
 export type World = Awaited<ReturnType<typeof examWorld>>;
 
-/** 한 학기의 평가 바탕 자료를 한 번에 읽어 둔 것. 평가(evalData)·결과·집중관리·경보·첫 화면이 같은 자료로 센다(반마다 다시 읽지 않게). */
-export async function termPre(tx: Tx, t: { id: number; course_id: number }) {
-  const [world, sessions, records, reviews, cells, cut, carried] = await Promise.all([examWorld(tx, t), tx`select id::int as id, on_date::text as on_date, start_t, week_label from class.sessions where term_id = ${t.id} and kind = 'class' order by on_date, start_t, id` as unknown as Promise<Session[]>, // sessionsOf 와 같은 순서
+/** 한 학기의 수업 · 기록 · 복습 테스트 · 수업 칸 · 옮겨 온 횟수. 고른 범위의 리포트는 학기마다 이것을 읽어 잇는다(weekly/report_range.ts) */
+export async function termRows(tx: Tx, termId: number) {
+  const [sessions, records, reviews, cells, carried] = await Promise.all([tx`select id::int as id, on_date::text as on_date, start_t, week_label from class.sessions where term_id = ${termId} and kind = 'class' order by on_date, start_t, id` as unknown as Promise<Session[]>, // sessionsOf 와 같은 순서
     // 기록은 학기 전체(수천 줄)라 줄을 배열로 받아 직접 객체로 만든다(드라이버가 줄마다 객체를 만드는 것보다 빠름 — 첫 화면 속도, 값은 같음)
     tx`select r.session_id::int, r.class_id::int, r.student_id, c.subject_id::int, c.session_id is not null,
                                   r.att, r.book, r.beh, r.nt, r.hw, r.act_g, r.act, r.test::float
                            from class.records r join class.sessions s on s.id = r.session_id
-                           left join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id where s.term_id = ${t.id}
+                           left join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id where s.term_id = ${termId}
                            order by s.on_date, s.start_t, r.session_id, r.class_id, r.student_id`.values().then((rows) => rows.map((x) => ({
       session_id: x[0] as number, class_id: x[1] as number, student_id: x[2] as string, subject_id: x[3] as number | null, hc: x[4] as boolean,
       att: x[5] as string | null, book: x[6] as boolean | null, beh: x[7] as number | null, nt: x[8] as number | null, hw: x[9] as string | null, act_g: x[10] as string | null,
@@ -128,15 +133,21 @@ export async function termPre(tx: Tx, t: { id: number; course_id: number }) {
     }))),
     tx`select v.student_id, v.subject_id::int as subject_id, v.no::int as no, v.score::float as score, v.state, v.class_id::int as class_id,
                                   s.on_date::text as on_date, (v.updated_at at time zone 'Asia/Seoul')::date::text as upd
-                           from class.review_scores v left join class.sessions s on s.id = v.session_id where v.term_id = ${t.id}
+                           from class.review_scores v left join class.sessions s on s.id = v.session_id where v.term_id = ${termId}
                            order by v.student_id, v.subject_id, v.no`,
     tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id, s.on_date::text as on_date
-                         from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class'
+                         from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${termId} and s.kind = 'class'
                          order by c.session_id, c.class_id, c.subject_id, c.staff_id`, // 늘 같은 순서(경보 줄 순서가 흔들리지 않게)
-    cutOf(tx, t.id),
     tx`select student_id::text as student_id, subject_id::int as subject_id, abs::int as abs, late::int as late, book::int as book, beh::int as beh
-                         from class.carried_counts where term_id = ${t.id} order by student_id, subject_id` as unknown as Promise<Carried[]>]);
-  return { r: world.rules, subjects: world.subjects, sessions, students: world.enr, records, reviews, cells, cut, carried, world };
+                         from class.carried_counts where term_id = ${termId} order by student_id, subject_id` as unknown as Promise<Carried[]>]);
+  return { sessions, records, reviews, cells, carried };
+}
+
+/** 한 학기의 평가 바탕 자료를 한 번에 읽어 둔 것. 평가(evalData)·결과·집중관리·경보·첫 화면이 같은 자료로 센다(반마다 다시 읽지 않게). */
+export async function termPre(tx: Tx, t: { id: number; course_id: number }, given?: MockData, keep?: Set<string>) {
+  const [world, rows, cut] = await Promise.all([examWorld(tx, t, given, keep), termRows(tx, t.id), cutOf(tx, t.id, given)]);
+  return { r: world.rules, subjects: world.subjects, students: world.enr, cut, world, ...rows } as { r: World["rules"]; subjects: Subject[]; students: World["enr"]; cut: Cut; world: World;
+    /** 고른 범위의 자료(weekly/report_range.ts): 넣은 시험을 날짜로 다시 거르지 않는다 */ picked?: boolean } & Awaited<ReturnType<typeof termRows>>;
 }
 export type TermPre = Awaited<ReturnType<typeof termPre>>;
 
@@ -157,7 +168,7 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
     students: students as unknown as { student_id: string; name: string; name_no: number }[],
     records: records as unknown as Rec[], reviews: reviews as unknown as Review[],
     carried: P.carried, // 날짜가 없으므로 upto 와 상관없이 그 학기 전체에 더한다
-    exam: { rounds: W.rounds.filter((x) => x.date <= upto).map((x) => x.round), of: W.ofEval, areasOf: W.areasEval },
+    exam: { rounds: W.rounds.filter((x) => P.picked || x.date <= upto).map((x) => x.round), of: W.ofEval, areasOf: W.areasEval },
     subjectsOf,
   });
 }
@@ -187,7 +198,7 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
     const g = schoolOf(x.hope1);
     x.h1 = g != null ? x.adm[g] : null; x.rec = recommend(x.adm); // 1지망 판단(원본 r.h1)·우리 판단(원본 recommend)
     x.class_id = classId; x.paused = tr.pausedOn(row.student_id, on); x.moved_in = tr.movedIn(row.student_id, on);
-    const pz = W.rounds.filter((m) => m.has && m.date && m.date <= upto && !row.trend.some((t) => t.round === m.round) && tr.pausedOn(row.student_id, m.date)).map((m) => m.round);
+    const pz = W.rounds.filter((m) => m.has && m.date && (P.picked || m.date <= upto) && !row.trend.some((t) => t.round === m.round) && tr.pausedOn(row.student_id, m.date)).map((m) => m.round);
     if (pz.length) x.pause = pz;
   }
   // 모의 몫이 과목마다일 때, 이은 모의고사에 같은 이름의 과목 칸이 없는 과목(그 과목은 모의 몫 없이 셈 — 화면이 알린다)

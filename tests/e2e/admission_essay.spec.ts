@@ -7,6 +7,8 @@ import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { pressLogout } from "./leave_kit";
+import { prPhoto } from "./pr_photo";
 import { noMarginBoxes } from "./print_engines";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
@@ -257,6 +259,16 @@ test("고친 글을 두고 다른 화면에 갔다 오면 이어서 · 목록에
   await expect(row(page, "가상자갑").locator(".chip.warn", { hasText: /^학생이 못 고침$/ })).toBeVisible(); // 잠금 칩 글 자체를 보는 시험 // 잠금 칩은 상태 칸 끝(그림 글자 없이, 항목 170)
   await row(page, "가상자갑").locator("td").first().click(); // 줄을 누르면 편집창(작성전 줄도 — [첨삭] · [자소서 보기] 칸은 '-', 총괄 msg_26c80c9147f9)
   await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveValue("가상 저장 안 한 글");
+  // 로그아웃도 먼저 묻는다(창 닫기 경고만 거는 화면): [머무르기]면 글 그대로 · [버리고 로그아웃]이면 로그인 화면
+  const out = page.getByRole("dialog", { name: "로그아웃할까요?" });
+  await pressLogout(page);
+  await expect(out).toContainText("저장하지 않은 내용이 있거나 저장하는 중입니다.");
+  await prPhoto(page, 885, "logout-essay");
+  await out.getByRole("button", { name: "머무르기" }).click();
+  await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveValue("가상 저장 안 한 글");
+  await pressLogout(page);
+  await out.getByRole("button", { name: "버리고 로그아웃" }).click();
+  await expect(page.getByRole("button", { name: "Google 계정으로 로그인" })).toBeVisible();
 });
 
 test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 제목) · 인쇄 때 위·왼쪽 칸 숨김", async ({ page }) => {

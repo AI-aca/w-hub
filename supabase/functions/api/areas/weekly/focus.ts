@@ -25,7 +25,8 @@ export async function sessionsOf(tx: Tx, termId: number): Promise<Session[]> {
 export async function assignOf(tx: Tx, termId: number) {
   return await tx`select distinct c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id
                   from class.session_cells c join class.sessions s on s.id = c.session_id
-                  where s.term_id = ${termId} and s.kind = 'class' and c.subject_id is not null and c.staff_id is not null`;
+                  where s.term_id = ${termId} and s.kind = 'class' and c.subject_id is not null and c.staff_id is not null
+                  order by 1, 2, 3`; // 차례를 못 박는다(없으면 같은 화면을 다시 열 때 과목 차례가 바뀔 수 있음)
 }
 /** 집중관리 차수(리포트 구간): k 를 주면 그 차수, 아니면 점수가 들어온 가장 최근 리포트(3k회 시험에 점수가 있는 차수, 원본 latestK).
  *  학생 한 명 화면 [실전특강] 탭도 이것을 쓴다. 차수 = 시험 회차(학기에 이은 모의고사 class.term_mocks) 3회씩. pre(첫 화면만): 이미 읽은 회차를 쓴다. */

@@ -7,6 +7,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { okIfAsked } from "./ask_ok";
 import { failShown } from "./toast_kit";
 import { auditPrint } from "./print_audit";
@@ -109,6 +110,7 @@ test("준비: 가상 과정·반·선생님·학생·평가 회차 3주·성적�
     await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2093, round: w + 1, date: d, mathMax: 40, sciMax: 30,
       rows: Object.keys(P).map((n) => ({ student_id: S.stu[n], m: Math.round(40 * P[n][w] / 100), s: Math.round(30 * P[n][w] / 100) })) });
   }
+  await seedReport((a, b) => call(request, a, b), S.term);
   S.ws = (await call(request, "me")).workspaces.find((w: J) => w.id === "weiz").name;
 });
 
@@ -292,7 +294,8 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   await owner(page, `report/${S.A}/1`);
   await expect(page.getByRole("heading", { name: "학생 리포트" })).toBeVisible();
   const cond = page.locator(".cond");
-  await expect(cond.getByLabel("몇 차 리포트", { exact: true }).locator("option:checked")).toHaveText(/^리포트 1차/); // 차수는 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
+  await expect(page.locator(".head .hfacts")).toHaveText(/^리포트 1차 · /); // 어느 리포트인지는 제목 옆(고르는 곳은 만든 리포트 목록)
+  await expect(cond.getByRole("link", { name: "만든 리포트 목록" })).toBeVisible();
   await expect(cond.getByLabel("학생")).toHaveCount(0); // 학생은 목록에서 고른다
   await expect(page.locator(".head .btn.pri")).toHaveText("고른 학생 인쇄");
   await expect(page.locator(".head .btn.pri")).toBeDisabled();
@@ -388,7 +391,7 @@ test("평가 › 관리 대상(옛 집중관리·과목 경보)·실전특강 �
   await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   const cond = page.locator(".head .cond");
   await expect(cond.getByRole("tab", { name: "관리 대상" })).toHaveAttribute("aria-selected", "true");
-  await expect(cond.getByLabel("몇 차 리포트", { exact: true }).locator("option", { hasText: /1차 리포트 후/ })).toHaveCount(1);
+  await expect(cond.getByLabel("볼 때", { exact: true }).locator("option", { hasText: /^03-21 .*~/ })).toHaveCount(1);
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
   await expect(page.locator("table.fu").first().locator("a[data-sheet]").first()).toHaveAttribute("href", /\/class\/[0-9a-f-]{36}$/); // 학생 한 명 화면의 [실전특강] 탭(차례 4-2)
   await expect(cond.getByLabel("반", { exact: true }).locator("option", { hasText: "가반" })).toHaveCount(1);

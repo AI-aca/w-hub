@@ -7,6 +7,7 @@ import { resetDb } from "./fixtures";
 import { countSent, secondWindow } from "./save_walk_kit";
 import { SHEET_RULES } from "./sheet_rules";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { failShown } from "./toast_kit";
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
@@ -51,6 +52,7 @@ test("준비: 반 둘(가반 = 가상강사하나 · 나반 = 가상강사둘) �
   }
   for (const [i, d] of ["2026-03-07", "2026-03-14", "2026-03-21"].entries()) await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2098, round: i + 1, date: d, mathMax: 40, sciMax: 30,
     rows: Object.entries(kids).map(([n, x]) => ({ student_id: x as string, ...(n === "가상학생셋" ? { m: 40, s: 30 } : { m: 10, s: 5 }) })) });
+  await seedReport((a, b) => call(request, a, b), S.term);
 });
 
 test("복습 점수: 맡은 반은 묻지 않음 → 맡지 않은 반은 물음 · [취소]면 안 넣음 · [그래도 넣기]면 저장하고 같은 반은 다시 안 물음 · 맡은 반을 거치면 다시 물음", async ({ browser, request }) => {

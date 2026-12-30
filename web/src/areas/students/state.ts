@@ -83,8 +83,8 @@ export interface Scores { mock: { exams: MockExam[]; rows: MockRow[] } | null; n
 export interface Weekly {
   eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; weak: number | null; weak_name: string } | null;
   focus: { k: number; label: string; in_focus: boolean } | null;
-  report_ks: { k: number; label: string }[];
-  reports: { term_id: number; term: string; k: number; updated_at: string }[];
+  report_ks: { term_id: number; class_id: number; k: number; label: string }[];
+  reports: { term_id: number; term: string; k: number; name: string; updated_at: string }[];
 }
 export interface Course {
   course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string; status: "active" | "paused" | "left"; now: boolean;

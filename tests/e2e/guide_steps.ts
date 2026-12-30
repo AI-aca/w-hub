@@ -7,6 +7,7 @@ import { expect, type APIRequestContext, type Locator, type Page } from "@playwr
 import { deflateSync } from "node:zlib";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { loginAs } from "./fixtures";
 import { LOAD, settled } from "./guide_look";
 import { clipTasks, uiNames } from "../../web/src/shell/guide/content";
@@ -242,6 +243,7 @@ async function seedClass(rq: APIRequestContext, tk: string, stu: string[]): Prom
     await seedTermMock((a, b) => call(rq, tk, a, b), { term_id: S.tA2, school_year: 2096, round: w + 1, date: d, mathMax: 100, sciMax: 120,
       rows: stu.map((student_id, g) => ({ student_id, m: (40 - 4 * g - w) * 2.5, s: (30 - 4 * g - w) * 4 })) });
   }
+  await seedReport((a, b) => call(rq, tk, a, b), S.tA2);
 }
 
 /** 보이는 마우스(영상에 찍히게): 화살표가 마우스를 따라다니고 누르면 동그라미가 퍼진다. 창(맨 위 층)이 열려도 그 위에 보이게 popover 로 다시 올린다 */
@@ -757,9 +759,12 @@ export const TASKS: Task[] = [
   { id: "c-report", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
     "c-rep-1": async (p) => {
       await click(p, side(p, ui("c-rep-1", 0)));
+      const made = p.getByRole("table", { name: "만든 리포트 목록" }).getByRole("link").first();
+      await expect(made).toBeVisible(LOAD);
+      await point(p, p.locator(".head").getByRole("button", { name: ui("c-rep-1", 1), exact: true }));
+      await click(p, made);
       await expect(p.locator(".main button.pv-open").first()).toBeVisible(LOAD); // 계산이 끝난 뒤(계산 중에는 머리가 다시 그려짐)
       await chooseLabel(p, hcond(p).getByLabel("반", { exact: true }), K.k1); await idle(p);
-      await point(p, p.locator(".head").getByLabel(ui("c-rep-1", 1), { exact: true }).first());
     },
     "c-rep-2": async (p) => {
       await click(p, p.locator(".main button.pv-open").first());
