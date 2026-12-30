@@ -51,9 +51,9 @@ export function trashDialog(app: App): void {
     if (!L && !err && !busy) { busy = true; void load().finally(() => { busy = false; redraw(); }); }
     return html`<div class="db"><p class="note">되살리면 총평 · 실행 계획 · 학생 명단이 삭제하기 전 그대로 돌아옵니다.</p>
       ${err ? failHere(err, () => void load()) : !L ? html`<div class="loading">불러오는 중…</div>` : !L.length ? html`<div class="empty" data-testid="rp-trash-none">삭제한 리포트가 없습니다.</div>`
-      : html`<div class="tbox"><table class="t" aria-label="삭제한 리포트 목록"><thead><tr><th>리포트 이름</th><th>수업 기록 범위</th><th>학생</th><th>삭제한 날</th><th>삭제한 사람</th><th>관리</th></tr></thead>
+      : html`<div class="tbox"><table class="t" aria-label="삭제한 리포트 목록"><thead><tr><th>리포트 이름</th><th>수업 기록 범위</th><th>학생</th><th>삭제한 날</th><th>삭제한 사람</th><th>되살리기</th><th>정말 삭제</th></tr></thead>
         <tbody>${L.map((s) => html`<tr><td>${s.name}</td><td>${rangeText(s)}</td><td>${s.n}명</td><td class="nw">${nw(dlabel(s.deleted_on))}</td><td>${s.deleted_name || "-"}</td>
-          <td class="nw"><button class="btn sm" ?disabled=${busy} aria-label=${`${s.name} 되살리기`} @click=${() => void back(s)}>되살리기</button> <button class="btn sm bad" ?disabled=${busy} aria-label=${`${s.name} 정말 삭제`} @click=${() => void purge(s)}>정말 삭제</button></td></tr>`)}</tbody></table></div>`}
+          <td class="nw"><button class="btn sm" ?disabled=${busy} aria-label=${`${s.name} 되살리기`} @click=${() => void back(s)}>되살리기</button></td><td class="nw"><button class="btn sm bad" ?disabled=${busy} aria-label=${`${s.name} 정말 삭제`} @click=${() => void purge(s)}>정말 삭제</button></td></tr>`)}</tbody></table></div>`}
       ${busy && L ? html`<p class="note" role="status">저장하는 중…</p>` : nothing}</div>
       <div class="df"><button class="btn" ?disabled=${busy} @click=${close}>닫기</button></div>`;
   }, { size: "l", leave: savingLeave(() => busy), lock: () => busy });

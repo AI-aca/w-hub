@@ -31,7 +31,7 @@ export interface Detail {
 }
 /** 입시 등록 줄 하나의 요약(입시 학년도 늦은 차례) */
 export interface AdmSum {
-  school_year: number; work_manage: boolean; files: number; diag_at: string | null; essay_status: string; essay_at: string | null; iq_sets: number; iq: number; target: string;
+  school_year: number; work_manage: boolean; is_reference?: boolean; files: number; diag_at: string | null; essay_status: string; essay_at: string | null; iq_sets: number; iq: number; target: string;
   result_1st: string; result_2nd: string; result_final: string; gifted_school: string; gifted_1st: string; gifted_2nd: string; gifted_final: string;
 }
 export interface TabSummary {

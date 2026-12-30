@@ -1,15 +1,16 @@
-// 생기부 진단 목록 · 학생 화면의 진단 기록(두 작업공간): 점수 칸에는 점수만, 표시(주의 · 확인 필요)는 '확인' 칸에. 표가 카드 밖으로 넘치지 않는지도 본다.
+// 생기부 진단 목록 · 학생 화면의 진단 기록(두 작업공간): 점수 칸에는 점수만, 표시(주의 · 확인 필요)는 확인하는 칸에. 표가 카드 밖으로 넘치지 않는지도 본다.
 import { expect, type Locator, type Page } from "@playwright/test";
 
 export async function checkCol(page: Page, tr: Locator, score: string | RegExp, chip: string, root = page.locator(".content")): Promise<void> {
   // 화면 폭을 바꾼 바로 뒤에는 표가 앞 폭 그대로다(CI 에서 1707 - 1280 = 427px 넘친 것으로 잼) — 새 폭에 맞춘 뒤(table_fit.ts 가 남기는 폭)에 잰다
   await expect(async () => { expect(await root.locator(".tbox").first().evaluate((e) => (e as HTMLElement).dataset.fitW === String(e.clientWidth))).toBe(true); }).toPass({ timeout: 15_000 });
   const heads = (await root.locator("table.t thead th").allInnerTexts()).map((x) => x.replace(/[▲▼\s]+$/u, "").replace(/\s+/g, " ").trim());
-  const p = heads.findIndex((h) => (typeof score === "string" ? h === score : score.test(h))), c = heads.indexOf("확인");
+  const p = heads.findIndex((h) => (typeof score === "string" ? h === score : score.test(h))), cs = heads.flatMap((h, i) => (["확인", "생기부 확인", "성적 주의"].includes(h) ? [i] : []));
   expect.soft(p, `점수 칸이 있음: ${heads.join(" · ")}`).toBeGreaterThanOrEqual(0);
-  expect.soft(c, "'확인' 칸이 점수 바로 뒤에 있음").toBe(p + 1);
+  expect.soft(cs[0] ?? -1, "확인하는 칸이 점수 뒤에 따로 있음").toBeGreaterThan(p);
   await expect.soft(tr.locator("td").nth(p).locator(".chip"), "점수 칸에는 점수만").toHaveCount(0);
-  if (c >= 0) await expect.soft(tr.locator("td").nth(c)).toHaveText(chip);
+  // 확인하는 칸이 둘(작업공간 B: 생기부 확인 · 성적 주의)이면 둘을 이어 견준다
+  await expect(async () => { expect((await Promise.all(cs.map((i) => tr.locator("td").nth(i).innerText()))).map((x) => x.trim()).filter(Boolean).join(" "), "확인하는 칸의 글").toBe(chip); }).toPass({ timeout: 15_000 });
   // 칸이 하나 늘어 좁아져도: 머리글은 두 줄까지, 반영 학기는 한 줄('1- / 2까지' 로 끊기지 않게)
   const lines = (sel: string) => root.locator(sel).evaluateAll((es) => es.map((e) => {
     const g = document.createRange(); g.selectNodeContents(e);

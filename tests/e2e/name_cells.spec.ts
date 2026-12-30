@@ -81,7 +81,7 @@ test("센터 목록: 과거 자료용은 구분 칸에", async ({ page }) => {
   expect(await heads(t)).toEqual(["센터", "구분", "사용", "고치기"]);
   await expect(old.locator("td").nth(0)).toHaveText("가상옛센터");
   await expect(old.locator("td").nth(1)).toHaveText("과거 자료용");
-  expect(await col(t, "구분")).toContain("운영");
+  expect(await col(t, "구분")).toContain("지금 센터");
   await fits(page, t);
   // 보통 길이의 글은 한 줄, 여덟 글자가 넘는 이름은 두 줄까지(센터 · 학교 표 모두, 선생님이 없어 카드 셋이 나란한 때). wide = 글자 폭이 1할 넓은 글꼴의 컴퓨터
   await expect(page.locator("[data-org=school] td", { hasText: "가상한빛대학교사범대학부속중" }).first()).toBeVisible();
@@ -102,7 +102,7 @@ test("한꺼번에 확정: 학년은 학교 옆 제 칸에, 머리글을 누르�
   const t = page.getByTestId("mq-grp").locator("table");
   await expect(t.locator("tbody tr")).toHaveCount(2);
   await shot(page, "5_한꺼번에확정");
-  expect(await heads(t)).toEqual([expect.any(String), "이름", "학교", "학년", "기록 기간", "견준 상대", "확정하면"]);
+  expect(await heads(t)).toEqual([expect.any(String), "이름", "학교", "학년", "기록 기간", "견준 상대", "정하면"]);
   expect(new Set(await col(t, "이름"))).toEqual(new Set(["가상나래"]));
   const g = t.locator("thead th", { hasText: "학년" });
   await g.click(); const up = await col(t, "학년");

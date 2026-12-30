@@ -61,16 +61,17 @@ const openOf = (app: App, s: RSet): string => href(app.ws, "class", String(s.ter
 export function reportListMain(app: App): TemplateResult {
   const ad = can(app, "scores_weekly", "editor"), d = setsOf(app), err = setsErr(app);
   const make = html`<button class="btn pri" ?disabled=${!d} @click=${() => d && makeDialog(app, d)}>리포트 만들기</button>`;
-  const more = (s: RSet) => html`<td class="nw"><button class="btn sm" aria-label=${`${s.name} 범위 고치기`} @click=${() => makeDialog(app, d!, s)}>범위 고치기</button> <button class="btn sm bad" aria-label=${`${s.name} 삭제`} @click=${() => void remove(app, s)}>삭제</button></td>`;
+  // 단추마다 칸 하나(원장님: "단추가 2개씩 같은 열에 들어가지 않게")
+  const more = (s: RSet) => html`<td class="nw"><button class="btn sm" aria-label=${`${s.name} 범위 고치기`} @click=${() => makeDialog(app, d!, s)}>범위 고치기</button></td><td class="nw"><button class="btn sm bad" aria-label=${`${s.name} 삭제`} @click=${() => void remove(app, s)}>삭제</button></td>`;
   return html`${head({ cond: classCond(app, { summary: "만든 리포트", lead: viewTabs(app, "report", "report") }), title: "학생 리포트", primary: ad ? make : undefined,
     actions: html`${can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => trashDialog(app)}>삭제한 리포트</button>` : nothing}${classLogButton(app, "report", () => { setsAgain(); app.redraw(); }, { course: true })}` })}
   <div class="content">${err ?? (!d ? html`<div class="loading">불러오는 중…</div>` : !d.classes.length ? html`<div class="empty">반이 없습니다.${setupGo(app, "반")}</div>`
     : !d.sets.length && !d.old.length ? html`<div class="card"><div class="empty" data-testid="rp-none"><b>아직 만든 리포트가 없습니다.</b>
       <p>${ad ? "[리포트 만들기]에서 어느 주부터 어느 주까지의 기록으로 낼지, 어느 모의고사를 넣을지, 누구 것을 만들지 고릅니다. 만들어도 학부모에게 나가는 것은 없습니다." : "리포트는 실전특강 성적 입력 권한이 있는 선생님이 만듭니다."}</p></div></div>`
-    : html`<div class="card"><div class="tbox"><table class="t" aria-label="만든 리포트 목록"><thead><tr><th>리포트 이름</th><th>수업 기록 범위</th><th>넣은 ${EV}</th><th>누구 것</th><th>학생</th><th>만든 날</th><th>만든 사람</th>${ad ? html`<th>관리</th>` : nothing}</tr></thead>
+    : html`<div class="card"><div class="tbox"><table class="t" aria-label="만든 리포트 목록"><thead><tr><th>리포트 이름</th><th>수업 기록 범위</th><th>넣은 ${EV}</th><th>누구 것</th><th>학생</th><th>만든 날</th><th>만든 사람</th>${ad ? html`<th>범위 고치기</th><th>삭제</th>` : nothing}</tr></thead>
       <tbody>${d.sets.map((s) => html`<tr><td>${s.classes.length ? html`<a class="lnk" href=${openOf(app, s)}>${s.name}</a>` : s.name}</td><td>${listRange(s)}</td><td>${mocksText(d, s.mock_ids)}</td><td>${whoText(d, s)}</td><td>${s.n}명</td>
         <td class="nw">${nw(dlabel(s.made_on))}</td><td>${s.by_name || "-"}</td>${ad ? more(s) : nothing}</tr>`)}
-      ${d.old.map((o) => html`<tr><td><a class="lnk" href=${href(app.ws, "class", String(S.termId), "report", String(d.classes[0].id), o.no ? String(o.no) : "nov")}>${o.name}</a></td><td>${o.no ? "전에 정한 묶음" : "모의고사만"}</td><td>${mocksText(d, o.mock_ids)}</td><td>전체</td><td>-</td><td>-</td><td>-</td>${ad ? html`<td>-</td>` : nothing}</tr>`)}</tbody></table></div></div>`)}</div>`;
+      ${d.old.map((o) => html`<tr><td><a class="lnk" href=${href(app.ws, "class", String(S.termId), "report", String(d.classes[0].id), o.no ? String(o.no) : "nov")}>${o.name}</a></td><td>${o.no ? "전에 정한 묶음" : "모의고사만"}</td><td>${mocksText(d, o.mock_ids)}</td><td>전체</td><td>-</td><td>-</td><td>-</td>${ad ? html`<td>-</td><td>-</td>` : nothing}</tr>`)}</tbody></table></div></div>`)}</div>`;
 }
 
 /** 삭제 = 목록에서 감추기(글은 남음). 되살리기 · 정말 삭제는 관리 권한의 [삭제한 리포트] 창(report_trash.ts) */

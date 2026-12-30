@@ -132,7 +132,7 @@ Deno.test({ name: "만들기: 먼저 할 것(자소서 최종제출·생기부 �
   let r = await W(T.ad, "admIqAi", { track_id: K.A9, kind: "ps", req: "p0" });
   eq([r.status, r.json.code], [409, "not_ready"], "자소서가 최종제출이 아님");
   ok(/자소서가 최종 제출 전입니다/.test(r.json.error), r.json.error);
-  eq((await W(T.ad, "admIqAi", { track_id: K.B, kind: "record", req: "p0b" })).json.code, "not_ready", "글자로 바꾼 생기부 없음");
+  eq((await W(T.ad, "admIqAi", { track_id: K.B, kind: "record", req: "p0b" })).json.code, "not_ready", "읽어 둔 생기부 없음");
   r = await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "p1" });
   eq([r.status, r.json.code], [409, "ai_off"]);
   await sql`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`;
@@ -159,7 +159,7 @@ Deno.test({ name: "만들기: 먼저 할 것(자소서 최종제출·생기부 �
   r = await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "p4" });
   eq([r.status, r.json.code, AI.calls.length], [409, "exists", 1], "이미 있으면 확인 없이 다시 안 부름");
   ok(/되돌릴 수 없습니다/.test(r.json.error));
-  // 생기부 기반: 글자로 바꾼 생기부를 씀
+  // 생기부 기반: 읽어 둔 생기부를 씀
   const jr = await waitJob(ok200(await W(T.ad, "admIqAi", { track_id: K.A, kind: "record", req: "p5" })).job_id);
   eq(jr.status, "done");
   ok(AI.calls[1].text.includes("가상 지시문 iq_record") && AI.calls[1].text.includes(REC));
