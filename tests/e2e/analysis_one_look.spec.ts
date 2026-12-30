@@ -10,10 +10,10 @@ import { resetDb } from "./fixtures";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
-test.use({ viewport: { width: 1707, height: 897 } });
+test.use({ viewport: { width: 1707, height: 897 }, deviceScaleFactor: 2 }); // 저장한 그림이 2배라 보기 창의 종이도 2배로 찍어 견준다(1배로 찍으면 글자가 반 화소씩 다르게 놓여, 글이 많은 종이일수록 다르다고 셈)
 test.beforeAll(resetDb);
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/one_look`;
-const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png` }); };
+const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ scale: "css", path: `${OUT}/${name}.png` }); };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 const S: J = {};
