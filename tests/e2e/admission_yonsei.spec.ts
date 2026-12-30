@@ -131,7 +131,8 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^서류 전형 합격\d+$/, /^최종 합격\d+$/, /^불합격\d+$/, /^결과 안 넣은 학생\d+$/, /^지원학교 미정\d+$/]);
   await expect(page.locator(".kpis")).toHaveCount(0);
   await expect(page.locator(".content")).not.toContainText("외고·국제고 입시 관리 학생(학생 › 구분에서 등록한 학생)");
-  await expect(row(page, "가상외나").locator(".note", { hasText: /^미정$/ })).toBeVisible();
+  const goal = (await heads(page).allInnerTexts()).findIndex((x) => x.trim().startsWith("지원학교")); // 담당 선생님 칸도 '미정'이라 칸을 짚어 봄
+  await expect(row(page, "가상외나").locator("td").nth(goal).locator(".note", { hasText: /^미정$/ })).toBeVisible();
   await expect(row(page, "가상외나").locator(".chip.bad")).toHaveCount(0);
   const a = row(page, "가상외가");
   await a.getByLabel("가상외가 서류 전형 합불").selectOption("합");
