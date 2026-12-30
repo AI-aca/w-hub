@@ -6,8 +6,9 @@
 /** el 을 width × height(px) 그림으로. scale = 해상도 배수(원본 pixelRatio 2) */
 export async function pageImage(el: HTMLElement, css: string, width: number, height: number, scale = 2): Promise<HTMLCanvasElement> {
   const xhtml = new XMLSerializer().serializeToString(el);
+  // lang="ko": 한글 글꼴(font_kr)은 한국어 글에서 띄어쓰기를 더 넓은 글자로 바꾼다. 그림 안은 화면의 <html lang>을 물려받지 않아, 빼면 저장한 그림만 띄어쓰기가 좁아지고 줄이 다르게 꺾일 수 있다
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="100%" height="100%">` +
-    `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px;height:${height}px;background:#fff"><style>${css.replace(/</g, "\\3c ")}</style>${xhtml}</div></foreignObject></svg>`;
+    `<div xmlns="http://www.w3.org/1999/xhtml" lang="ko" style="width:${width}px;height:${height}px;background:#fff"><style>${css.replace(/</g, "\\3c ")}</style>${xhtml}</div></foreignObject></svg>`;
   // data: 주소로 넣는다(blob: 주소로 넣은 foreignObject 그림은 브라우저가 '오염된 그림'으로 보고 JPEG 로 꺼내지 못하게 막는다)
   const img = new Image();
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);

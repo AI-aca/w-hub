@@ -117,7 +117,7 @@ test("기출: 문항 리포트는 내려도 표 머리가 보임 · 출제 통�
   await expect.poll(() => page.locator("main .rs-q thead th").first().evaluate((th) => Math.round(th.getBoundingClientRect().top - document.querySelector("main.main>.content")!.getBoundingClientRect().top))).toBe(0);
   await expect.poll(() => cutBy(page)).toBeLessThanOrEqual(1);
   await page.goto(`/#/${A}/naesin/qstats?${EXAM}`);
-  const names = page.locator("main .an-bars span");
+  const names = page.locator("main .rp-panel .lg em");
   await expect(names.filter({ hasText: "것 8" })).toBeVisible();
   expect(await names.evaluateAll((a) => a.filter((e) => e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
 });

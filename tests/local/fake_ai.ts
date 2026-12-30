@@ -5,7 +5,7 @@
 //   온라인 진단(서버 시험 diag_grade_test.ts 와 같은 표지): <<GRADE>> → 서술형 점수(만점 - 1, 0 아래로 안 감)·가상 의견 · <<OVERALL>> → 가상 종합 코멘트 · <<SECTION>> → 영역 다섯 가상 코멘트.
 //   문항 보조(화면 시험 diag_papers.spec.ts): <<QA>> 문항 분석 · <<QC>> 보기 만들기 · <<QM>> 모범답안 · <<QR>> 지문 다듬기.
 //   표지가 없으면 400 '가짜 AI: 이 시험이 정하지 않은 지시문'(밖으로 나가지 않음 — 예전에는 가짜 키로 실제 구글에 가서 400 을 받았다).
-//   시험지로 AI 분석(항목 150): <<EX_ORIENT>>{"f1p2":90}<<END>> → 그 쪽 돌림 · <<EX_READ>>{시험 정보}<<END>> → 첫 쪽에 그 시험 정보(detected_meta, 스캔 PDF 면 쪽 둘의 배열) ·
+//   시험지 사진·PDF 올려 분석(항목 150): <<EX_ORIENT>>{"f1p2":90}<<END>> → 그 쪽 돌림 · <<EX_READ>>{시험 정보}<<END>> → 첫 쪽에 그 시험 정보(detected_meta, 스캔 PDF 면 쪽 둘의 배열) ·
 //   <<EX_ANALYZE>> → 가상 문항 셋(EXAM_QS — 뒤에 {"q1":{칸:값}}<<END>> 가 있으면 그 칸을 바꿈) · <<EX_SUMMARY>> → 가상 총평(EXAM_SUMMARY). 표지 뒤 JSON 은 화면 시험이 지시문에 넣는다.
 //   쪽 차례 표지(가상 시험지 묶음 — PDF 한 개의 쪽과 같은 쪽을 그림 여러 장으로 올린 것이 같은 답을 받게): 쪽 열쇠 f<파일>p<쪽> 의 차례 #N = 파일이 1이면 쪽 번호, 아니면 파일 번호.
 //     <<EX_ORIENT>>{"#2":180}<<END>> → 그 차례 쪽 돌림 · <<EX_PAGES>>{"#1":{원문}, …}<<END>> → 그 차례 쪽의 원문(kind·questions·shared), 첫 쪽에 <<EX_READ>> 시험 정보(쪽 원문에 detected_meta 를 적으면 그 쪽은 그것 — 쪽마다 다른 시험 정보).
@@ -24,12 +24,12 @@ export const FAKE_IQ = [1, 2].map((i) => ({ qNum: i, mainCategory: "가상 대�
   mainQuestion: `가상 AI 면접 질문 ${i}`, intention: `가상 AI 의도 ${i}`, tailQuestions: [`가상 AI 꼬리 ${i}`] }));
 const ADVICE = { summary: "가상 종합 의견", itemAdvice: [], plan: [{ id: 1, what: "가상 할 일", how: "가상 방법" }], finalChecks: ["가상 점검"], penaltyWarnings: ["가상 주의"] };
 
-/** 시험지로 AI 분석의 가상 문항(③)·총평(④) — 화면 시험이 같은 글로 확인. 셋째 문항 난이도 특상은 선택 목록 밖(검수에서 고르게).
+/** 시험지 사진·PDF 올려 분석의 가상 문항(③)·총평(④) — 화면 시험이 같은 글로 확인. 셋째 문항 난이도 특상은 선택 목록 밖(검수에서 고르게).
  *  모양은 원장님 지시문 ③ 의 출력 그대로(uncertain 불리언 · category — 독립 점검 Rvk98 좋은 13) */
 export const EXAM_QS = [
-  { id: "q1", number: "1", question_format: "객관식", content: "가상 일차함수 그래프의 기울기", unit: "", difficulty: "중", difficulty_reason: "기본 개념", category: "일반/교과", note: "", uncertain: false },
-  { id: "q2", number: "2", question_format: "객관식", content: "가상 연립방정식 활용", unit: "", difficulty: "상", difficulty_reason: "계산 단계가 많음", category: "일반/교과", note: "", uncertain: false },
-  { id: "q3", number: "서답형 1", question_format: "서답형", content: "가상 확률 서술", unit: "", difficulty: "특상", difficulty_reason: "서술", category: "융합", note: "", uncertain: true },
+  { id: "q1", number: "1", question_format: "객관식", content: "가상 일차함수 그래프의 기울기를 구하는 문항입니다.", unit: "", difficulty: "중", difficulty_reason: "기본 개념 문항입니다.", category: "일반/교과", note: "", uncertain: false },
+  { id: "q2", number: "2", question_format: "객관식", content: "가상 연립방정식 활용 문항입니다.", unit: "", difficulty: "상", difficulty_reason: "계산 단계가 많습니다.", category: "일반/교과", note: "", uncertain: false },
+  { id: "q3", number: "서답형 1", question_format: "서답형", content: "가상 확률 서술 문항입니다.", unit: "", difficulty: "특상", difficulty_reason: "서술 문항입니다.", category: "융합", note: "", uncertain: true },
 ];
 export const EXAM_SUMMARY = "가상 총평: 개념과 계산이 고르게 출제되었습니다.";
 const between = (t: string, mark: string): J => { try { return JSON.parse(t.split(mark)[1]?.split("<<END>>")[0] || "{}") as J; } catch { return {}; } };
