@@ -155,7 +155,13 @@ for (const k of ["rec", "sci", "no"]) {
     p2.on("request", (r) => { try { if (r.url() === API) asked.push(r.postDataJSON()?.action); } catch { /* JSON 아닌 요청 */ } });
     await open(p2, VW, "/#/weiz/record");
     await expect(p2.locator(".content table.t tbody tr").filter({ hasText: S[k].name })).toBeVisible();
-    await expect(p2.locator(".content"), "목록").not.toContainText("점수 근거");
+    // 목록: 결과표가 있는 진단의 줄에는 점수 근거가 없고, 옮겨 온 채점의 줄만 점수 없는 점수 근거로 간다(학생 화면과 같은 규칙)
+    for (const [x, t] of [["rec", "결과표 보기"], ["no", "결과표 보기"], ["sci", "점수 근거 보기"]]) {
+      const tr = p2.locator(".content table.t tbody tr").filter({ hasText: S[x].name });
+      await expect(tr.locator("a.lnk", { hasText: /보기$/ }).first(), `목록 ${x}`).toHaveText(t);
+      if (x !== "sci") await expect(tr, `목록 ${x}`).not.toContainText("점수 근거");
+    }
+    await expect(p2.locator(".content").getByText("점수 근거"), "목록에서 점수 근거는 옮겨 온 채점의 줄 하나").toHaveCount(1);
     await p2.goto(home);
     await expect(p2.getByLabel("진단 기록").locator("tbody tr")).toHaveCount(1);
     if (!sci) await expect(p2.locator(".content"), "학생 화면").not.toContainText("점수 근거");
