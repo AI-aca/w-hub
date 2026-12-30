@@ -1,4 +1,4 @@
-// 6-4 화면 시험: 입시 › 생기부 진단 › 진단 결과표 2종(학부모용·선생님용 — 관리자용은 없앰, 점수 근거는 관리 권한만).
+// 6-4 화면 시험: 입시 › 생기부 진단 › 진단 결과표 2종(학부모용·선생님용 — 관리자용은 없앰, 점수 근거의 점수 · 배점은 관리 권한만).
 //   ① 원본 글자 대조: 같은 가상 진단을 원본 화면 함수(tests/server/wadmission/report_original.js — 7f88baf viewResult 를 그대로 떼어 옴)로 그린 HTML 과
 //      W-HUB 화면을 쪽(section)마다 글자 조각 목록으로 잘라 비교한다(인쇄되지 않는 단추 줄·noprint 는 뺌). 새 형식 실행 계획 한 건 + 옛 형식·관문 없음 한 건.
 //   ② 보기 규칙: 선생님용 응답에 30항목 점수·배점 숫자가 없음(서버가 안 보냄), 없앤 관리자용 주소는 선생님용으로, 인쇄·PDF 단추는 학부모용만, 선생님용 인쇄는 안내 한 줄만.
@@ -313,7 +313,7 @@ test("중간 폭(768·900·1000·1280px): 진단 결과표 칸 수 · 옆으로 
   }
 });
 
-test("학생 화면의 진단 결과표 단추(점수 근거는 관리만) · 목록의 '진단 대기'", async ({ page }) => {
+test("학생 화면의 진단 결과표 단추(점수 근거는 모두, 점수는 관리만) · 목록의 '진단 대기'", async ({ page }) => {
   sql(`insert into core.jobs (workspace_id, area, kind, target, status, step, steps, message, result) values ('weiz', 'admission', 'record_diag',
        ${q({ student_id: S.B, record_file_id: 0, stage: "B", diagnose: true })}, 'queued', 1, 2, '③ 조언 단계 대기', ${q({ plan: ["extract", "advice"] })})`);
   await open(page, "rp-vw@test.kr", "/#/weiz/record");
@@ -325,18 +325,18 @@ test("학생 화면의 진단 결과표 단추(점수 근거는 관리만) · �
   sql(`update core.jobs set status = 'stopped' where target->>'student_id' = '${S.B}'`);
   await page.goto(`/#/weiz/record/${S.A}`);
   const hist = page.getByLabel("진단 기록");
-  // 진단 이력의 결과표 칸 = 글 링크 하나(항목 170 — 목록과 같음). 종류(학부모용·선생님용·점수 근거)는 창 맨 위 탭. 열람은 점수 근거가 없어 이름도 '결과표 보기'
+  // 진단 이력의 결과표 칸 = 글 링크 하나(항목 170 — 목록과 같음). 종류(학부모용·선생님용·점수 근거)는 창 맨 위 탭. 글은 '결과표 보기'
   await expect(hist.getByRole("link", { name: "결과표 보기" }).first()).toBeVisible();
-  await expect(page.locator(".content"), "열람 화면에 점수 근거로 가는 자리 없음").not.toContainText("점수 근거");
+  await expect(page.getByRole("group", { name: "생기부 보기" }).getByRole("button", { name: "점수 근거" }), "열람도 점수 근거로 감(점수 없는 카드)").toBeVisible();
   await expect(hist.getByRole("link", { name: /^(학부모용|선생님용|관리자용)$/ }), "표 칸에는 링크 하나").toHaveCount(0);
   // 학생 화면 쪽 진단 결과표 = 화면을 옮기지 않고 입시 목록과 같은 큰 겹침(bigView, 항목 117 뼈대 9절 6번) — 주소에 ?v= 만 붙음
   const pv = hist.getByRole("link", { name: "결과표 보기" }).first();
   await pv.click();
   const bv = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(bv.locator(".dg .dg-page").first()).toBeVisible();
-  // 종류 고르기는 굴리지 않아도 창 맨 위에 보임(총괄 조건) · 열람은 점수 근거 탭 없음
-  for (const t of ["학부모용", "선생님용"]) await expect(bv.getByRole("tab", { name: t }), `${t} 탭이 처음 화면에`).toBeInViewport();
-  await expect(bv.getByRole("tab"), "열람은 학부모용 · 선생님용 둘뿐").toHaveText(["학부모용", "선생님용"]);
+  // 종류 고르기는 굴리지 않아도 창 맨 위에 보임(총괄 조건)
+  for (const t of ["학부모용", "선생님용", "점수 근거"]) await expect(bv.getByRole("tab", { name: t }), `${t} 탭이 처음 화면에`).toBeInViewport();
+  await expect(bv.getByRole("tab"), "열람도 세 탭").toHaveText(["학부모용", "선생님용", "점수 근거"]);
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}\\?(.*&)?v=r\\.${S.A}\\.${S.id2}\\.parent(&|$)`));
   await expect(hist).toBeVisible(); // 뒤 학생 화면 그대로
   await expect(bv.getByRole("button", { name: "인쇄" })).toBeVisible();
@@ -347,15 +347,13 @@ test("학생 화면의 진단 결과표 단추(점수 근거는 관리만) · �
   // 새로 고쳐도 같은 겹침
   await page.reload();
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg .dg-page").first()).toBeVisible();
-  // 볼 권한이 없으면 주소로 와도 안내만 · 서버에 묻지 않음
-  let asked = 0;
-  page.on("request", (rq) => { try { if (rq.url() === API && rq.postDataJSON()?.action === "admSciBasis") asked++; } catch { /* JSON 아닌 요청 */ } });
+  // 주소로 와도 점수 없는 카드
   for (const to of [`/#/weiz/record/${S.A}?v=b.${S.A}.${S.id2}`, `/#/weiz/record/${S.A}/basis`]) {
     await page.goto(to);
-    await expect(page.getByText("점수 근거는 입시 관리 권한이 있어야 볼 수 있습니다", { exact: false }).last()).toBeVisible();
-    await expect(page.locator(".bs-card")).toHaveCount(0);
+    const box = to.includes("?v=") ? page.getByRole("dialog", { name: "점수 근거" }) : page.locator(".content");
+    await expect(box.locator(".bs-card")).toHaveCount(30);
+    await expect(box.locator(".bs-card .chip, .bs-range, .bs-desc, .bs-rem"), "점수 · 배점 없음").toHaveCount(0);
   }
-  expect(asked, "권한이 없으면 점수 근거를 청하지도 않음").toBe(0);
   // 없앤 관리자용의 옛 큰 창 주소는 선생님용으로
   await page.goto(`/#/weiz/record/${S.A}?v=r.${S.A}.${S.id2}.admin`);
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn")).toContainText("선생님용 보기");
