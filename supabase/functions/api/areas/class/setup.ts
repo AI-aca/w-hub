@@ -30,7 +30,9 @@ async function yearReady(tx: Tx): Promise<boolean> {
   return has0052;
 }
 
-async function meta(tx: Tx, ws: string) {
+/** 과정 · 학기 · 과목 · 반 · 선생님 목록. 선생님 전화 · 비고는 싣지 않고 메일은 본 사람 자기 줄에만 싣는다('내 칸' 찾기에 씀).
+ *  연락처는 관리 › 선생님(orgList, 관리 권한)에서만 — 열람만 하는 분께 남의 연락처가 가지 않게. */
+async function meta(tx: Tx, ws: string, mail: string) {
   const courses = await tx`select id::int as id, name, ${await yearReady(tx) ? tx`school_year::int` : tx`null::int`} as school_year, sort, active from class.courses where workspace_id = ${ws} order by sort, id`;
   const ids = courses.map((c) => c.id);
   const terms = await tx`select id::int as id, course_id::int as course_id, name, starts_on::text as starts_on, ends_on::text as ends_on, sort
@@ -41,7 +43,7 @@ async function meta(tx: Tx, ws: string) {
   const extra = (await capReady(tx)) ? tx`cap::int as cap, rank_grp` : tx`null::int as cap, ''::text as rank_grp`;
   const classes = await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id, ${extra}
                            from class.classes where course_id = any(${ids}) order by sort, id`;
-  const staff = await tx`select id, name, ${staffTitleCol(tx, await ready0044(tx))}, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
+  const staff = await tx`select id, name, ${staffTitleCol(tx, await ready0044(tx))}, case when email = ${mail} then email end as email, subjects, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
   return { ok: true, courses, terms, subjects, classes, staff };
 }
 
@@ -84,7 +86,7 @@ async function removeOrHide(tx: Tx, kind: "subject" | "class", id: number): Prom
 export default [
   defineAction({
     name: "classMeta", who: { area: ["class", "scores_weekly"], need: "viewer" },
-    run: async ({ tx, ws }) => await meta(tx, ws),
+    run: async ({ tx, ws, me }) => await meta(tx, ws, me.email),
   }),
 
   /** 과정·학기·과목·반 하나를 만들거나 고치거나 지운다. kind 로 구분. */
@@ -134,7 +136,7 @@ export default [
             await logChanges(tx, ws, me.email, [r === "deleted"
               ? { course_id: cid, target: kind, kind: "delete", ref_id: id, before: was, after: null, label: String(was?.name ?? "") }
               : { course_id: cid, target: kind, kind: "edit", field: "active", ref_id: id, before: was?.active ?? true, after: false, label: String(was?.name ?? "") }]);
-            return { ...(await meta(tx, ws)), result: r };
+            return { ...(await meta(tx, ws, me.email)), result: r };
           }
           if (kind === "subject") {
             const cat = str(body.category, 4);
@@ -181,7 +183,7 @@ export default [
           ? diffs({ course_id: course, target: sk, kind: "edit", ref_id: ref, label: String(was.name ?? "") }, was, now, SETUP_FIELDS[sk])
           : [{ course_id: course, target: sk, kind: "add", field: "", ref_id: ref, before: null, after: now, label: String(now?.name ?? "") } as Change]);
       }
-      return await meta(tx, ws);
+      return await meta(tx, ws, me.email);
     },
   }),
 
@@ -211,7 +213,7 @@ export default [
       for (const [i, x] of ids.entries()) await tx`update class.classes set sort = ${i + 1} where id = ${x}`;
       if (old.join() !== ids.join()) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "class", kind: "order", field: "sort", before: old, after: ids }]);
       await log(tx, me.email, "반 순서 바꿈", { course_id: cid, ids }, ws, "class");
-      return await meta(tx, ws);
+      return await meta(tx, ws, me.email);
     },
   }),
 

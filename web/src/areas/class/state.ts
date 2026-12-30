@@ -11,7 +11,8 @@ export interface Subject { id: number; course_id: number; name: string; category
 export interface Klass { id: number; course_id: number; name: string; short: string; sort: number; active: boolean; homeroom_staff_id: string | null;
   /** 정원(비면 없음 — 새 학기 반 나누기의 n/정원) · 합친 석차 묶음(같은 글의 반끼리 한 석차, 비면 반 혼자). 0040 */
   cap?: number | null; rank_grp?: string }
-export interface Staff { id: string; name: string; title?: string; email: string | null; phone: string; subjects: string[]; memo: string; active: boolean; center_id: number | null }
+/** email 은 본 사람 자기 줄에만 온다(남의 메일 · 전화 · 비고는 서버가 싣지 않음 — 관리 › 선생님에서만) */
+export interface Staff { id: string; name: string; title?: string; email: string | null; subjects: string[]; active: boolean; center_id: number | null }
 export interface Cell { class_id: number; subject_id: number | null; staff_id: string | null; note: string }
 export interface Slot { id: number; weekday: number; start_t: string; end_t: string; sort: number; ver: number; cells: Cell[] }
 export interface Session { id: number; on_date: string; start_t: string; end_t: string; kind: "class" | "holiday"; week_label: string; note: string; important: boolean; mock: boolean; ver: number; cells: Cell[] }
