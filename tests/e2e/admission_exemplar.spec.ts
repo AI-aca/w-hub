@@ -287,7 +287,7 @@ test("② 고치기 충돌(409, 6-C): 그새 다른 선생님이 고쳤으면 �
   const OTHER = "가상 다른 선생님이 먼저 고친 빛의 굴절 글";
   await db`update admission.exemplars set content = ${OTHER}, ver = ver + 1 where workspace_id = 'weiz' and content = ${"가상 탐구 문장으로 빛의 굴절을 다시 실험함"}`;
   await ed.getByRole("button", { name: "저장" }).click();
-  await expect(saved.getByRole("alert")).toHaveText("다른 분이 이 사례를 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.");
+  await expect(saved.getByRole("alert")).toHaveText("다른 분이 이 문장을 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.");
   await expect(ed, "고치기 창이 닫혀 거절된 글이 남지 않음").toHaveCount(0);
   await expect(rows).toHaveText([new RegExp(OTHER.replace(/[()]/g, "\\$&"))]);
   await expect(page.locator(".head .hsave")).toHaveText("저장 안 됨");

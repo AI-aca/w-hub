@@ -165,7 +165,7 @@ test("예상질문 보기(열람): 왼쪽 생기부로 만든 질문 · 자소�
   await tabs.getByRole("tab", { name: "과학고" }).click();
   await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
   await expect(page, "학급 값 남음").toHaveURL(/[?&]k=-(&|$)/);
-  await expect(page.getByRole("button", { name: "거르기 풀기" }), "학급 거름이 걸린 채").toBeVisible();
+  await expect(page.getByRole("button", { name: "조건 풀기" }), "학급 거름이 걸린 채").toBeVisible();
   await expect(row(page, "가상질갑")).toHaveCount(1);
 });
 

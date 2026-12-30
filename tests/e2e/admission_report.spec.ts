@@ -324,7 +324,7 @@ test("학생 화면의 진단 결과표 단추(점수 근거는 관리만) · �
   await open(page, "rp-vw@test.kr", "/#/weiz/record");
   const row = page.locator(".content table tr", { hasText: "가상나" });
   await expect(row.getByText("진단하다 멈춤")).toBeVisible();
-  await expect(page.locator(".content")).toContainText("'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.");
+  await expect(page.locator(".content")).toContainText("'진단하다 멈춤' 학생은 창이 닫혀 진단이 멈춰 있습니다. [이어서 진단]으로 그 학생 화면을 열어 두면 이어집니다.");
   await clean(page, "목록 진단 대기");
   await shot(page, "12_목록_진단대기", false);
   sql(`update core.jobs set status = 'stopped' where target->>'student_id' = '${S.B}'`);
