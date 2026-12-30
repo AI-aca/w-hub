@@ -196,7 +196,7 @@ test("학생별 추이 한 학생: 머리 글(지금 n학년 · 졸업한 학생
     await page.getByRole("group", { name: "조건" }).getByLabel("학년", { exact: true }).selectOption({ label: "전체 학년" }); // 학년은 고르기 칸(항목 117)
     const t = main.locator("table").first();
     await expect(main.locator(".ch h3")).toHaveText("결과고 전체 학생별 점수");
-    await expect(main.locator(".ch .note")).toContainText("이름을 누르면 개인 추이");
+    await expect(main.locator(".ch .note")).toContainText("이름을 누르면 그 학생의 점수 변화");
     await t.getByText("결과마", { exact: true }).click();
     await expect(main.locator(".ch h3")).toHaveText("결과마");
     await expect(main.locator(".ch .note")).toHaveText(`결과고 · ${year - 4}년 입학 · 수학`);
