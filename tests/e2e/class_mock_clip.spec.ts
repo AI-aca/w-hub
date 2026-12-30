@@ -1,7 +1,7 @@
 // 실전특강 · 모의고사 잘림(원장님 12-24, 가상 자료 · 1707×897): 고르기 칸 글, 표 상자 마지막 줄, 상자 안쪽 여백, 바뀐 내역 옆 창 폭과 붙은 머리 줄.
 import { expect, test, type Page } from "@playwright/test";
 import { call, type J, seedBase, seedNormal } from "./click_audit_seed";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { loginAs, prepare, resetDb, showPast } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
 const LONG = "영재학교 대비 심화 특별반";
@@ -71,7 +71,32 @@ test("표 상자 마지막 줄이 반만 잘려 보이지 않는다 · 반편성
   expect(Math.abs(at[1] - at[0])).toBeLessThanOrEqual(1);
   await page.goto(`/#/weiz/class/${S.term}/detail`);
   await expect(page.locator("main.main table.g.tt")).toBeVisible();
+  await showPast(page); // 줄이 많아야 상자가 굴러간다
   await expect.poll(() => cut(page)).toEqual({ rolls: true, off: 0, wide: 0 });
+});
+
+test("날짜별 회차 · 선생님별은 지난 회차를 숨긴 채 열리고 체크를 끄면 모두 · 진도는 이번 주 줄이 보이는 자리로", async ({ page }) => {
+  await open(page, `class/${S.term}/detail`);
+  const box = page.getByLabel("지난 회차 숨기기"), past = page.locator("table.tt tbody tr.past");
+  await expect(box).toBeChecked();
+  await expect(page.locator("table.tt tbody tr").first()).toBeVisible();
+  await expect(past).toHaveCount(0);
+  await box.uncheck();
+  await expect(past).not.toHaveCount(0);
+  await page.reload();
+  await page.goto(`/#/weiz/class/${S.term}/byteacher`);
+  const rows = page.locator("main table.t").first().locator("tbody tr");
+  await expect(box).toBeChecked();
+  await expect(rows.first()).not.toContainText("지남");
+  const n = await rows.count();
+  await box.uncheck();
+  await expect(rows.first()).toContainText("지남");
+  expect(await rows.count(), "지난 회차가 더해짐").toBeGreaterThan(n);
+  await page.goto(`/#/weiz/class/${S.term}/math`);
+  const now = page.locator("table.plan tr[data-now]");
+  await expect(now).toHaveCount(1);
+  await expect(now.locator("td").first()).toContainText(/이번 주|첫 수업 주|마지막 수업 주/);
+  await expect(now).toBeInViewport();
 });
 
 test("날짜별 회차에서 반을 고르면 나오는 과목 순서 상자에 안쪽 여백이 있다", async ({ page }) => {

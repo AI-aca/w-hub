@@ -2,7 +2,7 @@
 // 포인트 색 안은 E2E_ACCENT=a|b 로 고른다(아래 시험이 html data-accent 를 바꾼다. 없으면 index.html 기본값). 캡처 폴더는 SHOTS_DIR.
 // 날짜는 오늘 기준으로 만든다(대시보드의 '다가오는 수업'·'남은 휴강'이 비지 않게). 자료는 정해진 가짜 자료, 실제 학생 아님.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { loginAs, prepare, resetDb, showPast } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
 import { seedReport } from "./report_seed";
@@ -109,6 +109,7 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
   await shot(page, "02_수업_대시보드");
   await at(page, `${T}/summary`, "시간표"); await shot(page, "03_시간표_요약");
   await at(page, `${T}/detail`, "시간표"); await shot(page, "04_시간표_상세");
+  await showPast(page);
   // 과목 칩(B)이 줄 높이를 늘리지 않음: 같은 화면을 A(칩 없음)로 바꿔 줄 높이를 비교
   const rowH = () => page.locator("table.tt tbody tr").evaluateAll((rs) => rs.map((r) => Math.round(r.getBoundingClientRect().height)));
   const hB = await rowH();
