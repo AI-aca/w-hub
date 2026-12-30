@@ -73,7 +73,7 @@ const seen: Record<string, string> = {};
 async function tone(page: Page, ko: "생기부" | "자소서") {
   const color = (l: ReturnType<Page["locator"]>) => l.evaluate((e) => getComputedStyle(e).color);
   const c = await color(page.locator(".head h1.title")), th = page.locator(".content table.t thead th");
-  for (const n of [`${ko} 질문`, "질문 · 답", `${ko} 답`]) expect(await color(th.filter({ hasText: n })), `${n} 칸 머리`).toBe(c);
+  for (const n of [`${ko} 질문`, "질문 · 답", "학생 답"]) expect(await color(th.filter({ hasText: n })), `${n} 칸 머리`).toBe(c);
   expect(await color(page.locator(".side a.item.on")), "왼쪽 켜진 줄").toBe(c);
   expect(await color(th.filter({ hasText: "지원학교" })), "다른 칸 머리").not.toBe(c);
   seen[ko] = c;
