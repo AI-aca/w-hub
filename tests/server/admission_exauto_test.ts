@@ -208,14 +208,14 @@ Deno.test({ name: "이미 합격한 학생 채우기: 세기 → 등록(뽑기 �
   eq(await autoOf("P2"), undefined, "세기만 하면 등록 안 함");
   eq(ok200(await W(T.ad, "admExAutoFill")), { ok: true, added: 1, shared: 0, missing: 0 });
   const f = await autoOf("P2");
-  eq([f.outcome, f.record_file_id, (await exJobs(f.id)).length], ["sci_final", R.P2, 0], "뽑기는 걸지 않음(목록의 [뽑기 시작])");
+  eq([f.outcome, f.record_file_id, (await exJobs(f.id)).length], ["sci_final", R.P2, 0], "뽑기는 걸지 않음(목록의 [문장 모으기 시작])");
   eq(ok200(await W(T.ad, "admExAutoFill")), { ok: true, added: 0, shared: 0, missing: 0 }, "다시 돌려도 같음");
   const v = ok200(await W(T.ad, "admExView"));
   eq(v.fill, 0, "채운 뒤 채우기 수 0");
   const row = v.files.find((x: J) => x.id === f.id);
   eq([row.source, row.name, row.school_year, row.cases, row.job_id, row.chars > 200, v.wide], ["auto", "가상자동이", 2028, 0, null, true, true]);
   eq(Object.keys(row).includes("parsed_text"), false, "글자는 보내지 않음");
-  // [뽑기 시작]은 있는 동작(admExExtractStart) 그대로 — 자동 사례도 학생 생기부 글자로
+  // [문장 모으기 시작]은 있는 동작(admExExtractStart) 그대로 — 자동 사례도 학생 생기부 글자로
   const st = ok200(await W(T.ad, "admExExtractStart", { file_id: f.id }));
   eq((await waitJob(st.job_id)).status, "done");
   // 센터 제한 관리(센터 1): 이름 칸이 빈 값 · 센터 2 학생(P2) 원본은 막음 · 센터 1 학생(P3, 가짜 저장소에 올린 생기부) 원본은 열림
