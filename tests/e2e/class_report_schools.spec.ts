@@ -36,7 +36,7 @@ test("준비: 1지망이 다른 학생 여덟 · 모의고사 세 회", async ({
     rows: ids.map((student_id) => ({ student_id, m: 30, s: 21 })), cutoffs: i < 2 ? A : B }); // 환산 90 + 56 = 146
   for (const [i, id] of ids.entries()) await call("hopeSave", { term_id: S.term, student_id: id, field: "hope1", value: SCHOOL_NAMES[i], from: "" });
   const ses = await call("sessionSave", { term_id: S.term, on_date: "2026-03-04", start_t: "18:00", end_t: "20:00", week_label: "1주차", cells: [{ class_id: S.cls, subject_id: m.subjects[0].id, staff_id: null, note: "" }] });
-  S.ses = ses.id;
+  S.ses = (ses.sessions as J[]).find((x) => x.on_date === "2026-03-04")!.id;
   await seedReport(call, S.term);
 });
 
