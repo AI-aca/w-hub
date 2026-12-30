@@ -249,7 +249,7 @@ test("AI 대상 과목: 저장을 보내는 도중 창을 닫으면 묻고 로�
 test("AI 검수 초안: 칸에 글을 치고 창을 닫으면 묻고 머무르면 글 그대로 · 저장이 끊긴 채 로그아웃해도 물음 · 저장한 뒤에는 묻지 않음", async ({ page }) => {
   const id = await reviewRun("기말");
   await openAs(page, OWNER, input("기말"));
-  const rv = page.getByRole("region", { name: "AI 분석 검수" }), c = rv.getByLabel("1번째 줄 문항 내용"), bad = rv.getByRole("alert").filter({ hasText: "저장 안 됨" });
+  const rv = page.getByRole("region", { name: "AI 분석 검수" }), c = rv.getByLabel("1번째 줄 세부 내용"), bad = rv.getByRole("alert").filter({ hasText: "저장 안 됨" });
   await expect(c).toHaveValue("가상 초안 1", { timeout: 45_000 });
   await c.click(); await c.fill("닫기 앞에 고친 초안");
   expect(await reloadAsks(page)).toEqual(["beforeunload"]);
