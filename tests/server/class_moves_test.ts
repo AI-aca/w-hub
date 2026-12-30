@@ -430,7 +430,7 @@ Deno.test({ name: "바뀐 내역: 담임을 바꿈 · 비움 · 돌려 맡기 �
   await set(H.t다);
 }});
 
-Deno.test({ name: "담임을 학기마다(0058): 고른 학기에만 적음 · 손대지 않은 학기는 과정의 담임 그대로 · 되돌리기 · 돌려 맡기 · 반 담임 · 집중관리 · 학기 지우기 막음", ...opts, fn: async () => {
+Deno.test({ name: "담임을 학기마다(0058): 고른 학기에만 적음 · 적지 않은 학기는 앞 학기를 이어받음 · 되돌리기 · 돌려 맡기 · 반 담임 · 집중관리 · 학기 지우기 막음", ...opts, fn: async () => {
   const term = async (name: string, a: string, b: string) => {
     ok200(await W("owner", "classSetup", { kind: "term", course_id: H.course, name, starts_on: a, ends_on: b }));
     return ok200(await W("owner", "classMeta")).terms.find((t: J) => t.name === name).id as number;
@@ -445,11 +445,11 @@ Deno.test({ name: "담임을 학기마다(0058): 고른 학기에만 적음 · �
 
   eq(await three(), [H.t가, H.t가, H.t가, H.t가], "아직 아무 학기도 적지 않음 → 모두 과정의 담임");
   eq(ok200(await put(t2, H.t나, H.t가)).value, H.t나);
-  eq(await three(), [H.t가, H.t나, H.t가, H.t가], "둘째 학기만 바뀜");
+  eq(await three(), [H.t가, H.t나, H.t나, H.t가], "둘째 학기부터 바뀜(셋째는 이어받음) · 첫 학기는 그대로");
   eq(await hrOf(), raw, "과정에 적힌 담임은 그대로");
   eq(ok200(await put(t2, H.t다, H.t가)).conflict, true, "그 학기의 지금 담임과 견줌");
-  eq(ok200(await put(t3, null, H.t가)).value, null);
-  eq(await three(), [H.t가, H.t나, null, H.t가], "셋째 학기는 담임 없음(과정의 담임으로 돌아가지 않음)");
+  eq(ok200(await put(t3, null, H.t나)).value, null);
+  eq(await three(), [H.t가, H.t나, null, H.t가], "셋째 학기는 담임 없음(앞 학기 · 과정의 담임으로 돌아가지 않음)");
   // 다른 칸을 고쳐도 담임이 과정 쪽으로 새지 않음
   ok200(await W("owner", "rosterSave", { course_id: H.course, term_id: t2, student_id: S7, field: "note", value: "가상 메모" }));
   eq([await hrOf(), await three()], [raw, [H.t가, H.t나, null, H.t가]]);
@@ -499,6 +499,38 @@ Deno.test({ name: "담임을 학기마다(0058): 고른 학기에만 적음 · �
   await sql`delete from class.terms where id in (${t2}, ${t3})`;
   await sql`update class.classes set homeroom_staff_id = null where id = ${H.P}`;
   await sql`update class.enrollments set homeroom_staff_id = null, note = '' where course_id = ${H.course}`;
+}});
+
+Deno.test({ name: "담임 이어받기(총괄 결정 12-30): 과정 값만 · 첫 학기만 적음 · 둘째 학기에 바꿈 · 뒤 학기는 앞으로 안 감 · 만든 차례가 아니라 시작일 · 시작일 없는 학기 · 다른 과정", ...opts, fn: async () => {
+  const mk = async (course: number, name: string, a: string | null) => (await sql`insert into class.terms (course_id, name, starts_on) values (${course}, ${name}, ${a}) returning id::int as id`)[0].id as number;
+  // 만든 차례를 일부러 뒤섞음: 셋째 → 첫째 → 둘째 · 시작일 없는 학기. H.term(2026-09-01)은 모두보다 앞
+  const c = await mk(H.course, "이음 셋째", "2028-07-01"), a = await mk(H.course, "이음 첫째", "2027-07-01"), b = await mk(H.course, "이음 둘째", "2028-01-01"), z = await mk(H.course, "이음 날짜 없음", null);
+  const [oc] = await sql`insert into class.courses (workspace_id, name) values ('weiz', '이음 다른 과정') returning id::int as id`, ot = await mk(oc.id, "다른 과정 학기", "2020-01-01");
+  const kid = H.s2 as string, all = [H.term as number, a, b, c, z];
+  await sql`update class.enrollments set homeroom_staff_id = ${H.t가} where course_id = ${H.course} and student_id = ${kid}`;
+  await sql`update class.classes set homeroom_staff_id = ${H.t가} where id = ${H.P}`;
+  await sql`insert into class.term_student_homerooms (term_id, student_id, staff_id) values (${ot}, ${kid}, ${H.t다})`; // 다른 과정의 앞선 학기는 이어받지 않음
+  // 학생: 반편성 · 담임 탭이 같은 값 / 반: 집중관리
+  const kids = async () => { const o: (string | null)[] = []; for (const t of all) { const x = ok200(await W("owner", "rosterList", { course_id: H.course, term_id: t })).rows.find((r: J) => r.student_id === kid).homeroom_staff_id;
+    eq(ok200(await W("owner", "homeroomList", { course_id: H.course, term_id: t })).students.find((r: J) => r.student_id === kid).homeroom_staff_id, x); o.push(x); } return o; };
+  const cls = async () => { const o: (string | null)[] = []; for (const t of all) o.push(ok200(await W("owner", "focusData", { term_id: t })).classes.find((k: J) => k.id === H.P).homeroom_staff_id); return o; };
+  const set = async (t: number, value: string | null, from: string | null) => {
+    eq(ok200(await W("owner", "rosterSave", { course_id: H.course, term_id: t, student_id: kid, field: "homeroom_staff_id", value, from })).value, value);
+    eq(ok200(await W("owner", "setupCell", { kind: "class", id: H.P, term_id: t, field: "homeroom_staff_id", value, from })).value, value);
+  };
+  const both = async (want: (string | null)[], m: string) => { eq(await kids(), want, `학생 · ${m}`); eq(await cls(), want, `반 · ${m}`); };
+  await both([H.t가, H.t가, H.t가, H.t가, H.t가], "과정 값만 있음");
+  await set(a, H.t나, H.t가);
+  await both([H.t가, H.t나, H.t나, H.t나, H.t나], "첫째만 적음 → 뒤 학기가 이어받고, 그보다 앞 학기는 과정 값");
+  await set(b, H.t다, H.t나);
+  await both([H.t가, H.t나, H.t다, H.t다, H.t다], "둘째에 바꿈 → 비어 있는 셋째는 가장 가까운 둘째 것");
+  await set(z, H.t가, H.t다);
+  await both([H.t가, H.t나, H.t다, H.t다, H.t가], "뒤 학기에 적은 것은 앞 학기로 가지 않음");
+  await set(b, null, H.t다);
+  await both([H.t가, H.t나, null, null, H.t가], "'담임 없음'으로 적은 것도 이어받음");
+  await sql`delete from class.terms where id = any(${[a, b, c, z, ot]})`; await sql`delete from class.courses where id = ${oc.id}`;
+  await sql`update class.classes set homeroom_staff_id = null where id = ${H.P}`;
+  await sql`update class.enrollments set homeroom_staff_id = null where course_id = ${H.course}`;
 }});
 
 Deno.test({ name: "같이 쓰기: 담임 돌려 맡기 적용 둘이 같은 순간 → 둘 다 200 · 결과는 한 가지(학생 줄 잠금)", ...opts, fn: async () => {

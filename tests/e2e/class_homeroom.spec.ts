@@ -231,7 +231,7 @@ test("담임은 학기마다: 새 학기에서 반 담임 · 학생 담임을 �
   await owner(page, `/#/weiz/class/${t2}/setup`);
   const cls = page.getByRole("table", { name: "반 목록" }).locator("tbody tr", { hasText: "가상1반" });
   await cls.getByRole("button", { name: "가상1반 고치기" }).click();
-  await expect(dlg(page).getByTestId("set-home-term")).toContainText("(가상 다음 학기) 것만 바뀝니다");
+  await expect(dlg(page).getByTestId("set-home-term")).toContainText("(가상 다음 학기)부터 바뀝니다");
   await dlg(page).getByLabel("반 담임").selectOption({ label: "가상강사병" });
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);

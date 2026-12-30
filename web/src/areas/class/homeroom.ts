@@ -126,7 +126,7 @@ export function classHomeroomLine(app: App): TemplateResult {
   const list = ks.map((c) => `${c.short || c.name} ${staffName(c.homeroom_staff_id ?? "") || "정하지 않음"}`).join(" · ");
   return html`<p class="note" data-testid="class-homeroom" style="margin:0 0 var(--sp-2)">반 담임${terms().length > 1 && S.termId ? `(${termName(S.termId)})` : ""}: ${list}.
     ${can(app, "class", "admin") ? html`<a class="lnk" href=${href(app.ws, "class", String(S.termId), "setup")}>반 담임 고치기(실전특강 설정 › 반)</a>` : "반 담임은 실전특강 설정에서 관리 권한이 있는 분이 정합니다."}
-    아래 담임은 학생마다 정하는 학생별 담임입니다.${terms().length > 1 && S.termId ? " 담임은 학기마다 따로 적습니다." : ""}</p>`;
+    아래 담임은 학생마다 정하는 학생별 담임입니다.${terms().length > 1 && S.termId ? " 담임을 따로 적지 않은 학기는 바로 앞 학기 담임을 이어받습니다." : ""}</p>`;
 }
 
 /** [담임 돌려 맡기] 창: 선생님 고르기(체크) · 차례(끌기 · [위로]·[아래로]) · 규칙 넷 · [미리보기] → [적용](이미 담임이 있는 학생이 바뀌면 확인 창) */
