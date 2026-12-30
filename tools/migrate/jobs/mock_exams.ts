@@ -339,7 +339,8 @@ create temp table _cfg on commit drop as
          left(j->>'title', 100) as title, case when j->>'date' ~ '^\d{4}-\d{2}-\d{2}$' then (j->>'date')::date end as date,
          position('형성평가' in j->>'title') = 0 as in_total
   from _xe where action in ('new', 'refresh');
-update assess.assessments a set school_year = x.year, round = x.round, title = c.title, date = c.date, config = c.config, in_mock_total = c.in_total, updated_at = now()
+--    옛 시행일이 빈칸이면 새 사이트에서 채운 시행일(0056)을 지우지 않는다
+update assess.assessments a set school_year = x.year, round = x.round, title = c.title, date = coalesce(c.date, a.date), config = c.config, in_mock_total = c.in_total, updated_at = now()
   from _xe x join _cfg c on c.ref = x.ref where a.id = x.aid and x.action = 'refresh';
 insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config, in_mock_total, legacy_ref, created_by, updated_by)
   select 'weiz', 'mock', x.year, x.round, c.title, c.date, c.config, c.in_total, x.ref, '${BY}', '${BY}'

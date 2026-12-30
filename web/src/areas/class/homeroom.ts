@@ -14,18 +14,21 @@ import { cf, head, type Tab } from "../../shell/layout";
 import { classCond } from "./cond";
 import { classes, className, loadRoster, S, staffName } from "./state";
 import { kidCol, schoolTd } from "./kid_name";
+import { type ColSort, colSorted, colTh } from "./col_sort";
 import { href } from "../../shared/core/route";
 
 interface HStaff { id: string; name: string; title: string; active: boolean; tt: string[] }
 interface HExam { id: number; school_year: number; round: number; title: string; date: string | null }
 interface HScore { student_id: string; a: number; b: number; sum: number; rk: number }
-interface HPair { a: HExam; b: HExam; max: number; rows: HScore[] }
+interface HPair { a: HExam; b: HExam; max: number; /** 1차 · 2차 시험의 환산 만점 */ full: [number, number]; rows: HScore[] }
 interface HList { staff: HStaff[]; rotate_why: string; mock: { exams: HExam[]; pair: HPair | null } | null }
 interface RotRow { student_id: string; staff_id: string; order: number; before: string | null; a?: number; b?: number; sum?: number }
 interface RotResp { rows: RotRow[]; changed: number; overwrite: number; a: HExam; b: HExam }
 
 /** 탭 상태: key = 과정 · 고른 두 시험(바뀌면 다시 받음). pick = 고른 선생님(""= 전체 · "none" = 담임 없음) */
 const H = { key: "", loading: false, err: "", data: null as HList | null, ea: 0, eb: 0, pick: "" };
+/** 학생 표의 칸 머리 정렬. 처음 = 합계 석차 차례(점수가 없는 학생은 뒤에 이름순) */
+const HS: ColSort = { by: "", desc: false, home: true };
 const RULES = [
   "① 맡을 선생님과 차례는 아래에서 고릅니다(처음 = 이 과정 시간표에 칸이 있는 선생님, 이름순). 끌거나 [위로]·[아래로]로 차례를 바꿉니다.",
   "② 고른 모의고사 두 시험(앞 = 1차 · 뒤 = 2차)의 환산 총점 합계가 높은 학생부터 차례를 매깁니다. 한 시험이라도 점수가 없는 학생은 맨 뒤에 이름순입니다.",
@@ -34,6 +37,12 @@ const RULES = [
 ];
 /** [담임 돌려 맡기]가 잠긴 까닭(모의고사 시험이 둘 없을 때) — 한 명씩 손으로 정하는 길도 같이 */
 const NO_PAIR = "모의고사 시험이 둘 있어야 돌려 맡길 수 있습니다 — 모의고사 › 시험 목록에서 만듭니다. 그 전에도 [반편성] 탭 줄의 담임 칸에서 한 명씩 정할 수 있습니다.";
+/** 종합 반영을 켠 시험이 둘보다 적어 처음 고를 두 시험이 없을 때(시험은 둘 이상) */
+const PICK_TWO = "모의 종합 반영을 켠 모의고사가 둘보다 적습니다. 위에서 1차 · 2차 시험을 직접 고르면 합계를 보고 돌려 맡길 수 있습니다.";
+const pt = (v: number) => f1(v).replace(/\.0$/, "");
+/** 두 시험의 만점이 다르면 한 줄(합계는 점수를 그대로 더한 것이라 만점이 큰 시험이 더 크게 든다) */
+const fullDiff = (p: HPair | null) => p && pt(p.full[0]) !== pt(p.full[1])
+  ? html`<p class="note" data-testid="hr-full-diff" style="margin:0 0 var(--sp-2)"><b>두 시험의 만점이 다릅니다:</b> 1차 ${pt(p.full[0])}점 · 2차 ${pt(p.full[1])}점. 합계는 두 점수를 그대로 더한 것입니다.</p>` : nothing;
 const exLabel = (e: HExam) => `${e.school_year} ${e.round}차 · ${e.title}`;
 
 async function load(app: App, key: string): Promise<void> {
@@ -57,7 +66,7 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   const setEx = (k: "ea" | "eb", v: string) => { const o = k === "ea" ? "eb" : "ea"; if (Number(v) === H[o]) H[o] = H[k]; H[k] = Number(v); app.redraw(); };
   // 폭은 가장 긴 시험 이름대로(원장님 12-24 — 152px 고정이라 이름이 잘렸다). 한 줄에 안 들어가면 다음 줄로
   const exSel = (k: "ea" | "eb", label: string) => cf(html`<select class="sel fit" style="width:auto;max-width:100%" aria-label=${label} @change=${(e: Event) => setEx(k, (e.target as HTMLSelectElement).value)}>
-    ${exams.map((x) => html`<option value=${String(x.id)} .selected=${live(H[k] === x.id)}>${exLabel(x)}</option>`)}</select>`, label);
+    ${H[k] ? nothing : html`<option value="0" .selected=${live(true)}>시험 고르기</option>`}${exams.map((x) => html`<option value=${String(x.id)} .selected=${live(H[k] === x.id)}>${exLabel(x)}</option>`)}</select>`, label);
   const pair = mock?.pair ?? null;
   const cond = classCond(app, {
     summary: pair ? `${pair.a.round}차 + ${pair.b.round}차 합계` : "담임",
@@ -67,9 +76,10 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   const ed = can(app, "class", "editor");
   // 모의고사 시험이 둘 없으면 단추를 잠근 채 보이고 까닭을 단추 아래 한 줄로(실전특강 걷기 12-22 총괄 결정 — 전에는 단추가 아예 안 보여 새 과정에서 찾지 못함)
   const noPair = !!(ed && d && !why && mock && !pair);
+  const noWhy = exams.length > 1 ? PICK_TWO : NO_PAIR;
   const hd = head({ cond, title: "학생·반편성", tabs, tab: "homeroom",
     primary: ed && d && !why && pair ? html`<button class="btn pri" @click=${() => rotateDialog(app, d, pair)}>담임 돌려 맡기</button>`
-      : noPair ? html`<button class="btn pri" disabled aria-describedby="hr-rotate-why" title=${NO_PAIR}>담임 돌려 맡기</button>` : undefined });
+      : noPair ? html`<button class="btn pri" disabled aria-describedby="hr-rotate-why" title=${noWhy}>담임 돌려 맡기</button>` : undefined });
   if (H.err) return html`${hd}<div class="content">${failHere(H.err, () => { H.key = ""; H.err = ""; app.redraw(); })}</div>`;
   if (!d || !S.roster) return html`${hd}<div class="loading">불러오는 중…</div>`;
 
@@ -86,6 +96,9 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   const list = act.filter((r) => !H.pick || (H.pick === "none" ? !r.homeroom_staff_id : r.homeroom_staff_id === H.pick))
     .sort((x, y) => { const a = sc.get(x.student_id), b = sc.get(y.student_id);
       return a && b ? a.rk - b.rk || b.b - a.b || x.name.localeCompare(y.name, "ko") : a ? -1 : b ? 1 : x.name.localeCompare(y.name, "ko"); });
+  const val = (r: (typeof list)[number], by: string): string | number | null | undefined => { const s = sc.get(r.student_id); return by === "rk" ? s?.rk : by === "a" ? s?.a : by === "b" ? s?.b : by === "sum" ? s?.sum
+    : by === "center" ? cn(r.center_id) : by === "class" ? ((i) => (i < 0 ? null : i))(classes().findIndex((c) => c.id === r.class_id)) : staffN(r.homeroom_staff_id); };
+  const th = (by: string, label: string, cls = "c") => colTh(HS, by, label, app.redraw, cls);
   const t = teachers.find((x) => x.id === H.pick);
   const byCls = classes().map((c) => [c.short || c.name, list.filter((r) => r.class_id === c.id).length] as const).filter(([, n]) => n > 0);
   const title = H.pick === "" ? `전체 · 수강 중 ${act.length}명` : H.pick === "none" ? `담임 없음 · ${list.length}명`
@@ -94,18 +107,18 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
   return html`${hd}
   <div class="content">
     ${classHomeroomLine(app)}
-    ${noPair ? html`<p class="note" id="hr-rotate-why" data-testid="hr-rotate-why" style="margin:0 0 var(--sp-2)">${NO_PAIR}</p>` : nothing}
+    ${noPair ? html`<p class="note" id="hr-rotate-why" data-testid="hr-rotate-why" style="margin:0 0 var(--sp-2)">${noWhy}</p>` : nothing}
     <div role="group" aria-label="선생님 고르기" style="display:flex;flex-wrap:wrap;gap:var(--sp-1);margin-bottom:var(--sp-3)">${btn("", "전체", act.length)}
       ${teachers.map((x) => btn(x.id, `${x.name}T`, cnt(x.id)))}${none ? btn("none", "담임 없음", none) : nothing}</div>
     <div class="card"><div class="ch"><h3 data-hr-title>${title}</h3></div><div class="cb">
-      ${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr><th class="c">합계 석차</th><th>학생</th><th class="c">학교</th><th class="c">센터</th><th class="c">반</th>
-        <th class="c">1차</th><th class="c">2차</th><th class="c">합계${pair ? ` /${f1(pair.max).replace(/\.0$/, "")}` : ""}</th>${H.pick === "" ? html`<th class="c">담임</th>` : nothing}</tr></thead>
-        <tbody>${list.map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${kidCol(r)}</td>${schoolTd(r.student_id, "c")}<td class="c">${cn(r.center_id) || "-"}</td>
+      ${fullDiff(pair)}${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr>${th("rk", "합계 석차")}${th("name", "학생", "")}${th("school", "학교")}${th("center", "센터")}${th("class", "반")}
+        ${th("a", "1차")}${th("b", "2차")}${th("sum", `합계${pair ? ` /${pt(pair.max)}` : ""}`)}${H.pick === "" ? th("staff", "담임") : nothing}</tr></thead>
+        <tbody>${colSorted(HS, list, val).map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${kidCol(r)}</td>${schoolTd(r.student_id, "c")}<td class="c">${cn(r.center_id) || "-"}</td>
           <td class="c">${className(r.class_id) || "미배정"}</td><td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
         : html`<div class="empty">이 선생님이 맡은 학생이 없습니다.</div>`}
     </div></div>
     <div class="note" style="margin-top:var(--sp-2)">담당 학생은 추후 반편성 후 다시 배정될 수 있습니다. 한 명씩 바꾸기는 [반편성] 탭 줄의 담임 칸에서 합니다.
-      ${!mock ? " 모의고사 점수는 모의고사 열람 권한이 있는 분에게만 보입니다." : !pair && !noPair ? " 모의고사 시험이 둘 이상 있어야 합계를 봅니다." : ""}${ed && why ? ` ${why}` : ""}</div>
+      ${!mock ? " 모의고사 점수는 모의고사 열람 권한이 있는 분에게만 보입니다." : !pair && !noPair ? exams.length > 1 ? " 위에서 1차 · 2차 시험을 고르면 합계를 봅니다." : " 모의고사 시험이 둘 이상 있어야 합계를 봅니다." : ""}${ed && why ? ` ${why}` : ""}</div>
   </div>`;
 }
 
@@ -153,6 +166,7 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
     return html`<div class="db">
     <div class="note" data-rules style="display:grid;gap:var(--sp-1);margin-bottom:var(--sp-3)">${RULES.map((x) => html`<div>${x}</div>`)}</div>
     <div class="note" style="margin-bottom:var(--sp-2)">1차 = ${exLabel(pair.a)} · 2차 = ${exLabel(pair.b)} (조건 줄에서 바꿉니다)</div>
+    ${fullDiff(pair)}
     <ol aria-label="맡을 선생님 차례" style="list-style:none;margin:0;padding:0;display:grid;gap:var(--sp-1)">${order.map((id, i) => { const t = d.staff.find((x) => x.id === id)!; return html`
       <li draggable="true" data-staff=${id} style="display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) var(--sp-2);border:1px solid var(--line);border-radius:var(--r-s);cursor:grab"
         @dragstart=${() => { st.drag = i; }} @dragover=${(e: DragEvent) => e.preventDefault()} @drop=${(e: DragEvent) => { e.preventDefault(); move(st.drag, i, redraw); st.drag = -1; }}>

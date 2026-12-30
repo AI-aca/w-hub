@@ -61,12 +61,12 @@ export async function studentYearCounts(tx: Tx, ws: string, cids: number[] | nul
              else array[rc.y0] end
       ) as sy(y)
       union all
-      -- 시험 해: 날짜가 있으면 그 해 하나, 모의는 학년도 -2 · -1 두 해, 그 밖은 학년도 하나 — 많아야 두 줄이라 고정 두 줄(k = 0, 1)에서 고름(위와 같은 까닭)
+      -- 시험 해: 날짜가 있으면 그 해 하나(모의는 8~12월이면 다음 해까지), 날짜 없는 모의는 학년도 -2 · -1 두 해, 그 밖은 학년도 하나 — 많아야 두 줄이라 고정 두 줄(k = 0, 1)에서 고름(위와 같은 까닭)
       select a.student_id as sid, b.lo + d.k as y
       from assess.attempts a join assess.assessments x on x.id = a.assessment_id join act s on s.id = a.student_id
       cross join lateral (select
         case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 2 else x.school_year end as lo,
-        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 1 else x.school_year end as hi) b
+        case when x.date is not null then extract(year from x.date)::int + case when x.kind = 'mock' and extract(month from x.date) >= 8 then 1 else 0 end when x.kind = 'mock' then x.school_year - 1 else x.school_year end as hi) b
       cross join (values (0), (1)) as d(k)
       where x.status = 'active' and x.workspace_id = ${ws} ${live} and d.k <= b.hi - b.lo
     )

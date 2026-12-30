@@ -277,7 +277,7 @@ test("학급 평균: 칸 위 회색 '실제' · 영역을 고치면 Total 을 �
   await page.getByTestId("diag-avg-sort-total").click(); // 처음 = 큰 값부터
   expect(await order()).toEqual(["가상A반", "가상B반", "가상미달반"]);
   await page.getByTestId("diag-avg-sort-total").click();
-  expect(await order()).toEqual(["가상미달반", "가상B반", "가상A반"]);
+  expect(await order(), "Total 이 빈 학급은 어느 쪽이든 맨 아래").toEqual(["가상B반", "가상A반", "가상미달반"]);
   await expect(page.getByTestId("diag-avg-max"), "응시한 시험지의 만점 한 줄").toHaveText(/^이 학년 시험지의 만점\(지금 [1-9][\d.]*점\) 기준으로 넣습니다\.$/);
   await shot(page, "avg_sort_real");
   await prShot(page, 863, "class-avg");
