@@ -47,13 +47,15 @@ test("지금 반: 탭 한 줄 · 반편성 시험 평균 · 옮길 후보 · 합
   expect(await wide(page)).toBeLessThanOrEqual(0);
 });
 
-test("담임: 선생님은 고르기 칸으로 · 표 머리에 만점 · [담임 차례로 나눠 주기]", async ({ page }) => {
+test("담임: 선생님은 고르기 칸으로 · 표 위에 만점 · [담임 차례로 나눠 주기]", async ({ page }) => {
   await open(page, "roster");
   await page.getByRole("tab", { name: "담임", exact: true }).click();
   await expect(page).toHaveURL(/\/roster\/homeroom$/);
   const pick = page.getByLabel("담임 고르기", { exact: true });
   await expect(pick.locator("option").first()).toHaveText(/^전체 · 학생 \d+명$/);
   await expect(page.getByRole("button", { name: "담임 차례로 나눠 주기" })).toBeVisible();
+  await expect(page.getByTestId("hr-full")).toHaveText("시험마다 200점, 합계 400점 만점입니다.");
+  await expect(page.getByRole("table", { name: "담임 학생 목록" }).locator("thead")).not.toContainText("점)");
   await shot(page, "3_담임");
   await expect(page.locator(".main")).not.toContainText("돌려 맡");
 });

@@ -270,6 +270,16 @@ export function careBadge(app: App): string {
   return n ? `할 일 ${n}` : "";
 }
 
+/** 그 반의 학생마다 관리 대상인 까닭(반별 성적 표의 '관리 대상' 칸 · 엑셀 — 표 위 한 줄 careCount 와 같은 줄을 센다). 경보가 여럿이면 건수까지. 자료를 받기 전이면 null */
+export function careWhy(app: App, classId: number): Map<string, string> | null {
+  const d = careData(app, null);
+  if (!d) return null;
+  const by = new Map<string, Row[]>();
+  for (const r of pickRows(allRows(d), "class", String(classId))) by.set(r.student_id, [...(by.get(r.student_id) ?? []), r]);
+  return new Map([...by].map(([id, L]) => { const n = L.filter((r) => r.kind === "alert").length;
+    return [id, [n < L.length ? KIND.low5 : "", n ? `${KIND.alert}${n > 1 ? ` ${n}건` : ""}` : ""].filter(Boolean).join(" · ")]; }));
+}
+
 /** 반 명단 위 한 줄: 그 반의 관리 대상 줄 수 · 처리할 것(관리 대상 › 반별 · 그 반과 같은 수). 자료를 받기 전이면 null */
 export function careCount(app: App, classId: number): { n: number; open: number } | null {
   const d = careData(app, null);

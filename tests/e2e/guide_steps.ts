@@ -759,7 +759,7 @@ export const TASKS: Task[] = [
   { id: "c-report", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
     "c-rep-1": async (p) => {
       await click(p, side(p, ui("c-rep-1", 0)));
-      const made = p.getByRole("table", { name: "만든 리포트 목록" }).getByRole("link").first();
+      const made = p.locator('table[aria-label="만든 리포트 목록"] a, [data-testid="rp-old"] a').first();
       await expect(made).toBeVisible(LOAD);
       await point(p, p.locator(".head").getByRole("button", { name: ui("c-rep-1", 1), exact: true }));
       await click(p, made);

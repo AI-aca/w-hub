@@ -647,6 +647,13 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await expect(page.locator('table.fu tbody tr[data-kind="low3"]', { hasText: "이두리" })).toContainText("P반(Photon)");
   await expect(page.locator('table.fu tbody tr[data-kind="low3"]')).toHaveCount(1);
   await shot(page, "26_관리대상_선생님별");
+  // 반별 성적 표의 '관리 대상' 칸은 까닭을 적고, 칸의 건수를 더하면 표 위 한 줄과 같다(전에는 경보만 있는 학생이 '-')
+  await page.goto(`/#/weiz/class/${term}/dash/${pClass}`);
+  const why = (n: string) => page.locator("table.ev tbody tr", { hasText: n }).getByRole("link", { name: / 관리 대상으로$/ });
+  await expect(why("김하나")).toHaveText("경보");
+  await expect(why("이두리")).toContainText("반에서 아래 5명");
+  const all = (await page.locator("table.ev tbody").getByRole("link", { name: / 관리 대상으로$/ }).allTextContents()).flatMap((t) => t.split(" · ")).reduce((n, t) => n + Number(/^경보 (\d+)건$/.exec(t)?.[1] ?? 1), 0);
+  await expect(page.getByTestId("care-line")).toContainText(`관리할 일 ${all}건 가운데`);
   // 옛 주간 입력의 '이번 회 경보' 알림 칸은 주간 기록에 없다(경보는 관리 대상 한 곳 — 짜임 승인 12-20). 그 회차·반 칸은 그대로 열림
   await page.goto(`/#/weiz/class/${term}/input/${s2}/${pClass}`);
   await expect(page.getByRole("heading", { name: "주간 기록" })).toBeVisible();

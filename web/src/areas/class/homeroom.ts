@@ -85,8 +85,8 @@ export function homeroomMain(app: App): TemplateResult {
 
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
   const sc = new Map((pair?.rows ?? []).map((r) => [r.student_id, r]));
-  /** 머리 칸의 만점: 두 시험 저마다 200점(환산 총점), 합계는 둘을 더한 것 */
-  const full = (n: 1 | 2) => (pair ? ` (${f1(n === 2 ? pair.max : pair.max / 2).replace(/\.0$/, "")}점)` : "");
+  /** 표 위 한 줄의 만점: 두 시험 저마다 200점(환산 총점), 합계는 둘을 더한 것 */
+  const pt = (n: number) => `${f1(n).replace(/\.0$/, "")}점`;
   const list = act.filter((r) => !H.pick || (H.pick === "none" ? !r.homeroom_staff_id : r.homeroom_staff_id === H.pick))
     .sort((x, y) => { const a = sc.get(x.student_id), b = sc.get(y.student_id);
       return a && b ? a.rk - b.rk || b.b - a.b || x.name.localeCompare(y.name, "ko") : a ? -1 : b ? 1 : x.name.localeCompare(y.name, "ko"); });
@@ -100,8 +100,8 @@ export function homeroomMain(app: App): TemplateResult {
     ${classHomeroomLine(app)}
     ${noPair ? html`<p class="note" id="hr-rotate-why" data-testid="hr-rotate-why" style="margin:0 0 var(--sp-2)">${NO_PAIR}</p>` : nothing}
     <div class="card"><div class="ch"><h3 data-hr-title>${title}</h3></div><div class="cb">
-      ${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr><th class="c">합계 석차</th><th>학생</th><th class="c">학교</th><th class="c">센터</th><th class="c">반</th>
-        <th class="c">앞 시험${full(1)}</th><th class="c">뒤 시험${full(1)}</th><th class="c">합계${full(2)}</th>${H.pick === "" ? html`<th class="c">학생 담임</th>` : nothing}</tr></thead>
+      ${list.length ? html`${pair ? html`<p class="note" data-testid="hr-full" style="margin:0 0 var(--sp-2)">시험마다 ${pt(pair.max / 2)}, 합계 ${pt(pair.max)} 만점입니다.</p>` : nothing}<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr><th class="c">합계 석차</th><th>학생</th><th class="c">학교</th><th class="c">센터</th><th class="c">반</th>
+        <th class="c">앞 시험</th><th class="c">뒤 시험</th><th class="c">합계</th>${H.pick === "" ? html`<th class="c">학생 담임</th>` : nothing}</tr></thead>
         <tbody>${list.map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${kidCol(r)}</td>${schoolTd(r.student_id, "c")}<td class="c">${cn(r.center_id) || "-"}</td>
           <td class="c">${className(r.class_id) || "미배정"}</td><td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
         : html`<div class="empty">이 선생님이 맡은 학생이 없습니다.</div>`}
