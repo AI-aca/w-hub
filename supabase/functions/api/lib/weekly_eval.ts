@@ -7,7 +7,7 @@
 //   출결 = max(0, 100 − 5×결석 수업 − 2×지각 수업) · 교재 = max(0, 100 − 5×미지참 수업) — 수업마다 셈(한 주에 같은 과목 수업이 둘이고 둘 다 결석이면 두 번. 원장님 결정 12-28) · 태도 = max(0, 100 − 3×지적 횟수)(총괄 결정 12-20 — 짜임 8-2 D3 '한 주 한 과목 1회'를 바꿈)
 //   과제 = 넣은 칸의 A5·B3·C1·D0 평균 × 20 · 적극성 = 넣은 칸의 A5·B3·C1 평균 × 20(D1) · 복습 = 그 과목 복습 테스트(class.review_scores, D2)
 //     — 세 항목 모두 lib/week_score.ts(주간 기록 화면과 같은 함수, 화면끼리 숫자가 같게).
-//   모의 = 시험 회차마다 환산(200) ÷ 2 의 평균을 세 과목에 같게(D4·D5)
+//   모의 = 시험 회차마다 환산 ÷ 그 회 만점 × 100(만점 200 이면 ÷ 2)의 평균을 세 과목에 같게(D4·D5)
 // 과정 설정 셈 방식(총괄 결정 12-19): mock_mode subject = 과목마다 그 과목 칸(모의고사 과목 칸 이름 = 과목 이름) 원점수 ÷ 만점 × 100 의 본 회 평균,
 //   act_mode count = 발표 횟수(records.act) × 5, 최대 100, test_mode week = 수업마다 테스트 칸(records.test, 0~100) 가운데 넣은 칸 평균(빈칸 = 안 봄 — 평균에서 뺌).
 //   과제 환산은 평가 설정 hw_scale(기본 A 100 · B 60 · C 20 · D 0 = 기록표 A5 · B3 · C1 × 20).
@@ -56,7 +56,7 @@ export interface Rec {
 /** 복습 테스트 한 칸: state 응시·미응시·빼기(점수 셈은 week_score.ts reviewScore — 빼기 회 제외, 미응시 0, 셀 것이 없으면 0) */
 export interface Review { student_id: string; subject_id: number; no: number; score: number | null; state: string }
 /** 시험 회차의 학생 값(lib/exam_calc.ts examOf): 'skip' = 빼기 회, null = 안 본 회 */
-export interface ExamIn { rounds: number[]; of: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number> } | "skip" | null;
+export interface ExamIn { rounds: number[]; of: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number>; even?: number } | "skip" | null;
   /** 봤지만 환산 비율이 잘못돼 환산이 없는 회(비율 오류) */
   badOf?: (round: number, studentId: string) => boolean;
   /** 환산이 없는 회(수학을 아무도 넣기 전)의 과목 칸 100점 — mock_mode subject 만 읽는다 */
@@ -178,7 +178,7 @@ export function evaluate(inp: Input) {
     const r: Row = { student_id: s.student_id, name: s.name, name_no: s.name_no, comp: {}, sub: {}, math: null, sci: null, final: null, weak: null, rank: 0,
       note: 0, ntM: 0, ntS: 0, ntBy: { m: {}, s: {} }, agg: { att: null, hw: null, test: null, act: 0 }, trend: [], raw: {}, mockMath: null, mockSci: null,
       mockRecent: null, mock100: 0, mockPart: [], nrec: recN.get(s.student_id) ?? 0 };
-    // 시험: 회마다 환산(200). 모의 몫 = 본 회 환산 합 ÷ 2 ÷ 본 회 수(기록표 산식 차례 그대로). 빼기 회는 건너뜀, 본 회가 없으면 0
+    // 시험: 회마다 환산(만점이 200 이 아닌 회는 200 으로 바꾼 값 even). 모의 몫 = 본 회 환산 합 ÷ 2 ÷ 본 회 수(기록표 산식 차례 그대로). 빼기 회는 건너뜀, 본 회가 없으면 0
     let sum = 0, n = 0, only = 0, bad = 0;
     const areaBy: Record<string, number>[] = []; // 본 회마다 과목 칸 → 100점(mock_mode subject)
     for (const no of inp.exam.rounds) {
@@ -189,7 +189,7 @@ export function evaluate(inp: Input) {
       r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}) });
       r.raw[no] = {};
       areaBy.push(o.areas ?? {});
-      sum += o.comp; n++;
+      sum += o.even ?? o.comp; n++;
     }
     r.mock100 = n ? sum / 2 / n : 0;
     r.nrec += n + only;

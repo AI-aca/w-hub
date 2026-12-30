@@ -27,7 +27,7 @@ const L = longCells("mockskip", { why: ["까닭은", WHY_MAX] });
 export function mockHow(mode: string | undefined): string {
   return mode === "subject"
     ? `${EV} 이 과목 칸 (원점수 ÷ 만점 × 100) 의 평균 — 본 회차만(미응시 · 휴회 · 뺀 회차는 셈에서 뺌)`
-    : `${EV} 회 환산 총점(처음 값은 200점 만점) ÷ 2 의 평균 — 본 회차만(미응시 · 휴회 · 뺀 회차는 셈에서 뺌)`;
+    : `${EV} 회마다 환산 총점 ÷ 그 회 만점 × 100 의 평균 — 본 회차만(미응시 · 휴회 · 뺀 회차는 셈에서 뺌)`;
 }
 
 async function save(app: App, cls: number, r: EvRow, mockId: number, skip: boolean, reason: string): Promise<void> {
