@@ -49,6 +49,10 @@ test("성적 입력 표: 첫째도 (1), 학교가 다르면 학교 · 바뀐 내
     await c.press("Escape"); await c.blur(); await expect(c).toHaveValue("학교쌍"); await expect(c).toHaveAttribute("aria-invalid", "false");
   }
   await shot(page, "1_성적입력"); await prPhoto(page, 891, "naesin-input"); await prPhoto(page, 891, "naesin-input-1280", 1280);
+  const was = page.viewportSize()!; // 학교는 학교 칸에만 있으므로 좁은 창에서도 그 칸이 줄어 이름이 잘리지 않아야 한다
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await page.locator(".main td", { has: page.locator('select[aria-label$=" 학교"]') }).first().boundingBox())!.width, { message: "1280 의 학교 칸 폭" }).toBeGreaterThanOrEqual(115);
+  await page.setViewportSize(was);
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   const d = page.getByRole("dialog"); for (const n of shown) await expect(d).toContainText(`가상가중 중2 ${n}`);
 });
