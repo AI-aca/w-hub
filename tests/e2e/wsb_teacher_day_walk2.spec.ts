@@ -368,7 +368,7 @@ test("6 관리: 선생님에게는 없음 · 원장은 학교 · 선생님 넣�
   await press(side(op, "센터·학교·선생님"));
   await idle(op);
   for (const [kind, nm] of [["학교", "가상비둘중학교"], ["선생님", "가상비강사"]]) {
-    await press(op.locator(".card").filter({ has: op.getByRole("heading", { name: kind, exact: true }) }).getByRole("button", { name: "+ 추가" }));
+    await press(op.locator(".card").filter({ has: op.getByRole("heading", { name: kind, exact: true }) }).getByRole("button", { name: kind === "선생님" ? "+ 선생님 추가" : "+ 추가" }));
     const d = dlg(op, `${kind} 추가`);
     await type(d.locator("[data-f=name]"), nm);
     await look(op, `관리_${kind}추가창`, true);

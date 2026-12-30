@@ -262,7 +262,7 @@ test("R-2·R-10·R-14: 센터·선생님 편집 창 — 한도를 미리 보이�
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/org");
   const card = (h: string) => page.locator(".card").filter({ has: page.getByRole("heading", { name: h, exact: true }) });
-  await card("선생님").getByRole("button", { name: "+ 추가" }).click();
+  await card("선생님").getByRole("button", { name: "+ 선생님 추가" }).click();
   const d = page.getByRole("dialog", { name: "선생님 추가" });
   await expect(d.getByText("비고 (500자까지)")).toBeVisible();
   await expect(d.getByText("과목(쉼표로 구분, 한 과목 20자·10개까지)")).toBeVisible();
