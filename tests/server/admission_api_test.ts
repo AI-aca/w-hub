@@ -597,9 +597,10 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 학생 시트에만 
   const long = "가".repeat(32000) + "나".repeat(32000) + "다".repeat(5);
   await sql`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${tr.id}, '가상과학고', '1번', ${long}, '학생')`;
   // 6-14 후속: 예상질문 답 첨삭(0022)도 시트로 — 자소서 첨삭과 같은 칸
-  const IQT = "📝 Q1. [가상 대분류 - 가상 중분류] 가상 소제목";
+  const IQT = "📝 Q1. [가상 대분류 - 가상 중분류] 가상 소제목", XT = "Q1. [가상 대분류 - 가상 중분류] 가상 소제목";
   await sql`insert into admission.interview_annotations (workspace_id, track_id, kind, question_title, quote, occurrence, color, memo, created_by, updated_by)
     values ('weiz', ${tr.id}, 'record', ${IQT}, '가상 고른 답', 1, 'green', '가상 답 첨삭 메모', 'jed@test.kr', 'jed@test.kr')`;
+  await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${tr.id}, 'record', ${IQT}, '가상 백업 답')`;
   eq((await W(T.ed, "admBackup")).status, 403, "입력은 못 받음");
   eq((await W(T.vw, "admBackup")).status, 403, "열람은 못 받음");
   const b = ok200(await W(T.ad, "admBackup"));
@@ -607,8 +608,11 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 학생 시트에만 
   ok((b.sheets as J[]).every((x) => x.head === 1), "시트마다 머리 줄 하나(화면 xlsx.ts 가 굵게 · 틀 고정)");
   const ia = (b.sheets as J[]).find((x) => x.name === "예상질문 첨삭")!.rows as unknown[][];
   eq(ia[0], ["학생", "입시 학년도", "종류", "질문 제목", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"]);
-  eq(ia.filter((r) => r[0] === "가상사").map((r) => r.slice(0, 9)), [["가상사", 2028, "생기부(과학고용)", IQT, "가상 고른 답", 1, "green", "가상 답 첨삭 메모", "jed@test.kr"]],
-    "예상질문 답 첨삭 한 줄(종류는 쉬운 말)");
+  eq(ia.filter((r) => r[0] === "가상사").map((r) => r.slice(0, 9)), [["가상사", 2028, "생기부(과학고용)", XT, "가상 고른 답", 1, "green", "가상 답 첨삭 메모", "jed@test.kr"]],
+    "예상질문 답 첨삭 한 줄(종류는 쉬운 말 · 질문 제목 앞 그림 글자 없음)");
+  const an = ((b.sheets as J[]).find((x) => x.name === "예상질문 답")!.rows as unknown[][]).filter((r) => r[0] === "가상사");
+  eq(an.map((r) => [r[2], r[3], r[5]]), [["생기부(과학고용)", XT, "가상 백업 답"]], "예상질문 답 시트도 제목 앞 그림 글자 없음");
+  eq((await sql`select question_title from admission.interview_answers where track_id = ${tr.id}`).map((r) => r.question_title), [IQT], "저장된 제목(답을 잇는 열쇠)은 그대로");
   const stu = b.sheets[0].rows as unknown[][];
   eq(stu[0].slice(0, 6), ["학생", "센터", "학교", "학생 연락처", "학부모 연락처", "입시 학년도"]);
   eq(stu.find((r) => r[0] === "가상사")!.slice(3, 5), ["010-0000-1111", "010-0000-2222"], "학생 정보에 있는 값 그대로");
