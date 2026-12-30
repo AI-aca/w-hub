@@ -14,7 +14,7 @@ import { naesinReady } from "./naesin_rows.ts";
 import { ADM_WS_SET, AREA as ADM_AREA, trackOfWs } from "./admission_scope.ts";
 
 export interface AdmSum {
-  school_year: number; work_manage: boolean; files: number; diag_at: string | null;
+  school_year: number; work_manage: boolean; is_reference: boolean; files: number; diag_at: string | null;
   essay_status: string; essay_at: string | null; iq_sets: number; iq: number; target: string;
   result_1st: string; result_2nd: string; result_final: string; gifted_school: string; gifted_1st: string; gifted_2nd: string; gifted_final: string;
 }
@@ -78,7 +78,7 @@ export async function tabSummary(tx: Tx, me: Me, ws: string, sid: string, center
   let admission: TabSummary["admission"] = null;
   // 입시 권한의 센터 범위 밖이면 등록 여부와 상관없이 null(studentAdmission 과 같이 등록했는지조차 알리지 않음)
   if (aa && inCenters(aa, centerId)) {
-    const rows = await tx`select t.school_year, coalesce(p.work_manage, true) as work_manage,
+    const rows = await tx`select t.school_year, coalesce(p.work_manage, true) as work_manage, coalesce(p.is_reference, false) as is_reference,
         (select count(*)::int from admission.record_files f where f.student_id = t.student_id and f.status = 'active') as files,
         (select max(d.created_at) from admission.diagnoses d where d.student_id = t.student_id and d.status = 'active') as diag_at,
         coalesce(p.essay_status, '작성전') as essay_status, (select max(e.saved_at) from admission.essays e where e.track_id = t.id) as essay_at,

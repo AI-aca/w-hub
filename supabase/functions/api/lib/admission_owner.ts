@@ -1,6 +1,6 @@
 // 입시 — 올린 생기부가 그 학생의 것인지(이름 · 학교 확인). 판정과 막기는 이 파일 한 곳.
 //   원본(생기부분석 7f88baf bulkOne)은 일괄 올리기 화면만 이름 · 학교를 견주고 화면에만 '확인 필요'를 들고 있었다 — 화면을 다시 열면 사라져 다른 학생의 점수가 경고 없이 이 학생 결과가 됐다.
-//   W-HUB: 서버가 PDF 를 글자로 바꾼 바로 뒤에 견주어 파일 줄(record_files.owner_check)에 남긴다. 한 명 · 일괄 · 두 작업공간이 같은 길.
+//   W-HUB: 서버가 PDF 를 읽은 바로 뒤에 견주어 파일 줄(record_files.owner_check)에 남긴다. 한 명 · 일괄 · 두 작업공간이 같은 길.
 //   'ask'(확인 필요)인 파일은 선생님이 [맞음, 그대로 사용](admRecordOwnerOk)을 누르기 전에는 진단 · 자동 채점 · 예상질문 · 합격 사례 자동 등록에 쓰지 않는다.
 //   막는 조건(원본 생기부분석 record_index.html 756~758줄과 같음): 학생 이름이 글 어디에도 없음, 또는 등록 학교가 있는데 그 학교가 글 어디에도 없음(빈칸 · 줄바꿈 무시, '중학교' → '중').
 //     이름이 같은 다른 학생을 가려낼 수 있는 것은 학교뿐이다(총괄 msg_2d071fc9b6d4). 읽은 이름(owner_read)은 보여 주기만 한다
@@ -36,7 +36,7 @@ export function readName(head: string): string {
   return "";
 }
 
-/** 새로 바꾼 글자를 학생과 견준다(글 전체, 빈칸 무시) */
+/** 새로 읽은 글을 학생과 견준다(글 전체, 빈칸 무시) */
 export function ownerOf(text: string, s: { name: string; school_name: string }): { name_ok: boolean; school_ok: boolean; read: string } {
   const all = nm(text), name = nm(s.name);
   return { name_ok: !!name && all.includes(name), school_ok: !s.school_name || all.includes(nm(sch(s.school_name))), read: readName(text) };
@@ -92,10 +92,10 @@ export async function mustOwn(tx: Tx, recordFileId: number, inJob = false): Prom
   if (o.check === "ask") fail(`확인이 필요한 생기부입니다(${inJob ? noWhy(o.why) : askWhy(o.why, o.read, { name: f.name, school_name: f.school_name })}). 이 학생의 생기부가 맞으면 파일 줄의 [맞음, 그대로 사용]을 누른 뒤 다시 해 주세요.`, 409, "name_check");
 }
 
-/** 글자로 바꾸고 멈춘 작업의 끝 글(이름 없이). next = 진단까지 하려던 작업 */
+/** PDF를 읽고 멈춘 작업의 끝 글(이름 없이). next = 진단까지 하려던 작업 */
 export const holdMsg = (next: boolean, why: string): string =>
-  `글자로 바꿨지만 확인이 필요합니다(${noWhy(why)}). ${next ? "진단은 시작하지 않았습니다. " : ""}이 학생의 생기부가 맞으면 파일 줄의 [맞음, 그대로 사용]을 눌러 주세요.`;
-/** 글자로 바꾼 바로 뒤: 견준 결과를 파일 줄에 남긴다. 돌려줌 = 확인이 필요한 까닭(없으면 '') */
+  `PDF는 읽었지만 확인이 필요합니다(${noWhy(why)}). ${next ? "진단은 시작하지 않았습니다. " : ""}이 학생의 생기부가 맞으면 파일 줄의 [맞음, 그대로 사용]을 눌러 주세요.`;
+/** 읽은 바로 뒤: 견준 결과를 파일 줄에 남긴다. 돌려줌 = 확인이 필요한 까닭(없으면 '') */
 export async function markOwner(tx: Tx, recordFileId: number, text: string): Promise<string> {
   const [s] = await tx`select s.name, s.school_name from admission.record_files f join people.students s on s.id = f.student_id where f.id = ${recordFileId}`;
   if (!s) return "";
