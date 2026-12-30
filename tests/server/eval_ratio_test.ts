@@ -29,6 +29,10 @@ Deno.test("비율이 잘못된 시험: 원점수 · 합계 · 과목 칸은 그�
     const S = statsOf(conv), lab = JSON.stringify(conv);
     deepStrictEqual(want(S), want(ok), `${lab} 원점수`);
     deepStrictEqual([S.by.a.conv, S.by.a.cm, S.by.a.cs, S.cnt, S.ranked.size, S.conv.avg, S.bad], [undefined, undefined, undefined, 0, 0, null, true], `${lab} 환산`);
+    const raw = (x: ExamS) => [x.ms, x.ss, x.tot, x.pm, x.ps, x.pt, x.sub];
+    deepStrictEqual([raw(S), S.ms.avg, S.tot.avg], [raw(ok), 70, 145], `${lab} 원점수 평균은 비율과 상관없음`);
+    const T = (x: ExamS) => mockTable({ student_id: "a", raw: { 1: {} } } as never, 1, 1, NAMES.map((n, i) => ({ id: i + 1, name: n, category: i < 2 ? "수학" : "과학", sort: i })) as never, () => x, () => "", [1])[0];
+    deepStrictEqual([T(S).rows, T(S).conv.v, T(S).conv.avg, T(S).conv.pct], [T(ok).rows, null, null, null], `${lab} 성적표: 과목 · 합계의 평균과 상위 % 는 바른 비율일 때와 같음`);
     deepStrictEqual([examOf(S, "a", name), badTook(S, "a"), badTook(S, "c"), badTook(ok, "a")], [null, true, false, false], `${lab} 본 학생만 비율 오류`);
   }
 });

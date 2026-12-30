@@ -26,7 +26,7 @@ import { kstToday } from "../../lib/week_score.ts";
 import { EV } from "../../lib/class_words.ts";
 import { examWorld } from "../weekly/dashboard.ts";
 import { badTook } from "../../lib/exam_calc.ts";
-import { badRounds } from "../../lib/report_calc.ts";
+import { noneOf, badRounds } from "../../lib/report_calc.ts";
 import { mustReport } from "../../lib/report_range.ts";
 
 /** 리포트 기간 설정 화면 자료: 기간(저장본, 없으면 3회씩 기본 — saved false) · 학기 회차 · 11월 진단에 고를 수 있는 시험 */
@@ -302,7 +302,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
   }
   return {
     ...head, on, cut, noCut, groups: SCHOOL_NAMES, schools: SCHOOLS, st: { round: st.round, sum: clsSum },
-    students: rs.map((r) => ({ student_id: r.student_id, name: r.name, has: r.trend.length > 0 })), reports, ...badRounds(W, R, nameOf),
+    students: rs.map((r) => ({ student_id: r.student_id, name: r.name, has: r.trend.length > 0, ...noneOf(W, R, r.student_id, r.trend.length > 0) })), reports, ...badRounds(W, R, nameOf),
   };
 }
 

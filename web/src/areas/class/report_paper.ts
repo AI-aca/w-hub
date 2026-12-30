@@ -39,7 +39,7 @@ export interface Period { no: number; name: string; ids: number[]; rounds: numbe
 export interface Resp {
   /** 회차 → 학교 번호 → 커트라인(회차 열쇠가 있으면 그 회에 커트라인 줄이 있음) */
   cut?: Record<number, Record<number, number | null>>;
-  wins: Win[]; k: number; win: Win | null; students: { student_id: string; name: string; /** 구별 글이 붙지 않은 이름(화면이 받을 때 채움) */ plain: string; has: boolean }[]; reports: Rep[]; groups: string[]; schools: [string, number][]; mockCount: number;
+  wins: Win[]; k: number; win: Win | null; students: { student_id: string; name: string; /** 구별 글이 붙지 않은 이름(화면이 받을 때 채움) */ plain: string; has: boolean; /** 비율이 잘못된 회가 든 리포트에서 리포트가 없는 까닭 */ none?: "ratio" | "absent" }[]; reports: Rep[]; groups: string[]; schools: [string, number][]; mockCount: number;
   /** 이 리포트에 넣은 모의고사(이름 · 회차) */
   periods?: Period[]; saved?: boolean;
   /** 발표(count · grade) · 테스트(week · review) 셈 방식 — '학습 태도' 표 머리 이름 */

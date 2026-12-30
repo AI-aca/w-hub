@@ -158,6 +158,11 @@ Deno.test({ name: "환산 비율이 잘못 저장된 시험(0 · 글): 원점수
     const mk = ok200(await W("viewer", "evalResult", { term_id: I.term, view: "mock", on_date: "2026-12-01" }));
     eq([mk.rounds[1].bad, mk.rows.find((x: J) => x.student.student_id === I.가).by[2]], [why, { conv: null, rank: null }]);
   }
+  // 그 회만 넣은 리포트: 본 학생은 비율 때문에, 안 본 학생은 안 봐서 리포트가 없다
+  await sql`update class.report_periods set mock_ids = ${[I.m2]} where term_id = ${I.term}`;
+  const lone = (await rep()).students as J[];
+  eq([I.가, I.나].map((id) => { const x = lone.find((s) => s.student_id === id)!; return [x.has, x.none]; }), [[false, "ratio"], [false, "absent"]]);
+  await sql`update class.report_periods set mock_ids = ${[I.m1, I.m2]} where term_id = ${I.term}`;
   await conv("1.2");
   eq([await ev(), await rep()], [ev0, rep0], "고치면 전과 같은 값");
   await sql`delete from class.report_periods where term_id = ${I.term}`;

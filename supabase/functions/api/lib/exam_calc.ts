@@ -26,7 +26,7 @@ const mean = (a: number[]): number | null => a.length ? a.reduce((x, y) => x + y
 /** 같은 점수 같은 석차: 1 + 나보다 높은 점수 수 */
 export { rankIn };
 
-/** 한 회차 계산. basis: 석차 기준 인원(null = 점수가 있는 응시자 전체). conv: 모의고사 환산 비율(수학 km · 과학 ks), null = 비율이 잘못 저장된 시험 — 원점수 · 합계만 내고 환산 · 석차는 비운다(S.bad) */
+/** 한 회차 계산. basis: 석차 기준 인원(null = 점수가 있는 응시자 전체). conv: 모의고사 환산 비율(수학 km · 과학 ks), null = 비율이 잘못 저장된 시험 — 원점수 · 합계와 그 평균만 내고 환산 · 석차는 비운다(S.bad) */
 export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; ks: number } | null, basis: Set<string> | null): ExamS {
   const P = [...parts].sort((a, b) => a.sort - b.sort || a.id - b.id);
   const byId = new Map(P.map((p) => [p.id, p]));
@@ -41,7 +41,7 @@ export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; 
     raw.set(x.student_id, m);
     m.set(x.part_id, x);
   }
-  const by: Record<string, MockSum> = {}, cls: Record<string, number | null> = {}, skip = new Set<string>(), ranked = new Set<string>();
+  const by: Record<string, MockSum> = {}, cls: Record<string, number | null> = {}, skip = new Set<string>(), ranked = new Set<string>(), counted: string[] = [];
   /** 이 회에 한 명이라도 점수가 있는 과목 칸(없으면 아직 넣기 전) */
   const open = new Set(scores.filter((x) => x.score != null && x.state !== "미응시").map((x) => x.part_id));
   for (const [sid, m] of raw) {
@@ -65,14 +65,14 @@ export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; 
     if (math.length) { o.ms = math.reduce((a, p) => a + (val(p) ?? 0), 0); o.pm = o.ms / mxAll! * 100; }
     if (sci.length) { o.ss = sci.reduce((a, p) => a + (val(p) ?? 0), 0); o.ps = o.ss / sxAll! * 100; }
     o.tot = (o.ms ?? 0) + (o.ss ?? 0); o.tx = (mxAll ?? 0) + (sxAll ?? 0); o.pt = o.tot / o.tx * 100;
-    if (!conv) continue; // 비율 오류 — 환산 없음(석차 · 평균에도 안 듦)
+    if (basis == null || basis.has(sid)) counted.push(sid); // 원점수 · 합계의 평균과 상위 % 는 비율과 상관없이 낸다
+    if (!conv) continue; // 비율 오류 — 환산과 그 석차 · 평균만 없음
     if (math.length && sci.length) { o.cm = o.ms! / mxAll! * A; o.cs = o.ss! / sxAll! * B; o.conv = o.ms! / mxAll! * A + o.ss! / sxAll! * B; }
     else if (math.length) { o.cm = o.ms! / mxAll! * 200; o.conv = o.cm; }
     else { o.cs = o.ss! / sxAll! * 200; o.conv = o.cs; }
     if (basis == null || basis.has(sid)) ranked.add(sid);
   }
-  const R = [...ranked];
-  const col = (k: string | number): number[] => R.map((sid) => (typeof k === "number" ? markOf(by[sid], k) : (by[sid] as Record<string, number>)[k])).filter((v): v is number => v != null && Number.isFinite(v));
+  const col = (k: string | number): number[] => counted.map((sid) => (typeof k === "number" ? markOf(by[sid], k) : (by[sid] as Record<string, number>)[k])).filter((v): v is number => v != null && Number.isFinite(v));
   const stat = (k: string | number): MockStat => { const v = col(k); return { avg: mean(v), vals: v }; };
   const rk = col("conv");
   const max: Record<number, number | null> = Object.fromEntries(P.map((p) => [p.key, p.max]));

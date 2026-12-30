@@ -31,6 +31,12 @@ function fuRange(sid: string, g: { from: string; to: string; label: string }, fo
   return L.length ? `이 기간(${g.label})에 학원에서 ${FOLLOW_KINDS.filter(n).map((k) => `${k} ${n(k)}회`).join(", ")}를 진행했습니다.` : null;
 }
 
+/** 환산 비율이 잘못된 회가 든 리포트에서, 리포트가 없는 학생의 까닭: ratio = 봤지만 환산이 없음 · absent = 하나도 안 봄. 그 밖(빼 둔 회 등)과 비율이 바른 리포트는 칸이 없다 */
+export function noneOf(W: World, R: number[], sid: string, has: boolean): { none?: "ratio" | "absent" } {
+  if (has || !badRounds(W, R).bad_rounds) return {};
+  if (R.some((m) => badTook(W.statsOf(m), sid))) return { none: "ratio" };
+  return R.some((m) => W.statsOf(m).skip.has(sid) || W.statsOf(m).by[sid]?.tot != null) ? {} : { none: "absent" };
+}
 /** 고른 회 가운데 환산 비율이 잘못된 시험(화면 위 알림). 없으면 칸을 싣지 않는다 */
 export function badRounds(W: World, R: number[], nameOf = (m: number) => `${m}회`): { bad_rounds?: { name: string; bad: string[] }[] } {
   const xs = W.rounds.filter((x) => x.bad && x.has && R.includes(x.round)).map((x) => ({ name: nameOf(x.round), bad: x.bad! }));
