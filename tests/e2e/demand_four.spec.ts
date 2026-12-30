@@ -128,14 +128,14 @@ test("11 통계 막대그래프: 카드 폭 · 글자 크기 그대로 · 만점
   }
 });
 
-test("30 · 63 영역 열기·닫기: 위 띠 메뉴 가운데 · 단추 칸 머리 글", async ({ page }) => {
+test("30 · 63 메뉴 켜기·끄기: 위 띠 메뉴 가운데 · 단추 칸 머리 글", async ({ page }) => {
   await openAs(page, "owner@test.kr", "/#/weiz/admin/areas");
   const t = page.locator(".area-card").first();
   await expect(t.locator("tbody tr").first()).toBeVisible();
   await shot(page, "30_63_영역열기닫기");
   await mid(t.locator("tbody tr").first().locator("td").nth(1), "위 띠 메뉴");
-  if (!BEFORE) await expect(t.locator("thead th").last()).toHaveText("열기 · 닫기");
-  await clean(page, "영역 열기·닫기");
+  if (!BEFORE) await expect(t.locator("thead th").last()).toHaveText("켜기 · 끄기");
+  await clean(page, "메뉴 켜기·끄기");
 });
 
 test("30 · 31 · 63 평가 › 학생 상세 옆 창 · 바뀐 내역 옆 창", async ({ page }) => {

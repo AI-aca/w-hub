@@ -1,4 +1,4 @@
-// 관리 › 센터·학교·선생님: [이름만으로 바로 추가]에 40자를 넘긴 이름을 붙여넣어도 말없이 잘린 이름으로 추가되지 않는다(틀97). 두 작업공간. 자료는 모두 지어낸 가상 자료.
+// 관리 › 센터·학교·선생님: [이름만 넣고 바로 추가]에 40자를 넘긴 이름을 붙여넣어도 말없이 잘린 이름으로 추가되지 않는다(틀97). 두 작업공간. 자료는 모두 지어낸 가상 자료.
 import { expect as base, test } from "@playwright/test";
 import { openAs, shooter } from "./daily_kit";
 import { resetDb } from "./fixtures";
@@ -11,7 +11,7 @@ test.beforeAll(() => { test.setTimeout(120_000); resetDb(); });
 
 for (const [ws, nm] of [["weiz", "A"], ["yonsei", "B"]]) test(`선생님 이름만으로 추가(작업공간 ${nm}): 50자를 붙여넣으면 다 남고 알림 · 추가되지 않음 → 줄이면 추가`, async ({ page }) => {
   await openAs(page, "owner@test.kr", `/#/${ws}/admin/org`, 60_000);
-  const c = page.getByLabel("추가할 선생님 이름"), add = page.getByRole("button", { name: "이름만으로 바로 추가" }), rows = page.getByRole("table", { name: "선생님 목록" }).locator("tbody tr", { hasText: "가상긴이름" });
+  const c = page.getByLabel("추가할 선생님 이름"), add = page.getByRole("button", { name: "이름만 넣고 바로 추가" }), rows = page.getByRole("table", { name: "선생님 목록" }).locator("tbody tr", { hasText: "가상긴이름" });
   await c.click(); await page.keyboard.insertText(LONG); await shot(page, `붙여넣음_${nm}`);
   expect.soft((await c.inputValue()).length, "붙여넣은 이름이 다 남음").toBe(50);
   const why = page.locator("form", { has: c }).getByTestId("kept-why"); // 칸 바로 아래 까닭 글(실전특강 · 학생 여러 명과 같은 모양)

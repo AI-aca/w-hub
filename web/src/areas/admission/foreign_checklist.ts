@@ -23,7 +23,7 @@ function exView(data: unknown): TemplateResult | typeof nothing {
     case "legacy": return html`<div class="ck-ex bad" role="alert"><b>[위반 감지] 감점/결격 위험 문장이 발견되었습니다.</b><div class="note">예시: ${s(v.detail)}</div></div>`;
     case "clean": return html`<div class="ck-ex ok"><b>0점 처리되는 외부 수상, 부모·친인척 지위 등의 배제 사항이 없습니다.</b></div>`;
     default: return html`<div class="ck-ex ok"><b>0점 처리되는 외부 수상, 부모·친인척 지위 등의 배제 사항이 없습니다.</b>
-      <div class="note">이 결과에는 문장별 목록이 없습니다. 체크리스트를 다시 확인하면 위험 문장을 하나씩 보여 줍니다.</div></div>`;
+      <div class="note">이 결과에는 문장별 목록이 없습니다. 빠진 것 점검을 다시 하면 위험 문장을 하나씩 보여 줍니다.</div></div>`;
   }
 }
 
@@ -36,7 +36,7 @@ export function foChecklistView(body: string): TemplateResult {
   for (const it of list) { const c = s(it.category) || "기타"; groups.set(c, [...(groups.get(c) ?? []), it]); }
   const name = (it: It) => s(it.item) || s(it.title) || s(it.name);
   return html`${exView(data)}
-    ${[...groups].map(([cat, items]) => html`<div class="ck-grid" role="table" aria-label=${`${cat} 체크리스트`} style="margin-top:8px">
+    ${[...groups].map(([cat, items]) => html`<div class="ck-grid" role="table" aria-label=${`${cat} 점검`} style="margin-top:8px">
       <div class="ck-h" role="columnheader">${cat}</div><div class="ck-h" role="columnheader">상태</div><div class="ck-h" role="columnheader">주요 확인사항</div>
       ${items.map((it) => html`<div class="ck-c" role="cell"><b>${name(it) || cat}</b></div><div class="ck-c ck-st" role="cell">${badge(s(it.status))}</div><div class="ck-c" role="cell">${s(it.feedback)}</div>`)}
     </div>`)}

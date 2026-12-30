@@ -4,7 +4,6 @@
 //   바꾸기 = 학생 한 명 머리(입력 이상, 관리 중 등록 줄만) → 서버 admProfileSave 의 work_manage 갈래(입시 칸 번호 ver 로 동시 수정 막음).
 //   끄는 것은 자료를 지우지 않는다. 자료가 있으면 'n건은 그대로 남고 목록에서만 빠진다·학생 링크도 닫힌다'를 묻는다. 작업공간 B 는 이 표시를 쓰지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { head } from "../../shell/layout";
@@ -17,8 +16,12 @@ import { foTarget } from "./fowords";
 import { resultDone } from "./sciwords";
 import { admCrumb } from "./crumb";
 import { stuDrop, stuSlot } from "../../shell/stuslot";
+import { REF_MSG, refDash, refUses } from "../../shared/ui/ref_student";
+import type { Col } from "../../shared/ui/table";
 
 /** 화면 이름(입시·학생 메뉴 모두 같은 말) */
+/** 바꾸는 단추 이름(지금 값의 반대쪽) */
+export const WORK_BTN = (on: boolean): string => (on ? "생기부 진단만 하기" : "자소서 · 면접도 쓰기");
 export const WORK_KO = { manage: "입시 관리", record: "생기부 진단만" } as const;
 /** 입시 관리까지 하는 줄인지(값이 없으면 = 켬: 작업공간 B·입시 칸이 없는 줄) */
 export const isManage = (r: { work_manage?: boolean } | undefined): boolean => r?.work_manage !== false;
@@ -26,6 +29,13 @@ export const isManage = (r: { work_manage?: boolean } | undefined): boolean => r
  *  작업공간 B 는 파일과 상관없이 진단이 없는 학생. 홈 '진단 전 입시 학생'(서버 core/home.ts admission)과 같은 조건 — 홈의 수 = 간 목록의 줄 수 */
 export const waiting = (r: Row): boolean => { const fo = r.class_group !== undefined; return !r.last && (fo || r.files > 0) && r.track_status === "active" && r.student_status === "active" && !resultDone(r, foTarget(r.target_school), fo); };
 export const noFile = (r: Row): boolean => !r.last && !r.files;
+/** 참고용 학생 줄: 자소서 · 예상질문 · 링크 · 문자를 쓰지 않는다(작업공간 B 는 합격 결과 · 모의면접도) — 칸은 '-', 그 거름 칩에도 세지 않음(홈 할 일도 같음) */
+export const refOff = (r: Row): boolean => r.is_reference;
+/** 쓰지 않는 칸: 참고용 학생 줄만 '-'(정렬에서도 빈 값) */
+export const refBlank = (c: Col<Row>): Col<Row> => ({ ...c, value: (r) => (refOff(r) ? null : c.value(r)), cell: (r) => (refOff(r) ? refDash() : c.cell ? c.cell(r) : String(c.value(r) ?? "")) });
+/** 목록 표 위 한 줄: 참고용 학생이 그 표에 있을 때만('-' 의 까닭 — 손가락으로는 올려 볼 수 없으므로) */
+export const refNote = (app: App, rows: Row[]): TemplateResult | typeof nothing => (rows.some(refOff)
+  ? html`<p class="note" data-ref-note style="margin:0 0 8px">참고용 학생은 ${refUses(app.ws === "yonsei")} 쓰지 않습니다.</p>` : nothing);
 /** 줄·머리에 붙이는 구분 표 */
 export const workChip = (r: { work_manage?: boolean }): TemplateResult => (isManage(r)
   ? html`<span class="chip info" title="생기부 + 자소서·면접·합불·학생 링크">${WORK_KO.manage}</span>`
@@ -39,14 +49,24 @@ export function regOf(sid: string, tid?: number): Reg | undefined {
 
 /** 입시 관리를 끈 학생(생기부 진단만)의 자소서·면접 주소를 직접 열었을 때 — 편집창 대신 안내와 [학생 화면으로]만(검수 중간 1).
  *  주소의 등록 줄이 학생 정보에 있고 그 줄이 꺼져 있을 때만(학생 정보를 아직 못 받았으면 null — 받으면 다시 그림). 서버도 쓰기·AI 를 409 로 막는다. */
-export const WORK_OFF_MSG = "생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
+export const WORK_OFF_MSG = "생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 [자소서 · 면접도 쓰기]를 누르면 쓸 수 있습니다.";
 export function workOffPage(app: App, sid: string, tid: number): TemplateResult | null {
-  if (app.ws !== "weiz") return null;
+  const ref = refOffPage(app, sid, tid);
+  if (ref || app.ws !== "weiz") return ref;
   openStudent(app, sid);
   const reg = D.id === sid ? D.data?.regs.find((r) => r.id === tid) : undefined;
   if (!reg || isManage(reg)) return null;
   return html`${head({ crumb: admCrumb(app), title: D.data ? label(D.data.student) : "입시 학생", chips: workChip(reg) })}
     <div class="content"><div class="card"><div class="empty" role="status">${WORK_OFF_MSG}
+      <div style="margin-top:12px"><a class="btn pri" href=${href(app.ws, "record", sid)}>학생 화면으로</a></div></div></div></div>`;
+}
+
+/** 참고용 학생의 자소서 · 면접 주소를 직접 열었을 때 — 편집창 · 보기 대신 까닭과 [학생 화면으로]. 서버도 쓰기 · AI 를 409 로 막는다 */
+export function refOffPage(app: App, sid: string, tid: number): TemplateResult | null {
+  openStudent(app, sid);
+  if (D.id !== sid || !D.data?.regs.find((r) => r.id === tid)?.is_reference) return null;
+  return html`${head({ crumb: admCrumb(app), title: label(D.data.student), chips: html`<span class="chip">참고용</span>` })}
+    <div class="content"><div class="card"><div class="empty" role="status">${REF_MSG}. 이미 있는 자료는 그대로 있습니다. 지원·합격 표의 [고치기]에서 '참고용 학생' 표시를 풀면 다시 씁니다.
       <div style="margin-top:12px"><a class="btn pri" href=${href(app.ws, "record", sid)}>학생 화면으로</a></div></div></div></div>`;
 }
 
@@ -66,7 +86,7 @@ export function linkOff(reg: Reg, regs: Reg[]): string {
 export function offMessage(c: WorkCounts | undefined, link = "학생 링크도 닫힙니다(다시 켜면 같은 링크가 열립니다)."): string {
   const parts = c ? [c.essays && `자소서 ${c.essays}문항`, c.interviews && `예상질문 ${c.interviews}묶음`, c.answers && `학생 답 ${c.answers}건`,
     c.targets && `지원학교 ${c.targets}곳`, c.results && `합불 ${c.results}칸`].filter(Boolean) : [];
-  const data = c && n(c) ? `자료 ${n(c)}건(${parts.join(" · ")})은 그대로 남고 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다.` : "[자소서]·[면접] 목록과 합격·링크 보기에서 빠집니다.";
+  const data = c && n(c) ? `자료 ${n(c)}건(${parts.join(" · ")})은 그대로 남고 [자소서]·[면접] 목록과 지원 결과 보기에서만 빠집니다.` : "[자소서]·[면접] 목록과 지원 결과 보기에서 빠집니다.";
   return `이 학생을 '${WORK_KO.record}' 학생으로 바꿀까요? ${data} ${link} 생기부 진단·점수 근거는 그대로 씁니다.`;
 }
 
@@ -107,9 +127,9 @@ export function workCtl(app: App, sid: string, here: string, tid?: number): Temp
   if (!reg) return nothing;
   const edit = can(app, "admission", "editor") && reg.status === "active";
   if (!edit) return workChip(reg);
-  return html`<label class="chk" title="끄면 생기부 진단만 하는 학생(자소서·면접 탭·합격·링크·학생 링크 없음). 자료는 삭제하지 않습니다.">
-      <input type="checkbox" aria-label=${`${reg.school_year}학년도 ${WORK_KO.manage}(자소서·면접·합불·학생 링크)`} .checked=${live(W.want?.id === reg.id ? W.want.on : isManage(reg))} ?disabled=${W.busy}
-        @change=${(e: Event) => void save(app, sid, reg, (e.target as HTMLInputElement).checked, here)}>${WORK_KO.manage}(자소서·면접·합불·링크)</label>
+  const on = W.want?.id === reg.id ? W.want.on : isManage(reg);
+  return html`${workChip({ ...reg, work_manage: on })}<button type="button" class="btn sm" data-act="work" aria-label=${`${reg.school_year}학년도 ${WORK_BTN(on)}`} ?disabled=${W.busy}
+      title=${on ? "자소서·면접·지원·합격 목록에서 빠지고 학생 링크가 닫힙니다. 자료는 삭제하지 않습니다." : "자소서·면접 탭과 학생 링크를 씁니다."} @click=${() => void save(app, sid, reg, !on, here)}>${WORK_BTN(on)}</button>
     ${here !== "record" && here !== "basis" && W.busy ? html`<span class="note" role="status">바꾸는 중…</span>` : nothing}`;
 }
 /** 생기부 진단·점수 근거 탭 머리 오른쪽의 공용 저장 표시(화면_기준 4-5 — 그 탭에는 다른 저장 표시가 없음) */

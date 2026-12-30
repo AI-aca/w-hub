@@ -1301,16 +1301,16 @@ export const TASKS: Task[] = [
       await point(p, p.getByTestId("mq-adds")); await rest(p, 600);
     },
     "a-mrg-3": async (p) => {
-      await click(p, p.getByTestId("mq-grp").getByRole("button", { name: "고른 3건 확정", exact: true }));
+      await click(p, p.getByTestId("mq-grp").getByRole("button", { name: /^3건 정하기/ }));
       await rest(p, 700);
       await click(p, dlg(p).getByRole("button", { name: ui("a-mrg-3"), exact: true }));
-      await expect(p.locator(".mq-slot")).toContainText("3건 확정", LOAD); await rest(p, 600);
+      await expect(p.locator(".mq-slot")).toContainText("3건 정함", LOAD); await rest(p, 600);
     },
     "a-mrg-4": async (p) => {
       await click(p, p.locator(".mq-slot").getByRole("button", { name: ui("a-mrg-4"), exact: true }));
       await click(p, dlg(p).getByRole("button", { name: ui("a-mrg-4"), exact: true }));
       await expect(p.locator(".mq-slot")).toContainText("3건을 되돌렸습니다", LOAD);
-      await point(p, p.locator(".mq-seg").getByRole("button", { name: /^고른 것/ })); await rest(p, 600);
+      await point(p, p.locator(".mq-seg").getByRole("button", { name: /^이미 정한 것/ })); await rest(p, 600);
     },
   } },
   // 학생(그림 s-*): 한별(NAMES[0]) 학생 화면 · 새 학생 가람(NEW) 등록 · 모의고사 성적 입력 표의 이름 → 요약 옆 창 · 생기부 탭 진단 이력 → 큰 창
@@ -1423,7 +1423,7 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
     "r-up-4": async (p) => {
-      await point(p, stuRow(p, NAMES[0]).getByRole("link", { name: ui("r-up-4", 0), exact: true })); // 목록의 결과표 링크(학부모용 · 선생님용 둘 → [결과표 · 점수 근거] 하나, 공용 틀 2642ca4b)
+      await point(p, stuRow(p, NAMES[0]).getByRole("link", { name: ui("r-up-4", 0), exact: true })); // 목록의 결과표 링크(학부모용 · 선생님용 둘 → [결과표 보기] 하나, 공용 틀 2642ca4b)
       await point(p, side(p, ui("r-up-4", 1)));
     },
   } },
@@ -1452,16 +1452,15 @@ export const TASKS: Task[] = [
     "r-ex-1": async (p) => {
       await click(p, side(p, ui("r-ex-1", 0)));
       await expect(p.getByRole("heading", { name: ui("r-ex-1", 0), exact: true })).toBeVisible(LOAD);
-      await expect(p.getByRole("table", { name: "합격 사례" })).toBeVisible(LOAD);
+      await expect(p.getByRole("table", { name: "합격한 학생 목록" })).toBeVisible(LOAD);
     },
     "r-ex-2": async (p) => {
       // [뽑기 시작] 칸은 '뽑기 대기' 칩을 켰을 때만(생기부 진단 목록의 할 일 칸과 같은 꼴 — 총괄 msg_95f2e9822d59). 뽑기는 AI 를 부르므로 가리키기만
       await click(p, chip(p, ui("r-ex-2", 0)));
-      await point(p, p.getByRole("table", { name: "합격 사례" }).getByRole("button", { name: ui("r-ex-2", 1), exact: true }).first());
+      await point(p, p.getByRole("table", { name: "합격한 학생 목록" }).getByRole("button", { name: ui("r-ex-2", 1), exact: true }).first());
     },
     "r-ex-3": async (p) => {
-      await point(p, p.getByRole("table", { name: "합격 사례" }).getByRole("button", { name: ui("r-ex-3", 0), exact: true }).first());
-      await point(p, p.getByLabel(ui("r-ex-3", 1), { exact: true }));
+      await point(p, p.getByRole("table", { name: "합격한 학생 목록" }).getByRole("button", { name: ui("r-ex-3", 0), exact: true }).first());
     },
   } },
   { id: "e-edit", prep: (p) => go(p, `/#/${WS}/record`), steps: {
@@ -1478,7 +1477,7 @@ export const TASKS: Task[] = [
     },
     "e-ed-3": async (p) => {
       await click(p, p.getByRole("tab", { name: ui("e-ed-3", 0), exact: true }));
-      await type(p, p.getByRole("textbox", { name: "문항별 선생님 피드백" }), "까닭을 한 문장 더 쓰세요.");
+      await type(p, p.getByRole("textbox", { name: "문항별 선생님 의견" }), "까닭을 한 문장 더 쓰세요.");
     },
     "e-ed-4": async (p) => {
       await click(p, p.locator(".head").getByRole("button", { name: ui("e-ed-4", 0), exact: true }));
@@ -1556,7 +1555,7 @@ export const TASKS: Task[] = [
     },
     "i-q-3": async (p) => {
       await point(p, p.locator("main.main .empty").getByRole("button", { name: ui("i-q-3", 0), exact: true }));
-      await click(p, kindBtn(p, "자소서 기반"));
+      await click(p, kindBtn(p, "자소서로 만든 질문"));
       await click(p, p.getByRole("button", { name: /Q2\./ }));
       await rest(p, 600);
       await click(p, p.getByRole("button", { name: /Q1\./ }));
@@ -1617,7 +1616,7 @@ export const TASKS: Task[] = [
     "p-ps-1": async (p) => {
       await click(p, top(p, ui("p-ps-1", 0)));
       await expect(p.getByRole("heading", { name: ui("p-ps-1", 1), exact: true })).toBeVisible(LOAD);
-      await click(p, p.getByRole("button", { name: `${NAMES[1]} 입시 정보 ${ui("p-ps-1", 2)}`, exact: true }));
+      await click(p, p.getByRole("button", { name: `${NAMES[1]} 지원학교 · 담당 ${ui("p-ps-1", 2)}`, exact: true }));
       await expect(dlg(p).getByLabel(ui("p-ps-2", 0), { exact: true })).toBeVisible(LOAD);
     },
     "p-ps-2": async (p) => {
@@ -1639,7 +1638,8 @@ export const TASKS: Task[] = [
       await noClipboard(p);
       await click(p, p.getByRole("button", { name: `${NAMES[1]} ${ui("p-ps-4", 0)}`, exact: true }));
       await expect(p.locator("#toasts")).toContainText("링크", LOAD);
-      await click(p, p.getByRole("button", { name: `${NAMES[1]} ${ui("p-ps-4", 1)}`, exact: true }));
+      await point(p, p.getByRole("columnheader", { name: ui("p-ps-4", 1) }));
+      await click(p, p.getByRole("button", { name: `${NAMES[1]} 문자에 붙일 글 복사`, exact: true }));
       await rest(p, 900);
       sql(`update core.workspace_areas set ready = false where workspace_id in ('${WS}', '${WSB}') and area = 'admission'`);
     },
