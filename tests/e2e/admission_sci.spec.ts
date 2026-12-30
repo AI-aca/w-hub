@@ -8,6 +8,7 @@ import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { prShot } from "./pr_shot";
@@ -345,6 +346,7 @@ test("입학요강·지난 입학시험(관리): 업로드(학교는 파일 이�
   await card.getByLabel("2번째 파일 학교").selectOption("서울과고");
   await clean(page, "입학요강 올리기");
   await shot(page, "04_입학요강_업로드");
+  for (const w of [1707, 1280] as const) await prPhoto(page, , `upload-list-${w}`, w);
   await card.getByRole("button", { name: "2개 올리기" }).click();
   await expect(card.locator("tbody tr .chip.ok")).toHaveCount(2);
   const list = page.getByLabel("입학요강 목록");
