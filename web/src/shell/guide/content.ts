@@ -113,7 +113,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "문항 칸에 점수를 쓰고 Enter 로 아래 칸에 갑니다. 칸을 떠나면 그 칸만 바로 저장됩니다.", clip: "m-score-3", go: mock("input") },
       { text: "0점은 0, 안 본 문항은 빈칸입니다. 만점을 넘으면 저장하지 않고 빨간 칸으로 남습니다.", clip: "m-score-4", go: mock("input") },
     ] },
-    { id: "m-undo", title: "잘못 넣은 점수 한꺼번에 되돌리기", need: { area: MOCK, role: "editor" }, steps: [
+    { id: "m-undo", title: "잘못 넣은 점수 되돌리기", need: { area: MOCK, role: "editor" }, steps: [
       { text: "머리 오른쪽 [바뀐 내역]을 누릅니다.", clip: "m-undo-1", go: mock("input") },
       { text: "옆 창에서 누가 언제 어느 칸을 바꿨는지 봅니다.", clip: "m-undo-2", go: mock("input") },
       { text: "되돌릴 줄의 [되돌리기]를 누르고 확인합니다.", clip: "m-undo-3", go: mock("input") },
@@ -128,7 +128,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [성적표]를 누릅니다. 성적표에 넣을 평균은 '성적표 평균' 줄에서 고르고, [기본값]을 켜 두면 학년 인원에 맞춰 저절로 고릅니다.", clip: "m-rep-1", go: mock("report") },
       { text: "학생 줄의 [보기]를 누르면 성적표가 인쇄되는 모양 그대로 큰 창에 뜹니다. [다음 학생 ▶]으로 다음 학생을 봅니다. 표의 칸 머리를 누르면 그 칸 차례로 놓이고, 창에서 넘기는 차례도 같아집니다.", clip: "m-rep-2", go: mock("report") },
       { text: "창 머리의 [인쇄]·[PDF로 저장]으로 인쇄하거나 파일로 받습니다. ✕·Esc 로 닫으면 목록의 그 줄로 돌아옵니다.", clip: "m-rep-3", go: mock("report") },
-      { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄]를 누릅니다. [모두 PDF로 받기]를 목록 전체를 한 번에 받습니다. 시험을 보지 않은 학생도 목록과 일괄 파일에 '미응시'로 들어갑니다 — 빼려면 볼 학생만 골라 인쇄합니다.", clip: "m-rep-4", go: mock("report") },
+      { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄]를 누릅니다. [모두 PDF로 받기]는 목록 전체를 한 번에 받습니다. 시험을 보지 않은 학생도 목록과 일괄 파일에 '미응시'로 들어갑니다 — 빼려면 볼 학생만 골라 인쇄합니다.", clip: "m-rep-4", go: mock("report") },
     ] },
     { id: "m-trend", title: "학생 성적 추이 보기", need: { area: MOCK, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [성적 추이]를 누르고 [학생] 칸에서 학생을 고르면 차수마다 점수·석차·상위 %가 나옵니다.", clip: "m-trend-1", go: mock("trend") },
@@ -199,7 +199,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [평가]를 누르고 조건 줄 맨 앞의 [관리 대상]을 누르면 반별 종합점수 하위 학생과 경보가 한 표에 나옵니다.", clip: "c-foc-1", go: cls("care") },
       { text: "조치를 했으면 그 줄의 [조치 기록 쓰기]를 누릅니다(입력 권한).", clip: "c-foc-2", go: cls("care") },
       { text: "창에서 [내용]을 쓰고 [저장]을 누르면 '최근 기록' 칸에 나옵니다.", clip: "c-foc-3", go: cls("care") },
-      { text: "경보는 점수를 저장할 때마다 회차별로 계산됩니다. 조건 줄의 [묶음] 칸에서 반별·선생님별을, [상태] 칸에서 처리할 것·조치함을 고릅니다.", clip: "c-foc-4", go: cls("care") },
+      { text: "경보는 점수를 저장할 때마다 회차별로 계산됩니다. 조건 줄의 [모아 보기] 칸에서 반별·선생님별을, [상태] 칸에서 처리할 것·조치함을 고릅니다.", clip: "c-foc-4", go: cls("care") },
     ] },
     { id: "c-set", title: "과정·반과 평가 기준 정하기", need: { area: CLASS, role: "admin" }, steps: [
       { text: "왼쪽 목록 맨 아래 [실전특강 설정]을 누르면 [과정·반]이 열립니다.", clip: "c-set-1", go: cls("setup") },
