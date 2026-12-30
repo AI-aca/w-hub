@@ -207,10 +207,10 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
     return out;
   };
   const detailMock = async (nm: string) => {
-    await press(page.getByRole("link", { name: `${nm} 평가 상세 보기` })); // 평가 상세 칸의 [보기]
+    await press(page.getByRole("link", { name: `${nm} 성적 자세히` }));
     const sh = page.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
     await expect(sh).toBeVisible();
-    const t = sh.locator("table", { has: page.locator("th", { hasText: "과목 종합" }) });
+    const t = sh.locator("table", { has: page.locator("th", { hasText: "과목 점수" }) });
     const hd = (await t.locator("thead th").allInnerTexts()).map((x) => x.trim());
     const mi = hd.findIndex((h) => h.startsWith("모의고사"));
     const v = async (s: string) => Number((await t.locator("tbody tr").filter({ hasText: s }).locator("td").allInnerTexts())[mi]);
@@ -224,7 +224,7 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
   let d = await detailMock("가상몫을");
   const Ha = hand("avg");
   expect([near(d.alg, Ha["가상몫을"].mAlg), near(d.phy, Ha["가상몫을"].mPhy)], `가상몫을 항목별 ${d.head}: ${d.alg} · ${d.phy} / ${Ha["가상몫을"].mAlg}`).toEqual([true, true]);
-  expect(d.head, "모의고사 비율 35%").toBe("모의고사 35%");
+  expect(d.head.replace(/\s+/g, " "), "모의고사 비율 35%").toBe("모의고사 (전체의 35%)");
   await shot(page, "평가_학생상세_가상몫을_회환산평균");
   await page.keyboard.press("Escape");
   done("4. 평가 반 명단 · 학생 상세(셈 방식 기본)", "-", avgOut.join(" | "));
