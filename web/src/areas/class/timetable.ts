@@ -38,11 +38,14 @@ const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Pa
 const logBtn = (app: App) => classLogButton(app, "timetable", () => loadTerm(app, S.termId));
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
-/** [지난 회차 숨기기](날짜별 회차 · 선생님별이 같이 씀). null = 아직 누르지 않음: 남은 회차가 있으면 숨긴 채 연다(open_at.ts pastHidden) */
-let hidePast: boolean | null = null;
+/** [지난 회차 숨기기](날짜별 회차 · 선생님별이 같이 씀). null = 아직 누르지 않음: 남은 회차가 있으면 숨긴 채 연다(open_at.ts pastHidden).
+ *  누른 값은 그 학기에서만 쓴다 — 다른 학기로 이어지면 다 끝난 학기에서 표가 비어 보인다 */
+const PAST = { term: 0, hide: null as boolean | null };
+const pastSel = (): boolean | null => (PAST.term === S.termId ? PAST.hide : null);
+const setPast = (hide: boolean): void => { PAST.term = S.termId; PAST.hide = hide; };
 /** 지난 날짜의 회차를 만들거나 옮겼으면 지난 회차도 보인다 — 방금 저장한 줄이 안 보이면 안 들어간 줄 안다 */
-const showSaved = (...days: string[]): void => { if (days.some((d) => d && d < kstDay())) hidePast = false; };
-const pastBox = (app: App, on: boolean): TemplateResult => html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${live(on)} @change=${(e: Event) => { hidePast = (e.target as HTMLInputElement).checked; app.redraw(); }}>지난 회차 숨기기</label>`;
+const showSaved = (...days: string[]): void => { if (days.some((d) => d && d < kstDay())) setPast(false); };
+const pastBox = (app: App, on: boolean): TemplateResult => html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${live(on)} @change=${(e: Event) => { setPast((e.target as HTMLInputElement).checked); app.redraw(); }}>지난 회차 숨기기</label>`;
 /** 강사별 내 수업 표 정렬 */
 const TST: TableState = { sort: "", desc: false };
 /** 요일 틀 요일 고르기(-1 = 전체) · 날짜별 회차 반 고르기(0 = 전체) · 강사별 고른 강사("" = 처음엔 본인 또는 첫 강사) */
@@ -272,10 +275,10 @@ export function detailMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const score = can(app, "scores_weekly", "viewer"); // 시간표를 못 고치는 선생님은 칸을 누르면 성적 입력으로
   const all = classes(), pick = todoPick();
-  if (pick.fresh) { TV.cls = 0; hidePast = false; }
+  if (pick.fresh) { TV.cls = 0; setPast(false); }
   if (TV.cls && !all.some((c) => c.id === TV.cls)) TV.cls = 0;
   const cls = TV.cls ? all.filter((c) => c.id === TV.cls) : all;
-  const today = kstDay(), hide = pick.todo ? hidePast === true : pastHidden(hidePast, S.term!.sessions.map((s) => s.on_date), today); // 정할 것만 볼 때는 지난 것도 보인다
+  const today = kstDay(), hide = pick.todo ? pastSel() === true : pastHidden(pastSel(), S.term!.sessions.map((s) => s.on_date), today); // 정할 것만 볼 때는 지난 것도 보인다
   const rows = S.term!.sessions.filter((s) => (!hide || s.on_date >= today) && (!pick.todo || missing(s)));
   // 모의고사 · 해설 칸(총괄 항목 175): 학기에 이은 모의고사 회차 날짜로 셈(tt_more.ts)
   const mk = mockMarks(S.term!.sessions, mockDays(app));
@@ -337,7 +340,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
   const sid = want && ids.includes(want) ? want : mine && ids.includes(mine) ? mine : ids[0] ?? "";
   const sel0 = html`<select class="sel" aria-label="선생님" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), "byteacher", (e.target as HTMLSelectElement).value); }}>
     ${ids.map((i) => html`<option value=${i} .selected=${live(i === sid)}>${staffName(i)}${i === mine ? " (나)" : ""}</option>`)}</select>`;
-  const today = kstDay(), hide = pastHidden(hidePast, ss.filter((s) => s.cells.some((x) => x.staff_id === sid)).map((s) => s.on_date), today);
+  const today = kstDay(), hide = pastHidden(pastSel(), ss.filter((s) => s.cells.some((x) => x.staff_id === sid)).map((s) => s.on_date), today);
   const cond = classCond(app, { summary: sid ? `${staffName(sid)}${hide ? " · 지난 회차 숨김" : ""}` : "선생님 없음", lead: viewTabs(app, "timetable", "byteacher"), body: sid ? condRow(html`${cf(sel0)}${cf(pastBox(app, hide))}`) : undefined });
   const hd = head({ cond, title: "시간표" });
   if (!sid) return html`${hd}<div class="content"><div class="card"><div class="empty">날짜별 회차에 선생님이 정해진 칸이 없습니다.${can(app, "class", "editor") ? html` ${termGo(app, "detail", "날짜별 회차")}의 반 칸에서 선생님을 정합니다.` : ""}</div></div></div>`;

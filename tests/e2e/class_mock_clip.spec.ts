@@ -24,6 +24,10 @@ test("준비: 보통 자료 + 학생 24명 · 이름이 긴 반 · 회차 12개"
   }
   const day = (k: number) => new Date(Date.now() + 9 * 36e5 + k * 864e5).toISOString().slice(0, 10);
   for (let w = 2; w <= 9; w++) await c("sessionSave", { term_id: S.term, on_date: day(w * 7), start_t: "18:30", end_t: "21:30", week_label: `${w + 4}주`, mock: false, cells: [{ class_id: cls[0], subject_id: sub("대수"), staff_id: m.staff[0].id }] });
+  // 회차가 모두 지난 학기
+  await c("classSetup", { kind: "term", course_id: course, name: "가상 지난 학기", starts_on: day(-120), ends_on: day(-60) });
+  S.old = (await c("classMeta")).terms.find((x: J) => x.name === "가상 지난 학기").id;
+  await c("sessionSave", { term_id: S.old, on_date: day(-90), start_t: "18:30", end_t: "21:30", week_label: "1주", mock: false, cells: [{ class_id: cls[0], subject_id: sub("대수"), staff_id: m.staff[0].id }] });
 });
 
 const open = async (page: Page, to: string) => {
@@ -83,6 +87,15 @@ test("날짜별 회차 · 선생님별은 지난 회차를 숨긴 채 열리고 
   await expect(past).toHaveCount(0);
   await box.uncheck();
   await expect(past).not.toHaveCount(0);
+  // 숨기기를 눌러 둔 채 회차가 모두 지난 학기로 가도 표가 비지 않고, 돌아오면 누른 값 그대로
+  await box.check();
+  await expect(past).toHaveCount(0);
+  await page.goto(`/#/weiz/class/${S.old}/detail`);
+  await expect(past).toHaveCount(1);
+  await expect(box).not.toBeChecked();
+  await page.goto(`/#/weiz/class/${S.term}/detail`);
+  await expect(box).toBeChecked();
+  await expect(past).toHaveCount(0);
   await page.reload();
   await page.goto(`/#/weiz/class/${S.term}/byteacher`);
   const rows = page.locator("main table.t").first().locator("tbody tr");
