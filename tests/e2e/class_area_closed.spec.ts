@@ -1,4 +1,4 @@
-// 관리 › 영역 열기·닫기에서 '수업'만 닫았을 때 실전특강 옆 메뉴 · 주소로 바로 열기 · 서버를 계정 셋(보기 · 관리 · 원장)으로 본다(표 326줄). 자료는 모두 가상.
+// 관리 › 메뉴 켜기·끄기에서 '수업'만 닫았을 때 실전특강 옆 메뉴 · 주소로 바로 열기 · 서버를 계정 셋(보기 · 관리 · 원장)으로 본다(표 326줄). 자료는 모두 가상.
 //   사진은 확인 앞에서 찍는다 — 같은 시험을 고치기 전 코드로 돌리면 고치기 전 모습이 남는다.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, ROLES, seedBase, seedNormal, sql, token } from "./click_audit_seed";
@@ -63,7 +63,7 @@ for (const [who, email] of WHO) {
     await page.goto(`/#/${S.wsA}/class/${S.term}/roster`);
     await page.waitForTimeout(2500);
     await shot(page, `26_${who}_2_주소로열기`);
-    await expect(page.getByTestId("denied")).toContainText("‘수업’ 영역이 닫혀 있어");
+    await expect(page.getByTestId("denied")).toContainText("‘수업’ 영역이 꺼져 있어");
     flip(true);
     await page.reload();
     for (const name of CLASS) await expect(link(name), `다시 열림: ${name}`).toBeVisible();

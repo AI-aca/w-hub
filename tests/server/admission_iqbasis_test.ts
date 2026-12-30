@@ -152,7 +152,7 @@ Deno.test({ name: "③ 그 기준의 생기부가 없으면 무엇이 없는지 
   AI.calls = [];
   const r = await W(T.ad, "admIqAi", { track_id: K["둘다"], kind: "record", basis: "", req: crypto.randomUUID(), redo: true });
   eq([r.status, r.json.code], [409, "not_ready"]);
-  eq(r.json.error, "글자로 바꾼 '3학년 1학기까지' 생기부가 없습니다. [생기부 진단] 탭에서 '3학년 1학기까지'로 올려 주세요.");
+  eq(r.json.error, "읽어 둔 '3학년 1학기까지' 생기부가 없습니다. [생기부 진단] 탭에서 '3학년 1학기까지'로 올려 주세요.");
   eq(AI.calls.length, 0);
   eq((await get(K["둘다"])).sets.length, 1, "옛 묶음 그대로");
   // 알 수 없는 기준 · 한 학교만 지원한 학생의 자소서 기반 영재학교용은 거절(두 학교 학생의 자소서 기반은 ⑥)
