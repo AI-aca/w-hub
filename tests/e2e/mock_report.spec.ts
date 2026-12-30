@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import * as O0 from "../server/wmock/report_original.js";
-import { calc, f1, pairCalc } from "../../web/src/shared/core/mock_calc";
+import { calc, cutGap, f1, pairCalc, upDown } from "../../web/src/shared/core/mock_calc";
 import { parseTool, toolSheets } from "../../web/src/areas/scores/tool";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
@@ -344,7 +344,6 @@ test("종합성적 › 두 시험 합산 · 비교: 1차 + 2차 합계 석차 ·
   await expect(tb.locator("thead tr.mx th").first()).toHaveText("만점");
   await expect(tb.locator("thead tr.mx th").nth(10), "합계 칸 아래 만점").toHaveText(String(Math.round(k.max * 10) / 10));
   expect(k.cuts.map((c) => c.name), "두 시험에 다 값이 있는 컷 둘").toEqual(["서울, 경기, KSA", "인천, 대구, 대전"]);
-  const sgn = (v: number) => (v > 0 ? "+" : "") + f1(v);
   for (const [n, r] of k.rows.slice(0, 5).entries()) {
     const cells = tb.locator("tbody tr").nth(n).locator("td");
     const t = b.takers[r.ib];
@@ -353,8 +352,8 @@ test("종합성적 › 두 시험 합산 · 비교: 1차 + 2차 합계 석차 ·
     await expect(cells.nth(6)).toHaveText(f1(r.a));
     await expect(cells.nth(9)).toHaveText(f1(r.b));
     await expect(cells.nth(10)).toHaveText(f1(r.sum));
-    await expect(cells.nth(11)).toHaveText(f1(Math.abs(r.diff)) === "0.0" ? "0.0" : `${r.diff > 0 ? "▲" : "▼"}${f1(Math.abs(r.diff))}`);
-    await expect(cells.nth(12)).toHaveText(sgn(r.avg - k.cuts[0].tot));
+    await expect(cells.nth(11)).toHaveText(upDown(r.diff));
+    await expect(cells.nth(12)).toHaveText(cutGap(r.avg - k.cuts[0].tot));
   }
   await expect(page.locator(".kpis")).toContainText(`${k.N}명`);
   await expect(page.locator(".kpis .kpi").filter({ hasText: "오른 학생" })).toContainText(`${k.up}명`);

@@ -3,7 +3,7 @@
 // 원본과 차이 0 은 tests/server/mock_calc_test.ts 가 원본 함수(tests/server/wmock/calc_original.js)와 무작위 자료로 확인한다.
 // 이 파일은 아무것도 가져오지 않는다(Deno·브라우저 어디서나 그대로 돌아가게). 숫자 하나 바꾸면 대조 시험이 깨진다.
 
-import { R9, round1 } from "./round1.ts";
+import { R9, round1, sign1 } from "./round1.ts";
 
 export type Num = number | null;
 export interface MockItem { no: string; area: string; max: number }
@@ -206,4 +206,16 @@ export function pairCalc(a: Calc, b: Calc, ka: (string | null)[], kb: (string | 
     rows, ...pairStat(rows, cuts), onlyA: [...seenA].filter((k) => !ib.has(k)).length, onlyB: [...ib.keys()].filter((k) => !seenA.has(k)).length, max: a.max.ct + b.max.ct,
     onlyIn: { a: lone(cutsA, cutsB), b: lone(cutsB, cutsA) },
   };
+}
+/** 0 은 아닌데 소수 한 자리로 적으면 0.0 이 되는 차이 */
+const tiny = (v: number): boolean => R9(v) !== 0 && round1(Math.abs(v)) === 0;
+/** 커트라인과의 차이 글: 딱 같으면 '0.0', 0.0 으로 보이지만 같지 않으면 말로(실전특강 안전선 차이와 같은 글) — '커트라인 이상' 학생 수와 어긋나 보이지 않게 */
+export const cutGap = (v: number): string => (R9(v) === 0 ? "0.0" : tiny(v) ? (v > 0 ? "0.1 미만 넘음" : "0.1 미만 모자람") : sign1(v));
+/** 앞 시험보다 오르내린 점수: ▲ 오름 · ▼ 내림(빼기 표가 안 봄의 - 와 헷갈리지 않게). 0.0 으로 보이지만 같지 않으면 말로 — '오른 · 내린 학생' 수와 어긋나 보이지 않게 */
+export const upDown = (v: number): string => (R9(v) === 0 ? "0.0" : tiny(v) ? (v > 0 ? "0.1 미만 오름" : "0.1 미만 내림") : `${v > 0 ? "▲" : "▼"}${f1(Math.abs(v))}`);
+/** 위 두 차이의 엑셀 칸 꼴: 보통 0.0, 0.0 으로 보이는 차이는 0 이 아닌 것이 보일 때까지 자리를 늘린다(숫자 칸 그대로) */
+export function gapFmt(v: number): string {
+  let d = 1;
+  if (tiny(v)) while (d < 9 && Number(Math.abs(v).toFixed(d)) === 0) d++;
+  return `0.${"0".repeat(d)}`;
 }
