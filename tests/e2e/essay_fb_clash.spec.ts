@@ -16,7 +16,7 @@ test.beforeAll(async () => { resetDb(); await db`update core.workspace_areas set
 test.afterAll(() => db.end());
 
 const url = () => `/#/weiz/essay/${S.sid}/${S.tid}`;
-const fb = (p: Page) => p.getByRole("textbox", { name: "문항별 선생님 피드백" }), ta = (p: Page) => p.getByRole("textbox", { name: "자소서 글" });
+const fb = (p: Page) => p.getByRole("textbox", { name: "문항별 선생님 의견" }), ta = (p: Page) => p.getByRole("textbox", { name: "자소서 글" });
 const clash = (p: Page) => p.getByRole("dialog", { name: "다른 분이 먼저 저장했습니다" });
 const stored = async (q = Q1) => (await db`select feedback from admission.essay_feedback where track_id = ${S.tid} and question_label = ${q}`)[0]?.feedback;
 const essay = async () => (await db`select content from admission.essays where track_id = ${S.tid} order by id desc limit 1`)[0]?.content;

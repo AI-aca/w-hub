@@ -53,7 +53,7 @@ for (const ws of ["yonsei", "weiz"]) test(`자소서 문항 고치기 창(${ws =
   // 새 학교: 저장되는 동안 더 써도 학교가 둘 생기지 않고 이어 저장
   await page.getByRole("button", { name: /^\+ .* 추가$/ }).click();
   await box.getByLabel(/^(학교|과학고)명$/).fill("가상새로고");
-  await box.getByLabel("1번 항목명").fill("가상 항목"); await box.getByLabel("1번 문항 내용").fill("가상 새 문항");
+  await box.getByLabel("1번 문항 이름").fill("가상 항목"); await box.getByLabel("1번 문항 내용").fill("가상 새 문항");
   await page.route(API, async (r) => { if (!(r.request().postData() ?? "").includes('"admEssaySchoolSave"')) return r.fallback(); const x = await r.fetch(); await new Promise((ok) => setTimeout(ok, LATE)); await r.fulfill({ response: x }); });
   const sent = page.waitForRequest((q) => (q.postData() ?? "").includes('"admEssaySchoolSave"'));
   await box.getByRole("button", { name: "자소서 문항 저장" }).click(); await sent;

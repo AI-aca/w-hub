@@ -144,7 +144,7 @@ test("학생 최종 제출: 고친 글 없이 제출만 막히면(선생님 잠�
     await page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
     await page.getByRole("dialog", { name: "최종 제출 — 1차 경고" }).getByRole("button", { name: "진행" }).click();
     await page.getByRole("dialog", { name: "최종 제출 — 최종 경고" }).getByRole("button", { name: "최종 제출" }).click();
-  }, "[선생님 잠금]");
+  }, "[지금은 못 고침]");
 });
 
 test("끝: 시험 DB 영역 다시 끄기", () => {

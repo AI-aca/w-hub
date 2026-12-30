@@ -68,7 +68,7 @@ test("자소서를 본 뒤 지원·합격에서 지원학교를 바꾸고 다시
   await expect(p.getByRole("tab", { name: /지원·합격/ }), "탭 줄도 새 학교").toContainText(B);
   await shot(p, "1_새학교_문항");
   await target(A);
-  await p.getByRole("link", { name: "보기·인쇄" }).click();
+  await p.getByRole("link", { name: "보기", exact: true }).click();
   await expect(p.locator(".ev-page"), "편집에서 보기로 곧장").toContainText(`${A} 문항 내용입니다.`);
   // 인쇄: 화면을 열어 둔 채 바뀌어도 지금 것으로
   await target(B);
@@ -94,7 +94,7 @@ test("쓰는 사이 지원학교가 바뀌어 저장이 거절돼도 쓰던 글�
   await expect(p.locator(".ps-main")).toContainText(`${A} 문항 내용입니다.`);
   const T = "가상 선생님이 오래 쓴 글입니다.", FB = "가상 피드백 글입니다.";
   await ta(p).fill(T);
-  await p.getByRole("tab", { name: /피드백/ }).click();
+  await p.getByRole("tab", { name: /선생님 의견/ }).click();
   await p.locator(".ps-grid").getByRole("textbox").last().fill(FB);
   await target(B);
   await save(p);
@@ -185,7 +185,7 @@ test("옛 학교에 저장한 글이 있어도 다시 열면 새 학교 문항�
   await targetByHand(p, A);
   await go(p, ed());
   await expect(p.locator(".ps-main")).toContainText(`${A} 문항 내용입니다.`);
-  await p.getByLabel("문항", { exact: true }).selectOption({ label: `(지금 문항에 없음) [${B}] ${QB}` });
+  await p.getByLabel("문항", { exact: true }).selectOption({ label: `(앞 지원학교) [${B}] ${QB}` });
   await expect(ta(p)).toHaveValue("가상 선생님 마지막 글.");
   await go(p, "#/weiz/essay"); await go(p, ed());
   await expect(ta(p), "일부러 고른 옛 문항은 다시 열어도 그대로").toHaveValue("가상 선생님 마지막 글.");
