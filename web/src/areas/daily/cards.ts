@@ -216,6 +216,7 @@ export async function saveDailyImage(app: App, o: DailyPaper): Promise<void> {
 /** 공용 보기 창(종이 · 인쇄) */
 export function openDailyPaper(app: App, o: DailyPaper): void {
   const pages = dailySheet(app, o);
+  void krFontCss().catch(() => undefined); // 저장 그림과 같은 글꼴을 화면에도(다 받으면 종이가 그 글꼴로 바뀜, 못 받으면 컴퓨터 글꼴)
   if (pages) openPaperOne({ title: o.title, label: o.info, pages, more: () => html`<button class="btn" @click=${() => void saveDailyImage(app, o)}>이미지로 저장</button>` });
 }
 /** 머리의 [이미지로 저장] · [보기·인쇄](일별 · 주별 · 월별이 같은 부품). what = 종이에 담기는 것 */

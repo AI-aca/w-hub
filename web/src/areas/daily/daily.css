@@ -71,6 +71,8 @@ table.g.daily-g td.inp.num input{text-align:center}
 /* 그림 저장(cards.ts saveDailyImage): [보기·인쇄]의 그 종이를 화면 밖에 그린다 */
 .daily-img-hold{position:fixed;left:-10000px;top:0}
 .daily-sheet.shot{border-color:transparent;box-shadow:none}
+/* 보기 창 · 인쇄 · 저장 그림이 같은 글꼴(그림은 화면의 글꼴을 물려받지 못해 브라우저 기본 글꼴로 그려지던 것). 글자 폭도 화면 배율과 상관없이 같게 */
+.daily-sheet{font-family:"WhubNotoKR","Noto Sans KR","Malgun Gothic",sans-serif;text-rendering:geometricPrecision}
 /* 종이에는 화면에서 누르는 안내(바로 바뀜·요일 누르기)를 싣지 않는다 — 보기 창도 종이와 같게. 학생수 세 표는 종이 폭에서도 한 줄(줄바꿈하면 셋째 표가 아래로 내려가 쪽이 넘침, 출력물 둘러보기 12-17) */
 .daily-paper .noprint{display:none}
 .daily-paper .daily-rep{flex-wrap:nowrap}
