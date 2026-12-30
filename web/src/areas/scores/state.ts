@@ -228,6 +228,8 @@ export const shown = (t: Taker): boolean => visible(t) && (!M.center || t.center
 export const labelOf = (t: Taker): string => t.keep ? (t.name || "보존용 기록") : withTag(t.name, t.tag);
 /** 학교 · 센터 칸이 따로 있는 표의 이름: 옆 칸에 보이는 학교 · 센터는 이름에 다시 붙이지 않는다(번호만 남는다) */
 export const nameIn = (t: Taker): string => t.keep ? labelOf(t) : shownIn({ name: t.name, same_tag: t.tag ?? "" }, { school: t.school, center: t.center });
+/** 성적표 종이에 따로 적을 학교: 이름이 같은 학생을 학교로 가를 때만(이름에는 붙이지 않음). 다른 종이는 그대로 */
+export const paperSchool = (t: Taker): string => (!t.keep && t.school && nameIn(t) !== shownIn({ name: t.name, same_tag: t.tag ?? "" }, { center: t.center }) ? t.school : "");
 /** 학생 고르기 값(주소 s): 명부 학생은 학생 번호(성적 추이와 같은 값), 보존용 기록은 't응시 줄 번호' */
 export const stuKey = (t: Taker): string => t.student_id ?? `t${t.id}`;
 /** 숫자 칸의 글 → 보낼 값. 숫자로 읽히지 않는 글('95점')은 글 그대로 보내 서버가 거절하게 한다(NaN 은 보낼 때 null 이 되어 있던 값이 지워졌다) */

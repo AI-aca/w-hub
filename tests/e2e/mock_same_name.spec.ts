@@ -17,6 +17,9 @@ const call = (a: string, b: J = {}, tk = S.owner): Promise<J> => apiCall(S.rq, a
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const shown = ["쌍둥이 (1)", "쌍둥이 (2)", "쌍둥이 (3)", "학교쌍 (가상가중)", "학교쌍 (가상나중)", "홀로가상"];
 
+/** '학교' 칸이 따로 있는 표에서 이름 / 학교 */
+const inCol = ["쌍둥이 (1) / 가상가중", "쌍둥이 (2) / 가상가중", "쌍둥이 (3) / 가상가중", "학교쌍 / 가상가중", "학교쌍 / 가상나중", "홀로가상 / 가상가중"], PR = 891;
+
 test.beforeAll(async () => {
   test.setTimeout(120_000);
   resetDb();
@@ -40,7 +43,12 @@ test.afterAll(() => S.rq?.dispose());
 test("성적 입력 표: 첫째도 (1), 학교가 다르면 학교 · 바뀐 내역도 같은 글", async ({ page }) => {
   await openAs(page, ED, `/#/weiz/mock/${S.e}/input`, 60_000);
   for (const [i, n] of shown.entries()) await expect(page.getByLabel(`${n} 수학 1번`)).toHaveValue(String(i + 1), { timeout: 60_000 });
-  await shot(page, "1_성적입력");
+  // 이름 칸에는 번호만, 학교는 센터 다음 칸(읽어 주는 이름 · 바뀐 내역은 학교까지)
+  const tb = page.getByRole("table", { name: "모의고사 성적", exact: true });
+  expect((await tb.locator("thead tr").first().locator("th").allInnerTexts()).slice(0, 5).map((x) => x.trim())).toEqual(["번호", "이름", "센터", "학교", "학년"]);
+  expect(await tb.locator("thead tr").evaluateAll((trs) => trs.slice(2).map((tr) => (tr as HTMLTableRowElement).cells.length)), "만점 · 평균 줄도 칸 수가 같음").toEqual(Array(2).fill(await tb.locator("tbody tr").first().locator("td").count()));
+  expect((await tb.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [1, 3].map((c) => (tr as HTMLTableRowElement).cells[c].innerText.trim()).join(" / ")))).sort()).toEqual([...inCol].sort());
+  await shot(page, "1_성적입력"); await prPhoto(page, PR, "mock-input"); await prPhoto(page, PR, "mock-input-1280", 1280);
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   const d = page.getByRole("dialog"); for (const n of shown) await expect(d).toContainText(n);
 });
@@ -54,7 +62,8 @@ test("내보낸 엑셀: 맨 오른쪽이 학생 번호 칸 · 그대로 다시 �
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "점수 엑셀 받기" }).first().click()]);
   const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path()))), A = sheets[0].rows as unknown[][], head = A[1].findIndex((x) => x === "학생 번호(고치지 마세요)");
   expect(head).toBe(Math.max(...A.map((r) => r.length)) - 1);
-  expect(A.slice(6).map((r) => [r[1], r[head]]).sort()).toEqual(shown.map((n, i) => [n, S.ids[i]]).sort());
+  expect(A[1][head - 1], "학생 번호 바로 앞이 학교 칸").toBe("학교");
+  expect(A.slice(6).map((r) => [`${r[1]} / ${r[head - 1]}`, r[head]]).sort()).toEqual(inCol.map((n, i) => [n, S.ids[i]]).sort());
   const made = (round: number, fix: (rows: unknown[][]) => void) => {
     const s = structuredClone(sheets) as { name: string; rows: unknown[][] }[];
     for (const x of s) { x.name = x.name.replace("1차", `${round}차`); x.rows = x.rows.map((r) => r.map((v) => (typeof v === "string" ? v.replace("1차", `${round}차`) : v))); }
@@ -109,5 +118,16 @@ test("표 넷(종합성적 · 순위별 정리 · 두 시험 합산 · 성적표
     const rows = (await readXlsx(new Uint8Array(readFileSync(await dl.path()))))[0].rows.map((r) => r.map(String)), x = rows[0].indexOf("이름");
     expect(rows[0].slice(x, x + 4), `${aria} 엑셀 칸 차례`).toEqual(["이름", "센터", "학교", "학년"]);
     expect(rows.slice(1).map((r) => [r[x], r[x + 2]].join(" / ")).sort(), `${aria} 엑셀 이름 · 학교`).toEqual(want);
+  }
+});
+
+test("성적표 종이: 이름에는 학교를 붙이지 않고 따로 적음 · 이름이 겹치지 않는 학생의 종이는 그대로", async ({ page }) => {
+  await openAs(page, ED, `/#/weiz/mock/${S.e}/report`, 60_000);
+  for (const [who, name, school] of [["학교쌍 (가상나중)", "학교쌍", "가상나중"], ["홀로가상", "홀로가상", ""]] as const) {
+    await page.getByRole("button", { name: `${who} 성적표 보기`, exact: true }).click();
+    const pv = page.locator("dialog.pv"), id = pv.locator(".mrp .who .id").first();
+    await expect(id.locator(".v")).toHaveText(name); await expect(id.locator("[data-school]")).toHaveCount(school ? 1 : 0);
+    if (school) { await expect(id.locator("[data-school]")).toHaveText(school); await expect(pv.locator(".mrp .foot").first()).toContainText(`${school} · ${name}`); await prPhoto(page, PR, "paper"); }
+    await page.keyboard.press("Escape"); await expect(pv).toHaveCount(0);
   }
 });

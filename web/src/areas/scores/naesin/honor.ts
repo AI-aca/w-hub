@@ -16,7 +16,7 @@ import { openHonorsListPushModal, PUSH_AREA, pushNo, type PushOutcome } from "..
 import { toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
-import { N } from "./state";
+import { N, nameBy } from "./state";
 import { centerName, fewWhy, inputGo, manyTakers, qRows, takersOf, wrap } from "./results";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
@@ -129,8 +129,7 @@ export function honorMain(app: App, why?: TemplateResult): TemplateResult {
   const { shown, canPush, subjOk, pushWhy } = pushState(app);
   const nameCell = (r: QRow) => {
     if (!real) return maskName(r.name);
-    const t = rowName(r);
-    return stuName(t, r.student_id && stuSees(app, N.center) ? stuHref(app.ws, "naesin", r.student_id) : "", { sheet: r.student_id ?? undefined });
+    return stuName(r.tag ? nameBy({ name: r.name, tag: r.tag }, r.school_name) : rowName(r), r.student_id && stuSees(app, N.center) ? stuHref(app.ws, "naesin", r.student_id) : "", { sheet: r.student_id ?? undefined, label: rowName(r) });
   };
   // [만점만] 하나만(총괄 판정 — 기준 점수 칸과 같은 정보를 두 번 보이지 않음): 누르면 기준이 만점, 켜진 채 다시 누르면 90점 이상
   const full = H.cut >= FULL;

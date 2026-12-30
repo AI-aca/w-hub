@@ -172,7 +172,7 @@ async function conflict(q: Q, r: CellRes): Promise<void> {
 
 // ---- 새 줄(원본 rAddRows·resultAdd): 학교·학년·이름(명부 학생)이 다 있어야 서버에 만든다 ----
 export interface NewRow {
-  lk: number; school_id: number; grade: number; student: { id: string; label: string } | null;
+  lk: number; school_id: number; grade: number; student: { id: string; label: string; name: string; tag?: string } | null;
   f: { score: string; status: string; detail_subject: string; achievement: string; rank_grade: string; teacher_name: string; memo: string };
   busy?: boolean; err?: string;
   /** 명부에서 고른 학생의 학교·중1 입학 연도(저장 뒤 ROSTER 로 옮김) */

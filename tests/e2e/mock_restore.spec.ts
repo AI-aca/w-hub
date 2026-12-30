@@ -130,7 +130,7 @@ test("확인 창을 보는 사이 다른 분이 그 칸을 바꾸면 되돌리�
   await call(request, B, "mockCell", { id: S.e, attempt_id: t.id, item_id: g.items.math[0].id, value: 10, from: t.m[0] });
   await dlg.getByRole("button", { name: "되돌리기", exact: true }).click();
   await expect(dlg.getByRole("alert")).toContainText("그사이 점수가 바뀌어 되돌리지 않았습니다", LOAD);
-  await expect(dlg.getByRole("row", { name: /가상두리 1번/ })).toContainText("10 → 빈칸");
+  await expect(dlg.getByRole("row", { name: /^가상두리 .*1번/ })).toContainText("10 → 빈칸");
   await shot(page, "5_그사이_바뀜");
 });
 

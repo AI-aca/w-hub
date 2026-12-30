@@ -16,7 +16,7 @@ import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { accessOf, can, centersOf } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
-import { calcOf, GRADES, isPast, type Item, labelOf, loadList, M, ownItem, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
+import { calcOf, GRADES, isPast, type Item, labelOf, loadList, M, nameIn, ownItem, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
 import { badOf, D, grade, gradeKey, gradeShown, heldInv, keyOf, paste, removeTaker, roundOf, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
 import { mockHref } from "./cond";
 import { type RegStudent, studentReg, stuSees } from "../../shell/studentreg";
@@ -86,7 +86,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
   // 칸 너비를 정해 두면(table-layout: fixed) 평균·합계 글자가 바뀌어도 브라우저가 수만 칸 표 전체의 너비를 다시 재지 않는다(150명 × 200문항에서 저장마다 멈추던 원인).
   // 표는 카드 너비를 다 쓴다(넓으면 칸이 고르게 넓어지고, 좁으면 이 너비 합에서 옆으로 밀림)
   // 영역 · 합계 칸은 이름 글자 수만큼(글꼴이 넓은 PC 에서 '생명과학'이 잘렸다)
-  const colW = [40, 128, 84, 84, ...cols.map(() => 52), ...areaCols.map((a) => Math.max(66, a.label.length * 14 + 20)), ...(subs.length === 2 ? [66] : []), ...(del ? [76] : [])];
+  const colW = [40, 128, 84, 104, 84, ...cols.map(() => 52), ...areaCols.map((a) => Math.max(66, a.label.length * 14 + 20)), ...(subs.length === 2 ? [66] : []), ...(del ? [76] : [])];
   const n = shownRows(app, M.id, `${M.view}|${M.showPast}|${M.center}|${M.grade}`, rows.length, colW.length);
   const hidden = s.takers.filter((t) => !shown(t)).length;
   if (noItems) {
@@ -110,17 +110,17 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
     <div class="gridwrap tbox"><table class="g mk mki fixed" aria-label="모의고사 성적" style=${`min-width:${colW.reduce((a, b) => a + b, 0)}px`}>
       <colgroup>${colW.map((w) => html`<col style=${`width:${w}px`}>`)}</colgroup>
       <thead>
-        <tr><th class="fx" rowspan="2" style="left:0">번호</th><th class="fx" rowspan="2" style="left:40px;min-width:96px">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
+        <tr><th class="fx" rowspan="2" style="left:0">번호</th><th class="fx" rowspan="2" style="left:40px;min-width:96px">이름</th><th rowspan="2">센터</th><th rowspan="2">학교</th><th rowspan="2">학년</th>
           ${cols.map(([sb, i]) => html`<th class=${sb}>${s.items[sb][i].no}</th>`)}
           ${areaCols.map((a) => html`<th rowspan="2" class="sumh ${a.sb}">${a.label}</th>`)}${subs.length === 2 ? html`<th rowspan="2" class="sumh">총점</th>` : nothing}${del ? html`<th rowspan="2">삭제</th>` : nothing}</tr>
         <tr>${cols.map(([sb, i]) => html`<th class=${sb} title=${s.items[sb][i].area}>${areaShort(s.items[sb][i].area) || "-"}</th>`)}</tr>
-        <tr class="mx"><th class="fx mk-rl" style="left:0">만점</th><th class="fx" style="left:40px"></th><th></th><th></th>${cols.map(([sb, i]) => html`<th>${fmax(s.items[sb][i].max)}</th>`)}${areaCols.map((a) => html`<th>${fmax(amax(a.sb, a.ai))}</th>`)}${subs.length === 2 ? html`<th>${fmax(k.max.tot)}</th>` : nothing}${del ? html`<th></th>` : nothing}</tr>
-        <tr class="av"><th class="fx mk-rl" style="left:0">평균</th><th class="fx" style="left:40px"></th><th></th><th></th>${cols.map(([sb, i]) => html`<th title="평균">${f1(ia(sb, i))}</th>`)}${areaCols.map((a) => html`<th>${f1(a.ai < 0 ? (a.sb === "math" ? k.A.mt : k.A.st) : (a.sb === "math" ? k.A.m : k.A.s)[a.ai])}</th>`)}${subs.length === 2 ? html`<th>${f1(k.A.tot)}</th>` : nothing}${del ? html`<th></th>` : nothing}</tr>
+        <tr class="mx"><th class="fx mk-rl" style="left:0">만점</th><th class="fx" style="left:40px"></th><th></th><th></th><th></th>${cols.map(([sb, i]) => html`<th>${fmax(s.items[sb][i].max)}</th>`)}${areaCols.map((a) => html`<th>${fmax(amax(a.sb, a.ai))}</th>`)}${subs.length === 2 ? html`<th>${fmax(k.max.tot)}</th>` : nothing}${del ? html`<th></th>` : nothing}</tr>
+        <tr class="av"><th class="fx mk-rl" style="left:0">평균</th><th class="fx" style="left:40px"></th><th></th><th></th><th></th>${cols.map(([sb, i]) => html`<th title="평균">${f1(ia(sb, i))}</th>`)}${areaCols.map((a) => html`<th>${f1(a.ai < 0 ? (a.sb === "math" ? k.A.mt : k.A.st) : (a.sb === "math" ? k.A.m : k.A.s)[a.ai])}</th>`)}${subs.length === 2 ? html`<th>${f1(k.A.tot)}</th>` : nothing}${del ? html`<th></th>` : nothing}</tr>
       </thead>
       <tbody>${rows.slice(0, n).map((t, r) => {
         const ri = idxOf.get(t.id)!, can2 = ed && (!t.keep || adm) && (!cids || (t.center_id != null && cids.includes(t.center_id)));
         // 60,000칸 입력표에서 칸 하나 저장할 때마다 모든 줄을 다시 그리면 몇 초 멈춘다 → 그 줄의 값·학년·순서·보기·보관 글 상태가 그대로면 다시 그리지 않는다
-        const sig = [t.id, r, s.exam.ver, subs.join(), ed, adm, can2, t.grade, t.ver, t.center, labelOf(t), t.m.join(), t.s.join(), TOUCH.get(t.id) ?? 0, TAKER_DEL.busy, s.own?.map((o) => o.name).join()].join("|");
+        const sig = [t.id, r, s.exam.ver, subs.join(), ed, adm, can2, t.grade, t.ver, t.center, t.school, labelOf(t), t.m.join(), t.s.join(), TOUCH.get(t.id) ?? 0, TAKER_DEL.busy, s.own?.map((o) => o.name).join()].join("|");
         return guard([sig], () => row(app, s, t, r, ri, can2, cols, rows, areaCols, aval, subs.length === 2, del));
       })}</tbody></table></div>
     <div class="note" style="margin-top:8px">${n < rows.length ? `아래 ${rows.length - n}줄을 그리는 중… ` : ""}${ed ? html`칸을 바꾸면 그 칸만 바로 저장됩니다. <b>0점은 0, 미응시는 빈칸</b>(빈칸은 평균·석차에서 빠집니다). 만점을 넘거나 숫자가 아니면 칸이 빨갛게 되고 저장하지 않습니다.
@@ -148,11 +148,12 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
   areaCols: { sb: Subj; ai: number }[], aval: (sb: Subj, ai: number, ri: number) => number | null, both: boolean, del: boolean): TemplateResult {
   const k = calcOf(s);
   const name = labelOf(t), gk = gradeKey(t), gv = gradeShown(t);
-  const nameEl = stuName(name, t.student_id && stuSees(app, t.center_id) ? stuHref(app.ws, "mock", t.student_id) : "", { sheet: t.student_id ?? undefined }); // 목록 학생 이름 한 꼴(틀 기준 msg_29167e16f833)
+  const nameEl = stuName(nameIn(t), t.student_id && stuSees(app, t.center_id) ? stuHref(app.ws, "mock", t.student_id) : "", { sheet: t.student_id ?? undefined, label: name }); // 보이는 이름은 학교 · 센터를 뺌(옆 칸에 있음), 읽어 주는 이름은 그대로 · 목록 학생 이름 한 꼴(틀 기준 msg_29167e16f833)
   return html`<tr class=${isPast(t) ? "past" : ""}>
     <td class="fx c" style="left:0">${r + 1}</td>
     <td class="fx" style="left:40px" title=${name}>${nameEl}${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>
     <td title=${t.center}>${t.center || "-"}</td>
+    <td title=${t.school || nothing}>${t.school || "-"}</td>
     <td class=${`inp sel3${SAVING.has(gk) ? " saving" : ""}`}><select aria-label=${`${name} 학년`} aria-invalid=${heldInv(gk)} ?disabled=${!can2} @change=${(e: Event) => grade(app, t.id, (e.target as HTMLSelectElement).value)}>
       <option value="" .selected=${live(!gv)}>-</option>${GRADES.map((g) => html`<option .selected=${live(gv === g)}>${g}</option>`)}</select></td>
     ${cols.map(([sb, i], c) => cell(app, t, s.items[sb][i], sb, i, r, c, can2, ownItem(s, sb, s.items[sb][i]), rows, cols))}
