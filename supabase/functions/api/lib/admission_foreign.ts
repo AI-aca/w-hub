@@ -91,7 +91,7 @@ export const foPt = (total: number): string => `${total.toFixed(1).replace(".0",
 export const foTie = (tb: string): string => tb.split("-").slice(0, 4).join("-");
 export const TIE = "동점일 때 보는 성적";
 /** 알림 글('생기부 점수 158.8점 · 동점일 때 보는 성적 A-B-미정-A') — 화면의 두 칸 이름과 같은 말. scoreText 는 원본과 견주는 글이라 그대로 둔다 */
-export const scoreSay = (total: number, tb: string): string => `생기부 점수 ${foPt(total)} · ${TIE} ${foTie(tb)}`;
+export const scoreSay = (total: number, tb: string, alert: boolean): string => `생기부 점수 ${foPt(total)} · ${TIE} ${foTie(tb)}${alert ? " · 주의(영어 또는 국어 · 사회에 B 이하)" : ""}`;
 
 /** 원본 calculateRecordScore 와 같은 모양의 결과(진단 기록 scores_json 에 그대로 둔다) */
 export function calculateRecordScore(data: ForeignRecord) {

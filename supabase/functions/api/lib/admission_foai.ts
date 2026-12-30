@@ -78,7 +78,7 @@ export async function foScore(ws: string, t: { student_id: string; record_file_i
   });
   if (prep.done) {
     const d = prep.done;
-    return { diagnosis_id: d.id, total: d.total, text: scoreSay(Number(d.total), String(d.tb_string)) };
+    return { diagnosis_id: d.id, total: d.total, text: scoreSay(Number(d.total), String(d.tb_string), d.alert === true) };
   }
   const r1 = await geminiJson(prep.key!, `${prep.p!.common}\n\n${prep.p!.area1}\n\n[생기부 파싱 텍스트]:\n${prep.text}`, until, FO_AI);
   const basis = basisFromAi(r1.data), missing = missingTerms(r1.data);
@@ -105,5 +105,5 @@ export async function foScore(ws: string, t: { student_id: string; record_file_i
     await log(tx, by, "외고 생기부 AI 채점", { student_id: t.student_id, diagnosis_id: d.id, total: col.total, alert: col.alert }, ws, AREA);
     return d.id as number;
   });
-  return { diagnosis_id: id, total: col.total, text: scoreSay(col.total, col.tb_string), missing, ...(reportNote ? { report_note: reportNote } : {}) };
+  return { diagnosis_id: id, total: col.total, text: scoreSay(col.total, col.tb_string, col.alert), missing, ...(reportNote ? { report_note: reportNote } : {}) };
 }
