@@ -10,6 +10,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { conflictLook } from "./conflict_kit";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { auditPrint } from "./print_audit";
 import { audit } from "./uiux_audit";
 import { API, WEB } from "./urls";
@@ -180,6 +181,7 @@ test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 �
     const text = Math.ceil(Math.max(...texts.map((t) => c.measureText(t).width))), box = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     return text > box ? [`${el.getAttribute("aria-label")}: 글 ${text} · 칸 ${box}`] : [];
   })), "1280 에서 잘린 글").toEqual([]);
+  await prShot(page, 911, "day-rows-1280", 1280);
   await page.setViewportSize(was);
   await cell(page, 1, "수강료").fill("250,000");
   await cell(page, 1, "수강료").press("Tab");
