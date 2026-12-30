@@ -261,7 +261,7 @@ test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → �
   await expect(ta).toHaveValue(TXT);
   await look(page, "자소서_저장뒤");
   done("4c. 자소서 쓰기 → 저장", "새로 고친 뒤 남음");
-  await press(page.getByRole("tab", { name: /첨삭/ }));
+  await press(page.getByRole("tab", { name: /문장 표시/ }));
   await ta.evaluate((el: HTMLTextAreaElement) => { const s = el.value.indexOf("영어 신문"); el.focus(); el.setSelectionRange(s, s + 5); el.dispatchEvent(new Event("mouseup", { bubbles: true })); });
   await press(page.getByRole("button", { name: "색·메모 달기" }));
   await type(dlg(page, "첨삭 달기").getByLabel("메모(2,000자까지)"), "가상 첨삭 메모");
@@ -269,7 +269,7 @@ test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → �
   await press(dlg(page, "첨삭 달기").getByRole("button", { name: "저장" }));
   await expect(dlg(page, "첨삭 달기")).toHaveCount(0);
   await reload(page);
-  await press(page.getByRole("tab", { name: /첨삭/ }));
+  await press(page.getByRole("tab", { name: /문장 표시/ }));
   await expect(page.locator(".ps-side")).toContainText("가상 첨삭 메모");
   await look(page, "자소서_첨삭뒤");
   done("4d. 첨삭 달기", "새로 고친 뒤 남음");
@@ -309,7 +309,7 @@ test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → �
   await reload(page);
   for (const k of ["서류 전형 합불", "최종 합격 합불"]) await expect(page.getByLabel(new RegExp(`${WHO}.* ${k}$`))).toHaveValue("합");
   await look(page, "지원합격");
-  await press(row(page, WHO).getByRole("button", { name: /입시 정보 고치기|고치기/ }));
+  await press(row(page, WHO).getByRole("button", { name: /지원학교 · 담당 고치기|고치기/ }));
   await expect(page.locator("dialog[open]")).toBeVisible();
   await pick(page.locator("dialog[open]").getByLabel("지원학교"), FOR);
   await look(page, "지원합격_입시정보창");
@@ -360,15 +360,15 @@ test("6 관리: 선생님에게는 없음 · 원장은 학교 · 선생님 넣�
   const op = await (await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1707, height: 897 } })).newPage();
   await open(op, "owner@test.kr", "원장");
   await press(op.locator(".top").getByRole("link", { name: "관리", exact: true }));
-  await expect(side(op, "변경 기록")).toBeVisible();
-  const SCR = ["계정·권한", "센터·학교·선생님", "영역 열기·닫기", "같은 학생 확인", "변경 기록", "관리 설정"];
+  await expect(side(op, "바뀐 내역")).toBeVisible();
+  const SCR = ["계정·권한", "센터·학교·선생님", "메뉴 켜기·끄기", "같은 학생 확인", "바뀐 내역", "관리 설정"];
   for (const a of SCR) { await press(side(op, a)); await idle(op); await look(op, `관리_${a}`, true); }
   done("6a. 관리 화면 여섯", "-", SCR.join(" / "));
   // 학교 · 강사 넣기 → 새로 고침
   await press(side(op, "센터·학교·선생님"));
   await idle(op);
   for (const [kind, nm] of [["학교", "가상비둘중학교"], ["선생님", "가상비강사"]]) {
-    await press(op.locator(".card").filter({ has: op.getByRole("heading", { name: kind, exact: true }) }).getByRole("button", { name: "+ 추가" }));
+    await press(op.locator(".card").filter({ has: op.getByRole("heading", { name: kind, exact: true }) }).getByRole("button", { name: kind === "선생님" ? "+ 선생님 추가" : "+ 추가" }));
     const d = dlg(op, `${kind} 추가`);
     await type(d.locator("[data-f=name]"), nm);
     await look(op, `관리_${kind}추가창`, true);

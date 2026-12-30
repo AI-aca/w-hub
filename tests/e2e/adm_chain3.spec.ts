@@ -79,16 +79,16 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await card.getByRole("button", { name: "올리기 시작" }).click();
   await dlg(page, "일괄 올리기").getByRole("button", { name: "확인" }).click();
   const end = dlg(page, "올리기 끝");
-  await expect(end).toContainText("올리기가 끝났습니다. 완료 1건 · 실패 0건 · 확인 필요 1건.", { timeout: 90_000 });
+  await expect(end).toContainText("올리기가 끝났습니다. 끝남 1건 · 다시 해야 함 1건.", { timeout: 90_000 });
   await end.getByRole("button", { name: "확인" }).click();
   const rows = card.locator("tbody tr");
-  await expect(rows.nth(0)).toContainText("완료");
-  await expect(rows.nth(1)).toContainText("확인 필요");
+  await expect(rows.nth(0)).toContainText("끝남");
+  await expect(rows.nth(1)).toContainText("다시 해야 함");
   await shot(page, "5_업로드_확인필요");
   await expect(rows.nth(1)).toContainText(`생기부에서 읽은 이름 가상다른이 / 학생 이름 ${B}`);
-  await rows.nth(1).getByRole("button", { name: "맞음, 그대로 사용" }).click();
-  await dlg(page, "이 학생의 생기부가 맞나요?").getByRole("button", { name: "맞음, 그대로 사용" }).click();
-  await expect(rows.nth(1)).toContainText("진단 대기");
+  await rows.nth(1).getByRole("button", { name: "이 학생 것이 맞음" }).click();
+  await dlg(page, "이 학생의 생기부가 맞나요?").getByRole("button", { name: "이 학생 것이 맞음" }).click();
+  await expect(rows.nth(1)).toContainText("올림 → 아래 [② 진단하기]에서 고르기");
 
   await page.reload();
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
@@ -102,9 +102,9 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await expect(short).toContainText("학생이 2명 있습니다", { timeout: 60_000 });
   await expect(short).toContainText(`${A}`);
   await shot(page, "5_일괄진단_학기확인");
-  await short.getByRole("button", { name: "그대로 진행" }).click();
+  await short.getByRole("button", { name: "없는 학기는 만점으로 치고 진단하기" }).click();
   const fin = dlg(page, "진단 끝");
-  await expect(fin).toContainText("진단이 모두 끝났습니다. (2명 완료)", { timeout: 150_000 });
+  await expect(fin).toContainText("진단이 모두 끝났습니다. (끝남 2명)", { timeout: 150_000 });
   await expect(page.getByLabel("진단 진행 로그")).toContainText(`${A} 완료 (${WANT}점)`);
   await expect(page.getByLabel("진단 진행 로그")).toContainText(`${B} 완료 (${WANT}점)`);
   await shot(page, "5_일괄진단_끝");
@@ -116,19 +116,19 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   // 새로 고침 없이(같은 창에서 메뉴로 옮김) 생기부 목록에 새 점수 — 예전에는 받아 둔 목록이 남아 '진단 전'이었음(bulk.ts L.data = null)
   for (const n of [A, B]) {
-    const hs = await page.locator(".content table.t thead th").allTextContents(), i = hs.findIndex((h) => h.trim().startsWith("점수"));
+    const hs = await page.locator(".content table.t thead th").allTextContents(), i = hs.findIndex((h) => h.trim().startsWith("생기부 점수"));
     expect(i, "점수 열").toBeGreaterThanOrEqual(0);
     await expect(page.locator(".content table.t tbody tr").filter({ hasText: n }).locator("td").nth(i), `${n} 목록 점수(점수 칸만 — PR #195 검수 11)`).toHaveText(String(WANT));
   }
 });
 
-test("6. 합격 사례: 등록해 둔 파일(진짜 서버 · 가짜 저장소·가짜 AI 로 글자 바꾸기) → ① 추출(가짜 AI) → ② 저장된 사례에 '신규'(추출 때 ②가 다른 거름이어도 — saved_ids) (옛 일 1·7·8·11~18 등)", async ({ page, request }) => {
+test("6. 합격 사례: 등록해 둔 파일(진짜 서버 · 가짜 저장소·가짜 AI 로 글자 바꾸기) → ① 추출(가짜 AI) → ② 저장된 문장에 '신규'(추출 때 ②가 다른 거름이어도 — saved_ids) (옛 일 1·7·8·11~18 등)", async ({ page, request }) => {
   test.setTimeout(240_000);
   await request.delete(AI_CALLS);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  // 화면의 올리기 구역은 뺐다(원장님 12-19) — 손으로 올렸던 파일은 서버 동작으로 만든다: 자리 받기 → 가짜 저장소에 올리기 → 등록 → 글자로 바꾸기가 끝날 때까지
+  // 화면의 올리기 구역은 뺐다(원장님 12-19) — 손으로 올렸던 파일은 서버 동작으로 만든다: 자리 받기 → 가짜 저장소에 올리기 → 등록 → PDF 읽기가 끝날 때까지
   const T = await page.evaluate(() => localStorage.getItem("whub_token")), call = async (action: string, body: J): Promise<J> => {
     const j = await (await request.post(API, { headers: { origin: WEB }, data: { action, token: T, ws: "weiz", ...body } })).json() as J;
     if (j.ok === false) throw new Error(`${action}: ${String(j.error)}`);
@@ -149,20 +149,20 @@ test("6. 합격 사례: 등록해 둔 파일(진짜 서버 · 가짜 저장소·
   const q = page.getByLabel("내용 검색");
   await q.fill("가상없는검색어");
   await q.dispatchEvent("change");
-  await expect(page.getByLabel("저장된 합격 사례").locator("tbody tr").filter({ hasText: "신규" })).toHaveCount(0);
-  const pick = page.getByLabel("뽑을 파일 고르기");
+  await expect(page.getByLabel("저장된 문장").locator("tbody tr").filter({ hasText: "방금 넣음" })).toHaveCount(0);
+  const pick = page.getByLabel("문장 모을 파일 고르기");
   await expect(pick.locator("tbody tr").filter({ hasText: "가상사례갑" })).toHaveCount(1);
   await pick.getByRole("button", { name: "전체 고르기" }).click();
-  await pick.getByRole("button", { name: "고른 1건 뽑기" }).click();
-  await dlg(page, "합격 사례 뽑기").getByRole("button", { name: "확인" }).click();
-  const fin = dlg(page, "뽑기 끝");
-  await expect(fin).toContainText("뽑기가 모두 끝났습니다. (1건 완료)", { timeout: 150_000 });
+  await pick.getByRole("button", { name: "고른 1명 문장 모으기" }).click();
+  await dlg(page, "문장 모으기").getByRole("button", { name: "확인" }).click();
+  const fin = dlg(page, "문장 모으기 끝");
+  await expect(fin).toContainText("문장 모으기가 모두 끝났습니다. (1건 완료)", { timeout: 150_000 });
   await shot(page, "6_합격사례_추출_끝");
   await fin.getByRole("button", { name: "확인" }).click();
   await q.fill("");
   await q.dispatchEvent("change");
-  await expect(page.getByLabel("저장된 합격 사례").locator("tbody tr").filter({ hasText: "신규" }).first(), "추출 때 ②이 다른 거름(검색)이어도 뽑힌 사례가 ②에 신규로").toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "저장된 사례" }), "생기부에 그대로 있는 문장만 저장됨 — 0건이 아님").not.toContainText("저장된 사례 0건");
+  await expect(page.getByLabel("저장된 문장").locator("tbody tr").filter({ hasText: "방금 넣음" }).first(), "추출 때 ②이 다른 거름(검색)이어도 모은 사례가 ②에 신규로").toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "저장된 문장" }), "생기부에 그대로 있는 문장만 저장됨 — 0건이 아님").not.toContainText("저장된 문장 0건");
   await shot(page, "6_합격사례_저장됨");
   const kinds = ((await (await request.get(AI_CALLS)).json()) as { kind: string }[]).map((c) => c.kind);
   expect(kinds[0], "글자 바꾸기는 가짜 AI").toBe("pdf");
