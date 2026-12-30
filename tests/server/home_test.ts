@@ -217,7 +217,7 @@ Deno.test({ name: "모의고사 카드: 지난 학년도와 지금 모의고사 
   const now = mockSchoolYear(), ids: number[] = [];
   for (const y of [now - 1, now, now + 1]) ids.push((await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title) values ('weiz', 'mock', ${y}, 77, ${`가상 ${y}`}) returning id::int as id`)[0].id);
   const c = card(await home("mk"), "mock");
-  eq([c.go.params.id, c.note], [ids[1], `전 센터 · ${now}학년도 77차 · 가상 ${now}`]);
+  eq([c.go.params.id, c.note], [ids[1], `전체 센터 · ${now}학년도 77차 · 가상 ${now}`]);
   await sql`delete from assess.assessments where id = any(${ids}::bigint[])`;
 }});
 
