@@ -15,6 +15,15 @@ export async function hiddenKs(tx: Tx, termIds: number[]): Promise<{ term_id: nu
   return out;
 }
 
+/** 정말 삭제한 리포트의 번호(학기 · k, 합칠 때 안 보이게 남긴 글의 번호까지). 줄은 없어졌으므로 바뀐 내역에서 찾는다 — 번호는 다시 쓰지 않는다(0053) */
+export async function purgedKs(tx: Tx, termIds: number[]): Promise<{ term_id: number; k: number }[]> {
+  if (!termIds.length) return [];
+  const rows = await tx`select distinct term_id::int as term_id, ref_id::int as no, workspace_id as ws from class.change_log where term_id = any(${termIds}::bigint[]) and target = 'report' and field = 'purge'`;
+  const out: { term_id: number; k: number }[] = [];
+  for (const r of rows) for (const k of [r.no as number, ...(await foldedNos(tx, r.ws as string, r.term_id as number, r.no as number))]) out.push({ term_id: r.term_id as number, k });
+  return out;
+}
+
 /** 정말 삭제하면 없어지는 글(합칠 때 안 보이게 남긴 글까지). 줄을 먼저 잡는다 */
 export async function goneAll(tx: Tx, ws: string, term: number, no: number): Promise<{ ks: number[]; gone: Gone[] }> {
   await tx`select 1 from class.report_sets where term_id = ${term} and no = ${no} for update`;
