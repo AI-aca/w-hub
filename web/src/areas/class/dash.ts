@@ -26,14 +26,15 @@ import { classes, dupName, S, today } from "./state";
 import { kidCol, kidView, nameCol, schoolTd } from "./kid_name";
 import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } from "./cond";
 import { gapDigits, lineGap } from "../../shared/core/round1";
-import { actWord, type EvResp, type EvRow, f1, noRec, partTag, PT_DEF, pvClass, schoolLabel, sg, sheetWay, strengths } from "./evaltext";
+import { actWord, type EvResp, type EvRow, f1, fullIn, noRec, partTag, PT_DEF, pvClass, schoolLabel, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { carriedTable } from "./carried";
 import { mockHow, mockSkipTable } from "./mockskip";
-import { ratioBanner } from "./ratio_bad";
+import { oddBanner, ratioBanner } from "./ratio_bad";
+import { fullShort } from "../../shared/core/mock_full";
 import { EV } from "../../shared/core/class_words";
 import { MOCK_MEAN } from "../../shared/core/mock_mean";
 import { careCount, careHref, evalTabs } from "./care";
@@ -201,18 +202,19 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   const see = (r: EvRow) => html`<a class="lnk" href=${`${base}/${encodeURIComponent(r.student_id)}`} data-act="detail" aria-label=${`${r.name} 평가 상세 보기`}
     @click=${(e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); choose(r.student_id, e.currentTarget as HTMLElement); }}>보기</a>`;
   const h1 = (r: EvRow) => r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${r.hope1} ${lineGap(r.h1.m)}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
+  const mFull = fullShort(list.flatMap((r) => r.trend.slice(-3).map((t) => t.round)), fullIn(d.rounds)); // 평균에 든 회의 환산 만점
   const nPart = list.filter((r) => r.mockPart?.length).length;
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
   const near = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m < 0 && r.h1.m >= -10).length;
   return html`<div class="kpis k5">
     <div class="kpi"><div class="k">${cname} 인원</div><div class="v">${d.rows.length}<small>명</small></div><div class="s">성적 기록 ${list.length}명</div></div>
     <div class="kpi"><div class="k">최종 종합 평균</div><div class="v">${f1(st.final)}</div><div class="s">수학 ${cw["수학"] ?? 60} · 과학 ${cw["과학"] ?? 40}</div></div>
-    <div class="kpi"><div class="k">${MOCK_MEAN}</div><div class="v">${f1(st.mockRecent)}<small>/200</small></div><div class="s">반 전체 · 수학·과학 같은 비율${nPart ? ` · 일부 과목 ${nPart}명 포함` : ""}</div></div>
+    <div class="kpi"><div class="k">${MOCK_MEAN}</div><div class="v">${f1(st.mockRecent)}${mFull.startsWith("만점") ? nothing : html`<small>/${mFull}</small>`}</div><div class="s">${mFull.startsWith("만점") ? `회마다 ${mFull} · ` : ""}반 전체 · 수학·과학 같은 비율${nPart ? ` · 일부 과목 ${nPart}명 포함` : ""}</div></div>
     <div class="kpi"><div class="k">1지망 안전선 통과</div><div class="v">${pass}<small>명</small></div><div class="s">근접 ${near}명 · 안전선 −10점 이내</div></div>
     <div class="kpi"><div class="k">노트 미흡 평균</div><div class="v">${f1(st.note)}<small>회</small></div><div class="s">오답 ${f1(st.ntM)} · 이론 ${f1(st.ntS)}</div></div>
   </div>
   ${careLine(app, Number(cls))}
-  ${ratioBanner(d.rounds.filter((x) => x.bad && x.has).map((x) => ({ name: `${x.round}회`, bad: x.bad! })))}
+  ${ratioBanner(d.rounds.filter((x) => x.bad && x.has).map((x) => ({ name: `${x.round}회`, bad: x.bad! })))}${oddBanner(d.rounds.filter((x) => x.full && x.has).map((x) => ({ name: `${x.round}회`, full: x.full! })))}
   ${d.mock_miss?.length ? html`<div class="callout" role="status" data-testid="mock-miss" style="margin-bottom:var(--sp-3)">${EV}에 같은 이름의 과목 칸이 없어 ${EV} 점수를 빼고 셈한 과목: <b>${d.mock_miss.join(", ")}</b>. 과목 이름을 ${EV} 설정의 영역 이름과 같게 하면 들어갑니다.</div>` : nothing}
   ${phone() ? cards(rows, fset, inRow, see) : html`<div class="card" style="margin-bottom:12px"><div class="ch"><b>반 명단</b><span class="note">머리글을 누르면 정렬</span></div>
     <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "sch" ? html`<th class="c">평가 상세</th><th class="c" title="최종 종합 하위 5명 · 반이 5명 이하이면 반 평균보다 낮은 학생만(관리 대상 › 반별)">관리 대상</th>` : nothing}`)}</tr></thead>
@@ -266,7 +268,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
   const weeks = d.weeks.filter((w) => w.from <= now); // 지난 주차까지
   const mini = (l: string, v: number | null, a: number | null) => html`<div><span>${l}</span><b>${f1(v)}</b><em>${v != null && a != null ? sg(v - a) : ""}</em></div>`;
   const nr = noRec(r); // 기록 없음: 최종 · 수학 · 과학은 빈 값('-') — 최근 모의 평균은 그대로
-  return html`<div class="mini4">${mini(nr ? "최종 종합 · 기록 없음" : "최종 종합", nr ? null : r.final, st.final)}${mini("수학", nr ? null : r.math, st.math)}${mini("과학", nr ? null : r.sci, st.sci)}${mini(`${MOCK_MEAN} · 200점`, r.mockRecent, st.mockRecent)}</div>
+  return html`<div class="mini4">${mini(nr ? "최종 종합 · 기록 없음" : "최종 종합", nr ? null : r.final, st.final)}${mini("수학", nr ? null : r.math, st.math)}${mini("과학", nr ? null : r.sci, st.sci)}${mini(`${MOCK_MEAN} · ${fullShort(r.trend.slice(-3).map((t) => t.round), fullIn(d.rounds), "점")}`, r.mockRecent, st.mockRecent)}</div>
     <p class="note" style="margin:4px 0 12px">작은 숫자는 반 평균과의 차이${r.mockPart?.length ? html` · 최근 3개 회차에 안 본 과목이 있는 회차(${r.mockPart.map((m) => `${m}회 ${r.trend.find((t) => t.round === m)?.part?.join("·") ?? ""} 안 봄`).join(", ")})가 있어 안 본 과목은 0점으로 계산했습니다${partTag(r.mockPart, r.trend)}` : nothing}</p>
     <div class="hope"><label>1지망 ${schoolSel(app, d, r, "hope1", ed)}</label><label>2지망 ${schoolSel(app, d, r, "hope2", ed)}</label>
       <div class="rec"><span class="note">우리 판단 · 지원 가능 (안전선 기준)</span>
@@ -280,7 +282,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
       <div><h4>보완할 점</h4><ul class="sw bad">${sw.bad.length ? sw.bad.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 낮은 항목이 없습니다</li>`}</ul></div>
     </div>
     <div class="two">
-      <div><h4>${EV} 종합 추이 (200점)${partTag(r.trend.filter((t) => t.part).map((t) => t.round), r.trend)}</h4>${trendChart(r, st, { cut: cutPts })}</div>
+      <div><h4>${EV} 종합 추이 (${fullShort([...Object.keys(st.round).map(Number), ...r.trend.map((t) => t.round)], fullIn(d.rounds), "점")})${partTag(r.trend.filter((t) => t.part).map((t) => t.round), r.trend)}</h4>${trendChart(r, st, { cut: cutPts, full: fullIn(d.rounds) })}</div>
       <div><h4>과목별 종합 점수</h4>${subjectBars(r, st, d.subjects)}</div>
     </div>
     ${mockSkipTable(app, EVC.cls, d, r)}
