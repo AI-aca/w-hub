@@ -175,7 +175,6 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await press(page.getByRole("dialog").getByRole("tab", { name: "학부모용" }));
   await page.evaluate(() => { const w = window as unknown as { __printed: number }; w.__printed = 0; window.print = () => { w.__printed++; }; });
   await press(rep.getByRole("button", { name: "인쇄" }));
-  await press(page.getByRole("dialog", { name: "인쇄" }).getByRole("button", { name: "인쇄" }));
   await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
   await page.emulateMedia({ media: "print" });
   await shot(page, "인쇄_미리보기");

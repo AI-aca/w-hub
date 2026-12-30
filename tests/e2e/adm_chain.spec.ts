@@ -120,7 +120,6 @@ for (const [i, run] of RUNS.entries()) {
     await basis.getByRole("tab", { name: "학부모용" }).click();
     await page.evaluate(() => { const w = window as unknown as { __printed: number }; w.__printed = 0; window.print = () => { w.__printed++; }; });
     await rep.getByRole("button", { name: "인쇄" }).click();
-    await page.getByRole("dialog", { name: "인쇄" }).getByRole("button", { name: "인쇄" }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
     await page.emulateMedia({ media: "print" });
     await shot(page, `${i + 1}_${run.stage}_인쇄미리보기`);

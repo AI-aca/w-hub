@@ -200,12 +200,10 @@ test("교사(열람): 관리자용 탭 없음·옛 주소는 선생님용으로�
   await expect(page.locator('.dg-cell[data-no="1"].xp'), "1번은 사례 연결 없음").toHaveCount(0);
 });
 
-test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내려받기(A4, 쪽 나눔) · 인쇄 모양", async ({ page }) => {
+test("학부모용: 인쇄(묻지 않고 바로, 문서 제목 = 파일 이름) · PDF 내려받기(A4, 쪽 나눔) · 인쇄 모양", async ({ page }) => {
   await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
   await page.evaluate(() => { const w = window as unknown as J; w.__printed = []; window.print = () => { w.__printed.push(document.title); }; });
   await page.getByRole("button", { name: "인쇄", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("학부모용 진단 결과표입니다. 인쇄하시겠습니까?");
-  await page.getByRole("dialog").getByRole("button", { name: "인쇄" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed)).toEqual(["[진단 결과표] 가상가 가상중 2학년 1학기까지"]);
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".side")).toBeHidden();
@@ -229,10 +227,8 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   await expect(page.locator(".dg .dg-page").first()).toBeVisible();
   await page.emulateMedia({ media: "screen" });
   // PDF
-  await page.getByRole("button", { name: "PDF로 저장" }).click();
-  await expect(page.getByRole("dialog")).toContainText("학부모용 진단 결과표입니다. PDF로 저장하시겠습니까?");
   const dl = page.waitForEvent("download", { timeout: 60_000 });
-  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+  await page.getByRole("button", { name: "PDF로 저장" }).click();
   const d = await dl;
   expect(d.suggestedFilename()).toBe("[진단 결과표] 가상가 가상중 2학년 1학기까지.pdf");
   const buf = readFileSync(await d.path());
@@ -266,7 +262,6 @@ test("쪽 여백 칸을 못 그리는 브라우저(Firefox·Safari 흉내): [인
   await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
   await page.evaluate(() => { const w = window as unknown as J; w.__printed = []; window.print = () => { w.__printed.push(document.title); }; });
   await page.getByRole("button", { name: "인쇄", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "인쇄" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed.length)).toBe(1);
   await expect(page.locator("body")).not.toHaveClass(/\bdg-mbox\b/);
   expect(await page.evaluate(() => [...document.querySelectorAll("head style")].some((x) => (x.textContent ?? "").includes("@page dg{@bottom-left"))), "여백 칸 꾸밈을 넣지 않음").toBe(false);
@@ -441,10 +436,9 @@ test("머리 로고: 센터 로고 → 출력물 로고(공통) → 글자 상�
   await expect(page.locator(".dg .dg-page").first()).toBeVisible({ timeout: 15_000 });
   await expect(head.locator(".dg-mark"), "받기 전에는 글자 상자").toBeVisible();
   expect(order, "아직 받는 중").toEqual([]);
-  await page.getByRole("button", { name: "PDF로 저장" }).click();
   const dl = page.waitForEvent("download", { timeout: 60_000 });
   order.push("click");
-  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+  await page.getByRole("button", { name: "PDF로 저장" }).click();
   await dl;
   order.push("download");
   expect(order.indexOf("click"), JSON.stringify(order)).toBeLessThan(order.lastIndexOf("brand"));
@@ -478,7 +472,6 @@ test("인쇄: 로고를 받는 중이면 받은 뒤 인쇄(인쇄 순간 머리 
   await expect(head.locator(".dg-mark"), "받기 전에는 글자 상자").toBeVisible({ timeout: 15_000 });
   expect(order, "아직 받는 중").toEqual([]);
   await page.getByRole("button", { name: "인쇄", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "인쇄" }).click();
   order.push("click");
   await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed), { timeout: 30_000 }).toEqual([`data:image/png;base64,${CENTER.toString("base64")}`]);
   expect(order.indexOf("click"), JSON.stringify(order)).toBeLessThan(order.lastIndexOf("brand"));
@@ -496,9 +489,8 @@ test("PDF 그림: 로고가 없으면 머리 글자 상자(색 상자 + W)가 �
   await page.reload();
   await expect(page.locator(".dg .dg-page").first().locator(".dg-rh .dg-mark")).toBeVisible();
   const accent = await page.locator(".dg-rh .dg-mark").first().evaluate((e) => getComputedStyle(e).backgroundColor);
-  await page.getByRole("button", { name: "PDF로 저장" }).click();
   const dl = page.waitForEvent("download", { timeout: 60_000 });
-  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+  await page.getByRole("button", { name: "PDF로 저장" }).click();
   const buf = readFileSync(await (await dl).path());
   const s = buf.indexOf(Buffer.from([0xff, 0xd8, 0xff])), e = buf.indexOf(Buffer.from("endstream"), s);
   expect(s, "PDF 안 JPEG").toBeGreaterThan(0);

@@ -86,9 +86,8 @@ for (const [mode, ko, last] of [["parent", "학부모용", "⑤"], ["teacher", "
     await shot(page, `${ko}_마지막쪽`);
     const n = await pages.count();
     if (mode === "parent") {
-      await page.getByRole("button", { name: "PDF로 저장" }).click();
       const dl = page.waitForEvent("download");
-      await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+      await page.getByRole("button", { name: "PDF로 저장" }).click();
       const pdf = readFileSync((await (await dl).path())!).toString("latin1").split("/Type /Page ").length - 1;
       console.log(`${ko}: 화면 ${n}쪽 · PDF ${pdf}쪽`);
       // 긴 쪽은 A4 두 장으로 나뉜다(글꼴에 따라 한 장 다름). 산정 근거 쪽이 있을 때는 화면 4쪽 · PDF 7쪽이었다

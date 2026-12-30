@@ -256,9 +256,8 @@ async function xShow(no: number, title: string, exHref = ""): Promise<void> {
   el?.addEventListener("click", (e) => { if (e.target === el) dlg.close(); });
 }
 
-/** 인쇄(학부모용만): 확인 → 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(원본과 같음) */
+/** 인쇄(학부모용만, 묻지 않고 바로 — 다른 종이와 같게, 12-30): 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(원본과 같음) */
 async function printIt(fname: string): Promise<void> {
-  if (!(await ask("인쇄", "학부모용 진단 결과표입니다. 인쇄하시겠습니까?", "인쇄"))) return;
   // 쪽 꼬리(생기부 진단 · 이름)와 쪽 번호는 쪽 여백 칸에 — 그때만 종이 안 꼬리를 숨김(body.dg-mbox, report.css). 인쇄가 끝나면 지움.
   //   여백 칸을 못 그리는 브라우저(paper.ts marginBoxes)는 종이 안 꼬리 그대로
   if (marginBoxes()) {
@@ -274,7 +273,6 @@ async function printIt(fname: string): Promise<void> {
 
 /** PDF로 저장(학부모용만, 원본 downloadPdf 와 같은 자르기 규칙. 단추 이름은 화면_기준 2-2 표준) */
 async function pdf(btn: HTMLButtonElement, fname: string): Promise<void> {
-  if (!(await ask("PDF로 저장", "학부모용 진단 결과표입니다. PDF로 저장하시겠습니까?", "PDF로 저장"))) return;
   const lab = btn.textContent;
   btn.disabled = true; btn.textContent = "PDF 만드는 중…";
   try {

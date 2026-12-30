@@ -139,7 +139,6 @@ test("입시 막대 · 결과 요약 · 목록 총점: 소수 꼬리 없이 · �
   await open(page, `/#/weiz/record/${S.sid}/report/${S[st]}/parent`);
   await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole("button", { name: "인쇄", exact: true }).first().click();
-  await page.getByRole("dialog").getByRole("button", { name: "인쇄", exact: true }).click();
   await auditPrint(page, PRINT_OUT, "A_결과표_학부모용", { paper: ".dg .dg-page" });
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await open(page, `/#/weiz/record/${S.sid}/report/${S[st]}/teacher`);
@@ -166,7 +165,6 @@ test("결과표 학부모용 [PDF로 저장]: 저장된 파일을 열어 쪽 수
   }, names);
   const dl = page.waitForEvent("download", { timeout: 120_000 });
   await page.getByRole("button", { name: "PDF로 저장" }).first().click();
-  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장", exact: true }).click();
   const file = await dl;
   expect(file.suggestedFilename()).toMatch(/\.pdf$/);
   const bytes = new Uint8Array(readFileSync(await file.path()));

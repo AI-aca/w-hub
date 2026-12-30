@@ -140,7 +140,6 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   await press(basis.getByRole("tab", { name: "학부모용" }));
   await page.evaluate(() => { const w = window as unknown as { __printed: number }; w.__printed = 0; window.print = () => { w.__printed++; }; }); // 새로 고침 뒤라 여기서 바꿔 둠
   await press(rep.getByRole("button", { name: "인쇄" }));
-  await press(page.getByRole("dialog", { name: "인쇄" }).getByRole("button", { name: "인쇄" }));
   await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
   await press(rep.getByRole("button", { name: "닫기" }));
   await expect(rep).toHaveCount(0);
