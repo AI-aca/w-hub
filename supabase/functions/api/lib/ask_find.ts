@@ -18,7 +18,7 @@ export function seeTask(t: AskTask, v: See): boolean {
 
 /** 같은 뜻의 말 → 한 낱말. 물음과 안내 글에 똑같이 쓴다. 앞에서부터 차례로 바꾼다 */
 const SAME: [RegExp, string][] = [
-  [/생활기록부|학생부|생기부/g, "생기부"], [/자기소개서|자소서/g, "자소서"], [/레벨 ?테스트|온라인 ?진단/g, "온라인진단"], [/일일 ?보고서?/g, "일일보고"], [/모의 ?고사|모의 ?시험/g, "모의고사"],
+  [/생활기록부|학생부|생기부/g, "생기부"], [/자기소개서|자소서/g, "자소서"], [/레벨 ?테스트|온라인 ?진단/g, "온라인진단"], [/일일 ?보고서?|(?:오늘|하루|한 ?달|이번 ?달) ?보고(?:서|를)?(?= )|보고서/g, "일일보고"], [/모의 ?고사|모의 ?시험/g, "모의고사"],
   [/중간 ?고사|기말 ?고사|학교 ?시험|내신/g, "내신"], [/주말반|실전 ?특강/g, "실전특강"],
   [/결과지|점수표|성적표/g, "성적표"], [/등수|석차|순위|랭킹/g, "석차"], [/점수|성적(?!표)/g, "점수"], [/집중 ?관리/g, "관리 대상"], [/찾(?:기|아|는|고)|검색/g, "검색"], [/출석|결석|지각|출결/g, "출결"], [/숙제|과제/g, "과제"],
   [/아이들?|애들?(?= |$)|원생|수강생|학생들?/g, "학생"], [/강사|교사|쌤|선생님?/g, "선생님"], [/부모님?|어머님?|학부모님?께?/g, "학부모"], [/핸드폰|휴대폰|전화 ?번호|연락처/g, "연락처"],
@@ -31,8 +31,8 @@ const SAME: [RegExp, string][] = [
 /** 묻는 말 · 뜻이 없는 말(뗀다) */
 const STOP = new Set(("어디 어디서 어디에 어디에서 어디로 어디야 어떻게 어떡해 어떤 무엇 뭐 뭘 무슨 언제 왜 어느 하나요 하나 해요 하죠 하지 하면 하는 하려면 하려고 하고 할 한 해 합니까 합니다 싶어요 싶은데 싶습니다 싶어 " +
   "방법 법 좀 저 제 제가 나 내 내가 그 이 거 것 걸 건 게 수 때 데 있나요 있어요 있는 있는지 있습니까 되나요 되요 돼요 됩니까 되는 되는지 안 못 가요 가나요 가야 가면 볼 보기 보는 보려면 보고 봐요 보나요 보여 줘 줘요 주세요 주나요 알려 알려줘 알려주세요 " +
-  "화면 메뉴 관련 대해 대한 대해서 그리고 또 다시 지금 이번 사용법 도움 도움말 알고 궁금 궁금해요 가르쳐 부탁 부탁드려요 사이트 여기 여기서 거기 혹시 해야 처리 모든 모두 전부 마다 부터 보다 받은 쓰는 쓰던 그렇게 나왔는지 하는지 어디인지 받을 만한 정하기 원해요 인가요 은 는 이 가 을 를 의 에 도 로 으로 와 과").split(" "));
-const JOSA = /(?:하려면|하는|하기|하고|한|할|했|에서는|에서|에게서|에게|께서|께|까지|부터|마다|처럼|보다|으로|이나|이랑|하고|랑|은|는|이|가|을|를|의|에|도|로|와|과|만)$/;
+  "화면 메뉴 관련 대해 대한 대해서 그리고 또 다시 지금 이번 사용법 도움 도움말 알고 궁금 궁금해요 가르쳐 부탁 부탁드려요 사이트 여기 여기서 거기 혹시 해야 처리 모든 모두 전부 마다 부터 보다 받은 쓰는 쓰던 그렇게 나왔는지 하는지 어디인지 받을 만한 정하기 원해요 주기 읽기 인가요 은 는 이 가 을 를 의 에 도 로 으로 와 과").split(" "));
+const JOSA = /(?:하려면|하는|하기|하고|한|할|했|씩|에서는|에서|에게서|에게|께서|께|까지|부터|마다|처럼|보다|으로|이나|이랑|하고|랑|은|는|이|가|을|를|의|에|도|로|와|과|만)$/;
 const clean = (s: string): string => {
   let t = ` ${s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ")} `;
   for (const [re, to] of SAME) t = t.replace(re, ` ${to} `);
@@ -61,7 +61,7 @@ const hit = (w: string, list: string[]): number => list.includes(w) ? 1 : list.s
 /** 드문 낱말일수록 큰 무게. 안내에 한 번도 없는 낱말도 무게가 있어(가장 큼) 엉뚱한 물음의 맞음이 낮아진다 */
 const weigh = (w: string): number => { const n = DOCS.filter((d) => hit(w, d.head) || hit(w, d.body)).length; return Math.log(1 + DOCS.length / (n + 0.5)); };
 
-export interface Hit { task?: AskTask; screen?: AskScreen; score: number; cover: number; step: number }
+export interface Hit { task?: AskTask; screen?: AskScreen; score: number; cover: number; step: number; /** 답이라고 할 만함: 물음이 부른 메뉴와 같고, 제목 · 화면 이름의 낱말이 맞았거나 낱말이 둘 넘게 맞음 */ sure: boolean; /** 물음이 부른 메뉴가 아님 */ other: boolean }
 /** 물음 → 맞는 차례(점수 높은 것부터). cover = 물음의 낱말 무게 가운데 맞은 몫(0~1). here = 지금 보고 있는 메뉴(조금 높게) */
 export function rank(q: string, here = ""): Hit[] {
   const ws = words(q);
@@ -69,15 +69,18 @@ export function rank(q: string, here = ""): Hit[] {
   const w = ws.map((x) => ({ x, v: weigh(x) })), all = w.reduce((n, y) => n + y.v, 0);
   const said = Object.keys(ASK_MENUS).filter((m) => !["home", "students", "admin"].includes(m) && ws.includes(words(ASK_MENUS[m])[0])); // 물음에 메뉴 이름이 있으면 그 메뉴를 먼저
   return DOCS.map((d): Hit => {
-    let got = 0, score = 0;
+    let got = 0, score = 0, named = false, n = 0;
     for (const { x, v } of w) {
       const h = hit(x, d.head), b = hit(x, d.body);
       got += v * Math.max(h, b);
+      if (h || b) n++;
+      if (h) named = true;
       score += v * Math.max(h * (d.task ? 1.6 : 1.4), b * (d.task ? 0.8 : 1.2));
     }
-    score = (score / all) * (said.length && d.menu !== "all" && !said.includes(d.menu) ? 0.5 : 1) * (here && d.menu === here ? 1.1 : 1) * (d.menu === "all" ? 0.9 : 1);
+    const other = said.length > 0 && d.menu !== "all" && !said.includes(d.menu);
+    score = (score / all) * (other ? 0.5 : 1) * (here && d.menu === here ? 1.1 : 1) * (d.menu === "all" ? 0.9 : 1);
     const per = d.steps.map((s) => w.reduce((n, y) => n + y.v * hit(y.x, s), 0));
-    return { task: d.task, screen: d.screen, score, cover: got / all, step: per.length ? per.indexOf(Math.max(...per)) : 0 };
+    return { task: d.task, screen: d.screen, score, cover: got / all, step: per.length ? per.indexOf(Math.max(...per)) : 0, sure: !other && (named || n >= 2), other };
   }).filter((h) => h.score > 0).sort((a, b) => b.score - a.score);
 }
 
@@ -96,6 +99,6 @@ export function find(q: string, v: See, here = ""): Found {
   const all = rank(q, here).filter((h) => !(h.task?.ws ?? h.screen?.ws) || (h.task?.ws ?? h.screen?.ws) === v.ws);
   const mine = all.filter(ok), best = mine[0]?.score ?? 0, hidden = (mine[0]?.cover ?? 0) >= SURE ? 0 : all.find((h) => !ok(h))?.score ?? 0;
   const veiled = hidden > best * HIDDEN_BETTER;
-  const good = veiled ? [] : mine.filter((h) => h.cover >= ENOUGH && h.score >= best * 0.6);
-  return { tasks: good.filter((h) => h.task).slice(0, 3), screens: good.filter((h) => h.screen).slice(0, 3), near: good.length || veiled ? [] : mine.filter((h) => h.cover >= NEAR).slice(0, 3), veiled };
+  const good = veiled ? [] : mine.filter((h) => h.sure && h.cover >= ENOUGH && h.score >= best * 0.6);
+  return { tasks: good.filter((h) => h.task).slice(0, 3), screens: good.filter((h) => h.screen).slice(0, 3), near: good.length || veiled ? [] : mine.filter((h) => !h.other && h.cover >= NEAR).slice(0, 3), veiled };
 }
