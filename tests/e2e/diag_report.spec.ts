@@ -117,6 +117,27 @@ test("채점 관리 · 성적표: 최근 1개월 응시가 없고 앞 것만 있
   }
 });
 
+test("폭 1280: '시간 넘김' 칸이 든 응시 기록 · 채점 관리 표가 상자 안에 들어감(시험지를 고르지 않아 칸이 가장 많을 때)", async ({ page }) => {
+  await page.route(API, async (r) => { // 응답만 바꿔 한 줄을 시간 넘김으로
+    const a = (r.request().postDataJSON() as J | null)?.action;
+    if (a !== "diagGradeList" && a !== "diagAttempts") { await r.fallback(); return; }
+    const res = await r.fetch(), d = await res.json();
+    await r.fulfill({ response: res, json: { ...d, rows: d.rows.map((x: J, i: number) => ({ ...x, is_overtime: i === 0 })) } });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const [scr, list] of [["attempts", "diag-attempts"], ["grading", "diag-grading"]] as const) {
+    if (scr === "attempts") await openAs(page, "dr-de@test.kr", url(scr)); else await page.goto(url(scr));
+    const box = page.getByTestId(list);
+    if (scr === "grading") await page.getByTestId("diag-grade-recent").uncheck();
+    await expect(box.locator("tbody tr"), scr).toHaveCount(3);
+    await expect(box.locator("thead"), `${scr}: 시험지 칸까지 보임`).toContainText("시험지");
+    await expect(box.locator("tbody .chip", { hasText: "넘김" })).toHaveCount(1);
+    await prShot(page, 863, `${scr}-1280`, 1280);
+    const over = await box.evaluate((e) => Math.max(...[e, ...e.querySelectorAll("*")].map((x) => (/auto|scroll|hidden/.test(getComputedStyle(x).overflowX) || x === e ? x.scrollWidth - x.clientWidth : 0))));
+    expect(over, `${scr}: 표가 옆으로 넘치지 않음`).toBeLessThanOrEqual(1);
+  }
+});
+
 test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모집단은 그대로(이 시험지를 본 전체 학생)", async ({ page }) => {
   await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
   await expect(page.locator(".main .content")).toContainText("백분위·전체 평균은 이 시험지를 본 전체 학생 기준"); // 안내는 표 아래(항목 117 짜임 글 15)
