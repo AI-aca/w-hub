@@ -7,8 +7,8 @@
 export const ALLOW = [
   { sel: /^(?::root|body\.yonsei)\b/, why: "토큰을 정하는 곳(값이 여기에만 있다)" },
   { sel: /^\.mrp(?![\w-])|^\.mrp-stage\b/, why: "모의고사 성적표 종이(A4·PDF·이미지): 원본 성적표 모양 그대로(D-12). 종이 전용 토큰 --rp-* 만 쓴다" },
-  { sel: /^\.ana-paper\b/, why: "문항 분석 저장 그림(PNG·PDF): 원본 리포트 모양 그대로(D-13). 종이 전용 변수(.ana-paper 안)만 쓴다" },
-  { sel: /^\.rs(?![\w-])/, why: "문항 리포트 화면 카드: 원본 배치·크기 그대로 옮김(D-13, 저장 그림과 같은 크기여야 함)" },
+  { sel: /^\.ana-paper\b/, why: "문항 리포트 · 출제 통계 종이(A4 794px 바탕 — 보기·인쇄, 이미지, PDF 가 같은 것): 종이 크기 글자 · 간격. 색은 결과지 색 한 벌(--p-*)만" },
+  { sel: /^\.rs(?![\w-])/, why: "문항 리포트 화면 카드: 원본 배치·크기 그대로 옮김" },
   { sel: /^@(?:keyframes|property|font-face|page)\b/, why: "움직임·글꼴·인쇄 쪽 정의(간격·색 규격과 무관)" },
   { sel: /^@media\s+print\b/, why: "인쇄 전용(종이 크기 기준)" },
   { sel: /^@media\s*\(prefers-reduced-motion/, why: "움직임 줄이기: 모든 움직임을 1ms 로 끄는 한곳(값이 아니라 끄기)" },
