@@ -6,6 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ask, dt, nw, openDialog, ymdhm } from "../../shared/ui/ui";
 import { checklistView } from "./checklist";
+import { noPicText } from "./nopic";
 import { redraw, ST } from "./studentpage";
 import { blank, canWrite, changed, closePage, count, cur, curSchool, dirty, isFinal, type Item, items, left, limitOf, name, P, pickSchool, type Resp, save, saved, saveMemo, schools, SPLIT, splitParts, submit, text, toSave } from "./stuessay";
 import { KIND_KO, schoolTabs } from "./essayschools";
@@ -109,7 +110,7 @@ function feedback(d: Resp, it: Item): TemplateResult {
 function checklist(d: Resp, it: Item): TemplateResult {
   const c = d.checklist.find((x) => k2(x.school_name, x.question_label) === it.key);
   return html`<h4 class="stu-h4">빠진 것 점검${c ? html` <span class="note">(기준일: ${when(c.created_at)})</span>` : nothing}</h4>
-    ${c ? html`<div class="ps-ai" aria-label="빠진 것 점검 결과">${checklistView(c.body, ST.home?.ws === "yonsei")}</div>`
+    ${c ? html`<div class="ps-ai" aria-label="빠진 것 점검 결과">${checklistView(noPicText(c.body), ST.home?.ws === "yonsei")}</div>`
       : html`<div class="empty stu-lockbox">기재하면 절대 안되는 사항이나 질문의 핵심요점과 어울리지 않는지 등을 체크합니다.<br><br>적어도 자소서 초안이 입력되어야만, 선생님들이 확인하여 작성할 수 있습니다.</div>`}`;
 }
 
