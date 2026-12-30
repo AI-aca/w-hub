@@ -262,7 +262,7 @@ async function move(app: App, id: number, d: -1 | 1): Promise<void> {
   try { setMeta(await saveOnce(app, "setup", () => api<Meta>("classOrder", { course_id: S.courseId, ids }), true)); app.redraw(); } catch (e) { toast(errMsg(e), "bad"); }
 }
 
-/** 반 표: 반 · 짧은 이름 · 딸린 기록(학생·시간표·진도·성적 — 칸마다 숫자 하나, 원장님 '한 열에 여러 개면 열 구분' 12-29) · 담임 · 고치기 · 순서(▲ ▼) — 칸마다 한 줄(줄 높이 같게, 총괄 12-21) */
+/** 반 표: 반 · 짧은 이름 · 딸린 기록(학생·시간표·진도·성적 — 칸마다 숫자 하나, 원장님 '한 열에 여러 개면 열 구분' 12-29) · 담임 · 고치기 · 위로 · 아래로 — 칸마다 한 줄(줄 높이 같게, 총괄 12-21) */
 const USE: { t: string; h: string; v: (u: Usage) => number; rare?: true }[] = [{ t: "학생", h: "학생(명)", v: (u) => u.students }, { t: "그만둔", h: "그만둔 학생(명)", v: (u) => u.left, rare: true }, { t: "시간표", h: "시간표(칸)", v: (u) => u.slots + u.sessions },
   { t: "진도", h: "진도(칸)", v: (u) => u.curriculum }, { t: "성적", h: "성적(건)", v: (u) => u.records }, { t: "조치", h: "조치(건)", v: (u) => u.followups, rare: true }];
 /** 그만둔 · 조치 칸은 어느 반에든 있을 때만(rare) — 없으면 네 칸 */
@@ -271,11 +271,11 @@ function classList(app: App): TemplateResult {
   const ks = classes(true), cols = useCols(ks);
   const hr = (k: Klass) => S.meta?.staff.find((s) => s.id === k.homeroom_staff_id)?.name;
   const err = U.err ? html`<div class="cb">${failHere(`반마다 묶인 자료 수를 받지 못했습니다 — ${U.err}`, () => { U.course = 0; U.err = ""; app.redraw(); })}</div>` : nothing;
-  return setCard(app, "class", ks.filter((k) => k.active).length, ["반", "짧은 이름", { name: "딸린 기록", subs: cols.map((c) => c.h) }, "반 담임", "정원", "같이 석차 낼 반", "고치기", "순서"], ks.map((k, i) => {
+  return setCard(app, "class", ks.filter((k) => k.active).length, ["반", "짧은 이름", { name: "딸린 기록", subs: cols.map((c) => c.h) }, "반 담임", "정원", "같이 석차 낼 반", "고치기", "위로", "아래로"], ks.map((k, i) => {
     const x = k as unknown as Record<string, unknown>, u = usageOf(k.id);
     return html`<tr>${nameTd(x)}<td style=${NW}>${k.short || "-"}</td>${cols.map((c) => html`<td data-use=${c.t}>${u ? c.v(u) : "-"}</td>`)}<td style=${NW}>${hr(k) ?? "-"}</td><td style=${NW}>${k.cap ?? "-"}</td><td style=${NW}>${k.rank_grp || "-"}</td>${editTd(app, "class", x)}
-      <td class="act"><button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>▲</button>
-        <button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>▼</button></td></tr>`;
+      <td class="act"><button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>위로</button></td>
+      <td class="act"><button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>아래로</button></td></tr>`;
   }), S.courseId ? "아직 반이 없습니다. [+ 반 추가]로 넣으세요." : "없습니다.", err);
 }
 

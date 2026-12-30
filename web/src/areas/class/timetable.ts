@@ -21,7 +21,7 @@ import { saveCell } from "./tt_cell";
 import { rowBase } from "./rowbase";
 import { clearOk, delWhat, moveOk } from "./own_ask";
 import { classCond, condRow, setupGo, termGo } from "./cond";
-import { looseLine, mockCell, mockDays, mockMarks, summaryMore } from "./tt_more";
+import { looseLine, mockCell, mockDays, mockMarks, reviewCell, summaryMore } from "./tt_more";
 import { missing, noSubject, todoLine, todoPick, unlinkedNote, weekCell } from "./tt_todo";
 import { courseTextCard, SEL_FIT } from "./syllabus";
 import { viewTabs } from "./inner";
@@ -289,7 +289,7 @@ export function detailMain(app: App): TemplateResult {
     primary: ed ? html`<button class="btn pri" ?disabled=${noBase()} title=${noBase() ? BASE_WHY : ""} @click=${() => editSession(app, null, "class")}>+ 회차 추가</button>` : undefined,
     actions: html`${logBtn(app)}${ed ? html`${batchBtn(app)}<button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>` : nothing}` })}
   <div class="content">${batchWhy(app, "detail")}${pick.todo ? todoLine(app, rows.length) : nothing}${TV.cls ? orderLine(TV.cls) : nothing}${rows.length ? html`<div class="gridwrap tbox"><table class="g tt" style="width:100%">
-    <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}<th>${EV}</th><th>구분</th>${ed ? html`<th>날짜·시간 고치기</th>` : nothing}</tr></thead>
+    <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}<th>${EV}</th><th>해설 수업 날</th><th>구분</th>${ed ? html`<th>날짜·시간 고치기</th>` : nothing}</tr></thead>
     <tbody>${rows.map((s) => {
       const day = html`<span class="nw">${dlabel(s.on_date)}</span>`;
       // 구분 칸: 휴강 · 모의 회차 · 중요 표시(글자로 — 기호만 쓰지 않음, 총괄 12-20). 날짜 칸은 날짜 하나
@@ -304,7 +304,7 @@ export function detailMain(app: App): TemplateResult {
             return html`<td class="c">${ed ? cellBtn(`${dlabel(s.on_date)} ${s.start_t} ${c.name} 칸 고치기`,
               () => editCell(app, `${dlabel(s.on_date)} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "session", s, c.id, `${dlabel(s.on_date)} ${s.start_t} ${c.name}`, n)), v, s.on_date < today)
               : cur && score ? html`<a class="lnk" href=${href(app.ws, "class", String(S.termId), "week", "now", String(c.id), String(cur.subject_id ?? 0), `s${s.id}`)}>${v}</a>` : v}</td>`; })}
-        <td class="c nw">${mockCell(app, mk, s)}</td>
+        <td class="c nw">${mockCell(mk, s)}</td><td class="c nw">${reviewCell(app, mk, s.id)}</td>
         <td class="c">${kind}</td>
         ${ed ? html`<td class="act"><button class="btn sm" aria-label=${`${dlabel(s.on_date)} 날짜·시간 고치기`} @click=${() => editSession(app, s, s.kind)}>날짜·시간 고치기</button></td>` : nothing}
       </tr>`;

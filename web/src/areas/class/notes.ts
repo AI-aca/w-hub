@@ -120,10 +120,10 @@ export function incidentsMain(app: App): TemplateResult {
     { key: "sch", label: "학교", fit: true, value: (i) => (i.student_id && S.schools[i.student_id]) || null, cell: (i) => (i.student_id ? html`<span data-school>${schoolText(i.student_id)}</span>` : dash) },
     { key: "body", label: "내용", wrap: true, left: true, value: (i) => i.body },
     { key: "by", label: "쓴 사람", fit: true, value: (i) => i.by || dash },
-    // 상태와 확인한 사람 · [확인]은 한 칸(칸을 나누면 확인한 줄에 까닭 없는 빈 칸이 남았다)
-    { key: "st", label: "확인", fit: true, value: (i) => (i.checked_at ? `확인함${i.checked_name ? ` · ${i.checked_name}` : ""}` : "확인 전"),
-      cell: (i) => (i.checked_at ? html`<span class="chip ok">확인함</span>${i.checked_name ? html` <span class="nw">${i.checked_name}</span>` : nothing}`
-        : html`<span class="chip warn">확인 전</span>${d.admin ? html` <button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 확인`} @click=${() => check(app, i)}>확인</button>` : nothing}`) },
+    { key: "st", label: "상태", fit: true, value: (i) => (i.checked_at ? "확인함" : "확인 전"),
+      cell: (i) => html`<span class=${i.checked_at ? "chip ok" : "chip warn"} title=${i.checked_at ? `확인: ${i.checked_name || "-"}` : ""}>${i.checked_at ? "확인함" : "확인 전"}</span>` },
+    { key: "check", label: "확인", act: true, value: () => "", cell: (i) => d.admin && !i.checked_at
+      ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 확인`} @click=${() => check(app, i)}>확인</button>` : "" },
     { key: "edit", label: "고치기", act: true, value: () => "", cell: (i) => i.mine && ed
       ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 고치기`} @click=${() => editIncident(app, i)}>고치기</button>` : "" },
   ];

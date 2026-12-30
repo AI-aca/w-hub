@@ -133,14 +133,15 @@ function weekKinds(days: MockDay[]): TemplateResult | typeof nothing {
 /** 해설 날을 고칠 수 있는가(회차 저장 termMockSave 와 같은 권한) */
 const canReview = (app: App): boolean => can(app, "scores_weekly", "admin");
 const reviewBtn = (app: App, no: number) => html`<button class="btn sm" aria-label=${`${EV} ${no}회 해설 날 바꾸기`} @click=${() => reviewDialog(app, no)}>${no}회 해설 날 바꾸기</button>`;
-/** 날짜별 수업의 모의고사 칸 하나: 그날 보는 시험 · 그날 하는 해설(관리 권한이면 날을 바꾸는 단추). 모의고사 날이라고 적었는데 학기에 그날 시험이 없으면 '시험 안 정함'. 아무것도 없으면 빈칸 */
-export function mockCell(app: App, mk: ReturnType<typeof mockMarks>, s: Session): TemplateResult | string {
-  const on = mk.on.get(s.id), say = on ? `${on} 시험` : s.mock ? `${EV}(시험 안 정함)` : "", rv = mk.rno.get(s.id)?.length ? reviewCell(app, mk, s.id) : "";
-  return say && rv ? html`${say} ${rv}` : say || rv;
+/** 날짜별 수업의 모의고사 칸: 그날 보는 시험. 모의고사 날이라고 적었는데 학기에 그날 시험이 없으면 '시험 안 정함'. 아무것도 없으면 빈칸 */
+export function mockCell(mk: ReturnType<typeof mockMarks>, s: Session): string {
+  const on = mk.on.get(s.id);
+  return on ? `${on} 시험` : s.mock ? `${EV}(시험 안 정함)` : "";
 }
-function reviewCell(app: App, mk: ReturnType<typeof mockMarks>, id: number): TemplateResult | string {
+/** 해설 수업 날 칸(시험 칸과 따로 — 한 칸에 하나, 원장님 12-29): 관리 권한이면 날을 바꾸는 단추, 아니면 글자 */
+export function reviewCell(app: App, mk: ReturnType<typeof mockMarks>, id: number): TemplateResult | string {
   const nos = mk.rno.get(id) ?? [];
-  return !nos.length ? "-" : canReview(app) ? html`${nos.map((n) => reviewBtn(app, n))}` : mk.review.get(id)!;
+  return !nos.length ? "" : canReview(app) ? html`${nos.map((n) => reviewBtn(app, n))}` : mk.review.get(id)!;
 }
 
 /** 해설 날 고치기: 날짜 하나. 비우면 다음 수업 날로 돌아간다 */
