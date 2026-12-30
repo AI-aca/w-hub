@@ -10,6 +10,7 @@ import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
+import { thisSchoolYear } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { testPort } from "../local/ports.mjs";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8091);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -39,7 +40,7 @@ const T: Record<string, string> = {};
 const C: Record<string, number> = {};
 const SC: Record<string, number> = {};
 const S: Record<string, string> = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = thisSchoolYear();
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
 const unit = (center: string, x: J = {}) => ({ center_id: C[center], school_year: year, semester: 1, period: "중간", subject: "수학", ...x });
 
@@ -228,9 +229,9 @@ Deno.test({ name: "새 표 RLS·공개 키 권한 0, migration 0014 다시 실�
                         has_table_privilege('anon', c.oid, 'select,insert,update,delete') as anon,
                         has_table_privilege('authenticated', c.oid, 'select,insert,update,delete') as auth
                       from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname = 'exam_analysis' order by 1`;
-  // paper_log = 0019(문항 입력 바뀐 내역), ai_files·ai_pages·ai_runs = 0033(시험지 AI 분석), ai_page_edits·ai_settings·unit_notes = 0037 도 같은 규칙
+  // paper_log = 0019(문항 입력 바뀐 내역), ai_files·ai_pages·ai_runs = 0033(시험지 AI 분석), ai_page_edits·ai_settings·unit_notes = 0037, question_note_moves = 0054 도 같은 규칙
   eq(t.map((r) => [r.t, r.rls, r.anon, r.auth]),
-    ["ai_files", "ai_page_edits", "ai_pages", "ai_runs", "ai_settings", "codes", "paper_backups", "paper_log", "paper_questions", "papers", "subjects", "unit_notes"].map((x) => [x, true, false, false]));
+    ["ai_files", "ai_page_edits", "ai_pages", "ai_runs", "ai_settings", "codes", "paper_backups", "paper_log", "paper_questions", "papers", "question_note_moves", "subjects", "unit_notes"].map((x) => [x, true, false, false]));
   const [sp] = await sql`select has_schema_privilege('anon', 'exam_analysis', 'usage') as a`;
   eq(sp.a, false);
   const count = async () => (await sql`select (select count(*) from assess.attempts)::int as a, (select count(*) from assess.assessments)::int as e, (select count(*) from exam_analysis.subjects)::int as s`)[0];

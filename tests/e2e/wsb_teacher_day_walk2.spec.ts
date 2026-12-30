@@ -191,14 +191,14 @@ test("3 내신: 성적 입력 → 통계 · 추이 · 우수자 명단 → 기�
     const f = (k: string) => main.getByLabel(`${i + 1}번째 줄 ${k}`, { exact: true });
     await type(f("번호"), q[0]);
     for (const [k, v] of [["형태", q[1]], ["출처", q[2]], ["유형", q[3]], ["난이도", q[4]]]) await pick(f(k), v);
-    await type(f("문항 내용"), q[5]); await f("문항 내용").blur();
+    await type(f("세부 내용"), q[5]); await f("세부 내용").blur();
     await saved(page);
   }
   await type(main.getByLabel("문항 분석 총평"), "가상 총평입니다."); await main.getByLabel("문항 분석 총평").blur();
   await saved(page);
   await reload(page);
   await expect(main.getByLabel("2번째 줄 출처")).toHaveValue("듣기");
-  await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("가상 영어 문항 둘");
+  await expect(main.getByLabel("2번째 줄 세부 내용")).toHaveValue("가상 영어 문항 둘");
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue("가상 총평입니다.");
   await look(page, "기출_문항입력");
   S.btn = (await main.locator("button").evaluateAll((b) => b.filter((x) => (x as HTMLElement).offsetParent).map((x) => (x as HTMLElement).innerText.trim()))).filter(Boolean);

@@ -1,9 +1,8 @@
 // 분석 › 문항 리포트(원본 V-05, renderReport L1636~L1745, C-17·C-22·B-29~B-31): 저장된 시험 하나의 요약·도넛 3·문항 표·총평.
-// 수치는 paper_calc.reportView(원본과 대조), 그림은 paper_view(원본 태그 그대로). 이미지(PNG)·PDF 는 흰/검은 배경을 물어 저장(작성자는 저장 그림에서 뺌).
+// 수치는 paper_calc.reportView(원본과 대조), 그림은 paper_view(원본 태그 그대로). [보기·인쇄]·이미지(PNG)·PDF 는 같은 종이 하나(paper_export).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, saveCount } from "../../shared/core/api";
 import { type Question, reportFileBase, reportView } from "../../shared/core/paper_calc";
-import { askTheme } from "../../shared/ui/image_save";
 import { openAnalysisPushModal, PUSH_AREA, pushNo, type PushOutcome } from "../../shared/ui/homepage_push";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -11,13 +10,11 @@ import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
 import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { can, type App, wsName } from "../../shell/app";
-import { paperSheet } from "../../shared/ui/paper";
-import { openPaperOne } from "../../shared/ui/paper_one";
 import { blankBox, paperHref } from "./blank";
 import { A, centerName, codesOf, keyArgs, keyStr, schoolOf } from "./state";
 import { offCount } from "./offlist";
-import { type PaperHead, reportExport, reportScreen } from "./paper_view";
-import { savePaperPng } from "./paper_export";
+import { type PaperHead, reportPaper, reportScreen } from "./paper_view";
+import { paperBtns, paperSet } from "./paper_export";
 import { savePapers } from "../../shared/ui/paper_pdf";
 import { krFontCss } from "../../shared/core/font_kr";
 import { cameBack, newSeen } from "../../shell/fresh";
@@ -59,38 +56,26 @@ function push(): void {
     questions: R.qs.length, comment: h.comment }, () => api<PushOutcome>("anaPushHomepage", keyArgs()));
 }
 
-const fileBase = (h: PaperHead): string => reportFileBase(A.year, h.school, A.grade, A.sem, A.period, A.subject);
-/** [이미지로 저장]: 배경(흰 · 검은)을 묻고 그림으로. [PDF로 저장]: 보기 창과 같은 종이를 파일로(배경을 묻지 않음) */
-async function save(app: App, kind: "png" | "pdf"): Promise<void> {
+/** 종이 한 벌(paper_export): [보기·인쇄] · [이미지로 저장] · [PDF로 저장]이 모두 이것을 쓴다 */
+const paper = (app: App) => {
+  const h = head(), v = view(), qs = R.qs, info = [`${h.school} ${A.grade}학년 ${A.sem}학기 ${A.period}고사`, A.subject, h.center].filter(Boolean).join(" · ");
+  return { title: "문항 리포트", info, base: reportFileBase(A.year, h.school, A.grade, A.sem, A.period, A.subject),
+    sheets: () => paperSet({ ws: app.ws, org: wsName(app), title: "문항 리포트", info }, (p) => reportPaper(v, qs, h, p), h.comment) };
+};
+async function savePdf(app: App): Promise<void> {
   if (R.busy) return;
-  const t = kind === "png" ? await askTheme("이미지로 저장") : null;
-  if (kind === "png" && !t) return;
   R.busy = true; app.redraw();
-  const h = head(), base = fileBase(h);
-  try {
-    if (t) { const n = await savePaperPng(html`<div class="ana-paper">${reportExport(view(), R.qs, h)}</div>`, t, base); toast(n > 1 ? `리포트가 길어 이미지 ${n}장으로 나눠 저장했습니다.` : "이미지를 저장했습니다.", "ok"); }
-    else await savePapers(paperOf(app));
-  } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; app.redraw(); }
+  try { const p = paper(app), sheets = await p.sheets(); await savePapers({ t: () => html`${sheets}`, name: p.base, css: krFontCss }); }
+  catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; app.redraw(); }
 }
-
-/** [보기·인쇄](공용 틀, paper-rest-117): 저장 그림(흰 배경, rp-* 그대로)을 공용 종이(머리 로고·기관 이름·꼬리) 안에 담아 보기 창으로.
- *  [PDF로 저장]은 머리 단추도 이 창도 이 종이를 저장하고(총괄 결정 12-30), 흰 · 검은 배경은 [이미지로 저장]에만. 길면 이어지는 종이 한 장(인쇄는 표 줄 사이에서 쪽이 넘어감) */
-function paperOf(app: App): { t: () => TemplateResult; name: string; info: string; css: () => Promise<string> } {
-  const h = head(), info = [`${h.school} ${A.grade}학년 ${A.sem}학기 ${A.period}고사`, A.subject, h.center].filter(Boolean).join(" · "); // 센터는 머리 사실 줄에 한 번(안쪽 머리·꼬리는 종이에서 뺌)
-  const t = () => paperSheet({ ws: app.ws, org: wsName(app), title: "문항 리포트", info }, html`<div class="ana-paper light">${reportExport(view(), R.qs, h)}</div>`, { page: 1, pages: 1, cls: "ana-sheet flow" });
-  return { t, info, name: fileBase(h), css: krFontCss };
-}
-function openPaper(app: App): void { const p = paperOf(app); openPaperOne({ title: "문항 리포트", label: p.info, pages: p.t, file: p.name, css: p.css }); }
 
 /** 문항이 없으면 만들 것이 없어 저장 · 인쇄 · 보내기를 모두 끈다. 까닭은 본문 빈 상자에 글로도(WHY_ID — 꺼진 단추가 가리킴) */
 const WHY_ID = "ana-blank-why", NO_Q = "문항이 없어 만들 것이 없습니다";
 /** 머리 단추(짜임 글 Zj4Wq8Rt2Kp6Ym3 5 — 본문 도구 줄을 없애고 머리로): 리포트를 다 받은 뒤에만 */
 const ready = (): boolean => R.key === keyStr() && !R.loading && !R.err;
-export const reportPrimary = (app: App): TemplateResult | undefined => (ready() ? html`<button class="btn pri" ?disabled=${R.busy || !R.qs.length} title=${R.qs.length ? nothing : NO_Q} aria-describedby=${R.qs.length ? nothing : WHY_ID} @click=${() => void save(app, "pdf")}>PDF로 저장</button>` : undefined);
-export const reportActions = (app: App): TemplateResult | typeof nothing => (ready() ? html`${app.ws === "weiz" ? html`<button class="btn" ?disabled=${R.busy || !!pushWhy(app) || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
-        aria-describedby=${pushWhy(app) ? PUSH_WHY : R.qs.length ? nothing : WHY_ID} title=${pushWhy(app) || (!R.qs.length ? NO_Q : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다")} @click=${push}>홈페이지로 보내기</button>` : nothing}
-      <button class="btn" ?disabled=${R.busy || !R.qs.length} title=${R.qs.length ? nothing : NO_Q} aria-describedby=${R.qs.length ? nothing : WHY_ID} @click=${() => openPaper(app)}>보기·인쇄</button>
-      <button class="btn" ?disabled=${R.busy || !R.qs.length} title=${R.qs.length ? nothing : NO_Q} aria-describedby=${R.qs.length ? nothing : WHY_ID} @click=${() => void save(app, "png")}>이미지로 저장</button>` : nothing);
+export const reportPrimary = (app: App): TemplateResult | undefined => (ready() ? html`<button class="btn pri" ?disabled=${R.busy || !R.qs.length} title=${R.qs.length ? nothing : NO_Q} aria-describedby=${R.qs.length ? nothing : WHY_ID} @click=${() => void savePdf(app)}>PDF로 저장</button>` : undefined);
+export const reportActions = (app: App): TemplateResult | typeof nothing => (ready() ? html`${paperBtns(app, R, () => paper(app), R.qs.length ? "" : NO_Q, WHY_ID)}${app.ws === "weiz" ? html`<button class="btn" ?disabled=${R.busy || !!pushWhy(app) || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
+        aria-describedby=${pushWhy(app) ? PUSH_WHY : R.qs.length ? nothing : WHY_ID} title=${pushWhy(app) || (!R.qs.length ? NO_Q : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다")} @click=${push}>홈페이지로 보내기</button>` : nothing}` : nothing);
 
 export function reportMain(app: App): TemplateResult {
   const key = keyStr();

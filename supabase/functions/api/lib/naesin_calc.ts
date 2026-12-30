@@ -124,8 +124,11 @@ export function gradeParts(g: string): { level: string; grade: number } | null {
   const m = /^(중|고)([123])$/.exec(g);
   return m ? { level: m[1], grade: Number(m[2]) } : null;
 }
-/** 지금 학년도(1월 기준, 한국 시간, 57번 5절 4) */
-export const thisSchoolYear = (now = new Date()): number => Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(now));
+/** 지금 학교 학년도(한국 시간, 3월에 넘어감 — 1 · 2월은 전 해 학년도. 총괄 2026-12-30). 내신 · 기출의 '올해'. 모의고사 학년도는 lib/year_pick.ts mockSchoolYear */
+export function thisSchoolYear(now = new Date()): number {
+  const k = new Date(now.getTime() + 9 * 3600_000);
+  return k.getUTCFullYear() - (k.getUTCMonth() + 1 < 3 ? 1 : 0);
+}
 
 // ---- 성적 결과(5-C): 통계·학교별 추이·학생별 추이·우수자 — 원본 화면(L2593~L2752)의 계산과 화면 글자를 그대로 낸다(53번 C-06·C-07·C-08·C-21) ----
 // 화면은 여기서 나온 글자를 그대로 그린다. 원본과 같은지는 tests/e2e/naesin_compare.spec.ts 가 원본 줄(wnaesin/result_original.js)과 무작위 자료로 본다.
