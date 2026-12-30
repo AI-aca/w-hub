@@ -67,7 +67,7 @@ function cutsOf(p: HTMLElement, height: number, page: number): { cuts: Cut[]; he
   while (texts.nextNode()) {
     if (!texts.currentNode.textContent?.trim()) continue;
     range.selectNodeContents(texts.currentNode);
-    for (const r of range.getClientRects()) if (r.height > 2) { const a = r.top - y0, b = r.bottom - y0; tops.push(Math.floor(a), Math.ceil(b)); lines.push([a + 1, b - 1]); }
+    for (const r of range.getClientRects()) if (r.height > 2) lines.push([r.top - y0, r.bottom - y0]);
   }
   const heads = [...p.querySelectorAll("table")].flatMap((t) => { if (!t.tHead) return []; const [top, bottom] = at(t.tHead); return [{ top, bottom, end: at(t)[1] }]; });
   const fit = (xs: [number, number][]) => xs.filter(([a, b]) => b - a <= page);

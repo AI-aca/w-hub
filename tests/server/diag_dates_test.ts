@@ -67,15 +67,15 @@ Deno.test("PDF 쪽 나누기: 한 쪽보다 긴 글(자소서 · 표 한 칸의 
   // 글 줄 22px(글자 20). 글 앞에 제목 · 표 머리, 뒤에 다른 표 줄. 글 높이 300~22,000px
   for (let h = 300; h <= 22_000; h += h < 1700 ? 1 : 97) for (const table of [true, false]) {
     const top = table ? 113 : 180, lines: [number, number][] = [];
-    for (let y = top; y + 22 <= top + h; y += 22) lines.push([y + 1, y + 21]);
+    for (let y = top; y + 22 <= top + h; y += 22) lines.push([y, y + 22]);
     const end = top + h + 6, page = 1025, block: [number, number] = table ? [100, end] : [170, end];
-    const got = cutPages({ height: end + 40, page, tops: [70, 100, ...block, ...lines.flatMap(([a, b]) => [a - 1, b + 1])], lines,
+    const got = cutPages({ height: end + 40, page, tops: [70, 100, ...block], lines,
       keep: end - block[0] <= page ? [block] : [], heads: table ? [{ top: 70, bottom: 100, end }] : [] });
     let at = 0;
     for (const c of got) {
       strictEqual(c.from, at, "빠지거나 겹침"); at = c.to;
       if (c.to - c.from + (c.head >= 0 ? 30 : 0) > page) throw new Error(`쪽을 넘침 ${h}`);
-      if (lines.some(([a, b]) => c.to > a && c.to < b)) throw new Error(`글 줄 가운데서 나눔: 글 높이 ${h} · 자리 ${c.to}`);
+      if (lines.some(([a, b]) => c.to > a + 1 && c.to < b - 1)) throw new Error(`글 줄 가운데서 나눔: 글 높이 ${h} · 자리 ${c.to}`);
     }
     strictEqual(at, end + 40);
   }
