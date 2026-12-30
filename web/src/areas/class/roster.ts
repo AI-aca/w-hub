@@ -66,7 +66,7 @@ const dk = (r: Enr, k: string) => `${S.courseId}:${r.student_id}:${k}`; // 과�
 
 /** 반 옮기기 · 휴회 창(shell/classmove.ts — 학생 한 명 실전특강 탭과 같은 창). 저장하면 명단을 다시 읽는다 */
 function openMoves(app: App, r: Enr, to?: number): void {
-  openMoveDialog({ course_id: S.courseId, student_id: r.student_id, name: nameOf(r), to, onDone: () => void loadRoster(app, S.courseId) });
+  openMoveDialog({ course_id: S.courseId, term_id: S.termId, student_id: r.student_id, name: nameOf(r), to, onDone: () => void loadRoster(app, S.courseId) });
 }
 /** 표의 반 고르기: 반으로 옮기는 것은 날짜 · 까닭을 묻는 창을 거친다(고른 반을 채워 연다 — 고르기 칸은 창에서 저장할 때까지 지금 반 그대로).
  *  미배정(반 비우기)과 반이 없던 학생의 첫 반(입반 — 까닭이 없음)은 칸 저장 그대로(반 이력에 오늘 한 줄 — 서버 rosterSave). 새 학생 여럿을 표에서 바로 반에 넣는 일을 창이 막지 않게 */
@@ -106,7 +106,7 @@ function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop
   void cellSave({
     app, screen: "roster", key: qk(r, f), label: `${nameOf(r)} ${F_KO[f]}`, raw, before: valOf(r, f),
     put: async (from, at) => {
-      const x = await api<RosterResp>("rosterSave", { course_id: at.course, student_id: r.student_id, field: f, value, from });
+      const x = await api<RosterResp>("rosterSave", { course_id: at.course, term_id: at.term || undefined, student_id: r.student_id, field: f, value, from });
       r.ver = x.ver; r.scores = x.scores;
       if (x.conflict) return { conflict: x.value };
       setVal(r, f, x.value);
