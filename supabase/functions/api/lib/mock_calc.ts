@@ -219,3 +219,11 @@ export function gapFmt(v: number): string {
   if (tiny(v)) while (d < 9 && Number(Math.abs(v).toFixed(d)) === 0) d++;
   return `0.${"0".repeat(d)}`;
 }
+/** 성적표 한 줄 판정: 값이 있는 합격 안전선 가운데 넘은 곳(환산 총점과 수학 환산을 둘 다 — 커트라인 표 안내 글과 같은 뜻). 다른 판정처럼 원래 값(R9)으로 견준다.
+ *  near = 종이의 한 자리 값으로는 넘은 것으로 보이지만 실제로는 0.1점 미만 모자란 곳(149.96 이 150.0 으로 보임) — 글로 알린다(총괄 결정 12-30) */
+export function cutsPassed(k: Calc, i: number): { all: number; over: number; near: number } {
+  const { conv, cm } = k.rows[i], cuts = k.cuts.filter((c) => isNum(c.tot));
+  const pass = (v: (x: number) => number) => (c: CutRes): boolean => isNum(conv) && v(conv) >= v(c.tot as number) && (!isNum(c.math) || (isNum(cm) && v(cm) >= v(c.math)));
+  const over = cuts.filter(pass(R9)).length;
+  return { all: cuts.length, over, near: cuts.filter(pass(round1)).length - over };
+}

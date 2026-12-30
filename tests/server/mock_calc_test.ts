@@ -211,3 +211,13 @@ Deno.test("두 시험 차이 글: 0.0 으로 보이지만 같지 않은 차이�
   // −1점에서 +1점까지 0.001점 간격: '0.0' · 더하기 · '넘음'은 커트라인 이상일 때만, 빼기 · '모자람'은 아닐 때만
   for (let i = -1000; i <= 1000; i++) { const t = W.cutGap(i / 1000); strictEqual(/^0\.0$|^\+|넘음/.test(t), i >= 0, `${i / 1000} → ${t}`); strictEqual(t === "0.0", i === 0); }
 });
+Deno.test("성적표 '합격 안전선 n곳': 보이는 한 자리가 아니라 원래 값으로 견줌 — 149.96 은 150.0 으로 보여도 넘은 것이 아님", () => {
+  const at = (m: number, s: number, cutM: number | null): { all: number; over: number; near: number } => W.cutsPassed(W.calc({
+    config: { math: { areas: ["대수"], items: [{ no: "1", area: "대수", max: 100 }] }, sci: { areas: ["물리"], items: [{ no: "1", area: "물리", max: 100 }] }, conv: { math: "1", sci: "1" },
+      cutoffs: [{ name: "가상 갑", math: cutM, sci: cutM == null ? 150 : 150 - cutM }, { name: "가상 빈 줄", math: null, sci: null }] },
+    students: [{ name: "가", center: "센터 1", grade: "중2", m: [m], s: [s] }] }), 0);
+  // 환산 총점 = 100 + 과학, 안전선 총점 150.0
+  for (const [total, over, near] of [[149.94, 0, 0], [149.95, 0, 1], [149.96, 0, 1], [150, 1, 0], [150.04, 1, 0]]) deepStrictEqual(at(100, Number((total - 100).toFixed(2)), 90), { all: 1, over, near }, String(total));
+  // 총점은 넘어도 수학 환산이 모자라면 넘은 것이 아님. 수학이 0.1점 미만 모자라 같은 값으로 보이면 near
+  deepStrictEqual([at(80, 90, 90), at(89.96, 90, 90), at(90, 90, 90), at(80, 90, null)], [{ all: 1, over: 0, near: 0 }, { all: 1, over: 0, near: 1 }, { all: 1, over: 1, near: 0 }, { all: 1, over: 1, near: 0 }]);
+});
