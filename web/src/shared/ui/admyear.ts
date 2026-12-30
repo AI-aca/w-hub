@@ -4,6 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { gradeYear } from "../core/grade";
+export { admYearOf } from "../core/grade";
 
 const ok = (v: unknown): v is string | number => v != null && /^\d{4}$/.test(String(v).trim());
 
@@ -14,13 +15,6 @@ export function admYears(have: readonly unknown[] = [], cur: unknown = ""): stri
   for (let i = 0; i <= 3; i++) s.add(String(y + i));
   for (const h of [...have, cur]) if (ok(h)) s.add(String(h).trim());
   return [...s].sort();
-}
-
-/** 학생 학년으로 정한 입시 학년도 처음 값(항목 117 2절 표 30): 중1 입학 연도 + 3(중3 = 다음 학년도 입시).
- *  학년을 모르거나 이미 중3 을 지났으면(고·졸업) 다음 학년도 */
-export function admYearOf(entryYear: number | null | undefined): string {
-  const next = gradeYear() + 1;
-  return String(entryYear != null && entryYear + 3 >= next ? entryYear + 3 : next);
 }
 
 /** 보고 있는 명단(view)과 다른 학년도로 들어갈 때 넣기 전에 알림(찾기 시험 여섯째 3절). 명단이 '관리 중 전체'(view 빈 값)거나 같으면 없음. who = 문장의 임자말("가상가 학생은") */
