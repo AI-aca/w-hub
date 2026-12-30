@@ -56,10 +56,10 @@ test.afterAll(() => {
 });
 
 const RUNS: { stage: Stage; label: string; name: string; sci: boolean; gifted: boolean }[] = [
-  { stage: "A", label: "1-2까지", name: "가상줄기일", sci: true, gifted: false },
-  { stage: "B", label: "2-1까지", name: "가상줄기이", sci: false, gifted: true },
-  { stage: "C", label: "2-2까지", name: "가상줄기삼", sci: true, gifted: true },
-  { stage: "ALL", label: "3-1까지", name: "가상줄기사", sci: true, gifted: false },
+  { stage: "A", label: "중1 2학기까지", name: "가상줄기일", sci: true, gifted: false },
+  { stage: "B", label: "중2 1학기까지", name: "가상줄기이", sci: false, gifted: true },
+  { stage: "C", label: "중2 2학기까지", name: "가상줄기삼", sci: true, gifted: true },
+  { stage: "ALL", label: "중3 1학기까지", name: "가상줄기사", sci: true, gifted: false },
 ];
 
 test("준비: 지원학교 조합이 다른 가상 학생 넷(과학고만 둘 · 영재학교만 · 둘 다)", async ({ request }) => {
