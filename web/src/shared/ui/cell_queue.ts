@@ -106,8 +106,8 @@ export function cellQueue<Q extends Held>(o: {
     return n;
   };
   // 작업공간을 바꾸거나 로그아웃하면 못 보낸 칸이 사라지므로 옮기기 전에 묻는다(틀120 — 전에는 묻지 않고 버린 뒤 알리기만 했다). 다른 시험 · 화면으로 옮기는 것은 제 시험으로 마저 보내므로 묻지 않는다
-  //   보내는 중이면 묻지 않고 답을 기다린다(leave_wait.ts). 같은 칸을 두 번 고친 직후 옮기면, 앞 값의 답을 기다리던 둘째 값이 작업공간이 바뀐 뒤에 차례가 와 말없이 사라졌다
-  guardLeave({ dirty: () => m.size > 0, saving: () => (going() ? settle() : null), leaves: (old, now) => leavesWs(old, now, [...m.values(), ...latest.values()].map((q) => q.ws)), discard: () => clear("화면을 옮겨", true), msg: () => {
+  //   아직 보내지 않은 값이 있으면 묻지 않고 다 보낼 때까지 기다린다(leave_wait.ts). 이미 보낸 값만 있으면 기다리지 않고 옮긴다 — 끊겨도 보관했다가 돌아오면 다시 보낸다(ask_before_move.spec). 같은 칸을 두 번 고친 직후 옮기면, 앞 값의 답을 기다리던 둘째 값이 작업공간이 바뀐 뒤에 차례가 와 말없이 사라졌다
+  guardLeave({ dirty: () => m.size > 0, saving: () => (waiting() ? settle() : null), leaves: (old, now) => leavesWs(old, now, [...m.values(), ...latest.values()].map((q) => q.ws)), discard: () => clear("화면을 옮겨", true), msg: () => {
     const l = [...m.values()].map((q) => `${q.label} ${q.raw || "빈칸"}`);
     return !l.length ? "" : `보내지 못한 ${o.what} 칸이 ${l.length}개 있습니다: ${l.slice(0, 5).join(" · ")}${l.length > 5 ? ` 외 ${l.length - 5}개` : ""}. 옮기면 쓴 값이 없어집니다.`;
   } });
