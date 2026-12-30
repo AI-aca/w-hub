@@ -69,7 +69,7 @@ function itemOf(id: number): { sb: Subj; i: number; item: Item } | null {
   return null;
 }
 
-interface Res { value: unknown; ver?: number; conflict?: boolean; deleted?: boolean; exam?: Exam; item?: Item | null; cutoff?: Cutoff | null; over?: Over[] }
+interface Res { value: unknown; ver?: number; conflict?: boolean; deleted?: boolean; exam?: Exam; filled?: number; item?: Item | null; cutoff?: Cutoff | null; over?: Over[] }
 /** 줄인 배점보다 큰 점수(누구 · 몇 점) */
 interface Over { a: number; who: string; score: number }
 /** 서버가 저장한 칸을 지금 화면 자료에 얹는다 */
@@ -106,6 +106,7 @@ const RQ = cellQueue<Q>({
     if (r.over?.length) throw new OverMax(r.over);
     if (M.id === q.exam) apply(q.kind, q.row, r);
     if (M.id === q.exam && q.field.startsWith("areas.")) void loadSheet(q.app, M.id, true); // 영역 이름을 바꾸면 서버가 그 영역 문항도 새 이름으로 바꾼다 → 문항 표도 바로 새 이름으로
+    if (r.filled) { toast(`학년이 비어 있던 ${r.filled}명을 채웠습니다.`, "ok"); if (M.id === q.exam) void loadSheet(q.app, M.id, true); } // 시행일을 넣으면 서버가 학년 빈칸을 그날의 학교 학년으로 채운다
     SD.saved(q.key, q.raw);
     return r.value;
   },

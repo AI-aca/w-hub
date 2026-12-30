@@ -8,6 +8,7 @@ import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_goog
 import { personKey, personView, type QRow, schoolTrend, statsView } from "../../supabase/functions/api/lib/naesin_calc.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
+import { thisSchoolYear } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { testPort } from "../local/ports.mjs";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8094);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -34,7 +35,7 @@ const opts = { sanitizeOps: false, sanitizeResources: false };
 const W = (token: string, action: string, b: J = {}, ws = "weiz") => call({ action, token, ws, ...b });
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
 const T: Record<string, string> = {}, C: Record<string, number> = {}, SC: Record<string, number> = {}, S: Record<string, string> = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = thisSchoolYear();
 const Q = (t: string, b: J) => W(t, "naesinQuery", b);
 
 Deno.test({ name: "준비: 영역 켜기·계정(열람·소라만 열람·영역 없음)·과목·학교·학생·시험 여럿·줄(삭제 줄·명부 밖 줄 포함)", ...opts, fn: async () => {

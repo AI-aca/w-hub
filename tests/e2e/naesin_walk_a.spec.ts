@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { naesinYear } from "./naesin_year";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { homepageOn } from "./homepage_on";
 import { API, SIGN, WEB } from "./urls";
@@ -17,7 +18,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 type J = Record<string, unknown>;
 const S: Record<string, string> = {};
 const WS = "weiz", C1 = "달빛(지역)", C2 = "물빛(지역)", SCH = "가상걷기중", SCH2 = "가상물결중";
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = naesinYear;
 /** 가상 학생(모두 중2) — [이름, 학교, 1학기 중간, 1학기 기말] */
 const STU: [string, string, number, number][] = [
   ["가상걷기갑", SCH, 100, 96], ["가상걷기을", SCH, 92, 100], ["가상걷기병", SCH, 85, 90], ["가상걷기정", SCH, 71, 78], ["가상물결무", SCH2, 60, 64],

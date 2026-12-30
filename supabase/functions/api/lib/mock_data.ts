@@ -1,6 +1,7 @@
 // 모의고사 시험 한 개를 DB 에서 읽어 계산 파일(mock_calc.ts)이 받는 모양으로 바꾼다. 서버 액션(areas/mock)이 쓴다(수업 화면용 학생 성적 읽기 mockScoresOf 포함).
 //   표: assess.assessments(시험) · sections(수학 math·과학 sci, rev = 과목별 변경 번호) · items(문항) · cutoffs(커트라인 줄)
 //       attempts(응시 줄: 명부 학생 = student_id, 보존용 기록 = student_id 없이 taker_name) · item_scores(값 있는 칸만 행)
+import { gradeOnDay } from "./mock_grade.ts";
 import type { Tx } from "./db.ts";
 import type { MockExam, Num } from "./mock_calc.ts";
 import { sameNamesOf } from "./same_name.ts";
@@ -19,15 +20,25 @@ export async function defaultTitle(tx: Tx, ws: string): Promise<string> {
   return name ? `${name} 전국 모의고사` : "전국 모의고사";
 }
 export const MOCK_GRADES = ["초6", "중1", "중2", "중3"];
-/** 같은 학년도 앞 차수 시험(가장 가까운 차수)에 적힌 명부 학생의 학년(학생 번호 → 학년). [+ 학생 넣기]와 엑셀 가져오기가 같이 쓴다 */
-export async function prevGrades(tx: Tx, ws: string, year: number, round: number, ids: string[]): Promise<Map<string, string>> {
+/** 이 시험에 새로 넣을 명부 학생의 학년(학생 번호 → 학년). 모르는 학생은 빠진다(빈칸). [+ 학생 넣기]와 엑셀 가져오기가 같이 쓴다 */
+export async function takerGrades(tx: Tx, examId: number, ids: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  for (const r of await tx`select distinct on (a.student_id) a.student_id::text as sid, a.grade_at
-                           from assess.attempts a join assess.assessments x on x.id = a.assessment_id
-                           where x.workspace_id = ${ws} and x.kind = 'mock' and x.status = 'active' and x.school_year = ${year} and x.round < ${round}
-                             and a.student_id::text = any(${ids}) and coalesce(a.grade_at, '') <> ''
-                           order by a.student_id, x.round desc`) if (MOCK_GRADES.includes(String(r.grade_at))) out.set(String(r.sid), String(r.grade_at));
+  for (const r of await tx`select s.id::text as sid, s.entry_year::int as entry, x.date::text as day from assess.assessments x join people.students s on s.workspace_id = x.workspace_id
+                           where x.id = ${examId} and s.id::text = any(${ids})`) { const g = gradeOnDay(r.entry as number | null, r.day as string | null); if (g) out.set(String(r.sid), g); }
   return out;
+}
+/** 시행일을 넣거나 고쳐 저장한 뒤: 이 시험에서 학년이 빈칸인 명부 학생 줄만 시행일의 학교 학년으로 채운다(원장님 결정 12-30). 값이 있는 줄은 그대로. 채운 줄마다 바뀐 내역 '학년' 한 줄. 돌려줌: 채운 줄 수
+ *  과목 변경 번호(rev)는 부른 쪽이 올린다. 시험 줄을 잠근 뒤에 부른다 */
+export async function fillBlankGrades(tx: Tx, examId: number, by: string): Promise<number> {
+  const blank = await tx`select id::int as id, student_id::text as sid from assess.attempts where assessment_id = ${examId} and student_id is not null and coalesce(grade_at, '') = '' order by id for update`;
+  const grades = await takerGrades(tx, examId, blank.map((r) => String(r.sid)));
+  const fill = blank.filter((r) => grades.has(String(r.sid)));
+  if (!fill.length) return 0;
+  const ids = fill.map((r) => r.id as number), gs = fill.map((r) => grades.get(String(r.sid))!);
+  await tx`update assess.attempts a set grade_at = x.g, ver = a.ver + 1, updated_at = now(), updated_by = ${by} from unnest(${ids}::bigint[], ${gs}::text[]) as x(id, g) where a.id = x.id`;
+  await tx`insert into assess.attempt_log (assessment_id, attempt_id, field, after, email)
+           select ${examId}, x.id, 'grade', to_jsonb(x.g), ${by} from unnest(${ids}::bigint[], ${gs}::text[]) with ordinality as x(id, g, ord) order by x.ord`;
+  return fill.length;
 }
 
 export interface Exam {

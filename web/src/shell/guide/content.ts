@@ -126,7 +126,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "m-view", title: "종합성적·석차 보기", need: { area: MOCK, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [종합성적]을 누르면 학생마다 영역 점수와 석차·상위 %가 나옵니다. 석차·상위 %는 늘 전체 센터 기준입니다.", clip: "m-view-1", go: mock("total") },
       { text: "[전체 접기]를 누르면 영역 칸이 접혀 합계만 보입니다. [전체 펼치기]로 다시 펼칩니다.", clip: "m-view-2", go: mock("total") },
-      { text: "[순위별 정리]에서 [기준](수학·과학·총점·환산 석차)을 고르면 그 차례로 줄을 세웁니다.", clip: "m-view-3", go: mock("rank") },
+      { text: "[순위별 정리]에서 [석차 매길 점수](수학·과학·총점·환산 총점)를 고르면 그 차례로 줄을 세웁니다.", clip: "m-view-3", go: mock("rank") },
       { text: "두 화면 모두 [엑셀로 내보내기]로 표를 엑셀 파일로 받습니다.", clip: "m-view-4", go: mock("rank") },
     ] },
     { id: "m-report", title: "성적표 보기·인쇄", need: { area: MOCK, role: "viewer" }, steps: [
@@ -211,7 +211,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
     { id: "c-set", title: "과정·반과 평가 기준 정하기", need: { area: CLASS, role: "admin" }, steps: [
       { text: "왼쪽 목록 맨 아래 [실전특강 설정]을 누르면 [과정·반]이 열립니다.", clip: "c-set-1", go: cls("setup") },
-      { text: "과정·학기·과목·반마다 [+ 추가]를 누르고 창에서 이름을 써서 [저장]합니다.", clip: "c-set-2", go: cls("setup") },
+      { text: "표마다 단추가 있습니다. 반은 [+ 반 추가]를 누르고 창에서 이름을 써서 [저장]합니다. 과정·학기·과목도 같습니다.", clip: "c-set-2", go: cls("setup") },
       { text: "[평가·경보 기준]에서 가중치·경보·감점 칸을 고치고 [저장]을 누릅니다. 고친 것을 버리려면 [고친 것 버리기]를 누릅니다.", clip: "c-set-3", go: cls("rules") },
       { text: "학기마다 비율이 다르면 [기준을 쓸 곳]에서 그 학기를 고른 뒤 고치고 [저장]합니다. [과정 공통으로 되돌리기]를 누르면 다시 과정 공통 기준을 씁니다.", clip: "c-set-4", go: cls("rules") },
     ] },

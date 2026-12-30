@@ -108,4 +108,11 @@ test("쓰던 중에 차단되면 만료가 아니라 차단됐다는 것과 누�
   await fits(page);
   await box.getByRole("button", { name: "다른 계정으로 로그인" }).click();
   await expect(page.getByRole("heading", { name: "로그인", exact: true })).toBeVisible();
+  // 그 자리에서 다른 계정으로 들어온 뒤 로그아웃: 앞 계정의 차단 표시가 남지 않아 로그인 값을 지우고 로그인 화면으로(남으면 값을 둔 채 화면만 다시 불러왔다)
+  await loginAs(page, "owner@test.kr", "가상원장");
+  await expect(menu).toBeVisible();
+  await page.getByRole("button", { name: "내 계정" }).click();
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await expect(page.getByRole("heading", { name: "로그인", exact: true })).toBeVisible({ timeout: 15_000 });
+  expect(await page.evaluate(() => localStorage.getItem("whub_token"))).toBeNull();
 });

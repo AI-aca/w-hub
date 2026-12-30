@@ -48,6 +48,7 @@ async function toRoster(app: App, msg: string, close?: () => void, what: "삭제
 
 type Kind = "course" | "term" | "subject" | "class";
 const KO: Record<Kind, string> = { course: "과정", term: "학기", subject: "과목", class: "반" };
+const ADD: Record<Kind, string> = { course: "+ 과정 추가", term: "+ 학기 추가", subject: "+ 과목 추가", class: "+ 반 추가" };
 
 /** 칸 저장으로 고칠 수 있는 칸(서버 lib/class_tt.ts SETUP_FIELDS 와 같음) */
 const FIELDS: Record<Kind, string[]> = {
@@ -216,7 +217,7 @@ interface HeadGroup { name: string; subs: string[] }
 /** 과정·학기·과목·반 네 카드는 같은 꼴: 머리(이름 · 수 · [+ … 추가]) + 표(줄 끝 [고치기]). 줄 전체를 누르게 하지 않는다(누르는 것만 눌리는 꼴 — 총괄 12-21) */
 function setCard(app: App, kind: Kind, n: number, heads: (string | HeadGroup)[], rows: TemplateResult[], empty: string, err: TemplateResult | typeof nothing = nothing): TemplateResult {
   return html`<div class="card"><div class="ch"><h3>${KO[kind]}</h3><span class="chip">${n}</span><div class="sp"></div>
-    ${kind !== "course" && !S.courseId ? nothing : html`<button class="btn sm" @click=${() => edit(app, kind, null)}>+ ${KO[kind]} 추가</button>`}</div>${err}
+    ${kind !== "course" && !S.courseId ? nothing : html`<button class="btn sm" @click=${() => edit(app, kind, null)}>${ADD[kind]}</button>`}</div>${err}
     <div class="cb" style="padding:4px 8px">${rows.length ? html`<div class="tbox"><table class=${heads.some((h) => typeof h !== "string") ? "t many hd2" : "t many"} aria-label=${`${KO[kind]} 목록`}><thead>${headRows(heads)}</thead>
       <tbody>${rows}</tbody></table></div>` : html`<div class="note" style="padding:8px">${empty}</div>`}</div></div>`;
 }
