@@ -31,3 +31,15 @@ export async function yearMocks(tx: Tx, ws: string, t: { course_id: number }, ye
     on_date: r ? r.on_date : (x.date ?? x.own_date) as string | null, takers: x.takers as number, has: r ? r.has : has.get(x.id as number) ?? false, no: r?.no ?? null,
     on: x.included as boolean, ver: x.ver as number, rank_basis: x.rank_basis as string, mock_date: x.date as string | null, own_date: x.own_date as string | null }; });
 }
+
+/** 이 학기가 끝난 뒤에 본 시험 → 이 학기 끝 날(ends_on)과 그 시험이 처음 들어가는 학기 이름(next — 같은 과정에서 그날까지 끝나지 않은 학기 가운데 가장 먼저 끝나는 것, 아직 없으면 null). class.term_rounds 와 같은 규칙이고 읽기만 한다.
+ *  전에 이 학기에 손으로 넣어 둔 시험(term_mocks)은 끝난 뒤에 봤어도 이 학기에 들어가므로 넣지 않는다 */
+export async function lateMocks(tx: Tx, termId: number, ids: number[]): Promise<Map<number, { ends_on: string; next: string | null }>> {
+  const rows = await tx`select a.id::int as id, t.ends_on::text as ends_on,
+      (select n.name from class.terms n where n.course_id = t.course_id and coalesce(a.date, cm.on_date) <= coalesce(n.ends_on, 'infinity'::date) order by n.ends_on nulls last, n.id limit 1) as next
+    from class.terms t join assess.assessments a on a.id = any(${ids}::bigint[])
+      left join class.course_mocks cm on cm.course_id = t.course_id and cm.assessment_id = a.id
+    where t.id = ${termId} and coalesce(a.date, cm.on_date) > t.ends_on
+      and not exists (select 1 from class.term_mocks l where l.term_id = t.id and l.assessment_id = a.id)`;
+  return new Map(rows.map((x) => [x.id as number, { ends_on: x.ends_on as string, next: x.next as string | null }]));
+}

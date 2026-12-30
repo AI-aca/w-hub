@@ -123,12 +123,10 @@ test("6 (D3) 요일 틀이 비면 [주차 한꺼번에 만들기] 잠김 + 까�
   await expect(page).toHaveURL(new RegExp(`/class/${S.tA2}/summary$`));
 });
 
-test("7 (D2) 리포트 기간 = '리포트 n차'(고르기 이름 '리포트 기간') — 성적표는 모의고사로 옮김", async ({ page }) => {
+test("7 (D2) 학생 리포트 = 만든 리포트 목록과 [리포트 만들기] — 성적표는 모의고사로 옮김", async ({ page }) => {
   await open(page, `/#/${WS}/class/${S.tA2}/report`);
   await calm(page);
-  // 0044: 차수는 조건 줄 고르기(이름 = aria-label '리포트 기간', 보기 탭과 모양을 나눔 — 총괄 판정)
-  const g = page.locator(".head .cond").getByLabel("몇 차 리포트", { exact: true });
-  await expect(g.locator("option").first()).toHaveText(/^리포트 1차 · /);
+  await expect(page.locator(".head").getByRole("button", { name: "리포트 만들기" })).toBeEnabled();
 });
 
 test("8 (독립 둘러보기 12-17) 열람: 고치는 방법 글은 고칠 수 있는 분에게만 · 출제 통계 기록 없음은 한 번", async ({ page }) => {
