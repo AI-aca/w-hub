@@ -8,6 +8,8 @@
   .top .ask-btn .ask-l{display:none}
   .top .ask-btn .ask-s{display:inline}
 }
+/* 1099 아래(화면 폭 기준선)는 단추를 두지 않는다: 768 · 800 에서 이 단추만큼 메뉴가 밀려 '실전특강'이 숨는다(top_narrow.spec.ts). 휴대폰 화면은 이번 범위 밖 */
+@media (max-width:1099px){.top .ask-btn{display:none}}
 .ask{display:flex;flex-direction:column;gap:var(--sp-4)}
 .ask p{margin:0}
 .ask-turn{display:flex;flex-direction:column;gap:var(--sp-2)}
