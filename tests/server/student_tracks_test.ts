@@ -8,6 +8,7 @@ import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
+import { thisSchoolYear } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { testPort } from "../local/ports.mjs";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8093);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -98,12 +99,12 @@ Deno.test({ name: "구분 계산: 겹침·반에서 빠진 학생·닫은 과정
   eq((await W(T.adm, "studentArchive", { id: S.바, archived: false })).status, 200);
 }});
 
-Deno.test({ name: "구분 계산: 내신은 올해(1월 기준) 내신 성적, 보존용 응시 기록은 어떤 구분에도 없음", ...opts, fn: async () => {
+Deno.test({ name: "구분 계산: 내신은 올해(학교 학년도, 3월에 넘어감) 내신 성적, 보존용 응시 기록은 어떤 구분에도 없음", ...opts, fn: async () => {
   // 5단계(0014) 모양: 내신 시험 = 센터·학년도·학기·중간/기말·과목, 응시 줄 = 학교·학년(중1~고3)
   const [ss] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:송도"]}, '소라중', '중') returning id`;
   const [cs] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:청라"]}, '다래중', '중') returning id`;
-  const [n1] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${year}, '올해', ${C["weiz:송도"]}, 1, '중간', '수학') returning id`;
-  const [n0] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${year - 1}, '작년', ${C["weiz:청라"]}, 1, '중간', '수학') returning id`;
+  const [n1] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${thisSchoolYear()}, '올해', ${C["weiz:송도"]}, 1, '중간', '수학') returning id`;
+  const [n0] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${thisSchoolYear() - 1}, '작년', ${C["weiz:청라"]}, 1, '중간', '수학') returning id`;
   await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at) values (${n1.id}, ${S.라}, ${C["weiz:송도"]}, ${ss.id}, '중2'), (${n0.id}, ${S.마}, ${C["weiz:청라"]}, ${cs.id}, '중1')`;
   const [m] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title) values ('weiz', 'mock', 2027, 1, '옛 모의') returning id`;
   await sql`insert into assess.attempts (assessment_id, center_id, taker_name) values (${m.id}, ${C["weiz:송도"]}, '다른센터응시자')`;
@@ -282,7 +283,7 @@ Deno.test({ name: "센터 종류: 과거 자료용 센터는 평소 목록·명�
   eq((await W(T.owner, "studentSave", { ...k, memo: "센터는 그대로" })).status, 200, "센터를 바꾸지 않는 저장은 됨");
 }});
 
-Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1, 반 등록 → 수업 기록이 있는 해·지금 수강 중이면 처음 알려진 해~올해·둘 다 없으면 처음 알려진 해(과정 기간 전체가 아님, 검수 M-1), 내신 → 그 해(삭제 줄 빼고), 모의 → 시행일 해 또는 S−2·S−1(구분 없음), 자료 없으면 연도 없음", ...opts, fn: async () => {
+Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1, 반 등록 → 수업 기록이 있는 해·지금 수강 중이면 처음 알려진 해~올해·둘 다 없으면 처음 알려진 해(과정 기간 전체가 아님, 검수 M-1), 내신 → 그 해(삭제 줄 빼고), 모의 → 시행일 해(8~12월이면 다음 해까지) 또는 S−2·S−1(구분 없음), 자료 없으면 연도 없음", ...opts, fn: async () => {
   const y0 = year;
   /** [해, 구분] 목록 → { 해: 구분들 }(구분 순서는 입시 관리·생기부 진단만·실전특강·내신, '' 는 구분 없이 해만) */
   const ym = (...ps: [number, string][]) => {
@@ -318,6 +319,15 @@ Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1
   eq(by.바, ym([y0, "special"]), "기록 없는 닫은 과정 → 등록 줄을 마지막으로 바꾼 해");
   eq(by.사, ym([2025, "manage"], [2026, "manage"]), "끝낸 입시 2027학년도 관리 → 2025·2026년");
   eq(by.옮김, {}, "자료 없음 = 연도 없음");
+  const moved = rows.find((x) => x.name === "옮김")!.id;
+  // 모의고사 학년도 주기(원장님 12-30): N학년도 시험은 N−2년 9월 ~ N−1년 7월. 그 시험만 본 학생이 드는 해
+  for (const [i, [date, want, why]] of ([["2026-11-07", [2026, 2027], "26년 11월 · 2028학년도 → 2026 · 2027 둘 다"], ["2026-09-01", [2026, 2027], "주기의 첫 달"], ["2026-12-31", [2026, 2027], "해가 바뀌기 전날"],
+    ["2027-03-06", [2027], "27년 3월 → 2027 만"], ["2027-07-31", [2027], "주기의 마지막 달"], ["2026-08-15", [2026, 2027], "8월은 새 학년도 쪽"]] as [string, number[], string][]).entries()) {
+    const [one] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, date) values ('weiz', 'mock', 2028, ${30 + i}, ${date}) returning id`;
+    await sql`insert into assess.attempts (assessment_id, student_id) values (${one.id}, ${moved})`;
+    eq((await W(T.vw, "studentGet", { id: moved })).json.years, ym(...want.map((y): [number, string] => [y, ""])), why);
+    await sql`delete from assess.assessments where id = ${one.id}`;
+  }
   const g = (await W(T.vw, "studentGet", { id: S.라 })).json;
   eq([g.years, g.tracks.years], [by.라, by.라], "상세도 같은 값");
   eq(g.tracks.list, ["manage"], "지금 구분(모의고사 응시자 고르기 등)은 전과 같음");

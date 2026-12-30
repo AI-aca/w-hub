@@ -19,8 +19,8 @@ import { can, wsName } from "../../shell/app";
 import { head, screenNav, type Tab } from "../../shell/layout";
 import { applyQ, ensureWatch, isPast, listSync, loadList, loadSheet, M, qOf, reset, type Sheet, visible } from "./state";
 import { classPick, ensureClasses } from "./class_pick";
-import { carryExam, examYears, firstExam, mockCond, mockHref, thisYear } from "./cond";
-import { pickYear } from "../../shared/core/year_pick";
+import { carryExam, examYears, firstExam, mockCond, mockHref } from "./cond";
+import { mockSchoolYear, pickYear } from "../../shared/core/year_pick";
 import { inputMain, inputTabs } from "./input";
 import { clearQueue, mockSave } from "./input_save";
 import { rankMain, totalMain } from "./results";
@@ -85,8 +85,8 @@ export function mockView(app: App): View {
   const home = can(app, AREA, "editor") ? "input" : "total";
   const tab = want0 === "log" ? "input" : want0 || home;
   const ex = list.find((e) => e.id === id);
-  // 처음 학년도: 올해 시험이 있으면 올해, 없으면 시험이 있는 가장 최근 해(1월 1일에 빈 화면이 되지 않게 — shared/core/year_pick.ts, 첫 화면 카드와 같음)
-  if (!M.year) M.year = ex?.school_year ?? pickYear(thisYear(), examYears(tab));
+  // 처음 학년도: 지금 모의고사 학년도(2026-09 ~ 2027-07 = 2028)에 시험이 있으면 그것, 없으면 그보다 앞의 가장 가까운 학년도(빈 화면이 되지 않게 — shared/core/year_pick.ts, 첫 화면 카드와 같음)
+  if (!M.year) M.year = ex?.school_year ?? pickYear(mockSchoolYear(), examYears(tab));
   if (!ex && id && relisted !== id) { relisted = id; void loadList(app); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; } // 다른 분이 방금 만든 시험이면 목록을 한 번 새로 받음
   if (!ex) {
     const first = firstExam(M.year, tab);
@@ -155,8 +155,8 @@ function nav(app: App, tab: string, id: number): TemplateResult {
 
 /** 새 시험 만들기(입력 권한, 원본 L837~L865): 학년도·차수(다음 번호)·이름, 앞 차수의 문항 구성·영역·배점 복사 */
 function createDialog(app: App): void {
-  // 새 시험의 학년도는 올해가 기본(지난 해를 보고 있어도 — 1월에 앞 해 시험이 보일 때 새 해 시험을 지난 해로 만들지 않게). 올해 뒤 해를 보고 있으면 그 해
-  const year = Math.max(thisYear(), M.year);
+  // 새 시험의 학년도는 지금 모의고사 학년도가 기본(지난 학년도를 보고 있어도 — 새 시험을 지난 학년도로 만들지 않게). 더 뒤 학년도를 보고 있으면 그 학년도
+  const year = Math.max(mockSchoolYear(), M.year);
   /** 그 학년도의 마지막 차수 시험(= 복사할 시험). 학년도를 바꾸면 차수와 함께 그 학년도 것으로 바뀐다(총괄 결정 12-25) */
   const last = (y: number) => (M.list ?? []).filter((e) => e.school_year === y).sort((a, b) => b.round - a.round)[0];
   const next = (y: number) => (last(y)?.round ?? 0) + 1;
