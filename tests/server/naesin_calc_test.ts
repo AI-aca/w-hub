@@ -9,6 +9,7 @@ import * as O0 from "./wnaesin/calc_original.js";
 // deno-lint-ignore no-explicit-any
 const O: any = O0; // 원본은 타입 없는 JS 라 그대로 받는다
 import * as W from "../../supabase/functions/api/lib/naesin_calc.ts";
+import { gradeYear } from "../../web/src/shared/core/grade.ts";
 import { isTie } from "./wnaesin/tie.ts";
 
 const SEEDS = [20261201, 5151, 93];
@@ -193,4 +194,14 @@ Deno.test("학생별 점수 표: 한 시험에 상세 과목이 둘이면 과목
   // 상세 과목을 적은 줄과 안 적은 줄이 한 시험에 같이 있으면 둘 다 보인다
   const mix = [q("섞임", 1, "중간", 40), q("섞임", 1, "중간", 95, "화학")];
   deepStrictEqual(W.schoolTable(mix, W.peopleOf(mix, 2026), 1).lines.map((l) => [l.sub, l.cells[0].text]), [["상세 과목 없음", "40"], ["화학", "95"]]);
+});
+
+// 내신의 올해(서버 thisSchoolYear)와 학년이 걸린 해(화면 gradeYear)는 따로 적은 셈이라, 넘어가는 날 앞뒤에서 같은지 본다(한국 시간)
+Deno.test("내신의 올해 = 학년이 걸린 해: 1월 1일 · 2월 28일 · 3월 1일 · 12월 31일", () => {
+  for (const [day, want] of [["2027-01-01", 2026], ["2027-02-28", 2026], ["2027-03-01", 2027], ["2027-12-31", 2027]] as const) {
+    for (const t of ["00:00:00", "23:59:59"]) {
+      const at = new Date(`${day}T${t}+09:00`);
+      deepStrictEqual([W.thisSchoolYear(at), gradeYear(at)], [want, want], `${day} ${t}`);
+    }
+  }
 });
