@@ -133,14 +133,14 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
   await page.goto(`/#/weiz/mock/${S.mock[0]}/rank`);
   await idle(page);
   const rk = page.getByRole("table", { name: "순위별 정리" }).locator("tbody tr");
-  await pick(page.getByLabel("기준", { exact: true }), { label: "환산 석차" });
+  await pick(page.getByLabel("석차 매길 점수", { exact: true }), { label: "환산 총점" });
   const order = (key: (r: (typeof STU)[number]) => number) => [...STU].sort((a, b) => key(b) - key(a)).map((r) => r[0]);
   await expect(rk).toHaveCount(3);
   const names = async () => Promise.all([0, 1, 2].map(async (i) => (await cells(rk.nth(i)))[2]));
   await expect.poll(names, { message: "환산 석차 차례" }).toEqual(order((r) => comp(r[1])));
   const c0 = await cells(rk.nth(0));
   await shot(page, "모의_순위별정리_환산");
-  await pick(page.getByLabel("기준", { exact: true }), { label: "수학 석차" });
+  await pick(page.getByLabel("석차 매길 점수", { exact: true }), { label: "수학" });
   await expect.poll(names, { message: "수학 석차 차례" }).toEqual(order((r) => r[1][0]));
   done("1. 모의고사 순위별 정리(1회: 환산 석차 → 수학 석차)", "-", `환산 1위 ${c0[2]}(${f1(comp(STU[1][1]))}) · 수학 1위 가상몫갑(40)`);
 
@@ -154,7 +154,7 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
   for (const [i, x] of both.entries()) {
     const c = await cells(pr.nth(i));
     // 합계 석차 · 이름 · … · 1회 환산 총점(6) · 2회 환산 총점(9) · 합계(10) · 변화(11)
-    const num = (t: string) => Number(t.replace(/[−–]/g, "-").replace(/[+\s]/g, "")); // 모의고사 화면은 소수 한 자리(160.0) · 변화는 +/− 붙음
+    const num = (t: string) => Number(t.replace(/[−–▼]/g, "-").replace(/[+▲\s]/g, "")); // 모의고사 화면은 소수 한 자리(160.0) · 앞 시험보다는 ▲/▼ 붙음
     expect([c[0], c[1], num(c[6]), num(c[9]), num(c[10]), num(c[11])], `${x.nm} 두 시험 합산 · 비교 · 변화`).toEqual([String(i + 1), x.nm, x.a, x.b, x.a + x.b, x.b - x.a]);
   }
   await expect(page.locator(".main")).toContainText("1차만 1명"); // 을은 1회만 봄

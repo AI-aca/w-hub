@@ -113,7 +113,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "문항 칸에 점수를 쓰고 Enter 로 아래 칸에 갑니다. 칸을 떠나면 그 칸만 바로 저장됩니다.", clip: "m-score-3", go: mock("input") },
       { text: "0점은 0, 안 본 문항은 빈칸입니다. 만점을 넘으면 저장하지 않고 빨간 칸으로 남습니다.", clip: "m-score-4", go: mock("input") },
     ] },
-    { id: "m-undo", title: "잘못 넣은 점수 되돌리기", need: { area: MOCK, role: "editor" }, steps: [
+    { id: "m-undo", title: "잘못 넣은 점수 한꺼번에 되돌리기", need: { area: MOCK, role: "editor" }, steps: [
       { text: "머리 오른쪽 [바뀐 내역]을 누릅니다.", clip: "m-undo-1", go: mock("input") },
       { text: "옆 창에서 누가 언제 어느 칸을 바꿨는지 봅니다.", clip: "m-undo-2", go: mock("input") },
       { text: "되돌릴 줄의 [되돌리기]를 누르고 확인합니다.", clip: "m-undo-3", go: mock("input") },
@@ -185,7 +185,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     // 실전특강 성적표 화면은 없어졌다(주소 mock → 모의고사, class/view.ts) — 같은 일을 하는 모의고사 화면으로 안내한다
     { id: "c-sheet", title: "모의고사 점수·석차와 성적표 보기", need: { area: MOCK, role: "viewer" }, steps: [
       { text: "실전특강의 시험 점수는 모의고사에 있습니다. 위 띠의 [모의고사]를 누르고 왼쪽 목록의 [종합성적]을 누릅니다.", clip: "c-sht-1", go: mock("total") },
-      { text: "조건 줄에서 [시험]과 반을 고르면 그 반 학생의 영역별 점수·환산 점수·석차가 나옵니다. 석차는 늘 시험 전체 기준입니다.", clip: "c-sht-2", go: mock("total") },
+      { text: "조건 줄에서 [시험]과 반을 고르면 그 반 학생의 영역별 점수·환산 총점·석차가 나옵니다. 석차는 늘 시험 전체 기준입니다.", clip: "c-sht-2", go: mock("total") },
       { text: "왼쪽 목록의 [성적표]에서 학생 줄의 [보기]를 누르면 인쇄되는 모양 그대로 큰 창이 뜹니다. 창에서 [인쇄]합니다.", clip: "c-sht-3", go: mock("report") },
     ] },
     { id: "c-report", title: "학생 리포트 보기·인쇄", need: { area: WEEKLY, role: "viewer" }, steps: [

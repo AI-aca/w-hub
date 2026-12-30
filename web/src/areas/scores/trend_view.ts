@@ -9,7 +9,7 @@ import { type Avgs, calc, type Calc, f1, fp, isNum, type MockExam, type Num, sco
 
 export interface TExam { id: number; round: number; title: string; ex: MockExam; k: Calc; idx: Map<string, number> }
 export interface TRow { round: number; k: Calc; i: number }
-export const TG: [string, string, (k: Calc) => number][] = [["conv", "환산 점수", (k) => k.max.ct], ["tot", "총점", (k) => k.max.tot], ["mt", "수학", (k) => k.max.mt], ["st", "과학", (k) => k.max.st]];
+export const TG: [string, string, (k: Calc) => number][] = [["conv", "환산 총점", (k) => k.max.ct], ["tot", "총점", (k) => k.max.tot], ["mt", "수학", (k) => k.max.mt], ["st", "과학", (k) => k.max.st]];
 
 /** 한 학생(명부 학생 번호)의 시험별 줄 — 그 학년도 시험 중 응시한 시험만(원본 L1517) */
 export const trendRows = (data: TExam[], sid: string): TRow[] =>

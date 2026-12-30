@@ -50,7 +50,7 @@ async function pick(page: Page, bytes: Uint8Array, name: string): Promise<void> 
 }
 test("내보낸 엑셀: 맨 오른쪽이 학생 번호 칸 · 그대로 다시 올리면 제 학생에게 · 번호와 이름이 어긋나거나 번호 없는 괄호 숫자면 까닭과 함께 막음", async ({ page }) => {
   await openAs(page, ED, "/#/weiz/mock/0/manage", 60_000);
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "입력 양식 내보내기" }).first().click()]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "점수 엑셀 받기" }).first().click()]);
   const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path()))), A = sheets[0].rows as unknown[][], head = A[1].findIndex((x) => x === "학생 번호(고치지 마세요)");
   expect(head).toBe(Math.max(...A.map((r) => r.length)) - 1);
   expect(A.slice(6).map((r) => [r[1], r[head]]).sort()).toEqual(shown.map((n, i) => [n, S.ids[i]]).sort());

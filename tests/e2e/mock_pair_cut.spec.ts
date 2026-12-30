@@ -52,7 +52,7 @@ test("두 시험 합산 · 비교: 커트라인이 시험마다 다르면 두 �
   // 손셈: 두 시험 평균 150 · 110 · 90, 커트라인 평균 (100 + 120) ÷ 2 = 110 → +40 · 0 · −20, 110 이상 2명
   await expect(tb.locator("tbody tr td:last-child")).toHaveText(["+40.0", "0.0", "-20.0"]);
   await expect(tb.locator("thead")).toContainText("커트라인 평균 110.0");
-  await expect(page.locator(".kpis .kpi").filter({ hasText: "가상 가컷 이상" })).toContainText("2명");
+  await expect(page.locator(".kpis .kpi").filter({ hasText: "가상 가컷 커트라인 이상" })).toContainText("2명");
   await expect(tb.locator("thead")).not.toContainText(/앞컷|뒤컷/);
   await expect(page.getByTestId("pair-max").locator("th"), "만점 줄").toHaveText(["만점", "", "", "", "100", "100", "200", "100", "100", "200", "400", "", ""]);
   const note = page.locator(".content .note").last();
@@ -71,7 +71,7 @@ test("두 시험 합산 · 비교 › 반 고르기: 줄 · 응시 수 · 평균
   const tb = page.locator("table[aria-label=\"두 시험 합산 · 비교\"]"), avg = page.getByTestId("pair-avg"), pick = page.getByLabel("반(지금 반 기준)");
   const card = (t: string) => page.locator(".kpis .kpi").filter({ hasText: t }).locator(".v");
   // 전체: 앞 (100 + 160 + 100) ÷ 3 = 120, 뒤 (120 + 140 + 80) ÷ 3 = 113.3
-  await expect(avg.locator("th")).toHaveText(["평균", "3명", "전체", "63.3", "56.7", "120.0", "60.0", "53.3", "113.3", "233.3", "-6.7", "+6.7"]);
+  await expect(avg.locator("th")).toHaveText(["평균", "3명", "전체", "63.3", "56.7", "120.0", "60.0", "53.3", "113.3", "233.3", "▼6.7", "+6.7"]);
   await expect(pick).toBeEnabled();
   const [c1, c2] = (await pick.locator("option").allInnerTexts()).slice(1);
   await pick.selectOption(c1);
@@ -81,7 +81,7 @@ test("두 시험 합산 · 비교 › 반 고르기: 줄 · 응시 수 · 평균
   await expect(card(`${c1} 두 시험 응시`)).toHaveText("2명");
   await expect(card("오른 학생")).toHaveText("1명");
   await expect(card("내린 학생")).toHaveText("1명");
-  await expect(card("가상 가컷 이상")).toHaveText("2명");
+  await expect(card("가상 가컷 커트라인 이상")).toHaveText("2명");
   for (const w of [1707, 1280]) {
     await page.setViewportSize({ width: w, height: 897 });
     await page.waitForTimeout(500);
@@ -89,7 +89,7 @@ test("두 시험 합산 · 비교 › 반 고르기: 줄 · 응시 수 · 평균
   }
   await pick.selectOption(c2);
   await expect(tb.locator("tbody tr td:first-child"), "석차는 전체 기준 그대로").toHaveText(["3"]);
-  await expect(card("가상 가컷 이상")).toHaveText("0명");
+  await expect(card("가상 가컷 커트라인 이상")).toHaveText("0명");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
   expect(dl.suggestedFilename(), "엑셀 파일 이름에 고른 반").toContain(`_${c2}.xlsx`);
   await pick.selectOption("");
