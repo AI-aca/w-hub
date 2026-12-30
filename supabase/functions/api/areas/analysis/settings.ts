@@ -6,7 +6,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 import { naesinCenter, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { CODE_KINDS, type CodeKind, PAPER_LIMIT, type Question, statsOf } from "../../lib/paper_calc.ts";
-import { baseIn, keepMemo, lockKey, moved, type PaperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
+import { askMemo, baseIn, keepMemo, lockKey, moved, type PaperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import { writePaper } from "./papers.ts";
 import { josa } from "../../lib/josa.ts";
@@ -180,6 +180,7 @@ export default [
         }
         exams++; questions += qs.length;
       }
+      askMemo(lost, b.memo_ok);
       await log(tx, me.email, "문항 분석 일괄 가져오기", { center_id: cid, subject: subj.name, exams, questions, ...(blocked.length ? { blocked: blocked.length } : {}) }, ws, AREA);
       return { ok: true, exams, questions, ...(groups.some((x) => x.base != null) ? { blocked } : {}) };
     },
