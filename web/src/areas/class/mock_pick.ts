@@ -15,8 +15,8 @@ import { loadPeriods, PR } from "./rules_periods";
 import { dlabel, S } from "./state";
 import { weeklyDirty } from "./week_state";
 
-/** on = 넣기 체크 · no = 이 학기 평가의 회차 번호(이 학기 평가에 안 들어가면 null) · own_date = 모의고사에 날짜가 없을 때 쓰던 날 */
-interface Mock { assessment_id: number; name: string; school_year: number; mock_round: number; on_date: string | null; mock_date: string | null; own_date: string | null; takers: number; has: boolean; no: number | null; on: boolean; ver: number; rank_basis: string }
+/** on = 넣기 체크 · no = 이 학기 평가의 회차 번호(이 학기 평가에 안 들어가면 null) · own_date = 모의고사에 날짜가 없을 때 쓰던 날 · late = 이 학기가 끝난 뒤 시험(이 학기 끝 날 · 들어갈 학기 이름, 아직 없으면 null) */
+interface Mock { assessment_id: number; name: string; school_year: number; mock_round: number; on_date: string | null; mock_date: string | null; own_date: string | null; takers: number; has: boolean; no: number | null; on: boolean; ver: number; rank_basis: string; late: { ends_on: string; next: string | null } | null }
 const M = { term: 0, at: 0, busy: false, saving: false, year: null as number | null, list: null as Mock[] | null, err: "" };
 const FRESH_MS = 10_000; // 모의고사에서 점수를 넣고 돌아오면 다시 읽는다
 
@@ -59,11 +59,18 @@ async function basis(app: App, r: Mock, el: HTMLSelectElement): Promise<void> {
   if (r.has && !(await ask("석차 기준 바꾸기", `${no(r)}(${r.name})의 석차 기준을 '${ko(r.rank_basis)}' → ${josa(`'${ko(v)}'`, "으로")} 바꾸면 평가 · 리포트에서 이 회의 석차 · 백분위가 다시 계산됩니다. 모의고사 점수는 그대로입니다. 바꿀까요?`, "바꾸기"))) { el.value = r.rank_basis; return; }
   await save(app, "termMockSave", r, { rank_basis: v }, "석차 기준을 바꿨습니다.");
 }
+/** 이 학기가 끝난 뒤 시험: 이 학기에서는 체크칸을 바꿀 수 없고, 어느 학기에 들어가는지를 적는다(총괄 12-29) */
+function lateNote(r: Mock, l: NonNullable<Mock["late"]>): string {
+  const [, m, d] = l.ends_on.split("-").map(Number), end = `이 학기는 ${m}월 ${d}일까지`;
+  if (l.next == null) return `들어갈 학기가 아직 없습니다(${end})`;
+  return r.on ? `'${l.next}' 평가에 들어갑니다(${end})` : `안 넣음 — '${l.next}'에서 넣을 수 있습니다(${end})`;
+}
 /** 체크했는데 이 학기 평가에 안 들어가는 까닭 */
 function whyOut(app: App, r: Mock): TemplateResult | typeof nothing {
+  if (r.late) return html` <span class="note">${lateNote(r, r.late)}</span>`;
   if (!r.on || r.no != null) return r.no != null && r.no !== r.mock_round ? html` <span class="note">이 학기 ${r.no}회</span>` : nothing;
   if (!r.on_date) return html` <span class="note bad">시험 날이 없어 아직 안 들어감 — ${can(app, "scores_mock", "editor") ? html`<a href=${href(app.ws, "mock", String(r.assessment_id), "settings")}>모의고사 설정</a>에서 시행일을 넣으세요` : "모의고사 관리 선생님이 시행일을 넣으면 들어갑니다"}</span>`;
-  return html` <span class="note">이 학기가 끝난 뒤 시험이라 이 학기에는 안 들어감</span>`;
+  return nothing;
 }
 
 /** 학년도 모의고사 표. rank = 석차 기준 칸을 보인다(설정) · 없으면 점수 넣기 칸(모의고사 점수 화면) */
@@ -76,7 +83,7 @@ export function mockPick(app: App, rank = false): TemplateResult {
   if (!M.list.length) return html`<div class="empty">${M.year != null ? `${M.year}학년도 ${EV}가 아직 없습니다. 모의고사 메뉴에서 시험을 만들면 여기에 보입니다.`
     : `이 과정이 몇 학년도인지 알 수 없어 ${EV}를 찾지 못했습니다. 실전특강 설정에서 과정의 학년도를 고르면 그 학년도의 ${EV}가 모두 보입니다.`}</div>`;
   return html`<div class="tbox" style="overflow:auto"><table class="t" aria-label=${rank ? "평가에 넣는 모의고사 표" : "모의고사 점수 표"}><thead><tr><th>평가 · 리포트에 넣기</th><th>모의고사 회차</th><th>시험 이름</th><th>시험 날</th><th>응시</th><th>점수</th>${rank ? html`<th>석차 기준</th>` : nothing}${ed ? html`<th>점수 넣기</th>` : nothing}</tr></thead>
-    <tbody>${M.list.map((r) => html`<tr><td>${ad ? html`<input type="checkbox" aria-label=${`${no(r)} 평가 · 리포트에 넣기`} .checked=${live(r.on)} ?disabled=${M.saving} @change=${(e: Event) => void flip(app, r, e.target as HTMLInputElement)}>` : r.on ? html`<b>넣음</b>` : html`<span class="note">안 넣음</span>`}${whyOut(app, r)}</td>
+    <tbody>${M.list.map((r) => html`<tr><td>${ad ? html`<input type="checkbox" aria-label=${`${no(r)} 평가 · 리포트에 넣기`} .checked=${live(r.on)} ?disabled=${M.saving || !!r.late} @change=${(e: Event) => void flip(app, r, e.target as HTMLInputElement)}>` : r.late ? nothing : r.on ? html`<b>넣음</b>` : html`<span class="note">안 넣음</span>`}${whyOut(app, r)}</td>
       <td class="nw">${no(r)}</td><td>${see ? html`<a href=${href(app.ws, "mock", String(r.assessment_id), "total")} title="모의고사 종합성적으로 갑니다">${r.name}</a>` : r.name}</td>
       <td class="nw">${r.on_date ? nw(dlabel(r.on_date)) : "-"}</td><td>${r.takers}명</td><td>${r.has ? "있음" : html`<span class="note">아직 없음</span>`}</td>
       ${rank ? html`<td>${!r.on ? html`<span class="note">-</span>` : ad ? html`<select class="sel" style="min-width:120px;text-align:center;text-align-last:center" aria-label=${`${no(r)} 석차 기준`} ?disabled=${M.saving} @change=${(e: Event) => void basis(app, r, e.target as HTMLSelectElement)}>
