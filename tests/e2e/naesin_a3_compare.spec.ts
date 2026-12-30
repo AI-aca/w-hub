@@ -4,7 +4,7 @@
 //   무작위로 섞지 않고 서버(naesinQuery)가 주는 순서(회차 → 학교 → 학년 → 이름 → 번호)로 ⑤ 응시자가 0명인 학교·학년 고르기.
 // 견주는 것(차이 0):
 //   ① 통계(요약 5칸·점수 범위·학교·학년별·담당자별) ② 학교별 점수 변화(그래프 선·값·회차별 표) ③ 학생별 점수 변화(학생 목록·학교 표·한 학생 표·그래프)
-//   (④ 우수자 이미지 대조는 그림 만들기를 없애며 뺌, 2026-12-14) ⑤ 출제 통계 그래프 6개(값·순서·상위 9 + 기타·막대 15)
+//   (④ 우수자 이미지 대조는 그림 만들기를 없애며 뺌, 2026-12-14) (⑤ 출제 통계 화면 그래프 대조는 화면을 종이와 하나로 합치며 뺌 — 값 대조는 paper_compare ②, 2026-12-29)
 //   ⑥ 성적 입력 아래 요약(입력·응시·만점·90점 이상 — 원본 줄을 이번에 처음 떼어 옴. 평균은 '일부러 다름' C-05: 원본 toFixed 와 W-HUB f1 가
 //      다른 경우만 따로 세고, 그 경우가 모두 반올림 방식 차이(0.1)인지 본다)
 //   ⑦ 존칭·오타 고침 적용(원본 L1315~L1316, 이번에 처음) ⑧ 리포트 파일 이름(원본 L1735·L1742, 이번에 처음)
@@ -74,7 +74,7 @@ function world(r: () => number) {
   return { rows, wrows: rows.map(toW), schools, pick, int, lvOf };
 }
 
-let compared = 0, avgDiff = 0, avgSame = 0, fixes = 0, names = 0, charts = 0;
+let compared = 0, avgDiff = 0, avgSame = 0, fixes = 0, names = 0;
 for (const seed of SEEDS) {
   test(`A3 따로 만든 자료: 통계·추이·출제 통계·입력 요약·고침 적용·파일 이름이 원본과 차이 0 (씨앗 ${seed}, ${CASES}건)`, async () => {
     const r = rng(seed);
@@ -150,20 +150,6 @@ for (const seed of SEEDS) {
           expect(Number(mine), `${at} 손셈은 올림`).toBeGreaterThan(Number(nums[2]));
         }
       }
-      // ⑤ 출제 통계 그래프(문항이 많고 값이 많이 겹치거나 아주 여러 가지)
-      const lv = pick(["중", "고"]), lay = pick(["basic", "english"]);
-      const many = Array.from({ length: int(0, 40) }, (_, i) => `값${i}`);
-      const qs = Array.from({ length: int(0, 400) }, (_, i) => Object.fromEntries(PW.QF.map((fl) => [fl, fl === "no" ? String(i + 1) : r() < 0.1 ? "" : r() < 0.5 && many.length ? pick(many) : pick(["상", "중", "하", "유", "무", "객관식", "특상"])])));
-      const rs = PW.statsOf(int(0, 9), qs);
-      const order = ["특상", "상", "중", "하", "유", "무"].filter(() => r() < 0.7);
-      Object.assign(P.S, { region: "가상", subject: "과목", level: lv, codes: order.flatMap((nm, i) => [{ kind: "difficulty", subject: "과목", level: lv, name: nm, sort: i, region: "가상" }, { kind: "variant", subject: "과목", level: lv, name: nm, sort: i, region: "가상" }]),
-        subjects: [{ name: "과목", layout: lay, region: "가상", active: true }] });
-      Object.assign(P.OUT, { stats: rs, charts: [] });
-      P.OUT.el = { stLevel: { value: lv }, stSchool: { value: "" }, stGrade: { value: "" }, stSem: { value: "" }, stTerm: { value: "" } };
-      await P.loadStats();
-      const mc = PW.statsCharts(rs, lay, lv, (kd) => (kd === "difficulty" || kd === "variant" ? order : []));
-      expect(P.OUT.charts.map((x: J) => [x.type, x.data, x.total]), `${at} 출제 통계 그래프`).toEqual(rs.total ? mc.map((x) => [x.t, x.data, rs.total]) : []);
-      charts += mc.length;
       // ⑦ 고침 적용
       for (let k = 0; k < 8; k++) {
         const text = Array.from({ length: int(0, 12) }, () => pick(["가", "나", "다", " ", "입니다", "했읍니다", "ab", "."])).join("");
@@ -185,6 +171,6 @@ for (const seed of SEEDS) {
 }
 
 test("A3 대조 건수", () => {
-  console.log(`[A3 따로 만든 대조] 씨앗 ${SEEDS.join(",")} · 자료 ${compared}건(자료마다 시험·조건 3가지) · 차이 0 · 입력 요약 평균 같음 ${avgSame} / 반올림 방식만 다름(C-05) ${avgDiff} · 고침 적용 ${fixes} · 출제 통계 그래프 ${charts} · 파일 이름 ${names}`);
+  console.log(`[A3 따로 만든 대조] 씨앗 ${SEEDS.join(",")} · 자료 ${compared}건(자료마다 시험·조건 3가지) · 차이 0 · 입력 요약 평균 같음 ${avgSame} / 반올림 방식만 다름(C-05) ${avgDiff} · 고침 적용 ${fixes} · 파일 이름 ${names}`);
   expect(compared).toBe(SEEDS.length * CASES);
 });

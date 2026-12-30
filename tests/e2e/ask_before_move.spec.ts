@@ -141,13 +141,13 @@ for (const [ws, ko] of [["weiz", "작업공간 A"], ["yonsei", "작업공간 B"]
     // 버리고 옮기기: 총평과 넣지 못한 새 줄
     cut.on = true;
     await write(total(page), "버릴 총평"); await expect(unsaved(page)).toBeVisible();
-    await write(page.getByLabel("1번째 줄 문항 내용"), "버릴 문항"); await expect(page.getByText("저장 중…")).toHaveCount(0);
+    await write(page.getByLabel("1번째 줄 세부 내용"), "버릴 문항"); await expect(page.getByText("저장 중…")).toHaveCount(0);
     await exam(page, "1학기 중간").click();
     await expect(asked(page)).toContainText("새 줄 1개"); await leave(page); await settled(page);
     await expect(total(page)).toHaveValue("가상 총평 하나"); await expect(unsaved(page)).toHaveCount(0);
     cut.on = false;
     await exam(page, "1학기 기말").click(); await settled(page);
-    await expect(total(page)).toHaveValue(""); await expect(page.getByLabel("1번째 줄 문항 내용")).toHaveValue(""); await expect(unsaved(page)).toHaveCount(0);
+    await expect(total(page)).toHaveValue(""); await expect(page.getByLabel("1번째 줄 세부 내용")).toHaveValue(""); await expect(unsaved(page)).toHaveCount(0);
     expect((await sheet(ws, 2, 1, "기말")).paper).toBeNull();
   });
 }
@@ -156,12 +156,12 @@ test("못 보내 보관한 칸이 있는 채 작업공간을 바꾸려 하면 �
   const id = (await call("anaEnsure", { school_id: S.sc_weiz, school_year: year, subject: "수학", grade: 3, semester: 1, period: "중간" })).id;
   await call("anaRowAdd", { id, values: { no: "1", content: "가상 문항" }, client_key: "ask-move-1" });
   await openAs(page, OWNER, `/#${paperUrl("weiz", 3, "1-중간")}`, 60_000);
-  const c = page.getByLabel("1번째 줄 문항 내용"), saved = async () => (await sheet("weiz", 3, 1, "중간")).questions[0].content;
+  const c = page.getByLabel("1번째 줄 세부 내용"), saved = async () => (await sheet("weiz", 3, 1, "중간")).questions[0].content;
   await expect(c).toHaveValue("가상 문항");
   const cut = await cutting(page, "anaCell");
   await write(c, "고친 문항"); await expect(unsaved(page)).toBeVisible();
   await hash(page, "/yonsei/home");
-  await expect(asked(page)).toContainText("보내지 못한 문항 입력 칸이 1개 있습니다: 1 문항 내용 고친 문항");
+  await expect(asked(page)).toContainText("보내지 못한 문항 입력 칸이 1개 있습니다: 1 세부 내용 고친 문항");
   await shot(page, "3_작업공간바꾸기_물음");
   await stay(page); await expect(c).toHaveValue("고친 문항");
   cut.on = false;
@@ -178,7 +178,7 @@ test("보내는 중에 옮긴 뒤 저장이 끊긴 칸: 그 작업공간으로 �
   const url = paperUrl("weiz", 1, "1-중간"), id = (await call("anaEnsure", { school_id: S.sc_weiz, school_year: year, subject: "수학", grade: 1, semester: 1, period: "중간" })).id;
   await call("anaRowAdd", { id, values: { no: "1", content: "가상 문항" }, client_key: "ask-back-1" });
   await openAs(page, OWNER, "/#" + url, 60_000);
-  const c = page.getByLabel("1번째 줄 문항 내용"), saved = async () => (await sheet("weiz", 1, 1, "중간")).questions[0].content;
+  const c = page.getByLabel("1번째 줄 세부 내용"), saved = async () => (await sheet("weiz", 1, 1, "중간")).questions[0].content;
   await expect(c).toHaveValue("가상 문항");
   let down = true, go = () => {}, sent = 0; const gate = new Promise<void>((ok) => { go = ok; });
   await page.route(API, async (r) => {

@@ -197,7 +197,7 @@ test("9 (12-17 결정) Q3 출제 통계 첫 시험 = 기록 있는 마지막 시
   await expect(page.locator("main h1")).toHaveText("출제 통계");
   const exam = page.getByRole("group", { name: "시험" });
   await expect(exam.getByRole("button", { name: "1학기 중간" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("main .an-charts")).toBeVisible();
+  await expect(page.locator("main .rp-panels")).toBeVisible();
   await expect(page).toHaveURL(/e=1-/);
   await exam.getByRole("button", { name: "2학기 중간" }).click(); await calm(page);
   await expect(exam.getByRole("button", { name: "2학기 중간" })).toHaveAttribute("aria-pressed", "true");
