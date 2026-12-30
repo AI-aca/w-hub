@@ -86,9 +86,9 @@ export function planMain(app: App, cat: Cat): TemplateResult {
   const v = V[cat];
   const subs = subjects(cat).filter((s) => s.active);
   const cls = classes();
-  const opts = v.mode === "subject" ? subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() })) : cls.map((c) => ({ id: c.id, name: c.name }));
+  const opts = v.mode === "subject" ? subs.map((s) => ({ id: s.id, name: s.name })) : cls.map((c) => ({ id: c.id, name: c.name }));
   if (!opts.some((o) => o.id === v.pick)) v.pick = opts[0]?.id ?? 0;
-  const cols = v.mode === "subject" ? cls.map((c) => ({ id: c.id, name: c.name })) : subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() }));
+  const cols = v.mode === "subject" ? cls.map((c) => ({ id: c.id, name: c.name })) : subs.map((s) => ({ id: s.id, name: s.name }));
   const weeks = S.term!.weeks.filter((w) => w.category === cat);
   const sc = (colId: number) => (v.mode === "subject" ? [v.pick, colId] : [colId, v.pick]) as [number, number];
   const pickName = opts.find((o) => o.id === v.pick)?.name ?? "";
