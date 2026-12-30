@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { expect as base, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { asksBeforeLeave, leavesQuietly, moveAsk } from "./leave_kit";
 import { API } from "./urls";
 
@@ -69,6 +70,57 @@ test("명단을 받지 못하면 까닭과 [다시 시도]를 보이고, 다시 
   bad = false;
   await here.getByRole("button", { name: "다시 시도" }).click();
   await saved(page);
+});
+
+for (const [why, slow] of [["설정 자료가 먼저 옴", 0], ["설정 자료가 늦어 본문이 띠보다 나중에 그려짐", 1500]] as const) {
+  test(`명단을 받지 못한 글은 하나만, 다시 받으면 사라짐(${why})`, async ({ page }) => {
+    let bad = true;
+    await page.route(API, async (r) => {
+      const a = (r.request().postDataJSON() as J | null)?.action;
+      if (a === "admList" && bad) { await r.fulfill({ status: 500, json: { ok: false, error: "가상 실패" } }); return; }
+      if (a === "admSettings" && slow) await new Promise((ok) => setTimeout(ok, slow));
+      await r.fallback();
+    });
+    await openAs(page, OWNER, `/#/${WS}/interview/settings`, 60_000);
+    const said = page.locator(".net-band").filter({ hasText: "가상 실패" }), here = page.locator(".content .net-here"); // 본문 안(.net-here)도 .net-band 다
+    await expect(here).toBeVisible();
+    await page.waitForTimeout(800); // 띠는 실패 0.3초 뒤에 뜬다
+    await expect(said, "실패 글은 하나").toHaveCount(1);
+    if (slow) await prShot(page, 846, "list-fail-one");
+    bad = false;
+    await here.getByRole("button", { name: "다시 시도" }).click();
+    await saved(page);
+    await expect(page.locator(".net-band"), "받은 뒤에는 남지 않음").toHaveCount(0);
+    if (slow) await prShot(page, 846, "list-back");
+  });
+}
+
+test("설정 자료를 받지 못한 글도 하나만, 다시 받으면 사라짐", async ({ page }) => {
+  let bad = true;
+  await page.route(API, (r) => ((r.request().postDataJSON() as J | null)?.action === "admSettings" && bad ? r.fulfill({ status: 500, json: { ok: false, error: "가상 설정 실패" } }) : r.fallback()));
+  await openAs(page, OWNER, `/#/${WS}/interview/settings`, 60_000);
+  const here = page.locator(".content .net-here");
+  await expect(here).toContainText("가상 설정 실패");
+  await page.waitForTimeout(800);
+  await expect(page.locator(".net-band").filter({ hasText: "가상 설정 실패" })).toHaveCount(1);
+  bad = false;
+  await here.getByRole("button", { name: "다시 시도" }).click();
+  await saved(page);
+  await expect(page.locator(".net-band")).toHaveCount(0);
+});
+
+test("까닭 글이 같은 읽기 둘을 함께 못 받고 하나만 화면에 보이면, 다른 것의 띠는 남음", async ({ page }) => {
+  await page.route(API, async (r) => {
+    const a = (r.request().postDataJSON() as J | null)?.action;
+    if (a !== "admList" && a !== "admSettings") { await r.fallback(); return; }
+    if (a === "admSettings") await new Promise((ok) => setTimeout(ok, 1500)); // 명단의 띠가 뜬 뒤에 설정 실패가 본문에 그려짐
+    await r.fulfill({ status: 500, json: { ok: false, error: "가상 같은 실패" } });
+  });
+  await openAs(page, OWNER, `/#/${WS}/interview/settings`, 60_000);
+  await expect(page.locator(".content .net-here")).toContainText("가상 같은 실패");
+  await page.waitForTimeout(800);
+  await expect(page.locator(".net-band:not(.net-here)").filter({ hasText: "가상 같은 실패" }), "명단을 못 받은 띠").toHaveCount(1);
+  await prShot(page, 846, "two-fail-band");
 });
 
 test("명단 실패가 설정보다 먼저 와도 실패 띠는 화면 안 하나만, 다시 받아지면 모두 없어짐(틀138)", async ({ page }) => {
