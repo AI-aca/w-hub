@@ -112,6 +112,7 @@ Deno.test({ name: "옮긴 뒤의 문항 입력: 비고는 빈 값으로 옴 · �
   await run(MIG);
   const s = ok200(await W("o", "anaSheet", k())), [q1, q2] = s.questions;
   eq(s.questions.map((q: J) => [q.content, q.note]), [["세부\n[메모] 메모", ""], ["둘째", ""]]);
+  eq(ok200(await W("o", "anaGet", k())).questions.map((q: J) => q.content), ["세부", "둘째"], "문항 리포트가 받는 응답에는 메모가 없음(새로 고치지 않은 옛 화면에서도)");
   const no = await W("o", "anaCell", { id: S.p, q_id: q2.id, field: "note", value: "옛 화면", from: "" });
   eq([no.status, no.json.code], [400, "old_screen"]);
   ok200(await W("o", "anaCell", { id: S.p, q_id: q1.id, field: "content", value: "세부 고침\n[메모] 메모", from: "세부\n[메모] 메모" }));

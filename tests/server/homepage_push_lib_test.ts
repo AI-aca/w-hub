@@ -11,7 +11,7 @@ import { detailOf } from "../../supabase/functions/api/lib/homepage_detail.ts";
 import { type HonorGroup, honorGroups, honorListPreview, honorListRows, maskName } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
-import { foldNote, publicContent, withNote, blankQ, type Question } from "../../supabase/functions/api/lib/paper_calc.ts";
+import { foldNote, memoLines, publicContent, withNote, blankQ, type Question } from "../../supabase/functions/api/lib/paper_calc.ts";
 import { serveHomepage } from "./fake_homepage.ts";
 
 import { testPort } from "../local/ports.mjs";
@@ -85,7 +85,7 @@ Deno.test("문항별 표 · 유형 분포: 꺼짐이 기본이고 그때 보내�
   assert(!JSON.stringify(on).includes("내부 비고"), "비고는 나가지 않음");
 });
 Deno.test("문항별 표: 비고를 뗀 세부 내용 · 학생 이름이 있으면 보내지 않음(이름은 안내에 적지 않음)", async () => {
-  for (const [c, w] of [["가상 글", "가상 글"], ["가상 글\n[메모] 메모", "가상 글"], ["[메모] 메모", ""], ["가상 글\n[메모] 첫 줄\n둘째 줄", "가상 글"], ["가상 글 [메모] 줄이 붙음", "가상 글"], ["가상 글\n［ 메모 ］ 메모", "가상 글"], ["가상 글\n표시를 지운 메모", "가상 글\n표시를 지운 메모"]]) assertEquals(publicContent(c), w, c);
+  for (const [c, w] of [["가상 글", "가상 글"], ["가상 글\n[메모] 메모", "가상 글"], ["[메모] 메모", ""], ["가상 글\n[메모] 첫 줄\n둘째 줄", "가상 글"], ["가상 글 [메모] 는 글 가운데의 말", "가상 글 [메모] 는 글 가운데의 말"], ["가상 글\n앞줄 [메모] 가운데\n  [메모] 진짜 메모", "가상 글\n앞줄 [메모] 가운데"], ["\n[메모] 앞이 빈 줄", ""], ["가상 글\n［ 메모 ］ 메모", "가상 글"], ["가상 글\n표시를 지운 메모", "가상 글\n표시를 지운 메모"]]) assertEquals(publicContent(c), w, c);
   const send = (content: string, names: string[]) => buildAnalysisPayload({ ...analysisIn(), questions: [q({ no: "7", content })], detail: { names } });
   for (const [t, name] of [["가람솔 학생이 틀린 문항", "가람솔"], ["가람 솔 이 틀림", "가람솔"], ["(가온)이 물어봄", "가온"]]) {
     const e = await failOfAsync(send(t, [name]));
@@ -95,6 +95,9 @@ Deno.test("문항별 표: 비고를 뗀 세부 내용 · 학생 이름이 있으
   assertEquals((await failOfAsync(send("문의 010-1111-2222", []))).code, "pii_detected");
 });
 
+Deno.test("여러 칸 붙여넣기의 세부 내용: 줄바꿈은 빈칸으로, '[메모]' 줄 앞만 남아 메모가 나가지 않음", () => {
+  for (const [v, w, out] of [["가\n나", "가 나", "가 나"], ["가\n나\n[메모] 다\n라", "가 나\n[메모] 다 라", "가 나"], ["가\n\n ［ 메모 ］ 다", "가\n\n ［ 메모 ］ 다", "가"], ["[메모] 다", "[메모] 다", ""]]) assertEquals([memoLines(v), publicContent(memoLines(v))], [w, out], v);
+});
 Deno.test("비고 → 세부 내용: '[메모]' 줄로 붙임 · 두 번 붙지 않음 · 배점뿐인 비고는 버림 · 붙인 글은 나가지 않음", () => {
   for (const [c, n, w] of [["세부", "비고", "세부\n[메모] 비고"], ["", "비고", "[메모] 비고"], ["비고", "비고", "비고\n[메모] 비고"], ["세부\n[메모] 비고", "비고", "세부\n[메모] 비고"], ["세부", " ", "세부"], ["세부", "3점 · 가상 단원", "세부\n[메모] 3점 · 가상 단원"]]) {
     assertEquals(withNote(c, n), w); assertEquals(publicContent(withNote(c, n)), publicContent(c));

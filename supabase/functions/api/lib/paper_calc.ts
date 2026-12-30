@@ -28,8 +28,11 @@ export const withNote = (content: string, note: string): string => {
   const m = `${MEMO} ${note}`;
   return !note.trim() || POINTS_ONLY.test(note.trim()) || content === m || content.endsWith(`\n${m}`) ? content : content.trim() ? `${content}\n${m}` : m;
 };
-/** 홈페이지 · 리포트 · 인쇄 · 저장 그림 · 한글 파일 · AI 에 나가는 세부 내용: '[메모]' 앞까지(그 뒤는 내부 메모). 글의 표시만 본다 — 선생님이 표시를 지우면 세부 내용으로 본다 */
-export const publicContent = (content: string): string => content.split(/[[［]\s*메모\s*[\]］]/)[0].trim();
+/** 홈페이지 · 리포트 · 인쇄 · 저장 그림 · 한글 파일 · AI 에 나가는 세부 내용: '[메모]'로 시작하는 줄 앞까지(그 줄부터는 내부 메모). 글 가운데의 '[메모]'라는 말은 세부 내용이라 자르지 않는다(12-30).
+ *  글의 표시만 본다 — 선생님이 표시를 지우면 세부 내용으로 본다. 붙여넣기가 이 줄바꿈을 빈칸으로 바꾸지 않게 memoLines 를 같이 쓴다 */
+export const publicContent = (content: string): string => content.split(/^\s*[[［]\s*메모\s*[\]］]/m)[0].trim();
+/** 여러 칸 붙여넣기의 세부 내용: 칸 안 줄바꿈은 빈칸 하나로(공용 약속), '[메모]' 줄 앞의 줄바꿈만 남긴다 */
+export const memoLines = (v: string): string => v.replace(/\n+(?!\s*[[［]\s*메모\s*[\]］])/g, " ");
 /** 합친 글이 한도(2,000자)를 넘으면 합치지 않고 비고에 그대로 둔다(글을 잃지 않게 — 저장할 때는 lib/paper_scope.ts cleanRows 가 알리고 멈춘다) */
 export const foldNote = <T extends { content?: string; note?: string }>(q: T): T => {
   if (!q.note) return q;

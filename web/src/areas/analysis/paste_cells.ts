@@ -2,7 +2,7 @@
 //   저장된 줄은 anaCells 한 번에(하나라도 틀리면 아무것도 넣지 않음), 새 줄은 그다음 한 줄씩 anaRowAdd. 줄이 모자라면 새 줄을 만들어 넣는다.
 //   전에는 저장된 줄에만 이 길을 붙여, 새 줄에 붙이면 표 전체가 첫 칸 하나에 들어가 말없이 저장됐다.
 import { api, ApiError } from "../../shared/core/api";
-import { PAPER_LIMIT, type QField } from "../../shared/core/paper_calc";
+import { memoLines, PAPER_LIMIT, type QField } from "../../shared/core/paper_calc";
 import { keptMsg, pasteCellsOf } from "../../shared/core/paste_grid";
 import { mySaves } from "../../shared/ui/cell_queue";
 import { errMsg, toast } from "../../shared/ui/ui";
@@ -19,7 +19,7 @@ const plainText = (dt: DataTransfer | null, lines: string[][], f: QField): boole
 };
 
 export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: QField[], c0: number): Promise<void> {
-  const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
+  const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "", true);
   if (!lines || plainText(e.clipboardData, lines, cols[c0])) return;
   e.preventDefault();
   const was = paperHere();
@@ -32,7 +32,7 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
   lines.forEach((vals, i) => {
     const row = rows[r0 + i], set: Partial<Record<QField, string>> = {};
     vals.forEach((raw, j) => {
-      const field = cols[c0 + j], value = raw.trim(), from = field ? String(row[field] ?? "") : "";
+      const field = cols[c0 + j], value = (field === "content" ? memoLines(raw) : raw.replace(/\n+/g, " ")).trim(), from = field ? String(row[field] ?? "") : "";
       if (!field) { if (value) over.push(`${r0 + i + 1}번째 줄 ‘${value.length > 20 ? `${value.slice(0, 20)}…` : value}’`); return; }
       if (!value && from) { if (row.id || field !== "no") kept++; return; }
       if (row.id) cells.push({ q_id: row.id, field, value, from }); else if (value) set[field] = value; else return;

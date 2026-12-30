@@ -8,7 +8,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { naesinCenter, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
-import { foldNote, PAPER_LIMIT, type Question } from "../../lib/paper_calc.ts";
+import { foldNote, PAPER_LIMIT, publicContent, type Question } from "../../lib/paper_calc.ts";
 import { band, type Band, BANDS, isValid, type ScoreRow, stat } from "../../lib/naesin_calc.ts";
 import {
   backupInfo, backupOf, baseIn, type BackupData, keyText, lockKey, moved, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
@@ -82,12 +82,13 @@ export default [
   }),
 
   defineAction({
-    // 시험 하나 열기(원본 examGet S-18): 시험(없으면 null)·문항·직전 저장본 정보·저장 표시(ver)
+    // 시험 하나 열기(원본 examGet S-18): 시험(없으면 null)·문항·직전 저장본 정보·저장 표시(ver).
+    //   문항 리포트(화면 · 인쇄 · 저장 그림)만 부른다 — 고치는 화면은 anaSheet. 그래서 내부 메모('[메모]' 줄부터)는 여기서 뺀다(새로 고치지 않은 옛 화면에서도 나가지 않게)
     name: "anaGet", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const k = await paperKey(tx, ws, access!, b);
       const p = await paperOf(tx, ws, k);
-      return { ok: true, layout: k.layout, level: k.level, paper: p, questions: p ? await questionsOf(tx, p.id) : [], backup: backupInfo(await backupOf(tx, ws, k)), ver: p?.ver ?? 0 };
+      return { ok: true, layout: k.layout, level: k.level, paper: p, questions: p ? (await questionsOf(tx, p.id)).map((q) => ({ ...q, content: publicContent(q.content) })) : [], backup: backupInfo(await backupOf(tx, ws, k)), ver: p?.ver ?? 0 };
     },
   }),
 

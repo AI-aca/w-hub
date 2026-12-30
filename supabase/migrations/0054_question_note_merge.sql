@@ -3,9 +3,9 @@
 --   비고가 배점뿐인 줄('3' · '3점' · '(4.5점)')은 옮기지 않는다. 몇 줄인지만 알린다(notice). 화면 · 서버 응답에도 나가지 않는다(lib/paper_calc.ts POINTS_ONLY 와 같은 식).
 --   합친 글이 2,000자(content 칸의 한도)를 넘는 줄이 하나라도 있으면 아무것도 옮기지 않고 멈춘다(몇 줄인지 알림). 그 줄을 줄인 뒤 다시 돌린다.
 --   note 칸과 값은 지우지 않는다(원본). 옮긴 줄마다 옮기기 전 · 뒤 글을 exam_analysis.question_note_moves 에 남긴다.
---   홈페이지 · 리포트 · 인쇄에 나가는 글은 '[메모]' 앞까지다. 그 셈은 이 기록이 아니라 글의 '[메모]' 표시만 본다(lib/paper_calc.ts publicContent).
+--   홈페이지 · 리포트 · 인쇄에 나가는 글은 '[메모]'로 시작하는 줄 앞까지다. 그 셈은 이 기록이 아니라 글의 그 줄만 본다(lib/paper_calc.ts publicContent).
 -- 더하기만 한다(새 표 하나). 두 번 실행해도 두 번 붙지 않는다. 옮긴 뒤 새로 적힌 비고(앞에 옮긴 것과 다름)만 더 옮긴다.
--- 차례: ① 이 SQL → ② 비고 칸이 없는 서버 함수 · 화면. ①만 넣어도 앞의 서버 · 화면이 그대로 돈다(비고가 두 칸에 보임). ②를 넣은 뒤 한 번 더 실행하면 ①과 ② 사이에 적힌 비고도 옮긴다.
+-- 차례: ① 이 SQL → ② 비고 칸이 없는 서버 함수 · 화면. ①만 넣어도 앞의 서버 · 화면이 돈다. 다만 그동안에는 리포트 · 인쇄 · 저장 그림 · 한글 파일에 '[메모]' 줄이 보인다(비고가 두 칸에 보임). 서버까지 넣으면 리포트 · 인쇄 · 저장 그림에서는 빠지고, 옛 화면의 한글 파일에만 남는다 — ① · 서버 · 화면을 바로 이어 넣고 새로 고침을 알린다. ②를 넣은 뒤 한 번 더 실행하면 ①과 ② 사이에 적힌 비고도 옮긴다.
 -- 되돌리기(②를 넣었으면 비고 칸이 있는 판으로 먼저 되돌린 뒤) — 아래 '--sql' 줄을 차례로 돌린다. note 에 원본이 있으므로 되돌린 뒤 이 파일을 다시 돌리면 다시 옮겨진다.
 --   고치지 않은 줄은 옮기기 전 글로, 세부 내용만 고친 줄은 붙은 '[메모]' 줄만 뗀다. 메모 쪽까지 고친 줄과, 엑셀로 올리기처럼 통째로 다시 저장해 줄 번호가 바뀐 줄은 그대로 둔다(마지막 줄이 '[메모]'가 남은 줄 수).
 --   옮긴 기록도 '[메모]'가 남지 않은 줄은 지운다(남겨 두면 다시 돌릴 때 이미 옮긴 줄로 보아 건너뛴다).
@@ -13,8 +13,8 @@
 --sql update exam_analysis.paper_questions q set content = case when q.content = m.after then m.before when q.content = '[메모] ' || m.note then '' else left(q.content, length(q.content) - length('[메모] ' || m.note) - 1) end
 --sql   from last m where m.q_id = q.id and (q.content in (m.after, '[메모] ' || m.note) or right(q.content, length('[메모] ' || m.note) + 1) = E'\n[메모] ' || m.note);
 --sql update exam_analysis.papers p set ver = ver + 1 where id in (select paper_id from exam_analysis.question_note_moves);
---sql delete from exam_analysis.question_note_moves m where not exists (select 1 from exam_analysis.paper_questions q where q.id = m.q_id and strpos(q.content, '[메모]') > 0);
---sql select count(*) from exam_analysis.paper_questions where strpos(content, '[메모]') > 0;
+--sql delete from exam_analysis.question_note_moves m where not exists (select 1 from exam_analysis.paper_questions q where q.id = m.q_id and q.content ~ '(^|\n)\s*\[메모\]');
+--sql select count(*) from exam_analysis.paper_questions where content ~ '(^|\n)\s*\[메모\]';
 
 set lock_timeout = '5s';
 
