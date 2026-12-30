@@ -5,7 +5,7 @@
 // 줄 누르기는 학생 목록에만 둔다(총괄 msg_cf40a2eaba08 1 — 학생 한 명 화면의 두 탭도 시험 칸을 글 링크로).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { examOrder, examShort, f1, stat } from "../../shared/core/naesin_calc";
-import { f1 as mf1, fp } from "../../shared/core/mock_calc"; // 모의고사 점수·백분위는 순위별 정리와 같은 함수(점수 소수 한 자리 · 백분위 = 석차 ÷ 응시자 수 %)
+import { convGap, f1 as mf1, fp } from "../../shared/core/mock_calc"; // 모의고사 점수·백분위는 순위별 정리와 같은 함수(점수 소수 한 자리 · 백분위 = 석차 ÷ 응시자 수 %)
 import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { type Col, table, type TableState } from "../../shared/ui/table";
@@ -26,8 +26,8 @@ function mockCard(app: App, m: NonNullable<Scores["mock"]>): TemplateResult {
     { key: "st", label: "과학", num: true, value: (l) => l.r?.st ?? null, cell: (l) => mf1(l.r?.st) },
     { key: "tot", label: "총점", num: true, value: (l) => l.r?.tot ?? null, cell: (l) => mf1(l.r?.tot) },
     { key: "conv", label: "환산 총점", num: true, value: (l) => l.r?.conv ?? null, cell: (l) => mf1(l.r?.conv) },
-    { key: "rank", label: "환산 석차", num: true, value: (l) => l.r?.rank ?? null, cell: (l) => (l.r?.rank == null ? "-" : nw(`${l.r.rank} / ${l.ex.n}`)) },
-    { key: "pct", label: "상위 %", num: true, value: (l) => l.r?.pct ?? null, cell: (l) => fp(l.r?.pct) },
+    { key: "rank", label: "환산 석차", num: true, value: (l) => l.r?.rank ?? null, cell: (l) => (l.r?.rank == null ? convGap(l.r, "-") : nw(`${l.r.rank} / ${l.ex.n}`)) },
+    { key: "pct", label: "상위 %", num: true, value: (l) => l.r?.pct ?? null, cell: (l) => fp(l.r?.pct, convGap(l.r, "-")) },
   ];
   return html`<div class="card" data-testid="stu-mock"><div class="ch"><h3>모의고사</h3></div><div class="cb">
     ${table(lines, cols, T.mock, { redraw: app.redraw, empty: "아직 모의고사 기록이 없습니다." })}

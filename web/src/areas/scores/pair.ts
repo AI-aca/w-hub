@@ -14,6 +14,7 @@ import type { App } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { classReady, classWait, inClass } from "./class_pick";
 import { setQ } from "./cond";
+import { convBad } from "./conv_bad";
 import { nameLink } from "./results";
 import { isPast, labelOf, M, qOf, type Sheet, shown, toCalc } from "./state";
 
@@ -67,6 +68,9 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
   if (P.err) return html`<div class="content">${failHere(P.err, () => { P.key = ""; P.err = ""; app.redraw(); })}</div>`;
   const two = [s.exam.id, bid].map((id) => P.sheets.find((x) => x.exam.id === id)).filter((x): x is Sheet => !!x).sort((x, y) => x.exam.round - y.exam.round);
   if (P.key !== key || two.length < 2) return html`<div class="loading">불러오는 중…</div>`;
+  // 환산 비율이 잘못된 시험이 끼면 환산 총점을 셀 수 없다: '두 시험을 모두 본 학생이 없습니다'로 잘못 보이거나 빈 엑셀이 나가지 않게
+  const bad = two.filter((x) => convBad(x.exam));
+  if (bad.length) return html`<div class="content"><div class="card"><div class="empty" data-testid="pair-bad">${bad.map((x) => html`<p>${x.exam.round}차 · ${x.exam.title}: ${convBad(x.exam)}</p>`)}</div></div></div>`;
   const [sa, sb] = two, ka = kOf(sa), kb = kOf(sb);
   const k: PairCalc = pairCalc(ka, kb, sa.takers.map((t) => t.student_id), sb.takers.map((t) => t.student_id));
   // 반을 고르면 줄 · 카드 · 평균 줄이 그 반의 것(석차는 두 시험을 본 학생 전체)

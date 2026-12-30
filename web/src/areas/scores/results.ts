@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { stuHref } from "../../shared/core/sturoute";
-import { calc, f1, fmax, fp, gradeRank, scoredN } from "../../shared/core/mock_calc";
+import { calc, f1, fmax, fp, gradeRank, isNum, scoredN } from "../../shared/core/mock_calc";
 import { type Cell, downloadXlsx, numFmt } from "../../shared/core/xlsx";
 /** 엑셀 백분위 칸: 숫자 칸(엑셀에서 3.0% 로 보임 — 화면 fp 와 같은 자리). 값이 없으면 화면과 같은 글자 */
 const pctCell = (v: number | null | undefined, dash: string): Cell => (v == null || !Number.isFinite(v) ? dash : numFmt(v, "0.0%"));
@@ -46,7 +46,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
   const sumCls = (key: string) => (["mt", "st", "tot", "conv"].includes(key) ? "sum" : "");
   const xls = () => {
     const rows: Cell[][] = [["번호", "이름", "센터", "학년", "반(지금)", ...keys.flatMap(([, l]) => [l, l + " 석차", l + " 상위 %"])]];
-    shownIdx.forEach((i, n) => { const t = s.takers[i]; rows.push([n + 1, labelOf(t), t.center, t.grade || "", classText(t), ...keys.flatMap(([key]) => { const c = k.cols[key]; return [c.v[i] == null ? "-" : numFmt(c.v[i], "0.0"), c.rk[i] ?? "미응시", pctCell(c.pct[i], "미응시")]; })]); });
+    shownIdx.forEach((i, n) => { const t = s.takers[i]; rows.push([n + 1, labelOf(t), t.center, t.grade || "", classText(t), ...keys.flatMap(([key]) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "미응시") : "미응시"; return [isNum(c.v[i]) ? numFmt(c.v[i], "0.0") : "-", c.rk[i] ?? na, pctCell(c.pct[i], na)]; })]); });
     downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}${gradeTag()}${M.cls ? "_" + M.cls : ""}.xlsx`, [{ name: "종합성적", rows, head: 1 }]);
   };
   return html`<div class="content">
@@ -93,7 +93,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
   const xls = () => downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 ${BY[R.by]} 석차${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "석차", rows: [
     ["석차", "학년 석차", "이름", "센터", "학년", "수학", "수학 석차", "수학 상위 %", "과학", "과학 석차", "과학 상위 %", "총점", "총점 석차", "총점 상위 %", "환산", "환산 석차", "환산 상위 %"],
     ...idx.map((i) => [col.rk[i] ?? "", gRk[i] ?? "-", labelOf(s.takers[i]), s.takers[i].center, k.rows[i].grade || "-",
-      ...["mt", "st", "tot", "conv"].flatMap((key) => [k.cols[key].v[i] == null ? "-" : numFmt(k.cols[key].v[i], "0.0"), k.cols[key].rk[i] ?? "-", pctCell(k.cols[key].pct[i], "-")])])], head: 1 }]);
+      ...["mt", "st", "tot", "conv"].flatMap((key) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "-") : "-"; return [isNum(c.v[i]) ? numFmt(c.v[i], "0.0") : "-", c.rk[i] ?? na, pctCell(c.pct[i], na)]; })])], head: 1 }]);
   return html`<div class="content">
     <div class="pickbar"><span class="note">석차 매길 점수</span>
       <select class="sel" style="width:auto" aria-label="석차 매길 점수" @change=${(e: Event) => { R.by = (e.target as HTMLSelectElement).value; R.sort = null; app.redraw(); }}>${Object.entries(BY).map(([key, l]) => html`<option value=${key} .selected=${live(key === R.by)}>${l}</option>`)}</select>
