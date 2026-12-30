@@ -22,13 +22,13 @@ const BASIS = ["course", "all"];
 function roundList(W: World) {
   return W.rounds.map((x) => {
     const S = W.statsOf(x.round);
-    const taken = Object.values(S.by).filter((o) => o.conv != null).length;
+    const taken = Object.values(S.by).filter((o) => o.tot != null).length; // 환산 비율이 잘못된 회도 본 학생 수는 그대로
     const waiting = x.date ? W.enr.filter((e) => !S.by[e.student_id as string] && !W.track.pausedOn(e.student_id as string, x.date) && W.track.classOn(e.student_id as string, x.date) != null).length : 0;
     return {
       id: x.id, no: x.round, name: x.name, on_date: x.date, rank_basis: x.rank_basis, ver: x.ver, has: x.has,
       assessment_id: x.assessment_id, school_year: x.school_year, mock_round: x.mock_round, mock_date: x.mock_date, own_date: x.on_date,
       parts: W.partsOf(x.id).map((p) => ({ id: p.id, label: p.label, category: p.category, max_score: p.max })),
-      taken, waiting, skipped: S.skip.size, avg_conv: S.conv.avg,
+      taken, waiting, skipped: S.skip.size, avg_conv: S.conv.avg, ...(x.bad ? { bad: x.bad } : {}),
     };
   });
 }
@@ -251,7 +251,7 @@ export default [
         const sums = rows.filter((r) => r.sum != null).map((r) => r.sum!);
         for (const r of rows) if (r.sum != null) r.sum_rank = 1 + sums.filter((v) => v > r.sum!).length;
         rows.sort((a, b) => (a.sum_rank ?? 1e9) - (b.sum_rank ?? 1e9) || a.student.name.localeCompare(b.student.name, "ko"));
-        return { ok: true, on_date: day, rounds: rounds.map((x) => ({ no: x.round, on_date: x.date, name: x.name, basis: x.rank_basis })), rows };
+        return { ok: true, on_date: day, rounds: rounds.map((x) => ({ no: x.round, on_date: x.date, name: x.name, basis: x.rank_basis, ...(x.bad ? { bad: x.bad } : {}) })), rows };
       }
       return fail("보기가 올바르지 않습니다.");
     },

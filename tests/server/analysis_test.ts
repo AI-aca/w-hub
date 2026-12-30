@@ -137,7 +137,7 @@ Deno.test({ name: "한도·틀린 값: 칸 글자 수 넘으면 자르지 않고
   const k = key("소라고", { grade: 1 });
   const bad: [J, string][] = [
     [{ comment: "가".repeat(10001), questions: [] }, "총평 1만 자"], [{ author: "가".repeat(41), questions: [] }, "작성자"], [{ memo: "가".repeat(2001), questions: [] }, "비고"],
-    [{ questions: [q("1", { content: "가".repeat(2001) })] }, "문항 내용"], [{ questions: [q("1", { no: "1".repeat(21) })] }, "번호"],
+    [{ questions: [q("1", { content: "가".repeat(2001) })] }, "세부 내용"], [{ questions: [q("1", { no: "1".repeat(21) })] }, "번호"],
     [{ questions: Array.from({ length: 201 }, (_, i) => q(String(i))) }, "201문항"], [{ questions: "x" }, "문항 모양"],
     [{ grade: 4, questions: [] }, "학년"], [{ semester: 3, questions: [] }, "학기"], [{ period: "모의", questions: [] }, "시험"], [{ school_year: "2026; drop", questions: [] }, "학년도"],
     [{ subject: "국어", questions: [] }, "센터에 없는 과목"], [{ subject: "옛과목", questions: [q("1")] }, "쓰지 않는 과목 새 시험"], [{ school_id: SC.소라초, questions: [] }, "초등학교"],

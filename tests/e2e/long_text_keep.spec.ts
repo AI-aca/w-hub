@@ -57,7 +57,7 @@ test.beforeAll(async () => {
     }
     await c("naesinRowAdd", { id: W.exam, school_id: W.school, grade_at: "중2", student_id: st, score: "80", memo: "처음 비고", teacher_name: "가상샘" });
     W.paper = (await c("anaEnsure", W.key = { school_id: W.school, school_year: YEAR, subject: "수학", grade: 2, semester: 1, period: "중간" })).id;
-    await c("anaRowAdd", { id: W.paper, values: { no: "1", content: "처음 문항", note: "처음 문항 비고" }, client_key: `lt-${ws}` });
+    await c("anaRowAdd", { id: W.paper, values: { no: "1", content: "처음 문항" }, client_key: `lt-${ws}` });
     await c("anaCell", { id: W.paper, field: "comment", value: "처음 총평", from: "" });
   }));
   S.mock = (await apiCall(rq, "mockCreate", { school_year: 2028, round: 1, title: "가상 긴글 모의" }, S.T, "weiz")).id;
@@ -125,7 +125,7 @@ for (const ws of ["weiz", "yonsei"]) {
     expect([(await row()).score, (await row()).memo]).toEqual([now.score, now.memo]);
   });
 
-  test(`기출 문항 입력(작업공간 ${nm}): 문항 내용 · 비고 2,000자 · 총평 10,000자 · 새 줄`, async ({ page }) => {
+  test(`기출 문항 입력(작업공간 ${nm}): 세부 내용 2,000자 · 총평 10,000자 · 새 줄`, async ({ page }) => {
     await openAs(page, OWNER, `/#/${ws}/naesin/qinput`, 60_000);
     const ct = page.getByLabel("센터", { exact: true });
     await expect(page.getByLabel("학년도", { exact: true })).toBeVisible();
@@ -135,13 +135,12 @@ for (const ws of ["weiz", "yonsei"]) {
     await page.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
     await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click();
     const g = () => call(page, "anaSheet", S[ws].key, ws);
-    await walk(page, page.getByLabel("1번째 줄 문항 내용"), 2000, "처음 문항", async () => (await g()).questions[0].content, `기출_문항내용_${nm}`);
-    await walk(page, page.getByLabel("1번째 줄 비고"), 2000, "처음 문항 비고", async () => (await g()).questions[0].note, `기출_문항비고_${nm}`);
+    await walk(page, page.getByLabel("1번째 줄 세부 내용"), 2000, "처음 문항", async () => (await g()).questions[0].content, `기출_세부내용_${nm}`);
     await walk(page, page.getByLabel("문항 분석 총평"), 10_000, "처음 총평", async () => (await g()).paper.comment, `기출_총평_${nm}`);
     // 줄 번호는 한 번만 · 낱말에 맞는 조사 · 글자 수는 알림과 같은 한도로(쉼표)
-    const q1 = page.getByLabel("1번째 줄 문항 내용"), cm = page.getByLabel("문항 분석 총평"), cnt = page.getByTestId("sum-count");
+    const q1 = page.getByLabel("1번째 줄 세부 내용"), cm = page.getByLabel("문항 분석 총평"), cnt = page.getByTestId("sum-count");
     await q1.fill(long(2050)); await q1.press("Tab");
-    await expect(why(page)).toHaveText("1번째 줄: 저장 안 됨 · 문항 내용은 2,000자까지입니다(지금 2,050자). 쓴 글은 칸에 그대로 있습니다."); await shot(page, `기출_줄번호한번_${nm}`);
+    await expect(why(page)).toHaveText("1번째 줄: 저장 안 됨 · 세부 내용은 2,000자까지입니다(지금 2,050자). 쓴 글은 칸에 그대로 있습니다."); await shot(page, `기출_줄번호한번_${nm}`);
     await q1.fill(long(2000)); await q1.press("Tab"); await expect(why(page)).toHaveCount(0);
     await cm.fill(long(10_050)); await cm.press("Tab");
     await expect(why(page)).toHaveText("저장 안 됨 · 총평은 10,000자까지입니다(지금 10,050자). 쓴 글은 칸에 그대로 있습니다."); await expect(cnt).toHaveText("10,050자 · 한도 10,000자 넘음");
@@ -149,11 +148,11 @@ for (const ws of ["weiz", "yonsei"]) {
     await cm.fill(long(700)); await cm.press("Tab"); await expect(cnt).toHaveText("700자 · 권장 600자 넘음"); await expect(why(page)).toHaveCount(0);
     // 새 줄: 줄째로 넣지 못해도 쓴 글이 남고, 줄이면 들어감
     await page.getByRole("button", { name: "+ 1문항" }).click();
-    const c = page.getByLabel("2번째 줄 문항 내용");
+    const c = page.getByLabel("2번째 줄 세부 내용");
     await c.fill(long(2050)); await c.press("Tab");
     await expect(why(page)).toContainText("2번째 줄: 저장 안 됨"); await expect(why(page)).toContainText("2,000자까지입니다"); await expect(c).toHaveValue(long(2050));
     await expect(savest(page)).toHaveText("저장 안 됨"); await shot(page, `기출_새줄_${nm}`);
-    await expect(c, "새 줄도 넘친 칸은 빨간 칸").toHaveAttribute("aria-invalid", "true"); await expect(page.getByLabel("2번째 줄 비고")).not.toHaveAttribute("aria-invalid", "true");
+    await expect(c, "새 줄도 넘친 칸은 빨간 칸").toHaveAttribute("aria-invalid", "true"); await expect(page.getByLabel("2번째 줄 번호")).not.toHaveAttribute("aria-invalid", "true");
     await c.fill("줄인 둘째 문항"); await c.press("Tab");
     await expect(c).not.toHaveAttribute("aria-invalid", "true");
     await expect(savest(page)).toHaveText("저장됨"); await expect(why(page)).toHaveCount(0);
@@ -166,7 +165,7 @@ const q12 = () => `c=${S.weiz.cid}&y=${YEAR}&s=${encodeURIComponent("수학")}`;
 const PLACES: [string, () => string, (p: Page) => Locator, number, string][] = [
   ["내신_성적입력", () => `/#/weiz/naesin?${q12()}&e=${encodeURIComponent("1-중간")}`, (p) => p.getByLabel("가상긴글중 중2 가상하나 비고", { exact: true }), 500, "main table.g"],
   ["모의고사_설정", () => `/#/weiz/mock/${S.mockPlace}/settings`, (p) => p.getByLabel("메모", { exact: true }), 2000, "main .content .card"],
-  ["기출_문항입력", () => `/#/weiz/naesin/qinput?${q12()}&sc=${S.weiz.school}&l=${encodeURIComponent("중")}&g=2&e=${encodeURIComponent("1-중간")}`, (p) => p.getByLabel("1번째 줄 문항 내용"), 2000, "main table.qin"],
+  ["기출_문항입력", () => `/#/weiz/naesin/qinput?${q12()}&sc=${S.weiz.school}&l=${encodeURIComponent("중")}&g=2&e=${encodeURIComponent("1-중간")}`, (p) => p.getByLabel("1번째 줄 세부 내용"), 2000, "main table.qin"],
 ];
 for (const [name, path, cell, max, body] of PLACES) test(`'저장 안 됨'의 자리와 꼴은 세 화면이 같고 표시가 떠도 머리 높이와 표 자리가 그대로: ${name}`, async ({ page }) => {
   await openAs(page, OWNER, path(), 60_000);
