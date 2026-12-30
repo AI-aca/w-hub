@@ -1734,7 +1734,7 @@ export const TASKS: Task[] = [
       DG.code = (await dlg(p).getByTestId("diag-code").innerText()).replace(/\s/g, "");
       await rest(p, 1200);
       await click(p, dlg(p).getByRole("button", { name: ui("dg-take-3", 0), exact: true }));
-      await expect(p.locator(".main table tr", { hasText: DG.taker })).toContainText("발급함", LOAD);
+      await expect(p.locator(".main table tr", { hasText: DG.taker })).toContainText("코드 줌", LOAD);
     },
     "dg-take-4": async (p) => {
       await click(p, p.getByRole("button", { name: ui("dg-take-4", 0), exact: true }));

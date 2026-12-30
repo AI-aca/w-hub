@@ -104,7 +104,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
         title=${typeTitle}
         @change=${(e: Event) => editEntry(app, r, typePatch(v, (e.target as HTMLSelectElement).value as Type, fee))}>
         ${typeOpts.map(([t, l]) => html`<option value=${t} .selected=${live(v.type === t)} ?disabled=${optOff(t) && v.type !== t}>${l}</option>`)}</select>`}</td>
-    <td class=${cellCls(`inp ${miss === "course" ? "need" : ""}`, r, "e")}>${v.type === "diag" ? html`<span class="note" title="진단은 유형을 고르지 않습니다">진단은 없음</span>` : html`
+    <td class=${cellCls(`inp ${miss === "course" ? "need" : ""}`, r, "e")}>${v.type === "diag" ? html`<span class="note" title="진단은 유형을 고르지 않습니다">없음(진단)</span>` : html`
       <select aria-label=${lab("유형")} ?disabled=${!ed || fixed} title=${fixed ? chain : ""} data-gr=${i} data-gc=${2} @keydown=${mv(2)}
         @change=${(e: Event) => editEntry(app, r, { course: ((e.target as HTMLSelectElement).value || null) as Course | null })}>
         <option value="" .selected=${live(!v.course)}>유형 고르기</option>
@@ -113,7 +113,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
       <input aria-label=${lab("학생")} aria-invalid=${inv("student_name")} ?disabled=${!ed} data-gr=${i} data-gc=${3} list="daily-stu" placeholder=${miss === "student_name" ? "학생 이름" : ""} .value=${ds.v} @blur=${ds.blur}
         @keydown=${mv(3)} @input=${(e: Event) => { ds.input(e); const q = (e.target as HTMLInputElement).value.trim(); if (ed && q && !q.includes("·")) void loadHelp(q, app.redraw); }}
         @change=${(e: Event) => editEntry(app, r, studentPatch(v, (e.target as HTMLInputElement).value))}></div>
-      ${v.student_id && toStu ? html`<a class="lnk" data-name=${v.student_name} href=${href(app.ws, "students", v.student_id)} data-sheet=${v.student_id} title="명부와 이은 학생 — 학생 요약 보기" aria-label=${`${v.student_name} 학생 요약`}>요약</a>` : nothing}</div></td>
+      ${v.student_id && toStu ? html`<a class="lnk" data-name=${v.student_name} href=${href(app.ws, "students", v.student_id)} data-sheet=${v.student_id} title="명부에서 고른 학생 — 학생 요약 보기" aria-label=${`${v.student_name} 학생 요약`}>요약</a>` : nothing}</div></td>
     ${txt("school_name", 4, "학교")}
     <td class=${cellCls("inp", r, "e")}><select aria-label=${lab("학년")} ?disabled=${!ed} data-gr=${i} data-gc=${5} @keydown=${mv(5)}
       @change=${(e: Event) => { const g = (e.target as HTMLSelectElement).value; editEntry(app, r, { grade: g ? Number(g) : null }); }}>

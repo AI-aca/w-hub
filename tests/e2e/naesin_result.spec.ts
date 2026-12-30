@@ -93,7 +93,7 @@ test("통계: 요약·점수 범위(개수)·학교·학년별, 담당자별 표
     await shot(page, `점수범위_${w}`);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(main.getByRole("heading", { name: "담당자별" })).toHaveCount(0);
+  await expect(main.getByRole("heading", { name: "담당 선생님별" })).toHaveCount(0);
   // 표 구분(원장님 12-24): 머리 줄과 이름 칸은 같은 바탕, 값 칸은 바탕 없음, 머리 아래 선은 값 줄 선과 다른 색
   const css = (sel: string, k: "backgroundColor" | "borderBottomColor") => main.locator(sel).first().evaluate((el, p) => getComputedStyle(el)[p], k);
   const fill = await css("table.t thead th", "backgroundColor");
@@ -107,8 +107,8 @@ test("통계: 요약·점수 범위(개수)·학교·학년별, 담당자별 표
 test("통계(관리 권한): 담당자별 표가 보임", async ({ page }) => {
   await open(page, "nr-adm@test.kr", "stats");
   const main = page.locator(".main");
-  await expect(main.getByRole("heading", { name: "담당자별" })).toBeVisible();
-  await expect(main.locator(".card", { hasText: "담당자별" }).locator("tbody tr")).toHaveCount(3);
+  await expect(main.getByRole("heading", { name: "담당 선생님별" })).toBeVisible();
+  await expect(main.locator(".card", { hasText: "담당 선생님별" }).locator("tbody tr")).toHaveCount(3);
   await shot(page, "75_내신_통계_관리_담당자별");
   // 첫 칸이 이름이 아닌 표(성적 입력의 번호)도 첫 칸은 머리 줄과 같은 바탕(총괄 12-24 — 표마다 다르지 않게)
   await page.goto("/#/weiz/naesin/input");
@@ -593,9 +593,9 @@ test("내신 표 정렬: 성적 통계 두 표 · 학생별 점수 · 우수자 
   await card("학교·학년별").getByRole("button", { name: "처음 차례로" }).click();
   await expect.poll(() => first(sch)).toEqual(org);
   await expect(main.getByRole("button", { name: "처음 차례로" })).toHaveCount(0);
-  const tch = card("담당자별").locator("table"), blank = (await first(tch)).filter((x) => x === "(미입력)");
-  await press(tch, "담당자", "ascending", ["담당A", "담당B", ...blank]);
-  await press(tch, "담당자", "descending", ["담당B", "담당A", ...blank]);
+  const tch = card("담당 선생님별").locator("table"), blank = (await first(tch)).filter((x) => x === "(미입력)");
+  await press(tch, "담당 선생님", "ascending", ["담당A", "담당B", ...blank]);
+  await press(tch, "담당 선생님", "descending", ["담당B", "담당A", ...blank]);
   // 우수자 명단: 가린 동안은 보이는 글자로
   await page.goto("/#/weiz/naesin/honor");
   const list = main.getByRole("table", { name: "우수자 명단" }), bySchool = main.getByRole("table", { name: "학교별 우수자 수" });

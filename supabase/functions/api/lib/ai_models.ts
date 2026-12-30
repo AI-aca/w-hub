@@ -28,7 +28,7 @@ export const AI_FEATURES: readonly AiFeature[] = [
   { id: "essay_help", group: ADM, name: "자소서 도움받기", old: HELP, temp: 0.2, src: "과학고 backend_logic.js 249줄 · 외고 259줄" },
   { id: "essay_check", group: ADM, name: "자소서 체크리스트", old: HELP, temp: 0.2, src: "과학고 backend_logic.js 173줄 · 외고 183줄" },
   { id: "iq", group: ADM, name: "면접 예상질문", old: [PRO, "gemini-3.7-flash"], temp: 0.2, src: "과학고 backend_logic.js 54 · 377줄 · 외고 64 · 387줄" },
-  { id: "diag_grade", group: DG, name: "서술형 채점", old: DIAG, temp: 0, src: "온라인 진단 API script.gs 1221~1227줄" },
+  { id: "diag_grade", group: DG, name: "주관형 채점", old: DIAG, temp: 0, src: "온라인 진단 API script.gs 1221~1227줄" },
   { id: "diag_comment", group: DG, name: "성적표 코멘트", old: DIAG, temp: 0, src: "온라인 진단 API script.gs 1221~1227줄" },
   { id: "diag_item", group: DG, name: "문항 창 AI 도움", old: DIAG, temp: 0, src: "온라인 진단 API script.gs 1221~1227줄" },
   { id: "spell", group: NS, name: "존칭 · 오타 점검", old: ["gemini-3.8-flash"], temp: 0, src: "내신 서버 12판 index.ts 217줄" },

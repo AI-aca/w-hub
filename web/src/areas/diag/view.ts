@@ -100,7 +100,7 @@ export function diagView(app: App): View {
   const base = href(app.ws, "diag", "settings");
   const tabs: Tab[] = [
     ...(tabsOk.classes ? [{ key: "classes", label: "학급 목록", href: withQ(base, q) }] : []),
-    ...(tabsOk.words ? [{ key: "words", label: "세부영역·고유명사", href: withQ(base, { ...q, t: "words" }) }] : []),
+    ...(tabsOk.words ? [{ key: "words", label: "세부영역·같은 이름으로 볼 낱말", href: withQ(base, { ...q, t: "words" }) }] : []),
     ...(tabsOk.avg ? [{ key: "avg", label: "학급 평균", href: withQ(base, { ...q, t: "avg" }) }] : []),
     ...(tabsOk.ai ? [{ key: "ai", label: "AI 지시문", href: withQ(base, { ...q, t: "ai" }) }] : []),
   ];

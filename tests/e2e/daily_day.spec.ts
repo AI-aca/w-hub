@@ -205,7 +205,7 @@ test("구분 바꾸기: 신규 → 진단은 유형 비움·진단비 기본 금
   await open(page, "dd-ed@test.kr", dayUrl(DAY));
   await cell(page, 1, "구분").selectOption("diag");
   await expect(cell(page, 1, "진단비")).toHaveValue("20,000");
-  await expect(page.locator("table.daily-g tbody tr").first().getByText("진단은 없음")).toBeVisible();
+  await expect(page.locator("table.daily-g tbody tr").first().getByText("없음(진단)")).toBeVisible();
   await expect(cell(page, 1, "유형")).toHaveCount(0);
   await expect.poll(async () => { const [r] = await dbRows(DAY); return [r.kind, r.course, r.amount]; }).toEqual(["diag", null, 20000]);
   await cell(page, 1, "구분").selectOption("new");

@@ -137,7 +137,7 @@ test("내신 새 줄(답 600ms): 답을 기다리는 동안 점수 · 상태 · 
   await page.reload();
   await expect(cell(page, name)).toHaveValue("88", { timeout: 30_000 });
   await expect(cell(page, name, "비고")).toHaveValue("이어 쓴 가상 비고");
-  await expect(cell(page, name, "담당자")).toHaveValue("가상샘");
+  await expect(cell(page, name, "담당 선생님")).toHaveValue("가상샘");
 });
 
 for (const ms of [150, 600]) {

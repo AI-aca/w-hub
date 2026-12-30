@@ -21,14 +21,14 @@ export const FIELDS = ["school_id", "grade_at", "student_id", "detail_subject", 
 export type Field = typeof FIELDS[number];
 export const FIELD_KO: Record<Field, string> = {
   school_id: "학교", grade_at: "학년", student_id: "이름", detail_subject: "상세 과목", score: "점수", status: "상태",
-  achievement: "성취도", rank_grade: "등급", teacher_name: "담당자", memo: "비고",
+  achievement: "성취도", rank_grade: "등급", teacher_name: "담당 선생님", memo: "비고",
 };
 export const isField = (v: unknown): v is Field => (FIELDS as readonly string[]).includes(String(v));
 /** 붙여넣기로 바꿀 수 있는 칸(학교·학년·이름은 명부·학교 목록에서 골라야 해서 빼고, 줄 추가도 하지 않는다) */
 export const PASTE_FIELDS: Field[] = ["score", "status", "detail_subject", "achievement", "rank_grade", "teacher_name", "memo"];
 /** 글 칸 한도(DB 표의 한도와 같음). 넘으면 자르지 않고 거절한다 — 비고 560자가 알림 없이 500자로 잘려 저장되던 것(틀84) */
 export const TEXT_MAX: Partial<Record<Field, number>> = { detail_subject: 20, achievement: 10, rank_grade: 10, teacher_name: 40, memo: 500 };
-const TEXT_WHAT: Partial<Record<Field, string>> = { detail_subject: "상세 과목은", achievement: "성취도는", rank_grade: "등급은", teacher_name: "담당자는", memo: "비고는" };
+const TEXT_WHAT: Partial<Record<Field, string>> = { detail_subject: "상세 과목은", achievement: "성취도는", rank_grade: "등급은", teacher_name: "담당 선생님은", memo: "비고는" };
 
 export interface NRow {
   id: number; school_id: number; school_name: string; level: string; grade_at: string; student_id: string | null; name: string; name_no: number;

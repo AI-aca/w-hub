@@ -27,7 +27,7 @@ const hm = () => new Date().toTimeString().slice(0, 5);
 export type Field = "school_id" | "grade_at" | "student_id" | "detail_subject" | "score" | "status" | "achievement" | "rank_grade" | "teacher_name" | "memo";
 export const FIELD_KO: Record<Field, string> = {
   school_id: "학교", grade_at: "학년", student_id: "이름", detail_subject: "상세 과목", score: "점수", status: "상태",
-  achievement: "성취도", rank_grade: "등급", teacher_name: "담당자", memo: "비고",
+  achievement: "성취도", rank_grade: "등급", teacher_name: "담당 선생님", memo: "비고",
 };
 /** 서버가 틀린 값이라고 받지 않은 점수 칸(100 넘음 · 글자 …). 쓴 값을 빨간 칸에 그대로 두고 줄 아래에 까닭을 보인다 — 전에는 칸이 앞 값으로 조용히 돌아가고
  *  머리에 '저장됨'이 남아, 알림을 놓치면 저장된 줄 알았다(총괄 결정 12-25). base = 그때 저장돼 있던 값: 저장된 값이 바뀌면(다른 분 · 붙여넣기 · 되돌리기) 거둔다 */

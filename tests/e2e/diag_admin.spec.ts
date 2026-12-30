@@ -60,10 +60,10 @@ test("응시 관리: 입장 코드 발급 창(코드 한 번만) · 목록 · �
   await code.getByRole("button", { name: "확인" }).click();
   const rows = page.getByTestId("diag-sessions");
   await expect(rows).toContainText("가상학생다");
-  await expect(rows.locator("tr", { hasText: "가상학생다" })).toContainText("발급함");
-  await rows.locator("tr", { hasText: "가상학생다" }).getByRole("button", { name: "폐기" }).click();
-  await page.getByRole("dialog", { name: "입장 코드 폐기" }).getByRole("button", { name: "폐기" }).click();
-  await expect(rows.locator("tr", { hasText: "가상학생다" })).toContainText("폐기");
+  await expect(rows.locator("tr", { hasText: "가상학생다" })).toContainText("코드 줌");
+  await rows.locator("tr", { hasText: "가상학생다" }).getByRole("button", { name: "코드 못 쓰게 하기" }).click();
+  await page.getByRole("dialog", { name: "코드 못 쓰게 하기" }).getByRole("button", { name: "못 쓰게 하기" }).click();
+  await expect(rows.locator("tr", { hasText: "가상학생다" })).toContainText("못 쓰게 함");
   await widthsCheck(page, "응시 관리", "sessions", shot);
   // 왼쪽 위 칸 [+ 입장 코드 발급]은 응시 관리에선 숨김(머리 단추와 겹침), 다른 화면에선 같은 창(창 제목·안내도 '입장 코드')
   await expect(page.getByTestId("diag-issue-side")).toHaveCount(0);
@@ -218,16 +218,16 @@ test("응시 관리: 폐기 까닭(이름 5번 틀림·선생님) · 응시 중 
   await openAs(page, "da-de@test.kr", url("sessions", S.p.pid));
   const rows = page.getByTestId("diag-sessions");
   const fr = rows.locator("tr", { hasText: "가상학생라" }), row = rows.locator("tr", { hasText: "가상학생마" });
-  await expect(fr).toContainText("폐기(이름 5번 틀림)");
+  await expect(fr).toContainText("못 쓰게 함(이름 5번 틀림)");
   await expect(fr.getByTestId("diag-close")).toHaveCount(0);
-  await expect(row).toContainText("폐기(선생님)");
+  await expect(row).toContainText("못 쓰게 함(선생님)");
   await row.getByTestId("diag-close").click();
-  await expect(dlg(page, "제출로 마감")).toContainText("되돌릴 수 없습니다");
-  await dlg(page, "제출로 마감").getByRole("button", { name: "취소" }).click();
-  await expect(row).toContainText("폐기(선생님)");
+  await expect(dlg(page, "선생님이 제출시키기")).toContainText("되돌릴 수 없습니다");
+  await dlg(page, "선생님이 제출시키기").getByRole("button", { name: "취소" }).click();
+  await expect(row).toContainText("못 쓰게 함(선생님)");
   await row.getByTestId("diag-close").click();
-  await dlg(page, "제출로 마감").getByRole("button", { name: "제출로 마감" }).click();
-  await expect(row).toContainText("제출함(선생님 마감)");
+  await dlg(page, "선생님이 제출시키기").getByRole("button", { name: "제출시키기" }).click();
+  await expect(row).toContainText("제출함(선생님이 제출시킴)");
   await expect(row.getByTestId("diag-close")).toHaveCount(0);
   await shot(page, "session_close");
   await page.goto(url("grading", S.p.pid));
@@ -251,12 +251,12 @@ test("응시 관리: 이어하기 코드를 놓쳐도 다시 받음 · 이름 5�
     return code;
   };
   const c1 = await get();
-  await expect(row).toContainText("이어하기 코드 발급함");
+  await expect(row).toContainText("이어하기 코드 줌");
   const c2 = await get(); // 적어 두지 못하고 닫았을 때
   expect((await examCall(request, "diagEnter", { code: c1, name: "가상학생사" })).ok, "앞 코드는 못 씀").toBe(false);
   for (let i = 0; i < 5; i++) await examCall(request, "diagEnter", { code: c2, name: "가상다른이름" });
   await page.getByRole("button", { name: "다시 불러오기" }).click();
-  await expect(row).toContainText("폐기(이름 5번 틀림)");
+  await expect(row).toContainText("못 쓰게 함(이름 5번 틀림)");
   await expect(row.getByTestId("diag-close")).toBeVisible();
   const r = await examCall(request, "diagStart", { code: await get(), name: "가상학생사" });
   expect((await examCall(request, "diagLoad", { session: r.session })).responses[q[0]], "쓴 답 그대로").toBe("2");
