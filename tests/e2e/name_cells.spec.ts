@@ -59,7 +59,7 @@ test("학생 목록: 최근 연도는 검색 중에만, 상태는 [보관한 학
   expect(await heads(t)).toEqual(["이름", "센터", "학교", "중1 입학", "구분", "최근 연도", "상태", "마지막 수정"]);
   await expect(t.locator("tbody tr", { hasText: "가상칸셋" }).locator("td").nth(2), "학교가 없으면 -").toHaveText("-");
   await fits(page, t);
-  // 정렬: 최근 연도가 없는 학생("-")은 오름차순 · 내림차순 모두 맨 아래(공용 표와 같음), 상태는 가나다
+  // 정렬: 최근 연도가 없는 학생("-")은 어느 쪽으로 정렬해도 맨 아래(공용 표와 같음), 상태는 가나다
   const press = (h: string) => t.locator("thead th", { hasText: h }).click();
   const Y = expect.stringMatching(/^\d{4}년$/);
   await press("최근 연도"); expect(await col(t, "최근 연도")).toEqual([Y, Y, "-"]);
