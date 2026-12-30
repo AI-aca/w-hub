@@ -71,7 +71,7 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
   const hd = head({
     title: "월별 보고", cond,
     chips: m?.closed ? html`<span class="chip warn" data-testid="daily-closed">마감된 달</span>` : undefined,
-    primary: html`<button class="btn pri" ?disabled=${!m} @click=${() => m && exportMonth(m)}>엑셀로 내보내기</button>`,
+    primary: html`<button class="btn" ?disabled=${!m} @click=${() => m && exportMonth(m)}>엑셀로 내보내기</button>`,
     actions: html`${dailyPaperBtns(app, m ? { title: "월별 보고", info: monthTitle(m.month), id: "daily-month", base: `월별 보고_${D.day.slice(0, 7)}` } : null, "보고를")}
       ${m?.can.admin ? (m.closed ? html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void openMonth(app, reload)}>마감 풀기</button>`
         : html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void closeMonth(app, reload)}>이 달 마감</button>`) : nothing}

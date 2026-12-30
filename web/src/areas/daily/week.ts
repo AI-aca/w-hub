@@ -45,7 +45,7 @@ export function weekMain(app: App, cond: TemplateResult): TemplateResult {
   const range = w ? `${ymd(w.from)} ~ ${ymd(w.to)}` : "";
   const hd = head({
     title: "주별 보고", cond,
-    primary: html`<button class="btn pri" ?disabled=${!w} @click=${() => w && exportWeek(w)}>엑셀로 내보내기</button>`,
+    primary: html`<button class="btn" ?disabled=${!w} @click=${() => w && exportWeek(w)}>엑셀로 내보내기</button>`,
     actions: html`${dailyPaperBtns(app, w ? { title: "주별 보고", info: range, id: "daily-week", base: `주별 보고_${w.from}` } : null, "보고를")}`,
   });
   const reload = () => void loadRange(app, "week", D.day);
