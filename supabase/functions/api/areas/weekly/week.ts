@@ -218,7 +218,7 @@ export default [
 
   /** 입력 현황: { term_id, mine? } → 부록 A3 모양. 칸 = 주차 × 반·과목, done/total = 그 주 그 반 · 과목 수업마다(한 주 2회면 둘 다 — 총괄 결정 12-22) 그 수업 날 이 반 학생(휴회 빼고) 수와
    *  값을 하나라도 넣은 학생 수를 더한 것. session_id = 그 주 첫 수업, sessions = 수업 수.
-   *  열 staff_id = 그 반·과목의 마지막 수업 칸 강사. mine = 이 계정과 이어진 강사가 맡은 칸이 있는 열만. */
+   *  열 staff_id = 그 반·과목의 마지막 수업 칸 강사, 칸 staff_ids = 그 주에 맡은 강사(학기 도중 바뀌면 전 주는 앞 선생님 — 화면은 칸의 것을 보임). mine = 이 계정과 이어진 강사가 맡은 칸이 있는 열만. */
   defineAction({
     name: "weekStatus", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me }) => {
@@ -241,14 +241,15 @@ export default [
       const cols = [...colMap.values()].filter((c) => !mine || c.mine)
         .sort((a, b) => (ko[a.class_id] ?? 0) - (ko[b.class_id] ?? 0) || (so[a.subject_id] ?? 0) - (so[b.subject_id] ?? 0));
       const keep = new Set(cols.map(colKey));
-      const seen = new Map<string, { week_id: number; class_id: number; subject_id: number; session_id: number; sessions: number; done: number; total: number }>();
-      const out: { week_id: number; class_id: number; subject_id: number; session_id: number; sessions: number; done: number; total: number }[] = [];
+      type Out = { week_id: number; class_id: number; subject_id: number; session_id: number; sessions: number; done: number; total: number; staff_ids: string[] };
+      const seen = new Map<string, Out>(), out: Out[] = [];
       for (const c of cells) {
         const k = `${c.week_id}|${colKey(c)}`;
         if (!keep.has(colKey(c))) continue;
         let x = seen.get(k);
-        if (!x) { x = { week_id: c.week_id, class_id: c.class_id, subject_id: c.subject_id, session_id: c.session_id, sessions: 0, done: 0, total: 0 }; seen.set(k, x); out.push(x); }
+        if (!x) { x = { week_id: c.week_id, class_id: c.class_id, subject_id: c.subject_id, session_id: c.session_id, sessions: 0, done: 0, total: 0, staff_ids: [] }; seen.set(k, x); out.push(x); }
         x.sessions++;
+        if (c.staff_id && !x.staff_ids.includes(c.staff_id)) x.staff_ids.push(c.staff_id);
         x.done += c.filled;
         x.total += c.total;
       }

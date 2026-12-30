@@ -22,6 +22,7 @@ import { mockScoresFor } from "../mock/report.ts";
 import { naesinRowsOfStudent } from "../naesin/results.ts";
 import { evalData, termPre } from "../weekly/dashboard.ts";
 import { focusTop, focusWin } from "../weekly/focus.ts";
+import { courseWeeks, dayOf, kidsOf, rangeLabel, setsOf } from "../../lib/report_range.ts";
 import admStudents from "../admission/students.ts";
 import admEssay from "../admission/essay.ts";
 import admIq from "../admission/interview.ts";
@@ -116,12 +117,17 @@ export default [
               ev = { final: me1.final, rank: me1.rank, n: d.st.n, avg: d.st.final, math: me1.math, sci: me1.sci, mock_recent: me1.mockRecent,
                 weak: me1.weak, weak_name: me1.weak != null ? (d.subjects.find((x) => x.id === me1.weak)?.name ?? "") : "" };
             }
-            const { wins, w } = await focusWin(tx, term, undefined, pre);
+            const { w } = await focusWin(tx, term, undefined, pre);
             // 집중관리 차수(그 날짜까지)를 집중관리 화면과 같은 반으로 계산(반 = 차수 끝 날의 반)
             const d2 = await evalData(tx, term, e.course_id as number, e.class_id as number, { upto: w.upto, pre });
             focus = { k: w.k, label: w.label, in_focus: focusTop(d2.list).some((x) => x.student_id === sid) };
-            report_ks = wins.filter((x) => x.k >= 1).map((x) => ({ k: x.k, label: x.label }));
-          }
+            }
+          // 이 학생이 든 리포트(과정의 모든 학기 · 나중에 만든 것 먼저)와 그때의 반
+          const terms = await courseWeeks(tx, e.course_id as number), kidsAt = await kidsOf(tx, e.course_id as number), sets = await setsOf(tx, terms.map((x) => x.id));
+          const nameOf = new Map(sets.map((s) => [`${s.term_id}|${s.no}`, s.name]));
+          for (const r of reports) r.name = nameOf.get(`${r.term_id}|${r.k}`) ?? (Number(r.k) ? `${r.k}차` : "11월 진단");
+          report_ks = sets.flatMap((s) => { const cls = kidsAt.of(s, dayOf(s, terms.find((x) => x.id === s.term_id)!)).find((x) => x.sid === sid)?.cls ?? null;
+            return cls != null ? [{ term_id: s.term_id, class_id: cls, k: s.no, label: `${s.name} · ${s.mocks_only ? "모의고사만" : rangeLabel(terms, s)}` }] : []; });
           c.weekly = { eval: ev, focus, report_ks, reports };
         }
         courses.push(c);

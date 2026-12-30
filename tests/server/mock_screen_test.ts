@@ -1037,13 +1037,18 @@ Deno.test({ name: "과목 선생님(실전특강 학기에 이은 시험): 자�
   eq(code(await cell("bio", x.p[0], 1, 8)), [403, "not_mine"]);
   // 맞는 영역이 없는 과목(조합): 고칠 칸이 없음
   for (const it of [...x.m, ...x.p]) eq(code(await cell("com", it, 1)), [403, "not_mine"], "조합 영역이 없는 시험");
-  // 그대로: 담당이 없는 입력 계정 · 다른 학기만 맡은 선생님 · 실전특강 관리 · 모의고사 관리 · 원장
-  for (const u of ["none", "next", "chief", "boss"]) {
+  // 같은 과정의 다른 학기만 맡은 선생님도 자기 과목만(그 학년도 시험 전부 — 총괄 결정 12-29)
+  eq(ok200(await W(T.o_next, "mockGet", { id: x.id })).own, [{ name: "물 리", key: "sci" }]);
+  eq(code(await cell("next", x.p[2], 2)), [403, "not_mine"]);
+  // 그대로: 담당이 없는 입력 계정 · 실전특강 관리 · 모의고사 관리 · 원장
+  for (const u of ["none", "chief", "boss"]) {
     eq(ok200(await W(T[`o_${u}`], "mockGet", { id: x.id })).own, undefined, u);
     ok200(await cell(u, x.p[2], 2), u); ok200(await cell(u, x.p[2], "", 2), u);
   }
   ok200(await W(T.owner, "mockCell", { id: x.id, attempt_id: x.a, item_id: x.m[0], value: 9, from: 4 }));
-  // 잇지 않은 시험은 과목 선생님도 그대로(삭제까지)
+  // 평가에 넣지 않은 회도 같은 학년도면 자기 과목만 · 학년도가 다른 시험은 과목 선생님도 그대로(삭제까지)
+  eq(code(await cell("phy", y.m[0], 3, null, y)), [403, "not_mine"], "같은 학년도");
+  await sql`update assess.assessments set school_year = school_year - 20 where id = ${y.id}`;
   ok200(await cell("phy", y.m[0], 3, null, y));
   ok200(await W(T.o_phy, "mockTakerDelete", { id: y.id, attempt_id: y.a }));
 }});

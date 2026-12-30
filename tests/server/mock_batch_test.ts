@@ -174,18 +174,17 @@ Deno.test({ name: "② mocksLoad(학기 회차 한 번에) = 고치기 전 mocks
 Deno.test({ name: "③ mockTakerAdd 한 번에 넣기: 줄 차례 · 바뀐 내역 칸 값이 학생마다 넣던 때와 같음 · 이미 있는 학생 건너뜀 · 센터 밖이 섞이면 아무것도 안 넣음", ...opts, fn: async () => {
   const id = E[1]; // 가 · 나 가 이미 있음
   const want = [S.마, S.가, S.바, S.사, S.다];
-  // 예전 차례 = 이 학생 읽기(같은 질의)의 줄 차례
-  const order = (await sql`select s.id::text as id from people.students s where s.id::text = any(${want}) and s.workspace_id = 'weiz' and s.status = 'active'`).map((r) => r.id as string);
   const before = (await sql`select count(*)::int as n from assess.attempt_log where assessment_id = ${id}`)[0].n;
   // 센터 범위(센터 A 만) 입력: 센터 B 학생(사)이 섞이면 403, 응시 줄 · 바뀐 내역 0
   eq((await W("sed", "mockTakerAdd", { id, student_ids: want })).status, 403);
   eq((await sql`select count(*)::int as n from assess.attempts where assessment_id = ${id}`)[0].n, 2, "센터 밖이 섞이면 아무것도 안 넣음");
   eq((await sql`select count(*)::int as n from assess.attempt_log where assessment_id = ${id}`)[0].n, before);
   const sh = ok200(await W("owner", "mockTakerAdd", { id, student_ids: want, grades: { [S.마]: "중2" } }));
-  const fresh = order.filter((s) => s !== S.가);
+  const added = want.filter((s) => s !== S.가);
   const rows = await sql`select id::int as id, student_id::text as sid, center_id::int as center_id, grade_at, created_by, updated_by from assess.attempts
-                         where assessment_id = ${id} and student_id::text = any(${fresh}) order by id`;
-  eq(rows.map((r) => r.sid), fresh, "응시 줄 번호 차례 = 학생 읽기 차례(이미 있는 가 는 건너뜀)");
+                         where assessment_id = ${id} and student_id::text = any(${added}) order by id`;
+  const fresh = rows.map((r) => r.sid as string); // 넣은 차례 = 응시 줄 번호 차례
+  eq(fresh, added, "응시 줄 번호 차례 = 화면이 보낸 학생 차례(이미 있는 가 는 건너뜀)");
   eq(sh.takers.filter((x: J) => fresh.includes(x.student_id)).map((x: J) => x.student_id), fresh, "응답 성적표 줄 차례도 같음");
   eq(rows.map((r) => r.grade_at), fresh.map((s) => (s === S.마 ? "중2" : null)), "학년 = 화면이 보낸 학년(없으면 빈칸)");
   eq(new Set(rows.map((r) => `${r.created_by}|${r.updated_by}`)), new Set(["owner@test.kr|owner@test.kr"]));

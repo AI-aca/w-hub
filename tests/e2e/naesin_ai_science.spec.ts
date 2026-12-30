@@ -102,7 +102,7 @@ test("걷기(과학): 고르기 → 맞습니까 → 이미 있음 → PDF 올�
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto(`/#/weiz/naesin/qinput?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${S.sc}&g=1&e=${encodeURIComponent("1-중간")}`);
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   await expect(dlg.getByLabel("학교", { exact: true })).toHaveValue(String(S.sc));
   await dlg.getByLabel("시험지 그림 파일").setInputFiles({ name: "가상과학스캔.pdf", mimeType: "application/pdf", buffer: pdf2() });
@@ -155,7 +155,7 @@ test("걷기(과학): 고르기 → 맞습니까 → 이미 있음 → PDF 올�
   }).toPass({ timeout: 20_000 });
   await rv.getByRole("button", { name: "확정 저장" }).click();
   const table = page.getByRole("table", { name: "문항 입력 표" });
-  await expect(table.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 밀도 견주기", { timeout: 30_000 });
+  await expect(table.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 밀도 견주기", { timeout: 30_000 });
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue(SUMMARY, { timeout: 60_000 });
   await shot(page, "sci_06_확정뒤");
   // 처음에 잘못 고른 시험은 건드리지 않음

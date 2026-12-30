@@ -4,6 +4,7 @@ import { classOther, subjectUsage, termAreas, termUsage } from "../../lib/class_
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
+import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, numOpt, str, strIn } from "../../lib/util.ts";
 import { type Change, diffs, logChanges } from "../../lib/class_change.ts";
@@ -22,8 +23,15 @@ async function capReady(tx: Tx): Promise<boolean> {
   return has0040;
 }
 
+/** 0052 칸(class.courses.school_year)이 있는지. 0040 과 같은 까닭 · 같은 방식 */
+let has0052 = false;
+async function yearReady(tx: Tx): Promise<boolean> {
+  if (!has0052) has0052 = (await tx`select exists (select 1 from pg_attribute where attrelid = to_regclass('class.courses') and attname = 'school_year' and not attisdropped) as ok`)[0].ok === true;
+  return has0052;
+}
+
 async function meta(tx: Tx, ws: string) {
-  const courses = await tx`select id::int as id, name, sort, active from class.courses where workspace_id = ${ws} order by sort, id`;
+  const courses = await tx`select id::int as id, name, ${await yearReady(tx) ? tx`school_year::int` : tx`null::int`} as school_year, sort, active from class.courses where workspace_id = ${ws} order by sort, id`;
   const ids = courses.map((c) => c.id);
   const terms = await tx`select id::int as id, course_id::int as course_id, name, starts_on::text as starts_on, ends_on::text as ends_on, sort
                          from class.terms where course_id = any(${ids}) order by sort, id`;
@@ -98,8 +106,9 @@ export default [
       try {
         if (kind === "course") {
           if (remove) fail("과정은 삭제하지 않습니다. 숨기기를 쓰세요.");
-          if (id) await tx`update class.courses set name = ${name}, sort = ${sort}, active = ${active} where id = ${await courseOf(tx, ws, id)}`;
-          else made = (await tx`insert into class.courses (workspace_id, name, sort) values (${ws}, ${name}, ${sort}) returning id::int as id`)[0].id as number;
+          const yr = yearIn(body.school_year), has = await yearReady(tx);
+          if (id) await tx`update class.courses set name = ${name}, sort = ${sort}, active = ${active}${has && "school_year" in body ? tx`, school_year = ${yr}` : tx``} where id = ${await courseOf(tx, ws, id)}`;
+          else made = (await tx`insert into class.courses (workspace_id, name, sort${has ? tx`, school_year` : tx``}) values (${ws}, ${name}, ${sort}${has ? tx`, ${yr}` : tx``}) returning id::int as id`)[0].id as number;
         } else if (kind === "term") {
           const cid = await courseOf(tx, ws, body.course_id);
           const s = body.starts_on ? ymdDate(body.starts_on) : null, e = body.ends_on ? ymdDate(body.ends_on) : null;

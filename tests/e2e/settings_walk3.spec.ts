@@ -151,41 +151,15 @@ test("실전특강 설정 › 과정 · 학기 · 과목 · 반: 칸 · 첫 고�
   }
 });
 
-test("평가·경보 기준 › 리포트 기간: 칸 · 고치기 · 빈 이름", async ({ page }) => {
+test("평가·경보 기준 › 회차를 평가 · 리포트에서 빼기: 확인 창", async ({ page }) => {
   test.setTimeout(480_000);
   await owner(page);
   await page.goto(`/#/${S.ws}/class/${S.term}/rules`);
   await idle(page);
-  const card = page.locator("[data-card=report-periods]");
-  await expect(card).toBeVisible({ timeout: 60_000 });
-  await card.scrollIntoViewIfNeeded();
-  await shot(page, "03_리포트기간");
-  note("리포트 기간", "카드 글", (await card.innerText()).replace(/\s+/g, " ").slice(0, 200));
-  const ed = card.getByRole("button", { name: "고치기" });
-  if (await ed.isVisible().catch(() => false)) {
-    await ed.click();
-    note("리포트 기간 고치기", "칸", await controls(page, "[data-card=report-periods]"));
-    const nm = card.locator("input[type=text]:visible, input:not([type]):visible").first();
-    if (await nm.isVisible().catch(() => false)) {
-      await nm.fill(""); await clear(page);
-      const sv = card.getByRole("button", { name: /저장/ }).first();
-      if (await sv.isEnabled().catch(() => false)) { await sv.click(); note("리포트 기간 이름 비우고 저장", "(빈 값)", await seen(page) || "안내 없음"); }
-      else note("리포트 기간 이름 비우고 저장", "(빈 값)", "저장 단추 꺼짐");
-      await shot(page, "04_리포트기간_빈이름");
-      await nm.fill("가상 1기"); await clear(page);
-      await card.getByRole("button", { name: /저장/ }).first().click();
-      const q = page.getByRole("dialog", { name: "리포트 기간 바꾸기" });
-      if (await q.isVisible({ timeout: 6000 }).catch(() => false)) {
-        note("리포트 기간 이름 바꿔 저장", "가상 1기", `확인 창: ${(await q.innerText()).replace(/\s+/g, " ").slice(0, 240)}`);
-        await page.waitForTimeout(500); await shot(page, "04b_리포트기간_바꾸기_확인창");
-        await q.getByRole("button", { name: "취소" }).click();
-      } else note("리포트 기간 이름 바꿔 저장", "가상 1기", `확인 창 없음 · ${await seen(page)}`);
-    }
-  } else note("리포트 기간 고치기", "-", "고치기 단추 없음(기간 없음 또는 권한)");
-  const un = page.getByRole("button", { name: "풀기", exact: true }).first();
+  const un = page.getByLabel(/평가 · 리포트에 넣기$/).first();
   if (await un.isVisible().catch(() => false)) {
     await un.click();
-    const q = page.getByRole("dialog", { name: "학기에서 풀까요?" });
+    const q = page.getByRole("dialog", { name: "평가 · 리포트에서 뺄까요?" });
     await expect(q).toBeVisible();
     note("학기에서 풀기", "첫 회", `확인 창: ${(await q.innerText()).replace(/\s+/g, " ").slice(0, 240)}`);
     await page.waitForTimeout(500); await shot(page, "04c_학기에서풀기_확인창");

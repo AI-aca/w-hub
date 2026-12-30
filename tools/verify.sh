@@ -85,6 +85,8 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_exam_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q report_set_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_review_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_carried_test.ts)
@@ -103,7 +105,7 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q weekly_test.ts weekly_eval_test.ts class_sheet_compare_test.ts weekly_alerts_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && "${DENO[@]}" test -A -q weekly_report_test.ts weekly_admit_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q weekly_report_test.ts weekly_admit_test.ts eval_ratio_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q student_tracks_test.ts)
 bash tests/local/db_reset.sh
@@ -133,7 +135,7 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q analysis_test.ts paper_server_compare_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && "${DENO[@]}" test -A -q naesin_screen_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q naesin_screen_test.ts question_note_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q naesin_access_test.ts)
 bash tests/local/db_reset.sh
@@ -182,7 +184,7 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q live_check_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q hwpx_engine_test.ts hwpx_ref_test.ts hwpx_source_test.ts hwpx_tidy_test.ts exam_ai_look_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q diag_exam_rules_test.ts)
-(cd tests/server && "${DENO[@]}" test -A -q rich_text_test.ts diag_parse_test.ts diag_dates_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q rich_text_test.ts diag_parse_test.ts diag_dates_test.ts blank_last_test.ts)
 echo "== 3-2. 옮겨 오기 시험"
 (cd tools/migrate && "${DENO[@]}" check run.ts record_compare.ts record_files_copy.ts sci_compare.ts ysie_compare.ts ysie_prompts.ts && "${DENO[@]}" lint -q)
 bash tests/local/db_reset.sh

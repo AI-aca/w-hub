@@ -43,7 +43,9 @@ export async function seedTermMock(call: Call, x: TermMockIn): Promise<{ aid: nu
     if (r.s != null) cells.push({ attempt_id: t.id, item_id: g.items.sci[0].id, value: r.s, from: null });
   }
   if (cells.length) await c("mockPaste", { id: aid, cells });
+  // 회차 번호 = 이 학기에 넣은 차례(부르는 쪽이 1부터 센다 — 학년도 회차 번호와 다를 수 있음)
   if (x.link === false) return { aid, id: null, no: null };
-  const tm = await c("termMockSave", { term_id: x.term_id, assessment_id: aid });
+  const had = ((await c("evalRounds", { term_id: x.term_id })).rounds as J[]).filter((r) => r.assessment_id !== aid);
+  const tm = await c("termMockSave", { term_id: x.term_id, assessment_id: aid, no: Math.max(0, ...had.map((r) => r.no as number)) + 1 });
   return { aid, id: tm.id as number, no: tm.no as number };
 }

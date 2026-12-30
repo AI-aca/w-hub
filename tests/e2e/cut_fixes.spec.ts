@@ -117,7 +117,7 @@ test("기출: 문항 리포트는 내려도 표 머리가 보임 · 출제 통�
   await expect.poll(() => page.locator("main .rs-q thead th").first().evaluate((th) => Math.round(th.getBoundingClientRect().top - document.querySelector("main.main>.content")!.getBoundingClientRect().top))).toBe(0);
   await expect.poll(() => cutBy(page)).toBeLessThanOrEqual(1);
   await page.goto(`/#/${A}/naesin/qstats?${EXAM}`);
-  const names = page.locator("main .an-bars span");
+  const names = page.locator("main .rp-panel .lg em");
   await expect(names.filter({ hasText: "것 8" })).toBeVisible();
   expect(await names.evaluateAll((a) => a.filter((e) => e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
 });
@@ -223,7 +223,7 @@ test("기출: '서답형 1' 같은 긴 문항 번호가 입력 표와 문항 리
   expect(await cells.evaluateAll((a) => a.filter((e) => e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
 });
 
-test("모의고사 종합성적: 끝까지 내려도 표 머리 세 줄이 남고 본문은 굴러가지 않음 · 구간별 환산 평균은 창으로", async ({ page }) => {
+test("모의고사 종합성적: 끝까지 내려도 표 머리 세 줄과 만점 · 평균 줄이 남고 본문은 굴러가지 않음 · 구간별 환산 평균은 창으로", async ({ page }) => {
   await page.setViewportSize({ width: 1707, height: 897 });
   await open(page, `${A}/mock/${mock}/total`);
   const g = page.locator("main .gridwrap");
@@ -233,9 +233,13 @@ test("모의고사 종합성적: 끝까지 내려도 표 머리 세 줄이 남�
   await page.waitForTimeout(500);
   const s = await g.evaluate((b) => { const top = b.getBoundingClientRect().top; return { left: Math.round(b.scrollHeight - b.clientHeight - b.scrollTop), heads: [...b.querySelectorAll("thead tr")].map((r) => Math.round(r.lastElementChild!.getBoundingClientRect().top - top)) }; });
   expect(s.left, "끝 학생까지").toBeLessThanOrEqual(1);
-  expect(s.heads).toHaveLength(3);
+  expect(s.heads).toHaveLength(5);
   expect(s.heads[0]).toBeLessThanOrEqual(2);
-  expect(s.heads[2], "셋째 머리 줄까지 상자 위에 붙음").toBeLessThan(120);
+  expect(s.heads[4], "만점 · 평균 줄까지 상자 위에 붙음").toBeLessThan(180);
+  expect(s.heads.every((y, i) => !i || y - s.heads[i - 1] >= 30), `머리 줄끼리 겹치지 않음 ${s.heads}`).toBe(true);
+  // 과목 이름 칸에는 이름만, 만점 · 평균은 성적 입력 표와 같은 이름의 줄에
+  await expect(g.locator("thead tr.r2")).not.toContainText(/만점|평균/);
+  await expect(g.locator("thead .mk-rl")).toHaveText(["만점", "평균"]);
   const bar = page.locator("main .pickbar");
   await expect(bar).toHaveCount(1);
   expect(new Set(await bar.getByRole("button").evaluateAll((a) => a.map((b) => Math.round(b.getBoundingClientRect().top)))).size, "단추 셋이 한 줄").toBe(1);

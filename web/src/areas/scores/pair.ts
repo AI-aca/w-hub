@@ -86,8 +86,9 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
         <th class="grp" colspan="3">${tA} (앞)</th><th class="grp" colspan="3">${tB} (뒤)</th><th class="grp sum" colspan="2">합계</th>
         ${k.cuts.length ? html`<th class="grp" colspan=${k.cuts.length}>두 시험 평균 − 커트라인 평균</th>` : nothing}</tr>
         <tr class="r2">${[0, 1].map(() => html`<th class="num">수학 환산</th><th class="num">과학 환산</th><th class="num">환산 총점</th>`)}
-          <th class="num sum">합계 <span class="note">(만점 ${fmax(k.max)})</span></th><th class="num">변화</th>${k.cuts.map((c) => html`<th class="num">${c.name} <span class="note">(커트라인 평균 ${f1(c.tot)})</span></th>`)}</tr>
-        ${st.N ? html`<tr class="r3" data-testid="pair-avg"><th></th><th class="stk">평균 (${st.N}명)</th><th colspan="2">${byCls ? M.cls : "전체"}</th>${[(r: PairRow) => r.am, (r: PairRow) => r.as, (r: PairRow) => r.a, (r: PairRow) => r.bm, (r: PairRow) => r.bs, (r: PairRow) => r.b, (r: PairRow) => r.sum].map((f) => html`<th class="num">${f1(mean(of.map(f)))}</th>`)}
+          <th class="num sum">합계</th><th class="num">변화</th>${k.cuts.map((c) => html`<th class="num">${c.name} <span class="note">(커트라인 평균 ${f1(c.tot)})</span></th>`)}</tr>
+        <tr class="mx" data-testid="pair-max"><th class="mk-rl">만점</th><th class="stk"></th><th></th><th></th>${[ka.max.cm, ka.max.cs, ka.max.ct, kb.max.cm, kb.max.cs, kb.max.ct, k.max].map((x) => html`<th class="num">${fmax(x)}</th>`)}<th></th>${k.cuts.map(() => html`<th></th>`)}</tr>
+        ${st.N ? html`<tr class="av" data-testid="pair-avg"><th class="mk-rl">평균</th><th class="stk">${st.N}명</th><th colspan="2">${byCls ? M.cls : "전체"}</th>${[(r: PairRow) => r.am, (r: PairRow) => r.as, (r: PairRow) => r.a, (r: PairRow) => r.bm, (r: PairRow) => r.bs, (r: PairRow) => r.b, (r: PairRow) => r.sum].map((f) => html`<th class="num">${f1(mean(of.map(f)))}</th>`)}
           <th class="num">${signed((st.avgB ?? 0) - (st.avgA ?? 0))}</th>${st.cuts.map((c) => html`<th class="num">${signed((st.avgSum ?? 0) / 2 - c.tot)}</th>`)}</tr>` : nothing}</thead>
       <tbody>${rows.length ? rows.map((r) => { const t = sb.takers[r.ib]; return html`<tr class=${isPast(t) ? "past" : ""}>
         <td class="num"><b>${r.rk}</b></td><td class="nw stk">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td>

@@ -8,6 +8,7 @@ import { expect as baseExpect, test, type APIRequestContext, type Locator, type 
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { SHEET_RULES } from "./sheet_rules";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { API, SIGN, WEB } from "./urls";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
@@ -128,10 +129,14 @@ test("모의고사: 종합성적 · 순위별 정리 · 성적표 — 동점 · 
     손셈가: ["70.0", "2", "40.0%", "68.0", "1", "20.0%"], 손셈나: ["74.0", "1", "20.0%", "68.0", "1", "20.0%"], 손셈다: ["45.0", "3", "60.0%", "30.0", "4", "80.0%"],
     손셈라: ["45.0", "3", "60.0%", "54.0", "3", "60.0%"], 손셈마: ["0.0", "5", "100.0%", "0.0", "5", "100.0%"], 손셈바: ["-", "미응시", "미응시", "-", "미응시", "미응시"],
   });
-  const head = (l: string) => t.locator("thead th").filter({ hasText: new RegExp(`^${l} `) });
-  await expect(head("수학 합계")).toHaveText("수학 합계 (만점 50 · 평균 30.0)"); // (40 + 35 + 45 + 0) ÷ 4
-  await expect(head("과학 합계")).toHaveText("과학 합계 (만점 60 · 평균 28.5)"); // (30 + 39 + 45 + 0) ÷ 4
-  await expect(head("환산 점수")).toHaveText("환산 점수 (만점 100 · 평균 55.0)"); // 30 × 1.2 + 28.5 × 2/3
+  /** 머리 아래 만점 · 평균 줄에서 끝 네 묶음 가운데 그 항목의 [만점, 평균](과목 이름 줄의 차례 = 세 칸씩) */
+  const sums = async (b: typeof t, l: string) => {
+    const at = (await b.locator("thead tr.r2 th").allInnerTexts()).map((x) => x.trim()).indexOf(l);
+    return Promise.all(["mx", "av"].map(async (c) => (await b.locator(`thead tr.${c} th`).nth(5 + at * 3).innerText()).trim()));
+  };
+  expect(await sums(t, "수학 합계")).toEqual(["50", "30.0"]); // (40 + 35 + 45 + 0) ÷ 4
+  expect(await sums(t, "과학 합계")).toEqual(["60", "28.5"]); // (30 + 39 + 45 + 0) ÷ 4
+  expect(await sums(t, "환산 점수")).toEqual(["100", "55.0"]); // 30 × 1.2 + 28.5 × 2/3
   await ranks([["1", "손셈가", "68.0"], ["1", "손셈나", "68.0"], ["3", "손셈라", "54.0"], ["4", "손셈다", "30.0"], ["5", "손셈마", "0.0"]]);
   const paper = async (n: string) => {
     await page.goto(`/#/weiz/mock/${S.mock}/report`);
@@ -153,7 +158,7 @@ test("모의고사: 종합성적 · 순위별 정리 · 성적표 — 동점 · 
     손셈가: ["70.0", "2", "40.0%", "50.0", "1", "20.0%"], 손셈나: ["74.0", "1", "20.0%", "48.0", "2", "40.0%"], 손셈다: ["45.0", "3", "60.0%", "15.0", "4", "80.0%"],
     손셈라: ["45.0", "3", "60.0%", "45.0", "3", "60.0%"], 손셈마: ["0.0", "5", "100.0%", "0.0", "5", "100.0%"],
   });
-  await expect(t2.locator("thead th").filter({ hasText: /^환산 점수 / })).toHaveText("환산 점수 (만점 70 · 평균 39.5)"); // 50 + 20 · 30 + 28.5 ÷ 3
+  expect(await sums(t2, "환산 점수")).toEqual(["70", "39.5"]); // 50 + 20 · 30 + 28.5 ÷ 3
   await ranks([["1", "손셈가", "50.0"], ["2", "손셈나", "48.0"], ["3", "손셈라", "45.0"], ["4", "손셈다", "15.0"], ["5", "손셈마", "0.0"]]);
   const p2 = await paper("손셈나");
   expect(p2, "성적표 나: 바꾼 비율의 환산 48.0").toContain("48.0");
@@ -194,7 +199,7 @@ test("내신: 성적 통계 · 학교별 추이 · 우수자 명단 — 평균 .
   for (const [c, n] of [["89.9", "2"], ["70", "3"], ["0", "4"]]) { await cut.fill(c); await cut.press("Tab"); await expect(foot, `기준 ${c}`).toHaveText(n); }
 });
 
-test("실전특강: 평가 표 · 학생 상세 · 학생 리포트 — 태도 = 100 − 지적 2회 × 3, 빈 칸 100, 동점 석차, 0점, 기록 없음", async ({ page }) => {
+test("실전특강: 평가 표 · 학생 상세 · 학생 리포트 — 태도 = 100 − 지적 2회 × 3, 빈 칸 100, 동점 석차, 0점, 기록 없음", async ({ page, request }) => {
   test.setTimeout(150_000);
   await login(page);
   await page.setViewportSize({ width: 1707, height: 960 });
@@ -221,7 +226,8 @@ test("실전특강: 평가 표 · 학생 상세 · 학생 리포트 — 태도 =
   await expect(d).toHaveCount(0);
 
   // 학생 리포트 첫 쪽: 환산 · 수학 · 과학 · 최종(값, 반 평균). 환산 반 평균 (150 + 150 + 150 + 0) ÷ 4 = 112.5
-  await page.goto(`/#/weiz/class/${S.term}/report`);
+  const no = await seedReport((a, b) => call(request, a, b), S.term);
+  await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}/${no}`);
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
   await list.locator("tbody tr").filter({ hasText: "손셈다" }).locator(".pv-open").click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });

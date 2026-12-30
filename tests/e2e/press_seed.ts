@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import type { APIRequestContext } from "@playwright/test";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { API, SIGN, WEB } from "./urls";
 
 type J = Record<string, any>; // deno-lint-ignore no-explicit-any
@@ -55,5 +56,6 @@ export async function seedPress(rq: APIRequestContext, names: { course: string; 
     await seedTermMock((a, b) => call(a, b), { term_id: S.term, school_year: 2026, round: k + 1, date: d, mathMax: 40, sciMax: 30,
       rows: S.stu.map((sid: string, i: number) => ({ student_id: sid, m: 10 + 10 * i, s: 10 + k * 5 })), title: `${names.mock} ${k + 1}회` });
   }
+  await seedReport((a, b) => call(a, b), S.term);
   return S;
 }

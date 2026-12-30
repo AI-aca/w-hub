@@ -341,7 +341,8 @@ test("종합성적 › 두 시험 합산 · 비교: 1차 + 2차 합계 석차 ·
   await expect(tb.locator("tbody tr")).toHaveCount(k.N);
   await expect(tb.locator("thead")).toContainText("1차 (앞)");
   await expect(tb.locator("thead")).toContainText("2차 (뒤)");
-  await expect(tb.locator("thead")).toContainText(`만점 ${Math.round(k.max * 10) / 10}`);
+  await expect(tb.locator("thead tr.mx th").first()).toHaveText("만점");
+  await expect(tb.locator("thead tr.mx th").nth(10), "합계 칸 아래 만점").toHaveText(String(Math.round(k.max * 10) / 10));
   expect(k.cuts.map((c) => c.name), "두 시험에 다 값이 있는 컷 둘").toEqual(["서울, 경기, KSA", "인천, 대구, 대전"]);
   const sgn = (v: number) => (v > 0 ? "+" : "") + f1(v);
   for (const [n, r] of k.rows.slice(0, 5).entries()) {
