@@ -10,6 +10,7 @@ import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
+import { thisSchoolYear } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { testPort } from "../local/ports.mjs";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8092);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -39,7 +40,7 @@ const C: Record<string, number> = {};
 const SC: Record<string, number> = {};
 const S: Record<string, string> = {};
 let E = 0, E2 = 0;
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = thisSchoolYear();
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
 const rowsNow = async (id = E) => ok200(await W(T.owner, "naesinExamGet", { id })).rows as J[];
 const rowOf = async (aid: number) => (await rowsNow()).find((r) => r.id === aid)!;

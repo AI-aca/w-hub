@@ -66,7 +66,7 @@ export interface CellQueue<Q extends Held> {
  *  busy = 보관 말고도 창 닫기 경고가 필요한지(보내는 중). cleared = 보관을 비운 뒤. */
 export function cellQueue<Q extends Held>(o: {
   what: string; put: (q: Q) => Promise<unknown>; dropped: (q: Q, e?: unknown) => void; skipped?: (q: Q) => void;
-  failed?: (q: Q, e: unknown) => Promise<void> | void; quiet?: (e: unknown) => boolean; busy?: () => boolean;
+  failed?: (q: Q, e: unknown) => Promise<void> | void; quiet?: (e: unknown, q: Q) => boolean; busy?: () => boolean;
   /** 화면 안의 안내 줄이 보관한 수를 늘 보이는 화면(일일보고) — 같은 말을 알림으로 겹치지 않는다 */
   line?: boolean;
   /** 보관을 비운 뒤(남은 칸이 있었을 때) — 저장 상태 글자 지우기 등 */
@@ -130,7 +130,7 @@ export function cellQueue<Q extends Held>(o: {
         return (last = "stuck");
       }
       done(q); o.dropped(q, e);
-      if (!o.quiet?.(e)) toast(errMsg(e), "bad");
+      if (!o.quiet?.(e, q)) toast(errMsg(e), "bad");
       last = "fail";
       await o.failed?.(q, e);
       return "fail";

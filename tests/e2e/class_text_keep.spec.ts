@@ -172,6 +172,7 @@ test("(5) 학생 리포트 총평 · 실행 계획: 거절돼도 쓴 글이 남�
   await expect(why).toHaveCount(1, long);
   await goal.fill("가상 목표 새 글"); await goal.press("Tab");
   await expect(why).toHaveText(["저장 안 됨 · 가상 거절 까닭", "저장 안 됨 · 가상 거절 까닭"], long);
+  await expect(page.locator("#net").getByText("가상 거절 까닭"), "까닭은 칸 아래에 한 번만(위 띠에 또 쓰지 않음)").toHaveCount(0);
   await expect(sum).toHaveValue("가상 총평 새 글");
   await expect(goal).toHaveValue("가상 목표 새 글");
   await d.getByRole("button", { name: "닫기" }).first().click();
