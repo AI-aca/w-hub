@@ -71,7 +71,7 @@ export function notesCard(app: App, k: IqKind, title: string, answer: string): T
       ${x.s < 0 ? html`<span class="chip warn">학생이 글을 고침 · 자리 확인</span>` : x.overlap ? html`<span class="chip">다른 표시와 겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>
       ${ed ? html`<div class="iq-abtn"><button class="btn sm" @click=${() => edit(app, k, title, x.a)}>고치기</button>
-        <button class="btn sm" ?disabled=${DEL.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}</li>`)}</ol>`
+        <button class="btn sm bad" ?disabled=${DEL.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}</li>`)}</ol>`
       : html`<div class="empty">이 질문에는 아직 첨삭이 없습니다.</div>`}
   </div></div>`;
 }

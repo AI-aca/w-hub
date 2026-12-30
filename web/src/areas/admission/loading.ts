@@ -33,6 +33,6 @@ export function noStudentView(app: App): TemplateResult {
 /** 열 수 없음: 오류 글 + [다시 시도](retry 가 있을 때) + [학생 목록으로] */
 export function failView(app: App, title: string, msg: string, retry?: () => void): TemplateResult {
   return html`${head({ crumb: crumb(app), title })}<div class="content"><div class="card"><div class="empty" role="alert">${msg}
-    <div style="margin-top:12px;display:flex;gap:8px;justify-content:center">${retry ? html`<button class="btn pri" @click=${retry}>다시 시도</button>` : ""}
+    <div style="margin-top:12px;display:flex;gap:8px;justify-content:center">${retry ? html`<button class="btn" @click=${retry}>다시 시도</button>` : ""}
       <a class="btn" href=${admList(app)}>목록으로</a></div></div></div></div>`;
 }

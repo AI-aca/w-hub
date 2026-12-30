@@ -27,6 +27,8 @@ import { stuSlot, type StuPart } from "../../shell/stuslot";
 import { studentEdit } from "../../shell/studentreg";
 import { bigHref, openBig, stuBig } from "./stubig";
 import { askChip } from "./owner";
+import { sortTh } from "../../shared/ui/sort_th";
+import { sortRows, type TableState } from "../../shared/ui/table";
 
 /** 학생 한 명 화면을 연다 — state.ts 한 곳(자소서·면접 탭도 탭 줄·입시 관리 표시 때문에 같이 씀). 여기서 다시 내보냄 */
 export { openStudent };
@@ -63,7 +65,7 @@ export function studentMain(app: App, id: string): TemplateResult {
 export function recordPart(app: App, id: string): StuPart {
   openStudent(app, id);
   if (D.err) return { body: html`<div class="card"><div class="empty" role="alert">학생을 열 수 없습니다 — ${D.err}
-    <div style="margin-top:12px"><button class="btn pri" @click=${() => { D.err = ""; void loadStudent(app, id); app.redraw(); }}>다시 시도</button></div></div></div>` };
+    <div style="margin-top:12px"><button class="btn" @click=${() => { D.err = ""; void loadStudent(app, id); app.redraw(); }}>다시 시도</button></div></div></div>` };
   const d = D.data;
   if (!d || d.student.id !== id) return { body: html`<div class="loading" role="status" aria-live="polite">생기부 불러오는 중…</div>` };
   if (app.ws === "yonsei") return foPart(app, id);
@@ -145,20 +147,24 @@ function reportLink(app: App, sid: string, a: { id: number; engine: string }): T
   return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "r", sid, a.id, "parent")} @click=${openBig}>결과표 보기</a>`;
 }
 
+const HS: TableState = { sort: "", desc: false };
+/** 앞 진단과 점수 차(소수 첫째 자리) — 견줄 앞 진단이 없으면 null. 정렬을 바꿔도 늘 바로 앞 날짜의 진단과 견준다 */
+const diffOf = (list: DiagRow[]) => new Map(list.map((a, i) => { const p = list[i + 1]; return [a.id, p && a.total != null && p.total != null ? Math.round((a.total - p.total) * 10) / 10 : null]; }));
 function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
-  const admin = can(app, "admission", "admin");
+  const admin = can(app, "admission", "admin"), diff = diffOf(list), th = sortTh(HS, app.redraw);
+  const rows = sortRows(list, [{ key: "at", label: "", value: (a) => a.created_at }, { key: "st", label: "", value: (a) => ["A", "B", "C", "ALL"].indexOf(a.stage) }, { key: "p", label: "", value: (a) => a.total ?? null },
+    { key: "dv", label: "", value: (a) => diff.get(a.id) ?? null }, { key: "g", label: "", value: (a) => (a.gate ? { blank: -1, fail: 0, warn: 1, pass: 2 }[a.gate] : null) }, { key: "by", label: "", value: (a) => a.by_name || null }], HS);
   return html`<div class="card" style="margin-bottom:12px" aria-label="진단 기록"><div class="ch"><h3>진단 기록</h3></div>
-    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr><th>진단일</th><th>반영 학기</th><th>점수</th><th>확인</th><th>앞 진단과 점수 차</th><th>내신으로 지원</th><th>조언</th><th>진단한 사람</th><th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
-    ${list.length ? list.map((a, i) => {
-      const prev = list[i + 1];
-      const dv = prev && a.total != null && prev.total != null ? Math.round((a.total - prev.total) * 10) / 10 : null;
+    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr>${th("at", "진단일")}${th("st", "반영 학기")}${th("p", "점수")}<th>확인</th>${th("dv", "앞 진단과 점수 차")}${th("g", "내신으로 지원")}<th>조언</th>${th("by", "진단한 사람")}<th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
+    ${rows.length ? rows.map((a) => {
+      const dv = diff.get(a.id) ?? null;
       // 진단일 = 아래 결과 요약 열기(글 링크 — 예전의 '줄 누르기'를 드러냄). 고른 줄은 칠해 둔다
       return html`<tr class=${a.id === D.diag ? "on" : ""}>
         <td><button class="lnk" data-act="diag-summary" aria-pressed=${a.id === D.diag ? "true" : "false"} aria-label=${`${ymdhm(a.created_at)} 진단 요약 보기`} @click=${() => loadDiag(app, a.id)}>${dtcell(a.created_at)}</button></td>
         <td><span class="chip">${TERM_UP[a.stage]}</span>${a.no_terms?.length ? html` <span class="chip warn" title=${noTermText(a.no_terms)}>${a.no_terms.join(" · ")} 성적 없음</span>` : a.missing_terms ? html` <span class="chip warn" title="성적이 빠진 학기를 만점으로 본 점수입니다">성적 없는 학기 있음(만점으로 침)</span>` : nothing}${a.engine === "sci" ? html` <span class="chip" title="옮겨 온 채점 결과">옮겨 옴</span>` : nothing}</td>
         <td><b>${a.total ?? ""}점</b></td>
         <td>${a.owner_ask ? askChip() : html`<span class="note">-</span>`}</td>
-        <td>${dv === null ? html`<span class="note">-</span>` : html`<b style=${dv >= 0 ? "color:var(--ok)" : "color:var(--bad)"}>${dv >= 0 ? "+" : ""}${dv}점</b>`}</td>
+        <td>${dv === null ? html`<span class="note">-</span>` : dv === 0 ? html`<span class="note">변화 없음</span>` : html`<b style=${dv > 0 ? "color:var(--ok)" : "color:var(--bad)"}>${dv > 0 ? "+" : ""}${dv}점</b>`}</td>
         <td>${a.gate ? html`<span class=${GATE_CLS[a.gate]}>${GATE_KO[a.gate]}</span>` : html`<span class="note">-</span>`}</td>
         <td>${a.has_advice ? "있음" : html`<span class="note">없음</span>`}</td><td>${a.by_name || html`<span class="note">이름 없음</span>`}</td>
         <td>${reportLink(app, sid, a)}</td>

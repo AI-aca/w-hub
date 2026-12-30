@@ -116,7 +116,7 @@ function centerCard(app: App, ws: string, wsLabel: string, c: { id: number; name
           : html`<span class="brand-txt-doc"><i class="brand-txt">W</i><b>W-HUB</b></span>`}</div>
         <div class="brand-act">${filePick({ label: b ? "올리는 중…" : "올리기", name: `${wsLabel} ${c.name} 출력물 로고 파일`, accept: "image/png,image/webp", disabled: b,
           onFiles: (fs) => upload(app, ws, "doc", fs, who) })}
-          <button class="btn" ?disabled=${!own || b} @click=${() => void clear(app, ws, wsLabel, "doc", who)}>삭제</button></div>
+          <button class="btn bad" ?disabled=${!own || b} @click=${() => void clear(app, ws, wsLabel, "doc", who)}>삭제</button></div>
       </div>`;
 }
 
@@ -134,7 +134,7 @@ export function settingsMain(app: App): TemplateResult {
             <p class="note">${info.where} · 긴 변 ${info.edge}px 로 줄임</p>
             <div class="brand-act">${filePick({ label: b ? "올리는 중…" : "올리기", name: `${w.name} ${info.label} 로고 파일`, accept: "image/png,image/webp", disabled: b,
               onFiles: (fs) => upload(app, w.id, slot, fs) })}
-              <button class="btn" ?disabled=${!on || b} @click=${() => void clear(app, w.id, w.name, slot)}>삭제</button></div>
+              <button class="btn bad" ?disabled=${!on || b} @click=${() => void clear(app, w.id, w.name, slot)}>삭제</button></div>
           </div>`;
         })}</div>${centerLogos(app, w.id, w.name)}</div>`)}
       ${wss.length ? nothing : html`<div class="empty">작업공간이 없습니다.</div>`}</div></div>

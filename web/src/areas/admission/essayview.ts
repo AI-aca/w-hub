@@ -51,7 +51,7 @@ export function essayDialog(app: App, sid: string, tid: number, editHref: string
   openLoad(app, tid, "big");
   const d = E.data;
   if (E.err && E.tid === tid) return { title: "자소서를 열 수 없습니다", body: html`<div class="card"><div class="empty" role="alert">${E.err}
-    <div style="margin-top:12px"><button class="btn pri" @click=${() => retry(app, tid)}>다시 시도</button></div></div></div>` };
+    <div style="margin-top:12px"><button class="btn" @click=${() => retry(app, tid)}>다시 시도</button></div></div></div>` };
   // 누른 직후 누구의 것인지 보인다(목록 줄의 이름 — #155 와 같은 규칙)
   if (!d || d.track_id !== tid) return { title: who ? `${who} 자소서` : "자소서 보기", body: html`<div class="loading" role="status" aria-live="polite">${who ? `${who} · ` : ""}자소서 불러오는 중…</div>` };
   if (d.student.id !== sid) return { title: "자소서를 열 수 없습니다", body: html`<div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 목록에서 다시 열어 주세요.</div></div>` };

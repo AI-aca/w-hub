@@ -219,7 +219,7 @@ function scoringCard(app: App): TemplateResult {
     </div>
     ${S.sMsg === MORE ? moreNote(true) : S.sMsg ? S.sOk ? html`<div class="note" role="status" style="margin-top:8px;color:var(--ok)">${S.sMsg}</div>`
       : html`<div class="callout al-in" role="alert" style="margin-top:8px">${S.sMsg}</div>` : nothing}
-    ${wide ? html`<div style="margin-top:10px"><button class="btn" ?disabled=${S.sBusy} @click=${() => saveScoring(app)}>저장</button></div>` : wideNote("목표 점수와 구간 기준")}
+    ${wide ? html`<div style="margin-top:10px"><button class="btn pri" ?disabled=${S.sBusy} @click=${() => saveScoring(app)}>저장</button></div>` : wideNote("목표 점수와 구간 기준")}
   </div></div>`;
 }
 /** 구간 한 줄 삭제 — 묻고 뺀다(뺀 줄은 [저장]을 눌러야 서버에 반영) */

@@ -105,7 +105,7 @@ function annotPane(app: App, it: Item, canEdit: boolean): TemplateResult {
         : html`<span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>`}
       ${x.s < 0 ? html`<span class="chip warn">학생이 글을 고침 · 자리 확인</span>` : x.overlap ? html`<span class="chip">다른 표시와 겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>
-      ${canEdit ? html`<div><button class="btn sm" @click=${() => edit(app, it, x.a)}>고치기</button> <button class="btn sm" ?disabled=${ONE.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}
+      ${canEdit ? html`<div><button class="btn sm" @click=${() => edit(app, it, x.a)}>고치기</button> <button class="btn sm bad" ?disabled=${ONE.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}
     </li>`)}</ol>` : html`<div class="empty">이 문항에는 아직 첨삭이 없습니다.</div>`}`;
 }
 

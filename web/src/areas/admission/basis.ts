@@ -71,7 +71,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
   const s = D.data?.student.id === sid ? D.data.student : null;
   // 실패·시간 넘김: 오류 글 + [다시 시도](열쇠를 비우면 다시 그릴 때 다시 부름)
   if (B.err) return box(html`<div class="card"><div class="empty" role="alert">${B.err}
-    <div style="margin-top:12px"><button class="btn pri" @click=${() => { B.key = ""; B.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>`);
+    <div style="margin-top:12px"><button class="btn" @click=${() => { B.key = ""; B.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>`);
   const d = B.data;
   if (!d || B.key !== `${sid}|${id}`) return html`<div class="loading" role="status" aria-live="polite">${s ? `${label(s)} · ` : ""}점수 근거 불러오는 중…</div>`;
   if (!d.basis) return box(html`<div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 점수 근거가 나옵니다.</div></div>`);

@@ -356,7 +356,7 @@ const setChip = (app: App) => (k: string) => { L.chip = k; markQ("admission", qO
 /** only = 왼쪽에서 연 목록의 이름(제목) */
 function listMain(app: App, only = ""): TemplateResult {
   if (L.err) return html`${head({ title: only || "생기부 진단" })}<div class="content"><div class="card"><div class="empty" role="alert">${L.err}
-    <div style="margin-top:12px"><button class="btn pri" @click=${() => { L.err = ""; void loadList(app); app.redraw(); }}>다시 시도</button></div></div></div></div>`;
+    <div style="margin-top:12px"><button class="btn" @click=${() => { L.err = ""; void loadList(app); app.redraw(); }}>다시 시도</button></div></div></div></div>`;
   if (!L.data) return html`<div class="loading" role="status" aria-live="polite">불러오는 중…</div>`;
   const all = base(), list = filtered(), target = L.data.target;
   const sci = L.view === "sci", es = L.view === "essay", iq = L.view === "iq";

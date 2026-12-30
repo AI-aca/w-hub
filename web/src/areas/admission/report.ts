@@ -68,7 +68,7 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
   const did = Number(did0), mode: Mode = mode0 === "teacher" ? "teacher" : "parent";
   ensure(app, did, mode);
   if (R.err) return { title: "진단 결과표를 열 수 없습니다", body: html`<div class="card"><div class="empty" role="alert">${R.err}
-    <div style="margin-top:12px"><button class="btn pri" @click=${() => { R.key = ""; R.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>` };
+    <div style="margin-top:12px"><button class="btn" @click=${() => { R.key = ""; R.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>` };
   const d = R.data;
   if (!d) return { title: "진단 결과표", body: html`<div class="loading" role="status" aria-live="polite">진단 결과표 불러오는 중…</div>` };
   const s = d.student, a = d.diagnosis, par = mode === "parent", name = label(s), fname = fileName(s, a.stage, mode);

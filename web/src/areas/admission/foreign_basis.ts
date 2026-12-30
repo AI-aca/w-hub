@@ -31,6 +31,8 @@ import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
 import { noPic } from "./nopic";
 import { askChip, askNote } from "./owner";
+import { sortTh } from "../../shared/ui/sort_th";
+import { sortRows, type TableState } from "../../shared/ui/table";
 import { josa } from "../../shared/core/josa";
 
 interface Card { key: string; range: string; title: string; quote: string[]; max?: number; desc?: string; score?: number }
@@ -114,10 +116,10 @@ export function foPart(app: App, id: string): StuPart {
     actions: hideBtn(app, id), // 보조 단추: 생기부 목록에서만 숨기기 ↔ 다시 보이기(B 도 생기부 목록·홈이 숨긴 줄을 뺌 — PR #195 검수 10)
     primary: admin ? html`<button class="btn pri" ?disabled=${B.busy || !B.form} @click=${() => save(app, id)}>${B.busy ? "저장 중…" : "점수 저장"}</button>` : undefined,
     body: html`
-    ${B.err ? html`<div class="card"><div class="empty" role="alert">${B.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { B.err = ""; void load(app, id, B.pick); app.redraw(); }}>다시 시도</button></div></div></div>`
+    ${B.err ? html`<div class="card"><div class="empty" role="alert">${B.err}<div style="margin-top:12px"><button class="btn" @click=${() => { B.err = ""; void load(app, id, B.pick); app.redraw(); }}>다시 시도</button></div></div></div>`
       : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 진단 불러오는 중…</div>` : html`
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
-        <h2 style="margin:0;font-size:var(--fs-l)">${cur ? html`생기부 점수 <b>${foPt(cur.total)}</b>${B.data.list.find((x) => x.id === cur.id)?.alert ? html` ${ALERT}` : nothing}` : "아직 점수 기록이 없습니다"}
+        <h2 style="margin:0;font-size:var(--fs-l)">${cur ? html`생기부 점수 <b>${foPt(cur.total)}</b>${B.data.list.find((x) => x.id === cur.id)?.alert ? html` ${ALERT} <span class="note" style="font-weight:400">${ALERT_WHY}</span>` : nothing}` : "아직 점수 기록이 없습니다"}
           <span class="note" style="font-weight:400"> · 160점 만점 · 3학년 1학기까지${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록 · ${TIE} <span class="nw" title=${tieTitle(cur.tb_string)}>${foTie(cur.tb_string)}</span>` : nothing}</span></h2></div></div>
       ${cur?.owner_ask ? askNote() : nothing}
       ${cur?.missing_terms ? missingNote() : nothing}
@@ -144,7 +146,8 @@ function cardsView(cards: Card[], admin: boolean): TemplateResult {
 }
 
 /** 점수 글자 끝 경광등(원본 🚨) 대신 — 생기부 목록 '주의' 칩과 같은 말·같은 풀이 */
-const ALERT = html`<span class="chip bad" title="영어 B 이하 또는 국어·사회 B 이하">주의</span>`;
+const ALERT_WHY = "영어 B 이하 또는 국어·사회 B 이하";
+const ALERT = html`<span class="chip bad" title=${ALERT_WHY}>주의</span>`;
 /** 카드 제목: 그림 글자를 떼고, '[컷오프 위험]' 은 칩으로 */
 function cardTitle(t: string): TemplateResult {
   const p = noPic(t), risk = p.includes("[컷오프 위험]");
@@ -171,11 +174,12 @@ function reportCard(text: string): TemplateResult {
     <div class="cb"><div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:var(--fs-m)">${text}</div></div></div>`;
 }
 
+const HS: TableState = { sort: "", desc: false };
 function histCard(app: App, id: string): TemplateResult {
-  const list = B.data!.list, on = B.data!.basis?.id;
+  const th = sortTh(HS, app.redraw), list = sortRows(B.data!.list, [{ key: "at", label: "", value: (h) => h.created_at }, { key: "p", label: "", value: (h) => h.total }, { key: "by", label: "", value: (h) => h.by_name || null }], HS), on = B.data!.basis?.id;
   if (!list.length) return html`${nothing}`;
   return html`<div class="card" style="margin-bottom:12px" aria-label="점수 기록"><div class="ch"><h3>점수 기록</h3></div>
-    <div class="tbox rec-t"><table class="t"><thead><tr><th>일시</th><th>점수</th><th>${TIE}</th><th>확인</th><th>넣은 사람</th></tr></thead><tbody>
+    <div class="tbox rec-t"><table class="t"><thead><tr>${th("at", "일시")}${th("p", "점수")}<th>${TIE}</th><th>확인</th>${th("by", "넣은 사람")}</tr></thead><tbody>
       ${list.map((h) => html`<tr class=${h.id === on ? "on" : ""}>
         <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${foPt(h.total)}</span></b></td><td><span title=${tieTitle(h.tb_string)} style="white-space:nowrap">${foTie(h.tb_string)}</span></td>
         <td>${h.owner_ask ? askChip() : nothing}${h.owner_ask && h.alert ? " " : nothing}${h.alert ? ALERT : nothing}${h.owner_ask || h.alert ? nothing : html`<span class="note">-</span>`}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 진단</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}

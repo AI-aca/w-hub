@@ -19,6 +19,8 @@ import { head } from "../../shell/layout";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 import { type ExRow, openExEdit } from "./exedit"; import { purgeCase } from "./purge";
 import { admWide, wideNote } from "./wide";
+import { sortTh } from "../../shared/ui/sort_th";
+import { sortRows, type TableState } from "../../shared/ui/table";
 import { type AiBlock, aiWhy, blockOf } from "./ailock";
 import { CAT_KO, CAT_NAME, CAT_TEXT, exDisplayName, kindOf, OUT_KO, OUTCOMES } from "./exwords";
 export interface ExFile {
@@ -233,8 +235,10 @@ async function del(x: ExRow): Promise<void> {
   try { await ROW.run(() => flow.redraw(), async () => { await api("admExDelete", { ws: W, id: x.id }); toast("삭제했습니다.", "ok"); await Promise.all([loadSaved(), loadFiles()]); }); } catch (e) { toast(errMsg(e), "bad"); }
 }
 // ── ③ 보관된 원본 PDF ─────────────────────────────────────────────
+const FS: TableState = { sort: "", desc: false };
 function filesCard(wide: boolean): TemplateResult {
-  const list = X.showHidden ? X.hidden : X.files, n = X.files.length, size = X.files.reduce((a, f) => a + (f.file_size || 0), 0);
+  const th = sortTh(FS, () => flow.redraw()), list = sortRows(X.showHidden ? X.hidden : X.files, [{ key: "n", label: "", value: (f) => nameOf(f) }, { key: "o", label: "", value: (f) => OUT_KO[f.outcome] ?? null },
+    { key: "z", label: "", value: (f) => f.file_size || 0 }, { key: "at", label: "", value: (f) => f.created_at }, { key: "c", label: "", value: (f) => f.cases }], FS), n = X.files.length, size = X.files.reduce((a, f) => a + (f.file_size || 0), 0);
   // 단추마다 제 칸(요구 63 · 30). 다시 뽑기(PDF 읽기를 마친 파일)와 다시 바꾸기(실패한 파일)는 한 파일에 같이 뜨지 않아 한 칸을 같이 쓴다
   const act = wide && !X.showHidden, NO = html`<span class="note">-</span>`;
   return html`<div class="card" aria-label="보관된 원본 PDF"><div class="cb">
@@ -242,7 +246,7 @@ function filesCard(wide: boolean): TemplateResult {
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="note">보관 중 ${X.loaded ? `${n}개${n ? " · 합계 " + mb(size) : ""}` : "…"}</span>
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${X.showHidden} @change=${(e: Event) => { X.showHidden = (e.target as HTMLInputElement).checked; void loadFiles().catch((er) => { X.loadErr = errMsg(er); flow.redraw(); }); }}> 숨긴 파일 보기</label></div>
     ${A && wide && X.files.some(parseBad) ? aiWhy(A, parseOff(), OFF_TEXT) : nothing}
-    <div class="tbox"><table class="t many mat-t ex-files" style="font-size:var(--fs-m)"><thead><tr><th>파일명</th><th>구분</th><th>크기</th><th>올린 날</th><th>문장</th><th>생기부<br>보기</th>
+    <div class="tbox"><table class="t many mat-t ex-files" style="font-size:var(--fs-m)"><thead><tr>${th("n", "파일명")}${th("o", "구분")}${th("z", "크기")}${th("at", "올린 날")}${th("c", "문장")}<th>생기부<br>보기</th>
         ${act ? html`<th>다시 모으기 ·<br>다시 읽기</th><th>이름·학교<br>고치기</th>` : nothing}${wide ? html`<th>${X.showHidden ? "다시 보이기" : "숨기기"}</th><th>완전히 삭제</th>` : nothing}</tr></thead>
       <tbody>${list.length ? list.map((f) => html`<tr>
         <td class="l" data-wrap style="font-size:var(--fs-s);min-width:150px;overflow-wrap:anywhere">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
