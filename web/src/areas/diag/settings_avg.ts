@@ -13,6 +13,7 @@ import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import { type App, can } from "../../shell/app";
 import { josa } from "../../shared/core/josa";
+import { normGrade } from "../../shared/core/diag_calc";
 
 /** 학급을 더하는 곳 — '학급 목록' 탭은 문제은행 관리 권한에만 있다(view.ts tabsOk.classes). 탭이 없는 분에게는 누가 하는지 */
 const addClass = (app: App): string => can(app, "bank", "admin") ? "학급은 ‘학급 목록’ 탭에서 추가합니다." : "학급은 문제은행 관리 권한 선생님이 추가합니다.";
@@ -23,8 +24,17 @@ type Vals = Record<K, string>;
 interface Avg { grade: string; class_name: string; listening: number; reading: number; writing: number; vocab: number; grammar: number; total: number | null; ver: number }
 interface Resp {
   avgs: Avg[]; classes: { grade: string; name: string; is_below: boolean }[]; real: Record<string, Record<K, number> & { n: number }>; grades: string[]; stamps: Record<string, string>; conflict?: boolean;
+  /** 학년마다 응시한 시험지의 총점 만점(배포 전 서버는 없음) */ maxes?: Record<string, number[]>;
   /** 학년마다 성적표에 학급 추천 · 학급 평균 비교가 나오는 응시 수(배포 전 서버는 없음) */ graded?: Record<string, number>;
 }
+/** 이 학년 시험지의 만점 한 줄: 하나면 그 점수 기준으로 넣는다고, 여럿이면 학급 추천이 틀릴 수 있다고(총점을 설정 Total 과 그대로 견주므로). 응시가 없으면 없음 */
+const maxLine = (d: Resp, grade: string) => {
+  const ms = d.maxes?.[normGrade(grade)] ?? [];
+  if (!ms.length) return nothing;
+  return html`<p class=${ms.length > 1 ? "callout al-in" : "note"} style="margin:0;padding:10px 14px" data-testid="diag-avg-max">${ms.length === 1
+    ? `이 학년 시험지의 만점(지금 ${ms[0]}점) 기준으로 넣습니다.`
+    : `이 학년은 시험지마다 만점이 다릅니다(${ms.map((m) => `${m}점`).join(" · ")}). 학급 추천과 학급 평균 비교가 맞지 않을 수 있습니다.`}</p>`;
+};
 /** 틀린 평균 글(0 이상 수가 아님). 빈 칸은 맞음 */
 const badAvg = (v: string) => { const t = v.trim(); return t !== "" && !(/^\d+(\.\d+)?$/.test(t) && Number(t) <= 99999); };
 const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Map<string, Vals> | null, sort: "" as K | "class" | "", desc: true, order: [] as string[],
@@ -132,7 +142,7 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
       <button class="btn" ?disabled=${!rows.length} @click=${fillReal}>실제 평균 넣기</button>
       ${avgDirty() ? html`<span class="chip warn">저장 안 됨</span><button class="btn sm" @click=${() => { C.edit = null; C.note.clear(); app.redraw(); }}>고친 것 버리기</button>` : nothing}</div></div>
     ${C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급 평균</h3><span class="note">Total 을 비우면 학급 추천에서 ‘설정 없음’으로 봅니다.</span></div>
-      <div class="cb flush"><div class="tbox"><table class="t wide" data-testid="diag-avg"><thead><tr>${th("class", "학급")}${COLS.map(([k, l]) => th(k, l))}</tr></thead>
+      <div class="cb flush">${maxLine(d, C.grade)}<div class="tbox"><table class="t wide" data-testid="diag-avg"><thead><tr>${th("class", "학급")}${COLS.map(([k, l]) => th(k, l))}</tr></thead>
       <tbody>${rows.length ? sorted(rows).map((r) => html`<tr><td class="l"><b>${r.cls}</b>${r.below ? html` <span class="chip">미달반</span>` : nothing}${r.listed ? nothing : html` <span class="chip warn">목록에 없음</span>`}</td>
         ${COLS.map(([k, l]) => html`<td>${real(r.cls, k)}<input class="diag-score" inputmode="decimal" aria-label=${`${r.cls} ${l}`} aria-invalid=${badAvg(r.v[k]) ? "true" : nothing} .value=${live(r.v[k])} @input=${(e: Event) => put(r.cls, k, (e.target as HTMLInputElement).value, r.v)}>${k === "total" ? tnote(r.cls, r.v) : nothing}</td>`)}</tr>`)
         : html`<tr><td colspan="7" class="empty">이 학년에 학급이 없습니다. ${addClass(app)}</td></tr>`}</tbody></table></div></div></div>` : nothing}
