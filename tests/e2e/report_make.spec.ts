@@ -168,3 +168,29 @@ test("총평을 쓰는 사이 그 리포트가 삭제되면: 저장하지 않고
   await shot(page, "6_지워진_리포트에_쓴_글");
   expect(((await call(request, "reportExtra", { term_id: s.term_id, k: s.no })).plans as J[]).length).toBe(0);
 });
+
+test("합칠 때 한 학생의 글이 두 리포트에 따로 있으면 몇 명인지 묻는 창에 적고, 합치면 지금 명단에 있던 리포트의 글이 보임", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  const wk = ((await call(request, "reportSets", { term_id: S.t1 })).terms as J[]).find((x) => x.id === S.t1)!.weeks as J[];
+  const base = { term_id: S.t1, name: "글 둘 리포트", mocks_only: false, from: { term_id: S.t1, on: wk[0].from }, to: { term_id: S.t1, on: wk[2].to }, mock_ids: [], target: "student", class_ids: [] };
+  const mk = async (who: number[], b: J = {}) => (await call(request, "reportSetSave", { ...base, student_ids: who.map((i) => S.stu[i]), ...b })).made.no as number;
+  const write = (k: number, body: string) => call(request, "reportTextSave", { term_id: S.t1, student_id: S.stu[2], k, body, from: "" });
+  const one = await mk([0, 2]); await write(one, "가상 먼저 쓴 글"); await mk([0], { no: one, ver: 1 });
+  const two = await mk([2]); await write(two, "가상 나중 쓴 글");
+  await open(page, `${S.t1}/report`);
+  await page.getByRole("button", { name: "리포트 만들기" }).click();
+  const d = dlg(page);
+  await d.getByLabel("리포트 이름").fill(base.name);
+  await d.getByLabel("끝 주").selectOption({ index: 2 }); await d.getByLabel("시작 주").selectOption({ index: 0 });
+  await d.getByRole("button", { name: "만들기", exact: true }).click();
+  const q = page.getByRole("dialog", { name: "이미 만든 리포트가 있습니다" });
+  await expect(q).toContainText("학생 1명은 고친 글이 두 리포트에 따로 있어 하나만 보입니다.", LOAD);
+  await expect(q, "반이 바뀐 학생이 없으면 반 이야기는 없음").not.toContainText("반 평균 · 석차가 달라질 수 있습니다");
+  await shot(page, "7_글이_둘일_때_묻는_창");
+  await q.getByRole("button", { name: "합치기", exact: true }).click();
+  await expect(kids(page)).toHaveCount(2, LOAD);
+  expect((await sets(request)).filter((s) => s.name === base.name).map((s) => [s.no, s.n])).toEqual([[one, 4]]);
+  await open(page, `${S.t1}/report/${S.b}/${one}`);
+  await page.getByRole("button", { name: `${KIDS[2]} 리포트 고치기`, exact: true }).click(LOAD);
+  await expect(page.getByLabel("총평", { exact: true })).toHaveValue("가상 나중 쓴 글", LOAD);
+});
