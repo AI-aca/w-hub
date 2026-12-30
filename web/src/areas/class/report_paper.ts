@@ -5,6 +5,7 @@ import type { App } from "../../shell/app";
 import { wsName } from "../../shell/app";
 import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
 import { trendFromSeries } from "./charts";
+import { lineGap } from "../../shared/core/round1";
 import { type Adm, type Car, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
 import { mdText, S } from "./state";
 import { EV } from "../../shared/core/class_words";
@@ -129,24 +130,31 @@ export function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResul
 type Gap = { round: number; date: string; t: string };
 /** 한 표에 넣는 회 수: 종이 폭에 회마다 세 칸씩 네 회까지 들어간다(다섯 회면 20px, 여섯 회면 156px 잘렸음 — 12-29 측정) */
 const PER = 4;
-/** 성적표 나누기: first = 제 쪽에 두는 표, more = 다음 쪽(들)에 이어지는 표(한 쪽에 둘까지), next = 제목 옆에 적는 '5회부터 다음 쪽' */
+/** 한 표에 넣는 과목 수: 열 과목까지는 2쪽(학기 리포트 · 모의고사만 리포트)에 다른 표와 함께 들어간다. 열한 과목부터는 나머지 과목과 합계 줄을 다음 쪽 표로 잇는다(원장님 승인 12-29 — 줄 · 칸 · 글자 크기는 그대로) */
+const SUBJ = 10;
+/** 과목 줄을 자르는 자리: [0, 열한째 과목 줄, …, 끝] */
+function rowCuts(rows: MockTable["rows"]): number[] {
+  const at = rows.flatMap((x, i) => (x.sum ? [] : [i]));
+  return [0, ...at.filter((_, n) => n > 0 && n % SUBJ === 0), rows.length];
+}
+/** 성적표 나누기: first = 제 쪽에 두는 표, more = 다음 쪽(들)에 이어지는 표(한 쪽에 둘까지), next = 제목 옆에 적는 '5회부터 다음 쪽' · '○○부터 다음 쪽'(과목) */
 export function mockPages(ms: MockTable[], rn?: (m: number) => string, gap: Gap[] = []): { first: TemplateResult; more: TemplateResult[]; next: string } {
   const at = [...ms, ...gap].map((x) => x.round).sort((a, b) => a - b), n = ms.length ? Math.ceil(at.length / PER) : 1;
-  const T = Array.from({ length: n }, (_, i) => mockTable(ms, rn, gap, i));
-  const more = Array.from({ length: Math.ceil((n - 1) / 2) }, (_, i) => html`<div class="rp-dense rp-cont"><h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>앞쪽에서 이어짐</small></h3>${T.slice(1 + i * 2, 3 + i * 2)}</div>`);
-  return { first: T[0], more, next: n > 1 ? ` · ${rn ? rn(at[PER]) : `${at[PER]}회`}부터 다음 쪽` : "" };
+  const cut = rowCuts(ms[0]?.rows ?? []), T = Array.from({ length: n }, (_, i) => cut.slice(1).map((to, j) => mockTable(ms, rn, gap, i, [cut[j], to]))).flat();
+  const more = Array.from({ length: Math.ceil((T.length - 1) / 2) }, (_, i) => html`<div class="rp-dense rp-cont"><h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>앞쪽에서 이어짐</small></h3>${T.slice(1 + i * 2, 3 + i * 2)}</div>`);
+  return { first: T[0], more, next: [cut.length > 2 ? `${ms[0].rows[cut[1]].label}부터` : "", n > 1 ? `${rn ? rn(at[PER]) : `${at[PER]}회`}부터` : ""].filter(Boolean).map((x, i, L) => ` · ${x}${i === L.length - 1 ? " 다음 쪽" : ""}`).join("") };
 }
-function mockTable(ms: MockTable[], rn: ((m: number) => string) | undefined, gap: Gap[], part: number): TemplateResult {
+function mockTable(ms: MockTable[], rn: ((m: number) => string) | undefined, gap: Gap[], part: number, [from, to]: [number, number]): TemplateResult {
   const RN = rn ?? ((m: number) => `${m}회`);
   if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 ${EV}가 없습니다.</p>`;
-  const rows = ms[0].rows;
+  const rows = ms[0].rows.slice(from, to), end = to === ms[0].rows.length; // 환산 총점 줄은 끝 표에만
   const cols: { round: number; m?: MockTable; g?: Gap }[] =
     [...ms.map((m) => ({ round: m.round, m })), ...gap.map((g) => ({ round: g.round, g }))].sort((a, b) => a.round - b.round).slice(part * PER, (part + 1) * PER);
   return html`<div class="tbox"><table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${cols.map(({ m, g }) => g ? html`<th colspan="3" class="c"><span class="nw">${RN(g.round)}</span> · <span class="nw">${mdText(g.date)}</span></th>` : html`<th colspan="3" class="c"><span class="nw">${RN(m!.round)}</span> · <span class="nw">${mdText(m!.date)}</span>${m!.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m!.miss.join("·")} — 0점으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
     <tr>${cols.map(({ g }) => g ? html`<th class="c" colspan="3">-</th>` : html`<th class="num">원점수</th><th class="num">평균</th><th class="num">상위 %</th>`)}</tr></thead>
-    <tbody>${rows.map((row, i) => html`<tr class=${row.sum ? "sumr" : ""}><td>${row.sum ? html`<b>${row.label}</b>` : row.label}</td>${cols.map(({ m, g }) => g ? (i ? nothing : html`<td class="c rp-gap" colspan="3" rowspan=${rows.length + 1}><b>${g.t}</b><div class="note">점수 없음 · 셈에서 뺌</div></td>`) : mockCell(m!.rows[i].c, row.sum))}</tr>`)}
-      <tr class="sumr cv"><td><b>환산 총점</b></td>${cols.map(({ m }) => m ? mockCell(m.conv, true, true) : nothing)}</tr></tbody></table></div>
-    ${part ? nothing : html`<p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·상위 %는 그 회차를 본 학생 모두 기준(상위 % = 석차 ÷ 본 학생 수, 작을수록 잘함) · 합계·만점은 그 학생의 반이 그 회차에 본 과목만(반마다 과목이 다르면 상위 %는 만점 대비 백분율로)${ms.some((m) => m.miss) ? html` · <b>일부 과목</b>: 그 회차에 안 본 과목(${ms.filter((m) => m.miss).map((m) => `${rn ? RN(m.round) : `${m.round}회`} ${m.miss!.join("·")}`).join(", ")})은 0점으로 셈했습니다` : nothing}</p>`}`;
+    <tbody>${rows.map((row, i) => html`<tr class=${row.sum ? "sumr" : ""}><td>${row.sum ? html`<b>${row.label}</b>` : row.label}</td>${cols.map(({ m, g }) => g ? (i ? nothing : html`<td class="c rp-gap" colspan="3" rowspan=${rows.length + (end ? 1 : 0)}><b>${g.t}</b><div class="note">점수 없음 · 셈에서 뺌</div></td>`) : mockCell(m!.rows[from + i].c, row.sum))}</tr>`)}
+      ${end ? html`<tr class="sumr cv"><td><b>환산 총점</b></td>${cols.map(({ m }) => m ? mockCell(m.conv, true, true) : nothing)}</tr>` : nothing}</tbody></table></div>
+    ${part || from ? nothing : html`<p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·상위 %는 그 회차를 본 학생 모두 기준(상위 % = 석차 ÷ 본 학생 수, 작을수록 잘함) · 합계·만점은 그 학생의 반이 그 회차에 본 과목만(반마다 과목이 다르면 상위 %는 만점 대비 백분율로)${ms.some((m) => m.miss) ? html` · <b>일부 과목</b>: 그 회차에 안 본 과목(${ms.filter((m) => m.miss).map((m) => `${rn ? RN(m.round) : `${m.round}회`} ${m.miss!.join("·")}`).join(", ")})은 0점으로 셈했습니다` : nothing}</p>`}`;
 }
 /** 제목 옆 '우리 판단': 커트라인이 없어 판단하지 않았으면 적지 않고(아래 한 줄이 말함), 커트라인은 있는데 맞는 학교가 없으면 '해당 학교 없음' — 줄표로 두지 않는다(총괄 12-29) */
 export const ourPick = (r: Rep, noCut: boolean): string => noCut ? "" : ` · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "해당 학교 없음"}`;
@@ -166,7 +174,7 @@ export function admTable(r: Rep, noCut = false): TemplateResult {
   if (!r.rec) return noSchoolLine(`이 기간의 ${EV}`);
   return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>영재학교</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
     <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part)}</td>
-      <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
+      <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${lineGap(a.m)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>`}
       <td style="white-space:nowrap">${r.hopeG[0] === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${r.hopeG[1] === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
 }
@@ -177,7 +185,7 @@ function grpTable(r: Rep, noCut: boolean): TemplateResult {
   if (noCut || !rows.length) return noCutLine(`고른 ${EV}`);
   return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>커트라인 그룹</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
     <tbody>${rows.map((a) => html`<tr><td><b>${a.name}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num">${f1(a.stu)}</td>
-      <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
+      <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${lineGap(a.m)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>`}
       <td style="white-space:nowrap">${a.hope.includes(1) ? html`<span class="chip info">1지망</span>` : nothing} ${a.hope.includes(2) ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
 }

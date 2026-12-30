@@ -7,6 +7,8 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { ask, errMsg, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
+import { guardLeave } from "../../shared/ui/dialog";
+import { saveWait } from "../../shared/ui/leave_wait";
 import { badNum } from "../../shared/ui/numguard";
 import { failHere } from "../../shared/ui/net";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
@@ -62,6 +64,15 @@ const reloadRules = (app: App, at: number): Promise<void> => { const p = loadRul
 const termName = (id: number): string => S.meta?.terms.find((t) => t.id === id)?.name ?? "";
 /** 고친 채 저장하지 않은 것이 있는가 */
 const edited = (): boolean => !!R.form && !!R.rules && JSON.stringify(R.form) !== JSON.stringify(R.rules);
+const SW = saveWait();
+const isRules = (h: string): boolean => /\/class\/[^/]+\/rules(\/|\?|$)/.test(h);
+/** 같은 과정의 다른 학기로 바꾸는 것은 고치던 값이 그대로 남아 묻지 않는다 */
+const sameCourse = (h: string): boolean => { const t = Number(/\/class\/([^/]+)\//.exec(h)?.[1]); return S.meta?.terms.find((x) => x.id === t)?.course_id === R.course; };
+guardLeave({
+  dirty: edited, leaves: (old, now) => isRules(old) && !(isRules(now) && sameCourse(now)), saving: SW.now,
+  discard: () => { if (R.rules) R.form = structuredClone(R.rules); SW.drop(); },
+  msg: "저장하지 않은 평가·경보 기준이 있습니다. 옮기면 고친 내용이 없어집니다.",
+});
 /** 이 학기에 따로 정한 기준을 지우고 과정 공통 기준을 따르게 한다 */
 async function clearTermRules(app: App): Promise<void> {
   const t = R.at, from = R.rules;
@@ -69,10 +80,13 @@ async function clearTermRules(app: App): Promise<void> {
   const n = R.used?.students ?? 0;
   if (!(await ask("과정 공통 기준으로 되돌리기", `${termName(t)}에 따로 정한 기준을 삭제하고 과정 공통 기준으로 셈합니다.${n ? ` 이 학기에 기록이 있는 학생 ${n}명의 평가 · 경보 · 리포트가 다시 계산됩니다.` : ""} 넣은 기록은 그대로입니다. 되돌릴까요?`, "되돌리기"))) return;
   R.saving = true; app.redraw();
+  const done = SW.start();
   try {
     await api("rulesTermClear", { term_id: t, from });
     clearSaveState("rules"); rulesChanged(); toast("과정 공통 기준으로 되돌렸습니다.", "ok");
-  } catch (e) { toast(errMsg(e), "bad"); } finally { R.saving = false; if (R.at === t) await reloadRules(app, t); else app.redraw(); }
+    if (R.rules) R.form = structuredClone(R.rules);
+    done(true);
+  } catch (e) { toast(errMsg(e), "bad", { away: true }); } finally { done(false); R.saving = false; if (R.at === t) await reloadRules(app, t); else app.redraw(); }
 }
 /** 기준을 쓸 곳: 과정 공통(따로 정하지 않은 학기가 씀) 또는 학기 하나 */
 function scopeCard(app: App, ad: boolean): TemplateResult {
@@ -145,17 +159,19 @@ async function saveRules(app: App): Promise<void> {
   if (why && !(await ask("평가·경보 기준 바꾸기", why, "바꾸기"))) return;
   // 409 뒤 다시 받기·묻기 동안에도 [저장]을 다시 누르지 못하게(UX 3차 점검 3)
   R.saving = true; app.redraw();
-  const more = typedMore(() => R.form);
+  const more = typedMore(() => R.form), done = SW.start(), wait = SW.now();
   try {
     const got = await saveOnce(app, "rules", () => api<{ rules: Rules; own_terms?: number[] }>("rulesSave", { course_id: c, ...scope, ...f, from }));
     rulesChanged();
-    if (R.course !== c || R.at !== at) return; // 그사이 과정이나 쓸 곳을 바꿨으면 새 화면을 건드리지 않음
+    if (R.course !== c || R.at !== at) { done(true); return; } // 그사이 과정이나 쓸 곳을 바꿨으면 새 화면을 건드리지 않음(저장은 됨)
     R.rules = got.rules; R.ownTerms = got.own_terms ?? R.ownTerms;
-    const left = more(); // 저장하는 동안 더 고친 값은 칸에 남긴다
+    const left = SW.now() === wait && more(); // 저장하는 동안 더 고친 값은 칸에 남긴다
     if (!left) R.form = structuredClone(R.rules);
     toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
+    done(true);
   } catch (e) {
-    if (!isCode(e, "conflict")) { toast(errMsg(e), "bad"); return; }
+    done(false);
+    if (!isCode(e, "conflict")) { toast(errMsg(e), "bad", { away: true }); return; }
     const now = (await api<{ rules: Rules }>("rulesGet", { course_id: c, ...scope }).catch(() => null))?.rules;
     if (!now) { toast(errMsg(e), "bad"); return; }
     if (R.course !== c || R.at !== at) return;
@@ -166,7 +182,7 @@ async function saveRules(app: App): Promise<void> {
     if (R.course !== c) return; // 창이 떠 있는 동안 과정을 바꿨으면 새 과정 화면을 건드리지 않음(L1)
     // 바뀐 기준으로 맞췄으면 내 저장이 없으므로 머리의 '저장 안 됨'도 지운다(4-A 검수 낮음 2)
     if (fresh) { R.form = structuredClone(now); clearSaveState("rules"); }
-  } finally { R.saving = false; app.redraw(); }
+  } finally { done(false); R.saving = false; app.redraw(); }
 }
 
 /** 이름표 한 줄 + 칸은 그 아래 줄(카드 폭) — 이름표가 꺾이지 않게(총괄 사진 판정 12-21 1·2). 카드 차례는 긴 카드 셋(가중치 · 셈 방식 · 경보) 한 줄, 짧은 카드 셋 한 줄 — 한 줄 안 높이가 비슷해 빈 곳이 덜 남게 */
