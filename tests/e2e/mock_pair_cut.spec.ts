@@ -134,7 +134,11 @@ test("두 시험 합산 · 비교: 두 시험의 환산 만점이 다르면 오�
   await expect(tb.locator("tbody tr td:nth-child(13)"), "앞 시험보다").toHaveText(["-", "-", "-"]);
   await expect(card("오른 학생")).toHaveText("-");
   await expect(card("내린 학생")).toHaveText("-");
-  await expect(page.locator(".content .note").last()).toContainText("두 시험의 환산 만점이 달라(1차 200점 · 2차 220점)");
+  // 합계 · 합계 석차 · 합계 평균은 점수를 그대로 더해 값이 나오고, 표 위에 두 만점을 적는다(원장님 2026-12-30)
+  await expect(tb.locator("tbody tr td:nth-child(1)"), "합계 석차").toHaveText(["1", "2", "3"]);
+  await expect(card("합계 평균")).toHaveText("233.3");
+  await expect(page.getByTestId("pair-full-diff"), "표 위 만점 글").toHaveText("두 시험의 만점이 다릅니다: 1차 200점 · 2차 220점. 합계는 두 점수를 그대로 더한 것입니다.");
+  await expect(page.locator(".content .note").last()).toContainText("두 시험의 만점이 달라 앞 시험보다 오르내린 점수와 오른 · 내린 학생은 셈하지 않습니다.");
   await prPhoto(page, 884, "pair-full");
   await prPhoto(page, 884, "pair-full-1280", 1280);
 });

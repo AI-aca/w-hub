@@ -56,7 +56,7 @@ async function load(app: App, key: string, year: number): Promise<void> {
   app.redraw();
 }
 
-/** 앞 시험보다: 두 시험의 환산 만점이 다르면 셀 수 없어 '-' */
+/** 앞 시험보다: 두 시험의 환산 만점이 다르면 셀 수 없어 '-'(합계 · 합계 석차는 점수를 그대로 더해 낸다 — 원장님 2026-12-30) */
 const change = (v: number | null) => (v == null ? "-" : upDown(v));
 const kpi = (k: string, v: string) => html`<div class="kpi"><div class="k">${k}</div><div class="v num">${v}</div></div>`;
 /** 평균(빈 값은 뺌) */
@@ -96,6 +96,7 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
     <div class="pickbar"><span class="note">${tA} · ${sa.exam.title} + ${tB} · ${sb.exam.title} — 환산 총점으로 셈</span>${by ? html`<button class="btn sm" @click=${() => { T.sort = null; app.redraw(); }}>석차순으로</button>` : nothing}</div>
     <div class="kpis">${kpi(byCls ? `${M.cls} 두 시험 응시` : "두 시험 응시", `${st.N}명`)}${kpi(`${tA} 환산 총점 평균`, f1(st.avgA))}${kpi(`${tB} 환산 총점 평균`, f1(st.avgB))}${kpi(`합계 평균(만점 ${fmax(k.max)})`, f1(st.avgSum))}${kpi("오른 학생", k.even ? `${st.up}명` : "-")}${kpi("내린 학생", k.even ? `${st.down}명` : "-")}
       ${st.cuts.map((c) => kpi(`${c.name} 커트라인 이상`, `${c.over}명`))}</div>
+    ${k.even ? nothing : html`<p class="note" data-testid="pair-full-diff" style="margin:0 0 var(--sp-2)"><b>두 시험의 만점이 다릅니다:</b> ${tA} ${fmax(ka.max.ct)}점 · ${tB} ${fmax(kb.max.ct)}점. 합계는 두 점수를 그대로 더한 것입니다.</p>`}
     ${k.cuts.length ? html`<p class="note" data-testid="pair-cuts" style="margin:0 0 var(--sp-2)">두 시험 커트라인 평균(환산 총점): ${k.cuts.map((c) => `${c.name} ${f1(c.tot)}`).join(" · ")}</p>` : nothing}
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="두 시험 합산 · 비교">
       <thead><tr>${sortTh(app, T, "rk", "합계 석차", { num: true, span: 2 })}${sortTh(app, T, "name", "이름", { cls: "stk", span: 2 })}${sortTh(app, T, "center", "센터", { span: 2 })}${sortTh(app, T, "school", "학교", { span: 2 })}${sortTh(app, T, "grade", "학년", { span: 2 })}
@@ -111,6 +112,6 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
         <td class="num">${f1(r.am)}</td><td class="num">${f1(r.as)}</td><td class="num">${f1(r.a)}</td><td class="num">${f1(r.bm)}</td><td class="num">${f1(r.bs)}</td><td class="num">${f1(r.b)}</td>
         <td class="num sum"><b>${f1(r.sum)}</b></td><td class="num">${change(r.diff)}</td>${k.cuts.map((c) => html`<td class="num">${cutGap(r.avg - c.tot)}</td>`)}</tr>`; })
         : html`<tr><td colspan=${13 + k.cuts.length} class="empty">${k.N ? `고른 센터·학년${byCls ? "·반" : ""}에 해당하는 학생이 없습니다. 제목 옆에서 [전체 센터]를, 조건 줄에서 [전체 학년]${byCls ? "·[전체 반]" : ""}을 고르세요.` : "두 시험을 모두 본 학생이 없습니다."}</td></tr>`}</tbody></table></div>
-    <p class="note" style="margin:var(--sp-2) 0 0">합계 석차는 두 시험을 모두 본 전체 센터 학생 기준입니다.${byCls ? ` 평균과 학생 수는 ${M.cls}(지금 반) 학생의 것입니다.` : ""}${k.onlyA + k.onlyB ? ` 한 시험만 본 학생 ${k.onlyA + k.onlyB}명(${tA}만 ${k.onlyA}명 · ${tB}만 ${k.onlyB}명)은 합계에서 빠집니다.` : ""}${k.even ? "" : ` 두 시험의 환산 만점이 달라(${tA} ${fmax(ka.max.ct)}점 · ${tB} ${fmax(kb.max.ct)}점) 앞 시험보다 오르내린 점수와 오른 · 내린 학생은 셈하지 않습니다.`}
+    <p class="note" style="margin:var(--sp-2) 0 0">합계 석차는 두 시험을 모두 본 전체 센터 학생 기준입니다.${byCls ? ` 평균과 학생 수는 ${M.cls}(지금 반) 학생의 것입니다.` : ""}${k.onlyA + k.onlyB ? ` 한 시험만 본 학생 ${k.onlyA + k.onlyB}명(${tA}만 ${k.onlyA}명 · ${tB}만 ${k.onlyB}명)은 합계에서 빠집니다.` : ""}${k.even ? "" : ` 두 시험의 만점이 달라 앞 시험보다 오르내린 점수와 오른 · 내린 학생은 셈하지 않습니다.`}
       ${k.cuts.length ? "커트라인은 두 시험 커트라인의 평균입니다." : "두 시험에 같은 이름의 커트라인이 없어 커트라인과 견주지 않았습니다."}${([[tA, k.onlyIn.a], [tB, k.onlyIn.b]] as [string, string[]][]).map(([t, l]) => (l.length ? ` ${t}에만 있는 커트라인(${l.join(", ")})은 뺐습니다.` : ""))}</p></div>`;
 }
