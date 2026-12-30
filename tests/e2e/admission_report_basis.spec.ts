@@ -218,3 +218,30 @@ for (const k of ["rec", "sci", "no"]) {
     await p2.close();
   });
 }
+
+// 목록은 가장 최근 결과의 종류를 보지 않고 늘 결과표 창으로 열어, 옮겨 온 채점은 서버가 거절해 오류 글만 나왔다
+for (const [ko, email] of [["관리", AD], ["열람", VW]] as const) {
+  test(`입시 목록(${ko}): 최근 결과가 옮겨 온 채점이면 [점수 근거 보기]로 열림 · 새 진단은 [결과표 보기] 그대로 · 전에 복사한 결과표 주소도 점수 근거로`, async ({ page }) => {
+    await open(page, email, "/#/weiz/record");
+    const link = (k: string) => page.locator(".content table.t tbody tr", { hasText: S[k].name }).locator("a.lnk", { hasText: /보기$/ }).first();
+    const big = (name: string) => page.getByRole("dialog", { name });
+    const good = async () => {
+      await expect(big("점수 근거").locator(".bs-card")).toHaveCount(30);
+      await expect(big("점수 근거").getByRole("tab"), "결과표가 없으므로 탭은 점수 근거 하나").toHaveText(["점수 근거"]);
+      await expect(page.getByText("옛 과학고 채점 결과는 아직")).toHaveCount(0);
+      await expect(big("점수 근거").locator(".bs-desc"), "점수 · 배점 설명은 관리 권한만").toHaveCount(email === AD ? 30 : 0);
+    };
+    await link("sci").click();
+    await good();
+    await shot(page, `목록_옮겨온채점_${ko}`);
+    await page.goto(`/#/weiz/record?v=r.${S.sci.sid}.${S.sci.did}.parent`);
+    await page.reload();
+    await good();
+    await page.goto("/#/weiz/record");
+    await expect(link("sci")).toHaveText("점수 근거 보기");
+    await expect(link("rec")).toHaveText("결과표 보기");
+    await link("rec").click();
+    await expect(big("진단 결과표").locator(".dg .dg-page").first()).toBeVisible();
+    await expect(big("진단 결과표").getByRole("tab")).toHaveText(email === AD ? ["학부모용", "선생님용", "점수 근거"] : ["학부모용", "선생님용"]);
+  });
+}
