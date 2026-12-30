@@ -367,6 +367,16 @@ test("칸 머리 정렬: 발송 기록(적는 동안 줄이 옮겨 다니지 않
   const avg = th(".rp-list", "모의 평균");
   await expect(avg).toBeVisible({ timeout: 30_000 });
   await avg.click(); await expect(avg).toContainText("▲"); expect(await names(page, ".rp-list")).toEqual([B, A]);
+  // 고른 학생 인쇄 · 반 전체 인쇄도 보이는 차례
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.locator(".rp-list thead input[type=checkbox]").check();
+  for (const b of [/^고른 학생 인쇄/, /^반 전체 인쇄/]) {
+    await page.getByRole("button", { name: b }).click();
+    const pages = page.locator("#paper-print .rp-page");
+    await expect(pages.first()).toContainText(B); await expect(pages.last()).toContainText(A);
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+    await expect(pages).toHaveCount(0);
+  }
   await page.locator(".rp-list button.pv-open").first().click();
   const v = page.locator("dialog.pv");
   await expect(v.locator(".namebox").first()).toHaveText(B);
