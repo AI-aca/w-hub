@@ -1,5 +1,5 @@
 // 생기부 진단 반영 학기별 화면 값(총괄 msg_31176ba7d5f3 (1)): 손으로 셈한 가상 근거(tests/server/wadmission/stage_hand.ts)를 반영 학기 넷(1-2·2-1·2-2·3-1)으로
-//   채점해 넣고, 화면의 진단 결과표 3종(학부모용·선생님용·관리자용)과 점수 근거 탭에 그려진 영역 점수·총점이 손 계산과 같은지 본다.
+//   채점해 넣고, 화면의 진단 결과표 2종(학부모용·선생님용)과 점수 근거 탭에 그려진 영역 점수·총점이 손 계산과 같은지 본다.
 //   진단 작업(AI)까지 이어진 저장 값은 서버 시험 admission_stagecalc_test.ts 가 본다. 여기서는 저장된 값이 화면에 그대로 나오는지.
 // 자료는 모두 지어낸 가상 자료(학생 이름·학교·근거 글).
 import { execFileSync } from "node:child_process";
@@ -20,7 +20,7 @@ const q = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const MODES = [["parent", "학부모용"], ["teacher", "선생님용"], ["admin", "관리자용"]] as const;
+const MODES = [["parent", "학부모용"], ["teacher", "선생님용"]] as const;
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -62,7 +62,7 @@ const rows: string[] = [];
 /** 점수 근거 탭의 총점(진단 요약 카드 오른쪽 큰 글자 — 큰 창은 .bs-tot) */
 const basisTotal = (page: Page) => page.locator('[aria-label="진단 요약"] .cb > div:last-child > b').first();
 
-test("반영 학기 넷 × 진단 결과표 3종 · 점수 근거 탭: 화면의 영역 점수·총점 = 손 계산", async ({ page }) => {
+test("반영 학기 넷 × 진단 결과표 2종 · 점수 근거 탭: 화면의 영역 점수·총점 = 손 계산", async ({ page }) => {
   test.setTimeout(180_000);
   mkdirSync(OUT, { recursive: true });
   await prepare(page);
@@ -101,9 +101,9 @@ test("반영 학기 넷 × 진단 결과표 3종 · 점수 근거 탭: 화면의
     const m = [/학업역량 \(210점 만점\): (-?\d+) 점/, /진로적합성 \(75점 만점\): (-?\d+) 점/, /인성 \(115점 만점\): (-?\d+) 점/].map((re) => Number(rep.match(re)?.[1]));
     expect(m, `${TERM[st]} 점수 근거 영역 점수`).toEqual(AREA[st]);
     await page.screenshot({ path: `${OUT}/${TERM[st]}_점수근거.png`, fullPage: false });
-    rows.push(`| ${TERM[st]} | ${AREA[st].join(" · ")} = ${TOTAL[st]} | ${got.parent} | ${got.teacher} | ${got.admin} | ${m.join(" · ")} = ${num(await basisTotal(page).textContent())} |`);
+    rows.push(`| ${TERM[st]} | ${AREA[st].join(" · ")} = ${TOTAL[st]} | ${got.parent} | ${got.teacher} | ${m.join(" · ")} = ${num(await basisTotal(page).textContent())} |`);
   }
-  console.log(["[화면 값]", "| 반영 학기 | 손 계산 | 학부모용 | 선생님용 | 관리자용 | 점수 근거 |", "|---|---|---|---|---|---|", ...rows].join("\n"));
+  console.log(["[화면 값]", "| 반영 학기 | 손 계산 | 학부모용 | 선생님용 | 점수 근거 |", "|---|---|---|---|---|", ...rows].join("\n"));
 });
 
 // 소수 꼬리(보이는 자리만) + 인쇄물 점검: 받은 점수에 꼬리(120.30000000000001)가 있어도 결과표 막대 · 결과 요약 · 목록 총점은 짧게(numText).

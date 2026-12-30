@@ -155,12 +155,13 @@ test("총평을 쓰는 사이 그 리포트가 삭제되면: 저장하지 않고
   const [s] = await sets(request);
   await open(page, `${s.term_id}/report/${S.a}/${s.no}`);
   await page.getByRole("button", { name: `${KIDS[0]} 리포트 고치기`, exact: true }).click(LOAD);
-  const sheet = page.getByRole("dialog", { name: new RegExp(`${KIDS[0]} 리포트 .* 고치기`) }), body = sheet.getByLabel("총평", { exact: true }), goal = sheet.getByLabel("실행 계획 1 목표", { exact: true });
+  const sheet = page.getByRole("dialog", { name: `${KIDS[0]} ${s.name} 고치기` }), body = sheet.getByLabel("총평", { exact: true }), goal = sheet.getByLabel("실행 계획 1 목표", { exact: true });
   await expect(body).toBeVisible(LOAD);
   await call(request, "reportSetDelete", { term_id: s.term_id, no: s.no, ver: s.ver, sure: true });
   for (const [box, text] of [[body, "가상으로 길게 쓴 총평"], [goal, "가상 목표"]] as const) {
     await box.fill(text); await box.press("Tab");
     await expect(page.getByText("이 리포트는 지워졌거나 바뀌었습니다.").first()).toBeVisible(LOAD);
+    await expect(box, "그 칸에 저장 안 됨 표시").toHaveAttribute("aria-invalid", "true", LOAD);
     await expect(box).toHaveValue(text);
   }
   await shot(page, "6_지워진_리포트에_쓴_글");
