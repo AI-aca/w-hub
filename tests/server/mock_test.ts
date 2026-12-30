@@ -510,4 +510,40 @@ Deno.test({ name: "응시자 넣기 학년 채우기(모의고사 걷기 12-22 �
   for (const id of [e1, e3, f1]) ok200(await W(T.adm, "mockDelete", { id, ver: (await W(T.adm, "mockGet", { id })).json.exam.ver }));
 } });
 
+Deno.test({ name: "0056 시행일 채우기: 비어 있는 2028학년도 셋만 · 적힌 날 · 다른 학년도 · 다른 작업공간은 그대로 · 다시 실행해도 같음 · impact.sql 이 새로 들어올 학기를 미리 알려 줌", ...opts, fn: async () => {
+  const file = (p: string) => Deno.readTextFile(new URL(`../../supabase/${p}`, import.meta.url));
+  const run = async (p: string) => [...(await sql.unsafe(await file(p)))] as J[];
+  const mk = async (ws: string, year: number, round: number, ref: string, date: string | null) => Number((await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, legacy_ref)
+    values (${ws}, 'mock', ${year}, ${round}, ${`가상 시행일 ${round}`}, ${date}, ${ref}) returning id`)[0].id);
+  const ids = [await mk("weiz", 2028, 71, "mock.exams:7", null), await mk("weiz", 2028, 72, "mock.exams:8", null), await mk("weiz", 2028, 73, "mock.exams:9", "2026-11-28"),
+    await mk("weiz", 2027, 76, "mock.exams:6", null), await mk("yonsei", 2028, 71, "mock.exams:7", null)];
+  const read = async () => { const m = new Map((await sql`select id::int as id, date::text as date, ver, updated_by from assess.assessments where id = any(${ids}::bigint[])`).map((r) => [r.id as number, r])); return ids.map((i) => m.get(i)!.date); };
+  // 2028학년도 과정: 앞 학기는 11-10 에, 뒤 학기는 12-31 에 끝남. 시행일이 없어 지금은 어느 학기에도 들어가지 않는다
+  const [c] = await sql`insert into class.courses (workspace_id, name, sort, school_year) values ('weiz', '가상 시행일 과정', 99, 2028) returning id`;
+  const terms: number[] = [];
+  for (const [n, a, b] of [["앞 학기", "2026-09-01", "2026-11-10"], ["뒤 학기", "2026-11-11", "2026-12-31"]]) terms.push(Number((await sql`insert into class.terms (course_id, name, starts_on, ends_on) values (${c.id}, ${n}, ${a}, ${b}) returning id`)[0].id));
+  const rounds = async () => (await sql`select term_id::int as t, assessment_id::int as a from class.term_rounds where term_id = any(${terms}::bigint[]) and assessment_id = any(${ids}::bigint[]) order by 1, 2`).map((r) => [terms.indexOf(r.t), ids.indexOf(r.a)]);
+  eq(await rounds(), [[1, 2]], "넣기 전: 날이 적힌 셋째만 뒤 학기에");
+  const tell = async () => (await run("checks/0056/impact.sql")).filter((r) => r.course === "가상 시행일 과정").map((r) => [r.term, r.round, r.in_now, r.in_after]);
+  // 종합 반영을 꺼 둔 시험은 넣기 줄이 없으면 알리지 않고(0055 뒤의 규칙), 과정에서 넣기로 해 두었으면 알린다
+  await sql`update assess.assessments set in_mock_total = false where id = ${ids[1]}`;
+  eq(await tell(), [["앞 학기", 71, false, true], ["뒤 학기", 71, false, true]], "종합 반영을 끈 시험");
+  await sql`insert into class.course_mocks (course_id, assessment_id, included) values (${c.id}, ${ids[1]}, true)`;
+  eq((await tell()).at(-1), ["뒤 학기", 72, false, true], "반영을 꺼도 넣기로 해 두었으면 들어감");
+  await sql`delete from class.course_mocks where course_id = ${c.id}`;
+  await sql`update assess.assessments set in_mock_total = true where id = ${ids[1]}`;
+  eq(await tell(), [["앞 학기", 71, false, true], ["뒤 학기", 71, false, true], ["뒤 학기", 72, false, true]], "새로 들어올 학기 · 회차");
+  const list = async (p: string) => (await run(`checks/0056/${p}.sql`)).filter((r) => r.round > 70);
+  eq((await list("before")).map((r) => Object.keys(r).join()), Array(4).fill("legacy_ref,school_year,round,title,date"), "옛 자료 번호 · 회차 · 제목 · 시행일만 · 작업공간 A 만");
+  for (const n of [1, 2]) {
+    await sql.unsafe(await file("migrations/0056_mock_dates.sql"));
+    eq(await read(), ["2026-11-07", "2026-11-21", "2026-11-28", null, null], `${n}번째 실행`);
+  }
+  eq((await list("after")).map((r) => [r.school_year, r.round, r.date != null]), [[2027, 76, false], [2028, 71, true], [2028, 72, true], [2028, 73, true]]);
+  eq(await rounds(), [[0, 0], [1, 0], [1, 1], [1, 2]], "넣은 뒤 들어간 회차 = 미리 알려 준 것 + 전부터 있던 것");
+  eq((await run("checks/0056/impact.sql")).filter((r) => r.course === "가상 시행일 과정"), [], "넣은 뒤에는 알릴 것이 없음");
+  await sql`delete from class.courses where id = ${c.id}`; // 다른 시험 파일이 과정 · 학년도 목록을 보므로 만든 것만 지운다
+  await sql`delete from assess.assessments where id = any(${ids}::bigint[])`;
+} });
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
