@@ -4,6 +4,8 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
+import { guardLeave } from "../../shared/ui/dialog";
+import { saveWait } from "../../shared/ui/leave_wait";
 import { failHandled, failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { ask, clearToast, errMsg, toast, ymdhm } from "../../shared/ui/ui";
@@ -52,6 +54,10 @@ const listOf = (ms: string[]): TemplateResult => html`${ms.map((m, i) => html`${
 export const splitModels = (t: string): string[] => t.split(/[\s,→>]+/).map((x) => x.trim()).filter(Boolean);
 const now = (f: Feat): Edit => S.e[f.id] ?? { text: f.models.join(", "), no_temp: f.no_temp };
 const changed = (f: Feat): boolean => { const e = now(f); return splitModels(e.text).join("\n") !== f.models.join("\n") || e.no_temp !== f.no_temp; };
+// 고친 모델을 두고 다른 화면 · 로그아웃 · 새로 고침: 공용 떠날 때 묻기. 보내는 중이면 답을 기다린다
+const SW = saveWait();
+guardLeave({ dirty: () => !!S.d?.features.some(changed), leaves: (old, now) => old.split("?")[0] !== now.split("?")[0], discard: () => { S.e = {}; S.hit.clear(); SW.drop(); }, saving: SW.now,
+  msg: "저장하지 않은 AI 모델이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 /** 저장 실패 알림은 늘 마지막 하나만: 새로 실패하면 앞 것을 바꾸고, 저장이 되면 닫는다 */
 let failed = "";
@@ -65,12 +71,14 @@ async function save(app: App, anyway = false): Promise<void> {
   const list = (S.d?.features ?? []).filter(changed);
   if (S.busy || !list.length) return;
   S.busy = "save"; app.redraw();
+  const done = SW.start();
   try {
     const r = await api<{ checked: boolean }>("aiModelsSave", { anyway, items: list.map((f) => ({ id: f.id, models: splitModels(now(f).text), no_temp: now(f).no_temp, from: { models: f.models, no_temp: f.no_temp } })) });
     failSay("");
     toast(`AI 모델을 저장했습니다(${list.length}개 기능). 다음에 AI 를 부를 때부터 쓰입니다.${r.checked || anyway ? "" : " 구글 모델 목록을 받지 못해 이름이 맞는지는 확인하지 못했습니다."}`, "ok");
-    await load(app);
+    await load(app); done(true);
   } catch (e) {
+    done(false);
     if (e instanceof ApiError && e.code === "no_model") {
       S.busy = ""; app.redraw();
       if (await ask("목록에 없는 모델입니다", `${errMsg(e)} — 이 이름으로는 AI 가 답하지 않고 다음 모델로 넘어갑니다. 그래도 저장할까요?`, "그대로 저장")) await save(app, true);
@@ -110,7 +118,7 @@ export function aiModelsCard(app: App): TemplateResult {
     { key: "old", label: "이전 사이트 모델", wrap: true, mid: true, value: (f) => f.old.join(" → "), cell: (f) => (f.old.length ? html`<span title=${`확인한 곳: ${f.src}`}>${listOf(f.old)}</span>` : html`<span class="note">이전 사이트에 없던 기능</span>`) },
     { key: "temp", label: "온도", value: (f) => f.temp, cell: (f) => html`<label class="aim-temp">${f.temp} <span class="aim-n"><input type="checkbox" aria-label=${`${f.group} ${f.name} 온도 보내지 않기`} ?disabled=${off} .checked=${live(now(f).no_temp)}
         @change=${(e: Event) => set(f, { no_temp: (e.target as HTMLInputElement).checked })}> 빼기</span></label>` },
-    { key: "stat", label: `최근 ${d.days}일`, value: (f) => f.stat?.failed ?? 0, cell: statCell },
+    { key: "stat", label: `최근 ${d.days}일`, value: (f) => f.stat?.failed ?? null, cell: statCell },
   ];
   return html`<div class="card" aria-label="AI 기능별 모델"><div class="ch"><h3>AI 기능별 모델</h3><span class="note">첫 모델이 막히면 다음 모델을 부릅니다 · 쉼표로 나눠 5개까지 · 비우면 공통 모델</span></div>
     <div class="cb">

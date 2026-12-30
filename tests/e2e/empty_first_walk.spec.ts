@@ -1,7 +1,7 @@
 // 빈 DB 에서 처음 쓰는 차례(총괄 12-23): 실전특강 자료 0 · 학생 명부만 있는 상태에서 화면마다 빈 첫 화면을 본다.
 //   단계(앞 단계를 서버 기능으로 하나씩 채움): 0 과정 없음 → 1 과정 · 학기만 → 2 반 · 과목 · 강사 → 3 학생 넣음 → 5 주차 · 기록 한 칸 → 6 학기 모의고사 셋.
 //   0 단계는 실전특강 모든 화면, 뒤 단계는 빈 안내가 바뀌는 화면만 연다: 서버 500 없음 · 화면 글에 NaN · undefined 없음 · 페이지 오류 없음,
-//   빈 안내에는 그 단계로 가는 링크(과목·반 → 실전특강 설정 · 회차 → 날짜별 회차 · 수강생 → 학생·반편성 · 성적 → 주간 기록 · 리포트 기간 → 평가·경보 기준).
+//   빈 안내에는 그 단계로 가는 링크(과목·반 → 실전특강 설정 · 회차 → 날짜별 회차 · 수강생 → 학생·반편성 · 성적 → 주간 기록 · 발송 기록 → 학생 리포트).
 //   (모든 단계 × 모든 화면 걷기는 로컬에서 한 번 — 2026-12-23 보고서. 시험 시간 때문에 CI 에는 줄인 것만)
 //   같은 눈으로 모의고사 · 내신 · 입시(작업공간 A) · 온라인 진단 · 일일보고(작업공간 B)의 빈 첫 화면.
 // 자료는 모두 가상(가명 학생 · 가명 강사 · 가명 센터 '달빛(지역)'). 사진은 작업공간 이름을 가린다(PC 1707).
@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { API, SIGN, WEB } from "./urls";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
@@ -148,7 +149,7 @@ test("2 반 · 과목 · 선생님", async ({ page, request }) => {
   await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상첫1반" });
   await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상첫2반" });
   await classAll(page, "2반과목", ["overview", "calendar", "byteacher", "math", "week", "dash", "report", "reportsend"],
-    [["calendar", "날짜별 회차", /\/detail$/], ["byteacher", "날짜별 회차", /\/detail$/], ["dash", "학생·반편성", /\/roster$/], ["report", "평가·경보 기준", /\/rules$/], ["reportsend", "평가·경보 기준", /\/rules$/]]);
+    [["calendar", "날짜별 회차", /\/detail$/], ["byteacher", "날짜별 회차", /\/detail$/], ["dash", "학생·반편성", /\/roster$/], ["reportsend", "학생 리포트", /\/report$/]]);
   checkSeen("2반과목");
 });
 
@@ -181,12 +182,13 @@ test("5 주차(회차에 주차 이름) · 주간 기록 한 칸", async ({ page
   checkSeen("5주차기록");
 });
 
-test("6 학기 모의고사 셋 잇기(리포트 기간이 생김)", async ({ page, request }) => {
+test("6 학기 모의고사 셋 잇기 · 리포트 하나", async ({ page, request }) => {
   test.setTimeout(400_000);
   for (const [k, d] of [day(-12), day(-5), day(-1)].entries()) {
     const rows = (S.stu as string[]).slice(0, 4).map((id, i) => ({ student_id: id, m: 20 + i * 3, s: 15 + i }));
     await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2026, round: k + 1, date: d, mathMax: 40, sciMax: 30, rows, title: `가상 첫모의 ${k + 1}회` });
   }
+  await seedReport((a, b) => call(request, a, b), S.term);
   await classAll(page, "6모의고사", ["calendar", "dash", "care", "report", "reportsend"]);
   checkSeen("6모의고사");
 });

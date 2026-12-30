@@ -558,6 +558,8 @@ test("낮음 8·중간 1 실전특강 설정: 과정을 바꾸면 앞 과정에�
   // 과정 둘로 옮기며 기준 읽기를 실패시킴: 앞 과정에서 고친 칸(37)·[저장]이 남지 않고 까닭 + [다시 시도]
   h.failAll.add("rulesGet");
   await go(page, `#/${N.wsA}/class/${t2}/rules`);
+  // 고친 채 저장하지 않았으니 옮기기 전에 묻는다(총괄 결정 12-29, 틀127) → 버리고 옮김
+  await page.getByRole("dialog", { name: "화면을 옮길까요?" }).getByRole("button", { name: "버리고 옮기기" }).click();
   await expect(here(page)).toContainText("가상 서버 오류", { timeout: 10_000 });
   await expect(save).toHaveCount(0);
   expect(await has37(), "앞 과정에서 고친 칸이 새 과정 화면에 남지 않음").toBe(false);
@@ -590,8 +592,8 @@ test("M2 실전특강 설정: 학기를 바꾼 뒤 늦게 온 앞 학기 만점�
   const er = await c("evalRounds", { term_id: N.term });
   const mk = (er.mocks as J[])[0];
   if (!(er.rounds as J[]).length && mk) await c("termMockSave", { term_id: N.term, assessment_id: mk.id, on_date: mk.date ? "" : "2026-03-07" });
-  const tmTable = page.getByRole("table", { name: "학기 모의고사 표" });
-  const tmEmpty = page.locator("main .card:not([data-card=report-periods])").filter({ hasText: "학기 모의고사" }).locator(".empty");
+  const tmTable = page.getByRole("table", { name: "평가에 넣는 모의고사 표" });
+  const tmEmpty = page.locator("main .card:not([data-card=report-periods])").filter({ hasText: "평가 · 리포트에 넣는 모의고사" }).locator(".empty");
   // 학기 1 에는 학기 모의고사 표가 있다(앞 학기 표가 실제로 있음)
   await go(page, `#/${N.wsA}/class/${N.term}/rules`);
   if ((er.rounds as J[]).length || mk) await expect(tmTable).toBeVisible({ timeout: 15_000 });
@@ -613,7 +615,7 @@ test("M2 실전특강 설정: 학기를 바꾼 뒤 늦게 온 앞 학기 만점�
   // 늦은 학기 1 응답이 온 뒤(4초 + 여유): 학기 둘 화면은 그대로 '회차가 없습니다' · 앞 학기 칸 없음
   await page.waitForTimeout(6000);
   await expect(tmTable).toHaveCount(0);
-  await expect(tmEmpty).toContainText("이 학기에 이은 모의고사가 없습니다");
+  await expect(tmEmpty).toContainText("이 과정이 몇 학년도인지 알 수 없어 모의고사를 찾지 못했습니다");
   expect(sent).toEqual([]);
   await shot(page, "rules_term_switch_late");
 });

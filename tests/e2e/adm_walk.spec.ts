@@ -1,5 +1,5 @@
 // 입시를 선생님이 하는 일 순서로 화면에서 끝까지(총괄 msg_0e2c7fb7d480 (2)) — 걸음마다 누른 수 · 저장 뒤 새로 고쳐도 값이 남는지.
-//   작업공간 A: 학생 고르기 → 생기부 올리기(반영 학기 3-1) → 진단(시험 서버의 가짜 AI) → 결과표 3종 · 점수 근거 · 인쇄 → 예상질문 만들기(가짜 AI)
+//   작업공간 A: 학생 고르기 → 생기부 올리기(반영 학기 3-1) → 진단(시험 서버의 가짜 AI) → 결과표 2종 · 점수 근거 · 인쇄 → 예상질문 만들기(가짜 AI)
 //               → 자소서 쓰기·저장 → 지원·합격(과학고 1차·2차·최종 합) → 합격 사례에 자동 등록
 //   작업공간 B: 학생 고르기 → 생기부 올리기 · 진단(가짜 AI) → 자소서 쓰기·저장 → 면접(모의면접 날짜·칸) → 지원·합격(서류 전형·최종 합격)
 //   화면에서 누른 것이 진짜 서버 함수까지 가고, AI·파일 저장소만 시험 서버 안의 가짜(tests/local/fake_ai.ts · fake_storage.ts)가 받는다.
@@ -88,7 +88,7 @@ test("준비: 선생님 계정(두 작업공간 입시 관리) · 가상 학생 
   await call(request, "studentTrackSave", { student_id: S.B, school_year: 2028 }, "yonsei");
 });
 
-test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결과표 3종·점수 근거·인쇄 → 예상질문 → 자소서 → 지원·합격 → 합격 사례 자동 등록", async ({ page }) => {
+test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결과표 2종·점수 근거·인쇄 → 예상질문 → 자소서 → 지원·합격 → 합격 사례 자동 등록", async ({ page }) => {
   test.setTimeout(420_000);
   await prepare(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -122,16 +122,17 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   await shot(page, "A_진단끝");
   done(W, "생기부 올리기(3-1) → 진단", `점수 ${score} 남음`);
 
-  // 3. 결과표 3종 · 점수 근거 · 인쇄
+  // 3. 결과표 2종 · 점수 근거 · 인쇄
   await press(row(page, A.name).getByRole("link", { name: "결과표 · 점수 근거" }));
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".dg-ring .c b").first()).toHaveText(String(score));
-  for (const t of ["선생님용", "관리자용"]) {
+  await expect(rep.getByRole("tab")).toHaveText(["학부모용", "선생님용", "점수 근거"]);
+  for (const t of ["선생님용"]) {
     await press(rep.getByRole("tab", { name: t }));
     await expect(rep.getByRole("tab", { name: t })).toHaveAttribute("aria-selected", "true");
     await expect(rep.locator(".dg-ring .c b").first(), `${t} 점수`).toHaveText(String(score));
   }
-  await shot(page, "A_결과표_관리자용");
+  await shot(page, "A_결과표_선생님용");
   await press(rep.getByRole("tab", { name: "점수 근거" }));
   const basis = page.getByRole("dialog", { name: "점수 근거" });
   await expect(basis).toContainText(`${score}점`);
@@ -143,7 +144,7 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
   await press(rep.getByRole("button", { name: "닫기" }));
   await expect(rep).toHaveCount(0);
-  done(W, "결과표(학부모용 → 선생님용 → 관리자용) → 점수 근거 → 학부모용 인쇄 → 닫기");
+  done(W, "결과표(학부모용 → 선생님용) → 점수 근거 → 학부모용 인쇄 → 닫기");
 
   // 4. 예상질문 만들기(생기부 기반, 가짜 AI)
   await press(top(page, "면접"));

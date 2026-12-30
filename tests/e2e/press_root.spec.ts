@@ -73,7 +73,7 @@ async function open(page: Page): Promise<Hand> {
 test("학생 리포트 보기 창: 빠른 연속 누름 · 누른 직후 다른 단추 · 창 닫은 직후 [보기] — 버려진 누름 0", async ({ page }) => {
   test.setTimeout(240_000);
   const h = await open(page);
-  await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}`);
+  await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}/1`);
   await idle(page);
   await listen(page);
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
@@ -111,7 +111,7 @@ test("[바뀐 내역] 세 화면(평가 · 학생 리포트 · 설정): 창 닫�
   const h = await open(page);
   const drawer = page.locator("dialog.drawer");
   let n = 0;
-  for (const [name, hash] of [["평가", `dash/${S.cls}`], ["학생 리포트", `report/${S.cls}`], ["설정", "rules"]] as const) {
+  for (const [name, hash] of [["평가", `dash/${S.cls}`], ["학생 리포트", `report/${S.cls}/1`], ["설정", "rules"]] as const) {
     await page.goto(`/#/weiz/class/${S.term}/${hash}`);
     await idle(page);
     await listen(page);

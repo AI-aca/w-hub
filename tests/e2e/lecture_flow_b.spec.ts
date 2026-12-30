@@ -1,4 +1,4 @@
-// 실전특강 걷기에서 나온 것 고치기(총괄 묶음 나, 2026-12-25): 주차 한꺼번에 만들기 '몇 주' · 시험 1 · 2회 학기의 [지금까지로 리포트 만들기] · 최종 종합 아래 셈한 날 ·
+// 실전특강 걷기에서 나온 것 고치기(총괄 묶음 나, 2026-12-25): 주차 한꺼번에 만들기 '몇 주' · 시험 1 · 2회 학기의 [리포트 만들기] · 최종 종합 아래 셈한 범위 ·
 // 이번 주에 수업이 없을 때의 말(마지막 수업 주 · 밀린 입력) · 셈 방식을 바꿀 때 안 보이게 되는 칸 · 시험 날은 모의고사 시행일 하나만 · 과목 이름과 영역 이름이 다를 때 알림.
 // 자료는 모두 가상(날짜는 돌리는 날에 맞춰 만듦). 사진은 SHOTS_DIR 아래 lecture_flow_b/(왼쪽 위에 번호).
 import { mkdirSync } from "node:fs";
@@ -131,37 +131,48 @@ test("이번 주에 수업이 없으면: 입력 현황은 '마지막 수업 주'
   await shot(page, 4, "홈");
 });
 
-test("학생 리포트: 시험 2회 → [지금까지로 리포트 만들기] → 목록 · 최종 종합 아래 '까지'", async ({ page, request }) => {
-  await enter(page, "owner@test.kr", "원장", `class/${S.term}/report/${S.cls}`);
-  await expect(page.locator(".content")).toContainText("아직 리포트 기간이 없습니다", LOAD);
+test("학생 리포트: 시험 2회 → [리포트 만들기](처음 고른 값 그대로) → 목록 · 최종 종합 아래 셈한 범위", async ({ page, request }) => {
+  await enter(page, "owner@test.kr", "원장", `class/${S.term}/report`);
+  await expect(page.getByTestId("rp-none")).toContainText("아직 만든 리포트가 없습니다", LOAD);
+  await expect(page.getByTestId("rp-none")).toContainText("만들어도 학부모에게 나가는 것은 없습니다.");
   await shot(page, 5, "리포트_빈_자리");
-  await page.getByRole("button", { name: "지금까지로 리포트 만들기" }).click();
-  await expect(dlg(page)).toContainText(`지금까지 본 1회(${md(day(-4, 5))}) · 2회(${md(day(-3, 5))})로 '1차' 리포트를 만듭니다. 이 뒤로는 이 학기 리포트가 3회씩 저절로 묶이지 않습니다.`);
-  await shot(page, 6, "리포트_만들기_물음");
-  await dlg(page).getByRole("button", { name: "만들기", exact: true }).click();
+  await page.getByRole("button", { name: "리포트 만들기" }).click();
+  const d = page.getByRole("dialog", { name: "리포트 만들기" });
+  await expect(d.getByLabel("리포트 이름")).toHaveValue("1번째 리포트");
+  await expect(d.getByLabel("시작 주").locator("option:checked")).toHaveText(/1주차/);
+  // 끝 주의 처음 값 = 기록이 있는 마지막 주(1주차). 2주차로 늘리면 그 주에 본 2회도 골라짐
+  await expect(d.getByLabel("끝 주").locator("option:checked")).toHaveText(/1주차/);
+  await expect(d.getByLabel("1회 넣기")).toBeChecked(); await expect(d.getByLabel("2회 넣기")).not.toBeChecked();
+  await d.getByLabel("끝 주").selectOption({ label: (await d.getByLabel("끝 주").locator("option", { hasText: "2주차" }).innerText()).trim() });
+  for (const n of [1, 2]) await expect(d.getByLabel(`${n}회 넣기`), "범위 안에 본 시험이 처음부터 골라져 있음").toBeChecked();
+  await shot(page, 6, "리포트_만들기_창");
+  await d.getByRole("button", { name: "만들기", exact: true }).click();
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
   await expect(list.locator("tbody tr").filter({ hasText: "가상학생가" })).toBeVisible(LOAD);
-  expect((await call(request, "reportPeriods", { term_id: S.term })).periods.map((p: J) => [p.no, p.name])).toEqual([[1, "1차"]]);
+  expect((await call(request, "reportSets", { term_id: S.term })).sets.map((p: J) => [p.no, p.name, p.n])).toEqual([[1, "1번째 리포트", 3]]);
   await list.locator("tbody tr").filter({ hasText: "가상학생가" }).locator(".pv-open").click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });
-  await expect(v.getByTestId("rp-upto").first()).toHaveText(`${md(day(-3, 5))} 까지`, LOAD);
-  await shot(page, 7, "리포트_셈한_날");
+  await expect(v.getByTestId("rp-upto").first()).toHaveText(/^1주차.* 기록으로 계산$/, LOAD);
+  await shot(page, 7, "리포트_셈한_범위");
 });
 
 test("평가·경보 기준: 셈 방식을 바꿔 저장하면 안 보이게 되는 칸 한 줄 · 시험 날은 모의고사 시행일을 보여 주기만", async ({ page }) => {
   await enter(page, "owner@test.kr", "원장", `class/${S.term}/rules`);
-  const mk = page.getByLabel("이을 모의고사"), link = page.getByRole("button", { name: "학기에 잇기" });
-  await mk.selectOption(String(S.nodate), LOAD);
-  await mk.scrollIntoViewIfNeeded();
+  // 과정의 학년도를 정하면 시행일 없는 시험도 목록에 보이고, 왜 안 들어가는지 · 어디서 넣는지 알린다
+  sql(`update class.courses set school_year = 2026 where id = ${S.course}`);
+  await page.reload();
+  const row = page.getByRole("table", { name: "평가에 넣는 모의고사 표" }).locator("tbody tr").filter({ hasText: "가상 시행일 없는 모의" }), tick = row.getByLabel(/평가 · 리포트에 넣기$/);
+  await expect(row).toContainText("시험 날이 없어 아직 안 들어감 — 모의고사 설정에서 시행일을 넣으세요", LOAD);
+  await expect(tick).toBeChecked();
   await expect(page.getByLabel("시험 날")).toHaveCount(0);
-  await expect(page.getByTestId("tm-date")).toContainText("모의고사 설정에서 시행일을 먼저 넣어 주세요");
-  await expect(link).toBeDisabled();
+  await row.scrollIntoViewIfNeeded();
   await shot(page, 8, "시험_날");
   sql(`update assess.assessments set date = '${day(1, 5)}' where id = ${S.nodate}`);
   await page.reload();
-  await mk.selectOption(String(S.nodate), LOAD);
-  await expect(page.getByTestId("tm-date")).toContainText(day(1, 5));
-  await expect(link).toBeEnabled();
+  await expect(row).toContainText(day(1, 5), LOAD);
+  await expect(row).not.toContainText("안 들어감");
+  await tick.click();
+  await expect(row.getByLabel("2026학년도 3회 석차 기준")).toHaveCount(0, LOAD); // 점수가 없는 시험은 묻지 않고 바로 빠짐 — 아래 시험의 셈은 그대로
   await page.getByLabel("테스트", { exact: true }).last().selectOption("review");
   await page.getByRole("button", { name: "저장", exact: true }).first().click();
   await expect(dlg(page)).toContainText("주간 기록에서 '테스트(점수)' 칸이 안 보이고 '복습 차수' 칸이 나옵니다(셈 방식을 되돌리면 전에 넣은 값이 다시 보임).");

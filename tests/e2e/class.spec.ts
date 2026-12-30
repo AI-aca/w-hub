@@ -571,7 +571,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await cond.getByRole("tab", { name: "관리 대상" }).click();
   await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   await expect(cond.getByLabel("묶음", { exact: true })).toHaveValue("class"); // 강사로 연결되지 않은 원장 = 반별
-  await expect(cond.getByLabel("리포트 기간", { exact: true }).locator("option:checked")).toHaveText("지금까지");
+  await expect(cond.getByLabel("볼 때", { exact: true }).locator("option:checked")).toHaveText("지금까지");
   await cond.getByLabel("반", { exact: true }).selectOption({ label: "P반(Photon)" });
   await cond.getByLabel("상태", { exact: true }).selectOption("all"); // 조치한 줄도 보이게(처리할 것만 보면 기록한 줄은 빠짐)
   const low = page.locator('table.fu tbody tr[data-kind="low5"]');

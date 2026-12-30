@@ -57,7 +57,7 @@ Deno.test("화면 점검 요청 막기: 읽기는 보내고 모르는 동작·�
     ok(allowed("admUploadUrl", { student_id: MINE })); ok(!allowed("admUploadUrl", { student_id: OTHER }));
     ok(allowed("admRecordAdd", { student_id: MINE, path: `${MINE}/B_1.pdf` }));
     ok(!allowed("admRecordAdd", { student_id: MINE, path: `${MINE}/B_2.pdf` }), "받지 않은 위치");
-    ok(allowed("admReport", { diagnosis_id: 700, mode: "admin" })); ok(!allowed("admReport", { diagnosis_id: 701 }), "남의 진단지(열람 기록이 남음)");
+    ok(allowed("admReport", { diagnosis_id: 700, mode: "teacher" })); ok(!allowed("admReport", { diagnosis_id: 701 }), "남의 진단지(열람 기록이 남음)");
     ok(!allowed("admDiagGet", { diagnosis_id: 701 }));
     ok(allowed("admBackup", { school_year: YEAR })); ok(!allowed("admBackup", {}), "모든 학년도 백업"); ok(!allowed("admBackup", { school_year: 2027 }));
   });

@@ -8,6 +8,7 @@
 //   스캔 PDF 쪽은 화면이 PDF 의 실제 쪽(pdf_no — 서버가 읽을 때 PDF 쪽 수와 견줘 믿은 번호)을 그려 자른다. 짧은 문항(20자 미만)은 오타 규칙을 쓰지 않는다.
 //   v3(항목 150 마무리): q_map 에 원문 문항 id(src)도 남겨, 한글 파일 본문을 원문 blocks(공통 지문·발문·배점·보기·선지·표·그림 자리 그대로, 정답 뺌)로 만든다(docs).
 //     v2(그 전에 확정한 분석)는 그림만 준다 — 본문은 화면이 저장된 문항 내용으로.
+import { publicContent } from "./paper_calc.ts";
 import type { Tx } from "./db.ts";
 import { sha256 } from "./util.ts";
 import { type Box, boxOf, docBlocks, type ItemFig, type TItem, transcriptItems, transcriptLoose } from "./exam_ai_qs.ts";
@@ -73,7 +74,7 @@ export async function buildQmap(tx: Tx, runId: number, paperId: number): Promise
   for (const q of items) { const k = numKey(q.number); if (k) tCount.set(k, (tCount.get(k) ?? 0) + 1); }
   for (const r of rows) { const k = numKey(r.no); if (k) sCount.set(k, (sCount.get(k) ?? 0) + 1); }
   const qs: QmapQ[] = [];
-  for (const r of rows) qs.push({ seq: r.seq as number, no: r.no as string, fp: await contentFp(r.content), figs: [], id: r.id as number, text: norm(r.content) });
+  for (const r of rows) qs.push({ seq: r.seq as number, no: r.no as string, fp: await contentFp(publicContent(String(r.content))), figs: [], id: r.id as number, text: norm(publicContent(String(r.content))) });
   const loose = { nolink: 0, bad: 0 };
   for (const t of items) {
     const { figs, bad } = itemFigs(t), key = numKey(t.number);
@@ -88,7 +89,9 @@ export async function buildQmap(tx: Tx, runId: number, paperId: number): Promise
 /** 내려받을 때: 확정 q_map + 지금 문항 → 줄 번호(id)마다 그림 · (v3) 원문 본문(docs). 쪽 그림이 없는 쪽(스캔 PDF)은 pdf_no 에 쪽 번호(주소는 PDF 원본).
  *  잇기는 내용 지문(그대로인 줄 하나) → 오타 고침 규칙. 잇지 못한 줄은 본문(docs)도 주지 않는다(화면이 저장된 문항 내용으로 만듦) */
 export async function figuresNow(tx: Tx, runId: number, qm: Qmap, paperId: number, isPdf: (path: string) => boolean) {
-  const rows = await tx`select id::int as id, no, content from exam_analysis.paper_questions where paper_id = ${paperId} order by seq`;
+  // '[메모]' 뒤(내부 메모)는 빼고 견준다 — 메모를 더하거나 고쳐도 그림이 떨어지지 않게
+  const rows = (await tx`select id::int as id, no, content from exam_analysis.paper_questions where paper_id = ${paperId} order by seq`)
+    .map((r) => ({ ...r, content: publicContent(String(r.content)) })) as Record<string, unknown>[];
   const byFp = new Map<string, number[]>(), byId = new Map<number, { no: string; content: string; fp: string }>();
   for (const r of rows) {
     const f = await contentFp(r.content);

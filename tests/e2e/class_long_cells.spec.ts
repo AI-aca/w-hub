@@ -7,6 +7,7 @@ import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { countSent } from "./save_walk_kit";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { failShown } from "./toast_kit";
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
@@ -90,6 +91,7 @@ test("준비: 가상 과정 · 학기 · 반 · 과목 · 학생 둘 · 시간�
   const t = await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-18", start_t: "10:00", end_t: "12:00", week_label: "가상 2주", cells });
   const sid = (t.sessions as J[]).find((x) => x.on_date === "2026-03-18")!.id;
   for (const [i, v] of [90, 40].entries()) await call(request, "recordSave", { session_id: sid, class_id: S.cls, student_id: stu[i], field: "test", value: v });
+  await seedReport((a, b) => call(request, a, b), S.term);
 });
 
 test("보고 · 요청: 특이사항 2,000자 · 요청 제목 80자와 내용 2,000자 · 답글 1,000자", async ({ page, request }) => {
@@ -146,7 +148,7 @@ test("시간표: 칸 메모 200자 · 회차 주차 30자와 메모 300자 · �
   await expect(d).toHaveCount(0, long);
 });
 
-test("설정: 과목 이름 30자와 그림 글자 4자 · 반 약어 10자와 석차 묶음 20자 · 리포트 기간 이름 30자", async ({ page }) => {
+test("설정: 과목 이름 30자와 그림 글자 4자 · 반 약어 10자와 석차 묶음 20자 · 리포트 이름 30자", async ({ page }) => {
   await open(page, "setup");
   await page.locator("tr").filter({ hasText: "가상대수" }).getByRole("button", { name: /고치기/ }).click(long);
   let d = page.locator("dialog[open]").last();
@@ -159,14 +161,10 @@ test("설정: 과목 이름 30자와 그림 글자 4자 · 반 약어 10자와 �
   await dialogCells(page, d, [{ box: d.locator("label", { hasText: "약어" }).locator("input"), what: "약어는", max: 10 }, { box: d.locator("label", { hasText: "새 묶음 이름" }).locator("input"), what: "석차 묶음은", max: 20 }],
     () => d.getByRole("button", { name: "저장" }).click(), "setupCell", "반");
   await expect(page.locator("dialog[open]")).toHaveCount(0, long);
-  await go(page, "rules");
-  const card = page.locator("[data-card=report-periods]");
-  await card.getByRole("button", { name: "고치기", exact: true }).click(long);
-  await dialogCells(page, card, [{ box: card.getByLabel("1번째 기간 이름"), what: "기간 이름은", max: 30 }], async () => {
-    await card.getByRole("button", { name: "리포트 기간 저장" }).click();
-    const q = page.getByRole("dialog", { name: "리포트 기간 바꾸기" }); // 걸리는 학생이 있으면 묻는다(넘긴 이름이면 묻기 전에 멈춤)
-    if (await q.waitFor({ timeout: 3000 }).then(() => true, () => false)) await q.getByRole("button", { name: "바꾸기" }).click();
-  }, "reportPeriodSave", "기간이름");
+  await go(page, "report");
+  await page.getByRole("button", { name: "리포트 만들기" }).click(long);
+  d = page.getByRole("dialog", { name: "리포트 만들기" });
+  await dialogCells(page, d, [{ box: d.getByLabel("리포트 이름"), what: "리포트 이름은", max: 30 }], () => d.getByRole("button", { name: "만들기", exact: true }).click(), "reportSetSave", "리포트이름");
 });
 
 test("반 · 휴회 창: 휴회 메모 · 고칠 휴회 메모 300자 — 한 칸을 넘겨도 다른 저장은 막지 않음", async ({ page }) => {

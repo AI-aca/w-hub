@@ -47,7 +47,7 @@ function basic(app: App, s: Sheet): TemplateResult {
     <div class="card"><div class="ch"><h3>모의 종합 반영</h3></div><div class="cb frm">
       <label class="mk-chk"><input type="checkbox" aria-invalid=${heldInv(sKey("exam", e.id, "in_mock_total"))} .checked=${live(e.in_mock_total)}
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "in_mock_total", (ev.target as HTMLInputElement).checked ? "1" : "0", "모의 종합 반영")}> 모의 종합에 반영(형성평가 등은 끄세요)</label>
-      <div class="note">점수·커트라인은 모의고사에서만 넣습니다 ${qtip("모의고사 점수·커트라인은 여기(모의고사)에서만 넣습니다. 실전특강은 이 시험을 학기에 이어(실전특강 설정 › 학기 모의고사) 평가·학생 리포트에서 읽기만 합니다. 커트라인 줄은 학교마다 이름에 그 학교가 든 줄 하나를 읽으니, 한 학교를 두 줄에 넣지 마세요.")}</div>
+      <div class="note">점수·커트라인은 모의고사에서만 넣습니다 ${qtip("모의고사 점수·커트라인은 여기(모의고사)에서만 넣습니다. 실전특강은 실전특강 설정 › 평가·경보 기준에서 체크한 시험을 평가·학생 리포트에서 읽기만 합니다. 커트라인 줄은 학교마다 이름에 그 학교가 든 줄 하나를 읽으니, 한 학교를 두 줄에 넣지 마세요.")}</div>
       <h3 class="mk-sub">영역 이름 ${qtip("쉼표로 구분, 과목마다 10개까지(순서대로 성적표에 표시). 같은 자리의 이름을 바꾸면 그 영역 문항도 함께 바뀝니다.")}</h3>
       ${f("areas.math")}${f("areas.sci")}
     </div></div>

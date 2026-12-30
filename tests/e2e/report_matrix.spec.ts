@@ -7,6 +7,7 @@ import { expect as baseExpect, test, type APIRequestContext, type Locator, type 
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { SHEET_RULES } from "./sheet_rules";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
@@ -71,11 +72,13 @@ function hand(s: Stu, k: K) {
   const cat = (x: "m" | "s") => mean(Object.keys(sub).filter((n) => CAT[n] === x).map((n) => sub[n].total));
   return { sub, mk, final: cat("m") * .6 + cat("s") * .4 };
 }
-const inClass = (cls: string, k: K) => STU.filter((s) => s.cls(END[k]) === cls);
-const rankIn = (cls: string, k: K, s: Stu) => 1 + inClass(cls, k).filter((x) => hand(x, k).final > hand(s, k).final + 1e-9).length;
-/** 첫 쪽 숫자 넷(값 · 반 평균): 환산 · 수학 · 과학 = 이번 기간에 본 회 평균, 반 평균 = 본 회마다 그 반이 본 학생 평균을 다시 평균 */
+/** 리포트의 반 = 끝 주의 반(2차의 끝 주 = 마지막 수업 4-04, 그 뒤 4-08 에 옮긴 학생은 앞 반). 평가 화면의 반 = 지금 반 */
+const LAST = { 1: "2026-03-21", 2: "2026-04-04" } as const;
+const inClass = (cls: string, k: K) => STU.filter((s) => s.cls(LAST[k]) === cls), nowClass = (cls: string) => STU.filter((s) => s.cls(END[2]) === cls);
+const rankIn = (cls: string, k: K, s: Stu, L = inClass(cls, k)) => 1 + L.filter((x) => hand(x, k).final > hand(s, k).final + 1e-9).length;
+/** 첫 쪽 숫자 넷(값 · 반 평균, 1차 = 1~3회 · 2차 = 1~6회를 넣은 리포트): 환산 · 수학 · 과학 = 넣은 회 가운데 본 회 평균, 반 평균 = 본 회마다 그 반이 본 학생 평균을 다시 평균 */
 function kpi(cls: string, k: K, s: Stu): [string, string][] {
-  const mine = [3 * k - 3, 3 * k - 2, 3 * k - 1].filter((i) => s.mock[i]);
+  const mine = Array.from({ length: 3 * k }, (_, i) => i).filter((i) => s.mock[i]);
   const col = (f: (x: [number, number]) => number): [string, string] =>
     [f1(mean(mine.map((i) => f(s.mock[i]!)))), f1(mean(mine.map((i) => mean(inClass(cls, k).filter((x) => x.mock[i]).map((x) => f(x.mock[i]!))))))];
   return [col(comp), col(([m]) => m / 40 * 100), col(([, p]) => p / 30 * 100), [f1(hand(s, k).final), f1(mean(inClass(cls, k).map((x) => hand(x, k).final)))]];
@@ -85,8 +88,8 @@ async function kpis(v: Locator): Promise<[string, string][]> {
   const b = await v.locator(".rp-kpi > div > b").allInnerTexts(), c = await v.locator(".rp-kpi > div > small").allInnerTexts();
   return b.map((x, i) => [x.trim(), c[i].trim().split(" ").at(-1)!]);
 }
-/** 인쇄: 종이 3쪽 · PDF 3쪽 · 어느 쪽도 종이 밖으로 넘치지 않음(글이 잘리지 않음) */
-async function printOk(page: Page, v: Locator, name: string) {
+/** 인쇄: 종이 · PDF 모두 n쪽(모의고사 네 회까지 3쪽, 다섯 회부터 성적표를 이은 4쪽) · 어느 쪽도 종이 밖으로 넘치지 않음(글이 잘리지 않음) */
+async function printOk(page: Page, v: Locator, name: string, n = 3) {
   await page.evaluate(() => { const w = window as unknown as { __pt: number }; w.__pt = 0; window.print = () => { w.__pt++; }; });
   await v.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: number }).__pt)).toBe(1);
@@ -98,7 +101,7 @@ async function printOk(page: Page, v: Locator, name: string) {
   const pdf = (await page.pdf({ format: "A4", preferCSSPageSize: true })).toString("latin1").match(/\/Type\s*\/Page[^s]/g)?.length ?? 0;
   await page.emulateMedia({ media: "screen" });
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
-  expect({ pages: over.length, pdf, over: over.flat() }, `${name}: 종이 3쪽 · 넘침 없음`).toEqual({ pages: 3, pdf: 3, over: [] });
+  expect({ pages: over.length, pdf, over: over.flat() }, `${name}: 종이 ${n}쪽 · 넘침 없음`).toEqual({ pages: n, pdf: n, over: [] });
 }
 
 test.beforeAll(() => { resetDb(); });
@@ -154,6 +157,8 @@ test("준비: 과정 · 반 둘(과목이 다름) · 학생 열 · 주간 기록
     await call(request, "classMove", { course_id: course, student_id: S.stu[n], to_class: S.cls[K2], on_date, kind: "승급", note: "", from_ver: mv.ver });
   }
   for (const s of STU) await put(s, 3);
+  await seedReport((a, b) => call(request, a, b), S.term);
+  await seedReport((a, b) => call(request, a, b), S.term, { name: "2차", rounds: [1, 2, 3, 4, 5, 6] });
 });
 
 test("손셈 견줌값: 표에서 낸 셈이 손으로 적은 숫자와 같음(다 넣은 학생 · 일부만 · 모의고사 안 봄)", () => {
@@ -171,7 +176,7 @@ async function server(rq: APIRequestContext, cls: string, k: K) {
   return Object.fromEntries((d.students as J[]).map((s) => { const r = (d.reports as J[]).find((x) => x.student_id === s.student_id);
     return [s.name, r ? { kpi: r.kpi.map((x: J) => [f1(x.v), f1(x.c)]), rank: r.rank, bars: r.bars.map((b: J) => [b.name, f1(b.v)]), me: r.chart.me.map((x: J) => [x.round, f1(x.comp)]) } : null]; }));
 }
-const want = (cls: string, k: K) => Object.fromEntries(inClass(cls, k).map((s) => [s.n, s.mock.slice(3 * k - 3, 3 * k).some(Boolean) ? {
+const want = (cls: string, k: K) => Object.fromEntries(inClass(cls, k).map((s) => [s.n, s.mock.slice(0, 3 * k).some(Boolean) ? {
   kpi: kpi(cls, k, s), rank: rankIn(cls, k, s), bars: Object.keys(CAT).filter((n) => hand(s, k).sub[n]).map((n) => [n, f1(hand(s, k).sub[n].total)]),
   me: s.mock.slice(0, 3 * k).flatMap((x, i) => x ? [[i + 1, f1(comp(x))]] : []) } : null]));
 
@@ -208,12 +213,12 @@ for (const cls of [K1, K2]) {
   test(`평가 화면(${cls}): 석차 · 최종 · 집중 표시 = 손셈, 학생마다 상세의 태도 100 − 3n · 모의 몫 · 과목 종합 · 추이 점`, async ({ page }) => {
     test.setTimeout(240_000);
     await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/dash/${S.cls[cls]}`, 60_000);
-    await expect(page.locator("table.t.ev tbody tr")).toHaveCount(inClass(cls, 2).length);
-    const got = await evalTable(page), L = inClass(cls, 2);
+    await expect(page.locator("table.t.ev tbody tr")).toHaveCount(nowClass(cls).length);
+    const got = await evalTable(page), L = nowClass(cls);
     // 관리 대상: 6명 이상 = 낮은 5명, 5명 이하 = 반 평균 아래만
     const avg = mean(L.map((x) => hand(x, 2).final));
     const low = new Set((L.length > 5 ? [...L].sort((a, b) => hand(a, 2).final - hand(b, 2).final).slice(0, 5) : L.filter((x) => hand(x, 2).final < avg - 1e-9)).map((x) => x.n));
-    for (const s of L) expect.soft([got[s.n]?.["석차"], got[s.n]?.["최종"], Object.values(got[s.n] ?? {}).includes("대상")], s.n).toEqual([String(rankIn(cls, 2, s)), f1(hand(s, 2).final), low.has(s.n)]);
+    for (const s of L) expect.soft([got[s.n]?.["석차"], got[s.n]?.["최종"], Object.values(got[s.n] ?? {}).includes("대상")], s.n).toEqual([String(rankIn(cls, 2, s, L)), f1(hand(s, 2).final), low.has(s.n)]);
     for (const s of L) {
       await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls[cls]}/${S.stu[s.n]}`);
       const d = page.getByRole("dialog", { name: "학생 상세" }), h = hand(s, 2);
@@ -236,15 +241,17 @@ test("관리 대상 화면: 1차 — 8명 반의 하위 5명(손셈 차례) · �
   expect((d.classes as J[]).find((c) => c.name === K1)!.focus.map((x: J) => [x.name, f1(x.score)])).toEqual([...L].sort((a, b) => hand(a, 1).final - hand(b, 1).final).slice(0, 5).map((x) => [x.n, f1(hand(x, 1).final)]));
 });
 
-test("기간을 고르지 않고 열면 점수가 들어온 가장 최근 기간(전에는 늘 1차 — 찾기 시험 넷째 12-26)", async ({ page }) => {
+test("리포트를 고르지 않고 열면 만든 리포트 목록(나중에 만든 것이 위) → 이름을 누르면 그 리포트", async ({ page }) => {
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls[K1]}`, 60_000);
-  await expect(page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr").first()).toBeVisible();
-  await shot(page, "처음_연_기간");
-  await expect(page.getByLabel("리포트 기간")).toHaveValue("2");
+  const made = page.getByRole("table", { name: "만든 리포트 목록" });
+  await expect(made.locator("tbody tr")).toHaveText([/^\s*2차/, /^\s*1차/]);
+  await shot(page, "만든_리포트_목록");
+  await made.getByRole("link", { name: "2차", exact: true }).click();
+  await expect(page.locator(".hfacts")).toContainText("리포트 2차");
 });
 
 for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
-  test(`리포트 화면 · 인쇄: ${cls} ${k}차 — 학생마다 열림 · 숫자 넷 · 흐름 점 · 태도 · 과제 칸 · 종이 3쪽(넘침 없음)`, async ({ page }) => {
+  test(`리포트 화면 · 인쇄: ${cls} ${k}차 — 학생마다 열림 · 숫자 넷 · 흐름 점 · 태도 · 과제 칸 · 종이 ${k === 1 ? 3 : 4}쪽(넘침 없음)`, async ({ page }) => {
     test.setTimeout(240_000);
     await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls[cls]}/${k}`, 60_000);
     const list = page.getByRole("table", { name: "학생 리포트 목록" }), L = inClass(cls, k);
@@ -252,7 +259,7 @@ for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
     await shot(page, `목록_${cls}_${k}차`);
     for (const s of L) {
       const row = list.locator("tbody tr").filter({ hasText: s.n });
-      if (!s.mock.slice(3 * k - 3, 3 * k).some(Boolean)) { // 모의고사를 하나도 안 본 기간: 리포트를 내지 않고 까닭을 적음(총괄 결정 12-23 1)
+      if (!s.mock.slice(0, 3 * k).some(Boolean)) { // 모의고사를 하나도 안 본 기간: 리포트를 내지 않고 까닭을 적음(총괄 결정 12-23 1)
         await expect(row).toContainText("모의고사 점수 없음");
         await expect(row.locator(".pv-open")).toHaveCount(0);
         continue;
@@ -264,26 +271,29 @@ for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
       const dots = (await v.getByRole("img", { name: "모의고사 종합 추이(200점)" }).locator("title").allTextContents()).filter((t) => t.startsWith(`${s.n} `));
       expect.soft(dots, `${s.n} 흐름`).toEqual(s.mock.slice(0, 3 * k).flatMap((x, i) => x ? [`${s.n} ${i + 1}회 ${f1(comp(x))}점`] : []));
       // 학습 태도 · 과제: 출결 점수 · 발표 점수 = 과목마다 낸 점수의 평균(횟수가 아님)
-      const h = hand(s, k), td = (await v.locator(".rp-page").nth(2).locator("table").first().locator("tbody td").allInnerTexts()).map((x) => x.trim().split(/\s/)[0]);
+      const h = hand(s, k), td = (await v.locator(".rp-page").last().locator("table").first().locator("tbody td").allInnerTexts()).map((x) => x.trim().split(/\s/)[0]);
       expect.soft([td[0], td[2]], `${s.n} 출결 · 발표 점수`).toEqual([f1(mean(Object.values(h.sub).map((c: J) => c.att))), f1(mean(Object.values(h.sub).map((c: J) => c.act)))]);
-      await printOk(page, v, s.n);
-      if (s.n === "가상표옮김" || s.n === "가상표일부") { await v.locator(".rp-page").nth(2).scrollIntoViewIfNeeded(); await shot(page, `보기_${s.n}_${k}차`); }
+      await printOk(page, v, s.n, k === 1 ? 3 : 4);
+      if (s.n === "가상표옮김" || s.n === "가상표일부") { await v.locator(".rp-page").last().scrollIntoViewIfNeeded(); await shot(page, `보기_${s.n}_${k}차`); }
       await page.keyboard.press("Escape");
       await expect(v).toHaveCount(0);
     }
   });
 }
 
-test("학기 첫 주: 모의고사 한 회뿐(주간 기록은 아직 없음) — 리포트는 기간이 없다고 알리고, 기간을 직접 정하면 한 회로 열림 · 숫자 = 손셈 · 종이 3쪽", async ({ page, request }) => {
+test("학기 첫 주: 모의고사 한 회뿐(주간 기록은 아직 없음) — 목록에는 앞 학기 리포트만 있고, 만들면 한 회로 열림 · 숫자 = 손셈 · 종이 3쪽", async ({ page, request }) => {
   test.setTimeout(180_000);
   const s = STU[0], sid = S.stu[s.n];
-  const m = await seedTermMock((a, b) => call(request, a, b), { term_id: S.term2, school_year: 2027, round: 1, date: "2026-09-05", mathMax: 40, sciMax: 30, title: "가상 첫 주 모의", rows: [{ student_id: sid, m: 30, s: 18 }] });
+  // 같은 과정의 앞 학기 시험은 새 학기에도 누적으로 들어온다 → 체크를 풀어 '한 회뿐'인 학기로 만든다(마지막 시험이라 앞 학기 값은 더 보지 않음)
+  for (const x of ((await call(request, "evalRounds", { term_id: S.term2 })).year_mocks as J[]).filter((y) => y.on)) await call(request, "termMockDelete", { term_id: S.term2, assessment_id: x.assessment_id, ver: x.ver });
+  await seedTermMock((a, b) => call(request, a, b), { term_id: S.term2, school_year: 2027, round: 1, date: "2026-09-05", mathMax: 40, sciMax: 30, title: "가상 첫 주 모의", rows: [{ student_id: sid, m: 30, s: 18 }] });
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term2}/report/${S.cls[K1]}`, 60_000);
-  await expect(page.locator(".content")).toContainText("아직 리포트 기간이 없습니다");
-  await expect(page.locator(".content")).toContainText("(지금 1회)");
-  await shot(page, "첫주_기간없음");
-  await call(request, "reportPeriodSave", { term_id: S.term2, from: [], periods: [{ no: 1, name: "첫 주", ids: [m.aid] }] });
-  await page.reload();
+  // 만든 리포트 목록은 과정의 모든 학기 것을 함께 보인다(범위에 학기 이름이 붙음) — 새 학기 것은 아직 없음
+  const made = page.getByRole("table", { name: "만든 리포트 목록" });
+  await expect(made.locator("tbody tr")).toHaveText([/2차\s*가상 표학기/, /1차\s*가상 표학기/]);
+  await shot(page, "첫주_앞학기_리포트만");
+  const no = await seedReport((a, b) => call(request, a, b), S.term2, { name: "첫 주", rounds: [1] });
+  await page.goto(`/#/weiz/class/${S.term2}/report/${S.cls[K1]}/${no}`);
   await page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr").filter({ hasText: s.n }).locator(".pv-open").click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });
   await expect(v.locator(".rp-kpi")).toBeVisible();

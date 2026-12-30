@@ -12,6 +12,7 @@ import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
+import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, strIn } from "../../lib/util.ts";
 import { logChanges, mustOwn, refName, same, teacherScope } from "../../lib/class_change.ts";
@@ -131,6 +132,7 @@ export default [
       else if (field === "starts_on" || field === "ends_on") val = body.value == null || body.value === "" ? null : ymdDate(body.value);
       // 정원(비우면 없음) · 석차 묶음: classSetup 과 같은 범위(전에는 담임 갈래로 넘어가 '강사' 오류 — 화면이 생기며 찾음 12-25)
       else if (field === "cap") { val = numOpt(body.value, "정원"); if (((val as number | null) ?? 0) > 200) fail("정원은 1~200 명입니다."); }
+      else if (field === "school_year") val = yearIn(body.value);
       else if (field === "rank_grp") val = strIn(body.value, 20, "석차 묶음은", String(row.rank_grp ?? "")).trim();
       else val = (await refsOf(tx, ws, cid, { staff_id: body.value })).staff_id; // 담임
       if (same(cur, val)) return { ok: true, row, value: cur };

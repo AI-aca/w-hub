@@ -7,6 +7,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { gradeOf } from "../../web/src/shared/core/grade";
 
 test.describe.configure({ mode: "serial" });
@@ -141,6 +142,11 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await expect(t.locator("tbody tr")).toHaveCount(4);
   await expect(t.locator("tbody tr").first()).toContainText("가상가1");
   expect((await t.locator("thead th").allTextContents()).slice(0, 5), "학생 표 앞 칸 차례: 이름 → 학교 → 센터 → 반(요구 1 · 학교는 이름 바로 옆 칸)").toEqual(["합계 석차", "학생", "학교", "센터", "반"]);
+  // 칸 머리 정렬: 작은 것부터 → 큰 것부터 → 처음(합계 석차) 차례
+  const names = async () => (await t.locator("tbody tr").allInnerTexts()).map((x) => x.match(/가상[가나다]\d/)![0]), first = await names(), kid = t.locator("thead th", { hasText: /^학생/ }), abc = ["가상가1", "가상가2", "가상나2", "가상나3"];
+  await kid.click(); await expect(kid).toContainText("▲"); expect(await names()).toEqual(abc);
+  await kid.click(); await expect(kid).toContainText("▼"); expect(await names()).toEqual([...abc].reverse());
+  await kid.click(); await expect(kid).toHaveText("학생"); expect(await names(), "세 번째 누르면 처음 차례").toEqual(first);
   // 적용 뒤에도 반편성 줄에서 한 명씩
   await page.getByRole("tab", { name: "반편성" }).click();
   const row = page.getByRole("table", { name: "학생·반편성 표" }).locator("tbody tr", { hasText: "가상다2" });
@@ -202,15 +208,15 @@ test("반편성 승급 · 유급 후보: 받은 총점에 소수 꼬리가 있�
   await page.unroute(API);
 });
 
-// 11월 진단 학생 리포트 인쇄: 학기에 잇지 않은 가상 모의고사 둘(준비의 11월 두 회)을 리포트 기간 0(11월 진단)으로 저장 → 반 전체 인쇄를 A4 로 점검
+// 11월 진단 학생 리포트 인쇄: 학기에 잇지 않은 가상 모의고사 둘(준비의 11월 두 회)으로 모의고사만 리포트를 만들고 → 반 전체 인쇄를 A4 로 점검
 test("인쇄물 점검: 11월 진단 학생 리포트 반 전체 인쇄(A4 미리보기)", async ({ page, request }) => {
   test.setTimeout(240_000);
   const pv = await call(request, "reportPeriods", { term_id: S.term });
   const ids = (pv.choices as J[]).map((x) => x.id);
   expect(ids.length, "학기에 잇지 않은 가상 모의고사 둘").toBe(2);
-  const saved = await call(request, "reportPeriodSave", { term_id: S.term, periods: [{ no: 0, name: "11월 진단", ids }], from: pv.saved ? (pv.periods as J[]).map((p) => ({ no: p.no, ver: p.ver })) : [] });
-  expect(saved.conflict ?? false).toBe(false);
-  await owner(page, `/#/weiz/class/${S.term}/report/${S.cls[0]}/nov`);
+  await call(request, "setupCell", { kind: "course", id: S.course, field: "school_year", value: 2096, from: null }); // 학년도를 정해야 그 학년도 모의고사를 고를 수 있음
+  const no = await seedReport((a, b) => call(request, a, b), S.term, { name: "11월 진단", only: ids });
+  await owner(page, `/#/weiz/class/${S.term}/report/${S.cls[0]}/${no}`);
   const all = page.getByRole("button", { name: "반 전체 인쇄" });
   await expect(all).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => { window.print = () => {}; });

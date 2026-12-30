@@ -82,15 +82,23 @@ Deno.test({ name: "보고서 다듬기 = 원본(SYSTEM_DATA 뒤 지우기·영�
   for (const k of ["sciReport", "sciQuote(관리)", "sciQuote(교사)"]) report(k);
 }});
 
-Deno.test({ name: "역할별로 보내는 것: 관리 = 점수/배점·설명·소계 · 그 밖 = 제목과 근거 문장만(소계·'(-25점)' 없음)", ...opts, fn: () => {
+Deno.test({ name: "역할별로 보내는 것: 관리 = 점수/배점·탐색 범위·설명·소계 · 그 밖 = 종합 평가 글과 제목·근거 문장만(점수 글자 없음)", ...opts, fn: () => {
   const d = { mathGrades: ["2-1 수학 B (-25점)"], mathSeteukExtracted: { "2-1": { deepArr: ["가상 깊은 탐구"], basicArr: [], negativeArr: [] } } };
   const a = C.sciBasis(d, "**학업역량 (210점 만점)**: 1 점", 300, true), t = C.sciBasis(d, "**학업역량 (210점 만점)**: 1 점", 300, false);
   deepStrictEqual(a.cards.length, 30);
   ok("score" in a.cards[0] && "desc" in a.cards[0]);
-  deepStrictEqual(Object.keys(t.cards[0]).sort(), ["quote", "range", "title"]);
+  deepStrictEqual(Object.keys(t.cards[0]).sort(), ["quote", "title"]); // 탐색 범위도 관리만(원본과 같음)
   ok((a.cards[9].quote as string[]).some((q) => /소계 \d+점/.test(q)) && !(t.cards[9].quote as string[]).some((q) => /소계/.test(q)));
   ok((a.cards[0].quote as string[]).some((q) => q.includes("(-25점)")) && !(t.cards[0].quote as string[]).some((q) => q.includes("(-25점)")));
-  ok(/학업역량 \(210점 만점\)\*\*: \d+ 점/.test(a.report) && a.report === t.report, "보고서는 역할과 상관없이 같음");
+  ok(/학업역량 \(210점 만점\)\*\*: \d+ 점/.test(a.report) && a.report === t.report, "영역 점수는 원본처럼 누구에게나");
+  // 원본 식으로는 남는 점수 글자까지: 0 보다 작은 소계 · -25점 아닌 감점 · 총평 속 항목 점수 · 깨진 관리자 구역
+  const e = { mathGrades: ["2-1 수학 B (-15점)", "2-2 수학 A"], mathSeteukExtracted: { "2-1": { deepArr: [], basicArr: [], negativeArr: ["가상 아쉬운 점", "가상 아쉬운 점 둘"] } } };
+  const R = "가상 총평 (+3점) 문장\n<!-- ADMIN_ONLY_START -->\n가상 1번 40점\n<!-- ADMIN_ONLY_END -->\n가상 끝 문장";
+  const x = C.sciBasis(e, R, 300, true), y = C.sciBasis(e, R, 300, false);
+  ok(JSON.stringify(x.cards).includes("소계 -2점") && JSON.stringify(x.cards).includes("(-15점)"), "관리에게는 그대로");
+  ok(!/소계|점\)|"(score|max|desc|range|remaining)"/.test(JSON.stringify(y.cards)), "그 밖에는 카드에 점수 글자가 없음");
+  ok(JSON.stringify(y.cards).includes("[2-1학기]") && JSON.stringify(y.cards).includes("가상 아쉬운 점"), "학기 머리 줄과 찾은 내용은 남음");
+  ok(!/\+3점|가상 1번 40점/.test(y.report) && /가상 총평 문장/.test(y.report) && /가상 끝 문장/.test(y.report), y.report);
   deepStrictEqual(C.sciBasis(null, null, null, true).cards, [], "근거가 없으면 빈 카드(원본처럼)");
 }});
 
@@ -116,7 +124,7 @@ Deno.test({ name: "옮겨 온 채점 결과의 영역별 점수(결과 요약의
 // 항목 116 고칠 것 2: 새 진단·옮겨 온 옛 생기부분석 결과(engine 'record')도 같은 '점수 근거' 모양(recordBasis). AI 는 부르지 않는다.
 /** 원본 카드에 없는 칸(탐색 범위)을 뺀 카드 — 나머지는 원본과 글자까지 같아야 함 */
 // deno-lint-ignore no-explicit-any
-const bare = (cards: any[]) => cards.map(({ range: _r, ...c }) => c);
+const bare = (cards: any[]) => cards.map(({ range: _r, remaining: _l, ...c }) => c);
 Deno.test({ name: "새 진단 점수 근거: 저장된 항목 점수로 30카드(다시 계산과 같음) · 점수가 없거나 모자라면 근거로 다시 계산 · 이상한 근거여도 던지지 않음", ...opts, fn: () => {
   const r = rng(116);
   for (let i = 0; i < CASES; i++) {
@@ -161,12 +169,18 @@ Deno.test({ name: "새 진단 점수 근거: 역할 거르기(관리 = 점수·�
   const a = C.recordBasis(d, sc, adv, "ALL", 250, true), t = C.recordBasis(d, sc, adv, "ALL", 250, false);
   deepStrictEqual(a.cards.length, 30);
   ok("score" in a.cards[0] && "desc" in a.cards[0]);
-  deepStrictEqual(Object.keys(t.cards[0]).sort(), ["quote", "range", "title"]);
+  deepStrictEqual(Object.keys(t.cards[0]).sort(), ["quote", "title"]); // 탐색 범위도 관리만(원본과 같음)
   ok(!(t.cards[0].quote as string[]).some((q) => q.includes("(-25점)")), "그 밖 역할에는 감점 숫자 없음");
   ok(a.report.includes("**🔥 종합 생기부 평가 점수**: 250 점") && a.report.includes("가상 종합 의견") && a.report.includes("- 가상 감점 주의"));
   ok(a.report.includes("3학년 1학기까지 반영한 내신") && !a.report.includes("남은 학기 전 과목"), "3-1까지: 끝난 생기부 문장");
   const b = C.recordBasis(d, { ...W.scoreByStage(d, "B"), gate: W.gateByStage(d, "B") }, adv, "B", 250, true);
   ok(b.report.includes("남은 학기"), "2-1까지: 저장된 관문 문장 그대로");
+  // 없앤 관리자용 결과표에만 있던 것(원장님 12-29): 남은 학기에 더 얻을 수 있는 점수 · 사례 부족 분류 — 관리만
+  const sb = { ...W.scoreByStage(d, "B"), gate: W.gateByStage(d, "B") }, short = { ...adv, exampleShortage: [{ label: "가상 분류", have: 1, need: 3 }] };
+  const bs = C.recordBasis(d, sb, short, "B", 250, true), bt = C.recordBasis(d, sb, short, "B", 250, false), left = (c: object) => (c as { remaining?: number }).remaining ?? 0;
+  deepStrictEqual(bs.cards.map(left), sb.items.map((i) => Math.max(0, i.remaining)), "남은 점수 = 저장 값");
+  ok(bs.cards.some((c) => left(c) > 0) && !a.cards.some((c) => left(c) > 0), "3-1까지는 남은 점수 없음");
+  deepStrictEqual([bs.shortage, bt.shortage, bt.cards.some((c) => left(c) > 0)], [["가상 분류 1/3건"], [], false]);
   deepStrictEqual(a.missing.length, 1, "조언이 있으면 강점·약점 글 한 줄만");
   deepStrictEqual(a.missing[0], "영역별 강점·약점 글이 없어 조언 요약으로 대신합니다.", "화면 글에 옛 사이트 이름 없음(둘러보기 7)");
   ok(a.missing.every((m: string) => !m.includes("옛")), "알림 줄에 '옛' 없음");
@@ -174,15 +188,6 @@ Deno.test({ name: "새 진단 점수 근거: 역할 거르기(관리 = 점수·�
   const w = C.recordBasis(d, sc, adv, "ALL", 250, false, "학업역량은 가상 감점입니다. [종합 총평] 가상 결론입니다.");
   ok(w.report.includes("**영역별 총평**\n\n학업역량은 가상 감점입니다.\n\n[종합 총평] 가상 결론입니다.") && w.report.includes("**조언 요약**") && w.missing.length === 0, "영역별 총평이 있으면 알림 없음");
   ok(w.report.includes("지원학교 적합도") && w.report.includes(C.YEAR3_NOTE), "적합도 · 3학년 미반영 안내");
-}});
-
-Deno.test({ name: "결과표 '산정 근거' 쪽: 30항목마다 탐색 범위 · 근거 문장. 점수 · 배점 · 채점 기준은 관리자용만", ...opts, fn: () => {
-  const d = { mathGrades: ["2-1 수학 B (-25점)"], mathSeteukExtracted: { "2-1": { deepArr: ["가상 깊은 탐구"] }, "2-2": { deepArr: ["가상 뒤 탐구"] } } }, sc = W.scoreByStage(d, "B");
-  const p = C.paperBasis(d, sc, "B", false), a = C.paperBasis(d, sc, "B", true);
-  deepStrictEqual([p.length, a.length, C.SCI_RANGE.length], [30, 30, 30]);
-  ok(p.every((c) => Object.keys(c).sort().join() === "quote,range,title") && !JSON.stringify(p).includes("소계") && !JSON.stringify(p).includes("(-25점)"), "점수 없음");
-  ok(a[9].range.startsWith("교과학습발달상황(세부능력 및 특기사항) 내 수학 교과") && "score" in a[9] && !JSON.stringify(p).includes("가상 뒤 탐구"), "고른 학기 뒤 문장 없음");
-  deepStrictEqual([C.paperBasis(null, null, "B", false), C.paperBasis({}, sc, "B", false)], [[], []]);
 }});
 
 Deno.test({ name: "적힌 학기 표시: 고른 학기 뒤의 수상 · 탐구 · 독서 · 봉사 · 출결 · 부정 표현은 점수에 들어가지 않고, 표시가 없는 진단은 그대로", ...opts, fn: () => {

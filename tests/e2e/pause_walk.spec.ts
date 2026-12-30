@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { API, SIGN, WEB } from "./urls";
 import { SHEET_RULES } from "./sheet_rules";
 
@@ -37,8 +38,8 @@ const f1 = (x: number | null) => (x == null ? "-" : (Math.round(x * 10) / 10).to
 const took = (sc: Sc[], m: number) => sc[m - 1];
 const finalOf = (sc: Sc[], upto: number) => { const c = sc.slice(0, upto).filter((x): x is [number, number] => !!x).map(comp); return 20 + 0.35 * (c.length ? mean(c)! / 2 : 0); };
 const rAvg = (m: number) => mean(STU.map(([, sc]) => took(sc, m)).filter((x): x is [number, number] => !!x).map(comp))!;
-/** 2차(4~6회) 첫 쪽 환산 칸: 학생 본 회 평균 · 본 회차 반 평균 */
-const k2 = (sc: Sc[]) => { const R = [4, 5, 6].filter((m) => took(sc, m)); return [mean(R.map((m) => comp(took(sc, m)!))), mean(R.map(rAvg))]; };
+/** 2차(1~6회를 넣은 리포트) 첫 쪽 환산 칸: 학생 본 회 평균 · 본 회차 반 평균 */
+const k2 = (sc: Sc[]) => { const R = [1, 2, 3, 4, 5, 6].filter((m) => took(sc, m)); return [mean(R.map((m) => comp(took(sc, m)!))), mean(R.map(rAvg))]; };
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -102,6 +103,8 @@ test("준비: 과정 · 학기 · 과목 둘 · 반 · 학생 셋 · 모의고�
     const rows = STU.filter(([, sc]) => sc[k]).map(([nm, sc]) => ({ student_id: S.stu[nm], m: sc[k]![0], s: sc[k]![1] }));
     await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2026, round: k + 1, date: d, mathMax: 40, sciMax: 30, rows, title: `가상 휴회모의 ${k + 1}회` });
   }
+  await seedReport((a, b) => call(request, a, b), S.term);
+  await seedReport((a, b) => call(request, a, b), S.term, { name: "2차", rounds: [1, 2, 3, 4, 5, 6] });
   const ver = async () => (await call(request, "rosterList", { course_id: S.course })).rows.find((x: J) => x.student_id === S.stu["가상휴회정"]).ver;
   await call(request, "classPause", { course_id: S.course, student_id: S.stu["가상휴회정"], paused: true, on_date: PAUSE[0], note: "가상 휴회", from_ver: await ver() });
   await call(request, "classPause", { course_id: S.course, student_id: S.stu["가상휴회정"], paused: false, on_date: PAUSE[1], note: "가상 복귀", from_ver: await ver() });
@@ -147,10 +150,8 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
     await page.keyboard.press("Escape");
   }
 
-  // 2. 학생 리포트 2차(4~6회): 정 — 숫자는 6회만, 그래프 4 · 5회 자리 '휴회' · 선 끊김, 설명 글 · 성적표 칸 '휴회'
-  await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}`);
-  await idle(page);
-  await page.getByLabel("리포트 기간").selectOption({ label: "리포트 2차 · 4~6회" });
+  // 2. 학생 리포트 2차(1~6회): 정 — 숫자는 본 회만, 그래프 4 · 5회 자리 '휴회' · 선 끊김, 설명 글 · 성적표 칸 '휴회'
+  await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}/2`);
   await idle(page);
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
   await list.locator("tbody tr").filter({ hasText: "가상휴회정" }).locator(".pv-open").click();
@@ -158,7 +159,7 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
   await expect(v.locator(".rp-id .namebox")).toHaveText("가상휴회정");
   await expect(v.locator(".rp-kpi")).toBeVisible();
   await shot(page, "리포트_정_2차_그래프");
-  await v.locator(".rp-t.rk").scrollIntoViewIfNeeded();
+  await v.locator(".rp-t.rk").first().scrollIntoViewIfNeeded();
   await shot(page, "리포트_정_2차_성적표");
   if (TAG === "전") return;
   const [pm, pc] = k2(STU[2][1]);

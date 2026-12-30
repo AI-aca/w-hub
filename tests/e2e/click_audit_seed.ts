@@ -3,8 +3,10 @@
 // 보통 자료의 모양은 uiux.spec.ts 의 준비 단계를 줄여서 따랐다(수업 학기·반 2개·학생 6명·모의고사·내신·문항 분석·입시).
 import { execFileSync } from "node:child_process";
 import type { APIRequestContext } from "@playwright/test";
+import { naesinYear } from "./naesin_year";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 
 export type J = Record<string, any>;
 export const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -27,7 +29,7 @@ export const ROLES = [
 ] as const;
 export const OWNER = { key: "원장", role: "owner", email: "owner@test.kr", name: "가상원장" } as const;
 
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = naesinYear;
 const ymd = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
 const NOW = (() => { const t = new Date(); t.setHours(12, 0, 0, 0); return t; })();
 const sat = (n: number) => { const t = new Date(NOW); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 1) % 7) + n * 7); return t; };
@@ -110,6 +112,7 @@ export async function seedNormal(rq: APIRequestContext, owner: string, me: J): P
     await seedTermMock(c, { term_id: term, school_year: 2095, round: xi + 1, date: ymd(sat(xi - past.length)), mathMax: 100, sciMax: 120,
       rows: cls.flatMap((k, ci) => stu[k].map((sid, j) => ({ student_id: sid, m: drop(xi, ci, j, 30 - ci * 3 - j * 4) * 2.5, s: (25 - ci * 2 - j * 3) * 4 }))) });
   }
+  await seedReport(c, term); // 학생 리포트 1차(전체)
   // 진도 주차(수학·과학 하나씩 — 찾기 시험 4-1 cl-plan: 주차가 없어 진도 표가 그려지지 않던 것)
   for (const category of ["수학", "과학"]) await c("weekSave", { term_id: term, category, label: "가상 1주차" });
   // 모의고사 1개(문항 4개씩), 응시 6명

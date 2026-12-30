@@ -480,7 +480,7 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await p2.close();
 });
 
-test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문장만 · 요약(빠진 학기 칩) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {
+test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 점수 없는 카드 · 요약(빠진 학기 칩) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {
   await open(page, "iq-ad@test.kr", `/#/weiz/record/${S.A}`);
   await page.getByRole("link", { name: "점수 근거" }).first().click();
   // 진단 이력의 [점수 근거] = 학생 화면 위 큰 겹침(항목 117 뼈대 9절 6번) — 주소엔 ?v=b.… 만
@@ -506,13 +506,13 @@ test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문�
   await open(p2, "iq-vw@test.kr", `/#/weiz/record/${S.A}/basis`);
   await expect(p2.locator(".bs-card")).toHaveCount(30);
   await expect(p2.locator(".bs-card .chip")).toHaveCount(0);
-  await expect(p2.locator(".bs-desc")).toHaveCount(0);
-  await expect(p2.locator(".bs-card").first()).not.toContainText("(-25점)");
+  await expect(p2.locator(".content")).not.toContainText("소계");
+  await expect(p2.locator(".content")).not.toContainText("(-25점)");
   await clean(p2, "점수 근거(열람)");
   await shot(p2, "09_채점근거_열람");
-  await p2.goto(`/#/weiz/record/${S.B}/basis`);
-  await expect(p2.getByText("아직 진단 결과가 없습니다", { exact: false })).toBeVisible(); // 항목 116: 새 진단도 이 탭에 나와 빈 글이 바뀜
   await p2.close();
+  await page.goto(`/#/weiz/record/${S.B}/basis`);
+  await expect(page.getByText("아직 진단 결과가 없습니다", { exact: false })).toBeVisible(); // 항목 116: 새 진단도 이 탭에 나와 빈 글이 바뀜
 });
 
 test("권한: 맡지 않은 센터 학생은 열 수 없음 · 주소의 학생과 등록 줄이 다르면 알림", async ({ page }) => {

@@ -57,7 +57,7 @@ const WORDS = [
   { bad: /시험지\s*분석/g, good: "내신 기출 분석", why: "화면 이름은 '내신 기출 분석'(화면_기준 2-1)" },
   { bad: /칸\s*기록/g, good: "바뀐 내역", why: "고친 기록 화면은 '바뀐 내역'(화면_기준 1-2) — 옛 이름 '칸 기록'을 화면 글에 쓰지 않음" },
   { bad: /(?:왼쪽|사이드)\s*탭|(?:성적 입력|종합성적|순위별 정리|시험 목록|시험 설정|바뀐 내역|문항 입력|문항 리포트|출제 통계|기출 시험 목록|내신 설정|수업 현황|입력 현황|평가 대시보드|학생 리포트|집중관리|과목 경보)\s*탭/g,
-    good: "화면(왼쪽 화면 목록 이름 그대로)", why: "왼쪽 화면 목록의 항목은 '탭'이 아니라 '화면'(화면_기준 3-0). '탭'은 한 화면 안의 갈래(관리자용 탭·학부모용 탭)와 엑셀 시트에만" },
+    good: "화면(왼쪽 화면 목록 이름 그대로)", why: "왼쪽 화면 목록의 항목은 '탭'이 아니라 '화면'(화면_기준 3-0). '탭'은 한 화면 안의 갈래(선생님용 탭·학부모용 탭)와 엑셀 시트에만" },
   { bad: /(?<!(?:실전특강|모의고사|학생|평가|\})\s?)성적표/g, good: "모의고사 성적표 · 학생 리포트", only: /^web\/src\/areas\/class\//,
     why: "실전특강 화면에서 '성적표'만 쓰면 어느 종이인지 모름 — '모의고사 성적표'·'학생 리포트'(화면_기준 2-1)" },
 ];
@@ -222,7 +222,7 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'html`<p>상태: null</p>`', "ban", 1], ["a.ts", 'html`<small>ver 2</small>`', "ban", 1],
     ["web/src/shared/ui/file_pick.ts", 'html`<input type="file" accept=${o.accept}>`', "ban", 0], ["a.ts", "const ok = x != null && s.ver > 0;", "ban", 0],
     ["a.ts", 'html`<button ?disabled=${x == null}>저장</button>`', "ban", 0], ["a.ts", 'throw new Error("성적입력 탭 2행 오류");', "word", 0],
-    ["a.ts", 'html`<p>진단지 위쪽 관리자용 탭을 누릅니다.</p>`', "word", 0], ["a.ts", 'html`<h3>내신 기출 분석 · 바뀐 내역</h3>`', "word", 0],
+    ["a.ts", 'html`<p>진단지 위쪽 선생님용 탭을 누릅니다.</p>`', "word", 0], ["a.ts", 'html`<h3>내신 기출 분석 · 바뀐 내역</h3>`', "word", 0],
     ["a.ts", 'html`<b>${ok ? html`<i>NaN</i>` : nothing}</b>`', "ban", 1], ["a.ts", 'const f = document.createElement("input"); f.type = "file";', "ban", 1],
     ["a.ts", 'html`<input class="x" @change=${(e) => go(e)} type="file">`', "ban", 1], ["a.ts", 'const who = u.email.slice(0, u.email.indexOf("@"));', "ban", 1],
     ["a.ts", 'const css = CSS.replace(/@media print\\{[\\s\\S]*$/, ""); html`<b title="ID">${v ?? "-"} · ${"null"} · ${`${n} ver`}</b>`', "ban", 0],

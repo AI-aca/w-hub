@@ -132,6 +132,42 @@ Deno.test({ name: "회차 표 · 셈: 안 본 과목 = 0점(수학도 — 원장
   near(m100(I.가), 59, "가 모의 몫"); near(m100(I.라), 57, "라 모의 몫"); near(m100(I.나), 58, "나 모의 몫"); near(m100(I.다), 20, "다 = 40 / 2, 안 본 2회는 뺌");
 }});
 
+Deno.test({ name: "환산 비율이 잘못 저장된 시험(0 · 글): 원점수는 그대로, 평가 · 결과 · 리포트가 환산 · 석차를 내지 않고 까닭을 보냄 · 비율을 고치면 되돌아옴", ...opts, fn: async () => {
+  const ev = async () => ok200(await W("viewer", "evalClass", { term_id: I.term, class_id: I.A })), rep = async () => ok200(await W("viewer", "reportData", { term_id: I.term, class_id: I.A, k: 1 }));
+  const conv = async (math: string) => await sql`update assess.assessments set config = jsonb_set(config, '{conv,math}', to_jsonb(${math}::text)) where id = ${I.m2}`;
+  await sql`insert into class.report_periods (term_id, no, name, mock_ids) values (${I.term}, 1, ${"가상 기간"}, ${[I.m1, I.m2]})`; // 회차가 셋보다 적으면 기간을 정해야 리포트가 나온다
+  const ev0 = await ev(), rep0 = await rep();
+  ok(rep0.reports.length, "리포트가 있음");
+  eq([ev0.rounds.some((x: J) => "bad" in x), "bad_rounds" in rep0], [false, false], "바른 비율이면 칸이 없음(응답이 전과 같음)");
+  for (const math of ["0", "글"]) {
+    await conv(math);
+    const why = [`수학 "${math}"`], s2 = await sheet(2);
+    eq([rowOf(s2, I.가).math_sum, rowOf(s2, I.가).conv, rowOf(s2, I.가).rank, s2.avg_conv, s2.cnt], [100, null, null, null, 0], "회차 표: 합계는 있고 환산 · 석차는 없음");
+    const rs = await rounds();
+    eq([rs[1].taken, rs[1].avg_conv, rs[1].bad, rs[0].bad], [2, null, why, undefined], "본 학생 수는 그대로");
+    const e = await ev(), of = (sid: string) => e.rows.find((r: J) => r.student_id === sid);
+    eq(e.rounds.map((x: J) => x.bad), [undefined, why]);
+    near(of(I.가).mock100, 58, "가 = 바른 1회만 116 / 2"); near(of(I.라).mock100, 70, "라 = 140 / 2");
+    eq([of(I.가).trend.map((t: J) => t.round), 2 in of(I.가).raw, 2 in of(I.나).raw], [[1], true, false], "추이에 없음 · 본 학생만 성적표 칸");
+    const p = await rep(), r = p.reports.find((x: J) => x.student_id === I.가), n = p.reports.find((x: J) => x.student_id === I.나);
+    eq(p.bad_rounds, [{ name: "2회", bad: why }]);
+    near(r.kpi[0].v, 116, "환산 평균 = 1회만");
+    eq([r.mock[1].round, r.mock[1].bad, r.mock[1].conv.v, r.mock[1].rows.at(-1).c.v], [2, true, null, 100], "성적표: 원점수는 있고 환산은 비움");
+    eq([r.chart.gap, n.chart.gap], [[{ round: 2, t: "비율 오류" }], [{ round: 2, t: "미응시" }]], "본 학생은 비율 오류, 안 본 학생은 미응시");
+    ok(r.chartNote.includes("2회는 환산 비율이 잘못돼(비율 오류)"), r.chartNote);
+    const mk = ok200(await W("viewer", "evalResult", { term_id: I.term, view: "mock", on_date: "2026-12-01" }));
+    eq([mk.rounds[1].bad, mk.rows.find((x: J) => x.student.student_id === I.가).by[2]], [why, { conv: null, rank: null }]);
+  }
+  // 그 회만 넣은 리포트: 본 학생은 비율 때문에, 안 본 학생은 안 봐서 리포트가 없다
+  await sql`update class.report_periods set mock_ids = ${[I.m2]} where term_id = ${I.term}`;
+  const lone = (await rep()).students as J[];
+  eq([I.가, I.나].map((id) => { const x = lone.find((s) => s.student_id === id)!; return [x.has, x.none]; }), [[false, "ratio"], [false, "absent"]]);
+  await sql`update class.report_periods set mock_ids = ${[I.m1, I.m2]} where term_id = ${I.term}`;
+  await conv("1.2");
+  eq([await ev(), await rep()], [ev0, rep0], "고치면 전과 같은 값");
+  await sql`delete from class.report_periods where term_id = ${I.term}`;
+}});
+
 Deno.test({ name: "빼기: 입력 권한 · 수강생만 · 그 회를 그 학생 셈에서 뺌 · 끄면 되돌아옴 · 모의고사 영역은 그대로", ...opts, fn: async () => {
   const before = await mockPrint();
   eq((await W("viewer", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: true })).status, 403, "열람 권한");
@@ -159,7 +195,7 @@ Deno.test({ name: "빼기: 입력 권한 · 수강생만 · 그 회를 그 학�
   eq(await mockPrint(), before, "모의고사 영역 자료는 그대로(응시 줄 상태도)");
 }});
 
-Deno.test({ name: "결과 · 석차 기준 응시자 전체 · 회차 번호 바꾸기(커트라인 같이) · 풀기(모의고사 점수는 남음)", ...opts, fn: async () => {
+Deno.test({ name: "결과 · 석차 기준 응시자 전체 · 회차 번호 바꾸기 · 평가에서 빼기 · 다시 넣기(점수 · 학생 빼기 · 석차 기준은 남음)", ...opts, fn: async () => {
   const x = (await rounds())[0];
   eq((await W("mgr", "termMockSave", { term_id: I.term, id: I.r1, ver: x.ver + 9, assessment_id: I.m1 })).status, 409, "낡은 ver");
   ok200(await W("mgr", "termMockSave", { term_id: I.term, id: I.r1, ver: x.ver, assessment_id: I.m1, rank_basis: "all" }));
@@ -170,33 +206,31 @@ Deno.test({ name: "결과 · 석차 기준 응시자 전체 · 회차 번호 바
   eq(mk.rows[0].student.student_id, I.가, "합계 석차 1 = 가(116 + 120 = 236)");
   const out = mk.rows.find((r: J) => r.student.student_id === I.밖);
   near(out.sum, 188, "밖 = 1회만 188"); eq([out.out, out.class_id], [true, null], "특강 밖 응시자 표시");
-  ok200(await W("mgr", "cutSave", { term_id: I.term, round: 1, grp: 0, value: 150 }));
   const y = (await rounds())[0];
   ok200(await W("mgr", "termMockSave", { term_id: I.term, id: I.r1, ver: y.ver, no: 5, assessment_id: I.m1, rank_basis: "all" }));
-  eq((await sql`select round::int as r from class.cutlines where term_id = ${I.term}`).map((c) => c.r), [5], "커트라인이 5회로 같이 감");
   const before = await mockPrint();
   const z = (await rounds()).find((r) => r.no === 5)!;
   ok200(await W("mgr", "termMockDelete", { term_id: I.term, id: z.id, ver: z.ver }));
-  eq([(await rounds()).map((r) => r.no), (await sql`select count(*)::int as n from class.cutlines where term_id = ${I.term}`)[0].n], [[2], 0], "풀면 커트라인도 지움");
-  // 풀기 전 확인 창의 수(cuts) · 지운 커트라인 값은 변경 기록에 남음(되살릴 근거 — 지우기 훑기 12-23)
-  eq(z.cuts, 1, "풀면 함께 삭제되는 커트라인 칸 수");
-  const [lg] = await sql`select detail from core.audit_log where action like '%회차 풀기' order by id desc limit 1`;
-  eq(((lg.detail as J).cutlines as J[]).map((c) => [c.round, Number(c.value)]), [[5, 150]], "지운 커트라인 값이 기록에 남음");
+  eq((await rounds()).map((r) => r.no), [2], "빼면 이 학기 회차에서 빠짐");
   eq(await mockPrint(), before, "모의고사 점수는 그대로");
-  I.r1 = ok200(await W("mgr", "termMockSave", { term_id: I.term, no: 1, assessment_id: I.m1 })).id; // 다시 이음(아래 같이 쓰기 시험용)
+  I.r1 = ok200(await W("mgr", "termMockSave", { term_id: I.term, no: 1, assessment_id: I.m1 })).id; // 다시 넣음(아래 같이 쓰기 시험용)
+  const back = (await rounds())[0];
+  eq([back.no, back.rank_basis], [1, "all"], "다시 넣으면 석차 기준 그대로");
+  eq((await W("mgr", "termMockDelete", { term_id: I.term, assessment_id: I.m1, ver: back.ver + 1 })).status, 409, "낡은 ver 로는 빼지 못함");
+  eq((await W("tch", "termMockDelete", { term_id: I.term, assessment_id: I.m1, ver: back.ver })).status, 403, "입력 권한으로는 빼지 못함");
 }});
 
 Deno.test({ name: "같이 쓰기: 빼기 켜기 둘 · 빼기와 풀기 · 새 회차 번호 둘", ...opts, fn: async () => {
   // 빼기 켜기 둘: 둘 다 성공하고 줄은 하나(on conflict do nothing)
   await race(["mockSkipSave"], { rounds: 10, ok: 2,
-    setup: async () => { await sql`delete from class.mock_skips`; },
+    setup: async () => { await sql`delete from class.course_mock_skips`; },
     calls: same(2, () => W("tch", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.나, skip: true })),
-    check: async () => eq((await sql`select count(*)::int as n from class.mock_skips`)[0].n, 1),
+    check: async () => eq((await sql`select count(*)::int as n from class.course_mock_skips`)[0].n, 1),
   });
-  // 빼기와 풀기: 풀기가 먼저면 빼기는 404(없는 회차), 빼기가 먼저면 풀기가 지움(남는 빼기 줄 없음)
+  // 학생 빼기와 시험 빼기: 시험 빼기가 먼저면 학생 빼기는 404(없는 회차), 학생 빼기가 먼저면 둘 다 되고 그 줄은 남음(다시 넣으면 그대로)
   await race(["termMockDelete", "mockSkipSave"], { rounds: 10,
     setup: async () => {
-      await sql`delete from class.term_mocks where term_id = ${I.term} and no = 9`;
+      await sql`delete from class.course_mocks where course_id = ${I.course} and no = 9`;
       const m = await mkMock(90 + Math.floor(Math.random() * 9), "2026-11-07", { [I.가]: [20, 20, 20, 20, 15, 15] }).catch(async () => (await sql`select id::int as id from assess.assessments where school_year = 2091 and round >= 90 order by id desc limit 1`)[0].id as number);
       const r = ok200(await W("mgr", "termMockSave", { term_id: I.term, no: 9, assessment_id: m }));
       return { id: r.id, ver: r.ver };
@@ -205,13 +239,13 @@ Deno.test({ name: "같이 쓰기: 빼기 켜기 둘 · 빼기와 풀기 · 새 �
     check: async (rs: J[]) => {
       eq(rs[0].status, 200);
       ok([200, 404].includes(rs[1].status), String(rs[1].status));
-      eq((await sql`select count(*)::int as n from class.mock_skips s left join class.term_mocks m on m.id = s.mock_id where m.id is null`)[0].n, 0);
+      eq((await rounds()).some((r) => r.no === 9), false);
     },
   });
   // 새 회차 번호 둘(같은 학기 · 다른 모의고사): 번호가 겹치지 않는다
   await race(["termMockSave"], { rounds: 6, ok: 2,
     setup: async (i: number) => {
-      await sql`delete from class.term_mocks where term_id = ${I.term} and no > 2`;
+      await sql`delete from class.course_mocks where course_id = ${I.course} and assessment_id not in (${I.m1}, ${I.m2})`;
       return [await mkMock(70 + i * 2, "2026-11-14", {}), await mkMock(71 + i * 2, "2026-11-21", {})];
     },
     calls: [(m: number[]) => W("mgr", "termMockSave", { term_id: I.term, assessment_id: m[0] }), (m: number[]) => W("mgr", "termMockSave", { term_id: I.term, assessment_id: m[1] })],
@@ -250,6 +284,65 @@ Deno.test({ name: "평가의 모의 몫(과목마다): 과목 생물 = 영역 �
   await sql`update assess.items set area = '생태' where assessment_id = ${m} and area = '생명과학'`;
   const no = ok200(await W("viewer", "evalClass", { term_id: term, class_id: cls })).rows.find((r: J) => r.student_id === I.가).comp;
   eq([no[sub.생물], no[sub.화학].mock], [undefined, 50]);
+}});
+
+Deno.test({ name: "학년도 자동 목록(원장님 12-29): 과정의 학년도를 정하면 그 학년도 시험이 체크된 채 보이고 학기가 끝나는 날까지 본 시험이 1회부터 들어감 · 빼면 모든 학기에서 빠짐 · 끝난 학기는 뒤 시험으로 안 바뀜 · 날짜 없는 시험은 목록에만", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 학년도 과정" }));
+  const c = ok200(await W("owner", "classMeta")).courses.find((x: J) => x.name === "가상 학년도 과정").id as number;
+  for (const [name, a, b] of [["1차", "2030-03-01", "2030-06-30"], ["2차", "2030-07-01", "2030-12-31"]]) ok200(await W("owner", "classSetup", { kind: "term", course_id: c, name, starts_on: a, ends_on: b }));
+  const [t1, t2] = ok200(await W("owner", "classMeta")).terms.filter((x: J) => x.course_id === c).map((x: J) => x.id) as number[];
+  ok200(await W("owner", "classSetup", { kind: "subject", course_id: c, name: "대수", category: "수학" }));
+  ok200(await W("owner", "classSetup", { kind: "class", course_id: c, name: "가상반" }));
+  const cls = ok200(await W("owner", "classMeta")).classes.find((x: J) => x.course_id === c).id as number;
+  await sql`insert into class.enrollments (course_id, student_id, class_id, status) values (${c}, ${I.가}, ${cls}, 'active')`;
+  const mk = async (round: number, date: string | null, score: boolean) => { const id = await mkMock(round, date, { [I.가]: score ? [20, 20, 30, 30, 30, 30] : [null, null, null, null, null, null] }); await sql`update assess.assessments set school_year = 2031 where id = ${id}`; return id; };
+  const m1 = await mk(51, "2030-04-06", true), m2 = await mk(52, "2030-08-03", true), m3 = await mk(53, null, false);
+  const at = async (term_id: number) => { const x = ok200(await W("viewer", "evalRounds", { term_id })); return { year: x.year, rounds: (x.rounds as J[]).map((r) => [r.no, r.assessment_id]), list: (x.year_mocks as J[]).map((r) => [r.assessment_id, r.on, r.no, r.has]), raw: x.year_mocks as J[] }; };
+  eq([(await at(t1)).year, (await at(t1)).list], [null, []], "학년도를 모르면 빈 목록");
+  const set = (value: unknown, from: unknown, who = "owner") => W(who, "setupCell", { kind: "course", id: c, field: "school_year", value, from });
+  for (const v of [1999, 2101, 2030.5, "이천"]) eq((await set(v, null)).status, 400, `학년도 ${v}`);
+  eq((await set(2031, null, "tch")).status, 403, "관리 권한만");
+  ok200(await set(2031, null));
+  eq(await at(t1).then((x) => [x.year, x.rounds, x.list]), [2031, [[51, m1]], [[m1, true, 51, true], [m2, true, null, true], [m3, true, null, false]]], "1차 = 1차가 끝나는 날까지 본 시험만");
+  eq((await at(t2)).rounds, [[51, m1], [52, m2]], "2차 = 1회부터 누적");
+  // 이 학기가 끝난 뒤 시험(late): 1차에서 2회 = 2차에 들어감 · 2차에서는 없음. 어느 학기보다 뒤면 들어갈 학기가 없음(null). 손으로 넣어 둔 시험은 뒤에 봤어도 late 가 아님
+  const late = async (term_id: number) => (await at(term_id)).raw.map((r) => [r.assessment_id, r.late]), E1 = "2030-06-30", E2 = "2030-12-31";
+  eq([await late(t1), await late(t2)], [[[m1, null], [m2, { ends_on: E1, next: "2차" }], [m3, null]], [[m1, null], [m2, null], [m3, null]]], "들어갈 학기");
+  await sql`update assess.assessments set date = '2031-01-04' where id = ${m2}`;
+  eq([(await late(t1))[1][1], (await late(t2))[1][1]], [{ ends_on: E1, next: null }, { ends_on: E2, next: null }], "들어갈 학기가 아직 없음");
+  await sql`update assess.assessments set date = '2030-12-31' where id = ${m2}`;
+  eq([(await late(t1))[1][1], (await late(t2))[1][1], (await at(t2)).rounds.length], [{ ends_on: E1, next: "2차" }, null, 2], "끝나는 날 당일은 들어감");
+  await sql`insert into class.term_mocks (term_id, assessment_id, no) values (${t1}, ${m2}, 52)`;
+  eq([(await late(t1))[1][1], (await at(t1)).list[1][2]], [null, 52], "손으로 넣어 둔 시험은 이 학기에 들어감");
+  await sql`delete from class.term_mocks where term_id = ${t1} and assessment_id = ${m2}`;
+  await sql`update assess.assessments set date = '2030-08-03' where id = ${m2}`;
+  const mock100 = async (term_id: number) => ok200(await W("viewer", "evalClass", { term_id, class_id: cls })).rows[0]?.mock100;
+  const was = [await mock100(t1), await mock100(t2)];
+  near(was[0], 100, "1차 = 만점 한 회"); near(was[1], 100, "2차 = 만점 두 회");
+  // 학생 빼기는 과정 것: 2차에서 빼면 1차의 같은 시험에서도 빠지고, 시험을 뺐다 다시 넣어도 남는다
+  const id1 = (ok200(await W("viewer", "evalRounds", { term_id: t2 })).rounds as J[])[0].id;
+  ok200(await W("tch", "mockSkipSave", { term_id: t2, mock_id: id1, student_id: I.가, skip: true, reason: "가상 까닭" }));
+  const sk = ok200(await W("viewer", "evalClass", { term_id: t1, class_id: cls })).skips as J[];
+  eq(sk.map((x) => [x.student_id, x.reason]), [[I.가, "가상 까닭"]], "1차 화면에도 까닭과 함께");
+  // 시험 빼기(어느 학기에서 해도 과정 전체)
+  const v0 = (await at(t1)).raw.find((x) => x.assessment_id === m1)!.ver;
+  eq(v0, 0, "손대지 않은 시험은 줄이 없음");
+  ok200(await W("mgr", "termMockDelete", { term_id: t1, assessment_id: m1, ver: v0 }));
+  eq([(await at(t1)).rounds, (await at(t2)).rounds, (await at(t2)).list[0]], [[], [[52, m2]], [m1, false, null, true]], "빼면 두 학기에서 빠지고 목록에는 남음");
+  ok200(await W("mgr", "termMockSave", { term_id: t2, assessment_id: m1, ver: 1 }));
+  eq([(await at(t1)).rounds, (ok200(await W("viewer", "evalClass", { term_id: t1, class_id: cls })).skips as J[]).length], [[[51, m1]], 1], "다시 넣으면 학생 빼기도 그대로");
+  ok200(await W("tch", "mockSkipSave", { term_id: t1, mock_id: id1, student_id: I.가, skip: false }));
+  eq([await mock100(t1), await mock100(t2)], was, "되돌리면 값도 그대로");
+  // 뒤에 새로 생긴 시험: 체크된 채 2차에만 들어가고, 끝난 1차 값은 그대로
+  const e1 = JSON.stringify(ok200(await W("viewer", "evalClass", { term_id: t1, class_id: cls })));
+  const m4 = await mk(54, "2030-10-05", true);
+  eq([(await at(t2)).rounds, JSON.stringify(ok200(await W("viewer", "evalClass", { term_id: t1, class_id: cls }))) === e1], [[[51, m1], [52, m2], [54, m4]], true]);
+  // 학년도를 비우면 과정 이름 앞 네 자리
+  ok200(await set(null, 2031));
+  for (const [name, year] of [["2031 가상 이름 과정", 2031], ["2031학년도가상", 2031], ["가상 2031", null], ["20312 가상", null]] as const) {
+    ok200(await W("owner", "setupCell", { kind: "course", id: c, field: "name", value: name }));
+    eq((await at(t1)).year, year, name);
+  }
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

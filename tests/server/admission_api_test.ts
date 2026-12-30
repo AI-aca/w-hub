@@ -347,25 +347,23 @@ Deno.test({ name: "글자로 바꾸기만 다시(입력)·진단과 결과 요�
   eq(keyLeak, 0, "키는 작업 기록에 없음");
 }});
 
-Deno.test({ name: "진단지 3종(6-4): 보기마다 서버가 고른 값만·관리자용은 관리만·센터 범위·옛 과학고 결과 막음·열람 기록", ...opts, fn: async () => {
+Deno.test({ name: "진단지 2종(6-4): 보기마다 서버가 고른 값만·없앤 관리자용은 누구에게나 410·센터 범위·옛 과학고 결과 막음·열람 기록", ...opts, fn: async () => {
   const [d] = await sql`select id::int as id, scores_json from admission.diagnoses where student_id = ${S.A} and advice_json is not null order by id desc limit 1`;
   // AI 문장에 '+N점'·'연결 항목' 모양을 넣어 거르기를 본다(가상 문장)
   await sql`update admission.diagnoses set advice_json = jsonb_set(jsonb_set(advice_json, '{summary}', '"가상 요약 (최대 +3점) (연결 항목 4·5번)"'),
     '{exampleShortage}', '[{"label":"가상 분류","have":1,"need":3}]') where id = ${d.id}`;
   const par = ok200(await W(T.vw, "admReport", { diagnosis_id: d.id, mode: "parent" }));
   const tea = ok200(await W(T.vw, "admReport", { diagnosis_id: d.id, mode: "teacher" }));
-  eq([par.report.items, par.report.advice.summary, par.report.advice.shortage, par.report.roadmap.tasks.every((t: J) => t.why === "")], [null, "가상 요약", [], true], "학부모용: 30항목 없음·'+N점'·'연결 항목' 지움·왜 없음");
-  eq([tea.report.items.length, tea.report.items.some((i: J) => "current" in i || "max" in i), tea.report.advice.summary, tea.report.advice.shortage],
-    [30, false, "가상 요약 (연결 항목 4·5번)", []], "선생님용: 30항목은 % 만(점수·배점 숫자 없음), '+N점'만 지움");
+  eq([par.report.items, par.report.advice.summary, "shortage" in par.report.advice, par.report.roadmap.tasks.every((t: J) => t.why === "")], [null, "가상 요약", false, true], "학부모용: 30항목 없음·'+N점'·'연결 항목' 지움·왜 없음");
+  eq([tea.report.items.length, tea.report.items.some((i: J) => "current" in i || "max" in i), tea.report.advice.summary, "shortage" in tea.report.advice],
+    [30, false, "가상 요약 (연결 항목 4·5번)", false], "선생님용: 30항목은 % 만(점수·배점 숫자 없음), '+N점'만 지움");
   ok(!JSON.stringify(tea.report.items).includes('"current"'));
   eq([par.student.name, par.diagnosis.stage, par.diagnosis.has_file, par.diagnosis.has_advice, par.report.scores.areaMax], ["가상가", "B", true, true, [210, 75, 115]]);
-  const adm = await W(T.vw, "admReport", { diagnosis_id: d.id, mode: "admin" });
-  eq([adm.status, adm.json.error], [403, "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 관리자에게 요청하세요."], "열람은 관리자용 못 봄(서버가 막음)");
-  eq((await W(T.ed, "admReport", { diagnosis_id: d.id, mode: "admin" })).status, 403, "입력도 관리자용 못 봄");
-  const a = ok200(await W(T.ad, "admReport", { diagnosis_id: d.id, mode: "admin" }));
-  const s30 = d.scores_json.items.find((i: J) => i.no === 4);
-  eq([a.report.advice.summary, a.report.advice.shortage, a.report.items.find((i: J) => i.no === 4)], ["가상 요약 (최대 +3점) (연결 항목 4·5번)", ["가상 분류 1/3건"],
-    { no: 4, title: s30.title, status: s30.status, xp: true, current: s30.current, max: s30.max }], "관리자용: 그대로 + 점수·배점·사례 부족");
+  // 관리자용은 없앰(원장님 12-29): 관리 권한이 있어도 서버가 값을 주지 않는다. 항목 점수·배점·사례 부족은 점수 근거(관리 권한만)에서
+  for (const t of [T.vw, T.ed, T.ad]) { const x = await W(t, "admReport", { diagnosis_id: d.id, mode: "admin" }); eq([x.status, x.json.code, x.json.report], [410, "gone", undefined], "없앤 관리자용"); }
+  for (const t of [T.vw, T.ed]) { const x = await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: d.id }); eq([x.status, x.json.basis], [403, undefined], "점수 근거는 관리 권한만"); }
+  const a = ok200(await W(T.ad, "admSciBasis", { student_id: S.A, diagnosis_id: d.id })).basis, s30 = d.scores_json.items.find((i: J) => i.no === 4);
+  eq([a.shortage, a.cards[3].score, a.cards[3].max], [["가상 분류 1/3건"], s30.current, s30.max], "점수 근거(관리): 점수·배점·사례 부족");
   eq((await W(T.vw, "admReport", { diagnosis_id: d.id, mode: "x" })).status, 400);
   eq((await W(T.no, "admReport", { diagnosis_id: d.id, mode: "parent" })).status, 403, "입시 영역 권한 없음");
   await sql`update people.students set center_id = ${C["weiz:청라"]} where id = ${S.A}`;
@@ -375,24 +373,24 @@ Deno.test({ name: "진단지 3종(6-4): 보기마다 서버가 고른 값만·�
   eq((await W(T.vw, "admReport", { diagnosis_id: sci.id, mode: "parent" })).json.code, "engine", "옛 과학고 채점 결과는 아직 진단지 없음");
   await sql`delete from admission.diagnoses where id = ${sci.id}`;
   const logs = await sql`select email as actor, detail from core.audit_log where action = '생기부 진단 결과표 보기' order by id`;
-  eq(logs.map((x) => [x.actor, x.detail.mode]), [["jvw@test.kr", "parent"], ["jvw@test.kr", "teacher"], ["jad@test.kr", "admin"]], "열람 기록(누가·어느 보기)");
+  eq(logs.map((x) => [x.actor, x.detail.mode]), [["jvw@test.kr", "parent"], ["jvw@test.kr", "teacher"]], "열람 기록(누가·어느 보기)");
   // 등록 안 된 학생(가상다)의 진단은 진단지도 막힘(admStudent 와 같은 범위), 영역이 꺼지면 원장 말고는 막힘(공통 장치)
   const [un] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, scores_json) values (${S.C}, 'record', 'B', 100, ${sql.json(d.scores_json)}) returning id::int as id`;
   for (const mode of ["parent", "teacher"]) eq((await W(T.vw, "admReport", { diagnosis_id: un.id, mode })).status, 404, `등록 안 된 학생 ${mode}`);
-  eq((await W(T.ad, "admReport", { diagnosis_id: un.id, mode: "admin" })).status, 404, "등록 안 된 학생 admin");
+  eq((await W(T.ad, "admReport", { diagnosis_id: un.id, mode: "teacher" })).status, 404, "등록 안 된 학생(관리)");
   await sql`delete from admission.diagnoses where id = ${un.id}`;
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
   try {
-    for (const [t, mode] of [[T.vw, "parent"], [T.vw, "teacher"], [T.ad, "admin"]]) eq((await W(t, "admReport", { diagnosis_id: d.id, mode })).json.code, "area_closed", `영역 꺼짐 ${mode}`);
+    for (const [t, mode] of [[T.vw, "parent"], [T.vw, "teacher"], [T.ad, "teacher"]]) eq((await W(t, "admReport", { diagnosis_id: d.id, mode })).json.code, "area_closed", `영역 꺼짐 ${mode}`);
     eq((await W(T.vw, "admExemplars", { no: 4 })).json.code, "area_closed", "영역 꺼짐 합격자 근거");
   } finally { await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`; }
-  eq((await sql`select count(*)::int as n from core.audit_log where action = '생기부 진단 결과표 보기'`)[0].n, 3, "막힌 요청은 열람 기록 없음");
+  eq((await sql`select count(*)::int as n from core.audit_log where action = '생기부 진단 결과표 보기'`)[0].n, 2, "막힌 요청은 열람 기록 없음");
   // 이름을 바꾸기 전('생기부 진단지 보기')에 쌓인 기록 행은 그대로 두고, 변경 기록에서는 지금 이름 하나로 보이며 같은 종류로 세어짐(항목 117)
   await sql`insert into core.audit_log (email, workspace_id, area, action, detail) values ('jvw@test.kr', 'weiz', 'admission', '생기부 진단지 보기', '{"mode":"parent"}'::jsonb)`;
   const lg = (await W(T.owner, "logList", { filter_action: "생기부 진단 결과표 보기" })).json;
-  eq([lg.rows.length, new Set(lg.rows.map((r: J) => r.action)).size, lg.rows[0].action], [4, 1, "생기부 진단 결과표 보기"], "옛 이름 행 + 새 이름 행 = 한 종류 4건");
+  eq([lg.rows.length, new Set(lg.rows.map((r: J) => r.action)).size, lg.rows[0].action], [3, 1, "생기부 진단 결과표 보기"], "옛 이름 행 + 새 이름 행 = 한 종류 3건");
   eq([lg.actions.includes("생기부 진단지 보기"), lg.actions.includes("생기부 진단 결과표 보기")], [false, true], "종류 목록에는 새 이름만");
-  eq((await W(T.owner, "logList", { filter_action: "생기부 진단지 보기" })).json.rows.length, 4, "옛 이름으로 걸러도 같은 4건");
+  eq((await W(T.owner, "logList", { filter_action: "생기부 진단지 보기" })).json.rows.length, 3, "옛 이름으로 걸러도 같은 3건");
 }});
 
 Deno.test({ name: "합격자 근거 창(6-4): 항목 → 분류 → 저장된 사례(날짜 지움·겹침 없이), 연결 없는 항목은 막음", ...opts, fn: async () => {

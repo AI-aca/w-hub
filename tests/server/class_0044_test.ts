@@ -5,6 +5,7 @@ import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { asReport } from "./as_report.ts";
 import { testPort } from "../local/ports.mjs";
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
@@ -182,9 +183,9 @@ Deno.test({ name: "리포트 실행 계획 · 발송 기록: 칸 하나씩 저�
   eq((await W("ne", "reportPlanSave", { ...p, line: 4, field: "title", value: "x", from: "" })).status, 400, "4줄째");
   eq((await W("ne", "reportPlanSave", { ...p, field: "memo", value: "x", from: "" })).status, 400, "없는 칸");
   eq((await W("ne", "reportPlanSave", { ...p, field: "title", value: "가".repeat(41), from: "" })).status, 400, "한도");
-  eq(ok200(await W("ne", "reportPlanSave", { ...p, field: "title", value: "가상 계산 실수 줄이기", from: "" })), { ok: true, ver: 1, value: "가상 계산 실수 줄이기" });
-  ok200(await W("ne", "reportPlanSave", { ...p, field: "home", value: "가상 오답 노트 주 2회", from: "" }));
-  eq(ok200(await W("ne", "reportPlanSave", { ...p, field: "home", value: "가상 다른 값", from: "" })).conflict, true, "앞 값이 다르면 충돌");
+  eq(ok200(await asReport(sql, I.t, [1], () => W("ne", "reportPlanSave", { ...p, field: "title", value: "가상 계산 실수 줄이기", from: "" }))), { ok: true, ver: 1, value: "가상 계산 실수 줄이기" });
+  ok200(await asReport(sql, I.t, [1], () => W("ne", "reportPlanSave", { ...p, field: "home", value: "가상 오답 노트 주 2회", from: "" })));
+  eq(ok200(await asReport(sql, I.t, [1], () => W("ne", "reportPlanSave", { ...p, field: "home", value: "가상 다른 값", from: "" }))).conflict, true, "앞 값이 다르면 충돌");
   ok200(await W("ne", "sendSave", { term_id: I.t, student_id: I.가, kind: "report", k: 1, field: "sent_on", value: "2026-10-01", from: "" }));
   ok200(await W("ne", "sendSave", { term_id: I.t, student_id: I.가, kind: "report", k: 2, field: "note", value: "가상 2차", from: "" }));
   let x = ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 }));
@@ -222,8 +223,8 @@ Deno.test({ name: "리포트 실행 계획 · 발송 기록: 칸 하나씩 저�
   eq(ok200(await W("na", "guideTextSave", { ...G, term_id: I.t, value: "", from: "가상 학기 틀 {범위}" })).value, "");
   eq(ok200(await W("na", "guideTextSave", { ...G, value: "", from: "가상 과정 틀 {이름}" })).value, def, "과정 틀을 비우면 처음 문구");
   eq([await use(), (await sql`select count(*)::int as n from class.guide_texts`)[0].n], [def, 0], "되돌리면 줄이 남지 않음");
-  ok200(await W("ne", "reportPlanSave", { ...p, field: "title", value: "", from: "가상 계산 실수 줄이기" }));
-  ok200(await W("ne", "reportPlanSave", { ...p, field: "home", value: "", from: "가상 오답 노트 주 2회" }));
+  ok200(await asReport(sql, I.t, [1], () => W("ne", "reportPlanSave", { ...p, field: "title", value: "", from: "가상 계산 실수 줄이기" })));
+  ok200(await asReport(sql, I.t, [1], () => W("ne", "reportPlanSave", { ...p, field: "home", value: "", from: "가상 오답 노트 주 2회" })));
   x = ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 }));
   eq(x.plans, [], "넷 다 비면 줄 지움");
 }});
@@ -267,6 +268,7 @@ Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11�
   // 11월 진단 시험 둘(학기에 잇지 않음). 1차에만 커트라인 줄(서울 · 경기 · KSA = 수학 80 + 과학 50 = 130)
   const n1 = await mockA("가상 11월 1차", "2026-11-07", [[I.가, 80, 90], [I.다, 50, 45], [I.라, 70, 120]], ["서울, 경기, KSA", 80, 50]);
   const n2 = await mockA("가상 11월 2차", "2026-11-21", [[I.가, 90, 120], [I.라, 60, 90]]);
+  await sql`insert into class.course_mocks (course_id, assessment_id, included) values (${I.c}, ${n1}, false), (${I.c}, ${n2}, false)`;
   const comp = (m: number, s: number) => m * 1.2 + s * 2 / 3;
 
   let v = ok200(await W("nv", "reportPeriods", { term_id: I.t }));
@@ -413,14 +415,14 @@ Deno.test({ name: "동시 저장: 같은 열쇠 쓰기 둘은 한 줄 · 고치�
     (v) => ({ term_id: I.t, student_id: I.나, kind: "letter", field: "note", value: v, from: "" }),
     async () => (await sql`select count(*)::int as n from class.sends where term_id = ${I.t} and student_id = ${I.나}`)[0].n));
   // ne 는 P반만 맡은 강사라 P반 학생(가)으로 겨룬다(남의 반은 403 — class_screen_test)
-  await race(["reportPlanSave"], { rounds: 6, ok: 2,
+  await asReport(sql, I.t, [1], () => race(["reportPlanSave"], { rounds: 6, ok: 2,
     setup: () => sql`delete from class.report_plans where term_id = ${I.t} and student_id = ${I.가}`,
     calls: [() => W("ne", "reportPlanSave", { term_id: I.t, student_id: I.가, k: 1, line: 2, field: "goal", value: "가상 하나", from: "" }),
       () => W("owner", "reportPlanSave", { term_id: I.t, student_id: I.가, k: 1, line: 2, field: "goal", value: "가상 둘", from: "" })],
     check: async (rs: J[]) => {
       eq(rs.filter((r) => r.json.conflict === true).length, 1, "하나는 충돌");
       eq((await sql`select count(*)::int as n from class.report_plans where term_id = ${I.t} and student_id = ${I.가}`)[0].n, 1, "줄은 하나");
-    } });
+    } }));
   // 리포트 기간: 같은 앞 상태(from)로 둘이 다른 기간을 저장하면 하나만 들어가고 다른 하나는 충돌
   await race(["reportPeriodSave"], { rounds: 6, ok: 2,
     setup: () => sql`delete from class.report_periods where term_id = ${I.t}`,
@@ -633,8 +635,11 @@ Deno.test({ name: "한 주 두 회차(총괄 결정 12-22): 이번 주는 고른
 }});
 
 Deno.test({ name: "모의고사 날짜(termMockDays, 항목 175): 수업 열람 계정도 읽음 · 시행일 → 없으면 회차에 적은 날 · 둘 다 없으면 뺌 · 점수 없음", ...opts, fn: async () => {
-  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.c, name: "가상 모의날학기", starts_on: "2027-05-01", ends_on: "2027-06-30" }));
-  const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.c && x.name === "가상 모의날학기").id;
+  // 과정을 따로 둔다: 같은 과정이면 앞 학기에 본 시험도 이 학기에 들어감(0052 — 1회부터 누적)
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 모의날과정" }));
+  I.mc = ok200(await W("owner", "classMeta")).courses.find((x: J) => x.name === "가상 모의날과정").id;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.mc, name: "가상 모의날학기", starts_on: "2027-05-01", ends_on: "2027-06-30" }));
+  const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.mc && x.name === "가상 모의날학기").id;
   const mk = async (title: string, date: string | null) => (await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
     values ('weiz', 'mock', 2096, ${(await sql`select count(*)::int + 1 as n from assess.assessments where school_year = 2096`)[0].n}, ${title}, ${date}, ${sql.json({})}) returning id::int as id`)[0].id as number;
   const a1 = await mk("가상 모의날 1", "2027-05-08"), a2 = await mk("가상 모의날 2", null), a3 = await mk("가상 모의날 3", null);
@@ -647,9 +652,11 @@ Deno.test({ name: "모의고사 날짜(termMockDays, 항목 175): 수업 열람 
   eq(Object.keys(d).sort(), ["days", "ok"], "점수 칸 없음");
 }});
 
-Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면 그대로 · 비우면 지움 · 모의고사 날보다 앞이면 거절 · 다른 모의고사로 바꾸면 지움 · 관리 권한만", ...opts, fn: async () => {
-  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.c, name: "가상 해설날학기", starts_on: "2027-07-01", ends_on: "2027-08-31" }));
-  const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.c && x.name === "가상 해설날학기").id;
+Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면 그대로 · 비우면 지움 · 모의고사 날보다 앞이면 거절 · 다른 모의고사로 바꾸기는 거절 · 관리 권한만", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 해설날과정" }));
+  I.hc = ok200(await W("owner", "classMeta")).courses.find((x: J) => x.name === "가상 해설날과정").id;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.hc, name: "가상 해설날학기", starts_on: "2027-07-01", ends_on: "2027-08-31" }));
+  const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.hc && x.name === "가상 해설날학기").id;
   const mk = async (round: number, date: string) => (await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
     values ('weiz', 'mock', 2089, ${round}, ${`가상 해설날 ${round}`}, ${date}, ${sql.json({})}) returning id::int as id`)[0].id as number;
   const a1 = await mk(1, "2027-07-10"), a2 = await mk(2, "2027-07-24");
@@ -668,8 +675,8 @@ Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면
   ok200(await save({ review_on: "" }));
   eq(await days(), [{ no: 1, date: "2027-07-10" }], "비우면 지움");
   ok200(await save({ review_on: "2027-07-31" }));
-  ok200(await save({ assessment_id: a2 }));
-  eq(await days(), [{ no: 1, date: "2027-07-24" }], "다른 모의고사로 바꾸면 앞 시험의 해설 날은 지움");
+  eq((await save({ assessment_id: a2 })).status, 400, "다른 모의고사로 바꾸기는 없음 — 빼고 넣는다");
+  eq((await days())[0].review_on, "2027-07-31", "거절하면 그대로");
 }});
 
 Deno.test({ name: "학생 넣기: 250명도 모두 들어감 · 한 번에 넣는 수를 넘은 학생은 rest 로 알림(말없이 빠지지 않음) · 넣은 수 added(틀107)", ...opts, fn: async () => {
