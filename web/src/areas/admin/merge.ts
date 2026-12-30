@@ -241,7 +241,7 @@ export function mergeMain(app: App): TemplateResult {
     ? bulkCard(bulk, { busy: S.busy, redraw: app.redraw, picked, pick: (x, v) => S.ck.set(x.id, v), one: (x) => here(app, { i: x.id }), go: () => void linkAll(app) })
     : !it
     ? html`<div class="card mq-card"><div class="cb"><p><b>${done ? "아직 정한 건이 없습니다." : "남은 확인이 없습니다."}</b></p>
-      ${src === "diag" && !done ? html`<p class="note">[같은 이름 검색]를 누르면 아직 학생과 이어지지 않은 응시 가운데 명부에 같은 이름이 있는 것을 찾습니다.</p>` : nothing}</div></div>`
+      ${src === "diag" && !done ? html`<p class="note">[같은 이름 검색]을 누르면 아직 학생과 이어지지 않은 응시 가운데 명부에 같은 이름이 있는 것을 찾습니다.</p>` : nothing}</div></div>`
     : done
       ? doneCard(it, d.targets, { busy: S.busy, undo: () => void undoIt(app, it.id, src), block: S.blocked.get(it.id) ?? null, mate,
         batch: batch ? { n: items.filter((x) => x.decision?.batch === batch).length, undo: () => void undoBatch(app, batch) } : null })
