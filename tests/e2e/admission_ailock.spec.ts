@@ -130,8 +130,8 @@ for (const c of CASES) {
     // 자소서 편집창: [AI 도움받기]
     await page.goto(`/#/weiz/essay/${S.A}/${S.tA}`);
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    await page.getByRole("tab", { name: "AI 도움받기" }).click();
-    await look(page, page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" }), c, page.locator(".ps-side"), "자소서 설정");
+    await page.getByRole("tab", { name: "AI 의견 받기" }).click();
+    await look(page, page.locator(".ps-side").getByRole("button", { name: "AI 의견 받기" }), c, page.locator(".ps-side"), "자소서 설정");
     await shot(page, `${c.k}_2_자소서`);
     // 생기부 일괄 진단: 줄을 고른 뒤 [선택한 1명 진단]
     await page.goto("/#/weiz/record/bulk");

@@ -219,14 +219,14 @@ test("작업공간 B 문자 복사 · 자소서 체크리스트 탭(입력)", as
     // 체크리스트 탭
     await page.goto(`/#/${WS}/essay/${S.F1}/${S.tF1}`);
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    await page.getByRole("tab", { name: "체크리스트" }).click();
+    await page.getByRole("tab", { name: "빠진 것 점검" }).click();
     const side = page.locator(".ps-side");
     const ex = side.locator(".ck-ex");
     await expect(ex).toContainText("🔴 [배제 사항 감지] 아래 문장을 고치거나 빼야 합니다.");
     await expect(ex.locator(".chip")).toHaveText(["0점 위험 1", "감점 위험 1"]);
     await expect(ex.locator("li")).toHaveText(["가상 영점 문장 — 가상 까닭 하나", "가상 감점 문장 — 가상 까닭 둘"]);
-    await expect(side.getByRole("table", { name: "가상 범주 하나 체크리스트" }).locator(".ck-st")).toHaveText(["완료", "보완"]);
-    await expect(side.getByRole("table", { name: "가상 범주 둘 체크리스트" }).locator(".ck-st")).toHaveText(["위기"]);
+    await expect(side.getByRole("table", { name: "가상 범주 하나 점검" }).locator(".ck-st")).toHaveText(["완료", "보완"]);
+    await expect(side.getByRole("table", { name: "가상 범주 둘 점검" }).locator(".ck-st")).toHaveText(["위기"]);
     await expect(side).toContainText("총평 가상 총평");
     await shot(page, "20_B_체크리스트");
   } finally {
@@ -259,8 +259,8 @@ test("지원학교 미정 4가지 막음: 자소서 AI 도움받기·체크리�
   await expect(page.getByLabel("학생 메모", { exact: true })).toContainText("가상 B 학생 메모");
   await expect(page.getByLabel("학생 메모", { exact: true }).getByRole("textbox")).toHaveCount(0);
   await expect(page.locator(".head .chip", { hasText: "지원학교 미정" })).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문은 지원학교를 정한 뒤" })).toBeVisible();
-  for (const b of await page.getByRole("button", { name: /AI 도움받기|체크리스트 확인/ }).all()) await expect(b).toBeDisabled();
+  await expect(page.getByRole("status").filter({ hasText: "최종 제출·AI 의견 받기·AI 점검·자소서로 만드는 예상질문은 지원학교를 정한 뒤" })).toBeVisible();
+  for (const b of await page.getByRole("button", { name: /AI 의견 받기|AI로 빠진 것 점검하기/ }).all()) await expect(b).toBeDisabled();
   await widths(page, "자소서 편집(미정)", "06_자소서_미정");
   await page.goto(`/#/${WS}/interview/${S.F2}/${S.tF2}`);
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
@@ -527,7 +527,7 @@ test("공통면접질문 보기(입력): 면접 목록 머리 단추 → 보기 
   await expect(d).toContainText("가상 공통 질문 하나");
   await d.getByLabel("지원학교").selectOption(SCH1);
   await expect(d).toContainText("가상 공통 질문 둘");
-  await expect(d.locator(".chip", { hasText: "전체 공통" })).toHaveCount(2);
+  await expect(d.locator(".chip", { hasText: "모든 학교 질문" })).toHaveCount(2);
   await expect(d.getByRole("link", { name: "공통 질문 고치기" }), "고치기 링크는 관리만").toHaveCount(0);
   await clean(page, "공통면접질문 보기");
   await shot(page, "14_공통면접질문_보기", false);
@@ -792,7 +792,7 @@ test("입학요강(입력): 기출 탭 없음 · 제목 '입학요강' · 사용
   await expect(page.locator(".content")).toContainText("서류 전형");
   await expect(page.locator(".content")).not.toContainText("400점");
   // 자소서 안내(기능 지도 739) · 관리 안내는 관리만(470)
-  await expect(page.locator(".content")).toContainText("자소서 고치기·첨삭·선생님 잠금·최종 제출한 글 돌려주기는 영재학교·과학고와 같습니다. 외고·국제고 학교 문항은 띄어쓰기를 빼고 셉니다");
+  await expect(page.locator(".content")).toContainText("자소서 고치기·첨삭·학생이 못 고치게 하기·최종 제출한 글 돌려주기는 영재학교·과학고와 같습니다. 외고·국제고 학교 문항은 띄어쓰기를 빼고 셉니다");
   await expect(page.locator(".content")).not.toContainText("5. 설정(관리");
   await widths(page, "사용안내", "18_사용안내");
   const ap = await browser.newPage(); // 관리 계정은 새 창에서(같은 창은 이미 로그인됨)
@@ -806,7 +806,7 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await openStu(page, S.LF1);
   await expect(page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button")).toHaveText(["자소서", "과제 및 예상질문 연습", "입학요강", "사용안내"]);
   // 작업공간 B 는 센터 1곳뿐이라 센터명 줄 없음(원장님 확정 E-8 ①)
-  await expect(page.getByLabel("내 자소서").locator("dt")).toHaveText(["현재 학교", "지원학교", "최종여부", "글자 수 현황", "자소서 보기", "쓰기"]);
+  await expect(page.getByLabel("내 자소서").locator("dt")).toHaveText(["현재 학교", "지원학교", "최종여부", "쓴 글자 수(모든 문항)", "자소서 보기", "쓰기"]);
   await widths(page, "학생 첫 화면", "19_학생_첫화면");
   await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
   await expect(page.getByRole("heading", { name: "과제 및 예상질문 연습" })).toBeVisible();
@@ -832,8 +832,8 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await page.getByLabel("내 과제 및 예상질문 연습").getByRole("button", { name: "연습하기" }).nth(1).click();
   await expect(page.getByText("첨삭 1").first()).toBeVisible();
   await widths(page, "학생 생기부 기반 연습", "22_학생_첨삭");
-  await menuPaper(page, "생기부 기반 예상 면접 질문");
-  await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "생기부 기반 예상 면접 질문", "가상외가", async (pp) => {
+  await menuPaper(page, "생기부 예상 면접 질문");
+  await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "생기부 예상 면접 질문", "가상외가", async (pp) => {
     await expect(pp.locator("tbody tr")).toHaveCount(1);
     await expect(pp).toContainText("가상 외고 학생 답 하나");
   });
@@ -853,7 +853,7 @@ test("선생님 예상질문 탭: 공통과제 답 카드 · 답 첨삭 공유(i
   await expect(c).toContainText("1/2 답함");
   await c.locator("summary").click();
   await expect(c).toContainText("가상 학생 공통과제 답");
-  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();
+  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부로 만든/ }).click();
   await expect(page.getByLabel("첨삭 메모")).toContainText("가상 첨삭 메모");
   await widths(page, "선생님 예상질문", "24_선생님_예상질문");
 });
@@ -899,7 +899,7 @@ test("면접 목록에서 바로 열기(품질 E4): [답 확인]은 누른 칸�
   await row(page, "가상외가").getByRole("link", { name: "답 확인" }).click();
   await expect(page.locator(".head .tabs a.on"), "요약 글('질문 1개')이 붙기 전에도 뒤에도 같은 탭").toHaveAttribute("data-tab", "interview");
   await expect(page.locator(".head .tabs a.on")).toHaveText(/^면접/);
-  await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "자소서 기반이 아니라 누른 칸의 종류").toContainText("생기부 기반");
+  await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "자소서 기반이 아니라 누른 칸의 종류").toContainText("생기부로 만든");
   await expect(page.getByLabel("공통과제 답").getByText("가상 학생 공통과제 답"), "그냥 열면 공통과제 답은 접힘").toBeHidden();
   await page.goto(`/#/${WS}/interview`);
   await row(page, "가상외가").getByRole("link", { name: "답 보기" }).click();

@@ -25,7 +25,7 @@ export const AI_JOB = { help: "essay_help", checklist: "essay_check" } as const;
 /** 자소서 AI(도움·점검)를 지금 시작할 수 없는 까닭(없으면 null) — 시작할 때 멈추는 판정이자 화면 응답(essay.ts ready)에 싣는 값 */
 export const essayBlock = (tx: Tx, ws: string, kind: AiKind): Promise<AiBlock | null> =>
   aiBlock(tx, ws, [AI_JOB[kind]], "원장님이 입시 › 설정 › AI 지시문에서 넣은 뒤 다시 해 주세요.");
-export const AI_KO: Record<AiKind, string> = { help: "AI 도움받기", checklist: "항목별 체크리스트" };
+export const AI_KO: Record<AiKind, string> = { help: "AI 의견 받기", checklist: "AI 점검" };
 export interface AiStart { id: string; again?: boolean; running?: boolean; go?: { run: string; key: AiKey; prompt: string; input: string } }
 
 /** AI 에 보낼 자료(원본 userPrompt 모양: 문항·질문·세부 주제·학생 글). 세부 항목 글은 제목을 붙여 나눈다(원본 getCurrentPsText(true)) */

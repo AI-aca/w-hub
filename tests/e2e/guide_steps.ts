@@ -1472,7 +1472,7 @@ export const TASKS: Task[] = [
     },
     "e-ed-3": async (p) => {
       await click(p, p.getByRole("tab", { name: ui("e-ed-3", 0), exact: true }));
-      await type(p, p.getByRole("textbox", { name: "문항별 선생님 피드백" }), "까닭을 한 문장 더 쓰세요.");
+      await type(p, p.getByRole("textbox", { name: "문항별 선생님 의견" }), "까닭을 한 문장 더 쓰세요.");
     },
     "e-ed-4": async (p) => {
       await click(p, p.locator(".head").getByRole("button", { name: ui("e-ed-4", 0), exact: true }));
@@ -1550,7 +1550,7 @@ export const TASKS: Task[] = [
     },
     "i-q-3": async (p) => {
       await point(p, p.locator("main.main .empty").getByRole("button", { name: ui("i-q-3", 0), exact: true }));
-      await click(p, kindBtn(p, "자소서 기반"));
+      await click(p, kindBtn(p, "자소서로 만든 질문"));
       await click(p, p.getByRole("button", { name: /Q2\./ }));
       await rest(p, 600);
       await click(p, p.getByRole("button", { name: /Q1\./ }));

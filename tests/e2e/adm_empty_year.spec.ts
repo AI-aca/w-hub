@@ -136,7 +136,7 @@ test("홈 할 일: 최종 결과가 있는 학생 · 끝낸 학생은 빠지고,
   await start(page);
   await open(page, "weiz/home");
   await expect(page.locator(".home-todo")).toBeVisible();
-  for (const n of ["자소서 · 첨삭 대기", "면접 · 답 확인 대기"]) await expect(todo(page, n), n).toHaveCount(0);
+  for (const n of ["자소서 · 첨삭 대기", "면접 · 내가 볼 답이 있는 학생"]) await expect(todo(page, n), n).toHaveCount(0);
   await shot(page, "홈_고친뒤");
   await open(page, "weiz/essay?y=all&done=1");
   await expect(rows(page)).toHaveCount(4);
@@ -146,6 +146,6 @@ test("홈 할 일: 최종 결과가 있는 학생 · 끝낸 학생은 빠지고,
   // 결과가 아직인 학생은 그대로 할 일
   sql(`update admission.profiles set result_final = '' where track_id = ${S.tr["가상빈해다"]}`);
   await open(page, "weiz/home");
-  for (const n of ["자소서 · 첨삭 대기", "면접 · 답 확인 대기"]) await expect(todo(page, n).locator(".ht-list a"), n).toHaveCount(1);
+  for (const n of ["자소서 · 첨삭 대기", "면접 · 내가 볼 답이 있는 학생"]) await expect(todo(page, n).locator(".ht-list a"), n).toHaveCount(1);
   sql(`update admission.profiles set result_final = '합' where track_id = ${S.tr["가상빈해다"]}`);
 });

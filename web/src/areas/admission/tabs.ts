@@ -23,7 +23,7 @@ export const PAGES = new Set<string>(["bulk", "exemplars", "cases", "reclog", "m
 export const LIST_PAGES: Record<string, { view: "diag" | "essay" | "iq" | "sci"; label: string; a?: string; kind?: "gifted" | "sci"; iq?: "record" | "ps"; onlyA?: boolean }> = {
   record: { view: "diag", label: "생기부 진단" },
   essays_gifted: { view: "essay", label: "영재학교 자소서", kind: "gifted", onlyA: true }, essays: { view: "essay", label: "자소서", a: "과학고 자소서", kind: "sci" },
-  interviews: { view: "iq", label: "예상질문·답", a: "생기부 기반 질문", iq: "record" }, iq_ps: { view: "iq", label: "자소서 기반 질문", iq: "ps", onlyA: true },
+  interviews: { view: "iq", label: "예상질문·답", a: "생기부로 만든 질문", iq: "record" }, iq_ps: { view: "iq", label: "자소서로 만든 질문", iq: "ps", onlyA: true },
   apply: { view: "sci", label: "합격·링크" },
 };
 /** 그 목록의 제목(작업공간마다) */
@@ -38,7 +38,7 @@ function groups(app: App, menu: AdmMenu): { title: string; items: Item[] }[] {
   if (menu === "essay") return [{ title: "자소서", items: fo ? [{ key: "essays", label: "자소서", icon: "pencil" }]
     : [{ key: "essays_gifted", label: "영재학교 자소서", icon: "flask" }, { key: "essays", label: "과학고 자소서", icon: "pencil" }] }];
   if (menu === "interview") return [{ title: "면접", items: [...(fo ? [{ key: "interviews", label: "예상질문·답", icon: "list" }]
-    : [{ key: "interviews", label: "생기부 기반 질문", icon: "doc" }, { key: "iq_ps", label: "자소서 기반 질문", icon: "list" }]), { key: "mock", label: "모의면접 일정", icon: "calendar", show: ed }, { key: "assign", label: "공통과제", icon: "tasks", show: fo && adm }] }];
+    : [{ key: "interviews", label: "생기부로 만든 질문", icon: "doc" }, { key: "iq_ps", label: "자소서로 만든 질문", icon: "list" }]), { key: "mock", label: "모의면접 일정", icon: "calendar", show: ed }, { key: "assign", label: "공통과제", icon: "tasks", show: fo && adm }] }];
   // 지원·합격은 묶음 하나(상자 하나에 두 줄 — 항목 117 점검 21: 제목 없는 한 줄 상자 둘을 합침)
   if (menu === "apply") return [{ title: "지원·합격", items: [{ key: "apply", label: "합격·링크", icon: "target" }, { key: "materials", label: fo ? "입학요강" : "입학요강·기출", icon: "doc" }] }];
   // 묶음(총괄 결정 12-19): '진단'(생기부 진단 · 일괄 올리기·진단) · '사례·기록'(항목 169 뒤 합격 사례 · 올리기·진단 기록 — 묶음 이름이 줄 '합격 사례'를 되풀이하지 않게, 총괄 msg_fc97057afaa7 2). 위 띠 이름('생기부')과 겹치지 않게

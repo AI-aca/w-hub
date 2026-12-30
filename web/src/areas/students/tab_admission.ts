@@ -92,7 +92,7 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
         ${linkBtn === nothing ? nothing : line("학생 링크", html`${linkBtn}`)}`;
   } else if (part === "essay") {
     rows = html`${line("자소서", e
-      ? html`${e.status}${e.locked ? html` <span class="chip warn">잠금</span>` : nothing}${e.progress ? html` · ${e.progress.percent}% (${e.progress.written}/${e.progress.limit}자)` : nothing}${e.teacher_edits ? html` · 선생님 고침 ${e.teacher_edits}번` : nothing}
+      ? html`${e.status}${e.locked ? html` <span class="chip warn">학생이 못 고침</span>` : nothing}${e.progress ? html` · ${e.progress.percent}% (${e.progress.written}/${e.progress.limit}자)` : nothing}${e.teacher_edits ? html` · 선생님이 고친 횟수 ${e.teacher_edits}번` : nothing}
           <a class="btn sm" style="margin-left:8px" href=${admHref(app.ws, sid, "essay", tid)}>자소서 보기</a>`
       : html`<span class="note">아직 없음</span>${go(admHref(app.ws, sid, "essay", tid), "자소서 화면으로")}`)}
       ${linkBtn === nothing ? nothing : line("학생 링크", html`${linkBtn} <span class="note">학생이 이 링크로 자소서를 씁니다</span>`)}`;

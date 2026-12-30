@@ -69,8 +69,8 @@ test("선생님 자소서: 첨삭 메모 2,000자 — 넘치면 남고 거절돼
   const got = async () => (await db`select memo from admission.annotations where track_id = ${S.t_weiz}`)[0].memo;
   expect(await got()).toBe("처음 첨삭 메모");
   await put(page, memo, long(2000)); await save.click(); await expect(d).toHaveCount(0); expect(await got()).toBe(long(2000));
-  await page.getByRole("button", { name: /선생님 잠금|잠그기|잠금/ }).first().click();
-  const k = page.getByRole("dialog", { name: "선생님 잠금" }), note = k.locator("textarea"), go = k.getByRole("button", { name: "잠그기" });
+  await page.getByRole("button", { name: "학생이 못 고치게 하기" }).first().click();
+  const k = page.getByRole("dialog", { name: "학생이 못 고치게 하기" }), note = k.locator("textarea"), go = k.getByRole("button", { name: "못 고치게 하기" });
   await over(page, note, 300, "자소서잠금메모");
   if ((await note.inputValue()).length > 300) { await go.click(); await expect(k).toContainText("잠금 메모는 300자까지입니다"); await expect(note).toHaveValue(long(350)); }
   expect((await db`select essay_teacher_lock as l from admission.profiles where track_id = ${S.t_weiz}`)[0].l, "거절되면 잠그지도 않음").toBe(false);
@@ -181,7 +181,7 @@ test("학생 링크: 예상질문 답 20,000자", async ({ page }) => {
 test("입시 설정(틀95): 자소서 문항의 항목명 40 · 내용 3,000 · 문자 추가 안내 1,000 — 넘치면 남고, 거절돼도 남음 → 줄이면 저장", async ({ page }) => {
   await openAs(page, OWNER, "/#/weiz/essay/settings", 60_000);
   await page.getByRole("button", { name: `${SCH} 기본 고치기` }).click();
-  const d = page.getByRole("dialog", { name: "자소서 문항 고치기" }), body = d.getByLabel("1번 문항 내용"), name = d.getByLabel("1번 항목명"), save = d.getByRole("button", { name: "자소서 문항 저장" });
+  const d = page.getByRole("dialog", { name: "자소서 문항 고치기" }), body = d.getByLabel("1번 문항 내용"), name = d.getByLabel("1번 문항 이름"), save = d.getByRole("button", { name: "자소서 문항 저장" });
   await over(page, name, 40, "설정_항목명"); await put(page, name, Q1);
   await over(page, body, 3000, "설정_문항내용");
   if ((await body.inputValue()).length > 3000) { await save.click(); await expect(d).toContainText("1번째 문항의 내용은 3000자까지입니다"); await expect(body).toHaveValue(long(3050)); }

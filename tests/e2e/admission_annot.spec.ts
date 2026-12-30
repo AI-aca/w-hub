@@ -163,7 +163,7 @@ test("선생님 자소서 편집창(1440): 색이 쓰는 칸 안에 · 글자와
   const ta = page.getByRole("textbox", { name: "자소서 글" }), main = page.locator(".ps-main");
   await expect(main.locator(".an-bd mark.an-mk.red")).toHaveText("가상 실험");
   await expect(main.locator(".an-bd mark.an-mk.green")).toHaveText("스무째 줄에 쓴");
-  await expect(page.getByRole("tab", { name: "피드백" })).toHaveAttribute("aria-selected", "true"); // 첨삭 탭이 아니어도 칸 안에 색(점검 an_05)
+  await expect(page.getByRole("tab", { name: "선생님 의견" })).toHaveAttribute("aria-selected", "true"); // 첨삭 탭이 아니어도 칸 안에 색(점검 an_05)
   await aligned(ta, "처음");
   await clean(page, "편집창 칸 안 색");
   await shot(page, "01_선생님_편집창_1440");
@@ -460,8 +460,8 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   const kv = (k: string) => card.locator(`dt:text-is("${k}") + dd`);
   await expect(kv("최종여부")).toContainText("과학고 최종 제출");
   await expect(kv("최종여부")).toContainText("영재학교 최종 제출");
-  await expect(kv("글자 수 현황")).toContainText("과학고");
-  await expect(kv("글자 수 현황")).toContainText("영재학교");
+  await expect(kv("쓴 글자 수(모든 문항)")).toContainText("과학고");
+  await expect(kv("쓴 글자 수(모든 문항)")).toContainText("영재학교");
   await clean(page, "두 학교 제출 뒤 첫 화면");
   await shot(page, "16_두학교_둘다_제출_첫화면");
   await narrow("16_두학교_둘다_제출_첫화면_390");

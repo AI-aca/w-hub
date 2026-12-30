@@ -78,11 +78,11 @@ function sliceCell(app: App, r: Row, part: "q" | "n" | "a"): TemplateResult {
     const kind: IqKind = k.startsWith("ps") ? "ps" : "record";
     return `${IQ_KO[kind]} 질문${kind === SL.iq ? `(${BASIS_KO[k.endsWith("_gifted") ? "gifted" : ""]})` : ""} ${v!.count}개`;
   });
-  if (part === "n") return set ? html`<span data-act="iq-count">${set.count}문항 · 답 ${x?.answered?.[key] ?? 0}</span>` : others.length ? html`<span class="note" data-act="iq-elsewhere" title="줄을 누르면 질문이 있는 쪽을 엽니다">${others.join(" · ")}</span>` : DASH;
-  if (part === "a") return set ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${open}>답 확인</a>` : DASH;
+  if (part === "n") return set ? html`<span data-act="iq-count">질문 ${set.count}개 중 답 ${x?.answered?.[key] ?? 0}개</span>` : others.length ? html`<span class="note" data-act="iq-elsewhere" title="줄을 누르면 질문이 있는 쪽을 엽니다">${others.join(" · ")}</span>` : DASH;
+  if (part === "a") return set ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${open}>${x?.answered?.[key] ? "답 확인" : "질문 보기"}</a>` : DASH;
   // 관리가 아닌 계정: 단추 대신 뜻(만듦 · 아직 없음 — 만들기는 관리). 전에는 "-"만 보여 질문이 없는 줄로 읽혔다(찾기 시험 A32)
   return run ? html`<span class="chip info">만드는 중</span>` : !can(app, "admission", "admin") ? (set ? html`<span class="note" data-act="iq-made">만듦</span>` : html`<span class="note" data-act="iq-none" title="예상질문은 입시 관리 권한이 있는 분이 만듭니다">${others.length ? `${IQ_KO[SL.iq || "record"]} 질문만 없음` : "아직 없음 · 관리가 만듦"}</span>`)
-    : set && (x?.answered?.[key] ?? 0) > 0 && accessOf(app, "admission")?.role !== "owner" ? html`<span class="note" data-act="iq-redo-blocked">답이 있어 다시 만들 수 없음</span>`
+    : set && (x?.answered?.[key] ?? 0) > 0 && accessOf(app, "admission")?.role !== "owner" ? html`<span class="note" data-act="iq-redo-blocked">학생 답이 있어 원장님만 다시 만들 수 있습니다</span>`
     : set ? html`<button class="btn sm" data-act="iq-redo" ?disabled=${redoing === r.track_id} @click=${(e: Event) => { e.stopPropagation(); void redo(app, r); }}>다시 만들기</button>`
     // 생기부 파일이 없으면 들어가도 [질문 만들기]가 꺼져 있으므로 목록에서 까닭을 먼저 적는다(찾기 시험 A33). 줄 · 글을 누르면 그 학생 면접 화면
     : SL.iq === "record" && !r.files ? html`<a class="note" data-act="iq-need-rec" href=${go} @click=${open} title="생기부를 올리면 질문을 만들 수 있습니다">생기부 필요</a>`
@@ -115,8 +115,8 @@ function cell(app: App, r: Row, k: IqKind, part: "q" | "a"): TemplateResult {
   const sets = keysOf(k).filter((y) => !!x?.sets?.[y.key]);
   if (!sets.length) return part === "q" && run ? html`<span class="chip info">만드는 중</span>` : DASH;
   return html`<span style="display:inline-flex;flex-direction:column;gap:4px;white-space:nowrap">${sets.map((y) => (part === "a"
-    ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, split ? y.b : null); }}>답 확인</a>`
-    : html`<span>${split ? `${BASIS_KO[y.b]} ` : ""}${x!.sets![y.key]!.count}문항 · 답 ${x?.answered?.[y.key] ?? 0}</span>`))}</span>`;
+    ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, split ? y.b : null); }}>${x?.answered?.[y.key] ? "답 확인" : "질문 보기"}</a>`
+    : html`<span>${split ? `${BASIS_KO[y.b]} ` : ""}질문 ${x!.sets![y.key]!.count}개 중 답 ${x?.answered?.[y.key] ?? 0}개</span>`))}</span>`;
 }
 
 export function iqCols(app: App): Col<Row>[] {
@@ -134,12 +134,12 @@ export function iqCols(app: App): Col<Row>[] {
     // 칸 이름에 종류를 붙이고 종류마다 색 하나(원장님 12-24 — 두 목록이 같은 학생이라 헷갈림). 색은 iq.css 가 칸 자리로 칠하므로 이 칸들은 늘 표의 맨 뒤에 둔다
     // 작업공간 A(항목 170): 왼쪽에서 고른 종류 · 위 탭 학교의 묶음 한 칸. 작업공간 B 는 두 종류 칸 그대로
     ...(SL.iq ? [{ key: "q", label: `${IQ_KO[SL.iq]} 질문`, value: (r: Row) => sliceSet(r)?.count ?? -1, cell: (r: Row) => sliceCell(app, r, "q") },
-      { key: "qn", label: "문항 · 답", value: (r: Row) => sliceSet(r)?.count ?? -1, cell: (r: Row) => sliceCell(app, r, "n") },
-      { key: "qa", label: `${IQ_KO[SL.iq]} 답`, act: true, value: (r: Row) => (sliceSet(r) ? 1 : 0), cell: (r: Row) => sliceCell(app, r, "a") }] : [
+      { key: "qn", label: "질문 · 답", value: (r: Row) => sliceSet(r)?.count ?? -1, cell: (r: Row) => sliceCell(app, r, "n") },
+      { key: "qa", label: "학생 답", act: true, value: (r: Row) => (sliceSet(r) ? 1 : 0), cell: (r: Row) => sliceCell(app, r, "a") }] : [
       { key: "rec", label: "생기부 질문", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : -1), cell: (r: Row) => cell(app, r, "record", "q") },
       { key: "reca", label: "생기부 답", act: true, value: (r: Row) => (has(r, "record") ? 1 : 0), cell: (r: Row) => cell(app, r, "record", "a") },
       { key: "ps", label: "자소서 질문", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : -1), cell: (r: Row) => cell(app, r, "ps", "q") },
-      { key: "psa", label: "자소서 답", act: true, value: (r: Row) => (has(r, "ps") ? 1 : 0), cell: (r: Row) => cell(app, r, "ps", "a") }]),
+      { key: "psa", label: "학생 답", act: true, value: (r: Row) => (has(r, "ps") ? 1 : 0), cell: (r: Row) => cell(app, r, "ps", "a") }]),
   ];
 }
 
@@ -150,11 +150,11 @@ export const iqChips = (): QChip<Row>[] => (SL.iq ? [
   { key: "none", label: "아직 없음", test: (r) => !sliceSet(r) },
   { key: "made", label: "만듦", test: (r) => !!sliceSet(r) },
   { key: "ans", label: "답 있음", test: (r) => (of(r)?.answered?.[sliceKey(r).key] ?? 0) > 0 },
-  { key: "rw", label: "답 확인 대기", test: (r) => !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(이 학교·종류만이 아니라 그 학생의 모든 답 기준, 최종 결과가 정해진 학생은 뺌)" },
+  { key: "rw", label: "내가 볼 답이 있는 학생", test: (r) => !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(이 학교·종류만이 아니라 그 학생의 모든 답 기준, 최종 결과가 정해진 학생은 뺌)" },
 ] : [
   { key: "none", label: "아직 없음", test: (r) => !has(r, "record") && !has(r, "ps") },
   { key: "made", label: "만듦", test: (r) => has(r, "record") || has(r, "ps") },
   { key: "ans", label: "답 있음", test: (r) => Object.values(of(r)?.answered ?? {}).some((n) => (n ?? 0) > 0) },
-  { key: "rw", label: "답 확인 대기", test: (r) => !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(최종 결과가 정해진 학생은 뺌)" },
+  { key: "rw", label: "내가 볼 답이 있는 학생", test: (r) => !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(최종 결과가 정해진 학생은 뺌)" },
 ]);
 

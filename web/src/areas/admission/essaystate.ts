@@ -38,6 +38,8 @@ export interface AiJob { id: string; status: string; message: string; error: str
 
 /** 문항 하나: 열쇠(학교|라벨) · 화면 이름 · 설정(지원학교 문항이면) */
 export interface Item { key: string; school: string; label: string; q: Q | null; old: boolean }
+/** 지금 문항에 없는 글의 이름: 지원학교를 바꾼 것인지 · 설정에서 문항이 없어진(이름이 바뀐) 것인지 */
+export const oldName = (i: { school: string; label: string }): string => `(${schools().some((x) => x.name === i.school) ? "설정에서 없어진 문항" : "앞 지원학교"}) [${i.school}] ${i.label}`;
 
 export const E = {
   tid: 0, data: null as EssayResp | null, err: "", busy: "",
@@ -62,7 +64,7 @@ export const E = {
 /** 저장할 수 있는 고친 글이 있는지 */
 export const unsaved = (): boolean => !!E.data && items().some((i) => changed(i.key) || fbChanged(i.key));
 /** 쓰던 글인데 지금 문항에 없는 것(연 뒤에 지원학교 · 문항이 바뀜, essayleft.ts) */
-export const left = (): Left[] => (E.data ? [...leftOf(items(), E.texts), ...leftOf(items(), E.fbs, "피드백")] : []);
+export const left = (): Left[] => (E.data ? [...leftOf(items(), E.texts), ...leftOf(items(), E.fbs, "선생님 의견")] : []);
 export const dirty = (): boolean => unsaved() || left().length > 0;
 addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 addEventListener("hashchange", () => {
@@ -182,8 +184,8 @@ export async function save(app: App): Promise<boolean> {
   const empty = all.filter((i) => changed(i.key) && blank(text(i.key)));
   const fbs = all.filter((i) => fbChanged(i.key));
   if (!its.length && !fbs.length) { toast(empty.length ? "빈 칸으로 바꾼 문항은 저장하지 않습니다." : "바뀐 내용이 없습니다."); return false; }
-  const name = (i: Item) => (i.old ? `(지금 문항에 없음) [${i.school}] ${i.label}` : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
-  const msg = [its.length ? `글: ${its.map(name).join(", ")}` : "", fbs.length ? `피드백: ${fbs.map(name).join(", ")}` : "",
+  const name = (i: Item) => (i.old ? oldName(i) : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
+  const msg = [its.length ? `글: ${its.map(name).join(", ")}` : "", fbs.length ? `선생님 의견: ${fbs.map(name).join(", ")}` : "",
     empty.length ? `빈 칸으로 바꾼 문항(${empty.map(name).join(", ")})은 저장하지 않습니다.` : ""].filter(Boolean).join(" · ");
   if (!(await ask("자소서 저장", `${msg} — 저장하시겠습니까?`, "저장"))) return false;
   if (E.busy) return false;

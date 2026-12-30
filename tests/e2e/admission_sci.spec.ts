@@ -411,17 +411,17 @@ test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → �
   // 칸 글이 아니라 문항 더하기·빼기만 해도 고친 것(연 때의 값과 댐) — 닫으면 묻는다
   await addBtn().click();
   await ed.getByRole("button", { name: "+ 문항 추가" }).click();
-  await expect(ed.getByLabel("2번 항목명")).toBeVisible();
+  await expect(ed.getByLabel("2번 문항 이름")).toBeVisible();
   await discard();
   await addBtn().click();
-  await expect(ed.getByLabel("2번 항목명"), "버리고 닫은 문항 추가는 남지 않음").toHaveCount(0);
+  await expect(ed.getByLabel("2번 문항 이름"), "버리고 닫은 문항 추가는 남지 않음").toHaveCount(0);
   await ed.getByLabel("과학고명").fill("가상둘째과학고");
   await ed.getByLabel("적용 학년도").fill("2028");
-  await ed.getByLabel("1번 항목명").fill("가상 탐구 경험");
+  await ed.getByLabel("1번 문항 이름").fill("가상 탐구 경험");
   await ed.getByLabel("1번 문항 내용").fill("가상 문항 내용입니다.");
-  await ed.getByRole("button", { name: "+ 상세 추가" }).click();
-  await ed.getByLabel("1번 소문항 1 제목").fill("가상 소문항");
-  await ed.getByLabel("1번 소문항 1 글자 수").fill("500");
+  await ed.getByRole("button", { name: "+ 작은 문항 추가" }).click();
+  await ed.getByLabel("1번 작은 문항 1 제목").fill("가상 소문항");
+  await ed.getByLabel("1번 작은 문항 1 글자 수").fill("500");
   await clean(page, "자소서 문항 고치기");
   await shot(page, "06_설정_자소서문항");
   { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_sci_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)

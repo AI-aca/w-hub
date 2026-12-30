@@ -23,7 +23,7 @@ export function checklistView(body: string, foreign = false): TemplateResult {
   const badge = (st: string) => (st === "완료" ? html`<span class="chip ok">[완료]</span>` : st === "위기" ? html`<span class="chip bad">[위기]</span>` : html`<span class="chip warn">[보완]</span>`);
   return html`${ex ? (ex.found ? html`<div class="ck-ex bad"><b>🔴 [위반 감지] 감점/결격 위험 문장이 발견되었습니다.</b><div class="note">예시: ${s(ex.detail)}</div></div>`
       : html`<div class="ck-ex ok"><b>🟢 0점 처리되는 외부 수상, 친인척 지위 등의 결격사항이 없습니다.</b></div>`) : nothing}
-    ${list.length ? html`<div class="ck-grid" role="table" aria-label="항목별 체크리스트">
+    ${list.length ? html`<div class="ck-grid" role="table" aria-label="빠진 것 점검">
       <div class="ck-h" role="columnheader">체크 항목</div><div class="ck-h" role="columnheader">상태</div><div class="ck-h" role="columnheader">주요 확인사항</div>
       ${list.map((it) => html`<div class="ck-c" role="cell"><b>${s(it.category)}</b></div><div class="ck-c ck-st" role="cell">${badge(s(it.status))}</div><div class="ck-c" role="cell">${s(it.feedback)}</div>`)}
     </div>` : nothing}`;

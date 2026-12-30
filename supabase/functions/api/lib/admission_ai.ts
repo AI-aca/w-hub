@@ -34,7 +34,7 @@ export const FOREIGN_ONLY_KEYS: readonly PromptKey[] = ["fo_report"];
 export const SCI_ONLY_KEYS: readonly PromptKey[] = ["guard", "sci_report"];
 export const PROMPT_KO: Record<PromptKey, string> = {
   pdf: "PDF 읽기", common: "공통", area1: "영역 1", area2: "영역 2", area3: "영역 3", gate: "내신 관문", advice: "조언", ex_keep: "합격생 문장 거르기",
-  essay_help: "자소서 AI 도움받기", essay_check: "자소서 체크리스트", iq_ps: "예상질문(자소서 기반)", iq_record: "예상질문(생기부 기반)", fo_report: "총평",
+  essay_help: "자소서 AI 의견 받기", essay_check: "자소서 빠진 것 점검", iq_ps: "예상질문(자소서 기반)", iq_record: "예상질문(생기부 기반)", fo_report: "총평",
   guard: "성적 위조·환각 금지", sci_report: "영역별 총평",
 };
 /** model = 첫 모델 · models = 부를 차례(첫 모델 포함, 둘 이상일 때만) */

@@ -18,7 +18,7 @@ export function mergeFeedback(list: Clash[]): Promise<Record<string, string> | n
   const out: Record<string, string> = Object.fromEntries(list.map((c) => [c.key, joined(c.theirs, c.mine)]));
   let ok = false;
   return new Promise((done) => openDialog("다른 분이 먼저 저장했습니다", (close, redraw, cancel) => html`<div class="db">
-      <p style="margin:0">이 창을 연 뒤에 다른 분이 같은 문항의 피드백을 먼저 저장했습니다. 두 글을 합쳐서 저장하세요.
+      <p style="margin:0">이 창을 연 뒤에 다른 분이 같은 문항의 의견을 먼저 저장했습니다. 두 글을 합쳐서 저장하세요.
         <b>저장하면 '합친 글'만 남고, 여기서 뺀 글은 이전 버전에도 남지 않습니다.</b> [취소]를 누르면 저장하지 않고, 쓰던 글은 칸에 그대로 있습니다.</p>
       ${list.map((c) => html`<section class="fb-merge" aria-label=${c.name}>
         <h3>${c.name}</h3>

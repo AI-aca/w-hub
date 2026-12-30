@@ -78,7 +78,7 @@ Deno.test({ name: "너무 긴 글 · 빈 칸 · 고를 수 없는 값: 막고 �
   refused("A", "자소서 글 저장", "10만 1자", await A("admEssaySave", { track_id: K.A, base: 1, items: [{ school: SCH, label: Q1, content: "가".repeat(100001) }] }),
     400, `'${Q1}' 문항 글이 너무 깁니다(10만 자까지).`);
   refused("A", "자소서 피드백 저장", "2만 1자", await A("admEssaySave", { track_id: K.A, base: 1, items: [], feedback: [{ school: SCH, label: Q1, feedback: "가".repeat(20001), ver: 0 }] }),
-    400, `'${Q1}' 문항 피드백이 너무 깁니다(2만 자까지).`);
+    400, `'${Q1}' 문항 의견이 너무 깁니다(2만 자까지).`);
   // 작업공간 A — 자소서 문항 설정
   const q = (o: J) => ({ school_name: "가상설정과학고", school_year: "", include_spaces: true, questions: [{ label: "가상 문항", content: "가상", limit_chars: 500, details: [], ...o }] });
   refused("A", "자소서 문항 설정 · 학교 이름", "61자", await A("admEssaySchoolSave", { ...q({}), school_name: "가".repeat(61) }), 400, /60자/);

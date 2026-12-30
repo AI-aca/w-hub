@@ -99,7 +99,7 @@ const B = { busy: "", split: null as BackupResp | null };
 /** 엑셀 백업(관리 권한만): 학생(연락처 포함, 원장님 12-28)·자소서·피드백·AI 결과·첨삭·예상질문·답·생기부 파일·진단·문항 설정. 내려받은 사람·시각은 서버가 기록.
  *  자료가 한도보다 크면 서버가 글 대신 학년도별 크기를 주고, 화면은 '학년도를 골라 나눠 내려받으세요' 카드에 나눠 받는 단추를 보인다 */
 async function backup(app: App, pick?: { school_year: number; part?: Part }): Promise<void> {
-  if (!pick && !await ask("엑셀로 내보내기", "입시 학생의 자소서·피드백·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다. 연락처(학생 · 학부모)가 들어 있는 파일입니다. 숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다. 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
+  if (!pick && !await ask("엑셀로 내보내기", "입시 학생의 자소서·선생님 의견·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다. 연락처(학생 · 학부모)가 들어 있는 파일입니다. 숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다. 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
   B.busy = pick ? `${pick.school_year}${pick.part ?? ""}` : "all"; app.redraw();
   try {
     const d = await api<BackupResp>("admBackup", pick ?? {});
@@ -274,8 +274,8 @@ function blockedBy(key: string): string {
   if (key === "advice") return "조언은 건너뜁니다.";
   if (key === "fo_report" || key === "sci_report") return "총평만 건너뜁니다.";
   if (key === "guard") return "진단은 되지만 이 규칙 없이 근거를 찾습니다.";
-  if (key === "essay_help") return "자소서 AI 도움받기를 쓸 수 없습니다.";
-  if (key === "essay_check") return "자소서 AI 체크리스트를 쓸 수 없습니다.";
+  if (key === "essay_help") return "자소서 AI 의견 받기를 쓸 수 없습니다.";
+  if (key === "essay_check") return "자소서 AI 점검을 쓸 수 없습니다.";
   if (key.startsWith("iq_")) return "예상질문을 만들 수 없습니다.";
   if (key === "ex_keep") return "합격생 문장은 모을 수 있지만 두 번째 거르기는 건너뜁니다.";
   return "생기부 올리기·진단을 시작할 수 없습니다.";

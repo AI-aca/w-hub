@@ -51,7 +51,7 @@ export const UNASSIGNED_CONF: Conf = {
 };
 /** 지원학교 미정 학생에게 막는 일(원본 blockIfTargetSchoolMissing 이 부르던 4곳) */
 export type UndecidedBlock = "submit" | "help" | "checklist" | "iq_ps";
-const UNDECIDED_WHAT: Record<UndecidedBlock, string> = { submit: "최종 제출", help: "AI 도움받기", checklist: "AI 체크리스트", iq_ps: "자소서 기반 예상질문 만들기" };
+const UNDECIDED_WHAT: Record<UndecidedBlock, string> = { submit: "최종 제출", help: "AI 의견 받기", checklist: "AI 점검", iq_ps: "자소서 기반 예상질문 만들기" };
 export function blockUndecided(ctx: EssayCtx, what: UndecidedBlock, who: Who = "선생님"): void {
   if (!ctx.undecided) return;
   fail(who === "학생"
@@ -221,7 +221,7 @@ export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string
     const sts = p.items.length ? p.items.map((i) => stOf(i.school)) : [ctx.profile.essay_status];
     const b = studentEssayBlock({ essay_teacher_lock: ctx.profile.essay_teacher_lock, essay_status: sts.includes("최종제출") ? "최종제출" : "" });
     if (b) fail(BLOCK_MSG[b], 423, b);
-    if (p.feedback?.length) fail("피드백은 선생님만 쓸 수 있습니다.", 403, "forbidden");
+    if (p.feedback?.length) fail("선생님 의견은 선생님만 쓸 수 있습니다.", 403, "forbidden");
   }
   mustBeOpen(ctx, p.who);
   const rows = await essayRows(tx, ctx.track_id) as unknown as ERow[];
@@ -235,7 +235,7 @@ export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string
   const fbs: FbItem[] = [];
   for (const f of p.feedback ?? []) {
     if (!ok.has(`${f.school}|${f.label}`)) fail(`'${f.label}' 문항은 이 학생의 문항이 아닙니다. 다시 불러온 뒤 해 주세요.`, 409, "conflict");
-    if (f.feedback.length > 20000) fail(`'${f.label}' 문항 피드백이 너무 깁니다(2만 자까지).`);
+    if (f.feedback.length > 20000) fail(`'${f.label}' 문항 의견이 너무 깁니다(2만 자까지).`);
     const [cur] = await tx`select f.ver, f.feedback, f.updated_at, coalesce(u.name, '') as by_name from admission.essay_feedback f left join core.users u on u.email = f.updated_by
       where f.track_id = ${ctx.track_id} and f.school_name = ${f.school} and f.question_label = ${f.label}`;
     if ((cur?.feedback ?? "") === f.feedback) continue;
