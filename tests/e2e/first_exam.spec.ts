@@ -1,12 +1,13 @@
 // 보는 화면은 자료가 있는 가장 최근 시험을 먼저 연다(찾기 시험 넷째 A19 · A22 · A07 · A14). 입력 화면은 새로 만든 시험이 먼저(전과 같음).
 //   같은 표의 헤맴 셋도 여기서: 내신 학생별 추이 이름 검색(A09) · 여러 명 등록 안내(A04) · 반 옮기기 까닭(A40). 자료는 모두 가상.
 import { type APIRequestContext, expect as baseExpect, test, type Page } from "@playwright/test";
+import { naesinYear } from "./naesin_year";
 import { call, type J, OWNER, seedBase, seedNormal, sql, token } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 
 const expect = baseExpect.configure({ timeout: 20_000 }); // 첫 불러오기가 느린 컴퓨터
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = naesinYear;
 
 test.beforeAll(async ({ request }) => {
   test.setTimeout(240_000);

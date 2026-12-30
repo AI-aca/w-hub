@@ -1,12 +1,13 @@
 // 찾기 시험 아홉째에서 고친 것: 홈 › 이어서 하기의 줄이 그 줄 이름이 말하는 일을 하는 화면을 연다('합불 고치기' 줄이 생기부를 열던 것) — 기록 종류마다 실제로 눌러 열린 화면의 제목과 그 학생을 본다
 //   · 작업공간 B 홈 '오늘 일일보고' 판의 누르는 곳 둘(일별 보고 · 월별 보고) · 관리 대상 한 학생 보기의 띠에 전체 몇 건 가운데 몇 건인지. 자료는 모두 가상.
 import { type APIRequestContext, expect as baseExpect, type Locator, test, type Page } from "@playwright/test";
+import { naesinYear } from "./naesin_year";
 import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 
 const expect = baseExpect.configure({ timeout: 20_000 }); // 첫 불러오기가 느린 컴퓨터
 const S: J = {};
-const YEAR = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const YEAR = naesinYear;
 const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
 const SIZES = [1707, 1280];
 let api: (rq: APIRequestContext, action: string, body?: J, ws?: string) => Promise<J>;

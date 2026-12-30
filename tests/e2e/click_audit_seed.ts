@@ -3,6 +3,7 @@
 // 보통 자료의 모양은 uiux.spec.ts 의 준비 단계를 줄여서 따랐다(수업 학기·반 2개·학생 6명·모의고사·내신·문항 분석·입시).
 import { execFileSync } from "node:child_process";
 import type { APIRequestContext } from "@playwright/test";
+import { naesinYear } from "./naesin_year";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
 import { seedReport } from "./report_seed";
@@ -28,7 +29,7 @@ export const ROLES = [
 ] as const;
 export const OWNER = { key: "원장", role: "owner", email: "owner@test.kr", name: "가상원장" } as const;
 
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = naesinYear;
 const ymd = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
 const NOW = (() => { const t = new Date(); t.setHours(12, 0, 0, 0); return t; })();
 const sat = (n: number) => { const t = new Date(NOW); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 1) % 7) + n * 7); return t; };

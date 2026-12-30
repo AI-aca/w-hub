@@ -10,6 +10,7 @@ import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
+import { thisSchoolYear } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { testPort } from "../local/ports.mjs";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8090);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -93,7 +94,7 @@ Deno.test({ name: "같은 서버가 돌던 중 0014 를 실행하면 다음 요�
   const W = (action: string, b: J = {}) => call({ action, token: tk, ws: "weiz", ...b });
   const me = ok200(await call({ action: "me", token: tk }), "me");
   const cid = (me.centers as J[]).find((c) => c.workspace_id === "weiz" && c.name === "송도")!.id;
-  const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+  const year = thisSchoolYear();
   const [sc] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${cid}, '순서2중', '중') returning id`;
   const [st] = await sql`select id from people.students where name = '다'`;
   const [ex] = await sql`insert into assess.assessments (workspace_id, kind, school_year, center_id, semester, period, subject) values ('weiz', 'naesin', ${year}, ${cid}, 1, '중간', '수학') returning id`;

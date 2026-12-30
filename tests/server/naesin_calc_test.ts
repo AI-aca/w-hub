@@ -131,8 +131,12 @@ Deno.test("학년 글자·지금 학년도", () => {
   deepStrictEqual(W.gradeParts("고3"), { level: "고", grade: 3 });
   strictEqual(W.gradeParts("초6"), null);
   strictEqual(W.gradeParts("중4"), null);
-  strictEqual(W.thisSchoolYear(new Date("2026-12-31T15:30:00Z")), 2027, "한국 시간 1월 1일이면 새 학년도");
-  strictEqual(W.thisSchoolYear(new Date("2026-12-31T14:30:00Z")), 2026);
+  // 학교 학년도는 3월에 넘어간다: 1 · 2월은 전 해
+  const at = (day: string, t = "12:00:00") => W.thisSchoolYear(new Date(`${day}T${t}+09:00`));
+  for (const d of ["2026-03-01", "2026-12-31", "2027-01-01", "2027-01-02", "2027-02-28"]) strictEqual(at(d), 2026, d);
+  for (const d of ["2027-03-02", "2027-12-31", "2028-02-29"]) strictEqual(at(d), 2027, d);
+  strictEqual(at("2027-02-28", "23:59:59"), 2026, "넘어가는 순간은 한국 시간 3월 1일 0시");
+  strictEqual(at("2027-03-01", "00:00:00"), 2027);
 });
 
 // 손셈: 평균 · 인원 · 거르기(화면 값은 tests/e2e/calc_hand.spec.ts 가 같은 자료로 봄)
