@@ -24,12 +24,9 @@ export interface Col<T> {
   /** 칸 몫(표 폭의 %). 한 칸이라도 주면 1100 이상에서 칸 폭이 자료와 무관하게 고정된다(표에 .steady — frame.css): 정렬 · 거르기 · 검색으로 보이는 줄이 바뀌어도 그대로.
    *  몫을 주지 않은 칸은 남는 폭을 받는다(늘 한 칸은 비워 둔다). 폭보다 긴 글은 꺾인다 */
   w?: number;
-  /** 머리 글자 끝의 괄호('점수 (목표 310)')를 한 덩어리로 — 칸이 좁아 꺾일 때 괄호 앞에서만 꺾인다 */
-  keep?: boolean;
   /** 머리 칸에 글자 대신 그릴 것(예: 고르기 칸 머리의 '모두 고르기' 체크 — 모의고사 성적표와 같은 꼴). 주면 그 머리는 눌러도 정렬하지 않는다. label 은 이름(aria)으로 남는다 */
   head?: TemplateResult;
 }
-const tail = (s: string) => { const i = s.lastIndexOf(" ("); return i < 0 ? s : html`${s.slice(0, i)} <span class="nw">${s.slice(i + 1)}</span>`; };
 export interface TableState { sort: string; desc: boolean }
 
 /** 표가 보이는 차례 그대로(정렬 칸·방향). 빈 값은 어느 방향이든 맨 아래(blank_last.ts). 창의 [◀ 앞 학생]·[뒤 학생 ▶]처럼 표 바깥에서 같은 차례가 필요할 때 */
@@ -71,7 +68,7 @@ export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { on
   const click = (k: string) => { st.desc = st.sort === k ? !st.desc : false; st.sort = k; opt.redraw(); };
   // 표 상자(.tbox): 좁은 화면에서 이 상자 안에서만 옆으로 밀린다(화면_기준 4-3). 칸이 8개 이상이면 .many(1600 아래 칸 양옆 12px — 화면_기준 4-11)
   return html`<div class="tbox"><table class=${["t", opt.wide ? "wide" : "", opt.dense ? "dense" : "", cols.length >= 8 ? "many" : "", cols.some((c) => c.w) ? "steady" : ""].filter(Boolean).join(" ")} ?data-narrow=${!!opt.narrow?.length} aria-label=${opt.label ?? nothing}>
-    <thead><tr>${cols.map((c) => c.head ? html`<th class=${[c.fit ? "fit" : "", c.act ? "act" : ""].filter(Boolean).join(" ")} aria-label=${c.label}>${c.head}</th>` : html`<th @click=${() => click(c.key)} style=${c.w ? `--w:${c.w}%` : nothing} class=${[c.left || c.wrap ? "l" : "", c.wrap ? "w" : "", c.fit ? "fit" : "", c.act ? "act" : "", "sort"].filter(Boolean).join(" ")}>${c.keep ? tail(c.label) : c.label}${st.sort === c.key ? html`<span class="sort-ar"> ${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
+    <thead><tr>${cols.map((c) => c.head ? html`<th class=${[c.fit ? "fit" : "", c.act ? "act" : ""].filter(Boolean).join(" ")} aria-label=${c.label}>${c.head}</th>` : html`<th @click=${() => click(c.key)} style=${c.w ? `--w:${c.w}%` : nothing} class=${[c.left || c.wrap ? "l" : "", c.wrap ? "w" : "", c.fit ? "fit" : "", c.act ? "act" : "", "sort"].filter(Boolean).join(" ")}>${c.label}${st.sort === c.key ? html`<span class="sort-ar"> ${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
     <tbody>${sorted.length ? sorted.map((r) => html`<tr class=${[opt.onRow ? "click" : "", opt.rowCls?.(r) ?? ""].filter(Boolean).join(" ")} tabindex=${opt.onRow ? "0" : nothing} @click=${() => opt.onRow?.(r)} @keydown=${(e: KeyboardEvent) => { if (opt.onRow && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); opt.onRow(r); } }}>
         ${cols.map((c) => html`<td class=${[c.num ? "num" : "", c.left ? "l" : "", c.fit ? "fit" : "", c.act ? "act" : ""].join(" ").trim()} data-wrap=${c.wrap ? (c.mid ? "mid" : "") : nothing}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`)
       : html`<tr><td colspan=${cols.length} class="empty">${opt.empty ?? "자료가 없습니다."}</td></tr>`}</tbody>

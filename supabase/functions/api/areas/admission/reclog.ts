@@ -1,5 +1,5 @@
 // 입시 › 생기부 › 올리기·진단 기록(항목 169, 보기 전용, 작업공간 A). 새 표 없이 이미 저장된 줄을 읽는다(같은 정보 두 벌 없음):
-//   올림 = admission.record_files(올린 때·올린 사람·일괄 여부) · 글자로 바꾸기·진단·조언·합격 사례 뽑기 = core.jobs(상태·실패 까닭).
+//   올림 = admission.record_files(올린 때·올린 사람·일괄 여부) · PDF 읽기·진단·조언·합격 사례 뽑기 = core.jobs(상태·실패 까닭).
 //   옛 생기부 사이트의 '업로드 로그'·'추출 로그' 상자는 화면 안에만 있었다(저장 안 함 — 짜임 문서 3-1). 지난 올리기·진단을 다시 볼 자리.
 //   입력 이상(일괄 올리기·진단을 하는 사람), 센터 제한이면 맡은 센터 학생 줄만(합격 사례 뽑기 줄은 센터 제한 없는 관리만). 글·이름 대신 사람은 사용자 이름.
 //   center_id · stage(반영 학기) = 어느 센터 · 어느 학기 생기부의 기록인지(기록에서 실제로 찾는 값 — 총괄 msg_6bcb07c4214f). 합격 사례 줄은 둘 다 빈 값.
@@ -11,7 +11,7 @@ import { withSame } from "../../lib/same_tag.ts";
 
 const DAYS = [7, 30, 90, 365] as const;
 const KIND_KO: Record<string, string> = {
-  record_parse: "글자로 바꾸기", record_diag: "진단", record_advice: "조언 다시 만들기", ex_parse: "합격 사례 글자로 바꾸기", ex_extract: "합격 사례 뽑기",
+  record_parse: "PDF 읽기", record_diag: "진단", record_advice: "조언 다시 만들기", ex_parse: "합격생 PDF 읽기", ex_extract: "합격생 문장 모으기",
 };
 const ROWS = 300;
 

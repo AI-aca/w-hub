@@ -1,7 +1,7 @@
 // 실전특강 계산 고정 + 속도 (서버 바탕 5). 가상 자료(class_world.ts: 과정 2 · 반 8 · 학생 160 · 회차 40 · 과목 6)에서
 // 지금 화면이 쓰는 조회의 응답을 글자 그대로(시각만 뺀 JSON 의 sha256) 고정한다. 기준값(class_golden.json)은 고치기 전 코드(99cfe4e)로 만들었다.
 //   평가 규칙(반마다 과목이 다름 · 안 본 과목은 0점으로 합계·등수 · 등수는 그 시험을 본 학생 모두 기준)이 그대로인지를 이것으로 지킨다.
-//   응답에 칸을 더한 동작(classMeta 강사 직함 · rosterList 지난 반·담임 — 항목 175, weeklyStatus · homeData 갈 곳의 보기·범위 칸 view·t·f·k·only·s — 항목 117 누름 점검 #10, weeklyBackup 시트의 머리 줄 수 head)은 옛 칸만 골라 비교한다(더하기만 했는지).
+//   응답에 칸을 더한 동작(classMeta 강사 직함 · 학기마다 반 담임 homerooms(0057) · rosterList 지난 반·담임 — 항목 175, weeklyStatus · homeData 갈 곳의 보기·범위 칸 view·t·f·k·only·s — 항목 117 누름 점검 #10, weeklyBackup 시트의 머리 줄 수 head)은 옛 칸만 골라 비교한다(더하기만 했는지).
 //   homeData 는 공용 틀(항목 117, ui/frame-117)이 응답을 바꿨다: 진행 판 progress · 재원 roster 를 더하고, 할 일 줄 5 → 8 · 이어서 하기 3 → 12 · 카드 4장 자르기에서 할 일 카드를 뺌,
 //     이어서 하기 줄에 head · sub 를 더함. 옛 모양으로 되돌려(더한 칸 빼고 · 앞 5줄 · 앞 3건 · 앞 4장) 비교한다 — 실전특강 셈(숫자·줄·갈 곳)은 그대로인지 지킴(oldHome)
 //   12-24 기준값 다시 만듦(손셈 대조): 고치기 전 · 뒤 응답 원문을 견줘 달라진 것이 두 가지뿐임을 확인 — 글 속 점수가 소수 오차로 0.1 낮던 것 · 손셈 동점의 석차가 갈라지던 것
@@ -77,6 +77,8 @@ const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => 
 // 12-26: weeklyStatus · homeData 기준값 넷을 새로 씀 — '성적 미입력'의 셈을 입력 현황과 하나로(lib/week_fill.ts: 그 수업 날 학생에서 휴회 뺌 · 복습 테스트도 입력).
 //   셈만 옛것으로 되돌리면 옛 기준값 그대로 통과함을 확인하고 바꿨다
 // 12-26 이어서: homeData 둘 — 이 가상 자료의 수업은 진도 주차가 없어 미입력 셈('일부만 n')에서 빠지고 '정할 것이 남은 수업'(class_todo, 더한 묶음이라 비교에서 뺌)으로 간다
+// 12-30: 1차 과정의 reportData 열둘을 새로 씀 — 이 과정은 과제 등급 점수를 처음 값과 다르게(B 70) 정해 두었는데 전에는 리포트가 처음 값(B 60)으로 셌다. 앞뒤 응답을 받아 견주니
+//   달라진 칸은 과제 등급 글자(habit.hwL)와 실행 계획의 과제 목표 점수(plan.goal) 둘뿐이고, 나머지 열둘은 그대로다
 const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
 
 /** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.
@@ -127,8 +129,8 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
   const [tP, tQ] = w.terms, [cP, cQ] = w.courses;
   const out: [string, string, string, J, ((j: J) => unknown)?][] = [
     // 반 줄에 정원 cap · 석차 묶음 rank_grp 를 더함(0040·실전특강 반편성) — 옛 칸만 비교
-    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, courses: j.courses.map(({ school_year: _y, ...c }: J) => c), classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, email: _e, phone: _h, memo: _o, ...x }: J) => x) })], // 메일 · 전화 · 비고는 12-31 에 뺌(남의 연락처 — class_test 가 지킴)
-    // 강사 직함(0044, 항목 175)은 더한 칸
+    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, homerooms: undefined, courses: j.courses.map(({ school_year: _y, ...c }: J) => c), classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, email: _e, phone: _h, memo: _o, ...x }: J) => x) })], // 메일 · 전화 · 비고는 12-31 에 뺌(남의 연락처 — class_test 가 지킴)
+    // 강사 직함(0044, 항목 175)은 더한 칸 · homerooms(0057, 학기마다 반 담임)는 더한 목록
     ["classTerm P", "owner", "classTerm", { term_id: tP }, noSame(cP)],
     ["classTerm Q", "owner", "classTerm", { term_id: tQ }, noSame(cQ)],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],

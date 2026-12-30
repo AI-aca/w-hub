@@ -33,8 +33,8 @@ export const FOREIGN_ONLY_KEYS: readonly PromptKey[] = ["fo_report"];
 /** 작업공간 A(영재학교·과학고)에만 있는 지시문: 성적 위조·환각 금지 규칙(영역 1·2·3 앞에 붙임) · 영역별 총평 — 옛 과학고 원본은 코드에 박혀 있던 글. 없어도 진단은 돈다 */
 export const SCI_ONLY_KEYS: readonly PromptKey[] = ["guard", "sci_report"];
 export const PROMPT_KO: Record<PromptKey, string> = {
-  pdf: "PDF 글자 바꾸기", common: "공통", area1: "영역 1", area2: "영역 2", area3: "영역 3", gate: "내신 관문", advice: "조언", ex_keep: "합격 사례 거르기",
-  essay_help: "자소서 AI 도움받기", essay_check: "자소서 체크리스트", iq_ps: "예상질문(자소서 기반)", iq_record: "예상질문(생기부 기반)", fo_report: "총평",
+  pdf: "PDF 읽기", common: "공통", area1: "영역 1", area2: "영역 2", area3: "영역 3", gate: "내신 관문", advice: "조언", ex_keep: "합격생 문장 거르기",
+  essay_help: "자소서 AI 의견 받기", essay_check: "자소서 빠진 것 점검", iq_ps: "예상질문(자소서 기반)", iq_record: "예상질문(생기부 기반)", fo_report: "총평",
   guard: "성적 위조·환각 금지", sci_report: "영역별 총평",
 };
 /** model = 첫 모델 · models = 부를 차례(첫 모델 포함, 둘 이상일 때만) */
@@ -320,16 +320,16 @@ async function pdfRun(k: AiKey, pdf: Uint8Array, prompt: string, until?: number)
   };
   const once = async (model: string, end?: number): Promise<Once<string>> => {
     const { status, d } = await post(k, body, end, model);
-    if (status < 200 || status >= 300) return { err: `PDF 글자 바꾸기 실패 — ${aiErrKo(status, String(obj(d.error).message ?? "")) || errText(d, status)}`, next: nextOk({ soft: status >= 500 || status === 429, status }), tag: String(status) };
+    if (status < 200 || status >= 300) return { err: `PDF 읽기 실패 — ${aiErrKo(status, String(obj(d.error).message ?? "")) || errText(d, status)}`, next: nextOk({ soft: status >= 500 || status === 429, status }), tag: String(status) };
     const c = arr(d.candidates)[0];
     if (obj(c).finishReason === "SAFETY") remark(k, "안전 필터");
     else if (!textOf(c)) remark(k, blockedOf(d) ? "안전 필터" : "빈 응답");
-    if (obj(c).finishReason === "SAFETY") return { err: "PDF 글자 바꾸기 실패 — 안전 필터 차단", next: false, tag: "안전 필터" };
+    if (obj(c).finishReason === "SAFETY") return { err: "PDF 읽기 실패 — 안전 필터 차단", next: false, tag: "안전 필터" };
     const text = textOf(c);
     if (text) return { ok: text };
     // 그 밖의 차단(지시문 차단·금지 내용 등)도 다음 모델로 넘기지 않는다(글은 예전과 같은 '빈 응답' — 모델이 하나면 예전과 똑같이 실패 한 번)
-    if (blockedOf(d)) return { err: "PDF 글자 바꾸기 실패 — 빈 응답", next: false, tag: "안전 필터" };
-    return { err: "PDF 글자 바꾸기 실패 — 빈 응답", next: true, tag: "빈 응답" };
+    if (blockedOf(d)) return { err: "PDF 읽기 실패 — 빈 응답", next: false, tag: "안전 필터" };
+    return { err: "PDF 읽기 실패 — 빈 응답", next: true, tag: "빈 응답" };
   };
   if (modelsOf(k).length > 1) return await overModels(k, until, once).then(({ v, model }) => ({ text: v, model }));
   const r = await once(k.model, until);

@@ -14,6 +14,7 @@ import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
+import { linesOf, sameLines, takeSaved, watchSaved } from "./saved_lines";
 import { orgFree, tableTokens, tokens, perSubject } from "./mock_tokens";
 import { API, SIGN, WEB } from "./urls";
 import { whubTmp } from "../../tools/tmp.mjs";
@@ -170,8 +171,9 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   await closeRp(page);
 });
 
-test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 파일 이름) · 보존용 기록은 '과거 자료 보기'일 때만", async ({ page }) => {
+test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 파일 이름) · 보존용 기록은 '과거 자료 보기'일 때만 · 저장한 것의 줄 꺾임 = 화면", async ({ page }) => {
   test.setTimeout(120_000);
+  await watchSaved(page);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
@@ -181,6 +183,15 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   await openRp(page, NAMES[1]);
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("dialog.pv").getByRole("button", { name: "PDF로 저장" }).click()]);
   expect(dl.suggestedFilename()).toBe(`가상 11.07 모의고사 [1차] 결과표 [송도] ${NAMES[1]}.pdf`);
+  // 줄 꺾임: 보기 창의 종이 = PDF 에 담긴 그림 = [이미지로 저장]의 그림
+  await page.locator("dialog.pv .pv-pages").evaluate((e: HTMLElement) => e.style.setProperty("zoom", "")); // 보기 창은 종이를 창 폭에 맞춰 키워 보인다 — 저장한 것과는 종이(A4) 크기로 견줌(daily_image.spec.ts 와 같게)
+  const inPdf = await takeSaved(page), see = (await linesOf(page, "dialog.pv .mrp")).map((x) => x[0]);
+  expect(inPdf.length, "PDF 2쪽").toBe(2);
+  expect(inPdf[0].live.map((x) => x[0]), "보기 창 1쪽의 줄 = 저장하는 종이의 줄").toEqual(see);
+  await sameLines(page, inPdf, "성적표 PDF");
+  await Promise.all([page.waitForEvent("download"), page.locator("dialog.pv").getByRole("button", { name: "이미지로 저장" }).click()]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __saved: unknown[] }).__saved.length)).toBe(2);
+  await sameLines(page, await takeSaved(page), "성적표 그림");
   const pdf = readFileSync((await dl.path())!);
   expect(pdf.subarray(0, 8).toString("latin1")).toBe("%PDF-1.4");
   expect(pdf.toString("latin1")).toContain("/Count 2");
@@ -658,7 +669,8 @@ test("로고 크기 상한: 아주 넓은 것(40:1)·아주 높은 것(1:40)·�
   const head = async () => page.evaluate(() => {
     const p = document.querySelector("dialog.pv .mrp")!.getBoundingClientRect(), t = document.querySelector("dialog.pv .mrp .hd .tt")!.getBoundingClientRect();
     const i = document.querySelector("dialog.pv .mrp .hd img, dialog.pv .mrp .hd .wmark")!.getBoundingClientRect();
-    return { iw: Math.round(i.width), ih: Math.round(i.height), title_in: t.right <= p.right + 0.5 && t.left >= p.left - 0.5 && t.width > 100 };
+    const z = Number(document.querySelector<HTMLElement>("dialog.pv .pv-pages")!.style.getPropertyValue("zoom")) || 1; // 보기 창은 종이를 키워 보인다 — 상한은 종이(A4) 크기로 잰다
+    return { iw: Math.round(i.width / z), ih: Math.round(i.height / z), title_in: t.right <= p.right + 0.5 && t.left >= p.left - 0.5 && t.width > 100 };
   });
   for (const [name, w, h] of [["넓은", 2000, 50], ["높은", 40, 1600], ["없음", 0, 0]] as const) {
     if (w) await call(request, S.owner, "brandSave", { slot: "doc", data: fakeLogo(w, h) });

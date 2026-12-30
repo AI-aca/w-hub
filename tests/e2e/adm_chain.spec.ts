@@ -35,10 +35,10 @@ async function call(rq: APIRequestContext, action: string, body: J = {}, tk = St
   return j;
 }
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
-/** 생기부 목록 그 학생 줄의 점수 칸('점수 (목표 N)' 열) — 줄 전체의 부분 일치가 아니라 그 칸 글자만 본다(PR #195 검수 11) */
+/** 생기부 목록 그 학생 줄의 점수 칸('생기부 점수' 열) — 줄 전체의 부분 일치가 아니라 그 칸 글자만 본다(PR #195 검수 11) */
 const scoreCell = async (page: Page, name: string) => {
   const hs = await page.locator(".content table.t thead th").allTextContents();
-  const i = hs.findIndex((h) => h.trim().startsWith("점수"));
+  const i = hs.findIndex((h) => h.trim().startsWith("생기부 점수"));
   expect(i, "점수 열").toBeGreaterThanOrEqual(0);
   return page.locator(".content table.t tbody tr").filter({ hasText: name }).locator("td").nth(i);
 };
@@ -56,10 +56,10 @@ test.afterAll(() => {
 });
 
 const RUNS: { stage: Stage; label: string; name: string; sci: boolean; gifted: boolean }[] = [
-  { stage: "A", label: "1-2까지", name: "가상줄기일", sci: true, gifted: false },
-  { stage: "B", label: "2-1까지", name: "가상줄기이", sci: false, gifted: true },
-  { stage: "C", label: "2-2까지", name: "가상줄기삼", sci: true, gifted: true },
-  { stage: "ALL", label: "3-1까지", name: "가상줄기사", sci: true, gifted: false },
+  { stage: "A", label: "중1 2학기까지", name: "가상줄기일", sci: true, gifted: false },
+  { stage: "B", label: "중2 1학기까지", name: "가상줄기이", sci: false, gifted: true },
+  { stage: "C", label: "중2 2학기까지", name: "가상줄기삼", sci: true, gifted: true },
+  { stage: "ALL", label: "중3 1학기까지", name: "가상줄기사", sci: true, gifted: false },
 ];
 
 test("준비: 지원학교 조합이 다른 가상 학생 넷(과학고만 둘 · 영재학교만 · 둘 다)", async ({ request }) => {
@@ -99,7 +99,7 @@ for (const [i, run] of RUNS.entries()) {
     expect(kinds.filter((k) => k !== "advice").sort(), "가짜 AI 를 실제로 거침(PDF 1 · 근거 넷)").toEqual(["A1", "A2", "A3", "GATE", "pdf"]);
     await shot(page, `${i + 1}_${run.stage}_목록`);
 
-    await row(page, NAME).getByRole("link", { name: "결과표 · 점수 근거" }).click();
+    await row(page, NAME).getByRole("link", { name: "결과표 보기" }).click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" });
     await expect(rep.locator(".bv-t")).toContainText(NAME);
     await expect(rep.locator(".dg-ring .c b").first(), "학부모용 점수(점수 링)").toHaveText(String(want));
@@ -120,7 +120,6 @@ for (const [i, run] of RUNS.entries()) {
     await basis.getByRole("tab", { name: "학부모용" }).click();
     await page.evaluate(() => { const w = window as unknown as { __printed: number }; w.__printed = 0; window.print = () => { w.__printed++; }; });
     await rep.getByRole("button", { name: "인쇄" }).click();
-    await page.getByRole("dialog", { name: "인쇄" }).getByRole("button", { name: "인쇄" }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
     await page.emulateMedia({ media: "print" });
     await shot(page, `${i + 1}_${run.stage}_인쇄미리보기`);

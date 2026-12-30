@@ -127,7 +127,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   archived?: boolean }): TemplateResult {
   const setWork = async (g: SciReg, on: boolean) => {
     if (o.busy) return;
-    if (!on && !await ask("입시 관리 끄기", `입시 ${g.school_year}학년도를 '${TRACK_KO.record}'으로 바꿀까요? 자소서·면접·합불 자료는 그대로 남고 입시의 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다. ${linkOff(g, d.sci_regs)} 생기부 진단은 그대로 씁니다.`, "생기부 진단만으로")) { o.setBusy(false); return; } // 취소: 다시 그려 칸을 켬으로 되돌림(live)
+    if (!on && !await ask("입시 관리 끄기", `입시 ${g.school_year}학년도를 '${TRACK_KO.record}'으로 바꿀까요? 자소서·면접·합불 자료는 그대로 남고 입시의 [자소서]·[면접] 목록과 지원 결과 보기에서만 빠집니다. ${linkOff(g, d.sci_regs)} 생기부 진단은 그대로 씁니다.`, "생기부 진단만으로")) { o.setBusy(false); return; } // 취소: 다시 그려 칸을 켬으로 되돌림(live)
     const was = g.work_manage;
     g.work_manage = on; // 저장하는 동안 칸이 바라는 값으로 보이게(실패하면 되돌림)
     o.setBusy(true);
@@ -143,7 +143,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   /** 저장했으면 true */
   const save = async (school_year: number, status: "active" | "done", ver?: number, work?: "manage" | "record"): Promise<boolean> => {
     if (o.busy) return false;
-    if (status === "done" && !work && !await ask("입시 관리 끝내기", endAsk(school_year), "끝내기")) return false;
+    if (status === "done" && !work && !await ask("입시 끝내기", endAsk(school_year), "끝내기")) return false;
     o.setBusy(true);
     let ok = false;
     try {
@@ -175,7 +175,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
           <label class="fld"><span>입시 구분</span><select class="sel" name="adm_work" aria-label="입시 구분" ?disabled=${f.busy} @change=${(e: Event) => { f.work = (e.target as HTMLSelectElement).value; }}>
             <option value="manage" .selected=${live(f.work !== "record")}>입시 관리(생기부 + 자소서·면접·합불·링크)</option>
             <option value="record" .selected=${live(f.work === "record")}>생기부 진단만</option></select></label>
-          <p class="note" style="margin:0">여러 명 등록과 같은 구분을 고릅니다(나중에 이 카드나 [생기부] 탭 위쪽의 '입시 관리' 체크칸에서 바꿀 수 있습니다). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p></form>
+          <p class="note" style="margin:0">여러 명 등록과 같은 구분을 고릅니다(나중에 이 카드나 [생기부] 탭 위쪽의 단추로 바꿀 수 있습니다). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p></form>
         <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>
           <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;
     }, { size: "s", leave: (how) => (f.busy ? { msg: `입시 등록을 저장하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 저장은 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null) });

@@ -25,8 +25,8 @@ test("실패한 저장을 0.3초 안에 다시 누름(늦은 응답) → 실패 
     if (/"action":"admScoringSave"/.test(r.request().postData() ?? "") && ++n >= 2) await new Promise((ok) => setTimeout(ok, 1500));
     await r.continue();
   });
-  const save = page.locator(".card[aria-label='목표 점수와 구간 기준']").getByRole("button", { name: "저장", exact: true });
-  const msg = page.locator(".card[aria-label='목표 점수와 구간 기준'] [role=alert]");
+  const save = page.locator(".card[aria-label='목표 점수 · 몇 점이면 무엇이라고 적을지']").getByRole("button", { name: "저장", exact: true });
+  const msg = page.locator(".card[aria-label='목표 점수 · 몇 점이면 무엇이라고 적을지'] [role=alert]");
   await tg.fill("-5");
   await save.click();
   await expect(msg).toHaveText("목표 점수는 0~400 사이 정수로 넣으세요.");
@@ -50,11 +50,11 @@ test("실패 띠가 뜬 뒤 같은 저장이 성공하면 띠를 거둔다(다�
   await page.goto("/#/weiz/record/settings");
   const tg = page.getByLabel("목표 점수", { exact: true });
   await expect(tg).toBeEnabled({ timeout: 30_000 });
-  const card = page.locator(".card[aria-label='목표 점수와 구간 기준']");
+  const card = page.locator(".card[aria-label='목표 점수 · 몇 점이면 무엇이라고 적을지']");
   const save = card.getByRole("button", { name: "저장", exact: true });
   // 화면 안내가 그려지는 대로 지워 '화면이 알리지 않은 실패'를 만든다 → 띠가 떠야 한다(띠 자체는 그대로 동작)
   await page.evaluate(() => {
-    const mo = new MutationObserver(() => { const el = document.querySelector(".card[aria-label='목표 점수와 구간 기준'] [role=alert]"); if (el) el.remove(); }); // 다시 그려져도 계속 지운다(목표 점수 칸 안내만)
+    const mo = new MutationObserver(() => { const el = document.querySelector(".card[aria-label='목표 점수 · 몇 점이면 무엇이라고 적을지'] [role=alert]"); if (el) el.remove(); }); // 다시 그려져도 계속 지운다(목표 점수 칸 안내만)
     mo.observe(document.body, { childList: true, subtree: true });
   });
   await tg.fill("-5");

@@ -18,7 +18,8 @@ export interface Slot { id: number; weekday: number; start_t: string; end_t: str
 export interface Session { id: number; on_date: string; start_t: string; end_t: string; kind: "class" | "holiday"; week_label: string; note: string; important: boolean; mock: boolean; ver: number; cells: Cell[] }
 export interface Week { id: number; category: "수학" | "과학"; no: number; label: string }
 export interface Curr { week_id: number; subject_id: number; class_id: number; content: string; important: boolean; ver: number; updated_at: string }
-export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; staff: Staff[] }
+export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; /** 학기마다 정한 반 담임(0057). 줄이 없는 학기는 classes() 가 앞 학기 것을 이어받음 */ homerooms?: TermHome[]; staff: Staff[] }
+export interface TermHome { term_id: number; class_id: number; staff_id: string | null }
 /** 달력의 특별 일정(calendar.events — 옛 [업무 일정] 화면은 원장님 결정 2026-12-10 으로 없앴고, 같은 표를 달력의 날 표시로 씀: 총괄 항목 175) */
 export interface Ev { id: number; on_date: string; title: string; status: "todo" | "done"; note: string; important: boolean; ver: number }
 /** 학기 자료(서버 classTerm). events = 달력 특별 일정 */
@@ -69,7 +70,7 @@ export async function loadMeta(app: App): Promise<void> {
   app.redraw();
 }
 export function setMeta(m: Meta): void {
-  S.meta = { courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, staff: m.staff };
+  S.meta = { courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, homerooms: m.homerooms ?? [], staff: m.staff };
   metaDirty.n++;
 }
 /** 설정(반 담임·이름·강사 등)이 바뀐 횟수 — 설정에서 받은 값을 들고 있는 다른 화면 자료(관리 대상의 담임 등)가 다시 받게 한다 */
@@ -168,7 +169,19 @@ export const teachersOf = (classId: number, subjectId: number): string =>
   [...new Set(termCells().filter((c) => c.class_id === classId && c.subject_id === subjectId && c.staff_id).map((c) => staffName(c.staff_id)).filter(Boolean))].join(" · ");
 
 export const subjects = (cat?: string) => (S.meta?.subjects ?? []).filter((s) => s.course_id === S.courseId && (!cat || s.category === cat));
-export const classes = (all = false) => (S.meta?.classes ?? []).filter((c) => c.course_id === S.courseId && (all || c.active));
+/** 학기의 앞뒤(시작일 → 순서 → 만든 차례, 시작일이 없으면 맨 뒤) — 서버 lib/class_term_home.ts 와 같게 */
+const termBefore = (a: Term, b: Term): number => { const x = a.starts_on ?? "9999-12-31", y = b.starts_on ?? "9999-12-31"; return x < y ? -1 : x > y ? 1 : a.sort - b.sort || a.id - b.id; };
+/** 이 과정의 반. 반 담임(homeroom_staff_id)은 지금 보는 학기 것: 그 학기에 정한 것 → 가장 가까운 앞 학기에 정한 것 → 과정의 반 담임 */
+export const classes = (all = false): Klass[] => {
+  const now = S.meta?.terms.find((t) => t.id === S.termId);
+  const near = now ? S.meta!.terms.filter((t) => t.course_id === now.course_id && termBefore(t, now) <= 0).sort((a, b) => termBefore(b, a)) : []; // 지금 학기부터 앞으로
+  return (S.meta?.classes ?? []).filter((c) => c.course_id === S.courseId && (all || c.active)).map((c) => {
+    const own = (S.meta?.homerooms ?? []).filter((x) => x.class_id === c.id);
+    const h = own.length ? near.map((t) => own.find((x) => x.term_id === t.id)).find(Boolean) : undefined;
+    return h ? { ...c, homeroom_staff_id: h.staff_id } : c;
+  });
+};
+export const termName = (id: number): string => S.meta?.terms.find((t) => t.id === id)?.name ?? "";
 export const terms = () => (S.meta?.terms ?? []).filter((t) => t.course_id === S.courseId);
 export const subjName = (id: number | null) => (S.meta?.subjects.find((s) => s.id === id)?.name ?? "");
 export const subjOf = (id: number | null) => S.meta?.subjects.find((s) => s.id === id);

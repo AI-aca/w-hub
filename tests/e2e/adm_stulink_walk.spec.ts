@@ -114,7 +114,7 @@ test("링크 복사 → 학생 쓰기·저장·새로 고침 → 선생님 편�
   const memo = tp.getByLabel("학생 메모", { exact: true });
   await expect(memo, "학생이 쓴 메모가 선생님 화면에").toContainText(MEMO);
   await expect(memo.getByRole("textbox"), "선생님은 읽기만").toHaveCount(0);
-  await tp.getByRole("tab", { name: /첨삭/ }).click();
+  await tp.getByRole("tab", { name: /문장 표시/ }).click();
   await ta.evaluate((el: HTMLTextAreaElement) => { const s = el.value.indexOf("실험 동아리"); el.focus(); el.setSelectionRange(s, s + 6); el.dispatchEvent(new Event("mouseup", { bubbles: true })); });
   await tp.getByRole("button", { name: "색·메모 달기" }).click();
   const ad = dlg(tp, "첨삭 달기");
@@ -126,7 +126,7 @@ test("링크 복사 → 학생 쓰기·저장·새로 고침 → 선생님 편�
   await sp.reload();
   await idle(sp);
   await sp.getByRole("button", { name: "본인 자소서 쓰기" }).click();
-  await sp.getByRole("tab", { name: /첨삭 메모/ }).click();
+  await sp.getByRole("tab", { name: /문장 표시/ }).click();
   await expect(sp.locator(".ps-side")).toContainText("가상 첨삭: 동아리에서 한 일을 더 적어 보세요");
   await expect(sp.locator("mark.ps-mk")).toContainText("실험 동아리");
   await shot(sp, "02_학생_첨삭_보임");
@@ -134,8 +134,8 @@ test("링크 복사 → 학생 쓰기·저장·새로 고침 → 선생님 편�
   // 5. 선생님: 입시 정보 고치기 → [새 링크 만들기] → 확인 → 새 주소 복사
   await tp.goto("/#/weiz/apply");
   await idle(tp);
-  await trow.getByRole("button", { name: `${NAME} 입시 정보 고치기` }).click();
-  await dlg(tp, "입시 정보").getByRole("button", { name: "새 링크 만들기" }).click();
+  await trow.getByRole("button", { name: `${NAME} 지원학교 · 담당 고치기` }).click();
+  await dlg(tp, "지원학교 · 담당").getByRole("button", { name: "새 링크 만들기" }).click();
   await dlg(tp, "새 링크 만들기").getByRole("button", { name: "새 링크 만들기" }).click();
   await expect(tp.locator(".toast").last()).toContainText("새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다.");
   const url2 = await copied(tp);

@@ -88,7 +88,7 @@ test("2-1. 첨삭 달 때 고친 글이 있으면 '함께 저장할까요?' — 
   await open(page, "owner@test.kr", edUrl());
   const ta = page.getByRole("textbox", { name: "자소서 글" });
   await expect(ta).toHaveValue(OLD);
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   // [취소]: 글은 그대로(저장 줄 수 같음), 색만 단다
   const NEW1 = OLD + " 가상 고친 줄 하나.";
   await ta.fill(NEW1);
@@ -133,18 +133,18 @@ test("2-2. 자소서 AI 도움받기 · 체크리스트: 화면에서 누름 →
   const ta = page.getByRole("textbox", { name: "자소서 글" });
   const UNSAVED = (await ta.inputValue()) + " 가상 저장 안 한 줄.";
   await ta.fill(UNSAVED);
-  await page.getByRole("tab", { name: "AI 도움받기" }).click();
-  await page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" }).click();
+  await page.getByRole("tab", { name: "AI 의견 받기" }).click();
+  await page.locator(".ps-side").getByRole("button", { name: "AI 의견 받기" }).click();
   await expect(page.locator("#toasts")).toContainText("AI 결과를 받았습니다.", { timeout: 30_000 });
   expect((await db`select count(*)::int as n from admission.essays where track_id = ${S.tid}`)[0].n, "AI 도움받기는 글을 저장하지 않음").toBe(n0);
   await expect(ta, "결과를 받은 뒤에도 칸의 고친 글 그대로").toHaveValue(UNSAVED);
   await expect(page.getByRole("button", { name: "저장", exact: true }), "나중 [저장] 대상으로 남음").toBeEnabled();
-  const res = page.getByLabel("AI 도움받기 결과");
+  const res = page.getByLabel("AI 의견 받기 결과");
   await expect(res.locator("h4")).toHaveText("가상 AI 결과");
   await expect(res.locator("li b")).toHaveText("AI 조언");
   await shot(page, "2-2_AI도움받기");
-  await page.getByRole("tab", { name: "체크리스트" }).click();
-  await page.locator(".ps-side").getByRole("button", { name: "체크리스트 확인" }).click();
+  await page.getByRole("tab", { name: "빠진 것 점검" }).click();
+  await page.locator(".ps-side").getByRole("button", { name: "AI로 빠진 것 점검하기" }).click();
   await expect(page.locator("#toasts")).toContainText("AI 결과를 받았습니다.", { timeout: 30_000 });
   await expect(page.locator(".ps-side")).toContainText("가상 AI 결과");
   await shot(page, "2-2_체크리스트");
@@ -156,7 +156,7 @@ test("3. 예상질문(자소서 기반): [만들기] → 가짜 AI → 질문이
   await request.delete(AI_CALLS);
   await open(page, "owner@test.kr", iqUrl());
   // 앞 시험이 생기부 기반 질문을 만들어 두어 처음엔 그 탭이 열린다(질문이 있는 탭 먼저 — 입시 둘러보기 117) → 자소서 기반 탭을 고른다
-  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /자소서 기반/ }).click();
+  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /자소서로 만든/ }).click();
   await page.getByRole("button", { name: "질문 만들기", exact: true }).click();
   const mk = dlg(page, "자소서 예상질문 만들기");
   await expect(mk, "처음 만들 때도 요금 확인 창").toContainText("AI 요금이 듭니다");
@@ -181,10 +181,10 @@ test("4. 열람 계정: 첨삭·AI·만들기 단추가 없고, 서버에 직접
   await open(page, VW, edUrl());
   await expect(page.getByRole("textbox", { name: "자소서 글" }), "글은 읽기만(essayedit.ts readonly)").not.toBeEditable();
   await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await expect(page.getByRole("button", { name: "색·메모 달기" })).toHaveCount(0);
   // 열람은 AI 도움받기·체크리스트 탭 자체가 없음(피드백·첨삭만 — 입시 둘러보기 117)
-  for (const t of ["AI 도움받기", "체크리스트"]) await expect(page.locator(".ps-side").getByRole("tab", { name: t })).toHaveCount(0);
+  for (const t of ["AI 의견 받기", "빠진 것 점검"]) await expect(page.locator(".ps-side").getByRole("tab", { name: t })).toHaveCount(0);
   await shot(page, "4_열람_자소서");
   await page.goto(iqUrl());
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
