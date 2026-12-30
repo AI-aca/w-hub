@@ -28,7 +28,7 @@ import { classCond, condRow, EVC, setupGo } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
-import { oddBanner, ratioBanner } from "./ratio_bad";
+import { askRatio, oddBanner, ratioBanner } from "./ratio_bad";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
 import { admTable, barsOf, flowFull, goodNone, habitRow, hasK, kName, kpiBox, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, ourPick, type Rep, repName, type Resp } from "./report_paper";
@@ -60,8 +60,10 @@ const V = { open: "", pushed: false, after: "", pick: new Set<string>(), pickKey
 const reportHref = (app: App, cid: number, k: KP, o = "") => withQ(href(app.ws, "class", String(S.termId), "report", String(cid), ...kSeg(k)), { o });
 
 /** 리포트 종이(한 학생 3쪽)들만 인쇄 창으로. PDF 는 인쇄 창의 'PDF로 저장'(기존 방법) */
-const printReps = async (app: App, d: Resp, cname: string, reps: Rep[]): Promise<void> => {
+const printReps = async (app: App, d: Resp, cname: string, reps: Rep[], pdf = false): Promise<void> => {
   if (hasK(d) && !(await extraReady(app, d.k))) { toast(`적어 둔 실행 계획을 받지 못해 인쇄하지 않았습니다. 다시 눌러 주세요. ${E.err}`, "bad"); return; }
+  if (!(await askRatio([{ reports: reps, bad: d.bad_rounds }]))) return;
+  if (pdf) toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요.");
   return printPapers(() => html`${reps.map((r) => d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d))}`, undefined,
   `[학습 성취 분석 리포트] ${reps.length === 1 ? `${reps[0].name}(${cname})` : `${cname} ${reps.length}명`}`);
 };
@@ -109,6 +111,7 @@ async function printAll(app: App, s: RSet): Promise<void> {
     if (!(await extraReady(app, s.no))) { toast(`적어 둔 실행 계획을 받지 못해 인쇄하지 않았습니다. 다시 눌러 주세요. ${E.err}`, "bad"); return; }
     const n = ds.reduce((a, [d]) => a + d.reports.length, 0);
     if (!n) { toast("인쇄할 리포트가 없습니다.", "bad"); return; }
+    if (!(await askRatio(ds.map(([d]) => ({ reports: d.reports, bad: d.bad_rounds }))))) return;
     await printPapers(() => html`${ds.map(([d, cn]) => d.reports.map((r) => (d.nov ? novSheet(app, r, cn, d, planOf(r)) : sheet(app, r, cn, d))))}`, undefined, `[학습 성취 분석 리포트] ${s.name} ${n}명`);
   } catch (e) { toast(errMsg(e), "bad"); } finally { ALL.busy = false; app.redraw(); }
 }
@@ -134,7 +137,7 @@ function viewerSpec(app: App, d: Resp, cname: string): ViewerSpec {
     list: () => d.students.filter((s) => repOf(s.student_id)).map((s) => ({ key: s.student_id, label: s.name })),
     load: (sid) => { const r = repOf(sid); if (!r) throw new Error(`${EV} 성적이 없어 리포트가 없습니다.`); return d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d); },
     print: (sid) => { const r = repOf(sid); return r ? printReps(app, d, cname, [r]) : undefined; },
-    pdf: (sid) => { const r = repOf(sid); if (!r) return; toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요."); return printReps(app, d, cname, [r]); },
+    pdf: (sid) => { const r = repOf(sid); if (!r) return; return printReps(app, d, cname, [r], true); },
     // 고치러 가기 = 총평 옆 창(리포트에서 사람이 쓰는 칸은 총평뿐 — 점수는 성적 입력에서). 연 기록을 되돌린 뒤에 연다(옆 창은 주소가 바뀌면 닫힘)
     edit: ed ? (sid) => {
       const r = repOf(sid), pushed = V.pushed;

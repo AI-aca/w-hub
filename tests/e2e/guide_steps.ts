@@ -73,10 +73,10 @@ export async function seed(rq: APIRequestContext): Promise<void> {
     if (round === 1) S.e1 = id; else S.e2 = id;
     let g = await call(rq, tk, "mockGet", { id });
     const it = (a: [string, string, number][]) => a.map(([no, area, max]) => ({ id: null, no, area, max }));
-    await call(rq, tk, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round, title: g.exam.title, date: `2028-0${round + 2}-14`, conv: g.exam.conv, memo: "",
+    await call(rq, tk, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round, title: g.exam.title, date: `2028-0${round + 2}-14`, conv: { math: "120/40", sci: "80/30" }, memo: "",
       areas: g.exam.areas, in_mock_total: true, class_session_id: null,
       items: { math: it([["1", "대수", 10], ["2", "기하", 10], ["3", "조합", 10], ["4", "대수", 10]]), sci: it([["1", "물리", 10], ["2", "화학", 10], ["3", "물리", 10]]) },
-      cutoffs: [{ name: "가상 과학고", math: 30, sci: 20, grp: null }] });
+      cutoffs: [{ name: "가상 과학고", math: 75, sci: 80, grp: null }] }); // 만점 40 · 30 을 120 · 80 눈금으로(환산 만점 200)
     g = await call(rq, tk, "mockTakerAdd", { id, student_ids: ids.slice(0, 4) });
     for (const [k, t] of g.takers.entries()) await call(rq, tk, "mockTakerSave", { id, attempt_id: t.id, ver: t.ver, grade: k % 2 ? "중1" : "중2" });
     const cells = g.takers.flatMap((t: J) => { const k = ids.indexOf(t.student_id); return [...g.items.math, ...g.items.sci].map((x: J, j: number) => ({ attempt_id: t.id, item_id: x.id, value: Math.min(10, Math.max(0, 9 - k - (j % 3) + round)), from: null })); });
