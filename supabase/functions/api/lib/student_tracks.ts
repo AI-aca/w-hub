@@ -144,7 +144,8 @@ export const admTrackKo = (ws: string): string => (trackOfWs(ws) === "foreign" ?
  *     작업공간 B 의 외고·국제고 등록(track 'foreign')도 같은 두 해로 센다(구분은 붙지 않음, 검수 M-1)
  *   실전특강 반 등록(수강 중·빠짐 모두, 닫은 과정도) → specialYear(실제 수업 기록의 해 · 지금 수강 중이면 처음 알려진 해~올해 · 둘 다 없으면 처음 알려진 해), 구분 special
  *   내신 성적(삭제 표시 줄 빼고) → 그 학년도(내신 학년도는 1월 기준 달력 연도), 구분 naesin
- *   모의고사 등 다른 시험 → 시행일이 있으면 그 해, 없으면 모의고사는 입시 학년도 S 의 S−2·S−1 년, 그 밖은 학년도 그대로. 구분은 붙지 않음(57번 3절)
+ *   모의고사 → 입시 학년도 S 의 시험은 S−2년 9월 ~ S−1년 7월에 본다(원장님 12-30, 8월은 새 학년도 쪽 — 총괄 12-30). 시행일이 8~12월이면 그 해와 다음 해, 1~7월이면 그 해, 시행일이 없으면 S−2·S−1 년. 구분은 붙지 않음(57번 3절)
+ *   그 밖의 시험 → 시행일이 있으면 그 해, 없으면 학년도 그대로. 구분은 붙지 않음
  * 결과: 학생 id → { "2026": ["special", "naesin"], "2025": [] } (빈 목록 = 그 해 자료는 있으나 구분 없음). 자료가 하나도 없으면 빈 객체(= '연도 없음').
  * 구분을 쓰지 않는 작업공간(작업공간 B)은 해만 주고 구분은 늘 빈 목록(검수 L-5).
  */
@@ -163,7 +164,7 @@ export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise
       union all
       select a.student_id,
         case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 2 else x.school_year end,
-        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 1 else x.school_year end,
+        case when x.date is not null then extract(year from x.date)::int + case when x.kind = 'mock' and extract(month from x.date) >= 8 then 1 else 0 end when x.kind = 'mock' then x.school_year - 1 else x.school_year end,
         case when x.kind = 'naesin' then 'naesin' else '' end
         from assess.attempts a join assess.assessments x on x.id = a.assessment_id join people.students s on s.id = a.student_id
         where x.status = 'active' and x.workspace_id = ${ws} and ${pick} ${live}),

@@ -282,7 +282,7 @@ Deno.test({ name: "센터 종류: 과거 자료용 센터는 평소 목록·명�
   eq((await W(T.owner, "studentSave", { ...k, memo: "센터는 그대로" })).status, 200, "센터를 바꾸지 않는 저장은 됨");
 }});
 
-Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1, 반 등록 → 수업 기록이 있는 해·지금 수강 중이면 처음 알려진 해~올해·둘 다 없으면 처음 알려진 해(과정 기간 전체가 아님, 검수 M-1), 내신 → 그 해(삭제 줄 빼고), 모의 → 시행일 해 또는 S−2·S−1(구분 없음), 자료 없으면 연도 없음", ...opts, fn: async () => {
+Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1, 반 등록 → 수업 기록이 있는 해·지금 수강 중이면 처음 알려진 해~올해·둘 다 없으면 처음 알려진 해(과정 기간 전체가 아님, 검수 M-1), 내신 → 그 해(삭제 줄 빼고), 모의 → 시행일 해(8~12월이면 다음 해까지) 또는 S−2·S−1(구분 없음), 자료 없으면 연도 없음", ...opts, fn: async () => {
   const y0 = year;
   /** [해, 구분] 목록 → { 해: 구분들 }(구분 순서는 입시 관리·생기부 진단만·실전특강·내신, '' 는 구분 없이 해만) */
   const ym = (...ps: [number, string][]) => {
@@ -318,6 +318,15 @@ Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1
   eq(by.바, ym([y0, "special"]), "기록 없는 닫은 과정 → 등록 줄을 마지막으로 바꾼 해");
   eq(by.사, ym([2025, "manage"], [2026, "manage"]), "끝낸 입시 2027학년도 관리 → 2025·2026년");
   eq(by.옮김, {}, "자료 없음 = 연도 없음");
+  const moved = rows.find((x) => x.name === "옮김")!.id;
+  // 모의고사 학년도 주기(원장님 12-30): N학년도 시험은 N−2년 9월 ~ N−1년 7월. 그 시험만 본 학생이 드는 해
+  for (const [i, [date, want, why]] of ([["2026-11-07", [2026, 2027], "26년 11월 · 2028학년도 → 2026 · 2027 둘 다"], ["2026-09-01", [2026, 2027], "주기의 첫 달"], ["2026-12-31", [2026, 2027], "해가 바뀌기 전날"],
+    ["2027-03-06", [2027], "27년 3월 → 2027 만"], ["2027-07-31", [2027], "주기의 마지막 달"], ["2026-08-15", [2026, 2027], "8월은 새 학년도 쪽"]] as [string, number[], string][]).entries()) {
+    const [one] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, date) values ('weiz', 'mock', 2028, ${30 + i}, ${date}) returning id`;
+    await sql`insert into assess.attempts (assessment_id, student_id) values (${one.id}, ${moved})`;
+    eq((await W(T.vw, "studentGet", { id: moved })).json.years, ym(...want.map((y): [number, string] => [y, ""])), why);
+    await sql`delete from assess.assessments where id = ${one.id}`;
+  }
   const g = (await W(T.vw, "studentGet", { id: S.라 })).json;
   eq([g.years, g.tracks.years], [by.라, by.라], "상세도 같은 값");
   eq(g.tracks.list, ["manage"], "지금 구분(모의고사 응시자 고르기 등)은 전과 같음");
