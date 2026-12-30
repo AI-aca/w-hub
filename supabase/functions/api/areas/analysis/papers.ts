@@ -11,7 +11,7 @@ import { naesinCenter, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { foldNote, PAPER_LIMIT, publicContent, type Question } from "../../lib/paper_calc.ts";
 import { band, type Band, BANDS, isValid, type ScoreRow, stat } from "../../lib/naesin_calc.ts";
 import {
-  backupInfo, backupOf, baseIn, type BackupData, keyText, lockKey, moved, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
+  askMemo, backupInfo, backupOf, baseIn, type BackupData, keepMemo, keyText, lockKey, moved, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
 } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import { logWhole, type WholeKind, wholeSum } from "../../lib/paper_cells.ts";
@@ -116,6 +116,7 @@ export default [
       if (b.force !== true && moved(p, base, baseId)) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
       if (!p) await subjectIn(tx, k.center_id, k.subject, true); // 새 시험은 사용 중 과목만
       const old = p ? await dataOf(tx, p) : null;
+      if (old) { const m = keepMemo(old.questions, c.questions); askMemo(m.lost, b.memo_ok); c.questions = m.questions; }
       if (old && sameContent(old, c)) return { ok: true, n: c.questions.length, id: p!.id, ver: p!.ver, unchanged: true };
       if (old) await putBackup(tx, ws, k, old, me.email);
       const ver = await writePaper(tx, ws, k, p, c, me.email, "save");

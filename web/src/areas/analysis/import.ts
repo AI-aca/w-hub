@@ -14,6 +14,7 @@ import { filePick } from "../../shared/ui/file_pick";
 import { accessOf, type App } from "../../shell/app";
 import { A, activeSubjects, centerName, layoutOf, loadBoot, loadList, type PaperItem, schoolsOf } from "./state";
 import { newCodes } from "./offlist";
+import { withMemoAsk } from "./memo_ask";
 import { readSheets } from "./upload";
 import { confirmP } from "./dlg";
 import { josa } from "../../shared/core/josa";
@@ -88,8 +89,9 @@ async function runImport(app: App): Promise<void> {
       const list: ImportGroup[] = all.filter((g) => g.subject === subject);
       for (let i = 0; i < list.length; i += 30) {
         const part = list.slice(i, i + 30);
-        const r = await api<{ exams: number; questions: number; blocked?: { at: number; by: string }[] }>("anaImport", { center_id: c, subject,
-          groups: part.map((g) => { const p = IM.seen.get(keyOf(g.subject, g.year, g.school, g.grade, g.semester, g.term)); return { ...g, base: p?.ver ?? 0, base_id: p?.id ?? 0 }; }) });
+        const r = await withMemoAsk((memo_ok) => api<{ exams: number; questions: number; blocked?: { at: number; by: string }[] }>("anaImport", { center_id: c, subject, memo_ok,
+          groups: part.map((g) => { const p = IM.seen.get(keyOf(g.subject, g.year, g.school, g.grade, g.semester, g.term)); return { ...g, base: p?.ver ?? 0, base_id: p?.id ?? 0 }; }) }));
+        if (!r) throw new Error("적어 둔 메모를 남기려고 그만두었습니다.");
         for (const b of r.blocked ?? []) IM.blocked.push(`${nameOf(part[b.at])}${b.by ? ` (${b.by})` : ""}`);
         done += r.exams; qs += r.questions; IM.info = `가져오는 중… ${done}/${all.length}`; app.redraw();
       }

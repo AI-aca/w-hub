@@ -11,6 +11,7 @@ import { ask, errMsg, openChoice, savingLeave, toast } from "../../shared/ui/ui"
 import type { App } from "../../shell/app";
 import { A, codesOf, keyStr, loadList, loadMarks, schoolOf } from "./state";
 import { anyList } from "./offlist";
+import { withMemoAsk } from "./memo_ask";
 import { applySheetRes, E, ensurePaper, onPaper, openEditor, paperHere, type PaperRow, type SheetQ } from "./editor";
 import { josa } from "../../shared/core/josa";
 
@@ -83,7 +84,8 @@ async function apply(app: App, force = false, p = UP.plan, key = UP.key): Promis
     if (p.qs.length) body.questions = toQuestions(E.layout, p.qs);
     if (p.comment) body.comment = p.comment;
     if (p.author) body.author = p.author;
-    const r = await api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUpload", body);
+    const r = await withMemoAsk((memo_ok) => api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUpload", { ...body, memo_ok }), " 올린 뒤에도 [바뀐 내역]에서 되돌릴 수 있습니다.");
+    if (!r) return; // 메모를 남기려고 그만둠 — 미리 보기 창은 그대로
     if (onPaper(at)) applySheetRes(r);
     E.busy = false; // 바쁨을 끈 뒤 닫는다(닫힌 뒤 연 단추로 커서가 돌아가게)
     shut();

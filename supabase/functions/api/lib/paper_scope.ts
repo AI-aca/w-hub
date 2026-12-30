@@ -4,7 +4,7 @@ import type { Tx } from "./db.ts";
 import { type AreaAccess, inCenters } from "./perm.ts";
 import { eun, fail } from "./util.ts";
 import { periodIn, semIn, subjectIn, yearIn } from "./naesin_scope.ts";
-import { foldNote, PAPER_LIMIT, QF, type Question, tagUnit } from "./paper_calc.ts";
+import { foldNote, PAPER_LIMIT, publicContent, QF, type Question, tagUnit } from "./paper_calc.ts";
 import { josa } from "./josa.ts";
 
 export interface PaperKey {
@@ -122,3 +122,22 @@ export function questionsIn(v: unknown, year: number, grade: number): Question[]
 
 export const keyText = (k: PaperKey) => `${k.year}학년도 ${k.school} ${k.grade}학년 ${k.semester}학기 ${k.period} ${k.subject}`;
 export const sameQs = (a: Question[], b: Question[]) => a.length === b.length && a.every((q, i) => QF.every((f) => (q[f] || "") === (b[i][f] || "")));
+
+const memoOf = (content: string): string => content.trim().slice(publicContent(content).length).trim();
+/** 문항을 통째로 바꿀 때(엑셀 · 가져오기 · AI 확정 · 통째 저장) 있던 메모('[메모]' 줄부터)를 말없이 지우지 않는다.
+ *  번호와 세부 내용이 그대로인 줄에는 메모를 이어 붙이고, 둘 곳이 없는 메모(번호나 세부 내용이 바뀜 · 줄이 없음 · 새 글의 메모가 다름)는 lost(문항 번호)로 돌려준다 */
+export function keepMemo(old: Question[], next: Question[]): { questions: Question[]; lost: string[] } {
+  const questions = [...next], used = new Set<number>(), lost: string[] = [];
+  for (const q of old) {
+    const memo = memoOf(q.content);
+    if (!memo || next.some((x) => memoOf(x.content).includes(memo))) continue;
+    const i = next.findIndex((x, j) => !used.has(j) && x.no === q.no && !memoOf(x.content) && publicContent(x.content) === publicContent(q.content));
+    if (i < 0) { lost.push(q.no ? `${q.no}번` : "번호 없는 줄"); continue; }
+    used.add(i); questions[i] = { ...next[i], content: q.content };
+  }
+  return { questions, lost };
+}
+/** 없어질 메모가 있으면 저장하지 않고 묻게 한다(memo_ok = 사람이 보고 그대로 하라고 함). 화면은 첫 줄로 묻고(web memo_ask.ts), 새로 고치지 않은 옛 화면에는 두 줄이 다 보인다 */
+export function askMemo(lost: string[], okd: unknown): void {
+  if (lost.length && okd !== true) fail(`적어 둔 메모 ${lost.length}줄(${lost.slice(0, 10).join(", ")}${lost.length > 10 ? " …" : ""})이 새 내용에 없습니다.\n저장하지 않았습니다. 화면을 새로 고친 뒤 다시 해 주세요.`, 409, "memo_lost");
+}

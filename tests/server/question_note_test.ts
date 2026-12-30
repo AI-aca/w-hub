@@ -122,13 +122,31 @@ Deno.test({ name: "옮긴 뒤의 문항 입력: 비고는 빈 값으로 옴 · �
   const v = ok200(await W("o", "anaSheet", k())).ver;
   const over = await W("o", "anaUpload", { id: S.p, base: v, questions: [{ no: "1", form: "객관식", content: big, note: big2 }] });
   eq(over.status, 400); ok(String(over.json.error).includes("2,000자"), over.json.error);
-  ok200(await W("o", "anaUpload", { id: S.p, base: v, questions: [{ no: "1", form: "객관식", content: "올린 세부", note: "올린 비고" }, { no: "2", form: "객관식", note: "비고만" }, { no: "3", form: "객관식", content: "배점 줄", note: "3점" }] }));
+  // 메모는 말없이 지우지 않는다: 같은 문항(번호 · 세부 내용)이면 이어 붙이고, 둘 곳이 없으면 저장하지 않고 묻는다
+  const same = ok200(await W("o", "anaUpload", { id: S.p, base: v, questions: [{ no: "1", form: "서술형", content: "세부 고침" }, { no: "2", form: "객관식", content: "바뀐 둘째" }] }));
+  eq(same.questions.map((q: J) => [q.form, q.content]), [["서술형", "세부 고침\n[메모] 메모"], ["객관식", "바뀐 둘째"]]);
+  const gone = await W("o", "anaUpload", { id: S.p, base: same.ver, questions: [{ no: "1", form: "객관식", content: "다른 세부" }] });
+  eq([gone.status, gone.json.code], [409, "memo_lost"]); ok(String(gone.json.error).startsWith("적어 둔 메모 1줄(1번)이"), gone.json.error);
+  eq((await now(S.p)).map((x) => x[0]), ["세부 고침\n[메모] 메모", "바뀐 둘째"], "묻는 동안 그대로");
+  const sv = await W("o", "anaSave", k({ base: same.ver, base_id: S.p, author: "", comment: "", memo: "", questions: [{ no: "1", content: "다른 세부" }] }));
+  eq([sv.status, sv.json.code], [409, "memo_lost"], "통째 저장도 같음");
+  ok200(await W("o", "anaUpload", { id: S.p, base: same.ver, memo_ok: true, questions: [{ no: "1", form: "객관식", content: "올린 세부", note: "올린 비고" }, { no: "2", form: "객관식", note: "비고만" }, { no: "3", form: "객관식", content: "배점 줄", note: "3점" }] }));
   eq(await now(S.p), [["올린 세부\n[메모] 올린 비고", ""], ["[메모] 비고만", ""], ["배점 줄", ""]]);
   // 바뀐 내역: 옛 비고 칸의 배점뿐인 기록은 응답에 없음, 그 밖의 비고 기록은 그대로
   const c = (await sql`select workspace_id from exam_analysis.papers where id = ${S.p}`)[0].workspace_id;
   for (const [be, af] of [["", "3점"], ["4점", "가상 메모"]]) await sql`insert into exam_analysis.paper_log (workspace_id, paper_id, q_id, field, kind, before, after, label, client_key, email) values (${c}, ${S.p}, 1, 'note', 'edit', ${sql.json(be)}, ${sql.json(af)}, '가상', '', 'owner@test.kr')`;
   const lg = ok200(await W("o", "anaLog", { id: S.p })).rows.filter((r: J) => r.field === "note");
   eq(lg.map((r: J) => [r.before, r.after]), [["", "가상 메모"]]);
+}});
+
+Deno.test({ name: "0054 를 넣은 뒤 옛 서버에서 통째로 바꾼 시험(줄 번호가 모두 새것): 한 번 더 돌리면 비고가 붙고, 이미 붙어 있던 줄에는 두 번 붙지 않음", ...opts, fn: async () => {
+  await sql`delete from exam_analysis.question_note_moves`;
+  await put(S.p, [["세부", "메모"], ["둘째", "둘째 메모"], ["셋째", ""]]);
+  await run(MIG);
+  // 엑셀 · 이전 버전 되돌리기로 0054 앞의 모양이 새 번호로 들어옴(1 · 2번째), 0054 뒤의 이전 버전이 되돌아옴(3번째), 비고 없이 올린 줄(4번째)
+  await put(S.p, [["세부", "메모"], ["", "엑셀 비고"], ["둘째\n[메모] 둘째 메모", "둘째 메모"], ["셋째", ""]]);
+  const want = ["세부\n[메모] 메모", "[메모] 엑셀 비고", "둘째\n[메모] 둘째 메모", "셋째"];
+  for (const at of ["한 번 더", "또 한 번"]) { await run(MIG); eq((await now(S.p)).map((x) => x[0]), want, at); }
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

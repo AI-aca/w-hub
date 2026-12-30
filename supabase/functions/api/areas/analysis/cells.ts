@@ -9,7 +9,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, Fail, numIn, numOpt, str } from "../../lib/util.ts";
 import { PAPER_LIMIT, QF, type QField, type Question } from "../../lib/paper_calc.ts";
-import { backupInfo, backupOf, paperKey, questionsIn, textIn } from "../../lib/paper_scope.ts";
+import { askMemo, backupInfo, backupOf, keepMemo, paperKey, questionsIn, textIn } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import {
   blankRow, bumpPaper, ensurePaper, idIn, isPaperField, isQField, logCell, PAPER_FIELD_KO, type PaperField, paperById, paperNow,
@@ -266,7 +266,8 @@ export default [
       }
       const rows = await qRows(tx, p.id);
       const before = { author: p.author, comment: p.comment, questions: rows.map((r) => ({ id: r.id, ...pickQ(r) })) };
-      if (qs) await writeOrder(tx, p.id, qs.map((q) => ({ q: pickQ(q) })));
+      const kept = qs && keepMemo(before.questions, qs);
+      if (kept) { askMemo(kept.lost, b.memo_ok); await writeOrder(tx, p.id, kept.questions.map((q) => ({ q: pickQ(q) }))); }
       await tx`update exam_analysis.papers set author = ${author}, comment = ${comment} where id = ${p.id}`;
       const now = await qRows(tx, p.id);
       const after = { author, comment, questions: now.map((r) => ({ id: r.id, ...pickQ(r) })) };
