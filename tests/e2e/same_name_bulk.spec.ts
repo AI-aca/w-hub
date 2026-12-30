@@ -100,8 +100,8 @@ test("동명이인으로 새로 넣은 두 학생: 주간 기록 · 평가 · �
   const homeOf = async (no: number) => await main.locator("tr", { hasText: `${NAME} (${no})` }).locator("a.stu-name").getAttribute("data-sheet");
   const before = [await homeOf(1), await homeOf(2)];
   expect.soft(before, "번호는 명부에 넣은 차례").toEqual(two.map((x) => x.id));
-  await main.locator("th.sort", { hasText: "학생" }).click();
-  await main.locator("th.sort", { hasText: "학생" }).click();
+  await main.locator("th.sort", { hasText: /^학생\s*[▲▼]?$/ }).click();
+  await main.locator("th.sort", { hasText: /^학생\s*[▲▼]?$/ }).click();
   expect.soft([await homeOf(1), await homeOf(2)], "정렬을 바꾼 뒤").toEqual(before);
   Object.assign(S, { two, course, base });
 });
