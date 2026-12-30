@@ -8,6 +8,7 @@ import { mean, pointsOf, testWord } from "./weekly_eval.ts";
 import { skipNotes } from "./class_mock.ts";
 import { badTook } from "./exam_calc.ts";
 import { EV } from "./class_words.ts";
+import { FULL, fullShort } from "./mock_full.ts";
 import { namesIn, type TCell } from "./class_teacher.ts";
 import type { EvalD, World, XRow } from "../areas/weekly/dashboard.ts";
 
@@ -44,21 +45,29 @@ export function noneOf(W: World, R: number[], sid: string, has: boolean): { none
   if (R.some((m) => badTook(W.statsOf(m), sid))) return { none: "ratio" };
   return R.some((m) => W.statsOf(m).skip.has(sid) || W.statsOf(m).by[sid]?.tot != null) ? {} : { none: "absent" };
 }
-/** 고른 회 가운데 환산 비율이 잘못된 시험(화면 위 알림). 없으면 칸을 싣지 않는다 */
-export function badRounds(W: World, R: number[], nameOf = (m: number) => `${m}회`): { bad_rounds?: { name: string; bad: string[] }[] } {
+/** 고른 회 가운데 환산 비율이 잘못된 시험 · 환산 만점이 200 이 아닌 시험(선생님 화면 위 알림, 종이에는 넣지 않음). 없으면 칸을 싣지 않는다 */
+export function badRounds(W: World, R: number[], nameOf = (m: number) => `${m}회`): { bad_rounds?: { name: string; bad: string[] }[]; odd_rounds?: { name: string; full: number }[] } {
   const xs = W.rounds.filter((x) => x.bad && x.has && R.includes(x.round)).map((x) => ({ name: nameOf(x.round), bad: x.bad! }));
-  return xs.length ? { bad_rounds: xs } : {};
+  const odd = W.rounds.filter((x) => x.full && x.has && R.includes(x.round)).map((x) => ({ name: nameOf(x.round), full: x.full! }));
+  return { ...(xs.length ? { bad_rounds: xs } : {}), ...(odd.length ? { odd_rounds: odd } : {}) };
+}
+/** 회차 → 환산 만점(보통 200) */
+export const fullIn = (W: World) => (m: number): number => W.rounds.find((x) => x.round === m)?.full ?? FULL;
+/** 200 이 아닌 회가 든 그래프에만 싣는 칸: 회차 → 환산 만점 */
+export function chartFull(W: World, rounds: number[]): { full?: Record<number, number> } {
+  const xs = W.rounds.filter((x) => x.full && rounds.includes(x.round)).map((x) => [x.round, x.full!]);
+  return xs.length ? { full: Object.fromEntries(xs) } : {};
 }
 
 export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<string, unknown>[]> {
   const { t, d, W, R, RR, k, pname, saved, tch, wins, follows } = x, a = R.length ? Math.min(...R) : 0, b = R.length ? Math.max(...R) : 0;
   const dateOf = (m: number) => W.rounds.find((y) => y.round === m)?.label ?? "";
   const anyWeek = d.rows.some((r) => !d.noWeek.has(r.student_id)); // 반에 주간 기록이 하나라도 있음(없으면 반 평균도 적지 않음)
-  const st = d.st, tw = testWord(d.rules), byCount = d.rules.act_mode === "count", per = pointsOf(d.rules.points).act;
+  const st = { ...d.st, hw_scale: d.rules.hw_scale }, tw = testWord(d.rules), byCount = d.rules.act_mode === "count", per = pointsOf(d.rules.points).act;
   // 빈 회(그래프 · 성적표 · 설명 글): 반이 본 회인데 이 학생 점수가 셈에 없는 회 = 결시, 그 회를 학생 상세에서 뺐으면 '뺌', 시험 날 휴회 중이었으면 '휴회'(평가 화면 학생 상세 회차 표와 같은 뜻)
   const roundOfMock = new Map(W.rounds.map((x) => [x.id, x.round]));
   const skipped = x.range?.skipped ?? new Set((await skipNotes(tx, ws, t.id, d.rows.map((r) => r.student_id))).map((z) => `${z.student_id}|${roundOfMock.get(z.mock_id)}`));
-  const reports: Record<string, unknown>[] = [];
+  const reports: Record<string, unknown>[] = [], full = fullIn(W);
   const badR = new Set(W.rounds.filter((x) => x.bad && x.has).map((x) => x.round)); // 환산 비율이 잘못된 회
   const tested = !x.range || d.rows.some((r) => r.trend.some((y) => R.includes(y.round))); // 반에서 누군가 본 모의고사가 들었는가
   for (const r of d.rows) {
@@ -69,8 +78,8 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
     const pm = (f: "comp" | "math" | "sci") => mean(rs.map((x) => x[f]).filter((v): v is number => v != null));
     const pc = (f: "comp" | "math" | "sci") => mean(rs.map((x) => st.round[x.round] && st.round[x.round][f]).filter((v): v is number => v != null));
     const g1 = schoolOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null, rec = recommend(r.adm);
-    const sw = strengths(r, st, d.subjects, undefined, tw, byCount, per);
-    const auto = summaryText(r, st, r.adm, k, d.subjects, r.hope1, RR, pname, tw, byCount);
+    const sw = strengths(r, st, d.subjects, undefined, tw, byCount, per, full);
+    const auto = summaryText(r, st, r.adm, k, d.subjects, r.hope1, RR, pname, tw, byCount, full);
     const rounds: number[] = [];
     const isBad = (m: number) => badTook(W.statsOf(m), r.student_id); // 봤지만 환산 비율이 잘못돼 환산이 없는 회
     const drawn = (m: number) => !!st.round[m] || r.trend.some((x) => x.round === m);
@@ -85,7 +94,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
       student_id: r.student_id, name: r.name, rank: r.rank, n: d.list.length, hope1: r.hope1, hope2: r.hope2,
       summary: { text: saved.get(r.student_id) ?? auto, auto, saved: saved.has(r.student_id) },
       kpi: [
-        { l: `${EV} 환산 총점 (200)`, v: pm("comp"), c: pc("comp"), part }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part },
+        { l: `${EV} 환산 총점 (${fullShort(rs.map((x) => x.round), full)})`, v: pm("comp"), c: pc("comp"), part }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part },
         { l: `${EV} 과학 (100 환산)`, v: pm("sci"), c: pc("sci"), part }, { l: "최종 종합점수", v: r.nrec ? r.final : null, c: st.final }, // 기록 없음(nrec 0) = 빈 값(평가 화면 '기록 없음'과 같게)
       ],
       chart: {
@@ -93,7 +102,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
         avg: rounds.filter((m) => st.round[m]).map((m) => ({ round: m, comp: st.round[m].comp })),
         cut: g1 != null ? rounds.filter((m) => d.cut[m] && d.cut[m][g1] != null).map((m) => ({ round: m, value: d.cut[m][g1] as number })) : [],
         // 빈 회가 있을 때만 싣는다(없는 학생의 응답은 고치기 전과 글자까지 같게 — class_golden)
-        ...(gap.length ? { gap: gap.map((g) => ({ round: g.round, t: g.t })) } : {}),
+        ...chartFull(W, rounds), ...(gap.length ? { gap: gap.map((g) => ({ round: g.round, t: g.t })) } : {}),
       },
       chartNote: chartNote(r, st, k, h1, r.hope1, RR) + gapNote + badNote,
       good: sw.good.map((x) => x.t), bad: sw.bad.map((x) => x.t),
@@ -101,7 +110,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
       adm: r.adm, rec: rec ? { gname: rec.gname, pv: rec.pv } : null, hopeG: [schoolOf(r.hope1), schoolOf(r.hope2)],
       bars: d.subjects.filter((s) => r.sub[s.id] != null).map((s) => ({ name: s.name, v: r.sub[s.id], avg: st.sub[s.id] ?? null })),
       habit: ((no, avg) => ({ // 주간 기록이 하나도 없는 학생은 모든 칸이 빈 값('기록 없음') — 0.0 · 0회로 적지 않는다
-        att: no ? null : r.agg.att, attAvg: avg(st.att), hw: no ? null : r.agg.hw, hwAvg: avg(st.hw), hwL: hwLetter(r.agg.hw), act: no ? null : r.agg.act, actAvg: avg(st.act),
+        att: no ? null : r.agg.att, attAvg: avg(st.att), hw: no ? null : r.agg.hw, hwAvg: avg(st.hw), hwL: hwLetter(r.agg.hw, st.hw_scale), act: no ? null : r.agg.act, actAvg: avg(st.act),
         test: no ? null : r.agg.test, testAvg: avg(st.test), ntM: no ? null : r.ntM, ntMAvg: avg(st.ntM), ntS: no ? null : r.ntS, ntSAvg: avg(st.ntS),
       }))(d.noWeek.has(r.student_id), (v: number | null) => anyWeek ? v : null),
       // 옮겨 온 횟수가 있는 과목만(출결 · 교재 · 태도 점수에 이미 더해져 있음 — 따로 밝힌다)
@@ -109,7 +118,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
       care: x.range ? fuRange(r.student_id, x.range, follows) : fuSummary(r.student_id, k, wins, follows),
       ...(x.range ? { notes: x.range.notesOf(r) } : {}),
       // 주간 기록이 없어 최종 종합이 비면 '최종 종합 - 이상 유지'가 되므로 이 기간 모의고사 평균으로(11월 진단과 같은 꼴)
-      plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, tch, { tw, byCount, per, keep: r.final == null ? `${EV} 종합 ${f1(pm("comp"))}점 이상 유지` : undefined }),
+      plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, tch, { tw, byCount, per, full, keep: r.final == null ? `${EV} 종합 ${f1(pm("comp"))}점 이상 유지` : undefined }),
     });
   }
   return reports;
