@@ -15,6 +15,7 @@ import { isAdmMenu } from "../../shared/core/admroute";
 import { ask, dtcell, errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import { type DialogHandle, guardLeave, openDialog, savingLeave } from "../../shared/ui/dialog";
 import { orgGo } from "../../shell/denied";
+import { saveWait } from "../../shared/ui/leave_wait";
 import { failHere } from "../../shared/ui/net";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { type App, can } from "../../shell/app";
@@ -56,6 +57,10 @@ const dirty = () => !!S.p && S.p.version === S.p.current && S.text !== S.p.conte
 const pathOf = (h: string) => h.split("?")[0];
 guardLeave({ dirty, leaves: (old, now) => pathOf(old) !== pathOf(now), discard: () => { if (S.p) S.text = S.p.content; },
   msg: "저장하지 않은 AI 지시문이 있습니다. 옮기면 고친 내용이 없어집니다." });
+// 목표 점수 · 구간 기준도 같은 물음(보내는 중이면 답을 기다린다)
+const SW = saveWait();
+guardLeave({ dirty: () => !!S.data?.scoring && JSON.stringify([S.target, S.cuts]) !== JSON.stringify(cellsOf(S.data.scoring)), leaves: (old, now) => pathOf(old) !== pathOf(now),
+  discard: () => { if (S.data?.scoring) putScoring(S.data.scoring); SW.drop(); }, saving: SW.now, msg: "저장하지 않은 목표 점수 · 구간 기준이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 async function load(app: App): Promise<void> {
   S.loading = true;
@@ -71,10 +76,8 @@ async function load(app: App): Promise<void> {
   app.redraw();
 }
 /** 서버 기준 → 칸(문자열) */
-function putScoring(v: Scoring): void {
-  S.target = String(v.target);
-  S.cuts = v.cutoffs.map((c) => ({ min: c.min == null ? "" : String(c.min), label: c.label }));
-}
+function cellsOf(v: Scoring): [string, { min: string; label: string }[]] { return [String(v.target), v.cutoffs.map((c) => ({ min: c.min == null ? "" : String(c.min), label: c.label }))]; }
+function putScoring(v: Scoring): void { [S.target, S.cuts] = cellsOf(v); }
 /** 지시문 받기 요청 번호 — 메뉴·지시문을 빨리 바꾸면 늦게 온 앞 응답은 버린다(다른 설정에 보이고 그 열쇠로 저장되는 일 막기) */
 let pSeq = 0;
 /** 마지막으로 열려 한 지시문(실패하면 S.key 는 그대로라 [다시 시도]가 이것을 다시 부른다) */
@@ -233,6 +236,7 @@ async function cutDel(app: App, i: number): Promise<void> {
 async function saveScoring(app: App): Promise<void> {
   const more = typedMore(() => [S.target, S.cuts]);
   S.sBusy = true; S.sMsg = ""; svSet("saving"); app.redraw(); pDlg?.redraw();
+  const done = SW.start();
   try {
     const last = S.cuts.length - 1;
     const r = await api<{ scoring: Scoring; updated_at: string }>("admScoringSave", {
@@ -242,8 +246,9 @@ async function saveScoring(app: App): Promise<void> {
     const kept = more(); // 저장하는 동안 더 고친 값은 칸에 그대로 둔다
     if (!kept) putScoring(r.scoring);
     S.data!.scoring = r.scoring; S.data!.scoring_saved = true; S.data!.scoring_at = r.updated_at;
-    S.sMsg = kept ? MORE : "저장했습니다. 이후 진단부터 적용됩니다."; S.sOk = true; svSet(kept ? "" : "saved", "목표 점수와 구간 기준을 저장했습니다.");
+    S.sMsg = kept ? MORE : "저장했습니다. 이후 진단부터 적용됩니다."; S.sOk = true; svSet(kept ? "" : "saved", "목표 점수와 구간 기준을 저장했습니다."); done(true);
   } catch (e) {
+    done(false);
     S.sOk = false; svSet("failed", errMsg(e));
     if (rejected(e)) {
       if (S.data!.scoring) putScoring(S.data!.scoring); // 먼저 마지막으로 받은 서버 값으로(다시 읽기도 막혀도 거절된 값이 칸에 남지 않게)

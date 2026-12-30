@@ -57,7 +57,10 @@ async function rangePre(tx: Tx, t: { id: number; course_id: number }, s: RSet, t
 /** 만든 리포트 하나의 반 자료(reportData 응답) */
 export async function setData(tx: Tx, ws: string, t: T, classId: number, s: RSet) {
   const terms = await courseWeeks(tx, t.course_id), term = terms.find((x) => x.id === t.id)!, on = dayOf(s, term), label = rangeLabel(terms, s);
-  const keep = s.class_on ? new Set(s.student_ids) : undefined, mocks = await pickedMocks(tx, ws, t, s.mock_ids), tch = await tchOf(tx, t.id, classId);
+  const keep = s.class_on ? new Set(s.student_ids) : undefined, mocks = await pickedMocks(tx, ws, t, s.mock_ids);
+  // 선생님 = 고른 범위 안에서 맡은 분(여러 학기면 그 학기들 모두). 모의고사만이면 수업 범위가 없어 기준일에 맡고 있던 분
+  const at = terms.indexOf(term), first = terms.findIndex((x) => x.id === s.from_term_id), only = s.mocks_only || !s.from_on || !s.to_on;
+  const tch = await tchOf(tx, terms.slice(only || first < 0 ? at : Math.min(first, at), at + 1).map((x) => x.id), classId, only ? on : s.from_on!, only ? on : s.to_on!);
   const saved = new Map((await tx`select student_id, body from class.reports where term_id = ${t.id} and k = ${s.no}`).map((x) => [x.student_id as string, x.body as string]));
   const mine = <K extends { student_id: string }>(xs: K[]) => xs.filter((x) => inTarget(s, x.student_id, classId)); // 반 평균 · 석차는 반 전체로 낸 뒤 고른 학생만 싣는다
   const rounds = mocks.map((x) => x.m.no), head = { ok: true, set: { no: s.no, name: s.name, mocks_only: s.mocks_only, label }, wins: [], k: s.no, saved: true, mockCount: rounds.length,
@@ -214,7 +217,7 @@ export default [
     },
   }),
 
-  /** 리포트 삭제(입력 권한 누구나): { term_id, no, ver }. 감추기만 한다(원장님 12-30, 0057) — 총평 · 실행 계획 · 명단 · 발송 기록은 그대로 남고,
+  /** 리포트 삭제(입력 권한 누구나): { term_id, no, ver }. 감추기만 한다(원장님 12-30, 0058) — 총평 · 실행 계획 · 명단 · 발송 기록은 그대로 남고,
    *  관리 권한이 되살리거나 정말 삭제한다(report_trash.ts). 감춘 리포트에는 글도 저장되지 않는다(mustReport) */
   defineAction({
     name: "reportSetDelete", who: { area: "scores_weekly", need: "editor" },

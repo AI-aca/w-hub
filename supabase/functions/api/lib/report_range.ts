@@ -45,7 +45,7 @@ export function dayOf(s: Pick<RSet, "mocks_only" | "to_on"> & { class_on?: strin
   return term.starts_on && today < term.starts_on ? term.starts_on : term.ends_on && term.ends_on < today ? term.ends_on : today;
 }
 
-/** gone = true 면 삭제한(감춘, 0057) 리포트에서 찾는다 */
+/** gone = true 면 삭제한(감춘, 0058) 리포트에서 찾는다 */
 export async function setOf(tx: Tx, termId: number, no: number, gone = false): Promise<RSet | null> {
   return (await setsOf(tx, [termId], gone)).find((s) => s.no === no) ?? null;
 }

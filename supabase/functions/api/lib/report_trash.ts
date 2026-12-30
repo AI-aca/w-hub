@@ -1,4 +1,4 @@
-// 삭제한(감춘) 학생 리포트(원장님 12-30, 0057 class.report_sets.deleted_at). 입력 권한의 [삭제]는 감추기만 하고 글은 남는다. 관리 권한이 되살리거나 정말 삭제한다(areas/weekly/report_trash.ts).
+// 삭제한(감춘) 학생 리포트(원장님 12-30, 0058 class.report_sets.deleted_at). 입력 권한의 [삭제]는 감추기만 하고 글은 남는다. 관리 권한이 되살리거나 정말 삭제한다(areas/weekly/report_trash.ts).
 // 감춘 리포트의 글은 어느 화면에도 새지 않아야 한다: 목록 · 열기는 lib/report_range.ts setsOf 가 거르고, 번호(k)로 글을 바로 읽는 곳은 여기 hiddenKs 로 거른다.
 import { logChanges } from "./class_change.ts";
 import type { Tx } from "./db.ts";

@@ -1,4 +1,4 @@
-// 삭제한 학생 리포트 보기 · 되살리기 · 정말 삭제(관리 권한, 원장님 12-30 "되살릴 수 있게 한다", 0057). 감추기 = report_set.ts reportSetDelete(입력 권한).
+// 삭제한 학생 리포트 보기 · 되살리기 · 정말 삭제(관리 권한, 원장님 12-30 "되살릴 수 있게 한다", 0058). 감추기 = report_set.ts reportSetDelete(입력 권한).
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { log } from "../../lib/audit.ts";

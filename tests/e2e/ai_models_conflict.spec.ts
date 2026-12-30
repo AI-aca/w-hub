@@ -2,6 +2,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { OWNER, seedBase, sql } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { asksBeforeLeave, leavesQuietly } from "./leave_kit";
 import { testDb } from "./test_db";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
@@ -127,4 +128,15 @@ test("서로 다른 칸을 고침: 둘째 창이 온도만 바꿔도 첫째가 �
   await expect(page.locator("#toasts")).toContainText("AI 모델을 저장했습니다(1개 기능)");
   await noAlert(page);
   await expect.poll(async () => JSON.parse((await saved()).iq)).toEqual({ models: ["fake-lite", "fake-fast"], no_temp: true });
+});
+
+test("고친 모델을 두고 옮김 · 로그아웃 · 새로 고침은 먼저 물음 · 저장한 뒤에는 묻지 않음", async ({ page }) => {
+  test.setTimeout(120_000);
+  const a = await open(page);
+  await a.box(3).fill("fake-fast, fake-lite");
+  await asksBeforeLeave(page, { msg: "저장하지 않은 AI 모델이 있습니다.", away: `#/${ws}/home`, kept: () => expect(a.box(3)).toHaveValue("fake-fast, fake-lite") });
+  await a.save.click();
+  await expect(page.locator("#toasts")).toContainText("AI 모델을 저장했습니다(1개 기능)");
+  await expect(a.save).toHaveText("저장");
+  await leavesQuietly(page, `#/${ws}/home`);
 });

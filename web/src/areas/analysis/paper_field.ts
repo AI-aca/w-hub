@@ -10,7 +10,7 @@ const PAPER_KO: Record<PaperField, string> = { author: "총평 작성자", comme
 export const fieldLabel = (f: AnyField) => (f in PAPER_KO ? PAPER_KO[f as PaperField] : FIELD_LABEL[f as QField]);
 export const isPaperField = (f: AnyField): f is PaperField => f === "author" || f === "comment" || f === "memo";
 /** 긴 글 칸인가(서버가 거절해도 쓴 글을 남긴다) */
-export const isText = (f: AnyField) => isPaperField(f) || f === "content" || f === "note" || f === "no";
+export const isText = (f: AnyField) => isPaperField(f) || f === "content" || f === "no";
 
 interface Made { id: number; ver: number; created?: boolean }
 const ENSURING = new Map<string, Promise<Made>>();
