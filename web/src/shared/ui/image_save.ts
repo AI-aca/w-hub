@@ -20,7 +20,7 @@ async function renderCanvas(el: HTMLElement, css: string, scale: number): Promis
   if (!canvasFits(w, h, scale)) throw new Error(TOO_BIG);
   const xhtml = new XMLSerializer().serializeToString(el);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="0" width="100%" height="100%">` +
-    `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${h}px"><style>${css.replace(/</g, "\\3c ")}</style>${xhtml}</div></foreignObject></svg>`;
+    `<div xmlns="http://www.w3.org/1999/xhtml" lang="ko" style="width:${w}px;height:${h}px"><style>${css.replace(/</g, "\\3c ")}</style>${xhtml}</div></foreignObject></svg>`;
   const img = new Image();
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); // blob: 주소는 그림을 '오염'으로 보고 꺼내지 못하게 막음(pdf.ts 와 같음)
   await img.decode();

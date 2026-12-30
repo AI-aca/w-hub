@@ -16,6 +16,8 @@ test.use({ viewport: { width: 1707, height: 897 }, deviceScaleFactor: 2, launchO
 test.beforeAll(resetDb);
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/one_look`;
 const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ scale: "css", path: `${OUT}/${name}.png` }); };
+/** PR 사진(docs/화면_기준.md 'PR 사진'). 작업공간 이름은 준비 시험에서 이미 가상 이름 */
+const prShot = (page: Page, name: string) => page.screenshot({ scale: "css", path: `${OUT}/../pr/830/${name}.png` });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 const S: J = {};
@@ -100,6 +102,13 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     await expect(main.locator(".rs .dn").first()).toBeVisible();
     await page.waitForTimeout(400);
     await shot(page, `${name}_1화면`);
+    const pr = name === "A_출제통계" ? "qstats" : name === "A_리포트" ? "qreport" : "";
+    if (pr) {
+      await prShot(page, pr);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await prShot(page, `${pr}-1280`); // 머리의 단추가 한 줄에 드는지
+      await page.setViewportSize({ width: 1707, height: 897 });
+    }
     const acts = await page.locator(".head .hacts button").allTextContents();
     expect(acts.map((x) => x.trim()).filter((x) => x === "보기·인쇄" || x === "이미지로 저장"), "같은 차례").toEqual(["보기·인쇄", "이미지로 저장"]);
     for (const b of ["보기·인쇄", "이미지로 저장"]) await expect(page.locator(".head").getByRole("button", { name: b, exact: true }), "보통 단추").not.toHaveClass(/\bpri\b/);
@@ -110,6 +119,7 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     const pv = await openPv(page);
     await page.waitForTimeout(400);
     await shot(page, `${name}_2보기`);
+    if (pr) await prShot(page, `${pr}-print`);
     expect(await panels(page, "dialog.pv .rp-panel"), "종이 = 화면").toEqual(scr);
     const rest = await rests(page, "main.main");
     expect(await rests(page, "dialog.pv"), "'그 외' 목록도 종이 = 화면").toEqual(rest);
