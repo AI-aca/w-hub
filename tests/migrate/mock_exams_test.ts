@@ -255,6 +255,24 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
     ok(seen.some((q) => q.includes("auto_explain.log_min_duration")), "auto_explain 끄기 시도");
   });
 
+  await t.step("새 사이트에서 채운 시행일(0056): 옛 시행일이 빈칸이면 다시 채워도 남고, 옛 시행일이 있으면 그 날짜로 바뀜", async () => {
+    const date = async () => (await sql`select date::text as d from assess.assessments where legacy_ref = 'mock.exams:4'`)[0].d;
+    const again = async (list: J[]) => {
+      await setSource(list);
+      return ((await load(job, URL, await extract(job, URL), { apply: true, runBy: "test", opts: { new_students: [2028] } })).report as J).exam_actions;
+    };
+    await sql`update assess.assessments set date = '2026-11-21' where legacy_ref = 'mock.exams:4' and date is null`; // 0056 과 같음: ver · 고친 사람은 그대로
+    const changed = structuredClone(EXAMS);
+    changed[3].config.memo = "옛 사이트에서 바뀜";
+    eq(await again(changed), { refresh: 1, same: 3 });
+    eq(await date(), "2026-11-21", "빈칸으로 덮지 않음");
+    changed[3].config.date = "2026-11-22";
+    eq(await again(changed), { refresh: 1, same: 3 });
+    eq(await date(), "2026-11-22");
+    eq(await again(EXAMS), { refresh: 1, same: 3 });
+    await sql`update assess.assessments set date = null where legacy_ref = 'mock.exams:4'`;
+  });
+
   await t.step("M-1: 다시 돌리기와 선생님 저장이 겹쳐도 선생님 점수가 사라지지 않음(시험 줄을 먼저 잠그고 분류)", async () => {
     const changed = structuredClone(EXAMS);
     changed[2].students[1].m[0] = changed[2].students[1].m[0] === 1 ? 2 : 1; // 2028학년도 1차: 옛 사이트에서 한 칸 바뀜 → refresh 대상

@@ -1,12 +1,13 @@
 // 찾기 시험 여덟째에서 고친 것: 홈 줄 · 다른 화면의 '~로 가기'가 고른 값(시험 · 학년도 · 학생 · 센터 · 과목)을 들고 간다(이어서 하기가 다른 시험을 열던 것)
 //   · 작업공간 B 입학요강 학교 고르기에 표의 학교가 모두(작업공간 A 도 같이 봄) · 응시가 아주 적은 최근 시험은 먼저 열지 않음(성적 통계 · 우수자 명단). 자료는 모두 가상.
 import { type APIRequestContext, expect as baseExpect, type Locator, test, type Page } from "@playwright/test";
+import { naesinYear } from "./naesin_year";
 import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 
 const expect = baseExpect.configure({ timeout: 20_000 }); // 첫 불러오기가 느린 컴퓨터
 const S: J = {};
-const YEAR = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const YEAR = naesinYear;
 const SIZES = [1707, 1280];
 const en = encodeURIComponent;
 

@@ -1,5 +1,5 @@
 // 기출 분석을 선생님이 하는 일 순서로 화면에서 끝까지(PC 1707) — 앞 걷기가 누르지 않은 곳:
-//   엑셀(.xlsx) 올리기 → 존칭·오타 검사 → 시험지로 AI 분석(가짜 AI tests/local/fake_ai.ts — 실제 AI 는 부르지 않음) → 한글 내려받기(.hwpx)
+//   엑셀(.xlsx) 올리기 → 존칭·오타 검사 → 시험지 사진·PDF 올려 분석(가짜 AI tests/local/fake_ai.ts — 실제 AI 는 부르지 않음) → 한글 내려받기(.hwpx)
 //   → 내려받은 파일 안의 문항 수 · 총평이 화면과 같은지.
 //   누른 수 = 단추·링크·탭·고르기 한 번(글자 넣기·파일 고르기는 따로). 새로 고침 확인은 page.reload() 뒤 화면 값.
 //   존칭·오타 검사의 지시문은 서버 코드에 고정이라 가짜 AI 표지를 넣을 수 없다 → 그 응답만 브라우저에서 흉내(analysis.spec 과 같은 방식).
@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { API, SIGN, WEB } from "./urls";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 
@@ -114,14 +115,16 @@ test("기출 분석 걷기(1707): 엑셀 올리기 → 존칭·오타 검사 →
   await expect(box).toContainText("문항 3개");
   await expect(box).toContainText("총평 있음");
   await shot(page, "02_엑셀_미리보기");
+  await prShot(page, 831, "qupload-preview");
   await press(box.getByRole("button", { name: "적용" }));
   await expect(box).toHaveCount(0, { timeout: 30_000 });
   await expect(chip).toContainText("3문항");
   await page.reload();
   await expect(chip).toContainText("3문항");
-  await expect(main.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 식의 값 서술");
+  await expect(main.getByLabel("3번째 줄 세부 내용")).toHaveValue("가상 식의 값 서술");
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue("기본 계산 위주의 시험이였습니다.");
   await shot(page, "03_엑셀_적용뒤_새로고침");
+  await prShot(page, 831, "qinput"); await prShot(page, 831, "qinput-1280", 1280);
   done("2. 엑셀(.xlsx) 올리기", "남음(3문항 · 총평)");
 
   // 3. 존칭·오타 검사: '이였습니다' → '이었습니다'(가짜 응답)
@@ -131,7 +134,7 @@ test("기출 분석 걷기(1707): 엑셀 올리기 → 존칭·오타 검사 →
     if (!b.items?.length) return r.fulfill({ json: { ok: true, disabled: false } });
     return r.fulfill({ json: { ok: true, fixes: [{ id: "comment", wrong: "이였습니다", right: "이었습니다", reason: "맞춤법" }] } });
   });
-  await press(page.locator(".head").getByRole("button", { name: "존칭·오타 검사" }));
+  await press(page.getByRole("button", { name: "존칭·오타 검사" }));
   const sp = page.getByRole("dialog", { name: "존칭·오타 검사" });
   await expect(sp).toContainText("고칠 곳이 1곳");
   await page.waitForTimeout(400); // 창 열리는 움직임
@@ -144,9 +147,9 @@ test("기출 분석 걷기(1707): 엑셀 올리기 → 존칭·오타 검사 →
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue("기본 계산 위주의 시험이었습니다.");
   done("3. 존칭·오타 검사 → 모두 고치기", "남음(고친 총평)");
 
-  // 4. 시험지로 AI 분석: 같은 학교 1학기 기말 · 그림 2장 → 확인 → (쪽 방향 그대로) → 검수 → 확정
+  // 4. 시험지 사진·PDF 올려 분석: 같은 학교 1학기 기말 · 그림 2장 → 확인 → (쪽 방향 그대로) → 검수 → 확정
   await press(page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 기말" }));
-  await press(page.getByRole("button", { name: "시험지로 AI 분석" }));
+  await press(page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }));
   const dlg = page.locator("dialog[open]");
   await expect(dlg.getByLabel("학교", { exact: true })).toHaveValue(String(S.sc));
   await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: PNG }, { name: "p2.png", mimeType: "image/png", buffer: PNG }]);
@@ -182,7 +185,7 @@ test("기출 분석 걷기(1707): 엑셀 올리기 → 존칭·오타 검사 →
   await expect(chip).toContainText("3문항");
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue(comment);
   await shot(page, "07_AI_확정뒤_새로고침");
-  done("4. 시험지로 AI 분석(가짜 AI) → 검수 → 확정", "남음(3문항 · 총평)");
+  done("4. 시험지 사진·PDF 올려 분석(가짜 AI) → 검수 → 확정", "남음(3문항 · 총평)");
 
   // 5. 한글 내려받기: 파일 안 문항 수 · 총평을 화면과 대조
   const nos = await page.getByRole("table", { name: "문항 입력 표" }).locator("tbody tr").evaluateAll((trs) => trs.map((tr) => (tr.querySelector("input[aria-label$='번호']") as HTMLInputElement | null)?.value ?? "").filter(Boolean));

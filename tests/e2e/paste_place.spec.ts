@@ -1,12 +1,13 @@
 // 붙여넣기 자리: 가운데 · 맨 앞의 빈 줄은 그 자리 학생의 것(버리면 아래 점수가 한 칸씩 다른 학생에게 갔다) · 빈칸은 있던 값을 지우지 않음 · 값이 있는 칸을 바꾸면 먼저 묻기(총괄 12-27).
 // 그리고 고친 화면(주간 기록 · 모의고사 · 내신 · 학생·반편성)의 원래 되던 길: 한 칸씩 · 고치기 · 비우기 · Enter/화살표 · 보통 붙여넣기 · 새로 고침 · 바뀐 내역 · 다른 화면. 자료는 모두 가상.
 import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test";
+import { naesinYear } from "./naesin_year";
 import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = naesinYear;
 const N = ["가상학생11", "가상학생12", "가상학생13"];
 test.beforeEach(({ page }) => { test.setTimeout(300_000); page.setDefaultTimeout(90_000); });
 test.beforeAll(async ({ request }) => {
@@ -233,7 +234,7 @@ test("내신 성적 입력: 점수 먼저 치고 이름 고르기 · 고치기 �
 test("기출 문항 입력표: 가운데 빈칸은 있던 글 그대로 · 칸 안 줄바꿈이 있어도 아래로 밀리지 않음", async ({ page }) => {
   await open(page, `${S.wsA}/analysis/input`);
   await page.getByRole("link", { name: /^가상중 2학년 1학기 중간/ }).click();
-  const q = [1, 2].map((i) => page.getByLabel(`${i}번째 줄 문항 내용`));
+  const q = [1, 2].map((i) => page.getByLabel(`${i}번째 줄 세부 내용`));
   await values(q, ["가상 문항 1", "가상 문항 2"]);
   await paste(q[0], "\n가상 고친 문항 2\n");
   await expect(toasts(page)).toContainText("빈칸 1개는 있던 값을 그대로");

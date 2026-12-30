@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { logoutAsks } from "./leave_kit";
 import { shot, shotNames } from "./save_walk_kit";
 import { API } from "./urls";
 
@@ -308,6 +309,14 @@ test("모의고사 커트라인 새 줄(답 600ms): 커서가 옮겨 간 칸에 
   await expect(page.getByLabel(`커트라인 ${n} 수학`)).toHaveValue("24");
   await page.waitForTimeout(1000);
   expect(await mine()).toEqual([[24, null]]);
+});
+
+test("내신 새 줄: 이름을 고르기 전에 점수만 쓴 줄이 있으면 로그아웃 앞에서 물음 · 머무르면 그대로", async ({ page }) => {
+  await openNaesin(page);
+  await addLines(page, 1);
+  const score = page.getByLabel("새 줄 점수").first();
+  await score.fill("88"); await score.press("Tab");
+  await logoutAsks(page, () => expect(score).toHaveValue("88"), "out", "logout-naesin-row");
 });
 
 test("끝: 켠 영역 다시 끄기", () => {
