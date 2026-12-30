@@ -139,7 +139,7 @@ Deno.test({ name: "합불: 원본 연쇄(1차 불 → 2·최종 불, 1차 합·�
   eq([pass(r), gift(r)], [["합", "대기", "대기"], ["합", "대기", "불"]], "과학고 1차를 바꿔도 영재학교는 그대로");
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_2nd", value: "불", ver: r.ver }));
   eq(pass(r), ["합", "불", "불"]);
-  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_final", value: "합", ver: r.ver })).json.error, "과학고 2차가 '불'이면 최종은 '불'로 고정됩니다. 2차를 먼저 바꾸세요.");
+  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_final", value: "합", ver: r.ver })).json.error, "과학고 2차가 '불합격'이면 최종은 '불합격'으로 고정됩니다. 2차를 먼저 바꾸세요.");
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_2nd", value: "합", ver: r.ver }));
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_final", value: "합", ver: r.ver }));
   eq(pass(r), ["합", "합", "합"]);
