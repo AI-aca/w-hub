@@ -184,6 +184,7 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("dialog.pv").getByRole("button", { name: "PDF로 저장" }).click()]);
   expect(dl.suggestedFilename()).toBe(`가상 11.07 모의고사 [1차] 결과표 [송도] ${NAMES[1]}.pdf`);
   // 줄 꺾임: 보기 창의 종이 = PDF 에 담긴 그림 = [이미지로 저장]의 그림
+  await page.locator("dialog.pv .pv-pages").evaluate((e: HTMLElement) => e.style.setProperty("zoom", "")); // 보기 창은 종이를 창 폭에 맞춰 키워 보인다 — 저장한 것과는 종이(A4) 크기로 견줌(daily_image.spec.ts 와 같게)
   const inPdf = await takeSaved(page), see = (await linesOf(page, "dialog.pv .mrp")).map((x) => x[0]);
   expect(inPdf.length, "PDF 2쪽").toBe(2);
   expect(inPdf[0].live.map((x) => x[0]), "보기 창 1쪽의 줄 = 저장하는 종이의 줄").toEqual(see);
