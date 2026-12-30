@@ -1,7 +1,7 @@
 // 평가 결과 자료 모양과 '강점·보완할 점' 문구(참고사이트 strengths 와 같은 기준: 반 평균과 ±3점). 칸 이름 mock = 실전특강 평가(문서 61).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { EV } from "../../shared/core/class_words";
-import { fix1 as f1, sign1 as sg } from "../../shared/core/round1";
+import { fix1 as f1, round1, sign1 as sg } from "../../shared/core/round1";
 import { FULL, fullShort } from "../../shared/core/mock_full";
 export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number;
   /** 옮겨 온 횟수(날짜를 모르는 지난 결석 · 지각 · 교재 미지참 · 태도 지적). 0 이 아닐 때만 옴 — 위 점수에 이미 더해져 있다 */
@@ -13,7 +13,7 @@ export const carText = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k]
 /** part: 그 회차에 안 본 과목 이름(0점으로 센 값 — '일부 과목') */
 export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
 /** 커트라인 판단(그룹마다): 학생 최근 실전특강 평가 3회 평균 − 그룹 안전선 평균 */
-export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
+export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[]; /** 판단에 쓴 회의 환산 만점(200 이 아닐 때만) */ full?: number }
 export interface EvRow {
   student_id: string; name: string; name_no: number; comp: Record<string, Comp>; sub: Record<string, number>;
   math: number | null; sci: number | null; final: number | null; weak: number | null; rank: number;
@@ -77,6 +77,11 @@ export function partTag(rounds: number[] | null | undefined, trend?: Trend[]): T
   return html` <span class="chip warn" title=${`${t} — 안 본 과목을 0점으로 계산한 회차가 들어 있습니다`}>일부 과목</span>`;
 }
 
+/** 판단 갈래 풀이 한 줄. 10 · 20점은 200점 만점일 때의 폭 — 만점이 다르면 그 만점에 맞춘 폭을 적고, 줄마다 만점이 다르면 200점 기준이라고 적는다(서버 lib/weekly_admit.ts bound) */
+export function pvWord(xs: { m: number | null; full?: number }[]): string {
+  const fs = new Set(xs.filter((x) => x.m != null).map((x) => x.full ?? FULL)), full = fs.size === 1 ? [...fs][0] : FULL;
+  return `안전: 안전선 이상 · 근접: −${round1(10 * full / FULL)}점 이내 · 소신: −${round1(20 * full / FULL)}점 이내 · 도전: 그 아래${fs.size > 1 ? "(200점 만점 기준)" : ""}`;
+}
 /** 판단 글자(안전·근접·소신·도전) → 칩 색 */
 export const pvClass = (pv: string | null | undefined) => pv === "안전" ? "ok" : pv === "근접" ? "info" : pv === "소신" ? "warn" : pv === "도전" ? "bad" : "";
 export const schoolLabel = (n: string) => (n === "한국과학영재학교" ? n + "(부산)" : n);

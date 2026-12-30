@@ -5,9 +5,9 @@ import { round1 } from "./round1.ts";
 
 /** 보통 만점: 처음 값(수학 100 × 1.2 + 과학 120 × 2/3) */
 export const FULL = 200;
-/** 환산 만점(소수 한 자리). 수학 · 과학 가운데 하나만 있는 시험은 셈이 백분율 × 2 라 늘 200(exam_calc). 비율이 잘못된 시험(conv null)은 환산이 없으므로 200 으로 둔다 */
+/** 환산 만점(소수 한 자리). 수학 · 과학 가운데 하나만 있는 시험은 그 과목의 환산 만점(모의고사 종합성적과 같음 — 예: 수학만 있으면 120). 비율이 잘못된 시험(conv null)과 배점이 아직 없는 시험은 200 으로 둔다 */
 export function fullOf(math: number | null | undefined, sci: number | null | undefined, conv: { km: number; ks: number } | null): number {
-  return conv && math && sci ? round1(math * conv.km + sci * conv.ks) : FULL;
+  return conv && (math || sci) ? round1((math ?? 0) * conv.km + (sci ?? 0) * conv.ks) : FULL;
 }
 type Of = (round: number) => number;
 /** 만점이 같은 회끼리 묶음(작은 회부터) */

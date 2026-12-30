@@ -202,7 +202,7 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
   // 커트라인·1지망 판단: 학생마다 모의 종합 최근 3회(커트라인이 있는 회차)와 학교별 안전선 비교
   for (const row of out.rows) {
     const x = row as unknown as XRow;
-    Object.assign(x, hopes.get(row.student_id) ?? { hope1: "", hope2: "" }, { adm: admission(row.trend, P.cut, SCHOOL_NAMES) });
+    Object.assign(x, hopes.get(row.student_id) ?? { hope1: "", hope2: "" }, { adm: admission(row.trend, P.cut, SCHOOL_NAMES, (no) => W.rounds.find((m) => m.round === no)?.full ?? FULL) });
     const g = schoolOf(x.hope1);
     x.h1 = g != null ? x.adm[g] : null; x.rec = recommend(x.adm); // 1지망 판단(원본 r.h1)·우리 판단(원본 recommend)
     x.class_id = classId; x.paused = tr.pausedOn(row.student_id, on); x.moved_in = tr.movedIn(row.student_id, on);

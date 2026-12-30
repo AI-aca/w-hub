@@ -20,7 +20,7 @@ import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { frameBars, trendFromSeries } from "./charts";
-import { actWord, carText, f1, testWord } from "./evaltext";
+import { actWord, carText, f1, pvWord, testWord } from "./evaltext";
 import { cellSave, classLogButton, heldInv, dropKept, keptIn, keptNote, liveRaw, saveView } from "./log";
 import { classes, dupName, mdText, S } from "./state";
 import { kidCol, type KidSort, kidOrder, kidTh, schoolTd } from "./kid_name";
@@ -281,7 +281,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
     ${MT.first}
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3개 회차${ourPick(r, noCut)}</small></h3>
     ${admTable(r, noCut)}
-    ${r.rec ? html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>` : nothing}
+    ${r.rec ? html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. ${pvWord(r.adm)}</p>` : nothing}
     <h3 class="rp-h"><span class="dot">4</span>과목별 성취 <small>과목 종합점수 · 학생 / 반 평균</small></h3>
     <div class="rp-card fill">${frameBars(barsOf(r))}</div>
   `)}

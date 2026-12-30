@@ -6,7 +6,7 @@ import { computeAlerts, examIn } from "../../supabase/functions/api/lib/weekly_a
 import { evaluate, RULES_DEF } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { actionPlan, hwLetter, mockTable, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
 import { fullOf, fullShort, fullWord } from "../../supabase/functions/api/lib/mock_full.ts";
-import type { MockExam } from "../../supabase/functions/api/lib/mock_calc.ts";
+import { calc as calcMock, type MockExam } from "../../supabase/functions/api/lib/mock_calc.ts";
 
 const item = (area: string, max: number) => ({ area, max });
 /** 대수 50 + 기하 50 · 물리 60 + 화학 60. 가 = 80 · 90, 나 = 60 · 60, 다 = 안 봄 */
@@ -59,9 +59,9 @@ Deno.test("평가 · 성적표: 비율 오류 회는 추이 · 평균에서 빠�
   deepStrictEqual(T.map((t) => [t.round, t.rows.at(-1)!.c.v, r6(t.conv.v), t.bad]), [[1, 170, 156, undefined], [2, 170, null, true]], "성적표: 원점수는 두 회 모두, 환산은 바른 회만");
 });
 
-Deno.test("환산 만점: 과목 만점 합계 × 비율 — 200 을 넘어도 못 미쳐도 그 수, 한 과목뿐이거나 비율 오류면 200", () => {
+Deno.test("환산 만점: 과목 만점 합계 × 비율 — 200 을 넘어도 못 미쳐도 그 수, 한 과목뿐이면 그 과목의 만점(모의고사와 같음), 비율 오류 · 배점 없음이면 200", () => {
   const c = { km: 1.2, ks: 2 / 3 };
-  deepStrictEqual([fullOf(100, 120, c), fullOf(100, 100, c), fullOf(100, 180, c), fullOf(100, null, c), fullOf(0, 120, c), fullOf(100, 100, null)], [200, 186.7, 240, 200, 200, 200]);
+  deepStrictEqual([fullOf(100, 120, c), fullOf(100, 100, c), fullOf(100, 180, c), fullOf(100, null, c), fullOf(0, 120, c), fullOf(100, 100, null), fullOf(0, 0, c)], [200, 186.7, 240, 120, 80, 200, 200]);
   const of = (m: number) => (m === 3 ? 186.7 : 200);
   deepStrictEqual([fullShort([1, 2], of), fullShort([1, 2], of, "점"), fullShort([3], of, "점"), fullShort([1, 2, 3], of, "점"), fullShort([], of, "점")], ["200", "200점", "186.7점", "만점 200 · 186.7", "200점"]);
   deepStrictEqual([fullWord([1, 2], of), fullWord([3], of), fullWord([3, 1, 2], of), fullWord([1, 3], of, (m) => `11월 ${m}차`), fullWord([], of)],
@@ -170,4 +170,28 @@ Deno.test("만점 186.7 인 회(수학 100 × 1.2 + 과학 100 × 2/3): 모의 �
   }).map((x) => [x.student_id, x.rs.map((r) => r.x)]);
   deepStrictEqual([say([low]), say([full, low])], [say([full]), say([full, full])]);
   deepStrictEqual(say([low]), [["c", ["모의고사 반 평균보다 −30.0"]]]);
+});
+
+Deno.test("수학이나 과학 한쪽만 있는 시험: 환산이 모의고사 종합성적과 같은 수(108/120)이고, 100점으로 바꾸는 모의 몫은 백분율 그대로", () => {
+  const one = (side: "math" | "sci"): MockExam => ({
+    config: { math: { areas: side === "math" ? ["대수", "기하"] : [], items: side === "math" ? [item("대수", 50), item("기하", 50)] : [] }, sci: { areas: side === "sci" ? ["물리", "화학"] : [], items: side === "sci" ? [item("물리", 60), item("화학", 60)] : [] }, cutoffs: [] },
+    students: [{ name: "가", center: "", grade: "", m: side === "math" ? [50, 40] : [], s: side === "sci" ? [54, 54] : [] }],
+  }) as unknown as MockExam;
+  for (const [side, conv, full] of [["math", 108, 120], ["sci", 72, 80]] as ["math" | "sci", number, number][]) {
+    const e = one(side), x = mockParts(e, ["a"], 0), S = examStats(keyed(x.parts), x.scores, x.conv, null), m = calcMock(e);
+    deepStrictEqual([r6(S.by.a.conv), S.full, r6(in200(S, S.by.a.conv!))], [conv, full, 180], side);
+    deepStrictEqual([r6(m.rows[0].conv), r6(m.max.ct)], [conv, full], `${side}: 모의고사 종합성적과 같음`);
+  }
+});
+
+Deno.test("실행 계획 글: 요일 · 과학 과목 수 · 시험 시간처럼 과정마다 다른 것을 적지 않음", () => {
+  const subjects = NAMES.map((n, i) => ({ id: i + 1, name: n, category: i < 2 ? "수학" : "과학", sort: i }));
+  const base = { student_id: "a", name: "가", raw: {}, sub: { 1: 80, 2: 80, 3: 80, 4: 80 }, agg: { att: 100, hw: 80, test: 80, act: 80 }, note: 0, ntM: 0, ntS: 0, mockMath: 80, mockSci: 80, trend: [] };
+  const st = { n: 5, sub: { 1: 80, 2: 80, 3: 80, 4: 80 }, round: {}, note: 0, act: 80, test: 80, hw: 80, att: 100, mockMath: 80, mockSci: 80 } as never;
+  const seen = new Set<string>();
+  for (const low of [{ sub: { ...base.sub, 1: 40 } }, { sub: { ...base.sub, 3: 40 } }, { mockMath: 40 }, { mockSci: 40 }, { agg: { ...base.agg, test: 40 } }, { agg: { ...base.agg, hw: 40 } }, { agg: { ...base.agg, act: 40 } }, { note: 6, ntM: 3, ntS: 3 }]) {
+    const plans = actionPlan({ ...base, ...low } as never, st, [], subjects as never, "", () => "가상", { tw: "위클리테스트" });
+    for (const p of plans) { seen.add(p.t); deepStrictEqual(`${p.a} ${p.h} ${p.goal}`.match(/[월화수목금토일]요일|주말|평일|[두세네한] 과목 중|\d+분 시간 배분/g), null, p.t); }
+  }
+  deepStrictEqual(["대수 보강", "물리 개념 다지기", "모의고사 수학", "모의고사 과학", "위클리테스트", "과제 성실도", "오답노트 · 이론노트 정리"].filter((t) => !seen.has(t)), [], "갈래마다 한 번은 나옴");
 });

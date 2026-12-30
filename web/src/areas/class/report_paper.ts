@@ -5,7 +5,7 @@ import type { App } from "../../shell/app";
 import { wsName } from "../../shell/app";
 import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
 import { trendFromSeries } from "./charts";
-import { type Adm, type Car, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
+import { type Adm, type Car, f1, partTag, pvClass, pvWord, schoolLabel, sg } from "./evaltext";
 import { mdText, S } from "./state";
 import { EV } from "../../shared/core/class_words";
 import { type BadRound, type OddRound, RATIO_BAD } from "./ratio_bad";
@@ -33,7 +33,7 @@ export interface Rep {
   notes?: string[];
   care?: string | null; plan: Plan[]; hopeG: [number | null, number | null];
   /** 11월 진단: 커트라인 줄(그룹)마다 안전선 평균 · 학생 평균 · 차이 · 판단 · 지망(1 · 2) */
-  grp?: { name: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; hope: number[] }[];
+  grp?: { name: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; hope: number[]; full?: number }[];
 }
 export interface Win { k: number; upto: string; from: string; to: string; label: string }
 export interface Period { no: number; name: string; ids: number[]; rounds: number[]; ver: number }
@@ -116,7 +116,7 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
     ${MT.first}
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>${d.title ?? ""} ${EV}${ourPick(off ? { ...r, rec: null } : r, noCut)}</small></h3>
     ${off ? noSchoolLine(`고른 ${EV}`) : grpTable(r, noCut)}
-    ${noCut || off ? nothing : html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>`}
+    ${noCut || off ? nothing : html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. ${pvWord(r.grp ?? [])}</p>`}
     <h3 class="rp-h"><span class="dot">4</span>${d.set ? "다음 리포트까지" : "새학기"} 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
     <div class="rp-plan">${plans.map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
       <div class="pd"><p><b>학원</b>${x.a}</p><p><b>가정</b>${x.h}</p></div><div class="pg"><span>목표</span>${x.goal}</div></div>`)}</div>

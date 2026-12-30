@@ -28,7 +28,7 @@ import { EV } from "../../lib/class_words.ts";
 import { examWorld } from "../weekly/dashboard.ts";
 import { badTook } from "../../lib/exam_calc.ts";
 import { badRounds, chartFull, fullIn, noneOf } from "../../lib/report_calc.ts";
-import { fullShort, fullWord } from "../../lib/mock_full.ts";
+import { FULL, fullShort, fullWord } from "../../lib/mock_full.ts";
 import { mustReport } from "../../lib/report_range.ts";
 
 /** 리포트 기간 설정 화면 자료: 기간(저장본, 없으면 3회씩 기본 — saved false) · 학기 회차 · 11월 진단에 고를 수 있는 시험 */
@@ -207,6 +207,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
   }));
   const mocks: MockData = (await mocksLoad(tx, list)).map((x) => ({ ...x, skip: o?.skip.get(x.m.assessment_id) ?? new Set<string>() }));
   const W = await examWorld(tx, t, mocks, o?.keep);
+  const fullAt = fullIn(W);
   const R = list.map((x) => x.no), nameOf = (m: number) => names[m - 1] ?? `${m}회`;
   const head = { names: Object.fromEntries(R.map((m) => [m, nameOf(m)])), rounds: R, title: novTitle(names) };
   if (!R.length) return { ...head, reports: [], students: [], cut: {}, noCut: true, on };
@@ -229,8 +230,8 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const xs = r.trend.map((t) => ({ t, c: cutRows.find((c) => c.aid === list[t.round - 1]?.assessment_id && c.name === name) })).filter((x) => x.c && cv(x.c) != null);
     if (!xs.length) return { name, cut: null, stu: null, m: null, pv: null, hope };
     const c = mean(xs.map((x) => cv(x.c!) as number))!, s = mean(xs.map((x) => x.t.comp))!;
-    const m = gapOf(s, c);
-    return { name, cut: c, stu: s, m, pv: pvOf(m), hope };
+    const full = mean(xs.map((x) => fullAt(x.t.round)))!, m = gapOf(s, c, full);
+    return { name, cut: c, stu: s, m, pv: pvOf(m, full), hope, ...(full === FULL ? {} : { full }) };
   });
 
   // 반 학생(학기 시작일의 반) · 회차 값
@@ -253,7 +254,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     }
     r.mockMath = mean(nums(r.trend.map((x) => x.math))); r.mockSci = mean(nums(r.trend.map((x) => x.sci)));
     r.mockRecent = mean(r.trend.map((x) => x.comp));
-    return Object.assign(r, { hope1: String(s.hope1 ?? ""), hope2: String(s.hope2 ?? ""), adm: admission(r.trend, cut, SCHOOL_NAMES) });
+    return Object.assign(r, { hope1: String(s.hope1 ?? ""), hope2: String(s.hope2 ?? ""), adm: admission(r.trend, cut, SCHOOL_NAMES, fullAt) });
   });
   const took = rs.filter((r) => r.trend.length);
   const avg = (f: (r: Row) => number | null) => mean(nums(took.map(f)));

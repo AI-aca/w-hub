@@ -184,8 +184,8 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   };
   openDialog(`${KO[kind]} ${cur ? "고치기" : "추가"}`, (close, redraw) => html`<div class="db"><div class="form">
     ${txt("name", "이름", redraw)}${kind === "class" ? txt("short", "약어(선택, 10자 · 입력 현황 머리글·인원 막대)", redraw) : nothing}${kind === "course" ? html`${inp("school_year", "학년도(선택)", "number")}<p class="note">비워 두면 과정 이름 앞의 네 자리 숫자를 학년도로 씁니다. 그 학년도의 모의고사가 모두 평가·경보 기준 목록에 나옵니다.</p>` : nothing}${inp("sort", "순서", "number")}
-    ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
-      ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>${txt("emoji", "이모지(선택)", redraw)}` : nothing}
+    ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; redraw(); }}>
+      ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>${txt("emoji", "이모지(선택)", redraw)}${f.category === "기타" ? html`<p class="note full" data-testid="etc-note">구분이 ‘기타’인 과목은 과목 점수만 보이고 최종 점수에는 들어가지 않습니다. 최종 점수는 수학과 과학 과목으로만 셈합니다.</p>` : nothing}` : nothing}
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date", redraw)}${inp("ends_on", "끝나는 날", "date", redraw, bad() ? "끝나는 날이 시작일보다 이릅니다." : "")}` : nothing}
     ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; }}>
       <option value="">미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} .selected=${live(s.id === f.homeroom_staff_id)}>${s.name}</option>`)}</select></label>
