@@ -1,6 +1,6 @@
 // 원장님 기준 끝까지 보기: "어떤 학생이든 1-2부터 3-1까지 선택해서 돌리고, 어떤 선택을 하든 학부모용·선생님용 점수와 산정 근거가 나와야" · "과학고만 한 학생도 결과표가 나와야"
 //   · "영재학교는 2-2까지 · 과학고는 3-1까지를 기준으로 생기부 예상질문".
-//   학생 다섯 종류(영재학교만 · 과학고만 · 둘 다 · 지원학교 미정 · 입시 등록이 없던 학생을 등록) × 반영 학기 넷 = 진단 20건(서버 작업 → 가짜 AI) → 결과표 3종 · 점수 근거 30카드 · 권한 셋
+//   학생 다섯 종류(영재학교만 · 과학고만 · 둘 다 · 지원학교 미정 · 입시 등록이 없던 학생을 등록) × 반영 학기 넷 = 진단 20건(서버 작업 → 가짜 AI) → 결과표 2종 · 점수 근거 30카드 · 권한 셋
 //   → 화면의 진단 이력 네 줄 · 점수 근거 '채점 결과 고르기' 네 학기 → 빠진 학기 알림(시작 전 · 시작 뒤) → 생기부 기반 예상질문의 기준 생기부.
 // 자료는 모두 가상. AI 는 tests/local/fake_ai.ts.
 import { execFileSync } from "node:child_process";
@@ -83,7 +83,7 @@ test("준비: 권한 셋(관리 · 편집 · 보기) · 학생 다섯 종류 —
     `('${S.sid[x.k]}', '${st}', '${S.sid[x.k]}/mx_${st}.pdf', '가상표 ${TERM[st]}.pdf', '가상글 ${TERM[st]} ${x.name} 가상표중', now(), '${OW}', now() - interval '${9 - i} hour')`)).join(", ")}`);
 });
 
-test("학생 다섯 종류 × 반영 학기 넷 = 20칸: 진단 → 결과표 3종 → 점수 근거 30개, 관리 · 편집 · 보기 권한마다", async ({ request }) => {
+test("학생 다섯 종류 × 반영 학기 넷 = 20칸: 진단 → 결과표 2종 → 점수 근거 30개(관리만), 관리 · 편집 · 보기 권한마다", async ({ request }) => {
   test.setTimeout(600_000);
   for (const x of KIDS) {
     const files = (await call(request, "admStudent", { student_id: S.sid[x.k] })).files as J[];
@@ -99,21 +99,19 @@ test("학생 다섯 종류 × 반영 학기 넷 = 20칸: 진단 → 결과표 3�
         for (const mode of ["parent", "teacher"]) {
           const r = await call(request, "admReport", { diagnosis_id: did, mode }, who);
           expect([r.diagnosis.stage, r.report.scores.currentTotal], `${at} ${mode} ${who}`).toEqual([st, WANT[st]]);
-          expect("no_terms" in r.diagnosis, `${at} ${mode}: 빠진 학기는 세 보기 모두에 보냄`).toBe(true);
+          expect("no_terms" in r.diagnosis, `${at} ${mode}: 빠진 학기는 두 보기 모두에 보냄`).toBe(true);
         }
-        const adm = await call(request, "admReport", { diagnosis_id: did, mode: "admin" }, who).then((r) => r.report.scores.currentTotal, (e: Error) => e.message);
-        if (who === OW) expect(adm, `${at} 관리자용`).toBe(WANT[st]);
-        else expect(String(adm), `${at} 관리자용은 관리만`).toContain("관리 권한이 있어야");
-        const b = (await call(request, "admSciBasis", { student_id: S.sid[x.k], diagnosis_id: did }, who)).basis;
-        expect([b.stage, b.total, b.cards.length], `${at} 점수 근거 ${who}`).toEqual([st, WANT[st], 30]);
-        expect((b.cards as J[]).every((c) => (c.score != null) === (who === OW)), `${at} 항목 점수는 관리만 ${who}`).toBe(true);
+        const adm = await call(request, "admReport", { diagnosis_id: did, mode: "admin" }, who).then(() => "열림", (e: Error) => e.message);
+        expect(adm, `${at} 관리자용은 없앰 ${who}`).toContain("관리자용 진단 결과표는 없앴습니다");
+        const b = await call(request, "admSciBasis", { student_id: S.sid[x.k], diagnosis_id: did }, who).then((r) => [r.basis.stage, r.basis.total, r.basis.cards.length, (r.basis.cards as J[]).every((c) => c.score != null)], () => "막힘");
+        expect(b, `${at} 점수 근거는 관리만 ${who}`).toEqual(who === OW ? [st, WANT[st], 30, true] : "막힘");
       }));
     }
   }
 });
 
 for (const x of KIDS) {
-  test(`화면 — ${x.k}: 진단 이력에 학기 넷이 따로 남고, 점수 근거 '채점 결과 고르기'에서 각각 골라 봄 · 결과표 3종`, async ({ page }) => {
+  test(`화면 — ${x.k}: 진단 이력에 학기 넷이 따로 남고, 점수 근거 '채점 결과 고르기'에서 각각 골라 봄 · 결과표 2종`, async ({ page }) => {
     test.setTimeout(240_000);
     await openAs(page, OW, rec(S.sid[x.k]), SLOW);
     await expect(hist(page)).toHaveCount(4, { timeout: SLOW });
@@ -124,7 +122,7 @@ for (const x of KIDS) {
     await shot(page, `${x.k}_이력`);
     await hist(page).first().getByRole("link", { name: "결과표 · 점수 근거" }).click();
     const rep = page.getByRole("dialog", { name: "진단 결과표" });
-    for (const m of ["학부모용", "선생님용", "관리자용"]) {
+    for (const m of ["학부모용", "선생님용"]) {
       await rep.getByRole("tab", { name: m }).click();
       await expect(rep.getByRole("tab", { name: m })).toHaveAttribute("aria-selected", "true");
       await expect(rep.locator(".dg-ring .c b").first(), m).toHaveText(String(WANT.ALL), { timeout: SLOW });
@@ -164,7 +162,7 @@ test("면접 › 생기부 기반: 영재학교용은 2-2까지 · 과학고용�
   }
 });
 
-test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이력 · 요약 · 점수 근거 · 선생님용 · 관리자용 · 학부모용에 모두 알림", async ({ page }) => {
+test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이력 · 요약 · 점수 근거 · 선생님용 · 학부모용에 모두 알림", async ({ page }) => {
   test.setTimeout(240_000);
   const sid = S.sid["과학고만"];
   // 손으로 만든 자료(HAND)는 수학 · 과학이 한 과목씩 비어 있어(한 과목만 없어도 알림) 세 학기를 다 채운 것에서 3-1 만 뺀다
@@ -184,17 +182,17 @@ test("빠진 학기(진단 뒤): 3-1 성적이 없는 3-1까지 진단 → 이�
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".dg-ring .c b").first()).toHaveText(String(s.currentTotal), { timeout: SLOW });
   await expect(rep.getByLabel("성적 누락 안내"), "학부모용 첫 쪽").toContainText("3-1 수학·과학 성적이 생기부에 없어 그 학기를 만점으로 셈한 점수입니다");
-  for (const m of ["선생님용", "관리자용"]) {
+  for (const m of ["선생님용"]) {
     await rep.getByRole("tab", { name: m }).click();
     await expect(rep.getByLabel("성적 누락 안내"), m).toHaveText("3-1 수학·과학 성적이 생기부 파일에 없어 그 학기는 만점으로 셈했습니다", { timeout: SLOW });
   }
-  await shot(page, "빠진학기_관리자용");
+  await shot(page, "빠진학기_선생님용");
   await rep.getByRole("tab", { name: "점수 근거" }).click();
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("성적 누락 안내")).toContainText("3-1", { timeout: SLOW });
   await shot(page, "빠진학기_점수근거");
 });
 
-test("성적이 한 과목도 없는 진단: 결과 요약 · 결과표 세 가지 · 점수 근거 · 목록(칸 · 빠른 거름) · 학생 화면이 '성적 없음' — '현재 통과 · 전 과목 A' 아님", async ({ page }) => {
+test("성적이 한 과목도 없는 진단: 결과 요약 · 결과표 두 가지 · 점수 근거 · 목록(칸 · 빠른 거름) · 학생 화면이 '성적 없음' — '현재 통과 · 전 과목 A' 아님", async ({ page }) => {
   test.setTimeout(240_000);
   const x = KIDS[3], sid = S.sid[x.k], none = { ...(JSON.parse(JSON.stringify(HAND)) as J), mathGrades: [], sciGrades: [], allGrades: [] };
   const s = { ...scoreByStage(none, "C", DEFAULT_SCORING), gate: gateByStage(none, "C") };
@@ -211,7 +209,7 @@ test("성적이 한 과목도 없는 진단: 결과 요약 · 결과표 세 가�
   await shot(page, "성적없음_요약");
   await hist(page).first().getByRole("link", { name: "결과표 · 점수 근거" }).click();
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
-  for (const m of ["학부모용", "선생님용", "관리자용"]) {
+  for (const m of ["학부모용", "선생님용"]) {
     await rep.getByRole("tab", { name: m }).click();
     await expect(rep.locator(".dg-gate b.t").first(), m).toHaveText("성적 없음", { timeout: SLOW });
     await expect(rep.locator(".dg-gate").first(), m).not.toContainText(no);

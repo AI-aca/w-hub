@@ -131,7 +131,7 @@ test("기출 분석 걷기(1707): 엑셀 올리기 → 존칭·오타 검사 →
     if (!b.items?.length) return r.fulfill({ json: { ok: true, disabled: false } });
     return r.fulfill({ json: { ok: true, fixes: [{ id: "comment", wrong: "이였습니다", right: "이었습니다", reason: "맞춤법" }] } });
   });
-  await press(page.locator(".head").getByRole("button", { name: "존칭·오타 검사" }));
+  await press(page.getByRole("button", { name: "존칭·오타 검사" }));
   const sp = page.getByRole("dialog", { name: "존칭·오타 검사" });
   await expect(sp).toContainText("고칠 곳이 1곳");
   await page.waitForTimeout(400); // 창 열리는 움직임

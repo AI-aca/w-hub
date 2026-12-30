@@ -471,7 +471,7 @@ test("존칭·오타 검사 단추: 모의 AI 응답으로 정정 적용(anaCell
     if (body.includes("\"items\":[]")) return r.fulfill({ json: { ok: true, disabled: false } });
     return r.fulfill({ json: { ok: true, fixes: [{ id: "comment", wrong: "위주의", right: "중심의", reason: "표현" }] } });
   });
-  await page.locator(".head").getByRole("button", { name: "존칭·오타 검사" }).click();
+  await page.getByRole("button", { name: "존칭·오타 검사" }).click();
   const dlg = page.getByRole("dialog", { name: "존칭·오타 검사" });
   await expect(dlg).toContainText("고칠 곳이 1곳");
   await dlg.getByRole("button", { name: "모두 고치기" }).click();
@@ -649,7 +649,7 @@ test("열람 권한: 표는 보기만(올리기·검사·삭제 단추 없음), 
   const main = page.locator(".main");
   await expect(main).toContainText("보기 전용");
   await expect(page.locator(".head").getByLabel("엑셀 파일 고르기")).toHaveCount(0);
-  await expect(page.locator(".head").getByRole("button", { name: "존칭·오타 검사" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "존칭·오타 검사" })).toHaveCount(0);
   await expect(main.getByLabel("1번째 줄 세부 내용")).toBeDisabled();
   await expect(page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "내신 설정" })).toHaveCount(0);
 });

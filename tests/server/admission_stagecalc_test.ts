@@ -1,5 +1,5 @@
 // 생기부 진단 끝에서 끝까지(총괄 msg_31176ba7d5f3 (1)): 손으로 셈한 가상 근거 하나를 반영 학기 4가지(1-2·2-1·2-2·3-1 = 단계 A·B·C·ALL)로
-//   진단 작업(가짜 AI)까지 돌리고, 저장 값 · 결과 요약 · 진단 결과표 3종(학부모용·선생님용·관리자용) · 점수 근거 탭(admSciBasis)이
+//   진단 작업(가짜 AI)까지 돌리고, 저장 값 · 결과 요약 · 진단 결과표 2종(학부모용·선생님용) · 점수 근거 탭(admSciBasis)이
 //   손 계산과 같은지, 영역 합 = 총점인지 본다. 기대 값은 lib 계산을 부르지 않고 숫자로 적는다(계산이 바뀌면 여기서 걸림).
 // 손 계산과 가상 근거는 wadmission/stage_hand.ts(화면 시험 admission_stagecalc.spec.ts 와 같이 씀).
 // 자료는 모두 지어낸 가상 자료. AI 는 가짜 응답(밖으로 나가지 않음). 로컬 Postgres(db_reset 후).
@@ -111,30 +111,30 @@ for (const st of STAGES) {
     eq(sum(Object.values(got) as number[]), d.total, "30항목 합 = 총점");
   }});
 
-  Deno.test({ name: `반영 학기 ${TERM[st]}(단계 ${st}): 결과 요약 · 학부모용 · 선생님용 · 관리자용 · 점수 근거 탭이 모두 나오고 같은 점수`, ...opts, fn: async () => {
+  Deno.test({ name: `반영 학기 ${TERM[st]}(단계 ${st}): 결과 요약 · 학부모용 · 선생님용 · 점수 근거 탭이 모두 나오고 같은 점수`, ...opts, fn: async () => {
     const g = ok200(await W("vw", "admDiagGet", { diagnosis_id: D[st] })).diagnosis;
     eq([g.total, g.stage, g.scores.areaCurrent], [TOTAL[st], st, AREA[st]], "결과 요약");
     const par = ok200(await W("vw", "admReport", { diagnosis_id: D[st], mode: "parent" }));
     const tea = ok200(await W("vw", "admReport", { diagnosis_id: D[st], mode: "teacher" }));
-    const adm = ok200(await W("ad", "admReport", { diagnosis_id: D[st], mode: "admin" }));
-    for (const [k, r] of [["학부모용", par], ["선생님용", tea], ["관리자용", adm]] as [string, J][]) {
+    for (const u of ["vw", "ad", "owner"]) eq((await W(u, "admReport", { diagnosis_id: D[st], mode: "admin" })).status, 410, `없앤 관리자용: ${u}`);
+    for (const [k, r] of [["학부모용", par], ["선생님용", tea]] as [string, J][]) {
       eq([r.diagnosis.stage, r.report.scores.currentTotal, r.report.scores.areaCurrent], [st, TOTAL[st], AREA[st]], `${k} 점수`);
       eq([r.report.scores.bestCaseTotal, r.report.scores.areaRemaining, r.report.scores.bestCaseBand], [BEST[st], AREA_REM[st], BEST_BAND[st]], `${k} 남은 학기 최대`);
     }
-    eq([par.report.items, tea.report.items.length, adm.report.items.length], [null, 30, 30], "학부모용은 30항목 없음 · 선생님용·관리자용 30항목");
-    eq(sum((adm.report.items as J[]).map((i) => i.current)), TOTAL[st], "관리자용 30항목 합 = 총점");
+    eq([par.report.items, tea.report.items.length], [null, 30], "학부모용은 30항목 없음 · 선생님용 30항목");
+    eq((await W("vw", "admSciBasis", { student_id: S.sid, diagnosis_id: D[st] })).status, 403, "점수 근거는 관리 권한만");
     const b = ok200(await W("ad", "admSciBasis", { student_id: S.sid, diagnosis_id: D[st] })).basis;
     const cardSum = (a: number, z: number) => sum((b.cards as J[]).slice(a, z).map((c) => c.score));
     eq([b.stage, b.total, b.recomputed, b.cards.length], [st, TOTAL[st], false, 30], "점수 근거: 저장 점수로 30카드");
     eq([cardSum(0, 12), cardSum(12, 18), cardSum(18, 30)], AREA[st], "점수 근거 카드 영역 합 = 손 계산");
     ok(b.report.includes(`**학업역량 (210점 만점)**: ${AREA[st][0]} 점`) && b.report.includes(`**진로적합성 (75점 만점)**: ${AREA[st][1]} 점`)
       && b.report.includes(`**인성 (115점 만점)**: ${AREA[st][2]} 점`) && b.report.includes(`${TOTAL[st]} 점 / 400점 만점`), `점수 근거 글: ${b.report.slice(0, 300)}`);
-    rows.push(`| ${TERM[st]}(${st}) | ${AREA[st].join(" · ")} = ${TOTAL[st]} | ${g.scores.areaCurrent.join(" · ")} = ${g.total} | ${par.report.scores.currentTotal} | ${tea.report.scores.currentTotal} | ${adm.report.scores.currentTotal} | ${cardSum(0, 12)} · ${cardSum(12, 18)} · ${cardSum(18, 30)} |`);
+    rows.push(`| ${TERM[st]}(${st}) | ${AREA[st].join(" · ")} = ${TOTAL[st]} | ${g.scores.areaCurrent.join(" · ")} = ${g.total} | ${par.report.scores.currentTotal} | ${tea.report.scores.currentTotal} | ${cardSum(0, 12)} · ${cardSum(12, 18)} · ${cardSum(18, 30)} |`);
   }});
 }
 
 Deno.test({ name: "손 계산 · 서버 값 표 출력", ...opts, fn: () => {
-  console.log(["[반영 학기별 점수]", "| 반영 학기 | 손 계산(영역 1·2·3 = 총점) | 결과 요약 | 학부모용 총점 | 선생님용 총점 | 관리자용 총점 | 점수 근거 카드 영역 합 |", "|---|---|---|---|---|---|---|", ...rows].join("\n"));
+  console.log(["[반영 학기별 점수]", "| 반영 학기 | 손 계산(영역 1·2·3 = 총점) | 결과 요약 | 학부모용 총점 | 선생님용 총점 | 점수 근거 카드 영역 합 |", "|---|---|---|---|---|---|", ...rows].join("\n"));
   eq(rows.length, 4);
 }});
 
@@ -163,14 +163,20 @@ Deno.test({ name: "되살린 채점(옛 과학고 원본): 환각 금지 규칙 
   ok(rep.startsWith("공통 지시문") && rep.includes("가상상 둘") && !rep.includes("가상상 뒤") && !rep.includes("itemTerms") && !rep.includes("allGrades") && !rep.includes("가상 생기부 글자"), "총평에는 고른 학기 안의 근거만 · 생기부 글은 보내지 않음");
   const [d] = await sql`select total::float8 as total, missing_terms, extracted_json->'totalAwardsExtracted' as a, scores_json->'items' as items from admission.diagnoses where id = ${id}`;
   eq([(d.items as J[]).find((i) => i.no === 5)!.current, d.a.length, d.missing_terms], [4, 3, true], "수상 둘만 셈 · 뽑은 것은 그대로 저장");
-  for (const mode of ["parent", "teacher", "admin"]) {
-    const r = ok200(await W(mode === "admin" ? "ad" : "vw", "admReport", { diagnosis_id: id, mode })), c = r.report.basis[4];
-    eq([r.diagnosis.no_terms, r.report.basis.length, c.quote, "score" in c, "desc" in c], [["2-1 과학"], 30, ["가상상 하나", "가상상 둘"], mode === "admin", mode === "admin"], mode);
-    ok(c.range === "수상경력 표 전체 (1, 2, 3학년 총 3개 학년)" && r.report.overall.includes("[종합 총평]"), mode);
-    eq(r.report.overall.includes("(+3점)"), mode === "admin", "학부모용 · 선생님용 총평에는 점수 표시 없음");
+  for (const mode of ["parent", "teacher"]) {
+    const r = ok200(await W("vw", "admReport", { diagnosis_id: id, mode }));
+    eq([r.diagnosis.no_terms, "basis" in r.report], [["2-1 과학"], false], mode);
+    ok(!JSON.stringify(r).includes("가상상 하나"), `${mode}: 생기부에서 뽑은 문장은 결과표 응답에 없음`);
+    ok(r.report.overall.includes("[종합 총평]"), mode);
+    ok(!r.report.overall.includes("(+3점)"), "학부모용 · 선생님용 총평에는 점수 표시 없음");
   }
-  const b = ok200(await W("vw", "admSciBasis", { student_id: S.sid, diagnosis_id: id })).basis;
-  ok(b.report.includes("영역별 총평") && b.cards[4].range && !("score" in b.cards[4]) && b.missing.length === 1 && b.missing[0].startsWith("적힌 학기를 알 수 없는 기록"), JSON.stringify(b.missing));
+  const no = await W("vw", "admSciBasis", { student_id: S.sid, diagnosis_id: id });
+  eq([no.status, no.json.basis, JSON.stringify(no.json).includes("가상상")], [403, undefined, false], "관리 권한이 없으면 점수 근거를 주지 않음");
+  const b = ok200(await W("ad", "admSciBasis", { student_id: S.sid, diagnosis_id: id })).basis;
+  // 결과표에서 뺀 산정 근거는 여기서 본다: 30개 항목마다 탐색 범위 · 생기부 문장 · 점수 · 배점 · 채점 기준(관리 권한만)
+  eq([b.cards.length, b.cards.every((c: J) => c.range && c.title), b.cards[4].quote, b.cards[4].range], [30, true, ["가상상 하나", "가상상 둘"], "수상경력 표 전체 (1, 2, 3학년 총 3개 학년)"]);
+  ok(b.cards.every((c: J) => "score" in c && "max" in c && c.desc && c.range), "관리 = 점수 · 배점 · 채점 기준");
+  ok(b.report.includes("영역별 총평") && b.missing.length === 1 && b.missing[0].startsWith("적힌 학기를 알 수 없는 기록"), JSON.stringify(b.missing));
   ok(!seen.find((x) => x.k === "A1")!.text.includes("쓰였습니다") && seen.find((x) => x.k === "A3")!.text.includes("attendanceByYear"), "학기 표시를 청함");
   seen.length = 0; await run("ALL");
   ok(!seen.find((x) => x.k === "A1")!.text.includes("itemTerms"), "3-1까지는 거를 것이 없어 표시를 청하지 않음");

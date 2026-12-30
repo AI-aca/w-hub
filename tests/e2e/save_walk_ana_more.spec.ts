@@ -68,7 +68,7 @@ test("존칭·오타 정정: 서버 오류·끊김이면 창과 고른 것이 �
     if (b?.action !== "anaSpell") return r.fallback();
     return r.fulfill({ json: b.items?.length ? { ok: true, fixes: [{ id: "comment", wrong: "이였습니다", right: "이었습니다", reason: "맞춤법" }] } : { ok: true, disabled: false } });
   });
-  await page.locator(".head").getByRole("button", { name: "존칭·오타 검사" }).click();
+  await page.getByRole("button", { name: "존칭·오타 검사" }).click();
   const d = page.getByRole("dialog", { name: "존칭·오타 검사" });
   await expect(d).toContainText("고칠 곳이 1곳", { timeout: 15_000 });
   for (const [how, name] of [["500", "모두 고치기"], ["cut", "다시 저장"]] as const) {
