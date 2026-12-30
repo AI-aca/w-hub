@@ -148,7 +148,7 @@ for (const w of [1707, 1280]) test(`지원·합격 명단: 다른 학년도에�
   await expect(yr).toHaveValue(String(y)); // 첫 학년도는 전과 같음
   await expect(page.getByRole("cell", { name: "가상B학생1", exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name, exact: true })).toHaveCount(0);
-  await expect(bar).toContainText(`${y}학년도에 없는 학생이 다른 학년도에 있습니다`);
+  await expect(bar).toContainText("다른 해에 지원하는 학생은 따로 있습니다");
   await bar.getByRole("button", { name: new RegExp(`^${y + 1}학년도 · \\d+명 보기$`) }).click();
   await expect(yr).toHaveValue(String(y + 1));
   await expect(page.getByRole("cell", { name, exact: true })).toBeVisible();
