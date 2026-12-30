@@ -19,6 +19,8 @@ export interface EvRow {
   note: number; ntM: number; ntS: number; ntBy: { m: Record<string, number>; s: Record<string, number> };
   agg: { att: number | null; hw: number | null; test: number | null; act: number };
   trend: Trend[]; mockMath: number | null; mockSci: number | null; mockRecent: number | null;
+  /** 성적표에 싣는 회(본 회 + 환산 비율이 잘못돼 환산만 없는 회) */
+  raw?: Record<string, unknown>;
   /** 휴회로 안 본 회(시험 날 휴회 중 — 셈에서 뺌). 없으면 안 옴 */
   pause?: number[];
   /** 최근 3회 중 '일부 과목' 회차 */
@@ -36,7 +38,7 @@ export interface EvStats {
 }
 export interface EvWeek { no: number; label: string; from: string; to: string; mock: boolean; round: number | null }
 /** 실전특강 평가 시험 회차(DB 0038 eval_rounds — 수업과 따로). 커트라인은 이 번호에 붙는다 */
-export interface EvRound { round: number; id: number; name: string; date: string; has: boolean }
+export interface EvRound { round: number; id: number; name: string; date: string; has: boolean; /** 잘못 저장된 환산 비율 글(이 회는 환산 · 석차를 내지 않음 — 비율 오류) */ bad?: string[] }
 /** 모의고사 빼기(그 회를 그 학생 셈에서 뺌) · 까닭 한 줄(옛 기록은 "") · 뺀 때 · 뺀 분(계정 이름) */
 export interface EvSkip { mock_id: number; student_id: string; reason: string; at: string; by_name: string }
 export interface EvSubject { id: number; name: string; category: string; sort: number }

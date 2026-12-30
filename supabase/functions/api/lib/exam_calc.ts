@@ -26,14 +26,14 @@ const mean = (a: number[]): number | null => a.length ? a.reduce((x, y) => x + y
 /** 같은 점수 같은 석차: 1 + 나보다 높은 점수 수 */
 export { rankIn };
 
-/** 한 회차 계산. basis: 석차 기준 인원(null = 점수가 있는 응시자 전체). conv: 모의고사 환산 비율(수학 km · 과학 ks) */
-export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; ks: number }, basis: Set<string> | null): ExamS {
+/** 한 회차 계산. basis: 석차 기준 인원(null = 점수가 있는 응시자 전체). conv: 모의고사 환산 비율(수학 km · 과학 ks), null = 비율이 잘못 저장된 시험 — 원점수 · 합계만 내고 환산 · 석차는 비운다(S.bad) */
+export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; ks: number } | null, basis: Set<string> | null): ExamS {
   const P = [...parts].sort((a, b) => a.sort - b.sort || a.id - b.id);
   const byId = new Map(P.map((p) => [p.id, p]));
   const math = P.filter((p) => p.category === "수학"), sci = P.filter((p) => p.category === "과학");
   const mxAll = math.length ? math.reduce((a, p) => a + p.max, 0) : null, sxAll = sci.length ? sci.reduce((a, p) => a + p.max, 0) : null;
   // 100 × 1.2 · 120 × 2/3 을 120 · 80 으로(소수 끝 자리 흔들림 없이 기록표와 같은 수)
-  const A = R9((mxAll ?? 0) * conv.km), B = R9((sxAll ?? 0) * conv.ks);
+  const A = R9((mxAll ?? 0) * (conv?.km ?? 0)), B = R9((sxAll ?? 0) * (conv?.ks ?? 0));
   const raw = new Map<string, Map<number, EScore>>();
   for (const x of scores) {
     if (!byId.has(x.part_id)) continue;
@@ -65,6 +65,7 @@ export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; 
     if (math.length) { o.ms = math.reduce((a, p) => a + (val(p) ?? 0), 0); o.pm = o.ms / mxAll! * 100; }
     if (sci.length) { o.ss = sci.reduce((a, p) => a + (val(p) ?? 0), 0); o.ps = o.ss / sxAll! * 100; }
     o.tot = (o.ms ?? 0) + (o.ss ?? 0); o.tx = (mxAll ?? 0) + (sxAll ?? 0); o.pt = o.tot / o.tx * 100;
+    if (!conv) continue; // 비율 오류 — 환산 없음(석차 · 평균에도 안 듦)
     if (math.length && sci.length) { o.cm = o.ms! / mxAll! * A; o.cs = o.ss! / sxAll! * B; o.conv = o.ms! / mxAll! * A + o.ss! / sxAll! * B; }
     else if (math.length) { o.cm = o.ms! / mxAll! * 200; o.conv = o.cm; }
     else { o.cs = o.ss! / sxAll! * 200; o.conv = o.cs; }
@@ -79,10 +80,14 @@ export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; 
     max, mx: mxAll, sx: sxAll, by, sub: {}, ms: stat("ms"), ss: stat("ss"), tot: stat("tot"), conv: stat("conv"), cm: stat("cm"), cs: stat("cs"),
     cnt: rk.length, rank: (v: number) => rankIn(rk, v), used: P.map((p) => p.key), of: () => P.map((p) => p.key),
     mixed: { m: false, s: false }, groups: [], pm: stat("pm"), ps: stat("ps"), pt: stat("pt"), wait: [], cls, skip, ranked,
+    ...(conv ? {} : { bad: true }),
   };
   for (const p of P) S.sub[p.key] = stat(p.key);
   return S;
 }
+
+/** 비율이 잘못된 회를 이 학생이 봤는가(점수는 있는데 환산만 없음 — 빼 둔 회 · 안 본 회는 아님) */
+export const badTook = (S: ExamS, sid: string): boolean => !!S.bad && !S.skip.has(sid) && S.by[sid]?.tot != null;
 
 /** 그 회 과목 칸 이름 → 만점 대비 100점(안 본 과목은 0, 아직 넣기 전인 칸은 없음). 환산이 없는 회(수학을 아무도 넣기 전)도 준다. '빼기' 회 · 줄이 없으면 null */
 export function areasOf(S: ExamS, sid: string, nameOf: (key: number) => string): Record<string, number> | null {
