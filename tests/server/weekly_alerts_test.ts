@@ -1,6 +1,7 @@
 // 과목 경보·집중관리 기간 단위 시험(DB 없음). 숫자는 손으로 정한 값. 참고사이트 computeAlerts 와의 대조는 무작위 자료 7묶음으로 따로 함(문서 47).
 import { deepStrictEqual } from "node:assert";
 import { type AExam, type ARec, type AReview, computeAlerts } from "../../supabase/functions/api/lib/weekly_alerts.ts";
+import { type Assign, isNow, mondayOf, namesIn, toNow } from "../../supabase/functions/api/lib/class_teacher.ts";
 import { cause, windowsOf } from "../../supabase/functions/api/lib/weekly_focus.ts";
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
@@ -125,4 +126,24 @@ Deno.test("결석·지각 경보는 수업마다 셈(원장님 결정 12-28): �
   eq(run({ 1: "지각", 6: "출석", 2: "결석" }), [["a_10_2", ["결석·지각 최근 3회 중 2회"]]], "주를 넘어 이어 셈");
   eq(run({ 1: "출석", 6: "결석", 2: "지각", 7: "결석" }), [["a_10_2", ["결석·지각 최근 3회 중 3회"]]], "한 주에 이유는 한 줄(큰 횟수)");
   eq(run({ 1: "결석", 6: "출석", 2: "출석", 7: "결석" }), [], "최근 3회 밖");
+});
+
+Deno.test("학기 도중 선생님이 바뀜: 지금 맡은 분 · 리포트 범위의 이름 · 남은 경보만 새 선생님에게", () => {
+  eq([mondayOf("2026-09-06"), mondayOf("2026-09-07")], ["2026-08-31", "2026-09-07"], "일요일은 앞 월요일의 주");
+  // 마지막 수업 9/12(토): 그 주부터 뒤로 칸이 있으면 지금 선생님. 아직 수업 전(held 없음)이면 모두
+  eq([isNow("2026-09-05", "2026-09-12"), isNow("2026-09-07", "2026-09-12"), isNow("2026-09-26", "2026-09-12"), isNow("2026-09-05", null)], [false, true, true, true]);
+  const L = [["2026-09-05", "앞"], ["2026-09-12", "앞"], ["2026-09-19", "새"], ["2026-09-26", "새"]].map(([on_date, name]) => ({ subject_id: 10, name, on_date }));
+  const at = (a: string, b: string, sub = 10) => namesIn(L, sub, a, b);
+  eq([at("0000-01-01", "2026-09-12"), at("2026-09-19", "2026-09-30"), at("2026-09-12", "2026-09-19")], [["앞"], ["새"], ["앞", "새"]], "범위 안에서 바뀌었으면 두 분");
+  eq([at("2026-09-13", "2026-09-18"), at("2026-10-01", "2026-10-31"), at("2026-08-01", "2026-08-31"), at("2026-09-01", "2026-09-30", 11)], [["앞"], ["새"], ["앞"], []], "범위에 수업이 없으면 그 앞 마지막 수업의 선생님");
+  // 경보: 결석·지각 — 2주차(앞 선생님 칸) · 5주차(새 선생님 칸)
+  const mid = cells.map((c) => ({ ...c, staff_id: c.session_id <= 2 ? "t1" : "t2" }));
+  const run = (follows: { student_id: string; subject_id: number; on_date: string; alert_key: string | null }[], assign: Assign[]) =>
+    toNow(computeAlerts({ ...base, cells: mid, follows, records: [R(1, "a", { hw: "C" }), R(2, "a", { hw: "D" }), R(3, "a", { hw: "A" }), R(4, "a", { hw: "C" }), R(5, "a", { hw: "D" })] }), assign)
+      .map((x) => [x.week, x.st, x.staff_id]);
+  const as = (staff_id: string, now: boolean, class_id = 1): Assign => ({ class_id, subject_id: 10, staff_id, now });
+  eq(run([], [as("t1", false), as("t2", true)]), [[5, "wait", "t2"], [2, "over", "t2"]], "남은 경보는 새 선생님");
+  eq(run([{ student_id: "a", subject_id: 10, on_date: day(13), alert_key: `a_10_2` }], [as("t1", false), as("t2", true)]).find((x) => x[0] === 2), [2, "done", "t1"], "끝난 경보는 그때 선생님");
+  eq(run([], [as("t1", true), as("t2", true)]).map((x) => x[2]), ["t2", "t1"], "두 분이 함께 맡으면 그대로");
+  eq(run([], [as("t1", false)]).map((x) => x[2]), ["t2", "t1"], "넘길 분이 없으면 그대로");
 });
