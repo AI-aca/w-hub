@@ -130,7 +130,7 @@ test("반 옮기기 창(표 · 학생 화면): 맡지 않은 반이면 알림 �
   expect(await classAt(KID)).toBe(S.na);
   // 자기가 옮긴 것이라 지금 다른 선생님 반이어도 바로잡을 수 있다
   await expect(pickOf(page, KID)).toHaveValue(String(S.na), long);
-  await page.getByRole("button", { name: `반 · 휴회: ${KID}` }).click();
+  await page.getByRole("button", { name: `반 옮기기·쉬기: ${KID}` }).click();
   await dlg.getByRole("button", { name: "바로잡기" }).click(long);
   const fix = page.getByRole("dialog", { name: "반 이동 바로잡기" });
   await expect(fix).toContainText("가반 → 나반", long);
@@ -167,7 +167,7 @@ test("다른 선생님 반의 학생을 데려오기는 막고 까닭을 알림 
   await S.call("classMove", { course_id: S.course, student_id: S.kid["가상남의반"], to_class: S.ga, kind: "기타", from_ver: h.ver });
   await page.reload();
   await expect(pickOf(page, "가상남의반")).toHaveValue(String(S.ga), long);
-  await page.getByRole("button", { name: "반 · 휴회: 가상남의반" }).click();
+  await page.getByRole("button", { name: "반 옮기기·쉬기: 가상남의반" }).click();
   await dlg.getByRole("button", { name: "바로잡기" }).click(long);
   const fix = page.getByRole("dialog", { name: "반 이동 바로잡기" });
   await expect(fix).toContainText("나반은 선생님이 맡은 반이 아닙니다.", long);

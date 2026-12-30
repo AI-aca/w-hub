@@ -34,7 +34,7 @@ const HEAD: Record<string, string> = { 학생: "학생(명)", 그만둔: "그만
 async function check(page: Page, cols: string[], usage: J[]): Promise<void> {
   const t = page.getByRole("table", { name: "반 목록" });
   await expect(t.locator("tbody tr")).toHaveCount(3);
-  await expect(t.locator("thead tr").first().locator("th")).toHaveText(["반", "짧은 이름", "딸린 기록", "반 담임", "정원", "같이 석차 낼 반", "고치기", "순서"]);
+  await expect(t.locator("thead tr").first().locator("th")).toHaveText(["반", "짧은 이름", "딸린 기록", "반 담임", "정원", "같이 석차 낼 반", "고치기", "위로", "아래로"]);
   await expect(t.locator("thead tr").nth(1).locator("th")).toHaveText(cols.map((c) => HEAD[c]));
   for (const [i, id] of (S.cls as number[]).entries()) {
     const u = usage.find((x) => x.id === id)!;

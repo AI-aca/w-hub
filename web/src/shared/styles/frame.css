@@ -432,6 +432,9 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
   .hrow:not(:has(>.hacts))>.sp{display:none}
   .hrow:not(:has(>.hacts))>.hsave{margin-left:auto}
   .hrow:not(:has(>.hacts))>.hsave~*{margin-left:0}
+  /* 저장 글이 긴 '쓰는 대로 저장됩니다'일 때: 센터 고르기가 남는 폭만큼만 차지해 제목 · 센터 · 저장 글이 첫 줄에 함께 선다(저장 글이 혼자 다음 줄로 가면 머리가 26px 높아짐) */
+  .hrow:has(>.hsave .savest.idle)>.hctr.pick{flex:1 1 88px;min-width:0;max-width:max-content}
+  .hrow:has(>.hsave .savest.idle)>.hctr.pick select.sel{width:100%;min-width:0}
 }
 /* 두 구역 나란히(shared/ui/duo.ts — 총괄 결정 msg_03985a4c924e 4): 12칸 바탕 금(사이 16px) 위 8+4 · 6+6. 구역은 세로 줄(상자 사이 16px).
    1100 아래는 한 줄로 쌓는다(넓은 쪽 먼저). 두 구역의 아래 끝은 내용대로(data-flow) — 마지막 상자를 옆 구역 높이로 늘리면 짧은 표 아래에 빈 곳이 남았다(총괄 msg_2bb2779a0563 3) */

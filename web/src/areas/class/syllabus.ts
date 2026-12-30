@@ -16,7 +16,7 @@ import { grow } from "../../shared/ui/textbox";
 import { drafts } from "../../shared/ui/drafts";
 import { type App, can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { go, href } from "../../shared/core/route";
+import { go, href, parseRoute } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { areaOn, classes, className, dupName, type At, type Enr, hereAt, loadRoster, S } from "./state";
 import { extraAgain } from "./report_extra";
@@ -150,7 +150,7 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
   L.view = p1 === "sends" ? "sends" : "letter"; // 보기 = 탭(주소에 없으면 안내장)
   if (p2 != null && p2 !== "") L.cls = Number(p2) || 0;
   if (L.cls && !cls.some((c) => c.id === L.cls)) L.cls = 0;
-  const to = () => go(app.ws, "class", String(S.termId), "letter", L.view, String(L.cls));
+  const to = () => go(app.ws, "class", String(S.termId), "letter", parseRoute().parts[2] === "sends" ? "sends" : "letter", String(L.cls)); // 보던 보기는 주소에서(탭을 누른 직후에 반을 골라도 그 탭으로)
   // 받는 분(옛 사이트 '받는 분' — 총괄 항목 175): 고른 반(통합이면 모든 반) 수강 학생. 반을 바꿔 그 반 학생이 아니면 공용으로
   const kids = letterKids();
   if (L.to && !kids.some((r) => r.student_id === L.to)) L.to = "";
