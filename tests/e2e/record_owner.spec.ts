@@ -303,7 +303,7 @@ test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서�
   await expect(br, "아래 진단 표에도 누른 사람의 이름").toContainText("원장 확인(맞음)");
   // 위 올리기 표의 줄도 풀려 있음(단추 없음, 세는 글도 맞음)
   await expect(up).toContainText("원장 확인(맞음)");
-  await expect(up).toContainText("완료");
+  await expect(up).toContainText("끝남");
   await expect(up.getByRole("button", { name: "이 학생 것이 맞음" })).toHaveCount(0);
   await expect(card).toContainText("확인 필요 0");
   // [맞음] 뒤에 등록 학교를 글에 있는 학교로 고치면 '글에 없음'이라고 적지 않는다(틀77). 글에 없는 학교면 그 이름으로 그대로 적는다
