@@ -8,8 +8,8 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, Fail, numIn, numOpt, str } from "../../lib/util.ts";
-import { PAPER_LIMIT, QF, type QField, type Question } from "../../lib/paper_calc.ts";
-import { askMemo, backupInfo, backupOf, keepMemo, paperKey, questionsIn, textIn } from "../../lib/paper_scope.ts";
+import { PAPER_LIMIT, publicContent, QF, type QField, type Question } from "../../lib/paper_calc.ts";
+import { askMemo, backupInfo, backupOf, keepMemo, memoOf, paperKey, questionsIn, textIn } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import { seenNotes } from "../../lib/paper_notes.ts";
 import {
@@ -111,7 +111,7 @@ export default [
   defineAction({
     // 여러 칸 한 번에(엑셀에서 붙여넣기 · 존칭·오타 정정 적용): cells = [{ q_id?, field, value, from }], why = 'paste' | 'spell'(바뀐 내역 이름).
     //   아무것도 넣지 않고 목록을 알리는 경우: 틀린 칸(400 bad_value) · 그사이 다른 분이 바꾼 칸·없어진 줄(409 cell_conflict) · 2,000칸 초과(400 too_many).
-    //   빈 줄이 된 줄은 지운다(칸 하나와 같음). 돌려줌: 시험 전체(paper·questions) · ver · changed(바뀐 칸 수) · removed(지운 줄 번호).
+    //   빈 줄이 된 줄은 지운다(칸 하나와 같음). 붙여넣어 세부 내용의 메모가 없어지면 409 memo_lost(memo_ok = 보고 그대로 하라고 함). 돌려줌: 시험 전체(paper·questions) · ver · changed(바뀐 칸 수) · removed(지운 줄 번호).
     name: "anaCells", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const raw = (Array.isArray(b.cells) ? b.cells : []) as Record<string, unknown>[];
@@ -123,6 +123,7 @@ export default [
       const rows = await qRows(tx, p.id), byId = new Map(rows.map((r) => [r.id, r]));
       const bad: string[] = [], clash: string[] = [], seen = new Set<string>();
       const todo: { c: Cell; where: string; before: string; v: string }[] = [];
+      const lost: string[] = []; // 붙여넣으면 없어질 메모(문항 번호) — 엑셀로 올리기와 같이 저장하기 전에 묻는다
       for (const c of cells) {
         const sk = `${c.q_id ?? 0}:${c.field}`;
         if (seen.has(sk)) continue;
@@ -138,10 +139,15 @@ export default [
         const now = r ? r[c.field as QField] : String(p[c.field as PaperField] ?? "");
         if (v === now) continue;
         if (fromText(c.from) !== now) { clash.push(where); continue; }
+        if (r && why === "paste" && c.field === "content" && memoOf(now) && memoOf(v) !== memoOf(now)) {
+          if (!memoOf(v) && publicContent(v) === publicContent(now)) continue; // 세부 내용은 그대로이고 메모만 빠진 글 → 메모를 남긴다
+          lost.push(r.no ? `${r.no}번` : "번호 없는 줄");
+        }
         todo.push({ c, where, before: now, v });
       }
       if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${list(bad)}`, 400, "bad_value");
       if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${list(clash)}. 다시 불러온 뒤 해 주세요.`, 409, "cell_conflict");
+      askMemo(lost, b.memo_ok);
       const next = new Map(rows.map((r) => [r.id, pickQ(r)]));
       const pset: Record<string, string> = {};
       for (const t of todo) {

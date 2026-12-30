@@ -188,6 +188,40 @@ Deno.test({ name: "통째로 바꾸는 길(엑셀 · 가져오기 · 통째 저�
   }
 }});
 
+Deno.test({ name: "기록 가져오기: 묶음 가운데 한 시험이라도 없어질 메모가 있으면 묶음 전체를 저장하지 않고(기록도 남기지 않음) 묻고, 그대로 하라면 저장", ...opts, fn: async () => {
+  const c = (await call({ action: "me", token: T.o })).json.centers.find((x: J) => x.workspace_id === "weiz");
+  const count = async () => [
+    (await sql`select count(*)::int as n from exam_analysis.papers where school_id = ${S.sc}`)[0].n,
+    (await sql`select count(*)::int as n from core.audit_log where action = '문항 분석 일괄 가져오기'`)[0].n,
+    (await sql`select count(*)::int as n from exam_analysis.paper_log where paper_id = ${S.p} and kind = 'import'`)[0].n,
+  ];
+  const g = (grade: number, questions: J[]) => ({ school: "가상비고중", year: 2026, grade, semester: 1, term: "중간", questions });
+  const imp = (more: J = {}) => W("o", "anaImport", { center_id: c.id, subject: "가상비고과목", groups: [g(3, [{ no: "1", content: "새 시험" }]), g(2, [{ no: "1", content: "바뀐 가" }])], ...more });
+  await put(S.p, [["가\n[메모] 다시 보기", ""]]);
+  const was = await count(), no = await imp();
+  eq([no.status, no.json.code], [409, "memo_lost"], JSON.stringify(no.json));
+  ok(String(no.json.error).includes("가상비고중 2학년 1학기 중간 1번"), no.json.error);
+  eq((await now(S.p)).map((x) => x[0]), ["가\n[메모] 다시 보기"], "묻는 동안 그대로");
+  eq(await count(), was, "앞 시험도 · 기록도 남지 않음");
+  ok200(await imp({ memo_ok: true }));
+  eq((await now(S.p)).map((x) => x[0]), ["바뀐 가"]);
+  eq(await count(), was.map((n) => n + 1));
+  await sql`delete from exam_analysis.papers where school_id = ${S.sc} and grade = 3`; // 이 시험이 만든 것만
+}});
+
+Deno.test({ name: "여러 칸 붙여넣기: 세부 내용을 덮어 없어질 메모는 저장하지 않고 묻고, 세부 내용이 그대로면 메모를 남김", ...opts, fn: async () => {
+  await put(S.p, [["가\n[메모] 다시 보기", ""], ["나\n[메모] 오류", ""], ["다", ""]]);
+  const all = async () => (await now(S.p)).map((x) => x[0]), was = await all();
+  const q = ok200(await W("o", "anaSheet", k())).questions as J[];
+  const paste = (vals: string[], more: J = {}) => W("o", "anaCells", { id: S.p, why: "paste", cells: vals.map((value, i) => ({ q_id: q[i].id, field: "content", value, from: q[i].content })), ...more });
+  const no = await paste(["가", "바뀐 나", "바뀐 다"]);
+  eq([no.status, no.json.code], [409, "memo_lost"], JSON.stringify(no.json));
+  ok(String(no.json.error).startsWith("적어 둔 메모 1줄(2번)이"), no.json.error);
+  eq(await all(), was, "묻는 동안 그대로");
+  ok200(await paste(["가", "바뀐 나", "바뀐 다"], { memo_ok: true }));
+  eq(await all(), ["가\n[메모] 다시 보기", "바뀐 나", "바뀐 다"]);
+}});
+
 Deno.test({ name: "두 번째 0054 앞에 옛 서버에서 적은 비고: 새 서버가 메모로 함께 읽고, 고칠 때 옮겨 적음 · 지운 메모는 되살아나지 않음 · 두 번째 0054 를 돌려도 같음", ...opts, fn: async () => {
   const moves = async () => (await sql`select note from exam_analysis.question_note_moves where paper_id = ${S.p} order by id`).map((m) => m.note);
   const sheet = async () => ok200(await W("o", "anaSheet", k()));

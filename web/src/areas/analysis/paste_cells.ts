@@ -9,6 +9,7 @@ import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { isMade, rowNow, rowsWait } from "./add_line";
 import { applySheetRes, cKey, D, E, ensurePaper, hasContent, makeBlank, nextNo, onPaper, openEditor, type PaperRow, paperHere, pasteHold, pushNew, rowSaving, saveQCell, type SheetQ } from "./editor";
+import { withMemoAsk } from "./memo_ask";
 import { askOff } from "./offlist";
 
 type Sheet = { paper: PaperRow | null; questions: SheetQ[]; ver: number; changed: number };
@@ -54,8 +55,9 @@ export async function pasteCells(app: App, e: ClipboardEvent, r0: number, cols: 
   if (cells.length) {
     E.pend++; app.redraw();
     try {
-      res = await pasteHold(() => rowsWait(() => rowSaving(app, () => api<Sheet>("anaCells", { ws: at.ws, id: at.id, cells, why: "paste" }))),
-        (k, x) => { const c = put.get(k), q = c && x.questions.find((y) => y.id === c.q_id); return q && String(q[c!.field] ?? ""); });
+      res = await withMemoAsk((memo_ok) => pasteHold(() => rowsWait(() => rowSaving(app, () => api<Sheet>("anaCells", { ws: at.ws, id: at.id, cells, why: "paste", memo_ok }))),
+        (k, x) => { const c = put.get(k), q = c && x.questions.find((y) => y.id === c.q_id); return q && String(q[c!.field] ?? ""); }));
+      if (!res) { toast("메모를 남기려고 그만두었습니다. 아무것도 붙여넣지 않았습니다."); return; }
     } catch (err) {
       toast(errMsg(err), "bad");
       if (err instanceof ApiError && err.code === "cell_conflict" && onPaper(at)) await openEditor(app, true);
