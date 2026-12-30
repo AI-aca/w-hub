@@ -74,7 +74,7 @@ Deno.test({ name: "센터 제한 관리: 작업공간 전체 설정·자료 쓰�
     const r = await W(T.wsad, a, {}, "yonsei");
     eq([r.status, r.json.code], [403, "forbidden"], `작업공간 B ${a}: ${JSON.stringify(r.json)}`);
   }
-  eq((await W(T.wsad, "admSmsNoticeSave")).json.error, "문자 안내는 모든 센터가 같이 쓰므로 원장님이나 모든 센터를 맡은 관리 권한만 바꿀 수 있습니다.");
+  eq((await W(T.wsad, "admSmsNoticeSave")).json.error, "문자 안내는 전체 센터가 같이 쓰므로 원장님이나 전체 센터를 맡은 관리 권한만 바꿀 수 있습니다.");
   // 읽기(같은 화면이 부르는 것)는 막지 않는다
   ok200(await W(T.wsad, "admSettings"));
   ok200(await W(T.wsad, "admPromptGet", { key: "common" }));

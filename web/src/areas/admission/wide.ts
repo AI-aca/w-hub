@@ -10,4 +10,4 @@ export const admWide = (app: App): boolean => !accessOf(app, "admission")?.cente
 
 /** 센터 제한 관리에게 보이는 '보기만' 안내 */
 export const wideNote = (what: string): TemplateResult =>
-  html`<div class="note" role="note" style="margin:8px 0">${josa(what, "은")} 모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).</div>`;
+  html`<div class="note" role="note" style="margin:8px 0">${josa(what, "은")} 전체 센터가 같이 씁니다. 바꾸려면 원장님이나 전체 센터를 맡은 관리 권한이 필요합니다(보기만).</div>`;
