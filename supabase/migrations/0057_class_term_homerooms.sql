@@ -1,4 +1,4 @@
--- W-HUB 0058: 실전특강 담임을 학기마다 따로(원장님 12-30 "학기마다 강사가 바뀔 수 있다"). 서버 함수보다 먼저 넣는다.
+-- W-HUB 0057: 실전특강 담임을 학기마다 따로(원장님 12-30 "학기마다 강사가 바뀔 수 있다"). 서버 함수보다 먼저 넣는다.
 --   1) class.term_class_homerooms: 학기 × 반마다 많아야 한 줄 — 그 학기의 반 담임.
 --   2) class.term_student_homerooms: 학기 × 학생마다 많아야 한 줄 — 그 학기의 학생별 담임.
 --   줄이 없는 학기는 지금 과정에 적힌 담임(class.classes · class.enrollments 의 homeroom_staff_id)을 그대로 보인다. 줄은 있고 staff_id 가 비면 '그 학기는 담임 없음'.

@@ -11,7 +11,7 @@ import { type ACell, type AFollow, type ARec, type AReview, computeAlerts, examI
 import { type Session, testWord, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin } from "../../lib/weekly_focus.ts";
 import { focusPick, lowPick } from "../../lib/class_focus.ts";
-import { classHomeCol, ready0058 } from "../../lib/class_term_home.ts";
+import { classHomeCol, ready0057 } from "../../lib/class_term_home.ts";
 import { type Assign, isNow, toNow } from "../../lib/class_teacher.ts";
 import { latestWin, termPeriods } from "../../lib/report_periods.ts";
 import { evalData, evalOf, termPre, type TermPre } from "./dashboard.ts";
@@ -65,10 +65,10 @@ export async function meStaff(tx: Tx, ws: string, email: string) {
 export const mineOf = (assign: readonly { staff_id?: unknown }[], me: string | null): string | null =>
   me && assign.some((x) => x.staff_id === me) ? me : null;
 
-/** 이 과정의 보이는 반과 그 학기 반 담임(0058, 없으면 과정의 반 담임) */
+/** 이 과정의 보이는 반과 그 학기 반 담임(0057, 없으면 과정의 반 담임) */
 async function termClasses(tx: Tx, t: { id: number; course_id: number }) {
-  const h58 = await ready0058(tx);
-  return await tx`select k.id::int as id, k.name, ${classHomeCol(tx, h58, t.id)} as homeroom_staff_id from class.classes k where k.course_id = ${t.course_id} and k.active order by k.sort, k.id`;
+  const h57 = await ready0057(tx);
+  return await tx`select k.id::int as id, k.name, ${classHomeCol(tx, h57, t.id)} as homeroom_staff_id from class.classes k where k.course_id = ${t.course_id} and k.active order by k.sort, k.id`;
 }
 
 /** 집중관리 계산(focusData 화면과 첫 화면이 같이 쓴다): 차수 구간·반마다 최종 하위 5명·맡은 반·과목마다 과목 하위 3명·그 구간 조치 기록.

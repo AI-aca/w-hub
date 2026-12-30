@@ -226,7 +226,7 @@ test("인쇄물 점검: 11월 진단 학생 리포트 반 전체 인쇄(A4 미�
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
 });
 
-// 담임을 학기마다(0058): 새 학기에서 고친 담임은 그 학기에만 — 앞 학기를 열면 앞 학기 담임 그대로
+// 담임을 학기마다(0057): 새 학기에서 고친 담임은 그 학기에만 — 앞 학기를 열면 앞 학기 담임 그대로
 test("담임은 학기마다: 새 학기에서 반 담임 · 학생 담임을 바꿔도 앞 학기는 그대로", async ({ page, request }) => {
   const kid = async (term: number) => (await call(request, "rosterList", { course_id: S.course, term_id: term })).rows.find((r: J) => r.name === "가상가1").homeroom_staff_id;
   const old = await kid(S.term);

@@ -1,5 +1,5 @@
 // 실전특강 › 학생·반편성 › 담임 탭(항목 175 — 지금 사이트의 '교사별 담당 학생'): 선생님마다 담임 학생 · 모의고사 두 시험 합계 · 돌려 맡기.
-//   학생 담임 = 고른 학기의 담임(0058 class.term_student_homerooms), 없으면 과정에 적힌 담임(0044 class.enrollments.homeroom_staff_id) — lib/class_term_home.ts. 한 명씩 바꾸기는 반편성 줄의 담임 칸(rosterSave 칸 길 — roster.ts).
+//   학생 담임 = 고른 학기의 담임(0057 class.term_student_homerooms), 없으면 과정에 적힌 담임(0044 class.enrollments.homeroom_staff_id) — lib/class_term_home.ts. 한 명씩 바꾸기는 반편성 줄의 담임 칸(rosterSave 칸 길 — roster.ts).
 //   모의고사 점수는 모의고사 메뉴의 시험을 읽기만 한다(lib/mock_data · mock_calc pairCalc = 종합성적 '시험 둘 합계'와 같은 계산).
 //   '수업 권한만으로는 모의고사 점수가 보이지 않는다'(설계 규칙): 점수는 모의고사(scores_mock) 보기 권한도 있는 분에게만, 그 분의 센터 범위 응시 줄만 보낸다.
 //   돌려 맡기(homeroomRotate)는 수업 편집 + 모의고사 전체 센터 보기 + 담당 강사 범위가 없는 분(원장·관리·과정 전체 편집)만 — 일부 점수로 차례를 정하지 않게.
@@ -15,7 +15,7 @@ import { calc, pairCalc } from "../../lib/mock_calc.ts";
 import { examOf, loadSheet, toCalc } from "../../lib/mock_data.ts";
 import { NOT_READY_0044, ready0044, rotate, type RotScore } from "../../lib/class_homeroom.ts";
 import { pickedTerm, rosterLog, teacherScope } from "../../lib/class_change.ts";
-import { homeCol, homeTermOf, putKidHome, ready0058 } from "../../lib/class_term_home.ts";
+import { homeCol, homeTermOf, putKidHome, ready0057 } from "../../lib/class_term_home.ts";
 import { enrollLog } from "../../lib/class_log.ts";
 
 const exId = (v: unknown) => (v == null || v === "" ? null : v);
@@ -55,9 +55,9 @@ async function pairOf(tx: Tx, ws: string, ma: AreaAccess, xa: unknown, xb: unkno
 }
 
 async function students(tx: Tx, cid: number, term?: number) {
-  const h58 = await ready0058(tx);
+  const h57 = await ready0057(tx);
   return await tx`select e.student_id::text as student_id, s.name, s.name_no, s.center_id::int as center_id, e.class_id::int as class_id,
-                         ${homeCol(tx, h58, term)} as homeroom_staff_id
+                         ${homeCol(tx, h57, term)} as homeroom_staff_id
                   from class.enrollments e join people.students s on s.id = e.student_id
                   where e.course_id = ${cid} and e.status = 'active' order by s.name, s.name_no`;
 }

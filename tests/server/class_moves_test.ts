@@ -430,7 +430,7 @@ Deno.test({ name: "바뀐 내역: 담임을 바꿈 · 비움 · 돌려 맡기 �
   await set(H.t다);
 }});
 
-Deno.test({ name: "담임을 학기마다(0058): 고른 학기에만 적음 · 적지 않은 학기는 앞 학기를 이어받음 · 되돌리기 · 돌려 맡기 · 반 담임 · 집중관리 · 학기 지우기 막음", ...opts, fn: async () => {
+Deno.test({ name: "담임을 학기마다(0057): 고른 학기에만 적음 · 적지 않은 학기는 앞 학기를 이어받음 · 되돌리기 · 돌려 맡기 · 반 담임 · 집중관리 · 학기 지우기 막음", ...opts, fn: async () => {
   const term = async (name: string, a: string, b: string) => {
     ok200(await W("owner", "classSetup", { kind: "term", course_id: H.course, name, starts_on: a, ends_on: b }));
     return ok200(await W("owner", "classMeta")).terms.find((t: J) => t.name === name).id as number;
@@ -489,9 +489,9 @@ Deno.test({ name: "담임을 학기마다(0058): 고른 학기에만 적음 · �
   eq([del.status, /이 학기 담임 2/.test(String(del.json.error))], [400, true], String(del.json.error));
   // migration 을 다시 돌려도 그대로, 넣기 앞 · 뒤에 보는 SQL 은 쓰지 않고 돈다
   const before = JSON.stringify(await homes()), read = (f: string) => Deno.readTextFileSync(new URL(`../../${f}`, import.meta.url));
-  await sql.unsafe(read("supabase/migrations/0058_class_term_homerooms.sql"));
+  await sql.unsafe(read("supabase/migrations/0057_class_term_homerooms.sql"));
   const sel = (rs: unknown) => (rs as J[][]).find((x) => x.length)!;
-  const pre = sel(await sql.unsafe(read("tools/live-check/0058_before.sql"))), post = sel(await sql.unsafe(read("tools/live-check/0058_after.sql")));
+  const pre = sel(await sql.unsafe(read("tools/live-check/0057_before.sql"))), post = sel(await sql.unsafe(read("tools/live-check/0057_after.sql")));
   eq(post.slice(0, 2).map((x) => [x["줄 수"], x["담임이 있는 줄"], x["담임 지문"]]), pre.map((x) => [x["줄 수"], x["담임이 있는 줄"], x["담임 지문"]]), "넣기 앞과 뒤의 같은 줄");
   eq(post.slice(2).map((x) => [x["접근 막음"], Number(x["줄 수"]) > 0]), [[true, true], [true, true]]);
   eq(JSON.stringify(await homes()), before);
@@ -544,7 +544,7 @@ Deno.test({ name: "같이 쓰기: 담임 돌려 맡기 적용 둘이 같은 순�
       eq(Object.values(await hrOf()).filter((h) => h == null).length, 0);
     },
   });
-  // 학기를 고른 채(0058) 둘이 같은 순간: 학기 줄은 잠근 뒤에 읽어야 뒤 사람이 앞 사람 것을 본다
+  // 학기를 고른 채(0057) 둘이 같은 순간: 학기 줄은 잠근 뒤에 읽어야 뒤 사람이 앞 사람 것을 본다
   const kids = async () => (await sql`select student_id::text as s, staff_id::text as h from class.term_student_homerooms where term_id = ${H.term}`).map((r) => [r.s, r.h]);
   await sql`update class.enrollments set homeroom_staff_id = null where course_id = ${H.course}`;
   await race(["homeroomRotate"], {

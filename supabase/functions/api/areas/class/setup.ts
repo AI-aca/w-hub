@@ -1,5 +1,5 @@
 // 수업: 과정·학기·과목·반(설정). 읽기는 열람 이상, 고치기는 관리 이상. 강사 명부는 관리 메뉴(staffSave, 원장)에서.
-import { classHome, homeChange, homeTermOf, putClassHome, ready0058 } from "../../lib/class_term_home.ts";
+import { classHome, homeChange, homeTermOf, putClassHome, ready0057 } from "../../lib/class_term_home.ts";
 import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
 import { classOther, subjectUsage, termAreas, termUsage } from "../../lib/class_usage.ts";
 import type { Tx } from "../../lib/db.ts";
@@ -42,8 +42,8 @@ async function meta(tx: Tx, ws: string) {
   const extra = (await capReady(tx)) ? tx`cap::int as cap, rank_grp` : tx`null::int as cap, ''::text as rank_grp`;
   const classes = await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id, ${extra}
                            from class.classes where course_id = any(${ids}) order by sort, id`;
-  // 학기마다 정한 반 담임(0058). 줄이 없는 학기는 화면이 앞 학기 것을 이어받는다 — state.ts classes()
-  const homerooms = (await ready0058(tx)) ? await tx`select h.term_id::int as term_id, h.class_id::int as class_id, h.staff_id::text as staff_id from class.term_class_homerooms h
+  // 학기마다 정한 반 담임(0057). 줄이 없는 학기는 화면이 앞 학기 것을 이어받는다 — state.ts classes()
+  const homerooms = (await ready0057(tx)) ? await tx`select h.term_id::int as term_id, h.class_id::int as class_id, h.staff_id::text as staff_id from class.term_class_homerooms h
                            join class.terms t on t.id = h.term_id where t.course_id = any(${ids}) order by h.term_id, h.class_id` : [];
   const staff = await tx`select id, name, ${staffTitleCol(tx, await ready0044(tx))}, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
   return { ok: true, courses, terms, subjects, classes, homerooms, staff };
@@ -169,7 +169,7 @@ export default [
             } else {
               cls = made = (await tx`insert into class.classes (course_id, name, short, sort) values (${cid}, ${name}, ${short ?? ""}, ${sort}) returning id::int as id`)[0].id as number;
             }
-            // 반 담임: 학기를 보내면 그 학기에만(0058), 보내지 않으면(옛 화면 · 학기가 없는 과정) 과정의 반 담임
+            // 반 담임: 학기를 보내면 그 학기에만(0057), 보내지 않으면(옛 화면 · 학기가 없는 과정) 과정의 반 담임
             const ht = hr !== undefined ? await homeTermOf(tx, await pickedTerm(tx, cid, body.term_id)) : null;
             if (hr !== undefined && ht != null) {
               await tx`select 1 from class.classes where id = ${cls} for update`;

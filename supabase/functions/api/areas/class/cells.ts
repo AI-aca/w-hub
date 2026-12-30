@@ -121,7 +121,7 @@ export default [
       if (!own) fail("없는 항목입니다.", 404, "not_found");
       const cid = await courseOf(tx, ws, own.course_id);
       const row = (await rowOf(tx, kind, id))!;
-      // 반 담임은 고른 학기 것을 읽고 그 학기에만 쓴다(0058). 학기를 보내지 않으면 과정의 반 담임
+      // 반 담임은 고른 학기 것을 읽고 그 학기에만 쓴다(0057). 학기를 보내지 않으면 과정의 반 담임
       const ht = kind === "class" ? await homeTermOf(tx, await pickedTerm(tx, cid, body.term_id)) : null;
       if (ht != null) row.homeroom_staff_id = await classHome(tx, ht, id);
       const cur = row[field] ?? null;
