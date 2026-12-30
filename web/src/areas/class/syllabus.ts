@@ -10,6 +10,7 @@ import { api } from "../../shared/core/api";
 import { kstDay } from "../../shared/core/kst";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { type PaperMeta, paperSheet, printPapers } from "../../shared/ui/paper";
+import { openPaperOne } from "../../shared/ui/paper_one";
 import { failHere } from "../../shared/ui/net";
 import { viewOnlyLine } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
@@ -165,7 +166,7 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
     title: "진도·계획", save: saveView(app, "plan", L.view === "sends" && can(app, "class", "editor")),
     // 인쇄 · PDF(옛 'PDF 저장' · '3개 반 공용 PDF' · 학생별 PDF): 브라우저 인쇄 창 — 대상에서 'PDF로 저장'
     primary: L.view === "letter" && Y.data && S.term ? html`<button class="btn pri" @click=${() => void printLetters(app, [kids.find((r) => r.student_id === L.to) ?? null])}>인쇄·PDF</button>` : undefined,
-    actions: L.view === "letter" && Y.data && S.term && kids.length ? html`<button class="btn" @click=${() => void printLetters(app, kids)}>${L.cls ? "반 전체" : "모든 학생"} 인쇄 (${kids.length}명)</button>` : undefined });
+    actions: L.view === "letter" && Y.data && S.term ? html`<button class="btn" @click=${() => viewLetter(app, kids.find((r) => r.student_id === L.to) ?? null)}>종이로 보기</button>${kids.length ? html`<button class="btn" @click=${() => void printLetters(app, kids)}>${L.cls ? "반 전체" : "모든 학생"} 인쇄 (${kids.length}명)</button>` : nothing}` : undefined });
   const wait = ready(app, hd);
   if (wait) return wait;
   return html`${hd}<div class="content">${L.view === "letter" ? letterPaper(app) : sendsTable(app, { kind: "letter", k: 0, cls: L.cls, sends: Y.data!.sends })}</div>`;
@@ -183,14 +184,25 @@ function letterSubs(): Sub[] {
 /** 아직 넣지 않은 칸 이름(종이에서는 빠짐) */
 const letterMissing = (): string[] => [...(Object.keys(PART_KO) as Part[]).filter((p) => !Y.data!.texts[p].body.trim()).map((p) => PART_KO[p]),
   ...letterSubs().filter((s) => !s.summary).map((s) => `${s.name} 학부모 안내장에 나갈 한 줄`)];
+/** 빈 칸이 있으면 인쇄 앞에 묻는다(false = 그만둠) */
+async function askMissing(): Promise<boolean> {
+  const miss = letterMissing();
+  return !miss.length || await ask("빈 칸이 있는 안내장", `아직 넣지 않은 칸이 있습니다: ${miss.join(", ")}. 그대로 인쇄하면 이 칸은 종이에 나오지 않습니다.`, "그대로 인쇄");
+}
+const letterCourse = (): string => S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? "";
+const letterClass = (): string => L.cls ? className(L.cls) : "모든 반";
+/** 안내장 종이 한 장(받는 분 하나, null = 공용) — 보기 창과 인쇄가 같은 종이 */
+function letterSheet(app: App, r: Enr | null): TemplateResult {
+  const m: PaperMeta = { ws: app.ws, org: wsName(app), title: `${letterCourse()} 안내`, info: r ? `${r.name} 학생 학부모님께 · ${r.class_id ? className(r.class_id) : ""}` : `${letterClass()} 공용`, center: r?.center_id ?? undefined };
+  return paperSheet(m, letterBody(app, r, true), { page: 1, pages: 1, cls: "flow lt-page" });
+}
+/** [종이로 보기]: 인쇄될 종이 그대로(비어 있는 칸은 종이처럼 빠짐). 창 안의 인쇄도 빈 칸을 먼저 묻는다 */
+const viewLetter = (app: App, r: Enr | null): void => openPaperOne({ title: "학부모 안내장", label: r ? `${r.name} · ${letterClass()}` : letterClass(), pages: () => letterSheet(app, r), before: askMissing });
 /** 안내장 종이로 인쇄(받는 분마다 한 장씩 — null = 공용). 빈 칸이 있으면 먼저 알린다. 파일 이름 = 과정 · 반 · 안내장 */
 async function printLetters(app: App, who: (Enr | null)[]): Promise<void> {
-  const miss = letterMissing();
-  if (miss.length && !await ask("빈 칸이 있는 안내장", `아직 넣지 않은 칸이 있습니다: ${miss.join(", ")}. 그대로 인쇄하면 이 칸은 종이에 나오지 않습니다.`, "그대로 인쇄")) return;
-  const course = S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? "";
-  const meta = (r: Enr | null): PaperMeta => ({ ws: app.ws, org: wsName(app), title: `${course} 안내`, info: r ? `${r.name} 학생 학부모님께 · ${r.class_id ? className(r.class_id) : ""}` : `${L.cls ? className(L.cls) : "모든 반"} 공용`, center: r?.center_id ?? undefined });
+  if (!await askMissing()) return;
   if (who.length > 1) toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르면 학생마다 한 쪽씩 이어서 저장됩니다.");
-  void printPapers(() => html`${who.map((r) => paperSheet(meta(r), letterBody(app, r, true), { page: 1, pages: 1, cls: "flow lt-page" }))}`, undefined, `${course} ${L.cls ? className(L.cls) : "통합"} 안내장`);
+  void printPapers(() => html`${who.map((r) => letterSheet(app, r))}`, undefined, `${letterCourse()} ${L.cls ? className(L.cls) : "통합"} 안내장`);
 }
 
 function letterPaper(app: App): TemplateResult {

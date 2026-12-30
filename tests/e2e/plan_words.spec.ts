@@ -75,6 +75,21 @@ test("학부모 안내장: 발송 기록은 탭 · 모든 반 · 이름 없이 �
   const all = page.getByRole("button", { name: /^모든 학생 인쇄 \(\d+명\)$/ }), one = page.getByRole("button", { name: "인쇄·PDF", exact: true });
   await expect(one).toHaveClass(/pri/);
   expect((await one.boundingBox())!.x, "[모든 학생 인쇄]가 그 왼쪽").toBeGreaterThan((await all.boundingBox())!.x);
+  // [종이로 보기]: 인쇄될 종이 그대로. 창 안의 인쇄도 빈 칸을 먼저 묻고, 그만두면 인쇄하지 않음
+  await page.evaluate(() => { (window as never as { __p: number }).__p = 0; window.print = () => { (window as never as { __p: number }).__p++; }; });
+  await page.getByRole("button", { name: "종이로 보기", exact: true }).click();
+  const v = page.locator("dialog.pv");
+  await expect(v.locator(".paper.lt-page")).toHaveCount(1);
+  await expect(v.locator(".paper.lt-page")).toContainText("시간표");
+  await expect(v.locator(".paper.lt-page")).not.toContainText("아직 넣지 않음");
+  await shot(page, "5b_안내장_종이로보기");
+  await v.getByRole("button", { name: "인쇄", exact: true }).click();
+  const q = page.getByRole("dialog", { name: "빈 칸이 있는 안내장" });
+  await q.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(q).toHaveCount(0);
+  expect(await page.evaluate(() => (window as never as { __p: number }).__p)).toBe(0);
+  await v.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(v).toHaveCount(0);
   await page.getByRole("tab", { name: "안내장 보낸 날 적기" }).click();
   await expect(page).toHaveURL(/letter\/sends\/0$/);
   await expect(page.getByRole("tab", { name: "안내장 보낸 날 적기" })).toHaveAttribute("aria-selected", "true");
