@@ -413,7 +413,7 @@ test("[시험 목록]의 시행일 칸: 적힌 날은 날짜로, 비면 '정하�
   try {
     await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/manage`);
     const box = page.locator(".tbox", { has: page.getByRole("columnheader", { name: "시행일", exact: true }) }), row = (t: string) => box.locator("tbody tr", { hasText: t });
-    const at = (await box.locator("thead th").allTextContents()).indexOf("시행일");
+    const at = await box.getByRole("columnheader", { name: "시행일", exact: true }).evaluate((h) => (h as HTMLTableCellElement).cellIndex); // 표가 그려지기를 기다린 뒤 칸 자리를 봄
     await expect(row("가상 1차 모의고사").locator("td").nth(at)).toHaveText("2026-11-07");
     await expect(row("가상 2차 모의고사").locator("td").nth(at)).toHaveText("정하지 않음");
     for (const [w, h] of [[1707, 897], [1280, 800]] as const) {
