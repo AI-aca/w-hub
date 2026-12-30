@@ -22,7 +22,11 @@ function moves(now?: string): { ws: boolean; center: boolean; paper: boolean } {
   const [c, y, s, sc, g, e] = at;
   return { ws: false, center: !!c && Number(c) !== A.center, paper: at.every(Boolean) && [A.ws, c, y, s, sc, g, ...e.split("-")].join("|") !== E.key }; // 덜 고른 동안에는 앞 시험을 그대로 둔다
 }
-const left = (now?: string): string[] => { const m = moves(now); return [...(m.center ? settingsLeft(m.ws) : []), ...(m.paper ? [...paperLeft(m.ws), ...draftLeft(now === undefined)] : []), ...(now === undefined ? notesLeft() : [])]; };
+/** 머리의 [저장 안 됨]으로 다시 보내는 글 · 그 자리의 [다시 저장]으로 다시 보내는 글(AI 검수 초안 · 단원 설명) */
+const byHead = (now?: string): string[] => { const m = moves(now); return [...(m.center ? settingsLeft(m.ws) : []), ...(m.paper ? paperLeft(m.ws) : [])]; };
+const inPlace = (now?: string): string[] => [...(moves(now).paper ? draftLeft(now === undefined) : []), ...(now === undefined ? notesLeft() : [])];
+const left = (now?: string): string[] => [...byHead(now), ...inPlace(now)];
+const again = (now?: string): string => !inPlace(now).length ? "[저장 안 됨]을" : byHead(now).length ? "[저장 안 됨]과 [다시 저장]을" : "[다시 저장]을";
 /** [그래도 옮기기] 뒤에는 보내는 중인 초안을 더 기다리지 않는다 */
 let dropped: Promise<boolean> | null = null, wait: Promise<boolean> | null = null;
 const going = (): Promise<boolean> | null => {
@@ -35,5 +39,5 @@ guardLeave({
   leaves: (_old, now) => left(now).length > 0, // 보내는 중인 것은 옮겨도 마저 가므로 창을 닫거나 로그아웃할 때만 기다린다
   saving: going,
   discard: (now) => { const m = moves(now); if (now === undefined) { dropNotes(); dropped = wait; } if (m.center) dropSettings(m.ws); if (m.paper) { dropLeft(m.ws); dropDraft(); } },
-  msg: (now) => leftMsg(left(now)),
+  msg: (now) => leftMsg(left(now), again(now)),
 });

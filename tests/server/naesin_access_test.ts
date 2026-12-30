@@ -1,4 +1,4 @@
-// 내신·기출 분석 서버 동작 전부(62개 — 시험지로 AI 분석 15개 포함) × 계정 표 — 화면을 거치지 않고 직접 부른다(품질 기준 C1·C2).
+// 내신·기출 분석 서버 동작 전부(62개 — 시험지 사진·PDF 올려 분석 15개 포함) × 계정 표 — 화면을 거치지 않고 직접 부른다(품질 기준 C1·C2).
 //   (가) 승인 대기: 승인된 뒤 받은 세션을 쥔 채 계정만 대기로 바뀐 사람 → 모든 동작 401
 //   (나) 권한 없는 선생님: 같은 작업공간에 학생 명부 열람만 있음 → 403 / (나-2) 열람만 있는 선생님은 입력·관리 동작이 403
 //   (다) 다른 센터 선생님: 두 영역 관리 + 학생 명부 입력 권한이지만 센터 범위가 다른 센터 → 이 센터 자료는 읽기·쓰기 모두 403/404
@@ -30,7 +30,7 @@ const HP_SECRET = "access-test-homepage-secret-0123456789abcdef";
 const homepage = serveHomepage(testPort("WHUB_TEST_HOMEPAGE_PORT", 8093), HP_SECRET);
 Deno.env.set("WHUB_HOMEPAGE_INGEST_URL", homepage.url);
 Deno.env.set("WHUB_HOMEPAGE_INGEST_SECRET", HP_SECRET);
-// 시험지로 AI 분석(항목 150): 가짜 저장소(올릴·보기 주소) + 가짜 AI(밖으로 나가지 않음 — 모든 AI 호출에 빈 결과 {"fixes":[]}.
+// 시험지 사진·PDF 올려 분석(항목 150): 가짜 저장소(올릴·보기 주소) + 가짜 AI(밖으로 나가지 않음 — 모든 AI 호출에 빈 결과 {"fixes":[]}.
 //   준비에서 AI 키를 넣으므로 존칭·오타 검사(anaSpell)도 이 빈 결과로 200. 시험지 분석 작업은 뒤에서 돌다 모양이 달라 실패로 끝나도 이 시험과 무관)
 const store = serveStorage(testPort("WHUB_TEST_STORE_PORT", 8095));
 Deno.env.set("SUPABASE_URL", store.url);
@@ -93,7 +93,7 @@ const SPECS: Spec[] = [
   { name: "anaStats", need: "viewer", scope: "center", body: () => ({ center_id: C.A, school_year: Y, subject: "수학", level: "중" }) },
   { name: "anaCodes", need: "viewer", scope: "ws", body: () => ({}) },
   { name: "anaEnsure", need: "editor", scope: "center", body: () => key({ semester: 2, period: "기말" }) },
-  { name: "anaCell", need: "editor", scope: "center", body: async () => ({ id: S.paper, q_id: S.q, field: "note", value: "통제노트", from: (await qNow(S.q)).note }) },
+  { name: "anaCell", need: "editor", scope: "center", body: async () => ({ id: S.paper, q_id: S.q, field: "content", value: "통제 세부 내용", from: (await qNow(S.q)).content }) },
   { name: "anaCells", need: "editor", scope: "center", body: async () => ({ id: S.paper, cells: [{ q_id: S.q, field: "qtype", value: "통제유형", from: (await qNow(S.q)).qtype }] }) },
   { name: "anaRowAdd", need: "editor", scope: "center", body: () => ({ id: S.paper, values: { no: "2", form: "객관식" } }) },
   { name: "anaRowMove", need: "editor", scope: "center", body: async () => ({ id: S.paper, q_id: S.q, dir: "down", over: (await sheetNow()).questions[1]?.id ?? S.q }) },
@@ -114,7 +114,7 @@ const SPECS: Spec[] = [
   { name: "anaCodesSave", need: "admin", scope: "ws", body: () => ({ kind: "form", subject: "수학", level: "중", names: ["통제코드"] }), ctl: "owner" }, // 선택 목록은 작업공간 공통이라 센터 한정 관리자는 못 고침(검수 L-3) → 대조는 원장
   { name: "anaImport", need: "admin", scope: "center", body: () => ({ center_id: C.A, subject: "수학", groups: [{ school: "접근소라중", year: Y, grade: 2, semester: 2, term: "중간", questions: [{ no: "1", form: "객관식" }] }] }) },
   { name: "anaDelete", need: "admin", scope: "center", body: async () => ({ ...key(), base: (await sheetNow()).paper.ver }) },
-  // 시험지로 AI 분석(항목 150): 상태마다 미리 만든 가상 분석(준비의 aiRun)으로 부른다
+  // 시험지 사진·PDF 올려 분석(항목 150): 상태마다 미리 만든 가상 분석(준비의 aiRun)으로 부른다
   { name: "anaAiReady", need: "viewer", scope: "none", body: () => ({}) },
   { name: "anaAiCheck", need: "editor", scope: "center", body: () => key({ grade: 3, semester: 2, period: "기말" }) },
   { name: "anaAiFigures", need: "viewer", scope: "center", body: () => key() },
@@ -175,7 +175,7 @@ async function snapshot(): Promise<string> {
   return out.join("\n");
 }
 
-/** 시험지로 AI 분석 대조용 가상 분석(상태마다 하나, 열쇠는 서로 다르게): 검수(초안·원문·쪽 그림)·확정·회전·미스매칭(학년도)·취소·다시(방향)·올림 확인 */
+/** 시험지 사진·PDF 올려 분석 대조용 가상 분석(상태마다 하나, 열쇠는 서로 다르게): 검수(초안·원문·쪽 그림)·확정·회전·미스매칭(학년도)·취소·다시(방향)·올림 확인 */
 async function aiRuns() {
   await sql`insert into core.settings (key, value) values ('gemini_key', '"access-test-key"'::jsonb), ('gemini_model', '"access-test-model"'::jsonb)
     on conflict (key) do update set value = excluded.value`;
@@ -241,7 +241,7 @@ Deno.test({ name: "준비: 두 영역 켜기·계정 7종·이 센터의 가상 
   ok200(await W("owner", "anaSave", { ...key(), base: 0, comment: "접근표총평", questions: [{ no: "1", form: "객관식", content: "접근표문항" }] }));
   const sh = await sheetNow();
   S.paper = sh.paper.id; S.q = sh.questions[0].id;
-  ok200(await W("owner", "anaCell", { id: S.paper, q_id: S.q, field: "note", value: "접근표노트", from: "" }));
+  ok200(await W("owner", "anaCell", { id: S.paper, q_id: S.q, field: "content", value: "접근표문항\n[메모] 접근표노트", from: "접근표문항" }));
   ok200(await W("owner", "anaCodesSave", { kind: "form", subject: "수학", level: "중", names: ["접근표코드"] }));
   for (const w of ["weiz", "yonsei"]) await sql`insert into exam_analysis.codes (workspace_id, kind, subject, level, name, sort) values (${w}, 'unit', '수학', '중', '[중2] 통제 단원', 99)`;
   Deno.env.set("WHUB_HOMEPAGE_CENTER_MAP", JSON.stringify({ [String(C.A)]: "songdo" }));

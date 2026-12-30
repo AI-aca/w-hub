@@ -135,7 +135,7 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q analysis_test.ts paper_server_compare_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && "${DENO[@]}" test -A -q naesin_screen_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q naesin_screen_test.ts question_note_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q naesin_access_test.ts)
 bash tests/local/db_reset.sh

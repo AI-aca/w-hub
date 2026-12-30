@@ -10,7 +10,7 @@ import { html, nothing, render, type TemplateResult } from "lit-html";
 import { logo } from "../core/brand";
 import { onlyHere, parseRoute, replaceHash } from "../core/route";
 import { type ErrRow, errRow } from "./dlgerr";
-import { leaveOk } from "./leave_wait";
+import { leaveOk, wordsFor } from "./leave_wait";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
@@ -139,7 +139,7 @@ const closing = (old: string, now: string) => OPEN.filter((x) => (x.sheet ? old 
 export interface LeaveGuard { dirty: () => boolean; leaves: (old: string, now: string) => boolean; discard: (now?: string) => void; msg: string | ((now?: string) => string); saving?: () => Promise<boolean> | null }
 const GUARDS: LeaveGuard[] = [];
 const held = (g: LeaveGuard): boolean => g.dirty() || !!g.saving?.();
-const guardMsg = (gs: LeaveGuard[], now?: string): string | undefined => gs.map((g) => (typeof g.msg === "string" ? g.msg : g.msg(now))).join(" ") || undefined;
+const guardMsg = (gs: LeaveGuard[], now?: string): string | undefined => gs.map((g) => wordsFor(now, typeof g.msg === "string" ? g.msg : g.msg(now))).join(" ") || undefined;
 /** 화면이 '떠날 때 묻기'를 한 곳(여기)에 맡긴다(#163 확인 검수 N4 — 화면마다 같은 hashchange 를 베끼지 않게) */
 export function guardLeave(g: LeaveGuard): void { GUARDS.push(g); }
 const DLG_MSG = "창에서 고친 내용이 저장되지 않았습니다. 옮기면 고친 내용이 없어집니다.";
@@ -147,7 +147,7 @@ const DLG_MSG = "창에서 고친 내용이 저장되지 않았습니다. 옮기
 export const leaveDirty = (): boolean => dialogDirty() || GUARDS.some(held) || !!leaveAsk(OPEN);
 /** 열린 창 가운데 스스로 물을 글이 있는 첫 창의 글 */
 const leaveAsk = (xs: Live[]): LeaveAsk | null => xs.map((x) => x.leave?.("move") ?? null).find(Boolean) ?? null;
-/** 이 사이트를 떠날 때(로그아웃): 고친 것이 있으면 같은 물음. [버리고 옮기기]면 고친 것을 버리고 true */
+/** 이 사이트를 떠날 때(로그아웃): 고친 것이 있으면 '로그아웃할까요?'. [버리고 로그아웃]이면 고친 것을 버리고 true */
 export async function askLeave(): Promise<boolean> {
   if (!leaveDirty()) return true;
   const gs = () => GUARDS.filter(held);
@@ -160,7 +160,7 @@ export async function askLeaveFor(old: string, now: string, title = "화면을 �
   return !gs().length || leaveOk(openChoice, gs, () => gs().length > 0, () => ask(title, guardMsg(gs(), now)!, "버리고 옮기기", "머무르기"), now);
 }
 const askMove = (gs: LeaveGuard[], la: LeaveAsk | null, now?: string): Promise<boolean> =>
-  ask("화면을 옮길까요?", la?.msg ?? guardMsg(gs, now) ?? DLG_MSG, la?.go ?? "버리고 옮기기", la?.stay ?? "머무르기");
+  ask(now === undefined ? "로그아웃할까요?" : "화면을 옮길까요?", la ? wordsFor(now, la.msg) : guardMsg(gs, now) ?? wordsFor(now, DLG_MSG), wordsFor(now, la?.go ?? "버리고 옮기기"), la?.stay ?? "머무르기");
 let leaving = false;
 // 기록 칸 번호(history.state.wIdx): 화면을 못 옮기게 되돌릴 때 링크 이동이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로 — 기록이 꼬이지 않게(#163 확인 검수 N2)
 //   주소를 바꿔 적는 곳은 route.ts replaceHash 로(번호를 지우지 않음 — 검수 L1). 되돌리는 중 표시(reverting)는 되돌아갈 주소이고, 그 주소로 온 이동만 되돌림으로 친다(되돌림이 안 일어나도 표시가 남아 다음 이동을 묻지 않고 넘기지 않게)

@@ -1,4 +1,4 @@
-// 시험지로 AI 분석(항목 150) 화면 상태: 지금 보는 분석 하나(AIS) · 진행 확인(anaAiGet 3초마다, 공용 every) · 회전 보정 자동 올리기.
+// 시험지 사진·PDF 올려 분석(항목 150) 화면 상태: 지금 보는 분석 하나(AIS) · 진행 확인(anaAiGet 3초마다, 공용 every) · 회전 보정 자동 올리기.
 //   다른 화면에 갔다 오면 문항 입력을 열 때 같은 시험의 진행 중 분석(anaAiCheck open_run)을 찾아 이어 보인다(입시 waitJob 과 같은 생각).
 //   서버 동작: supabase/functions/api/areas/analysis/ai.ts · ai_review.ts. 상태 이름은 0033 ai_runs.status.
 import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
@@ -35,6 +35,7 @@ export interface Checks {
   /** 확정 전에 하나씩 확인해야 하는 것(서버 checksOf todo — anaAiConfirm acks) */ todo?: { key: string; text: string }[];
   /** 원문 점검 전체 수(read 는 화면용으로 줄인 것 — 넘치면 '외 n개') */ read_total?: number;
   /** ③ 응답 점검(허용 값이 아님 등 — 서버가 비우고 받은 칸) */ an_checks?: { id: string; number: string; reason: string }[];
+  /** 세부 내용이 '~입니다 · ~합니다'로 끝나지 않은 문항 번호 */ tone?: string[];
   /** ③ 이 본 시험 범위 단원 · 표지의 시험 범위 글 */ scope_units?: string[]; cover_scope_text?: string;
 }
 /** up_stalled = 올리기가 멈춤(서버 시각으로 판정 — 총괄 결정 12) */

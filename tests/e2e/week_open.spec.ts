@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -132,4 +133,24 @@ test("기록이 하나도 없는 반은 전처럼 마지막 수업 주 · 방금
   await menu(page);
   await expect(picked(page)).toHaveText(`6주차 · ${md(day(0, 5))}`);
   await shot(page, 4, "이번_주에_수업이_있을_때");
+});
+
+test("주차 이름이 같은 수업이 멀리 떨어져 있어도(학기 끝에 '1주차') 그 사이의 주를 1주차로 보지 않음", async ({ page, request }) => {
+  await call(request, "sessionSave", { term_id: S.term, on_date: day(1, 6), start_t: "15:00", end_t: "17:00", week_label: "1주차", cells: [{ class_id: S.b, subject_id: S.geo, staff_id: null }] });
+  // B반 대수는 기록이 없어 지금 주로 연다 — 이번 주 수업이 있는 6주차(고치기 전에는 1주차)
+  await enter(page, "owner@test.kr", "원장", `class/${S.term}/overview`);
+  await page.goto(`/#/weiz/class/${S.term}/week/now/${S.b}/${S.alg}`);
+  await expect(page.locator(".head .cond").getByLabel("과목", { exact: true })).toHaveValue(String(S.alg), LOAD);
+  await shot(page, 5, "1주차가_둘_떨어져_있을_때_여는_주");
+  await prPhoto(page, 828, "week-open");
+  await expect.soft(picked(page)).toHaveText("6주차 · 수업 없음");
+  await page.goto(`/#/weiz/class/${S.term}/week/fill`);
+  const now = page.locator(".main table.t tbody tr").filter({ hasText: "이번 주" });
+  await expect(now).toHaveCount(1, LOAD);
+  await shot(page, 6, "1주차가_둘_떨어져_있을_때_입력_현황");
+  await prPhoto(page, 828, "week-fill");
+  await expect.soft(now).toContainText("6주차");
+  // 옛 주소(회차 번호 · 반)로 열어도 그 회차의 주
+  await page.goto(`/#/weiz/class/${S.term}/input/${S.id["대수3"]}/${S.a}`);
+  await expect.soft(picked(page)).toHaveText(new RegExp("^3주차 "), LOAD);
 });

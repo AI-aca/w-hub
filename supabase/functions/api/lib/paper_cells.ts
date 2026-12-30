@@ -11,7 +11,8 @@ import type { Tx } from "./db.ts";
 import { type AreaAccess, inCenters } from "./perm.ts";
 import { chars, fail, numIn } from "./util.ts";
 import { subjectIn } from "./naesin_scope.ts";
-import { PAPER_LIMIT, QF, type QField, type Question, tagUnit } from "./paper_calc.ts";
+import { foldNote, PAPER_LIMIT, QF, type QField, type Question, tagUnit } from "./paper_calc.ts";
+import { noteLeft, readNote, settleNotes } from "./paper_notes.ts";
 import { lockKey, type PaperKey, textIn } from "./paper_scope.ts";
 
 /** core.audit_log 에 남기는 묶음 한 줄의 동작 이름(사람·시험·날짜마다 한 줄). 첫 화면 '이어서 하기'는 paper_log 에서 읽는다(lib/home_recent.ts) */
@@ -20,7 +21,7 @@ export const CELL_ACTION = "문항 입력";
 export const PAPER_FIELDS = ["author", "comment", "memo"] as const;
 export type PaperField = typeof PAPER_FIELDS[number];
 export const PAPER_FIELD_KO: Record<PaperField, string> = { author: "작성자", comment: "총평", memo: "비고" };
-export const Q_KO: Record<QField, string> = { no: "번호", form: "형태", source: "출처", qtype: "유형", unit: "단원", difficulty: "난이도", variant: "변형 유무", content: "문항 내용", note: "비고" };
+export const Q_KO: Record<QField, string> = { no: "번호", form: "형태", source: "출처", qtype: "유형", unit: "단원", difficulty: "난이도", variant: "변형 유무", content: "세부 내용", note: "비고" };
 const LIM: Record<QField, number> = { no: 20, form: 60, source: 60, qtype: 60, unit: 100, difficulty: 60, variant: 60, content: PAPER_LIMIT.content, note: PAPER_LIMIT.content };
 const PLIM: Record<PaperField, number> = { author: PAPER_LIMIT.author, comment: PAPER_LIMIT.comment, memo: PAPER_LIMIT.memo };
 
@@ -57,13 +58,14 @@ export async function paperById(tx: Tx, ws: string, access: AreaAccess, v: unkno
     ? await tx`select ${paperSel(tx)} from exam_analysis.papers p left join core.users u on u.email = p.updated_by where p.id = ${id} for update of p`
     : await tx`select ${paperSel(tx)} from exam_analysis.papers p left join core.users u on u.email = p.updated_by where p.id = ${id}`;
   if (!row) fail("없는 시험입니다. 다른 분이 삭제했을 수 있습니다. 다시 불러오세요.", 404, "not_found");
+  if (lock) await settleNotes(tx, id);
   return { key, paper: row as unknown as SheetPaper };
 }
 
-/** 시험의 문항 줄(순서대로, 번호 포함) */
+/** 시험의 문항 줄(순서대로, 번호 포함). 비고(note)는 세부 내용으로 합쳐(0054) 화면 · 기록에는 늘 빈 값으로 준다 — 표에 남은 옛 값은 건드리지 않는다. 아직 안 옮긴 비고는 메모로 함께 읽는다(lib/paper_notes.ts) */
 export const qRows = async (tx: Tx, paperId: number): Promise<QRow[]> =>
-  (await tx`select id::int as id, seq, no, form, source, qtype, unit, difficulty, variant, content, note
-            from exam_analysis.paper_questions where paper_id = ${paperId} order by seq`) as unknown as QRow[];
+  ((await tx`select id::int as id, seq, no, form, source, qtype, unit, difficulty, variant, content, ${noteLeft(tx)} as note
+            from exam_analysis.paper_questions where paper_id = ${paperId} order by seq`) as unknown as QRow[]).map(readNote);
 
 /** 시험 칸 다시 읽기(저장 뒤 화면에 돌려줄 값) */
 export async function paperNow(tx: Tx, id: number): Promise<SheetPaper> {
@@ -89,7 +91,8 @@ export const paperValue = (f: PaperField, v: unknown): string => textIn(v, PLIM[
 
 /** 번호 말고 모두 빈 줄인가(옛 통째 저장은 이런 줄을 뺐다 — 출제 통계·문항 수에 들어가지 않게 자동 저장도 지운다) */
 export const blankRow = (q: Partial<Question>): boolean => QF.every((f) => f === "no" || !String(q[f] ?? ""));
-export const pickQ = (q: Partial<Question>): Question => Object.fromEntries(QF.map((f) => [f, String(q[f] ?? "")])) as Question;
+/** 문항 칸만(옛 기록 · 저장본에 비고가 따로 있으면 세부 내용으로 합친 것 — lib/paper_calc.ts foldNote) */
+export const pickQ = (q: Partial<Question>): Question => foldNote(Object.fromEntries(QF.map((f) => [f, String(q[f] ?? "")])) as Question);
 
 /** 줄 이름(바뀐 내역·오류 글): '3번째 줄(번호 3)' */
 export function rowLabel(rows: QRow[], id: number, q?: Partial<Question>): string {
@@ -100,9 +103,10 @@ export function rowLabel(rows: QRow[], id: number, q?: Partial<Question>): strin
 
 /** 줄 순서를 다시 쓴다: 지금 줄을 모두 지우고 주어진 순서로 같은 번호(id)를 지켜 다시 넣는다(seq 1부터).
  *  seq 는 1~200 · 시험 안에서 겹치지 않음이라 자리 바꾸기를 update 로 하면 중간에 겹친다 — 200줄까지라 지우고 다시 넣는다.
- *  id 가 없는 줄(새 줄)은 새 번호를 받는다. 돌려줌 = 새 줄 번호(넣은 순서대로) */
+ *  id 가 없는 줄(새 줄)은 새 번호를 받는다. 남아 있던 옛 비고 값(note)은 같은 번호의 줄에 그대로 둔다(0054 를 되돌릴 때 쓰는 값). 돌려줌 = 새 줄 번호(넣은 순서대로) */
 export async function writeOrder(tx: Tx, paperId: number, list: { id?: number; q: Question }[]): Promise<number[]> {
   if (list.length > PAPER_LIMIT.questions) fail(`문항은 ${PAPER_LIMIT.questions}개까지입니다(지금 ${list.length}개).`, 400, "too_many");
+  const notes = new Map((await tx`select id::int as id, note from exam_analysis.paper_questions where paper_id = ${paperId} and note <> ''`).map((r) => [r.id as number, r.note as string]));
   await tx`delete from exam_analysis.paper_questions where paper_id = ${paperId}`;
   const keep = list.map((x, i) => ({ ...x, seq: i + 1 })).filter((x) => x.id);
   if (keep.length) {
@@ -110,7 +114,7 @@ export async function writeOrder(tx: Tx, paperId: number, list: { id?: number; q
              select * from unnest(${keep.map((x) => x.id!)}::bigint[], ${keep.map(() => paperId)}::bigint[], ${keep.map((x) => x.seq)}::int[],
                ${keep.map((x) => x.q.no)}::text[], ${keep.map((x) => x.q.form)}::text[], ${keep.map((x) => x.q.source)}::text[], ${keep.map((x) => x.q.qtype)}::text[],
                ${keep.map((x) => x.q.unit)}::text[], ${keep.map((x) => x.q.difficulty)}::text[], ${keep.map((x) => x.q.variant)}::text[],
-               ${keep.map((x) => x.q.content)}::text[], ${keep.map((x) => x.q.note)}::text[])`;
+               ${keep.map((x) => x.q.content)}::text[], ${keep.map((x) => notes.get(x.id!) ?? x.q.note)}::text[])`;
   }
   const out: number[] = [];
   for (const [i, x] of list.entries()) {
