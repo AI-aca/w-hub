@@ -142,6 +142,11 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await expect(t.locator("tbody tr")).toHaveCount(4);
   await expect(t.locator("tbody tr").first()).toContainText("가상가1");
   expect((await t.locator("thead th").allTextContents()).slice(0, 5), "학생 표 앞 칸 차례: 이름 → 학교 → 센터 → 반(요구 1 · 학교는 이름 바로 옆 칸)").toEqual(["합계 석차", "학생", "학교", "센터", "반"]);
+  // 칸 머리 정렬: 작은 것부터 → 큰 것부터 → 처음(합계 석차) 차례
+  const names = async () => (await t.locator("tbody tr").allInnerTexts()).map((x) => x.match(/가상[가나다]\d/)![0]), first = await names(), kid = t.locator("thead th", { hasText: /^학생/ }), abc = ["가상가1", "가상가2", "가상나2", "가상나3"];
+  await kid.click(); await expect(kid).toContainText("▲"); expect(await names()).toEqual(abc);
+  await kid.click(); await expect(kid).toContainText("▼"); expect(await names()).toEqual([...abc].reverse());
+  await kid.click(); await expect(kid).toHaveText("학생"); expect(await names(), "세 번째 누르면 처음 차례").toEqual(first);
   // 적용 뒤에도 반편성 줄에서 한 명씩
   await page.getByRole("tab", { name: "반편성" }).click();
   const row = page.getByRole("table", { name: "학생·반편성 표" }).locator("tbody tr", { hasText: "가상다2" });

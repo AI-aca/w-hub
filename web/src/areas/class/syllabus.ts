@@ -6,6 +6,7 @@
 //     발송 기록 = 학생마다 보낸 날 · 보낸 사람 · 메모(칸 하나씩 저장 — 리포트 발송 기록과 같은 서버 sendSave).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
 import { kstDay } from "../../shared/core/kst";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
@@ -21,6 +22,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { areaOn, classes, className, dupName, type At, type Enr, hereAt, loadRoster, S } from "./state";
 import { extraAgain } from "./report_extra";
 import { kidCol, schoolTd } from "./kid_name";
+import { type ColSort, colSorted, colTh, heldOrder } from "./col_sort";
 import { classCond, setupGo } from "./cond";
 import { viewTabs } from "./inner";
 import { mockDays } from "./tt_more";
@@ -223,6 +225,8 @@ function letterBody(app: App, r: Enr | null, paper: boolean): TemplateResult {
 
 /** 발송 기록 칸을 고칠 수 있는가(서버 sendSave 와 같게): '수업' 입력 권한 · 그 영역이 열려 있음(원장은 닫혀 있어도 됨) */
 export const sendsEdit = (app: App): boolean => can(app, "class", "editor") && (app.me.user.is_owner || areaOn(app, "class", "editor"));
+/** 발송 기록의 칸 머리 정렬(안내장 · 리포트가 같이). 처음 = 받은 차례. 보낸 날 · 보낸 사람 · 메모는 표에서 바로 적으므로 누른 때의 차례를 붙잡아 둔다 */
+const SS: ColSort & { n: number } = { by: "", desc: false, home: true, n: 0 }, sendHeld = heldOrder();
 /** 발송 기록 표(안내장 · 리포트 함께): 학생마다 보낸 날 · 보낸 사람 · 메모. 리포트는 학부모 연락처(읽기만, send_extra.ts) · 안내 문구 칸도(원장님 12-28). 칸 하나씩 저장(sendSave). sends 는 화면 자료 — 저장하면 그 자리에서 고친다 */
 export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; cls: number; sends: Send[]; guide?: { tpl: string } & Pick<GuideFill, "리포트" | "범위">; kids?: { student_id: string; name: string; plain: string }[] }): TemplateResult {
   const d = { sends: o.sends };
@@ -242,6 +246,9 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
     return e && e.class_id !== r.class_id ? html`<br><small class="note" data-now-class>지금 ${className(e.class_id) || "미배정"}</small>` : nothing;
   };
   const sendOf = (sid: string) => d.sends.find((s) => s.student_id === sid);
+  const val = (r: (typeof rows)[number], by: string) => by === "class" ? ((i) => (i < 0 ? null : i))(classes().findIndex((c) => c.id === r.class_id)) : by === "on" ? sendOf(r.student_id)?.sent_on : by === "by" ? sendOf(r.student_id)?.sent_by : sendOf(r.student_id)?.note;
+  const sorted = () => colSorted(SS, rows, val), shown = ["on", "by", "note"].includes(SS.by) ? sendHeld(`${S.termId}:${o.kind}:${o.k}:${o.cls}:${SS.by}:${SS.desc}:${SS.n}`, rows, sorted) : sorted();
+  const th = (by: string, label: string) => colTh(SS, by, label, () => { SS.n++; app.redraw(); });
   const stuOk = can(app, "students", "viewer"); // 학생 이름 = 목록 학생 이름 한 꼴(kid_name.ts, 다른 표와 같게)
   const put = (sid: string, patch: Partial<Send>) => {
     const cur = sendOf(sid);
@@ -275,8 +282,8 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   void sent;
   const rep = o.kind === "report", tel = rep && phoneOk(app);
   if (tel) loadPhones(app, o.sends, o.kids ?? S.roster!);
-  return html`${tel ? phoneErr(app) : nothing}${ed || !rows.length ? nothing : can(app, "class", "editor") ? html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 8px"><b>보기 전용입니다.</b> '수업' 영역이 닫혀 있어 지금은 고칠 수 없습니다.</div>` : viewOnlyLine("발송 기록은 '수업'")}${rows.length ? html`<div class=${rep ? "card snd-rep" : "card"}><div class="tbox"><table class="t wide"><thead><tr><th>학생</th><th>학교</th><th>반</th>${tel ? html`<th>학부모 연락처</th>` : nothing}<th>보낸 날</th><th>보낸 사람</th><th>메모</th>${rep ? html`<th class="snd-gh">안내 문구</th><th>문구 복사</th>` : nothing}</tr></thead><tbody>
-      ${rows.map((r) => {
+  return html`${tel ? phoneErr(app) : nothing}${ed || !rows.length ? nothing : can(app, "class", "editor") ? html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 8px"><b>보기 전용입니다.</b> '수업' 영역이 닫혀 있어 지금은 고칠 수 없습니다.</div>` : viewOnlyLine("발송 기록은 '수업'")}${rows.length ? html`<div class=${rep ? "card snd-rep" : "card"}><div class="tbox"><table class="t wide"><thead><tr>${th("name", "학생")}${th("school", "학교")}${th("class", "반")}${tel ? html`<th>학부모 연락처</th>` : nothing}${th("on", "보낸 날")}${th("by", "보낸 사람")}${th("note", "메모")}${rep ? html`<th class="snd-gh">안내 문구</th><th>문구 복사</th>` : nothing}</tr></thead><tbody>
+      ${repeat(shown, (r) => r.student_id, (r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "", own = s?.guide ?? null, auto = o.guide ? fillGuide(o.guide.tpl, { ...o.guide, 이름: r.plain, 반: className(r.class_id) || "" }) : "", guide = own ?? auto;
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`, kg = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:guide`;
         return html`<tr><td class="l">${kidCol(r, stuOk ? stuHref(app.ws, "class", r.student_id) : null)}</td>${schoolTd(r.student_id)}<td>${className(r.class_id) || "-"}${nowIn(r)}</td>${tel ? phoneCell(r) : nothing}
