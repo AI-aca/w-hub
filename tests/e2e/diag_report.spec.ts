@@ -11,6 +11,7 @@ import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
 import { failShown } from "./toast_kit";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -95,6 +96,22 @@ test("성적표: 그래프 셋 · 평균 보이기(모두·전체만·학급만)
   await shot(page, "report_land");
   await v.getByRole("button", { name: "세로", exact: true }).click();
   await v.getByTestId("diag-report-qtable").uncheck();
+});
+
+test("채점 관리 · 성적표: 최근 1개월 응시가 없고 앞 것만 있으면 '최근 1개월만'을 끈 채로 열고, 누르면 그대로 따름", async ({ page }) => {
+  await page.route(API, async (r) => {
+    const a = (r.request().postDataJSON() as J | null)?.action;
+    if (a !== "diagGradeList" && a !== "diagAttempts") { await r.fallback(); return; }
+    const res = await r.fetch(), d = await res.json();
+    await r.fulfill({ response: res, json: { ...d, rows: d.rows.map((x: J) => ({ ...x, test_date: "2025-03-02" })) } });
+  });
+  for (const [scr, box, list] of [["grading", "diag-grade-recent", "diag-grading"], ["report", "diag-report-recent", "diag-report-list"]] as const) {
+    await openAs(page, "dr-de@test.kr", url(scr, S.p.pid));
+    await expect(page.getByTestId(list).locator("tbody tr"), scr).toHaveCount(3);
+    await expect(page.getByTestId(box), scr).not.toBeChecked();
+    await page.getByTestId(box).check();
+    await expect(page.getByTestId(list)).not.toContainText("가상학생일");
+  }
 });
 
 test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모집단은 그대로(이 시험지를 본 전체 학생)", async ({ page }) => {

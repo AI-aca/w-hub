@@ -2,7 +2,7 @@
 //   (같은 파일: 응시 화면 묶음 머리의 문항 번호 범위 web/src/areas/diag/exam/range.ts — 화면 없는 작은 규칙)
 //   한국 날짜 기준: 응시일 그대로 → 없으면 제출 → 시작 시각을 한국 날짜로. 최근 1개월 = 한국 날짜로 오늘에서 달을 하나 뺀 날 이후.
 import { deepStrictEqual as eq, strictEqual } from "node:assert";
-import { diagDay, diagRecent, diagYear, diagYears, monthAgo } from "../../web/src/areas/diag/dates.ts";
+import { diagDay, diagRecent, diagYear, diagYears, monthAgo, recentOn } from "../../web/src/areas/diag/dates.ts";
 import { bundleRange } from "../../web/src/areas/diag/exam/range.ts";
 
 Deno.test("응시 날짜: 응시일 그대로 · 없으면 제출 · 시작 시각을 한국 날짜로(1월 1일 0~9시 제출이 앞 해로 잡히지 않음)", () => {
@@ -22,6 +22,11 @@ Deno.test("최근 1개월: 한국 날짜로 오늘에서 달을 하나 뺀 날�
   strictEqual(diagRecent({ test_date: "2026-11-17" }, now), false);
   strictEqual(diagRecent({ submitted_at: "2026-11-17T15:10:00Z" }, now), true, "한국 2026-11-18 00:10 제출");
   strictEqual(diagRecent({}, now), false);
+});
+
+Deno.test("목록을 처음 열 때 '최근 1개월만': 최근 것이 있으면 켬 · 앞 것만 있으면 끔 · 하나도 없으면 켬", () => {
+  const now = new Date("2026-12-18T03:00:00Z"), old = { test_date: "2026-11-17" }, near = { test_date: "2026-12-01" };
+  eq([recentOn([old, near], now), recentOn([old], now), recentOn([{}], now), recentOn([], now)], [true, false, false, true]);
 });
 
 Deno.test("한 달 빼기는 한국 날짜로(이 PC 시간대와 상관없음, 검수 Rv282 3) · 넘치는 날은 원본 setMonth 처럼 다음 달로", () => {

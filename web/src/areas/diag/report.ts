@@ -19,18 +19,18 @@ import { condBar, head, withHead } from "../../shell/layout";
 import { href, withQ } from "../../shared/core/route";
 import { S } from "./bank/state";
 import { type AttemptRow, gradeChip, paperChip, pickFirst, score, waiting } from "./common";
-import { diagRecent as recent, diagYear as yearOf, diagYears } from "./dates";
+import { diagRecent as recent, diagYear as yearOf, diagYears, recentOn } from "./dates";
 import { below, clearBelow, commentDirty, hooks, R } from "./report_below";
 import { commentOf, type Rep, V, OVERALL_KO } from "./report_data";
 import { fitPages, sheet } from "./report_sheet";
 
-const C = { ws: "", pid: -1, rows: null as AttemptRow[] | null, err: "", year: "", grade: "", recent: true, cols: [] as Col<AttemptRow>[], want: 0 };
+const C = { ws: "", pid: -1, rows: null as AttemptRow[] | null, err: "", year: "", grade: "", recent: true, mine: false, cols: [] as Col<AttemptRow>[], want: 0 };
 const TS: TableState = { sort: "", desc: false };
 // 응시 연도·최근 1개월 = 한국 날짜 기준 공용 규칙(dates.ts — 채점 관리·응시 기록과 같음)
 
 async function load(app: App): Promise<void> {
   C.pid = S.pid;
-  try { C.rows = (await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid })).rows.filter((r) => r.status === "submitted"); C.err = ""; } catch (e) { C.err = errMsg(e); }
+  try { C.rows = (await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid })).rows.filter((r) => r.status === "submitted"); C.err = ""; if (!C.mine) C.recent = recentOn(C.rows); } catch (e) { C.err = errMsg(e); }
   app.redraw();
 }
 
@@ -46,11 +46,11 @@ function filters(app: App, rows: AttemptRow[]): TemplateResult {
   return html`<div class="diag-row" data-testid="diag-report-filter">
     ${sel("응시 연도", "모든 해", C.year, years.map((y) => [y, `${y}년`]), (v) => { C.year = v; if (C.grade && !rows.some((r) => (!v || yearOf(r) === v) && normGrade(r.grade_at) === C.grade)) C.grade = ""; })}
     ${sel("학년", "모든 학년", C.grade, grades.map((g) => [g, /^\d+$/.test(g) ? `${g}학년` : g]), (v) => { C.grade = v; })}
-    <label class="diag-inline"><input type="checkbox" data-testid="diag-report-recent" .checked=${live(C.recent)} @change=${(e: Event) => { C.recent = (e.target as HTMLInputElement).checked; app.redraw(); }}>최근 1개월만</label></div>`;
+    <label class="diag-inline"><input type="checkbox" data-testid="diag-report-recent" .checked=${live(C.recent)} @change=${(e: Event) => { C.recent = (e.target as HTMLInputElement).checked; C.mine = true; app.redraw(); }}>최근 1개월만</label></div>`;
 }
 
 export function reportMain(app: App): TemplateResult {
-  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, rows: null, err: "", year: "", grade: "", recent: true });
+  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, rows: null, err: "", year: "", grade: "", recent: true, mine: false });
   // 학생 화면 › 온라인 진단에서 온 주소(?p=<시험지>&a=<응시>): 목록을 받으면 그 응시의 성적표를 바로 연다('최근 1개월만'은 끔). a 는 처음 그릴 때만 주소에 있어 받아 둔다
   if (/^\d+$/.test(app.route.q.a ?? "")) C.want = Number(app.route.q.a);
   if (!S.pid) return withHead(head({ title: "성적표" }), pickFirst("이 시험지의 성적표", app.ws));
@@ -75,7 +75,7 @@ export function reportMain(app: App): TemplateResult {
   if (C.want) {
     const hit = all.find((r) => r.id === C.want);
     C.want = 0;
-    if (hit) { Object.assign(C, { recent: false, year: "", grade: "" }); queueMicrotask(() => { app.redraw(); open(app, hit.id); }); }
+    if (hit) { Object.assign(C, { recent: false, mine: true, year: "", grade: "" }); queueMicrotask(() => { app.redraw(); open(app, hit.id); }); }
     else toast("그 응시를 찾을 수 없습니다. 삭제한 기록일 수 있습니다.", "bad");
   }
   C.cols = cols; // 보기 창의 앞·뒤 학생 = 표에 보이는 차례(고른 정렬·거름 그대로)
