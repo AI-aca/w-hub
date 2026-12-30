@@ -60,7 +60,7 @@ test("5 요약: 학기 계획(기간 · 수업 · 휴강 · 모의고사 · 과�
   await owner(page, "overview");
   const plan = page.getByTestId("ov-plan");
   await expect(plan).toBeVisible(LOAD);
-  const row = (k: string) => plan.locator("tr").filter({ has: page.locator("th", { hasText: k }) });
+  const row = (k: string) => plan.locator("tr").filter({ has: page.locator("th", { hasText: new RegExp(`^${k}`) }) });
   await expect(row("기간")).toContainText("2026-11-07");
   await expect(row("기간")).toContainText("2026-11-21");
   await expect(row("수업")).toContainText("6회 (토 6회)");
