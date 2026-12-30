@@ -162,10 +162,10 @@ test("이미 진단된 파일: 점수 · 결과는 그대로, 목록 · 학생 �
   const row = page.locator(".content table.t tbody tr").filter({ hasText: OLD });
   await expect(row).toContainText(WANT);
   if (!BEFORE) await expect(row.locator('[data-act="owner-ask"]')).toBeVisible();
-  if (!BEFORE) await checkCol(page, row, /^점수/, "확인 필요");
+  if (!BEFORE) await checkCol(page, row, /^생기부 점수/, "확인 필요");
   await shot(page, "11_목록");
   await page.setViewportSize({ width: 1280, height: 897 });
-  if (!BEFORE) await checkCol(page, row, /^점수/, "확인 필요");
+  if (!BEFORE) await checkCol(page, row, /^생기부 점수/, "확인 필요");
   await shot(page, "11_목록_1280");
   await page.setViewportSize({ width: 1707, height: 897 });
   await row.getByRole("link", { name: "결과표 보기" }).click();
