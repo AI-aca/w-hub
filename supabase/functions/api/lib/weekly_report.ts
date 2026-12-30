@@ -5,6 +5,7 @@ import { mean, type Row, RULES_DEF, type Subject, type Trend } from "./weekly_ev
 import { roundsLabel, type Win } from "./weekly_focus.ts";
 import { EV } from "./class_words.ts";
 import { fix1 as f1, sign1 as sg } from "./round1.ts";
+import { FULL, fullShort, fullWord } from "./mock_full.ts";
 // '모의'(mock) 이름의 칸·함수는 모두 [수업]의 실전특강 평가(EV)다. 작업공간 A 모의고사(성적 › 모의고사)와는 다른 시험(문서 61).
 
 export interface Stats {
@@ -39,7 +40,7 @@ const GOALS = {
 
 /** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회', 바꾸기 전과 같음). tw: 테스트 이름(셈 방식에 따라 위클리테스트 · 복습 테스트).
  *  byCount: 발표를 횟수로 세는 과정(act_mode count)인가 — 발표 글로(per = 발표 1회 점수, 기본 5). 등급 과정(기본값)은 원본의 '적극성'을 입력 칸 이름인 '수업 참여'로 적는다(이름 하나로) */
-export function strengths(r: Row, st: Stats, subjects: Subject[], rn?: (m: number) => string, tw = "복습 테스트", byCount = false, per: number = RULES_DEF.points.act): { good: Sw[]; bad: Sw[] } {
+export function strengths(r: Row, st: Stats, subjects: Subject[], rn?: (m: number) => string, tw = "복습 테스트", byCount = false, per: number = RULES_DEF.points.act, full: (m: number) => number = () => FULL): { good: Sw[]; bad: Sw[] } {
   const RN = rn ?? ((m: number) => `${m}회`);
   const G: Sw[] = [], B: Sw[] = [];
   const push = (d: number, t: string, s: string, g: string, k: Partial<Sw>) => {
@@ -56,7 +57,7 @@ export function strengths(r: Row, st: Stats, subjects: Subject[], rn?: (m: numbe
   if (r.mockSci != null && st.mockSci != null) { const d = r.mockSci - st.mockSci; push(d, `${EV} 과학 평균 ${f1(r.mockSci)}점, 반 평균 ${f1(st.mockSci)}보다 ${sg(d)}`, `${EV} 과학(${sg(d)})`, GOALS.ms(), { k: "ms", cur: r.mockSci, avg: st.mockSci }); }
   if (r.trend.length >= 2) {
     const a = r.trend[0], b = r.trend[r.trend.length - 1], d = b.comp - a.comp;
-    if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${RN(a.round)} ${f1(a.comp)} → ${RN(b.round)} ${f1(b.comp)} (${sg(d)}, 200점)`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`, GOALS.tr(), { k: "tr", first: a, last: b });
+    if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${RN(a.round)} ${f1(a.comp)} → ${RN(b.round)} ${f1(b.comp)} (${sg(d)}, ${fullShort([a.round, b.round], full, "점")})`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`, GOALS.tr(), { k: "tr", first: a, last: b });
   }
   if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `${tw} 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `${tw}(${sg(d)})`, GOALS.ts(tw), { k: "ts", cur: r.agg.test, avg: st.test }); }
   if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도", GOALS.hw(r.agg.hw), { k: "hw", cur: r.agg.hw, avg: st.hw }); }
@@ -134,13 +135,13 @@ export const vsCut = (h1: Adm | null, hope1: string): string => h1 == null || h1
 
 /* ───────── 총평 자동 문안 (원본 summaryText) ───────── */
 /** R: 이 기간의 회차(리포트 기간 설정 — 없으면 3k-2~3k, 바꾸기 전과 같음) */
-export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: Subject[], hope1: string, R?: number[], name?: string, tw?: string, byCount?: boolean): string {
+export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: Subject[], hope1: string, R?: number[], name?: string, tw?: string, byCount?: boolean, full: (m: number) => number = () => FULL): string {
   const a = 3 * k - 2, b = 3 * k, RR = R ?? [a, a + 1, b];
   const rs = r.trend.filter((t) => RR.includes(t.round));
   const x = mean(rs.map((t) => t.comp)), y = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
   const sw = strengths(r, st, subjects, undefined, tw, byCount);
   const nm = name ?? `${k}차`, lead = nm.includes("리포트") ? nm : `리포트 ${nm}`; // '3번째 리포트'처럼 이름에 이미 있으면 겹쳐 쓰지 않는다
-  let s = rs.length ? `${r.name} 학생은 ${lead} 기간(${EV} ${roundsLabel(RR)}회) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 ${vsAvg(x, y)}. `
+  let s = rs.length ? `${r.name} 학생은 ${lead} 기간(${EV} ${roundsLabel(RR)}회) ${EV} 종합 평균 ${f1(x)}점(${fullWord(rs.map((t) => t.round), full)})으로 ${vsAvg(x, y)}. `
     : `${r.name} 학생은 ${lead} 기간 최종 종합점수 ${f1(r.final)}점(100점 만점)으로 ${vsAvg(r.final, st.final)}. `; // 이 기간에 넣은 모의고사가 없거나 안 봄(고른 범위의 리포트)
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
@@ -177,6 +178,8 @@ export interface MockSum {
 export const markOf = (o: MockSum, key: number): number | undefined => o[key] ?? (o.zero?.includes(key) ? 0 : undefined);
 export interface MockStat { avg: number | null; vals: number[] }
 export interface MockS {
+  /** 환산 만점이 200 이 아닌 회에만(lib/mock_full.ts) */
+  full?: number;
   max: Record<number, number | null>; mx: number | null; sx: number | null; by: Record<string, MockSum>;
   sub: Record<number, MockStat>; ms: MockStat; ss: MockStat; tot: MockStat; conv: MockStat; cm: MockStat; cs: MockStat; cnt: number; /** 환산 비율이 잘못 저장된 회(비율 오류) */ bad?: boolean; rank: (v: number) => number;
   /** 이 회차에 누군가 본 과목 번호(모든 반의 합) — 성적표 열·리포트 줄도 이것을 쓴다 */
@@ -346,7 +349,7 @@ export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byR
       { label: "총점", sum: true, c: sumCell("tot", o.tx != null ? o.tx : (o.mx ?? S.mx) != null && (o.sx ?? S.sx) != null ? (o.mx ?? S.mx)! + (o.sx ?? S.sx)! : null, S.tot) },
     ];
     const miss = o.miss ? o.miss.map((id) => subjects.find((s) => s.id === id)?.name ?? "") : null;
-    out.push({ round: m, date: dateOf(m), rows, conv: o.conv != null ? { v: o.conv, max: 200, avg: S.conv.avg, pct: pctOf(S.conv.vals, o.conv) } : { v: null, max: 200, avg: null, pct: null }, miss, ...(S.bad ? { bad: true } : {}) });
+    out.push({ round: m, date: dateOf(m), rows, conv: o.conv != null ? { v: o.conv, max: S.full ?? FULL, avg: S.conv.avg, pct: pctOf(S.conv.vals, o.conv) } : { v: null, max: S.full ?? FULL, avg: null, pct: null }, miss, ...(S.bad ? { bad: true } : {}) });
   }
   return out;
 }

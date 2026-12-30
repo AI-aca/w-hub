@@ -5,7 +5,8 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
-import { fmax, parseRatio } from "../../shared/core/mock_calc";
+import { fmax, parseRatio, ratioOk } from "../../shared/core/mock_calc";
+import { FULL, fullOf } from "../../shared/core/mock_full";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { gridMove } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
@@ -36,6 +37,7 @@ function basic(app: App, s: Sheet): TemplateResult {
   const e = s.exam, f = (field: string, type = "text") => html`<label>${labelOfCell("exam", field)}${cell(app, "exam", e.id, field, labelOfCell("exam", field), { type })}${SK.why(sKey("exam", e.id, field))}</label>`;
   const mt = s.items.math.reduce((a, x) => a + (Number(x.max) || 0), 0), st = s.items.sci.reduce((a, x) => a + (Number(x.max) || 0), 0);
   const km = parseRatio(e.conv.math), ks = parseRatio(e.conv.sci), mk = sKey("exam", e.id, "memo"), was = SK.raw(mk, e.memo ?? ""), memo = SD.value(mk, was);
+  const full = fullOf(mt, st, ratioOk(e.conv.math) && ratioOk(e.conv.sci) ? { km, ks } : null);
   return html`<div class="mk-cols">
     <div class="card"><div class="ch"><h3>기본 정보</h3></div><div class="cb frm">
       ${f("school_year", "number")}${f("round", "number")}${f("title")}${f("date", "date")}${f("conv.math")}${f("conv.sci")}
@@ -43,6 +45,7 @@ function basic(app: App, s: Sheet): TemplateResult {
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "memo", (ev.target as HTMLTextAreaElement).value, "메모")}></textarea></label>
       <div class="note">성적표 제목: [ ${e.school_year}학년도 영재학교 대비 ] ${e.title} [${e.round}차] 결과표</div>
       <div class="note">환산 만점: 수학 ${fmax(mt * km)} + 과학 ${fmax(st * ks)} = <b>${fmax(mt * km + st * ks)}</b>${mt + st ? nothing : html` <span class="chip warn">배점 없음</span>`}</div>
+      ${full === FULL ? nothing : html`<div class="callout al-in" role="status" data-testid="full-odd">이 시험의 환산 만점은 <b>${full}점</b>입니다. 실전특강의 합격 안전선은 ${FULL}점 만점 기준이라 안전선과의 차이와 지원 판단이 맞지 않을 수 있습니다. 위의 수학 · 과학 환산 비율을 고쳐 합계를 ${FULL}점으로 맞추세요.</div>`}
     </div></div>
     <div class="card"><div class="ch"><h3>모의 종합 반영</h3></div><div class="cb frm">
       <label class="mk-chk"><input type="checkbox" aria-invalid=${heldInv(sKey("exam", e.id, "in_mock_total"))} .checked=${live(e.in_mock_total)}

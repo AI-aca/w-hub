@@ -150,6 +150,35 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await expect(page.getByTestId("rp-gone"), "삭제한 리포트의 주소").toBeVisible(LOAD);
 });
 
+test("환산 만점이 200 이 아닌 시험: 리포트 만들기 · 리포트 목록 · 평가에는 알림, 종이에는 그 회의 만점만", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  const [s] = await sets(request), aid = ((await call(request, "reportSets", { term_id: S.t2 })).mocks as J[]).find((m) => m.id === s.mock_ids[0])!.id as number;
+  const ratio = async (sci: string) => {
+    const g = await call(request, "mockGet", { id: aid });
+    await call(request, "mockConfigSave", { id: aid, ver: g.exam.ver, revs: g.exam.revs, school_year: g.exam.school_year, round: g.exam.round, title: g.exam.title, date: g.exam.date, conv: { math: g.exam.conv.math, sci }, memo: "", areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: g.items, cutoffs: g.cutoffs });
+    return g.exam.conv.sci as string;
+  };
+  const was = await ratio("1"), m = ((await call(request, "reportSets", { term_id: S.t2 })).mocks as J[]).find((x) => x.id === aid)!;
+  expect(m.full, "수학 120 + 과학 만점 × 1").not.toBe(200);
+  await open(page, `${S.t2}/report`);
+  await page.getByRole("button", { name: /리포트 만들기/ }).first().click(LOAD);
+  const d = dlg(page), box = d.getByLabel(`${m.round}회 넣기`);
+  await expect(d).toContainText(`환산 만점 ${m.full}점`);
+  await box.uncheck(); await expect(d.getByTestId("full-odd"), "고르지 않으면 알림 없음").toHaveCount(0);
+  await box.check(); await expect(d.getByTestId("full-odd")).toContainText(`${m.round}회 ${m.full}점`);
+  await shot(page, "7_만들기_환산_만점_알림");
+  await page.keyboard.press("Escape");
+  await page.goto(`/#/weiz/class/${s.term_id}/report/${S.a}/${s.no}`);
+  await expect(page.getByTestId("full-odd").first()).toContainText(`${m.full}점`, LOAD);
+  await page.goto(`/#/weiz/class/${s.term_id}/report/${S.a}/${s.no}/${S.stu[0]}`);
+  const paper = page.locator(".rp-sheet").first();
+  await expect(paper).toContainText(`/${m.full}`, LOAD);
+  await expect(paper.getByTestId("full-odd"), "종이에는 알림 글이 없음").toHaveCount(0);
+  await expect(paper).not.toContainText("환산 비율을 고치");
+  await shot(page, "8_종이_환산_만점");
+  await ratio(was);
+});
+
 test("총평을 쓰는 사이 그 리포트가 삭제되면: 저장하지 않고 까닭을 알리며 쓴 글은 칸에 그대로", async ({ page, request }) => {
   test.setTimeout(240_000);
   const [s] = await sets(request);

@@ -6,6 +6,7 @@ import { chartColor, chartDash, chartLegend, chartMark, chartYAxis } from "../..
 import { R9 } from "../../shared/core/round1";
 import { type EvRow, type EvStats, type EvSubject, f1 } from "./evaltext";
 import { EV } from "../../shared/core/class_words";
+import { FULL, fullShort } from "../../shared/core/mock_full";
 
 /** 갈래 번호(색·선 모양·점 모양 차례): 학생 0 · 반 평균 1 · 안전선 3 */
 const ME = 0, AV = 1, CUT = 3;
@@ -16,20 +17,20 @@ const CUTC = chartColor(CUT), BAND = "var(--cht-band)";
 /** 범례는 값이 있는 갈래만(학생 기록이 없으면 '학생'을 빼고 그림 아래 한 줄로 알림) */
 const legend3 = (me: boolean, av: boolean, cut: boolean) => chartLegend([...(me ? [{ label: "학생", i: ME, kind: "line" as const }] : []), ...(av ? [{ label: "반 평균", i: AV, kind: "line" as const }] : []), ...(cut ? [{ label: "1지망 안전선", i: CUT, kind: "line" as const, dash: "2 4" }] : [])]);
 
-export interface TrendOpts { cut?: { round: number; value: number }[]; from?: number; to?: number }
+export interface TrendOpts { cut?: { round: number; value: number }[]; from?: number; to?: number; /** 회차 → 환산 만점(없으면 200) */ full?: (m: number) => number }
 interface Pt { m: number; v: number }
 
 /** 실전특강 평가 종합(200점) 추이: 학생·반 평균·(있으면) 1지망 안전선. to = 이 회차까지만, from = 이 회차부터 이번 기간으로 칠함 */
 export function trendChart(r: EvRow, st: EvStats, o: TrendOpts = {}): TemplateResult {
   const rounds = [...new Set([...Object.keys(st.round).map(Number), ...r.trend.map((t) => t.round)])].filter((m) => o.to == null || m <= o.to).sort((a, b) => a - b);
   return drawTrend(r.name, rounds, r.trend.filter((t) => rounds.includes(t.round)).map((t) => ({ m: t.round, v: t.comp })),
-    rounds.filter((m) => st.round[m]).map((m) => ({ m, v: st.round[m].comp })), (o.cut ?? []).filter((c) => rounds.includes(c.round)).map((c) => ({ m: c.round, v: c.value })), o.from);
+    rounds.filter((m) => st.round[m]).map((m) => ({ m, v: st.round[m].comp })), (o.cut ?? []).filter((c) => rounds.includes(c.round)).map((c) => ({ m: c.round, v: c.value })), o.from, undefined, undefined, o.full);
 }
 /** 서버가 이미 골라 준 계열로 그리기(리포트) */
 /** rn: 가로축 회차 이름(11월 진단 '11월 1차' — 없으면 'n회') */
 /** gap: 이 학생이 빈 회(결시 · 휴회 · 뺌) — 그 자리에 글자로 적는다 */
-export function trendFromSeries(name: string, c: { rounds: number[]; from: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[]; gap?: { round: number; t: string }[] }, rn?: (m: number) => string): TemplateResult {
-  return drawTrend(name, c.rounds, c.me.map((t) => ({ m: t.round, v: t.comp })), c.avg.map((t) => ({ m: t.round, v: t.comp })), c.cut.map((t) => ({ m: t.round, v: t.value })), c.from, rn, c.gap);
+export function trendFromSeries(name: string, c: { rounds: number[]; from: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[]; gap?: { round: number; t: string }[]; full?: Record<number, number> }, rn?: (m: number) => string): TemplateResult {
+  return drawTrend(name, c.rounds, c.me.map((t) => ({ m: t.round, v: t.comp })), c.avg.map((t) => ({ m: t.round, v: t.comp })), c.cut.map((t) => ({ m: t.round, v: t.value })), c.from, rn, c.gap, (m) => c.full?.[m] ?? FULL);
 }
 
 /** 학생 선 조각: 가로축에서 바로 이웃한 회끼리만 잇는다 — 사이에 빈 회(결시 · 휴회 · 뺌)가 있으면 선을 끊는다(총괄 결정 12-23 3) */
@@ -42,12 +43,12 @@ function runs(pts: Pt[], rounds: number[]): Pt[][] {
   return out;
 }
 
-function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[], hiFrom?: number, rn?: (m: number) => string, gap: { round: number; t: string }[] = []): TemplateResult {
+function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[], hiFrom?: number, rn?: (m: number) => string, gap: { round: number; t: string }[] = [], full: (m: number) => number = () => FULL): TemplateResult {
   const RN = rn ?? ((m: number) => `${m}회`);
   if (!rounds.length) return html`<div class="empty">${EV} 기록이 없습니다. 같은 회차에 수학·과학 원점수와 만점이 있어야 종합이 나옵니다(안 본 과목은 0점으로 셈).</div>`;
   const W = 560, H = 240, pl = 40, pr = 84, pt = 18, pb = 30;
   const vals = [...me.map((t) => t.v), ...av.map((t) => t.v), ...cut.map((t) => t.v)];
-  const lo = Math.max(0, Math.floor((Math.min(...vals) - 10) / 20) * 20), hi = Math.min(200, Math.ceil((Math.max(...vals) + 10) / 20) * 20);
+  const lo = Math.max(0, Math.floor((Math.min(...vals) - 10) / 20) * 20), top = Math.max(...vals), hi = Math.min(Math.max(FULL, Math.ceil(top / 20) * 20), Math.ceil((top + 10) / 20) * 20); // 만점이 200 을 넘는 회의 값도 그림 안에
   const y = (v: number) => pt + (H - pt - pb) * (1 - (v - lo) / Math.max(1, hi - lo));
   const x = (m: number) => pl + (W - pl - pr) * (rounds.length > 1 ? rounds.indexOf(m) / (rounds.length - 1) : 0.5);
   const ticks: number[] = []; for (let v = lo; v <= hi; v += 20) ticks.push(v);
@@ -63,7 +64,7 @@ function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[]
   labs.forEach((l, i) => { if (i && l.y - labs[i - 1].y < 12) l.y = labs[i - 1].y + 12; });
   const ends = labs.map((l) => svg`<text x=${x(l.pts[l.pts.length - 1].m) + 9} y=${l.y} font-size=${l.fs} style=${`fill:${l.c}`} font-weight=${l.b}>${l.t}</text>`);
   const band = hiFrom != null && hiFrom > rounds[0] ? svg`<rect x=${x(hiFrom) - 16} y=${pt - 10} width=${x(rounds[rounds.length - 1]) - x(hiFrom) + 32} height=${H - pt - pb + 10} rx="8" style=${`fill:${BAND}`}></rect>` : svg``;
-  return html`${legend3(me.length > 0, av.length > 0, cut.length > 0)}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label=${`${EV} 종합 추이(200점)`}>
+  return html`${legend3(me.length > 0, av.length > 0, cut.length > 0)}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label=${`${EV} 종합 추이(${fullShort(rounds, full, "점")})`}>
     ${band}
     ${chartYAxis(ticks, y, pl, W - pr + 10)}
     ${rounds.map((m) => svg`<text x=${x(m)} y=${H - 10} text-anchor="middle" font-size="11" style=${`fill:${MUTE}`}>${RN(m)}</text>`)}

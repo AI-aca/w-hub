@@ -168,6 +168,26 @@ Deno.test({ name: "환산 비율이 잘못 저장된 시험(0 · 글): 원점수
   await sql`delete from class.report_periods where term_id = ${I.term}`;
 }});
 
+Deno.test({ name: "환산 만점이 200 이 아닌 시험(200 을 넘음 · 못 미침): 평가 · 리포트 · 리포트 만들기가 그 회의 만점을 보냄 · 안전선 셈은 그대로 · 고치면 칸이 없어짐", ...opts, fn: async () => {
+  const ev = async () => ok200(await W("viewer", "evalClass", { term_id: I.term, class_id: I.A })), rep = async () => ok200(await W("viewer", "reportData", { term_id: I.term, class_id: I.A, k: 1 }));
+  const sets = async () => (ok200(await W("viewer", "reportSets", { term_id: I.term })).mocks as J[]).find((m) => m.id === I.m2)!;
+  const conv = async (sci: string) => await sql`update assess.assessments set config = jsonb_set(config, '{conv,sci}', to_jsonb(${sci}::text)) where id = ${I.m2}`;
+  await sql`insert into class.report_periods (term_id, no, name, mock_ids) values (${I.term}, 1, ${"가상 기간"}, ${[I.m1, I.m2]})`;
+  const ev0 = await ev(), rep0 = await rep(), of = (p: J) => p.reports.find((x: J) => x.student_id === I.가);
+  eq([ev0.rounds.some((x: J) => "full" in x), "odd_rounds" in rep0, "full" in of(rep0).chart, "full" in await sets()], [false, false, false, false], "200 이면 칸이 없음(응답이 전과 같음)");
+  for (const [sci, full] of [["1", 180], ["2", 240]] as const) { // 수학 100 × 1.2 + 과학 60 × 비율
+    await conv(sci);
+    const e = await ev(), p = await rep(), r = of(p);
+    eq([e.rounds.map((x: J) => x.full), (await sets()).full, p.odd_rounds], [[undefined, full], full, [{ name: "2회", full }]], `${full}`);
+    eq([r.mock.map((m: J) => m.conv.max), r.chart.full, r.kpi[0].l], [[200, full], { 2: full }, `모의고사 환산 총점 (만점 200 · ${full})`], "회마다 제 만점");
+    ok(r.summary.auto.includes(`(만점 1회 200점, 2회 ${full}점)`), r.summary.auto);
+    eq(r.adm.map((a: J) => [a.cut, a.rounds]), of(rep0).adm.map((a: J) => [a.cut, a.rounds]), "안전선은 그대로");
+  }
+  await conv("4/3");
+  eq([await ev(), await rep()], [ev0, rep0], "고치면 전과 같은 값");
+  await sql`delete from class.report_periods where term_id = ${I.term}`;
+}});
+
 Deno.test({ name: "빼기: 입력 권한 · 수강생만 · 그 회를 그 학생 셈에서 뺌 · 끄면 되돌아옴 · 모의고사 영역은 그대로", ...opts, fn: async () => {
   const before = await mockPrint();
   eq((await W("viewer", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: true })).status, 403, "열람 권한");

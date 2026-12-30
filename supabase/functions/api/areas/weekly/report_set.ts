@@ -11,7 +11,7 @@ import { SCHOOL_NAMES, SCHOOLS } from "../../lib/weekly_admit.ts";
 import { courseYear, yearMocks } from "../../lib/class_year.ts";
 import { sameNames, tagged } from "../../lib/same_name.ts";
 import { K_MAX, termPeriods } from "../../lib/report_periods.ts";
-import { type MockData, termMocks } from "../../lib/class_mock.ts";
+import { type MockData, oddFulls, termMocks } from "../../lib/class_mock.ts";
 import type { Carried, Session } from "../../lib/weekly_eval.ts";
 import { EV } from "../../lib/class_words.ts";
 import { novData } from "../class/report_more.ts";
@@ -100,7 +100,8 @@ async function listOf(tx: Tx, ws: string, t: T) {
     tx`select s.id::text as id, s.name, s.name_no from people.students s join class.enrollments e on e.student_id = s.id where e.course_id = ${t.course_id} order by s.name, s.name_no`,
     courseYear(tx, t.course_id), termMocks(tx, t.id)]);
   const tags = await sameNames(tx, t.course_id), nameOf = new Map(names.map((x) => [x.id as string, tagged(tags, x.id as string, x.name as string)]));
-  const mocks = (await yearMocks(tx, ws, t, year, tm.map((m) => ({ no: m.no, assessment_id: m.assessment_id, on_date: m.date, has: true })))).map((m) => ({ id: m.assessment_id, year: m.school_year, round: m.mock_round, name: m.name, date: m.on_date, on: m.on, has: m.takers > 0 }));
+  const all = await yearMocks(tx, ws, t, year, tm.map((m) => ({ no: m.no, assessment_id: m.assessment_id, on_date: m.date, has: true }))), fulls = await oddFulls(tx, all.map((m) => m.assessment_id));
+  const mocks = all.map((m) => ({ id: m.assessment_id, year: m.school_year, round: m.mock_round, name: m.name, date: m.on_date, on: m.on, has: m.takers > 0, ...(fulls.has(m.assessment_id) ? { full: fulls.get(m.assessment_id)! } : {}) }));
   const edits = await tx`select term_id::int as term_id, k::int as k, count(distinct student_id)::int as n from (select term_id, k, student_id from class.reports union select term_id, k, student_id from class.report_plans) x where term_id = any(${terms.map((x) => x.id)}::bigint[]) group by term_id, k`;
   const rows = sets.map((s) => {
     const term = terms.find((x) => x.id === s.term_id)!, K = kidsAt.of(s, dayOf(s, term));

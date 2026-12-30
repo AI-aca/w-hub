@@ -8,6 +8,7 @@
 // 석차 = 같은 점수 같은 석차(1,1,3). 기준 인원 = rank_basis 'course'(특강 수강생만) · 'all'(점수가 있는 응시자 전체).
 // 결과는 옛 성적표 계산(lib/weekly_report.ts MockS)과 같은 모양이라 성적표·리포트·엑셀 백업이 그대로 읽는다. 칸 번호 = 학기 안 칸 이름 번호(key).
 import { R9, rankAmong as rankIn } from "./round1.ts";
+import { FULL, fullOf } from "./mock_full.ts";
 import { markOf, type MockS, type MockStat, type MockSum } from "./weekly_report.ts";
 
 export interface EPart { id: number; key: number; label: string; category: string; max: number; sort: number }
@@ -74,13 +75,13 @@ export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; 
   }
   const col = (k: string | number): number[] => counted.map((sid) => (typeof k === "number" ? markOf(by[sid], k) : (by[sid] as Record<string, number>)[k])).filter((v): v is number => v != null && Number.isFinite(v));
   const stat = (k: string | number): MockStat => { const v = col(k); return { avg: mean(v), vals: v }; };
-  const rk = col("conv");
+  const rk = col("conv"), full = fullOf(mxAll, sxAll, conv);
   const max: Record<number, number | null> = Object.fromEntries(P.map((p) => [p.key, p.max]));
   const S: ExamS = {
     max, mx: mxAll, sx: sxAll, by, sub: {}, ms: stat("ms"), ss: stat("ss"), tot: stat("tot"), conv: stat("conv"), cm: stat("cm"), cs: stat("cs"),
     cnt: rk.length, rank: (v: number) => rankIn(rk, v), used: P.map((p) => p.key), of: () => P.map((p) => p.key),
     mixed: { m: false, s: false }, groups: [], pm: stat("pm"), ps: stat("ps"), pt: stat("pt"), wait: [], cls, skip, ranked,
-    ...(conv ? {} : { bad: true }),
+    ...(conv ? {} : { bad: true }), ...(full === FULL ? {} : { full }),
   };
   for (const p of P) S.sub[p.key] = stat(p.key);
   return S;

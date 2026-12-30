@@ -3,7 +3,8 @@ import { deepStrictEqual } from "node:assert";
 import { badConv, mockParts } from "../../supabase/functions/api/lib/mock_parts.ts";
 import { areasOf, badTook, type EPart, examOf, type ExamS, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
 import { evaluate, RULES_DEF } from "../../supabase/functions/api/lib/weekly_eval.ts";
-import { mockTable } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { mockTable, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { fullOf, fullShort, fullWord } from "../../supabase/functions/api/lib/mock_full.ts";
 import type { MockExam } from "../../supabase/functions/api/lib/mock_calc.ts";
 
 const item = (area: string, max: number) => ({ area, max });
@@ -55,4 +56,27 @@ Deno.test("평가 · 성적표: 비율 오류 회는 추이 · 평균에서 빠�
   deepStrictEqual(["a", "b"].map((s) => of(s2, s).sub), ["a", "b"].map((s) => of(s1, s).sub), "과목마다 셈은 원점수로 하므로 비율과 상관없이 같음");
   const T = mockTable(of(two, "a"), 1, 2, subjects, (m) => m === 1 ? good : bad, () => "", [1, 2]);
   deepStrictEqual(T.map((t) => [t.round, t.rows.at(-1)!.c.v, r6(t.conv.v), t.bad]), [[1, 170, 156, undefined], [2, 170, null, true]], "성적표: 원점수는 두 회 모두, 환산은 바른 회만");
+});
+
+Deno.test("환산 만점: 과목 만점 합계 × 비율 — 200 을 넘어도 못 미쳐도 그 수, 한 과목뿐이거나 비율 오류면 200", () => {
+  const c = { km: 1.2, ks: 2 / 3 };
+  deepStrictEqual([fullOf(100, 120, c), fullOf(100, 100, c), fullOf(100, 180, c), fullOf(100, null, c), fullOf(0, 120, c), fullOf(100, 100, null)], [200, 186.7, 240, 200, 200, 200]);
+  const of = (m: number) => (m === 3 ? 186.7 : 200);
+  deepStrictEqual([fullShort([1, 2], of), fullShort([1, 2], of, "점"), fullShort([3], of, "점"), fullShort([1, 2, 3], of, "점"), fullShort([], of, "점")], ["200", "200점", "186.7점", "만점 200 · 186.7", "200점"]);
+  deepStrictEqual([fullWord([1, 2], of), fullWord([3], of), fullWord([3, 1, 2], of), fullWord([1, 3], of, (m) => `11월 ${m}차`), fullWord([], of)],
+    ["200점 만점", "186.7점 만점", "만점 1·2회 200점, 3회 186.7점", "만점 11월 1차 200점, 11월 3차 186.7점", "200점 만점"]);
+});
+
+Deno.test("환산 만점이 200 이 아닌 시험: 성적표 · 총평 · 흐름 글이 회마다 제 만점을 적고, 환산 · 석차 셈은 그대로", () => {
+  const ok = statsOf(), low = statsOf({ sci: "1/2" }), high = statsOf({ sci: "1" }); // 120 + 80 · 120 + 60 · 120 + 120
+  deepStrictEqual([ok.full, low.full, high.full], [undefined, 180, 240]);
+  deepStrictEqual([ok, low, high].map((S) => [r6(S.by.a.conv), r6(S.by.b.conv), S.rank(S.by.a.conv!), S.rank(S.by.b.conv!), S.cnt]), [[156, 112, 1, 2, 2], [141, 102, 1, 2, 2], [186, 132, 1, 2, 2]]);
+  const subjects = NAMES.map((n, i) => ({ id: i + 1, name: n, category: i < 2 ? "수학" : "과학", sort: i })), at: Record<number, ExamS> = { 1: ok, 2: low, 3: high };
+  const row = { student_id: "a", name: "가", raw: { 1: {}, 2: {}, 3: {} }, sub: {}, agg: { att: null, hw: null, test: null, act: 0 }, note: 0, ntM: 0, ntS: 0, mockMath: null, mockSci: null, trend: [1, 2, 3].map((m) => ({ round: m, math: 80, sci: 75, comp: at[m].by.a.conv! })) } as never;
+  deepStrictEqual(mockTable(row, 1, 3, subjects as never, (m) => at[m], () => "", [1, 2, 3]).map((t) => t.conv.max), [200, 180, 240], "세 회차 나란히");
+  const st = { sub: {}, round: { 1: { comp: 134 }, 2: { comp: 121.5 }, 3: { comp: 159 } }, note: null, act: null, test: null, hw: null, mockMath: null, mockSci: null } as never, full = (m: number) => at[m].full ?? 200;
+  const say = (R: number[], f?: (m: number) => number) => summaryText(row, st, [], 1, [], "", R, undefined, undefined, undefined, f);
+  deepStrictEqual([say([1]), say([1], full), say([2], full), say([1, 2, 3], full)].map((x) => x.match(/점\((.*?)\)으로/)?.[1]), ["200점 만점", "200점 만점", "180점 만점", "만점 1회 200점, 2회 180점, 3회 240점"]);
+  const flow = (f?: (m: number) => number) => strengths(row, st, [], undefined, undefined, undefined, undefined, f).good.map((x) => x.t);
+  deepStrictEqual([flow(), flow(full)], [["모의고사 종합 1회 156.0 → 3회 186.0 (+30.0, 200점)"], ["모의고사 종합 1회 156.0 → 3회 186.0 (+30.0, 만점 200 · 240)"]]);
 });
