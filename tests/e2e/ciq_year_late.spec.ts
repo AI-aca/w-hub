@@ -1,5 +1,5 @@
 // 틀135: 면접 설정 › 공통면접질문의 처음 학년도는 입시 명단이 온 뒤에 정한다 — 명단이 늦으면 '다음 학년도'가 골라져, 저장해 둔 질문이 0개로 보였다.
-//   명단이 4초 늦을 때와 처음에 받지 못했을 때(다시 시도로 이어 감). 자료는 모두 지어낸 가상 자료.
+//   명단이 4초 늦을 때와 처음에 받지 못했을 때(다시 시도로 이어 감). 틀138: 그 실패 글은 한 곳에만, 다시 받으면 남지 않는다. 자료는 모두 지어낸 가상 자료.
 import { execFileSync } from "node:child_process";
 import { expect as base, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
@@ -50,4 +50,39 @@ test("명단을 받지 못하면 까닭과 [다시 시도]를 보이고, 다시 
   bad = false;
   await here.getByRole("button", { name: "다시 시도" }).click();
   await saved(page);
+});
+
+for (const [why, slow] of [["설정 자료가 먼저 옴", 0], ["설정 자료가 늦어 본문이 띠보다 나중에 그려짐", 1500]] as const) {
+  test(`명단을 받지 못한 글은 하나만, 다시 받으면 사라짐(${why})`, async ({ page }) => {
+    let bad = true;
+    await page.route(API, async (r) => {
+      const a = (r.request().postDataJSON() as J | null)?.action;
+      if (a === "admList" && bad) { await r.fulfill({ status: 500, json: { ok: false, error: "가상 실패" } }); return; }
+      if (a === "admSettings" && slow) await new Promise((ok) => setTimeout(ok, slow));
+      await r.fallback();
+    });
+    await openAs(page, OWNER, `/#/${WS}/interview/settings`, 60_000);
+    const said = page.locator(".net-band").filter({ hasText: "가상 실패" }), here = page.locator(".content .net-here"); // 본문 안(.net-here)도 .net-band 다
+    await expect(here).toBeVisible();
+    await page.waitForTimeout(800); // 띠는 실패 0.3초 뒤에 뜬다
+    await expect(said, "실패 글은 하나").toHaveCount(1);
+    bad = false;
+    await here.getByRole("button", { name: "다시 시도" }).click();
+    await saved(page);
+    await expect(page.locator(".net-band"), "받은 뒤에는 남지 않음").toHaveCount(0);
+  });
+}
+
+test("설정 자료를 받지 못한 글도 하나만, 다시 받으면 사라짐", async ({ page }) => {
+  let bad = true;
+  await page.route(API, (r) => ((r.request().postDataJSON() as J | null)?.action === "admSettings" && bad ? r.fulfill({ status: 500, json: { ok: false, error: "가상 설정 실패" } }) : r.fallback()));
+  await openAs(page, OWNER, `/#/${WS}/interview/settings`, 60_000);
+  const here = page.locator(".content .net-here");
+  await expect(here).toContainText("가상 설정 실패");
+  await page.waitForTimeout(800);
+  await expect(page.locator(".net-band").filter({ hasText: "가상 설정 실패" })).toHaveCount(1);
+  bad = false;
+  await here.getByRole("button", { name: "다시 시도" }).click();
+  await saved(page);
+  await expect(page.locator(".net-band")).toHaveCount(0);
 });

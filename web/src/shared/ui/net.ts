@@ -22,7 +22,7 @@
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
 import { html, type TemplateResult } from "lit-html";
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
-import { shownSomewhere } from "./dlgerr";
+import { saidIn, shownSomewhere } from "./dlgerr";
 import { after, bandSaid, inLoop, toast } from "./ui";
 
 /** 읽기만 하는 서버 동작(이 밖은 저장으로 본다). 이름 목록만 빌드 때 web/vite.config.ts 가 tests/server/race_map.json 에서 뽑아 넣는다
@@ -35,6 +35,7 @@ export const isReadAction = (action: string): boolean => READS.has(action);
 /** 화면 안 그 자리의 실패 표시(목록·표·탭이 자료를 못 받았을 때) — 무엇이 안 됐는지 + 까닭 한 줄 + [다시 시도](그 자리만 다시 부름). 실패 띠와 같은 모양.
  *  old = 앞 자료를 그대로 보이는 중(그 위에 놓을 때) */
 export function failHere(msg: string, retry: () => void, old = false): TemplateResult {
+  if (ui.band && bandWhy === msg) after(0, () => { if (bandWhy === msg && saidIn(document, msg)) dropBand(); }); // 띠가 먼저 뜬 뒤에야 그 자리가 그려짐(다른 자료를 기다리던 설정 화면 등) → 같은 까닭의 띠는 거둔다(틀138)
   return html`<div class="net-band net-here" role="alert"><span>${old ? "새로 불러오지 못했습니다(앞 자료를 보고 있습니다)" : "불러오지 못했습니다"}: ${msg}</span><button type="button" class="btn sm" @click=${retry}>다시 시도</button></div>`;
 }
 
@@ -188,7 +189,9 @@ export function done(r: Req | null, unsaved = false): void {
   if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
   // 같은 저장이 다시 성공했으면 그 저장의 앞 실패 띠를 거둔다(다른 저장의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다)
-  if (saving(r) && !unsaved && ui.band && bandOf === r.action) { ui.band.remove(); ui.band = null; bandOf = ""; place(); }
+  if (saving(r) && !unsaved && ui.band && bandOf === r.action) dropBand();
+  // 못 받았던 읽기를 그 뒤에 다시 불러 받았으면 그 띠도 거둔다. 실패보다 먼저 부른 같은 이름의 읽기(함께 부른 다른 조건)가 늦게 온 것은 거두지 않는다
+  if (r.read && r.kind !== "quiet" && ui.band && bandRead === r.action && r.at > bandAt) dropBand();
   // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다. 읽기가 아직 돌면 안내를 읽기 글([그만두기] [다시 시도])로 바꾼다(그 밖 1)
   if (saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) {
     if (!unsaved) toast("기다리던 저장이 끝났습니다.", "ok");
@@ -206,7 +209,7 @@ export function fail(r: Req | null, msg: string, code = "", status = 0): void {
   release(r);
   if (code === "cancel" || r.kind === "quiet") return;
   if (r.held && (code === "timeout" || code === "network" || status >= 500)) return; // 칸 저장이 보관하고 스스로 알린다(heldSave)
-  const hash = location.hash;
+  const hash = location.hash, at = now();
   const kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
   const unsure = saving(r) && (!!r.long || code === "timeout" || code === "network");
   // 화면이 실패에 새 창으로 답했으면(덮어쓰기 확인 등 — 409) 화면이 알린 것으로 본다
@@ -221,7 +224,7 @@ export function fail(r: Req | null, msg: string, code = "", status = 0): void {
     if (location.hash !== hash) return;
     if (!unsure && started.get(r.action ?? "") !== seq) return; // 그새 같은 동작을 다시 시작함(다시 누름) — 화면이 새 요청 때문에 앞 안내를 지웠을 수 있다
     if (topDialog() !== dlg && topDialog() !== null) return;
-    if (unsure || !(seen || shownSomewhere(msg))) { showBand(msg, kind, unsure); bandOf = kind === "write" && !unsure ? r.action ?? "" : ""; }
+    if (unsure || !(seen || shownSomewhere(msg))) { showBand(msg, kind, unsure); bandOf = kind === "write" && !unsure ? r.action ?? "" : ""; bandRead = r.read ? r.action ?? "" : ""; bandAt = at; }
   });
 }
 /** 화면이 이 실패를 알고 다른 화면으로 이어 갔다(예: 입시 주소의 센터 밖 학생 403 → 예전 입시 학생 화면 — students/state.ts) — 실패한 것이 아니므로 실패 띠를 띄우지 않는다.
@@ -336,11 +339,14 @@ function showLong(): void {
 type Band = "nav" | "read" | "write";
 /** 지금 띠가 '서버가 처리하지 못했습니다'(저장 실패)이면 그 동작 이름 — 같은 동작이 성공하면 거둔다(done) */
 let bandOf = "";
+/** 지금 띠가 읽기 실패이면 그 동작 이름과 실패한 때(그 뒤에 다시 불러 받으면 거둔다 — done) · 읽기 띠의 까닭 글(화면 안 failHere 가 같은 글을 보이면 거둔다). 저장 실패 띠는 까닭 글을 비워 둔다 */
+let bandRead = "", bandAt = 0, bandWhy = "";
+function dropBand(): void { ui.band?.remove(); ui.band = null; bandOf = bandRead = bandWhy = ""; place(); }
 function showBand(msg: string, kind: Band, unsure = false): void {
-  ui.band?.remove(); bandOf = "";
+  ui.band?.remove(); bandOf = bandRead = ""; bandWhy = kind === "write" ? "" : msg;
   const m = mainEl();
   const old = kind === "nav" && !!m && !m.querySelector(".loading") && m.innerText.trim().length > 40;
-  const close = btn("닫기", () => { ui.band?.remove(); ui.band = null; place(); });
+  const close = btn("닫기", dropBand);
   ui.band = kind !== "write"
     ? line("net-band", "alert", `${old ? "새로 불러오지 못했습니다(지금 보이는 것은 앞 자료입니다)" : "불러오지 못했습니다"}: ${msg}`, btn("다시 시도", () => location.reload()), close)
     : unsure
@@ -393,7 +399,7 @@ export function initNet(): void {
       //   hashchange 는 click 뒤 따로 오는 차례라 click 의 누름 창이 이미 닫혀 있다. 화면 그리기보다 먼저 듣는다(initNet 이 가장 먼저 불림)
       if (armed.el?.isConnected) openAct(armed.el, "nav");
     }
-    ui.band?.remove(); ui.band = null; place();
+    dropBand();
   });
   window.addEventListener("resize", place);
 }
