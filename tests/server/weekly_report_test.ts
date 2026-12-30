@@ -221,10 +221,8 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
 Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지난 기간 사후관리 한 줄", ...opts, fn: async () => {
   await W(owner, "classSetup", { kind: "term", course_id: I.course, name: "2차", starts_on: "2027-01-01", ends_on: "2027-06-30" });
   const t2 = (await W(owner, "classMeta")).json.terms.find((t: J) => t.name === "2차").id;
-  // 2차 평가는 같은 학년도 1회부터 모은다(0052) — 차수 셈만 보려고 1차 때 본 시험은 잠깐 뺀다(끝에 되돌림)
-  const first = (await W(viewer, "evalRounds", { term_id: t2 })).json.rounds.map((x: J) => x.assessment_id);
-  eq(first.length, 3, "2차 = 1차 때 본 시험부터");
-  await sql`update class.course_mocks set included = false where course_id = ${I.course} and assessment_id = any(${first}::bigint[])`;
+  // 2차 평가는 2차 기간(1월부터) 안에 본 시험만 모은다(0059) — 1차 때 본 시험은 들어가지 않는다
+  eq((await W(viewer, "evalRounds", { term_id: t2 })).json.rounds, [], "2차 기간에 본 시험이 아직 없음");
   const e = (await W(viewer, "reportData", { term_id: t2, class_id: I.A })).json;
   eq([e.wins, e.reports, e.mockCount], [[], [], 0], "모의 회차가 없으면 차수 없음");
   eq((await W(viewer, "mockSheet", { term_id: t2 })).json.rounds, []);
@@ -246,7 +244,6 @@ Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지�
   eq(ga.summary.text.startsWith("가학생 학생은 리포트 2차 기간(모의고사 4~6회)"), true);
   const d1 = (await W(viewer, "reportData", { term_id: t2, class_id: I.A, k: 1 })).json;
   eq(d1.reports.find((x: J) => x.student_id === I["가학생"]).care, null);
-  await sql`update class.course_mocks set included = true where course_id = ${I.course} and assessment_id = any(${first}::bigint[])`;
 }});
 
 Deno.test({ name: "모의고사 성적표: 회차·반 거르기, 석차", ...opts, fn: async () => {
