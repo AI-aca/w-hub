@@ -130,15 +130,15 @@ export function iqCols(app: App): Col<Row>[] {
     // 작업공간 A: 영재학교만 지원한 학생도 '영재 ○○'(항목 116 — 자소서 목록과 같은 규칙, shared/ui/adm_school.ts). 작업공간 B 는 지원학교 하나
     SL.iq ? { key: "t", label: "지원학교", value: (r: Row) => sliceSchool(r), cell: sliceSchoolCell } : { key: "t", label: "지원학교", value: (r) => (app.ws === "yonsei" ? r.target_school || "" : admSchoolText(r.target_school, r.gifted_school)),
       cell: (r) => (app.ws === "yonsei" ? r.target_school || html`<span class="note">미정</span>` : admSchoolCell(r.target_school, r.gifted_school)) },
-    { key: "m", label: "수학/과학 담당", value: (r) => `${r.math_teacher}/${r.science_teacher}`, cell: (r) => (r.math_teacher || r.science_teacher ? `${r.math_teacher || "미정"} / ${r.science_teacher || "미정"}` : html`<span class="note">미정</span>`) }, // 둘 다 없으면 한 낱말(총괄 msg_b77750c154e8 4)
+    { key: "m", label: "수학/과학 담당", value: (r) => (r.math_teacher || r.science_teacher ? `${r.math_teacher}/${r.science_teacher}` : null), cell: (r) => (r.math_teacher || r.science_teacher ? `${r.math_teacher || "미정"} / ${r.science_teacher || "미정"}` : html`<span class="note">미정</span>`) }, // 둘 다 없으면 한 낱말(총괄 msg_b77750c154e8 4)
     // 칸 이름에 종류를 붙이고 종류마다 색 하나(원장님 12-24 — 두 목록이 같은 학생이라 헷갈림). 색은 iq.css 가 칸 자리로 칠하므로 이 칸들은 늘 표의 맨 뒤에 둔다
     // 작업공간 A(항목 170): 왼쪽에서 고른 종류 · 위 탭 학교의 묶음 한 칸. 작업공간 B 는 두 종류 칸 그대로
-    ...(SL.iq ? [{ key: "q", label: `${IQ_KO[SL.iq]} 질문`, value: (r: Row) => sliceSet(r)?.count ?? -1, cell: (r: Row) => sliceCell(app, r, "q") },
-      { key: "qn", label: "문항 · 답", value: (r: Row) => sliceSet(r)?.count ?? -1, cell: (r: Row) => sliceCell(app, r, "n") },
+    ...(SL.iq ? [{ key: "q", label: `${IQ_KO[SL.iq]} 질문`, value: (r: Row) => sliceSet(r)?.count ?? null, cell: (r: Row) => sliceCell(app, r, "q") },
+      { key: "qn", label: "문항 · 답", value: (r: Row) => sliceSet(r)?.count ?? null, cell: (r: Row) => sliceCell(app, r, "n") },
       { key: "qa", label: `${IQ_KO[SL.iq]} 답`, act: true, value: (r: Row) => (sliceSet(r) ? 1 : 0), cell: (r: Row) => sliceCell(app, r, "a") }] : [
-      { key: "rec", label: "생기부 질문", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : -1), cell: (r: Row) => cell(app, r, "record", "q") },
+      { key: "rec", label: "생기부 질문", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : null), cell: (r: Row) => cell(app, r, "record", "q") },
       { key: "reca", label: "생기부 답", act: true, value: (r: Row) => (has(r, "record") ? 1 : 0), cell: (r: Row) => cell(app, r, "record", "a") },
-      { key: "ps", label: "자소서 질문", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : -1), cell: (r: Row) => cell(app, r, "ps", "q") },
+      { key: "ps", label: "자소서 질문", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : null), cell: (r: Row) => cell(app, r, "ps", "q") },
       { key: "psa", label: "자소서 답", act: true, value: (r: Row) => (has(r, "ps") ? 1 : 0), cell: (r: Row) => cell(app, r, "ps", "a") }]),
   ];
 }

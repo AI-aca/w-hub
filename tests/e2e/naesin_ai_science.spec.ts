@@ -155,7 +155,7 @@ test("걷기(과학): 고르기 → 맞습니까 → 이미 있음 → PDF 올�
   }).toPass({ timeout: 20_000 });
   await rv.getByRole("button", { name: "확정 저장" }).click();
   const table = page.getByRole("table", { name: "문항 입력 표" });
-  await expect(table.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 밀도 견주기", { timeout: 30_000 });
+  await expect(table.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 밀도 견주기", { timeout: 30_000 });
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue(SUMMARY, { timeout: 60_000 });
   await shot(page, "sci_06_확정뒤");
   // 처음에 잘못 고른 시험은 건드리지 않음

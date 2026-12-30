@@ -8,6 +8,7 @@ import { expect as baseExpect, test, type APIRequestContext, type Download, type
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { near } from "./paper_near";
+import { prShot as prPic } from "./pr_shot";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -132,6 +133,19 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     }
   });
 }
+
+test("기출 시험 목록: '마지막 저장' 칸에는 날짜만, 누가는 '저장한 사람' 칸에 · 1280 에서도 옆으로 넘치지 않음", async ({ page }) => {
+  await openAs(page, "owner@test.kr", url("weiz", "qlist", 0, "1-중간"));
+  const t = page.locator("main.main table.t");
+  await expect(t.locator("tbody tr").first()).toBeVisible();
+  const th = (await t.locator("thead th").allTextContents()).map(words), at = th.findIndex((x) => x.startsWith("저장한사람"));
+  expect(at, "'저장한 사람' 칸").toBe(th.findIndex((x) => x.startsWith("마지막저장")) + 1);
+  await expect(t.locator("tbody tr").first().locator("td").nth(at)).toHaveText("원장");
+  await expect(t.locator("tbody tr").first().locator("td").nth(at - 1)).not.toContainText("원장");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "가로로 넘치지 않음").toBeLessThanOrEqual(0);
+  await prPic(page, 860, "qlist"); await prPic(page, 860, "qlist-1280", 1280);
+});
 
 test("긴 시험(문항 60 · 긴 총평): 장마다 같은 머리 · 꼬리 · 표 머리, 문항과 총평이 빠짐없이 한 번씩, 그림 · PDF 장 수가 같음", async ({ page }) => {
   await openAs(page, "owner@test.kr", url("weiz", "qreport", 2, "1-기말"));

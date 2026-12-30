@@ -278,10 +278,13 @@ Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale)
   const g2 = await wait(id, ["review"]);
   ok(g2.checks.stale, "분석 중에 고친 원문 → 낡음");
   ok(g2.checks.todo.some((t: J) => kind(t.key) === "stale"), JSON.stringify(g2.checks.todo));
-  // 선생님이 첫 줄 비고를 씀(총괄 결정 12-22 — 분석 다시 해도 사람이 쓴 비고는 덮지 않음)
+  // 비고 칸이 있던 화면이 보낸 초안: 비고는 세부 내용 아래 '[메모]' 줄로 붙음(12-29). 0054 전에 저장된 초안(비고가 따로 있음)은 분석 다시 뒤에도 사람이 쓴 비고를 잃지 않음
   const mine = g2.run.draft.questions.map((q: J, i: number) => (i === 0 ? { ...q, note: "가상 사람 비고" } : q));
   const dv = ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g2.run.draft_ver, questions: mine, ids: g2.run.draft.ids, cats: g2.run.draft.cats, comment: "", author: "" })).draft_ver;
   g2.run.draft_ver = dv;
+  const dq = ok200(await W("ed", "anaAiGet", { run_id: id })).run.draft.questions[0];
+  eq([dq.content, dq.note], [`${mine[0].content}\n[메모] 가상 사람 비고`, ""], "초안의 비고는 세부 내용으로");
+  await sql`update exam_analysis.ai_runs set draft = jsonb_set(draft, '{questions,0}', ${sql.json(mine[0])}) where id = ${id}`; // 옛 초안 모양
   // ⑤ 분석 다시 하는 동안 확정 막음(④ 총평은 확정 뒤라 검수 중 [총평 다시]는 409)
   code(await W("ed", "anaAiRedo", { run_id: id, what: "summary" }), 409, "bad_state");
   AI.gate = new Promise<void>((r) => { open = r; }); AI.gateKind = "ANALYZE";
@@ -290,7 +293,22 @@ Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale)
   code(cf, 409, "bad_state"); // 분석 다시 = 상태 analyzing(검수가 아님)
   open(); AI.gate = null; AI.gateKind = "";
   const g3 = await wait(id, ["review"]);
-  eq(g3.run.draft.questions[0].note, "가상 사람 비고", "분석 다시: 사람이 쓴 비고는 그대로");
+  ok(g3.run.draft.questions[0].content.endsWith("\n[메모] 가상 사람 비고") && g3.run.draft.questions[0].note === "", `분석 다시: 옛 초안에 사람이 쓴 비고는 세부 내용 뒤에: ${JSON.stringify(g3.run.draft.questions[0])}`);
+  await cancel(id);
+}});
+
+Deno.test({ name: "AI 확정: 다른 줄에 같은 메모 · 일부만 같은 메모가 있어도 없어질 메모는 묻고 저장하지 않음(엑셀 · 가져오기 · 통째 저장은 question_note_test)", ...opts, fn: async () => {
+  const kk = key("바다중", { semester: 2 }), M = "\n[메모] ";
+  const old = [{ no: "1", content: `옛 하나${M}오류` }, { no: "2", content: `옛 둘${M}다시 보기` }];
+  ok200(await W("ed", "anaSave", { ...kk, base: 0, author: "", comment: "", memo: "", questions: old }));
+  const id = await start("ed", kk, [{ meta: META({ school: { text: "바다중학교" }, semester: { text: "2학기", value: 2 }, period: { text: "2학기 중간고사", value: "중간" } }), qs: qs(3) }], { dup_ok: true });
+  const g = await wait(id, ["review"]), d = g.run.draft;
+  const memo = ["오류 아님", "", "다시 보기"], mine = d.questions.map((q: J, i: number) => (memo[i] ? { ...q, content: `새 문항 ${i + 1}${M}${memo[i]}` } : q));
+  ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g.run.draft_ver, questions: mine, ids: d.ids, cats: d.cats, comment: "", author: "" }));
+  const g2 = ok200(await W("ed", "anaAiGet", { run_id: id }));
+  const cf = await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g2.run.draft_ver, acks: g2.checks.todo.map((t: J) => t.key) });
+  code(cf, 409, "memo_lost"); ok(String(cf.json.error).includes("2줄(1번, 2번)"), cf.json.error);
+  eq(ok200(await W("ed", "anaSheet", kk)).questions.map((q: J) => q.content), old.map((q) => q.content), "묻는 동안 그대로");
   await cancel(id);
 }});
 
@@ -483,7 +501,6 @@ Deno.test("결함1 q_map: 저장 번호 '7' 과 원문 번호 '7.' 이 이어진
   eq(a.qs.map((x) => x.src), ["p1#1", "p1#2"]);
 });
 
-// 총괄 결정 12-22(항목 150): AI 가 문항 입력 표를 채우는 규칙 — 비고 = AI note · 유형(수학·과학) = AI category 가 유형 선택 목록에 있을 때만
 // 원장님 12-29: AI 가 쓰는 글은 '~입니다 · ~합니다'로 — 지시문 뒤에 덧붙이는 글과, 그래도 다르게 온 글을 알리는 셈
 Deno.test("말투: '~입니다 · ~합니다'로 끝나지 않는 문장 찾기(제목 줄 · 부호 · 괄호 설명)", async () => {
   const { plainEnds } = await import("../../supabase/functions/api/lib/exam_ai_text.ts");
@@ -492,16 +509,17 @@ Deno.test("말투: '~입니다 · ~합니다'로 끝나지 않는 문장 찾기(
   eq([plainEnds("출제 경향\n고르게 나왔습니다.", true), plainEnds("출제 경향\n고르게 나왔다.\n대비 필요함", true).length], [[], 2], "총평의 제목 줄은 세지 않음");
 });
 
-Deno.test("③ 분석 → 표 칸: note 는 비고에 · category 는 유형 목록에 있을 때만 유형에(없으면 비움, 범주는 늘 cats) · 영어는 AI qtype 그대로", async () => {
+// 총괄 결정 12-22(항목 150): AI 가 문항 입력 표를 채우는 규칙 — AI note 는 표에 넣지 않음(12-29 비고 칸을 없앰, 검수 화면의 메모로만) · 유형(수학·과학) = AI category 가 유형 선택 목록에 있을 때만
+Deno.test("③ 분석 → 표 칸: note 는 표에 넣지 않음 · category 는 유형 목록에 있을 때만 유형에(없으면 비움, 범주는 늘 cats) · 영어는 AI qtype 그대로", async () => {
   const { analyzeOf } = await import("../../supabase/functions/api/lib/exam_ai.ts");
   const qs = [{ id: "a#1", number: "1", content: "가상 하나", category: "융합", note: "가상 그림 확인 필요" }, { id: "a#2", number: "2", content: "가상 둘", category: "신경향", note: "" }];
   const r = analyzeOf({ subject_check: "match", questions: qs }, "basic", { ids: ["a#1", "a#2"], lists: { qtype: ["융합", "가상 계산"] } });
-  eq(r.questions.map((x) => [x.qtype, x.note]), [["융합", "가상 그림 확인 필요"], ["", ""]]);
+  eq(r.questions.map((x) => [x.qtype, x.note]), [["융합", ""], ["", ""]]);
   eq(r.cats, ["융합", "신경향"], "범주 칸은 목록과 상관없이");
   const none = analyzeOf({ subject_check: "match", questions: qs }, "basic", { ids: ["a#1", "a#2"] });
   eq(none.questions.map((x) => x.qtype), ["", ""], "유형 목록이 없으면 비움");
   const en = analyzeOf({ subject_check: "match", questions: [{ ...qs[0], qtype: "가상 빈칸" }] }, "english", { ids: ["a#1"], lists: { qtype: ["융합"] } });
-  eq([en.questions[0].qtype, en.questions[0].note], ["가상 빈칸", "가상 그림 확인 필요"]);
+  eq([en.questions[0].qtype, en.questions[0].note], ["가상 빈칸", ""]);
 });
 
 // 12-22: 기본 형태(객관식 · 주관식 · 서술형)와 선택 목록이 겹치면 점검 글의 고를 수 있는 값에 한 번만

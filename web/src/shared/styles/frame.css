@@ -256,7 +256,7 @@ table:is(.t,.g):where(:not(.rp-t):not(.paper table):not(.rp-page table)) :is(th,
 .card>:is(.tbox,.cb.flush):first-child table:is(.t,.g) thead tr:first-child th:first-child{border-top-left-radius:var(--r-l)}
 .card>:is(.tbox,.cb.flush):first-child table:is(.t,.g) thead tr:first-child :is(th:last-child){border-top-right-radius:var(--r-l)}
 .card>:is(.tbox,.cb.flush):last-child table:is(.t,.g):not(.nr-band) tbody:last-child tr:last-child>:first-child{border-bottom-left-radius:var(--r-l)}
-/* 입력 표 맞춤(D — 머리와 칸 같게, 기본 가운데): 칸 안 입력 글자도 가운데. 긴 글 칸(비고 · 문항 내용 — td 에 .l)만 내용 왼쪽, 머리는 가운데(요구 30)(입력 글자는 text-align-last 까지 왼쪽 — 위 줄의 가운데를 이겨야 함, 총괄 msg_4d54a2e12db3 (30)) */
+/* 입력 표 맞춤(D — 머리와 칸 같게, 기본 가운데): 칸 안 입력 글자도 가운데. 긴 글 칸(세부 내용 — td 에 .l)만 내용 왼쪽, 머리는 가운데(요구 30)(입력 글자는 text-align-last 까지 왼쪽 — 위 줄의 가운데를 이겨야 함, 총괄 msg_4d54a2e12db3 (30)) */
 table.g td.inp :is(input,select){text-align:center;text-align-last:center}
 table.g td.l input{text-align:left;text-align-last:left;padding-left:var(--sp-3)}
 table.g td.who1{white-space:nowrap;text-align:center}

@@ -2,7 +2,7 @@
 // 숫자 · 글자는 모두 계산 파일(shared/core/paper_calc)의 결과를 그대로 쓴다. 구역 이름 · 원형 그래프 · 색 · %는 화면과 종이가 같은 함수(donutT)로 그려 갈라지지 않는다(원장님 12-29).
 // 원본과 견줌: tests/e2e/paper_compare.spec.ts(숫자 · 글자는 차이 0, 일부러 다르게 한 것은 대조표 53 의 18-3). 이 파일은 CSS 를 가져오지 않는다.
 import { html, nothing, svg, type TemplateResult } from "lit-html";
-import { colW, diffRank, FIELD_LABEL, type Panel, type Question, type ReportView, type StatsResult, type StatsView } from "../../shared/core/paper_calc";
+import { colW, diffRank, FIELD_LABEL, type Panel, publicContent, type Question, type ReportView, type StatsResult, type StatsView } from "../../shared/core/paper_calc";
 import { josa } from "../../shared/core/josa";
 
 /** 원형 그래프 조각 색(결과지 색 한 벌, print.css — 남색 · 녹색에 연노랑). 난이도(변형 유무)는 단계 색 --s0..4 로 표의 알약과 같은 색 */
@@ -60,9 +60,9 @@ export function reportPaper(v: ReportView, qs: Question[], h: PaperHead, part: P
   const dk = v.dkey, d = v.dOrder, [a, b] = part.rows, list = qs.slice(a, b);
   const rows = !v.eng
     ? html`<colgroup>${col(noW(qs))}${col(colW(qs, dk, "난이도", 9, 30, 40, 110))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "qtype", "유형", 9, 30, 44, 120))}${col(150)}<col></colgroup>
-      <thead><tr><th class="no">번호</th><th>난이도</th><th>형태</th><th>유형</th><th>단원</th><th>세부 내용</th></tr></thead><tbody>${list.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td class="u">${q.unit}</td><td>${q.content}</td></tr>`)}</tbody>`
+      <thead><tr><th class="no">번호</th><th>난이도</th><th>형태</th><th>유형</th><th>단원</th><th>세부 내용</th></tr></thead><tbody>${list.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td class="u">${q.unit}</td><td>${publicContent(q.content)}</td></tr>`)}</tbody>`
     : html`<colgroup>${col(noW(qs))}${col(colW(qs, dk, FIELD_LABEL[dk], 9, 30, 40, 130))}${col(colW(qs, "form", "형태", 9, 30, 40, 100))}${col(colW(qs, "source", "출처", 9.5, 14, 36, 130))}${col(colW(qs, "qtype", "유형", 9.5, 14, 36, 140))}<col></colgroup>
-      <thead><tr><th class="no">번호</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${list.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw u">${q.source}</td><td class="nw">${q.qtype}</td><td>${q.content}</td></tr>`)}</tbody>`;
+      <thead><tr><th class="no">번호</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${list.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw u">${q.source}</td><td class="nw">${q.qtype}</td><td>${publicContent(q.content)}</td></tr>`)}</tbody>`;
   return html`${part.first ? html`
     <div class="rp-head"><div class="rp-title">${h.school} ${h.grade}학년 ${h.sem}학기 ${h.period}고사 분석 <small>(${h.year}학년도)</small></div>
       <div class="rp-tags"><span class="on">${h.subject}</span>${v.curTxt ? html`<span>${v.curTxt}</span>` : nothing}</div></div>
@@ -82,7 +82,7 @@ export function reportPaper(v: ReportView, qs: Question[], h: PaperHead, part: P
 // blank = 문항이 없을 때 원본의 한 줄 상자 대신 그릴 것(화면은 report.ts 가 넘김 — 갈 곳이 있는 상자). 안 넘기면 원본 그대로(대조 시험)
 export function reportScreen(v: ReportView, qs: Question[], h: PaperHead, blank?: TemplateResult): TemplateResult {
   const dk = v.dkey, d = v.dOrder, comment = h.comment.trim();
-  const c = (q: Question) => html`<td class="c">${q.content ? q.content : html`<span class="empty-c">-</span>`}</td>`;
+  const c = (q: Question) => html`<td class="c">${publicContent(q.content) || html`<span class="empty-c">-</span>`}</td>`;
   const srows = !v.eng
     ? html`<colgroup>${col(72)}${col(colW(qs, dk, "난이도", 12.5, 46, 104, 190))}${col(colW(qs, "form", "형태", 12.5, 46, 104, 160))}${col(colW(qs, "qtype", "유형", 12.5, 46, 104, 190))}${col(200)}<col></colgroup><thead><tr><th class="no">번호</th><th>난이도</th><th>형태</th><th>유형</th><th>단원</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td class="u">${q.unit}</td>${c(q)}</tr>`)}</tbody>`
     : html`<colgroup>${col(72)}${col(colW(qs, dk, FIELD_LABEL[dk], 12.5, 46, 104, 200))}${col(colW(qs, "form", "형태", 12.5, 46, 104, 160))}${col(colW(qs, "source", "출처", 13.5, 26, 96, 180))}${col(colW(qs, "qtype", "유형", 13.5, 26, 104, 200))}<col></colgroup><thead><tr><th class="no">번호</th><th>${FIELD_LABEL[dk]}</th><th>형태</th><th>출처</th><th>유형</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw s">${q.source}</td><td class="nw">${q.qtype}</td>${c(q)}</tr>`)}</tbody>`;

@@ -207,7 +207,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(page.locator("#toasts")).toContainText(/확정했습니다\(문항 3개\)\.|확정한 문항으로 총평을 써서/);
   await expect(rv).toHaveCount(0);
   const table = page.getByRole("table", { name: "문항 입력 표" });
-  await expect(table.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 확률 서술 문항입니다.");
+  await expect(table.getByLabel("3번째 줄 세부 내용")).toHaveValue("가상 확률 서술 문항입니다.");
   // 확정한 문항으로 쓴 총평이 끝나면 표를 다시 불러 총평 칸에(그동안 '④ 총평' 카드)
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
   await expect(page.getByRole("region", { name: "AI 총평" })).toHaveCount(0);
@@ -217,7 +217,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "한글 내려받기" }).click();
   const hx = page.getByRole("dialog", { name: "한글 파일 확인" });
-  await expect(hx.getByTestId("hwpx-notes")).toContainText("시험지 원문과 잇지 못해 저장된 문항 내용(분석표의 문항 내용)으로 넣은 문항: 2, 서답형 1.");
+  await expect(hx.getByTestId("hwpx-notes")).toContainText("시험지 원문과 잇지 못해 저장된 세부 내용(분석표의 세부 내용)으로 넣은 문항: 2, 서답형 1.");
   await shot(page, "ai_06b_한글파일_알림_1440");
   await hx.getByRole("button", { name: "그래도 내려받기" }).click();
   const d = await dl;

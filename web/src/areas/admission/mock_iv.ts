@@ -13,6 +13,8 @@ import { sendKeys } from "../../shared/core/resend";
 import { admHref, withQ } from "../../shared/core/route";
 import { ask, errMsg, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { moreNote, typedMore } from "../../shared/ui/typed_more";
+import { guardLeave } from "../../shared/ui/dialog";
+import { saveWait } from "../../shared/ui/leave_wait";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -36,6 +38,10 @@ interface Resp { school_year: number; /** 서버가 돌려준 구분: 'gifted' �
 const M = { ws: "", errY: "", errK: "" as Kind, loadingKind: "" as Kind, data: null as Resp | null, err: "", loadingYear: "", seq: 0, st: "" as SaveSt, msg: "", busy: false };
 /** 실제 면접일 칸에 친(고른) 값이 저장된 값과 다른 동안: '학년도|학교' → 칸 값. 이 동안 칸 옆에 [저장](#216 확인 — 달력에서 고르면 칸을 떠나기 전까지 저장되지 않으므로) */
 const ivEdit = new Map<string, string>();
+/** 고르고 아직 저장하지 않은 면접일이 있거나 칸을 보내는 중이면, 옮기거나 창을 닫거나 로그아웃할 때 공용 물음(보내는 중이면 답을 기다린다) */
+const SW = saveWait();
+guardLeave({ dirty: () => ivEdit.size > 0, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0], discard: () => { ivEdit.clear(); SW.drop(); }, saving: SW.now,
+  msg: () => `저장하지 않은 실제 면접일이 있습니다: ${[...ivEdit.keys()].map((k) => k.slice(k.indexOf("|") + 1)).join(" · ")}. 옮기면 고른 날짜가 없어집니다.` });
 /** 다시 보내기 열쇠(항목 128, shared/core/resend) */
 const KEYS = sendKeys();
 /** 학년도 = 왼쪽 '입시 학년도'(화면 안 고르기 없음, 항목 117 E5) */
@@ -66,7 +72,9 @@ async function load(app: App): Promise<void> {
 const SENT = { at: "", v: "" };
 async function run(app: App, fn: () => Promise<unknown>, ok: string, del = false): Promise<boolean> {
   M.busy = true; M.st = "saving"; M.msg = ""; app.redraw();
-  try { await fn(); M.st = "saved"; M.msg = ok; return true; } catch (e) {
+  const done = SW.start();
+  try { await fn(); done(true); M.st = "saved"; M.msg = ok; return true; } catch (e) {
+    done(false);
     M.st = del && refused(e) ? "" : "failed"; M.msg = errMsg(e);
     toast(e instanceof ApiError && e.status === 409 ? `${M.msg} 최신 일정을 다시 불러왔습니다.` : M.msg, "bad");
     return false;
@@ -139,7 +147,7 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
         return html`<tr><td class="l">${nw(n)}</td>
         <td style="text-align:left"><input class="sel" type="date" style="max-width:220px" aria-label=${`${n} 실제 면접일`} .value=${iso} ?disabled=${M.busy}
           @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); commit(e.target as HTMLInputElement); } }}
-          @blur=${(e: Event) => commit(e.target as HTMLInputElement)}
+          @blur=${(e: Event) => { if (ivEdit.has(key) && !document.querySelector("dialog[open]")) commit(e.target as HTMLInputElement); /* 떠날 때 묻는 창이 떠서 칸을 벗어난 것 · [버리고 옮기기]로 버린 날짜는 저장하지 않는다 */ }}
           @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (v === iso) ivEdit.delete(key); else ivEdit.set(key, v); app.redraw(); }}>
           ${edit !== undefined && edit !== iso ? html`<button class="btn sm pri" style="margin-left:6px" aria-label=${`${n} 면접일 저장`} ?disabled=${M.busy}
             @mousedown=${(e: Event) => e.preventDefault()} @click=${(e: Event) => { const el = (e.currentTarget as HTMLElement).closest("td")?.querySelector("input"); if (el) commit(el); }}>저장</button>` : nothing}

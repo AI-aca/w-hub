@@ -13,20 +13,40 @@ export type Layout = "basic" | "english";
 /** 선택 목록 종류 이름(KIND_LABEL L798) */
 export const KIND_LABEL: Record<CodeKind, string> = { form: "형태", source: "출처", qtype: "유형", unit: "단원", difficulty: "난이도", variant: "변형 유무" };
 /** 칸 이름(FIELD L799) */
-export const FIELD_LABEL: Record<QField, string> = { no: "번호", form: "형태", source: "출처", qtype: "유형", unit: "단원", difficulty: "난이도", variant: "변형 유무", content: "문항 내용", note: "비고" };
+export const FIELD_LABEL: Record<QField, string> = { no: "번호", form: "형태", source: "출처", qtype: "유형", unit: "단원", difficulty: "난이도", variant: "변형 유무", content: "세부 내용", note: "비고" };
 export const LEVEL_NAME = (l: string): string => ({ 중: "중학교", 고: "고등학교" } as Record<string, string>)[l] || `${l}학교`;
 /** 시험 4개(EXAMS4 L806) */
 export const PAPER_SLOTS: [number, "중간" | "기말"][] = [[1, "중간"], [1, "기말"], [2, "중간"], [2, "기말"]];
 /** 원본 서버 한도(§3-1): 문항 200개, 내용·비고 2,000자, 총평 10,000자, 비고(메모) 2,000자 */
 export const PAPER_LIMIT = { questions: 200, content: 2000, comment: 10000, memo: 2000, author: 40 };
 
-/** 입력 칸(layout L810): basic = 번호·형태·유형·단원·난이도·내용·비고, english = 번호·형태·출처·유형·난이도(고등은 변형 유무)·내용·비고 */
+/** 문항의 옛 비고를 세부 내용 아래 줄로(원장님 12-29, 대조표 53 '일부러 다름'): '[메모] 비고 글'을 새 줄로 붙임(세부 내용이 비면 그 한 줄, 이미 그 줄로 끝나면 그대로).
+ *  비고가 배점뿐이면('3' · '3점' · '(4.5점)') 붙이지 않는다. 엑셀 · 옛 기록 · 옛 화면이 보낸 비고를 받을 때 쓴다. supabase/migrations/0054 의 SQL 과 같은 규칙 */
+export const MEMO = "[메모]";
+export const POINTS_ONLY = /^[([]?\s*[0-9]+(\.[0-9]+)?\s*점?\s*[)\]]?$/;
+export const withNote = (content: string, note: string): string => {
+  const m = `${MEMO} ${note}`;
+  return !note.trim() || POINTS_ONLY.test(note.trim()) || content === m || content.endsWith(`\n${m}`) ? content : content.trim() ? `${content}\n${m}` : m;
+};
+/** 홈페이지 · 리포트 · 인쇄 · 저장 그림 · 한글 파일 · AI 에 나가는 세부 내용: '[메모]'로 시작하는 줄 앞까지(그 줄부터는 내부 메모). 글 가운데의 '[메모]'라는 말은 세부 내용이라 자르지 않는다(12-30).
+ *  글의 표시만 본다 — 선생님이 표시를 지우면 세부 내용으로 본다. 붙여넣기가 이 줄바꿈을 빈칸으로 바꾸지 않게 memoLines 를 같이 쓴다 */
+export const publicContent = (content: string): string => content.split(/^\s*[[［]\s*메모\s*[\]］]/m)[0].trim();
+/** 여러 칸 붙여넣기의 세부 내용: 칸 안 줄바꿈은 빈칸 하나로(공용 약속), '[메모]' 줄 앞의 줄바꿈만 남긴다 */
+export const memoLines = (v: string): string => v.replace(/\n+(?!\s*[[［]\s*메모\s*[\]］])/g, " ");
+/** 합친 글이 한도(2,000자)를 넘으면 합치지 않고 비고에 그대로 둔다(글을 잃지 않게 — 저장할 때는 lib/paper_scope.ts cleanRows 가 알리고 멈춘다) */
+export const foldNote = <T extends { content?: string; note?: string }>(q: T): T => {
+  if (!q.note) return q;
+  const content = withNote(q.content ?? "", q.note);
+  return content.length > PAPER_LIMIT.content ? q : { ...q, content, note: "" };
+};
+
+/** 입력 칸(layout L810): basic = 번호·형태·유형·단원·난이도·세부 내용, english = 번호·형태·출처·유형·난이도(고등은 변형 유무)·세부 내용. 비고 칸은 없앴다(위) */
 export function fieldsOf(layout: string, level: string): QField[] {
-  if (layout === "english") return level === "고" ? ["no", "form", "source", "qtype", "variant", "content", "note"] : ["no", "form", "source", "qtype", "difficulty", "content", "note"];
-  return ["no", "form", "qtype", "unit", "difficulty", "content", "note"];
+  if (layout === "english") return level === "고" ? ["no", "form", "source", "qtype", "variant", "content"] : ["no", "form", "source", "qtype", "difficulty", "content"];
+  return ["no", "form", "qtype", "unit", "difficulty", "content"];
 }
-/** 엑셀 업로드 필수 열(upRequired L1397): 비고 빼고, 영어는 문항 내용도 선택 */
-export const uploadRequired = (layout: string, level: string): QField[] => fieldsOf(layout, level).filter((f) => f !== "note" && !(f === "content" && layout === "english"));
+/** 엑셀 업로드 필수 열(upRequired L1397): 영어는 세부 내용도 선택 */
+export const uploadRequired = (layout: string, level: string): QField[] => fieldsOf(layout, level).filter((f) => !(f === "content" && layout === "english"));
 
 /** 빈 문항 한 줄 */
 export const blankQ = (): Question => Object.fromEntries(QF.map((f) => [f, ""])) as Question;
@@ -207,9 +227,9 @@ export function extractExam(sheets: Sheet[], c: ExamCtx): Extracted {
   }
   return out;
 }
-/** 업로드 적용: 읽은 문항 → 칸 9개(normValue 보정) */
+/** 업로드 적용: 읽은 문항 → 칸(normValue 보정). 비고 열은 세부 내용 뒤에 붙임(foldNote) */
 export const toQuestions = (layout: string, qs: Record<string, string>[]): Question[] =>
-  qs.map((o) => Object.fromEntries(QF.map((f) => [f, normValue(layout, f, o[f] || "")])) as Question);
+  qs.map((o) => foldNote(Object.fromEntries(QF.map((f) => [f, normValue(layout, f, o[f] || "")])) as Question));
 
 /** 영어(출처·유형형) 출처 고르기에 늘 두는 값: 듣기 문항은 따로 칸 없이 출처 '듣기'로 넣는다(원장님 12-22 15번). 설정의 출처 목록에 없어도 고를 수 있게 — 저장된 값은 그대로 */
 export const EN_SOURCE_ALWAYS = "듣기";
@@ -256,7 +276,7 @@ export function buildImport(files: ImportFile[], known: Set<string>, layoutOf: (
       const k = [src.subject, o.school, sem.year, sem.semester, term, grade].join("|");
       if (!groups.has(k)) groups.set(k, { subject: src.subject, school: o.school, year: sem.year, semester: sem.semester, term, grade });
       const g = groups.get(k)!;
-      if (src.kind === "question") { (g.questions ||= []).push(Object.fromEntries(QF.map((f) => [f, normValue(layoutOf(src.subject), f, o[f] || "")])) as Question); qn++; }
+      if (src.kind === "question") { (g.questions ||= []).push(...toQuestions(layoutOf(src.subject), [o])); qn++; }
       else { g.comment = o.comment || ""; if ("author" in m) g.author = o.author || ""; cn++; }
     });
   }
@@ -353,15 +373,14 @@ export const statsFileBase = (a: StatsArgs, schoolName: string, centerName: stri
 export const reportFileBase = (year: number, school: string, grade: number, sem: number, period: string, subject: string): string =>
   `${year}학년도_${school}_${grade}학년_${sem}학기_${period}_${subject}`;
 
-/** 존칭·오타 분석 대상(spellTargets L1248): 보이는 칸 중 내용·비고, 총평(존칭도)·비고(메모). 한글이 있고 이미 점검한 글이 아닌 것 */
+/** 존칭·오타 분석 대상(spellTargets L1248): 세부 내용, 총평(존칭도)·시험 비고(메모). 한글이 있고 이미 점검한 글이 아닌 것 */
 export interface SpellTarget { id: string; text: string; label: string; honor?: boolean }
 export function spellTargets(rows: Question[], fields: QField[], comment: string, memo: string, ok: Set<string>): SpellTarget[] {
   const out: SpellTarget[] = [];
-  rows.forEach((r, i) => (["content", "note"] as const).forEach((f) => {
-    if (!fields.includes(f)) return;
-    const t = String(r[f] ?? "");
-    if (t.trim()) out.push({ id: `r${i}.${f}`, text: t, label: `${r.no || i + 1}번 문항 · ${FIELD_LABEL[f]}` });
-  }));
+  if (fields.includes("content")) rows.forEach((r, i) => {
+    const t = String(r.content ?? "");
+    if (t.trim()) out.push({ id: `r${i}.content`, text: t, label: `${r.no || i + 1}번 문항 · ${FIELD_LABEL.content}` });
+  });
   if (comment.trim()) out.push({ id: "comment", text: comment, label: "문항 분석 총평", honor: true });
   if (memo.trim()) out.push({ id: "memo", text: memo, label: "비고" });
   return out.filter((x) => /[가-힣]/.test(x.text) && !ok.has(x.text));

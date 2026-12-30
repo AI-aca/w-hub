@@ -6,7 +6,7 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str, strIn } from "../../lib/util.ts";
-import { keptRows, lockKey, paperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
+import { askMemo, keepMemo, keptRows, lockKey, paperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
 import { PAPER_LIMIT } from "../../lib/paper_calc.ts";
 import { subjectIn } from "../../lib/naesin_scope.ts";
 import { writePaper } from "./papers.ts";
@@ -117,9 +117,10 @@ export default [
       // 총평 작성자 = 확정한 사람(총괄 결정 12-22 — 확정 전 화면에는 'AI 초안')
       const c = { author: textIn(me.name || me.email, PAPER_LIMIT.author, "작성자"), comment: "", memo: p?.memo ?? "", questions: qs };
       if (p) {
-        const old = await questionsOf(tx, p.id);
+        const old = await questionsOf(tx, p.id), m = keepMemo(old, qs);
+        askMemo(m.lost, b.memo_ok); c.questions = m.questions;
         if (old.length || p.comment || p.author) {
-          if (!(sameQs(old, qs) && p.comment === c.comment && p.author === c.author)) {
+          if (!(sameQs(old, c.questions) && p.comment === c.comment && p.author === c.author)) {
             await putBackup(tx, ws, k, { author: p.author, comment: p.comment, memo: p.memo, questions: old, saved_at: p.updated_at, saved_by: p.by_name }, me.email);
           }
         }

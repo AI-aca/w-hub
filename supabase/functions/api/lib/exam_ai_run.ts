@@ -5,7 +5,7 @@ import type { Tx } from "./db.ts";
 import type { AreaAccess } from "./perm.ts";
 import { fail, numIn } from "./util.ts";
 import { paperSchool } from "./paper_scope.ts";
-import { type CodeKind, type Question, unitOptions } from "./paper_calc.ts";
+import { type CodeKind, foldNote, type Question, unitOptions } from "./paper_calc.ts";
 import { pdfGaps } from "./exam_ai_pdf.ts";
 import { cleanNo } from "./hwpx/tidy.ts";
 import { type CurKey, META_KO, type MetaField } from "./exam_ai_meta.ts";
@@ -38,6 +38,7 @@ export async function runById(tx: Tx, ws: string, id: number, lock = false): Pro
       r.school_year, r.subject, r.grade, r.semester, r.period, r.status, r.job_id::text as job_id, r.meta_check, r.meta_choice, r.draft, r.draft_ver,
       r.base_paper_ver, r.base_paper_id::int as base_paper_id, r.paper_id::int as paper_id, r.error, r.created_by, r.created_at, r.updated_at, r.confirmed_by, r.confirmed_at, r.summary, r.model, r.mode
     from exam_analysis.ai_runs r join org.schools s on s.id = r.school_id where r.id = ${id} and r.workspace_id = ${ws}`;
+  if (r?.draft?.questions) r.draft = { ...r.draft, questions: (r.draft.questions as Question[]).map(foldNote) }; // 비고 칸이 있을 때 만든 초안(12-29 전): 비고를 세부 내용에 보이게
   return (r as unknown as RunRow) ?? null;
 }
 

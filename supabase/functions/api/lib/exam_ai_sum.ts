@@ -7,7 +7,7 @@ import { db, type Tx } from "./db.ts";
 import { fail } from "./util.ts";
 import { englishStats, EXAM_ADDON, examStats, stepPrompts, textOnly } from "./exam_ai.ts";
 import { latexText, plainEnds } from "./exam_ai_text.ts";
-import { curOf } from "./paper_calc.ts";
+import { curOf, publicContent } from "./paper_calc.ts";
 import { questionsOf } from "./paper_scope.ts";
 import { bumpPaper, logCell } from "./paper_cells.ts";
 import { codeLists, layoutOf, qsSig, runById, type RunRow } from "./exam_ai_run.ts";
@@ -30,7 +30,7 @@ export async function summaryStep(ws: string, runId: number, until: number, by: 
     return { r: r!, qs, order, english: (await layoutOf(tx, r!.center_id, r!.subject)) === "english", p: await stepPrompts(tx, ws, "exam_summary", ["common", "summary"]) };
   });
   const qs = prep.qs, en = prep.english, stats = { ...(en ? englishStats : examStats)(qs, prep.order), sig: qsSig(qs) };
-  const input = { exam: examInfo(prep.r), stats, questions: qs.map((q) => ({ no: q.no, form: q.form, ...(en ? { qtype: q.qtype, source: q.source, variant: q.variant } : { unit: q.unit }), difficulty: q.difficulty, content: q.content })) };
+  const input = { exam: examInfo(prep.r), stats, questions: qs.map((q) => ({ no: q.no, form: q.form, ...(en ? { qtype: q.qtype, source: q.source, variant: q.variant } : { unit: q.unit }), difficulty: q.difficulty, content: publicContent(q.content) })) };
   const { text, model } = await textOnly(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text.summary}${en ? `\n\n${EXAM_ADDON.summary_english}` : ""}\n\n${EXAM_ADDON.tone_summary}\n\n[입력]\n${JSON.stringify(input)}`, until);
   const summary = latexText(text.trim()).slice(0, 10000);
   return {

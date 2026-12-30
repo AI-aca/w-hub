@@ -77,15 +77,17 @@ function run(app: App, fn: () => Promise<void>, del = false, cell: Cell = { key:
 }
 /** what = 글이 든 칸(떠나기 전에 묻는다) · name = 글이 아닌 일의 이름 */
 interface Cell { key: string; what: string; name?: string; raw?: string }
-async function runNow(app: App, fn: () => Promise<void>, del: boolean, cell: Cell): Promise<void> {
+async function runNow(app: App, fn: () => Promise<void>, del: boolean, cell: Cell): Promise<boolean> {
   SG.st = "saving"; SG.stMsg = ""; FAILS.delete(""); FAILS.delete(cell.key); app.redraw();
   try {
     await fn();
     if (SG.st === "saving") { SG.st = "saved"; SG.stMsg = `자동 저장됨 ${nowHm()}`; }
+    return true;
   } catch (e) {
     if (del && refused(e)) SG.st = "";
     else { SG.st = "failed"; SG.stMsg = errMsg(e); FAILS.set(cell.key, { ...cell, msg: cell.name ? `${cell.name}: ${SG.stMsg}` : SG.stMsg, again: () => run(app, fn, del, cell) }); }
     toast(cell.name ? `${cell.name}: ${errMsg(e)}` : errMsg(e), "bad");
+    return false;
   } finally { app.redraw(); }
 }
 
@@ -215,7 +217,7 @@ function subjectsCard(app: App): TemplateResult {
         <td class="act"><button class="btn sm" ?disabled=${i === list.length - 1} aria-label=${`${s.name} 아래로`} @click=${() => void moveSubject(app, list, i, "down")}>아래로</button></td>
         <td><label><input type="checkbox" .checked=${live(FLIP.get(s.id) ?? s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${FLIP.get(s.id) ?? s.active ? "사용" : "사용 안 함"}</label></td>
         <td class="note">${cnt(s.name) ?? (SG.countErr ? "?" : "…")}${cnt(s.name) === null ? "" : "건"}</td>
-        <td><button class="btn sm" ?disabled=${cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>삭제</button></td></tr>`)}</tbody></table></div>
+        <td><button class="btn sm bad" ?disabled=${cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>삭제</button></td></tr>`)}</tbody></table></div>
     <div class="an-tools" style="margin-top:10px"><input class="sel" style="width:220px" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
       <select class="sel" style="width:auto" aria-label="새 과목 입력 형식" @change=${(e: Event) => { SG.newLayout = (e.target as HTMLSelectElement).value; }}>
         <option value="basic" .selected=${live(SG.newLayout === "basic")}>단원·난이도형</option><option value="english" .selected=${live(SG.newLayout === "english")}>출처·유형형</option></select>

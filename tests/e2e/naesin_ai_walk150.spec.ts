@@ -205,7 +205,7 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   }).toPass({ timeout: 20_000 });
   await rv.getByRole("button", { name: "확정 저장" }).click();
   const table = page.getByRole("table", { name: "문항 입력 표" });
-  await expect(table.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 일차함수 그래프의 기울기를 구하는 문항입니다.", { timeout: 30_000 });
+  await expect(table.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 일차함수 그래프의 기울기를 구하는 문항입니다.", { timeout: 30_000 });
   const card = page.getByRole("region", { name: "AI 총평" });
   await expect(card.getByRole("button", { name: "총평 다시" })).toBeVisible({ timeout: 60_000 });
   const failToast = page.locator("#toasts .toast.bad").filter({ hasText: "총평을 쓰지 못했습니다" });
@@ -241,11 +241,11 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   await expect.poll(async () => ((await call(page.request, "anaSheet", { school_id: S.sc2, school_year: year, subject: "수학", grade: 2, semester: 1, period: "기말" })).paper?.comment ?? ""), { timeout: 20_000 }).toBe(long);
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue(long);
   await shot(page, "w150_11b_총평글자수");
-  // AI 가 채운 칸(총괄 결정 12-22): 유형 = 범주가 유형 목록에 있을 때만(1 · 2번 일반/교과, 3번 융합은 목록에 없어 빈칸) · 비고 = AI note · 총평 작성자 = 확정한 사람
+  // AI 가 채운 칸(총괄 결정 12-22): 유형 = 범주가 유형 목록에 있을 때만(1 · 2번 일반/교과, 3번 융합은 목록에 없어 빈칸) · AI 메모(note)는 표에 넣지 않음(12-29) · 총평 작성자 = 확정한 사람
   await expect(table.getByLabel("1번째 줄 유형")).toHaveValue("일반/교과");
   await expect(table.getByLabel("3번째 줄 유형")).toHaveValue("");
-  await expect(table.getByLabel("1번째 줄 비고")).toHaveValue("가상 AI 비고: 그래프 그림 확인");
-  await expect(table.getByLabel("3번째 줄 비고")).toHaveValue("가상 AI 비고: 서술 기준 확인");
+  await expect(table.getByLabel(/번째 줄 비고$/)).toHaveCount(0);
+  await expect(table.getByLabel("1번째 줄 세부 내용")).not.toHaveValue(/가상 AI 비고/);
   await expect(page.getByLabel("총평 작성자", { exact: true })).not.toHaveValue("");
   expect(await cut(table), "문항 입력 표에서 고른 글이 잘린 칸").toEqual([]);
   S.headers = await table.locator("thead th").allTextContents();

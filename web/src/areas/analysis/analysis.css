@@ -60,6 +60,7 @@
 .ana-paper .rp-q td.nw{white-space:normal;word-break:keep-all} /* 칸 너비 상한(colW)을 넘는 긴 난이도·형태·유형은 잘리지 않고 줄을 바꾼다(원본은 잘림 — 일부러 다름, 출력물 둘러보기 12-17) */
 .ana-paper .rp-q td.no{font-weight:700;color:var(--ink);width:1%;min-width:22px;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
 .ana-paper .rp-q th.no{text-align:center}
+.ana-paper .rp-q td.c,.rs-q td.c{white-space:pre-line}
 .ana-paper .rp-q td.u{color:var(--ink2);font-size:9.5px;word-break:keep-all}
 .ana-paper .pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:9px;font-weight:700;white-space:normal;line-height:1.5;border:0}
 .ana-paper .rp-comment{margin-top:14px;padding:12px 14px 12px var(--sp-3);background:var(--p-note-bg);border-radius:10px}
@@ -229,19 +230,18 @@ table.g.qin{min-width:960px}
   table.g.qin :is(.act,.acth):nth-last-child(1){right:0;width:68px;min-width:68px;max-width:68px}
   .gridwrap[data-more*="r"]:has(table.qin .act)::after{left:calc(100% - 248px + var(--more-l,0px))}
 }
-/* 상자보다 표가 넓은 폭: 문항 내용 · 비고 머리를 왼쪽에 맞춰, 붙은 칸이 뒤쪽을 덮어도 앞 글자가 보이게 */
+/* 상자보다 표가 넓은 폭: 세부 내용 머리를 왼쪽에 맞춰, 붙은 칸이 뒤쪽을 덮어도 앞 글자가 보이게 */
 @media (min-width:768px) and (max-width:1599px){main .gridwrap table.g.qin thead th.l{text-align:left}}
-/* 단원 고르기는 긴 이름이 한 줄로 다 보이는 폭 아래로 줄지 않게(1366 에서 표 폭을 나눌 때 단원 칸만 125px 로 줄어 '[중2] 수와 식 (2' 에서 잘렸음 — 총괄 msg_bfe8e75ddbca). 남는 칸(문항 내용 · 비고)이 대신 줄어든다 */
-table.g.qin td.inp.unit{width:auto;min-width:220px}
+/* 단원 고르기는 긴 이름이 한 줄로 다 보이는 폭 아래로 줄지 않게(1366 에서 표 폭을 나눌 때 단원 칸만 125px 로 줄어 '[중2] 수와 식 (2' 에서 잘렸음 — 총괄 msg_bfe8e75ddbca). 남는 칸(세부 내용)이 대신 줄어든다 */
+table.g.qin td.inp.unit{width:1px;min-width:220px} /* 1px = 고른 이름 길이까지만(남는 폭은 모두 세부 내용) */
 /* 고른 단원 이름이 길면 그 길이만큼 칸이 늘어남(항목 150 뒤속 12-22 — 잘리지 않게) */
 table.g.qin td.unit select{width:auto;min-width:100%;field-sizing:content}
-/* 문항 내용·비고 글 칸(grow — 손잡이 없음): 칸을 떠나 있으면 한 줄, 칸에 들어가면 글 전체가 펼쳐짐(항목 150 뒤속 12-22).
+/* 세부 내용 글 칸(grow — 손잡이 없음): 칸을 떠나 있으면 한 줄, 칸에 들어가면 글 전체가 펼쳐짐(항목 150 뒤속 12-22).
    한 줄로 둘 때 높이를 CSS 로 묶어 두므로 200줄 표를 다시 그려도 줄 높이가 흔들리지 않는다 */
 table.g.qin td.inp.txt{width:auto}
 table.g.qin td.inp.t-content{min-width:260px}
-table.g.qin td.inp.t-note{min-width:140px}
 table.g.qin td.inp.txt textarea{display:block;width:100%;min-height:calc(var(--row) - 1px);border:0;border-radius:0;background:transparent;outline:0;padding:var(--sp-2) var(--sp-dense);line-height:1.45;box-sizing:border-box}
-table.g.qin td.inp.txt textarea:not(:focus){height:calc(var(--row) - 1px)!important;white-space:nowrap;overflow:hidden!important}
+table.g.qin td.inp.txt textarea:not(:focus){height:calc(var(--row) - 1px)!important;white-space:nowrap;overflow:hidden!important;padding-bottom:0;border-bottom:11px solid transparent} /* 아래 여백을 테두리로: 줄을 바꾼 글([메모] 줄)의 둘째 줄이 여백에 반쯤 비치지 않게 */
 table.g.qin td.inp.txt textarea:focus{background:var(--edit-bg);box-shadow:inset 0 -3px 0 var(--brand),inset 0 0 0 2px var(--edit-line)}
 /* 총평 글자 수: 600자(지시문 윗선)를 넘으면 눈에 띄게만 */
 .an-count.an-over{color:var(--bad);font-weight:700}

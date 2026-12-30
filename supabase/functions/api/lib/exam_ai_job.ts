@@ -25,6 +25,7 @@ import { PDF_PAGE, PDF_PAGES, pdfNumbers, pdfPageCount } from "./exam_ai_pdf.ts"
 import { judgeMeta, mergeMeta, type MetaCheck } from "./exam_ai_meta.ts";
 import { AREA, codeLists, curKey, type Draft, type ExamJobKind, layoutOf, newJob, newReadJob, READ_CHUNK, runById, type RunRow } from "./exam_ai_run.ts";
 import { analysisIssues, analyzeInput, type TItem, transcriptItems } from "./exam_ai_qs.ts";
+import { foldNote } from "./paper_calc.ts";
 
 export const STEP_LIMIT_MIN = 7;
 const PARALLEL = 4;
@@ -298,7 +299,8 @@ async function analyzeStep(ws: string, runId: number, until: number): Promise<St
   };
 }
 
-/** [분석 다시] 때 앞 초안에서 사람이 쓴 비고는 그대로 둔다(총괄 결정 12-22): 같은 문항 id 의 앞 비고가 비어 있지 않고 앞 AI note 와 다르면 사람이 쓴 것 */
+/** [분석 다시] 때 앞 초안에서 사람이 쓴 비고는 잃지 않게 새 세부 내용 뒤에 붙인다(총괄 결정 12-22 · 비고 칸을 없앤 12-29 전에 만든 초안만 — 그 뒤 초안의 비고는 늘 빈 값):
+ *  같은 문항 id 의 앞 비고가 비어 있지 않고 앞 AI note 와 다르면 사람이 쓴 것 */
 async function keepNotes(tx: Tx, runId: number, draft: Draft): Promise<void> {
   const [p] = await tx`select draft, analysis from exam_analysis.ai_runs where id = ${runId}`;
   const prev = p?.draft as Draft | null, info = ((p?.analysis as { info?: { id: string; note?: string }[] } | null)?.info ?? []);
@@ -306,7 +308,7 @@ async function keepNotes(tx: Tx, runId: number, draft: Draft): Promise<void> {
   draft.ids?.forEach((id, i) => {
     const j = id ? prev.ids!.indexOf(id) : -1;
     const was = j >= 0 ? String(prev.questions[j]?.note ?? "") : "";
-    if (was.trim() && was !== (info.find((x) => x.id === id)?.note ?? "")) draft.questions[i].note = was;
+    if (was.trim() && was !== (info.find((x) => x.id === id)?.note ?? "")) draft.questions[i] = foldNote({ ...draft.questions[i], note: was });
   });
 }
 

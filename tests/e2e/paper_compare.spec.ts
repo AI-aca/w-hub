@@ -7,6 +7,7 @@
 //   ③ 엑셀 업로드: 제목 줄 찾기·필수 열·지금 시험 행만·표 아래 총평/작성자(extractExam) · CSV/TSV 나누기 · 학기 글자 · 적용 때 난이도 보정
 //   ④ 일괄 가져오기: 파일 구분(classify)·묶기(buildImport: 시험·문항·총평·건너뛴 행·새 학교)
 //   ⑤ 문항 입력: 새 줄(addRows) · 단원 목록(unitOptions) · 필수 열(upRequired) · 입력 칸(layout) · 존칭·오타 대상(spellTargets)·앞뒤 글자(spCtx)
+//   일부러 다름(원장님 12-29, 대조표 53): 비고 칸을 없애고 세부 내용 아래에 '[메모] 비고' 줄로 붙임(배점뿐인 비고는 붙이지 않음) — 원본 결과의 비고를 같은 규칙으로 붙인 뒤 견준다(fold). 칸 이름 '문항 내용' → '세부 내용', 입력 칸 · 존칭·오타 대상에서 비고를 뺌
 // 씨앗(seed)은 SEEDS, 건수는 PAPER_CMP_CASES(기본 씨앗당 120 → 세 씨앗 360 자료).
 import { expect, test } from "@playwright/test";
 import * as O0 from "../server/wnaesin/paper_original.js";
@@ -18,6 +19,8 @@ import { ser, tokens } from "./mock_tokens";
 const O: any = O0;
 // deno-lint-ignore no-explicit-any
 type J = any;
+/** 일부러 다름: 비고를 세부 내용 뒤에(비면 그대로, 같거나 이미 붙었으면 그대로) */
+const fold = (q: J): J => { const c = q.content ?? "", n = q.note ?? "", m = `[메모] ${n}`; return { ...q, note: "", content: !n.trim() || /^[([]?\s*\d+(\.\d+)?\s*점?\s*[)\]]?$/.test(n.trim()) || c === m || c.endsWith(`\n${m}`) ? c : c.trim() ? `${c}\n${m}` : m }; };
 const SEEDS = [20261204, 5150, 42];
 const CASES = Number(process.env.PAPER_CMP_CASES ?? 120);
 function rng(seed: number) { // mulberry32
@@ -150,9 +153,9 @@ for (const seed of SEEDS) {
       const ctx = { layout: w.subj.layout, level: w.level, schoolName: w.school.name, grade: w.grade, year: w.year, sem: w.sem, period: w.term };
       const ox = O.extractExam(sheets.map((s) => ({ ...s, grid: s.grid.map((x) => [...x]) })));
       const { total, skips, rows: atRow, ...mx } = W.extractExam(sheets, ctx); // 셋은 W-HUB 에서 더한 것(빠지는 줄 알림, 12-28)
-      expect(mx, `${at} 엑셀 읽기`).toEqual(ox);
+      expect(mx, `${at} 엑셀 읽기`).toEqual({ ...ox, errors: ox.errors.map((e: string) => e.replace("문항 내용", "세부 내용")) });
       expect([mx.qs.length + skips.length, atRow.length], `${at} 넣는 문항 + 빠지는 줄 = 엑셀 줄`).toEqual([total, mx.qs.length]);
-      expect(W.toQuestions(w.subj.layout, mx.qs), `${at} 적용`).toEqual(ox.qs.map((o: J) => Object.fromEntries(O.QF.map((f: string) => [f, O.normValue(w.subj.name, f, o[f] || "")]))));
+      expect(W.toQuestions(w.subj.layout, mx.qs), `${at} 적용`).toEqual(ox.qs.map((o: J) => fold(Object.fromEntries(O.QF.map((f: string) => [f, O.normValue(w.subj.name, f, o[f] || "")])))));
       const text = csvOf(w, sheets[0].grid), D = r() < 0.5 ? "," : "\t";
       expect(W.parseDelimited(text.split(",").join(D), D), `${at} CSV`).toEqual(O.parseDelimited(text.split(",").join(D), D));
       for (const t of ["26년 1학기", "2026학년도 2학기", "25-2학기", "1학기", "2027 1 학기", "학기", "99년 2학기"]) expect(W.parseSem(t)).toEqual(O.parseSem(t));
@@ -166,6 +169,7 @@ for (const seed of SEEDS) {
       try { mb = W.buildImport(files, new Set(w.schools.map((s) => s.name)), (s) => O.subjLayout(s)); } catch (e) { me = String((e as Error).message); }
       expect(mb?.whys.length, `${at} 건너뛴 줄마다 까닭`).toBe(mb?.skipped.length);
       if (mb) delete mb.whys;
+      for (const g of ob?.groups ?? []) if (g.questions) g.questions = g.questions.map(fold);
       expect([me, mb], `${at} 가져오기 묶기`).toEqual([oe, ob]);
 
       // ⑤ 문항 입력
@@ -176,11 +180,11 @@ for (const seed of SEEDS) {
       const oOpts = [...O.unitOptions(O.sortUnits(units), cur).matchAll(/<option value="([^"]*)"/g)].map((m: J) => m[1].replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'"));
       expect(W.unitOptions(units, w.level, w.grade, w.year, cur), `${at} 단원 목록`).toEqual(oOpts);
       expect(W.uploadRequired(w.subj.layout, w.level), `${at} 필수 열`).toEqual(O.upRequired());
-      expect(W.fieldsOf(w.subj.layout, w.level)).toEqual(O.layout(w.subj.name, w.level));
+      expect(W.fieldsOf(w.subj.layout, w.level)).toEqual(O.layout(w.subj.name, w.level).filter((f: string) => f !== "note"));
       const comment = w.pick(["", "  ", "총평입니다", "abc"]), memo = w.pick(["", "메모", "memo"]);
       O.S.rows = w.qs.map((x) => ({ ...x })); O.OUT.el = { inComment: { value: comment }, inMemo: { value: memo } };
       // 비고 칸 이름만 일부러 다름(이름 통일: '비고 (내부 메모)' → '비고')
-      const ot = O.spellTargets().map((x: J) => ({ id: x.id === "inComment" ? "comment" : x.id === "inMemo" ? "memo" : x.id, text: x.text, label: x.label === "비고 (내부 메모)" ? "비고" : x.label, ...(x.honor === undefined ? {} : x.honor ? { honor: true } : {}) }));
+      const ot = O.spellTargets().filter((x: J) => !/^r\d+\.note$/.test(x.id)).map((x: J) => ({ id: x.id === "inComment" ? "comment" : x.id === "inMemo" ? "memo" : x.id, text: x.text, label: x.label === "비고 (내부 메모)" ? "비고" : x.label.replace(/문항 내용$/, "세부 내용"), ...(x.honor === undefined ? {} : x.honor ? { honor: true } : {}) }));
       expect(W.spellTargets(w.qs, W.fieldsOf(w.subj.layout, w.level), comment, memo, new Set()).map((x) => ({ ...x, ...(x.honor === false ? { honor: undefined } : {}) })).map((x) => JSON.parse(JSON.stringify(x))), `${at} 존칭·오타 대상`).toEqual(ot);
       const tx = w.qs.map((x) => x.content).join(" ") || "가나다", wrong = r() < 0.2 ? "없는글" : tx.slice(w.int(0, Math.max(0, tx.length - 3)), w.int(1, 3) + w.int(0, tx.length));
       if (wrong) {

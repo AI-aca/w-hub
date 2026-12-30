@@ -865,14 +865,14 @@ export const TASKS: Task[] = [
       await choose(p, hcond(p).getByLabel(ui("n-paper-2", 0), { exact: true }), String(S.sc[NS.m1]));
       await chooseLabel(p, hcond(p).getByLabel(ui("n-paper-2", 1), { exact: true }), "2학년"); // 학년은 고르기 칸(항목 117)
       await click(p, hcond(p).getByRole("group", { name: ui("n-paper-2", 2), exact: true }).getByRole("button", { name: "1학기 중간" }));
-      await expect(p.getByLabel("2번째 줄 문항 내용", { exact: true })).toHaveValue("가상 문항 2", LOAD);
+      await expect(p.getByLabel("2번째 줄 세부 내용", { exact: true })).toHaveValue("가상 문항 2", LOAD);
     },
     "n-paper-3": async (p) => {
       await click(p, p.getByRole("button", { name: ui("n-paper-3"), exact: true }));
       const no = p.getByLabel("3번째 줄 번호", { exact: true }); // 새 줄은 다음 번호가 저절로 들어 있다(또 치면 33)
       await expect(no).toHaveValue("3"); await point(p, no); await rest(p, 500);
       await choose(p, p.getByLabel("3번째 줄 형태", { exact: true }), "서술형");
-      await type(p, p.getByLabel("3번째 줄 문항 내용", { exact: true }), "가상 문항 3"); await p.keyboard.press("Tab"); await rest(p, 900);
+      await type(p, p.getByLabel("3번째 줄 세부 내용", { exact: true }), "가상 문항 3"); await p.keyboard.press("Tab"); await rest(p, 900);
       await expect(p.locator(".main .savest")).toHaveText("저장됨", LOAD);
     },
     "n-paper-4": async (p) => {

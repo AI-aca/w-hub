@@ -93,7 +93,7 @@ const SPECS: Spec[] = [
   { name: "anaStats", need: "viewer", scope: "center", body: () => ({ center_id: C.A, school_year: Y, subject: "수학", level: "중" }) },
   { name: "anaCodes", need: "viewer", scope: "ws", body: () => ({}) },
   { name: "anaEnsure", need: "editor", scope: "center", body: () => key({ semester: 2, period: "기말" }) },
-  { name: "anaCell", need: "editor", scope: "center", body: async () => ({ id: S.paper, q_id: S.q, field: "note", value: "통제노트", from: (await qNow(S.q)).note }) },
+  { name: "anaCell", need: "editor", scope: "center", body: async () => ({ id: S.paper, q_id: S.q, field: "content", value: "통제 세부 내용", from: (await qNow(S.q)).content }) },
   { name: "anaCells", need: "editor", scope: "center", body: async () => ({ id: S.paper, cells: [{ q_id: S.q, field: "qtype", value: "통제유형", from: (await qNow(S.q)).qtype }] }) },
   { name: "anaRowAdd", need: "editor", scope: "center", body: () => ({ id: S.paper, values: { no: "2", form: "객관식" } }) },
   { name: "anaRowMove", need: "editor", scope: "center", body: async () => ({ id: S.paper, q_id: S.q, dir: "down", over: (await sheetNow()).questions[1]?.id ?? S.q }) },
@@ -241,7 +241,7 @@ Deno.test({ name: "준비: 두 영역 켜기·계정 7종·이 센터의 가상 
   ok200(await W("owner", "anaSave", { ...key(), base: 0, comment: "접근표총평", questions: [{ no: "1", form: "객관식", content: "접근표문항" }] }));
   const sh = await sheetNow();
   S.paper = sh.paper.id; S.q = sh.questions[0].id;
-  ok200(await W("owner", "anaCell", { id: S.paper, q_id: S.q, field: "note", value: "접근표노트", from: "" }));
+  ok200(await W("owner", "anaCell", { id: S.paper, q_id: S.q, field: "content", value: "접근표문항\n[메모] 접근표노트", from: "접근표문항" }));
   ok200(await W("owner", "anaCodesSave", { kind: "form", subject: "수학", level: "중", names: ["접근표코드"] }));
   for (const w of ["weiz", "yonsei"]) await sql`insert into exam_analysis.codes (workspace_id, kind, subject, level, name, sort) values (${w}, 'unit', '수학', '중', '[중2] 통제 단원', 99)`;
   Deno.env.set("WHUB_HOMEPAGE_CENTER_MAP", JSON.stringify({ [String(C.A)]: "songdo" }));

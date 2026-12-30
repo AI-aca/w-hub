@@ -1,10 +1,11 @@
 // 항목 150 걷기 B(1707, 총괄 지시 12-22): 작업공간 B(영어)에서 [시험지 사진·PDF 올려 분석]을 원장님 말씀 차례로 끝까지 — A 의 naesin_ai_walk150 과 같은 방법.
-//   영어에만 있는 것: 칸(번호 · 형태 · 출처 · 유형 · 난이도 · 문항 내용 · 비고 — 단원 없음), 공통 지문(지문 하나에 문항 둘), 듣기 문항(출처 '듣기').
+//   영어에만 있는 것: 칸(번호 · 형태 · 출처 · 유형 · 난이도 · 세부 내용 — 단원 없음), 공통 지문(지문 하나에 문항 둘), 듣기 문항(출처 '듣기').
 //   볼 곳: 검수 표 · 확정 뒤 문항 입력 표 · 총평 · 한글 내려받기(.hwpx 에 공통 지문 · 듣기 문항 글) · 문항 리포트([홈페이지로 보내기]는 작업공간 A 만).
 //   가짜 AI(tests/local/fake_ai.ts 표지 — <<EX_PAGES>> 로 쪽마다 원문, <<EX_ANALYZE>>{…} 로 문항 칸) · 가짜 저장소. 자료는 모두 가상. 사진은 SHOTS_DIR 이 있을 때만.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { naesinYear } from "./naesin_year";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
@@ -17,7 +18,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 type J = Record<string, any>;
 const S: J = {};
 const WS = "yonsei";
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = naesinYear;
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
   return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
@@ -162,7 +163,7 @@ test("걷기 B(영어): 메뉴 → 문항 입력 → 시작 창 · 수학은 대
   const dt = rv.getByRole("table", { name: "AI 분석 초안" });
   await expect(dt.locator("tbody tr")).toHaveCount(3);
   S.rvHead = (await dt.locator("thead th").allTextContents()).map((s) => s.trim());
-  expect(S.rvHead).toEqual(expect.arrayContaining(["번호", "형태", "출처", "유형", "난이도", "문항 내용", "비고"]));
+  expect(S.rvHead).toEqual(expect.arrayContaining(["번호", "형태", "출처", "유형", "난이도", "세부 내용"]));
   expect(S.rvHead).not.toContain("단원");
   // 범주(수학·과학 지시문 값)는 영어 검수 표에 두지 않음(12-22)
   expect(S.rvHead).not.toContain("범주");
@@ -183,7 +184,7 @@ test("걷기 B(영어): 메뉴 → 문항 입력 → 시작 창 · 수학은 대
   await rv.getByRole("button", { name: "확정 저장" }).click();
   // 말씀 8: 문항 입력 표(시험지 정보로 바꾼 옆 학교) · 총평 · 총평 작성자
   const table = page.getByRole("table", { name: "문항 입력 표" });
-  await expect(table.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 지문 주제 찾기", { timeout: 30_000 });
+  await expect(table.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 지문 주제 찾기", { timeout: 30_000 });
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
   S.qHead = (await table.locator("thead th").allTextContents()).map((s) => s.trim());
   for (const [i, q] of Object.values(ANALYZE).entries()) {
@@ -192,7 +193,7 @@ test("걷기 B(영어): 메뉴 → 문항 입력 → 시작 창 · 수학은 대
     await expect(table.getByLabel(`${i + 1}번째 줄 출처`)).toHaveValue(q.source);
     await expect(table.getByLabel(`${i + 1}번째 줄 유형`)).toHaveValue(q.qtype);
     await expect(table.getByLabel(`${i + 1}번째 줄 난이도`)).toHaveValue(q.difficulty);
-    await expect(table.getByLabel(`${i + 1}번째 줄 비고`)).toHaveValue(q.note);
+    await expect(table.getByLabel(`${i + 1}번째 줄 세부 내용`)).toHaveValue(q.content);
   }
   await expect(page.getByLabel("총평 작성자", { exact: true })).not.toHaveValue("");
   const sheet = await call(page.request, "anaSheet", { school_id: S.sc2, school_year: year, subject: "영어", grade: 2, semester: 1, period: "기말" });
@@ -259,7 +260,7 @@ test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 �
   await page.goto(`/#/${WS}/naesin/qinput?c=${S.cid}&y=${year}&s=${encodeURIComponent("영어")}&l=${encodeURIComponent("고")}&sc=${S.hs}&g=2&e=${encodeURIComponent("1-기말")}`);
   // 빈 시험의 문항 입력 표: 고등 영어 칸(변형 유무, 난이도 없음)
   const table = page.getByRole("table", { name: "문항 입력 표" });
-  await expect(table.locator("thead th")).toHaveText(["순서", "번호", "형태", "출처", "유형", "변형 유무", "문항 내용", "비고", "올리기", "내리기", "삭제"], { timeout: 30_000 });
+  await expect(table.locator("thead th")).toHaveText(["순서", "번호", "형태", "출처", "유형", "변형 유무", "세부 내용", "올리기", "내리기", "삭제"], { timeout: 30_000 });
   // 휴대폰 사진 같은 JPG 두 장(브라우저 canvas 로 만든 가상 그림)
   const jpg = async (n: number) => Buffer.from((await page.evaluate((n) => { const c = document.createElement("canvas"); c.width = 300; c.height = 420; const x = c.getContext("2d")!;
     x.fillStyle = "#fff"; x.fillRect(0, 0, 300, 420); x.fillStyle = "#000"; for (let i = 0; i < n + 3; i++) x.fillRect(20, 30 + i * 40, 260, 6); return c.toDataURL("image/jpeg", 0.9); }, n)).split(",")[1], "base64");
@@ -282,7 +283,7 @@ test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 �
   await page.locator("dialog[open]").last().getByRole("button", { name: "삭제", exact: true }).click();
   await expect(dt.locator("tbody tr")).toHaveCount(2);
   const head = (await dt.locator("thead th").allTextContents()).map((x) => x.trim());
-  expect(head).toEqual(expect.arrayContaining(["번호", "형태", "출처", "유형", "변형 유무", "문항 내용", "비고"]));
+  expect(head).toEqual(expect.arrayContaining(["번호", "형태", "출처", "유형", "변형 유무", "세부 내용"]));
   for (const no of ["난이도", "범주", "단원"]) expect(head).not.toContain(no);
   for (const [i, q] of Object.values(ANALYZE_H).entries()) {
     await expect(dt.getByLabel(`${i + 1}번째 줄 출처`)).toHaveValue(q.source);
@@ -309,11 +310,11 @@ test("고등 영어(변형 유무) · JPG 두 장: 시작 창 → 맞습니까 �
     await expect(rv.getByRole("button", { name: "확정 저장" })).toBeEnabled({ timeout: 1_000 });
   }).toPass({ timeout: 20_000 });
   await rv.getByRole("button", { name: "확정 저장" }).click();
-  await expect(table.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 고등 요지 찾기", { timeout: 30_000 });
+  await expect(table.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 고등 요지 찾기", { timeout: 30_000 });
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
   for (const [i, q] of Object.values(ANALYZE_H).entries()) {
     await expect(table.getByLabel(`${i + 1}번째 줄 변형 유무`)).toHaveValue(q.variant);
-    await expect(table.getByLabel(`${i + 1}번째 줄 비고`)).toHaveValue(q.note);
+    await expect(table.getByLabel(`${i + 1}번째 줄 세부 내용`)).toHaveValue(q.content);
   }
   await shot(page, "wb_22_고등_확정뒤_표");
   // 한글 파일: 공통 지문 · 두 문항 원문(JPG 쪽에서 읽은 것)

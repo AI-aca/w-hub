@@ -79,7 +79,8 @@ const listCols = (open: (p: PaperItem, to: OpenTo) => void): Col<PaperItem>[] =>
   { key: "n", label: "문항", value: (p) => p.n, num: true },
   { key: "comment", label: "총평", value: (p) => (p.has_comment ? "있음" : "-") },
   { key: "author", label: "작성자", value: (p) => p.author },
-  { key: "updated_at", label: "마지막 저장", value: (p) => p.updated_at, cell: (p) => html`${nw(ymd(p.updated_at))}${p.by_name ? ` (${p.by_name})` : ""}` },
+  { key: "updated_at", label: "마지막 저장", value: (p) => p.updated_at, cell: (p) => nw(ymd(p.updated_at)) },
+  { key: "by", label: "저장한 사람", value: (p) => p.by_name || null, cell: (p) => p.by_name || "-" },
   { key: "go", label: "문항 입력", value: () => "", act: true, cell: (p) => html`<button class="btn sm" aria-label=${`${p.school} ${p.grade}학년 ${p.semester}학기 ${p.period} 문항 입력`} @click=${() => open(p, "input")}>문항 입력</button>` },
 ];
 

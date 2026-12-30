@@ -14,7 +14,7 @@
 import { nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import type { SaveSt } from "../../shared/ui/save_state";
-import { ask, errMsg, toast, ymd } from "../../shared/ui/ui";
+import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
 import { leavesWs } from "../../shared/core/route";
 import { guardLeave } from "../../shared/ui/dialog";
@@ -49,7 +49,7 @@ let pend = 0;
 const failed = new Map<string, { msg: string; again: () => void; long?: string }>();
 /** 내 저장 줄(앞 저장이 끝나야 다음을 보냄) */
 let chain: Promise<unknown> = Promise.resolve();
-addEventListener("beforeunload", (e) => { if (pend || failed.size) { e.preventDefault(); e.returnValue = ""; } });
+addEventListener("beforeunload", (e) => { if ((pend || failed.size) && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 /** 받는 중인 작업공간. 받는 중에 작업공간을 바꾸면 새 작업공간 것을 따로 받고, 늦게 온 앞 작업공간 응답은 버린다(#161 세 번째 확인 검수 L6) */
 let loadingWs = "";
