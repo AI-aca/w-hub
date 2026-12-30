@@ -135,7 +135,7 @@ test("모의면접 날짜 삭제: 묻기(배정 칸 수) · 서버 오류·끊�
   const d = (await call(request, "admMockGet", { school_year: 2028, kind: "gifted" })).days[0];
   await call(request, "admMockSlotSave", { day_id: d.id, slot_time: "09:00", interviewer: "면접관 1", slot_id: "", ver: 0, student_id: S.sid2 }); // 묻는 사이 다른 창이 학생을 배정
   await yes.click();
-  await expect(ask, "새 수로 다시 물음").toContainText("학생 칸 1개도 함께 삭제됩니다", { timeout: 15_000 });
+  await expect(ask, "새 수로 다시 물음").toContainText("학생 1명의 자리도 함께 삭제됩니다", { timeout: 15_000 });
   expect(await n(), "아직 지우지 않음").toBe(1);
   await ask.getByRole("button", { name: "취소" }).click();
   await expect(page.getByLabel(/ 09:00 면접관 1 학생$/), "새 배정이 보임").not.toHaveValue("", { timeout: 15_000 });

@@ -2,7 +2,7 @@
 
 /* 센터·학교·강사: 1600 이상은 한 줄에 셋 — 센터 카드(칸 넷)는 조금 좁게, 학교 카드(칸 다섯)는 넓게. 1400~1599 는 학교 표가 있으면 한 줄에 둘(셋이면 센터 이름이 꺾이고 학교 표가 카드 밖으로 나감 — CI admin 232·uiux 표_카드밖), 비었으면 셋.
    1399 아래는 카드 폭 420px 이상으로 들어가는 만큼(1280 = 2열), 767px 아래는 1열(좁은 화면에서 칸이 좁아 이름이 꺾이지 않게). 카드마다 명부 표(항목 117 짜임 글 27) */
-.org-grid{display:grid;grid-template-columns:minmax(386px,.85fr) minmax(462px,1.1fr) minmax(0,1.05fr);gap:var(--sp-3);align-items:start;align-content:start} /* 남는 높이를 줄 사이에 나눠 벌어지지 않게 · 앞의 두 폭은 셋이 나란해지는 첫 폭(1600)에서 글꼴이 넓은 컴퓨터에서도 센터 이름이 한 줄에 들게 */
+.org-grid{display:grid;grid-template-columns:minmax(412px,.85fr) minmax(462px,1.1fr) minmax(0,1.05fr);gap:var(--sp-3);align-items:start;align-content:start} /* 남는 높이를 줄 사이에 나눠 벌어지지 않게 · 앞의 두 폭은 셋이 나란해지는 첫 폭(1600)에서 글꼴이 넓은 컴퓨터에서도 센터 이름이 한 줄에 들게 */
 @media (max-width:1599px){.org-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:1400px) and (max-width:1599px){.org-grid:has([data-org=school] table){grid-template-columns:repeat(auto-fill,minmax(420px,1fr))}}
 @media (max-width:1399px){.org-grid{grid-template-columns:repeat(auto-fill,minmax(420px,1fr))}}
