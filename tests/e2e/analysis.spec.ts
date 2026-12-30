@@ -554,6 +554,8 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
     return [...t.querySelectorAll("tbody tr")].map((tr) => Object.fromEntries([...tr.querySelectorAll("td")].map((c, i) => [hs[i], (c.textContent ?? "").replace(/\s+/g, " ").trim()])));
   });
   const screen = await rowsOf(".main .rs-q");
+  const spill = await page.locator(".main .rs-q .pill").evaluateAll((ps) => ps.map((p) => Math.round(p.getBoundingClientRect().right - p.closest("td")!.getBoundingClientRect().right)));
+  expect(Math.max(...spill), `긴 형태 · 유형 글은 칸 안에서 줄을 바꿈(칸 밖으로 나온 px) ${spill}`).toBeLessThanOrEqual(0);
   await prShot(page, 920, "report-lines");
   const pv = await paperOpen(page, page.getByRole("button", { name: "보기·인쇄" }), "문항 리포트", "an_paper_문항리포트");
   await expect(pv.locator(".paper-info")).toContainText("문항중 2학년 1학기 중간고사 · 수학");
