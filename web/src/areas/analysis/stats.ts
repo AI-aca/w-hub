@@ -9,7 +9,7 @@ import { errMsg, nw, ymd } from "../../shared/ui/ui";
 import { type App, wsName } from "../../shell/app";
 import { A, centerName, codesOf, layoutOf, loadList, type PaperItem, schoolsOf, statsLevel } from "./state";
 import { blankBox, blankLine } from "./blank";
-import { statsKpis, statsPanels, statsPaper } from "./paper_view";
+import { restT, statsKpis, statsPanels, statsPaper } from "./paper_view";
 import { paperBtns, paperSet } from "./paper_export";
 import { cameBack, newSeen } from "../../shell/fresh";
 
@@ -46,7 +46,7 @@ const view = (r: StatsResult, f: StatsArgs) => statsImageView(r, f, layoutOf(), 
 function paper(app: App) {
   const r = ST.r!, f = ST.f!, sv = view(r, f), subject = A.subject, info = [sv.title, centerName()].filter(Boolean).join(" · ");
   return { title: "출제 통계", info, base: statsFileBase(f, school(f), centerName(), subject),
-    sheets: () => paperSet({ ws: app.ws, org: wsName(app), title: "출제 통계", info }, () => statsPaper(sv, r, f.year, subject)) };
+    sheets: () => paperSet({ ws: app.ws, org: wsName(app), title: "출제 통계", info }, (part) => statsPaper(sv, r, f.year, subject, part)) };
 }
 /** 기록이 없어 꺼진 단추: 까닭은 본문 빈 상자에 글로도(WHY_ID) */
 const WHY_ID = "ana-stats-why", none = (): boolean => !!ST.r && !ST.r.total;
@@ -63,7 +63,7 @@ export function statsMain(app: App): TemplateResult {
   const sv = view(r, f);
   return html`
     ${kpiGrid(statsKpis(sv, r).map(([k, v, u]) => ({ k, v: `${v}${u}` })))}
-    ${r.total ? html`<div class="rs" data-testid="stats-charts">${statsPanels(sv, r)}</div>`
+    ${r.total ? html`<div class="rs" data-testid="stats-charts">${statsPanels(sv, r)}${restT(sv.panels)}</div>`
       : blankBox(app, noRecord(A.school, A.grade, A.sem ? `${A.sem}학기 ${A.period}` : ""), html`<p class="note full" id=${WHY_ID}>기록이 없어 만들 것이 없으므로 위의 저장 · 인쇄 단추는 꺼져 있습니다.</p>`)}`; // 기록이 없으면 그림 칸마다 같은 글을 되풀이하지 않고 한 번만
 }
 

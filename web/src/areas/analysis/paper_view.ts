@@ -29,6 +29,18 @@ export function donutT(p: Panel, dOrder: string[], total: number): TemplateResul
       : html`<span style="color:var(--mute)">기록 없음</span>`}</div></div>${baseLine(p, total)}`;
 }
 
+/** '그 외'로 묶인 항목 전부(이름 · 문항 수 · % — 원형 그래프와 같은 수로 나눔). 화면 · 종이 · 저장 그림이 같은 부품. 종이는 줄(.rl, 세 항목씩) 사이에서 장을 나눈다 */
+const REST_COLS = 3;
+export const restLines = (ps: Panel[]): number => ps.reduce((t, p) => t + Math.ceil(p.rest.length / REST_COLS), 0);
+export function restT(ps: Panel[], [from, to]: [number, number] = [0, restLines(ps)]): TemplateResult {
+  let at = 0;
+  return html`${ps.map((p) => {
+    const tot = p.entries.reduce((t, e) => t + e[1], 0), start = at, lines: Panel["rest"][] = [];
+    for (let i = 0; i < p.rest.length; i += REST_COLS) { if (at >= from && at < to) lines.push(p.rest.slice(i, i + REST_COLS)); at++; }
+    return lines.length ? html`<section class="rp-rest"><h5>${p.label} — 그 외 ${p.rest.length}개${start < from ? " (이어짐)" : ""}</h5><div class="rr">${lines.map((l) => html`<div class="rl">${l.map(([k, c]) => html`<span><em>${k}</em><b>${c}</b><small>${Math.round(c * 100 / (tot || 1))}%</small></span>`)}</div>`)}</div></section>` : nothing;
+  })}`;
+}
+
 const dPill = (v: string, d: string[]) => (v ? html`<span class=${`pill d${diffRank(v, d)}`}>${v}</span>` : nothing);
 const fPill = (q: Question) => (q.form ? html`<span class="pill f">${q.form}</span>` : nothing);
 const gPill = (q: Question) => (q.qtype ? html`<span class="pill g">${q.qtype}</span>` : nothing);
@@ -39,9 +51,9 @@ const col = (w: number) => html`<col style=${`width:${w}px`}>`;
 /** 리포트 머리 글자(시험 이름) */
 export interface PaperHead { school: string; grade: number; sem: number; period: string; year: number; subject: string; center: string; comment: string; author: string }
 
-/** 종이 한 장에 담을 몫(paper_export.ts 가 높이를 재어 나눔): 첫 장인지 · 문항 줄 [부터, 앞까지] · 총평 글(more = 앞 장에서 이어짐) */
-export interface PaperPart { first: boolean; rows: [number, number]; comment: string; more: boolean }
-export const wholePart = (qs: Question[], comment: string): PaperPart => ({ first: true, rows: [0, qs.length], comment: comment.trim(), more: false });
+/** 종이 한 장에 담을 몫(paper_export.ts 가 높이를 재어 나눔): 첫 장인지 · '그 외' 줄 · 문항 줄 [부터, 앞까지] · 총평 글(more = 앞 장에서 이어짐) */
+export interface PaperPart { first: boolean; rest: [number, number]; rows: [number, number]; comment: string; more: boolean }
+export const wholePart = (qs: Question[], comment: string): PaperPart => ({ first: true, rest: [0, Infinity], rows: [0, qs.length], comment: comment.trim(), more: false });
 
 /** 종이용 리포트(원본 S.rpExport L1721): 시험 이름 · 요약 4칸 · 원형 그래프 3 · 문항 표 · 총평. 머리(로고 · 기관) · 꼬리는 공용 종이(paperSheet)가 그린다 */
 export function reportPaper(v: ReportView, qs: Question[], h: PaperHead, part: PaperPart = wholePart(qs, h.comment)): TemplateResult {
@@ -60,6 +72,7 @@ export function reportPaper(v: ReportView, qs: Question[], h: PaperHead, part: P
       <div class="rp-kpi"><b>${v.pct}<em>%</em></b><span>${v.hardLabel} (${v.hard}문항)</span></div>
       <div class="rp-kpi"><b>${v.kinds}<em>개</em></b><span>${v.kindsLabel}</span></div></div>
     <div class="rp-panels">${v.panels.map((p) => html`<div class="rp-panel">${donutT(p, d, v.n)}</div>`)}</div>` : nothing}
+    ${restT(v.panels, part.rest)}
     ${b > a ? html`<div class="rp-body"><h4 class="rp-sec">문항별 분석${a ? " (이어짐)" : ""}</h4><div class="tbox"><table class="rp-q">${rows}</table></div></div>` : nothing}
     ${part.comment ? html`<div class="rp-comment"><h4 class="rp-sec">총평${part.more ? " (이어짐)" : ""}</h4><p>${part.comment}</p></div>` : nothing}`;
 }
@@ -86,7 +99,7 @@ export function reportScreen(v: ReportView, qs: Question[], h: PaperHead, blank?
             <div><dt>${v.hardLabel}</dt><dd>${v.pct}% <small>(${v.hard}문항)</small></dd></div>
             <div><dt>${v.kindsLabel}</dt><dd>${v.kinds}개</dd></div></dl>
         </div>
-        <div class="rs-card rs-charts">${v.panels.map((p) => html`<div class="rs-ch">${donutT(p, d, v.n)}</div>`)}</div>
+        <div class="rs-card rs-charts">${v.panels.map((p) => html`<div class="rs-ch">${donutT(p, d, v.n)}${restT([p])}</div>`)}</div>
         ${comment ? html`<div class="rs-card rs-comment"><h3>총평</h3><p>${comment}</p>${h.author ? html`<div class="by">작성 ${h.author}</div>` : nothing}</div>` : nothing}
       </aside>
       <section class="rs-right">
@@ -102,9 +115,10 @@ export const statsKpis = (sv: StatsView, r: StatsResult): [string, string, strin
 /** 출제 통계의 원형 그래프 네 칸(화면 · 종이 같은 이름 · 차례 · 색) */
 export const statsPanels = (sv: StatsView, r: StatsResult): TemplateResult => html`<div class="rp-panels two">${sv.panels.map((p) => html`<div class="rp-panel">${donutT(p, sv.dOrder, r.total)}</div>`)}</div>`;
 
-/** 종이용 출제 통계(원본 statsImageHtml L1803) */
-export const statsPaper = (sv: StatsView, r: StatsResult, year: number, subject: string): TemplateResult => html`
+/** 종이용 출제 통계(원본 statsImageHtml L1803). '그 외' 목록이 길면 다음 장으로 이어진다 */
+export const statsPaper = (sv: StatsView, r: StatsResult, year: number, subject: string, part: PaperPart = wholePart([], "")): TemplateResult => html`${part.first ? html`
     <div class="rp-head"><div class="rp-title">${sv.title} <small>(${year}학년도)</small></div>
       <div class="rp-tags"><span class="on">${subject}</span><span>시험 ${r.exams}회분 분석</span></div></div>
     <div class="rp-kpis">${statsKpis(sv, r).map(([k, n, u]) => html`<div class="rp-kpi"><b>${n}<em>${u}</em></b><span>${k}</span></div>`)}</div>
-    ${statsPanels(sv, r)}`;
+    ${statsPanels(sv, r)}` : nothing}
+    ${restT(sv.panels, part.rest)}`;

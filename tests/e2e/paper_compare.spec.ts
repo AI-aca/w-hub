@@ -34,7 +34,9 @@ const svgs = (h: string) => [...h.matchAll(/<svg\b[\s\S]*?<\/svg>/g)].map((m) =>
 /** 도넛에서 색만 뺌(조각 길이 · 자리 · 가운데 숫자는 그대로) */
 const arcs = (h: string) => svgs(h).map((x) => x.replace(/ style="stroke:[^"]*"/g, ""));
 /** 종이의 제목 · 꼬리표 · 요약 칸 · 그래프 목록 · 문항 표(머리 이름으로 맞춘 줄) · 총평 */
-const NOBASE = /<p class="rp-base">.*?<\/p>/g;
+const NOBASE = /<p class="rp-base">.*?<\/p>|<section class="rp-rest">[\s\S]*?<\/section>/g;
+/** '그 외' 목록(일부러 다름 — 원본에는 없음)이 그린 항목: 이름 · 문항 수 */
+const restOf = (h: string) => [...h.matchAll(/<section class="rp-rest">[\s\S]*?<\/section>/g)].flatMap((s) => [...s[0].matchAll(/<em>([\s\S]*?)<\/em><b>(\d+)<\/b>/g)].map((m) => [m[1], Number(m[2])]));
 const part = (h: string, from: string, to?: string) => { const i = h.indexOf(from); return i < 0 ? "" : h.slice(i, to ? (h.indexOf(to, i) < 0 ? undefined : h.indexOf(to, i)) : undefined); };
 const txt = (h: string) => utk(h).filter((t) => !/^<\/?[a-z]/.test(t));
 const paperOf = (h: string) => {
@@ -99,6 +101,12 @@ for (const seed of SEEDS) {
       const h = { school: w.school.name, grade: w.grade, sem: w.sem, period: w.term, year: w.year, subject: w.subj.name, center: O.centerName(), comment: exam?.comment ?? "", author: exam?.author ?? "" };
       const myScreen = ser(reportScreen(v, w.qs, h)), myPaper = ser(reportPaper(v, w.qs, h));
       expect(utk(myScreen.replace(NOBASE, "").replace(SUM, "")), `${at} 리포트 화면`).toEqual(utk(oScreen.replace(SUM, "")));
+      const esc = (l: W.Entry[]) => l.map(([k, n]) => [k.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"), n]);
+      for (const p of v.panels) { // 그래프의 이름 + '그 외' 목록 = 적힌 값 전부
+        const f = p.label === "단원 구성" ? "unit" : p.label === "유형" ? "qtype" : p.label === "출처" ? "source" : v.dkey, all = W.countBy(w.qs, f).filter(([k]) => k !== "(미입력)");
+        expect([...p.entries.slice(0, p.rest.length ? -1 : undefined), ...p.rest].sort(), `${at} 리포트 ${p.label} 빠짐없음`).toEqual(all.sort());
+      }
+      if (w.qs.length) for (const h2 of [myScreen, myPaper]) expect(restOf(h2), `${at} 리포트 '그 외' 목록`).toEqual(esc(v.panels.flatMap((p) => p.rest)));
       expect(sumOf(myScreen), `${at} 리포트 화면 요약`).toEqual(sumOf(oScreen));
       if (w.qs.length) { // 문항이 없으면 단추가 꺼져 종이를 만들지 않는다
         expect(paperOf(myPaper), `${at} 리포트 종이`).toEqual(paperOf(oExport));
@@ -122,11 +130,14 @@ for (const seed of SEEDS) {
       const sv = view(6), oImg = O.statsImageHtml(), myImg = ser(statsPaper(sv, rs, w.year, w.subj.name));
       expect(paperOf(myImg), `${at} 통계 종이`).toEqual(paperOf(oImg));
       expect(arcs(myImg), `${at} 통계 종이 도넛`).toEqual(arcs(oImg));
+      expect(restOf(myImg), `${at} 통계 종이 '그 외' 목록`).toEqual(esc(sv.panels.flatMap((p) => p.rest)));
       const byKind: Record<string, string> = { "문항 형태": "form", 출처: "source", "단원 구성": "unit", 유형: "qtype" };
       for (const p of view().panels) {
         const raw = (rs.by as J)[byKind[p.label] ?? sv.dkey].filter((x: J) => x.name !== "(미입력)"), wrote = raw.reduce((t: number, x: J) => t + x.n, 0);
         expect(p.entries.length, `${at} ${p.label} 항목 수`).toBe(Math.min(10, raw.length));
         expect(p.entries.reduce((t, e) => t + e[1], 0), `${at} ${p.label} 합`).toBe(wrote);
+        expect(p.rest.length, `${at} ${p.label} '그 외' 목록 수`).toBe(raw.length > 10 ? raw.length - 9 : 0);
+        for (const [k, n] of p.rest) expect(raw.find((x: J) => x.name === k)?.n, `${at} ${p.label} 그 외 ${k}`).toBe(n);
         for (const [k, n] of p.entries) if (k !== "그 외") expect(raw.find((x: J) => x.name === k)?.n, `${at} ${p.label} ${k}`).toBe(n);
         const line = new RegExp(`적은 ${wrote}문항 기준\\(전체 ${rs.total}문항\\)`);
         if (wrote && wrote < rs.total) expect(myImg, `${at} ${p.label} 기준 줄`).toMatch(line);

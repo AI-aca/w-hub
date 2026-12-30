@@ -275,13 +275,14 @@ export function countBy(list: Partial<Question>[], f: QField): Entry[] {
 export function orderBy(entries: Entry[], order: string[]): Entry[] {
   return entries.sort((a, b) => { const ia = order.indexOf(a[0]), ib = order.indexOf(b[0]); return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || b[1] - a[1]; });
 }
-/** 원형 그래프 항목(rpDonut L1553): 0개·'(미입력)' 빼고, max 개를 넘으면 상위 max-1 개 + '그 외'(원본 6 — 종이 폭이 넓은 출제 통계는 10) */
-export function donutList(entries: Entry[], max = 6): Entry[] {
-  let list = entries.filter(([k, c]) => c > 0 && k !== "(미입력)");
-  if (list.length > max) { const rest = list.slice(max - 1).reduce((t, e) => t + e[1], 0); list = [...list.slice(0, max - 1), ["그 외", rest]]; }
-  return list;
+/** 원형 그래프 항목(rest = '그 외'로 묶인 것 전부 — 그래프 아래에 하나씩 적는다)(rpDonut L1553): 0개·'(미입력)' 빼고, max 개를 넘으면 상위 max-1 개 + '그 외'(원본 6 — 종이 폭이 넓은 출제 통계는 10) */
+export function donutList(entries: Entry[], max = 6): { entries: Entry[]; rest: Entry[] } {
+  const list = entries.filter(([k, c]) => c > 0 && k !== "(미입력)");
+  if (list.length <= max) return { entries: list, rest: [] };
+  const rest = list.slice(max - 1);
+  return { entries: [...list.slice(0, max - 1), ["그 외", rest.reduce((t, e) => t + e[1], 0)]], rest };
 }
-export interface Panel { label: string; entries: Entry[]; diff: boolean; clean: boolean }
+export interface Panel { label: string; entries: Entry[]; rest: Entry[]; diff: boolean; clean: boolean }
 export interface ReportView {
   eng: boolean; dkey: "difficulty" | "variant"; isVar: boolean; curTxt: string; n: number; formTxt: string; hard: number; pct: number;
   kinds: number; kindsLabel: string; hardLabel: string; panels: Panel[]; dOrder: string[];
@@ -304,9 +305,9 @@ export function reportView(qs: Question[], layout: string, level: string, year: 
     kinds: eng ? new Set(qs.map((q) => q.qtype).filter(Boolean)).size : new Set(qs.map((q) => q.unit).filter(Boolean)).size,
     kindsLabel: eng ? "출제 유형 수" : "출제 단원 수", hardLabel: isVar ? "변형 문항 비율" : "상위 난이도 비율",
     panels: [
-      { label: `${FIELD_LABEL[dkey]} 분포`, entries: donutList(diffEntries), diff: true, clean: false },
-      eng ? { label: "유형", entries: donutList(byN("qtype")), diff: false, clean: false } : { label: "단원 구성", entries: donutList(byN("unit")), diff: false, clean: true },
-      eng ? { label: "출처", entries: donutList(byN("source")), diff: false, clean: false } : { label: "유형", entries: donutList(byN("qtype")), diff: false, clean: false },
+      { label: `${FIELD_LABEL[dkey]} 분포`, ...donutList(diffEntries), diff: true, clean: false },
+      eng ? { label: "유형", ...donutList(byN("qtype")), diff: false, clean: false } : { label: "단원 구성", ...donutList(byN("unit")), diff: false, clean: true },
+      eng ? { label: "출처", ...donutList(byN("source")), diff: false, clean: false } : { label: "유형", ...donutList(byN("qtype")), diff: false, clean: false },
     ],
   };
 }
@@ -336,11 +337,11 @@ export function statsImageView(r: StatsResult, a: StatsArgs, layout: string, sub
     eng, dkey, dOrder, title: `${who} ${scope} ${subject} 출제 통계`, pct: r.total ? Math.round(hardN * 100 / r.total) : 0, hardN,
     hardLabel: dkey === "variant" ? "변형 문항 비율" : "상위 난이도 비율", kinds: eng ? by("qtype").length : by("unit").length, kindsLabel: eng ? "출제 유형 수" : "출제 단원 수",
     panels: [
-      { label: "문항 형태", entries: donutList(by("form").sort((x, y) => y[1] - x[1]), max), diff: false, clean: false },
-      eng ? { label: "출처", entries: donutList(by("source").sort((x, y) => y[1] - x[1]), max), diff: false, clean: false }
-        : { label: "단원 구성", entries: donutList(by("unit").sort((x, y) => y[1] - x[1]), max), diff: false, clean: true },
-      { label: `${FIELD_LABEL[dkey]} 분포`, entries: donutList(dEntries, max), diff: true, clean: false },
-      { label: "유형", entries: donutList(by("qtype").sort((x, y) => y[1] - x[1]), max), diff: false, clean: false },
+      { label: "문항 형태", ...donutList(by("form").sort((x, y) => y[1] - x[1]), max), diff: false, clean: false },
+      eng ? { label: "출처", ...donutList(by("source").sort((x, y) => y[1] - x[1]), max), diff: false, clean: false }
+        : { label: "단원 구성", ...donutList(by("unit").sort((x, y) => y[1] - x[1]), max), diff: false, clean: true },
+      { label: `${FIELD_LABEL[dkey]} 분포`, ...donutList(dEntries, max), diff: true, clean: false },
+      { label: "유형", ...donutList(by("qtype").sort((x, y) => y[1] - x[1]), max), diff: false, clean: false },
     ] as Panel[],
   };
 }
