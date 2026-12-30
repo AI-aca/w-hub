@@ -99,6 +99,10 @@ test("주간 입력: 복습 1차 빈 칸 → 넣으면 저장 · 2주차에 2차
   await expect(page.getByTestId("week-way")).toHaveText("이 학기는 수업 참여를 A~C 로 넣습니다.", LOAD);
   expect((await head()).filter((x) => x.includes("복습"))).toEqual([]);
   await shot(page, "review_next_04_3주차_복습칸없음_1707");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByTestId("week-way")).toBeVisible();
+  await shot(page, "review_next_05_3주차_복습칸없음_1280");
+  await page.setViewportSize({ width: 1707, height: 960 });
   // [항목별] › 복습 테스트: 같은 자료
   await page.goto(`/#/weiz/class/${S.term}/week/item/${S.A}/${S.alg}/review`);
   await expect(page.getByLabel(`${NAMES[0]} 복습 1차 점수`, { exact: true })).toHaveValue("85", LOAD);
