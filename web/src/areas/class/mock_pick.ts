@@ -54,7 +54,7 @@ async function flip(app: App, r: Mock, el: HTMLInputElement): Promise<void> {
 async function basis(app: App, r: Mock, el: HTMLSelectElement): Promise<void> {
   const v = el.value, ko = (x: string) => (x === "all" ? "응시자 전체" : "특강 수강생");
   // 점수가 있는 회는 석차 · 백분위가 다시 계산되므로 묻는다(총괄 결정 12-23)
-  if (r.has && !(await ask("석차 기준 바꾸기", `${no(r)}(${r.name})의 석차 기준을 '${ko(r.rank_basis)}' → ${josa(`'${ko(v)}'`, "으로")} 바꾸면 평가 · 리포트에서 이 회의 석차 · 백분위가 다시 계산됩니다. 모의고사 점수는 그대로입니다. 바꿀까요?`, "바꾸기"))) { el.value = r.rank_basis; return; }
+  if (r.has && !(await ask("석차 기준 바꾸기", `${no(r)}(${r.name})의 석차 기준을 '${ko(r.rank_basis)}' → ${josa(`'${ko(v)}'`, "으로")} 바꾸면 평가 · 리포트에서 이 회의 석차 · 상위 %가 다시 계산됩니다. 모의고사 점수는 그대로입니다. 바꿀까요?`, "바꾸기"))) { el.value = r.rank_basis; return; }
   await save(app, "termMockSave", r, { rank_basis: v }, "석차 기준을 바꿨습니다.");
 }
 /** 이 학기가 끝난 뒤 시험: 이 학기에서는 체크칸을 바꿀 수 없고, 어느 학기에 들어가는지를 적는다(총괄 12-29) */
