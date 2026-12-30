@@ -3,6 +3,8 @@ import { type APIRequestContext, expect as baseExpect, test } from "@playwright/
 import { call, type J, OWNER, seedBase, seedNormal, token } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { namePinned } from "./pin_name";
+import { readFileSync } from "node:fs";
+import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 20_000 }); // 첫 불러오기가 느린 컴퓨터
@@ -139,6 +141,12 @@ test("두 시험 합산 · 비교: 두 시험의 환산 만점이 다르면 오�
   await expect(card("합계 평균")).toHaveText("233.3");
   await expect(page.getByTestId("pair-full-diff"), "표 위 만점 글").toHaveText("두 시험의 만점이 다릅니다: 1차 200점 · 2차 220점. 합계는 두 점수를 그대로 더한 것입니다.");
   await expect(page.locator(".content .note").last()).toContainText("두 시험의 만점이 달라 앞 시험보다 오르내린 점수와 오른 · 내린 학생은 셈하지 않습니다.");
+  // 엑셀에도 표 위 한 줄(화면과 같은 글) → 머리 줄 → 학생 줄. 합계 · 합계 석차는 값, 앞 시험보다는 '-'
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
+  const sheet = (await readXlsx(new Uint8Array(readFileSync(await dl.path()))))[0].rows.map((r) => [...r].map((c) => String(c ?? "")));
+  expect(sheet[0][0], "엑셀 표 위 글").toBe("두 시험의 만점이 다릅니다: 1차 200점 · 2차 220점. 합계는 두 점수를 그대로 더한 것입니다.");
+  expect([sheet[1][0], sheet[1][11], sheet[1][12]], "엑셀 머리").toEqual(["합계 석차", "합계(만점 420)", "앞 시험보다"]);
+  expect(sheet.slice(2, 5).map((r) => [r[0], Number(r[11]), r[12]]), "엑셀 학생 줄").toEqual([["1", 300, "-"], ["2", 220, "-"], ["3", 180, "-"]]);
   await prPhoto(page, 884, "pair-full");
   await prPhoto(page, 884, "pair-full-1280", 1280);
 });

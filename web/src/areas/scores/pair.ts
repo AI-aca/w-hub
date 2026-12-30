@@ -85,18 +85,20 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
   const seen = of.filter((r) => shown(sb.takers[r.ib])), by = T.sort && Object.hasOwn(val, T.sort.key) ? val[T.sort.key] : null, rows = by ? sortBy(seen, by, T.sort!.asc) : seen;
   const big = (key: string, label: TemplateResult | string, cls = "") => sortTh(app, T, key, label, { num: true, big: true, cls });
   const tA = `${sa.exam.round}차`, tB = `${sb.exam.round}차`;
+  // 만점이 다르면 표 위(화면 · 엑셀)에 두 만점을 적는다. 합계 · 합계 석차는 점수를 그대로 더해 낸다(원장님 2026-12-30)
+  const full = k.even ? "" : `${tA} ${fmax(ka.max.ct)}점 · ${tB} ${fmax(kb.max.ct)}점. 합계는 두 점수를 그대로 더한 것입니다.`, FULL = "두 시험의 만점이 다릅니다:";
   const xls = () => {
     const head: Cell[] = ["합계 석차", "이름", "센터", "학교", "학년", ...[tA, tB].flatMap((t) => [`${t} 수학 환산`, `${t} 과학 환산`, `${t} 환산 총점`]), `합계(만점 ${fmax(k.max)})`, "앞 시험보다", ...k.cuts.map((c) => `${c.name} 커트라인보다(두 시험 평균)`)];
     const n = (v: number | null) => (v == null ? "-" : numFmt(v, "0.0")), gap = (v: number | null) => (v == null ? "-" : numFmt(v, gapFmt(v)));
     const body = rows.map((r) => { const t = sb.takers[r.ib]; return [r.rk, nameIn(t), t.center, t.school || "", t.grade || "", n(r.am), n(r.as), n(r.a), n(r.bm), n(r.bs), n(r.b), n(r.sum), gap(r.diff), ...k.cuts.map((c) => gap(r.avg - c.tot))] as Cell[]; });
-    downloadXlsx(`${s.exam.school_year}학년도 ${tA}·${tB} 두 시험 합산 · 비교${M.center ? "_" + M.center : ""}${byCls ? "_" + M.cls : ""}.xlsx`, [{ name: "두 시험 합산 · 비교", rows: [head, ...body], head: 1 }]);
+    downloadXlsx(`${s.exam.school_year}학년도 ${tA}·${tB} 두 시험 합산 · 비교${M.center ? "_" + M.center : ""}${byCls ? "_" + M.cls : ""}.xlsx`, [{ name: "두 시험 합산 · 비교", rows: [...(full ? [[`${FULL} ${full}`]] : []), head, ...body], head: full ? 2 : 1 }]);
   };
   putXls(xls, M.cls && classWait() ? "반을 받은 뒤에 내보낼 수 있습니다." : "");
   return html`<div class="content">
     <div class="pickbar"><span class="note">${tA} · ${sa.exam.title} + ${tB} · ${sb.exam.title} — 환산 총점으로 셈</span>${by ? html`<button class="btn sm" @click=${() => { T.sort = null; app.redraw(); }}>석차순으로</button>` : nothing}</div>
     <div class="kpis">${kpi(byCls ? `${M.cls} 두 시험 응시` : "두 시험 응시", `${st.N}명`)}${kpi(`${tA} 환산 총점 평균`, f1(st.avgA))}${kpi(`${tB} 환산 총점 평균`, f1(st.avgB))}${kpi(`합계 평균(만점 ${fmax(k.max)})`, f1(st.avgSum))}${kpi("오른 학생", k.even ? `${st.up}명` : "-")}${kpi("내린 학생", k.even ? `${st.down}명` : "-")}
       ${st.cuts.map((c) => kpi(`${c.name} 커트라인 이상`, `${c.over}명`))}</div>
-    ${k.even ? nothing : html`<p class="note" data-testid="pair-full-diff" style="margin:0 0 var(--sp-2)"><b>두 시험의 만점이 다릅니다:</b> ${tA} ${fmax(ka.max.ct)}점 · ${tB} ${fmax(kb.max.ct)}점. 합계는 두 점수를 그대로 더한 것입니다.</p>`}
+    ${!full ? nothing : html`<p class="note" data-testid="pair-full-diff" style="margin:0 0 var(--sp-2)"><b>${FULL}</b> ${full}</p>`}
     ${k.cuts.length ? html`<p class="note" data-testid="pair-cuts" style="margin:0 0 var(--sp-2)">두 시험 커트라인 평균(환산 총점): ${k.cuts.map((c) => `${c.name} ${f1(c.tot)}`).join(" · ")}</p>` : nothing}
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="두 시험 합산 · 비교">
       <thead><tr>${sortTh(app, T, "rk", "합계 석차", { num: true, span: 2 })}${sortTh(app, T, "name", "이름", { cls: "stk", span: 2 })}${sortTh(app, T, "center", "센터", { span: 2 })}${sortTh(app, T, "school", "학교", { span: 2 })}${sortTh(app, T, "grade", "학년", { span: 2 })}
