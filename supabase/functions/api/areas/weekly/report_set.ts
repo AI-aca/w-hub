@@ -18,7 +18,7 @@ import { novData } from "../class/report_more.ts";
 import { evalData, type TermPre, termPre, termRows, type XRow } from "./dashboard.ts";
 import { followsOf } from "./focus.ts";
 import { reportsOf, tchOf } from "../../lib/report_calc.ts";
-import { foldedNos, MADE, mergePlan, mergeSets } from "../../lib/report_merge.ts";
+import { EDITED, foldedNos, MADE, mergePlan, mergeSets, moveTexts } from "../../lib/report_merge.ts";
 import { courseWeeks, dayOf, inTarget, kidsOf, pickedMocks, rangeLabel, type RSet, setOf, setsOf, type TermWeeks } from "../../lib/report_range.ts";
 
 type T = { id: number; course_id: number };
@@ -195,16 +195,16 @@ export default [
         const [x] = await tx`update class.terms set report_last_no = 1 + greatest(report_last_no, coalesce((select max(no) from class.report_sets where term_id = ${end}), 0), coalesce((select max(no) from class.report_periods where term_id = ${end}), 0)) where id = ${end} returning report_last_no::int as no`;
         return (x.no as number) > K_MAX ? fail("이 학기에 만들 수 있는 리포트 수를 넘었습니다.") : x.no as number;
       };
-      let no: number;
+      let no: number, folded: number[] = [];
       if (!cur) {
         no = await freshNo();
         await tx`insert into class.report_sets ${tx({ ...row, no, created_by: me.email, updated_by: me.email })}`;
       } else {
         no = cur.term_id === end ? cur.no : await freshNo();
         await tx`update class.report_sets set ${tx({ ...row, no, updated_by: me.email })}, ver = ver + 1, updated_at = now() where term_id = ${cur.term_id} and no = ${cur.no}`;
-        if (cur.term_id !== end) for (const tb of ["reports", "report_plans", "sends"]) await tx`update ${tx(`class.${tb}`)} set term_id = ${end}, k = ${no} where term_id = ${cur.term_id} and k = ${cur.no} ${tb === "sends" ? tx`and kind = 'report'` : tx``}`;
+        if (cur.term_id !== end) folded = await moveTexts(tx, ws, { term: cur.term_id, no: cur.no }, { term: end, no }, freshNo);
       }
-      await log(tx, me.email, cur ? "학생 리포트 범위 고치기" : MADE, { term_id: end, no, name, from: row.from_on, to: row.to_on, mocks_only: only, mocks: mock_ids.length, target: { all: "전체", class: "반", student: "학생" }[target], students: mine.size }, ws, "scores_weekly");
+      await log(tx, me.email, cur ? EDITED : MADE, { term_id: end, no, name, from: row.from_on, to: row.to_on, mocks_only: only, mocks: mock_ids.length, target: { all: "전체", class: "반", student: "학생" }[target], students: mine.size, ...(folded.length ? { merged: folded } : {}) }, ws, "scores_weekly");
       return { ok: true, made: { term_id: end, no }, ...(await listOf(tx, ws, t)) };
     },
   }),

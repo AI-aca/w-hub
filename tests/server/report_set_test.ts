@@ -218,11 +218,19 @@ Deno.test({ name: "합치기와 글: 명단에서 빠졌던 학생이 다시 들
   eq((await ok(W("viewer", "reportExtra", { term_id: I.t2, k: one }))).plans.map((p: J) => [p.student_id, p.title]), [[kid(2), "가상 빠진 계획"]]);
   eq((await sql`select k::int as k, body from class.reports where term_id = ${I.t2} and student_id = ${kid(3)} and k = any(${[one, two]}::int[]) order by k`).map((x) => [x.k, x.body]), [[one, "가상 둘째 글"], [two, "가상 첫째 글"]], "안 쓰는 글도 지우지 않음");
   eq((await sql`select k::int as k, sent_on::text as d from class.sends where term_id = ${I.t2} and kind = 'report' and student_id = ${kid(2)} and k = any(${[one, two]}::int[])`).map((x) => [x.k, x.d]), [[one, "2026-10-11"]], "다시 든 학생의 보낸 날도 따라옴");
+  // 다른 학기로 옮겼다가 되돌려도 숨은 글이 같이 다님(옛 학기에 남으면 그 학기를 지울 수 없음)
+  const left = async (term: number, ks: number[]) => (await sql`select (select count(*)::int from class.reports where term_id = ${term} and k = any(${ks}::int[])) + (select count(*)::int from class.report_plans where term_id = ${term} and k = any(${ks}::int[])) + (select count(*)::int from class.sends where term_id = ${term} and kind = 'report' and k = any(${ks}::int[])) as n`)[0].n as number;
+  const bodies = async (term: number) => (await sql`select body from class.reports where term_id = ${term} and body = any(${["가상 첫째 글", "가상 둘째 글", "가상 빠진 글"]}::text[]) order by body`).map((x) => x.body);
+  const verOf = async (no: number) => ((await ok(W("viewer", "reportSets", { term_id: I.t2 }))).sets as J[]).find((x) => x.name === base.name && x.no === no)!.ver as number;
+  const there = (await mk({ ...all, ...range("2026-09-12", "t1", "2026-09-19", "t1"), no: one, ver: await verOf(one) })).made;
+  eq([there.term_id, await left(I.t2, [one, two]), (await bodies(I.t1)).length, (await bodies(I.t2)).length], [I.t1, 0, 3, 0], "옮기면 옛 학기에 하나도 안 남음");
+  const back = (await ok(W("mgr", "reportSetSave", { ...base, ...all, term_id: I.t1, no: there.no, ver: await verOf(there.no) }))).made, home = back.no as number;
+  eq([back.term_id, (await bodies(I.t1)).length, (await bodies(I.t2)).length], [I.t2, 0, 3], "되돌려도 셋 다 따라옴");
   // 합친 리포트를 삭제하면 숨어 있던 글까지 함께(남으면 화면에 없는 글 때문에 학기를 지울 수 없음)
-  const s = (await ok(W("viewer", "reportSets", { term_id: I.t2 }))).sets.find((x: J) => x.no === one), del = async (sure: boolean) => await ok(W("mgr", "reportSetDelete", { term_id: I.t2, no: one, ver: s.ver, sure }));
+  const s = (await ok(W("viewer", "reportSets", { term_id: I.t2 }))).sets.find((x: J) => x.no === home && x.term_id === I.t2), del = async (sure: boolean) => await ok(W("mgr", "reportSetDelete", { term_id: I.t2, no: home, ver: s.ver, sure }));
   eq((await del(false)).ask, 2, "글이 있는 학생 2 · 3");
   await del(true);
-  eq((await sql`select (select count(*)::int from class.reports where term_id = ${I.t2} and k = any(${[one, two]}::int[])) as t, (select count(*)::int from class.report_plans where term_id = ${I.t2} and k = any(${[one, two]}::int[])) as p`)[0], { t: 0, p: 0 });
+  eq([await bodies(I.t2), (await sql`select count(*)::int as n from class.report_plans where term_id = ${I.t2} and title = '가상 빠진 계획'`)[0].n], [[], 0]);
 }});
 
 Deno.test("합칠 때 반을 보는 날의 수: 새로 드는 학생이 그 뒤 반을 옮겼으면 센다 · 그날 반이 없어 빠지는 학생은 달라지는 수에 넣지 않음", () => {

@@ -4,7 +4,7 @@ import type { Tx } from "./db.ts";
 import type { kidsOf, RSet } from "./report_range.ts";
 
 /** 만들기 · 합치기 기록 이름(core.audit_log action) */
-export const MADE = "학생 리포트 만들기";
+export const MADE = "학생 리포트 만들기", EDITED = "학생 리포트 범위 고치기";
 export interface Hit { s: RSet; kids: string[]; /** 그 리포트의 반을 보는 날 */ day: string }
 export interface MergePlan { /** 합친 리포트의 반을 보는 날 */ day: string; /** 그날 반이 없어 안 나오는 학생 수 */ lost: number; /** 이미 있던 리포트의 학생 가운데 반이나 반 사람이 달라지는 수(반 평균 · 석차가 달라질 수 있음). 안 나오는 학생은 세지 않음 */ changed: number; /** 새로 드는 학생 가운데 그 뒤 반을 옮겨 옛 반으로 들어가는 수 */ fresh: number;
   /** 글이 둘이라 하나가 안 보이게 되는 학생 수 */ over: number; /** 글을 가져올 번호: 학생 → 번호 */ text: Map<string, number>; plan: Map<string, number> }
@@ -70,10 +70,26 @@ export async function mergeSets(tx: Tx, term: number, hits: Hit[], P: MergePlan,
   return no;
 }
 
+/** 리포트를 다른 학기로 옮길 때 총평 · 실행 계획 · 보낸 기록도 그 학기의 새 번호로. 합칠 때 안 보이게 남긴 글(foldedNos)도 저마다 새 번호를 받아 같이 가고,
+ *  그 번호들을 돌려준다(기록의 merged 에 남겨야 옮긴 뒤에도 foldedNos 가 찾는다 — 남겨 두고 가면 화면에 없는 글이 옛 학기의 삭제를 막는다) */
+export async function moveTexts(tx: Tx, ws: string, from: { term: number; no: number }, to: { term: number; no: number }, freshNo: () => Promise<number>): Promise<number[]> {
+  const move = async (k: number, no: number) => { for (const tb of ["reports", "report_plans", "sends"]) await tx`update ${tx(`class.${tb}`)} set term_id = ${to.term}, k = ${no} where term_id = ${from.term} and k = ${k} ${tb === "sends" ? tx`and kind = 'report'` : tx``}`; };
+  const out: number[] = [];
+  for (const k of (await foldedNos(tx, ws, from.term, from.no)).sort((a, b) => a - b)) {
+    const [{ n }] = await tx`select ((select count(*) from class.reports where term_id = ${from.term} and k = ${k}) + (select count(*) from class.report_plans where term_id = ${from.term} and k = ${k})
+      + (select count(*) from class.sends where term_id = ${from.term} and k = ${k} and kind = 'report'))::int as n`;
+    if (!n) continue;
+    const no = await freshNo();
+    await move(k, no); out.push(no);
+  }
+  await move(from.no, to.no);
+  return out;
+}
+
 /** 이 리포트로 합쳐져 없어진 번호(합친 것을 또 합쳤으면 그 앞 것까지). 합칠 때 안 쓰는 글이 이 번호로 남으므로, 합친 리포트를 삭제할 때 같이 센다 · 지운다. 번호는 다시 쓰지 않는다 */
 export async function foldedNos(tx: Tx, ws: string, term: number, no: number): Promise<number[]> {
   const rows = (await tx`select (a.detail->>'no')::int as no, a.detail->'merged' as merged from core.audit_log a
-    where a.workspace_id = ${ws} and a.area = 'scores_weekly' and a.action = ${MADE} and jsonb_typeof(a.detail->'merged') = 'array' and a.detail->>'term_id' = ${String(term)}`) as unknown as { no: number; merged: number[] }[];
+    where a.workspace_id = ${ws} and a.area = 'scores_weekly' and a.action in (${MADE}, ${EDITED}) and jsonb_typeof(a.detail->'merged') = 'array' and a.detail->>'term_id' = ${String(term)}`) as unknown as { no: number; merged: number[] }[];
   const all = new Set([no]);
   for (const k of all) for (const r of rows) if (r.no === k) for (const x of r.merged) all.add(Number(x)); // 도는 동안 더한 번호도 이어서 본다
   const live = new Set((await tx`select no::int as no from class.report_sets where term_id = ${term} union select no::int from class.report_periods where term_id = ${term}`).map((x) => x.no as number));
