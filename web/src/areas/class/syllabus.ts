@@ -144,6 +144,8 @@ export const SEL_W = "flex:none;width:calc(var(--sp-7) * 3 + var(--sp-2))";
 // 요청·건의처럼 고르기가 .cond-f>.cf 안에 있으면 틀의 늘이기 규칙(frame.css 92줄, 폭 2칸)이 .fit 를 이겨 글이 잘려서 폭도 여기서 .fit 와 같은 값으로 준다
 // calc-size 의 4px: 글 폭에 딱 맞추면 마지막 글자 끝이 깎여 보인다(특별반 → 특별빈). 모르는 브라우저는 앞의 auto 를 쓴다
 export const SEL_FIT = "flex:none;width:auto;width:calc-size(auto, size + 4px);max-width:calc(var(--sp-7) * 6 + var(--sp-2) * 2)";
+/** 시험 이름 · 주(날짜와 '기록 있음')처럼 상한(304px)보다 길 수 있는 칸: 상한 없이 글 길이대로(원장님 12-24 '이름이 잘렸다') */
+export const SEL_LONG = "flex:none;width:auto;width:calc-size(auto, size + 4px);max-width:100%";
 /** 학부모 안내장. 보기 · 반은 주소에 둔다(letter/<letter|sends>/<반 · 0 = 통합>) — 발송 기록을 쓰다가 새로 고쳐도 같은 보기로(걷기 시험 12-21: 새로 고치면 '안내장 내용 보기'로 돌아갔음) */
 export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
   const cls = classes();
@@ -154,7 +156,7 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
   // 받는 분(옛 사이트 '받는 분' — 총괄 항목 175): 고른 반(통합이면 모든 반) 수강 학생. 반을 바꿔 그 반 학생이 아니면 공용으로
   const kids = letterKids();
   if (L.to && !kids.some((r) => r.student_id === L.to)) L.to = "";
-  const pick = L.view === "letter" ? cf(html`<select class="sel fit" aria-label="받는 분" @change=${(e: Event) => { L.to = (e.target as HTMLSelectElement).value; app.redraw(); }}>
+  const pick = L.view === "letter" ? cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="받는 분" @change=${(e: Event) => { L.to = (e.target as HTMLSelectElement).value; app.redraw(); }}>
       <option value="" .selected=${live(!L.to)}>${L.cls ? className(L.cls) : "모든 반"} 공용(이름 없음)</option>${kids.map((r) => html`<option value=${r.student_id} .selected=${live(r.student_id === L.to)}>${dupName(r)}</option>`)}</select>`, "받는 분") : nothing;
   if (S.rosterCourse !== S.courseId) void loadRoster(app, S.courseId);
   const body = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => { L.cls = Number((e.target as HTMLSelectElement).value); to(); }}>

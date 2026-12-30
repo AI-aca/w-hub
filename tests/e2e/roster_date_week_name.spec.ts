@@ -86,6 +86,15 @@ test("진도 표: [고치기] 칸 없음 · 주차 이름을 눌러 이름 바�
   await expect(nameBtn(page, "가상 바꾼주")).toBeVisible();
   await page.reload();
   await expect(nameBtn(page, "가상 바꾼주"), "새로 고침 뒤 새 이름").toBeVisible();
+  // 수업이 붙은 주차: 삭제를 묻는 창에 '주차 없음'으로 남는 수업 · 점수 수
+  await nameBtn(page, "가상 바꾼주").click();
+  await dlg(page).getByRole("button", { name: "삭제", exact: true }).click();
+  const del = page.getByRole("dialog", { name: "주차 삭제" });
+  await expect(del).toContainText(/이 주의 수업 \d+개와 점수 \d+건은 삭제되지 않고 '주차 없음'으로 남습니다\./);
+  await shot(page, "7_주차삭제_묻는창");
+  await del.getByRole("button", { name: "취소", exact: true }).click();
+  await dlg(page).getByRole("button", { name: "취소", exact: true }).click();
+  await expect(nameBtn(page, "가상 바꾼주")).toBeVisible();
   // 삭제
   await nameBtn(page, "가상 지울주").click();
   await dlg(page).getByRole("button", { name: "삭제", exact: true }).click();

@@ -18,6 +18,7 @@ import { saveErr } from "./log";
 import { className, classes, S, staffName, subjName } from "./state";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
 import { type PRead, readPaste } from "./week_paste";
+import { SEL_FIT } from "./syllabus";
 import { AREA, BLOCKED, BOX_SEL, D, fresh, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
 
 // ---- 항목별 ----
@@ -202,7 +203,7 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
     return html`<div class="db">
       <div class="note" style="margin-bottom:var(--sp-2)">${sh.week.label}${(sh.sessions?.length ?? 0) > 1 ? ` ${mdw(sh.cell!.on_date)}` : ""} ${className(cls)} ${subjName(sh.cell!.subject_id)}에 들어갑니다. 값 열만 복사하면 표의 차례대로(휴회 학생 빼고), '이름 값' 두 열을 복사하면 이름으로 맞춰 넣습니다. 하나라도 틀린 값이 있으면 아무것도 넣지 않습니다.</div>
       <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-start">
-        <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; W.pmsg = ""; redraw(); }}>
+        <select class="sel" style=${SEL_FIT} aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; W.pmsg = ""; redraw(); }}>
           ${fields.map(([f, l]) => html`<option value=${f} .selected=${live(f === W.pf)}>${l}</option>`)}</select>
         <textarea ${grow()} class="cellta" style="flex:1;min-width:240px;border-color:var(--input-line)" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
           .value=${live(W.pt)} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; W.pmsg = ""; redraw(); }}></textarea>

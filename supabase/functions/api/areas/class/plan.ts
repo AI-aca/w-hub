@@ -67,13 +67,20 @@ export async function currWrite(tx: Tx, ws: string, me: Me, access: AreaAccess |
 }
 
 export default [
-  /** 주차 추가·이름 바꾸기·삭제(삭제하면 그 주 진도도 지움) */
+  /** 주차 추가·이름 바꾸기·삭제(삭제하면 그 주 진도도 지움 · 그 주 수업과 점수는 '주차 없음'으로 남음). remove + ask = 지우지 않고 남을 수업 · 점수 수만(삭제를 묻는 창) */
   defineAction({
     name: "weekSave", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
       const cat = str(body.category, 4);
       if (!["수학", "과학"].includes(cat)) fail("수학·과학 중 하나를 고르세요.");
+      if (body.remove === true && body.ask === true) {
+        const [w] = await tx`select id from class.weeks where id = ${numIn(body.id, "주차")} and term_id = ${t.id}`;
+        if (!w) fail("없는 주차입니다.", 404, "not_found");
+        const [n] = await tx`select count(*)::int as sessions, coalesce(sum((select count(*) from class.records r where r.session_id = s.id)), 0)::int as scores
+          from class.sessions s where s.week_id = ${w.id} and s.kind = 'class'`;
+        return { ok: true, sessions: n.sessions, scores: n.scores };
+      }
       if (body.remove === true) {
         // 함께 지워지는 그 주 진도 글을 바뀐 내역의 before 에 남긴다(지우기 훑기 12-23 — 전에는 주차 이름만 남아 글을 되찾을 길이 없었다)
         const gone = await tx`select c.name as cls, s.name as subj, k.content from class.curriculum k join class.classes c on c.id = k.class_id join class.subjects s on s.id = k.subject_id

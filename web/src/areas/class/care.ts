@@ -172,7 +172,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
       <option value="all" .selected=${live(p.pick === "all")}>전체</option>
       ${p.by === "class" ? classes().map((k) => html`<option value=${String(k.id)} .selected=${live(p.pick === String(k.id))}>${k.name}</option>`)
         : staffOf(d).map((id) => html`<option value=${id} .selected=${live(p.pick === id)}>${staffName(id) || "이름 없음"}</option>`)}</select>`, p.by === "class" ? "반" : "선생님")}
-    ${cf(html`<select class="sel" aria-label="볼 때" @change=${(e: Event) => to({ k: Number((e.target as HTMLSelectElement).value) })}>
+    ${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="볼 때" @change=${(e: Event) => to({ k: Number((e.target as HTMLSelectElement).value) })}>
       ${d.f.wins.map((w) => html`<option value=${String(w.k)} .selected=${live(w.k === d.f.k)}>${winLab(w)}</option>`)}</select>`, "볼 때")}
     ${cf(html`<select class="sel" aria-label="상태" @change=${(e: Event) => to({ f: (e.target as HTMLSelectElement).value as St })}>
       ${ST.map(([v, l]) => html`<option value=${v} .selected=${live(p.f === v)}>${l}</option>`)}</select>`, "상태")}` : undefined;

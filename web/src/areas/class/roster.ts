@@ -258,7 +258,7 @@ export function rosterMain(app: App): TemplateResult {
     body: html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => set({ cls: (e.target as HTMLSelectElement).value })}>
       <option value="all" .selected=${live(V.cls === "all")}>전체</option>${cls0.map((c) => html`<option value=${String(c.id)} .selected=${live(V.cls === String(c.id))}>${c.name}</option>`)}
       <option value="none" .selected=${live(V.cls === "none")}>미배정</option></select>`, "반")}
-      ${cens.length > 1 ? cf(html`<select class="sel" aria-label="센터" @change=${(e: Event) => set({ center: Number((e.target as HTMLSelectElement).value) })}>
+      ${cens.length > 1 ? cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="센터" @change=${(e: Event) => set({ center: Number((e.target as HTMLSelectElement).value) })}>
       <option value="0" .selected=${live(!V.center)}>전체</option>${cens.map((id) => html`<option value=${String(id)} .selected=${live(V.center === id)}>${cn(id) || "센터 없음"}</option>`)}</select>`, "센터") : nothing}
       ${cf(html`<input class="sel" style="width:200px" type="search" placeholder="이름·학교" aria-label="명단에서 검색" .value=${live(V.q)} @input=${(e: Event) => set({ q: (e.target as HTMLInputElement).value })}>`, "검색")}
       ${cf(html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${V.showLeft} @change=${(e: Event) => set({ showLeft: (e.target as HTMLInputElement).checked })}>그만둔 학생도 보기</label>`)}`,

@@ -336,4 +336,19 @@ Deno.test({ name: "정할 것이 남은 수업(총괄 결정 12-26): 주차 · �
   eq([(await at()).miss, (await todo()).week], [b0.miss + 2, 1], "같은 이름으로 다시 저장 → 이어짐");
 }});
 
+Deno.test({ name: "주차 삭제를 묻기 전: 남을 수업 · 점수 수만 세고 지우지 않음 → 삭제하면 수업과 점수는 '주차 없음'으로 남음 · 과학 주차는 붙은 수업이 없음", ...opts, fn: async () => {
+  const s = ok200(await W("owner", "sessionSave", { term_id: I.term, on_date: "2026-12-05", start_t: "18:00", end_t: "21:00", week_label: "가상 지울주", mock: false, cells: [{ class_id: I.A, subject_id: I.alg, staff_id: I.staff }] })).sessions.find((x: J) => x.on_date === "2026-12-05").id as number;
+  const wk = (await sql`select id::int as id from class.weeks where term_id = ${I.term} and category = '수학' and label = '가상 지울주'`)[0].id as number;
+  const q = (b: J) => W("owner", "weekSave", { term_id: I.term, category: "수학", id: wk, remove: true, ...b });
+  eq([ok200(await q({ ask: true })).sessions, ok200(await q({ ask: true })).scores], [1, 0]);
+  for (const k of [I.가, I.나]) ok200(await rec("owner", s, I.A, k, "beh", 1));
+  eq([ok200(await q({ ask: true })).sessions, ok200(await q({ ask: true })).scores], [1, 2]);
+  eq((await sql`select count(*)::int as n from class.weeks where id = ${wk}`)[0].n, 1, "묻기만 하면 그대로");
+  const sci = (await sql`select id::int as id from class.weeks where term_id = ${I.term} and category = '과학' limit 1`)[0].id;
+  eq(ok200(await W("owner", "weekSave", { term_id: I.term, category: "과학", id: sci, remove: true, ask: true })).sessions, 0);
+  eq((await W("viewer", "weekSave", { term_id: I.term, category: "수학", id: wk, remove: true, ask: true })).status, 403, "열람은 못 물음");
+  ok200(await q({}));
+  eq([(await sql`select week_id from class.sessions where id = ${s}`)[0].week_id, (await sql`select count(*)::int as n from class.records where session_id = ${s}`)[0].n], [null, 2], "수업은 주차 없음 · 점수는 그대로");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
