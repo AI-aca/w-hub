@@ -173,6 +173,7 @@ test("긴 시험(문항 60 · 긴 총평): 장마다 같은 머리 · 꼬리 · 
   await page.evaluate(() => { window.print = () => {}; });
   await pv.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(page.locator("#paper-print .paper"), "인쇄도 같은 장 수").toHaveCount(n);
+  await expect(page.locator("body")).toHaveClass(/pr-paper/); // 인쇄 모양(쪽 꾸밈)까지 끝난 뒤 — 종이는 한 프레임 먼저 붙어, 그 사이에 찍으면 1쪽이 된다
   const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
   expect((pdf.match(/\/Type\s*\/Page(?!s)/g) ?? []).length, "브라우저 인쇄 쪽 수").toBe(n);
   await page.evaluate(() => { dispatchEvent(new Event("afterprint")); });
