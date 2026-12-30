@@ -79,7 +79,7 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await card.getByRole("button", { name: "올리기 시작" }).click();
   await dlg(page, "일괄 올리기").getByRole("button", { name: "확인" }).click();
   const end = dlg(page, "올리기 끝");
-  await expect(end).toContainText("올리기가 끝났습니다. 완료 1건 · 실패 0건 · 확인 필요 1건.", { timeout: 90_000 });
+  await expect(end).toContainText("올리기가 끝났습니다. 끝남 1건 · 다시 해야 함 1건.", { timeout: 90_000 });
   await end.getByRole("button", { name: "확인" }).click();
   const rows = card.locator("tbody tr");
   await expect(rows.nth(0)).toContainText("끝남");
@@ -104,7 +104,7 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await shot(page, "5_일괄진단_학기확인");
   await short.getByRole("button", { name: "없는 학기는 만점으로 치고 진단하기" }).click();
   const fin = dlg(page, "진단 끝");
-  await expect(fin).toContainText("진단이 모두 끝났습니다. (2명 완료)", { timeout: 150_000 });
+  await expect(fin).toContainText("진단이 모두 끝났습니다. (끝남 2명)", { timeout: 150_000 });
   await expect(page.getByLabel("진단 진행 로그")).toContainText(`${A} 완료 (${WANT}점)`);
   await expect(page.getByLabel("진단 진행 로그")).toContainText(`${B} 완료 (${WANT}점)`);
   await shot(page, "5_일괄진단_끝");

@@ -140,11 +140,12 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
   await expect(dlg(page, "일괄 올리기")).toContainText("중2 1학기까지 기준으로 2건을 올립니다. 시작할까요?");
   await dlg(page, "일괄 올리기").getByRole("button", { name: "확인" }).click();
   const end = dlg(page, "올리기 끝");
-  await expect(end).toContainText("올리기가 끝났습니다. 완료 1건 · 실패 0건 · 확인 필요 1건.", { timeout: 15_000 });
+  await expect(end).toContainText("올리기가 끝났습니다. 끝남 1건 · 다시 해야 함 1건.", { timeout: 15_000 });
   expect(seen.filter((x) => x.startsWith("url")).sort()).toEqual(["url A B false", "url B B false"]);
   expect(seen.filter((x) => x.startsWith("add")).sort()).toEqual(["add A bulk=true", "add B bulk=true"]);
   expect(seen.filter((x) => x.startsWith("check")).sort()).toEqual(["check 901", "check 902"]);
   await end.getByRole("button", { name: "확인" }).click();
+  await expect(card.getByRole("status"), "창과 같은 이름 · 같은 수").toContainText("끝남 1 · 다시 해야 함 1 ·");
   const rows = card.locator("tbody tr");
   await expect(rows.nth(0)).toContainText("끝남");
   await expect(rows.nth(1)).toContainText("다시 해야 함");
@@ -216,10 +217,12 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   await card.getByRole("button", { name: "고른 2명 진단" }).click();
   await dlg(page, "일괄 진단").getByRole("button", { name: "확인" }).click();
   await expect(card.locator("tbody tr").nth(0)).toContainText("하는 중");
+  await expect(card.getByRole("status"), "표의 하는 중과 같은 수").toContainText("하는 중 2");
   const end = dlg(page, "진단 끝");
-  await expect(end).toContainText("진단이 끝났습니다. 완료 1명 · 실패 1명.", { timeout: 20_000 });
+  await expect(end).toContainText("진단이 끝났습니다. 끝남 1명 · 다시 해야 함 1명.", { timeout: 20_000 });
   expect(started.sort()).toEqual([S.rfC, S.rfD].sort());
   await end.getByRole("button", { name: "확인" }).click();
+  await expect(card.getByRole("status"), "창 · 표와 같은 이름, 같은 수").toHaveText("끝남 1 · 다시 해야 함 1 · 하는 중 0 · 안 함 0");
   await expect(card.locator("tbody tr").nth(0)).toContainText("끝남");
   await expect(card.locator("tbody tr").nth(0).getByRole("link", { name: "결과 열기" })).toHaveAttribute("href", `#/weiz/record/${S.C}/report/4321/parent`);
   await expect(card.locator("tbody tr").nth(1)).toContainText("다시 해야 함");
@@ -232,7 +235,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   fixD = true;
   await card.getByRole("button", { name: "실패·중지된 것 다시 진단" }).click();
   const end2 = dlg(page, "진단 끝");
-  await expect(end2).toContainText("진단이 모두 끝났습니다. (2명 완료) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다.", { timeout: 20_000 }); // 셈은 목록 전체(앞서 끝난 가상다 포함)
+  await expect(end2).toContainText("진단이 모두 끝났습니다. (끝남 2명) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다.", { timeout: 20_000 }); // 셈은 목록 전체(앞서 끝난 가상다 포함)
   expect(started.slice(2), "다시 진단은 실패한 것만").toEqual([S.rfD]);
   await end2.getByRole("button", { name: "확인" }).click();
   await expect(page.getByLabel("진단 진행 로그"), "다 끝나면 목록 · 로그를 비움").toHaveCount(0);
@@ -304,7 +307,7 @@ test("일괄 올리기 중지 · 실패·중지된 것 다시 올리기(입력)"
   await expect(card.getByRole("button", { name: "중지 중…" })).toBeDisabled();
   release = true; // 진행 중인 둘은 끝까지
   const stop = dlg(page, "올리기 중지");
-  await expect(stop).toContainText("완료 2건 · 1건 중지됨 · 실패 1건", { timeout: 20_000 });
+  await expect(stop).toContainText("끝남 2건 · 다시 해야 함 1건 · 중지됨 1건", { timeout: 20_000 });
   await stop.getByRole("button", { name: "확인" }).click();
   await expect(rows.nth(3)).toContainText("중지됨 — 시작하지 않음");
   expect(adds.slice().sort(), "가상바는 시작하지 않음").toEqual(["A", "B", "E"]);
@@ -312,7 +315,7 @@ test("일괄 올리기 중지 · 실패·중지된 것 다시 올리기(입력)"
   await shot(page, "11_일괄업로드_중지", true);
   await card.getByRole("button", { name: "실패·중지된 것 다시 올리기" }).click();
   const end = dlg(page, "올리기 끝");
-  await expect(end).toContainText("올리기가 모두 끝났습니다. (4건 완료) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다.", { timeout: 20_000 });
+  await expect(end).toContainText("올리기가 모두 끝났습니다. (끝남 4건) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다.", { timeout: 20_000 });
   expect(adds.slice(3).sort(), "다시 올리기는 실패한 가상가 · 중지된 가상바만").toEqual(["A", "F"]);
   await end.getByRole("button", { name: "확인" }).click();
   await expect(rows, "다 끝나면 목록을 비움").toHaveCount(0);
