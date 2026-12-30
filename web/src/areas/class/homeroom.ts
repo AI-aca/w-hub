@@ -45,20 +45,22 @@ const fullDiff = (p: HPair | null) => p && pt(p.full[0]) !== pt(p.full[1])
   ? html`<p class="note" data-testid="hr-full-diff" style="margin:0 0 var(--sp-2)"><b>두 시험의 만점이 다릅니다:</b> 1차 ${pt(p.full[0])}점 · 2차 ${pt(p.full[1])}점. 합계는 두 점수를 그대로 더한 것입니다.</p>` : nothing;
 const exLabel = (e: HExam) => `${e.school_year} ${e.round}차 · ${e.title}`;
 
+/** 받은 자료의 열쇠: '맡은 반 · 과목'이 고른 학기 것이라 학기도 든다 */
+const keyOf = (at = `${S.courseId}:${S.termId}`) => `${at}:${H.ea}:${H.eb}`;
 async function load(app: App, key: string): Promise<void> {
   H.key = key; H.loading = true; H.err = "";
   try {
-    const d = await api<HList>("homeroomList", { course_id: S.courseId, ...(H.ea && H.eb ? { exam_a: H.ea, exam_b: H.eb } : {}) });
+    const d = await api<HList>("homeroomList", { course_id: S.courseId, term_id: S.termId || undefined, ...(H.ea && H.eb ? { exam_a: H.ea, exam_b: H.eb } : {}) });
     if (H.key !== key) return;
     H.data = d;
-    if (d.mock?.pair) { H.ea = d.mock.pair.a.id; H.eb = d.mock.pair.b.id; H.key = `${S.courseId}:${H.ea}:${H.eb}`; }
+    if (d.mock?.pair) { H.ea = d.mock.pair.a.id; H.eb = d.mock.pair.b.id; H.key = keyOf(key.split(":").slice(0, 2).join(":")); }
   } catch (e) { if (H.key === key) H.err = errMsg(e); }
   H.loading = false;
   app.redraw();
 }
 
 export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
-  const key = `${S.courseId}:${H.ea}:${H.eb}`;
+  const key = keyOf();
   if (H.key !== key && !H.loading) void load(app, key);
   const d = H.data, mock = d?.mock ?? null;
   const exams = mock?.exams ?? [];
@@ -143,7 +145,7 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
   const stu = new Map((S.roster ?? []).map((r) => [r.student_id, r]));
   const touch = (redraw: () => void) => { st.prev = null; redraw(); };
   const move = (i: number, j: number, redraw: () => void) => { if (j < 0 || j >= order.length || i === j) return; const [x] = order.splice(i, 1); order.splice(j, 0, x); touch(redraw); };
-  const body = () => ({ course_id: S.courseId, exam_a: pair.a.id, exam_b: pair.b.id, staff_ids: order.filter((id) => on.has(id)) });
+  const body = () => ({ course_id: S.courseId, term_id: S.termId || undefined, exam_a: pair.a.id, exam_b: pair.b.id, staff_ids: order.filter((id) => on.has(id)) });
   const preview = async (redraw: () => void) => {
     st.busy = true; redraw();
     try { st.prev = await api<RotResp>("homeroomRotate", { ...body(), apply: false }); } catch (e) { toast(errMsg(e), "bad"); }
