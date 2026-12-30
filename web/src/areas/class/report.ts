@@ -229,7 +229,7 @@ function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
       ok: () => { T.done(key, body); redraw(); },
       // 3000자 넘으면 보내지 않고 알림. 칸의 글은 그대로 두어 줄여서 다시 저장할 수 있게(서버도 거절) — 줄여 저장하면 그 알림도 접힌다(log.ts cellSave)
       check: (v) => (v.trim().length > 3000 ? `총평은 3000자까지 쓸 수 있습니다. 지금 ${v.trim().length}자입니다. 줄여 주세요.` : ""),
-      keep: !reset, drop: () => { T.done(key, body); weeklyDirty.n++; app.redraw(); redraw(); }, // 서버가 막음(담당 강사의 남의 반 학생 등) → 서버 값으로 다시 읽음. 쓴 글은 칸에 남긴다(log.ts keep)
+      keep: !reset, noted: () => OPEN?.key === key, drop: () => { T.done(key, body); weeklyDirty.n++; app.redraw(); redraw(); }, // 서버가 막음(담당 강사의 남의 반 학생 등) → 서버 값으로 다시 읽음. 쓴 글은 칸에 남긴다(log.ts keep)
     }).then(redraw); // 보관 중이면 창의 칸에도 빨간 바깥선(옆 창은 app.redraw 로 다시 그려지지 않음)
   };
   const who = R.data?.students.find((s) => s.student_id === r.student_id)?.name ?? r.name; // 창 제목은 같은 이름을 가른 이름으로(종이의 이름은 그대로)
@@ -240,7 +240,7 @@ function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
         <button class="btn sm" @click=${() => { T.forget(key); save("", true); }}>자동 문안 다시 넣기</button></div></div>
       <p class="note">리포트 1쪽 맨 위 총평 칸에 들어갑니다. 비우고 저장하면 자동 문안으로 돌아갑니다.</p>
       ${planEditor(app, r, k, T, redraw)}</div>`,
-    { subtitle: () => `${who} · ${repName(kn)}`, dirty: () => T.dirty() || keptIn(...mine), onClose: () => { dropKept(...mine); app.redraw(); }, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
+    { subtitle: () => `${who} · ${repName(kn)}`, dirty: () => T.dirty() || keptIn(...mine), onClose: () => { dropKept(...mine); if (OPEN?.r === r) OPEN = null; app.redraw(); }, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
   E.sheet = h.redraw;
   OPEN = { key, r, fresh: () => {
     const n = R.data?.k === k && key === `report:${S.termId}:${r.student_id}:${k}` ? R.data.reports.find((x) => x.student_id === r.student_id) : undefined;
@@ -333,6 +333,7 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
 function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, redraw: () => void): TemplateResult {
   const auto = r.plan;
   const val = (line: number, f: PlanF) => E.plans.find((p) => p.student_id === r.student_id && p.line === line)?.[f] ?? "";
+  const sheetKey = `report:${S.termId}:${r.student_id}:${k}`; // 이 칸들이 놓인 고치기 창
   const mine = `${S.termId}:${k}`; // 이 창을 연 학기 · 차수
   const put = (line: number, f: PlanF, v: string) => {
     if (E.key !== mine) return; // 다른 학기 · 차수로 옮긴 뒤 끝난 저장이 그쪽 계획에 섞이지 않게
@@ -353,7 +354,7 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
     show: (x) => String(x ?? "") || "(빈칸)",
     set: (x) => put(line, f, String(x ?? "")),
     ok: () => { T.done(keyOf(line, f), v); E.sheet?.(); },
-    keep: true, drop: () => { T.done(keyOf(line, f), v); E.sheet?.(); }, again: (at) => extraAgain(app, at.term),
+    keep: true, noted: () => OPEN?.key === sheetKey, drop: () => { T.done(keyOf(line, f), v); E.sheet?.(); }, again: (at) => extraAgain(app, at.term),
   }).then(() => E.sheet?.()); // 닫은 창의 저장이어도 지금 열린 창을 다시 그림
   const hd = html`<h3 style="margin:var(--sp-5) 0 var(--sp-2)">실행 계획</h3>`;
   if (!extraOk(k)) return html`${hd}${E.err ? failHere(E.err, () => { void extraReady(app, k).then(redraw); redraw(); }) : html`<div class="loading">불러오는 중…</div>`}`;
