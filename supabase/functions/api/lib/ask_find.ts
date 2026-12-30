@@ -30,16 +30,20 @@ const hit = (w: string, list: string[]): number => list.includes(w) ? 1 : list.s
 /** 드문 낱말일수록 큰 무게. 안내에 한 번도 없는 낱말도 무게가 있어(가장 큼) 엉뚱한 물음의 맞음이 낮아진다 */
 const weigh = (w: string): number => { const n = DOCS.filter((d) => hit(w, d.head) || hit(w, d.body)).length; return Math.log(1 + DOCS.length / (n + 0.5)); };
 
+/** 물음이 찾는 '값'의 이름 */
+const VALUES = new Set(["점수", "석차", "등급", "출결", "비용"]);
 /** 물음을 어떻게 읽었는지(시험 · 조정용) */
 export const seen = (q: string): string[] => asked(q, VOCAB).map((a) => (a.known ? a.x : `?${a.x}`));
 
-export interface Hit { menu: string; task?: AskTask; screen?: AskScreen; score: number; cover: number; step: number; /** 답이라고 할 만함: 물음이 부른 메뉴와 같고, 제목 · 화면 이름의 낱말이 맞았거나 낱말이 둘 넘게 맞음 */ sure: boolean; /** 물음이 부른 메뉴가 아님 */ other: boolean }
+export interface Hit { menu: string; task?: AskTask; screen?: AskScreen; score: number; cover: number; step: number; /** 답이라고 할 만함: 물음이 부른 메뉴와 같고, 제목 · 화면 이름의 낱말이 맞았거나 낱말이 둘 넘게 맞음 */ sure: boolean; /** 물음이 부른 메뉴가 아님 */ other: boolean; /** 물음이 부른 바로 그 메뉴(모자라도 비슷한 것에는 보임) */ said: boolean; /** 안내에 없는 이름을 물었고 맞은 것은 흔한 낱말 하나뿐(로또 번호) */ thin: boolean }
 /** 물음 → 맞는 차례(점수 높은 것부터). cover = 물음의 낱말 무게 가운데 맞은 몫(0~1). here = 지금 보고 있는 메뉴(조금 높게) */
 export function rank(q: string, here = ""): Hit[] {
   const as = asked(q, VOCAB), ws = as.map((a) => a.x);
   if (!ws.length) return [];
   const w = as.map((a) => ({ x: a.x, v: weigh(a.x) * a.k })), all = w.reduce((n, y) => n + y.v, 0);
   const said = Object.keys(ASK_MENUS).filter((m) => !["home", "students", "admin"].includes(m) && ws.includes(words(ASK_MENUS[m])[0])); // 물음에 메뉴 이름이 있으면 그 메뉴를 먼저
+  const odd = as.some((a) => !a.known && a.k === 1);
+  const asks = ws.filter((x) => VALUES.has(x)); // 값을 물었는데 그 값 이야기가 없는 화면은 답이 아니다(모의면접 점수 — 점수 칸이 없음)
   return DOCS.map((d): Hit => {
     let got = 0, score = 0, named = false, n = 0;
     for (const { x, v } of w) {
@@ -52,7 +56,7 @@ export function rank(q: string, here = ""): Hit[] {
     const other = said.length > 0 && d.menu !== "all" && !said.includes(d.menu);
     score = (score / all) * (other ? 0.5 : 1) * (here && d.menu === here ? 1.1 : 1) * (d.menu === "all" ? 0.9 : 1);
     const per = d.steps.map((s) => w.reduce((n, y) => n + y.v * hit(y.x, s), 0));
-    return { menu: d.menu, task: d.task, screen: d.screen, score, cover: got / all, step: per.length ? per.indexOf(Math.max(...per)) : 0, sure: !other && (named || n >= 2), other };
+    return { menu: d.menu, task: d.task, screen: d.screen, score, cover: got / all, step: per.length ? per.indexOf(Math.max(...per)) : 0, sure: !other && (named || n >= 2) && asks.every((x) => hit(x, d.head) || hit(x, d.body)), other, said: said.includes(d.menu), thin: odd && !named && n < 2 };
   }).filter((h) => h.score > 0).sort((a, b) => b.score - a.score);
 }
 
@@ -64,6 +68,8 @@ const STRONG = 0.85;
 const CLOSE = 0.75;
 /** 화면이 이상하다는 말(안 보여요 · 안 눌려요 · 오류). 안내는 쓰는 법이라 고장의 답이 아니다 */
 const TROUBLE = /안\s*(보|되|돼|눌|열|나와|떠|됨)|잘려|갑자기|오류|에러|먹통/;
+/** 그런 일이 되는지를 묻는 말(알아서 입력돼? · 다시 계산되나요). 안내에 없으면 된다고도 안 된다고도 할 수 없다 */
+const ABLE = /[가-힣]{2}(?:돼|되|됨|되나|되나요|돼요|되요|되는지|되는거)\s*\??\s*$/;
 /** 이만큼이면 '비슷한 것'으로만 보인다(답이라고 하지 않음) */
 export const NEAR = 0.25;
 /** 볼 수 없는 것이 이 배수보다 더 맞으면 보이는 것으로 대신 답하지 않는다 */
@@ -77,7 +83,10 @@ export function find(q: string, v: See, here = ""): Found {
   const all = rank(q, here).filter((h) => !(h.task?.ws ?? h.screen?.ws) || (h.task?.ws ?? h.screen?.ws) === v.ws);
   const mine = all.filter(ok), best = mine[0]?.score ?? 0, hidden = (mine[0]?.cover ?? 0) >= SURE ? 0 : all.find((h) => !ok(h))?.score ?? 0;
   const veiled = hidden > best * HIDDEN_BETTER;
-  const fit = veiled || best < STRONG || TROUBLE.test(q) ? [] : mine.filter((h) => h.sure && h.cover >= ENOUGH && h.score >= best * 0.6);
+  const fit = veiled || best < STRONG || TROUBLE.test(q) || ABLE.test(q) ? [] : mine.filter((h) => h.sure && h.cover >= ENOUGH && h.score >= best * 0.6);
   const good = new Set(fit.filter((h) => h.score >= fit[0].score * CLOSE).map((h) => h.menu)).size > 1 ? [] : fit;
-  return { tasks: good.filter((h) => h.task).slice(0, 3), screens: good.filter((h) => h.screen).slice(0, 3), near: good.length || veiled ? [] : mine.filter((h) => !h.other && h.cover >= NEAR).slice(0, 3), veiled };
+  // 비슷한 것은 같은 곳을 두 번 보이지 않는다(셋이 서로 다른 곳이 되게)
+  const place = (h: Hit) => h.screen?.to ?? h.task!.steps[h.step].to ?? h.task!.id;
+  const near = good.length || veiled ? [] : mine.filter((h) => !h.other && (h.said || (h.cover >= NEAR && !h.thin))).filter((h, i, a) => a.findIndex((x) => place(x) === place(h)) === i).slice(0, 3);
+  return { tasks: good.filter((h) => h.task).slice(0, 3), screens: good.filter((h) => h.screen).slice(0, 3), near, veiled };
 }

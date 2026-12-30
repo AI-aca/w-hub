@@ -79,14 +79,14 @@ Deno.test("찾기: 선생님이 부르는 말 98줄 — 틀린 답 0, 맞음과 
   const r = measure((JSON.parse(read("tools/find-audit/tasks.json")).tasks as J[]).map((t) => ({ id: t.id, ws: t.ws, say: t.say, ok: [t.at, ...(t.or ?? []).map((o: J) => o.at)].map(re) })));
   show("98줄", r);
   eq(r.wrong, [], "틀린 답은 못 찾음보다 나쁘다. 자신 없으면 '비슷한 것'으로 내린다");
-  ok(r.good >= 66 && r.good + r.near >= 90, `맞음 ${r.good}(66 이상) · 비슷한 것까지 ${r.good + r.near}(90 이상)`);
+  ok(r.good >= 66 && r.good + r.near >= 92, `맞음 ${r.good}(66 이상) · 비슷한 것까지 ${r.good + r.near}(92 이상)`);
 });
 
 // ask_says.json = 안내 글 · 비슷한 말 표를 보지 않고 메뉴 이름만 보고 먼저 지은 물음(줄임말 · 오타 · 옛 이름 · 없는 일 포함). at 이 빈 줄은 답이 없어야 맞는 물음.
 //   처음 보는 말에 얼마나 답하는지를 재는 자료라 98줄보다 값이 낮은 것이 정상이다. 답을 맞추려고 물음을 고치지 않는다.
-Deno.test("찾기: 처음 보는 물음 두 묶음 — 없는 일에 답하지 않고, 틀린 답이 늘지 않는다", () => {
+Deno.test("찾기: 처음 보는 물음 세 묶음 — 없는 일에 답하지 않고, 틀린 답이 늘지 않는다", () => {
   const says = JSON.parse(read("tests/server/ask_says.json")) as Record<string, J[]>;
-  const least: Record<string, [number, number, string[]]> = { "첫 묶음": [33, 58, []], "둘째 묶음": [12, 44, ["p69"]] }; // [맞음, 비슷한 것까지, 알고 두는 틀린 답]
+  const least: Record<string, [number, number, string[]]> = { "첫 묶음": [38, 68, []], "둘째 묶음": [15, 60, []], "셋째 묶음": [14, 53, []] }; // [맞음, 비슷한 것까지, 알고 두는 틀린 답]
   eq(Object.keys(says), Object.keys(least));
   for (const [name, list] of Object.entries(says)) {
     for (const t of list) for (const at of t.at) ok(ASK_SCREENS.some((s) => s.to === at.split("?")[0]), `${t.id}: ${at} 가 화면 표에 없음`);
@@ -104,9 +104,15 @@ Deno.test("말 다루기: 줄임말 · 붙여 쓴 말 · 오타 · 안 넣은 �
   ok(seen("모의고사점수입력").every((x) => !x.startsWith("?")), `붙여 쓴 말: ${seen("모의고사점수입력")}`);
   ok(seen("학셍 명단").includes("학생"), `오타: ${seen("학셍 명단")}`);
   ok(!seen("퇴근 전에").includes("최근") && !seen("접수 현황").includes("점수"), "다른 낱말을 오타로 보지 않음");
+  eq([words("시험 안 본 학생"), words("제출안한 사람"), words("예전 걸로 돌릴 수 있어요")], [["시험", "미응시", "학생"], ["제출", "미입력", "사람"], ["되돌리기"]]);
+  eq([words("점수가 떨어진 학생"), words("떨어진 학생")], [["점수", "하락", "학생"], ["합격", "학생"]], "점수가 떨어진 것과 시험에 떨어진 것");
+  eq([words("어제 쓴 보고 고치기"), words("오늘 보고 싶은데")], [["일일보고", "고치기"], ["오늘"]], "보고(글)와 보고(보다)");
+  const near = find("생기부 관련해서 뭐가 있나요", OWNER).near.map((h) => h.screen?.to ?? h.task!.steps[h.step].to), to = near.filter((x) => x);
+  ok(near.length > 0 && new Set(to).size === to.length, `메뉴를 부르면 그 메뉴는 보이고, 같은 곳을 두 번 보이지 않음: ${near}`);
+  eq([find("이번 주 로또 번호", OWNER).near.length, find("모의면접 점수 넣는 곳", { ...OWNER, ws: "yonsei" }).screens.length], [0, 0], "흔한 낱말 하나 · 점수 칸이 없는 화면");
   const n = (q: string) => { const f = find(q, OWNER); return f.tasks.length + f.screens.length; };
   ok(n("모의고사 점수 입력") > 0);
-  eq([n("모의고사 점수 입력이 안 눌려요"), n("담당 선생님 고치기")], [0, 0]);
+  eq([n("모의고사 점수 입력이 안 눌려요"), n("담당 선생님 고치기"), n("내신 문항 사진 올리면 알아서 입력돼?")], [0, 0, 0]);
 });
 
 Deno.test("찾기: 상관없는 물음은 못 찾음, 볼 수 없는 화면은 어떤 말로도 나오지 않음", () => {
