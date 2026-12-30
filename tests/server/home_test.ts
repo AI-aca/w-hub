@@ -1085,8 +1085,25 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   const cp = hc.roster.parts as J[];
   eq(cp.length, 1, "학생은 담당 센터 하나만");
   eq(cp[0].n, act.find((r) => r.name === cp[0].name)?.n, "그 센터 재원 수 = 학생 표");
-  eq(prog(hc, "naesin")!.total, await screenNaesin("cadm"), "내신 응시 줄 = 내신 화면 응시 줄 합");
-  ok(prog(hc, "naesin")!.done <= prog(hc, "naesin")!.total);
+  // 미응시 · 휴회로 표시한 줄은 점수를 넣을 것이 아님(원장님 12-29): 빈 줄 둘을 그렇게 바꾸면 전체 · 빈 줄이 둘 줄고 넣은 수 · 카드의 응시 줄은 그대로
+  const was = prog(hc, "naesin")!, off = (await sql`select id::int as id from assess.attempts where kind = 'naesin' and center_id = ${I.SD} and score is null and status = '정상' and deleted_at is null order by id limit 2`).map((r) => r.id as number);
+  eq(off.length, 2, "빈 줄 둘");
+  await sql`update assess.attempts set status = case when id = ${off[0]} then '미응시' else '휴회' end where id = any(${off}::bigint[])`;
+  const mixed = await home("cadm");
+  eq([prog(mixed, "naesin")!.total, prog(mixed, "naesin")!.done], [was.total - 2, was.done], "미응시 · 휴회 줄은 점수 넣을 줄에서 빠짐");
+  // 덧글 = 점수가 빈 줄이 하나라도 있는 학생 수 · 빈 줄 수(원장님 12-29), 누르면 빈 줄이 가장 많은 시험. 성적 입력의 띠(naesinPick blank)와 같은 수
+  const np = prog(mixed, "naesin")!, sd = Number((await sql`select id from org.centers where workspace_id = 'weiz' and name = ${cp[0].name}`)[0].id), yr = Number(np.go.params.school_year);
+  const bl = await sql`select x.semester, x.period, x.subject, coalesce(a.student_id::text, concat_ws('|', a.taker_name, a.taker_no, a.school_id)) as who from assess.attempts a join assess.assessments x on x.id = a.assessment_id
+    where x.kind = 'naesin' and x.status = 'active' and x.center_id = ${sd} and x.school_year = ${yr} and a.kind = 'naesin' and a.deleted_at is null and a.score is null and coalesce(a.status, '') not in ('미응시', '휴회')
+      and exists (select 1 from exam_analysis.subjects s where s.center_id = ${sd} and s.active and s.name = x.subject)`;
+  const kids = new Set(bl.map((r) => r.who)).size, per = Map.groupBy(bl, (r) => `${r.subject}|${r.semester}-${r.period}`), most = Math.max(0, ...[...per.values()].map((x) => x.length));
+  eq(np.total - np.done, bl.length, "빈 줄 = 전체 − 넣은 줄");
+  eq(np.note, bl.length ? `${yr}학년도 · 점수 안 넣은 학생 ${kids}명 · ${bl.length}과목` : `${yr}학년도 · 모두 끝`, "내신 판 덧글");
+  if (bl.length) eq([np.open, per.get(`${np.go.params.subject}|${np.go.params.exam}`)?.length], [true, most], "누르면 빈 줄이 가장 많은 시험");
+  const bk = ok200(await W(T.cadm, "naesinPick", { area: "scores_naesin", blank_year: yr, blank_center: sd })).blank;
+  eq([bk.kids, bk.blank, (bk.exams as J[]).map((x) => x.n)], [kids, bl.length, [...per.values()].map((x) => x.length).sort((x, y) => y - x)], "성적 입력 띠 = 홈과 같은 셈");
+  await sql`update assess.attempts set status = '정상' where id = any(${off}::bigint[])`;
+  eq((await W(T.cadm, "naesinPick", { area: "scores_naesin", blank_year: yr, blank_center: Number((await sql`select id from org.centers where workspace_id = 'weiz' and id <> ${sd} and kind = 'current' and active limit 1`)[0].id) })).status, 403, "맡지 않은 센터의 빈 줄은 볼 수 없음");
   const ad = prog(hc, "admission")!;
   ok(ad.total > 0 && ad.done > 0 && ad.done < ad.total, `생기부 진단 끝 ${ad.done} / 관리 중 ${ad.total}(가상 자료에 둘 다 있음)`);
   // 판 '남은 n명' = 진단 전(할 일 묶음) + 생기부 없음 — 덧글이 그 차이를 적는다(총괄 12-19 H5)
@@ -1155,7 +1172,7 @@ Deno.test({ name: "답하지 않은 보고·요청(총괄 판단 1): 답할 권�
 Deno.test({ name: "실전특강 미입력 줄의 주 = 주간 기록 주 고르기 글('주차 · MM-DD (요일)', 총괄 판단 3)", ...opts, fn: async () => {
   const t = todoOf(await home("owner"), "weekly_missing");
   ok(t.items.length > 0, "미입력 줄이 있어야 뜻이 있다");
-  for (const it of t.items as J[]) ok(/ · \d{2}-\d{2} \([일월화수목금토]\)( · \d{2}-\d{2} \([일월화수목금토]\)( \d{2}:\d{2})?)?$/.test(it.sub) && !/\(\d{4}-\d{2}-\d{2}\)/.test(it.sub), `주 글 꼴: ${it.sub}`);
+  for (const it of t.items as J[]) ok(/ · \d{2}-\d{2} \([일월화수목금토]\)( \d{2}:\d{2})?$/.test(it.sub) && !/\(\d{4}-\d{2}-\d{2}\)/.test(it.sub), `주 글 꼴: ${it.sub}`);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

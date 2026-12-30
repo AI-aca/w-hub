@@ -60,7 +60,7 @@ export const essayChips = (): QChip<Row>[] => [
 
 /** viewHref = [보기]를 목록 위 큰 창(bigview.ts)으로 열 주소(작업공간 A 목록, 항목 117). 없으면 뷰어 화면으로 */
 export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
-  const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
+  const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
   // 작업공간 B(외고·국제고, 7단계): 센터 칸 없음(센터 1곳) · 학급 칸 · 지원학교 미정은 빨간 '미지정'(자소서는 '지원학교 미정' 기본 문항으로 씀)
   const fo = isFo(app.ws);
   return [

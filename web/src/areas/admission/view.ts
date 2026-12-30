@@ -17,7 +17,7 @@ import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type App, can, centersOf, myCenters, type View } from "../../shell/app";
 import { cf, centerPick, condBar, head } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
-import { GATE_CLS, GATE_KO, L, label, loadList, namedAs, type Row, sch, shownIn, staleList, TERM_UP } from "./state";
+import { canBasis, GATE_CLS, GATE_KO, L, label, loadList, namedAs, type Row, sch, shownIn, staleList, TERM_UP } from "./state";
 import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
 import { reportDialog, reportMain } from "./report";
@@ -57,8 +57,8 @@ import { aiWhy } from "./ailock";
 /** 이 목록에서 [학생 여러 명 등록]으로 넣는 학생의 구분(입시 화면에서 손으로 넣을 때 그 자리가 미리 고름, 항목 116): [생기부] 목록 = 생기부 진단만 · [자소서]·[면접] 목록·합격·링크·자소서·면접 보기 = 입시 관리 · (없앤 전체 목록) 생기부 보기 = 구분 거름 값(없으면 입시 관리) */
 const addWork = (): "manage" | "record" => (page0 === "record" ? "record" : page0 || L.view !== "diag" ? "manage" : L.work || "manage");
 
-/** 학생 한 명 주소(#/<작업공간>/admission/<학생 id>/<여기>)에 올 수 있는 세부 이름과 진단 결과표 3종 */
-const SUBS = new Set(["report", "basis", "essay", "interview"]), MODES = new Set(["parent", "teacher", "admin"]);
+/** 학생 한 명 주소(#/<작업공간>/admission/<학생 id>/<여기>)에 올 수 있는 세부 이름과 진단 결과표 2종 */
+const SUBS = new Set(["report", "basis", "essay", "interview"]), MODES = new Set(["parent", "teacher"]);
 
 export function admissionView(app: App): View {
   // 입시는 작업공간 A(영재학교·과학고)와 B(외고·국제고, 7단계)만 — 그 밖은 공용 안내(까닭 + 갈 곳, 화면_기준 5-4)
@@ -128,7 +128,7 @@ const mine: Record<string, { gate: string; stage: string; work: string; school: 
  *  [생기부] 목록 = 입시 등록 학생 모두(생기부는 모두의 것) − 생기부 목록에서 숨긴 줄. 진단 보기(diag)는 생기부 목록에서만 쓰인다(옛 전체 목록 주소도 생기부 목록으로 감) */
 const inWork = (r: Row, slice = true) => (L.view !== "diag" ? isManage(r) : !r.diag_hidden) && (page0 !== "record" || !L.work || (L.work === "manage") === isManage(r)) // 생기부 목록은 숨긴 줄 빼고(0030 · 71번)
   && (!slice || !slicing() || inSlice(r)); // 작업공간 A 자소서·면접 목록은 그 학교 구분 학생 + 학교 미정 학생(항목 170). slice=false = 다른 학교 구분까지(빈 목록 안내의 수)
-const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
+const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
 /** 끝나지 않은 작업 표시(재검수 낮음 3): 진단 중 / 진단 대기(창이 닫혀 다음 단계에서 쉬는 중 — 학생 화면을 열면 이어짐) */
 const jobChip = (r: Row) => (r.job === "running" ? html`<span class="chip info">진단 중</span>`
   : r.job === "queued" ? html`<span class="chip warn" title="이 학생 화면을 열면 이어집니다">진단 대기</span>` : nothing);
@@ -299,7 +299,7 @@ function diagCols(app: App, target: number): Col<Row>[] {
   return [
     { key: "n", label: "학생", left: true, value: (r) => label(r), cell: (r) => html`<b>${shownIn(r, { school: r.school_name, center: cn(app, r.center_id) })}</b>${isManage(r) ? nothing : html` <span class="chip" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
     // 진단 결과표는 학생 이름 바로 뒤(가장 많이 누르는 칸 — 원장님 결정 12-22 6번)
-    { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? html`<a class="lnk" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>결과표 · 점수 근거</a>` : D) },
+    { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? html`<a class="lnk" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>${canBasis(app) ? "결과표 · 점수 근거" : "결과표 보기"}</a>` : D) },
     { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) }, { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "d", label: "진단", value: (r) => r.last?.created_at ?? (r.files ? "1" : "0"),
       cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
@@ -331,8 +331,8 @@ function listDialog(app: App, order: Row[]): TemplateResult | typeof nothing {
     const nav = near((r) => !!r.last, (r) => dlgHref(app, k, r.student_id, r.last!.id, ...(k === "r" ? [mode] : [])));
     if (k === "b") {
       const row = order.find((r) => r.student_id === sid);
-      const tabs = html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${(["parent", "teacher", ...(can(app, "admission", "admin") ? ["admin"] : [])] as const).map((m) =>
-        html`<a role="tab" aria-selected="false" href=${dlgHref(app, "r", sid, a || row?.last?.id || 0, m)} @click=${(e: Event) => { e.preventDefault(); replaceHash(dlgHref(app, "r", sid, a || row?.last?.id || 0, m)); }}>${({ parent: "학부모용", teacher: "선생님용", admin: "관리자용" })[m]}</a>`)}
+      const tabs = html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${(["parent", "teacher"] as const).map((m) =>
+        html`<a role="tab" aria-selected="false" href=${dlgHref(app, "r", sid, a || row?.last?.id || 0, m)} @click=${(e: Event) => { e.preventDefault(); replaceHash(dlgHref(app, "r", sid, a || row?.last?.id || 0, m)); }}>${({ parent: "학부모용", teacher: "선생님용" })[m]}</a>`)}
         <a role="tab" aria-selected="true" class="on">점수 근거</a></div>`;
       return bigView({ label: "점수 근거", title: html`${row ? label(row) : ""} 점수 근거`, close, nav, tabs,
         actions: html`<a class="btn sm" href=${admHref(app.ws, sid, "basis")}>고치러 가기</a>`,

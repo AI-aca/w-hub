@@ -62,6 +62,7 @@ export const KEEP = [
   { file: "lib/exam_ai_fig.ts", has: "slice(0, 32)", why: HASH },
   { file: "admin/actions.ts", has: "memberships.slice(0, 100)", why: ROWS },
   { file: "admin/actions.ts", has: "fetched.slice(0, limit)", why: ROWS },
+  { file: "naesin/blank.ts", has: "rest.slice(0, FEW)", why: ROWS },
   { file: "admin/ai_models.ts", has: "m.slice(0, 40)", why: LOG },
   { file: "admission/exemplars.ts", has: "rows.slice(0, PAGE)", why: ROWS },
   { file: "admission/report.ts", has: "POOL_MAX", why: ROWS },

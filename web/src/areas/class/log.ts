@@ -13,6 +13,7 @@ import { ask, bandSaid, errMsg, hm, toast } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
+import { notMine } from "../../shell/classmove";
 import { saving, track } from "./busy";
 import { type At, atName, hereAt, moves, S } from "./state";
 
@@ -216,8 +217,10 @@ export function saveView(app: App, screen: string, auto = false, dirty = false):
 export type LogScreen = "timetable" | "plan" | "roster" | "setup" | "rules" | "weekly" | "dash" | "report";
 interface LogRow {
   key: string; id: number; at: string; by_name: string; target: string; field: string; target_ko: string; kind_ko: string; field_ko: string; label: string; name: string;
-  before_ko: string; after_ko: string; can_undo: boolean;
+  before_ko: string; after_ko: string; can_undo: boolean; before: unknown;
 }
+/** 되돌리면 맡지 않은 반으로 들어가는 반편성 기록이면 그 알림 글(원장님 결정 12-29), 아니면 빈 글 */
+const backTo = (l: LogRow): string => (l.target === "roster" && l.field === "class_id" ? notMine(S.own, (l.before as { id?: number } | null)?.id ?? null, l.before_ko) : "");
 const SCREEN_KO: Record<LogScreen, string> = { timetable: "시간표", plan: "진도", roster: "학생·반편성", setup: "과정·반 설정", rules: "평가·경보 기준",
   weekly: "주간 기록", dash: "평가 › 반 명단", report: "학생 리포트" };
 const SERVER_SCREEN: Record<LogScreen, string> = { timetable: "timetable", plan: "plan", roster: "roster", setup: "setup", rules: "rules", weekly: "input", dash: "dash", report: "report" };
@@ -239,7 +242,7 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
   const undoable = screen === "plan" || screen === "roster" || screen === "weekly";
   // 되돌릴 수 있는 기록은 그 칸을 고칠 수 있는 분만: 성적 칸은 성적·실전특강 편집, 진도·반편성 칸은 수업 편집(서버 classUndo 도 같은 판정)
   const edit = screen === "weekly" ? can(app, "scores_weekly", "editor") : can(app, "class", "editor");
-  const box = { note: undoable ? NOTE_UNDO : NOTE_VIEW };
+  const box = { note: undoable ? NOTE_UNDO : NOTE_VIEW }, other = new Map<HistoryRow["id"], string>();
   const where = { ...(scope.session_id ? { session_id: scope.session_id } : {}), ...(scope.class_id ? { class_id: scope.class_id } : {}) };
   openHistoryDrawer({
     title: "바뀐 내역",
@@ -250,6 +253,7 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
       const r = await api<{ ready: boolean; rows: LogRow[] }>("classLog", { ...(byCourse ? { course_id: S.courseId } : { term_id: S.termId }), screen: SERVER_SCREEN[screen], ...where, limit: 100 });
       if (!r.ready) box.note = "바뀐 내역 저장을 아직 쓸 수 없어 반 이동 내역만 보입니다.";
       // 진도 칸의 '중요' 표시는 화면에서 뺐다(원장님 12-27 항목 208) — 지난 내역도 보이지 않게(기록은 DB 에 그대로)
+      for (const l of r.rows) other.set(l.id, backTo(l));
       return r.rows.filter((l) => !(l.target === "curr" && l.field === "important")).map((l) => ({
         id: l.id, at: l.at, who: l.by_name || "-", action: l.kind_ko,
         target: [l.target_ko, l.label, l.name].filter(Boolean).join(" · "),
@@ -259,7 +263,7 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
       }));
     },
     onUndo: edit && undoable ? async (row, send) => {
-      if (!(await ask("되돌리기", `${row.target} ${row.field}: ${row.diff} — 이 내역을 되돌릴까요?`, "되돌리기"))) return false;
+      if (!(await ask("되돌리기", `${other.get(row.id) ?? ""} ${row.target} ${row.field}: ${row.diff} — 이 내역을 되돌릴까요?`.trim(), "되돌리기"))) return false;
       try {
         await send(() => track(api("classUndo", { log_id: row.id })));
         toast("되돌렸습니다.", "ok");

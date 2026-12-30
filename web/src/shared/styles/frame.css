@@ -216,7 +216,7 @@ main table.t.fit-wrap.fit-any:not(.rp-t):not(.rp-page table) td:not(.num){overfl
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none}
 main table.t.fit-wrap:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td).nw{white-space:nowrap} /* 꺾는 표에서도 짧은 이름 칸(센터·이름·학년)은 한 줄 — '센터 / 1'로 꺾이던 것(모의고사 종합성적 1707, 총괄 msg_2bb2779a0563 2) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{content:"";display:table-cell;border-bottom:1px solid var(--line2)}
-main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line);position:sticky;top:0} /* 머리 줄 끝 빈 칸도 머리 칸과 같이 붙음(안 붙으면 굴릴 때 그 자리로 표 줄이 보임 — 총괄 판정 075838 2 오른쪽 위 흰 조각) */
+main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{border-bottom-color:var(--line);position:sticky;top:var(--tr-top,0px)} /* 머리 줄 끝 빈 칸도 머리 칸과 같이 붙음(안 붙으면 굴릴 때 그 자리로 표 줄이 보임 — 총괄 판정 075838 2 오른쪽 위 흰 조각) */
 main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tbody tr:last-child::after{border-bottom:0}
 /* 칸 몫을 정해 둔 표(.steady — table.ts Col.w, 학생 목록): 보이는 줄이 바뀌어도 칸 폭이 그대로(원장님 12-29 '정렬할 때마다 표 너비가 달라지는데요'). 몫이 없는 칸이 남는 폭을 받고, 긴 글은 꺾인다 */
 @media (min-width:1100px){
@@ -243,7 +243,7 @@ table.t :is(th,td).act{text-align:center}
    - 첫 칸: 이름 · 번호 · 석차 · 날짜 · 고르기 칸을 가리지 않고 모든 표의 첫 칸과 줄 머리(tbody th). 바로 쓰는 입력 칸(.inp)과 여러 칸을 묶은 줄(colspan)은 빼고
    - 종이(.paper · .rp-page · .rp-t)는 그대로(paper.css). :where 로 감싸 고른 줄 · 경고 줄 바탕이 첫 칸에서도 앞선다. 마우스를 올린 줄은 첫 칸 바탕을 남긴다(app.css 의 :hover 규칙이 첫 칸을 뺌) */
 table:is(.t,.g,.rs-q,.mq-cmp):where(:not(.rp-t):not(.paper table):not(.rp-page table)) thead :is(th,.fx),table.g thead tr.av th{background:var(--th-fill);color:var(--ink2);font-weight:700;border-bottom-color:var(--th-edge)}
-main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{background:linear-gradient(var(--th-fill),var(--th-fill)) 0 0 no-repeat;background-size:round(down,100%,1px) 100%;border-bottom-color:var(--th-edge)} /* 표가 상자를 꽉 채우면 이 빈 칸이 1px 보다 좁아 상자 테두리 위로 칠해지던 것 → 1px 아래는 칠하지 않음 */
+main table.t:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) thead tr::after{background:linear-gradient(var(--tr-fill,var(--th-fill)),var(--tr-fill,var(--th-fill))) 0 0 no-repeat;background-size:round(down,100%,1px) 100%;border-bottom-color:var(--th-edge)} /* 표가 상자를 꽉 채우면 이 빈 칸이 1px 보다 좁아 상자 테두리 위로 칠해지던 것 → 1px 아래는 칠하지 않음 */
 main table.t.hd2:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none} /* 머리 두 줄 표(반 표): 끝 빈 칸이 폭을 가져가 1707 에서 오른쪽이 270px 비던 것 → 칸들이 카드 폭을 고르게 채움 */
 table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody) th{background:var(--th-fill);color:var(--ink2);font-weight:700}
 table.t:where(:not(.rp-t):not(.paper table):not(.rp-page table)) :where(tbody td:first-child:not([colspan])){background:var(--th-fill)}

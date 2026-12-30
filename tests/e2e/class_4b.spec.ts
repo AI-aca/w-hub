@@ -292,7 +292,7 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   await owner(page, `report/${S.A}/1`);
   await expect(page.getByRole("heading", { name: "학생 리포트" })).toBeVisible();
   const cond = page.locator(".cond");
-  await expect(cond.getByLabel("리포트 기간", { exact: true }).locator("option:checked")).toHaveText(/^리포트 1차/); // 차수는 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
+  await expect(cond.getByLabel("몇 차 리포트", { exact: true }).locator("option:checked")).toHaveText(/^리포트 1차/); // 차수는 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
   await expect(cond.getByLabel("학생")).toHaveCount(0); // 학생은 목록에서 고른다
   await expect(page.locator(".head .btn.pri")).toHaveText("고른 학생 인쇄");
   await expect(page.locator(".head .btn.pri")).toBeDisabled();
@@ -388,7 +388,7 @@ test("평가 › 관리 대상(옛 집중관리·과목 경보)·실전특강 �
   await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   const cond = page.locator(".head .cond");
   await expect(cond.getByRole("tab", { name: "관리 대상" })).toHaveAttribute("aria-selected", "true");
-  await expect(cond.getByLabel("리포트 기간", { exact: true }).locator("option", { hasText: /1차 리포트 후/ })).toHaveCount(1);
+  await expect(cond.getByLabel("몇 차 리포트", { exact: true }).locator("option", { hasText: /1차 리포트 후/ })).toHaveCount(1);
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
   await expect(page.locator("table.fu").first().locator("a[data-sheet]").first()).toHaveAttribute("href", /\/class\/[0-9a-f-]{36}$/); // 학생 한 명 화면의 [실전특강] 탭(차례 4-2)
   await expect(cond.getByLabel("반", { exact: true }).locator("option", { hasText: "가반" })).toHaveCount(1);
@@ -422,15 +422,15 @@ test("4-A 검수 낮음: 반 0개 → 기준 탭 → 반 추가 → 돌아와도
   await loginAs(page, "owner@test.kr", "원장");
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${term}/rules`);
-  const cut = page.locator(".card:not([data-card=report-periods])", { hasText: "학기 모의고사" }) // 리포트 기간 카드 글에도 "학기 모의고사"가 있음(0044);
-  await expect(cut).toContainText("이 학기에 이은 모의고사가 없습니다");
+  const cut = page.locator(".card:not([data-card=report-periods])", { hasText: "평가 · 리포트에 넣는 모의고사" }) // 리포트 카드 글에도 "이 학기 평가에 넣은 모의고사"가 있음(0044);
+  await expect(cut).toContainText("이 과정이 몇 학년도인지 알 수 없어 모의고사를 찾지 못했습니다");
   await page.getByRole("tab", { name: "과정·반" }).click();
   await page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
   await dlg(page).getByLabel("이름").fill("빈과정반");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();
-  await expect(cut).toContainText("이 학기에 이은 모의고사가 없습니다");
+  await expect(cut).toContainText("이 과정이 몇 학년도인지 알 수 없어 모의고사를 찾지 못했습니다");
   await expect(cut.locator(".loading")).toHaveCount(0);
   // 409: 연 뒤에 다른 분이 기준을 바꿈 → 바뀐 기준 불러오기 → 머리 '저장 안 됨'이 남지 않음
   const now = (await call(request, "rulesGet", { course_id: c })).rules;

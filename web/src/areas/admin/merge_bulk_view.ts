@@ -31,7 +31,7 @@ export const grpRow = (g: { grp: MGrp; items: MItem[] }, href: string, on: boole
 export const addsText = (adds: number, roster: number): string =>
   adds ? `확정하면 명부에 새 학생 ${adds}명이 생깁니다(지금 ${roster}명 → ${roster + adds}명).` : "확정해도 명부에 새 학생이 생기지 않습니다.";
 
-const span = (a: number | null, b: number | null) => (a == null ? "—" : a === b ? `${a}` : `${a}~${b}`);
+const span = (a: number | null, b: number | null) => (a == null ? "-" : a === b ? `${a}` : `${a}~${b}`);
 const other = (c: MCand) => html`<div><span class="nw">${c.kind === "student" ? "명부 학생" : "다른 기록"} ${nm(c.name, c.name_no)}</span> · ${c.school || "학교 모름"} · ${gradeKo(c.entry)} · ${c.years || "성적 없음"}</div>`;
 const what = (it: MItem): string => (it.plan!.grp === "split" ? "새 학생 2명" : it.plan!.grp === "slip" && it.plan!.adds ? "두 기록을 새 학생 1명으로" : it.plan!.adds ? "새 학생 1명"
   : `${it.cands.filter((c) => c.id === it.plan!.to).map((c) => nm(c.name, c.name_no))[0] ?? "명부 학생"}에 합침`);
@@ -45,10 +45,10 @@ export function grpCard(g: { grp: MGrp; items: MItem[] }, o: GrpOpt): TemplateRe
     { key: "pick", label: "고르기", head: all, value: (r) => (o.picked(r) ? 0 : 1), cell: (r) => html`<input type="checkbox" class="mq-ck" data-pick=${r.id} aria-label=${`${nm(r.name, r.no)} 고르기`}
       .checked=${live(o.picked(r))} ?disabled=${o.busy} @change=${(e: Event) => { o.pick(r, (e.target as HTMLInputElement).checked); o.redraw(); }}>` },
     { key: "name", label: "이름", left: true, value: (r) => r.name, cell: (r) => html`<a class="lnk" href=${o.one(r)}>${nm(r.name, r.no)}</a>` },
-    { key: "school", label: "학교", left: true, value: (r) => r.school, cell: (r) => html`${r.schools.join(" · ") || "—"}` },
+    { key: "school", label: "학교", left: true, value: (r) => r.school, cell: (r) => html`${r.schools.join(" · ") || "-"}` },
     { key: "grade", label: "학년", value: (r) => (r.entry == null ? null : -r.entry), cell: (r) => html`<span class="nw">${gradeKo(r.entry)}</span>` }, // 낮은 학년부터
     { key: "years", label: "기록 기간", value: (r) => r.last_year ?? 0, cell: (r) => html`<span class="nw">${span(r.first_year, r.last_year)}</span>` },
-    { key: "other", label: "견준 상대", left: true, value: (r) => r.cands.length, cell: (r) => html`${r.cands.slice(0, 2).map(other)}${r.cands.length > 2 ? html`<div class="note">외 ${r.cands.length - 2}</div>` : nothing}${r.cands.length ? nothing : "—"}` },
+    { key: "other", label: "견준 상대", left: true, value: (r) => r.cands.length, cell: (r) => html`${r.cands.slice(0, 2).map(other)}${r.cands.length > 2 ? html`<div class="note">외 ${r.cands.length - 2}</div>` : nothing}${r.cands.length ? nothing : "-"}` },
     { key: "what", label: "확정하면", value: what, cell: (r) => html`<span class="nw">${what(r)}</span>` },
   ];
   return html`<div class="card mq-card" data-testid="mq-grp" data-grp=${g.grp}>

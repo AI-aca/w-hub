@@ -2,7 +2,7 @@
 //   #/<ws>/record/<학생>                 = 생기부 진단(작업공간 A: 올린 생기부·진단 이력·결과 요약 / B: 160점 채점·점수 근거 카드)
 //   #/<ws>/record/<학생>/basis[/<번호>]  = 그 탭 안의 점수 근거(작업공간 A — 30개 항목 근거, 예전 [점수 근거] 탭)
 // 두 보기는 본문 맨 위의 작은 고르기(생기부 진단 · 점수 근거)로 오간다. 학생 권한이 없는 입시 계정은 예전 입시 학생 화면(student.ts studentMain)을 그대로 쓴다.
-import { html } from "lit-html";
+import { html, nothing } from "lit-html";
 import { go } from "../../shared/core/route";
 import { type StuItem, type StuList, type StuPart, stuSlot } from "../../shell/stuslot";
 import { byChip, type QChip } from "../../shared/ui/qchips";
@@ -11,6 +11,7 @@ import { basisBody } from "./basis";
 import { recordPart } from "./student";
 import { workCtl, workSave } from "./work";
 import { needList, stuBig } from "./stubig";
+import { canBasis } from "./state";
 
 export { studentMain } from "./student"; // 학생 권한이 없는 입시 계정의 예전 입시 학생 화면(view.ts 가 부름)
 
@@ -41,6 +42,7 @@ export function offerList<R>(app: App, rows: () => R[], item: (r: R) => Item, op
 function views(app: App, sid: string, on: "record" | "basis") {
   // 공용 고르기(.seg — 켜진 칸만 색). 주 단추(btn pri)는 쓰지 않는다(화면 기준: 본문 주 단추 하나)
   const b = (k: "record" | "basis", t: string, to: () => void) => html`<button type="button" class=${on === k ? "on" : ""} aria-pressed=${on === k} @click=${on === k ? null : to}>${t}</button>`;
+  if (!canBasis(app) && on === "record") return nothing; // 점수 근거는 입시 관리 권한만 — 고를 것이 하나뿐이라 두지 않음(주소로 온 안내 화면에는 돌아갈 자리로 남김)
   return html`<div class="seg stu-views" role="group" aria-label="생기부 보기">${b("record", "생기부 진단", () => go(app.ws, "record", sid))}${b("basis", "점수 근거", () => go(app.ws, "record", sid, "basis"))}</div>`;
 }
 

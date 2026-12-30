@@ -157,6 +157,12 @@ test("리포트 있음 표시: 시험 단추 · 학교 · 학년 고르기 · �
   expect(await group("학교", "리포트 없음")).toEqual(["가상이중"]); // 학교급 '중' 을 고른 화면
   expect(await group("학년", "리포트 있음")).toEqual(["1학년", "2학년"]);
   expect(await group("학년", "리포트 없음")).toEqual(["3학년"]);
+  // 학교 묶음은 고른 학년 것만(원장님 12-29 — 성적 화면의 학교 옆 건수와 같은 뜻)
+  await cond(page).getByLabel("학년", { exact: true }).selectOption("3");
+  await expect.poll(() => group("학교", "리포트 있음")).toEqual([]);
+  expect(await group("학교", "리포트 없음")).toEqual(["가상중", "가상이중"]);
+  await cond(page).getByLabel("학년", { exact: true }).selectOption("2");
+  await expect.poll(() => group("학교", "리포트 있음")).toEqual(["가상중"]);
   await snap(page, "없는시험_qreport");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

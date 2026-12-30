@@ -35,7 +35,7 @@ export async function focusWin(tx: Tx, termId: number, k: unknown, pre?: TermPre
     : (await tx`select m.no::int as round, coalesce(coalesce(a.date, m.on_date)::text, '') as date, m.assessment_id::int as assessment_id,
                        exists (select 1 from assess.attempts t join assess.item_scores sc on sc.attempt_id = t.id
                                where t.assessment_id = a.id and t.student_id is not null and sc.score is not null) as has
-                from class.term_mocks m join assess.assessments a on a.id = m.assessment_id and a.kind = 'mock' and a.status = 'active'
+                from class.term_rounds m join assess.assessments a on a.id = m.assessment_id
                 where m.term_id = ${termId} order by m.no`) as unknown as { round: number; date: string; has: boolean; assessment_id: number }[];
   // 리포트 기간 설정이 있으면 그 기간대로(11월 진단은 빼고), 없으면 3회씩 — windowsOf 그대로(lib/report_periods.ts)
   const { wins } = await termPeriods(tx, termId, rounds, term?.ends_on ?? null);

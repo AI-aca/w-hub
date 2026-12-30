@@ -16,6 +16,7 @@
 //   mock      input·settings {id}                      → #/ws/mock/:id/<input|settings> · 시험 없음 → #/ws/mock
 //   naesin    input {school_year?}                     → #/ws/naesin/input[?y=학년도] (여러 시험을 센 카드 — 성적 입력 첫 화면)
 //   naesin    input {exam_id, center_id, school_year, subject, exam} → #/ws/naesin/input?c=&y=&s=&e= (이어서 하기 — 그 시험. 찾기 시험 여덟째: 번호를 버리고 다른 시험을 열었다)
+//   naesin    input {…, blank}                         → 위 주소 + &b=센터 번호|all (홈 내신 판 — 점수 빈 줄만, 띠가 세는 범위 = 홈에서 고른 센터)
 //   naesin    papers {school_year?}                    → #/ws/naesin/qlist[?y=학년도] (기출 시험 목록)
 //   naesin    qinput {center_id, school_year, subject, level, school_id, grade, exam} → #/ws/naesin/qinput?c=&y=&s=&l=&sc=&g=&e= (실패한 AI 작업 — 그 시험의 문항 입력, 멈춘 분석 카드)
 //   diag      grading {p, a}                           → #/ws/diag/grading?p=시험지&a=응시 (실패한 AI 작업 — 그 학생 채점 창)
@@ -61,7 +62,7 @@ export function goHref(ws: string, g: Go, center = ""): string {
       if (g.screen === "qinput") {
         return withQ(href(ws, "naesin", "qinput"), { c: s(p.center_id), y: s(p.school_year), s: s(p.subject), l: s(p.level), sc: s(p.school_id), g: s(p.grade), e: s(p.exam) });
       }
-      return withQ(href(ws, "naesin", g.screen === "papers" ? "qlist" : "input"), { c: s(p.center_id) || center, y: s(p.school_year), s: s(p.subject), e: s(p.exam) });
+      return withQ(href(ws, "naesin", g.screen === "papers" ? "qlist" : "input"), { c: s(p.center_id) || center, y: s(p.school_year), s: s(p.subject), e: s(p.exam), b: p.blank == null ? "" : s(p.blank || "all") });
     case "students":
       return s(p.id) ? href(ws, "students", s(p.id)) : withQ(href(ws, "students"), { y: s(p.year), c: center });
     case "admission": {

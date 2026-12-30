@@ -162,9 +162,9 @@ test("설정: 과목 이름 30자와 그림 글자 4자 · 반 약어 10자와 �
   await go(page, "rules");
   const card = page.locator("[data-card=report-periods]");
   await card.getByRole("button", { name: "고치기", exact: true }).click(long);
-  await dialogCells(page, card, [{ box: card.getByLabel("1번째 기간 이름"), what: "기간 이름은", max: 30 }], async () => {
-    await card.getByRole("button", { name: "리포트 기간 저장" }).click();
-    const q = page.getByRole("dialog", { name: "리포트 기간 바꾸기" }); // 걸리는 학생이 있으면 묻는다(넘긴 이름이면 묻기 전에 멈춤)
+  await dialogCells(page, card, [{ box: card.getByLabel("1번째 리포트 이름"), what: "리포트 이름은", max: 30 }], async () => {
+    await card.getByRole("button", { name: "고른 대로 저장" }).click();
+    const q = page.getByRole("dialog", { name: "리포트에 넣는 모의고사 바꾸기" }); // 걸리는 학생이 있으면 묻는다(넘긴 이름이면 묻기 전에 멈춤)
     if (await q.waitFor({ timeout: 3000 }).then(() => true, () => false)) await q.getByRole("button", { name: "바꾸기" }).click();
   }, "reportPeriodSave", "기간이름");
 });

@@ -179,10 +179,11 @@ export default [
       const e = await examOf(tx, ws, body.id, true);
       const ids = (Array.isArray(body.student_ids) ? body.student_ids : []).map((x) => str(x, 40)).filter(Boolean).slice(0, 500);
       if (!ids.length) fail("넣을 학생을 고르세요.");
-      // 잠금(보관과 차례를 정함, lib/student_live.ts)은 번호 차례로 따로 — 응시 줄을 만드는 차례(성적표 줄 차례)는 아래 읽기 그대로
+      // 잠금(보관과 차례를 정함, lib/student_live.ts)은 번호 차례로 따로 — 응시 줄을 만드는 차례(성적표 줄 차례)는 아래 읽기대로 = 화면이 보낸 학생 차례
       await tx`select 1 from people.students where id::text = any(${ids}) and workspace_id = ${ws} order by id for share`;
       const studs = await tx`select s.id::text as id, s.center_id::int as center_id, coalesce(c.name, '') as center from people.students s left join org.centers c on c.id = s.center_id
-                             where s.id::text = any(${ids}) and s.workspace_id = ${ws} and s.status = 'active'`;
+                             where s.id::text = any(${ids}) and s.workspace_id = ${ws} and s.status = 'active'
+                             order by array_position(${ids}::text[], s.id::text)`; // 차례를 정하지 않으면 DB 가 주는 대로라 넣을 때마다 달라질 수 있다
       if (studs.length !== new Set(ids).size) fail("작업공간 명부에 없는 학생이 있습니다.");
       // 학년 채우기(모의고사 걷기 12-22, 총괄 결정 2): 같은 학년도 앞 차수 시험(가장 가까운 차수)에 적힌 그 학생 학년 →
       //   없으면 화면이 보낸 학년(공용 학년 셈 web/src/shared/core/grade.ts — 명부 입학 연도, body.grades) → 없으면 빈칸. 넣은 뒤 손으로 바꿀 수 있다(mockTakerSave)
@@ -195,7 +196,7 @@ export default [
       // 담당 센터 밖 학생이 하나라도 있으면 아무것도 넣지 않는다(예전: 그 학생 차례에서 멈춰 앞 줄까지 되돌림 — 결과 같음)
       for (const s of studs) if (!inCenters(access!, s.center_id as number | null)) fail("담당 센터의 학생이 아닙니다.", 403, "forbidden");
       // 응시 줄 · 바뀐 내역을 학생마다 따로 넣지 않고 한 번에(질의 2번 — 학생 수와 상관없이). 학생 120명이면 질의 240번 → 2번.
-      //   차례(응시 줄 번호 · 바뀐 내역 번호)는 예전과 같은 studs 차례(ord). 이미 있는 학생은 건너뜀(on conflict)
+      //   차례(응시 줄 번호 · 바뀐 내역 번호)는 studs 차례(ord) = 화면이 보낸 학생 차례. 이미 있는 학생은 건너뜀(on conflict)
       const want = studs.map((s) => ({ sid: String(s.id), center_id: s.center_id as number | null, center: s.center as string, g: gradeFor(String(s.id)) }));
       const ins = await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by)
                            select ${e.id}, x.center_id, x.student_id, x.grade_at, ${me.email}, ${me.email}

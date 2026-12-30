@@ -49,6 +49,8 @@
 .paper .sp-t thead th{background:var(--p-band);border-bottom-width:1px}
 .paper .sp-t ul{margin:var(--sp-1) 0 0; padding-left:var(--sp-4)}
 .bs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:var(--sp-2)}
+.bs-area{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-l)}
+.bs-area:first-of-type{margin-top:0}
 .bs-card{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);background:var(--panel)}
 .bs-card h4{display:flex;gap:var(--sp-dense);align-items:center;margin:0 0 var(--sp-dense);font-size:var(--fs-m)}
 .bs-card h4 .sp{flex:1}

@@ -151,7 +151,7 @@ Deno.test({ name: "S1 반편성 칸 저장: 칸 이름 + from · 이미 그 값 
   // 담당 강사 t1(A반 대수 담당): A반 학생은 고침, B반 학생·B반으로 옮기기는 403 not_mine. 강사 연결 없는 편집(ed)은 전과 같이 모두
   ok200(await W("t1", "rosterSave", { ...base, field: "note", value: "강사 메모", from: "동시 메모" }));
   eq(code(await W("t1", "rosterSave", { course_id: I.course, student_id: I.가상다, field: "note", value: "x", from: "" })), [403, "not_mine"]);
-  eq(code(await W("t1", "rosterSave", { ...base, field: "class_id", value: I.B, from: I.A })), [403, "not_mine"]);
+  eq(code(await W("t1", "rosterSave", { ...base, field: "class_id", value: null, from: I.A })), [403, "not_mine"], "맡은 반 학생을 미배정으로");
   ok200(await W("ed", "rosterSave", { course_id: I.course, student_id: I.가상다, field: "note", value: "편집 메모", from: "" }));
   eq(code(await W("v", "rosterSave", { ...base, field: "note", value: "x", from: "" })), [403, "forbidden"]);
   eq(code(await W("swv", "rosterSave", { ...base, field: "note", value: "x", from: "" })), [403, "forbidden"]);
@@ -647,8 +647,7 @@ Deno.test({ name: "검수 중간-2: can_undo 와 classUndo 일치(6가지 경로
   ok200(await W("adm", "rosterSave", { course_id: I.course, student_id: sC, field: "class_id", value: C, from: null }));
   ok200(await W("adm", "rosterSave", { course_id: I.course, student_id: sC, field: "class_id", value: I.A, from: C }));
   const lr1 = (await lastLog("roster", "class_id")).id;
-  eq(await canOf("t1", lr1, { course_id: I.course, screen: "roster" }), false, "t1 미담당 C반 복귀 → can_undo false");
-  eq(code(await W("t1", "classUndo", { log_id: lr1 })), [403, "not_mine"]);
+  eq(await canOf("t1", lr1, { course_id: I.course, screen: "roster" }), true, "t1 의 반 학생을 맡지 않은 C반으로 되돌리기 → 됨(화면이 먼저 물음, 원장님 결정 12-29). 다른 반 학생은 안 됨 = 아래 '맡지 않은 반' 시험");
   eq(await canOf("adm", lr1, { course_id: I.course, screen: "roster" }), true, "관리자는 복귀 가능");
   // C반 숨기기 → 관리자도 can_undo false, classUndo 400 class_hidden
   ok200(await W("adm", "setupCell", { kind: "class", id: C, field: "active", value: false, from: true }));
@@ -1151,7 +1150,6 @@ Deno.test({ name: "맡은 반 확인은 요청 모양과 상관없이: from · f
   const was = await st();
   for (const [a, b] of no) eq(code(await W("t1", a, await b())), [403, "not_mine"], a);
   eq(code(await W("t1", "currSave", await curr(I.phy, I.A))), [403, "not_mine"], "맡은 반이어도 맡지 않은 과목");
-  eq(code(await W("t1", "rosterSave", await line(I.가상가, { class_id: I.B }))), [403, "not_mine"], "맡지 않은 반으로 옮기기");
   eq(code(await W("t1", "rosterSave", await line(I.가상가, { class_id: null }))), [403, "not_mine"], "맡은 반 학생을 미배정으로");
   eq(await st(), was, "막히면 자료가 그대로");
   // 맡은 반은 됨
@@ -1164,45 +1162,83 @@ Deno.test({ name: "맡은 반 확인은 요청 모양과 상관없이: from · f
   for (const u of ["adm", "owner", "ed"]) for (const [a, b] of no) ok200(await W(u, a, await b()));
 }});
 
-Deno.test({ name: "미배정 학생(담당 강사): 맡은 반에 넣기 · 메모 · 담임 · 반편성 점수 · 그만둠은 됨 · 맡지 않은 반은 not_my_class · 다른 반 학생과 관리 계정은 전과 같음", ...opts, fn: async () => {
-  // t1 = A반만 맡은 강사(앞 시험이 B반의 t1 칸을 비워 둠). 학생은 t1 이 [학생 넣기]로 직접 넣는다
+Deno.test({ name: "맡지 않은 반에 넣기 · 옮기기(담당 강사, 원장님 결정 12-29): 칸 · 줄 · 옮기기 창 모두 됨 · 누가 했는지 남음 · 자기가 한 것은 되돌리기 · 바로잡기 됨 · 다른 반 학생 데려오기와 새 학기 반 나누기는 전처럼 막힘", ...opts, fn: async () => {
+  // t1 = A반만 맡은 강사(앞 시험이 B반의 t1 칸을 비워 둠). 학생은 t1 이 [학생 넣기]로 직접 넣는다(여럿 넣어도 반은 미배정)
   const add = async (n: string) => {
     const s = ok200(await W("owner", "studentSave", { name: n }));
     eq(ok200(await W("t1", "rosterAdd", { course_id: I.course, student_ids: [s.id] })).added, 1);
     return s.id as string;
   };
   const cell = (u: string, sid: string, field: string, value: unknown, from: unknown) => W(u, "rosterSave", { course_id: I.course, student_id: sid, field, value, from });
-  const row = async (sid: string) => ok200(await W("owner", "rosterList", { course_id: I.course })).rows.find((x: J) => x.student_id === sid);
+  const list = async (u: string) => ok200(await W(u, "rosterList", { course_id: I.course }));
+  const row = async (sid: string) => (await list("owner")).rows.find((x: J) => x.student_id === sid);
   const line = async (sid: string, x: J) => { const r = await row(sid); return { course_id: I.course, student_id: sid, ver: r.ver, class_id: r.class_id, scores: r.scores, note: r.note, status: "active", ...x }; };
-  const move = async (u: string, sid: string, to: number) => W(u, "classMove", { course_id: I.course, student_id: sid, to_class: to, kind: "승급", from_ver: (await row(sid)).ver });
-  const NO = "맡지 않은 반에는 학생을 넣을 수 없습니다. 그 반 담당 선생님이나 실전특강 관리 선생님께 요청하세요.";
-  const no = (r: { status: number; json: J }, m: string) => eq([...code(r), r.json.error], [403, "not_my_class", NO], m);
-  const [a, b, c] = [await add("가상미배정가"), await add("가상미배정나"), await add("가상미배정다")];
-  // 맡지 않은 반: 세 길 모두 막히고 미배정 그대로
-  no(await cell("t1", a, "class_id", I.B, null), "칸 저장");
-  no(await W("t1", "rosterSave", await line(a, { class_id: I.B })), "줄 저장");
-  no(await move("t1", a, I.B), "반 옮기기 창");
-  eq((await row(a)).class_id, null);
-  // 미배정인 채로 다른 칸 · 그만둠, 자기가 고친 것 되돌리기
-  eq(ok200(await cell("t1", a, "note", "가상 새 메모", "")).value, "가상 새 메모");
-  eq(ok200(await cell("t1", a, "alg", 12, null)).value, 12);
-  eq(ok200(await cell("t1", a, "homeroom_staff_id", I.S1, null)).value, I.S1);
-  eq(ok200(await cell("t1", b, "status", "left", "active")).value, "left");
+  const move = async (u: string, sid: string, to: number | null, kind = "승급") => W(u, "classMove", { course_id: I.course, student_id: sid, to_class: to, kind, from_ver: (await row(sid)).ver });
+  const undo = async (u: string) => W(u, "classUndo", { log_id: (await lastLog("roster", "class_id")).id });
+  const at = async (sid: string) => (await row(sid)).class_id;
+  const [a, b, c, d] = [await add("가상미배정가"), await add("가상미배정나"), await add("가상미배정다"), await add("가상미배정라")];
+  // 화면이 물을 때 보는 맡은 반: 담당 강사만 자기 반, 원장 · 관리 · 강사 연결 없는 편집은 null(묻지 않음)
+  eq((await list("t1")).own, [I.A]);
+  eq(ok200(await W("t1", "classHistory", { course_id: I.course, student_id: a })).own, [I.A]);
+  for (const u of ["owner", "adm", "ed"]) {
+    eq((await list(u)).own, null, u);
+    eq(ok200(await W(u, "classHistory", { course_id: I.course, student_id: a })).own, null, u);
+  }
+  for (const s of [a, b, c]) eq(await at(s), null, "넣기만 하면 미배정");
+  // 미배정 → 맡지 않은 반: 세 길 모두 됨
+  eq(ok200(await cell("t1", a, "class_id", I.B, null)).value, I.B);
+  ok200(await W("t1", "rosterSave", await line(b, { class_id: I.B })));
+  ok200(await move("t1", c, I.B));
+  for (const s of [a, b, c]) eq(await at(s), I.B);
+  // 누가 했는지: 바뀐 내역(원장 화면)에 그 선생님 이름 · 앞뒤 반
+  const who = async (sid: string) => ok200(await W("owner", "classLog", { course_id: I.course, screen: "roster", student_id: sid })).rows as J[];
+  const name = (await sql`select name from core.users where email = ${"b5t1@test.kr"}`)[0].name as string;
+  for (const s of [a, b, c]) {
+    const x = (await who(s)).find((r) => r.field_ko === "반" || r.field === "class_id")!;
+    eq([x.by_name, x.before_ko, x.after_ko], [name, "빈칸", (await sql`select name from class.classes where id = ${I.B}`)[0].name], "누가 · 무엇을");
+  }
+  // 넣은 뒤에는 다른 반 학생: 다른 칸 · 데려오기는 막힘
+  eq(code(await cell("t1", a, "note", "가상 메모", "")), [403, "not_mine"]);
+  eq(code(await cell("t1", a, "class_id", I.A, I.B)), [403, "not_mine"], "되돌리기가 아닌 데려오기");
+  // 자기가 넣은 것은 되돌리기 → 미배정, 되돌린 것을 다시 되돌리기 → 그 반
+  ok200(await cell("t1", d, "class_id", I.B, null));
+  ok200(await undo("t1")); eq(await at(d), null);
+  ok200(await undo("t1")); eq(await at(d), I.B);
+  ok200(await undo("t1")); eq(await at(d), null);
+  // 맡은 반 학생 → 맡지 않은 반: 칸(되돌리기로 돌아옴) · 옮기기 창(바로잡기로 돌아옴)
+  ok200(await cell("t1", d, "class_id", I.A, null));
+  ok200(await cell("t1", d, "class_id", I.B, I.A)); eq(await at(d), I.B);
+  ok200(await undo("t1")); eq(await at(d), I.A);
+  ok200(await move("t1", d, I.B)); eq(await at(d), I.B);
+  ok200(await move("t1", d, null, "바로잡음")); eq(await at(d), I.A);
+  // 남이 옮긴 것은 되돌리기 · 바로잡기 모두 막힘
+  ok200(await cell("owner", d, "class_id", I.B, I.A));
+  eq(code(await undo("t1")), [403, "not_mine"], "남이 한 것 되돌리기");
+  eq(ok200(await W("t1", "classLog", { course_id: I.course, screen: "roster", student_id: d })).rows.find((r: J) => r.field === "class_id").can_undo, false);
+  eq(code(await move("t1", d, null, "바로잡음")), [403, "not_mine"], "남이 한 것 바로잡기");
+  eq(await at(d), I.B);
+  // 전과 같음: 맡은 반 · 미배정 학생의 칸은 됨, 맡은 반 학생을 미배정으로 · 다른 반 학생은 어떤 칸이든 not_mine
+  const e = await add("가상미배정마");
+  eq(ok200(await cell("t1", e, "note", "가상 새 메모", "")).value, "가상 새 메모");
+  eq(ok200(await cell("t1", e, "alg", 12, null)).value, 12);
+  eq(ok200(await cell("t1", e, "homeroom_staff_id", I.S1, null)).value, I.S1);
+  eq(ok200(await cell("t1", e, "status", "left", "active")).value, "left");
   ok200(await W("t1", "classUndo", { log_id: (await lastLog("roster", "status")).id }));
-  eq((await row(b)).status, "active");
-  // 맡은 반: 세 길 모두 됨
-  eq(ok200(await cell("t1", a, "class_id", I.A, null)).value, I.A);
-  ok200(await W("t1", "rosterSave", await line(b, { class_id: I.A })));
-  ok200(await move("t1", c, I.A));
-  for (const s of [a, b, c]) eq((await row(s)).class_id, I.A);
-  // 전과 같음: 맡은 반 학생을 맡지 않은 반 · 미배정으로, 다른 반 학생은 어떤 칸이든 not_mine
-  eq(code(await cell("t1", a, "class_id", I.B, I.A)), [403, "not_mine"]);
-  eq(code(await cell("t1", a, "class_id", null, I.A)), [403, "not_mine"]);
+  eq((await row(e)).status, "active");
+  eq(ok200(await cell("t1", e, "class_id", I.A, null)).value, I.A);
+  eq(code(await cell("t1", e, "class_id", null, I.A)), [403, "not_mine"]);
   eq(code(await cell("t1", I.가상다, "class_id", I.A, I.B)), [403, "not_mine"], "다른 반 학생을 내 반으로");
   eq(code(await cell("t1", I.가상다, "status", "left", "active")), [403, "not_mine"], "다른 반 학생 그만둠");
-  eq(code(await move("t1", I.가상다, I.A)), [403, "not_mine"]);
-  // 관리 · 강사 연결 없는 편집: 미배정 학생을 어느 반에나
-  for (const u of ["adm", "ed"]) eq(ok200(await cell(u, await add(`가상미배정${u}`), "class_id", I.B, null)).value, I.B);
+  const no = await move("t1", I.가상다, I.A);
+  eq([no.status, no.json.error], [403, "B반은 선생님이 맡은 반이 아니어서 이 학생을 옮길 수 없습니다. B반 담당 선생님이나 실전특강 관리 선생님께 요청하세요."], "막힌 까닭 · 누구에게 부탁할지");
+  // 관리 · 강사 연결 없는 편집: 미배정 학생을 어느 반에나, 다른 반으로도
+  for (const u of ["adm", "ed"]) {
+    const k = await add(`가상미배정${u}`);
+    eq(ok200(await cell(u, k, "class_id", I.B, null)).value, I.B);
+    eq(ok200(await cell(u, k, "class_id", I.A, I.B)).value, I.A);
+  }
+  // 새 학기 반 나누기의 저장 · 적용은 전처럼 관리 권한만
+  for (const [x, y] of [["nextPlace", { term_id: I.term, next_term_id: I.term, rows: [] }], ["nextApply", { next_term_id: I.term }]] as [string, J][]) eq(code(await W("t1", x, y)), [403, "forbidden"], x);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

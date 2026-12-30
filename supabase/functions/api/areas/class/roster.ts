@@ -10,7 +10,7 @@ import { fail, numVal, str, strIn, uuidIn } from "../../lib/util.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { NOT_READY_0044, ready0044, staffOf } from "../../lib/class_homeroom.ts";
 import homeroom from "./homeroom.ts"; // 담임 탭 액션(항목 175) — handler.ts 를 바꾸지 않고 이 목록에 붙인다
-import { type Change, logChanges, mustOwn, mustOwnTo, ownKid, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
+import { type Change, logChanges, mustOwn, mustOwnMove, mustOwnTo, ownClasses, ownKid, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { addMove, movesOf, pausePeriods } from "../../lib/class_move.ts";
@@ -79,9 +79,10 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     const old0 = (e.scores ?? {}) as Record<string, unknown>;
     const cur = { class_id: e.class_id as number | null, status: String(e.status), note: String(e.note ?? ""), alg: old0.alg ?? null, geo: old0.geo ?? null, com: old0.com ?? null,
       prev_class: String(e.prev_class ?? ""), homeroom_staff_id: (e.homeroom_staff_id ?? null) as string | null } as Record<string, unknown>;
-    // 담당 강사는 맡은 반 학생과 미배정 학생만, 맡은 반으로만 옮긴다(두 길 모두)
-    const sc = await teacherScope(tx, ws, me, access, { course_id: cid });
-    if (sc) mustOwn(ownKid(sc, e.class_id));
+    // 담당 강사는 맡은 반 학생과 미배정 학생만 고친다. 넣을 반은 어느 반이든(두 길 모두, mustOwnTo). 되돌리기는 undoWhy 가 이미 판정했다(자기가 다른 반에 넣은 학생도 되돌림)
+    const sc = kind === "undo" ? null : await teacherScope(tx, ws, me, access, { course_id: cid });
+    if (sc && cellMode && body.field === "class_id") await mustOwnMove(tx, sc, e.class_id);
+    else if (sc) mustOwn(ownKid(sc, e.class_id));
     if (cellMode) {
       const f = str(body.field, 20);
       if (!ROSTER_FIELDS.includes(f)) fail("반·수강 상태·반편성 점수·메모·지난 반·담임 칸만 고칠 수 있습니다.");
@@ -90,7 +91,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
         : f === "status" ? (body.value === "left" ? "left" : body.value === "active" ? (e.status === "paused" ? fail(PAUSE_MSG) : "active") : fail("수강 상태는 active·left 입니다."))
         : f === "note" ? strIn(body.value, 500, "메모는", String(e.note ?? "")) : f === "prev_class" ? strIn(body.value, 20, "지난 반은", String(e.prev_class ?? ""))
         : f === "homeroom_staff_id" ? await staffOf(tx, ws, body.value) : scores({ [f]: body.value })[f];
-      if (sc && f === "class_id") mustOwnTo(sc, e.class_id, val as number | null);
+      if (sc && f === "class_id") mustOwnTo(e.class_id, val as number | null);
       const resp = (x: Record<string, unknown>) => ({ ok: true, ver: e.ver as number, scores: scores(old0), value: cur[f] ?? null, ...x });
       if (same(cur[f], val)) return resp({});
       if ("from" in body && !same(cur[f], body.from)) return resp({ conflict: true });
@@ -100,7 +101,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     } else {
       sameVer(e.ver, body.ver);
       const r = await refsOf(tx, ws, cid, { class_id: body.class_id });
-      if (sc && r.class_id !== e.class_id) mustOwnTo(sc, e.class_id, r.class_id);
+      if (sc && r.class_id !== e.class_id) mustOwnTo(e.class_id, r.class_id);
       // 휴회는 이 길로 켜고 끄지 않는다(이력이 남게 classPause 로) — 휴회 학생은 빼기(left)가 아니면 휴회 그대로
       v = { class_id: r.class_id, scores: scores(body.scores), note: strIn(body.note, 500, "메모는", String(e.note ?? "")), status: body.status === "left" ? "left" : e.status === "paused" ? "paused" : "active",
         prev_class: String(cur.prev_class), homeroom_staff_id: cur.homeroom_staff_id as string | null }; // 옛 길은 지난 반·담임을 보내지 않음 — 그대로
@@ -149,9 +150,13 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
 }
 
 export default [
+  /** 수강생 목록. own = 담당 강사의 맡은 반 번호(맡지 않은 반에 넣기 전에 화면이 물음), 가리지 않는 계정은 null */
   defineAction({
     name: "rosterList", who: { area: "class", need: "viewer" },
-    run: async ({ tx, ws, body }) => await roster(tx, await courseOf(tx, ws, body.course_id)),
+    run: async ({ tx, ws, body, me, access }) => {
+      const cid = await courseOf(tx, ws, body.course_id);
+      return { ...(await roster(tx, cid)), own: await ownClasses(tx, ws, me, access, cid) };
+    },
   }),
 
   /** 과정 하나의 수강 바뀐 내역(학생·반편성 화면용): 수강 추가·반 이동·수강 빼기·다시 수강·점수·메모. 최근 200줄. 사람 = 계정 이름(이메일 안 보냄)
@@ -209,8 +214,8 @@ export default [
    *   (옛 화면) 줄 전체 + ver — 그대로(응답 { ok, ver, scores }, 다른 칸을 동시에 고쳐도 409 conflict).
    *   (새 화면, 서버 바탕 5 S1) field(class_id·status·alg·geo·com·note) + value + from — 그 칸만 비교·저장. 줄 ver 는 보지 않는다(같은 학생의 다른 칸은 서로 막지 않음).
    *     저장됨 { ok, ver, scores, value } · 이미 그 값 { …같음 } · 그사이 다른 분이 바꿈 → 쓰지 않고 200 { ok, conflict: true, value(지금 값), ver, scores }.
-   *   담당 강사(편집까지 + 강사 연결 + 이 과정에 맡은 칸)는 두 길 모두 맡은 반 학생과 미배정 학생만, 맡은 반으로만 옮긴다(403 not_mine ·
-   *   미배정 학생을 맡지 않은 반에 넣으려 하면 403 not_my_class). */
+   *   담당 강사(편집까지 + 강사 연결 + 이 과정에 맡은 칸)는 두 길 모두 맡은 반 학생과 미배정 학생만 고친다(403 not_mine).
+   *   넣을 반은 맡지 않은 반이어도 된다 — 화면이 넣기 전에 한 번 묻는다(원장님 결정 12-29). */
   defineAction({
     name: "rosterSave", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => await rosterWrite(tx, ws, me, access, body),

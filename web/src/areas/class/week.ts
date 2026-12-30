@@ -20,7 +20,7 @@ import { cf, head } from "../../shell/layout";
 import { classCond, condRow } from "./cond";
 import { classLogButton } from "./log";
 import { className, S, staffName, subjName } from "./state";
-import { AREA, firstCol, gridKey, type Item, itemsOf, loadGrid, loadSheet, loadStatus, nowWeek, type Pick, refresh, RQ, sheetKey, status, type Status, statusKey, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, type Wk } from "./week_state";
+import { AREA, firstCol, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGrid, loadSheet, loadStatus, openWeek, type Pick, refresh, RQ, sheetKey, status, type Status, statusKey, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, type Wk } from "./week_state";
 import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
 import { nowView } from "./week_now";
@@ -32,6 +32,8 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   // 입력 현황은 칸 수(n/m)를 보이므로, 받은 뒤 칸을 저장했으면(weeklyDirty — 다른 보기 · 다른 창에서 넣은 것 포함) 들어올 때 새로 받는다(보이는 표는 둔 채).
   //   다른 보기(주간 입력 · 항목별)는 주차 목록만 쓰므로 저장마다 다시 받지 않는다(걷기 12-23 — 출석을 넣고 입력 현황에 와도 0/3 그대로였다)
   else if (parts[0] === "fill" && W.st && W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId, true);
+  // 주소에 주가 없으면(왼쪽 메뉴로 들어옴) 기록이 있는 주를 보고 열 주를 정하므로, 그사이 저장한 것이 있으면 먼저 새로 받는다
+  else if ((parts[0] ?? "now") === "now" && !parts[3] && W.st && W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId);
   const st = W.st;
   // 쓰면 바로 저장 글(auto)은 고칠 수 있는 분에게만 — 열람 계정에는 숨김(총괄 12-21)
   const shell = (body: TemplateResult, o: { cond?: TemplateResult; actions?: TemplateResult } = {}) =>
@@ -59,7 +61,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   if (view === "now") {
     const old = /^s(\d+)$/.exec(x)?.[1], m = /^(\d+)(?:\.(\d+))?$/.exec(x);
     const w0 = old ? weekOfSession(st, Number(old)) : m ? st.weeks.find((k) => k.id === Number(m[1])) : undefined;
-    const w = w0 ?? nowWeek(st.weeks)!;
+    const w = w0 ?? openWeek(st, cls, sub)!;
     let sid = w0 ? Number(old ?? m?.[2] ?? 0) : 0;
     // 그 주의 첫 회차면 주소에 회차를 붙이지 않는다(옛 주소 input/<회차> · 달력 · 홈 링크가 늘 첫 회차 꼴 그대로 — 회차가 둘 이상인 주의 뒤 회차만 붙음)
     if (sid && firstSid(w, cls, sub) === sid) sid = 0;
@@ -84,7 +86,10 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
       { cond, actions: logBtn(app, null, cls) });
   }
   const [wk, sid] = weekSid(x);
-  if (W.key !== sheetKey(cls, sub, wk, sid)) void loadSheet(app, cls, sub, wk, false, sid);
+  if (W.key !== sheetKey(cls, sub, wk, sid)) {
+    void loadSheet(app, cls, sub, wk, false, sid);
+    if (W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId, true); // 주 고르기의 '기록 있음'도 방금 저장한 것까지
+  }
   const sh = W.key === sheetKey(cls, sub, wk, sid) ? W.sheet : null;
   const ed = !!sh?.can_edit;
   return shell(W.err ? retryCard(W.err, () => loadSheet(app, cls, sub, wk, false, sid)) : !sh ? html`<div class="loading">불러오는 중…</div>` : nowView(app, { ...sh, rows: weekOrder(sh.rows) }, p),
@@ -136,10 +141,13 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
   if (p.view === "now") {
     const [wk] = weekSid(p.x);
     const w = st.weeks.find((k) => k.id === wk)!;
-    const lab = (k: Wk) => `${k.label}${k.from ? ` · ${mdw(k.from)}` : ""}`;
+    // 날짜 = 고른 반 · 과목의 그 주 수업 날(셋부터는 '외 n일'). 그 주에 수업이 없으면 '수업 없음'(총괄 결정 12-29 — 모든 반 · 과목을 합친 첫날이 보이던 것)
+    const lab = (k: Wk) => { const ds = lessonDays(st, k, p.cls, p.sub); return `${k.label} · ${ds.length ? `${ds.slice(0, 2).map(mdw).join(", ")}${ds.length > 2 ? ` 외 ${ds.length - 2}일` : ""}` : "수업 없음"}`; };
+    const now = W.sheet && W.sheet.week.id === wk && W.sheet.cell?.class_id === p.cls && W.sheet.cell?.subject_id === p.sub ? W.sheet.fill.done > 0 : false; // 보고 있는 표에서 방금 넣은 것
+    const rec = (k: Wk) => (hasRec(st, k, p.cls, p.sub) || k.id === wk && now ? " · 기록 있음" : "");
     // 주 고르기는 글자 폭대로(.fit — '2주차 · 11-14 (토)' 가 잘리지 않게, 총괄 12-22)
     first = cf(html`<select class="sel fit" aria-label="주" @change=${(e: Event) => to({ x: (e.target as HTMLSelectElement).value })}>
-        ${st.weeks.map((k) => html`<option value=${String(k.id)} .selected=${live(k.id === w.id)}>${lab(k)}</option>`)}</select>`, "주");
+        ${st.weeks.map((k) => html`<option value=${String(k.id)} .selected=${live(k.id === w.id)}>${lab(k)}${rec(k)}</option>`)}</select>`, "주");
     // 회차 고르기: 이 주 이 반 · 과목 수업이 둘 이상일 때만(하나면 지금과 같음). 고른 회차의 기록을 보이고 넣는다
     const sh = W.sheet && W.sheet.week.id === wk && W.sheet.cell?.class_id === p.cls && W.sheet.cell?.subject_id === p.sub ? W.sheet : null;
     const ss = sh?.sessions ?? [];

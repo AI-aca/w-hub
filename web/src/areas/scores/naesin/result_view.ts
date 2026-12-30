@@ -2,15 +2,13 @@
 // 그래프는 차트 공용 부품(shared/ui/chart.ts, 화면_기준 4-8): 색 차례 --chart-1..6, 흑백에서도 선 모양·점 모양·조각 틈으로 구별, 축 값 표시.
 // 이 파일은 CSS·그림 파일을 가져오지 않는다(원본 대조 시험이 브라우저 없이 불러 쓴다).
 import { html, nothing, svg, type TemplateResult } from "lit-html";
-import { CHART_N, chartColor, chartDash, chartMark, chartSwatch, chartYAxis, donutSegs } from "../../../shared/ui/chart";
+import { CENTER_LINE, chartLine, chartMark, chartYAxis, donutSegs, lineSwatch } from "../../../shared/ui/chart";
 import { type Series, type StatsView, type TableLine } from "../../../shared/core/naesin_calc";
 import { duo } from "../../../shared/ui/duo";
 import { pc, type Stat } from "../../../shared/core/naesin_calc";
 import { narrowIdx } from "../../../shared/ui/table";
 import { scoreSummary } from "./summary";
 
-/** 센터 평균 선: 마지막 색(회남색) + 긴 점선 + 빈 원 — 학생 선들과 모양으로도 갈린다 */
-const CENTER_I = CHART_N - 1, CENTER_DASH = "6 4";
 const tone = (t: string) => (t === "full" ? "nr-s100" : t === "p90" ? "nr-s90" : "");
 
 /** 점수 범위 색(만점 · 90점대 · 80점대 · 70점대 · 70점 미만): 남색 한 계열, 점수가 높을수록 진하고 70점 미만만 옅은 회색 — 그래프 조각 · 표 왼쪽 띠 · 막대가 같은 색(총괄 msg_5a3b30ffffed) */
@@ -33,16 +31,15 @@ export function lines(labels: string[], sets: Series[], unit = "", fill = false)
   const y = (v: number) => T + (H - T - B) * (1 - (v - lo) / span);
   const ticks = Array.from({ length: Math.round(span / 10) + 1 }, (_, i) => lo + i * 10);
   let ci = 0;
-  const idx = sets.map((s) => (s.center ? CENTER_I : ci++ % (CHART_N - 1))); // 학생 선은 1~5번 색, 6번은 센터 평균
-  const dash = (k: number) => (sets[k].center ? CENTER_DASH : chartDash(idx[k]));
+  const look = sets.map((s) => (s.center ? CENTER_LINE : chartLine(ci++))); // 학교 8곳까지 선 모양 · 점 모양이 모두 다르다. 센터 전체는 따로 정한 짝
   const path = (d: (number | null)[]) => { let p = "", on = false; d.forEach((v, j) => { if (v === null) return; p += `${on ? "L" : "M"}${x(j).toFixed(1)} ${y(v).toFixed(1)} `; on = true; }); return p; };
   return html`<div class="nr-line"><svg viewBox="0 0 ${W} ${H}" width="100%" height=${wide ? H : nothing} preserveAspectRatio="xMidYMid meet" role="img" aria-label="추이 그래프">
       ${chartYAxis(ticks, y, L, W - R, (t) => `${t}${unit}`)}
       ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 8} text-anchor="middle" font-size="11" style="fill:var(--chart-text)">${l}</text>`)}
-      ${sets.map((s, i) => svg`<path d=${path(s.data)} fill="none" style=${`stroke:${chartColor(idx[i])}`} stroke-width="2" stroke-dasharray=${dash(i) || "none"}/>
-        ${s.data.map((v, j) => (v === null ? nothing : chartMark(s.center ? 4 : idx[i], x(j), y(v), 3, `${s.label} ${labels[j]}: ${v}${unit}`, chartColor(idx[i]))))}`)}
+      ${sets.map((s, i) => svg`<path d=${path(s.data)} fill="none" style=${`stroke:${look[i].color}`} stroke-width="2" stroke-dasharray=${look[i].dash || "none"}/>
+        ${s.data.map((v, j) => (v === null ? nothing : chartMark(look[i].mark, x(j), y(v), 3, `${s.label} ${labels[j]}: ${v}${unit}`, look[i].color)))}`)}
     </svg>
-    <ul class="nr-legend">${sets.map((s, i) => html`<li>${chartSwatch({ i: s.center ? 4 : idx[i], kind: "line", color: chartColor(idx[i]), dash: dash(i) })}${s.label}</li>`)}</ul></div>`;
+    <ul class="nr-legend">${sets.map((s, i) => html`<li>${lineSwatch(look[i])}${s.label}</li>`)}</ul></div>`;
 }
 
 /** 통계(원본 rRenderStats): 요약 줄(성적 입력과 같은 부품 — summary.ts) · 두 구역 나란히 6+6(왼쪽 표 둘 — 학교·학년별 · 담당자별(관리만),

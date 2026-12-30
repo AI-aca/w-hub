@@ -99,3 +99,33 @@ test("학교 고르기의 점수 수: 처음 · 점수를 넣은 뒤 · 새로 �
   await expect(page.locator(".main h1")).toHaveText("학교별 추이", LOAD);
   await expect.poll(async () => await names(page), LOAD).toEqual(["가상두리중", "가상빈중", "가상하나중"]);
 });
+
+test("고른 학년의 점수 수만: 2학년 · 3학년 · 전체 학년 · 새로 고침 · 다른 시험 · 그 학년 점수를 넣으면 바로(원장님 12-29)", async ({ page, request }) => {
+  const call = (a: string, b: J = {}) => apiCall(request, a, b, S.T, "weiz");
+  const sid = ((await call("naesinPick", { area: "scores_naesin" })).schools as J[]).find((s) => s.name === "가상하나중")!.id;
+  for (const [semester, name, score] of [[1, "가상셋하나", "65"], [2, "가상셋둘", "75"], [1, "가상셋빈칸", ""]] as [number, string, string][]) {
+    const id = (await call("naesinExamEnsure", { center_id: S.cid, school_year: year, semester, period: "중간", subject: "수학" })).id;
+    const st = (await call("naesinStudentAdd", { center_id: S.cid, school_year: year, school_id: sid, grade_at: "중3", name })).student.id;
+    await call("naesinRowAdd", { id, school_id: sid, grade_at: "중3", student_id: st, score });
+  }
+  await openAs(page, OWNER, url(""), 90_000);
+  const grade = page.locator(".cond").getByLabel("학년", { exact: true }), one = async () => (await names(page))[2];
+  await expect.poll(one, LOAD).toBe("가상하나중 · 4건"); // 전체 학년: 중2 둘 + 중3 둘
+  await grade.selectOption("2");
+  await expect.poll(() => names(page), LOAD).toEqual(["가상두리중 · 1건", "가상빈중 · 0건", "가상하나중 · 2건"]);
+  await open(page, "4_2학년만");
+  await grade.selectOption("3");
+  await expect.poll(() => names(page), LOAD).toEqual(["가상두리중 · 0건", "가상빈중 · 0건", "가상하나중 · 2건"]);
+  const cell = page.getByLabel("가상하나중 중3 가상셋빈칸 점수");
+  await cell.fill("88"); await cell.blur();
+  await expect.poll(one, LOAD).toBe("가상하나중 · 3건");
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
+  await page.reload();
+  await expect(cell).toHaveValue("88", LOAD);
+  await expect.poll(one, LOAD).toBe("가상하나중 · 3건");
+  await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "2학기 중간" }).click();
+  await expect(page.getByLabel("가상하나중 중3 가상셋둘 점수")).toHaveValue("75", LOAD);
+  await expect.poll(one, LOAD).toBe("가상하나중 · 3건");
+  await grade.selectOption("0");
+  await expect.poll(one, LOAD).toBe("가상하나중 · 5건");
+});

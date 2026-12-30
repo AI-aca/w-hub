@@ -4,7 +4,7 @@
 //   흑백에서도 갈래가 보이게 막대는 밝기(짙은 남색 · 옅은 만점), 선은 선 모양·점 모양으로 가른다.
 import { html, svg, type TemplateResult } from "lit-html";
 import { fix1, pct1 } from "../../shared/core/round1";
-import { chartColor, chartDash, chartLegend, chartMark, chartYAxis, donutSegs, niceTicks } from "../../shared/ui/chart";
+import { CHART_N, chartColor, chartDash, chartLegend, chartMark, chartYAxis, donutSegs, niceTicks } from "../../shared/ui/chart";
 
 const INK = "var(--chart-text)";
 const f1 = (v: number): string => (Number.isInteger(v) ? String(v) : fix1(v));
@@ -73,11 +73,12 @@ export function hBars(items: { label: string; v: number }[], label: string, unit
   </svg></div>`;
 }
 
-/** 도넛(비율) + 옆 목록(이름 · 수 · %). 원본 renderStatDoughnut 의 조각 안 숫자 대신 목록에 수와 % 를 늘 보인다 */
+/** 도넛(비율) + 옆 목록(이름 · 수 · %). 갈래가 색 수(6)보다 많으면(학급이 여럿) 조각과 목록에 같은 번호를 적어 색이 되풀이돼도 갈린다. 원본 renderStatDoughnut 의 조각 안 숫자 대신 목록에 수와 % 를 늘 보인다 */
 export function donut(items: { label: string; n: number }[], label: string, unit = "개"): TemplateResult {
   const tot = items.reduce((a, b) => a + b.n, 0);
   if (!tot) return html`<p class="note">그릴 값이 없습니다.</p>`;
-  return html`<div class="dx-donut"><svg viewBox="0 0 42 42" width="140" height="140" role="img" aria-label=${label}>${donutSegs(items.map((x) => x.n))}
+  const num = items.length > CHART_N;
+  return html`<div class="dx-donut"><svg viewBox="0 0 42 42" width="140" height="140" role="img" aria-label=${label}>${donutSegs(items.map((x) => x.n), { num })}
       <text x="21" y="23" text-anchor="middle" font-size="5" font-weight="700" style=${`fill:${INK}`}>${tot}${unit}</text></svg>
-    <ul>${items.map((it, i) => html`<li><i style=${`background:${chartColor(i)}`}></i><span>${it.label}</span><b>${it.n}${unit}</b><small>${fix1(pct1(it.n, tot))}%</small></li>`)}</ul></div>`;
+    <ul>${items.map((it, i) => html`<li><i style=${`background:${chartColor(i)}`}></i><span>${num ? `${i + 1}. ` : ""}${it.label}</span><b>${it.n}${unit}</b><small>${fix1(pct1(it.n, tot))}%</small></li>`)}</ul></div>`;
 }

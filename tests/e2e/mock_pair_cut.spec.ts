@@ -54,6 +54,7 @@ test("두 시험 합산 · 비교: 커트라인이 시험마다 다르면 두 �
   await expect(tb.locator("thead")).toContainText("커트라인 평균 110.0");
   await expect(page.locator(".kpis .kpi").filter({ hasText: "가상 가컷 이상" })).toContainText("2명");
   await expect(tb.locator("thead")).not.toContainText(/앞컷|뒤컷/);
+  await expect(page.getByTestId("pair-max").locator("th"), "만점 줄").toHaveText(["만점", "", "", "", "100", "100", "200", "100", "100", "200", "400", "", ""]);
   const note = page.locator(".content .note").last();
   await expect(note).toContainText("커트라인은 두 시험 커트라인의 평균입니다.");
   await expect(note).toContainText("1차에만 있는 커트라인(가상 앞컷)은 뺐습니다.");
@@ -70,13 +71,13 @@ test("두 시험 합산 · 비교 › 반 고르기: 줄 · 응시 수 · 평균
   const tb = page.locator("table[aria-label=\"두 시험 합산 · 비교\"]"), avg = page.getByTestId("pair-avg"), pick = page.getByLabel("반(지금 반 기준)");
   const card = (t: string) => page.locator(".kpis .kpi").filter({ hasText: t }).locator(".v");
   // 전체: 앞 (100 + 160 + 100) ÷ 3 = 120, 뒤 (120 + 140 + 80) ÷ 3 = 113.3
-  await expect(avg.locator("th")).toHaveText(["", "평균 (3명)", "전체", "63.3", "56.7", "120.0", "60.0", "53.3", "113.3", "233.3", "-6.7", "+6.7"]);
+  await expect(avg.locator("th")).toHaveText(["평균", "3명", "전체", "63.3", "56.7", "120.0", "60.0", "53.3", "113.3", "233.3", "-6.7", "+6.7"]);
   await expect(pick).toBeEnabled();
   const [c1, c2] = (await pick.locator("option").allInnerTexts()).slice(1);
   await pick.selectOption(c1);
   // 첫 반 둘: 앞 (100 + 160) ÷ 2 = 130, 뒤 (120 + 140) ÷ 2 = 130, 두 시험 평균 130 − 커트라인 110 = +20
   await expect(tb.locator("tbody tr")).toHaveCount(2);
-  await expect(avg.locator("th")).toHaveText(["", "평균 (2명)", c1, "70.0", "60.0", "130.0", "70.0", "60.0", "130.0", "260.0", "0.0", "+20.0"]);
+  await expect(avg.locator("th")).toHaveText(["평균", "2명", c1, "70.0", "60.0", "130.0", "70.0", "60.0", "130.0", "260.0", "0.0", "+20.0"]);
   await expect(card(`${c1} 두 시험 응시`)).toHaveText("2명");
   await expect(card("오른 학생")).toHaveText("1명");
   await expect(card("내린 학생")).toHaveText("1명");

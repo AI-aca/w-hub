@@ -26,6 +26,21 @@ table.g.mki td.inp.lock input:disabled{color:var(--ink2);opacity:1}
 table.t.mkr th,table.t.mk-tr th{text-align:center}
 table.t.mkr thead tr.r2 th,table.t.mk-tr thead tr.r2 th{top:var(--head2,42px)}
 table.t.mkr thead tr.r3 th{top:var(--head3,84px)}
+/* 머리 아래 만점 · 평균 줄(종합성적 · 두 시험 합산 · 비교 — 원장님 12-29): 성적 입력 표의 같은 줄과 이름 · 색 · 높이를 같게. 붙는 자리는 table_fit.ts headTops 가 잰 윗줄 높이 */
+table.t.mkr thead tr:is(.mx,.av) th{height:var(--row);padding-top:0;padding-bottom:0}
+table.t.mkr thead tr:nth-child(3):is(.mx,.av) th{top:var(--head3,84px)}
+table.t.mkr thead tr:nth-child(4) th{top:var(--head4,126px)}
+table.t.mkr thead tr:nth-child(5) th{top:var(--head5,162px)}
+table.t.mkr thead tr.mx th{background:var(--mock-soft);color:var(--mock);font-weight:600}
+/* 줄 끝 남는 폭(frame.css tr::after)도 그 줄의 색 · 붙는 자리를 따름 */
+table.t.mkr thead tr.mx{--tr-fill:var(--mock-soft)}
+table.t.mkr thead tr:nth-child(2){--tr-top:var(--head2,42px)}
+table.t.mkr thead tr:nth-child(3){--tr-top:var(--head3,84px)}
+table.t.mkr thead tr:nth-child(4){--tr-top:var(--head4,126px)}
+table.t.mkr thead tr:nth-child(5){--tr-top:var(--head5,162px)}
+/* 줄 이름은 옆으로 밀어도 이름 칸 자리에 남는다(이름 칸은 이 두 줄에서 비어 있음) */
+.tbox>table.t.mkr:not(.rp-t) thead tr:is(.mx,.av) th.mk-rl:first-child:not(.stk){left:-1px;z-index:3;font-size:var(--fs-xs);box-shadow:none}
+table.t.mkr thead tr:is(.mx,.av) th.stk{z-index:2}
 table.t.mkr th.grp,table.t.mk-tr th.grp{border-left:1px solid var(--line)}
 table.t.mkr th.click{cursor:pointer}
 table.t.mkr td,table.t.mkr th,table.t.mk-tr td,table.t.mk-tr th{white-space:nowrap}

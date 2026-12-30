@@ -151,6 +151,27 @@ Deno.test({ name: "③ 개인정보: 총평·설명의 전화번호·이메일�
   eq(fake.received.length, n0);
 }});
 
+Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고, 켜면 유형 분포 · 문항 줄이 나가고 비고는 안 나감, 그 센터 학생 이름이 세부 내용에 있으면 막음", ...opts, fn: async () => {
+  const n0 = fake.received.length, k = key({ period: "기말" }), save = (content: string, note = "") => W("ad", "anaSave", { ...k, comment: "가상 총평", questions: [q("1", { content, note, qtype: "계산" }), q("2", { qtype: "" })] });
+  ok200(await save("가상 세부 글", "내부 비고 비밀"));
+  ok200(await W("ad", "anaPushHomepage", k));
+  ok(!("type_dist" in (fake.received[n0].body as J).analysis) && !("questions" in (fake.received[n0].body as J).analysis), "기본은 꺼짐");
+  Deno.env.set("WHUB_HOMEPAGE_QUESTION_DETAIL", "on");
+  try {
+    ok200(await W("ad", "anaPushHomepage", k));
+    const a = (fake.received[n0 + 1].body as J).analysis;
+    eq([a.type_dist, a.questions.length, a.questions[0].type, a.questions[0].note], [[{ label: "계산", count: 1, ratio: 50 }], 2, "계산", "가상 세부 글"]);
+    ok(!JSON.stringify(a).includes("비밀"), "비고 없음");
+    ok200(await W("owner", "studentSave", { name: "가상새봄이", center_id: C.A }));
+    ok200(await W("owner", "studentSave", { name: "가상다른솔", center_id: C.D }));
+    ok200(await save("가상새봄이 학생이 틀린 문항"));
+    code(await W("ad", "anaPushHomepage", k), 400, "student_name", "그 센터 학생 이름");
+    ok200(await save("가상다른솔 이야기"));
+    ok200(await W("ad", "anaPushHomepage", k));
+  } finally { Deno.env.delete("WHUB_HOMEPAGE_QUESTION_DETAIL"); await sql`delete from exam_analysis.papers where period = '기말' and comment = '가상 총평'`; }
+  eq(fake.received.length, n0 + 3);
+}});
+
 Deno.test({ name: "④ 설정 없음 503(비밀값·주소 안 보임) · 센터 짝 없음 400", ...opts, fn: async () => {
   const n0 = fake.received.length;
   try {

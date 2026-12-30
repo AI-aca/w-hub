@@ -224,17 +224,21 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
 
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();
   await expect(page.locator(".content")).not.toContainText("다음 단계");
-  // 학기 모의고사: 고르고 [학기에 잇기] → 표에 1회. 커트라인 입력 칸은 없음(모의고사 설정에서 넣음 — 짜임 글 4-2)
+  // 과정의 학년도를 정하면 그 학년도 모의고사가 체크된 채 보인다(점수가 없는 시험은 묻지 않고 바로 빼고 넣음). 커트라인 입력 칸은 없음(모의고사 설정에서 넣음 — 짜임 글 4-2)
   await expect(page.locator("table.cutt")).toHaveCount(0);
-  const tmTable = page.getByRole("table", { name: "학기 모의고사 표" });
-  await page.getByLabel("이을 모의고사").selectOption(String(S.mockA));
-  const tmRes = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "termMockSave");
-  await page.getByRole("button", { name: "학기에 잇기" }).click();
-  await okIfAsked(page, "학기에 잇기", "잇기");
-  await tmRes;
-  expect(got.find((b) => b.action === "termMockSave")).toMatchObject({ assessment_id: S.mockA });
+  await call(request, "setupCell", { kind: "course", id: S.course, field: "school_year", value: 2092, from: null });
+  await page.reload();
+  const tmTable = page.getByRole("table", { name: "평가에 넣는 모의고사 표" }), tick = page.getByLabel("2092학년도 1회 평가 · 리포트에 넣기");
+  await expect(tick).toBeChecked();
+  for (const [act, on] of [["termMockDelete", false], ["termMockSave", true]] as const) {
+    const res = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === act);
+    await tick.click();
+    await res;
+    await expect(tick).toBeEnabled();
+    expect(await tick.isChecked()).toBe(on);
+    expect(got.find((b) => b.action === act)).toMatchObject({ assessment_id: S.mockA });
+  }
   await expect(tmTable.locator("tbody tr")).toHaveCount(1);
-  await expect(tmTable).toContainText("1회");
   // 회차별 만점 · 과목별 기본 만점 칸은 화면에 없다(총괄 결정 12-21 — 어느 셈에도 쓰이지 않음)
   await expect(page.locator("main input[aria-label$=' 만점']")).toHaveCount(0);
   await page.reload();

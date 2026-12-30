@@ -16,6 +16,7 @@ import { orgGo } from "../../../shell/denied";
 import { examId, N, nameOf, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { scoreSummary } from "./summary";
+import { blankBar, blankOnly, noScore } from "./blank";
 import { addRows, badScore, carryInput, carryLeave, cellKey, commitNew, D, type Field, FIELD_KO, heldInv, label, newRows, type NewRow, NK, paste, removeRow, ROSTER, saveCell, shown, TEXT_F } from "./save";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
@@ -88,13 +89,13 @@ const addLines = (n: number) => addRows(n, lastOf());
 export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const ed = can(app, AREA, "editor"), nf = !!nameMq?.matches;
   lastApp = app;
-  const rows = visibleRows(rowsAll), news = ed ? newRows() : [];
+  const seen = visibleRows(rowsAll), rows = blankOnly(seen), news = ed ? newRows() : [];
   const schools = schoolsOf(N.center).filter((s) => !N.level || s.level === N.level);
   const lvOf = (n: NewRow) => schools.find((s) => s.id === n.school_id)?.level ?? "";
   const hiAll = N.level === "고" || rows.some((r) => r.level === "고") || news.some((n) => lvOf(n) === "고");
   const split = !N.level && hiAll && (rows.some((r) => r.level === "중") || news.some((n) => lvOf(n) === "중"));
   const vcolsOf = (hi: boolean): Field[] => ["score", "status", "teacher_name", ...(hi ? ["detail_subject", "achievement", "rank_grade"] as Field[] : []), "memo"];
-  const st = stat(rows), grouped = !N.school;
+  const st = stat(seen), grouped = !N.school;
   if (ed && !rows.length && !news.length && !rowsAll.length) addRows(5, lastOf());
   // 조건 줄에서 학교·학년을 골랐으면 아직 비어 있는 새 줄에 미리 반영
   for (const n of news) {
@@ -229,6 +230,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     ? html`<span data-testid="naesin-fresh">${rowsAll.length < 5 ? "학생은 머리의 [+ 줄 추가]로 넣습니다 · " : ""}Enter·화살표로 이동 · 엑셀 붙여넣기${N.fresh ? ` · ${N.fresh}` : ""}</span>`
     : "";
   return html`<div class="content">
+    ${blankBar(app, rows.filter(noScore).length)}
     ${rowsAll.length || examId() ? scoreSummary(st) : nothing}
     ${blocks.map((b, k) => { // 줄 넣기는 머리의 주된 단추 [+ 줄 추가] 하나(addLinesBtn) · 안내 한 줄은 마지막 덩이 아래에만
       const last = k === blocks.length - 1;

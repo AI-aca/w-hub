@@ -33,10 +33,13 @@ export default [
       const [c] = await tx`select id::int as id, name, aliases from org.centers where id = ${k.center_id}`;
       const centerCode = resolveCenterCode({ id: c.id as number, name: c.name as string, aliases: c.aliases as string[] | null }, cfg.centerMap);
       const codes = await tx`select kind, name from exam_analysis.codes where workspace_id = ${ws} and subject = ${k.subject} and level = ${k.level} order by sort, id`;
+      // 문항별 표를 보내도록 켰을 때만: 세부 내용에 그 센터 학생 이름이 있으면 보내지 않는다(끝낸 학생 · 지난 학생도)
+      const names = cfg.detail ? (await tx`select distinct name from people.students where workspace_id = ${ws} and center_id = ${k.center_id}`).map((x) => x.name as string) : [];
       const payload = await buildAnalysisPayload({
         ws, centerCode, layout: k.layout, school: { name: k.school, level: k.level }, questions: await questionsOf(tx, p!.id),
         paper: { id: p!.id, ver: p!.ver, school_year: k.year, subject: k.subject, grade: k.grade, semester: k.semester, period: k.period, comment: p!.comment },
         codes: (kind: CodeKind) => codes.filter((x) => x.kind === kind).map((x) => x.name as string),
+        ...(cfg.detail ? { detail: { names } } : {}),
       });
       return { cfg, payload, centerId: k.center_id };
     },

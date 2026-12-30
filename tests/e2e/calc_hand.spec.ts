@@ -128,10 +128,14 @@ test("모의고사: 종합성적 · 순위별 정리 · 성적표 — 동점 · 
     손셈가: ["70.0", "2", "40.0%", "68.0", "1", "20.0%"], 손셈나: ["74.0", "1", "20.0%", "68.0", "1", "20.0%"], 손셈다: ["45.0", "3", "60.0%", "30.0", "4", "80.0%"],
     손셈라: ["45.0", "3", "60.0%", "54.0", "3", "60.0%"], 손셈마: ["0.0", "5", "100.0%", "0.0", "5", "100.0%"], 손셈바: ["-", "미응시", "미응시", "-", "미응시", "미응시"],
   });
-  const head = (l: string) => t.locator("thead th").filter({ hasText: new RegExp(`^${l} `) });
-  await expect(head("수학 합계")).toHaveText("수학 합계 (만점 50 · 평균 30.0)"); // (40 + 35 + 45 + 0) ÷ 4
-  await expect(head("과학 합계")).toHaveText("과학 합계 (만점 60 · 평균 28.5)"); // (30 + 39 + 45 + 0) ÷ 4
-  await expect(head("환산 점수")).toHaveText("환산 점수 (만점 100 · 평균 55.0)"); // 30 × 1.2 + 28.5 × 2/3
+  /** 머리 아래 만점 · 평균 줄에서 끝 네 묶음 가운데 그 항목의 [만점, 평균](과목 이름 줄의 차례 = 세 칸씩) */
+  const sums = async (b: typeof t, l: string) => {
+    const at = (await b.locator("thead tr.r2 th").allInnerTexts()).map((x) => x.trim()).indexOf(l);
+    return Promise.all(["mx", "av"].map(async (c) => (await b.locator(`thead tr.${c} th`).nth(5 + at * 3).innerText()).trim()));
+  };
+  expect(await sums(t, "수학 합계")).toEqual(["50", "30.0"]); // (40 + 35 + 45 + 0) ÷ 4
+  expect(await sums(t, "과학 합계")).toEqual(["60", "28.5"]); // (30 + 39 + 45 + 0) ÷ 4
+  expect(await sums(t, "환산 점수")).toEqual(["100", "55.0"]); // 30 × 1.2 + 28.5 × 2/3
   await ranks([["1", "손셈가", "68.0"], ["1", "손셈나", "68.0"], ["3", "손셈라", "54.0"], ["4", "손셈다", "30.0"], ["5", "손셈마", "0.0"]]);
   const paper = async (n: string) => {
     await page.goto(`/#/weiz/mock/${S.mock}/report`);
@@ -153,7 +157,7 @@ test("모의고사: 종합성적 · 순위별 정리 · 성적표 — 동점 · 
     손셈가: ["70.0", "2", "40.0%", "50.0", "1", "20.0%"], 손셈나: ["74.0", "1", "20.0%", "48.0", "2", "40.0%"], 손셈다: ["45.0", "3", "60.0%", "15.0", "4", "80.0%"],
     손셈라: ["45.0", "3", "60.0%", "45.0", "3", "60.0%"], 손셈마: ["0.0", "5", "100.0%", "0.0", "5", "100.0%"],
   });
-  await expect(t2.locator("thead th").filter({ hasText: /^환산 점수 / })).toHaveText("환산 점수 (만점 70 · 평균 39.5)"); // 50 + 20 · 30 + 28.5 ÷ 3
+  expect(await sums(t2, "환산 점수")).toEqual(["70", "39.5"]); // 50 + 20 · 30 + 28.5 ÷ 3
   await ranks([["1", "손셈가", "50.0"], ["2", "손셈나", "48.0"], ["3", "손셈라", "45.0"], ["4", "손셈다", "15.0"], ["5", "손셈마", "0.0"]]);
   const p2 = await paper("손셈나");
   expect(p2, "성적표 나: 바꾼 비율의 환산 48.0").toContain("48.0");
@@ -236,7 +240,7 @@ test("홈: 재원 학생 수 · 진행 판 수와 비율 — 다 끝났을 때�
   await login(page);
   const box = page.locator(".hm-prog .pg.roster .pg-v b"), nae = page.locator('.hm-prog .pg[data-key="naesin"] .pg-v');
   await expect(box).toHaveText(String(S.before + 6)); // 씨앗 + 넣은 6명
-  await expect(nae).toHaveText(/^5\s*\/ 6줄\s*83%$/); // 점수를 넣은 5줄 ÷ 응시 6줄 = 83.3
+  await expect(nae).toHaveText(/^5\s*\/ 6과목\s*83%$/); // 점수를 넣은 5줄 ÷ 응시 6줄 = 83.3
   // 비율 경계: 진짜 응답의 내신 판 수만 바꿔 화면 글자를 본다
   let done = 0, total = 0;
   await page.route((u) => u.href === API, async (r) => {
@@ -249,7 +253,7 @@ test("홈: 재원 학생 수 · 진행 판 수와 비율 — 다 끝났을 때�
     done = a; total = b;
     await page.reload();
     await expect(nae.locator("b")).toHaveText(String(a));
-    if (want) { await expect(nae.locator("small")).toHaveText(`/ ${b}줄`); await expect(nae.locator("em"), `${a}/${b}`).toHaveText(want); }
+    if (want) { await expect(nae.locator("small")).toHaveText(`/ ${b}과목`); await expect(nae.locator("em"), `${a}/${b}`).toHaveText(want); }
     else await expect(nae.locator("em"), "전체 0").toHaveCount(0);
   }
   expect((await call(request, "homeData")).roster.n).toBe(S.before + 6);

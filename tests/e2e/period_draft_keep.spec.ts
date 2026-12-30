@@ -15,8 +15,10 @@ const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq
 const url = (scr: string, term = S.term) => `/#/weiz/class/${term}/${scr}`;
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 const card = (page: Page) => page.locator("[data-card=report-periods]");
-const name1 = (page: Page) => card(page).getByLabel("1번째 기간 이름");
-const rows = (page: Page) => page.getByRole("table", { name: "학기 모의고사 표" }).locator("tbody tr");
+const name1 = (page: Page) => card(page).getByLabel("1번째 리포트 이름");
+/** 평가에 넣은(체크된) 줄 */
+const rows = (page: Page) => page.getByRole("table", { name: "평가에 넣는 모의고사 표" }).locator("tbody tr").filter({ has: page.locator("input:checked") });
+const tick = (page: Page, n: number) => page.getByLabel(`2098학년도 ${n}회 평가 · 리포트에 넣기`);
 const periods = async (rq: APIRequestContext, term = S.term) => await call(rq, "reportPeriods", { term_id: term });
 
 /** 설정을 열고 [고치기] → 1차 이름을 고침(저장하지 않음) */
@@ -44,35 +46,34 @@ test("준비: 가상 과정 · 학기 둘 · 학생 하나 · 이은 모의고�
   shotNames();
 });
 
-test("고치는 중에 [풀기] · 석차 기준 [바꾸기] · [학기에 잇기]를 끝내도 쓰던 이름이 남음 · 풀린 모의고사는 빠졌다고 알림 → 저장됨", async ({ page, request }) => {
+test("고치는 중에 시험 빼기 · 석차 기준 [바꾸기] · 다시 넣기를 끝내도 쓰던 이름이 남음 · 뺀 모의고사는 빠졌다고 알림 → 저장됨", async ({ page, request }) => {
   await edit(page, 4);
   // 1차 = 1~3회. 3회를 풀면 그 칸이 없어지므로 고치던 기간에서도 빠졌다고 알림
-  const off = dlg(page, "학기에서 풀까요?"), third = rows(page).nth(2);
-  await third.getByRole("button", { name: "풀기" }).click();
+  const off = dlg(page, "평가 · 리포트에서 뺄까요?");
+  await tick(page, 3).click();
   await off.getByRole("button", { name: "취소" }).click();
+  await expect(tick(page, 3), "취소하면 체크 그대로").toBeChecked();
   await expect(name1(page), "물음에서 취소").toHaveValue(NAME);
-  await third.getByRole("button", { name: "풀기" }).click();
-  await sent(page, "termMockDelete", () => off.getByRole("button", { name: "풀기" }).click());
+  await tick(page, 3).click();
+  await sent(page, "termMockDelete", () => off.getByRole("button", { name: "빼기" }).click());
   await expect(rows(page)).toHaveCount(3, { timeout: 15_000 });
   await expect(name1(page), "풀기 뒤").toHaveValue(NAME);
   await expect(card(page).getByTestId("rp-cut")).toContainText("1개");
   await card(page).scrollIntoViewIfNeeded();
   await shot(page, "period_draft_1_푼뒤");
 
-  await page.getByLabel("1회 석차 기준").selectOption("all");
+  await page.getByLabel("2098학년도 1회 석차 기준").selectOption("all");
   await sent(page, "termMockSave", () => dlg(page, "석차 기준 바꾸기").getByRole("button", { name: "바꾸기" }).click());
-  await expect(page.getByLabel("1회 석차 기준")).toHaveValue("all", { timeout: 15_000 });
+  await expect(page.getByLabel("2098학년도 1회 석차 기준")).toHaveValue("all", { timeout: 15_000 });
   await expect(name1(page), "석차 기준 뒤").toHaveValue(NAME);
 
-  const add = page.getByLabel("이을 모의고사");
-  await add.selectOption({ index: 1 });
-  await page.getByRole("button", { name: "학기에 잇기" }).click();
-  await sent(page, "termMockSave", () => dlg(page, "학기에 잇기").getByRole("button", { name: "잇기" }).click());
+  await tick(page, 3).click();
+  await sent(page, "termMockSave", () => dlg(page, "평가 · 리포트에 넣을까요?").getByRole("button", { name: "넣기" }).click());
   await expect(rows(page)).toHaveCount(4, { timeout: 15_000 });
   await expect(name1(page), "잇기 뒤").toHaveValue(NAME);
 
-  await card(page).getByRole("button", { name: "리포트 기간 저장" }).click();
-  await expect.poll(async () => { const q = dlg(page, "리포트 기간 바꾸기"); if (await q.isVisible()) await q.getByRole("button", { name: "바꾸기" }).click(); return ((await periods(request)).periods as J[]).map((p) => p.name).join(); }, { timeout: 20_000 }).toContain(NAME);
+  await card(page).getByRole("button", { name: "고른 대로 저장" }).click();
+  await expect.poll(async () => { const q = dlg(page, "리포트에 넣는 모의고사 바꾸기"); if (await q.isVisible()) await q.getByRole("button", { name: "바꾸기" }).click(); return ((await periods(request)).periods as J[]).map((p) => p.name).join(); }, { timeout: 20_000 }).toContain(NAME);
   await expect(name1(page), "저장하면 고치기가 닫힘").toHaveCount(0);
   await expect(card(page)).toContainText(NAME);
 });
@@ -82,11 +83,11 @@ test("고치던 사이 다른 분이 기간을 바꿈: 모의고사 표를 새�
   await name1(page).fill("내가 고친 이름");
   const d = await periods(request), list = (d.periods as J[]);
   await call(request, "reportPeriodSave", { term_id: S.term, from: list.map((p) => ({ no: p.no, ver: p.ver })), periods: list.map((p) => ({ no: p.no, name: p.no === 1 ? "다른 분 이름" : p.name, ids: p.ids })) });
-  await page.getByLabel("1회 석차 기준").selectOption("course");
+  await page.getByLabel("2098학년도 1회 석차 기준").selectOption("course");
   await sent(page, "termMockSave", () => dlg(page, "석차 기준 바꾸기").getByRole("button", { name: "바꾸기" }).click());
   await expect(name1(page)).toHaveValue("내가 고친 이름");
-  await card(page).getByRole("button", { name: "리포트 기간 저장" }).click();
-  await expect.poll(async () => { const q = dlg(page, "리포트 기간 바꾸기"); if (await q.isVisible()) await q.getByRole("button", { name: "바꾸기" }).click(); return await page.locator("#toasts").innerText(); }, { timeout: 20_000 }).toContain("다른 분이 먼저 리포트 기간을 바꿨습니다");
+  await card(page).getByRole("button", { name: "고른 대로 저장" }).click();
+  await expect.poll(async () => { const q = dlg(page, "리포트에 넣는 모의고사 바꾸기"); if (await q.isVisible()) await q.getByRole("button", { name: "바꾸기" }).click(); return await page.locator("#toasts").innerText(); }, { timeout: 20_000 }).toContain("다른 분이 먼저 리포트에 넣는 모의고사를 바꿨습니다");
   expect(((await periods(request)).periods as J[]).find((p) => p.no === 1)!.name).toBe("다른 분 이름");
 });
 
@@ -94,7 +95,7 @@ test("고친 채 왼쪽 학기 칸 · 다른 메뉴: 먼저 묻고 [머무르기
   await edit(page, 4);
   const q = dlg(page, "화면을 옮길까요?"), term = page.getByLabel("학기", { exact: true });
   await term.selectOption(String(S.term2));
-  await expect(q).toContainText("저장하지 않은 리포트 기간");
+  await expect(q).toContainText("리포트에 넣는 모의고사를 고치고 저장하지 않았습니다");
   await shot(page, "period_draft_2_학기바꾸기_물음");
   await q.getByRole("button", { name: "머무르기" }).click();
   await expect(name1(page)).toHaveValue(NAME);

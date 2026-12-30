@@ -41,7 +41,7 @@ const RES_KO: Record<string, string> = { failed: "실패", done: "완료" };
 const daysKo = (d: number) => (d === 365 ? "1년" : `${d}일`);
 
 function cols(app: App, rows: LRow[]): Col<LRow>[] {
-  const dash = html`<span class="note">—</span>`;
+  const dash = html`<span class="note">-</span>`;
   return [
     { key: "at", label: "때", value: (r) => r.at, cell: (r) => html`<span class="nw">${ymdhm(r.at)}</span>` },
     { key: "n", label: "학생", left: true, value: (r) => r.name ?? "",

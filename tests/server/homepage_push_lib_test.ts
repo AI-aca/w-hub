@@ -7,6 +7,7 @@ import {
   assertNoPii, buildAnalysisPayload, buildHonorsListPayload, type HomepageConfig, loadHomepageConfig, postToHomepage, PushFail,
   resolveCenterCode, round2, safeHttpUrl, signHomepageRequest, writePushAudit,
 } from "../../supabase/functions/api/lib/homepage_push.ts";
+import { publicNote } from "../../supabase/functions/api/lib/homepage_detail.ts";
 import { type HonorGroup, honorGroups, honorListPreview, honorListRows, maskName } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
@@ -61,6 +62,37 @@ Deno.test("① 정상 전송: 서명·멱등 키·허용 칸만·같은 키는 d
     assertEquals([bad.status, bad.code], [502, "homepage_rejected"]);
     assert(bad.message.includes("(bad_signature)"), bad.message);
   } finally { await fake.close(); }
+});
+
+// 홈페이지가 받을 준비가 됐다고 알리기 전에는 실제로 나가는 글이 한 글자도 바뀌지 않아야 한다 — 꺼졌을 때의 글자를 통째로 못 박음
+const OFF = '{"kind":"exam_analysis","center_id":"songdo","school_name":"가람중","grade":"중2","year":2026,"semester":"1학기","exam_name":"중간고사","subject":"수학",' +
+  '"title":"가람중 중2 2026학년도 1학기 중간고사 수학 기출 분석","summary":"총평 첫 줄입니다.","analysis":{"total_questions":4,"overview":"총평 첫 줄입니다.\\n둘째 줄",' +
+  '"difficulty":"상위 난이도 50% (2문항 / 총 4문항)","trend":"2022 개정 교육과정 · 출제 단원 3개, 문항 형태 객관식 2 · 서술형 2","unit_weights":[{"unit":"일차함수","weight":50,"note":"2문항"},{"unit":"연립방정식","weight":25,"note":"1문항"}],' +
+  '"form_dist":[{"form":"객관식","count":2,"ratio":50},{"form":"서술형","count":2,"ratio":50}],"difficulty_dist":[{"level":"최상","count":1,"ratio":25},{"level":"상","count":1,"ratio":25},{"level":"중","count":1,"ratio":25}]},"idempotency_key":"whub:analysis:ws_a:songdo:41:v3:33baba9c1296f84f"}';
+Deno.test("문항별 표 · 유형 분포: 꺼짐이 기본이고 그때 보내는 글자는 그대로 · 켜면 두 칸만 더해짐", async () => {
+  const cfg = (v?: string) => loadHomepageConfig((k) => ({ WHUB_HOMEPAGE_INGEST_URL: "https://example.test/in", WHUB_HOMEPAGE_INGEST_SECRET: SECRET, WHUB_HOMEPAGE_CENTER_MAP: "{}", WHUB_HOMEPAGE_QUESTION_DETAIL: v } as Record<string, string | undefined>)[k]);
+  for (const v of [undefined, "", "off", "true", "1", "ON"]) assert(!("detail" in cfg(v)), `켜는 글자가 아님: ${v}`);
+  assertEquals(cfg("on").detail, true);
+  const off = await buildAnalysisPayload(analysisIn());
+  assertEquals(JSON.stringify(off), OFF);
+  const on = await buildAnalysisPayload({ ...analysisIn(), questions: [q({ ...QS[0], qtype: "일반/교과", content: "가상 세부 내용\n내부 비고 A" }), q({ ...QS[1], qtype: "융합", content: "내부 비고 B" }), q({ ...QS[2], qtype: "일반/교과" }), QS[3]], detail: { names: [] } });
+  const { type_dist, questions, ...rest } = on.analysis;
+  assertEquals(rest, off.analysis, "다른 칸은 그대로");
+  assertEquals(type_dist, [{ label: "일반/교과", count: 2, ratio: 50 }, { label: "융합", count: 1, ratio: 25 }]);
+  assertEquals(questions, [
+    { no: "1", difficulty: "상", form: "객관식", type: "일반/교과", unit: "일차함수", note: "가상 세부 내용" }, { no: "2", difficulty: "중", form: "객관식", type: "융합", unit: "일차함수" },
+    { no: "3", difficulty: "최상", form: "서술형", type: "일반/교과", unit: "연립방정식" }, { no: "4", difficulty: "", form: "서술형", type: "", unit: "" }]);
+  assert(!JSON.stringify(on).includes("내부 비고"), "비고는 나가지 않음");
+});
+Deno.test("문항별 표: 비고를 뗀 세부 내용 · 학생 이름이 있으면 보내지 않음(이름은 안내에 적지 않음)", async () => {
+  for (const [c, n, w] of [["가상 글", "", "가상 글"], ["가상 글\n메모", "메모", "가상 글"], ["메모", "메모", ""], ["가상 글", "메모", "가상 글"], ["가상 글 메모", "메모", "가상 글 메모"]]) assertEquals(publicNote({ content: c, note: n }), w);
+  const send = (content: string, names: string[]) => buildAnalysisPayload({ ...analysisIn(), questions: [q({ no: "7", content })], detail: { names } });
+  for (const [t, name] of [["가람솔 학생이 틀린 문항", "가람솔"], ["가람 솔 이 틀림", "가람솔"], ["(가온)이 물어봄", "가온"]]) {
+    const e = await failOfAsync(send(t, [name]));
+    assertEquals([e.status, e.code, e.message.includes("문항 7"), e.message.includes(name)], [400, "student_name", true, false]);
+  }
+  for (const [t, name] of [["평가온도 계산", "가온"], ["가상 글", "가람솔"], ["가 나", "가"]]) assertEquals((await send(t, [name])).analysis.questions!.length, 1);
+  assertEquals((await failOfAsync(send("문의 010-1111-2222", []))).code, "pii_detected");
 });
 
 Deno.test("② 센터 코드: 번호 · 이름 · 옛 이름 · 괄호 꼴 · 못 찾으면 400", () => {

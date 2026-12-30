@@ -62,7 +62,7 @@ export function diagCard(it: MItem, o: CardOpt): TemplateResult {
         <tbody>
           <tr><th scope="row">이름</th><td class="mq-me">${it.name}</td>${cs.map((c) => html`<td>${nm(c.name, c.name_no)}</td>`)}</tr>
           <tr><th scope="row">학년(지금)</th><td class="mq-me">${it.entries?.length ? it.entries.map(grade).reverse().join(" 또는 ") : "모름"}</td>${cs.map((c) => html`<td class=${fit(c.entry)}>${grade(c.entry)}${mk(fit(c.entry))}</td>`)}</tr>
-          <tr><th scope="row">학교</th><td class="mq-me">—</td>${cs.map((c) => html`<td>${c.school || "—"}</td>`)}</tr>
+          <tr><th scope="row">학교</th><td class="mq-me">-</td>${cs.map((c) => html`<td>${c.school || "-"}</td>`)}</tr>
           <tr><th scope="row">응시한 것</th><td class="mq-me mq-tests" colspan=${cs.length + 1}>${tests.map((t) => html`<div>${testLine(t)}</div>`)}</td></tr>
         </tbody></table></div>` : html`<p class="mq-none"><span class="chip">명부에 같은 이름 후보 없음</span></p>`}
       <div class="mq-acts">

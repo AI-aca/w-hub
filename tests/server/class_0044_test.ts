@@ -267,6 +267,7 @@ Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11�
   // 11월 진단 시험 둘(학기에 잇지 않음). 1차에만 커트라인 줄(서울 · 경기 · KSA = 수학 80 + 과학 50 = 130)
   const n1 = await mockA("가상 11월 1차", "2026-11-07", [[I.가, 80, 90], [I.다, 50, 45], [I.라, 70, 120]], ["서울, 경기, KSA", 80, 50]);
   const n2 = await mockA("가상 11월 2차", "2026-11-21", [[I.가, 90, 120], [I.라, 60, 90]]);
+  await sql`insert into class.course_mocks (course_id, assessment_id, included) values (${I.c}, ${n1}, false), (${I.c}, ${n2}, false)`;
   const comp = (m: number, s: number) => m * 1.2 + s * 2 / 3;
 
   let v = ok200(await W("nv", "reportPeriods", { term_id: I.t }));
@@ -633,8 +634,11 @@ Deno.test({ name: "한 주 두 회차(총괄 결정 12-22): 이번 주는 고른
 }});
 
 Deno.test({ name: "모의고사 날짜(termMockDays, 항목 175): 수업 열람 계정도 읽음 · 시행일 → 없으면 회차에 적은 날 · 둘 다 없으면 뺌 · 점수 없음", ...opts, fn: async () => {
-  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.c, name: "가상 모의날학기", starts_on: "2027-05-01", ends_on: "2027-06-30" }));
-  const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.c && x.name === "가상 모의날학기").id;
+  // 과정을 따로 둔다: 같은 과정이면 앞 학기에 본 시험도 이 학기에 들어감(0052 — 1회부터 누적)
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 모의날과정" }));
+  I.mc = ok200(await W("owner", "classMeta")).courses.find((x: J) => x.name === "가상 모의날과정").id;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.mc, name: "가상 모의날학기", starts_on: "2027-05-01", ends_on: "2027-06-30" }));
+  const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.mc && x.name === "가상 모의날학기").id;
   const mk = async (title: string, date: string | null) => (await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
     values ('weiz', 'mock', 2096, ${(await sql`select count(*)::int + 1 as n from assess.assessments where school_year = 2096`)[0].n}, ${title}, ${date}, ${sql.json({})}) returning id::int as id`)[0].id as number;
   const a1 = await mk("가상 모의날 1", "2027-05-08"), a2 = await mk("가상 모의날 2", null), a3 = await mk("가상 모의날 3", null);
@@ -647,9 +651,11 @@ Deno.test({ name: "모의고사 날짜(termMockDays, 항목 175): 수업 열람 
   eq(Object.keys(d).sort(), ["days", "ok"], "점수 칸 없음");
 }});
 
-Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면 그대로 · 비우면 지움 · 모의고사 날보다 앞이면 거절 · 다른 모의고사로 바꾸면 지움 · 관리 권한만", ...opts, fn: async () => {
-  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.c, name: "가상 해설날학기", starts_on: "2027-07-01", ends_on: "2027-08-31" }));
-  const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.c && x.name === "가상 해설날학기").id;
+Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면 그대로 · 비우면 지움 · 모의고사 날보다 앞이면 거절 · 다른 모의고사로 바꾸기는 거절 · 관리 권한만", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 해설날과정" }));
+  I.hc = ok200(await W("owner", "classMeta")).courses.find((x: J) => x.name === "가상 해설날과정").id;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.hc, name: "가상 해설날학기", starts_on: "2027-07-01", ends_on: "2027-08-31" }));
+  const t = ok200(await W("owner", "classMeta")).terms.find((x: J) => x.course_id === I.hc && x.name === "가상 해설날학기").id;
   const mk = async (round: number, date: string) => (await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
     values ('weiz', 'mock', 2089, ${round}, ${`가상 해설날 ${round}`}, ${date}, ${sql.json({})}) returning id::int as id`)[0].id as number;
   const a1 = await mk(1, "2027-07-10"), a2 = await mk(2, "2027-07-24");
@@ -668,8 +674,8 @@ Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면
   ok200(await save({ review_on: "" }));
   eq(await days(), [{ no: 1, date: "2027-07-10" }], "비우면 지움");
   ok200(await save({ review_on: "2027-07-31" }));
-  ok200(await save({ assessment_id: a2 }));
-  eq(await days(), [{ no: 1, date: "2027-07-24" }], "다른 모의고사로 바꾸면 앞 시험의 해설 날은 지움");
+  eq((await save({ assessment_id: a2 })).status, 400, "다른 모의고사로 바꾸기는 없음 — 빼고 넣는다");
+  eq((await days())[0].review_on, "2027-07-31", "거절하면 그대로");
 }});
 
 Deno.test({ name: "학생 넣기: 250명도 모두 들어감 · 한 번에 넣는 수를 넘은 학생은 rest 로 알림(말없이 빠지지 않음) · 넣은 수 added(틀107)", ...opts, fn: async () => {

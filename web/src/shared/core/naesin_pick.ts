@@ -14,7 +14,11 @@ export interface NaesinPickRes {
   marks: NaesinMarks | null;
   /** 홈페이지 보내기 설정이 서버에 있는지(옛 서버는 없음 = 잠그지 않음) */
   push_ready?: boolean;
+  /** 점수 빈 줄(blank_year 를 보냈을 때만 — 서버 lib/naesin_blank.ts) */
+  blank?: BlankCount;
 }
+/** 한 학년도의 응시 줄(n) · 점수 넣은 줄(scored) · 점수를 넣어야 하는 줄(need — 미응시 · 휴회 뺌) · 그 가운데 빈 줄(blank) · 빈 줄이 있는 학생 수(kids) · 빈 줄이 있는 시험(많은 것부터) */
+export interface BlankCount { year: number; n: number; scored: number; need: number; blank: number; kids: number; exams: { center_id: number; center: string; subject: string; semester: number; period: string; n: number }[] }
 
 /** 성적 기록 점(학교·학년·학교급에 맞는 줄 합계). null = 성적 권한/영역 없음 */
 export function scoreMark(marks: NaesinMarks | null, f: { sem: number; period: string; school?: number; grade?: number; level?: string }): number | null {

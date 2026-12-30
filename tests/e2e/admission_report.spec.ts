@@ -1,7 +1,7 @@
-// 6-4 화면 시험: 입시 › 생기부 진단 › 진단 결과표 3종(학부모용·선생님용·관리자용).
+// 6-4 화면 시험: 입시 › 생기부 진단 › 진단 결과표 2종(학부모용·선생님용 — 관리자용은 없앰, 점수 근거는 관리 권한만).
 //   ① 원본 글자 대조: 같은 가상 진단을 원본 화면 함수(tests/server/wadmission/report_original.js — 7f88baf viewResult 를 그대로 떼어 옴)로 그린 HTML 과
 //      W-HUB 화면을 쪽(section)마다 글자 조각 목록으로 잘라 비교한다(인쇄되지 않는 단추 줄·noprint 는 뺌). 새 형식 실행 계획 한 건 + 옛 형식·관문 없음 한 건.
-//   ② 보기 규칙: 선생님용 응답에 30항목 점수·배점 숫자가 없음(서버가 안 보냄), 열람은 관리자용 못 엶, 인쇄·PDF 단추는 학부모용만, 선생님용 인쇄는 안내 한 줄만.
+//   ② 보기 규칙: 선생님용 응답에 30항목 점수·배점 숫자가 없음(서버가 안 보냄), 없앤 관리자용 주소는 선생님용으로, 인쇄·PDF 단추는 학부모용만, 선생님용 인쇄는 안내 한 줄만.
 //   ③ PDF(외부 도구 없이) 내려받기 · 인쇄(문서 제목 = 파일 이름) · 합격자 근거 창(사례 있음/빈 상태) · 조언 다시 만들기(가짜 작업 응답) · 학생 화면의 진단 결과표 단추 · 목록의 '진단 대기'.
 //   ④ 화면 기준 자동 검사(uiux_audit) 위반 0, 사진: SHOTS_DIR(없으면 test-results/shots) 아래 admission_report/.
 // 자료는 모두 지어낸 가상 자료. 실제 AI·저장소는 부르지 않는다. 입시 영역은 이 시험 DB 에서만 켠다.
@@ -129,7 +129,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리)·가�
   sql(`insert into admission.exemplars (workspace_id, category, kind, content) select 'weiz', 'clubs', 'name', '가상 동아리 ' || g from generate_series(1, 9) g`);
 });
 
-for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teacher"], ["rp-ad@test.kr", "admin"]] as const) {
+for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teacher"]] as const) {
   test(`원본 글자 대조: ${mode} (진단 2건: 새 형식 실행 계획 / 옛 형식·관문 없음)`, async ({ page }) => {
     const res = page.waitForResponse((r) => r.url().includes("/api") && (r.request().postData() ?? "").includes('"admReport"'));
     await open(page, who, rep(S.id1, mode));
@@ -140,7 +140,7 @@ for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teach
     const c = await compare(page, S.d1, mode);
     expect(c.w.length, "쪽 수").toBe(c.o.length);
     for (let i = 0; i < c.o.length; i++) expect(c.w[i], `${mode} ${i + 1}쪽 글자`).toEqual(newNames(c.o)[i]);
-    expect(c.wBan, "위 띠·인쇄 안내(원본의 '교사용'은 원장님 결정으로 '선생님용' — 일부러 다름)").toEqual((c.oBan as string[]).map((t) => t.replaceAll("교사용", "선생님용")));
+    expect(c.wBan, "위 띠·인쇄 안내(원본의 '교사용'은 원장님 결정으로 '선생님용', 관리자용은 없앰 — 일부러 다름)").toEqual((c.oBan as string[]).map((t) => t.replaceAll("교사용·관리자용", "선생님용").replaceAll("교사용", "선생님용")));
     // 글자만 같고 자리가 틀린 것(예: 공용 class 와 겹쳐 제목이 화면 위에 붙음)을 잡는다: 제목·상자가 모두 자기 쪽 안에 보임
     const out = await page.evaluate(() => [...document.querySelectorAll(".dg .dg-page :is(.dg-sec,.dg-gate,.dg-hero,.dg-sub,.dg-adv,.dg-ac)")].filter((e) => {
       const r = e.getBoundingClientRect(), p = e.closest(".dg-page")!.getBoundingClientRect(), st = getComputedStyle(e);
@@ -148,7 +148,7 @@ for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teach
     }).map((e) => (e.textContent ?? "").slice(0, 30)));
     expect(out, "쪽 밖에 있거나 안 보이는 제목·상자").toEqual([]);
     await clean(page, `진단 결과표 ${mode}`);
-    await shot(page, `0${["parent", "teacher", "admin"].indexOf(mode) + 1}_진단 결과표_${mode === "parent" ? "학부모용" : mode === "teacher" ? "선생님용" : "관리자용"}`);
+    await shot(page, `0${["parent", "teacher"].indexOf(mode) + 1}_진단 결과표_${mode === "parent" ? "학부모용" : "선생님용"}`);
     // 옛 형식·관문 없음
     await page.goto(rep(S.id2, mode));
     await expect(page.locator(".dg-rth").first()).toBeVisible();
@@ -159,16 +159,16 @@ for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teach
   });
 }
 
-test("교사(열람): 관리자용 못 엶(서버가 막음)·인쇄/PDF 단추 없음·인쇄하면 안내 한 줄·합격자 근거 창", async ({ page }) => {
+test("교사(열람): 관리자용 탭 없음·옛 주소는 선생님용으로·인쇄/PDF 단추 없음·인쇄하면 안내 한 줄·합격자 근거 창", async ({ page }) => {
   await open(page, "rp-vw@test.kr", rep(S.id1, "teacher"));
   await expect(page.getByRole("button", { name: "PDF로 저장" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "인쇄" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "조언 다시 만들기" }), "조언 다시 만들기는 관리만").toHaveCount(0);
-  await page.getByRole("tab", { name: "관리자용" }).click();
-  await expect(page.locator("#toasts")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 관리자에게 권한을 요청하세요.");
+  await expect(page.getByRole("tab", { name: "학부모용" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "관리자용" })).toHaveCount(0);
   await page.goto(rep(S.id1, "admin"));
-  await expect(page.getByRole("heading", { name: "진단 결과표를 열 수 없습니다" })).toBeVisible();
-  await expect(page.locator(".content")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");
+  await expect(page).toHaveURL(new RegExp(`/report/${S.id1}/teacher(\\?|$)`));
+  await expect(page.locator(".dg-warn")).toContainText("선생님용 보기");
   // 인쇄 모양: 선생님용은 진단 결과표 대신 안내 한 줄
   await page.goto(rep(S.id1, "teacher"));
   await expect(page.locator(".dg .dg-page").first()).toBeVisible();
@@ -272,7 +272,7 @@ test("쪽 여백 칸을 못 그리는 브라우저(Firefox·Safari 흉내): [인
 });
 
 test("관리: 조언 다시 만들기(확인 → 만드는 중 → 끝나면 새로 읽음, 가짜 작업 응답) · 좁은 화면", async ({ page }) => {
-  await open(page, "rp-ad@test.kr", rep(S.id1, "admin"));
+  await open(page, "rp-ad@test.kr", rep(S.id1, "teacher"));
   let n = 0;
   await page.route(API, async (route) => {
     const b = route.request().postDataJSON();
@@ -314,7 +314,7 @@ test("중간 폭(768·900·1000·1280px): 진단 결과표 칸 수 · 옆으로 
   }
 });
 
-test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목록의 '진단 대기'", async ({ page }) => {
+test("학생 화면의 진단 결과표 단추(점수 근거는 관리만) · 목록의 '진단 대기'", async ({ page }) => {
   sql(`insert into core.jobs (workspace_id, area, kind, target, status, step, steps, message, result) values ('weiz', 'admission', 'record_diag',
        ${q({ student_id: S.B, record_file_id: 0, stage: "B", diagnose: true })}, 'queued', 1, 2, '③ 조언 단계 대기', ${q({ plan: ["extract", "advice"] })})`);
   await open(page, "rp-vw@test.kr", "/#/weiz/record");
@@ -326,17 +326,18 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   sql(`update core.jobs set status = 'stopped' where target->>'student_id' = '${S.B}'`);
   await page.goto(`/#/weiz/record/${S.A}`);
   const hist = page.getByLabel("진단 기록");
-  // 진단 이력의 결과표 칸 = 글 링크 하나(항목 170 — 목록과 같음). 종류(학부모용·선생님용·관리자용·점수 근거)는 창 맨 위 탭
-  await expect(hist.getByRole("link", { name: "결과표 · 점수 근거" }).first()).toBeVisible();
+  // 진단 이력의 결과표 칸 = 글 링크 하나(항목 170 — 목록과 같음). 종류(학부모용·선생님용·점수 근거)는 창 맨 위 탭. 열람은 점수 근거가 없어 이름도 '결과표 보기'
+  await expect(hist.getByRole("link", { name: "결과표 보기" }).first()).toBeVisible();
+  await expect(page.locator(".content"), "열람 화면에 점수 근거로 가는 자리 없음").not.toContainText("점수 근거");
   await expect(hist.getByRole("link", { name: /^(학부모용|선생님용|관리자용)$/ }), "표 칸에는 링크 하나").toHaveCount(0);
   // 학생 화면 쪽 진단 결과표 = 화면을 옮기지 않고 입시 목록과 같은 큰 겹침(bigView, 항목 117 뼈대 9절 6번) — 주소에 ?v= 만 붙음
-  const pv = hist.getByRole("link", { name: "결과표 · 점수 근거" }).first();
+  const pv = hist.getByRole("link", { name: "결과표 보기" }).first();
   await pv.click();
   const bv = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(bv.locator(".dg .dg-page").first()).toBeVisible();
-  // 종류 고르기는 굴리지 않아도 창 맨 위에 보임(총괄 조건) · 열람은 관리자용 탭 없음
-  for (const t of ["학부모용", "선생님용", "점수 근거"]) await expect(bv.getByRole("tab", { name: t }), `${t} 탭이 처음 화면에`).toBeInViewport();
-  await expect(bv.getByRole("tab", { name: "관리자용" }), "열람은 관리자용 탭 없음").toHaveCount(0);
+  // 종류 고르기는 굴리지 않아도 창 맨 위에 보임(총괄 조건) · 열람은 점수 근거 탭 없음
+  for (const t of ["학부모용", "선생님용"]) await expect(bv.getByRole("tab", { name: t }), `${t} 탭이 처음 화면에`).toBeInViewport();
+  await expect(bv.getByRole("tab"), "열람은 학부모용 · 선생님용 둘뿐").toHaveText(["학부모용", "선생님용"]);
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}\\?(.*&)?v=r\\.${S.A}\\.${S.id2}\\.parent(&|$)`));
   await expect(hist).toBeVisible(); // 뒤 학생 화면 그대로
   await expect(bv.getByRole("button", { name: "인쇄" })).toBeVisible();
@@ -347,6 +348,25 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   // 새로 고쳐도 같은 겹침
   await page.reload();
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg .dg-page").first()).toBeVisible();
+  // 볼 권한이 없으면 주소로 와도 안내만 · 서버에 묻지 않음
+  let asked = 0;
+  page.on("request", (rq) => { try { if (rq.url() === API && rq.postDataJSON()?.action === "admSciBasis") asked++; } catch { /* JSON 아닌 요청 */ } });
+  for (const to of [`/#/weiz/record/${S.A}?v=b.${S.A}.${S.id2}`, `/#/weiz/record/${S.A}/basis`]) {
+    await page.goto(to);
+    await expect(page.getByText("점수 근거는 입시 관리 권한이 있어야 볼 수 있습니다", { exact: false }).last()).toBeVisible();
+    await expect(page.locator(".bs-card")).toHaveCount(0);
+  }
+  expect(asked, "권한이 없으면 점수 근거를 청하지도 않음").toBe(0);
+  // 없앤 관리자용의 옛 큰 창 주소는 선생님용으로
+  await page.goto(`/#/weiz/record/${S.A}?v=r.${S.A}.${S.id2}.admin`);
+  await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn")).toContainText("선생님용 보기");
+  await page.keyboard.press("Escape");
+});
+
+test("관리: 결과표 창의 점수 근거 탭 · Esc 로 닫으면 연 링크로 · 받기가 멈춤", async ({ page }) => {
+  await open(page, "rp-ad@test.kr", `/#/weiz/record/${S.A}`);
+  await page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
+  await expect(page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab")).toHaveText(["학부모용", "선생님용", "점수 근거"]);
   // 점수 근거 탭 → 같은 겹침 안 점수 근거, 뒤로 가기 = 닫기
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("진단 요약")).toBeVisible();
@@ -366,9 +386,6 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.bv")).toHaveCount(0);
   await expect(page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" }).first()).toBeFocused();
-  // 볼 권한이 없는 종류(열람의 관리자용)는 주소로 와도 예전 화면과 같은 말로 막힘
-  await page.goto(`/#/weiz/record/${S.A}?v=r.${S.A}.${S.id2}.admin`);
-  await expect(page.getByRole("dialog", { name: "진단 결과표" })).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");
   // 점수 근거 화면 주소에 점수 근거 겹침(?v=b.…)을 붙여 바로 들어와도 받기가 멈춤 — 본문과 겹침이 상태를 따로 둠(#204 검수 3: 예전엔 admSciBasis 를 끝없이 부름)
   let n = 0;
   page.on("request", (rq) => { try { if (rq.url() === API && rq.postDataJSON()?.action === "admSciBasis") n++; } catch { /* JSON 아닌 요청 */ } });

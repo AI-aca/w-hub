@@ -41,6 +41,8 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
   const byCls = !!M.cls && classReady(), ak = byCls ? calc({ ...toCalc(s), students: toCalc(s).students.filter((_, i) => inClass(s.takers[i])) }) : k;
   const avgOf = (key: string) => (key === "mt" ? ak.A.mt : key === "st" ? ak.A.st : key === "tot" ? ak.A.tot : key === "conv" ? ak.A.ct : ak.cols[key].avg);
   const vis = keys.filter(([key]) => (key[0] === "m" && key !== "mt" ? !R.foldM : key[0] === "s" && key !== "st" ? !R.foldS : true));
+  /** 머리 아래 만점 · 평균 줄(성적 입력 표와 같은 이름 · 색 · 자리). 숫자는 점수 칸 아래에만 */
+  const sumRow = (cls: string, name: string, of: string, v: (x: (typeof vis)[number]) => string) => html`<tr class=${cls}><th class="mk-rl">${name}</th><th class="stk"></th><th></th><th></th><th>${of}</th>${vis.map((x) => html`<th class="num">${v(x)}</th><th></th><th></th>`)}</tr>`;
   const sumCls = (key: string) => (["mt", "st", "tot", "conv"].includes(key) ? "sum" : "");
   const xls = () => {
     const rows: Cell[][] = [["번호", "이름", "센터", "학년", "반(지금)", ...keys.flatMap(([, l]) => [l, l + " 석차", l + " 백분위"])]];
@@ -58,8 +60,9 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
           <th class="grp click" colspan=${(R.foldM ? 1 : k.mA.length + 1) * 3} @click=${() => { R.foldM = !R.foldM; app.redraw(); }}>수학 ${R.foldM ? "▸" : "▾"}</th>
           <th class="grp click" colspan=${(R.foldS ? 1 : k.sA.length + 1) * 3} @click=${() => { R.foldS = !R.foldS; app.redraw(); }}>과학 ${R.foldS ? "▸" : "▾"}</th>
           <th class="grp" colspan="6">합계</th></tr>
-        <tr class="r2">${vis.map(([key, l, mx]) => html`<th colspan="3" class="grp ${sumCls(key)}">${l} <span class="note">(만점 ${fmax(mx)} · ${byCls ? "반 " : ""}평균 ${f1(avgOf(key))})</span></th>`)}</tr>
+        <tr class="r2">${vis.map(([key, l]) => html`<th colspan="3" class="grp ${sumCls(key)}">${l}</th>`)}</tr>
         <tr class="r3">${vis.map(() => html`<th class="num">점수</th><th class="num">석차</th><th class="num">백분위</th>`)}</tr>
+        ${sumRow("mx", "만점", "", ([, , mx]) => fmax(mx))}${sumRow("av", "평균", byCls ? M.cls : "", ([key]) => f1(avgOf(key)))}
       </thead>
       <tbody>${shownIdx.length ? shownIdx.map((i, n) => { const t = s.takers[i]; return html`<tr class=${isPast(t) ? "past" : ""}>
         <td class="num">${n + 1}</td><td class="nw stk">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.grade || "-"}</td><td class="nw">${classText(t)}</td>
