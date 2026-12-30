@@ -231,7 +231,8 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await expect(page).toHaveURL(new RegExp(`/week/now/${pClass}/\\d+/\\d+$`));
   await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
   const att = page.getByLabel("김하나 출결", { exact: true });
-  await expect(att.locator("option:checked")).toHaveText("-"); // 빈 칸 = "-"(빈 표시는 하나 — 12-20)
+  await expect(att).toHaveAttribute("data-def", "def"); // 넣지 않은 칸은 기본값(출석)을 흐리게(원장님 12-31)
+  await expect(att.locator("option:checked")).toHaveText("출석");
   // 칸마다 저장 응답을 기다린다(안 기다리면 느린 서버에서 아래 새로 고침이 저장 요청을 끊는다)
   const savedField = (f: string) => page.waitForResponse((r) => isAction(r.request(), "recordSave") && (r.request().postDataJSON() as { field?: string }).field === f);
   let saving = savedField("att");
@@ -391,10 +392,10 @@ test("평가 › 반 명단: 석차·학생 상세·그래프", async ({ page })
   //   → 출결 5 · 교재 5 · 태도 10 · 과제 15 · 적극성 5 · 복습 30 · 모의 30. 빈 항목은 0점(D6). 대수 한 과목뿐이라 최종 = 대수 종합
   // 김하나: 지각(98)·교재 미지참(95)·태도 100·과제 A(100)·적극성 빈칸(0)·복습 (88+81)/2·모의 (90/100×120 + 96/120×80)/2 = 86
   const kim = (98 * 5 + 95 * 5 + 100 * 10 + 100 * 15 + 0 * 5 + ((88 + 81) / 2) * 30 + ((90 / 100) * 120 + (96 / 120) * 80) / 2 * 30) / 100;
-  // 이두리: 출결·교재·태도 100 · 과제 빈칸(0) · 적극성 0 · 복습 92(1차만) · 모의 (86/100×120 + 90/120×80)/2 = 81.6
+  // 이두리: 출결·교재·태도 100 · 과제 빈칸(B 60 — 이 수업에 다른 기록이 있음) · 적극성 0 · 복습 92(1회만) · 모의 (86/100×120 + 90/120×80)/2 = 81.6
   //   (테스트 = 복습 테스트와 주간 테스트의 평균 — 이 학생들은 주간 테스트를 넣지 않았다. 원점수 45 는 들지 않음: 모의는 시험 회차)
-  const lee = (100 * 5 + 100 * 5 + 100 * 10 + 0 * 15 + 0 * 5 + 92 * 30 + ((86 / 100) * 120 + (90 / 120) * 80) / 2 * 30) / 100;
-  expect([kim.toFixed(1), lee.toFixed(1)], "손으로 셈: 8580/100 · 7208/100").toEqual(["85.8", "72.1"]);
+  const lee = (100 * 5 + 100 * 5 + 100 * 10 + 60 * 15 + 0 * 5 + 92 * 30 + ((86 / 100) * 120 + (90 / 120) * 80) / 2 * 30) / 100;
+  expect([kim.toFixed(1), lee.toFixed(1)], "손으로 셈: 8580/100 · 8108/100").toEqual(["85.8", "81.1"]);
   await expect(rows.first()).toContainText("김하나");
   // 칸 차례: 석차 · 이름 · 학교 · 평가 상세 · 관리 대상 · 대수
   await expect(rows.first().locator("td").nth(5)).toHaveText(kim.toFixed(1));
@@ -621,9 +622,12 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await page.goto(`/#/weiz/class/${term}/care/class/${pClass}?f=open`);
   const row = page.locator('table.fu tbody tr[data-kind="alert"]', { hasText: "김하나" });
   await expect(row).toBeVisible();
-  // 왼쪽 [평가] 숫자 = 관리 대상 처리할 것(처음 보기 = 반별 전체 — 학생은 P반뿐이라 이 반의 수와 같음, 총괄 결정 12-20): 경보 하나(3명 반이라 반 하위 5 는 반 평균 아래 이두리뿐이고 이미 조치함, 원장님 12-22 18번)
-  await expect(page.locator(".kpi", { hasText: "처리할 것" }).locator(".v")).toHaveText("1건");
-  await expect(side(page).getByRole("link", { name: "평가", exact: true }).locator("small")).toHaveText("1");
+  // 왼쪽 [평가] 숫자 = 관리 대상 처리할 것(처음 보기 = 반별 전체 — 학생은 P반뿐이라 이 반의 수와 같음, 총괄 결정 12-20): 둘 다 김하나 — 경보 하나 + 반 하위 하나.
+  //   과제가 C · D 라 김하나 85.8 → 72.3, 이두리는 빈 과제가 B 라 81.1 → 반 평균보다 낮은 학생이 김하나로 바뀐다(반 하위는 반 평균 아래만, 원장님 12-22 18번)
+  await expect(page.locator(".kpi", { hasText: "처리할 것" }).locator(".v")).toHaveText("2건");
+  await expect(side(page).getByRole("link", { name: "평가", exact: true }).locator("small")).toHaveText("2");
+  await expect(page.locator('table.fu tbody tr[data-kind="low5"]')).toHaveCount(1);
+  await expect(page.locator('table.fu tbody tr[data-kind="low5"]')).toContainText("김하나");
   await expect(row).toContainText("과제 C·D 2회 연속");
   await expect(row).toContainText("기한 경과");
   await expect(page.locator(".head").getByRole("button", { name: "요약 복사" })).toBeEnabled();
@@ -643,8 +647,8 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await cond.getByLabel("묶음", { exact: true }).selectOption("teacher");
   await expect(page.locator("details", { hasText: "선생님별 대응 현황" })).toContainText("소속선생");
   await cond.getByLabel("선생님", { exact: true }).selectOption({ label: "소속선생" });
-  // 과목 하위 3 도 과목 반 평균보다 낮은 학생만(총괄 결정 12-25): 두 명 가운데 평균 위인 김하나는 안 잡힘
-  await expect(page.locator('table.fu tbody tr[data-kind="low3"]', { hasText: "이두리" })).toContainText("P반(Photon)");
+  // 과목 하위 3 도 과목 반 평균보다 낮은 학생만(총괄 결정 12-25): 두 명 가운데 평균 위인 이두리는 안 잡힘
+  await expect(page.locator('table.fu tbody tr[data-kind="low3"]', { hasText: "김하나" })).toContainText("P반(Photon)");
   await expect(page.locator('table.fu tbody tr[data-kind="low3"]')).toHaveCount(1);
   await shot(page, "26_관리대상_선생님별");
   // 옛 주간 입력의 '이번 회 경보' 알림 칸은 주간 기록에 없다(경보는 관리 대상 한 곳 — 짜임 승인 12-20). 그 회차·반 칸은 그대로 열림

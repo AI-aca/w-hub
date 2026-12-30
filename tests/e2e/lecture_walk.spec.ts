@@ -386,7 +386,7 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
 
 // ③ 기록 ~ 리포트: A반 대수 주간 기록(한 주 두 회차 · 엑셀 붙여넣기) → 평가 반 명단 · 관리 대상 · 엑셀 → 학생 리포트 → 보고 · 요청.
 // 손 계산(아래 hand): 항목 점수 = 새 과정 기본 방식(구성 정리 문서, 항목 186: 출결 100−5×결석 수업−2×지각 수업 · 교재 100−5×미지참 수업 · 태도 100−3×지적 횟수 · 과제 A100 B60 C20 D0 평균
-//   · 적극성 발표 1회 5점, 최대 100 · 테스트 = 넣은 위클리테스트 평균) · 모의 몫 = 그 과목 원점수 ÷ 만점 × 100 · 과목 종합 = 비율 합 − 노트 미흡 1회 2점(빈 과제 · 테스트 · 모의는 빼고 남은 비율로) · 최종 = 수학 60 : 과학 40.
+//   · 적극성 발표 1회 5점, 최대 100 · 테스트 = 넣은 위클리테스트 평균) · 모의 몫 = 그 과목 원점수 ÷ 만점 × 100 · 과목 종합 = 비율 합 − 노트 미흡 1회 2점(빈 테스트 · 모의는 빼고 남은 비율로. 기록이 있는 수업의 빈 과제는 B, 결석이면 D) · 최종 = 수학 60 : 과학 40.
 type Rec = { att?: string; book?: boolean; beh?: number; hw?: string; act?: number; test?: number; nt?: number };
 // A반 학생 셋의 대수 기록: w1 · w2a(11-14 토) · w2b(11-18 수 — 같은 2주차 두 번째 회차) · w3(엑셀 붙여넣기 과제만)
 const REC: Record<string, { w1: Rec; w2a: Rec; w2b: Rec; w3: Rec }> = {
@@ -416,7 +416,7 @@ function hand(name: string, W: Record<string, number>, CW: Record<string, number
       att: 100 - 5 * all.filter((x) => x.att === "결석").length - 2 * all.filter((x) => x.att === "지각").length,
       book: 100 - 5 * all.filter((x) => x.book).length,
       beh: Math.max(0, 100 - 3 * all.reduce((a, x) => a + (x.beh ?? 0), 0)),
-      hw: avg(all.filter((x) => x.hw).map((x) => PT[x.hw!])), act: Math.min(100, 5 * all.reduce((a, x) => a + (x.act ?? 0), 0)),
+      hw: avg(all.map((x) => x.att === "결석" ? 0 : PT[x.hw ?? "B"])), act: Math.min(100, 5 * all.reduce((a, x) => a + (x.act ?? 0), 0)),
       test: avg(all.filter((x) => x.test != null).map((x) => x.test!)), mock: mAlg,
     };
   }
@@ -515,7 +515,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   for (const [n, r] of Object.entries(REC)) await fillRec(r.w2a, n);
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await pickStarts(ses, "11-18");
-  await expect(page.getByLabel("가상특강일 출결", { exact: true })).toHaveValue("", LOAD); // 두 번째 회차는 따로
+  await expect(page.getByLabel("가상특강일 출결", { exact: true })).toHaveAttribute("data-def", "def", LOAD); // 두 번째 회차는 따로
   for (const [n, r] of Object.entries(REC)) await fillRec(r.w2b, n);
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await page.reload();

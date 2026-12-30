@@ -112,6 +112,13 @@ test("주간 입력: 1차와 2차가 같은 칸 · 같은 차례 · A B C 는 5 
   for (const [i, v] of [[0, "5"], [1, "1"], [2, "3"], [3, ""]] as [number, string][]) await expect(cell(page, i, "발표")).toHaveValue(v);
   await expect(cell(page, 3, "태도 지적")).toHaveAttribute("placeholder", "0");
   await expect(cell(page, 3, "테스트")).toHaveAttribute("placeholder", "안 봄");
+  // 고르기 칸의 기본값(출석 · 과제 B)도 넣은 값보다 흐리게 — 보이는 색을 잰다(공용 틀의 고르기 색에 덮여 진하게 보이던 것)
+  const look = (i: number, name: string) => cell(page, i, name).evaluate((e) => { const c = getComputedStyle(e); return [c.color, c.fontWeight]; });
+  for (const name of ["출결", "과제"]) {
+    const put = await look(1, name), def = await look(3, name);
+    expect(put, `${name}: 넣은 값`).not.toEqual(def);
+    expect([put[1], def[1]], `${name}: 넣은 값 · 기본값 굵기`).toEqual(["600", "400"]);
+  }
   await shot(page, "1_주간입력_1차");
   await pair(page, "1", "주간입력");
   expect(await page.getByRole("table", { name: /주간 기록 표$/ }).evaluate((t) => { const b = t.parentElement!; return [b.scrollWidth - b.clientWidth, ...[...t.querySelectorAll("thead th")].map((h) => h.scrollWidth - h.clientWidth)].filter((n) => n > 1); }), "표가 옆으로 밀리지 않음").toEqual([]);
