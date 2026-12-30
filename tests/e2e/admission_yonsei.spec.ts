@@ -5,6 +5,7 @@
 // 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·하늘외고). 입시 영역은 이 시험 DB 에서만 켠다. AI 는 부르지 않는다(막힘만 확인).
 // 화면마다 1440·1280·390·360 너비에서 화면 기준 검사(가로 넘침·표 꺾임 포함) 0건. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_yonsei/.
 import { execFileSync } from "node:child_process";
+import { prPhoto } from "./pr_photo";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
@@ -329,6 +330,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 읽은 �
     await open(page, "ys-ed@test.kr", `/#/${WS}/record/${S.F3}`);
     const card = page.getByLabel("올린 생기부");
     await expect(card).toContainText("[생기부] 가상외다 가상중 전 학기.pdf");
+    await prPhoto(page, 898, "record-files-b");
     await expect(card.getByRole("button", { name: "진단", exact: true })).toHaveCount(0);
     await expect(card.getByRole("button", { name: "읽은 글 보기" })).toHaveCount(0);
     await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`${r.request().method()} ${r.request().headers()["content-type"] ?? ""}`.trim()); return r.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.4 가상" }); });

@@ -4,6 +4,7 @@
 // 실제 AI·저장소는 부르지 않는다: 올리기 주소·저장소 PUT·등록·작업 진행은 page.route 로 가짜 응답을 준다(서버 쪽 흐름은 tests/server/admission_api_test.ts).
 // 입시 영역은 운영에서 꺼져 있고(ready=false) 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission/.
 import { execFileSync } from "node:child_process";
+import { prPhoto } from "./pr_photo";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb, rosterOneLine } from "./fixtures";
@@ -221,6 +222,7 @@ test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 �
   // 표 칸 이름(항목 170): 칸마다 한 종류 · 이름 없는 칸 없음
   await expect(page.getByLabel("올린 생기부").locator("thead th")).toHaveText(["올린 날", "반영 학기", "파일", "올린 사람", "읽은 글", "진단", "파일 관리"]);
   await expect(page.getByLabel("진단 기록").locator("thead th")).toHaveText(["진단일", "반영 학기", "점수", "생기부 확인", "앞 진단과 점수 차", "내신으로 지원", "조언", "진단한 사람", "결과표", "숨기기"]);
+  await prPhoto(page, 898, "diag-history-a");
   await expect(page.getByLabel("진단 기록").getByRole("link", { name: "결과표 보기" })).toHaveCount(2);
   await expect(page.getByLabel("올린 생기부")).toContainText("입시관리");
   await expect(page.getByLabel("진단 기록")).toContainText("입시관리");

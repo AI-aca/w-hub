@@ -391,6 +391,7 @@ test("빠진 것 점검 결과(작업공간 A): 상태 글은 완료 · 보완 �
     await open(page, "es-ad@test.kr", edUrl());
     await page.getByRole("tab", { name: "빠진 것 점검" }).click();
     await expect(page.locator(".ps-side .ck-st")).toHaveText(["완료", "보완", "위기"]);
+    await prPhoto(page, 898, "checklist-a");
   } finally {
     await db`delete from admission.ai_results where track_id = ${S.tA} and kind = 'checklist' and model = 'test-model'`;
   }
