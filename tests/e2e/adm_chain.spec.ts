@@ -38,7 +38,7 @@ const row = (page: Page, name: string) => page.locator(".content table.t tbody t
 /** 생기부 목록 그 학생 줄의 점수 칸('생기부 점수 (400점 만점 · 목표 N)' 열) — 줄 전체의 부분 일치가 아니라 그 칸 글자만 본다(PR #195 검수 11) */
 const scoreCell = async (page: Page, name: string) => {
   const hs = await page.locator(".content table.t thead th").allTextContents();
-  const i = hs.findIndex((h) => h.trim().startsWith("점수"));
+  const i = hs.findIndex((h) => h.trim().startsWith("생기부 점수"));
   expect(i, "점수 열").toBeGreaterThanOrEqual(0);
   return page.locator(".content table.t tbody tr").filter({ hasText: name }).locator("td").nth(i);
 };
