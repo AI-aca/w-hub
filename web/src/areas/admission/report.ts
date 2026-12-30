@@ -17,7 +17,7 @@ import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
-import { canBasis, GATE_BLANK, GATE_HEAD, gateOf, type Job, label, noTermList, sch, type Stage, TERM_PAPER } from "./state";
+import { GATE_BLANK, GATE_HEAD, gateOf, type Job, label, noTermList, sch, type Stage, TERM_PAPER } from "./state";
 import { askNote } from "./owner"; import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
@@ -76,7 +76,7 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
   return {
     title: html`${name} 진단 결과표 <span class="chip">반영 학기 ${TERM_PAPER[a.stage]}</span>`,
     tabs: html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}
-      ${canBasis(app) ? html`<a role="tab" aria-selected="false" href=${o.basisHref} @click=${swapTo(o.basisHref)}>점수 근거</a>` : nothing}</div>`,
+      <a role="tab" aria-selected="false" href=${o.basisHref} @click=${swapTo(o.basisHref)}>점수 근거</a></div>`,
     actions: html`${par ? html`<button class="btn sm" @click=${() => printIt(fname)}>인쇄</button>
         <button class="btn sm" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>` : nothing}
       <a class="btn sm" href=${o.editHref}>고치러 가기</a>`,
