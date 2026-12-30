@@ -6,6 +6,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { logoutAsks } from "./leave_kit";
 import { lastToast, secondWindow } from "./save_walk_kit";
 import { seedTermMock } from "./term_mock_seed";
 import { seedReport } from "./report_seed";
@@ -60,6 +61,7 @@ test("(1) 안내 문구 틀: 없는 자리를 쓰면 보내지 않고 알림 · 
   await expect(savest(page)).toHaveText("저장 안 됨");
   expect(f.n, "보내지 않음").toBe(0);
   await shot(page, "1_없는_자리");
+  await logoutAsks(page, () => expect(box, "로그아웃을 멈추면 쓴 글 그대로").toHaveValue(bad), "stay");
   // 다른 화면에 다녀와도 남음
   await page.evaluate((h) => { location.hash = h; }, `/weiz/class/${S.term}/summary`);
   await expect(box).toHaveCount(0);
@@ -170,6 +172,7 @@ test("(5) 학생 리포트 총평 · 실행 계획: 거절돼도 쓴 글이 남�
   await expect(why).toHaveCount(1, long);
   await goal.fill("가상 목표 새 글"); await goal.press("Tab");
   await expect(why).toHaveText(["저장 안 됨 · 가상 거절 까닭", "저장 안 됨 · 가상 거절 까닭"], long);
+  await expect(page.locator("#net").getByText("가상 거절 까닭"), "까닭은 칸 아래에 한 번만(위 띠에 또 쓰지 않음)").toHaveCount(0);
   await expect(sum).toHaveValue("가상 총평 새 글");
   await expect(goal).toHaveValue("가상 목표 새 글");
   await d.getByRole("button", { name: "닫기" }).first().click();

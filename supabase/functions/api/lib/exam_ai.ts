@@ -37,6 +37,12 @@ export const EXAM_ADDON = {
     "누운 쪽도 바로 세워 읽고, 그 쪽 객체에 rotate_cw(그 쪽을 바로 세우려면 시계 방향으로 돌릴 각도 0·90·180·270)를 적는다.",
   // ④ 영어: 단원 칸이 없는 과목(지은 영어 시험지로 해 보니 '단원 구분이 특정되지 않은' 이 총평에 들어갔다)
   summary_english: "[앱 덧붙임] 영어는 단원을 적지 않는 과목이다. 단원 대신 유형(qtype)별 문항 수와 비중으로 어디에 출제가 집중됐는지 쓴다. 단원이 없다거나 구분되지 않았다는 말은 쓰지 않는다. 입력에 없는 통계는 언급하지 않는다.",
+  // ③④ 가 쓰는 글의 말투(원장님 12-29: 존칭 금지는 없애고 "~입니다 · ~합니다"로). 저장된 지시문에 다른 말투를 정한 줄이 남아 있어도 맨 뒤의 이 글을 따르게 적는다
+  tone_analyze: "[앱 덧붙임 · 말투] 문항마다 쓰는 content · difficulty_reason · note 는 모두 '~입니다' · '~합니다'로 끝나는 문장으로 쓴다(예: 일차함수의 그래프에서 기울기와 y절편을 구하는 문항입니다. / 두 조건을 함께 써야 하므로 계산이 깁니다.). " +
+    "'~다' · '~함' · '~임' · '~하기' · 낱말로 끝내지 않는다. 쓸 것이 없는 칸은 빈 글로 둔다. unit · difficulty 처럼 목록에서 고르는 값과 시험지에서 옮긴 글은 바꾸지 않는다. " +
+    "위 지시문에 말투를 달리 정한 줄(존칭 금지 · 반말 · 개조식 · 명사형으로 끝내기)이 있으면 그 줄 대신 이 줄을 따른다.",
+  tone_summary: "[앱 덧붙임 · 말투] 총평의 모든 문장을 '~입니다' · '~합니다'로 끝낸다(예: 기본 개념을 묻는 문항이 절반입니다. / 서술형 풀이 과정을 꾸준히 연습해야 합니다.). '~다' · '~함' · '~임'으로 끝내지 않는다. " +
+    "위 지시문에 말투를 달리 정한 줄(존칭 금지 · 반말 · 개조식 · 명사형으로 끝내기)이 있으면 그 줄 대신 이 줄을 따른다.",
 } as const;
 export const analyzeKey = (layout: string): ExamKey => (layout === "english" ? "analyze_english" : "analyze_basic");
 /** 이 과목 형식(layout)의 분석 한 번에 필요한 지시문. 한글 변환 전용(mode hwpx — 프롬프트 15줄 1·2·5단계)은 ③④ 지시문이 없어도 된다 */
@@ -175,8 +181,8 @@ export interface AnInput { ids: string[]; lists?: Partial<Record<"form" | "unit"
 /** ③ 문항 분석 응답 → 검수 초안 문항(칸 이름은 paper_questions 와 같게) + AI 정보 + 응답 점검(원장님 프롬프트 94줄 — 키·자료형·허용값).
  *  basic(수학·과학): number→no · question_format→form · content · unit · difficulty. english(영어): + source · qtype · variant(같은 이름 칸).
  *  category 는 초안 cats(확정 때 paper_questions.category, 0037)에. basic 은 그 값이 이 과목 '유형' 선택 목록(lists.qtype)에 있을 때만 유형 칸에도(총괄 결정 12-22 —
- *  목록에 없으면 유형은 비우고 범주 칸에만). note 는 비고 칸에도(총괄 결정 12-22 — 선생님이 고칠 수 있게. 다시 분석할 때 사람이 쓴 비고는 덮지 않음: exam_ai_job.ts keepNotes).
- *  difficulty_reason 은 AI 정보에만. 모양이 틀려도 멈추지 않고 checks 에 남긴다
+ *  목록에 없으면 유형은 비우고 범주 칸에만). note · difficulty_reason 은
+ *  AI 정보에만(문항 비고 칸을 없앰, 12-29 — 검수 화면의 '메모' 칸에 보임). 모양이 틀려도 멈추지 않고 checks 에 남긴다
  *  (문항 목록이 없거나 너무 많으면 멈춤). scope_units = 실제 출제 단원(검수 화면에 보임) */
 export function analyzeOf(d: unknown, layout: string, inp: AnInput = { ids: [] }) {
   const o = obj(d), list = o.questions;
@@ -214,7 +220,6 @@ export function analyzeOf(d: unknown, layout: string, inp: AnInput = { ids: [] }
     const cat = s(x.category, 40);
     if (layout === "english") { q.source = s(x.source, 60); q.qtype = s(x.qtype, 60); q.variant = s(x.variant, 60); }
     else if (cat && inp.lists?.qtype?.includes(cat)) q.qtype = cat;
-    q.note = latexText(s(x.note, PAPER_LIMIT.content));
     questions.push(q);
     const unc = Array.isArray(x.uncertain) ? (x.uncertain as unknown[]).map((u) => s(u, 30)).filter(Boolean).slice(0, 10) : x.uncertain === true ? ["*"] : [];
     info.push({ id, difficulty_reason: latexText(s(x.difficulty_reason, 500)), category: cat, note: latexText(s(x.note, 500)), uncertain: unc });

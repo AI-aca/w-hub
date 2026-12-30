@@ -1,19 +1,16 @@
 // 기출 분석 › 출제 통계(V-06, 조건은 위 공용 조건 줄 한 곳) · 기출 시험 목록(V-07, 공용 table.t, 범위는 조건 줄 A.listScope).
-import { html, nothing, type TemplateResult } from "lit-html";
+import { html, type TemplateResult } from "lit-html";
 import { api, saveCount } from "../../shared/core/api";
-import { LEVEL_NAME, type StatsArgs, statsCharts, statsFileBase, statsImageView, type StatsResult } from "../../shared/core/paper_calc";
-import { askTheme } from "../../shared/ui/image_save";
+import { type StatsArgs, statsFileBase, statsImageView, type StatsResult } from "../../shared/core/paper_calc";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { failHere } from "../../shared/ui/net";
 import { table, type Col, type TableState } from "../../shared/ui/table";
-import { errMsg, nw, toast, ymd } from "../../shared/ui/ui";
+import { errMsg, nw, ymd } from "../../shared/ui/ui";
 import { type App, wsName } from "../../shell/app";
-import { paperSheet } from "../../shared/ui/paper";
-import { openPaperOne } from "../../shared/ui/paper_one";
 import { A, centerName, codesOf, layoutOf, loadList, type PaperItem, schoolsOf, statsLevel } from "./state";
 import { blankBox, blankLine } from "./blank";
-import { statsChart, statsImage } from "./paper_view";
-import { savePaperPng } from "./paper_export";
+import { restT, statsKpis, statsPanels, statsPaper } from "./paper_view";
+import { paperBtns, paperSet } from "./paper_export";
 import { cameBack, newSeen } from "../../shell/fresh";
 
 const ST = { key: "", f: null as null | StatsArgs, r: null as StatsResult | null, err: "", seq: 0, busy: false, at: 0 };
@@ -43,54 +40,30 @@ async function load(app: App, again = false): Promise<void> {
   app.redraw();
 }
 
-async function saveImg(app: App): Promise<void> {
-  const r = ST.r, f = ST.f!;
-  if (!r || !r.total) { toast("이 조건에는 저장할 기록이 없습니다.", "bad"); return; }
-  const t = await askTheme("출제 통계 이미지로 저장");
-  if (!t) return;
-  ST.busy = true; app.redraw();
-  const school = f.school_id ? schoolsOf().find((s) => s.id === f.school_id)?.name ?? "" : "";
-  const sv = statsImageView(r, f, layoutOf(), A.subject, school, centerName(), (k) => codesOf(k, A.subject, f.level));
-  try {
-    await savePaperPng(html`<div class="ana-paper">${statsImage(sv, r, f.year, A.subject, centerName())}</div>`, t, statsFileBase(f, school, centerName(), A.subject));
-    toast("이미지를 저장했습니다.", "ok");
-  } catch (e) { toast(errMsg(e), "bad"); } finally { ST.busy = false; app.redraw(); }
-}
-
-/** [보기·인쇄](공용 틀, paper-rest-117): 저장 그림(흰 배경, rp-* 그대로)을 공용 종이 안에 담아 보기 창으로. 이미지 저장은 그대로(나란히) */
-function openPaper(app: App): void {
-  const r = ST.r, f = ST.f!;
-  if (!r || !r.total) return;
-  const school = f.school_id ? schoolsOf().find((s) => s.id === f.school_id)?.name ?? "" : "";
-  const sv = statsImageView(r, f, layoutOf(), A.subject, school, centerName(), (k) => codesOf(k, A.subject, f.level));
-  const info = [sv.title, centerName()].filter(Boolean).join(" · "); // 센터는 머리 사실 줄에 한 번(안쪽 머리·꼬리는 종이에서 뺌)
-  const pages = () => paperSheet({ ws: app.ws, org: wsName(app), title: "출제 통계", info }, html`<div class="ana-paper light">${statsImage(sv, r, f.year, A.subject, centerName())}</div>`, { page: 1, pages: 1, cls: "ana-sheet flow" });
-  openPaperOne({ title: "출제 통계", label: info, pages });
+const school = (f: StatsArgs): string => (f.school_id ? schoolsOf().find((s) => s.id === f.school_id)?.name ?? "" : "");
+const view = (r: StatsResult, f: StatsArgs) => statsImageView(r, f, layoutOf(), A.subject, school(f), centerName(), (k) => codesOf(k, A.subject, f.level));
+/** 종이 한 벌(paper_export): [보기·인쇄] · [이미지로 저장]이 같은 것을 쓴다 */
+function paper(app: App) {
+  const r = ST.r!, f = ST.f!, sv = view(r, f), subject = A.subject, info = [sv.title, centerName()].filter(Boolean).join(" · ");
+  return { title: "출제 통계", info, base: statsFileBase(f, school(f), centerName(), subject),
+    sheets: () => paperSet({ ws: app.ws, org: wsName(app), title: "출제 통계", info }, (part) => statsPaper(sv, r, f.year, subject, part)) };
 }
 /** 기록이 없어 꺼진 단추: 까닭은 본문 빈 상자에 글로도(WHY_ID) */
 const WHY_ID = "ana-stats-why", none = (): boolean => !!ST.r && !ST.r.total;
-/** 출제 통계 머리 보조 단추(보기·인쇄) */
-export const statsPaperBtn = (app: App): TemplateResult => html`<button class="btn" ?disabled=${ST.busy || !ST.r?.total} title=${none() ? "기록이 없어 만들 것이 없습니다" : nothing} aria-describedby=${none() ? WHY_ID : nothing} @click=${() => openPaper(app)}>보기·인쇄</button>`;
-
-/** 출제 통계 머리 주 단추(이미지로 저장) */
-export function statsPrimary(app: App): TemplateResult | undefined {
-  if (!A.subject) return undefined;
+/** 출제 통계 머리 단추([보기·인쇄] · [이미지로 저장] — 문항 리포트와 같은 부품) */
+export function statsActions(app: App): TemplateResult {
   ensure(app);
-  return html`<button class="btn pri" ?disabled=${ST.busy || !ST.r?.total} title=${none() ? "기록이 없어 만들 것이 없습니다" : nothing} aria-describedby=${none() ? WHY_ID : nothing} @click=${() => void saveImg(app)}>이미지로 저장</button>`;
+  return paperBtns(app, ST, () => paper(app), none() ? "기록이 없어 만들 것이 없습니다" : "", WHY_ID, !ST.r?.total);
 }
 
 export function statsMain(app: App): TemplateResult {
   const f = ensure(app), r = ST.r;
-  const charts = r ? statsCharts(r, layoutOf(), f.level, (k) => codesOf(k, A.subject, f.level)) : [];
   if (ST.err) return failHere(ST.err, () => { ST.err = ""; void load(app); });
   if (!r) return html`<div class="loading">불러오는 중…</div>`;
+  const sv = view(r, f);
   return html`
-    ${kpiGrid([
-      { k: "시험 수", v: String(r.exams) },
-      { k: "총 문항 수", v: String(r.total) },
-      { k: `${centerName()} · ${f.year}학년도 · ${LEVEL_NAME(f.level)}`, v: A.subject },
-    ])}
-    ${r.total ? html`<div class="an-charts">${charts.map((c) => html`<div class="an-chart"><h4>${c.title}</h4>${statsChart(c.t, c.data, r.total)}</div>`)}</div>`
+    ${kpiGrid(statsKpis(sv, r).map(([k, v, u]) => ({ k, v: `${v}${u}` })))}
+    ${r.total ? html`<div class="rs" data-testid="stats-charts">${statsPanels(sv, r)}${restT(sv.panels)}</div>`
       : blankBox(app, noRecord(A.school, A.grade, A.sem ? `${A.sem}학기 ${A.period}` : ""), html`<p class="note full" id=${WHY_ID}>기록이 없어 만들 것이 없으므로 위의 저장 · 인쇄 단추는 꺼져 있습니다.</p>`)}`; // 기록이 없으면 그림 칸마다 같은 글을 되풀이하지 않고 한 번만
 }
 
@@ -106,7 +79,8 @@ const listCols = (open: (p: PaperItem, to: OpenTo) => void): Col<PaperItem>[] =>
   { key: "n", label: "문항", value: (p) => p.n, num: true },
   { key: "comment", label: "총평", value: (p) => (p.has_comment ? "있음" : "-") },
   { key: "author", label: "작성자", value: (p) => p.author },
-  { key: "updated_at", label: "마지막 저장", value: (p) => p.updated_at, cell: (p) => html`${nw(ymd(p.updated_at))}${p.by_name ? ` (${p.by_name})` : ""}` },
+  { key: "updated_at", label: "마지막 저장", value: (p) => p.updated_at, cell: (p) => nw(ymd(p.updated_at)) },
+  { key: "by", label: "저장한 사람", value: (p) => p.by_name || null, cell: (p) => p.by_name || "-" },
   { key: "go", label: "문항 입력", value: () => "", act: true, cell: (p) => html`<button class="btn sm" aria-label=${`${p.school} ${p.grade}학년 ${p.semester}학기 ${p.period} 문항 입력`} @click=${() => open(p, "input")}>문항 입력</button>` },
 ];
 

@@ -6,13 +6,14 @@
 //   넣지 못한 그림은 까닭별 개수로 알린다(번호로 못 이음·위치 오류·확정 뒤 내용 바뀜·같은 내용 여럿·스캔 PDF 쪽 번호 확인 못 함·쪽 그림 받기 실패·PDF 쪽 그리기 실패·정보 받기 실패).
 //   그림은 쪽마다 모아 자른다 — PDF 쪽은 한 장씩 그리고 그 쪽 그림을 다 자르면 놓아준다(메모리). 넣는 차례는 문항 차례 그대로.
 //   본문(원장님 지시문 5단계): 서버가 확정 때 이은 원문 문항(docs — 공통 지문·발문·배점·보기·선지·표·그림 자리, 정답 뺌)이 있는 줄은 그 원문으로,
-//     없는 줄(잇지 못함·그 전에 확정한 분석·손으로 넣은 시험)은 저장된 문항 내용(content)으로 만든다. 단원·난이도 표시는 [단원·난이도 표시]를 켰을 때만.
+//     없는 줄(잇지 못함·그 전에 확정한 분석·손으로 넣은 시험)은 저장된 세부 내용(content)으로 만든다. 단원·난이도 표시는 [단원·난이도 표시]를 켰을 때만.
 //     영어(출처·유형형) 시험지는 $ 를 수식으로 읽지 않는다(돈 표시). 작성기 오류가 나면 문항마다 다시 만들어 걸린 문항만 저장된 내용으로 바꿔 만들고 그 번호를 알린다.
 //     저장된 내용으로도 만들지 못한 문항이 있으면 내려받지 않고 그 번호와 까닭을 알린다(원장님 지시문 5단계 — 작성기 오류는 해당 문항과 함께).
 //   내려받기 전에 알림(독립 점검 Rvk98 좋은 7): 넣지 못한 그림 · 원문과 잇지 못해 저장된 내용으로 넣은 문항 · 바꾸지 못해 원래 글($…$)로 남긴 수식(문항 번호와 명령)이
 //     있으면 파일을 만든 뒤 내려받기 전에 창으로 보여 주고 [그래도 내려받기]를 눌렀을 때만 내려받는다. 없으면 바로 내려받는다.
 //   한글 변환 전용(총괄 결정 1 — downloadRunHwpx): 확정한 시험 없이 검수 중인 분석의 원문(anaAiHwpx — 같은 모양의 docs·그림 위치)으로 같은 작성기를 쓴다.
 //     줄은 원문 문항 차례(numbers), 단원·난이도 표시는 없다(분석 전).
+import { publicContent } from "../../shared/core/paper_calc";
 import { html } from "lit-html";
 import { api } from "../../shared/core/api";
 import type { HwpxBlock, HwpxIssue, HwpxQuestion, QDoc } from "../../shared/core/hwpx";
@@ -37,7 +38,7 @@ type Figs = { blocks: Map<number, HwpxBlock[]>; docs: Map<number, QDoc>; cut: Ma
 /** 한글 파일 고르기(이 화면에 머무는 동안): 단원·난이도 표시(원장님 지시문 5단계 — 켰을 때만) */
 export const HX = { tags: false };
 const WHY: [keyof Lost | "fail" | "pdf", string][] = [
-  ["nolink", "확정 때 어느 문항인지 번호로 잇지 못함"], ["bad", "그림 위치가 올바르지 않음"], ["changed", "확정 뒤 문항 내용이 바뀌거나 지워짐"],
+  ["nolink", "확정 때 어느 문항인지 번호로 잇지 못함"], ["bad", "그림 위치가 올바르지 않음"], ["changed", "확정 뒤 세부 내용이 바뀌거나 지워짐"],
   ["same", "같은 내용의 문항이 여럿"], ["pdfno", "스캔 PDF 쪽 번호를 확인하지 못함"], ["fail", "쪽 그림을 받거나 자르지 못함"], ["pdf", "스캔 PDF 쪽을 그리지 못함"],
 ];
 
@@ -50,9 +51,9 @@ async function figureBlocks(get: () => Promise<FigRes>): Promise<Figs> {
   let f: FigRes;
   try { f = await get(); } catch (e) {
     if (get !== saved) throw e; // 한글 변환 전용은 원문이 전부 — 받지 못하면 만들지 않는다
-    return out("문항 원문·그림 정보를 받지 못해 본문은 저장된 문항 내용으로, 그림은 빼고 만들었습니다."); }
+    return out("문항 원문·그림 정보를 받지 못해 본문은 저장된 세부 내용으로, 그림은 빼고 만들었습니다."); }
   if (!f.run) return out("");
-  if (f.old) return out("이 시험은 문항 그림을 잇기 전에 확정한 분석이라 본문은 저장된 문항 내용으로, 그림은 빼고 만들었습니다.");
+  if (f.old) return out("이 시험은 문항 그림을 잇기 전에 확정한 분석이라 본문은 저장된 세부 내용으로, 그림은 빼고 만들었습니다.");
   for (const d of f.docs ?? []) docs.set(d.row_id, d);
   const src = Array.isArray(f.docs), srcLost = f.src_lost ?? 0;
   srcNotes = Array.isArray(f.src_notes) ? f.src_notes : [];
@@ -127,7 +128,7 @@ async function build(rows: Row[], figs: Figs, o: { year: number; name: string; e
     const { buildExamHwpxReport, sourceQuestion } = await import("../../shared/core/hwpx");
     const { name, english } = o;
     const tagOf = (r: Row) => (english ? [r.qtype, r.difficulty ? `난이도 ${r.difficulty}` : ""] : [r.unit.replace(/^\[[^\]]*\]\s*/, "").replace(/\s*\([^)]*\)$/, ""), r.difficulty ? `난이도 ${r.difficulty}` : ""]).filter(Boolean).join(" · ");
-    const plainQ = (r: Row): HwpxQuestion => ({ number: r.no, form: r.form, tag: tagOf(r), blocks: [{ type: "text", text: r.content || "(문항 내용 없음)" }, ...(figs.blocks.get(r.id) ?? [])] });
+    const plainQ = (r: Row): HwpxQuestion => ({ number: r.no, form: r.form, tag: tagOf(r), blocks: [{ type: "text", text: publicContent(r.content) || "(세부 내용 없음)" }, ...(figs.blocks.get(r.id) ?? [])] });
     const srcQ = (r: Row): HwpxQuestion => {
       const d = figs.docs.get(r.id);
       return d ? { ...sourceQuestion(d, { number: r.no, tag: tagOf(r) }, (f) => figs.cut.get(f) ?? null), form: r.form } : plainQ(r);
@@ -146,7 +147,7 @@ async function build(rows: Row[], figs: Figs, o: { year: number; name: string; e
         hard.push(`${label(r)}번(${tryOne(qs[i])})`);
         return qs[i];
       });
-      if (hard.length) throw new Error(`이 문항에서 만들 수 없습니다 — ${list(hard)}. 문항 내용을 고친 뒤 다시 눌러 주세요.`);
+      if (hard.length) throw new Error(`이 문항에서 만들 수 없습니다 — ${list(hard)}. 세부 내용을 고친 뒤 다시 눌러 주세요.`);
       if (!fell.length) throw e0;
       made = buildExamHwpxReport(doc(qs));
     }
@@ -154,10 +155,10 @@ async function build(rows: Row[], figs: Figs, o: { year: number; name: string; e
     const noSrc = figs.src ? rows.filter((r) => !figs.docs.has(r.id)).map(label) : [];
     const notes = [
       figs.note,
-      figs.v2 ? "이 시험은 시험지 원문을 잇기 전에 확정한 분석이라 본문은 저장된 문항 내용(분석표의 문항 내용)으로 만들었습니다." : "",
-      noSrc.length ? `시험지 원문과 잇지 못해 저장된 문항 내용(분석표의 문항 내용)으로 넣은 문항: ${list(noSrc)}${figs.srcLost ? `(확정 뒤 원문 문항 번호가 바뀐 것 ${figs.srcLost}개 포함)` : ""}.` : "",
+      figs.v2 ? "이 시험은 시험지 원문을 잇기 전에 확정한 분석이라 본문은 저장된 세부 내용(분석표의 세부 내용)으로 만들었습니다." : "",
+      noSrc.length ? `시험지 원문과 잇지 못해 저장된 세부 내용(분석표의 세부 내용)으로 넣은 문항: ${list(noSrc)}${figs.srcLost ? `(확정 뒤 원문 문항 번호가 바뀐 것 ${figs.srcLost}개 포함)` : ""}.` : "",
       ...figs.srcNotes.map((n) => `시험지 원문 — ${n}`),
-      fell.length ? `원문으로 만들지 못해 저장된 문항 내용으로 넣은 문항: ${list(fell)}.` : "",
+      fell.length ? `원문으로 만들지 못해 저장된 세부 내용으로 넣은 문항: ${list(fell)}.` : "",
       mathNote(made.issues),
     ].filter(Boolean);
     if (notes.length && !(await ask("한글 파일 확인", html`<div data-testid="hwpx-notes">${notes.map((n) => html`<p>${n}</p>`)}<p>그래도 내려받을까요?</p></div>`, "그래도 내려받기", "돌아가기"))) return;

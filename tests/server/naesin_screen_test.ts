@@ -244,23 +244,23 @@ Deno.test({ name: "문항 입력: 같은 칸 동시 저장은 하나만 · 여�
   const pid = I.p as number;
   const s = ok200(await W("av", "anaSheet", key("가상소라중")));
   const [q1, q2] = s.questions;
-  const rs = (await race(["anaCell"], { ok: 2, calls: [["ae", "가"], ["ae2", "나"]].map(([u, v]) => () => W(u, "anaCell", { id: pid, q_id: q2.id, field: "note", value: v, from: "" })),
+  const rs = (await race(["anaCell"], { ok: 2, calls: [["ae", "가"], ["ae2", "나"]].map(([u, v]) => () => W(u, "anaCell", { id: pid, q_id: q2.id, field: "content", value: v, from: q2.content })),
     check: (rs) => {
       eq(rs.filter((r) => r.json.conflict).length, 1, "같은 칸 동시 저장: 하나는 충돌");
-      eq(rs.find((r) => r.json.conflict)!.json.row.note, rs.find((r) => !r.json.conflict)!.json.row.note, "충돌 쪽은 이긴 값을 받음");
+      eq(rs.find((r) => r.json.conflict)!.json.row.content, rs.find((r) => !r.json.conflict)!.json.row.content, "충돌 쪽은 이긴 값을 받음");
     } })).last;
-  const win = rs.find((r) => !r.json.conflict)!.json.row.note;
+  const win = rs.find((r) => !r.json.conflict)!.json.row.content;
   // 여러 칸: 틀린 칸 → 아무것도 안 넣음
   const ver0 = ok200(await W("av", "anaSheet", key("가상소라중"))).ver;
   eq(code(await W("ae", "anaCells", { id: pid, cells: [{ q_id: q1.id, field: "qtype", value: "계산", from: "" }, { q_id: q2.id, field: "no", value: "1".repeat(21), from: "2" }] })), [400, "bad_value"]);
-  eq(code(await W("ae", "anaCells", { id: pid, cells: [{ q_id: q1.id, field: "qtype", value: "계산", from: "" }, { q_id: q2.id, field: "note", value: "x", from: "다른 값" }] })), [409, "cell_conflict"]);
+  eq(code(await W("ae", "anaCells", { id: pid, cells: [{ q_id: q1.id, field: "qtype", value: "계산", from: "" }, { q_id: q2.id, field: "content", value: "x", from: "다른 값" }] })), [409, "cell_conflict"]);
   eq(code(await W("ae", "anaCells", { id: pid, cells: [{ q_id: 999999999, field: "qtype", value: "계산", from: "" }] })), [409, "cell_conflict"], "없어진 줄");
   eq(ok200(await W("av", "anaSheet", key("가상소라중"))).ver, ver0, "실패하면 저장 표시도 그대로");
   eq(code(await W("ae", "anaCells", { id: pid, cells: [] })), [400, "bad_request"], "빈 목록");
   eq(code(await W("ae", "anaCells", { id: pid, cells: Array.from({ length: 2001 }, () => ({ q_id: q1.id, field: "qtype", value: "", from: "" })) })), [400, "too_many"]);
   const ok1 = ok200(await W("ae", "anaCells", { id: pid, why: "spell", cells: [
     { q_id: q1.id, field: "qtype", value: "계산", from: "" }, { q_id: q1.id, field: "qtype", value: "겹친 칸은 처음 것만", from: "" },
-    { field: "author", value: "가상작성자", from: "" }, { q_id: q2.id, field: "form", value: "", from: "객관식" }, { q_id: q2.id, field: "note", value: "", from: win },
+    { field: "author", value: "가상작성자", from: "" }, { q_id: q2.id, field: "form", value: "", from: "객관식" }, { q_id: q2.id, field: "content", value: "", from: win },
   ] }));
   eq([ok1.changed, ok1.removed, ok1.paper.author, ids(ok1.questions)], [4, [q2.id], "가상작성자", [q1.id]], "바뀐 칸 수 · 빈 줄 지움 · 시험 칸");
   eq(ok1.ver, ver0 + 1, "여러 칸은 저장 표시 +1 한 번");
@@ -326,17 +326,17 @@ Deno.test({ name: "엑셀로 올리기 · 바뀐 내역 · 한 건 되돌리기(
   eq(ids(ok200(await W("ae", "anaUndo", { id: pid, log_id: lg3[0].id })).questions), [u1.id, u2.id], "자리 되돌리기");
   eq(ok200(await W("ae", "anaUndo", { id: pid, log_id: lg3[1].id })).paper.memo, "", "시험 칸 되돌리기");
   // 지금 값이 그 기록의 '이후'가 아니면 거절(다른 길로 바뀜 — 예: 손으로 DB 를 고친 경우와 같은 상태)
-  const c9 = ok200(await W("ae", "anaCell", { id: pid, q_id: u2.id, field: "note", value: "가상 메모", from: "" }));
-  await sql`update exam_analysis.paper_questions set note = '딴 값' where id = ${u2.id}`;
+  const c9 = ok200(await W("ae", "anaCell", { id: pid, q_id: u2.id, field: "content", value: "가상 메모", from: u2.content ?? "" }));
+  await sql`update exam_analysis.paper_questions set content = '딴 값' where id = ${u2.id}`;
   const l9 = (ok200(await W("av", "anaLog", { id: pid })).rows as J[])[0];
-  eq([l9.after, c9.row.note], ["가상 메모", "가상 메모"]);
+  eq([l9.after, c9.row.content], ["가상 메모", "가상 메모"]);
   eq(code(await W("ae", "anaUndo", { id: pid, log_id: l9.id })), [409, "cell_conflict"]);
   // 올리기 되돌리기: 올린 직후 그대로일 때만
   const s1 = ok200(await W("av", "anaSheet", k));
   ok200(await W("ae", "anaUpload", { id: pid, base: s1.ver, questions: [{ no: "Z", form: "객관식" }] }));
   const lu = (ok200(await W("av", "anaLog", { id: pid })).rows as J[])[0];
   const back = ok200(await W("ae", "anaUndo", { id: pid, log_id: lu.id }));
-  eq([ids(back.questions), back.questions.map((q: J) => q.note)], [ids(s1.questions), s1.questions.map((q: J) => q.note)], "올리기 전 내용·같은 번호");
+  eq([ids(back.questions), back.questions.map((q: J) => q.content)], [ids(s1.questions), s1.questions.map((q: J) => q.content)], "올리기 전 내용·같은 번호");
   // 잘못된 입력 · 권한
   eq(code(await W("ae", "anaUndo", { id: pid, log_id: 999999999 })), [404, "not_found"]);
   eq((await W("ae", "anaUndo", { id: pid, log_id: "x" })).status, 400);
@@ -347,7 +347,7 @@ Deno.test({ name: "엑셀로 올리기 · 바뀐 내역 · 한 건 되돌리기(
   const s3 = ok200(await W("av", "anaSheet", k));
   const old = ok200(await W("ae", "anaSave", { ...k, base: s3.ver, base_id: pid, comment: "옛 저장", questions: [{ no: "1", form: "객관식" }] }));
   eq(old.id, pid, "옛 저장도 같은 시험");
-  eq(ok200(await W("ae", "anaCell", { id: pid, q_id: s3.questions[0].id, field: "note", value: "x", from: "" })).deleted, true);
+  eq(ok200(await W("ae", "anaCell", { id: pid, q_id: s3.questions[0].id, field: "content", value: "x", from: s3.questions[0].content })).deleted, true);
   const lo = (ok200(await W("av", "anaLog", { id: pid })).rows as J[])[0];
   eq([lo.kind, lo.undoable], ["save", false]);
   eq(code(await W("ae", "anaUndo", { id: pid, log_id: l9.id })), [409, "not_latest"], "옛 통째 저장보다 앞선 기록은 못 되돌림");
@@ -389,7 +389,7 @@ Deno.test({ name: "첫 화면 '이어서 하기': 문항 입력 자동 저장도
   const e = ok200(await W("ae2", "anaEnsure", k));
   const r = ok200(await W("ae2", "anaRowAdd", { id: e.id, values: { no: "1", form: "객관식" } })).row;
   let from = "";
-  for (let i = 0; i < 5; i++) { ok200(await W("ae2", "anaCell", { id: e.id, q_id: r.id, field: "note", value: `메모${i}`, from })); from = `메모${i}`; }
+  for (let i = 0; i < 5; i++) { ok200(await W("ae2", "anaCell", { id: e.id, q_id: r.id, field: "content", value: `메모${i}`, from })); from = `메모${i}`; }
   const home = async () => ok200(await call({ action: "homeData", token: T.ae2, ws: "weiz" })).recent as J[];
   const rec = await home();
   eq(rec.filter((x) => x.did === "문항 입력").length, 1, "칸 다섯 번 = 한 줄");
@@ -422,17 +422,17 @@ Deno.test({ name: "검수 중간-1: 통째 바꾸기(일괄 가져오기·옛 �
   eq(code(await W("ae", "anaUndo", { id: e.id, log_id: lg[0].id })), [400, "not_undoable"], "통째 바꾸기 기록 자체는 되돌리기 없음(직전 저장본 되돌리기로)");
   // 옛 통째 저장 · 직전 저장본 되돌리기도 같은 막이(바뀐 내역에 한 번만 보임 — 변경 기록 줄과 겹치지 않음)
   const s1 = ok200(await W("av", "anaSheet", k));
-  ok200(await W("ae", "anaCell", { id: e.id, q_id: s1.questions[0].id, field: "note", value: "칸 고침", from: "" }));
+  ok200(await W("ae", "anaCell", { id: e.id, q_id: s1.questions[0].id, field: "content", value: "칸 고침", from: s1.questions[0].content }));
   const cell = (await logOf(e.id))[0];
   const sv = ok200(await W("ae", "anaSave", { ...k, base: s1.ver + 1, base_id: e.id, questions: [{ no: "1", form: "객관식", content: "옛 저장" }] }));
   ok200(await W("ae", "anaRestore", { ...k, base: sv.ver, base_id: e.id }));
   const lg2 = await logOf(e.id);
-  eq(lg2.slice(0, 3).map((x) => [x.kind, x.field, x.undoable]), [["restore", "*", false], ["save", "*", false], ["edit", "note", true]], "저장·되돌리기가 한 번씩");
+  eq(lg2.slice(0, 3).map((x) => [x.kind, x.field, x.undoable]), [["restore", "*", false], ["save", "*", false], ["edit", "content", true]], "저장·되돌리기가 한 번씩");
   ok(lg2.every((x) => x.id > 0), "모두 새 표의 기록(옛 변경 기록에서 온 음수 번호 없음)");
   eq(code(await W("ae", "anaUndo", { id: e.id, log_id: cell.id })), [409, "not_latest"]);
   // 0019 전(또는 옛 서버로 되돌려 배포한 동안)의 통째 저장 — 변경 기록에만 있는 줄 — 앞의 기록도 계속 못 되돌림, 바뀐 내역에는 음수 번호로
   const s2 = ok200(await W("av", "anaSheet", k));
-  ok200(await W("ae", "anaCell", { id: e.id, q_id: s2.questions[0].id, field: "note", value: "또 고침", from: s2.questions[0].note }));
+  ok200(await W("ae", "anaCell", { id: e.id, q_id: s2.questions[0].id, field: "content", value: "또 고침", from: s2.questions[0].content }));
   const c2 = (await logOf(e.id))[0];
   await sql`insert into core.audit_log (email, workspace_id, area, action, detail, at) values ('s3ae@test.kr', 'weiz', 'analysis', '문항 분석 저장', ${sql.json({ paper_id: e.id })}, now() + interval '1 second')`;
   const lg3 = await logOf(e.id);
@@ -460,7 +460,7 @@ Deno.test({ name: "검수 중간-2: 줄이 생긴(되살아난) 기록은 그 �
   ok200(await W("ae", "anaUndo", { id: pid, log_id: (await last()).id }));
   const back = await last();
   eq([back.kind, back.before, back.q_id], ["undo", null, a.id], "되살림 기록(줄 생김)");
-  ok200(await W("ae2", "anaCell", { id: pid, q_id: a.id, field: "note", value: "되살린 뒤 적음", from: "" }));
+  ok200(await W("ae2", "anaCell", { id: pid, q_id: a.id, field: "content", value: "되살린 뒤 적음", from: "다른선생님이적은중요한해설" }));
   eq(code(await W("ae", "anaUndo", { id: pid, log_id: back.id })), [409, "not_latest"], "되살린 뒤 칸 고침");
   // 줄 삭제 → 그 줄을 지운 뒤 다른 줄 자리 옮김 → 삭제 되돌리기는 됨(지운 줄 내용 그대로, 위 줄 다음)
   const c = ok200(await W("ae", "anaRowAdd", { id: pid, values: { no: "3", form: "객관식" } })).row;
@@ -481,7 +481,7 @@ Deno.test({ name: "검수 중간-2: 줄이 생긴(되살아난) 기록은 그 �
   ok200(await W("ae", "anaUndo", { id: pid, log_id: moveB.id }));
   eq(ids(ok200(await W("av", "anaSheet", k)).questions), ord, "자리 옮김 뒤 칸 고침: 자리 되돌리기 됨");
   // 칸 고침 → 그 줄 삭제 → 칸 되돌리기: 최근 기록부터(전에는 row_deleted)
-  ok200(await W("ae", "anaCell", { id: pid, q_id: c.id, field: "note", value: "지울 줄", from: "" }));
+  ok200(await W("ae", "anaCell", { id: pid, q_id: c.id, field: "content", value: "지울 줄", from: c.content ?? "" }));
   const editC = await last();
   ok200(await W("ae2", "anaRowDelete", { id: pid, q_id: c.id }));
   eq(code(await W("ae", "anaUndo", { id: pid, log_id: editC.id })), [409, "not_latest"], "칸 고침 뒤 줄 삭제");
@@ -521,12 +521,12 @@ Deno.test({ name: "검수 낮음-2: 되돌리기의 시각 비교는 DB 안의 �
   const s = ok200(await W("av", "anaSheet", k));
   ok200(await W("ae", "anaSave", { ...k, base: s.ver, base_id: pid, questions: [{ no: "1", form: "객관식", content: "같은 1/1000초" }] }));
   const r = ok200(await W("av", "anaSheet", k)).questions[0];
-  ok200(await W("ae", "anaCell", { id: pid, q_id: r.id, field: "note", value: "직후 칸", from: "" }));
+  ok200(await W("ae", "anaCell", { id: pid, q_id: r.id, field: "content", value: "직후 칸", from: r.content }));
   const l = (await logOf(pid)).find((x) => x.kind === "edit")!;
   eq(l.after, "직후 칸");
   await sql`update core.audit_log set at = '2026-12-11T09:00:00.123200+00' where area = 'analysis' and action in ('문항 분석 저장', '문항 분석 직전 저장본 되돌리기') and detail->>'paper_id' = ${String(pid)}`;
   await sql`update exam_analysis.paper_log set at = '2026-12-11T09:00:00.123800+00' where id = ${l.id}`;
-  eq(ok200(await W("ae", "anaUndo", { id: pid, log_id: l.id })).questions[0].note, "", "되돌리기 됨");
+  eq(ok200(await W("ae", "anaUndo", { id: pid, log_id: l.id })).questions[0].content, "같은 1/1000초", "되돌리기 됨");
 }});
 
 Deno.test({ name: "검수 낮음-3: 번호를 받는 인자(없어도 되는 것 포함)는 참·거짓·배열·소수·글자를 400 으로", ...opts, fn: async () => {
@@ -537,8 +537,8 @@ Deno.test({ name: "검수 낮음-3: 번호를 받는 인자(없어도 되는 것
   const cases: [string, string, J, string][] = [
     ["ae", "anaRowAdd", { id: pid, values: { no: "9", form: "객관식" } }, "after_id"],
     ["ae", "anaUpload", { id: pid, comment: "x" }, "base"],
-    ["ae", "anaCell", { q_id: q.id, field: "note", value: "x", from: "" }, "id"],
-    ["ae", "anaCell", { id: pid, field: "note", value: "x", from: "" }, "q_id"],
+    ["ae", "anaCell", { q_id: q.id, field: "content", value: "x", from: "" }, "id"],
+    ["ae", "anaCell", { id: pid, field: "content", value: "x", from: "" }, "q_id"],
     ["ae", "anaRowDelete", { id: pid }, "q_id"],
     ["ae", "anaRowMove", { id: pid, q_id: q.id, dir: "up" }, "over"],
     ["av", "anaLog", {}, "id"],
@@ -584,11 +584,11 @@ Deno.test({ name: "기록 2만 줄: 바뀐 내역 조회·되돌리기 시간(�
   const r = ok200(await W("ae", "anaRowAdd", { id: e.id, values: { no: "1", form: "객관식" } })).row;
   for (const pid of [e.id, 999999]) {
     await sql`insert into exam_analysis.paper_log (workspace_id, paper_id, q_id, field, kind, before, after, label, email, at)
-             select 'weiz', ${pid}, ${r.id}, 'note', 'edit', to_jsonb('옛' || g), to_jsonb('옛' || (g + 1)), '1번째 줄', 's3ae@test.kr', now() - interval '1 day' + g * interval '1 ms'
+             select 'weiz', ${pid}, ${r.id}, 'content', 'edit', to_jsonb('옛' || g), to_jsonb('옛' || (g + 1)), '1번째 줄', 's3ae@test.kr', now() - interval '1 day' + g * interval '1 ms'
              from generate_series(1, 20000) g`;
   }
   await sql`analyze exam_analysis.paper_log`;
-  ok200(await W("ae", "anaCell", { id: e.id, q_id: r.id, field: "note", value: "새 메모", from: "" }));
+  ok200(await W("ae", "anaCell", { id: e.id, q_id: r.id, field: "content", value: "새 메모", from: "" }));
   let t = performance.now();
   const lg = ok200(await W("av", "anaLog", { id: e.id })).rows as J[];
   const tLog = performance.now() - t;
@@ -596,7 +596,7 @@ Deno.test({ name: "기록 2만 줄: 바뀐 내역 조회·되돌리기 시간(�
   t = performance.now();
   const un = ok200(await W("ae", "anaUndo", { id: e.id, log_id: lg[0].id }));
   const tUndo = performance.now() - t;
-  eq(un.questions[0].note, "");
+  eq(un.questions[0].content, "");
   t = performance.now();
   eq(code(await W("ae", "anaUndo", { id: e.id, log_id: lg[5].id })), [409, "not_latest"]);
   const tLater = performance.now() - t;
@@ -621,13 +621,13 @@ Deno.test({ name: "동시 저장(틀): 시험 만들기·줄 더하기(같은 �
   // 줄 지우기 ↔ 그 줄 칸 저장: 어느 쪽이 먼저든 줄은 지워져 있고 500 없음
   await race(["anaRowDelete", "anaCell"], { rounds: 4,
     setup: async (i) => ok200(await W("ae", "anaRowAdd", { id: pid, values: { no: `d${i}`, form: "객관식" } })).row.id as number,
-    calls: [(q) => W("ae", "anaRowDelete", { id: pid, q_id: q }), (q) => W("ae2", "anaCell", { id: pid, q_id: q, field: "note", value: "지우는 중", from: "" })],
+    calls: [(q) => W("ae", "anaRowDelete", { id: pid, q_id: q }), (q) => W("ae2", "anaCell", { id: pid, q_id: q, field: "content", value: "지우는 중", from: "" })],
     check: async ([del], q) => { eq(del.status, 200); eq((await qs()).some((x) => x.id === q), false, "줄 지워짐"); } });
   // 여러 칸(붙여넣기·정정): 같은 칸을 같은 from 으로 둘 → 하나 200, 하나 409(전부 아니면 없음)
   const [q1, q2] = await qs();
   await race(["anaCells"], { rounds: 3, statuses: [200, 409],
-    setup: async (i) => { const q = await qs(); return { i, a: q.find((x) => x.id === q1.id)!.note ?? "", b: q.find((x) => x.id === q2.id)!.note ?? "" }; },
-    calls: ["ae", "ae2"].map((u) => ({ i, a, b }: { i: number; a: string; b: string }) => W(u, "anaCells", { id: pid, cells: [{ q_id: q1.id, field: "note", value: `가${i}${u}`, from: a }, { q_id: q2.id, field: "note", value: `나${i}${u}`, from: b }] })) }); // 값은 회차마다 새로(지금 값과 같으면 "바뀐 것 없음" 200 이 되어 시험이 흔들림)
+    setup: async (i) => { const q = await qs(); return { i, a: q.find((x) => x.id === q1.id)!.content ?? "", b: q.find((x) => x.id === q2.id)!.content ?? "" }; },
+    calls: ["ae", "ae2"].map((u) => ({ i, a, b }: { i: number; a: string; b: string }) => W(u, "anaCells", { id: pid, cells: [{ q_id: q1.id, field: "content", value: `가${i}${u}`, from: a }, { q_id: q2.id, field: "content", value: `나${i}${u}`, from: b }] })) }); // 값은 회차마다 새로(지금 값과 같으면 "바뀐 것 없음" 200 이 되어 시험이 흔들림)
   // 줄 옮기기: 같은 두 줄을 서로 반대로 → 줄이 겹치거나 빠지지 않음
   const all = (await qs()).map((x) => x.id as number);
   await race(["anaRowMove"], { rounds: 4, ok: [1, 2],
