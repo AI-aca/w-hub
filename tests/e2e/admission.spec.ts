@@ -211,7 +211,7 @@ test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 �
   const sum = page.getByLabel("결과 요약");
   await expect(sum).toContainText(`${S.totalB} / 400점`);
   await expect(sum).toContainText("가상 종합 의견입니다.");
-  await expect(sum).toContainText("주의 (B 2개)");
+  await expect(sum).toContainText("아슬아슬 (B 2개)");
   await expect(sum).toContainText("반영 과목 6개");
   await expect(page.getByRole("button", { name: "다시 진단" }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "읽은 글 보기" }).first()).toBeVisible();

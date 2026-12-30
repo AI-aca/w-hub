@@ -102,7 +102,7 @@ test("한꺼번에 확정: 학년은 학교 옆 제 칸에, 머리글을 누르�
   const t = page.getByTestId("mq-grp").locator("table");
   await expect(t.locator("tbody tr")).toHaveCount(2);
   await shot(page, "5_한꺼번에확정");
-  expect(await heads(t)).toEqual([expect.any(String), "이름", "학교", "학년", "기록 기간", "견준 상대", "확정하면"]);
+  expect(await heads(t)).toEqual([expect.any(String), "이름", "학교", "학년", "기록 기간", "견준 상대", "정하면"]);
   expect(new Set(await col(t, "이름"))).toEqual(new Set(["가상나래"]));
   const g = t.locator("thead th", { hasText: "학년" });
   await g.click(); const up = await col(t, "학년");
