@@ -11,6 +11,7 @@ import { fix1, sign1 } from "../../supabase/functions/api/lib/round1.ts";
 import { cause } from "../../supabase/functions/api/lib/weekly_focus.ts";
 import { lowPick } from "../../supabase/functions/api/lib/class_focus.ts";
 import { sameSubj } from "../../supabase/functions/api/lib/subject_name.ts";
+import { withDefaults } from "../../supabase/functions/api/lib/week_default.ts";
 
 const near = (a: number | null | undefined, b: number, m: string) => { if (a == null || Math.abs(a - b) > 1e-9) throw new Error(`${m}: ${a} ≠ ${b}`); };
 const R = (session_id: number, student_id: string, subject_id: number, f: Partial<Rec>): Rec =>
@@ -494,4 +495,23 @@ Deno.test("리포트 견줌 글: 차이가 0.0 이면 '0.0점 높습니다'가 �
   deepStrictEqual(chartNote(row, st, 1, null, "", [1]), "1회 모의고사 환산 총점은 130.0점이고, 기간 평균 130.0점은 반 평균 130.0점과 같습니다.");
   const goal = (m: number) => actionPlan(row, st, [adm(m)], [], hope, () => "")[0].goal;
   deepStrictEqual([goal(0), goal(2), goal(-0.02)], ["1지망 안전선 이상 유지", "1지망 안전선 대비 +2.0 이상 유지", "모의고사 종합 130.0 → 안전선 130.0 이상"]);
+});
+
+Deno.test("주간 기록 빈칸의 기본값: 과제 빈칸 B · 결석 D(넣은 A 도) · 휴회는 그대로 · 아무것도 안 넣은 수업은 안 셈 · 기록이 하나도 없는 학생은 안 채움(원장님 답 12-31)", () => {
+  type WkRec = Parameters<typeof withDefaults>[0][number];
+  const rec = (session_id: number, student_id: string, v: Partial<WkRec> = {}): WkRec => ({ session_id, class_id: 1, student_id, subject_id: 7, hc: true, att: null, book: null, beh: null, nt: null, hw: null, act_g: null, act: null, test: null, ...v });
+  const cell = (session_id: number, on_date: string) => ({ session_id, class_id: 1, subject_id: 7, on_date });
+  // 가 · 나 · 다 = 1반, 다는 2회 날 휴회, 라 = 1반이지만 기록이 하나도 없음, 마 = 2회부터 1반(1회는 2반)
+  const day = { classOn: (s: string, d: string) => (s === "마" && d < "2030-01-08" ? 2 : 1), pausedOn: (s: string, d: string) => s === "다" && d === "2030-01-08" };
+  const recs = [rec(1, "가", { att: "출석" }), rec(1, "나", { att: "결석", hw: "A" }), rec(1, "다", { hw: "C" }), rec(2, "가", { hw: "A" }), rec(2, "다", { att: "결석" }), rec(3, "가"), rec(4, "마", { test: 90 })];
+  const out = withDefaults(recs, [cell(1, "2030-01-01"), cell(2, "2030-01-08"), cell(3, "2030-01-15"), cell(4, "2030-01-22"), cell(5, "2030-01-29")], ["가", "나", "다", "라", "마"], day);
+  const hw = (s: number) => Object.fromEntries(out.filter((r) => r.session_id === s).map((r) => [r.student_id, r.hw]).sort());
+  deepStrictEqual(hw(1), { 가: "B", 나: "D", 다: "C" }, "빈칸 B · 결석이면 넣은 A 도 D · 넣은 C 그대로 · 그날 2반이던 마는 없음");
+  deepStrictEqual(hw(2), { 가: "A", 나: "B", 다: null, 마: "B" }, "줄이 없는 학생도 B · 휴회한 다는 채우지 않음");
+  deepStrictEqual(hw(3), { 가: null }, "값이 하나도 없는 수업은 그대로");
+  deepStrictEqual(hw(4), { 가: "B", 나: "B", 다: "B", 마: "B" });
+  deepStrictEqual(hw(5), {}, "넣기 전 수업은 줄을 만들지 않음");
+  deepStrictEqual(out.filter((r) => r.student_id === "라"), [], "기록이 하나도 없는 학생");
+  deepStrictEqual(recs.map((r) => r.hw), [null, "A", "C", "A", null, null, null], "넣은 자료는 바꾸지 않음");
+  deepStrictEqual(out.filter((r) => r.auto && recs.some((x) => x.session_id === r.session_id && x.student_id === r.student_id)), [], "만든 줄에만 auto 표시");
 });
