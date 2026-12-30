@@ -9,8 +9,10 @@
 // 이 파일은 글·주소만 둔다(화면 코드를 가져오지 않음 — 시험 쪽도 그대로 읽는다).
 import { href, type Route } from "../../shared/core/route";
 import { ADM_MENUS } from "./content_adm";
+import { condB, stuHistB, stuSheetB, stuTabsB } from "./content_b";
 import { classMake, classMove } from "./content_class";
 import { DIAG_MENUS } from "./content_diag";
+import { mockBack, mockImport } from "./content_mock";
 
 export type Need = { area: string; role: "viewer" | "editor" | "admin" };
 export interface GuideStep {
@@ -58,11 +60,12 @@ export const GENERAL_BASE: GuideTask[] = [
     { text: "왼쪽 목록에서 그 메뉴의 화면을 고릅니다. 켜진 화면 이름이 제목이 됩니다." },
     { text: "왼쪽 목록 맨 위 단추로 목록을 접고 펼칩니다. 접으면 그림만 남습니다." },
   ] },
-  { id: "b-cond", title: "무엇을 볼지 고르기 — 조건 줄", steps: [
+  condB,
+  { id: "b-cond", title: "무엇을 볼지 고르기 — 조건 줄", ws: "weiz", steps: [
     // 공통 글에서 그림이 있는 단계는 이것 하나(총괄 결정): 메뉴 전체 고르기(왼쪽 위 칸)와 화면 조건(조건 줄)의 자리를 실전특강 화면으로 보인다
     { text: "메뉴 전체에 걸리는 고르기(입시 학년도, 실전특강 [과정]·[학기])는 왼쪽 목록 맨 위 칸에서, 그 화면만의 조건은 제목 아래 조건 줄에서 고릅니다.", clip: "b-cond-1", go: cls("summary") },
     { text: "제목 아래 조건 줄에서 학년도·날짜처럼 볼 것을 고릅니다." },
-    { text: "센터·학년을 고르면 그 학생만 보입니다." },
+    { text: "제목 옆의 센터나 조건 줄의 학년을 고르면 그 학생만 보입니다." },
     { text: "고른 조건은 같은 메뉴의 다른 화면으로 옮겨도 그대로 이어집니다." },
   ] },
   { id: "b-dialog", title: "창 열고 닫기", steps: [
@@ -83,7 +86,7 @@ export const GENERAL_BY_MENU: Record<string, GuideTask[]> = {
     ] },
     { id: "g-cond", title: "무엇을 볼지 고르기 — 조건 줄", steps: [
       { text: "제목 아래 조건 줄에서 [시험]·학년도를 고릅니다.", clip: "g-cond-1", go: mock("input") },
-      { text: "[센터]·학년을 고르면 그 학생만 보입니다. 석차·평균은 늘 전체 기준입니다.", clip: "g-cond-2", go: mock("total") },
+      { text: "제목 옆의 [센터]나 조건 줄의 학년을 고르면 그 학생만 보입니다. 석차·평균은 늘 전체 기준입니다.", clip: "g-cond-2", go: mock("total") },
       { text: "고른 조건은 같은 메뉴의 다른 화면(예: [순위별 정리])으로 옮겨도 그대로 이어집니다.", clip: "g-cond-3", go: mock("rank") },
     ] },
     { id: "g-student", title: "학생 한 명 찾기", need: { area: "students", role: "viewer" }, steps: [
@@ -119,6 +122,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "옆 창에서 누가 언제 어느 칸을 바꿨는지 봅니다.", clip: "m-undo-2", go: mock("input") },
       { text: "되돌릴 줄의 [되돌리기]를 누르고 확인합니다.", clip: "m-undo-3", go: mock("input") },
     ] },
+    ...mockBack(mock),
     { id: "m-view", title: "종합성적·석차 보기", need: { area: MOCK, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [종합성적]을 누르면 학생마다 영역 점수와 석차·상위 %가 나옵니다. 석차·상위 %는 늘 전체 센터 기준입니다.", clip: "m-view-1", go: mock("total") },
       { text: "[전체 접기]를 누르면 영역 칸이 접혀 합계만 보입니다. [전체 펼치기]로 다시 펼칩니다.", clip: "m-view-2", go: mock("total") },
@@ -134,7 +138,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "m-trend", title: "학생 성적 추이 보기", need: { area: MOCK, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [성적 추이]를 누르고 [학생] 칸에서 학생을 고르면 차수마다 점수·석차·상위 %가 나옵니다.", clip: "m-trend-1", go: mock("trend") },
       { text: "[다음 학생]·[앞 학생]으로 옆 학생으로 갑니다.", clip: "m-trend-2", go: mock("trend") },
-      { text: "조건 줄의 [학년도]·센터·학년을 바꾸면 그 범위의 학생과 차수만 남습니다.", clip: "m-trend-3", go: mock("trend") },
+      { text: "조건 줄의 [학년도]·학년이나 제목 옆의 센터를 바꾸면 그 범위의 학생과 차수만 남습니다.", clip: "m-trend-3", go: mock("trend") },
     ] },
     { id: "m-set", title: "시험 설정 고치기", need: { area: MOCK, role: "editor" }, steps: [
       { text: "왼쪽 목록 맨 아래 [모의고사 설정]을 누르면 지금 고른 시험의 설정이 열립니다.", clip: "m-set-1", go: mock("settings") },
@@ -142,6 +146,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "[+ 문항]으로 문항 줄을 추가하고 영역·배점을 씁니다. 배점을 줄여 이미 넣은 점수가 넘치면 그 칸은 저장하지 않습니다.", clip: "m-set-3", go: mock("settings") },
       { text: "새 시험은 [시험 목록]의 [+ 새 시험 만들기]로 만듭니다.", clip: "m-set-4", go: mock("manage") },
     ] },
+    ...mockImport(mock),
   ] },
   class: { name: "실전특강", tasks: [
     { id: "c-pick", title: "과정·학기 고르기", need: { area: CLASS, role: "viewer" }, steps: [
@@ -349,15 +354,15 @@ export const BY_MENU: Record<string, MenuGuide> = {
   ] },
   // 학생(항목 117 뼈대 9절·11절): 학생 한 명 화면의 탭마다 하는 일 + 창(등록·고치기·결과표 큰 창)·옆 창(바뀐 내역·학생 요약) 여는 법.
   //   찾기(위 띠 [학생] · [학생 검색] · 줄 누르기)는 전체 사용법의 g-student 에 있어 다시 두지 않는다. 탭 차례는 위 띠 메뉴 차례를 따르므로 글에 적지 않는다
-  students: { name: "학생", tasks: [
-    { id: "s-tabs", title: "학생 화면 읽기 — 탭마다 하는 일", need: { area: STUDENTS, role: "viewer" }, steps: [
+  students: { name: "학생", tasks: [stuTabsB(to("students")),
+    { id: "s-tabs", title: "학생 화면 읽기 — 탭마다 하는 일", ws: "weiz", need: { area: STUDENTS, role: "viewer" }, steps: [
       { text: "학생 목록에서 이름을 검색하거나 줄을 찾아 누르면 학생 화면이 [학생 정보] 탭으로 열립니다. 구분 칩·연락처·메모가 여기에 있고, 이름 옆에 학년·학교·센터가 나옵니다. 구분의 실전특강 칸은 수업 반 등록에서 자동으로 붙습니다. 해는 수업 기록이 있는 해, 지금 수강 중이면 반에 들어온 해부터 올해까지입니다.", clip: "s-tab-1", go: to("students") },
       { text: "탭 이름 아래 한 줄이 그 일의 지금 상태입니다(예: [모의고사] 탭의 응시 횟수). 흐린 탭은 아직 기록이 없는 일입니다.", clip: "s-tab-2" },
       { text: "[내신] 탭은 학기별 내신 성적, [실전특강] 탭은 수강 중인 반과 평가 요약입니다. 입시 탭(생기부·자소서·면접·지원·합격)은 그 학생의 입시 화면입니다. 볼 권한이 없는 메뉴의 탭은 나오지 않습니다.", clip: "s-tab-3" },
     ] },
     { id: "s-add", title: "학생 등록하기(창)", need: { area: STUDENTS, role: "editor" }, steps: [
       { text: "학생 목록 머리의 [+ 학생 등록]을 누르면 창이 뜹니다. 한 명은 [한 명] 탭, 여러 줄을 한꺼번에 넣을 때는 [여러 명] 탭입니다.", clip: "s-add-1", go: to("students") },
-      { text: "이름을 쓰고 학교·학년·센터를 적거나 고릅니다. 꼭 써야 하는 칸은 이름뿐입니다. 학년은 지금 학년(3월부터 셈)으로 중1 입학 연도를 정해 저장합니다(예: 지금 중2 → 작년 입학). 실전특강·내신 구분은 고르지 않습니다 — 실전특강 반에 넣을 때, 내신 성적을 넣을 때 저절로 붙습니다.", clip: "s-add-2", go: to("students") },
+      { text: "이름을 쓰고 학교·학년·센터를 적거나 고릅니다. 꼭 써야 하는 칸은 이름뿐입니다. 학년은 지금 학년(3월부터 셈)으로 중1 입학 연도를 정해 저장합니다(예: 지금 중2 → 작년 입학). 구분은 고르지 않습니다 — 수업 반에 넣을 때나 내신 성적을 넣을 때 저절로 붙습니다.", clip: "s-add-2", go: to("students") },
       { text: "[등록]을 누르면 목록에 바로 나옵니다. 알림의 [학생 화면 열기]를 누르면 그 학생 화면으로 갑니다.", clip: "s-add-3", go: to("students") },
     ] },
     { id: "s-edit", title: "학생 정보 고치기(창)", need: { area: STUDENTS, role: "editor" }, steps: [
@@ -365,22 +370,22 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "고칠 칸(예: [메모])을 고칩니다. 고친 채 ✕·Esc 로 닫으려 하면 버릴지 먼저 묻습니다.", clip: "s-edit-2" },
       { text: "[저장]을 누르면 창이 닫히고 학생 화면에 바로 나옵니다. 다른 분이 먼저 고쳤으면 어느 값을 둘지 고르는 창이 뜹니다.", clip: "s-edit-3" },
     ] },
-    { id: "s-hist", title: "바뀐 내역 보기(옆 창)", need: { area: STUDENTS, role: "viewer" }, steps: [
+    { id: "s-hist", title: "바뀐 내역 보기(옆 창)", ws: "weiz", need: { area: STUDENTS, role: "viewer" }, steps: [
       { text: "학생 화면 머리의 [바뀐 내역]을 누르면 오른쪽에 옆 창이 열립니다. 뒤 학생 화면은 그대로 보입니다.", clip: "s-hist-1" },
       { text: "언제·누가·무엇을·어느 칸을 이전 값에서 어떤 값으로 바꿨는지 한 줄씩 나옵니다. 위 [실전특강]·[학생 정보]를 누르면 그것만 보고, [전체]로 모두 봅니다.", clip: "s-hist-2" },
       { text: "✕·Esc 로 닫으면 누르던 단추 자리로 돌아갑니다.", clip: "s-hist-3" },
     ] },
-    { id: "s-sheet", title: "다른 메뉴 표에서 학생 요약 보기(옆 창)", need: { area: STUDENTS, role: "viewer" }, steps: [
+    { id: "s-sheet", title: "다른 메뉴 표에서 학생 요약 보기(옆 창)", ws: "weiz", need: { area: STUDENTS, role: "viewer" }, steps: [
       { text: "다른 메뉴의 표(예: 모의고사 [성적 입력])에서 학생 이름을 누르면 오른쪽에 학생 요약 옆 창이 뜹니다. 보던 표는 그대로입니다.", clip: "s-sheet-1", go: mock("input") },
       { text: "옆 창에는 학년·학교·센터와 일마다 지금 상태가 한 줄씩 나옵니다. ✕·Esc 로 닫으면 누른 이름으로 돌아갑니다.", clip: "s-sheet-2", go: mock("input") },
       { text: "옆 창 아래 [학생 화면 열기]를 누르면 그 메뉴 탭이 켜진 학생 화면이 열리고, 왼쪽 위 [← 모의고사 목록]으로 보던 표에 돌아갑니다. Ctrl 을 누른 채 이름을 누르면 새 탭에서 바로 학생 화면이 열립니다.", clip: "s-sheet-3", go: mock("input") },
     ] },
-    { id: "s-report", title: "진단 결과표·점수 근거 보기(큰 창)", need: { area: "admission", role: "viewer" }, steps: [
+    { id: "s-report", title: "진단 결과표·점수 근거 보기(큰 창)", ws: "weiz", need: { area: "admission", role: "viewer" }, steps: [
       { text: "[생기부] 탭의 '진단 기록'에서 [결과표 · 점수 근거](관리 권한이 없으면 '결과표 보기')를 누르면 진단 결과표가 학생 화면 위 큰 창으로 열립니다.", clip: "s-rep-1" },
       { text: "학부모용 결과표는 이 창에서 [인쇄]·[PDF로 저장]을 합니다. 창 위 [선생님용]·[점수 근거]로 종류를 바꿉니다(선생님용은 인쇄하지 않습니다. 점수 근거는 입시 관리 권한에만 나옵니다).", clip: "s-rep-2" },
       { text: "[고치러 가기]는 결과표·점수 근거를 고치는 화면으로 갑니다. ✕·Esc·뒤로 가기로 닫으면 학생 화면 그대로입니다.", clip: "s-rep-3" },
     ] },
-  ] },
+    stuHistB, stuSheetB(nsn("input"))] },
   ...ADM_MENUS,
   ...DIAG_MENUS,
 };

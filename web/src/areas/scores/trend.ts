@@ -102,7 +102,7 @@ function stuView(data: TExam[]): TemplateResult {
   const sid = (list.find((o) => o.key === M.stu) ?? list[0])?.key ?? "";
   const rows = sid ? trendRows(data, sid) : [];
   const labels = rows.map((r) => r.round + "차");
-  if (!list.length) return html`<div class="card"><div class="empty">${T.students.length ? "고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요." : "이 학년도 시험에 응시한 명부 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣으세요."}</div></div>`;
+  if (!list.length) return html`<div class="card"><div class="empty">${T.students.length ? "고른 센터·학년에 해당하는 학생이 없습니다. 제목 옆에서 [전체 센터]를, 조건 줄에서 [전체 학년]을 고르세요." : "이 학년도 시험에 응시한 명부 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣으세요."}</div></div>`;
   return html`${trendTable(rows)}
     <div class="mk-tip">${qtip(`${T.year}학년도 시험 ${data.length}개(전체 차수)에서 같은 학생(명부의 한 사람)을 묶어 보여 줍니다. 위 조건 줄의 학년도를 바꾸면 바뀝니다. 석차·상위 %는 그 시험을 본 전체 센터 학생 기준입니다. 상위 %는 석차 ÷ 응시자 수(작을수록 상위)입니다.`)}</div>
     ${!rows.length ? nothing : rows.length < MIN_TREND ? few(rows.length) : html`<div class="trgrid">${TG.map(([g, l]) => ["점수", "석차", "상위 %"].map((t) => {
@@ -128,7 +128,7 @@ function groupView(app: App, data: TExam[]): TemplateResult {
       <select class="sel" style="width:auto" aria-label="평균 값" @change=${(e: Event) => { T.metric = (e.target as HTMLSelectElement).value; app.redraw(); }}>
         ${TG.map(([g, l]) => html`<option value=${g} .selected=${live(g === T.metric)}>${l} 평균</option>`)}</select>
     </div>
-    ${!groups.length ? html`<div class="card"><div class="empty">${byClass ? "실전특강 반에 배정된 응시 학생이 없습니다. 실전특강 › 반 편성에서 학생을 반에 넣으면 보입니다." : "고른 센터에 지금 운영 센터의 응시 학생이 없습니다. 위 조건 줄에서 [전체 센터]를 고르세요."}</div></div>` : html`
+    ${!groups.length ? html`<div class="card"><div class="empty">${byClass ? "실전특강 반에 배정된 응시 학생이 없습니다. 실전특강 › 학생·반편성에서 학생을 반에 넣으면 보입니다." : "고른 센터에 지금 운영 센터의 응시 학생이 없습니다. 제목 옆에서 [전체 센터]를 고르세요."}</div></div>` : html`
     <div class="gridwrap tbox" style="margin-bottom:16px"><table class="t mk-tr" aria-label=${byClass ? "반 평균 추이" : "센터 평균 추이"}><thead>
       <tr><th rowspan="2">차수</th><th colspan="2" class="grp">전체</th>${groups.map((g) => html`<th colspan="2" class="grp">${g.label}</th>`)}</tr>
       <tr class="r2"><th class="num">${metric[1]} 평균</th><th class="num">인원</th>${groups.map(() => html`<th class="num">${metric[1]} 평균</th><th class="num">인원</th>`)}</tr></thead>
