@@ -102,7 +102,7 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
   const part = rows.filter((r) => r.filled > 0 && r.filled < r.total).length;
   // ② 과목 경보: 처리할 경보(조치 전). 순서는 전체 현황 화면과 같게(기한 지난 것 먼저, 기한 빠른 것 먼저)
-  const al = (await alertsCalc(tx, t, pre, { follows })).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
+  const al = (await alertsCalc(tx, t, pre, { assign, follows })).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
     .sort((a, b) => (a.st === "over" ? 0 : 1) - (b.st === "over" ? 0 : 1) || a.due.localeCompare(b.due));
   // ③ 집중관리(가장 최근 리포트 구간): 내 담당이면 교사별(맡은 반·과목의 과목 하위 3명), 아니면 반별(반마다 최종 하위 5명). 조치 기록이 없으면 조치 전
   const f = await focusLight(tx, t, pre, { assign, follows }); // 홈은 가벼운 길(반마다 지원 가능 판단까지 세지 않음 — 고르는 학생은 focusCalc 와 같음)

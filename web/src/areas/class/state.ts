@@ -35,7 +35,7 @@ export const WD = ["일", "월", "화", "수", "목", "금", "토"];
 
 export const S = {
   ws: "", meta: null as Meta | null, metaErr: "", courseId: 0, termId: 0,
-  term: null as TermData | null, termLoading: 0, roster: null as Enr[] | null, rosterCourse: 0, /** 담당 선생님의 맡은 반(이 과정, 서버가 줌) — null 이면 맡지 않은 반을 묻지 않음 */ own: null as number[] | null,
+  term: null as TermData | null, termLoading: 0, roster: null as Enr[] | null, rosterCourse: 0, /** 명단을 받을 때의 학기(own 이 학기마다 다름) */ rosterTerm: 0, /** 담당 선생님의 맡은 반(고른 학기, 서버가 줌) — null 이면 맡지 않은 반을 묻지 않음 */ own: null as number[] | null,
   // 읽기 실패: 알림만 띄우면 본문이 '불러오는 중…'에 남는다 — 그 자리에 까닭 + [다시 시도](failHere)를 그리도록 남긴다(#161, 누름 점검 중간 결과)
   termErr: "", rosterErr: "",
   /** 같은 이름 구별 글(TermData.same — 명부를 받을 때도 새로) */
@@ -57,7 +57,7 @@ export const atName = (at: At): string => {
 };
 
 export function reset(ws: string): void {
-  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, own: null, termErr: "", rosterErr: "", same: {}, schools: {} });
+  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, rosterTerm: 0, own: null, termErr: "", rosterErr: "", same: {}, schools: {} });
 }
 
 export async function loadMeta(app: App): Promise<void> {
@@ -107,11 +107,12 @@ export const areaOn = (app: App, area: string, need: "viewer" | "editor" | "admi
 
 // 응답 뒤 지금 과정과 견준다: 과정을 빨리 바꾸면 늦게 온 앞 과정 명단은 버린다(검수 Lq7 낮음 2)
 export async function loadRoster(app: App, courseId: number): Promise<void> {
-  S.rosterCourse = courseId;
+  const term = S.courseId === courseId ? S.termId : 0; // 맡은 반(own)은 고른 학기의 것
+  S.rosterCourse = courseId; S.rosterTerm = term;
   try {
-    const d = await api<Rosters>("rosterList", { course_id: courseId });
-    if (S.rosterCourse === courseId) { setRoster(d); S.rosterErr = ""; }
-  } catch (e) { if (S.rosterCourse === courseId) S.rosterErr = errMsg(e); }
+    const d = await api<Rosters>("rosterList", { course_id: courseId, term_id: term || undefined });
+    if (S.rosterCourse === courseId && S.rosterTerm === term) { setRoster(d); S.rosterErr = ""; }
+  } catch (e) { if (S.rosterCourse === courseId && S.rosterTerm === term) S.rosterErr = errMsg(e); }
   app.redraw();
 }
 
