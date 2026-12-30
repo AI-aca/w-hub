@@ -1,5 +1,5 @@
 // 작업공간 B 선생님의 하루(총괄 task_0fc524d6d83c): 센터 하나만 맡은 편집 선생님 계정으로 홈 → 일일보고 쓰기·고치기 → 온라인 진단
-//   (시험지 고르기 · 입장 코드 · 학생 응시 · 채점 결과 · 성적표 · 수동 입력) → 내신 성적 입력 → 생기부 · 자소서 · 면접 · 지원·합격.
+//   (시험지 고르기 · 입장 코드 · 학생 응시 · 채점 결과 · 성적표 · 점수 직접 넣기) → 내신 성적 입력 → 생기부 · 자소서 · 면접 · 지원·합격.
 //   이미 걸은 B 차례(daily_walk_b · wsb_diag_walk 1·2 · wsb_naesin_walk · wsb_adm_walk 1~3)는 모두 '모든 센터' 계정이었다.
 //   여기서는 B 에 센터를 하나 더 만들어 둘째 센터 학생이 이 선생님 화면에 섞이지 않는지 · 홈의 수와 화면의 수가 같은지를 본다.
 //   볼 것: 새로 고친 뒤 값 · 눌러도 아무 일 없는 단추 · 권한 없는 단추 · 500/NaN/undefined.
@@ -184,7 +184,7 @@ test("2 일일보고: 그날 줄 쓰기 → 새로 고침 → 고치기 → 새�
   done("2b. 수강료 고치기", "새로 고친 뒤 230,000");
 });
 
-test("3 온라인 진단: 시험지 고르기 → 입장 코드 → 학생 응시 · 제출 → 채점 결과 · 확정 → 성적표 → 수동 입력", async ({ page, browser }) => {
+test("3 온라인 진단: 시험지 고르기 → 입장 코드 → 학생 응시 · 제출 → 채점 결과 · 확정 → 성적표 → 점수 직접 넣기", async ({ page, browser }) => {
   test.setTimeout(600_000);
   await teacher(page);
   await press(top(page, "온라인 진단"));
@@ -259,7 +259,7 @@ test("3 온라인 진단: 시험지 고르기 → 입장 코드 → 학생 응�
   await shot(page, "진단_성적표");
   await page.keyboard.press("Escape");
   done("3c. 성적표 보기", "-", kpi.slice(0, 80));
-  await press(dside(page, "수동 입력"));
+  await press(dside(page, "점수 직접 넣기"));
   await idle(page);
   await type(page.getByTestId("diag-man-name"), "가상하루종이");
   const gr = page.locator("select[data-testid=diag-man-grade]");
@@ -270,9 +270,9 @@ test("3 온라인 진단: 시험지 고르기 → 입장 코드 → 학생 응�
   await expect(toast(page)).toContainText(/넣었습니다|저장/);
   await page.reload(); await idle(page);
   await expect(page.getByTestId("diag-man-list")).toContainText("가상하루종이");
-  await clean(page, "수동 입력");
+  await clean(page, "점수 직접 넣기");
   await shot(page, "진단_수동입력_목록");
-  done("3d. 수동 입력(영역별 두 칸) → 넣기", "새로 고친 뒤 목록에 남음");
+  done("3d. 점수 직접 넣기(영역별 두 칸) → 넣기", "새로 고친 뒤 목록에 남음");
 });
 
 test("4 내신: 성적 입력 둘 → 새로 고침 · 둘째 센터 학생은 고르기에 없음 → 홈 수 = 화면", async ({ page }) => {

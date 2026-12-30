@@ -27,7 +27,7 @@ export const DIAG_MENUS: Record<string, MenuGuide> = {
       { text: "왼쪽 맨 아래 [온라인 진단 설정]을 누르면 [학급 목록] 탭이 열립니다.", clip: "dg-cls-1", go: to("settings") },
       { text: "[새 학년 이름]에 학년(예: 중2)을 쓰고 [학년 추가]를 누릅니다.", clip: "dg-cls-2", go: to("settings") },
       { text: "[+ 1개 학급]으로 줄을 추가해 학급 이름을 위에서부터 차례대로 씁니다. 미달반 칸을 켜면 총점이 가장 낮은 학급 평균의 70%보다 낮을 때만 그 반을 추천합니다.", clip: "dg-cls-3", go: to("settings") },
-      { text: "머리의 [저장]을 누릅니다. 입장 코드 발급·수동 입력의 학급 칸에 이 학급들이 나옵니다.", clip: "dg-cls-4", go: to("settings") },
+      { text: "머리의 [저장]을 누릅니다. 입장 코드 발급·점수 직접 넣기의 학급 칸에 이 학급들이 나옵니다.", clip: "dg-cls-4", go: to("settings") },
     ] },
     { id: "d-take", title: "학생에게 시험 보게 하기 — 입장 코드", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 [응시 관리]를 누르고 머리의 [+ 입장 코드 발급]을 누릅니다. 왼쪽 위 시험지 아래의 같은 단추도 같은 창을 엽니다.", clip: "dg-take-1", go: to("sessions") },
@@ -46,10 +46,10 @@ export const DIAG_MENUS: Record<string, MenuGuide> = {
       { text: "줄의 [채점하기]를 누르면 문항별 학생 답·정답·판정이 창에 나옵니다. 빈 점수(주관형 등)를 넣고 [저장]을 누릅니다.", clip: "dg-grade-2", go: to("grading") },
       { text: "빈 점수가 없으면 [확정]을 누릅니다. AI 키가 있으면 [AI 채점 다시 하기]로 주관형을 다시 매기고, '끝나면 바로 확정'을 켜 두면 빈 점수가 없을 때 바로 확정됩니다.", clip: "dg-grade-3", go: to("grading") },
     ] },
-    { id: "d-manual", title: "종이 시험 점수 넣기 — 수동 입력", need: { area: DG, role: "editor" }, steps: [
-      { text: "왼쪽 [수동 입력]을 누르고 [이름]을 쓴 뒤 [학년]을 고릅니다. [학급] 칸에는 학급 목록에 있는 그 학년 학급만 나옵니다.", clip: "dg-man-1", go: to("manual") },
+    { id: "d-manual", title: "종이 시험 — 점수 직접 넣기", need: { area: DG, role: "editor" }, steps: [
+      { text: "왼쪽 [점수 직접 넣기]를 누르고 [이름]을 쓴 뒤 [학년]을 고릅니다. [학급] 칸에는 학급 목록에 있는 그 학년 학급만 나옵니다.", clip: "dg-man-1", go: to("manual") },
       { text: "입력 꼴([문항별]·[영역별])을 고르고 점수를 넣습니다. 점수를 넣으면 학급을 추천하고, 추천과 다른 학급을 고르면 한 번 묻습니다.", clip: "dg-man-2", go: to("manual") },
-      { text: "[넣기]를 누르면 확정된 응시 기록이 되어 아래 '수동으로 넣은 기록'에 나옵니다. 처음부터 다시 쓰려면 [비우기]를 누릅니다.", clip: "dg-man-3", go: to("manual") },
+      { text: "[넣기]를 누르면 확정된 응시 기록이 되어 아래 '직접 넣은 기록'에 나옵니다. 처음부터 다시 쓰려면 [비우기]를 누릅니다.", clip: "dg-man-3", go: to("manual") },
     ] },
     { id: "d-records", title: "응시 기록 고치기·여럿 삭제·되살리기", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 [응시 기록]에서 위 [응시 연도]·[학년]으로 좁힙니다. 기록이 아주 많으면 최근 것만 보인다는 알림이 뜹니다 — 오래된 기록도 그대로 있으니 시험지를 골라 찾습니다.", clip: "dg-rec-1", go: to("attempts") },

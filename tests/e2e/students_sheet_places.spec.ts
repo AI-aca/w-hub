@@ -42,7 +42,7 @@ const PLACES: [string, () => string, ((p: Page) => Promise<void>) | null, (p: Pa
   ["모의고사 종합성적", () => `${D.wsA}/mock/${D.mock}/total`, null, first],
   ["내신 성적 입력(학생 요약 칸의 보기)", () => `${D.wsA}/${nsq("input")}`, null, (p) => p.locator(".main td.act a[data-sheet]").first()],
   ["내신 우수자 명단(실제 이름)", () => `${D.wsA}/${nsq("honor")}`, async (p) => { await p.getByLabel("이름 다 보기", { exact: true }).check(); }, first],
-  ["내신 학생별 추이(학생 이름 제목)", () => `${D.wsA}/${nsq("student")}`, async (p) => { await p.getByLabel("학생", { exact: true }).selectOption({ index: 1 }); }, (p) => p.locator(".main h3 a[data-sheet]")],
+  ["내신 학생별 점수 변화(학생 이름 제목)", () => `${D.wsA}/${nsq("student")}`, async (p) => { await p.getByLabel("학생", { exact: true }).selectOption({ index: 1 }); }, (p) => p.locator(".main h3 a[data-sheet]")],
 ];
 
 /** 한 자리를 눌러 봄 */

@@ -68,7 +68,7 @@ test("이름 칸: 같은 이름이 여럿이면 모두 보이고 Enter 로 넣�
   await c.press("Escape");
 });
 
-test("학생별 추이의 이름 찾기: 새 꼴 · 옛 꼴로 한 명 · 여럿이면 고르지 않고 알림", async ({ page }) => {
+test("학생별 점수 변화의 이름 찾기: 새 꼴 · 옛 꼴로 한 명 · 여럿이면 고르지 않고 알림", async ({ page }) => {
   await openAs(page, OWNER, url("student"), 60_000);
   const box = page.getByLabel("학생 이름 검색"), now = page.getByLabel("학생", { exact: true });
   const go = async (q: string) => { await box.fill(q); await box.press("Enter"); await box.blur(); };

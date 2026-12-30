@@ -1,4 +1,4 @@
-// 내신 › 성적 결과 탭(5-C): 성적 통계(원본 V-10) · 학교별 추이(V-11) · 학생별 추이(V-12). 우수자 명단(V-13)은 honor.ts.
+// 내신 › 성적 결과 탭(5-C): 성적 통계(원본 V-10) · 학교별 점수 변화(V-11) · 학생별 점수 변화(V-12). 우수자 명단(V-13)은 honor.ts.
 // 원자료는 서버 naesinQuery(원본 resultQuery S-35): 통계·우수자는 고른 학년도, 추이는 전 학년도. 계산·글자는 계산 파일(naesin_calc)이 내고
 // 여기서는 그리기만 한다(result_view.ts). 사이드바의 학교·학년·학교급·시험을 그대로 쓴다(원본과 같음).
 // 다른 탭(성적 입력)에 다녀오면 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
@@ -27,7 +27,7 @@ let again = (): void => {};
 export function markStale(): void { Q.stale = true; }
 export function resetResults(): void { Object.assign(Q, { key: "", rows: null, err: "", stale: true, person: "" }); }
 
-/** 학생별 추이의 고른 학생 ↔ 주소(st = 명부 학생 번호 — 학생 화면 [학생별 추이]에서 옴 · 새로 고쳐도 남음). 명부와 이어지지 않은 기록은 번호가 없어 적지 않는다 */
+/** 학생별 점수 변화의 고른 학생 ↔ 주소(st = 명부 학생 번호 — 학생 화면 [학생별 점수 변화]에서 옴 · 새로 고쳐도 남음). 명부와 이어지지 않은 기록은 번호가 없어 적지 않는다 */
 export const applyStudentQ = (q: Record<string, string>): void => { if (q.st) Q.person = q.st; };
 export const studentQ = (): Record<string, string> => (/^[0-9a-f-]{36}$/i.test(Q.person) ? { st: Q.person } : {});
 

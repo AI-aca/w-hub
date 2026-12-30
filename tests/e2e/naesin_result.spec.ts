@@ -1,4 +1,4 @@
-// 5-C 화면 시험: 성적 › 내신 결과 탭 — 통계(담당자별은 관리만), 학교별 추이, 학생별 추이(학교 표 → 한 학생), 우수자 명단(기준 점수·숫자·학교별, 이름 가림·실제 이름은 관리만),
+// 5-C 화면 시험: 성적 › 내신 결과 탭 — 통계(담당자별은 관리만), 학교별 점수 변화, 학생별 점수 변화(학교 표 → 한 학생), 우수자 명단(기준 점수·숫자·학교별, 이름 가림·실제 이름은 관리만),
 // 사용법 안내. 우수자 그림 만들기는 없앰(2026-12-14). 값 하나하나의 원본 대조는 naesin_compare.spec.ts.
 // scores_naesin 영역은 운영에서 꺼져 있고(ready=false) 이 시험에서만 켠다.
 import { execFileSync } from "node:child_process";
@@ -119,19 +119,19 @@ test("통계(관리 권한): 담당자별 표가 보임", async ({ page }) => {
   expect(await no.evaluate(bg)).toBe(await main.locator("table.g thead th").first().evaluate(bg));
 });
 
-test("학교별 추이: 회차가 셋보다 적으면(이 자료 2회) 그래프 없이 안내 한 줄과 회차별 표(전 학년도) — 원장님 결정 12-22 8번", async ({ page }) => {
+test("학교별 점수 변화: 회차가 셋보다 적으면(이 자료 2회) 그래프 없이 안내 한 줄과 회차별 표(전 학년도) — 원장님 결정 12-22 8번", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "school");
   const main = page.locator(".main");
-  await expect(main.locator("h1")).toHaveText("학교별 추이");
+  await expect(main.locator("h1")).toHaveText("학교별 점수 변화");
   await expect(main.getByTestId("nr-few")).toHaveText("회차가 3개 이상이면 그래프가 함께 나옵니다(지금 2회).");
-  await expect(main.getByRole("img", { name: "추이 그래프" })).toHaveCount(0);
+  await expect(main.getByRole("img", { name: "점수 변화 그래프" })).toHaveCount(0);
   const rows = main.locator(".card", { hasText: "시험별 표" }).locator("tbody tr");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText(`${year - 1}학년도 2학기 기말고사`);
   await shot(page, "76_내신_학교별추이");
 });
 
-test("학교별 추이: 잇달아 난 알림이 그래프·표를 덮지 않음 — 앞의 성공 알림은 접힘 · 다른 화면으로 옮기면 접힘(1440·390)", async ({ page }) => {
+test("학교별 점수 변화: 잇달아 난 알림이 그래프·표를 덮지 않음 — 앞의 성공 알림은 접힘 · 다른 화면으로 옮기면 접힘(1440·390)", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "school");
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await page.setViewportSize({ width: w, height: h });
@@ -148,17 +148,17 @@ test("학교별 추이: 잇달아 난 알림이 그래프·표를 덮지 않음 
   await say("가상 앞 화면 알림");
   await page.waitForTimeout(1200);
   await page.evaluate(() => { location.hash = location.hash.replace("/school", "/student"); });
-  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  await expect(page.locator(".main h1")).toHaveText("학생별 점수 변화");
   await expect(left("가상 앞 화면 알림"), "코드가 옮기면 남음").toBeVisible();
   await page.mouse.move(700, 300);
-  await page.locator(".side").getByRole("link", { name: "학교별 추이" }).click();
-  await expect(page.locator(".main h1")).toHaveText("학교별 추이");
+  await page.locator(".side").getByRole("link", { name: "학교별 점수 변화" }).click();
+  await expect(page.locator(".main h1")).toHaveText("학교별 점수 변화");
   await expect(left("가상 앞 화면 알림"), "사람이 눌러 옮기면 접힘").toHaveCount(0);
   await page.evaluate(() => document.documentElement.style.removeProperty("--toast-life"));
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 
-test("학생별 추이: 학교를 고르면 학생 표 → 이름을 누르면 한 학생(작년 중1 → 올해 중2 한 줄)", async ({ page }) => {
+test("학생별 점수 변화: 학교를 고르면 학생 표 → 이름을 누르면 한 학생(작년 중1 → 올해 중2 한 줄)", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "student");
   const main = page.locator(".main");
   await expect(main).toContainText("학교나 학생을 고르면"); // 빈 안내는 한 줄(항목 117 — 긴 안내 글 없음)
@@ -185,7 +185,7 @@ test("학생별 추이: 학교를 고르면 학생 표 → 이름을 누르면 �
 });
 
 // 원본 B-59·C-08(대조표 53): 한 학생 머리 글은 '학교 · 지금 n학년 · 과목', 지금 1~3학년이 아니면 'n입학'(gradeTxt), [← 학교 표로]는 학교 표로 돌아감
-test("학생별 추이 한 학생: 머리 글(지금 n학년 · 졸업한 학생은 n입학) · [← 학교 표로]로 학교 표에 돌아감", async ({ page, request }) => {
+test("학생별 점수 변화 한 학생: 머리 글(지금 n학년 · 졸업한 학생은 n입학) · [← 학교 표로]로 학교 표에 돌아감", async ({ page, request }) => {
   // 작년 고3 학생 하나(올해 기준 4학년 → 입학 연도로 보임)를 이 시험에서만 넣고 끝에 지운다(다른 시험의 줄 수를 바꾸지 않게)
   const old = (await call(request, S.owner, "studentSave", { name: "결과마", center_id: S.cid })).id as string;
   sql(`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name) values
@@ -367,41 +367,41 @@ test("우수자 명단: 기준 점수 칸 거절(빈 값·글자·음수·소수
   await expect(total).toHaveText("2");
 });
 
-test("효과 없는 조건 칸은 숨김: 학교별 추이(학년도·시험 없음) · 학생별 추이(시험·학교급 없음) — 성적 통계에는 모두 있음", async ({ page }) => {
+test("효과 없는 조건 칸은 숨김: 학교별 점수 변화(학년도·시험 없음) · 학생별 점수 변화(시험·학교급 없음) — 성적 통계에는 모두 있음", async ({ page }) => {
   await open(page, "nr-adm@test.kr", "stats");
   const cond = page.locator(".cond"), nav = page.getByRole("navigation", { name: "내신 화면" });
   for (const l of ["학년도", "학교급", "학교"]) await expect(cond.getByLabel(l, { exact: true })).toHaveCount(1);
   await expect(cond.getByRole("group", { name: "시험", exact: true })).toHaveCount(1);
-  await nav.getByRole("link", { name: "학교별 추이", exact: true }).click();
-  await expect(page.locator(".main h1")).toHaveText("학교별 추이");
+  await nav.getByRole("link", { name: "학교별 점수 변화", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("학교별 점수 변화");
   await expect(cond.getByLabel("학년도", { exact: true })).toHaveCount(0);
   await expect(cond.getByRole("group", { name: "시험", exact: true })).toHaveCount(0);
   await expect(cond.getByLabel("학교", { exact: true })).toHaveCount(1);
-  await nav.getByRole("link", { name: "학생별 추이", exact: true }).click();
-  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  await nav.getByRole("link", { name: "학생별 점수 변화", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("학생별 점수 변화");
   await expect(cond.getByRole("group", { name: "시험", exact: true })).toHaveCount(0);
   await expect(cond.getByLabel("학교급", { exact: true })).toHaveCount(0);
   await expect(cond.getByLabel("학년도", { exact: true })).toHaveCount(1);
 });
 
-test("숨긴 칸의 값은 그 화면에서 쓰지 않음(H-1): 통계에서 고등학교 → 학생별 추이는 학교 목록에 중·고 모두 · 요약·주소에 학교급 없음 · 돌아가면 고등학교 그대로", async ({ page }) => {
+test("숨긴 칸의 값은 그 화면에서 쓰지 않음(H-1): 통계에서 고등학교 → 학생별 점수 변화는 학교 목록에 중·고 모두 · 요약·주소에 학교급 없음 · 돌아가면 고등학교 그대로", async ({ page }) => {
   await open(page, "nr-adm@test.kr", "stats");
   const cond = page.locator(".cond"), nav = page.getByRole("navigation", { name: "내신 화면" }), sum = cond.locator(".cond-v");
   const y0 = await cond.getByLabel("학년도", { exact: true }).inputValue();
   await cond.getByLabel("학교급", { exact: true }).selectOption({ label: "고등학교" });
   await expect(page).toHaveURL(/[?&]l=%EA%B3%A0(&|$)|[?&]l=고(&|$)/);
   await expect(sum).toContainText("고등학교 전체");
-  await nav.getByRole("link", { name: "학생별 추이", exact: true }).click();
-  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  await nav.getByRole("link", { name: "학생별 점수 변화", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("학생별 점수 변화");
   const school = cond.getByLabel("학교", { exact: true });
   await expect(school.locator("option", { hasText: "결과중" })).toHaveCount(1);
   await expect(school.locator("option", { hasText: "결과고" })).toHaveCount(1);
   await expect(school.locator("option").first()).toHaveText("전체 학교"); // 숨긴 시험의 건수를 세지 않음
   await expect(sum).not.toContainText("고등학교");
   await expect(page).not.toHaveURL(/[?&](l|e)=/);
-  // 학교별 추이: 학년도·시험을 숨김 → 주소에 y·e 없음
-  await nav.getByRole("link", { name: "학교별 추이", exact: true }).click();
-  await expect(page.locator(".main h1")).toHaveText("학교별 추이");
+  // 학교별 점수 변화: 학년도·시험을 숨김 → 주소에 y·e 없음
+  await nav.getByRole("link", { name: "학교별 점수 변화", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("학교별 점수 변화");
   await expect(page).not.toHaveURL(/[?&](y|e)=/);
   await expect(school.locator("option", { hasText: "결과중" })).toHaveCount(0); // 학교급 칸이 있는 화면은 고른 고등학교로 거름
   // 칸이 있는 화면으로 돌아가면 앞서 고른 값이 그대로
@@ -425,19 +425,19 @@ test("학교를 골랐다 '전체'로 돌리면 학교급은 남고, 학교 고�
   await expect(school.locator("option").first(), "첫 줄 글은 그 학교급 전체").toHaveText("중학교 전체");
 });
 
-test("숨긴 칸의 값은 새로 고쳐도 남음(#154 확인 검수 L-1): 통계에서 고등학교·2학기 기말 → 학생별 추이에서 새로 고침 → 돌아가면 그대로 · 이 탭 저장이 없으면(주소만 받은 사람) 기본값", async ({ page }) => {
+test("숨긴 칸의 값은 새로 고쳐도 남음(#154 확인 검수 L-1): 통계에서 고등학교·2학기 기말 → 학생별 점수 변화에서 새로 고침 → 돌아가면 그대로 · 이 탭 저장이 없으면(주소만 받은 사람) 기본값", async ({ page }) => {
   await open(page, "nr-adm@test.kr", "stats");
   const cond = page.locator(".cond"), nav = page.getByRole("navigation", { name: "내신 화면" });
   const exam = page.getByRole("group", { name: "시험", exact: true });
   await cond.getByLabel("학교급", { exact: true }).selectOption({ label: "고등학교" });
   await exam.getByRole("button", { name: "2학기 기말" }).click();
   await expect(page).toHaveURL(/[?&]e=2-/);
-  await nav.getByRole("link", { name: "학생별 추이", exact: true }).click();
-  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  await nav.getByRole("link", { name: "학생별 점수 변화", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("학생별 점수 변화");
   await expect(page).not.toHaveURL(/[?&](l|e)=/);
   const trendUrl = page.url();
   await page.reload();
-  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  await expect(page.locator(".main h1")).toHaveText("학생별 점수 변화");
   await expect(page).not.toHaveURL(/[?&](l|e)=/); // 새로 고쳐도 숨긴 값은 주소에 싣지 않음
   await nav.getByRole("link", { name: "성적 통계", exact: true }).click();
   await expect(page.locator(".main h1")).toHaveText("성적 통계");
@@ -447,7 +447,7 @@ test("숨긴 칸의 값은 새로 고쳐도 남음(#154 확인 검수 L-1): 통�
   await page.goto(trendUrl);
   await page.addInitScript(() => sessionStorage.clear()); // 새로 고친 문서가 읽기 전에 비움(새 탭과 같음 — 화면이 떠 있는 동안 지우면 늦게 온 응답의 다시 그리기가 또 적음)
   await page.reload();
-  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  await expect(page.locator(".main h1")).toHaveText("학생별 점수 변화");
   await nav.getByRole("link", { name: "성적 통계", exact: true }).click();
   await expect(page.locator(".main h1")).toHaveText("성적 통계");
   await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("");
@@ -462,7 +462,7 @@ test("시험 칸을 숨긴 추이 화면: '사용 안 함' 학교도 옛 기록�
     values (${e0}, '옛학생', 0, ${cid}, (select id from org.schools where name = '옛기록고'), '고1', 77, '정상', 'legacy')`);
   try {
     await open(page, "nr-adm@test.kr", "student");
-    for (const name of ["학생별 추이", "학교별 추이"]) {
+    for (const name of ["학생별 점수 변화", "학교별 점수 변화"]) {
       await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name, exact: true }).click();
       await expect(page.locator(".main h1")).toHaveText(name);
       const school = page.locator(".cond").getByLabel("학교", { exact: true });
@@ -516,14 +516,14 @@ test("서버 오류 때(품질 5-C D2): 알림과 [다시 불러오기]만 — '
   await expect(main.locator(".kpi-strip")).toHaveCount(0);
   await expect(main).not.toContainText("응시 인원");
   await shot(page, "88_내신_결과_서버오류");
-  // 다른 탭(학교별·학생별 추이)도 같은 모양. 탭을 옮기면 원자료를 다시 받으므로 그 응답(실패)을 기다린 뒤 본다
+  // 다른 탭(학교별·학생별 점수 변화)도 같은 모양. 탭을 옮기면 원자료를 다시 받으므로 그 응답(실패)을 기다린 뒤 본다
   const queried = () => page.waitForResponse((r) => String(r.request().postData() ?? "").includes("\"naesinQuery\""));
   let q = queried();
-  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "학교별 추이", exact: true }).click();
+  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "학교별 점수 변화", exact: true }).click();
   await q;
   await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
   await expect(main).not.toContainText("기록이 없습니다");
-  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "학생별 추이", exact: true }).click();
+  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "학생별 점수 변화", exact: true }).click();
   await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
   await expect(main.getByLabel("학생 이름 검색")).toHaveCount(0);
   q = queried();
@@ -610,7 +610,7 @@ test("내신 표 정렬: 성적 통계 두 표 · 학생별 점수 · 우수자 
   await expect(bySchool.locator("tfoot td").first(), "합계 줄은 늘 맨 아래").toHaveText("합계");
   await shot(page, "79_내신_우수자_정렬");
   await prPhoto(page, 865, "naesin-honor-sorted");
-  // 학생별 추이(결과중): 결과가 70 → 100(+30), 결과나 90 → 85(-5)
+  // 학생별 점수 변화(결과중): 결과가 70 → 100(+30), 결과나 90 → 85(-5)
   await page.goto("/#/weiz/naesin/student");
   const sel = page.getByLabel("학교", { exact: true });
   await sel.selectOption((await sel.locator("option", { hasText: "결과중" }).getAttribute("value"))!);

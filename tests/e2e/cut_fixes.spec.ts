@@ -355,7 +355,7 @@ test("줄 맞춤이 옮겨 가는 사이에 또 굴려도 떠난 줄로 되돌�
   }
 });
 
-test("폭 1280 · 움직임 줄이기: 성적 통계 · 학생별 추이 · 계정 · 합격·링크 표가 상자 안에 들어감", async ({ page }) => {
+test("폭 1280 · 움직임 줄이기: 성적 통계 · 학생별 점수 변화 · 계정 · 합격·링크 표가 상자 안에 들어감", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: "reduce" });

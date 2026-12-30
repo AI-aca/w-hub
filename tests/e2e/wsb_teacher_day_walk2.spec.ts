@@ -178,7 +178,7 @@ test("3 내신: 성적 입력 → 통계 · 추이 · 우수자 명단 → 기�
   for (const [nm, v] of [[WHO, "91"], [MATE, "88.5"]]) await expect(page.getByLabel(`${SCH} 중2 ${nm} 점수`)).toHaveValue(v);
   await look(page, "내신_성적입력");
   done("3a. 내신 성적 둘", "새로 고친 뒤 남음");
-  for (const s of ["성적 통계", "학교별 추이", "학생별 추이", "우수자 명단"]) { await press(side(page, s)); await idle(page); await page.waitForTimeout(400); await look(page, `내신_${s.replace(" ", "")}`); if (s === "성적 통계") expect(await text(page), "평균 (91+88.5)/2 = 89.75").toMatch(/89\.[78]/); }
+  for (const s of ["성적 통계", "학교별 점수 변화", "학생별 점수 변화", "우수자 명단"]) { await press(side(page, s)); await idle(page); await page.waitForTimeout(400); await look(page, `내신_${s.replace(" ", "")}`); if (s === "성적 통계") expect(await text(page), "평균 (91+88.5)/2 = 89.75").toMatch(/89\.[78]/); }
   done("3b. 성적 통계 · 추이 둘 · 우수자 명단", "-", "평균 손 계산 89.75");
   await press(side(page, "문항 입력"));
   await idle(page);

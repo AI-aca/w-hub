@@ -66,7 +66,7 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
     const st = stat(mine);
     return html`<li><b>${sj}</b> <span class="note">평균 ${num(st.avg)} · ${scored(mine)}회</span><br>
       ${mine.map((r, i) => html`${i ? " → " : ""}<span class="nw">${examShort(r.school_year, r.semester, r.period)}${r.detail_subject ? ` ${r.detail_subject}` : ""} ${scoreText(r)}</span>`)}
-      <a class="lnk stu-trend" href=${toTrend(app, mine[mine.length - 1])}>학생별 추이</a></li>`;
+      <a class="lnk stu-trend" href=${toTrend(app, mine[mine.length - 1])}>학생별 점수 변화</a></li>`;
   });
   const cols: Col<NaesinRow>[] = [
     { key: "exam", label: "시험", left: true, value: ord, cell: (r) => html`<a class="lnk" href=${toInput(app, r)}>${nw(examShort(r.school_year, r.semester, r.period))}</a>` },

@@ -896,7 +896,7 @@ export const TASKS: Task[] = [
     },
   } },
   { id: "n-trend", prep: (p) => go(p, naesinUrl("input", "1-기말")), steps: {
-    "n-trend-1": async (p) => { await click(p, side(p, ui("n-trend-1"))); await expect(p.getByRole("img", { name: "추이 그래프" }).or(p.getByTestId("nr-few")).first()).toBeVisible(LOAD); }, // 회차가 셋보다 적으면 그래프 대신 안내(12-22 8번)
+    "n-trend-1": async (p) => { await click(p, side(p, ui("n-trend-1"))); await expect(p.getByRole("img", { name: "점수 변화 그래프" }).or(p.getByTestId("nr-few")).first()).toBeVisible(LOAD); }, // 회차가 셋보다 적으면 그래프 대신 안내(12-22 8번)
     "n-trend-2": async (p) => { await choose(p, hcond(p).getByLabel(ui("n-trend-2"), { exact: true }), String(S.sc[NS.m1])); await rest(p, 600); },
     "n-trend-3": async (p) => {
       await click(p, side(p, ui("n-trend-3", 0)));
@@ -904,7 +904,7 @@ export const TASKS: Task[] = [
       await expect(sel.locator("option")).not.toHaveCount(1, LOAD);
       const v = await sel.locator("option", { hasText: NAMES[0] }).first().getAttribute("value", LOAD);
       await choose(p, sel, v!);
-      await expect(p.getByRole("img", { name: "추이 그래프" }).or(p.getByTestId("nr-few")).first()).toBeVisible(LOAD);
+      await expect(p.getByRole("img", { name: "점수 변화 그래프" }).or(p.getByTestId("nr-few")).first()).toBeVisible(LOAD);
     },
     "n-trend-4": async (p) => { await click(p, p.getByRole("button", { name: ui("n-trend-4", 1), exact: true })); await click(p, p.getByRole("button", { name: ui("n-trend-4", 0), exact: true })); },
   } },

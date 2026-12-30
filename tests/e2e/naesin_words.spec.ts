@@ -1,4 +1,4 @@
-// 내신 성적 낱말 묶음(총괄 결정 2026-12-29): 성적 입력 · 성적 통계 · 학교별 추이 · 학생별 추이 · 우수자 명단. 자료는 모두 가상
+// 내신 성적 낱말 묶음(총괄 결정 2026-12-29): 성적 입력 · 성적 통계 · 학교별 점수 변화 · 학생별 점수 변화 · 우수자 명단. 자료는 모두 가상
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";

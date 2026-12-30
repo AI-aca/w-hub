@@ -28,7 +28,7 @@ export function donut(bands: [string, number][], n: number): TemplateResult {
 }
 
 /** 꺾은선 그래프(여러 선). y 는 0~100 점수 눈금 */
-/** fill = 카드 한 장 폭을 혼자 쓰는 그래프(학생별 추이): 넓은 화면(1400 이상)에서는 그림 폭을 넓혀 카드 폭을 채우고 높이는 그대로(총괄 판정 msg_3b47c89607e6) */
+/** fill = 카드 한 장 폭을 혼자 쓰는 그래프(학생별 점수 변화): 넓은 화면(1400 이상)에서는 그림 폭을 넓혀 카드 폭을 채우고 높이는 그대로(총괄 판정 msg_3b47c89607e6) */
 export function lines(labels: string[], sets: Series[], unit = "", fill = false): TemplateResult {
   const wide = fill && window.innerWidth >= 1400;
   const W = wide ? 1300 : 760, H = 270, L = 52, R = 40, T = 14, B = 28; // 왼쪽 · 오른쪽 여백: 눈금 · 회차 글(14.5px — result.css)이 잘리지 않게
@@ -40,7 +40,7 @@ export function lines(labels: string[], sets: Series[], unit = "", fill = false)
   let ci = 0;
   const look = sets.map((s) => (s.center ? CENTER_LINE : chartLine(ci++))); // 학교 8곳까지 선 모양 · 점 모양이 모두 다르다. 센터 전체는 따로 정한 짝
   const path = (d: (number | null)[]) => { let p = "", on = false; d.forEach((v, j) => { if (v === null) return; p += `${on ? "L" : "M"}${x(j).toFixed(1)} ${y(v).toFixed(1)} `; on = true; }); return p; };
-  return html`<div class="nr-line"><svg viewBox="0 0 ${W} ${H}" width="100%" height=${wide ? H : nothing} preserveAspectRatio="xMidYMid meet" role="img" aria-label="추이 그래프">
+  return html`<div class="nr-line"><svg viewBox="0 0 ${W} ${H}" width="100%" height=${wide ? H : nothing} preserveAspectRatio="xMidYMid meet" role="img" aria-label="점수 변화 그래프">
       ${chartYAxis(ticks, y, L, W - R, (t) => `${t}${unit}`)}
       ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 8} text-anchor="middle" font-size="11" style="fill:var(--chart-text)">${l}</text>`)}
       ${sets.map((s, i) => svg`<path d=${path(s.data)} fill="none" style=${`stroke:${look[i].color}`} stroke-width="2" stroke-dasharray=${look[i].dash || "none"}/>
@@ -85,7 +85,7 @@ export function studentTable(labels: string[], ls: TableLine[], pick: (key: stri
   const val: ((p: TableLine) => string | number | null) | null = !by ? null : j >= 0 ? (p) => cellVal(p.cells[j].text) : by.key === "이름" ? (p) => p.name : by.key === "학년" ? (p) => cellVal(p.grade)
     : by.key === "앞 시험보다" ? (p) => (p.diff.text === "-" ? null : p.diff.dir * Number(p.diff.text.slice(1) || 0)) : null;
   const seen = val ? sortBy(ls, val, by!.asc) : ls;
-  return html`<div class="tbox"><table class="t nr-tbl nr-st"><thead><tr>${sortTh(app, ST.stu, "이름", "이름")}${sortTh(app, ST.stu, "학년", "학년")}${labels.map((l) => sortTh(app, ST.stu, l, l, { big: true }))}<th>추이</th>${sortTh(app, ST.stu, "앞 시험보다", "앞 시험보다", { big: true })}</tr></thead>
+  return html`<div class="tbox"><table class="t nr-tbl nr-st"><thead><tr>${sortTh(app, ST.stu, "이름", "이름")}${sortTh(app, ST.stu, "학년", "학년")}${labels.map((l) => sortTh(app, ST.stu, l, l, { big: true }))}<th>점수 변화</th>${sortTh(app, ST.stu, "앞 시험보다", "앞 시험보다", { big: true })}</tr></thead>
     <tbody>${seen.map((p) => {
       return html`<tr><td class="l"><a class="stu-name" href="#" @click=${(e: Event) => { e.preventDefault(); pick(p.key); }}>${p.name}</a>${p.sub ? html` <span class="note">${p.sub}</span>` : nothing}</td><td class="c">${p.grade}</td>
         ${p.cells.map((c) => html`<td class="c ${tone(c.tone)}">${c.text}</td>`)}

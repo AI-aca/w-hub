@@ -1,6 +1,6 @@
 // 온라인 진단 › 평가·채점 관리 화면 시험(8-B). 자료는 모두 지어낸 가상 자료.
-// 차례: 권한별 왼쪽 목록(진단 보기 = 응시 기록 · 편집 = 응시 관리·채점 관리·수동 입력·설정 학급 평균까지) → 응시 관리(코드 발급 창 · 한 번만 보임)
-//       → 채점 관리(서술형 점수 넣기 · 확정) → 성적표 보기 창(고친 코멘트는 옮기기·닫기 전에 물음) → 수동 입력(영역별 새로 · 고치기 ·
+// 차례: 권한별 왼쪽 목록(진단 보기 = 응시 기록 · 편집 = 응시 관리·채점 관리·점수 직접 넣기·설정 학급 평균까지) → 응시 관리(코드 발급 창 · 한 번만 보임)
+//       → 채점 관리(서술형 점수 넣기 · 확정) → 성적표 보기 창(고친 코멘트는 옮기기·닫기 전에 물음) → 점수 직접 넣기(영역별 새로 · 고치기 ·
 //       문제은행 권한 없이 문항별 기록 고치기는 점수 그대로) → 응시 기록 · 통계 · 학급 평균 탭 → 두 너비 사진
 //       → 응시 관리 폐기 까닭(이름 5번 틀림·선생님) · 응시 중 폐기한 응시 [제출로 마감](묻고 → 제출함 → 채점 관리에 보임).
 import { expect, test, type Page } from "@playwright/test";
@@ -40,9 +40,9 @@ test("권한: 진단 보기는 응시 기록만 · 응시 관리 · 성적표 ·
   }
 });
 
-test("권한: 진단 편집은 응시 관리·채점·수동 입력·설정(학급 평균 탭만)", async ({ page }) => {
+test("권한: 진단 편집은 응시 관리·채점·점수 직접 넣기·설정(학급 평균 탭만)", async ({ page }) => {
   await openAs(page, "da-de@test.kr", url(""));
-  await expect(side(page)).toHaveText(["응시 관리", "채점 관리", "성적표", "수동 입력", "응시 기록", "통계", "온라인 진단 설정"]);
+  await expect(side(page)).toHaveText(["응시 관리", "채점 관리", "성적표", "점수 직접 넣기", "응시 기록", "통계", "온라인 진단 설정"]);
   await page.goto(url("settings"));
   await expect(page.locator(".head .tabs")).toHaveText("학급 평균");
 });
@@ -144,7 +144,7 @@ test("성적표 보기 창: 잇달아 난 알림이 성적표를 덮지 않음 �
   await page.setViewportSize({ width: 1360, height: 860 });
 });
 
-test("수동 입력: 영역별 새로 넣기 → 목록 → 고치기", async ({ page, request }) => {
+test("점수 직접 넣기: 영역별 새로 넣기 → 목록 → 고치기", async ({ page, request }) => {
   await openAs(page, "da-de@test.kr", url("manual", S.p.pid));
   await expect(page.getByTestId("diag-man-sections")).toHaveAttribute("aria-pressed", "true"); // 문제은행 권한이 없으면 영역별만
   await page.getByTestId("diag-man-name").fill("가상종이시험");
@@ -154,7 +154,7 @@ test("수동 입력: 영역별 새로 넣기 → 목록 → 고치기", async ({
   await expect(page.locator("#toasts .toast").last()).toContainText("넣었습니다.");
   const list = page.getByTestId("diag-man-list");
   await expect(list).toContainText("가상종이시험");
-  await widthsCheck(page, "수동 입력", "manual", shot);
+  await widthsCheck(page, "점수 직접 넣기", "manual", shot);
   await list.locator("tr", { hasText: "가상종이시험" }).getByRole("button", { name: "고치기" }).click();
   await expect(page.getByLabel("독해 점수")).toHaveValue("1.5");
   await page.getByLabel("작문 점수").fill("4");
@@ -185,7 +185,7 @@ test("이 PC에서 응시 시작: 확인 → 선생님 로그아웃 → 응시 �
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => /token/i.test(k)))).toEqual([]);
 });
 
-test("수동 입력: 문제은행 열람 권한 없이 문항별 기록을 고치면 이름 등만 바뀌고 점수는 그대로", async ({ page, request }) => {
+test("점수 직접 넣기: 문제은행 열람 권한 없이 문항별 기록을 고치면 이름 등만 바뀌고 점수는 그대로", async ({ page, request }) => {
   const q = S.p.q as number[];
   const made = await apiCall(request, "diagManualSave", { paper_id: S.p.pid, client_key: `e2e${Date.now()}manitems`,
     values: { taker_name: "가상문항별", grade: "중2", class_name: "", test_date: null, mode: "items", items: { [q[0]]: 2, [q[1]]: 1 }, sections: {} } }, S.T.owner, WS);

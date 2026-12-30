@@ -1,6 +1,6 @@
 // 온라인 진단(위 메뉴, 영역 scores_diag·bank — 작업공간 B): 왼쪽 화면 목록 세 칸 틀(화면_기준 3장 2번).
 //   위 칸 = '시험지' 고르기(메뉴 전체에 걸침, 주소 조건 p=) · 가운데 [평가·채점] 다음 [문제](화면 뼈대 차례) · [문제] = 문항 관리 · 시험지 관리(문제은행)
-//   · [평가·채점] = 응시 관리 · 채점 관리 · 수동 입력(성적·온라인 진단 편집) · 성적표 · 응시 기록 · 통계(성적·온라인 진단 보기)
+//   · [평가·채점] = 응시 관리 · 채점 관리 · 점수 직접 넣기(성적·온라인 진단 편집) · 성적표 · 응시 기록 · 통계(성적·온라인 진단 보기)
 //   · 아래 칸 = 온라인 진단 설정(탭 '학급 목록' — 문제은행 관리 · '학급 평균' — 성적·온라인 진단 편집, 주소 조건 t=avg · 'AI 지시문' — 성적·온라인 진단 관리, t=ai).
 // 주소: #/<작업공간>/diag/<화면>?p=<시험지 번호>
 // 서버: supabase/functions/api/areas/bank/* · areas/diag/*. 권한 없는 화면 줄은 숨긴다(흐리게가 아님).
@@ -32,7 +32,7 @@ export const DIAG_SCREENS = [
   { key: "sessions", label: "응시 관리", icon: "users", group: EG },
   { key: "grading", label: "채점 관리", icon: "pencil", group: EG },
   { key: "report", label: "성적표", icon: "bars", group: EG },
-  { key: "manual", label: "수동 입력", icon: "grid", group: EG },
+  { key: "manual", label: "점수 직접 넣기", icon: "grid", group: EG },
   { key: "attempts", label: "응시 기록", icon: "history", group: EG },
   { key: "stats", label: "통계", icon: "trend", group: EG },
   { key: "questions", label: "문항 관리", icon: "doc", group: QG },
@@ -125,7 +125,7 @@ function aiMain(app: App, tabs: Tab[]): TemplateResult {
   return withHead(head({ title: "온라인 진단 설정", tabs, tab: "ai" }), promptsTab(app));
 }
 
-/** 시험지 고르기: 바꾸면 사라질 고친 것(수동 입력 등 — guardLeave 가 p= 바뀜을 본다)이 있으면 먼저 묻고, [머무르기]면 칸을 원래 시험지로 되돌린다.
+/** 시험지 고르기: 바꾸면 사라질 고친 것(점수 직접 넣기 등 — guardLeave 가 p= 바뀜을 본다)이 있으면 먼저 묻고, [머무르기]면 칸을 원래 시험지로 되돌린다.
  *  고르기는 주소를 바꿔 적기만 해서(keepQ) hashchange 물음을 거치지 않으므로 여기서 같은 물음을 부른다 */
 async function pickGuarded(app: App, el: HTMLSelectElement): Promise<void> {
   const id = Number(el.value) || 0, old = location.hash || "#", at = old.indexOf("?");

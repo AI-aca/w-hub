@@ -3,7 +3,7 @@
 //   같은 점수가 아주 많거나(100·95·90·85.5·79.5) 거의 모두 미응시인 시험 ③ 같은 이름이 많은 이름 묶음(2~3글자, 글자 6개) ④ 줄 순서를
 //   무작위로 섞지 않고 서버(naesinQuery)가 주는 순서(회차 → 학교 → 학년 → 이름 → 번호)로 ⑤ 응시자가 0명인 학교·학년 고르기.
 // 견주는 것(차이 0):
-//   ① 통계(요약 5칸·점수 범위·학교·학년별·담당자별) ② 학교별 추이(그래프 선·값·회차별 표) ③ 학생별 추이(학생 목록·학교 표·한 학생 표·그래프)
+//   ① 통계(요약 5칸·점수 범위·학교·학년별·담당자별) ② 학교별 점수 변화(그래프 선·값·회차별 표) ③ 학생별 점수 변화(학생 목록·학교 표·한 학생 표·그래프)
 //   (④ 우수자 이미지 대조는 그림 만들기를 없애며 뺌, 2026-12-14) ⑤ 출제 통계 그래프 6개(값·순서·상위 9 + 기타·막대 15)
 //   ⑥ 성적 입력 아래 요약(입력·응시·만점·90점 이상 — 원본 줄을 이번에 처음 떼어 옴. 평균은 '일부러 다름' C-05: 원본 toFixed 와 W-HUB f1 가
 //      다른 경우만 따로 세고, 그 경우가 모두 반올림 방식 차이(0.1)인지 본다)
@@ -99,7 +99,7 @@ for (const seed of SEEDS) {
         expect(two(tb[0]), `${at} 학교·학년별`).toEqual(v.bySchool.length ? v.bySchool : [["기록이 없습니다"]]);
         expect(two(tb[1]), `${at} 담당자별`).toEqual(v.byTeacher);
         if (Number(v.kpi[0][0])) expect(O.OUT.charts[0].data.datasets[0].data, `${at} 점수 범위`).toEqual(v.bands.map((b) => b[1]));
-        // ② 학교별 추이
+        // ② 학교별 점수 변화
         O.OUT.charts = []; O.DATA.all = rows; O.R.allKey = ""; await O.rRenderTSchool();
         const t = W.schoolTrend(wrows, { school: sid, schoolName: sname, grade, level: lvl });
         if (t.labels.length) {
@@ -109,7 +109,7 @@ for (const seed of SEEDS) {
           expect(c2.data.datasets.map((d: J) => [d.label, d.data]), `${at} 90점 이상 선`).toEqual(t.p90.map((s) => [s.label, s.data]));
           expect(two(tablesOf(O.OUT.html.rTs)[0]), `${at} 회차별 표`).toEqual(t.table);
         } else expect(O.OUT.charts.length).toBe(0);
-        // ③ 학생별 추이
+        // ③ 학생별 점수 변화
         O.OUT.charts = []; O.R.allKey = ""; O.R.person = null; await O.rRenderTStudent();
         let hp = O.OUT.html.rTp as string;
         const people = W.peopleOf(wrows, Y), inSchool = W.inSchoolOf(people, sid, grade), list = inSchool.length ? inSchool : people;

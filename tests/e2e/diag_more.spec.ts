@@ -184,7 +184,7 @@ test("채점 창: 한 문항을 저장하는 동안 고친 다른 문항 · 같�
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("수동 입력: [넣기] 답이 오기 전에 친 다음 학생 이름 · 점수가 남고, 이어 넣으면 두 번째 기록 · 그냥 넣으면 칸이 비워짐", async ({ page }) => {
+test("점수 직접 넣기: [넣기] 답이 오기 전에 친 다음 학생 이름 · 점수가 남고, 이어 넣으면 두 번째 기록 · 그냥 넣으면 칸이 비워짐", async ({ page }) => {
   await openAs(page, OWNER, url("manual"));
   const name = page.getByTestId("diag-man-name"), put = page.getByTestId("diag-man-save"), sec = (l: string) => page.getByTestId("diag-man-sec").getByLabel(`${l} 점수`);
   const rows = async () => (await db`select taker_name, total_score::float8 as n from assess.attempts where taker_name like '가상수동%' order by id`).map((r) => `${r.taker_name}:${r.n}`).join(",");

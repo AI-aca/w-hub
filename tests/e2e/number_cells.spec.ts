@@ -188,7 +188,7 @@ test("입시: 목표 점수 · 구간 점수 — 틀린 채 [저장]을 눌러�
   await junk(page, ab, "4");
 });
 
-test("온라인 진단: 수동 입력 점수 · 시험지 제한 시간(창 안 알림)", async ({ page }) => {
+test("온라인 진단: 점수 직접 넣기 점수 · 시험지 제한 시간(창 안 알림)", async ({ page }) => {
   await open(page, `${S.wsB}/diag/manual?p=${S.p.pid}`);
   await page.getByTestId("diag-man-sections").click();
   const sc = page.getByLabel("듣기 점수");
