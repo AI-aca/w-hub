@@ -298,10 +298,10 @@ Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale)
 }});
 
 Deno.test({ name: "AI 확정: 다른 줄에 같은 메모 · 일부만 같은 메모가 있어도 없어질 메모는 묻고 저장하지 않음(엑셀 · 가져오기 · 통째 저장은 question_note_test)", ...opts, fn: async () => {
-  const kk = key("바다중", { grade: 1, semester: 2 }), M = "\n[메모] ";
+  const kk = key("바다중", { semester: 2 }), M = "\n[메모] ";
   const old = [{ no: "1", content: `옛 하나${M}오류` }, { no: "2", content: `옛 둘${M}다시 보기` }];
   ok200(await W("ed", "anaSave", { ...kk, base: 0, author: "", comment: "", memo: "", questions: old }));
-  const id = await start("ed", kk, [{ meta: META({ school: { text: "바다중학교" }, grade: { text: "1학년", value: 1 }, semester: { text: "2학기", value: 2 }, period: { text: "2학기 중간고사", value: "중간" } }), qs: qs(3) }], { dup_ok: true });
+  const id = await start("ed", kk, [{ meta: META({ school: { text: "바다중학교" }, semester: { text: "2학기", value: 2 }, period: { text: "2학기 중간고사", value: "중간" } }), qs: qs(3) }], { dup_ok: true });
   const g = await wait(id, ["review"]), d = g.run.draft;
   const memo = ["오류 아님", "", "다시 보기"], mine = d.questions.map((q: J, i: number) => (memo[i] ? { ...q, content: `새 문항 ${i + 1}${M}${memo[i]}` } : q));
   ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g.run.draft_ver, questions: mine, ids: d.ids, cats: d.cats, comment: "", author: "" }));
