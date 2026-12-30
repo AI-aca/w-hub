@@ -426,12 +426,12 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   const g3 = await call(request, S.owner, "mockGet", { id: e3.id });
   expect([e3.title, g3.takers.length, g3.items.math.length]).toEqual(["가상 12.05 모의고사", 24, 6]);
   expect(g3.takers.find((t: J) => labelOf(t) === NAMES[7]).s).toEqual(g1.takers.find((t: J) => labelOf(t) === NAMES[7]).s);
-  // 덮어쓰기: 한 칸만 바꾼 파일 → 바뀌는 칸 1
+  // 덮어쓰기: 한 칸만 바꾼 파일 → 바뀌는 점수 1
   await page.getByRole("button", { name: "목록 비우기" }).click();
   await input.setInputFiles(file("3차 고침.xlsx", 3, (rows) => { rows.find((r) => r.name === NAMES[2])!.m[0] = rows.find((r) => r.name === NAMES[2])!.m[0] === 3 ? 4 : 3; }));
   const imp2 = page.locator(".mk-imp tbody tr", { hasText: "3차 고침.xlsx" });
   await expect(imp2).toContainText("덮어쓰기");
-  await expect(imp2).toContainText("바뀌는 칸 1");
+  await expect(imp2).toContainText("바뀌는 점수 1");
   await page.getByRole("button", { name: "가져오기 실행" }).click();
   await page.locator("dialog").getByRole("button", { name: "가져오기" }).click();
   await expect(imp2).toContainText("넣음: 바뀐 칸 1개");

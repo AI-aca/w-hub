@@ -220,10 +220,10 @@ test("7: 엑셀 나눠 넣기의 센터 이름은 파일에 적힌 그대로, �
     rows: [{ name: NAMES[0], center: "센터 1", m: [7], s: [5] }, { name: NAMES[1], center: "센터 1", m: [6], s: [4] }, { name: NAMES[9], center: "센터 2", m: [8], s: [3] }], avg: { m: [7], s: [4] } }));
   await page.locator("input[type=file]").setInputFiles({ name: "가상.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(file) });
   const sel = page.locator(".mk-imp").getByLabel("센터", { exact: true });
-  await expect(page.locator(".mk-imp")).toContainText("넣을 칸 6 /");
+  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 6 /");
   await sel.scrollIntoViewIfNeeded();
   await sel.selectOption({ index: 1 });
-  await expect(page.locator(".mk-imp")).toContainText("넣을 칸 4 /");
+  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 4 /");
   await shot(page, "7_나눠넣기_센터");
   expect(await sel.locator("option").allTextContents()).toEqual(["전체 센터", "센터 1", "센터 2"]);
 });

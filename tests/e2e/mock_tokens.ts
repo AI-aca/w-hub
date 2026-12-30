@@ -82,4 +82,4 @@ export function orgFree(t: string[]): string[] {
 /** 표 대조(성적 추이 표 전용): 글자·칸 합치기(cs·rs)·글 속 태그(b·span.muted)만 본다. W-HUB 는 결과 표를 목록 표(table.t, 화면_기준 4-3)로 바꿔
  *  표·줄·칸의 class 와 바깥 상자(div.card)가 원본(div.tw > table.v)과 다르다 — 일부러 다름(모양만, 숫자·글자·칸 짜임은 같음). */
 export const tableTokens = (src: string, orig = false): string[] =>
-  tokens(src, orig).filter((t) => !/^<\/?div\b/.test(t)).map((t) => (/^<(table|thead|tbody|tr|th|td)\b/.test(t) ? t.replace(/\.[^.[\]]+/g, "") : t));
+  tokens(src, orig).filter((t) => !/^<\/?div\b/.test(t)).map((t) => (/^<(table|thead|tbody|tr|th|td)\b/.test(t) ? t.replace(/\.[^.[\]]+/g, "") : t === "환산 총점" ? "환산 점수" : t)); // 일부러 다름: 표 머리 이름만 '환산 총점'(낱말 2026-12-29)
