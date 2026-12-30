@@ -202,7 +202,7 @@ function addDialog(app: App): void {
     <button class="btn pri" ?disabled=${!st.pick.size || st.busy || st.finding} @click=${async () => {
       st.busy = true; redraw();
       try {
-        const r = await saveOnce(app, "roster", () => api<Rosters & { added?: number }>("rosterAdd", { course_id: S.courseId, student_ids: [...st.pick] }));
+        const r = await saveOnce(app, "roster", () => api<Rosters & { added?: number }>("rosterAdd", { course_id: S.courseId, term_id: S.termId || undefined, student_ids: [...st.pick] }));
         setRoster(r);
         // 고른 수가 아니라 서버가 넣은 수로 말한다. 명단에 없는 학생(한 번에 넣는 수를 넘음)은 고른 표시를 남긴다(틀107)
         const inn = new Set(r.rows.map((x) => x.student_id)), left = [...st.pick].filter((x) => !inn.has(x)), n = r.added ?? st.pick.size - left.length;
