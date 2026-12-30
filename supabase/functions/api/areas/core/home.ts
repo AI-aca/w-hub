@@ -33,6 +33,7 @@ import { essayReviewWait, essaySchools, overallStatus, UNASSIGNED } from "../../
 import { passOpen, type PassRow, resultDone } from "../../lib/admission_sci.ts";
 import { iqReviewWait } from "../admission/interview.ts";
 import { nameShown } from "../../lib/same_tag.ts";
+import { sameNames, tagged } from "../../lib/same_name.ts";
 
 export type { Go };
 /** value null + defer = 이 카드 숫자는 따로 받는다(실전특강 세 칸 — homeWeekly). 자리·이름·단위는 그대로 */
@@ -67,8 +68,8 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
   if (!t) return null;
   // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓임 — 결과 같음, 왕복 기다림만 줄임)
   //   맡은 칸(assign) · 조치 기록(follows)은 여기서 한 번만 읽어 경보(alertsCalc) · 집중관리(focusLight)에 넘긴다(각자 다시 읽던 2번 — 같은 거래 · 같은 질의라 값이 같다)
-  const [assign, staffId, pre, clsRows, stRows, weeks, follows] = await Promise.all([assignOf(tx, t.id), meStaff(tx, ws, me.email), termPre(tx, t),
-    tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`, fillRows(tx, t), termWeeks(tx, t.id), followsOf(tx, t.id)]);
+  const [assign, staffId, pre, clsRows, stRows, weeks, follows, same] = await Promise.all([assignOf(tx, t.id), meStaff(tx, ws, me.email), termPre(tx, t),
+    tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`, fillRows(tx, t), termWeeks(tx, t.id), followsOf(tx, t.id), sameNames(tx, t.course_id)]); // same = 이름이 같은 학생을 가른 글(평가 · 명단 화면과 같은 글)
   // 미입력 줄의 주 = 주간 기록 주 고르기와 같은 글('5주 · 12-26 (토)' — 주차 이름 · 그 반 · 과목의 수업 날, web class/week.ts lab).
   //   그 주에 같은 반 · 과목 수업이 둘 이상이면 주 고르기 옆 회차 고르기처럼 시작 시각을 붙인다(sLab)
   const wkOf = new Map(weeks.map((w) => [w.id, w]));
@@ -122,10 +123,10 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
       text: `${cls.get(r.class_id) ?? ""} ${sub.get(r.subject_id!) ?? ""}`.trim(), sub: `${t.course} · ${weekText(r)}`,
       go: { menu: "class", screen: "input", params: { ...P, session_id: r.session_id, class_id: r.class_id } } })) },
     alerts: { n: al.length, over: al.filter((a) => a.st === "over").length, items: al.slice(0, MAX_ITEMS).map((a): Item => ({
-      text: `${a.name} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · 조치 전 · ${(a.left ?? 0) > 0 ? `${a.left}일 남음` : a.left === 0 ? "오늘까지" : `${-(a.left ?? 0)}일 지남`}`,
+      text: `${tagged(same, a.student_id, a.name)} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · 조치 전 · ${(a.left ?? 0) > 0 ? `${a.left}일 남음` : a.left === 0 ? "오늘까지" : `${-(a.left ?? 0)}일 지남`}`,
       go: { menu: "class", screen: "alerts", params: { ...AV, s: a.student_id } } })) }, // s = 그 학생 줄만
     focus: { n: fo.length, pend: pend.length, items: pend.slice(0, MAX_ITEMS).map((x): Item => ({
-      text: x.sub ? `${x.name} · ${x.sub}` : x.name, sub: `${x.cls} · 조치 전`, go: { menu: "class", screen: "focus", params: { ...FV, s: x.student_id } } })) },
+      text: [tagged(same, x.student_id, x.name), x.sub].filter(Boolean).join(" · "), sub: `${x.cls} · 조치 전`, go: { menu: "class", screen: "focus", params: { ...FV, s: x.student_id } } })) },
     go: (screen: string): Go => ({ menu: "class", screen, params: screen === "alerts" ? AV : screen === "focus" ? FV : screen === "status" ? SV : P }),
   };
 }

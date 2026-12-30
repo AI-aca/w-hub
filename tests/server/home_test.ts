@@ -279,6 +279,17 @@ Deno.test({ name: "센터 관리자: 기출·학생·입시(열리면)는 담당
   eq((await home("cadm")).todos.some((x: J) => x.key === "admission"), false, "입시 닫히면 입시 할 일 없음");
 }});
 
+Deno.test({ name: "경보 · 관리 대상 줄: 이름이 같은 두 학생은 이름 뒤에 가른 글(학교)이 붙어 서로 다르게 보임(홈 낱말 2026-12-30)", ...opts, fn: async () => {
+  const items = todoOf(await home("owner"), "weekly_alerts").items as J[], a = String(items[0].go.params.s);
+  const [me] = await sql`select name, school_name from people.students where id = ${a}::uuid`;
+  const [b] = await sql`select s.id::text as id, s.name, s.school_name from people.students s join class.enrollments e on e.student_id = s.id join class.terms t on t.course_id = e.course_id where t.id = ${I.term} and s.id <> ${a}::uuid order by s.id limit 1`;
+  eq(items[0].text.startsWith(`${me.name} · `), true, "이름이 하나뿐이면 이름만");
+  await sql`update people.students set name = ${me.name}, school_name = '가상다른중' where id = ${b.id}::uuid`;
+  try {
+    const t = String((todoOf(await home("owner"), "weekly_alerts").items as J[]).find((x) => x.go.params.s === a)!.text);
+    ok(t.startsWith(`${me.name} (`), `가른 글이 붙음: ${t}`);
+  } finally { await sql`update people.students set name = ${b.name}, school_name = ${b.school_name} where id = ${b.id}::uuid`; }
+}});
 Deno.test({ name: "3차 점검 C-1: '진단 전 입시 학생'은 진단(입시 admin)을 할 수 있을 때만 할 일 — 입시 editor 는 현황(보기만), 수·줄은 그대로", ...opts, fn: async () => {
   await ready("admission", true);
   await login("aed@test.kr", "가상입시입력");
