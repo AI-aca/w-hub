@@ -1,4 +1,4 @@
-// 실전특강 › 시간표의 낱말 · 표시(총괄 결정 2026-12-29): 요일별 시간표 · 날짜별 수업 · 모의고사 칸 하나 · 보통 주 · 수업 시각 · 선생님별 시간과 날짜.
+// 실전특강 › 시간표의 낱말 · 표시(총괄 결정 2026-12-29): 요일별 시간표 · 날짜별 수업 · 모의고사 칸과 해설 칸 · 보통 주 · 수업 시각 · 선생님별 시간과 날짜.
 //   자료는 모두 가상. 사진은 확인 앞에서 찍는다 — 같은 시험을 고치기 전 코드로 돌리면 고치기 전 모습이 남는다.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
@@ -43,7 +43,7 @@ test("요일별 시간표: 탭 이름 · [시간 고치기] · 수업 시각 · 
   await expect(page.locator(".main")).not.toContainText(/요일 틀|날짜별 회차|정상주|교시 구성|주차 한꺼번에/);
 });
 
-test("날짜별 수업: 모의고사 칸 하나 · 시험 안 정함 · 바뀐 내역이 단추 줄 맨 앞", async ({ page }) => {
+test("날짜별 수업: 모의고사 칸과 해설 칸 · 시험 안 정함 · 바뀐 내역이 단추 줄 맨 앞", async ({ page }) => {
   const t = await call(page.request, S.owner, "classTerm", { term_id: S.term }, S.wsA), x = t.sessions.find((y: J) => !y.mock && y.kind === "class");
   await call(page.request, S.owner, "sessionSave", { term_id: S.term, id: x.id, ver: x.ver, on_date: x.on_date, start_t: x.start_t, end_t: x.end_t, week_label: x.week_label, mock: true, cells: x.cells }, S.wsA);
   await open(page, "detail");
@@ -51,7 +51,8 @@ test("날짜별 수업: 모의고사 칸 하나 · 시험 안 정함 · 바뀐 �
   await page.getByLabel(/^지난 .* 숨기기$/).uncheck();
   await shot(page, "3_날짜별수업");
   const heads = (await page.locator("table.tt thead th").allInnerTexts()).map((h) => h.trim());
-  expect(heads.slice(-3)).toEqual(["모의고사", "구분", "날짜·시간 고치기"]);
+  expect(heads.at(-4), "시험 칸과 해설 칸은 따로").toBe("모의고사");
+  expect(heads.slice(-3)).toEqual(["해설 수업 날", "구분", "날짜·시간 고치기"]);
   const body = page.locator("table.tt tbody");
   await expect(body).toContainText("모의고사 1회 시험");
   await expect(page.locator(`tr[data-ses="${x.id}"]`)).toContainText("모의고사(시험 안 정함)");

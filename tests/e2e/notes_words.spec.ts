@@ -1,5 +1,5 @@
 // 실전특강 낱말 · 표시 고침: 특이사항·요청 묶음(총괄 결정 2026-12-29).
-//   요청 상태는 셋(답 기다림 · 보는 중 · 끝남) · 특이사항은 상태와 확인을 한 칸으로(확인한 사람 이름) · 답글 n개 · 반을 정하지 않음. 자료는 모두 가상.
+//   요청 상태는 셋(답 기다림 · 보는 중 · 끝남) · 특이사항은 상태 칸과 확인 칸이 따로 · 답글 n개 · 반을 정하지 않음. 자료는 모두 가상.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -43,13 +43,14 @@ const cell = async (page: Page, text: string, label: string) => {
   return row(page, text).locator("td").nth(i);
 };
 
-test("특이사항: 확인 칸 하나에 확인한 사람 · 확인 전 줄에는 [확인] · 창의 반 고르기 글", async ({ page }) => {
+test("특이사항: 상태 칸과 확인 칸이 따로 · 확인 전 줄에는 [확인] · 창의 반 고르기 글", async ({ page }) => {
   await open(page, "incidents");
   await shot(page, "1_특이사항");
-  await expect(page.locator("main table.t thead th", { hasText: "상태" })).toHaveCount(0);
-  await expect(await cell(page, "가상 글 하나", "확인")).toContainText(new RegExp(`확인함\\s*${OWNER.name}`));
+  // 한 칸에 하나: 상태와 [확인] 단추는 칸이 따로(원장님 12-29)
+  await expect(await cell(page, "가상 글 하나", "상태")).toHaveText("확인함");
+  await expect(await cell(page, "가상 글 하나", "확인")).toHaveText("");
+  await expect(await cell(page, "가상 글 둘", "상태")).toHaveText("확인 전");
   const wait = await cell(page, "가상 글 둘", "확인");
-  await expect(wait).toContainText("확인 전");
   await expect(wait.getByRole("button", { name: /확인$/ })).toBeVisible();
   await page.locator(".head .btn.pri").click();
   await expect(page.locator("dialog[open] select").filter({ hasText: "가1반" }).locator("option").first()).toHaveText("반을 정하지 않음");

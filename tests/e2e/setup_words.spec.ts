@@ -1,5 +1,5 @@
 // 실전특강 낱말 · 표시 고침: 설정 › 과정·반 묶음(총괄 결정 2026-12-29). 자료는 모두 가상.
-//   짧은 이름 · 과목 앞 그림 글자 한 말로 · + 무엇 추가 · 딸린 기록 칸 단위 · 순서 한 칸(▲ ▼) · 보고 있는 과정 · 목록에서 숨기면 어떻게 되는지 한 줄
+//   짧은 이름 · 과목 앞 그림 글자 한 말로 · + 무엇 추가 · 딸린 기록 칸 단위 · 위로 · 아래로 · 보고 있는 과정 · 목록에서 숨기면 어떻게 되는지 한 줄
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -26,7 +26,7 @@ const shot = async (page: Page, n: string) => { await page.waitForTimeout(500); 
 const card = (page: Page, h: string) => page.locator(".main .card", { has: page.getByRole("heading", { name: h, exact: true }) });
 const dlg = (page: Page) => page.locator("dialog[open]");
 
-test("과정·반: 추가 단추 이름 · 보고 있는 과정 · 딸린 기록 단위 · 순서 칸으로 반 차례 바꾸기", async ({ page }) => {
+test("과정·반: 추가 단추 이름 · 보고 있는 과정 · 딸린 기록 단위 · [위로]로 반 차례 바꾸기", async ({ page }) => {
   await open(page);
   await shot(page, "1_과정반_1707");
   for (const k of ["과정", "학기", "과목", "반"]) await expect(card(page, k).getByRole("button", { name: `+ ${k} 추가`, exact: true })).toBeVisible();
@@ -34,7 +34,8 @@ test("과정·반: 추가 단추 이름 · 보고 있는 과정 · 딸린 기록
   const t = page.getByRole("table", { name: "반 목록" });
   await expect(t.getByRole("columnheader", { name: "딸린 기록" })).toBeVisible();
   await expect(t.getByRole("columnheader", { name: "학생(명)" })).toBeVisible();
-  await expect(t.getByRole("columnheader", { name: "순서" })).toBeVisible();
+  await expect(t.getByRole("columnheader", { name: "위로", exact: true })).toBeVisible();
+  await expect(t.getByRole("columnheader", { name: "아래로", exact: true })).toBeVisible();
   const names = () => t.locator("tbody tr td:first-child .kn").allInnerTexts();
   const was = await names();
   await t.getByRole("button", { name: `${was[1]} 위로` }).click();
