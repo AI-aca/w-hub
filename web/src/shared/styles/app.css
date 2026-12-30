@@ -935,7 +935,7 @@ button.chip{min-height:24px}
 .kindbar .seg{flex:none;max-width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin} /* 칸이 많아도(학년도 열 개) 넓은 화면에서 카드 밖으로 나가지 않고 옆으로 밀림 */
 .kindbar .seg button:focus-visible{outline-offset:-2px} /* 옆으로 미는 줄이라 커서 테두리가 잘리지 않게 안쪽으로 */
 .kindbar .seg button{flex:none;padding:var(--sp-dense) var(--sp-3)}
-@media (min-width:768px) and (max-width:1399px){:root{--pass-w:74px;--pass-w1:82px}} /* 합격·링크의 1차 · 2차 · 최종 칸(scilist.ts PASS_W): 노트북 폭에서 다른 구분의 최종 칸까지 카드 안에 들어오게 */
+@media (min-width:768px) and (max-width:1399px){:root{--pass-w:82px;--pass-w1:82px;--pass-of:82px}} /* 합격·링크의 1차 · 2차 · 최종 칸(scilist.ts PASS_W): 노트북 폭에서 다른 구분의 최종 칸까지 카드 안에 들어오게 */
 .star{min-width:24px;min-height:24px}
 table.g.st .stc{min-height:24px}
 .note small{font-size:var(--fs-xs)}

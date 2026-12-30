@@ -91,13 +91,13 @@ test("영재학교 탭: 왼쪽 한 줄 · 처음은 영재학교 · 빈 상태 �
   // 고를 학생: 영재학교 지원 둘 + 학교 미정(과학고만 지원한 학생은 없음)
   expect((await pickNames(page)).filter((x) => x !== "빈 칸").sort()).toEqual(["가상모둘다 · 가상영재고", "가상모미정 · 학교 미정", "가상모영재 · 가상영재고"]);
   await cellSel(page, 0, "09:00").selectOption({ label: "가상모영재 · 가상영재고" });
-  await expect(round(page, 0, "09:00")).toHaveText("1차");
+  await expect(round(page, 0, "09:00")).toHaveText("첫 번째");
   // 둘째 날짜(서버로 더함 — 같은 구분) → 같은 학생은 2차
   await call(request, "admMockDaySave", { school_year: YR, kind: "gifted", day_date: "2027-07-20", category: "", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: ["면접관 1"] });
   await page.reload(); await ready(page);
   await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(2);
   await cellSel(page, 1, "09:30").selectOption({ label: "가상모영재 · 가상영재고" });
-  await expect(round(page, 1, "09:30")).toHaveText("2차");
+  await expect(round(page, 1, "09:30")).toHaveText("두 번째");
   await expect(page.getByRole("alert", { name: "확인 필요" })).toHaveCount(0);
   await clean(page, "영재학교 탭");
   await shot(page, "02_영재학교_탭_1707");
@@ -123,7 +123,7 @@ test("과학고 탭: 주소 ?kind=sci · 영재학교 날짜는 안 보임 · �
   expect((await pickNames(page)).filter((x) => x !== "빈 칸").sort(), "과학고 탭 학생: 과학고 지원 둘 + 학교 미정(영재학교만 지원한 학생은 없음)")
     .toEqual(["가상모과고 · 가상과고", "가상모둘다 · 가상과고", "가상모미정 · 학교 미정"]);
   await cellSel(page, 0, "09:00").selectOption({ label: "가상모둘다 · 가상과고" });
-  await expect(round(page, 0, "09:00")).toHaveText("1차");
+  await expect(round(page, 0, "09:00")).toHaveText("첫 번째");
   // 실제 면접일: 과학고 탭 학교 카드에 10/5 → 10/10 칸은 '확인 필요'
   const iv = page.getByLabel("가상과고 실제 면접일");
   await iv.fill("2027-10-05"); await iv.press("Enter");
@@ -137,7 +137,7 @@ test("과학고 탭: 주소 ?kind=sci · 영재학교 날짜는 안 보임 · �
   await ready(page);
   await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(2);
   await expect(page.getByRole("alert", { name: "확인 필요" })).toHaveCount(0);
-  await expect(round(page, 1, "09:30")).toHaveText("2차");
+  await expect(round(page, 1, "09:30")).toHaveText("두 번째");
   await page.reload(); await ready(page);
   await expect(tabs(page).getByRole("tab", { name: "영재학교" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(2);

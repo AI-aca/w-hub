@@ -12,19 +12,24 @@ export type Stage = "A" | "B" | "C" | "ALL";
 export type Gate = "pass" | "warn" | "fail" | "blank" | "";
 /** 원본 화면 말(생기부분석 index.html 의 STAGE·TERM_UP·GATE_LABEL) */
 //   ALL = 3학년 1학기까지(생기부 전체) — 옛 과학고 사이트처럼 한 번에 채점(항목 116 고칠 것 3, 작업공간 A 도 고름)
-export const STAGE_KO: Record<Stage, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "3학년 1학기까지(생기부 전체)" };
-export const TERM_UP: Record<Stage, string> = { A: "1-2까지", B: "2-1까지", C: "2-2까지", ALL: "3-1까지" };
-export const GATE_KO: Record<Exclude<Gate, "">, string> = { pass: "통과", warn: "주의", fail: "위기", blank: "성적 없음" };
+export const STAGE_KO: Record<Stage, string> = { A: "중1 2학기까지", B: "중2 1학기까지", C: "중2 2학기까지", ALL: "중3 1학기까지(생기부 전체)" };
+/** 화면에 쓰는 짧은 이름. '1-2까지'는 1~2학년으로도 읽혀 바꿨다 */
+export const TERM_UP: Record<Stage, string> = { A: "중1 2학기까지", B: "중2 1학기까지", C: "중2 2학기까지", ALL: "중3 1학기까지" };
+/** 진단 결과표(종이 · 원본 글자 대조)만 쓰는 이름 — 학부모에게 나가는 글은 원장님이 정하신 뒤 바꾼다 */
+export const TERM_PAPER: Record<Stage, string> = { A: "1-2까지", B: "2-1까지", C: "2-2까지", ALL: "3-1까지" };
+export const GATE_KO: Record<Exclude<Gate, "">, string> = { pass: "지금 가능", warn: "아슬아슬", fail: "어려움", blank: "성적 없음" };
+/** 결과표 · 결과 요약 첫 상자의 큰 글(저장된 값 pass · warn · fail 은 그대로 — 보이는 글만, 원장님 12-29) */
+export const GATE_HEAD = { pass: "지금 가능", warn: "아슬아슬 (B 2개)", fail: "어려움", blank: "성적 없음" } as const;
 export const GATE_CLS: Record<Exclude<Gate, "">, string> = { pass: "chip ok", warn: "chip warn", fail: "chip bad", blank: "chip warn" };
 /** 반영할 성적이 한 과목도 없는 관문은 통과가 아니라 '성적 없음'(원본과 일부러 다름, 대조표 52 의 12-3). 서버 글과 같은 말 */
 export const gateOf = (g: { status: Exclude<Gate, "">; counted: number }): Exclude<Gate, ""> => (g.status === "pass" && !g.counted ? "blank" : g.status);
-export const GATE_BLANK = "반영할 과목 성취도를 찾지 못해 내신 관문을 판단하지 않았습니다. 생기부에 성적이 있는지 확인해 주세요.";
+export const GATE_BLANK = "반영할 과목 성취도를 찾지 못해 내신으로 지원할 수 있는지 판단하지 않았습니다. 생기부에 성적이 있는지 확인해 주세요.";
 
 export interface Last { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; owner_ask?: boolean }
 export interface Row {
   track_id: number; student_id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string;
   school_year: number; track_status: "active" | "done"; student_status: string; files: number; last: Last | null;
-  /** 작업공간 B: [진단하기]가 고를 파일의 바꾼 글자가 진단 최소(100자)보다 짧음 — 단추 대신 까닭 */
+  /** 작업공간 B: [진단하기]가 고를 파일의 읽은 글이 진단 최소(100자)보다 짧음 — 단추 대신 까닭 */
   short_text?: boolean;
   /** 끝나지 않은 작업: running = 진단 중, queued = 다음 단계 대기(창이 닫혀 쉬는 중 — 학생 화면을 열면 이어짐) */
   job: "queued" | "running" | null;
@@ -44,13 +49,13 @@ export interface Row {
 export interface WorkCounts { essays: number; interviews: number; answers: number; targets: number; results: number; link: boolean }
 /** 학생 한 명의 입시 등록 줄. 작업공간 A 는 입시 관리 표시·입시 칸 번호(ver)도 온다 */
 export interface Reg { id: number; school_year: number; status: "active" | "done"; work_manage?: boolean; ver?: number; diag_hidden?: boolean; is_reference?: boolean }
-/** 생기부 AI 작업 판정(서버 recordReady): parse = 글자로 바꾸기(올리기 포함) · diag = 글자가 있는 파일의 진단(B: 자동 채점). 옛 서버는 없음 */
+/** 생기부 AI 작업 판정(서버 recordReady): parse = PDF 읽기(올리기 포함) · diag = 글자가 있는 파일의 진단(B: 자동 채점). 옛 서버는 없음 */
 export interface RecordReady { parse: AiBlock | null; diag: AiBlock | null }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[]; ready?: RecordReady }
 /** 이름 · 학교 확인(서버 lib/admission_owner.ts): ask = 확인 필요(진단 · 예상질문에 쓰지 않음) · yes = 선생님이 맞다고 함. 옛 서버는 칸이 없음 */
 export interface OwnerInfo { check?: "" | "ok" | "ask" | "yes"; check_why?: string; read_name?: string; src_name?: string; check_by?: string; check_at?: string | null }
 export interface FileRow extends OwnerInfo { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number;
-  /** 작업공간 B: 바꾼 글자가 진단 최소(100자)보다 짧음 — [진단] 대신 까닭(서버 막이는 그대로) */ short_text?: boolean }
+  /** 작업공간 B: 읽은 글이 진단 최소(100자)보다 짧음 — [진단] 대신 까닭(서버 막이는 그대로) */ short_text?: boolean }
 export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string; missing_terms?: boolean; owner_ask?: boolean;
   /** 고른 반영 학기인데 생기부에 수학·과학 성적이 없는 학기(그 학기는 만점으로 셈) */ no_terms?: string[] }
 /** 빠진 학기 이름: "2-1" = 둘 다 없음, "2-1 과학" = 한 과목만 없음(서버 missingTermsOf) */

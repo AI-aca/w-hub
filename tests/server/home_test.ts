@@ -863,7 +863,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   // 1차 합을 넣으면 서버가 뒤 칸에 '대기'를 적음 — 그래도 미입력(과학고 1013 · 영재학교 1014). 영재학교 최종 합이면 과학고 '대기'는 세지 않음(1012)
   const wait = { result_1st: "합", result_2nd: "대기", result_final: "대기" };
   await tg(1013); await prof(sd[1013].id, wait); await prof(sd[1014].id, { gifted_school: "가상영재", gifted_1st: "합", gifted_2nd: "대기", gifted_final: "대기" }); await prof(sd[1012].id, wait);
-  await prof(sd[1003].id, { gifted_school: "가상영재" }); // 생기부 진단만 학생은 합불 미입력이어도 빠짐
+  await prof(sd[1003].id, { gifted_school: "가상영재" }); // 생기부 진단만 학생은 결과 안 넣은 학생이어도 빠짐
 
   const A = await screenAdmTodo("owner");
   const want = { adm_essay: [1002], adm_iq: [1005], adm_pass: [1001, 1002, 1008, 1011, 1013, 1014] };
@@ -882,7 +882,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   eq(todoOf(await home("cadm"), "adm_essay").total, 1, "소라 관리자: 다래 학생(최종제출)은 세지 않음");
   eq(todoOf(await home("owner"), "adm_essay").total, 2, "원장: 다래 포함");
   const it = todoOf(await home("owner"), "adm_iq").items[0];
-  eq([it.sub, it.go], [`입시 ${Y + 2}학년도 · 면접 답 확인 대기`, { menu: "admission", screen: "student", params: { student_id: sd[1005].id, page: "interview", track_id: await tr(sd[1005].id) } }]);
+  eq([it.sub, it.go], [`입시 ${Y + 2}학년도 · 면접 내가 볼 답이 있는 학생`, { menu: "admission", screen: "student", params: { student_id: sd[1005].id, page: "interview", track_id: await tr(sd[1005].id) } }]);
   eq(todoOf(await home("owner"), "adm_essay").items.map((x: J) => x.go.params.page), ["essay", "essay"]);
   eq(todoOf(await home("owner"), "adm_pass").items[0].go.params.page, "apply");
   // 시각 규칙(총괄 결정 1): 선생님이 손을 대면 빠지고, 학생이 그 뒤에 다시 저장하면 다시 들어옴
@@ -996,7 +996,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   const b1 = await home("yad", "yonsei");
   eq(b1.todos.some((x: J) => x.key === "adm_iq"), false, "B: 답이 없으면 면접 묶음 없음");
   const s1 = await screenAdmTodo("yad", "yonsei");
-  eq([s1.adm_essay, s1.adm_pass], [["B가상21"], ["B가상22"]], "B 화면 규칙: 자소서 최종제출 1 · 합불 미입력 1(미정·잠김 빼고)");
+  eq([s1.adm_essay, s1.adm_pass], [["B가상21"], ["B가상22"]], "B 화면 규칙: 자소서 최종제출 1 · 결과 안 넣은 학생 1(미정·잠김 빼고)");
   for (const k of ["adm_essay", "adm_pass"]) eq([todoOf(b1, k).total, todoOf(b1, k).items.map((x: J) => x.text)], [s1[k as "adm_essay"].length, s1[k as "adm_essay"]], `B ${k}: 홈 = 목록`);
   await sql`insert into admission.interviews (track_id, kind, questions_json) values (${await bt(4)}, 'record', ${sql.json(Q)})`;
   await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${await bt(4)}, 'record', ${QT}, '가상 답')`;

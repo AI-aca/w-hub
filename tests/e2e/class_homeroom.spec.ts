@@ -180,7 +180,7 @@ test("바뀐 내역: 담임을 바꾸고 비운 뒤에도 열림 · 선생님 �
 test("관리 › 기관 선생님: 직함 · 영역 · 지메일 · 연락처 · 비고 칸 · 편집 창 직함", async ({ page }) => {
   await owner(page, "/#/weiz/admin/org");
   const t = page.getByRole("table", { name: "선생님 목록" });
-  for (const h of ["직함", "영역(과목)", "지메일", "연락처", "비고"]) await expect(t.getByRole("columnheader", { name: h })).toBeVisible();
+  for (const h of ["직함", "과목", "이메일(구글 계정)", "연락처", "비고"]) await expect(t.getByRole("columnheader", { name: h })).toBeVisible();
   const r = t.locator("tbody tr", { hasText: "가상강사갑" });
   await expect(r).toContainText("팀장");
   await expect(r).toContainText("010-0000-0000");

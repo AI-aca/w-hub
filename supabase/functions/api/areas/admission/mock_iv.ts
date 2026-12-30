@@ -60,11 +60,11 @@ function dayIn(b: Record<string, unknown>): DayIn {
   const start_time = str(b.start_time, 5), end_time = str(b.end_time, 5);
   if (!TIME_RE.test(start_time) || !TIME_RE.test(end_time)) fail("시작·끝 시각을 HH:MM 으로 넣으세요.");
   if (toMin(start_time) >= toMin(end_time)) fail("끝 시각은 시작 시각보다 뒤여야 합니다.");
-  const slot_minutes = Number(b.slot_minutes) === 30 ? 30 : Number(b.slot_minutes) === 20 ? 20 : fail("칸 길이는 20분 또는 30분입니다.");
+  const slot_minutes = Number(b.slot_minutes) === 30 ? 30 : Number(b.slot_minutes) === 20 ? 20 : fail("한 명에 몇 분은 20분 또는 30분입니다.");
   const times = slotTimes({ start_time, end_time, slot_minutes });
-  if (!times.length) fail("시작부터 끝까지 칸이 하나도 들어가지 않습니다. 시각이나 칸 길이를 바꾸세요.");
+  if (!times.length) fail("시작부터 끝까지 칸이 하나도 들어가지 않습니다. 시각이나 한 명에 몇 분인지를 바꾸세요.");
   const breaks = [...new Set((Array.isArray(b.breaks) ? b.breaks : []).map((x) => String(x)))];
-  for (const x of breaks) if (!times.includes(x)) fail(`휴식 칸(${x})이 이 날짜의 칸 시각이 아닙니다.`);
+  for (const x of breaks) if (!times.includes(x)) fail(`쉬는 시간(${x})이 이 날짜의 면접 시각이 아닙니다.`);
   const list = (Array.isArray(b.interviewers) ? b.interviewers : []).map((x) => String(x ?? "").replace(/\s+/g, " ").trim());
   if (!list.length || list.length > 20) fail("면접관을 1~20명 넣으세요.");
   if (list.some((x) => !x || x.length > 40)) fail("면접관 이름은 1~40자로 넣으세요.");
@@ -219,7 +219,7 @@ export default [
       const track = trackOfWs(ws);
       const d = await dayOf(tx, ws, b.day_id, "share");
       const time = str(b.slot_time, 5), who = str(b.interviewer, 40);
-      if (!slotTimes(d as never).includes(time) || (d.breaks as string[]).includes(time)) fail("이 날짜에 없는 칸이거나 휴식 칸입니다.");
+      if (!slotTimes(d as never).includes(time) || (d.breaks as string[]).includes(time)) fail("이 날짜에 없는 시각이거나 쉬는 시간입니다.");
       if (!(d.interviewers as string[]).includes(who)) fail("이 날짜의 면접관이 아닙니다.");
       const [cur] = await tx`select id::int as id, ver, student_id::text as student_id from admission.mock_interview_slots
         where day_id = ${d.id} and slot_time = ${time} and interviewer = ${who} for update`;

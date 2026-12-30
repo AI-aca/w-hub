@@ -32,7 +32,7 @@ interface BasisResp {
   basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; owner_ask?: boolean; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean; shortage?: string[] } | null;
 }
 /** 결과 고르기 한 줄의 이름: 날짜 · 반영 학기 · 점수 · 어디서 채점 */
-const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옮겨 온 채점 결과" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " · 빠진 학기 있음" : ""}`;
+const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옮겨 온 채점 결과" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " · 성적 없는 학기 있음(만점으로 침)" : ""}`;
 /** 옮겨 온 결과(항목 점수 없음): 30개 항목 점수만 저장된 근거로 다시 계산한다. 큰 점수는 진단 때 저장한 총점 그대로(서버 recordBasis — total 은 저장 값, 다시 계산 합은 카드 합).
  *  그래서 '다시 계산함' 표시는 큰 점수가 아니라 30개 항목 카드에 둔다(총괄 msg_8cab8b56987b). 칩에 올려도, 손가락 화면을 위해 한 줄로도 */
 const RECOMP = "항목별 점수가 저장돼 있지 않아 저장된 근거로 다시 계산한 항목 점수입니다(위 큰 점수는 진단 때 저장한 총점).";
@@ -71,7 +71,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
   const s = D.data?.student.id === sid ? D.data.student : null;
   // 실패·시간 넘김: 오류 글 + [다시 시도](열쇠를 비우면 다시 그릴 때 다시 부름)
   if (B.err) return box(html`<div class="card"><div class="empty" role="alert">${B.err}
-    <div style="margin-top:12px"><button class="btn pri" @click=${() => { B.key = ""; B.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>`);
+    <div style="margin-top:12px"><button class="btn" @click=${() => { B.key = ""; B.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>`);
   const d = B.data;
   if (!d || B.key !== `${sid}|${id}`) return html`<div class="loading" role="status" aria-live="polite">${s ? `${label(s)} · ` : ""}점수 근거 불러오는 중…</div>`;
   if (!d.basis) return box(html`<div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 점수 근거가 나옵니다.</div></div>`);
@@ -86,7 +86,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
   const sum = paper ? html`<section class="dg-page" aria-label="진단 요약">${dgHead(app, "점수 근거", s?.center_id ?? null, cn)}
       <div class="bs-sum">${dgStu(s ? label(s) : "", [[s ? sch(s.school_name) || "학교 미입력" : ""], ...(cn ? [[cn] as [string]] : []), [`지원: ${target || "미정"}`],
         [`평가일시 ${ymdhm(b.created_at)}`], [old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`, true]])}
-        <div class="bs-tot"><b>${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}
+        <div class="bs-tot"><b>${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">성적 없는 학기 있음(만점으로 침)</span>` : nothing}
           ${b.missing_terms ? html`<div class="note">${b.no_terms?.length ? `${b.no_terms.join(" · ")} 성적을 만점으로 본 점수입니다` : "성적이 빠진 학기를 만점으로 본 점수입니다"}</div>` : nothing}
           ${b.recomputed ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div></div>
       ${sel === nothing ? nothing : html`<div class="bs-pick">${sel}</div>`}</section>` : nothing;
@@ -99,13 +99,13 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
       ${sel}</div>
       <div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <div style="flex:1;min-width:220px"><span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옮겨 온 채점 결과" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
-      <div style="text-align:right"><b style="font-size:var(--fs-xxl);color:var(--p-me)">${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}
+      <div style="text-align:right"><b style="font-size:var(--fs-xxl);color:var(--p-me)">${b.total ?? 0}점</b>${b.missing_terms ? html` <span class="chip warn">성적 없는 학기 있음(만점으로 침)</span>` : nothing}
         ${b.missing_terms ? html`<div class="note">${b.no_terms?.length ? `${b.no_terms.join(" · ")} 성적을 만점으로 본 점수입니다` : "성적이 빠진 학기를 만점으로 본 점수입니다"}</div>` : nothing}
         ${b.recomputed ? html`<div class="note">진단 때 저장한 총점</div>` : nothing}</div>
     </div></div>`}
     <div class="card" style="margin-bottom:12px" aria-label="종합 평가"><div class="ch"><h3>${old ? "종합 평가" : "종합 평가(영역 점수·총평)"}</h3></div>
       <div class="cb bs-rep">${b.report.trim() ? noPicText(b.report).split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">종합 평가가 없습니다.</span>`}
-        ${b.shortage?.length ? html`<p class="note" aria-label="사례 부족 분류" style="margin:var(--sp-2) 0 0"><b>사례 부족 분류:</b> ${b.shortage.join(" · ")} — 합격 사례를 더 뽑으면 채워집니다.</p>` : nothing}</div></div>
+        ${b.shortage?.length ? html`<p class="note" aria-label="사례 부족 분류" style="margin:var(--sp-2) 0 0"><b>사례 부족 분류:</b> ${b.shortage.join(" · ")} — 합격생 문장을 더 모으면 채워집니다.</p>` : nothing}</div></div>
     <div class="card" aria-label="30개 세부 항목별 채점 주요 근거"><div class="ch"><h3>30개 세부 항목별 채점 주요 근거</h3>${b.recomputed ? html`<span class="chip info" title=${RECOMP}>다시 계산함</span>` : nothing}</div>
       <div class="cb">${b.recomputed ? html`<p class="note" style="margin:0 0 var(--sp-2)">${RECOMP}</p>` : nothing}${b.cards.length ? AREAS.map(([name, from, to]) => html`<h4 class="bs-area">${name}</h4><div class="bs-grid">${b.cards.slice(from, to).map((c) => card(c))}</div>`) : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
   </div>`);

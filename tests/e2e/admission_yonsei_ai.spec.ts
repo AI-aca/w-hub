@@ -57,7 +57,7 @@ async function aiRow(rq: APIRequestContext, sid: string, e21: string, fid?: numb
   return id;
 }
 
-test("준비: 입시 영역 켜기(시험 DB 만)·계정(작업공간 B 열람·관리)·가상 학생 2명·AI 키·글자로 바꾼 가상 생기부", async ({ request }) => {
+test("준비: 입시 영역 켜기(시험 DB 만)·계정(작업공간 B 열람·관리)·가상 학생 2명·AI 키·읽은 가상 생기부", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id = 'yonsei'`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
   sql(addPromptsSql(WS, PROMPTS_B)); // AI 잠금을 푸는 지어낸 지시문
@@ -113,7 +113,7 @@ test("성적 누락 안내(원본 보고서 머리 경고): AI 채점이 빈 학
   const note = page.getByLabel("성적 누락 안내");
   await expect(note).toContainText("성적이 빠진 학기가 있습니다.");
   await expect(note).toContainText("2학년 1학기 · 2학년 2학기 · 3학년 1학기");
-  await expect(page.getByLabel("점수 기록").locator("tbody tr").first()).toContainText("빠진 학기 있음");
+  await expect(page.getByLabel("점수 기록").locator("tbody tr").first().locator("td").last(), "빠진 학기").toHaveText("있음");
   await widths(page, "성적 누락 안내(열람)", "30_성적누락_안내");
   await page.setViewportSize({ width: 360, height: 780 });
   expect(await note.evaluate((el) => el.scrollWidth <= el.clientWidth), "안내 가로 넘침 없음").toBe(true);

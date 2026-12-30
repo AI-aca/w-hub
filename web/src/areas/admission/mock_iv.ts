@@ -86,7 +86,7 @@ const OTHER_CENTER = "다른 센터 학생이 든 칸은 그 센터 담당 선�
 const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.who && s.same_tag === undefined ? ` (${s.who})` : ""}${s.ref ? " (참고용)" : ""}${s.hidden ? " (숨김)" : ""}`);
 
 export function mockMain(app: App): TemplateResult {
-  if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답으로 가기" : "생기부 기반 질문으로 가기" } });
+  if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답으로 가기" : "생기부로 만든 질문으로 가기" } });
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, data: null, err: "", st: "" });
   tab = kindOf(app);
   // 왼쪽 학년도나 학교 탭을 바꾸면 앞 일정은 내리고(그 칸을 고치지 않게) 새로 부른다
@@ -98,10 +98,10 @@ export function mockMain(app: App): TemplateResult {
   const tabKo = tab ? `${KIND_KO[tab]} ` : "";
   const cond = oneYearCond(app);
   const hd = head({ title: "모의면접 일정", cond, tabs: kTabs, tab: tab || undefined, save: saveState(M.st, { detail: M.msg }),
-    chips: M.data ? html`<span class="chip">날짜 ${M.data.days.length}일</span><span class="chip">배정 ${M.data.slots.length}칸</span><span class="note">칸에 학생을 고르면 바로 저장</span>` : undefined,
+    chips: M.data ? html`<span class="chip">면접 보는 날 ${M.data.days.length}일</span><span class="chip">잡힌 학생 ${M.data.slots.length}명</span><span class="note">칸에 학생을 고르면 바로 저장</span>` : undefined,
     primary: html`<button class="btn pri" ?disabled=${M.busy || !M.data} @click=${() => dayDialog(app, null)}>+ 날짜 추가</button>` });
   if (M.err) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${M.err}
-    <div style="margin-top:12px"><button class="btn pri" @click=${() => { M.err = ""; app.redraw(); }}>다시 시도</button></div></div></div></div>`;
+    <div style="margin-top:12px"><button class="btn" @click=${() => { M.err = ""; app.redraw(); }}>다시 시도</button></div></div></div></div>`;
   if (!M.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
   const d = M.data;
   return html`${hd}<div class="content">
@@ -161,7 +161,7 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
   const warn = new Set(d.warn_cells), byId = new Map(d.students.map((s) => [s.id, s]));
   const pick = d.students.filter((s) => !s.hidden && !s.other_center && !s.ref);
   const cell = (t: string, who: string) => {
-    if (x.breaks.includes(t)) return html`<td><span class="chip">휴식</span></td>`;
+    if (x.breaks.includes(t)) return html`<td><span class="chip">쉬는 시간</span></td>`;
     const s = slotAt(t, who), cur = s ? byId.get(s.student_id) : undefined;
     const at = `${x.id}|${t}|${who}`, on = SENT.at === at ? SENT.v : s?.student_id ?? ""; // 저장이 오가는 동안은 고른 학생
     const opts = cur && !pick.includes(cur) ? [cur, ...pick] : pick;
@@ -177,12 +177,12 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
         <option value="" .selected=${live(!on)}>빈 칸</option>
         ${opts.map((o) => html`<option value=${o.id} .selected=${live(on === o.id)}>${lab(o)}</option>`)}
         ${s && !cur ? html`<option value=${s.student_id} .selected=${live(on === s.student_id)}>${stuName(undefined)}</option>` : nothing}</select>
-      ${s ? html`<span class=${s.round === 2 ? "chip info" : "chip"} style="position:absolute;left:calc(100% + 4px);top:50%;transform:translateY(-50%)">${s.round}차</span>` : nothing}</span>
+      ${s ? html`<span class=${s.round === 2 ? "chip info" : "chip"} style="position:absolute;left:calc(100% + 4px);top:50%;transform:translateY(-50%)">${s.round === 2 ? "두 번째" : "첫 번째"}</span>` : nothing}</span>
       ${locked ? html`<div class="note" style="max-width:260px;white-space:normal">${OTHER_CENTER}</div>` : nothing}</td>`;
   };
   return html`<div class="card" style="margin-bottom:12px" aria-label=${`${dayLabel(x.day_date)} 모의면접`}><div class="ch">
       <h3>${nw(dayLabel(x.day_date))}${x.category ? ` · ${x.category}` : ""}</h3>
-      <span class="note">${x.start_time}~${x.end_time} · ${x.slot_minutes}분 칸 · 면접관 ${x.interviewers.length}명</span><div class="sp"></div>
+      <span class="note">${x.start_time}~${x.end_time} · 한 명에 ${x.slot_minutes}분 · 면접관 ${x.interviewers.length}명</span><div class="sp"></div>
       <button class="btn sm" data-act="mock-day-edit" ?disabled=${M.busy} @click=${() => dayDialog(app, x, d)}>날짜 고치기</button></div>
     <div class="tbox"><table class="t"><thead><tr><th>시각</th>${x.interviewers.map((w) => html`<th>${w}</th>`)}</tr></thead><tbody>
       ${x.times.map((t) => html`<tr><td>${nw(t)}</td>${x.interviewers.map((w) => cell(t, w))}</tr>`)}
@@ -196,7 +196,7 @@ async function delDay(app: App, d: Resp, x: Day): Promise<void> {
   const other = new Set(d.students.filter((s) => s.other_center).map((s) => s.id));
   const o = d.slots.filter((s) => s.day_id === x.id && other.has(s.student_id)).length;
   if (o) { toast(`이 날짜에 다른 센터 학생이 든 칸이 ${o}개 있어 삭제할 수 없습니다. ${OTHER_CENTER}`, "bad"); return; }
-  const askDel = (was?: number) => ask("모의면접 날짜 삭제", `${was == null ? "" : was === n ? "그사이 다른 분이 배정한 학생을 바꿨습니다. " : `그사이 다른 분이 배정을 바꿔 ${was}칸에서 ${n}칸이 되었습니다. `}${dayLabel(x.day_date)} 모의면접 날짜를 삭제할까요?${n ? ` 이 날 배정한 학생 칸 ${n}개도 함께 삭제됩니다.` : ""}`, "삭제");
+  const askDel = (was?: number) => ask("모의면접 날짜 삭제", `${was == null ? "" : was === n ? "그사이 다른 분이 잡힌 학생을 바꿨습니다. " : `그사이 다른 분이 잡힌 학생을 바꿔 ${was}명에서 ${n}명이 되었습니다. `}${dayLabel(x.day_date)} 모의면접 날짜를 삭제할까요?${n ? ` 이 날 잡힌 학생 ${n}명의 자리도 함께 삭제됩니다.` : ""}`, "삭제");
   if (!await askDel()) return;
   // 지우기 직전에 다시 받아, 그사이 배정이 달라졌으면 지우지 않고 다시 묻는다. 받은 뒤 지우기까지의 짧은 틈은 본 칸들(slots)을 같이 보내 서버가 막는다(저장 걷기 12-24)
   for (;;) {
@@ -226,9 +226,9 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:8px">
       ${inp("날짜", "date", f.date, (s) => { f.date = s; })}${inp("구분(선택)", "text", f.cat, (s) => { f.cat = s; })}
       ${inp("시작", "time", f.start, (s) => { f.start = s; redraw(); })}${inp("끝", "time", f.end, (s) => { f.end = s; redraw(); })}
-      <label class="fld"><span>칸 길이</span><select class="sel" aria-label="칸 길이" .value=${f.min} @change=${(e: Event) => { f.min = (e.target as HTMLSelectElement).value; redraw(); }}>
+      <label class="fld"><span>한 명에 몇 분</span><select class="sel" aria-label="한 명에 몇 분" .value=${f.min} @change=${(e: Event) => { f.min = (e.target as HTMLSelectElement).value; redraw(); }}>
         <option value="20" ?selected=${f.min === "20"}>20분</option><option value="30" ?selected=${f.min === "30"}>30분</option></select></label></div>
-    <div class="fld"><span>휴식 칸(누르면 휴식)</span><div style="display:flex;flex-wrap:wrap;gap:6px">${times().length ? times().map((t) => html`<label class="chk"><input type="checkbox" .checked=${live(f.breaks.has(t))}
+    <div class="fld"><span>쉬는 시간(누르면 쉼)</span><div style="display:flex;flex-wrap:wrap;gap:6px">${times().length ? times().map((t) => html`<label class="chk"><input type="checkbox" .checked=${live(f.breaks.has(t))}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) f.breaks.add(t); else f.breaks.delete(t); }}>${t}</label>`) : html`<span class="note">시작·끝 사이에 칸이 없습니다.</span>`}</div></div>
     <label class="fld"><span>면접관(쉼표로 나눔, 20명까지)</span><input aria-label="면접관" .value=${f.who} @input=${(e: Event) => { f.who = (e.target as HTMLInputElement).value; }}></label>
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}${moreNote(f.kept)}

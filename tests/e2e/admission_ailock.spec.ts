@@ -48,7 +48,7 @@ function setState(k: "none" | "key" | "both") {
   sql(`insert into ai.prompts (workspace_id, area, key, version, content) values ${v.join(", ")}`);
 }
 
-test("준비: 입시 영역 켜기(시험 DB 만) · 가상 학생(작업공간 A·B) · 글자로 바꾼 생기부 · 자소서 학교·지원학교 · 합격 사례 파일", async ({ request }) => {
+test("준비: 입시 영역 켜기(시험 DB 만) · 가상 학생(작업공간 A·B) · 읽어 둔 생기부 · 자소서 학교·지원학교 · 합격 사례 파일", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id in ('weiz', 'yonsei')`);
   S.owner = await token(request, "owner@test.kr", "원장");
   const centers = (await call(request, "me")).centers as J[];
@@ -57,14 +57,14 @@ test("준비: 입시 영역 켜기(시험 DB 만) · 가상 학생(작업공간 
   await call(request, "studentTrackSave", { student_id: S.A, school_year: 2028 });
   S.F = (await call(request, "studentSave", { name: "가상잠금을", center_id: cid("yonsei"), school_name: "가상중학교" }, "yonsei")).id;
   await call(request, "studentTrackSave", { student_id: S.F, school_year: 2028 }, "yonsei");
-  // 글자로 바꾼(진단 전) 생기부 하나씩 — A 는 일괄 진단 목록에도 뜸
+  // 읽은(진단 전) 생기부 하나씩 — A 는 일괄 진단 목록에도 뜸
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
        values ('${S.A}', 'B', '${S.A}/1_B_lock.pdf', '[생기부] 가상잠금갑.pdf', 512345, '가상잠금갑 가상중 ${TEXT}', now(), 'owner@test.kr'),
               ('${S.F}', 'ALL', '${S.F}/1_ALL_lock.pdf', '[생기부] 가상잠금을.pdf', 512345, '가상잠금을 가상중 ${TEXT}', now(), 'owner@test.kr')`);
   await call(request, "admEssaySchoolSave", { school_name: SCH, school_year: null, include_spaces: true, questions: [{ label: Q1, content: "가상 문항", limit_chars: 100, details: [] }] });
   S.tA = ((await call(request, "admList")).rows as J[]).find((r) => r.student_id === S.A).track_id;
   await call(request, "admProfileSave", { track_id: S.tA, ver: 0, target_school: SCH });
-  // 합격 사례: 글자로 바꾼 파일 하나(추출 대상) · 글자로 바꾸기에 실패한 파일 하나
+  // 합격 사례: 읽은 PDF 하나(추출 대상) · PDF 읽기에 실패한 파일 하나
   sql(`insert into admission.exemplar_files (workspace_id, outcome, display_name, school_name, storage_bucket, storage_path, file_size, parse_status, parsed_text, created_by)
        values ('weiz', 'sci_final', '가상합격갑', '가상중', 'exemplars', '1700000000000_lockaaaaaaaa.pdf', 523456, 'done', '${TEXT}', 'owner@test.kr'),
               ('weiz', 'sci_final', '가상합격을', '가상중', 'exemplars', '1700000000001_lockbbbbbbbb.pdf', 523456, 'failed', null, 'owner@test.kr')`);
@@ -130,8 +130,8 @@ for (const c of CASES) {
     // 자소서 편집창: [AI 도움받기]
     await page.goto(`/#/weiz/essay/${S.A}/${S.tA}`);
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    await page.getByRole("tab", { name: "AI 도움받기" }).click();
-    await look(page, page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" }), c, page.locator(".ps-side"), "자소서 설정");
+    await page.getByRole("tab", { name: "AI 의견 받기" }).click();
+    await look(page, page.locator(".ps-side").getByRole("button", { name: "AI 의견 받기" }), c, page.locator(".ps-side"), "자소서 설정");
     await shot(page, `${c.k}_2_자소서`);
     // 생기부 일괄 진단: 줄을 고른 뒤 [선택한 1명 진단]
     await page.goto("/#/weiz/record/bulk");
@@ -141,13 +141,13 @@ for (const c of CASES) {
     // 잠김 까닭 줄은 두 카드에 겹쳐 두지 않고 화면 맨 위(카드 밖) 한 번(총괄 msg_bfeb9f28be81)
     await look(page, dg.getByRole("button", { name: "고른 1명 진단" }), c, page.locator(".content"), "생기부 설정");
     await expect(page.locator(".content [data-ai-block]")).toHaveCount(c.why ? 1 : 0);
-    // 합격 사례 관리: ① [고른 1건 뽑기] · ③ [글자로 다시 바꾸기]
+    // 합격 사례 관리: ① [고른 1건 뽑기] · ③ [PDF 다시 읽기]
     await page.goto("/#/weiz/record/exemplars");
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    const ex = page.getByLabel("뽑을 파일 고르기");
+    const ex = page.getByLabel("문장 모을 파일 고르기");
     await ex.getByRole("checkbox", { name: /가상합격갑.* 고르기/ }).check();
-    await look(page, ex.getByRole("button", { name: "고른 1건 뽑기" }), c, ex, "생기부 설정");
-    await look(page, page.getByLabel("보관된 원본 PDF").getByRole("button", { name: "글자로 다시 바꾸기" }), c, page.getByLabel("보관된 원본 PDF"), "생기부 설정");
+    await look(page, ex.getByRole("button", { name: "고른 1명 문장 모으기" }), c, ex, "생기부 설정");
+    await look(page, page.getByLabel("보관된 원본 PDF").getByRole("button", { name: "PDF 다시 읽기" }), c, page.getByLabel("보관된 원본 PDF"), "생기부 설정");
     await shot(page, `${c.k}_3_합격사례`);
   });
 }

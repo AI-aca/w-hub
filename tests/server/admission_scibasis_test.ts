@@ -216,7 +216,7 @@ Deno.test({ name: "반영할 성적이 한 과목도 없으면 관문을 '안정
     const sc = (d: unknown) => ({ ...W.scoreByStage(d, st), gate: W.gateByStage(d, st) }), n = sc(none), o = sc(one);
     deepStrictEqual([n.gate.status, n.gate.counted, W.gateBlank(n.gate), o.gate.counted, W.gateBlank(o.gate)], ["pass", 0, true, 1, false]);
     const rn = C.recordBasis(none, n, null, st, n.currentTotal, true).report, ro = C.recordBasis(one, o, null, st, o.currentTotal, true).report;
-    ok(rn.includes(`**내신 관문**: ${W.GATE_BLANK_MSG}`) && !rn.includes("안정적"), `${st}: 성적 없음`);
+    ok(rn.includes(`**내신으로 지원할 수 있나**: ${W.GATE_BLANK_MSG}`) && !rn.includes("안정적"), `${st}: 성적 없음`);
     ok(ro.includes("안정적") && !ro.includes(W.GATE_BLANK_MSG), `${st}: 한 과목`);
     deepStrictEqual([advicePrep(n, st, none, {}).payload.gate!.message, advicePrep(o, st, one, {}).payload.gate!.message], [W.GATE_BLANK_MSG, W.gateMessage("pass")]);
   }

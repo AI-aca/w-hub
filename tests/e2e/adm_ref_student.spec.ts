@@ -64,20 +64,20 @@ test("목록: 참고용 학생은 합격 결과 · 링크 · 문자 · 자소서
   await expect(refs(page, R).first()).toHaveText("-");
   await expect(refs(page, R).first()).toHaveAttribute("title", WHY);
   await expect(row(page, R).getByRole("combobox")).toHaveCount(0);
-  await expect(row(page, R).getByRole("button", { name: `${R} 입시 정보 고치기` }), "정보 고치기는 됨").toBeVisible();
+  await expect(row(page, R).getByRole("button", { name: `${R} 지원학교 · 담당 고치기` }), "정보 고치기는 됨").toBeVisible();
   await expect(row(page, N).getByRole("combobox")).toHaveCount(2);
   await expect(refs(page, N)).toHaveCount(0);
-  await expect(chip(page, "합불 미입력")).toHaveText(/1$/);
+  await expect(chip(page, "결과 안 넣은 학생")).toHaveText(/1$/);
   await expect(page.locator("[data-ref-note]")).toHaveText("참고용 학생은 자소서 · 예상질문 · 공통과제 · 모의면접 · 합격 결과 · 링크 · 문자를 쓰지 않습니다.");
   await shot(page, "합격링크");
   await go(page, `/#/yonsei/essay?y=${YR}`);
-  await expect(refs(page, R)).toHaveCount(6);
+  await expect(refs(page, R), "상태 · 쓴 비율 · 글자 수 · 고친 횟수 · 마지막 저장 · 첨삭 · 보기").toHaveCount(7);
   await expect(refs(page, N)).toHaveCount(0);
   await shot(page, "자소서");
   await go(page, `/#/yonsei/interview?y=${YR}`);
-  await expect(row(page, N)).toContainText("1문항 · 답 0");
+  await expect(row(page, N)).toContainText("질문 1개 중 답 0개");
   await expect(refs(page, R), "공통과제 둘 · 생기부 질문 둘 · 자소서 질문 둘").toHaveCount(6);
-  await expect(row(page, R)).not.toContainText("1문항");
+  await expect(row(page, R)).not.toContainText("질문 1개");
   await expect(chip(page, "만듦")).toHaveText(/1$/);
   await shot(page, "면접");
 });
@@ -98,8 +98,8 @@ test("주소로 바로 열기 · 학생 화면 탭 · 모의면접 고르기: �
 
 test("참고 표시를 풀면 다시 쓰고, 다시 켤 때는 먼저 물음(취소하면 그대로)", async ({ page, request }) => {
   await open(page, `/#/yonsei/apply?y=${YR}`);
-  const info = page.getByRole("dialog", { name: "입시 정보" }), ask = page.getByRole("dialog", { name: "참고용 학생으로 표시" });
-  const edit = async () => { await row(page, R).getByRole("button", { name: `${R} 입시 정보 고치기` }).click(); await expect(info).toBeVisible(); };
+  const info = page.getByRole("dialog", { name: "지원학교 · 담당" }), ask = page.getByRole("dialog", { name: "참고용 학생으로 표시" });
+  const edit = async () => { await row(page, R).getByRole("button", { name: `${R} 지원학교 · 담당 고치기` }).click(); await expect(info).toBeVisible(); };
   await edit();
   await info.getByRole("checkbox").click();
   await expect(ask, "끌 때는 묻지 않음").toHaveCount(0);

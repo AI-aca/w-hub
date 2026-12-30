@@ -40,7 +40,7 @@ export function openUploadDialog(app: App, sid: string, name: string, file: File
   openDialog(`${name} ${again ? REC_ACT.reup : REC_ACT.up}`, (close, redraw) => {
     sub.redraw = () => { redraw(); app.redraw(); };
     if (!D.up.open && !shut) { shut = true; queueMicrotask(close); if (L.data) void loadList(app); }
-    // 잠김 까닭 한 줄(학생 화면 카드와 같은 판정 — 입시 둘러보기 117): A 관리는 글자로 바꾸기·진단, 그 밖(A 입력·B)은 글자로 바꾸기
+    // 잠김 까닭 한 줄(학생 화면 카드와 같은 판정 — 입시 둘러보기 117): A 관리는 PDF 읽기·진단, 그 밖(A 입력·B)은 PDF 읽기
     const rd = D.data?.ready, fo = app.ws === "yonsei", admin = can(app, "admission", "admin");
     const why = blockOf(rd && (admin && !fo ? [rd.parse, rd.diag] : [rd.parse]), D.data?.ai);
     return html`<div class="db" style="min-width:min(560px,86vw)">${D.up.open ? html`${aiWhy(sub, why, UP_OFF)}${uploadCard(sub, sid, true)}` : nothing}</div>`;
@@ -50,16 +50,16 @@ export function openUploadDialog(app: App, sid: string, name: string, file: File
 const UP_OFF = "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.";
 /** bare = 창 안(위 구분선·빈 줄 없이 — 창 제목 밑줄과 겹쳐 빈 줄로 보이던 것, 입시 둘러보기 117) */
 export function uploadCard(app: App, sid: string, bare = false): TemplateResult {
-  // 작업공간 B(외고·국제고, 7-D): 학기 고르기 없음(서버가 '생기부 전체'로 둠) · 올리면 글자로 바꾸기까지 · 진단은 파일 줄의 [진단](관리)
+  // 작업공간 B(외고·국제고, 7-D): 학기 고르기 없음(서버가 '생기부 전체'로 둠) · 올리면 PDF 읽기까지 · 진단은 파일 줄의 [진단](관리)
   if (app.ws === "yonsei") return foUploadCard(app, sid, bare);
   const u = D.up, admin = can(app, "admission", "admin"), rd = D.data?.ready; // 잠금 = 서버 판정(ailock.ts) — 까닭 줄은 학생 화면 카드에
   // 반영 학기는 빈 칸에서 시작(미리 골라 두지 않음 — stagepick.ts). 앞서 올린 것이 있으면 그 학기를 칸 아래 글로만
   const last = D.id === sid ? [...D.data?.files ?? []].sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0] : undefined;
   return html`<div style=${bare ? "" : "margin-top:14px;padding-top:14px;border-top:1px solid var(--line)"} aria-label="생기부 올리기">
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))">
-      <label class="fld"><span>반영 학기(생기부가 어디까지 쓰였나요)</span>
+      <label class="fld"><span>이 생기부에 어느 학기까지 적혀 있나요</span>
         <select aria-label="반영 학기" .value=${u.stage} @change=${(e: Event) => { u.stage = (e.target as HTMLSelectElement).value as Stage; app.redraw(); }}>
-          <option value="">고르세요</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${u.stage === k}>${STAGE_KO[k]} (${TERM_UP[k]})</option>`)}</select>
+          <option value="">고르세요</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${u.stage === k}>${STAGE_KO[k]}</option>`)}</select>
         ${last ? html`<small class="note" data-testid="last-stage">앞서 올린 생기부: ${TERM_UP[last.stage]} · ${ymd(last.uploaded_at)}</small>` : nothing}</label>
       <div class="fld"><span>올릴 생기부 PDF</span>
         <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
@@ -69,9 +69,9 @@ export function uploadCard(app: App, sid: string, bare = false): TemplateResult 
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
       ${admin ? html`<button class="btn pri" ?disabled=${!!u.busy || !!blockOf(rd && [rd.parse, rd.diag], D.data?.ai)} @click=${() => run(app, sid, true)}>올리고 진단하기</button>` : nothing}
-      <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy || !!blockOf(rd && [rd.parse], D.data?.ai)} @click=${() => run(app, sid, false)}>${admin ? "올리기만(글자로 바꾸기까지)" : "올리기"}</button>
+      <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy || !!blockOf(rd && [rd.parse], D.data?.ai)} @click=${() => run(app, sid, false)}>올리기</button>
     </div>
-    <p class="note" style="margin:8px 0 0">${admin ? "진단 2~5분 · 올리는 동안 창을 닫지 마세요(진단 중에 닫아도 이어집니다)." : "올리면 글자로 바꾸기까지 합니다 · 진단은 관리 권한 선생님이 합니다 · 올리는 동안 창을 닫지 마세요."}</p>
+    <p class="note" style="margin:8px 0 0">${admin ? "진단 2~5분 · 올리는 동안 창을 닫지 마세요(진단은 다시 열면 이어집니다). [올리기]는 PDF 읽기까지만 합니다." : "올리면 PDF 읽기까지 합니다 · 진단은 관리 권한 선생님이 합니다 · 올리는 동안 창을 닫지 마세요."}</p>
   </div>`;
 }
 
@@ -88,7 +88,7 @@ function foUploadCard(app: App, sid: string, bare = false): TemplateResult {
       <button class=${bare ? "btn pri" : "btn"} ?disabled=${!!u.busy || !!blockOf(D.data?.ready && [D.data.ready.parse], D.data?.ai)} @click=${() => run(app, sid, false)}>올리기</button>
       ${bare ? nothing : html`<button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>올리기 닫기</button>`}
     </div>
-    <p class="note" style="margin:8px 0 0">올리면 글자로 바꾸기까지 합니다(1~2분). 진단은 관리 권한이 있는 선생님이 [진단]으로 합니다. 파일을 올리는 동안에는 창을 닫지 마세요.</p>
+    <p class="note" style="margin:8px 0 0">올리면 PDF 읽기까지 합니다(1~2분). 진단은 관리 권한이 있는 선생님이 [진단]으로 합니다. 파일을 올리는 동안에는 창을 닫지 마세요.</p>
   </div>`;
 }
 
@@ -117,7 +117,7 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
     const r = await api<{ job_id: string | null; again?: boolean }>("admRecordAdd", { student_id: sid, stage, path: sent.path, diagnose, src_name: file.name });
     sent = null;
     Object.assign(u, { open: false, stage: "", file: null, busy: "" });
-    toast(r.again ? "이미 올라간 파일입니다(앞서 보낸 것이 들어가 있었습니다). 이어서 진행합니다." : diagnose ? "올렸습니다. 진단을 시작했습니다." : "올렸습니다. 글자로 바꾸기를 시작했습니다.", "ok");
+    toast(r.again ? "이미 올라간 파일입니다(앞서 보낸 것이 들어가 있었습니다). 이어서 진행합니다." : diagnose ? "올렸습니다. 진단을 시작했습니다." : "올렸습니다. PDF 읽기를 시작했습니다.", "ok");
     if (r.job_id) watchJob(app, r.job_id);
     await loadStudent(app, sid);
   } catch (e) {
@@ -130,7 +130,7 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
   app.redraw();
 }
 
-/** 파일 줄의 [맞음, 그대로 사용](owner.ts) — 남긴 뒤 이 학생 자료를 새로 읽어 [진단]이 나오게 */
+/** 파일 줄의 [이 학생 것이 맞음](owner.ts) — 남긴 뒤 이 학생 자료를 새로 읽어 [진단]이 나오게 */
 export function ownFile(app: App, f: FileRow): Promise<void> {
   return startOnce(app, async () => {
     if (!D.data || !await ownerOk(f.id, whyText(f, D.data.student.name, D.data.student.school_name))) return;
@@ -152,7 +152,7 @@ async function startChecked(app: App, sid: string, name: string, body: Record<st
   return null;
 }
 
-/** 이미 올린 파일로 진단(관리) 또는 글자로 다시 바꾸기(입력) */
+/** 이미 올린 파일로 진단(관리) 또는 PDF 다시 읽기(입력) */
 export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void> {
   return startOnce(app, async () => {
     // 이미 진단한 파일을 다시 진단하기는 확인을 거친 뒤에만(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
@@ -162,7 +162,7 @@ export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void
       const body = { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) };
       const r = diagnose && D.data ? await startChecked(app, D.id, label(D.data.student), body) : await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
       if (!r) return;
-      toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? "진단을 시작했습니다." : "글자로 바꾸기를 시작했습니다.", "ok");
+      toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? "진단을 시작했습니다." : "PDF 읽기를 시작했습니다.", "ok");
       watchJob(app, r.job_id);
       app.redraw();
     } catch (e) {
@@ -180,7 +180,7 @@ const upBtn = (app: App, r: Row, t: string, cls: string, aria?: string) => {
 };
 /** 목록 줄의 [생기부 올리기](작업공간 A, 누름 수 줄이기 — docs/화면짜임/생기부_누름수.md · 총괄 msg_5cc91d41c578 2): 누르면 바로 PDF 고르기 창 →
  *  고르면 그 파일이 든 [생기부 올리기] 창(반영 학기는 창에서 고름 · 창 안 [다른 파일 고르기]로 바꿀 수 있음) → [올리고 진단하기].
- *  고르기를 그만두면 아무것도 열지 않는다. 글자로 바꾸기가 잠겼거나(까닭은 창 안에) 작업공간 B 면 전처럼 창부터 연다. */
+ *  고르기를 그만두면 아무것도 열지 않는다. PDF 읽기가 잠겼거나(까닭은 창 안에) 작업공간 B 면 전처럼 창부터 연다. */
 function pickThenOpen(app: App, r: Row): void {
   const name = label(r);
   if (app.ws === "yonsei" || blockOf(L.data?.ready && [L.data.ready.parse], L.data?.ai)) { openUploadDialog(app, r.student_id, name); return; }
@@ -200,7 +200,7 @@ function pickThenOpen(app: App, r: Row): void {
 export function diagMainBtn(app: App, r: Row): TemplateResult | typeof nothing {
   if (!r.files) return upBtn(app, r, "생기부 올리기", "btn sm");
   if (!can(app, "admission", "admin")) return nothing;
-  if (r.short_text) return html`<span class="note" data-act="record-short">글자가 너무 짧아 진단할 수 없음</span>`; // 작업공간 B: 바꾼 글자가 너무 짧은 파일 — 단추 대신 까닭만([다시 올리기]는 '생기부 올리기' 칸 — reupLink, 항목 117 점검 63)
+  if (r.short_text) return html`<span class="note" data-act="record-short">글자가 너무 짧아 진단할 수 없음</span>`; // 작업공간 B: 읽은 글이 너무 짧은 파일 — 단추 대신 까닭만([다시 올리기]는 '생기부 올리기' 칸 — reupLink, 항목 117 점검 63)
   const ai = !!L.data?.ai;
   return html`<button class="btn sm" data-act="record-diag" ?disabled=${!ai || !!r.job || aiStarting()} title=${!ai ? "AI 키가 없어 쓸 수 없습니다" : r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다"}
     @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>`;
@@ -211,7 +211,7 @@ export const reupLink = (app: App, r: Row): TemplateResult =>
   html`<a class="lnk" data-act="record-reup" href=${admHref(app.ws, r.student_id)}>다시 올리기</a>`;
 
 /** 목록의 [진단하기](검수 Rv162 ②): 이 학생이 올린 생기부 가운데 아직 진단하지 않은 가장 최근 파일로 바로 진단을 시작하고 학생 화면으로 간다
- *  (학생 화면이 서버의 진행 중 작업 번호로 진행 상황을 이어 보여 줌). 글자로 바꾼 파일이 없으면 학생 화면에서 확인하게 안내 */
+ *  (학생 화면이 서버의 진행 중 작업 번호로 진행 상황을 이어 보여 줌). 읽은 PDF이 없으면 학생 화면에서 확인하게 안내 */
 export function diagLatest(app: App, sid: string): Promise<void> {
   const here = onlyHere(); // 기다리는 사이 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
   return startOnce(app, async () => {
@@ -223,7 +223,7 @@ export function diagLatest(app: App, sid: string): Promise<void> {
         const r = await startChecked(app, sid, label(d.student), { record_file_id: f.id, diagnose: true });
         if (!r) return;
         toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : app.ws === "yonsei" ? "진단을 시작했습니다. 1~3분 걸립니다." : "진단을 시작했습니다.", "ok");
-      } else toast(`진단할 수 있는 파일이 없습니다(글자로 바꾸지 못한 파일). 학생 화면에서 확인해 주세요.`, "bad");
+      } else toast(`진단할 수 있는 파일이 없습니다(읽지 못한 PDF). 학생 화면에서 확인해 주세요.`, "bad");
       here(() => {
         D.id = ""; // 학생 화면을 새로 읽게(진행 중 작업을 이어 보임)
         admGo(app.ws, sid);
@@ -263,7 +263,7 @@ export function watchJob(app: App, id: string): void {
 
 /** 진단 작업(작업공간 A 400점 진단 · 작업공간 B AI 자동 채점) — 다시 시작은 관리만 */
 const isDiag = (j: Job) => j.kind === "record_diag" || j.kind === "record_fo";
-/** 멈춘 작업을 다시 시작할 수 있는지(진단·AI 채점·조언 다시 만들기 = 관리, 글자로 바꾸기만 = 입력) */
+/** 멈춘 작업을 다시 시작할 수 있는지(진단·AI 채점·조언 다시 만들기 = 관리, PDF 읽기만 = 입력) */
 function restartable(app: App, j: Job): boolean {
   if (j.kind === "record_advice") return !!Number(j.result?.diagnosis_id ?? 0) && !!D.data?.ai && can(app, "admission", "admin");
   const fid = Number(j.result?.record_file_id ?? 0);
@@ -282,7 +282,7 @@ function restart(app: App, j: Job): Promise<void> {
       if (!isDiag(j) && D.id) {
         await loadStudent(app, D.id);
         if (D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.has_text) {
-          toast("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", "ok");
+          toast("이 파일은 이미 읽어 두었습니다. 다시 시작하지 않아도 됩니다.", "ok");
           D.job = null; app.redraw();
           return;
         }
@@ -317,9 +317,9 @@ export function jobCard(app: App): TemplateResult {
       ${end ? html`<button class="btn sm" @click=${() => { D.job = null; app.redraw(); }}>진행 표시 닫기</button>` : nothing}
     </div>
     <progress aria-label="진행 정도" max="100" .value=${Math.round(pct * 100)} style="width:100%;margin-top:10px"></progress>
-    ${end ? nothing : html`<div class="note">단계 ${Math.min(j.step + 1, j.steps)} / ${j.steps} · 창을 닫으면 진단이 지금 단계에서 쉽니다. 이 학생 화면을 다시 열면 이어집니다.</div>`}
+    ${end ? nothing : html`<div class="note">단계 ${Math.min(j.step + 1, j.steps)} / ${j.steps} · 이 창을 닫으면 멈춥니다. 이 학생 화면을 다시 열면 이어집니다.</div>`}
     ${j.status === "failed" ? html`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
       ${restartable(app, j) ? html`<button class="btn sm" ?disabled=${aiStarting()} @click=${() => void restart(app, j)}>다시 시작</button>` : nothing}
-      <span class="note">${j.kind === "record_advice" ? "점수는 바뀌지 않습니다. 이전 조언은 그대로 있습니다." : "이미 끝난 단계(글자로 바꾸기 등)는 다시 하지 않습니다."}</span></div>` : nothing}
+      <span class="note">${j.kind === "record_advice" ? "점수는 바뀌지 않습니다. 이전 조언은 그대로 있습니다." : "이미 끝난 단계(PDF 읽기 등)는 다시 하지 않습니다."}</span></div>` : nothing}
   </div></div>`;
 }

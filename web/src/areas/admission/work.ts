@@ -4,7 +4,6 @@
 //   바꾸기 = 학생 한 명 머리(입력 이상, 관리 중 등록 줄만) → 서버 admProfileSave 의 work_manage 갈래(입시 칸 번호 ver 로 동시 수정 막음).
 //   끄는 것은 자료를 지우지 않는다. 자료가 있으면 'n건은 그대로 남고 목록에서만 빠진다·학생 링크도 닫힌다'를 묻는다. 작업공간 B 는 이 표시를 쓰지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { head } from "../../shell/layout";
@@ -21,6 +20,8 @@ import { REF_MSG, refDash, refUses } from "../../shared/ui/ref_student";
 import type { Col } from "../../shared/ui/table";
 
 /** 화면 이름(입시·학생 메뉴 모두 같은 말) */
+/** 바꾸는 단추 이름(지금 값의 반대쪽) */
+export const WORK_BTN = (on: boolean): string => (on ? "생기부 진단만 하기" : "자소서 · 면접도 쓰기");
 export const WORK_KO = { manage: "입시 관리", record: "생기부 진단만" } as const;
 /** 입시 관리까지 하는 줄인지(값이 없으면 = 켬: 작업공간 B·입시 칸이 없는 줄) */
 export const isManage = (r: { work_manage?: boolean } | undefined): boolean => r?.work_manage !== false;
@@ -48,7 +49,7 @@ export function regOf(sid: string, tid?: number): Reg | undefined {
 
 /** 입시 관리를 끈 학생(생기부 진단만)의 자소서·면접 주소를 직접 열었을 때 — 편집창 대신 안내와 [학생 화면으로]만(검수 중간 1).
  *  주소의 등록 줄이 학생 정보에 있고 그 줄이 꺼져 있을 때만(학생 정보를 아직 못 받았으면 null — 받으면 다시 그림). 서버도 쓰기·AI 를 409 로 막는다. */
-export const WORK_OFF_MSG = "생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
+export const WORK_OFF_MSG = "생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 [자소서 · 면접도 쓰기]를 누르면 쓸 수 있습니다.";
 export function workOffPage(app: App, sid: string, tid: number): TemplateResult | null {
   const ref = refOffPage(app, sid, tid);
   if (ref || app.ws !== "weiz") return ref;
@@ -85,7 +86,7 @@ export function linkOff(reg: Reg, regs: Reg[]): string {
 export function offMessage(c: WorkCounts | undefined, link = "학생 링크도 닫힙니다(다시 켜면 같은 링크가 열립니다)."): string {
   const parts = c ? [c.essays && `자소서 ${c.essays}문항`, c.interviews && `예상질문 ${c.interviews}묶음`, c.answers && `학생 답 ${c.answers}건`,
     c.targets && `지원학교 ${c.targets}곳`, c.results && `합불 ${c.results}칸`].filter(Boolean) : [];
-  const data = c && n(c) ? `자료 ${n(c)}건(${parts.join(" · ")})은 그대로 남고 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다.` : "[자소서]·[면접] 목록과 합격·링크 보기에서 빠집니다.";
+  const data = c && n(c) ? `자료 ${n(c)}건(${parts.join(" · ")})은 그대로 남고 [자소서]·[면접] 목록과 지원 결과 보기에서만 빠집니다.` : "[자소서]·[면접] 목록과 지원 결과 보기에서 빠집니다.";
   return `이 학생을 '${WORK_KO.record}' 학생으로 바꿀까요? ${data} ${link} 생기부 진단·점수 근거는 그대로 씁니다.`;
 }
 
@@ -126,9 +127,9 @@ export function workCtl(app: App, sid: string, here: string, tid?: number): Temp
   if (!reg) return nothing;
   const edit = can(app, "admission", "editor") && reg.status === "active";
   if (!edit) return workChip(reg);
-  return html`<label class="chk" title="끄면 생기부 진단만 하는 학생(자소서·면접 탭·합격·링크·학생 링크 없음). 자료는 삭제하지 않습니다.">
-      <input type="checkbox" aria-label=${`${reg.school_year}학년도 ${WORK_KO.manage}(자소서·면접·합불·학생 링크)`} .checked=${live(W.want?.id === reg.id ? W.want.on : isManage(reg))} ?disabled=${W.busy}
-        @change=${(e: Event) => void save(app, sid, reg, (e.target as HTMLInputElement).checked, here)}>${WORK_KO.manage}(자소서·면접·합불·링크)</label>
+  const on = W.want?.id === reg.id ? W.want.on : isManage(reg);
+  return html`${workChip({ ...reg, work_manage: on })}<button type="button" class="btn sm" data-act="work" aria-label=${`${reg.school_year}학년도 ${WORK_BTN(on)}`} ?disabled=${W.busy}
+      title=${on ? "자소서·면접·지원·합격 목록에서 빠지고 학생 링크가 닫힙니다. 자료는 삭제하지 않습니다." : "자소서·면접 탭과 학생 링크를 씁니다."} @click=${() => void save(app, sid, reg, !on, here)}>${WORK_BTN(on)}</button>
     ${here !== "record" && here !== "basis" && W.busy ? html`<span class="note" role="status">바꾸는 중…</span>` : nothing}`;
 }
 /** 생기부 진단·점수 근거 탭 머리 오른쪽의 공용 저장 표시(화면_기준 4-5 — 그 탭에는 다른 저장 표시가 없음) */

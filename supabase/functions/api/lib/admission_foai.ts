@@ -21,7 +21,7 @@ import { fail, Fail } from "./util.ts";
 import { log } from "./audit.ts";
 import { errLog } from "./errlog.ts";
 import { aiKey, FO_AI, geminiJson, missingPrompts, type PromptKey, promptsOf } from "./admission_ai.ts";
-import { calculateRecordScore, foreignColumns, type ForeignRecord, missingTerms, scoreForeign, scoreText, SEMS } from "./admission_foreign.ts";
+import { calculateRecordScore, foreignColumns, type ForeignRecord, missingTerms, scoreForeign, scoreSay, SEMS } from "./admission_foreign.ts";
 import { AREA } from "./admission_scope.ts";
 
 /** AI 채점에 꼭 있어야 하는 지시문(총평 fo_report 는 없으면 건너뜀) */
@@ -69,7 +69,7 @@ export async function foScore(ws: string, t: { student_id: string; record_file_i
     if (done) return { done };
     const [r] = await tx`select parsed_text from admission.record_files where id = ${t.record_file_id}`;
     const text = String(r?.parsed_text ?? "");
-    if (text.trim().length < FO_MIN_TEXT) fail("글자로 바꾼 생기부가 없거나 너무 짧습니다. 생기부 PDF를 다시 올려 주세요.");
+    if (text.trim().length < FO_MIN_TEXT) fail("읽어 둔 생기부가 없거나 너무 짧습니다. 생기부 PDF를 다시 올려 주세요.");
     const key = await aiKey(tx, "score_f"), key2 = await aiKey(tx, "report_f"), p = await promptsOf(tx, ws, [...FO_KEYS, "fo_report"]);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, FO_KEYS);
@@ -78,7 +78,7 @@ export async function foScore(ws: string, t: { student_id: string; record_file_i
   });
   if (prep.done) {
     const d = prep.done;
-    return { diagnosis_id: d.id, total: d.total, text: scoreText(Number(d.total), String(d.tb_string), d.alert === true) };
+    return { diagnosis_id: d.id, total: d.total, text: scoreSay(Number(d.total), String(d.tb_string), d.alert === true) };
   }
   const r1 = await geminiJson(prep.key!, `${prep.p!.common}\n\n${prep.p!.area1}\n\n[생기부 파싱 텍스트]:\n${prep.text}`, until, FO_AI);
   const basis = basisFromAi(r1.data), missing = missingTerms(r1.data);
@@ -105,5 +105,5 @@ export async function foScore(ws: string, t: { student_id: string; record_file_i
     await log(tx, by, "외고 생기부 AI 채점", { student_id: t.student_id, diagnosis_id: d.id, total: col.total, alert: col.alert }, ws, AREA);
     return d.id as number;
   });
-  return { diagnosis_id: id, total: col.total, text: scoreText(col.total, col.tb_string, col.alert), missing, ...(reportNote ? { report_note: reportNote } : {}) };
+  return { diagnosis_id: id, total: col.total, text: scoreSay(col.total, col.tb_string, col.alert), missing, ...(reportNote ? { report_note: reportNote } : {}) };
 }
