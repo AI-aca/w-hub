@@ -32,7 +32,7 @@ export function classOk(own: number[] | null | undefined, id: number, name: stri
 }
 
 /** 창을 연다. to = 옮길 반을 미리 고름(반편성 표의 반 고르기). onDone = 저장한 뒤 바깥 화면 다시 읽기 */
-export function openMoveDialog(o: { course_id: number; student_id: string; name: string; to?: number | null; tab?: "move" | "pause"; onDone: () => void }): void {
+export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '자기 반'을 이 학기 것으로 본다 */ term_id?: number | null; student_id: string; name: string; to?: number | null; tab?: "move" | "pause"; onDone: () => void }): void {
   let L: List | null = null, err = "", busy = false;
   let tab: "move" | "pause" = o.tab ?? "move";
   const mv = { to: o.to == null ? "" : String(o.to), date: today(), kind: "", note: "" };
@@ -46,7 +46,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
   let redrawRef = () => {};
   const cname = (id: number | null) => (id == null ? "반 없음" : L?.classes.find((c) => c.id === id)?.name ?? "(삭제한 반)");
   const load = async () => {
-    try { L = await api<List>("classHistory", { course_id: o.course_id, student_id: o.student_id }); err = ""; } catch (e) { err = errMsg(e); }
+    try { L = await api<List>("classHistory", { course_id: o.course_id, term_id: o.term_id || undefined, student_id: o.student_id }); err = ""; } catch (e) { err = errMsg(e); }
     redrawRef();
   };
   /** 저장 하나: 충돌이면 새로 읽고 알림, 성공이면 새로 읽고 바깥도 */
@@ -54,7 +54,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     if (!L || busy) return false;
     busy = true; redrawRef();
     try {
-      const r = await api<T>(action, { course_id: o.course_id, student_id: o.student_id, from_ver: L.ver, ...body });
+      const r = await api<T>(action, { course_id: o.course_id, term_id: o.term_id || undefined, student_id: o.student_id, from_ver: L.ver, ...body });
       if (r.conflict) { toast("그사이 다른 분이 이 학생의 반 · 휴회를 바꿨습니다. 다시 불러왔으니 확인한 뒤 다시 하세요.", "bad"); await load(); return false; }
       toast(okMsg, "ok"); o.onDone(); await load(); return true;
     } catch (e) { toast(errMsg(e), "bad"); return false; } finally { busy = false; redrawRef(); }
