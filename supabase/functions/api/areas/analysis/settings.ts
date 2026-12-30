@@ -6,7 +6,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 import { naesinCenter, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { CODE_KINDS, type CodeKind, PAPER_LIMIT, type Question, statsOf } from "../../lib/paper_calc.ts";
-import { askMemo, baseIn, keepMemo, lockKey, moved, type PaperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
+import { baseIn, keepMemo, lockKey, moved, type PaperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import { writePaper } from "./papers.ts";
 import { josa } from "../../lib/josa.ts";
