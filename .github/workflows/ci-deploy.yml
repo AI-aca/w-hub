@@ -91,7 +91,7 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_week_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_plan_tt_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A weekly_test.ts weekly_eval_test.ts class_sheet_compare_test.ts weekly_alerts_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A weekly_report_test.ts weekly_admit_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A weekly_report_test.ts weekly_admit_test.ts eval_ratio_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A student_tracks_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A student_records_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A new_student_test.ts)
@@ -132,7 +132,7 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A live_check_test.ts)
           (cd tests/server && npx deno test -A hwpx_engine_test.ts hwpx_ref_test.ts hwpx_source_test.ts hwpx_tidy_test.ts exam_ai_look_test.ts)
           (cd tests/server && npx deno test -A diag_exam_rules_test.ts)
-          (cd tests/server && npx deno test -A rich_text_test.ts diag_parse_test.ts diag_dates_test.ts)
+          (cd tests/server && npx deno test -A rich_text_test.ts diag_parse_test.ts diag_dates_test.ts blank_last_test.ts)
       - name: 옮겨 오기 시험
         # 서버 시험이 실패해도 돈다(한 시험이 다른 결과를 가리지 않게). run 은 그대로 빨강. 그 앞(설치·타입·구조·DB 준비)이 실패하면 지금처럼 멈춘다.
         if: ${{ !cancelled() && steps.dbprep.outcome == 'success' }}
@@ -207,7 +207,8 @@ jobs:
           if [ -f "$RUNNER_TEMP/actions.tsv" ]; then mkdir -p test-results && cp "$RUNNER_TEMP/actions.tsv" test-results/actions-s${{ matrix.shard }}.tsv; fi
       # Actions 저장 공간을 아끼려고(무료 몫을 다 씀 — 한 번 검사에 약 330MB 가 올라가던 것, 대부분 캡처):
       #   ① 모든 묶음: e2e-report 가 모으는 데 꼭 필요한 것만(묶음 결과 JSON · 첫 묶음의 전체 시험 목록), 1일
-      #   ② 실패한 묶음만: 화면 기록 전부(캡처 · 실패 화면 글 · 시험 결과), 1일. 통과한 묶음의 캡처는 올리지 않는다(로컬 npm run verify 가 남김)
+      #   ② 실패한 묶음만: 화면 기록 전부(캡처 · 실패 화면 글 · 시험 결과), 1일. 통과한 묶음의 캡처는 ③ 말고는 올리지 않는다(로컬 npm run verify 가 남김)
+      #   ③ 통과한 묶음: PR 에서 볼 사진만(test-results/shots/pr/ — 시험이 여기 넣은 것만, 쓰는 법 docs/화면_기준.md 'PR 사진'), 3일. 실패한 묶음의 것은 ②에 들어 있다
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -224,6 +225,13 @@ jobs:
           name: e2e-fail-${{ github.event.pull_request.head.sha || github.sha }}-a${{ github.run_attempt }}-s${{ matrix.shard }}
           path: test-results/
           retention-days: 1
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: photo-${{ github.event.pull_request.head.sha || github.sha }}-a${{ github.run_attempt }}-s${{ matrix.shard }}
+          path: test-results/shots/pr/
+          retention-days: 3
           if-no-files-found: ignore
       - if: failure()
         run: cat /tmp/serve.log || true

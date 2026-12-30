@@ -13,5 +13,21 @@ export const pct1 = (part: number, whole: number): number => (whole > 0 ? round1
 /** 부호를 붙인 차이('+1.2' · '−0.5'). 0.0 으로 보이는 차이는 빼기로 적지 않는다 */
 export const sign1 = (v: number | null | undefined): string =>
   (v == null || Number.isNaN(v) ? "" : (v >= 0 || round1(-v) === 0 ? "+" : "−") + fix1(Math.abs(v)));
+/** 안전선과의 차이를 적을 소수 자릿수. 보통 한 자리. 한 자리로 적으면 판단의 경계(0 · −10 · −20, weekly_admit.ts PVL)로 보이지만 실제로는 그 아래인 값은
+ *  경계가 아닌 것이 보일 때까지 늘린다 — 보이는 숫자와 판단이 어긋나지 않게: −10.03 을 '−10.0 · 소신'이 아니라 '−10.03 · 소신'(틀139) */
+export const gapDigits = (m: number): number => {
+  const x = Math.abs(R9(m)), edge = m < 0 ? [0, 10, 20] : [0], b = edge.find((e) => x > e && round1(x) === e);
+  let d = 1;
+  if (b != null) while (d < 9 && Number(x.toFixed(d)) === b) d++;
+  return d;
+};
+/** 안전선과의 차이 글. 0.0 으로 반올림되지만 딱 같지는 않으면 부호 대신 말로 적는다 — "+0.0" 옆에 판단 "근접"이 놓여 어긋나 보이지 않게(틀139). 딱 같으면 '0.0' */
+export const lineGap = (m: number | null | undefined): string => {
+  if (m == null || Number.isNaN(m)) return "-";
+  if (R9(m) === 0) return "0.0";
+  if (round1(Math.abs(m)) === 0) return m > 0 ? "0.1 미만 넘음" : "0.1 미만 모자람";
+  const d = gapDigits(m);
+  return d === 1 ? sign1(m) : `−${Math.abs(m).toFixed(d)}`;
+};
 /** 같은 점수 같은 석차(1,1,3): 1 + 나보다 높은 점수 수. 셈 차례가 달라 끝자리만 다른 같은 점수는 같은 석차 */
 export const rankAmong = (vals: number[], v: number): number => { const x = R9(v); return 1 + vals.filter((y) => R9(y) > x).length; };

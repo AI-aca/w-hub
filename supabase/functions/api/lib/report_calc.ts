@@ -6,6 +6,7 @@ import { type Win } from "./weekly_focus.ts";
 import { actionPlan, chartNote, f1, FOLLOW_KINDS, fuSummary, hwLetter, mockTable, strengths, summaryText } from "./weekly_report.ts";
 import { mean, pointsOf, testWord } from "./weekly_eval.ts";
 import { skipNotes } from "./class_mock.ts";
+import { badTook } from "./exam_calc.ts";
 import { EV } from "./class_words.ts";
 import type { EvalD, World, XRow } from "../areas/weekly/dashboard.ts";
 
@@ -30,6 +31,18 @@ function fuRange(sid: string, g: { from: string; to: string; label: string }, fo
   return L.length ? `이 기간(${g.label})에 학원에서 ${FOLLOW_KINDS.filter(n).map((k) => `${k} ${n(k)}회`).join(", ")}를 진행했습니다.` : null;
 }
 
+/** 환산 비율이 잘못된 회가 든 리포트에서, 리포트가 없는 학생의 까닭: ratio = 봤지만 환산이 없음 · absent = 하나도 안 봄. 그 밖(빼 둔 회 등)과 비율이 바른 리포트는 칸이 없다 */
+export function noneOf(W: World, R: number[], sid: string, has: boolean): { none?: "ratio" | "absent" } {
+  if (has || !badRounds(W, R).bad_rounds) return {};
+  if (R.some((m) => badTook(W.statsOf(m), sid))) return { none: "ratio" };
+  return R.some((m) => W.statsOf(m).skip.has(sid) || W.statsOf(m).by[sid]?.tot != null) ? {} : { none: "absent" };
+}
+/** 고른 회 가운데 환산 비율이 잘못된 시험(화면 위 알림). 없으면 칸을 싣지 않는다 */
+export function badRounds(W: World, R: number[], nameOf = (m: number) => `${m}회`): { bad_rounds?: { name: string; bad: string[] }[] } {
+  const xs = W.rounds.filter((x) => x.bad && x.has && R.includes(x.round)).map((x) => ({ name: nameOf(x.round), bad: x.bad! }));
+  return xs.length ? { bad_rounds: xs } : {};
+}
+
 export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<string, unknown>[]> {
   const { t, d, W, R, RR, k, pname, saved, tch, wins, follows } = x, a = R.length ? Math.min(...R) : 0, b = R.length ? Math.max(...R) : 0;
   const dateOf = (m: number) => W.rounds.find((y) => y.round === m)?.label ?? "";
@@ -39,6 +52,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
   const roundOfMock = new Map(W.rounds.map((x) => [x.id, x.round]));
   const skipped = x.range?.skipped ?? new Set((await skipNotes(tx, ws, t.id, d.rows.map((r) => r.student_id))).map((z) => `${z.student_id}|${roundOfMock.get(z.mock_id)}`));
   const reports: Record<string, unknown>[] = [];
+  const badR = new Set(W.rounds.filter((x) => x.bad && x.has).map((x) => x.round)); // 환산 비율이 잘못된 회
   const tested = !x.range || d.rows.some((r) => r.trend.some((y) => R.includes(y.round))); // 반에서 누군가 본 모의고사가 들었는가
   for (const r of d.rows) {
     const rs = r.trend.filter((x) => R.includes(x.round));
@@ -51,11 +65,15 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
     const sw = strengths(r, st, d.subjects, undefined, tw, byCount, per);
     const auto = summaryText(r, st, r.adm, k, d.subjects, r.hope1, RR, pname, tw, byCount);
     const rounds: number[] = [];
-    for (let m = 1; m <= b; m++) if (st.round[m] || r.trend.some((x) => x.round === m)) rounds.push(m);
-    const gap = rounds.filter((m) => st.round[m] && !r.trend.some((x) => x.round === m))
-      .map((m) => ({ round: m, date: dateOf(m), t: skipped.has(`${r.student_id}|${m}`) ? "뺌" : r.pause?.includes(m) ? "휴회" : "미응시" }));
-    const gapR = gap.filter((g) => R.includes(g.round));
+    const isBad = (m: number) => badTook(W.statsOf(m), r.student_id); // 봤지만 환산 비율이 잘못돼 환산이 없는 회
+    const drawn = (m: number) => !!st.round[m] || r.trend.some((x) => x.round === m);
+    for (let m = 1; m <= b; m++) if (drawn(m) || badR.has(m)) rounds.push(m); // 비율 오류 회도 그래프에 자리를 두고 까닭을 적는다
+    if (!rounds.some(drawn)) rounds.length = 0; // 그릴 값이 하나도 없음
+    const gap = rounds.filter((m) => (st.round[m] || badR.has(m)) && !r.trend.some((x) => x.round === m))
+      .map((m) => ({ round: m, date: dateOf(m), t: skipped.has(`${r.student_id}|${m}`) ? "뺌" : isBad(m) ? "비율 오류" : r.pause?.includes(m) ? "휴회" : "미응시" }));
+    const gapR = gap.filter((g) => R.includes(g.round) && !isBad(g.round)), mineBad = R.filter(isBad); // 비율 오류 회는 성적표에 원점수 칸이 있다(환산 칸만 '비율 오류')
     const gapNote = gapR.length ? ` ${gapR.map((g) => `${g.round}회는 ${g.t}`).join(", ")}(점수 없음)이라 기간 평균은 본 회차만으로 냈습니다.` : "";
+    const badNote = mineBad.length ? ` ${mineBad.map((m) => `${m}회`).join(", ")}는 환산 비율이 잘못돼(비율 오류) 환산 점수를 내지 않았고 기간 평균에서 뺐습니다.` : "";
     reports.push({
       student_id: r.student_id, name: r.name, rank: r.rank, n: d.list.length, hope1: r.hope1, hope2: r.hope2,
       summary: { text: saved.get(r.student_id) ?? auto, auto, saved: saved.has(r.student_id) },
@@ -70,7 +88,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
         // 빈 회가 있을 때만 싣는다(없는 학생의 응답은 고치기 전과 글자까지 같게 — class_golden)
         ...(gap.length ? { gap: gap.map((g) => ({ round: g.round, t: g.t })) } : {}),
       },
-      chartNote: chartNote(r, st, k, h1, r.hope1, RR) + gapNote,
+      chartNote: chartNote(r, st, k, h1, r.hope1, RR) + gapNote + badNote,
       good: sw.good.map((x) => x.t), bad: sw.bad.map((x) => x.t),
       mock: mockTable(r, a, b, W.partSubjects, W.statsOf, dateOf, RR), ...(gapR.length ? { mockGap: gapR } : {}),
       adm: r.adm, rec: rec ? { gname: rec.gname, pv: rec.pv } : null, hopeG: [schoolOf(r.hope1), schoolOf(r.hope2)],
