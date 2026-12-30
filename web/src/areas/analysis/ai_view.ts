@@ -89,8 +89,14 @@ export const draftSaved = (): Promise<unknown> => saveChain;
 const ends = new WeakMap<Draft, "" | "bad" | "clash">(), vers = new WeakMap<Draft, number>();
 const draftEnd = (d = AIS.draft) => (d && ends.get(d)) || "";
 /** 못 보낸 초안(다시 보내는 중이면 빼고): 다른 시험을 열면 사라지므로 leave.ts 가 먼저 묻는다(틀120) */
-export const draftLeft = (): string[] => (draftEnd() === "bad" && !AIS.saving && AIS.got ? [`${title(AIS.got.run)} AI 분석 검수 초안`] : []);
-export const dropDraft = (): void => { if (AIS.draft) ends.delete(AIS.draft); };
+/** 검수 표에 치는 중인 칸(칸을 벗어나면 저장). was = 치기 전 글 */
+let typing: { q: Question; f: QField; was: string } | null = null;
+const typed = (): boolean => !!typing && !!AIS.draft?.questions.includes(typing.q) && (typing.q[typing.f] ?? "") !== typing.was;
+/** 보내는 중인 초안의 답(보내는 것이 없으면 null). 창을 닫거나 로그아웃할 때만 기다린다(leave.ts) */
+export const draftGoing = (): Promise<boolean> | null => (pendingSaves ? (async () => { const d = AIS.draft; while (pendingSaves) await saveChain; return draftEnd(d) !== "bad"; })() : null);
+/** closing = 창을 닫거나 로그아웃할 때(아직 칸을 벗어나지 않은 글도 셈) */
+export const draftLeft = (closing = false): string[] => ((closing && typed() || draftEnd() === "bad" && !AIS.saving) && AIS.got ? [`${title(AIS.got.run)} AI 분석 검수 초안`] : []);
+export const dropDraft = (): void => { if (AIS.draft) ends.delete(AIS.draft); typing = null; };
 /** 누른 때 보던 분석. name = 알림에 붙일 시험 이름 */
 interface RunAt { id: number; ws: string; draft: Draft | null; ver: number; name: string }
 const runHere = (app: App): RunAt => ({ id: AIS.runId, ws: app.ws, draft: AIS.draft, ver: AIS.draftVer, name: AIS.got ? title(AIS.got.run) : "" });
@@ -99,6 +105,7 @@ const away = (at: RunAt): string => (AIS.runId === at.id ? "" : `[${at.name}] `)
 function saveDraft(app: App, at = runHere(app)): void {
   const { id, draft: d } = at;
   if (!d) return;
+  typing = null;
   if (AIS.draft === d) vers.set(d, AIS.draftVer);
   AIS.saving = true; pendingSaves++; app.redraw();
   saveChain = saveChain.then(async () => {
@@ -128,7 +135,7 @@ function cell(app: App, r: Run, q: Question, i: number, f: QField, ro: boolean):
       ${out ? html`<option .selected=${live(true)}>${v}</option>` : nothing}${opts.map((o) => html`<option .selected=${live(o === v)}>${o}</option>`)}</select></td>`;
   }
   // 쓰는 중에도 초안 사본에 바로 적는다(앞 저장 뒤 다시 받기가 끝나 화면을 다시 그려도 live 가 쓰던 글을 되돌리지 않게) — 저장은 칸을 벗어날 때
-  return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input aria-label=${lab} ?disabled=${ro} .value=${live(v)} @input=${(e: Event) => { q[f] = (e.target as HTMLInputElement).value; }}
+  return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input aria-label=${lab} ?disabled=${ro} .value=${live(v)} @input=${(e: Event) => { if (typing?.q !== q || typing.f !== f) typing = { q, f, was: q[f] ?? "" }; q[f] = (e.target as HTMLInputElement).value; }}
     @change=${(e: Event) => set((e.target as HTMLInputElement).value)}></td>`;
 }
 

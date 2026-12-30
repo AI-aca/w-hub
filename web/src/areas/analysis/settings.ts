@@ -77,15 +77,17 @@ function run(app: App, fn: () => Promise<void>, del = false, cell: Cell = { key:
 }
 /** what = 글이 든 칸(떠나기 전에 묻는다) · name = 글이 아닌 일의 이름 */
 interface Cell { key: string; what: string; name?: string; raw?: string }
-async function runNow(app: App, fn: () => Promise<void>, del: boolean, cell: Cell): Promise<void> {
+async function runNow(app: App, fn: () => Promise<void>, del: boolean, cell: Cell): Promise<boolean> {
   SG.st = "saving"; SG.stMsg = ""; FAILS.delete(""); FAILS.delete(cell.key); app.redraw();
   try {
     await fn();
     if (SG.st === "saving") { SG.st = "saved"; SG.stMsg = `자동 저장됨 ${nowHm()}`; }
+    return true;
   } catch (e) {
     if (del && refused(e)) SG.st = "";
     else { SG.st = "failed"; SG.stMsg = errMsg(e); FAILS.set(cell.key, { ...cell, msg: cell.name ? `${cell.name}: ${SG.stMsg}` : SG.stMsg, again: () => run(app, fn, del, cell) }); }
     toast(cell.name ? `${cell.name}: ${errMsg(e)}` : errMsg(e), "bad");
+    return false;
   } finally { app.redraw(); }
 }
 

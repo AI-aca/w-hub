@@ -2,6 +2,7 @@
 //   자료는 누름 점검의 보통 가상 자료(click_audit_seed — 수업·경보·모의고사·내신·작업공간 B)에 일일보고 줄 하나(명부 학생과 이음)를 더한다. 원장 계정 하나로 돈다.
 //   평가 대시보드(class/dash.ts) 반 명단의 이름도 같은 옆 창(#203 뒤, #204 검수 6) — 줄을 누르면 여는 학생 상세 옆 창과 겹치지 않는지 따로 본다.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { naesinYear } from "./naesin_year";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { call, type J, OWNER, ROLES, seedBase, seedNormal } from "./click_audit_seed";
 
@@ -22,7 +23,7 @@ test("준비: 보통 가상 자료 + 작업공간 B 일일보고 줄 하나(명�
 });
 
 /** 자리: 주소 · (필요하면) 링크가 보이게 하는 준비 · 누를 링크 */
-const nsq = (screen: string) => `naesin/${screen}?c=${D.cA}&y=${Y}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`;
+const nsq = (screen: string) => `naesin/${screen}?c=${D.cA}&y=${naesinYear}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`;
 const first = (p: Page): Locator => p.locator(".main a[data-sheet]").first();
 const PLACES: [string, () => string, ((p: Page) => Promise<void>) | null, (p: Page) => Locator][] = [
   ["실전특강 평가 › 관리 대상(선생님별 전체)", () => `${D.wsA}/class/${D.term}/care/teacher/all?f=all`, null, first],
