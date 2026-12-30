@@ -322,6 +322,23 @@ Deno.test({ name: "homeroomList: 모의 보기 권한이 없으면 점수 없음
   eq(sum, { [H.s1]: 204, [H.s2]: 204, [H.s3]: 240, [H.s4]: 132, [H.s7]: 132 }, "두 시험 모두 본 학생만(환산 = 수학 × 1.2)");
   const sw = ok200(await W("hm", "homeroomList", { course_id: H.course, exam_a: H.e3, exam_b: H.e2 }));
   eq([sw.mock.pair.a.id, sw.mock.pair.b.id], [H.e2, H.e3], "고른 차례와 상관없이 앞 차수 = 1차");
+  // 모의 종합 반영을 끈 시험은 처음에 고르지 않음(직접 고르면 됨) · 만점이 다른 두 시험은 만점을 따로 보냄
+  eq(o.mock.pair.full.map((x: number) => Math.round(x * 10) / 10), [186.7, 186.7], "시험마다 환산 만점(수학 100 × 1.2 + 과학 100 × 2/3)");
+  const first = async () => { const p = ok200(await W("hm", "homeroomList", { course_id: H.course })).mock.pair; return p && [p.a.id, p.b.id]; };
+  const total = async (id: number, v: boolean) => { await sql`update assess.assessments set in_mock_total = ${v} where id = ${id}`; };
+  await total(H.e2, false);
+  eq(await first(), [H.e1, H.e3], "끈 시험을 뺀 나머지에서 고름");
+  const own = ok200(await W("hm", "homeroomList", { course_id: H.course, exam_a: H.e1, exam_b: H.e2 })).mock;
+  eq([own.pair.b.id, own.exams.length >= 3], [H.e2, true], "끈 시험도 목록에 있고 직접 고를 수 있음");
+  await sql`update assess.items set max = 80 where assessment_id = ${H.e2} and area = '물리'`;
+  const df = ok200(await W("hm", "homeroomList", { course_id: H.course, exam_a: H.e1, exam_b: H.e2 })).mock.pair;
+  eq([...df.full, df.max].map((x: number) => Math.round(x * 10) / 10), [186.7, 173.3, 360], "만점이 다른 두 시험");
+  await sql`update assess.items set max = 100 where assessment_id = ${H.e2} and area = '물리'`;
+  await total(H.e1, false); await total(H.e3, false);
+  const none = ok200(await W("hm", "homeroomList", { course_id: H.course })).mock;
+  ok(none.exams.length >= 3 && (none.pair === null || ![none.pair.a.id, none.pair.b.id].some((x: number) => [H.e1, H.e2, H.e3].includes(x))), "켠 시험이 둘보다 적으면 끈 시험으로 채우지 않음");
+  for (const id of [H.e1, H.e2, H.e3]) await total(id, true);
+  eq(await first(), [H.e1, H.e2], "다시 켜면 그대로");
   eq(ok200(await W("hmc", "homeroomList", { course_id: H.course })).mock.pair.rows.length, 0, "모의 센터 한정 → 그 센터 응시 줄만(여기서는 없음)");
   ok(ok200(await W("hmc", "homeroomList", { course_id: H.course })).rotate_why);
 }});

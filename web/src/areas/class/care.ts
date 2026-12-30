@@ -17,6 +17,7 @@ import { f1, sg } from "./evaltext";
 import { type Fu, fuDirty, fuRefocus, md, openFu, recentLogs } from "./followup";
 import { classes, className, dupName, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
 import { kidCol, schoolLead, schoolTd } from "./kid_name";
+import { type ColSort, colSorted, colTh } from "./col_sort";
 import { condRow, classCond, EVC, onPicked } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { type Alert, isOpen, stChip } from "./alerts";
@@ -195,6 +196,11 @@ export function careMain(app: App, parts: string[]): TemplateResult {
     ${table(app, F, after)}</div>`;
 }
 
+/** 칸 머리 정렬. 처음 = 처리할 것 먼저(sortRows) */
+const CS: ColSort = { by: "", desc: false, home: true };
+const classAt = (id: number | null) => { const i = classes().findIndex((c) => c.id === id); return i < 0 ? null : i; };
+const careVal = (r: Row, by: string): string | number | null => by === "class" ? classAt(r.class_id) : by === "sub" ? (r.subject_id ? subjName(r.subject_id) : null) : by === "kind" ? KIND[r.kind]
+  : by === "date" ? (r.kind === "alert" ? r.fu.from : null) : by === "st" ? RANK[r.st] : by === "log" ? r.logs.reduce<string | null>((m, x) => (m == null || x.on_date > m ? x.on_date : m), null) : null;
 /** 표(넓은 화면) · 학생 카드(390). 학생 이름 = 학생 요약 옆 창(목록 학생 이름 한 꼴 kid_name.ts — 틀 기준) */
 function table(app: App, L: Row[], after: () => void): TemplateResult {
   if (!L.length) return html`<div class="card"><div class="empty">해당하는 학생이 없습니다.</div></div>`;
@@ -214,9 +220,10 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
       <div class="cb"><div>${r.date === "-" ? "" : `${r.date} · `}${r.why}</div><div style="margin:var(--sp-2) 0">${r.chip}${r.score == null ? "" : html` <span class="note">점수 ${f1(r.score)} (${gap(r)})</span>`}</div>
         ${recentLogs(app, fuKey(r), r.name, r.logs, after)}<div style="margin-top:var(--sp-2)">${btn(r)}</div></div></div>`)}</div>`;
   }
-  return html`<div class="card tbox"><table class="t fu" aria-label="관리 대상"><thead><tr><th class="c">학생</th><th>학교</th><th>반</th><th>과목</th><th>종류</th><th class="l">까닭</th><th>날짜</th>
-    <th class="c">상태</th><th>최근 기록</th><th class="c">기록 남기기</th></tr></thead>
-    <tbody>${L.map((r) => html`<tr data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st}>
+  const th = (by: string, label: string, cls = "") => colTh(CS, by, label, app.redraw, cls);
+  return html`<div class="card tbox"><table class="t fu" aria-label="관리 대상"><thead><tr>${th("name", "학생", "c")}${th("school", "학교")}${th("class", "반")}${th("sub", "과목")}${th("kind", "종류")}<th class="l">까닭</th>${th("date", "날짜")}
+    ${th("st", "상태", "c")}${th("log", "최근 기록")}<th class="c">기록 남기기</th></tr></thead>
+    <tbody>${colSorted(CS, L, careVal).map((r) => html`<tr data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st}>
       <td class="l" style="white-space:nowrap"><b>${name(r)}</b></td>${schoolTd(r.student_id)}<td style="white-space:nowrap">${className(r.class_id)}</td>
       <td style="white-space:nowrap">${r.subject_id ? subjName(r.subject_id) : "-"}</td>
       <td>${kind(r)}</td><td class="l">${whyText(r)}</td><td style="white-space:nowrap">${r.date}</td><td class="c">${r.chip}</td>
