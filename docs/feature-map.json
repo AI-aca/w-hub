@@ -1557,7 +1557,7 @@
   {
    "action": "anaCell",
    "area": "analysis",
-   "does": "문항 입력 칸 하나 자동 저장(입력): 문항 칸 또는 시험 칸(작성자·총평·비고). from(보던 값)이 지금 값과 다르면 쓰지 않고 conflict + 지금 값(성적 입력 naesinCell 과 같은 약속). 빈 줄이 되면 지움. 바뀐 내역은 exam_analysis.paper_log(0019), 관리 › 변경 기록에는 사람·시험·날짜마다 한 줄. 문서 docs/내신화면_서버.md",
+   "does": "문항 입력 칸 하나 자동 저장(입력): 문항 칸 또는 시험 칸(작성자·총평·비고). 문항의 비고 칸은 없앰(12-29, migration 0054_question_note_merge.sql — 세부 내용 아래 '[메모]' 줄로 붙임). from(보던 값)이 지금 값과 다르면 쓰지 않고 conflict + 지금 값(성적 입력 naesinCell 과 같은 약속). 빈 줄이 되면 지움. 바뀐 내역은 exam_analysis.paper_log(0019), 관리 › 변경 기록에는 사람·시험·날짜마다 한 줄. 문서 docs/내신화면_서버.md",
    "from": [
     "내신 examSave(S-19) 칸 단위(대체)"
    ]
@@ -2366,7 +2366,7 @@
   {
    "action": "anaAiReady",
    "area": "analysis",
-   "does": "시험지로 AI 분석 준비 확인(열람): AI 키·시험지 분석 지시문(ai.prompts area exam_analysis)이 과목 형식(basic·english)마다 있는지, 키 값은 돌려주지 않음. 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 사진·PDF 올려 분석 준비 확인(열람): AI 키·시험지 분석 지시문(ai.prompts area exam_analysis)이 과목 형식(basic·english)마다 있는지, 키 값은 돌려주지 않음. 항목 150 · migration 0033_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -2374,7 +2374,7 @@
   {
    "action": "anaAiCheck",
    "area": "analysis",
-   "does": "시험지로 AI 분석 시작 전 확인(입력): 열쇠 검사(paperKey·센터 범위) + 같은 열쇠의 저장된 시험 요약(문항 수·마지막 저장)·진행 중인 분석·준비 상태 — 중복 경고 창용. 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 사진·PDF 올려 분석 시작 전 확인(입력): 열쇠 검사(paperKey·센터 범위) + 같은 열쇠의 저장된 시험 요약(문항 수·마지막 저장)·진행 중인 분석·준비 상태 — 중복 경고 창용. 항목 150 · migration 0033_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -2382,7 +2382,7 @@
   {
    "action": "anaAiStart",
    "area": "analysis",
-   "does": "시험지로 AI 분석 시작(입력): exam_analysis.ai_runs·ai_files·ai_pages 를 만들고 비공개 저장소 exam-papers 위치를 서버가 정함 → after 에서 올릴 주소(원본·쪽 작은 그림·본 그림). 같은 열쇠에 진행 중 분석 409 run_open, 저장된 시험이 있으면 dup_ok 없이 409 duplicate, client_key 다시 보내기 안전, 열쇠 잠금(lockKey). 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 사진·PDF 올려 분석 시작(입력): exam_analysis.ai_runs·ai_files·ai_pages 를 만들고 비공개 저장소 exam-papers 위치를 서버가 정함 → after 에서 올릴 주소(원본·쪽 작은 그림·본 그림). 같은 열쇠에 진행 중 분석 409 run_open, 저장된 시험이 있으면 dup_ok 없이 409 duplicate, client_key 다시 보내기 안전, 열쇠 잠금(lockKey). 항목 150 · migration 0033_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -2518,7 +2518,7 @@
   {
    "action": "anaAiPrompts",
    "area": "analysis",
-   "does": "시험지 분석 AI 지시문 보기(관리): 공통·① 쪽 방향·② 원문 읽기·③ 문항 분석(수학·과학/영어)·④ 총평의 지금 버전·글·버전 이력. 항목 150 · migration 0033_exam_ai.sql",
+   "does": "시험지 분석 AI 지시문 보기(관리): 공통·① 쪽 방향·② 원문 읽기·③ 문항 분석(수학·과학/영어)·④ 총평의 지금 버전·글·버전 이력 + 앱이 뒤에 덧붙이는 글(② 출력 틀 · ③④ '~입니다 · ~합니다' 말투 — 원장님 12-29). 항목 150 · migration 0033_exam_ai.sql",
    "from": [
     "새 기능"
    ]
@@ -4111,7 +4111,7 @@
    "feature": "버튼:PDF로 저장",
    "to": "내신 (성적 · 기출 분석)",
    "status": "완료",
-   "note": "분석 › 문항 리포트 PDF로 저장(A4 여러 쪽) (5-D, 영역 켜기 전(ready=false))"
+   "note": "내신 › 문항 리포트: [보기·인쇄]의 그 종이를 A4 PDF 로(같은 장 수). 시험 tests/e2e/analysis_one_look.spec.ts"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -4159,8 +4159,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:검은 배경",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "완료",
-   "note": "저장할 때 배경 묻기(5-C 이미지 저장 부품) (5-D, 영역 켜기 전(ready=false))"
+   "status": "없앰",
+   "note": "저장할 때 배경을 묻던 창을 없앰(원장님 2026-12-29 — 저장한 그림 = [보기·인쇄]의 그 종이 하나). 대조표 53 의 18-3 #22, 시험 tests/e2e/analysis_one_look.spec.ts"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -4314,7 +4314,7 @@
    "feature": "버튼:이미지로 저장",
    "to": "내신 (성적 · 기출 분석)",
    "status": "완료",
-   "note": "분석 › 문항 리포트·출제 통계 (5-D, 영역 켜기 전(ready=false))"
+   "note": "내신 › 문항 리포트 · 출제 통계: [보기·인쇄]의 그 종이를 PNG 2배로(여러 장이면 장마다 하나). 시험 tests/e2e/analysis_one_look.spec.ts"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -4383,8 +4383,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:흰 배경",
    "to": "내신 (성적 · 기출 분석)",
-   "status": "완료",
-   "note": "저장할 때 배경 묻기(5-C 이미지 저장 부품) (5-D, 영역 켜기 전(ready=false))"
+   "status": "없앰",
+   "note": "저장할 때 배경을 묻던 창을 없앰(원장님 2026-12-29 — 저장한 그림 = [보기·인쇄]의 그 종이 하나). 대조표 53 의 18-3 #22, 시험 tests/e2e/analysis_one_look.spec.ts"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
