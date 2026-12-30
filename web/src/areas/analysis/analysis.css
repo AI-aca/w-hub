@@ -244,6 +244,22 @@ table.g.qin td.inp.txt{width:auto}
 table.g.qin td.inp.t-content{min-width:260px}
 table.g.qin td.inp.txt textarea{display:block;width:100%;min-height:calc(var(--row) - 1px);border:0;border-radius:0;background:transparent;outline:0;padding:var(--sp-2) var(--sp-dense);line-height:1.45;box-sizing:border-box}
 table.g.qin td.inp.txt textarea:not(:focus){height:calc(var(--row) - 1px)!important;white-space:nowrap;overflow:hidden!important;padding-bottom:0;border-bottom:11px solid transparent} /* 아래 여백을 테두리로: 줄을 바꾼 글([메모] 줄)의 둘째 줄이 여백에 반쯤 비치지 않게 */
+table.g.qin td.has-memo{position:relative}
+table.g.qin td.has-memo textarea:not(:focus){padding-right:0;border-right:calc(var(--sp-6) * 2) solid transparent} /* 여백이 아니라 테두리로: 글 칸은 여백 위까지 글을 그려 표시와 겹침 */
+table.g.qin td.has-memo .chip{position:absolute;right:var(--sp-dense);top:50%;transform:translateY(-50%);cursor:text}
+table.g.qin td.has-memo textarea:focus+.chip{display:none}
+/* 노트북 폭(1280): 세부 내용은 왼쪽 끝만 보이고 뒤는 붙은 세 칸이 덮는다 — '메모' 표시를 글 앞(왼쪽)에 두고, 붙은 세 칸과 흐림을 조금 좁혀 표시가 다 보이게.
+   칸 폭은 글꼴이 넓은 컴퓨터에서 글자 사이가 2px 벌어져도 단추가 들어가는 값(위로 48 · 아래로 63 · 삭제 52px, naesin_walk_fix2.spec.ts) */
+@media (min-width:768px) and (max-width:1399px){
+  table.g.qin td.act{padding:0 var(--sp-hair)}
+  table.g.qin td.has-memo textarea:not(:focus){padding-right:var(--sp-dense);border-right:0;border-left:calc(var(--sp-7) + var(--sp-dense)) solid transparent}
+  table.g.qin td.has-memo .chip{right:auto;left:var(--sp-dense)}
+  table.g.qin td.act .btn.sm{padding:0 var(--sp-2)}
+  table.g.qin :is(.act,.acth):nth-last-child(3){right:128px;width:56px;min-width:56px;max-width:56px}
+  table.g.qin :is(.act,.acth):nth-last-child(2){right:58px;width:70px;min-width:70px;max-width:70px}
+  table.g.qin :is(.act,.acth):nth-last-child(1){width:58px;min-width:58px;max-width:58px}
+  .gridwrap[data-more*="r"]:has(table.qin .act)::after{width:16px;left:calc(100% - 200px + var(--more-l,0px))}
+}
 table.g.qin td.inp.txt textarea:focus{background:var(--edit-bg);box-shadow:inset 0 -3px 0 var(--brand),inset 0 0 0 2px var(--edit-line)}
 /* 총평 글자 수: 600자(지시문 윗선)를 넘으면 눈에 띄게만 */
 .an-count.an-over{color:var(--bad);font-weight:700}
