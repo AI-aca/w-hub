@@ -567,3 +567,50 @@ test("첫 화면은 기록이 있는 가장 최근 시험(덧붙임 9-8): 주소
   await expect(exam.getByRole("button", { name: "2학기 기말" })).toHaveAttribute("aria-pressed", "true");
   await shot(page, "83_내신_390_시험칸_접지않음");
 });
+
+test("내신 표 정렬: 성적 통계 두 표 · 학생별 점수 · 우수자 명단과 학교별 — 점수는 높은 것부터, 이름은 가나다부터, 빈 값은 맨 아래, [처음 차례로]", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await open(page, "nr-adm@test.kr", "stats");
+  const main = page.locator(".main"), first = (t: Locator) => t.locator("tbody td:first-child").allInnerTexts();
+  const head = (t: Locator, n: string) => t.getByRole("columnheader", { name: n, exact: false });
+  const press = async (t: Locator, n: string, sort: "ascending" | "descending", want: string[]) => {
+    await head(t, n).click();
+    await expect(head(t, n)).toHaveAttribute("aria-sort", sort);
+    await expect(t.locator(".sort-ar"), "화살표는 하나").toHaveCount(1);
+    await expect.poll(() => first(t), `${n} ${sort}`).toEqual(want);
+  };
+  // 성적 통계(올해 1학기 중간): 결과중 중2 평균 92.5(100 · 85), 결과고 고1 평균 93.5(특강신청은 빠짐)
+  const card = (n: string) => main.locator(".card").filter({ has: page.locator("h3", { hasText: n }) });
+  const sch = card("학교·학년별").locator("table"), org = await first(sch);
+  await press(sch, "평균", "descending", ["결과고", "결과중"]);
+  await press(sch, "평균", "ascending", ["결과중", "결과고"]);
+  await press(sch, "응시(명)", "descending", ["결과중", "결과고"]);
+  await press(sch, "학교", "ascending", ["결과고", "결과중"]);
+  await shot(page, "79_내신_성적통계_정렬");
+  await card("학교·학년별").getByRole("button", { name: "처음 차례로" }).click();
+  await expect.poll(() => first(sch)).toEqual(org);
+  await expect(main.getByRole("button", { name: "처음 차례로" })).toHaveCount(0);
+  const tch = card("담당자별").locator("table"), blank = (await first(tch)).filter((x) => x === "(미입력)");
+  await press(tch, "담당자", "ascending", ["담당A", "담당B", ...blank]);
+  await press(tch, "담당자", "descending", ["담당B", "담당A", ...blank]);
+  // 우수자 명단: 가린 동안은 보이는 글자로
+  await page.goto("/#/weiz/naesin/honor");
+  const list = main.getByRole("table", { name: "우수자 명단" }), bySchool = main.getByRole("table", { name: "학교별 우수자 수" });
+  await press(list, "점수", "descending", ["결O가", "결O다"]);
+  await press(list, "점수", "ascending", ["결O다", "결O가"]);
+  await press(list, "학년", "ascending", ["결O가", "결O다"]); // 중2 → 고1
+  await press(bySchool, "학교", "ascending", ["결과고", "결과중"]);
+  await press(bySchool, "중2", "descending", ["결과중", "결과고"]);
+  await expect(bySchool.locator("tfoot td").first(), "합계 줄은 늘 맨 아래").toHaveText("합계");
+  await shot(page, "79_내신_우수자_정렬");
+  // 학생별 추이(결과중): 결과가 70 → 100(+30), 결과나 90 → 85(-5)
+  await page.goto("/#/weiz/naesin/student");
+  const sel = page.getByLabel("학교", { exact: true });
+  await sel.selectOption((await sel.locator("option", { hasText: "결과중" }).getAttribute("value"))!);
+  const stu = main.locator("table.nr-st");
+  await press(stu, "앞 시험보다", "descending", ["결과가", "결과나"]);
+  await press(stu, "앞 시험보다", "ascending", ["결과나", "결과가"]);
+  await stu.locator("thead th").nth(2).click(); // 첫 시험(작년 2학기 기말) 점수
+  await expect.poll(() => first(stu)).toEqual(["결과나", "결과가"]);
+  await shot(page, "79_내신_학생별점수_정렬");
+});
