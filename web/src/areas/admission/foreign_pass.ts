@@ -49,12 +49,12 @@ export function foSciCols(app: App): Col<Row>[] {
     { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: (r) => one(targetCell(r)) },
     pass("result_1st"), pass("result_final"),
-    { key: "tn", label: "담당 선생님", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">-</span>`) },
+    { key: "tn", label: "담당 선생님", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">미정</span>`) },
     ...(ed ? [
-      { key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
+      { key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html``
         : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>링크</button>`) },
-      { key: "sm", label: "문자 글", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
-        : html`<button class="btn sm" aria-label=${`${label(r)} 문자에 붙일 글 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>문자 글</button>`) },
+      { key: "sm", label: "문자 글", value: () => null, cell: (r: Row) => (noLink(r) ? html``
+        : html`<button class="btn sm" aria-label=${`${label(r)} 문자에 붙일 글 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>문자</button>`) },
       { key: "m", label: "고치기", value: () => null, cell: (r: Row) => html`<button class="btn sm" aria-label=${`${label(r)} 지원학교 · 담당 고치기`} @click=${(e: Event) => { stop(e); foEditDialog(app, r); }}>고치기</button>` },
     ] as Col<Row>[] : []),
   ];
