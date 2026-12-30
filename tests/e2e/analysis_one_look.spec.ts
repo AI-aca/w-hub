@@ -119,6 +119,7 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     if (kpi) expect((await pv.locator(".rp-kpi").evaluateAll((ks) => ks.map((k) => [k.querySelector("span")!.textContent, k.querySelector("b")!.textContent]))).map((x) => x.map(words)), "요약 네 칸").toEqual(kpi.map((x) => x.map(words)));
     await page.setViewportSize({ width: 1707, height: 1600 }); // 종이 한 장이 창 안에 다 들게
     await page.waitForTimeout(300);
+    await pv.locator(".pv-pages").evaluate((e: HTMLElement) => e.style.setProperty("zoom", "")); // 보기 창은 종이를 창 폭에 맞춰 키워 보인다 — 저장한 그림과는 종이(A4) 크기로 견줌
     const sheets: Buffer[] = [];
     for (const p of await pv.locator(".paper").all()) sheets.push(await p.screenshot());
     if (view === "qstats" || name.endsWith("두문항")) expect(sheets.length, "한 장").toBe(1);
@@ -164,6 +165,7 @@ test("긴 시험(문항 60 · 긴 총평): 장마다 같은 머리 · 꼬리 · 
   await page.evaluate(() => { window.print = () => {}; });
   await pv.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(page.locator("#paper-print .paper"), "인쇄도 같은 장 수").toHaveCount(n);
+  await expect(page.locator("body")).toHaveClass(/pr-paper/); // 인쇄 모양(쪽 꾸밈)까지 끝난 뒤 — 종이는 한 프레임 먼저 붙어, 그 사이에 찍으면 1쪽이 된다
   const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
   expect((pdf.match(/\/Type\s*\/Page(?!s)/g) ?? []).length, "브라우저 인쇄 쪽 수").toBe(n);
   await page.evaluate(() => { dispatchEvent(new Event("afterprint")); });
