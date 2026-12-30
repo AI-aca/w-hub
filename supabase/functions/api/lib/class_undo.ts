@@ -4,6 +4,7 @@
 // 판정 순서 = 되돌리기가 실제로 거절하는 순서: 대상 → 영역 권한(편집·열림) → 칸이 지금 있음 → 가장 최근 기록 → 지금 값 = 기록의 '이후'
 //   → 되돌린 값을 지금 넣을 수 있음(만점·평가 회차·반이 이 과정에 있음·숨긴 반) → 담당 강사 범위(그 학기·그 칸 / 반편성은 지금 반과 돌아갈 반 모두).
 import { ready0044 } from "./class_homeroom.ts";
+import { ready0058 } from "./class_term_home.ts";
 import type { Tx } from "./db.ts";
 import type { Me } from "./auth.ts";
 import { areaOpen } from "./area_open.ts";
@@ -19,7 +20,7 @@ export const LATER = (tx: Tx) => tx`(
      (l.target = 'record' and exists (select 1 from class.change_log m where m.session_id = l.session_id and m.class_id = l.class_id
         and m.student_id = l.student_id and m.target = 'record' and m.field = l.field and m.id > l.id))
   or (l.target = 'roster' and exists (select 1 from class.change_log m where m.student_id = l.student_id and m.course_id = l.course_id
-        and m.target = 'roster' and m.field = l.field and m.id > l.id))
+        and m.target = 'roster' and m.field = l.field and m.term_id is not distinct from l.term_id and m.id > l.id))
   or (l.target = 'curr' and exists (select 1 from class.change_log m where m.ref_id = l.ref_id and m.target = 'curr'
         and m.subject_id = l.subject_id and m.class_id = l.class_id and m.field = l.field and m.id > l.id))
   or (l.target = 'curr' and exists (select 1 from class.change_log m where m.ref_id = l.ref_id and m.target = 'week' and m.kind = 'delete' and m.id > l.id)))`;
@@ -68,6 +69,10 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
   const enr = new Map((ros.length ? await tx`select e.course_id::int as c, e.student_id::text as st, e.class_id::int as class_id, e.status, e.scores, e.note,
       ${(await ready0044(tx)) ? tx`e.prev_class, e.homeroom_staff_id::text as homeroom_staff_id` : tx`''::text as prev_class, null::text as homeroom_staff_id`}
       from class.enrollments e join unnest(${rc}::bigint[], ${rs}::uuid[]) as u(c, st) on e.course_id = u.c and e.student_id = u.st` : []).map((r) => [`${r.c}:${r.st}`, r]));
+  // 담임을 학기마다 적은 기록(0058 — 줄에 학기가 있음)은 그 학기 담임과 견준다. 그 학기 줄이 없으면 과정의 담임
+  const hl = ros.filter((l) => l.field === "homeroom_staff_id" && l.term_id != null);
+  const homes = new Map((hl.length && await ready0058(tx) ? await tx`select h.term_id::int as t, h.student_id::text as st, h.staff_id::text as staff from class.term_student_homerooms h
+      join unnest(${hl.map((l) => Number(l.term_id))}::bigint[], ${hl.map((l) => String(l.student_id))}::uuid[]) as u(t, st) on h.term_id = u.t and h.student_id = u.st` : []).map((r) => [`${r.t}:${r.st}`, (r.staff ?? null) as string | null]));
   // 기록의 '이전' {id, name} 은 반 칸이면 반 번호, 담임 칸이면 선생님 번호(글자) — 칸마다 제 표에서만 찾는다(담임 번호를 반 번호로 읽어 목록이 통째로 안 열리던 것, 12-29)
   const backId = (l: ULog) => (l.before as { id?: unknown } | null)?.id ?? null;
   const ids = [...new Set([...[...ros, ...cur].map((l) => l.class_id), ...ros.filter((l) => l.field === "class_id").map(backId)].filter((x) => x != null).map(Number).filter(Number.isSafeInteger))];
@@ -113,9 +118,9 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
       const e = enr.get(`${l.course_id}:${l.student_id}`);
       if (!e) return W(404, "not_found", "이 과정의 수강생이 아닙니다.");
       if (l.later) return NOT_LATEST;
-      const s0 = (e.scores ?? {}) as Record<string, unknown>;
+      const s0 = (e.scores ?? {}) as Record<string, unknown>, hk = `${l.term_id}:${l.student_id}`;
       const now: Record<string, unknown> = { class_id: e.class_id, status: e.status, note: e.note ?? "", alg: s0.alg ?? null, geo: s0.geo ?? null, com: s0.com ?? null,
-        prev_class: e.prev_class ?? "", homeroom_staff_id: e.homeroom_staff_id ?? null };
+        prev_class: e.prev_class ?? "", homeroom_staff_id: homes.has(hk) ? homes.get(hk)! : e.homeroom_staff_id ?? null };
       if (!(f in now)) return W(400, "not_undoable", "이 기록은 보기만 합니다.");
       if (!same(now[f], l.after)) return CONFLICT;
       const back = f === "class_id" || f === "homeroom_staff_id" ? backId(l) : l.before;
@@ -123,7 +128,7 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
       const nk = next.class_id == null ? null : Number(next.class_id);
       if (f === "class_id" && nk != null && classes.get(nk)?.course_id !== l.course_id) return W(400, "bad_request", "이 과정의 반이 아닙니다.");
       if (f === "homeroom_staff_id" && back != null && !staff.has(String(back))) return W(400, "bad_request", "이 작업공간의 선생님이 아닙니다."); // 그사이 지워진 선생님(rosterWrite 와 같은 규칙)
-      const sc = await scope("cls", { course_id: l.course_id });
+      const sc = await scope("cls", { course_id: l.course_id, ...(l.term_id != null ? { term_id: l.term_id } : {}) });
       // 넣을 반은 어느 반이든(화면이 먼저 물음). 내가 한 반 바꿈이면 지금 다른 선생님 반에 있어도 · 미배정으로도 되돌린다(잘못 넣은 것을 스스로 바로잡게)
       if (sc && !(f === "class_id" && l.email === me.email) && !(ownKid(sc, e.class_id as number | null) && (f !== "class_id" || nk != null))) return MINE;
       // 숨긴 반: 새로 배정하거나 그 반에서 '수강 중'으로 되돌리지 못함(rosterWrite 와 같은 규칙)

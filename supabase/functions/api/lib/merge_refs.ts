@@ -4,6 +4,7 @@
 //   — 새 표가 생기면 그 시험이 실패한다: 아래 목록과 attached() 질의에 함께 넣는다.
 //   log = 기록만 남는 표(자료가 아님). 보관을 막지 않는다(그 학생을 되살리면 그대로 다시 보인다).
 import type { Tx } from "./db.ts";
+import { ready0058 } from "./class_term_home.ts";
 
 export const STUDENT_REFS: readonly { t: string; c: string; ko: string; log?: true }[] = [
   { t: "assess.attempts", c: "student_id", ko: "성적" },
@@ -24,6 +25,7 @@ export const STUDENT_REFS: readonly { t: string; c: string; ko: string; log?: tr
   { t: "class.review_scores", c: "student_id", ko: "복습 테스트" },
   { t: "class.carried_counts", c: "student_id", ko: "옮겨 온 횟수" },
   { t: "class.next_places", c: "student_id", ko: "다음 학기 반" },
+  { t: "class.term_student_homerooms", c: "student_id", ko: "학기 담임" },
   { t: "class.report_plans", c: "student_id", ko: "실행 계획" },
   { t: "class.report_sets", c: "student_ids", ko: "학생별 리포트" },
   { t: "class.sends", c: "student_id", ko: "발송 기록" },
@@ -33,6 +35,7 @@ export const STUDENT_REFS: readonly { t: string; c: string; ko: string; log?: tr
 
 /** 학생에 달린 자료(기록 표 빼고) — '입시 구분 1' 처럼 이름·개수. 없으면 [] */
 export async function attached(tx: Tx, sid: string): Promise<string[]> {
+  const h58 = await ready0058(tx);
   const rows = await tx`select k, n::int as n from (values
       ('assess.attempts', (select count(*) from assess.attempts where student_id = ${sid}::uuid)),
       ('people.student_aliases', (select count(*) from people.student_aliases where student_id = ${sid}::uuid)),
@@ -52,6 +55,7 @@ export async function attached(tx: Tx, sid: string): Promise<string[]> {
       ('class.review_scores', (select count(*) from class.review_scores where student_id = ${sid}::uuid)),
       ('class.carried_counts', (select count(*) from class.carried_counts where student_id = ${sid}::uuid)),
       ('class.next_places', (select count(*) from class.next_places where student_id = ${sid}::uuid)),
+      ('class.term_student_homerooms', (${h58 ? tx`select count(*) from class.term_student_homerooms where student_id = ${sid}::uuid` : tx`select 0`})),
       ('class.report_plans', (select count(*) from class.report_plans where student_id = ${sid}::uuid)),
       ('class.report_sets', (select count(*) from class.report_sets where ${sid}::uuid = any(student_ids))),
       ('class.sends', (select count(*) from class.sends where student_id = ${sid}::uuid)),

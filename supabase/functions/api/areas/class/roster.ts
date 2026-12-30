@@ -9,6 +9,7 @@ import { schoolNames } from "../../lib/school_names.ts";
 import { fail, numVal, str, strIn, uuidIn } from "../../lib/util.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { NOT_READY_0044, ready0044, staffOf } from "../../lib/class_homeroom.ts";
+import { homeCol, homeTermOf, kidHome, putKidHome, ready0058 } from "../../lib/class_term_home.ts";
 import homeroom from "./homeroom.ts"; // 담임 탭 액션(항목 175) — handler.ts 를 바꾸지 않고 이 목록에 붙인다
 import { type Change, logChanges, mustOwn, mustOwnMove, mustOwnTo, ownClasses, ownKid, pickedTerm, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
 import type { Me } from "../../lib/auth.ts";
@@ -23,10 +24,7 @@ const PAUSE_MSG = "휴회 중인 학생입니다. 복귀는 반편성의 [복귀
 const SCORE_KO: Record<typeof SCORE_KEYS[number], string> = { alg: "대수", geo: "기하", com: "조합" };
 
 /** 0044 칸 둘(없는 DB 면 빈 값) — 배포 순서가 어긋나도 반편성이 돌게 */
-function cols0044(tx: Tx, ok: boolean, p: "e." | "") {
-  if (!ok) return tx`''::text as prev_class, null::text as homeroom_staff_id`;
-  return p ? tx`e.prev_class, e.homeroom_staff_id::text as homeroom_staff_id` : tx`prev_class, homeroom_staff_id::text as homeroom_staff_id`;
-}
+const cols0044 = (tx: Tx, ok: boolean) => ok ? tx`prev_class, homeroom_staff_id::text as homeroom_staff_id` : tx`''::text as prev_class, null::text as homeroom_staff_id`;
 
 async function staffName(tx: Tx, id: unknown): Promise<string> {
   if (!id) return "";
@@ -42,9 +40,11 @@ async function courseName(tx: Tx, id: number): Promise<string> {
 /** [학생 넣기] 한 번에 넣는 수 */
 const ADD_MAX = 1000;
 
-async function roster(tx: Tx, courseId: number) {
+/** term = 고른 학기: 담임은 그 학기 것(없으면 과정에 적힌 담임 — lib/class_term_home.ts) */
+async function roster(tx: Tx, courseId: number, term?: number) {
+  const r44 = await ready0044(tx), h58 = r44 && await ready0058(tx);
   const rows = await tx`
-    select e.student_id, e.class_id::int as class_id, e.scores, e.note, e.status, e.ver, ${cols0044(tx, await ready0044(tx), "e.")},
+    select e.student_id, e.class_id::int as class_id, e.scores, e.note, e.status, e.ver, ${r44 ? tx`e.prev_class, ${homeCol(tx, h58, term)} as homeroom_staff_id` : tx`''::text as prev_class, null::text as homeroom_staff_id`},
            s.name, s.name_no, s.center_id::int as center_id, s.school_name, s.entry_year
     from class.enrollments e join people.students s on s.id = e.student_id
     where e.course_id = ${courseId} order by s.name, s.name_no`;
@@ -73,14 +73,18 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     // 줄을 잠그고 읽는다(for update): 두 사람이 같은 ver 로 동시에 저장하면 뒤 사람은 앞 사람이 끝날 때까지 기다렸다가 바뀐 ver 를 읽어 409.
     // 잠금이 없으면 둘 다 옛 ver 를 읽고 통과해 뒤 저장이 앞 저장을 몰래 덮고, 바뀐 내역도 옛 값 기준으로 틀리게 남았다(검수 R8kP 높음-3, 덮어쓰기는 이 PR 전부터 있던 문제).
     const r44 = await ready0044(tx);
-    const [e] = await tx`select ver, class_id::int as class_id, status, scores, note, ${cols0044(tx, r44, "")} from class.enrollments where course_id = ${cid} and student_id = ${sid} for update`;
+    const [e] = await tx`select ver, class_id::int as class_id, status, scores, note, ${cols0044(tx, r44)} from class.enrollments where course_id = ${cid} and student_id = ${sid} for update`;
     if (!e) fail("이 과정의 수강생이 아닙니다.", 404, "not_found");
+    // 담임은 고른 학기 것을 읽고 그 학기에만 쓴다(0058). 줄을 잠근 뒤 따로 읽는다 — 기다렸다 들어온 저장이 앞 저장의 담임을 보게
+    const term = await pickedTerm(tx, cid, body.term_id), ht = r44 ? await homeTermOf(tx, term) : null;
+    const base = (e.homeroom_staff_id ?? null) as string | null;
+    if (ht != null) e.homeroom_staff_id = await kidHome(tx, ht, sid, base);
     let v: { class_id: number | null; scores: Record<string, number | null>; note: string; status: string; prev_class: string; homeroom_staff_id: string | null };
     const old0 = (e.scores ?? {}) as Record<string, unknown>;
     const cur = { class_id: e.class_id as number | null, status: String(e.status), note: String(e.note ?? ""), alg: old0.alg ?? null, geo: old0.geo ?? null, com: old0.com ?? null,
       prev_class: String(e.prev_class ?? ""), homeroom_staff_id: (e.homeroom_staff_id ?? null) as string | null } as Record<string, unknown>;
     // 담당 강사는 맡은 반 학생과 미배정 학생만 고친다. 넣을 반은 어느 반이든(두 길 모두, mustOwnTo). 되돌리기는 undoWhy 가 이미 판정했다(자기가 다른 반에 넣은 학생도 되돌림)
-    const sc = kind === "undo" ? null : await teacherScope(tx, ws, me, access, { course_id: cid, term_id: await pickedTerm(tx, cid, body.term_id) });
+    const sc = kind === "undo" ? null : await teacherScope(tx, ws, me, access, { course_id: cid, term_id: term });
     if (sc && cellMode && body.field === "class_id") await mustOwnMove(tx, sc, e.class_id);
     else if (sc) mustOwn(ownKid(sc, e.class_id));
     if (cellMode) {
@@ -112,10 +116,11 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
       if (!k.active) fail("숨긴 반에는 수강 중인 학생을 둘 수 없습니다. 설정에서 반을 '목록에 보이기'로 되살리거나 다른 반을 고르세요.", 400, "class_hidden");
     }
     const [x] = await tx`update class.enrollments set class_id = ${v.class_id}, scores = ${tx.json(v.scores)}, note = ${v.note}, status = ${v.status},
-                                ${r44 ? tx`prev_class = ${v.prev_class}, homeroom_staff_id = ${v.homeroom_staff_id},` : tx``}
+                                ${r44 ? tx`prev_class = ${v.prev_class}, homeroom_staff_id = ${ht != null ? base : v.homeroom_staff_id},` : tx``}
                                 ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                          where course_id = ${cid} and student_id = ${sid} and ver = ${e.ver} returning ver`;
     if (!x) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict"); // 잠금과 함께 두 번째 지킴
+    if (ht != null && (e.homeroom_staff_id ?? null) !== v.homeroom_staff_id) await putKidHome(tx, ht, sid, v.homeroom_staff_id, me.email);
     // 반 이력(lib/class_move.ts): 반이 바뀌면 오늘 날짜 '기타' 한 줄(반이 없던 학생은 '입반'). 이력이 아직 없는 학생의 첫 반 정하기(빈 반 → 반)는
     // 학기 처음부터의 반으로 보고 줄을 남기지 않는다(이력이 없으면 어느 날이든 지금 반 — lib/class_on.ts)
     if (v.class_id !== e.class_id) {
@@ -143,7 +148,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     if ((e.homeroom_staff_id ?? null) !== v.homeroom_staff_id) changes["담임"] = [await staffName(tx, e.homeroom_staff_id), await staffName(tx, v.homeroom_staff_id)];
     const what = v.status !== e.status ? (v.status === "left" ? "수강 빼기" : "다시 수강") : v.class_id !== e.class_id ? "반 이동" : "수강생 저장";
     await enrollLog(tx, me.email, ws, { what, course_id: cid, course: await courseName(tx, cid), student_id: sid, changes });
-    await rosterLog(tx, ws, me.email, cid, sid, kind, cur, { class_id: v.class_id, status: v.status, note: v.note, prev_class: v.prev_class, homeroom_staff_id: v.homeroom_staff_id, ...v.scores });
+    await rosterLog(tx, ws, me.email, cid, sid, kind, cur, { class_id: v.class_id, status: v.status, note: v.note, prev_class: v.prev_class, homeroom_staff_id: v.homeroom_staff_id, ...v.scores }, ht);
     const f = str(body.field, 20);
     const out: Record<string, unknown> = { class_id: v.class_id, status: v.status, note: v.note, prev_class: v.prev_class, homeroom_staff_id: v.homeroom_staff_id };
     return { ok: true, ver: x.ver, scores: v.scores, ...(cellMode ? { value: f in out ? out[f] : v.scores[f] } : {}) };
@@ -155,7 +160,8 @@ export default [
     name: "rosterList", who: { area: "class", need: "viewer" },
     run: async ({ tx, ws, body, me, access }) => {
       const cid = await courseOf(tx, ws, body.course_id);
-      return { ...(await roster(tx, cid)), own: await ownClasses(tx, ws, me, access, cid, await pickedTerm(tx, cid, body.term_id)) };
+      const term = await pickedTerm(tx, cid, body.term_id);
+      return { ...(await roster(tx, cid, term)), own: await ownClasses(tx, ws, me, access, cid, term) };
     },
   }),
 
@@ -205,7 +211,7 @@ export default [
       const course = await courseName(tx, cid);
       await enrollAddLogs(tx, me.email, ws, cid, course, added.map((a) => a.sid as string));
       await logChanges(tx, ws, me.email, added.map((a): Change => ({ course_id: cid, target: "roster", kind: "add", field: "", student_id: a.sid as string, before: null, after: course, label: course })));
-      return { ...(await roster(tx, cid)), added: added.length, rest: all.slice(ADD_MAX) };
+      return { ...(await roster(tx, cid, await pickedTerm(tx, cid, body.term_id))), added: added.length, rest: all.slice(ADD_MAX) };
     },
   }),
 
