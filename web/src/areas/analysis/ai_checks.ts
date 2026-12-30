@@ -41,7 +41,7 @@ export function checkNotes(r: Run): { t: string; warn: boolean }[] {
   if (c.read.length) out.push({ t: `시험지 원문 점검: ${c.read.slice(0, 8).map((x) => `${pageName(x.page)}${x.number ? ` ${x.number}번` : ""} ${plainReason(x.reason)}`).join(" · ")}${rt > 8 ? ` 외 ${rt - 8}건` : ""}`, warn: false });
   const an = c.an_checks ?? [];
   if (an.length) out.push({ t: `AI 분석 결과 점검(고를 수 있는 값이 아닌 칸 등): ${an.slice(0, 8).map((x) => `${numHead(x.number)}${plainReason(x.reason)}`).join(" · ")}${an.length > 8 ? ` 외 ${an.length - 8}건` : ""}`, warn: true });
-  if (c.tone?.length) out.push({ t: `'~입니다 · ~합니다'로 끝나지 않은 문항 내용: ${list(c.tone)} — 아래 표에서 고치거나 [분석 다시]를 눌러 주세요.`, warn: false });
+  if (c.tone?.length) out.push({ t: `'~입니다 · ~합니다'로 끝나지 않은 세부 내용: ${list(c.tone)} — 아래 표에서 고치거나 [분석 다시]를 눌러 주세요.`, warn: false });
   for (const [f, x] of Object.entries(r.meta_check?.fields ?? {})) {
     if (x.ok_by_teacher) out.push({ t: `${META_KO[f] ?? f}: 시험지의 '${x.text || x.sheet || ""}' 를 선생님이 같은 학교로 확인했습니다.`, warn: false });
     else if (x.note) out.push({ t: `${META_KO[f] ?? f}: ${x.note}${x.text ? ` (시험지 글: ${x.text})` : ""}`, warn: false });
