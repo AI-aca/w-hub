@@ -74,7 +74,7 @@ export function readTool(sheets: { name: string; rows: V[][] }[], file: string):
     return r.v;
   };
   const item = (subj: "math" | "sci") => (c: number): ToolItem => { const no = fixNo(r3[c]);
-    return { no, area: AREA_MAP[String(r4[c]).trim()[0]] || String(r4[c]).trim(), max: num(r5[c], { row: 5, name: "", center: "", subj, what: `${no}번 배점` }) ?? 0 }; };
+    return { no, area: AREA_MAP[String(r4[c] ?? "").trim()[0]] || String(r4[c] ?? "").trim(), max: num(r5[c], { row: 5, name: "", center: "", subj, what: `${no}번 배점` }) ?? 0 }; };
   const mI = mC.map(item("math")), sI = sC.map(item("sci"));
   const students: ToolExam["students"] = [];
   for (let r = 6; r < A.length; r++) {
