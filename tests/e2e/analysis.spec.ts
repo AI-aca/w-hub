@@ -539,6 +539,7 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)�
   const png = await takeSaved(page);
   expect(png.length, "그림 한 장").toBe(1);
   await sameLines(page, png, "문항 리포트 그림");
+  expect(png[0].live.map((x) => x[0]), "표 머리 'No.' 는 한 줄").toContain("No.");
   // 재는 셈이 흠을 잡는지: 그림 틀의 한국어 표시를 빼면 띄어쓰기가 있는 줄의 너비가 달라진다
   const bare = await linesInSvg(page, png[0].svg.replace(' lang="ko"', ""));
   expect(bare.filter((x, i) => Math.abs(x[1] - (png[0].live[i]?.[1] ?? 0)) > 1).length, "한국어 표시를 빼면 너비가 다른 줄이 생김").toBeGreaterThan(0);
