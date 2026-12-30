@@ -356,9 +356,9 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   await sc.getByRole("button", { name: "5번째 구간 삭제" }).click();
   await dlg(page, "구간 삭제").getByRole("button", { name: "삭제" }).click();
   await expect(sc.getByLabel("5번째 구간 점수"), "지운 뒤 5번째는 나머지 줄").toBeDisabled();
-  // 주된 단추는 머리에 두지 않음(칸마다 저장하는 설정 화면) — 카드의 [저장]은 보통 단추, 제목 옆 '관리자 전용 설정'은 눌리는 알약이 아닌 글
-  await expect(sc.getByRole("button", { name: "저장", exact: true })).not.toHaveClass(/pri/);
-  await expect(page.locator(".main .btn.pri")).toHaveCount(0);
+  // 주된 단추는 머리에 두지 않음(칸마다 저장하는 설정 화면) — 화면의 파란 단추는 이 카드의 [저장] 하나, 제목 옆 '관리자 전용 설정'은 눌리는 알약이 아닌 글
+  await expect(sc.getByRole("button", { name: "저장", exact: true })).toHaveClass(/pri/);
+  await expect(page.locator(".main .btn.pri")).toHaveCount(1);
   await expect(page.locator(".head .hfacts", { hasText: "관리 권한" })).toBeVisible();
   await expect(page.locator(".head .chip", { hasText: "관리 권한" })).toHaveCount(0);
   await sc.getByRole("button", { name: "저장", exact: true }).click();

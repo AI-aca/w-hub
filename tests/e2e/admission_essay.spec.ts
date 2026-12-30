@@ -104,7 +104,8 @@ test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생�
   await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^작성전\d+$/, /^작성중\d+$/, /^최종 제출\d+$/, /^첨삭 대기\d+$/, /^학생이 못 고침\d+$/]);
   const a = row(page, "가상자갑");
   await expect(a).toContainText("작성중");
-  await expect(a).toContainText(`${Math.round(TXT.length / 200 * 100)}% (${TXT.length}/200)`);
+  await expect(a).toContainText(`${Math.round(TXT.length / 200 * 100)}%`); // 비율과 글자 수는 칸이 따로
+  await expect(a).toContainText(`${TXT.length} / 200자`);
   await expect(a).toContainText("1회");
   await expect(row(page, "가상자을")).toContainText("작성전");
   await clean(page, "자소서 보기");
