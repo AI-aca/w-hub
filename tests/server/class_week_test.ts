@@ -373,4 +373,19 @@ Deno.test({ name: "정할 것이 남은 수업(총괄 결정 12-26): 주차 · �
   eq([(await at()).miss, (await todo()).week], [b0.miss + 2, 1], "같은 이름으로 다시 저장 → 이어짐");
 }});
 
+Deno.test({ name: "학기 도중 선생님이 바뀜(3주차부터 새 강사): 입력 현황은 주마다 그때 선생님 · 과목 하위 3명은 새 선생님만 · '내 담당' 계정 판정은 그대로", ...opts, fn: async () => {
+  const s2 = String((await sql`insert into org.staff (workspace_id, name) values ('weiz', '가상새강사') returning id::text as id`)[0].id);
+  await sql`update class.session_cells set staff_id = ${s2} where class_id = ${I.A} and subject_id = ${I.alg} and session_id in (select id from class.sessions where term_id = ${I.term} and on_date >= '2026-09-19')`;
+  const s = ok200(await W("owner", "weekStatus", { term_id: I.term })), at = (w: number) => (s.cells as J[]).find((c) => c.week_id === w && c.class_id === I.A && c.subject_id === I.alg)!.staff_ids;
+  eq([at(I.w1), at(I.w2), at(I.w3)], [[I.staff], [I.staff], [s2]], "전 주는 앞 선생님");
+  eq((s.cols as J[]).find((c) => c.class_id === I.A && c.subject_id === I.alg)!.staff_id, s2);
+  const f = ok200(await W("tch", "focusData", { term_id: I.term })).classes.find((c: J) => c.id === I.A);
+  eq((f.subjects as J[]).filter((x) => x.subject_id === I.alg).map((x) => x.staff_id), [s2], "앞 선생님 묶음 없음(같은 학생이 두 번 나오지 않음)");
+  const a = ok200(await W("tch", "alertsTerm", { term_id: I.term }));
+  eq((a.assign as J[]).filter((x) => x.class_id === I.A && x.subject_id === I.alg).map((x) => x.staff_id).sort(), [I.staff, s2].sort(), "교사 고르기 목록에는 두 분 모두");
+  eq((a.alerts as J[]).filter((x) => x.class_id === I.A && x.subject_id === I.alg && (x.st === "wait" || x.st === "over") && x.staff_id === I.staff), [], "남은 경보가 앞 선생님에게 없음");
+  const home = ok200(await W("tch", "homeData", {}));
+  eq(JSON.stringify(home).includes('"error"'), false);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

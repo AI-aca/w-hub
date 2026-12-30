@@ -15,10 +15,10 @@ import { classCond } from "./cond";
 import { carText } from "./evaltext";
 import { track } from "./busy";
 import { saveErr } from "./log";
-import { className, classes, S, staffName, subjName } from "./state";
+import { className, classes, S, subjName } from "./state";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
 import { five, type PRead, range, readPaste } from "./week_paste";
-import { ABS_TIP, AREA, BLOCKED, actLine, BOX_SEL, D, DEF_TIP, fresh, type Field, type Grid, type GRow, held, hwLine, hwOf, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
+import { ABS_TIP, AREA, BLOCKED, actLine, BOX_SEL, D, DEF_TIP, fresh, type Field, type Grid, type GRow, held, hwLine, hwOf, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk, myCol, staffNames, termStaff, weekStaff } from "./week_state";
 
 // ---- 항목별 ----
 export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
@@ -111,18 +111,20 @@ export function fillCond(app: App, p: Pick, vt: TemplateResult): TemplateResult 
 }
 export function fillView(app: App, st: Status, p: Pick): TemplateResult {
   const live = new Set(classes().map((k) => k.id)); // 숨긴 반은 빼고(옛 입력 현황과 같음)
-  const cols = st.cols.filter((c) => live.has(c.class_id) && (p.x !== "mine" || (st.me_staff && c.staff_id === st.me_staff)));
+  const cols = st.cols.filter((c) => live.has(c.class_id) && (p.x !== "mine" || myCol(st, c)));
   if (!cols.length) return html`<div class="card"><div class="empty">내가 맡은 수업 칸이 없습니다. 시간표에서 수업 칸의 담당 선생님을 정합니다.</div></div>`;
   const nw = nowWeek(st.weeks), now = nw?.id, nowWord = nw ? weekWord(nw) : "";
   const cell = (w: Wk, c: (typeof cols)[number]) => st.cells.find((x) => x.week_id === w.id && x.class_id === c.class_id && x.subject_id === c.subject_id);
   return html`<div class="tbox"><table class="t" aria-label="주간 기록 입력 현황">
-    <thead><tr><th class="l">주</th>${cols.map((c) => html`<th title=${staffName(c.staff_id)}>${className(c.class_id)} ${subjName(c.subject_id)}</th>`)}</tr></thead>
+    <thead><tr><th class="l">주</th>${cols.map((c) => html`<th title=${staffNames(termStaff(st, c.class_id, c.subject_id))}>${className(c.class_id)} ${subjName(c.subject_id)}</th>`)}</tr></thead>
     <tbody>${st.weeks.map((w) => html`<tr class=${w.id === now ? "pick" : ""}>
       <td class="l">${w.label}${w.from ? html` <span class="note">${mdw(w.from)}</span>` : nothing}${w.id === now && nowWord ? html` <span class="chip info">${nowWord}</span>` : nothing}</td>
       ${cols.map((c) => {
         const x = cell(w, c);
         if (!x || !x.session_id) return html`<td class="note">-</td>`;
-        return html`<td><a href=${toHref(app, { view: "now", cls: c.class_id, sub: c.subject_id, x: String(w.id) })}
+        const tch = weekStaff(st, w, c.class_id, c.subject_id); // 그 주에 맡은 선생님
+        if (p.x === "mine" && !tch.includes(st.me_staff!)) return html`<td class="note" title=${`${staffNames(tch) || "선생님 미정"} — 내가 맡지 않은 주`}>-</td>`;
+        return html`<td title=${staffNames(tch)}><a href=${toHref(app, { view: "now", cls: c.class_id, sub: c.subject_id, x: String(w.id) })}
           aria-label=${`${w.label} ${className(c.class_id)} ${subjName(c.subject_id)} ${x.done}/${x.total}명 입력`}>${x.done}/${x.total}</a></td>`;
       })}</tr>`)}</tbody></table></div>
   <p class="note">칸의 수 = 입력한 학생 / 그 주 그 반 학생(휴회 빼고). 한 주에 그 반 · 과목 수업이 둘 이상이면 회차마다 세어 더합니다. 누르면 그 주 · 그 반 · 과목의 주간 입력으로 갑니다.</p>`;
