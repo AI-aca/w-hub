@@ -164,6 +164,7 @@ test("총평을 쓰는 사이 그 리포트가 삭제되면: 저장하지 않고
     await expect(box, "그 칸에 저장 안 됨 표시").toHaveAttribute("aria-invalid", "true", LOAD);
     await expect(box).toHaveValue(text);
   }
+  await expect(page.getByText("이 리포트는 지워졌거나 바뀌었습니다."), "칸마다 한 번씩만").toHaveCount(2);
   await shot(page, "6_지워진_리포트에_쓴_글");
   expect(((await call(request, "reportExtra", { term_id: s.term_id, k: s.no })).plans as J[]).length).toBe(0);
 });
