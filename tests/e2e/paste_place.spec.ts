@@ -99,7 +99,7 @@ test("주간 기록 원래 되던 길: 한 칸씩 · Enter/화살표 · 고치�
   await expect.poll(() => page.locator('.main input[type="number"]').evaluateAll((a) => a.map((x) => (x as HTMLInputElement).value))).toEqual(expect.arrayContaining(["90", "81"]));
   expect(await textOf(page, `${S.wsA}/home`, prog)).toContain("1 / 4칸"); // 홈
   // 학생 화면: 그 점수가 든 최종 점수가 다시 계산됨
-  const fin = (x: string) => /최종 점수 ([\d.]+)/.exec(x)?.[1];
+  const fin = (x: string) => /총점 ([\d.]+)/.exec(x)?.[1];
   expect(fin(before)).toBeTruthy(); const after = fin(await textOf(page, stu)); expect(after).toBeTruthy(); expect(after).not.toBe(fin(before));
 });
 

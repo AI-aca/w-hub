@@ -41,7 +41,7 @@ test("진도: 메뉴 진도·계획 · 과목별 보기는 네 과목을 한 고
   await sub.selectOption({ index: names.findIndex((x) => x.includes("대수")) });
   await expect(page).toHaveURL(/\/math$/);
   await expect(sub.locator("option:checked")).toContainText("대수");
-  await page.getByLabel("보기", { exact: true }).selectOption({ label: "반별 보기" });
+  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "반별 보기" });
   await page.getByLabel("보기 반", { exact: true }).selectOption({ index: 1 });
   const cls = await page.getByLabel("보기 반", { exact: true }).inputValue();
   await page.getByLabel("수학/과학", { exact: true }).selectOption({ label: "과학" });

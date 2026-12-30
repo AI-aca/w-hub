@@ -127,7 +127,7 @@ test("평가·경보 기준: 기다리다 [머무르기]면 그대로 · 15초�
 });
 
 test("새 학기 반 배정: 보내는 중에 옮기면 기다렸다가 옮김 · 끊기면 머무르고 배정이 남음", async ({ page }) => {
-  const pick = page.getByLabel("가상옮김일 배정 반"), go = () => page.getByRole("button", { name: "저장 (1명)" }).click(LOAD);
+  const pick = page.getByLabel("가상옮김일 새 학기 반"), go = () => page.getByRole("button", { name: "임시 저장 (1명)" }).click(LOAD);
   await openAs(page, "owner@test.kr", url(`roster/next/${S.next}`), 60_000);
   await pick.selectOption(String(S.cls[1]), LOAD);
   const bad = await hold(page, "nextPlace");
@@ -152,9 +152,9 @@ test("새 학기 반 배정: 보내는 중에 옮기면 기다렸다가 옮김 �
 
 test("새 학기 반 배정: [그래도 옮기기]로 떠난 뒤 다른 분이 먼저 저장한 것으로 끝나면 저장되지 않았다고 알림", async ({ page }) => {
   await openAs(page, "owner@test.kr", url(`roster/next/${S.next}`), 60_000);
-  await page.getByLabel("가상옮김일 배정 반").selectOption(String(S.cls[0]), LOAD);
+  await page.getByLabel("가상옮김일 새 학기 반").selectOption(String(S.cls[0]), LOAD);
   const h = await hold(page, "nextPlace");
-  await page.getByRole("button", { name: "저장 (1명)" }).click(LOAD); await h.sent; await leave(page);
+  await page.getByRole("button", { name: "임시 저장 (1명)" }).click(LOAD); await h.sent; await leave(page);
   await box(page, MOVE).getByRole("button", { name: "그래도 옮기기" }).click({ timeout: 25_000 });
   await gone(page);
   h.free("late");
