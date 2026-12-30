@@ -6,6 +6,7 @@ import { db } from "./db.ts";
 import { errLog } from "./errlog.ts";
 import { Fail, fail } from "./util.ts";
 import { aiKey, FO_AI, geminiJson, promptsOf } from "./admission_ai.ts";
+import { NO_POINT_RULE } from "./admission_advice.ts";
 import { type Stage, withinStage } from "./admission_score.ts";
 
 /** 돌려줌 = 작업 결과에 더할 값(만들지 못했을 때만 까닭) */
@@ -18,7 +19,7 @@ export async function makeSciReport(ws: string, diagId: number, until: number, a
     if (!prep.d || !prep.key || !prep.p.sci_report || (prep.d.had && !again)) return {};
     // 내신 관문용 전 과목 성적(allGrades)은 원본 근거에 없던 칸이고 고른 학기 뒤의 성적도 들어 있어 보내지 않는다
     const { itemTerms: _t, attendanceByYear: _a, allGrades: _g, ...basis } = withinStage(prep.d.extracted_json ?? {}, prep.d.stage as Stage) as Record<string, unknown>;
-    const { data } = await geminiJson(prep.key, `${prep.p.common ?? ""}\n\n${prep.p.sci_report}\n\n[학생 채점 근거 JSON 데이터]:\n${JSON.stringify(basis, null, 2)}`, until, FO_AI);
+    const { data } = await geminiJson(prep.key, `${prep.p.common ?? ""}\n\n${prep.p.sci_report}\n\n[학생 채점 근거 JSON 데이터]:\n${JSON.stringify(basis, null, 2)}\n\n${NO_POINT_RULE}`, until, FO_AI);
     const text = String((data as { overallReport?: unknown } | null)?.overallReport ?? "").trim().slice(0, 20000);
     if (!text) fail("총평이 비어 있습니다.");
     await db((tx) => tx`update admission.diagnoses set report_md = ${text} where id = ${diagId}`);

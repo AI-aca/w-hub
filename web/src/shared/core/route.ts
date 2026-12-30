@@ -89,7 +89,16 @@ const PAPER_FROM_OLD = Object.fromEntries(Object.entries(PAPER_KEYS).map(([k, v]
  *  · class/<학기>/tasks(없앤 업무 일정) → class/<학기>/overview
  *  · admission/…(입시 한 메뉴 시절) → 입시 네 메뉴(record·essay·interview·apply)의 같은 화면(shared/core/admroute.ts). 옛 전체 목록(없앤 화면)은 생기부 목록으로
  *  · 입시 메뉴에 맞지 않는 세부 주소(예: essay/mock · record/materials · record/<학생>/essay/<번호>) → 그 화면이 매인 메뉴로 */
-export function legacyRoute(r: Route): Route | null {
+/** 없앤 [관리자용] 진단 결과표 주소(원장님 12-29) → 선생님용: 화면 주소(…/<학생>/report/<진단>/admin) · 큰 창 주소(?v=r.<학생>.<진단>.admin) */
+function adminPaper(r: Route): Route | null {
+  const page = r.parts[1] === "report" && r.parts[3] === "admin", v = r.q.v ?? "", big = /^r\.[^.]*\.\d+\.admin$/.test(v);
+  return page || big ? { ...r, parts: page ? [...r.parts.slice(0, 3), "teacher"] : r.parts, q: big ? { ...r.q, v: v.replace(/admin$/, "teacher") } : r.q } : null;
+}
+export function legacyRoute(r0: Route): Route | null {
+  const moved = adminPaper(r0);
+  return moved ? oldMenu(moved) ?? moved : oldMenu(r0);
+}
+function oldMenu(r: Route): Route | null {
   const [a, ...rest] = r.parts;
   if (r.menu === "scores") return a === "naesin" ? { ...r, menu: "naesin", parts: rest } : { ...r, menu: "mock" };
   if (r.menu === "analysis") return { ...r, menu: "naesin", parts: [PAPER_FROM_OLD[a ?? ""] ?? "qinput"] };
