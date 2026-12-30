@@ -11,6 +11,7 @@ import { type EPart, type EScore, type ExamS, areasOf, badTook, examOf, examStat
 import { type MockData, skipNotes, termMockData } from "../../lib/class_mock.ts";
 import { membersOf, stay } from "../../lib/class_on.ts";
 import { type SubCell, subjectsOn, trackOf } from "../../lib/class_track.ts";
+import { withDefaults } from "../../lib/week_default.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
 import { rules } from "./actions.ts";
 import { sameSubj } from "../../lib/subject_name.ts";
@@ -145,10 +146,14 @@ export async function termRows(tx: Tx, termId: number) {
   return { sessions, records, reviews, cells, carried };
 }
 
+/** 학기 기록에 과제 기본값을 채운 것(lib/week_default.ts — 빈 과제 B · 결석 D). 셈에 드는 기록은 모두 이것을 거친다 */
+export const defaulted = (rows: Awaited<ReturnType<typeof termRows>>, world: World) =>
+  withDefaults(rows.records, rows.cells as unknown as { session_id: number; class_id: number; subject_id: number | null; on_date: string }[], [...world.course], world.track);
+
 /** 한 학기의 평가 바탕 자료를 한 번에 읽어 둔 것. 평가(evalData)·결과·집중관리·경보·첫 화면이 같은 자료로 센다(반마다 다시 읽지 않게). */
 export async function termPre(tx: Tx, t: { id: number; course_id: number }, given?: MockData, keep?: Set<string>) {
   const [world, rows, cut] = await Promise.all([examWorld(tx, t, given, keep), termRows(tx, t.id), cutOf(tx, t.id, given)]);
-  return { r: world.rules, subjects: world.subjects, students: world.enr, cut, world, ...rows } as { r: World["rules"]; subjects: Subject[]; students: World["enr"]; cut: Cut; world: World;
+  return { r: world.rules, subjects: world.subjects, students: world.enr, cut, world, ...rows, records: defaulted(rows, world) } as { r: World["rules"]; subjects: Subject[]; students: World["enr"]; cut: Cut; world: World;
     /** 고른 범위의 자료(weekly/report_range.ts): 넣은 시험을 날짜로 다시 거르지 않는다 */ picked?: boolean } & Awaited<ReturnType<typeof termRows>>;
 }
 export type TermPre = Awaited<ReturnType<typeof termPre>>;

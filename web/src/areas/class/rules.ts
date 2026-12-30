@@ -20,7 +20,7 @@ import { S } from "./state";
 import { classCond } from "./cond";
 import { EV } from "../../shared/core/class_words";
 import { innerTabs } from "./inner";
-import { rulesChanged } from "./week_state";
+import { hwFive, rulesChanged } from "./week_state";
 import { ACT_WORD, PT_DEF, sheetWay, testWord } from "./evaltext";
 import { mockPick } from "./mock_pick";
 import { classLogButton, clearSaveState, isCode, saveOnce, saveView } from "./log";
@@ -113,7 +113,7 @@ function scopeCard(app: App, ad: boolean): TemplateResult {
 const wlName = (f: Rules, k: string, l: string): string => k === "test" ? testWord(f) : l;
 const GROUPS: [keyof Rules, string, [string, string][], number][] = [
   ["weights", "항목 가중치", WL, 100], ["cat_weights", "최종 점수 비율", [["수학", "수학"], ["과학", "과학"]], 100],
-  ["hw_scale", "과제 등급", [["A", "A"], ["B", "B"], ["C", "C"], ["D", "D"]], 100], ["alert", "경보 기준", AL.map(([k, l]) => [k, l]), 100],
+  ["hw_scale", "과제 등급", [["A", "A"], ["B", "B"], ["C", "C"], ["D", "D"]], 5], ["alert", "경보 기준", AL.map(([k, l]) => [k, l]), 100],
   ["points", "감점 · 가점", PL.map(([k, l]) => [k, l]), 100]];
 function badList(f: Rules): [string, string, string][] {
   const out: [string, string, string][] = [];
@@ -121,9 +121,9 @@ function badList(f: Rules): [string, string, string][] {
     const n = Number(v);
     if (!Number.isFinite(n) || n < 0 || n > max || (int && !Number.isInteger(n))) out.push([g, k, `${what} 칸은 ${int ? "" : "0~"}${max}${int ? " 까지의 정수" : " 사이 수"}로 넣어 주세요.`]);
   };
-  for (const [g, gl, keys, max] of GROUPS) if (f[g] != null) for (const [k, l] of keys) chk(g, k, (f[g] as Record<string, unknown>)[k], max, `${gl} ${g === "weights" || g === "points" ? wlName(f, k, l) : l}`);
+  for (const [g, gl, keys, max] of GROUPS) if (f[g] != null) for (const [k, l] of keys) chk(g, k, g === "hw_scale" ? Number(f.hw_scale[k]) / 20 : (f[g] as Record<string, unknown>)[k], max, `${gl} ${g === "weights" || g === "points" ? wlName(f, k, l) : l}`);
   chk("note_penalty", "note_penalty", f.note_penalty, 20, "노트 미흡 감점 1회당");
-  if (f.test_mode === "review" && (!Number.isInteger(Number(f.review_n)) || Number(f.review_n) < 1 || Number(f.review_n) > 20)) out.push(["review_n", "n", "복습 차수 칸은 1~20 사이 정수로 넣어 주세요."]);
+  if (f.test_mode === "review" && (!Number.isInteger(Number(f.review_n)) || Number(f.review_n) < 1 || Number(f.review_n) > 20)) out.push(["review_n", "n", "복습 테스트 횟수 칸은 1~20 사이 정수로 넣어 주세요."]);
   return out;
 }
 /** 셈 방식을 바꾸면 이미 넣은 주간 기록이 어떻게 달리 읽히는지(칸과 넣은 값은 그대로). 달라지는 것이 없으면 빈 글 */
@@ -140,7 +140,7 @@ function recalcAsk(f: Rules, from: Rules): string {
   const names = [...GROUPS.filter(([g]) => g !== "alert" && !same(f[g], from[g])).map(([, l]) => l),
     ...(Number(f.note_penalty) !== Number(from.note_penalty) ? ["노트 미흡 감점"] : []),
     ...(f.mock_mode !== from.mock_mode || f.act_mode !== from.act_mode || f.test_mode !== from.test_mode ? ["셈 방식"] : []),
-    ...(Number(f.review_n) !== Number(from.review_n) ? ["복습 차수"] : [])];
+    ...(Number(f.review_n) !== Number(from.review_n) ? ["복습 테스트 횟수"] : [])];
   const alert = !same(f.alert, from.alert);
   if (!names.length && !alert) return "";
   const what = [names.length ? "평가 점수(과목 종합 · 수학 · 과학 · 최종)" : "", alert ? "경보(위험 학생 목록)" : ""].filter(Boolean).join("와 ");
@@ -199,9 +199,10 @@ export function rulesMain(app: App): TemplateResult {
   if (!f) return R.rulesErr ? html`${top()}<div class="content">${failHere(R.rulesErr, () => { R.course = 0; R.rulesErr = ""; app.redraw(); })}</div>` : html`${top()}${R.course === S.courseId && R.forTerm === S.termId && R.ownTerms ? html`<div class="content">${scopeCard(app, false)}<div class="loading">불러오는 중…</div></div>` : html`<div class="loading">불러오는 중…</div>`}`;
   const bads = badList(f), badOf = (g: string, k: string) => bads.find(([x, y]) => x === g && y === k);
   // 틀린 칸은 빨간 테두리 · aria-invalid · 그 칸 글(아래 '틀린 칸' 줄과 이어짐)
-  const n = (o: Record<string, number>, k: string, max: number, step = "1", g = "") => { const b = g ? badOf(g, k) : undefined; return html`<input class="sel" style=${`width:80px${b ? ";border-color:var(--bad);outline:2px solid var(--bad);outline-offset:-1px" : ""}`} type="number" min="0" max=${String(max)} step=${step}
+  // x = 저장하는 값 ÷ 보이는 값(과제 등급은 5점 만점으로 보이고 100점 기준으로 저장 — ×20)
+  const n = (o: Record<string, number>, k: string, max: number, step = "1", g = "", x = 1) => { const b = g ? badOf(g, k) : undefined; return html`<input class="sel" style=${`width:80px${b ? ";border-color:var(--bad);outline:2px solid var(--bad);outline-offset:-1px" : ""}`} type="number" min="0" max=${String(max)} step=${step}
     aria-invalid=${b ? "true" : "false"} title=${b ? b[2] : ""} aria-describedby=${b ? "rules-bad-why" : nothing}
-    .value=${live(String(o[k] ?? 0))} ?disabled=${!ad} @input=${(e: Event) => { if (badNum(e)) return; o[k] = Number((e.target as HTMLInputElement).value); app.redraw(); }}>`; };
+    .value=${live(x === 1 ? String(o[k] ?? 0) : hwFive(o[k] ?? 0))} ?disabled=${!ad} @input=${(e: Event) => { if (badNum(e)) return; o[k] = Math.round(Number((e.target as HTMLInputElement).value) * x * 100) / 100; app.redraw(); }}>`; };
   const sum = Math.round(Object.values(f.weights).reduce((a, b) => a + (Number(b) || 0), 0) * 1000) / 1000;
   // 합 100 이 아니면 저장하지 못한다(서버 rulesSave 와 같은 규칙 — 기록표는 비율을 곱해 더한다). 이미 저장된 비율 그대로면 다른 기준은 저장됨
   const kept = !!R.rules && WL.every(([k]) => Number(R.rules!.weights[k]) === Number(f.weights[k]));
@@ -217,7 +218,7 @@ export function rulesMain(app: App): TemplateResult {
     <div class="card"><div class="ch"><b>경보 기준</b></div><div class="cb rl">${AL.map(([k, l, u]) => html`<label style=${COL}><span style="white-space:nowrap">${l}</span><span style="display:flex;align-items:center;gap:var(--sp-2);white-space:nowrap">${n(f.alert, k, 100, "1", "alert")}${u}</span></label>`)}</div></div>
     <div class="card"><div class="ch"><b>최종 점수 비율</b><span class="note">${EV} 종합(200점)도 같은 비율</span></div><div class="cb rl">
       ${["수학", "과학"].map((k) => html`<label>${k}${n(f.cat_weights, k, 100, "1", "cat_weights")}</label>`)}</div></div>
-    <div class="card"><div class="ch"><b>과제 등급 → 점수</b></div><div class="cb rl">${["A", "B", "C", "D"].map((k) => html`<label>${k}${n(f.hw_scale, k, 100, "1", "hw_scale")}</label>`)}</div></div>
+    <div class="card"><div class="ch"><b>과제 등급 → 점수</b><span class="note">5점 만점</span></div><div class="cb rl">${["A", "B", "C", "D"].map((k) => html`<label>${k}${n(f.hw_scale, k, 5, "0.5", "hw_scale", 20)}</label>`)}</div></div>
     <div class="card"><div class="ch"><b>노트 미흡 감점</b></div><div class="cb rl"><label>1회당${n(f as unknown as Record<string, number>, "note_penalty", 20, "0.5", "note_penalty")}점</label></div></div>
     ${f.points ? html`<div class="card" data-card="points" style="grid-column:1/-1"><div class="ch"><b>감점 · 가점</b><span class="note">감점은 100점에서 뺌 · ${f.act_mode === "grade" ? "발표는 넣은 값(0~5점)의 평균" : "발표는 0점에서 더함(100까지)"}</span></div><div class="cb rl">${PL.map(([k, , l, u]) => html`<label>${l}${k === "act" && f.act_mode === "grade" ? "(0~5점 평균이면 안 씀)" : ""}${n(f.points!, k, 100, "0.5", "points")}${u}</label>`)}</div></div>` : nothing}
   </div>
@@ -234,9 +235,9 @@ function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
     ${sel("mock_mode", `${EV} 몫`, [["subject", "과목마다(그 과목 원점수 ÷ 만점)"], ["avg", "회 환산 평균(모든 과목 같은 값)"]])}
     ${sel("act_mode", ACT_WORD, [["count", `발표 1회 +${f.points?.act ?? PT_DEF.act}점(100까지)`], ["grade", "넣은 값(0~5점)의 평균 × 20"]])}
     ${sel("test_mode", "테스트", [["week", "위클리테스트(수업마다 점수 칸)"], ["review", "복습 테스트와 주간 테스트를 함께 평균"]])}
-    ${f.test_mode === "review" ? html`<label style="white-space:nowrap">복습 차수<input class="sel" style="width:80px" type="number" min="1" max="20" step="1" .value=${live(String(f.review_n ?? 2))} ?disabled=${!ad}
+    ${f.test_mode === "review" ? html`<label style="white-space:nowrap">복습 테스트 횟수<input class="sel" style="width:80px" type="number" min="1" max="20" step="1" .value=${live(String(f.review_n ?? 2))} ?disabled=${!ad}
       @input=${(e: Event) => { if (badNum(e)) return; f.review_n = Number((e.target as HTMLInputElement).value); app.redraw(); }}>회</label>` : nothing}
-    <p class="note" style="margin:0;flex:1 1 100%" data-testid="blank-how">${sheetWay(f) ? "빈 항목: 0점으로 셈(엑셀 기록표 방식)" : "빈 항목: 과제 · 테스트 · 모의고사가 비면 빼고 남은 비율로 셈"}</p></div></div>`;
+    <p class="note" style="margin:0;flex:1 1 100%" data-testid="blank-how">${sheetWay(f) ? "빈 항목: 0점으로 셈(엑셀 기록표 방식)" : "빈 항목: 테스트 · 모의고사가 비면 빼고 남은 비율로 셈"}</p></div></div>`;
 }
 
 /** 평가 · 리포트에 넣는 모의고사: 체크칸과 석차 기준(점수·커트라인은 모의고사에서 넣음) */

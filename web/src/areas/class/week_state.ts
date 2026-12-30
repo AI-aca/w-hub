@@ -20,7 +20,7 @@ export type Field = "att" | "book" | "beh" | "nt" | "hw" | "act" | "test";
 /** 이 학기 셈 방식(평가·경보 기준). 칸은 어느 학기나 같고(원장님 답 12-31) 발표에 넣는 값만 다름: count = 횟수 · grade = 0~5점(전에 든 A · B · C 는 서버가 5 · 3 · 1 로 읽어 줌).
  *  test = review 면 테스트 점수를 복습 테스트와 함께 평균 · act_pt = 발표 1회 점수(count) · 과제 환산 */
 export interface Modes { act: "grade" | "count"; test: "review" | "week"; hw_scale: Record<string, number>; act_pt?: number; /** 이 학기에 따로 정한 기준인가 */ own?: boolean }
-export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act: number | null; test: number | null; /** 날짜 붙은 복습 점수의 응시 표시(미응시 = 0점 · 빼기 = 평균에서 뺌) */ test_state?: string; ver: number }
+export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act: number | null; test: number | null; ver: number }
 export interface Mark { student_id: string; score: number | null; state: string; ver: number }
 export interface Sheet {
   week: Wk; on_date: string; cell: { session_id: number; class_id: number; subject_id: number; staff_id: string | null; on_date: string; start_t: string } | null;
@@ -31,7 +31,7 @@ export interface Sheet {
 }
 export type Item = Field | "review";
 /** 항목별 한 칸의 회차 하나(한 주 2회면 칸 안에 둘) */
-export interface GCell { session_id: number; v: string | number | boolean | null; ver: number; member: boolean; paused: boolean }
+export interface GCell { session_id: number; v: string | number | boolean | null; ver: number; member: boolean; paused: boolean; /** 그 수업에 결석(과제 항목에서만 — 과제를 D 로 셈) */ abs?: boolean }
 export interface GRow { student: St; member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; score: number | null; states?: string[]; sessions?: (number | null)[]; cells?: GCell[][];
   /** 옮겨 온 횟수(날짜 없음 — 출결 · 교재 · 태도 항목에서만, 0 이 아닐 때만) */
   car?: { abs?: number; late?: number; book?: number; beh?: number } }
@@ -40,11 +40,17 @@ export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: num
 
 /** 칸 이름(화면에 보이는 말) */
 export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트" };
-/** 항목별 보기의 항목: 어느 학기나 같은 칸, 복습 테스트로도 세는 학기는 차수 · 응시를 고치는 보기를 더함 */
+/** 항목별 보기의 항목: 어느 학기나 같은 칸, 복습 테스트로도 세는 학기는 회마다 점수를 고치는 보기를 더함 */
 export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["hw", "과제"],
   ["act", "발표"], ["test", "테스트"], ...(m?.test === "review" ? [["review", "복습 테스트"] as [Item, string]] : [])];
-/** 과제 환산 한 줄(이 학기가 쓰는 기준의 hw_scale — own = 학기에 따로 정함) */
-export const hwLine = (m: Modes | undefined) => `과제 환산 ${["A", "B", "C", "D"].map((g) => `${g} ${m?.hw_scale?.[g] ?? "-"}`).join(" · ")}(${m?.own ? "이 학기 기준" : "과정 설정"})`;
+/** 과제 등급의 점수를 5점 만점으로(원장님 답 12-31 "그냥 5, 3, 1, 0점으로"). 저장 · 셈은 100점 기준 그대로(÷ 20 이라 결과가 같음) */
+export const hwFive = (v: unknown): string => (v == null ? "-" : String(Math.round(Number(v) / 20 * 100) / 100));
+/** 과제 한 줄(이 학기가 쓰는 기준의 hw_scale — own = 학기에 따로 정함) */
+export const hwLine = (m: Modes | undefined) => `과제 ${["A", "B", "C", "D"].map((g) => `${g} ${hwFive(m?.hw_scale?.[g])}`).join(" · ")}(5점 만점 · ${m?.own ? "이 학기 기준" : "과정 설정"})`;
+/** 화면에 보이고 셈에 드는 과제(서버 lib/week_default.ts hwOf 와 같은 규칙): 결석이면 D, 비었으면 B */
+export const hwOf = (hw: string, att: string): string => (att === "결석" ? "D" : hw || "B");
+export const DEF_TIP = "넣지 않은 칸 — 기본값으로 셉니다";
+export const ABS_TIP = "결석이라 과제는 D 로 셉니다. 넣은 과제는 그대로 남아 있고, 결석을 풀면 다시 셉니다";
 /** 표 바로 위 한 줄: 학기마다 다른 것은 발표에 넣는 값뿐이라 그것과 셈만 적는다(총괄 결정 12-30 · 12-31) */
 export const wayLine = (m: Modes) => `이 학기는 발표를 ${five(m) ? "0~5점으로" : "횟수로"}, 테스트를 점수로 넣습니다.`;
 export const actLine = (m: Modes | undefined) => (five(m) ? "발표 점수 = 넣은 값의 평균 × 20" : `발표 점수 = 횟수 × ${m?.act_pt ?? 5}(100까지)`) + ` · ${m?.own ? "이 학기 기준" : "과정 설정"}`;
@@ -123,7 +129,7 @@ export function refresh(app: App): void {
 export const D = drafts();
 export const UI = { pend: 0, failed: false };
 export const hm = () => new Date().toTimeString().slice(0, 5);
-/** rec = 주간 기록 칸(recordSave), rev = 복습 테스트 칸(reviewSave — f = score | state). wk = 그 칸의 주(충돌 때 그 주 표를 받아 두 값을 보임, 모르면 알림만) */
+/** rec = 주간 기록 칸(recordSave), rev = 복습 테스트 칸(reviewSave — f = score). wk = 그 칸의 주(충돌 때 그 주 표를 받아 두 값을 보임, 모르면 알림만) */
 export interface Q extends Held { app: App; t: "rec" | "rev"; sid: number; cid: number; sub: number; st: string; f: string; no: number; wk?: number }
 export const qKey = (t: string, a: number | string, cid: number, st: string, f: string) => `${t}:${a}:${cid}:${st}:${f}`;
 /** 복습 테스트 칸의 자리: 학기 · 과목 · 차수(같은 반 · 같은 학생의 다른 학기 · 다른 과목 칸과 섞이지 않게 — 저장을 기다리는 값이 그쪽 표에 보이고 서로 덮던 것, 틀110) */
@@ -140,12 +146,11 @@ export const RQ = cellQueue<Q>({
       D.saved(q.key, q.raw); keep(q.key, q.raw); weeklyDirty.n++;
       return r.value;
     }
-    const body: Record<string, unknown> = { term_id: q.exam, subject_id: q.sub, student_id: q.st, no: q.no, from: q.before, ...(q.sid ? { session_id: q.sid } : {}) };
-    if (q.f === "score") body.score = q.raw === "" ? null : Number(q.raw); else body.state = q.raw;
+    const body: Record<string, unknown> = { term_id: q.exam, subject_id: q.sub, student_id: q.st, no: q.no, from: q.before, score: q.raw === "" ? null : Number(q.raw), ...(q.sid ? { session_id: q.sid } : {}) };
     const r = await api<{ conflict?: boolean; score: number | null; state: string; ver: number }>("reviewSave", body);
     if (r.conflict) throw new ApiError("이 칸을 그사이 다른 분이 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.", "cell_conflict", 409);
     D.saved(q.key, q.raw); keep(q.key, q.raw); weeklyDirty.n++;
-    return { score: r.score, state: r.state };
+    return { score: r.score };
   },
   dropped: (q) => D.drop(q.key),
   skipped: (q) => D.saved(q.key, q.raw),
@@ -181,7 +186,7 @@ export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | 
   const mine = q.t === "rec" ? fresh(key) : undefined;
   // 쓰기 시작할 때 칸에 보이던 글(쓰는 동안 표를 새로 받아 다른 분 값이 실려 왔어도 내가 보고 고친 값을 보낸다)
   const seen = D.from(key);
-  const was = seen !== undefined ? (q.t === "rec" ? recValue(q.f, seen) : { ...(q.before as object), score: seen === "" ? null : Number(seen) }) : mine === undefined ? q.before : recValue(q.f, mine);
+  const was = seen !== undefined ? (q.t === "rec" ? recValue(q.f, seen) : { score: seen === "" ? null : Number(seen) }) : mine === undefined ? q.before : recValue(q.f, mine);
   const before = RQ.current(key)?.before ?? was;
   // 맡지 않은 반의 복습 칸이면 먼저 묻는다(항목 211). 묻는 동안 쓴 값은 칸에 남고, [취소]면 앞 값으로
   const ok = q.t === "rev" ? otherOk(app, "scores_weekly", q.cid) : true, wait = ok !== true && !RQ.has(key);
@@ -201,11 +206,11 @@ export async function send(app: App, q: Omit<Q, "key" | "tok" | "ws" | "exam" | 
 }
 /** 그 칸이 지금 보는 주간 입력 표의 칸인가 */
 const isHere = (q: Q) => !!W.sheet?.cell && W.sheet.cell.session_id === q.sid && W.sheet.cell.class_id === q.cid && W.sheet.cell.subject_id === q.sub;
-/** 표에 든 그 칸의 서버 값(rec = 학생 줄의 칸, rev = 그 차수의 점수 · 응시) */
+/** 표에 든 그 칸의 서버 값(rec = 학생 줄의 칸, rev = 그 회의 점수) */
 function valOf(sh: Sheet, q: Q): unknown {
   if (q.t === "rec") return (sh.rows.find((r) => r.student.id === q.st) as unknown as Record<string, unknown> | undefined)?.[q.f] ?? null;
   const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
-  return q.f === "score" ? m?.score ?? null : m?.state ?? "응시";
+  return m?.score ?? null;
 }
 const showVal = (q: Q, v: unknown): string =>
   q.f === "book" ? (v === true || v === "true" ? "미지참" : "지참") : v == null || v === "" || (["nt", "beh", "act"].includes(q.f) && String(v) === "0") ? "빈칸" : ["nt", "beh", "act"].includes(q.f) ? `${v}회` : String(v);
@@ -219,7 +224,7 @@ async function conflict(q: Q, here: boolean): Promise<void> {
   if (pick) {
     const m = sh.review.find((x) => x.no === q.no)?.rows.find((x) => x.student_id === q.st);
     LOCAL.v.delete(q.key); // 고른 것은 창에서 본 다른 분 값 위에(전에 내가 저장한 값이 아니라)
-    const before = q.t === "rec" ? theirs : { score: m?.score ?? null, state: m?.state ?? "응시" };
+    const before = q.t === "rec" ? theirs : { score: m?.score ?? null };
     await send(q.app, { t: q.t, sid: q.sid, cid: q.cid, sub: q.sub, st: q.st, f: q.f, no: q.no, wk: q.wk, raw: q.raw, label: q.label, before, exam: q.exam });
     return;
   }

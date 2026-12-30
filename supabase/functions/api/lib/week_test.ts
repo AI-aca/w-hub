@@ -2,8 +2,10 @@
 //   복습 테스트로도 세는 학기(test_mode review)에서만. 그 칸을 고치면 records.test 가 아니라 그 복습 점수를 고친다 — 같은 시험이 두 번 평균에 들어가지 않게.
 import type { Tx } from "./db.ts";
 import { log } from "./audit.ts";
+import { seenScore } from "./week_score.ts";
 
 type Cell = { session_id: number; class_id: number; term_id: number };
+/** score = 화면에 보이는 점수(전에 '빼기' · '미응시'로 둔 칸은 null = 안 봄) */
 export interface Mark { student_id: string; no: number; score: number | null; state: string; ver: number }
 /** 이 수업 칸(회차 × 반의 과목)에 붙은 복습 점수: 학생 → 한 줄(한 수업에 둘이면 앞 차수). sid 를 주면 그 학생만, lock = 고치기 전에 잠금 */
 export async function marksOn(tx: Tx, c: Cell, sid: string | null = null, lock = false): Promise<Map<string, Mark>> {
@@ -12,12 +14,13 @@ export async function marksOn(tx: Tx, c: Cell, sid: string | null = null, lock =
       and v.subject_id = (select subject_id from class.session_cells where session_id = ${c.session_id} and class_id = ${c.class_id})
     order by v.student_id, v.no ${lock ? tx`for update` : tx``}` as unknown as Mark[];
   const out = new Map<string, Mark>();
-  for (const r of rows) if (!out.has(r.student_id)) out.set(r.student_id, r);
+  for (const r of rows) if (!out.has(r.student_id)) out.set(r.student_id, { ...r, score: seenScore(r) });
   return out;
 }
-/** 그 복습 점수를 고친다. 미응시였던 칸에 점수가 오면 응시로(reviewSave 와 같음) */
+/** 그 복습 점수를 고친다. 안 본 것으로 둔 칸에 점수가 오면 응시로(reviewSave 와 같음), 빈 값이 오면 그 칸은 그대로 */
 export async function putMark(tx: Tx, ws: string, email: string, c: Cell, m: Mark, score: number | null): Promise<number> {
-  const [r] = await tx`update class.review_scores set score = ${score}, state = case when ${score}::numeric is not null and state = '미응시' then '응시' else state end,
+  if (score == null && m.score == null) return m.ver;
+  const [r] = await tx`update class.review_scores set score = ${score}, state = case when ${score}::numeric is not null then '응시' else state end,
       ver = ver + 1, updated_at = now(), updated_by = ${email}
     where term_id = ${c.term_id} and student_id = ${m.student_id} and no = ${m.no} and session_id = ${c.session_id}
       and subject_id = (select subject_id from class.session_cells where session_id = ${c.session_id} and class_id = ${c.class_id}) returning ver::int as ver`;

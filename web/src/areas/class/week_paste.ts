@@ -7,10 +7,10 @@ import type { Field, Modes } from "./week_state";
 
 /** 발표를 0~5점으로 넣는 학기인가 */
 export const five = (m: Modes | undefined): boolean => m?.act === "grade";
-/** 횟수 · 점수 칸에 넣을 수 있는 값(서버 lib/weekly_cell.ts 와 같은 범위). hint = 넣지 않은 칸에 흐리게 보이는 글: 횟수는 0(셈도 0회), 평균에서 빼는 칸은 0 으로 보이지 않게 */
+/** 횟수 · 점수 칸에 넣을 수 있는 값(서버 lib/weekly_cell.ts 와 같은 범위). hint = 넣지 않은 칸에 흐리게 보이는 글: 횟수 · 발표는 0(0~5점 학기의 빈 발표는 평균에 들지 않음 — 표 아래 글에 적음), 테스트는 안 봄 */
 export function range(f: Field, m: Modes | undefined): { max: number; int: boolean; say: string; hint: string } {
-  if (f === "test") return { max: 100, int: false, say: "0~100 점", hint: "미진행" };
-  return f === "act" && five(m) ? { max: 5, int: true, say: "0~5 점(정수)", hint: "-" } : { max: 50, int: true, say: "0~50 회(정수)", hint: "0" };
+  if (f === "test") return { max: 100, int: false, say: "0~100 점", hint: "안 봄" };
+  return f === "act" && five(m) ? { max: 5, int: true, say: "0~5 점(정수)", hint: "0" } : { max: 50, int: true, say: "0~50 회(정수)", hint: "0" };
 }
 
 /** shown = 화면에 보이는 이름 글('이름 (2)' · '이름 (학교)' — state.ts dupName). 없으면 이름 */

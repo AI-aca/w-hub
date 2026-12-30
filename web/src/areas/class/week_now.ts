@@ -1,6 +1,6 @@
 // 실전특강 › 주간 기록 › 보기 '주간 입력'(짜임 1절 · 부록 A1): 반 × 과목 × 주 한 장 — 줄 = 그 주 그 반 학생, 칸 = 출결 · 교재 미지참 · 태도 지적(횟수) · 노트 미흡(횟수) · 과제(A~D) · 발표 · 테스트(짜임 글 4-1).
 //   어느 학기나 같은 칸 · 같은 차례(원장님 답 12-31). 발표에 넣는 값만 학기 기준을 따라 횟수 또는 0~5점. 날짜가 붙은 복습 테스트 점수도 그 수업의 테스트 칸에 보이고 거기서 고친다(서버 lib/week_test.ts).
-//   넣지 않은 칸: 횟수는 흐린 0, 테스트는 흐린 '미진행'(평균에서 뺌), 고르는 칸은 '-'. 빈 출결 = 출석 · 빈 교재 = 가져옴은 표 아래 한 줄에.
+//   넣지 않은 칸에는 셈하는 기본값을 흐리게(원장님 답 12-31): 출결 출석 · 횟수 0 · 과제 B · 테스트 '안 봄'(평균에서 뺌). 결석이면 과제는 D 로 굳어 보인다(저장된 값은 그대로).
 //   넓은 화면 = 표(Enter·화살표로 칸 옮김), 좁은 화면(767 아래) = 학생 한 명씩 카드에 여섯 칸을 세로로(총괄 판정 Jg120747 라-다 — 표는 한 번에 두 칸만 보여 여러 번 밀어야 했음).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -14,11 +14,10 @@ import { NOT_MINE } from "./log";
 import { className, S, staffName, subjName } from "./state";
 import { kidCol, kidTh, schoolOf, schoolTd, WEEK_SORT } from "./kid_name";
 import { five, range } from "./week_paste";
-import { AREA, badOf, BOX_SEL, D, type Field, actLine, held, hwLine, KO, mark, numStyle, type Pick, qKey, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, toHref, W, wayLine, who } from "./week_state";
+import { ABS_TIP, AREA, badOf, BOX_SEL, D, DEF_TIP, type Field, actLine, held, hwLine, hwOf, KO, mark, numStyle, type Pick, qKey, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, toHref, W, wayLine, who } from "./week_state";
 
-const ATT_HINT = "빈 출결(-)은 출석으로 셉니다";
-const BLANK = `${ATT_HINT} · 체크 안 한 교재는 가져온 것 · 미진행 테스트는 평균에서 뺍니다`;
-const ST_TIP: Record<string, string> = { 미응시: "미응시 — 0점으로 셉니다. 점수를 넣으면 응시로 바뀝니다", 빼기: "평균에서 뺀 점수입니다. 항목별 › 복습 테스트에서 바꿉니다" };
+const ATT_HINT = "넣지 않으면 출석으로 셉니다";
+export const BLANK = "흐린 글은 넣지 않은 칸의 기본값: 출석 · 교재 가져옴 · 0회 · 과제 B. 안 본 테스트는 평균에서 뺍니다 · 결석하면 과제는 D";
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
 
 export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
@@ -48,18 +47,18 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   };
   const dis = (r: Row) => !ed || r.paused, md = sh.modes;
   // 칸 하나의 넣는 것(표 칸 · 카드 줄이 같이 씀)
-  const sel = (r: Row, ri: number, ci: number, f: Field, opts: [string, string][], cur: string) => html`<select class="sel" .value=${live(cur)} ?disabled=${dis(r)}
-    style=${card ? mark(k(r.student.id, f)) : `${BOX_SEL};${mark(k(r.student.id, f))}`} aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f))} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci}
+  const sel = (r: Row, ri: number, ci: number, f: Field, opts: [string, string][], cur: string, why: "def" | "abs" | "" = "") => html`<select class="sel" .value=${live(cur)} ?disabled=${dis(r) || why === "abs"} data-def=${why || nothing}
+    style=${card ? mark(k(r.student.id, f)) : `${BOX_SEL};${mark(k(r.student.id, f))}`} aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f)) || (why === "def" ? DEF_TIP : why === "abs" ? ABS_TIP : "")} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci}
     @keydown=${mv(ri, ci)} @change=${(e: Event) => save(r, f, (e.target as HTMLSelectElement).value)}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select>`;
   const chk = (r: Row, ri: number, ci: number, f: "book", on: boolean) => html`<input type="checkbox" .checked=${live(on)} ?disabled=${dis(r)} style=${mark(k(r.student.id, f))}
     aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f))} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)}
     @change=${(e: Event) => save(r, f, String((e.target as HTMLInputElement).checked))}>`;
   // 숫자 칸(총괄 판정 12-20 — 고르기보다 치는 쪽이 빠름, Tab 으로 다음 칸). 넣은 0 은 진한 0, 넣지 않은 칸은 흐린 글(week_state.ts range)
   const num = (r: Row, ri: number, ci: number, f: "beh" | "nt" | "act" | "test") => {
-    const { int, max, say, hint } = range(f, md), v = r[f], st = f === "test" ? r.test_state : undefined;
+    const { int, max, say, hint } = range(f, md), v = r[f];
     const key = k(r.student.id, f), saved = savedVal(key, v == null ? "" : String(v));
-    return html`<input class=${card ? "sel" : "cin"} type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder=${st === "미응시" ? "미응시" : hint} style=${numStyle(key, dis(r))}
-      aria-invalid=${badOf(key)} title=${tipOf(key) || (st ? ST_TIP[st] ?? "" : "")} ?disabled=${dis(r)} .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)}
+    return html`<input class=${card ? "sel" : "cin"} type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder=${hint} style=${numStyle(key, dis(r))}
+      aria-invalid=${badOf(key)} title=${tipOf(key)} ?disabled=${dis(r)} .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)}
       aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)} @change=${(e: Event) => {
         const x = (e.target as HTMLInputElement).value.trim(), n = Number(x);
         if (x !== "" && !(n >= 0 && n <= max && (!int || Number.isInteger(n)))) {
@@ -67,7 +66,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
           toast(`${who(r.student)} ${KO[f]}: ${say}입니다. 저장하지 않았습니다.`, "bad"); return;
         }
         save(r, f, x);
-      }}>${st === "빼기" ? html`<div class="note">빼기</div>` : nothing}`;
+      }}>`;
   };
   // 옮겨 온 주 · 휴회는 칸 하나(비고 — 맨 끝, 거의 빈 칸이라 학생 옆 자리를 쓰지 않음: 총괄 판정 12-20)에 글 한 가지로
   const moved = sh.rows.some((r) => r.from_week != null || r.paused);
@@ -77,16 +76,16 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const nameOf = (r: Row, withMemo = false) => html`${kidCol({ ...r.student, student_id: r.student.id }, toStudent ? stuHref(app.ws, "class", r.student.id) : null)}${withMemo ? [schoolOf(r.student.id), memo(r)].filter((x) => x && x !== "-").map((x) => html`<small class="note"> · ${x}</small>`) : nothing}`;
   // 한 줄의 칸: [머리 이름(단위 붙임), 넣는 것, 제 모양 칸인가(체크 · 숫자 칸 — 칸에 꽉 찬 고르기가 아니라 틀의 넣는 칸 상자 input.cin 그대로: 처음 보는 분도 넣는 곳인 줄 알게, 총괄 판정 12-20)]
   const cells = (r: Row, ri: number): [string, TemplateResult, boolean][] => {
-    const id = r.student.id;
+    const id = r.student.id, att = shown(k(id, "att"), r.att ?? ""), hw = shown(k(id, "hw"), r.hw);
     return [
-      ["출결", sel(r, ri, 0, "att", [["", "-"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]], shown(k(id, "att"), r.att ?? "")), false],
+      ["출결", sel(r, ri, 0, "att", [["출석", "출석"], ["지각", "지각"], ["결석", "결석"]], att || "출석", att ? "" : "def"), false],
       // 카드(좁은 화면)는 칸마다 '이름 + 고르기' 한 모양이라 체크 칸 대신 고르기(— · 미지참 / — · 지적)
       card ? ["교재 미지참", sel(r, ri, 1, "book", [["", "-"], ["true", "미지참"]], shown(k(id, "book"), r.book === true ? "true" : "") === "true" ? "true" : ""), false]
         : ["교재 미지참", chk(r, ri, 1, "book", shown(k(id, "book"), r.book === true) === "true"), true],
       // 태도 지적 = 그 주 횟수(셈 = 횟수 × 기준의 태도 감점, 처음 값 3 — 총괄 결정 12-20)
       ["태도 지적(횟수)", num(r, ri, 2, "beh"), true],
       ["노트 미흡(횟수)", num(r, ri, 3, "nt"), true],
-      ["과제(A~D)", sel(r, ri, 4, "hw", ["", "A", "B", "C", "D"].map((o) => [o, o || "-"]), shown(k(id, "hw"), r.hw)), false],
+      ["과제(A~D)", sel(r, ri, 4, "hw", ["A", "B", "C", "D"].map((o) => [o, o]), hwOf(hw, att), att === "결석" ? "abs" : hw ? "" : "def"), false],
       [five(md) ? "발표(0~5점)" : "발표(횟수)", num(r, ri, 5, "act"), true],
       ["테스트(점수)", num(r, ri, 6, "test"), true],
     ];

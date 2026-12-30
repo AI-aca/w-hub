@@ -10,7 +10,8 @@ import { GROUPS, isSchool, SCHOOL_NAMES, SCHOOLS } from "../../lib/weekly_admit.
 import { K_MAX, latestWin, termPeriods } from "../../lib/report_periods.ts";
 import { novData } from "../class/report_more.ts";
 import { pctOf, sumPct } from "../../lib/weekly_report.ts";
-import { actPoint } from "../../lib/week_score.ts";
+import { hwOf } from "../../lib/week_default.ts";
+import { actPoint, seenScore } from "../../lib/week_score.ts";
 import { round1 } from "../../lib/round1.ts";
 import { badRounds, noneOf, reportsOf, tchOf } from "../../lib/report_calc.ts";
 import { badTook } from "../../lib/exam_calc.ts";
@@ -251,9 +252,9 @@ export default [
           ...stu.map((s) => [tagged(tags, s.student_id, s.name), s.class_name ?? "", s.center ?? "", s.school_name, num(s.entry_year), s.hope1, s.hope2, s.note, s.status === "paused" ? "휴회" : "수강"])] },
         { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "발표(0~5점)", "발표 횟수", "테스트"],
           ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null).map((r) => [r.week_label, r.on_date, r.class_name, tagged(tags, r.student_id, r.student), subj.get(r.subject_id as number) ?? "",
-            r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", r.hw ?? "", num(actPoint(r.act_g, five ? r.act : null)), five ? "" : num(r.act) || "", num(r.test)])] }, // 횟수 0 은 빈칸(다른 횟수 칸과 같음 — 0~5점의 0 은 0), 테스트 0점은 0 — 빈칸은 안 본 것
+            r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", hwOf(r.hw, r.att), num(actPoint(r.act_g, five ? r.act : null)), five ? "" : num(r.act) || "", num(r.test)])] }, // 횟수 0 은 빈칸(다른 횟수 칸과 같음 — 0~5점의 0 은 0), 테스트 0점은 0 — 빈칸은 안 본 것
         { name: "복습 테스트", rows: [["과목", "회", "반", "학생", "점수", "응시"],
-          ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", tagged(tags, v.student_id, v.student), num(v.score), v.state])] },
+          ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", tagged(tags, v.student_id, v.student), num(seenScore({ score: v.score == null ? null : Number(v.score), state: v.state })), v.state === "응시" && v.score != null ? "응시" : "안 봄"])] },
         { name: EV, rows: [["회차", "날짜", "반", "학생", ...W.partSubjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점", "빼기"], ...mockRows] },
         { name: "조치 기록", rows: [["날짜", "반", "학생", "과목", "유형", "선생님", "내용"],
           ...follows.map((f) => [f.on_date, who.get(f.student_id as string)?.class_name ?? "", ((n) => (n ? tagged(tags, f.student_id, n) : f.student_id))(who.get(f.student_id as string)?.name), f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },

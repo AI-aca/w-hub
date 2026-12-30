@@ -347,8 +347,8 @@ export default [
         if (!ok.includes(x)) fail("셈 방식이 올바르지 않습니다.");
         return x;
       };
-      const rn = body.review_n == null || body.review_n === "" ? was.review_n : numVal(body.review_n, "복습 차수가 올바르지 않습니다.");
-      if (!Number.isInteger(rn) || rn < 1 || rn > 20) fail("복습 차수는 1~20 입니다.");
+      const rn = body.review_n == null || body.review_n === "" ? was.review_n : numVal(body.review_n, "복습 테스트 횟수가 올바르지 않습니다.");
+      if (!Number.isInteger(rn) || rn < 1 || rn > 20) fail("복습 테스트 횟수는 1~20 입니다.");
       const v = {
         weights: tx.json(weights), hw_scale: tx.json(pick(body.hw_scale, ["A", "B", "C", "D"], 100, "과제 등급")),
         mock_mode: mode("mock_mode", ["avg", "subject"]), act_mode: mode("act_mode", ["grade", "count"]), test_mode: mode("test_mode", ["review", "week"]), review_n: rn,
