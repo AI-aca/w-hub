@@ -63,7 +63,7 @@ test("모의고사 시험이 하나뿐: 단추는 보이되 잠김 + 까닭 한 
   await page.getByRole("tab", { name: "반편성" }).click();
   const row = page.getByRole("table", { name: "학생·반편성 표" }).locator("tbody tr", { hasText: "가상까닭일" });
   await row.getByLabel("가상까닭일 담임").selectOption({ label: "가상까닭을" });
-  await expect.poll(async () => (await call(request, "rosterList", { course_id: S.course })).rows.find((r: J) => r.name === "가상까닭일")?.homeroom_staff_id, LOAD)
+  await expect.poll(async () => (await call(request, "rosterList", { course_id: S.course, term_id: S.term })).rows.find((r: J) => r.name === "가상까닭일")?.homeroom_staff_id, LOAD)
     .toBe((await call(request, "classMeta")).staff.find((x: J) => x.name === "가상까닭을").id);
   // 시험이 둘 → 단추 풀림 · 까닭 줄 없음
   await call(request, "mockCreate", { school_year: 2096, round: 2, title: "가상 까닭 모의 2" });
