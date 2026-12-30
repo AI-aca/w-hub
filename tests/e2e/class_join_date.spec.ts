@@ -50,7 +50,7 @@ const open = async (page: Page, k: string, path: string, w = 1707, h = 897) => {
 const pick = (page: Page, kid: string) => page.locator("main table").getByLabel(`${kid} 반`, { exact: true });
 const dlg = (page: Page) => page.getByRole("dialog", { name: "반 옮기기 · 휴회" });
 const hist = (k: string, kid: string) => call("classHistory", { course_id: S[k].course, student_id: S.kid[kid] });
-const photo = (page: Page, name: string) => page.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results/shots"}/pr/join/${name}.png` });
+const photo = (page: Page, name: string) => page.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results/shots"}/pr/924/${name}.png` });
 
 test("지난 수업이 있는 학기: 반을 고르면 언제부터인지 묻고 · 이 날부터 = 그 날짜로 입반 한 줄", async ({ page }) => {
   await open(page, "old", "roster");
