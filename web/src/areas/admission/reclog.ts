@@ -60,7 +60,7 @@ function cols(app: App, rows: LRow[]): Col<LRow>[] {
 }
 
 export function recLogMain(app: App): TemplateResult {
-  if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "‘지난 작업 보기’은 입시 입력 권한이 있는 분만 볼 수 있습니다.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
+  if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "‘지난 작업 보기’는 입시 입력 권한이 있는 분만 볼 수 있습니다.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   if (G.ws !== app.ws) { Object.assign(G, { ws: app.ws, rows: null, err: "", loading: false, center: "" }); G.seq++; }
   if ((!G.rows || away) && !G.err && !G.loading) void load(app);
   const q = G.q.trim();
