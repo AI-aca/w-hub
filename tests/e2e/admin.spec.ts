@@ -361,8 +361,14 @@ test("바뀐 내역: 한국어 검색은 서버 한 번(terms) · 작업공간·
   await i.fill(""); await i.press("Enter");
   await page.getByLabel("종류", { exact: true }).selectOption("가상 기간");
   await expect(t.locator("tbody tr")).toHaveCount(3);
+  // 작업공간은 '무엇을'과 다른 칸 · 하나를 고르면 그 칸이 없어짐
+  const wsHead = t.locator("thead th", { hasText: "작업공간" });
+  await expect(wsHead).toHaveCount(1);
+  await expect(t.locator("tbody tr .log-ws")).toHaveCount(3);
+  await expect(t.locator("tbody td", { has: page.locator("b", { hasText: "가상 기간" }) }).first()).toHaveText("가상 기간");
   await page.getByLabel("작업공간", { exact: true }).selectOption("weiz");
   await expect(t.locator("tbody tr")).toHaveCount(2);
+  await expect(wsHead).toHaveCount(0);
   await expect(t).not.toContainText("가상B공간");
   await page.getByLabel("시작 날짜").fill("2026-03-01");
   await page.getByLabel("시작 날짜").dispatchEvent("change");

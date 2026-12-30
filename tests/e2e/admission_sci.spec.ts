@@ -338,6 +338,9 @@ test("입학요강·지난 입학시험(관리): 업로드(학교는 파일 이�
   const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 " + name) });
   await card.getByLabel("입학요강 PDF 고르기").setInputFiles([pdf("2027 인천진산과학고 입학요강.pdf"), pdf("2026 가상 요강.pdf")]);
   await expect(card.getByLabel("1번째 파일 학교")).toHaveValue("인천진산과고");
+  await expect(card.locator("thead th"), "파일 이름과 크기는 한 칸씩").toHaveText(["파일", "크기", "학교", "상태", "다시 보내기", "빼기"]);
+  await expect(card.locator("tbody tr").first().locator("td").first()).toHaveText("2027 인천진산과학고 입학요강.pdf");
+  await expect(card.locator("tbody tr").first().locator("td").nth(1)).toHaveText("0.0MB");
   await expect(card.getByLabel("2번째 파일 학교")).toHaveValue("");
   await card.getByLabel("2번째 파일 학교").selectOption("서울과고");
   await clean(page, "입학요강 올리기");

@@ -75,9 +75,13 @@ test("목록: 참고용 학생은 합격 결과 · 링크 · 문자 · 자소서
   await expect(refs(page, N)).toHaveCount(0);
   await shot(page, "자소서");
   await go(page, `/#/yonsei/interview?y=${YR}`);
-  await expect(row(page, N)).toContainText("질문 1개 중 답 0개");
-  await expect(refs(page, R), "공통과제 둘 · 생기부 질문 둘 · 자소서 질문 둘").toHaveCount(6);
-  await expect(row(page, R)).not.toContainText("질문 1개");
+  // 질문 수와 답 수는 한 칸씩(한 칸에 한 가지)
+  const heads = await page.locator(".content table.t thead th").allInnerTexts(), at = heads.findIndex((h) => h.startsWith("생기부 질문"));
+  expect(heads.slice(at).map((h) => h.replace(/[^가-힣 ]/g, "").trim())).toEqual(["생기부 질문", "생기부 답 수", "생기부 답", "자소서 질문", "자소서 답 수", "자소서 답"]);
+  await expect(row(page, N).locator("td").nth(at)).toHaveText("1개");
+  await expect(row(page, N).locator("td").nth(at + 1)).toHaveText("0개");
+  await expect(refs(page, R), "공통과제 둘 · 생기부 셋 · 자소서 셋").toHaveCount(8);
+  await expect(row(page, R)).not.toContainText("1개");
   await expect(chip(page, "만듦")).toHaveText(/1$/);
   await shot(page, "면접");
 });
