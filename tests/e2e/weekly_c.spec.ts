@@ -158,6 +158,16 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await page.keyboard.press("Escape");
   await page.locator("table.ev tbody tr").filter({ hasText: "이준호" }).locator('[data-act="detail"]').click();
   await expect(page.getByLabel("1지망")).toHaveValue("서울과학고");
+  // 칸 머리 정렬: 1지망이 빈 학생은 큰 것부터 · 작은 것부터 어느 쪽이든 맨 아래
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  const h1 = page.locator("table.ev thead th", { hasText: "1지망 판단" });
+  for (const mark of ["▼", "▲"]) {
+    await h1.click();
+    await expect(h1.locator(".sort-ar")).toHaveText(mark);
+    const on = await rows.evaluateAll((L) => L.map((r) => Number(!!r.querySelector("td:last-child .chip"))));
+    expect(on, `${mark}: 판단이 있는 학생이 먼저`).toEqual([1, 1, 0, 0, 0, 0]);
+  }
 });
 
 // 옛 집중관리 반별 표의 1지망 판단 칸은 평가 › 반 명단에만 둔다(관리 대상 표는 까닭 · 상태 · 기록 — 짜임 승인 12-20, 일부러 다름)
@@ -360,8 +370,8 @@ test("엑셀 백업: 내려받은 .xlsx 의 시트 7개와 내용", async ({ pag
   for (const f of Object.values(files)) expect(f).not.toContain("010-");
   // 받은 파일을 엑셀 읽기로 열어 새 셈의 두 칸(발표 횟수 · 위클리테스트)을 확인. 넣은 값: 대수 1주 테스트 = 비율 + 5 − 차례, 물리 발표 = 차례 ÷ 3 의 나머지
   const rec = (await readXlsx(new Uint8Array(buf))).find((s) => s.name === "성적기록")!.rows;
-  expect(rec[0]).toEqual(["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"]);
-  const at = (n: string, sub: string, col: string) => rec.find((r) => r[0] === "1주" && r[3] === n && r[4] === sub)?.[rec[0].indexOf(col)] ?? "";
+  expect(rec[0]).toEqual(["주차", "날짜", "반", "학생", "학교", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"]);
+  const at = (n: string, sub: string, col: string) => rec.find((r) => r[0] === "1주" && r[3] === n && r[5] === sub)?.[rec[0].indexOf(col)] ?? "";
   expect(["강나래", "김도윤", "박서연"].map((n) => [at(n, "대수", "위클리테스트"), at(n, "물리", "발표 횟수")])).toEqual([[100, ""], [82, 1], [63, 2]]);
   await shot(page, "41_입력현황_백업_버튼");
 });

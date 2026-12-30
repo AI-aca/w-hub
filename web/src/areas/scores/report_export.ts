@@ -8,7 +8,7 @@ import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/
 import { zip } from "../../shared/core/xlsx";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { labelOf, M, type Sheet } from "./state";
+import { labelOf, M, nameIn, paperSchool, type Sheet } from "./state";
 import { avgMsg, fitPages, reportPages, type Who } from "./report_view";
 import CSS from "./report.css?inline";
 
@@ -18,7 +18,7 @@ export const frame = () => new Promise<void>((res) => requestAnimationFrame(() =
 const pause = (ms: number) => new Promise<void>((res) => { every(ms, () => { res(); return false; }); });
 const IMG_MAX = 296960, IMG_Q = [0.85, 0.78, 0.7, 0.62], IMG_SCALE = 1.75;
 
-export const whoOf = (s: Sheet, i: number): Who => ({ year: s.exam.school_year, round: s.exam.round, title: s.exam.title, name: labelOf(s.takers[i]), center: s.takers[i].center, logo: paperLogo(M.ws, s.takers[i].center_id)?.url, org: M.org });
+export const whoOf = (s: Sheet, i: number): Who => ({ year: s.exam.school_year, round: s.exam.round, title: s.exam.title, name: nameIn(s.takers[i]), center: s.takers[i].center, school: paperSchool(s.takers[i]), logo: paperLogo(M.ws, s.takers[i].center_id)?.url, org: M.org });
 export const pdfName = (s: Sheet, i: number) => safeName(`${s.exam.title} [${s.exam.round}차] 결과표 [${s.takers[i].center}] ${labelOf(s.takers[i])}.pdf`);
 const avsOf = (ex: MockExam, k: Calc, i: number): AvgLine[] => avgList(ex, k, i, RP.mode, RP.sel);
 

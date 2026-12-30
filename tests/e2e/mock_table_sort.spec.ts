@@ -27,7 +27,7 @@ test.beforeAll(async ({ request }) => {
     const id = (await c("mockCreate", { school_year: year, round, title: `가상 정렬 모의 ${round}` })).id;
     let g = await c("mockGet", { id });
     const it = (a: string[]) => a.map((area, i) => ({ id: null, no: String(i + 1), area, max: 10 }));
-    g = await c("mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: year, round, title: g.exam.title, date: "", conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: true, class_session_id: null,
+    g = await c("mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: year, round, title: g.exam.title, date: "", conv: g.exam.conv, memo: "", areas: { math: [...math], sci: g.exam.areas.sci }, in_mock_total: true, class_session_id: null,
       items: { math: it([...math]), sci: it(["물리", "화학"]) }, cutoffs: [{ name: "가상 컷", math: 10, sci: 10, grp: null }] });
     g = await c("mockTakerAdd", { id, student_ids: ids });
     const kid = (t: J) => KIDS[ids.indexOf(t.student_id)], cells: J[] = [];

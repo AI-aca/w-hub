@@ -37,7 +37,7 @@ const KEY: Record<string, string> = {
 const FIELD: Record<string, string> = {
   homeroom_staff_id: "반 담임", staff_id: "담당 선생님", sort: "차례", starts_on: "시작 날짜", ends_on: "끝 날짜", emoji: "이모지", cap: "정원", rank_grp: "같이 석차 낼 반", active: "목록에 보이기", category: "과목 구분",
   goal: "목표", content: "내용", diff: "정규 수업과 다른 점", summary: "학부모 안내장에 나갈 한 줄", sent_on: "보낸 날", academy: "학원에서 할 일", home: "가정에서 할 일",
-  type: "구분", student_name: "학생", student_id: "명부 잇기", school_name: "학교", class_name: "학급", amount: "금액", method: "구분", pre_closed: "오지 않음", regular: "정규", special: "특강", separate: "별도",
+  type: "구분", student_name: "학생", student_id: "명부 학생", school_name: "학교", class_name: "학급", amount: "금액", method: "구분", pre_closed: "오지 않음", regular: "정규", special: "특강", separate: "별도",
   diag_fee: "진단비 기본 금액", expense_methods: "비용 구분 목록", type_help: "유형 안내 글", proper_nouns: "고유 명사", sub_types: "세부 유형",
 };
 /** 같은 칸 이름이 영역마다 뜻이 다른 것 */
@@ -50,7 +50,7 @@ const KEY_BY_ACTION: Record<string, Record<string, string>> = {
   "영역 닫기": { ready: "상태" }, "영역 열기": { ready: "상태" },
   "문항 분석 선택 목록 저장": { n: "항목 수" }, "AI 지시문 저장": { key: "지시문" }, "AI 지시문 되돌리기": { key: "지시문", from: "되돌리기 전 버전" }, "진도 주차 삭제": { no: "주차 번호" }, "모의고사 응시자 넣기": { added: "넣은 학생 수" },
   "공통면접질문 저장": { school_year: "학년도", school: "학교", count: "질문 수", exclude_common: "전체 공통 빼기", removed: "삭제한 질문" },
-  "학생 리포트 만들기": { no: "리포트 번호", from: "시작", to: "끝", mocks: "넣은 시험 수", mocks_only: "모의고사만", target: "누구 것", students: "학생 수", merged: "합친 리포트 번호" }, "학생 리포트 범위 고치기": { no: "리포트 번호", from: "시작", to: "끝", mocks: "넣은 시험 수", mocks_only: "모의고사만", target: "누구 것", students: "학생 수" },
+  "학생 리포트 만들기": { no: "리포트 번호", from: "시작", to: "끝", mocks: "넣은 시험 수", mocks_only: "모의고사만", target: "누구 것", students: "학생 수", merged: "합친 리포트 번호", hidden: "글 하나가 안 보이게 된 학생 수" }, "학생 리포트 범위 고치기": { no: "리포트 번호", from: "시작", to: "끝", mocks: "넣은 시험 수", mocks_only: "모의고사만", target: "누구 것", students: "학생 수", merged: "합친 리포트 번호" },
   "학생 리포트 삭제": { no: "리포트 번호", edited: "고친 총평이 있던 학생 수" },
   "리포트에 넣는 모의고사 저장": { from: "바꾸기 전 리포트", periods: "새 리포트", no: "리포트 번호", n: "넣은 시험 수" },
 };

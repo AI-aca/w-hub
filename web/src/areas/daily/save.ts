@@ -23,7 +23,7 @@ class Conflict extends ApiError {
   constructor(public now: EntryOut | ExpOut | null, public mine: Record<string, unknown>, public seen: Record<string, unknown> | null) { super("그사이 다른 분이 이 줄을 바꿔 저장하지 않았습니다.", "row_conflict", 409); }
 }
 const F_KO: Record<string, string> = {
-  type: "구분", course: "유형", student_name: "학생", student_id: "명부 잇기", school_name: "학교", grade: "학년", class_name: "학급", amount: "금액", memo: "기록",
+  type: "구분", course: "유형", student_name: "학생", student_id: "명부 학생", school_name: "학교", grade: "학년", class_name: "학급", amount: "금액", memo: "기록",
   method: "비용 구분", note: "내용",
 };
 function showVal(f: string, v: unknown): string {
@@ -32,7 +32,7 @@ function showVal(f: string, v: unknown): string {
   if (f === "course") return COURSE_KO[v as keyof typeof COURSE_KO] ?? String(v);
   if (f === "grade") return `${v}학년`;
   if (f === "amount") return `${Number(v).toLocaleString()}원`;
-  if (f === "student_id") return "이음";
+  if (f === "student_id") return "고름";
   return String(v);
 }
 /** 다른 분이 먼저 바꿈: 칸마다 다른 분 값과 내 값을 보여 고르게. true = 내 값으로 바꾸기, false = 그대로 두기(✕·Esc 도) */

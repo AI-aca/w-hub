@@ -3,6 +3,7 @@
 //   [반편성 | 담임] 탭: 담임 탭은 homeroom.ts(주소 …/roster/homeroom — 왼쪽 메뉴는 그대로). 보기 [지금 반 | 새 학기 반 나누기]: 새 학기는 nextsem.ts(…/roster/next).
 // 칸 저장은 rosterSave 칸 길(field·value·from): 칸마다 따로 보내 같은 학생의 다른 칸을 두 분이 동시에 고쳐도 둘 다 남는다.
 // 공용 칸 저장 줄(log.ts cellSave — 연결 끊김 보관·충돌 창·저장 표시)과 공용 입력 표(shared/ui/grid)를 쓴다. 학생 이름을 누르면 학생 요약 옆 창(센터 밖 학생은 이름 글자만).
+import { blankLast } from "../../shared/core/blank_last";
 import { numText as nt } from "../../shared/core/numtext";
 import { fix1 } from "../../shared/core/round1";
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -277,9 +278,9 @@ export function rosterMain(app: App): TemplateResult {
   const q = V.q.trim();
   const all = act.filter((r) => (V.cls === "all" || (V.cls === "none" ? !cls0.some((c) => c.id === r.class_id) : String(r.class_id) === V.cls))
     && (!V.center || r.center_id === V.center) && (!q || r.name.includes(q) || (r.school_name ?? "").includes(q)));
-  const val = (r: Enr): string | number => V.sort === "name" ? r.name : V.sort === "center" ? cn(r.center_id) : V.sort === "class" ? className(r.class_id)
-    : V.sort === "grade" ? -(r.entry_year ?? 9999) : V.sort === "prev" ? r.prev_class ?? "" : V.sort === "home" ? staffName(r.homeroom_staff_id) : (r.scores[V.sort] ?? -1);
-  const rows = [...all].sort((a, b) => { const x = val(a), y = val(b); const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "ko"); return V.desc ? -c : c; });
+  const val = (r: Enr): string | number | null => V.sort === "name" ? r.name : V.sort === "center" ? cn(r.center_id) : V.sort === "class" ? className(r.class_id)
+    : V.sort === "grade" ? (r.entry_year == null ? null : -r.entry_year) : V.sort === "prev" ? r.prev_class ?? "" : V.sort === "home" ? staffName(r.homeroom_staff_id) : (r.scores[V.sort] ?? null);
+  const rows = [...all].sort((a, b) => blankLast(val(a), val(b), V.desc));
   const th = (k: string, label: string) => html`<th class=${k === "name" ? "sort fx" : "sort"} style=${k === "name" ? "left:0" : ""} @click=${() => { V.desc = V.sort === k ? !V.desc : !["name", "center", "class", "grade", "prev", "home"].includes(k); V.sort = k; app.redraw(); }}>${label}${V.sort === k ? (V.desc ? " ▼" : " ▲") : ""}</th>`;
   const busy = (r: Enr, f: F) => (sendingCell(qk(r, f)) ? "saving" : "");
   const num = (r: Enr, i: number, f: F, c: number) => { const d = keep(r, f); return html`<td class="c ${busy(r, f)}"><input class="cin ro-num" type="number" step="0.5" min="0" aria-label=${`${nameOf(r)} ${F_KO[f]}`} aria-invalid=${heldInv(qk(r, f))}
@@ -300,7 +301,7 @@ export function rosterMain(app: App): TemplateResult {
     <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} aria-invalid=${heldInv(qk(r, "note"))} ?readonly=${!ed} data-gr=${i} data-gc=${6} .value=${live(n.v)} @focus=${noteLeft} @input=${(e: Event) => { n.input(e); noteLeft(e); }} @blur=${(e: Event) => { n.blur(); noteLeft(e, false); }}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "note"))}</td>
     <td class="c ro-st"><span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span></td>
-    ${ed ? html`<td class="c ro-mv">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 옮기기·쉬기: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>반 옮기기·쉬기</button>` : "-"}</td><td class="c ro-out">${r.status === "left"
+    ${ed ? html`<td class="c ro-mv">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 옮기기·쉬기: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>반 옮기기·<wbr>쉬기</button>` : "-"}</td><td class="c ro-out">${r.status === "left"
       ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 다시 수강`} @click=${() => save(app, r, "status", "active")}>다시 수강</button>`
       : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${async () => { if (await ask("그만둠", `${nameOf(r)} 학생을 이 과정에서 그만둠으로 바꿀까요? 바뀐 내역에 남고 [다시 수강]으로 되돌릴 수 있습니다.`, "그만둠")) save(app, r, "status", "left"); }}>그만둠</button>`}</td>` : nothing}
   </tr>`; })}`;
@@ -311,7 +312,7 @@ export function rosterMain(app: App): TemplateResult {
     ${rows.length ? inputGrid({
       label: "학생·반편성 표", cls: `roster full${ed ? " ro-ed" : ""}`,
       head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${[0, 1, 2, 3, 4].map(() => html`<th style="border-bottom:0"></th>`)}<th colspan="4">반편성 시험 점수</th>${["", "ro-left", "ro-st", ...(ed ? ["ro-mv", "ro-out"] : [])].map((c) => html`<th class=${c} style="border-bottom:0"></th>`)}</tr>
-        <tr>${th("name", "학생")}${th("center", "센터")}<th>학교</th>${th("grade", "학년")}${th("class", "반")}${th("prev", "지난 반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합계")}${th("home", "학생 담임")}<th class="ro-memo">메모</th><th class="c ro-st">상태</th>${ed ? html`<th class="c ro-mv">반 옮기기·쉬기</th><th class="c ro-out">그만둠</th>` : nothing}</tr>`,
+        <tr>${th("name", "학생")}${th("center", "센터")}<th>학교</th>${th("grade", "학년")}${th("class", "반")}${th("prev", "지난 반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합계")}${th("home", "학생 담임")}<th class="ro-memo">메모</th><th class="c ro-st">상태</th>${ed ? html`<th class="c ro-mv">반 옮기기·<wbr>쉬기</th><th class="c ro-out">그만둠</th>` : nothing}</tr>`,
       body,
     }) : html`<div class="card"><div class="empty">${act.length ? "조건에 맞는 학생이 없습니다. 조건 줄의 반 · 센터 · 검색을 바꿔 보세요." : S.roster.length ? "수강 중인 학생이 없습니다. 그만둔 학생은 조건 줄의 ‘그만둔 학생도 보기’로 봅니다." : `수강생이 없습니다. ${ed ? "‘+ 학생 넣기’로 학생 명부에서 고르세요." : ""}`}</div></div>`}
     <div class="note" style="margin-top:8px">${ed ? "대수 · 기하 · 조합은 반편성 시험 점수입니다(합계는 자동 계산). 위 반 칸의 옮길 후보는 그 합계 차례로 뽑은 것이고 정해진 것이 아닙니다(맨 위 반은 아래로만 · 맨 아래 반은 위로만 · 가운데 반은 2명씩). 학년은 학생 명부의 입학 연도로 셉니다. Enter·화살표로 칸을 옮깁니다. 머리글을 누르면 정렬되고, 이름을 누르면 학생 요약이 옆에 열립니다." : "보기 전용입니다. 머리글을 누르면 정렬됩니다."}</div>

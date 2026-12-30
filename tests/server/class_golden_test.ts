@@ -72,11 +72,13 @@ const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/"t":"
   .replace(/→ (\d+)\.0점 이상/g, "→ $1점 이상").replace(/(과제 평균 \d+\.\d → \d+점 이상 \()반 평균/g, "$1B 등급 · 반 평균").replace(/등급을 B 이상으로 올리는 것/g, "등급을 B 이상으로 유지하는 것").replace(/수업 참여 등급을 B/g, "수업 중 적극성 등급을 B").replace(/수업 참여 (\d+\.\d)(점| →)/g, "적극성 $1$2").replace(/수업 참여/g, "수업 적극성"));
 /** weeklyBackup: 시트마다 더한 머리 줄 수(head — 화면 xlsx.ts 가 굵게 · 틀 고정, 항목 117 출력물 둘째 차례)만 빼고 나머지는 그대로 비교 */
 /** '성적기록' 시트 끝에 더한 두 칸(발표 횟수 · 위클리테스트)도 빼고 비교 — 앞 칸과 줄은 그대로인지 지킨다 */
+/** 네 시트(성적기록 · 복습 테스트 · 모의고사 · 조치 기록)의 '학생' 다음에 더한 '학교' 칸도 빼고 비교 */
+const noSchool = (s: J): unknown[][] => { const i = s.name === "학생" ? -1 : (s.rows[0] as unknown[]).indexOf("학교"); return i < 0 ? s.rows : s.rows.map((r: unknown[]) => r.filter((_, j) => j !== i)); };
 /** 머리 줄의 이름 셋('입학연도' → '입학 연도', '적극성' → '수업 참여', '교사' → '선생님')과 시트 이름('사후관리' → '조치 기록')도 옛 이름으로 되돌려 비교 */
 const HEAD_OLD: Record<string, string> = { "입학 연도": "입학연도", "수업 참여": "적극성", "선생님": "교사" };
 const oldHead = (rows: unknown[][]) => rows.map((r, i) => (i ? r : r.map((v) => HEAD_OLD[v as string] ?? v)));
 const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head")), name: s.name === "조치 기록" ? "사후관리" : s.name,
-  rows: oldHead(s.name === "성적기록" ? s.rows.map((r: unknown[]) => r.slice(0, 11)) : s.rows) })) });
+  rows: oldHead(s.name === "성적기록" ? noSchool(s).map((r) => r.slice(0, 11)) : noSchool(s)) })) });
 // 12-26: weeklyStatus · homeData 기준값 넷을 새로 씀 — '성적 미입력'의 셈을 입력 현황과 하나로(lib/week_fill.ts: 그 수업 날 학생에서 휴회 뺌 · 복습 테스트도 입력).
 //   셈만 옛것으로 되돌리면 옛 기준값 그대로 통과함을 확인하고 바꿨다
 // 12-26 이어서: homeData 둘 — 이 가상 자료의 수업은 진도 주차가 없어 미입력 셈('일부만 n')에서 빠지고 '정할 것이 남은 수업'(class_todo, 더한 묶음이라 비교에서 뺌)으로 간다

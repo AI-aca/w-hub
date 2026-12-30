@@ -176,7 +176,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   await page.goto(`/#/${S.ws}/class/${S.term}/week/now`);
   await expect(heads).toContainText("수업 참여(A~C)", { timeout: 30_000 });
   await expect(page.locator(".main")).toContainText("B 70");
-  await expect(page.locator(".main")).toContainText("(이 학기 기준)");
+  await expect(page.locator(".main")).toContainText("과제 점수: A 100점 · B 70점");
   await shot(page, "07_학기기준_주간기록");
   // 과정 공통 · 다른 학기는 그대로
   const other = (await call(request, S.owner, "classMeta", {}, S.ws)).terms.find((t: J) => t.course_id === cid && t.id !== S.term);

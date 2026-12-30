@@ -54,6 +54,7 @@ test("보기만 묶음: '다른 분이 할 일(보기만)', AI 줄의 앞 말은
   });
   await page.goto(`/#/${S.wsA}/students`);
   await expect(page.locator('header.top a[aria-current="page"]')).toHaveText("학생");
+  await page.reload(); // 로그인하며 받아 둔 홈 자료 대신 가상 답을 받게
   await home(page);
   await expect(page.locator(".ht-view h3")).toHaveText("다른 분이 할 일(보기만)");
   await expect(page.locator('.ht-g[data-key="ai_fail"] .ht-u')).toHaveText("이번 주");

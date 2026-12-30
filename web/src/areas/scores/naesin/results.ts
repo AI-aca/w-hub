@@ -13,7 +13,7 @@ import { api } from "../../../shared/core/api";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
-import { N, schoolsOf, SLOTS } from "./state";
+import { N, nameBy, schoolsOf, SLOTS } from "./state";
 import { lines, personTable, statsBody, studentBack, studentTable, table } from "./result_view";
 import { duo } from "../../../shared/ui/duo";
 import { MIN_TREND, trendFew } from "../../../shared/ui/chart";
@@ -147,8 +147,9 @@ export function studentMain(app: App): TemplateResult {
     if (!people.length) return wrap(html`${bar}<div class="card"><div class="empty blank"><p>이 센터에 입력된 ${N.subject} 성적이 없습니다.</p>${inputGo(app)}</div></div>`);
     if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">학교나 학생을 고르면 시험별 점수가 나옵니다</div></div>`);
     const t = schoolTable(all, inSchool, N.school);
+    const seen = new Map(inSchool.filter((p) => p.who.tag).map((p) => [p.key, nameBy(p.who, p.school)])); // 한 학교의 표(학교는 제목에) — 이름에 학교를 다시 붙이지 않음
     return wrap(html`${bar}<div class="card"><div class="ch"><h3>${schoolName()} ${N.grade ? `${N.grade}학년(올해)` : "전체"} 학생별 점수</h3>
-      <span class="note">${inSchool.length}명 · 이름을 누르면 그 학생의 점수 변화</span><span class="sp"></span>${studentBack(() => app.redraw())}</div><div class="cb">${studentTable(t.labels, t.lines, go, () => app.redraw())}</div></div>`);
+      <span class="note">${inSchool.length}명 · 이름을 누르면 그 학생의 점수 변화</span><span class="sp"></span>${studentBack(() => app.redraw())}</div><div class="cb">${studentTable(t.labels, t.lines.map((l) => ({ ...l, name: seen.get(l.key) ?? l.name })), go, () => app.redraw())}</div></div>`);
   }
   const v = personView(all, me.key);
   const meUrl = stuHref(me.key);

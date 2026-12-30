@@ -7,13 +7,13 @@ import { schoolCenter, usableCenter } from "../../lib/centers.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
 import { email as cleanEmail, eun, fail, sha256, str, strIn } from "../../lib/util.ts";
 import { boolOpt, centerStamp, escLike, optPosInt, posInt, schoolStamp, sortInt, staffStamp, stampOpt, strOpt, termsOpt, uuidIn, ymdOpt } from "../../lib/admin_check.ts";
+import { endSessions } from "../../lib/auth.ts";
 import { phoneIn } from "../../lib/contact.ts";
 import { idsNamed, namesIn } from "../../lib/log_names.ts";
 import adminAreas from "./areas.ts"; // 영역 열기·닫기(handler.ts 는 이 묶음 하나로 받는다)
 
 type B = Record<string, unknown>;
-const STATUS = ["approved", "pending", "blocked"] as const;
-const ROLES = ["admin", "editor", "viewer"] as const;
+const STATUS = ["approved", "pending", "blocked"] as const, ROLES = ["admin", "editor", "viewer"] as const;
 const STATUS_KO: Record<string, string> = { approved: "승인", pending: "승인 대기", blocked: "차단" };
 const ROLE_KO: Record<string, string> = { admin: "관리", editor: "입력", viewer: "열람" };
 
@@ -149,7 +149,7 @@ export default [
         await tx`insert into core.memberships (email, workspace_id, area, role, center_ids)
                  values (${email}, ${r.workspace_id}, ${r.area}, ${r.role}, ${r.center_ids})`;
       }
-      if (status !== "approved") await tx`delete from core.sessions where email = ${email}`;
+      if (status !== "approved") await endSessions(tx, email, status === "blocked");
       const cname = (id: number) => cens.find((c) => c.id === id)?.name ?? String(id);
       await log(tx, me.email, before ? "사용자 변경" : "사용자 등록", {
         email, name, status: STATUS_KO[status], owner: isOwner,

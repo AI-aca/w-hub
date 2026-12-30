@@ -15,7 +15,7 @@ const ST = { school: { sort: null } as SortBox, teacher: { sort: null } as SortB
 /** 정렬에 쓸 값: 숫자로 시작하는 칸은 수(`3 (75%)` → 3), 없는 값('-' · 빈칸 · (미입력))은 빈 값, 나머지는 글 */
 const cellVal = (t: string): string | number | null => { const m = /^-?\d+(\.\d+)?/.exec(t); return m ? Number(m[0]) : t === "-" || t === "" || t === "(미입력)" ? null : t; };
 /** 처음 누르면 작은 것부터인 칸(나머지 수는 큰 것부터) */
-const SMALL = new Set(["학교", "학년", "담당자", "이름"]);
+const SMALL = new Set(["학교", "학년", "담당 선생님", "이름"]);
 const tone = (t: string) => (t === "full" ? "nr-s100" : t === "p90" ? "nr-s90" : "");
 
 /** 점수 범위 색(만점 · 90점대 · 80점대 · 70점대 · 70점 미만): 남색 한 계열, 점수가 높을수록 진하고 70점 미만만 옅은 회색 — 그래프 조각 · 표 왼쪽 띠 · 막대가 같은 색(총괄 msg_5a3b30ffffed) */
@@ -58,7 +58,7 @@ export function statsBody(v: StatsView, st: Stat, admin: boolean, redraw: () => 
     ${scoreSummary(st)}
     ${duo([
       card("학교·학년별", table(["학교", "학년", "응시(명)", "평균", "만점(명)", "90점 이상(명)", "90점 이상 비율"], v.bySchool, "기록이 없습니다", { keys: ["학교", "응시(명)", "평균"], redraw }, { box: ST.school, redraw }), nothing, ST.school),
-      ...(admin ? [card("담당자별", table(["담당자", "응시(명)", "평균", "만점(명)", "90점 이상(명)", "90점 이상 비율"], v.byTeacher, "", { keys: ["담당자", "응시(명)", "평균"], redraw }, { box: ST.teacher, redraw }), v.byTeacher.length ? nothing : html`<div class="note nr-none">기록이 없습니다</div>`, ST.teacher)] : []),
+      ...(admin ? [card("담당 선생님별", table(["담당 선생님", "응시(명)", "평균", "만점(명)", "90점 이상(명)", "90점 이상 비율"], v.byTeacher, "", { keys: ["담당 선생님", "응시(명)", "평균"], redraw }, { box: ST.teacher, redraw }), v.byTeacher.length ? nothing : html`<div class="note nr-none">기록이 없습니다</div>`, ST.teacher)] : []),
     ], html`<div class="card" data-chart-box><div class="ch"><h3>점수대별 학생 수</h3></div>${st.n ? html`<div class="cb nr-donut-c">${donut(v.bands, st.n)}</div><div class="cb flush">${bandTable(v.bands, st.n)}</div>` : html`<div class="empty blank"><p>응시 인원이 없습니다</p>${go}</div>`}</div>`, "6+6")}`;
 }
 
@@ -99,7 +99,7 @@ export const studentBack = (redraw: () => void): TemplateResult | typeof nothing
 
 /** 한 학생 회차표(원본 L2709~L2710) */
 export function personTable(cells: string[][], tones: string[]): TemplateResult {
-  const head = ["시험", "학년", "점수", "점수 범위", "같은 학교·학년 평균", "성취도", "등급", "상태", "담당자", "비고"];
+  const head = ["시험", "학년", "점수", "점수 범위", "같은 학교·학년 평균", "성취도", "등급", "상태", "담당 선생님", "비고"];
   return html`<div class="tbox"><table class="t many nr-tbl"><thead><tr>${head.map((h) => html`<th>${h}</th>`)}</tr></thead>
     <tbody>${cells.map((r, i) => html`<tr>${r.map((c, j) => html`<td class="${j === 9 ? "l" : "c"} ${j === 2 ? tone(tones[i]) : ""}" data-wrap=${j === 9 ? "" : nothing}>${c}</td>`)}</tr>`)}</tbody></table></div>`;
 }

@@ -90,7 +90,7 @@ test("390: 화면마다 머리 200px 이하 · 보조 단추는 한 줄(감추�
     expect.soft(m.mids.length ? Math.max(...m.mids) - Math.min(...m.mids) : 0, `${name}: 보조 단추가 한 줄(${m.names.join(" · ")})`).toBeLessThanOrEqual(2);
     expect.soft(m.pri, `${name}: 주 단추는 보조 단추 줄에 두지 않음`).toBe(0);
     // 실전특강 시간표 · 주간 기록 · 반별 성적은 [바뀐 내역]이 단추 줄 맨 왼쪽
-    const logFirst = ["summary", "detail", "week", "dash", "report"].some((k) => name === `실전특강 ${k}`);
+    const logFirst = ["summary", "detail", "week", "dash"].some((k) => name === `실전특강 ${k}`);
     if (logFirst) expect.soft(m.names[0], `${name}: [바뀐 내역]이 맨 앞`).toBe("바뀐 내역");
     const tail = m.names.filter((n) => n === "사용법 안내" || (n === "바뀐 내역" && !logFirst));
     expect.soft(m.names.slice(m.names.length - tail.length), `${name}: [사용법 안내] · [바뀐 내역]이 맨 뒤`).toEqual(tail);

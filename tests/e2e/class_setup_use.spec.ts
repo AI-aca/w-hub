@@ -45,7 +45,7 @@ async function check(page: Page, cols: string[], usage: J[]): Promise<void> {
     return { over: box.scrollWidth - box.clientWidth, page: document.documentElement.scrollWidth - innerWidth, align: [...new Set([...tr.querySelectorAll("[data-use]")].map((x) => getComputedStyle(x).textAlign))],
       off: Math.max(...[...tr.querySelectorAll("[data-use]")].map((x, i) => Math.abs(mid(x) - mid(h2[i])))), cells: tr.children.length, left: Math.round(box.getBoundingClientRect().right - tr.lastElementChild!.getBoundingClientRect().right) <= 2 };
   });
-  expect(g, "넘침 없음 · 가운데 정렬 · 머리와 칸이 같은 자리 · 오른쪽이 비지 않고 카드 폭을 채움").toEqual({ over: 0, page: 0, align: ["center"], off: 0, cells: 7 + cols.length, left: true });
+  expect(g, "넘침 없음 · 가운데 정렬 · 머리와 칸이 같은 자리 · 오른쪽이 비지 않고 카드 폭을 채움").toEqual({ over: 0, page: 0, align: ["center"], off: 0, cells: 8 + cols.length, left: true });
 }
 async function open(page: Page, w: number, h: number): Promise<void> {
   await page.setViewportSize({ width: w, height: h });

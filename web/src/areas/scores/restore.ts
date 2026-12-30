@@ -9,7 +9,7 @@ import { failHere } from "../../shared/ui/net";
 import { dtcell, errMsg, openDialog, personName, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { loadList, M, saving, type Subj, SUBJ_KO, syncSheet } from "./state";
+import { loadList, M, nameIn, saving, type Subj, SUBJ_KO, syncSheet } from "./state";
 
 interface Point { id: number; at: string; email: string; by_name: string; cells: number; removed: number; items: number; revived: number }
 interface Cell { a: number; i: number; who: string; no: string; now: number | null; to: number | null; email: string; by_name: string; other: boolean }
@@ -75,8 +75,8 @@ export function openRestore(app: App): void {
       <p class="note" style="margin:4px 0 0">${p.changes.slice(0, 20).map((c) => `${c.no ? `${c.no}번 ` : ""}${c.what} ${c.now === "" ? "빈칸" : c.now} → ${c.to === "" ? "빈칸" : c.to}`).join(" / ")}${p.changes.length > 20 ? " …" : ""}${st.setup ? "" : " (고르지 않으면 지금 설정 그대로 둡니다)"}</p></div>` : nothing}
     ${p.others ? html`<div class="callout al-in" role="note" data-testid="restore-others" style="margin:0 0 8px"><span><b>다른 분이 그 뒤에 넣은 ${p.others}칸이 덮입니다.</b> 아래 표 맨 위에 있습니다.</span></div>` : nothing}
     ${p.cells.length ? html`<div class="tbox" style="max-height:340px;overflow:auto"><table class="t" aria-label="바뀌는 칸">
-      <thead><tr><th>학생</th><th>문항</th><th>지금 → 되돌린 뒤</th><th>지금 값을 넣은 분</th></tr></thead>
-      <tbody>${p.cells.map((c) => html`<tr><td>${c.who}</td><td>${c.no}번</td><td>${v(c.now)} → <b>${v(c.to)}</b></td><td>${personName(c.email, c.by_name, app.me.user)}${c.other ? html` <span class="chip warn">다른 분</span>` : nothing}</td></tr>`)}</tbody></table></div>` : nothing}
+      <thead><tr><th>학생</th><th>학교</th><th>문항</th><th>지금 → 되돌린 뒤</th><th>지금 값을 넣은 분</th></tr></thead>
+      <tbody>${p.cells.map((c) => { const t = M.sheet?.exam.id === id ? M.sheet.takers.find((x) => x.id === c.a) : undefined; return html`<tr><td>${t ? nameIn(t) : c.who}</td><td>${t?.school || "-"}</td><td>${c.no}번</td><td>${v(c.now)} → <b>${v(c.to)}</b></td><td>${personName(c.email, c.by_name, app.me.user)}${c.other ? html` <span class="chip warn">다른 분</span>` : nothing}</td></tr>`; })}</tbody></table></div>` : nothing}
     ${p.total > p.cells.length ? html`<p class="note" style="margin:8px 0 0">${p.cells.length}칸까지 적었습니다. 나머지 ${p.total - p.cells.length}칸도 함께 바뀝니다.</p>` : nothing}
     ${p.over.length ? html`<p class="note" style="margin:8px 0 0">그때 점수가 지금 배점보다 커서 그대로 두는 칸 ${p.over.length}개: ${p.over.slice(0, 20).join(", ")}${p.over.length > 20 ? " …" : ""}</p>` : nothing}
     ${p.kept.length ? html`<p class="note" style="margin:8px 0 0">그때 배점보다 큰 점수가 남아 배점을 그대로 두는 문항: ${p.kept.join(", ")}</p>` : nothing}

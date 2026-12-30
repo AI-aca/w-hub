@@ -17,15 +17,16 @@
   .roster td select.sel{min-width:0!important;padding-left:var(--sp-1)!important}
   .roster input.ro-num{width:42px;appearance:textfield} /* 위아래 화살표 자리를 빼야 '80.5' 가 잘리지 않는다 */
   .roster input.ro-num::-webkit-inner-spin-button{appearance:none;margin:0}
-  .roster .ro-memo{min-width:72px}
+  .roster .ro-memo{min-width:64px}
   .roster :is(.ro-st,.ro-mv,.ro-out){position:sticky;box-sizing:border-box}
   .roster td:is(.ro-st,.ro-mv,.ro-out){z-index:1;background:var(--panel)}
   .roster thead :is(.ro-st,.ro-mv,.ro-out){z-index:3}
   .roster .ro-st{right:0;box-shadow:inset 1px 0 0 var(--line)}
-  .roster.ro-ed .ro-st{right:136px}
-  .roster .ro-mv{right:64px;width:72px;min-width:72px;max-width:72px}
+  .roster.ro-ed .ro-st{right:148px}
+  .roster .ro-mv{right:64px;width:84px;min-width:84px;max-width:84px}
+  .roster thead .ro-mv{white-space:normal;word-break:keep-all}
   .roster .ro-out{right:0;width:64px;min-width:64px;max-width:64px}
   .roster :is(.ro-mv,.ro-out) .btn.sm{padding:0 var(--sp-1)}
-  .roster .ro-out .btn.sm{height:auto;min-height:30px;white-space:normal;line-height:1.25;max-width:100%;word-break:keep-all} /* [다시 수강]은 두 줄로 */
+  .roster :is(.ro-mv,.ro-out) .btn.sm{height:auto;min-height:30px;white-space:normal;line-height:1.25;max-width:100%;word-break:keep-all} /* [반 옮기기·쉬기] · [다시 수강]은 두 줄로 */
   .gridwrap:has(>.roster)[data-more*="r"]::after{display:none}
 }

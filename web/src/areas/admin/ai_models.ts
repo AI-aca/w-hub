@@ -110,7 +110,7 @@ export function aiModelsCard(app: App): TemplateResult {
     { key: "old", label: "이전 사이트 모델", wrap: true, mid: true, value: (f) => f.old.join(" → "), cell: (f) => (f.old.length ? html`<span title=${`확인한 곳: ${f.src}`}>${listOf(f.old)}</span>` : html`<span class="note">이전 사이트에 없던 기능</span>`) },
     { key: "temp", label: "온도", value: (f) => f.temp, cell: (f) => html`<label class="aim-temp">${f.temp} <span class="aim-n"><input type="checkbox" aria-label=${`${f.group} ${f.name} 온도 보내지 않기`} ?disabled=${off} .checked=${live(now(f).no_temp)}
         @change=${(e: Event) => set(f, { no_temp: (e.target as HTMLInputElement).checked })}> 빼기</span></label>` },
-    { key: "stat", label: `최근 ${d.days}일`, value: (f) => f.stat?.failed ?? 0, cell: statCell },
+    { key: "stat", label: `최근 ${d.days}일`, value: (f) => f.stat?.failed ?? null, cell: statCell },
   ];
   return html`<div class="card" aria-label="AI 기능별 모델"><div class="ch"><h3>AI 기능별 모델</h3><span class="note">첫 모델이 막히면 다음 모델을 부릅니다 · 쉼표로 나눠 5개까지 · 비우면 공통 모델</span></div>
     <div class="cb">

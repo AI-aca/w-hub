@@ -13,7 +13,7 @@ import { mdw, ymdhm } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { orgGo } from "../../../shell/denied";
-import { examId, N, nameOf, type Row, schoolsOf } from "./state";
+import { examId, N, nameBy, nameIn, nameOf, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { scoreSummary } from "./summary";
 import { blankBar, blankOnly, noScore } from "./blank";
@@ -138,12 +138,12 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     };
     const badRaw = badScore(r)?.raw, sc = D.value(cellKey(r.id, "score"), badRaw ?? shown(r, "score")); // 칸과 같은 저장 글로 물음(다르면 쓰던 글이 지워짐)
     const b = band(sc !== badRaw && /^\d{1,3}(\.\d)?$/.test(sc) ? sc : r.score);
-    const dispName = nameOf(r);
+    const dispName = nameOf(r), seen = nameIn(r); // seen = 칸에 보이는 이름(학교는 옆 칸)
     const stuHref = r.student_id && stuSees(app, N.center) ? oneHref(app.ws, "naesin", r.student_id) : "";
     const nameTd = ed
-      ? html`<td class="inp stk" title=${dispName}><div class="name-wrap">${nameCell(app, { k: `r${r.id}`, now: dispName, school: r.school_id, grade: r.grade_at, disabled: !r.student_id,
+      ? html`<td class="inp stk" title=${dispName}><div class="name-wrap">${nameCell(app, { k: `r${r.id}`, now: seen, find: dispName, school: r.school_id, grade: r.grade_at, disabled: !r.student_id,
           label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPick: (p) => { ROSTER.set(r.id, { school: p.school_name ?? "", ey: p.entry_year }); void saveCell(app, r.id, "student_id", p.id); } })}</div></td>`
-      : html`<td>${stuName(dispName, stuHref, { sheet: r.student_id ?? undefined })}</td>`;
+      : html`<td>${stuName(seen, stuHref, { sheet: r.student_id ?? undefined, label: dispName })}</td>`;
     const scoreTd = inp("score", 3, "점수", "font-weight:700");
     return html`<tr data-row=${r.id}>${nf ? html`${nameTd}${scoreTd}` : nothing}
       <td class="c note">${i + 1}</td>
@@ -152,7 +152,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ${nf ? nothing : html`${nameTd}${scoreTd}`}
       <td class="c">${b ? html`<span class="chip">${b}</span>` : html`<span class="note">-</span>`}</td>
       ${selR({ f: "status", lab: `${label(r)} 상태`, val: shown(r, "status"), opts: STATUSES.map((s) => [s, s]), dis: !ed, r: i, c: 4, k: cellKey(r.id, "status"), on: (v) => saveCell(app, r.id, "status", v) })}
-      ${inp("teacher_name", 5, "담당자")}
+      ${inp("teacher_name", 5, "담당 선생님")}
       ${hi ? html`${inp("detail_subject", 6, "상세 과목")}${inp("achievement", 7, "성취도")}${inp("rank_grade", 8, "등급")}` : nothing}
       ${inp("memo", hi ? 9 : 6, "비고", "", "l")}
       <td class="note who1">${byWho(r)}</td><td class="note who1" title=${r.updated_at ? `마지막 수정 ${ymdhm(r.updated_at)}` : ""}>${r.source === "legacy" || !r.updated_at ? "-" : md(r.updated_at)}</td>
@@ -166,10 +166,10 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const txt = (k: keyof NewRow["f"], c: number, lab: string, cls = "") => html`<td class="inp ${cls}"><input data-f=${k} aria-label=${`새 줄 ${lab}`} data-gr=${i} data-gc=${c} .value=${live(n.f[k])} @input=${set(k)}
       @keydown=${(e: KeyboardEvent) => move(e, i, c)}></td>`;
     const b = band(/^\d{1,3}(\.\d)?$/.test(n.f.score) ? n.f.score : null);
-    const nameTd = html`<td class="inp stk">${nameCell(app, { k: `n${n.lk}`, now: n.student?.label ?? "", school: n.school_id, grade: lv && n.grade ? lv + n.grade : "", disabled: !!n.busy, label: "새 줄 이름",
+    const nameTd = html`<td class="inp stk">${nameCell(app, { k: `n${n.lk}`, now: n.student ? nameBy(n.student, schools.find((s) => s.id === n.school_id)?.name ?? "") : "", find: n.student?.label, school: n.school_id, grade: lv && n.grade ? lv + n.grade : "", disabled: !!n.busy, label: "새 줄 이름",
         r: i, c: 2, onKey: (e) => move(e, i, 2),
         onPick: (p) => {
-          n.student = { id: p.id, label: p.label };
+          n.student = { id: p.id, label: p.label, name: p.name, tag: p.tag };
           n.roster = { school: p.school_name ?? "", ey: p.entry_year };
           const g = p.entry_year ? N.year - p.entry_year + 1 : 0;
           if (!n.grade && lv === "중" && g >= 1 && g <= 3) n.grade = g;
@@ -184,7 +184,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ${nf ? nothing : html`${nameTd}${scoreTd}`}
       <td class="c">${b ? html`<span class="chip">${b}</span>` : html`<span class="note">-</span>`}</td>
       ${sel({ f: "status", lab: "새 줄 상태", val: n.f.status, opts: STATUSES.map((s) => [s, s]), dis: false, r: i, c: 4, on: (v) => { n.f.status = v; } })}
-      ${txt("teacher_name", 5, "담당자")}
+      ${txt("teacher_name", 5, "담당 선생님")}
       ${hi ? html`${txt("detail_subject", 6, "상세 과목")}${txt("achievement", 7, "성취도")}${txt("rank_grade", 8, "등급")}` : nothing}
       ${txt("memo", hi ? 9 : 6, "비고", "l")}
       <td class="note">${n.busy ? "저장 중…" : n.err ? html`<span style="color:var(--bad)" title=${n.err}>저장 안 됨</span> <button class="btn sm" @click=${() => commitNew(app, n)}>다시</button>` : "새 줄"}</td><td class="note">-</td>
@@ -221,7 +221,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       <col style="min-width:120px"><col style="width:96px"><col style="width:72px"><col style="width:84px"><col style="width:64px">
     </colgroup>`;
     const nameTh = html`<th class="stk">이름</th>`;
-    const head = html`<tr>${nf ? html`${nameTh}<th>점수</th>` : nothing}<th>번호</th><th>학교</th><th>학년</th>${nf ? nothing : html`${nameTh}<th>점수</th>`}<th>점수 범위</th><th>상태</th><th>담당자</th>${b.hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th class="l">비고</th><th>입력자</th><th>입력일</th><th>학생 요약</th><th>삭제</th></tr>`;
+    const head = html`<tr>${nf ? html`${nameTh}<th>점수</th>` : nothing}<th>번호</th><th>학교</th><th>학년</th>${nf ? nothing : html`${nameTh}<th>점수</th>`}<th>점수 범위</th><th>상태</th><th>담당 선생님</th>${b.hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th class="l">비고</th><th>입력자</th><th>입력일</th><th>학생 요약</th><th>삭제</th></tr>`;
     // 두 덩이면 칸 폭을 고정(table-layout:fixed — 비고만 남는 폭을 받음): 같은 칸이 세로로 맞게. 두 표 모두 본문 폭을 다 쓰고 중학교 표는 비고가 고등학교만의 세 칸 폭까지 받는다
     //   (총괄 051252 결정 6 — 앞 판 N2 로 중학교 표 상자를 좁혔더니 오른쪽 끝이 다른 상자와 안 맞았다)
     return { label: b.t ? `내신 성적 ${b.t}` : "내신 성적", cls: "mk full", style: `min-width:${b.hi ? 1140 : 940}px${split ? ";table-layout:fixed" : ""}`, cols, head, body: html`${repeat(body, (x) => x.k, (x) => x.t)}`};
