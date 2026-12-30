@@ -22,7 +22,7 @@
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
 import { html, type TemplateResult } from "lit-html";
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
-import { saidIn, shownSomewhere } from "./dlgerr";
+import { saidCount, shownSomewhere } from "./dlgerr";
 import { after, bandSaid, inLoop, toast } from "./ui";
 
 /** 읽기만 하는 서버 동작(이 밖은 저장으로 본다). 이름 목록만 빌드 때 web/vite.config.ts 가 tests/server/race_map.json 에서 뽑아 넣는다
@@ -35,7 +35,7 @@ export const isReadAction = (action: string): boolean => READS.has(action);
 /** 화면 안 그 자리의 실패 표시(목록·표·탭이 자료를 못 받았을 때) — 무엇이 안 됐는지 + 까닭 한 줄 + [다시 시도](그 자리만 다시 부름). 실패 띠와 같은 모양.
  *  old = 앞 자료를 그대로 보이는 중(그 위에 놓을 때) */
 export function failHere(msg: string, retry: () => void, old = false): TemplateResult {
-  if (ui.band && bandWhy === msg) after(0, () => { if (bandWhy === msg && saidIn(document, msg)) dropBand(); }); // 띠가 먼저 뜬 뒤에야 그 자리가 그려짐(다른 자료를 기다리던 설정 화면 등) → 같은 까닭의 띠는 거둔다(틀138)
+  if (ui.band && bandWhy === msg) after(0, () => { if (bandWhy === msg && saidCount(document, msg) >= Math.max(1, [...missed.values()].filter((x) => x === `${location.hash} ${msg}`).length)) dropBand(); }); // 띠가 먼저 뜬 뒤에야 그 자리가 그려짐(다른 자료를 기다리던 설정 화면 등) → 같은 까닭의 띠는 거둔다(틀138). 같은 글로 못 받은 읽기가 더 있으면(보인 자리 < 못 받은 읽기) 둔다
   return html`<div class="net-band net-here" role="alert"><span>${old ? "새로 불러오지 못했습니다(앞 자료를 보고 있습니다)" : "불러오지 못했습니다"}: ${msg}</span><button type="button" class="btn sm" @click=${retry}>다시 시도</button></div>`;
 }
 
@@ -187,7 +187,7 @@ export const savesLive = (): boolean => [...live].some(saving);
 /** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) */
 export function done(r: Req | null, unsaved = false): void {
   if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
-  release(r);
+  release(r); if (r.read) missed.delete(r.action ?? "");
   // 같은 저장이 다시 성공했거나 못 받은 읽기를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다(다른 저장의 성공 · 실패보다 먼저 부른 같은 이름의 읽기는 거두지 않는다 — 그 실패는 아직 풀리지 않았다)
   if (ui.band && r.kind !== "quiet" && bandOf === r.action && (r.read ? r.at > bandAt : !unsaved)) dropBand();
   // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다. 읽기가 아직 돌면 안내를 읽기 글([그만두기] [다시 시도])로 바꾼다(그 밖 1)
@@ -204,7 +204,7 @@ export function fail(r: Req | null, msg: string, code = "", status = 0): void {
   release(r);
   if (code === "cancel" || r.kind === "quiet") return;
   if (r.held && (code === "timeout" || code === "network" || status >= 500)) return; // 칸 저장이 보관하고 스스로 알린다(heldSave)
-  const hash = location.hash, at = now();
+  const hash = location.hash, at = now(); if (r.read && r.action) missed.set(r.action, `${hash} ${msg}`);
   const kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
   const unsure = saving(r) && (!!r.long || code === "timeout" || code === "network");
   // 화면이 실패에 새 창으로 답했으면(덮어쓰기 확인 등 — 409) 화면이 알린 것으로 본다
@@ -333,7 +333,7 @@ function showLong(): void {
 /** 실패 띠의 종류: nav 주소를 바꾼 읽기 · read 누름으로 부른 읽기(창 안 [바뀐 내역] 등) · write 저장 */
 type Band = "nav" | "read" | "write";
 /** 지금 띠의 동작 이름('저장됐는지 모름'이면 비움) · 실패한 때 — 같은 동작이 성공하면 거둔다(done). bandWhy = 읽기 띠의 까닭 글(화면 안 failHere 가 같은 글을 보이면 거둔다) */
-let bandOf = "", bandAt = 0, bandWhy = "";
+let bandOf = "", bandAt = 0, bandWhy = ""; const missed = new Map<string, string>(); // missed = 못 받은 읽기(동작 → 주소 + 까닭 글). 다시 받으면 뺀다
 function dropBand(): void { ui.band?.remove(); ui.band = null; bandOf = bandWhy = ""; place(); }
 function showBand(msg: string, kind: Band, unsure = false): void {
   ui.band?.remove(); bandOf = ""; bandWhy = kind === "write" ? "" : msg;

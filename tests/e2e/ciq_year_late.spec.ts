@@ -86,3 +86,16 @@ test("설정 자료를 받지 못한 글도 하나만, 다시 받으면 사라�
   await saved(page);
   await expect(page.locator(".net-band")).toHaveCount(0);
 });
+
+test("까닭 글이 같은 읽기 둘을 함께 못 받고 하나만 화면에 보이면, 다른 것의 띠는 남음", async ({ page }) => {
+  await page.route(API, async (r) => {
+    const a = (r.request().postDataJSON() as J | null)?.action;
+    if (a !== "admList" && a !== "admSettings") { await r.fallback(); return; }
+    if (a === "admSettings") await new Promise((ok) => setTimeout(ok, 1500)); // 명단의 띠가 뜬 뒤에 설정 실패가 본문에 그려짐
+    await r.fulfill({ status: 500, json: { ok: false, error: "가상 같은 실패" } });
+  });
+  await openAs(page, OWNER, `/#/${WS}/interview/settings`, 60_000);
+  await expect(page.locator(".content .net-here")).toContainText("가상 같은 실패");
+  await page.waitForTimeout(800);
+  await expect(page.locator(".net-band:not(.net-here)").filter({ hasText: "가상 같은 실패" }), "명단을 못 받은 띠").toHaveCount(1);
+});
