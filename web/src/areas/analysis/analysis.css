@@ -137,6 +137,8 @@
 .rs-q td.c{color:var(--text);line-height:1.45;text-align:left}
 .rs-q .empty-c{color:var(--muted)}
 .rs .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:var(--fs-xs);font-weight:700;white-space:nowrap;line-height:1.6;border:0}
+/* 알약이 칸보다 길면 칸 안에서 줄을 바꾼다(옆 칸 글과 겹치지 않게). 칸 너비는 그대로, 종이(.rp-q)는 따로 */
+.rs-q .pill{white-space:normal;word-break:keep-all;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box;border-radius:var(--r-l)}
 .rs-qwrap{overflow-x:auto;margin:0 calc(var(--sp-4)*-1) calc(var(--sp-4)*-1);border-top:1px solid var(--line)}
 .rs-qwrap .rs-q{min-width:520px}
 @media screen and (min-width:1600px){.rs-qwrap{overflow-x:visible}.rs-qwrap .rs-q thead th{position:sticky;top:0;z-index:2}} /* 넓은 화면: 문항이 많아 본문을 내려도 표 머리가 붙어 있게(옆으로 밀 일이 없는 폭만) */
