@@ -19,6 +19,7 @@ import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { buildWorld, type World } from "./class_world.ts";
 import { fill0052 } from "./fill_0052.ts";
+import { classOn, membersOf, pausedOn } from "../../supabase/functions/api/lib/class_on.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
@@ -72,8 +73,12 @@ const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/"t":"
 /** 머리 줄의 이름 셋('입학연도' → '입학 연도', '적극성' → '발표(0~5점)'(값 A · B · C 는 5 · 3 · 1), '교사' → '선생님')과 시트 이름('사후관리' → '조치 기록')도 옛 이름으로 되돌려 비교 */
 const HEAD_OLD: Record<string, string> = { "입학 연도": "입학연도", "발표(0~5점)": "적극성", "선생님": "교사" };
 const oldHead = (rows: unknown[][]) => rows.map((r, i) => (i ? r : r.map((v) => HEAD_OLD[v as string] ?? v)));
+/** 관리 대상의 까닭 글: '복습 테스트' → '테스트'(칸 하나로, 12-31)도 옛 이름으로 */
+const oldTest = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/(?<!복습 |위클리)테스트/g, "복습 테스트"));
+/** 복습 테스트 시트의 '빼기' 줄: 이제 점수 칸을 비우고 '안 봄'으로 적는다(저장된 값은 그대로) — 두 꼴을 같은 것으로 본다 */
+const unseen = (r: unknown[]) => { const i = r.findIndex((v) => v === "빼기" || v === "안 봄"); return i > 0 ? r.map((v, k) => (k === i ? "안 봄" : k === i - 1 ? "" : v)) : r; };
 const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head")), name: s.name === "조치 기록" ? "사후관리" : s.name,
-  rows: oldHead(s.name === "성적기록" ? s.rows.map((r: unknown[]) => r.slice(0, 11).map((v, i) => (i === 10 ? ({ 5: "A", 3: "B", 1: "C" } as J)[v as number] ?? v : v))) : s.rows) })) });
+  rows: oldHead(s.name === "성적기록" ? s.rows.map((r: unknown[]) => r.slice(0, 11).map((v, i) => (i === 10 ? ({ 5: "A", 3: "B", 1: "C" } as J)[v as number] ?? v : v))) : s.rows.map(unseen)) })) });
 // 12-26: weeklyStatus · homeData 기준값 넷을 새로 씀 — '성적 미입력'의 셈을 입력 현황과 하나로(lib/week_fill.ts: 그 수업 날 학생에서 휴회 뺌 · 복습 테스트도 입력).
 //   셈만 옛것으로 되돌리면 옛 기준값 그대로 통과함을 확인하고 바꿨다
 // 12-26 이어서: homeData 둘 — 이 가상 자료의 수업은 진도 주차가 없어 미입력 셈('일부만 n')에서 빠지고 '정할 것이 남은 수업'(class_todo, 더한 묶음이라 비교에서 뺌)으로 간다
@@ -107,6 +112,21 @@ Deno.test({ name: "준비: 가상 자료(과정 2 · 반 8 · 학생 160 · 회�
   w = await buildWorld(sql, emails);
   // 등급(A~C) · 복습으로 세던 학기에는 발표 · 테스트 숫자가 없었다(실제 1차 0건 — 12-31 조회). 이제 그 칸도 셈에 들어가므로 비우고 견준다 → 있던 자료의 점수가 그대로인지 지킨다
   await sql`update class.records r set act = null, test = null from class.sessions s join class.terms t on t.id = s.term_id left join class.rules u on u.course_id = t.course_id where s.id = r.session_id and coalesce(u.act_mode, 'count') = 'grade'`;
+  // 12-31 기준값을 이 자료로 다시 만듦(원장님 답 12-31 — 빈 과제는 B · 결석이면 D · '미응시'는 0점이 아니라 안 본 것): 그 기본값을 자료에 글자로 넣고, 기준값은 고치기 전 코드(38d1aae36)가 이 자료에서 낸 응답으로 만들었다.
+  //   통과하면 기본값 말고는 어떤 셈도 달라지지 않은 것이다. 빈칸 그대로의 셈이 글자로 넣은 것과 같은지는 weekly_eval_test · class_week_test 가 지킨다
+  await sql`delete from class.review_scores where state = '미응시'`;
+  for (const [i, course] of w.courses.entries()) {
+    const mem = await sql.begin(async (tx) => await membersOf(tx as never, course));
+    const cells = await sql`select s.id::int as s, s.on_date::text as d, c.class_id::int as c from class.sessions s join class.session_cells c on c.session_id = s.id where s.term_id = ${w.terms[i]} and exists (select 1 from class.records r where r.session_id = s.id and r.class_id = c.class_id) order by 1, 3`;
+    for (const x of cells) {
+      for (const r of await sql`select student_id::text as u, att, hw from class.records where session_id = ${x.s} and class_id = ${x.c}`) {
+        const m = mem.get(r.u), hw = r.att === "결석" ? "D" : r.hw || "B";
+        if (hw !== r.hw && !(m && pausedOn(m.e, m.moves, x.d))) await sql`update class.records set hw = ${hw} where session_id = ${x.s} and class_id = ${x.c} and student_id = ${r.u}`;
+      }
+      const add = [...mem].filter(([, m]) => classOn(m.e, m.moves, x.d) === x.c && !pausedOn(m.e, m.moves, x.d)).map(([u]) => ({ session_id: x.s, class_id: x.c, student_id: u, hw: "B", updated_by: "" }));
+      if (add.length) await sql`insert into class.records ${sql(add)} on conflict do nothing`;
+    }
+  }
   // 옛 꼴로 넣은 회차 · 빼기를 실제 DB 에서처럼 0052 이 옮긴다 — 아래 기준값은 옮기기 전 코드로 만든 것이라, 통과하면 옮긴 뒤에도 평가 · 석차 · 관리 대상 · 리포트가 한 줄도 달라지지 않은 것
   await fill0052(sql);
   const [mv] = await sql`select (select count(*)::int from class.course_mocks where included) as on, (select count(*)::int from class.term_mocks) as was, (select count(*)::int from class.course_mock_skips) as skips, (select count(*)::int from class.mock_skips) as skips0`;
@@ -140,8 +160,8 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["alertsTerm P 원장", "owner", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 강사", "t2", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 칸", "t1", "alertsTerm", { term_id: tP, session_id: w.sessions[0][6], class_id: w.classes[0][1] }],
-    ["focusData P", "owner", "focusData", { term_id: tP }],
-    ["focusData P k1", "t3", "focusData", { term_id: tP, k: 1 }],
+    ["focusData P", "owner", "focusData", { term_id: tP }, oldTest],
+    ["focusData P k1", "t3", "focusData", { term_id: tP, k: 1 }, oldTest],
     ["homeData 원장", "owner", "homeData", {}, oldHome],
     ["homeData 강사", "t2", "homeData", {}, oldHome],
     ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }, noHead],
