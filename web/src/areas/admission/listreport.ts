@@ -8,12 +8,12 @@ import { newSeen } from "../../shell/fresh";
 import { basisBody, type BasisState } from "./basis";
 import { type BigNav, bigView } from "./bigview";
 import { reportDialog } from "./report";
-import { canBasis, label, type Row } from "./state";
+import { label, type Row } from "./state";
 
 /** 창 주소를 만드는 함수(종류 · 학생 · 진단 · 보기) */
 type To = (...v: (string | number)[]) => string;
 const isSci = (r?: Row): boolean => r?.last?.engine === "sci";
-/** 이 학생의 가장 최근 결과를 여는 주소. basis = 점수 근거를 보던 중(권한이 있으면 그대로 점수 근거로) */
+/** 이 학생의 가장 최근 결과를 여는 주소. basis = 점수 근거를 보던 중(그대로 점수 근거로) */
 const lastHref = (to: To, r: Row, mode = "parent", basis = false): string =>
   isSci(r) || basis ? to("b", r.student_id, r.last!.id) : to("r", r.student_id, r.last!.id, mode);
 
@@ -28,7 +28,7 @@ export function reportBig(app: App, o: { k: "r" | "b"; sid: string; a: string; m
   const { sid, row, to, close } = o, a = o.a || String(row?.last?.id ?? ""), mode = o.mode || "parent";
   // 전에 복사해 둔 결과표 주소라도 옮겨 온 채점이면 점수 근거로
   const basis = o.k === "b" || (isSci(row) && String(row!.last!.id) === a);
-  const nav = o.near((r) => !!r.last, (r) => lastHref(to, r, mode, o.k === "b" && canBasis(app)));
+  const nav = o.near((r) => !!r.last, (r) => lastHref(to, r, mode, o.k === "b"));
   if (!basis) return bigView({ label: "진단 결과표", close, nav, ...reportDialog(app, a, mode, { modeHref: (m) => to("r", sid, a, m), basisHref: to("b", sid, a), editHref: admHref(app.ws, sid) }) });
   // 결과표 탭은 결과표가 있는 진단에만. 받기 전에는 목록이 아는 종류로
   const engine = LB.key === `${sid}|${a}` && LB.data?.basis ? LB.data.basis.engine : String(row?.last?.id) === a ? row?.last?.engine : "";

@@ -240,6 +240,6 @@ for (const [ko, email] of [["관리", AD], ["열람", VW]] as const) {
     await expect(link("rec")).toHaveText("결과표 보기");
     await link("rec").click();
     await expect(big("진단 결과표").locator(".dg .dg-page").first()).toBeVisible();
-    await expect(big("진단 결과표").getByRole("tab")).toHaveText(email === AD ? ["학부모용", "선생님용", "점수 근거"] : ["학부모용", "선생님용"]);
+    await expect(big("진단 결과표").getByRole("tab")).toHaveText(["학부모용", "선생님용", "점수 근거"]);
   });
 }
