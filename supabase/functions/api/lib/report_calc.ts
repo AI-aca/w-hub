@@ -9,14 +9,21 @@ import { skipNotes } from "./class_mock.ts";
 import { badTook } from "./exam_calc.ts";
 import { EV } from "./class_words.ts";
 import { FULL, fullShort } from "./mock_full.ts";
+import { namesIn, type TCell } from "./class_teacher.ts";
 import type { EvalD, World, XRow } from "../areas/weekly/dashboard.ts";
 
-/** 그 반 · 과목 담당 선생님 이름(시간표 칸, 처음 맡은 차례) */
-export async function tchOf(tx: Tx, termId: number, classId: number) {
-  const names = await tx`select c.subject_id::int as subject_id, f.name from class.session_cells c join class.sessions s on s.id = c.session_id
-                         join org.staff f on f.id = c.staff_id where s.term_id = ${termId} and s.kind = 'class' and c.class_id = ${classId} and c.subject_id is not null
-                         group by c.subject_id, f.name order by c.subject_id, min(s.on_date::text || s.start_t)`;
-  return (sub: number) => names.filter((x) => x.subject_id === sub).map((x) => x.name as string).join(" · ") || "담당";
+/** 그 반 · 과목을 리포트 범위(from ~ to) 안에서 맡은 선생님 이름(처음 맡은 차례) — 범위 안에서 바뀌었으면 두 분, 범위 밖의 선생님은 붙지 않는다(lib/class_teacher.ts namesIn).
+ *  termIds = 범위에 든 학기들(여러 학기면 앞 학기에만 있던 과목도 그 학기 선생님으로) */
+export async function tchOf(tx: Tx, termIds: number[], classId: number, from: string, to: string) {
+  const L = await tx`select c.subject_id::int as subject_id, f.name, s.on_date::text as on_date from class.session_cells c join class.sessions s on s.id = c.session_id
+                     join org.staff f on f.id = c.staff_id where s.term_id = any(${termIds}::bigint[]) and s.kind = 'class' and c.class_id = ${classId} and c.subject_id is not null
+                     order by s.on_date, s.start_t, s.id` as unknown as TCell[];
+  return (sub: number) => namesIn(L, sub, from, to).join(" · ") || "담당";
+}
+/** 저장된 기간 하나의 범위: 앞 기간의 마지막 시험 다음 날 ~ 이 기간의 마지막 시험 날(첫 기간은 학기 처음부터) */
+export function spanOf(wins: Win[], w: Win): [string, string] {
+  const prev = wins.map((x) => x.upto).filter((d) => d < w.upto).sort().at(-1);
+  return [prev ? new Date(Date.parse(`${prev}T00:00:00Z`) + 864e5).toISOString().slice(0, 10) : "0000-01-01", w.upto];
 }
 
 type Follow = { student_id: string; on_date: string; kind: string };
