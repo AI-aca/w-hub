@@ -176,7 +176,7 @@ test("내신: 성적 통계 · 학교별 추이 · 우수자 명단 — 평균 .
   await expect.poll(() => see(kpi)).toBe("응시4명빼고셈한학생2명(미응시·휴회등)평균83점최고100·최저68.6만점1명응시한학생의25%90점이상1명응시한학생의25%");
   const rows = async () => { const o: string[][] = []; for (const tr of await bySch.all()) o.push((await tr.locator("td").allInnerTexts()).map((x) => x.trim())); return o; };
   // 고 (100 + 89.9) ÷ 2 = 94.95 → 95 · 중 (73.3 + 68.6) ÷ 2 = 70.95 → 71
-  expect(await rows()).toEqual([["손셈가상고", "1", "2", "95", "1", "1 (50%)"], ["손셈가상중", "2", "2", "71", "0", "0 (0%)"]]);
+  expect(await rows()).toEqual([["손셈가상고", "1", "2", "95", "1", "1", "50%"], ["손셈가상중", "2", "2", "71", "0", "0", "0%"]]);
   // 거르기: 중학교만 → 2명 · 71
   await page.getByLabel("학교급").selectOption({ label: "중학교" });
   await expect.poll(() => see(kpi)).toBe("응시2명빼고셈한학생0명(미응시·휴회등)평균71점최고73.3·최저68.6만점0명응시한학생의0%90점이상0명응시한학생의0%");
@@ -191,7 +191,7 @@ test("내신: 성적 통계 · 학교별 추이 · 우수자 명단 — 평균 .
   await page.getByLabel("학년", { exact: true }).selectOption({ index: 0 });
   await page.getByLabel("학교급").selectOption({ index: 0 });
   await expect(tr).toHaveCount(1);
-  await expect.poll(async () => (await tr.locator("td").allInnerTexts()).slice(1).map((x) => x.trim())).toEqual(["4", "83", "1", "1 (25%)", "100", "68.6"]);
+  await expect.poll(async () => (await tr.locator("td").allInnerTexts()).slice(1).map((x) => x.trim())).toEqual(["4", "83", "1", "1", "25%", "100", "68.6"]);
 
   await page.goto("/#/weiz/naesin/honor");
   const foot = main.getByRole("table", { name: "학교별 우수자 수" }).locator("tfoot td").last(), cut = main.getByLabel("기준 점수");
