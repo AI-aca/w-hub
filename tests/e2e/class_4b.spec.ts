@@ -186,7 +186,7 @@ test("주간 기록 › 주간 입력: 주·반·과목은 조건 줄 고르기 
 
 test("담당 선생님: 남의 칸은 미리 잠그고 까닭 · 내 칸은 저장 · 그사이 남의 칸이 되면 서버 거절(403)을 쉬운 말로", async ({ page, request }) => {
   await as(page, T1, "가상강사일", `input/${S.sess[0].alg}/${S.B}`);
-  await expect(page.locator(".callout.warn")).toContainText("담당은 가상강사이입니다");
+  await expect(page.locator(".callout.warn")).toContainText("가상강사이 선생님 담당입니다");
   await expect(page.locator(".callout.warn")).toContainText("담당하신 반·과목의 칸만 고칠 수 있습니다");
   await expect(page.getByLabel("가상나일 과제")).toBeDisabled();
   await expect(page.getByRole("button", { name: "엑셀에서 붙여넣기" })).toHaveCount(0);
