@@ -73,11 +73,11 @@ table.g.daily-g td.inp.num input{text-align:center}
 @media (max-width:767px){.daily-date{flex-wrap:wrap}.daily-period{flex-basis:100%;margin-left:0}}
 /* 종이(인쇄 보기)에서는 표 칸 좌우 여백을 줄여 종이 폭 안에 들게 한다(주별 요일별 표). */
 .daily-paper table.t :is(th,td){padding-left:var(--sp-1);padding-right:var(--sp-1)}
-/* 그림 저장(cards.ts saveImage): 화면 밖 사본 · 맨 위 제목 줄 · 누르는 안내는 빼기 */
+/* 그림 저장(cards.ts saveDailyImage): [보기·인쇄]의 그 종이를 화면 밖에 그린다 */
 .daily-img-hold{position:fixed;left:-10000px;top:0}
-.daily-img{padding:var(--sp-3);background:var(--panel)}
-.daily-img-h{font-size:var(--fs-l);font-weight:700;color:var(--ink);margin-bottom:var(--sp-2)}
-.daily-img .noprint{display:none}
+.daily-sheet.shot{border-color:transparent;box-shadow:none}
+/* 보기 창 · 인쇄 · 저장 그림이 같은 글꼴(그림은 화면의 글꼴을 물려받지 못해 브라우저 기본 글꼴로 그려지던 것). 글자 폭도 화면 배율과 상관없이 같게 */
+.daily-sheet{font-family:"WhubNotoKR","Noto Sans KR","Malgun Gothic",sans-serif;text-rendering:geometricPrecision}
 /* 종이에는 화면에서 누르는 안내(바로 바뀜·요일 누르기)를 싣지 않는다 — 보기 창도 종이와 같게. 학생수 세 표는 종이 폭에서도 한 줄(줄바꿈하면 셋째 표가 아래로 내려가 쪽이 넘침, 출력물 둘러보기 12-17) */
 .daily-paper .noprint{display:none}
 .daily-paper .daily-rep{flex-wrap:nowrap}
