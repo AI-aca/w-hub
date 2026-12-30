@@ -199,9 +199,9 @@ export function sciCols(app: App): Col<Row>[] {
     ...(ed ? [
       { key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
         : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>링크</button>`) },
-      { key: "sm", label: "문자에 붙일 글 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
+      { key: "sm", label: "문자 글", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
         : html`<button class="btn sm" aria-label=${`${label(r)} 문자에 붙일 글 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>문자 글</button>`) },
-      { key: "m", label: "지원학교 · 담당 고치기", value: () => null, cell: (r: Row) => html`<button class="btn sm" aria-label=${`${label(r)} 지원학교 · 담당 고치기`} @click=${(e: Event) => { stop(e); editDialog(app, r); }}>고치기</button>` },
+      { key: "m", label: "고치기", value: () => null, cell: (r: Row) => html`<button class="btn sm" aria-label=${`${label(r)} 지원학교 · 담당 고치기`} @click=${(e: Event) => { stop(e); editDialog(app, r); }}>고치기</button>` },
     ] as Col<Row>[] : []),
   ];
 }
