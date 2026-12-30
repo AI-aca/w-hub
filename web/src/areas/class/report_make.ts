@@ -18,6 +18,7 @@ import { trashDialog } from "./report_trash";
 import { classLogButton } from "./log";
 import { dlabel, S } from "./state";
 import { weeklyDirty } from "./week_state";
+import { oddBanner } from "./ratio_bad";
 
 interface Pt { term_id: number; on: string }
 type Target = "all" | "class" | "student";
@@ -26,7 +27,7 @@ export interface RSet {
   ver: number; term: string; label: string; edited: number; /** 삭제하면 잃는 총평 · 실행 계획 건수와 보낸 날을 적은 학생 수 */ texts?: number; plans?: number; sent?: number; n: number; who: string[]; classes: { id: number; name: string; n: number }[]; made_on: string; by_name: string;
 }
 interface Week { label: string; from: string; to: string; rec: boolean }
-interface MockC { id: number; year: number; round: number; name: string; date: string | null; on: boolean; has: boolean }
+interface MockC { id: number; year: number; round: number; name: string; date: string | null; on: boolean; has: boolean; /** 환산 만점이 200 이 아닌 시험에만 */ full?: number }
 interface SetsResp {
   sets: RSet[]; old: { no: number; name: string; mock_ids: number[] }[]; terms: { id: number; name: string; weeks: Week[] }[]; mocks: MockC[]; year: number | null;
   next: { name: string; range: { from: Pt; to: Pt } | null }; classes: { id: number; name: string }[]; kids: { id: string; name: string; class_id: number }[];
@@ -158,7 +159,7 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
         <div class="row">${radio("rp-range", f.only, "수업 기록 없이 모의고사만", () => { f.only = true; auto(); })}</div>
         ${back ? html`<p class="note bad" role="alert">끝 주가 시작 주보다 앞입니다.</p>` : html`<p class="note">출결 · 과제 · 태도 · 테스트를 이 범위에서만 셉니다. 비율과 감점은 끝 주가 있는 학기의 기준을 씁니다.</p>`}</fieldset>
       <fieldset><legend>넣을 ${EV} <small class="note">${f.mocks.size}개 고름</small></legend>
-        ${d.mocks.length ? html`<div class="picks">${d.mocks.map((m) => html`<label class="ck"><input type="checkbox" aria-label=${`${m.round}회 넣기`} .checked=${live(f.mocks.has(m.id))} @change=${(e: Event) => { f.touched = true; flip(f.mocks, m.id)(e); }}> <span><b>${m.year !== d.year ? `${m.year}학년도 ` : ""}${m.round}회</b> ${m.name} <small class="note">${m.date ? dlabel(m.date) : "시험 날 없음"}${m.has ? "" : " · 점수 없음"}</small></span></label>`)}</div>`
+        ${d.mocks.length ? html`<div class="picks">${d.mocks.map((m) => html`<label class="ck"><input type="checkbox" aria-label=${`${m.round}회 넣기`} .checked=${live(f.mocks.has(m.id))} @change=${(e: Event) => { f.touched = true; flip(f.mocks, m.id)(e); }}> <span><b>${m.year !== d.year ? `${m.year}학년도 ` : ""}${m.round}회</b> ${m.name} <small class="note">${m.date ? dlabel(m.date) : "시험 날 없음"}${m.has ? "" : " · 점수 없음"}${m.full ? ` · 환산 만점 ${m.full}점` : ""}</small></span></label>`)}</div>${oddBanner(d.mocks.filter((m) => m.full && f.mocks.has(m.id)).map((m) => ({ name: `${m.year !== d.year ? `${m.year}학년도 ` : ""}${m.round}회`, full: m.full! })))}`
           : html`<p class="note">이 과정 학년도의 ${EV}가 아직 없습니다.</p>`}</fieldset>
       <fieldset><legend>누구 것 <small class="note">${n}명</small></legend>
         <div class="row">${radio("rp-who", f.target === "all", "전체", () => { f.target = "all"; })}${radio("rp-who", f.target === "class", "반", () => { f.target = "class"; })}${radio("rp-who", f.target === "student", "학생", () => { f.target = "student"; })}</div>
