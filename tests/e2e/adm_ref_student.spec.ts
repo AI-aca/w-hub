@@ -85,7 +85,7 @@ test("목록: 참고용 학생은 합격 결과 · 링크 · 문자 · 자소서
   await expect(row(page, R)).not.toContainText("1개");
   await expect(chip(page, "만듦")).toHaveText(/1$/);
   await shot(page, "면접");
-  for (const w of [1707, 1280] as const) await prPhoto(page, , `interview-list-${w}`, w);
+  for (const w of [1707, 1280] as const) await prPhoto(page, 922, `interview-list-${w}`, w);
 });
 
 test("주소로 바로 열기 · 학생 화면 탭 · 모의면접 고르기: 까닭이 보이고 새로 넣을 수 없음", async ({ page }) => {

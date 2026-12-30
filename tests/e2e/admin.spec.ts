@@ -367,7 +367,7 @@ test("바뀐 내역: 한국어 검색은 서버 한 번(terms) · 작업공간·
   await expect(wsHead).toHaveCount(1);
   await expect(t.locator("tbody tr .log-ws")).toHaveCount(3);
   await expect(t.locator("tbody td", { has: page.locator("b", { hasText: "가상 기간" }) }).first()).toHaveText("가상 기간");
-  for (const w of [1707, 1280] as const) await prPhoto(page, , `change-log-${w}`, w);
+  for (const w of [1707, 1280] as const) await prPhoto(page, 922, `change-log-${w}`, w);
   await page.getByLabel("작업공간", { exact: true }).selectOption("weiz");
   await expect(t.locator("tbody tr")).toHaveCount(2);
   await expect(wsHead).toHaveCount(0);
