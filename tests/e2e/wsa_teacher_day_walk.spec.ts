@@ -333,7 +333,7 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
     const fin = op.waitForResponse(async (r) => { if (!(r.request().postData() ?? "").includes("admJobGet")) return false; try { const j = (await r.json()).job; return ["done", "failed", "stopped"].includes(j?.status); } catch { return false; } }, { timeout: 180_000 });
     await row(op, who).getByRole("button", { name: "진단하기" }).click();
     // 가짜 AI 의 생기부 글은 1학년뿐인데 3-1까지로 골랐으므로 시작 전에 한 번 묻는다
-    await op.getByRole("dialog", { name: "반영 학기 확인" }).getByRole("button", { name: "그대로 진행" }).click({ timeout: 60_000 });
+    await op.getByRole("dialog", { name: "반영 학기 확인" }).getByRole("button", { name: "없는 학기는 만점으로 치고 진단하기" }).click({ timeout: 60_000 });
     const jr = await (await fin).json();
     expect(jr.job.status, `원장 진단 작업: ${jr.job.error ?? ""}`).toBe("done");
     await oc.close();
@@ -382,7 +382,7 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
   await press(row(page, who).locator("td").first());
   await idle(page);
   const kinds = page.getByRole("tablist", { name: "예상질문 종류" });
-  await press(kinds.getByRole("tab", { name: /생기부 기반/ }));
+  await press(kinds.getByRole("tab", { name: /생기부로 만든/ }));
   // 질문 만들기는 관리 권한만(iqview.ts · 원장님 확정 12-19) — 편집 선생님에게는 단추가 없어야 하고, 빈 칸에 까닭이 보여야 한다
   await page.waitForTimeout(500);
   const mk = await page.getByRole("button", { name: /질문 만들기|^만들기$/ }).count();
@@ -431,7 +431,7 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
   await expect(page.getByLabel(new RegExp(`${who}.* 1차 합불$`)).first()).toHaveValue("합");
   await shot(page, "지원합격_합");
   const p1 = await homeKey(page, '.ht-g[data-key="adm_pass"]');
-  done("5f. 지원·합격 1차 합", "새로 고친 뒤 남음", `홈 합불 미입력 앞: ${p0 || "없음"} / 뒤: ${p1 || "없음"}`);
+  done("5f. 지원·합격 1차 합", "새로 고친 뒤 남음", `홈 결과 안 넣은 학생 앞: ${p0 || "없음"} / 뒤: ${p1 || "없음"}`);
 });
 
 test("6 실전특강 주간 기록: 이 선생님 칸 · 과제 넣기 → 새로 고침 · 평가 · 반편성 · 리포트(실전특강은 센터 범위 없음)", async ({ page }) => {

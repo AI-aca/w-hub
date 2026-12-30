@@ -317,7 +317,7 @@ Deno.test("지원 구간 문턱: 310 · 290 · 270 · 250 은 그 구간, 1점 �
   const L = W.CUTOFFS.map((c) => c.label);
   for (const [i, m] of [310, 290, 270, 250].entries()) deepStrictEqual([W.bandFor(m), W.bandFor(m - 1), W.bandFor(m - 0.5)], [L[i], L[i + 1], L[i + 1]], String(m));
 });
-Deno.test("합불 미입력(알약 · 홈 할 일 · 첫 학년도 고르기): 최종이 합·불일 때만 정해진 것 — 1차 합 뒤 저절로 적힌 '대기'도 미입력", () => {
+Deno.test("결과 안 넣은 학생(알약 · 홈 할 일 · 첫 학년도 고르기): 최종이 합·불일 때만 정해진 것 — 1차 합 뒤 저절로 적힌 '대기'도 미입력", () => {
   const sci = (k: PassKey, v: PassValue) => ({ target: "가상과고", ...passCascade(k, v) }), gif = (k: PassKey, v: PassValue) => ({ gifted_school: "가상영재", ...passCascade(k, v) });
   // [줄, 과학고(B 는 외고) 지원학교, 작업공간 B, 합불 미입력, 학년도 고르기에서 안 정해짐]
   const T: [string, PassRow & { target?: string }, boolean, boolean, boolean][] = [

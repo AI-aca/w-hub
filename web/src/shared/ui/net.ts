@@ -20,10 +20,10 @@
 //   · 창이 열려 있으면 이 자리(#net)가 맨 위 창 안, 머리 줄(제목·✕) 바로 아래에 붙는다 — 알림 상자와 같은 길(dialog.ts raiseToasts, 중간 1).
 //   · 화면 읽기 프로그램: 8초 안내·연결 끊김은 처음부터 있는 빈 알림 자리(role=status)의 글만 바꿔 읽힌다(낮음 4). 실패 띠는 role=alert.
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
-import { html, type TemplateResult } from "lit-html";
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { saidCount, shownSomewhere } from "./dlgerr";
 import { type Band, gotRead, lostReads, missRead, readAgain, readHandled, unbandAll } from "./net_lost";
+import { onHere } from "./net_here";
 import { after, bandSaid, inLoop, toast } from "./ui";
 
 /** 읽기만 하는 서버 동작(이 밖은 저장으로 본다). 이름 목록만 빌드 때 web/vite.config.ts 가 tests/server/race_map.json 에서 뽑아 넣는다
@@ -32,13 +32,7 @@ declare const __WHUB_READS__: string[] | undefined;
 const READS: ReadonlySet<string> = new Set(typeof __WHUB_READS__ === "undefined" ? [] : __WHUB_READS__);
 /** 읽기 동작인지(api.ts 가 같은 요청 합치기에서 '저장이 끝났는지'를 셀 때 쓴다) */
 export const isReadAction = (action: string): boolean => READS.has(action);
-
-/** 화면 안 그 자리의 실패 표시(목록·표·탭이 자료를 못 받았을 때) — 무엇이 안 됐는지 + 까닭 한 줄 + [다시 시도](그 자리만 다시 부름). 실패 띠와 같은 모양.
- *  old = 앞 자료를 그대로 보이는 중(그 위에 놓을 때) */
-export function failHere(msg: string, retry: () => void, old = false): TemplateResult {
-  if (ui.band && bandWhy === msg) after(0, () => { const same = lostReads().filter((x) => x.msg === msg); if (bandWhy === msg && saidCount(document, msg) >= Math.max(1, same.length)) { for (const x of same) x.band = false; settle(); } }); // 띠가 먼저 뜬 뒤에야 그 자리가 그려짐(다른 자료를 기다리던 설정 화면 등) → 같은 까닭의 띠는 거둔다(틀138). 같은 글로 못 받은 읽기가 더 있으면(보인 자리 < 못 받은 읽기) 둔다
-  return html`<div class="net-band net-here" role="alert"><span>${old ? "새로 불러오지 못했습니다(앞 자료를 보고 있습니다)" : "불러오지 못했습니다"}: ${msg}</span><button type="button" class="btn sm" @click=${retry}>다시 시도</button></div>`;
-}
+export { failHere } from "./net_here";
 
 /** 없어도 화면이 되는 받기 — 기다림·실패 표시를 켜지 않는다(로고: brand.ts 가 실패를 삼키고 글자 표시로 둔다) */
 const QUIET: ReadonlySet<string> = new Set(["brandGet"]);
@@ -336,6 +330,12 @@ function dropBand(): void { unbandAll(); ui.band?.remove(); ui.band = null; band
 function settle(): void {
   const left = lostReads().filter((x) => x.band), x = left.at(-1); if (!x) dropBand(); else if (!left.some((y) => y.msg === bandWhy)) showBand(x.msg, x.kind);
 }
+/** 화면 안 실패 표시(net_here.ts failHere)가 msg 를 말하기 시작함 → 같은 까닭의 읽기 띠를 거둔다(틀138). 같은 글로 못 받은 읽기가 더 있으면(보인 자리 < 못 받은 읽기) 둔다 */
+onHere((msg) => {
+  const same = lostReads().filter((x) => x.msg === msg);
+  if (!ui.band || bandWhy !== msg || saidCount(document, msg) < Math.max(1, same.length)) return;
+  for (const x of same) x.band = false; settle();
+});
 function showBand(msg: string, kind: Band, unsure = false): void {
   ui.band?.remove(); bandOf = ""; bandWhy = kind === "write" ? "" : msg;
   const m = mainEl();

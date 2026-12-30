@@ -9,6 +9,7 @@ import * as M0 from "./wadmission/sci_more_original.js";
 import * as C from "../../supabase/functions/api/lib/admission_scicards.ts";
 import { advicePrep } from "../../supabase/functions/api/lib/admission_advice.ts";
 import * as W from "../../supabase/functions/api/lib/admission_score.ts";
+import { sayAi, sayTo } from "../../supabase/functions/api/lib/admission_pub.ts";
 import { mergeExtract, unknownTerms } from "../../supabase/functions/api/lib/admission_termtag.ts";
 import { makeExtract, rng } from "./wadmission/gen.ts";
 // deno-lint-ignore no-explicit-any
@@ -30,6 +31,10 @@ function report(k: string) {
 }
 /** 결과표가 비었을 때의 안내 한 줄만 일부러 다름(이름 통일: 분석 리포트 → 진단 결과표). 나머지는 원본과 글자까지 같아야 함 */
 const EMPTY_OLD = "분석 리포트가 존재하지 않습니다.", EMPTY_NEW = "진단 결과표가 아직 없습니다.";
+/** 성적 없는 학기를 이르는 말만 일부러 다름(원장님 12-31). 원본 카드의 근거 문장에서 그 말만 바꿔 견준다 */
+const OLD_TERM = "미산출 (만점 반영)", NEW_TERM = "성적 없음 (감점 없음)";
+// deno-lint-ignore no-explicit-any
+const oldCards = (d: unknown, scores: unknown): any[] => M.generateScoreCardsData(d, scores, "관리자").map((c: any) => ({ ...c, quote: c.quote.map((q: unknown) => (typeof q === "string" ? q.replaceAll(OLD_TERM, NEW_TERM) : q)) }));
 const opts = { sanitizeOps: false, sanitizeResources: false };
 
 Deno.test({ name: "30항목 카드 = 원본 generateScoreCardsData(관리자) · W-HUB 점수로 만들어도 같음 · 이상한 칸이면 둘 다 던짐", ...opts, fn: () => {
@@ -40,7 +45,7 @@ Deno.test({ name: "30항목 카드 = 원본 generateScoreCardsData(관리자) ·
       const safe = r() < 0.7, d = makeExtract(r, safe);
       const os = run(() => S.calculateRecordScore(d).scores);
       if (os.threw) continue;
-      const o = run(() => M.generateScoreCardsData(d, os.v, "관리자")), w = run(() => C.sciCards(d, os.v));
+      const o = run(() => oldCards(d, os.v)), w = run(() => C.sciCards(d, os.v));
       if (o.threw) threw++;
       tally("sciCards", same(w, o));
       const ws = run(() => W.toSciShape(W.scoreByStage(d, "ALL")).scores);
@@ -52,7 +57,7 @@ Deno.test({ name: "30항목 카드 = 원본 generateScoreCardsData(관리자) ·
   for (const k of ["mathGrades", "gradeDropsExtracted", "mathSeteukExtracted", "negativeCharacterExtracted", "volunteerHoursExtracted", "attendanceExtracted", "peerRelationsExtracted"]) {
     for (const v of [7, "가상 글자", null, { "2-1": null }, { korEng: 3 }, [1, 2, "가상"], {}]) {
       const d = { ...makeExtract(rng(k.length), true), [k]: v };
-      const o = run(() => M.generateScoreCardsData(d, {}, "관리자")), w = run(() => C.sciCards(d, {}));
+      const o = run(() => oldCards(d, {})), w = run(() => C.sciCards(d, {}));
       if (o.threw) threw++;
       tally("sciCards", same(w, o));
     }
@@ -119,6 +124,22 @@ Deno.test({ name: "옮겨 온 채점 결과의 영역별 점수(결과 요약의
   console.log(`  영역별 점수: 비교 ${n}건 · 낼 수 없는 근거 ${none}건`);
   ok(n > CASES / 2, "비교한 것이 너무 적음");
   for (const d of [null, undefined, {}, [], "글자", 3]) deepStrictEqual(C.sciAreas(d), null, `근거 ${JSON.stringify(d)}`);
+}});
+
+Deno.test({ name: "성적 없는 학기를 이르는 말: 새로 만드는 줄 · 저장된 근거와 총평 · AI 글 속 옛 말 모두 '성적 없음 (감점 없음)' · 점수는 그대로 · 관리가 아닌 계정도 같은 글", ...opts, fn: () => {
+  const base = { mathGrades: ["2-1 수학 A", "2-2학기 성취도"], sciGrades: ["2-1 과학 B"], gradeDropsExtracted: { korEng: ["3-1 국어 누락"], socHisInfo: [], moralTech: [] } };
+  const old = { ...base, mathGrades: [...base.mathGrades, `3-1학기 ${OLD_TERM}`] }, rep = `가상 총평: 3-1학기 ${OLD_TERM}입니다.\n**미산출**(만점 반영) · 미산출 자료`;
+  for (const admin of [true, false]) {
+    const x = C.sciBasis(old, rep, 300, admin), q = x.cards.map((c) => c.quote as string[]);
+    deepStrictEqual(q[0], ["2-1 수학 A", "2-2학기 성취도", `3-1학기 ${NEW_TERM}`], "저장된 옛 말");
+    deepStrictEqual(q[1], ["2-1 과학 B", `2-2학기 ${NEW_TERM}`, `3-1학기 ${NEW_TERM}`], "새로 만드는 줄");
+    deepStrictEqual(q[2], [`3-1 국어 ${NEW_TERM}`]);
+    deepStrictEqual(x.report, `가상 총평: 3-1학기 ${NEW_TERM}입니다.\n**성적 없음** (감점 없음) · 미산출 자료`, "총평(다른 '미산출'은 그대로)");
+    const y = C.recordBasis(old, W.scoreByStage(old, "ALL"), { summary: `가상 조언 ${OLD_TERM}.`, penaltyWarnings: [`가상 주의 ${OLD_TERM}`] }, "ALL", 300, admin, rep);
+    ok(!JSON.stringify(y).includes("만점 반영") && y.report.includes(`가상 조언 ${NEW_TERM}.`) && y.report.includes(`- 가상 주의 ${NEW_TERM}`), y.report);
+  }
+  for (const m of ["parent", "teacher", "admin"] as const) deepStrictEqual([sayAi(rep, m, m === "admin"), sayTo(rep, m, m === "admin")].map((s) => s.includes("만점 반영")), [false, false], `결과표 ${m}`);
+  deepStrictEqual(C.sciAreas(old), C.sciAreas(base), "점수는 말과 상관없음");
 }});
 
 // 항목 116 고칠 것 2: 새 진단·옮겨 온 옛 생기부분석 결과(engine 'record')도 같은 '점수 근거' 모양(recordBasis). AI 는 부르지 않는다.
@@ -216,7 +237,7 @@ Deno.test({ name: "반영할 성적이 한 과목도 없으면 관문을 '안정
     const sc = (d: unknown) => ({ ...W.scoreByStage(d, st), gate: W.gateByStage(d, st) }), n = sc(none), o = sc(one);
     deepStrictEqual([n.gate.status, n.gate.counted, W.gateBlank(n.gate), o.gate.counted, W.gateBlank(o.gate)], ["pass", 0, true, 1, false]);
     const rn = C.recordBasis(none, n, null, st, n.currentTotal, true).report, ro = C.recordBasis(one, o, null, st, o.currentTotal, true).report;
-    ok(rn.includes(`**내신 관문**: ${W.GATE_BLANK_MSG}`) && !rn.includes("안정적"), `${st}: 성적 없음`);
+    ok(rn.includes(`**내신으로 지원할 수 있나**: ${W.GATE_BLANK_MSG}`) && !rn.includes("안정적"), `${st}: 성적 없음`);
     ok(ro.includes("안정적") && !ro.includes(W.GATE_BLANK_MSG), `${st}: 한 과목`);
     deepStrictEqual([advicePrep(n, st, none, {}).payload.gate!.message, advicePrep(o, st, one, {}).payload.gate!.message], [W.GATE_BLANK_MSG, W.gateMessage("pass")]);
   }
@@ -238,11 +259,11 @@ Deno.test({ name: "새 진단 점수 근거: 반영 학기 밖의 기록은 근�
     mathSciBehaviorExtracted: { "1": { giftedArr: ["가상 영재성"], excellentArr: [] }, "2": { giftedArr: [], excellentArr: ["가상 우수"] } }, mathResearchExtracted: ["2-1 가상 탐구"] };
   const q = (st: W.Stage) => C.recordBasis(d, W.scoreByStage(d, st), null, st, W.scoreByStage(d, st).currentTotal, true).cards.map((c) => c.quote as string[]);
   const a = q("A"), all = q("ALL");
-  deepStrictEqual(a[0], ["1-1 수학 A", "2-1학기 미산출 (만점 반영)", "2-2학기 미산출 (만점 반영)", "3-1학기 미산출 (만점 반영)"]);
-  deepStrictEqual(a[1], ["2-1학기 미산출 (만점 반영)", "2-2학기 미산출 (만점 반영)", "3-1학기 미산출 (만점 반영)"]);
+  deepStrictEqual(a[0], ["1-1 수학 A", "2-1학기 성적 없음 (감점 없음)", "2-2학기 성적 없음 (감점 없음)", "3-1학기 성적 없음 (감점 없음)"]);
+  deepStrictEqual(a[1], ["2-1학기 성적 없음 (감점 없음)", "2-2학기 성적 없음 (감점 없음)", "3-1학기 성적 없음 (감점 없음)"]);
   deepStrictEqual(a[2], [], "하락 과목도 학기 밖이면 없음");
   deepStrictEqual(a[9], ["[1-1학기] 소계 2점", "[상(탁월)] 가상 깊은 탐구"]);
   deepStrictEqual(a[11], ["[1학년] 소계 5점", "[상(탁월)] 가상 영재성"]);
   deepStrictEqual(a[6], ["2-1 가상 탐구"], "개수로 세는 항목은 셈도 학기를 가리지 않으므로 그대로");
-  deepStrictEqual([all[0], all[2], all[9].length, all[11].length], [["1-1 수학 A", "2-1 수학 B", "3-1 수학 C", "2-2학기 미산출 (만점 반영)"], ["2-1 국어 B"], 4, 4]);
+  deepStrictEqual([all[0], all[2], all[9].length, all[11].length], [["1-1 수학 A", "2-1 수학 B", "3-1 수학 C", "2-2학기 성적 없음 (감점 없음)"], ["2-1 국어 B"], 4, 4]);
 }});

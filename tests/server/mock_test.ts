@@ -329,7 +329,12 @@ Deno.test({ name: "문서 61: 모의고사는 성적 › 모의고사 한 곳에
   ok200(await W(wk, "cutSave", { term_id: I.term, round: 1, grp: 1, value: 100 }), "옛 실전특강 커트라인 칸: 이은 회차 번호로 저장은 되지만 셈은 읽지 않음");
   const ev = ok200(await W(wk, "evalClass", { term_id: I.term, class_id: I.A }));
   const row = ev.rows.find((r: J) => r.student_id === S.가);
-  ok(Math.abs(row.mock100 - kOf(S.가).conv! / 2) < 1e-9, "평가 모의 몫 = 그 회 환산 ÷ 2");
+  // 그 회 환산 만점(문항 배점 합 × 환산 비율, 수학 + 과학)을 따로 셈해 만점 대비 100점과 견준다
+  const mxs = await sql`select s.key, sum(i.max)::float as mx from assess.items i join assess.sections s on s.id = i.section_id where i.assessment_id = ${I.e} group by s.key`;
+  const [{ conv: cv }] = await sql`select config->'conv' as conv from assess.assessments where id = ${I.e}`;
+  const ratio = (v: string | number) => { const [a, b] = String(v).split("/").map(Number); return b ? a / b : a; };
+  const full = mxs.reduce((a, x) => a + (x.mx as number) * ratio((cv as J)[x.key as string]), 0);
+  ok(full > 0 && Math.abs(row.mock100 - kOf(S.가).conv! / full * 100) < 1e-9, `평가 모의 몫 = 그 회 환산 ÷ 만점(${full}) × 100`);
   const cr = await sql`select name, math::float as math, sci::float as sci, total::float as total from assess.cutoffs where assessment_id = ${I.e} order by sort, id`;
   ok(cr.length > 0, "이 모의고사에 커트라인 줄이 있음");
   eq(ev.cut[1], cutBySchool(cr as unknown as Parameters<typeof cutBySchool>[0]), "평가 커트라인 = 모의고사 커트라인 줄");

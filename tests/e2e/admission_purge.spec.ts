@@ -93,7 +93,7 @@ test.beforeAll(async ({ request }) => {
 });
 test.afterAll(() => sql(`update core.workspace_areas set ready = false where area = 'admission'`));
 
-for (const [n, ws, card, no] of [[A, "weiz", "올린 생기부", "1"], [B, "yonsei", "생기부 PDF", "4"]] as const) {
+for (const [n, ws, card, no] of [[A, "weiz", "올린 생기부", "1"], [B, "yonsei", "올린 생기부", "4"]] as const) {
   test(`생기부 원본(${ws === "weiz" ? "작업공간 A" : "작업공간 B"}): 확인 창 → 진단 없는 파일은 줄까지 · 새로 고쳐도 없음`, async ({ page }) => {
     await open(page, `/#/${ws}/record/${S[n]}`);
     const box = page.getByLabel(card, { exact: true }).first(), row = box.locator("tbody tr").filter({ hasText: "잘못 올린 파일.pdf" });
@@ -127,7 +127,7 @@ test("진단한 파일: 진단은 남고 숨긴 것 카드에 '원본 삭제됨'
   await shot(page, "15_숨긴것카드", hid);
 });
 
-test("합격 사례로 등록된 생기부 · 숨긴 진단만 있는 파일: 확인 창이 서버가 센 대로 무엇이 남는지 적음", async ({ page }) => {
+test("합격한 학생 목록에 등록된 생기부 · 숨긴 진단만 있는 파일: 확인 창이 서버가 센 대로 무엇이 남는지 적음", async ({ page }) => {
   test.skip(BEFORE);
   sql(`with r as (insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at) values ('${S[A]}', 'ALL', '${S[A]}/case.pdf', '사례로 쓰는 파일.pdf', 1000, '${TEXT(A)}', now()) returning id, student_id, storage_bucket, storage_path),
     d as (insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, scores_json, status) select student_id, id, 'ALL', 200, 'pass', '{"currentTotal":200}', 'archived' from r),
@@ -135,7 +135,7 @@ test("합격 사례로 등록된 생기부 · 숨긴 진단만 있는 파일: �
     insert into admission.exemplars (workspace_id, file_id, category, kind, outcome, content) select 'weiz', id, 'math_inquiry', 'text', 'sci_final', '가상 자동 사례 ' || g from x, generate_series(1, 2) g`);
   await open(page, `/#/weiz/record/${S[A]}`);
   const row = page.getByLabel("올린 생기부", { exact: true }).first().locator("tbody tr").filter({ hasText: "사례로 쓰는 파일.pdf" });
-  await purge(page, async () => { await row.locator('[data-act="record-file-manage"]').click(); await dlg(page, "파일 관리").locator('[data-act="record-purge"]').click(); }, ["진단 1건(숨긴 진단도 셈)", "저장한 사례 2건도 남습니다", "합격 사례가 다시 이어집니다"], "16_합격사례로쓰는파일_확인창");
+  await purge(page, async () => { await row.locator('[data-act="record-file-manage"]').click(); await dlg(page, "파일 관리").locator('[data-act="record-purge"]').click(); }, ["진단 1건(숨긴 진단도 셈)", "저장한 문장 2개도 남습니다", "합격한 학생 목록에 다시 이어집니다"], "16_합격사례로쓰는파일_확인창");
   await expect(row).toHaveCount(0);
   await page.goto("/#/weiz/record/cases");
   await expect(page.locator(".content tbody tr").filter({ hasText: A }).first()).toContainText("원본 삭제됨");
@@ -156,13 +156,13 @@ test("저장소에 파일이 없으면: 삭제하지 못했다고 알리고, 다
   await expect(d).toHaveCount(0);
 });
 
-test("합격 사례: 저장한 사례가 있으면 줄이 '원본 삭제됨'으로 · 없으면 줄까지", async ({ page }) => {
+test("합격 사례: 저장한 문장이 있으면 줄이 '원본 삭제됨'으로 · 없으면 줄까지", async ({ page }) => {
   await open(page, "/#/weiz/record/exemplars");
   const main = page.locator(".content"), row = (t: string) => main.locator("tbody tr").filter({ hasText: t });
   await expect(row("가상합격하나").first()).toBeVisible();
   await shot(page, "21_합격사례");
   if (BEFORE) return;
-  for (const [t, keep] of [["가상합격하나", "사례 1건"], ["가상합격둘", "목록 줄까지"]]) await purge(page, () => page.getByRole("button", { name: new RegExp(`${t}.*완전히 삭제`) }).click(), [t, keep], `22_${t}_확인창`);
+  for (const [t, keep] of [["가상합격하나", "문장 1건"], ["가상합격둘", "목록 줄까지"]]) await purge(page, () => page.getByRole("button", { name: new RegExp(`${t}.*완전히 삭제`) }).click(), [t, keep], `22_${t}_확인창`);
   await page.reload();
   // 남은 줄은 숨긴 파일 쪽으로 옮겨 감
   await page.getByLabel("숨긴 파일 보기").check();

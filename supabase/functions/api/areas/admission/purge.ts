@@ -1,6 +1,6 @@
 // 입시 › 완전히 삭제 — 잘못 올린 생기부 원본 · 합격 사례 원본 · 입학요강(기출) 파일을 관리 권한이 저장소에서 정말 삭제한다(원장님 12-28, 옛 사이트처럼).
 //   권한 = 지금 [숨기기]와 같다: 생기부 = 관리(맡은 센터 학생만), 합격 사례 · 입학요강 = 센터 제한 없는 관리. [숨기기 · 다시 보이기]는 그대로 있다.
-//   삭제하는 것 = 저장소의 파일 + 그 파일에서 바꾼 글자. 남는 것(원본 record_index.html 629 · 1165줄의 확인 글):
+//   삭제하는 것 = 저장소의 파일 + 그 파일에서 읽은 글. 남는 것(원본 record_index.html 629 · 1165줄의 확인 글):
 //     - 생기부로 만든 진단이 있으면 진단은 그대로. 파일 줄도 남아 '숨긴 생기부·진단'에 '원본 삭제됨'으로 보인다. 진단이 없으면 줄까지 삭제한다.
 //     - 합격 사례 파일에서 저장한 사례는 그대로. 사례가 있으면 파일 줄도 남아 '원본 삭제됨'으로 보인다. 없으면 줄까지 삭제한다.
 //     - 합격 사례로 자동 등록된 생기부면 저장한 문장은 남고, 그 학생의 다른 생기부가 있으면(또는 새로 올리면) 그 파일로 다시 이어진다(lib/admission_exauto.ts).
@@ -41,7 +41,7 @@ export default [
       if (f.purged) return { done: true };
       const [c] = await tx`select (select count(*) from admission.diagnoses where record_file_id = ${n})::int as diagnoses, count(*)::int as ex_files,
         coalesce(sum((select count(*) from admission.exemplars e where e.file_id = x.id)), 0)::int as ex_cases from admission.exemplar_files x where x.record_file_id = ${n}`;
-      if (c.ex_files) admWideOnly(access!, "합격 사례로 등록된 생기부");
+      if (c.ex_files) admWideOnly(access!, "합격한 학생 목록에 등록된 생기부");
       const [j] = await tx`select 1 from core.jobs where workspace_id = ${ws} and area = ${AREA} and status in ('queued', 'running')
         and (target->>'record_file_id' = ${String(n)} or result->>'src_record_file_id' = ${String(n)}
           or target->>'exemplar_file_id' in (select x.id::text from admission.exemplar_files x where x.record_file_id = ${n})) limit 1`;
@@ -81,12 +81,12 @@ export default [
     name: "admExFilePurge", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }): Promise<Plan> => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
-      admWideOnly(access!, "합격 사례");
+      admWideOnly(access!, "합격생 생기부 문장");
       const n = idOf(b.file_id);
       const [f] = await tx`select storage_bucket as bucket, storage_path as path, record_file_id, legacy_key from admission.exemplar_files where id = ${n} and workspace_id = ${ws} for update`;
-      if (!f) fail("없는 합격 사례 파일입니다.", 404, "not_found");
+      if (!f) fail("없는 합격생 생기부 파일입니다.", 404, "not_found");
       if (isPurged(f.path)) return { done: true };
-      if (f.record_file_id) fail("학생의 생기부 파일을 같이 쓰는 사례입니다. 그 학생 화면의 생기부에서 삭제해 주세요.", 409, "student_file");
+      if (f.record_file_id) fail("학생의 생기부 파일을 같이 쓰는 줄입니다. 그 학생 화면의 생기부에서 삭제해 주세요.", 409, "student_file");
       const [j] = await tx`select 1 from core.jobs where workspace_id = ${ws} and area = ${AREA} and status in ('queued', 'running') and target->>'exemplar_file_id' = ${String(n)} limit 1`;
       if (j) fail("이 파일로 작업이 진행 중입니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
       await tx`update admission.exemplar_files set status = 'archived' where id = ${n}`;
@@ -111,7 +111,7 @@ export default [
     name: "admMatPurge", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }): Promise<Plan> => {
       admWs(ws);
-      admWideOnly(access!, "입학요강·기출 자료");
+      admWideOnly(access!, "입학요강·지난 입학시험");
       const [m] = await tx`update admission.materials set status = 'archived' where id = ${idOf(b.id)} and workspace_id = ${ws} returning id::int as id, storage_bucket as bucket, storage_path as path, file_name, legacy_key`;
       if (!m) fail("없는 파일입니다.", 404, "not_found");
       await startLog(tx, "mat", m.id, me.email, ws, { file_name: m.file_name, legacy_key: m.legacy_key });

@@ -94,7 +94,7 @@ async function addFile(person: string, outcome: string, school: string, path: st
 test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(입력·관리)·지어낸 지시문·저장된 가상 사례", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`);
-  sql(addPromptsSql("weiz", ["pdf", "common", "area1", "area2", "area3"])); // 사례 올리기(pdf)·뽑기(공통·영역) 잠금을 푸는 지어낸 지시문
+  sql(addPromptsSql("weiz", ["pdf", "common", "area1", "area2", "area3"])); // 사례 올리기(pdf)·문장 모으기(공통·영역) 잠금을 푸는 지어낸 지시문
   S.owner = await token(request, "owner@test.kr", "원장");
   const m = (role: string) => ({ workspace_id: "weiz", area: "admission", role, center_ids: null });
   for (const [e, r, n] of [["ex-ed@test.kr", "editor", "사례입력"], ["ex-ad@test.kr", "admin", "사례관리"]]) {
@@ -112,23 +112,23 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(입�
 
 test("권한: 입력은 합격 사례 탭이 없고 주소로 와도 막힘", async ({ page }) => {
   await open(page, "ex-ed@test.kr", "/#/weiz/record/exemplars");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "올리기·진단 기록"]);
-  await expect(page.getByTestId("denied")).toContainText("‘합격 사례 관리’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다."); // 공용 권한 안내(6-C)
+  await expect(tabs(page)).toHaveText(["생기부 진단", "여러 명 한 번에", "지난 작업 보기"]);
+  await expect(page.getByTestId("denied")).toContainText("‘합격생 생기부 문장’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다."); // 공용 권한 안내(6-C)
 });
 
-test("손으로 올리는 구역이 없음(원장님 12-19): 제목 '합격 사례 관리' · 자동으로 등록된다는 한 줄 · 번호는 ①부터 · 올리기 단추 없음", async ({ page }) => {
+test("손으로 올리는 구역이 없음(원장님 12-19): 제목 '합격생 생기부 문장' · 자동으로 등록된다는 한 줄 · 번호는 ①부터 · 올리기 단추 없음", async ({ page }) => {
   await addFile("가상갑", "gifted_doc", "가상중", "1700000000001_bbbbbbbbbbb1.pdf");
   await addFile("가상을", "gifted_doc", "", "1700000000002_bbbbbbbbbbb2.pdf"); // 학교를 못 찾은 파일(③에서 넣는다)
   await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
   // 왼쪽 목록의 '합격 사례'는 보기 전용 화면(항목 169). 이 화면은 주소 · 결과표 · 홈 할 일에서 열린다
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "합격 사례", "올리기·진단 기록", "생기부 설정"]);
+  await expect(tabs(page)).toHaveText(["생기부 진단", "여러 명 한 번에", "합격한 학생 목록", "지난 작업 보기", "생기부 설정"]);
   await page.setViewportSize({ width: 1707, height: 897 });
-  await expect(page.getByLabel("뽑을 파일 고르기").getByRole("checkbox", { name: /가상갑.* 고르기/ })).toBeVisible();
+  await expect(page.getByLabel("문장 모을 파일 고르기").getByRole("checkbox", { name: /가상갑.* 고르기/ })).toBeVisible();
   await shot(page, "01_올리기_없음");
-  await expect(page.locator("h1.title")).toHaveText("합격 사례 관리");
-  await expect(page.locator(".content")).toContainText("합격 사례는 최종 합격한 학생의 생기부가 자동으로 등록됩니다. 여기서는 이미 등록된 사례를 뽑고 고칩니다.");
-  await expect(page.getByLabel("뽑을 파일 고르기").getByRole("checkbox", { name: /가상갑.* 고르기/ })).toBeVisible();
-  await expect(page.locator(".content h2")).toHaveText(["① 뽑을 파일 고르기", "② 저장된 합격 사례", "③ 보관된 원본 PDF"]);
+  await expect(page.locator("h1.title")).toHaveText("합격생 생기부 문장");
+  await expect(page.locator(".content")).toContainText("최종 합격한 학생의 생기부가 자동으로 등록됩니다. 여기서는 그 생기부에서 문장을 모으고 고칩니다.");
+  await expect(page.getByLabel("문장 모을 파일 고르기").getByRole("checkbox", { name: /가상갑.* 고르기/ })).toBeVisible();
+  await expect(page.locator(".content h2")).toHaveText(["① 문장 모을 파일 고르기", "② 저장된 문장", "③ 보관된 원본 PDF"]);
   await expect(page.locator("main").getByRole("button", { name: /올리기|PDF 고르기/ })).toHaveCount(0);
   await expect(page.locator("main input[type=file]")).toHaveCount(0);
   await clean(page, "올리기 구역 없음");
@@ -137,55 +137,55 @@ test("손으로 올리는 구역이 없음(원장님 12-19): 제목 '합격 사�
 test("① 추출(관리): 고르기 → 확인 → 바로 저장 → ②에 신규 표시 · 안내는 '저장된 뒤 ②에서 확인' (작업은 가짜 응답)", async ({ page }) => {
   const started: number[] = [];
   await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
-  const card = page.getByLabel("뽑을 파일 고르기");
-  await expect(card.getByRole("note")).toContainText("뽑은 문장은 사람이 고르지 않고 바로 저장됩니다.");
+  const card = page.getByLabel("문장 모을 파일 고르기");
+  await expect(card.getByRole("note")).toContainText("모은 문장은 사람이 고르지 않고 바로 저장됩니다.");
   await expect(card.getByRole("note")).toContainText("저장된 뒤 ②에서 꼭 확인");
   await expect(card).not.toContainText("저장 전에");
   await expect(card.locator("tbody tr"), "이미 사례가 있는 파일은 기본 목록에서 뺌").toHaveCount(2);
-  await card.getByText("이미 사례가 저장된 파일도 보기(다시 뽑기)").click();
+  await card.getByText("이미 문장을 모은 파일도 보기(다시 모으기)").click();
   await expect(card.locator("tbody tr")).toHaveCount(3);
-  await expect(card.locator("tbody tr").filter({ hasText: "가상먼저" })).toContainText("사례 2건");
-  await card.getByText("이미 사례가 저장된 파일도 보기(다시 뽑기)").click();
+  await expect(card.locator("tbody tr").filter({ hasText: "가상먼저" })).toContainText("문장 2개");
+  await card.getByText("이미 문장을 모은 파일도 보기(다시 모으기)").click();
   let polls = 0;
   await page.route(API, async (r: Route) => {
     const b = r.request().postDataJSON() as J;
     if (b.action === "admExExtractStart") { started.push(b.file_id); return r.fulfill({ json: { ok: true, job_id: `00000000-0000-4000-8000-${String(b.file_id).padStart(12, "0")}` } }); }
     if (b.action === "admExJobGet") {
       const id = Number(b.job_id.slice(-12));
-      if (++polls <= 2) return r.fulfill({ json: { ok: true, job: job(b.job_id, "running", { kind: "ex_extract", steps: 2, message: "① 예시 문장·이름을 뽑는 중" }) } });
+      if (++polls <= 2) return r.fulfill({ json: { ok: true, job: job(b.job_id, "running", { kind: "ex_extract", steps: 2, message: "① 예시 문장·이름을 찾는 중" }) } });
       const [{ has }] = await db`select count(*)::int as has from admission.exemplars where file_id = ${id}`;
       if (!has) {
         sql(`insert into admission.exemplars (workspace_id, file_id, category, kind, outcome, content, created_by) values
           ('weiz', ${id}, 'sci_research', 'text', 'gifted_doc', '가상 탐구 문장 ${id}번 파일에서 용액의 농도를 비교함', 'ex-ad@test.kr')`);
       }
-      return r.fulfill({ json: { ok: true, job: job(b.job_id, "done", { kind: "ex_extract", step: 2, steps: 2, message: "사례 뽑기를 마쳤습니다: 1건 저장 · 1건은 이미 있는 사례와 겹쳐 건너뜀", result: { added: 1, skipped: 1 } }) } });
+      return r.fulfill({ json: { ok: true, job: job(b.job_id, "done", { kind: "ex_extract", step: 2, steps: 2, message: "문장 모으기를 마쳤습니다: 1개 저장 · 1개는 이미 있는 문장과 겹쳐 건너뜀", result: { added: 1, skipped: 1 } }) } });
     }
     return r.continue();
   });
-  await expect(card.getByRole("button", { name: "고른 0건 뽑기" })).toBeDisabled();
+  await expect(card.getByRole("button", { name: "고른 0명 문장 모으기" })).toBeDisabled();
   await card.getByRole("button", { name: "전체 고르기" }).click();
   await clean(page, "추출 준비");
   await shot(page, "03_추출_준비");
-  await card.getByRole("button", { name: "고른 2건 뽑기" }).click();
-  await expect(dlg(page, "합격 사례 뽑기")).toContainText("고른 2건을 뽑습니다. 시작할까요?");
-  await dlg(page, "합격 사례 뽑기").getByRole("button", { name: "확인" }).click();
+  await card.getByRole("button", { name: "고른 2명 문장 모으기" }).click();
+  await expect(dlg(page, "문장 모으기")).toContainText("고른 2명의 생기부에서 문장을 모읍니다. 시작할까요?");
+  await dlg(page, "문장 모으기").getByRole("button", { name: "확인" }).click();
   await expect(card.locator("tbody tr").nth(0)).toContainText("진행 중");
-  const end = dlg(page, "뽑기 끝");
-  await expect(end).toContainText("뽑기가 모두 끝났습니다. (2건 완료)", { timeout: 20_000 });
+  const end = dlg(page, "문장 모으기 끝");
+  await expect(end).toContainText("문장 모으기가 모두 끝났습니다. (2건 완료)", { timeout: 20_000 });
   expect(started.length).toBe(2);
-  await expect(page.getByLabel("뽑기 로그")).toContainText("완료: 1건 저장 · 1건은 중복 등으로 건너뜀 (② 저장된 합격 사례에서 확인)");
+  await expect(page.getByLabel("문장 모으기 기록")).toContainText("완료: 1건 저장 · 1건은 중복 등으로 건너뜀 (② 저장된 문장에서 확인)");
   await shot(page, "04_추출_끝");
   await end.getByRole("button", { name: "확인" }).click();
-  const saved = page.getByLabel("저장된 합격 사례");
-  await expect(saved.locator("tbody tr").filter({ hasText: "신규" })).toHaveCount(2);
-  await expect(card.locator("tbody tr"), "다 뽑은 파일은 기본 목록에서 빠짐").toHaveCount(1);
-  await expect(card).toContainText("뽑기 대기 중인 파일이 없습니다.");
+  const saved = page.getByLabel("저장된 문장");
+  await expect(saved.locator("tbody tr").filter({ hasText: "방금 넣음" })).toHaveCount(2);
+  await expect(card.locator("tbody tr"), "다 문장을 모은 파일은 기본 목록에서 빠짐").toHaveCount(1);
+  await expect(card).toContainText("문장을 모을 파일이 없습니다.");
 });
 
-test("저장된 사례 목록: 앞서 보낸 '거르기 풀기' 응답이 뒤에 보낸 검색 응답보다 늦게 와도 검색 결과를 덮지 않음(흔들림 원인, PR #80 고침 확인 검수 5절)", async ({ page }) => {
+test("저장된 문장 목록: 앞서 보낸 '거르기 풀기' 응답이 뒤에 보낸 검색 응답보다 늦게 와도 검색 결과를 덮지 않음(흔들림 원인, PR #80 고침 확인 검수 5절)", async ({ page }) => {
   await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
-  const saved = page.getByLabel("저장된 합격 사례");
-  await expect(saved.getByRole("status")).toContainText("조건에 맞는 4건");
+  const saved = page.getByLabel("저장된 문장");
+  await expect(saved.getByRole("status")).toContainText("조건에 맞는 4개");
   await saved.getByLabel("합격 구분 거르기").selectOption("none");
   await expect(saved.locator("tbody tr")).toHaveCount(1);
   // 거르기를 풀고(검색어 없음) 바로 검색: 앞 요청의 응답만 1.5초 늦춘다
@@ -205,13 +205,13 @@ test("저장된 사례 목록: 앞서 보낸 '거르기 풀기' 응답이 뒤에
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("② 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 막음) → 삭제 · ③ 이름·학교 고치기 → 숨기기 → 숨긴 파일 보기 → 다시 보이기", async ({ page }) => {
+test("② 저장된 문장(관리): 분류·구분·검색 → 고치기(겹침 막음) → 삭제 · ③ 이름·학교 고치기 → 숨기기 → 숨긴 파일 보기 → 다시 보이기", async ({ page }) => {
   await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
-  const saved = page.getByLabel("저장된 합격 사례");
-  await expect(saved.getByRole("status")).toContainText("저장된 사례 5건 (문장 4 · 명칭 1) · 조건에 맞는 4건");
+  const saved = page.getByLabel("저장된 문장");
+  await expect(saved.getByRole("status")).toContainText("저장된 문장 5개 (문장 4 · 활동 이름 1) · 조건에 맞는 4개");
   await saved.getByLabel("합격 구분 거르기").selectOption("none");
   await expect(saved.locator("tbody tr")).toHaveCount(1);
-  await expect(saved.locator("tbody tr")).toContainText("기존 요약");
+  await expect(saved.locator("tbody tr")).toContainText("구분 없음");
   await saved.getByLabel("합격 구분 거르기").selectOption("");
   await expect(saved.locator("tbody tr")).toHaveCount(4); // 거르기를 푼 목록을 받은 뒤 검색(기다리지 않으면 앞 상태 1줄을 보고 지나가 '수정'이 4개 잡히던 흔들림)
   await saved.getByLabel("내용 검색").fill("빛의 굴절");
@@ -221,15 +221,15 @@ test("② 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   // [수정] → 사례 고치기 창(뼈대 9절). 저장은 그 줄의 사례 번호로만 간다
   const [{ id: lightId }] = await db`select id::int as id from admission.exemplars where workspace_id = 'weiz' and content like ${"%빛의 굴절%"}`;
   const fixBtn = () => saved.locator("tbody tr").getByRole("button", { name: "고치기" });
-  const ed = dlg(page, "사례 고치기");
-  const exCase: DlgCase = { name: "사례 고치기", open: () => fixBtn().click(), opener: fixBtn, edit: () => ed.getByLabel("고칠 내용").fill("가상 버릴 글"),
+  const ed = dlg(page, "문장 고치기");
+  const exCase: DlgCase = { name: "문장 고치기", open: () => fixBtn().click(), opener: fixBtn, edit: () => ed.getByLabel("고칠 내용").fill("가상 버릴 글"),
     save: () => ed.getByRole("button", { name: "저장" }), action: "admExUpdate" };
   await closeChecks(page, exCase); // Esc·바깥 누름·고친 뒤 물음(끝나면 고친 채 열려 있음)
   await ed.getByLabel("고칠 내용").fill("가상 기존 요약 문장으로 자석을 탐구함");
   await ed.getByRole("button", { name: "저장" }).click();
   await expect(ed.getByRole("alert").filter({ hasText: "같은 내용이 이미 있습니다." }).first()).toBeVisible();
   await ed.getByLabel("고칠 내용").fill("가상 탐구 문장으로 빛의 굴절을 다시 실험함");
-  await clean(page, "사례 고치기");
+  await clean(page, "문장 고치기");
   await shot(page, "05_사례_고치기");
   { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_exedit_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
   const sentEx = page.waitForRequest((r) => r.url() === API && r.postDataJSON()?.action === "admExUpdate");
@@ -244,7 +244,7 @@ test("② 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   await saved.getByLabel("분류").selectOption("clubs");
   await expect(saved.locator("tbody tr")).toHaveText([/가상 천문 동아리/]);
   await saved.locator("tbody tr").getByRole("button", { name: "삭제" }).click();
-  await dlg(page, "사례 삭제").getByRole("button", { name: "삭제" }).click();
+  await dlg(page, "문장 삭제").getByRole("button", { name: "삭제" }).click();
   await expect(saved.locator("tbody tr")).toHaveText(["없음"]);
   // ③ 이름·학교 고치기 → 학교를 못 찾았던 파일에 학교 넣기
   const files = page.getByLabel("보관된 원본 PDF");
@@ -260,7 +260,7 @@ test("② 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   await expect(files.locator("tbody tr").filter({ hasText: "가상을 새가상중 영재학교 최종 합격" })).toHaveCount(1);
   // 숨기기 → 숨긴 파일 보기 → 다시 보이기 (지우지 않음)
   await files.locator("tbody tr").filter({ hasText: "가상먼저" }).getByRole("button", { name: "숨기기" }).click();
-  await expect(dlg(page, "파일 숨기기")).toContainText("원본 PDF와 바꾼 글자는 삭제하지 않으며");
+  await expect(dlg(page, "파일 숨기기")).toContainText("원본 PDF와 읽은 글은 삭제하지 않으며");
   await dlg(page, "파일 숨기기").getByRole("button", { name: "숨기기" }).click();
   await expect(files).toContainText("보관 중 2개");
   await files.getByText("숨긴 파일 보기").click();
@@ -277,22 +277,22 @@ test("② 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
 
 test("② 고치기 충돌(409, 6-C): 그새 다른 선생님이 고쳤으면 덮어쓰지 않고 최신 글을 다시 불러와 알림 · 거절된 글은 칸에 남지 않음 → 다시 고치면 저장", async ({ page }) => {
   await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
-  const saved = page.getByLabel("저장된 합격 사례"), rows = saved.locator("tbody tr");
+  const saved = page.getByLabel("저장된 문장"), rows = saved.locator("tbody tr");
   await saved.getByLabel("내용 검색").fill("빛의 굴절");
   await saved.getByLabel("내용 검색").press("Enter");
   await expect(rows).toHaveCount(1);
   await rows.getByRole("button", { name: "고치기" }).click();
-  const ed = dlg(page, "사례 고치기");
+  const ed = dlg(page, "문장 고치기");
   await ed.getByLabel("고칠 내용").fill("가상 내가 고친 빛의 굴절 글(거절될 글)");
   const OTHER = "가상 다른 선생님이 먼저 고친 빛의 굴절 글";
   await db`update admission.exemplars set content = ${OTHER}, ver = ver + 1 where workspace_id = 'weiz' and content = ${"가상 탐구 문장으로 빛의 굴절을 다시 실험함"}`;
   await ed.getByRole("button", { name: "저장" }).click();
-  await expect(saved.getByRole("alert")).toHaveText("다른 분이 이 사례를 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.");
+  await expect(saved.getByRole("alert")).toHaveText("다른 분이 이 문장을 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.");
   await expect(ed, "고치기 창이 닫혀 거절된 글이 남지 않음").toHaveCount(0);
   await expect(rows).toHaveText([new RegExp(OTHER.replace(/[()]/g, "\\$&"))]);
   await expect(page.locator(".head .hsave")).toHaveText("저장 안 됨");
   expect((await db`select count(*)::int as n from admission.exemplars where content like ${"%거절될 글%"}`)[0].n).toBe(0);
-  await clean(page, "사례 고치기 충돌");
+  await clean(page, "문장 고치기 충돌");
   await shot(page, "07_사례_고치기_충돌409");
   await rows.getByRole("button", { name: "고치기" }).click();
   await expect(ed.getByLabel("고칠 내용")).toHaveValue(OTHER);
@@ -304,27 +304,27 @@ test("② 고치기 충돌(409, 6-C): 그새 다른 선생님이 고쳤으면 �
   await expect(saved.getByRole("alert")).toHaveCount(0);
 });
 
-test("③ 글자 바꾸기가 중간에 멈춘 파일(작업 없이 '변환 중'): 멈췄다고 알리고 [글자로 다시 바꾸기]를 보여 줌(PR #54 검수)", async ({ page }) => {
+test("③ 글자 바꾸기가 중간에 멈춘 파일(작업 없이 '변환 중'): 멈췄다고 알리고 [PDF 다시 읽기]를 보여 줌(PR #54 검수)", async ({ page }) => {
   const [r] = await db`insert into admission.exemplar_files (workspace_id, outcome, display_name, school_name, storage_bucket, storage_path, file_size, parse_status, created_by)
     values ('weiz', 'sci_doc', '가상멈춤', '', 'exemplars', '1700000000009_cccccccccccc.pdf', 1000, 'parsing', 'ex-ad@test.kr') returning id::int as id`;
   try {
     await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
     const row = page.getByLabel("보관된 원본 PDF").locator("tbody tr").filter({ hasText: "가상멈춤" });
-    await expect(row).toContainText("글자로 바꾸기가 중간에 멈췄습니다");
-    await expect(row).not.toContainText("글자로 바꾸는 중");
-    await expect(row.getByRole("button", { name: "글자로 다시 바꾸기" })).toBeEnabled();
+    await expect(row).toContainText("PDF 읽기가 중간에 멈췄습니다");
+    await expect(row).not.toContainText("PDF 읽는 중");
+    await expect(row.getByRole("button", { name: "PDF 다시 읽기" })).toBeEnabled();
   } finally { await db`delete from admission.exemplar_files where id = ${r.id}`; }
 });
 
 test("좁은 화면(390px): 합격 사례 탭이 넘치지 않음", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
-  await expect(page.getByLabel("저장된 합격 사례")).toBeVisible();
+  await expect(page.getByLabel("저장된 문장")).toBeVisible();
   // 좁은 화면의 본문 폭(공용 옆 칸)은 셸 쪽 일(52번 4-5) — 일괄 화면 시험과 같이 페이지가 가로로 넘치지 않는지만 본다(표는 칸 안에서 가로 스크롤)
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over, "좁은 화면에서 가로로 넘치지 않음").toBeLessThanOrEqual(0);
   // 화면이 다 받은 뒤에 목록을 편다(받는 중에 주소를 고쳐 쓰면 펼친 목록이 닫혀, 이 PR 전에도 로컬에서 4번 중 2번 걸리던 흔들림)
-  await expect(page.getByLabel("저장된 합격 사례").getByRole("status")).toContainText("저장된 사례");
+  await expect(page.getByLabel("저장된 문장").getByRole("status")).toContainText("저장된 문장");
   await expect(page.locator("main.main[aria-busy=true]")).toHaveCount(0);
   await page.getByRole("button", { name: "화면 목록" }).click();
   // 펼친 목록이 그려진 뒤에 잰다(누르자마자 all() 이 접힌 목록의 숨은 줄을 잡으면 크기가 없음)
@@ -334,21 +334,21 @@ test("좁은 화면(390px): 합격 사례 탭이 넘치지 않음", async ({ pag
   await shot(page, "08_좁은화면");
 });
 
-test("좁은 화면(390px): 맨 위 '저장된 합격 사례 n건' 링크를 누르면 ② 카드로 감(① 을 지나 밀지 않아도 됨)", async ({ page }) => {
+test("좁은 화면(390px): 맨 위 '저장된 문장 n건' 링크를 누르면 ② 카드로 감(① 을 지나 밀지 않아도 됨)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
-  const card = page.getByLabel("저장된 합격 사례");
-  await expect(card.getByRole("status")).toContainText("저장된 사례");
+  const card = page.getByLabel("저장된 문장");
+  await expect(card.getByRole("status")).toContainText("저장된 문장");
   // n = ② 카드 알림 줄의 '저장된 사례 n건'(같은 counts 를 씀)
-  const n = Number((await card.getByRole("status").textContent())?.match(/저장된 사례 (\d+)건/)?.[1] ?? 0);
+  const n = Number((await card.getByRole("status").textContent())?.match(/저장된 문장 (\d+)개/)?.[1] ?? 0);
   expect(n, "앞 시험이 남긴 사례가 있음").toBeGreaterThan(0);
   const link = page.locator("main .ex-jump a");
-  await expect(link).toHaveText(`저장된 합격 사례 ${n}건`);
+  await expect(link).toHaveText(`저장된 문장 ${n}개`);
   await expect(link).toBeInViewport();
   await expect(card, "누르기 전에는 ② 카드 머리가 첫 화면 밖").not.toBeInViewport();
   const before = page.url();
   await link.click();
-  await expect(card.getByRole("heading", { name: "② 저장된 합격 사례" })).toBeInViewport();
+  await expect(card.getByRole("heading", { name: "② 저장된 문장" })).toBeInViewport();
   expect(page.url(), "주소는 그대로(화면을 다시 그리지 않음)").toBe(before);
   await shot(page, "09_좁은화면_저장사례로");
 });
