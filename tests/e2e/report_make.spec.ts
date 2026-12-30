@@ -162,7 +162,7 @@ test("환산 만점이 200 이 아닌 시험: 리포트 만들기 · 리포트 �
   expect(m.full, "수학 120 + 과학 만점 × 1").not.toBe(200);
   await open(page, `${s.term_id}/report/${S.a}/${s.no}`);
   await expect(page.getByTestId("full-odd").first()).toContainText(`${m.full}점`, LOAD);
-  await page.goto(`/#/weiz/class/${s.term_id}/report/${S.a}/${s.no}/${S.stu[0]}`);
+  await page.goto(`/#/weiz/class/${s.term_id}/report/${S.a}/${s.no}?o=${S.stu[0]}`);
   const paper = page.locator(".rp-sheet").first();
   await expect(paper).toContainText(`/${m.full}`, LOAD);
   await expect(paper.getByTestId("full-odd"), "종이에는 알림 글이 없음").toHaveCount(0);
