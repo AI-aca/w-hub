@@ -2,6 +2,7 @@
 //   DB 는 학기 · 과목을 지우면 묶인 줄을 함께 지운다(on delete cascade) — 복습 점수 · 리포트 총평 · 실행 계획 · 이은 모의고사 · 커트라인 · 다음 학기 자리 …
 //   그래서 묶인 것이 하나라도 있으면 학기는 지우지 않고(거절), 과목 · 반은 지우지 않고 숨긴다. 화면은 classUsage 답의 terms · subjects 로 미리 수를 보여 준다.
 import type { Tx } from "./db.ts";
+import { hiddenKs } from "./report_trash.ts";
 
 /** 학기에 묶인 것(이름, 수) — 학기를 지우면 함께 사라지는 줄 */
 const TERM_KO: [string, string][] = [["slots", "시간표 시간대"], ["sessions", "시간표 회차"], ["weeks", "진도 주차"], ["mocks", "평가에 넣은 모의고사"], ["review", "복습 점수"], ["carried", "옮겨 온 횟수"], ["periods", "리포트에 넣는 모의고사"], ["sets", "만든 리포트"],
@@ -15,14 +16,16 @@ const pack = (r: Record<string, unknown>, ko: [string, string][]): Usage => {
   return { id: Number(r.id), n: xs.reduce((a, [, n]) => a + n, 0), text: xs.map(([l, n]) => `${l} ${n}`).join(" · ") };
 };
 
-/** 과정의 학기마다 묶인 것. id 를 주면 그 학기만 */
+/** 과정의 학기마다 묶인 것. id 를 주면 그 학기만. 삭제한(감춘) 리포트와 그 글은 세지 않는다 — 학기를 지울 때 먼저 정말 삭제한다(report_trash.ts purgeTerm) */
 export async function termUsage(tx: Tx, courseId: number, id: number | null = null): Promise<Usage[]> {
+  const hid = await hiddenKs(tx, (await tx`select id::int as id from class.terms where course_id = ${courseId} and (${id}::bigint is null or id = ${id})`).map((x) => x.id as number));
+  const not = tx`and (x.term_id, x.k) not in (select * from unnest(${hid.map((h) => h.term_id)}::bigint[], ${hid.map((h) => h.k)}::int[]))`;
   const rows = await tx`select t.id::int as id, (select count(*)::int from class.slots x where x.term_id = t.id) as slots,
       (select count(*)::int from class.sessions x where x.term_id = t.id) as sessions, (select count(*)::int from class.weeks x where x.term_id = t.id) as weeks,
       (select count(*)::int from class.term_mocks x where x.term_id = t.id) as mocks, (select count(*)::int from class.review_scores x where x.term_id = t.id) as review,
       (select count(*)::int from class.carried_counts x where x.term_id = t.id) as carried,
-      (select count(*)::int from class.report_periods x where x.term_id = t.id) as periods, (select count(*)::int from class.report_sets x where x.term_id = t.id or x.from_term_id = t.id) as sets, (select count(*)::int from class.reports x where x.term_id = t.id) as reports,
-      (select count(*)::int from class.report_plans x where x.term_id = t.id) as plans, (select count(*)::int from class.followups x where x.term_id = t.id) as followups,
+      (select count(*)::int from class.report_periods x where x.term_id = t.id) as periods, (select count(*)::int from class.report_sets x where (x.term_id = t.id or x.from_term_id = t.id) and x.deleted_at is null) as sets, (select count(*)::int from class.reports x where x.term_id = t.id ${not}) as reports,
+      (select count(*)::int from class.report_plans x where x.term_id = t.id ${not}) as plans, (select count(*)::int from class.followups x where x.term_id = t.id) as followups,
       (select count(*)::int from class.cutlines x where x.term_id = t.id) as cutlines, (select count(*)::int from class.next_places x where x.term_id = t.id) as next,
       (select count(*)::int from class.sends x where x.term_id = t.id) as sends, (select count(*)::int from class.syllabus x where x.term_id = t.id) as syllabus, (select count(*)::int from class.term_rules x where x.term_id = t.id) as rules,
       (select count(*)::int from class.guide_texts x where x.term_id = t.id) as guides
