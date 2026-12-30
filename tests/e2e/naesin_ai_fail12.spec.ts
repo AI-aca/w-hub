@@ -124,7 +124,18 @@ test("문항 입력 표 1707: 좁은 칸은 글에 맞게 · 단원 이름 다 �
   await expect(mark).toHaveText("메모", { timeout: 15_000 });
   await expect(mark).toHaveAttribute("title", MT);
   expect(await mark.evaluate((e) => { const a = e.previousElementSibling as HTMLElement; return e.getBoundingClientRect().left - (a.getBoundingClientRect().right - parseFloat(getComputedStyle(a).borderRightWidth)); }), "글이 그려지는 끝(테두리 안쪽)보다 오른쪽").toBeGreaterThanOrEqual(0);
-  await prShot(page, 901, "memo-mark"); await prShot(page, 901, "memo-mark-1280", 1280);
+  await prShot(page, 901, "memo-mark");
+  // 1280: 세부 내용 칸이 왼쪽 끝만 보여도 표시는 다 보임(붙은 세 칸 · 흐림에 가리지 않음) · 글과 겹치지 않음 · 붙은 칸의 단추가 칸 밖으로 나가지 않음
+  const was = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => mark.evaluate((e) => {
+    const r = e.getBoundingClientRect(), y = r.top + r.height / 2, act = e.closest("tr")!.querySelector("td.act")!.getBoundingClientRect(), a = e.previousElementSibling as HTMLElement;
+    const seen = [r.left + 2, r.left + r.width / 2, r.right - 2].every((x) => document.elementFromPoint(x, y) === e);
+    return { 다_보임: seen, 흐림_밖: r.right <= act.left - 16, 글_앞: r.right <= a.getBoundingClientRect().left + parseFloat(getComputedStyle(a).borderLeftWidth) };
+  }), { message: "1280 에서 '메모' 표시" }).toEqual({ 다_보임: true, 흐림_밖: true, 글_앞: true });
+  expect(await t.locator("td.act .btn").evaluateAll((bs) => bs.filter((b) => { const r = b.getBoundingClientRect(), c = b.closest("td")!.getBoundingClientRect(); return r.left < c.left || r.right > c.right || b.scrollWidth > b.clientWidth; }).length), "칸 밖으로 나간 단추").toBe(0);
+  await prShot(page, 901, "memo-mark-1280", 1280);
+  await page.setViewportSize(was);
   await mark.click();
   await expect(mc).toBeFocused();
   await expect(mark).toBeHidden();
