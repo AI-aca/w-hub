@@ -299,13 +299,13 @@ test("입시 선생님 화면 5곳: 읽기 실패 → 그 자리에 [다시 시�
   await expect(page.getByLabel("공통과제 답")).toBeVisible();
   // ④ 합격 사례 › 저장된 사례: 받아 둔 목록을 보던 중 거르기를 바꿔 실패(admExList)
   await page.goto(`/#/${N.wsA}/record/exemplars`);
-  const saved = page.getByLabel("저장된 합격 사례");
-  await expect(saved.getByRole("status")).toContainText("저장된 사례");
+  const saved = page.getByLabel("저장된 문장");
+  await expect(saved.getByRole("status")).toContainText("저장된 문장");
   h.failOnce.add("admExList");
   await saved.getByLabel("합격 구분 거르기").selectOption("none");
   await expect(saved.locator(".net-here")).toContainText("새로 불러오지 못했습니다");
   await teacherRetry(page, "admExList", "main");
-  await expect(saved.getByRole("status")).toContainText("저장된 사례");
+  await expect(saved.getByRole("status")).toContainText("저장된 문장");
   // ⑤ 생기부 설정 › 지시문: 한 지시문 창을 보고 닫은 뒤 다른 지시문 창을 열 때 받기 실패(admPromptGet) — 실패 자리는 창 안(항목 170: 표 + [고치기] 창)
   await page.goto(`/#/${N.wsA}/record/settings`);
   const edits = page.getByRole("table", { name: "AI 지시문 목록" }).getByRole("button");

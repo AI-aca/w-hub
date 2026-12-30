@@ -119,8 +119,8 @@ test("① 옛 주소 students/new → 목록 위 [한 명] 창, 닫으면 목록
 test("② 입시 정보 창 → [정보 고치기]: 화면을 옮기지 않고 고치기 창 · 저장·취소 뒤 입시 정보 창을 새 값으로 다시 엶 · 입시 정보에 고친 것이 있으면 먼저 물음", async ({ page }) => {
   await open(page, `/#/${WS}/apply?y=${AY}`);
   const url = page.url();
-  const info = page.getByRole("dialog", { name: "입시 정보" }), ed = page.getByRole("dialog", { name: "학생 정보 고치기" });
-  await page.getByRole("button", { name: "창가 입시 정보" }).click();
+  const info = page.getByRole("dialog", { name: "지원학교 · 담당" }), ed = page.getByRole("dialog", { name: "학생 정보 고치기" });
+  await page.getByRole("button", { name: "창가 지원학교 · 담당 고치기" }).click();
   await expect(info).toBeVisible();
   await info.getByRole("button", { name: "정보 고치기" }).click();
   await expect(ed).toBeVisible();
@@ -137,11 +137,11 @@ test("② 입시 정보 창 → [정보 고치기]: 화면을 옮기지 않고 �
   await expect(ed).toHaveCount(0);
   await expect(info).toBeVisible();
   // 입시 정보에 고친 것이 있으면 넘어가기 전에 묻는다([취소]면 그대로)
-  await info.getByLabel("수학 담당 선생님").fill("가상강사");
+  await info.getByLabel("수학 선생님").fill("가상강사");
   await info.getByRole("button", { name: "정보 고치기" }).click();
   await expect(ask(page)).toBeVisible();
   await ask(page).getByRole("button", { name: "취소" }).click();
-  await expect(info.getByLabel("수학 담당 선생님")).toHaveValue("가상강사");
+  await expect(info.getByLabel("수학 선생님")).toHaveValue("가상강사");
   await expect(ed).toHaveCount(0);
   expect(page.url()).toBe(url);
 });
@@ -184,7 +184,7 @@ async function holdAction(page: Page, action: string): Promise<{ open: () => voi
   });
   return { open: () => release() };
 }
-const info = (page: Page) => page.getByRole("dialog", { name: "입시 정보" });
+const info = (page: Page) => page.getByRole("dialog", { name: "지원학교 · 담당" });
 const edit = (page: Page) => page.getByRole("dialog", { name: "학생 정보 고치기" });
 /** 창과 창 본문이 옆으로 넘치지 않음(문서 폭이 아니라 창 요소로 잰다) */
 /** 열림 움직임(크기·투명도)이 끝날 때까지(2초까지) — 끝나기 전에 재면 창 크기가 조금 작게 나옴 */
@@ -263,7 +263,7 @@ test("#199-6·7 등록 창: 저장 중 닫으면 '등록하는 중' 물음 · �
 test("#199-2 고치기 창을 연 채 뒤로 가기: 옮겨 간 화면 위에 입시 정보 창이 다시 뜨지 않음", async ({ page }) => {
   await open(page, `/#/${WS}/students?y=none`);
   await page.goto(`/#/${WS}/apply?y=${AY}`);
-  await page.getByRole("button", { name: "창가 입시 정보" }).click();
+  await page.getByRole("button", { name: "창가 지원학교 · 담당 고치기" }).click();
   await info(page).getByRole("button", { name: "정보 고치기" }).click();
   await expect(edit(page)).toBeVisible();
   await page.goBack();
@@ -278,7 +278,7 @@ test("#199-3·4 [정보 고치기]: 받는 동안 단추를 막고 기다림 · 
   const btn = () => info(page).getByRole("button", { name: /정보 고치기|여는 중/ });
   // (c) 두 번 눌러도 창 하나
   let h = await holdAction(page, "studentGet");
-  await page.getByRole("button", { name: "창가 입시 정보" }).click();
+  await page.getByRole("button", { name: "창가 지원학교 · 담당 고치기" }).click();
   await btn().evaluate((b: HTMLElement) => { b.click(); b.click(); });
   await expect(btn()).toBeDisabled();
   await expect(btn()).toHaveText("여는 중…");
@@ -299,7 +299,7 @@ test("#199-3·4 [정보 고치기]: 받는 동안 단추를 막고 기다림 · 
   await page.unroute(API);
   // (b) 받는 사이 화면을 옮김 → 새 화면 위에 고치기 창이 뜨지 않음
   h = await holdAction(page, "studentGet");
-  await page.getByRole("button", { name: "창가 입시 정보" }).click();
+  await page.getByRole("button", { name: "창가 지원학교 · 담당 고치기" }).click();
   await btn().click();
   await page.goto(`/#/${WS}/students?y=all`);
   h.open();
@@ -312,7 +312,7 @@ test("#199-3·4 [정보 고치기]: 받는 동안 단추를 막고 기다림 · 
     if (/"action":"studentGet"/.test(r.request().postData() ?? "")) await r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류" }) });
     else await r.continue();
   });
-  await page.getByRole("button", { name: "창가 입시 정보" }).click();
+  await page.getByRole("button", { name: "창가 지원학교 · 담당 고치기" }).click();
   await btn().click();
   await expect(info(page)).toContainText("학생 정보를 받지 못했습니다");
   await expect(edit(page)).toHaveCount(0);
@@ -320,11 +320,11 @@ test("#199-3·4 [정보 고치기]: 받는 동안 단추를 막고 기다림 · 
   await page.unroute(API);
 });
 
-test("입시 정보 창: 확인 창([입시 관리 끝내기])에 답하기 전에 화면을 옮기면 '저장하는 중'으로 묻지 않음(아직 보낸 것 없음 — 항목 117 독립 검수 3)", async ({ page }) => {
+test("입시 정보 창: 확인 창([입시 끝내기])에 답하기 전에 화면을 옮기면 '저장하는 중'으로 묻지 않음(아직 보낸 것 없음 — 항목 117 독립 검수 3)", async ({ page }) => {
   await open(page, `/#/${WS}/apply?y=${AY}`);
-  await page.getByRole("button", { name: "창가 입시 정보" }).click();
-  await info(page).getByRole("button", { name: "입시 관리 끝내기" }).click();
-  const done = page.getByRole("dialog", { name: "입시 관리 끝내기" });
+  await page.getByRole("button", { name: "창가 지원학교 · 담당 고치기" }).click();
+  await info(page).getByRole("button", { name: "입시 끝내기" }).click();
+  const done = page.getByRole("dialog", { name: "입시 끝내기" });
   await expect(done).toBeVisible();
   await page.evaluate((ws) => { location.hash = `#/${ws}/home`; }, WS);
   await expect(info(page), "보낸 것이 없으니 묻지 않고 닫힘").toHaveCount(0);
@@ -335,7 +335,7 @@ test("입시 정보 창: 확인 창([입시 관리 끝내기])에 답하기 전�
 
 test("#199-9 입시 정보 창: [정보 고치기] 옆에 「학생 화면에서 보기」 링크", async ({ page }) => {
   await open(page, `/#/${WS}/apply?y=${AY}`);
-  await page.getByRole("button", { name: "창가 입시 정보" }).click();
+  await page.getByRole("button", { name: "창가 지원학교 · 담당 고치기" }).click();
   await expect(info(page).getByRole("button", { name: "정보 고치기" })).toBeVisible();
   await expect(info(page).getByRole("link", { name: "학생 화면에서 보기" })).toHaveAttribute("href", new RegExp(`#/${WS}/students/${I.가}$`));
 });
@@ -343,7 +343,7 @@ test("#199-9 입시 정보 창: [정보 고치기] 옆에 「학생 화면에서
 test("밖에서 연 고치기 창: 동시 수정(409) 고르기 상자 · 저장 중 닫으면 '저장하는 중' 물음 · 390 폭 화면 가득·창 안 넘침 없음", async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, `/#/${WS}/apply?y=${AY}`);
-  await page.getByRole("button", { name: "창가 입시 정보" }).click();
+  await page.getByRole("button", { name: "창가 지원학교 · 담당 고치기" }).click();
   await expect(info(page)).toBeVisible();
   await calm(page);
   const ib = (await info(page).boundingBox())!;
@@ -396,7 +396,7 @@ test("예전 입시 학생 화면(학생 권한의 센터 밖 학생): [정보 �
   await expect(page.getByLabel("학생 정보")).toContainText("담당 센터 밖 학생이라 학생 화면은 열 수 없습니다");
   // 입시 정보 창도 같은 규칙: [정보 고치기]·학생 화면 링크 없이 까닭 한 줄
   await page.goto(`/#/${WS}/apply?y=${AY}`);
-  await page.getByRole("button", { name: "창다 입시 정보" }).click();
+  await page.getByRole("button", { name: "창다 지원학교 · 담당 고치기" }).click();
   await expect(info(page).getByTestId("adm-away")).toHaveText("담당 센터 밖 학생이라 학생 화면은 열 수 없습니다");
   await expect(info(page).getByRole("button", { name: "정보 고치기" })).toHaveCount(0);
   await expect(info(page).getByRole("link")).toHaveCount(0);
@@ -413,7 +413,7 @@ test("작업공간 B 입시 정보 창 → [정보 고치기] → 저장 뒤 입
   const id = (await callB("studentSave", { name: "창외가", center_id: yc, school_name: "가상중" })).id;
   await callB("studentTrackSave", { student_id: id, school_year: AY });
   await open(page, `/#/yonsei/apply?y=all`);
-  await page.getByRole("button", { name: "창외가 입시 정보" }).click();
+  await page.getByRole("button", { name: "창외가 지원학교 · 담당 고치기" }).click();
   await expect(info(page)).toBeVisible();
   await info(page).getByRole("button", { name: "정보 고치기" }).click();
   await expect(edit(page)).toBeVisible();

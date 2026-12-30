@@ -1,6 +1,6 @@
 // 6-6 서버 시험: 입시 › 생기부 진단 › 합격 사례(admExUploadUrl·admExAdd·admExJobGet·admExFiles·admExFileSave·admExParseStart·admExExtractStart·
 //   admExFileUrl·admExFileArchive·admExList·admExUpdate·admExDelete) + 진단지 합격자 근거 창(admExemplars)이 저장된 사례를 씀 + 학생 목록(admList) 작업 찾기 모양 바꾸기(결과 같음).
-// 권한(모두 관리만), 저장소 위치·기록에 합격자 이름 없음, 학교 이름은 바꾼 글자에서 찾음, 뽑기 규칙(생기부에 없는 문장·학교 이름 든 문장 빼기·날짜 괄호 지움·한 파일 안 겹침),
+// 권한(모두 관리만), 저장소 위치·기록에 합격자 이름 없음, 학교 이름은 읽은 글에서 찾음, 뽑기 규칙(생기부에 없는 문장·학교 이름 든 문장 빼기·날짜 괄호 지움·한 파일 안 겹침),
 // 이미 있는 사례와 겹치면 건너뜀, 두 번째 거르기(지시문 ex_keep 이 있을 때만), 같은 파일 두 번 추출 막기·동시에 두 요청이면 작업 하나.
 // 자료는 모두 지어낸 가상 자료(가상 합격자·가상 생기부 글·지어낸 짧은 지시문). 실제 AI 는 부르지 않는다(가짜 응답). 저장소도 가짜.
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
@@ -81,7 +81,7 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: out }] } }] }));
 }) as typeof fetch;
 
-/** 올리기(주소 → 저장소 PUT → 등록) + 글자로 바꾸기 작업 끝까지 */
+/** 올리기(주소 → 저장소 PUT → 등록) + PDF 읽기 작업 끝까지 */
 async function upload(person: string, outcome = "sci_doc", school = ""): Promise<J> {
   const pdf = new TextEncoder().encode("%PDF-1.4 가상 합격 사례 " + person);
   const u = ok200(await W(T.ad, "admExUploadUrl", { size: pdf.length }));
@@ -120,7 +120,7 @@ Deno.test({ name: "권한: 합격 사례는 모두 관리만(열람·입력 막�
   eq((await W(T.ad, "admExUploadUrl", { size: 19 * 1024 * 1024 })).json.error, "파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
 }});
 
-Deno.test({ name: "올리기: 비공개 저장소(이름 없는 위치) → 글자로 바꾸기 → 학교 이름은 글자에서 찾음 · 다시 등록하면 이어 감 · 기록에 이름 없음", ...opts, fn: async () => {
+Deno.test({ name: "올리기: 비공개 저장소(이름 없는 위치) → PDF 읽기 → 학교 이름은 글자에서 찾음 · 다시 등록하면 이어 감 · 기록에 이름 없음", ...opts, fn: async () => {
   const a = await upload("[생기부] 가상합격");
   F.a = a.file_id;
   eq([/^\d{10,16}_[0-9a-f]{12}\.pdf$/.test(a.path), a.path.includes("가상")], [true, false], "저장소 위치에 합격자 이름 없음");
@@ -151,7 +151,7 @@ Deno.test({ name: "추출: 뽑기 → 걸러서 바로 저장(생기부에 없�
   AI.calls.length = 0;
   const st = ok200(await W(T.ad, "admExExtractStart", { file_id: F.a }));
   const j = await waitJob(st.job_id);
-  eq([j.status, j.kind, j.steps, j.message, j.result.added, j.result.skipped, j.result.keep, "cand" in j.result], ["done", "ex_extract", 2, "사례 뽑기를 마쳤습니다: 5건 저장", 5, 0, "skipped", false]);
+  eq([j.status, j.kind, j.steps, j.message, j.result.added, j.result.skipped, j.result.keep, "cand" in j.result], ["done", "ex_extract", 2, "문장 모으기를 마쳤습니다: 5개 저장", 5, 0, "skipped", false]);
   eq(AI.calls.map((c) => c.kind).sort(), ["A1", "A2", "A3"], "근거 뽑기 3번(내신 관문 지시문은 안 씀), 거르기 지시문이 없으면 거르지 않음");
   ok(AI.calls.every((c) => c.text.startsWith("가상 공통 지시") && c.text.includes("3학년 1학기까지 완료")), "공통 + 영역 지시문 + 3학년 1학기 시점 안내(과학고 합격 = 3학년 1학기까지, 항목 169)");
   const rows = await sql`select category, kind, outcome, content, file_id::int as file_id, created_by from admission.exemplars order by id`;
@@ -165,11 +165,11 @@ Deno.test({ name: "추출: 뽑기 → 걸러서 바로 저장(생기부에 없�
   eq(lg.detail, { file_id: F.a, found: 5, added: 5, skipped: 0, plain_dropped: 0, dropped: 2, keep: "skipped" }, "기록은 개수만");
   // 다른 파일(생기부 문장이 없는 글) → 이름형(동아리 이름)만 남고 그것도 이미 있는 사례라 건너뜀
   const j2 = await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.b })).job_id);
-  eq([j2.status, j2.message, j2.result.added, j2.result.skipped], ["done", "사례 뽑기를 마쳤습니다: 0건 저장 · 1건은 이미 있는 사례와 겹쳐 건너뜀", 0, 1]);
+  eq([j2.status, j2.message, j2.result.added, j2.result.skipped], ["done", "문장 모으기를 마쳤습니다: 0개 저장 · 1개는 이미 있는 문장과 겹쳐 건너뜀", 0, 1]);
   eq(j2.result.saved_ids, [], "넣은 줄이 없으면 빈 목록");
-  // 바꾼 글자가 200자 미만이면 시작 전에 막음
+  // 읽은 글이 200자 미만이면 시작 전에 막음
   await sql`update admission.exemplar_files set parsed_text = ${"가상 짧은 글"} where id = ${F.b}`;
-  eq((await W(T.ad, "admExExtractStart", { file_id: F.b, redo: true })).json.error, "바꾼 글자가 너무 짧아(200자 미만) 사례를 뽑을 수 없습니다. 원본 PDF를 확인해 주세요.");
+  eq((await W(T.ad, "admExExtractStart", { file_id: F.b, redo: true })).json.error, "읽은 글이 너무 짧아(200자 미만) 문장을 모을 수 없습니다. 원본 PDF를 확인해 주세요.");
   await sql`update admission.exemplar_files set parsed_text = ${"학교 표시 없는 가상 글 ".repeat(20)} where id = ${F.b}`;
 }});
 
@@ -184,7 +184,7 @@ Deno.test({ name: "같은 파일 두 번 추출 막기: 이미 사례가 있으�
   eq((await sql`select count(*)::int as n from core.jobs where kind = 'ex_extract' and target->>'exemplar_file_id' = ${String(F.a)} and status in ('queued', 'running')`)[0].n, 1);
   open(); AI.gate = null;
   const j = await waitJob(both[0].job_id);
-  eq([j.message, j.result.added, j.result.skipped], ["사례 뽑기를 마쳤습니다: 0건 저장 · 5건은 이미 있는 사례와 겹쳐 건너뜀", 0, 5]);
+  eq([j.message, j.result.added, j.result.skipped], ["문장 모으기를 마쳤습니다: 0개 저장 · 5개는 이미 있는 문장과 겹쳐 건너뜀", 0, 5]);
   // (사례를 지워도 추출한 기록이 있으니 다시 하려면 redo) 두 번째 거르기: 지시문 ex_keep 이 있으면 문장형(행동특성 빼고) 중 AI 가 고른 번호만 남김
   await sql`delete from admission.exemplars`;
   await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', 'ex_keep', 1, '<<KEEP>> 가상 거르기 지시')`;
@@ -228,7 +228,7 @@ Deno.test({ name: "저장된 사례: 보기(분류·구분·검색·개수)·고
   eq([logs.map((x) => x.action), logs.some((x) => x.d.includes("가상"))], [["합격 사례 고치기", "합격 사례 삭제"], false], "기록에 사례 글 없음");
 }});
 
-Deno.test({ name: "파일: 이름·학교·구분 고치기(구분은 사례에도) · 원본 보기 10분 주소(이름 없음) · 숨기기(지우지 않음, 사례는 남음) · 글자로 다시 바꾸기", ...opts, fn: async () => {
+Deno.test({ name: "파일: 이름·학교·구분 고치기(구분은 사례에도) · 원본 보기 10분 주소(이름 없음) · 숨기기(지우지 않음, 사례는 남음) · PDF 다시 읽기", ...opts, fn: async () => {
   ok200(await W(T.ad, "admExFileSave", { file_id: F.b, person: "가상 둘:째", school: "새가상중학교", outcome: "gifted_doc" }));
   eq((await sql`select display_name, school_name, outcome from admission.exemplar_files where id = ${F.b}`)[0], { display_name: "가상 둘째", school_name: "새가상중", outcome: "gifted_doc" });
   eq((await W(T.ad, "admExFileSave", { file_id: F.b, person: " ", outcome: "gifted_doc" })).json.error, "합격자 이름을 넣으세요.");
@@ -263,7 +263,7 @@ Deno.test({ name: "파일: 이름·학교·구분 고치기(구분은 사례에�
   const add = ok200(await W(T.ad, "admExAdd", { path: up.path, outcome: "sci_doc", person: "가상셋" }));
   const bad = await waitJob(add.job_id);
   eq([bad.status, bad.error, (await sql`select parse_status from admission.exemplar_files where id = ${add.file_id}`)[0].parse_status],
-    ["failed", "올린 파일이 PDF가 아닙니다. 합격 사례 PDF 파일을 다시 올려 주세요.", "failed"]);
+    ["failed", "올린 파일이 PDF가 아닙니다. 합격생 생기부 PDF 파일을 다시 올려 주세요.", "failed"]);
   eq((await W(T.ad, "admExExtractStart", { file_id: add.file_id })).json.code, "not_ready");
   store.files.set(`exemplars/${up.path}`, new TextEncoder().encode("%PDF-1.4 가상 셋"));
   AI.pdf = DOC;
@@ -283,7 +283,7 @@ Deno.test({ name: "검수 고치기(PR #54): 끊긴 글자 바꾸기는 파일�
   const pg = ok200(await W(T.ad, "admExJobGet", { job_id: pj })).job;
   eq([pg.status, (await sql`select parse_status from admission.exemplar_files where id = ${pf.id}`)[0].parse_status], ["failed", "failed"]);
   const fl = ok200(await W(T.ad, "admExFiles")).files.find((x: J) => x.id === pf.id);
-  eq([fl.parse_status, fl.job_id], ["failed", null], "화면은 [글자로 다시 바꾸기]를 보여 줌");
+  eq([fl.parse_status, fl.job_id], ["failed", null], "화면은 [PDF 다시 읽기]를 보여 줌");
   // 학생 생기부에서 고른 사례는 글이 학생 생기부 쪽에만 있다 — 글자 수가 0 으로 나오지 않는다
   const [rs] = await sql`insert into people.students (workspace_id, name, school_name) values ('weiz', '가상글자수', '가상중') returning id`;
   const [rf] = await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${rs.id}, 'B', ${`${rs.id}/n.pdf`}, '가상.pdf', '가상 생기부 글') returning id`;

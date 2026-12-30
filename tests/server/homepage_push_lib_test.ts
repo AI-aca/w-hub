@@ -158,10 +158,19 @@ Deno.test("⑤ 설정 없음·모양 틀림은 503 not_configured, 글에 주소
   assertThrows(() => loadHomepageConfig(() => undefined), (e: unknown) => e instanceof Fail);
 });
 
+/** 본문을 받다 시간이 넘는 것: 받는 쪽의 머리가 온 것을 본 다음에 시간 초과를 일으킨다. 실제 시계로 재면 느린 PC 에서 머리가 오기 전에 끊겨 다른 것을 시험하게 된다. 돌려주는 값 = 보내는 코드가 준 제한 시간 */
+async function timeoutAfterHead(go: () => Promise<unknown>): Promise<{ err: Fail; asked: number }> {
+  const realTimeout = AbortSignal.timeout, realFetch = globalThis.fetch, ac = new AbortController();
+  let asked = 0;
+  AbortSignal.timeout = (ms: number) => { asked = ms; return ac.signal; };
+  globalThis.fetch = async (...a: Parameters<typeof fetch>) => { const r = await realFetch(...a); queueMicrotask(() => ac.abort(new DOMException("시간 초과", "TimeoutError"))); return r; };
+  try { return { err: await failOfAsync(go()), asked }; } finally { AbortSignal.timeout = realTimeout; globalThis.fetch = realFetch; }
+}
+
 Deno.test("⑥ 502 실패 뒤 같은 멱등 키로 다시 보내면 성공 · 지연은 504 · 기록 칸", async () => {
   const fake = serveHomepage(PORT, SECRET);
   try {
-    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {}, timeoutMs: 300 };
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} }; // 짧은 제한은 아래 지연 시험에만(느린 PC 에서 실패 · 재전송이 504 로 바뀌지 않게)
     const p = await buildAnalysisPayload(analysisIn());
     fake.nextFail = { status: 500, code: "server_error" };
     const f = await failOfAsync(postToHomepage(cfg, p));
@@ -173,8 +182,8 @@ Deno.test("⑥ 502 실패 뒤 같은 멱등 키로 다시 보내면 성공 · �
     const ok = await postToHomepage(cfg, again);
     assertEquals([ok.ok, ok.deduplicated], [true, false]);
     assertEquals(fake.received.filter((r) => r.key === p.idempotency_key).length, 2);
-    fake.nextFail = { delayMs: 2000 };
-    const t = await failOfAsync(postToHomepage(cfg, p));
+    fake.nextFail = { delayMs: 600_000 }; // 답하지 않음(시험이 끝나 닫을 때 풀림)
+    const t = await failOfAsync(postToHomepage({ ...cfg, timeoutMs: 300 }, p));
     assertEquals([t.status, t.code], [504, "homepage_timeout"]);
     // 기록: 비밀값·설명·주소가 들어가지 않음
     const rows: unknown[][] = [];
@@ -237,15 +246,15 @@ Deno.test("L-1 총평 첫 줄은 CRLF 도 끊고, L-4 과목 거절 글은 공�
 Deno.test("L-2 되돌려 보내기(307)는 따라가지 않음 · L-3 본문을 받다 시간이 넘어도 504", async () => {
   const fake = serveHomepage(PORT, SECRET);
   try {
-    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {}, timeoutMs: 300 };
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} };
     const p = await buildAnalysisPayload(analysisIn());
     fake.nextFail = { redirect: true };
     const f = await failOfAsync(postToHomepage(cfg, p));
     assertEquals([f.status, f.code], [502, "homepage_unreachable"]);
     assertEquals(fake.received.length, 1, "다시 보내지 않음");
-    fake.nextFail = { bodyDelayMs: 2000 };
-    const t = await failOfAsync(postToHomepage(cfg, p));
-    assertEquals([t.status, t.code], [504, "homepage_timeout"]);
+    fake.nextFail = { bodyDelayMs: 600_000 };
+    const { err: t, asked } = await timeoutAfterHead(() => postToHomepage({ ...cfg, timeoutMs: 1234 }, p));
+    assertEquals([t.status, t.code, asked], [504, "homepage_timeout", 1234]);
     assert(t instanceof PushFail && t.httpStatus === 200);
   } finally { await fake.close(); }
 });

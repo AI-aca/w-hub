@@ -170,7 +170,7 @@ test("내신: 우수자 기준 점수", async ({ page }) => {
 
 test("입시: 목표 점수 · 구간 점수 — 틀린 채 [저장]을 눌러도 저장하지 않음 · 외고 채점 출결", async ({ page }) => {
   await open(page, `${S.wsA}/record/settings`);
-  const card = page.getByLabel("목표 점수와 구간 기준"), t = card.getByLabel("목표 점수", { exact: true }), c1 = card.getByLabel("1번째 구간 점수"), save = card.getByRole("button", { name: "저장", exact: true });
+  const card = page.getByLabel("목표 점수 · 몇 점이면 무엇이라고 적을지"), t = card.getByLabel("목표 점수", { exact: true }), c1 = card.getByLabel("1번째 구간 점수"), save = card.getByRole("button", { name: "저장", exact: true });
   await expect(t).toHaveValue(/\d/);
   const v = await t.inputValue(), c = await c1.inputValue();
   await junk(page, c1, c);

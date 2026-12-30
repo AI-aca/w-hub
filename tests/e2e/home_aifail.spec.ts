@@ -110,7 +110,7 @@ test("면접 예상질문: 줄 → 그 학생 면접 화면 → 다시 만들어
   await start(page); await home(page);
   await line(page, "면접 예상질문").click();
   await expect(page).toHaveURL(new RegExp(`/weiz/interview/${S["가"].id}/${S["가"].t}`));
-  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /자소서 기반/ }).click();
+  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /자소서로 만든/ }).click();
   await page.getByRole("button", { name: "질문 만들기", exact: true }).click();
   await page.getByRole("dialog", { name: "자소서 예상질문 만들기" }).getByRole("button", { name: "만들기" }).click();
   await expect(page.getByText("가상 AI 면접 질문 1").first()).toBeVisible({ timeout: 30_000 });

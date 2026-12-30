@@ -92,7 +92,7 @@ test("학생 화면 내신: 점수를 아직 안 넣은 줄은 '-' · 상세 과
   await expect(card.locator(".stu-trends"), "과목 줄도 시험 수로 셈").toContainText("평균 85 · 1회");
 });
 
-test("합격·링크: 앞 저장이 끝나기 전에 다음 합불을 골라도 둘 다 저장 · 앞 저장이 실패하면 뒤 값은 보내지 않고 알림", async ({ page }) => {
+test("지원 결과: 앞 저장이 끝나기 전에 다음 합불을 골라도 둘 다 저장 · 앞 저장이 실패하면 뒤 값은 보내지 않고 알림", async ({ page }) => {
   let hold = true, reject = false;
   const sent: string[] = [];
   await page.route(API, async (r: Route) => {

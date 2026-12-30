@@ -189,13 +189,13 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
   const passList = async (p: Page, ws: string) => {
     await p.goto(`/#/${ws}/apply?y=all&f=nr`);
     await idle(p);
-    const c = p.locator(".qchips button.qc", { hasText: "합불 미입력" });
+    const c = p.locator(".qchips button.qc", { hasText: "결과 안 넣은 학생" });
     await expect(c).toHaveAttribute("aria-pressed", "true", LOAD);
     return p.locator(".content table.t tbody tr").count();
   };
   const p0 = await todo(page, A, "adm_pass");
   const p0list = await passList(page, A);
-  expect(p0list, "원장 A 합불 미입력 홈 수 = 목록 줄").toBe(p0.n);
+  expect(p0list, "원장 A 결과 안 넣은 학생 홈 수 = 목록 줄").toBe(p0.n);
   const ctx = await browser.newContext({ viewport: { width: 1707, height: 960 } });
   const tp = await ctx.newPage();
   try {
@@ -221,7 +221,7 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
     expect(t1.n, `${who} 최종 합불을 넣은 뒤`).toBe(t0.n - 1);
     const p1 = await todo(page, A, "adm_pass");
     expect(p1.n, "원장 홈도 같이 줄어듦").toBe(p0.n - 1);
-    done("1c. 합불 미입력: 원장 · 센터 하나 선생님 수 = 목록 → 줄 누름 → 최종 합불 → 둘 다 줄어듦", "-", `원장 ${p0.n} · 선생님 ${t0.n} → 선생님 ${t1.n} · 원장 ${p1.n}`);
+    done("1c. 결과 안 넣은 학생: 원장 · 센터 하나 선생님 수 = 목록 → 줄 누름 → 최종 합불 → 둘 다 줄어듦", "-", `원장 ${p0.n} · 선생님 ${t0.n} → 선생님 ${t1.n} · 원장 ${p1.n}`);
     // 1d. 작업공간 B: 진단 전 입시 학생 — 원장 = 센터 하나 선생님(B 는 센터 하나) = 생기부 목록 '진단 전'
     const b0 = await todo(page, B, "admission");
     const bt = await todo(tp, B, "admission");
