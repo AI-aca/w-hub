@@ -118,7 +118,7 @@ export function classView(app: App): View {
   if (S.termId !== term.id) { if (S.courseId !== term.course_id) EVC.cls = 0; S.termId = term.id; S.courseId = term.course_id; S.term = null; S.termErr = ""; moves.n++; } // 반은 과정마다 달라 과정이 바뀌면 고른 반을 비움
   // 실패한 뒤에는 다시 부르지 않는다(그리기마다 요청·알림이 되풀이되던 것) — [다시 시도]가 termErr 를 비우면 다시 부른다
   if (!S.term && S.termLoading !== term.id && !S.termErr) void loadTerm(app, term.id);
-  if (screen === "roster" && S.rosterCourse !== S.courseId) { S.roster = null; S.rosterErr = ""; void loadRoster(app, S.courseId); }
+  if (screen === "roster" && (S.rosterCourse !== S.courseId || S.rosterTerm !== S.termId)) { S.roster = null; S.rosterErr = ""; void loadRoster(app, S.courseId); }
 
   let main: TemplateResult;
   if (deny) {
