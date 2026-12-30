@@ -1,6 +1,7 @@
 // 표의 줄 차례: 값이 빈 줄은 작은 것부터 · 큰 것부터 어느 쪽이든 맨 아래(web/src/shared/core/blank_last.ts — 공용 목록 표와 따로 짠 표가 함께 씀). DB 가 필요 없다.
 import { deepStrictEqual as eq } from "node:assert";
 import { blankLast, isBlank } from "../../web/src/shared/core/blank_last.ts";
+import { type ColSort, heldOrder, nextSort } from "../../web/src/shared/core/col_order.ts";
 type V = string | number | null | undefined;
 const by = (L: V[], desc: boolean) => [...L].sort((a, b) => blankLast(a, b, desc));
 
@@ -22,4 +23,17 @@ Deno.test("같은 값 · 둘 다 빈 값은 앞 차례 그대로(어느 쪽이�
   const L = [{ n: "가", v: 5 }, { n: "나", v: null }, { n: "다", v: 5 }, { n: "라", v: null }, { n: "마", v: 9 }];
   const names = (desc: boolean) => [...L].sort((a, b) => blankLast(a.v, b.v, desc)).map((x) => x.n).join("");
   eq([names(false), names(true)], ["가다마나라", "마가다나라"]);
+});
+
+Deno.test("칸 머리: 작은 것부터 → 큰 것부터 → 처음 차례(home) · home 이 아니면 두 쪽만 번갈아 · 다른 칸은 작은 것부터", () => {
+  const go = (home: boolean) => { const v: ColSort = { by: "", desc: false, home }; return ["a", "a", "a", "b"].map((k) => { nextSort(v, k); return v.by + (v.desc ? "▼" : "▲"); }); };
+  eq([go(true), go(false)], [["a▲", "a▼", "▲", "b▲"], ["a▲", "a▼", "a▲", "b▲"]]);
+});
+
+Deno.test("붙잡아 둔 차례: 값을 적어도 줄이 그대로 · 머리를 다시 누르면(key) 새로 셈 · 새로 온 줄은 끝 · 빠진 줄은 사라짐", () => {
+  const h = heldOrder(), v: Record<string, V> = { a: "2026-04-09", b: "2026-04-05", c: null }, L = (...s: string[]) => s.map((student_id) => ({ student_id }));
+  const at = (key: string, ...s: string[]) => { const rows = L(...s); return h(key, rows, () => [...rows].sort((x, y) => blankLast(v[x.student_id], v[y.student_id], false))).map((r) => r.student_id).join(""); };
+  eq(at("1", "a", "b", "c"), "bac");
+  v.b = "2026-04-20"; v.c = "2026-04-01";
+  eq([at("1", "a", "b", "c"), at("1", "a", "d", "c", "b"), at("1", "a", "c"), at("2", "a", "b", "c")], ["bac", "bacd", "ac", "cab"]);
 });

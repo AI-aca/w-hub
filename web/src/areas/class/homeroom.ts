@@ -15,6 +15,7 @@ import { classCond } from "./cond";
 import { classes, className, loadRoster, S, staffName } from "./state";
 import { rosterViews } from "./nextsem";
 import { kidCol, schoolTd } from "./kid_name";
+import { type ColSort, colSorted, colTh } from "./col_sort";
 import { href } from "../../shared/core/route";
 
 interface HStaff { id: string; name: string; title: string; active: boolean; tt: string[] }
@@ -28,6 +29,8 @@ interface RotResp { rows: RotRow[]; changed: number; overwrite: number; a: HExam
 
 /** 탭 상태: key = 과정 · 고른 두 시험(바뀌면 다시 받음). pick = 고른 선생님(""= 전체 · "none" = 담임 없음) */
 const H = { key: "", loading: false, err: "", data: null as HList | null, ea: 0, eb: 0, pick: "" };
+/** 학생 표의 칸 머리 정렬. 처음 = 합계 석차 차례(점수가 없는 학생은 뒤에 이름순) */
+const HS: ColSort = { by: "", desc: false, home: true };
 const RULES = [
   "① 맡을 선생님과 차례는 아래에서 고릅니다(처음 = 이 과정 시간표에 칸이 있는 선생님, 이름순). 끌거나 [위로]·[아래로]로 차례를 바꿉니다.",
   "② 고른 모의고사 두 시험(앞 시험 · 뒤 시험)의 환산 총점 합계가 높은 학생부터 차례를 매깁니다. 한 시험이라도 점수가 없는 학생은 맨 뒤에 이름순입니다.",
@@ -91,6 +94,9 @@ export function homeroomMain(app: App): TemplateResult {
   const list = act.filter((r) => !H.pick || (H.pick === "none" ? !r.homeroom_staff_id : r.homeroom_staff_id === H.pick))
     .sort((x, y) => { const a = sc.get(x.student_id), b = sc.get(y.student_id);
       return a && b ? a.rk - b.rk || b.b - a.b || x.name.localeCompare(y.name, "ko") : a ? -1 : b ? 1 : x.name.localeCompare(y.name, "ko"); });
+  const val = (r: (typeof list)[number], by: string): string | number | null | undefined => { const s = sc.get(r.student_id); return by === "rk" ? s?.rk : by === "a" ? s?.a : by === "b" ? s?.b : by === "sum" ? s?.sum
+    : by === "center" ? cn(r.center_id) : by === "class" ? ((i) => (i < 0 ? null : i))(classes().findIndex((c) => c.id === r.class_id)) : staffN(r.homeroom_staff_id); };
+  const th = (by: string, label: string, cls = "c") => colTh(HS, by, label, app.redraw, cls);
   const t = teachers.find((x) => x.id === H.pick);
   const byCls = classes().map((c) => [c.short || c.name, list.filter((r) => r.class_id === c.id).length] as const).filter(([, n]) => n > 0);
   const title = H.pick === "" ? `전체 · 수강 중 ${act.length}명` : H.pick === "none" ? `담임 없음 · ${list.length}명`
@@ -101,9 +107,9 @@ export function homeroomMain(app: App): TemplateResult {
     ${classHomeroomLine(app)}
     ${off ? html`<p class="note" id="hr-rotate-why" data-testid="hr-rotate-why" style="margin:0 0 var(--sp-2)">${off}</p>` : nothing}
     <div class="card"><div class="ch"><h3 data-hr-title>${title}</h3></div><div class="cb">
-      ${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr><th class="c">합계 석차</th><th>학생</th><th class="c">학교</th><th class="c">센터</th><th class="c">반</th>
-        <th class="c">앞 시험${full(1)}</th><th class="c">뒤 시험${full(1)}</th><th class="c">합계${full(2)}</th>${H.pick === "" ? html`<th class="c">학생 담임</th>` : nothing}</tr></thead>
-        <tbody>${list.map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${kidCol(r)}</td>${schoolTd(r.student_id, "c")}<td class="c">${cn(r.center_id) || "-"}</td>
+      ${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr>${th("rk", "합계 석차")}${th("name", "학생", "")}${th("school", "학교")}${th("center", "센터")}${th("class", "반")}
+        ${th("a", `앞 시험${full(1)}`)}${th("b", `뒤 시험${full(1)}`)}${th("sum", `합계${full(2)}`)}${H.pick === "" ? th("staff", "학생 담임") : nothing}</tr></thead>
+        <tbody>${colSorted(HS, list, val).map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${kidCol(r)}</td>${schoolTd(r.student_id, "c")}<td class="c">${cn(r.center_id) || "-"}</td>
           <td class="c">${className(r.class_id) || "미배정"}</td><td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
         : html`<div class="empty">이 선생님이 맡은 학생이 없습니다.</div>`}
     </div></div>

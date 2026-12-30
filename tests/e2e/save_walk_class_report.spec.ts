@@ -347,6 +347,49 @@ test("다시 열면 새로 받음(12-27): 다른 메뉴에 있는 동안 다른 
   }
 });
 
+test("칸 머리 정렬: 발송 기록(적는 동안 줄이 옮겨 다니지 않음 · 세 번째 누르면 처음 차례) · 학생 리포트 목록(앞 · 다음 학생도 같은 차례) · 관리 대상", async ({ page, request }) => {
+  const A = "가상걷기일", B = "가상걷기이";
+  const day = async (n: string, value: string) => { const s = ((await call(request, "reportExtra", { term_id: S.term, k: 1 })).sends as J[]).find((x) => x.student_id === S.stu[n]); await call(request, "sendSave", { term_id: S.term, student_id: S.stu[n], kind: "report", k: 1, field: "sent_on", value, from: s?.sent_on ?? "" }); };
+  await day(A, "2026-04-09"); await day(B, "2026-04-05");
+  const names = async (p: Page, sel: string) => (await p.locator(`${sel} tbody tr`).allInnerTexts()).map((x) => [A, B].find((n) => x.includes(n))).filter(Boolean);
+  await openAs(page, "owner@test.kr", url(`reportsend/${S.cls}/1`));
+  const th = (sel: string, h: string) => page.locator(`${sel} thead th`, { hasText: new RegExp(`^${h}`) }), sent1 = th("table.t", "보낸 날");
+  await expect(sent1).toBeVisible({ timeout: 30_000 });
+  const first = await names(page, "table.t");
+  await sent1.click(); await expect(sent1).toContainText("▲"); expect(await names(page, "table.t")).toEqual([B, A]);
+  await sent(page, "sendSave", () => page.getByLabel(`${B} 보낸 날`).fill("2026-04-20"));
+  await expect(page.getByLabel(`${B} 보낸 날`)).toHaveValue("2026-04-20");
+  expect(await names(page, "table.t"), "적어도 줄은 그 자리").toEqual([B, A]);
+  await sent1.click(); await expect(sent1).toContainText("▼"); expect(await names(page, "table.t"), "다시 누르면 새 값으로").toEqual([B, A]);
+  await sent1.click(); await expect(sent1).toHaveText("보낸 날"); expect(await names(page, "table.t")).toEqual(first);
+  // 리포트 목록: 평균 낮은 것부터 = 이 → 일, 높은 것부터 = 일 → 이. 보기 창의 다음 학생도 그 차례
+  await page.goto(url(`report/${S.cls}/1`));
+  const avg = th(".rp-list", "넣은 .*평균");
+  await expect(avg).toBeVisible({ timeout: 30_000 });
+  await avg.click(); await expect(avg).toContainText("▲"); expect(await names(page, ".rp-list")).toEqual([B, A]);
+  // 고른 학생 인쇄 · 반 전체 인쇄도 보이는 차례
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.locator(".rp-list thead input[type=checkbox]").check();
+  for (const b of [/^고른 학생 인쇄/, /^반 전체 인쇄/]) {
+    await page.getByRole("button", { name: b }).click();
+    const pages = page.locator("#paper-print .rp-page");
+    await expect(pages.first()).toContainText(B); await expect(pages.last()).toContainText(A);
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+    await expect(pages).toHaveCount(0);
+  }
+  await page.locator(".rp-list button.pv-open").first().click();
+  const v = page.locator("dialog.pv");
+  await expect(v.locator(".namebox").first()).toHaveText(B);
+  await v.getByRole("button", { name: "다음 학생 ▶" }).click();
+  await expect(v.locator(".namebox").first(), "다음 학생 = 목록의 다음 줄").toHaveText(A);
+  await page.goto(`${url("care")}?f=all`);
+  const kind = th("table.fu", "종류"), kinds = () => page.locator("table.fu tbody tr td:nth-child(5)").allInnerTexts();
+  await expect(kind).toBeVisible({ timeout: 30_000 });
+  const was = await kinds(), ko = [...was].sort((a, b) => a.localeCompare(b, "ko"));
+  await kind.click(); await expect(kind).toContainText("▲"); expect(await kinds()).toEqual(ko);
+  await kind.click(); await kind.click(); await expect(kind).toHaveText("종류"); expect(await kinds(), "처음 차례 = 처리할 것 먼저").toEqual(was);
+});
+
 test("모의고사 평가에서 빼기: 묻기 · 서버 오류·끊김이면 남음 · 두 창 — 다른 창이 바꾼 회차는 빼지 않고 안내 → 빼기 · 새로 고쳐도 없음(점수는 남음)", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("rules"));
   const tb = page.getByRole("table", { name: "평가에 넣는 모의고사 표" }), row = tb.locator("tbody tr").last(), tick = row.getByRole("checkbox");
