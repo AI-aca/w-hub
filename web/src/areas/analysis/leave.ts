@@ -4,7 +4,8 @@
 //   느리기만 한 저장은 쓴 자리로 마저 가므로 묻지 않는다.
 import { parseRoute } from "../../shared/core/route";
 import { guardLeave } from "../../shared/ui/dialog";
-import { draftLeft, dropDraft } from "./ai_view";
+import { dropNotes, notesLeft } from "./ai_cfgview";
+import { draftGoing, draftLeft, dropDraft } from "./ai_view";
 import { dropLeft, E, paperLeft } from "./editor";
 import { leftMsg } from "./left_msg";
 import { dropSettings, settingsLeft } from "./settings";
@@ -21,11 +22,18 @@ function moves(now?: string): { ws: boolean; center: boolean; paper: boolean } {
   const [c, y, s, sc, g, e] = at;
   return { ws: false, center: !!c && Number(c) !== A.center, paper: at.every(Boolean) && [A.ws, c, y, s, sc, g, ...e.split("-")].join("|") !== E.key }; // 덜 고른 동안에는 앞 시험을 그대로 둔다
 }
-const left = (now?: string): string[] => { const m = moves(now); return [...(m.center ? settingsLeft(m.ws) : []), ...(m.paper ? [...paperLeft(m.ws), ...draftLeft()] : [])]; };
+const left = (now?: string): string[] => { const m = moves(now); return [...(m.center ? settingsLeft(m.ws) : []), ...(m.paper ? [...paperLeft(m.ws), ...draftLeft(now === undefined)] : []), ...(now === undefined ? notesLeft() : [])]; };
+/** [그래도 옮기기] 뒤에는 보내는 중인 초안을 더 기다리지 않는다 */
+let dropped: Promise<boolean> | null = null, wait: Promise<boolean> | null = null;
+const going = (): Promise<boolean> | null => {
+  if (!wait && (wait = draftGoing())) { const p = wait; void p.finally(() => { if (wait === p) wait = null; }); }
+  return wait === dropped ? null : wait;
+};
 
 guardLeave({
   dirty: () => left().length > 0,
-  leaves: (_old, now) => left(now).length > 0,
-  discard: (now) => { const m = moves(now); if (m.center) dropSettings(m.ws); if (m.paper) { dropLeft(m.ws); dropDraft(); } },
+  leaves: (_old, now) => left(now).length > 0, // 보내는 중인 것은 옮겨도 마저 가므로 창을 닫거나 로그아웃할 때만 기다린다
+  saving: going,
+  discard: (now) => { const m = moves(now); if (now === undefined) { dropNotes(); dropped = wait; } if (m.center) dropSettings(m.ws); if (m.paper) { dropLeft(m.ws); dropDraft(); } },
   msg: (now) => leftMsg(left(now)),
 });
