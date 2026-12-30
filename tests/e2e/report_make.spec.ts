@@ -129,6 +129,16 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await expect(list(page).locator("tbody tr"), "어느 학기에서 봐도 과정의 리포트 모두").toHaveCount(2);
   await expect(row(page, "1차 리포트"), "한 학기 안의 범위에도 학기 이름").toContainText("1차 1주차 ~ 3주차");
   await shot(page, "2_만든_리포트_목록");
+  // 단추마다 칸 하나(원장님: "단추가 2개씩 같은 열에 들어가지 않게") · 좁은 화면에서도 [삭제]까지 옆으로 밀지 않고 보임
+  expect((await list(page).locator("thead th").allInnerTexts()).slice(-2).map((x) => x.trim())).toEqual(["범위 고치기", "삭제"]);
+  expect(await list(page).locator("td").evaluateAll((tds) => tds.map((td) => td.querySelectorAll("button").length).filter((n) => n > 1)), "단추가 둘 든 칸 없음").toEqual([]);
+  for (const width of [1707, 1280]) {
+    await page.setViewportSize({ width, height: 897 });
+    for (const b of await list(page).getByRole("button", { name: / 삭제$/ }).all()) await expect(b).toBeInViewport({ ratio: 1 });
+    expect(await list(page).evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth), `${width}: 표가 옆으로 밀리지 않음`).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results/shots"}/report_two_cols_${width}.png` });
+  }
+  await page.setViewportSize({ width: 1707, height: 897 });
   await page.getByRole("button", { name: "봄 리포트 범위 고치기" }).click();
   const d = page.getByRole("dialog", { name: "리포트 범위 고치기" });
   await expect(d).toContainText("학생 1명의 글은 그대로 남습니다");

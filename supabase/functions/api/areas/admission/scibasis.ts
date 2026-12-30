@@ -4,9 +4,8 @@
 //     옛 과학고 채점(engine 'sci') — 점수는 저장된 근거 JSON 에 계산을 다시 돌려 만든다(lib/admission_scicards.ts sciBasis, 원본과 같음).
 //     새 진단·옮겨 온 옛 생기부분석 결과(engine 'record') — AI 를 새로 부르지 않고 저장된 항목 점수·추출·조언으로 채운다(recordBasis).
 //       옛 과학고 화면에 있었으나 채울 수 없는 칸은 missing 으로 보내 화면이 한 줄씩 알린다. 진단지(학부모용·선생님용)는 그대로 있다.
-//   권한(원장님 12-29 "옛 사이트처럼"): 점수 · 배점은 입시 관리만.
-//     옛 과학고 채점 — 열람 · 입력도 보되 종합 평가 글과 항목 제목 · 근거 문장만(점수/배점 · 탐색 범위 · 설명 · 소계는 응답에 넣지 않음, 원본 script.js renderScoreBasisCards 와 같음).
-//     결과표가 있는 진단(engine 'record') — 입시 관리만(그 밖은 결과표로 봄). 목록에도 넣지 않는다.
+//   권한(원장님 12-29 "옛 사이트처럼 · 옛 생기부분석 학생 쪽도 마찬가지로"): 두 종류 모두 열람 · 입력도 보고, 점수 · 배점은 입시 관리만.
+//     그 밖에는 종합 평가 글과 항목 제목 · 근거 문장만(점수/배점 · 탐색 범위 · 설명 · 소계 · 남은 점수 · 사례 부족은 응답에 넣지 않음, 원본 script.js renderScoreBasisCards 와 같음).
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { admStudent, AREA, onlyWeizAdm } from "../../lib/admission_scope.ts";
@@ -26,10 +25,8 @@ export default [
           jsonb_build_object('mathGrades', extracted_json->'mathGrades', 'sciGrades', extracted_json->'sciGrades', 'allGrades', extracted_json->'allGrades') as grades from admission.diagnoses
         where student_id = ${s.id} and engine in ('sci', 'record') and status = 'active' order by created_at desc, id desc`;
       // 새 진단은 저장된 성적으로 그때그때 가린다(알림이 생기기 전 진단도 보이게). 옛 과학고 채점은 옮겨 온 표시 그대로
-      const all = rows.map(({ grades, ...x }) => { const no_terms = x.engine === "record" ? missingTermsOf(grades, x.stage) : []; return { ...x, id: x.id as number, engine: x.engine as string, no_terms, missing_terms: x.engine === "record" ? no_terms.length > 0 : x.missing_terms === true }; });
-      const list = admin ? all : all.filter((x) => x.engine === "sci");
-      if (!all.length) return { ok: true, list: [], basis: null };
-      if (!list.length || (!admin && all.some((x) => x.id === Number(b.diagnosis_id) && x.engine !== "sci"))) fail("이 진단의 점수 근거는 입시 관리 권한이 있어야 볼 수 있습니다.", 403, "forbidden");
+      const list = rows.map(({ grades, ...x }) => { const no_terms = x.engine === "record" ? missingTermsOf(grades, x.stage) : []; return { ...x, id: x.id as number, engine: x.engine as string, no_terms, missing_terms: x.engine === "record" ? no_terms.length > 0 : x.missing_terms === true }; });
+      if (!list.length) return { ok: true, list: [], basis: null };
       const want = b.diagnosis_id ? Number(b.diagnosis_id) : list[0].id;
       if (!list.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다(숨겼거나 없는 진단). 다시 불러온 뒤 해 주세요.", 404, "not_found");
       const [d] = await tx`select id::int as id, engine, stage, total::float8 as total, missing_terms, created_at, extracted_json, scores_json, advice_json, report_md, record_file_id
@@ -38,7 +35,7 @@ export default [
       const head = { id: d.id, engine: d.engine, stage: d.stage, total: d.total, ...missOf(want), owner_ask: await ownerAsk(tx, d.record_file_id), created_at: d.created_at };
       return { ok: true, list, basis: d.engine === "sci"
         ? { ...head, ...sciBasis(d.extracted_json, d.report_md, d.total, admin), missing: [], recomputed: false }
-        : { ...head, ...recordBasis(d.extracted_json, d.scores_json, d.advice_json, d.stage, d.total, true, d.report_md ?? "") } };
+        : { ...head, ...recordBasis(d.extracted_json, d.scores_json, d.advice_json, d.stage, d.total, admin, d.report_md ?? "") } };
     },
   }),
 ];
