@@ -102,6 +102,7 @@ test("문항 입력 표 1707: 좁은 칸은 글에 맞게 · 단원 이름 다 �
   const h0 = (await ct.boundingBox())!.height;
   expect(h0).toBeLessThanOrEqual(41);
   expect(await ct.evaluate((e) => getComputedStyle(e).resize)).toBe("none");
+  expect(await ct.evaluate((e) => { const s = getComputedStyle(e); return e.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.lineHeight); }), "보이는 높이 = 첫 줄까지(둘째 줄 글자가 반쯤 비치지 않음)").toBeLessThanOrEqual(1);
   await shot(page, "f12_01_문항입력표");
   await ct.focus();
   await expect.poll(async () => (await ct.boundingBox())!.height).toBeGreaterThan(h0 + 10);
