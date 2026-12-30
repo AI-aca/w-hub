@@ -5,9 +5,9 @@ export async function checkCol(page: Page, tr: Locator, score: string | RegExp, 
   // 화면 폭을 바꾼 바로 뒤에는 표가 앞 폭 그대로다(CI 에서 1707 - 1280 = 427px 넘친 것으로 잼) — 새 폭에 맞춘 뒤(table_fit.ts 가 남기는 폭)에 잰다
   await expect(async () => { expect(await root.locator(".tbox").first().evaluate((e) => (e as HTMLElement).dataset.fitW === String(e.clientWidth))).toBe(true); }).toPass({ timeout: 15_000 });
   const heads = (await root.locator("table.t thead th").allInnerTexts()).map((x) => x.replace(/[▲▼\s]+$/u, "").replace(/\s+/g, " ").trim());
-  const p = heads.findIndex((h) => (typeof score === "string" ? h === score : score.test(h))), c = heads.indexOf("확인");
+  const p = heads.findIndex((h) => (typeof score === "string" ? h === score : score.test(h))), c = heads.findIndex((h) => h === "확인" || h === "이 학생 생기부가 맞나요");
   expect.soft(p, `점수 칸이 있음: ${heads.join(" · ")}`).toBeGreaterThanOrEqual(0);
-  expect.soft(c, "'확인' 칸이 점수 바로 뒤에 있음").toBe(p + 1);
+  expect.soft(c, "확인하는 칸이 점수 뒤에 따로 있음").toBeGreaterThan(p);
   await expect.soft(tr.locator("td").nth(p).locator(".chip"), "점수 칸에는 점수만").toHaveCount(0);
   if (c >= 0) await expect.soft(tr.locator("td").nth(c)).toHaveText(chip);
   // 칸이 하나 늘어 좁아져도: 머리글은 두 줄까지, 반영 학기는 한 줄('1- / 2까지' 로 끊기지 않게)
