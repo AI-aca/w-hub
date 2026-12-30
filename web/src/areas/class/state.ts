@@ -23,7 +23,8 @@ export interface Ev { id: number; on_date: string; title: string; status: "todo"
 /** 학기 자료(서버 classTerm). events = 달력 특별 일정 */
 export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[]; events?: Ev[];
   /** 과정에 같은 이름이 둘 이상인 학생의 구별 글(학생 번호 → '(학교)' · '(2)', 서버 lib/same_name.ts) */ same?: Record<string, string>;
-  /** 학생 번호 → 학교 이름(표의 '학교' 칸, 서버 lib/school_names.ts) */ schools?: Record<string, string> }
+  /** 학생 번호 → 학교 이름(표의 '학교' 칸, 서버 lib/school_names.ts) */ schools?: Record<string, string>;
+  /** 이 학기를 향한 새 학기 반 예정 가운데 아직 수강 등록에 옮기지 않은 학생 수 — 학기가 시작했고 1명 이상일 때만(classTerm 만 준다) */ next_wait?: number }
 export interface Enr {
   student_id: string; class_id: number | null; scores: Record<string, number | null>; note: string; status: "active" | "paused" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
@@ -79,13 +80,13 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
   S.termLoading = termId;
   try {
     const d = await api<TermData>("classTerm", { term_id: termId });
-    if (S.termId === termId) { setTerm(d); S.termErr = ""; }
+    if (S.termId === termId) { setTerm(d); S.term!.next_wait = d.next_wait; S.termErr = ""; }
   } catch (e) { if (S.termId === termId) S.termErr = errMsg(e); }
   if (S.termLoading === termId) S.termLoading = 0;
   app.redraw();
 }
 export function setTerm(d: TermData): void {
-  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [] };
+  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [], /* 저장 답에는 없으므로 같은 학기면 받은 수를 지킨다 */ next_wait: d.next_wait ?? S.term?.next_wait };
   if (d.same) S.same = d.same;
   if (d.schools) S.schools = d.schools;
   termDirty.n++;
