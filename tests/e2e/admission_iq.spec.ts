@@ -11,6 +11,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { menuPaper } from "./print_engines";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -361,6 +362,7 @@ test("인쇄: [인쇄] = 공용 종이 틀(로고 · 작업공간 · 만든 날 
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await expect(page.locator("#paper-print")).toHaveCount(0);
   await savedPdf(page, page.locator(".head").getByRole("button", { name: "PDF로 저장", exact: true }), `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "A_예상질문_선생님", /^\[자소서_예상질문\] 가상질갑\(.+\)\.pdf$/); // 인쇄 창 없이 바로 파일로
+  await prPhoto(page, 852, "question-list", 1280);
   // 학교가 비어 있으면 파일 이름 = (학교 미입력) — 예전 소속미상(출력물 둘러보기 12-17 결정 7)
   const sch0 = (await db`select school_name from people.students where id = ${S.A}`)[0].school_name;
   await db`update people.students set school_name = '' where id = ${S.A}`;

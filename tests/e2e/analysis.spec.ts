@@ -10,6 +10,7 @@ import { expectBad, expectSaved, loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
 import { auditPrint, savedPdf } from "./print_audit";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -543,6 +544,7 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
   await expect(pv.locator(".paper-info")).toContainText("문항중 2학년 1학기 중간고사 · 수학");
   expect(await rowsOf("dialog.pv .paper table.rp-q")).toEqual(screen);
   await savedPdf(page, pv.getByRole("button", { name: "PDF로 저장" }), PRINT_OUT, "A_내신_문항리포트_보기창", `${base0}.pdf`);
+  await prPhoto(page, 852, "question-report");
   await closePv(page);
 });
 
