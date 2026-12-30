@@ -304,7 +304,7 @@ function diagCols(app: App, target: number): Col<Row>[] {
     { key: "d", label: "진단", value: (r) => r.last?.created_at ?? (r.files ? "1" : "0"),
       cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
     { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? nw(TERM_UP[r.last.stage]) : D) }, // 한 줄 — '1- / 2까지' 로 끊기지 않게
-    { key: "p", label: `생기부 점수 (400점 만점 · 목표 ${target}점)`, num: true, keep: true, value: (r) => r.last?.total ?? null,
+    { key: "p", label: "생기부 점수", num: true, value: (r) => r.last?.total ?? null,
       cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${nt(r.last.total)}</b>` : D) },
     { key: "ck", label: "이 학생 생기부가 맞나요", value: (r) => (r.last?.owner_ask ? 1 : null), cell: (r) => (r.last?.owner_ask ? askChip() : D) }, // 점수 칸에는 점수만 — 한 칸에 한 종류(요구 32)
     { key: "g", label: "내신으로 지원", value: (r) => (r.last?.gate ? ({ blank: -1, fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
@@ -385,7 +385,7 @@ function listMain(app: App, only = ""): TemplateResult {
     <div class="content">
       ${sci ? infoBar(app, L.withDone, fo ? nothing : kindSeg(app)) : nothing}
       ${all.length ? otherYears(app, (L.data.rows).filter((r) => (!L.center || String(r.center_id ?? "") === L.center) && inWork(r) && (!L.q.trim() || (r.name + r.school_name + sch(r.school_name)).includes(L.q.trim()))), () => markQ("admission", qOf(true))) : nothing}
-      ${fo ? classLine(all) : nothing}
+      ${fo ? classLine(all) : L.view === "diag" ? html`<p class="note" data-testid="adm-score-note" style="margin:0 0 8px">생기부 점수: 400점 만점, 목표 ${target}점. 목표를 채운 점수는 초록으로 보입니다.</p>` : nothing}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단하다 멈춤' 학생은 창이 닫혀 진단이 멈춰 있습니다. [이어서 진단]으로 그 학생 화면을 열어 두면 이어집니다.</div>` : nothing}
       ${L.data.ai || es || iq || fo || sci ? nothing : aiWhy(app, { code: "ai_off", msg: "" }, "AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 관리자에게 AI 키를 넣어 달라고 요청하세요.")}
       ${iq && IL.err ? loadErr(IL.err, () => { IL.err = ""; void loadIqList(app, L.withDone); }) : nothing}
