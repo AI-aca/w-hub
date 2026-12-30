@@ -133,7 +133,7 @@ Deno.test({ name: "대상: 반 · 학생만 골라도 반 평균 · 석차는 �
   eq([d.students.map((x: J) => x.student_id), r.n], [[kid(1)], 2], "한 명만 싣고 반 인원은 2명");
   eq((await rep(no, "B")).d.reports, []);
   const b = await ok(W("mgr", "reportSetSave", { ...base, target: "class", class_ids: [I.A], student_ids: [] }));
-  eq([b.dup, b.sets], [{ again: false, total: 2, in: 1, rest: 1, merged: 2, day: "2026-10-10", lost: 0, changed: 0, over: 0, sum: "2026-10-10|0|0|0", sets: [{ no, ver: 1, n: 1, both: 1, mocks: false, classes: ["가상 A반"] }] }, undefined], "묻기만 하고 쓰지 않음");
+  eq([b.dup, b.sets], [{ again: false, total: 2, in: 1, rest: 1, merged: 2, day: "2026-10-10", lost: 0, changed: 0, fresh: 0, over: 0, sum: "2026-10-10|0|0|0|0", sets: [{ no, ver: 1, n: 1, both: 1, mocks: false, classes: ["가상 A반"] }] }, undefined], "묻기만 하고 쓰지 않음");
   const c = await ok(W("mgr", "reportSetSave", { ...base, mock_ids: [I.m1, I.m2], target: "class", class_ids: [I.B], student_ids: [] }));
   eq(c.made.no !== no, true, "겹치는 학생이 없으면 따로");
   const m = await ok(W("mgr", "reportSetSave", { ...base, mock_ids: [I.m1, I.m2], target: "class", class_ids: [I.A], student_ids: [], how: "merge", seen: [{ no, ver: 1 }] }));
@@ -211,7 +211,7 @@ Deno.test({ name: "합치기와 글: 명단에서 빠졌던 학생이 다시 들
   const seen = [{ no: one, ver: 2 }, { no: two, ver: 2 }], q = (await mk(all)).dup;
   eq([q.sets.map((s: J) => ({ no: s.no, ver: s.ver })), q.merged, q.over, q.lost, q.changed], [seen, 3, 1, 0, 0]);
   // 몇 명인지 보지 않은 답 · 옛 답은 쓰지 않고 다시 물음
-  for (const sum of [undefined, "2026-10-10|0|0|0"]) { const r = await mk({ ...all, how: "merge", seen, sum }); eq([r.made, r.dup.again, r.dup.over], [undefined, true, 1]); }
+  for (const sum of [undefined, "2026-10-10|0|0|0|0"]) { const r = await mk({ ...all, how: "merge", seen, sum }); eq([r.made, r.dup.again, r.dup.over], [undefined, true, 1]); }
   eq((await mk({ ...all, how: "merge", seen, sum: q.sum })).made.no, one);
   const text = async (n: number, cls: string) => (await rep(one, cls)).d.reports.find((x: J) => x.student_id === kid(n)).summary.text;
   eq([await text(2, "A"), await text(3, "B")], ["가상 빠진 글", "가상 둘째 글"], "다시 든 학생의 옛 글 · 글이 둘이면 지금 든 리포트의 글");
