@@ -140,8 +140,11 @@ Deno.test({ name: "대상: 반 · 학생만 골라도 반 평균 · 석차는 �
   const s = m.sets.find((x: J) => x.no === no);
   eq([m.made.no, s.target, [...s.student_ids].sort(), s.mock_ids], [no, "student", [kid(1), kid(2)], [I.m1, I.m2]]);
   // 한도 · 권한 · 틀린 값
-  eq((await W("tch", "reportSetSave", { ...base, ...all })).status, 403);
+  eq((await W("viewer", "reportSetSave", { ...base, ...all })).status, 403);
   eq((await W("viewer", "reportSetDelete", { term_id: I.t2, no, ver: 1 })).status, 403);
+  // 입력 권한이면 만들기 · 고치기 · 삭제 모두(원장님 12-30)
+  const own = { ...base, name: "가상 입력 권한", ...all }, e1 = (await ok(W("tch", "reportSetSave", own))).made, e2 = (await ok(W("tch", "reportSetSave", { ...own, name: "가상 입력 권한 고침", term_id: e1.term_id, no: e1.no, ver: 1 }))).made;
+  eq([e2.no, (await ok(W("tch", "reportSetDelete", { term_id: e2.term_id, no: e2.no, ver: 2 }))).sets.some((x: J) => x.name.startsWith("가상 입력 권한"))], [e1.no, false]);
   for (const [bad, why] of [[{ name: " " }, "이름"], [{ target: "class", class_ids: [w.classes[0][0]] }, "다른 과정 반"], [{ target: "student", student_ids: [w.students[0]] }, "다른 과정 학생"], [{ target: "class", class_ids: [] }, "반 없음"],
     [range("2026-10-10", "t2", "2026-10-03", "t2"), "거꾸로"], [{ from: { term_id: w.terms[0], on: "2025-03-01" } }, "다른 과정 학기"], [{ mocks_only: true, mock_ids: [] }, "모의 없음"], [{ mock_ids: [999999] }, "없는 시험"]] as [J, string][])
     eq((await W("mgr", "reportSetSave", { ...base, ...all, ...bad })).status, 400, why);
@@ -308,9 +311,14 @@ Deno.test({ name: "범위 고치기: 끝 학기가 바뀌면 총평 · 실행 �
   eq([r.summary.text, r.summary.saved], ["가상 총평", true]);
   eq((await ok(W("viewer", "reportExtra", { term_id: I.t1, k: no }))).plans.map((p: J) => p.title), ["가상 계획"]);
   const s1 = (await L()).find((x) => x.name === "가상 9월만")!;
-  eq([s1.edited, s1.label, s1.ver], [1, "2주차 ~ 3주차", 2]);
-  eq((await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver }))).ask, 1);
-  const x = await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver, sure: true }));
+  eq([s1.edited, s1.texts, s1.plans, s1.sent, s1.label, s1.ver], [1, 1, 1, 0, "2주차 ~ 3주차", 2]);
+  const a1 = await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver }));
+  eq([a1.ask, a1.texts, a1.plans], [1, 1, 1], "잃는 것: 학생 1명 · 총평 1건 · 실행 계획 1건");
+  // 물은 뒤 글이 늘었으면 지우지 않고 새 수로 다시 물음
+  await ok(W("tch", "reportPlanSave", { term_id: I.t1, student_id: kid(1), k: no, line: 2, field: "title", value: "가상 계획 둘", from: "" }));
+  const a2 = await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver, sure: true, seen: "1|1|1" }));
+  eq([a2.ask, a2.texts, a2.plans], [1, 1, 2]);
+  const x = await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver, sure: true, seen: "1|1|2" }));
   eq(x.sets.some((z: J) => z.name === "가상 9월만"), false);
   eq((await sql`select count(*)::int as n from class.reports where term_id = ${I.t1} and k = ${no}`)[0].n, 0);
   eq((await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver }))).gone, true);
