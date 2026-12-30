@@ -161,6 +161,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   // 덮어쓰기: 문항 구성이 다르면 넣지 않는다(시험 설정에서 먼저 맞춤)
   let examId = 0, ver = 0, revs: Record<Subj, number> = { math: 0, sci: 0 };
   const setItems: Subj[] = [];
+  let kept: Record<Subj, { area: string; max: number }[]> = items; // 넣은 뒤 이 시험에 있을 문항(파일대로 넣지 않는 과목은 지금 시험의 것)
   const before = new Map<string, Num>(); // `${student_id 또는 center|taker}|${s}|${i}` → 지금 값
   let untouched = 0;
   const existing = new Set<string>(); // 이미 있는 응시 줄(학생 번호 또는 센터|이름)
@@ -175,6 +176,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
       const sig = (a: { no: string; area: string; max: number }[]) => a.map((x) => `${x.no}/${x.area}/${x.max}`).join(" ");
       errors.push(`${SUBJ_KO[s]} 문항 구성(번호·영역·배점)이 지금 시험과 다릅니다(파일 ${items[s].length}문항, 시험 ${sh.items[s].length}문항). 시험 설정에서 먼저 맞추세요. 파일: ${sig(items[s]).slice(0, 120)}`);
     }
+    kept = { math: setItems.includes("math") ? items.math : sh.items.math, sci: setItems.includes("sci") ? items.sci : sh.items.sci };
     for (const t of sh.takers) {
       const k = t.student_id ?? `${t.center_id}|${t.taker_name}`;
       for (const s of SUBJ) sh.scores.get(t.id)![s].forEach((v, i) => before.set(`${k}|${s}|${i}`, v));
@@ -189,7 +191,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
     notes.push(`새 시험을 만듭니다: 수학 ${items.math.length}문항·과학 ${items.sci.length}문항, 커트라인 ${cutoffs.length}줄, 시험 이름 '${title}'.`);
   }
   // 새 시험이거나 문항을 넣는 때만: 환산 만점과 영역이 빈 문항 수(비율은 처음 값 그대로 — 바꾸지 않고 알린다)
-  const conv = e ? convOf(e) : NEW_CONV, about = !e || setItems.length ? tellLines(tell(items, areas, conv), conv) : [];
+  const conv = e ? convOf(e) : NEW_CONV, about = !e || setItems.length ? tellLines(tell(kept, areas, conv), conv) : [];
   notes.push(...about);
   const newTakers = targets.filter((t) => !existing.has(t.student_id ?? `${t.center_id}|${t.taker}`)).length;
   const cells = sel.length * subj.reduce((a, s) => a + items[s].length, 0);

@@ -452,6 +452,8 @@ Deno.test({ name: "만든 직후 알림: 환산 만점 · 영역이 빈 문항 �
   eq([cp.about, cp.odd], [c.about, true], "앞 차수 복사");
   const blank = ok200(await W(T["imp-ed"], "mockCreate", { school_year: y, round: 3, title: "가상 빈 시험" }));
   eq([blank.about, blank.odd], [[], false], "문항이 없으면 만점을 말하지 않음");
+  const half = ok200(await W(T["imp-adm"], "mockImportCheck", { ...b, round: 3, subj: "math", rows: rows.map((x) => ({ ...x, s: [] })) }));
+  eq([half.errors, half.about.length, half.about[0]?.startsWith("영역이 빈 문항 1개(수학 1)")], [[], 1, true], "한 과목만 넣으면 안 넣은 과목은 지금 시험의 문항으로(파일의 과학 만점으로 환산 만점을 말하지 않음)");
   const off = { math: [{ no: "1", area: "확률", max: 10 }, { no: "2", area: "확률", max: 10 }, { no: "3", area: "대수", max: 10 }], sci: items.sci };
   const bad = ok200(await W(T["imp-adm"], "mockImportCheck", { ...b, round: 4, items: off }));
   eq(bad.errors, ["수학 문항 2개의 영역이 영역 목록에 없습니다: 1번 '확률', 2번 '확률'."]);
