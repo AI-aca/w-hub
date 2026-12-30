@@ -195,7 +195,7 @@ async function logoutStay(page: Page, msg: string, photo: string): Promise<void>
   await expect(outAsk(page)).toContainText(msg, { timeout: 15_000 });
   await expect(outAsk(page)).toContainText("로그아웃하면 쓴 글이 없어집니다. 머무르면 글이 그대로 있고, [다시 저장]을 누르면 다시 저장합니다.");
   await expect(outAsk(page).getByRole("button", { name: "버리고 로그아웃", exact: true })).toBeVisible();
-  await prPhoto(page, 885, photo);
+  await prPhoto(page, 896, photo);
   await outAsk(page).getByRole("button", { name: "머무르기" }).click();
   await expect(outAsk(page)).toHaveCount(0);
 }
@@ -239,7 +239,7 @@ test("AI 대상 과목: 저장을 보내는 도중 창을 닫으면 묻고 로�
   const wait = page.getByRole("dialog", { name: "저장하는 중입니다…" });
   await expect(wait).toBeVisible({ timeout: 15_000 });
   await expect(wait).toContainText("저장이 끝나면 로그아웃합니다.");
-  await prPhoto(page, 885, "logout-saving");
+  await prPhoto(page, 896, "logout-saving");
   await wait.getByRole("button", { name: "머무르기" }).click();
   await expect(wait).toHaveCount(0);
   expect(await box.isChecked(), "머무르면 고른 대로").toBe(!was);
