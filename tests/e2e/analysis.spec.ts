@@ -567,7 +567,7 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
   expect([await lines(".main .rs-q"), await lines("dialog.pv .paper table.rp-q")], "세로 선: 화면 · 종이").toEqual([["1px"], ["0px"]]);
   await expect(page.locator("dialog.pv .paper .rp-comment p"), "종이 총평도 같은 글").toHaveText(SHOWN);
   await closePv(page);
-  await open(page, "an-ed@test.kr", "input");
+  await page.getByRole("link", { name: "문항 입력", exact: true }).click();
   await expect(page.locator(".main").getByLabel("문항 분석 총평"), "고치는 칸은 저장된 글 그대로").toHaveValue(COMMENT);
 });
 

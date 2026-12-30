@@ -241,7 +241,7 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   const fin = total ?? (sum(0, 30) || 0), mode: Mode = admin ? "admin" : "teacher";
   // 다시 계산한 카드의 합이 진단에 저장된 총점과 다르면 둘 다 보인다(검수 낮음 4 — 어느 쪽이 화면 점수인지 숨기지 않음)
   const re = sum(0, 30);
-  const finTxt = recomputed && total != null && cards.length && re !== total ? `저장 총점 ${total}점 / 다시 계산 합 ${re}점` : `${fin} 점`;
+  const finTxt = admin && recomputed && total != null && cards.length && re !== total ? `저장 총점 ${total}점 / 다시 계산 합 ${re}점` : `${fin} 점`;
   const adv = advice0 && typeof advice0 === "object" ? o(advice0) : null;
   const gate = o(o(scores0 ?? {}).gate ?? {});
   const lines = [
@@ -270,7 +270,7 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
     // 화면 글: 선생님이 모르는 옛 사이트 이름을 쓰지 않음(둘러보기 7)
     missing: [...(whole ? [] : [summary ? "영역별 강점·약점 글이 없어 조언 요약으로 대신합니다."
       : "영역별 강점·약점 글과 조언이 없습니다. [생기부 진단] 탭에서 조언을 만들면 나옵니다."]), ...(lost ? [`적힌 학기를 알 수 없는 기록 ${lost}건은 빼지 않고 점수에 넣었습니다.`] : [])],
-    recomputed,
+    recomputed: admin && recomputed, // '다시 계산함'은 항목 점수를 보는 관리에게만 뜻이 있다
     cards: cardsFor(cards, admin).map((c, i) => (admin && st !== "ALL" && (left.get(i + 1) ?? 0) > 0 ? { ...c, remaining: left.get(i + 1)! } : c)),
   };
 }

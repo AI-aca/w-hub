@@ -3,8 +3,7 @@
 //   대상 = 옛 과학고 채점 결과 + 새 진단·옮겨 온 옛 생기부분석 결과(가장 최근이 기본, 위에서 고름 — 진단 이력 줄의 [점수 근거]로도 엶).
 //   새 진단은 AI 를 다시 부르지 않고 저장된 항목 점수·근거·조언으로 채운다. 옛 과학고 화면에 있었는데 채울 수 없는 칸은 한 줄씩 알린다(서버 missing).
 //   진단 결과표(학부모용 · 선생님용)는 [생기부 진단] 탭에 그대로 있다.
-//   점수 · 배점은 입시 관리 권한만 본다(원장님 12-29 "옛 사이트처럼"). 옮겨 온 채점은 그 밖의 선생님도 열되 종합 평가 글과 항목 제목 · 찾은 내용만(점수 · 배점 · 탐색 범위 · 설명은 서버가 보내지 않음).
-//   결과표가 있는 진단은 관리만 — 화면은 여는 자리를 두지 않고, 주소로 와도 안내만, 서버(admSciBasis)도 값을 주지 않는다.
+//   점수 · 배점은 입시 관리 권한만 본다(원장님 12-29 "옛 사이트처럼 · 옛 생기부분석 학생 쪽도 마찬가지로"). 그 밖의 선생님도 모든 진단을 열되 종합 평가 글과 항목 제목 · 찾은 내용만(점수 · 배점 · 탐색 범위 · 설명은 서버가 보내지 않음).
 //   없앤 관리자용 결과표에만 있던 것(항목마다 남은 학기에 더 얻을 수 있는 점수 · 사례 부족 분류)도 여기 있다.
 //   주소: #/<작업공간>/admission/<학생 id>/basis[/<결과 번호>]
 import { numText as nt } from "../../shared/core/numtext";
@@ -14,7 +13,7 @@ import { admGo } from "../../shared/core/route";
 import { errMsg, ymdhm } from "../../shared/ui/ui";
 import { type App, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { basisOk, D, L, label, noTermText, sch, type Stage, TERM_UP } from "./state";
+import { D, L, label, noTermText, sch, type Stage, TERM_UP } from "./state";
 import { openStudent, studentTabs } from "./student";
 import { workCtl, workSave } from "./work";
 import { md } from "./essayside";
@@ -51,7 +50,7 @@ async function loadBasis(app: App, sid: string, id: number, st: BasisState): Pro
 
 export function basisMain(app: App, sid: string, id: number): TemplateResult {
   openStudent(app, sid);
-  if (basisOk(app, sid, id) && (cameBack(BASE.seen) || BASE.key !== `${sid}|${id}`)) void loadBasis(app, sid, id, BASE);
+  if (cameBack(BASE.seen) || BASE.key !== `${sid}|${id}`) void loadBasis(app, sid, id, BASE);
   const s = D.data?.student.id === sid ? D.data.student : null;
   const top = head({ crumb: admCrumb(app), title: s ? label(s) : "점수 근거", // 제목 = 학생 이름(탭 이름은 탭 줄이 보임, 미리 훑기 ⑤)
     chips: html`${s?.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${workCtl(app, sid, "basis")}`,
@@ -64,9 +63,6 @@ export function basisMain(app: App, sid: string, id: number): TemplateResult {
 export function basisBody(app: App, sid: string, id: number, pick: (id: string) => void, wrap = true, B: BasisState = BASE, paper = false): TemplateResult {
   const box = (t: TemplateResult) => (wrap ? html`<div class="content">${t}</div>` : t); // wrap = false: 학생 화면 생기부 탭 안(그 화면의 본문 칸 안에 넣음)
   openStudent(app, sid);
-  const see = basisOk(app, sid, id);
-  if (see === null && !D.err) return html`<div class="loading" role="status" aria-live="polite">점수 근거 불러오는 중…</div>`;
-  if (!see) return box(html`<div class="card"><div class="empty">점수 근거는 입시 관리 권한이 있어야 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.</div></div>`);
   if (cameBack(B.seen) || B.key !== `${sid}|${id}`) void loadBasis(app, sid, id, B);
   const s = D.data?.student.id === sid ? D.data.student : null;
   // 실패·시간 넘김: 오류 글 + [다시 시도](열쇠를 비우면 다시 그릴 때 다시 부름)
@@ -74,7 +70,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
     <div style="margin-top:12px"><button class="btn" @click=${() => { B.key = ""; B.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>`);
   const d = B.data;
   if (!d || B.key !== `${sid}|${id}`) return html`<div class="loading" role="status" aria-live="polite">${s ? `${label(s)} · ` : ""}점수 근거 불러오는 중…</div>`;
-  if (!d.basis) return box(html`<div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 점수 근거가 나옵니다.</div></div>`);
+  if (!d.basis) return box(html`<div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 근거가 나옵니다.</div></div>`);
   // 머리 '지원:' = 과학고 지원학교 + 영재학교(영재학교만 지원해도 '영재 ○○', 항목 116 — 원본은 과학고 칸 하나뿐이었음)
   const row = L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active");
   const b = d.basis, target = admSchoolText(row?.target_school, row?.gifted_school);

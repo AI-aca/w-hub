@@ -4,13 +4,14 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, shooter, token } from "./daily_kit";
 import { prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 const WS = "weiz", SCH = "가상메모과고", Q = "가상 동기", S: J = {};
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const shot = shooter("stu_memo_fit");
 const LONG = (w: string, n: number) => Array.from({ length: n }, (_, i) => `${w} ${i + 1}번째 줄입니다. 가상의 글을 길게 늘여 칸이 넘치게 합니다.`).join("\n");
-const CHECK = JSON.stringify({ exclusions: { found: false }, checklist: Array.from({ length: 8 }, (_, i) => ({ category: `가상 항목 ${i + 1}`, status: "보완", feedback: "가상 확인 사항을 여든 자쯤 되게 길게 적어 줄이 여러 번 바뀌게 합니다. ".repeat(3) })) });
+const CHECK = JSON.stringify({ exclusions: { found: false }, checklist: Array.from({ length: 8 }, (_, i) => ({ category: `가상 항목 ${i + 1}`, status: "보완", feedback: "🎯 가상 확인 사항을 여든 자쯤 되게 길게 적어 줄이 여러 번 바뀌게 합니다. ".repeat(3) })) });
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(180_000);
@@ -66,6 +67,9 @@ for (const [w, h] of [[1707, 897], [1280, 800]] as const) {
       }
       // 보이기만 하는 것이 아니라 실제로 쓰고 저장된다
       await tabs.getByRole("tab", { name: "빠진 것 점검" }).click();
+      await expect(page.locator(".ck-grid")).toContainText("가상 확인 사항");
+      await expect(page.locator(".ck-grid"), "AI 글의 그림 글자는 보일 때 뗌(원장님 12-18)").not.toContainText("🎯");
+      if (w === 1280) await prPhoto(page, 910, "student-checklist", 1280);
       await page.getByLabel("학생 메모 글").fill("가상 새 메모입니다.");
       await page.getByRole("button", { name: "메모 저장" }).click();
       await expect(page.locator("#toasts")).toContainText("메모를 저장했습니다.");
