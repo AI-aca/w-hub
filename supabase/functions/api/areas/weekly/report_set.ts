@@ -8,6 +8,8 @@ import { log } from "../../lib/audit.ts";
 import { termOf } from "../../lib/scope.ts";
 import { fail, numIn, strIn, uuidIn } from "../../lib/util.ts";
 import { SCHOOL_NAMES, SCHOOLS } from "../../lib/weekly_admit.ts";
+import { logChanges } from "../../lib/class_change.ts";
+import { goneOf } from "../../lib/report_gone.ts";
 import { courseYear, yearMocks } from "../../lib/class_year.ts";
 import { sameNames, tagged } from "../../lib/same_name.ts";
 import { K_MAX, termPeriods } from "../../lib/report_periods.ts";
@@ -213,7 +215,7 @@ export default [
     },
   }),
 
-  /** 리포트 삭제(입력 권한 누구나): { term_id, no, ver, sure?, seen? }. 손으로 고친 총평 · 실행 계획이 있으면 먼저 { ask: 학생 수, texts, plans }(모두 다시 되돌릴 수 없음).
+  /** 리포트 삭제(입력 권한 누구나): { term_id, no, ver, sure?, seen? }. 손으로 고친 총평 · 실행 계획이 있으면 먼저 { ask: 학생 수, texts, plans }(되살리는 길은 없고, 글 전체를 바뀐 내역에 학생마다 남긴다).
    *  seen = 묻는 창에 적은 '학생|총평|계획' 수 — 그사이 글이 늘거나 줄었으면 지우지 않고 다시 묻는다. 발송 기록은 남긴다 */
   defineAction({
     name: "reportSetDelete", who: { area: "scores_weekly", need: "editor" },
@@ -225,9 +227,9 @@ export default [
       if (cur.ver !== Number(body.ver)) return { ok: true, conflict: true, ...(await listOf(tx, ws, t)) };
       await tx`select 1 from class.report_sets where term_id = ${t.id} and no = ${no} for update`; // 총평 · 실행 계획 저장(mustReport)이 끝난 뒤에 센다
       const ks = [no, ...(await foldedNos(tx, ws, t.id, no))]; // 합칠 때 안 보이게 남긴 글도 같이(남겨 두면 화면에서 지울 길이 없다)
-      const [{ n, texts, plans }] = await tx`select count(distinct student_id)::int as n, count(*) filter (where w = 'text')::int as texts, count(*) filter (where w = 'plan')::int as plans
-        from (select student_id, 'text' as w from class.reports where term_id = ${t.id} and k = any(${ks}::int[]) union all select student_id, 'plan' from class.report_plans where term_id = ${t.id} and k = any(${ks}::int[])) x`;
+      const gone = await goneOf(tx, t.id, no, ks), n = gone.length, texts = gone.reduce((x, g) => x + g.texts, 0), plans = gone.reduce((x, g) => x + g.plans, 0);
       if (n && (body.sure !== true || (body.seen != null && body.seen !== `${n}|${texts}|${plans}`))) return { ok: true, ask: n, texts, plans };
+      await logChanges(tx, ws, me.email, gone.map((g) => ({ course_id: t.course_id, term_id: t.id, target: "report", kind: "delete", field: "all", student_id: g.student_id, ref_id: no, before: g.text, after: null, label: cur.name })));
       await tx`delete from class.reports where term_id = ${t.id} and k = any(${ks}::int[])`;
       await tx`delete from class.report_plans where term_id = ${t.id} and k = any(${ks}::int[])`;
       await tx`delete from class.report_sets where term_id = ${t.id} and no = ${no}`;

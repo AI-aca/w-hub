@@ -14,6 +14,7 @@ import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classCond, setupGo } from "./cond";
 import { viewTabs } from "./inner";
+import { classLogButton } from "./log";
 import { dlabel, S } from "./state";
 import { weeklyDirty } from "./week_state";
 
@@ -59,7 +60,8 @@ export function reportListMain(app: App): TemplateResult {
   const ad = can(app, "scores_weekly", "editor"), d = setsOf(app), err = setsErr(app);
   const make = html`<button class="btn pri" ?disabled=${!d} @click=${() => d && makeDialog(app, d)}>리포트 만들기</button>`;
   const more = (s: RSet) => html`<td class="nw"><button class="btn sm" aria-label=${`${s.name} 범위 고치기`} @click=${() => makeDialog(app, d!, s)}>범위 고치기</button> <button class="btn sm bad" aria-label=${`${s.name} 삭제`} @click=${() => void remove(app, s)}>삭제</button></td>`;
-  return html`${head({ cond: classCond(app, { summary: "만든 리포트", lead: viewTabs(app, "report", "report") }), title: "학생 리포트", primary: ad ? make : undefined })}
+  return html`${head({ cond: classCond(app, { summary: "만든 리포트", lead: viewTabs(app, "report", "report") }), title: "학생 리포트", primary: ad ? make : undefined,
+    actions: classLogButton(app, "report", () => { setsAgain(); app.redraw(); }, { course: true }) })}
   <div class="content">${err ?? (!d ? html`<div class="loading">불러오는 중…</div>` : !d.classes.length ? html`<div class="empty">반이 없습니다.${setupGo(app, "반")}</div>`
     : !d.sets.length && !d.old.length ? html`<div class="card"><div class="empty" data-testid="rp-none"><b>아직 만든 리포트가 없습니다.</b>
       <p>${ad ? "[리포트 만들기]에서 어느 주부터 어느 주까지의 기록으로 낼지, 어느 모의고사를 넣을지, 누구 것을 만들지 고릅니다. 만들어도 학부모에게 나가는 것은 없습니다." : "리포트는 실전특강 성적 입력 권한이 있는 선생님이 만듭니다."}</p></div></div>`
@@ -73,7 +75,7 @@ export function reportListMain(app: App): TemplateResult {
 interface Lose { n: number; texts: number; plans: number }
 async function remove(app: App, s: RSet): Promise<void> {
   const parts = (x: Lose) => [x.texts && `총평 ${x.texts}건`, x.plans && `실행 계획 ${x.plans}건`].filter(Boolean).join(" · ");
-  const msg = (x: Lose) => `${s.name}(${rangeText(s)} · 학생 ${s.n}명)을 목록에서 삭제합니다. ${x.n ? `선생님들이 손으로 고친 학생 ${x.n}명의 글(${parts(x)})도 함께 삭제되고 되돌릴 수 없습니다.` : "손으로 고친 총평 · 실행 계획은 없습니다."} 점수와 수업 기록은 그대로입니다.${s.sent ? ` 보낸 날을 적은 학생 ${s.sent}명의 기록은 지우지 않지만, 발송 기록 화면에서 이 리포트를 고를 수 없게 됩니다.` : ""}`;
+  const msg = (x: Lose) => `${s.name}(${rangeText(s)} · 학생 ${s.n}명)을 목록에서 삭제합니다. ${x.n ? `선생님들이 손으로 고친 학생 ${x.n}명의 글(${parts(x)})도 함께 삭제됩니다. 되살리는 단추는 없고, 글은 [바뀐 내역]에서 다시 읽을 수 있습니다.` : "손으로 고친 총평 · 실행 계획은 없습니다."} 점수와 수업 기록은 그대로입니다.${s.sent ? ` 보낸 날을 적은 학생 ${s.sent}명의 기록은 남지만, 발송 기록 화면에서 이 리포트를 고를 수 없게 됩니다.` : ""}`;
   let x0: Lose = { n: s.edited, texts: s.texts ?? 0, plans: s.plans ?? 0 };
   if (!(await ask("리포트를 삭제할까요?", msg(x0), "삭제"))) return;
   try {

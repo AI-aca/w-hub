@@ -148,7 +148,7 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await c3.context().close();
   await page.getByRole("button", { name: "봄 리포트 삭제" }).click();
   const q = page.getByRole("dialog", { name: "리포트를 삭제할까요?" });
-  await expect(q).toContainText(/학생 1명의 글\((총평 \d+건)?( · )?(실행 계획 \d+건)?\)도 함께 삭제되고 되돌릴 수 없습니다/);
+  await expect(q).toContainText(/학생 1명의 글\((총평 \d+건)?( · )?(실행 계획 \d+건)?\)도 함께 삭제됩니다\. 되살리는 단추는 없고, 글은 \[바뀐 내역\]에서 다시 읽을 수 있습니다/);
   await shot(page, "8_삭제를_묻는_창");
   await q.getByRole("button", { name: "취소" }).click();
   await expect(list(page).locator("tbody tr")).toHaveCount(2);
@@ -156,6 +156,13 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await q.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(list(page).locator("tbody tr")).toHaveCount(1, LOAD);
   expect((await sets(request)).map((s) => s.name)).toEqual(["1차 리포트"]);
+  // 삭제된 글은 바뀐 내역에서 다시 읽힘
+  await page.getByRole("button", { name: "바뀐 내역", exact: true }).click();
+  const gone = page.getByRole("table", { name: "바뀐 내역" }).locator("tbody tr").first();
+  await expect(gone).toContainText("봄 리포트", LOAD);
+  await expect(gone).toContainText("쓴 사람");
+  await shot(page, "9_삭제된_글_바뀐내역");
+  await page.keyboard.press("Escape");
   await page.goto(`/#/weiz/class/${S.t2}/report/${S.a}/1`);
   await expect(page.getByTestId("rp-gone"), "삭제한 리포트의 주소").toBeVisible(LOAD);
 });
