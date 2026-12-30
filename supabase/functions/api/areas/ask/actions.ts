@@ -49,7 +49,8 @@ export default [
       if (chars(q) > MAX_Q) fail(`물음은 ${MAX_Q}자까지입니다. 줄여서 다시 물어보세요.`);
       const mine = await menuAreas(tx, me, ws, AREAS);
       const v: See = { ws, owner: me.is_owner, can: (a, n) => !!mine[a] && ROLE_RANK[mine[a].role] >= ROLE_RANK[n as Need] };
-      const f = find(q, v, str(body.menu, 20)), [t, ...rest] = f.tasks, screens = f.screens.map((h) => screenOf(h.screen!, v));
+      const here = Object.keys(ASK_MENUS).find((m) => m === body.menu); // 아는 메뉴만(그 메뉴 것을 조금 먼저)
+      const f = find(q, v, here), [t, ...rest] = f.tasks, screens = f.screens.map((h) => screenOf(h.screen!, v));
       if (t || screens.length) {
         return { reply: { ok: true, kind: t ? "guide" : "screen", answer: t ? "사용 안내에서 찾았습니다." : "이 화면입니다.", guide: t ? guideOf(t.task!, t.step, v) : null, screens, more: rest.map((h) => brief(h, v)), via: "find" } };
       }

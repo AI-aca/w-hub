@@ -165,6 +165,7 @@ Deno.test({ name: "서버: 권한 · 작업공간마다 다른 답, 틀린 물�
       const long = await ask("mock", "모의고사 점수 ".repeat(5000));
       eq([long.status, long.json.error], [400, "물음은 300자까지입니다. 줄여서 다시 물어보세요."]);
       eq([(await ask("mock", "점수", "nope")).status, (await ask("mock", "점수", "")).status, (await ask("x", "점수")).status], [404, 404, 401]);
+      for (const menu of ["mock", "없는메뉴", 7, null, "constructor"]) eq((await ask("mock", "모의고사 점수 입력", "weiz", { menu })).status, 200, `메뉴 ${menu}`);
       eq((await good("mock", "' or 1=1; drop table x -- 점심")).kind, "none");
     });
 
