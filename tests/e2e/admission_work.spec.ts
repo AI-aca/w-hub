@@ -190,17 +190,17 @@ test("학생 한 명: 생기부 진단만이면 자소서·면접 탭은 흐리�
 
 test("3학년 1학기까지 진단: 진단 결과표(학부모용·선생님용)에 '남은 학기( )'·'+0점' 같은 깨진 칸 없음 · 점수 근거 30카드 · 올리기의 반영 학기는 빈 칸에서 시작", async ({ page }) => {
   await open(page, `/#/weiz/record/${S.M}`);
-  await expect(page.locator(".content")).toContainText("반영 학기 3학년 1학기까지(생기부 전체)");
+  await expect(page.locator(".content")).toContainText("반영 학기 중3 1학기까지(생기부 전체)");
   await expect(page.locator(".content")).not.toContainText("반영 학기 전 학기");
   await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
   const up = page.getByRole("combobox", { name: "반영 학기" });
-  await expect(up.locator("option")).toHaveText(["고르세요", /1학년 2학기까지/, /2학년 1학기까지/, /2학년 2학기까지/, /3학년 1학기까지/]);
+  await expect(up.locator("option")).toHaveText(["고르세요", /중1 2학기까지/, /중2 1학기까지/, /중2 2학기까지/, /중3 1학기까지/]);
   await expect(up).toHaveValue("");
   // 올리기는 목록·학생 화면 같은 창(항목 117) — 닫고 진단 이력으로
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const hist = page.getByLabel("진단 기록");
-  await expect(hist).toContainText("3-1까지");
+  await expect(hist).toContainText("중3 1학기까지");
   // 결과표 칸 = 글 링크 하나(항목 170) → 창 맨 위 탭으로 종류를 고름
   for (const [m, name] of [["parent", "학부모용"], ["teacher", "선생님용"]]) {
     await hist.getByRole("link", { name: "결과표 보기" }).first().click();
@@ -220,7 +220,7 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·선생님용)
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
   const bz = page.getByRole("dialog", { name: "점수 근거" }); // 뒤 학생 화면의 결과 요약과 섞이지 않게 창 안만
   await expect(bz).toBeVisible();
-  await expect(bz.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
+  await expect(bz.getByLabel("진단 요약")).toContainText("반영 학기 중3 1학기까지");
   await expect(bz.locator(".bs-card")).toHaveCount(30);
   await expect(bz.getByLabel("종합 평가")).toContainText("가상 종합 의견");
   await expect(bz.getByLabel("종합 평가")).toContainText("3학년 1학기까지 반영한 내신");
@@ -253,13 +253,13 @@ test("옮겨 온 옛 생기부분석 결과: 점수 근거에 다시 계산 알�
   await expect(items).toContainText("저장된 근거로 다시 계산한 항목 점수입니다");
   await expect(page.getByLabel("진단 요약")).toContainText("진단 때 저장한 총점");
   await expect(page.getByLabel("진단 요약").locator(".chip", { hasText: "다시 계산함" }), "큰 점수 옆에는 없음").toHaveCount(0);
-  await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 2-2까지");
+  await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 중2 2학기까지");
   await shot(page, "10_옛결과_채점근거");
   // 다시 진단(새 결과 = 항목 점수 저장됨) → 점수 근거를 다시 열면 새 결과가 기본
   diag(S.O, "ALL", 14, "now()");
   await page.reload();
   await expect(page.locator(".loading")).toHaveCount(0);
-  await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
+  await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 중3 1학기까지");
   await expect(page.getByLabel("30개 세부 항목별 채점 주요 근거").locator(".chip", { hasText: "다시 계산함" })).toHaveCount(0);
   const sel = page.getByRole("combobox", { name: "채점 결과 고르기" });
   await expect(sel.locator("option")).toHaveCount(2);

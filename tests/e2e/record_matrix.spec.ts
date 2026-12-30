@@ -20,7 +20,7 @@ const AI_CALLS = SIGN.replace(/\/sign$/, "/ai-calls");
 const SLOW = 60_000;
 /** 가짜 AI 가 내는 근거(같은 씨앗) */
 const FULL = makeExtract(rng(63), true);
-const TERM: Record<Stage, string> = { A: "1-2까지", B: "2-1까지", C: "2-2까지", ALL: "3-1까지" };
+const TERM: Record<Stage, string> = { A: "중1 2학기까지", B: "중2 1학기까지", C: "중2 2학기까지", ALL: "중3 1학기까지" };
 const STAGES: Stage[] = ["A", "B", "C", "ALL"];
 const WANT = Object.fromEntries(STAGES.map((s) => [s, scoreByStage(FULL, s, DEFAULT_SCORING).currentTotal])) as Record<Stage, number>;
 const PROMPTS: Record<string, string> = { pdf: "PDF 지시문", common: "공통 지시문", area1: "<<A1>>", area2: "<<A2>>", area3: "<<A3>>", gate: "<<GATE>>", advice: "ADVICE {{PLAN}} 값={{PAYLOAD}}", iq_record: "<<IQ>>" };
@@ -254,7 +254,7 @@ test("빠진 학기(시작 전): 고른 학기보다 PDF 의 학기가 모자라
   await expect(up).toHaveCount(0, { timeout: SLOW });
   await expect(askBox, "2-2까지는 모자라지 않음").toHaveCount(0);
   await expect(hist(page), "다시 올린 진단이 따로 남음").toHaveCount(n + 1, { timeout: 90_000 });
-  await expect(hist(page).first()).toContainText("2-2까지");
+  await expect(hist(page).first()).toContainText("중2 2학기까지");
 
   // 이미 올려 둔 파일: 서버가 읽은 글을 보고 알림 → 다시 고르기 = 다시 올리기 창 · 그대로 진행 = 진단
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, parsed_at, uploaded_by) values ('${sid}', 'ALL', '${sid}/mx_short.pdf', '가상표 모자람.pdf', '[1학년] 가상 [2학년] 가상 ' || (select name || ' ' || school_name from people.students where id = '${sid}'), now(), '${OW}')`);
@@ -269,5 +269,5 @@ test("빠진 학기(시작 전): 고른 학기보다 PDF 의 학기가 모자라
   await line.getByRole("button", { name: "진단", exact: true }).click();
   await askBox.getByRole("button", { name: "없는 학기는 만점으로 치고 진단하기" }).click();
   await expect(hist(page), "막지 않음").toHaveCount(n + 2, { timeout: 90_000 });
-  await expect(hist(page).first()).toContainText("3-1까지");
+  await expect(hist(page).first()).toContainText("중3 1학기까지");
 });
