@@ -9,7 +9,7 @@ import { dt, ymd } from "../../shared/ui/ui";
 import { type App, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { qSetupGo } from "./sciset";
-import { label } from "./state";
+import { L, label } from "./state";
 import { curSchool, dirty, E, load, openLoad, pickSchool, retry, saved, schools, SPLIT, splitParts } from "./essaystate";
 import { failView, loadingView } from "./loading";
 import { schoolTabs } from "./essayschools";
@@ -18,7 +18,8 @@ import { essayTabs, otherDirty } from "./essayedit";
 import "./essay.css";
 import { admCrumb } from "./crumb";
 import { stuHead } from "./stuhead";
-import { refOffPage } from "./work";
+import { refOff, refOffPage } from "./work";
+import { REF_MSG } from "../../shared/ui/ref_student";
 import { kstDay } from "../../shared/core/kst";
 
 export function essayViewMain(app: App, sid: string, tid: number): TemplateResult {
@@ -50,6 +51,7 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
 /** 자소서 보기 큰 창(목록 위, bigview.ts) 한 벌: 제목·단추·종이. 학교 고르기(두 학교 학생)는 종이 위에 */
 export function essayDialog(app: App, sid: string, tid: number, editHref: string, who = ""): { title: string | TemplateResult; actions?: TemplateResult; body: TemplateResult } {
   // 편집창에 저장하지 않은 다른 학생 글이 있으면 그 글을 버리지 않는다(편집창과 같은 규칙) — 창 대신 안내
+  if (L.data?.rows.some((r) => r.track_id === tid && refOff(r))) return { title: "자소서 보기", body: html`<div class="card"><div class="empty" role="status">${REF_MSG}.</div></div>` };
   if (E.tid && E.tid !== tid && dirty()) return { title: "자소서 보기", body: otherDirty(app, tid) };
   openLoad(app, tid, "big");
   const d = E.data;

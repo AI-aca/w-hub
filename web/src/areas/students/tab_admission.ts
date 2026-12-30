@@ -76,7 +76,7 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
       : line("생기부 진단", d
         ? html`${STAGE_KO[d.stage] ?? d.stage} · 총점 ${d.total ?? "-"} ${g ? html`<span class="chip ${g[1]}">${g[0]}</span>` : nothing} <span class="note">${dt(ymd(d.created_at))}</span>${recBtn}`
         : html`<span class="note">진단 전 · 생기부 파일 ${t.files}개</span>${recBtn}`);
-  } else if (fo && t.is_reference) {
+  } else if (t.is_reference && !rec && (fo || part !== "apply")) {
     rows = line("대상 아님", html`<span class="note">${REF_MSG}. 이미 있는 자료는 그대로 있습니다.</span>`);
   } else if (rec) {
     // 체크칸 켜기 안내는 그 칸을 바꿀 수 있는 입시 입력 권한일 때만(열람은 사실만)

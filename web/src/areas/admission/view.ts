@@ -48,7 +48,7 @@ import { mockMain } from "./mock_iv";
 import { asgMain } from "./assignments";
 import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
-import { isManage, noFile, waiting, WORK_KO } from "./work"; import { listAway, otherYears } from "./emptyyear";
+import { isManage, noFile, refNote, refOff, waiting, WORK_KO } from "./work"; import { listAway, otherYears } from "./emptyyear";
 import { autoYear, defaultYear, firstYear, openCount, saveYear } from "./yearpick";
 import { onYearPick, yearScreen, yearSel } from "./yearsel";
 import { diagMainBtn, reupLink } from "./upload";
@@ -346,7 +346,7 @@ function listDialog(app: App, order: Row[]): TemplateResult | typeof nothing {
     return bigView({ label: "생기부 보기", close, nav, ...recordDialog(app, sid, edit) });
   }
   if (L.view === "essay" && k === "e" && sid && /^[1-9]\d*$/.test(a)) {
-    const nav = near(() => true, (r) => dlgHref(app, "e", r.student_id, r.track_id));
+    const nav = near((r) => !refOff(r), (r) => dlgHref(app, "e", r.student_id, r.track_id));
     return bigView({ label: "자소서 보기", close, nav, ...essayDialog(app, sid, Number(a), admHref(app.ws, sid, "essay", a), (() => { const r = order.find((x) => x.student_id === sid); return r ? label(r) : ""; })()) });
   }
   return nothing;
@@ -385,7 +385,7 @@ function listMain(app: App, only = ""): TemplateResult {
     <div class="content">
       ${sci ? infoBar(app, L.withDone, fo ? nothing : kindSeg(app)) : nothing}
       ${all.length ? otherYears(app, (L.data.rows).filter((r) => (!L.center || String(r.center_id ?? "") === L.center) && inWork(r) && (!L.q.trim() || (r.name + r.school_name + sch(r.school_name)).includes(L.q.trim()))), () => markQ("admission", qOf(true))) : nothing}
-      ${fo ? classLine(all) : nothing}
+      ${fo ? classLine(all) : nothing}${es || iq || (sci && !info) ? refNote(app, shown) : nothing}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}
       ${L.data.ai || es || iq || fo || sci ? nothing : aiWhy(app, { code: "ai_off", msg: "" }, "AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 관리자에게 AI 키를 넣어 달라고 요청하세요.")}
       ${iq && IL.err ? loadErr(IL.err, () => { IL.err = ""; void loadIqList(app, L.withDone); }) : nothing}

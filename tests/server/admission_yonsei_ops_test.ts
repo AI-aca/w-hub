@@ -296,7 +296,7 @@ Deno.test({ name: "모의면접: 칸 시각(끝을 넘는 칸 없음)·날짜 �
   eq((await call({ action: "admMockGet", ws: "yonsei", link: L.G1, school_year: YR })).status, 401, "학생 링크로 못 봄");
 }});
 
-Deno.test({ name: "참고용 학생(작업공간 B): 자소서·예상질문·모의면접 넣기·합불·링크는 409 로 막고 자료는 그대로 · 보기·정보 고치기·칸 비우기·표시 풀기는 됨 · 작업공간 A 참고용은 전과 같음", ...opts, fn: async () => {
+Deno.test({ name: "참고용 학생(작업공간 B): 자소서·예상질문·모의면접 넣기·합불·링크는 409 로 막고 자료는 그대로 · 보기·정보 고치기·칸 비우기·표시 풀기는 됨 · 작업공간 A 는 자소서 · 예상질문만 막고 합불 · 모의면접은 됨", ...opts, fn: async () => {
   const t = K.G2, pf = async () => (await sql`select ver, is_reference, result_1st from admission.profiles where track_id = ${t}`)[0];
   const info = async (ref: boolean) => ok200(await Y(T.ed, "admProfileSave", { track_id: t, ver: (await pf())?.ver ?? 0, target_school: SA, is_reference: ref }));
   const home = async () => (ok200(await call({ action: "homeData", token: T.owner, ws: "yonsei" })).todos as J[]).find((x) => x.key === "adm_pass")?.total ?? 0;
@@ -340,11 +340,20 @@ Deno.test({ name: "참고용 학생(작업공간 B): 자소서·예상질문·�
   eq(await home(), nPass);
   ok200(await Y(T.ad, "admPassSave", { track_id: t, key: "result_1st", value: "합", ver: (await pf()).ver }));
   ok200(await put(S.G2, "09:30"));
-  // 작업공간 A 의 참고용 학생은 이번에 바꾸지 않음
+  // 작업공간 A: 자소서 · 예상질문은 막고, 합불 · 모의면접 넣기는 됨(옛 과학고 사이트와 같음)
   const [w] = await sql`select t.id::int as id from people.student_tracks t where t.student_id = ${S.WX}`;
   const A = (action: string, b: J) => call({ action, token: T.owner, ws: "weiz", track_id: w.id, ...b });
   ok200(await A("admProfileSave", { ver: 0, target_school: "가상과학고", is_reference: true }));
-  ok200(await A("admEssayLock", { lock: true }));
+  for (const [a, b] of [["admEssayLock", { lock: true }], ["admEssayAi", { school: "가상과학고", label: "가상", kind: "help", req: "a1" }], ["admIqAi", { kind: "record", req: "a2" }], ["admIqReset", { kind: "record" }]] as [string, J][]) {
+    const r = await A(a, b);
+    eq([r.status, r.json.code], [409, "ref_off"], `A ${a}`);
+  }
+  const av = (await sql`select ver from admission.profiles where track_id = ${w.id}`)[0].ver;
+  eq(ok200(await A("admPassSave", { key: "result_1st", value: "합", ver: av })).result_1st, "합", "A 참고용 합불은 됨");
+  const ad = ok200(await A("admMockDaySave", { school_year: YR, day_date: "2028-10-12", category: "", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: ["가"] }));
+  eq(ok200(await A("admMockSlotSave", { day_id: ad.id, slot_time: "09:00", interviewer: "가", student_id: S.WX })).round, 1, "A 참고용 모의면접 넣기는 됨");
+  eq((ok200(await A("admMockGet", { school_year: YR })).students as J[]).find((x) => x.id === S.WX)!.ref, undefined);
+  ok200(await A("admMockDayDelete", { id: ad.id, ver: ad.ver }));
   const d = (await sql`select ver from admission.mock_interview_days where id = ${day.id}`)[0];
   ok200(await Y(T.ed, "admMockDayDelete", { id: day.id, ver: d.ver }));
 }});

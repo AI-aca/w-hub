@@ -28,12 +28,12 @@ export type WorkCounts = Awaited<ReturnType<typeof workCounts>>;
 
 /** 끈 등록 줄(생기부 진단만)의 자소서·예상질문 쓰기·AI 동작을 첫 줄에서 막는 말(PR #150 검수 중간 1). 읽기는 막지 않는다(끈 뒤에도 자료는 남고 다시 켜면 보여야 함) */
 export const WORK_OFF_MSG = "생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
-/** 작업공간 B 의 참고용 학생이 쓰지 않는 동작(자소서 · 예상질문 · 모의면접 넣기 · 합불)을 막는 말 — 옛 사이트가 막던 것과 같게. 화면 글은 web shared/ui/ref_student.ts */
+/** 참고용 학생이 쓰지 않는 동작을 막는 말 — 옛 두 사이트가 막던 것과 같게(두 작업공간: 자소서 · 예상질문, 작업공간 B 만: 합불 · 모의면접 넣기). 화면 글은 web shared/ui/ref_student.ts */
 export const REF_OFF_MSG = "참고용 학생은 쓰지 않습니다. 쓰려면 입시 정보에서 '참고용 학생' 표시를 먼저 푸세요.";
 /** 그 등록 줄이 입시 관리 켬인지(입시 칸 줄이 없으면 켬). 끔이면 409 work_off(작업공간 B 는 늘 켬이라 걸리지 않는다).
- *  작업공간 B 의 참고용 학생이면 409 ref_off. 작업공간 A 의 참고용은 막지 않는다(전과 같음) */
-export async function mustManage(tx: Tx, trackId: number): Promise<void> {
+ *  참고용 학생이면 409 ref_off. apply = 합불 · 모의면접 넣기: 작업공간 A 의 참고용은 막지 않는다(옛 과학고 사이트와 같음 — 합격 사례로 결과를 적음) */
+export async function mustManage(tx: Tx, trackId: number, apply = false): Promise<void> {
   const [p] = await tx`select coalesce(p.work_manage, true) as on, p.is_reference as ref, t.track from admission.profiles p join people.student_tracks t on t.id = p.track_id where p.track_id = ${trackId}`;
   if (p && p.on === false) fail(WORK_OFF_MSG, 409, "work_off");
-  if (p?.ref && p.track === trackOfWs(FOREIGN_WS)) fail(REF_OFF_MSG, 409, "ref_off");
+  if (p?.ref && (!apply || p.track === trackOfWs(FOREIGN_WS))) fail(REF_OFF_MSG, 409, "ref_off");
 }

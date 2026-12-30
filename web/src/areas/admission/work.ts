@@ -17,7 +17,8 @@ import { foTarget } from "./fowords";
 import { resultDone } from "./sciwords";
 import { admCrumb } from "./crumb";
 import { stuDrop, stuSlot } from "../../shell/stuslot";
-import { REF_MSG } from "../../shared/ui/ref_student";
+import { REF_MSG, refDash, refUses } from "../../shared/ui/ref_student";
+import type { Col } from "../../shared/ui/table";
 
 /** 화면 이름(입시·학생 메뉴 모두 같은 말) */
 export const WORK_KO = { manage: "입시 관리", record: "생기부 진단만" } as const;
@@ -27,8 +28,13 @@ export const isManage = (r: { work_manage?: boolean } | undefined): boolean => r
  *  작업공간 B 는 파일과 상관없이 진단이 없는 학생. 홈 '진단 전 입시 학생'(서버 core/home.ts admission)과 같은 조건 — 홈의 수 = 간 목록의 줄 수 */
 export const waiting = (r: Row): boolean => { const fo = r.class_group !== undefined; return !r.last && (fo || r.files > 0) && r.track_status === "active" && r.student_status === "active" && !resultDone(r, foTarget(r.target_school), fo); };
 export const noFile = (r: Row): boolean => !r.last && !r.files;
-/** 작업공간 B 의 참고용 학생 줄(학급 칸이 있는 줄 = B): 자소서 · 면접 · 합격 결과 · 링크를 쓰지 않는다 — 칸은 '-', 거름 칩에도 세지 않음(홈 할 일도 같음) */
-export const refOff = (r: Row): boolean => r.class_group !== undefined && r.is_reference;
+/** 참고용 학생 줄: 자소서 · 예상질문 · 링크 · 문자를 쓰지 않는다(작업공간 B 는 합격 결과 · 모의면접도) — 칸은 '-', 그 거름 칩에도 세지 않음(홈 할 일도 같음) */
+export const refOff = (r: Row): boolean => r.is_reference;
+/** 쓰지 않는 칸: 참고용 학생 줄만 '-'(정렬에서도 빈 값) */
+export const refBlank = (c: Col<Row>): Col<Row> => ({ ...c, value: (r) => (refOff(r) ? null : c.value(r)), cell: (r) => (refOff(r) ? refDash() : c.cell ? c.cell(r) : String(c.value(r) ?? "")) });
+/** 목록 표 위 한 줄: 참고용 학생이 그 표에 있을 때만('-' 의 까닭 — 손가락으로는 올려 볼 수 없으므로) */
+export const refNote = (app: App, rows: Row[]): TemplateResult | typeof nothing => (rows.some(refOff)
+  ? html`<p class="note" data-ref-note style="margin:0 0 8px">참고용 학생은 ${refUses(app.ws === "yonsei")} 쓰지 않습니다.</p>` : nothing);
 /** 줄·머리에 붙이는 구분 표 */
 export const workChip = (r: { work_manage?: boolean }): TemplateResult => (isManage(r)
   ? html`<span class="chip info" title="생기부 + 자소서·면접·합불·학생 링크">${WORK_KO.manage}</span>`
@@ -44,7 +50,8 @@ export function regOf(sid: string, tid?: number): Reg | undefined {
  *  주소의 등록 줄이 학생 정보에 있고 그 줄이 꺼져 있을 때만(학생 정보를 아직 못 받았으면 null — 받으면 다시 그림). 서버도 쓰기·AI 를 409 로 막는다. */
 export const WORK_OFF_MSG = "생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
 export function workOffPage(app: App, sid: string, tid: number): TemplateResult | null {
-  if (app.ws !== "weiz") return refOffPage(app, sid, tid);
+  const ref = refOffPage(app, sid, tid);
+  if (ref || app.ws !== "weiz") return ref;
   openStudent(app, sid);
   const reg = D.id === sid ? D.data?.regs.find((r) => r.id === tid) : undefined;
   if (!reg || isManage(reg)) return null;
@@ -53,9 +60,8 @@ export function workOffPage(app: App, sid: string, tid: number): TemplateResult 
       <div style="margin-top:12px"><a class="btn pri" href=${href(app.ws, "record", sid)}>학생 화면으로</a></div></div></div></div>`;
 }
 
-/** 작업공간 B 참고용 학생의 자소서 · 면접 주소를 직접 열었을 때 — 편집창 · 보기 대신 까닭과 [학생 화면으로]. 서버도 쓰기 · AI 를 409 로 막는다 */
+/** 참고용 학생의 자소서 · 면접 주소를 직접 열었을 때 — 편집창 · 보기 대신 까닭과 [학생 화면으로]. 서버도 쓰기 · AI 를 409 로 막는다 */
 export function refOffPage(app: App, sid: string, tid: number): TemplateResult | null {
-  if (app.ws === "weiz") return null;
   openStudent(app, sid);
   if (D.id !== sid || !D.data?.regs.find((r) => r.id === tid)?.is_reference) return null;
   return html`${head({ crumb: admCrumb(app), title: label(D.data.student), chips: html`<span class="chip">참고용</span>` })}

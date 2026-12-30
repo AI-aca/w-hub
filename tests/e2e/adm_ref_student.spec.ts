@@ -68,6 +68,7 @@ test("목록: 참고용 학생은 합격 결과 · 링크 · 문자 · 자소서
   await expect(row(page, N).getByRole("combobox")).toHaveCount(2);
   await expect(refs(page, N)).toHaveCount(0);
   await expect(chip(page, "합불 미입력")).toHaveText(/1$/);
+  await expect(page.locator("[data-ref-note]")).toHaveText("참고용 학생은 자소서 · 예상질문 · 공통과제 · 모의면접 · 합격 결과 · 링크 · 문자를 쓰지 않습니다.");
   await shot(page, "합격링크");
   await go(page, `/#/yonsei/essay?y=${YR}`);
   await expect(refs(page, R)).toHaveCount(6);

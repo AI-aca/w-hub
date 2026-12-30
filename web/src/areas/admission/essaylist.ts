@@ -12,7 +12,8 @@ import { label, type Row, shownIn } from "./state";
 import { STATUS_CLS } from "./essayedit";
 import { foTarget, isFo } from "./fowords";
 import { KIND_KO, statusKo } from "./essayschools";
-import { classCell, refBlank, targetCell } from "./foreign_list";
+import { classCell, targetCell } from "./foreign_list";
+import { refBlank } from "./work";
 import type { QChip } from "../../shared/ui/qchips";
 import { markOpen } from "./bigview";
 import { admSchoolCell } from "../../shared/ui/adm_school";
@@ -91,7 +92,7 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
       ? html`<a class="lnk" data-act="essay-view" href=${viewHref(r)} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); markOpen(); }}>보기</a>`
       : html`<a class="lnk" data-act="essay-view" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); }}>보기</a>`) },
   ];
-  return fo ? cols.map((c) => (WORK_COLS.has(c.key) ? refBlank(c) : c)) : cols; // 작업공간 B 참고용 학생의 '-' 에는 까닭도
+  return cols.map((c) => (WORK_COLS.has(c.key) ? refBlank(c) : c)); // 참고용 학생의 '-' 에는 까닭도
 }
 
 /** 학교가 둘이면 학교마다 한 줄('과학고'·'영재' 표시 — 지원학교 칸과 같은 차례), 하나면 지금처럼 한 칸 */

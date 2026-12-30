@@ -12,8 +12,7 @@ import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { L, label, type Row, sch, shownIn } from "./state";
-import { refOff, waiting } from "./work";
-import { refDash } from "../../shared/ui/ref_student";
+import { refBlank, refOff, waiting } from "./work";
 import { classCounts, compareForeign, foTarget, scoreText } from "./fowords";
 import { passOpen } from "./sciwords";
 import { iqCols } from "./iqlist";
@@ -121,8 +120,6 @@ function asgCell(app: App, r: Row, part: "n" | "go"): TemplateResult {
   return html`<a class="btn sm" data-act="asg-answers" href=${admHref(app.ws, r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) asgOpenFor(r.track_id); }}>답 보기</a>`;
 }
 /** 예상질문 칸에서 센터·수학/과학 담당을 빼고 학급·담당 1칸·공통과제를 더한다 */
-/** 참고용 학생은 면접 칸을 쓰지 않는다: 그 줄만 '-'(정렬에서도 빈 값) */
-export const refBlank = (c: Col<Row>): Col<Row> => ({ ...c, value: (r) => (refOff(r) ? null : c.value(r)), cell: (r) => (refOff(r) ? refDash() : c.cell ? c.cell(r) : String(c.value(r) ?? "")) });
 export function foIqCols(app: App): Col<Row>[] {
   const base = iqCols(app).filter((c) => c.key !== "c" && c.key !== "m").map((c) => (c.key === "t" ? { ...c, value: (r: Row) => foTarget(r.target_school), cell: targetCell } : c));
   const at = base.findIndex((c) => c.key === "rec");
@@ -131,7 +128,7 @@ export function foIqCols(app: App): Col<Row>[] {
     { key: "tn", label: "담당 선생님", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">-</span>`) },
     refBlank({ key: "asg", label: "공통과제 답", value: (r) => (asgOf(r)?.generated ? asgOf(r)!.answered : null), cell: (r) => asgCell(app, r, "n") }),
     refBlank({ key: "asgo", label: "공통과제 보기", act: true, value: (r) => (asgOf(r)?.generated ? 1 : 0), cell: (r) => asgCell(app, r, "go") }),
-    ...base.slice(at).map(refBlank)];
+    ...base.slice(at)];
 }
 /** [면접] 빠른 거름 칩에 더하는 공통과제 칩(답을 쓴 학생) */
 export const asgChip: QChip<Row> = { key: "asg", label: "공통과제 답 있음", test: (r) => !refOff(r) && (asgOf(r)?.answered ?? 0) > 0 };

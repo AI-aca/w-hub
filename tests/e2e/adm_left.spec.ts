@@ -64,6 +64,24 @@ test("E8 참고용 학생: 자소서 칸은 '-'(상태·글자수·선생님 수
   await expect(row(page, "가상남참고")).toHaveCount(0);
   await expect(row(page, "가상남갑")).toHaveCount(1);
   await shot(page, "E8_참고용_자소서칸");
+  // '-' 의 까닭 한 줄: 참고용 학생이 표에 있을 때만(위에서 작성전 칩으로 거르면 없음)
+  const note = page.locator("[data-ref-note]");
+  await expect(note).toHaveCount(0);
+  await chip(page, "작성전").click();
+  await page.getByRole("group", { name: "빠른 거름" }).getByRole("button").first().click();
+  await expect(note).toHaveText("참고용 학생은 자소서 · 예상질문 · 링크 · 문자를 쓰지 않습니다.");
+  await shot(page, "E8_참고용_까닭줄");
+  // 면접 목록도 '-', 지원·합격의 합불 고르기는 참고용 학생도 그대로(옛 과학고 사이트와 같음)
+  await page.locator(".top").getByRole("link", { name: "면접", exact: true }).click();
+  await expect(row(page, "가상남참고").locator("[data-ref]")).toHaveCount(3);
+  await expect(row(page, "가상남갑").locator("[data-ref]")).toHaveCount(0);
+  await shot(page, "E8_참고용_면접칸");
+  await page.goto(`/#/weiz/essay/${S.R}/${S.tR}`);
+  await expect(page.locator(".content").getByRole("status").filter({ hasText: "참고용 학생은 쓰지 않습니다" })).toBeVisible();
+  await page.goto("/#/weiz/apply");
+  await expect(row(page, "가상남참고").getByRole("combobox")).not.toHaveCount(0);
+  await expect(note).toBeVisible();
+  await shot(page, "E8_참고용_합격칸");
 });
 
 test("71·25·92 생기부 목록에서만 숨기기: 숨긴 학생은 생기부 목록에서 빠지고 자소서 목록엔 그대로 · 생기부 설정 '숨긴 학생' 표 [다시 보이기] → 생기부 목록에 돌아옴", async ({ page, request }) => {

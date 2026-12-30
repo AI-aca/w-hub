@@ -14,7 +14,7 @@ import type { QChip } from "../../shared/ui/qchips";
 import { accessOf, can } from "../../shell/app";
 import { admSchoolCell, admSchoolText } from "../../shared/ui/adm_school";
 import { SL, sliceSchool, sliceSchoolCell } from "./kindslice";
-import { refOff } from "./work";
+import { refBlank, refOff } from "./work";
 
 /** 묶음 열쇠(서버 admIqList): 'ps' · 'record'(작업공간 A 과학고용 · 작업공간 B) · 'record_gifted'(작업공간 A 영재학교용, 항목 116 (나)) */
 interface IqRowL { track_id: number; sets: Partial<Record<string, { count: number; at: string }>> | null; answered: Partial<Record<string, number>> | null; running: string[] | null; review_wait?: boolean }
@@ -134,13 +134,13 @@ export function iqCols(app: App): Col<Row>[] {
     { key: "m", label: "수학/과학 담당", value: (r) => (r.math_teacher || r.science_teacher ? `${r.math_teacher}/${r.science_teacher}` : null), cell: (r) => (r.math_teacher || r.science_teacher ? `${r.math_teacher || "미정"} / ${r.science_teacher || "미정"}` : html`<span class="note">미정</span>`) }, // 둘 다 없으면 한 낱말(총괄 msg_b77750c154e8 4)
     // 칸 이름에 종류를 붙이고 종류마다 색 하나(원장님 12-24 — 두 목록이 같은 학생이라 헷갈림). 색은 iq.css 가 칸 자리로 칠하므로 이 칸들은 늘 표의 맨 뒤에 둔다
     // 작업공간 A(항목 170): 왼쪽에서 고른 종류 · 위 탭 학교의 묶음 한 칸. 작업공간 B 는 두 종류 칸 그대로
-    ...(SL.iq ? [{ key: "q", label: `${IQ_KO[SL.iq]} 질문`, value: (r: Row) => sliceSet(r)?.count ?? null, cell: (r: Row) => sliceCell(app, r, "q") },
+    ...((SL.iq ? [{ key: "q", label: `${IQ_KO[SL.iq]} 질문`, value: (r: Row) => sliceSet(r)?.count ?? null, cell: (r: Row) => sliceCell(app, r, "q") },
       { key: "qn", label: "문항 · 답", value: (r: Row) => sliceSet(r)?.count ?? null, cell: (r: Row) => sliceCell(app, r, "n") },
       { key: "qa", label: `${IQ_KO[SL.iq]} 답`, act: true, value: (r: Row) => (sliceSet(r) ? 1 : 0), cell: (r: Row) => sliceCell(app, r, "a") }] : [
       { key: "rec", label: "생기부 질문", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : null), cell: (r: Row) => cell(app, r, "record", "q") },
       { key: "reca", label: "생기부 답", act: true, value: (r: Row) => (has(r, "record") ? 1 : 0), cell: (r: Row) => cell(app, r, "record", "a") },
       { key: "ps", label: "자소서 질문", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : null), cell: (r: Row) => cell(app, r, "ps", "q") },
-      { key: "psa", label: "자소서 답", act: true, value: (r: Row) => (has(r, "ps") ? 1 : 0), cell: (r: Row) => cell(app, r, "ps", "a") }]),
+      { key: "psa", label: "자소서 답", act: true, value: (r: Row) => (has(r, "ps") ? 1 : 0), cell: (r: Row) => cell(app, r, "ps", "a") }]) as Col<Row>[]).map(refBlank),
   ];
 }
 
@@ -148,10 +148,10 @@ export function iqCols(app: App): Col<Row>[] {
  *  답 확인 대기 = 서버 admIqList 의 review_wait(답 있음 + 마지막 답 뒤 선생님 첨삭 없음) — 홈 할 일 '면접 · 답 확인 대기'와 같은 판정(주소 f=rw) */
 export const iqChips = (): QChip<Row>[] => (SL.iq ? [
   // 작업공간 A(항목 170): 지금 칸(종류·학교)의 묶음 하나로 센다. 답 확인 대기는 서버가 학생 단위로만 알려 줌(그 학생의 어느 묶음이든)
-  { key: "none", label: "아직 없음", test: (r) => !sliceSet(r) },
-  { key: "made", label: "만듦", test: (r) => !!sliceSet(r) },
-  { key: "ans", label: "답 있음", test: (r) => (of(r)?.answered?.[sliceKey(r).key] ?? 0) > 0 },
-  { key: "rw", label: "답 확인 대기", test: (r) => !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(이 학교·종류만이 아니라 그 학생의 모든 답 기준, 최종 결과가 정해진 학생은 뺌)" },
+  { key: "none", label: "아직 없음", test: (r) => !refOff(r) && !sliceSet(r) },
+  { key: "made", label: "만듦", test: (r) => !refOff(r) && !!sliceSet(r) },
+  { key: "ans", label: "답 있음", test: (r) => !refOff(r) && (of(r)?.answered?.[sliceKey(r).key] ?? 0) > 0 },
+  { key: "rw", label: "답 확인 대기", test: (r) => !refOff(r) && !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(이 학교·종류만이 아니라 그 학생의 모든 답 기준, 최종 결과가 정해진 학생은 뺌)" },
 ] : [
   { key: "none", label: "아직 없음", test: (r) => !refOff(r) && !has(r, "record") && !has(r, "ps") },
   { key: "made", label: "만듦", test: (r) => !refOff(r) && (has(r, "record") || has(r, "ps")) },

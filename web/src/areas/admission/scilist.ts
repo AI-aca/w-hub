@@ -19,7 +19,8 @@ import { can, centersOf } from "../../shell/app";
 import { studentEdit } from "../../shell/studentreg";
 import { stuSlot } from "../../shell/stuslot";
 import { awayWhy } from "./student";
-import { L, label, loadList, type Row, sch, shownIn } from "./state";
+import { L, label, loadList, regSaved, type Row, sch, shownIn } from "./state";
+import { refPick } from "../../shared/ui/ref_student";
 import { essayLink, giftedOpen, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
 
 type PassKey = typeof PASS_KEYS[number];
@@ -259,7 +260,7 @@ export function editDialog(app: App, r: Row): void {
     <datalist id="adm-schools">${schools.map((s) => html`<option value=${s}></option>`)}</datalist>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px">
       ${inp("수학 담당 선생님", f.math, (x) => { f.math = x; })}${inp("과학 담당 선생님", f.sci, (x) => { f.sci = x; })}</div>
-    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.ref} @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.ref} @change=${refPick(false, (on) => { f.ref = on; })}>
       참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>
     ${admin ? html`<label class="fld"><span>입시 학년도(관리)</span>${admYearSel({ value: f.year, style: "max-width:140px", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (v) => { f.year = v; } })}</label>` : nothing}
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}${moreNote(f.kept)}
@@ -284,6 +285,7 @@ export function editDialog(app: App, r: Row): void {
       const more = typedMore(() => [f.gifted, f.target, f.math, f.sci, f.ref, f.year]);
       const res = await send(() => api<{ unchanged?: boolean; ver?: number; track_ver?: number }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, gifted_school: f.gifted, target_school: f.target, math_teacher: f.math,
         science_teacher: f.sci, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) }));
+      regSaved(app, r.student_id, [{ id: r.track_id, is_reference: f.ref }]); // 자소서 · 면접 화면의 참고용 막이가 바로 따라오게
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); f.kept = more();
       if (f.kept) r = { ...r, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
       reload();

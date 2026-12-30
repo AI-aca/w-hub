@@ -16,7 +16,8 @@ import { can } from "../../shell/app";
 import { L, label, loadList, regSaved, type Row, sch, shownIn } from "./state";
 import { copy, copyLink, copySms, editStudentBtn, hideNote, linkOf, noLink, picked, savePass, untilNote } from "./scilist";
 import { CLASSES, foTarget } from "./fowords";
-import { classCell, refBlank, targetCell } from "./foreign_list";
+import { classCell, targetCell } from "./foreign_list";
+import { refBlank } from "./work";
 import { refPick } from "../../shared/ui/ref_student";
 import { josa } from "../../shared/core/josa";
 
