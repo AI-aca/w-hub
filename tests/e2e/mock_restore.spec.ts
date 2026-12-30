@@ -180,7 +180,7 @@ test("삭제한 문항 되살리기: 어디에 몇 번으로 들어가는지 보
   await expect(dlg).toContainText("그 뒤 삭제한 문항 1개를 점수와 함께 다시 넣습니다.", LOAD);
   await expect(dlg).toContainText("수학 만점은 30점에서 40점이 됩니다.");
   const it = dlg.getByRole("table", { name: "다시 넣는 문항" }).locator("tbody tr");
-  await expect(it).toContainText(/2번\s*번호 겹침/); await expect(it).toContainText("1번 다음"); await expect(it).toContainText("2칸 · 고른 시점의 점수");
+  await expect(it).toContainText(/2번\s*번호 겹침/); await expect(it).toContainText("1번 다음"); await expect(it).toContainText("2칸 · 고른 때의 점수");
   await expect(dlg.getByTestId("restore-setup")).toContainText("2번 문항번호 2 → 3 / 2번 배점 20 → 10");
   await shot(page, "8_다시_넣는_문항");
   await dlg.getByRole("checkbox", { name: /그 뒤 바뀐 문항 설정 2칸도 되돌리기/ }).check();
