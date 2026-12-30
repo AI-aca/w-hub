@@ -175,7 +175,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
 
   // 열어 둔 적 있는 주간 기록도 새 셈 방식의 칸 · 환산 글로
   await page.goto(`/#/${S.ws}/class/${S.term}/week/now`);
-  await expect(heads).toContainText("수업 참여(A~C)", { timeout: 30_000 });
+  await expect(heads).toContainText("발표(0~5점)", { timeout: 30_000 });
   await expect(page.locator(".main")).toContainText("B 70");
   await expect(page.locator(".main")).toContainText("(이 학기 기준)");
   await shot(page, "07_학기기준_주간기록");

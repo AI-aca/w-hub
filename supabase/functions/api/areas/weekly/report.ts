@@ -10,6 +10,7 @@ import { GROUPS, isSchool, SCHOOL_NAMES, SCHOOLS } from "../../lib/weekly_admit.
 import { K_MAX, latestWin, termPeriods } from "../../lib/report_periods.ts";
 import { novData } from "../class/report_more.ts";
 import { pctOf, sumPct } from "../../lib/weekly_report.ts";
+import { actPoint } from "../../lib/week_score.ts";
 import { round1 } from "../../lib/round1.ts";
 import { badRounds, noneOf, reportsOf, tchOf } from "../../lib/report_calc.ts";
 import { badTook } from "../../lib/exam_calc.ts";
@@ -232,6 +233,7 @@ export default [
       const reviews = await tx`select v.no::int as no, v.subject_id::int as subject_id, v.student_id::text as student_id, st.name as student, v.score::float as score, v.state, v.class_id::int as class_id
                                from class.review_scores v join people.students st on st.id = v.student_id
                                where v.term_id = ${t.id} order by v.subject_id, st.name, st.name_no, v.no`;
+      const five = W.rules.act_mode !== "count"; // 발표를 0~5점으로 넣는 학기
       const num = (v: unknown) => v == null ? "" : Number(v);
       const tags = await sameNames(tx, t.course_id); // 같은 이름의 구별 글은 화면 표와 같게
       const nameOf = (sid: string) => { const n = W.names.get(sid); return n ? tagged(tags, sid, n.name) : sid; };
@@ -247,9 +249,9 @@ export default [
       const sheets = [
         { name: "학생", rows: [["이름", "반", "센터", "학교", "입학 연도", "1지망", "2지망", "비고", "상태"],
           ...stu.map((s) => [tagged(tags, s.student_id, s.name), s.class_name ?? "", s.center ?? "", s.school_name, num(s.entry_year), s.hope1, s.hope2, s.note, s.status === "paused" ? "휴회" : "수강"])] },
-        { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"],
+        { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "발표(0~5점)", "발표 횟수", "테스트"],
           ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null).map((r) => [r.week_label, r.on_date, r.class_name, tagged(tags, r.student_id, r.student), subj.get(r.subject_id as number) ?? "",
-            r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", r.hw ?? "", r.act_g ?? "", num(r.act) || "", num(r.test)])] }, // 횟수 0 은 빈칸(다른 횟수 칸과 같음), 테스트 0점은 0 — 빈칸은 안 본 것
+            r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", r.hw ?? "", num(actPoint(r.act_g, five ? r.act : null)), five ? "" : num(r.act) || "", num(r.test)])] }, // 횟수 0 은 빈칸(다른 횟수 칸과 같음 — 0~5점의 0 은 0), 테스트 0점은 0 — 빈칸은 안 본 것
         { name: "복습 테스트", rows: [["과목", "회", "반", "학생", "점수", "응시"],
           ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", tagged(tags, v.student_id, v.student), num(v.score), v.state])] },
         { name: EV, rows: [["회차", "날짜", "반", "학생", ...W.partSubjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점", "빼기"], ...mockRows] },

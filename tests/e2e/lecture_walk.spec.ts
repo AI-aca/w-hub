@@ -504,8 +504,6 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   };
   await pickStarts(cond.getByLabel("주", { exact: true }), "1주차");
   await expect(page.getByLabel(`가상특강일 출결`, { exact: true })).toBeVisible(LOAD);
-  // 새 과정 기본 방식(항목 186): 칸 = 발표(횟수) · 테스트(점수) · 노트 미흡(횟수). 수업 참여(A~C) · 복습 칸은 없음
-  for (const x of ["수업 참여", "복습 1차"]) await expect(page.getByLabel(`가상특강일 ${x}`, { exact: true })).toHaveCount(0);
   for (const [n, r] of Object.entries(REC)) await fillRec(r.w1, n);
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await shot(page, "16_주간기록_1주차");

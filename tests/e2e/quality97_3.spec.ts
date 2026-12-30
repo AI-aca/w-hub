@@ -36,8 +36,8 @@ async function as(page: Page, email: string, name = "") {
   await loginAs(page, email, name);
 }
 // 칸 이름은 한국어(학생명 항목명, 4회차 PR 4-B) — 시험은 짧은 열쇠로 부른다
-// 옛 성적 입력 = 주간 기록 › 주간 입력. 점수 칸 = 그 수업 날 본 복습 1차(reviewSave), 고르기 칸(과제 · 출결) = recordSave
-const KO: Record<string, string> = { test: "복습 1차" };
+// 옛 성적 입력 = 주간 기록 › 주간 입력. 점수 칸 = 테스트(그 수업 날짜가 붙은 복습 점수도 여기서 고친다), 어느 칸이나 recordSave
+const KO: Record<string, string> = { test: "테스트" };
 const cell = (page: Page, who: string, label: string) => page.locator("table.wk tbody tr", { hasText: who }).getByLabel(KO[label] ?? label);
 // 저장 상태 = 머리 오른쪽 공용 저장 표시(보이는 말 + 마우스를 올리면 보이는 자세한 말)
 const status = async (page: Page) => { const el = page.locator(".hsave .savest"); return (await el.count()) ? `${await el.textContent()} ${await el.getAttribute("title") ?? ""}` : ""; };
@@ -50,8 +50,8 @@ const other = (rq: APIRequestContext, _cls: number, who: string, value: number) 
 const sheetOf = (rq: APIRequestContext, cls: number) => call(rq, "weekSheet", { term_id: S.term, class_id: cls, subject_id: S.sub, week_id: S.wk });
 const dbTest = async (rq: APIRequestContext, cls: number, who: string) =>
   (await sheetOf(rq, cls)).review.find((x: J) => x.no === 1)?.rows.find((x: J) => x.student_id === S.stu[who])?.score ?? null;
-const isSave = (b: string | null) => isAction("recordSave")(b) || isAction("reviewSave")(b);
-/** 칸 저장(recordSave · reviewSave)만 끊기·500 으로 바꾼다(표 받기 등은 그대로) */
+const isSave = (b: string | null) => isAction("recordSave")(b);
+/** 칸 저장(recordSave)만 끊기·500 으로 바꾼다(표 받기 등은 그대로) */
 async function gate(page: Page) {
   const g = { mode: "pass" as "pass" | "down" | "500", sent: [] as J[] };
   await page.route((u) => u.href === API, (route: Route) => {
@@ -93,7 +93,7 @@ test("준비: 과정·학기·반·회차·수강생 둘", async ({ request }) =
     await call(request, "rosterAdd", { course_id: S.course, student_ids: [st.id] });
     const r = (await call(request, "rosterList", { course_id: S.course })).rows.find((x: J) => x.student_id === st.id);
     await call(request, "rosterSave", { course_id: S.course, student_id: st.id, ver: r.ver, class_id: S.a });
-    await call(request, "reviewSave", { term_id: S.term, subject_id: S.sub, student_id: st.id, no: 1, score: 30, session_id: S.sess }); // 이 수업 날 본 복습 1차(점수 칸이 표에 생김)
+    await call(request, "reviewSave", { term_id: S.term, subject_id: S.sub, student_id: st.id, no: 1, score: 30, session_id: S.sess }); // 이 수업 날 본 복습 1차(테스트 칸에 보임)
   }
 });
 

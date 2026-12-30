@@ -173,12 +173,12 @@ test("주간 기록 › 주간 입력: 주·반·과목은 조건 줄 고르기 
   // 붙여넣기는 창 안에서(주 단추 [넣기]는 창 안에만)
   await expect(page.locator(".head .btn.pri")).toHaveCount(0);
   await page.getByRole("button", { name: "엑셀에서 붙여넣기" }).click();
-  await dlg(page).getByLabel("붙여넣을 항목").selectOption("act_g");
+  await dlg(page).getByLabel("붙여넣을 항목").selectOption("act");
   await dlg(page).getByLabel("붙여넣을 내용").fill("가상가일\tB");
   await dlg(page).getByRole("button", { name: "넣기", exact: true }).click();
   await expect(dlg(page).locator(".note b", { hasText: "1명에게 넣었습니다(이름으로 맞춤)" })).toBeVisible();
   await dlg(page).getByRole("button", { name: "닫기", exact: true }).last().click();
-  await expect(page.getByLabel("가상가일 수업 참여")).toHaveValue("B");
+  await expect(page.getByLabel("가상가일 발표")).toHaveValue("3"); // 전에 쓰던 B 를 붙여넣어도 3 으로
   // 다른 주 = 주 고르기 칸(같은 반 · 과목)
   await cond.getByLabel("주", { exact: true }).selectOption(String(S.wk[1]));
   await expect(page).toHaveURL(new RegExp(`week/now/${S.A}/${S.alg}/${S.wk[1]}$`));

@@ -107,8 +107,8 @@ test("실전특강 항목별(테스트 · 복습) · 학생·반편성 점수", 
   await sent(page, "reviewSave", () => put(rev, "88"));
   await junk(page, rev, "88"); await page.reload(); await expect(rev).toHaveValue("88");
   await page.goto(`/#/${S.wsA}/class/${S.term}/week/now/${S.cls}/${S.sub}`);
-  const now = page.locator('.main input[data-f^="rev"]:enabled').first();
-  await sent(page, "reviewSave", () => put(now, "77"));
+  const now = page.locator('.main input[data-f="test"]:enabled').first();
+  await sent(page, "recordSave", () => put(now, "77"));
   await junk(page, now, "77"); await page.reload(); await expect(now).toHaveValue("77");
   await page.goto(`/#/${S.wsA}/class/${S.term}/roster`);
   const alg = page.getByLabel("가상학생11 대수", { exact: true });

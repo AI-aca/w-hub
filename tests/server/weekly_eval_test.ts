@@ -1,7 +1,7 @@
 // 평가 계산 단위 시험(DB 없음). 숫자는 손으로 계산한 값(화면 짜임 '실전특강' 7절 — 원장님 기록표 기준).
 // 기록표 산식과의 무작위 대조는 class_sheet_compare_test.ts.
 import "../local/guard_first.ts"; // 맨 앞: 가져오는 서버 코드가 DB 에 닿는 모듈을 끌어와도 시험 DB 지킴이를 거침
-import { deepStrictEqual } from "node:assert";
+import { deepStrictEqual, strictEqual } from "node:assert";
 import { evaluate, type ExamIn, type Rec, type Review, weeksOf } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { type EPart, type EScore, areasOf, type ExamOf, examOf, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
 import { subjectsOn, trackOf } from "../../supabase/functions/api/lib/class_track.ts";
@@ -175,8 +175,9 @@ Deno.test("과정 설정 셈 방식(총괄 결정 12-19): 모의 몫 과목마�
     ? { math: null, sci: null, comp: 150, areas: { 대수: 75, 기하: 50, 물리: 80 } } : { math: null, sci: null, comp: 100, areas: { 대수: 50 } as Record<string, number> } };
   const records = [R(1, "a", 1, { hw: "A", act_g: "B", act: 3, test: 80 }), R(3, "a", 1, { hw: "B", act: 2, test: null }), R(4, "a", 1, { test: 60 }), R(2, "a", 2, { act: 30, test: 90 })];
   const reviews = [V("a", 1, 1, 70), V("a", 1, 2, 50)];
-  const run = (more: Record<string, unknown>) => evaluate({ ...base, rules: { ...base.rules, ...more }, records, reviews, exam: exA, subjectsOf: () => [1, 2, 3] }).rows.find((r) => r.student_id === "a")!;
-  const d = run({}), dm = run({ mock_mode: "avg", act_mode: "grade", test_mode: "review", hw_scale: { A: 100, B: 60, C: 20, D: 0 } });
+  const run = (more: Record<string, unknown>, records1 = records) => evaluate({ ...base, rules: { ...base.rules, ...more }, records: records1, reviews, exam: exA, subjectsOf: () => [1, 2, 3] }).rows.find((r) => r.student_id === "a")!;
+  const old = records.map((r) => ({ ...r, act: null, test: null })); // 등급 · 복습만 넣던 자료
+  const d = run({}, old), dm = run({ mock_mode: "avg", act_mode: "grade", test_mode: "review", hw_scale: { A: 100, B: 60, C: 20, D: 0 } }, old);
   deepStrictEqual(JSON.stringify(d.comp), JSON.stringify(dm.comp), "기본값 = 셈 방식을 적지 않은 것과 같음");
   deepStrictEqual([d.comp[1].mock, d.comp[2].mock, d.comp[1].activity, d.comp[1].test, d.comp[1].homework], [62.5, 62.5, 60, 60, 80], "기록표 꼴: 모의 (150 + 100) / 2 / 2 · 적극성 B · 복습 평균 · 과제 (A5 + B3) / 2 × 20");
   const s = run({ mock_mode: "subject" });
@@ -367,7 +368,7 @@ Deno.test("새 과정 기본 셈(손 계산): 비율 · 발표 1회 5점 · 위�
   const exam: ExamIn = { rounds: [1, 2], of: (no, sid) => areas[sid]?.[no] ? { math: null, sci: null, comp: 100, areas: areas[sid][no] } : null, areasOf: (no, sid) => sid === "b" && no === 1 ? { 물리: 50 } : null };
   const students = [...base.students, { student_id: "d", name: "라", name_no: 1 }];
   const records = [R(1, "a", 1, { att: "지각", beh: 2, nt: 1, hw: "A", act: 3, test: 80 }), R(3, "a", 1, { att: "결석", book: true, hw: "B", test: 60 }), R(2, "a", 3, { att: "출석" }), R(1, "c", 1, { test: 90, act: 30 })];
-  const run = (rules: Record<string, unknown>) => evaluate({ ...base, students, rules: { ...RULES_DEF, ...rules }, records, reviews: [], exam, subjectsOf: () => [1, 2, 3] });
+  const run = (rules: Record<string, unknown>, records1 = records) => evaluate({ ...base, students, rules: { ...RULES_DEF, ...rules }, records: records1, reviews: [], exam, subjectsOf: () => [1, 2, 3] });
   const out = run({}), of = (sid: string) => out.rows.find((r) => r.student_id === sid)!;
   const a = of("a"), m = a.comp[1];
   deepStrictEqual([m.attendance, m.textbook, m.attitude, m.homework, m.activity, m.test, m.mock, m.ded, m.off], [93, 95, 94, 80, 15, 70, 62.5, 2, []]);
@@ -386,11 +387,11 @@ Deno.test("새 과정 기본 셈(손 계산): 비율 · 발표 1회 5점 · 위�
   const xl = run({ weights: base.rules.weights, note_penalty: 0, mock_mode: "avg", act_mode: "grade", test_mode: "review" });
   near(xl.rows.find((r) => r.student_id === "a")!.sub[2], 20 + 50 * 0.35, "엑셀 방식: 기록 없는 기하도 20 + 모의 몫 50 × 0.35 = 37.5");
   // 셋 가운데 하나만 바꿔도 빈 항목은 빼고 셈(등급 · 복습 테스트도)
-  const mix = run({ act_mode: "grade", test_mode: "review" }).rows.find((r) => r.student_id === "a")!.comp[1];
-  deepStrictEqual([mix.activity, mix.test, mix.off], [null, null, ["act", "test"]], "등급 · 복습 테스트를 하나도 안 넣었으면 뺌");
+  const mix = run({ act_mode: "grade", test_mode: "review" }, records.map((r) => ({ ...r, act: null, test: null }))).rows.find((r) => r.student_id === "a")!.comp[1];
+  deepStrictEqual([mix.activity, mix.test, mix.off], [null, null, ["act", "test"]], "발표 · 테스트를 하나도 안 넣었으면 뺌");
 });
 
-Deno.test("리포트 고정 글: 발표를 횟수로 세는 과정은 발표 글(등급 글 없음), 등급 과정은 수업 참여 글 · 목표 점수는 소수 한 자리", () => {
+Deno.test("리포트 고정 글: 발표를 횟수로 세는 과정은 발표 글(등급 글 없음), 등급 과정도 발표 글 · 목표 점수는 소수 한 자리", () => {
   // a = 대수 발표 6회(30점) · b = 1회(5점) → 반 평균 17.5. b: 17.5 − 5 = 12.5점 모자람 → 목표 ceil(17.5) = 18점, 13 ÷ 5 → 3회 더
   const run = (act_mode: string, recs: Rec[]) => evaluate({ ...base, rules: { ...base.rules, mock_mode: "subject", act_mode, test_mode: "week" }, students: base.students.slice(0, 2),
     subjectsOf: () => [1], records: recs, reviews: [], exam: ex({}) });
@@ -405,13 +406,13 @@ Deno.test("리포트 고정 글: 발표를 횟수로 세는 과정은 발표 글
   deepStrictEqual([c.sum.includes("다음 리포트까지 수업마다 한 번 이상 발표하는 것이 목표입니다."), /등급|적극성/.test(JSON.stringify(c))], [true, false]);
   // 등급 과정: a = A(100) · b = C(20) → 반 평균 60
   const g = say(run("grade", [R(1, "a", 1, { act_g: "A" }), R(1, "b", 1, { act_g: "C" })]), false);
-  deepStrictEqual(g.bad, [["수업 참여 20.0점, 반 평균 60.0점보다 " + sign1(-40), "수업 참여"]]);
-  deepStrictEqual(g.plan.map((p) => [p.t, p.a, p.goal]), [["수업 참여", "수업마다 1회 이상 풀이를 발표하거나 질문하는 것을 목표로, 발표할 문항을 미리 정해 옵니다.", "수업 참여 20.0 → 60.0점 이상 (반 평균 60.0)"]]);
+  deepStrictEqual(g.bad, [["발표 점수 20.0점, 반 평균 60.0점보다 " + sign1(-40), "수업 발표"]]);
+  deepStrictEqual(g.plan.map((p) => [p.t, p.a, p.goal]), [["수업 발표", "수업마다 1회 이상 풀이를 발표하거나 질문하는 것을 목표로, 발표할 문항을 미리 정해 옵니다.", "발표 점수 20.0 → 60.0점 이상 (반 평균 60.0)"]]);
   // 지금 등급이 B(60점) 아래면 올리는 것, B 이상이면 유지하는 것
   const goal = (s: string) => /다음 리포트까지 (.*)이 목표입니다/.exec(s)?.[1];
-  deepStrictEqual(goal(g.sum), "수업 참여 등급을 B 이상으로 올리는 것");
+  deepStrictEqual(goal(g.sum), "발표 점수를 60점 이상으로 올리는 것");
   const act = (bs: string[]) => goal(say(run("grade", [R(1, "a", 1, { act_g: "A" }), ...bs.map((x, i) => R(i + 1, "b", 1, { act_g: x }))]), false).sum);
-  deepStrictEqual([act(["B"]), act(["B", "C"])], ["수업 참여 등급을 B 이상으로 유지하는 것", "수업 참여 등급을 B 이상으로 올리는 것"], "경계: 60점은 유지, 40점은 올림");
+  deepStrictEqual([act(["B"]), act(["B", "C"])], ["발표 점수를 60점 이상으로 유지하는 것", "발표 점수를 60점 이상으로 올리는 것"], "경계: 60점은 유지, 40점은 올림");
   // 과제는 표의 등급 글자와 같은 기준(50점부터 B): a = A(100), b = 넣은 과제의 평균. 실행 계획의 목표 점수는 60 그대로
   const hws = (bs: string) => { const d = run("count", [R(1, "a", 1, { hw: "A" }), ...[...bs].map((x, i) => R(i + 1, "b", 1, { hw: x }))]), cur = d.rows.find((r) => r.student_id === "b")!.agg.hw;
     return [Math.floor(cur!), hwLetter(cur), goal(say(d, true).sum)]; };
@@ -422,10 +423,35 @@ Deno.test("리포트 고정 글: 발표를 횟수로 세는 과정은 발표 글
   deepStrictEqual([hw("B"), hw("C")], [["과제 등급을 B 이상으로 유지하는 것", "과제 평균 B 이상 유지 (현재 60.0점 · 반 평균 80.0)"], ["과제 등급을 B 이상으로 올리는 것", "과제 평균 20.0 → 60.0점 이상 (반 평균 60.0)"]]);
 });
 
-Deno.test("바뀐 내역: 등급 칸과 등급 과정의 비율은 수업 참여, 횟수 과정은 발표", () => {
-  deepStrictEqual([FIELD_KO.record!.act_g, FIELD_KO.record!.act], ["수업 참여", "발표"]);
+Deno.test("발표 0~5점 · 테스트 한 칸(원장님 답 12-31): 전에 든 A · B · C 와 숫자 5 · 3 · 1 의 점수가 끝자리까지 같음 · 새 숫자도 평균 × 20 · 복습과 주간 테스트는 같은 무게로 평균", () => {
+  const run = (records: Rec[], reviews: unknown[] = [], rules = {}) => evaluate({ ...base, rules: { ...base.rules, mock_mode: "avg", act_mode: "grade", test_mode: "review", ...rules }, students: base.students.slice(0, 1),
+    sessions: [1, 2, 3, 4, 5, 6].map((id) => ({ id, on_date: `2026-09-0${id}`, start_t: "10:00", week_label: `${id}주` })), subjectsOf: () => [1], records, reviews: reviews as never, exam: ex({}) }).rows[0];
+  const PT = { A: 5, B: 3, C: 1 } as Record<string, number>;
+  let seen = 0;
+  for (let n = 1; n <= 6; n++) for (let k = 0; k < 3 ** n; k++) {
+    const gs = Array.from({ length: n }, (_, i) => "ABC"[Math.floor(k / 3 ** i) % 3]);
+    const a = run(gs.map((g, i) => R(i + 1, "a", 1, { act_g: g }))), b = run(gs.map((g, i) => R(i + 1, "a", 1, { act: PT[g] })));
+    strictEqual(a.comp[1].activity, gs.reduce((s, g) => s + PT[g], 0) / n * 20, "지금까지의 식 그대로");
+    deepStrictEqual([a.comp, a.final, a.nrec], [b.comp, b.final, b.nrec]);
+    seen++;
+  }
+  strictEqual(seen, 1092);
+  const act = (xs: Partial<Rec>[]) => run(xs.map((x, i) => R(i + 1, "a", 1, x))).comp[1].activity;
+  deepStrictEqual([act([{ act: 4 }]), act([{ act_g: "A" }, { act: 2 }]), act([{ act: 0 }, { act: 5 }]), act([{ act_g: "A" }, {}]), act([{}])], [80, 70, 50, 100, 0], "0 은 0점으로 세고 빈칸은 뺌, 하나도 없으면 0(전과 같음)");
+  const rv = (no: number, score: number | null, state = "응시") => ({ student_id: "a", subject_id: 1, no, score, state });
+  const test = (recs: Partial<Rec>[], rvs: unknown[]) => { const c = run(recs.map((x, i) => R(i + 1, "a", 1, x)), rvs); return [c.comp[1].test, c.agg.test]; };
+  const v = 230 / 3;
+  deepStrictEqual(test([{ test: 90 }], [rv(1, 80), rv(2, 60)]), [v, v], "80 · 60 + 90 → 76.7");
+  strictEqual(v.toFixed(1), "76.7");
+  deepStrictEqual([test([{ hw: "A" }], [rv(1, 80), rv(2, 60)]), test([{ test: null }, { test: 90 }], [rv(1, 80), rv(2, 60, "빼기")]), test([{ test: 0 }], [rv(1, 80)]), test([{ test: 90 }], [rv(1, null, "미응시")]), test([{ test: 90 }], []), test([{ hw: "A" }], [])],
+    [[70, 70], [85, 85], [40, 40], [45, 45], [90, 90], [0, null]], "주간 점수가 없으면 지금과 같음 · 빈칸은 뺌 · 0 은 0점 · 빼기 · 미응시는 전과 같음");
+});
+
+Deno.test("바뀐 내역: 발표 칸에 전에 든 A · B · C 는 5 · 3 · 1 로, 이름은 어느 과정이나 발표", () => {
+  deepStrictEqual([FIELD_KO.record!.act_g, FIELD_KO.record!.act], ["발표", "발표"]);
+  deepStrictEqual(["A", "B", "C", null].map((x) => valueKo("record", "act_g", x)), ["5", "3", "1", "빈칸"]);
   const say = (act_mode: string) => valueKo("rules", "*", { weights: { act: 5, hw: 10 }, act_mode });
-  deepStrictEqual([say("grade"), say("count")], ["수업 참여 5 · 과제 10 / 수학 60 : 과학 40", "발표 5 · 과제 10 / 수학 60 : 과학 40 / 발표 횟수로 셈"]);
+  deepStrictEqual([say("grade"), say("count")], ["발표 5 · 과제 10 / 수학 60 : 과학 40 / 발표 0~5점으로 셈", "발표 5 · 과제 10 / 수학 60 : 과학 40 / 발표 횟수로 셈"]);
 });
 
 Deno.test("출결·교재는 수업마다 셈(원장님 결정 12-28): 주 1회 · 주 2회 과목 × 결석 0·1·2 × 지각 섞임 × 학기마다 다른 감점", () => {

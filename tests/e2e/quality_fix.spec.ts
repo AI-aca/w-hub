@@ -80,16 +80,16 @@ test("회차 고치기: 주차 이름을 바꾸면 같은 주차 다른 회차�
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
-// 옛 성적 입력 = 주간 기록 › 주간 입력(점수 칸 = 그 수업 날 본 복습 1차, reviewSave). 위 시험이 회차 주차 이름을 '첫주'로 바꿨으므로 그 이름의 주를 만든다
+// 옛 성적 입력 = 주간 기록 › 주간 입력(점수 칸 = 테스트. 그 수업 날짜가 붙은 복습 1차도 이 칸에 보임, recordSave). 위 시험이 회차 주차 이름을 '첫주'로 바꿨으므로 그 이름의 주를 만든다
 const weekUrl = () => `/#/weiz/class/${S.term}/week/now/${S.cls}/${S.sub}/${S.wk}`;
 const revOf = async (rq: APIRequestContext) => (await call(rq, "weekSheet", { term_id: S.term, class_id: S.cls, subject_id: S.sub, week_id: S.wk })).review.find((x: J) => x.no === 1)?.rows[0]?.score ?? null;
 test("주간 기록: 그사이 다른 분이 같은 칸을 바꿨으면 거절하고 그 값을 보여 줌", async ({ page, request }) => {
   S.wk = (await call(request, "weekSave", { term_id: S.term, category: "수학", label: "첫주" })).weeks.find((x: J) => x.category === "수학" && x.label === "첫주").id;
-  await call(request, "reviewSave", { term_id: S.term, subject_id: S.sub, student_id: S.stu, no: 1, score: 30, session_id: S.sat }); // 이 수업 날 본 복습 1차(점수 칸이 표에 생김)
+  await call(request, "reviewSave", { term_id: S.term, subject_id: S.sub, student_id: S.stu, no: 1, score: 30, session_id: S.sat }); // 이 수업 날 본 복습 1차(테스트 칸에 보임)
   await owner(page);
   await page.goto(weekUrl());
   const row = page.locator("table.wk tbody tr", { hasText: "가상수강" });
-  const test1 = row.getByLabel("복습 1차");
+  const test1 = row.getByLabel("테스트");
   await test1.fill("70"); await test1.blur();
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   // 다른 분(서버로 직접)이 70 을 보고 85 로 바꿈
@@ -112,13 +112,13 @@ test("주간 기록: 같은 칸을 응답 전에 또 고쳐도(서버가 반올�
   // 저장 응답을 늦춰 '응답 전에 또 고치기'를 만든다. 요청은 보낸 차례대로 적어 둔다.
   await page.route(API, async (route) => {
     const b = route.request().postDataJSON() as J;
-    if (b?.action !== "reviewSave") return route.continue();
-    sent.push({ value: b.score, from: b.from?.score });
+    if (b?.action !== "recordSave") return route.continue();
+    sent.push({ value: Number(b.value), from: b.from });
     await new Promise((ok) => setTimeout(ok, 400));
     await route.continue();
   });
   await page.goto(weekUrl());
-  const test1 = page.locator("table.wk tbody tr", { hasText: "가상수강" }).getByLabel("복습 1차");
+  const test1 = page.locator("table.wk tbody tr", { hasText: "가상수강" }).getByLabel("테스트");
   await expect(test1).toHaveValue("85");
   for (const v of ["87.25", "88", "88.04"]) { await test1.fill(v); await test1.blur(); }
   await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(2);

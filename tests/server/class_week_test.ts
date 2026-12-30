@@ -87,7 +87,7 @@ Deno.test({ name: "이번 주(weekSheet): 명단 = 그 수업 날 그 반 · 옮
   eq(rowOf(a1, I.가), { student: { id: I.가, name: "가상가", name_no: rowOf(a1, I.가).student.name_no, center_id: null, school_name: "" }, from_week: null, paused: false,
     att: null, book: null, beh: null, nt: null, hw: null, act_g: null, act: null, test: null, ver: 0 });
   eq(a1.fill, { done: 0, total: 3 });
-  eq(a1.review_next, 1, "복습 점수가 없으면 다음 차수 빈 칸 = 1차");
+  eq("review_next" in a1, false, "다음 차수 빈 칸은 없음(테스트 칸 하나, 12-31)");
   eq(names(await sheet("viewer", I.B, I.w1)), ["가상라"]);
   const a2 = await sheet("viewer", I.A, I.w2);
   eq(names(a2), ["가상가", "가상나", "가상다", "가상라"]);
@@ -96,7 +96,7 @@ Deno.test({ name: "이번 주(weekSheet): 명단 = 그 수업 날 그 반 · 옮
   const a3 = await sheet("viewer", I.A, I.w3);
   eq([rowOf(a3, I.다).paused, rowOf(a3, I.가).paused, a3.fill.total], [true, false, 3], "휴회는 줄은 두고 채움 셈에서 뺌");
   const a4 = await sheet("viewer", I.A, I.w4);
-  eq([a4.cell, a4.more_cells, a4.review, a4.review_next], [null, [], [], null], "수업 없는 주 → cell null(빈 화면) · 빈 칸도 없음");
+  eq([a4.cell, a4.more_cells, a4.review], [null, [], []], "수업 없는 주 → cell null(빈 화면)");
   eq((await sheet("viewer", I.B, I.w3)).cell, null, "B반은 3주차 수업 없음");
   const sciW = (await sql`select id::int as id from class.weeks where term_id = ${I.term} and category = '과학'`)[0].id;
   eq((await W("viewer", "weekSheet", { term_id: I.term, class_id: I.A, subject_id: I.alg, week_id: sciW })).status, 400, "학기 주차 = 수학 줄만");
@@ -131,7 +131,7 @@ Deno.test({ name: "내 칸 · 고칠 수 있음: 담당 강사 · 원장 · 열�
 }});
 
 Deno.test({ name: "항목별(weekItemGrid): 학생 × 주차 · 그 주 그 반이었는가 · 휴회 · 학기 점수 = 평가 계산 · 복습 차수", ...opts, fn: async () => {
-  eq((await sheet("viewer", I.A, I.w1)).modes, { act: "count", test: "week", hw_scale: { A: 100, B: 60, C: 20, D: 0 }, own: false }, "규칙 줄이 없는 과정의 기본 = 발표 횟수 · 위클리테스트(항목 186)");
+  eq((await sheet("viewer", I.A, I.w1)).modes, { act: "count", test: "week", hw_scale: { A: 100, B: 60, C: 20, D: 0 }, act_pt: 5, own: false }, "규칙 줄이 없는 과정의 기본 = 발표 횟수 · 위클리테스트(항목 186)");
   // 아래는 등급 · 복습 테스트 칸의 시험 — 과정 설정에 엑셀 기록표 방식을 적어 둔다(빈 항목 0점)
   const d0 = ok200(await W("owner", "rulesGet", { course_id: I.course })).rules;
   ok200(await W("owner", "rulesSave", { course_id: I.course, ...d0, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, note_penalty: 0, mock_mode: "avg", act_mode: "grade", test_mode: "review" }));
@@ -155,18 +155,15 @@ Deno.test({ name: "항목별(weekItemGrid): 학생 × 주차 · 그 주 그 반�
   eq([r.review_n, rowOf(r, I.가).values, rowOf(r, I.가).states, rowOf(r, I.가).sessions, rowOf(r, I.가).score], [2, [80, null], ["응시", "응시"], [I.s1, null], 80]);
   const a1 = await sheet("viewer", I.A, I.w1);
   eq(a1.review.map((x: J) => [x.no, x.rows.map((y: J) => [y.student_id, y.score, y.state])]), [[1, [[I.가, 80, "응시"]]]], "이 수업 칸에서 본 차수");
-  eq(a1.review_next, 2, "1차를 넣으면 다음 빈 칸 = 2차");
+  eq([rowOf(a1, I.가).test, rowOf(a1, I.나).test], [80, null], "그 수업의 테스트 칸에 보임");
   const w2a = await sheet("viewer", I.A, I.w2);
-  eq([w2a.review, w2a.review_next], [[], 2], "다른 주 칸: 적힌 차수 없이 다음 빈 칸 2차");
+  eq([w2a.review, rowOf(w2a, I.가).test], [[], null], "다른 주의 테스트 칸은 빈칸");
   const st2 = async () => (ok200(await W("viewer", "weekStatus", { term_id: I.term })).cells as J[]).find((c) => c.week_id === I.w2 && c.class_id === I.A)!.done;
   eq([w2a.fill.done, await st2()], [1, 1], "복습 전: 2주차 A반 입력 = 라(기록) 하나");
   ok200(await W("tch", "reviewSave", { term_id: I.term, subject_id: I.alg, student_id: I.가, no: 2, score: 70, state: "응시", session_id: I.s2 }));
   const w2b = await sheet("viewer", I.A, I.w2);
-  eq([w2b.review.map((x: J) => x.no), w2b.review_next], [[2], null], "한도(review_n 2)에 닿으면 빈 칸 없음");
+  eq([w2b.review.map((x: J) => x.no), rowOf(w2b, I.가).test], [[2], 70]);
   eq([w2b.fill.done, await st2()], [2, 2], "복습 점수만 넣은 가도 '입력'으로 셈(주간 입력 아래 글 · 입력 현황 같은 셈)");
-  eq((await sheet("viewer", I.A, I.w1)).review_next, null);
-  const bw1 = await sheet("viewer", I.B, I.w1);
-  eq([bw1.review.map((x: J) => x.no), bw1.review_next], [[1], null], "같은 회차에 이미 1차 칸이 있으면(다른 반 학생 점수 — 차수는 회차 단위로 읽음) 빈 칸을 겹쳐 두지 않음");
   eq((await W("viewer", "weekItemGrid", { term_id: I.term, class_id: I.A, subject_id: I.alg, item: "mock" })).status, 400, "항목 검사");
 }});
 
@@ -200,9 +197,9 @@ Deno.test({ name: "옮긴 날짜 바로잡기: 바로잡음 → 지난 날짜로
   eq((await rec("owner", I.s1, I.B, I.라, "hw", "A")).json.class_name, "A반", "그날 B반 칸은 이제 막힘(그날 반 = A반)");
 }});
 
-Deno.test({ name: "셈 방식에 맞춘 칸(총괄 결정 12-20): 발표 횟수 · 수업마다 테스트 · 과제 환산 — 앞에서 적어 둔 수업 참여 등급 · 복습에서 바꿈", ...opts, fn: async () => {
+Deno.test({ name: "셈 방식에 맞춘 칸(총괄 결정 12-20): 발표 횟수 · 수업마다 테스트 · 과제 환산 — 앞에서 적어 둔 0~5점 · 복습에서 바꿈", ...opts, fn: async () => {
   const s0 = await sheet("viewer", I.A, I.w2);
-  eq(s0.modes, { act: "grade", test: "review", hw_scale: { A: 100, B: 60, C: 20, D: 0 }, own: false }, "과정에 적어 둔 엑셀 기록표 방식");
+  eq(s0.modes, { act: "grade", test: "review", hw_scale: { A: 100, B: 60, C: 20, D: 0 }, act_pt: 5, own: false }, "과정에 적어 둔 엑셀 기록표 방식");
   eq(ok200(await W("viewer", "weekStatus", { term_id: I.term })).modes.test, "review");
   const cur = ok200(await W("owner", "rulesGet", { course_id: I.course })).rules;
   const body = { course_id: I.course, weights: cur.weights, hw_scale: { A: 100, B: 70, C: 30, D: 0 }, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights };
@@ -211,7 +208,7 @@ Deno.test({ name: "셈 방식에 맞춘 칸(총괄 결정 12-20): 발표 횟수 
   eq(ok200(await rec("owner", I.s2, I.A, I.가, "test", 85)).value, 85);
   eq(ok200(await rec("owner", I.s2, I.A, I.가, "beh", 2)).value, 2, "태도 지적은 횟수(총괄 결정 12-20)");
   const s1 = await sheet("viewer", I.A, I.w2);
-  eq(s1.modes, { act: "count", test: "week", hw_scale: { A: 100, B: 70, C: 30, D: 0 }, own: false });
+  eq(s1.modes, { act: "count", test: "week", hw_scale: { A: 100, B: 70, C: 30, D: 0 }, act_pt: 5, own: false });
   eq([rowOf(s1, I.가).act, rowOf(s1, I.가).test, rowOf(s1, I.가).beh], [3, 85, 2]);
   const ga = await grid("act"), gt = await grid("test");
   eq([rowOf(ga, I.가).values[1], rowOf(ga, I.가).score], [3, 15], "발표 3회 × 5");
@@ -225,7 +222,47 @@ Deno.test({ name: "셈 방식에 맞춘 칸(총괄 결정 12-20): 발표 횟수 
   // 되돌림: 셈 방식을 바꿔도 넣은 값은 그대로(보이지만 않음)
   ok200(await W("owner", "rulesSave", { ...body, hw_scale: cur.hw_scale, act_mode: "grade", test_mode: "review" }));
   const s2 = await sheet("viewer", I.A, I.w2);
-  eq([s2.modes.act, s2.modes.test, rowOf(s2, I.가).act, rowOf(s2, I.가).test], ["grade", "review", 3, 80]);
+  eq([s2.modes.act, s2.modes.test, rowOf(s2, I.가).act, rowOf(s2, I.가).test], ["grade", "review", 3, 70], "발표 3 은 0~5점의 3, 테스트는 그 수업 날짜가 붙은 복습 2차 점수");
+}});
+
+Deno.test({ name: "1차도 2차와 같은 칸(원장님 답 12-31): 전에 든 A · B · C 는 5 · 3 · 1 로 읽기만 하고, 고친 칸만 숫자로 · 0~5 · 되돌리기 · 붙여넣기 · 날짜 붙은 복습 점수는 테스트 칸에서 고침", ...opts, fn: async () => {
+  const raw = async (ses: number, st: string) => (await sql`select act_g, act, test::float as test from class.records where session_id = ${ses} and student_id = ${st}`)[0];
+  const score = async (item: string, st: string) => rowOf(await grid(item), st).score;
+  const put = (ses: number, st: string, field: string, value: unknown, from: unknown) => W("owner", "recordSave", { session_id: ses, class_id: I.A, student_id: st, field, value, from });
+  await sql`delete from class.records where session_id = any(${[I.s1, I.s2, I.s3]}) and student_id = any(${[I.가, I.나]})`;
+  await sql`insert into class.records (session_id, class_id, student_id, act_g, updated_by) values (${I.s1}, ${I.A}, ${I.가}, 'A', ''), (${I.s2}, ${I.A}, ${I.가}, 'C', '')`;
+  eq([rowOf(await sheet("viewer", I.A, I.w1), I.가).act, rowOf(await grid("act"), I.가).values, await score("act", I.가)], [5, [5, 1, null, null], 60], "글자는 숫자로 보이고 점수는 (5 + 1) ÷ 2 × 20");
+  eq([await raw(I.s1, I.가), await raw(I.s2, I.가)], [{ act_g: "A", act: null, test: null }, { act_g: "C", act: null, test: null }], "저장된 글자는 그대로");
+  eq([(await put(I.s1, I.가, "act", 6, 5)).status, (await put(I.s1, I.가, "act", 2.5, 5)).status, (await put(I.s1, I.가, "act", 4, 3)).json.code], [400, 400, "cell_conflict"], "0~5 정수만 · 보던 값이 다르면 막음");
+  eq(ok200(await put(I.s1, I.가, "act", 5, 5)).value, 5);
+  eq((await raw(I.s1, I.가)).act_g, "A", "같은 값을 다시 넣으면 저장된 글자 그대로");
+  ok200(await put(I.s1, I.가, "act", 4, 5));
+  eq([await raw(I.s1, I.가), await score("act", I.가)], [{ act_g: null, act: 4, test: null }, 50], "고친 칸은 새 숫자 하나만: (4 + 1) ÷ 2 × 20");
+  const L = (ok200(await W("owner", "classLog", { term_id: I.term, target: "record" })).rows as J[])[0];
+  eq([L.field_ko, L.before_ko, L.after_ko, L.can_undo], ["발표", "5", "4", true], "바뀐 내역도 숫자");
+  ok200(await W("owner", "classUndo", { log_id: L.id }));
+  eq([rowOf(await sheet("viewer", I.A, I.w1), I.가).act, await score("act", I.가)], [5, 60], "되돌리면 앞 점수 그대로");
+  ok200(await put(I.s2, I.가, "act", null, 1));
+  eq([await raw(I.s2, I.가), await score("act", I.가)], [{ act_g: null, act: null, test: null }, 100], "지우면 빈칸(글자가 다시 나타나지 않음)");
+  const paste = (field: string, rows: J[]) => W("owner", "recordsPaste", { session_id: I.s2, class_id: I.A, field, rows });
+  eq((await paste("act", [{ student_id: I.가, value: 6, from: null }])).status, 400);
+  ok200(await paste("act", [{ student_id: I.가, value: 0, from: null }, { student_id: I.나, value: 3, from: null }]));
+  eq([await score("act", I.가), await score("act", I.나)], [50, 60], "넣은 0 은 0점으로 셈");
+  // 날짜 붙은 복습 점수(가: 1차 80 = 1주차, 2차 70 = 2주차)
+  eq([rowOf(await grid("test"), I.가).values, await score("test", I.가)], [[80, 70, null, null], 75]);
+  ok200(await put(I.s3, I.가, "test", 90, null));
+  eq([rowOf(await grid("test"), I.가).values, await score("test", I.가)], [[80, 70, 90, null], 80], "주간 점수와 같은 무게로 평균");
+  eq((await put(I.s1, I.가, "test", 60, 70)).json.code, "cell_conflict");
+  ok200(await put(I.s1, I.가, "test", 60, 80));
+  const rv = async () => await sql`select no::int as no, score::float as score, state, session_id::int as s from class.review_scores where student_id = ${I.가} and subject_id = ${I.alg} order by no`.then((x) => x.map((r) => ({ ...r })));
+  eq([await rv(), (await raw(I.s1, I.가)).test], [[{ no: 1, score: 60, state: "응시", s: I.s1 }, { no: 2, score: 70, state: "응시", s: I.s2 }], null], "복습 줄을 고치고 주간 기록에는 겹쳐 넣지 않음");
+  ok200(await paste("test", [{ student_id: I.가, value: 95, from: 70 }, { student_id: I.나, value: 50, from: null }]));
+  eq([(await rv())[1].score, (await raw(I.s2, I.가)).test, (await raw(I.s2, I.나)).test], [95, null, 50], "붙여넣기도 같음");
+  await sql`update class.review_scores set score = null, state = '미응시' where student_id = ${I.가} and subject_id = ${I.alg} and no = 1`;
+  const m = rowOf(await sheet("viewer", I.A, I.w1), I.가);
+  eq([m.test, m.test_state], [null, "미응시"]);
+  ok200(await put(I.s1, I.가, "test", 80, null));
+  eq((await rv())[0], { no: 1, score: 80, state: "응시", s: I.s1 }, "점수를 넣으면 응시로");
 }});
 
 Deno.test({ name: "홈 '성적 미입력' = 입력 현황과 같은 셈(총괄 결정 12-26): 복습만 넣어도 입력 · 그 수업 날 학생에서 휴회 뺌 · 시작한 수업부터(수요일 · 토요일 · 시각 없음)", ...opts, fn: async () => {

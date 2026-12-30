@@ -11,21 +11,23 @@ import { saving, track } from "./busy";
 import { isCode, NOT_MINE } from "./log";
 import { otherOk } from "./own_ask";
 import { dupName, S, termDirty, today } from "./state";
+import { five } from "./week_paste";
 
 export const AREA = "scores_weekly";
 export interface Wk { id: number; no: number; label: string; from: string; to: string }
 export interface St { id: string; name: string; name_no: number; center_id: number | null; school_name: string }
-export type Field = "att" | "book" | "beh" | "nt" | "hw" | "act_g" | "act" | "test";
-/** 과정 셈 방식(평가·경보 기준): 발표 칸 = act 횟수(count) 또는 수업 참여 act_g 등급(grade) · 테스트 칸 = 수업마다 점수 test(week) 또는 복습 n차(review) · 과제 환산 */
-export interface Modes { act: "grade" | "count"; test: "review" | "week"; hw_scale: Record<string, number>; /** 이 학기에 따로 정한 기준인가 */ own?: boolean }
-export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act_g: string | null; act: number | null; test: number | null; ver: number }
+export type Field = "att" | "book" | "beh" | "nt" | "hw" | "act" | "test";
+/** 이 학기 셈 방식(평가·경보 기준). 칸은 어느 학기나 같고(원장님 답 12-31) 발표에 넣는 값만 다름: count = 횟수 · grade = 0~5점(전에 든 A · B · C 는 서버가 5 · 3 · 1 로 읽어 줌).
+ *  test = review 면 테스트 점수를 복습 테스트와 함께 평균 · act_pt = 발표 1회 점수(count) · 과제 환산 */
+export interface Modes { act: "grade" | "count"; test: "review" | "week"; hw_scale: Record<string, number>; act_pt?: number; /** 이 학기에 따로 정한 기준인가 */ own?: boolean }
+export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act: number | null; test: number | null; /** 날짜 붙은 복습 점수의 응시 표시(미응시 = 0점 · 빼기 = 평균에서 뺌) */ test_state?: string; ver: number }
 export interface Mark { student_id: string; score: number | null; state: string; ver: number }
 export interface Sheet {
   week: Wk; on_date: string; cell: { session_id: number; class_id: number; subject_id: number; staff_id: string | null; on_date: string; start_t: string } | null;
   more_cells: { session_id: number; on_date: string; start_t: string; staff_id: string | null }[];
   /** 그 주 이 반 · 과목 수업 칸 모두(날짜 · 시작 순). 둘 이상이면 조건 줄에 회차 고르기 */
   sessions?: { session_id: number; on_date: string; start_t: string; staff_id: string | null }[];
-  rows: Row[]; review: { no: number; rows: Mark[] }[]; review_next?: number | null; fill: { done: number; total: number }; mine: boolean; can_edit: boolean; modes: Modes;
+  rows: Row[]; review: { no: number; rows: Mark[] }[]; fill: { done: number; total: number }; mine: boolean; can_edit: boolean; modes: Modes;
 }
 export type Item = Field | "review";
 /** 항목별 한 칸의 회차 하나(한 주 2회면 칸 안에 둘) */
@@ -36,22 +38,23 @@ export interface GRow { student: St; member: boolean[]; paused: boolean[]; value
 export interface Grid { item: Item; modes: Modes; weeks: { week: Wk; session_id: number | null; sessions?: { session_id: number; on_date: string; start_t: string }[] }[]; rows: GRow[]; review_n?: number }
 export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: number; staff_id: string | null }[]; cells: { week_id: number; class_id: number; subject_id: number; session_id: number | null; sessions?: number; done: number; total: number }[]; modes: Modes; me_staff: string | null; no_week?: number; todo?: { n: number; week: number; subject: number } }
 
-/** 칸 이름(화면에 보이는 말). 적극성 등급(act_g)은 '수업 참여'로 적는다 — 사이트 글 검사(tools/ui-check.mjs)가 '적극성'을 막음(일부러 다름, PR 글에 적음) */
-export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act_g: "수업 참여", act: "발표", test: "테스트" };
-/** 항목별 보기의 항목: 셈이 읽는 칸만(셈 방식을 바꿔도 넣은 값은 지우지 않음 — 보이지만 않음, 총괄 결정 12-20) */
+/** 칸 이름(화면에 보이는 말) */
+export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트" };
+/** 항목별 보기의 항목: 어느 학기나 같은 칸, 복습 테스트로도 세는 학기는 차수 · 응시를 고치는 보기를 더함 */
 export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["hw", "과제"],
-  m?.act === "count" ? ["act", "발표"] : ["act_g", "수업 참여"], m?.test === "week" ? ["test", "테스트"] : ["review", "복습 테스트"]];
+  ["act", "발표"], ["test", "테스트"], ...(m?.test === "review" ? [["review", "복습 테스트"] as [Item, string]] : [])];
 /** 과제 환산 한 줄(이 학기가 쓰는 기준의 hw_scale — own = 학기에 따로 정함) */
 export const hwLine = (m: Modes | undefined) => `과제 환산 ${["A", "B", "C", "D"].map((g) => `${g} ${m?.hw_scale?.[g] ?? "-"}`).join(" · ")}(${m?.own ? "이 학기 기준" : "과정 설정"})`;
-/** 표 바로 위 한 줄: 이 학기가 어떻게 넣는 학기인지(칸 이름을 가르는 것과 같은 셈 방식을 읽음 — 총괄 결정 12-30) */
-export const wayLine = (m: Modes) => `이 학기는 ${m.act === "count" ? "발표를 횟수로" : "수업 참여를 A~C 로"}, ${m.test === "week" ? "테스트를 점수로" : "복습 테스트를 차수로"} 넣습니다.`;
+/** 표 바로 위 한 줄: 학기마다 다른 것은 발표에 넣는 값뿐이라 그것과 셈만 적는다(총괄 결정 12-30 · 12-31) */
+export const wayLine = (m: Modes) => `이 학기는 발표를 ${five(m) ? "0~5점으로" : "횟수로"}, 테스트를 점수로 넣습니다.`;
+export const actLine = (m: Modes | undefined) => (five(m) ? "발표 점수 = 넣은 값의 평균 × 20" : `발표 점수 = 횟수 × ${m?.act_pt ?? 5}(100까지)`) + ` · ${m?.own ? "이 학기 기준" : "과정 설정"}`;
 export const VIEWS = [["now", "주간 입력"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
 export type View = typeof VIEWS[number][0];
 
 export const W = { skey: "", sdirty: -1, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
 /** 다른 화면(홈 숫자 등)이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
-/** 평가·경보 기준이 바뀜: 받아 둔 주간 기록 표는 옛 셈 방식의 칸(발표 횟수 ↔ 수업 참여 등) · 환산 글이라 버리고, 다음에 열 때 다시 받는다 */
+/** 평가·경보 기준이 바뀜: 받아 둔 주간 기록 표는 옛 셈 방식의 칸(발표 횟수 ↔ 0~5점) · 환산 글이라 버리고, 다음에 열 때 다시 받는다 */
 export const rulesChanged = (): void => { weeklyDirty.n++; W.key = ""; W.sheet = null; W.gkey = ""; W.grid = null; };
 /** 저장이 끝난 칸의 값(항목 117 A37). 저장이 끝나면 보내는 줄(RQ)에서 빠지는데, 새 표가 오기 전까지는 옛 표 값('-')이 보였다.
  *  또 앞 칸 저장 뒤 떠난 표 받기가 뒤 칸 저장보다 늦게 오면 뒤 칸을 옛 값으로 덮었다. 그래서 저장이 끝난 값을 차례 번호와 함께 들고,

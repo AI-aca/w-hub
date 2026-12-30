@@ -19,6 +19,8 @@ import { meStaff } from "./focus.ts";
 import { subjectAndN } from "./review.ts";
 import { rules } from "./actions.ts";
 import { ruleSet } from "../../lib/weekly_rules_used.ts";
+import { cellVal } from "../../lib/weekly_cell.ts";
+import { type Mark, marksOn } from "../../lib/week_test.ts";
 
 type T = { id: number; course_id: number };
 export interface Week { id: number; no: number; label: string; from: string; to: string }
@@ -67,10 +69,11 @@ const ITEMS = ["att", "book", "beh", "hw", "act_g", "act", "test", "review"] as 
 /** 항목 → 평가 계산(Comp)의 칸 */
 const COMP_KEY: Record<typeof ITEMS[number], "attendance" | "textbook" | "attitude" | "homework" | "activity" | "test"> =
   { att: "attendance", book: "textbook", beh: "attitude", hw: "homework", act_g: "activity", act: "activity", test: "test", review: "test" };
-/** 이 학기 셈 방식(평가·경보 기준 — 학기에 따로 정했으면 own) 가운데 주간 기록 칸을 정하는 것: 발표 칸 act(횟수) 또는 수업 참여 act_g(A~C) · 테스트 칸 test(수업마다 점수) 또는 복습 n차, 과제 환산 */
+/** 이 학기 셈 방식(평가·경보 기준 — 학기에 따로 정했으면 own) 가운데 주간 기록 칸을 정하는 것: 발표 칸 act(count = 횟수, grade = 0~5점 — 전에 든 act_g A · B · C 는 5 · 3 · 1 로 읽음), 발표 1회 점수, 과제 환산.
+ *  테스트 칸은 늘 test(수업마다 점수). test = review 인 학기는 복습 테스트와 함께 평균하고, 날짜가 붙은 복습 점수도 그 수업의 테스트 칸에 보인다(lib/week_test.ts) */
 async function sheetModes(tx: Tx, t: T) {
   const r0 = await rules(tx, t.course_id, t.id), r = ruleSet(r0);
-  return { act: r.act_mode === "count" ? "count" : "grade", test: r.test_mode === "week" ? "week" : "review", hw_scale: r.hw_scale, own: r0.own === true };
+  return { act: r.act_mode === "count" ? "count" : "grade", test: r.test_mode === "week" ? "week" : "review", hw_scale: r.hw_scale, act_pt: r.points.act, own: r0.own === true };
 }
 
 export default [
@@ -95,33 +98,29 @@ export default [
       ids.sort(byName(S));
       const recs = c0 ? await tx`select student_id::text as student_id, att, book, beh, nt, hw, act, act_g, test, mock, ver::int as ver
                                  from class.records where session_id = ${c0.session_id} and class_id = ${cls}` : [];
-      const rec = new Map(recs.map((r) => [r.student_id as string, r]));
+      const rec = new Map(recs.map((r) => [r.student_id as string, r])), modes = await sheetModes(tx, t), five = modes.act === "grade";
+      const tests = c0 && modes.test === "review" ? await marksOn(tx, { session_id: c0.session_id, class_id: cls, term_id: t.id }) : new Map<string, Mark>();
       /** 옮겨 온 주: 이 반에 들어온 반 이동 줄(lib/class_on.ts joinedOn) 날짜 뒤 첫 수업이 든 학기 주차(첫 주 수업 전에 옮겼으면 null — 학기 처음부터) */
       const first = weeks.find((w) => w.from)?.from ?? "";
       const weekOfDate = (d: string) => (!first || d <= first ? null : weeks.find((w) => w.to && w.to >= d)?.no ?? null);
       const rows = ids.map((sid) => {
-        const m = mem.get(sid)!, r = rec.get(sid), j = joinedOn(m.moves, cls, day);
+        const m = mem.get(sid)!, r = rec.get(sid), k = tests.get(sid), j = joinedOn(m.moves, cls, day);
         return {
           student: S.get(sid) ?? { id: sid, name: "", name_no: 0, center_id: null, school_name: "" },
           from_week: j ? weekOfDate(j.on_date) : null, paused: pausedOn(m.e, m.moves, day),
           att: (r?.att as string | null) ?? null, book: (r?.book as boolean | null) ?? null, beh: r?.beh == null ? null : Number(r.beh),
           nt: r?.nt == null ? null : Number(r.nt), hw: (r?.hw as string | null) ?? null, act_g: (r?.act_g as string | null) ?? null,
-          act: r?.act == null ? null : Number(r.act), test: r?.test == null ? null : Number(r.test),
+          act: cellVal("act", { v: r?.act, act_g: r?.act_g }, five) as number | null, test: k ? k.score : r?.test == null ? null : Number(r.test),
+          ...(k && k.state !== "응시" ? { test_state: k.state } : {}), // 미응시(0점) · 빼기 — 빈칸(미진행)과 갈리게
           ver: (r?.ver as number | undefined) ?? 0,
         };
       });
-      // 복습: 이 수업 칸이 본 날로 적힌 차수만
+      // 복습: 이 수업 칸이 본 날로 적힌 차수만(입력한 학생 셈 · 화면은 위 test 칸 하나로 보임)
       const marks = c0 ? await tx`select v.no::int as no, v.student_id::text as student_id, v.score::float as score, v.state, v.ver::int as ver
                                   from class.review_scores v where v.term_id = ${t.id} and v.subject_id = ${sub} and v.session_id = ${c0.session_id}
                                   order by v.no, v.student_id` : [];
       const nos = [...new Set(marks.map((x) => x.no as number))];
       const review = nos.map((no) => ({ no, rows: marks.filter((x) => x.no === no).map(({ student_id, score, state, ver }) => ({ student_id, score, state, ver })) }));
-      // 다음 차수 빈 칸(총괄 결정 12-22): 이 반 학생이 이 과목에서 넣은 가장 큰 차수 + 1 — 한도(review_n)를 넘거나 이미 이 칸의 차수면 없음(null).
-      //   넣으면 reviewSave(항목별 › 복습 테스트와 같은 자료)로 저장되고, 다시 읽으면 위 review 에 들어가 그다음 차수가 빈 칸이 된다. 계산(weekly_eval)은 그대로.
-      const [top] = c0 && ids.length ? await tx`select coalesce(max(no), 0)::int as n from class.review_scores
-                                     where term_id = ${t.id} and subject_id = ${sub} and student_id = any(${ids}::uuid[]) and (score is not null or state <> '응시')` : [{ n: 0 }];
-      const nx = Number(top?.n ?? 0) + 1;
-      const review_next = c0 && nx <= review_n && !nos.includes(nx) ? nx : null;
       const live = rows.filter((r) => !r.paused);
       const revDone = new Set(marks.filter(REV_FILLED).map((x) => x.student_id as string));
       const done = live.filter((r) => { const x = rec.get(r.student.id); return (!!x && FILLED(x)) || revDone.has(r.student.id); }).length;
@@ -129,11 +128,11 @@ export default [
       const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
       const editor = !!access && ROLE_RANK[access.role] >= ROLE_RANK.editor;
       return {
-        ok: true, week, on_date: day, modes: await sheetModes(tx, t),
+        ok: true, week, on_date: day, modes,
         cell: c0 ? { session_id: c0.session_id, class_id: cls, subject_id: sub, staff_id: c0.staff_id, on_date: c0.on_date, start_t: c0.start_t } : null,
         more_cells: cells.filter((c) => c !== c0).map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t, staff_id: c.staff_id })),
         sessions: cells.map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t, staff_id: c.staff_id })),
-        rows, review, review_next, fill: { done, total: live.length },
+        rows, review, fill: { done, total: live.length },
         mine: !!c0 && staff != null && c0.staff_id === staff,
         can_edit: !!c0 && editor && (!sc || c0.staff_id === sc.staff),
       };
@@ -151,7 +150,7 @@ export default [
       const item = str(body.item, 8) as typeof ITEMS[number];
       if (!ITEMS.includes(item)) fail("알 수 없는 항목입니다.");
       const [weeks, cells, mem] = await Promise.all([termWeeks(tx, t.id), termCells(tx, t.id, { class_id: cls, subject_id: sub }), membersOf(tx, t.course_id)]);
-      const first = firstByWeek(cells);
+      const first = firstByWeek(cells), modes = await sheetModes(tx, t);
       const cols = weeks.map((w) => ({ week: w, session_id: first.get(w.id)?.session_id ?? null, day: first.get(w.id)?.on_date ?? w.from,
         all: cells.filter((c) => c.week_id === w.id).map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t })) }));
       let ids: string[];
@@ -178,10 +177,13 @@ export default [
       } else {
         ids = [...mem].filter(([, m]) => cols.some((c) => (c.day && inClass(m, cls, c.day)) || c.all.some((x) => inClass(m, cls, x.on_date)))).map(([id]) => id);
         const sess = cols.flatMap((c) => c.all.map((x) => x.session_id));
-        const recs = sess.length ? await tx`select session_id::int as session_id, student_id::text as student_id, ${tx(item)} as v, ver::int as ver
+        const five = modes.act === "grade";
+        const recs = sess.length ? await tx`select session_id::int as session_id, student_id::text as student_id, ${tx(item)} as v, act_g, ver::int as ver
                                             from class.records where class_id = ${cls} and session_id = any(${sess}::bigint[])` : [];
         const rk = new Map(recs.map((r) => [`${r.session_id}|${r.student_id}`, r]));
-        const val = (r: Record<string, unknown> | undefined) => (r?.v == null ? null : item === "beh" || item === "act" || item === "test" ? Number(r.v) : r.v as string | boolean);
+        // 날짜 붙은 복습 점수도 그 수업의 테스트 칸에(주간 입력과 같음)
+        if (item === "test" && modes.test === "review") for (const sid of sess) for (const [k, m] of await marksOn(tx, { session_id: sid, class_id: cls, term_id: t.id })) rk.set(`${sid}|${k}`, { v: m.score, ver: m.ver });
+        const val = (r: Record<string, unknown> | undefined) => cellVal(item, r, five);
         grid = (sid) => {
           const m = mem.get(sid)!;
           const rs = cols.map((c) => (c.session_id != null ? rk.get(`${c.session_id}|${sid}`) : undefined));
@@ -206,7 +208,7 @@ export default [
       const car = new Map(item === "att" || item === "book" || item === "beh" ? (pre?.carried ?? []).filter((c) => c.subject_id === sub)
         .map((c) => [c.student_id, item === "att" ? { abs: c.abs, late: c.late } : item === "book" ? { book: c.book } : { beh: c.beh }] as const).filter(([, c]) => Object.values(c).some((n) => n > 0)) : []);
       return {
-        ok: true, item, modes: await sheetModes(tx, t),
+        ok: true, item, modes,
         weeks: cols.map(({ week, session_id, all }) => ({ week, session_id, sessions: all })),
         rows: ids.map((sid) => ({ student: S.get(sid) ?? { id: sid, name: "", name_no: 0, center_id: null, school_name: "" }, ...grid(sid), score: score.get(sid) ?? null, ...(car.has(sid) ? { car: car.get(sid) } : {}) })),
         ...(item === "review" ? { review_n } : {}),

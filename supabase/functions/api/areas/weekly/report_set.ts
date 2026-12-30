@@ -18,6 +18,8 @@ import type { Carried, Session } from "../../lib/weekly_eval.ts";
 import { EV } from "../../lib/class_words.ts";
 import { novData } from "../class/report_more.ts";
 import { evalData, type TermPre, termPre, termRows, type XRow } from "./dashboard.ts";
+import { rules } from "./actions.ts";
+import { ruleSet } from "../../lib/weekly_rules_used.ts";
 import { followsOf } from "./focus.ts";
 import { noneOf, badRounds, reportsOf, tchOf } from "../../lib/report_calc.ts";
 import { EDITED, foldedNos, MADE, mergePlan, mergeSets, moveTexts } from "../../lib/report_merge.ts";
@@ -27,6 +29,11 @@ type T = { id: number; course_id: number };
 
 interface RangePre { pre: TermPre; /** 날짜 없는 자료를 뺀 학생 */ cutCar: Set<string>; cutRev: Set<string>; /** 과목 → 범위 안에 그 수업이 있던 학기 이름 */ subTerms: Map<number, string[]>; /** 범위 안에 수업이 있던 학기 이름 */ terms: string[] }
 
+/** 이어 붙이는 다른 학기의 자료. 발표 셈 방식이 다르면 그 학기의 발표 숫자를 뺀다 — 횟수를 0~5점으로, 0~5점을 횟수로 세게 된다 */
+async function otherRows(tx: Tx, x: { id: number; course_id: number }, mode: string): Promise<Awaited<ReturnType<typeof termRows>>> {
+  const [R, r] = await Promise.all([termRows(tx, x.id), rules(tx, x.course_id, x.id)]);
+  return ruleSet(r).act_mode === mode ? R : { ...R, records: R.records.map((z) => ({ ...z, act: null })) };
+}
 /** 범위의 평가 바탕 자료. 한 학기 처음 ~ 끝을 고르면 그 학기 평가와 같은 자료가 된다 */
 async function rangePre(tx: Tx, t: { id: number; course_id: number }, s: RSet, terms: TermWeeks[], mocks: MockData, keep?: Set<string>): Promise<RangePre> {
   const end = terms.findIndex((x) => x.id === t.id), a = terms.findIndex((x) => x.id === s.from_term_id), from = s.from_on!, to = s.to_on!;
@@ -35,7 +42,7 @@ async function rangePre(tx: Tx, t: { id: number; course_id: number }, s: RSet, t
   const cutCar = new Set<string>(), cutRev = new Set<string>(), subTerms = new Map<number, string[]>(), active: string[] = [];
   const sessions: Session[] = [], records = [], reviews = [], cells = [], car = new Map<string, Carried>();
   for (const x of span) {
-    const R = x.id === t.id ? base : await termRows(tx, x.id), inr = (d: string) => d >= from && d <= to;
+    const R = x.id === t.id ? base : await otherRows(tx, { id: x.id, course_id: t.course_id }, base.r.act_mode), inr = (d: string) => d >= from && d <= to;
     const S = R.sessions.filter((z) => inr(z.on_date)), ids = new Set(S.map((z) => z.id));
     const whole = !R.records.some((r) => !ids.has(r.session_id));
     sessions.push(...S.map((z) => (span.length > 1 && z.week_label.trim() ? { ...z, week_label: `${x.name} ${z.week_label}` } : z))); // 학기마다 같은 주 이름이 한 주로 섞이지 않게

@@ -17,8 +17,8 @@ import { track } from "./busy";
 import { saveErr } from "./log";
 import { className, classes, S, staffName, subjName } from "./state";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
-import { type PRead, readPaste } from "./week_paste";
-import { AREA, BLOCKED, BOX_SEL, D, fresh, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
+import { five, type PRead, range, readPaste } from "./week_paste";
+import { AREA, BLOCKED, actLine, BOX_SEL, D, fresh, type Field, type Grid, type GRow, held, hwLine, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
 
 // ---- 항목별 ----
 export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
@@ -53,7 +53,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
             ${["응시", "미응시", "빼기"].map((o) => html`<option value=${o} ?selected=${o === s}>${o}</option>`)}</select></td>`;
       })}${scoreTd(r)}</tr>`)}`,
       viewOnly: ed ? undefined : "점수는",
-      note: "‘빼기’로 둔 복습 차수는 학기 점수 평균에서 뺍니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).",
+      note: "‘빼기’로 둔 복습 차수는 학기 점수 평균에서 뺍니다. 학기 점수는 주마다 넣은 테스트 점수도 함께 평균한 값이고 결과 화면과 같은 계산입니다(읽기만).",
     });
   }
   const f = g.item as Field;
@@ -70,16 +70,16 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
         @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => go1(String((e.target as HTMLInputElement).checked))}>`;
     }
     if (f === "test" || f === "beh" || f === "nt" || f === "act") {
-      // 숫자 칸(주간 입력과 같은 모양 — 총괄 판정 12-20): 횟수 = 0~50 정수(빈 칸 = 0) · 테스트 = 0~100 점(빈 칸 = 안 봄)
-      const int = f !== "test", max = int ? 50 : 100, saved = savedVal(key, v == null ? "" : String(v));
-      return html`<input class="cin" type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${numStyle(key, dis)} ?disabled=${dis}
+      // 숫자 칸(주간 입력과 같은 모양 — 총괄 판정 12-20): 범위 · 흐린 글은 week_state.ts range
+      const { int, max, say, hint } = range(f, g.modes), saved = savedVal(key, v == null ? "" : String(v));
+      return html`<input class="cin" type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder=${hint} style=${numStyle(key, dis)} ?disabled=${dis}
         .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
         @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim(), n = Number(x);
-          if (x !== "" && !(n >= 0 && n <= max && (!int || Number.isInteger(n)))) { D.drop(key); (e.target as HTMLInputElement).value = saved; toast(`${lab}: ${int ? "0~50 회(정수)" : "0~100 점"}입니다. 저장하지 않았습니다.`, "bad"); return; }
+          if (x !== "" && !(n >= 0 && n <= max && (!int || Number.isInteger(n)))) { D.drop(key); (e.target as HTMLInputElement).value = saved; toast(`${lab}: ${say}입니다. 저장하지 않았습니다.`, "bad"); return; }
           go1(x); }}>`;
     }
     const opts: [string, string][] = f === "att" ? [["", "-"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]]
-      : (f === "hw" ? ["", "A", "B", "C", "D"] : ["", "A", "B", "C"]).map((o) => [o, o || "-"]);
+      : ["", "A", "B", "C", "D"].map((o) => [o, o || "-"]);
     const cur = shown(key, v == null ? "" : String(v));
     return html`<select class="sel" .value=${live(cur)} ?disabled=${dis} style=${`${BOX_SEL};${mark(key)}`} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
       @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map(([o, l]) => html`<option value=${o} ?selected=${cur === o}>${l}</option>`)}</select>`;
@@ -102,7 +102,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}${g.weeks.map((w) => html`<th title=${w.week.from ? mdw(w.week.from) : ""}>${w.week.label}</th>`)}<th>학기 점수</th></tr>`,
     body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${g.weeks.map((_, j) => cellOf(r, ri, j))}${scoreTd(r)}</tr>`)}`,
     viewOnly: ed ? undefined : "기록은",
-    note: `한 주에 이 반 수업이 둘 이상이면 칸 안에 회차(요일)마다 따로 넣습니다. ‘-’ 칸은 그 주에 이 반 수업이 없거나 그 학생이 이 반이 아니던 주입니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).${g.rows.some((r) => r.car) ? " ‘옮겨 온’ 횟수는 날짜 없이 횟수만 옮긴 지난 기록이고 학기 점수에 들어 있습니다." : ""}${f === "hw" ? ` ${hwLine(g.modes)}.` : f === "test" ? " 빈 칸은 안 본 것으로 평균에서 뺍니다." : ""}`,
+    note: `한 주에 이 반 수업이 둘 이상이면 칸 안에 회차(요일)마다 따로 넣습니다. ‘-’ 칸은 그 주에 이 반 수업이 없거나 그 학생이 이 반이 아니던 주입니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).${g.rows.some((r) => r.car) ? " ‘옮겨 온’ 횟수는 날짜 없이 횟수만 옮긴 지난 기록이고 학기 점수에 들어 있습니다." : ""}${f === "hw" ? ` ${hwLine(g.modes)}.` : f === "test" ? ` 미진행 칸은 평균에서 뺍니다.${g.modes.test === "review" ? " 날짜를 모르는 복습 점수는 항목 ‘복습 테스트’에 있고 학기 점수에 함께 평균합니다." : ""}` : f === "act" ? ` ${actLine(g.modes)}.` : ""}`,
   });
 }
 
@@ -144,7 +144,7 @@ function preview(p: PRead, total: number, nowOf: (st: string) => string): Templa
         <td>${l.bad ? html`<b style="color:var(--bad)">${l.value} — ${l.bad}</b>` : !l.stu ? html`<b style="color:var(--bad)">${l.value || "빈 줄"} — 학생이 없는 줄</b>` : l.value === "" ? html`<span class="note">빈 줄 — 그대로 둠</span>` : html`<b>${l.value}</b>`}</td></tr>`)}</tbody></table></div>`;
 }
 /** 붙여넣을 수 있는 항목(교재는 체크 칸이라 빠짐 — 서버와 같음) */
-const PASTE_F: Field[] = ["hw", "act", "act_g", "test", "nt", "beh", "att"];
+const PASTE_F: Field[] = ["hw", "act", "test", "nt", "beh", "att"];
 export function pasteDialog(app: App, sh: Sheet, cls: number): void {
   if (!sh.cell) return;
   const sid = sh.cell.session_id, list = sh.rows.filter((r) => !r.paused);
@@ -159,10 +159,10 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
   }
   const sv = busyFlag();
   openDialog("엑셀에서 붙여넣기", (close, redraw, cancel) => {
-    const fields: [Field, string][] = [["hw", "과제 (A~D)"], sh.modes?.act === "count" ? ["act", "발표 횟수"] : ["act_g", "수업 참여 (A~C)"], ...(sh.modes?.test === "week" ? [["test", "테스트 점수"] as [Field, string]] : []),
+    const fields: [Field, string][] = [["hw", "과제 (A~D)"], ["act", five(sh.modes) ? "발표 점수 (0~5)" : "발표 횟수"], ["test", "테스트 점수"],
       ["nt", "노트 미흡 횟수"], ["beh", "태도 지적 횟수"], ["att", "출결 (출석/지각/결석)"]];
     if (!fields.some(([x]) => x === W.pf)) W.pf = "hw";
-    const read = () => readPaste(W.pt, stus(list), W.pf, stus(sh.rows.filter((r) => r.paused)));
+    const read = () => readPaste(W.pt, stus(list), W.pf, stus(sh.rows.filter((r) => r.paused)), sh.modes);
     /** 창을 열 때 보던 값(칸에 보이는 글). 빈칸은 "" */
     const nowOf = (st: string) => { const v = seen.get(`${st}:${W.pf}`); return v == null ? "" : String(v); };
     const apply = async () => {

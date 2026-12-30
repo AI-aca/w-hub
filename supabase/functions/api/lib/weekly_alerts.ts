@@ -10,7 +10,7 @@ import { fix1, sign1 } from "./round1.ts";
 
 export interface AlertCfg { drop: number; gap: number; rep: number; days: number }
 export interface ACell { session_id: number; class_id: number; subject_id: number | null; staff_id: string | null }
-export interface ARec { session_id: number; class_id: number; student_id: string; att: string | null; hw: string | null; nt: number | null; book?: boolean | null; beh?: number | null; act_g?: string | null }
+export interface ARec { session_id: number; class_id: number; student_id: string; att: string | null; hw: string | null; nt: number | null; book?: boolean | null; beh?: number | null; act_g?: string | null; act?: number | null }
 /** 복습 테스트 한 칸. date = 본 날(수업 칸이 있으면 그 날, 없으면 넣은 날) */
 export interface AReview { student_id: string; subject_id: number; no: number; score: number | null; state: string; date: string; session_id?: number | null }
 /** 시험 회마다 학생 값(100점 기준 = 환산 ÷ 2)과 그 회 반. avg = 그 회 그 반 평균(100점) */
@@ -19,7 +19,7 @@ export interface AFollow { student_id: string; subject_id: number | null; on_dat
 export interface AInput {
   cfg: AlertCfg; subjects: { id: number; name: string; category: string }[]; sessions: Session[]; cells: ACell[];
   students: { student_id: string; name: string; class_id: number | null }[]; records: ARec[];
-  reviews: AReview[]; exam: AExam; follows: AFollow[]; today: string;
+  reviews: AReview[]; exam: AExam; follows: AFollow[]; today: string; /** 발표를 0~5점으로 넣는 학기(그 칸만 넣은 줄도 기록 있는 줄 — 전에 든 A · B · C 와 같게) */ five?: boolean;
   /** 테스트 경보 이름(셈 방식 test_mode week = 수업마다 테스트 칸 — '테스트', 기본 '복습 테스트') */
   testWord?: string;
 }
@@ -50,7 +50,7 @@ export function computeAlerts(inp: AInput): Alert[] {
   for (const r of recs) {
     const c = cell.get(`${r.session_id}:${r.class_id}`);
     if (!c || c.subject_id == null || !subj.has(c.subject_id)) continue;
-    if ([r.att, r.hw, r.nt, r.book ? true : null, r.beh, r.act_g].every((v) => v == null)) continue; // 교재는 미지참(true)만 값
+    if ([r.att, r.hw, r.nt, r.book ? true : null, r.beh, r.act_g, inp.five ? r.act : null].every((v) => v == null)) continue; // 교재는 미지참(true)만 값
     const n = weekOf.get(r.session_id)!;
     const key = `${r.student_id}|${c.subject_id}`;
     const o = ser.get(key) ?? new Map<number, Entry>();

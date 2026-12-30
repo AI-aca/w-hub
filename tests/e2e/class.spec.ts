@@ -275,9 +275,9 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
 
   await side(page).getByRole("link", { name: "실전특강 설정" }).click();
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();
-  const w = page.locator("label", { hasText: "복습 테스트" }).locator("input");
-  await expect(page.locator("label", { hasText: "수업 참여 점수" }).locator("input")).toHaveValue("5"); // 등급으로 세는 과정
-  await expect(w).toHaveValue("25"); // 위에서 저장한 엑셀 규칙 = 기록표 종합 AK 의 복습 몫 AG×0.25(짜임 문서 7절·8-4, D7). 복습으로 세는 과정이라 칸 이름도 복습 테스트(키 test)
+  const w = page.locator("label", { hasText: /^테스트/ }).locator("input");
+  await expect(page.locator("label", { hasText: "발표 점수" }).locator("input")).toHaveValue("5");
+  await expect(w).toHaveValue("25"); // 위에서 저장한 엑셀 규칙 = 기록표 종합 AK 의 복습 몫 AG×0.25(짜임 문서 7절·8-4, D7). 복습 점수와 주간 테스트를 함께 세는 과정이라 칸 이름은 '테스트'(키 test)
   await w.fill("30");
   // 항목 가중치 합은 100 이어야 저장(기록표는 비율을 곱해 더한다 — 총괄 결정): 105 면 까닭이 보이고 [저장]이 눌리지 않음
   const why = page.locator("#rules-sum-why");
@@ -289,7 +289,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await okIfAsked(page, "평가·경보 기준 바꾸기", "바꾸기"); // 계산 값을 바꾸는 설정은 걸리는 수와 함께 묻는다(12-23)
   await expect(page.locator(".toast", { hasText: "저장했습니다" }).first()).toBeVisible();
   await page.reload();
-  await expect(page.locator("label", { hasText: "복습 테스트" }).locator("input")).toHaveValue("30");
+  await expect(page.locator("label", { hasText: /^테스트/ }).locator("input")).toHaveValue("30");
   await expect(page.getByLabel("모의고사", { exact: true })).toHaveValue("30");
   await shot(page, "18_평가_설정");
 
@@ -365,7 +365,7 @@ test("관리: 선생님 소속 센터", async ({ page }) => {
 
 test("평가 › 반 명단: 석차·학생 상세·그래프", async ({ page }) => {
   await owner(page);
-  // 새 계산(짜임 7절): 테스트 = 복습 테스트(class.review_scores), 모의 = 학기에 이은 모의고사(총괄 결정 12-19). 두 곳에 가상 점수를 넣는다
+  // 새 계산(짜임 7절): 테스트 = 복습 테스트(class.review_scores)와 주간 테스트의 평균, 모의 = 학기에 이은 모의고사(총괄 결정 12-19). 두 곳에 가상 점수를 넣는다
   //   (복습 테스트 저장 동작은 다음 묶음이라 이 시험에서는 시험 DB 에 바로 넣음)
   const m = await apiCall(page, "classMeta");
   const term = m.terms[0].id, alg = m.subjects.find((x: { name: string }) => x.name === "대수").id;
@@ -392,7 +392,7 @@ test("평가 › 반 명단: 석차·학생 상세·그래프", async ({ page })
   // 김하나: 지각(98)·교재 미지참(95)·태도 100·과제 A(100)·적극성 빈칸(0)·복습 (88+81)/2·모의 (90/100×120 + 96/120×80)/2 = 86
   const kim = (98 * 5 + 95 * 5 + 100 * 10 + 100 * 15 + 0 * 5 + ((88 + 81) / 2) * 30 + ((90 / 100) * 120 + (96 / 120) * 80) / 2 * 30) / 100;
   // 이두리: 출결·교재·태도 100 · 과제 빈칸(0) · 적극성 0 · 복습 92(1차만) · 모의 (86/100×120 + 90/120×80)/2 = 81.6
-  //   (주간 기록의 위클리테스트 88·92 와 원점수 45 는 새 계산에 들지 않는다 — 테스트는 복습 테스트, 모의는 시험 회차)
+  //   (테스트 = 복습 테스트와 주간 테스트의 평균 — 이 학생들은 주간 테스트를 넣지 않았다. 원점수 45 는 들지 않음: 모의는 시험 회차)
   const lee = (100 * 5 + 100 * 5 + 100 * 10 + 0 * 15 + 0 * 5 + 92 * 30 + ((86 / 100) * 120 + (90 / 120) * 80) / 2 * 30) / 100;
   expect([kim.toFixed(1), lee.toFixed(1)], "손으로 셈: 8580/100 · 7208/100").toEqual(["85.8", "72.1"]);
   await expect(rows.first()).toContainText("김하나");
