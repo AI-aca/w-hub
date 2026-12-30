@@ -4,10 +4,15 @@
 
 export type Mode = "parent" | "teacher" | "admin";
 
+/** 성적이 없는 학기를 이르는 말(원장님 12-31). 셈은 그대로다 — 그 학기는 감점 없이 만점으로 셈 */
+export const NO_TERM = "성적 없음 (감점 없음)";
+/** 저장된 글 · AI 가 쓴 글에 든 옛 말 '미산출 (만점 반영)'을 보일 때만 바꾼다(저장된 글과 AI 지시문은 그대로) */
+export const noTermWord = (t: string): string => t.replace(/미산출((?:\*\*)?)\s*[(（]\s*만점\s*반영\s*[)）]/g, (_, b) => `성적 없음${b} (감점 없음)`);
+
 /** AI 문장 거르기(원본 pub): 관리자 = 그대로, 교사 = '(+N점)'·'(최대 +N점)' 지움, 학부모 = 거기에 '(연결 항목 N·M번)'·'항목 N' 도 지움 */
 export function pub(t: unknown, mode: Mode): string {
-  const adm = mode === "admin", par = mode === "parent";
-  const x = adm ? String(t ?? "") : String(t ?? "").replace(/\s*[(（\[]?\s*(?:최대\s*)?[+＋]\s*\d+(?:\.\d+)?\s*점\s*[)）\]]?/g, "").trim();
+  const adm = mode === "admin", par = mode === "parent", said = noTermWord(String(t ?? ""));
+  const x = adm ? said : said.replace(/\s*[(（\[]?\s*(?:최대\s*)?[+＋]\s*\d+(?:\.\d+)?\s*점\s*[)）\]]?/g, "").trim();
   return par ? x.replace(/\s*[(（\[]?\s*(?:연결\s*)?항목\s*\d+(?:\s*[·,~、및과와]\s*\d+)*\s*번?\s*[)）\]]?/g, "").trim() : x;
 }
 

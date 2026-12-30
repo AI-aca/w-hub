@@ -7,7 +7,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { refsOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, uuidIn, strIn } from "../../lib/util.ts";
-import { type ACell, type AFollow, type ARec, type AReview, computeAlerts } from "../../lib/weekly_alerts.ts";
+import { type ACell, type AFollow, type ARec, type AReview, computeAlerts, examIn } from "../../lib/weekly_alerts.ts";
 import { type Session, testWord, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin } from "../../lib/weekly_focus.ts";
 import { focusPick, lowPick } from "../../lib/class_focus.ts";
@@ -150,20 +150,7 @@ export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, p
   //   아니면 복습 테스트(review_scores 회 번호 차례)
   const byWeek = r.test_mode === "week";
   const reviews = byWeek ? weekTests(P) : P.reviews.map((x) => ({ ...x, date: (x.on_date ?? x.upd) as string })) as unknown as AReview[];
-  // 시험: 그 회 학생 값 = 환산 ÷ 2(100점), 반 = 점수 칸의 반. 반 평균 = 그 회 같은 반 학생 값 평균
-  const avgCache = new Map<string, number | null>();
-  const exam = {
-    rounds: W.rounds.map((x) => ({ round: x.round, date: x.date })),
-    of: (no: number, sid: string) => { const S = W.statsOf(no), o = S.by[sid]; return o && o.conv != null && !S.skip.has(sid) ? { v: o.conv / 2, cls: S.cls[sid] ?? null } : null; },
-    avg: (no: number, cls: number | null) => {
-      const key = `${no}|${cls}`;
-      if (!avgCache.has(key)) {
-        const S = W.statsOf(no), v = Object.entries(S.by).filter(([sid, o]) => o.conv != null && !S.skip.has(sid) && (S.cls[sid] ?? null) === cls).map(([, o]) => o.conv! / 2);
-        avgCache.set(key, v.length ? v.reduce((x, y) => x + y, 0) / v.length : null);
-      }
-      return avgCache.get(key)!;
-    },
-  };
+  const exam = examIn(W.rounds, W.statsOf); // 시험: 그 회 학생 값(100점) · 반 평균
   const follows = got.follows ?? await followsOf(tx, t.id), assign = got.assign ?? await assignOf(tx, t.id);
   const today = todayKST();
   const alerts = toNow(computeAlerts({

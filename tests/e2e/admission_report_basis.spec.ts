@@ -86,9 +86,8 @@ for (const [mode, ko, last] of [["parent", "학부모용", "⑤"], ["teacher", "
     await shot(page, `${ko}_마지막쪽`);
     const n = await pages.count();
     if (mode === "parent") {
-      await page.getByRole("button", { name: "PDF로 저장" }).click();
       const dl = page.waitForEvent("download");
-      await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+      await page.getByRole("button", { name: "PDF로 저장" }).click();
       const pdf = readFileSync((await (await dl).path())!).toString("latin1").split("/Type /Page ").length - 1;
       console.log(`${ko}: 화면 ${n}쪽 · PDF ${pdf}쪽`);
       // 긴 쪽은 A4 두 장으로 나뉜다(글꼴에 따라 한 장 다름). 산정 근거 쪽이 있을 때는 화면 4쪽 · PDF 7쪽이었다
@@ -113,7 +112,7 @@ test("[점수 근거](관리): 영역 셋으로 나눈 30개 항목마다 탐색
   await expect(cards.locator(".chip.info")).toHaveCount(30);
   const left = scoreByStage(EX, "B").items.filter((i) => i.remaining > 0);
   await expect(cards.locator(".bs-rem")).toHaveText(left.map((i) => `남은 학기 최대 +${i.remaining}점`));
-  await expect(page.getByLabel("사례 부족 분류")).toHaveText("사례 부족 분류: 가상 분류 1/3건 — 합격 사례를 더 뽑으면 채워집니다.");
+  await expect(page.getByLabel("사례 부족 분류")).toHaveText("사례 부족 분류: 가상 분류 1/3건 — 합격생 문장을 더 모으면 채워집니다.");
   for (const q of Q) await expect(cards.filter({ hasText: q })).toHaveCount(1);
   await page.getByLabel("사례 부족 분류").scrollIntoViewIfNeeded();
   await shot(page, "관리_점수근거_종합평가");
@@ -143,7 +142,7 @@ for (const k of ["rec", "sci", "no"]) {
     // 관리: 진단 기록의 링크 → 창의 탭
     await open(page, AD, home);
     const link = (p: Page) => p.getByLabel("진단 기록").locator('[data-act="diag-report"]');
-    await expect(link(page)).toHaveText(sci ? "점수 근거 보기" : "결과표 · 점수 근거");
+    await expect(link(page)).toHaveText(sci ? "점수 근거 보기" : "결과표 보기");
     await link(page).click();
     await expect(page.getByRole("dialog").getByRole("tab")).toHaveText(sci ? ["점수 근거"] : ["학부모용", "선생님용", "점수 근거"]);
     if (!sci) await page.getByRole("dialog").getByRole("tab", { name: "점수 근거" }).click();

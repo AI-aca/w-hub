@@ -9,3 +9,5 @@ export const isFo = (ws: string): boolean => ws === "yonsei";
 export { FO_CLASSES as CLASSES } from "../../shared/core/adm_fields";
 /** 화면에 보이는 지원학교: 비었거나 '지원학교 미정' 꼬리표면 빈 값(→ 빨간 '미지정') */
 export const foTarget = (t: string | null | undefined): string => (!t || t === UNASSIGNED ? "" : t);
+/** 그 네 글자가 무엇인지(칸에 올렸을 때) */
+export const tieTitle = (tb: string): string => { const g = tb.split("-"); return ["3학년 2학기 국어", "3학년 2학기 사회", "3학년 1학기 국어", "3학년 1학기 사회"].map((k, i) => `${k} ${g[i] || "미정"}`).join(" · "); };

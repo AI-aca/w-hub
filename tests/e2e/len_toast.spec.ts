@@ -11,7 +11,7 @@ test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
 const shot = shooter("len_toast"), long = (n: number) => "가상 안내 글 ".repeat(Math.ceil(n / 8)).slice(0, n - 1) + "끝";
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const note = (page: Page) => page.getByRole("textbox", { name: "문자 추가 안내" });
+const note = (page: Page) => page.getByRole("textbox", { name: "학생에게 보낼 문자 글" });
 const toasts = (page: Page, t: string | RegExp) => page.locator("#toasts .toast.bad:not(.out)").filter({ hasText: t });
 /** 사람이 붙여넣는 길 */
 async function put(page: Page, c: Locator, v: string): Promise<void> {
@@ -27,12 +27,12 @@ test.beforeAll(async () => {
 });
 
 for (const [ws, ko] of [["weiz", "A"], ["yonsei", "B"]] as const) {
-  test(`문자 추가 안내(작업공간 ${ko}): 넘김 → 넘긴 채 저장하면 알림과 글이 남음 → 줄이면 알림이 닫히고 저장됨`, async ({ page }) => {
+  test(`학생에게 보낼 문자 글(작업공간 ${ko}): 넘김 → 넘긴 채 저장하면 알림과 글이 남음 → 줄이면 알림이 닫히고 저장됨`, async ({ page }) => {
     await openAs(page, "owner@test.kr", `/#/${ws}/apply/settings`, 60_000);
     await put(page, note(page), long(1040));
-    const t = toasts(page, "문자 추가 안내: 1,000자까지입니다(지금 1,040자)");
+    const t = toasts(page, "학생에게 보낼 문자 글: 1,000자까지입니다(지금 1,040자)");
     await expect(t).toHaveCount(1); await expect(note(page)).toHaveAttribute("aria-invalid", "true");
-    const save = page.getByLabel("문자 추가 안내").getByRole("button", { name: "저장", exact: true });
+    const save = page.getByLabel("학생에게 보낼 문자 글").getByRole("button", { name: "저장", exact: true });
     await save.click();
     await expect(page.locator("main [role=alert]").filter({ hasText: /1,?000자까지/ }).first(), "서버가 받지 않음").toBeVisible();
     await expect(t, "넘긴 채면 알림이 남음").toHaveCount(1); await expect(note(page), "쓴 글 그대로").toHaveValue(long(1040));
@@ -48,9 +48,9 @@ for (const [ws, ko] of [["weiz", "A"], ["yonsei", "B"]] as const) {
 
 test("두 칸을 함께 넘겼다가 하나만 줄이면 그 칸의 알림만 닫힘", async ({ page }) => {
   await openAs(page, "owner@test.kr", "/#/yonsei/apply/settings", 60_000);
-  const head = page.getByLabel("문자 머리말", { exact: true }), max = Number(await head.getAttribute("data-max"));
+  const head = page.getByLabel("문자 첫 줄", { exact: true }), max = Number(await head.getAttribute("data-max"));
   await put(page, note(page), long(1040)); await put(page, head, long(max + 5));
-  const a = toasts(page, "문자 추가 안내: 1,000자까지"), b = toasts(page, `문자 머리말: ${max.toLocaleString()}자까지`);
+  const a = toasts(page, "학생에게 보낼 문자 글: 1,000자까지"), b = toasts(page, `문자 첫 줄: ${max.toLocaleString()}자까지`);
   await expect(a).toHaveCount(1); await expect(b).toHaveCount(1);
   await shot(page, "4_두칸넘김");
   await put(page, head, "가상 머리말");
@@ -62,7 +62,7 @@ test("두 칸을 함께 넘겼다가 하나만 줄이면 그 칸의 알림만 �
 
 test("넘긴 채 누르고, 더 치고 또 눌러도 그 칸의 알림은 하나 · 줄이면 닫힘(선생님 이름만으로 추가)", async ({ page }) => {
   await openAs(page, "owner@test.kr", "/#/weiz/admin/org", 60_000);
-  const c = page.getByLabel("추가할 선생님 이름"), add = page.getByRole("button", { name: "이름만으로 바로 추가" }), t = toasts(page, "추가할 선생님 이름: 40자까지입니다");
+  const c = page.getByLabel("추가할 선생님 이름"), add = page.getByRole("button", { name: "이름만 넣고 바로 추가" }), t = toasts(page, "추가할 선생님 이름: 40자까지입니다");
   await put(page, c, "가상긴이름".repeat(10)); await add.click();
   await expect(t).toHaveCount(1); await expect(t).toContainText("(지금 50자)");
   await page.keyboard.press("End"); await page.keyboard.insertText("더함"); await add.click();
@@ -104,7 +104,7 @@ for (const [ws, ko] of [["weiz", "A"], ["yonsei", "B"]] as const) {
 
 test("화면의 칸을 넘긴 채 다른 칸으로 옮겨 써도 알림 · 빨간 칸 · 글이 남고, 돌아와 줄이면 닫힘", async ({ page }) => {
   await openAs(page, "owner@test.kr", "/#/yonsei/apply/settings", 60_000);
-  const head = page.getByLabel("문자 머리말", { exact: true }), t = toasts(page, "문자 추가 안내: 1,000자까지입니다(지금 1,040자)");
+  const head = page.getByLabel("문자 첫 줄", { exact: true }), t = toasts(page, "학생에게 보낼 문자 글: 1,000자까지입니다(지금 1,040자)");
   await put(page, note(page), long(1040)); await expect(t).toHaveCount(1);
   await put(page, head, "가상 머리말"); await page.waitForTimeout(3_500); // 보통 알림이 사라지는 시간보다 길게
   await expect(t).toHaveCount(1); await expect(note(page)).toHaveValue(long(1040)); await expect(note(page)).toHaveAttribute("aria-invalid", "true");
