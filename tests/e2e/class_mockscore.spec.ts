@@ -77,17 +77,20 @@ test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 �
   await expect(page.getByRole("heading", { name: "모의고사 점수" })).toBeVisible(LOAD);
   const rows = page.getByRole("table", { name: "모의고사 점수 표" }).locator("tbody tr");
   await expect(rows).toHaveCount(4, LOAD);
-  const ticks = rows.getByRole("checkbox"), used = () => ticks.evaluateAll((xs) => xs.map((x) => (x as HTMLInputElement).checked)), rounds = () => rows.locator("td:nth-child(2)").allInnerTexts();
+  const ticks = rows.getByRole("checkbox"), used = () => ticks.evaluateAll((xs) => xs.map((x) => (x as HTMLInputElement).checked)), rounds = () => rows.locator("td:nth-child(3)").allInnerTexts();
   expect(await rounds()).toEqual(["2026학년도 1회", "2026학년도 2회", "2026학년도 3회", "2026학년도 4회"]);
   expect(await used()).toEqual([true, true, false, true]);
-  await expect(rows.nth(3).locator("td").first()).toContainText("'가상 2학기' 평가에 들어갑니다(이 학기는 12월 31일까지)");
+  await expect(rows.nth(3).locator("td").nth(1)).toContainText("'가상 2학기' 평가에 들어갑니다(이 학기는 12월 31일까지)");
+  // 한 칸에 한 가지: 체크칸 칸에는 글이 없고, 적을 것이 없는 줄은 -
+  expect((await rows.locator("td:nth-child(1)").allInnerTexts()).map((x) => x.trim())).toEqual(["", "", "", ""]);
+  await expect(rows.nth(0).locator("td").nth(1)).toHaveText("-");
   await expect(ticks.nth(3), "이 학기에서는 못 누름").toBeDisabled();
   await expect(ticks.nth(0)).toBeEnabled();
   await expect(rows.nth(0)).toContainText("2026-10-10");
-  await expect(rows.nth(0).locator("td").nth(5)).toHaveText("있음");
-  await expect(rows.nth(1).locator("td").nth(4)).toHaveText("2명");
-  await expect(rows.nth(1).locator("td").nth(5)).toHaveText("아직 없음");
-  await expect(rows.nth(2).locator("td").nth(5)).toHaveText("아직 없음");
+  await expect(rows.nth(0).locator("td").nth(6)).toHaveText("있음");
+  await expect(rows.nth(1).locator("td").nth(5)).toHaveText("2명");
+  await expect(rows.nth(1).locator("td").nth(6)).toHaveText("아직 없음");
+  await expect(rows.nth(2).locator("td").nth(6)).toHaveText("아직 없음");
   await expect(page.locator(".content")).not.toContainText(/이은|이을|잇기/);
   await expect(page.getByTestId("need-mock")).toHaveCount(0);
   await shot(page, 1, "모의고사_점수_목록");
@@ -100,14 +103,14 @@ test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 �
   await shot(page, 2, "성적_입력으로_감");
   await page.goto(`/#/weiz/class/${S.t1}/mockscore`);
   await page.reload();
-  await expect(rows.nth(1).locator("td").nth(5)).toHaveText("있음", LOAD);
+  await expect(rows.nth(1).locator("td").nth(6)).toHaveText("있음", LOAD);
   await page.goto(`/#/weiz/class/${S.t2}/mockscore`);
   await expect(rows).toHaveCount(4, LOAD);
-  await expect(rows.nth(3).locator("td").first()).not.toContainText("들어갑니다", LOAD);
+  await expect(rows.nth(3).locator("td").nth(1)).not.toContainText("들어갑니다", LOAD);
   await expect(ticks.nth(3), "들어가는 학기에서는 누를 수 있음").toBeEnabled();
   expect(await used(), "체크는 과정 것 — 어느 학기에서 봐도 같음").toEqual([true, true, false, true]);
   expect(await rounds()).toEqual(["2026학년도 1회", "2026학년도 2회", "2026학년도 3회", "2026학년도 4회"]);
-  await expect(rows.nth(1).locator("td").nth(5)).toHaveText("있음");
+  await expect(rows.nth(1).locator("td").nth(6)).toHaveText("있음");
   await shot(page, 4, "다른_학기에서도_같은_목록");
   // 평가·경보 기준의 두 카드(낱말)
   await page.goto(`/#/weiz/class/${S.t1}/rules`);
@@ -131,7 +134,7 @@ test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 �
   // 과정 이름 앞의 숫자로 찾기 · 알 수 없으면 까닭
   await page.goto(`/#/weiz/class/${S.t3}/mockscore`);
   await expect(rows).toHaveCount(4, LOAD);
-  await expect(rows.nth(3).locator("td").first(), "뒤 학기가 없는 과정").toContainText("들어갈 학기가 아직 없습니다(이 학기는 12월 31일까지)");
+  await expect(rows.nth(3).locator("td").nth(1), "뒤 학기가 없는 과정").toContainText("들어갈 학기가 아직 없습니다(이 학기는 12월 31일까지)");
   await expect(ticks.nth(3)).toBeDisabled();
   await shot(page, 7, "들어갈_학기가_없음");
   await page.goto(`/#/weiz/class/${S.t4}/mockscore`);
@@ -143,6 +146,7 @@ test("모의고사 권한이 없는 선생님: 목록은 보이고 [점수 넣�
   await expect(page.getByTestId("need-mock")).toHaveText("모의고사 입력 권한이 필요합니다 — 관리에 요청", LOAD);
   await expect(page.getByRole("table", { name: "모의고사 점수 표" }).locator("tbody tr")).toHaveCount(4, LOAD);
   await expect(page.locator(".main").getByRole("checkbox"), "체크는 관리 권한만").toHaveCount(0);
+  expect((await page.getByRole("table", { name: "모의고사 점수 표" }).locator("tbody td:nth-child(1)").allInnerTexts()).every((x) => x === "넣음" || x === "안 넣음"), "빈칸이 없음").toBe(true);
   await expect(page.locator(".content")).not.toContainText("관리자에게 요청하세요");
   await expect(page.locator(".main").getByRole("link", { name: /점수 넣기/ })).toHaveCount(0);
   await shot(page, 3, "권한_없는_선생님");
