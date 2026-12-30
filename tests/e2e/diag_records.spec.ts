@@ -276,7 +276,7 @@ test("학급 평균: 칸 위 회색 '실제' · 영역을 고치면 Total 을 �
   await page.getByTestId("diag-avg-sort-total").click(); // 처음 = 큰 값부터
   expect(await order()).toEqual(["가상A반", "가상B반", "가상미달반"]);
   await page.getByTestId("diag-avg-sort-total").click();
-  expect(await order()).toEqual(["가상미달반", "가상B반", "가상A반"]);
+  expect(await order(), "Total 이 빈 학급은 어느 쪽이든 맨 아래").toEqual(["가상B반", "가상A반", "가상미달반"]);
   await shot(page, "avg_sort_real");
   await page.getByRole("button", { name: "고친 것 버리기" }).click();
   await expect(page.getByLabel("가상B반 Total")).toHaveValue("3");
