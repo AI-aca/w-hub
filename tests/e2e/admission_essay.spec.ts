@@ -384,6 +384,18 @@ test("중간 폭(768·900px): 편집창 두 칸 · 옆으로 밀리지 않음 ·
   }
 });
 
+test("빠진 것 점검 결과(작업공간 A): 상태 글은 완료 · 보완 · 위기(대괄호 없음 — 작업공간 B 와 같은 글, 대조표 69번)", async ({ page }) => {
+  const body = JSON.stringify({ exclusions: { found: false, detail: "" }, checklist: ["완료", "보완", "위기"].map((status, i) => ({ category: `가상 항목 ${i + 1}`, status, feedback: "가상 확인" })) });
+  await db`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${S.tA}, 'checklist', ${SCH}, ${Q1}, ${body}, 'test-model')`;
+  try {
+    await open(page, "es-ad@test.kr", edUrl());
+    await page.getByRole("tab", { name: "빠진 것 점검" }).click();
+    await expect(page.locator(".ps-side .ck-st")).toHaveText(["완료", "보완", "위기"]);
+  } finally {
+    await db`delete from admission.ai_results where track_id = ${S.tA} and kind = 'checklist' and model = 'test-model'`;
+  }
+});
+
 test("좁은 화면(390px): 편집창 한 칸 · 옆으로 밀리지 않음", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "es-ad@test.kr", edUrl());
