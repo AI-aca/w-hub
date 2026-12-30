@@ -306,6 +306,7 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   await expect(tie.locator("li .chip")).toHaveText("동점일 때 불리한 요인");
   await expect(tie).toContainText("점수가 같은 학생이 있으면 밀릴 수 있습니다.");
   await expect(tie).not.toContainText("컷오프");
+  await tie.scrollIntoViewIfNeeded(); await prPhoto(p2, 923, "tie-card");
   await expect(p2.getByLabel("점수 넣기")).toBeVisible();
   await expect(p2.locator(".head .btn.pri")).toHaveText("점수 저장");
   // 점수 넣기 표: 칸 이름은 점수 근거 카드와 같은 글 · 빈 값은 '미정' · 네 학기 칸 같은 폭 · 표가 카드 밖으로 넘치지 않음(항목 170 B8)
