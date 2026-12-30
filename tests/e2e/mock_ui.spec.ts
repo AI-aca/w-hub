@@ -407,6 +407,23 @@ test("모의고사 설정은 시험 하나의 설정(덧붙임 9-2): 제목 옆�
   await expect(page.getByTestId("setup-exam")).toHaveText("2028학년도 2차 · 가상 2차 모의고사");
 });
 
+test("[시험 목록]의 시행일 칸: 적힌 날은 날짜로, 비면 '정하지 않음' · 1707 과 1280 에서 표가 카드 밖으로 나가지 않음", async ({ page }) => {
+  sql(`update assess.assessments set date = null where id = ${S.e2}`);
+  try {
+    await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/manage`);
+    const box = page.locator(".tbox", { has: page.getByRole("columnheader", { name: "시행일", exact: true }) }), row = (t: string) => box.locator("tbody tr", { hasText: t });
+    const at = (await box.locator("thead th").allTextContents()).indexOf("시행일");
+    await expect(row("가상 1차 모의고사").locator("td").nth(at)).toHaveText("2026-11-07");
+    await expect(row("가상 2차 모의고사").locator("td").nth(at)).toHaveText("정하지 않음");
+    for (const [w, h] of [[1707, 897], [1280, 800]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(500);
+      expect(await box.evaluate((b) => [b.scrollWidth - b.clientWidth, b.classList.contains("fit-roll")]), `${w}: 옆으로 밀림`).toEqual([0, false]);
+      expect(await row("가상 2차 모의고사").locator("td").nth(at).locator(".nw").evaluate((c) => c.getClientRects().length), `${w}: 시행일이 한 줄`).toBe(1);
+    }
+  } finally { sql(`update assess.assessments set date = '2026-11-07' where id = ${S.e2}`); }
+});
+
 test("[시험 목록]의 [설정]은 관리만: 입력 계정에는 없음", async ({ page }) => {
   await open(page, "ui-ed@test.kr", "입력", `/#/weiz/mock/${S.e1}/manage`);
   await expect(page.locator("table.t tbody tr").first().getByRole("button", { name: /설정$/ })).toHaveCount(0);
