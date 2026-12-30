@@ -4,7 +4,7 @@ import { lines, type Topic } from "../../shell/guide/topics";
 
 export const analysisGuideText = (): Topic[] => [
   { group: "기출 분석", title: "고르기", body: lines(
-    html`위 조건 줄에서 센터(센터가 여럿인 작업공간만) · 학년도 · 과목 · 학교급 · 학교 · 학년 · 시험(학기 × 중간/기말)을 고릅니다.`,
+    html`화면 제목 옆에서 센터를(센터가 여럿인 작업공간만), 위 조건 줄에서 학년도 · 과목 · 학교급 · 학교 · 학년 · 시험(학기 × 중간/기말)을 고릅니다.`,
     html`기록이 있는 시험은 점으로 표시됩니다.`) },
   { group: "기출 분석", title: "문항 입력(입력 권한)", body: lines(
     html`칸을 벗어나면 바로 자동 저장됩니다(저장 상태는 머리 오른쪽에 표시).`,
