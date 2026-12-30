@@ -3,6 +3,7 @@ import { type APIRequestContext, expect as baseExpect, test } from "@playwright/
 import { call, type J, OWNER, seedBase, seedNormal, token } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { namePinned } from "./pin_name";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 20_000 }); // 첫 불러오기가 느린 컴퓨터
 const S: J = {};
@@ -134,4 +135,6 @@ test("두 시험 합산 · 비교: 두 시험의 환산 만점이 다르면 오�
   await expect(card("오른 학생")).toHaveText("-");
   await expect(card("내린 학생")).toHaveText("-");
   await expect(page.locator(".content .note").last()).toContainText("두 시험의 환산 만점이 달라(1차 200점 · 2차 220점)");
+  await prPhoto(page, 884, "pair-full");
+  await prPhoto(page, 884, "pair-full-1280", 1280);
 });
