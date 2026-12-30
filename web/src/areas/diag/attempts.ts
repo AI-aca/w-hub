@@ -11,7 +11,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { normGrade } from "../../shared/core/diag_calc";
 import { sortRows, table, type Col, type TableState } from "../../shared/ui/table";
-import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymd, ymdhm } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, nw, openDialog, savingLeave, toast, ymd, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { condBar, head, withHead } from "../../shell/layout";
@@ -87,7 +87,7 @@ export function attemptsMain(app: App): TemplateResult {
     { key: "st", label: "상태", value: (r) => r.status, cell: (r) => html`<span class=${r.status === "submitted" ? "chip ok" : r.status === "in_progress" ? "chip warn" : "chip"}>${STATUS_KO[r.status] ?? r.status}</span>` },
     { key: "ot", label: "시간 넘김", value: (r) => (r.is_overtime ? 1 : null), cell: (r) => (r.is_overtime ? html`<span class="chip warn">넘김</span>` : "") },
     { key: "src", label: "출처", value: (r) => SOURCE_KO[r.source] ?? r.source },
-    { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => score(r.total, r.max) },
+    { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => nw(score(r.total, r.max)) },
     { key: "gs", label: "채점", value: (r) => r.grade_status, cell: (r) => (r.status === "submitted" ? gradeChip(r.grade_status) : "-") },
     ...(C.deleted ? [{ key: "del", label: "삭제한 때", value: (r: AttemptRow) => r.deleted_at, cell: (r: AttemptRow) => ymdhm(r.deleted_at) }] : []),
     // 줄 누르기 대신 칸 단추(항목 117 짜임 글 17)
