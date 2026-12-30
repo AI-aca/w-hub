@@ -11,7 +11,8 @@ import { type Cell, downloadXlsx, numFmt } from "../../shared/core/xlsx";
 /** 엑셀 백분위 칸: 숫자 칸(엑셀에서 3.0% 로 보임 — 화면 fp 와 같은 자리). 값이 없으면 화면과 같은 글자 */
 const pctCell = (v: number | null | undefined, dash: string): Cell => (v == null || !Number.isFinite(v) ? dash : numFmt(v, "0.0%"));
 import type { App } from "../../shell/app";
-import { calcOf, isPast, labelOf, M, type Sheet, shown, type Taker, toCalc } from "./state";
+import { type Sort, sortBy, sortTh } from "./sort_rows";
+import { calcOf, GRADES, isPast, labelOf, M, type Sheet, shown, type Taker, toCalc } from "./state";
 import { stuSees } from "../../shell/studentreg";
 import { stuName } from "../../shared/ui/stuname";
 import { openDialog } from "../../shared/ui/ui";
@@ -19,7 +20,14 @@ import { classReady, classWait, classText, inClass } from "./class_pick";
 import { convNa } from "./conv_bad";
 import { otherExam } from "./cond";
 
-const R = { foldM: false, foldS: false, by: "conv", sort: null as null | { key: string; f: "v" | "rk" | "pct"; asc: boolean } };
+const R = { foldM: false, foldS: false, by: "conv", sort: null as Sort | null };
+/** 종합성적의 정렬(순위별 정리와 따로) */
+const T = { sort: null as Sort | null };
+/** 학년 칸의 차례: 초6 → 중3, 미입력은 빈 값 */
+export const gradeAt = (g: string): number | null => { const n = GRADES.indexOf(g); return n < 0 ? null : n; };
+type Part = "v" | "rk" | "pct";
+/** 점수 칸 셋의 머리(점수 · 석차 · 상위 %). 정렬 열쇠 = "과목.칸" */
+const head3 = (app: App, st: { sort: Sort | null }, key: string) => ([["v", "점수"], ["rk", "석차"], ["pct", "상위 %"]] as [Part, string][]).map(([f, l]) => sortTh(app, st, `${key}.${f}`, l, { num: true, big: f === "v" }));
 const PCT_NOTE = "상위 %(백분위)는 석차 ÷ 응시자 수입니다(예: 3.0% = 상위 3%, 작을수록 잘한 것).";
 const gradeTag = () => (M.grade ? "_" + (M.grade === "none" ? "학년미입력" : M.grade) : "");
 /** 학생 이름: 명부 학생이면 학생 요약 옆 창를 여는 링크(보존용 기록·센터 밖 학생은 글자만) */
@@ -30,7 +38,12 @@ export const noTakers = (app: App, s: Sheet, tab: string): TemplateResult => htm
 export function totalMain(app: App, s: Sheet): TemplateResult {
   const k = calcOf(s);
   if (!k.N) return noTakers(app, s, "total");
-  const shownIdx = s.takers.map((_, i) => i).filter((i) => shown(s.takers[i]) && inClass(s.takers[i]));
+  // 처음 차례 = 성적 입력의 학생 차례. 고른 칸이 이 시험에 없으면(시험마다 영역이 다름) 처음 차례
+  const first = s.takers.map((_, i) => i).filter((i) => shown(s.takers[i]) && inClass(s.takers[i]));
+  const [sk, sf] = (T.sort?.key ?? "").split(".") as [string, Part | undefined];
+  const by: ((i: number) => string | number | null | undefined) | null = sf ? (k.cols[sk] ? (i) => k.cols[sk][sf][i] : null)
+    : sk === "name" ? (i) => labelOf(s.takers[i]) : sk === "center" ? (i) => s.takers[i].center : sk === "grade" ? (i) => gradeAt(s.takers[i].grade || "") : sk === "cls" ? (i) => classText(s.takers[i]) : null;
+  const shownIdx = by ? sortBy(first, by, T.sort!.asc) : first;
   const keys: [string, string, number][] = [...k.mA.map((a, i) => ["m" + i, a, k.max.m[i]] as [string, string, number]), ["mt", "수학 합계", k.max.mt],
     ...k.sA.map((a, i) => ["s" + i, a, k.max.s[i]] as [string, string, number]), ["st", "과학 합계", k.max.st], ["tot", "총점", k.max.tot], ["conv", "환산 총점", k.max.ct]];
   // 구간별 평균은 창으로 연다: 표 위에 카드로 두면 표 상자에 남는 높이가 모자라 본문째 굴러가고, 표 머리 세 줄이 지나가 버린다(총괄 12-25)
@@ -50,18 +63,19 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
     downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}${gradeTag()}${M.cls ? "_" + M.cls : ""}.xlsx`, [{ name: "종합성적", rows, head: 1 }]);
   };
   return html`<div class="content">
-    <div class="pickbar">${byCls ? html`<span class="note" data-testid="cls-avg">${M.cls} 응시 <b>${scoredN(ak)}명</b> · 환산 총점 평균 <b>${f1(ak.A.ct)}</b> (만점 ${fmax(k.max.ct)})</span>` : nothing}<div class="sp"></div>
+    <div class="pickbar">${byCls ? html`<span class="note" data-testid="cls-avg">${M.cls} 응시 <b>${scoredN(ak)}명</b> · 환산 총점 평균 <b>${f1(ak.A.ct)}</b> (만점 ${fmax(k.max.ct)})</span>` : nothing}
+      ${by ? html`<button class="btn sm" @click=${() => { T.sort = null; app.redraw(); }}>처음 차례로</button>` : nothing}<div class="sp"></div>
       <button class="btn sm" @click=${bands}>구간별 환산 평균</button>
       <button class="btn sm" @click=${() => { const f = !(R.foldM || R.foldS); R.foldM = R.foldS = f; app.redraw(); }}>${R.foldM || R.foldS ? "전체 펼치기" : "전체 접기"}</button>
       <button class="btn sm" ?disabled=${classWait()} title=${classWait() ? "반을 받은 뒤에 내보낼 수 있습니다." : ""} @click=${xls}>엑셀로 내보내기</button></div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="종합성적">
       <thead>
-        <tr><th rowspan="3">번호</th><th rowspan="3" class="stk">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th><th rowspan="3">반(지금)</th>
+        <tr><th rowspan="3">번호</th>${sortTh(app, T, "name", "이름", { cls: "stk", span: 3 })}${sortTh(app, T, "center", "센터", { span: 3 })}${sortTh(app, T, "grade", "학년", { span: 3 })}${sortTh(app, T, "cls", "반(지금)", { span: 3 })}
           <th class="grp click" colspan=${(R.foldM ? 1 : k.mA.length + 1) * 3} @click=${() => { R.foldM = !R.foldM; app.redraw(); }}>수학 ${R.foldM ? "▸" : "▾"}</th>
           <th class="grp click" colspan=${(R.foldS ? 1 : k.sA.length + 1) * 3} @click=${() => { R.foldS = !R.foldS; app.redraw(); }}>과학 ${R.foldS ? "▸" : "▾"}</th>
           <th class="grp" colspan="6">합계</th></tr>
         <tr class="r2">${vis.map(([key, l]) => html`<th colspan="3" class="grp ${sumCls(key)}">${l}</th>`)}</tr>
-        <tr class="r3">${vis.map(() => html`<th class="num">점수</th><th class="num">석차</th><th class="num">상위 %</th>`)}</tr>
+        <tr class="r3">${vis.map(([key]) => head3(app, T, key))}</tr>
         ${sumRow("mx", "만점", "", ([, , mx]) => fmax(mx))}${sumRow("av", "평균", byCls ? M.cls : "", ([key]) => f1(avgOf(key)))}
       </thead>
       <tbody>${shownIdx.length ? shownIdx.map((i, n) => { const t = s.takers[i]; return html`<tr class=${isPast(t) ? "past" : ""}>
@@ -78,17 +92,9 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
   if (!k.N) return noTakers(app, s, "rank");
   const col = k.cols[R.by], gRk = gradeRank(k, col);
   const gN = (g: string) => k.rows.filter((r, i) => r.grade === g && col.rk[i] != null).length;
-  const idx = k.rows.map((_, i) => i).filter((i) => col.rk[i] != null && shown(s.takers[i]))
+  const first = k.rows.map((_, i) => i).filter((i) => col.rk[i] != null && shown(s.takers[i]))
     .sort((a, b) => col.rk[a]! - col.rk[b]! || labelOf(s.takers[a]).localeCompare(labelOf(s.takers[b]), "ko"));
-  const sr = R.sort;
-  if (sr) {
-    const base = new Map(idx.map((i, n) => [i, n]));
-    idx.sort((a, b) => { const x = k.cols[sr.key][sr.f][a], y = k.cols[sr.key][sr.f][b];
-      if (x == null && y == null) return base.get(a)! - base.get(b)!; if (x == null) return 1; if (y == null) return -1;
-      return (sr.asc ? x - y : y - x) || base.get(a)! - base.get(b)!; });
-  }
-  const sh = (key: string, f: "v" | "rk" | "pct", label: string) => html`<th class="num click" aria-sort=${sr && sr.key === key && sr.f === f ? (sr.asc ? "ascending" : "descending") : "none"}
-    @click=${() => { R.sort = sr && sr.key === key && sr.f === f ? { ...sr, asc: !sr.asc } : { key, f, asc: f !== "v" }; app.redraw(); }}>${label}${sr && sr.key === key && sr.f === f ? html`<span class="sort-ar"> ${sr.asc ? "▲" : "▼"}</span>` : ""}</th>`;
+  const sr = R.sort, [sk, sf] = (sr?.key ?? "").split(".") as [string, Part], idx = sr ? sortBy(first, (i) => k.cols[sk][sf][i], sr.asc) : first;
   const c3 = (key: string, i: number) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "미응시") : "미응시"; return html`<td class="num">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? na}</td><td class="num note">${fp(c.pct[i], na)}</td>`; };
   const xls = () => downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 ${BY[R.by]} 석차${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "석차", rows: [
     ["석차", "학년 석차", "이름", "센터", "학년", "수학", "수학 석차", "수학 상위 %", "과학", "과학 석차", "과학 상위 %", "총점", "총점 석차", "총점 상위 %", "환산", "환산 석차", "환산 상위 %"],
@@ -102,7 +108,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="순위별 정리">
       <thead><tr><th rowspan="2" class="num">석차</th><th rowspan="2" class="num">학년 석차</th><th rowspan="2" class="stk">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
         <th class="grp" colspan="3">수학</th><th class="grp" colspan="3">과학</th><th class="grp" colspan="3">총점</th><th class="grp" colspan="3">환산 총점</th></tr>
-        <tr class="r2">${["mt", "st", "tot", "conv"].map((key) => html`${sh(key, "v", "점수")}${sh(key, "rk", "석차")}${sh(key, "pct", "상위 %")}`)}</tr></thead>
+        <tr class="r2">${["mt", "st", "tot", "conv"].map((key) => head3(app, R, key))}</tr></thead>
       <tbody>${idx.length ? idx.map((i) => html`<tr class=${isPast(s.takers[i]) ? "past" : ""}>
         <td class="num"><b>${col.rk[i]}</b></td><td class="num" title=${k.rows[i].grade ? `${k.rows[i].grade} ${gN(k.rows[i].grade)}명 중` : "학년 미입력"}>${gRk[i] ?? "-"}</td>
         <td class="nw stk">${nameLink(app, s.takers[i])}</td><td class="nw">${s.takers[i].center || "-"}</td><td class="nw">${k.rows[i].grade || "-"}</td>

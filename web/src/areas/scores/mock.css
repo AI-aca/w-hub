@@ -42,7 +42,9 @@ table.t.mkr thead tr:nth-child(5){--tr-top:var(--head5,162px)}
 .tbox>table.t.mkr:not(.rp-t) thead tr:is(.mx,.av) th.mk-rl:first-child:not(.stk){left:-1px;z-index:3;font-size:var(--fs-xs);box-shadow:none}
 table.t.mkr thead tr:is(.mx,.av) th.stk{z-index:2}
 table.t.mkr th.grp,table.t.mk-tr th.grp{border-left:1px solid var(--line)}
-table.t.mkr th.click{cursor:pointer}
+table.t.mkr th.click{cursor:pointer;user-select:none}
+/* 칸이 많아 여백을 8px 까지 줄인 표(.fit-tight)도 정렬 표시가 폭을 차지하지 않게 — 누를 때마다 표 너비가 달라지지 않는다(app.css 의 같은 규칙은 이 표를 뺌). 좁은 여백 안에 들게 더 작게 */
+table.t.mkr.fit-tight th .sort-ar{display:inline-block;width:0;white-space:pre;word-spacing:-3px;transform:scale(.6);transform-origin:left center}
 table.t.mkr td,table.t.mkr th,table.t.mk-tr td,table.t.mk-tr th{white-space:nowrap}
 /* 숫자 칸도 가운데(화면_기준 4-3 — 표 공용 규칙 table.t, 자릿수는 tabular-nums 로 맞음) */
 table.t.mkr td.sum{background:var(--brand-tint)}

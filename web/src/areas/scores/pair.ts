@@ -15,10 +15,13 @@ import type { Tab } from "../../shell/layout";
 import { classReady, classWait, inClass } from "./class_pick";
 import { setQ } from "./cond";
 import { convBad } from "./conv_bad";
-import { nameLink } from "./results";
+import { gradeAt, nameLink } from "./results";
+import { type Sort, sortBy, sortTh } from "./sort_rows";
 import { isPast, labelOf, M, qOf, type Sheet, shown, toCalc } from "./state";
 
 const P = { key: "", loading: false, err: "", sheets: [] as Sheet[], calc: new WeakMap<Sheet, Calc>() };
+/** 고른 정렬(처음 차례 = 합계 석차) */
+const T = { sort: null as Sort | null };
 const kOf = (s: Sheet): Calc => { let k = P.calc.get(s); if (!k) { k = calc(toCalc(s)); P.calc.set(s, k); } return k; };
 /** 견줄 수 있는 시험: 같은 학년도의 다른 시험(차수 차례) */
 const others = (s: Sheet) => (M.list ?? []).filter((e) => e.school_year === s.exam.school_year && e.id !== s.exam.id).sort((a, b) => a.round - b.round);
@@ -72,7 +75,12 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
   const k: PairCalc = pairCalc(ka, kb, sa.takers.map((t) => t.student_id), sb.takers.map((t) => t.student_id));
   // 반을 고르면 줄 · 카드 · 평균 줄이 그 반의 것(석차는 두 시험을 본 학생 전체)
   const byCls = !!M.cls && classReady(), of = byCls ? k.rows.filter((r) => inClass(sb.takers[r.ib])) : k.rows, st = byCls ? pairStat(of, k.cuts) : k;
-  const rows = of.filter((r) => shown(sb.takers[r.ib]));
+  // 칸마다 정렬에 쓸 값. 커트라인 칸은 이름으로 찾는다 — 다른 시험으로 옮겨 그 커트라인이 없으면 처음 차례
+  const val: Record<string, (r: PairRow) => string | number | null> = { rk: (r) => r.rk, name: (r) => labelOf(sb.takers[r.ib]), center: (r) => sb.takers[r.ib].center, grade: (r) => gradeAt(sb.takers[r.ib].grade || ""),
+    am: (r) => r.am, as: (r) => r.as, a: (r) => r.a, bm: (r) => r.bm, bs: (r) => r.bs, b: (r) => r.b, sum: (r) => r.sum, diff: (r) => r.diff };
+  for (const c of k.cuts) val[`cut:${c.name}`] = (r) => r.avg - c.tot;
+  const seen = of.filter((r) => shown(sb.takers[r.ib])), by = T.sort && Object.hasOwn(val, T.sort.key) ? val[T.sort.key] : null, rows = by ? sortBy(seen, by, T.sort!.asc) : seen;
+  const big = (key: string, label: TemplateResult | string, cls = "") => sortTh(app, T, key, label, { num: true, big: true, cls });
   const tA = `${sa.exam.round}차`, tB = `${sb.exam.round}차`;
   const xls = () => {
     const head: Cell[] = ["합계 석차", "이름", "센터", "학년", ...[tA, tB].flatMap((t) => [`${t} 수학 환산`, `${t} 과학 환산`, `${t} 환산 총점`]), `합계(만점 ${fmax(k.max)})`, "앞 시험보다", ...k.cuts.map((c) => `${c.name} 커트라인보다(두 시험 평균)`)];
@@ -81,15 +89,15 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
     downloadXlsx(`${s.exam.school_year}학년도 ${tA}·${tB} 두 시험 합산 · 비교${M.center ? "_" + M.center : ""}${byCls ? "_" + M.cls : ""}.xlsx`, [{ name: "두 시험 합산 · 비교", rows: [head, ...body], head: 1 }]);
   };
   return html`<div class="content">
-    <div class="pickbar"><span class="note">${tA} · ${sa.exam.title} + ${tB} · ${sb.exam.title} — 환산 총점으로 셈</span><div class="sp"></div><button class="btn sm" ?disabled=${!!M.cls && classWait()} @click=${xls}>엑셀로 내보내기</button></div>
+    <div class="pickbar"><span class="note">${tA} · ${sa.exam.title} + ${tB} · ${sb.exam.title} — 환산 총점으로 셈</span>${by ? html`<button class="btn sm" @click=${() => { T.sort = null; app.redraw(); }}>석차순으로</button>` : nothing}<div class="sp"></div><button class="btn sm" ?disabled=${!!M.cls && classWait()} @click=${xls}>엑셀로 내보내기</button></div>
     <div class="kpis">${kpi(byCls ? `${M.cls} 두 시험 응시` : "두 시험 응시", `${st.N}명`)}${kpi(`${tA} 환산 총점 평균`, f1(st.avgA))}${kpi(`${tB} 환산 총점 평균`, f1(st.avgB))}${kpi(`합계 평균(만점 ${fmax(k.max)})`, f1(st.avgSum))}${kpi("오른 학생", `${st.up}명`)}${kpi("내린 학생", `${st.down}명`)}
       ${st.cuts.map((c) => kpi(`${c.name} 커트라인 이상`, `${c.over}명`))}</div>
     <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="두 시험 합산 · 비교">
-      <thead><tr><th rowspan="2" class="num">합계 석차</th><th rowspan="2" class="stk">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
+      <thead><tr>${sortTh(app, T, "rk", "합계 석차", { num: true, span: 2 })}${sortTh(app, T, "name", "이름", { cls: "stk", span: 2 })}${sortTh(app, T, "center", "센터", { span: 2 })}${sortTh(app, T, "grade", "학년", { span: 2 })}
         <th class="grp" colspan="3">${tA} (앞)</th><th class="grp" colspan="3">${tB} (뒤)</th><th class="grp sum" colspan="2">합계</th>
         ${k.cuts.length ? html`<th class="grp" colspan=${k.cuts.length}>커트라인보다(두 시험 평균)</th>` : nothing}</tr>
-        <tr class="r2">${[0, 1].map(() => html`<th class="num">수학 환산</th><th class="num">과학 환산</th><th class="num">환산 총점</th>`)}
-          <th class="num sum">합계</th><th class="num">앞 시험보다</th>${k.cuts.map((c) => html`<th class="num">${c.name} <span class="note">(커트라인 평균 ${f1(c.tot)})</span></th>`)}</tr>
+        <tr class="r2">${["a", "b"].map((x) => html`${big(x + "m", "수학 환산")}${big(x + "s", "과학 환산")}${big(x, "환산 총점")}`)}
+          ${big("sum", "합계", "sum")}${big("diff", "앞 시험보다")}${k.cuts.map((c) => big(`cut:${c.name}`, html`${c.name} <span class="note">(커트라인 평균 ${f1(c.tot)})</span>`))}</tr>
         <tr class="mx" data-testid="pair-max"><th class="mk-rl">만점</th><th class="stk"></th><th></th><th></th>${[ka.max.cm, ka.max.cs, ka.max.ct, kb.max.cm, kb.max.cs, kb.max.ct, k.max].map((x) => html`<th class="num">${fmax(x)}</th>`)}<th></th>${k.cuts.map(() => html`<th></th>`)}</tr>
         ${st.N ? html`<tr class="av" data-testid="pair-avg"><th class="mk-rl">평균</th><th class="stk">${st.N}명</th><th colspan="2">${byCls ? M.cls : "전체"}</th>${[(r: PairRow) => r.am, (r: PairRow) => r.as, (r: PairRow) => r.a, (r: PairRow) => r.bm, (r: PairRow) => r.bs, (r: PairRow) => r.b, (r: PairRow) => r.sum].map((f) => html`<th class="num">${f1(mean(of.map(f)))}</th>`)}
           <th class="num">${upDown((st.avgB ?? 0) - (st.avgA ?? 0))}</th>${st.cuts.map((c) => html`<th class="num">${cutGap((st.avgSum ?? 0) / 2 - c.tot)}</th>`)}</tr>` : nothing}</thead>
