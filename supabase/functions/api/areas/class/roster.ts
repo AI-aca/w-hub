@@ -10,7 +10,7 @@ import { fail, numVal, str, strIn, uuidIn } from "../../lib/util.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { NOT_READY_0044, ready0044, staffOf } from "../../lib/class_homeroom.ts";
 import homeroom from "./homeroom.ts"; // 담임 탭 액션(항목 175) — handler.ts 를 바꾸지 않고 이 목록에 붙인다
-import { type Change, logChanges, mustOwn, mustOwnMove, mustOwnTo, ownClasses, ownKid, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
+import { type Change, logChanges, mustOwn, mustOwnMove, mustOwnTo, ownClasses, ownKid, pickedTerm, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { addMove, movesOf, pausePeriods } from "../../lib/class_move.ts";
@@ -80,7 +80,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     const cur = { class_id: e.class_id as number | null, status: String(e.status), note: String(e.note ?? ""), alg: old0.alg ?? null, geo: old0.geo ?? null, com: old0.com ?? null,
       prev_class: String(e.prev_class ?? ""), homeroom_staff_id: (e.homeroom_staff_id ?? null) as string | null } as Record<string, unknown>;
     // 담당 강사는 맡은 반 학생과 미배정 학생만 고친다. 넣을 반은 어느 반이든(두 길 모두, mustOwnTo). 되돌리기는 undoWhy 가 이미 판정했다(자기가 다른 반에 넣은 학생도 되돌림)
-    const sc = kind === "undo" ? null : await teacherScope(tx, ws, me, access, { course_id: cid });
+    const sc = kind === "undo" ? null : await teacherScope(tx, ws, me, access, { course_id: cid, term_id: await pickedTerm(tx, cid, body.term_id) });
     if (sc && cellMode && body.field === "class_id") await mustOwnMove(tx, sc, e.class_id);
     else if (sc) mustOwn(ownKid(sc, e.class_id));
     if (cellMode) {
@@ -155,7 +155,7 @@ export default [
     name: "rosterList", who: { area: "class", need: "viewer" },
     run: async ({ tx, ws, body, me, access }) => {
       const cid = await courseOf(tx, ws, body.course_id);
-      return { ...(await roster(tx, cid)), own: await ownClasses(tx, ws, me, access, cid) };
+      return { ...(await roster(tx, cid)), own: await ownClasses(tx, ws, me, access, cid, await pickedTerm(tx, cid, body.term_id)) };
     },
   }),
 
