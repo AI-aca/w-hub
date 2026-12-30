@@ -295,10 +295,10 @@ async function merge(app: App, nr: NewRow, ex: Row, more: NF[]): Promise<void> {
 
 /** 줄 삭제(B-48): 저장된 줄은 확인 → 삭제 표시(바뀐 내역에서 되살림), 새 줄은 바로 지움 */
 export async function removeRow(app: App, r: Row): Promise<void> {
-  const id = examId();
+  const id = examId(), ws = N.ws;
   if (!(await ask("줄 삭제", `${label(r)} 학생 줄을 삭제할까요? 삭제한 줄은 [바뀐 내역]에서 되살릴 수 있습니다.`, "삭제")) || examId() !== id) return;
   try {
-    const x = await saving(app, () => api<{ rev: number; same?: Same }>("naesinRowDelete", { id, attempt_id: r.id }));
+    const x = await saving(app, () => api<{ rev: number; same?: Same }>("naesinRowDelete", { ws, id, attempt_id: r.id }));
     NK.forget(`${id}:${r.id}:`); if (examId() === id) { dropRow(r.id); putSame(x.same); myRev(x.rev); } void loadMarks(app, true); toast("삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
@@ -310,7 +310,7 @@ export async function paste(app: App, e: ClipboardEvent, rows: Row[], r0: number
   const lines = pasteCellsOf(e.clipboardData?.getData("text") ?? "");
   if (!lines) return; // 한 칸짜리는 평소 입력처럼
   e.preventDefault();
-  const id = examId(); // 붙여넣은 때의 시험
+  const id = examId(), ws = N.ws; // 붙여넣은 때의 시험 · 작업공간으로 끝까지 보낸다(칸 저장의 답을 기다리는 사이 작업공간을 옮기면 붙여넣은 값이 거절됐다)
   if (UI.pend) {
     const at = keyOf();
     await mySaves(() => UI.pend);
@@ -337,7 +337,7 @@ export async function paste(app: App, e: ClipboardEvent, rows: Row[], r0: number
   UI.pend++; app.redraw();
   try {
     const at = new Map(cells.map((c) => [`${id}:${c.attempt_id}:${c.field}`, c])), bads = new Map([...at.keys()].map((k) => [k, BAD.get(k)]));
-    const r = await RQ.hold(() => saving(app, () => api<{ rows: Row[]; rev: number; changed: number; same?: Same }>("naesinPaste", { id, cells })),
+    const r = await RQ.hold(() => saving(app, () => api<{ rows: Row[]; rev: number; changed: number; same?: Same }>("naesinPaste", { ws, id, cells })),
       (k, x) => { const c = at.get(k), row = c && x.rows.find((y) => y.id === c.attempt_id); return row && before(row, c!.field); }); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
     for (const [k, c] of at) {
       const b = BAD.get(k), row = r.rows.find((y) => y.id === c.attempt_id); // 붙여넣는 동안 친 틀린 점수는 남긴다
