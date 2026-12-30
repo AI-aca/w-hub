@@ -1,5 +1,6 @@
 // 실전특강 평가·경보 기준(areas/weekly/actions.ts rulesGet · rulesSave)이 같이 쓰는 것: 칸 이름(틀린 칸 알림) · 기준을 바꾸면 다시 계산되는 기록 수.
 import type { Tx } from "./db.ts";
+import { hiddenKs } from "./report_trash.ts";
 import { pointsOf, RULES_DEF as DEF } from "./weekly_eval.ts";
 
 /** 기준 칸 이름(틀린 칸 알림) — 화면 rules.ts 의 이름과 같게 */
@@ -21,7 +22,8 @@ export async function termUsed(tx: Tx, termId: number): Promise<{ students: numb
   const [u] = await tx`select count(distinct x.student_id)::int as students from (
       select r.student_id from class.records r join class.sessions s on s.id = r.session_id where s.term_id = ${termId}
       union all select v.student_id from class.review_scores v where v.term_id = ${termId}) x`;
-  const [w] = await tx`select ((select count(*) from class.reports where term_id = ${termId}) + (select count(*) from class.report_plans where term_id = ${termId}))::int as n`;
+  const hid = (await hiddenKs(tx, [termId])).map((x) => x.k); // 삭제한(감춘) 리포트의 글은 세지 않음
+  const [w] = await tx`select ((select count(*) from class.reports where term_id = ${termId} and k <> all(${hid}::int[])) + (select count(*) from class.report_plans where term_id = ${termId} and k <> all(${hid}::int[])))::int as n`;
   return { students: u?.students ?? 0, written: w?.n ?? 0 };
 }
 /** 평가·경보 기준 묶음의 값만(비교·바뀐 내역용): 여섯 칸, 키 순서·숫자 모양을 맞춤 */

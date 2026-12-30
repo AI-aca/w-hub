@@ -23,6 +23,7 @@ import { naesinRowsOfStudent } from "../naesin/results.ts";
 import { evalData, termPre } from "../weekly/dashboard.ts";
 import { focusTop, focusWin } from "../weekly/focus.ts";
 import { courseWeeks, dayOf, kidsOf, rangeLabel, setsOf } from "../../lib/report_range.ts";
+import { hiddenKs } from "../../lib/report_trash.ts";
 import admStudents from "../admission/students.ts";
 import admEssay from "../admission/essay.ts";
 import admIq from "../admission/interview.ts";
@@ -125,10 +126,11 @@ export default [
           // 이 학생이 든 리포트(과정의 모든 학기 · 나중에 만든 것 먼저)와 그때의 반
           const terms = await courseWeeks(tx, e.course_id as number), kidsAt = await kidsOf(tx, e.course_id as number), sets = await setsOf(tx, terms.map((x) => x.id));
           const nameOf = new Map(sets.map((s) => [`${s.term_id}|${s.no}`, s.name]));
-          for (const r of reports) r.name = nameOf.get(`${r.term_id}|${r.k}`) ?? (Number(r.k) ? `${r.k}차` : "11월 진단");
+          const hid = new Set((await hiddenKs(tx, terms.map((x) => x.id))).map((h) => `${h.term_id}|${h.k}`)), shown = reports.filter((r) => !hid.has(`${r.term_id}|${r.k}`)); // 삭제한(감춘) 리포트의 총평은 빼고
+          for (const r of shown) r.name = nameOf.get(`${r.term_id}|${r.k}`) ?? (Number(r.k) ? `${r.k}차` : "11월 진단");
           report_ks = sets.flatMap((s) => { const cls = kidsAt.of(s, dayOf(s, terms.find((x) => x.id === s.term_id)!)).find((x) => x.sid === sid)?.cls ?? null;
             return cls != null ? [{ term_id: s.term_id, class_id: cls, k: s.no, label: `${s.name} · ${s.mocks_only ? "모의고사만" : rangeLabel(terms, s)}` }] : []; });
-          c.weekly = { eval: ev, focus, report_ks, reports };
+          c.weekly = { eval: ev, focus, report_ks, reports: shown };
         }
         courses.push(c);
       }

@@ -145,11 +145,12 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await open(c3, `${S.t2}/report`, "writer@test.kr");
   await expect(list(c3).locator("tbody tr")).toHaveCount(2, LOAD);
   await expect(c3.getByRole("button", { name: "리포트 만들기" })).toBeEnabled();
+  await expect(c3.getByRole("button", { name: "삭제한 리포트" }), "되살리기는 관리 권한만").toHaveCount(0);
   for (const name of [/범위 고치기/, /삭제/]) await expect(c3.locator("main").getByRole("button", { name })).toHaveCount(2);
   await c3.context().close();
   await page.getByRole("button", { name: "봄 리포트 삭제" }).click();
   const q = page.getByRole("dialog", { name: "리포트를 삭제할까요?" });
-  await expect(q).toContainText(/학생 1명의 글\((총평 \d+건)?( · )?(실행 계획 \d+건)?\)도 함께 삭제됩니다\. 되살리는 단추는 없고, 글은 \[바뀐 내역\]에서 다시 읽을 수 있습니다/);
+  await expect(q).toContainText(/학생 1명의 글\((총평 \d+건)?( · )?(실행 계획 \d+건)?\)도 함께 보이지 않게 됩니다\. .*실전특강 성적 관리 권한이 있는 선생님이 \[삭제한 리포트\]에서 되살릴 수 있습니다/);
   await shot(page, "8_삭제를_묻는_창");
   await q.getByRole("button", { name: "취소" }).click();
   await expect(list(page).locator("tbody tr")).toHaveCount(2);
@@ -157,9 +158,29 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await q.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(list(page).locator("tbody tr")).toHaveCount(1, LOAD);
   expect((await sets(request)).map((s) => s.name)).toEqual(["1차 리포트"]);
-  // 삭제된 글은 바뀐 내역에서 다시 읽힘
+  // [삭제한 리포트](관리 권한)에서 되살리면 목록에 돌아오고, 다시 삭제한 뒤 정말 삭제하면 글은 바뀐 내역에만 남음
+  const bin = page.getByRole("dialog", { name: "삭제한 리포트" }), openBin = () => page.getByRole("button", { name: "삭제한 리포트", exact: true }).click();
+  await openBin();
+  await expect(bin.getByRole("table", { name: "삭제한 리포트 목록" }).locator("tbody tr")).toHaveCount(1, LOAD);
+  await shot(page, "10_삭제한_리포트");
+  await bin.getByRole("button", { name: "봄 리포트 되살리기" }).click();
+  await expect(bin.getByTestId("rp-trash-none")).toBeVisible(LOAD);
+  await bin.getByRole("button", { name: "닫기", exact: true }).last().click();
+  await expect(list(page).locator("tbody tr")).toHaveCount(2, LOAD);
+  expect((await sets(request)).find((s) => s.name === "봄 리포트")!.edited, "글도 그대로").toBe(1);
+  await page.getByRole("button", { name: "봄 리포트 삭제" }).click();
+  await q.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(list(page).locator("tbody tr")).toHaveCount(1, LOAD);
+  await openBin();
+  await bin.getByRole("button", { name: "봄 리포트 정말 삭제" }).click(LOAD);
+  const sure = page.getByRole("dialog", { name: "정말 삭제할까요?" });
+  await expect(sure).toContainText("되살릴 수 없습니다", LOAD);
+  await shot(page, "11_정말_삭제를_묻는_창");
+  await sure.getByRole("button", { name: "정말 삭제", exact: true }).click();
+  await expect(bin.getByTestId("rp-trash-none")).toBeVisible(LOAD);
+  await bin.getByRole("button", { name: "닫기", exact: true }).last().click();
   await page.getByRole("button", { name: "바뀐 내역", exact: true }).click();
-  const gone = page.getByRole("table", { name: "바뀐 내역" }).locator("tbody tr").first();
+  const gone = page.getByRole("table", { name: "바뀐 내역" }).locator("tbody tr", { hasText: "쓴 사람" }).first();
   await expect(gone).toContainText("봄 리포트", LOAD);
   await expect(gone).toContainText("쓴 사람");
   await shot(page, "9_삭제된_글_바뀐내역");
