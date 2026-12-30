@@ -8,6 +8,8 @@ import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { leavesQuietly, moveAsk, reloadAsks } from "./leave_kit";
+import { prPhoto } from "./pr_photo";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 
@@ -139,6 +141,30 @@ test("과학고 탭: 주소 ?kind=sci · 영재학교 날짜는 안 보임 · �
   await page.reload(); await ready(page);
   await expect(tabs(page).getByRole("tab", { name: "영재학교" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(2);
+});
+
+test("실제 면접일: 날짜를 고르고 옮기거나 창을 닫으면 물음 → 머무르면 고른 날짜 그대로(저장되지 않음) · [저장]한 뒤에는 묻지 않음", async ({ page }) => {
+  await open(page, "owner@test.kr", `/#/${WS}/interview/mock?kind=sci`);
+  const iv = page.getByLabel("가상과고 실제 면접일"), save = page.getByRole("button", { name: "가상과고 면접일 저장" });
+  const saved = async () => (await db`select actual_date from admission.mock_interview_schools where workspace_id = ${WS} and school_name = '가상과고'`)[0].actual_date;
+  await expect(iv).toHaveValue("2027-10-05");
+  const before = await saved();
+  await iv.click(); await iv.fill("2027-10-06");
+  await expect(save).toBeVisible();
+  expect(await reloadAsks(page)).toEqual(["beforeunload"]);
+  await expect(iv, "창 닫기에서 머무르면 그대로").toHaveValue("2027-10-06");
+  await page.evaluate((h) => { location.hash = h; }, `/${WS}/essay`);
+  await expect(moveAsk(page)).toContainText("저장하지 않은 실제 면접일이 있습니다: 가상과고");
+  await prPhoto(page, 885, "move-interview-date");
+  await moveAsk(page).getByRole("button", { name: "머무르기" }).click();
+  await expect(moveAsk(page)).toHaveCount(0);
+  await expect(iv, "옮기기에서 머무르면 그대로").toHaveValue("2027-10-06");
+  expect(await saved(), "아직 저장되지 않음").toBe(before);
+  await save.click();
+  await expect.poll(saved).not.toBe(before);
+  await expect(save).toHaveCount(0);
+  await expect(iv).toBeEnabled();
+  await leavesQuietly(page, `#/${WS}/essay`);
 });
 
 test("열람 계정: 권한 안내", async ({ page }) => {

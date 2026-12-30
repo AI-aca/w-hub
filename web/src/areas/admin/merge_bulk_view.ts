@@ -47,7 +47,7 @@ export function grpCard(g: { grp: MGrp; items: MItem[] }, o: GrpOpt): TemplateRe
     { key: "name", label: "이름", left: true, value: (r) => r.name, cell: (r) => html`<a class="lnk" href=${o.one(r)}>${nm(r.name, r.no)}</a>` },
     { key: "school", label: "학교", left: true, value: (r) => r.school, cell: (r) => html`${r.schools.join(" · ") || "-"}` },
     { key: "grade", label: "학년", value: (r) => (r.entry == null ? null : -r.entry), cell: (r) => html`<span class="nw">${gradeKo(r.entry)}</span>` }, // 낮은 학년부터
-    { key: "years", label: "기록 기간", value: (r) => r.last_year ?? 0, cell: (r) => html`<span class="nw">${span(r.first_year, r.last_year)}</span>` },
+    { key: "years", label: "기록 기간", value: (r) => r.last_year ?? null, cell: (r) => html`<span class="nw">${span(r.first_year, r.last_year)}</span>` },
     { key: "other", label: "견준 상대", left: true, value: (r) => r.cands.length, cell: (r) => html`${r.cands.slice(0, 2).map(other)}${r.cands.length > 2 ? html`<div class="note">외 ${r.cands.length - 2}</div>` : nothing}${r.cands.length ? nothing : "-"}` },
     { key: "what", label: "확정하면", value: what, cell: (r) => html`<span class="nw">${what(r)}</span>` },
   ];
