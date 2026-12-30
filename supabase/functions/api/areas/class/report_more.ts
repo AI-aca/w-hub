@@ -11,7 +11,7 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
-import { mustOwn, same, teacherScope } from "../../lib/class_change.ts";
+import { logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 import { fail, numIn, str, strIn, uuidIn } from "../../lib/util.ts";
 import { guideTexts } from "../../lib/send_guide.ts";
 import { sendsOf } from "./syllabus.ts";
@@ -27,7 +27,7 @@ import { EV } from "../../lib/class_words.ts";
 import { examWorld } from "../weekly/dashboard.ts";
 import { badTook } from "../../lib/exam_calc.ts";
 import { noneOf, badRounds } from "../../lib/report_calc.ts";
-import { mustReport } from "../../lib/report_range.ts";
+import { mustReport, setOf } from "../../lib/report_range.ts";
 
 /** 리포트 기간 설정 화면 자료: 기간(저장본, 없으면 3회씩 기본 — saved false) · 학기 회차 · 11월 진단에 고를 수 있는 시험 */
 async function periodsView(tx: Tx, ws: string, termId: number) {
@@ -150,6 +150,7 @@ export default [
         await tx`insert into class.report_plans ${tx({ term_id: t.id, student_id: sid, k, line, [f]: val, updated_by: me.email })}`;
         ver = 1;
       }
+      await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "report", kind: "edit", field: `p${line}_${f}`, student_id: sid, ref_id: k, before: now, after: val, label: (await setOf(tx, t.id, k))?.name ?? `리포트 ${k}차` }]);
       await log(tx, me.email, "리포트 실행 계획 저장", { term_id: t.id, k, line, field: f }, ws, "scores_weekly");
       return { ok: true, ver, value: val };
     },
