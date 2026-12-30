@@ -38,7 +38,7 @@ export function itemNoIn(v: unknown, s: Subj): string {
 }
 /** 여러 문항을 한 번에 넣을 때: 영역 목록에 없는 영역이 있으면 몇 개이고 어느 번호인지 한 번에 알린다 */
 export function areaListed(list: unknown[], areas: string[], s: Subj): void {
-  const off = (list as Record<string, unknown>[]).map((x) => ({ no: str(x?.no, 20), area: str(x?.area, 30) })).filter((x) => x.area && !areas.includes(x.area));
+  const off = (list as Record<string, unknown>[]).map((x) => ({ no: String(x?.no ?? "").trim(), area: String(x?.area ?? "").trim() })).filter((x) => x.area && !areas.includes(x.area));
   if (off.length > 1) fail(`${SUBJ_KO[s]} 문항 ${off.length}개의 영역이 영역 목록에 없습니다: ${off.slice(0, 10).map((x) => `${x.no}번 '${x.area}'`).join(", ")}${off.length > 10 ? ` … (모두 ${off.length}개)` : ""}.`);
   if (off.length) itemAreaIn(off[0].area, areas, s, off[0].no);
 }
