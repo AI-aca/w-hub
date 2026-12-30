@@ -357,6 +357,23 @@ Deno.test({ name: "학년도 자동 목록(원장님 12-29): 과정의 학년도
   const e1 = JSON.stringify(ok200(await W("viewer", "evalClass", { term_id: t1, class_id: cls })));
   const m4 = await mk(54, "2030-10-05", true);
   eq([(await at(t2)).rounds, JSON.stringify(ok200(await W("viewer", "evalClass", { term_id: t1, class_id: cls }))) === e1], [[[51, m1], [52, m2], [54, m4]], true]);
+  // 0056: 모의 종합 반영을 끈 시험은 저절로 들어가지 않음 · 체크하면 들어감 · 체크가 반영 값보다 먼저 · 반영을 켜면 저절로 들어감
+  const before5 = await at(t2), m5 = await mk(55, "2030-10-12", true), onOff = async (v: boolean, id = m5) => { await sql`update assess.assessments set in_mock_total = ${v} where id = ${id}`; };
+  await onOff(false);
+  const five = async (term_id: number) => { const x = await at(term_id), r = x.raw.find((y) => y.assessment_id === m5)!; return [r.on, r.total_off ?? false, r.no, r.ver, x.rounds.some(([, id]) => id === m5)]; };
+  const inSets = async () => (ok200(await W("viewer", "reportSets", { term_id: t2 })).mocks as J[]).find((m) => m.id === m5)?.on;
+  eq([await five(t2), await inSets(), (await at(t2)).rounds], [[false, true, null, 0, false], false, before5.rounds], "끈 시험: 목록에는 체크되지 않은 채, 평가 회차는 그대로 · 리포트 만들기에서도 처음에 고르지 않음");
+  await onOff(true);
+  eq([await five(t2), await inSets()], [[true, false, 55, 0, true], true], "반영을 켜면 저절로 들어감");
+  await onOff(false);
+  ok200(await W("mgr", "termMockSave", { term_id: t2, assessment_id: m5, ver: 0 }));
+  eq(await five(t2), [true, true, 55, 1, true], "끈 채로 체크하면 들어감");
+  ok200(await W("mgr", "termMockDelete", { term_id: t2, assessment_id: m5, ver: 1 }));
+  await onOff(true);
+  eq(await five(t2), [false, false, null, 2, false], "체크를 풀어 두면 반영을 켜도 들어가지 않음");
+  await onOff(false, m1);
+  eq((await at(t2)).rounds, before5.rounds, "전에 손으로 체크해 둔 시험은 반영을 꺼도 그대로");
+  await onOff(true, m1);
   // 학년도를 비우면 과정 이름 앞 네 자리
   ok200(await set(null, 2031));
   for (const [name, year] of [["2031 가상 이름 과정", 2031], ["2031학년도가상", 2031], ["가상 2031", null], ["20312 가상", null]] as const) {

@@ -15,7 +15,7 @@ import { dlabel, S } from "./state";
 import { weeklyDirty } from "./week_state";
 
 /** on = 넣기 체크 · no = 이 학기 평가의 회차 번호(이 학기 평가에 안 들어가면 null) · own_date = 모의고사에 날짜가 없을 때 쓰던 날 · late = 이 학기가 끝난 뒤 시험(이 학기 끝 날 · 들어갈 학기 이름, 아직 없으면 null) */
-interface Mock { assessment_id: number; name: string; school_year: number; mock_round: number; on_date: string | null; mock_date: string | null; own_date: string | null; takers: number; has: boolean; no: number | null; on: boolean; ver: number; rank_basis: string; late: { ends_on: string; next: string | null } | null }
+interface Mock { assessment_id: number; name: string; school_year: number; mock_round: number; on_date: string | null; mock_date: string | null; own_date: string | null; takers: number; has: boolean; no: number | null; on: boolean; /** 모의고사 설정에서 '모의 종합 반영'을 끈 시험(처음에 체크되지 않음) */ total_off?: boolean; ver: number; rank_basis: string; late: { ends_on: string; next: string | null } | null }
 const M = { term: 0, at: 0, busy: false, saving: false, year: null as number | null, list: null as Mock[] | null, err: "" };
 const FRESH_MS = 10_000; // 모의고사에서 점수를 넣고 돌아오면 다시 읽는다
 
@@ -66,6 +66,7 @@ function lateNote(r: Mock, l: NonNullable<Mock["late"]>): string {
 /** 체크했는데 이 학기 평가에 안 들어가는 까닭 */
 function whyOut(app: App, r: Mock): TemplateResult | typeof nothing {
   if (r.late) return html` <span class="note">${lateNote(r, r.late)}</span>`;
+  if (!r.on && r.total_off) return html` <span class="note" data-testid="total-off">모의 종합 반영을 끈 시험 — ${can(app, "scores_weekly", "admin") ? "체크하면 넣을 수 있습니다" : "관리 권한이 체크하면 들어갑니다"}</span>`;
   if (!r.on || r.no != null) return r.no != null && r.no !== r.mock_round ? html` <span class="note">이 학기 ${r.no}회</span>` : nothing;
   if (!r.on_date) return html` <span class="note bad">시험 날이 없어 아직 안 들어감 — ${can(app, "scores_mock", "editor") ? html`<a href=${href(app.ws, "mock", String(r.assessment_id), "settings")}>모의고사 설정</a>에서 시행일을 넣으세요` : "모의고사 관리 선생님이 시행일을 넣으면 들어갑니다"}</span>`;
   return nothing;
@@ -87,5 +88,5 @@ export function mockPick(app: App, rank = false): TemplateResult {
       ${rank ? html`<td>${!r.on ? html`<span class="note">-</span>` : ad ? html`<select class="sel" style="min-width:120px;text-align:center;text-align-last:center" aria-label=${`${no(r)} 석차 기준`} ?disabled=${M.saving} @change=${(e: Event) => void basis(app, r, e.target as HTMLSelectElement)}>
         <option value="course" .selected=${live(r.rank_basis === "course")}>특강 수강생</option><option value="all" .selected=${live(r.rank_basis === "all")}>응시자 전체</option></select>` : r.rank_basis === "all" ? "응시자 전체" : "특강 수강생"}</td>` : nothing}
       ${ed ? html`<td><a class="btn sm" href=${href(app.ws, "mock", String(r.assessment_id), "input")} aria-label=${`${no(r)} 점수 넣기`}>점수 넣기</a></td>` : nothing}</tr>`)}</tbody></table></div>
-    <p class="note">${M.year != null ? `${M.year}학년도 ${EV}가 모두 보입니다. 어느 학기를 골라도 같은 목록입니다. ` : ""}체크한 시험은 저절로 이 학기 평가 · 학생 리포트에 들어갑니다(학기가 끝나는 날까지 본 시험 · 1회부터). ${ad ? "새로 만든 시험은 체크된 채로 나옵니다." : "체크는 관리 권한이 바꿉니다."}</p>`;
+    <p class="note">${M.year != null ? `${M.year}학년도 ${EV}가 모두 보입니다. 어느 학기를 골라도 같은 목록입니다. ` : ""}체크한 시험은 저절로 이 학기 평가 · 학생 리포트에 들어갑니다(학기가 끝나는 날까지 본 시험 · 1회부터). ${ad ? "새로 만든 시험은 체크된 채로 나옵니다(모의고사 설정에서 모의 종합 반영을 끈 시험은 체크되지 않은 채로)." : "체크는 관리 권한이 바꿉니다."}</p>`;
 }
