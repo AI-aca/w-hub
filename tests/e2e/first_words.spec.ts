@@ -15,6 +15,7 @@ test.beforeAll(async ({ request }) => {
   Object.assign(S, await seedNormal(request, owner, me), { owner });
   const m = await call(request, owner, "classMeta", {}, S.wsA);
   S.term = m.terms.find((t: J) => t.name === "가상 학기").id; S.cls = m.classes[0].id; S.sub = m.subjects.find((x: J) => x.name === "대수").id;
+  S.rep = (await call(request, owner, "reportSets", { term_id: S.term }, S.wsA)).sets[0].no;
 });
 async function open(page: Page, path: string): Promise<void> {
   await page.setViewportSize({ width: 1707, height: 897 });
@@ -31,7 +32,7 @@ const go = async (page: Page, path: string) => {
 const shot = async (page: Page, n: string) => { await page.waitForTimeout(500); await page.screenshot({ path: `test-results/shots/first_words/${n}.png` }); };
 
 test("학생 리포트 목록: 이름은 학생 요약, [리포트 보기]가 리포트", async ({ page }) => {
-  await open(page, "report");
+  await open(page, `report/${S.cls}/${S.rep}`);
   const list = page.getByRole("table", { name: "학생 리포트 목록" }), row = list.locator("tbody tr").filter({ has: page.locator(".pv-open") }).first();
   await expect(row).toBeVisible();
   await shot(page, "1_학생리포트_목록");
