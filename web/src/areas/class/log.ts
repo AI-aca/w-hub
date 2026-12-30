@@ -52,6 +52,8 @@ export interface CellJob extends Held {
   drop?: (sent?: string) => void;
   /** 긴 글 칸: 서버가 거절해도 쓴 글을 칸에 남긴다(틀75). 숫자 · 고르기 · 날짜 칸은 쓰지 않는다 = 거절되면 앞 값으로 */
   keep?: boolean;
+  /** keep 칸의 까닭 글(keptNote)이 지금 열린 창에 보이는가 — 보이면 같은 글을 알림으로 또 띄우지 않는다(창을 닫은 뒤 거절되면 알림이 유일한 길) */
+  noted?: () => boolean;
   /** 고르기 · 날짜 칸: 저장하는 동안에도 고른 값을 보인다(heldRaw). 앞 값으로 돌아가 보이면 앞 값을 다시 고를 수 없다(틀129) */
   pick?: boolean;
   /** 보내기 전 확인: 틀린 까닭을 주면 보내지 않고 쓴 글을 칸에 남긴다 */
@@ -101,7 +103,7 @@ const Q = cellQueue<CellJob>({
     if (isCode(e, "not_mine")) toast(NOT_MINE, "bad");
   },
   // 충돌은 창이, 담당 강사 범위는 위의 쉬운 안내가 알린다(같은 일을 두 번 알리지 않게)
-  quiet: (e) => e instanceof Conflict || isCode(e, "not_mine"),
+  quiet: (e, q) => e instanceof Conflict || isCode(e, "not_mine") || !!(q.keep && q.noted?.()),
   busy: () => saving() || KEPT.size > 0,
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });

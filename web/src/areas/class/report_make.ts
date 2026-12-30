@@ -83,7 +83,7 @@ async function remove(app: App, s: RSet): Promise<void> {
 }
 
 /** 이름 · 범위가 같은 리포트에 이미 든 학생이 있을 때 서버가 알려 주는 것(겹치는 리포트 모두) */
-interface Dup { again: boolean; total: number; in: number; rest: number; merged: number; sets: { no: number; ver: number; n: number; both: number; mocks: boolean; classes: string[] }[] }
+interface Dup { again: boolean; total: number; in: number; rest: number; merged: number; /** 합친 뒤: 반을 보는 날 · 그날 반이 없어 빠지는 수 · 반 평균과 석차가 달라질 수 있는 수 · 새로 들지만 그 뒤 반을 옮긴 수 · 글이 둘인 수 */ day: string; lost: number; changed: number; fresh: number; over: number; sum: string; sets: { no: number; ver: number; n: number; both: number; mocks: boolean; classes: string[] }[] }
 type How = "merge" | "apart";
 /** 겹치는 리포트를 모두 보이고 묻는다: 합치기 · 겹치지 않는 학생만 따로 · 취소(null) */
 function askDup(name: string, x: Dup): Promise<How | null> {
@@ -97,6 +97,10 @@ function askDup(name: string, x: Dup): Promise<How | null> {
         <div class="tbox"><table class="t" aria-label="겹치는 리포트"><thead><tr><th>리포트</th><th>반</th><th>학생</th><th>겹치는 학생</th><th>넣은 ${EV}</th></tr></thead>
           <tbody>${x.sets.map((s) => html`<tr><td>${name} <span class="note">${s.no}번</span></td><td>${s.classes.join(" · ") || "-"}</td><td>${s.n}명</td><td>${s.both}명</td><td>${s.mocks ? "이번에 고른 것과 다름" : "같음"}</td></tr>`)}</tbody></table></div>
         <p><b>합치기</b>: ${one ? "그 리포트에" : `리포트 ${x.sets.length}개를 하나로`} 합쳐 학생 ${x.merged}명이 됩니다. ${swap ? `이미 있던 학생 ${swap}명의 ${EV}가 이번에 고른 것으로 바뀝니다. ` : ""}고쳐 둔 총평 · 실행 계획과 보낸 날 기록은 그대로 남습니다.</p>
+        ${x.changed ? html`<p>합치면 반을 ${dlabel(x.day)} 기준으로 봅니다. 그사이 반이 바뀐 학생이 있어, 이미 있던 학생 ${x.changed}명의 반 평균 · 석차가 달라질 수 있습니다.</p>` : nothing}
+        ${x.fresh ? html`<p>새로 드는 학생 ${x.fresh}명은 그 뒤 반을 옮겼지만 ${dlabel(x.day)}의 반으로 들어갑니다. 반 평균 · 석차도 그 반 것으로 나옵니다.</p>` : nothing}
+        ${x.lost ? html`<p>학생 ${x.lost}명은 ${dlabel(x.day)}에 반이 없어 합친 리포트에 나오지 않습니다.</p>` : nothing}
+        ${x.over ? html`<p>학생 ${x.over}명은 고친 글이 두 리포트에 따로 있어 하나만 보입니다. 지금 명단에 있는 리포트의 글을 쓰고, 둘 다면 먼저 만든 것을 씁니다.</p>` : nothing}
         ${x.rest ? html`<p><b>따로 만들기</b>: 이미 있는 리포트는 그대로 두고, 겹치지 않는 학생 ${x.rest}명만 새 리포트로 만듭니다.</p>` : nothing}</div>
       <div class="df"><button class="btn" @click=${close}>취소</button>${x.rest ? html`<button class="btn" @click=${pick("apart")}>${x.rest}명만 따로 만들기</button>` : nothing}<button class="btn pri" @click=${pick("merge")}>합치기</button></div>`;
     }, { onClose: () => done(how), leave: null });
@@ -118,7 +122,7 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
   const auto = () => { if (f.touched) return; const lo = W[f.a]?.from ?? "", hi = W[f.b + 1]?.from ?? "9999"; f.mocks = new Set(d.mocks.filter((m) => m.on && (f.only ? m.has : m.date && m.date >= lo && m.date < hi)).map((m) => m.id)); };
   auto();
   openDialog(s ? "리포트 범위 고치기" : "리포트 만들기", (close, redraw) => {
-    const save = async (again?: { how: How; seen: { no: number; ver: number }[] }): Promise<void> => {
+    const save = async (again?: { how: How; seen: { no: number; ver: number }[]; sum: string }): Promise<void> => {
       if (busy || NAME.stop()) return;
       busy = true; err = ""; redraw();
       const here = onlyHere();
@@ -130,7 +134,7 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
         if (x.dup) {
           redraw();
           const how = await askDup(f.name.trim(), x.dup);
-          if (how) await save({ how, seen: x.dup.sets.map(({ no, ver }) => ({ no, ver })) });
+          if (how) await save({ how, seen: x.dup.sets.map(({ no, ver }) => ({ no, ver })), sum: x.dup.sum });
           return;
         }
         setsAgain(); weeklyDirty.n++; close();
