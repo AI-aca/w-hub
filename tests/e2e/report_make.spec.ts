@@ -207,7 +207,7 @@ test("합칠 때 한 학생의 글이 두 리포트에 따로 있으면 몇 명�
   await q.getByRole("button", { name: "합치기", exact: true }).click();
   await expect(kids(page)).toHaveCount(2, LOAD);
   expect((await sets(request)).filter((s) => s.name === base.name).map((s) => [s.no, s.n])).toEqual([[one, 4]]);
-  await open(page, `${S.t1}/report/${S.b}/${one}`);
+  await page.goto(`/#/weiz/class/${S.t1}/report/${S.b}/${one}`);
   await page.getByRole("button", { name: `${KIDS[2]} 리포트 고치기`, exact: true }).click(LOAD);
   await expect(page.getByLabel("총평", { exact: true })).toHaveValue("가상 나중 쓴 글", LOAD);
 });
