@@ -318,6 +318,51 @@ test("붙여넣기: 여러 줄 점수, 틀린 칸이 하나라도 있으면 아�
   expect([await scoreOf(request, "입력가"), await scoreOf(request, "입력나")]).toEqual([81, 82]);
 });
 
+test("작업공간을 옮기는 순간: 앞 시험의 신호가 새 작업공간으로 가지 않고(404 없음), 답을 기다리던 붙여넣기도 제 시험에 저장됨", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  await prepare(page);
+  const bad: string[] = [];
+  page.on("response", (r) => { const a = r.url().endsWith("/api") ? (r.request().postDataJSON() as J | null)?.action as string | undefined : ""; if (a?.startsWith("naesin") && r.status() >= 400) bad.push(`${a} ${r.status()}`); });
+  await open(page, "owner@test.kr", "원장");
+  const cell = page.getByLabel("소라중 중2 입력가 점수");
+  await expect(cell).toHaveValue("81");
+  let slow = "naesinExamGet";
+  await page.route((u) => u.href.endsWith("/api"), async (route) => {
+    if (!isAction(slow)(route.request())) return route.fallback();
+    const res = await route.fetch(); // 요청은 바로 보내고 답만 늦춤
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return route.fulfill({ response: res });
+  });
+  // 1) 시험을 다시 받는 사이 옮김: 늦게 온 답이 '함께 보는 중' 신호를 새 작업공간으로 보내던 것
+  await page.goto("/#/weiz/home");
+  await page.waitForTimeout(6000); // 5초 확인이 멈춰, 돌아오면 시험을 다시 받는다
+  const again = page.waitForRequest((r) => isAction("naesinExamGet")(r));
+  await page.goto("/#/weiz/naesin");
+  await again;
+  await page.goto("/#/yonsei/home");
+  await page.waitForTimeout(2500);
+  expect(bad).toEqual([]);
+  // 2) 칸 저장의 답을 기다리는 붙여넣기: 그사이 옮겨도 붙여넣은 때의 작업공간으로 저장
+  slow = "naesinCell";
+  await page.goto("/#/weiz/naesin");
+  await expect(cell).toHaveValue("81");
+  const sent = page.waitForRequest((r) => isAction("naesinCell")(r));
+  await cell.fill("83");
+  await cell.blur();
+  await sent;
+  await cell.focus();
+  await page.evaluate(() => {
+    const dt = new DataTransfer(); dt.setData("text/plain", "84\n85\n");
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await page.goto("/#/yonsei/home");
+  await okIfAsked(page, "이미 값이 있는 칸을 바꿉니다", "계속", 5000);
+  await expect.poll(async () => [await scoreOf(request, "입력가"), await scoreOf(request, "입력나")]).toEqual([84, 85]);
+  expect(bad).toEqual([]);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  for (const [n, v] of [["입력가", 81], ["입력나", 82]] as const) { const r = await rowOf(request, n); await call(request, S.owner, "naesinCell", { id: S.exam, attempt_id: r.id, field: "score", value: String(v), from: r.score }); } // 뒤 시험이 쓰는 값으로
+});
+
 test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생은 새로 만들어 고름", async ({ page, request }) => {
   await prepare(page);
   await open(page, "ni-ed1@test.kr", "입력선생1");
