@@ -7,7 +7,7 @@ export function noMarginBoxes(): void {
 }
 
 type Pg = import("@playwright/test").Page;
-/** 학생 링크 [인쇄·PDF]: 공용 종이 틀(흐르는 종이) 한 장 — 로고는 올린 것이 있을 때만(logos) · 'W-HUB' 글자 없음 · 머리 작업공간 자리 = 꼬리 오른쪽(센터 이름 또는 빈칸) · 누구 것 줄에 이름.
+/** 학생 링크 [인쇄]: 공용 종이 틀(흐르는 종이) 한 장 — 로고는 올린 것이 있을 때만(logos) · 'W-HUB' 글자 없음 · 머리 작업공간 자리 = 꼬리 오른쪽(센터 이름 또는 빈칸) · 누구 것 줄에 이름.
  *  인쇄 창은 열지 않고(window.print 바꿔 둠) 종이만 본 뒤 인쇄 끝(afterprint)으로 지운다. 돌려준 것 = 종이 locator 로 더 볼 것을 넘기는 콜백 */
 export async function stuPaper(page: Pg, btn: import("@playwright/test").Locator, title: string, who: string, more: (p: import("@playwright/test").Locator) => Promise<void>, logos = 0): Promise<string> {
   const { expect } = await import("@playwright/test");
@@ -33,7 +33,7 @@ export async function stuPaper(page: Pg, btn: import("@playwright/test").Locator
   await expect(page.locator("#paper-print")).toHaveCount(0);
   return t;
 }
-/** 브라우저 메뉴 인쇄(Ctrl+P): 인쇄 창이 열리기 직전(beforeprint)에 [인쇄·PDF]와 같은 종이가 들어가고, 인쇄 모양에서 종이 밖 화면(위 띠 · 목록 · 단추)은
+/** 브라우저 메뉴 인쇄(Ctrl+P): 인쇄 창이 열리기 직전(beforeprint)에 [인쇄]와 같은 종이가 들어가고, 인쇄 모양에서 종이 밖 화면(위 띠 · 목록 · 단추)은
  *  찍히지 않으며, 끝(afterprint)에 종이 · 문서 제목이 되돌아간다 */
 export async function menuPaper(page: Pg, title: string): Promise<void> {
   const { expect } = await import("@playwright/test");

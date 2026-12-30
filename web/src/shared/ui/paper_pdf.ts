@@ -8,7 +8,7 @@ import { brandSettled } from "../core/brand";
 import { type Cut, cutPages } from "../core/page_cut";
 import { download, jpegOf, pdfOfJpegs, safeName } from "../core/pdf";
 import type { PaperJob } from "./paper";
-import { toast } from "./ui";
+import { errMsg, toast } from "./ui";
 
 /** 그림 배수: 794px 종이 → 2382px(A4 288dpi). 모의고사 성적표(2배 · 192dpi)보다 촘촘해 인쇄해도 흐리지 않다 */
 export const PDF_SCALE = 3;
@@ -62,6 +62,13 @@ function cutsOf(p: HTMLElement, height: number, page: number): { cuts: Cut[]; he
   return { cuts: cutPages({ height, page, tops, keep: keep.filter(([a, b]) => b - a <= page), heads }), heads };
 }
 
+let saving = false;
+/** 화면 단추의 [PDF로 저장]: 저장하는 동안 또 눌러도 한 번만 · 못 하면 알림 */
+export async function savePdf(j: PaperJob & { name: string }): Promise<void> {
+  if (saving) return;
+  saving = true;
+  try { await savePapers(j); } catch (e) { toast(errMsg(e), "bad"); } finally { saving = false; }
+}
 /** 종이들을 PDF 파일로 저장. 돌려줌 = 쪽 수. css = 그림에 더 넣을 모양(저장소 안 글꼴 등) */
 export async function savePapers(j: PaperJob & { name: string; css?: () => Promise<string> }): Promise<number> {
   await brandSettled(); // 로고를 받는 중이면 기다린다(글자 W 로 저장되지 않게)

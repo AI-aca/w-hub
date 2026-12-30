@@ -1,4 +1,4 @@
-// 학생 링크 화면 › 자소서(6-11) — 상태·불러오기·저장·최종 제출·메모 저장, 첫 화면 표 한 줄, 뷰어(인쇄·PDF). 쓰는 창 그리기는 stuedit.ts.
+// 학생 링크 화면 › 자소서(6-11) — 상태·불러오기·저장·최종 제출·메모 저장, 첫 화면 표 한 줄, 뷰어(인쇄 · PDF로 저장). 쓰는 창 그리기는 stuedit.ts.
 //   원본(과학고 사이트 eb11e38) 학생 모드: 표 칸 = 학년도·센터명·학생명·현재 학교·지원학교·최종여부(🔒 선생님 잠금)·글자수 현황·자소서 뷰어·관리([본인 자소서 쓰기]).
 //   저장(원본 학생 저장): 문항마다 ✅ 저장 대기 / ➖ 변경 없음 / ❌ 빈 칸(저장 불가)을 보여 주고 묻는다 → 다른 사람이 먼저 저장했으면 다시 묻고 덮어쓴다.
 //   최종 제출(원본 🚀): 지원학교 문항이 모두 써졌는지 → 두 번 묻기(1차·최종 경고) → 저장하지 않은 고친 글을 먼저 저장하고 제출(서버 한 번, 막히면 둘 다 안 됨).
@@ -9,7 +9,7 @@ import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
 import { chips, type Home, isFoHome, loadHome, redraw, rowCard, sapi, ST } from "./studentpage";
 import { editPage } from "./stuedit";
 import { essayFileName } from "./print";
-import { stuPrint, stuWho } from "./stupaper";
+import { stuButtons, stuJob, stuWho } from "./stupaper";
 import { refused, type SaveSt } from "../../shared/ui/save_state";
 import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs, statusOf } from "./essayschools";
 import { type Left, leftOf } from "./essayleft";
@@ -107,13 +107,13 @@ export function essayPage(): TemplateResult {
   return ST.page === "view" ? viewer(P.data) : editPage(P.data);
 }
 
-/** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. [인쇄·PDF] = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것) */
+/** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. [인쇄] · [PDF로 저장] = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것) */
 function viewer(d: Resp): TemplateResult {
   const sc = curSchool(), target = sc?.name ?? d.target, fname = essayFileName(d.student.name, target);
   const info = [stuWho(ST.home, d.student.name), `${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"}`, `${d.school_year}학년도 입시`, `${ymd(new Date())} 기준`].join(" · "); // 날짜 기준은 머리 한 줄 끝(A10 과 같은 꼴)
   return html`<div class="adm-ev">
     <div class="ev-bar noprint"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
-      <button class="btn pri" @click=${() => void stuPrint(ST.home, "자기소개서", info, html`<div class="adm-ev ev-sheet">${evPage(d)}</div>`, fname)}>인쇄·PDF</button></div>
+      ${stuButtons(() => stuJob(ST.home, "자기소개서", info, html`<div class="adm-ev ev-sheet">${evPage(d)}</div>`, fname), "btn pri")}</div>
     <div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); redraw(); })}</div>
     ${evPage(d)}</div>`;
 }
