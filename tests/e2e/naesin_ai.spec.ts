@@ -217,7 +217,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "한글 내려받기" }).click();
   const hx = page.getByRole("dialog", { name: "한글 파일 확인" });
-  await expect(hx.getByTestId("hwpx-notes")).toContainText("시험지 원문과 잇지 못해 저장된 문항 내용(분석표의 문항 내용)으로 넣은 문항: 2, 서답형 1.");
+  await expect(hx.getByTestId("hwpx-notes")).toContainText("시험지 원문과 잇지 못해 저장된 세부 내용(분석표의 세부 내용)으로 넣은 문항: 2, 서답형 1.");
   await shot(page, "ai_06b_한글파일_알림_1440");
   await hx.getByRole("button", { name: "그래도 내려받기" }).click();
   const d = await dl;

@@ -222,7 +222,7 @@ table.g.qin{min-width:960px}
 /* 상자보다 표가 넓은 폭: 세부 내용 머리를 왼쪽에 맞춰, 붙은 칸이 뒤쪽을 덮어도 앞 글자가 보이게 */
 @media (min-width:768px) and (max-width:1599px){main .gridwrap table.g.qin thead th.l{text-align:left}}
 /* 단원 고르기는 긴 이름이 한 줄로 다 보이는 폭 아래로 줄지 않게(1366 에서 표 폭을 나눌 때 단원 칸만 125px 로 줄어 '[중2] 수와 식 (2' 에서 잘렸음 — 총괄 msg_bfe8e75ddbca). 남는 칸(세부 내용)이 대신 줄어든다 */
-table.g.qin td.inp.unit{width:auto;min-width:220px}
+table.g.qin td.inp.unit{width:1px;min-width:220px} /* 1px = 고른 이름 길이까지만(남는 폭은 모두 세부 내용) */
 /* 고른 단원 이름이 길면 그 길이만큼 칸이 늘어남(항목 150 뒤속 12-22 — 잘리지 않게) */
 table.g.qin td.unit select{width:auto;min-width:100%;field-sizing:content}
 /* 세부 내용 글 칸(grow — 손잡이 없음): 칸을 떠나 있으면 한 줄, 칸에 들어가면 글 전체가 펼쳐짐(항목 150 뒤속 12-22).

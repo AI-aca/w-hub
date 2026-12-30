@@ -275,7 +275,7 @@ for (const ms of [150, 600]) {
     });
     await main.getByRole("button", { name: "+ 1문항" }).click();
     await main.getByLabel("2번째 줄 세부 내용").fill("가상 이어 치기");
-    await main.getByLabel("2번째 줄 번호").click();
+    await main.getByLabel("2번째 줄 번호").click(); await page.keyboard.press("ControlOrMeta+a"); // 새 줄에는 다음 번호가 적혀 있다
     for (const ch of "가 나 다 라 마 바") { await page.keyboard.type(ch); await page.waitForTimeout(80); }
     await expect(main.getByLabel("2번째 줄 번호")).toBeFocused();
     await expect(main.getByLabel("2번째 줄 번호")).toHaveValue("가 나 다 라 마 바");

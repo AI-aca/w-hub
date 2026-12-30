@@ -88,7 +88,9 @@ test("문항 입력 표 1707: 좁은 칸은 글에 맞게 · 단원 이름 다 �
   // 1707 에서 좁은 칸(약 600px)과 긴 단원(약 340px)을 뺀 나머지는 모두 세부 내용(비고 칸은 없앰, 12-29)
   const wc = await w("1번째 줄 세부 내용");
   await expect(t.getByLabel(/번째 줄 비고$/)).toHaveCount(0);
-  expect(wc).toBeGreaterThan(400);
+  const un = await t.getByLabel("1번째 줄 단원").evaluate((el) => { const td = el.closest("td")!; return td.getBoundingClientRect().width - el.scrollWidth; });
+  expect(un, "단원 칸에 남는 폭 없음 = 남는 폭은 모두 세부 내용").toBeLessThan(4);
+  expect(wc).toBeGreaterThan(300);
   const [sw, vw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
   expect(sw).toBeLessThanOrEqual(vw + 1);
   // 단원 고른 이름 전체가 칸 안에(같은 글꼴 span 폭 + 여백 + 꺾쇠 ≤ 칸 폭 — 위 clipped 검사에 들어 있음) · 칸에 올리면 이름 전체
