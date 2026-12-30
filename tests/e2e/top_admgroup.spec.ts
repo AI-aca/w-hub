@@ -58,6 +58,9 @@ test("작업공간 A: 입시 넷이 한 상자 · 차례 · 누르면 그 메뉴
     await shot(page, `A_위띠_${w}`);
   }
   // 위 띠 [물어보기] 창: 물음 → 안내 걸음과 그림 → 그림을 키우고 Esc 는 그림만 접음(창은 남음) → 닫았다 열어도 앞 물음이 남음
+  //   (1099 아래에서는 단추를 두지 않는다 — ask.css. 바로 앞 1024 에서 없음을 보고, 원장님 화면 폭으로 넓혀 연다)
+  await expect(page.locator(".top .ask-btn")).toBeHidden();
+  await page.setViewportSize({ width: 1707, height: 897 });
   await page.getByRole("button", { name: "물어보기", exact: true }).click();
   const box2 = page.getByRole("dialog", { name: "물어보기" });
   await box2.getByLabel("물어볼 말").fill("잘못 넣은 모의고사 점수 되돌리기");
