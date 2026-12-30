@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -115,6 +116,18 @@ test("문항 입력 표 1707: 좁은 칸은 글에 맞게 · 단원 이름 다 �
   await expect.poll(async () => (await ct.boundingBox())!.height).toBeLessThanOrEqual(41);
   await expect.poll(async () => ((await call(page.request, "anaSheet", { school_id: S.tb, school_year: year, subject: "수학", grade: 2, semester: 1, period: "기말" })).questions as J[])[0]?.content, { timeout: 15_000 }).toBe(`${LONG} 고침`);
   await expect(ct).toHaveValue(`${LONG} 고침`);
+  // [메모] 줄이 든 칸: 접히면 끝에 '메모' 표시(글과 겹치지 않음) · 올려 두면 글 전체 · 누르면 칸에 들어가고 표시는 사라짐 · [메모] 줄이 없는 칸에는 없음
+  const mc = t.getByLabel("3번째 줄 세부 내용"), mark = t.locator("tbody tr").nth(2).locator("td.t-content .chip"), MT = `${LONG}\n[메모] 가상 메모`;
+  await expect(t.locator("td.t-content .chip")).toHaveCount(0);
+  await mc.fill(MT);
+  await mc.blur();
+  await expect(mark).toHaveText("메모", { timeout: 15_000 });
+  await expect(mark).toHaveAttribute("title", MT);
+  expect(await mark.evaluate((e) => { const a = e.previousElementSibling as HTMLElement; return e.getBoundingClientRect().left - (a.getBoundingClientRect().right - parseFloat(getComputedStyle(a).paddingRight)); }), "글이 끝나는 자리보다 오른쪽").toBeGreaterThanOrEqual(0);
+  await prShot(page, 861, "memo-mark"); await prShot(page, 861, "memo-mark-1280", 1280);
+  await mark.click();
+  await expect(mc).toBeFocused();
+  await expect(mark).toBeHidden();
   // 왼쪽 화살표로 칸 이동(글 맨 앞에서)
   await ct.focus();
   await ct.press("Home"); await ct.press("Control+Home");
