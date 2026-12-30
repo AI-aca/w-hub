@@ -321,7 +321,7 @@ test("일괄 올리기 중지 · 실패·중지된 것 다시 올리기(입력)"
 test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) → 이전 버전으로 되돌리기 → 옛 버전 보기", async ({ page, request }) => {
   sql(`delete from ai.prompts where workspace_id = 'weiz' and area = 'admission' and key = 'gate'`); // 진단은 끝남 — 아래 '아직 없는 지시문' 안내를 보려고 뺀다
   await open(page, "bk-ad@test.kr", "/#/weiz/record/settings");
-  const sc = page.getByLabel("목표 점수와 구간 기준");
+  const sc = page.getByLabel("목표 점수 · 몇 점이면 무엇이라고 적을지");
   await expect(sc.getByLabel("목표 점수")).toHaveValue("310");
   for (const [i, v] of [[1, "310"], [2, "290"], [3, "270"], [4, "250"]] as const) await expect(sc.getByLabel(`${i}번째 구간 점수`)).toHaveValue(v);
   await expect(sc.getByLabel("5번째 구간 점수")).toBeDisabled();
@@ -359,8 +359,8 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   // 주된 단추는 머리에 두지 않음(칸마다 저장하는 설정 화면) — 카드의 [저장]은 보통 단추, 제목 옆 '관리자 전용 설정'은 눌리는 알약이 아닌 글
   await expect(sc.getByRole("button", { name: "저장", exact: true })).not.toHaveClass(/pri/);
   await expect(page.locator(".main .btn.pri")).toHaveCount(0);
-  await expect(page.locator(".head .hfacts", { hasText: "관리자 전용 설정" })).toBeVisible();
-  await expect(page.locator(".head .chip", { hasText: "관리자 전용 설정" })).toHaveCount(0);
+  await expect(page.locator(".head .hfacts", { hasText: "관리 권한" })).toBeVisible();
+  await expect(page.locator(".head .chip", { hasText: "관리 권한" })).toHaveCount(0);
   await sc.getByRole("button", { name: "저장", exact: true }).click();
   await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
   expect((await call(request, "admSettings", {}, S.ad)).scoring.cutoffs.map((c: J) => c.min)).toEqual([310, 295, 270, 250, null]);
@@ -492,7 +492,7 @@ test("엑셀 백업 크기 한도(품질 2차): 크면 '학년도를 골라 나�
   const d = dlg(page, "엑셀로 내보내기");
   await expect(d).toContainText("숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다");
   await d.getByRole("button", { name: "내려받기" }).click();
-  const card = page.getByLabel("나눠 내려받기");
+  const card = page.getByLabel("학년도별로 내보내기");
   await expect(card).toContainText("자료가 많아(약 36.4MB) 한 번에 내려받을 수 없습니다. 한 번에 20MB까지 받을 수 있으니 학년도를 골라 나눠 내려받으세요.");
   await expect(card.getByRole("button")).toHaveText(["2028학년도 내려받기", "자소서 쪽 (약 11.9MB)", "생기부 쪽 (약 11.9MB)", "자소서 쪽 (약 1MB)", "닫기"]);
   await expect(card).toContainText("생기부 쪽은 약 24MB로, 한 번에 받을 수 있는 20MB보다 커서 여기서는 받을 수 없습니다. 다른 단추는 그대로 받으세요. 이 쪽은 사이트 관리 담당에게 \"2026학년도 생기부 쪽 백업이 커서 못 받는다\"고 알려 주세요.");

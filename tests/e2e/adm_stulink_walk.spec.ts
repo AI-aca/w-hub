@@ -134,8 +134,8 @@ test("링크 복사 → 학생 쓰기·저장·새로 고침 → 선생님 편�
   // 5. 선생님: 입시 정보 고치기 → [새 링크 만들기] → 확인 → 새 주소 복사
   await tp.goto("/#/weiz/apply");
   await idle(tp);
-  await trow.getByRole("button", { name: `${NAME} 입시 정보 고치기` }).click();
-  await dlg(tp, "입시 정보").getByRole("button", { name: "새 링크 만들기" }).click();
+  await trow.getByRole("button", { name: `${NAME} 지원학교 · 담당 고치기` }).click();
+  await dlg(tp, "지원학교 · 담당").getByRole("button", { name: "새 링크 만들기" }).click();
   await dlg(tp, "새 링크 만들기").getByRole("button", { name: "새 링크 만들기" }).click();
   await expect(tp.locator(".toast").last()).toContainText("새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다.");
   const url2 = await copied(tp);

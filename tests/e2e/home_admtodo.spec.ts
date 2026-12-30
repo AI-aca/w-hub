@@ -27,7 +27,7 @@ async function call(rq: APIRequestContext, ws: string, action: string, body: J =
   return j;
 }
 const todo = (page: Page, name: string) => page.getByRole("region", { name });
-const ADM = ["자소서 · 첨삭 대기", "면접 · 내가 볼 답이 있는 학생", "지원·합격 · 합불 미입력"];
+const ADM = ["자소서 · 첨삭 대기", "면접 · 내가 볼 답이 있는 학생", "지원·합격 · 결과 안 넣은 학생"];
 /** 홈 묶음 → 그 목록(묶음의 '모두 보기'가 가는 주소): 같은 조건의 칩이 켜져 있고(칩 수 = 홈 수) 표 줄 수 = 홈 수 · 그 줄에 홈 묶음의 학생들.
  *  '모두 보기'는 묶음에 다 못 보인 줄이 있을 때만 나온다(항목 117 공용 틀 — 묶음 머리의 수 · 처음 몇 줄 + 모두 보기). 줄이 다 보이면 링크가 없고 같은 주소로 바로 간다 */
 async function sameAsList(page: Page, ws: string, name: string, n: number, path: string, f: string, chip: string, who: string[]) {
@@ -114,10 +114,10 @@ test("할 일이 있을 때: 작업공간 A 자소서 · 면접 — 홈 수 = �
     await expect(page).toHaveURL(new RegExp(`#/weiz/${path}/${S[who]}/${S.tr[who]}`));
   }
   // 합불 미입력: 작업공간 A(가·마) — 지원·합격 목록의 '합불 미입력' 칩
-  await sameAsList(page, "weiz", "지원·합격 · 합불 미입력", 2, "apply", "nr", "합불 미입력", ["가상할일가", "가상할일마"]);
+  await sameAsList(page, "weiz", "지원·합격 · 결과 안 넣은 학생", 2, "apply", "nr", "결과 안 넣은 학생", ["가상할일가", "가상할일마"]);
   // 작업공간 B: 자소서 첨삭 대기(바) · 합불 미입력(사) — 같은 칩 · 같은 수, 면접 답 확인 대기는 없음
   await sameAsList(page, "yonsei", "자소서 · 첨삭 대기", 1, "essay", "rw", "첨삭 대기", ["가상할일바"]);
-  await sameAsList(page, "yonsei", "지원·합격 · 합불 미입력", 1, "apply", "nr", "합불 미입력", ["가상할일사"]);
+  await sameAsList(page, "yonsei", "지원·합격 · 결과 안 넣은 학생", 1, "apply", "nr", "결과 안 넣은 학생", ["가상할일사"]);
   await page.goto("/#/yonsei/home");
   await expect(todo(page, "면접 · 내가 볼 답이 있는 학생")).toHaveCount(0);
   await shots(page, "할일있음");

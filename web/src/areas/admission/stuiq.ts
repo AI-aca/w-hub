@@ -84,7 +84,7 @@ export function iqHome(h: Home): TemplateResult {
   ], "내 과제 및 예상질문 연습")}`;
   return html`<h1 class="stu-h">예상질문 연습</h1>${rowCard([
     ["센터명", h.student.center], ["현재 학교", h.student.school_name], ["지원학교", homeSchools(h)], // 학년도·학생명은 화면 맨 위 한 줄에 있음 · 지원학교는 자소서 카드와 같은 꼴
-    ["수학 담당", h.math_teacher], ["과학 담당", h.science_teacher], ["생기부로 만든 질문", cell("record")], ["자소서로 만든 질문", cell("ps")],
+    ["수학 선생님", h.math_teacher], ["과학 선생님", h.science_teacher], ["생기부로 만든 질문", cell("record")], ["자소서로 만든 질문", cell("ps")],
   ], "내 예상질문 연습")}`;
 }
 

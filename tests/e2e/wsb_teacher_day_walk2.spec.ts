@@ -309,7 +309,7 @@ test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → �
   await reload(page);
   for (const k of ["서류 전형 합불", "최종 합격 합불"]) await expect(page.getByLabel(new RegExp(`${WHO}.* ${k}$`))).toHaveValue("합");
   await look(page, "지원합격");
-  await press(row(page, WHO).getByRole("button", { name: /입시 정보 고치기|고치기/ }));
+  await press(row(page, WHO).getByRole("button", { name: /지원학교 · 담당 고치기|고치기/ }));
   await expect(page.locator("dialog[open]")).toBeVisible();
   await pick(page.locator("dialog[open]").getByLabel("지원학교"), FOR);
   await look(page, "지원합격_입시정보창");

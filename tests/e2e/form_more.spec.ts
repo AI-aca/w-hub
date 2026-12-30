@@ -65,13 +65,13 @@ for (const ws of ["yonsei", "weiz"]) test(`자소서 문항 고치기 창(${ws =
   expect(await one(db`select count(*)::int as v from admission.essay_schools where workspace_id = ${ws} and school_name = '가상새로고'`)).toBe("1");
 });
 
-test("문자 추가 안내 · 목표 점수(창이 아닌 칸)", async ({ page }) => {
+test("학생에게 보낼 문자 글 · 목표 점수(창이 아닌 칸)", async ({ page }) => {
   await openAs(page, OWNER, "/#/weiz/apply/settings");
-  const sms = page.getByLabel("문자 추가 안내", { exact: true }).filter({ has: page.locator("textarea") });
+  const sms = page.getByLabel("학생에게 보낼 문자 글", { exact: true }).filter({ has: page.locator("textarea") });
   await walk(page, { action: "admSmsNoticeSave", field: sms.locator("textarea"), save: sms.getByRole("button", { name: "저장" }),
     stored: () => one(db`select value #>> '{}' as v from core.settings where key = 'admission_sms_notice'`), v: ["가상 안내 하나", "가상 안내 둘", "가상 안내 둘에 이어 씀"] });
   await page.goto("/#/weiz/record/settings");
-  const sc = page.getByLabel("목표 점수와 구간 기준");
+  const sc = page.getByLabel("목표 점수 · 몇 점이면 무엇이라고 적을지");
   await walk(page, { action: "admScoringSave", field: sc.getByLabel("목표 점수"), save: sc.getByRole("button", { name: "저장", exact: true }),
     stored: () => one(db`select value ->> 'target' as v from core.settings where key = 'admission_scoring'`), v: ["311", "312", "313"] });
 });
@@ -108,11 +108,11 @@ test("첨삭 메모: 자소서 · 예상질문 답(고치기) — 새로 달기�
     stored: () => one(db`select memo as v from admission.interview_annotations where track_id = ${S.ta}`), v: ["가상 답 메모 하나", "가상 답 메모 둘", "가상 답 메모 둘에 이어 씀"] });
 });
 
-for (const [ws, k, lab, col] of [["weiz", "ta", "수학 담당 선생님", "math_teacher"], ["yonsei", "tb", "담당 선생님", "teacher_name"]] as const) {
+for (const [ws, k, lab, col] of [["weiz", "ta", "수학 선생님", "math_teacher"], ["yonsei", "tb", "담당 선생님", "teacher_name"]] as const) {
   test(`입시 정보 창(${ws === "weiz" ? "작업공간 A" : "작업공간 B"})`, async ({ page }) => {
     await openAs(page, OWNER, `/#/${ws}/apply?y=all`); // 처음 학년도 거르기에 가상 학생의 2028 이 빠질 수 있어 전체로
-    const box = dlg(page, "입시 정보");
-    await walk(page, { action: "admProfileSave", open: () => page.getByRole("button", { name: /입시 정보 고치기$/ }).click(), box, field: box.getByLabel(lab, { exact: true }), save: box.getByRole("button", { name: "저장" }),
+    const box = dlg(page, "지원학교 · 담당");
+    await walk(page, { action: "admProfileSave", open: () => page.getByRole("button", { name: /지원학교 · 담당 고치기$/ }).click(), box, field: box.getByLabel(lab, { exact: true }), save: box.getByRole("button", { name: "저장" }),
       stored: () => one(db`select ${db(col)} as v from admission.profiles where track_id = ${S[k]}`), v: ["가상 갑", "가상 을", "가상 을 병"] });
   });
 }

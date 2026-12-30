@@ -167,7 +167,7 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   const adm = page.getByTestId("stu-adm-track");
   await tabOf(page, "apply").click();
   await expect(adm).toContainText(`${Y + 2}학년도 입시`);
-  await expect(adm).toContainText("관리 중");
+  await expect(adm).toContainText("입시 진행 중");
   await expect(adm).toContainText("지원·합격");
   await expect(adm).not.toContainText("자소서");
   await tabOf(page, "essay").click();

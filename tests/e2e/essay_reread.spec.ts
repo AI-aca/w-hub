@@ -25,8 +25,8 @@ async function target(school: string): Promise<void> {
 /** 화면에서 지원·합격 › 입시 정보 창으로 바꿈 */
 async function targetByHand(p: Page, school: string): Promise<void> {
   await p.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "지원·합격", exact: true }).click();
-  await p.getByRole("button", { name: `${NAME} 입시 정보` }).click();
-  const d = p.getByRole("dialog", { name: "입시 정보" });
+  await p.getByRole("button", { name: `${NAME} 지원학교 · 담당 고치기` }).click();
+  const d = p.getByRole("dialog", { name: "지원학교 · 담당" });
   await d.getByLabel("과학고 지원학교").fill(school);
   await d.getByRole("button", { name: "저장", exact: true }).click();
   await expect(d).toHaveCount(0);
@@ -218,8 +218,8 @@ for (const [ws, ko] of [["weiz", "A"], ["yonsei", "B"]] as const) {
     const essay = `#/${ws}/essay/${sid}/${tid}`, list = `#/${ws}/apply`, main = p.locator(".ps-main");
     /** 화면의 입시 정보 창에서 지원학교를 바꾸고 [저장]까지 */
     const pick = async (x: Page, s: string) => {
-      await x.getByRole("button", { name: `${nm} 입시 정보` }).click();
-      const d = x.getByRole("dialog", { name: "입시 정보" }), f = d.getByLabel(ws === "weiz" ? "과학고 지원학교" : "지원학교", { exact: true });
+      await x.getByRole("button", { name: `${nm} 지원학교 · 담당 고치기` }).click();
+      const d = x.getByRole("dialog", { name: "지원학교 · 담당" }), f = d.getByLabel(ws === "weiz" ? "과학고 지원학교" : "지원학교", { exact: true });
       if (ws === "weiz") await f.fill(s); else await f.selectOption(s);
       await d.getByRole("button", { name: "저장", exact: true }).click();
       if (ws !== "weiz") await x.getByRole("dialog").last().getByRole("button", { name: "바꾸기", exact: true }).click(); // 작업공간 B 는 바꾸기 전에 한 번 더 묻는다
@@ -252,7 +252,7 @@ for (const [ws, ko] of [["weiz", "A"], ["yonsei", "B"]] as const) {
     await p2.goto(`/${list}`); await idle(p2);
     await go(p, list);
     await pick(p2, B);
-    await expect(p2.getByRole("dialog", { name: "입시 정보" })).toHaveCount(0);
+    await expect(p2.getByRole("dialog", { name: "지원학교 · 담당" })).toHaveCount(0);
     await p2.close();
     await go(p, essay);
     await expect(main, "다른 탭에서 바꾼 뒤").toContainText(`${B} 문항 내용입니다.`);

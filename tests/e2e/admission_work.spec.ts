@@ -47,7 +47,7 @@ async function open(page: Page, path: string, email = "owner@test.kr") {
 }
 const table = (page: Page) => page.locator(".content table.t").first();
 /** 위 띠 입시 메뉴(표 보기 줄 대신, 항목 117) */
-const viewTab = (page: Page, name: string) => page.locator(".top").getByRole("link", { name: name === "합격·링크" ? "지원·합격" : name, exact: true });
+const viewTab = (page: Page, name: string) => page.locator(".top").getByRole("link", { name: name === "지원 결과" ? "지원·합격" : name, exact: true });
 /** 진단 한 건(점수·관문은 계산 모듈 그대로, AI 조언은 가상 글) */
 function diag(sid: string, stage: "A" | "B" | "C" | "ALL", seed: number, at: string, extra = "") {
   const ex = makeExtract(rng(seed), true);
@@ -133,7 +133,7 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 진단만은 �
   await page.getByRole("combobox", { name: "반영 학기" }).selectOption("");
   await clean(page, "생기부 진단 목록");
   await shot(page, "03_입시_학생현황_1440");
-  for (const [v, path] of [["자소서", "essay"], ["면접", "interview"], ["합격·링크", "apply"]]) {
+  for (const [v, path] of [["자소서", "essay"], ["면접", "interview"], ["지원 결과", "apply"]]) {
     await viewTab(page, v).click();
     await expect(page).toHaveURL(new RegExp(`#/weiz/${path}\\b`)); // 앞 목록 표가 남은 채로 재지 않게(주소가 바뀐 뒤 잼)
     // 작업공간 A 면접 목록은 학교 구분 탭으로 나뉘고 처음은 영재학교(항목 170 kindslice) — 가상내신관리는 과학고 지원이라 [과학고] 탭에 있음

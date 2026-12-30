@@ -21,7 +21,7 @@ test.afterAll(() => db.end());
 type J = Record<string, any>;
 const S: J = {};
 const CLASH_SC = "다른 분이 목표 점수·구간 기준을 먼저 고쳤습니다. 덮어쓰지 않고 최신 기준을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
-const CLASH_SMS = "다른 분이 문자 추가 안내를 먼저 고쳤습니다. 덮어쓰지 않고 최신 글을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
+const CLASH_SMS = "다른 분이 학생에게 보낼 문자 글을 먼저 고쳤습니다. 덮어쓰지 않고 최신 글을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -53,8 +53,8 @@ async function open(page: Page, email: string, path = "/#/weiz/record/settings")
 }
 const NAME: Record<string, string> = { "st-ed@test.kr": "설정입력", "st-ad@test.kr": "설정관리" };
 const member = (role: string) => [{ workspace_id: "weiz", area: "admission", role, center_ids: null }];
-const scCard = (page: Page) => page.getByLabel("목표 점수와 구간 기준");
-const smsCard = (page: Page) => page.locator('.card[aria-label="문자 추가 안내"]');
+const scCard = (page: Page) => page.getByLabel("목표 점수 · 몇 점이면 무엇이라고 적을지");
+const smsCard = (page: Page) => page.locator('.card[aria-label="학생에게 보낼 문자 글"]');
 const hsave = (page: Page) => page.locator(".head .hsave");
 
 test("준비: 입시 영역 켜기(시험 DB 만)·계정(입력·관리 둘)·가상 문자 안내", async ({ request }) => {
@@ -110,10 +110,10 @@ test("목표·구간 충돌(409): 처음 값을 보던 중 다른 선생님이 �
   expect((await call(request, "admSettings", {}, S.ad2)).scoring.target).toBe(306);
 });
 
-test("문자 추가 안내 충돌(409): 다른 선생님이 먼저 저장 → 최신 글로 칸을 되돌리고 알림 → 다시 저장하면 저장됨", async ({ page, request }) => {
+test("학생에게 보낼 문자 글 충돌(409): 다른 선생님이 먼저 저장 → 최신 글로 칸을 되돌리고 알림 → 다시 저장하면 저장됨", async ({ page, request }) => {
   await open(page, "st-ad@test.kr", "/#/weiz/apply/settings");
   await expect(page.getByRole("heading", { name: "지원·합격 설정" })).toBeVisible();
-  const c = smsCard(page), ta = page.getByRole("textbox", { name: "문자 추가 안내" });
+  const c = smsCard(page), ta = page.getByRole("textbox", { name: "학생에게 보낼 문자 글" });
   await expect(ta).toHaveValue("가상 처음 안내 문장");
   await ta.fill("가상 거절될 안내");
   await call(request, "admSmsNoticeSave", { notice: "가상 다른 선생님 안내" }, S.ad2);
@@ -138,7 +138,7 @@ test("권한이 빠진 뒤 저장(403): 거절된 값이 칸에 남지 않고 �
   const p2 = await page.context().newPage();
   await p2.goto("/#/weiz/apply/settings");
   await expect(p2.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  const sc = scCard(page), ta = p2.getByRole("textbox", { name: "문자 추가 안내" });
+  const sc = scCard(page), ta = p2.getByRole("textbox", { name: "학생에게 보낼 문자 글" });
   await expect(sc.getByLabel("목표 점수")).toHaveValue("306");
   // 새로 고침 없이 한 번 저장(307) → 화면이 아는 '마지막 서버 값'도 307 이어야 한다(검수 중간 #1 회귀: 처음 읽은 306 으로 돌아가면 안 됨)
   await sc.getByLabel("목표 점수").fill("307");
@@ -283,7 +283,7 @@ test("바꿔 적은 기록 칸을 건너 두 칸 뒤로 가도 물음 · 머무�
 
 test("넓은(1440px)·좁은(390px) 화면: 설정 넷(생기부·자소서·면접·지원·합격)이 기준 위반 0건 · 가로로 넘치지 않음", async ({ page }) => {
   await open(page, "st-ad@test.kr");
-  for (const [menu, title, ready] of [["record", "생기부 설정", "목표 점수와 구간 기준"], ["essay", "자소서 설정", "과학고별 자소서 문항 및 글자 수"], ["interview", "면접 설정", "AI 지시문"], ["apply", "지원·합격 설정", "엑셀 백업"]] as const) {
+  for (const [menu, title, ready] of [["record", "생기부 설정", "목표 점수 · 몇 점이면 무엇이라고 적을지"], ["essay", "자소서 설정", "과학고별 자소서 문항 및 글자 수"], ["interview", "면접 설정", "AI 지시문"], ["apply", "지원·합격 설정", "엑셀 백업"]] as const) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/#/weiz/${menu}/settings`);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();

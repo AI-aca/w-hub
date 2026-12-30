@@ -38,7 +38,7 @@ async function saveWork(tx: Tx, ws: string, t: TrackRow, by: string, b: Record<s
   onlyWeizAdm(ws);
   if (typeof b.work_manage !== "boolean") fail("입시 관리를 켤지 끌지 고르세요.");
   const on = b.work_manage as boolean;
-  if (t.status !== "active" || t.student_status !== "active") fail("입시 관리를 끝낸(또는 보관한) 학생은 구분을 바꿀 수 없습니다. 다시 관리한 뒤 바꾸세요.", 409, "done");
+  if (t.status !== "active" || t.student_status !== "active") fail("입시를 끝낸(또는 보관한) 학생은 구분을 바꿀 수 없습니다. 다시 관리한 뒤 바꾸세요.", 409, "done");
   const [cur] = await tx`select work_manage, ver from admission.profiles where track_id = ${t.id} for update`;
   const was = cur ? cur.work_manage as boolean : true;
   if (was === on) { sameVer(cur?.ver ?? 0, b.ver); return { ok: true, unchanged: true, ver: Number(cur?.ver ?? 0), work_manage: on }; }
@@ -49,7 +49,7 @@ async function saveWork(tx: Tx, ws: string, t: TrackRow, by: string, b: Record<s
 
 const passIn = (v: unknown): PassValue => {
   const s = String(v ?? "");
-  if (!["대기", "합", "불"].includes(s)) fail("합불은 대기·합·불 중에서 고르세요.");
+  if (!["대기", "합", "불"].includes(s)) fail("합격 · 불합격 · 발표 전 중에서 고르세요.");
   return s as PassValue;
 };
 const keyIn = (v: unknown): PassKey => {
@@ -72,14 +72,14 @@ export default [
       const [cur] = await tx`select ver, result_1st, result_2nd, gifted_1st, gifted_2nd, gifted_final, gifted_school from admission.profiles where track_id = ${t.id} for update`;
       sameVer(cur?.ver ?? 0, b.ver);
       const kind = kindOf(key), pre = kind === "gifted" ? "gifted" : "result", ko = fo ? "서류 1단계" : KIND_KO[kind];
-      if (fo && key === "result_final" && (cur?.result_1st === "불" || cur?.result_2nd === "불")) fail("서류 1단계가 '불'이면 최종 2단계는 '불'로 고정됩니다. 서류 1단계를 먼저 바꾸세요.");
+      if (fo && key === "result_final" && (cur?.result_1st === "불" || cur?.result_2nd === "불")) fail("서류 전형이 '불합격'이면 최종 합격은 '불합격'으로 고정됩니다. 서류 전형을 먼저 바꾸세요.");
       // 지원하지 않은 학교의 합격이 합격 사례로 들어가지 않게: 그 구분의 지원학교가 있어야 고른다(작업공간 A, 총괄 12-25). 이미 든 값은 지우지 않는다
       if (!fo && !(kind === "gifted" ? String(cur?.gifted_school ?? "").trim() : (await tx`select 1 from admission.targets where track_id = ${t.id} and btrim(school_name) <> '' limit 1`).length)) {
         fail(`${KIND_KO[kind]} 지원학교가 없습니다. [고치기]에서 지원학교를 먼저 넣으세요.`, 409, "no_school");
       }
-      if (kind === "sci" && cur?.gifted_final === "합") fail(`${SCI_SKIPPED}. 과학고 합불을 고치려면 영재학교 최종을 먼저 바꾸세요.`);
-      if ((key === `${pre}_2nd` || key === `${pre}_final`) && cur?.[`${pre}_1st`] === "불") fail(`${ko} 1차가 '불'이면 2차·최종은 '불'로 고정됩니다. 1차를 먼저 바꾸세요.`);
-      if (key === `${pre}_final` && cur?.[`${pre}_2nd`] === "불") fail(`${ko} 2차가 '불'이면 최종은 '불'로 고정됩니다. 2차를 먼저 바꾸세요.`);
+      if (kind === "sci" && cur?.gifted_final === "합") fail(`${SCI_SKIPPED}. 과학고 결과를 고치려면 영재학교 최종을 먼저 바꾸세요.`);
+      if ((key === `${pre}_2nd` || key === `${pre}_final`) && cur?.[`${pre}_1st`] === "불") fail(`${ko} 1차가 '불합격'이면 2차·최종은 '불합격'으로 고정됩니다. 1차를 먼저 바꾸세요.`);
+      if (key === `${pre}_final` && cur?.[`${pre}_2nd`] === "불") fail(`${ko} 2차가 '불합격'이면 최종은 '불합격'으로 고정됩니다. 2차를 먼저 바꾸세요.`);
       const up = passCascade(key, value);
       const ver = await saveProfile(tx, t.id, b.ver, me.email, up);
       await log(tx, me.email, "합불 고치기", { track_id: t.id, [(fo ? FOREIGN_PASS_KO[key] : undefined) ?? PASS_KO[key]]: value }, ws, AREA);
@@ -157,12 +157,12 @@ export default [
       const t = await trackOf(tx, ws, access!, b.track_id);
       const renew = b.renew === true;
       if (renew && access!.role !== "admin" && access!.role !== "owner") fail("새 링크는 관리 권한이 있어야 만들 수 있습니다.", 403, "forbidden");
-      if (t.status !== "active" || t.student_status !== "active") fail("입시 관리를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
+      if (t.status !== "active" || t.student_status !== "active") fail("입시를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
       const [p] = await tx`select is_reference, work_manage from admission.profiles where track_id = ${t.id}`;
       if (p?.is_reference) fail("참고용 학생은 링크가 없습니다.");
       if (p && !p.work_manage) fail("생기부 진단만 하는 학생은 링크가 없습니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켠 뒤 복사하세요.");
       const r = await essayToken(tx, t.student_id, me.email, renew);
-      if (!r) fail("입시 관리를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
+      if (!r) fail("입시를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
       const [n] = await tx`select value from core.settings where key = ${smsKeyOf(ws)}`;
       const [h] = isForeign(ws) ? await tx`select value from core.settings where key = ${smsHeadKeyOf(ws)}` : [];
       await log(tx, me.email, renew ? "학생 새 링크" : "학생 링크 복사", { track_id: t.id, created: r!.created, sms: b.sms === true }, ws, AREA);

@@ -255,11 +255,11 @@ function chipsOf(rows: Row[]): QChip<Row>[] {
     return [
       { key: "gf", label: "영재학교 최종 합격", test: (r) => r.gifted_final === "합", tone: "ok" },
       { key: "sf", label: "과학고 최종 합격", test: (r) => !giftedPassed(r) && r.result_final === "합", tone: "ok" },
-      { key: "pf", label: "합격 합계", test: (r) => r.gifted_final === "합" || r.result_final === "합", title: "둘 다 합격해도 한 명" },
-      { key: "sa", label: "과학고 지원", test: (r) => !giftedPassed(r), title: "영재학교 최종 합격 학생은 뺌" },
+      { key: "pf", label: "합격한 학생 모두", test: (r) => r.gifted_final === "합" || r.result_final === "합", title: "둘 다 합격해도 한 명" },
+      { key: "sa", label: "과학고에 지원할 학생", test: (r) => !giftedPassed(r), title: "영재학교 최종 합격 학생은 뺌" },
       { key: "nd", label: `지원학교 미정(${KIND_KO[L.kind]})`, test: (r) => (L.kind === "gifted" ? !r.gifted_school : !giftedPassed(r) && !r.target_school && !giftedOnly(r)), tone: "warn", ...(L.kind === "sci" ? { title: "영재학교만 지원한 학생은 뺌" } : {}) },
       // 홈 할 일 '지원·합격 · 합불 미입력'과 같은 판정(lib admission_sci passOpen, 주소 f=nr)
-      { key: "nr", label: "합불 미입력", test: (r) => passOpen(r, foTarget(r.target_school), false), tone: "warn", title: "지원했는데 최종이 아직 합·불로 정해지지 않은 학생('대기' 포함)" },
+      { key: "nr", label: "결과 안 넣은 학생", test: (r) => passOpen(r, foTarget(r.target_school), false), tone: "warn", title: "지원했는데 최종 결과가 아직 없는 학생('발표 전' 포함)" },
     ];
   }
   return [
@@ -364,7 +364,7 @@ function listMain(app: App, only = ""): TemplateResult {
   if (es && (EL.ws !== app.ws || EL.done !== L.withDone || EL.seen !== E.loads || (!EL.data && !EL.loading)) && !EL.err) { EL.seen = E.loads; void loadEssayList(app, L.withDone); }
   if (iq && (IL.ws !== app.ws || IL.done !== L.withDone || IL.seen !== Q.loads || (!IL.data && !IL.loading)) && !IL.err) { IL.seen = Q.loads; void loadIqList(app, L.withDone); }
   // 작업공간 B(외고·국제고, 7단계): 칸·숫자·안내가 다르다(foreign_list.ts·foreign_pass.ts). [면접] 보기는 공통과제 상태도 받는다
-  const fo = isFo(app.ws), info = infoMode(app, sci, L.withDone); // info = 지원·합격 [연락처·담당] 표(두 작업공간·입력 이상, 167 — infolist.ts)
+  const fo = isFo(app.ws), info = infoMode(app, sci, L.withDone); // info = 지원·합격 [연락처] 표(두 작업공간·입력 이상, 167 — infolist.ts)
   if (fo && iq && (AL.ws !== app.ws || AL.seen !== Q.loads || (!AL.data && !AL.loading)) && !AL.err) { AL.seen = Q.loads; void loadAsgList(app); }
   // 두 작업공간 같은 lean(학생 칸 아래 학교 · 학년도 칸은 '관리 중 전체'일 때만, 다섯째 묶음)
   const cols: Col<Row>[] = fo ? lean(iq ? foIqCols(app) : es ? essayCols(app, (r) => dlgHref(app, "e", r.student_id, r.track_id)) : info ? infoCols(app) : sci ? foSciCols(app)

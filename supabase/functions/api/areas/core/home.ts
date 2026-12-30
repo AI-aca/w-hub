@@ -270,7 +270,7 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
     // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기·합불 미입력·진단 전은 목록 칩도 참고용을 세므로 그대로
     essay: group(live.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
     iq: group(live.filter((r) => ans.has(r.track_id)), "면접 내가 볼 답이 있는 학생", stu("interview")),
-    pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 합불 미입력", stu("apply")),
+    pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 결과 안 넣은 학생", stu("apply")),
   };
   await nameShown(tx, named, all); // 입시 목록과 같은 명단에서 가른 글
   return out;
@@ -279,7 +279,7 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
 const ADM_TODO = [
   { key: "adm_essay", part: "essay", title: "자소서 · 첨삭 대기", page: "essay", f: "rw" },
   { key: "adm_iq", part: "iq", title: "면접 · 내가 볼 답이 있는 학생", page: "interview", f: "rw" },
-  { key: "adm_pass", part: "pass", title: "지원·합격 · 합불 미입력", page: "apply", f: "nr" },
+  { key: "adm_pass", part: "pass", title: "지원·합격 · 결과 안 넣은 학생", page: "apply", f: "nr" },
 ] as const;
 
 export default [

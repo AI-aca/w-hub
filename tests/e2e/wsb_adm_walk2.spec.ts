@@ -154,7 +154,7 @@ test("(나-2) 관리 계정: 이미 있는 학생 등록 → 지원·합격에�
   S.applyUrl = page.url().replace(/^.*#/, "#");
   console.log("APPLY", S.applyUrl, "rows", rowsShown, "|", String(S.applyHead).slice(0, 300));
   expect(rowsShown, "그 학생 줄만").toBe(1);
-  await press(row(page, NAME).getByRole("button", { name: `${NAME} 입시 정보 고치기` }));
+  await press(row(page, NAME).getByRole("button", { name: `${NAME} 지원학교 · 담당 고치기` }));
   const ed = page.getByRole("dialog").last();
   await expect(ed).toBeVisible();
   S.editDlg = await flat(ed);

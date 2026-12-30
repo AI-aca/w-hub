@@ -264,7 +264,7 @@ Deno.test({ name: "⑥ 옛 링크(D-20 B안, 대소문자·숫자 10~15자): 새
   eq(await P("stuHome", "gasang0old34"), CLOSED, "새 링크를 만들면 옛 링크도 막힘");
 }});
 
-Deno.test({ name: "⑦ 입학요강·기출: 숨기지 않은 파일 목록과 10분 보기 주소만(내려받기 이름 없음·숨긴 파일 404·올린 사람 안 보냄)", ...opts, fn: async () => {
+Deno.test({ name: "⑦ 입학요강·지난 입학시험: 숨기지 않은 파일 목록과 10분 보기 주소만(내려받기 이름 없음·숨긴 파일 404·올린 사람 안 보냄)", ...opts, fn: async () => {
   const [a] = await sql`insert into admission.materials (workspace_id, kind, school_name, file_name, storage_bucket, storage_path, file_size, created_by)
     values ('weiz', 'guide', ${SCH}, '2028_가상요강.pdf', 'materials', 'guide/1700000000001_aaaaaaaaaaaa.pdf', 10, 'sad@test.kr') returning id::int as id`;
   const [h] = await sql`insert into admission.materials (workspace_id, kind, school_name, file_name, storage_bucket, storage_path, file_size, status, created_by)

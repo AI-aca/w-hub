@@ -431,7 +431,7 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
   await expect(page.getByLabel(new RegExp(`${who}.* 1차 합불$`)).first()).toHaveValue("합");
   await shot(page, "지원합격_합");
   const p1 = await homeKey(page, '.ht-g[data-key="adm_pass"]');
-  done("5f. 지원·합격 1차 합", "새로 고친 뒤 남음", `홈 합불 미입력 앞: ${p0 || "없음"} / 뒤: ${p1 || "없음"}`);
+  done("5f. 지원·합격 1차 합", "새로 고친 뒤 남음", `홈 결과 안 넣은 학생 앞: ${p0 || "없음"} / 뒤: ${p1 || "없음"}`);
 });
 
 test("6 실전특강 주간 기록: 이 선생님 칸 · 과제 넣기 → 새로 고침 · 평가 · 반편성 · 리포트(실전특강은 센터 범위 없음)", async ({ page }) => {

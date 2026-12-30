@@ -44,7 +44,7 @@ export function infoBar(app: App, withDone: boolean, kind: TemplateResult | type
   const b = (on: boolean, l: string) => html`<button role="tab" aria-selected=${INFO.on === on ? "true" : "false"} class=${INFO.on === on ? "on" : ""}
       @click=${() => { INFO.on = on; L.tbl.sort = ""; app.redraw(); }}>${l}</button>`;
   // 두 고르기는 한 줄(원장님 12-29 '굳이 아래 두면서 공간을 낭비하는 이유는?')
-  return html`${row(html`<div class="seg" role="tablist" aria-label="지원·합격 표" style="margin-right:var(--sp-3)">${b(false, "합격·링크")}${b(true, "연락처·담당")}</div>${INFO.on ? nothing : kind}`)}
+  return html`${row(html`<div class="seg" role="tablist" aria-label="지원·합격 표" style="margin-right:var(--sp-3)">${b(false, "지원 결과")}${b(true, "연락처")}</div>${INFO.on ? nothing : kind}`)}
     ${INFO.on && INFO.err ? failHere(INFO.err, () => { INFO.err = ""; void loadContacts(app, withDone); }) : nothing}`;
 }
 
@@ -71,7 +71,7 @@ export function infoCols(app: App): Col<Row>[] {
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: (r) => one(targetCell(r)) },
     { key: "tn", label: "담당 선생님", value: (r) => r.teacher_name || null, cell: (r) => txt(r.teacher_name ?? "") },
     ...contact,
-    { key: "m", label: "입시 정보", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); foEditDialog(app, r); }}>입시 정보</button>` },
+    { key: "m", label: "지원학교 · 담당", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 지원학교 · 담당 고치기`} @click=${(e: Event) => { e.stopPropagation(); foEditDialog(app, r); }}>고치기</button>` },
   ];
   return [
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
@@ -81,9 +81,9 @@ export function infoCols(app: App): Col<Row>[] {
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
     { key: "tg", label: "영재학교 지원학교", value: (r) => r.gifted_school || null, cell: (r) => txt(r.gifted_school) },
     { key: "ts", label: "과학고 지원학교", value: (r) => r.target_school || null, cell: (r) => txt(r.target_school) },
-    { key: "tm", label: "수학 담당", value: (r) => r.math_teacher || null, cell: (r) => txt(r.math_teacher) },
-    { key: "tc", label: "과학 담당", value: (r) => r.science_teacher || null, cell: (r) => txt(r.science_teacher) },
+    { key: "tm", label: "수학 선생님", value: (r) => r.math_teacher || null, cell: (r) => txt(r.math_teacher) },
+    { key: "tc", label: "과학 선생님", value: (r) => r.science_teacher || null, cell: (r) => txt(r.science_teacher) },
     ...contact,
-    { key: "m", label: "입시 정보", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보`} @click=${(e: Event) => { e.stopPropagation(); editDialog(app, r); }}>입시 정보</button>` },
+    { key: "m", label: "지원학교 · 담당", value: () => null, cell: (r) => html`<button class="btn sm" aria-label=${`${label(r)} 지원학교 · 담당 고치기`} @click=${(e: Event) => { e.stopPropagation(); editDialog(app, r); }}>고치기</button>` },
   ];
 }

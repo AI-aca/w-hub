@@ -61,7 +61,7 @@ const reset = (app: App) => { M.rows = null; M.year = ""; M.school = ""; void lo
 
 export function materialsMain(app: App): TemplateResult {
   const fo = app.ws === "yonsei"; // 작업공간 B: 입학요강만(기출문제 없음, 54번 E-12) — 화면 이름도 '입학요강'
-  const hd = head({ title: fo ? "입학요강" : "입학요강·기출" }); // 제목 = 화면 이름. 고른 자료 종류는 아래 탭이 보인다(화면_기준 3장 3번)
+  const hd = head({ title: fo ? "입학요강" : "입학요강·지난 입학시험" }); // 제목 = 화면 이름. 고른 자료 종류는 아래 탭이 보인다(화면_기준 3장 3번)
   // 작업공간을 바꾸면 앞 작업공간 요청은 버리고(번호 올림) 바로 새로 부른다
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, rows: null, err: "", ups: [], archived: false, kind: "guide", schools: null, gifted: [], loading: false, seq: M.seq + 1 });
   if (!M.rows && !M.loading && !M.err) void load(app);
@@ -74,13 +74,13 @@ export function materialsMain(app: App): TemplateResult {
   const list = all.filter((m) => (!M.year || matYearOf(m.file_name) === M.year) && (!M.school || schoolOf(m) === M.school));
   return html`${hd}<div class="content">
     ${fo ? nothing : kinds}
-    ${wide ? uploadCard(app) : admin ? wideNote(fo ? "입학요강" : "입학요강·기출 자료") : nothing}
+    ${wide ? uploadCard(app) : admin ? wideNote(fo ? "입학요강" : "입학요강·지난 입학시험") : nothing}
     <div class="card" aria-label=${`${MAT_KIND_KO[M.kind]} 목록`}><div class="cb">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
         <select class="sel" aria-label="연도" style="width:auto" .value=${M.year} @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
-          <option value="">연도 전체</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
+          <option value="">전체 연도</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
         <select class="sel" aria-label="학교" style="width:auto" .value=${M.school} @change=${(e: Event) => { M.school = (e.target as HTMLSelectElement).value; app.redraw(); }}>
-          <option value="">학교 전체</option>${schoolOpts(M.school)}<option value="기타">기타</option></select>
+          <option value="">전체 학교</option>${schoolOpts(M.school)}<option value="기타">기타</option></select>
         <span class="note">${M.archived ? "숨긴 파일" : "파일"} ${list.length}개</span>
         <div class="sp" style="flex:1"></div>
         ${admin ? html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${M.archived}
@@ -147,8 +147,8 @@ function uploadCard(app: App): TemplateResult {
   };
   const ups = M.ups.filter((u) => u.kind === M.kind), ready = ups.filter((u) => u.state === "");
   return html`<div class="card" aria-label=${`${MAT_KIND_KO[M.kind]} 올리기`}><div class="cb">
-    <h2 style="font-size:var(--fs-l);margin:0 0 6px">${MAT_KIND_KO[M.kind]} 올리기 <span class="note">(관리)</span></h2>
-    <p class="note" style="margin:0 0 8px">PDF 를 고르면 학교를 파일 이름에서 찾아 채웁니다. 다르면 고친 뒤 올리세요. 비공개 저장소에 저장되어 W-HUB 로그인한 선생님만 봅니다.</p>
+    <h2 style="font-size:var(--fs-l);margin:0 0 6px">${MAT_KIND_KO[M.kind]} 올리기 <span class="note">(관리 권한)</span></h2>
+    <p class="note" style="margin:0 0 8px">PDF 를 고르면 학교를 파일 이름에서 찾아 채웁니다. 다르면 고친 뒤 올리세요. 로그인한 선생님만 볼 수 있습니다.</p>
     ${filePick({ name: `${MAT_KIND_KO[M.kind]} PDF 고르기`, label: "PDF 고르기", accept: "application/pdf,.pdf", multiple: true, disabled: M.busy, hint: "18MB 까지", onFiles: pick })}
     ${ups.length ? html`<div class="tbox" style="margin-top:8px"><table class="t"><thead><tr><th>파일</th><th>학교</th><th>상태</th><th>다시 보내기</th><th>빼기</th></tr></thead><tbody>
       ${ups.map((u, i) => html`<tr><td class="l">${u.name} <span class="note">${mb(u.file.size)}</span></td>

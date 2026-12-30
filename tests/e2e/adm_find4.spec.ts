@@ -104,7 +104,7 @@ test("2·3 학생 화면 [지원·합격]: '지원·합격에서 넣기' → 그
   await shot(page, "2a_학생화면_지원합격");
   if (!BEFORE) {
     await card.getByRole("button", { name: "학생 링크 복사" }).click();
-    await expect(page.locator("#toasts")).toContainText("배포용 개별 링크가 복사되었습니다", { timeout: 20_000 });
+    await expect(page.locator("#toasts")).toContainText("학생 링크를 복사했습니다", { timeout: 20_000 });
     expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied.at(-1) ?? "")).toContain("?student=");
     await shot(page, "3_학생링크_복사");
   }

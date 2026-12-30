@@ -1611,7 +1611,7 @@ export const TASKS: Task[] = [
     "p-ps-1": async (p) => {
       await click(p, top(p, ui("p-ps-1", 0)));
       await expect(p.getByRole("heading", { name: ui("p-ps-1", 1), exact: true })).toBeVisible(LOAD);
-      await click(p, p.getByRole("button", { name: `${NAMES[1]} 입시 정보 ${ui("p-ps-1", 2)}`, exact: true }));
+      await click(p, p.getByRole("button", { name: `${NAMES[1]} 지원학교 · 담당 ${ui("p-ps-1", 2)}`, exact: true }));
       await expect(dlg(p).getByLabel(ui("p-ps-2", 0), { exact: true })).toBeVisible(LOAD);
     },
     "p-ps-2": async (p) => {

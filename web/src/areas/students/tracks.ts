@@ -127,7 +127,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   archived?: boolean }): TemplateResult {
   const setWork = async (g: SciReg, on: boolean) => {
     if (o.busy) return;
-    if (!on && !await ask("입시 관리 끄기", `입시 ${g.school_year}학년도를 '${TRACK_KO.record}'으로 바꿀까요? 자소서·면접·합불 자료는 그대로 남고 입시의 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다. ${linkOff(g, d.sci_regs)} 생기부 진단은 그대로 씁니다.`, "생기부 진단만으로")) { o.setBusy(false); return; } // 취소: 다시 그려 칸을 켬으로 되돌림(live)
+    if (!on && !await ask("입시 관리 끄기", `입시 ${g.school_year}학년도를 '${TRACK_KO.record}'으로 바꿀까요? 자소서·면접·합불 자료는 그대로 남고 입시의 [자소서]·[면접] 목록과 지원 결과 보기에서만 빠집니다. ${linkOff(g, d.sci_regs)} 생기부 진단은 그대로 씁니다.`, "생기부 진단만으로")) { o.setBusy(false); return; } // 취소: 다시 그려 칸을 켬으로 되돌림(live)
     const was = g.work_manage;
     g.work_manage = on; // 저장하는 동안 칸이 바라는 값으로 보이게(실패하면 되돌림)
     o.setBusy(true);
@@ -143,7 +143,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   /** 저장했으면 true */
   const save = async (school_year: number, status: "active" | "done", ver?: number, work?: "manage" | "record"): Promise<boolean> => {
     if (o.busy) return false;
-    if (status === "done" && !work && !await ask("입시 관리 끝내기", endAsk(school_year), "끝내기")) return false;
+    if (status === "done" && !work && !await ask("입시 끝내기", endAsk(school_year), "끝내기")) return false;
     o.setBusy(true);
     let ok = false;
     try {

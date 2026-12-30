@@ -130,8 +130,8 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await idle(page);
   await expect(row(page, NAME)).toHaveCount(1);
   await shot(page, "01_지원합격_목록");
-  await press(row(page, NAME).getByRole("button", { name: new RegExp(`${NAME}.*문자 복사`) }));
-  await expect(page.locator("#toasts")).toContainText("배포용 문자 내용과 링크가 복사되었습니다.");
+  await press(row(page, NAME).getByRole("button", { name: new RegExp(`${NAME}.*문자에 붙일 글 복사`) }));
+  await expect(page.locator("#toasts")).toContainText("문자 글과 링크를 복사했습니다.");
   await expect.poll(copied).toContain("?student=");
   const sms = await copied();
   S.smsLines = sms.split("\n").length;

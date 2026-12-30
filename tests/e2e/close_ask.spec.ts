@@ -131,9 +131,9 @@ test("성적표 코멘트: 저장하는 동안 더 쓴 글이 남은 채 다음 
   }
 });
 
-for (const [ws, lab] of [["weiz", "수학 담당 선생님"], ["yonsei", "담당 선생님"]] as const) test(`입시 정보 창(${ws === "weiz" ? "작업공간 A" : "작업공간 B"})`, async ({ page }) => {
+for (const [ws, lab] of [["weiz", "수학 선생님"], ["yonsei", "담당 선생님"]] as const) test(`입시 정보 창(${ws === "weiz" ? "작업공간 A" : "작업공간 B"})`, async ({ page }) => {
   await openAs(page, `/#/${ws}/apply?y=all`);
-  const box = dlg(page, "입시 정보"), go = () => page.getByRole("button", { name: /입시 정보 고치기$/ }).click(), f = box.getByLabel(lab, { exact: true });
+  const box = dlg(page, "지원학교 · 담당"), go = () => page.getByRole("button", { name: /지원학교 · 담당 고치기$/ }).click(), f = box.getByLabel(lab, { exact: true });
   await go(); await plain(page, box);
   await go(); await f.fill("가상 선생님"); await keeps(page, box, f, "가상 선생님", `입시정보_${ws === "weiz" ? "A" : "B"}`);
 });

@@ -170,7 +170,7 @@ async function recordSrc(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: n
 /** 만들 수 있는지(원본 runSingleAIQuestions 의 앞 확인): 자소서 기반은 그 기준 학교 자소서가 '최종제출'(두 학교 학생은 학교마다 — 0026), 생기부 기반은 그 기준의 읽어 둔 생기부가 있어야 */
 export async function iqReady(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): Promise<Record<IqKind, string>> {
   const f = await recordFile(tx, ctx, basis), pc = psSchool(ctx, basis), two = splitOf(ctx, "ps", basis);
-  return { ps: !pc ? `${basis === "gifted" ? "영재학교" : "과학고"} 지원학교가 없습니다. 지원·합격 › 합격·링크 › [입시 정보]에서 정해 주세요.`
+  return { ps: !pc ? `${basis === "gifted" ? "영재학교" : "과학고"} 지원학교가 없습니다. 지원·합격 › 지원 결과 표의 [고치기]에서 정해 주세요.`
       : pc.profile.essay_status === "최종제출" ? ""
       : two ? `${pc.target} 자소서가 최종 제출 전입니다(지금 ${pc.profile.essay_status}). [자소서] 탭에서 최종 제출해 주세요.`
       : "자소서가 최종 제출 전입니다. [자소서] 탭에서 최종 제출해 주세요.",

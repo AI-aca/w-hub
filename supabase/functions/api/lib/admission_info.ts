@@ -124,7 +124,7 @@ export function admInfoAllowed(adm: AreaAccess | null, sci: boolean): AreaAccess
 /** 방금 등록한 입시 줄에 입시 칸 넣기(studentBulkSave 의 줄 savepoint 안). 맡은 센터는 입시 영역 권한으로 다시 확인(trackOf).
  *  그 학년도에 이미 등록돼 있던 학생(fresh = false)이면 넣지 않고 그 줄을 실패로 — 지금 값을 모르는 채 덮어쓰지 않는다(입시 정보 창에서 고침) */
 export async function admInfoForNew(tx: Tx, ws: string, adm: AreaAccess, studentId: string, year: number, info: Record<string, unknown>, by: string, fresh: boolean) {
-  if (!fresh) fail(`이 학생은 이미 입시 ${year}학년도에 등록되어 있어 지원학교·참고용은 여기서 넣지 않았습니다. 지원·합격 › 합격·링크 › [입시 정보]에서 고치세요.`);
+  if (!fresh) fail(`이 학생은 이미 입시 ${year}학년도에 등록되어 있어 지원학교·참고용은 여기서 넣지 않았습니다. 지원·합격 › 지원 결과 표의 [고치기]에서 고치세요.`);
   const [r] = await tx`select id::int as id from people.student_tracks where student_id = ${studentId} and track = ${trackOfWs(ws)} and school_year = ${year}`;
   const t = await trackOf(tx, ws, adm, r?.id);
   const plan = await admInfoPlan(tx, ws, t, info);

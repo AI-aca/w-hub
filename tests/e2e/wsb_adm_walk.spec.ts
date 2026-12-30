@@ -121,7 +121,7 @@ test("작업공간 B 입시: 학생 넣기 → 생기부·진단 → 손 채점 
   const grades = await reg.getByLabel("1번째 줄 학년").locator("option").allTextContents();
   console.log("학년 고르기:", grades.join(" / "));
   await pick(reg.getByLabel("1번째 줄 학년"), { label: grades.find((g) => /중3|중학교 3/.test(g)) ?? grades[1] });
-  const box = reg.getByRole("group", { name: "입시 정보" });
+  const box = reg.getByRole("group", { name: "지원학교 · 담당" });
   await pick(box.getByLabel("지원학교"), SCH);
   await type(box.getByLabel("담당 선생님"), TEACHER);
   const cls = (await box.getByLabel("학급").locator("option").allTextContents()).filter((t) => t.trim() && !/고르|없음|미정/.test(t));

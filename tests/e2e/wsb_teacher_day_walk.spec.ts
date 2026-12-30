@@ -348,6 +348,6 @@ test("5 생기부 · 자소서 · 면접 · 지원·합격: 선생님 센터 학
   await shot(page, "입시_지원합격_한학생_합");
   done("5b. 지원·합격 → 학생 → [지원·합격에서 넣기] → 서류 전형 합", "새로 고친 뒤 남음", decodeURIComponent(page.url().replace(/^.*#/, "#")));
   const p1 = await homeKey(page, '.ht-g[data-key="adm_pass"]');
-  done("5c. 홈 합불 미입력 묶음", "-", `앞: ${p0 || "없음"} / 뒤: ${p1 || "없음"}`);
+  done("5c. 홈 결과 안 넣은 학생 묶음", "-", `앞: ${p0 || "없음"} / 뒤: ${p1 || "없음"}`);
   expect(BAD, "500 · 화면 오류").toEqual([]);
 });

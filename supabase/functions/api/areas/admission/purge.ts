@@ -111,7 +111,7 @@ export default [
     name: "admMatPurge", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }): Promise<Plan> => {
       admWs(ws);
-      admWideOnly(access!, "입학요강·기출 자료");
+      admWideOnly(access!, "입학요강·지난 입학시험");
       const [m] = await tx`update admission.materials set status = 'archived' where id = ${idOf(b.id)} and workspace_id = ${ws} returning id::int as id, storage_bucket as bucket, storage_path as path, file_name, legacy_key`;
       if (!m) fail("없는 파일입니다.", 404, "not_found");
       await startLog(tx, "mat", m.id, me.email, ws, { file_name: m.file_name, legacy_key: m.legacy_key });

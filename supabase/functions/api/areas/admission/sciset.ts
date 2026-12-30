@@ -141,10 +141,10 @@ export default [
       admWideOnly(access!, "문자 안내");
       const baseAt = baseAtOpt(b.base_at);
       const v = String(b.notice ?? "").replace(/\r\n/g, "\n").trim();
-      if (v.length > SMS_NOTICE_MAX) fail(`문자 추가 안내는 ${SMS_NOTICE_MAX}자까지입니다.`);
+      if (v.length > SMS_NOTICE_MAX) fail(`학생에게 보낼 문자 글은 ${SMS_NOTICE_MAX}자까지입니다.`);
       const SMS_KEY = smsKeyOf(ws), fo = isForeign(ws);
       const head = fo && b.head !== undefined ? String(b.head ?? "").replace(/\s+/g, " ").trim() : null;
-      if (head !== null && head.length > SMS_HEAD_MAX) fail(`문자 머리말은 ${SMS_HEAD_MAX}자까지입니다.`);
+      if (head !== null && head.length > SMS_HEAD_MAX) fail(`문자 첫 줄은 ${SMS_HEAD_MAX}자까지입니다.`);
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-setting|${SMS_KEY}`}))`;
       const [cur] = await tx`select to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = ${SMS_KEY}`;
       sameAt(cur?.updated_at ?? null, baseAt);

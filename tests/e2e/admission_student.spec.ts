@@ -266,7 +266,7 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await openStu(page);
   await nav(page, "예상질문 연습").click();
   const card = page.getByLabel("내 예상질문 연습");
-  await expect(card.locator("dt")).toHaveText(["센터명", "현재 학교", "지원학교", "수학 담당", "과학 담당", "생기부로 만든 질문", "자소서로 만든 질문"]);
+  await expect(card.locator("dt")).toHaveText(["센터명", "현재 학교", "지원학교", "수학 선생님", "과학 선생님", "생기부로 만든 질문", "자소서로 만든 질문"]);
   await expect(card).toContainText("아직 없음");
   await card.getByRole("button", { name: "연습하기" }).click();
   await expect(page.getByLabel("고른 질문")).toContainText("가상 출제 의도 1");
@@ -393,7 +393,7 @@ test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바�
   expect(errs, "학생 링크 답 첨삭(색 층 · 390): 콘솔 오류 0건").toEqual([]);
 });
 
-test("입학요강·기출·사용안내: 목록(보기만) · 매뉴얼 문구", async ({ page }) => {
+test("입학요강·지난 입학시험·사용안내: 목록(보기만) · 매뉴얼 문구", async ({ page }) => {
   await openStu(page);
   await nav(page, "입학요강").click();
   await expect(page.getByRole("heading", { name: "입학요강 목록" })).toBeVisible();

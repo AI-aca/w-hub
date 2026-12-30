@@ -119,7 +119,7 @@ test("모의면접 날짜 추가: 면접관 이름을 이어 붙여 400자를 �
 
 test("생기부 설정: 구간 문구 40자", async ({ page }) => {
   await openAs(page, OWNER, "/#/weiz/record/settings", 60_000);
-  const card = page.getByLabel("목표 점수와 구간 기준"), c = card.getByLabel("1번째 구간 문구"), save = card.getByRole("button", { name: "저장", exact: true }), told = (t: string) => page.locator("main, #toasts").filter({ hasText: t }).first();
+  const card = page.getByLabel("목표 점수 · 몇 점이면 무엇이라고 적을지"), c = card.getByLabel("1번째 구간 문구"), save = card.getByRole("button", { name: "저장", exact: true }), told = (t: string) => page.locator("main, #toasts").filter({ hasText: t }).first();
   await over(page, c, 40, "설정_구간문구");
   if ((await c.inputValue()).length > 40) { await save.click(); await expect(told("문구는 40자까지입니다")).toBeVisible(); await expect(c).toHaveValue(long(90)); }
   await put(page, c, long(40)); await save.click(); await expect(told("저장했습니다")).toBeVisible();
@@ -178,7 +178,7 @@ test("학생 링크: 예상질문 답 20,000자", async ({ page }) => {
   await put(page, a, "줄인 내 답"); await save.click(); await expect.poll(now).toBe("줄인 내 답");
 });
 
-test("입시 설정(틀95): 자소서 문항의 항목명 40 · 내용 3,000 · 문자 추가 안내 1,000 — 넘치면 남고, 거절돼도 남음 → 줄이면 저장", async ({ page }) => {
+test("입시 설정(틀95): 자소서 문항의 항목명 40 · 내용 3,000 · 학생에게 보낼 문자 글 1,000 — 넘치면 남고, 거절돼도 남음 → 줄이면 저장", async ({ page }) => {
   await openAs(page, OWNER, "/#/weiz/essay/settings", 60_000);
   await page.getByRole("button", { name: `${SCH} 기본 고치기` }).click();
   const d = page.getByRole("dialog", { name: "자소서 문항 고치기" }), body = d.getByLabel("1번 문항 내용"), name = d.getByLabel("1번 문항 이름"), save = d.getByRole("button", { name: "자소서 문항 저장" });
@@ -188,9 +188,9 @@ test("입시 설정(틀95): 자소서 문항의 항목명 40 · 내용 3,000 · 
   await put(page, body, long(3000)); await save.click(); await expect(d).toHaveCount(0);
   expect((await db`select q.content from admission.essay_questions q join admission.essay_schools s on s.id = q.school_id where s.school_name = ${SCH}`)[0].content).toBe(long(3000));
   await page.goto("/#/weiz/apply/settings");
-  const sms = page.getByRole("textbox", { name: "문자 추가 안내" }), card = page.locator('[aria-label="문자 추가 안내"]').filter({ has: page.getByRole("button", { name: "저장", exact: true }) }).first();
+  const sms = page.getByRole("textbox", { name: "학생에게 보낼 문자 글" }), card = page.locator('[aria-label="학생에게 보낼 문자 글"]').filter({ has: page.getByRole("button", { name: "저장", exact: true }) }).first();
   await over(page, sms, 1000, "설정_문자안내");
-  if ((await sms.inputValue()).length > 1000) { await card.getByRole("button", { name: "저장", exact: true }).click(); await expect(card).toContainText("문자 추가 안내는 1000자까지입니다"); await expect(sms).toHaveValue(long(1050)); }
+  if ((await sms.inputValue()).length > 1000) { await card.getByRole("button", { name: "저장", exact: true }).click(); await expect(card).toContainText("학생에게 보낼 문자 글은 1000자까지입니다"); await expect(sms).toHaveValue(long(1050)); }
   await put(page, sms, "줄인 안내"); await card.getByRole("button", { name: "저장", exact: true }).click(); await expect(card).toContainText("저장했습니다");
   await page.reload(); await expect(sms).toHaveValue("줄인 안내");
 });

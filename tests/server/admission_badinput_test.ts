@@ -88,8 +88,8 @@ Deno.test({ name: "너무 긴 글 · 빈 칸 · 고를 수 없는 값: 막고 �
   const bv = await trackVer("B");
   refused("B", "합불 · 받지 않는 칸(2차)", "result_2nd", await B("admPassSave", { track_id: K.B, key: "result_2nd", value: "합", ver: bv }), 400,
     "외고·국제고 합불은 서류 1단계·최종 2단계 중에서 고르세요.");
-  refused("B", "합불 · 빈 값", "''", await B("admPassSave", { track_id: K.B, key: "result_1st", value: "", ver: bv }), 400, "합불은 대기·합·불 중에서 고르세요.");
-  refused("B", "문자 머리말", "41자", await B("admSmsNoticeSave", { notice: "가상 안내", head: "가".repeat(41) }), 400, "문자 머리말은 40자까지입니다.");
+  refused("B", "합불 · 빈 값", "''", await B("admPassSave", { track_id: K.B, key: "result_1st", value: "", ver: bv }), 400, "합격 · 불합격 · 발표 전 중에서 고르세요.");
+  refused("B", "문자 첫 줄", "41자", await B("admSmsNoticeSave", { notice: "가상 안내", head: "가".repeat(41) }), 400, "문자 첫 줄은 40자까지입니다.");
   const asg = (o: J) => ({ school_year: YR, sig: "", items: [{ label: "가상과제", content: "가상 내용", ...o }] });
   refused("B", "공통과제 · 이름", "빈 칸", await B("admAsgSave", asg({ label: "" })), 400, /과제/);
   refused("B", "공통과제 · 이름", "41자", await B("admAsgSave", asg({ label: "가".repeat(41) })), 400, /40자/);

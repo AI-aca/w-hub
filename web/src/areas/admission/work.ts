@@ -67,7 +67,7 @@ export function linkOff(reg: Reg, regs: Reg[]): string {
 export function offMessage(c: WorkCounts | undefined, link = "학생 링크도 닫힙니다(다시 켜면 같은 링크가 열립니다)."): string {
   const parts = c ? [c.essays && `자소서 ${c.essays}문항`, c.interviews && `예상질문 ${c.interviews}묶음`, c.answers && `학생 답 ${c.answers}건`,
     c.targets && `지원학교 ${c.targets}곳`, c.results && `합불 ${c.results}칸`].filter(Boolean) : [];
-  const data = c && n(c) ? `자료 ${n(c)}건(${parts.join(" · ")})은 그대로 남고 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다.` : "[자소서]·[면접] 목록과 합격·링크 보기에서 빠집니다.";
+  const data = c && n(c) ? `자료 ${n(c)}건(${parts.join(" · ")})은 그대로 남고 [자소서]·[면접] 목록과 지원 결과 보기에서만 빠집니다.` : "[자소서]·[면접] 목록과 지원 결과 보기에서 빠집니다.";
   return `이 학생을 '${WORK_KO.record}' 학생으로 바꿀까요? ${data} ${link} 생기부 진단·점수 근거는 그대로 씁니다.`;
 }
 
