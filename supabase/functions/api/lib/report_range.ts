@@ -45,14 +45,18 @@ export function dayOf(s: Pick<RSet, "mocks_only" | "to_on"> & { class_on?: strin
   return term.starts_on && today < term.starts_on ? term.starts_on : term.ends_on && term.ends_on < today ? term.ends_on : today;
 }
 
-export async function setOf(tx: Tx, termId: number, no: number): Promise<RSet | null> {
-  return (await setsOf(tx, [termId])).find((s) => s.no === no) ?? null;
+/** gone = true 면 삭제한(감춘, 0057) 리포트에서 찾는다 */
+export async function setOf(tx: Tx, termId: number, no: number, gone = false): Promise<RSet | null> {
+  return (await setsOf(tx, [termId], gone)).find((s) => s.no === no) ?? null;
 }
-export type SetRow = RSet & { made_on: string; by_name: string };
-export async function setsOf(tx: Tx, termIds: number[]): Promise<SetRow[]> {
+export type SetRow = RSet & { made_on: string; by_name: string; deleted_on: string | null; deleted_name: string };
+/** 만든 리포트(삭제한 것은 빼고). gone = true 면 삭제한 것만 — 나중에 삭제한 것 먼저 */
+export async function setsOf(tx: Tx, termIds: number[], gone = false): Promise<SetRow[]> {
   const rows = await tx`select s.term_id::int as term_id, s.no::int as no, s.name, s.mocks_only, s.from_term_id::int as from_term_id, s.from_on::text as from_on, s.to_on::text as to_on, s.mock_ids::bigint[] as mock_ids,
-      s.target, s.class_ids::bigint[] as class_ids, s.student_ids::text[] as student_ids, s.class_on::text as class_on, s.ver::int as ver, to_char(s.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as made_on, coalesce(u.name, '') as by_name
-    from class.report_sets s left join core.users u on u.email = s.created_by where s.term_id = any(${termIds}::bigint[]) order by s.created_at desc, s.term_id, s.no desc`;
+      s.target, s.class_ids::bigint[] as class_ids, s.student_ids::text[] as student_ids, s.class_on::text as class_on, s.ver::int as ver, to_char(s.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as made_on, coalesce(u.name, '') as by_name,
+      to_char(s.deleted_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as deleted_on, coalesce(d.name, '') as deleted_name
+    from class.report_sets s left join core.users u on u.email = s.created_by left join core.users d on d.email = nullif(s.deleted_by, '')
+    where s.term_id = any(${termIds}::bigint[]) and (s.deleted_at is not null) = ${gone} order by s.deleted_at desc nulls last, s.created_at desc, s.term_id, s.no desc`;
   return rows.map((r) => ({ ...r, mock_ids: ((r.mock_ids ?? []) as unknown[]).map(Number), class_ids: ((r.class_ids ?? []) as unknown[]).map(Number), student_ids: (r.student_ids ?? []) as string[] })) as unknown as SetRow[];
 }
 /** 이 리포트를 받는 학생인가(cls = 보는 날의 반). 만들 때 정한 명단이 있으면 대상이 전체 · 반이어도 그 명단만 */
@@ -88,6 +92,6 @@ export async function pickedMocks(tx: Tx, ws: string, t: { id: number; course_id
 
 /** 이 번호의 리포트(만든 리포트 · 전에 저장한 기간)가 있는지 보고 그 줄을 잡아 둔다. 없으면 총평 · 실행 계획을 저장하지 않는다(지운 리포트에 글이 남지 않게) */
 export async function mustReport(tx: Tx, termId: number, no: number): Promise<void> {
-  if ((await tx`select 1 from class.report_sets where term_id = ${termId} and no = ${no} for share`).length) return;
+  if ((await tx`select 1 from class.report_sets where term_id = ${termId} and no = ${no} and deleted_at is null for share`).length) return;
   if (!(await tx`select 1 from class.report_periods where term_id = ${termId} and no = ${no} for share`).length) fail("이 리포트는 지워졌거나 바뀌었습니다. 저장하지 않았습니다. 쓴 글은 칸에 그대로 있으니 복사해 두세요.");
 }

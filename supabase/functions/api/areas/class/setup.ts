@@ -1,6 +1,7 @@
 // 수업: 과정·학기·과목·반(설정). 읽기는 열람 이상, 고치기는 관리 이상. 강사 명부는 관리 메뉴(staffSave, 원장)에서.
 import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
 import { classOther, subjectUsage, termAreas, termUsage } from "../../lib/class_usage.ts";
+import { purgeTerm } from "../../lib/report_trash.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -118,6 +119,7 @@ export default [
             // 학기를 지우면 묶인 줄이 모두 함께 지워진다(cascade) → 하나라도 있으면 지우지 않고 무엇이 몇 개인지 말한다(지우기 훑기 12-23)
             const [u] = await termUsage(tx, cid, id);
             if (u && u.n > 0) fail(`이 학기에 묶인 자료가 있어 삭제할 수 없습니다: ${u.text}. 자료를 남기려면 학기를 그대로 두세요.`);
+            if (u) await purgeTerm(tx, ws, me.email, { id: u.id, course_id: cid }); // u = 이 과정의 학기일 때만
             const [gone] = await tx`delete from class.terms where id = ${id} and course_id = ${cid} returning id`;
             if (gone) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "term", kind: "delete", ref_id: id, before: was, after: null, label: String(was?.name ?? "") }]);
           } else if (id) await tx`update class.terms set name = ${name}, starts_on = ${s}, ends_on = ${e}, sort = ${sort} where id = ${id} and course_id = ${cid}`;
