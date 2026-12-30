@@ -374,6 +374,25 @@ Deno.test({ name: "학년도 자동 목록(원장님 12-29): 과정의 학년도
   await onOff(false, m1);
   eq((await at(t2)).rounds, before5.rounds, "전에 손으로 체크해 둔 시험은 반영을 꺼도 그대로");
   await onOff(true, m1);
+  // 체크칸을 건드리지 않고 석차 기준 · 해설 날 · 번호만 고치면 넣기 값은 빈 채 → 그 뒤에도 종합 반영을 끄면 빠지고 켜면 들어감. 체크칸을 누르면 그때부터 체크가 먼저
+  const m6 = await mk(56, "2030-10-19", true), M6 = { term_id: t2, assessment_id: m6 };
+  const six = async () => { const x = await at(t2), r = x.raw.find((y) => y.assessment_id === m6)!, [d] = await sql`select included, rank_basis from class.course_mocks where course_id = ${c} and assessment_id = ${m6}`; return [d.included, d.rank_basis, r.on, r.ver, x.rounds.some(([, id]) => id === m6)]; };
+  ok200(await W("mgr", "termMockSave", { ...M6, ver: 0, rank_basis: "all" }));
+  eq(await six(), [null, "all", true, 1, true], "석차 기준만 고침");
+  const id6 = (ok200(await W("viewer", "evalRounds", { term_id: t2 })).rounds as J[]).find((r) => r.assessment_id === m6)!.id;
+  ok200(await W("mgr", "termMockSave", { ...M6, id: id6, ver: 1, review_on: "2030-10-20" }));
+  ok200(await W("mgr", "termMockSave", { ...M6, id: id6, ver: 2, no: 60 }));
+  eq(await six(), [null, "all", true, 3, true], "해설 날 · 번호만 고침");
+  await onOff(false, m6);
+  eq(await six(), [null, "all", false, 3, false], "반영을 끄면 빠짐(고쳐 둔 석차 기준은 남음)");
+  await onOff(true, m6);
+  eq(await six(), [null, "all", true, 3, true], "다시 켜면 들어감");
+  ok200(await W("mgr", "termMockDelete", { ...M6, ver: 3 }));
+  eq(await six(), [false, "all", false, 4, false], "넣기 값이 빈 시험도 체크를 풀 수 있음");
+  ok200(await W("mgr", "termMockSave", { ...M6, ver: 4 }));
+  ok200(await W("mgr", "termMockSave", { ...M6, ver: 5, rank_basis: "course" }));
+  await onOff(false, m6);
+  eq(await six(), [true, "course", true, 6, true], "직접 체크한 시험은 그 뒤에 석차 기준을 고쳐도 · 반영을 꺼도 그대로");
   // 학년도를 비우면 과정 이름 앞 네 자리
   ok200(await set(null, 2031));
   for (const [name, year] of [["2031 가상 이름 과정", 2031], ["2031학년도가상", 2031], ["가상 2031", null], ["20312 가상", null]] as const) {
