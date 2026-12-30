@@ -1,5 +1,5 @@
 // 입시 [완전히 삭제] 서버 시험(원장님 12-28 — areas/admission/purge.ts): 생기부 원본 · 합격 사례 원본 · 입학요강/기출.
-//   ① 권한: 열람 · 입력 403 · 다른 센터 관리 404(생기부) / 403(모두가 같이 쓰는 자료) · 다른 작업공간 404 ② 저장소 파일과 바꾼 글자가 삭제되고 진단 · 저장한 사례는 남음
+//   ① 권한: 열람 · 입력 403 · 다른 센터 관리 404(생기부) / 403(모두가 같이 쓰는 자료) · 다른 작업공간 404 ② 저장소 파일과 읽은 글이 삭제되고 진단 · 저장한 사례는 남음
 //   ③ 저장소가 실패하면 숨긴 채 남고 다시 누르면 끝까지 · 저장소만 삭제되고 줄이 남은 경우도 다시 누르면 끝까지 ④ 삭제한 뒤 다른 화면(목록 · 결과표 · 예상질문 · 백업 · 학생 링크)
 //   ⑤ 변경 기록(시작 · 끝, 누가 · 무엇) ⑥ 같은 순간 두 번 · 다시 보이기 · 진단 시작과 겹침 ⑧~⑫ 검토에서 나온 것: 기록 · 지운 개수 · 사례 다시 이음 · 걸음 사이 되살림
 // 자료는 모두 지어낸 가상 자료. 로컬 Postgres(db_reset 후) + 가짜 저장소. AI 는 부르지 않는다.
@@ -130,7 +130,7 @@ Deno.test({ name: "② 생기부: 진단이 없으면 줄까지 · 있으면 진
   eq((await W(T.ad, "admDiagStart", { record_file_id: b.id, redo: true })).status, 404, "다시 진단");
   eq(((ok200(await W(T.ad, "admReport", { diagnosis_id: b.diag, mode: "teacher" }))).diagnosis as J).has_file, false, "결과표에 원본 단추 없음");
   const bk = (ok200(await W(T.ad, "admBackup")).sheets as { name: string; rows: unknown[][] }[]).find((x) => x.name === "생기부 파일")!.rows.filter((r) => r[0] === "가상지움갑" && r[4] === "숨김");
-  eq(bk.map((r) => r[5]), [""], "백업: 숨김 줄, 바꾼 글자 빈칸");
+  eq(bk.map((r) => r[5]), [""], "백업: 숨김 줄, 읽은 글 빈칸");
   ok200(await W(T.ad, "admRecordPurge", { record_file_id: b.id })); // 다시 불러도 같은 결과
   eq((await sql`select count(*)::int as n from admission.diagnoses where id = ${b.diag!} and record_file_id = ${b.id}`)[0].n, 1);
 }});

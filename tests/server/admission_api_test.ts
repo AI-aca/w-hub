@@ -3,7 +3,7 @@
 // 권한(열람·입력·관리·영역 없음·영역 꺼짐·작업공간 B), 센터 범위(다른 센터 학생 못 봄), 등록 안 된 학생 안 보임·끝낸 등록은 찾을 때만,
 // 올리기(저장소에 바로 → 크기 확인 → 목록·작업), 작업(글자 바꾸기 → 근거 뽑기·채점 → 조언, 한 번 실행에 한 단계 · 다음 단계는 진행 확인 admJobGet 이 시작 · 창 두 개여도 한 번만),
 // 채점은 6-2 계산과 같은 값, AI 키·지시문 없으면 미리 멈춤, 조언 지시문만 없으면 진단 저장·조언 건너뜀, AI 오류면 실패·조언 실패여도 진단 남음,
-// 학생마다 작업 하나, 7분 소식 없는 단계는 한 번 더·또 끊기면 실패(다시 시작 가능), PDF 가 아니면 AI 전에 멈춤, 저장소 제한 맞춤, 보기 주소 10분, 바꾼 글자는 관리만, 기록(감사)에 생기부 글이 남지 않음.
+// 학생마다 작업 하나, 7분 소식 없는 단계는 한 번 더·또 끊기면 실패(다시 시작 가능), PDF 가 아니면 AI 전에 멈춤, 저장소 제한 맞춤, 보기 주소 10분, 읽은 글은 관리만, 기록(감사)에 생기부 글이 남지 않음.
 // 자료는 모두 지어낸 가상 자료(가상 학생·가상 생기부 글). 실제 AI 는 부르지 않는다(가짜 응답). 저장소도 가짜(fake_storage.ts).
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
@@ -145,11 +145,11 @@ Deno.test({ name: "올리기 전 확인: 권한·크기·AI 키·지시문이 �
   eq((await W(T.ed, "admUploadUrl", { student_id: S.A, stage: "B", size: 10 })).json.code, "ai_off");
   await sql`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`;
   const r = await W(T.ed, "admUploadUrl", { student_id: S.A, stage: "B", size: 10 });
-  eq([r.json.code, r.json.error], ["prompt_missing", "AI 지시문이 아직 없습니다(PDF 글자 바꾸기). 원장님이 지시문을 넣은 뒤 다시 해 주세요."]);
+  eq([r.json.code, r.json.error], ["prompt_missing", "AI 지시문이 아직 없습니다(PDF 읽기). 원장님이 생기부 › 생기부 설정의 'AI 지시문'에서 넣은 뒤 다시 해 주세요."]);
   eq(AI.calls.length, 0);
 }});
 
-Deno.test({ name: "올리기(입력): 비공개 저장소 → 크기 확인 → 목록 → 글자로 바꾸기 작업", ...opts, fn: async () => {
+Deno.test({ name: "올리기(입력): 비공개 저장소 → 크기 확인 → 목록 → PDF 읽기 작업", ...opts, fn: async () => {
   await putPrompts(["pdf"]);
   // 저장소가 이미 비공개로 있지만 제한이 다르면(예: 50MB·형식 제한 없음) 30MB·PDF 로 맞춘다
   store.buckets.set("records", { public: false, limit: 50 * 1024 * 1024, mime: [] });
@@ -157,7 +157,7 @@ Deno.test({ name: "올리기(입력): 비공개 저장소 → 크기 확인 → 
   eq([store.buckets.get("records"), u.path.startsWith(`${S.A}/`), u.path.endsWith("_B_" + u.path.split("_B_")[1])], [{ public: false, limit: 30 * 1024 * 1024, mime: ["application/pdf"] }, true, true], "비공개 저장소의 제한을 30MB·PDF 로 맞춤");
   const a = ok200(add);
   const j = await waitJob(T.vw, a.job_id);
-  eq([j.status, j.kind, j.steps, j.step, j.message, j.result.chars], ["done", "record_parse", 1, 1, "글자로 바꾸기를 마쳤습니다.", "가상 생기부 글자: 1학년 1학기 수학 A · 가상가 가상나 가상다 가상라 가상마 가상바 가상사 가상아 가상중".length]);
+  eq([j.status, j.kind, j.steps, j.step, j.message, j.result.chars], ["done", "record_parse", 1, 1, "PDF 읽기를 마쳤습니다.", "가상 생기부 글자: 1학년 1학기 수학 A · 가상가 가상나 가상다 가상라 가상마 가상바 가상사 가상아 가상중".length]);
   eq([AI.calls.length, AI.calls[0].kind, AI.calls[0].key, AI.calls[0].cfg], [1, "pdf", "test-key", { temperature: 0, maxOutputTokens: 65536, safety: true }], "PDF 는 서버가 저장소에서 직접 읽어 보냄");
   const [f] = await sql`select file_name, file_size, sha256, parsed_text, uploaded_by, stage from admission.record_files where id = ${a.record_file_id}`;
   eq([f.file_name, Number(f.file_size), f.sha256.length, f.parsed_text.startsWith("가상 생기부"), f.uploaded_by, f.stage], ["[생기부] 가상가 가상중 2학년 1학기까지.pdf", new TextEncoder().encode("%PDF-1.4 가상 생기부").length, 64, true, "jed@test.kr", "B"]);
@@ -175,11 +175,11 @@ Deno.test({ name: "올리기(입력): 비공개 저장소 → 크기 확인 → 
   eq(logs.some((x) => x.d.includes("가상 생기부")), false, "기록에 생기부 글이 남지 않음");
 }});
 
-Deno.test({ name: "보기: 원본 10분 주소(열람)·바꾼 글자(관리만)·센터 범위", ...opts, fn: async () => {
+Deno.test({ name: "보기: 원본 10분 주소(열람)·읽은 글(관리만)·센터 범위", ...opts, fn: async () => {
   const [f] = await sql`select id::int as id from admission.record_files where student_id = ${S.A}`;
   const v = ok200(await W(T.vw, "admRecordUrl", { record_file_id: f.id }));
   eq([v.seconds, v.url.startsWith(store.url + "/storage/v1/object/sign/records/"), store.signs.at(-1)!.seconds], [600, true, 600]);
-  eq((await W(T.ed, "admRecordText", { record_file_id: f.id })).status, 403, "입력은 바꾼 글자 못 봄(원본 화면과 같음)");
+  eq((await W(T.ed, "admRecordText", { record_file_id: f.id })).status, 403, "입력은 읽은 글 못 봄(원본 화면과 같음)");
   eq(ok200(await W(T.ad, "admRecordText", { record_file_id: f.id })).text.startsWith("가상 생기부"), true);
   await sql`update people.students set center_id = ${C["weiz:청라"]} where id = ${S.A}`;
   eq((await W(T.sad, "admRecordUrl", { record_file_id: f.id })).status, 404, "다른 센터가 된 학생");
@@ -318,7 +318,7 @@ Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 �
   eq((await W(T.vw, "admJobGet", { job_id: "00000000-0000-0000-0000-000000000000" })).status, 404);
 }});
 
-Deno.test({ name: "글자로 바꾸기만 다시(입력)·진단과 결과 요약의 범위", ...opts, fn: async () => {
+Deno.test({ name: "PDF 읽기만 다시(입력)·진단과 결과 요약의 범위", ...opts, fn: async () => {
   const { add } = await upload(T.ed, S.B);
   const a = ok200(add);
   AI.mode = "err";
@@ -327,7 +327,7 @@ Deno.test({ name: "글자로 바꾸기만 다시(입력)·진단과 결과 요�
   const re = await waitJob(T.vw, ok200(await W(T.ed, "admDiagStart", { record_file_id: a.record_file_id, diagnose: false })).job_id);
   eq([re.status, re.kind], ["done", "record_parse"]);
   const already = await W(T.ed, "admDiagStart", { record_file_id: a.record_file_id, diagnose: false });
-  eq([already.status, already.json.code, already.json.error], [409, "already_text", "이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다."], "이미 바꾼 파일(재검수 낮음 2: 쉬운 말)");
+  eq([already.status, already.json.code, already.json.error], [409, "already_text", "이 파일은 이미 읽어 두었습니다. 다시 시작하지 않아도 됩니다."], "이미 바꾼 파일(재검수 낮음 2: 쉬운 말)");
   const [d] = await sql`select id::int as id from admission.diagnoses where student_id = ${S.A} limit 1`;
   eq((await W(T.sad, "admDiagGet", { diagnosis_id: d.id })).status, 200);
   await sql`update people.students set center_id = ${C["weiz:청라"]} where id = ${S.A}`;
@@ -701,7 +701,7 @@ Deno.test({ name: "엑셀 백업 크기 한도(품질 2차): 20MB 넘으면 글 
   ok(!a.too_big && (a.sheets[0].rows as unknown[][]).slice(1).every((r) => r[5] === 2026), "2026 학년도 학생만");
   const fr = (a.sheets as J[]).find((x) => x.name === "생기부 파일")!.rows as Cell[][];
   const mine = fr.find((r) => r[0] === "가상큰하나")!;
-  eq((mine.slice(5) as string[]).join("").length, 4_200_000, "바꾼 글자 그대로(잘리지 않음)");
+  eq((mine.slice(5) as string[]).join("").length, 4_200_000, "읽은 글 그대로(잘리지 않음)");
   eq(ok200(await W(T.ad, "admBackup", { school_year: 2025 })).too_big, true, "2025 는 한 학년도도 큼");
   const e = ok200(await W(T.ad, "admBackup", { school_year: 2025, part: "essay" }));
   eq((e.sheets as J[]).map((x) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "모의면접 일정", "자소서 문항 설정"], "자소서 쪽");

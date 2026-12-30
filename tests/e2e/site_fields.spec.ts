@@ -95,8 +95,8 @@ test("20 범위 밖 학년도(2020)는 [입시 정보] 창 고르기에 남고, 
   await open(page, `/#/${WS}/apply`);
   await calm(page);
   await page.getByRole("combobox", { name: "입시 학년도", exact: true }).selectOption("");
-  await page.getByRole("button", { name: "칸모양일 입시 정보" }).click();
-  const d = page.getByRole("dialog", { name: "입시 정보" });
+  await page.getByRole("button", { name: "칸모양일 지원학교 · 담당 고치기" }).click();
+  const d = page.getByRole("dialog", { name: "지원학교 · 담당" });
   const yr = d.getByLabel("입시 학년도");
   await expect(yr).toHaveValue("2020");
   expect(await yr.locator("option").allInnerTexts()).toContain("2020학년도");

@@ -10,7 +10,7 @@ import type { App } from "../../shell/app";
 import { saving, track } from "./busy";
 import { isCode, NOT_MINE } from "./log";
 import { otherOk } from "./own_ask";
-import { dupName, S, termDirty, today } from "./state";
+import { dupName, S, staffName, termDirty, today } from "./state";
 
 export const AREA = "scores_weekly";
 export interface Wk { id: number; no: number; label: string; from: string; to: string }
@@ -34,7 +34,7 @@ export interface GRow { student: St; member: boolean[]; paused: boolean[]; value
   /** 옮겨 온 횟수(날짜 없음 — 출결 · 교재 · 태도 항목에서만, 0 이 아닐 때만) */
   car?: { abs?: number; late?: number; book?: number; beh?: number } }
 export interface Grid { item: Item; modes: Modes; weeks: { week: Wk; session_id: number | null; sessions?: { session_id: number; on_date: string; start_t: string }[] }[]; rows: GRow[]; review_n?: number }
-export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: number; staff_id: string | null }[]; cells: { week_id: number; class_id: number; subject_id: number; session_id: number | null; sessions?: number; done: number; total: number }[]; modes: Modes; me_staff: string | null; no_week?: number; todo?: { n: number; week: number; subject: number } }
+export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: number; staff_id: string | null }[]; cells: { week_id: number; class_id: number; subject_id: number; session_id: number | null; sessions?: number; done: number; total: number; /** 그 주에 맡은 선생님 */ staff_ids?: string[] }[]; modes: Modes; me_staff: string | null; no_week?: number; todo?: { n: number; week: number; subject: number } }
 
 /** 칸 이름(화면에 보이는 말). 적극성 등급(act_g)은 '수업 참여'로 적는다 — 사이트 글 검사(tools/ui-check.mjs)가 '적극성'을 막음(일부러 다름, PR 글에 적음) */
 export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act_g: "수업 참여", act: "발표", test: "테스트" };
@@ -247,20 +247,41 @@ export const toHref = (app: App, p: Pick) => href(app.ws, "class", String(S.term
 /** 날짜 글(YYYY-MM-DD)에 n 일 더하기 · 그 주 월요일 */
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const monday = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
-/** 지금 주: 오늘이 든 주(수업 날짜 처음~끝) → 오늘이 든 달력 주(월~일 — 주말 수업 주의 평일도 그 주, 항목 117 A37) → 오늘 앞에 시작한 마지막 주 → 첫 주 */
+/** 그 주의 수업 날 토막 [처음, 끝](휴강 줄 포함). 같은 주차 이름이 멀리 떨어진 두 수업에 적혀 있으면 from ~ to 가 그 사이의 다른 주를 모두 덮으므로, 수업 날 사이가 7일을 넘으면 나눈다
+ *  (총괄 지시 12-29 — 서버 lib/week_days.ts spansOf 와 같은 셈). 한 주 안의 수업이면 from ~ to 그대로 */
+export function weekSpans(w: Wk): [string, string][] {
+  const days = [...new Set((S.term?.sessions ?? []).filter((s) => s.week_label === w.label).map((s) => s.on_date))].sort(), out: [string, string][] = [];
+  for (const d of days) { const last = out.at(-1); if (last && d <= addDays(last[1], 7)) last[1] = d; else out.push([d, d]); }
+  return out.length ? out : w.from ? [[w.from, w.to || w.from]] : [];
+}
+const hit = (w: Wk, d: string) => weekSpans(w).some(([a, b]) => a <= d && d <= b);
+const hitCal = (w: Wk, d: string) => weekSpans(w).some(([a, b]) => monday(a) <= d && d <= addDays(monday(b), 6));
+/** 지금 주: 오늘이 든 주(수업 날짜 토막) → 오늘이 든 달력 주(월~일 — 주말 수업 주의 평일도 그 주, 항목 117 A37) → 오늘 앞에 가장 늦게 시작한 주 → 첫 주 */
 export function nowWeek(ws: Wk[]): Wk | undefined {
-  const d = today();
-  return ws.find((w) => w.from && w.from <= d && d <= w.to)
-    ?? ws.find((w) => w.from && monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6))
-    ?? ws.filter((w) => w.from && w.from <= d).at(-1) ?? ws[0];
+  const d = today(), began = (w: Wk) => weekSpans(w).filter(([a]) => a <= d).at(-1)?.[0] ?? "";
+  return ws.find((w) => hit(w, d)) ?? ws.find((w) => hitCal(w, d))
+    ?? ws.filter(began).sort((x, y) => began(x).localeCompare(began(y))).at(-1) ?? ws[0];
 }
 /** nowWeek 가 고른 주에 붙일 말: 이번 주(달력 월~일)에 든 수업 주면 '이번 주', 이번 주에 수업이 없으면 '마지막 수업 주'(지난 주) · '첫 수업 주'(아직 시작 전). 수업 날이 없으면 빈 글 */
 export function weekWord(w: Wk): string {
-  const d = today();
-  if (!w.from) return "";
-  if (w.from <= d && d <= w.to || monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6)) return "이번 주";
-  return w.from > d ? "첫 수업 주" : "마지막 수업 주";
+  const d = today(), a = weekSpans(w)[0]?.[0];
+  if (!a) return "";
+  return hit(w, d) || hitCal(w, d) ? "이번 주" : a > d ? "첫 수업 주" : "마지막 수업 주";
 }
+/** 그 주 그 반 · 과목을 맡은 선생님들. 옛 서버 응답(staff_ids 없음)이면 열의 선생님 */
+export function weekStaff(st: Status, w: Wk | undefined, cls: number, sub: number): string[] {
+  const x = w && cellOf(st, w, cls, sub);
+  if (!x) return [];
+  return x.staff_ids ?? [st.cols.find((c) => c.class_id === cls && c.subject_id === sub)?.staff_id ?? ""].filter(Boolean);
+}
+/** 학기 동안 그 반 · 과목을 맡은 선생님들(맡은 차례) */
+export function termStaff(st: Status, cls: number, sub: number): string[] {
+  return [...new Set(st.weeks.flatMap((w) => weekStaff(st, w, cls, sub)))];
+}
+/** 선생님 이름들(' · ') */
+export const staffNames = (ids: string[]): string => ids.map((x) => staffName(x)).filter(Boolean).join(" · ");
+/** 내가 이 학기에 한 주라도 맡은 반 · 과목인가 */
+export const myCol = (st: Status, c: { class_id: number; subject_id: number }): boolean => !!st.me_staff && termStaff(st, c.class_id, c.subject_id).includes(st.me_staff);
 const cellOf = (st: Status, w: Wk, cls: number, sub: number) => st.cells.find((c) => c.week_id === w.id && c.class_id === cls && c.subject_id === sub);
 /** 그 주 그 반 · 과목의 수업 날(이른 날부터, 없으면 빈 줄). 그 주의 첫 수업과 주차 이름이 같은 회차로 찾는다 — 주의 날짜 범위(from ~ to)는 모든 반 · 과목을 합친 것이라 다른 날이 섞인다 */
 export function lessonDays(st: Status, w: Wk, cls: number, sub: number): string[] {
@@ -280,12 +301,12 @@ export function openWeek(st: Status, cls: number, sub: number): Wk | undefined {
     ?? L.filter((x) => hasRec(st, x.w, cls, sub)).sort((x, y) => x.days[0].localeCompare(y.days[0])).at(-1)?.w
     ?? nowWeek(st.weeks);
 }
-/** 처음 들어오면: 내가 맡은 반·과목(강사로 이어진 계정) → 첫 반·과목 */
+/** 처음 들어오면: 내가 지금 맡은 반·과목(강사로 이어진 계정) → 이 학기에 맡았던 반·과목 → 첫 반·과목 */
 export function firstCol(st: Status): { class_id: number; subject_id: number } | undefined {
-  return st.cols.find((c) => st.me_staff && c.staff_id === st.me_staff) ?? st.cols[0];
+  return st.cols.find((c) => st.me_staff && c.staff_id === st.me_staff) ?? st.cols.find((c) => myCol(st, c)) ?? st.cols[0];
 }
-/** 옛 성적 입력 주소의 회차(s<회차 id>) → 그 회차 날짜가 든 주 */
+/** 옛 성적 입력 주소의 회차(s<회차 id>) → 그 회차에 적힌 주차, 없으면 그 날짜가 든 주 */
 export function weekOfSession(st: Status, sid: number): Wk | undefined {
-  const d = S.term?.sessions.find((s) => s.id === sid)?.on_date;
-  return d ? st.weeks.find((w) => w.from && w.from <= d && d <= w.to) : undefined;
+  const x = S.term?.sessions.find((s) => s.id === sid);
+  return x && (st.weeks.find((w) => w.label === x.week_label) ?? st.weeks.find((w) => hit(w, x.on_date)));
 }

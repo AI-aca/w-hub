@@ -5,7 +5,8 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
-import { fmax, parseRatio } from "../../shared/core/mock_calc";
+import { fmax, parseRatio, ratioOk } from "../../shared/core/mock_calc";
+import { FULL, fullOf } from "../../shared/core/mock_full";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { gridMove } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
@@ -36,6 +37,7 @@ function basic(app: App, s: Sheet): TemplateResult {
   const e = s.exam, f = (field: string, type = "text") => html`<label>${labelOfCell("exam", field)}${cell(app, "exam", e.id, field, labelOfCell("exam", field), { type })}${SK.why(sKey("exam", e.id, field))}</label>`;
   const mt = s.items.math.reduce((a, x) => a + (Number(x.max) || 0), 0), st = s.items.sci.reduce((a, x) => a + (Number(x.max) || 0), 0);
   const km = parseRatio(e.conv.math), ks = parseRatio(e.conv.sci), mk = sKey("exam", e.id, "memo"), was = SK.raw(mk, e.memo ?? ""), memo = SD.value(mk, was);
+  const full = fullOf(mt, st, ratioOk(e.conv.math) && ratioOk(e.conv.sci) ? { km, ks } : null);
   return html`<div class="mk-cols">
     <div class="card"><div class="ch"><h3>기본 정보</h3></div><div class="cb frm">
       ${f("school_year", "number")}${f("round", "number")}${f("title")}${f("date", "date")}${f("conv.math")}${f("conv.sci")}
@@ -43,10 +45,12 @@ function basic(app: App, s: Sheet): TemplateResult {
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "memo", (ev.target as HTMLTextAreaElement).value, "메모")}></textarea></label>
       <div class="note">성적표 제목: [ ${e.school_year}학년도 영재학교 대비 ] ${e.title} [${e.round}차] 결과표</div>
       <div class="note">환산 만점: 수학 ${fmax(mt * km)} + 과학 ${fmax(st * ks)} = <b>${fmax(mt * km + st * ks)}</b>${mt + st ? nothing : html` <span class="chip warn">배점 없음</span>`}</div>
+      ${full === FULL ? nothing : html`<div class="callout al-in" role="status" data-testid="full-odd">이 시험의 환산 만점은 <b>${full}점</b>입니다. 보통은 ${FULL}점입니다(처음 값 수학 100 × 1.2 + 과학 120 × 2/3). 배점과 위의 환산 비율이 맞는지 확인하세요. 커트라인을 이미 넣은 시험은 비율을 고치면 환산 점수만 바뀌어 커트라인과 눈금이 어긋날 수 있습니다.</div>`}
     </div></div>
     <div class="card"><div class="ch"><h3>모의 종합 반영</h3></div><div class="cb frm">
       <label class="mk-chk"><input type="checkbox" aria-invalid=${heldInv(sKey("exam", e.id, "in_mock_total"))} .checked=${live(e.in_mock_total)}
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "in_mock_total", (ev.target as HTMLInputElement).checked ? "1" : "0", "모의 종합 반영")}> 모의 종합에 반영(형성평가 등은 끄세요)</label>
+      <div class="note">이 칸은 실전특강 평가 · 학생 리포트에 넣을지의 처음 값으로도 쓰입니다. 끄면 거기에도 저절로 들어가지 않습니다. 실전특강의 '평가 · 리포트에 넣기'를 직접 누른 시험은 그 체크를 따릅니다.</div>
       <div class="note">점수·커트라인은 모의고사에서만 넣습니다 ${qtip("모의고사 점수·커트라인은 여기(모의고사)에서만 넣습니다. 실전특강은 실전특강 설정 › 평가·경보 기준에서 체크한 시험을 평가·학생 리포트에서 읽기만 합니다. 커트라인 줄은 학교마다 이름에 그 학교가 든 줄 하나를 읽으니, 한 학교를 두 줄에 넣지 마세요.")}</div>
       <h3 class="mk-sub">영역 이름 ${qtip("쉼표로 구분, 과목마다 10개까지(순서대로 성적표에 표시). 같은 자리의 이름을 바꾸면 그 영역 문항도 함께 바뀝니다.")}</h3>
       ${f("areas.math")}${f("areas.sci")}

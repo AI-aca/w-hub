@@ -35,17 +35,17 @@ export const purgeRecord = (f: { id: number; file_name: string }, after: () => u
   load: async () => {
     const n = await api<{ diagnoses?: number; ex_files?: number; ex_cases?: number }>("admRecordPurge", { record_file_id: f.id, dry: true });
     return {
-      gone: `원본 PDF, 이 파일에서 바꾼 글자${n.ex_files && !n.ex_cases ? ", 이 파일로 등록된 합격 사례 줄(저장한 사례가 없음)" : ""}`,
+      gone: `원본 PDF, 이 파일에서 읽은 글${n.ex_files && !n.ex_cases ? ", 합격한 학생 목록의 이 학생 줄(저장한 문장이 없음)" : ""}`,
       keep: [n.diagnoses ? `이 파일로 만든 진단 ${n.diagnoses}건(숨긴 진단도 셈), 이미 만든 예상질문. 파일 이름은 '숨긴 생기부·진단'에 '원본 삭제됨'으로 남습니다.` : "이미 만든 예상질문. 진단 기록이 없어 목록 줄까지 사라집니다.",
-        n.ex_cases ? `이 파일의 합격 사례에 저장한 사례 ${n.ex_cases}건도 남습니다.` : "",
-        n.ex_files ? "이 학생의 다른 생기부가 있거나 새로 올리면 그 파일로 합격 사례가 다시 이어집니다." : ""].filter(Boolean).join(" "),
+        n.ex_cases ? `이 파일에서 모아 저장한 문장 ${n.ex_cases}개도 남습니다.` : "",
+        n.ex_files ? "이 학생의 다른 생기부가 있거나 새로 올리면 그 파일이 합격한 학생 목록에 다시 이어집니다." : ""].filter(Boolean).join(" "),
     };
   },
   action: "admRecordPurge", body: { record_file_id: f.id }, after,
 });
 /** 합격 사례 원본. at = 삭제한 뒤 줄이 보이는 자리(화면마다 다름) */
 export const purgeCase = (f: { id: number; cases: number }, name: string, after: () => unknown, at = "목록 줄은"): void => purgeDialog({
-  file: name, words: { gone: "원본 PDF, 이 파일에서 바꾼 글자",
-    keep: f.cases ? `이 파일에서 저장한 사례 ${f.cases}건. ${at} '원본 삭제됨'으로 남습니다.` : "저장한 사례가 없어 목록 줄까지 사라집니다." },
+  file: name, words: { gone: "원본 PDF, 이 파일에서 읽은 글",
+    keep: f.cases ? `이 파일에서 저장한 문장 ${f.cases}건. ${at} '원본 삭제됨'으로 남습니다.` : "저장한 문장이 없어 목록 줄까지 사라집니다." },
   action: "admExFilePurge", body: { file_id: f.id }, after,
 });
