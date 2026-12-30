@@ -1,6 +1,6 @@
-// 입시 › 생기부 › 올리기·진단 기록(항목 169, 왼쪽 목록 '사례·기록' 묶음 · 보기 전용 · 입력 이상, 작업공간 A). 짜임 docs/화면짜임/생기부_합격사례.md 3-1절.
+// 입시 › 생기부 › 지난 작업 보기(항목 169, 왼쪽 목록 '사례·기록' 묶음 · 보기 전용 · 입력 이상, 작업공간 A). 짜임 docs/화면짜임/생기부_합격사례.md 3-1절.
 //   옛 생기부 사이트의 '업로드 로그'·'추출 로그'는 화면 상자에만 있어 새로 고치면 사라졌다. 여기서는 이미 저장된 줄(올린 생기부 파일 · AI 작업 줄)을 읽어
-//   지난 올리기·글자로 바꾸기·진단·조언·합격 사례 뽑기를 다시 본다(서버 admRecLog — 새 표 없음). 기간·실패만·학생 이름으로 거른다.
+//   지난 올리기·PDF 읽기·진단·조언·합격 사례 뽑기를 다시 본다(서버 admRecLog — 새 표 없음). 기간·실패만·학생 이름으로 거른다.
 //   진단 이력·진행 표시는 이미 학생 화면에 있어 옮기지 않는다. 센터 제한이면 맡은 센터 학생 줄만(서버가 거름).
 //   틀(항목 117 · 화면 점수표): 화면 종류 '보기 전용 목록'(주된 단추 없음 — 총괄 msg_fc97057afaa7 1) · 센터는 제목 옆 centerPick(생기부 진단 목록과 같은 부품, 같은 결정 3) ·
 //   거름은 조건 줄(condBar) 한 곳 · 표는 공용 표(좁은 폭 차례) · 칸 하나에 정보 하나(때 = 날짜·시각 한 덩이, 파일 이름·실패 까닭은 따로 칸).
@@ -60,7 +60,7 @@ function cols(app: App, rows: LRow[]): Col<LRow>[] {
 }
 
 export function recLogMain(app: App): TemplateResult {
-  if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "‘올리기·진단 기록’은 입시 입력 권한이 있는 분만 볼 수 있습니다.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
+  if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "‘지난 작업 보기’는 입시 입력 권한이 있는 분만 볼 수 있습니다.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   if (G.ws !== app.ws) { Object.assign(G, { ws: app.ws, rows: null, err: "", loading: false, center: "" }); G.seq++; }
   if ((!G.rows || away) && !G.err && !G.loading) void load(app);
   const q = G.q.trim();
@@ -77,9 +77,9 @@ export function recLogMain(app: App): TemplateResult {
     ${cf(html`<label class="chk"><input type="checkbox" .checked=${live(G.failed)} @change=${(e: Event) => { G.failed = (e.target as HTMLInputElement).checked; again(app); }}> 실패만</label>`)}
     ${cf(html`<input class="sel" type="search" aria-label="학생 이름 검색" placeholder="학생 이름 검색" .value=${live(G.q)} @input=${(e: Event) => { G.q = (e.target as HTMLInputElement).value; app.redraw(); }}>`)}` });
   const body = G.err ? failHere(G.err, () => { G.err = ""; void load(app); }) : !G.rows ? html`<div class="loading" role="status">불러오는 중…</div>` : html`
-    <div class="card">${table(rows, cols(app, rows), G.tbl, { redraw: app.redraw, onRow: (r) => { if (r.student_id) location.hash = admHref(app.ws, r.student_id); }, label: "올리기·진단 기록", narrow: ["n", "what", "res"], empty: G.failed ? "이 기간에 실패한 기록이 없습니다." : "이 기간의 기록이 없습니다." })}</div>`;
-  if (G.rows) fillNarrow("올리기·진단 기록", 3);
+    <div class="card">${table(rows, cols(app, rows), G.tbl, { redraw: app.redraw, onRow: (r) => { if (r.student_id) location.hash = admHref(app.ws, r.student_id); }, label: "지난 작업 보기", narrow: ["n", "what", "res"], empty: G.failed ? "이 기간에 실패한 기록이 없습니다." : "이 기간의 기록이 없습니다." })}</div>`;
+  if (G.rows) fillNarrow("지난 작업 보기", 3);
   // 머리 옆 한 마디(총괄 msg_5dd1c7a93bf0 4): 300줄이 넘으면 '앞 300줄만'으로 바뀜
   const sub = html`<span class="hfacts">${G.more ? "최근 300줄만 — 기간을 줄이세요" : "최근 것부터"}</span>`;
-  return html`${head({ title: "올리기·진단 기록", chips: sub, cond })}<div class="content">${body}</div>`;
+  return html`${head({ title: "지난 작업 보기", chips: sub, cond })}<div class="content">${body}</div>`;
 }
