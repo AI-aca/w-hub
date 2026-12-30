@@ -289,10 +289,10 @@ test("검수 F·확인 검수 1: 연결이 끊겨도 보관했다가 다시 보�
   await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /저장 실패 1칸/);
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();
-  const ask = page.getByRole("dialog", { name: "화면을 옮길까요?" }); // 버리기 전에 묻는다(틀120)
+  const ask = page.getByRole("dialog", { name: "로그아웃할까요?" }); // 버리기 전에 묻는다(틀120)
   await expect(ask).toContainText(/보내지 못한 내신 성적 칸이 1개 있습니다: .*입력가.*72/);
   // 로그아웃은 화면을 새로 부른다 — 그 전에 로그인 단추를 누르면 누름이 끊겨 흔들린다
-  await Promise.all([page.waitForEvent("load"), ask.getByRole("button", { name: "버리고 옮기기" }).click()]);
+  await Promise.all([page.waitForEvent("load"), ask.getByRole("button", { name: "버리고 로그아웃" }).click()]);
   down = false;
   await loginAs(page, "owner@test.kr", "원장");
   await page.waitForTimeout(7000);
