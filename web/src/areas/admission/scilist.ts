@@ -195,12 +195,12 @@ export function sciCols(app: App): Col<Row>[] {
     // 지원학교 칸도 너비 고정(칸 이름 '영재학교 지원학교'·'과학고 지원학교'가 달라도 같은 너비, 긴 이름은 칸 안에서 줄바꿈)
     { key: `t_${L.kind}`, label: `${ko} 지원학교`, value: (r) => schoolOf(r) || null, cell: (r) => html`<div style="width:120px">${schoolOf(r) || (L.kind === "sci" && giftedOnly(r) ? html`<span class="note" data-testid="adm-gifted-only">영재학교만</span>` : html`<span class="note">미정</span>`)}</div>` },
     pass(k1, "1차"), pass(k2, "2차"), pass(kf, "최종"),
-    { key: "of", label: `${KIND_KO[other(L.kind)]} 최종`, value: otherFinal, cell: (r) => { const v = otherFinal(r); return html`<div style="width:88px;margin-inline:auto"><span class=${v ? PASS_CLS[v] : "note"}>${v ? passWord(v) : "-"}</span></div>`; } }, // 너비 고정 — 구분을 바꿔 머리 글이 달라져도 칸이 그대로
+    { key: "of", label: `${KIND_KO[other(L.kind)]} 최종`, value: otherFinal, cell: (r) => { const v = otherFinal(r); return html`<div style="width:var(--pass-of,88px);margin-inline:auto"><span class=${v ? PASS_CLS[v] : "note"}>${v ? passWord(v) : "-"}</span></div>`; } }, // 너비 고정 — 구분을 바꿔 머리 글이 달라져도 칸이 그대로
     ...(ed ? [
       { key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
         : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>링크</button>`) },
       { key: "sm", label: "문자 글", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
-        : html`<button class="btn sm" aria-label=${`${label(r)} 문자에 붙일 글 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>문자 글</button>`) },
+        : html`<button class="btn sm" aria-label=${`${label(r)} 문자에 붙일 글 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>문자</button>`) },
       { key: "m", label: "고치기", value: () => null, cell: (r: Row) => html`<button class="btn sm" aria-label=${`${label(r)} 지원학교 · 담당 고치기`} @click=${(e: Event) => { stop(e); editDialog(app, r); }}>고치기</button>` },
     ] as Col<Row>[] : []),
   ];
