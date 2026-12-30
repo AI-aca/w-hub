@@ -13,8 +13,16 @@ export function spansOf(days: string[]): [string, string][] {
   }
   return out;
 }
+/** 그 날이 이 주의 수업 날 토막 안인가 */
+export const inWeek = (w: W, d: string): boolean => spansOf(w.days).some(([a, b]) => a <= d && d <= b);
 /** 그 날이 든 주(없으면 undefined) */
-export const weekOn = <T extends W>(ws: T[], d: string): T | undefined => ws.find((w) => spansOf(w.days).some(([a, b]) => a <= d && d <= b));
+export const weekOn = <T extends W>(ws: T[], d: string): T | undefined => ws.find((w) => inWeek(w, d));
+const plus = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const monday = (d: string) => plus(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
+/** 이번 주(없으면 undefined): 그 날이 든 주 → 그 날이 든 달력 주(월 ~ 일)에 수업이 있는 주(토요일에만 수업이면 일요일은 방금 끝난 주).
+ *  주간 기록이 고르는 차례와 같다(화면 web/src/areas/class/week_state.ts nowWeek) — 시간표 · 진도 · 주간 기록이 같은 주를 '이번 주'로 */
+export const weekNow = <T extends W>(ws: T[], d: string): T | undefined =>
+  weekOn(ws, d) ?? ws.find((w) => spansOf(w.days).some(([a, b]) => monday(a) <= d && d <= plus(monday(b), 6)));
 /** 그 날 뒤에 처음 시작하는 주(없으면 undefined). 같은 날이면 앞 주차 */
 export function weekNext<T extends W>(ws: T[], d: string): T | undefined {
   const at = (w: T) => spansOf(w.days).find(([a]) => a > d)?.[0] ?? "";
