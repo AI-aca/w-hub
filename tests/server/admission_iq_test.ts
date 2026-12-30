@@ -415,18 +415,18 @@ Deno.test({ name: "끝낸·보관 학생: 만들기·초기화·학생 답 저�
   } finally { await sql`update people.student_tracks set status = 'active' where id = ${K.A}`; }
 }});
 
-Deno.test({ name: "채점 근거(P-3): 옛 과학고 결과를 원본 화면처럼 · 관리 = 점수·설명·소계 · 그 밖 = 점수 · 배점을 뺀 카드, 결과표가 있는 진단은 거절 · 보고서 다듬기 · 없으면 빈 화면", ...opts, fn: async () => {
+Deno.test({ name: "채점 근거(P-3): 옛 과학고 결과를 원본 화면처럼 · 관리 = 점수·설명·소계 · 그 밖 = 점수 · 배점을 뺀 카드(새 진단도 같음) · 보고서 다듬기 · 없으면 빈 화면", ...opts, fn: async () => {
   const a = ok200(await W(T.ad, "admSciBasis", { student_id: S.A }));
   const [rec] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, extracted_json, scores_json) values (${S.A}, 'record', 'ALL', 222, '{}', '{}') returning id::int as id`;
   try {
     for (const t of [T.vw, T.ed, T.sed]) {
-      const v = ok200(await W(t, "admSciBasis", { student_id: S.A })), raw = JSON.stringify(v.basis.cards);
-      eq([v.list.length, v.basis.id, v.basis.engine, v.basis.cards.length], [1, a.basis.id, "sci", 30], "옮겨 온 채점만");
+      const v = ok200(await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: a.basis.id })), raw = JSON.stringify(v.basis.cards);
+      eq([v.list.length, v.basis.id, v.basis.engine, v.basis.cards.length], [2, a.basis.id, "sci", 30], "고르기에는 새 진단도");
       ok(v.basis.cards.every((c: J) => Object.keys(c).sort().join() === "quote,title"), "점수 · 배점 · 탐색 범위 · 설명 칸이 응답에 없음");
       ok(!/소계|\(-\d+점\)/.test(raw) && raw.includes("가상 깊은 탐구"), raw.slice(0, 400));
       ok(!/SYSTEM_DATA|가상 관리자 전용|999/.test(v.basis.report) && v.basis.report.includes("가상 보고서"));
-      const no = await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: rec.id });
-      eq([no.status, no.json.basis, no.json.list], [403, undefined, undefined], "결과표가 있는 진단은 관리만");
+      const nw = ok200(await W(t, "admSciBasis", { student_id: S.A })).basis;
+      eq([nw.id, nw.engine, nw.cards.length, nw.cards.every((c: J) => Object.keys(c).sort().join() === "quote,title")], [rec.id, "record", 30, true], "가장 최근 = 새 진단도 점수 없는 카드");
       eq((await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: 999999999 })).status, 404);
     }
   } finally { await sql`delete from admission.diagnoses where id = ${rec.id}`; }
@@ -458,16 +458,17 @@ Deno.test({ name: "글 속 점수 글자: 입시 관리가 아닌 계정의 [점
   const count = (v: unknown) => (JSON.stringify(v).replace(/[*_`~]/g, "").match(/\d\s*점/g) ?? []).length;
   try {
     const res = async (t: string) => ({
-      basis: ok200(await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: ids.sci })),
+      basis: ok200(await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: ids.sci })), basisRec: ok200(await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: ids.rec })),
       parent: ok200(await W(t, "admReport", { diagnosis_id: ids.rec, mode: "parent" })), teacher: ok200(await W(t, "admReport", { diagnosis_id: ids.rec, mode: "teacher" })),
       rec: ok200(await W(t, "admDiagGet", { diagnosis_id: ids.rec })), sci: ok200(await W(t, "admDiagGet", { diagnosis_id: ids.sci })), student: ok200(await W(t, "admStudent", { student_id: S.A })),
     });
     for (const t of [T.vw, T.ed, T.sed]) {
       const r = await res(t);
-      const own = (r.basis.basis.report as string).split("\n").filter((l) => /^\*\*(학업역량|진로적합성|인성|🔥 종합 생기부 평가 점수)/.test(l));
-      eq(own.length, 4, "영역 세 줄과 총점은 남음");
+      const four = (x: J): string[] => { const all = (x.report as string).split("\n"), hit = all.filter((l) => /^\*\*(학업역량|진로적합성|인성|🔥 종합 생기부 평가 점수)/.test(l)); x.report = all.filter((l) => !hit.includes(l)).join("\n"); return hit; };
+      const own = four(r.basis.basis), ownRec = four(r.basisRec.basis);
+      eq([own.length, ownRec.length], [4, 4], "영역 세 줄과 총점은 남음");
+      ok(ownRec[3].includes("201 점 / 400점 만점"), ownRec.join(" | "));
       ok(own.every((l) => !l.includes("999")) && own[3].includes("201 점 / 400점 만점"), "저장된 글이 아니라 숫자 칸에서: " + own.join(" | "));
-      r.basis.basis.report = r.basis.basis.report.split("\n").filter((l: string) => !own.includes(l)).join("\n");
       for (const [k, v] of Object.entries(r)) eq(count(v), 0, `${k}: ${JSON.stringify(v).match(/.{0,60}\d\s*점.{0,30}/)?.[0]}`);
       ok(/가상 머리 글/.test(r.basis.basis.report) && /가상 끝 글/.test(r.basis.basis.report) && /독서활동/.test(r.basis.basis.report), r.basis.basis.report);
       ok(JSON.stringify(r.basis.basis.cards).includes("가상 깊은 탐구") && r.teacher.report.roadmap.tasks[0].what.startsWith("가상 할 일"), "글은 남고 점수만 빠짐");
@@ -476,7 +477,7 @@ Deno.test({ name: "글 속 점수 글자: 입시 관리가 아닌 계정의 [점
       ok([g.advice.summary, g.advice.items[0].advice, r.rec.diagnosis.summary].every((x: string) => x.includes(want)), "총평 · 조언도");
     }
     const a = await res(T.ad);
-    for (const k of ["basis", "teacher", "rec"] as const) ok(count(a[k]) > 0, "관리에게는 지금처럼: " + k);
+    for (const k of ["basis", "basisRec", "teacher", "rec"] as const) ok(count(a[k]) > 0, "관리에게는 지금처럼: " + k);
     eq(count(a.parent), 0, "학부모용은 관리가 열어도(종이로 나감)");
   } finally { await sql`delete from admission.diagnoses where id in ${sql([ids.sci, ids.rec].filter(Boolean))}`; }
 }});
