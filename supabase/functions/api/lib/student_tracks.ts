@@ -6,7 +6,7 @@
 //                   등록 줄이 여러 해면 해마다 따로(한 학생이 해에 따라 다른 구분일 수 있음). sci(등록 여부)는 모의고사 응시자 고르기가 그대로 쓴다.
 //   실전특강      = 수업 반 등록(class.enrollments). '지금' 구분은 쓰는 중인 과정에 수강 중, 연도별 구분은 그 해에 다닌 반 등록
 //                   — 조건은 아래 specialFrom·specialNow·specialYear 한 곳에만 적는다(검수 L-a)
-//   내신          = 지금 학년도(1월 기준, 한국 시간)에 내신 성적(assess kind 'naesin' 응시 줄, 삭제 표시 줄 빼고)이 있음 — 5단계 자료 전에는 0명
+//   내신          = 지금 학교 학년도(3월에 넘어감, 한국 시간 — lib/naesin_calc.ts thisSchoolYear)에 내신 성적(assess kind 'naesin' 응시 줄, 삭제 표시 줄 빼고)이 있음 — 5단계 자료 전에는 0명
 //                   삭제 표시 칸(deleted_at)은 0014 가 만든다. 서버가 0014 보다 먼저 나가도 학생 탭이 멈추지 않게 칸이 있을 때만 그 조건을 붙인다(5-A 검수 M-1, 5-B).
 // 보존용 응시 기록(assess.attempts.student_id 가 빈 줄)은 명부 학생이 아니므로 어떤 구분에도 들어가지 않는다.
 // 지금 구분이 하나도 없는 학생 = 지난 학년도 등(처음 화면에 안 보이고 찾을 때만 보임). 따로 상태값을 두지 않는다.
@@ -14,6 +14,8 @@ import type { Tx } from "./db.ts";
 import { naesinReady } from "./naesin_rows.ts";
 import { ADM_WS_SET, trackOfWs } from "./admission_scope.ts";
 import { WORK_KO } from "./admission_work.ts";
+import { MOCK_YEAR_MONTH } from "./year_pick.ts";
+import { thisSchoolYear } from "./naesin_calc.ts";
 
 /** 학생 구분을 쓰는 작업공간(작업공간 A). 작업공간 B는 구분(실전특강·내신)이 없고 입시 등록(외고·국제고, track 'foreign')만 있다(7단계, admRegsOf). */
 export const TRACK_WS = "weiz";
@@ -68,7 +70,6 @@ export async function tracksOf(tx: Tx, ws: string, ids: string[] | null): Promis
   if (!usesTracks(ws)) return out;
   const live = (await naesinReady(tx)) ? tx`and a.deleted_at is null` : tx``;
   const rows = await tx`
-    with yr as (select extract(year from now() at time zone 'Asia/Seoul')::int as y)
     select s.id::text as id,
       coalesce((select array_agg(t.school_year order by t.school_year) from people.student_tracks t
                 where t.student_id = s.id and t.track = 'sci' and t.status = 'active'), '{}') as sci_years,
@@ -79,9 +80,9 @@ export async function tracksOf(tx: Tx, ws: string, ids: string[] | null): Promis
       exists (select 1 from people.student_tracks t join admission.profiles p on p.track_id = t.id
               where t.student_id = s.id and t.track = 'sci' and t.status = 'active' and not p.work_manage) as record,
       exists (select 1 from ${specialFrom(tx, ws)} where e.student_id = s.id and ${specialNow(tx)}) as special,
-      exists (select 1 from assess.attempts a join assess.assessments x on x.id = a.assessment_id, yr
+      exists (select 1 from assess.attempts a join assess.assessments x on x.id = a.assessment_id
               where a.student_id = s.id and x.kind = 'naesin' and x.status = 'active' and x.workspace_id = ${ws}
-                and x.school_year = yr.y ${live}) as naesin
+                and x.school_year = ${thisSchoolYear()} ${live}) as naesin
     from people.students s
     where s.workspace_id = ${ws} and (${ids === null} or s.id = any(${ids ?? []}::uuid[]))`;
   for (const r of rows) {
@@ -143,8 +144,9 @@ export const admTrackKo = (ws: string): string => (trackOfWs(ws) === "foreign" ?
  *   영재학교·과학고 등록(입시 학년도 S, 관리 중·끝냄 모두) → S−2·S−1 년(입시를 준비하고 치르는 두 해), 구분 = 그 등록 줄의 입시 관리 켬 → manage, 끔 → record(0025)
  *     작업공간 B 의 외고·국제고 등록(track 'foreign')도 같은 두 해로 센다(구분은 붙지 않음, 검수 M-1)
  *   실전특강 반 등록(수강 중·빠짐 모두, 닫은 과정도) → specialYear(실제 수업 기록의 해 · 지금 수강 중이면 처음 알려진 해~올해 · 둘 다 없으면 처음 알려진 해), 구분 special
- *   내신 성적(삭제 표시 줄 빼고) → 그 학년도(내신 학년도는 1월 기준 달력 연도), 구분 naesin
- *   모의고사 등 다른 시험 → 시행일이 있으면 그 해, 없으면 모의고사는 입시 학년도 S 의 S−2·S−1 년, 그 밖은 학년도 그대로. 구분은 붙지 않음(57번 3절)
+ *   내신 성적(삭제 표시 줄 빼고) → 그 학년도(학교 학년도 N = N년 3월 ~ 다음 해 2월), 구분 naesin
+ *   모의고사 → 입시 학년도 S 의 시험은 S−2년 9월 ~ S−1년 7월에 본다(원장님 12-30, 8월은 새 학년도 쪽 — 총괄 12-30). 시행일이 8~12월(lib/year_pick.ts MOCK_YEAR_MONTH 부터)이면 그 해와 다음 해, 1~7월이면 그 해, 시행일이 없으면 S−2·S−1 년. 구분은 붙지 않음(57번 3절)
+ *   그 밖의 시험 → 시행일이 있으면 그 해, 없으면 학년도 그대로. 구분은 붙지 않음
  * 결과: 학생 id → { "2026": ["special", "naesin"], "2025": [] } (빈 목록 = 그 해 자료는 있으나 구분 없음). 자료가 하나도 없으면 빈 객체(= '연도 없음').
  * 구분을 쓰지 않는 작업공간(작업공간 B)은 해만 주고 구분은 늘 빈 목록(검수 L-5).
  */
@@ -163,7 +165,7 @@ export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise
       union all
       select a.student_id,
         case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 2 else x.school_year end,
-        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 1 else x.school_year end,
+        case when x.date is not null then extract(year from x.date)::int + case when x.kind = 'mock' and extract(month from x.date) >= ${MOCK_YEAR_MONTH}::int then 1 else 0 end when x.kind = 'mock' then x.school_year - 1 else x.school_year end,
         case when x.kind = 'naesin' then 'naesin' else '' end
         from assess.attempts a join assess.assessments x on x.id = a.assessment_id join people.students s on s.id = a.student_id
         where x.status = 'active' and x.workspace_id = ${ws} and ${pick} ${live}),
