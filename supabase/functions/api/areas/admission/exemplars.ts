@@ -1,8 +1,8 @@
 // 입시 › 생기부 진단 › [합격 사례] 탭(관리만). 6-6.
 // 원본: 생기부분석 서버 v33(읽기만) exemplarUploadUrl·exemplarParse·exemplarSchool·exemplarRename·exemplarExtract·addExemplars·listExemplars·
 //   updateExemplar·deleteExemplar·listExemplarFiles·exemplarFileUrl·deleteExemplarFile + 화면(7f88baf index.html 925~) viewExemplars. 52번 4-3·4-7.
-// 흐름: ① admExUploadUrl(파일 위치·올릴 주소) → 브라우저가 비공개 저장소(exemplars)에 바로 올림 → admExAdd(파일 줄 + 글자로 바꾸기 작업)
-//       → 학교 이름은 바꾼 글자에서 찾아 채움(못 찾으면 화면에서 넣음) ② admExExtractStart(뽑기 → 걸러서 바로 저장) ③ 저장된 사례 보기·고치기·삭제.
+// 흐름: ① admExUploadUrl(파일 위치·올릴 주소) → 브라우저가 비공개 저장소(exemplars)에 바로 올림 → admExAdd(파일 줄 + PDF 읽기 작업)
+//       → 학교 이름은 읽은 글에서 찾아 채움(못 찾으면 화면에서 넣음) ② admExExtractStart(뽑기 → 걸러서 바로 저장) ③ 저장된 사례 보기·고치기·삭제.
 // 합격자 이름은 DB 칸(display_name)에만 둔다. 파일 위치는 '시각_난수.pdf'(이름 없음), 원본 보기 주소에도 이름을 붙이지 않는다. 기록에는 번호·개수만.
 // 진단지의 합격자 근거 창(report.ts admExemplars)과 조언 만들기(admission_job.ts advise)가 이 표(admission.exemplars)를 쓴다.
 import { log } from "../../lib/audit.ts";
@@ -50,11 +50,11 @@ async function fileOf(tx: Tx, ws: string, id: unknown) {
   const [f] = await tx`select f.id::int as id, f.outcome, f.display_name, f.school_name, f.storage_bucket, f.storage_path, f.status, f.parse_status, f.source,
       coalesce(length(coalesce(f.parsed_text, r.parsed_text)), 0)::int as chars
     from admission.exemplar_files f left join admission.record_files r on r.id = f.record_file_id where f.id = ${idIn(id, "파일")} and f.workspace_id = ${ws}`;
-  if (!f) fail("없는 합격 사례 파일입니다.", 404, "not_found");
+  if (!f) fail("없는 합격생 생기부 파일입니다.", 404, "not_found");
   return f;
 }
-/** 원본을 완전히 삭제한 파일이면 멈춘다(보기 · 글자로 바꾸기 · 뽑기) */
-const notPurged = (f: { storage_path?: unknown }): void => { if (isPurged(f.storage_path)) fail("원본을 완전히 삭제한 파일입니다. 저장한 사례만 남아 있습니다.", 404, "purged"); };
+/** 원본을 완전히 삭제한 파일이면 멈춘다(보기 · PDF 읽기 · 뽑기) */
+const notPurged = (f: { storage_path?: unknown }): void => { if (isPurged(f.storage_path)) fail("원본을 완전히 삭제한 파일입니다. 저장한 문장만 남아 있습니다.", 404, "purged"); };
 
 /** 이미 합격한 학생 채우기 대상(항목 169): 최종 합격인데 자동 사례가 없는 트랙 — ok = 쓸 생기부(PDF·글자)가 있음. 채우기(admExAutoFill)와 보기(admExView 의 fill 수)가 같은 줄을 센다 */
 /** 사례로 쓸 생기부가 있는지(바깥 조회문의 t = 트랙 · s = 학생). ask = 이름 확인이 필요한 것만 세기(lib/admission_owner.ts — 쓰지 않는다) */
@@ -73,7 +73,7 @@ export default [
     name: "admExUploadUrl", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
-      admWideOnly(access!, "합격 사례");
+      admWideOnly(access!, "합격생 생기부 문장");
       const size = Number(b.size);
       if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
       if (size > EXEMPLAR_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
@@ -88,11 +88,11 @@ export default [
   }),
 
   defineAction({
-    // 올린 파일 등록 + 글자로 바꾸기 작업. 같은 위치를 다시 등록하면(응답만 끊긴 경우) 새 줄 없이 앞 등록을 알려 줌(6-5 PR #53 검수와 같은 방식)
+    // 올린 파일 등록 + PDF 읽기 작업. 같은 위치를 다시 등록하면(응답만 끊긴 경우) 새 줄 없이 앞 등록을 알려 줌(6-5 PR #53 검수와 같은 방식)
     name: "admExAdd", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body: b, access }): Promise<AddPrep> => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
-      admWideOnly(access!, "합격 사례");
+      admWideOnly(access!, "합격생 생기부 문장");
       const path = str(b.path, 300), outcome = outcomeIn(b.outcome), person = personIn(b.person), school = schoolIn(b.school);
       if (!safePath(path) || !PATH_RE.test(path)) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
       const [had] = await tx`select id::int as id from admission.exemplar_files where storage_bucket = ${EXEMPLAR_BUCKET.id} and storage_path = ${path}`;
@@ -152,7 +152,7 @@ export default [
                    order by x.target->>'exemplar_file_id', x.created_at desc) j on j.fid = f.id::text
         where f.workspace_id = ${ws} and f.status = ${status}
         order by f.created_at desc, f.id desc limit 500`;
-      // 글자로 바꾸기(올리기 포함)·추출을 지금 시작할 수 없는 까닭(시작할 때 exReady 가 멈추는 판정과 같음 — 화면이 잠그고 까닭 한 줄)
+      // PDF 읽기(올리기 포함)·추출을 지금 시작할 수 없는 까닭(시작할 때 exReady 가 멈추는 판정과 같음 — 화면이 잠그고 까닭 한 줄)
       const ready = { parse: await softBlock(exBlock(tx, ws, "ex_parse")), extract: await softBlock(exBlock(tx, ws, "ex_extract")) };
       return { ok: true, files: rows, ready };
     },
@@ -163,7 +163,7 @@ export default [
     name: "admExFileSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
-      admWideOnly(access!, "합격 사례");
+      admWideOnly(access!, "합격생 생기부 문장");
       const f = await fileOf(tx, ws, b.file_id);
       const person = personIn(b.person, f.display_name), school = schoolIn(b.school, f.school_name), outcome = outcomeIn(b.outcome);
       await tx`update admission.exemplar_files set display_name = ${person}, school_name = ${school}, outcome = ${outcome} where id = ${f.id}`;
@@ -174,15 +174,15 @@ export default [
   }),
 
   defineAction({
-    // 글자로 다시 바꾸기(바꾸기가 실패한 파일)
+    // PDF 다시 읽기(바꾸기가 실패한 파일)
     name: "admExParseStart", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
-      admWideOnly(access!, "합격 사례");
+      admWideOnly(access!, "합격생 생기부 문장");
       const f = await fileOf(tx, ws, b.file_id);
       notPurged(f);
       if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
-      if (f.chars >= EX_DOC_MIN && f.parse_status === "done") fail("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");
+      if (f.chars >= EX_DOC_MIN && f.parse_status === "done") fail("이 파일은 이미 읽어 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");
       await tx`update admission.exemplar_files set parse_status = 'parsing' where id = ${f.id}`;
       return await newExJob(tx, ws, me.email, f.id, "ex_parse");
     },
@@ -195,19 +195,19 @@ export default [
     name: "admExExtractStart", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
-      admWideOnly(access!, "합격 사례");
+      admWideOnly(access!, "합격생 생기부 문장");
       const f = await fileOf(tx, ws, b.file_id);
       notPurged(f);
       if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
-      if (f.parse_status !== "done") fail("아직 글자로 바꾸지 않은 파일입니다. 바꾸기가 끝난 뒤 다시 해 주세요.", 409, "not_ready");
-      if (f.chars < EX_DOC_MIN) fail("바꾼 글자가 너무 짧아(200자 미만) 사례를 뽑을 수 없습니다. 원본 PDF를 확인해 주세요.");
+      if (f.parse_status !== "done") fail("아직 읽지 않은 PDF입니다. 다 읽은 뒤 다시 해 주세요.", 409, "not_ready");
+      if (f.chars < EX_DOC_MIN) fail("읽은 글이 너무 짧아(200자 미만) 문장을 모을 수 없습니다. 원본 PDF를 확인해 주세요.");
       // 이미 뽑은 파일 = 이 파일에서 저장된 사례가 있거나, 추출을 끝까지 마친 적이 있음(저장 0건 — 모두 겹쳤거나 뽑힌 것이 없음 — 이어도 AI 요금은 들었음, PR #54 검수 낮음).
       //   잠금은 newExJob 안 — 돌고 있는 작업이면 그 작업을 돌려준다
       if (b.redo !== true && (await tx`select 1 from admission.exemplars where file_id = ${f.id}
             union all select 1 from core.jobs where workspace_id = ${ws} and area = ${AREA} and kind = 'ex_extract' and status = 'done' and target->>'exemplar_file_id' = ${String(f.id)}
             limit 1`).length) {
         const [open] = await tx`select 1 from core.jobs where kind = 'ex_extract' and target->>'exemplar_file_id' = ${String(f.id)} and status in ('queued', 'running') limit 1`;
-        if (!open) fail("이 파일은 이미 사례를 뽑았습니다. 다시 뽑으면 AI 요금이 한 번 더 듭니다(이미 있는 사례와 겹치는 문장은 저장하지 않음). 꼭 다시 하려면 확인한 뒤 진행해 주세요.", 409, "already_extracted");
+        if (!open) fail("이 파일은 이미 문장을 모았습니다. 다시 모으면 AI 요금이 한 번 더 듭니다(이미 있는 문장과 겹치는 문장은 저장하지 않음). 꼭 다시 하려면 확인한 뒤 진행해 주세요.", 409, "already_extracted");
       }
       return await newExJob(tx, ws, me.email, f.id, "ex_extract");
     },
@@ -235,11 +235,11 @@ export default [
   }),
 
   defineAction({
-    // 파일 숨기기·다시 보이기(원본 [삭제]는 저장소 파일과 바꾼 글자를 아주 지웠다 — W-HUB 는 지우지 않고 숨김, 52번 4-7). 뽑은 사례는 그대로 남아 계속 쓰인다
+    // 파일 숨기기·다시 보이기(원본 [삭제]는 저장소 파일과 읽은 글을 아주 지웠다 — W-HUB 는 지우지 않고 숨김, 52번 4-7). 뽑은 사례는 그대로 남아 계속 쓰인다
     name: "admExFileArchive", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
-      admWideOnly(access!, "합격 사례");
+      admWideOnly(access!, "합격생 생기부 문장");
       const f = await fileOf(tx, ws, b.file_id), archived = b.archived !== false;
       await tx`update admission.exemplar_files set status = ${archived ? "archived" : "active"} where id = ${f.id}`;
       if (!archived) await notPurging(tx, "ex", Number(f.id)); // 줄을 잡은 뒤에 봐야 같은 순간의 완전히 삭제가 보임
@@ -278,8 +278,8 @@ export default [
     name: "admExUpdate", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
-      admWideOnly(access!, "합격 사례");
-      const id = idIn(b.id, "사례"), cat = String(b.category ?? ""), content = exNorm(b.content), kind = kindOf(cat);
+      admWideOnly(access!, "합격생 생기부 문장");
+      const id = idIn(b.id, "문장"), cat = String(b.category ?? ""), content = exNorm(b.content), kind = kindOf(cat);
       if (!kind) fail("분류를 고르세요.");
       if (content.length < EX_MIN || content.length > EX_MAX) fail("내용은 2~800자로 넣으세요.");
       const rawVer = b.ver;
@@ -289,7 +289,7 @@ export default [
       }
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-exadd|${ws}`}))`;
       const [e] = await tx`select id, ver::int as ver from admission.exemplars where id = ${id} and workspace_id = ${ws} for update`;
-      if (!e) fail("없는 사례입니다.", 404, "not_found");
+      if (!e) fail("없는 문장입니다.", 404, "not_found");
       if (b.ver !== undefined) sameVer(e.ver, b.ver);
       const same = await tx`select content from admission.exemplars where workspace_id = ${ws} and category = ${cat} and id <> ${id}`;
       if (same.some((r) => exNorm(r.content) === content)) fail("같은 내용이 이미 있습니다.", 409, "conflict");
@@ -304,10 +304,10 @@ export default [
     name: "admExDelete", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
-      admWideOnly(access!, "합격 사례");
-      const id = idIn(b.id, "사례");
+      admWideOnly(access!, "합격생 생기부 문장");
+      const id = idIn(b.id, "문장");
       const [e] = await tx`delete from admission.exemplars where id = ${id} and workspace_id = ${ws} returning category`;
-      if (!e) fail("없는 사례입니다.", 404, "not_found");
+      if (!e) fail("없는 문장입니다.", 404, "not_found");
       await log(tx, me.email, "합격 사례 삭제", { id, category: e.category }, ws, AREA);
       return { ok: true };
     },
@@ -330,7 +330,7 @@ export default [
                (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
                exists (select 1 from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract' and d.status = 'done'
                        and d.target->>'exemplar_file_id' = f.id::text) as extracted,
-               -- 마지막 뽑기가 실패했으면 그 까닭(화면이 '뽑기 실패'와 [다시 하기]를 보임)
+               -- 마지막 문장 모으기가 실패했으면 그 까닭(화면이 '문장 모으기 실패'와 [다시 하기]를 보임)
                (select case when d.status = 'failed' then coalesce(nullif(d.error, ''), '까닭을 알 수 없음') end from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract'
                        and d.target->>'exemplar_file_id' = f.id::text order by d.created_at desc limit 1) as failed,
                j.id as job_id, j.kind as job_kind
@@ -366,7 +366,7 @@ export default [
     name: "admExAutoFill", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyWeizAdm(ws);
-      admWideOnly(access!, "합격 사례");
+      admWideOnly(access!, "합격생 생기부 문장");
       const rows = await fillTracks(tx, ws);
       const go = rows.filter((r) => r.ok), missing = rows.length - go.length;
       if (b.dry === true) return { ok: true, can: go.length, missing };

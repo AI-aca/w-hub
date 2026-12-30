@@ -555,11 +555,13 @@ dialog:is(.dlg,.sheet)::backdrop{animation:scrim-in var(--dur-mid) var(--ease-ou
 /* 사용 안내 창 머리 로고(작업공간 출력물 로고, 화면_기준 4-9) */
 dialog .dh .dlg-logo{height:28px;width:auto;max-width:160px;object-fit:contain}
 /* 출력물 보기 창(shared/ui/paper_viewer.ts, 화면_기준 4-8): 머리 = 학생 옮기기 · 출력 단추 · [닫기], 본문 = 종이(화면 = 인쇄) */
-dialog.dlg.pv{height:90vh}
+/* 폭 1360 = 세로 A4(794)를 위 한계 1.6배로 키운 1270 + 본문 여백 · 굴림 막대. 가로 A4(1123)는 1.1배쯤 */
+dialog.dlg.pv{height:90vh;width:min(1360px,94vw)}
 dialog.pv .dh{flex-wrap:wrap;row-gap:var(--sp-1)}
 .pv-tools{display:flex;gap:var(--sp-dense);align-items:center;flex-wrap:wrap}
 .pv-pos{font-size:var(--fs-s);color:var(--ink2);min-width:96px;text-align:center}
-.pv-db{background:var(--bg)}
+/* 굴림 막대 자리를 늘 비워 둠: 키운 종이 때문에 막대가 생겼다 없어졌다 하며 폭이 흔들리지 않게 */
+.pv-db{background:var(--bg);scrollbar-gutter:stable}
 .pv-who{margin:0 0 var(--sp-2);font-weight:700;color:var(--head)}
 .pv-pages{display:flex;flex-direction:column;align-items:center;gap:var(--sp-4);width:max-content;margin:0 auto}
 .pv-pages.stale{cursor:progress}
@@ -935,7 +937,7 @@ button.chip{min-height:24px}
 .kindbar .seg{flex:none;max-width:100%;min-width:0;overflow-x:auto;scrollbar-width:thin} /* 칸이 많아도(학년도 열 개) 넓은 화면에서 카드 밖으로 나가지 않고 옆으로 밀림 */
 .kindbar .seg button:focus-visible{outline-offset:-2px} /* 옆으로 미는 줄이라 커서 테두리가 잘리지 않게 안쪽으로 */
 .kindbar .seg button{flex:none;padding:var(--sp-dense) var(--sp-3)}
-@media (min-width:768px) and (max-width:1399px){:root{--pass-w:74px;--pass-w1:82px}} /* 합격·링크의 1차 · 2차 · 최종 칸(scilist.ts PASS_W): 노트북 폭에서 다른 구분의 최종 칸까지 카드 안에 들어오게 */
+@media (min-width:768px) and (max-width:1399px){:root{--pass-w:78px;--pass-w1:78px;--pass-of:84px} select.sel.pass:not([multiple]):not([size]){padding-left:var(--sp-1);padding-right:calc(var(--sp-4) + var(--sp-1));background-position:right 8px center}} /* 합격·링크의 1차 · 2차 · 최종 칸(scilist.ts PASS_W): 노트북 폭에서 다른 구분의 최종 칸까지 카드 안에 들어오게 · 다른 구분의 최종은 머리('영재학교 최종')보다 넓게 · 고르기 칸은 '발표 전'이 잘리지 않게 양옆을 줄임(frame.css 의 공용 고르기 규칙보다 앞서게 :not 을 붙임) */
 .star{min-width:24px;min-height:24px}
 table.g.st .stc{min-height:24px}
 .note small{font-size:var(--fs-xs)}

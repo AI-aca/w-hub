@@ -55,15 +55,33 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가상 학생(보통·참고�
 test("E8 참고용 학생: 자소서 칸은 '-'(상태·글자수·선생님 수정·마지막 저장) · 작성전 칩에 세지 않음 · 보통 학생은 그대로", async ({ page }) => {
   await open(page, "owner@test.kr", "/#/weiz/record");
   await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "자소서 상태", "글자 수 현황", "선생님 고침", "마지막 저장", "첨삭", "자소서 보기"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "자소서 상태", "쓴 비율", "쓴 글자 수(모든 문항)", "선생님이 고친 횟수", "마지막 저장", "첨삭", "보기"]);
   const cells = (name: string) => row(page, name).locator("td");
   await expect(cells("가상남갑").nth(4)).toHaveText("작성전");
-  for (const i of [4, 5, 6, 7]) await expect(cells("가상남참고").nth(i), `참고용 칸 ${i}`).toHaveText("-");
+  for (const i of [4, 5, 6, 7, 8]) await expect(cells("가상남참고").nth(i), `참고용 칸 ${i}`).toHaveText("-");
   await expect(chip(page, "작성전")).toHaveText("작성전1");
   await chip(page, "작성전").click();
   await expect(row(page, "가상남참고")).toHaveCount(0);
   await expect(row(page, "가상남갑")).toHaveCount(1);
   await shot(page, "E8_참고용_자소서칸");
+  // '-' 의 까닭 한 줄: 참고용 학생이 표에 있을 때만(위에서 작성전 칩으로 거르면 없음)
+  const note = page.locator("[data-ref-note]");
+  await expect(note).toHaveCount(0);
+  await chip(page, "작성전").click();
+  await page.getByRole("group", { name: "빠른 거름" }).getByRole("button").first().click();
+  await expect(note).toHaveText("참고용 학생은 자소서 · 예상질문 · 링크 · 문자를 쓰지 않습니다.");
+  await shot(page, "E8_참고용_까닭줄");
+  // 면접 목록도 '-', 지원·합격의 합불 고르기는 참고용 학생도 그대로(옛 과학고 사이트와 같음)
+  await page.locator(".top").getByRole("link", { name: "면접", exact: true }).click();
+  await expect(row(page, "가상남참고").locator("[data-ref]")).toHaveCount(4);
+  await expect(row(page, "가상남갑").locator("[data-ref]")).toHaveCount(0);
+  await shot(page, "E8_참고용_면접칸");
+  await page.goto(`/#/weiz/essay/${S.R}/${S.tR}`);
+  await expect(page.locator(".content").getByRole("status").filter({ hasText: "참고용 학생은 쓰지 않습니다" })).toBeVisible();
+  await page.goto("/#/weiz/apply");
+  await expect(row(page, "가상남참고").getByRole("combobox")).not.toHaveCount(0);
+  await expect(note).toBeVisible();
+  await shot(page, "E8_참고용_합격칸");
 });
 
 test("71·25·92 생기부 목록에서만 숨기기: 숨긴 학생은 생기부 목록에서 빠지고 자소서 목록엔 그대로 · 생기부 설정 '숨긴 학생' 표 [다시 보이기] → 생기부 목록에 돌아옴", async ({ page, request }) => {
@@ -90,7 +108,7 @@ test("71·25·92 생기부 목록에서만 숨기기: 숨긴 학생은 생기부
   await expect(row(page, "가상남갑"), "생기부 목록에 돌아옴").toHaveCount(1);
 });
 
-test("167 지원·합격 [연락처·담당] 표: 지원학교 둘·수학/과학 담당·학부모/학생 연락처 한 표(입력 이상) · 열람에게는 표 고르기 없음", async ({ page, request }) => {
+test("167 지원·합격 [연락처] 표: 지원학교 둘·수학/과학 선생님·학부모/학생 연락처 한 표(입력 이상) · 열람에게는 표 고르기 없음", async ({ page, request }) => {
   const s = (await call(request, "studentGet", { id: S.A })).student as J;
   await call(request, "studentSave", { id: S.A, ver: s.ver, name: s.name, center_id: s.center_id, school_name: s.school_name, student_phone: "010-0000-1111", parent_phone: "010-0000-2222" });
   const rows = (await call(request, "admList")).rows as { track_id: number; ver: number }[];
@@ -99,8 +117,8 @@ test("167 지원·합격 [연락처·담당] 표: 지원학교 둘·수학/과�
   const seg = page.getByRole("tablist", { name: "지원·합격 표" });
   // 요구 12: 본문의 고르기 줄은 글자 폭만큼(전에는 이 줄만 본문 폭 전체로 늘어나 다른 화면과 달랐음)
   expect((await seg.boundingBox())!.width).toBeLessThan(320);
-  await seg.getByRole("tab", { name: "연락처·담당" }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "학부모 연락처", "학생 연락처", "입시 정보"]);
+  await seg.getByRole("tab", { name: "연락처" }).click();
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "영재학교 지원학교", "과학고 지원학교", "수학 선생님", "과학 선생님", "학부모 연락처", "학생 연락처", "지원학교 · 담당"]);
   const a = row(page, "가상남갑").locator("td");
   // 앞 세 칸 = 학생 · 센터 · 학교(입시 네 목록 같은 lean, 총괄 msg_880f9b7b7a47)
   await expect(a.nth(2)).toContainText("가상중");
@@ -112,7 +130,7 @@ test("167 지원·합격 [연락처·담당] 표: 지원학교 둘·수학/과�
   await expect(a.nth(8)).toHaveText("010-0000-1111");
   await expect(row(page, "가상남참고").locator("td").nth(7)).toHaveText("-");
   await shot(page, "167_학생정보_표");
-  await seg.getByRole("tab", { name: "합격·링크" }).click();
+  await seg.getByRole("tab", { name: "지원 결과" }).click();
   await expect(page.getByRole("tablist", { name: "학교 구분" })).toBeVisible();
 });
 
@@ -125,7 +143,7 @@ test("167 열람 계정: 지원·합격에 표 고르기 없음 · 연락처가 
   await expect(page.locator(".content")).not.toContainText("010-0000");
 });
 
-test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학생·학급·학교·지원학교·담당 선생님·학부모/학생 연락처 한 표(옛 외고 학생정보 탭, 문서 54 92줄)", async ({ page, request }) => {
+test("167 작업공간 B 지원·합격 [연락처] 표: 학생·학급·학교·지원학교·담당 선생님·학부모/학생 연락처 한 표(옛 외고 학생정보 탭, 문서 54 92줄)", async ({ page, request }) => {
   sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id = 'yonsei'`);
   const cid = ((await call(request, "me")).centers as { workspace_id: string; id: number }[]).find((c) => c.workspace_id === "yonsei")!.id;
   const tk = String(S.owner), yo = (a: string, b: J = {}) => call(request, a, b, tk, "yonsei");
@@ -135,8 +153,8 @@ test("167 작업공간 B 지원·합격 [연락처·담당] 표: 학생·학급�
   await yo("admEssaySchoolSave", { school_name: "가상남외고", school_year: "", include_spaces: true, questions: [{ label: "가상 동기", content: "가상", limit_chars: 500, details: [] }] });
   await yo("admProfileSave", { track_id: t, target_school: "가상남외고", teacher_name: "가상담당", class_group: "가상반", ver: 0 });
   await open(page, "owner@test.kr", "/#/yonsei/apply");
-  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처·담당" }).click();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "학급", "지원학교", "담당 선생님", "학부모 연락처", "학생 연락처", "입시 정보"]);
+  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처" }).click();
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "학교", "학급", "지원학교", "담당 선생님", "학부모 연락처", "학생 연락처", "지원학교 · 담당"]);
   const c = row(page, "가상남외").locator("td");
   await expect(c.nth(2)).toHaveText("가상반"); // 학생 · 학교 · 학급(항목 117 점검 1 — 학급은 학교 뒤)
   await expect(c.nth(3)).toHaveText("가상남외고");

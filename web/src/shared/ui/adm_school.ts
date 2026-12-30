@@ -4,6 +4,9 @@
 //   학생 영역과 입시 영역이 같이 쓰므로 영역 밖(shared)에 둔다(영역끼리 가져다 쓰지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
 
+/** 저장된 합불 값(합 · 불 · 대기)을 화면 글로. 값은 그대로 두고 보일 때만 바꾼다 */
+export const passWord = (v: string): string => ({ 합: "합격", 불: "불합격", 대기: "발표 전" })[v] ?? v;
+
 const t = (s: string | null | undefined) => (s ?? "").trim();
 /** 두 학교가 다 비었는가 */
 export const admSchoolNone = (sci: string | null | undefined, gifted: string | null | undefined): boolean => !t(sci) && !t(gifted);

@@ -1,6 +1,6 @@
 // 원장(관리) 하루 걷기(PC 1707) — 관리 메뉴와 메뉴마다의 'OO 설정' 화면을 원장 계정으로 눌러 본다. 자료는 모두 가상.
 //   볼 것: 틀린 값(빈 값 · 음수 · 아주 큰 수 · 겹치는 이름)에 무슨 일이 생기는지 · 새로 고친 뒤 그대로인지 · 다른 메뉴에 바로 따라오는지 · 되돌릴 수 없는 동작에 묻는지.
-//   이미 다른 시험이 걸은 곳(계정 승인·거절·권한 주기/넓히기/빼기·영역 열기/닫기 = admin_walk2 · 센터/학교/강사 추가·로고 = admin_walk ·
+//   이미 다른 시험이 걸은 곳(계정 승인·거절·권한 주기/넓히기/빼기·메뉴 켜기·끄기 = admin_walk2 · 센터/학교/강사 추가·로고 = admin_walk ·
 //   일일보고 설정 = daily_setup · 머리말 → 문자 복사 = admission_yonsei)은 여기서 다시 걷지 않는다. 걸음마다 본 것은 results.jsonl 로 남는다.
 //   사진은 SHOTS_DIR 아래 owner_settings_walk/. 작업공간 · 씨앗 센터 이름은 사진 찍기 전에 화면 글에서 바꿔 가린다(이름은 DB 에서 받음 — 코드에 적지 않음).
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -117,7 +117,7 @@ test("생기부 설정(작업공간 A): 목표·구간 틀린 값 → 막음 · 
   await page.goto("/#/weiz/record/settings");
   const tg = page.getByLabel("목표 점수", { exact: true });
   await expect(tg).toBeEnabled({ timeout: 30_000 });
-  const save = page.locator(".card[aria-label='목표 점수와 구간 기준']").getByRole("button", { name: "저장", exact: true });
+  const save = page.locator(".card[aria-label='목표 점수 · 몇 점이면 무엇이라고 적을지']").getByRole("button", { name: "저장", exact: true });
   const orig = await tg.inputValue();
   for (const v of ["", "-5", "99999"]) { await tg.fill(v); await clear(page); await save.click(); must("목표 점수", v || "(빈 값)", await seen(page), "목표 점수는 0~400 사이 정수로 넣으세요."); }
   // 소수도 막는다(정수만 — 총괄 결정 12-23)
@@ -215,19 +215,19 @@ test("온라인 진단 설정(작업공간 B): 학년 빈 이름 · 학급 빈 �
 });
 
 // 머리말이 [문자 복사]에 따라오는지는 admission_yonsei.spec.ts '작업공간 B 문자 복사'가 본다
-test("지원·합격 설정(작업공간 B): 문자 머리말 41자 → 자르지 않고 알림 · 줄이면 저장 → 새로 고쳐도 남음", async ({ page }) => {
+test("지원·합격 설정(작업공간 B): 문자 첫 줄 41자 → 자르지 않고 알림 · 줄이면 저장 → 새로 고쳐도 남음", async ({ page }) => {
   await owner(page);
   await page.goto("/#/yonsei/apply/settings");
-  const h = page.getByLabel("문자 머리말");
+  const h = page.getByLabel("문자 첫 줄");
   await expect(h).toBeEnabled({ timeout: 30_000 });
   const orig = await h.inputValue();
   await h.fill("가".repeat(41));
-  await expect(page.locator("#toasts")).toContainText("문자 머리말: 40자까지입니다(지금 41자)");
+  await expect(page.locator("#toasts")).toContainText("문자 첫 줄: 40자까지입니다(지금 41자)");
   await expect(h).toHaveValue("가".repeat(41));
-  note("문자 머리말 41자", "가×41", "칸에 41자가 남고 알림");
+  note("문자 첫 줄 41자", "가×41", "칸에 41자가 남고 알림");
   await h.fill("가상 머리말");
   await page.getByRole("button", { name: "저장", exact: true }).first().click();
-  note("문자 머리말 저장", "가상 머리말", await seen(page));
+  note("문자 첫 줄 저장", "가상 머리말", await seen(page));
   await page.reload();
   await expect(h).toHaveValue("가상 머리말");
   note("새로 고친 뒤", "가상 머리말", "남음");
