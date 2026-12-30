@@ -22,7 +22,7 @@ type J = Record<string, any>;
 const S: J = {};
 const SCH = "가상링크과고", Q1 = "가상 동기", Q2 = "가상 탐구";
 const QS = [1, 2].map((i) => ({ qNum: String(i), mainCategory: "가상 대분류", subCategory: `가상 중분류 ${i}`, subTitle: `가상 소제목 ${i}`,
-  mainQuestion: `가상 면접 질문 ${i} 입니다?`, intention: `가상 출제 의도 ${i}`, tailQuestions: [`<꼬리질문> 가상 꼬리 질문 ${i}`] }));
+  mainQuestion: `🎯 가상 면접 질문 ${i} 입니다?`, intention: `💡 가상 출제 의도 ${i}`, tailQuestions: [`🔗 <꼬리질문> 가상 꼬리 질문 ${i}`] }));
 const FAIL = "열 수 없는 링크입니다. 주소를 다시 확인하거나 선생님께 새 링크를 받아 주세요.";
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
@@ -291,7 +291,7 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
     await expect(pp.locator("tbody tr")).toHaveCount(2);
     await expect(pp).toContainText("가상 학생 면접 답입니다.");
     await expect(pp).toContainText("가상 꼬리 질문 1");
-    await expect(pp).not.toContainText("<꼬리질문>");
+    await expect(pp).not.toContainText(/<꼬리질문>|\p{Extended_Pictographic}/u);
     await expect(pp).toContainText("지원학교");
   });
 });
@@ -405,7 +405,7 @@ test("입학요강·기출·사용안내: 목록(보기만) · 매뉴얼 문구"
   await expect(page.getByText("파일이 없습니다.")).toBeVisible();
   await nav(page, "사용안내").click();
   await expect(page.getByRole("heading", { name: "학생 시스템 이용 매뉴얼" })).toBeVisible();
-  await expect(page.locator(".stu-guide")).toContainText("2. 면접 예상질문 직접 답 쓰기 (★중요)");
+  await expect(page.locator(".stu-guide")).toContainText("2. 면접 예상질문 직접 답 쓰기 (중요)");
   await expect(page.locator(".stu-guide"), "크롬 권장 글은 경고 띠에서 사용안내로 옮김(항목 170 A11)").toContainText("크롬(Chrome) 브라우저에서 쓰는 것이 가장 편합니다");
   await clean(page, "사용안내");
   await shot(page, "10_사용안내");

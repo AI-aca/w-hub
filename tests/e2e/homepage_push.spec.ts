@@ -7,6 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { homepageOn } from "./homepage_on";
 import { API, SIGN, WEB } from "./urls";
 
@@ -134,6 +135,8 @@ test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안�
   await expect(dlg).toContainText("3문항");
   await expect(dlg).toContainText("학생 개인정보와 비고는 포함되지 않습니다.");
   await fits(page);
+  expect(new Set((await dlg.locator("table th").evaluateAll((xs) => xs.map((x) => getComputedStyle(x).borderRightWidth)))), "맨 위 정보 표: 항목과 값 사이 세로 선").toEqual(new Set(["1px"]));
+  await prShot(page, 920, "push-info");
   await shot(page, "hp_02_분석리포트_확인창_1440");
   // 시험 서버에는 홈페이지 설정이 없다(단추만 homepageOn 으로 켬) → 503 안내(창은 그대로, 다시 누를 수 있음)
   await dlg.getByRole("button", { name: "보내기", exact: true }).click();

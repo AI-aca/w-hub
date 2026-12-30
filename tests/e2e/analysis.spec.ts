@@ -482,10 +482,10 @@ test("존칭·오타 검사 단추: 모의 AI 응답으로 정정 적용(anaCell
 
 test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 이름(배경을 묻지 않음)", async ({ page, request }) => {
   const ed = await token(request, "an-ed@test.kr");
-  const sh = await call(request, ed, "anaSheet", key());
+  const sh = await call(request, ed, "anaSheet", key()), COMMENT = "🎯 기본 개념 위주의 시험입니다.\n서술형은 📈 그래프 해석.", SHOWN = COMMENT.replace(/[🎯📈] /gu, "");
   // 표본은 실제로 넘칠 만큼 긴 글자(난이도·형태·유형 칸이 최대 너비 190·160·190px 까지 늘어남 → 고정 칸 합 792px):
   //   고침 전 CSS(1250px 까지 두 단·표 최소 620px)로 되돌리면 1280px 에서 오른쪽 단 카드(약 590px)를 넘어 아래 잘림 시험이 실패한다(검수 D5).
-  await call(request, ed, "anaUpload", { id: sh.paper.id, base: sh.ver, author: "김T", comment: "기본 개념 위주의 시험입니다.\n서술형은 그래프 해석.", questions: [
+  await call(request, ed, "anaUpload", { id: sh.paper.id, base: sh.ver, author: "김T", comment: COMMENT, questions: [
     { no: "1", form: "객관식", qtype: "계산", unit: "[중2] 수와 식", difficulty: "중", content: "지수법칙" },
     { no: "2", form: "서술형(풀이 과정과 근거 모두 서술)", qtype: "그래프 해석과 넓이 추론 응용", unit: "[중2] 일차함수와 그 그래프의 활용", difficulty: "상(예외 조건·변형 심화 문항)",
       content: "좌표평면 위 두 직선의 교점과 기울기를 이용해 삼각형의 넓이를 구하고, 그 과정을 서술하는 문제(부분 점수 있음)" },
@@ -493,6 +493,8 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
   await open(page, "an-vw@test.kr", "report");
   const rs = page.locator(".main .rs");
   await expect(rs.locator(".rs-head h2")).toContainText("문항중 2학년 1학기 중간고사");
+  await expect(rs.locator(".rs-comment p"), "총평의 그림 글자는 보여 줄 때 뗌").toHaveText(SHOWN);
+  expect(new Set(await rs.locator(".rs-q th").evaluateAll((hs) => hs.map((h) => getComputedStyle(h).textAlign))), "머리는 모두 가운데(다른 표와 같은 규칙)").toEqual(new Set(["center"]));
   // 새로 고쳐도 고른 시험 유지
   await page.reload();
   await expect(rs.locator(".rs-head h2")).toContainText("문항중 2학년 1학기 중간고사");
@@ -549,7 +551,10 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
   // 칸 사이 세로 선은 화면 표에만(끝 칸 빼고 모두) · 종이 표에는 없음
   const lines = (sel: string) => page.locator(`${sel} tr`).evaluateAll((rs) => [...new Set(rs.map((r) => [...r.children].slice(0, -1).map((c) => getComputedStyle(c).borderRightWidth)).flat())]);
   expect([await lines(".main .rs-q"), await lines("dialog.pv .paper table.rp-q")], "세로 선: 화면 · 종이").toEqual([["1px"], ["0px"]]);
+  await expect(page.locator("dialog.pv .paper .rp-comment p"), "종이 총평도 같은 글").toHaveText(SHOWN);
   await closePv(page);
+  await open(page, "an-ed@test.kr", "input");
+  await expect(page.locator(".main").getByLabel("문항 분석 총평"), "고치는 칸은 저장된 글 그대로").toHaveValue(COMMENT);
 });
 
 test("출제 통계: 본문 조건 중복 없음(높음-1) · 머리 [이미지로 저장] · 원형 그래프 4개", async ({ page }) => {
