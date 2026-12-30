@@ -110,7 +110,7 @@ test("석차 묶음이 없으면 반마다 · 설정에서 석차 묶음과 정�
   const want = (await call(request, "evalResult", { term_id: S.t1, view: "group", rank_grp: "가묶음" })).rows;
   expect(want.map((r: J) => r.rank)).toEqual([1, 1, 3, 4]); // 같은 점수 둘은 같은 석차
   const cells = await T.evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].map((c) => c.textContent!.trim())));
-  expect(cells.map((c) => [c[0], c[1], c[6]])).toEqual(want.map((r: J) => [String(r.rank), r.student.name, r.final.toFixed(1)]));
+  expect(cells.map((c) => [c[0], c[1], c[7]])).toEqual(want.map((r: J) => [String(r.rank), r.student.name, r.final.toFixed(1)]));
   await shot(page, 3, "합친석차_두반");
   await page.getByLabel("같이 석차 낼 반").selectOption({ label: "가3반 (이 반만)" });
   await expect(page.locator('table[aria-label="가3반 석차"] tbody tr')).toHaveCount(2, LOAD); // 한 반만 고르면 표 이름도 그 반
