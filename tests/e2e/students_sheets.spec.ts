@@ -115,8 +115,7 @@ test("Ctrl 누름·가운데 누름은 링크 그대로 새 탭(옆 창 없음)"
     const next = context.waitForEvent("page");
     await nameLink(page, "옆가").click(how);
     const p = await next;
-    await p.waitForLoadState();
-    expect(p.url()).toMatch(new RegExp(`#/${WS}/class/${I.옆가}$`));
+    await expect(p).toHaveURL(new RegExp(`#/${WS}/class/${I.옆가}$`)); // 새 탭은 about:blank 로 먼저 알려진다 — 주소가 바뀔 때까지 기다린다
     await p.close();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
