@@ -1,0 +1,31 @@
+// 못 받은 읽기 셈 — 실패 띠(net.ts)를 언제 거두는지 정한다(총괄 12-31).
+//   한 화면이 같은 이름의 읽기를 반마다 · 학생마다 · 쪽마다 따로 부르기도 한다. 이름으로만 셈하면 하나를 못 받은 뒤 다른 것을 받았을 때 띠가 걷혀,
+//   못 받은 것이 있다는 표시가 없어진다. 그래서 요청마다(api.ts 의 합치기 열쇠: 동작 · 작업공간 · 내용) 셈하고, 그 요청을 다시 받아야 뺀다.
+
+/** 실패 띠의 종류: nav 주소를 바꾼 읽기 · read 누름으로 부른 읽기(창 안 [바뀐 내역] 등) · write 저장 */
+export type Band = "nav" | "read" | "write";
+/** band = 화면이 알리지 않아 띠로 알린 것(아직 풀리지 않음) · again = 못 받은 뒤 그 요청을 다시 시작함(그 결과는 새 요청이 알린다) */
+interface Miss { hash: string; msg: string; kind: Band; at: number; band: boolean; again: boolean }
+const missed = new Map<string, Miss>();
+
+/** 읽기 하나를 못 받음 */
+export function missRead(id: string, msg: string, kind: Band): Miss {
+  const m: Miss = { hash: location.hash, msg, kind, at: performance.now(), band: false, again: false };
+  missed.delete(id); missed.set(id, m); // 다시 못 받은 것은 맨 뒤로(띠의 글 = 가장 나중 것)
+  return m;
+}
+/** 읽기 하나를 시작함 */
+export const readAgain = (id: string): void => { const m = missed.get(id); if (m) m.again = true; };
+/** 화면이 그 동작의 실패를 스스로 처리함(net.ts failHandled) */
+export const readHandled = (action: string): void => { for (const [k, m] of missed) if (k === action || k.startsWith(`["${action}"`)) m.again = true; };
+/** 읽기 하나를 받음(at = 그 요청을 시작한 때). 못 받았던 바로 그 요청을 그 뒤에 다시 부른 것이면 빼고, 띠로 알린 것이었으면 true */
+export function gotRead(id: string, at: number): boolean {
+  const m = missed.get(id);
+  if (!m || at <= m.at) return false;
+  missed.delete(id);
+  return m.band;
+}
+/** 지금 주소에서 아직 못 받은 읽기(먼저 못 받은 것부터) */
+export const lostReads = (): Miss[] => [...missed.values()].filter((x) => x.hash === location.hash);
+/** 띠를 거둠(닫기 · 주소 바뀜): 띠로 알린 표시를 모두 내린다 */
+export const unbandAll = (): void => { for (const x of missed.values()) x.band = false; };

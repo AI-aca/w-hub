@@ -23,6 +23,7 @@
 import { html, type TemplateResult } from "lit-html";
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { saidCount, shownSomewhere } from "./dlgerr";
+import { type Band, gotRead, lostReads, missRead, readAgain, readHandled, unbandAll } from "./net_lost";
 import { after, bandSaid, inLoop, toast } from "./ui";
 
 /** 읽기만 하는 서버 동작(이 밖은 저장으로 본다). 이름 목록만 빌드 때 web/vite.config.ts 가 tests/server/race_map.json 에서 뽑아 넣는다
@@ -35,7 +36,7 @@ export const isReadAction = (action: string): boolean => READS.has(action);
 /** 화면 안 그 자리의 실패 표시(목록·표·탭이 자료를 못 받았을 때) — 무엇이 안 됐는지 + 까닭 한 줄 + [다시 시도](그 자리만 다시 부름). 실패 띠와 같은 모양.
  *  old = 앞 자료를 그대로 보이는 중(그 위에 놓을 때) */
 export function failHere(msg: string, retry: () => void, old = false): TemplateResult {
-  if (ui.band && bandWhy === msg) after(0, () => { if (bandWhy === msg && saidCount(document, msg) >= Math.max(1, [...missed.values()].filter((x) => x === `${location.hash} ${msg}`).length)) dropBand(); }); // 띠가 먼저 뜬 뒤에야 그 자리가 그려짐(다른 자료를 기다리던 설정 화면 등) → 같은 까닭의 띠는 거둔다(틀138). 같은 글로 못 받은 읽기가 더 있으면(보인 자리 < 못 받은 읽기) 둔다
+  if (ui.band && bandWhy === msg) after(0, () => { const same = lostReads().filter((x) => x.msg === msg); if (bandWhy === msg && saidCount(document, msg) >= Math.max(1, same.length)) { for (const x of same) x.band = false; settle(); } }); // 띠가 먼저 뜬 뒤에야 그 자리가 그려짐(다른 자료를 기다리던 설정 화면 등) → 같은 까닭의 띠는 거둔다(틀138). 같은 글로 못 받은 읽기가 더 있으면(보인 자리 < 못 받은 읽기) 둔다
   return html`<div class="net-band net-here" role="alert"><span>${old ? "새로 불러오지 못했습니다(앞 자료를 보고 있습니다)" : "불러오지 못했습니다"}: ${msg}</span><button type="button" class="btn sm" @click=${retry}>다시 시도</button></div>`;
 }
 
@@ -52,8 +53,8 @@ const BG_FAILS = 3;
 
 type Kind = "nav" | "press" | "quiet";
 /** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) · held = 못 보내면 보관했다가 다시 보내는 칸 저장(heldSave) · stopped = [그만두기]로 끊은 읽기(끊김이 돌아오기 전까지 8초 안내에서 셈하지 않음) */
-interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean; block?: boolean; action?: string; held?: boolean }
-/** 동작마다 시작한 요청 수 — 실패 0.3초 뒤 확인 때 같은 동작을 그새 다시 시작했으면(다시 누름) 앞 실패의 띠를 띄우지 않는다(그 결과는 새 요청이 알린다) */
+interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean; block?: boolean; action?: string; id?: string; held?: boolean }
+/** 동작마다 시작한 저장 수 — 실패 0.3초 뒤 확인 때 같은 저장을 그새 다시 시작했으면(다시 누름) 앞 실패의 띠를 띄우지 않는다(그 결과는 새 요청이 알린다). 읽기는 요청마다(net_lost.ts) */
 const started = new Map<string, number>();
 /** 저장 — 읽기·저장 가름은 누른 것의 종류(링크·탭·고르기 칸·단추)가 아니라 동작 이름으로만 한다(#161 확인 검수 N1).
  *  저장이면 본문을 옅게 하지 않고, 8초에 그만두기를 주지 않고, 끝나면 알리고, 결과를 모르는 실패엔 [다시 불러오기] */
@@ -114,12 +115,12 @@ export function unbound<T>(f: () => T): T {
 let holding = false;
 export function heldSave<T>(f: () => T): T { holding = true; try { return unbound(f); } finally { holding = false; } }
 
-/** 요청 하나를 시작할 때(api.ts). action = 서버 동작 이름. 돌려받은 값을 done/fail 에 넘긴다. null = 배경 확인.
+/** 요청 하나를 시작할 때(api.ts). action = 서버 동작 이름. 돌려받은 값을 done/fail 에 넘긴다. null = 배경 확인. key = 요청 하나를 가르는 글(api.ts 의 합치기 열쇠 — 같은 읽기를 반마다 · 학생마다 불러도 따로 셈).
  *  asRead = 서버 동작이 아니지만 읽기로 친다(shell/views.ts 화면 코드 받기 — 새로 고침 뒤 · 메뉴에 처음 들어갈 때 띠·8초 안내가 서버 읽기와 같게) */
-export function begin(abort: () => void, action = "", asRead = false): Req | null {
+export function begin(abort: () => void, action = "", asRead = false, key = ""): Req | null {
   if (inLoop()) return null;
-  const t = now(), read = asRead || READS.has(action);
-  started.set(action, (started.get(action) ?? 0) + 1);
+  const t = now(), read = asRead || READS.has(action), id = key || action;
+  if (read) readAgain(id); else started.set(action, (started.get(action) ?? 0) + 1);
   if (hush || fieldChange || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
   // 종류(띠 · 8초 안내 · 실패 띠): 방금 누른 것(1초) → 이어받기 → 처음 그리기. 단추를 바쁘게 하는지와는 따로 가른다(아래 act)
   let r: Req | null = null;
@@ -136,8 +137,8 @@ export function begin(abort: () => void, action = "", asRead = false): Req | nul
     r = { ...(r ?? { read, abort, at: t }), el: a.el, kind: a.kind };
     r.block = saving(r);
   }
-  if (r) { r.action = action; r.held = holding; }
-  if (!r) return { el: null, kind: "quiet", read, abort, at: t, action }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
+  if (r) { r.action = action; r.id = id; r.held = holding; }
+  if (!r) return { el: null, kind: "quiet", read, abort, at: t, action, id }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
   live.add(r);
   lastKind = r.kind; if (saving(r)) lastSave = true;
   if (r.el) {
@@ -187,9 +188,10 @@ export const savesLive = (): boolean => [...live].some(saving);
 /** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) */
 export function done(r: Req | null, unsaved = false): void {
   if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
-  release(r); if (r.read) missed.delete(r.action ?? "");
-  // 같은 저장이 다시 성공했거나 못 받은 읽기를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다(다른 저장의 성공 · 실패보다 먼저 부른 같은 이름의 읽기는 거두지 않는다 — 그 실패는 아직 풀리지 않았다)
-  if (ui.band && r.kind !== "quiet" && bandOf === r.action && (r.read ? r.at > bandAt : !unsaved)) dropBand();
+  release(r);
+  // 같은 저장이 다시 성공했거나, 못 받은 그 읽기(같은 동작 · 같은 내용)를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다. 다른 저장 · 다른 반이나 학생을 부른 같은 이름의 읽기의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다(총괄 12-31). 못 받은 읽기가 더 있으면 띠는 남는다(settle)
+  if (r.read) { if (gotRead(r.id ?? "", r.at) && bandWhy) settle(); }
+  else if (ui.band && r.kind !== "quiet" && bandOf === r.action && !unsaved) settle();
   // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다. 읽기가 아직 돌면 안내를 읽기 글([그만두기] [다시 시도])로 바꾼다(그 밖 1)
   if (saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) {
     if (!unsaved) toast("기다리던 저장이 끝났습니다.", "ok");
@@ -204,27 +206,24 @@ export function fail(r: Req | null, msg: string, code = "", status = 0): void {
   release(r);
   if (code === "cancel" || r.kind === "quiet") return;
   if (r.held && (code === "timeout" || code === "network" || status >= 500)) return; // 칸 저장이 보관하고 스스로 알린다(heldSave)
-  const hash = location.hash, at = now(); if (r.read && r.action) missed.set(r.action, `${hash} ${msg}`);
-  const kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
+  const hash = location.hash, kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
+  const miss = r.read && r.id ? missRead(r.id, msg, kind) : null;
   const unsure = saving(r) && (!!r.long || code === "timeout" || code === "network");
   // 화면이 실패에 새 창으로 답했으면(덮어쓰기 확인 등 — 409) 화면이 알린 것으로 본다
   const dlg = topDialog(), seq = started.get(r.action ?? "");
-  // 그 글을 보고 곧바로(0.3초 안) 다음 단추를 눌러 화면이 글을 바꾼 것도 화면이 알린 것이다 — 누르는 순간 보이던 글이면 띠로 또 알리지 않는다
-  //   (계정 창: 저장이 거절되자마자 [삭제] → 창 안 붉은 안내가 둘. admin.spec 흔들림, CI 82e4a50f)
-  let seen = false;
-  const look = () => { seen ||= shownSomewhere(msg); };
+  // 그 글을 보고 곧바로(0.3초 안) 다음 단추를 눌러 화면이 글을 바꾼 것도 화면이 알린 것이다 — 누르는 순간 보이던 글이면 띠로 또 알리지 않는다(계정 창: 저장이 거절되자마자 [삭제] → 창 안 붉은 안내가 둘. admin.spec 흔들림, CI 82e4a50f)
+  let seen = false; const look = () => { seen ||= shownSomewhere(msg); };
   document.addEventListener("click", look, true);
   after(300, () => {
     document.removeEventListener("click", look, true);
     if (location.hash !== hash) return;
-    if (!unsure && started.get(r.action ?? "") !== seq) return; // 그새 같은 동작을 다시 시작함(다시 누름) — 화면이 새 요청 때문에 앞 안내를 지웠을 수 있다
+    if (!unsure && (miss ? miss.again : started.get(r.action ?? "") !== seq)) return; // 그새 같은 요청을 다시 시작함(다시 누름) — 화면이 새 요청 때문에 앞 안내를 지웠을 수 있다
     if (topDialog() !== dlg && topDialog() !== null) return;
-    if (unsure || !(seen || shownSomewhere(msg))) { showBand(msg, kind, unsure); bandOf = unsure ? "" : r.action ?? ""; bandAt = at; }
+    if (unsure || !(seen || shownSomewhere(msg))) { if (miss) miss.band = true; showBand(msg, kind, unsure); if (!r.read && !unsure) bandOf = r.action ?? ""; }
   });
 }
-/** 화면이 이 실패를 알고 다른 화면으로 이어 갔다(예: 입시 주소의 센터 밖 학생 403 → 예전 입시 학생 화면 — students/state.ts) — 실패한 것이 아니므로 실패 띠를 띄우지 않는다.
- *  api() 가 던진 오류를 받은 자리(catch)에서 곧바로 부른다. '같은 동작을 다시 시작함'과 같은 길로 0.3초 뒤 확인을 거둔다 */
-export const failHandled = (action: string): void => { started.set(action, (started.get(action) ?? 0) + 1); };
+/** 화면이 이 실패를 알고 다른 화면으로 이어 갔다(예: 입시 주소의 센터 밖 학생 403 → 예전 입시 학생 화면 — students/state.ts) — 실패한 것이 아니므로 실패 띠를 띄우지 않는다. api() 가 던진 오류를 받은 자리(catch)에서 곧바로 부른다. '같은 요청을 다시 시작함'과 같은 길로 0.3초 뒤 확인을 거둔다 */
+export const failHandled = (action: string): void => { started.set(action, (started.get(action) ?? 0) + 1); readHandled(action); };
 
 // ── 그리기(본문 위 고정 자리 하나: 불러오는 띠 · 오래 걸림 · 실패 띠 · 연결 끊김) ──
 const ui: { box: HTMLElement | null; say: HTMLElement | null; bar: HTMLElement | null; long: HTMLElement | null; band: HTMLElement | null; conn: HTMLElement | null } = { box: null, say: null, bar: null, long: null, band: null, conn: null };
@@ -330,11 +329,13 @@ function showLong(): void {
   say(text);
   place();
 }
-/** 실패 띠의 종류: nav 주소를 바꾼 읽기 · read 누름으로 부른 읽기(창 안 [바뀐 내역] 등) · write 저장 */
-type Band = "nav" | "read" | "write";
-/** 지금 띠의 동작 이름('저장됐는지 모름'이면 비움) · 실패한 때 — 같은 동작이 성공하면 거둔다(done). bandWhy = 읽기 띠의 까닭 글(화면 안 failHere 가 같은 글을 보이면 거둔다) */
-let bandOf = "", bandAt = 0, bandWhy = ""; const missed = new Map<string, string>(); // missed = 못 받은 읽기(동작 → 주소 + 까닭 글). 다시 받으면 뺀다
-function dropBand(): void { ui.band?.remove(); ui.band = null; bandOf = bandWhy = ""; place(); }
+/** 지금 띠의 저장 동작 이름('저장됐는지 모름'이면 비움) — 같은 저장이 성공하면 거둔다(done). bandWhy = 읽기 띠의 까닭 글(화면 안 failHere 가 같은 글을 보이면 거둔다) */
+let bandOf = "", bandWhy = "";
+function dropBand(): void { unbandAll(); ui.band?.remove(); ui.band = null; bandOf = bandWhy = ""; place(); }
+/** 띠의 실패 하나가 풀림: 띠로 알린 못 받은 읽기가 더 있으면 띠를 두고(글이 풀린 것이면 남은 것의 글로), 없으면 거둔다 */
+function settle(): void {
+  const left = lostReads().filter((x) => x.band), x = left.at(-1); if (!x) dropBand(); else if (!left.some((y) => y.msg === bandWhy)) showBand(x.msg, x.kind);
+}
 function showBand(msg: string, kind: Band, unsure = false): void {
   ui.band?.remove(); bandOf = ""; bandWhy = kind === "write" ? "" : msg;
   const m = mainEl();

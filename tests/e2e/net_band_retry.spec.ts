@@ -3,7 +3,9 @@
 //   띠는 [닫기] · 주소 바뀜에만 사라졌다. 응답을 늦춰 '0.3초 안에 다시 누름'을 늘 만든다. 자료는 가상(생기부 설정 목표 점수만 바꿈).
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { apiCall, type J, openAs, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { API } from "./urls";
 
 test.use({ viewport: { width: 1707, height: 897 } });
@@ -64,4 +66,46 @@ test("실패 띠가 뜬 뒤 같은 저장이 성공하면 띠를 거둔다(다�
   await save.click();
   await expect(page.getByRole("status").filter({ hasText: "저장했습니다. 이후 진단부터 적용됩니다." })).toBeVisible({ timeout: 10_000 });
   await expect(page.locator(".net-band"), "같은 저장(admScoringSave)이 성공 → 띠 거둠").toHaveCount(0);
+});
+
+// 같은 이름의 읽기를 한 화면에서 여러 번(학생마다 · 반마다 · 이름마다) 부를 때: 못 받은 바로 그 요청을 다시 받아야 띠를 거둔다(총괄 12-31, net_lost.ts).
+//   예: 모의고사 '학생 넣기' 창은 이름마다 mockStudents 를 부른다. 이름으로만 셈하던 때는 다른 이름을 찾는 데 성공하면 앞의 못 받은 띠가 걷혔다
+test("읽기 하나를 못 받은 띠는 같은 이름의 다른 읽기가 성공해도 남고, 그 읽기를 다시 받으면 거둔다 · 못 받은 것이 둘이면 둘 다 받아야 거둠", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const T = await token(request, "owner@test.kr", "원장"), call = (a: string, b: J) => apiCall(request, a, b, T, "weiz");
+  const id = (await call("mockCreate", { school_year: 2028, round: 1, title: "가상 띠 1차" })).id, g = await call("mockGet", { id });
+  await call("mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round: 1, title: g.exam.title, date: "2026-11-07", conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: true, class_session_id: null,
+    items: { math: [{ id: null, no: "1", area: "대수", max: 10 }], sci: [{ id: null, no: "1", area: "물리", max: 10 }] }, cutoffs: [] });
+  const bad = new Set(["가상하나", "가상셋"]);
+  await page.route((u) => u.href === API, (r) => {
+    const b = r.request().postDataJSON() as J | null;
+    return b?.action === "mockStudents" && bad.has(b.q) ? r.fulfill({ status: 500, json: { ok: false, error: `${b.q} 받기 실패` } }) : r.fallback();
+  });
+  await openAs(page, "owner@test.kr", `/#/weiz/mock/${id}/input`);
+  await page.getByRole("button", { name: /학생 넣기/ }).first().click();
+  const d = page.getByRole("dialog", { name: "학생 넣기" }), band = page.locator(".net-band:not(.net-here)");
+  await expect(d.locator(".loading")).toHaveCount(0, { timeout: 30_000 });
+  // 창 안 실패 글을 그려지는 대로 지워 '화면이 알리지 않은 실패'를 만든다(위 시험과 같은 방법)
+  await page.evaluate(() => { new MutationObserver(() => { for (const el of document.querySelectorAll("dialog .net-here")) el.remove(); }).observe(document.body, { childList: true, subtree: true }); });
+  const find = async (q: string) => {
+    const back = page.waitForResponse((r) => { const b = r.request().postDataJSON() as J | null; return b?.action === "mockStudents" && b.q === q; });
+    await d.getByLabel("이름 검색").fill(q);
+    await d.getByRole("button", { name: "검색", exact: true }).click();
+    await back;
+    await page.waitForTimeout(800); // 띠는 실패 0.3초 뒤에 뜬다
+  };
+  await find("가상하나");
+  await expect(band).toContainText("가상하나 받기 실패");
+  await find("가상둘");
+  await expect(d.getByText("넣을 학생이 없습니다.")).toBeVisible();
+  await expect(band, "다른 이름을 받은 것으로는 거두지 않음").toContainText("가상하나 받기 실패");
+  await prShot(page, 846, "other-read-keeps-band");
+  await find("가상셋");
+  await expect(band, "띠는 하나 — 나중에 못 받은 것").toHaveCount(1);
+  await expect(band).toContainText("가상셋 받기 실패");
+  bad.clear();
+  await find("가상셋");
+  await expect(band, "아직 못 받은 것이 남음").toContainText("가상하나 받기 실패");
+  await find("가상하나");
+  await expect(band, "모두 받음").toHaveCount(0);
 });
