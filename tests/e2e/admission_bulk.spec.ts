@@ -140,11 +140,12 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
   await expect(dlg(page, "일괄 올리기")).toContainText("중2 1학기까지 기준으로 2건을 올립니다. 시작할까요?");
   await dlg(page, "일괄 올리기").getByRole("button", { name: "확인" }).click();
   const end = dlg(page, "올리기 끝");
-  await expect(end).toContainText("올리기가 끝났습니다. 완료 1건 · 실패 0건 · 확인 필요 1건.", { timeout: 15_000 });
+  await expect(end).toContainText("올리기가 끝났습니다. 끝남 1건 · 다시 해야 함 1건.", { timeout: 15_000 });
   expect(seen.filter((x) => x.startsWith("url")).sort()).toEqual(["url A B false", "url B B false"]);
   expect(seen.filter((x) => x.startsWith("add")).sort()).toEqual(["add A bulk=true", "add B bulk=true"]);
   expect(seen.filter((x) => x.startsWith("check")).sort()).toEqual(["check 901", "check 902"]);
   await end.getByRole("button", { name: "확인" }).click();
+  await expect(card.getByRole("status"), "창과 같은 이름 · 같은 수").toContainText("끝남 1 · 다시 해야 함 1 ·");
   const rows = card.locator("tbody tr");
   await expect(rows.nth(0)).toContainText("끝남");
   await expect(rows.nth(1)).toContainText("다시 해야 함");
@@ -304,7 +305,7 @@ test("일괄 올리기 중지 · 실패·중지된 것 다시 올리기(입력)"
   await expect(card.getByRole("button", { name: "중지 중…" })).toBeDisabled();
   release = true; // 진행 중인 둘은 끝까지
   const stop = dlg(page, "올리기 중지");
-  await expect(stop).toContainText("완료 2건 · 1건 중지됨 · 실패 1건", { timeout: 20_000 });
+  await expect(stop).toContainText("끝남 2건 · 다시 해야 함 1건 · 중지됨 1건", { timeout: 20_000 });
   await stop.getByRole("button", { name: "확인" }).click();
   await expect(rows.nth(3)).toContainText("중지됨 — 시작하지 않음");
   expect(adds.slice().sort(), "가상바는 시작하지 않음").toEqual(["A", "B", "E"]);

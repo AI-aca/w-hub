@@ -203,7 +203,7 @@ async function upOne(it: UpItem): Promise<void> {
     tEnd(it);
     // 막는 것은 학생 이름이나 등록한 학교가 글에 없을 때(서버와 같은 규칙, 원본 756~758줄)
     it.own = { read_name: ck.read_name, check_why: [...(ck.name_ok ? [] : ["name"]), ...(ck.school_ok ? [] : ["school"])].join(",") };
-    if (it.own.check_why) { it.state = "mis"; it.msg = whyText(it.own, s0.name, s0.school); addLog(B.logs, `${s.name} 확인 필요(파일은 보관됨): ${it.msg}`, "w"); return; }
+    if (it.own.check_why) { it.state = "mis"; it.msg = whyText(it.own, s0.name, s0.school); addLog(B.logs, `${s.name} 다시 해야 함 — 이 학생 것인지 확인(파일은 보관됨): ${it.msg}`, "w"); return; }
     it.state = "done"; it.msg = DIAG_WAIT; addLog(B.logs, `${s.name} 올리기·PDF 읽기 완료`, "o");
   } catch (e) { it.state = "fail"; it.msg = errMsg(e); tEnd(it); addLog(B.logs, `${s.name} 실패: ${it.msg}`, "x"); }
 }
@@ -245,15 +245,15 @@ async function upStart(app: App, onlyFailed: boolean): Promise<void> {
   await pool(list, 2, upOne, () => B.stop, upSkip);
   B.phase = "end"; B.stopping = false;
   const c = (s: UpState) => B.items.filter((i) => i.state === s).length, skN = B.items.filter((i) => i.stopped).length, okN = c("done"), bad = c("fail") + c("mis");
-  addLog(B.logs, `전체 종료 — 올리기 완료 ${okN} · 실패 ${c("fail")} · 확인 필요 ${c("mis")}`, bad ? "w" : "o");
+  addLog(B.logs, `전체 종료 — 끝남 ${okN} · 다시 해야 함 ${bad}`, bad ? "w" : "o");
   G.loaded = false; // ② 목록 새로 읽기(변환이 끝난 파일이 나타남)
   L.data = null; // 생기부 목록(받아 둔 것)도 다음에 열 때 새로 읽게 — 올린 생기부가 바로 보이도록(항목 116 묶음 5)
   flow.redraw();
-  if (B.stop) await notice("올리기 중지", `올리기를 중지했습니다. 완료 ${okN}건 · ${skN}건 중지됨 · 실패 ${c("fail")}건 · 확인 필요 ${c("mis")}건. 목록은 그대로 남아 있습니다. "실패·중지된 것 다시 올리기"로 이어서 진행할 수 있습니다.`);
+  if (B.stop) await notice("올리기 중지", `올리기를 중지했습니다. 끝남 ${okN}건 · 다시 해야 함 ${bad}건 · 중지됨 ${skN}건. 목록은 그대로 남아 있습니다. "실패·중지된 것 다시 올리기"로 이어서 진행할 수 있습니다.`);
   else if (!bad) {
     await notice("올리기 끝", `올리기가 모두 끝났습니다. (${okN}건 완료) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다. 올린 생기부는 ${can(app, "admission", "admin") ? "아래 [② 진단하기]에서 골라 진단하세요." : "관리 권한이 있는 선생님이 진단합니다."}`);
     Object.assign(B, { items: [], logs: [], phase: "idle", stage: "", loaded: false });
-  } else await notice("올리기 끝", `올리기가 끝났습니다. 완료 ${okN}건 · 실패 ${c("fail")}건 · 확인 필요 ${c("mis")}건. 실패·확인 필요 건이 목록에 남아 있습니다. "실패·중지된 것 다시 올리기" 또는 "이 학생 것이 맞음"으로 처리해 주세요.`);
+  } else await notice("올리기 끝", `올리기가 끝났습니다. 끝남 ${okN}건 · 다시 해야 함 ${bad}건. 다시 해야 할 건은 목록에 남아 있습니다. "실패·중지된 것 다시 올리기" 또는 "이 학생 것이 맞음"으로 처리해 주세요.`);
   flow.redraw();
 }
 

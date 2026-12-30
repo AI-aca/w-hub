@@ -305,7 +305,7 @@ test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서�
   await expect(up).toContainText("원장 확인(맞음)");
   await expect(up).toContainText("끝남");
   await expect(up.getByRole("button", { name: "이 학생 것이 맞음" })).toHaveCount(0);
-  await expect(card).toContainText("확인 필요 0");
+  await expect(card).toContainText("다시 해야 함 0");
   // [맞음] 뒤에 등록 학교를 글에 있는 학교로 고치면 '글에 없음'이라고 적지 않는다(틀77). 글에 없는 학교면 그 이름으로 그대로 적는다
   for (const [school, n] of [["가상중", "37_학교_고친뒤"], ["바람중", "38_없는학교로_고친뒤"]] as const) {
     sql(`update people.students set school_name = '${school}' where id = '${S[TWIN]}'`);
