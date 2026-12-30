@@ -2,8 +2,8 @@
 // 참고사이트 admission·recommend·mockStats·fuSummary 와의 대조는 무작위 자료 10묶음(약 12만 건)으로 따로 함.
 import { deepStrictEqual } from "node:assert";
 import { admission, cutBySchool, gapOf, grpOf, GROUPS, isSchool, pvOf, recommend, schoolInRow, SCHOOL_NAMES, SCHOOL_WORDS, SCHOOLS, schoolOf } from "../../supabase/functions/api/lib/weekly_admit.ts";
-import { fuSummary, mockStats, mockTable, pctOf, roundSubjects, sg, sumPct } from "../../supabase/functions/api/lib/weekly_report.ts";
-import { fix1, lineGap } from "../../supabase/functions/api/lib/round1.ts";
+import { fuSummary, mockStats, mockTable, pctOf, roundSubjects, sg, sumPct, vsCut } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { fix1, gapDigits, lineGap } from "../../supabase/functions/api/lib/round1.ts";
 import type { Row, Subject } from "../../supabase/functions/api/lib/weekly_eval.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
@@ -33,6 +33,15 @@ Deno.test("안전선과의 차이 글: 0.0 으로 보이는 차이는 같음 · 
     eq([fix1(a.stu), a.pv, lineGap(a.m)], ["160.0", pv, text], `차이 ${off}`);
   }
   eq([lineGap(null), lineGap(0.049), lineGap(0.05), lineGap(-0.05), lineGap(-0.049), lineGap(12.34)], ["-", "0.1 미만 넘음", "+0.1", "−0.1", "0.1 미만 모자람", "+12.3"]);
+  // 판단의 경계(−10 · −20) 바로 아래: 경계로 보이지 않을 때까지 자리를 늘림. 경계와 같거나 위면 한 자리
+  eq([-10, -9.97, -10.03, -10.0033, -10.05, -20, -20.004, -19.96, 10.03].map((m) => [lineGap(m), pvOf(m)]), [["−10.0", "근접"], ["−10.0", "근접"], ["−10.03", "소신"], ["−10.003", "소신"], ["−10.1", "소신"], ["−20.0", "소신"], ["−20.004", "도전"], ["−20.0", "소신"], ["+10.0", "안전"]]);
+  eq([0, 0.03, -0.03, -0.004, -10.03, -9.97, 5].map(gapDigits), [1, 2, 2, 3, 2, 1, 1], "엑셀 칸의 자릿수");
+  // 한 자리로 적은 글이 판단의 경계로 보이는데 판단은 그 아래인 값이 하나도 없음(0.001점 간격으로 모두)
+  for (let i = -25000; i <= 5000; i++) { const m = i / 1000, t = lineGap(m), n = Number(t.replace("−", "-")); if (!Number.isNaN(n)) eq(pvOf(n), pvOf(m), `${m} → ${t}`); }
+});
+Deno.test("리포트 글의 안전선 차이도 표와 같은 값: 같음 · 바로 위 · 바로 아래 · −10.03", () => {
+  const at = (m: number) => vsCut({ gi: 0, gname: "가상", cut: 150, stu: 150 + m, m, pv: pvOf(m) }, "가상과학고").replace(/^.*80% 이상\)/, "");
+  eq([0, 0.03, -0.03, -10.03, 2.5].map(at), ["과 같습니다.", " 바로 위입니다.", " 바로 아래입니다.", "과의 차이는 −10.03점입니다.", "과의 차이는 +2.5점입니다."]);
 });
 Deno.test("판단 구간: 0 이상 안전, −10 이상 근접, −20 이상 소신, 그 아래 도전(경계 포함)", () => {
   eq([0, 12, -0.1, -10, -10.1, -20, -20.1, -300].map(pvOf), ["안전", "안전", "근접", "근접", "소신", "소신", "도전", "도전"]);

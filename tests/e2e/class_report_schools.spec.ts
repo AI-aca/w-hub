@@ -76,3 +76,23 @@ test("안전선과의 차이가 0.0 으로 보일 때: 같음 0.0 · 모자람 '
   expect(await tb.evaluate((t) => { const b = t.closest(".tbox")!; return b.scrollWidth - b.clientWidth; }), "표가 옆으로 넘치지 않음").toBeLessThanOrEqual(0);
   expect(await tb.locator("tbody td:nth-child(4)").evaluateAll((L) => L.map((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getClientRects().length; })), "차이는 한 줄").toEqual(Array(8).fill(1));
 });
+
+test("평가 화면(명단 · 상세 표 · 1지망 줄)도 같은 글: 0.03 모자람 = '0.1 미만 모자람 · 근접' · 10.03 모자람 = '−10.03 · 소신'(틀139)", async ({ page, request }) => {
+  const owner = await token(request, "owner@test.kr", "원장"), call = (a: string, b: J = {}) => apiCall(request, a, b, owner, "weiz");
+  const id = ((await call("rosterList", { course_id: (await call("classMeta")).courses[0].id })).rows as J[]).find((r) => r.name === kid(0))!.student_id;
+  // 평가는 커트라인이 있는 최근 세 회를 봄 → 세 회 모두 같은 안전선
+  for (const [i, date] of ["2026-04-04", "2026-04-11", "2026-04-18"].entries()) await seedTermMock(call, { term_id: S.term, school_year: 2098, round: 5 + i, date, mathMax: 40, sciMax: 30, rows: [{ student_id: id, m: 30, s: 21 }],
+    cutoffs: [line("서울, 경기, KSA", 146.03), line("인천, 대구, 대전", 156.03), line("광주", 145.97), line(SJ, 146)] });
+  await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/dash/${S.cls}`, 60_000);
+  const row = page.locator("table.ev tbody tr", { hasText: kid(0) });
+  await expect(row.locator("td").last()).toContainText(`${SCHOOL_NAMES[0]} 0.1 미만 모자람`);
+  await expect(row.locator("td").last().locator(".chip").first()).toHaveText("근접");
+  await row.locator('[data-act="detail"]').click();
+  const sheet = page.locator("dialog.ev-sheet"), tb = sheet.locator("table", { hasText: "안전선 평균" });
+  await expect(sheet.locator(".rec")).toContainText(`1지망 ${SCHOOL_NAMES[0]} → 근접 (안전선 0.1 미만 모자람)`);
+  await tb.locator("tbody tr").first().scrollIntoViewIfNeeded();
+  await shot(page, "평가_안전선_차이");
+  const got = await tb.locator("tbody tr").evaluateAll((L) => L.map((r) => [...r.querySelectorAll("td")].slice(3, 5).map((x) => (x.textContent ?? "").trim())));
+  const less = ["0.1 미만 모자람", "근접"], far = ["−10.03", "소신"];
+  expect(got).toEqual([less, less, less, far, far, far, ["0.0", "안전"], ["0.1 미만 넘음", "안전"]]);
+});
