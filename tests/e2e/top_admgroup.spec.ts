@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -56,6 +57,27 @@ test("작업공간 A: 입시 넷이 한 상자 · 차례 · 누르면 그 메뉴
     expect.soft(await page.locator(".top .menu .mlist").evaluate((e) => e.scrollWidth <= e.clientWidth + 1), `${w}: 메뉴 줄을 밀 것 없음`).toBe(true);
     await shot(page, `A_위띠_${w}`);
   }
+  // 위 띠 [물어보기] 창: 물음 → 안내 걸음과 그림 → 그림을 키우고 Esc 는 그림만 접음(창은 남음) → 닫았다 열어도 앞 물음이 남음
+  await page.getByRole("button", { name: "물어보기", exact: true }).click();
+  const box2 = page.getByRole("dialog", { name: "물어보기" });
+  await box2.getByLabel("물어볼 말").fill("잘못 넣은 모의고사 점수 되돌리기");
+  await page.keyboard.press("Enter");
+  await expect(box2.locator(".ask-ol li.best")).toBeVisible({ timeout: 15_000 });
+  await expect(box2.getByRole("heading", { level: 3 })).toContainText("잘못 넣은 점수 되돌리기");
+  await expect.poll(() => box2.locator("video.gd-clip").evaluate((v) => (v as HTMLVideoElement).readyState), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+  await prPhoto(page, 914, "ask-answer");
+  await box2.locator(".gd-zoom").click();
+  await expect(page.locator(".gd-big")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".gd-big")).toHaveCount(0);
+  await expect(box2).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(box2).toHaveCount(0);
+  await page.getByRole("button", { name: "물어보기", exact: true }).click();
+  await expect(box2.locator(".ask-q")).toHaveText("잘못 넣은 모의고사 점수 되돌리기");
+  await box2.getByRole("link", { name: "그 화면으로 가기" }).first().click();
+  await expect(box2).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/weiz\/mock\//);
 });
 
 test("휴대폰 390: 입시 네 메뉴를 접지 않고 넓은 화면과 같은 상자(원장님 12-19) · 메뉴 줄은 옆으로 밀어 봄 · 아래 네 칸 줄 없음", async ({ page }) => {
