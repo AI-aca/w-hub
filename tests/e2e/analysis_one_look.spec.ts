@@ -10,7 +10,9 @@ import { resetDb } from "./fixtures";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
-test.use({ viewport: { width: 1707, height: 897 }, deviceScaleFactor: 2 }); // 저장한 그림이 2배라 보기 창의 종이도 2배로 찍어 견준다(1배로 찍으면 글자가 반 화소씩 다르게 놓여, 글이 많은 종이일수록 다르다고 셈)
+// 저장한 그림과 보기 창의 종이를 화소로 견주므로 둘을 같은 조건으로 그린다: 2배로 찍고, 글자 자리 맞춤(hinting)을 끈다.
+//   Linux 의 창 없는 브라우저는 화면 글자의 너비를 정수 화소로 맞추는데 저장한 그림(2배로 늘린 SVG)은 맞추지 않아, 같은 줄이 화면 548 · 그림 536 화소로 달랐다(2배로 찍기만 해서는 그대로). args 는 기본 설정의 것을 갈아 치우므로 회색 다듬기도 함께 적는다
+test.use({ viewport: { width: 1707, height: 897 }, deviceScaleFactor: 2, launchOptions: { args: ["--disable-lcd-text", "--font-render-hinting=none"] } });
 test.beforeAll(resetDb);
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/one_look`;
 const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ scale: "css", path: `${OUT}/${name}.png` }); };
