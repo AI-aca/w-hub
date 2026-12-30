@@ -52,18 +52,36 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가상 학생(보통·참고�
   }
 });
 
-test("E8 참고용 학생: 자소서 칸은 빈칸(상태·글자수·선생님 수정·마지막 저장) · 작성전 칩에 세지 않음 · 보통 학생은 그대로", async ({ page }) => {
+test("E8 참고용 학생: 자소서 칸은 '-'(상태·글자수·선생님 수정·마지막 저장) · 작성전 칩에 세지 않음 · 보통 학생은 그대로", async ({ page }) => {
   await open(page, "owner@test.kr", "/#/weiz/record");
   await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click();
   await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "지원학교", "자소서 상태", "쓴 비율", "쓴 글자 수(모든 문항)", "선생님이 고친 횟수", "마지막 저장", "첨삭", "보기"]);
   const cells = (name: string) => row(page, name).locator("td");
   await expect(cells("가상남갑").nth(4)).toHaveText("작성전");
-  for (const i of [4, 5, 6, 7, 8]) await expect(cells("가상남참고").nth(i), `참고용 칸 ${i}`).toHaveText("");
+  for (const i of [4, 5, 6, 7, 8]) await expect(cells("가상남참고").nth(i), `참고용 칸 ${i}`).toHaveText("-");
   await expect(chip(page, "작성전")).toHaveText("작성전1");
   await chip(page, "작성전").click();
   await expect(row(page, "가상남참고")).toHaveCount(0);
   await expect(row(page, "가상남갑")).toHaveCount(1);
   await shot(page, "E8_참고용_자소서칸");
+  // '-' 의 까닭 한 줄: 참고용 학생이 표에 있을 때만(위에서 작성전 칩으로 거르면 없음)
+  const note = page.locator("[data-ref-note]");
+  await expect(note).toHaveCount(0);
+  await chip(page, "작성전").click();
+  await page.getByRole("group", { name: "빠른 거름" }).getByRole("button").first().click();
+  await expect(note).toHaveText("참고용 학생은 자소서 · 예상질문 · 링크 · 문자를 쓰지 않습니다.");
+  await shot(page, "E8_참고용_까닭줄");
+  // 면접 목록도 '-', 지원·합격의 합불 고르기는 참고용 학생도 그대로(옛 과학고 사이트와 같음)
+  await page.locator(".top").getByRole("link", { name: "면접", exact: true }).click();
+  await expect(row(page, "가상남참고").locator("[data-ref]")).toHaveCount(4);
+  await expect(row(page, "가상남갑").locator("[data-ref]")).toHaveCount(0);
+  await shot(page, "E8_참고용_면접칸");
+  await page.goto(`/#/weiz/essay/${S.R}/${S.tR}`);
+  await expect(page.locator(".content").getByRole("status").filter({ hasText: "참고용 학생은 쓰지 않습니다" })).toBeVisible();
+  await page.goto("/#/weiz/apply");
+  await expect(row(page, "가상남참고").getByRole("combobox")).not.toHaveCount(0);
+  await expect(note).toBeVisible();
+  await shot(page, "E8_참고용_합격칸");
 });
 
 test("71·25·92 생기부 목록에서만 숨기기: 숨긴 학생은 생기부 목록에서 빠지고 자소서 목록엔 그대로 · 생기부 설정 '숨긴 학생' 표 [다시 보이기] → 생기부 목록에 돌아옴", async ({ page, request }) => {

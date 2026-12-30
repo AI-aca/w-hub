@@ -1,5 +1,5 @@
 // 실전특강 › 학생·반편성 › 담임 탭(항목 175 — 지금 사이트의 '교사별 담당 학생'): 선생님마다 담임 학생 · 모의고사 두 시험 합계 · 돌려 맡기.
-//   학생 담임 = class.enrollments.homeroom_staff_id(0044). 한 명씩 바꾸기는 반편성 줄의 담임 칸(rosterSave 칸 길 — roster.ts).
+//   학생 담임 = 고른 학기의 담임(0057 class.term_student_homerooms), 없으면 과정에 적힌 담임(0044 class.enrollments.homeroom_staff_id) — lib/class_term_home.ts. 한 명씩 바꾸기는 반편성 줄의 담임 칸(rosterSave 칸 길 — roster.ts).
 //   모의고사 점수는 모의고사 메뉴의 시험을 읽기만 한다(lib/mock_data · mock_calc pairCalc = 종합성적 '시험 둘 합계'와 같은 계산).
 //   '수업 권한만으로는 모의고사 점수가 보이지 않는다'(설계 규칙): 점수는 모의고사(scores_mock) 보기 권한도 있는 분에게만, 그 분의 센터 범위 응시 줄만 보낸다.
 //   돌려 맡기(homeroomRotate)는 수업 편집 + 모의고사 전체 센터 보기 + 담당 강사 범위가 없는 분(원장·관리·과정 전체 편집)만 — 일부 점수로 차례를 정하지 않게.
@@ -14,7 +14,8 @@ import { type AreaAccess, inCenters } from "../../lib/perm.ts";
 import { calc, pairCalc } from "../../lib/mock_calc.ts";
 import { examOf, loadSheet, toCalc } from "../../lib/mock_data.ts";
 import { NOT_READY_0044, ready0044, rotate, type RotScore } from "../../lib/class_homeroom.ts";
-import { rosterLog, teacherScope } from "../../lib/class_change.ts";
+import { pickedTerm, rosterLog, teacherScope } from "../../lib/class_change.ts";
+import { homeCol, homeTermOf, putKidHome, ready0057 } from "../../lib/class_term_home.ts";
 import { enrollLog } from "../../lib/class_log.ts";
 
 const exId = (v: unknown) => (v == null || v === "" ? null : v);
@@ -53,19 +54,20 @@ async function pairOf(tx: Tx, ws: string, ma: AreaAccess, xa: unknown, xb: unkno
   return { map, a: lab(a), b: lab(b), max: k.max, full: [ca.max.ct, cb.max.ct] };
 }
 
-async function students(tx: Tx, cid: number) {
+async function students(tx: Tx, cid: number, term?: number) {
+  const h57 = await ready0057(tx);
   return await tx`select e.student_id::text as student_id, s.name, s.name_no, s.center_id::int as center_id, e.class_id::int as class_id,
-                         e.homeroom_staff_id::text as homeroom_staff_id
+                         ${homeCol(tx, h57, term)} as homeroom_staff_id
                   from class.enrollments e join people.students s on s.id = e.student_id
                   where e.course_id = ${cid} and e.status = 'active' order by s.name, s.name_no`;
 }
 
-/** 이 과정 시간표(요일 틀 · 날짜별 회차)에 칸이 있는 선생님 → 맡은 '반 · 과목' 글(반 차례) */
-async function ttStaff(tx: Tx, cid: number): Promise<Map<string, string[]>> {
+/** 고른 학기(term) 시간표(요일 틀 · 날짜별 회차)에 칸이 있는 선생님 → 맡은 '반 · 과목' 글(반 차례). 학기를 보내지 않으면(옛 화면) 과정의 모든 학기 */
+async function ttStaff(tx: Tx, cid: number, term: number | null): Promise<Map<string, string[]>> {
   const rows = await tx`select distinct x.staff_id::text as staff_id, k.name as cls, k.sort, k.id::int as kid, coalesce(j.name, '') as subj from (
-      select c.staff_id, c.class_id, c.subject_id from class.slot_cells c join class.slots s on s.id = c.slot_id join class.terms t on t.id = s.term_id where t.course_id = ${cid}
+      select c.staff_id, c.class_id, c.subject_id from class.slot_cells c join class.slots s on s.id = c.slot_id join class.terms t on t.id = s.term_id where t.course_id = ${cid} and (${term}::bigint is null or t.id = ${term})
       union select c.staff_id, c.class_id, c.subject_id from class.session_cells c join class.sessions s on s.id = c.session_id join class.terms t on t.id = s.term_id
-        where t.course_id = ${cid} and s.kind = 'class') x
+        where t.course_id = ${cid} and (${term}::bigint is null or t.id = ${term}) and s.kind = 'class') x
     join class.classes k on k.id = x.class_id left join class.subjects j on j.id = x.subject_id
     where x.staff_id is not null order by k.sort, kid, subj`;
   const m = new Map<string, string[]>();
@@ -79,10 +81,10 @@ async function ttStaff(tx: Tx, cid: number): Promise<Map<string, string[]>> {
 }
 
 /** 돌려 맡기를 할 수 있는가(까닭 글 = 못 함) */
-async function rotateWhy(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, cid: number, ma: AreaAccess | null): Promise<string> {
+async function rotateWhy(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, cid: number, ma: AreaAccess | null, term?: number): Promise<string> {
   if (!ma) return "모의고사 열람 권한이 있어야 돌려 맡길 수 있습니다(차례를 모의고사 점수로 정합니다).";
   if (ma.center_ids) return "모의고사 점수를 모든 센터에서 볼 수 있는 분만 돌려 맡길 수 있습니다(일부 학생 점수만으로 차례를 정하지 않게).";
-  if (await teacherScope(tx, ws, me, acc, { course_id: cid })) return "담당 선생님 계정은 돌려 맡기를 할 수 없습니다. 반편성 줄의 담임 칸에서 맡은 반 학생만 바꿉니다.";
+  if (await teacherScope(tx, ws, me, acc, { course_id: cid, term_id: term })) return "담당 선생님 계정은 돌려 맡기를 할 수 없습니다. 반편성 줄의 담임 칸에서 맡은 반 학생만 바꿉니다.";
   return "";
 }
 
@@ -93,13 +95,14 @@ export default [
     run: async ({ tx, ws, body, me, access }) => {
       const cid = await courseOf(tx, ws, body.course_id);
       if (!(await ready0044(tx))) fail(NOT_READY_0044, 503, "not_ready");
-      const tt = await ttStaff(tx, cid);
+      const term = await pickedTerm(tx, cid, body.term_id), tt = await ttStaff(tx, cid, term ?? null);
+      const kids = await students(tx, cid, term), has = new Set(kids.map((s) => s.homeroom_staff_id)); // 담임을 맡고 있는 분은 이 학기 시간표에 없거나 사용을 꺼도 이름이 보이게
       const staff = (await tx`select id::text as id, name, title, active from org.staff where workspace_id = ${ws} order by name`)
-        .filter((s) => s.active || tt.has(s.id as string)).map((s) => ({ id: s.id, name: s.name, title: s.title ?? "", active: s.active, tt: tt.get(s.id as string) ?? [] }));
+        .filter((s) => s.active || tt.has(s.id as string) || has.has(s.id as string)).map((s) => ({ id: s.id, name: s.name, title: s.title ?? "", active: s.active, tt: tt.get(s.id as string) ?? [] }));
       const ma = await areaOpen(tx, me, ws, "scores_mock");
       const ed = await areaOpen(tx, me, ws, "class", "editor");
-      const why = ed ? await rotateWhy(tx, ws, me, access, cid, ma) : "수업 입력 권한이 있어야 돌려 맡길 수 있습니다.";
-      const base = { ok: true, students: await students(tx, cid), staff, rotate_why: why };
+      const why = ed ? await rotateWhy(tx, ws, me, access, cid, ma, term) : "수업 입력 권한이 있어야 돌려 맡길 수 있습니다.";
+      const base = { ok: true, students: kids, staff, rotate_why: why };
       if (!ma) return { ...base, mock: null };
       const exams = await examList(tx, ws);
       const two = exId(body.exam_a) && exId(body.exam_b) ? [body.exam_a, body.exam_b] : pickTwo(exams as never);
@@ -116,7 +119,8 @@ export default [
       const cid = await courseOf(tx, ws, body.course_id);
       if (!(await ready0044(tx))) fail(NOT_READY_0044, 503, "not_ready");
       const ma = await areaOpen(tx, me, ws, "scores_mock");
-      const why = await rotateWhy(tx, ws, me, access, cid, ma);
+      const term = await pickedTerm(tx, cid, body.term_id), ht = await homeTermOf(tx, term);
+      const why = await rotateWhy(tx, ws, me, access, cid, ma, term);
       if (why) fail(why, 403, "forbidden");
       const ids = (Array.isArray(body.staff_ids) ? body.staff_ids : []).slice(0, 60).map((x) => uuidIn(x, "선생님"));
       if (!ids.length) fail("맡을 선생님을 한 분 이상 고르세요.");
@@ -125,11 +129,9 @@ export default [
       if (ok.length !== ids.length) fail("이 작업공간의 선생님이 아닌 것이 있습니다.");
       const p = await pairOf(tx, ws, ma!, body.exam_a, body.exam_b);
       const apply = body.apply === true;
-      const st = apply
-        ? await tx`select e.student_id::text as student_id, s.name, s.name_no, e.homeroom_staff_id::text as homeroom_staff_id
-                   from class.enrollments e join people.students s on s.id = e.student_id
-                   where e.course_id = ${cid} and e.status = 'active' order by e.student_id for update of e`
-        : await students(tx, cid);
+      // 적용: 수강 줄을 먼저 잠그고 나서 읽는다(기다렸다 들어온 적용이 앞 적용의 담임을 보게)
+      if (apply) await tx`select 1 from class.enrollments where course_id = ${cid} and status = 'active' order by student_id for update`;
+      const st = await students(tx, cid, term);
       const cur = new Map(st.map((s) => [s.student_id as string, (s.homeroom_staff_id ?? null) as string | null]));
       const plan = rotate(st.map((s) => ({ student_id: s.student_id as string, name: String(s.name), name_no: Number(s.name_no) })), p.map, ids);
       const diff = plan.filter((x) => cur.get(x.student_id) !== x.staff_id);
@@ -140,11 +142,12 @@ export default [
       const nm = new Map((await tx`select id::text as id, name from org.staff where workspace_id = ${ws}`).map((s) => [s.id as string, String(s.name)]));
       for (const x of diff) {
         const before = cur.get(x.student_id) ?? null;
-        await tx`update class.enrollments set homeroom_staff_id = ${x.staff_id}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+        if (ht != null) await putKidHome(tx, ht, x.student_id, x.staff_id, me.email);
+        await tx`update class.enrollments set ${ht != null ? tx`` : tx`homeroom_staff_id = ${x.staff_id}, `}ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                  where course_id = ${cid} and student_id = ${x.student_id}`;
         await enrollLog(tx, me.email, ws, { what: "수강생 저장", course_id: cid, course: String(c?.name ?? ""), student_id: x.student_id,
           changes: { 담임: [before ? nm.get(before) ?? "" : "", nm.get(x.staff_id) ?? ""] } });
-        await rosterLog(tx, ws, me.email, cid, x.student_id, "edit", { homeroom_staff_id: before }, { homeroom_staff_id: x.staff_id });
+        await rosterLog(tx, ws, me.email, cid, x.student_id, "edit", { homeroom_staff_id: before }, { homeroom_staff_id: x.staff_id }, ht);
       }
       return res;
     },

@@ -806,15 +806,15 @@ async function screenAdmTodo(u: string, ws = "weiz") {
   const seen = new Set<string>(), base = rows.filter((r) => r.work_manage !== false).filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id));
   const open = (a: string, b: string, c: string) => !["합", "불"].includes(c) && a !== "불" && b !== "불"; // '대기'는 아직 안 정함(총괄 결정 12-24)
   const tgt = (r: J) => (fo && r.target_school === "지원학교 미정" ? "" : String(r.target_school ?? ""));
-  const pass = (r: J) => fo ? !!tgt(r) && open(r.result_1st, r.result_2nd, r.result_final)
+  const pass = (r: J) => fo ? !r.is_reference && !!tgt(r) && open(r.result_1st, r.result_2nd, r.result_final)
     : (!!r.gifted_school && open(r.gifted_1st, r.gifted_2nd, r.gifted_final)) || (r.gifted_final !== "합" && !!tgt(r) && open(r.result_1st, r.result_2nd, r.result_final));
   // 목록 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로, 같은 자리는 admList 차례)
   const names = (f: (r: J) => boolean) => base.filter(f).sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference)).map((r) => String(r.name));
   return {
     // 칩 '첨삭 대기'·'답 확인 대기' = 목록 동작이 주는 review_wait(최종제출·답 있음이 아니면 늘 false 인지도 함께 본다)
-    // 자소서 칩은 참고용 학생을 세지 않음(web admission/essaylist.ts of — PR #195 검수 2)
+    // 자소서 · 면접 칩은 참고용 학생을 세지 않음(web admission/work.ts refOff). 합불은 작업공간 B 만 세지 않음
     adm_essay: names((r) => { if (r.is_reference) return false; const e = es.get(r.track_id); ok(!e?.review_wait || e.essay_status === "최종제출"); return !!e?.review_wait; }),
-    adm_iq: names((r) => { const q = iq.get(r.track_id); ok(!q?.review_wait || Object.values((q.answered ?? {}) as Record<string, number>).some((n) => (n ?? 0) > 0)); return !!q?.review_wait; }),
+    adm_iq: names((r) => { if (r.is_reference) return false; const q = iq.get(r.track_id); ok(!q?.review_wait || Object.values((q.answered ?? {}) as Record<string, number>).some((n) => (n ?? 0) > 0)); return !!q?.review_wait; }),
     adm_pass: names(pass),
   };
 }

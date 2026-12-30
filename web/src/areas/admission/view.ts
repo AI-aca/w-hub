@@ -48,7 +48,7 @@ import { mockMain } from "./mock_iv";
 import { asgMain } from "./assignments";
 import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
-import { isManage, noFile, waiting, WORK_KO } from "./work"; import { listAway, otherYears } from "./emptyyear";
+import { isManage, noFile, refNote, refOff, waiting, WORK_KO } from "./work"; import { listAway, otherYears } from "./emptyyear";
 import { autoYear, defaultYear, firstYear, openCount, saveYear } from "./yearpick";
 import { ALL_OPEN, onYearPick, yearScreen, yearSel } from "./yearsel";
 import { diagMainBtn, reupLink } from "./upload";
@@ -334,7 +334,7 @@ function listDialog(app: App, order: Row[]): TemplateResult | typeof nothing {
     return bigView({ label: "생기부 보기", close, nav, ...recordDialog(app, sid, edit) });
   }
   if (L.view === "essay" && k === "e" && sid && /^[1-9]\d*$/.test(a)) {
-    const nav = near(() => true, (r) => dlgHref(app, "e", r.student_id, r.track_id));
+    const nav = near((r) => !refOff(r), (r) => dlgHref(app, "e", r.student_id, r.track_id));
     return bigView({ label: "자소서 보기", close, nav, ...essayDialog(app, sid, Number(a), admHref(app.ws, sid, "essay", a), (() => { const r = order.find((x) => x.student_id === sid); return r ? label(r) : ""; })()) });
   }
   return nothing;
@@ -373,14 +373,14 @@ function listMain(app: App, only = ""): TemplateResult {
     <div class="content">
       ${sci ? infoBar(app, L.withDone, fo ? nothing : kindSeg(app)) : nothing}
       ${all.length ? otherYears(app, (L.data.rows).filter((r) => (!L.center || String(r.center_id ?? "") === L.center) && inWork(r) && (!L.q.trim() || (r.name + r.school_name + sch(r.school_name)).includes(L.q.trim()))), () => markQ("admission", qOf(true))) : nothing}
-      ${fo ? classLine(all) : L.view === "diag" ? html`<p class="note" data-testid="adm-score-note" style="margin:0 0 8px">생기부 점수: 400점 만점, 목표 ${target}점. 목표를 채운 점수는 초록으로 보입니다.</p>` : nothing}
+      ${fo ? classLine(all) : L.view === "diag" ? html`<p class="note" data-testid="adm-score-note" style="margin:0 0 8px">생기부 점수: 400점 만점, 목표 ${target}점. 목표를 채운 점수는 초록으로 보입니다.</p>` : nothing}${es || iq || (sci && !info) ? refNote(app, shown) : nothing}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단하다 멈춤' 학생은 창이 닫혀 진단이 멈춰 있습니다. [이어서 진단]으로 그 학생 화면을 열어 두면 이어집니다.</div>` : nothing}
       ${L.data.ai || es || iq || fo || sci ? nothing : aiWhy(app, { code: "ai_off", msg: "" }, "AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 관리자에게 AI 키를 넣어 달라고 요청하세요.")}
       ${iq && IL.err ? loadErr(IL.err, () => { IL.err = ""; void loadIqList(app, L.withDone); }) : nothing}
       ${fo && iq ? asgErr(app) : nothing}
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
       <div class="lst"><div class=${`card adm-list${iq ? ` iqc-${SL.iq || "both"}` : ""}`}>
-        ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, dense: cols.some((c) => c.key === "ck"), rowCls: sci && !fo && L.kind === "sci" ? (r) => (giftedOnly(r) ? "faded" : "") : undefined, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
+        ${table(shown, cols, L.tbl, { redraw: app.redraw, narrow, dense: cols.some((c) => c.key === "ck" || c.key === "of"), rowCls: sci && !fo && L.kind === "sci" ? (r) => (giftedOnly(r) ? "faded" : "") : undefined, onRow: (r) => (iq ? (openSlice(r), admGo(app.ws, r.student_id, "interview", String(r.track_id))) : es ? (preferKind(r.track_id, SL.kind), admGo(app.ws, r.student_id, "essay", String(r.track_id))) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
           empty: all.length ? "조건에 맞는 학생이 없습니다." : slicedAway(() => base(false).length) || emptyYear(app) || (!newRegOk(app) ? "입시 학생이 없습니다. 입시 등록은 입시 입력 권한이 있는 선생님이 합니다." : `입시 학생이 없습니다. [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.`) })}
       </div></div>
     </div>${listDialog(app, sortRows(shown, cols, L.tbl))}`;

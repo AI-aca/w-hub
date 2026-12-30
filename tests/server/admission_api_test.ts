@@ -145,7 +145,7 @@ Deno.test({ name: "올리기 전 확인: 권한·크기·AI 키·지시문이 �
   eq((await W(T.ed, "admUploadUrl", { student_id: S.A, stage: "B", size: 10 })).json.code, "ai_off");
   await sql`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`;
   const r = await W(T.ed, "admUploadUrl", { student_id: S.A, stage: "B", size: 10 });
-  eq([r.json.code, r.json.error], ["prompt_missing", "AI 지시문이 아직 없습니다(PDF 읽기). 원장님이 지시문을 넣은 뒤 다시 해 주세요."]);
+  eq([r.json.code, r.json.error], ["prompt_missing", "AI 지시문이 아직 없습니다(PDF 읽기). 원장님이 생기부 › 생기부 설정의 'AI 지시문'에서 넣은 뒤 다시 해 주세요."]);
   eq(AI.calls.length, 0);
 }});
 
@@ -361,7 +361,7 @@ Deno.test({ name: "진단지 2종(6-4): 보기마다 서버가 고른 값만·�
   eq([par.student.name, par.diagnosis.stage, par.diagnosis.has_file, par.diagnosis.has_advice, par.report.scores.areaMax], ["가상가", "B", true, true, [210, 75, 115]]);
   // 관리자용은 없앰(원장님 12-29): 관리 권한이 있어도 서버가 값을 주지 않는다. 항목 점수·배점·사례 부족은 점수 근거(관리 권한만)에서
   for (const t of [T.vw, T.ed, T.ad]) { const x = await W(t, "admReport", { diagnosis_id: d.id, mode: "admin" }); eq([x.status, x.json.code, x.json.report], [410, "gone", undefined], "없앤 관리자용"); }
-  for (const t of [T.vw, T.ed]) { const x = await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: d.id }); eq([x.status, x.json.basis], [403, undefined], "점수 근거는 관리 권한만"); }
+  for (const t of [T.vw, T.ed]) { const x = ok200(await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: d.id })).basis; eq([x.cards.length, x.cards.every((c: J) => Object.keys(c).sort().join() === "quote,title"), x.shortage, x.recomputed], [30, true, [], false], "점수 근거(그 밖): 점수 · 배점 · 사례 부족 없이 30개 카드"); }
   const a = ok200(await W(T.ad, "admSciBasis", { student_id: S.A, diagnosis_id: d.id })).basis, s30 = d.scores_json.items.find((i: J) => i.no === 4);
   eq([a.shortage, a.cards[3].score, a.cards[3].max], [["가상 분류 1/3건"], s30.current, s30.max], "점수 근거(관리): 점수·배점·사례 부족");
   eq((await W(T.vw, "admReport", { diagnosis_id: d.id, mode: "x" })).status, 400);

@@ -3,6 +3,7 @@
 //   등록 줄 = 서버 studentGet 의 adm_regs(lib/student_tracks.ts admRegsOf). 끝냄·다시 관리는 구분 카드와 같은 서버 동작(studentTrackSave).
 //   [입시 등록] 창은 학생 등록 창과 같은 서버 길(studentBulkSave 의 '이미 있는 학생' 줄 existing_id)로 입시 칸(지원학교·담당 강사·학급·참고용, #207)까지 한 번에 넣는다.
 //   입시 칸은 입시 입력 권한 + 그 센터 입시 권한이 있을 때만 보인다(학생 등록 창과 같은 규칙 — 서버도 같은 검사).
+import { refPick } from "../../shared/ui/ref_student";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { qtip } from "../../shared/ui/qtip";
 import { live } from "lit-html/directives/live.js";
@@ -114,7 +115,7 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
             <label class="fld"><span>학급</span><select class="sel" aria-label="학급" ?disabled=${f.busy} @change=${(e: Event) => { f.cls = (e.target as HTMLSelectElement).value; }}>
               <option value="" .selected=${live(!f.cls)}>미정</option>${FO_CLASSES.map((c) => html`<option value=${c} .selected=${live(f.cls === c)}>${c}</option>`)}</select></label>
             <label style="display:flex;gap:6px;align-items:center;grid-column:1/-1"><input type="checkbox" aria-label="참고용 학생" ?disabled=${f.busy} .checked=${live(f.ref)}
-              @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label></div>`
+              @change=${refPick(true, (on) => { f.ref = on; })}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label></div>`
           : html`<span class="note">지원학교 · 담당 선생님 · 학급은 지원·합격 표의 [고치기]에서 넣습니다(입시 입력 권한).</span>`}
       </form>
       <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>

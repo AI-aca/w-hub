@@ -2,10 +2,11 @@
 //   DB 는 학기 · 과목을 지우면 묶인 줄을 함께 지운다(on delete cascade) — 복습 점수 · 리포트 총평 · 실행 계획 · 이은 모의고사 · 커트라인 · 다음 학기 자리 …
 //   그래서 묶인 것이 하나라도 있으면 학기는 지우지 않고(거절), 과목 · 반은 지우지 않고 숨긴다. 화면은 classUsage 답의 terms · subjects 로 미리 수를 보여 준다.
 import type { Tx } from "./db.ts";
+import { ready0057 } from "./class_term_home.ts";
 
 /** 학기에 묶인 것(이름, 수) — 학기를 지우면 함께 사라지는 줄 */
 const TERM_KO: [string, string][] = [["slots", "시간표 시간대"], ["sessions", "시간표 회차"], ["weeks", "진도 주차"], ["mocks", "평가에 넣은 모의고사"], ["review", "복습 점수"], ["carried", "옮겨 온 횟수"], ["periods", "리포트에 넣는 모의고사"], ["sets", "만든 리포트"],
-  ["reports", "리포트 총평"], ["plans", "실행 계획"], ["followups", "조치 기록"], ["cutlines", "커트라인"], ["next", "다음 학기 자리"], ["sends", "발송 기록"], ["syllabus", "수업 계획서"], ["rules", "이 학기 평가 기준"], ["guides", "이 학기 안내 문구 틀"]];
+  ["reports", "리포트 총평"], ["plans", "실행 계획"], ["followups", "조치 기록"], ["cutlines", "커트라인"], ["next", "다음 학기 자리"], ["sends", "발송 기록"], ["syllabus", "수업 계획서"], ["rules", "이 학기 평가 기준"], ["guides", "이 학기 안내 문구 틀"], ["homes", "이 학기 담임"]];
 /** 과목에 묶인 것 — 과목을 지우면 함께 사라지는 줄(복습 점수 · 수업 계획서 · 회차별 만점) + 칸 · 진도 · 조치 */
 const SUBJ_KO: [string, string][] = [["curriculum", "진도"], ["cells", "시간표 칸"], ["followups", "조치 기록"], ["review", "복습 점수"], ["carried", "옮겨 온 횟수"], ["syllabus", "수업 계획서"], ["mock_max", "회차별 만점"]];
 
@@ -17,6 +18,7 @@ const pack = (r: Record<string, unknown>, ko: [string, string][]): Usage => {
 
 /** 과정의 학기마다 묶인 것. id 를 주면 그 학기만 */
 export async function termUsage(tx: Tx, courseId: number, id: number | null = null): Promise<Usage[]> {
+  const h57 = await ready0057(tx);
   const rows = await tx`select t.id::int as id, (select count(*)::int from class.slots x where x.term_id = t.id) as slots,
       (select count(*)::int from class.sessions x where x.term_id = t.id) as sessions, (select count(*)::int from class.weeks x where x.term_id = t.id) as weeks,
       (select count(*)::int from class.term_mocks x where x.term_id = t.id) as mocks, (select count(*)::int from class.review_scores x where x.term_id = t.id) as review,
@@ -25,7 +27,8 @@ export async function termUsage(tx: Tx, courseId: number, id: number | null = nu
       (select count(*)::int from class.report_plans x where x.term_id = t.id) as plans, (select count(*)::int from class.followups x where x.term_id = t.id) as followups,
       (select count(*)::int from class.cutlines x where x.term_id = t.id) as cutlines, (select count(*)::int from class.next_places x where x.term_id = t.id) as next,
       (select count(*)::int from class.sends x where x.term_id = t.id) as sends, (select count(*)::int from class.syllabus x where x.term_id = t.id) as syllabus, (select count(*)::int from class.term_rules x where x.term_id = t.id) as rules,
-      (select count(*)::int from class.guide_texts x where x.term_id = t.id) as guides
+      (select count(*)::int from class.guide_texts x where x.term_id = t.id) as guides,
+      ${h57 ? tx`((select count(*) from class.term_class_homerooms x where x.term_id = t.id) + (select count(*) from class.term_student_homerooms x where x.term_id = t.id))::int` : tx`0`} as homes
     from class.terms t where t.course_id = ${courseId} and (${id}::bigint is null or t.id = ${id}) order by t.id`;
   return rows.map((r) => pack(r, TERM_KO));
 }

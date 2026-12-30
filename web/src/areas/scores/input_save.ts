@@ -142,10 +142,10 @@ onHeld((k) => RQ.current(k)?.raw);
 export const heldInv = (key: string) => (RQ.has(key) ? "true" : nothing);
 export const clearQueue = (why: string): void => { BAD.clear(); ROUND.clear(); RQ.clear(why); };
 function status(): void {
-  if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`; }
+  if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요` : `저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`; }
   else if (UI.failed) {
     // 보관이 비었어도 마지막 저장이 성공일 때만 '저장됨'(버렸거나 충돌로 끝났으면 실패로 남긴다 — PR #80 검수 R-3)
-    if (RQ.last === "ok") { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; } else UI.saved = "⚠ 저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요";
+    if (RQ.last === "ok") { UI.failed = false; UI.saved = `자동 저장됨 ${hm()}`; } else UI.saved = "저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요";
   }
 }
 /** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨' */
@@ -154,7 +154,7 @@ export function mockSave(app: App) {
   if (bad) return saveState("failed", { detail: `틀린 점수라 저장하지 않은 칸 ${bad}개 · 누르면 그 칸으로 갑니다`, retry: () => { // 보이는 칸 가운데 첫 칸으로(화면은 거른 줄만 그린다)
     const el = document.querySelector<HTMLInputElement>('[data-bad-score] input'); el?.scrollIntoView({ block: "center" }); el?.focus(); el?.select(); } });
   return saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
-  { detail: UI.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined });
+  { detail: UI.saved, retry: RQ.size ? () => void retryNow(app) : undefined });
 }
 async function retryNow(app: App): Promise<void> { await RQ.retryNow(); status(); app.redraw(); }
 
@@ -179,7 +179,7 @@ async function sendQ(q: Q): Promise<void> {
   UI.pend++; SAVING.add(key); app.redraw();
   try {
     const r = await RQ.send(q);
-    if (r === "ok") { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false; }
+    if (r === "ok") { UI.saved = `자동 저장됨 ${hm()}`; UI.failed = false; }
     if (r === "offline") { sayHeld(); RQ.arm(() => { status(); app.redraw(); }); }
   } finally { UI.pend--; SAVING.delete(key); touch(aid); status(); app.redraw(); }
 }
@@ -254,7 +254,7 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
       if (b && b !== bads.get(k)) b.base = String(valOf(r, c.attempt_id, c.item_id!) ?? ""); else BAD.delete(k);
       ROUND.delete(k); D.mine(k); touch(c.attempt_id);
     }
-    UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
+    UI.saved = `${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
     const rd = cells.filter((c) => { const x = checkScore(c.value, Infinity); return x.ok && rounded(c.value, x.v); });
     if (rd.length) toast(`${rd.length}칸은 소수 첫째 자리로 반올림해 저장했습니다(예: ${rd[0].value} 를 ${Math.round(Number(rd[0].value) * 10) / 10} 로).`, "", { keep: true });

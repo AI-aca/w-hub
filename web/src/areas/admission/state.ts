@@ -4,7 +4,7 @@ import { api } from "../../shared/core/api";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
-import { type App, can } from "../../shell/app";
+import type { App } from "../../shell/app";
 import { cameBack, cameBackStale, freshStart, newFresh, newSeen } from "../../shell/fresh";
 import type { AiBlock } from "./ailock";
 
@@ -48,7 +48,7 @@ export interface Row {
 /** 입시 관리 자료 개수(끌 때 확인 글 — 서버 lib/admission_work.ts workCounts) */
 export interface WorkCounts { essays: number; interviews: number; answers: number; targets: number; results: number; link: boolean }
 /** 학생 한 명의 입시 등록 줄. 작업공간 A 는 입시 관리 표시·입시 칸 번호(ver)도 온다 */
-export interface Reg { id: number; school_year: number; status: "active" | "done"; work_manage?: boolean; ver?: number; diag_hidden?: boolean }
+export interface Reg { id: number; school_year: number; status: "active" | "done"; work_manage?: boolean; ver?: number; diag_hidden?: boolean; is_reference?: boolean }
 /** 생기부 AI 작업 판정(서버 recordReady): parse = PDF 읽기(올리기 포함) · diag = 글자가 있는 파일의 진단(B: 자동 채점). 옛 서버는 없음 */
 export interface RecordReady { parse: AiBlock | null; diag: AiBlock | null }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[]; ready?: RecordReady }
@@ -60,16 +60,6 @@ export interface DiagRow { id: number; stage: Stage; total: number | null; gate:
   /** 고른 반영 학기인데 생기부에 수학·과학 성적이 없는 학기(그 학기는 만점으로 셈) */ no_terms?: string[] }
 /** 빠진 학기 이름: "2-1" = 둘 다 없음, "2-1 과학" = 한 과목만 없음(서버 missingTermsOf) */
 export const noTermList = (ts: string[]): string => ts.map((t) => (/[가-힣]/.test(t) ? t : `${t} 수학·과학`)).join(" · ");
-/** 점수 · 배점까지 든 [점수 근거]를 볼 수 있는 계정인가: 입시 관리 권한만(원장님 12-29). 서버(admSciBasis)도 같은 권한을 본다 */
-export const canBasis = (app: App): boolean => can(app, "admission", "admin");
-/** 이 진단의 [점수 근거]를 열 수 있는가: 관리는 모두, 그 밖은 옮겨 온 채점(sci)만 — 점수 · 배점은 서버가 빼고 준다(원장님 12-29 "옛 사이트처럼") */
-export const seesBasis = (app: App, engine: string): boolean => canBasis(app) || engine === "sci";
-/** 주소로 온 점수 근거(id 0 = 가장 최근)를 열 수 있는가. 학생 자료를 아직 받지 못해 모르면 null */
-export function basisOk(app: App, sid: string, id: number): boolean | null {
-  if (canBasis(app)) return true;
-  const ds = D.data?.student.id === sid ? D.data.diagnoses : null;
-  return ds ? ds.some((d) => d.engine === "sci" && (!id || d.id === id)) : null;
-}
 
 /** 성적이 빠진 학기 알림 글(진단 이력 · 결과 요약 · 점수 근거가 같은 말) */
 export const noTermText = (ts: string[]): string => `${noTermList(ts)} 성적이 생기부에 없어 그 학기를 만점으로 본 점수입니다. 그 학기까지 적힌 생기부인지 확인하고, 아니면 반영 학기를 낮추거나 새 생기부를 올려 다시 진단하세요.`;

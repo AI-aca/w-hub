@@ -13,7 +13,7 @@ import { goneOf } from "../../lib/report_gone.ts";
 import { courseYear, yearMocks } from "../../lib/class_year.ts";
 import { sameNames, tagged } from "../../lib/same_name.ts";
 import { K_MAX, termPeriods } from "../../lib/report_periods.ts";
-import { type MockData, termMocks } from "../../lib/class_mock.ts";
+import { type MockData, oddFulls, termMocks } from "../../lib/class_mock.ts";
 import type { Carried, Session } from "../../lib/weekly_eval.ts";
 import { EV } from "../../lib/class_words.ts";
 import { novData } from "../class/report_more.ts";
@@ -58,7 +58,10 @@ async function rangePre(tx: Tx, t: { id: number; course_id: number }, s: RSet, t
 /** 만든 리포트 하나의 반 자료(reportData 응답) */
 export async function setData(tx: Tx, ws: string, t: T, classId: number, s: RSet) {
   const terms = await courseWeeks(tx, t.course_id), term = terms.find((x) => x.id === t.id)!, on = dayOf(s, term), label = rangeLabel(terms, s);
-  const keep = s.class_on ? new Set(s.student_ids) : undefined, mocks = await pickedMocks(tx, ws, t, s.mock_ids), tch = await tchOf(tx, t.id, classId);
+  const keep = s.class_on ? new Set(s.student_ids) : undefined, mocks = await pickedMocks(tx, ws, t, s.mock_ids);
+  // 선생님 = 고른 범위 안에서 맡은 분(여러 학기면 그 학기들 모두). 모의고사만이면 수업 범위가 없어 기준일에 맡고 있던 분
+  const at = terms.indexOf(term), first = terms.findIndex((x) => x.id === s.from_term_id), only = s.mocks_only || !s.from_on || !s.to_on;
+  const tch = await tchOf(tx, terms.slice(only || first < 0 ? at : Math.min(first, at), at + 1).map((x) => x.id), classId, only ? on : s.from_on!, only ? on : s.to_on!);
   const saved = new Map((await tx`select student_id, body from class.reports where term_id = ${t.id} and k = ${s.no}`).map((x) => [x.student_id as string, x.body as string]));
   const mine = <K extends { student_id: string }>(xs: K[]) => xs.filter((x) => inTarget(s, x.student_id, classId)); // 반 평균 · 석차는 반 전체로 낸 뒤 고른 학생만 싣는다
   const rounds = mocks.map((x) => x.m.no), head = { ok: true, set: { no: s.no, name: s.name, mocks_only: s.mocks_only, label }, wins: [], k: s.no, saved: true, mockCount: rounds.length,
@@ -103,7 +106,8 @@ async function listOf(tx: Tx, ws: string, t: T) {
     tx`select s.id::text as id, s.name, s.name_no from people.students s join class.enrollments e on e.student_id = s.id where e.course_id = ${t.course_id} order by s.name, s.name_no`,
     courseYear(tx, t.course_id), termMocks(tx, t.id)]);
   const tags = await sameNames(tx, t.course_id), nameOf = new Map(names.map((x) => [x.id as string, tagged(tags, x.id as string, x.name as string)]));
-  const mocks = (await yearMocks(tx, ws, t, year, tm.map((m) => ({ no: m.no, assessment_id: m.assessment_id, on_date: m.date, has: true })))).map((m) => ({ id: m.assessment_id, year: m.school_year, round: m.mock_round, name: m.name, date: m.on_date, on: m.on, has: m.takers > 0 }));
+  const all = await yearMocks(tx, ws, t, year, tm.map((m) => ({ no: m.no, assessment_id: m.assessment_id, on_date: m.date, has: true }))), fulls = await oddFulls(tx, all.map((m) => m.assessment_id));
+  const mocks = all.map((m) => ({ id: m.assessment_id, year: m.school_year, round: m.mock_round, name: m.name, date: m.on_date, on: m.on, has: m.takers > 0, ...(fulls.has(m.assessment_id) ? { full: fulls.get(m.assessment_id)! } : {}) }));
   // 삭제하면 잃는 것(묻는 창): 고친 글이 있는 학생 수 · 총평 · 실행 계획 건수, 보낸 날을 적은 학생 수
   const edits = await tx`select term_id::int as term_id, k::int as k, count(distinct student_id) filter (where w <> 'sent')::int as n, count(*) filter (where w = 'text')::int as texts, count(*) filter (where w = 'plan')::int as plans,
       count(distinct student_id) filter (where w = 'sent')::int as sent

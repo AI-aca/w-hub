@@ -112,7 +112,7 @@ export default [
             where tt.student_id = s.id and tt.track = ${track} order by (tt.school_year = ${year}) desc, tt.id desc, x.sort, x.id limit 1), '') as target_school,
           coalesce((select p.gifted_school from admission.profiles p join people.student_tracks tt on tt.id = p.track_id
             where tt.student_id = s.id and tt.track = ${track} and p.gifted_school <> '' order by (tt.school_year = ${year}) desc, tt.id desc limit 1), '') as gifted_school,
-          bool_or(t.id is not null and coalesce(pw.work_manage, true)) as reg
+          bool_or(t.id is not null and coalesce(pw.work_manage, true)) as reg, coalesce(bool_or(pw.is_reference), false) as ref
         from people.students s left join people.student_tracks t on t.student_id = s.id and t.track = ${track} and t.school_year = ${year}
           left join admission.profiles pw on pw.track_id = t.id
         where s.workspace_id = ${ws} and (t.id is not null or s.id in (select x.student_id from admission.mock_interview_slots x
@@ -131,7 +131,7 @@ export default [
       const twin = (s: Record<string, unknown>) => seenIn.filter((o) => key(o) === key(s)).length > 1;
       const whoOf = (s: Record<string, unknown>) => (twin(s) ? [s.school_name, s.center].filter(Boolean).join(" · ") : "");
       const students = stuIn.map((s) => see(s.center_id as number | null)
-        ? { id: s.id, name: s.name, name_no: s.name_no, same_tag: tags[s.id as string] ?? "", hidden: s.hidden, target_school: s.target_school, ...(whoOf(s) ? { who: whoOf(s) } : {}), ...(isForeign(ws) ? {} : { undecided: s.undecided }) }
+        ? { id: s.id, name: s.name, name_no: s.name_no, same_tag: tags[s.id as string] ?? "", hidden: s.hidden, target_school: s.target_school, ...(isForeign(ws) && s.ref ? { ref: true } : {}), ...(whoOf(s) ? { who: whoOf(s) } : {}), ...(isForeign(ws) ? {} : { undecided: s.undecided }) }
         : { id: s.id, name: "", name_no: 0, hidden: s.hidden, target_school: "", other_center: true });
       const by = new Map(students.map((s) => [s.id as string, s]));
       const all = await tx`select school_name, actual_date, ver from admission.mock_interview_schools where workspace_id = ${ws} and school_year = ${year} order by school_name`;
@@ -243,7 +243,7 @@ export default [
           exists (select 1 from admission.profiles p join people.student_tracks tt on tt.id = p.track_id where tt.student_id = t.student_id and tt.track = ${track} and p.gifted_school <> '') as gifted
         from people.student_tracks t where t.student_id = ${s.id} and t.track = ${track} and t.school_year = ${d.school_year}`;
       if (!reg) fail(`이 학생은 ${d.school_year}학년도 ${TRACK_KO[track]} 입시 학생이 아닙니다.`, 409, "not_registered");
-      if (!isForeign(ws)) await mustManage(tx, Number(reg.id)); // 생기부 진단만 하는 학생은 모의면접 대상이 아님
+      await mustManage(tx, Number(reg.id), true); // 생기부 진단만 하는 학생(A) · 참고용 학생(B)은 모의면접 대상이 아님
       // 작업공간 A: 탭의 학교를 지원했거나 학교 미정인 학생만(영재학교 날짜에 과학고만 지원한 학생을 넣지 않음)
       if (!isForeign(ws) && (reg.sci || reg.gifted) && !(d.kind === "gifted" ? reg.gifted : reg.sci)) {
         fail(`이 학생은 ${d.kind === "gifted" ? "영재학교" : "과학고"} 지원학교가 없습니다. ${d.kind === "gifted" ? "과학고" : "영재학교"} 탭의 날짜에 넣으세요.`, 409, "other_kind");

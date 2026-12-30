@@ -13,6 +13,7 @@ import { STATUS_CLS } from "./essayedit";
 import { foTarget, isFo } from "./fowords";
 import { KIND_KO, statusKo } from "./essayschools";
 import { classCell, targetCell } from "./foreign_list";
+import { refBlank } from "./work";
 import type { QChip } from "../../shared/ui/qchips";
 import { markOpen } from "./bigview";
 import { admSchoolCell } from "../../shared/ui/adm_school";
@@ -58,12 +59,14 @@ export const essayChips = (): QChip<Row>[] => [
   { key: "lock", label: "학생이 못 고침", test: (r: Row) => !!of(r)?.locked },
 ];
 
+/** 자소서 일을 보이는 칸(학생 정보 칸이 아닌 것) */
+const WORK_COLS = new Set(["st", "pr", "pg", "te", "la", "todo", "go"]);
 /** viewHref = [보기]를 목록 위 큰 창(bigview.ts)으로 열 주소(작업공간 A 목록, 항목 117). 없으면 뷰어 화면으로 */
 export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
   // 작업공간 B(외고·국제고, 7단계): 센터 칸 없음(센터 1곳) · 학급 칸 · 지원학교 미정은 빨간 '미지정'(자소서는 '지원학교 미정' 기본 문항으로 씀)
   const fo = isFo(app.ws);
-  return [
+  const cols: Col<Row>[] = [
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${shownIn(r, { school: r.school_name, center: fo ? undefined : cn(r.center_id) })}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
     ...(fo ? [{ key: "cg", label: "학급", value: (r: Row) => r.class_group || "~", cell: classCell }] : []),
     // 센터는 학생 이름 바로 뒤(사이트 전체 기준 — 총괄 msg_880f9b7b7a47, 실제 차례는 view.ts lean())
@@ -90,6 +93,7 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
       ? html`<a class="lnk" data-act="essay-view" href=${viewHref(r)} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); markOpen(); }}>보기</a>`
       : html`<a class="lnk" data-act="essay-view" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); }}>보기</a>`) },
   ];
+  return cols.map((c) => (WORK_COLS.has(c.key) ? refBlank(c) : c)); // 참고용 학생의 '-' 에는 까닭도
 }
 
 /** 학교가 둘이면 학교마다 한 줄('과학고'·'영재' 표시 — 지원학교 칸과 같은 차례), 하나면 지금처럼 한 칸 */

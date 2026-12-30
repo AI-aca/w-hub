@@ -346,7 +346,7 @@ test("5 생기부 올리기 · 진단(가짜 AI) → 결과표 · 자소서 쓰�
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".dg-ring .c b").first()).toBeVisible();
   const tabs = await rep.getByRole("tab").allInnerTexts();
-  expect(tabs, "선생님은 점수 근거 탭이 없음").toEqual(["학부모용", "선생님용"]);
+  expect(tabs, "선생님도 점수 근거 탭이 있음(점수는 없음)").toEqual(["학부모용", "선생님용", "점수 근거"]);
   expect.soft(await rep.innerText()).not.toMatch(/NaN|undefined/);
   await shot(page, "생기부_결과표");
   await press(rep.getByRole("button", { name: "닫기" }));

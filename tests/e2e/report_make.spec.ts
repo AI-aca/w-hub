@@ -1,5 +1,6 @@
 // 실전특강 › 학생 리포트 › [리포트 만들기](원장님 12-29 "어디부터 어디까지의 기록으로 나갈지와 모의고사 반영될 내용을 선택" · "학생별, 반별, 전체를 만들수 있게"): 학기를 넘는 범위 · 한 학기 · 반 · 학생 ·
 //   같은 이름과 범위면 묻기 · 범위 고치기 · 삭제(고친 총평이 있으면 학생 수를 물음) · 보기 권한에는 단추 없음. 값은 서버 시험 report_set_test.ts 가 손셈과 견준다. 자료는 모두 가상.
+import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
@@ -128,6 +129,16 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await expect(list(page).locator("tbody tr"), "어느 학기에서 봐도 과정의 리포트 모두").toHaveCount(2);
   await expect(row(page, "1차 리포트"), "한 학기 안의 범위에도 학기 이름").toContainText("1차 1주차 ~ 3주차");
   await shot(page, "2_만든_리포트_목록");
+  // 단추마다 칸 하나(원장님: "단추가 2개씩 같은 열에 들어가지 않게") · 좁은 화면에서도 [삭제]까지 옆으로 밀지 않고 보임
+  expect((await list(page).locator("thead th").allInnerTexts()).slice(-2).map((x) => x.trim())).toEqual(["범위 고치기", "삭제"]);
+  expect(await list(page).locator("td").evaluateAll((tds) => tds.map((td) => td.querySelectorAll("button").length).filter((n) => n > 1)), "단추가 둘 든 칸 없음").toEqual([]);
+  for (const width of [1707, 1280]) {
+    await page.setViewportSize({ width, height: 897 });
+    for (const b of await list(page).getByRole("button", { name: / 삭제$/ }).all()) await expect(b).toBeInViewport({ ratio: 1 });
+    expect(await list(page).evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth), `${width}: 표가 옆으로 밀리지 않음`).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results/shots"}/report_two_cols_${width}.png` });
+  }
+  await page.setViewportSize({ width: 1707, height: 897 });
   await page.getByRole("button", { name: "봄 리포트 범위 고치기" }).click();
   const d = page.getByRole("dialog", { name: "리포트 범위 고치기" });
   await expect(d).toContainText("학생 1명의 글은 그대로 남습니다");
@@ -165,6 +176,70 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await page.keyboard.press("Escape");
   await page.goto(`/#/weiz/class/${S.t2}/report/${S.a}/1`);
   await expect(page.getByTestId("rp-gone"), "삭제한 리포트의 주소").toBeVisible(LOAD);
+});
+
+test("환산 만점이 200 이 아닌 시험: 리포트 만들기 · 리포트 목록에는 알림, 종이에는 그 회의 만점만", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  const [s] = await sets(request), aid = ((await call(request, "reportSets", { term_id: S.t2 })).mocks as J[]).find((m) => m.id === s.mock_ids[0])!.id as number;
+  const ratio = async (sci: string) => {
+    const g = await call(request, "mockGet", { id: aid });
+    await call(request, "mockConfigSave", { id: aid, ver: g.exam.ver, revs: g.exam.revs, school_year: g.exam.school_year, round: g.exam.round, title: g.exam.title, date: g.exam.date, conv: { math: g.exam.conv.math, sci }, memo: "", areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: g.items, cutoffs: g.cutoffs });
+    return g.exam.conv.sci as string;
+  };
+  const was = await ratio("1"), m = ((await call(request, "reportSets", { term_id: S.t2 })).mocks as J[]).find((x) => x.id === aid)!;
+  expect(m.full, "수학 120 + 과학 만점 × 1").not.toBe(200);
+  await open(page, `${s.term_id}/report/${S.a}/${s.no}`);
+  await expect(page.getByTestId("full-odd").first()).toContainText(`${m.full}점`, LOAD);
+  await page.goto(`/#/weiz/class/${s.term_id}/report/${S.a}/${s.no}?o=${S.stu[0]}`);
+  const paper = page.locator(".rp-sheet").first();
+  await expect(paper).toContainText(`/${m.full}`, LOAD);
+  await expect(paper.getByTestId("full-odd"), "종이에는 알림 글이 없음").toHaveCount(0);
+  await expect(paper).not.toContainText("환산 비율을 고치");
+  await shot(page, "8_종이_환산_만점");
+  await page.goto(`/#/weiz/class/${S.t2}/report`);
+  await page.getByRole("button", { name: /리포트 만들기/ }).first().click(LOAD);
+  const d = dlg(page), box = d.getByLabel(`${m.round}회 넣기`);
+  await expect(d).toContainText(`환산 만점 ${m.full}점`);
+  await box.uncheck(); await expect(d.getByTestId("full-odd"), "고르지 않으면 알림 없음").toHaveCount(0);
+  await box.check(); await expect(d.getByTestId("full-odd")).toContainText(`${m.round}회 ${m.full}점`);
+  await shot(page, "7_만들기_환산_만점_알림");
+  await ratio(was);
+});
+
+test("환산 비율이 잘못된 시험이 든 리포트: 인쇄 · PDF 저장 전에 한 번 알림 → 취소하면 인쇄하지 않고, 그대로 인쇄하면 인쇄됨 · 비율이 맞으면 묻지 않음", async ({ page, request }) => {
+  test.setTimeout(300_000);
+  const [s] = await sets(request), id = Number(s.mock_ids[0]);
+  const conv = (v: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update assess.assessments set config = jsonb_set(config, '{conv,math}', '"${v}"') where id = ${id}`], { stdio: "inherit" });
+  const was = (await call(request, "mockGet", { id })).exam.conv.math as string, paper = page.locator("#paper-print"), q = page.getByRole("dialog", { name: "그대로 인쇄할까요?" });
+  const at = `${s.term_id}/report/${S.a}/${s.no}`, noPrint = () => page.evaluate(() => { window.print = () => {}; }), done = async () => { await page.evaluate(() => dispatchEvent(new Event("afterprint"))); await expect(paper).toHaveCount(0); };
+  conv("1/0"); // 예전에 잘못 저장된 값(지금은 서버가 받지 않음)
+  try {
+    await open(page, at); await noPrint();
+    const all = page.getByRole("button", { name: /^리포트 전체 인쇄/ });
+    for (const b of [page.getByRole("button", { name: "반 전체 인쇄" }), all]) {
+      await b.click(LOAD);
+      await expect(q).toContainText(/학생 \d+명의 리포트에 환산 총점 대신 '비율 오류' 글이 그대로 찍힙니다/, LOAD);
+      await q.getByRole("button", { name: "취소" }).click();
+      await expect(q).toHaveCount(0); await expect(paper, "취소하면 인쇄하지 않음").toHaveCount(0);
+    }
+    await expect(all).toBeEnabled(LOAD);
+    await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: KIDS[0], exact: true }).click();
+    const v = page.getByRole("dialog", { name: "학생 리포트" });
+    for (const name of ["인쇄", "PDF로 저장"]) {
+      await v.getByRole("button", { name, exact: true }).click(LOAD);
+      await expect(q).toContainText("학생 1명의 리포트", LOAD);
+      if (name === "인쇄") await shot(page, "9_비율오류_인쇄전_알림");
+      await q.getByRole("button", { name: "그대로 인쇄" }).click();
+      await expect(paper.locator(".rp-page").first(), `${name}: 막지 않음`).toBeAttached(LOAD);
+      await expect(paper).toContainText("비율 오류");
+      await done();
+    }
+  } finally { conv(was); }
+  await page.reload(); await noPrint();
+  await page.getByRole("dialog", { name: "학생 리포트" }).getByRole("button", { name: "인쇄", exact: true }).click(LOAD);
+  await expect(paper.locator(".rp-page").first(), "비율이 맞으면 바로 인쇄").toBeAttached(LOAD);
+  await expect(q).toHaveCount(0);
+  await done();
 });
 
 test("총평을 쓰는 사이 그 리포트가 삭제되면: 저장하지 않고 까닭을 알리며 쓴 글은 칸에 그대로", async ({ page, request }) => {

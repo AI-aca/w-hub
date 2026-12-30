@@ -4,7 +4,7 @@
 //   채점 입력(관리): 영어·국어·사회 4학기(2-1·2-2·3-1·3-2) 성취도 · 미인정 결석·지각·조퇴·결과 · 학폭 특기사항 · 메모 → [채점 저장] — 점수는 서버가 다시 계산한다.
 //     저장은 지난 결과를 지우지 않고 새 줄로 쌓인다(채점 이력). 열어 둔 사이 다른 선생님이 새로 채점했으면 저장 전에 알리고 고르게 한다(덮어쓰기 대신 확인).
 //     실패하면 입력은 칸에 그대로 두고 머리 오른쪽 '저장 안 됨'을 눌러 다시 보낸다.
-//   7-D: '생기부 PDF' 카드(foreign_record.ts) — 업로드·원본 보기·읽은 글 보기·AI 자동 채점. AI 채점이 끝나면 점수·카드를 새 결과로 다시 읽고,
+//   7-D: '올린 생기부' 카드(foreign_record.ts) — 업로드·원본 보기·읽은 글 보기·AI 자동 채점. AI 채점이 끝나면 점수·카드를 새 결과로 다시 읽고,
 //     채점 입력 칸은 저장하지 않은 고침이 없을 때만 새로 채운다(있으면 '새 AI 진단 결과가 있습니다' + [불러오기], 검수 L-5).
 //   총평(메모 report_md)은 점수 근거 카드 아래 읽기 칸으로 열람 이상 모두에게 보인다(원본 점수 근거 창 'AI 종합 평가 리포트', 검수 M-2). 없으면 칸이 없다.
 //   성적 누락 안내(원본 backend_logic.js 642~651 보고서 머리 경고): AI 채점이 2-1·2-2·3-1 성적 칸을 못 찾았으면(missing_terms) 점수 카드 아래 안내 · 점수 기록의 '빠진 학기' 칸에 '있음'.
@@ -29,7 +29,7 @@ import { foPt, foTie, scoreSay, SEMS, TIE, tieTitle } from "./fowords";
 import { foRecordCard } from "./foreign_record";
 import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
-import { noPic } from "./nopic";
+import { noPic, noPicText } from "./nopic";
 import { askChip, askNote } from "./owner";
 import { sortTh } from "../../shared/ui/sort_th";
 import { sortRows, type TableState } from "../../shared/ui/table";
@@ -168,10 +168,10 @@ function missingNote(): TemplateResult {
     생기부 PDF 에 그 학기 성적이 있는지 확인해 주세요.</span></div>`;
 }
 
-/** 총평 읽기 칸(열람 이상). 글자로만 넣는다(HTML 로 풀지 않음) · 줄바꿈 그대로 · 긴 낱말도 칸 안에서 꺾음 */
+/** 총평 읽기 칸(열람 이상). 그림 글자는 보일 때만 뗌(작업공간 A 점수 근거와 같은 noPicText — 저장된 글과 고치는 칸은 그대로). 글자로만 넣는다(HTML 로 풀지 않음) · 줄바꿈 그대로 · 긴 낱말도 칸 안에서 꺾음 */
 function reportCard(text: string): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="총평"><div class="ch"><h3>총평</h3></div>
-    <div class="cb"><div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:var(--fs-m)">${text}</div></div></div>`;
+    <div class="cb"><div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:var(--fs-m)">${noPicText(text)}</div></div></div>`;
 }
 
 const HS: TableState = { sort: "", desc: false };

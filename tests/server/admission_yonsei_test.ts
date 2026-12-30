@@ -320,7 +320,7 @@ Deno.test({ name: "7-D AI 자동 채점: 관리만 · 영역 1번 호출 → 서
   const j = await waitJob(T.yad, ok200(await Y(T.yad, "admDiagStart", go)).job_id);
   const want = foreignColumns(scoreForeign(FO_BASIS as unknown as ForeignRecord));
   eq([j.status, j.kind, j.result.diagnosis_id > 0], ["done", "record_fo", true], JSON.stringify(j));
-  ok(/AI 자동 채점을 마쳤습니다: 생기부 점수 [\d.]+점 · 동점일 때 보는 성적 \S+/.test(j.message) && j.message.includes(" · 주의(") === want.alert && j.message.includes("총평 지시문이 없어"), j.message);
+  ok(/진단을 마쳤습니다: 생기부 점수 [\d.]+점 · 동점일 때 보는 성적 \S+/.test(j.message) && j.message.includes(" · 주의(") === want.alert && j.message.includes("총평 지시문이 없어"), j.message);
   eq(AI.calls.map((c) => c.kind), ["area"], "영역 호출 1번(총평 지시문 없음)");
   ok(AI.calls[0].text.includes("가상 공통 지시문") && AI.calls[0].text.includes(FO_TEXT) && !AI.calls[0].text.replace(FO_TEXT, "").includes("가상외나"), "공통+영역1+원문, 원문 밖에 학생 이름을 따로 보내지 않음");
   const [d] = await sql`select engine, stage, total::float8 as total, tb_string, alert, model, record_file_id::int as f, report_md, extracted_json from admission.diagnoses where id = ${j.result.diagnosis_id}`;

@@ -87,7 +87,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리
   await db`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${S.tA}, ${SCH}, ${Q1}, ${"가상 학생 첫 글입니다."}, '학생', now() - interval '1 day')`;
   const g = await call(request, "admEssayGet", { track_id: S.tA });
   await call(request, "admEssaySave", { track_id: S.tA, base: g.base, items: [{ school: SCH, label: Q1, content: TXT }] });
-  await db`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${S.tA}, 'help', ${SCH}, ${Q1}, ${"### 가상 AI 결과\n- **가상 굵은 조언** 입니다\n---\n- 가상 둘째 조언"}, 'test-model')`;
+  await db`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${S.tA}, 'help', ${SCH}, ${Q1}, ${"### 🎯 가상 AI 결과\n- 💡 **가상 굵은 조언** 입니다\n---\n- 가상 둘째 조언"}, 'test-model')`;
   await call(request, "admAnnotSave", { track_id: S.tA, school: SCH, label: Q1, quote: "탐구를 좋아해서", occurrence: 0, color: "blue", memo: "가상 첨삭 메모" });
 });
 
@@ -216,6 +216,8 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await expect(res.locator("li b")).toHaveText("가상 굵은 조언");
   await expect(res, "나눔줄(---)은 글자로 보이지 않음").not.toContainText("---");
   await expect(res).toContainText("가상 둘째 조언");
+  await expect(res, "그림 글자는 보일 때 뗌(원장님 12-18)").not.toContainText(/\p{Extended_Pictographic}/u);
+  await prPhoto(page, 910, "essay-ai-help");
   // 지시문이 없으면 단추를 잠그고 까닭 한 줄(공용 ailock.ts — 서버가 응답 ready 에 시작할 때와 같은 판정을 실음). 입력 권한은 설정 링크 없음(설정은 관리 화면)
   await expect(page.locator(".ps-side").getByRole("button", { name: "AI 의견 받기" })).toBeDisabled();
   const why = page.locator(".ps-side [data-ai-block=prompt_missing]");
@@ -381,6 +383,19 @@ test("중간 폭(768·900px): 편집창 두 칸 · 옆으로 밀리지 않음 ·
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${w}: 옆으로 밀리지 않음`).toBe(true);
     await clean(page, `편집창 ${w}`);
     await shot(page, `06m_편집창_${w}`);
+  }
+});
+
+test("빠진 것 점검 결과(작업공간 A): 상태 글은 완료 · 보완 · 위기(대괄호 없음 — 작업공간 B 와 같은 글, 대조표 69번)", async ({ page }) => {
+  const body = JSON.stringify({ exclusions: { found: false, detail: "" }, checklist: ["완료", "보완", "위기"].map((status, i) => ({ category: `가상 항목 ${i + 1}`, status, feedback: "가상 확인" })) });
+  await db`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${S.tA}, 'checklist', ${SCH}, ${Q1}, ${body}, 'test-model')`;
+  try {
+    await open(page, "es-ad@test.kr", edUrl());
+    await page.getByRole("tab", { name: "빠진 것 점검" }).click();
+    await expect(page.locator(".ps-side .ck-st")).toHaveText(["완료", "보완", "위기"]);
+    await prPhoto(page, 898, "checklist-a");
+  } finally {
+    await db`delete from admission.ai_results where track_id = ${S.tA} and kind = 'checklist' and model = 'test-model'`;
   }
 });
 
