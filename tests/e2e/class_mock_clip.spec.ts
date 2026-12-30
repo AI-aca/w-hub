@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { call, type J, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb, showPast } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 const LONG = "영재학교 대비 심화 특별반";
@@ -85,6 +86,7 @@ test("날짜별 회차 · 선생님별은 지난 회차를 숨긴 채 열리고 
   await expect(box).toBeChecked();
   await expect(page.locator("table.tt tbody tr").first()).toBeVisible();
   await expect(past).toHaveCount(0);
+  await prPhoto(page, 858, "time-hide-past");
   await box.uncheck();
   await expect(past).not.toHaveCount(0);
   // 숨기기를 눌러 둔 채 회차가 모두 지난 학기로 가도 표가 비지 않고, 돌아오면 누른 값 그대로
@@ -110,6 +112,7 @@ test("날짜별 회차 · 선생님별은 지난 회차를 숨긴 채 열리고 
   await expect(now).toHaveCount(1);
   await expect(now.locator("td").first()).toContainText(/이번 주|첫 수업 주|마지막 수업 주/);
   await expect(now).toBeInViewport();
+  await prPhoto(page, 858, "plan-now");
 });
 
 test("날짜별 회차에서 반을 고르면 나오는 과목 순서 상자에 안쪽 여백이 있다", async ({ page }) => {
