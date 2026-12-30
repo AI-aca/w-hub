@@ -211,8 +211,8 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   return html`<div class="kpis k5">
     <div class="kpi"><div class="k">${cname} 인원</div><div class="v">${d.rows.length}<small>명</small></div><div class="s">성적 기록 ${list.length}명</div></div>
     <div class="kpi"><div class="k">최종 종합 평균</div><div class="v">${f1(st.final)}</div><div class="s">수학 ${cw["수학"] ?? 60} · 과학 ${cw["과학"] ?? 40}</div></div>
-    <div class="kpi"><div class="k">${mockMean(scoredN(d.rounds))}</div><div class="v">${f1(st.mockRecent)}${mFull.startsWith("만점") ? nothing : html`<small>/${mFull}</small>`}</div><div class="s">${mFull.startsWith("만점") ? `회마다 ${mFull} · ` : ""}반 전체 · 수학·과학 같은 비율${nPart ? ` · 일부 과목 ${nPart}명 포함` : ""}</div></div>
-    <div class="kpi"><div class="k">1지망 안전선 통과</div><div class="v">${judged ? html`${pass}<small>명</small>` : "-"}</div><div class="s" title="근접 = 안전선에서 10점 이내로 모자람">${hoped ? `1지망 넣은 ${hoped}명 가운데${judged ? ` · 근접 ${near}명` : ""}` : "1지망을 넣은 학생이 없습니다"}</div></div>
+    <div class="kpi"><div class="k">${mockMean(scoredN(d.rounds))}</div><div class="v">${f1(st.mockRecent)}${st.mockRecent == null || mFull.startsWith("만점") ? nothing : html`<small>/${mFull}</small>`}</div><div class="s">${mFull.startsWith("만점") ? `회마다 ${mFull} · ` : ""}반 전체 · 수학·과학 같은 비율${nPart ? ` · 일부 과목 ${nPart}명 포함` : ""}</div></div>
+    <div class="kpi"><div class="k">1지망 안전선 통과</div><div class="v">${judged ? html`${pass}<small>명</small>` : "-"}</div><div class="s" title="근접 = 안전선에서 10점 이내로 모자람">${hoped ? judged ? `1지망 넣은 ${hoped}명 가운데 · 근접 ${near}명` : `1지망 넣은 학생 ${hoped}명` : "1지망을 넣은 학생이 없습니다"}</div></div>
     <div class="kpi"><div class="k">노트 미흡 평균</div><div class="v">${f1(st.note)}<small>회</small></div><div class="s">오답 ${f1(st.ntM)} · 이론 ${f1(st.ntS)}</div></div>
   </div>
   ${careLine(app, Number(cls))}
