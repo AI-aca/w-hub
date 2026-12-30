@@ -64,11 +64,11 @@ function main(app: App, want: string, cond: TemplateResult, why?: TemplateResult
   const pm = tab === "stats" ? paperMark(N.marks, { sem: N.sem, period: N.period, school: N.school || undefined, grade: N.grade || undefined }) : null;
   const toReport = pm?.n ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "qreport"), {
     c: N.center, y: N.year, s: N.subject, sc: N.school || pm.school_id, g: N.grade || pm.grade, e: `${N.sem}-${N.period}`,
-  })}>이 시험의 문항 리포트 보기</a>` : nothing;
+  })}>문항 리포트 보기</a>` : nothing;
 
   // 건수는 머리에 두지 않는다(숫자 카드 '응시'와 겹침 — 항목 117 B). 함께 보는 분만
   const chips = tab === "input" && N.viewers.length
-    ? html`<span class="hcount" title="같은 시험을 보고 있는 분">함께 보는 중: ${N.viewers.join(", ")}</span>` : undefined;
+    ? html`<span class="hcount" title="이 시험을 지금 열어 둔 분">지금 같이 보는 분: ${N.viewers.join(", ")}</span>` : undefined;
   const hd = head({
     title: scr, cond, chips,
     primary: tab === "input" && N.subject ? addLinesBtn(app) : tab === "honor" && N.subject ? honorPushBtn(app) : undefined,

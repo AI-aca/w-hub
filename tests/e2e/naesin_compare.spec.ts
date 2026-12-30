@@ -127,7 +127,7 @@ for (const [seed, tie] of [...SEEDS.map((x) => [x, false] as const), ...TIE_SEED
       if (sname) {
         const st = W.schoolTable(wrows, inSchool, sid);
         const ths = [...hp.matchAll(/<th>([^<]*)<\/th>/g)].map((m) => m[1]);
-        expect(ths, `${at} 학교 표 머리`).toEqual(["이름", "학년", ...st.labels, "추이", "직전 대비"]);
+        expect(ths, `${at} 학교 표 머리`).toEqual(["이름", "학년", ...st.labels, "추이", "앞 시험보다"]);
         const trs = [...hp.split("<tbody>")[1].matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((m) => m[1]);
         expect(trs.length).toBe(st.lines.length);
         trs.forEach((tr, i) => {

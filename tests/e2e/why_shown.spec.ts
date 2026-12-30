@@ -112,7 +112,7 @@ test("③ 홈페이지 보내기: 서버 설정이 없으면 단추가 꺼지고
   await expect(page.locator("main").getByText("홈페이지 보내기 설정이 서버에 아직 없어 보낼 수 없습니다")).toBeVisible();
   await shots(page, "3_리포트_홈페이지설정없음");
   await page.goto(at("honor"));
-  const h = page.getByRole("button", { name: "명단으로 홈페이지 보내기" });
+  const h = page.getByRole("button", { name: "홈페이지에 명단 보내기" });
   await expect(h).toBeDisabled(LOAD);
   await expect(page.locator("main").getByText("홈페이지 보내기 설정이 서버에 아직 없어 보낼 수 없습니다")).toBeVisible();
 });

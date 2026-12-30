@@ -17,7 +17,7 @@ const bandColor = (i: number) => BAND_C[Math.min(i, BAND_C.length - 1)];
 
 /** 원형 그래프(점수 범위 5구간 — 무늬 없음) · 가운데 응시 인원. 범위 · 인원은 아래 표(bandTable) */
 export function donut(bands: [string, number][], n: number): TemplateResult {
-  return html`<div class="nr-donut"><svg viewBox="0 0 42 42" width="190" height="190" role="img" aria-label=${`점수 범위 분포(응시 ${n}명): ${bands.map(([b, c]) => `${b} ${c}명`).join(", ")}`}>${donutSegs(bands.map(([, c]) => c), { color: bandColor })}</svg><div class="nr-donut-mid" aria-hidden="true"><span>응시</span><b>${n}명</b></div></div>`;
+  return html`<div class="nr-donut"><svg viewBox="0 0 42 42" width="190" height="190" role="img" aria-label=${`점수대별 학생 수(응시 ${n}명): ${bands.map(([b, c]) => `${b} ${c}명`).join(", ")}`}>${donutSegs(bands.map(([, c]) => c), { color: bandColor })}</svg><div class="nr-donut-mid" aria-hidden="true"><span>응시</span><b>${n}명</b></div></div>`;
 }
 
 /** 꺾은선 그래프(여러 선). y 는 0~100 점수 눈금 */
@@ -50,14 +50,14 @@ export function statsBody(v: StatsView, st: Stat, admin: boolean, redraw: () => 
   return html`
     ${scoreSummary(st)}
     ${duo([
-      card("학교·학년별", table(["학교", "학년", "응시", "평균", "만점", "90점 이상"], v.bySchool, "기록이 없습니다", { keys: ["학교", "응시", "평균"], redraw })),
-      ...(admin ? [card("담당자별", table(["담당자", "응시", "평균", "만점", "90점 이상"], v.byTeacher, "", { keys: ["담당자", "응시", "평균"], redraw }), v.byTeacher.length ? nothing : html`<div class="note nr-none">기록이 없습니다</div>`)] : []),
-    ], html`<div class="card" data-chart-box><div class="ch"><h3>점수 범위 분포</h3></div>${st.n ? html`<div class="cb nr-donut-c">${donut(v.bands, st.n)}</div><div class="cb flush">${bandTable(v.bands, st.n)}</div>` : html`<div class="empty blank"><p>응시 인원이 없습니다</p>${go}</div>`}</div>`, "6+6")}`;
+      card("학교·학년별", table(["학교", "학년", "응시(명)", "평균", "만점(명)", "90점 이상(명)"], v.bySchool, "기록이 없습니다", { keys: ["학교", "응시(명)", "평균"], redraw })),
+      ...(admin ? [card("담당자별", table(["담당자", "응시(명)", "평균", "만점(명)", "90점 이상(명)"], v.byTeacher, "", { keys: ["담당자", "응시(명)", "평균"], redraw }), v.byTeacher.length ? nothing : html`<div class="note nr-none">기록이 없습니다</div>`)] : []),
+    ], html`<div class="card" data-chart-box><div class="ch"><h3>점수대별 학생 수</h3></div>${st.n ? html`<div class="cb nr-donut-c">${donut(v.bands, st.n)}</div><div class="cb flush">${bandTable(v.bands, st.n)}</div>` : html`<div class="empty blank"><p>응시 인원이 없습니다</p>${go}</div>`}</div>`, "6+6")}`;
 }
 
 /** 점수 범위 표: 범위(칸 왼쪽 띠 = 그래프 조각과 같은 색, 무늬 없음) · 인원 · 비율(한 칸에 % 와 가로 막대 — 막대 이름에 같은 값, 총괄 결정 msg_d8f5e1eff423) */
 function bandTable(bands: [string, number][], n: number): TemplateResult {
-  return html`<div class="tbox"><table class="t wide nr-tbl nr-band"><thead><tr><th>범위</th><th>인원</th><th>비율</th></tr></thead>
+  return html`<div class="tbox"><table class="t wide nr-tbl nr-band"><thead><tr><th>점수대</th><th>학생 수</th><th>비율</th></tr></thead>
     <tbody>${bands.map(([b, c], i) => html`<tr><td class="l c nr-sw" style=${`--sw:${bandColor(i)}`}>${b}</td><td class="c">${c}</td>
       <td class="c"><div class="nr-rate"><span>${pc(c, n)}</span><svg viewBox="0 0 160 8" width="160" height="8" preserveAspectRatio="none" role="img" aria-label=${`비율 ${pc(c, n)}`}><rect width="160" height="8" rx="4" style="fill:var(--line2)"></rect><rect width=${n ? Math.round((c / n) * 160) : 0} height="8" rx="4" style=${`fill:${bandColor(i)}`}></rect></svg></div></td></tr>`)}</tbody></table></div>`;
 }
@@ -72,7 +72,7 @@ export function table(head: string[], rows: string[][], empty: string, narrow?: 
 
 /** 학생 × 회차 표(원본 L2694~L2703). 이름을 누르면 개인 추이(학생 요약은 개인 추이 머리의 이름 — 이름 링크 하나, 틀 기준 msg_29167e16f833) */
 export function studentTable(labels: string[], ls: TableLine[], pick: (key: string) => void): TemplateResult {
-  return html`<div class="tbox"><table class="t nr-tbl nr-st"><thead><tr><th>이름</th><th>학년</th>${labels.map((l) => html`<th>${l}</th>`)}<th>추이</th><th>직전 대비</th></tr></thead>
+  return html`<div class="tbox"><table class="t nr-tbl nr-st"><thead><tr><th>이름</th><th>학년</th>${labels.map((l) => html`<th>${l}</th>`)}<th>추이</th><th>앞 시험보다</th></tr></thead>
     <tbody>${ls.map((p) => {
       return html`<tr><td class="l"><a class="stu-name" href="#" @click=${(e: Event) => { e.preventDefault(); pick(p.key); }}>${p.name}</a>${p.sub ? html` <span class="note">${p.sub}</span>` : nothing}</td><td class="c">${p.grade}</td>
         ${p.cells.map((c) => html`<td class="c ${tone(c.tone)}">${c.text}</td>`)}
@@ -83,7 +83,7 @@ export function studentTable(labels: string[], ls: TableLine[], pick: (key: stri
 
 /** 한 학생 회차표(원본 L2709~L2710) */
 export function personTable(cells: string[][], tones: string[]): TemplateResult {
-  const head = ["회차", "학년", "점수", "점수 범위", "같은 학교·학년 평균", "성취도", "등급", "상태", "담당자", "비고"];
+  const head = ["시험", "학년", "점수", "점수 범위", "같은 학교·학년 평균", "성취도", "등급", "상태", "담당자", "비고"];
   return html`<div class="tbox"><table class="t many nr-tbl"><thead><tr>${head.map((h) => html`<th>${h}</th>`)}</tr></thead>
     <tbody>${cells.map((r, i) => html`<tr>${r.map((c, j) => html`<td class="${j === 9 ? "l" : "c"} ${j === 2 ? tone(tones[i]) : ""}" data-wrap=${j === 9 ? "" : nothing}>${c}</td>`)}</tr>`)}</tbody></table></div>`;
 }

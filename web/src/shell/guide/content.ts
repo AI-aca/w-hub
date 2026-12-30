@@ -235,7 +235,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "[앞 학생]·[다음 학생] 단추로 옆 학생으로 갑니다.", clip: "n-trend-4", go: nsn("student") },
     ] },
     { id: "n-stats", title: "성적 통계 보기", need: { area: NAESIN, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [성적 통계]를 누르면 고른 시험의 응시·평균·만점·90점 이상과 점수 범위 분포가 나옵니다.", clip: "n-stat-1", go: nsn("stats") },
+      { text: "왼쪽 목록의 [성적 통계]를 누르면 고른 시험의 응시·평균·만점·90점 이상과 점수대별 학생 수가 나옵니다.", clip: "n-stat-1", go: nsn("stats") },
       { text: "조건 줄의 [학교]와 [학년](예: 2학년)으로 좁힙니다. 아래 '학교·학년별' 표도 같이 바뀝니다.", clip: "n-stat-2", go: nsn("stats") },
       { text: "시험 단추(예: [1학기 중간])를 누르면 그 시험의 통계로 바뀝니다.", clip: "n-stat-3", go: nsn("stats") },
     ] },

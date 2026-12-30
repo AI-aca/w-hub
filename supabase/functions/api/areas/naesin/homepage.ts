@@ -1,4 +1,4 @@
-// 내신 › 우수자 명단 → [명단으로 홈페이지 보내기](항목 99, 받는 쪽 whub-ingest 의 exam_honors_list).
+// 내신 › 우수자 명단 → [홈페이지에 명단 보내기](항목 99, 받는 쪽 whub-ingest 의 exam_honors_list).
 //   권한: 따로 주는 홈페이지 보내기 권한(homepage_push, 0046 — 원장님 12-24. 내신 영역 관리만으로는 안 됨), 작업공간 A 만, 센터가 계정 범위 안(naesinCenter, 타 센터 403), 과목은 이 센터의 과목.
 //   명단은 서버가 DB 에서 다시 읽어 이름을 가려 만든다(화면 값은 쓰지 않음). 점수는 lib 가 소수 둘째 자리로 반올림해 보낸다.
 //   ① run(짧은 트랜잭션): 권한·설정·센터 코드·검사·조립. ② after(트랜잭션 밖): 서명해 보내고 결과를 따로 짧게 기록(core.audit_log, 설명·이름 없음).
@@ -20,7 +20,7 @@ const HOMEPAGE_WS = "weiz"; // 홈페이지 센터는 작업공간 A 에만 있�
 const PUSH_SUBJECTS = ["수학", "과학"];
 
 interface Prep { cfg: HomepageConfig; payload: HonorsListPayload; centerId: number }
-const RETIRED = "우수자는 그림 없이 점수로 거른 가린 명단만 홈페이지로 보냅니다. [명단으로 홈페이지 보내기]를 쓰십시오.";
+const RETIRED = "우수자는 그림 없이 점수로 거른 가린 명단만 홈페이지로 보냅니다. [홈페이지에 명단 보내기]를 쓰십시오.";
 
 /** 보내기 공통 앞부분: 작업공간 A 만 · 센터 범위(타 센터 403) · 설정(없으면 503) · 이 센터의 과목 · 센터 코드 */
 async function prepare(tx: Tx, ws: string, access: AreaAccess, b: Record<string, unknown>) {

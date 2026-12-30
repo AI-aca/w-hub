@@ -72,7 +72,7 @@ test("학생별 추이의 이름 찾기: 새 꼴 · 옛 꼴로 한 명 · 여럿
 
 test("우수자 명단(실제 이름 확인): 같은 글", async ({ page }) => {
   await openAs(page, OWNER, url("honor"), 60_000);
-  await page.getByLabel("실제 이름 확인").check();
+  await page.getByLabel("이름 다 보기").check();
   const t = page.getByRole("table", { name: "우수자 명단" }); for (const n of shown) await expect(t).toContainText(n);
   await shot(page, "4_우수자명단");
 });

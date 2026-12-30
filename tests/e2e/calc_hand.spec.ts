@@ -172,21 +172,21 @@ test("내신: 성적 통계 · 학교별 추이 · 우수자 명단 — 평균 .
   const main = page.locator(".main"), kpi = main.locator(".kpi-strip"), bySch = main.locator(".card", { hasText: "학교·학년별" }).locator("tbody tr");
   const see = async (l: Locator) => (await l.innerText()).replace(/\s+/g, "");
   // (73.3 + 68.6 + 100 + 89.9) ÷ 4 = 82.95 → 83 · 입력 6줄 중 빈 점수 · 특강신청 2줄 뺌
-  await expect.poll(() => see(kpi)).toBe("응시4명통계에서뺀줄2줄평균83점최고100·최저68.6만점1명25%90점이상1명25%");
+  await expect.poll(() => see(kpi)).toBe("응시4명빼고셈한학생2명(미응시·휴회등)평균83점최고100·최저68.6만점1명응시한학생의25%90점이상1명응시한학생의25%");
   const rows = async () => { const o: string[][] = []; for (const tr of await bySch.all()) o.push((await tr.locator("td").allInnerTexts()).map((x) => x.trim())); return o; };
   // 고 (100 + 89.9) ÷ 2 = 94.95 → 95 · 중 (73.3 + 68.6) ÷ 2 = 70.95 → 71
   expect(await rows()).toEqual([["손셈가상고", "1", "2", "95", "1", "1 (50%)"], ["손셈가상중", "2", "2", "71", "0", "0 (0%)"]]);
   // 거르기: 중학교만 → 2명 · 71
   await page.getByLabel("학교급").selectOption({ label: "중학교" });
-  await expect.poll(() => see(kpi)).toBe("응시2명통계에서뺀줄0줄평균71점최고73.3·최저68.6만점0명0%90점이상0명0%");
+  await expect.poll(() => see(kpi)).toBe("응시2명빼고셈한학생0명(미응시·휴회등)평균71점최고73.3·최저68.6만점0명응시한학생의0%90점이상0명응시한학생의0%");
   await expect(bySch).toHaveCount(1);
   // 중3 = 0명: 평균 · 비율은 '-'
   await page.getByLabel("학년", { exact: true }).selectOption({ label: "3학년" });
-  await expect.poll(() => see(kpi)).toBe("응시0명통계에서뺀줄0줄평균-점최고-·최저-만점0명-90점이상0명-");
+  await expect.poll(() => see(kpi)).toBe("응시0명빼고셈한학생0명(미응시·휴회등)평균-점최고-·최저-만점0명-90점이상0명-");
 
   await page.goto("/#/weiz/naesin/school");
   await page.reload();
-  const tr = main.locator(".card", { hasText: "회차별 표" }).locator("tbody tr");
+  const tr = main.locator(".card", { hasText: "시험별 표" }).locator("tbody tr");
   await page.getByLabel("학년", { exact: true }).selectOption({ index: 0 });
   await page.getByLabel("학교급").selectOption({ index: 0 });
   await expect(tr).toHaveCount(1);
