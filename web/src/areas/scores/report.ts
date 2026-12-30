@@ -139,7 +139,7 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
   });
   const cur = list.find((x) => x.key === M.stu) ?? list[0];
   const picked = list.filter((p) => L.pick.has(p.key));
-  if (!cur) return html`<div class="content"><div class="card"><div class="empty">고른 센터·학년에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]을 고르세요.</div></div></div>`;
+  if (!cur) return html`<div class="content"><div class="card"><div class="empty">고른 센터·학년에 해당하는 학생이 없습니다. 제목 옆에서 [전체 센터]를, 조건 줄에서 [전체 학년]을 고르세요.</div></div></div>`;
   const onPick = async (key: string, e: Event) => {
     const cb = e.target as HTMLInputElement;
     if (key === "default") { // 기본값으로 되돌리기

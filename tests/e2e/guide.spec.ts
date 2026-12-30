@@ -393,7 +393,7 @@ test("권한으로 거름: 열람은 '시험 열기'와 보기 일(종합성적�
   const mock = BY_MENU.mock.tasks, gen = GENERAL_BY_MENU.mock;
   for (const [role, email, menu, all] of [
     ["viewer", USERS.viewer, ["m-open", "m-view", "m-report", "m-trend"], ["g-menu", "g-cond", "g-student"]],
-    ["editor", USERS.editor, ["m-open", "m-score", "m-undo", "m-view", "m-report", "m-trend", "m-set"], ["g-menu", "g-cond", "g-student", "g-dialog"]],
+    ["editor", USERS.editor, ["m-open", "m-score", "m-undo", "m-back", "m-view", "m-report", "m-trend", "m-set"], ["g-menu", "g-cond", "g-student", "g-dialog"]],
   ] as const) {
     const page = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
     await open(page, `/#/${WS}/mock/${S.e2}/input`, 1440, 900, { email, name: email });
@@ -407,27 +407,25 @@ test("권한으로 거름: 열람은 '시험 열기'와 보기 일(종합성적�
 
 test("전체 사용법 예시는 켜진 메뉴에 맞춤: 모의고사가 없는 작업공간 B 는 공통 글(그림 없음, 글만이라고 알림)", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  const baseB = GENERAL_BASE.filter((t) => t.ws !== WS);
   await open(page, `/#/yonsei/home`);
   await expect(page.locator("header.top nav.menu").getByRole("link", { name: "모의고사", exact: true })).toHaveCount(0);
   await topBtn(page).click();
   // 홈에도 사용법이 생겨 '이 메뉴 · 홈' 묶음이 먼저다 — 전체 사용법 묶음의 첫 일을 누른다
   await expect(tasksOf(page, "이 메뉴 · 홈")).toBeVisible();
-  await expect(general(page)).toHaveText(GENERAL_BASE.map((t) => t.title));
+  await expect(general(page)).toHaveText(baseB.map((t) => t.title));
   await general(page).first().click();
   await expect(guide(page).locator(".gd-step video")).toHaveCount(0);
   await expect(guide(page).locator(".gd-note")).toHaveText("이 일은 그림 없이 글로만 안내합니다.");
   await expect(guide(page).getByRole("link", { name: "그 화면으로 가기" })).toHaveCount(0);
   await snap(page, "g06_사용안내_모의고사없음_공통글");
-  // 조건 줄 일은 첫 단계(왼쪽 위 칸과 조건 줄의 자리)에만 그림 하나, 나머지 단계는 글만(총괄 결정)
-  await guide(page).getByRole("button", { name: GENERAL_BASE[1].title }).click();
+  // 조건 줄 일: 작업공간 A 의 그림(실전특강 화면)은 이 작업공간에 없는 메뉴라 두지 않고, 이 작업공간의 글로 보인다
+  await guide(page).getByRole("button", { name: baseB[1].title }).click();
   const st = guide(page).locator(".gd-step");
-  await expect(st).toHaveCount(GENERAL_BASE[1].steps.length);
-  await expect(guide(page).locator(".gd-step video")).toHaveCount(1);
-  await expect(st.first().locator("video")).toHaveAttribute("src", /b-cond-1/);
+  await expect(st).toHaveCount(baseB[1].steps.length);
+  await expect(guide(page).locator(".gd-step video")).toHaveCount(0);
   await expect(st.first()).toContainText("왼쪽 목록 맨 위 칸");
-  await expect(guide(page).locator(".gd-note")).toHaveCount(0);
-  // 그림은 작업공간 A 실전특강으로 찍었지만 작업공간 B 에는 실전특강이 없음 → 그 화면으로 가는 단추를 두지 않음
-  await expect(guide(page).getByRole("link", { name: "그 화면으로 가기" })).toHaveCount(0);
+  await expect(guide(page).locator(".gd-steps")).not.toContainText(/실전특강|모의고사/);
   await snap(page, "g06b_사용안내_공통글_조건줄_그림");
 });
 
@@ -441,7 +439,7 @@ test("실전특강 '이 메뉴 사용법': 하려는 일(과정·학기 고르�
   for (const t of cls) {
     await titles(page).filter({ hasText: t.title }).click();
     await expect(guide(page).locator(".gd-step")).toHaveCount(t.steps.length);
-    await expect(guide(page).locator(".gd-step video")).toHaveCount(t.steps.length);
+    await expect(guide(page).locator(".gd-step video"), t.title).toHaveCount(t.steps.filter((x) => x.clip).length); // 아직 글만 있는 일(content_class.ts)은 0
   }
   await snap(page, "g07_사용안내_실전특강");
   // [그 화면으로 가기]: 보고 있던 학기 그대로 평가(반 명단)로
@@ -540,7 +538,7 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
 
 test("학생 '이 메뉴 사용법': 하려는 일 여섯(탭 읽기 · 등록 창 · 고치기 창 · 바뀐 내역 옆 창 · 학생 요약 옆 창 · 결과표 큰 창), 단계마다 그림 · 찾기는 전체 사용법에만 · 권한으로 거름", async ({ browser, page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
-  const st = BY_MENU.students.tasks;
+  const st = BY_MENU.students.tasks.filter((t) => t.ws !== WSB); // 작업공간 B 의 글은 아래 시험에서
   expect(st.map((t) => t.id)).toEqual(["s-tabs", "s-add", "s-edit", "s-hist", "s-sheet", "s-report"]);
   expect(st.flatMap((t) => t.steps.map((x) => x.clip)), "찾기 그림(g-stu)은 전체 사용법 것 — 다시 두지 않음").not.toContain("g-stu-1");
   sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area = 'admission'`); // 결과표 큰 창 일은 입시 권한(시험 DB 만, 끝에 끔)
@@ -564,6 +562,19 @@ test("학생 '이 메뉴 사용법': 하려는 일 여섯(탭 읽기 · 등록 �
     await p.context().close();
   }
   sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`);
+});
+
+test("작업공간 B 의 학생 '이 메뉴 사용법': 없는 화면(모의고사 · 실전특강 · 진단 결과표 창)을 예로 들지 않음", async ({ page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  const st = BY_MENU.students.tasks.filter((t) => t.ws !== WS);
+  await open(page, `/#/${WSB}/students`);
+  await topBtn(page).click();
+  await expect(titles(page)).toHaveText(st.map((t) => t.title));
+  for (const t of st) {
+    await titles(page).filter({ hasText: t.title }).click();
+    await expect(guide(page).locator(".gd-step")).toHaveCount(t.steps.length);
+    await expect(guide(page).locator(".gd-steps"), t.id).not.toContainText(/실전특강 탭|\[실전특강\]|모의고사/);
+  }
 });
 
 test("그림을 불러오지 못하면 빈 상자 대신 알림 한 줄", async ({ page }) => {

@@ -108,7 +108,7 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
         <td class="num"><b>${r.rk}</b></td><td class="nw stk">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.school || "-"}</td><td class="nw">${t.grade || "-"}</td>
         <td class="num">${f1(r.am)}</td><td class="num">${f1(r.as)}</td><td class="num">${f1(r.a)}</td><td class="num">${f1(r.bm)}</td><td class="num">${f1(r.bs)}</td><td class="num">${f1(r.b)}</td>
         <td class="num sum"><b>${f1(r.sum)}</b></td><td class="num">${upDown(r.diff)}</td>${k.cuts.map((c) => html`<td class="num">${cutGap(r.avg - c.tot)}</td>`)}</tr>`; })
-        : html`<tr><td colspan=${13 + k.cuts.length} class="empty">${k.N ? `고른 센터·학년${byCls ? "·반" : ""}에 해당하는 학생이 없습니다. 위 조건 줄에서 [전체 센터]·[전체 학년]${byCls ? "·[전체 반]" : ""}을 고르세요.` : "두 시험을 모두 본 학생이 없습니다."}</td></tr>`}</tbody></table></div>
+        : html`<tr><td colspan=${13 + k.cuts.length} class="empty">${k.N ? `고른 센터·학년${byCls ? "·반" : ""}에 해당하는 학생이 없습니다. 제목 옆에서 [전체 센터]를, 조건 줄에서 [전체 학년]${byCls ? "·[전체 반]" : ""}을 고르세요.` : "두 시험을 모두 본 학생이 없습니다."}</td></tr>`}</tbody></table></div>
     <p class="note" style="margin:var(--sp-2) 0 0">합계 석차는 두 시험을 모두 본 전체 센터 학생 기준입니다.${byCls ? ` 평균과 학생 수는 ${M.cls}(지금 반) 학생의 것입니다.` : ""}${k.onlyA + k.onlyB ? ` 한 시험만 본 학생 ${k.onlyA + k.onlyB}명(${tA}만 ${k.onlyA}명 · ${tB}만 ${k.onlyB}명)은 합계에서 빠집니다.` : ""}
       ${k.cuts.length ? "커트라인은 두 시험 커트라인의 평균입니다." : "두 시험에 같은 이름의 커트라인이 없어 커트라인과 견주지 않았습니다."}${([[tA, k.onlyIn.a], [tB, k.onlyIn.b]] as [string, string[]][]).map(([t, l]) => (l.length ? ` ${t}에만 있는 커트라인(${l.join(", ")})은 뺐습니다.` : ""))}</p></div>`;
 }
