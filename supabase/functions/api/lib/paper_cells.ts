@@ -12,6 +12,7 @@ import { type AreaAccess, inCenters } from "./perm.ts";
 import { chars, fail, numIn } from "./util.ts";
 import { subjectIn } from "./naesin_scope.ts";
 import { foldNote, PAPER_LIMIT, QF, type QField, type Question, tagUnit } from "./paper_calc.ts";
+import { noteLeft, readNote, settleNotes } from "./paper_notes.ts";
 import { lockKey, type PaperKey, textIn } from "./paper_scope.ts";
 
 /** core.audit_log 에 남기는 묶음 한 줄의 동작 이름(사람·시험·날짜마다 한 줄). 첫 화면 '이어서 하기'는 paper_log 에서 읽는다(lib/home_recent.ts) */
@@ -57,13 +58,14 @@ export async function paperById(tx: Tx, ws: string, access: AreaAccess, v: unkno
     ? await tx`select ${paperSel(tx)} from exam_analysis.papers p left join core.users u on u.email = p.updated_by where p.id = ${id} for update of p`
     : await tx`select ${paperSel(tx)} from exam_analysis.papers p left join core.users u on u.email = p.updated_by where p.id = ${id}`;
   if (!row) fail("없는 시험입니다. 다른 분이 삭제했을 수 있습니다. 다시 불러오세요.", 404, "not_found");
+  if (lock) await settleNotes(tx, id);
   return { key, paper: row as unknown as SheetPaper };
 }
 
-/** 시험의 문항 줄(순서대로, 번호 포함). 비고(note)는 세부 내용으로 합쳐(0054) 화면 · 기록에는 늘 빈 값으로 준다 — 표에 남은 옛 값은 건드리지 않는다 */
+/** 시험의 문항 줄(순서대로, 번호 포함). 비고(note)는 세부 내용으로 합쳐(0054) 화면 · 기록에는 늘 빈 값으로 준다 — 표에 남은 옛 값은 건드리지 않는다. 아직 안 옮긴 비고는 메모로 함께 읽는다(lib/paper_notes.ts) */
 export const qRows = async (tx: Tx, paperId: number): Promise<QRow[]> =>
-  (await tx`select id::int as id, seq, no, form, source, qtype, unit, difficulty, variant, content, '' as note
-            from exam_analysis.paper_questions where paper_id = ${paperId} order by seq`) as unknown as QRow[];
+  ((await tx`select id::int as id, seq, no, form, source, qtype, unit, difficulty, variant, content, ${noteLeft(tx)} as note
+            from exam_analysis.paper_questions where paper_id = ${paperId} order by seq`) as unknown as QRow[]).map(readNote);
 
 /** 시험 칸 다시 읽기(저장 뒤 화면에 돌려줄 값) */
 export async function paperNow(tx: Tx, id: number): Promise<SheetPaper> {

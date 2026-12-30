@@ -19,6 +19,7 @@ Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
 const { handle } = await import("../../supabase/functions/api/handler.ts");
+const { keepMemo } = await import("../../supabase/functions/api/lib/paper_scope.ts");
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -147,6 +148,81 @@ Deno.test({ name: "0054 를 넣은 뒤 옛 서버에서 통째로 바꾼 시험(
   await put(S.p, [["세부", "메모"], ["", "엑셀 비고"], ["둘째\n[메모] 둘째 메모", "둘째 메모"], ["셋째", ""]]);
   const want = ["세부\n[메모] 메모", "[메모] 엑셀 비고", "둘째\n[메모] 둘째 메모", "셋째"];
   for (const at of ["한 번 더", "또 한 번"]) { await run(MIG); eq((await now(S.p)).map((x) => x[0]), want, at); }
+}});
+
+Deno.test({ name: "메모 짝짓기(keepMemo): 줄끼리 하나씩, 글 전체가 같을 때만 남은 것", ...opts, fn: () => {
+  const q = (no: string, content: string) => ({ no, form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content, note: "" });
+  const go = (old: [string, string][], next: [string, string][]) => { const r = keepMemo(old.map((x) => q(...x)), next.map((x) => q(...x))); return [r.questions.map((x) => x.content), r.lost]; };
+  const M = "\n[메모] ";
+  eq(go([["1", `가${M}다시 보기`], ["5", `마${M}다시 보기`]], [["1", `가${M}다시 보기`], ["5", "마"]]), [[`가${M}다시 보기`, `마${M}다시 보기`], []], "같은 메모가 다른 줄에 있어도 5번에 이어 붙임");
+  eq(go([["1", `가${M}다시 보기`], ["5", `마${M}다시 보기`]], [["1", `가${M}다시 보기`], ["5", "바뀜"]]), [[`가${M}다시 보기`, "바뀜"], ["5번"]], "이어 붙일 수 없으면 물음");
+  eq(go([["5", `마${M}다시 보기`]], [["1", `가${M}다시 보기`], ["5", "바뀜"]])[1], ["5번"], "다른 문항에 우연히 같은 글");
+  eq(go([["1", `가${M}오류`]], [["1", "바뀜"], ["2", `나${M}오류 아님`]])[1], ["1번"], "글의 일부만 같음");
+  eq(go([["1", `가${M}오류`]], [["1", `가${M}오류 아님`]])[1], ["1번"], "같은 문항이어도 메모가 다르면 물음");
+  eq(go([["1", `가${M}오류`], ["2", `나${M}오류`]], [["2", `가${M}오류`], ["3", `나${M}오류`]])[1], [], "번호만 밀림");
+  eq(go([["1", `가${M}오류`]], [["1", `고친 가${M}오류`]])[1], [], "세부 내용만 고침");
+  eq(go([["1", `가${M}오류`], ["1", `가${M}오류`]], [["1", `가${M}오류`]])[1], ["1번"], "똑같은 두 줄이 한 줄로");
+  eq(go([["", "[메모] 메모만"]], [["", "글"]])[1], ["번호 없는 줄"]);
+  eq(go([["1", `가\r\n나${M}둘\r\n줄`]], [["1", `가\n나${M}둘\n줄`]])[1], [], "줄바꿈 모양만 다름");
+}});
+
+Deno.test({ name: "통째로 바꾸는 길(엑셀 · 가져오기 · 통째 저장): 다른 줄에 같은 메모 · 일부만 같은 메모가 있어도 없어질 메모는 묻고, 그대로인 문항에는 이어 붙임", ...opts, fn: async () => {
+  const c = (await call({ action: "me", token: T.o })).json.centers.find((x: J) => x.workspace_id === "weiz");
+  const old: [string, string][] = [["가\n[메모] 다시 보기", ""], ["나\n[메모] 오류", ""], ["다\n[메모] 다시 보기", ""]];
+  const keep = [{ no: "1", content: "가\n[메모] 다시 보기" }, { no: "2", content: "나" }, { no: "3", content: "다" }];
+  const lose = [{ no: "1", content: "가\n[메모] 다시 보기" }, { no: "2", content: "바뀐 나\n[메모] 오류 아님" }, { no: "3", content: "바뀐 다" }];
+  const ways: [string, (questions: J[]) => Promise<{ status: number; json: J }>][] = [
+    ["엑셀", (questions) => W("o", "anaUpload", { id: S.p, base: 0, force: true, questions })],
+    ["통째 저장", async (questions) => W("o", "anaSave", k({ base: ok200(await W("o", "anaStamp", k())).ver, base_id: S.p, author: "", comment: "", memo: "", questions }))],
+    ["가져오기", (questions) => W("o", "anaImport", { center_id: c.id, subject: "가상비고과목", groups: [{ school: "가상비고중", year: 2026, grade: 2, semester: 1, term: "중간", questions }] })],
+  ];
+  for (const [name, send] of ways) {
+    await put(S.p, old);
+    const no = await send(lose);
+    eq([no.status, no.json.code], [409, "memo_lost"], `${name}: ${JSON.stringify(no.json)}`);
+    for (const n of ["2번", "3번"]) ok(String(no.json.error).includes(n), `${name}: ${no.json.error}`);
+    ok(!String(no.json.error).includes("1번"), `${name}: ${no.json.error}`);
+    eq((await now(S.p)).map((x) => x[0]), old.map((x) => x[0]), `${name}: 묻는 동안 그대로`);
+    ok200(await send(keep));
+    eq((await now(S.p)).map((x) => x[0]), old.map((x) => x[0]), `${name}: 이어 붙임`);
+  }
+}});
+
+Deno.test({ name: "두 번째 0054 앞에 옛 서버에서 적은 비고: 새 서버가 메모로 함께 읽고, 고칠 때 옮겨 적음 · 지운 메모는 되살아나지 않음 · 두 번째 0054 를 돌려도 같음", ...opts, fn: async () => {
+  const moves = async () => (await sql`select note from exam_analysis.question_note_moves where paper_id = ${S.p} order by id`).map((m) => m.note);
+  const sheet = async () => ok200(await W("o", "anaSheet", k()));
+  const start = async () => {
+    await sql`delete from exam_analysis.question_note_moves`;
+    await put(S.p, [["세부", "메모"], ["둘째", ""], ["셋째", "3점"]]);
+    await run(MIG);
+    await sql`update exam_analysis.paper_questions set note = '틈 비고' where paper_id = ${S.p} and seq = 2`; // 옛 서버에서 새로 적음
+  };
+  await start();
+  const s = await sheet();
+  eq(s.questions.map((q: J) => [q.content, q.note]), [["세부\n[메모] 메모", ""], ["둘째\n[메모] 틈 비고", ""], ["셋째", ""]], "읽을 때 함께");
+  eq((await now(S.p))[1], ["둘째", "틈 비고"], "읽기만으로는 쓰지 않음");
+  eq(ok200(await W("o", "anaGet", k())).questions.map((q: J) => q.content), ["세부", "둘째", "셋째"], "리포트 응답에는 메모가 없음");
+  // 통째로 바꾸면 묻는다
+  const no = await W("o", "anaUpload", { id: S.p, base: s.ver, questions: [{ no: "1", content: "세부" }, { no: "2", content: "바뀐 둘째" }] });
+  eq([no.status, no.json.code], [409, "memo_lost"]); ok(String(no.json.error).includes("(2번)"), no.json.error);
+  // 다른 칸 하나를 고쳐도 옮겨 적히고, 두 번째 0054 는 건너뜀
+  ok200(await W("o", "anaCell", { id: S.p, q_id: s.questions[1].id, field: "form", value: "서술형", from: "객관식" }));
+  eq((await now(S.p)).map((x) => x[0]), ["세부\n[메모] 메모", "둘째\n[메모] 틈 비고", "셋째"]);
+  eq(await moves(), ["메모", "틈 비고"]);
+  // 메모를 지우면 다시 읽어도, 통째로 다시 저장해 줄 번호가 바뀌어도, 두 번째 0054 를 돌려도 돌아오지 않음
+  ok200(await W("o", "anaCell", { id: S.p, q_id: s.questions[1].id, field: "content", value: "둘째", from: "둘째\n[메모] 틈 비고" }));
+  const none = async (at: string) => eq((await sheet()).questions.map((q: J) => q.content), ["세부\n[메모] 메모", "둘째", "셋째"], at);
+  await none("지운 뒤");
+  const cur = await sheet();
+  ok200(await W("o", "anaSave", k({ base: cur.ver, base_id: S.p, author: "가상", comment: "", memo: "", questions: cur.questions })));
+  await none("통째 저장 뒤");
+  await run(MIG);
+  await none("두 번째 0054 뒤");
+  // 두 번째 0054 를 바로 돌린 결과와 새 서버가 읽던 글이 같음
+  await start();
+  const read = (await sheet()).questions.map((q: J) => q.content);
+  await run(MIG);
+  eq((await now(S.p)).map((x) => x[0]), read);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

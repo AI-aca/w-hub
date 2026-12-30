@@ -15,6 +15,7 @@ import {
 } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import { logWhole, type WholeKind, wholeSum } from "../../lib/paper_cells.ts";
+import { carryNotes } from "../../lib/paper_notes.ts";
 
 const AREA = "analysis";
 
@@ -43,6 +44,7 @@ async function writeQs(tx: Tx, id: number, qs: Question[]) {
   if (!qs.length) return;
   const rows = qs.map((q, i) => ({ paper_id: id, seq: i + 1, ...q, note: cat.get(`${q.no}\u0000${q.content}`)?.note ?? q.note, category: cat.get(`${q.no}\u0000${q.content}`)?.category ?? "" }));
   await tx`insert into exam_analysis.paper_questions ${tx(rows, "paper_id", "seq", "no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note", "category")}`;
+  await carryNotes(tx, id, kept.map((r) => r.note as string).filter(Boolean));
 }
 
 /** 내용 쓰기(새 시험이면 만들고). 돌려줌 = 새 ver.

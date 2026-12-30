@@ -297,6 +297,21 @@ Deno.test({ name: "Rv286 ①⑤: 분석 중에 원문을 고치면 낡음(stale)
   await cancel(id);
 }});
 
+Deno.test({ name: "AI 확정: 다른 줄에 같은 메모 · 일부만 같은 메모가 있어도 없어질 메모는 묻고 저장하지 않음(엑셀 · 가져오기 · 통째 저장은 question_note_test)", ...opts, fn: async () => {
+  const kk = key("바다중", { grade: 1, semester: 2 }), M = "\n[메모] ";
+  const old = [{ no: "1", content: `옛 하나${M}오류` }, { no: "2", content: `옛 둘${M}다시 보기` }];
+  ok200(await W("ed", "anaSave", { ...kk, base: 0, author: "", comment: "", memo: "", questions: old }));
+  const id = await start("ed", kk, [{ meta: META({ school: { text: "바다중학교" }, grade: { text: "1학년", value: 1 }, semester: { text: "2학기", value: 2 }, period: { text: "2학기 중간고사", value: "중간" } }), qs: qs(3) }]);
+  const g = await wait(id, ["review"]), d = g.run.draft;
+  const memo = ["오류 아님", "", "다시 보기"], mine = d.questions.map((q: J, i: number) => (memo[i] ? { ...q, content: `새 문항 ${i + 1}${M}${memo[i]}` } : q));
+  ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g.run.draft_ver, questions: mine, ids: d.ids, cats: d.cats, comment: "", author: "" }));
+  const g2 = ok200(await W("ed", "anaAiGet", { run_id: id }));
+  const cf = await W("ed", "anaAiConfirm", { run_id: id, draft_ver: g2.run.draft_ver, acks: g2.checks.todo.map((t: J) => t.key) });
+  code(cf, 409, "memo_lost"); ok(String(cf.json.error).includes("2줄(1번, 2번)"), cf.json.error);
+  eq(ok200(await W("ed", "anaSheet", kk)).questions.map((q: J) => q.content), old.map((q) => q.content), "묻는 동안 그대로");
+  await cancel(id);
+}});
+
 Deno.test({ name: "Rv286 ②③④: 점검 91건이어도 loose 가 확인 거리에 · 화면 목록은 줄임 · 같은 쪽 동시 저장 conflict · 열쇠에 개수·지문 · 고친 이력", ...opts, fn: async () => {
   // 1쪽 50 · 2쪽 55(쪽마다 보통 점검은 50개까지 — 그 뒤 AI 확인 요청은 남김) · 3쪽 번호 없는 문항(잇지 못한 원문, 전체 102번째)
   const bad = (n: number, from: number) => qs(n, from).map((q) => ({ ...q, blocks: [{ type: "choices", labels: ["①", "②"], items: ["가", "나", "다"] }] }));
