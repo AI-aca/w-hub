@@ -178,7 +178,7 @@ async function remove(app: App, s: School): Promise<void> {
 function smsCard(app: App): TemplateResult {
   const max = Q.data!.sms_max, wide = admWide(app);
   return html`<div class="card" aria-label="학생에게 보낼 문자 글"><div class="ch"><h3>학생에게 보낼 문자 글</h3></div><div class="cb" style="display:grid;gap:8px">
-    <p class="note" style="margin:0">지원·합격 › 지원 결과 목록의 [문자 글] 단추로 복사하는 문자 가운데에 들어가는 글입니다. 비우면 그 줄은 빠집니다.</p>
+    <p class="note" style="margin:0">지원·합격 › 지원 결과 목록의 [문자] 단추로 복사하는 문자 가운데에 들어가는 글입니다. 비우면 그 줄은 빠집니다.</p>
     ${Q.data!.sms_head_max !== undefined ? html`<label class="fld"><span>문자 첫 줄(맨 위 [ ] 안 글자, 비우면 머리말 줄 없음)</span>
       <input aria-label="문자 첫 줄" data-max=${Q.data!.sms_head_max} ?disabled=${!wide} .value=${live(Q.head)} @input=${(e: Event) => { Q.head = (e.target as HTMLInputElement).value; app.redraw(); }}></label>` : nothing}
     <textarea ${grow()} class="adm-ta" aria-label="학생에게 보낼 문자 글" style="min-height:calc(var(--fs-m) * 1.5 * 4 + var(--sp-dense) * 2 + 2px)" data-max=${max} ?readonly=${!wide} .value=${live(Q.notice)} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
