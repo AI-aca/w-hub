@@ -41,10 +41,10 @@ const EXTRACT_KEYS: PromptKey[] = ["common", "area1", "area2", "area3", "gate"];
 /** 단계 이름(화면 진행 표시) */
 export const STEP_KO = {
   parse: "① PDF 읽는 중", extract: "② 영역별 근거를 뽑고 채점하는 중", advice: "③ 학기별 조언을 만드는 중",
-  ex_parse: "PDF 읽는 중", ex_extract: "① 예시 문장·이름을 뽑는 중", ex_save: "② 걸러서 저장하는 중",
+  ex_parse: "PDF 읽는 중", ex_extract: "① 예시 문장·이름을 찾는 중", ex_save: "② 걸러서 저장하는 중",
   fo_score: "AI가 성적·출결을 뽑고 160점을 계산하는 중",
 } as const;
-const STEP_SHORT = { parse: "① PDF 읽기", extract: "② 근거 뽑기·채점", advice: "③ 조언", ex_parse: "PDF 읽기", ex_extract: "① 뽑기", ex_save: "② 저장", fo_score: "AI 자동 채점" } as const;
+const STEP_SHORT = { parse: "① PDF 읽기", extract: "② 근거 뽑기·채점", advice: "③ 조언", ex_parse: "PDF 읽기", ex_extract: "① 문장 찾기", ex_save: "② 저장", fo_score: "AI 자동 채점" } as const;
 export type Step = keyof typeof STEP_KO;
 /** 작업공간 B(외고·국제고)의 진단 = AI 자동 채점 한 단계(fo_score) */
 const stepsOf = (t: Pick<JobTarget, "diagnose">, hasText: boolean, fo = false): Step[] =>
@@ -222,7 +222,7 @@ async function runStep(c: Claim | null, end?: number): Promise<void> {
         : tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
     } else {
       const msg = job.kind === "ex_parse" ? "PDF 읽기를 마쳤습니다."
-        : job.kind === "ex_extract" ? `사례 뽑기를 마쳤습니다: ${Number(result.added ?? 0)}건 저장${Number(result.skipped ?? 0) ? ` · ${Number(result.skipped)}건은 이미 있는 사례와 겹쳐 건너뜀` : ""}`
+        : job.kind === "ex_extract" ? `문장 모으기를 마쳤습니다: ${Number(result.added ?? 0)}개 저장${Number(result.skipped ?? 0) ? ` · ${Number(result.skipped)}개는 이미 있는 문장과 겹쳐 건너뜀` : ""}`
         : !t.diagnose ? "PDF 읽기를 마쳤습니다."
         : job.kind === "record_fo" ? `AI 자동 채점을 마쳤습니다: ${String(result.text ?? "")}${result.report_note ? ` (${String(result.report_note)})` : ""}`
         : ["진단을 마쳤습니다.", result.advice === "done" ? "" : result.advice_note, result.report_note].filter(Boolean).join(" ");

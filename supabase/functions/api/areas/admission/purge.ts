@@ -41,7 +41,7 @@ export default [
       if (f.purged) return { done: true };
       const [c] = await tx`select (select count(*) from admission.diagnoses where record_file_id = ${n})::int as diagnoses, count(*)::int as ex_files,
         coalesce(sum((select count(*) from admission.exemplars e where e.file_id = x.id)), 0)::int as ex_cases from admission.exemplar_files x where x.record_file_id = ${n}`;
-      if (c.ex_files) admWideOnly(access!, "합격 사례로 등록된 생기부");
+      if (c.ex_files) admWideOnly(access!, "합격한 학생 목록에 등록된 생기부");
       const [j] = await tx`select 1 from core.jobs where workspace_id = ${ws} and area = ${AREA} and status in ('queued', 'running')
         and (target->>'record_file_id' = ${String(n)} or result->>'src_record_file_id' = ${String(n)}
           or target->>'exemplar_file_id' in (select x.id::text from admission.exemplar_files x where x.record_file_id = ${n})) limit 1`;
@@ -81,12 +81,12 @@ export default [
     name: "admExFilePurge", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }): Promise<Plan> => {
       onlyWeizAdm(ws); // 합격 사례 = 작업공간 A만(54번 E-12)
-      admWideOnly(access!, "합격 사례");
+      admWideOnly(access!, "합격생 생기부 문장");
       const n = idOf(b.file_id);
       const [f] = await tx`select storage_bucket as bucket, storage_path as path, record_file_id, legacy_key from admission.exemplar_files where id = ${n} and workspace_id = ${ws} for update`;
-      if (!f) fail("없는 합격 사례 파일입니다.", 404, "not_found");
+      if (!f) fail("없는 합격생 생기부 파일입니다.", 404, "not_found");
       if (isPurged(f.path)) return { done: true };
-      if (f.record_file_id) fail("학생의 생기부 파일을 같이 쓰는 사례입니다. 그 학생 화면의 생기부에서 삭제해 주세요.", 409, "student_file");
+      if (f.record_file_id) fail("학생의 생기부 파일을 같이 쓰는 줄입니다. 그 학생 화면의 생기부에서 삭제해 주세요.", 409, "student_file");
       const [j] = await tx`select 1 from core.jobs where workspace_id = ${ws} and area = ${AREA} and status in ('queued', 'running') and target->>'exemplar_file_id' = ${String(n)} limit 1`;
       if (j) fail("이 파일로 작업이 진행 중입니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
       await tx`update admission.exemplar_files set status = 'archived' where id = ${n}`;

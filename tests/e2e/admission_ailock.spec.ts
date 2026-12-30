@@ -144,9 +144,9 @@ for (const c of CASES) {
     // 합격 사례 관리: ① [고른 1건 뽑기] · ③ [PDF 다시 읽기]
     await page.goto("/#/weiz/record/exemplars");
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    const ex = page.getByLabel("뽑을 파일 고르기");
+    const ex = page.getByLabel("문장 모을 파일 고르기");
     await ex.getByRole("checkbox", { name: /가상합격갑.* 고르기/ }).check();
-    await look(page, ex.getByRole("button", { name: "고른 1건 뽑기" }), c, ex, "생기부 설정");
+    await look(page, ex.getByRole("button", { name: "고른 1명 문장 모으기" }), c, ex, "생기부 설정");
     await look(page, page.getByLabel("보관된 원본 PDF").getByRole("button", { name: "PDF 다시 읽기" }), c, page.getByLabel("보관된 원본 PDF"), "생기부 설정");
     await shot(page, `${c.k}_3_합격사례`);
   });

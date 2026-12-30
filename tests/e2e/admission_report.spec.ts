@@ -70,7 +70,7 @@ const PAGE_TEXT = (roots: Element[]) => roots.map((root) => {
 const PICKED: [string, string][] = [["① 내신(성취도) 관문", "① 내신으로 지원할 수 있나"], ["② 생기부 총점", "② 생기부 점수"], ["내신 관문 통과 후 평가", ""], ["내신 기준에서 위기 단계입니다.", "지금 내신으로는 지원이 어렵습니다."],
   ["주의 (B 2개)", "아슬아슬 (B 2개)"], ["현재 통과", "지금 가능"], ["남은 학기 최대 도달", "남은 학기를 다 채우면"], ["최대 도달 시 지원 구간", "다 채웠을 때 지원 구간"]];
 const picked = (t: string) => PICKED.reduce((x, [a, b]) => x.replace(a, b), t === "위기" ? "어려움" : t).trim();
-const newNames = (pages: string[][]) => pages.map((p) => p.map(picked).filter(Boolean).map((t) => t === "생활기록부 진단 리포트" ? "생기부 진단 결과표" : t === "생활기록부 진단 · 가상가" ? "생기부 진단 · 가상가" : /^[④⑤] 종합 의견$/.test(t) ? t.replace("종합 의견", "총평") : t.replace("합격 사례를 더 추출하면", "합격 사례를 더 뽑으면")));
+const newNames = (pages: string[][]) => pages.map((p) => p.map(picked).filter(Boolean).map((t) => t === "생활기록부 진단 리포트" ? "생기부 진단 결과표" : t === "생활기록부 진단 · 가상가" ? "생기부 진단 · 가상가" : /^[④⑤] 종합 의견$/.test(t) ? t.replace("종합 의견", "총평") : t.replace("합격 사례를 더 추출하면", "합격생 문장을 더 모으면")));
 /** W-HUB 화면 쪽 글자 vs 원본 HTML 쪽 글자 */
 async function compare(page: Page, d: J, mode: string) {
   const html: string = await O.viewResultHtml({ student_id: "x", stage: d.stage, scores_json: d.scores, advice_json: d.advice }, { name: "가상가", school: "가상중학교", center_name: "송도" }, mode);
@@ -186,15 +186,15 @@ test("교사(열람): 관리자용 탭 없음·옛 주소는 선생님용으로�
   const dlg = page.getByRole("dialog");
   await expect(dlg).toContainText("합격자 근거");
   await expect(dlg.locator(".dg-xq li")).toHaveCount(7);
-  await expect(dlg).toContainText("저장된 합격 사례 중 무작위 7개");
+  await expect(dlg).toContainText("저장된 문장 중 무작위 7개");
   await expect(dlg.getByRole("button", { name: "다른 사례 보기" })).toBeVisible();
   await clean(page, "합격자 근거 창");
   await shot(page, "06_합격자근거", false);
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
   await page.locator('.dg-cell[data-no="8"]').click();
-  await expect(page.getByRole("dialog")).toContainText("이 항목에 저장된 합격 사례가 아직 없습니다.");
-  await expect(page.getByRole("dialog")).toContainText("저장된 합격 사례 중 무작위 0개");
+  await expect(page.getByRole("dialog")).toContainText("이 항목에 저장된 문장이 아직 없습니다.");
+  await expect(page.getByRole("dialog")).toContainText("저장된 문장 중 무작위 0개");
   await shot(page, "07_합격자근거_빈상태", false);
   await page.keyboard.press("Escape");
   await expect(page.locator('.dg-cell[data-no="1"].xp'), "1번은 사례 연결 없음").toHaveCount(0);

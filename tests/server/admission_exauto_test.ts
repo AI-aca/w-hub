@@ -292,7 +292,7 @@ Deno.test({ name: "올리기·진단 기록: 올림·PDF 읽기·합격 사례 �
   const r = ok200(await W(T.ed, "admRecLog", { days: 30 }));
   const mine = r.rows.filter((x: J) => x.student_id === S.P3);
   eq(mine.map((x: J) => x.label).sort(), ["PDF 읽기", "올림"]);
-  eq(r.rows.some((x: J) => x.label === "합격 사례 뽑기"), true, "센터 제한 없는 입력은 합격 사례 뽑기 줄도");
+  eq(r.rows.some((x: J) => x.label === "합격생 문장 모으기"), true, "센터 제한 없는 입력은 합격 사례 뽑기 줄도");
   eq(r.rows.some((x: J) => x.student_id === S.P1), true, "SQL 로 넣은 생기부(옛 것 아님)도 올림 줄");
   const bad = ok200(await W(T.ed, "admRecLog", { days: 30, failed: true })).rows as J[];
   eq([bad.every((x) => x.status === "failed"), bad.some((x) => [S.P1, S.P2, S.P3].includes(x.student_id))], [true, false], "실패 줄만(이 시험 학생은 실패 없음)");
@@ -300,7 +300,7 @@ Deno.test({ name: "올리기·진단 기록: 올림·PDF 읽기·합격 사례 �
   // 센터 고르기(화면 제목 옆 centerPick): 그 센터 학생 줄만 · 학생 없는 합격 사례 뽑기 줄은 빠짐 · 센터 제한 계정이 맡지 않은 센터를 고르면 403
   const [c1, c2] = ((await call({ action: "me", token: T.owner })).json.centers as J[]).filter((c) => c.workspace_id === "weiz").map((c) => c.id as number);
   const one = ok200(await W(T.ed, "admRecLog", { days: 30, center: c2 })).rows as J[];
-  eq([one.some((x) => x.student_id === S.P2), one.some((x) => [S.P1, S.P3].includes(x.student_id)), one.some((x) => x.label === "합격 사례 뽑기")], [true, false, false], "센터 2 학생 줄만");
+  eq([one.some((x) => x.student_id === S.P2), one.some((x) => [S.P1, S.P3].includes(x.student_id)), one.some((x) => x.label === "합격생 문장 모으기")], [true, false, false], "센터 2 학생 줄만");
   const p2 = one.find((x) => x.student_id === S.P2 && x.label === "올림");
   eq([p2?.center_id, p2?.stage], [c2, "ALL"], "줄마다 센터 · 반영 학기");
   eq((await W(T.cad, "admRecLog", { days: 30, center: c2 })).status, 403, "맡지 않은 센터");

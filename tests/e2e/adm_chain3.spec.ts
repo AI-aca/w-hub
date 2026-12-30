@@ -122,7 +122,7 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   }
 });
 
-test("6. 합격 사례: 등록해 둔 파일(진짜 서버 · 가짜 저장소·가짜 AI 로 글자 바꾸기) → ① 추출(가짜 AI) → ② 저장된 사례에 '신규'(추출 때 ②가 다른 거름이어도 — saved_ids) (옛 일 1·7·8·11~18 등)", async ({ page, request }) => {
+test("6. 합격 사례: 등록해 둔 파일(진짜 서버 · 가짜 저장소·가짜 AI 로 글자 바꾸기) → ① 추출(가짜 AI) → ② 저장된 문장에 '신규'(추출 때 ②가 다른 거름이어도 — saved_ids) (옛 일 1·7·8·11~18 등)", async ({ page, request }) => {
   test.setTimeout(240_000);
   await request.delete(AI_CALLS);
   await prepare(page);
@@ -149,20 +149,20 @@ test("6. 합격 사례: 등록해 둔 파일(진짜 서버 · 가짜 저장소·
   const q = page.getByLabel("내용 검색");
   await q.fill("가상없는검색어");
   await q.dispatchEvent("change");
-  await expect(page.getByLabel("저장된 합격 사례").locator("tbody tr").filter({ hasText: "신규" })).toHaveCount(0);
-  const pick = page.getByLabel("뽑을 파일 고르기");
+  await expect(page.getByLabel("저장된 문장").locator("tbody tr").filter({ hasText: "방금 넣음" })).toHaveCount(0);
+  const pick = page.getByLabel("문장 모을 파일 고르기");
   await expect(pick.locator("tbody tr").filter({ hasText: "가상사례갑" })).toHaveCount(1);
   await pick.getByRole("button", { name: "전체 고르기" }).click();
-  await pick.getByRole("button", { name: "고른 1건 뽑기" }).click();
-  await dlg(page, "합격 사례 뽑기").getByRole("button", { name: "확인" }).click();
-  const fin = dlg(page, "뽑기 끝");
-  await expect(fin).toContainText("뽑기가 모두 끝났습니다. (1건 완료)", { timeout: 150_000 });
+  await pick.getByRole("button", { name: "고른 1명 문장 모으기" }).click();
+  await dlg(page, "문장 모으기").getByRole("button", { name: "확인" }).click();
+  const fin = dlg(page, "문장 모으기 끝");
+  await expect(fin).toContainText("문장 모으기가 모두 끝났습니다. (1건 완료)", { timeout: 150_000 });
   await shot(page, "6_합격사례_추출_끝");
   await fin.getByRole("button", { name: "확인" }).click();
   await q.fill("");
   await q.dispatchEvent("change");
-  await expect(page.getByLabel("저장된 합격 사례").locator("tbody tr").filter({ hasText: "신규" }).first(), "추출 때 ②이 다른 거름(검색)이어도 뽑힌 사례가 ②에 신규로").toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "저장된 사례" }), "생기부에 그대로 있는 문장만 저장됨 — 0건이 아님").not.toContainText("저장된 사례 0건");
+  await expect(page.getByLabel("저장된 문장").locator("tbody tr").filter({ hasText: "방금 넣음" }).first(), "추출 때 ②이 다른 거름(검색)이어도 모은 사례가 ②에 신규로").toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "저장된 문장" }), "생기부에 그대로 있는 문장만 저장됨 — 0건이 아님").not.toContainText("저장된 문장 0건");
   await shot(page, "6_합격사례_저장됨");
   const kinds = ((await (await request.get(AI_CALLS)).json()) as { kind: string }[]).map((c) => c.kind);
   expect(kinds[0], "글자 바꾸기는 가짜 AI").toBe("pdf");

@@ -113,7 +113,7 @@ test("[점수 근거](관리): 영역 셋으로 나눈 30개 항목마다 탐색
   await expect(cards.locator(".chip.info")).toHaveCount(30);
   const left = scoreByStage(EX, "B").items.filter((i) => i.remaining > 0);
   await expect(cards.locator(".bs-rem")).toHaveText(left.map((i) => `남은 학기 최대 +${i.remaining}점`));
-  await expect(page.getByLabel("사례 부족 분류")).toHaveText("사례 부족 분류: 가상 분류 1/3건 — 합격 사례를 더 뽑으면 채워집니다.");
+  await expect(page.getByLabel("사례 부족 분류")).toHaveText("사례 부족 분류: 가상 분류 1/3건 — 합격생 문장을 더 모으면 채워집니다.");
   for (const q of Q) await expect(cards.filter({ hasText: q })).toHaveCount(1);
   await page.getByLabel("사례 부족 분류").scrollIntoViewIfNeeded();
   await shot(page, "관리_점수근거_종합평가");

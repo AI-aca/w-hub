@@ -105,7 +105,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
     </div></div>`}
     <div class="card" style="margin-bottom:12px" aria-label="종합 평가"><div class="ch"><h3>${old ? "종합 평가" : "종합 평가(영역 점수·총평)"}</h3></div>
       <div class="cb bs-rep">${b.report.trim() ? noPicText(b.report).split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">종합 평가가 없습니다.</span>`}
-        ${b.shortage?.length ? html`<p class="note" aria-label="사례 부족 분류" style="margin:var(--sp-2) 0 0"><b>사례 부족 분류:</b> ${b.shortage.join(" · ")} — 합격 사례를 더 뽑으면 채워집니다.</p>` : nothing}</div></div>
+        ${b.shortage?.length ? html`<p class="note" aria-label="사례 부족 분류" style="margin:var(--sp-2) 0 0"><b>사례 부족 분류:</b> ${b.shortage.join(" · ")} — 합격생 문장을 더 모으면 채워집니다.</p>` : nothing}</div></div>
     <div class="card" aria-label="30개 세부 항목별 채점 주요 근거"><div class="ch"><h3>30개 세부 항목별 채점 주요 근거</h3>${b.recomputed ? html`<span class="chip info" title=${RECOMP}>다시 계산함</span>` : nothing}</div>
       <div class="cb">${b.recomputed ? html`<p class="note" style="margin:0 0 var(--sp-2)">${RECOMP}</p>` : nothing}${b.cards.length ? AREAS.map(([name, from, to]) => html`<h4 class="bs-area">${name}</h4><div class="bs-grid">${b.cards.slice(from, to).map((c) => card(c))}</div>`) : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
   </div>`);

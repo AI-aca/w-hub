@@ -55,7 +55,7 @@ export default [
     run: async ({ tx, ws, body: b }) => {
       onlyWeizAdm(ws);
       const no = Number(b.no), cat = ITEM_CATS[no];
-      if (!cat) fail("합격 사례가 연결된 항목이 아닙니다.");
+      if (!cat) fail("합격생 문장이 이어진 항목이 아닙니다.");
       // 합격이 빠져 보관된 자동 사례의 문장은 빼고(항목 169 — lib/admission_exauto.ts inPool)
       const rows = await tx`select e.content from admission.exemplars e where e.workspace_id = ${ws} and e.category = ${cat} and ${inPool(tx)} order by e.created_at desc, e.id desc limit 5000`;
       const pool = [...new Set(rows.map((r) => xClean(r.content)).filter(Boolean))].slice(0, POOL_MAX);

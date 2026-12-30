@@ -165,7 +165,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   const started: number[] = [];
   let polls = 0, fixD = false; // fixD = 가상라 다시 진단 때는 완료(기능 지도 262)
   await open(page, "bk-ad@test.kr", "/#/weiz/record/bulk");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "여러 명 한 번에", "합격 사례", "지난 작업 보기", "생기부 설정"]); // 항목 169: 합격 사례 올리기 → 합격 사례(보기 전용) · 올리기·진단 기록
+  await expect(tabs(page)).toHaveText(["생기부 진단", "여러 명 한 번에", "합격한 학생 목록", "지난 작업 보기", "생기부 설정"]); // 항목 169: 합격 사례 올리기 → 합격 사례(보기 전용) · 올리기·진단 기록
   const card = page.getByLabel("올린 생기부 진단");
   await expect(card.locator("tbody tr")).toHaveCount(2);
   await expect(card.locator("tbody tr").nth(0)).toContainText("가상다");
@@ -412,7 +412,7 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   await expect(page.locator(".gd-topic .note", { hasText: "선생님 사용 안내" }).first()).toBeVisible(); // 묶음 이름은 카드마다 오른쪽 위(고칠 것 17)
   await expect(page.locator(".gd-topic .note", { hasText: "관리 사용 안내" }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "2. 여러 명 한 번에" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "3. 합격 사례 (왼쪽 합격 사례 화면 — 최종 합격으로 자동 등록)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "3. 합격한 학생 목록 (왼쪽 합격한 학생 목록 화면 — 최종 합격으로 자동 등록)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "6. 설정 (메뉴마다 왼쪽 아래: 생기부 설정 · 자소서 설정 · 면접 설정 · 지원·합격 설정)" })).toBeVisible();
   // 자소서 안내(기능 지도 729): 글자수 기준(넘어도 저장) · 첨삭 · 선생님 잠금
   const c = page.locator(".content");

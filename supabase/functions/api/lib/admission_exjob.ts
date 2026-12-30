@@ -38,7 +38,7 @@ export async function exParse(ws: string, fileId: number, by: string, until: num
       return { bucket: String(r.storage_bucket), path: String(r.storage_path), key: key!, prompt: p.pdf! };
     });
     const buf = await download(prep.bucket, prep.path, EXEMPLAR_BUCKET.maxBytes);
-    if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 합격 사례 PDF 파일을 다시 올려 주세요.");
+    if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 합격생 생기부 PDF 파일을 다시 올려 주세요.");
     const hash = await sha256Bytes(buf);
     const { text } = await geminiPdf(prep.key, buf, prep.prompt, until);
     const school = findSchool(text);
@@ -63,7 +63,7 @@ export async function exExtract(ws: string, fileId: number, until: number): Prom
     const [r] = await tx`select coalesce(f.parsed_text, rf.parsed_text) as parsed_text, f.outcome from admission.exemplar_files f
       left join admission.record_files rf on rf.id = f.record_file_id where f.id = ${fileId} and f.workspace_id = ${ws}`;
     const text = String(r?.parsed_text ?? "");
-    if (text.trim().length < EX_DOC_MIN) fail("읽은 글이 너무 짧아(200자 미만) 사례를 뽑을 수 없습니다. 원본 PDF를 확인해 주세요.");
+    if (text.trim().length < EX_DOC_MIN) fail("읽은 글이 너무 짧아(200자 미만) 문장을 모을 수 없습니다. 원본 PDF를 확인해 주세요.");
     const key = await aiKey(tx, "ex_score"), p = await promptsOf(tx, ws, EX_KEYS);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, EX_KEYS);
@@ -98,7 +98,7 @@ export async function exSave(ws: string, fileId: number, by: string, until: numb
     // 같은 사례 줄이 두 번 들어가지 않게 작업공간마다 잠그고 지금 있는 사례와 비교(원본 addExemplars: 분류|빈칸 정리한 글)
     await tx`select pg_advisory_xact_lock(hashtext(${`adm-exadd|${ws}`}))`;
     const [f] = await tx`select outcome, status from admission.exemplar_files where id = ${fileId}`;
-    if (!f) fail("합격 사례 파일을 찾지 못했습니다.");
+    if (!f) fail("합격생 생기부 파일을 찾지 못했습니다.");
     const have = new Set((await tx`select category, content from admission.exemplars where workspace_id = ${ws}`).map((r) => `${r.category}|${exNorm(r.content)}`));
     const { rows, skipped } = exRowsToAdd(items, have);
     // 새로 저장한 줄 번호(saved_ids): 화면이 거름 조건과 상관없이 방금 추출한 줄에 '신규'를 붙인다(항목 116 — 다른 분류를 보며 추출해도)

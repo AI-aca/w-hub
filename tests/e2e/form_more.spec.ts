@@ -119,8 +119,8 @@ for (const [ws, k, lab, col] of [["weiz", "ta", "수학 담당 선생님", "math
 
 test("합격 사례 글 · 원본 이름 · 입학요강 파일 이름 · 모의면접 날짜", async ({ page }) => {
   await openAs(page, OWNER, "/#/weiz/record/exemplars");
-  let box = dlg(page, "사례 고치기");
-  await walk(page, { action: "admExUpdate", open: () => page.getByLabel("저장된 합격 사례").locator("tbody tr").getByRole("button", { name: "고치기" }).click(), box, field: box.getByLabel("고칠 내용"), save: box.getByRole("button", { name: "저장" }),
+  let box = dlg(page, "문장 고치기");
+  await walk(page, { action: "admExUpdate", open: () => page.getByLabel("저장된 문장").locator("tbody tr").getByRole("button", { name: "고치기" }).click(), box, field: box.getByLabel("고칠 내용"), save: box.getByRole("button", { name: "저장" }),
     stored: () => one(db`select content as v from admission.exemplars where workspace_id = 'weiz'`), v: ["가상 사례 문장 하나", "가상 사례 문장 둘", "가상 사례 문장 둘에 이어 씀"] });
   box = dlg(page, "이름·학교 고치기");
   await walk(page, { action: "admExFileSave", open: () => page.getByLabel("보관된 원본 PDF").getByRole("button", { name: "이름·학교 고치기" }).click(), box, field: box.getByLabel("합격자 이름"), save: box.getByRole("button", { name: "저장" }),

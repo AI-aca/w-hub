@@ -1447,16 +1447,15 @@ export const TASKS: Task[] = [
     "r-ex-1": async (p) => {
       await click(p, side(p, ui("r-ex-1", 0)));
       await expect(p.getByRole("heading", { name: ui("r-ex-1", 0), exact: true })).toBeVisible(LOAD);
-      await expect(p.getByRole("table", { name: "합격 사례" })).toBeVisible(LOAD);
+      await expect(p.getByRole("table", { name: "합격한 학생 목록" })).toBeVisible(LOAD);
     },
     "r-ex-2": async (p) => {
       // [뽑기 시작] 칸은 '뽑기 대기' 칩을 켰을 때만(생기부 진단 목록의 할 일 칸과 같은 꼴 — 총괄 msg_95f2e9822d59). 뽑기는 AI 를 부르므로 가리키기만
       await click(p, chip(p, ui("r-ex-2", 0)));
-      await point(p, p.getByRole("table", { name: "합격 사례" }).getByRole("button", { name: ui("r-ex-2", 1), exact: true }).first());
+      await point(p, p.getByRole("table", { name: "합격한 학생 목록" }).getByRole("button", { name: ui("r-ex-2", 1), exact: true }).first());
     },
     "r-ex-3": async (p) => {
-      await point(p, p.getByRole("table", { name: "합격 사례" }).getByRole("button", { name: ui("r-ex-3", 0), exact: true }).first());
-      await point(p, p.getByLabel(ui("r-ex-3", 1), { exact: true }));
+      await point(p, p.getByRole("table", { name: "합격한 학생 목록" }).getByRole("button", { name: ui("r-ex-3", 0), exact: true }).first());
     },
   } },
   { id: "e-edit", prep: (p) => go(p, `/#/${WS}/record`), steps: {

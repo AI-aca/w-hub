@@ -86,7 +86,7 @@ async function admissionFails(tx: Tx, ws: string, acc: AreaAccess): Promise<AiFa
       out.push({ text: `${what} · ${who}`, sub: `${when(b.at)} · ${b.stale ? CUT : oneWord(b.advice ? "진단은 저장했고 조언만 만들지 못했습니다" : b.error)}`, go, at: b.at, can: can(acc, need) });
     if (b.ex) {
       const f = exs.get(b.ex);
-      if (f) add(b.kind === "ex_parse" ? "합격 사례 PDF 읽기" : "합격 사례 뽑기", String(f.display_name || f.school_name || `${b.ex}번 파일`), { menu: "admission", screen: "exemplars" }, "admin");
+      if (f) add(b.kind === "ex_parse" ? "합격생 PDF 읽기" : "합격생 문장 모으기", String(f.display_name || f.school_name || `${b.ex}번 파일`), { menu: "admission", screen: "exemplars" }, "admin");
     } else if (b.student) {
       const t = ofStudent(b.student), advice = b.kind === "record_advice" || b.advice;
       if (!t || t.hidden || done.has(t.id as number)) continue;

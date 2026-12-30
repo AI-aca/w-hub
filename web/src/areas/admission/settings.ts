@@ -273,11 +273,11 @@ function elsewhereCard(app: App): TemplateResult {
 function blockedBy(key: string): string {
   if (key === "advice") return "조언은 건너뜁니다.";
   if (key === "fo_report" || key === "sci_report") return "총평만 건너뜁니다.";
-  if (key === "guard") return "진단은 되지만 이 규칙 없이 근거를 뽑습니다.";
+  if (key === "guard") return "진단은 되지만 이 규칙 없이 근거를 찾습니다.";
   if (key === "essay_help") return "자소서 AI 도움받기를 쓸 수 없습니다.";
   if (key === "essay_check") return "자소서 AI 체크리스트를 쓸 수 없습니다.";
   if (key.startsWith("iq_")) return "예상질문을 만들 수 없습니다.";
-  if (key === "ex_keep") return "합격 사례는 뽑을 수 있지만 두 번째 거르기는 건너뜁니다.";
+  if (key === "ex_keep") return "합격생 문장은 모을 수 있지만 두 번째 거르기는 건너뜁니다.";
   return "생기부 올리기·진단을 시작할 수 없습니다.";
 }
 

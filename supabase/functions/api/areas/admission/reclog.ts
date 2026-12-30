@@ -11,7 +11,7 @@ import { withSame } from "../../lib/same_tag.ts";
 
 const DAYS = [7, 30, 90, 365] as const;
 const KIND_KO: Record<string, string> = {
-  record_parse: "PDF 읽기", record_diag: "진단", record_advice: "조언 다시 만들기", ex_parse: "합격 사례 PDF 읽기", ex_extract: "합격 사례 뽑기",
+  record_parse: "PDF 읽기", record_diag: "진단", record_advice: "조언 다시 만들기", ex_parse: "합격생 PDF 읽기", ex_extract: "합격생 문장 모으기",
 };
 const ROWS = 300;
 

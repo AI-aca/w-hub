@@ -33,7 +33,7 @@ export const FOREIGN_ONLY_KEYS: readonly PromptKey[] = ["fo_report"];
 /** 작업공간 A(영재학교·과학고)에만 있는 지시문: 성적 위조·환각 금지 규칙(영역 1·2·3 앞에 붙임) · 영역별 총평 — 옛 과학고 원본은 코드에 박혀 있던 글. 없어도 진단은 돈다 */
 export const SCI_ONLY_KEYS: readonly PromptKey[] = ["guard", "sci_report"];
 export const PROMPT_KO: Record<PromptKey, string> = {
-  pdf: "PDF 읽기", common: "공통", area1: "영역 1", area2: "영역 2", area3: "영역 3", gate: "내신 관문", advice: "조언", ex_keep: "합격 사례 거르기",
+  pdf: "PDF 읽기", common: "공통", area1: "영역 1", area2: "영역 2", area3: "영역 3", gate: "내신 관문", advice: "조언", ex_keep: "합격생 문장 거르기",
   essay_help: "자소서 AI 도움받기", essay_check: "자소서 체크리스트", iq_ps: "예상질문(자소서 기반)", iq_record: "예상질문(생기부 기반)", fo_report: "총평",
   guard: "성적 위조·환각 금지", sci_report: "영역별 총평",
 };
