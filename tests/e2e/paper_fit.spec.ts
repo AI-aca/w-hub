@@ -122,6 +122,7 @@ test("앞·뒤 학생 · 읽던 자리 · 좁은 화면 [글자 크게] · 다�
   await page.locator(".mk-rp-list button.pv-open").first().click();
   const who = page.locator("dialog.pv .mrp .who .v").first();
   await expect(who).toBeVisible();
+  await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length); // 열리는 움직임(0.98배) 도중에 재지 않음
   const first = await who.innerText(), one = await fits(page, "첫 학생");
   await pv(page).getByRole("button", { name: "다음 학생 ▶" }).click();
   await expect(who).not.toHaveText(first);
