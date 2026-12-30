@@ -2,6 +2,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -50,6 +51,7 @@ test("종합성적 · 순위별 정리 · 성적 추이: 환산 총점 하나 ·
   for (const [path, n] of [["total", "4_종합성적"], ["rank", "5_순위별정리"], ["trend", "6_성적추이"]]) {
     await go(page, `mock/${S.mock}/${path}`);
     await shot(page, n);
+    if (path === "rank") await prPhoto(page, 837, "mock-rank");
     await expect.soft(page.locator(".main"), n).not.toContainText(/환산 점수|기준 석차|센터별 비교/);
   }
   await go(page, `mock/${S.mock}/rank`);

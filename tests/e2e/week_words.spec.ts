@@ -3,6 +3,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -35,6 +36,8 @@ const cutHeads = (page: Page) => page.locator(".main table thead th").evaluateAl
 test("한 주씩 쓰기: 탭 이름 · 태도 지적한 번수 · 수학은 오답노트, 과학은 이론노트 · 과제 점수 줄", async ({ page }) => {
   await open(page, `week/now/${S.cls}/${S.math}`);
   await shot(page, "1_한주씩_수학");
+  await prPhoto(page, 838, "weekly");
+  await prPhoto(page, 838, "weekly-1280", 1280);
   await expect(page.locator(".head .cond").getByRole("tab")).toHaveText(["한 주씩 쓰기", "한 항목씩 쓰기", "안 쓴 곳 보기"]);
   const head = page.locator(".main table thead").first();
   await expect(head).toContainText("태도 지적한 번수");

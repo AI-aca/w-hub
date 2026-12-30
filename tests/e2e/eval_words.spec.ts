@@ -3,6 +3,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -34,6 +35,8 @@ const wide = (page: Page) => page.evaluate(() => document.documentElement.scroll
 test("반별 성적: 탭 이름 · 총점 · 수학 평균 · 과학 평균 · [성적 자세히] · 관리 대상 까닭을 누르면 그 학생의 관리 대상", async ({ page }) => {
   await open(page, `dash/${S.cls}`);
   await shot(page, "1_반별성적");
+  await prPhoto(page, 838, "class-scores");
+  await prPhoto(page, 838, "class-scores-1280", 1280);
   await expect(page.locator(".head .cond").getByRole("tab")).toHaveText(["반별 성적", "여러 반 석차", "관리 대상"]);
   const heads = (await page.locator("table.t.ev thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim());
   for (const h of ["성적 자세히", "수학 평균", "과학 평균", "최근 모의고사 평균(200점)", "총점"]) expect.soft(heads, h).toContain(h);

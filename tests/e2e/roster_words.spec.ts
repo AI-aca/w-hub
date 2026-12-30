@@ -3,6 +3,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -36,6 +37,8 @@ test("지금 반: 탭 한 줄 · 반편성 시험 평균 · 옮길 후보 · 합
   const t = page.getByRole("table", { name: "학생·반편성 표" });
   await expect(t).toBeVisible();
   await shot(page, "1_지금반");
+  await prPhoto(page, 838, "roster");
+  await prPhoto(page, 838, "roster-1280", 1280);
   await expect(page.locator(".head .cond").getByRole("tab")).toHaveText(TABS);
   const heads = (await t.locator("thead tr").last().locator("th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim());
   for (const h of ["합계", "학생 담임", "반 옮기기·쉬기"]) expect.soft(heads, h).toContain(h);

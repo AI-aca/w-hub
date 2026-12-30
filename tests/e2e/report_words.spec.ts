@@ -3,6 +3,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -36,6 +37,8 @@ test("리포트 목록: 칸 이름 · 자동 글 · 3줄 가운데 0줄 씀 · �
   const list = page.getByRole("table", { name: "학생 리포트 목록" }), row = list.locator("tbody tr").filter({ has: page.locator(".pv-open") }).first();
   await expect(row).toBeVisible();
   await shot(page, "1_리포트_목록");
+  await prPhoto(page, 838, "report-list");
+  await prPhoto(page, 838, "report-list-1280", 1280);
   const heads = (await list.locator("thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim());
   expect(heads.slice(4)).toEqual(["넣은 모의고사 평균(200점)", "총평", "실행 계획", "보낸 날", "총평·계획 쓰기"]);
   await expect(row).toContainText("자동 글");

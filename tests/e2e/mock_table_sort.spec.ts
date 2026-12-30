@@ -5,6 +5,7 @@ import { expect as baseExpect, test, type Locator, type Page } from "@playwright
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -82,6 +83,8 @@ test("종합성적: 과목마다 점수 · 석차 · 상위 % 와 이름 · 학�
   const conv = of((k) => (k[3][0] ?? 0) * 1.2 + (k[3][1] ?? 0) * 2 / 3), math = of((k) => k[3][0]), up = (v: Record<string, number | null>) => Object.fromEntries(Object.entries(v).map(([a, x]) => [a, x == null ? null : -x]));
   await r3.nth(n - 3).click();
   await shot(page, "2_종합성적_환산총점");
+  await prPhoto(page, 849, "total-sorted");
+  await prPhoto(page, 849, "total-sorted-1280", 1280);
   await page.getByRole("button", { name: "처음 차례로" }).click();
   await expect.poll(() => order(tb), "처음 차례로").toBe(first);
   await expect(page.getByRole("button", { name: "처음 차례로" })).toHaveCount(0);
@@ -142,6 +145,8 @@ test("두 시험 합산 · 비교: 합계 · 앞 시험보다 · 커트라인 �
   const r2 = tb.locator("thead tr.r2 th"), top = tb.locator("thead tr").first();
   await r2.nth(7).click();
   await shot(page, "5_두시험_앞시험보다");
+  await prPhoto(page, 849, "pair-sorted");
+  await prPhoto(page, 849, "pair-sorted-1280", 1280);
   await page.getByRole("button", { name: "석차순으로" }).click();
   await expect.poll(() => order(tb), "석차순으로").toBe(first);
   await twice(page, tb, r2.nth(3), "뒤 시험 수학 환산(안 본 학생은 맨 아래)", first, ok((k) => k[3][0]), true);

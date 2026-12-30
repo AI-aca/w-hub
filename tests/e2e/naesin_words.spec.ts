@@ -2,6 +2,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -32,6 +33,7 @@ test("성적 입력 · 성적 통계 · 추이 둘 · 우수자 명단: 무엇�
   for (const [path, n] of [["input", "1_성적입력"], ["stats", "2_성적통계"], ["school", "3_학교별추이"], ["student", "4_학생별추이"], ["honor", "5_우수자명단"]]) {
     await go(page, `naesin/${path}?${q}`);
     await shot(page, n);
+    if (path === "stats") { await prPhoto(page, 837, "naesin-stats"); await prPhoto(page, 837, "naesin-stats-390", 390); }
     await expect.soft(page.locator(".main"), n).not.toContainText(/통계에서 뺀 줄|점수 범위 분포|회차별|직전 대비|명단으로 홈페이지|실제 이름 확인|기록 많은 학교/);
   }
   const sc = page.getByLabel("학교", { exact: true });

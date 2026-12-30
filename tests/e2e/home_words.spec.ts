@@ -3,6 +3,7 @@ import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -30,6 +31,8 @@ const home = async (page: Page) => {
 test("판 · 할 일: 무엇을 센 수인지, 줄 끝은 모두 '가기', 앞 말은 셋, 머리는 '모두 n건'", async ({ page }) => {
   await home(page);
   await shot(page, "1_홈");
+  await prPhoto(page, 841, "home");
+  await prPhoto(page, 841, "home-1280", 1280);
   const main = page.locator(".main");
   await expect(main).not.toContainText(/전 센터|남은 \d|묶음 ·|차례대로|실전특강 성적 미입력|실패한 AI 작업|최근 모의고사 응시|이번 주 입력/);
   await expect(page.locator('.hm-prog .pg[data-key="weekly"] .pg-k')).toHaveText("이번 주 주간 기록 쓴 수업");

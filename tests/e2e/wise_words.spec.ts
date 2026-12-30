@@ -3,6 +3,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -38,6 +39,7 @@ test("학생: 고르기 이름 · [명단에서 빼기] → 명단에서 뺌 →
   await expect.soft(cond.getByLabel("구분", { exact: true }).locator("option:checked")).toHaveText(/^모든 구분 · \d+명$/);
   await go(page, `students/${S.ids[5]}`);
   await shot(page, "2_학생화면");
+  await prPhoto(page, 834, "student");
   const out = page.locator(".head").getByRole("button", { name: /^(명단에서 빼기|보관)$/ });
   await expect.soft(out).toHaveText("명단에서 빼기");
   await out.click();
@@ -64,6 +66,7 @@ test("모의고사: 상위 % · 총점 · 모두 받기", async ({ page }) => {
   for (const [path, name] of [["total", "종합성적"], ["rank", "순위별정리"], ["input", "성적입력"], ["report", "성적표목록"], ["trend", "성적추이"]]) {
     await go(page, `mock/${S.mock}/${path}`);
     await shot(page, `6_${name}`);
+    if (path === "total") await prPhoto(page, 834, "mock-total");
     await expect.soft(page.locator(".main"), name).not.toContainText(/(?<!상위 %\()백분위|총계|종합 점수|총점\(종합\)|일괄/);
   }
   await go(page, `mock/${S.mock}/report`);
@@ -79,6 +82,7 @@ test("모의고사: 상위 % · 총점 · 모두 받기", async ({ page }) => {
 test("내신 문항 입력: [엑셀로 넣기] · 있던 문항이 모두 바뀐다는 설명", async ({ page }) => {
   await go(page, `naesin/qinput?c=${S.cA}&y=${S.year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=1&g=2&e=${encodeURIComponent("1-중간")}`);
   await shot(page, "8_문항입력");
+  await prPhoto(page, 834, "naesin-items");
   await expect.soft(page.locator(".head").getByText("엑셀로 넣기", { exact: true })).toBeVisible();
   await expect.soft(page.locator(".head [title*='모두 바뀝니다']").first()).toBeVisible(); // 단추는 짧게, 있던 문항이 모두 바뀐다는 말은 설명 글에
 });

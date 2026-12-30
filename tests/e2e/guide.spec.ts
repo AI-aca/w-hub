@@ -15,6 +15,7 @@ import { atDiff, look, pack, type Saved, settled, textDiff } from "./guide_look"
 import { CURSOR, DATA, DAY0, NS, OWNER, S, TASKS, USERS, WS, WSB, seed, setPace, unusedUi } from "./guide_steps";
 import { pnMask } from "../../tools/arch-check.mjs";
 import { allClips, BY_MENU, clipTasks, GENERAL_BASE, GENERAL_BY_MENU, uiNames } from "../../web/src/shell/guide/content";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -273,6 +274,7 @@ test("창 모양(1707x897 · 1280x800): 창 크기가 갈래 · 일을 바꿔도
     expect(await pane.evaluate((e) => e.scrollTop), "다른 일은 맨 위부터").toBe(0);
     expect(await size(), "일을 바꿔도 창 크기 같음").toEqual(was);
     if (w === SCREEN.width) await snap(page, `w_${name}_1_따라하기_${w}`);
+    if (w === SCREEN.width && (name === "실전특강" || name === "모의고사")) await prPhoto(page, 854, name === "모의고사" ? "guide-mock" : "guide-class");
     await tab(page, "규칙 · 셈 설명").click();
     expect(await size(), "갈래를 바꿔도 창 크기 같음").toEqual(was);
     if (!rules) { await expect(d.locator(".empty")).toContainText("규칙 · 셈 설명이 없습니다"); await page.keyboard.press("Escape"); continue; }

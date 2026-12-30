@@ -2,6 +2,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -64,6 +65,7 @@ test("학생 화면 탭: 줄임말 · 무엇의 평균인지 · 성취도와 등
   for (const [tab, n] of [["mock", "5_모의고사"], ["naesin", "6_내신"], ["class", "7_실전특강"]]) {
     await go(page, `students/${S.ids[5]}/${tab}`);
     await shot(page, n);
+    if (tab === "naesin") await prPhoto(page, 837, "student-naesin");
     await expect.soft(page.locator(".main"), tab).not.toContainText(/성취도·등급|기록한 시험|약한 과목|반 · 휴회/);
   }
   await go(page, `students/${S.ids[5]}/mock`);

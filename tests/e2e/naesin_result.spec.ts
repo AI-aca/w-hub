@@ -7,6 +7,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { homepageOn } from "./homepage_on";
 import { burst, folded } from "./toast_kit";
 import { API, SIGN, WEB } from "./urls";
+import { prPhoto } from "./pr_photo";
 
 /** 우수자 명단 학교별 표의 '모두' 줄(항목 117 판 — 옛 숫자 카드 다섯 장 대신 같은 수 한 곳): all = 모두의 수 · of(묶음) = 그 묶음 칸의 수 */
 const honorFoot = (main: Locator) => {
@@ -587,6 +588,8 @@ test("내신 표 정렬: 성적 통계 두 표 · 학생별 점수 · 우수자 
   await press(sch, "응시(명)", "descending", ["결과중", "결과고"]);
   await press(sch, "학교", "ascending", ["결과고", "결과중"]);
   await shot(page, "79_내신_성적통계_정렬");
+  await prPhoto(page, 865, "naesin-stats-sorted");
+  await prPhoto(page, 865, "naesin-stats-sorted-1280", 1280);
   await card("학교·학년별").getByRole("button", { name: "처음 차례로" }).click();
   await expect.poll(() => first(sch)).toEqual(org);
   await expect(main.getByRole("button", { name: "처음 차례로" })).toHaveCount(0);
@@ -603,6 +606,7 @@ test("내신 표 정렬: 성적 통계 두 표 · 학생별 점수 · 우수자 
   await press(bySchool, "중2", "descending", ["결과중", "결과고"]);
   await expect(bySchool.locator("tfoot td").first(), "합계 줄은 늘 맨 아래").toHaveText("합계");
   await shot(page, "79_내신_우수자_정렬");
+  await prPhoto(page, 865, "naesin-honor-sorted");
   // 학생별 추이(결과중): 결과가 70 → 100(+30), 결과나 90 → 85(-5)
   await page.goto("/#/weiz/naesin/student");
   const sel = page.getByLabel("학교", { exact: true });
@@ -613,4 +617,5 @@ test("내신 표 정렬: 성적 통계 두 표 · 학생별 점수 · 우수자 
   await stu.locator("thead th").nth(2).click(); // 첫 시험(작년 2학기 기말) 점수
   await expect.poll(() => first(stu)).toEqual(["결과나", "결과가"]);
   await shot(page, "79_내신_학생별점수_정렬");
+  await prPhoto(page, 865, "naesin-student-sorted");
 });

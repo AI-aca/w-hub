@@ -7,6 +7,7 @@ import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = base.configure({ timeout: 25_000 });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -101,6 +102,8 @@ test("표 넷(종합성적 · 순위별 정리 · 두 시험 합산 · 성적표
     const got = await tb.locator("tbody tr").evaluateAll((trs, i) => trs.map((tr) => [i, i + 2].map((c) => (tr as HTMLTableRowElement).cells[c].innerText.trim()).join(" / ")), at);
     expect(got.sort(), `${aria} 이름 · 학교`).toEqual(want);
     await shot(page, `3_학교칸_${aria.replace(/[ ·]+/g, "")}`);
+    const pic = { "종합성적": "total", "순위별 정리": "rank", "두 시험 합산 · 비교": "pair", "성적표 학생 목록": "report-list" }[aria];
+    await prPhoto(page, 866, pic); await prPhoto(page, 866, `${pic}-1280`, 1280);
     if (aria === "성적표 학생 목록") continue; // 엑셀이 없는 화면
     const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
     const rows = (await readXlsx(new Uint8Array(readFileSync(await dl.path()))))[0].rows.map((r) => r.map(String)), x = rows[0].indexOf("이름");

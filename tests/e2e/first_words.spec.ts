@@ -4,6 +4,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -36,6 +37,7 @@ test("학생 리포트 목록: 이름은 학생 요약, [리포트 보기]가 �
   const list = page.getByRole("table", { name: "학생 리포트 목록" }), row = list.locator("tbody tr").filter({ has: page.locator(".pv-open") }).first();
   await expect(row).toBeVisible();
   await shot(page, "1_학생리포트_목록");
+  await prPhoto(page, 816, "report-list");
   await expect(list.getByRole("columnheader", { name: "상세", exact: true })).toHaveCount(0);
   await row.locator("a[data-sheet]").first().click();
   await expect(page.getByTestId("stu-sheet")).toBeVisible();
@@ -50,6 +52,7 @@ test("시간표 날짜별 수업 · 모의고사 일정: 모의고사 1회 · [1
   await expect(page.locator("table.tt")).toBeVisible();
   await page.getByLabel("지난 회차 숨기기").uncheck();
   await shot(page, "2_시간표_날짜별회차");
+  await prPhoto(page, 816, "timetable-dates");
   const btn = page.getByRole("button", { name: "모의고사 1회 해설 날 바꾸기" });
   await expect(btn).toHaveText("1회 해설 날 바꾸기");
   await expect(page.locator("table.tt tbody")).toContainText("모의고사 1회");
@@ -75,6 +78,8 @@ test("주간 기록: 빈 출결은 흐린 '출석(안 넣음)' · 저장되는 �
   const att = page.locator(".main table select[aria-label$=' 출결']").first();
   await expect(att).toBeVisible();
   await shot(page, "5_주간입력_출결");
+  await prPhoto(page, 816, "weekly");
+  await prPhoto(page, 816, "weekly-1280", 1280);
   await expect(att).toHaveValue("");
   await expect(att.locator("option:checked")).toHaveText("출석(안 넣음)");
   const color = () => att.evaluate((e) => getComputedStyle(e).color), dim = await color();
@@ -100,6 +105,7 @@ test("관리 대상: 조치 전 · 조치함 · 왼쪽 메뉴 [평가] 옆 할 �
   const rows = page.locator("table.fu tbody tr");
   await expect(rows.first()).toBeVisible();
   await shot(page, "8_관리대상");
+  await prPhoto(page, 816, "care");
   await expect(page.locator(".side").getByRole("link", { name: "평가", exact: true }).locator("small")).toHaveText(/^할 일 \d+$/);
   await expect(page.locator('table.fu tbody tr[data-kind="low5"] .chip').filter({ hasText: /^조치 전$/ }).first()).toBeVisible();
   await expect(page.locator('table.fu tbody tr[data-kind="alert"] .chip').filter({ hasText: /^조치 전 · (\d+일 (남음|지남)|오늘까지)$/ }).first()).toBeVisible();
