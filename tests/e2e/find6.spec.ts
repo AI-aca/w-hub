@@ -57,7 +57,7 @@ for (const side of ["A", "B"] as const) test(`입시 학년도(작업공간 ${si
   await expect(away).toContainText(`이 학생은 ${GY + 2}학년도 입시 명단에 들어갑니다. 지금 보는 ${GY + 1}학년도 명단에는 나오지 않습니다.`);
   await reg.getByLabel("1번째 줄 학년").selectOption("m3");
   await expect(away).toHaveCount(0);
-  await reg.getByRole("tab", { name: "이미 있는 학생" }).click();
+  await reg.getByRole("tab", { name: "입시 명단에 넣기" }).click();
   await reg.getByLabel("학생 검색").fill("가상학년");
   await reg.getByRole("radio", { name: new RegExp(`가상학년셋${side}`) }).check(); // 학년을 모르면 다음 학년도 + 그 말
   await expect(yr).toHaveValue(String(GY + 1));
@@ -90,7 +90,7 @@ test("입시 학년도: 직접 고른 학년도는 그대로 · 여러 명 탭�
   await expect(yr).toHaveValue(String(GY + 1));
   await expect(reg.getByTestId("year-off")).toContainText(`가상섞임나 ${GY + 2}학년도. 이대로 등록하면 모두 ${GY + 1}학년도로 들어갑니다`);
   await shot(page, "1_학년섞임_1707");
-  await reg.getByRole("tab", { name: "이미 있는 학생" }).click();
+  await reg.getByRole("tab", { name: "입시 명단에 넣기" }).click();
   await yr.selectOption(String(GY + 3));
   await reg.getByRole("radio").first().check();
   await expect(yr).toHaveValue(String(GY + 3));

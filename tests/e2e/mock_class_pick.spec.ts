@@ -115,7 +115,7 @@ test("종합성적: 반 칸 · 반 고르기(지금 반) · 석차는 전체 기
   // 3. 엑셀: 보이는 줄만, 반 칸 · 파일 이름에 반
   const x = await excel(page);
   expect(x.name).toContain(K2);
-  const at = x.rows[0].indexOf("반(지금)"), nm = x.rows[0].indexOf("이름"), rk = x.rows[0].indexOf("환산 점수 석차");
+  const at = x.rows[0].indexOf("반(지금)"), nm = x.rows[0].indexOf("이름"), rk = x.rows[0].indexOf("환산 총점 석차");
   expect(x.rows.slice(1).map((r) => [r[nm], r[at], r[rk]])).toEqual([["가상반고을", K2, "2"], ["가상반고정", K2, "4"]]);
   // 4. 새로 고쳐도 고른 반 그대로 · 전체로 되돌리면 다섯
   await page.reload();

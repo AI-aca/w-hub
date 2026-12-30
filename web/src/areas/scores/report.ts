@@ -25,7 +25,7 @@ type P = Opt & { i: number };
  *  다른 화면에 갔다 와도 그대로, 새로 고치면 처음 차례(가나다순) */
 type SortKey = "name" | "center" | "grade" | "conv" | "pct" | "tot";
 const SORT: { key: SortKey; asc: boolean } = { key: "name", asc: true };
-const HEADS: [SortKey, string][] = [["name", "학생"], ["center", "센터"], ["grade", "학년"], ["conv", "환산 총점"], ["pct", "환산 백분위"], ["tot", "종합 점수"]];
+const HEADS: [SortKey, string][] = [["name", "학생"], ["center", "센터"], ["grade", "학년"], ["conv", "환산 총점"], ["pct", "환산 상위 %"], ["tot", "총점"]];
 const isScore = (k: SortKey) => k === "conv" || k === "tot";
 function sortVal(s: Sheet, i: number): string | number | null {
   const k = calcOf(s);
@@ -87,8 +87,8 @@ export function reportActions(app: App, s: Sheet): TemplateResult | typeof nothi
   if (!k.N) return nothing;
   const { list } = people(s), ex = toCalc(s), ids = list.map((p) => p.i);
   return html`${RP.busy ? html`<span class="note" role="status">만드는 중…</span>` : nothing}
-    <button class="btn" title=${`고른 센터·학년 학생 ${list.length}명 PDF를 ZIP으로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "pdf")}>일괄 PDF (ZIP)</button>
-    <button class="btn" title=${`문자·카톡 전송용: 고른 센터·학년 학생 ${list.length}명마다 JPG 2장(1쪽·2쪽)을 ZIP으로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "img")}>일괄 이미지 (ZIP)</button>`;
+    <button class="btn" title=${`고른 센터·학년 학생 ${list.length}명 모두의 PDF를 압축 파일(ZIP) 하나로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "pdf")}>모두 PDF로 받기</button>
+    <button class="btn" title=${`문자·카톡 전송용: 고른 센터·학년 학생 ${list.length}명 모두, 한 명마다 JPG 2장(1쪽·2쪽)을 압축 파일(ZIP) 하나로`} ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "img")}>모두 이미지로 받기</button>`;
 }
 
 /** 한 학생 성적표 2쪽(보기 창·인쇄 공용) */
@@ -150,7 +150,7 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
     if (!sel.length) { cb.checked = true; toast("평균은 하나 이상 골라야 합니다."); return; }
     if (RP.mode === "default") {
       cb.checked = !cb.checked; // 확인 전에는 그대로
-      if (!(await ask("평균 직접 고르기", "기본값은 학생마다 '자기 학년 평균 + 윗학년 평균'이 자동으로 들어갑니다(학년이 없으면 전체 평균). 평균을 직접 고르면 고른 평균이 모든 학생 성적표에 똑같이 들어갑니다(일괄 PDF·일괄 이미지 포함). 직접 고르시겠습니까? [기본값]을 누르면 언제든 되돌릴 수 있습니다.", "직접 고르기"))) return;
+      if (!(await ask("평균 직접 고르기", "기본값은 학생마다 '자기 학년 평균 + 윗학년 평균'이 자동으로 들어갑니다(학년이 없으면 전체 평균). 평균을 직접 고르면 고른 평균이 모든 학생 성적표에 똑같이 들어갑니다(모두 PDF로 받기·모두 이미지로 받기 포함). 직접 고르시겠습니까? [기본값]을 누르면 언제든 되돌릴 수 있습니다.", "직접 고르기"))) return;
       RP.mode = "pick";
     }
     RP.sel = sel; app.redraw();
@@ -160,7 +160,7 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
   const conv = k.cols.conv;
   // 표 위 안내는 고르기 줄의 [설명] 하나에. 백분위 뜻(석차 ÷ 응시자 수)은 [사용 안내] › 모의고사 사용법 글 '종합성적·순위별 정리'에 있다
   return html`<div class="content">
-    <div class="mk-avgrow">${avgBar(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }, onPick)}${qtip(html`${[...avgNote(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }), "석차·백분위·평균은 이 시험 응시자 전체(전 센터) 기준입니다. 성적표 칸의 [보기]로 성적표를 엽니다."].map((t) => html`<span class="mk-note">${t}</span>`)}`)}</div>
+    <div class="mk-avgrow">${avgBar(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }, onPick)}${qtip(html`${[...avgNote(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }), "석차·상위 %·평균은 이 시험 응시자 전체(전 센터) 기준입니다. 성적표 칸의 [보기]로 성적표를 엽니다."].map((t) => html`<span class="mk-note">${t}</span>`)}`)}</div>
     <div class="card"><div class="tbox"><table class="t mk-rp-list" aria-label="성적표 학생 목록">
       <thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const p of list) toggle(p.key, on); }}></th>
         ${HEADS.map((h) => sortTh(app, h))}<th>성적표</th></tr></thead>

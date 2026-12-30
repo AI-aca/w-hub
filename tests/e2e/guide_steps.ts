@@ -910,7 +910,7 @@ export const TASKS: Task[] = [
   } },
   // 내신 성적 통계 · 기출 분석 출제 통계·목록 · 내신 설정(과목 '과학'을 더하고 수학 중학교 유형에 한 줄)
   { id: "n-stats", prep: (p) => go(p, naesinUrl("input", "1-기말")), steps: {
-    "n-stat-1": async (p) => { await click(p, side(p, ui("n-stat-1"))); await expect(p.getByRole("heading", { level: 3, name: "점수 범위 분포" })).toBeVisible(LOAD); },
+    "n-stat-1": async (p) => { await click(p, side(p, ui("n-stat-1"))); await expect(p.getByRole("heading", { level: 3, name: "점수대별 학생 수" })).toBeVisible(LOAD); },
     "n-stat-2": async (p) => {
       await choose(p, hcond(p).getByLabel(ui("n-stat-2", 0), { exact: true }), String(S.sc[NS.m1]));
       await chooseLabel(p, hcond(p).getByLabel(ui("n-stat-2", 1), { exact: true }), "2학년"); await idle(p); // 학년은 고르기 칸(항목 117)

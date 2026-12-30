@@ -7,7 +7,7 @@ type Conv = { conv?: { math?: unknown; sci?: unknown } };
 /** 잘못된 비율 글(없으면 빈 글) */
 export function convBad(e: Conv): string {
   const bad = ([["수학", e.conv?.math ?? "1.2"], ["과학", e.conv?.sci ?? "2/3"]] as [string, unknown][]).filter(([, v]) => !ratioOk(v)).map(([n, v]) => `${n} "${String(v)}"`);
-  return bad.length ? `환산 비율이 잘못돼 있습니다(${bad.join(" · ")}). 그래서 환산 점수 · 석차 · 백분위를 셀 수 없어 비어 있습니다(미응시가 아닙니다). [모의고사 설정]에서 1.2 나 2/3 처럼 0 보다 큰 수로 고쳐 주세요.` : "";
+  return bad.length ? `환산 비율이 잘못돼 있습니다(${bad.join(" · ")}). 그래서 환산 점수 · 석차 · 상위 %를 셀 수 없어 비어 있습니다(미응시가 아닙니다). [모의고사 설정]에서 1.2 나 2/3 처럼 0 보다 큰 수로 고쳐 주세요.` : "";
 }
 /** 환산 칸이 빈 까닭: 비율이 잘못됐으면 '비율 오류', 아니면 원래 글(미응시 등) */
 export const convNa = (e: Conv, dash: string): string => (convBad(e) ? "비율 오류" : dash);

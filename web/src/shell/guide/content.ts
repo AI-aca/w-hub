@@ -113,13 +113,13 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "문항 칸에 점수를 쓰고 Enter 로 아래 칸에 갑니다. 칸을 떠나면 그 칸만 바로 저장됩니다.", clip: "m-score-3", go: mock("input") },
       { text: "0점은 0, 안 본 문항은 빈칸입니다. 만점을 넘으면 저장하지 않고 빨간 칸으로 남습니다.", clip: "m-score-4", go: mock("input") },
     ] },
-    { id: "m-undo", title: "잘못 넣은 점수 되돌리기", need: { area: MOCK, role: "editor" }, steps: [
+    { id: "m-undo", title: "잘못 넣은 점수 한꺼번에 되돌리기", need: { area: MOCK, role: "editor" }, steps: [
       { text: "머리 오른쪽 [바뀐 내역]을 누릅니다.", clip: "m-undo-1", go: mock("input") },
       { text: "옆 창에서 누가 언제 어느 칸을 바꿨는지 봅니다.", clip: "m-undo-2", go: mock("input") },
       { text: "되돌릴 줄의 [되돌리기]를 누르고 확인합니다.", clip: "m-undo-3", go: mock("input") },
     ] },
     { id: "m-view", title: "종합성적·석차 보기", need: { area: MOCK, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [종합성적]을 누르면 학생마다 영역 점수와 석차·백분위가 나옵니다. 석차·백분위는 늘 전체 센터 기준입니다.", clip: "m-view-1", go: mock("total") },
+      { text: "왼쪽 목록의 [종합성적]을 누르면 학생마다 영역 점수와 석차·상위 %가 나옵니다. 석차·상위 %는 늘 전체 센터 기준입니다.", clip: "m-view-1", go: mock("total") },
       { text: "[전체 접기]를 누르면 영역 칸이 접혀 합계만 보입니다. [전체 펼치기]로 다시 펼칩니다.", clip: "m-view-2", go: mock("total") },
       { text: "[순위별 정리]에서 [기준](수학·과학·총점·환산 석차)을 고르면 그 차례로 줄을 세웁니다.", clip: "m-view-3", go: mock("rank") },
       { text: "두 화면 모두 [엑셀로 내보내기]로 표를 엑셀 파일로 받습니다.", clip: "m-view-4", go: mock("rank") },
@@ -128,10 +128,10 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [성적표]를 누릅니다. 성적표에 넣을 평균은 '성적표 평균' 줄에서 고르고, [기본값]을 켜 두면 학년 인원에 맞춰 저절로 고릅니다.", clip: "m-rep-1", go: mock("report") },
       { text: "학생 줄의 [보기]를 누르면 성적표가 인쇄되는 모양 그대로 큰 창에 뜹니다. [다음 학생 ▶]으로 다음 학생을 봅니다. 표의 칸 머리를 누르면 그 칸 차례로 놓이고, 창에서 넘기는 차례도 같아집니다.", clip: "m-rep-2", go: mock("report") },
       { text: "창 머리의 [인쇄]·[PDF로 저장]으로 인쇄하거나 파일로 받습니다. ✕·Esc 로 닫으면 목록의 그 줄로 돌아옵니다.", clip: "m-rep-3", go: mock("report") },
-      { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄]를 누릅니다. [일괄 PDF (ZIP)]은 목록 전체를 한 번에 받습니다. 시험을 보지 않은 학생도 목록과 일괄 파일에 '미응시'로 들어갑니다 — 빼려면 볼 학생만 골라 인쇄합니다.", clip: "m-rep-4", go: mock("report") },
+      { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄]를 누릅니다. [모두 PDF로 받기]를 목록 전체를 한 번에 받습니다. 시험을 보지 않은 학생도 목록과 일괄 파일에 '미응시'로 들어갑니다 — 빼려면 볼 학생만 골라 인쇄합니다.", clip: "m-rep-4", go: mock("report") },
     ] },
     { id: "m-trend", title: "학생 성적 추이 보기", need: { area: MOCK, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [성적 추이]를 누르고 [학생] 칸에서 학생을 고르면 차수마다 점수·석차·백분위가 나옵니다.", clip: "m-trend-1", go: mock("trend") },
+      { text: "왼쪽 목록의 [성적 추이]를 누르고 [학생] 칸에서 학생을 고르면 차수마다 점수·석차·상위 %가 나옵니다.", clip: "m-trend-1", go: mock("trend") },
       { text: "[다음 학생]·[앞 학생]으로 옆 학생으로 갑니다.", clip: "m-trend-2", go: mock("trend") },
       { text: "조건 줄의 [학년도]·센터·학년을 바꾸면 그 범위의 학생과 차수만 남습니다.", clip: "m-trend-3", go: mock("trend") },
     ] },
@@ -185,7 +185,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     // 실전특강 성적표 화면은 없어졌다(주소 mock → 모의고사, class/view.ts) — 같은 일을 하는 모의고사 화면으로 안내한다
     { id: "c-sheet", title: "모의고사 점수·석차와 성적표 보기", need: { area: MOCK, role: "viewer" }, steps: [
       { text: "실전특강의 시험 점수는 모의고사에 있습니다. 위 띠의 [모의고사]를 누르고 왼쪽 목록의 [종합성적]을 누릅니다.", clip: "c-sht-1", go: mock("total") },
-      { text: "조건 줄에서 [시험]과 반을 고르면 그 반 학생의 영역별 점수·환산 점수·석차가 나옵니다. 석차는 늘 시험 전체 기준입니다.", clip: "c-sht-2", go: mock("total") },
+      { text: "조건 줄에서 [시험]과 반을 고르면 그 반 학생의 영역별 점수·환산 총점·석차가 나옵니다. 석차는 늘 시험 전체 기준입니다.", clip: "c-sht-2", go: mock("total") },
       { text: "왼쪽 목록의 [성적표]에서 학생 줄의 [보기]를 누르면 인쇄되는 모양 그대로 큰 창이 뜹니다. 창에서 [인쇄]합니다.", clip: "c-sht-3", go: mock("report") },
     ] },
     { id: "c-report", title: "학생 리포트 보기·인쇄", need: { area: WEEKLY, role: "viewer" }, steps: [
@@ -235,7 +235,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "[앞 학생]·[다음 학생] 단추로 옆 학생으로 갑니다.", clip: "n-trend-4", go: nsn("student") },
     ] },
     { id: "n-stats", title: "성적 통계 보기", need: { area: NAESIN, role: "viewer" }, steps: [
-      { text: "왼쪽 목록의 [성적 통계]를 누르면 고른 시험의 응시·평균·만점·90점 이상과 점수 범위 분포가 나옵니다.", clip: "n-stat-1", go: nsn("stats") },
+      { text: "왼쪽 목록의 [성적 통계]를 누르면 고른 시험의 응시·평균·만점·90점 이상과 점수대별 학생 수가 나옵니다.", clip: "n-stat-1", go: nsn("stats") },
       { text: "조건 줄의 [학교]와 [학년](예: 2학년)으로 좁힙니다. 아래 '학교·학년별' 표도 같이 바뀝니다.", clip: "n-stat-2", go: nsn("stats") },
       { text: "시험 단추(예: [1학기 중간])를 누르면 그 시험의 통계로 바뀝니다.", clip: "n-stat-3", go: nsn("stats") },
     ] },

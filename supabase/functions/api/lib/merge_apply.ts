@@ -204,7 +204,7 @@ export async function undo(tx: Tx, ws: string, id: number, by: string): Promise<
   if (d!.archived) {
     await tx`update people.students set status = 'active', ver = ver + 1, updated_at = now(), updated_by = ${by} where id = ${d!.archived}::uuid and status = 'archived'`
       .catch((e) => {
-        if ((e as { code?: string }).code === "23505") fail("같은 이름·번호의 학생이 이미 있어 보관한 학생을 되살릴 수 없습니다.", 409, "conflict");
+        if ((e as { code?: string }).code === "23505") fail("같은 이름·번호의 학생이 이미 있어 명단에서 뺀 학생을 되살릴 수 없습니다.", 409, "conflict");
         throw e;
       });
   }

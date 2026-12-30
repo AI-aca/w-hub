@@ -206,8 +206,8 @@ test("원장 홈: 숫자 판이 가는 메뉴가 위 띠 차례(서버가 고른
   // 학생 구분 고르기: 전체(처음 값 — 총괄 결정 12-23) · 내신 · 입시 관리 · 생기부 진단만 · 실전특강(그 구분이 속한 메뉴의 차례) · 구분 없음
   await page.goto("/#/weiz/students");
   await idle(page);
-  expect(await page.getByLabel("구분", { exact: true }).first().locator(":scope > option").evaluateAll((os) => os.map((o) => o.textContent!.replace(/\s*\d+$/, "").trim())))
-    .toEqual(["전체", "내신", "입시 관리", "생기부 진단만", "실전특강", "구분 없음"]);
+  expect(await page.getByLabel("구분", { exact: true }).first().locator(":scope > option").evaluateAll((os) => os.map((o) => o.textContent!.replace(/\s*·\s*\d+명$/, "").trim())))
+    .toEqual(["모든 구분", "내신", "입시 관리", "생기부 진단만", "실전특강", "구분 없음"]);
 });
 
 test("끝: 시험 DB 영역 다시 처음 상태로", () => {

@@ -23,7 +23,7 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
       { k: "총점", v: n1(ev.final), s: `수학 평균 ${n1(ev.math)} · 과학 평균 ${n1(ev.sci)} · ${MOCK_MEAN} ${n1(ev.mock_recent)}` },
       { k: "반 석차", v: ev.rank == null ? "-" : `${ev.rank} / ${ev.n}`, s: `평가 학생 ${ev.n}명` },
       { k: "반 평균", v: n1(ev.avg) },
-      { k: "약한 과목", v: ev.weak_name || "-", bad: !!ev.weak_name },
+      { k: "점수가 가장 낮은 과목", v: ev.weak_name || "-", bad: !!ev.weak_name },
     ]) : html`<p class="note" style="margin:0 0 10px">이번 학기 평가 기록이 아직 없습니다.</p>`}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px">
       ${w.focus ? html`<span class="chip ${w.focus.in_focus ? "warn" : ""}" data-testid="stu-focus">${w.focus.label} 관리 ${w.focus.in_focus ? "대상" : "대상 아님"}</span>
@@ -58,6 +58,6 @@ function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
 export function classTab(app: App, d: ClassResp): TemplateResult | null {
   if (d.courses == null) return null;
   if (!d.courses.length) return html`<div class="card"><div class="cb"><div class="empty">아직 실전특강 수강 기록이 없습니다.</div>${can(app, "class", "editor")
-    ? html`<p style="margin:8px 0 0;text-align:center"><a class="btn sm" href=${href(app.ws, "class", "0", "roster")}>실전특강 학생·반편성으로</a></p>` : nothing}</div></div>`;
+    ? html`<p style="margin:8px 0 0;text-align:center"><a class="btn sm" href=${href(app.ws, "class", "0", "roster")}>실전특강 반에 넣으러 가기</a></p>` : nothing}</div></div>`;
   return html`${d.courses.map((c) => courseCard(app, c, d.see_eval))}`;
 }

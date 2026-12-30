@@ -347,7 +347,7 @@ Deno.test({ name: "검수 재확인 B: 보관한 학생에게 반 배정·입시
   await sql`update people.students set status = 'archived' where id = ${sid}::uuid`;
   const r = await O("rosterAdd", { course_id: Q.course, student_ids: [sid] });
   eq(r.status, 409, JSON.stringify(r.json));
-  ok(JSON.stringify(r.json).includes("보관한 학생"));
+  ok(JSON.stringify(r.json).includes("명단에서 뺀 학생"));
   eq((await O("studentTrackSave", { student_id: sid, school_year: 2028 })).status, 409, "입시 등록");
   const [m] = await sql`select id::int as id from assess.assessments where legacy_ref = 'mock.exams:t1'`;
   ok([400, 409].includes((await O("mockTakerAdd", { id: m.id, student_ids: [sid] })).status), "모의 응시");

@@ -102,10 +102,10 @@ export function detailMain(app: App): TemplateResult {
     crumb: html`<a href=${tab === "info" ? toList(app) : href(app.ws, STU_TAB_MENU[tab])}>${MENUS.find((m) => m.key === STU_TAB_MENU[tab])?.name ?? "학생"}</a>`,
     title: html`${label(s)}`,
     // 사실 한 줄(학년 | 학교 | 센터)은 글자로, 칩은 상태(보관됨)에만(뼈대 확정 3절). 구분(입시 관리·실전특강·내신)은 학생 정보 탭의 구분 카드에
-    chips: html`${facts ? html`<span class="hfacts" data-testid="stu-facts">${facts}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}${part?.chips ?? nothing}`,
+    chips: html`${facts ? html`<span class="hfacts" data-testid="stu-facts">${facts}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">명단에서 뺌</span>` : nothing}${part?.chips ?? nothing}`,
     // 학생 정보 탭의 주된 일 = [정보 고치기](머리 주 단추 — 짜임 글 Zj4Wq8Rt2Kp6Ym3 1, 총괄 msg_cf40a2eaba08)
     save: part?.save, primary: part?.primary ?? (tab === "info" && can(app, "students", "editor") ? html`<button class="btn pri" @click=${() => openEdit(app)}>정보 고치기</button>` : undefined),
-    actions: html`${part?.actions ?? nothing}${can(app, "students", "admin") ? html`<button class="btn" @click=${() => void archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : nothing}<button class="btn" @click=${() => openHistory(app)}>바뀐 내역</button>`, // [바뀐 내역] + 탭 보조 단추(입시 [생기부] 숨기기 등) + 보관
+    actions: html`${part?.actions ?? nothing}${can(app, "students", "admin") ? html`<button class="btn" @click=${() => void archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "명단에 다시 넣기" : "명단에서 빼기"}</button>` : nothing}<button class="btn" @click=${() => openHistory(app)}>바뀐 내역</button>`, // [바뀐 내역] + 탭 보조 단추(입시 [생기부] 숨기기 등) + 보관
     tabs, tab,
   })}<div class="content">${body}</div>${part?.over ?? nothing}`;
 }
@@ -129,9 +129,9 @@ const KIND: Record<string, string> = { students: "학생 정보", class: "실전
 const OLD_KO: Record<string, string> = { 입학년도: COL_KO.entry_year };
 
 function openHistory(app: App): void {
-  const val = (v: unknown) => String(v ?? "") || "(없음)";
+  const val = (v: unknown) => String(v ?? "") || "빈칸";
   // 센터 칸은 서버가 번호(center_id)로 남긴다 — 이름으로 보인다('센터 3 → 5'로 보이던 것, 학생 메뉴 걷기 12-23)
-  const cen = (v: unknown) => v == null || v === "" ? "(없음)" : centersOf(app).find((c) => c.id === Number(v))?.name ?? `센터 ${String(v)}`;
+  const cen = (v: unknown) => v == null || v === "" ? "빈칸" : centersOf(app).find((c) => c.id === Number(v))?.name ?? `센터 ${String(v)}`;
   const shown = (k: string, v: unknown) => (k === "센터" ? cen(v) : val(v));
   const id = S.detail?.student.id ?? "";
   let got: Promise<Detail["history"]> | null = null;
@@ -156,15 +156,15 @@ async function archive(app: App, s: Student, archived: boolean): Promise<void> {
   if (!archived) { await runArchive(app, s, false, false); return; }
   const act = S.detail?.active_classes ?? [];
   let leave = false, busy = false;
-  openDialog("학생 보관", (close, redraw) => html`<div class="db" data-testid="stu-archive">
-      <p style="margin:0 0 10px">${label(s)} 학생을 보관할까요? 성적·기록은 그대로 남고 명단에서만 빠집니다.${app.ws === "weiz" || app.ws === "yonsei" ? " 열려 있는 학생 자소서 링크는 닫힙니다." : ""}</p>
+  openDialog("명단에서 빼기", (close, redraw) => html`<div class="db" data-testid="stu-archive">
+      <p style="margin:0 0 10px">${label(s)} 학생을 명단에서 뺄까요? 성적·기록은 그대로 남고, 언제든 [명단에 다시 넣기]로 되돌릴 수 있습니다.${app.ws === "weiz" || app.ws === "yonsei" ? " 열려 있는 학생 자소서 링크는 닫힙니다." : ""}</p>
       ${act.length ? html`<p style="margin:0 0 6px">이 학생은 실전특강 반 ${act.length}곳에 수강 중입니다.</p>
         <ul style="margin:0 0 10px;padding-left:18px">${act.map((c) => html`<li>${c.course} · ${c.class_name || "반 없음"}${c.course_active ? nothing : html` <span class="chip">쓰지 않는 과정</span>`}</li>`)}</ul>
         <label class="chk"><input type="checkbox" .checked=${leave} @change=${(e: Event) => { leave = (e.target as HTMLInputElement).checked; redraw(); }}>수강 중인 실전특강 반에서도 함께 빼기</label>
-        <p class="note" style="margin:6px 0 0">${leave ? "보관하면서 위 반 모두에서 '그만둠'으로 바꿉니다(실전특강 바뀐 내역에 남음)." : "반에는 그대로 남습니다. 나중에 실전특강 › 학생·반편성에서 뺄 수 있습니다."}</p>` : nothing}
+        <p class="note" style="margin:6px 0 0">${leave ? "명단에서 빼면서 위 반 모두에서 '그만둠'으로 바꿉니다(실전특강 바뀐 내역에 남음)." : "반에는 그대로 남습니다. 나중에 실전특강 › 학생·반편성에서 뺄 수 있습니다."}</p>` : nothing}
     </div>
     <div class="df"><button class="btn" @click=${close}>취소</button>
-      <button class="btn pri" ?disabled=${busy} @click=${async () => { busy = true; redraw(); const ok = await runArchive(app, s, true, act.length > 0 && leave, () => { busy = false; }); busy = false; if (ok) close(); else redraw(); }}>${busy ? "보관 중…" : "보관"}</button></div>`, { leave: savingLeave(() => busy), lock: () => busy });
+      <button class="btn pri" ?disabled=${busy} @click=${async () => { busy = true; redraw(); const ok = await runArchive(app, s, true, act.length > 0 && leave, () => { busy = false; }); busy = false; if (ok) close(); else redraw(); }}>${busy ? "빼는 중…" : "명단에서 빼기"}</button></div>`, { leave: savingLeave(() => busy), lock: () => busy });
 }
 
 /** sent = 서버 응답을 받은 때 — 창의 바쁨을 끈다(뒤의 목록·상세 다시 읽기는 저장 중이 아님) */
@@ -173,7 +173,7 @@ async function runArchive(app: App, s: Student, archived: boolean, leave: boolea
     const r = await api<{ left_classes?: number; links_closed?: number }>("studentArchive", { id: s.id, archived, ...(archived ? { leave_classes: leave } : {}) });
     sent?.();
     const more = [r.links_closed ? `학생 자소서 링크 ${r.links_closed}개를 닫았습니다.` : "", r.left_classes ? `실전특강 반 ${r.left_classes}곳에서 뺐습니다.` : ""].filter(Boolean).join(" ");
-    toast(`${archived ? "보관했습니다." : "보관을 해제했습니다."}${more ? ` ${more}` : ""}`, "ok");
+    toast(`${archived ? "명단에서 뺐습니다." : "명단에 다시 넣었습니다."}${more ? ` ${more}` : ""}`, "ok");
     await loadList(app);
     await loadDetail(app, s.id);
     return true;

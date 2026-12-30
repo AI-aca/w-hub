@@ -153,8 +153,8 @@ test("4: 점수가 없는 막대는 '-' — 하나도 없는 학생은 셋 다, 
 test("3: 일괄 PDF — 점수가 하나도 없는 학생은 빼고 이름을 미리 보여 줌, 모두 없으면 내려받지 않음", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, `${S.e2}/report?c=${encodeURIComponent("센터 2")}`);
-  await page.getByRole("button", { name: "일괄 PDF (ZIP)" }).click();
-  const dlg = page.getByRole("dialog", { name: "일괄 PDF (ZIP)" });
+  await page.getByRole("button", { name: "모두 PDF로 받기" }).click();
+  const dlg = page.getByRole("dialog", { name: "모두 PDF로 받기" });
   await expect(dlg).toBeVisible();
   await page.waitForTimeout(400); // 여는 움직임(사진용)
   await shot(page, "3_일괄_PDF");
@@ -167,7 +167,7 @@ test("3: 일괄 PDF — 점수가 하나도 없는 학생은 빼고 이름을 �
   // 중3 = 점수 없는 13 하나뿐
   await page.goto(`/#/weiz/mock/${S.e2}/report?g=${encodeURIComponent("중3")}`);
   await expect(page.locator(".mk-rp-list tbody tr")).toHaveCount(1);
-  await page.getByRole("button", { name: "일괄 이미지 (ZIP)" }).click();
+  await page.getByRole("button", { name: "모두 이미지로 받기" }).click();
   await expect(page.getByText("점수가 없어 뺀 학생 1명: 가상인원13")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
@@ -220,10 +220,10 @@ test("7: 엑셀 나눠 넣기의 센터 이름은 파일에 적힌 그대로, �
     rows: [{ name: NAMES[0], center: "센터 1", m: [7], s: [5] }, { name: NAMES[1], center: "센터 1", m: [6], s: [4] }, { name: NAMES[9], center: "센터 2", m: [8], s: [3] }], avg: { m: [7], s: [4] } }));
   await page.locator("input[type=file]").setInputFiles({ name: "가상.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(file) });
   const sel = page.locator(".mk-imp").getByLabel("센터", { exact: true });
-  await expect(page.locator(".mk-imp")).toContainText("넣을 칸 6 /");
+  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 6 /");
   await sel.scrollIntoViewIfNeeded();
   await sel.selectOption({ index: 1 });
-  await expect(page.locator(".mk-imp")).toContainText("넣을 칸 4 /");
+  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 4 /");
   await shot(page, "7_나눠넣기_센터");
   expect(await sel.locator("option").allTextContents()).toEqual(["전체 센터", "센터 1", "센터 2"]);
 });

@@ -21,6 +21,8 @@ const md = (at: string | null) => {
 /** 작업공간 A '생기부 진단만'(입시 관리 끔): 자소서·면접·지원·합격은 대상 아님 */
 const recOnly = (app: App, t: AdmSum) => app.ws !== "yonsei" && t.work_manage === false;
 const hasEssay = (t: AdmSum) => !!t.essay_at || t.essay_status !== "작성전";
+/** 합 · 불 한 글자 → 합격 · 불합격(대기 등은 그대로) */
+const pf = (v: string): string => (v === "합" ? "합격" : v === "불" ? "불합격" : v);
 const res = (t: AdmSum) => [t.result_1st, t.result_2nd, t.result_final, t.gifted_school, t.gifted_1st, t.gifted_2nd, t.gifted_final].some(Boolean)
   || (!!t.target && t.target !== UNSET);
 
@@ -50,7 +52,7 @@ export function tabLine(app: App, sum: TabSummary | undefined, key: TabKey): Tab
   }
   const a = sum.admission;
   if (!a) return { hidden: true, dim: false, line: "" };
-  if (!a.registered || !a.tracks.length) return none("대상 아님");
+  if (!a.registered || !a.tracks.length) return none("입시 명단에 없음");
   const ts = a.tracks; // 입시 학년도 늦은 차례(서버)
   if (key === "record") {
     const t = ts.find((x) => x.diag_at || x.files > 0);
@@ -58,7 +60,7 @@ export function tabLine(app: App, sum: TabSummary | undefined, key: TabKey): Tab
     return ok(t.diag_at ? `진단 ${md(t.diag_at)}` : `파일 ${t.files}개 · 진단 전`);
   }
   const mine = ts.filter((t) => !recOnly(app, t));
-  if (!mine.length) return none("대상 아님");
+  if (!mine.length) return none("생기부 진단만");
   if (key === "essay") {
     const t = mine.find(hasEssay);
     if (!t) return none("기록 없음");
@@ -71,9 +73,9 @@ export function tabLine(app: App, sum: TabSummary | undefined, key: TabKey): Tab
   const t = mine.find(res);
   if (!t) return none("기록 없음");
   const fin = t.result_1st === "불" ? "불" : t.result_final;
-  if (fin || t.result_1st) return ok(fin ? `최종 ${fin}` : `서류 ${t.result_1st}`);
+  if (fin || t.result_1st) return ok(fin ? `최종 ${pf(fin)}` : `서류 ${pf(t.result_1st)}`);
   if (t.target && t.target !== UNSET) return ok(t.target);
   // 영재학교만 넣은 학생: 합불이 있으면 합불, 없으면 학교 이름(합불이 하나도 없는데 '결과 있음'이라고 나왔다)
   const g = t.gifted_1st === "불" || t.gifted_2nd === "불" ? "불" : t.gifted_final;
-  return ok(g === "합" || g === "불" ? `영재학교 최종 ${g}` : t.gifted_2nd === "합" ? "영재학교 2차 합" : t.gifted_1st === "합" ? "영재학교 1차 합" : t.gifted_school || "결과 있음");
+  return ok(g === "합" || g === "불" ? `영재학교 최종 ${pf(g)}` : t.gifted_2nd === "합" ? "영재학교 2차 합격" : t.gifted_1st === "합" ? "영재학교 1차 합격" : t.gifted_school || "결과 있음");
 }

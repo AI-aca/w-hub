@@ -87,7 +87,7 @@ test("여러 명 등록: 서버 오류·끊김이면 줄이 모두 남음 → �
   await openReg(page, "여러 명");
   const names = ["가상걷기여럿가", "가상걷기여럿나", "가상걷기여럿다"];
   for (const [i, nm] of names.entries()) await reg(page).getByLabel(`${i + 1}번째 줄 이름`, { exact: true }).fill(nm);
-  await reg(page).getByLabel("기본 센터").selectOption({ index: 2 });
+  await reg(page).getByLabel("모두 이 센터로").selectOption({ index: 2 });
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "studentBulkSave", how);
     await regBtn(page).click();
@@ -134,38 +134,38 @@ test("보관: 서버 오류·끊김이면 확인 창이 남고 '보관했습니�
   await openAs(page, "owner@test.kr", one(S.arch));
   const head = page.locator("main .head");
   await expect(page.getByRole("heading", { name: "가상걷기보관" })).toBeVisible();
-  await head.getByRole("button", { name: "보관", exact: true }).click();
-  const d = page.getByRole("dialog", { name: "학생 보관" });
+  await head.getByRole("button", { name: "명단에서 빼기", exact: true }).click();
+  const d = page.getByRole("dialog", { name: "명단에서 빼기" });
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "studentArchive", how);
-    await d.getByRole("button", { name: "보관", exact: true }).click();
+    await d.getByRole("button", { name: "명단에서 빼기", exact: true }).click();
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
-    await noFalseSaved(page, /보관했습니다/);
+    await noFalseSaved(page, /명단에서 뺐습니다/);
     await expect(d, `${how}: 확인 창 남음`).toBeVisible();
-    await expect(d.getByRole("button", { name: "보관", exact: true }), `${how}: 다시 누를 수 있음`).toBeEnabled();
+    await expect(d.getByRole("button", { name: "명단에서 빼기", exact: true }), `${how}: 다시 누를 수 있음`).toBeEnabled();
     f.off();
   }
   expect((await call(request, "studentGet", { id: S.arch })).student.status).toBe("active");
   const n = countSent(page, "studentArchive");
-  await d.getByRole("button", { name: "보관", exact: true }).dblclick();
-  await expect(lastToast(page)).toContainText("보관했습니다");
+  await d.getByRole("button", { name: "명단에서 빼기", exact: true }).dblclick();
+  await expect(lastToast(page)).toContainText("명단에서 뺐습니다");
   await page.waitForTimeout(500);
   expect(n.n, "보냄 한 번").toBe(1);
   await page.reload();
-  await expect(head.getByRole("button", { name: "보관 해제" }), "새로 고쳐도 보관").toBeVisible({ timeout: 15_000 });
+  await expect(head.getByRole("button", { name: "명단에 다시 넣기" }), "새로 고쳐도 보관").toBeVisible({ timeout: 15_000 });
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "studentArchive", how);
-    await head.getByRole("button", { name: "보관 해제" }).click();
+    await head.getByRole("button", { name: "명단에 다시 넣기" }).click();
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
-    await noFalseSaved(page, /보관을 해제했습니다/);
-    await expect(head.getByRole("button", { name: "보관 해제" }), `${how}: 그대로 보관 해제 단추`).toBeVisible();
+    await noFalseSaved(page, /명단에 다시 넣었습니다/);
+    await expect(head.getByRole("button", { name: "명단에 다시 넣기" }), `${how}: 그대로 보관 해제 단추`).toBeVisible();
     f.off();
   }
   expect((await call(request, "studentGet", { id: S.arch })).student.status).toBe("archived");
-  await sent(page, "studentArchive", () => head.getByRole("button", { name: "보관 해제" }).click());
-  await expect(lastToast(page)).toContainText("보관을 해제했습니다");
+  await sent(page, "studentArchive", () => head.getByRole("button", { name: "명단에 다시 넣기" }).click());
+  await expect(lastToast(page)).toContainText("명단에 다시 넣었습니다");
   await page.reload();
-  await expect(head.getByRole("button", { name: "보관", exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(head.getByRole("button", { name: "명단에서 빼기", exact: true })).toBeVisible({ timeout: 15_000 });
 });
 
 test("보관: 두 창 — 한 창이 보관한 뒤 다른 창(보관 전 화면)의 [정보 고치기] 저장은 덮지 않고 동시 수정 안내", async ({ page, browser, request }) => {
@@ -174,9 +174,9 @@ test("보관: 두 창 — 한 창이 보관한 뒤 다른 창(보관 전 화면)
   await expect(b.getByRole("heading", { name: "가상걷기보관" })).toBeVisible();
   await b.locator("main .head").getByRole("button", { name: "정보 고치기" }).click();
   await editDlg(b).locator('input[name="school_name"]').fill("가상늦은중");
-  await page.locator("main .head").getByRole("button", { name: "보관", exact: true }).click();
-  await sent(page, "studentArchive", () => page.getByRole("dialog", { name: "학생 보관" }).getByRole("button", { name: "보관", exact: true }).click());
-  await expect(lastToast(page)).toContainText("보관했습니다");
+  await page.locator("main .head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
+  await sent(page, "studentArchive", () => page.getByRole("dialog", { name: "명단에서 빼기" }).getByRole("button", { name: "명단에서 빼기", exact: true }).click());
+  await expect(lastToast(page)).toContainText("명단에서 뺐습니다");
   await sent(b, "studentSave", () => editDlg(b).getByRole("button", { name: "저장", exact: true }).click());
   await expect(b.getByTestId("stu-conflict"), "늦은 창: 동시 수정 고르기").toBeVisible({ timeout: 15_000 });
   const s = (await call(request, "studentGet", { id: S.arch })).student;

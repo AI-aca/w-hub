@@ -118,7 +118,7 @@ test("(나-2) 관리 계정: 이미 있는 학생 등록 → 지원·합격에�
   await idle(page);
   await press(page.locator(".head").getByRole("button", { name: "+ 학생 등록" }));
   const reg = dlg(page, "학생 등록");
-  await press(reg.getByRole("tab", { name: "이미 있는 학생" }));
+  await press(reg.getByRole("tab", { name: "입시 명단에 넣기" }));
   const pk = reg.getByLabel("이미 있는 학생");
   await type(pk.getByLabel("학생 검색"), "가상이미");
   await press(pk.getByRole("radiogroup", { name: "넣을 학생" }).getByRole("radio").first());

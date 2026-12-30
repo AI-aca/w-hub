@@ -101,7 +101,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
   return html`<div class="content">${!ed ? viewOnlyLine("점수는") : s.own ? ownLine(s, subs) : nothing}
     <div class="pickbar">
       ${ed ? html`<button class="btn sm" @click=${() => addDialog(app)}>+ 학생 넣기</button>` : nothing}
-      <span class="note">${rows.length}명${hidden ? ` (조건 줄로 숨긴 ${hidden}명)` : ""}</span>
+      <span class="note">${rows.length}명${hidden ? ` (센터 · 학년을 골라 안 보이는 학생 ${hidden}명)` : ""}</span>
       <span class="note mki-more">→ 표 오른쪽에 칸이 더 있습니다</span>
       <div class="sp"></div>
       ${M.fresh ? html`<span class="note" aria-live="polite">${M.fresh}</span>` : nothing}
@@ -112,7 +112,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
       <thead>
         <tr><th class="fx" rowspan="2" style="left:0">번호</th><th class="fx" rowspan="2" style="left:40px;min-width:96px">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
           ${cols.map(([sb, i]) => html`<th class=${sb}>${s.items[sb][i].no}</th>`)}
-          ${areaCols.map((a) => html`<th rowspan="2" class="sumh ${a.sb}">${a.label}</th>`)}${subs.length === 2 ? html`<th rowspan="2" class="sumh">총계</th>` : nothing}${del ? html`<th rowspan="2">삭제</th>` : nothing}</tr>
+          ${areaCols.map((a) => html`<th rowspan="2" class="sumh ${a.sb}">${a.label}</th>`)}${subs.length === 2 ? html`<th rowspan="2" class="sumh">총점</th>` : nothing}${del ? html`<th rowspan="2">삭제</th>` : nothing}</tr>
         <tr>${cols.map(([sb, i]) => html`<th class=${sb} title=${s.items[sb][i].area}>${areaShort(s.items[sb][i].area) || "-"}</th>`)}</tr>
         <tr class="mx"><th class="fx mk-rl" style="left:0">만점</th><th class="fx" style="left:40px"></th><th></th><th></th>${cols.map(([sb, i]) => html`<th>${fmax(s.items[sb][i].max)}</th>`)}${areaCols.map((a) => html`<th>${fmax(amax(a.sb, a.ai))}</th>`)}${subs.length === 2 ? html`<th>${fmax(k.max.tot)}</th>` : nothing}${del ? html`<th></th>` : nothing}</tr>
         <tr class="av"><th class="fx mk-rl" style="left:0">평균</th><th class="fx" style="left:40px"></th><th></th><th></th>${cols.map(([sb, i]) => html`<th title="평균">${f1(ia(sb, i))}</th>`)}${areaCols.map((a) => html`<th>${f1(a.ai < 0 ? (a.sb === "math" ? k.A.mt : k.A.st) : (a.sb === "math" ? k.A.m : k.A.s)[a.ai])}</th>`)}${subs.length === 2 ? html`<th>${f1(k.A.tot)}</th>` : nothing}${del ? html`<th></th>` : nothing}</tr>
@@ -202,7 +202,7 @@ function addDialog(app: App): void {
         @input=${(e: Event) => { st.q = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void load(redraw); }}>
         <button class="btn" @click=${() => load(redraw)}>검색</button>
         ${studentReg.open ? html`<button class="btn" @click=${() => studentReg.open?.(app, { via: "scores_mock", done: (_n, _s, L) => made(L) })}>명부에 새 학생 등록</button>` : nothing}</div>
-      <p class="note">${st.searched ? "찾은 학생(명부 전체)" : "기본 목록: 영재학교·과학고·실전특강 지금 학생"} · 이미 넣은 학생은 빠져 있습니다.</p>
+      <p class="note">${st.searched ? "이름으로 찾은 학생" : "지금 다니는 입시 · 실전특강 학생"} · 이미 넣은 학생은 빠져 있습니다.</p>
       ${st.ferr ? failHere(st.ferr, () => void load(redraw)) : !st.rows ? html`<div class="loading">불러오는 중…</div>` : !st.rows.length ? html`<div class="empty" style="padding:20px">넣을 학생이 없습니다. 이름을 쓰고 [검색]을 누르세요.</div>` : html`
         <label class="note" style="display:flex;gap:6px;margin-bottom:6px"><input type="checkbox" .checked=${st.pick.size === st.rows.length}
           @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.rows!.forEach((r) => st.pick.add(r.id)); else st.pick.clear(); redraw(); }}> 모두 고르기</label>

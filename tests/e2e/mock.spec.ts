@@ -86,7 +86,7 @@ test("관리: 시험 만들기 → 모의고사 설정(문항·배점·커트라
   await expect(page.getByLabel("커트라인 1 그룹")).toHaveCount(0); // 실전특강 그룹 번호는 없앰(문서 61)
   await expect(page.locator(".main")).toContainText("환산 만점: 수학 36 + 과학 13.3 = 49.3");
   await expect(card("수학 문항")).toContainText("4문항 · 만점 30");
-  await expect(page.locator(".chip", { hasText: "시행 2026-11-07" })).toBeVisible();
+  await expect(page.locator(".chip", { hasText: "시험 본 날 2026-11-07" })).toBeVisible();
   await expect(saved).toHaveText("저장됨");
   // 서버에 칸마다 들어갔는지(새로 고치지 않고 API 로)
   await expect.poll(async () => { const g = await call(request, S.owner, "mockGet", { id }); return [g.exam.date, g.items.math.map((x: J) => `${x.no}:${x.area}:${x.max}`).join(","), g.items.sci.length, g.cutoffs[0].math, g.cutoffs[0].sci].join("|"); })
@@ -109,12 +109,12 @@ test("모의고사 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_
   await expect(box).toBeChecked(); // 저장 값 true = 체크 켜짐
   await box.uncheck(); // 누르면 바로 저장
   await expect.poll(saved).toBe(false);
-  await expect(page.locator(".chip", { hasText: "모의 종합 반영 안 함" })).toBeVisible();
+  await expect(page.locator(".chip", { hasText: "모의 평균에서 뺀 시험" })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel(/모의 종합에 반영/)).not.toBeChecked();
   await page.getByLabel(/모의 종합에 반영/).check();
   await expect.poll(saved).toBe(true);
-  await expect(page.locator(".chip", { hasText: "모의 종합 반영 안 함" })).toHaveCount(0);
+  await expect(page.locator(".chip", { hasText: "모의 평균에서 뺀 시험" })).toHaveCount(0);
 });
 
 test("미리 훑기 ①②⑦: 메뉴 주소·옛 주소로 들어와도 [뒤로]가 홈으로, 없는 세부 주소는 안내, 새 시험 만들기 주 단추는 시험 목록에만(성적 입력은 보조 단추)", async ({ page }) => {
@@ -217,7 +217,7 @@ test("검수 D: 다른 메뉴에 갔다 같은 시험으로 돌아와도 5초 �
   await call(request, S.owner, "mockCell", { id: S.exam, attempt_id: ma.id, item_id: sh.items.math[0].id, value: 4, from: null });
   await call(request, S.owner, "mockRev", { id: S.exam, ping: true });
   await expect(page.getByLabel("모의마 수학 1번")).toHaveValue("4", { timeout: 15_000 });
-  await expect(page.locator(".chip", { hasText: "함께 보는 중" })).toContainText("owner@test.kr", { timeout: 15_000 });
+  await expect(page.locator(".chip", { hasText: "지금 같이 보는 분" })).toContainText("owner@test.kr", { timeout: 15_000 });
 });
 
 test("검수 E: 늦게 온 새로 받기 응답이 방금 저장한 값을 옛 값으로 덮지 않음", async ({ page, request }) => {
@@ -377,9 +377,9 @@ test("종합성적·순위별 정리: 계산 파일 결과, 백분위 설명, �
   await expect(tb).not.toContainText("보존용");
   // 모의라: 수학 10+10+5+5 = 30 → 수학 계 1등
   await expect(tb.locator("tr", { hasText: "모의라" })).toContainText("30.0");
-  await expect(page.locator(".main")).toContainText("백분위는 석차 ÷ 응시자 수");
+  await expect(page.locator(".main")).toContainText("상위 %(백분위)는 석차 ÷ 응시자 수");
   await page.getByRole("button", { name: "구간별 환산 평균" }).click(); // 표 위 카드에서 창으로(총괄 12-25)
-  await expect(page.locator("dialog[open]", { hasText: "백분위 구간별 환산 점수 평균" }).locator("tbody tr")).toHaveCount(2);
+  await expect(page.locator("dialog[open]", { hasText: "상위 % 구간별 환산 총점 평균" }).locator("tbody tr")).toHaveCount(2);
   await page.keyboard.press("Escape");
   await shot(page, "53_모의_종합성적");
   await page.getByRole("checkbox", { name: "과거 자료 보기" }).click();
@@ -387,7 +387,7 @@ test("종합성적·순위별 정리: 계산 파일 결과, 백분위 설명, �
   await expect(tb).toContainText("대치");
   await expect(tb).not.toContainText("옛응시자"); // 열람에게는 옛 이름을 보내지 않음
   await page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "순위별 정리", exact: true }).click();
-  await page.getByLabel("기준").selectOption("mt");
+  await page.getByLabel("석차 매길 점수").selectOption("mt");
   await expect(page.locator("table.res tbody tr").first()).toContainText("모의라");
   await shot(page, "54_모의_순위별정리");
 });

@@ -103,10 +103,10 @@ export function schoolMain(app: App): TemplateResult {
   const few = t.labels.length < MIN_TREND;
   // 두 그래프는 나란히(공용 두 구역 6+6 — 그래프는 읽기 폭 760 에서 멈추므로 넓은 화면의 남는 폭을 둘째 그래프에, 1100 아래 한 줄) · 표는 상자 폭 그대로(항목 117)
   return wrap(html`${few ? html`<p class="note" data-testid="nr-few">${trendFew(t.labels.length)}</p>` : duo(
-    html`<div class="card"><div class="ch"><h3>평균 점수</h3><span class="note">${N.school ? schoolName() : "기록 많은 학교 8곳 · 센터 전체"}</span></div><div class="cb">${lines(t.labels, t.avg)}</div></div>`,
+    html`<div class="card"><div class="ch"><h3>평균 점수</h3><span class="note">${N.school ? schoolName() : `점수가 많은 학교 ${t.avg.filter((s) => !s.center).length}곳 · 센터 전체`}</span></div><div class="cb">${lines(t.labels, t.avg)}</div></div>`,
     html`<div class="card"><div class="ch"><h3>90점 이상 비율 (%)</h3></div><div class="cb">${lines(t.labels, t.p90, "%")}</div></div>`, "6+6")}
-    <div class=${few ? "card" : "card nr-mt"}><div class="ch"><h3>회차별 표</h3><span class="note">${N.school ? schoolName() : "센터 전체"}</span></div>
-      <div class="cb flush">${table(["회차", "응시", "평균", "만점", "90점 이상", "최고", "최저"], t.table, "", { keys: ["회차", "응시", "평균"], redraw: () => app.redraw() })}</div></div>`);
+    <div class=${few ? "card" : "card nr-mt"}><div class="ch"><h3>시험별 표</h3><span class="note">${N.school ? schoolName() : "센터 전체"}</span></div>
+      <div class="cb flush">${table(["시험", "응시(명)", "평균", "만점(명)", "90점 이상(명)", "최고", "최저"], t.table, "", { keys: ["시험", "응시(명)", "평균"], redraw: () => app.redraw() })}</div></div>`);
 }
 
 /** 학생별 점수 추이(원본 rRenderTStudent): 위 = 이름 검색(센터 전체)·학생 고르기·앞 학생 · 다음 학생, 아래 = 학교 표 또는 한 학생 */
@@ -145,16 +145,16 @@ export function studentMain(app: App): TemplateResult {
       <span class="note">위 조건 줄에서 학교·학년을 고르면 목록이 좁혀집니다</span></div></div>`;
   if (!me) {
     if (!people.length) return wrap(html`${bar}<div class="card"><div class="empty blank"><p>이 센터에 입력된 ${N.subject} 성적이 없습니다.</p>${inputGo(app)}</div></div>`);
-    if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">학교나 학생을 고르면 회차별 점수가 나옵니다</div></div>`);
+    if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">학교나 학생을 고르면 시험별 점수가 나옵니다</div></div>`);
     const t = schoolTable(all, inSchool, N.school);
-    return wrap(html`${bar}<div class="card"><div class="ch"><h3>${schoolName()} ${N.grade ? `${N.grade}학년(올해 기준)` : "전체"} 학생별 점수</h3>
-      <span class="note">${inSchool.length}명 · 이름을 누르면 개인 추이</span></div><div class="cb">${studentTable(t.labels, t.lines, go)}</div></div>`);
+    return wrap(html`${bar}<div class="card"><div class="ch"><h3>${schoolName()} ${N.grade ? `${N.grade}학년(올해)` : "전체"} 학생별 점수</h3>
+      <span class="note">${inSchool.length}명 · 이름을 누르면 그 학생의 점수 변화</span></div><div class="cb">${studentTable(t.labels, t.lines, go)}</div></div>`);
   }
   const v = personView(all, me.key);
   const meUrl = stuHref(me.key);
   return wrap(html`${bar}<div class="card"><div class="ch"><h3>${stuName(me.name, meUrl, { sheet: "" })}</h3>
-    <span class="note">${me.school} · ${me.grade >= 1 && me.grade <= 3 ? `지금 ${me.grade}학년` : `${me.entry}입학`} · ${N.subject}</span>
-    <span class="sp"></span>${meUrl ? html`<a class="lnk" href=${meUrl}>학생 상세</a>` : nothing}</div>
+    <span class="note">${me.school} · ${me.grade >= 1 && me.grade <= 3 ? `올해 ${me.grade}학년` : `${me.entry}년 입학`} · ${N.subject}</span>
+    <span class="sp"></span>${meUrl ? html`<a class="lnk" href=${meUrl}>학생 화면 열기</a>` : nothing}</div>
     <div class="cb">${v.labels.length < MIN_TREND ? html`<p class="note" data-testid="nr-few" style="margin:0">${trendFew(v.labels.length)}</p>`
       : lines(v.labels, [...(v.subs.length ? v.subs : [{ label: me.name, data: v.score }]), { label: "같은 학교·학년 평균", data: v.avg, center: true }], "", true)}
       <div style="margin-top:12px">${personTable(v.cells, v.tones)}</div>

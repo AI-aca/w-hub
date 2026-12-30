@@ -204,6 +204,6 @@ test("등록 · 옮기기: 꼭 넣을 칸을 화면에 적는다", async ({ page
   await open(page, "students");
   await page.getByRole("button", { name: /학생 등록/ }).first().click();
   await page.getByRole("tab", { name: "여러 명" }).or(page.getByRole("button", { name: "여러 명" })).first().click();
-  await expect(page.getByText("기본 센터와 줄마다 이름은 꼭 넣습니다.")).toBeVisible();
-  await expect(page.getByText("기본 센터 *")).toBeVisible();
+  await expect(page.getByText("센터와 줄마다 이름은 꼭 넣습니다.")).toBeVisible();
+  await expect(page.getByText("모두 이 센터로 *")).toBeVisible();
 });

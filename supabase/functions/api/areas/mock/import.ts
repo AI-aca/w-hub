@@ -132,7 +132,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
     const c = centers.find((x) => x.text === r.center);
     if (!c) continue;
     if (r.sid) {
-      const s = who.get(r.sid), why = !s ? "그 학생 번호의 학생이 명부에 없습니다" : s.status !== "active" ? "보관한 학생입니다"
+      const s = who.get(r.sid), why = !s ? "그 학생 번호의 학생이 명부에 없습니다" : s.status !== "active" ? "명단에서 뺀 학생입니다"
         : !inCenters(access, s.center_id) ? "담당 센터의 학생이 아닙니다" : !isNamed(r.name, s) ? `그 학생 번호는 ${s.name}${s.tag ? ` ${s.tag}` : ""} 학생입니다` : "";
       if (why) wrong.push(`${r.name}(${c.name}): ${why}`);
       else targets.push({ row: r, center_id: c.id, student_id: s!.id, taker: "" });

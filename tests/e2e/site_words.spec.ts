@@ -64,7 +64,7 @@ test("8 학생 탭 빈 자리: 입력 권한이면 입력 화면 링크(모의�
   await expect(page.getByTestId("stu-naesin").getByRole("link", { name: "내신 성적 입력으로" })).toHaveAttribute("href", new RegExp(`#/${WS}/naesin/input$`));
   await page.goto(`/#/${WS}/students/${I.빈}/class`);
   await calm(page);
-  const go = page.locator(".main").getByRole("link", { name: "실전특강 학생·반편성으로" });
+  const go = page.locator(".main").getByRole("link", { name: "실전특강 반에 넣으러 가기" });
   await expect(go).toBeVisible();
   await shot(page, "02_학생_실전특강_빈자리");
   await go.click();
@@ -86,7 +86,7 @@ test("8·32 구분 카드: 반 없음 옆 [학생·반편성으로](수업 입�
   await open(page, `/#/${WS}/students/${I.빈}`);
   await calm(page);
   const card = page.getByLabel("학생 구분");
-  await expect(card.getByRole("link", { name: "학생·반편성으로" })).toBeVisible();
+  await expect(card.getByRole("link", { name: "실전특강 반에 넣으러 가기" })).toBeVisible();
   await expect(card).not.toContainText("입시 등록은 학생 관리 권한, 또는 학생 입력과 입시 입력 권한이 함께 있어야 합니다.");
   const p2 = await browser.newPage();
   await open(p2, `/#/${WS}/students/${I.빈}`, VW);
@@ -94,7 +94,7 @@ test("8·32 구분 카드: 반 없음 옆 [학생·반편성으로](수업 입�
   const c2 = p2.getByLabel("학생 구분");
   await expect(c2).toContainText("입시 등록은 학생 관리 권한, 또는 학생 입력과 입시 입력 권한이 함께 있어야 합니다.");
   await expect(c2.getByRole("button", { name: "입시 등록" })).toHaveCount(0);
-  await expect(c2.getByRole("link", { name: "학생·반편성으로" })).toHaveCount(0);
+  await expect(c2.getByRole("link", { name: "실전특강 반에 넣으러 가기" })).toHaveCount(0);
   await shot(p2, "03_구분카드_열람");
   await p2.close();
 });

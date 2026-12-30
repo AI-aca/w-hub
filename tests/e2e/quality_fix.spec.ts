@@ -149,9 +149,9 @@ test("학생 등록: 연락처 자동 형식·학교 이름 정리, 같은 학�
   await call(request, "studentSave", { name: "가상연락", center_id: g.center_id, school_name: "가상 중학교" });
   await page.goto(`/#/weiz/students/${id}`);
   await page.reload();
-  await page.getByRole("button", { name: "보관 해제" }).click();
+  await page.getByRole("button", { name: "명단에 다시 넣기" }).click();
   if (await dlg(page).count()) await dlg(page).getByRole("button").last().click();
-  await expect(page.locator(".toast").last()).toContainText("이미 명단에 있어 보관을 풀 수 없습니다");
+  await expect(page.locator(".toast").last()).toContainText("이미 명단에 있어 다시 넣을 수 없습니다");
   await shot(page, "QF_보관해제_같은학생");
   expect((await call(request, "studentGet", { id })).student.status).toBe("archived");
 });
