@@ -39,7 +39,9 @@ test("요일별 시간표: 탭 이름 · [시간 고치기] · 수업 시각 · 
   await expect(page.locator("table.tt").getByRole("button", { name: /시간 고치기$/ }).first()).toHaveText("시간 고치기");
   await expect(page.getByTestId("tt-periods").locator("h3")).toHaveText("수업 시각");
   await expect(page.getByTestId("tt-weekkinds")).toContainText("모의고사 보는 주 시간표");
-  await expect(page.getByTestId("tt-teachers")).toContainText(/· 수업 \d+번/);
+  const tea = page.getByTestId("tt-teachers");
+  await expect(tea.locator("thead th")).toHaveText(["반", "과목", "선생님", "맡은 수업"]);
+  await expect(tea.locator("tbody tr").first().locator("td").last()).toHaveText(/^\d+번$/);
   await expect(page.locator(".main")).not.toContainText(/요일 틀|날짜별 회차|정상주|교시 구성|주차 한꺼번에/);
 });
 

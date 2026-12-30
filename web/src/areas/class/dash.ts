@@ -155,7 +155,8 @@ function colsOf(d: EvResp): Col[] {
     ...sci.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => noRec(r) ? null : r.sub[s.id] ?? null, num: true })), { k: "sci", l: "과학 평균", v: (r) => noRec(r) ? null : r.sci, num: true },
     { k: "ntM", l: "오답노트 미흡", v: (r) => noRec(r) ? null : r.ntM, num: true }, { k: "ntS", l: "이론노트 미흡", v: (r) => noRec(r) ? null : r.ntS, num: true },
     { k: "mock", l: MOCK_MEAN, v: (r) => r.mockRecent, num: true }, { k: "final", l: "총점", v: (r) => noRec(r) ? null : r.final, num: true },
-    { k: "h1", l: "1지망 판단", v: (r) => r.h1?.m ?? -999 },
+    // 1지망은 세 칸(엑셀과 같음): 학교 · 판단 · 합격선과 차이. 판단의 정렬은 차이 차례
+    { k: "hs", l: "1지망", v: (r) => r.hope1 || null }, { k: "h1", l: "1지망 판단", v: (r) => r.h1?.m ?? null }, { k: "hm", l: "합격선과 차이", v: (r) => r.h1?.m ?? null, num: true },
   ];
 }
 /** 화면 정렬 차례(D.sort · D.desc) */
@@ -164,7 +165,7 @@ function sorted(d: EvResp, cols: Col[]): EvRow[] {
   return [...d.rows].sort((a, b) => {
     if (noRec(a) !== noRec(b)) return noRec(a) ? 1 : -1; // 기록 없음 학생은 어느 정렬이든 맨 아래
     const x = sc.k === "name" ? a.name : sc.v(a), y = sc.k === "name" ? b.name : sc.v(b); // 이름 정렬은 구별 글까지(이름이 같으면 학교 차례)
-    if (sc.k === "sch" && (x == null) !== (y == null)) return x == null ? 1 : -1; // 학교가 빈 학생은 어느 쪽이든 아래
+    if (["sch", "hs", "h1", "hm"].includes(sc.k) && (x == null) !== (y == null)) return x == null ? 1 : -1; // 학교 · 1지망이 빈 학생은 어느 쪽이든 아래
     const c = typeof x === "number" && typeof y === "number" ? x - y : x == null ? 1 : y == null ? -1 : String(x).localeCompare(String(y), "ko");
     return D.desc ? -c : c;
   });
@@ -177,7 +178,7 @@ function whyOf(app: App, cls: number, list: EvRow[]): (sid: string) => Why {
 const alertText = (w: Why): string => w.alert == null ? "확인 전" : w.alert ? `${w.alert}건` : "";
 /** 엑셀: 시트 하나(머리 한 줄 + 학생 줄). 1지망 판단은 학교 · 판단 · 안전선과의 차이 세 칸으로 나눔 */
 function exportDash(app: App, d: EvResp, cname: string): void {
-  const cols = colsOf(d).filter((c) => c.k !== "h1"), why = whyOf(app, EVC.cls, d.rows.filter((r) => r.final != null && !noRec(r)));
+  const cols = colsOf(d).filter((c) => !["hs", "h1", "hm"].includes(c.k)), why = whyOf(app, EVC.cls, d.rows.filter((r) => r.final != null && !noRec(r)));
   const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : c.k === "final" && noRec(r) ? "기록 없음" : v ?? ""; }),
     r.hope1 || "", r.h1?.pv ?? "", numFmt(r.h1?.m ?? null, "0.0"), why(r.student_id).low, alertText(why(r.student_id))]);
   // 파일 이름 날짜 = 실전특강 화면의 오늘(class/state today — PR 316 에서 한국 날짜 kstDay 로 바뀜)
@@ -194,7 +195,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   const careTo = (r: EvRow, text: string, what: string) => text ? html`<a class="lnk" href=${careHref(app, "class", cls, "all", null, r.student_id)} aria-label=${`${r.name} ${what} 관리 대상으로`}>${text}</a>` : "-";
   const cols = colsOf(d);
   const rows = sorted(d, cols);
-  const sortBy = (k: string) => { D.desc = D.sort === k ? !D.desc : !["rank", "name", "sch", "ntM", "ntS"].includes(k); D.sort = k; redraw(); };
+  const sortBy = (k: string) => { D.desc = D.sort === k ? !D.desc : !["rank", "name", "sch", "hs", "ntM", "ntS"].includes(k); D.sort = k; redraw(); };
   // 학생 이름 → 학생 요약 옆 창(data-sheet — 다른 메뉴 표와 같게, main.ts sheetClick. 학생 열람 권한이 있을 때만, 검수 6).
   //   줄을 누르면 여는 학생 상세 옆 창과 겹치지 않게 줄은 이름(링크) 누름을 받지 않는다. 학생 상세 옆 창(dialog) 안의 이름은 sheetClick 이 가로채지 않아 학생 화면으로 바로 간다
   const toStudent = can(app, "students", "viewer");
@@ -207,7 +208,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   // 학생 상세 = 평가 상세 칸의 글 링크 [보기](줄 누르기 없음 — 틀 기준 12-20: 이름은 학생 요약, 같은 곳 두 번째 길 없음). 닫으면 커서가 이 링크로 돌아옴
   const see = (r: EvRow) => html`<a class="btn sm" href=${`${base}/${encodeURIComponent(r.student_id)}`} data-act="detail" aria-label=${`${r.name} 성적 자세히`}
     @click=${(e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); choose(r.student_id, e.currentTarget as HTMLElement); }}>성적 자세히</a>`;
-  const h1 = (r: EvRow) => r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${r.hope1}${r.h1.m == null ? "" : ` · 합격선 ${sg(r.h1.m)}점`}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
+  const h1 = (r: EvRow) => r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
   const nPart = list.filter((r) => r.mockPart?.length).length;
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
   const near = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m < 0 && r.h1.m >= -10).length;
@@ -228,7 +229,9 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
       if (c.k === "sch") return html`${schoolTd(r.student_id)}<td class="c">${see(r)}</td><td class="c">${careTo(r, why(r.student_id).low, LOW5)}</td><td class="c">${why(r.student_id).alert == null ? html`<span class="note">확인 전</span>` : careTo(r, alertText(why(r.student_id)), `경보 ${why(r.student_id).alert}건`)}</td>`;
       if (c.k === "rank") return html`<td class="num">${v ?? html`<span class="note">-</span>`}</td>`;
       if (c.k === "final" && noRec(r)) return html`<td class="num"><span class="note">기록 없음</span></td>`;
+      if (c.k === "hs") return html`<td data-wrap="mid">${v ? schoolLabel(String(v)) : html`<span class="note">-</span>`}</td>`;
       if (c.k === "h1") return html`<td style="white-space:nowrap">${h1(r)}</td>`;
+      if (c.k === "hm") return html`<td class="num">${v == null ? html`<span class="note">-</span>` : sg(v as number)}</td>`;
       if (c.k === "mock") return html`<td class="num" style="white-space:nowrap">${f1(v as number | null)}${partTag(r.mockPart, r.trend)}</td>`;
       if (c.k === "ntM" || c.k === "ntS") return html`<td class="num">${v == null ? html`<span class="note">-</span>` : v ? html`<b style="color:var(--warn)">${v}</b>` : html`<span class="note">0</span>`}</td>`;
       return html`<td class="num">${c.k === "final" ? html`<b>${f1(v as number | null)}</b>` : f1(v as number | null)}</td>`;
@@ -292,8 +295,9 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
     </div>
     ${mockSkipTable(app, EVC.cls, d, r)}
     <h4>항목별 점수 <span class="note" style="font-weight:400">100점으로 바꾼 점수 · 태도 점수 = 100 − 태도 지적×${pt.beh} · ${actWord(d)} = ${byCount ? `발표 횟수×${pt.act}, 100까지` : "수업 참여 등급 평균"}</span></h4>
-    <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>과목</th>${items.map(([, l, k]) => html`<th class="num" title=${HOW[k]}>${l}<br><small>(전체의 ${Math.round(Number(W[k] ?? 0) / wsum * 100)}%)</small></th>`)}<th class="num">노트 미흡<br>횟수</th><th class="num">노트<br>감점</th><th class="num">과목 점수</th><th class="num">반 평균 대비</th></tr></thead>
-      <tbody>${subs.map((s) => { const c = r.comp[s.id], a = st.sub[s.id]; return html`<tr><td class="l">${s.name}</td>
+    <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>과목</th>${items.map(([, l, k]) => html`<th class="num" title=${HOW[k]}>${l}</th>`)}<th class="num">노트 미흡<br>횟수</th><th class="num">노트<br>감점</th><th class="num">과목 점수</th><th class="num">반 평균 대비</th></tr></thead>
+      <tbody><tr data-testid="share-row"><td class="l note">비율</td>${items.map(([, , k]) => html`<td class="num note">${Math.round(Number(W[k] ?? 0) / wsum * 100)}%</td>`)}<td class="num note">-</td><td class="num note">-</td><td class="num note">-</td><td class="num note">-</td></tr>
+      ${subs.map((s) => { const c = r.comp[s.id], a = st.sub[s.id]; return html`<tr><td class="l">${s.name}</td>
         ${items.map(([f]) => { const v = c[f] as number | null; return html`<td class="num" style=${v != null && v < 60 ? "color:var(--bad)" : ""}>${f1(v)}</td>`; })}
         <td class="num">${c.nt ? html`<b style="color:var(--warn)">${c.nt}</b>` : "0"}</td><td class="num">${c.nt ? html`<b style="color:var(--warn)">−${f1(c.ded)}</b>` : "0"}</td><td class="num"><b>${f1(c.total)}</b></td><td class="num">${a != null ? sg(c.total - a) : ""}</td></tr>`; })}</tbody></table></div>
     <p class="note" style="margin:4px 0 12px">빨간 숫자: 60점 아래</p>

@@ -84,17 +84,12 @@ function teachers(): TemplateResult | typeof nothing {
   const ss = t.sessions.filter((s) => s.kind === "class");
   if (ss.length) for (const s of ss) s.cells.forEach(put); else for (const x of t.slots) x.cells.forEach(put);
   if (!cnt.size) return nothing;
-  const cls = classes();
-  const subIds = [...new Set([...cnt.keys()].map((k) => Number(k.split(":")[1])))];
-  const subs = (S.meta?.subjects ?? []).filter((s) => subIds.includes(s.id));
-  return html`<section class="card" data-testid="tt-teachers" style="margin-top:var(--sp-4)"><div class="ch"><h3>담당 선생님</h3><span class="note">${ss.length ? "많이 맡은 분이 먼저" : "요일별 시간표에서 셈"}</span></div>
-    <div class="cb"><div class="tbox"><table class="t" aria-label="반 · 과목별 담당 선생님"><thead><tr><th class="l">반</th>${subs.map((s) => html`<th>${s.name}</th>`)}</tr></thead>
-    <tbody>${cls.map((c) => html`<tr><td class="l">${c.name}</td>${subs.map((s) => {
-      const m = cnt.get(`${c.id}:${s.id}`);
-      if (!m) return html`<td class="c note">-</td>`;
-      const list = [...m].sort((a, b) => b[1] - a[1] || staffName(a[0]).localeCompare(staffName(b[0]), "ko"));
-      return html`<td class="c">${list.map(([id, n], i) => html`${i ? " · " : ""}<span class="nw">${staffName(id) || "-"}${ss.length ? html` <small class="note">· 수업 ${n}번</small>` : nothing}</span>`)}</td>`;
-    })}</tr>`)}</tbody></table></div></div></section>`;
+  // 한 줄 = 반 · 과목 · 선생님 하나(반 차례 → 과목 차례 → 많이 맡은 분 먼저)
+  const rows = classes().flatMap((c) => (S.meta?.subjects ?? []).flatMap((sb) => [...cnt.get(`${c.id}:${sb.id}`) ?? []]
+    .sort((a, b) => b[1] - a[1] || staffName(a[0]).localeCompare(staffName(b[0]), "ko")).map(([id, n]) => ({ c: c.name, s: sb.name, t: staffName(id) || "-", n }))));
+  return html`<section class="card" data-testid="tt-teachers" style="margin-top:var(--sp-4)"><div class="ch"><h3>담당 선생님</h3><span class="note">${ss.length ? "한 과목을 여럿이 맡으면 많이 맡은 분이 먼저" : "요일별 시간표에서 셈"}</span></div>
+    <div class="cb"><div class="tbox"><table class="t" aria-label="반 · 과목별 담당 선생님"><thead><tr><th class="l">반</th><th>과목</th><th>선생님</th>${ss.length ? html`<th class="num">맡은 수업</th>` : nothing}</tr></thead>
+    <tbody>${rows.map((r) => html`<tr><td class="l">${r.c}</td><td>${r.s}</td><td>${r.t}</td>${ss.length ? html`<td class="num">${r.n}번</td>` : nothing}</tr>`)}</tbody></table></div></div></section>`;
 }
 
 /** 회차의 요일 · 시간 열쇠와, 월요일부터 시간 차례로 늘어놓은 열쇠들 */

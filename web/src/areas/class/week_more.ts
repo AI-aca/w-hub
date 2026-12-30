@@ -15,7 +15,7 @@ import { classCond } from "./cond";
 import { carText } from "./evaltext";
 import { track } from "./busy";
 import { saveErr } from "./log";
-import { className, classes, S, staffName, subjName } from "./state";
+import { className, classes, S, staffName, subjName, today } from "./state";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
 import { type PRead, readPaste } from "./week_paste";
 import { AREA, ATT_OPTS, attStyle, BLOCKED, BOX_SEL, D, fresh, type Field, type Grid, type GRow, held, hwLine, itemScore, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk } from "./week_state";
@@ -121,9 +121,9 @@ export function fillView(app: App, st: Status, p: Pick): TemplateResult {
   const nw = nowWeek(st.weeks), now = nw?.id, nowWord = nw ? weekWord(nw) : "";
   const cell = (w: Wk, c: (typeof cols)[number]) => st.cells.find((x) => x.week_id === w.id && x.class_id === c.class_id && x.subject_id === c.subject_id);
   return html`<div class="tbox"><table class="t" aria-label="주간 기록 안 쓴 곳">
-    <thead><tr><th class="l">주</th>${cols.map((c) => html`<th title=${staffName(c.staff_id)}>${className(c.class_id)} ${subjName(c.subject_id)}</th>`)}</tr></thead>
+    <thead><tr><th class="l">주차</th><th>시작 날짜</th><th>때</th>${cols.map((c) => html`<th title=${staffName(c.staff_id)}>${className(c.class_id)} ${subjName(c.subject_id)}</th>`)}</tr></thead>
     <tbody>${st.weeks.map((w) => html`<tr class=${w.id === now ? "pick" : ""}>
-      <td class="l">${w.label}${w.from ? html` <span class="note">${mdw(w.from)}</span>` : nothing}${w.id === now && nowWord ? html` <span class="chip info">${nowWord}</span>` : nothing}</td>
+      <td class="l">${w.label}</td><td>${w.from ? mdw(w.from) : "-"}</td><td>${w.id === now && nowWord ? html`<span class="chip info">${nowWord}</span>` : html`<span class="note">${!w.from ? "-" : w.from <= today() ? "지남" : "앞으로"}</span>`}</td>
       ${cols.map((c) => {
         const x = cell(w, c);
         if (!x || !x.session_id) return html`<td class="note">-</td>`;

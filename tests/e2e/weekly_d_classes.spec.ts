@@ -125,7 +125,7 @@ for (const n of [3, 5]) {
     await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
     await ownerAt(page, T, "status"); await heading("주간 기록");
     const st = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
-    await expect(st.locator("thead th")).toHaveCount(n * 2 + 1); // 주 + 반마다 수학·과학
+    await expect(st.locator("thead th")).toHaveCount(n * 2 + 3); // 주차 · 시작 날짜 · 때 + 반마다 수학·과학
     await expect(st.locator("thead th").last()).toContainText(`W${n}반`);
     await expect(st.locator("thead th").last()).toHaveAttribute("title", "반과학");
     await shot(page, `62_반${n}개_입력현황`);
