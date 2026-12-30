@@ -544,6 +544,9 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
   const pv = await paperOpen(page, page.getByRole("button", { name: "보기·인쇄" }), "문항 리포트", "an_paper_문항리포트");
   await expect(pv.locator(".paper-info")).toContainText("문항중 2학년 1학기 중간고사 · 수학");
   expect(await rowsOf("dialog.pv .paper table.rp-q")).toEqual(screen);
+  // 칸 사이 세로 선은 화면 표에만(끝 칸 빼고 모두) · 종이 표에는 없음
+  const lines = (sel: string) => page.locator(`${sel} tr`).evaluateAll((rs) => [...new Set(rs.map((r) => [...r.children].slice(0, -1).map((c) => getComputedStyle(c).borderRightWidth)).flat())]);
+  expect([await lines(".main .rs-q"), await lines("dialog.pv .paper table.rp-q")], "세로 선: 화면 · 종이").toEqual([["1px"], ["0px"]]);
   await closePv(page);
 });
 
