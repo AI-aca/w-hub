@@ -113,7 +113,7 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q new_student_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && "${DENO[@]}" test -A -q area_multi_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q area_multi_test.ts) # 물어보기 ask_test.ts 도 이 파일이 불러 함께 돈다
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q request_fixed_test.ts)
 bash tests/local/db_reset.sh

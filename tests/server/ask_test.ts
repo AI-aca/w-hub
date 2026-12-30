@@ -1,0 +1,214 @@
+// 물어보기(챗봇) 서버 시험: 안내 글에서 찾기 · 화면 표 · 권한마다 다른 답 · 모르는 물음 · AI 고르기(가짜 응답).
+// 가상 자료만. 로컬 Postgres(db_reset 후). 실제 AI 를 부르지 않는다(fetch 를 가짜로 바꿔 보낸 글까지 본다).
+// CI 는 area_multi_test.ts 가 이 파일을 불러 함께 돈다. 그래서 만든 줄 · 켠 영역을 끝에 되돌리고, 구글 로그인 대신 세션 줄을 직접 넣는다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
+import { deepStrictEqual, ok } from "node:assert";
+import postgres from "postgres";
+import { race, same, watch } from "./race.ts";
+import { ASK_TASKS } from "../../supabase/functions/api/lib/ask_data.ts";
+import { find, type See, seeScreen } from "../../supabase/functions/api/lib/ask_find.ts";
+import { ASK_MENUS, ASK_SCREENS } from "../../supabase/functions/api/lib/ask_screens.ts";
+import { sha256 } from "../../supabase/functions/api/lib/util.ts";
+
+// DB · 로그인 설정을 읽는 서버 파일은 여기서 미리 부르지 않는다(맨 위에서 부르면 area_multi_test.ts 가 설정을 정하기 전에 읽힌다). 시험 안에서 늦게 부른다
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+if (!Deno.env.get("WHUB_ALLOWED_ORIGINS")) Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+const read = (p: string) => Deno.readTextFileSync(new URL(`../../${p}`, import.meta.url));
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const OWNER: See = { ws: "weiz", owner: true, can: () => true };
+const only = (ws: string, has: Record<string, number>): See => ({ ws, owner: false, can: (a, n) => (has[a] ?? 0) >= { viewer: 1, editor: 2, admin: 3 }[n as "viewer"] });
+
+Deno.test("안내 자료(ask_data.ts)는 지금 안내 글과 같다", async () => {
+  const r = await new Deno.Command("node", { args: [new URL("../../tools/ask-data.mjs", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), "--check"] }).output();
+  ok(r.success, new TextDecoder().decode(r.stderr) || "node tools/ask-data.mjs --check 실패");
+});
+
+Deno.test("화면 표(ask_screens.ts)는 화면 파일의 왼쪽 목록과 같다(이름 · 권한, 빠짐 · 남음 없음)", () => {
+  const objs = (f: string, pre: (k: string) => string) =>
+    [...read(f).matchAll(/\{ key: "(\w+)", label: "([^"]+)"([^{}]*)\}/g)].map((m) => ({ to: pre(m[1]), label: m[2], need: m[3].match(/need: "(\w+)"/)?.[1], area: m[3].match(/area: "(\w+)"/)?.[1], inner: /inner:/.test(m[3]) }));
+  const cls = objs("web/src/areas/class/view.ts", (k) => `class/0/${k}`), inner = objs("web/src/areas/class/inner.ts", (k) => `class/0/${k}`);
+  const web: Record<string, J[]> = {
+    mock: objs("web/src/areas/scores/view.ts", (k) => `mock/0/${k}`),
+    naesin: [...objs("web/src/areas/scores/naesin/view.ts", (k) => `naesin/${k}`), ...objs("web/src/areas/analysis/view.ts", (k) => `naesin/q${k}`)],
+    class: [...cls.filter((x) => !x.inner), ...inner],
+    daily: objs("web/src/areas/daily/view.ts", (k) => `daily/${k}`),
+    diag: objs("web/src/areas/diag/view.ts", (k) => `diag/${k}`).filter((x) => x.label !== "학급 목록"),
+    admin: [...read("web/src/areas/admin/view.ts").matchAll(/\["(\w+)", "([^"]+)", "\w+"\]/g)].map((m) => ({ to: `admin/${m[1]}`, label: m[2] })).concat({ to: "admin/settings", label: "관리 설정" }),
+  };
+  for (const [menu, list] of Object.entries(web)) {
+    const mine = ASK_SCREENS.filter((s) => s.menu === menu);
+    ok(list.length > 2, `${menu}: 화면 파일에서 목록을 읽지 못함(모양이 바뀌었으면 이 시험의 읽는 법을 고친다)`);
+    eq(mine.map((s) => s.to).sort(), [...new Set(list.map((x) => x.to))].sort(), `${menu} 화면 주소`);
+    for (const x of list) {
+      const s = mine.find((y) => y.to === x.to)!, names = [x.label, ...cls.filter((c) => c.to === x.to).map((c) => c.label)];
+      ok(names.includes(s.name), `${x.to}: 화면은 '${names.join("' 또는 '")}', 표는 '${s.name}'`);
+      if (x.need) eq(s.any[0][1], x.need, `${x.to} 권한 단계`);
+      if (x.area) eq(s.any[0][0], x.area, `${x.to} 영역`);
+    }
+  }
+  const adm = read("web/src/areas/admission/tabs.ts") + read("web/src/areas/admission/settings.ts");
+  for (const s of ASK_SCREENS.filter((x) => ["record", "essay", "interview", "apply"].includes(x.menu))) ok(adm.includes(`"${s.name}"`), `입시 화면 이름 '${s.name}' 이 화면 파일에 없음`);
+  const menu = read("web/src/shared/core/menu.ts");
+  for (const [k, n] of Object.entries(ASK_MENUS)) ok(menu.includes(`key: "${k}", name: "${n}"`), `메뉴 ${k} 이름`);
+  // 안내의 [이 화면으로 가기]가 가는 곳은 모두 이 표에 있다(없으면 권한을 가릴 수 없다)
+  for (const t of ASK_TASKS) for (const s of t.steps) if (s.to) ok(ASK_SCREENS.some((x) => s.to === x.to || s.to!.startsWith(`${x.to}/`) || s.to!.startsWith(`${x.to}?`) || s.to === x.menu), `${t.id}: ${s.to} 가 화면 표에 없음`);
+});
+
+Deno.test("찾기: 선생님이 부르는 말 98줄 — 맞는 화면이 답에 드는 수가 줄지 않는다", () => {
+  const tasks = JSON.parse(read("tools/find-audit/tasks.json")).tasks as J[];
+  const re = (at: string) => new RegExp(`^${at.replace(/^\^/, "").replace(/\/:id.*$/, "").replace(/\/(now|fill|item)$/, "").replace(/\$$/, "").replace(/:n/g, "\\d+")}$`);
+  let good = 0, wrong = 0;
+  for (const t of tasks) {
+    const v = { ...OWNER, ws: t.ws === "A" ? "weiz" : "yonsei", can: (a: string) => !(t.ws === "A" ? ["scores_diag", "bank", "daily"] : ["scores_mock", "class", "scores_weekly"]).includes(a) };
+    const f = find(t.say, v), to = [...f.screens.map((h) => h.screen!.to), ...f.tasks.map((h) => h.task!.steps[h.step].to ?? "")];
+    const hit = [t.at, ...(t.or ?? []).map((o: J) => o.at)].some((p: string) => to.some((x) => re(p).test(x)));
+    if (hit) good++; else if (to.length) wrong++;
+  }
+  console.log(`  선생님 말 ${tasks.length}줄: 맞음 ${good} · 틀린 답 ${wrong} · 못 찾음(비슷한 것 포함) ${tasks.length - good - wrong}`);
+  ok(good >= 75 && wrong <= 6, `맞음 ${good}(75 이상이어야) · 틀린 답 ${wrong}(6 이하여야)`);
+});
+
+Deno.test("찾기: 상관없는 물음은 못 찾음, 볼 수 없는 화면은 어떤 말로도 나오지 않음", () => {
+  for (const q of ["오늘 점심 뭐 먹지", "내일 날씨 알려줘", "주식 추천해줘", "asdf qwer", "안녕하세요", "차량 운행표 어디 있어요", "ㅋㅋㅋ", "?!", "어디서 어떻게 하나요"]) {
+    const f = find(q, OWNER);
+    eq([f.tasks.length, f.screens.length], [0, 0], q);
+  }
+  const vs = [only("weiz", {}), only("weiz", { scores_mock: 1 }), only("yonsei", { daily: 1 }), only("weiz", { class: 2, scores_weekly: 1 })];
+  const asks = [...ASK_SCREENS.map((s) => `${ASK_MENUS[s.menu]} ${s.name}`), ...ASK_TASKS.map((t) => t.title)];
+  for (const v of vs) for (const q of asks) {
+    const f = find(q, v);
+    for (const h of [...f.screens, ...f.near]) if (h.screen) ok(seeScreen(h.screen, v), `${q} → ${h.screen.to}`);
+    for (const h of [...f.tasks, ...f.near]) if (h.task) ok(!h.task.owner && (!h.task.ws || h.task.ws === v.ws) && (!h.task.need || v.can(...h.task.need)), `${q} → ${h.task.id}`);
+  }
+});
+
+Deno.test("AI 고르기: 이름 · 숫자 · 메일을 가리고, 목록 밖 번호는 버린다", async () => {
+  const { askPrompt, hide, pickOf } = await import("../../supabase/functions/api/lib/ask_ai.ts");
+  eq(hide("가상하나 학생 010-1234-5678 a@test.kr 점수 92점 3번", ["가상하나", "가상", "가"]), "[이름] 학생 [숫자] [메일] 점수 92점 3번");
+  eq([pickOf({ n: 1 }, 3), pickOf({ n: 3 }, 3), pickOf({ n: 0 }, 3), pickOf({ n: 4 }, 3), pickOf({ n: "1" }, 3), pickOf({ n: 1.5 }, 3), pickOf(null, 3), pickOf([], 3)], [0, 2, null, null, null, null, null, null]);
+  ok(askPrompt("물음 \"따옴표\"", ["가", "나"]).includes('1. 가\n2. 나\n물음: "물음 \\"따옴표\\""'));
+});
+
+Deno.test({ name: "서버: 권한 · 작업공간마다 다른 답, 틀린 물음, AI 켜고 끄기", ...opts, fn: async (t) => {
+  const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
+  const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+  const ask = async (who: string, q: unknown, ws: unknown = "weiz", more: J = {}): Promise<{ status: number; json: J }> => {
+    const r = await handle(new Request("http://x/api", { method: "POST", headers: { origin: Deno.env.get("WHUB_ALLOWED_ORIGINS")!.split(",")[0], "content-type": "application/json" }, body: JSON.stringify({ action: "guideAsk", token: `ask-${who}`, ws, q, ...more }) }));
+    return { status: r.status, json: await r.json() };
+  };
+  const good = async (who: string, q: string, ws = "weiz") => { const r = await ask(who, q, ws); eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
+  const seen = (r: J) => JSON.stringify([r.guide, r.screens, r.more]);
+  const was = await sql`select workspace_id, area, ready from core.workspace_areas`;
+  const wasSet = await sql`select key, value from core.settings where key in ('ask_ai', 'gemini_key', 'gemini_model', 'gemini_models')`;
+  const real = globalThis.fetch;
+  try {
+    await sql`update core.workspace_areas set ready = area in ('students', 'scores_mock', 'scores_naesin', 'analysis', 'class', 'scores_weekly', 'admission') where workspace_id = 'weiz'`;
+    await sql`update core.workspace_areas set ready = area in ('students', 'scores_naesin', 'analysis', 'daily', 'admission') where workspace_id = 'yonsei'`;
+    const users: [string, boolean, [string, string, string][]][] = [["owner", true, []], ["none", false, []],
+      ["mview", false, [["weiz", "scores_mock", "viewer"]]], ["mock", false, [["weiz", "scores_mock", "editor"]]],
+      ["cls", false, [["weiz", "class", "editor"], ["weiz", "scores_weekly", "editor"], ["yonsei", "daily", "editor"]]]];
+    for (const [u, own, ms] of users) {
+      await sql`insert into core.users (email, name, is_owner, status) values (${`ask-${u}@test.kr`}, ${`가상계정${u}`}, ${own}, 'approved')`;
+      await sql`insert into core.sessions (token_hash, email, expires_at) values (${await sha256(`ask-${u}`)}, ${`ask-${u}@test.kr`}, now() + interval '1 hour')`;
+      for (const [ws, area, role] of ms) await sql`insert into core.memberships (email, workspace_id, area, role) values (${`ask-${u}@test.kr`}, ${ws}, ${area}, ${role})`;
+    }
+
+    await t.step("답 = 걸음 글 그대로 + 맞는 걸음 + 갈 주소", async () => {
+      const r = await good("mock", "잘못 넣은 모의고사 점수 되돌리기");
+      const src = ASK_TASKS.find((x) => x.id === r.guide.key)!;
+      eq([r.kind, r.via, r.guide.key, r.guide.menu], ["guide", "find", "m-undo", "모의고사"]);
+      eq(r.guide.steps.map((s: J) => s.text), src.steps.map((s) => s.text), "안내 글 그대로");
+      ok(r.guide.best >= 1 && r.guide.best <= src.steps.length);
+      ok(r.guide.steps.some((s: J) => s.href?.startsWith("#/weiz/mock")), "주소에 작업공간이 붙음");
+      const s = await good("cls", "등급 매기는 잣대를 고치기");
+      ok(!seen(s).includes("평가·경보 기준"), "관리 권한 화면은 입력 권한에 보이지 않음");
+      ok(seen(await good("owner", "등급 매기는 잣대를 고치기")).includes("#/weiz/class/0/rules"), "원장은 보임");
+    });
+
+    await t.step("권한마다 다른 답: 못 보는 것은 '모름'과 똑같은 글", async () => {
+      const q = "모의고사 만점 배점 고치기", none = await good("none", "차량 운행표 어디 있어요");
+      ok(seen(await good("mock", q)).includes("mock/0/settings"), "입력 권한은 모의고사 설정이 보임");
+      ok(!seen(await good("mview", q)).includes("mock/0/settings"), "보기 권한은 안 보임");
+      eq([none.kind, none.more], ["none", []]);
+      for (const [who, ask1] of [["none", q], ["none", "새로 온 선생님 권한 주기"], ["mview", "실전특강 출결 입력"], ["mock", "변경 기록 누가 고쳤는지 모두 보기"]]) {
+        const r = await good(who, ask1);
+        ok(!/admin|class|mock\/0\/settings/.test(seen(r)), `${who}: ${ask1} → ${seen(r)}`);
+        if (who === "none") eq(r, none, "모르는 물음과 응답 전체가 같음(있다는 것도 알리지 않음)");
+      }
+    });
+
+    await t.step("닫힌 영역은 원장에게도 나오지 않음(위 띠 메뉴와 같음)", async () => {
+      ok(seen(await good("owner", "이번 주 출결 입력")).includes("class/0/week"));
+      await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area in ('class', 'scores_weekly')`;
+      ok(!seen(await good("owner", "이번 주 출결 입력")).includes("class/"));
+      await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly')`;
+    });
+
+    await t.step("두 작업공간: 같은 물음에 그 작업공간 것만", async () => {
+      const q = "자소서 첨삭", a = await good("owner", q), b = await good("owner", q, "yonsei");
+      ok(seen(a).includes("#/weiz/essay") && !seen(a).includes("yonsei"));
+      ok(seen(b).includes("#/yonsei/essay") && !seen(b).includes("weiz") && !seen(b).includes("영재학교"));
+      const d = "오늘 상담 등록한 것 적기";
+      ok(seen(await good("cls", d, "yonsei")).includes("#/yonsei/daily"), "B 는 일일보고");
+      ok(!seen(await good("cls", d)).includes("daily"), "A 에는 일일보고가 없음");
+      eq((await good("mock", "모의고사 점수 입력", "yonsei")).kind, "none", "A 권한은 B 에서 쓰이지 않음");
+    });
+
+    await t.step("틀린 물음: 빈 것 · 글자 아님 · 300자 넘음 · 없는 작업공간 · 로그인 없음", async () => {
+      for (const q of ["", "   ", null, undefined, 3, ["가"], { a: 1 }]) eq((await ask("mock", q)).status, 400, JSON.stringify(q));
+      eq((await ask("mock", "가".repeat(300))).status, 200);
+      const long = await ask("mock", "모의고사 점수 ".repeat(5000));
+      eq([long.status, long.json.error], [400, "물음은 300자까지입니다. 줄여서 다시 물어보세요."]);
+      eq([(await ask("mock", "점수", "nope")).status, (await ask("mock", "점수", "")).status, (await ask("x", "점수")).status], [404, 404, 401]);
+      eq((await good("mock", "' or 1=1; drop table x -- 점심")).kind, "none");
+    });
+
+    await t.step("AI: 꺼져 있으면 부르지 않음 → 켜면 가린 글로 묻고, 답은 안내 글 → 실패 · 엉뚱한 번호면 찾기 결과", async () => {
+      const sent: string[] = [];
+      let n: unknown = 0, bad = false;
+      globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+        if (!String(u).startsWith("https://generativelanguage.googleapis.com/")) return await real(u, init);
+        sent.push(JSON.parse(String(init?.body)).contents[0].parts[0].text);
+        return bad ? new Response("{}", { status: 400 }) : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ n }) }] } }] }));
+      }) as typeof fetch;
+      const q = "가상민준 010-1234-5678 차량 운행표";
+      const put = (k: string, v: string) => sql`insert into core.settings (key, value) values (${k}, ${sql.json(v)}) on conflict (key) do update set value = excluded.value`;
+      await sql`insert into people.students (workspace_id, name, created_by) values ('weiz', '가상민준', 'ask-test')`;
+      await put("gemini_key", "test-key"); await put("gemini_model", "test-model");
+      const off = await good("mock", q);
+      eq([off.kind, sent.length], ["none", 0], "키가 있어도 ask_ai 를 켜지 않으면 부르지 않음");
+      await put("ask_ai", "on");
+      n = 1;
+      const on = await good("mock", q);
+      eq([on.kind, on.via, sent.length], ["guide", "ai", 1]);
+      ok(sent[0].endsWith('물음: "[이름] [숫자] 차량 운행표"'), "이름 · 전화번호를 가림");
+      ok(!sent[0].includes("실전특강") && !sent[0].includes("계정"), "볼 수 없는 안내 제목은 보내지 않음");
+      eq(on.guide.steps[0].text, ASK_TASKS.find((x) => x.id === on.guide.key)!.steps[0].text, "답은 안내 글 그대로");
+      await good("mock", "모의고사 점수 입력");
+      await good("none", "새로 온 선생님 권한 주기");
+      eq(sent.length, 1, "찾기로 답했거나 볼 수 없는 것을 물은 때는 부르지 않음");
+      for (const x of [0, 999, "1", null]) { n = x; eq(await good("mock", q), off, `번호 ${x}`); }
+      bad = true; eq(await good("mock", q), off, "AI 오류면 찾기 결과"); bad = false;
+      const logs = await sql`select detail from core.audit_log where action = '물어보기 AI' and email = 'ask-mock@test.kr'`;
+      eq([logs.length, logs[0].detail], [6, { chars: q.length }], "기록에는 글자 수만");
+      // 같은 순간 12번: 1분 10번까지만 AI 로 가고, 넘친 물음도 오류 없이 찾기 결과로 답함
+      n = 1; const before = sent.length;
+      await race(["guideAsk"], { statuses: Array(12).fill(200), calls: same(12, () => ask("cls", q)) });
+      eq([sent.length - before, (await sql`select count(*)::int as n from core.audit_log where action = '물어보기 AI' and email = 'ask-cls@test.kr'`)[0].n], [10, 10]);
+    });
+  } finally {
+    globalThis.fetch = real;
+    await sql`delete from core.audit_log where email like 'ask-%@test.kr'`;
+    await sql`delete from people.students where created_by = 'ask-test'`;
+    await sql`delete from core.users where email like 'ask-%@test.kr'`;
+    await sql`delete from core.settings where key in ('ask_ai', 'gemini_key', 'gemini_model', 'gemini_models')`;
+    for (const s of wasSet) await sql`insert into core.settings (key, value) values (${s.key}, ${sql.json(s.value)})`;
+    for (const a of was) await sql`update core.workspace_areas set ready = ${a.ready} where workspace_id = ${a.workspace_id} and area = ${a.area}`;
+    await sql.end();
+  }
+}});
