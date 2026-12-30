@@ -104,7 +104,7 @@ for (const [field, label, mine, theirs, start] of [["hw", "과제", "B", "C", "A
     const g = await gate(page);
     await page.goto(`/#/weiz/class/${S.term}/input/${S.sess}/${S.a}`);
     const sel = cell(page, "가상하나", label);
-    await expect(sel).toHaveValue(start);
+    await expect(sel).toHaveValue(start || "출석"); // 넣지 않은 출결은 기본값(출석)으로 보임
     g.mode = "down";
     await sel.selectOption(mine);
     await expect.poll(() => status(page)).toContain("저장 안 된 칸 1개");
