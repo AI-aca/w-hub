@@ -200,7 +200,7 @@ export async function saveImage(id: string, base: string, headText: string): Pro
   document.body.append(hold);
   try {
     const css = APP_CSS + DAILY_CSS + (await krFontCss());
-    downloadUrl(await pngOf(box, css, "light"), imageName(base, "light"));
+    downloadUrl(await pngOf(box, css), imageName(base));
   } catch (e) { toast(errMsg(e), "bad"); } finally { hold.remove(); }
 }
 export const saveCountImage = (): Promise<void> => saveImage("daily-count", `일별 보고_${D.day}`, `일별 보고 · ${D.day} · 학생수`);

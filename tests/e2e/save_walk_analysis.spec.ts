@@ -18,7 +18,7 @@ const key = () => ({ school_id: S.school, school_year: year, subject: "수학", 
 const sheet = async (rq: APIRequestContext) => await call(rq, "anaSheet", key());
 const contents = async (rq: APIRequestContext) => ((await sheet(rq)).questions as J[]).map((q) => q.content);
 const main = (page: Page) => page.locator(".main");
-const cell = (page: Page, i: number) => main(page).getByLabel(`${i}번째 줄 문항 내용`);
+const cell = (page: Page, i: number) => main(page).getByLabel(`${i}번째 줄 세부 내용`);
 const confirm = (page: Page, name: string) => page.getByRole("dialog", { name }).getByRole("button", { name: "삭제", exact: true });
 
 /** 고르기(센터 · 학년도 · 학교 · 학년 · 1학기 중간) — 새로 고친 뒤에도 같은 순서로 */
@@ -44,7 +44,7 @@ async function reload(page: Page): Promise<void> {
 }
 /** 화면 줄 차례대로 문항 내용(값이 있는 줄만 · 앞 n 줄까지 — 줄이 그보다 적어도 기다리지 않음) */
 async function shown(page: Page, n: number): Promise<string[]> {
-  const v = await main(page).getByLabel(/^\d+번째 줄 문항 내용$/).evaluateAll((es) => es.map((e) => (e as HTMLTextAreaElement).value));
+  const v = await main(page).getByLabel(/^\d+번째 줄 세부 내용$/).evaluateAll((es) => es.map((e) => (e as HTMLTextAreaElement).value));
   return v.slice(0, n).filter(Boolean);
 }
 

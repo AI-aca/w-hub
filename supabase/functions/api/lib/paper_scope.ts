@@ -4,8 +4,9 @@ import type { Tx } from "./db.ts";
 import { type AreaAccess, inCenters } from "./perm.ts";
 import { eun, fail } from "./util.ts";
 import { periodIn, semIn, subjectIn, yearIn } from "./naesin_scope.ts";
-import { PAPER_LIMIT, QF, type Question, tagUnit } from "./paper_calc.ts";
+import { foldNote, PAPER_LIMIT, publicContent, QF, type Question, tagUnit } from "./paper_calc.ts";
 import { josa } from "./josa.ts";
+import { noteLeft, readNote, settleNotes } from "./paper_notes.ts";
 
 export interface PaperKey {
   school_id: number; school: string; center_id: number; level: "중" | "고";
@@ -54,6 +55,7 @@ export async function paperOf(tx: Tx, ws: string, k: PaperKey, lock = false): Pr
                        from exam_analysis.papers p left join core.users u on u.email = p.updated_by
                        where p.workspace_id = ${ws} and p.school_id = ${k.school_id} and p.school_year = ${k.year} and p.subject = ${k.subject}
                          and p.grade = ${k.grade} and p.semester = ${k.semester} and p.period = ${k.period} ${lockSql}`;
+  if (p && lock) await settleNotes(tx, p.id as number);
   return (p as unknown as PaperRow) ?? null;
 }
 
@@ -63,9 +65,10 @@ export const baseIn = (v: unknown): number | null => (v == null || v === "" ? nu
 export const moved = (p: PaperRow | null, base: number | null, baseId: number | null) =>
   base !== null && ((p?.ver ?? 0) !== base || (baseId !== null && (p?.id ?? 0) !== baseId));
 
+/** 문항(차례대로). 비고는 세부 내용으로 합쳐(0054, 아직 안 옮긴 것은 lib/paper_notes.ts) 늘 빈 값 */
 export const questionsOf = async (tx: Tx, paperId: number): Promise<Question[]> =>
-  (await tx`select no, form, source, qtype, unit, difficulty, variant, content, note from exam_analysis.paper_questions
-            where paper_id = ${paperId} order by seq`) as unknown as Question[];
+  ((await tx`select no, form, source, qtype, unit, difficulty, variant, content, ${noteLeft(tx)} as note from exam_analysis.paper_questions
+            where paper_id = ${paperId} order by seq`) as unknown as Question[]).map(readNote);
 
 export interface BackupData { author: string; comment: string; memo: string; questions: Question[]; saved_at: string; saved_by: string }
 
@@ -102,7 +105,8 @@ function cleanRows(v: unknown, year: number, grade: number): Question[] {
   if (!Array.isArray(v)) fail("문항 목록이 올바르지 않습니다.");
   return (v as unknown[]).map((raw, i) => {
     const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    const q = Object.fromEntries(QF.map((f) => [f, textIn(o[f], LIM[f], `${i + 1}번째 줄 ${f === "content" ? "문항 내용" : f === "note" ? "비고" : f}`)])) as Question;
+    const q = foldNote(Object.fromEntries(QF.map((f) => [f, textIn(o[f], LIM[f], `${i + 1}번째 줄 ${f === "content" ? "세부 내용" : f === "note" ? "비고" : f}`)])) as Question); // 비고가 오면(엑셀 · 새로 고치지 않은 화면) 세부 내용 뒤에
+    if (q.note) fail(`${i + 1}번째 줄은 비고를 세부 내용에 합치면 ${LIM.content.toLocaleString()}자를 넘습니다. 글을 줄여 주세요.`);
     q.unit = tagUnit(q.unit, year, grade);
     if (q.unit.length > LIM.unit) fail(`${i + 1}번째 줄 단원은 ${LIM.unit}자까지입니다.`);
     return q;
@@ -120,3 +124,30 @@ export function questionsIn(v: unknown, year: number, grade: number): Question[]
 
 export const keyText = (k: PaperKey) => `${k.year}학년도 ${k.school} ${k.grade}학년 ${k.semester}학기 ${k.period} ${k.subject}`;
 export const sameQs = (a: Question[], b: Question[]) => a.length === b.length && a.every((q, i) => QF.every((f) => (q[f] || "") === (b[i][f] || "")));
+
+const lf = (s: string): string => s.replace(/\r\n?/g, "\n").trim();
+export const memoOf = (content: string): string => lf(content.trim().slice(publicContent(content).length));
+/** 문항을 통째로 바꿀 때(엑셀 · 가져오기 · AI 확정 · 통째 저장) 있던 메모('[메모]' 줄부터)를 말없이 지우지 않는다.
+ *  있던 메모 한 줄마다 새 줄 하나를 짝짓는다(새 줄 하나는 한 번만, 메모는 글 전체가 같을 때만 남은 것):
+ *  ① 세부 내용과 메모가 같은 줄(번호도 같은 것 먼저, 그다음 번호만 밀린 것) ② 세부 내용은 고쳤어도 번호와 메모가 같은 줄 ③ 번호와 세부 내용이 그대로인데 메모가 없는 줄 → 메모를 이어 붙임.
+ *  짝이 없는 메모(다른 문항에 우연히 같은 글이 있는 것 포함)는 lost(문항 번호)로 돌려준다 */
+export function keepMemo(old: Question[], next: Question[]): { questions: Question[]; lost: string[] } {
+  const questions = [...next], used = new Set<number>(), pub = (q: Question) => lf(publicContent(q.content));
+  const take = (ok: (x: Question) => boolean): number => { const i = next.findIndex((x, j) => !used.has(j) && ok(x)); if (i >= 0) used.add(i); return i; };
+  const rows = old.map((q) => ({ q, memo: memoOf(q.content), text: pub(q), at: -1 })).filter((r) => r.memo);
+  const pair = (f: (r: typeof rows[number]) => number) => { for (const r of rows) if (r.at < 0) r.at = f(r); };
+  pair((r) => take((x) => x.no === r.q.no && memoOf(x.content) === r.memo && pub(x) === r.text));
+  pair((r) => (r.text ? take((x) => memoOf(x.content) === r.memo && pub(x) === r.text) : -1));
+  pair((r) => take((x) => x.no === r.q.no && memoOf(x.content) === r.memo));
+  pair((r) => {
+    if (r.q.content.length > PAPER_LIMIT.content) return -1; // 이어 붙이면 한도를 넘음(paper_notes.ts readNote) → 묻는다
+    const i = take((x) => x.no === r.q.no && !memoOf(x.content) && pub(x) === r.text);
+    if (i >= 0) questions[i] = { ...next[i], content: r.q.content };
+    return i;
+  });
+  return { questions, lost: rows.filter((r) => r.at < 0).map((r) => (r.q.no ? `${r.q.no}번` : "번호 없는 줄")) };
+}
+/** 없어질 메모가 있으면 저장하지 않고 묻게 한다(memo_ok = 사람이 보고 그대로 하라고 함). 화면은 첫 줄로 묻고(web memo_ask.ts), 새로 고치지 않은 옛 화면에는 두 줄이 다 보인다 */
+export function askMemo(lost: string[], okd: unknown): void {
+  if (lost.length && okd !== true) fail(`적어 둔 메모 ${lost.length}줄(${lost.slice(0, 10).join(", ")}${lost.length > 10 ? " …" : ""})이 새 내용의 같은 문항에 없습니다.\n저장하지 않았습니다. 화면을 새로 고친 뒤 다시 해 주세요.`, 409, "memo_lost");
+}

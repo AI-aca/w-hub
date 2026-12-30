@@ -11,6 +11,7 @@ import { ask, errMsg, openChoice, savingLeave, toast } from "../../shared/ui/ui"
 import type { App } from "../../shell/app";
 import { A, codesOf, keyStr, loadList, loadMarks, schoolOf } from "./state";
 import { anyList } from "./offlist";
+import { withMemoAsk } from "./memo_ask";
 import { applySheetRes, E, ensurePaper, onPaper, openEditor, paperHere, type PaperRow, type SheetQ } from "./editor";
 import { josa } from "../../shared/core/josa";
 
@@ -83,7 +84,8 @@ async function apply(app: App, force = false, p = UP.plan, key = UP.key): Promis
     if (p.qs.length) body.questions = toQuestions(E.layout, p.qs);
     if (p.comment) body.comment = p.comment;
     if (p.author) body.author = p.author;
-    const r = await api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUpload", body);
+    const r = await withMemoAsk((memo_ok) => api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUpload", { ...body, memo_ok }), " 올린 뒤에도 [바뀐 내역]에서 되돌릴 수 있습니다.");
+    if (!r) return; // 메모를 남기려고 그만둠 — 미리 보기 창은 그대로
     if (onPaper(at)) applySheetRes(r);
     E.busy = false; // 바쁨을 끈 뒤 닫는다(닫힌 뒤 연 단추로 커서가 돌아가게)
     shut();
@@ -98,7 +100,7 @@ async function apply(app: App, force = false, p = UP.plan, key = UP.key): Promis
         <div class="df">
           <button class="btn" @click=${close}>취소</button>
           <button class="btn" @click=${() => { close(); void apply(app, true, p, key); }}>그래도 올리기</button>
-          <button class="btn pri" @click=${() => { close(); shut(); void openEditor(app, true); }}>다시 불러오기</button>
+          <button class="btn" @click=${() => { close(); shut(); void openEditor(app, true); }}>다시 불러오기</button>
         </div>`, { leave: null });
       return;
     }
@@ -119,7 +121,7 @@ function uploadBody(app: App): TemplateResult {
   const sc = schoolOf()?.name ?? "", p = UP.plan, odd = p?.qs.length ? oddOf(p) : [];
   return html`<div class="db an-up">
     <div><b>엑셀(.xlsx) 또는 CSV 파일</b>로 지금 시험(${sc} ${A.grade}학년 ${A.sem}학기 ${A.period})의 문항을 한꺼번에 올립니다.<br>
-      반드시 <b>${reqNames().join(" · ")}</b> 열이 있어야 합니다.${E.layout === "english" ? " 문항 내용·비고 열은 있으면 함께 들어갑니다(없어도 됨)." : " 비고 열은 있으면 함께 들어갑니다."}
+      반드시 <b>${reqNames().join(" · ")}</b> 열이 있어야 합니다.${E.layout === "english" ? " 세부 내용 열은 있으면 함께 들어갑니다(없어도 됨). 비고 열이 있으면 세부 내용 뒤에 붙입니다." : " 비고 열이 있으면 세부 내용 뒤에 붙입니다."}
       총평·작성자는 열로 있거나 표 아래 '총평'·'작성자' 행으로 있으면 함께 들어갑니다.<br>
       <span class="note">적용하면 바로 저장되며, 올리기 전 내용은 [바뀐 내역]에서 되돌릴 수 있습니다.</span></div>
     <div style="margin-top:8px;white-space:pre-line">${UP.info}${UP.err ? html`<span class="err">${UP.err}</span>` : nothing}

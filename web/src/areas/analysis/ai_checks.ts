@@ -1,4 +1,4 @@
-// 시험지로 AI 분석(항목 150) — 검수 카드의 알림 줄·확정 전 확인 목록·쪽 그림 창(ai_view.ts 검수 · ai_hxview.ts 한글 변환 전용 검수가 같이 씀).
+// 시험지 사진·PDF 올려 분석(항목 150) — 검수 카드의 알림 줄·확정 전 확인 목록·쪽 그림 창(ai_view.ts 검수 · ai_hxview.ts 한글 변환 전용 검수가 같이 씀).
 //   알림: AI 과목 확인 · 배점 합계 · 분석 빠짐/겹침/목록에 없음 · 원문 점검(전체 수 read_total — 화면에는 줄인 목록, '외 n건') · ③ 응답 점검(an_checks)
 //   · 시험 정보 판정 까닭(1차 지필 → 중간 · 시·도 이름을 떼고 같은 학교 · 선생님 확인) · ③ 이 본 시험 범위(scope_units · 표지 글).
 import { html, type TemplateResult } from "lit-html";
@@ -41,6 +41,7 @@ export function checkNotes(r: Run): { t: string; warn: boolean }[] {
   if (c.read.length) out.push({ t: `시험지 원문 점검: ${c.read.slice(0, 8).map((x) => `${pageName(x.page)}${x.number ? ` ${x.number}번` : ""} ${plainReason(x.reason)}`).join(" · ")}${rt > 8 ? ` 외 ${rt - 8}건` : ""}`, warn: false });
   const an = c.an_checks ?? [];
   if (an.length) out.push({ t: `AI 분석 결과 점검(고를 수 있는 값이 아닌 칸 등): ${an.slice(0, 8).map((x) => `${numHead(x.number)}${plainReason(x.reason)}`).join(" · ")}${an.length > 8 ? ` 외 ${an.length - 8}건` : ""}`, warn: true });
+  if (c.tone?.length) out.push({ t: `'~입니다 · ~합니다'로 끝나지 않은 세부 내용: ${list(c.tone)} — 아래 표에서 고치거나 [분석 다시]를 눌러 주세요.`, warn: false });
   for (const [f, x] of Object.entries(r.meta_check?.fields ?? {})) {
     if (x.ok_by_teacher) out.push({ t: `${META_KO[f] ?? f}: 시험지의 '${x.text || x.sheet || ""}' 를 선생님이 같은 학교로 확인했습니다.`, warn: false });
     else if (x.note) out.push({ t: `${META_KO[f] ?? f}: ${x.note}${x.text ? ` (시험지 글: ${x.text})` : ""}`, warn: false });

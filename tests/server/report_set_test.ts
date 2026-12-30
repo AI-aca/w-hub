@@ -10,6 +10,7 @@ import { fill0052 } from "./fill_0052.ts";
 import { race, watch } from "./race.ts";
 import { testPort } from "../local/ports.mjs";
 import { mergeDay } from "../../supabase/functions/api/lib/report_merge.ts";
+import { goneText } from "../../supabase/functions/api/lib/report_gone.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8103);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -159,8 +160,11 @@ Deno.test({ name: "대상: 반 · 학생만 골라도 반 평균 · 석차는 �
   const s = m.sets.find((x: J) => x.no === no);
   eq([m.made.no, s.target, [...s.student_ids].sort(), s.mock_ids], [no, "student", [kid(1), kid(2)], [I.m1, I.m2]]);
   // 한도 · 권한 · 틀린 값
-  eq((await W("tch", "reportSetSave", { ...base, ...all })).status, 403);
+  eq((await W("viewer", "reportSetSave", { ...base, ...all })).status, 403);
   eq((await W("viewer", "reportSetDelete", { term_id: I.t2, no, ver: 1 })).status, 403);
+  // 입력 권한이면 만들기 · 고치기 · 삭제 모두(원장님 12-30)
+  const own = { ...base, name: "가상 입력 권한", ...all }, e1 = (await ok(W("tch", "reportSetSave", own))).made, e2 = (await ok(W("tch", "reportSetSave", { ...own, name: "가상 입력 권한 고침", term_id: e1.term_id, no: e1.no, ver: 1 }))).made;
+  eq([e2.no, (await ok(W("tch", "reportSetDelete", { term_id: e2.term_id, no: e2.no, ver: 2 }))).sets.some((x: J) => x.name.startsWith("가상 입력 권한"))], [e1.no, false]);
   for (const [bad, why] of [[{ name: " " }, "이름"], [{ target: "class", class_ids: [w.classes[0][0]] }, "다른 과정 반"], [{ target: "student", student_ids: [w.students[0]] }, "다른 과정 학생"], [{ target: "class", class_ids: [] }, "반 없음"],
     [range("2026-10-10", "t2", "2026-10-03", "t2"), "거꾸로"], [{ from: { term_id: w.terms[0], on: "2025-03-01" } }, "다른 과정 학기"], [{ mocks_only: true, mock_ids: [] }, "모의 없음"], [{ mock_ids: [999999] }, "없는 시험"]] as [J, string][])
     eq((await W("mgr", "reportSetSave", { ...base, ...all, ...bad })).status, 400, why);
@@ -252,6 +256,13 @@ Deno.test({ name: "합치기와 글: 명단에서 빠졌던 학생이 다시 들
   eq([await bodies(I.t2), (await sql`select count(*)::int as n from class.report_plans where term_id = ${I.t2} and title = '가상 빠진 계획'`)[0].n], [[], 0]);
 }});
 
+Deno.test("삭제할 때 남기는 글: 학생마다 한 줄 · 쓴 사람 · 빈 칸은 뺌 · 합칠 때 안 보이게 된 글도 표시해 함께", () => {
+  const r = (w: "text" | "plan", sid: string, k: number, x: J = {}) => ({ w, k, sid, line: 0, body: "", title: "", academy: "", home: "", goal: "", by: "가상쓴이", ...x }) as Parameters<typeof goneText>[0][number];
+  eq(goneText([r("text", "a", 3, { body: "총평 글" }), r("plan", "a", 3, { line: 2, title: "제목 글", goal: "목표 글", by: "" }), r("text", "b", 1, { body: "숨은 글" })], 3), [
+    { student_id: "a", texts: 1, plans: 1, text: "[총평 · 쓴 사람 가상쓴이] 총평 글\n[실행 계획 2 · 쓴 사람 이름 없음] 제목: 제목 글 / 목표: 목표 글" },
+    { student_id: "b", texts: 1, plans: 0, text: "[총평 · 쓴 사람 가상쓴이 · 합칠 때 안 보이게 된 글] 숨은 글" }]);
+});
+
 Deno.test("합칠 때 반을 보는 날의 수: 새로 드는 학생이 그 뒤 반을 옮겼으면 센다 · 그날 반이 없어 빠지는 학생은 달라지는 수에 넣지 않음", () => {
   const cls: Record<string, Record<string, number>> = { "12-20": { a: 1, b: 1, c: 3, d: 3 }, "12-29": { a: 1, b: 1, c: 1, d: 2, e: 2 } };
   const at = (d: string) => Object.entries(cls[d]).map(([sid, c]) => ({ sid, cls: c }));
@@ -327,10 +338,21 @@ Deno.test({ name: "범위 고치기: 끝 학기가 바뀌면 총평 · 실행 �
   eq([r.summary.text, r.summary.saved], ["가상 총평", true]);
   eq((await ok(W("viewer", "reportExtra", { term_id: I.t1, k: no }))).plans.map((p: J) => p.title), ["가상 계획"]);
   const s1 = (await L()).find((x) => x.name === "가상 9월만")!;
-  eq([s1.edited, s1.label, s1.ver], [1, "2주차 ~ 3주차", 2]);
-  eq((await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver }))).ask, 1);
-  const x = await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver, sure: true }));
+  eq([s1.edited, s1.texts, s1.plans, s1.sent, s1.label, s1.ver], [1, 1, 1, 0, "2주차 ~ 3주차", 2]);
+  const a1 = await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver }));
+  eq([a1.ask, a1.texts, a1.plans], [1, 1, 1], "잃는 것: 학생 1명 · 총평 1건 · 실행 계획 1건");
+  // 물은 뒤 글이 늘었으면 지우지 않고 새 수로 다시 물음
+  await ok(W("tch", "reportPlanSave", { term_id: I.t1, student_id: kid(1), k: no, line: 2, field: "title", value: "가상 계획 둘", from: "" }));
+  const a2 = await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver, sure: true, seen: "1|1|1" }));
+  eq([a2.ask, a2.texts, a2.plans], [1, 1, 2]);
+  const x = await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver, sure: true, seen: "1|1|2" }));
   eq(x.sets.some((z: J) => z.name === "가상 9월만"), false);
+  // 지워진 글 전체가 바뀐 내역에 학생마다 한 줄로(쓴 사람과 함께) · 실행 계획은 저장할 때도 앞뒤 글이 남음
+  const H = (await ok(W("viewer", "classLog", { course_id: I.x, screen: "report" }))).rows as J[], d0 = H[0];
+  eq([d0.kind_ko, d0.target_ko, d0.field_ko, d0.label, d0.student_id, d0.after_ko, d0.can_undo], ["삭제", "학생 리포트", "총평 · 실행 계획", "가상 9월만", kid(1), "빈칸", false]);
+  for (const t of ["[총평 · 쓴 사람 ", "가상 총평", "[실행 계획 1 · ", "제목: 가상 계획", "[실행 계획 2 · ", "가상 계획 둘"]) eq(String(d0.before_ko).includes(t), true, `${t}: ${d0.before_ko}`);
+  const p2 = H.find((h) => h.field === "p2_title")!;
+  eq([p2.field_ko, p2.before_ko, p2.after_ko, p2.kind_ko], ["실행 계획 2 제목", "빈칸", "가상 계획 둘", "고침"]);
   eq((await sql`select count(*)::int as n from class.reports where term_id = ${I.t1} and k = ${no}`)[0].n, 0);
   eq((await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver }))).gone, true);
   // 검수 2: 지운 리포트 · 없는 번호에는 총평도 실행 계획도 저장되지 않고 까닭을 알림

@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { expect as base, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { asksBeforeLeave, leavesQuietly, moveAsk } from "./leave_kit";
 import { API } from "./urls";
 
 const expect = base.configure({ timeout: 30_000 });
@@ -37,6 +38,24 @@ test("명단이 4초 늦어도 저장된 질문이 있는 학년도로 열림", 
   await expect(page.getByLabel("공통면접질문 학년도", { exact: true })).toBeVisible();
   await shot(page, "1_명단이_늦음");
   await saved(page);
+});
+
+test("고친 질문을 두고 옮김 · 로그아웃 · 새로 고침은 먼저 물음 · 버리면 저장된 질문 · 저장한 뒤에는 묻지 않음", async ({ page }) => {
+  await openAs(page, OWNER, `/#/${WS}/interview/settings`, 60_000);
+  await saved(page);
+  const box = page.getByRole("main").getByLabel("1번째 질문", { exact: true }), away = `#/${WS}/essay`;
+  await box.fill("가상 고친 질문?");
+  await asksBeforeLeave(page, { msg: "저장하지 않은 공통면접질문이 있습니다.", away, kept: () => expect(box).toHaveValue("가상 고친 질문?") });
+  await page.evaluate((h) => { location.hash = h; }, away);
+  await moveAsk(page).getByRole("button", { name: "버리고 옮기기" }).click();
+  await expect.poll(() => page.evaluate(() => location.hash.split("?")[0])).toBe(away);
+  await page.goBack();
+  await saved(page);
+  await page.getByRole("button", { name: "+ 1문항" }).click();
+  await page.getByRole("main").getByLabel("2번째 질문", { exact: true }).fill("가상 둘째 질문?");
+  await page.locator('.card[aria-label="공통면접질문"]').getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.locator('.card[aria-label="공통면접질문"]').getByRole("status")).toHaveText("저장했습니다.");
+  await leavesQuietly(page, away);
 });
 
 test("명단을 받지 못하면 까닭과 [다시 시도]를 보이고, 다시 받으면 저장된 질문이 있는 학년도로 열림", async ({ page }) => {
