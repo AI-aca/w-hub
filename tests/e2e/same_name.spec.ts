@@ -229,7 +229,7 @@ test("학교 칸: 관리 대상 · 반 명단 · 담임 목록 · 특이사항 �
   expect(xl.slice(1).filter((x) => x[1] === "가상한이름").map((x) => x[2]).sort()).toEqual(["가상갑중", LONG].sort());
   // 읽어 주는 이름(기록 창 제목)은 학교까지
   await page.goto(`/#/${S.wsA}/class/${S.term}/${T[0][1]}`);
-  await main.locator(`tr[data-sid="${S.twin[3]}"]`).first().getByRole("button", { name: "기록 남기기" }).click();
+  await main.locator(`tr[data-sid="${S.twin[3]}"]`).first().getByRole("button", { name: "조치 기록 쓰기" }).click();
   await expect(dlg(page)).toHaveAttribute("aria-label", `조치 기록 — 가상한이름 (${LONG})`);
   await dlg(page).getByRole("button", { name: "취소" }).click();
   // 좁은 화면 카드(관리 대상 · 반 명단): 이름 옆에 학교

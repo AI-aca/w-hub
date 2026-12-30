@@ -129,7 +129,7 @@ export default [
       if (body.id != null) {
         const r = await requestOf(tx, ws, body.id);
         if (r.created_by !== me.email) fail("직접 쓴 요청만 고칠 수 있습니다.", 403, "forbidden");
-        if (r.status === "done") fail("처리 완료된 요청은 고칠 수 없습니다. 답글로 남기세요.");
+        if (r.status === "done") fail("끝난 요청은 고칠 수 없습니다. 답글로 남기세요.");
         sameVer(r.ver, body.ver);
         const [x] = await tx`update class.requests set on_date = ${on}, kind = ${kind}, title = ${title}, body = ${text}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                              where id = ${r.id} returning ver`;

@@ -68,5 +68,9 @@ test("학생 목록 · 학생 요약 · 생기부 · 자소서 · 면접 목록:
     expect(i, `${n} 센터 칸`).toBeGreaterThan(0);
     await expect.soft(row.locator("td").nth(i), n).toHaveText("-");
     await expect.soft(row, n).not.toContainText("—");
+    if (n === "학생") { // 중1 입학 연도를 모르는 학생도 다른 칸처럼 -
+      const k = (await t.locator("thead th").allInnerTexts()).findIndex((x) => x.trim().startsWith("중1 입학"));
+      await expect.soft(row.locator("td").nth(k), "중1 입학").toHaveText("-");
+    }
   }
 });

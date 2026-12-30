@@ -173,7 +173,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
     { key: "name", label: "이름", w: wName, left: true, value: label, cell: (r) => stuName(shownIn(r, { school: r.school_name, center: cn(r.center_id) }), toOne(app, r.id)) },
     { key: "center", label: "센터", w: wCenter, center: true, value: (r) => cn(r.center_id) }, // 칸 차례 이름 → 센터 → 학교 → 학년(중1 입학) → 그 밖(구분·마지막 수정) — 학생 줄 표 공통(항목 117 점검 1)
     { key: "school", label: "학교", w: wSchool, left: true, value: (r) => r.school_name, cell: (r) => r.school_name || "-" },
-    { key: "entry", label: "중1 입학", w: wEntry, value: (r) => r.entry_year, cell: (r) => String(r.entry_year ?? "-"), num: true },
+    { key: "entry", label: "중1 입학", w: wEntry, value: (r) => r.entry_year, num: true, cell: (r) => String(r.entry_year ?? "-") },
     ...(S.tracked ? [{ key: "tracks", label: "구분", value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, true)}` } as Col<Row>] : []),
     ...(searching ? [{ key: "last", label: "최근 연도", w: 8, value: (r: Row) => lastYear(r) || null, cell: (r: Row) => (lastYear(r) ? nw(`${lastYear(r)}년`) : "-") } as Col<Row>] : []),
     ...(S.archived ? [{ key: "status", label: "상태", w: 9, value: (r: Row) => (r.status === "archived" ? "명단에서 뺌" : "명단에 있음"), cell: (r: Row) => (r.status === "archived" ? html`<span class="chip">명단에서 뺌</span>` : "명단에 있음") } as Col<Row>] : []),

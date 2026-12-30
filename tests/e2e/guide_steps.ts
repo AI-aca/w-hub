@@ -789,7 +789,7 @@ export const TASKS: Task[] = [
     "c-foc-1": async (p) => {
       await click(p, p.locator("aside.side").getByRole("link", { name: new RegExp(`^${ui("c-foc-1", 0)}`) })); // 이름 뒤에 처리할 수가 붙음
       await click(p, hcond(p).getByRole("tab", { name: ui("c-foc-1", 1), exact: true }));
-      await expect(p.getByRole("button", { name: "기록 남기기", exact: true }).first()).toBeVisible(LOAD);
+      await expect(p.getByRole("button", { name: "조치 기록 쓰기", exact: true }).first()).toBeVisible(LOAD);
     },
     "c-foc-2": async (p) => {
       await click(p, p.getByRole("button", { name: ui("c-foc-2"), exact: true }).first());

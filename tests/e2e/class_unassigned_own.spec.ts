@@ -140,7 +140,7 @@ test("반 옮기기 창(표 · 학생 화면): 맡지 않은 반이면 알림 �
 
   // 학생 화면의 같은 창
   await page.goto(`/#/weiz/students/${S.kid[KID]}/class`);
-  await page.getByTestId("stu-course").getByRole("button", { name: "반 옮기기 · 쉬기" }).click(long);
+  await page.getByTestId("stu-course").getByRole("button", { name: "반 옮기기·쉬기" }).click(long);
   await dlg.getByLabel("옮길 반").selectOption({ label: "나반" }, long);
   await dlg.getByRole("radio", { name: "기타" }).check();
   await dlg.locator(".df .btn.pri").click();

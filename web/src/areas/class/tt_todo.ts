@@ -1,4 +1,4 @@
-// 시간표 › 날짜별 회차의 '정할 것이 남은 수업'(총괄 결정 12-26): 주차에 이어지지 않았거나 과목을 정하지 않은 반 칸이 있는 수업.
+// 시간표 › 날짜별 수업의 '정할 것이 남은 수업'(총괄 결정 12-26): 주차에 이어지지 않았거나 과목을 정하지 않은 반 칸이 있는 수업.
 //   주소 ?todo=1 이면 그런 수업만 모아 보이고(홈 할 일 · 입력 현황 위 안내에서 옴), &id=<회차> 면 그 줄을 표시한다. 무엇이 비었는지는 줄 안에 '주차 없음' · '과목 없음'으로.
 //   규칙은 서버 lib/week_fill.ts pendingSessions 와 같다(휴강 빼고 · 숨긴 반 칸은 보지 않음 · 숨긴 반만 있는 수업 뺌) — 화면 시험이 두 수가 같은지 본다
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -26,7 +26,7 @@ export function todoPick(): { todo: boolean; id: number; fresh: boolean } {
 }
 /** 정할 것만 볼 때 표 위 한 줄 */
 export function todoLine(app: App, n: number): TemplateResult {
-  return html`<div class="callout al-in" role="status" data-testid="tt-todo">${n ? `정할 것이 남은 수업 ${n}개만 보입니다. ‘주차 없음’은 [고치기]에서 주차 이름을, ‘과목 없음’은 그 반 칸을 눌러 과목을 정합니다.` : "정할 것이 남은 수업이 없습니다."}
+  return html`<div class="callout al-in" role="status" data-testid="tt-todo">${n ? `과목이나 주차가 비어 있는 수업 ${n}개만 보입니다. ‘주차 없음’은 [날짜·시간 고치기]에서 주차 이름을, ‘과목 없음’은 그 반 칸을 눌러 과목을 정합니다.` : "과목이나 주차가 비어 있는 수업이 없습니다."}
     <a class="btn" href=${href(app.ws, "class", String(S.termId), "detail")}>모든 수업 보기</a></div>`;
 }
 const chip = (t: string) => html`<span class="chip bad">${t}</span>`;

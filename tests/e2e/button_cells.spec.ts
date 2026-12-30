@@ -89,7 +89,7 @@ test("실전특강 [반 · 휴회] 창: 휴회 줄의 [고치기]와 [거두기]
   const r = ((await call("rosterList", { course_id: course })).rows as J[])[0];
   await call("rosterSave", { course_id: course, student_id: s.id, ver: r.ver, class_id: m.classes[0].id });
   await openAs(page, OWNER, `/#/weiz/class/${m.terms[0].id}/roster`, 60_000);
-  await page.getByRole("button", { name: `반 · 휴회: ${KID}` }).click();
+  await page.getByRole("button", { name: `반 옮기기·쉬기: ${KID}` }).click();
   const d = page.getByRole("dialog", { name: "반 옮기기 · 휴회" }), t = d.getByTestId("pause-list");
   await d.getByRole("tab", { name: "휴회 · 복귀" }).click();
   for (const [from, to] of [["2026-03-25", "2026-04-08"], ["2026-05-06", "2026-05-20"]]) {

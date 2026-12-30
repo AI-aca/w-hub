@@ -48,7 +48,7 @@ test("마지막 답: 한국 12-22 06:30(= UTC 12-21 21:30)에 단 답은 '2026-1
   // 방금 단 답(고치지 않은 서버 값): 오늘의 한국 날짜
   await page.goto(`/#/weiz/class/${S.term}/requests`);
   const row = page.locator(".content table tbody tr", { hasText: TITLE });
-  await expect(row).toContainText("처리 완료", LOAD);
+  await expect(row).toContainText("끝남", LOAD);
   const cell = async () => { const hd = (await page.locator(".content table thead th").allInnerTexts()).map((t) => t.trim()); return (await row.locator("td").allInnerTexts())[hd.indexOf("마지막 답")].trim(); };
   expect(await cell()).toBe(kst(new Date()));
   // 서버가 돌려주는 답 시각만 한국 이른 아침 값으로(시험 PC 시각과 상관없이 같은 결과)
@@ -61,7 +61,7 @@ test("마지막 답: 한국 12-22 06:30(= UTC 12-21 21:30)에 단 답은 '2026-1
     return route.fulfill({ response: res, json: j });
   });
   await page.reload();
-  await expect(row).toContainText("처리 완료", LOAD);
+  await expect(row).toContainText("끝남", LOAD);
   await expect.poll(cell, LOAD).toBe("2026-12-22");
   await shot(page, "reply_date_01_마지막답_한국날짜_1707");
 });

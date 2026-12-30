@@ -1,8 +1,8 @@
 // 실전특강 › 운영 › 특이사항·요청(총괄 짜임 승인 12-20, 서버 areas/class/board_notes.ts · migration 0044). 보기 탭 특이사항 · 요청·건의(조건 줄 맨 앞).
 //   특이사항: 강사가 수업 중 생긴 일을 남기고, 부원장(수업 admin)이 [확인]. 칸 = 날짜 · 분류 · 중요도 · 반 · 학생 · 내용 · 쓴 사람 · 상태 · 확인 · 고치기.
 //     확인 칸 [확인] 은 admin 에게만(그 밖 -), 고치기 칸 [고치기] 는 쓴 사람에게만(그 밖 -) — 한 칸에 단추 한 종류(총괄 12-20 고침 가).
-//   요청·건의: 강사가 필요한 것을 남기고, 부원장이 상태(접수 · 검토 중 · 처리 완료)를 바꾸고 답글. 제목 글 링크 → 옆 창(내용 · 답글).
-//     거르기 '처리 전' = 접수 + 검토 중(상태 값은 셋뿐, 총괄 12-20 고침 라).
+//   요청·건의: 강사가 필요한 것을 남기고, 부원장이 상태(답 기다림 · 보는 중 · 끝남)를 바꾸고 답글. 제목 글 링크 → 옆 창(내용 · 답글).
+//     거르기 '끝나지 않은 요청' = 답 기다림 + 보는 중(상태 값은 셋뿐, 총괄 12-20 고침 라).
 // 값 꼴: 분류는 한글 그대로(서버 표 값), 정도 · 상태는 영문 코드 → 화면 이름은 아래 LEVEL_KO · STATUS_KO 한 곳.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -30,7 +30,7 @@ const replyAt = (at: unknown): string => { const d = new Date(String(at ?? ""));
 export const INCIDENT_KINDS = ["학생 생활", "건강·안전", "수업 운영", "학부모 연락", "기타"];
 export const REQUEST_KINDS = ["수업 자료", "운영", "물품", "기타"];
 export const LEVEL_KO: Record<string, string> = { normal: "일반", urgent: "긴급" };
-export const STATUS_KO: Record<string, string> = { open: "접수", review: "검토 중", done: "처리 완료" };
+export const STATUS_KO: Record<string, string> = { open: "답 기다림", review: "보는 중", done: "끝남" };
 
 /** 특이사항의 학생 이름(같은 이름이면 구별 글까지) */
 const incWho = (i: Inc): string => (i.student_id ? dupName({ student_id: i.student_id, name: i.student_name }) : i.student_name);
@@ -72,7 +72,7 @@ async function load(app: App): Promise<void> {
 const fresh = async (app: App, e: unknown): Promise<void> => { if (e instanceof ApiError && e.code === "conflict") await load(app); };
 const reload = (app: App) => { N.course = 0; return load(app); };
 /** 특이사항·요청을 떠났다가(홈 · 다른 화면) 다시 오면 보이는 목록을 둔 채 새로 받는다 — 그사이 다른 분이 답하거나 상태를 바꿨을 수 있다
- *  (걷기 12-23: 선생님이 홈에 다녀와도 원장이 끝낸 요청이 '접수'로 남았다. 새로 고쳐야 바뀌었음) */
+ *  (걷기 12-23: 선생님이 홈에 다녀와도 원장이 끝낸 요청이 '답 기다림'으로 남았다. 새로 고쳐야 바뀌었음) */
 let away = false;
 addEventListener("hashchange", () => { const r = parseRoute(); if (r.menu !== "class" || (r.parts[1] !== "incidents" && r.parts[1] !== "requests")) away = true; });
 /** 왼쪽 '특이사항·요청' 줄 숫자: admin 에게 확인 전 특이사항 수(받아 둔 것이 있을 때만) */
@@ -120,12 +120,12 @@ export function incidentsMain(app: App): TemplateResult {
     { key: "sch", label: "학교", fit: true, value: (i) => (i.student_id && S.schools[i.student_id]) || null, cell: (i) => (i.student_id ? html`<span data-school>${schoolText(i.student_id)}</span>` : dash) },
     { key: "body", label: "내용", wrap: true, left: true, value: (i) => i.body },
     { key: "by", label: "쓴 사람", fit: true, value: (i) => i.by || dash },
-    { key: "st", label: "상태", fit: true, value: (i) => (i.checked_at ? "확인함" : "확인 전"),
-      cell: (i) => html`<span class=${i.checked_at ? "chip ok" : "chip warn"} title=${i.checked_at ? `확인: ${i.checked_name || "-"}` : ""}>${i.checked_at ? "확인함" : "확인 전"}</span>` },
-    { key: "check", label: "확인", act: true, value: () => "", cell: (i) => d.admin && !i.checked_at
-      ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 확인`} @click=${() => check(app, i)}>확인</button>` : dash },
+    // 상태와 확인한 사람 · [확인]은 한 칸(칸을 나누면 확인한 줄에 까닭 없는 빈 칸이 남았다)
+    { key: "st", label: "확인", fit: true, value: (i) => (i.checked_at ? `확인함${i.checked_name ? ` · ${i.checked_name}` : ""}` : "확인 전"),
+      cell: (i) => (i.checked_at ? html`<span class="chip ok">확인함</span>${i.checked_name ? html` <span class="nw">${i.checked_name}</span>` : nothing}`
+        : html`<span class="chip warn">확인 전</span>${d.admin ? html` <button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 확인`} @click=${() => check(app, i)}>확인</button>` : nothing}`) },
     { key: "edit", label: "고치기", act: true, value: () => "", cell: (i) => i.mine && ed
-      ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 고치기`} @click=${() => editIncident(app, i)}>고치기</button>` : dash },
+      ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 고치기`} @click=${() => editIncident(app, i)}>고치기</button>` : "" },
   ];
   const open = d.incidents.filter((i) => !i.checked_at).length, urgent = d.incidents.filter((i) => !i.checked_at && i.level === "urgent").length;
   return html`${hd}<div class="content">
@@ -156,7 +156,7 @@ function editIncident(app: App, i: Inc | null): void {
       <label class="fld"><span>분류</span><select .value=${live(f.kind)} @change=${(e: Event) => { f.kind = (e.target as HTMLSelectElement).value; }}>${INCIDENT_KINDS.map((k) => opt(k, k, f.kind))}</select></label>
       <label class="fld"><span>중요도</span><select .value=${live(f.level)} @change=${(e: Event) => { f.level = (e.target as HTMLSelectElement).value; }}>${Object.entries(LEVEL_KO).map(([v, l]) => opt(v, l, f.level))}</select></label>
       <label class="fld"><span>반</span><select .value=${live(String(f.class_id))} @change=${(e: Event) => { f.class_id = Number((e.target as HTMLSelectElement).value); f.student_id = ""; redraw(); }}>
-        ${opt("0", "반 전체 · 해당 없음", String(f.class_id))}${classes().map((c) => opt(String(c.id), c.name, String(f.class_id)))}</select></label>
+        ${opt("0", "반을 정하지 않음", String(f.class_id))}${classes().map((c) => opt(String(c.id), c.name, String(f.class_id)))}</select></label>
       <label class="fld"><span>학생</span><select .value=${live(f.student_id)} @change=${(e: Event) => { f.student_id = (e.target as HTMLSelectElement).value; }}>
         ${opt("", "해당 학생 없음", f.student_id)}${studs.map((r) => opt(r.student_id, dupName(r), f.student_id))}</select></label>
       <label class="fld full"><span>내용</span><textarea ${grow()} aria-invalid=${L.bad("body")} .value=${live(f.body)} @input=${(e: Event) => { f.body = (e.target as HTMLTextAreaElement).value; L.input("body", f.body, redraw); }}></textarea>${L.why("body")}</label>
@@ -186,9 +186,9 @@ export function requestsMain(app: App): TemplateResult {
   if (pin) requestAnimationFrame(() => openRequest(app, pin)); // 홈에서 가리킨 요청: 이 화면을 그린 뒤 옆 창으로 연다
   const f = N.req;
   const body = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="상태" @change=${(e: Event) => { f.st = (e.target as HTMLSelectElement).value as typeof f.st; app.redraw(); }}>
-    ${([["all", "모든 상태"], ["todo", "처리 전(접수 · 검토 중)"], ["open", STATUS_KO.open], ["review", STATUS_KO.review], ["done", STATUS_KO.done]] as [string, string][])
+    ${([["all", "모든 상태"], ["todo", "끝나지 않은 요청"], ["open", STATUS_KO.open], ["review", STATUS_KO.review], ["done", STATUS_KO.done]] as [string, string][])
       .map(([v, l]) => html`<option value=${v} .selected=${live(v === f.st)}>${l}</option>`)}</select>`);
-  const summary = f.st === "all" ? "모든 상태" : f.st === "todo" ? "처리 전" : STATUS_KO[f.st];
+  const summary = f.st === "all" ? "모든 상태" : f.st === "todo" ? "끝나지 않은 요청" : STATUS_KO[f.st];
   const hd = head({ cond: classCond(app, { summary, lead: viewTabs(app, "notes", "requests"), body }), title: "특이사항·요청",
     primary: ed ? html`<button class="btn pri" @click=${() => editRequest(app, null)}>+ 요청 쓰기</button>` : undefined });
   const wait = ready(app, hd);
@@ -202,12 +202,12 @@ export function requestsMain(app: App): TemplateResult {
       cell: (q) => html`<a class="lnk" href="#" data-req=${q.id} @click=${(e: Event) => { e.preventDefault(); openRequest(app, q.id); }}>${q.title}</a>` },
     { key: "by", label: "쓴 사람", fit: true, value: (q) => q.by || "-" },
     { key: "st", label: "상태", fit: true, value: (q) => STATUS_KO[q.status] ?? q.status, cell: (q) => html`<span class=${`chip ${q.status === "done" ? "ok" : q.status === "review" ? "warn" : ""}`}>${STATUS_KO[q.status] ?? q.status}</span>` },
-    { key: "n", label: "답글", num: true, value: (q) => q.replies },
-    { key: "last", label: "마지막 답", fit: true, value: (q) => (q.last_reply ? kstDay(new Date(q.last_reply)) : "-") }, // 한국 날짜(서버 시각은 UTC 글 — 앞 10자를 자르면 한국 0~9시 답이 전날로 보였다)
+    { key: "n", label: "답글", num: true, value: (q) => q.replies, cell: (q) => (q.replies ? `${q.replies}개` : "") },
+    { key: "last", label: "마지막 답", fit: true, value: (q) => (q.last_reply ? kstDay(new Date(q.last_reply)) : "") }, // 한국 날짜(서버 시각은 UTC 글 — 앞 10자를 자르면 한국 0~9시 답이 전날로 보였다)
   ];
   const todo = d.requests.filter((q) => q.status !== "done").length;
   return html`${hd}<div class="content">
-    <div class="kpis"><div class="kpi"><div class="k">처리 전</div><div class="v">${todo}건</div></div><div class="kpi"><div class="k">처리 완료</div><div class="v">${d.requests.length - todo}건</div></div></div>
+    <div class="kpis"><div class="kpi"><div class="k">끝나지 않음</div><div class="v">${todo}건</div></div><div class="kpi"><div class="k">끝남</div><div class="v">${d.requests.length - todo}건</div></div></div>
     ${rows.length ? html`<div class="card">${table(rows, cols, RST, { redraw: () => app.redraw(), narrow: ["title", "st"], wide: true })}</div>`
       : html`<div class="card"><div class="empty">${d.requests.length ? "조건에 맞는 요청이 없습니다." : `요청·건의가 없습니다.${ed ? " ‘+ 요청 쓰기’로 남깁니다." : ""}`}</div></div>`}
   </div>`;
@@ -242,7 +242,7 @@ function editRequest(app: App, q: Req | null, after?: () => void): void {
 
 interface ReqOne { admin: boolean; request: Req; replies: { id: number; body: string; at: string; by: string }[] }
 
-/** 요청 한 건 옆 창: 내용 · 답글 차례. admin = 상태 고르기 + 답글 쓰기 → [저장]. 쓴 사람(처리 완료 전) = [고치기] */
+/** 요청 한 건 옆 창: 내용 · 답글 차례. admin = 상태 고르기 + 답글 쓰기 → [저장]. 쓴 사람(끝나기 전) = [고치기] */
 function openRequest(app: App, id: number): void {
   let one: ReqOne | null = null, err = "";
   const f = { status: "", reply: "" };

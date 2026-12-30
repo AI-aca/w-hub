@@ -20,7 +20,7 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
   const report = (k: number, termId = t, cid = c.class_id) => (termId && cid ? withQ(href(app.ws, "class", termId, "report", String(cid), k ? String(k) : "nov"), { o: SS.tabs.id }) : ""); // o = 그 학생 리포트를 연 채
   return html`
     ${ev ? kpiGrid([
-      { k: "최종 점수", v: n1(ev.final), s: `수학 ${n1(ev.math)} · 과학 ${n1(ev.sci)} · ${MOCK_MEAN} ${n1(ev.mock_recent)}` },
+      { k: "총점", v: n1(ev.final), s: `수학 평균 ${n1(ev.math)} · 과학 평균 ${n1(ev.sci)} · ${MOCK_MEAN} ${n1(ev.mock_recent)}` },
       { k: "반 석차", v: ev.rank == null ? "-" : `${ev.rank} / ${ev.n}`, s: `평가 학생 ${ev.n}명` },
       { k: "반 평균", v: n1(ev.avg) },
       { k: "점수가 가장 낮은 과목", v: ev.weak_name || "-", bad: !!ev.weak_name },
@@ -46,7 +46,7 @@ function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
       ${c.course_active ? nothing : html`<span class="chip">쓰지 않는 과정</span>`}
       <div class="sp"></div>
       ${can(app, "class", "editor") && c.status !== "left" ? html`<button class="btn sm" @click=${() => openMoveDialog({ course_id: c.course_id, student_id: SS.tabs.id, name: SS.detail?.student.name ?? "",
-        onDone: () => retryTab(app, SS.tabs.id, "cls") })}>반 옮기기 · 쉬기</button>` : nothing}
+        onDone: () => retryTab(app, SS.tabs.id, "cls") })}>반 옮기기·쉬기</button>` : nothing}
       <a class="btn sm" href=${go}>실전특강 화면에서 보기</a></div>
     <div class="cb">
       <p style="margin:0 0 10px">반: <b>${c.class_name || "반 없음"}</b>${c.term ? html` <span class="note">· 학기 ${c.term}</span>` : nothing}</p>

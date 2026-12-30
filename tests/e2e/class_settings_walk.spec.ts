@@ -89,7 +89,7 @@ test("평가·경보 기준: 틀린 값 · 합 100 · [저장] · 새로 고침 
   await expect(save).toBeEnabled();
   await save.click();
   const ask = page.getByRole("dialog", { name: "평가·경보 기준 바꾸기" });
-  await expect(ask).toContainText(`바꾼 기준(항목 가중치)으로 이 과정에 이미 기록이 있는 ${S.used.terms}개 학기 · 학생 ${S.used.students}명의 평가 점수(과목 종합 · 수학 · 과학 · 최종)가 다시 계산됩니다`);
+  await expect(ask).toContainText(`바꾼 기준(항목 가중치)으로 이 과정에 이미 기록이 있는 ${S.used.terms}개 학기 · 학생 ${S.used.students}명의 평가 점수(과목 점수 · 수학 평균 · 과학 평균 · 총점)가 다시 계산됩니다`);
   await page.waitForTimeout(500); // 창이 다 열린 뒤 찍는다
   await shot(page, "04_저장_확인창");
   await ask.getByRole("button", { name: "취소" }).click();

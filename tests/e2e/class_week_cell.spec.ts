@@ -1,4 +1,4 @@
-// 시간표 › 날짜별 회차의 주차 칸: 진도에서 지운 주차면 '주차 없음' 하나만(전에는 '1주 주차 없음'이 한 칸에 같이). 지운 이름은 칸 설명과 [고치기] 창에. 자료는 모두 지어낸 가상 자료.
+// 시간표 › 날짜별 수업의 주차 칸: 진도에서 지운 주차면 '주차 없음' 하나만(전에는 '1주 주차 없음'이 한 칸에 같이). 지운 이름은 칸 설명과 [고치기] 창에. 자료는 모두 지어낸 가상 자료.
 import { expect, test } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
@@ -25,6 +25,6 @@ test("주차 칸에는 하나만: 이어진 주차 이름 또는 '주차 없음'
   await shot(page, "주차_칸");
   await expect(week("01-09"), "한 칸에 하나").toHaveText("주차 없음");
   await expect(week("01-09").locator("[title]")).toHaveAttribute("title", "‘1주’ 주차가 진도에 없음");
-  await page.locator("tr[data-ses]").filter({ hasText: "01-09" }).getByRole("button", { name: /회차 고치기$/ }).click();
+  await page.locator("tr[data-ses]").filter({ hasText: "01-09" }).getByRole("button", { name: /날짜·시간 고치기$/ }).click();
   await expect(page.getByTestId("tt-unlinked")).toContainText("‘1주’ 주차가 진도에 없어");
 });

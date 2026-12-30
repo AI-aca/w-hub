@@ -211,13 +211,13 @@ test("실전특강: 평가 표 · 학생 상세 · 학생 리포트 — 태도 =
   const heads = (await t.locator("thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim());
   const at = async (n: string, h: string) => (await cells(t, n))[heads.indexOf(h)];
   for (const [n, rank, alg, phy, fin] of [["손셈가", "1", "46.3", "46.3", "46.3"], ["손셈나", "1", "46.3", "46.3", "46.3"], ["손셈다", "3", "45.7", "46.3", "45.9"], ["손셈라", "4", "20.0", "20.0", "20.0"]]) {
-    expect([await at(n, "석차"), await at(n, "대수"), await at(n, "물리"), await at(n, heads.find((h) => h.startsWith("최종"))!)], n).toEqual([rank, alg, phy, fin]);
+    expect([await at(n, "석차"), await at(n, "대수"), await at(n, "물리"), await at(n, heads.find((h) => h.startsWith("총점"))!)], n).toEqual([rank, alg, phy, fin]);
   }
-  expect(await at("손셈마", heads.find((h) => h.startsWith("최종"))!)).toBe("기록 없음");
+  expect(await at("손셈마", heads.find((h) => h.startsWith("총점"))!)).toBe("기록 없음");
   // 반 평균: 기록 있는 4명 (46.25 + 46.25 + 45.89 + 20) ÷ 4 = 39.5975
-  await expect(page.locator(".kpi").filter({ hasText: "최종 종합 평균" }).locator(".v")).toHaveText("39.6");
+  await expect(page.locator(".kpi").filter({ hasText: "총점 평균" }).locator(".v")).toHaveText("39.6");
   // 학생 상세 항목별 표: 대수 태도 94.0 · 물리 태도 100.0(빈 칸) · 모의 75.0 · 과목 종합
-  await page.getByRole("link", { name: "손셈다 평가 상세 보기" }).click();
+  await page.getByRole("link", { name: "손셈다 성적 자세히" }).click();
   const d = page.getByRole("dialog", { name: "학생 상세" }), it = d.locator("table").filter({ has: page.getByRole("columnheader", { name: /^태도 점수/ }) });
   expect((await cells(it, "대수")).slice(1, 8)).toEqual(["100.0", "100.0", "94.0", "0.0", "0.0", "0.0", "75.0"]);
   expect((await cells(it, "물리")).slice(1, 8)).toEqual(["100.0", "100.0", "100.0", "0.0", "0.0", "0.0", "75.0"]);
