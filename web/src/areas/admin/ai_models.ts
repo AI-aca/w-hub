@@ -4,6 +4,8 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
+import { guardLeave } from "../../shared/ui/dialog";
+import { saveWait } from "../../shared/ui/leave_wait";
 import { failHandled, failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { ask, clearToast, errMsg, toast, ymdhm } from "../../shared/ui/ui";
@@ -52,6 +54,10 @@ const listOf = (ms: string[]): TemplateResult => html`${ms.map((m, i) => html`${
 export const splitModels = (t: string): string[] => t.split(/[\s,→>]+/).map((x) => x.trim()).filter(Boolean);
 const now = (f: Feat): Edit => S.e[f.id] ?? { text: f.models.join(", "), no_temp: f.no_temp };
 const changed = (f: Feat): boolean => { const e = now(f); return splitModels(e.text).join("\n") !== f.models.join("\n") || e.no_temp !== f.no_temp; };
+// 고친 모델을 두고 다른 화면 · 로그아웃 · 새로 고침: 공용 떠날 때 묻기. 보내는 중이면 답을 기다린다
+const SW = saveWait();
+guardLeave({ dirty: () => !!S.d?.features.some(changed), leaves: (old, now) => old.split("?")[0] !== now.split("?")[0], discard: () => { S.e = {}; S.hit.clear(); SW.drop(); }, saving: SW.now,
+  msg: "저장하지 않은 AI 모델이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 /** 저장 실패 알림은 늘 마지막 하나만: 새로 실패하면 앞 것을 바꾸고, 저장이 되면 닫는다 */
 let failed = "";
@@ -65,12 +71,14 @@ async function save(app: App, anyway = false): Promise<void> {
   const list = (S.d?.features ?? []).filter(changed);
   if (S.busy || !list.length) return;
   S.busy = "save"; app.redraw();
+  const done = SW.start();
   try {
     const r = await api<{ checked: boolean }>("aiModelsSave", { anyway, items: list.map((f) => ({ id: f.id, models: splitModels(now(f).text), no_temp: now(f).no_temp, from: { models: f.models, no_temp: f.no_temp } })) });
     failSay("");
     toast(`AI 모델을 저장했습니다(${list.length}개 기능). 다음에 AI 를 부를 때부터 쓰입니다.${r.checked || anyway ? "" : " 구글 모델 목록을 받지 못해 이름이 맞는지는 확인하지 못했습니다."}`, "ok");
-    await load(app);
+    await load(app); done(true);
   } catch (e) {
+    done(false);
     if (e instanceof ApiError && e.code === "no_model") {
       S.busy = ""; app.redraw();
       if (await ask("목록에 없는 모델입니다", `${errMsg(e)} — 이 이름으로는 AI 가 답하지 않고 다음 모델로 넘어갑니다. 그래도 저장할까요?`, "그대로 저장")) await save(app, true);
