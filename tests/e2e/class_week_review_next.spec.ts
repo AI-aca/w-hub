@@ -69,6 +69,7 @@ test("주간 입력: 복습 1차 빈 칸 → 넣으면 저장 · 2주차에 2차
   await expect(r1).toBeVisible(LOAD);
   await expect(r1).toHaveValue("");
   expect(await head()).toContain("복습 1차");
+  await expect(page.getByTestId("week-way")).toHaveText("이 학기는 수업 참여를 A~C 로, 복습 테스트를 차수로 넣습니다.");
   expect(await head()).not.toContain("복습 2차");
   await r1.fill("85"); await r1.press("Tab");
   const r1b = page.getByLabel(`${NAMES[1]} 복습 1차`, { exact: true });
