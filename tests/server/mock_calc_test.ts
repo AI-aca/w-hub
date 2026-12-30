@@ -8,6 +8,7 @@ import * as O0 from "./wmock/calc_original.js";
 // deno-lint-ignore no-explicit-any
 const O: any = O0; // 원본은 타입 없는 JS 라 그대로 받는다
 import * as W from "../../supabase/functions/api/lib/mock_calc.ts";
+import { mockSchoolYear, pickYear } from "../../supabase/functions/api/lib/year_pick.ts";
 
 const SEEDS = [20261130, 4242, 77];
 const CASES = Number(Deno.env.get("MOCK_CALC_CASES") ?? 1200);
@@ -174,4 +175,31 @@ Deno.test("종합성적 손셈: 환산 · 합계 · 석차 · 백분위 · 평�
   const none = W.calc(ex([], "1.2", "2/3")), one = W.calc(ex([["가", 40, 30]], "1.2", "2/3"));
   deepStrictEqual([none.N, W.f1(none.A.ct)], [0, "-"]);
   deepStrictEqual(see(one, "conv"), [["68.0", 1, "100.0%"]]);
+});
+
+// 모의고사 학년도(원장님 2026-12-30): N학년도 = N−2년 9월 ~ N−1년 7월. 8월은 새 학년도 쪽(총괄). 날짜마다 값을 박아 둔다
+Deno.test("지금 모의고사 학년도: 8~12월 = 그 해 + 2 · 1~7월 = 그 해 + 1(한국 시간)", () => {
+  const at = (day: string, t = "12:00:00") => mockSchoolYear(new Date(`${day}T${t}+09:00`));
+  for (const d of ["2026-09-15", "2026-12-30", "2027-01-02", "2027-03-02", "2027-07-31"]) strictEqual(at(d), 2028, d);
+  for (const d of ["2027-08-15", "2027-09-01"]) strictEqual(at(d), 2029, d);
+  // 넘어가는 순간은 한국 시간 0시 · 해가 바뀌어도 그대로
+  strictEqual(at("2027-07-31", "23:59:59"), 2028);
+  strictEqual(at("2027-08-01", "00:00:00"), 2029);
+  strictEqual(at("2026-12-31", "23:59:59"), 2028);
+  strictEqual(at("2027-01-01", "00:00:00"), 2028);
+});
+
+Deno.test("모의고사가 처음 여는 학년도: 지금 학년도 시험이 있으면 그것, 없으면 그보다 앞의 가장 가까운 학년도", () => {
+  const open = (day: string, years: number[]) => pickYear(mockSchoolYear(new Date(`${day}T12:00:00+09:00`)), years);
+  for (const d of ["2026-09-15", "2026-12-30", "2027-01-02", "2027-03-02", "2027-07-31"]) {
+    strictEqual(open(d, [2027, 2027, 2028]), 2028, `${d} · 2027 · 2028 다 있음`);
+    strictEqual(open(d, [2028]), 2028, `${d} · 2028 만`);
+    strictEqual(open(d, [2026, 2027]), 2027, `${d} · 2028 이 아직 없음 → 바로 앞`);
+    strictEqual(open(d, []), 2028, `${d} · 시험 없음`);
+  }
+  for (const d of ["2027-08-15", "2027-09-01"]) {
+    strictEqual(open(d, [2027, 2028]), 2028, `${d} · 2029 가 아직 없음 → 바로 앞`);
+    strictEqual(open(d, [2028]), 2028, `${d} · 2028 만`);
+    strictEqual(open(d, [2027, 2028, 2029]), 2029, `${d} · 2029 가 생기면 그것`);
+  }
 });

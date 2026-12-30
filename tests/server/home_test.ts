@@ -10,7 +10,7 @@ const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
 import { studentYearCounts } from "./year_counts.ts";
-import { pickYear } from "../../supabase/functions/api/lib/year_pick.ts";
+import { mockSchoolYear, pickYear } from "../../supabase/functions/api/lib/year_pick.ts";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8099);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
@@ -177,9 +177,9 @@ async function screenWeekly(u: string) {
   }
   return { none, part, open, fn, fp, mine: !!me, badge: !!badge };
 }
-async function screenMock(u: string) { // scores/view.ts: 학년도 = pickYear(올해, 시험 학년도), 그 학년도의 가장 큰 차수, 왼쪽 목록의 'n명'
+async function screenMock(u: string) { // scores/view.ts: 학년도 = pickYear(지금 모의고사 학년도, 시험 학년도), 그 학년도의 가장 큰 차수, 왼쪽 목록의 'n명'
   const list = ok200(await W(T[u], "mockList")).rows as J[];
-  const year = pickYear(Y, list.map((e) => e.school_year));
+  const year = pickYear(mockSchoolYear(), list.map((e) => e.school_year));
   const ex = list.filter((e) => e.school_year === year).sort((a, b) => b.round - a.round)[0];
   return { id: ex?.id, takers: ex?.takers ?? 0 };
 }
@@ -209,6 +209,14 @@ async function screenAdmission(u: string) { // admission/view.ts: 관리 중 전
   const seen = new Set<string>(), base = rows.filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id));
   return base.filter((r) => !r.last && r.files > 0).length;
 }
+
+Deno.test({ name: "모의고사 카드: 지난 학년도와 지금 모의고사 학년도 시험이 다 있으면 지금 학년도(8월에 넘어감)", ...opts, fn: async () => {
+  const now = mockSchoolYear(), ids: number[] = [];
+  for (const y of [now - 1, now, now + 1]) ids.push((await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title) values ('weiz', 'mock', ${y}, 77, ${`가상 ${y}`}) returning id::int as id`)[0].id);
+  const c = card(await home("mk"), "mock");
+  eq([c.go.params.id, c.note], [ids[1], `전 센터 · ${now}학년도 77차 · 가상 ${now}`]);
+  await sql`delete from assess.assessments where id = any(${ids}::bigint[])`;
+}});
 
 Deno.test({ name: "사람마다 카드 4개(정해진 차례에서 볼 수 있는 앞 4개) — 원장·센터 관리자·담당 강사·내신만·모의만·작업공간 B·권한 없음", ...opts, fn: async () => {
   const keys = async (u: string, ws = "weiz") => ((await home(u, ws)).cards as J[]).map((c) => c.key);

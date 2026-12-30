@@ -11,9 +11,8 @@ import { toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { centerPick, cf, condBar } from "../../shell/layout";
 import { type ExamRow, GRADES, M, qOf } from "./state";
-import { kstYear } from "../../shared/core/kst";
+import { mockSchoolYear } from "../../shared/core/year_pick";
 
-export const thisYear = (): number => kstYear(); // 한국 연도(shared/core/kst)
 /** 조건을 바꾼 뒤: 주소에 적고 다시 그린다(뒤로 가기 기록은 늘리지 않음) */
 export function setQ(app: App, fn: () => void): void { fn(); markQ("mock", qOf()); app.redraw(); }
 /** 시험·화면 주소(지금 조건을 붙여서) */
@@ -77,7 +76,8 @@ export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id:
 /** 조건 줄. tab = 화면 키, id = 고른 시험(0 = 이 학년도 시험 없음), centers = 고를 수 있는 센터, past = 과거 자료 줄이 있는지, extra = 학생 고르기 */
 export function mockCond(app: App, o: { tab: string; id: number; centers?: string[]; past?: boolean; grades?: boolean; extra?: TemplateResult; stuLabel?: string }): TemplateResult {
   const list = M.list ?? [];
-  const years = [...new Set([...(M.year ? [M.year] : []), ...list.map((e) => e.school_year), ...Array.from({ length: thisYear() + 2 - 2027 }, (_, i) => 2027 + i)])].sort((a, b) => b - a);
+  // 고를 수 있는 학년도: 시험이 있는 해 + 2027 부터 지금 모의고사 학년도까지(시험이 아직 없어도 고를 수 있게)
+  const years = [...new Set([...(M.year ? [M.year] : []), ...list.map((e) => e.school_year), ...Array.from({ length: mockSchoolYear() + 1 - 2027 }, (_, i) => 2027 + i)])].sort((a, b) => b - a);
   const mine = list.filter((e) => e.school_year === M.year).sort((a, b) => a.round - b.round);
   const trend = o.tab === "trend", onlyExam = o.tab === "settings";
   const goExam = (id: number | string) => { M.hand = Number(id) || 0; location.hash = mockHref(app, id, o.tab); };
