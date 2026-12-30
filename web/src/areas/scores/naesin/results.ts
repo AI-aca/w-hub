@@ -106,7 +106,7 @@ export function schoolMain(app: App): TemplateResult {
     html`<div class="card"><div class="ch"><h3>평균 점수</h3><span class="note">${N.school ? schoolName() : `점수가 많은 학교 ${t.avg.filter((s) => !s.center).length}곳 · 센터 전체`}</span></div><div class="cb">${lines(t.labels, t.avg)}</div></div>`,
     html`<div class="card"><div class="ch"><h3>90점 이상 비율 (%)</h3></div><div class="cb">${lines(t.labels, t.p90, "%")}</div></div>`, "6+6")}
     <div class=${few ? "card" : "card nr-mt"}><div class="ch"><h3>시험별 표</h3><span class="note">${N.school ? schoolName() : "센터 전체"}</span></div>
-      <div class="cb flush">${table(["시험", "응시(명)", "평균", "만점(명)", "90점 이상(명)", "최고", "최저"], t.table, "", { keys: ["시험", "응시(명)", "평균"], redraw: () => app.redraw() })}</div></div>`);
+      <div class="cb flush">${table(["시험", "응시(명)", "평균", "만점(명)", "90점 이상(명)", "90점 이상 비율", "최고", "최저"], t.table, "", { keys: ["시험", "응시(명)", "평균"], redraw: () => app.redraw() })}</div></div>`);
 }
 
 /** 학생별 점수 추이(원본 rRenderTStudent): 위 = 이름 검색(센터 전체)·학생 고르기·앞 학생 · 다음 학생, 아래 = 학교 표 또는 한 학생 */

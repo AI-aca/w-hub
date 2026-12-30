@@ -57,8 +57,8 @@ export function statsBody(v: StatsView, st: Stat, admin: boolean, redraw: () => 
   return html`
     ${scoreSummary(st)}
     ${duo([
-      card("학교·학년별", table(["학교", "학년", "응시(명)", "평균", "만점(명)", "90점 이상(명)"], v.bySchool, "기록이 없습니다", { keys: ["학교", "응시(명)", "평균"], redraw }, { box: ST.school, redraw }), nothing, ST.school),
-      ...(admin ? [card("담당자별", table(["담당자", "응시(명)", "평균", "만점(명)", "90점 이상(명)"], v.byTeacher, "", { keys: ["담당자", "응시(명)", "평균"], redraw }, { box: ST.teacher, redraw }), v.byTeacher.length ? nothing : html`<div class="note nr-none">기록이 없습니다</div>`, ST.teacher)] : []),
+      card("학교·학년별", table(["학교", "학년", "응시(명)", "평균", "만점(명)", "90점 이상(명)", "90점 이상 비율"], v.bySchool, "기록이 없습니다", { keys: ["학교", "응시(명)", "평균"], redraw }, { box: ST.school, redraw }), nothing, ST.school),
+      ...(admin ? [card("담당자별", table(["담당자", "응시(명)", "평균", "만점(명)", "90점 이상(명)", "90점 이상 비율"], v.byTeacher, "", { keys: ["담당자", "응시(명)", "평균"], redraw }, { box: ST.teacher, redraw }), v.byTeacher.length ? nothing : html`<div class="note nr-none">기록이 없습니다</div>`, ST.teacher)] : []),
     ], html`<div class="card" data-chart-box><div class="ch"><h3>점수대별 학생 수</h3></div>${st.n ? html`<div class="cb nr-donut-c">${donut(v.bands, st.n)}</div><div class="cb flush">${bandTable(v.bands, st.n)}</div>` : html`<div class="empty blank"><p>응시 인원이 없습니다</p>${go}</div>`}</div>`, "6+6")}`;
 }
 

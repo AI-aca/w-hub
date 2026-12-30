@@ -342,18 +342,18 @@ test("종합성적 › 두 시험 합산 · 비교: 1차 + 2차 합계 석차 ·
   await expect(tb.locator("thead")).toContainText("1차 (앞)");
   await expect(tb.locator("thead")).toContainText("2차 (뒤)");
   await expect(tb.locator("thead tr.mx th").first()).toHaveText("만점");
-  await expect(tb.locator("thead tr.mx th").nth(10), "합계 칸 아래 만점").toHaveText(String(Math.round(k.max * 10) / 10));
+  await expect(tb.locator("thead tr.mx th").nth(11), "합계 칸 아래 만점").toHaveText(String(Math.round(k.max * 10) / 10));
   expect(k.cuts.map((c) => c.name), "두 시험에 다 값이 있는 컷 둘").toEqual(["서울, 경기, KSA", "인천, 대구, 대전"]);
   for (const [n, r] of k.rows.slice(0, 5).entries()) {
     const cells = tb.locator("tbody tr").nth(n).locator("td");
     const t = b.takers[r.ib];
     await expect(cells.nth(0)).toHaveText(String(r.rk));
     await expect(cells.nth(1)).toHaveText(labelOf(t));
-    await expect(cells.nth(6)).toHaveText(f1(r.a));
-    await expect(cells.nth(9)).toHaveText(f1(r.b));
-    await expect(cells.nth(10)).toHaveText(f1(r.sum));
-    await expect(cells.nth(11)).toHaveText(upDown(r.diff));
-    await expect(cells.nth(12)).toHaveText(cutGap(r.avg - k.cuts[0].tot));
+    await expect(cells.nth(7)).toHaveText(f1(r.a));
+    await expect(cells.nth(10)).toHaveText(f1(r.b));
+    await expect(cells.nth(11)).toHaveText(f1(r.sum));
+    await expect(cells.nth(12)).toHaveText(upDown(r.diff));
+    await expect(cells.nth(13)).toHaveText(cutGap(r.avg - k.cuts[0].tot));
   }
   await expect(page.locator(".kpis")).toContainText(`${k.N}명`);
   await expect(page.locator(".kpis .kpi").filter({ hasText: "오른 학생" })).toContainText(`${k.up}명`);

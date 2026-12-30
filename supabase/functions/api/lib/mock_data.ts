@@ -39,7 +39,7 @@ export interface Item { id: number; no: string; area: string; max: number }
 export interface Cutoff { id: number; name: string; math: Num; sci: Num; total: Num }
 export interface Taker {
   id: number; student_id: string | null; taker_name: string; name: string; name_no: number;
-  center_id: number | null; center: string; center_kind: string; grade: string; ver: number; keep: boolean;
+  /** 명부의 학교(보존용 기록은 빈 글) */ school: string; center_id: number | null; center: string; center_kind: string; grade: string; ver: number; keep: boolean;
 }
 export interface Sheet {
   sec: Record<Subj, { id: number; rev: number }>;
@@ -104,7 +104,7 @@ async function readSheets(tx: Tx, ids: number[], only?: number[]): Promise<Map<n
   const cuts = await tx`select assessment_id::int as aid, id::int as id, name, math::float as math, sci::float as sci, total::float as total
                          from assess.cutoffs where assessment_id = any(${ids}::bigint[]) order by sort, id`;
   const takers = await tx`
-    select a.assessment_id::int as aid, a.id::int as id, a.student_id::text as student_id, a.taker_name, coalesce(s.name, '') as s_name, coalesce(s.name_no, 0) as name_no,
+    select a.assessment_id::int as aid, a.id::int as id, a.student_id::text as student_id, a.taker_name, coalesce(s.name, '') as s_name, coalesce(s.name_no, 0) as name_no, coalesce(s.school_name, '') as school,
            a.center_id::int as center_id, coalesce(c.name, '') as center, coalesce(c.kind, '') as center_kind, coalesce(a.grade_at, '') as grade, a.ver
     from assess.attempts a left join people.students s on s.id = a.student_id left join org.centers c on c.id = a.center_id
     where a.assessment_id = any(${ids}::bigint[]) and (${all} or a.id = any(${pick}::bigint[])) order by a.id`;
@@ -123,7 +123,7 @@ async function readSheets(tx: Tx, ids: number[], only?: number[]): Promise<Map<n
     const cutoffs = cuts.filter((c) => c.aid === id).map((c) => ({ id: c.id, name: c.name, math: c.math, sci: c.sci, total: c.total })) as unknown as Cutoff[];
     const tk: Taker[] = takers.filter((r) => r.aid === id).map((r) => ({
       id: r.id as number, student_id: r.student_id as string | null, taker_name: r.taker_name as string,
-      name: (r.student_id ? r.s_name : r.taker_name) as string, name_no: r.name_no as number,
+      name: (r.student_id ? r.s_name : r.taker_name) as string, name_no: r.name_no as number, school: r.school as string,
       center_id: r.center_id as number | null, center: r.center as string, center_kind: r.center_kind as string,
       grade: r.grade as string, ver: r.ver as number, keep: !r.student_id,
     }));

@@ -23,14 +23,15 @@ import "./report.css";
 type P = Opt & { i: number };
 /** 줄 차례(칸 머리를 눌러 바꿈 — 원장님 12-29). 순위별 정리와 같은 규칙: 점수는 큰 것부터, 나머지는 작은 것부터 · 빈 값(미응시 · 학년 없음)은 어느 쪽이든 맨 아래 · 같으면 가나다순 ·
  *  다른 화면에 갔다 와도 그대로, 새로 고치면 처음 차례(가나다순) */
-type SortKey = "name" | "center" | "grade" | "conv" | "pct" | "tot";
+type SortKey = "name" | "center" | "school" | "grade" | "conv" | "pct" | "tot";
 const SORT: { key: SortKey; asc: boolean } = { key: "name", asc: true };
-const HEADS: [SortKey, string][] = [["name", "학생"], ["center", "센터"], ["grade", "학년"], ["conv", "환산 총점"], ["pct", "환산 상위 %"], ["tot", "총점"]];
+const HEADS: [SortKey, string][] = [["name", "학생"], ["center", "센터"], ["school", "학교"], ["grade", "학년"], ["conv", "환산 총점"], ["pct", "환산 상위 %"], ["tot", "총점"]];
 const isScore = (k: SortKey) => k === "conv" || k === "tot";
 function sortVal(s: Sheet, i: number): string | number | null {
   const k = calcOf(s);
   switch (SORT.key) {
     case "center": return s.takers[i].center || null;
+    case "school": return s.takers[i].school || null;
     case "grade": { const g = GRADES.indexOf(k.rows[i].grade as typeof GRADES[number]); return g < 0 ? null : g; }
     case "conv": return k.cols.conv.v[i] ?? null;
     case "pct": return k.cols.conv.pct[i] ?? null;
@@ -168,7 +169,7 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
         return html`<tr data-stu=${p.key} class=${p.key === cur.key ? "pick" : ""}>
           <td class="c"><input type="checkbox" aria-label=${`${labelOf(s.takers[p.i])} 고르기`} .checked=${on} @change=${(e: Event) => toggle(p.key, (e.target as HTMLInputElement).checked)}></td>
           <td>${nameLink(app, s.takers[p.i])}</td>
-          <td>${s.takers[p.i].center}</td><td>${r.grade || "-"}</td>
+          <td>${s.takers[p.i].center}</td><td>${s.takers[p.i].school || "-"}</td><td>${r.grade || "-"}</td>
           <td class="num">${f1(conv.v[p.i])}</td><td class="num">${fp(conv.pct[p.i], convNa(s.exam, "미응시"))}</td><td class="num">${f1(k.cols.tot.v[p.i])}</td>
           <td><button class="lnk pv-open" aria-label=${`${labelOf(s.takers[p.i])} 성적표 보기`} @click=${() => openFor(app, s, p.key)}>보기</button></td></tr>`; })}</tbody>
     </table></div></div>

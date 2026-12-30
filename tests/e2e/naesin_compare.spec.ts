@@ -73,6 +73,8 @@ function make(r: () => number, tie = false) {
 }
 /** 원본 HTML 의 표들: 표마다 tbody 줄 × 칸 글자 */
 const tablesOf = (h: string): string[][][] => [...h.matchAll(/<tbody>([\s\S]*?)<\/tbody>/g)].map((m) => [...m[1].matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((tr) => [...tr[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => strip(c[1]))));
+/** 원본의 '3 (75%)' 한 칸을 두 칸으로(90점 이상 사람 수 · 비율 — 일부러 다름, 총괄 12-30) */
+const two = (rows: string[][]): string[][] => rows.map((r) => r.flatMap((c) => { const m = /^(\d+) \((.+)\)$/.exec(c); return m ? [m[1], m[2]] : [c]; }));
 const setOf = (x: J): string[] => (x.borderDash?.length ? ["dash"] : []);
 
 let compared = 0, sameDiff = 0;
@@ -97,8 +99,8 @@ for (const [seed, tie] of [...SEEDS.map((x) => [x, false] as const), ...TIE_SEED
       const h = O.OUT.html.rSt as string, v = W.statsView(yW, f);
       expect([...h.matchAll(/<div class="rkpi"><b>(.*?)<\/b><span>(.*?)<\/span><\/div>/g)].map((m) => [dec(m[1]), dec(m[2])]), `${at} 요약`).toEqual(v.kpi);
       const tb = tablesOf(h);
-      expect(tb[0], `${at} 학교·학년별`).toEqual(v.bySchool.length ? v.bySchool : [["기록이 없습니다"]]);
-      expect(tb[1], `${at} 담당자별`).toEqual(v.byTeacher);
+      expect(two(tb[0]), `${at} 학교·학년별`).toEqual(v.bySchool.length ? v.bySchool : [["기록이 없습니다"]]);
+      expect(two(tb[1]), `${at} 담당자별`).toEqual(v.byTeacher);
       if (Number(v.kpi[0][0])) expect(O.OUT.charts[0].data.datasets[0].data, `${at} 점수 범위`).toEqual(v.bands.map((b) => b[1]));
       else expect(O.OUT.charts.length).toBe(0);
       // 화면 요약 줄(성적 입력과 같은 부품 — 항목 117): 응시 · 평균 · 만점 · 90점 이상 값과 최고 · 최저 덧글이 계산 값 그대로
@@ -114,7 +116,7 @@ for (const [seed, tie] of [...SEEDS.map((x) => [x, false] as const), ...TIE_SEED
         expect(c1.data.labels, `${at} 회차`).toEqual(t.labels);
         expect(c1.data.datasets.map((d: J) => [d.label, d.data, setOf(d)]), `${at} 평균 선`).toEqual(t.avg.map((s) => [s.label, s.data, s.center ? ["dash"] : []]));
         expect(c2.data.datasets.map((d: J) => [d.label, d.data]), `${at} 90점 이상 선`).toEqual(t.p90.map((s) => [s.label, s.data]));
-        expect(tablesOf(O.OUT.html.rTs)[0], `${at} 회차별 표`).toEqual(t.table);
+        expect(two(tablesOf(O.OUT.html.rTs)[0]), `${at} 회차별 표`).toEqual(t.table);
       }
 
       // ③ 학생별 추이 — 학교 표

@@ -80,3 +80,31 @@ test("성적 추이의 이름 찾기: 새 꼴 · 옛 꼴로 한 명 · 여럿이
   await go("학교쌍(가상나중)"); await expect(now).toHaveValue(S.ids[4]);
   await go("쌍둥이"); await expect(page.locator("#toasts")).toContainText("쌍둥이 학생이 3명입니다"); await expect(now).toHaveValue(S.ids[4]);
 });
+
+test("표 넷(종합성적 · 순위별 정리 · 두 시험 합산 · 성적표 목록)과 엑셀: 학교 칸이 센터 다음에 있고 이름 옆에는 학교를 다시 붙이지 않음(번호만)", async ({ page }) => {
+  // 이름 칸은 번호만, 학교는 학교 칸
+  const want = [["쌍둥이 (1)", "가상가중"], ["쌍둥이 (2)", "가상가중"], ["쌍둥이 (3)", "가상가중"], ["학교쌍", "가상가중"], ["학교쌍", "가상나중"], ["홀로가상", "가상가중"]].map((x) => x.join(" / ")).sort();
+  const g = await call("mockGet", { id: S.e });
+  expect(Object.fromEntries((g.takers as J[]).map((t) => [t.student_id, t.school])), "서버 답의 학교").toEqual(Object.fromEntries((S.ids as string[]).map((id, i) => [id, i === 4 ? "가상나중" : "가상가중"])));
+  if (!((await call("mockList")).rows as J[]).some((e) => e.round === 2)) { // 두 시험 합산에 쓸 둘째 시험(위 시험이 가져온 것이 없을 때)
+    const id = (await call("mockCreate", { school_year: 2026, round: 2, title: "가상 쌍둥 모의 둘째" })).id, e = await call("mockGet", { id });
+    await call("mockItemAdd", { id, subject: "math", items: [{ no: "1", area: e.exam.areas.math[0], max: 10 }] });
+    const t = await call("mockTakerAdd", { id, student_ids: S.ids });
+    for (const x of t.takers as J[]) await call("mockCell", { id, attempt_id: x.id, item_id: t.items.math[0].id, value: 5, from: null });
+  }
+  for (const [to, aria, name] of [["total", "종합성적", "이름"], ["rank", "순위별 정리", "이름"], ["total?w=sum", "두 시험 합산 · 비교", "이름"], ["report", "성적표 학생 목록", "학생"]] as const) {
+    if (aria === "종합성적") await openAs(page, ED, `/#/weiz/mock/${S.e}/${to}`, 60_000); else await page.goto(`/#/weiz/mock/${S.e}/${to}`);
+    const tb = page.getByRole("table", { name: aria, exact: true });
+    await expect(tb.locator("tbody tr"), aria).toHaveCount(6);
+    const heads = (await tb.locator("thead tr").first().locator("th").allInnerTexts()).map((x) => x.replace(/[▲▼\s]/g, "")), at = heads.indexOf(name);
+    expect(heads.slice(at, at + 4), `${aria} 칸 차례`).toEqual([name, "센터", "학교", "학년"]);
+    const got = await tb.locator("tbody tr").evaluateAll((trs, i) => trs.map((tr) => [i, i + 2].map((c) => (tr as HTMLTableRowElement).cells[c].innerText.trim()).join(" / ")), at);
+    expect(got.sort(), `${aria} 이름 · 학교`).toEqual(want);
+    await shot(page, `3_학교칸_${aria.replace(/[ ·]+/g, "")}`);
+    if (aria === "성적표 학생 목록") continue; // 엑셀이 없는 화면
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
+    const rows = (await readXlsx(new Uint8Array(readFileSync(await dl.path()))))[0].rows.map((r) => r.map(String)), x = rows[0].indexOf("이름");
+    expect(rows[0].slice(x, x + 4), `${aria} 엑셀 칸 차례`).toEqual(["이름", "센터", "학교", "학년"]);
+    expect(rows.slice(1).map((r) => [r[x], r[x + 2]].join(" / ")).sort(), `${aria} 엑셀 이름 · 학교`).toEqual(want);
+  }
+});

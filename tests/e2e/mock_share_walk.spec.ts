@@ -153,9 +153,9 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
   const both = STU.filter((r) => r[2]).map((r) => ({ nm: r[0], a: comp(r[1]), b: comp(r[2]!) })).sort((x, y) => (y.a + y.b) - (x.a + x.b));
   for (const [i, x] of both.entries()) {
     const c = await cells(pr.nth(i));
-    // 합계 석차 · 이름 · … · 1회 환산 총점(6) · 2회 환산 총점(9) · 합계(10) · 변화(11)
+    // 합계 석차 · 이름 · … · 1회 환산 총점(7) · 2회 환산 총점(10) · 합계(11) · 변화(12)
     const num = (t: string) => Number(t.replace(/[−–▼]/g, "-").replace(/[+▲\s]/g, "")); // 모의고사 화면은 소수 한 자리(160.0) · 앞 시험보다는 ▲/▼ 붙음
-    expect([c[0], c[1], num(c[6]), num(c[9]), num(c[10]), num(c[11])], `${x.nm} 두 시험 합산 · 비교 · 변화`).toEqual([String(i + 1), x.nm, x.a, x.b, x.a + x.b, x.b - x.a]);
+    expect([c[0], c[1], num(c[7]), num(c[10]), num(c[11]), num(c[12])], `${x.nm} 두 시험 합산 · 비교 · 변화`).toEqual([String(i + 1), x.nm, x.a, x.b, x.a + x.b, x.b - x.a]);
   }
   await expect(page.locator(".main")).toContainText("1차만 1명"); // 을은 1회만 봄
   const kp = async () => (await page.locator(".main .kpis").innerText()).replace(/\s+/g, "");

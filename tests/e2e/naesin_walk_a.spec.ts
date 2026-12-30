@@ -30,7 +30,7 @@ const pc = (a: number, b: number) => `${Math.round(a * 1000 / b) / 10}%`;
 function hand(xs: number[]) {
   const n = xs.length, avg = xs.reduce((a, b) => a + b, 0) / n;
   const full = xs.filter((x) => x >= 100).length, p90 = xs.filter((x) => x >= 90).length;
-  return { n, avg: r1(avg), full, p90, p90t: `${p90} (${pc(p90, n)})`, max: Math.max(...xs), min: Math.min(...xs), fullPc: pc(full, n), p90Pc: pc(p90, n) };
+  return { n, avg: r1(avg), full, p90, p90t: [`${p90}`, pc(p90, n)], max: Math.max(...xs), min: Math.min(...xs), fullPc: pc(full, n), p90Pc: pc(p90, n) };
 }
 const at = (k: 0 | 1, sch?: string) => STU.filter((s) => !sch || s[1] === sch).map((s) => s[2 + k]);
 
@@ -152,7 +152,7 @@ test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학
   const bySch = page.locator(".card", { has: page.getByRole("heading", { name: "학교·학년별" }) }).locator("tbody tr");
   await expect(bySch).toHaveCount(2);
   const sRows = await Promise.all([0, 1].map(async (i) => cells(bySch.nth(i))));
-  const want = [[SCH, "2", `${a1.n}`, a1.avg, `${a1.full}`, a1.p90t], [SCH2, "2", `${b1.n}`, b1.avg, `${b1.full}`, b1.p90t]];
+  const want = [[SCH, "2", `${a1.n}`, a1.avg, `${a1.full}`, ...a1.p90t], [SCH2, "2", `${b1.n}`, b1.avg, `${b1.full}`, ...b1.p90t]];
   expect(sRows.map((r) => r.map((c) => c.replace(/학년$/, "").replace(/^중/, ""))).sort(), "학교·학년별 = 손 계산").toEqual(want.sort());
   await shot(page, "성적통계_1학기기말");
   done("2. 성적 통계(1학기 기말)", "-", `손 계산 평균 ${all1.avg} · 최고 ${all1.max} · 최저 ${all1.min} · 만점 ${all1.full} · 90점 이상 ${all1.p90}`);
@@ -162,7 +162,7 @@ test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학
   await expect(page.locator(".main h1")).toHaveText("학교별 추이");
   await idle(page);
   const trendRows = page.locator(".card", { has: page.getByRole("heading", { name: "시험별 표" }) }).locator("tbody tr");
-  const trendWant = (sch?: string) => [0, 1].map((k) => { const h = hand(at(k as 0 | 1, sch)); return [`${h.n}`, h.avg, `${h.full}`, h.p90t, `${h.max}`, `${h.min}`]; });
+  const trendWant = (sch?: string) => [0, 1].map((k) => { const h = hand(at(k as 0 | 1, sch)); return [`${h.n}`, h.avg, `${h.full}`, ...h.p90t, `${h.max}`, `${h.min}`]; });
   await expect(trendRows).toHaveCount(2);
   const tAll = await Promise.all([0, 1].map(async (i) => (await cells(trendRows.nth(i))).slice(1)));
   expect(tAll, "센터 전체 회차별 = 손 계산").toEqual(trendWant());

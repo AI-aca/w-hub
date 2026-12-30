@@ -59,12 +59,12 @@ async function OLD_loadSheet(tx: Tx, examId: number, only?: number[]): Promise<S
   const cutoffs = await tx`select id::int as id, name, math::float as math, sci::float as sci, total::float as total
                            from assess.cutoffs where assessment_id = ${examId} order by sort, id` as unknown as Cutoff[];
   const takers = (await tx`
-    select a.id::int as id, a.student_id::text as student_id, a.taker_name, coalesce(s.name, '') as s_name, coalesce(s.name_no, 0) as name_no,
+    select a.id::int as id, a.student_id::text as student_id, a.taker_name, coalesce(s.name, '') as s_name, coalesce(s.name_no, 0) as name_no, coalesce(s.school_name, '') as school,
            a.center_id::int as center_id, coalesce(c.name, '') as center, coalesce(c.kind, '') as center_kind, coalesce(a.grade_at, '') as grade, a.ver
     from assess.attempts a left join people.students s on s.id = a.student_id left join org.centers c on c.id = a.center_id
     where a.assessment_id = ${examId} and (${all} or a.id = any(${ids}::bigint[])) order by a.id`).map((r) => ({
       id: r.id as number, student_id: r.student_id as string | null, taker_name: r.taker_name as string,
-      name: (r.student_id ? r.s_name : r.taker_name) as string, name_no: r.name_no as number,
+      name: (r.student_id ? r.s_name : r.taker_name) as string, name_no: r.name_no as number, school: r.school as string,
       center_id: r.center_id as number | null, center: r.center as string, center_kind: r.center_kind as string,
       grade: r.grade as string, ver: r.ver as number, keep: !r.student_id,
     }));

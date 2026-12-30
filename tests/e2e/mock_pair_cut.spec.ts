@@ -51,10 +51,11 @@ test("두 시험 합산 · 비교: 커트라인이 시험마다 다르면 두 �
   }
   // 손셈: 두 시험 평균 150 · 110 · 90, 커트라인 평균 (100 + 120) ÷ 2 = 110 → +40 · 0 · −20, 110 이상 2명
   await expect(tb.locator("tbody tr td:last-child")).toHaveText(["+40.0", "0.0", "−20.0"]);
-  await expect(tb.locator("thead")).toContainText("커트라인 평균 110.0");
+  await expect(page.getByTestId("pair-cuts"), "커트라인 평균은 표 위 한 줄").toHaveText("두 시험 커트라인 평균(환산 총점): 가상 가컷 110.0");
+  await expect(tb.locator("thead tr.r2 th").last(), "칸 머리에는 이름만").toHaveText("가상 가컷");
   await expect(page.locator(".kpis .kpi").filter({ hasText: "가상 가컷 커트라인 이상" })).toContainText("2명");
   await expect(tb.locator("thead")).not.toContainText(/앞컷|뒤컷/);
-  await expect(page.getByTestId("pair-max").locator("th"), "만점 줄").toHaveText(["만점", "", "", "", "100", "100", "200", "100", "100", "200", "400", "", ""]);
+  await expect(page.getByTestId("pair-max").locator("th"), "만점 줄").toHaveText(["만점", "", "", "", "", "100", "100", "200", "100", "100", "200", "400", "", ""]);
   const note = page.locator(".content .note").last();
   await expect(note).toContainText("커트라인은 두 시험 커트라인의 평균입니다.");
   await expect(note).toContainText("1차에만 있는 커트라인(가상 앞컷)은 뺐습니다.");

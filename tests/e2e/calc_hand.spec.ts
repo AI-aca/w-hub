@@ -122,7 +122,7 @@ test("모의고사: 종합성적 · 순위별 정리 · 성적표 — 동점 · 
   const ranks = async (want: string[][]) => {
     await page.goto(`/#/weiz/mock/${S.mock}/rank`);
     const t = page.getByRole("table", { name: "순위별 정리" });
-    await expect.poll(async () => { const o: string[][] = []; for (const tr of await t.locator("tbody tr").all()) { const c = (await tr.locator("td").allInnerTexts()).map((x) => x.trim()); o.push([c[0], c[2], c[14]]); } return o; }, { message: "순위별 정리" }).toEqual(want);
+    await expect.poll(async () => { const o: string[][] = []; for (const tr of await t.locator("tbody tr").all()) { const c = (await tr.locator("td").allInnerTexts()).map((x) => x.trim()); o.push([c[0], c[2], c[15]]); } return o; }, { message: "순위별 정리" }).toEqual(want);
   };
   // 가 40×1.2 + 30×2/3 = 68 · 나 42 + 26 = 68(동점) · 다 과학만 30 · 라 수학만 54 · 마 0점(본 것) · 바 안 봄(응시자 5명에 안 들어감)
   const t = await totals({
@@ -132,7 +132,7 @@ test("모의고사: 종합성적 · 순위별 정리 · 성적표 — 동점 · 
   /** 머리 아래 만점 · 평균 줄에서 끝 네 묶음 가운데 그 항목의 [만점, 평균](과목 이름 줄의 차례 = 세 칸씩) */
   const sums = async (b: typeof t, l: string) => {
     const at = (await b.locator("thead tr.r2 th").allInnerTexts()).map((x) => x.trim()).indexOf(l);
-    return Promise.all(["mx", "av"].map(async (c) => (await b.locator(`thead tr.${c} th`).nth(5 + at * 3).innerText()).trim()));
+    return Promise.all(["mx", "av"].map(async (c) => (await b.locator(`thead tr.${c} th`).nth(6 + at * 3).innerText()).trim()));
   };
   expect(await sums(t, "수학 합계")).toEqual(["50", "30.0"]); // (40 + 35 + 45 + 0) ÷ 4
   expect(await sums(t, "과학 합계")).toEqual(["60", "28.5"]); // (30 + 39 + 45 + 0) ÷ 4
