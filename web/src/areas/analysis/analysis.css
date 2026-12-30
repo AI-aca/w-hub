@@ -30,8 +30,11 @@
    공용 종이 표 칸 테두리(.paper th·td 사방)가 rp 표에 끼지 않게 위·옆 줄을 지운다(rp 는 아래 줄만) */
 .paper-b>.ana-paper{width:auto;padding:0;flex:none;background:transparent}
 .paper .ana-paper .rp-q :is(th,td){border-top:0;border-left:0;border-right:0}
-/* 화면 공용 .rp-kpi(app.css, 네 칸 격자)가 저장 그림의 요약 칸 하나하나에 끼던 것 — 저장 그림(따로 그림, 이 파일만 씀)과 같게 */
-.paper .ana-paper .rp-kpi{display:block;margin-top:0}
+/* 화면 공용 .rp-kpi(app.css, 네 칸 격자)가 저장 그림의 요약 칸 하나하나에 끼던 것 — 저장 그림(따로 그림, 이 파일만 씀)과 같게.
+   저장하기 전에 높이와 쪽 자를 자리를 재는 화면 밖 무대(.an-stage)도 같아야 그림 아래가 비거나 쪽이 엉뚱한 데서 잘리지 않는다 */
+:is(.paper,.an-stage) .ana-paper .rp-kpi{display:block;margin-top:0}
+.an-stage .rp-kpi span{font-weight:400}
+.an-stage .rp-kpi b{font-variant-numeric:normal}
 .ana-paper .rp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:12px;border-bottom:1.5px solid var(--rule);margin-bottom:12px}
 .ana-paper .rp-title{font-size:21px;font-weight:800;letter-spacing:-0.74px;line-height:1.2}
 .ana-paper .rp-title small{font-size:13px;font-weight:600;color:var(--mute);letter-spacing:-0.13px;margin-left:2px}
@@ -70,6 +73,7 @@
 .ana-paper table.rp-q{width:100%;border-collapse:collapse;table-layout:fixed}
 .ana-paper .rp-q th{font-size:var(--th-fs,8.5px);font-weight:700;color:var(--mute);letter-spacing:0.68px;text-align:left;padding:0 6px 5px;border-bottom:1px solid var(--rule)}
 .ana-paper .rp-q td{padding:3.5px 6px;border-bottom:1px solid var(--hair);vertical-align:top;overflow:hidden;text-align:left}
+.ana-paper .rp-q :is(th,td){word-break:keep-all;overflow-wrap:anywhere} /* 화면 공용 표(app.css)는 낱말 단위로 줄을 바꾸는데 저장 그림에는 그 규칙이 없어 낱말 가운데서 꺾이던 것. 칸보다 긴 한 낱말만 글자에서 */
 .ana-paper .rp-q td.nw{white-space:normal;word-break:keep-all} /* 칸 너비 상한(colW)을 넘는 긴 난이도·형태·유형은 잘리지 않고 줄을 바꾼다(원본은 잘림 — 일부러 다름, 출력물 둘러보기 12-17) */
 .ana-paper .rp-q tr:nth-child(even) td{background:var(--zebra)}
 .ana-paper .rp-q td.no{font-weight:800;color:var(--ink);width:1%;min-width:22px;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}

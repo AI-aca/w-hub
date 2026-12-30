@@ -3,27 +3,35 @@
 //   그림은 화면의 <html lang="ko"> 를 물려받지 않으므로, 그림 틀에 lang 이 없으면 한글 글꼴이 다른 너비의 빈칸을 써서 줄이 다르게 꺾인다.
 import { expect, type Page } from "@playwright/test";
 
-/** 보이는 한 줄: 글 · 너비(px) */
-type Line = [string, number];
+/** 보이는 한 줄: 글 · 너비(px) · 맨 위에서 떨어진 자리(px) */
+type Line = [string, number, number];
 interface Saved { svg: string; live: Line[] }
 
-/** root 안 글의 보이는 줄마다 [글, 너비]. 브라우저 안에서 돈다 */
+/** root 안 글의 보이는 줄마다 [글, 너비, 세로 자리]. 브라우저 안에서 돈다.
+ *  한 칸(글을 담은 가장 가까운 덩어리) 안에서 같은 높이에 이어진 글이 한 줄이다. 글 조각(text node)마다 세지 않는다 —
+ *  화면은 "2" · "학년"이 따로 된 조각이고 그림(SVG)으로 옮기면 한 조각으로 붙어, 조각마다 세면 같은 줄도 다르게 나온다. 옆 칸의 글과는 섞지 않는다. */
 const linesIn = (root: Element): Line[] => {
-  const out: Line[] = [], doc = root.ownerDocument, walk = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT), r = doc.createRange();
+  const out: Line[] = [], doc = root.ownerDocument, walk = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT), r = doc.createRange(), y0 = root.getBoundingClientRect().top;
+  const boxOf = (n: Node) => { let e = n.parentElement; while (e && e !== root && /^(inline|contents)$/.test(getComputedStyle(e).display)) e = e.parentElement; return e; };
+  let box: Element | null = null, text = "", top = 0, bottom = 0, left = 0, right = 0;
+  const push = () => { if (text.trim()) out.push([text.trim(), right - left, top - y0]); text = ""; };
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const s = n.textContent ?? "";
     if (!s.trim() || n.parentElement?.localName === "style") continue;
-    let text = "", top = NaN, left = 0, right = 0;
-    const push = () => { if (text.trim()) out.push([text.trim(), right - left]); text = ""; };
+    const at = boxOf(n);
+    if (at !== box) { push(); box = at; }
     for (let i = 0; i < s.length; i++) {
       r.setStart(n, i); r.setEnd(n, i + 1);
       const b = r.getBoundingClientRect();
       if (!b.width || !b.height) continue;
-      if (!(Math.abs(b.top - top) < b.height / 2)) { push(); top = b.top; left = b.left; }
-      text += s[i]; right = b.right;
+      // 같은 높이 = 작은 쪽 글자 키의 반 넘게 겹침(숫자 뒤의 작은 '%' · '문항'도 같은 줄)
+      if (text && Math.min(b.bottom, bottom) - Math.max(b.top, top) <= Math.min(b.height, bottom - top) / 2) push();
+      if (!text) { if (!s[i].trim()) continue; top = b.top; bottom = b.bottom; left = b.left; }
+      text += s[i];
+      if (s[i].trim()) right = b.right;
     }
-    push();
   }
+  push();
   return out;
 };
 
@@ -54,12 +62,13 @@ export async function linesInSvg(page: Page, svg: string): Promise<Line[]> {
     return await tab.locator("foreignObject > *").evaluate(linesIn);
   } finally { await tab.close(); }
 }
-/** 저장한 것마다 그림 안의 줄 = 저장할 때 화면의 줄(글 · 차례가 같고 너비는 1px 안) */
+/** 저장한 것마다 그림 안의 줄 = 저장할 때 화면의 줄(글 · 차례가 같고 너비 · 세로 자리는 1px 안 — 세로 자리는 PDF 쪽을 자르는 자리와 그림 높이가 화면에서 잰 것이라 같이 봄) */
 export async function sameLines(page: Page, saved: Saved[], what: string): Promise<void> {
   for (const [i, s] of saved.entries()) {
     const inn = await linesInSvg(page, s.svg);
     expect(s.live.length, `${what} ${i + 1}: 화면 줄 수`).toBeGreaterThan(5);
     expect(inn.map((x) => x[0]), `${what} ${i + 1}: 그림의 줄 = 화면의 줄`).toEqual(s.live.map((x) => x[0]));
     expect(inn.map((x, k) => [x[0], Math.round(x[1] - s.live[k][1])]).filter((x) => Math.abs(Number(x[1])) > 1), `${what} ${i + 1}: 너비가 1px 넘게 다른 줄`).toEqual([]);
+    expect(inn.map((x, k) => [x[0], Math.round(x[2] - s.live[k][2])]).filter((x) => Math.abs(Number(x[1])) > 1), `${what} ${i + 1}: 세로 자리가 1px 넘게 다른 줄`).toEqual([]);
   }
 }
