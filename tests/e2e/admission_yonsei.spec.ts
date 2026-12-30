@@ -754,6 +754,7 @@ test("면접 › 공통과제: 고친 과제를 두고 옮기기·뒤로 가기�
   await stay();
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();
+  await expect(page.getByRole("dialog", { name: "로그아웃할까요?" })).toContainText("로그아웃하면 고친 내용이 없어집니다.");
   await stay();
   await nav.getByRole("link", { name: "예상질문·답" }).click();
   await dlg.getByRole("button", { name: "버리고 옮기기" }).click();

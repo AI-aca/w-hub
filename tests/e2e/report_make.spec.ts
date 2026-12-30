@@ -44,6 +44,8 @@ test("준비: 학기 둘(1차 세 주 · 2차 두 주) · 반 둘 · 학생 넷 
   for (const [i, [t, date]] of [["t1", "2026-03-07"], ["t1", "2026-03-14"], ["t1", "2026-03-21"], ["t2", "2026-04-11"]].entries()) await seedTermMock((a, b) => call(request, a, b), { term_id: S[t], school_year: 2098, round: i + 1, date, mathMax: 40, sciMax: 30,
     rows: (S.stu as string[]).map((student_id, j) => ({ student_id, m: 36 - 4 * j + i, s: 26 - 3 * j })), cutoffs: [{ name: "경기", math: 80, sci: 60 }] });
   await call(request, "hopeSave", { term_id: S.t2, student_id: S.stu[0], field: "hope1", value: "경기과학고", from: "" });
+  await token(request, "writer@test.kr", "가상입력샘");
+  await call(request, "userSave", { email: "writer@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "class", role: "viewer" }, { workspace_id: "weiz", area: "scores_weekly", role: "editor" }] });
   await token(request, "seer@test.kr", "보는샘");
   await call(request, "userSave", { email: "seer@test.kr", status: "approved", memberships: ["class", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "viewer" })) });
 });
@@ -137,15 +139,30 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await expect(list(c2).locator("tbody tr")).toHaveCount(2, LOAD);
   for (const name of [/리포트 만들기/, /범위 고치기/, /삭제/]) await expect(c2.locator("main, .head").getByRole("button", { name })).toHaveCount(0);
   await c2.context().close();
+  // 입력 권한이면 만들기 · 고치기 · 삭제가 모두 보임(원장님 12-30)
+  const c3 = await (await browser.newContext()).newPage();
+  await open(c3, `${S.t2}/report`, "writer@test.kr");
+  await expect(list(c3).locator("tbody tr")).toHaveCount(2, LOAD);
+  await expect(c3.getByRole("button", { name: "리포트 만들기" })).toBeEnabled();
+  for (const name of [/범위 고치기/, /삭제/]) await expect(c3.locator("main").getByRole("button", { name })).toHaveCount(2);
+  await c3.context().close();
   await page.getByRole("button", { name: "봄 리포트 삭제" }).click();
   const q = page.getByRole("dialog", { name: "리포트를 삭제할까요?" });
-  await expect(q).toContainText("학생 1명의 글도 함께 삭제되고 되돌릴 수 없습니다");
+  await expect(q).toContainText(/학생 1명의 글\((총평 \d+건)?( · )?(실행 계획 \d+건)?\)도 함께 삭제됩니다\. 되살리는 단추는 없고, 글은 \[바뀐 내역\]에서 다시 읽을 수 있습니다/);
+  await shot(page, "8_삭제를_묻는_창");
   await q.getByRole("button", { name: "취소" }).click();
   await expect(list(page).locator("tbody tr")).toHaveCount(2);
   await page.getByRole("button", { name: "봄 리포트 삭제" }).click();
   await q.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(list(page).locator("tbody tr")).toHaveCount(1, LOAD);
   expect((await sets(request)).map((s) => s.name)).toEqual(["1차 리포트"]);
+  // 삭제된 글은 바뀐 내역에서 다시 읽힘
+  await page.getByRole("button", { name: "바뀐 내역", exact: true }).click();
+  const gone = page.getByRole("table", { name: "바뀐 내역" }).locator("tbody tr").first();
+  await expect(gone).toContainText("봄 리포트", LOAD);
+  await expect(gone).toContainText("쓴 사람");
+  await shot(page, "9_삭제된_글_바뀐내역");
+  await page.keyboard.press("Escape");
   await page.goto(`/#/weiz/class/${S.t2}/report/${S.a}/1`);
   await expect(page.getByTestId("rp-gone"), "삭제한 리포트의 주소").toBeVisible(LOAD);
 });
