@@ -191,7 +191,7 @@ test("계산에서 빼기 까닭 100자", async ({ page }) => {
   await open(page, `dash/${S.cls}`);
   await page.getByRole("link", { name: `${NAME} 성적 자세히` }).click(long);
   const sh = page.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
-  await sh.getByRole("button", { name: "1회 빼기" }).click(long);
+  await sh.getByRole("button", { name: "1회 계산에서 빼기" }).click(long);
   await dialogCells(page, sh, [{ box: sh.getByLabel("1회 빼는 까닭"), what: "까닭은", max: 100 }], () => sh.getByRole("button", { name: "빼기 저장" }).click(), "mockSkipSave", "빼는까닭");
 });
 

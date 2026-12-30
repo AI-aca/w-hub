@@ -641,7 +641,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await expect(page.locator('table.fu tbody tr[data-kind="alert"]', { hasText: "김하나" })).toContainText("늦게 조치함");
   // 강사별 · 전체: 강사별 대응 현황(접힌 칸) · 강사를 고르면 그 강사의 과목 하위 3 + 경보
   await cond.getByLabel("모아 보기", { exact: true }).selectOption("teacher");
-  await expect(page.locator("details", { hasText: "선생님별 대응 현황" })).toContainText("소속선생");
+  await expect(page.locator("details", { hasText: "선생님별 조치 현황" })).toContainText("소속선생");
   await cond.getByLabel("선생님", { exact: true }).selectOption({ label: "소속선생" });
   // 과목 하위 3 도 과목 반 평균보다 낮은 학생만(총괄 결정 12-25): 두 명 가운데 평균 위인 김하나는 안 잡힘
   await expect(page.locator('table.fu tbody tr[data-kind="low3"]', { hasText: "이두리" })).toContainText("P반(Photon)");

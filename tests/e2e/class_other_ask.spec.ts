@@ -106,7 +106,7 @@ test("조치 기록 · 계산에서 빼기: 맡지 않은 반이면 물음 · [�
   await goto(p, `dash/${S.na}`);
   await p.getByRole("link", { name: "가상학생둘 성적 자세히" }).click(long);
   const sh = p.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
-  await sh.getByRole("button", { name: "1회 빼기" }).click(long);
+  await sh.getByRole("button", { name: "1회 계산에서 빼기" }).click(long);
   await sh.getByRole("button", { name: "빼기 저장" }).click();
   await expect(asked(p)).toBeVisible(long);
   await shot(p, "3_회차_빼기");

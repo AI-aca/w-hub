@@ -39,7 +39,7 @@ const finalOf = (sc: Sc[]) => { const c = sc.filter((x): x is [number, number] =
 /** 안 본 회의 글: 시험 날이 휴회 기간(시작 날 ≤ 날 < 복귀 날, 복귀 날이 없으면 끝없음) 안이면 휴회, 아니면 결시 */
 type Per = { start: string; end: string | null };
 const whyOf = (m: number, ps: Per[]) => (ps.some((p) => p.start <= DATES[m - 1] && (p.end == null || DATES[m - 1] < p.end)) ? "휴회" : "미응시");
-const LABEL = { 휴회: "휴회(셈에서 뺌)", 미응시: "안 봄(미응시 — 셈에서 뺌)" } as const;
+const LABEL = { 휴회: "휴회(계산에서 뺌)", 미응시: "안 봄(계산에서 뺌)" } as const;
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();

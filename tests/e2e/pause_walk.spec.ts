@@ -137,12 +137,12 @@ test("평가 학생 상세 회차 표 · 학생 리포트 2차(그래프 · 설�
       expect(Math.abs(got - finalOf(sc, 6)) <= 0.05 + 1e-9, `${nm} 최종 ${got} / 손 ${f1(finalOf(sc, 6))}(휴회 · 결시 회 뺌)`).toBe(true);
     }
     for (const m of [1, 2, 3, 6]) await expect(tbl.locator(`tr[data-round="${m}"]`)).toContainText("넣음");
-    for (const m of [4, 5]) await expect(tbl.locator(`tr[data-round="${m}"]`), `정 ${m}회`).toContainText("휴회(셈에서 뺌)");
+    for (const m of [4, 5]) await expect(tbl.locator(`tr[data-round="${m}"]`), `정 ${m}회`).toContainText("휴회(계산에서 뺌)");
     await expect(tbl).not.toContainText("미응시");
     await page.keyboard.press("Escape");
     sh = await detail("가상휴회갑");
     const tg = sh.getByRole("table", { name: "가상휴회갑 모의고사 회차" });
-    await expect(tg.locator('tr[data-round="5"]'), "갑 5회 = 그냥 결시").toContainText("안 봄(미응시 — 셈에서 뺌)");
+    await expect(tg.locator('tr[data-round="5"]'), "갑 5회 = 그냥 결시").toContainText("안 봄(계산에서 뺌)");
     await expect(tg).not.toContainText("휴회(");
     await page.keyboard.press("Escape");
   }

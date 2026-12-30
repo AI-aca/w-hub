@@ -122,7 +122,7 @@ for (const n of [3, 5]) {
     await ownerAt(page, T, "input"); await heading("주간 기록");
     await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
     await ownerAt(page, T, "status"); await heading("주간 기록");
-    const st = page.getByRole("table", { name: "주간 기록 입력 현황" });
+    const st = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
     await expect(st.locator("thead th")).toHaveCount(n * 2 + 1); // 주 + 반마다 수학·과학
     await expect(st.locator("thead th").last()).toContainText(`W${n}반`);
     await expect(st.locator("thead th").last()).toHaveAttribute("title", "반과학");
@@ -230,7 +230,7 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   await expect(page.locator("table.tt thead th")).toHaveCount(8); // 주차 · 날짜 · 시간 · W2반 · Photon · 모의고사(시험 · 해설) · 구분 · 고치기
   // 주간 기록 › 입력 현황: 칸 머리 = 반 이름 + 과목(새 이름), 숨긴 반은 빠짐
   await ownerAt(page, T, "status");
-  const st = page.getByRole("table", { name: "주간 기록 입력 현황" });
+  const st = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
   await expect(st.locator("thead")).toContainText("Photon");
   await expect(st.locator("thead")).not.toContainText("W3반");
   await shot(page, "73_반이름_바꾼뒤_입력현황");
