@@ -167,6 +167,20 @@ test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 �
     return { text: Math.ceil(c.measureText(el.placeholder).width), box: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
   });
   expect(fit.text, `안내 글 ${fit.text}px · 칸 ${fit.box}px`).toBeLessThanOrEqual(fit.box);
+  // 1280: 표를 옆으로 밀지 않아도 끝의 [삭제]까지 보이고, 줄인 칸의 글(고르기 · 안내 글 · 넣은 값)이 잘리지 않음
+  const was = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const ent = page.locator("table.daily-ent");
+  await expect.poll(() => ent.evaluate((t) => { const b = t.parentElement!; return b.scrollWidth - b.clientWidth; }), { message: "1280 에서 표가 넘친 폭(px)" }).toBeLessThanOrEqual(0);
+  await expect(page.getByRole("button", { name: "1번째 줄 삭제" })).toBeInViewport({ ratio: 1 });
+  expect(await ent.locator("select, input").evaluateAll((els) => els.flatMap((x) => {
+    const el = x as HTMLSelectElement & HTMLInputElement, cs = getComputedStyle(el), c = document.createElement("canvas").getContext("2d")!;
+    c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const texts = el.tagName === "SELECT" ? [...el.options].map((o) => o.text) : [el.value || el.placeholder];
+    const text = Math.ceil(Math.max(...texts.map((t) => c.measureText(t).width))), box = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    return text > box ? [`${el.getAttribute("aria-label")}: 글 ${text} · 칸 ${box}`] : [];
+  })), "1280 에서 잘린 글").toEqual([]);
+  await page.setViewportSize(was);
   await cell(page, 1, "수강료").fill("250,000");
   await cell(page, 1, "수강료").press("Tab");
   await cell(page, 1, "학년").selectOption("2");

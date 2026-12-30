@@ -35,6 +35,11 @@ table.g td.daily-empty{text-align:center;color:var(--mute);height:60px;white-spa
 table.g.daily-g td.inp{width:auto}
 /* 좁은 화면에서 칸을 짓누르지 않고 표 상자 안에서 옆으로 굴린다(칸 너비 합). 줄이 없는 날은 빈 안내가 화면 안에 보이게 걸지 않음 */
 table.g.daily-ent{min-width:1076px}
+/* 노트북 폭(1280 = 상자 962px): 끝의 [삭제]까지 옆으로 밀지 않고 보이게 칸을 조금씩 줄임(합 946). 유형 108px 은 '유형 고르기'가 잘리지 않는 폭이라 그대로. 등록 · 가등록 날짜는 [삭제] 위로 꺾임 */
+@media (min-width:768px) and (max-width:1399px){
+  table.g.daily-ent{min-width:946px;--dc-kind:84px;--dc-name:132px;--dc-sch:104px;--dc-gr:72px;--dc-cls:108px;--dc-amt:100px;--dc-memo:150px;--dc-del:88px}
+  table.g.daily-ent td.act{white-space:normal}
+}
 table.g.daily-exp{min-width:540px}
 /* 줄이 없는 날: 표를 상자 폭에 고정(칸 머리 9개 낱말 합이 390 상자보다 넓어 표가 밀리고 빈 안내 글이 상자 밖 가운데로 갔다 — 글꼴이 다른 컴퓨터에서도 같게). 머리 글 안쪽 여백만 줄인다(낱말은 꺾지 않음) */
 table.g.daily-g:not(.daily-ent,.daily-exp){table-layout:fixed}
