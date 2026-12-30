@@ -218,7 +218,7 @@ async function save(app: App, id: string): Promise<void> {
     const seen = B.data?.list[0]?.id ?? 0, now = await api<Resp>("admForeignGet", { student_id: id });
     const top = now.list[0];
     if (gone()) { toast("다른 학생으로 옮겨 앞 학생의 점수는 저장하지 않았습니다.", "bad"); return; }
-    if ((top?.id ?? 0) !== seen && !(await ask("다른 점수 기록이 있습니다", `이 화면을 연 뒤 ${josa(top?.by_name || "다른 분", "이")} 새로 점수를 넣었습니다(${top ? scoreSay(top.total, top.tb_string) : ""}). 내 입력으로 새 점수를 저장할까요? [취소]를 누르면 내 입력은 칸에 그대로 남습니다.`, "내 입력으로 저장"))) {
+    if ((top?.id ?? 0) !== seen && !(await ask("다른 점수 기록이 있습니다", `이 화면을 연 뒤 ${josa(top?.by_name || "다른 분", "이")} 새로 점수를 넣었습니다(${top ? scoreSay(top.total, top.tb_string, top.alert) : ""}). 내 입력으로 새 점수를 저장할까요? [취소]를 누르면 내 입력은 칸에 그대로 남습니다.`, "내 입력으로 저장"))) {
       if (!gone()) B.st = "";
       return;
     }
@@ -226,10 +226,10 @@ async function save(app: App, id: string): Promise<void> {
     const basis = { ...Object.fromEntries(SUBJ.map(([k]) => [k, f.g[k]])), attendance: Object.fromEntries(ATT.map(([k]) => [k, f.att[k] === "" ? 0 : Number(f.att[k])])), schoolViolence: f.sv };
     const b = { student_id: id, basis, report: f.report };
     more = typedMore(() => [f.g, f.att, f.sv, f.report]);
-    const r = await api<{ total: number; tb_string: string }>("admForeignSave", { ...b, client_key: KEYS.of(b) }); // 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 저장해도 이력이 한 줄 더 생기지 않는다
+    const r = await api<{ total: number; tb_string: string; alert: boolean }>("admForeignSave", { ...b, client_key: KEYS.of(b) }); // 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 저장해도 이력이 한 줄 더 생기지 않는다
     KEYS.done(b);
-    if (gone()) { toast(`앞 학생의 점수를 저장했습니다: ${scoreSay(r.total, r.tb_string)}`, "ok"); if (L.data) void loadList(app); return; }
-    B.st = "saved"; B.msg = `점수를 저장했습니다: ${scoreSay(r.total, r.tb_string)}`; toast(`점수를 저장했습니다: ${scoreSay(r.total, r.tb_string)}`, "ok");
+    if (gone()) { toast(`앞 학생의 점수를 저장했습니다: ${scoreSay(r.total, r.tb_string, r.alert)}`, "ok"); if (L.data) void loadList(app); return; }
+    B.st = "saved"; B.msg = `점수를 저장했습니다: ${scoreSay(r.total, r.tb_string, r.alert)}`; toast(`점수를 저장했습니다: ${scoreSay(r.total, r.tb_string, r.alert)}`, "ok");
     if (L.data) void loadList(app);
     B.dirty = more(); B.fresh = false; // 칸의 값 = 방금 저장한 값(저장하는 동안 더 고쳤으면 아직 저장 전)
     if (B.dirty) { B.st = ""; B.msg = MORE; toast(MORE, "warn"); }
