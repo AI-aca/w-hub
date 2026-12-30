@@ -459,7 +459,7 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   await expect(page.getByRole("button", { name: "가져오기 실행" })).toBeDisabled();
   await shot(page, "61_모의_가져오기_만점초과");
   await imp3.scrollIntoViewIfNeeded();
-  await prPhoto(page, 907, "mock-import-blocked", 1280);
+  await prPhoto(page, 910, "mock-import-blocked", 1280);
   expect((await call(request, S.owner, "mockList")).rows.some((e: J) => e.round === 4)).toBeFalsy();
 });
 
