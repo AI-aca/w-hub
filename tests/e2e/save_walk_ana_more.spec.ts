@@ -6,6 +6,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { moveAsk, pressLogout, reloadAsks } from "./leave_kit";
+import { prPhoto } from "./pr_photo";
 import { between, failAction, lastToast, noFalseSaved } from "./save_walk_kit";
 import { testDb } from "./test_db";
 import { API } from "./urls";
@@ -189,9 +190,10 @@ test("기록 가져오기: 미리 보기 → 묻기(기존 문항은 교체된�
 /** 저장한 뒤: 창을 닫을 때 묻지 않는다 */
 const quiet = (page: Page) => expect.poll(() => page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), { message: "저장한 뒤에는 묻지 않음", timeout: 15_000 }).toBe(true);
 /** 로그아웃 → 저장되지 않은 글 물음 → [머무르기] */
-async function logoutStay(page: Page, msg: string): Promise<void> {
+async function logoutStay(page: Page, msg: string, photo: string): Promise<void> {
   await pressLogout(page);
   await expect(moveAsk(page)).toContainText(msg, { timeout: 15_000 });
+  await prPhoto(page, 885, photo);
   await moveAsk(page).getByRole("button", { name: "머무르기" }).click();
   await expect(moveAsk(page)).toHaveCount(0);
 }
@@ -209,7 +211,7 @@ test("단원 설명: 글을 치고 창을 닫으면 묻고 머무르면 글 그�
   const f = await failAction(page, "anaUnitNoteSave", "cut");
   await c.blur();
   await expect(again).toBeVisible({ timeout: 15_000 });
-  await logoutStay(page, `${unit} 설명`);
+  await logoutStay(page, `${unit} 설명`, "logout-unit-note");
   await expect(c).toHaveValue("닫기 앞에 친 글");
   f.off();
   await again.click();
@@ -234,6 +236,7 @@ test("AI 대상 과목: 저장을 보내는 도중 창을 닫으면 묻고 로�
   await pressLogout(page);
   const wait = page.getByRole("dialog", { name: "저장하는 중입니다…" });
   await expect(wait).toBeVisible({ timeout: 15_000 });
+  await prPhoto(page, 885, "logout-saving");
   await wait.getByRole("button", { name: "머무르기" }).click();
   await expect(wait).toHaveCount(0);
   expect(await box.isChecked(), "머무르면 고른 대로").toBe(!was);
@@ -254,7 +257,7 @@ test("AI 검수 초안: 칸에 글을 치고 창을 닫으면 묻고 머무르�
   const f = await failAction(page, "anaAiDraft", "cut");
   await c.blur();
   await expect(bad).toBeVisible({ timeout: 15_000 });
-  await logoutStay(page, "AI 분석 검수 초안");
+  await logoutStay(page, "AI 분석 검수 초안", "logout-ai-draft");
   await expect(c).toHaveValue("닫기 앞에 고친 초안");
   f.off();
   await bad.getByRole("button", { name: "다시 저장" }).click();

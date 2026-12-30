@@ -1,5 +1,6 @@
 // 저장 전인 글을 두고 떠날 때 묻는지 보는 공용 시험 부품: 화면 옮김 · 로그아웃 · 새로 고침 셋을 차례로 해 보고 모두 [머무르기]로 남는다.
 import { expect as base, type Page } from "@playwright/test";
+import { prPhoto } from "./pr_photo";
 
 const expect = base.configure({ timeout: 15_000 });
 export const moveAsk = (page: Page) => page.getByRole("dialog", { name: "화면을 옮길까요?" });
@@ -35,10 +36,11 @@ export async function asksBeforeLeave(page: Page, o: { msg: string; away: string
   await o.kept();
 }
 /** 창 닫기 경고만 거는 화면의 로그아웃: 물음 → [머무르기]면 쓴 글 그대로 → [버리고 로그아웃]이면 로그인 화면(브라우저 물음이 또 뜨지 않음) */
-export async function logoutAsks(page: Page, kept: () => Promise<void>, then: "out" | "stay" = "out"): Promise<void> {
+export async function logoutAsks(page: Page, kept: () => Promise<void>, then: "out" | "stay" = "out", photo = ""): Promise<void> {
   const d = page.getByRole("dialog", { name: "로그아웃할까요?" });
   await pressLogout(page);
   await expect(d).toContainText("저장하지 않은 내용이 있거나 저장하는 중입니다.");
+  if (photo) await prPhoto(page, 885, photo);
   await d.getByRole("button", { name: "머무르기" }).click();
   await expect(d).toHaveCount(0);
   await kept();

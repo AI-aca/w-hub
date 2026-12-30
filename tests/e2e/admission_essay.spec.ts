@@ -8,6 +8,7 @@ import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { pressLogout } from "./leave_kit";
+import { prPhoto } from "./pr_photo";
 import { noMarginBoxes } from "./print_engines";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
@@ -259,6 +260,7 @@ test("고친 글을 두고 다른 화면에 갔다 오면 이어서 · 목록에
   const out = page.getByRole("dialog", { name: "로그아웃할까요?" });
   await pressLogout(page);
   await expect(out).toContainText("저장하지 않은 내용이 있거나 저장하는 중입니다.");
+  await prPhoto(page, 885, "logout-essay");
   await out.getByRole("button", { name: "머무르기" }).click();
   await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveValue("가상 저장 안 한 글");
   await pressLogout(page);

@@ -9,6 +9,7 @@ import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { leavesQuietly, moveAsk, reloadAsks } from "./leave_kit";
+import { prPhoto } from "./pr_photo";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 
@@ -154,6 +155,7 @@ test("실제 면접일: 날짜를 고르고 옮기거나 창을 닫으면 물음
   await expect(iv, "창 닫기에서 머무르면 그대로").toHaveValue("2027-10-06");
   await page.evaluate((h) => { location.hash = h; }, `/${WS}/essay`);
   await expect(moveAsk(page)).toContainText("저장하지 않은 실제 면접일이 있습니다: 가상과고");
+  await prPhoto(page, 885, "move-interview-date");
   await moveAsk(page).getByRole("button", { name: "머무르기" }).click();
   await expect(moveAsk(page)).toHaveCount(0);
   await expect(iv, "옮기기에서 머무르면 그대로").toHaveValue("2027-10-06");
