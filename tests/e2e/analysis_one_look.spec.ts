@@ -45,6 +45,8 @@ test("준비: 가상 시험 넷(문항 24 · 문항 2 · 문항 60 과 긴 총�
   await call(request, "weiz", "anaSave", { ...base, school_id: S.sm, subject: "수학", grade: 2, period: "중간", author: "김T", comment: "기본 개념을 묻는 문항이 많았습니다.\n서술형은 그래프 해석이 갈랐습니다.", questions: math(24) });
   await call(request, "weiz", "anaSave", { ...base, school_id: S.sm, subject: "수학", grade: 2, period: "기말", comment: LONG, questions: math(60) });
   await call(request, "weiz", "anaSave", { ...base, school_id: S.sm, subject: "수학", grade: 3, period: "중간", comment: "", questions: math(2) });
+  // 단원 90 · 유형 14: '그 외' 목록이 여러 장으로 이어지는 시험
+  await call(request, "weiz", "anaSave", { ...base, school_id: S.sm, subject: "수학", grade: 1, period: "기말", comment: "", questions: Array.from({ length: 130 }, (_, i) => ({ no: String(i + 1), form: "객관식", qtype: `가상 유형 ${i % 14 + 1}`, unit: `[중1] 가상 단원 ${i % 90 + 1} 이름이 조금 긴 단원의 성질과 활용 (22개정)`, difficulty: "중", content: `가상 문항 ${i + 1}` })) });
   await call(request, "yonsei", "anaSave", { ...base, school_id: S.sh, subject: "영어", grade: 2, period: "중간", comment: "변형 지문이 많았습니다.", questions: Array.from({ length: 28 }, (_, i) => ({ no: String(i + 1), form: i % 4 ? "객관식" : "서술형", source: ["교과서", "모의고사", "부교재", "외부 지문"][i % 4], qtype: ["빈칸 추론", "어법", "순서 배열", "주제", "문장 삽입"][i % 5],
     variant: i === 3 ? "" : i % 3 ? "유(변형)" : "무", content: `가상 지문 ${i + 1}` })) });
 });
@@ -57,6 +59,8 @@ const panels = (page: Page, sel: string) => page.locator(sel).evaluateAll((ps) =
     items: [...p.querySelectorAll(".lg span")].map((s) => [s.querySelector("em")!.textContent, s.querySelector("b")!.textContent, s.querySelector("small")!.textContent, getComputedStyle(s.querySelector("i")!).backgroundColor]),
     arcs: [...svg.querySelectorAll("g circle")].slice(1).map((c) => getComputedStyle(c).stroke), base: p.querySelector(".rp-base")?.textContent ?? "" };
 }));
+/** '그 외' 목록: 제목(이어짐 뗌) · 항목(이름 · 개수 · %). 장이 나뉘어도 차례대로 */
+const rests = (page: Page, sel: string) => page.locator(`${sel} .rp-rest`).evaluateAll((ps) => ps.flatMap((p) => [...p.querySelectorAll(".rl span")].map((s) => [p.querySelector("h5")!.textContent!.replace(" (이어짐)", ""), ...["em", "b", "small"].map((t) => s.querySelector(t)!.textContent!)])));
 const words = (s: string | null) => (s ?? "").replace(/\s+/g, "");
 async function openPv(page: Page) {
   await page.locator(".head").getByRole("button", { name: "보기·인쇄", exact: true }).click();
@@ -107,6 +111,9 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     await page.waitForTimeout(400);
     await shot(page, `${name}_2보기`);
     expect(await panels(page, "dialog.pv .rp-panel"), "종이 = 화면").toEqual(scr);
+    const rest = await rests(page, "main.main");
+    expect(await rests(page, "dialog.pv"), "'그 외' 목록도 종이 = 화면").toEqual(rest);
+    for (const p of scr) expect(rest.filter((x) => x[0].startsWith(`${p.title} — `)).reduce((t, x) => t + Number(x[2]), 0), `${p.title} '그 외' 합`).toBe(Number(p.items.find((x) => x[0] === "그 외")?.[1] ?? 0));
     if (kpi) expect((await pv.locator(".rp-kpi").evaluateAll((ks) => ks.map((k) => [k.querySelector("span")!.textContent, k.querySelector("b")!.textContent]))).map((x) => x.map(words)), "요약 네 칸").toEqual(kpi.map((x) => x.map(words)));
     await page.setViewportSize({ width: 1707, height: 1600 }); // 종이 한 장이 창 안에 다 들게
     await page.waitForTimeout(300);
@@ -151,3 +158,23 @@ test("긴 시험(문항 60 · 긴 총평): 장마다 같은 머리 · 꼬리 · 
   const [file] = await save(page, "PDF로 저장", 1, "A_긴리포트");
   expect((readFileSync((await file.path())!).toString("latin1").match(/\/Type \/Page /g) ?? []).length, "PDF 쪽 수").toBe(n);
 });
+
+for (const [view, top] of [["qstats", 9], ["qreport", 5]] as const) {
+  test(`단원 90개(${view}): '그 외'로 묶인 단원이 화면 · 보기·인쇄에 하나씩 빠짐없이, 종이는 잘리지 않고 다음 장으로, 그림도 같은 장 수`, async ({ page }) => {
+    await openAs(page, "owner@test.kr", url("weiz", view, 1, "1-기말"));
+    await expect(page.locator("main.main .rs .dn").first()).toBeVisible();
+    const scr = await rests(page, "main.main"), unit = scr.filter((x) => x[0] === `단원 구성 — 그 외 ${90 - top}개`);
+    expect(new Set(unit.map((x) => x[1])).size).toBe(90 - top);
+    expect(unit.reduce((t, x) => t + Number(x[2]), 0)).toBe(130 - top * 2); // 앞의 40개 단원은 두 문항씩
+    expect(scr.length - unit.length, "유형의 '그 외'").toBe(14 - top);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "가로로 넘치지 않음").toBeLessThanOrEqual(0);
+    await shot(page, `A_단원많음_${view}_1화면`);
+    const pv = await openPv(page), n = await pv.locator(".paper").count();
+    expect(await rests(page, "dialog.pv")).toEqual(scr);
+    expect(await pv.locator(".paper-b").evaluateAll((bs) => bs.map((b) => [...b.children].every((c) => c.getBoundingClientRect().bottom <= b.getBoundingClientRect().bottom + 1))), "장마다 칸 안에").toEqual(Array(n).fill(true));
+    if (view === "qreport") expect(await pv.locator(".rp-q tbody td.no").allTextContents()).toEqual(Array.from({ length: 130 }, (_, i) => String(i + 1)));
+    await shot(page, `A_단원많음_${view}_2보기`);
+    await closePv(page);
+    await save(page, "이미지로 저장", n, `A_단원많음_${view}_3그림`);
+  });
+}

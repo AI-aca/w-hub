@@ -65,6 +65,13 @@
 .ana-paper .pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:9px;font-weight:700;white-space:normal;line-height:1.5;border:0}
 .ana-paper .rp-comment{margin-top:14px;padding:12px 14px 12px var(--sp-3);background:var(--p-note-bg);border-radius:10px}
 .ana-paper .rp-comment p{white-space:pre-wrap;line-height:17px;font-size:var(--p-fs-2);margin:0}
+.rp-rest{margin:0 0 var(--sp-3)} /* '그 외' 목록. 글자는 --fs-xs 하나로: 종이에서는 종이 크기, 화면에서는 화면 크기 */
+.rp-rest h5{font-size:var(--fs-xs);font-weight:700;color:var(--ink2);margin:0 0 var(--sp-1)}
+.rp-rest .rl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:var(--sp-4)}
+.rp-rest .rl span{display:flex;align-items:flex-start;gap:var(--sp-dense);padding:var(--sp-hair) 0;border-bottom:1px solid var(--hair);font-size:var(--fs-xs);line-height:1.45;color:var(--ink)}
+.rp-rest .rl em{font-style:normal;flex:1;min-width:0;word-break:keep-all;overflow-wrap:anywhere}
+.rp-rest .rl b,.rp-rest .rl small{font-variant-numeric:tabular-nums}
+.rp-rest .rl small{color:var(--p-mute);width:34px;text-align:right;font-size:var(--fs-xs)}
 .rp-base{margin:var(--sp-dense) 0 0;font-size:var(--fs-xs);color:var(--p-mute)}
 
 /* ---------- 2) 화면용 카드 ---------- */
@@ -106,6 +113,9 @@
 .rs .dn .lg em{font-style:normal;flex:1;min-width:0;word-break:keep-all;line-height:1.45}
 .rs .dn .lg b{font-variant-numeric:tabular-nums}
 .rs .dn .lg small{color:var(--muted);width:34px;text-align:right;font-size:var(--fs-xs);font-variant-numeric:tabular-nums;line-height:19px}
+.rs .rp-rest{margin:var(--sp-3) 0 0}
+.rs .rp-rest .rr{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));column-gap:var(--sp-5)}
+.rs .rp-rest .rl{display:contents} /* 화면은 칸 너비만큼(리포트 왼쪽 칸은 한 줄에 하나) */
 .rs-right{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
 .rs-comment p{white-space:pre-wrap;line-height:1.7;font-size:var(--fs-m);color:var(--text);margin:0}
 .rs-comment .by{text-align:right;margin-top:var(--sp-2);font-size:var(--fs-s);color:var(--muted)}

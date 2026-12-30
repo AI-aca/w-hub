@@ -1,5 +1,5 @@
 // 문항 리포트 · 출제 통계의 종이 한 벌: 장으로 나눈 공용 종이(paperSheet)를 만들어 [보기·인쇄] · [이미지로 저장](PNG 2배) · [PDF로 저장](A4)이 같은 것을 쓴다(원장님 12-29 — 전에는 저장 그림을 다른 모양으로 따로 그렸다).
-//   장 나누기: 화면 밖에 한 장으로 그려 높이를 잰 뒤 문항 줄 사이 · 총평 줄 사이에서 나눈다. 장마다 같은 머리 · 꼬리(쪽 번호) · 표 머리.
+//   장 나누기: 화면 밖에 한 장으로 그려 높이를 잰 뒤 '그 외' 목록의 줄 사이 · 문항 줄 사이 · 총평 줄 사이에서 나눈다. 장마다 같은 머리 · 꼬리(쪽 번호) · 표 머리.
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { brandSettled } from "../../shared/core/brand";
 import { krFontCss } from "../../shared/core/font_kr";
@@ -47,12 +47,18 @@ function split(root: HTMLElement, comment: string): PaperPart[] {
   const box = root.querySelector<HTMLElement>(".paper-b")!, room = box.clientHeight - 2, y0 = box.getBoundingClientRect().top;
   const y = (e: Element | null, side: "top" | "bottom") => (e ? e.getBoundingClientRect()[side] - y0 : 0);
   const trs = [...box.querySelectorAll(".rp-q tbody tr")], body = box.querySelector(".rp-body"), cm = box.querySelector(".rp-comment"), p = cm?.querySelector<HTMLElement>("p");
-  const out: PaperPart[] = [], head = y(trs[0] ?? null, "top") - y(body, "top");
-  let used = y(trs[0] ?? null, "top"), from = 0;
-  const push = (to: number, text = "", more = false) => { out.push({ first: !out.length, rows: [from, to], comment: text, more }); from = to; };
+  const out: PaperPart[] = [], head = y(trs[0] ?? null, "top") - y(body, "top"), lines = [...box.querySelectorAll(".rp-rest .rl")];
+  let used = 0, end = 0, from = 0, restFrom = 0, restTo = 0;
+  const push = (to: number, text = "", more = false) => { out.push({ first: !out.length, rest: [restFrom, restTo], rows: [from, to], comment: text, more }); from = to; restFrom = restTo; };
+  for (const l of lines) { // '그 외' 목록: end = 앞 줄의 아래(앞 줄과의 틈에는 다음 목록의 제목도 든다)
+    const h = y(l, "bottom") - y(l, "top"), gap = y(l, "top") - end;
+    if (used + gap + h > room) { push(0); used = y(l, "top") - y(l.closest(".rp-rest"), "top") + h; } else used += gap + h;
+    end = y(l, "bottom"); restTo++;
+  }
+  used += y(trs[0] ?? null, "top") - end;
   trs.forEach((tr, i) => {
     const h = tr.getBoundingClientRect().height;
-    if (used + h > room && i > from) { push(i); used = head; }
+    if (used + h > room && (i > from || !i)) { push(i); used = head; }
     used += h;
   });
   if (!cm || !p) { push(trs.length); return out; }
@@ -68,7 +74,7 @@ function split(root: HTMLElement, comment: string): PaperPart[] {
   return out;
 }
 
-/** 종이 한 벌(장마다 하나). body = 그 몫의 본문. part 를 안 나누는 종이(출제 통계)는 body 하나만 */
+/** 종이 한 벌(장마다 하나). body = 그 몫의 본문. 문항 표 · 총평이 없는 종이(출제 통계)는 '그 외' 목록만 나뉜다 */
 export async function paperSet(m: PaperMeta, body: (part?: PaperPart) => TemplateResult, comment = ""): Promise<TemplateResult[]> {
   const parts = await onStage(sheet(m, body(), 1, 1), (el) => split(el, comment.trim()));
   return parts.map((x, i) => sheet(m, body(x), i + 1, parts.length));
