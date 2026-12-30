@@ -12,6 +12,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { logChanges, teacherScope } from "../../lib/class_change.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { termWeeks } from "../weekly/week.ts";
+import { weekNext, weekNow } from "../../lib/week_days.ts";
 import { currWrite } from "./plan.ts";
 import { fillWeekIdTerm } from "./timetable.ts";
 import { weekNoFor } from "../../lib/week_no.ts";
@@ -35,9 +36,10 @@ export default [
       const view = str(body.view, 8);
       if (view !== "compare" && view !== "class") fail("보기는 compare · class 중 하나입니다.");
       const today = kstToday();
-      const weeks = (await termWeeks(tx, t.id)).map((w) => ({ ...w, now: !!w.from && w.from <= today && today <= w.to }));
-      // 오늘이 주차 사이(지난 주 끝 ~ 이번 주 처음)면 다음 주를 '이번 주'로
-      if (!weeks.some((w) => w.now)) { const nx = weeks.find((w) => w.from && w.from > today); if (nx && weeks.some((w) => w.to && w.to < today)) nx.now = true; }
+      const tws = await termWeeks(tx, t.id);
+      // '이번 주'는 하나(시간표 · 주간 기록과 같은 셈). 이번 주에 수업이 없으면(쉬는 주) 학기가 시작한 뒤에만 다음 주를 '이번 주'로
+      const nw = weekNow(tws, today) ?? (tws.some((w) => w.from && w.from < today) ? weekNext(tws, today) : undefined);
+      const weeks = tws.map((w) => ({ ...w, now: w === nw }));
       let cols: { class_id?: number; subject_id?: number; label: string }[];
       let cells;
       if (view === "compare") {

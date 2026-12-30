@@ -12,7 +12,7 @@ import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, condBar, head, screenNav, withHead } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
-import { dayCountCard, deletedCard, parsePaste, pasteDialog, openDailyPaper, pendingCard, reopenedMonthsNote, reopenedNote, saveCountImage } from "./cards";
+import { dayCountCard, deletedCard, parsePaste, pasteDialog, dailyPaperBtns, pendingCard, reopenedMonthsNote, reopenedNote } from "./cards";
 import { monthTitle } from "./export";
 import { openLog } from "./log";
 import { monthMain } from "./month";
@@ -134,8 +134,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     primary: ed ? html`<button class="btn pri" @click=${() => addEntryRow(app)}>+ 그날 줄</button>` : undefined,
     actions: html`${d?.closed && d.can.admin ? html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void openMonth(app)}>마감 풀기</button>` : nothing}
       ${ed ? html`<button class="btn" @click=${() => pasteDialog(app)}>엑셀에서 붙여넣기</button>` : nothing}
-      <button class="btn" ?disabled=${!d} @click=${() => void saveCountImage()}>이미지로 저장</button>
-      <button class="btn" ?disabled=${!d} title="학생수 표를 종이 모양으로 보고 인쇄하거나 PDF로 저장" @click=${() => openDailyPaper(app, { title: "일별 보고", info: `${D.day} · 학생수`, id: "daily-count", base: `일별 보고_${D.day}` })}>보기·인쇄</button>
+      ${dailyPaperBtns(app, d ? { title: "일별 보고", info: `${D.day} · 학생수`, id: "daily-count", base: `일별 보고_${D.day}` } : null, "학생수 표를")}
       <button class="btn" @click=${() => openLog({ day: D.day })}>바뀐 내역</button>`,
   });
   if (D.err && !d) return withHead(hd, html`<div class="content"><div class="card"><div class="empty" role="alert">${D.err}

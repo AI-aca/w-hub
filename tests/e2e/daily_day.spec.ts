@@ -192,14 +192,13 @@ test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 �
   await page.getByRole("button", { name: "펼치기" }).click();
   await page.getByRole("button", { name: "가상학생02 되살리기" }).click();
   await expect.poll(() => curCounts(page)).toEqual([100, 10, 5, 115]);
-  // 이미지로 저장(공용 부품): 학생수 카드가 PNG 로 내려받아짐 · 그림 맨 위 제목 줄(무슨 보고·언제) 만큼 카드보다 높고 세 표 모양(daily.css)이 들어가 아래가 잘리지 않음(둘러보기 12-17)
-  const cardH = await page.locator("#daily-count").evaluate((e) => (e as HTMLElement).offsetHeight);
+  // 이미지로 저장(공용 부품): 학생수 카드가 PNG 로 내려받아짐 · 그림은 [보기·인쇄]의 그 종이(A4 한 장 이상 — 모양 견줌은 daily_image.spec.ts)
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "이미지로 저장" }).click();
   const png = await dl;
   expect(png.suggestedFilename()).toMatch(/^일별 보고_2026-03-10_흰배경\.png$/);
   const ph = readFileSync(await png.path()).readUInt32BE(20) / 2; // PNG 높이(2배로 그림)
-  expect(ph, "제목 줄만큼 높음").toBeGreaterThan(cardH + 20);
+  expect(ph, "종이 한 장").toBeGreaterThanOrEqual(1123);
   await expect(page.locator(".daily-img-hold"), "화면 밖 사본은 저장 뒤 지움").toHaveCount(0);
   await paperSame(page, "#daily-count", "일별 보고", 1);
 });
