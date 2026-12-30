@@ -36,7 +36,7 @@ test("모의고사 › 엑셀 가져오기: 구글 시트 말이 없음 · 엑�
   await expect(page.locator("body")).not.toContainText(/구글 ?시트/);
 });
 
-test("지원·합격 › 합격·링크: 센터가 없는 학생의 센터 칸은 -", async ({ page }) => {
+test("지원·합격 › 지원 결과: 센터가 없는 학생의 센터 칸은 -", async ({ page }) => {
   await openAs(page, OWNER, "/#/weiz/apply?y=2027", 30_000);
   const t = page.locator(".content table.t").first();
   await expect(t.locator("tbody tr")).toHaveCount(2);

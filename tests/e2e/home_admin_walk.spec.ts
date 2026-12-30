@@ -47,9 +47,9 @@ test("H6: 권한 칸은 작업공간별 요약 칩, 누르면 그 작업공간 �
   const mix = page.getByRole("row", { name: /walk-mix@test\.kr/ });
   const sum = mix.locator("button.perm-sum");
   await expect(sum).toHaveCount(1);
-  await expect(sum).toContainText("관리 2 · 입력 1 · 열람 1");
+  await expect(sum).toContainText("관리 2곳 · 입력 1곳 · 열람 1곳");
   await expect(sum).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("row", { name: /walk-all@test\.kr/ }).locator("button.perm-sum")).toContainText("모든 영역 관리");
+  await expect(page.getByRole("row", { name: /walk-all@test\.kr/ }).locator("button.perm-sum")).toContainText("모든 메뉴 관리");
   await sum.click();
   await expect(page.locator("dialog[open]")).toHaveCount(0); // 줄 누르기(계정 편집 창)로 번지지 않음
   await expect(sum).toHaveAttribute("aria-expanded", "true");

@@ -18,7 +18,7 @@ import { MAT_BUCKET, MAT_PATH_RE, matPath, registerMaterial } from "../../lib/ad
 /** 자료 종류. 작업공간 B(외고·국제고)는 입학요강만(기출문제 없음, 54번 E-12) */
 const kindIn = (v: unknown, ws: string): MatKind => {
   const k = String(v ?? "");
-  if (!(k in MAT_KIND_KO)) fail("입학요강·기출 중에서 고르세요.");
+  if (!(k in MAT_KIND_KO)) fail("입학요강·지난 입학시험 중에서 고르세요.");
   if (k === "exam" && isForeign(ws)) fail("외고·국제고 입시에는 기출문제 자료가 없습니다. 입학요강만 올릴 수 있습니다.", 404, "not_found");
   return k as MatKind;
 };
@@ -66,7 +66,7 @@ export default [
     name: "admMatUploadUrl", who: { area: AREA, need: "admin" },
     run: ({ ws, body: b, access }) => {
       admWs(ws);
-      admWideOnly(access!, "입학요강·기출 자료");
+      admWideOnly(access!, "입학요강·지난 입학시험");
       const kind = kindIn(b.kind, ws), size = Number(b.size);
       if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
       if (size > MAT_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
@@ -83,7 +83,7 @@ export default [
     name: "admMatAdd", who: { area: AREA, need: "admin" },
     run: ({ ws, body: b, access }) => {
       admWs(ws);
-      admWideOnly(access!, "입학요강·기출 자료");
+      admWideOnly(access!, "입학요강·지난 입학시험");
       const kind = kindIn(b.kind, ws), path = str(b.path, 300);
       if (!safePath(path) || !MAT_PATH_RE.test(path) || !path.startsWith(`${kind}/`)) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
       return Promise.resolve({ kind, path, file_name: nameIn(b.file_name), school: schoolIn(b.school) });
@@ -120,7 +120,7 @@ export default [
     name: "admMatSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       admWs(ws);
-      admWideOnly(access!, "입학요강·기출 자료");
+      admWideOnly(access!, "입학요강·지난 입학시험");
       const m = await matOf(tx, ws, b.id);
       const file_name = nameIn(b.file_name, m.file_name), school = schoolIn(b.school, m.school_name);
       if (file_name === m.file_name && school === m.school_name) return { ok: true, unchanged: true };
@@ -135,7 +135,7 @@ export default [
     name: "admMatArchive", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       admWs(ws);
-      admWideOnly(access!, "입학요강·기출 자료");
+      admWideOnly(access!, "입학요강·지난 입학시험");
       const m = await matOf(tx, ws, b.id);
       const to = b.archived === true ? "archived" : "active";
       if (m.status === to) return { ok: true, unchanged: true };

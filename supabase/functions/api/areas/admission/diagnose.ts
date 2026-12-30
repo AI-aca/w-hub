@@ -1,6 +1,6 @@
 // 입시 › 생기부 진단 — 한 명 진단 시작·작업 진행 보기·진단 결과 요약. 6-3.
 // 원본: 생기부분석 extract·advise(다시 진단)·jobStatus·getAnalysis. 진단지 2종(학부모용·선생님용)·조언 다시 만들기는 6-4(report.ts).
-// 권한: 진단 = 관리(원본 관리자), 글자로 다시 바꾸기만 = 입력(올리기와 같음), 진행 보기·결과 요약 = 열람.
+// 권한: 진단 = 관리(원본 관리자), PDF 다시 읽기만 = 입력(올리기와 같음), 진행 보기·결과 요약 = 열람.
 // 결과 요약은 진단지 1쪽에 보이는 값(총점·남은 학기 최대·목표·구간·영역별·내신 관문)만 돌려준다. 30항목 점수·배점은 관리자용 진단지(6-4, P-1)에서.
 // 총평(AI 문장)은 선생님용 규칙으로 거른다(점수가 든 문장을 뺌, lib/admission_pub.ts sayAi). 학생 화면은 열람·입력·관리가 같이 보므로 관리도 같다(그대로는 관리자용 진단지에서).
 import { log } from "../../lib/audit.ts";
@@ -19,17 +19,17 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 
 export default [
   defineAction({
-    // 이미 올린 생기부로 진단(원본 '다시 진단') 또는 글자로 다시 바꾸기(diagnose = false). 반영 학기는 파일의 학기.
+    // 이미 올린 생기부로 진단(원본 '다시 진단') 또는 PDF 다시 읽기(diagnose = false). 반영 학기는 파일의 학기.
     name: "admDiagStart", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const diagnose = b.diagnose !== false;
       // 400점 진단(단계·관문·진단지)은 작업공간 A만. 외고·국제고(작업공간 B)의 진단 = 160점 AI 자동 채점(7-D, 작업 단계 fo_score — lib/admission_foai.ts,
-      //   원본 evaluateStudentRecord 관리자만). 글자로 바꾸기만은 두 작업공간이 같이 쓴다(54번 E-1·E-12)
-      if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail(isForeign(ws) ? "AI 자동 채점은 관리 권한이 있어야 합니다. 관리자에게 요청하세요." : "진단은 관리 권한이 있어야 합니다. 관리자에게 요청하세요.", 403, "forbidden");
+      //   원본 evaluateStudentRecord 관리자만). PDF 읽기만은 두 작업공간이 같이 쓴다(54번 E-1·E-12)
+      if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 관리자에게 요청하세요.", 403, "forbidden");
       const { rec } = await recordOf(tx, ws, access!, b.record_file_id);
       // 글자 바꾸기만 하던 작업이 멈춘 뒤 [다시 시작]을 눌렀는데 글자는 이미 저장돼 있는 경우도 여기로 온다(재검수 낮음 2) — 할 일이 없다고 쉬운 말로
-      if (!diagnose && rec.has_text) fail("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");
-      if (!rec.has_text && !rec.storage_path) fail("원본 PDF도 바꾼 글자도 없는 파일입니다.");
+      if (!diagnose && rec.has_text) fail("이 파일은 이미 읽어 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");
+      if (!rec.has_text && !rec.storage_path) fail("원본 PDF도 읽은 글도 없는 파일입니다.");
       // check(화면이 처음 부를 때): 고른 반영 학기보다 글의 학기가 모자라면 시작하지 않고 그 학기를 알려 준다 — 화면이 묻고, 그대로 진행이면 check 없이 다시 부른다
       if (diagnose && b.check === true && rec.has_text && !isForeign(ws)) {
         const [t] = await tx`select parsed_text from admission.record_files where id = ${rec.id}`;

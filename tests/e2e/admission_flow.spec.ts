@@ -144,13 +144,13 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await shot(page, "생기부올리기_창");
   await press(up.getByRole("button", { name: "올리고 진단하기" }));
   await expect(up).toHaveCount(0, { timeout: 15_000 });
-  await expect(row(page).getByRole("link", { name: "결과표 · 점수 근거" })).toBeVisible({ timeout: 15_000 });
+  await expect(row(page).getByRole("link", { name: "결과표 보기" })).toBeVisible({ timeout: 15_000 });
   await expect(row(page)).toContainText(String(sc.currentTotal));
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await shot(page, "진단_끝난_목록");
   done("생기부 올리기 → 진단");
 
-  await press(row(page).getByRole("link", { name: "결과표 · 점수 근거" }));
+  await press(row(page).getByRole("link", { name: "결과표 보기" }));
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".bv-t")).toContainText(NAME);
   await idle(page);
@@ -175,7 +175,6 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await press(page.getByRole("dialog").getByRole("tab", { name: "학부모용" }));
   await page.evaluate(() => { const w = window as unknown as { __printed: number }; w.__printed = 0; window.print = () => { w.__printed++; }; });
   await press(rep.getByRole("button", { name: "인쇄" }));
-  await press(page.getByRole("dialog", { name: "인쇄" }).getByRole("button", { name: "인쇄" }));
   await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
   await page.emulateMedia({ media: "print" });
   await shot(page, "인쇄_미리보기");
@@ -187,8 +186,8 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   // ── 자소서 ── (지원학교부터: 자소서 문항이 지원학교마다)
   await press(top(page, "지원·합격"));
   await idle(page);
-  await press(page.getByRole("button", { name: `${NAME} 입시 정보` }));
-  const info = page.getByRole("dialog", { name: "입시 정보" });
+  await press(page.getByRole("button", { name: `${NAME} 지원학교 · 담당 고치기` }));
+  const info = page.getByRole("dialog", { name: "지원학교 · 담당" });
   await type(info.getByLabel("과학고 지원학교"), SCHOOL);
   await shot(page, "입시정보_지원학교_창");
   await press(info.getByRole("button", { name: "저장", exact: true }));
@@ -231,7 +230,7 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await expect(pass).toHaveValue("합");
   await expect(page.locator(".head")).toContainText("저장됨", { timeout: 15_000 });
   await press(row(page).getByRole("button", { name: `${NAME} 링크 복사` }));
-  await expect(page.locator("#toasts")).toContainText("배포용 개별 링크가 복사되었습니다");
+  await expect(page.locator("#toasts")).toContainText("학생 링크를 복사했습니다");
   expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied.at(-1) ?? "")).toContain("?student=");
   done("합불 적기 → 링크 복사");
   await page.locator("#toasts").evaluate((el) => { el.innerHTML = ""; });

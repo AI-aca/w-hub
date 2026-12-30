@@ -10,14 +10,14 @@ import { loadBrand, logo, paperLogo, pastCenters, type Slot } from "../../shared
 import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { type App, centersOf } from "../../shell/app";
-import { head } from "../../shell/layout";
+import { head, topLogo } from "../../shell/layout";
 import { aiModelsCard } from "./ai_models";
 
 const MAX_BYTES = 400 * 1024;
 export const SLOT_INFO: Record<Slot, { label: string; where: string; edge: number }> = {
-  top: { label: "위 띠", where: "화면 맨 위 띠 왼쪽(작게, 옆에 W-HUB 글자)", edge: 400 },
-  doc: { label: "큰 로고", where: "밝은 바탕: 로그인 화면 · 출력물 머리 · 사용 안내 창 머리", edge: 1200 },
-  icon: { label: "탭 그림", where: "브라우저 탭의 작은 그림(정사각형이 좋습니다)", edge: 192 },
+  top: { label: "화면 맨 위", where: "왼쪽 위 구석(작게, 옆에 W-HUB 글자)", edge: 400 },
+  doc: { label: "로그인 · 인쇄물", where: "밝은 바탕: 로그인 화면 · 출력물 머리 · 사용 안내 창 머리", edge: 1200 },
+  icon: { label: "브라우저 탭", where: "브라우저 탭의 작은 그림(정사각형이 좋습니다)", edge: 192 },
   banner: { label: "성적표 배너", where: "온라인 진단 성적표 인쇄 쪽마다 오른쪽 아래(가로로 긴 그림, 없으면 붙이지 않음)", edge: 1200 },
 };
 const SLOTS: Slot[] = ["top", "doc", "icon", "banner"];
@@ -68,13 +68,13 @@ async function upload(app: App, ws: string, slot: Slot, files: File[], center?: 
     await api("brandSave", { ws, slot, data: r.b64, ...(center ? { center: center.id } : {}) });
     await loadBrand();
     // 세로가 가로의 2배를 넘으면 머리(높이 고정) 안에서 아주 좁게 보인다 — 올린 것은 두고 알리기만(가로로 긴 그림 권함)
-    const tall = slot !== "icon" && r.h > r.w * 2 ? " 세로로 긴 그림이라 위 띠·출력물 머리에서는 아주 좁게 보입니다. 가로로 긴 그림을 권합니다." : "";
+    const tall = slot !== "icon" && r.h > r.w * 2 ? " 세로로 긴 그림이라 화면 맨 위·인쇄물 머리에서는 아주 좁게 보입니다. 가로로 긴 그림을 권합니다." : "";
     toast(`${center ? `${center.name} ` : ""}${what(slot)}를 올렸습니다(${r.w}×${r.h}, ${Math.ceil(r.bytes / 1024)}KB).${tall}`, "ok");
   } catch (e) { toast(e instanceof Error && !("code" in e) ? e.message : errMsg(e), "bad"); }
   busy.delete(key); app.redraw();
 }
 async function clear(app: App, ws: string, wsLabel: string, slot: Slot, center?: { id: number; name: string }): Promise<void> {
-  const after = center ? "삭제하면 큰 로고(공통, 없으면 글자 표시)를 씁니다." : slot === "banner" ? "삭제하면 성적표에 배너를 붙이지 않습니다." : ws === "weiz" && slot === "top" ? "삭제하면 기본 그림(원 + W)으로 돌아갑니다." : "삭제하면 글자 표시(W · W-HUB)로 돌아갑니다.";
+  const after = center ? "삭제하면 위의 로그인 · 인쇄물 로고(없으면 글자 표시)를 씁니다." : slot === "banner" ? "삭제하면 성적표에 배너를 붙이지 않습니다." : ws === "weiz" && slot === "top" ? "삭제하면 기본 그림(원 + W)으로 돌아갑니다." : "삭제하면 글자 표시(W · W-HUB)로 돌아갑니다.";
   const key = `${ws}/${slot}${center ? `/${center.id}` : ""}`;
   // 올리기·삭제 응답을 기다리는 동안 다시 누른 삭제는 묻지도 보내지도 않는다(UX 3차 점검 1)
   if (busy.has(key)) return;
@@ -91,7 +91,7 @@ async function clear(app: App, ws: string, wsLabel: string, slot: Slot, center?:
 function preview(ws: string, slot: Slot): TemplateResult {
   const l = logo(ws, slot);
   const mark = (cls: string) => (l ? html`<img class=${cls} src=${l.url} alt="">` : html`<i class="brand-txt">W</i>`);
-  if (slot === "top") return html`<div class="bpv bpv-top">${mark("brand-top")}<b>W-HUB</b></div>`;
+  if (slot === "top") return html`<div class="bpv bpv-top">${!l && ws === "weiz" ? topLogo(ws) : mark("brand-top")}<b>W-HUB</b></div>`;
   if (slot === "banner") return html`<div class="bpv bpv-doc bpv-banner">${l ? html`<img class="brand-doc" src=${l.url} alt="">` : html`<span class="note">없음</span>`}</div>`;
   if (slot === "doc") return html`<div class="bpv bpv-doc">${l ? mark("brand-doc") : html`<span class="brand-txt-doc"><i class="brand-txt">W</i><b>W-HUB</b></span>`}</div>`;
   return html`<div class="bpv bpv-icon">${l ? html`<img class="bpv-i32" src=${l.url} alt=""><img class="bpv-i16" src=${l.url} alt="">` : html`<i class="brand-txt">W</i>`}</div>`;
@@ -103,7 +103,7 @@ function centerLogos(app: App, ws: string, wsLabel: string): TemplateResult {
   const cs = centersOf(app, ws), old = pastCenters(ws);
   if (!cs.length && !old.length) return html``;
   return html`<div class="brand-centers" role="group" aria-label=${`${wsLabel} 센터별 출력물 로고`}>
-    <h5>센터별 출력물 로고 <span class="note">없으면 위 큰 로고를 씁니다 · 진단 결과표·성적표 머리</span></h5>
+    <h5>센터별 출력물 로고 <span class="note">없으면 위의 로그인 · 인쇄물 로고를 씁니다 · 진단 결과표·성적표 머리</span></h5>
     <div class="brand-grid">${cs.map((c) => centerCard(app, ws, wsLabel, c))}</div>
     ${old.length ? html`<details class="brand-past"><summary class="note">지난 센터 ${old.length}곳</summary>
       <div class="brand-grid">${old.map((c) => centerCard(app, ws, wsLabel, c))}</div></details>` : nothing}</div>`;
@@ -111,12 +111,12 @@ function centerLogos(app: App, ws: string, wsLabel: string): TemplateResult {
 function centerCard(app: App, ws: string, wsLabel: string, c: { id: number; name: string }): TemplateResult {
       const own = logo(ws, "doc", c.id), used = paperLogo(ws, c.id), b = busy.has(`${ws}/doc/${c.id}`), who = { id: c.id, name: c.name };
       return html`<div class="brand-cslot" data-center=${c.id} role="group" aria-label=${`${wsLabel} ${c.name} 출력물 로고`}>
-        <div class="brand-slot-h"><b>${c.name}</b>${own ? html`<span class="chip ok">올림</span>` : html`<span class="chip">${used ? "큰 로고 씀" : "글자 표시"}</span>`}</div>
+        <div class="brand-slot-h"><b>${c.name}</b>${own ? html`<span class="chip ok">올림</span>` : html`<span class="chip">${used ? "공통 로고 씀" : "글자 표시"}</span>`}</div>
         <div class="bpv bpv-doc">${used ? html`<img class=${own ? "brand-doc" : "brand-doc brand-inherit"} src=${used.url} alt="">`
           : html`<span class="brand-txt-doc"><i class="brand-txt">W</i><b>W-HUB</b></span>`}</div>
         <div class="brand-act">${filePick({ label: b ? "올리는 중…" : "올리기", name: `${wsLabel} ${c.name} 출력물 로고 파일`, accept: "image/png,image/webp", disabled: b,
           onFiles: (fs) => upload(app, ws, "doc", fs, who) })}
-          <button class="btn" ?disabled=${!own || b} @click=${() => void clear(app, ws, wsLabel, "doc", who)}>삭제</button></div>
+          <button class="btn bad" ?disabled=${!own || b} @click=${() => void clear(app, ws, wsLabel, "doc", who)}>삭제</button></div>
       </div>`;
 }
 
@@ -134,7 +134,7 @@ export function settingsMain(app: App): TemplateResult {
             <p class="note">${info.where} · 긴 변 ${info.edge}px 로 줄임</p>
             <div class="brand-act">${filePick({ label: b ? "올리는 중…" : "올리기", name: `${w.name} ${info.label} 로고 파일`, accept: "image/png,image/webp", disabled: b,
               onFiles: (fs) => upload(app, w.id, slot, fs) })}
-              <button class="btn" ?disabled=${!on || b} @click=${() => void clear(app, w.id, w.name, slot)}>삭제</button></div>
+              <button class="btn bad" ?disabled=${!on || b} @click=${() => void clear(app, w.id, w.name, slot)}>삭제</button></div>
           </div>`;
         })}</div>${centerLogos(app, w.id, w.name)}</div>`)}
       ${wss.length ? nothing : html`<div class="empty">작업공간이 없습니다.</div>`}</div></div>

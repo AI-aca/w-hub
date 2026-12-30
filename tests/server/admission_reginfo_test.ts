@@ -153,7 +153,7 @@ Deno.test({ name: "③ 입시 등록 끈 채 입시 칸 · 모양 틀림 · 이�
   const by = await listBy();
   const dup = await bulk(T.ed, [{ key: "a", existing_id: by["나"].student_id, name: `${P}나`, adm: { target_school: "가상과학고" } }]);
   eq(dup.a.result, "failed");
-  ok(String(dup.a.message).includes("이미 입시 2028학년도에 등록") && String(dup.a.message).includes("[입시 정보]"), dup.a.message);
+  ok(String(dup.a.message).includes("이미 입시 2028학년도에 등록") && String(dup.a.message).includes("지원 결과 표의 [고치기]"), dup.a.message);
   eq((await listBy())["나"].target_school, "", "그대로");
   // 학생은 있으나 2028 등록이 없으면 등록 + 입시 칸
   const sid = ok200(await W(T.owner, "studentSave", { name: `${P}기존`, center_id: HOME, school_name: "가상중학교" })).id;

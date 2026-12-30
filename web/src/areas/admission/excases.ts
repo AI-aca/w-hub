@@ -27,15 +27,14 @@ export { recLogMain } from "./reclog";
 type Src = "legacy" | "manual" | "auto";
 interface CFile {
   id: number; source: Src; outcome: string; status: string; school_name: string; created_at: string; parse_status: string;
-  school_year: number | null; name: string; name_no: number | null; same_tag?: string; chars: number; cases: number; extracted: boolean; /** 마지막 뽑기가 실패한 까닭(서버 함수 배포 전이면 없음) */ failed?: string | null; job_id: string | null; job_kind: string | null;
+  school_year: number | null; name: string; name_no: number | null; same_tag?: string; chars: number; cases: number; extracted: boolean; /** 마지막 문장 모으기가 실패한 까닭(서버 함수 배포 전이면 없음) */ failed?: string | null; job_id: string | null; job_kind: string | null;
   /** 원본을 완전히 삭제함(저장한 사례만 남음) · 학생 생기부 파일을 같이 씀(자동 등록) */ purged?: boolean; shared?: boolean;
 }
 interface CWait { track_id: number; school_year: number; outcome: string; name: string; name_no: number | null; same_tag?: string; has_record: boolean; has_file?: boolean; name_ask?: boolean }
 type Row = CFile & { wait?: CWait };
 interface CData { files: CFile[]; waiting: CWait[]; wide: boolean; fill: number; ready: { extract: AiBlock | null } }
 
-const SRC_KO: Record<Src, string> = { legacy: "초기", manual: "손으로 올림", auto: "자동" };
-const C = { ws: "", data: null as CData | null, err: "", loading: false, seq: 0, busy: 0, src: "" as "" | Src, ft: { sort: "", desc: false } as TableState, chip: "", q: "" };
+const C = { ws: "", data: null as CData | null, err: "", loading: false, seq: 0, busy: 0, ft: { sort: "", desc: false } as TableState, chip: "", q: "" };
 let tick: (() => void) | null = null;
 /** 다른 주소로 떠났다가 다시 들어오면 목록을 다시 불러온다(지원·합격에서 최종 합격을 넣으면 자동 사례가 바로 생김 — 불러오는 동안은 앞 목록을 그대로 보임) */
 let away = false;
@@ -76,15 +75,15 @@ function watch(app: App): void {
 const who = (r: { name: string; name_no: number | null; same_tag?: string }) => (r.name ? label(r) : "");
 /** 등록 전 줄의 상태(원장님 12-22 13번): 쓸 생기부가 있으면 채우기 대상, 파일은 있는데 글이 짧으면 다시 올리기, 파일이 없을 때만 생기부 없음.
  *  has_file 은 서버가 새로 주는 값 — 서버 함수가 바뀌기 전(값 없음)에는 옛 글 그대로 */
-const waitState = (w: CWait) => (w.has_record ? "채우기 대상" : w.name_ask ? "생기부 이름 · 학교 확인 필요" : w.has_file ? "생기부 글이 짧음(다시 올리기)" : "생기부 없음");
+const waitState = (w: CWait) => (w.has_record ? "목록에 넣을 수 있음" : w.name_ask ? "생기부 이름 · 학교 확인 필요" : w.has_file ? "생기부 글이 짧음(다시 올리기)" : "생기부 없음");
 function stateOf(f: CFile): string {
   if (f.purged) return `원본 삭제됨 · 문장 ${f.cases}개`;
   if (f.status !== "active") return f.source === "auto" ? "보관(합격 취소)" : "숨김";
-  if (f.job_id) return f.job_kind === "ex_parse" ? "글자로 바꾸는 중" : "뽑는 중";
-  if (f.failed) return "뽑기 실패";
+  if (f.job_id) return f.job_kind === "ex_parse" ? "PDF 읽는 중" : "문장 모으는 중";
+  if (f.failed) return "문장 모으기 실패";
   if (f.cases > 0 || f.extracted) return `문장 ${f.cases}개`;
-  if (f.parse_status !== "done") return "글자로 바꾸기 전";
-  return "뽑기 대기";
+  if (f.parse_status !== "done") return "PDF 읽기 전";
+  return "문장 모으기 전";
 }
 
 async function openOriginal(app: App, f: CFile): Promise<void> {
@@ -92,8 +91,8 @@ async function openOriginal(app: App, f: CFile): Promise<void> {
   const purge = C.data?.wide && !f.shared ? () => purgeCase(f, [who(f), f.school_name, OUT_KO[f.outcome]].filter(Boolean).join(" · "), () => load(app)) : null;
   try {
     const r = await api<{ url: string }>("admExFileUrl", { file_id: f.id });
-    const t = `합격 사례 원본 — ${OUT_KO[f.outcome] ?? ""}`;
-    const h = openDialog(t, () => html`<div class="db">${pdfView(r.url, "합격 사례 원본")}</div>`,
+    const t = `합격한 학생 생기부 원본 — ${OUT_KO[f.outcome] ?? ""}`;
+    const h = openDialog(t, () => html`<div class="db">${pdfView(r.url, "합격한 학생 생기부 원본")}</div>`,
       { size: "l", leave: null, tools: () => html`${purge ? html`<button class="btn sm bad" data-act="case-purge" @click=${() => { h.close(); purge(); }}>완전히 삭제</button>` : nothing}<a class="btn sm" href=${r.url} target="_blank" rel="noopener">새 창으로 열기</a>` });
   } catch (e) {
     // 삭제하다 멈춰 파일만 없어진 숨긴 줄: 이어서 삭제할 수 있게 창을 바로 연다
@@ -102,9 +101,9 @@ async function openOriginal(app: App, f: CFile): Promise<void> {
   }
 }
 async function extract(app: App, f: CFile): Promise<void> {
-  if (C.busy || !await ask("뽑기 시작", "이 사례 생기부에서 예시 문장·명칭을 AI 로 뽑아 바로 저장합니다(AI 요금이 듭니다). 이미 있는 사례와 겹치는 문장은 저장하지 않습니다. 시작할까요?", "뽑기 시작")) return;
+  if (C.busy || !await ask("문장 모으기 시작", "이 학생 생기부에서 예시 문장·활동 이름을 AI 로 찾아 바로 저장합니다(AI 요금이 듭니다). 이미 있는 문장과 겹치는 문장은 저장하지 않습니다. 시작할까요?", "문장 모으기 시작")) return;
   C.busy = f.id; app.redraw();
-  try { await api("admExExtractStart", { file_id: f.id, ...(f.failed ? { redo: true } : {}) }); toast("뽑기를 시작했습니다. 이 화면에서 진행을 이어 봅니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
+  try { await api("admExExtractStart", { file_id: f.id, ...(f.failed ? { redo: true } : {}) }); toast("문장 모으기를 시작했습니다. 이 화면에서 진행을 이어 봅니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
   C.busy = 0;
   await load(app);
 }
@@ -115,34 +114,33 @@ async function fill(app: App): Promise<void> {
     const d = await api<{ can: number; missing: number }>("admExAutoFill", { dry: true });
     C.busy = 0; app.redraw();
     if (!d.can) { toast(d.missing ? `등록할 학생이 없습니다. 생기부가 없는 ${d.missing}명은 생기부를 올리면 자동으로 등록됩니다.` : "등록할 학생이 없습니다.", "ok"); return; }
-    if (!await ask("이미 합격한 학생 채우기", `최종 합격인데 합격 사례가 없는 학생 ${d.can}명을 합격 사례로 등록합니다.${d.missing ? ` 생기부가 없는 ${d.missing}명은 생기부를 올리면 자동으로 등록됩니다.` : ""} 문장 뽑기(AI)는 하지 않습니다 — 목록의 [뽑기 시작]으로 하나씩 합니다.`, "등록")) return;
+    if (!await ask("합격한 학생 목록에 넣기", `최종 합격인데 이 목록에 없는 학생 ${d.can}명을 합격한 학생 목록에 등록합니다.${d.missing ? ` 생기부가 없는 ${d.missing}명은 생기부를 올리면 자동으로 등록됩니다.` : ""} 문장 모으기(AI)는 하지 않습니다 — 목록의 [문장 모으기 시작]으로 하나씩 합니다.`, "등록")) return;
     C.busy = -1; app.redraw();
     const r = await api<{ added: number }>("admExAutoFill");
-    toast(`${r.added}명을 합격 사례로 등록했습니다.`, "ok");
+    toast(`${r.added}명을 합격한 학생 목록에 등록했습니다.`, "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   C.busy = 0;
   await load(app);
 }
 
 export function exCasesMain(app: App): TemplateResult {
-  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘합격한 학생 목록’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", loading: false, src: "", chip: "", q: "" }); C.seq++; }
   if ((!C.data || away) && !C.err && !C.loading) void load(app);
   const d = C.data;
-  const n = (s: Src) => d?.files.filter((f) => f.source === s).length ?? 0;
   // [이미 합격한 학생 채우기]: 처음 한 번 쓰는 일이라 주된 단추가 아닌 보통 단추, 채울 학생이 0명이면 그리지 않음(총괄 msg_fc97057afaa7 1 — 화면 종류 '보기 전용 목록')
-  const actions = d?.wide && d.fill > 0 ? html`<button class="btn" ?disabled=${!!C.busy} @click=${() => void fill(app)}>${C.busy === -1 ? "세는 중…" : "이미 합격한 학생 채우기"}</button>` : undefined;
+  const actions = d?.wide && d.fill > 0 ? html`<button class="btn" ?disabled=${!!C.busy} @click=${() => void fill(app)}>${C.busy === -1 ? "세는 중…" : "합격한 학생 목록에 넣기"}</button>` : undefined;
   const off = d?.ready.extract ?? null;
   // 최종 합격인데 자동 사례가 아직 없는 학생은 같은 표의 '등록 전' 줄(등록 방식 = 자동, 상태 = 채우기 대상 / 생기부 없음 — 등록·원본·뽑기 칸 없음). 표 둘로 나누면 칸이 적은 표가 넓은 화면에서 비어 보여 하나로(화면 점수표 F)
   const pend: Row[] = (d?.waiting ?? []).map((w) => ({ id: -w.track_id, source: "auto", outcome: w.outcome, status: "active", school_name: "", created_at: "", parse_status: "", school_year: w.school_year,
     name: w.name, name_no: w.name_no, same_tag: w.same_tag, chars: 0, cases: 0, extracted: false, job_id: null, job_kind: null, wait: w }));
   const q = C.q.trim();
-  const base: Row[] = [...pend, ...(d?.files ?? [])].filter((f) => (!C.src || f.source === C.src) && (!q || (f.name ?? "").includes(q) || namedAs(q, f)));
+  const base: Row[] = [...pend, ...(d?.files ?? [])].filter((f) => (!q || (f.name ?? "").includes(q) || namedAs(q, f)));
   // 빠른 거름 칩(생기부 진단 목록과 같은 부품 qchips — 할 일 있는 줄의 수가 거르기 전에도 보임). [뽑기 시작] 칸은 '뽑기 대기' 칩을 켰을 때만(진단 목록의 할 일 칸과 같은 꼴 — 총괄 msg_95f2e9822d59 (1))
   const chips: QChip<Row>[] = [
     { key: "wait", label: "등록 전", test: (f) => !!f.wait },
-    { key: "ex", label: "뽑기 대기", test: (f) => !f.wait && stateOf(f) === "뽑기 대기", tone: "warn" },
-    ...(d?.files.some((f) => stateOf(f) === "뽑기 실패") || C.chip === "bad" ? [{ key: "bad", label: "뽑기 실패", test: (f: Row) => !f.wait && stateOf(f) === "뽑기 실패", tone: "warn" } as QChip<Row>] : []),
+    { key: "ex", label: "문장 모으기 전", test: (f) => !f.wait && stateOf(f) === "문장 모으기 전", tone: "warn" },
+    ...(d?.files.some((f) => stateOf(f) === "문장 모으기 실패") || C.chip === "bad" ? [{ key: "bad", label: "문장 모으기 실패", test: (f: Row) => !f.wait && stateOf(f) === "문장 모으기 실패", tone: "warn" } as QChip<Row>] : []),
   ];
   const list = byChip(base, chips, C.chip);
   const exOn = C.chip === "ex" && !!d?.wide;
@@ -152,28 +150,25 @@ export function exCasesMain(app: App): TemplateResult {
     { key: "o", label: "합격", fit: true, value: (f) => OUT_KO[f.outcome] ?? "" },
     { key: "sc", label: "학교", fit: true, value: (f) => f.school_name, cell: (f) => f.school_name || dash() }, // 어느 학교 합격 사례인지(사례 파일에 적힌 학교 — 등록 전 줄은 아직 없음)
     { key: "y", label: "학년도", num: true, fit: true, value: (f) => f.school_year, cell: (f) => (f.school_year == null ? dash() : String(f.school_year)) },
-    { key: "src", label: "등록 방식", fit: true, value: (f) => SRC_KO[f.source] },
     // 뽑기 실패는 까닭과 [다시 하기]를 칩을 켜지 않아도 보인다(합격을 넣은 선생님은 이 화면을 볼 수 없어 관리가 여기서 알아챈다)
-    { key: "st", label: "상태", value: (f) => (f.wait ? waitState(f.wait) : stateOf(f)), cell: (f) => (f.wait ? waitState(f.wait) : f.failed && stateOf(f) === "뽑기 실패" ? html`<div style="display:grid;gap:4px;justify-items:center"><span><span class="chip bad">뽑기 실패</span>${d?.wide
-      ? html` <button class="btn sm" aria-label=${`${who(f)} 뽑기 다시 하기`} ?disabled=${!!C.busy || !!off} @click=${() => void extract(app, f)}>${C.busy === f.id ? "시작하는 중…" : "다시 하기"}</button>` : nothing}</span><span class="note">${f.failed}</span></div>` : stateOf(f)) },
+    { key: "st", label: "상태", value: (f) => (f.wait ? waitState(f.wait) : stateOf(f)), cell: (f) => (f.wait ? waitState(f.wait) : f.failed && stateOf(f) === "문장 모으기 실패" ? html`<div style="display:grid;gap:4px;justify-items:center"><span><span class="chip bad">문장 모으기 실패</span>${d?.wide
+      ? html` <button class="btn sm" aria-label=${`${who(f)} 문장 모으기 다시 하기`} ?disabled=${!!C.busy || !!off} @click=${() => void extract(app, f)}>${C.busy === f.id ? "시작하는 중…" : "다시 하기"}</button>` : nothing}</span><span class="note">${f.failed}</span></div>` : stateOf(f)) },
     { key: "at", label: "등록한 날", fit: true, value: (f) => f.created_at, cell: (f) => (f.wait ? dash() : html`<span class="nw">${ymd(f.created_at)}</span>`) },
     { key: "orig", label: "원본", act: true, value: () => null, cell: (f) => (f.wait ? dash() : f.purged ? dash("원본 삭제됨") : html`<button class="lnk adm-lnk" @click=${() => void openOriginal(app, f)}>원본 보기</button>`) },
-    ...(exOn ? [{ key: "ex", label: "사례 뽑기" /* 칸 이름 = 하는 일('할 일' 금지, 총괄 msg_c873b931c9db 3) */, act: true, value: () => null, cell: (f: Row) => (!f.wait && stateOf(f) === "뽑기 대기"
-      ? html`<button class="btn sm" ?disabled=${!!C.busy || !!off} @click=${() => void extract(app, f)}>${C.busy === f.id ? "시작하는 중…" : "뽑기 시작"}</button>` : dash()) } as Col<Row>] : []),
+    ...(exOn ? [{ key: "ex", label: "문장 모으기" /* 칸 이름 = 하는 일('할 일' 금지, 총괄 msg_c873b931c9db 3) */, act: true, value: () => null, cell: (f: Row) => (!f.wait && stateOf(f) === "문장 모으기 전"
+      ? html`<button class="btn sm" ?disabled=${!!C.busy || !!off} @click=${() => void extract(app, f)}>${C.busy === f.id ? "시작하는 중…" : "문장 모으기 시작"}</button>` : dash()) } as Col<Row>] : []),
   ];
   const setChip = (k: string) => { C.chip = k; app.redraw(); };
-  const cond = d ? condBar(app, { summary: [`등록 방식 ${C.src ? SRC_KO[C.src] : "전체"}`, q ? `검색: ${q}` : "", chips.find((c) => c.key === C.chip)?.label ?? ""].filter(Boolean).join(" · "), center: centerPick({ name: "전체 센터" }),
-    first: cf(html`<select class="sel" aria-label="등록 방식" @change=${(e: Event) => { C.src = (e.target as HTMLSelectElement).value as "" | Src; app.redraw(); }}>
-      <option value="" .selected=${live(!C.src)}>전체</option>${(["legacy", "auto", "manual"] as Src[]).filter((s) => s !== "manual" || n("manual")).map((s) => html`<option value=${s} .selected=${live(C.src === s)}>${SRC_KO[s]}</option>`)}</select>`, "등록 방식"),
+  const cond = d ? condBar(app, { summary: [q ? `검색: ${q}` : "", chips.find((c) => c.key === C.chip)?.label ?? ""].filter(Boolean).join(" · "), center: centerPick({ name: "전체 센터" }),
     body: html`${cf(html`<input class="sel" type="search" aria-label="학생 검색" placeholder="학생 이름 검색" .value=${live(C.q)} @input=${(e: Event) => { C.q = (e.target as HTMLInputElement).value; app.redraw(); }}>`)}${qchips(base, chips, C.chip, setChip)}` }) : undefined;
   const body = C.err ? failHere(C.err, () => { C.err = ""; void load(app); }) : !d ? html`<div class="loading" role="status">불러오는 중…</div>` : html`
-    ${aiWhy(app, off, "AI 키가 아직 없어 문장 뽑기를 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}
-    <div class="card" aria-label="합격 사례 목록">
-      ${table(list, fcols, C.ft, { redraw: app.redraw, label: "합격 사례", narrow: ["n", "st", "orig"], empty: "합격 사례가 없습니다." })}
+    ${aiWhy(app, off, "AI 키가 아직 없어 문장 모으기를 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}
+    <div class="card" aria-label="합격한 학생">
+      ${table(list, fcols, C.ft, { redraw: app.redraw, label: "합격한 학생 목록", narrow: ["n", "st", "orig"], empty: "합격한 학생이 없습니다." })}
     </div>`;
   // 센터: 작업공간 전체를 보는 화면이라 '전체 센터' 이름만(누르지 않음 — 한 센터 계정의 이름만 표시와 같은 모양, 총괄 msg_fc97057afaa7 3)
-  if (d) fillNarrow("합격 사례", 3);
+  if (d) fillNarrow("합격한 학생 목록", 3);
   // 머리 옆 한 마디(총괄 msg_5dd1c7a93bf0 4 — 표 위아래 긴 안내는 없앰, 자세한 것은 사용 안내 3절)
   const sub = html`<span class="hfacts">최종 합격이면 자동 등록</span>`;
-  return html`${head({ title: "합격 사례", center: d ? undefined : centerPick({ name: "전체 센터" }), chips: sub, cond, actions })}<div class="content">${body}</div>`;
+  return html`${head({ title: "합격한 학생 목록", center: d ? undefined : centerPick({ name: "전체 센터" }), chips: sub, cond, actions })}<div class="content">${body}</div>`;
 }

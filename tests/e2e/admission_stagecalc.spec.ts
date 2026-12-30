@@ -80,8 +80,8 @@ test("반영 학기 넷 × 진단 결과표 2종 · 점수 근거 탭: 화면의
       expect(tot, `${TERM[st]} ${ko} 전체 합계 막대`).toBe(TOTAL[st]);
       // 남은 학기 최대 도달(bestCase) · 그때 지원 구간 · 영역 막대의 '남은 학기에 최대 +N점' = 손 계산(3-1 은 '최종 반영 점수' · '남은 학기 없음')
       const hs = page.locator(".dg-hs > div");
-      await expect(hs.filter({ hasText: st === "ALL" ? "최종 반영 점수" : "남은 학기 최대 도달" }).locator("b"), `${TERM[st]} ${ko} 남은 학기 최대`).toHaveText(`${BEST[st]}점`);
-      await expect(hs.filter({ hasText: "최대 도달 시 지원 구간" }).locator("b")).toHaveText(BEST_BAND[st]);
+      await expect(hs.filter({ hasText: st === "ALL" ? "최종 반영 점수" : "남은 학기를 다 채우면" }).locator("b"), `${TERM[st]} ${ko} 남은 학기 최대`).toHaveText(`${BEST[st]}점`);
+      await expect(hs.filter({ hasText: st === "ALL" ? /^지원 구간/ : "다 채웠을 때 지원 구간" }).locator("b")).toHaveText(BEST_BAND[st]);
       // 숫자 아래 한 줄(원장님 12-22 17번 — 학부모용·선생님용 모두, 남은 학기가 없는 3-1 은 없음)
       await expect(page.getByTestId("dg-best-note")).toHaveText(st === "ALL" ? [] : ["활동 개수를 늘렸을 때"]);
       const rem = (await page.locator(".dg-ar:not(.tot) .dg-arf span:nth-child(2)").allTextContents()).slice(0, 3);
@@ -139,7 +139,6 @@ test("입시 막대 · 결과 요약 · 목록 총점: 소수 꼬리 없이 · �
   await open(page, `/#/weiz/record/${S.sid}/report/${S[st]}/parent`);
   await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole("button", { name: "인쇄", exact: true }).first().click();
-  await page.getByRole("dialog").getByRole("button", { name: "인쇄", exact: true }).click();
   await auditPrint(page, PRINT_OUT, "A_결과표_학부모용", { paper: ".dg .dg-page" });
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await open(page, `/#/weiz/record/${S.sid}/report/${S[st]}/teacher`);
@@ -166,7 +165,6 @@ test("결과표 학부모용 [PDF로 저장]: 저장된 파일을 열어 쪽 수
   }, names);
   const dl = page.waitForEvent("download", { timeout: 120_000 });
   await page.getByRole("button", { name: "PDF로 저장" }).first().click();
-  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장", exact: true }).click();
   const file = await dl;
   expect(file.suggestedFilename()).toMatch(/\.pdf$/);
   const bytes = new Uint8Array(readFileSync(await file.path()));
