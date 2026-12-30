@@ -9,6 +9,7 @@ import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
 import { audit } from "./uiux_audit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { auditPrint } from "./print_audit";
 import { failShown } from "./toast_kit";
 import { API } from "./urls";
@@ -106,9 +107,11 @@ test("채점 관리 · 성적표: 최근 1개월 응시가 없고 앞 것만 있
     await r.fulfill({ response: res, json: { ...d, rows: d.rows.map((x: J) => ({ ...x, test_date: "2025-03-02" })) } });
   });
   for (const [scr, box, list] of [["grading", "diag-grade-recent", "diag-grading"], ["report", "diag-report-recent", "diag-report-list"]] as const) {
-    await openAs(page, "dr-de@test.kr", url(scr, S.p.pid));
+    if (scr === "grading") await openAs(page, "dr-de@test.kr", url(scr, S.p.pid));
+    else { await page.goto(url(scr, S.p.pid)); await page.reload(); } // 로그인은 한 번만(이미 들어온 창에는 로그인 단추가 없음)
     await expect(page.getByTestId(list).locator("tbody tr"), scr).toHaveCount(3);
     await expect(page.getByTestId(box), scr).not.toBeChecked();
+    await prShot(page, 863, scr);
     await page.getByTestId(box).check();
     await expect(page.getByTestId(list)).not.toContainText("가상학생일");
   }
