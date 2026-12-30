@@ -127,6 +127,7 @@ test("새 학기 반 나누기: 고르기 · 끌어 놓기 · 정원 넘침 빨�
   const btns = await page.locator(".head .hrow button").allTextContents();
   expect(btns.map((t) => t.trim()).filter((t) => /^(저장|적용하기)$/.test(t))).toEqual(["저장", "적용하기"]);
   await expect(page.getByTestId("next-how")).toHaveText("저장 = 예정만 적음 · 적용하기 = 다음 학기 시작일부터 등록");
+  await expect(page.getByTestId("next-count"), "몇 명 가운데인지").toHaveText(/^수강생 (6명 모두|\d+명 중 반이 있는 6명) · 석차 묶음마다 석차순$/);
   await shot(page, 4, "새학기_처음");
   await pick(page, 1).selectOption({ label: "가1반" });
   await row(page, 2).locator("td").first().dragTo(box(page, "가1반"));

@@ -28,7 +28,7 @@ import { BOX_SEL } from "./week_state";
 interface Row { student: { id: string; name: string; name_no: number; center_id: number | null }; now_class: number | null; rank: number | null; sub: Record<string, number | null>; sci100: number | null; final: number | null;
   paused: boolean; next_class: number | null; next_paused: boolean; next_note: string; applied: boolean }
 interface KBox { id: number; name: string; cap: number | null; count: number }
-interface Board { from: string; target: { course_id: number; term_id: number; classes: KBox[] }; rows: Row[] }
+interface Board { from: string; target: { course_id: number; term_id: number; classes: KBox[] }; rows: Row[]; total: number }
 interface Plan { cls: number | null; paused: boolean }
 interface Change { student_id: string; name: string; action: string; from_class: number | null; to_class: number | null; pause: boolean; why: string }
 interface Preview { starts_on: string; can_apply: boolean; changes: Change[]; summary: { made: number; moved: number; paused: number; same: number; skipped: number } }
@@ -172,7 +172,7 @@ function table(app: App, d: Board, ed: boolean): TemplateResult {
   const subs = subjects().filter((s) => d.rows.some((r) => r.sub[s.id] != null)), toStudent = can(app, "students", "viewer");
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
   const NW = "white-space:nowrap", { rows, name: grp } = byGroup(d);
-  return html`<div class="card"><div class="ch"><b>이번 학기 명단</b><span class="note">${d.rows.length}명 · ${grp ? "석차 묶음마다 석차순" : "합친 석차순"}</span></div>
+  return html`<div class="card"><div class="ch"><b>이번 학기 명단</b><span class="note" data-testid="next-count">${d.total > d.rows.length ? `수강생 ${d.total}명 중 반이 있는 ${d.rows.length}명` : `수강생 ${d.rows.length}명 모두`} · ${grp ? "석차 묶음마다 석차순" : "합친 석차순"}</span></div>
     <div class="tbox"><table class="t" aria-label="새 학기 반 나누기 명단"><thead><tr>${grp ? html`<th>석차 묶음</th>` : nothing}<th class="num">석차</th><th class="l">학생</th><th>배정 반</th><th>휴회로 시작</th><th>지금 반</th>${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">과학(100)</th><th class="num">최종</th><th>센터</th></tr></thead>
     <tbody>${repeat(rows, (r) => r.student.id, (r) => {
       const p = planOf(r), id = r.student.id;

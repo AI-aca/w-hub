@@ -96,7 +96,8 @@ export default [
           next_paused: planOf.get(sid)?.paused === true, next_note: String(planOf.get(sid)?.note ?? ""), applied: planOf.get(sid)?.applied_at != null };
       }).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.student.name.localeCompare(b.student.name, "ko"));
       const pc = await planCounts(tx, nt.course_id, plans.map((p) => ({ class_id: p.class_id as number | null })) as never);
-      return { ok: true, on_date: on, from: await planPrint(tx, nt.id), target: { course_id: nt.course_id, term_id: nt.id, classes: pc.classes }, warnings: pc.warnings, rows };
+      return { ok: true, on_date: on, from: await planPrint(tx, nt.id), target: { course_id: nt.course_id, term_id: nt.id, classes: pc.classes }, warnings: pc.warnings, rows,
+        total: [...mem.values()].filter((m) => m.e.status !== "left").length }; // 수강생 모두(rows = 그 가운데 반이 있는 학생)
     },
   }),
 ];

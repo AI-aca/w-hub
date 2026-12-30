@@ -105,6 +105,18 @@ test("특이사항 고치기 · 확인: 두 창 — 늦은 창은 덮지 않음 
   await expect(rows(page).first()).toContainText("늦은 창이 고친 글");
 });
 
+test("특이사항을 거르면 모두 몇 건 가운데 몇 건인지 적힘 · 거르지 않으면 없음", async ({ page, request }) => {
+  const L = (await notes(request)).incidents as J[], open = L.filter((x) => !x.checked_at).length;
+  await openAs(page, "owner@test.kr", url("incidents"));
+  const st = page.locator("main").getByLabel("상태", { exact: true }), line = page.getByTestId("notes-shown");
+  await st.selectOption("all");
+  await expect(rows(page)).toHaveCount(L.length, { timeout: 30_000 });
+  await expect(line).toHaveCount(0);
+  await st.selectOption("open");
+  if (open === L.length) await expect(line).toHaveCount(0);
+  else await expect(line).toContainText(`모두 ${L.length}건 중 고른 조건에 맞는 ${open}건만 보입니다`);
+});
+
 test("요청 쓰기 · 고치기: 답이 끊긴 뒤 다시 눌러도 하나 · 두 창 — 늦은 창은 덮지 않음 · 새로 고쳐도 그대로", async ({ page, browser, request }) => {
   await openAs(page, "owner@test.kr", url("requests"));
   await page.getByRole("button", { name: "+ 요청 쓰기" }).click();

@@ -54,6 +54,7 @@ test("준비: 학기 둘 · 그 학년도 시험 셋(1학기 평가에 둘) · �
   S.t1 = term("가상 1학기"); S.t2 = term("가상 2학기");
   const ids: string[] = [];
   for (const name of ["가상학생가", "가상학생나"]) ids.push((await call(request, "studentSave", { name })).id);
+  sql(`insert into class.enrollments (course_id, student_id) values ${ids.map((id) => `(${course}, '${id}')`).join(", ")}`);
   const c = (a: string, b: J) => call(request, a, b);
   await seedTermMock(c, { term_id: S.t1, school_year: 2026, round: 1, date: "2026-10-10", mathMax: 50, sciMax: 50, rows: ids.map((student_id, i) => ({ student_id, m: 40 - i, s: 30 + i })) });
   S.aid = (await seedTermMock(c, { term_id: S.t1, school_year: 2026, round: 2, date: "2026-11-14", mathMax: 50, sciMax: 50, rows: ids.map((student_id) => ({ student_id, m: null, s: null })) })).aid;
@@ -84,8 +85,8 @@ test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 �
   await expect(ticks.nth(3), "이 학기에서는 못 누름").toBeDisabled();
   await expect(ticks.nth(0)).toBeEnabled();
   await expect(rows.nth(0)).toContainText("2026-10-10");
-  await expect(rows.nth(0).locator("td").nth(5)).toHaveText("있음");
-  await expect(rows.nth(1).locator("td").nth(4)).toHaveText("2명");
+  await expect(rows.nth(0).locator("td").nth(5)).toHaveText("2명 중 2명");
+  await expect(rows.nth(1).locator("td").nth(4)).toHaveText("2명 중 2명");
   await expect(rows.nth(1).locator("td").nth(5)).toHaveText("아직 없음");
   await expect(rows.nth(2).locator("td").nth(5)).toHaveText("아직 없음");
   await expect(page.locator(".content")).not.toContainText(/이은|이을|잇기/);
@@ -100,14 +101,14 @@ test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 �
   await shot(page, 2, "성적_입력으로_감");
   await page.goto(`/#/weiz/class/${S.t1}/mockscore`);
   await page.reload();
-  await expect(rows.nth(1).locator("td").nth(5)).toHaveText("있음", LOAD);
+  await expect(rows.nth(1).locator("td").nth(5), "본 두 명 가운데 한 명만 점수를 넣음").toHaveText("2명 중 1명", LOAD);
   await page.goto(`/#/weiz/class/${S.t2}/mockscore`);
   await expect(rows).toHaveCount(4, LOAD);
   await expect(rows.nth(3).locator("td").first()).not.toContainText("들어갑니다", LOAD);
   await expect(ticks.nth(3), "들어가는 학기에서는 누를 수 있음").toBeEnabled();
   expect(await used(), "체크는 과정 것 — 어느 학기에서 봐도 같음").toEqual([true, true, false, true]);
   expect(await rounds()).toEqual(["2026학년도 1회", "2026학년도 2회", "2026학년도 3회", "2026학년도 4회"]);
-  await expect(rows.nth(1).locator("td").nth(5)).toHaveText("있음");
+  await expect(rows.nth(1).locator("td").nth(5)).toHaveText("2명 중 1명");
   await shot(page, 4, "다른_학기에서도_같은_목록");
   // 평가·경보 기준의 두 카드(낱말)
   await page.goto(`/#/weiz/class/${S.t1}/rules`);
