@@ -81,7 +81,7 @@ test("준비: 진단 응시 셋 · 실전특강 학기 · 학생 · 모의고사
     await call("rosterSave", { course_id: course, student_id: s.id, ver: r.ver, class_id: S.cls });
     rows.push({ student_id: s.id, m: a, s: b });
   }
-  await seedTermMock((a, b) => call(a, b), { term_id: S.term, school_year: 2026, round: 1, date: "2026-03-07", mathMax: 40, sciMax: 30, rows: rows as never, title: "가상 모의 1회" });
+  await seedTermMock((a, b) => call(a, b), { term_id: S.term, school_year: 2026, round: 1, date: "2026-03-07", mathMax: 40, sciMax: 30, rows: rows as never, title: "가상 모의 1회", cutoffs: [{ name: "서울", math: 90, sci: 60 }] });
 });
 
 test("11 통계 막대그래프: 카드 폭 · 글자 크기 그대로 · 만점은 무늬 없는 옅은 색 · 좁은 화면은 밖으로 넘치지 않음", async ({ page }) => {

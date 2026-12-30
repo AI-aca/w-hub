@@ -15,7 +15,7 @@ const slots = async (p: Page) => ((await term(p)).slots as J[]).map((x) => `${x.
 const days = async (p: Page) => ((await term(p)).sessions as J[]).map((x) => `${x.on_date} ${x.start_t}~${x.end_t} ${x.cells.length}`).sort();
 const asked = (p: Page) => p.getByRole("dialog", { name: "다른 분 칸이 든 줄입니다" });
 const edit = (p: Page) => p.getByRole("dialog", { name: /^(시간대|회차) 고치기$/ });
-const open = async (p: Page, at: string) => { await p.getByRole("button", { name: new RegExp(`${at}.* (시간대|회차) 고치기$`) }).click(long); await expect(edit(p)).toBeVisible(); };
+const open = async (p: Page, at: string) => { await p.getByRole("button", { name: new RegExp(`${at}.* (날짜·)?시간 고치기$`) }).click(long); await expect(edit(p)).toBeVisible(); };
 const save = (p: Page) => edit(p).getByRole("button", { name: "저장", exact: true }).click();
 
 test.beforeAll(async () => {

@@ -113,7 +113,7 @@ test("석차 묶음이 없으면 반마다 · 설정에서 석차 묶음과 정�
   expect(cells.map((c) => [c[0], c[1], c[7]])).toEqual(want.map((r: J) => [String(r.rank), r.student.name, r.final.toFixed(1)]));
   await shot(page, 3, "합친석차_두반");
   await page.getByLabel("같이 석차 낼 반").selectOption({ label: "가3반 (이 반만)" });
-  await expect(T).toHaveCount(2, LOAD);
+  await expect(page.locator('table[aria-label="가3반 석차"] tbody tr')).toHaveCount(2, LOAD); // 한 반만 고르면 표 이름도 그 반
 });
 
 test("새 학기 반 나누기: 고르기 · 끌어 놓기 · 정원 넘침 빨강 · 저장 · 시작일 전에는 적용 잠금 · 고친 채 옮기면 물음", async ({ page, request }) => {
