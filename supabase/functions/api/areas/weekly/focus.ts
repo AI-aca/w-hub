@@ -11,6 +11,7 @@ import { type ACell, type AFollow, type ARec, type AReview, computeAlerts, examI
 import { type Session, testWord, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin } from "../../lib/weekly_focus.ts";
 import { focusPick, lowPick } from "../../lib/class_focus.ts";
+import { classHomeCol, ready0057 } from "../../lib/class_term_home.ts";
 import { type Assign, isNow, toNow } from "../../lib/class_teacher.ts";
 import { latestWin, termPeriods } from "../../lib/report_periods.ts";
 import { evalData, evalOf, termPre, type TermPre } from "./dashboard.ts";
@@ -64,13 +65,19 @@ export async function meStaff(tx: Tx, ws: string, email: string) {
 export const mineOf = (assign: readonly { staff_id?: unknown }[], me: string | null): string | null =>
   me && assign.some((x) => x.staff_id === me) ? me : null;
 
+/** 이 과정의 보이는 반과 그 학기 반 담임(0057, 없으면 과정의 반 담임) */
+async function termClasses(tx: Tx, t: { id: number; course_id: number }) {
+  const h57 = await ready0057(tx);
+  return await tx`select k.id::int as id, k.name, ${classHomeCol(tx, h57, t.id)} as homeroom_staff_id from class.classes k where k.course_id = ${t.course_id} and k.active order by k.sort, k.id`;
+}
+
 /** 집중관리 계산(focusData 화면과 첫 화면이 같이 쓴다): 차수 구간·반마다 최종 하위 5명·맡은 반·과목마다 과목 하위 3명·그 구간 조치 기록.
  *  pre 는 첫 화면만 넘긴다(dashboard.ts termPre — 반마다 같은 표를 다시 읽지 않게, 계산은 같음). */
 export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k: unknown, pre?: TermPre) {
   // 서로 기대지 않는 읽기는 한꺼번에(같은 연결에 차례로 쌓임 — 결과 같음)
   const [{ wins, w }, assign, classes, P, follows0] = await Promise.all([
     focusWin(tx, t.id, k, pre), assignOf(tx, t.id),
-    tx`select id::int as id, name, homeroom_staff_id from class.classes where course_id = ${t.course_id} and active order by sort, id`,
+    termClasses(tx, t),
     pre ?? termPre(tx, t), // 반마다 같은 학기 자료를 다시 읽지 않게 한 번만(결과 같음)
     followsOf(tx, t.id),
   ]);

@@ -85,7 +85,7 @@ export default [
     name: "weekSheet", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const { cls, sub, review_n } = await classSub(tx, t, body);
+      const { cls, sub } = await classSub(tx, t, body);
       const wid = numIn(body.week_id, "주차");
       const weeks = await termWeeks(tx, t.id);
       const week = weeks.find((w) => w.id === wid);

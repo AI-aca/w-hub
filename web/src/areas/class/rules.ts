@@ -16,7 +16,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { href } from "../../shared/core/route";
 import { head } from "../../shell/layout";
-import { S } from "./state";
+import { S, termName } from "./state";
 import { classCond } from "./cond";
 import { EV } from "../../shared/core/class_words";
 import { innerTabs } from "./inner";
@@ -61,7 +61,6 @@ async function loadRules(app: App, at?: number): Promise<void> {
 /** 화면이 떠 있는 채 다시 받을 때: 받는 동안 옛 칸이 남아 있으면 그사이 친 값이 답에 덮여 사라진다 → 바로 다시 그려 칸 · [저장]을 '불러오는 중…'으로 바꾼다.
  *  쓸 곳 칸은 남아 있어 또 바꿀 수 있고, 늦게 온 앞 답은 loadNo 로 버린다 */
 const reloadRules = (app: App, at: number): Promise<void> => { const p = loadRules(app, at); R.at = at; app.redraw(); return p; };
-const termName = (id: number): string => S.meta?.terms.find((t) => t.id === id)?.name ?? "";
 /** 고친 채 저장하지 않은 것이 있는가 */
 const edited = (): boolean => !!R.form && !!R.rules && JSON.stringify(R.form) !== JSON.stringify(R.rules);
 const SW = saveWait();

@@ -12,6 +12,8 @@ import { cause } from "../../supabase/functions/api/lib/weekly_focus.ts";
 import { lowPick } from "../../supabase/functions/api/lib/class_focus.ts";
 import { sameSubj } from "../../supabase/functions/api/lib/subject_name.ts";
 import { withDefaults } from "../../supabase/functions/api/lib/week_default.ts";
+import { classOn, type MoveRow } from "../../supabase/functions/api/lib/class_on.ts";
+import { hwScore } from "../../supabase/functions/api/lib/week_score.ts";
 
 const near = (a: number | null | undefined, b: number, m: string) => { if (a == null || Math.abs(a - b) > 1e-9) throw new Error(`${m}: ${a} ≠ ${b}`); };
 const R = (session_id: number, student_id: string, subject_id: number, f: Partial<Rec>): Rec =>
@@ -512,6 +514,10 @@ Deno.test("주간 기록 빈칸의 기본값: 과제 빈칸 B · 결석 D(넣은
   deepStrictEqual(hw(4), { 가: "B", 나: "B", 다: "B", 마: "B" });
   deepStrictEqual(hw(5), {}, "넣기 전 수업은 줄을 만들지 않음");
   deepStrictEqual(out.filter((r) => r.student_id === "라"), [], "기록이 하나도 없는 학생");
+  // 학기 중간에 들어온 학생('입반' 줄 — 넷째 주): 들어오기 전 세 주에는 B 가 채워지지 않아 과제 점수가 넣은 A 그대로 100점
+  const inn = [{ id: 1, student_id: "바", on_date: "2030-01-22", from_class: null, to_class: 1, kind: "입반", note: "" }] as unknown as MoveRow[];
+  const late = withDefaults([rec(1, "가", { hw: "B" }), rec(2, "가", { hw: "B" }), rec(3, "가", { hw: "B" }), rec(4, "바", { hw: "A" })], [cell(1, "2030-01-01"), cell(2, "2030-01-08"), cell(3, "2030-01-15"), cell(4, "2030-01-22")], ["가", "바"], { classOn: (s, d) => classOn({ student_id: s, class_id: 1, status: "active" }, s === "바" ? inn : [], d), pausedOn: () => false }).filter((r) => r.student_id === "바").map((r) => r.hw);
+  deepStrictEqual([late, hwScore(late as string[], { A: 100, B: 60, C: 20, D: 0 })], [["A"], 100], "들어오기 전 주는 채우지 않음");
   deepStrictEqual(recs.map((r) => r.hw), [null, "A", "C", "A", null, null, null], "넣은 자료는 바꾸지 않음");
   deepStrictEqual(out.filter((r) => r.auto && recs.some((x) => x.session_id === r.session_id && x.student_id === r.student_id)), [], "만든 줄에만 auto 표시");
 });
