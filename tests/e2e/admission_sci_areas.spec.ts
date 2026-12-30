@@ -94,13 +94,15 @@ test("새 진단: 같은 근거면 막대 셋이 같은 값(나란히 견줄 것
   await shot(page, "4_새진단");
 });
 
-test("관리 권한이 아닌 계정: 막대는 새 진단과 같이 보이고 [점수 근거]의 항목 점수 · 배점은 받지 않는다", async ({ page }) => {
+test("관리 권한이 아닌 계정: 막대는 새 진단과 같이 보이고 [점수 근거]에는 항목 점수가 오지 않는다", async ({ page }) => {
   const got: J[] = [];
   page.on("response", async (r) => { const q = r.request().postDataJSON?.() as J | null; if (q?.action === "admSciBasis") got.push(await r.json()); });
   await open(page, "area-vw@test.kr", "same");
   await bars(page, `${TOTAL} / 400점`);
   await shot(page, "5_열람계정");
   await page.goto(`/#/weiz/record/${S.same}/basis`);
-  await expect.poll(() => got.length).toBeGreaterThan(0);
-  expect(got[0].basis.cards.some((c: J) => "score" in c || "max" in c), "항목 점수 · 배점").toBe(false);
+  await expect(page.locator(".bs-card")).toHaveCount(30);
+  await expect(page.locator(".bs-card .chip")).toHaveCount(0);
+  expect(got.length, "점수 근거를 받음").toBeGreaterThan(0);
+  for (const g of got) expect(JSON.stringify(g.basis.cards)).not.toMatch(/"(score|max|desc|range)"|소계/);
 });
