@@ -14,19 +14,21 @@ import { type AreaAccess, inCenters } from "../../lib/perm.ts";
 import { calc, pairCalc } from "../../lib/mock_calc.ts";
 import { examOf, loadSheet, toCalc } from "../../lib/mock_data.ts";
 import { NOT_READY_0044, ready0044, rotate, type RotScore } from "../../lib/class_homeroom.ts";
-import { rosterLog, teacherScope } from "../../lib/class_change.ts";
+import { pickedTerm, rosterLog, teacherScope } from "../../lib/class_change.ts";
 import { enrollLog } from "../../lib/class_log.ts";
 
 const exId = (v: unknown) => (v == null || v === "" ? null : v);
 
 /** 모의고사 시험 목록(고르기용, 최근 학년도·차수 먼저) */
 async function examList(tx: Tx, ws: string) {
-  return await tx`select id::int as id, school_year, round, title, date::text as date from assess.assessments
+  return await tx`select id::int as id, school_year, round, title, date::text as date, in_mock_total from assess.assessments
                   where workspace_id = ${ws} and kind = 'mock' and status = 'active' order by school_year desc, round desc, id desc limit 60`;
 }
 /** 처음 고를 두 시험: 가장 최근 학년도에서 11월에 본 시험이 둘 이상이면 그 마지막 둘(지금 사이트의 11월 1·2차), 아니면 그 학년도의 마지막 두 차수,
- *  그 학년도에 시험이 하나뿐이면 목록의 가장 최근 둘(학년도를 넘어). 조건 줄에서 바꿀 수 있다 */
-function pickTwo(list: { id: number; school_year: number; round: number; date: string | null }[]): [number, number] | null {
+ *  그 학년도에 시험이 하나뿐이면 목록의 가장 최근 둘(학년도를 넘어). 조건 줄에서 바꿀 수 있다.
+ *  모의고사 설정에서 '모의 종합 반영'을 끈 시험(형성평가 등)은 처음에 고르지 않는다(총괄 결정 12-30) — 직접 고르는 것은 막지 않는다 */
+function pickTwo(all: { id: number; school_year: number; round: number; date: string | null; in_mock_total: boolean }[]): [number, number] | null {
+  const list = all.filter((e) => e.in_mock_total);
   const y = list[0]?.school_year;
   const same = list.filter((e) => e.school_year === y);
   const nov = same.filter((e) => (e.date ?? "").slice(5, 7) === "11");
@@ -40,14 +42,15 @@ async function pairOf(tx: Tx, ws: string, ma: AreaAccess, xa: unknown, xb: unkno
   if (e1.id === e2.id) fail("서로 다른 시험 둘을 고르세요.");
   const [a, b] = [e1, e2].sort((x, y) => x.school_year - y.school_year || x.round - y.round || x.id - y.id);
   const sa = await loadSheet(tx, a.id), sb = await loadSheet(tx, b.id);
-  const k = pairCalc(calc(toCalc(a, sa)), calc(toCalc(b, sb)), sa.takers.map((t) => t.student_id), sb.takers.map((t) => t.student_id));
+  const ca = calc(toCalc(a, sa)), cb = calc(toCalc(b, sb));
+  const k = pairCalc(ca, cb, sa.takers.map((t) => t.student_id), sb.takers.map((t) => t.student_id));
   const map = new Map<string, RotScore>();
   for (const r of k.rows) {
     if (!inCenters(ma, sa.takers[r.ia].center_id) || !inCenters(ma, sb.takers[r.ib].center_id)) continue;
     map.set(r.key, { a: Number(r.a), b: Number(r.b), sum: r.sum, rk: r.rk }); // 합계에 든 줄은 두 시험 모두 점수가 있다(pairCalc)
   }
   const lab = (e: typeof a) => ({ id: e.id, school_year: e.school_year, round: e.round, title: e.title });
-  return { map, a: lab(a), b: lab(b), max: k.max };
+  return { map, a: lab(a), b: lab(b), max: k.max, full: [ca.max.ct, cb.max.ct] };
 }
 
 async function students(tx: Tx, cid: number) {
@@ -57,12 +60,12 @@ async function students(tx: Tx, cid: number) {
                   where e.course_id = ${cid} and e.status = 'active' order by s.name, s.name_no`;
 }
 
-/** 이 과정 시간표(요일 틀 · 날짜별 회차)에 칸이 있는 선생님 → 맡은 '반 · 과목' 글(반 차례) */
-async function ttStaff(tx: Tx, cid: number): Promise<Map<string, string[]>> {
+/** 고른 학기(term) 시간표(요일 틀 · 날짜별 회차)에 칸이 있는 선생님 → 맡은 '반 · 과목' 글(반 차례). 학기를 보내지 않으면(옛 화면) 과정의 모든 학기 */
+async function ttStaff(tx: Tx, cid: number, term: number | null): Promise<Map<string, string[]>> {
   const rows = await tx`select distinct x.staff_id::text as staff_id, k.name as cls, k.sort, k.id::int as kid, coalesce(j.name, '') as subj from (
-      select c.staff_id, c.class_id, c.subject_id from class.slot_cells c join class.slots s on s.id = c.slot_id join class.terms t on t.id = s.term_id where t.course_id = ${cid}
+      select c.staff_id, c.class_id, c.subject_id from class.slot_cells c join class.slots s on s.id = c.slot_id join class.terms t on t.id = s.term_id where t.course_id = ${cid} and (${term}::bigint is null or t.id = ${term})
       union select c.staff_id, c.class_id, c.subject_id from class.session_cells c join class.sessions s on s.id = c.session_id join class.terms t on t.id = s.term_id
-        where t.course_id = ${cid} and s.kind = 'class') x
+        where t.course_id = ${cid} and (${term}::bigint is null or t.id = ${term}) and s.kind = 'class') x
     join class.classes k on k.id = x.class_id left join class.subjects j on j.id = x.subject_id
     where x.staff_id is not null order by k.sort, kid, subj`;
   const m = new Map<string, string[]>();
@@ -76,10 +79,10 @@ async function ttStaff(tx: Tx, cid: number): Promise<Map<string, string[]>> {
 }
 
 /** 돌려 맡기를 할 수 있는가(까닭 글 = 못 함) */
-async function rotateWhy(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, cid: number, ma: AreaAccess | null): Promise<string> {
+async function rotateWhy(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, cid: number, ma: AreaAccess | null, term?: number): Promise<string> {
   if (!ma) return "모의고사 열람 권한이 있어야 돌려 맡길 수 있습니다(차례를 모의고사 점수로 정합니다).";
   if (ma.center_ids) return "모의고사 점수를 모든 센터에서 볼 수 있는 분만 돌려 맡길 수 있습니다(일부 학생 점수만으로 차례를 정하지 않게).";
-  if (await teacherScope(tx, ws, me, acc, { course_id: cid })) return "담당 선생님 계정은 돌려 맡기를 할 수 없습니다. 반편성 줄의 담임 칸에서 맡은 반 학생만 바꿉니다.";
+  if (await teacherScope(tx, ws, me, acc, { course_id: cid, term_id: term })) return "담당 선생님 계정은 돌려 맡기를 할 수 없습니다. 반편성 줄의 담임 칸에서 맡은 반 학생만 바꿉니다.";
   return "";
 }
 
@@ -90,19 +93,20 @@ export default [
     run: async ({ tx, ws, body, me, access }) => {
       const cid = await courseOf(tx, ws, body.course_id);
       if (!(await ready0044(tx))) fail(NOT_READY_0044, 503, "not_ready");
-      const tt = await ttStaff(tx, cid);
+      const term = await pickedTerm(tx, cid, body.term_id), tt = await ttStaff(tx, cid, term ?? null);
+      const kids = await students(tx, cid), has = new Set(kids.map((s) => s.homeroom_staff_id)); // 담임을 맡고 있는 분은 이 학기 시간표에 없거나 사용을 꺼도 이름이 보이게
       const staff = (await tx`select id::text as id, name, title, active from org.staff where workspace_id = ${ws} order by name`)
-        .filter((s) => s.active || tt.has(s.id as string)).map((s) => ({ id: s.id, name: s.name, title: s.title ?? "", active: s.active, tt: tt.get(s.id as string) ?? [] }));
+        .filter((s) => s.active || tt.has(s.id as string) || has.has(s.id as string)).map((s) => ({ id: s.id, name: s.name, title: s.title ?? "", active: s.active, tt: tt.get(s.id as string) ?? [] }));
       const ma = await areaOpen(tx, me, ws, "scores_mock");
       const ed = await areaOpen(tx, me, ws, "class", "editor");
-      const why = ed ? await rotateWhy(tx, ws, me, access, cid, ma) : "수업 입력 권한이 있어야 돌려 맡길 수 있습니다.";
-      const base = { ok: true, students: await students(tx, cid), staff, rotate_why: why };
+      const why = ed ? await rotateWhy(tx, ws, me, access, cid, ma, term) : "수업 입력 권한이 있어야 돌려 맡길 수 있습니다.";
+      const base = { ok: true, students: kids, staff, rotate_why: why };
       if (!ma) return { ...base, mock: null };
       const exams = await examList(tx, ws);
       const two = exId(body.exam_a) && exId(body.exam_b) ? [body.exam_a, body.exam_b] : pickTwo(exams as never);
       if (!two) return { ...base, mock: { exams, pair: null } };
       const p = await pairOf(tx, ws, ma, two[0], two[1]);
-      return { ...base, mock: { exams, pair: { a: p.a, b: p.b, max: p.max, rows: [...p.map].map(([student_id, v]) => ({ student_id, ...v })) } } };
+      return { ...base, mock: { exams, pair: { a: p.a, b: p.b, max: p.max, full: p.full, rows: [...p.map].map(([student_id, v]) => ({ student_id, ...v })) } } };
     },
   }),
 
@@ -113,7 +117,7 @@ export default [
       const cid = await courseOf(tx, ws, body.course_id);
       if (!(await ready0044(tx))) fail(NOT_READY_0044, 503, "not_ready");
       const ma = await areaOpen(tx, me, ws, "scores_mock");
-      const why = await rotateWhy(tx, ws, me, access, cid, ma);
+      const why = await rotateWhy(tx, ws, me, access, cid, ma, await pickedTerm(tx, cid, body.term_id));
       if (why) fail(why, 403, "forbidden");
       const ids = (Array.isArray(body.staff_ids) ? body.staff_ids : []).slice(0, 60).map((x) => uuidIn(x, "선생님"));
       if (!ids.length) fail("맡을 선생님을 한 분 이상 고르세요.");

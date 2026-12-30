@@ -16,7 +16,7 @@ import { fail, str } from "../../lib/util.ts";
 import { naesinCenters } from "../../lib/naesin_scope.ts";
 import { thisSchoolYear } from "../../lib/naesin_calc.ts";
 import { type NaesinCount, naesinCount } from "../../lib/naesin_blank.ts";
-import { pickYear } from "../../lib/year_pick.ts";
+import { mockSchoolYear, pickYear } from "../../lib/year_pick.ts";
 import { type Go, recent } from "../../lib/home_recent.ts";
 import { board, classTodo, type Term, weeklyTerm } from "../../lib/home_board.ts";
 import { aiFails } from "../../lib/home_aifail.ts";
@@ -101,7 +101,7 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
   const part = rows.filter((r) => r.filled > 0 && r.filled < r.total).length;
   // ② 과목 경보: 처리할 경보(대응 대기·기한 경과). 순서는 전체 현황 화면과 같게(기한 경과 먼저, 기한 빠른 것 먼저)
-  const al = (await alertsCalc(tx, t, pre, { follows })).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
+  const al = (await alertsCalc(tx, t, pre, { assign, follows })).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
     .sort((a, b) => (a.st === "over" ? 0 : 1) - (b.st === "over" ? 0 : 1) || a.due.localeCompare(b.due));
   // ③ 집중관리(가장 최근 리포트 구간): 내 담당이면 교사별(맡은 반·과목의 과목 하위 3명), 아니면 반별(반마다 최종 하위 5명). 조치 기록이 없으면 미조치
   const f = await focusLight(tx, t, pre, { assign, follows }); // 홈은 가벼운 길(반마다 지원 가능 판단까지 세지 않음 — 고르는 학생은 focusCalc 와 같음)
@@ -160,10 +160,10 @@ function weeklyTodos(W: WeeklyW, canEdit: boolean): Todo[] {
 
 /** 센터로 나뉘지 않는 수(센터를 골라도 · 센터 하나만 맡아도 그대로)라는 덧글 — 고른 센터의 수로 읽히지 않게(총괄 결정 12-25) */
 const ALL_CENTERS = "전 센터";
-/** 모의고사: 화면이 처음 여는 시험 — web scores/view.ts 와 같은 규칙(학년도 = lib/year_pick.ts: 올해 시험이 있으면 올해, 없으면 가장 최근 해 · 그 학년도의 가장 큰 차수). 숫자 = 시험 목록의 응시 인원 */
+/** 모의고사: 화면이 처음 여는 시험 — web scores/view.ts 와 같은 규칙(학년도 = lib/year_pick.ts: 지금 모의고사 학년도에 시험이 있으면 그것, 없으면 그보다 앞의 가장 가까운 학년도 · 그 학년도의 가장 큰 차수). 숫자 = 시험 목록의 응시 인원 */
 async function mockCard(tx: Tx, ws: string): Promise<Card> {
   const rows = await mockRows(tx, ws);
-  const year = pickYear(thisSchoolYear(), rows.map((e) => Number(e.school_year)));
+  const year = pickYear(mockSchoolYear(), rows.map((e) => Number(e.school_year)));
   const ex = rows.filter((e) => Number(e.school_year) === year).sort((a, b) => b.round - a.round)[0];
   return { key: "mock", label: "최근 모의고사 응시", value: ex ? Number(ex.takers) : 0, unit: "명",
     basis: ALL_CENTERS, note: `${ALL_CENTERS} · ${year}학년도 ${ex ? `${ex.round}차 · ${ex.title}` : "시험 없음"}`,
