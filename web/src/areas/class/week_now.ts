@@ -127,7 +127,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
       ${cells(sh.rows[0], 0).map(([l]) => html`<th style="padding:0 var(--sp-1);white-space:normal" title=${l === "출결" ? ATT_HINT : ""}>${l}</th>`)}${moved ? html`<th>비고</th>` : nothing}</tr>`,
     body: html`${sh.rows.map((r, ri) => html`<tr class=${r.att === "결석" ? "abs" : ""}>
         <td class="fx c" style="left:0">${nameOf(r)}</td>${schoolTd(r.student.id, "c")}
-        ${cells(r, ri).map(([, ctl, box]) => box ? html`<td class="c">${ctl}</td>` : html`<td class="c">${ctl}</td>`)}
+        ${cells(r, ri).map(([, ctl]) => html`<td class="c" style="padding-left:var(--sp-1);padding-right:var(--sp-1)">${ctl}</td>`)}
         ${moved ? html`<td class="c note">${memo(r) || "-"}</td>` : nothing}
       </tr>`)}`,
     viewOnly: ed ? undefined : "기록은",

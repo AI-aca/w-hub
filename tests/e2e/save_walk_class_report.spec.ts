@@ -7,6 +7,7 @@ import { apiCall, type J, openAs, token } from "./daily_kit";
 import { expectBad, resetDb } from "./fixtures";
 import { failAction, lastToast, lostReply, noFalseSaved, secondWindow, sent, shot, shotNames } from "./save_walk_kit";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -42,6 +43,7 @@ test("준비: 가상 과정·학기·반·과목 · 학생 둘 · 학기 모의�
   const t = await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-18", start_t: "10:00", end_t: "12:00", week_label: "가상 2주", cells: [{ class_id: S.cls, subject_id: m.subjects[0].id, staff_id: null, note: "" }] });
   const sid = (t.sessions as J[]).find((x) => x.on_date === "2026-03-18")!.id;
   for (const [n, v] of [["가상걷기일", 90], ["가상걷기이", 40]] as const) await call(request, "recordSave", { session_id: sid, class_id: S.cls, student_id: S.stu[n], field: "test", value: v });
+  await seedReport((a, b) => call(request, a, b), S.term);
 });
 
 test("진도 주차: 추가 답이 끊긴 뒤 다시 눌러도 하나 · 삭제는 묻고 서버 오류면 남음 → 삭제 · 새로 고쳐도 없음", async ({ page, request }) => {
@@ -282,7 +284,7 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   await page.getByRole("button", { name: "가상걷기일 학부모 연락처 번호 복사" }).click();
   await expect.poll(clip).toBe("010-0000-1234");
   const g = page.getByLabel("가상걷기일 안내 문구", { exact: true }), text = "가상 안내 첫 줄\n둘째 줄";
-  await expect(g, "학생에 맞춰 저절로 채워짐").toHaveValue(/가상걷기일 학생 학부모님[\s\S]*1차 학습 리포트[\s\S]*모의 1~3회/);
+  await expect(g, "학생에 맞춰 저절로 채워짐").toHaveValue(/가상걷기일 학생 학부모님[\s\S]*1차 학습 리포트[\s\S]*가상 2주/);
   const auto = await g.inputValue(), back = page.getByRole("button", { name: "가상걷기일 처음 글로 되돌리기" });
   expect(auto, "자리가 남지 않음").not.toMatch(/[{}]/);
   await expect(back, "자동인 줄에는 되돌리기가 없음").toHaveCount(0);

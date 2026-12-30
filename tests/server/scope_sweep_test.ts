@@ -6,6 +6,7 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual as eq, ok } from "node:assert";
 import { type J, no, ok200, opts, world } from "./diag_world.ts";
+import { asReport } from "./as_report.ts";
 
 const { sql, call, T, W, login, accounts, paper, begin } = await world(8113, 8114);
 const api = new URL("../../supabase/functions/api/", import.meta.url);
@@ -179,7 +180,7 @@ Deno.test({ name: "② 실전특강: 학생 자리에 다른 작업공간 학생
   const after = await fingerprint();
   eq(Object.keys(after).filter((k) => after[k] !== before[k]), [], "다른 작업공간 학생으로 바뀐 표");
   // 대조: 같은 동작이 제 과정 학생에게는 된다
-  for (const [act, body] of tries) ok200(await A_(act, body(I.sa)), `${act} 제 학생`);
+  await asReport(sql, I.term, [1], async () => { for (const [act, body] of tries) ok200(await A_(act, body(I.sa)), `${act} 제 학생`); });
 }});
 
 Deno.test({ name: "정리: 연결 닫기", ...opts, fn: async () => { await sql.end(); } });

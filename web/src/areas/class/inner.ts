@@ -33,6 +33,8 @@ export const planTabs = (app: App, cur: string, cls = 0): TemplateResult => view
   innerTabs(app, "plan").some((t) => t.key === "letter") ? [{ key: "sends", label: "안내장 보낸 날 적기", href: href(app.ws, "class", String(S.termId), "letter", "sends", String(cls)) }] : []);
 /** more = 화면 안의 다른 보기를 같은 줄에 탭으로(수업 현황 › 모의고사 일정). 보기 탭(조건 줄 맨 앞 — care.ts evalTabs 와 같은 꼴). 볼 수 있는 탭만 */
 export function viewTabs(app: App, g: keyof typeof INNER, cur: string, more: Tab[] = []): TemplateResult {
+  // 학생 리포트 ↔ 발송 기록: 보던 반 · 리포트 그대로 옮긴다(주소에 둘 다 있을 때만)
+  const [, , cls, no] = app.route.parts, keep = g === "report" && cls && no ? `/${cls}/${no}` : "";
   return html`<div class="seg" role="tablist" aria-label="보기">${[...innerTabs(app, g), ...more].map((t) => html`<button role="tab" class=${t.key === cur ? "on" : ""}
-    aria-selected=${t.key === cur ? "true" : "false"} data-view=${t.key} @click=${() => { if (t.key !== cur && t.href) location.hash = t.href; }}>${t.label}</button>`)}</div>`;
+    aria-selected=${t.key === cur ? "true" : "false"} data-view=${t.key} @click=${() => { if (t.key !== cur && t.href) location.hash = t.href + keep; }}>${t.label}</button>`)}</div>`;
 }

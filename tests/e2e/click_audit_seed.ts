@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import type { APIRequestContext } from "@playwright/test";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 
 export type J = Record<string, any>;
 export const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -110,6 +111,7 @@ export async function seedNormal(rq: APIRequestContext, owner: string, me: J): P
     await seedTermMock(c, { term_id: term, school_year: 2095, round: xi + 1, date: ymd(sat(xi - past.length)), mathMax: 100, sciMax: 120,
       rows: cls.flatMap((k, ci) => stu[k].map((sid, j) => ({ student_id: sid, m: drop(xi, ci, j, 30 - ci * 3 - j * 4) * 2.5, s: (25 - ci * 2 - j * 3) * 4 }))) });
   }
+  await seedReport(c, term); // 학생 리포트 1차(전체)
   // 진도 주차(수학·과학 하나씩 — 찾기 시험 4-1 cl-plan: 주차가 없어 진도 표가 그려지지 않던 것)
   for (const category of ["수학", "과학"]) await c("weekSave", { term_id: term, category, label: "가상 1주차" });
   // 모의고사 1개(문항 4개씩), 응시 6명

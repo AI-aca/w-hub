@@ -6,6 +6,7 @@ import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
+import { seedReport } from "./report_seed";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -41,6 +42,7 @@ test.beforeAll(async ({ request }) => {
     await q("recordsPaste", { session_id: s1.id, class_id: S.c1, field: "att", rows: [{ student_id: id, value: "출석" }] });
     S.twin.push(id);
   }
+  S.rep = await seedReport(q, S.term, { name: "같은 이름" }); // 리포트의 학생은 만들 때 정해지므로 학생을 다 넣은 뒤에 만든다
 });
 
 async function open(page: Page, path: string, email = OWNER.email): Promise<void> {
@@ -93,7 +95,7 @@ test.afterEach(() => { school("가상을중"); sql("delete from class.incidents 
 
 test("학교 칸: 정렬 · 엑셀 · 긴 학교 이름 · 좁은 화면 카드", async ({ page }) => {
   const main = page.locator("main"), w = (await c(page, "classTerm", { term_id: S.term })).weeks.find((x: J) => x.label === "1주" && x.category === "수학");
-  const P: [string, string][] = [["주간기록", `week/now/${S.c1}/${S.alg}/${w.id}`], ["항목별", `week/item/${S.c1}/${S.alg}/att`], ["합친석차", `rank/${S.c1}`], ["리포트목록", `report/${S.c1}`]];
+  const P: [string, string][] = [["주간기록", `week/now/${S.c1}/${S.alg}/${w.id}`], ["항목별", `week/item/${S.c1}/${S.alg}/att`], ["합친석차", `rank/${S.c1}`], ["리포트목록", `report/${S.c1}/${S.rep}`]];
   await open(page, `class/${S.term}/rank/${S.c1}`);
   const schools = async () => (await main.locator("tbody [data-school]").allInnerTexts()).map((x) => x.trim());
   // 정렬: 학교 이름 차례 · 한 번 더 누르면 거꾸로 · 학교가 빈 학생은 늘 아래
@@ -186,7 +188,7 @@ test("학교 칸: 관리 대상 · 반 명단 · 담임 목록 · 특이사항 �
   for (const [i, id] of (S.twin as string[]).entries()) await c(page, "incidentSave", { course_id: S.course, client_key: crypto.randomUUID(), on_date: "2026-12-01", kind: "기타", level: "normal", class_id: S.c1, student_id: id, body: `가상 특이사항 ${i + 1} 수업 뒤 상담을 했습니다.` });
   await open(page, `class/${S.term}/care/class/${S.c1}?f=all`);
   const T: [string, string, string][] = [["관리대상", `care/class/${S.c1}?f=all`, "학생"], ["반명단", `dash/${S.c1}`, "이름"], ["담임목록", "roster/homeroom", "학생"], ["특이사항", "incidents", "학생"],
-    ["리포트발송기록", `reportsend/${S.c1}`, "학생"], ["안내장발송기록", `letter/sends/${S.c1}`, "학생"]];
+    ["리포트발송기록", `reportsend/${S.c1}/${S.rep}`, "학생"], ["안내장발송기록", `letter/sends/${S.c1}`, "학생"]];
   for (const [n, path, head] of T) {
     await page.goto(`/#/${S.wsA}/class/${S.term}/${path}`);
     const tb = main.locator("table").first(), rows = tb.locator("tbody tr", { hasText: "가상한이름" });
@@ -270,13 +272,13 @@ test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 �
   await see("3_반명단", main.getByText(/^가상한이름/), true);
   await page.goto(`/#/${S.wsA}/class/${S.term}/care/class/${S.c1}`);
   await see("4_관리대상", main.locator(`tr[data-sid="${S.twin[1]}"]`), true);
-  await page.goto(`/#/${S.wsA}/class/${S.term}/report/${S.c1}`);
+  await page.goto(`/#/${S.wsA}/class/${S.term}/report/${S.c1}/${S.rep}`);
   await see("5_리포트목록", main.locator(`tr[data-stu="${S.twin[1]}"]`), true);
   await expect.soft(main.locator(`tr[data-stu="${S.twin[0]}"]`), "첫째").toContainText("가상동명 (1)", SOFT);
   await page.goto(`/#/${S.wsA}/class/${S.term}/roster`);
   await see("5_1_학생반편성", main.locator("tr", { hasText: "가상한이름" }), true);
   // 발송 기록: 표의 이름 · 보낸 날 칸은 갈리고, 학부모께 가는 안내 문구에는 이름만
-  await page.goto(`/#/${S.wsA}/class/${S.term}/reportsend/${S.c1}`);
+  await page.goto(`/#/${S.wsA}/class/${S.term}/reportsend/${S.c1}/${S.rep}`);
   await see("5_2_발송기록", main.locator("tr", { hasText: "가상한이름" }), true);
   for (const x of WANT) await expect.soft(page.getByLabel(`${x} 보낸 날`, { exact: true })).toHaveCount(1, SOFT);
   await expect.soft(main.locator(".snd-guide textarea").first()).toHaveValue(/가상/, SOFT);

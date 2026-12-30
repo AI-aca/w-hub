@@ -14,7 +14,7 @@ import { evalData, examWorld, groupRank, termPre, type World } from "./dashboard
 import { alertsCalc, focusTop } from "./focus.ts";
 import { isOpen } from "../../lib/weekly_alerts.ts";
 import { SKIP_ACTION, SKIP_WHY_MAX } from "../../lib/class_mock.ts";
-import { courseYear, yearMocks } from "../../lib/class_year.ts";
+import { courseYear, lateMocks, yearMocks } from "../../lib/class_year.ts";
 
 const BASIS = ["course", "all"];
 
@@ -85,7 +85,7 @@ async function mockOptions(tx: Tx, ws: string) {
 }
 
 export default [
-  /** 시험 회차 목록(A7 rounds) + 평가에 넣을 수 있는 모의고사 + 새 회차 기본 번호 + 과정의 학년도(year) · 그 학년도 모의고사 전부(year_mocks — 실전특강 › 모의고사 점수 목록, 학기와 상관없음) */
+  /** 시험 회차 목록(A7 rounds) + 평가에 넣을 수 있는 모의고사 + 새 회차 기본 번호 + 과정의 학년도(year) · 그 학년도 모의고사 전부(year_mocks — 실전특강 › 모의고사 점수 목록, 학기와 상관없음. late = 이 학기가 끝난 뒤 시험이면 이 학기 끝 날과 들어갈 학기 이름) */
   defineAction({
     name: "evalRounds", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
@@ -96,7 +96,8 @@ export default [
       const skipN = new Map(ks.map((x) => [x.aid as number, x.n as number]));
       const rounds = roundList(W).map((r) => ({ ...r, skips: skipN.get(r.assessment_id as number) ?? 0 }));
       const year = await courseYear(tx, t.course_id);
-      return { ok: true, rounds, mocks: await mockOptions(tx, ws), next: { no: (rounds.at(-1)?.no ?? 0) + 1 }, year, year_mocks: await yearMocks(tx, ws, t, year, rounds) };
+      const list = await yearMocks(tx, ws, t, year, rounds), late = await lateMocks(tx, t.id, list.map((x) => x.assessment_id));
+      return { ok: true, rounds, mocks: await mockOptions(tx, ws), next: { no: (rounds.at(-1)?.no ?? 0) + 1 }, year, year_mocks: list.map((x) => ({ ...x, late: late.get(x.assessment_id) ?? null })) };
     },
   }),
 

@@ -148,7 +148,7 @@ async function copy(text: string): Promise<void> {
 }
 /** '어떤 학생이 여기 나오나요?' — 조건마다 한 줄 */
 const ruleLines = (f: FResp, c: Cfg): string[] => [...FOCUS_RULE,
-  f.win.k ? `점수는 리포트 ${f.win.k}차(${EV} ${3 * f.win.k}회까지)로 보고, 조치는 ${mdText(f.win.label)} 사이에 쓴 것만 셉니다.` : "점수는 지금까지의 성적으로 보고, 조치는 이번 학기에 쓴 것을 모두 셉니다.",
+  f.win.k ? `점수는 ${mdText(f.win.label.split(" ~ ")[0])} ${EV}까지의 성적으로 보고, 조치는 ${mdText(f.win.label)} 사이에 쓴 것만 셉니다.` : "점수는 지금까지의 성적으로 보고, 조치는 이번 학기에 쓴 것을 모두 셉니다.",
   `경보: ${EV} 점수가 반 평균과 견주어 지난번보다 ${c.drop}점 넘게 내려간 학생`, `경보: ${EV} 점수가 반 평균보다 ${c.gap}점 넘게 낮은 학생`,
   `경보: 테스트 점수가 ${c.rep}번 이어서 내려갔거나, 과제 C · D 나 노트 미흡이 ${c.rep}번 이어진 학생`, `경보: 최근 수업 3번 가운데 ${c.rep}번 결석하거나 지각한 학생`,
   `경보가 뜨면 ${c.days}일 안에 조치 기록을 씁니다.`];
@@ -170,7 +170,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const s = stats(L), left = every.filter(open).length; // left = 왼쪽 [평가] 숫자와 같은 셈(careBadge — 고른 묶음의 처리할 것 전체)
   const title = one ? `${one} 학생` : p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 선생님" : staffName(p.pick));
   const win = d?.f.wins.find((w) => w.k === d.f.k);
-  const winLab = (w: Win) => (w.k ? `${w.k}차 시험 기간 뒤 · ${mdText(w.label)}` : "지금까지");
+  const winLab = (w: Win) => (w.k ? mdText(w.label) : "지금까지");
   const ST: [St, string][] = [["open", `처리할 것 ${s.open}`], ["done", `조치함 ${s.done}`], ["all", `전체 ${s.n}`]];
   const body = d ? html`
     ${cf(html`<select class="sel" aria-label="모아 보기" @change=${(e: Event) => to({ by: (e.target as HTMLSelectElement).value as By, pick: "all" })}>
@@ -179,8 +179,8 @@ export function careMain(app: App, parts: string[]): TemplateResult {
       <option value="all" .selected=${live(p.pick === "all")}>전체</option>
       ${p.by === "class" ? classes().map((k) => html`<option value=${String(k.id)} .selected=${live(p.pick === String(k.id))}>${k.name}</option>`)
         : staffOf(d).map((id) => html`<option value=${id} .selected=${live(p.pick === id)}>${staffName(id) || "이름 없음"}</option>`)}</select>`, p.by === "class" ? "반" : "선생님")}
-    ${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="몇 차 리포트" @change=${(e: Event) => to({ k: Number((e.target as HTMLSelectElement).value) })}>
-      ${d.f.wins.map((w) => html`<option value=${String(w.k)} .selected=${live(w.k === d.f.k)}>${w.k ? `${w.k}차 시험 기간 뒤 (${w.from.slice(5)}~)` : "지금까지"}</option>`)}</select>`, "몇 차 리포트")}
+    ${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="볼 때" @change=${(e: Event) => to({ k: Number((e.target as HTMLSelectElement).value) })}>
+      ${d.f.wins.map((w) => html`<option value=${String(w.k)} .selected=${live(w.k === d.f.k)}>${winLab(w)}</option>`)}</select>`, "볼 때")}
     ${cf(html`<select class="sel" aria-label="상태" @change=${(e: Event) => to({ f: (e.target as HTMLSelectElement).value as St })}>
       ${ST.map(([v, l]) => html`<option value=${v} .selected=${live(p.f === v)}>${l}</option>`)}</select>`, "상태")}` : undefined;
   const cond = classCond(app, { summary: [p.by === "class" ? "반별" : "선생님별", title, win ? winLab(win) : ""].filter(Boolean).join(" · "), lead: evalTabs(app, "care"), body: body && condRow(body) }); // 고르기 넷을 왼쪽에 붙임(흩어지지 않게 — 총괄 12-20)

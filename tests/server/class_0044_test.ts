@@ -5,6 +5,7 @@ import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { asReport } from "./as_report.ts";
 import { testPort } from "../local/ports.mjs";
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
@@ -182,9 +183,9 @@ Deno.test({ name: "리포트 실행 계획 · 발송 기록: 칸 하나씩 저�
   eq((await W("ne", "reportPlanSave", { ...p, line: 4, field: "title", value: "x", from: "" })).status, 400, "4줄째");
   eq((await W("ne", "reportPlanSave", { ...p, field: "memo", value: "x", from: "" })).status, 400, "없는 칸");
   eq((await W("ne", "reportPlanSave", { ...p, field: "title", value: "가".repeat(41), from: "" })).status, 400, "한도");
-  eq(ok200(await W("ne", "reportPlanSave", { ...p, field: "title", value: "가상 계산 실수 줄이기", from: "" })), { ok: true, ver: 1, value: "가상 계산 실수 줄이기" });
-  ok200(await W("ne", "reportPlanSave", { ...p, field: "home", value: "가상 오답 노트 주 2회", from: "" }));
-  eq(ok200(await W("ne", "reportPlanSave", { ...p, field: "home", value: "가상 다른 값", from: "" })).conflict, true, "앞 값이 다르면 충돌");
+  eq(ok200(await asReport(sql, I.t, [1], () => W("ne", "reportPlanSave", { ...p, field: "title", value: "가상 계산 실수 줄이기", from: "" }))), { ok: true, ver: 1, value: "가상 계산 실수 줄이기" });
+  ok200(await asReport(sql, I.t, [1], () => W("ne", "reportPlanSave", { ...p, field: "home", value: "가상 오답 노트 주 2회", from: "" })));
+  eq(ok200(await asReport(sql, I.t, [1], () => W("ne", "reportPlanSave", { ...p, field: "home", value: "가상 다른 값", from: "" }))).conflict, true, "앞 값이 다르면 충돌");
   ok200(await W("ne", "sendSave", { term_id: I.t, student_id: I.가, kind: "report", k: 1, field: "sent_on", value: "2026-10-01", from: "" }));
   ok200(await W("ne", "sendSave", { term_id: I.t, student_id: I.가, kind: "report", k: 2, field: "note", value: "가상 2차", from: "" }));
   let x = ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 }));
@@ -222,8 +223,8 @@ Deno.test({ name: "리포트 실행 계획 · 발송 기록: 칸 하나씩 저�
   eq(ok200(await W("na", "guideTextSave", { ...G, term_id: I.t, value: "", from: "가상 학기 틀 {범위}" })).value, "");
   eq(ok200(await W("na", "guideTextSave", { ...G, value: "", from: "가상 과정 틀 {이름}" })).value, def, "과정 틀을 비우면 처음 문구");
   eq([await use(), (await sql`select count(*)::int as n from class.guide_texts`)[0].n], [def, 0], "되돌리면 줄이 남지 않음");
-  ok200(await W("ne", "reportPlanSave", { ...p, field: "title", value: "", from: "가상 계산 실수 줄이기" }));
-  ok200(await W("ne", "reportPlanSave", { ...p, field: "home", value: "", from: "가상 오답 노트 주 2회" }));
+  ok200(await asReport(sql, I.t, [1], () => W("ne", "reportPlanSave", { ...p, field: "title", value: "", from: "가상 계산 실수 줄이기" })));
+  ok200(await asReport(sql, I.t, [1], () => W("ne", "reportPlanSave", { ...p, field: "home", value: "", from: "가상 오답 노트 주 2회" })));
   x = ok200(await W("nv", "reportExtra", { term_id: I.t, k: 1 }));
   eq(x.plans, [], "넷 다 비면 줄 지움");
 }});
@@ -414,14 +415,14 @@ Deno.test({ name: "동시 저장: 같은 열쇠 쓰기 둘은 한 줄 · 고치�
     (v) => ({ term_id: I.t, student_id: I.나, kind: "letter", field: "note", value: v, from: "" }),
     async () => (await sql`select count(*)::int as n from class.sends where term_id = ${I.t} and student_id = ${I.나}`)[0].n));
   // ne 는 P반만 맡은 강사라 P반 학생(가)으로 겨룬다(남의 반은 403 — class_screen_test)
-  await race(["reportPlanSave"], { rounds: 6, ok: 2,
+  await asReport(sql, I.t, [1], () => race(["reportPlanSave"], { rounds: 6, ok: 2,
     setup: () => sql`delete from class.report_plans where term_id = ${I.t} and student_id = ${I.가}`,
     calls: [() => W("ne", "reportPlanSave", { term_id: I.t, student_id: I.가, k: 1, line: 2, field: "goal", value: "가상 하나", from: "" }),
       () => W("owner", "reportPlanSave", { term_id: I.t, student_id: I.가, k: 1, line: 2, field: "goal", value: "가상 둘", from: "" })],
     check: async (rs: J[]) => {
       eq(rs.filter((r) => r.json.conflict === true).length, 1, "하나는 충돌");
       eq((await sql`select count(*)::int as n from class.report_plans where term_id = ${I.t} and student_id = ${I.가}`)[0].n, 1, "줄은 하나");
-    } });
+    } }));
   // 리포트 기간: 같은 앞 상태(from)로 둘이 다른 기간을 저장하면 하나만 들어가고 다른 하나는 충돌
   await race(["reportPeriodSave"], { rounds: 6, ok: 2,
     setup: () => sql`delete from class.report_periods where term_id = ${I.t}`,

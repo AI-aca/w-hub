@@ -6,6 +6,7 @@ import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { failAction } from "./save_walk_kit";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
 test.beforeAll(resetDb);
@@ -44,6 +45,7 @@ test("준비: 가상 과정 · 한 주 두 수업 · 학생 둘 · 모의고사 
     const sid = (t.sessions as J[]).find((x) => x.on_date === d)!.id;
     await call(request, "recordSave", { session_id: sid, class_id: S.cls, student_id: S.stu, field: "att", value: "결석" });
   }
+  await seedReport((a, b) => call(request, a, b), S.term);
   await token(request, "seer@test.kr", "보는샘");
   await call(request, "userSave", { email: "seer@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "class", role: "viewer" }, { workspace_id: "weiz", area: "scores_weekly", role: "viewer" }] });
   expect((await comp(request)).attendance, "한 주 두 수업을 둘 다 결석 = 두 번").toBe(90);
