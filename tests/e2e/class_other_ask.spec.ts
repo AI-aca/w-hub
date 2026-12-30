@@ -17,7 +17,7 @@ const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq
 const shot = shooter("class_other_ask");
 const url = (scr: string) => `/#/weiz/class/${S.term}/${scr}`;
 const asked = (p: Page) => p.getByRole("dialog", { name: "맡지 않은 반입니다" });
-const review = (p: Page, kid: string) => p.getByLabel(`${kid} 복습 1차 점수`);
+const review = (p: Page, kid: string) => p.getByLabel(`${kid} 복습 1회 점수`);
 const goto = async (p: Page, scr: string) => { await p.evaluate((h) => { location.hash = h; }, url(scr).slice(2)); };
 const saved = async (rq: APIRequestContext, cls: number) => ((await call(rq, "weekItemGrid", { term_id: S.term, class_id: cls, subject_id: S.sub, item: "review" })).rows as J[])[0].values[0];
 

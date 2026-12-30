@@ -103,7 +103,7 @@ test("실전특강 항목별(테스트 · 복습) · 학생·반편성 점수", 
   await page.reload();
   await page.getByRole("tab", { name: "항목별" }).click();
   await page.getByRole("combobox", { name: "항목" }).selectOption({ label: "복습 테스트" });
-  const rev = page.getByLabel(/복습 1차 점수$/).first();
+  const rev = page.getByLabel(/복습 1회 점수$/).first();
   await sent(page, "reviewSave", () => put(rev, "88"));
   await junk(page, rev, "88"); await page.reload(); await expect(rev).toHaveValue("88");
   await page.goto(`/#/${S.wsA}/class/${S.term}/week/now/${S.cls}/${S.sub}`);

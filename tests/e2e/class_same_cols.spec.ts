@@ -94,7 +94,7 @@ test("준비: 과정 하나 · 1차(등급 · 복습으로 따로 정한 기준)
   }
 });
 
-test("주간 입력: 1차와 2차가 같은 칸 · 같은 차례 · A B C 는 5 3 1 로 보임 · 안 넣은 칸은 흐린 0 과 미진행 · 같은 값을 숫자로 다시 넣어도 점수 그대로", async ({ page }) => {
+test("주간 입력: 1차와 2차가 같은 칸 · 같은 차례 · A B C 는 5 3 1 로 보임 · 안 넣은 칸은 흐린 기본값(0 · 안 봄) · 같은 값을 숫자로 다시 넣어도 점수 그대로", async ({ page }) => {
   test.setTimeout(240_000);
   await enter(page);
   const before = await nums(page.request);
@@ -111,7 +111,7 @@ test("주간 입력: 1차와 2차가 같은 칸 · 같은 차례 · A B C 는 5 
   await expect(page.locator("main.main")).not.toContainText(/수업 참여|점수 미반영|과제 없음/);
   for (const [i, v] of [[0, "5"], [1, "1"], [2, "3"], [3, ""]] as [number, string][]) await expect(cell(page, i, "발표")).toHaveValue(v);
   await expect(cell(page, 3, "태도 지적")).toHaveAttribute("placeholder", "0");
-  await expect(cell(page, 3, "테스트")).toHaveAttribute("placeholder", "미진행");
+  await expect(cell(page, 3, "테스트")).toHaveAttribute("placeholder", "안 봄");
   await shot(page, "1_주간입력_1차");
   await pair(page, "1", "주간입력");
   expect(await page.getByRole("table", { name: /주간 기록 표$/ }).evaluate((t) => { const b = t.parentElement!; return [b.scrollWidth - b.clientWidth, ...[...t.querySelectorAll("thead th")].map((h) => h.scrollWidth - h.clientWidth)].filter((n) => n > 1); }), "표가 옆으로 밀리지 않음").toEqual([]);
@@ -141,7 +141,7 @@ test("6주차 · 12주차: 날짜가 붙은 복습 점수가 테스트 칸에 �
   await shot(page, "2_6주차_1차");
   await pair(page, "2", "6주차");
   await put(page, 1, "테스트", "88");
-  const rev = page.getByLabel(`${NAMES[1]} 복습 1차 점수`, { exact: true });
+  const rev = page.getByLabel(`${NAMES[1]} 복습 1회 점수`, { exact: true });
   await page.getByTestId("week-note").getByRole("link", { name: "복습 테스트 보기" }).click();
   await expect(rev).toHaveValue("88", LOAD);
   await go(page, `${S.t1}/week/now/${S.cls}/${S.sub}/${S.aw2}`);
