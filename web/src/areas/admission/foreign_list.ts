@@ -50,7 +50,7 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
     { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: targetCell },
-    { key: "p", label: "생기부 점수", num: true, value: (r) => rank.get(r.track_id) ?? null,
+    { key: "p", label: "생기부 점수", num: true, high: true, value: (r) => rank.get(r.track_id) ?? null,
       cell: (r) => (scored(r) ? html`<b>${one(scoreOf(r))}</b>` : html`<span class="note">진단 전</span>`) },
     // 점수 · 진단일 칸에 붙어 있던 표시를 한 칸으로(요구 32): 확인 필요(이름 · 학교) 먼저, 그다음 주의(성적)
     { key: "ck", label: "확인", value: (r) => (!scored(r) ? null : r.last!.owner_ask ? 1 : r.alert ? 2 : null), cell: (r) => (scored(r) && (r.last!.owner_ask || r.alert)

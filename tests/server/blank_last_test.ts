@@ -30,6 +30,11 @@ Deno.test("칸 머리: 작은 것부터 → 큰 것부터 → 처음 차례(home
   eq([go(true), go(false)], [["a▲", "a▼", "▲", "b▲"], ["a▲", "a▼", "a▲", "b▲"]]);
 });
 
+Deno.test("칸 머리: 점수 칸은 처음 누르면 높은 것부터 → 낮은 것부터 → 처음 차례(home) · 이어서 이름 칸을 누르면 가나다부터", () => {
+  const go = (home: boolean) => { const v: ColSort = { by: "", desc: false, home }; return ["점수", "점수", "점수", "이름", "점수"].map((k) => { nextSort(v, k, k === "점수"); return v.by + (v.desc ? "▼" : "▲"); }); };
+  eq([go(true), go(false)], [["점수▼", "점수▲", "▲", "이름▲", "점수▼"], ["점수▼", "점수▲", "점수▼", "이름▲", "점수▼"]]);
+});
+
 Deno.test("붙잡아 둔 차례: 값을 적어도 줄이 그대로 · 머리를 다시 누르면(key) 새로 셈 · 새로 온 줄은 끝 · 빠진 줄은 사라짐", () => {
   const h = heldOrder(), v: Record<string, V> = { a: "2026-04-09", b: "2026-04-05", c: null }, L = (...s: string[]) => s.map((student_id) => ({ student_id }));
   const at = (key: string, ...s: string[]) => { const rows = L(...s); return h(key, rows, () => [...rows].sort((x, y) => blankLast(v[x.student_id], v[y.student_id], false))).map((r) => r.student_id).join(""); };

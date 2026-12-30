@@ -62,16 +62,16 @@ export function statsMain(app: App): TemplateResult {
       { key: "dif", label: "난이도", value: (q) => q.difficulty },
       { key: "n", label: "채점한 수", value: (q) => q.n, num: true },
       { key: "correct", label: "만점 수", value: (q) => q.correct, num: true },
-      { key: "rate", label: "정답률", value: (q) => q.rate, num: true, cell: (q) => html`${bar(q.rate)} ${rate(q.rate)}` },
+      { key: "rate", label: "정답률", value: (q) => q.rate, num: true, high: true, cell: (q) => html`${bar(q.rate)} ${rate(q.rate)}` },
     ], { sort: "no", desc: false }, { redraw: app.redraw, empty: "문항이 없습니다." })}</div></div>
     <div class="diag-two">
       <div class="card"><div class="ch"><h3>영역별 평균 정답률</h3></div><div class="cb flush ds-full">${table(d.sections, [
         { key: "ko", label: "영역", value: (s) => s.ko, left: true },
-        { key: "rate", label: "정답률", value: (s) => s.rate, num: true, cell: (s) => html`${bar(s.rate)} ${rate(s.rate)}` },
+        { key: "rate", label: "정답률", value: (s) => s.rate, num: true, high: true, cell: (s) => html`${bar(s.rate)} ${rate(s.rate)}` },
       ], { sort: "", desc: false }, { redraw: app.redraw })}</div></div>
       <div class="card"><div class="ch"><h3>난이도별 평균 정답률</h3></div><div class="cb flush ds-full">${table(d.difficulties, [
         { key: "key", label: "난이도", value: (s) => s.key },
-        { key: "rate", label: "정답률", value: (s) => s.rate, num: true, cell: (s) => html`${bar(s.rate)} ${rate(s.rate)}` },
+        { key: "rate", label: "정답률", value: (s) => s.rate, num: true, high: true, cell: (s) => html`${bar(s.rate)} ${rate(s.rate)}` },
       ], { sort: "", desc: false }, { redraw: app.redraw })}</div></div>
     </div>
     <div class="card"><div class="ch"><h3>점수 분포</h3><span class="note">만점 대비 10% 칸</span></div><div class="cb flush ds-full">${table(d.bins, [

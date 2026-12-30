@@ -22,10 +22,10 @@ function mockCard(app: App, m: NonNullable<Scores["mock"]>): TemplateResult {
   const cols: Col<MockLine>[] = [
     { key: "date", label: "시행일", value: (l) => l.ex.date, cell: (l) => nw(ymd(l.ex.date)) },
     { key: "exam", label: "시험", left: true, value: (l) => l.ex.school_year * 100 + l.ex.round, cell: (l) => html`<a class="lnk" href=${href(app.ws, "mock", String(l.ex.id), "input")}><span class="nw">${l.ex.school_year}학년도 ${l.ex.round}차</span> ${l.ex.title}</a>${l.ex.in_mock_total ? nothing : html` <span class="chip">모의 종합 반영 안 함</span>`}` },
-    { key: "mt", label: "수학", num: true, value: (l) => l.r?.mt ?? null, cell: (l) => mf1(l.r?.mt) },
-    { key: "st", label: "과학", num: true, value: (l) => l.r?.st ?? null, cell: (l) => mf1(l.r?.st) },
-    { key: "tot", label: "총점", num: true, value: (l) => l.r?.tot ?? null, cell: (l) => mf1(l.r?.tot) },
-    { key: "conv", label: "환산 점수", num: true, value: (l) => l.r?.conv ?? null, cell: (l) => mf1(l.r?.conv) },
+    { key: "mt", label: "수학", num: true, high: true, value: (l) => l.r?.mt ?? null, cell: (l) => mf1(l.r?.mt) },
+    { key: "st", label: "과학", num: true, high: true, value: (l) => l.r?.st ?? null, cell: (l) => mf1(l.r?.st) },
+    { key: "tot", label: "총점", num: true, high: true, value: (l) => l.r?.tot ?? null, cell: (l) => mf1(l.r?.tot) },
+    { key: "conv", label: "환산 점수", num: true, high: true, value: (l) => l.r?.conv ?? null, cell: (l) => mf1(l.r?.conv) },
     { key: "rank", label: "석차", num: true, value: (l) => l.r?.rank ?? null, cell: (l) => (l.r?.rank == null ? "-" : nw(`${l.r.rank} / ${l.ex.n}`)) },
     { key: "pct", label: "백분위", num: true, value: (l) => l.r?.pct ?? null, cell: (l) => fp(l.r?.pct) },
   ];
@@ -75,7 +75,7 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
     { key: "center", label: "센터", center: true, value: (r) => r.center },
     { key: "school", label: "학교", left: true, value: (r) => r.school_name, cell: (r) => nw(r.school_name) },
     { key: "grade", label: "학년", value: (r) => `${r.level}${r.grade}`, cell: (r) => nw(`${r.level}${r.grade}`) },
-    { key: "score", label: "점수", num: true, value: (r) => r.score, cell: scoreText },
+    { key: "score", label: "점수", num: true, high: true, value: (r) => r.score, cell: scoreText },
     { key: "ach", label: "성취도·등급", value: (r) => [r.achievement, r.rank_grade].filter(Boolean).join(" · ") },
     { key: "teacher", label: "담당", value: (r) => r.teacher_name },
   ];
@@ -100,7 +100,7 @@ function diagCard(app: App, g: NonNullable<Scores["diag"]>): TemplateResult {
     { key: "paper", label: "시험지", left: true, value: (r) => r.paper, cell: (r) => (rep ? html`<a class="lnk" href=${withQ(href(app.ws, "diag", "report"), { p: r.paper_id, a: r.id })}>${r.paper}</a>` : r.paper) },
     { key: "grade", label: "응시 때 학년", value: (r) => r.grade || "-" },
     { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
-    { key: "score", label: "점수", num: true, value: (r) => r.total, cell: (r) => (r.total == null ? "-" : nw(`${f1(r.total)}${r.max == null ? "" : ` / ${f1(r.max)}`}`)) },
+    { key: "score", label: "점수", num: true, high: true, value: (r) => r.total, cell: (r) => (r.total == null ? "-" : nw(`${f1(r.total)}${r.max == null ? "" : ` / ${f1(r.max)}`}`)) },
   ];
   return html`<div class="card" data-testid="stu-diag"><div class="ch"><h3>온라인 진단</h3></div><div class="cb">
     ${table(g.rows, cols, T.diag, { redraw: app.redraw, empty: "이 학생과 이은 온라인 진단 기록이 없습니다." })}

@@ -8,8 +8,8 @@ import { kidOrder } from "./kid_name";
 export { heldOrder } from "../../shared/core/col_order";
 export type { ColSort };
 type Val = string | number | null | undefined;
-export const colTh = (v: ColSort, by: string, label: string | TemplateResult, redraw: () => void, cls = ""): TemplateResult =>
-  html`<th class=${`${cls} sort`.trim()} @click=${() => { nextSort(v, by); redraw(); }}>${label}${v.by === by ? html` <span class="sort-ar">${v.desc ? "▼" : "▲"}</span>` : nothing}</th>`;
+export const colTh = (v: ColSort, by: string, label: string | TemplateResult, redraw: () => void, cls = "", high = false): TemplateResult =>
+  html`<th class=${`${cls} sort`.trim()} @click=${() => { nextSort(v, by, high); redraw(); }}>${label}${v.by === by ? html` <span class="sort-ar">${v.desc ? "▼" : "▲"}</span>` : nothing}</th>`;
 /** 줄 차례. rows 는 처음 차례로 온 것 — 값이 같으면 그 차례 그대로. 'name' · 'school' 은 학생 · 학교 차례(같은 이름도 늘 같은 차례) */
 export function colSorted<T extends { student_id: string; name: string }>(v: ColSort, rows: T[], value: (r: T, by: string) => Val): T[] {
   if (!v.by) return rows;
