@@ -1,6 +1,6 @@
 // 실전특강 설정 › 평가·경보 기준: 가중치·과제 환산·노트 감점·경보 기준·셈 방식(과정 공통 + 학기마다 따로(0047) — 쓸 곳을 고르고 한 번에 적용 — rulesSave + from),
 // 학기 모의고사(학기에 모의고사 잇기 — termMockSave · termMockDelete),
-// 리포트 기간(학기별, 0044 — reportPeriods · reportPeriodSave: 기간마다 이름 + 고른 모의고사, 11월 진단 = 학기에 잇지 않은 모의고사. 저장본이 없으면 3회씩).
+// 리포트에 무엇을 넣을지는 여기서 정하지 않는다 — 학생 리포트 › [리포트 만들기](report_make.ts, 원장님 12-29).
 // 실전특강 시험 = 모의고사(총괄 결정 12-19): 점수·커트라인은 모의고사 한 곳에서 넣고 여기서는 학기에 잇기만 한다(짜임 글 3절 · 4-2 · 4-8).
 // 회차별 만점 표 · 과목별 기본 만점 카드는 화면에서 뺐다(총괄 결정 12-21 — 어느 셈에도 쓰이지 않음). DB 표(class.mock_max · rules.mock_default)와 서버 동작(mockMaxList · mockMaxSave)은 그대로 둠.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -21,7 +21,6 @@ import { innerTabs } from "./inner";
 import { rulesChanged } from "./week_state";
 import { actWord, PT_DEF, sheetWay, testWord } from "./evaltext";
 import { mockPick } from "./mock_pick";
-import { loadPeriods, periodCard, PR } from "./rules_periods";
 import { classLogButton, clearSaveState, isCode, saveOnce, saveView } from "./log";
 
 interface Rules {
@@ -173,12 +172,11 @@ async function saveRules(app: App): Promise<void> {
 /** 이름표 한 줄 + 칸은 그 아래 줄(카드 폭) — 이름표가 꺾이지 않게(총괄 사진 판정 12-21 1·2). 카드 차례는 긴 카드 셋(가중치 · 셈 방식 · 경보) 한 줄, 짧은 카드 셋 한 줄 — 한 줄 안 높이가 비슷해 빈 곳이 덜 남게 */
 const COL = "flex:1 1 100%;flex-direction:column;align-items:stretch;gap:var(--sp-1)";
 
-/** 고치고 저장하지 않은 기준 · 리포트 기간이 있는가 */
-const leftOver = (): boolean => !!PR.draft || (!!R.form && !!R.rules && JSON.stringify(R.form) !== JSON.stringify(R.rules));
+/** 고치고 저장하지 않은 기준이 있는가 */
+const leftOver = (): boolean => (!!R.form && !!R.rules && JSON.stringify(R.form) !== JSON.stringify(R.rules));
 export function rulesMain(app: App): TemplateResult {
   // 학기를 바꾸면 그 학기가 쓰는 기준으로 다시 연다. 고치던 값이 있으면 그대로 둔다(쓸 곳 칸이 어느 기준인지 보여 준다)
   if (R.course !== S.courseId || (R.forTerm !== S.termId && !edited() && !R.saving)) void loadRules(app);
-  if (PR.term !== S.termId) void loadPeriods(app);
   const f = R.rules ? R.form : null; // 화면은 받은 기준(R.rules)으로 가른다 — 받는 중·실패 중에는 고치는 칸·[저장]을 그리지 않음
   const ad = can(app, "scores_weekly", "admin");
   const top = (extra?: Partial<Parameters<typeof head>[0]>) => head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", save: saveView(app, "rules", false, leftOver()), ...extra });
@@ -195,7 +193,7 @@ export function rulesMain(app: App): TemplateResult {
   return html`${top({ chips: html`<span class="chip">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""}</span>`,
     primary: ad ? html`${bads.length ? html`<span class="note bad" id="rules-bad-why" role="alert">틀린 칸: ${bads.map(([, , m]) => m).join(" ")}</span>` : sumBad ? html`<span class="note bad" id="rules-sum-why">항목 가중치 합이 100 이어야 저장됩니다(지금 ${sum})</span>` : nothing}<button class="btn pri" ?disabled=${R.saving || off}
       aria-describedby=${bads.length ? "rules-bad-why" : sumBad ? "rules-sum-why" : nothing} @click=${() => void saveRules(app)}>저장</button>` : undefined,
-    actions: html`${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 버리기</button>` : nothing}${classLogButton(app, "rules", async () => { await reloadRules(app, R.at); await loadPeriods(app); })}` })}
+    actions: html`${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 버리기</button>` : nothing}${classLogButton(app, "rules", () => reloadRules(app, R.at))}` })}
   <div class="content">${scopeCard(app, ad)}<div class="rules" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))">
     <div class="card"><div class="ch"><b>항목 가중치</b><span class=${sum === 100 ? "note" : "note bad"}>합 ${sum}${sum === 100 ? "" : " — 100 이어야 함"}</span></div><div class="cb rl">
       ${WL.map(([k, l]) => html`<label>${wlName(f, k, l)}${n(f.weights, k, 100, "1", "weights")}</label>`)}</div></div>
@@ -209,7 +207,7 @@ export function rulesMain(app: App): TemplateResult {
   </div>
   <div class="note" style="margin-top:10px">위 기준은 [저장]을 눌러야 적용됩니다 · ${R.rules?.updated_at ? html`마지막 저장 ${nw(ymdhm(R.rules.updated_at))} · ${personName(R.rules.updated_by, R.rules.updated_by_name, app.me.user)}` : "아직 저장한 적 없음(기본값)"} · 셈 규칙은 위 [사용 안내]${ad ? "" : " · 보기 전용(평가 관리 권한 없음)"}</div>
   ${termMockCard(app, ad)}
-  ${periodCard(app, ad)}</div>`;
+</div>`;
 }
 
 /** 셈 방식(짜임 글 4-8): 과정 공통 또는 학기마다 고른다. 맨 위 것이 기본(구성 정리 방식, 항목 186), 셋을 모두 아래 것으로 두면 엑셀 기록표 방식(빈 항목 0점). 위 [저장]으로 다른 기준과 한 번에 적용 */

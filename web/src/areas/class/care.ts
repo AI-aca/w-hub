@@ -162,7 +162,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const s = stats(L), left = every.filter(open).length; // left = 왼쪽 [평가] 숫자와 같은 셈(careBadge — 고른 묶음의 처리할 것 전체)
   const title = one ? `${one} 학생` : p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 선생님" : staffName(p.pick));
   const win = d?.f.wins.find((w) => w.k === d.f.k);
-  const winLab = (w: Win) => (w.k ? `리포트 ${w.k}차 후 · ${mdText(w.label)}` : "지금까지");
+  const winLab = (w: Win) => (w.k ? mdText(w.label) : "지금까지");
   const ST: [St, string][] = [["open", `처리할 것 ${s.open}`], ["done", `조치함 ${s.done}`], ["all", `전체 ${s.n}`]];
   const body = d ? html`
     ${cf(html`<select class="sel" aria-label="묶음" @change=${(e: Event) => to({ by: (e.target as HTMLSelectElement).value as By, pick: "all" })}>
@@ -171,8 +171,8 @@ export function careMain(app: App, parts: string[]): TemplateResult {
       <option value="all" .selected=${live(p.pick === "all")}>전체</option>
       ${p.by === "class" ? classes().map((k) => html`<option value=${String(k.id)} .selected=${live(p.pick === String(k.id))}>${k.name}</option>`)
         : staffOf(d).map((id) => html`<option value=${id} .selected=${live(p.pick === id)}>${staffName(id) || "이름 없음"}</option>`)}</select>`, p.by === "class" ? "반" : "선생님")}
-    ${cf(html`<select class="sel" aria-label="몇 차 리포트" @change=${(e: Event) => to({ k: Number((e.target as HTMLSelectElement).value) })}>
-      ${d.f.wins.map((w) => html`<option value=${String(w.k)} .selected=${live(w.k === d.f.k)}>${w.k ? `${w.k}차 리포트 후` : "지금까지"}</option>`)}</select>`, "몇 차 리포트")}
+    ${cf(html`<select class="sel" aria-label="볼 때" @change=${(e: Event) => to({ k: Number((e.target as HTMLSelectElement).value) })}>
+      ${d.f.wins.map((w) => html`<option value=${String(w.k)} .selected=${live(w.k === d.f.k)}>${winLab(w)}</option>`)}</select>`, "볼 때")}
     ${cf(html`<select class="sel" aria-label="상태" @change=${(e: Event) => to({ f: (e.target as HTMLSelectElement).value as St })}>
       ${ST.map(([v, l]) => html`<option value=${v} .selected=${live(p.f === v)}>${l}</option>`)}</select>`, "상태")}` : undefined;
   const cond = classCond(app, { summary: [p.by === "class" ? "반별" : "선생님별", title, win ? winLab(win) : ""].filter(Boolean).join(" · "), lead: evalTabs(app, "care"), body: body && condRow(body) }); // 고르기 넷을 왼쪽에 붙임(흩어지지 않게 — 총괄 12-20)
@@ -183,7 +183,7 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const F = p.f === "open" ? L.filter(open) : p.f === "done" ? L.filter((r) => !open(r)) : L;
   return html`${hd}<div class="content">
     <details class="note" style="margin:0 0 var(--sp-3)" data-testid="care-rule"><summary>셈 기준 보기</summary><p class="note" style="margin:var(--sp-2) 0 0">${FOCUS_RULE}
-      ${d.f.win.k ? `하위 5 · 하위 3 은 리포트 ${d.f.win.k}차(${EV} ${3 * d.f.win.k}회까지) 성적 기준 · 조치는 ${mdText(d.f.win.label)} 사이만 셉니다.` : "하위 5 · 하위 3 은 지금까지의 성적 기준 · 조치는 학기 전체를 셉니다."}
+      ${d.f.win.k ? `하위 5 · 하위 3 은 ${mdText(d.f.win.label.split(" ~ ")[0])} ${EV}까지의 성적 기준 · 조치는 ${mdText(d.f.win.label)} 사이만 셉니다.` : "하위 5 · 하위 3 은 지금까지의 성적 기준 · 조치는 학기 전체를 셉니다."}
       경보: ${EV} 위치 ${c.drop}점↓ 또는 반 평균보다 ${c.gap}점↓ · 테스트 하락·과제 C·D·노트 미흡 ${c.rep}회 연속 · 결석·지각 최근 3회 중 ${c.rep}회 · 조치 기한 ${c.days}일</p></details>
     <div class="kpis">
       <div class="kpi"><div class="k">처리할 것</div><div class="v" style=${s.open ? "color:var(--bad)" : ""}>${s.open}<small>건</small></div><div class="s">하위 학생 ${s.pend} · 기한 남은 경보 ${s.wait} · 기한 지난 경보 ${s.over}</div></div>

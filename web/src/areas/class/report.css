@@ -5,6 +5,7 @@
 .rp-page table.rk :is(th,td){padding-left:var(--sp-1);padding-right:var(--sp-1)}
 .rp-page .rp-dense p.note{margin:var(--sp-hair) 0;line-height:1.25}
 .rp-page .rp-dense .rp-plan .pl .pd p{line-height:1.45}
+.rp-page .rp-cont{display:flex;flex-direction:column;gap:var(--sp-3)} /* 다음 쪽에 이어진 성적표: 제목 · 표 사이 */
 /* 학기 리포트 2쪽(성적표 · 지원 가능 영재학교 · 과목별 성취 — 끝 그림이 있는 쪽): 과목 일곱 · 여덟 학교면 표만 22줄이라 줄을 촘촘히. 46px 줄에서는 296px 넘쳐 그림이 통째로 잘렸다(12-29) */
 .rp-page:has(.rp-card.fill) table.t :is(th,td){height:24px;padding-top:0;padding-bottom:0;line-height:1.25}
 .rp-page:has(.rp-card.fill) table.t .chip{padding-top:0;padding-bottom:0;line-height:1.45}
@@ -44,3 +45,13 @@
 .rp-lg i{width:12px;height:12px;border-radius:0;background:var(--p-full);box-shadow:inset 0 0 0 1px var(--p-line)}
 .rp-lg i.me{background:var(--p-me);box-shadow:none}
 .rp-lg i.av{background:var(--p-avg-grp);box-shadow:none}
+/* [리포트 만들기] 창(report_make.ts): 고르는 것 넷을 제목 · 줄로 나눈다 */
+.rp-make{display:flex;flex-direction:column;gap:var(--sp-4)}
+.rp-make fieldset{min-width:0;margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:var(--sp-2)}
+.rp-make legend{padding:0;margin-bottom:var(--sp-2);font-size:var(--fs-s);font-weight:600;color:var(--ink2)}
+.rp-make .row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4)}
+.rp-make .row>select.sel.fit{flex:none;width:auto;max-width:100%}
+.rp-make .ck{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:32px;cursor:pointer}
+.rp-make .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--sp-1) var(--sp-4)}
+.rp-make .picks.kids{max-height:240px;overflow:auto;padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m)}
+.rp-make p{margin:0}
