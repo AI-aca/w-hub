@@ -135,7 +135,9 @@ Deno.test({ name: "회차 표 · 셈: 안 본 과목 = 0점(수학도 — 원장
 Deno.test({ name: "환산 비율이 잘못 저장된 시험(0 · 글): 원점수는 그대로, 평가 · 결과 · 리포트가 환산 · 석차를 내지 않고 까닭을 보냄 · 비율을 고치면 되돌아옴", ...opts, fn: async () => {
   const ev = async () => ok200(await W("viewer", "evalClass", { term_id: I.term, class_id: I.A })), rep = async () => ok200(await W("viewer", "reportData", { term_id: I.term, class_id: I.A, k: 1 }));
   const conv = async (math: string) => await sql`update assess.assessments set config = jsonb_set(config, '{conv,math}', to_jsonb(${math}::text)) where id = ${I.m2}`;
+  await sql`insert into class.report_periods (term_id, no, name, mock_ids) values (${I.term}, 1, ${"가상 기간"}, ${[I.m1, I.m2]})`; // 회차가 셋보다 적으면 기간을 정해야 리포트가 나온다
   const ev0 = await ev(), rep0 = await rep();
+  ok(rep0.reports.length, "리포트가 있음");
   eq([ev0.rounds.some((x: J) => "bad" in x), "bad_rounds" in rep0], [false, false], "바른 비율이면 칸이 없음(응답이 전과 같음)");
   for (const math of ["0", "글"]) {
     await conv(math);
@@ -158,6 +160,7 @@ Deno.test({ name: "환산 비율이 잘못 저장된 시험(0 · 글): 원점수
   }
   await conv("1.2");
   eq([await ev(), await rep()], [ev0, rep0], "고치면 전과 같은 값");
+  await sql`delete from class.report_periods where term_id = ${I.term}`;
 }});
 
 Deno.test({ name: "빼기: 입력 권한 · 수강생만 · 그 회를 그 학생 셈에서 뺌 · 끄면 되돌아옴 · 모의고사 영역은 그대로", ...opts, fn: async () => {
