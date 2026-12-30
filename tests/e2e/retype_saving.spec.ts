@@ -99,7 +99,7 @@ for (const [ms, how] of SPEEDS) {
   test(`기출: 문항 내용 · 총평을 고쳤다가 되돌림 · 새 시험을 만드는 중에 총평을 지움 — ${how}`, async ({ page }) => {
     const url = (g: number) => `/#/weiz/naesin/qinput?c=${S.c_weiz}&y=${year}&s=${SUBJ}&l=${encodeURIComponent("중")}&sc=${S.sc_weiz}&g=${g}&e=${EXAM}`;
     await openAs(page, OWNER, url(grade), 60_000);
-    const c = page.getByLabel("1번째 줄 문항 내용"), sum = page.getByLabel("문항 분석 총평"), by = page.getByLabel("총평 작성자");
+    const c = page.getByLabel("1번째 줄 세부 내용"), sum = page.getByLabel("문항 분석 총평"), by = page.getByLabel("총평 작성자");
     await expect(c).toHaveValue("앞 문항", OPEN);
     const h = await slow(page, ["anaCell", "anaEnsure"], ms);
     await retype(page, c, "고친 문항", "앞 문항", h);

@@ -1,4 +1,4 @@
-// 항목 150 화면 시험: 내신 기출 › 문항 입력 [시험지로 AI 분석] 끝까지(가짜 AI tests/local/fake_ai.ts · 가짜 저장소 · 홈페이지 보내기는 응답 흉내).
+// 항목 150 화면 시험: 내신 기출 › 문항 입력 [시험지 사진·PDF 올려 분석] 끝까지(가짜 AI tests/local/fake_ai.ts · 가짜 저장소 · 홈페이지 보내기는 응답 흉내).
 //   고르기·확인("맞습니까?") → 중복 경고(이미 등록된 시험입니다 → 그래도 새로 분석) → 올리기(열 수 없는 PDF 안내, PNG 두 장, 한 장 손으로 돌림)
 //   → 진행 카드(① 쪽 방향: 가짜 AI 가 둘째 쪽 90° → 브라우저가 돌린 그림을 올림 → ② 글자 읽기) → 미스매칭 경고(시험지의 학교가 다름 → 시험지 정보로 바꾸기)
 //   → ③ → 검수(목록 밖 난이도 경고 → 고르기, 초안 자동 저장) → 확정(writePaper) → ④ 확정한 문항으로 총평 → 문항 입력 표 · [한글 파일로 내려받기](.hwpx)
@@ -96,7 +96,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto(qinput(S.ga));
-  const aiBtn = page.getByRole("button", { name: "시험지로 AI 분석" });
+  const aiBtn = page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" });
   await expect(aiBtn).toBeEnabled();
   await aiBtn.click();
   const dlg = page.locator("dialog[open]");
@@ -207,7 +207,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   await expect(page.locator("#toasts")).toContainText(/확정했습니다\(문항 3개\)\.|확정한 문항으로 총평을 써서/);
   await expect(rv).toHaveCount(0);
   const table = page.getByRole("table", { name: "문항 입력 표" });
-  await expect(table.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 확률 서술");
+  await expect(table.getByLabel("3번째 줄 세부 내용")).toHaveValue("가상 확률 서술 문항입니다.");
   // 확정한 문항으로 쓴 총평이 끝나면 표를 다시 불러 총평 칸에(그동안 '④ 총평' 카드)
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue("가상 총평: 개념과 계산이 고르게 출제되었습니다.", { timeout: 60_000 });
   await expect(page.getByRole("region", { name: "AI 총평" })).toHaveCount(0);
@@ -217,7 +217,7 @@ test("고르기·확인 → 중복 경고 → 올리기 → 진행(회전 보정
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "한글 내려받기" }).click();
   const hx = page.getByRole("dialog", { name: "한글 파일 확인" });
-  await expect(hx.getByTestId("hwpx-notes")).toContainText("시험지 원문과 잇지 못해 저장된 문항 내용(분석표의 문항 내용)으로 넣은 문항: 2, 서답형 1.");
+  await expect(hx.getByTestId("hwpx-notes")).toContainText("시험지 원문과 잇지 못해 저장된 세부 내용(분석표의 세부 내용)으로 넣은 문항: 2, 서답형 1.");
   await shot(page, "ai_06b_한글파일_알림_1440");
   await hx.getByRole("button", { name: "그래도 내려받기" }).click();
   const d = await dl;
@@ -306,7 +306,7 @@ test("회전 보정 실패 → 멈춤·다시 하기 → 시험지 정보 고치
     return r.fallback();
   });
   await page.goto(qinput(S.ga));
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: PNG }, { name: "p2.png", mimeType: "image/png", buffer: PNG }]);
   await dlg.getByRole("button", { name: "다음" }).click();
@@ -394,7 +394,7 @@ test("올리기 중간 실패 → 같은 요청 열쇠로 이어 올리기", asy
     if (b?.action === "anaAiStart") starts.push({ key: b.client_key, res: await r.json() });
   });
   await page.goto(`/#/weiz/naesin/qinput?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${S.na}&g=2&e=${encodeURIComponent("2-기말")}`);
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   await dlg.getByLabel("시험지 그림 파일").setInputFiles([{ name: "p1.png", mimeType: "image/png", buffer: PNG }]);
   await dlg.getByRole("button", { name: "다음" }).click();

@@ -71,7 +71,7 @@ test("존칭·오타 정정: 서버 오류·끊김이면 창과 고른 것이 �
     if (b?.action !== "anaSpell") return r.fallback();
     return r.fulfill({ json: b.items?.length ? { ok: true, fixes: [{ id: "comment", wrong: "이였습니다", right: "이었습니다", reason: "맞춤법" }] } : { ok: true, disabled: false } });
   });
-  await page.locator(".head").getByRole("button", { name: "존칭·오타 검사" }).click();
+  await page.getByRole("button", { name: "존칭·오타 검사" }).click();
   const d = page.getByRole("dialog", { name: "존칭·오타 검사" });
   await expect(d).toContainText("고칠 곳이 1곳", { timeout: 15_000 });
   for (const [how, name] of [["500", "모두 고치기"], ["cut", "다시 저장"]] as const) {
@@ -182,7 +182,7 @@ test("기록 가져오기: 미리 보기 → 묻기(기존 문항은 교체된�
   await expect(lastToast(page)).toContainText("가져오기를 마쳤습니다", { timeout: 15_000 });
   await page.goto(input("중간"));
   await page.reload();
-  await expect(main(page).getByLabel("2번째 줄 문항 내용")).toHaveValue("가상 가져온 문항 둘", { timeout: 45_000 });
+  await expect(main(page).getByLabel("2번째 줄 세부 내용")).toHaveValue("가상 가져온 문항 둘", { timeout: 45_000 });
   expect(await contents()).toEqual(["가상 가져온 문항 하나", "가상 가져온 문항 둘"]);
   await expect(main(page).getByLabel("문항 분석 총평"), "문항 파일만 가져오면 총평은 그대로").toHaveValue("기본 계산 위주의 시험이었습니다.");
 });
@@ -252,7 +252,7 @@ test("AI 대상 과목: 저장을 보내는 도중 창을 닫으면 묻고 로�
 test("AI 검수 초안: 칸에 글을 치고 창을 닫으면 묻고 머무르면 글 그대로 · 저장이 끊긴 채 로그아웃해도 물음 · 저장한 뒤에는 묻지 않음", async ({ page }) => {
   const id = await reviewRun("기말");
   await openAs(page, OWNER, input("기말"));
-  const rv = page.getByRole("region", { name: "AI 분석 검수" }), c = rv.getByLabel("1번째 줄 문항 내용"), bad = rv.getByRole("alert").filter({ hasText: "저장 안 됨" });
+  const rv = page.getByRole("region", { name: "AI 분석 검수" }), c = rv.getByLabel("1번째 줄 세부 내용"), bad = rv.getByRole("alert").filter({ hasText: "저장 안 됨" });
   await expect(c).toHaveValue("가상 초안 1", { timeout: 45_000 });
   await c.click(); await c.fill("닫기 앞에 고친 초안");
   expect(await reloadAsks(page)).toEqual(["beforeunload"]);

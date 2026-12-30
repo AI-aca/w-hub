@@ -217,7 +217,7 @@ function subjectsCard(app: App): TemplateResult {
         <td class="act"><button class="btn sm" ?disabled=${i === list.length - 1} aria-label=${`${s.name} 아래로`} @click=${() => void moveSubject(app, list, i, "down")}>아래로</button></td>
         <td><label><input type="checkbox" .checked=${live(FLIP.get(s.id) ?? s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${FLIP.get(s.id) ?? s.active ? "사용" : "사용 안 함"}</label></td>
         <td class="note">${cnt(s.name) ?? (SG.countErr ? "?" : "…")}${cnt(s.name) === null ? "" : "건"}</td>
-        <td><button class="btn sm" ?disabled=${cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>삭제</button></td></tr>`)}</tbody></table></div>
+        <td><button class="btn sm bad" ?disabled=${cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>삭제</button></td></tr>`)}</tbody></table></div>
     <div class="an-tools" style="margin-top:10px"><input class="sel" style="width:220px" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
       <select class="sel" style="width:auto" aria-label="새 과목 입력 형식" @change=${(e: Event) => { SG.newLayout = (e.target as HTMLSelectElement).value; }}>
         <option value="basic" .selected=${live(SG.newLayout === "basic")}>단원·난이도형</option><option value="english" .selected=${live(SG.newLayout === "english")}>출처·유형형</option></select>
@@ -289,7 +289,7 @@ export function settingsMain(app: App): TemplateResult {
       <div class="note">AI 키와 모델 이름은 서버 설정에서 넣습니다(화면에는 키를 보이지 않음).</div>`)}</div>`;
 }
 /** 맨 위 바로 가기: 카드가 열 장 가까이 길게 이어져 아래 것(AI 지시문 등)이 첫 화면에 보이지 않는다(찾기 시험 12-26). 누르면 그 카드로 굴린다 */
-const JUMP: [string, string][] = [["학교 목록", "학교 목록"], ["선택 목록", "선택 목록"], ["단원 설명", "단원 설명(AI 문항 분석)"], ["기록 가져오기", "기록 가져오기"], ["AI 지시문", "AI 지시문(시험지로 AI 분석)"], ["AI 분석 대상 과목", "AI 분석 대상 과목"]];
+const JUMP: [string, string][] = [["학교 목록", "학교 목록"], ["선택 목록", "선택 목록"], ["단원 설명", "단원 설명(AI 문항 분석)"], ["기록 가져오기", "기록 가져오기"], ["AI 지시문", "AI 지시문(시험지 사진·PDF 올려 분석)"], ["AI 분석 대상 과목", "AI 분석 대상 과목"]];
 const cardAt = (title: string) => [...document.querySelectorAll<HTMLElement>("main .set-stack .card")].find((c) => (c.querySelector("h3")?.textContent ?? "").trim().startsWith(title));
 function jumpLine(): TemplateResult {
   return html`<nav class="ana-jump" aria-label="설정 바로 가기">${JUMP.map(([label, title]) => html`<button class="btn sm" @click=${() => cardAt(title)?.scrollIntoView({ block: "start", behavior: "smooth" })}>${label}</button>`)}</nav>`;
