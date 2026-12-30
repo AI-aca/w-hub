@@ -615,10 +615,12 @@ test("내신 표 정렬: 성적 통계 두 표 · 학생별 점수 · 우수자 
   const sel = page.getByLabel("학교", { exact: true });
   await sel.selectOption((await sel.locator("option", { hasText: "결과중" }).getAttribute("value"))!);
   const stu = main.locator("table.nr-st");
-  await press(stu, "앞 시험보다", "descending", ["결과가", "결과나"]);
-  await press(stu, "앞 시험보다", "ascending", ["결과나", "결과가"]);
+  await expect(stu.locator("tbody")).toContainText("결과가");
+  const none = (await first(stu)).filter((x) => x.startsWith("많은")); // 앞 시험이 이 학교 기말에 넣은 학생: 견줄 앞 시험이 없어 어느 쪽 정렬이든 맨 아래(처음 차례 그대로)
+  await press(stu, "앞 시험보다", "descending", ["결과가", "결과나", ...none]);
+  await press(stu, "앞 시험보다", "ascending", ["결과나", "결과가", ...none]);
   await stu.locator("thead th").nth(2).click(); // 첫 시험(작년 2학기 기말) 점수
-  await expect.poll(() => first(stu)).toEqual(["결과나", "결과가"]);
+  await expect.poll(() => first(stu)).toEqual(["결과나", "결과가", ...none]);
   await shot(page, "79_내신_학생별점수_정렬");
   await prPhoto(page, 865, "naesin-student-sorted");
 });
