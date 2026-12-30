@@ -20,7 +20,7 @@ export const STATUS_KO: Record<string, string> = { in_progress: "응시 중", su
 /** 점수 글(0.5 단위) */
 export const pt = (n: number | null | undefined): string => (n == null ? "-" : Number.isInteger(n) ? String(n) : fix1(n));
 /** 총점 / 만점 */
-export const score = (t: number | null, m: number | null): string => (t == null ? "-" : `${pt(t)} / ${pt(m)}`);
+export const score = (t: number | null, m: number | null): string => (t == null ? "-" : `${pt(t)}\u00a0/\u00a0${pt(m)}`); // 붙임 빈칸: 좁은 칸에서 "5 /" 와 "10" 으로 꺾이지 않게
 /** 채점 상태 칩 */
 export const gradeChip = (s: string): TemplateResult => html`<span class=${s === "confirmed" ? "chip ok" : s === "ungraded" ? "chip warn" : "chip"}>${GRADE_KO[s] ?? s}</span>`;
 
