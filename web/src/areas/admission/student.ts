@@ -163,9 +163,9 @@ function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
         <td><button class="lnk" data-act="diag-summary" aria-pressed=${a.id === D.diag ? "true" : "false"} aria-label=${`${ymdhm(a.created_at)} 진단 요약 보기`} @click=${() => loadDiag(app, a.id)}>${dtcell(a.created_at)}</button></td>
         <td><span class="chip">${TERM_UP[a.stage]}</span>${a.no_terms?.length ? html` <span class="chip warn" title=${noTermText(a.no_terms)}>${a.no_terms.join(" · ")} 성적 없음</span>` : a.missing_terms ? html` <span class="chip warn" title="성적이 빠진 학기를 만점으로 본 점수입니다">성적 없는 학기 있음(만점으로 침)</span>` : nothing}${a.engine === "sci" ? html` <span class="chip" title="옮겨 온 채점 결과">옮겨 옴</span>` : nothing}</td>
         <td><b>${a.total ?? ""}점</b></td>
-        <td>${a.owner_ask ? askChip() : html`<span class="note">-</span>`}</td>
-        <td>${dv === null ? html`<span class="note">-</span>` : dv === 0 ? html`<span class="note">변화 없음</span>` : html`<b style=${dv > 0 ? "color:var(--ok)" : "color:var(--bad)"}>${dv > 0 ? "+" : ""}${dv}점</b>`}</td>
-        <td>${a.gate ? html`<span class=${GATE_CLS[a.gate]}>${GATE_KO[a.gate]}</span>` : html`<span class="note">-</span>`}</td>
+        <td>${a.owner_ask ? askChip() : nothing}</td>
+        <td>${dv === null ? nothing : dv === 0 ? html`<span class="note">변화 없음</span>` : html`<b style=${dv > 0 ? "color:var(--ok)" : "color:var(--bad)"}>${dv > 0 ? "+" : ""}${dv}점</b>`}</td>
+        <td>${a.gate ? html`<span class=${GATE_CLS[a.gate]}>${GATE_KO[a.gate]}</span>` : nothing}</td>
         <td>${a.has_advice ? "있음" : html`<span class="note">없음</span>`}</td><td>${a.by_name || html`<span class="note">이름 없음</span>`}</td>
         <td>${reportLink(app, sid, a)}</td>
         ${admin ? html`<td><button class="btn sm" ?disabled=${jobBusy()} title=${jobBusy() ? "작업이 끝난 뒤 숨길 수 있습니다" : ""} aria-label=${`${ymdhm(a.created_at)} 이 진단 숨기기`} @click=${() => void hideDiag(app, a)}>숨기기</button></td>` : nothing}</tr>`;

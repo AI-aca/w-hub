@@ -113,7 +113,7 @@ test("성적 누락 안내(원본 보고서 머리 경고): AI 채점이 빈 학
   const note = page.getByLabel("성적 누락 안내");
   await expect(note).toContainText("성적이 빠진 학기가 있습니다.");
   await expect(note).toContainText("2학년 1학기 · 2학년 2학기 · 3학년 1학기");
-  await expect(page.getByLabel("점수 기록").locator("tbody tr").first()).toContainText("빠진 학기 있음");
+  await expect(page.getByLabel("점수 기록").locator("tbody tr").first().locator("td").last(), "빠진 학기").toHaveText("있음");
   await widths(page, "성적 누락 안내(열람)", "30_성적누락_안내");
   await page.setViewportSize({ width: 360, height: 780 });
   expect(await note.evaluate((el) => el.scrollWidth <= el.clientWidth), "안내 가로 넘침 없음").toBe(true);

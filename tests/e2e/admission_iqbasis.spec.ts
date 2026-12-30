@@ -157,7 +157,7 @@ test("목록 [예상질문] 칸: 위 탭 [영재학교 | 과학고]마다 그 �
   const ans = (who: string) => row(page, who).locator("td").nth(7); // 질문 · 문항 · 답 · 답 차례(총괄 msg_6c7ae424412a 나)
   await expect(row(page, "가상기준둘다").locator("td").nth(5)).toHaveText("만듦"); // 열람: 단추 대신 뜻(찾기 시험 A32)
   await expect(ans("가상기준둘다").locator('[data-act="iq-answers"]')).toBeVisible();
-  await expect(ans("가상기준영재"), "영재학교용 묶음 없음").toHaveText("-");
+  await expect(ans("가상기준영재"), "영재학교용 묶음 없음").toHaveText("");
   await expect(row(page, "가상기준과고")).toHaveCount(0);
   await shot(page, "04_목록_두묶음");
   // 과학고 탭: 과학고용 묶음만 · 영재학교만 지원한 학생은 없음

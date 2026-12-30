@@ -121,9 +121,9 @@ test("지원 결과(입력): 원본 칸 · 학교 구분(영재학교·과학고
   await kind(page, "영재학교");
   await expect(page.locator(".content table.t thead th")).toHaveText(["학생", "센터", "학교", "영재학교 지원학교", "1차", "2차", "최종", "과학고 최종", "링크 복사", "문자 글", "고치기"]);
   await expect(await otherFin(page, a)).toHaveText("불합격");
-  // 영재학교 지원학교가 없으면 영재학교 합불은 고르는 칸 대신 '-'(까닭은 마우스 글) — 지원학교를 넣으면 고를 수 있음
+  // 영재학교 지원학교가 없으면 영재학교 합불은 고르는 칸 대신 빈칸(까닭은 마우스 글) — 지원학교를 넣으면 고를 수 있음
   await expect(a.locator("select")).toHaveCount(0);
-  await expect(a.getByTitle("영재학교 지원학교를 먼저 넣으세요")).toHaveText(["-", "-", "-"]);
+  await expect(a.getByTitle("영재학교 지원학교를 먼저 넣으세요")).toHaveText(["", "", ""]);
   await clean(page, "지원 결과(영재학교, 지원학교 없음)");
   await shot(page, "01a_영재학교_지원학교없음");
   await db`update admission.profiles set gifted_school = '가상영재학교' where track_id = ${S.tA}`;
@@ -237,7 +237,7 @@ test("넓은 화면·좁은 화면: 구분을 바꿔도 칸 너비가 같음 · 
     await kind(page, "영재학교");
     expect(await widths(), "구분을 바꿔도 칸 너비 같음").toEqual(sci);
     expect(await oneLine()).toBe(true);
-    await expect(await otherFin(page, b), "영재학교 합격 학생은 과학고 최종을 보이지 않음").toHaveText("-");
+    await expect(await otherFin(page, b), "영재학교 합격 학생은 과학고 최종을 보이지 않음").toHaveText("");
     await shot(page, "10_넓은화면_영재학교");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator(".content table.t").scrollIntoViewIfNeeded();

@@ -7,7 +7,7 @@
 //   7-D: '생기부 PDF' 카드(foreign_record.ts) — 업로드·원본 보기·읽은 글 보기·AI 자동 채점. AI 채점이 끝나면 점수·카드를 새 결과로 다시 읽고,
 //     채점 입력 칸은 저장하지 않은 고침이 없을 때만 새로 채운다(있으면 '새 AI 진단 결과가 있습니다' + [불러오기], 검수 L-5).
 //   총평(메모 report_md)은 점수 근거 카드 아래 읽기 칸으로 열람 이상 모두에게 보인다(원본 점수 근거 창 'AI 종합 평가 리포트', 검수 M-2). 없으면 칸이 없다.
-//   성적 누락 안내(원본 backend_logic.js 642~651 보고서 머리 경고): AI 채점이 2-1·2-2·3-1 성적 칸을 못 찾았으면(missing_terms) 점수 카드 아래 안내 · 이력 줄에 '빠진 학기 있음'.
+//   성적 누락 안내(원본 backend_logic.js 642~651 보고서 머리 경고): AI 채점이 2-1·2-2·3-1 성적 칸을 못 찾았으면(missing_terms) 점수 카드 아래 안내 · 점수 기록의 '빠진 학기' 칸에 '있음'.
 import { html, nothing, type TemplateResult } from "lit-html";
 import type { StuPart } from "../../shell/stuslot";
 import { live } from "lit-html/directives/live.js";
@@ -179,10 +179,10 @@ function histCard(app: App, id: string): TemplateResult {
   const th = sortTh(HS, app.redraw), list = sortRows(B.data!.list, [{ key: "at", label: "", value: (h) => h.created_at }, { key: "p", label: "", value: (h) => h.total }, { key: "by", label: "", value: (h) => h.by_name || null }], HS), on = B.data!.basis?.id;
   if (!list.length) return html`${nothing}`;
   return html`<div class="card" style="margin-bottom:12px" aria-label="점수 기록"><div class="ch"><h3>점수 기록</h3></div>
-    <div class="tbox rec-t"><table class="t"><thead><tr>${th("at", "일시")}${th("p", "점수")}<th>${TIE}</th><th>확인</th>${th("by", "넣은 사람")}</tr></thead><tbody>
+    <div class="tbox rec-t"><table class="t"><thead><tr>${th("at", "일시")}${th("p", "점수")}<th>${TIE}</th><th>생기부 확인</th><th>성적 주의</th>${th("by", "넣은 사람")}<th>넣은 방법</th><th>빠진 학기</th></tr></thead><tbody>
       ${list.map((h) => html`<tr class=${h.id === on ? "on" : ""}>
         <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${foPt(h.total)}</span></b></td><td><span title=${tieTitle(h.tb_string)} style="white-space:nowrap">${foTie(h.tb_string)}</span></td>
-        <td>${h.owner_ask ? askChip() : nothing}${h.owner_ask && h.alert ? " " : nothing}${h.alert ? ALERT : nothing}${h.owner_ask || h.alert ? nothing : html`<span class="note">-</span>`}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 진단</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}
+        <td>${h.owner_ask ? askChip() : nothing}</td><td>${h.alert ? ALERT : nothing}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}</td><td>${h.ai ? "AI" : h.by_name ? "직접" : nothing}</td><td>${h.missing_terms ? html`<span class="chip warn">있음</span>` : nothing}</td></tr>`)}
     </tbody></table></div></div>`;
 }
 

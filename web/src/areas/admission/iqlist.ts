@@ -66,7 +66,7 @@ export function openSlice(r: Row, force = false): void {
 /** 작업공간 A 면접 목록의 그 묶음 하나(왼쪽 종류 · 위 탭 학교). 한 칸에는 한 종류 단추만 · 칸 제목 '할 일' 없음(원장님 12-19, 총괄 msg_4dddd61655c8):
  *  part "q" = [생기부 질문 · 자소서 질문] 칸(관리만, 아니면 '-'): 만들기 전 [질문 만들기](그 학생 면접 화면을 엶) · 만든 뒤 [다시 만들기](확인 창 → 서버가 다시 만듦) · 만드는 중이면 그 표시(원장님 확정 12-19, 총괄 msg_224bb1dc4d1b)
  *    학생 답이 있으면 원장만 [다시 만들기](확인 창에 답 수), 다른 계정은 까닭 한 줄(서버 startIq 도 막음, 총괄 msg_fea2cdb2e323)
- *  part "n" = [질문 수] 칸 · part "an" = [답 수] 칸 · part "a" = [생기부 답 · 자소서 답] 칸: [답 확인]만 — 글과 단추를 한 칸에 두지 않음(총괄 msg_6c7ae424412a 나). 묶음이 없으면 '-' */
+ *  part "n" = [질문 수] 칸 · part "an" = [답 수] 칸 · part "a" = [생기부 답 · 자소서 답] 칸: [답 확인]만 — 글과 단추를 한 칸에 두지 않음(총괄 msg_6c7ae424412a 나). 묶음이 없으면 빈칸 */
 function sliceCell(app: App, r: Row, part: "q" | "n" | "an" | "a"): TemplateResult {
   if (!IL.data) return html`<span class="note">${IL.err ? "?" : "…"}</span>`;
   const x = of(r), { key } = sliceKey(r), set = x?.sets?.[key], run = !!x?.running?.includes(`iq_${key}`);
@@ -103,10 +103,10 @@ async function redo(app: App, r: Row): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); } finally { redoing = 0; }
   await loadIqList(app, IL.done);
 }
-const DASH = html`<span class="note">-</span>`;
+const DASH = html``; // 해당 없는 칸은 빈칸(12-30)
 
-/** 종류 하나(생기부 기반 · 자소서 기반)를 두 칸으로(작업공간 B 목록 — 한 칸에 한 종류 단추, 총괄 msg_4dddd61655c8): part "q" = 'N문항 · 답 M' 글(없으면 '-', 만드는 중이면 그 표시) ·
- *  part "a" = [답 확인](없으면 '-'). 기준(영재학교용·과학고용)이 둘이면 기준마다 한 줄(한 번에 한 묶음씩 연다). 목록에서 만들지 않음(그 학생 면접 화면 한 곳) */
+/** 종류 하나(생기부 기반 · 자소서 기반)를 두 칸으로(작업공간 B 목록 — 한 칸에 한 종류 단추, 총괄 msg_4dddd61655c8): part "q" = 'N문항 · 답 M' 글(없으면 빈칸, 만드는 중이면 그 표시) ·
+ *  part "a" = [답 확인](없으면 빈칸). 기준(영재학교용·과학고용)이 둘이면 기준마다 한 줄(한 번에 한 묶음씩 연다). 목록에서 만들지 않음(그 학생 면접 화면 한 곳) */
 function cell(app: App, r: Row, k: IqKind, part: "q" | "a"): TemplateResult {
   // 칸 자료를 받기 전·받지 못했을 때 모든 줄이 '미생성'으로 보이지 않게(#161)
   if (!IL.data) return html`<span class="note">${IL.err ? "?" : "…"}</span>`;

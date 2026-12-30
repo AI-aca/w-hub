@@ -126,7 +126,7 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
   if (skipped(r, k)) {
     // 영재학교 최종 합격 → 과학고 지원 안 함: 1차 자리에 줄마다 한 번만. 글은 칸 안에서 줄을 바꿔 칸 밖(2차·최종 자리)으로 넘치지 않는다(6-A, 화면_기준 4-3·5-5).
     //   사람이 넣어 둔 과학고 값(합·불)이 있으면 지우지 않고 한 번만 알린다('대기'는 아직 정하지 않은 값이라 알리지 않음)
-    if (k !== first) return html`<div style=${W}><span class="note" aria-hidden="true">-</span></div>`;
+    if (k !== first) return html`<div style=${W}></div>`;
     const kept = kindKeys(kind).filter((x) => r[x] === "합" || r[x] === "불");
     const what = kept.map((x) => `${PASS_KO[x].replace(/^과학고 | 합불$/g, "")} ${passWord(r[x] as string)}`).join(" · ");
     return html`<div style="${W};white-space:normal;word-break:keep-all;display:grid;gap:4px;justify-items:start"><span class="chip info wrap" style="border-radius:8px">${SCI_SKIPPED}</span>${kept.length
@@ -136,15 +136,15 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
       : nothing}</div>`;
   }
   const v = locked(r, k) ? "불" : picked(r, k) ?? shown(r[k]);
-  // 그 구분의 지원학교가 없으면 고를 수 없음(지원하지 않은 학교의 합격이 합격 사례로 들어가지 않게, 총괄 12-25). 이미 든 값은 지우지 않고 보이고, 값이 없으면 '-'
-  if (!schoolOf(r, kind)?.trim() && !(r[k] === "합" || v === "불")) return html`<div style=${W}><span class="note" title=${`${KIND_KO[kind]} 지원학교를 먼저 넣으세요`}>-</span></div>`;
+  // 그 구분의 지원학교가 없으면 고를 수 없음(지원하지 않은 학교의 합격이 합격 사례로 들어가지 않게, 총괄 12-25). 이미 든 값은 지우지 않고 보이고, 값이 없으면 빈칸
+  if (!schoolOf(r, kind)?.trim() && !(r[k] === "합" || v === "불")) return html`<div style="${W};min-height:16px" title=${`${KIND_KO[kind]} 지원학교를 먼저 넣으세요`}></div>`;
   if (!can(app, "admission", "editor") || !schoolOf(r, kind)?.trim()) return html`<div style=${W}><span class=${PASS_CLS[v] ?? "chip"}>${passWord(v)}</span></div>`;
   // 값(.selected)으로 맞춘다: 사람이 한 번 고른 칸은 'selected' 속성 바뀜을 따르지 않아, 학교 구분 탭을 오가면 앞 탭의 값이 남아 보였다(2차 '불'이 '합'으로 — 입시 걷기 12-25)
   return html`<div style=${W}><select class="sel pass" style="text-align-last:center" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
     @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
     ${["대기", "합", "불"].map((o) => html`<option value=${o} .selected=${live(v === o)}>${passWord(o)}</option>`)}</select></div>`;
 }
-/** 다른 구분의 최종(합·불만, 없으면 '-') — 한 줄에서 두 구분의 최종을 한눈에. 보던 구분의 최종 칸에 붙어 있어 '- 과학고 불'로 읽히던 것을 따로 칸으로(원장님 12-29).
+/** 다른 구분의 최종(합·불만, 없으면 빈칸) — 한 줄에서 두 구분의 최종을 한눈에. 보던 구분의 최종 칸에 붙어 있어 '- 과학고 불'로 읽히던 것을 따로 칸으로(원장님 12-29).
  *  영재학교 합격 학생은 과학고에 지원하지 않으므로 과학고 쪽은 보이지 않음 */
 function otherFinal(r: Row): "합" | "불" | null {
   const o = other(L.kind), v = r[kindKeys(o)[2]];
@@ -195,11 +195,11 @@ export function sciCols(app: App): Col<Row>[] {
     // 지원학교 칸도 너비 고정(칸 이름 '영재학교 지원학교'·'과학고 지원학교'가 달라도 같은 너비, 긴 이름은 칸 안에서 줄바꿈)
     { key: `t_${L.kind}`, label: `${ko} 지원학교`, value: (r) => schoolOf(r) || null, cell: (r) => html`<div style="width:120px">${schoolOf(r) || (L.kind === "sci" && giftedOnly(r) ? html`<span class="note" data-testid="adm-gifted-only">영재학교만</span>` : html`<span class="note">미정</span>`)}</div>` },
     pass(k1, "1차"), pass(k2, "2차"), pass(kf, "최종"),
-    { key: "of", label: `${KIND_KO[other(L.kind)]} 최종`, value: otherFinal, cell: (r) => { const v = otherFinal(r); return html`<div style="width:var(--pass-of,88px);margin-inline:auto"><span class=${v ? PASS_CLS[v] : "note"}>${v ? passWord(v) : "-"}</span></div>`; } }, // 너비 고정 — 구분을 바꿔 머리 글이 달라져도 칸이 그대로
+    { key: "of", label: `${KIND_KO[other(L.kind)]} 최종`, value: otherFinal, cell: (r) => { const v = otherFinal(r); return html`<div style="width:var(--pass-of,88px);margin-inline:auto">${v ? html`<span class=${PASS_CLS[v]}>${passWord(v)}</span>` : nothing}</div>`; } }, // 너비 고정 — 구분을 바꿔 머리 글이 달라져도 칸이 그대로
     ...(ed ? [
-      { key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
+      { key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html``
         : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>링크</button>`) },
-      { key: "sm", label: "문자 글", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
+      { key: "sm", label: "문자 글", value: () => null, cell: (r: Row) => (noLink(r) ? html``
         : html`<button class="btn sm" aria-label=${`${label(r)} 문자에 붙일 글 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>문자</button>`) },
       { key: "m", label: "고치기", value: () => null, cell: (r: Row) => html`<button class="btn sm" aria-label=${`${label(r)} 지원학교 · 담당 고치기`} @click=${(e: Event) => { stop(e); editDialog(app, r); }}>고치기</button>` },
     ] as Col<Row>[] : []),

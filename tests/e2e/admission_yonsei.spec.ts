@@ -390,7 +390,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 읽은 �
     await expect(p2.getByLabel("작업 진행")).toContainText("AI 자동 채점을 마쳤습니다", { timeout: 15_000 });
     expect(started).toEqual([`${f.id} true`]);
     await expect(p2.getByLabel("지금 점수")).toContainText("156점", { timeout: 10_000 });
-    await expect(p2.getByLabel("점수 기록")).toContainText("AI 진단");
+    await expect(p2.getByLabel("점수 기록")).toContainText("AI");
     await expect(p2.getByLabel("점수 넣기").getByLabel("영어 2학년 2학기"), "점수 넣기 칸도 새 진단 값").toHaveValue("B");
     await expect(p2.getByRole("textbox", { name: "총평", exact: true })).toHaveValue("가상 사정관 총평");
     await expect(p2.locator(".btn.pri")).toHaveText(["점수 저장"]);
