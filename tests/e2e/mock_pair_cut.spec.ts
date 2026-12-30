@@ -13,12 +13,12 @@ const EX: { cuts: [string, number, number][]; v: [number, number][] }[] = [
   { cuts: [["가상 가컷", 60, 60], ["가상 뒤컷", 20, 20]], v: [[70, 50], [70, 70], [40, 40]] },
 ];
 
-async function exam(rq: APIRequestContext, owner: string, round: number): Promise<number> {
-  const id = (await call(rq, owner, "mockCreate", { school_year: YEAR, round, title: `가상 모의고사 ${round}` }, S.wsA)).id;
+async function exam(rq: APIRequestContext, owner: string, round: number, year = YEAR, sciMax = 100): Promise<number> {
+  const id = (await call(rq, owner, "mockCreate", { school_year: year, round, title: `가상 모의고사 ${round}` }, S.wsA)).id;
   let g = await call(rq, owner, "mockGet", { id }, S.wsA);
-  const { cuts, v } = EX[round - 1], one = (area: string) => [{ id: null, no: "1", area, max: 100 }];
-  g = await call(rq, owner, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: YEAR, round, title: g.exam.title, date: "", conv: { math: "1", sci: "1" }, memo: "",
-    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: one("대수"), sci: one("물리") }, cutoffs: cuts.map(([name, math, sci]) => ({ name, math, sci, grp: null })) }, S.wsA);
+  const { cuts, v } = EX[round - 1], one = (area: string, max = 100) => [{ id: null, no: "1", area, max }];
+  g = await call(rq, owner, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: year, round, title: g.exam.title, date: "", conv: { math: "1", sci: "1" }, memo: "",
+    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: one("대수"), sci: one("물리", sciMax) }, cutoffs: cuts.map(([name, math, sci]) => ({ name, math, sci, grp: null })) }, S.wsA);
   g = await call(rq, owner, "mockTakerAdd", { id, student_ids: S.who }, S.wsA);
   const cells = (g.takers as J[]).flatMap((t) => (["math", "sci"] as const).map((s, i) => ({ attempt_id: t.id, item_id: g.items[s][0].id, value: v[S.who.indexOf(t.student_id)][i], from: null })));
   await call(rq, owner, "mockPaste", { id, cells }, S.wsA);
@@ -113,4 +113,25 @@ test("두 시험 합산 · 비교: 커트라인에 0.1점도 안 되게 모자�
   await expect(page.locator("table[aria-label=\"두 시험 합산 · 비교\"] tbody tr td:last-child")).toHaveText(["+40.0", "0.1 미만 모자람", "−20.0"]);
   await expect(page.locator(".kpis .kpi").filter({ hasText: "가상 가컷 커트라인 이상" })).toContainText("1명");
   await page.screenshot({ path: "test-results/shots/mock_pair_cut_tiny.png" });
+});
+
+// 환산 만점이 다른 두 시험(200 · 220): 점수를 그대로 빼면 제자리인 학생도 오르내린 것으로 나온다 → 앞 시험보다 · 오른/내린 학생을 '-' 로 두고 까닭을 적는다
+test("두 시험 합산 · 비교: 두 시험의 환산 만점이 다르면 오르내린 점수와 오른 · 내린 학생을 셈하지 않고 까닭을 적음", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const owner = await token(request, OWNER.email, OWNER.email), year = YEAR + 1;
+  await exam(request, owner, 1, year);
+  const e2 = await exam(request, owner, 2, year, 120);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, OWNER.email, OWNER.email);
+  await page.goto(`/#/${S.wsA}/mock/${e2}/total?w=sum`);
+  const tb = page.locator("table[aria-label=\"두 시험 합산 · 비교\"]"), card = (t: string) => page.locator(".kpis .kpi").filter({ hasText: t }).locator(".v");
+  await expect(tb.locator("tbody tr")).toHaveCount(3);
+  await expect(page.getByTestId("pair-max").locator("th"), "만점 줄").toHaveText(["만점", "", "", "", "", "100", "100", "200", "100", "120", "220", "420", "", ""]);
+  await expect(tb.locator("tbody tr td:nth-child(12)"), "합계는 그대로").toHaveText(["300.0", "220.0", "180.0"]);
+  await expect(tb.locator("tbody tr td:nth-child(13)"), "앞 시험보다").toHaveText(["-", "-", "-"]);
+  await expect(card("오른 학생")).toHaveText("-");
+  await expect(card("내린 학생")).toHaveText("-");
+  await expect(page.locator(".content .note").last()).toContainText("두 시험의 환산 만점이 달라(1차 200점 · 2차 220점)");
 });
