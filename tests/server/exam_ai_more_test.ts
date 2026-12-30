@@ -301,7 +301,7 @@ Deno.test({ name: "AI 확정: 다른 줄에 같은 메모 · 일부만 같은 �
   const kk = key("바다중", { grade: 1, semester: 2 }), M = "\n[메모] ";
   const old = [{ no: "1", content: `옛 하나${M}오류` }, { no: "2", content: `옛 둘${M}다시 보기` }];
   ok200(await W("ed", "anaSave", { ...kk, base: 0, author: "", comment: "", memo: "", questions: old }));
-  const id = await start("ed", kk, [{ meta: META({ school: { text: "바다중학교" }, grade: { text: "1학년", value: 1 }, semester: { text: "2학기", value: 2 }, period: { text: "2학기 중간고사", value: "중간" } }), qs: qs(3) }]);
+  const id = await start("ed", kk, [{ meta: META({ school: { text: "바다중학교" }, grade: { text: "1학년", value: 1 }, semester: { text: "2학기", value: 2 }, period: { text: "2학기 중간고사", value: "중간" } }), qs: qs(3) }], { dup_ok: true });
   const g = await wait(id, ["review"]), d = g.run.draft;
   const memo = ["오류 아님", "", "다시 보기"], mine = d.questions.map((q: J, i: number) => (memo[i] ? { ...q, content: `새 문항 ${i + 1}${M}${memo[i]}` } : q));
   ok200(await W("ed", "anaAiDraft", { run_id: id, draft_ver: g.run.draft_ver, questions: mine, ids: d.ids, cats: d.cats, comment: "", author: "" }));
