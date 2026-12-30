@@ -143,7 +143,7 @@ export default [
         await undo({ q_id: null, field: f, before: now, after: String(d.before ?? ""), label: d.label });
       } else {
         if (!isQField(d.field)) fail("되돌릴 수 있는 칸이 아닙니다.");
-        if (d.field === "note") fail("비고 칸은 세부 내용으로 합쳤습니다. 세부 내용에서 고쳐 주세요.", 409, "not_undoable");
+        if (d.field === "note") fail("비고 칸은 세부 내용으로 합칩니다. 잠시 뒤 화면을 새로 고쳐 세부 내용에서 고쳐 주세요.", 409, "not_undoable");
         const f = d.field as QField, r = rows.find((x) => x.id === d.q_id);
         if (!r) fail("삭제된 줄입니다. 먼저 줄 삭제를 되돌리세요.", 409, "row_deleted");
         if (r![f] !== String(d.after ?? "")) fail("그 뒤에 이 칸이 또 바뀌었습니다. 다시 불러온 뒤 해 주세요.", 409, "cell_conflict");

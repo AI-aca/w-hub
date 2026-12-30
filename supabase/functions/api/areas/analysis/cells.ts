@@ -27,7 +27,7 @@ interface Cell { q_id: number | null; field: QField | PaperField; value: unknown
 function cellIn(x: Record<string, unknown>): Cell {
   const q = qIdIn(x.q_id);
   if (q === null ? !isPaperField(x.field) : !isQField(x.field)) fail(q === null ? "시험 칸은 작성자·총평·비고입니다." : "고칠 수 없는 칸입니다.");
-  if (q !== null && x.field === "note") fail("비고 칸은 세부 내용으로 합쳤습니다. 화면을 새로 고친 뒤 세부 내용에 적어 주세요.", 400, "old_screen");
+  if (q !== null && x.field === "note") fail("비고 칸은 세부 내용으로 합칩니다. 지금은 비고를 고칠 수 없습니다(적어 둔 비고는 그대로 있습니다). 잠시 뒤 화면을 새로 고쳐 세부 내용에 적어 주세요.", 400, "old_screen");
   return { q_id: q, field: x.field as QField | PaperField, value: x.value, from: x.from };
 }
 const fromText = (v: unknown) => (v == null ? "" : String(v));
