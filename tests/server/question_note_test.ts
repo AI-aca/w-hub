@@ -267,7 +267,8 @@ Deno.test({ name: "합치면 2,000자를 넘는 틈 비고: 읽을 때 자르지
     const q = (await sheet()).questions[0], all = `${big}\n[메모] ${big2}`;
     eq(q.content, all, way);
     const cell = { q_id: q.id, field: "content", value: big, from: all };
-    ok200(await W("o", way, way === "anaCell" ? { id: S.p, ...cell } : { id: S.p, cells: [cell] }));
+    if (way === "anaCells") { const no = await W("o", way, { id: S.p, cells: [cell] }); eq([no.status, no.json.code], [409, "memo_lost"], "여러 칸은 없어질 메모를 먼저 물음"); }
+    ok200(await W("o", way, way === "anaCell" ? { id: S.p, ...cell } : { id: S.p, cells: [cell], memo_ok: true }));
     eq((await sheet()).questions[0].content, big, `${way}: 지운 메모는 그대로 없음`);
     await run(MIG);
     eq(await now(S.p), [[big, big2]], `${way}: 0054 를 다시 돌려도 같음`);
