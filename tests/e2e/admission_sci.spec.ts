@@ -134,6 +134,12 @@ test("지원 결과(입력): 원본 칸 · 학교 구분(영재학교·과학고
   await page.goto("/#/weiz/apply");
   await kind(page, "영재학교");
   await expect(a.getByLabel("가상과갑 영재학교 1차 합불"), "과학고 1차 '불'이어도 영재학교는 따로").toBeEnabled();
+  // 1280: 합불을 고르는 칸이 있어도 표가 옆으로 넘치지 않아 끝의 [고치기]까지 다 보임
+  const was = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => page.locator(".content table.t").evaluate((t) => { let e = t.parentElement; while (e && !/auto|scroll/.test(getComputedStyle(e).overflowX)) e = e.parentElement; return e ? e.scrollWidth - e.clientWidth : -1; }), { message: "1280 에서 표가 넘친 폭(px)" }).toBeLessThanOrEqual(1);
+  await prShot(page, 862, "apply-list-pick-1280", 1280);
+  await page.setViewportSize(was);
   await a.getByLabel("가상과갑 영재학교 1차 합불").selectOption("합");
   await expect(a.getByLabel("가상과갑 영재학교 2차 합불")).toHaveValue("대기");
   await expect.poll(async () => (await db`select gifted_1st from admission.profiles where track_id = ${S.tA}`)[0].gifted_1st, "1차 저장 뒤 최종 고르기(입시 칸 ver)").toBe("합");
