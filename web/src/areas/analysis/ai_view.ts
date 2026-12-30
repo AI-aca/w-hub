@@ -1,4 +1,4 @@
-// 시험지로 AI 분석(항목 150) — 문항 입력 화면 안의 카드: 진행 표시(① 쪽 방향 → ② 글자 읽기 → ③ 문항 분석, 실패하면 [다시 하기])
+// 시험지 사진·PDF 올려 분석(항목 150) — 문항 입력 화면 안의 카드: 진행 표시(① 쪽 방향 → ② 글자 읽기 → ③ 문항 분석, 실패하면 [다시 하기])
 //   · 검수(AI 초안을 공용 입력 표와 같은 칸 구성 fieldsOf 로 고치기, 고친 것은 anaAiDraft 로 자동 저장) · 확정(anaAiConfirm = 기존 writePaper).
 //   ④ 총평은 원장님 프롬프트 순서대로 확정한 문항으로 쓴다: 확정하면 문항 입력 표로 돌아오고 '총평 쓰는 중' 카드를 보이다가 끝나면 표를 다시 불러 총평 칸을 보인다
 //   (실패하면 [총평 다시]). [문항 리포트]·[홈페이지로 보내기]는 지금 그대로 쓴다(총평을 쓰는 동안 홈페이지 보내기는 서버가 409).
@@ -11,6 +11,7 @@ import { ask, errMsg, toast, clearToast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { codesOf, loadList, loadMarks, subjectsOf } from "./state";
 import { openEditor } from "./editor";
+import { withMemoAsk } from "./memo_ask";
 import { act, AIS, type Draft, follow, type GetRes, type Job, resetAi, retryRotate, rotateUp, type Run, tick, upStalled } from "./ai_state";
 import type { Deg } from "./ai_image";
 import { openTranscript } from "./ai_text";
@@ -29,7 +30,7 @@ const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source"
 const COL_W: Record<QField, string> = {
   no: "width:72px", form: "width:118px", source: "width:118px", qtype: "width:118px",
   // 단원 칸은 긴 이름('[중3] 다항식의 곱셈과 인수분해 (15개정)')이 잘리지 않게 넓힘(항목 150 실제 AI 확인 12-22)
-  unit: "width:330px", difficulty: "width:96px", variant: "width:96px", content: "min-width:240px", note: "min-width:120px",
+  unit: "width:330px", difficulty: "width:96px", variant: "width:96px", content: "min-width:240px", note: "",
 };
 const blankQ = (): Question => ({ no: "", form: "", source: "", qtype: "", unit: "", difficulty: "", variant: "", content: "", note: "" });
 
@@ -260,7 +261,8 @@ async function confirmOnce(app: App, force: boolean, at: RunAt & { acks: string[
   if (draftEnd(d)) return;
   try {
     const ver = AIS.draft === d ? AIS.draftVer : (d && vers.get(d)) ?? at.ver; // 이 초안의 번호(옮겼으면 옮긴 시험의 것이 아니라)
-    const r = await api<ConfirmRes>("anaAiConfirm", { ws: at.ws, run_id: at.id, draft_ver: ver, force, acks: at.acks });
+    const r = await withMemoAsk((memo_ok) => api<ConfirmRes>("anaAiConfirm", { ws: at.ws, run_id: at.id, draft_ver: ver, force, acks: at.acks, memo_ok }));
+    if (!r) return;
     if (AIS.runId !== at.id) { // 이미 다른 시험을 보고 있다: 결과만 알리고 지금 화면은 그대로
       if (r.need_ack || r.conflict) toast(`${away(at)}확정하지 못했습니다(${r.need_ack ? "확인할 것이 남음" : "다른 분이 먼저 고침"}). 그 시험을 열어 다시 확인해 주세요.`, "bad", { keep: true });
       else { toast(`${away(at)}확정했습니다(문항 ${r.n ?? ""}개).`, "ok"); void loadList(app, true, false); void loadMarks(app, true); }

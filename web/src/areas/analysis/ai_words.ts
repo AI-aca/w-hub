@@ -1,11 +1,11 @@
-// 시험지로 AI 분석 — 서버가 주는 점검 글(원문 점검 · AI 분석 결과 점검 · 확정 전 확인)을 선생님이 읽는 말로 바꿔 보인다.
+// 시험지 사진·PDF 올려 분석 — 서버가 주는 점검 글(원문 점검 · AI 분석 결과 점검 · 확정 전 확인)을 선생님이 읽는 말로 바꿔 보인다.
 //   서버 글(lib/exam_ai.ts analyzeOf · lib/exam_ai_qs.ts readChecks · lib/exam_ai_run.ts todoOf)에는 AI 응답의 칸 이름(question_format 등)과
 //   쪽 열쇠(f1p2 = 1번 파일 2쪽)가 그대로 들어 있다. 뜻은 그대로 두고 화면에서만 바꾼다(확인 열쇠 todo key · 저장 값은 그대로).
 import { AIS } from "./ai_state";
 
 /** AI 응답 칸 이름 → 화면 이름 */
 const FIELD_KO: Record<string, string> = {
-  question_format: "형태", form: "형태", difficulty: "난이도", category: "범주", unit: "단원", content: "문항 내용", number: "번호", note: "비고",
+  question_format: "형태", form: "형태", difficulty: "난이도", category: "범주", unit: "단원", content: "세부 내용", number: "번호", note: "메모",
   difficulty_reason: "난이도 까닭", source: "출처", qtype: "유형", variant: "변형 유무", questions: "문항 목록", shared: "공통 자료 목록", review: "확인 요청 목록",
 };
 const field = (k: string) => FIELD_KO[k] ?? "칸";
@@ -45,7 +45,7 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^id '[^']*' 은 보낸 문항에 없음$/, () => "읽은 시험지 문항 가운데 어느 것인지 이어지지 않음"],
   [/^id 가 없음$/, () => "어느 문항의 결과인지 표시가 없음"],
   [/^문항 결과가 객체가 아님$/, () => "문항 결과를 읽지 못함"],
-  [/^content 가 비었거나 글자가 아님$/, () => "문항 내용이 비었거나 읽지 못함"],
+  [/^content 가 비었거나 글자가 아님$/, () => "세부 내용이 비었거나 읽지 못함"],
   [/^unit '(.*)' 은 보낸 단원 목록에 없음$/, (m) => `단원 '${m[1]}' 은 단원 목록에 없음`],
   [/^uncertain 이 참·거짓이 아님$/, () => "확인 필요 표시를 읽지 못함"],
   [/^subject_check 값 '(.*)' 은 match·mismatch·unknown 이 아님$/, () => "AI 가 과목 확인 결과를 정해진 꼴로 주지 않음"],
@@ -54,7 +54,7 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^쪽 종류 '(.*)' 은 정해진 값이 아님$/, (m) => `쪽 종류 '${m[1]}' 은 알 수 없는 종류`],
   [/^쪽 종류\(kind\)가 없음$/, () => "쪽 종류가 없음"],
   [/^continued 가 참·거짓이 아님$/, () => "이어진 문항 표시를 읽지 못함"],
-  [/^blocks 가 목록이 아님$/, () => "문항 내용을 읽지 못함"],
+  [/^blocks 가 목록이 아님$/, () => "문항 글을 읽지 못함"],
   [/^([a-z_]+) 가 목록이 아님$/, (m) => `${field(m[1])}을 읽지 못함`],
   [/^([a-z_]+) 가 글자가 아님$/, (m) => `${field(m[1])} 칸을 글로 읽지 못함`],
   [/^정해진 종류\(text·choices·box·table·figure\)가 아닌 블록 (\d+)개 — 한글 파일에서 빠짐$/, (m) => `글 · 선지 · 보기 · 표 · 그림이 아닌 조각 ${m[1]}개 — 한글 파일에서 빠짐`],

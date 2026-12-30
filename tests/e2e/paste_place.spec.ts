@@ -234,7 +234,7 @@ test("내신 성적 입력: 점수 먼저 치고 이름 고르기 · 고치기 �
 test("기출 문항 입력표: 가운데 빈칸은 있던 글 그대로 · 칸 안 줄바꿈이 있어도 아래로 밀리지 않음", async ({ page }) => {
   await open(page, `${S.wsA}/analysis/input`);
   await page.getByRole("link", { name: /^가상중 2학년 1학기 중간/ }).click();
-  const q = [1, 2].map((i) => page.getByLabel(`${i}번째 줄 문항 내용`));
+  const q = [1, 2].map((i) => page.getByLabel(`${i}번째 줄 세부 내용`));
   await values(q, ["가상 문항 1", "가상 문항 2"]);
   await paste(q[0], "\n가상 고친 문항 2\n");
   await expect(toasts(page)).toContainText("빈칸 1개는 있던 값을 그대로");
