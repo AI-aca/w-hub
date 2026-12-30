@@ -10,6 +10,7 @@
 //   주소의 반이 없거나 모양이 다르면(05 등) 바른 주소로 바꿔 적고, 명단에 없는 학생이면 학생을 빼고 알린다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
+import { blankLast } from "../../shared/core/blank_last";
 import { focusPick } from "../../shared/core/class_focus";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -154,7 +155,7 @@ function colsOf(d: EvResp): Col[] {
     ...sci.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => noRec(r) ? null : r.sub[s.id] ?? null, num: true })), { k: "sci", l: "과학", v: (r) => noRec(r) ? null : r.sci, num: true },
     { k: "ntM", l: "오답노트 미흡", v: (r) => noRec(r) ? null : r.ntM, num: true }, { k: "ntS", l: "이론노트 미흡", v: (r) => noRec(r) ? null : r.ntS, num: true },
     { k: "mock", l: MOCK_MEAN, v: (r) => r.mockRecent, num: true }, { k: "final", l: "최종", v: (r) => noRec(r) ? null : r.final, num: true },
-    { k: "h1", l: "1지망 판단", v: (r) => r.h1?.m ?? -999 },
+    { k: "h1", l: "1지망 판단", v: (r) => r.h1?.m ?? null },
   ];
 }
 /** 화면 정렬 차례(D.sort · D.desc) */
@@ -163,9 +164,7 @@ function sorted(d: EvResp, cols: Col[]): EvRow[] {
   return [...d.rows].sort((a, b) => {
     if (noRec(a) !== noRec(b)) return noRec(a) ? 1 : -1; // 기록 없음 학생은 어느 정렬이든 맨 아래
     const x = sc.k === "name" ? a.name : sc.v(a), y = sc.k === "name" ? b.name : sc.v(b); // 이름 정렬은 구별 글까지(이름이 같으면 학교 차례)
-    if (sc.k === "sch" && (x == null) !== (y == null)) return x == null ? 1 : -1; // 학교가 빈 학생은 어느 쪽이든 아래
-    const c = typeof x === "number" && typeof y === "number" ? x - y : x == null ? 1 : y == null ? -1 : String(x).localeCompare(String(y), "ko");
-    return D.desc ? -c : c;
+    return blankLast(x, y, D.desc); // 빈 값(모의고사를 안 봄 · 1지망 없음 · 학교 없음)은 어느 쪽이든 아래
   });
 }
 /** 엑셀: 시트 하나(머리 한 줄 + 학생 줄). 1지망 판단은 학교 · 판단 · 안전선과의 차이 세 칸으로 나눔 */
