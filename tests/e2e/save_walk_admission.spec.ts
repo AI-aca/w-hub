@@ -121,7 +121,7 @@ test("자소서 편집: 쓰는 중에 화면이 저절로 다시 불러와도(�
   await lock(false);
   await expect(fb).toHaveValue("가상 쓰던 피드백");
   await saveEssay(page);
-  await expect(w).toContainText("선생님 의견");
+  await expect(w).toContainText("같은 문항의 의견을 먼저 저장했습니다");
   await w.getByRole("button", { name: "취소" }).click();
   expect(await fbNow(), "피드백도 덮이지 않음").toBe("가상 그사이 피드백");
 });
@@ -130,7 +130,7 @@ test("첨삭 달기: 서버 오류·끊김이면 창이 열린 채 메모가 남
   await openAs(page, "owner@test.kr", edUrl());
   const ta = page.getByRole("textbox", { name: "자소서 글" });
   await expect(ta).not.toHaveValue("", { timeout: 15_000 });
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await ta.evaluate((el: HTMLTextAreaElement) => { const s = el.value.indexOf("가상 실험"); el.focus(); el.setSelectionRange(s, s + 5); el.dispatchEvent(new Event("mouseup", { bubbles: true })); });
   await page.getByRole("button", { name: "색·메모 달기" }).click();
   const ad = dlg(page, "첨삭 달기");
@@ -149,7 +149,7 @@ test("첨삭 달기: 서버 오류·끊김이면 창이 열린 채 메모가 남
   await ad.getByRole("button", { name: "저장" }).click();
   await expect(lastToast(page)).toContainText("첨삭을 달았습니다.");
   await page.reload();
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await expect(page.locator(".ps-alist li")).toContainText(["가상 걷기 첨삭 메모"], { timeout: 15_000 });
   await expect(page.locator("mark.ps-mk")).toContainText("가상 실험");
 });

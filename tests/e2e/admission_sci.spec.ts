@@ -10,6 +10,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page, type Rou
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { prShot } from "./pr_shot";
 import { closeChecks, type DlgCase, noOverflow, saveChecks } from "./dlg_checks";
 
 test.describe.configure({ mode: "serial" });
@@ -126,6 +127,8 @@ test("지원 결과(입력): 원본 칸 · 학교 구분(영재학교·과학고
   await expect(a.getByTitle("영재학교 지원학교를 먼저 넣으세요")).toHaveText(["", "", ""]);
   await clean(page, "지원 결과(영재학교, 지원학교 없음)");
   await shot(page, "01a_영재학교_지원학교없음");
+  await prShot(page, 862, "apply-list");
+  await prShot(page, 862, "apply-list-1280", 1280);
   await db`update admission.profiles set gifted_school = '가상영재학교' where track_id = ${S.tA}`;
   await page.goto("about:blank");
   await page.goto("/#/weiz/apply");
@@ -458,14 +461,14 @@ test("합불 저장 실패·연결 끊김(품질 1차): 알림이 뜨고 고른 
   });
   // 서버 오류(500)
   await sel.selectOption("합");
-  await expect(page.locator(".toast").last()).toContainText("합불 상태 저장 실패: 가상 서버 오류");
+  await expect(page.locator(".toast").last()).toContainText("지원 결과 저장 실패: 가상 서버 오류");
   await expect(sel, "서버 값으로 되돌아감").toHaveValue("대기");
   await expect(b.getByLabel("가상과을 과학고 2차 합불")).toBeEnabled();
   await shot(page, "q6_05_합불_저장실패", false);
   // 연결 끊김
   mode = "cut";
   await sel.selectOption("불");
-  await expect(page.locator(".toast").last()).toContainText("합불 상태 저장 실패: 서버에 연결하지 못했습니다.");
+  await expect(page.locator(".toast").last()).toContainText("지원 결과 저장 실패: 서버에 연결하지 못했습니다.");
   await expect(sel).toHaveValue("대기");
   await expect(b.getByLabel("가상과을 과학고 2차 합불"), "1차 '불'로 잠기지 않음").toBeEnabled();
   expect((await db`select coalesce(p.result_1st, '') as r from people.student_tracks t left join admission.profiles p on p.track_id = t.id where t.id = ${S.tB}`)[0].r, "DB 는 그대로").toBe("");
@@ -484,7 +487,7 @@ test("합불 저장 표시·동시 수정(6-A): 다른 사람이 먼저 바꾸�
   const cur = ((await call(request, "admList")).rows as J[]).find((r) => r.track_id === S.tB)!;
   await call(request, "admPassSave", { track_id: S.tB, key: "result_1st", value: "합", ver: cur.ver });
   await sel.selectOption("불");
-  await expect(page.locator(".toast").last()).toContainText("다른 분이 먼저 가상과을 학생의 합불을 바꿨습니다. 최신 값을 다시 불러왔으니 확인한 뒤 다시 골라 주세요.");
+  await expect(page.locator(".toast").last()).toContainText("다른 분이 먼저 가상과을 학생의 결과를 바꿨습니다. 최신 값을 다시 불러왔으니 확인한 뒤 다시 골라 주세요.");
   await expect(page.locator(".hsave")).toHaveText("저장 안 됨");
   await expect(page.locator(".hsave").getByRole("button"), "충돌은 다시 보내지 않음(남의 값을 덮지 않게)").toHaveCount(0);
   await expect(sel, "최신 값(남이 고른 합)").toHaveValue("합");
@@ -502,7 +505,7 @@ test("합불 저장 표시·동시 수정(6-A): 다른 사람이 먼저 바꾸�
     return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류", code: "server_error" }) });
   });
   await b.getByLabel("가상과을 과학고 최종 합불").selectOption("합");
-  await expect(page.locator(".toast").last()).toContainText("합불 상태 저장 실패: 가상 서버 오류");
+  await expect(page.locator(".toast").last()).toContainText("지원 결과 저장 실패: 가상 서버 오류");
   await expect(b.getByLabel("가상과을 과학고 최종 합불")).toHaveValue("대기");
   fail = false;
   await page.locator(".hsave").getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" }).click();
@@ -531,12 +534,12 @@ test("합불 다시 보내기(PR #110 검수 중간): 저장 실패 뒤 그사�
     return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류", code: "server_error" }) });
   });
   await sel.selectOption("합");
-  await expect(page.locator(".toast").last()).toContainText("합불 상태 저장 실패: 가상 서버 오류");
+  await expect(page.locator(".toast").last()).toContainText("지원 결과 저장 실패: 가상 서버 오류");
   await expect(sel, "다시 읽은 목록 = 남의 값").toHaveValue("불");
   fail = false;
   await page.locator(".hsave").getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" }).click();
   // 다시 보내기는 처음 고를 때의 ver 로 보낸다 → 서버 409 → 충돌 안내, 다시 보내기 단추 없음, 남의 값 그대로
-  await expect(page.locator(".toast").last()).toContainText("다른 분이 먼저 가상과을 학생의 합불을 바꿨습니다.");
+  await expect(page.locator(".toast").last()).toContainText("다른 분이 먼저 가상과을 학생의 결과를 바꿨습니다.");
   await expect(page.locator(".hsave")).toHaveText("저장 안 됨");
   await expect(page.locator(".hsave").getByRole("button")).toHaveCount(0);
   await expect(sel).toHaveValue("불");

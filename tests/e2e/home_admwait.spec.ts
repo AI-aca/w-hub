@@ -277,7 +277,7 @@ test("작업공간 A: 지난 학년도에 결과를 적지 않은 학생이 있�
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   const yr = page.locator(".cond").getByLabel("입시 학년도", { exact: true });
   await expect(yr).toHaveValue("2027");
-  await expect(page.locator(".cond .adm-why")).toHaveText("결과를 적지 않은 학생 1명");
+  await expect(page.locator(".cond .adm-why")).toHaveText("합격 여부를 아직 안 넣은 학생 1명이 있어 이 학년도를 열었습니다");
   await expect(page, "고른 학년도는 늘 주소에").toHaveURL(/[?&]y=2027(&|$)/);
   sql(`insert into admission.profiles (track_id, work_manage, result_final, created_by, updated_by)
     select t.id, true, '불', 'owner@test.kr', 'owner@test.kr' from people.student_tracks t where t.student_id = '${id}'`);

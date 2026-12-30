@@ -162,7 +162,7 @@ test("합격 사례: 저장한 문장이 있으면 줄이 '원본 삭제됨'으�
   await expect(row("가상합격하나").first()).toBeVisible();
   await shot(page, "21_합격사례");
   if (BEFORE) return;
-  for (const [t, keep] of [["가상합격하나", "문장 1개"], ["가상합격둘", "목록 줄까지"]]) await purge(page, () => page.getByRole("button", { name: new RegExp(`${t}.*완전히 삭제`) }).click(), [t, keep], `22_${t}_확인창`);
+  for (const [t, keep] of [["가상합격하나", "문장 1건"], ["가상합격둘", "목록 줄까지"]]) await purge(page, () => page.getByRole("button", { name: new RegExp(`${t}.*완전히 삭제`) }).click(), [t, keep], `22_${t}_확인창`);
   await page.reload();
   // 남은 줄은 숨긴 파일 쪽으로 옮겨 감
   await page.getByLabel("숨긴 파일 보기").check();

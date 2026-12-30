@@ -195,7 +195,7 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await press(ac.locator("summary"));
   await expect(ac).toContainText(ASG);
   const kinds = page.getByRole("tablist", { name: "예상질문 종류" });
-  await press(kinds.getByRole("tab", { name: /자소서 기반/ }));
+  await press(kinds.getByRole("tab", { name: /자소서로 만든/ }));
   await press(page.getByRole("button", { name: "질문 만들기", exact: true }).first());
   await press(page.getByRole("dialog").getByRole("button", { name: "만들기" }));
   await expect(page.getByText("가상 AI 면접 질문 1").first()).toBeVisible({ timeout: 90_000 });

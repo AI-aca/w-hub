@@ -206,7 +206,7 @@ test("선생님 자소서 편집창(1440): 색이 쓰는 칸 안에 · 글자와
   await cdp.send("Input.insertText", { text: "가상한" });
   await aligned(ta, "조합 끝난 뒤");
   // [첨삭] 탭 목록을 누르면 쓰는 칸의 그 문장을 고름(원본 goTo)
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await page.locator(".ps-side .ps-alist li .ps-qbtn").filter({ hasText: "스무째 줄에 쓴" }).click();
   const sel = await ta.evaluate((t: HTMLTextAreaElement) => t.value.slice(t.selectionStart, t.selectionEnd));
   expect(sel).toBe("스무째 줄에 쓴");
@@ -262,7 +262,7 @@ test("학생 링크 자소서(1440): 색이 쓰는 칸 안에 · 칠한 곳을 �
   const tip = await tipAt(page, ta, 0);
   await expect(tip).toContainText("가상 첨삭 메모: 실험을 더 자세히");
   await shot(page, "06_학생_자소서_커서메모_1440", false);
-  await page.getByRole("tab", { name: /첨삭 메모/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await page.locator(".ps-side .ps-qbtn").filter({ hasText: "스무째 줄에 쓴" }).click();
   expect(await ta.evaluate((t: HTMLTextAreaElement) => t.value.slice(t.selectionStart, t.selectionEnd))).toBe("스무째 줄에 쓴");
   await aligned(ta, "학생 목록에서 고른 뒤");

@@ -50,7 +50,7 @@ test("준비: 입시 영역 켜기 · 가상 학생 셋 · 문항 · 글 · 첨�
 
 test("첨삭 삭제: 묻기 · 서버 오류·끊김이면 남음 · 그사이 다른 창이 고친 첨삭이면 지우지 않고 새로 받아 보임 → 삭제 · 새로 고쳐도 없음", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", essay());
-  const tab = () => page.getByRole("tab", { name: /^첨삭/ }).click();
+  const tab = () => page.getByRole("tab", { name: /문장 표시/ }).click();
   await tab();
   const card = page.locator(".ps-side"), del = card.getByRole("button", { name: "삭제", exact: true }), ask = dlg(page, "첨삭 삭제"), yes = ask.getByRole("button", { name: "삭제", exact: true });
   const press = async () => { await del.click(); await yes.click(); };

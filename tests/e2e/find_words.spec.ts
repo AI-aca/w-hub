@@ -60,7 +60,7 @@ test("A46 계정 승인: 대기 계정은 [승인하고 저장] · 권한 이름
   await snap(page, "A46_계정승인");
   if (BEFORE) return;
   await expect(dlg.getByText("지금은 승인 대기 — 저장해야 바뀝니다")).toBeVisible();
-  await expect(dlg.locator('.perm-ws').first().locator('[data-area="analysis"]')).toContainText("메뉴 내신");
+  await expect(dlg.locator('.perm-ws').first().locator('[data-area="analysis"]')).toContainText("내신 · 기출 분석");
   await dlg.getByLabel("상태").selectOption("blocked");
   await expect(dlg.getByRole("button", { name: "저장", exact: true })).toBeVisible(); // 차단을 고르면 승인이라 적지 않음
   await dlg.getByLabel("상태").selectOption("approved");

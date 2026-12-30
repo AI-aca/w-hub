@@ -261,7 +261,7 @@ test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → �
   await expect(ta).toHaveValue(TXT);
   await look(page, "자소서_저장뒤");
   done("4c. 자소서 쓰기 → 저장", "새로 고친 뒤 남음");
-  await press(page.getByRole("tab", { name: /첨삭/ }));
+  await press(page.getByRole("tab", { name: /문장 표시/ }));
   await ta.evaluate((el: HTMLTextAreaElement) => { const s = el.value.indexOf("영어 신문"); el.focus(); el.setSelectionRange(s, s + 5); el.dispatchEvent(new Event("mouseup", { bubbles: true })); });
   await press(page.getByRole("button", { name: "색·메모 달기" }));
   await type(dlg(page, "첨삭 달기").getByLabel("메모(2,000자까지)"), "가상 첨삭 메모");
@@ -269,7 +269,7 @@ test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → �
   await press(dlg(page, "첨삭 달기").getByRole("button", { name: "저장" }));
   await expect(dlg(page, "첨삭 달기")).toHaveCount(0);
   await reload(page);
-  await press(page.getByRole("tab", { name: /첨삭/ }));
+  await press(page.getByRole("tab", { name: /문장 표시/ }));
   await expect(page.locator(".ps-side")).toContainText("가상 첨삭 메모");
   await look(page, "자소서_첨삭뒤");
   done("4d. 첨삭 달기", "새로 고친 뒤 남음");

@@ -80,7 +80,7 @@ test("첨삭 메모: 자소서 · 예상질문 답(고치기) — 새로 달기�
   await openAs(page, OWNER, `/#/weiz/essay/${S.a}/${S.ta}`);
   const ta = page.getByRole("textbox", { name: "자소서 글" });
   await expect(ta).toHaveValue(TXT, { timeout: 15_000 });
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await ta.evaluate((el: HTMLTextAreaElement) => { const s = el.value.indexOf("가상 실험"); el.focus(); el.setSelectionRange(s, s + 5); el.dispatchEvent(new Event("mouseup", { bubbles: true })); });
   await page.getByRole("button", { name: "색·메모 달기" }).click();
   const add = dlg(page, "첨삭 달기"), memo = add.getByLabel(/^메모/);

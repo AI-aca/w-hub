@@ -86,7 +86,7 @@ test("이어서 하기 › 입시: 합불 · 입시 정보 · 끝냄은 지원·
   await expect(page.locator(".main select.pass").first()).toBeVisible();
   await shots(page, "1_누른화면_지원합격");
   only("admission", "입시 정보 고치기", { track_id: a.track_id });
-  await press(page, "지원학교 · 담당 고치기");
+  await press(page, "입시 정보 고치기");
   await isApply(YEAR + 2);
   // 끝낸 등록도 그 학생 줄이 보인다(끝낸 학생도 보기)
   sql(`update people.student_tracks set status = 'done' where id = ${a.track_id}`);

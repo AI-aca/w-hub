@@ -12,6 +12,7 @@ import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
+import { prShot } from "./pr_shot";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -109,6 +110,8 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   const chips = page.getByRole("group", { name: "빠른 거름" });
   await expect(page.locator(".kpis")).toHaveCount(0);
   await expect(chips.getByRole("button")).toHaveText(["전체2", "진단 끝1", "진단할 학생0", "내신 지금 가능0", "내신 아슬아슬1", "내신 어려움0", "생기부 없음1"]);
+  await prShot(page, 862, "record-list");
+  await prShot(page, 862, "record-list-1280", 1280);
   // 요구 22: 넓은 화면에서 거름은 왼쪽 목록 안 '학생 거르기' 상자 한 곳(조건 줄에는 없음). 왼쪽을 접으면 조건 줄로, 켜 둔 거름은 그대로
   await expect(page.locator(".side .side-flt .qchips")).toHaveCount(1);
   await expect(page.locator("main .qchips")).toHaveCount(0);
@@ -412,7 +415,7 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   await expect(hist.locator("tbody tr")).toHaveCount(nD);
   // 원본 PDF 숨기기 → 목록에서 빠지고 진단은 남음
   // 드문 일(PDF 다시 읽기 · 숨기기)은 [관리] 창 안(항목 170)
-  await files.locator("tbody tr").first().getByRole("button", { name: /파일 관리$/ }).click();
+  await files.locator("tbody tr").first().getByRole("button", { name: /숨기기 · 삭제$/ }).click();
   const fm = page.getByRole("dialog", { name: "파일 관리" });
   await expect(fm.getByRole("button", { name: "PDF 다시 읽기" }), "이미 읽은 PDF").toBeDisabled();
   await expect(fm).toContainText("이미 읽은 PDF입니다.");

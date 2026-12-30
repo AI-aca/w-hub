@@ -82,8 +82,8 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await expect(end).toContainText("올리기가 끝났습니다. 완료 1건 · 실패 0건 · 확인 필요 1건.", { timeout: 90_000 });
   await end.getByRole("button", { name: "확인" }).click();
   const rows = card.locator("tbody tr");
-  await expect(rows.nth(0)).toContainText("완료");
-  await expect(rows.nth(1)).toContainText("확인 필요");
+  await expect(rows.nth(0)).toContainText("끝남");
+  await expect(rows.nth(1)).toContainText("다시 해야 함");
   await shot(page, "5_업로드_확인필요");
   await expect(rows.nth(1)).toContainText(`생기부에서 읽은 이름 가상다른이 / 학생 이름 ${B}`);
   await rows.nth(1).getByRole("button", { name: "이 학생 것이 맞음" }).click();
