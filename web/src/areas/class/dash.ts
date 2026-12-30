@@ -25,6 +25,7 @@ import { cf, head } from "../../shell/layout";
 import { classes, dupName, S, today } from "./state";
 import { kidCol, kidView, nameCol, schoolTd } from "./kid_name";
 import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } from "./cond";
+import { gapDigits, lineGap } from "../../shared/core/round1";
 import { actWord, type EvResp, type EvRow, f1, noRec, partTag, PT_DEF, pvClass, schoolLabel, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
@@ -170,7 +171,7 @@ function sorted(d: EvResp, cols: Col[]): EvRow[] {
 function exportDash(d: EvResp, cname: string): void {
   const cols = colsOf(d).filter((c) => c.k !== "h1");
   const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : c.k === "final" && noRec(r) ? "기록 없음" : v ?? ""; }),
-    r.hope1 || "", r.h1?.pv ?? "", numFmt(r.h1?.m ?? null, "0.0")]);
+    r.hope1 || "", r.h1?.pv ?? "", numFmt(r.h1?.m ?? null, `0.${"0".repeat(gapDigits(r.h1?.m ?? 0))}`)]);
   // 파일 이름 날짜 = 실전특강 화면의 오늘(class/state today — PR 316 에서 한국 날짜 kstDay 로 바뀜)
   downloadXlsx(`실전특강_평가_${cname.replace(/[\\/:*?"<>|]/g, " ").trim()}_${today().replace(/-/g, "")}.xlsx`,
     [{ name: cname.slice(0, 30) || "반 명단", head: 1, rows: [[...cols.map((c) => c.l), "1지망", "1지망 판단", "안전선과 차이"], ...rows] }]);
@@ -198,7 +199,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   // 학생 상세 = 평가 상세 칸의 글 링크 [보기](줄 누르기 없음 — 틀 기준 12-20: 이름은 학생 요약, 같은 곳 두 번째 길 없음). 닫으면 커서가 이 링크로 돌아옴
   const see = (r: EvRow) => html`<a class="lnk" href=${`${base}/${encodeURIComponent(r.student_id)}`} data-act="detail" aria-label=${`${r.name} 평가 상세 보기`}
     @click=${(e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); choose(r.student_id, e.currentTarget as HTMLElement); }}>보기</a>`;
-  const h1 = (r: EvRow) => r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${r.hope1} ${sg(r.h1.m)}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
+  const h1 = (r: EvRow) => r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${r.hope1} ${lineGap(r.h1.m)}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
   const nPart = list.filter((r) => r.mockPart?.length).length;
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
   const near = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m < 0 && r.h1.m >= -10).length;
@@ -241,7 +242,7 @@ function admTable(d: EvResp, r: EvRow): TemplateResult {
   const g1 = schoolAt(d, r.hope1), g2 = schoolAt(d, r.hope2);
   return html`<div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>영재학교</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
     <tbody>${r.adm.map((a) => html`<tr><td data-wrap="mid"><b>${schoolLabel(a.gname)}</b></td>
-      <td class="num">${a.cut == null ? html`<span class="note">커트라인 없음</span>` : f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part, r.trend)}</td><td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
+      <td class="num">${a.cut == null ? html`<span class="note">커트라인 없음</span>` : f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part, r.trend)}</td><td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${lineGap(a.m)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>
       <td style="white-space:nowrap">${g1 === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${g2 === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
 }
@@ -268,8 +269,8 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
     <div class="hope"><label>1지망 ${schoolSel(app, d, r, "hope1", ed)}</label><label>2지망 ${schoolSel(app, d, r, "hope2", ed)}</label>
       <div class="rec"><span class="note">우리 판단 · 지원 가능 (안전선 기준)</span>
         <b>${r.rec ? html`${r.rec.gname} <span class="chip ${pvClass(r.rec.pv)}">${r.rec.pv}</span>` : "커트라인 입력 후 표시"}</b>
-        ${r.h1?.pv ? html`<span class="note">1지망 ${r.hope1} → ${r.h1.pv} (안전선 ${sg(r.h1.m)})</span>` : nothing}
-        ${(() => { const g = schoolAt(d, r.hope2), a = g != null ? r.adm[g] : null; return a?.pv ? html`<span class="note">2지망 ${r.hope2} → ${a.pv} (안전선 ${sg(a.m)})</span>` : nothing; })()}</div></div>
+        ${r.h1?.pv ? html`<span class="note">1지망 ${r.hope1} → ${r.h1.pv} (안전선 ${lineGap(r.h1.m)})</span>` : nothing}
+        ${(() => { const g = schoolAt(d, r.hope2), a = g != null ? r.adm[g] : null; return a?.pv ? html`<span class="note">2지망 ${r.hope2} → ${a.pv} (안전선 ${lineGap(a.m)})</span>` : nothing; })()}</div></div>
     <h4>지원 가능 영재학교</h4>${admTable(d, r)}
     <p class="note" style="margin:4px 0 12px">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래. 학생 점수는 커트라인이 있는 최근 3회 ${EV} 환산 총점 평균입니다. 커트라인은 ${EV} 설정의 커트라인 줄을 학교마다 읽습니다(그 학교가 든 줄이 없거나 둘 이상이면 ‘커트라인 없음’).${can(app, "scores_mock", "viewer") ? html` <a href=${href(app.ws, "mock")} title="모의고사 시험 목록으로 갑니다. 시험을 열고 설정에서 커트라인을, 종합성적에서 점수를 봅니다">모의고사 설정·종합성적</a>` : nothing}</p>
     <div class="two">
@@ -308,5 +309,5 @@ function cards(rows: EvRow[], fset: Set<string>, link: (r: EvRow) => TemplateRes
   return html`<div role="list" aria-label="반 명단">${rows.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} style="margin-bottom:var(--sp-3)">
     <div class="ch"><b>${noRec(r) ? "" : `${r.rank}위 `}${link(r)}</b>${S.schools[r.student_id] ? html` <span class="note">${S.schools[r.student_id]}</span>` : nothing}${fset.has(r.student_id) ? html` <span class="chip warn">관리 대상</span>` : nothing}<span style="margin-left:auto">${see(r)}</span></div>
     <div class="cb"><div>${noRec(r) ? html`최종 <span class="note">기록 없음</span>` : html`최종 <b>${f1(r.final)}</b> · 수학 ${f1(r.math)} · 과학 ${f1(r.sci)}`}</div>
-      <div class="note">1지망 ${r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> ${r.hope1} ${sg(r.h1.m)}` : "-"}</div></div></div>`)}</div>`;
+      <div class="note">1지망 ${r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> ${r.hope1} ${lineGap(r.h1.m)}` : "-"}</div></div></div>`)}</div>`;
 }
