@@ -4,6 +4,7 @@ import { expect as baseExpect, test, type APIRequestContext, type Page } from "@
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { API } from "./urls";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
@@ -37,6 +38,7 @@ test.beforeAll(async ({ request }) => {
   const s = (t.sessions as J[]).find((x) => x.on_date === "2026-03-18")!;
   S.week = ((await call(request, "classTerm", { term_id: S.term })).weeks as J[]).find((w) => w.label === "가상 2주")!.id;
   for (const [n, v] of [[ONE, 90], ["가상걷기이", 40]] as const) await call(request, "recordSave", { session_id: s.id, class_id: S.cls, student_id: id[n], field: "test", value: v });
+  await seedReport((a, b) => call(request, a, b), S.term);
 });
 
 const shot = async (page: Page, n: string) => {
