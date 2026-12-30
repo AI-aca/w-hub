@@ -84,7 +84,7 @@ test("118 작업공간 A: [한 명] 탭에서 입시 등록 + 지원학교·참�
   const reg = await regOpen(page);
   await expect(reg.getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeChecked();
   await reg.getByLabel("입시 학년도").selectOption(AY);
-  const box = reg.getByRole("group", { name: "입시 정보" });
+  const box = reg.getByRole("group", { name: "지원학교 · 담당" });
   await expect(box).toBeVisible();
   // 꼭 쓸 칸(이름·학교·학년) 아래 입시 정보, 그 아래 연락처(#199 의 칸)
   const nameY = (await reg.getByLabel("1번째 줄 이름").boundingBox())!.y, boxY = (await box.boundingBox())!.y, phoneY = (await reg.getByLabel("학생 연락처").boundingBox())!.y;
@@ -104,8 +104,8 @@ test("118 작업공간 A: [한 명] 탭에서 입시 등록 + 지원학교·참�
   await expect(row(page, "가상등록갑")).toContainText(SCH_A);
   // 지원·합격 › [입시 정보] 창: 두 지원학교 · 참고용 꺼짐
   await page.goto("/#/weiz/apply");
-  await page.getByRole("button", { name: "가상등록갑 입시 정보" }).click();
-  const info = page.getByRole("dialog", { name: "입시 정보" });
+  await page.getByRole("button", { name: "가상등록갑 지원학교 · 담당 고치기" }).click();
+  const info = page.getByRole("dialog", { name: "지원학교 · 담당" });
   await expect(info.getByLabel("영재학교 지원학교")).toHaveValue(GIF_A);
   await expect(info.getByLabel("과학고 지원학교")).toHaveValue(SCH_A);
   await expect(info.getByRole("checkbox")).not.toBeChecked();
@@ -136,14 +136,14 @@ test("118 입시 칸은 [한 명] 탭 · 입시 등록을 켰을 때만(끄면 �
   test.setTimeout(60_000); // 두 번째 창(다른 계정 로그인)까지 — 여럿을 함께 돌리면 30초를 넘김
   await open(page, "owner@test.kr", "/#/weiz/essay");
   const reg = await regOpen(page);
-  const box = reg.getByRole("group", { name: "입시 정보" });
+  const box = reg.getByRole("group", { name: "지원학교 · 담당" });
   await expect(box).toBeVisible();
   await reg.getByLabel("영재학교·과학고 입시 등록까지 함께").uncheck();
   await expect(box).toHaveCount(0);
   await reg.getByLabel("영재학교·과학고 입시 등록까지 함께").check();
   await reg.getByRole("tab", { name: "여러 명" }).click();
   await expect(reg.getByLabel("3번째 줄 이름")).toBeVisible();
-  await expect(reg.getByRole("group", { name: "입시 정보" }), "여러 명 탭엔 입시 칸 없음").toHaveCount(0);
+  await expect(reg.getByRole("group", { name: "지원학교 · 담당" }), "여러 명 탭엔 입시 칸 없음").toHaveCount(0);
   // 입시 칸만 쓴 채 닫으면 묻는다(쓴 것이 있음)
   await reg.getByRole("tab", { name: "한 명" }).click();
   await box.getByLabel("과학고 지원학교").fill("가상닫기과고");
@@ -158,28 +158,36 @@ test("118 입시 칸은 [한 명] 탭 · 입시 등록을 켰을 때만(끄면 �
   await p2.getByRole("button", { name: "+ 학생 등록" }).click();
   const reg2 = p2.getByRole("dialog", { name: "학생 등록" });
   await reg2.getByLabel("영재학교·과학고 입시 등록까지 함께").check();
-  const box2 = reg2.getByRole("group", { name: "입시 정보" });
-  await expect(box2).toContainText("입시 정보를 넣으려면 입시 입력 권한이 필요합니다.");
+  const box2 = reg2.getByRole("group", { name: "지원학교 · 담당" });
+  await expect(box2).toContainText("지원학교 · 담당을 넣으려면 입시 입력 권한이 필요합니다.");
   await expect(box2, "넣을 수 없는 계정에는 '비워도 됩니다' 안내 없음").not.toContainText("비워도 됩니다");
   await expect(box2.getByRole("textbox")).toHaveCount(0);
   await shot(p2, "A_입시열람_안내_1440");
   await p2.close();
 });
 
-test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없음) + 지원학교(고르기)·담당·학급·참고용 → 입시 목록·[연락처·담당] 표·[입시 정보] 창에 그대로", async ({ page, request }) => {
+test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없음) + 지원학교(고르기)·담당·학급·참고용 → 입시 목록·[연락처] 표·[입시 정보] 창에 그대로", async ({ page, request }) => {
   await open(page, "owner@test.kr", "/#/yonsei/essay");
   const reg = await regOpen(page);
   await expect(reg.getByLabel("외고·국제고 입시 등록까지 함께")).toBeChecked();
   await expect(reg.getByRole("combobox", { name: "입시 구분" }), "B 는 입시 관리 하나뿐").toHaveCount(0);
   await reg.getByLabel("입시 학년도").selectOption(AY);
-  const box = reg.getByRole("group", { name: "입시 정보" });
+  const box = reg.getByRole("group", { name: "지원학교 · 담당" });
   await expect(box.getByLabel("지원학교").locator("option")).toHaveText(["미정(아직 정하지 않음)", SCH_B]);
   await reg.getByLabel("1번째 줄 이름").fill("가상등록을");
   await reg.getByLabel("1번째 줄 학교").fill("가상중학교");
   await box.getByLabel("지원학교").selectOption(SCH_B);
   await box.getByLabel("담당 선생님").fill("가상담당을");
   await box.getByLabel("학급").selectOption("B반");
-  await box.getByLabel("참고용 학생").check();
+  // 켤 때 먼저 묻는다(작업공간 B — 옛 사이트와 같음): 취소하면 체크가 풀리고, 다시 켜서 표시하면 남음
+  const refAsk = page.getByRole("dialog", { name: "참고용 학생으로 표시" });
+  await box.getByLabel("참고용 학생").click();
+  await expect(refAsk).toContainText("쓰지 않습니다");
+  await refAsk.getByRole("button", { name: "취소" }).click();
+  await expect(box.getByLabel("참고용 학생")).not.toBeChecked();
+  await box.getByLabel("참고용 학생").click();
+  await refAsk.getByRole("button", { name: "참고용으로 표시" }).click();
+  await expect(box.getByLabel("참고용 학생")).toBeChecked();
   await reg.getByLabel("학부모 연락처").fill("010-0000-1422");
   await shot(page, "B_한명_입시정보_1440");
   await reg.getByRole("button", { name: "등록", exact: true }).click();
@@ -187,7 +195,7 @@ test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없�
   await expect(row(page, "가상등록을")).toHaveCount(1, { timeout: 15_000 });
   // 지원·합격 › [연락처·담당] 표(항목 167)
   await page.goto("/#/yonsei/apply");
-  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처·담당" }).click();
+  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처" }).click();
   await expect(row(page, "가상등록을")).toHaveCount(1);
   await expect(await cell(page, "가상등록을", "학급")).toHaveText("B반");
   await expect(await cell(page, "가상등록을", "지원학교")).toHaveText(SCH_B);
@@ -195,9 +203,9 @@ test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없�
   await expect(await cell(page, "가상등록을", "학부모 연락처")).toHaveText("010-0000-1422");
   await shot(page, "B_연락처담당_1440");
   // [입시 정보] 창
-  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "합격·링크" }).click();
-  await page.getByRole("button", { name: "가상등록을 입시 정보" }).click();
-  const info = page.getByRole("dialog", { name: "입시 정보" });
+  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "지원 결과" }).click();
+  await page.getByRole("button", { name: "가상등록을 지원학교 · 담당 고치기" }).click();
+  const info = page.getByRole("dialog", { name: "지원학교 · 담당" });
   await expect(info.getByLabel("지원학교")).toHaveValue(SCH_B);
   await expect(info.getByLabel("담당 선생님")).toHaveValue("가상담당을");
   await expect(info.getByLabel("학급")).toHaveValue("B반");
@@ -212,7 +220,7 @@ test("검수 1: 고른 값은 입시 등록을 껐다 켜거나 탭을 오가도
   const reg = await regOpen(page);
   await reg.getByLabel("입시 학년도").selectOption(AY);
   await reg.getByLabel("1번째 줄 이름").fill("가상등록병");
-  const box = reg.getByRole("group", { name: "입시 정보" });
+  const box = reg.getByRole("group", { name: "지원학교 · 담당" });
   await box.getByLabel("지원학교").selectOption(SCH_B);
   await box.getByLabel("학급").selectOption("C반");
   const sci = reg.getByLabel("외고·국제고 입시 등록까지 함께");
@@ -238,7 +246,7 @@ test("검수 2: 입시 영역이 꺼진 작업공간에서는(원장 아닌 계�
     const reg = page.getByRole("dialog", { name: "학생 등록" });
     await expect(reg.getByLabel("1번째 줄 이름")).toBeVisible();
     await expect(reg.getByLabel("외고·국제고 입시 등록까지 함께")).toHaveCount(0);
-    await expect(reg.getByRole("group", { name: "입시 정보" })).toHaveCount(0);
+    await expect(reg.getByRole("group", { name: "지원학교 · 담당" })).toHaveCount(0);
   } finally { sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id = 'yonsei'`); }
 });
 
@@ -248,9 +256,9 @@ test("검수 3·8: 입시 권한이 한 센터뿐이면 그 밖 센터를 고를
   await page.getByRole("button", { name: "+ 학생 등록" }).click();
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await reg.getByLabel("영재학교·과학고 입시 등록까지 함께").check();
-  const box = reg.getByRole("group", { name: "입시 정보" });
+  const box = reg.getByRole("group", { name: "지원학교 · 담당" });
   await reg.getByLabel("센터", { exact: true }).selectOption(S.c2);
-  await expect(box).toContainText("이 센터 학생의 입시 정보를 넣으려면 그 센터 입시 권한이 필요합니다.");
+  await expect(box).toContainText("이 센터 학생의 지원학교 · 담당을 넣으려면 그 센터 입시 권한이 필요합니다.");
   await expect(box.getByRole("textbox")).toHaveCount(0);
   await reg.getByLabel("센터", { exact: true }).selectOption(S.c1);
   await expect(box.getByLabel("과학고 지원학교")).toBeVisible();
@@ -261,7 +269,7 @@ test("검수 3·8: 입시 권한이 한 센터뿐이면 그 밖 센터를 고를
   const reg2 = p2.getByRole("dialog", { name: "학생 등록" });
   await expect(reg2.getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeDisabled();
   await expect(reg2.getByLabel("영재학교·과학고 입시 등록까지 함께")).not.toBeChecked();
-  await expect(reg2.getByRole("group", { name: "입시 정보" })).toHaveCount(0);
+  await expect(reg2.getByRole("group", { name: "지원학교 · 담당" })).toHaveCount(0);
   await p2.close();
 });
 
@@ -271,12 +279,12 @@ test("검수 6·8: 서버가 줄을 실패시키면(이미 그 학년도에 등�
   await reg.getByLabel("입시 학년도").selectOption(AY);
   await reg.getByLabel("1번째 줄 이름").fill("가상등록갑");
   await reg.getByLabel("1번째 줄 학교").fill("가상중학교");
-  await reg.getByRole("group", { name: "입시 정보" }).getByLabel("과학고 지원학교").fill("가상다른과고");
+  await reg.getByRole("group", { name: "지원학교 · 담당" }).getByLabel("과학고 지원학교").fill("가상다른과고");
   await reg.getByRole("button", { name: "등록", exact: true }).click();
   await reg.getByRole("radio", { name: /이미 있는 학생으로/ }).check();
   await reg.getByRole("button", { name: "등록", exact: true }).click();
   const why = `이미 입시 ${AY}학년도에 등록되어 있어`;
-  await expect(reg.getByRole("group", { name: "입시 정보" }).getByRole("alert")).toContainText(why);
+  await expect(reg.getByRole("group", { name: "지원학교 · 담당" }).getByRole("alert")).toContainText(why);
   // [등록] 단추 가까이(창 아래 오류 자리) — 줄 아래 메모 밑에는 따로 두지 않음
   const note = reg.locator("[role=status]").filter({ hasText: why });
   await expect(note).toHaveCount(1);
@@ -299,7 +307,7 @@ test("검수 6·8: 서버가 줄을 실패시키면(이미 그 학년도에 등�
 test("검수 7·A·B: 입시 등록을 끈 채 숨은 입시 칸은 닫을 때 묻지 않음 · 지원학교 목록 칸의 Enter 는 등록하지 않음 · 생기부 진단만은 입시 칸 없음", async ({ page, request }) => {
   await open(page, "owner@test.kr", "/#/weiz/essay");
   let reg = await regOpen(page);
-  const box = reg.getByRole("group", { name: "입시 정보" });
+  const box = reg.getByRole("group", { name: "지원학교 · 담당" });
   // A: 과학고 지원학교 칸에서 Enter → 등록하지 않음(이름도 있음)
   await reg.getByLabel("1번째 줄 이름").fill("가상엔터");
   await box.getByLabel("과학고 지원학교").fill(SCH_A);
@@ -319,7 +327,7 @@ test("검수 7·A·B: 입시 등록을 끈 채 숨은 입시 칸은 닫을 때 �
   await expect(page.getByRole("dialog", { name: "닫을까요?" })).toHaveCount(0);
   await expect(reg).toHaveCount(0);
   reg = await regOpen(page);
-  await expect(reg.getByRole("group", { name: "입시 정보" })).toBeVisible();
+  await expect(reg.getByRole("group", { name: "지원학교 · 담당" })).toBeVisible();
 });
 
 test("검수 5·8: 작업공간 B — 입시 메뉴의 [여러 명] 탭은 입시 등록이 켜진 채 시작해 입시 목록에 나옴 · [학생] 메뉴에서 열면 꺼진 채 시작 · 390px 한 명 탭", async ({ page, request }) => {
@@ -327,7 +335,7 @@ test("검수 5·8: 작업공간 B — 입시 메뉴의 [여러 명] 탭은 입�
   const reg = await regOpen(page);
   await reg.getByRole("tab", { name: "여러 명" }).click();
   await expect(reg.getByLabel("외고·국제고 입시 등록까지 함께")).toBeChecked();
-  await expect(reg.getByRole("group", { name: "입시 정보" })).toHaveCount(0);
+  await expect(reg.getByRole("group", { name: "지원학교 · 담당" })).toHaveCount(0);
   await reg.getByLabel("입시 학년도").selectOption(AY);
   await reg.getByLabel("1번째 줄 이름").fill("가상여럿갑");
   await reg.getByLabel("2번째 줄 이름").fill("가상여럿을");
@@ -339,14 +347,14 @@ test("검수 5·8: 작업공간 B — 입시 메뉴의 [여러 명] 탭은 입�
   await page.getByRole("button", { name: "+ 학생 등록" }).click();
   const reg2 = page.getByRole("dialog", { name: "학생 등록" });
   await expect(reg2.getByLabel("외고·국제고 입시 등록까지 함께")).not.toBeChecked();
-  await expect(reg2.getByRole("group", { name: "입시 정보" })).toHaveCount(0);
+  await expect(reg2.getByRole("group", { name: "지원학교 · 담당" })).toHaveCount(0);
   await reg2.locator(".df").getByRole("button", { name: "취소" }).click();
   // 390px: 입시 정보 칸이 창 안에서 옆으로 넘치지 않음(입시 메뉴에서 연 창을 좁힘)
   await page.goto("/#/yonsei/essay");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   const reg3 = await regOpen(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(reg3.getByRole("group", { name: "입시 정보" }).getByLabel("담당 선생님")).toBeVisible();
+  await expect(reg3.getByRole("group", { name: "지원학교 · 담당" }).getByLabel("담당 선생님")).toBeVisible();
   const over = await page.evaluate(() => { const d = document.querySelector("dialog.stu-reg"); return d ? d.scrollWidth - d.clientWidth : -1; });
   expect(over, "창이 옆으로 넘치지 않음").toBeLessThanOrEqual(0);
   await shot(page, "B_한명_390");

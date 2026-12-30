@@ -118,7 +118,7 @@ export const annotList = <A extends AnnotView>(full: string, list: readonly A[],
   <span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span>${go && x.s >= 0 && !x.overlap
     ? html`<button class="ps-qbtn qline" title="쓰는 칸에서 이 문장 보기" @click=${() => go(x)}>${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</button>`
     : html`<span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>`}
-  ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
+  ${x.s < 0 ? html`<span class="chip warn">학생이 글을 고침 · 자리 확인</span>` : x.overlap ? html`<span class="chip">다른 표시와 겹침</span>` : nothing}
   <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div></li>`)}</ol>`;
 
 /** 글 안에 그 문장이 몇 번 나오는지(겹쳐 나와도 셈 — nthIndex 와 같은 셈) */
