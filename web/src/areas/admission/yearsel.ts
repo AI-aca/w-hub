@@ -3,7 +3,7 @@
 //   그 화면이 고를 수 있던 학년도(공용 범위 admYears + 그 화면 자료의 학년도)는 그 화면을 연 동안 이 고르기에 더한다(yearScreen).
 import { html, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { gradeYear } from "../../shared/core/grade";
+import { nextAdmYear } from "../../shared/core/grade";
 import type { App } from "../../shell/app";
 import { cf, condBar } from "../../shell/layout";
 import { L } from "./state";
@@ -17,7 +17,7 @@ let guard: (() => Promise<boolean>) | null = null;
 export function yearScreen(o: { extra?: string[]; guard?: () => Promise<boolean> } = {}): void { extra = o.extra ?? []; guard = o.guard ?? null; }
 
 /** 한 학년도만 보는 화면의 학년도: 왼쪽에서 고른 값. '입시가 안 끝난 학생 모두'면 학생이 있는 가장 최근 학년도(없으면 다음 학년도) */
-export const oneYear = (): string => L.year || String(L.data?.years[0]?.school_year ?? gradeYear() + 1);
+export const oneYear = (): string => L.year || String(L.data?.years[0]?.school_year ?? nextAdmYear());
 /** 그 학년도가 정해졌는가: 주소에 해가 없으면 목록을 받아야 정해진다 — 그 전에 그리면 다른 해 것을 보이다 바뀐다(틀65). 목록을 못 받으면 그대로 연다 */
 export const oneYearReady = (): boolean => !!(L.year || L.data || L.err);
 /** 그 화면 조건 줄에 보일 글 */
