@@ -13,10 +13,11 @@ import type { Col } from "../../shared/ui/table";
 import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { L, label, loadList, type Row, sch, shownIn } from "./state";
+import { L, label, loadList, regSaved, type Row, sch, shownIn } from "./state";
 import { copy, copyLink, copySms, editStudentBtn, hideNote, linkOf, noLink, picked, savePass, untilNote } from "./scilist";
 import { CLASSES, foTarget } from "./fowords";
-import { classCell, targetCell } from "./foreign_list";
+import { classCell, refBlank, targetCell } from "./foreign_list";
+import { refPick } from "../../shared/ui/ref_student";
 import { josa } from "../../shared/core/josa";
 
 type Key = "result_1st" | "result_final";
@@ -39,7 +40,7 @@ function passCell(app: App, r: Row, k: Key): TemplateResult {
 /** '합격·링크' 표 칸(작업공간 B) */
 export function foSciCols(app: App): Col<Row>[] {
   const ed = can(app, "admission", "editor");
-  const pass = (k: Key): Col<Row> => ({ key: k, label: KO[k], value: (r) => shown(r, k), cell: (r) => passCell(app, r, k) });
+  const pass = (k: Key): Col<Row> => refBlank({ key: k, label: KO[k], value: (r) => shown(r, k), cell: (r) => passCell(app, r, k) });
   return [
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
@@ -50,10 +51,10 @@ export function foSciCols(app: App): Col<Row>[] {
     pass("result_1st"), pass("result_final"),
     { key: "tn", label: "담당 선생님", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">-</span>`) },
     ...(ed ? [
-      { key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
-        : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>복사</button>`) },
-      { key: "sm", label: "문자 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
-        : html`<button class="btn sm" aria-label=${`${label(r)} 문자 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>복사</button>`) },
+      refBlank({ key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
+        : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>복사</button>`) }),
+      refBlank({ key: "sm", label: "문자 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
+        : html`<button class="btn sm" aria-label=${`${label(r)} 문자 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>복사</button>`) }),
       { key: "m", label: "입시 정보 고치기", value: () => null, cell: (r: Row) => html`<button class="btn sm" aria-label=${`${label(r)} 입시 정보 고치기`} @click=${(e: Event) => { stop(e); foEditDialog(app, r); }}>고치기</button>` },
     ] as Col<Row>[] : []),
   ];
@@ -89,7 +90,7 @@ export function foEditDialog(app: App, r: Row): void {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px">
       <label class="fld"><span>담당 선생님</span><input aria-label="담당 선생님" data-max="40" .value=${f.teacher} @input=${(e: Event) => { f.teacher = (e.target as HTMLInputElement).value; }}></label>
       ${sel("학급", f.cls, [["", "미정"], ...CLASSES.map((c): [string, string] => [c, c])], (x) => { f.cls = x; })}</div>
-    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.ref} @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.ref} @change=${refPick(true, (on) => { f.ref = on; })}>
       참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>
     ${admin ? html`<label class="fld"><span>입시 학년도(관리)</span>${admYearSel({ value: f.year, style: "max-width:140px", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (v) => { f.year = v; } })}</label>` : nothing}
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}${moreNote(f.kept)}
@@ -115,6 +116,7 @@ export function foEditDialog(app: App, r: Row): void {
       const more = typedMore(() => [f.target, f.teacher, f.cls, f.ref, f.year]);
       const res = await send(() => api<{ unchanged?: boolean; ver?: number; track_ver?: number }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: f.target, teacher_name: f.teacher,
         class_group: f.cls, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) }));
+      regSaved(app, r.student_id, [{ id: r.track_id, is_reference: f.ref }]); // 자소서 · 면접 화면의 참고용 막이가 바로 따라오게
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); f.kept = more();
       if (f.kept) r = { ...r, ver: res.ver ?? r.ver, track_ver: res.track_ver ?? r.track_ver }; else close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
       reload();

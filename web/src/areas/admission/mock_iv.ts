@@ -30,7 +30,7 @@ import { KIND_KO } from "./essayschools";
 
 interface Day { id: number; school_year: number; day_date: string; category: string; start_time: string; end_time: string; slot_minutes: number; breaks: string[]; interviewers: string[]; ver: number; times: string[] }
 interface Slot { id: number; day_id: number; slot_time: string; interviewer: string; student_id: string; round: number; ver: number }
-interface Stu { id: string; name: string; name_no: number; same_tag?: string; hidden: boolean; target_school: string; /** 옛 서버의 답(same_tag 가 없을 때)에서만 쓴다: 이름 · 번호가 같은 학생이 또 있을 때 현재 학교 · 센터 */ who?: string; other_center?: boolean; /** 작업공간 A: 영재학교 · 과학고 지원학교가 둘 다 없음(두 탭 모두에 나옴) */ undecided?: boolean }
+interface Stu { id: string; name: string; name_no: number; same_tag?: string; hidden: boolean; target_school: string; /** 참고용 학생(작업공간 B) — 새로 넣지 않음, 이미 든 칸은 그대로 보임 */ ref?: boolean; /** 옛 서버의 답(same_tag 가 없을 때)에서만 쓴다: 이름 · 번호가 같은 학생이 또 있을 때 현재 학교 · 센터 */ who?: string; other_center?: boolean; /** 작업공간 A: 영재학교 · 과학고 지원학교가 둘 다 없음(두 탭 모두에 나옴) */ undecided?: boolean }
 interface Resp { school_year: number; /** 서버가 돌려준 구분: 'gifted' 영재학교 · '' 과학고(작업공간 B 는 늘 '') */ kind: "" | "gifted"; days: Day[]; slots: Slot[]; students: Stu[]; schools: { school_name: string; actual_date: string; ver: number }[]; school_names: string[]; warnings: string[]; warn_cells: number[] }
 
 // loadingYear = 불러오는 중인 학년도("" = 없음) · seq = 요청 번호(학년도를 바꾸면 앞 요청을 기다리지 않고, 늦게 온 앞 응답은 버림 — 검수 Es150 과 같은 꼴)
@@ -83,7 +83,7 @@ async function run(app: App, fn: () => Promise<unknown>, ok: string, del = false
 
 /** 센터가 정해진 계정은 다른 센터 학생이 든 칸을 비우거나 바꾸거나 함께 지울 수 없다(서버 mock_iv.ts 와 같은 글) */
 const OTHER_CENTER = "다른 센터 학생이 든 칸은 그 센터 담당 선생님만 바꿀 수 있습니다.";
-const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.who && s.same_tag === undefined ? ` (${s.who})` : ""}${s.hidden ? " (숨김)" : ""}`);
+const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.who && s.same_tag === undefined ? ` (${s.who})` : ""}${s.ref ? " (참고용)" : ""}${s.hidden ? " (숨김)" : ""}`);
 
 export function mockMain(app: App): TemplateResult {
   if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답으로 가기" : "생기부 기반 질문으로 가기" } });
@@ -159,7 +159,7 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
 function dayCard(app: App, d: Resp, x: Day): TemplateResult {
   const slotAt = (t: string, who: string) => d.slots.find((s) => s.day_id === x.id && s.slot_time === t && s.interviewer === who);
   const warn = new Set(d.warn_cells), byId = new Map(d.students.map((s) => [s.id, s]));
-  const pick = d.students.filter((s) => !s.hidden && !s.other_center);
+  const pick = d.students.filter((s) => !s.hidden && !s.other_center && !s.ref);
   const cell = (t: string, who: string) => {
     if (x.breaks.includes(t)) return html`<td><span class="chip">휴식</span></td>`;
     const s = slotAt(t, who), cur = s ? byId.get(s.student_id) : undefined;

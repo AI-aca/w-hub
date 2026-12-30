@@ -247,6 +247,7 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const group = (rs: AdmRow[], what: string, go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, what, go(r))) });
   const tgt = (r: AdmRow) => (r.target === UNASSIGNED ? "" : String(r.target));
   // 최종 결과가 정해진 학생은 할 일이 아님(총괄 결정 12-25 — 목록 칩도 같은 resultDone). 끝낸 등록은 admRows 가 이미 뺌
+  const refOff = (r: AdmRow) => fo && !!r.is_reference; // 작업공간 B 참고용 학생: 목록 칩(web admission/work.ts refOff)과 같이
   const over = (r: AdmRow) => resultDone(r as PassRow, tgt(r), fo), live = work.filter((r) => !over(r));
   const tids = live.map((r) => r.track_id as number);
   // 자소서 상태: admEssayList 와 같은 칸·같은 학교 규칙(lib essaySchools → overallStatus)
@@ -267,10 +268,10 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const rest = diag.filter((r) => !r.diag_id), none = rest.filter((r) => !over(r) && (fo || r.files > 0));
   const out = {
     n: none.length, noFile: !fo && rest.some((r) => !r.files), over: rest.some(over), all: diag.length, done: diag.filter((r) => !!r.diag_id).length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
-    // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기·합불 미입력·진단 전은 목록 칩도 참고용을 세므로 그대로
+    // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기·합불 미입력은 작업공간 B 만 뺌(refOff — 쓰지 않는 일) · 진단 전은 그대로
     essay: group(live.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
-    iq: group(live.filter((r) => ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
-    pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 합불 미입력", stu("apply")),
+    iq: group(live.filter((r) => !refOff(r) && ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
+    pass: group(work.filter((r) => !refOff(r) && passOpen(r, tgt(r), fo)), "최종 합불 미입력", stu("apply")),
   };
   await nameShown(tx, named, all); // 입시 목록과 같은 명단에서 가른 글
   return out;

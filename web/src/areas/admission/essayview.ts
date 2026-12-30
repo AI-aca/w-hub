@@ -18,9 +18,12 @@ import { essayTabs, otherDirty } from "./essayedit";
 import "./essay.css";
 import { admCrumb } from "./crumb";
 import { stuHead } from "./stuhead";
+import { refOffPage } from "./work";
 import { kstDay } from "../../shared/core/kst";
 
 export function essayViewMain(app: App, sid: string, tid: number): TemplateResult {
+  const off = refOffPage(app, sid, tid);
+  if (off) return off;
   // 앞 학생 요청을 기다리지 않는다(불러오는 열쇠 = 등록 번호, 검수 Es150)
   if (E.tid && E.tid !== tid && dirty()) return otherDirty(app, tid);
   openLoad(app, tid, "view");

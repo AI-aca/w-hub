@@ -17,6 +17,7 @@ import { foTarget } from "./fowords";
 import { resultDone } from "./sciwords";
 import { admCrumb } from "./crumb";
 import { stuDrop, stuSlot } from "../../shell/stuslot";
+import { REF_MSG } from "../../shared/ui/ref_student";
 
 /** 화면 이름(입시·학생 메뉴 모두 같은 말) */
 export const WORK_KO = { manage: "입시 관리", record: "생기부 진단만" } as const;
@@ -26,6 +27,8 @@ export const isManage = (r: { work_manage?: boolean } | undefined): boolean => r
  *  작업공간 B 는 파일과 상관없이 진단이 없는 학생. 홈 '진단 전 입시 학생'(서버 core/home.ts admission)과 같은 조건 — 홈의 수 = 간 목록의 줄 수 */
 export const waiting = (r: Row): boolean => { const fo = r.class_group !== undefined; return !r.last && (fo || r.files > 0) && r.track_status === "active" && r.student_status === "active" && !resultDone(r, foTarget(r.target_school), fo); };
 export const noFile = (r: Row): boolean => !r.last && !r.files;
+/** 작업공간 B 의 참고용 학생 줄(학급 칸이 있는 줄 = B): 자소서 · 면접 · 합격 결과 · 링크를 쓰지 않는다 — 칸은 '-', 거름 칩에도 세지 않음(홈 할 일도 같음) */
+export const refOff = (r: Row): boolean => r.class_group !== undefined && r.is_reference;
 /** 줄·머리에 붙이는 구분 표 */
 export const workChip = (r: { work_manage?: boolean }): TemplateResult => (isManage(r)
   ? html`<span class="chip info" title="생기부 + 자소서·면접·합불·학생 링크">${WORK_KO.manage}</span>`
@@ -41,12 +44,22 @@ export function regOf(sid: string, tid?: number): Reg | undefined {
  *  주소의 등록 줄이 학생 정보에 있고 그 줄이 꺼져 있을 때만(학생 정보를 아직 못 받았으면 null — 받으면 다시 그림). 서버도 쓰기·AI 를 409 로 막는다. */
 export const WORK_OFF_MSG = "생기부 진단만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
 export function workOffPage(app: App, sid: string, tid: number): TemplateResult | null {
-  if (app.ws !== "weiz") return null;
+  if (app.ws !== "weiz") return refOffPage(app, sid, tid);
   openStudent(app, sid);
   const reg = D.id === sid ? D.data?.regs.find((r) => r.id === tid) : undefined;
   if (!reg || isManage(reg)) return null;
   return html`${head({ crumb: admCrumb(app), title: D.data ? label(D.data.student) : "입시 학생", chips: workChip(reg) })}
     <div class="content"><div class="card"><div class="empty" role="status">${WORK_OFF_MSG}
+      <div style="margin-top:12px"><a class="btn pri" href=${href(app.ws, "record", sid)}>학생 화면으로</a></div></div></div></div>`;
+}
+
+/** 작업공간 B 참고용 학생의 자소서 · 면접 주소를 직접 열었을 때 — 편집창 · 보기 대신 까닭과 [학생 화면으로]. 서버도 쓰기 · AI 를 409 로 막는다 */
+export function refOffPage(app: App, sid: string, tid: number): TemplateResult | null {
+  if (app.ws === "weiz") return null;
+  openStudent(app, sid);
+  if (D.id !== sid || !D.data?.regs.find((r) => r.id === tid)?.is_reference) return null;
+  return html`${head({ crumb: admCrumb(app), title: label(D.data.student), chips: html`<span class="chip">참고용</span>` })}
+    <div class="content"><div class="card"><div class="empty" role="status">${REF_MSG}. 이미 있는 자료는 그대로 있습니다. 지원·합격 표의 [고치기]에서 '참고용 학생' 표시를 풀면 다시 씁니다.
       <div style="margin-top:12px"><a class="btn pri" href=${href(app.ws, "record", sid)}>학생 화면으로</a></div></div></div></div>`;
 }
 

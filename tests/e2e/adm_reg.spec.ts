@@ -179,7 +179,15 @@ test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없�
   await box.getByLabel("지원학교").selectOption(SCH_B);
   await box.getByLabel("담당 선생님").fill("가상담당을");
   await box.getByLabel("학급").selectOption("B반");
-  await box.getByLabel("참고용 학생").check();
+  // 켤 때 먼저 묻는다(작업공간 B — 옛 사이트와 같음): 취소하면 체크가 풀리고, 다시 켜서 표시하면 남음
+  const refAsk = page.getByRole("dialog", { name: "참고용 학생으로 표시" });
+  await box.getByLabel("참고용 학생").click();
+  await expect(refAsk).toContainText("쓰지 않습니다");
+  await refAsk.getByRole("button", { name: "취소" }).click();
+  await expect(box.getByLabel("참고용 학생")).not.toBeChecked();
+  await box.getByLabel("참고용 학생").click();
+  await refAsk.getByRole("button", { name: "참고용으로 표시" }).click();
+  await expect(box.getByLabel("참고용 학생")).toBeChecked();
   await reg.getByLabel("학부모 연락처").fill("010-0000-1422");
   await shot(page, "B_한명_입시정보_1440");
   await reg.getByRole("button", { name: "등록", exact: true }).click();

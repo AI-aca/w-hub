@@ -14,6 +14,7 @@ import type { QChip } from "../../shared/ui/qchips";
 import { accessOf, can } from "../../shell/app";
 import { admSchoolCell, admSchoolText } from "../../shared/ui/adm_school";
 import { SL, sliceSchool, sliceSchoolCell } from "./kindslice";
+import { refOff } from "./work";
 
 /** 묶음 열쇠(서버 admIqList): 'ps' · 'record'(작업공간 A 과학고용 · 작업공간 B) · 'record_gifted'(작업공간 A 영재학교용, 항목 116 (나)) */
 interface IqRowL { track_id: number; sets: Partial<Record<string, { count: number; at: string }>> | null; answered: Partial<Record<string, number>> | null; running: string[] | null; review_wait?: boolean }
@@ -152,9 +153,9 @@ export const iqChips = (): QChip<Row>[] => (SL.iq ? [
   { key: "ans", label: "답 있음", test: (r) => (of(r)?.answered?.[sliceKey(r).key] ?? 0) > 0 },
   { key: "rw", label: "답 확인 대기", test: (r) => !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(이 학교·종류만이 아니라 그 학생의 모든 답 기준, 최종 결과가 정해진 학생은 뺌)" },
 ] : [
-  { key: "none", label: "아직 없음", test: (r) => !has(r, "record") && !has(r, "ps") },
-  { key: "made", label: "만듦", test: (r) => has(r, "record") || has(r, "ps") },
-  { key: "ans", label: "답 있음", test: (r) => Object.values(of(r)?.answered ?? {}).some((n) => (n ?? 0) > 0) },
-  { key: "rw", label: "답 확인 대기", test: (r) => !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(최종 결과가 정해진 학생은 뺌)" },
+  { key: "none", label: "아직 없음", test: (r) => !refOff(r) && !has(r, "record") && !has(r, "ps") },
+  { key: "made", label: "만듦", test: (r) => !refOff(r) && (has(r, "record") || has(r, "ps")) },
+  { key: "ans", label: "답 있음", test: (r) => !refOff(r) && Object.values(of(r)?.answered ?? {}).some((n) => (n ?? 0) > 0) },
+  { key: "rw", label: "답 확인 대기", test: (r) => !refOff(r) && !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(최종 결과가 정해진 학생은 뺌)" },
 ]);
 
