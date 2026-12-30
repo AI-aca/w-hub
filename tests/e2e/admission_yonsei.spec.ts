@@ -327,7 +327,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 읽은 �
     // ── 입력: 업로드 · 원본 보기 (읽은 글 보기·AI 채점 단추 없음)
     const seen: string[] = [];
     await open(page, "ys-ed@test.kr", `/#/${WS}/record/${S.F3}`);
-    const card = page.getByLabel("생기부 PDF");
+    const card = page.getByLabel("올린 생기부");
     await expect(card).toContainText("[생기부] 가상외다 가상중 전 학기.pdf");
     await expect(card.getByRole("button", { name: "진단", exact: true })).toHaveCount(0);
     await expect(card.getByRole("button", { name: "읽은 글 보기" })).toHaveCount(0);
@@ -354,7 +354,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 읽은 �
     await box.getByRole("button", { name: "올리기", exact: true }).click();
     await expect(page.getByLabel("작업 진행")).toContainText("PDF 읽기를 마쳤습니다.");
     expect(seen).toEqual(["url ALL false", "PUT application/pdf", `add ${S.F3}/9_ALL_test.pdf`]);
-    const [pop] = await Promise.all([page.waitForEvent("popup"), page.getByLabel("생기부 PDF").getByRole("button", { name: "원본 보기" }).click()]);
+    const [pop] = await Promise.all([page.waitForEvent("popup"), page.getByLabel("올린 생기부").getByRole("button", { name: "원본 보기" }).click()]);
     await expect.poll(() => pop.url()).toContain("/__fake_store/view.pdf");
     expect(seen).toContain(`view ${f.id}`);
     await pop.close();
@@ -362,7 +362,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 읽은 �
     // ── 관리: 읽은 글 보기(진짜 서버) · AI 자동 채점(작업은 가짜 — 끝날 때 채점 한 줄을 넣고 '끝남'을 돌려줌)
     const p2 = await browser.newPage();
     await open(p2, "ys-ad@test.kr", `/#/${WS}/record/${S.F3}`);
-    const c2 = p2.getByLabel("생기부 PDF");
+    const c2 = p2.getByLabel("올린 생기부");
     await c2.getByRole("button", { name: "읽은 글 보기" }).click();
     const d = p2.getByRole("dialog");
     await expect(d).toContainText("읽은 글 — [생기부] 가상외다 가상중 전 학기.pdf");
@@ -381,14 +381,14 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 읽은 �
           did = (await call(p2.request, "admForeignSave", { student_id: S.F3, record_file_id: f.id, basis: { englishGrades: { "2-1": "A", "2-2": "B", "3-1": "A" }, koreanGrades: { "3-1": "A" }, socialGrades: { "3-1": "A" }, attendance: {}, schoolViolence: "" }, report: "가상 사정관 총평" }, S.ad)).id;
           await db`update admission.diagnoses set model = 'test-model' where id = ${did}`;
         }
-        return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_fo", status: "done", step: 1, steps: 1, message: "AI 자동 채점을 마쳤습니다: 생기부 점수 156점 · 동점일 때 보는 성적 미정-미정-A-A", error: null, result: { record_file_id: f.id, diagnosis_id: did }, created_at: st, started_at: st, finished_at: now, now } } });
+        return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_fo", status: "done", step: 1, steps: 1, message: "진단을 마쳤습니다: 생기부 점수 156점 · 동점일 때 보는 성적 미정-미정-A-A", error: null, result: { record_file_id: f.id, diagnosis_id: did }, created_at: st, started_at: st, finished_at: now, now } } });
       }
       return r.continue();
     });
     await c2.getByRole("button", { name: "진단", exact: true }).click();
     await expect(p2.getByLabel("작업 진행")).toContainText("AI가 성적·출결을 뽑고 160점을 계산하는 중");
     await expect(c2.getByRole("button", { name: "진단", exact: true }), "채점 중에는 막음").toBeDisabled();
-    await expect(p2.getByLabel("작업 진행")).toContainText("AI 자동 채점을 마쳤습니다", { timeout: 15_000 });
+    await expect(p2.getByLabel("작업 진행")).toContainText("진단을 마쳤습니다", { timeout: 15_000 });
     expect(started).toEqual([`${f.id} true`]);
     await expect(p2.getByLabel("지금 점수")).toContainText("156점", { timeout: 10_000 });
     await expect(p2.getByLabel("점수 기록")).toContainText("AI");

@@ -93,7 +93,7 @@ test.beforeAll(async ({ request }) => {
 });
 test.afterAll(() => sql(`update core.workspace_areas set ready = false where area = 'admission'`));
 
-for (const [n, ws, card, no] of [[A, "weiz", "올린 생기부", "1"], [B, "yonsei", "생기부 PDF", "4"]] as const) {
+for (const [n, ws, card, no] of [[A, "weiz", "올린 생기부", "1"], [B, "yonsei", "올린 생기부", "4"]] as const) {
   test(`생기부 원본(${ws === "weiz" ? "작업공간 A" : "작업공간 B"}): 확인 창 → 진단 없는 파일은 줄까지 · 새로 고쳐도 없음`, async ({ page }) => {
     await open(page, `/#/${ws}/record/${S[n]}`);
     const box = page.getByLabel(card, { exact: true }).first(), row = box.locator("tbody tr").filter({ hasText: "잘못 올린 파일.pdf" });

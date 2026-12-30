@@ -68,10 +68,10 @@ export default [
       await mustManage(tx, t.id, true); // 입시 관리를 끈 학생(생기부 진단만)은 합불도 쓰지 않음 — 자소서·면접 쓰기와 같은 409 work_off(#150 확인 검수 낮음 1)
       const key = keyIn(b.key), value = passIn(b.value), fo = isForeign(ws);
       // 외고·국제고는 2칸만(서류 1단계 = result_1st, 최종 2단계 = result_final). 영재학교 칸·2차 칸은 받지 않는다(2차는 연쇄로만 바뀜)
-      if (fo && !(key in FOREIGN_PASS_KO)) fail("외고·국제고 합불은 서류 1단계·최종 2단계 중에서 고르세요.");
+      if (fo && !(key in FOREIGN_PASS_KO)) fail("외고·국제고 합불은 서류 전형·최종 합격 중에서 고르세요.");
       const [cur] = await tx`select ver, result_1st, result_2nd, gifted_1st, gifted_2nd, gifted_final, gifted_school from admission.profiles where track_id = ${t.id} for update`;
       sameVer(cur?.ver ?? 0, b.ver);
-      const kind = kindOf(key), pre = kind === "gifted" ? "gifted" : "result", ko = fo ? "서류 1단계" : KIND_KO[kind];
+      const kind = kindOf(key), pre = kind === "gifted" ? "gifted" : "result", ko = fo ? "서류 전형" : KIND_KO[kind];
       if (fo && key === "result_final" && (cur?.result_1st === "불" || cur?.result_2nd === "불")) fail("서류 전형이 '불합격'이면 최종 합격은 '불합격'으로 고정됩니다. 서류 전형을 먼저 바꾸세요.");
       // 지원하지 않은 학교의 합격이 합격 사례로 들어가지 않게: 그 구분의 지원학교가 있어야 고른다(작업공간 A, 총괄 12-25). 이미 든 값은 지우지 않는다
       if (!fo && !(kind === "gifted" ? String(cur?.gifted_school ?? "").trim() : (await tx`select 1 from admission.targets where track_id = ${t.id} and btrim(school_name) <> '' limit 1`).length)) {

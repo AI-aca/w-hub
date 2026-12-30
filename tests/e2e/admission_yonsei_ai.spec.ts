@@ -163,9 +163,9 @@ test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 
     if (job === 3) return r.fulfill({ json: { ok: true, job: { ...base, status: "failed", step: 0, message: "가상 실패", error: "AI 오류: 가상", result: { record_file_id: S.file }, finished_at: now } } });
     if (!finish) return r.fulfill({ json: { ok: true, job: { ...base, status: "running", step: 0, message: "AI가 성적·출결을 뽑고 160점을 계산하는 중…", error: null, result: null, finished_at: null } } });
     if (!did) did = await aiRow(page.request, S.G1, job === 1 ? "B" : "C", S.file);
-    return r.fulfill({ json: { ok: true, job: { ...base, status: "done", step: 1, steps: 1, message: "AI 자동 채점을 마쳤습니다", error: null, result: { record_file_id: S.file, diagnosis_id: did }, finished_at: now } } });
+    return r.fulfill({ json: { ok: true, job: { ...base, status: "done", step: 1, steps: 1, message: "진단을 마쳤습니다", error: null, result: { record_file_id: S.file, diagnosis_id: did }, finished_at: now } } });
   });
-  const pdf = page.getByLabel("생기부 PDF"), progress = page.getByLabel("작업 진행");
+  const pdf = page.getByLabel("올린 생기부"), progress = page.getByLabel("작업 진행");
   // ① 고친 것 없음 → 끝나면 칸이 새 AI 값(B)으로
   await pdf.getByRole("button", { name: "진단", exact: true }).click();
   await expect(progress).toContainText("계산하는 중");

@@ -94,7 +94,7 @@ export function foEditDialog(app: App, r: Row): void {
       ${sel("학급", f.cls, [["", "미정"], ...CLASSES.map((c): [string, string] => [c, c])], (x) => { f.cls = x; })}</div>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.ref} @change=${refPick(true, (on) => { f.ref = on; })}>
       참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>
-    ${admin ? html`<label class="fld"><span>입시 학년도(관리)</span>${admYearSel({ value: f.year, style: "max-width:140px", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (v) => { f.year = v; } })}</label>` : nothing}
+    ${admin ? html`<label class="fld"><span>입시 학년도(관리 권한)</span>${admYearSel({ value: f.year, style: "max-width:140px", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (v) => { f.year = v; } })}</label>` : nothing}
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}${moreNote(f.kept)}
   </div>
   <div class="df" style="flex-wrap:wrap">

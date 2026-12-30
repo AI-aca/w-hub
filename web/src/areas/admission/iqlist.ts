@@ -144,7 +144,7 @@ export function iqCols(app: App): Col<Row>[] {
       { key: "rec", label: "생기부 질문", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : null), cell: (r: Row) => cell(app, r, "record", "q") },
       { key: "reca", label: "생기부 답", act: true, value: (r: Row) => (has(r, "record") ? 1 : 0), cell: (r: Row) => cell(app, r, "record", "a") },
       { key: "ps", label: "자소서 질문", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : null), cell: (r: Row) => cell(app, r, "ps", "q") },
-      { key: "psa", label: "학생 답", act: true, value: (r: Row) => (has(r, "ps") ? 1 : 0), cell: (r: Row) => cell(app, r, "ps", "a") }]) as Col<Row>[]).map(refBlank),
+      { key: "psa", label: "자소서 답", act: true, value: (r: Row) => (has(r, "ps") ? 1 : 0), cell: (r: Row) => cell(app, r, "ps", "a") }]) as Col<Row>[]).map(refBlank),
   ];
 }
 

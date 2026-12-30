@@ -220,7 +220,7 @@ test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 �
   await expect(page.getByRole("button", { name: "읽은 글 보기" }).first()).toBeVisible();
   // 표 칸 이름(항목 170): 칸마다 한 종류 · 이름 없는 칸 없음
   await expect(page.getByLabel("올린 생기부").locator("thead th")).toHaveText(["올린 날", "반영 학기", "파일", "올린 사람", "읽은 글", "진단", "파일 관리"]);
-  await expect(page.getByLabel("진단 기록").locator("thead th")).toHaveText(["진단일", "반영 학기", "점수", "확인", "앞 진단과 점수 차", "내신으로 지원", "조언", "진단한 사람", "결과표", "숨기기"]);
+  await expect(page.getByLabel("진단 기록").locator("thead th")).toHaveText(["진단일", "반영 학기", "점수", "생기부 확인", "앞 진단과 점수 차", "내신으로 지원", "조언", "진단한 사람", "결과표", "숨기기"]);
   await expect(page.getByLabel("진단 기록").getByRole("link", { name: "결과표 보기" })).toHaveCount(2);
   await expect(page.getByLabel("올린 생기부")).toContainText("입시관리");
   await expect(page.getByLabel("진단 기록")).toContainText("입시관리");

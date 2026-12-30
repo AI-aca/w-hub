@@ -145,7 +145,7 @@ Deno.test({ name: "올리기 전 확인: 권한·크기·AI 키·지시문이 �
   eq((await W(T.ed, "admUploadUrl", { student_id: S.A, stage: "B", size: 10 })).json.code, "ai_off");
   await sql`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`;
   const r = await W(T.ed, "admUploadUrl", { student_id: S.A, stage: "B", size: 10 });
-  eq([r.json.code, r.json.error], ["prompt_missing", "AI 지시문이 아직 없습니다(PDF 읽기). 원장님이 지시문을 넣은 뒤 다시 해 주세요."]);
+  eq([r.json.code, r.json.error], ["prompt_missing", "AI 지시문이 아직 없습니다(PDF 읽기). 원장님이 생기부 › 생기부 설정의 'AI 지시문'에서 넣은 뒤 다시 해 주세요."]);
   eq(AI.calls.length, 0);
 }});
 

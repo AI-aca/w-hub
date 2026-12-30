@@ -199,7 +199,7 @@ test("이미 진단된 파일: 점수 · 결과는 그대로, 목록 · 학생 �
 test("작업공간 B: 같은 규칙", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, `/#/yonsei/record/${S[FO]}`);
-  const f = page.getByLabel("생기부 PDF").first();
+  const f = page.getByLabel("올린 생기부").first();
   await expect(f).toContainText(`${FO} 가상중 전 학기.pdf`);
   if (!BEFORE) {
     await expect(f).toContainText(`생기부에서 읽은 이름 마루한 / 학생 이름 ${FO}`);
@@ -324,7 +324,7 @@ test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서�
 test("작업공간 B: 학교만 다른 생기부도 올린 뒤 멈춤 → 맞음", async ({ page }) => {
   test.setTimeout(180_000);
   await open(page, `/#/yonsei/record/${S[TWB]}`);
-  const f = page.getByLabel("생기부 PDF").first(), pdf = { name: "스캔_0413.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 학교생활기록부\n성명 ${TWB} 성별 여\n가상중학교 ${"가상 탐구 문장. ".repeat(20)}`) };
+  const f = page.getByLabel("올린 생기부").first(), pdf = { name: "스캔_0413.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 학교생활기록부\n성명 ${TWB} 성별 여\n가상중학교 ${"가상 탐구 문장. ".repeat(20)}`) };
   await f.getByRole("button", { name: "생기부 올리기", exact: true }).click();
   const up = page.getByLabel("생기부 올리기", { exact: true }).last();
   await up.locator('input[type="file"]').setInputFiles(pdf);

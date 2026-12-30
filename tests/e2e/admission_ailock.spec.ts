@@ -126,7 +126,7 @@ for (const c of CASES) {
     // 생기부 한 명(작업공간 B): 파일 줄 [진단](자동 채점)
     await page.goto(`/#/yonsei/record/${S.F}`);
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    await look(page, page.getByLabel("생기부 PDF").getByRole("button", { name: "진단", exact: true }), c, page.getByLabel("생기부 PDF"), "생기부 설정");
+    await look(page, page.getByLabel("올린 생기부").getByRole("button", { name: "진단", exact: true }), c, page.getByLabel("올린 생기부"), "생기부 설정");
     // 자소서 편집창: [AI 도움받기]
     await page.goto(`/#/weiz/essay/${S.A}/${S.tA}`);
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
