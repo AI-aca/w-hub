@@ -103,9 +103,9 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
   const seen: string[] = [];
   await open(page, "bk-ed@test.kr", "/#/weiz/record/bulk");
   await expect(tabs(page)).toHaveText(["생기부 진단", "여러 명 한 번에", "지난 작업 보기"]); // 입력: 합격 사례(관리)는 없음, 올리기·진단 기록은 있음(항목 169)
-  await expect(page.getByRole("heading", { name: "2. 올린 생기부 진단(관리)" }), "진단은 관리만").toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "② 진단하기" }), "진단은 관리만").toHaveCount(0);
   await expect(page.locator(".content")).toContainText("진단은 관리 권한 선생님이 합니다.");
-  await expect(page.getByRole("heading", { name: "1. 생기부 올리기(PDF 읽기까지)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "① 올리기" })).toBeVisible();
   await expect(page.getByLabel("올리기 진행 로그"), "로그 줄이 없으면 로그 칸도 없음").toHaveCount(0);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`PUT ${r.request().url().split("/").pop()}`); return r.fulfill({ status: 200, body: "{}" }); });
   await page.route(API, async (r: Route) => {

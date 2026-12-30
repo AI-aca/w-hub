@@ -64,10 +64,10 @@ for (const [ws, want, all] of [["weiz", 2, 4], ["yonsei", 3, 4]] as [string, num
     await expect(page).toHaveURL(new RegExp(`#/${ws}/record\\?(?=(.*&)?g=none)(?=(.*&)?y=all)`));
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
     await expect(rows(page)).toHaveCount(want);
-    await expect(page.locator(".cond .cond-v")).toContainText("진단 전");
-    await page.locator(".cond").getByRole("button", { name: "거르기 풀기" }).click();
+    await expect(page.locator(".cond .cond-v")).toContainText("진단할 학생");
+    await page.locator(".cond").getByRole("button", { name: "조건 풀기" }).click();
     await expect(rows(page)).toHaveCount(all);
-    await expect(page.locator(".cond").getByRole("button", { name: "거르기 풀기" })).toHaveCount(0);
+    await expect(page.locator(".cond").getByRole("button", { name: "조건 풀기" })).toHaveCount(0);
     await expect(page).not.toHaveURL(/g=none/);
   });
 }
@@ -108,7 +108,7 @@ for (const ws of ["weiz", "yonsei"]) {
     }
     await go("생기부");
     await expect(rows(page), "생기부 목록의 거름은 그대로").toHaveCount(narrow);
-    await expect(page.locator(".cond .cond-v")).toContainText(ws === "weiz" ? "반영 학기 거름" : "진단 전");
+    await expect(page.locator(".cond .cond-v")).toContainText(ws === "weiz" ? "중2 2학기까지" : "진단할 학생");
   });
 }
 

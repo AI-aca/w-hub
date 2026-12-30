@@ -143,7 +143,7 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await expect(page.getByLabel("내신으로 지원", { exact: true })).toHaveCount(0);
   await page.getByLabel("반영 학기", { exact: true }).selectOption("B");
   await expect(t.getByText("가상나")).toHaveCount(0);
-  await page.getByRole("button", { name: /거름 접기/ }).click();
+  await page.getByRole("button", { name: /^접기/ }).click();
   await expect(page.getByRole("button", { name: /조건 더 고르기/ })).toContainText("1");
   await expect(t.getByText("가상나")).toHaveCount(0);
   await page.getByRole("button", { name: /조건 더 고르기/ }).click();
@@ -272,7 +272,7 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
   await expect(job).toContainText("② 근거 추출·채점 중");
   await expect(job).toContainText("진행 중");
   await expect(job.locator("progress")).toHaveAttribute("max", "100");
-  await expect(job).toContainText("창을 닫으면 진단이 지금 단계에서 쉽니다. 이 학생 화면을 다시 열면 이어집니다.");
+  await expect(job).toContainText("이 창을 닫으면 멈춥니다. 이 학생 화면을 다시 열면 이어집니다.");
   expect(seen).toEqual(["url C true", "PUT application/pdf", `add ${S.A}/9_C_test.pdf`]);
   await expect(page.getByRole("button", { name: "다시 진단" }).first(), "작업 중에는 다시 진단 막음").toBeDisabled();
   await clean(page, "진행 표시");
