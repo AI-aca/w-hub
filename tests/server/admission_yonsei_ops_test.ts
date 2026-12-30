@@ -296,6 +296,68 @@ Deno.test({ name: "모의면접: 칸 시각(끝을 넘는 칸 없음)·날짜 �
   eq((await call({ action: "admMockGet", ws: "yonsei", link: L.G1, school_year: YR })).status, 401, "학생 링크로 못 봄");
 }});
 
+Deno.test({ name: "참고용 학생(작업공간 B): 자소서·예상질문·모의면접 넣기·합불·링크는 409 로 막고 자료는 그대로 · 보기·정보 고치기·칸 비우기·표시 풀기는 됨 · 작업공간 A 는 자소서 · 예상질문만 막고 합불 · 모의면접은 됨", ...opts, fn: async () => {
+  const t = K.G2, pf = async () => (await sql`select ver, is_reference, result_1st from admission.profiles where track_id = ${t}`)[0];
+  const info = async (ref: boolean) => ok200(await Y(T.ed, "admProfileSave", { track_id: t, ver: (await pf())?.ver ?? 0, target_school: SA, is_reference: ref }));
+  const home = async () => (ok200(await call({ action: "homeData", token: T.owner, ws: "yonsei" })).todos as J[]).find((x) => x.key === "adm_pass")?.total ?? 0;
+  await info(false);
+  const nPass = await home();
+  const day = ok200(await Y(T.ed, "admMockDaySave", { school_year: YR, day_date: "2028-10-12", category: "외고", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: ["가"] }));
+  const put = (student_id: string, slot_time: string, x: J = {}) => Y(T.ed, "admMockSlotSave", { day_id: day.id, slot_time, interviewer: "가", student_id, ...x });
+  const slot = ok200(await put(S.G2, "09:00"));
+  await sql`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${t}, ${SA}, '가상 문항', '가상 글', '학생')`;
+  await sql`insert into admission.interviews (track_id, kind, questions_json) values (${t}, 'record', ${sql.json([{ qNum: 1, mainQuestion: "가상 질문" }])})`;
+  const held = async () => (await sql`select (select count(*)::int from admission.essays where track_id = ${t}) as e, (select count(*)::int from admission.interviews where track_id = ${t}) as i,
+    (select count(*)::int from admission.mock_interview_slots where student_id = ${S.G2}) as m, (select essay_teacher_lock from admission.profiles where track_id = ${t}) as l`)[0];
+  await info(true);
+  const before = await held(), ver = (await pf()).ver;
+  const q = { school: SA, label: "가상 문항" };
+  for (const [a, b] of [
+    ["admEssaySave", { items: [{ ...q, content: "바꾼 글" }], base: 0, force: true }], ["admEssayLock", { lock: true }], ["admEssayUnlock", {}],
+    ["admAnnotSave", { ...q, quote: "가상", occurrence: 0, color: "red" }], ["admAnnotDelete", { id: 1 }], ["admEssayAi", { ...q, kind: "help", req: "r1" }], ["admEssayAi", { ...q, kind: "checklist", req: "r2" }],
+    ["admEssayAiReset", { ...q, kind: "help" }], ["admIqAi", { kind: "record", req: "r3" }], ["admIqAi", { kind: "ps", req: "r4" }], ["admIqReset", { kind: "record" }],
+    ["admIqAnnotSave", { kind: "record", question_title: "가상", quote: "가상", color: "red" }], ["admIqAnnotDelete", { id: 1, ver: 1 }], ["admPassSave", { key: "result_1st", value: "합", ver }],
+  ] as [string, J][]) {
+    const r = await Y(T.ad, a, { track_id: t, ...b });
+    eq([r.status, r.json.code], [409, "ref_off"], `${a} ${JSON.stringify(b)}: ${JSON.stringify(r.json)}`);
+    ok(String(r.json.error).startsWith("참고용 학생은 쓰지 않습니다"), a);
+  }
+  eq((await put(S.G2, "09:30")).json.code, "ref_off", "모의면접 새 칸에 넣기");
+  eq((await Y(T.ed, "admLink", { track_id: t })).status, 400, "링크 · 문자는 전부터 막힘");
+  eq([await held(), (await pf()).ver, (await pf()).result_1st], [before, ver, ""], "막히는 동안 자료 · 입시 칸은 그대로");
+  eq((await sql`select count(*)::int as n from core.jobs where target->>'track_id' = ${String(t)}`)[0].n, 0, "AI 작업도 만들지 않음");
+  // 그대로 되는 것: 보기(있던 자료 포함) · 생기부 점수 · 모의면접에 이미 든 칸(참고용 표시) 비우기
+  eq(ok200(await Y(T.vw, "admEssayGet", { track_id: t })).rows.length, 1);
+  eq(ok200(await Y(T.vw, "admIqGet", { track_id: t })).sets.length, 1);
+  eq(ok200(await Y(T.vw, "admStudent", { student_id: S.G2 })).regs[0].is_reference, true);
+  ok200(await Y(T.ad, "admForeignSave", { student_id: S.G2, basis: { englishGrades: { "2-1": "A" } } }));
+  const g = ok200(await Y(T.ed, "admMockGet", { school_year: YR })).students as J[];
+  eq([g.find((x) => x.id === S.G2)!.ref, g.find((x) => x.id === S.G1)!.ref], [true, undefined]);
+  eq(await home(), nPass - 1, "홈 '합불 미입력'은 참고용 학생을 세지 않음(목록 칩과 같음)");
+  eq(ok200(await put("", "09:00", { slot_id: slot.id, ver: slot.ver })).removed, true, "이미 든 칸은 비울 수 있음");
+  // 표시를 풀면 다시 됨
+  await info(false);
+  eq(await home(), nPass);
+  ok200(await Y(T.ad, "admPassSave", { track_id: t, key: "result_1st", value: "합", ver: (await pf()).ver }));
+  ok200(await put(S.G2, "09:30"));
+  // 작업공간 A: 자소서 · 예상질문은 막고, 합불 · 모의면접 넣기는 됨(옛 과학고 사이트와 같음)
+  const [w] = await sql`select t.id::int as id from people.student_tracks t where t.student_id = ${S.WX}`;
+  const A = (action: string, b: J) => call({ action, token: T.owner, ws: "weiz", track_id: w.id, ...b });
+  ok200(await A("admProfileSave", { ver: 0, target_school: "가상과학고", is_reference: true }));
+  for (const [a, b] of [["admEssayLock", { lock: true }], ["admEssayAi", { school: "가상과학고", label: "가상", kind: "help", req: "a1" }], ["admIqAi", { kind: "record", req: "a2" }], ["admIqReset", { kind: "record" }]] as [string, J][]) {
+    const r = await A(a, b);
+    eq([r.status, r.json.code], [409, "ref_off"], `A ${a}`);
+  }
+  const av = (await sql`select ver from admission.profiles where track_id = ${w.id}`)[0].ver;
+  eq(ok200(await A("admPassSave", { key: "result_1st", value: "합", ver: av })).result_1st, "합", "A 참고용 합불은 됨");
+  const ad = ok200(await A("admMockDaySave", { school_year: YR, day_date: "2028-10-12", category: "", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: ["가"] }));
+  eq(ok200(await A("admMockSlotSave", { day_id: ad.id, slot_time: "09:00", interviewer: "가", student_id: S.WX })).round, 1, "A 참고용 모의면접 넣기는 됨");
+  eq((ok200(await A("admMockGet", { school_year: YR })).students as J[]).find((x) => x.id === S.WX)!.ref, undefined);
+  ok200(await A("admMockDayDelete", { id: ad.id, ver: ad.ver }));
+  const d = (await sql`select ver from admission.mock_interview_days where id = ${day.id}`)[0];
+  ok200(await Y(T.ed, "admMockDayDelete", { id: day.id, ver: d.ver }));
+}});
+
 Deno.test({ name: "모의면접 센터 범위(항목 116 검수): 센터가 정해진 편집자는 다른 센터 학생 칸 비우기·바꾸기·그 날짜 지우기 403 · 자기 센터 칸은 됨 · 전체 센터 계정은 됨", ...opts, fn: async () => {
   // 가상 센터 하나를 더 만들고(작업공간 B), 그 센터 학생 하나 · 첫 센터만 맡은 편집자 하나
   const yc = (await sql`select center_id::int as c from people.students where id = ${S.G1}`)[0].c as number;

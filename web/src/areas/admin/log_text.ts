@@ -5,6 +5,7 @@
 // 칸 이름 목록은 서버 log(…) 호출(supabase/functions/api/**)의 detail 최상위 키를 모두 훑어 채웠다(2026-12-11). 새 칸이 생기면 여기에 한 줄 더한다.
 import { html, render, type TemplateResult } from "lit-html";
 import { KIND_LABEL } from "../../shared/core/paper_calc";
+import { areaKo } from "../../shared/core/menu";
 import type { MeResp } from "../../shared/core/types";
 
 const KEY: Record<string, string> = {
@@ -77,7 +78,7 @@ function membership(s: string, c: Ctx): TemplateResult | string {
   const m = s.match(/^([^/]+)\/([^:]+):([^@]*)(?:@(.*))?$/);
   if (!m) return s;
   const ws = c.me.workspaces.find((w) => w.id === m[1])?.name ?? m[1];
-  const area = c.me.areas.find((a) => a.workspace_id === m[1] && a.area === m[2])?.name ?? m[2];
+  const area = areaKo(m[2], c.me.areas.find((a) => a.workspace_id === m[1] && a.area === m[2])?.name);
   // 영역 이름('성적·실전특강')은 표 칸에서 '·' 뒤로 꺾이지 않게 한 줄로(화면_기준 4-3). 글자는 그대로.
   return html`${ws} <span class="nw">${area}:</span> ${m[3]}${m[4] ? `(${m[4].split("+").join("·")})` : ""}`;
 }
@@ -86,7 +87,7 @@ function membership(s: string, c: Ctx): TemplateResult | string {
 function val(v: unknown, k: string, c: Ctx): TemplateResult | string {
   if (v === "" && k === "center") return "전체 센터"; // 모의 가져오기: 센터를 고르지 않음 = 전체
   if (v === null || v === undefined || v === "") return "없음";
-  if (k === "ready" && typeof v === "boolean") return v ? "열림" : "닫힘"; // 영역 열기 · 닫기
+  if (k === "ready" && typeof v === "boolean") return v ? "켜짐" : "꺼짐"; // 영역 열기 · 닫기
   if (v === true) return "예";
   if (v === false) return "아니요";
   if (typeof v === "string") {

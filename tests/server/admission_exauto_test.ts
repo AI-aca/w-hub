@@ -180,7 +180,7 @@ Deno.test({ name: "합격이 빠지면 보관(진단 묶음에서 빠짐) → �
   eq((await sql`select count(*)::int as n from admission.exemplar_files where source = 'auto' and track_id = ${K.P1}`)[0].n, 1, "트랙마다 하나");
 }});
 
-Deno.test({ name: "생기부 없이 합격 → 목록 '생기부 없음' · 생기부를 올려 글자로 바뀌면 그때 등록(영재학교 = 2학년 2학기까지)", ...opts, fn: async () => {
+Deno.test({ name: "생기부 없이 합격 → 목록 '생기부 없음' · 생기부를 올려 PDF를 다 읽으면 그때 등록(영재학교 = 2학년 2학기까지)", ...opts, fn: async () => {
   await pass("P3", "gifted_1st", "합");
   await pass("P3", "gifted_2nd", "합");
   eq((await pass("P3", "gifted_final", "합")).exemplar, "no_record");
@@ -208,14 +208,14 @@ Deno.test({ name: "이미 합격한 학생 채우기: 세기 → 등록(뽑기 �
   eq(await autoOf("P2"), undefined, "세기만 하면 등록 안 함");
   eq(ok200(await W(T.ad, "admExAutoFill")), { ok: true, added: 1, shared: 0, missing: 0 });
   const f = await autoOf("P2");
-  eq([f.outcome, f.record_file_id, (await exJobs(f.id)).length], ["sci_final", R.P2, 0], "뽑기는 걸지 않음(목록의 [뽑기 시작])");
+  eq([f.outcome, f.record_file_id, (await exJobs(f.id)).length], ["sci_final", R.P2, 0], "뽑기는 걸지 않음(목록의 [문장 모으기 시작])");
   eq(ok200(await W(T.ad, "admExAutoFill")), { ok: true, added: 0, shared: 0, missing: 0 }, "다시 돌려도 같음");
   const v = ok200(await W(T.ad, "admExView"));
   eq(v.fill, 0, "채운 뒤 채우기 수 0");
   const row = v.files.find((x: J) => x.id === f.id);
   eq([row.source, row.name, row.school_year, row.cases, row.job_id, row.chars > 200, v.wide], ["auto", "가상자동이", 2028, 0, null, true, true]);
   eq(Object.keys(row).includes("parsed_text"), false, "글자는 보내지 않음");
-  // [뽑기 시작]은 있는 동작(admExExtractStart) 그대로 — 자동 사례도 학생 생기부 글자로
+  // [문장 모으기 시작]은 있는 동작(admExExtractStart) 그대로 — 자동 사례도 학생 생기부 글자로
   const st = ok200(await W(T.ad, "admExExtractStart", { file_id: f.id }));
   eq((await waitJob(st.job_id)).status, "done");
   // 센터 제한 관리(센터 1): 이름 칸이 빈 값 · 센터 2 학생(P2) 원본은 막음 · 센터 1 학생(P3, 가짜 저장소에 올린 생기부) 원본은 열림
@@ -288,11 +288,11 @@ Deno.test({ name: "채우기 두 번이 같은 순간에 와도 트랙마다 자
   });
 }});
 
-Deno.test({ name: "올리기·진단 기록: 올림·글자로 바꾸기·합격 사례 뽑기 줄 · 실패만 거르기 · 기간 확인", ...opts, fn: async () => {
+Deno.test({ name: "올리기·진단 기록: 올림·PDF 읽기·합격 사례 뽑기 줄 · 실패만 거르기 · 기간 확인", ...opts, fn: async () => {
   const r = ok200(await W(T.ed, "admRecLog", { days: 30 }));
   const mine = r.rows.filter((x: J) => x.student_id === S.P3);
-  eq(mine.map((x: J) => x.label).sort(), ["글자로 바꾸기", "올림"]);
-  eq(r.rows.some((x: J) => x.label === "합격 사례 뽑기"), true, "센터 제한 없는 입력은 합격 사례 뽑기 줄도");
+  eq(mine.map((x: J) => x.label).sort(), ["PDF 읽기", "올림"]);
+  eq(r.rows.some((x: J) => x.label === "합격생 문장 모으기"), true, "센터 제한 없는 입력은 합격 사례 뽑기 줄도");
   eq(r.rows.some((x: J) => x.student_id === S.P1), true, "SQL 로 넣은 생기부(옛 것 아님)도 올림 줄");
   const bad = ok200(await W(T.ed, "admRecLog", { days: 30, failed: true })).rows as J[];
   eq([bad.every((x) => x.status === "failed"), bad.some((x) => [S.P1, S.P2, S.P3].includes(x.student_id))], [true, false], "실패 줄만(이 시험 학생은 실패 없음)");
@@ -300,7 +300,7 @@ Deno.test({ name: "올리기·진단 기록: 올림·글자로 바꾸기·합격
   // 센터 고르기(화면 제목 옆 centerPick): 그 센터 학생 줄만 · 학생 없는 합격 사례 뽑기 줄은 빠짐 · 센터 제한 계정이 맡지 않은 센터를 고르면 403
   const [c1, c2] = ((await call({ action: "me", token: T.owner })).json.centers as J[]).filter((c) => c.workspace_id === "weiz").map((c) => c.id as number);
   const one = ok200(await W(T.ed, "admRecLog", { days: 30, center: c2 })).rows as J[];
-  eq([one.some((x) => x.student_id === S.P2), one.some((x) => [S.P1, S.P3].includes(x.student_id)), one.some((x) => x.label === "합격 사례 뽑기")], [true, false, false], "센터 2 학생 줄만");
+  eq([one.some((x) => x.student_id === S.P2), one.some((x) => [S.P1, S.P3].includes(x.student_id)), one.some((x) => x.label === "합격생 문장 모으기")], [true, false, false], "센터 2 학생 줄만");
   const p2 = one.find((x) => x.student_id === S.P2 && x.label === "올림");
   eq([p2?.center_id, p2?.stage], [c2, "ALL"], "줄마다 센터 · 반영 학기");
   eq((await W(T.cad, "admRecLog", { days: 30, center: c2 })).status, 403, "맡지 않은 센터");

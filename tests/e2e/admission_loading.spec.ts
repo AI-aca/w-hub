@@ -189,12 +189,12 @@ test("늦게 온 앞 학생 응답이 지금 학생의 쓰던 글·고른 탭을
   await expect(page.getByRole("status").filter({ hasText: "면접 예상질문 불러오는 중…" })).toBeVisible({ timeout: 1_000 });
   await go(page, `#/weiz/interview/${S.B}/${S.tB}`);
   const kinds = page.getByRole("tablist", { name: "예상질문 종류" });
-  await kinds.getByRole("tab", { name: /생기부 기반/ }).click();
-  await expect(kinds.getByRole("tab", { name: /생기부 기반/ })).toHaveAttribute("aria-selected", "true");
+  await kinds.getByRole("tab", { name: /생기부로 만든/ }).click();
+  await expect(kinds.getByRole("tab", { name: /생기부로 만든/ })).toHaveAttribute("aria-selected", "true");
   await lateQ;
   await page.waitForTimeout(500);
   await expect(page.locator(".head")).toContainText("가상느림을");
-  await expect(kinds.getByRole("tab", { name: /생기부 기반/ })).toHaveAttribute("aria-selected", "true");
+  await expect(kinds.getByRole("tab", { name: /생기부로 만든/ })).toHaveAttribute("aria-selected", "true");
   expect(n.admIqGet, "을 면접 요청 수").toBe(1);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });

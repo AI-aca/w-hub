@@ -22,7 +22,7 @@ export function openExEdit(x: ExRow, st: ExEdit, load: () => Promise<void>): voi
   X = st; reload = load; kept = false;
   X.edit = x.id; X.editCat = x.category; X.editText = x.content; X.editErr = ""; X.clash = "";
   // 저장 중에 닫으면 '저장은 끝까지 됩니다'라고 묻는다(닫은 뒤 같은 줄을 다시 열어 옛 판으로 저장하는 길도 이 물음으로 막음)
-  exDlg = openDialog("사례 고치기", () => editBox(x), { leave: savingLeave(() => X.sv === "saving"), onClose: () => { exDlg = null; X.edit = 0; X.editErr = ""; flow.redraw(); } });
+  exDlg = openDialog("문장 고치기", () => editBox(x), { leave: savingLeave(() => X.sv === "saving"), onClose: () => { exDlg = null; X.edit = 0; X.editErr = ""; flow.redraw(); } });
   flow.redraw();
 }
 /** 고치기 저장(SV2 낙관적 잠금): 읽은 ver 를 보낸다. 그새 다른 선생님이 고쳤으면(409) 덮어쓰지 않고 최신 목록을 다시 읽어 알리며, 거절된 글은 칸에 남기지 않는다(편집 칸을 닫고 서버 글을 보임).
@@ -32,7 +32,7 @@ async function saveEdit(x: ExRow): Promise<void> {
   X.sv = "saving"; X.svMsg = ""; X.clash = ""; X.editErr = ""; kept = false; rdx();
   try {
     const r = await api<{ ver: number }>("admExUpdate", { id: x.id, ver: x.ver, category: X.editCat, content: X.editText });
-    x.ver = r.ver; X.sv = "saved"; X.svMsg = "사례를 고쳤습니다.";
+    x.ver = r.ver; X.sv = "saved"; X.svMsg = "문장을 고쳤습니다.";
     if (X.edit === x.id && more()) { kept = true; X.sv = ""; X.svMsg = ""; rdx(); } else exDlg?.close(); // 저장하는 동안 더 쓴 글이 있으면 닫지 않는다
     toast("고쳤습니다.", "ok"); await reload(); // 바쁨을 끈 뒤 닫기
   } catch (e) {
@@ -40,7 +40,7 @@ async function saveEdit(x: ExRow): Promise<void> {
     X.sv = "failed"; X.svMsg = msg;
     if (st === 409 || st === 403) await reload().catch(() => {});
     if (st === 403 || (st === 409 && X.rows.find((r) => r.id === x.id)?.ver !== x.ver)) {
-      exDlg?.close(); X.clash = st === 403 ? msg : "다른 분이 이 사례를 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.";
+      exDlg?.close(); X.clash = st === 403 ? msg : "다른 분이 이 문장을 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.";
     } else X.editErr = msg;
     rdx();
   }
