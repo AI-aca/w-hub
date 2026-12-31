@@ -21,6 +21,8 @@ const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: t
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 /** 올해 학년도(3월 기준, 한국 시간 — web/src/shared/core/grade.ts 와 같은 셈) */
 const GY = (() => { const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date()); const y = Number(p.find((x) => x.type === "year")!.value); return Number(p.find((x) => x.type === "month")!.value) >= 3 ? y : y - 1; })();
+/** 학년을 모를 때 = 달력 해 + 1(1월에 넘어감 — grade.ts nextAdmYear). 1 ~ 2월에는 GY + 2 와 같다 */
+const NEXT = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date())) + 1;
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -64,7 +66,7 @@ test("20·30 입시 등록 창: 학년도는 고르기, 처음 값은 학생 학
   d = await regDialog(page, I.m1, true);
   await expect(d.getByLabel("영재학교·과학고 입시 학년도")).toHaveValue(String(GY + 3));
   d = await regDialog(page, I.none, true);
-  await expect(d.getByLabel("영재학교·과학고 입시 학년도")).toHaveValue(String(GY + 1));
+  await expect(d.getByLabel("영재학교·과학고 입시 학년도")).toHaveValue(String(NEXT));
 });
 
 test("20·22 학생 등록 창: 입시 학년도 고르기 · 연락처는 전화 칸 + 예시 글", async ({ page }) => {
