@@ -282,12 +282,12 @@ export async function restoreExpense(app: App, o: ExpOut): Promise<void> {
   await once(app, () => api("dailyExpenseRestore", { id: o.id, ver: o.ver }), "되살렸습니다.");
 }
 
-/** 가등록 줄의 지금 판: 같은 날 표에서 방금 고친 저장이 끝나기를 기다린 뒤의 것 */
+/** 가등록 줄의 지금 판: 같은 날 표에서 방금 고친 저장이 끝나기를 기다린 뒤의 것(되돌리기도 — 그사이 내가 기록을 고쳤으면 판이 올라가 있다) */
 async function preVer(p: EntryOut): Promise<number> {
   const r = D.rows.find((x) => x.id === p.id);
   if (!r) return p.ver;
   await mineDone("e", r);
-  return r.ver;
+  return Math.max(r.ver, p.ver);
 }
 /** 가등록 → 지금 보는 날짜에 등록(신규) 줄. 끝나면 '되돌리기'(만든 등록 줄 삭제 → 다시 등록 대기) */
 export async function convertPre(app: App, p: EntryOut): Promise<void> {
@@ -319,7 +319,7 @@ export async function closePre(app: App, p: EntryOut): Promise<void> {
   D.undo = { msg: `${p.student_name} 학생을 ‘오지 않음’으로 두었습니다.`, run: async () => {
     if (ONCE) return;
     D.undo = null;
-    await once(app, () => api("dailyPreReopen", { id: a.id, ver: a.ver }), "되돌렸습니다. 다시 등록 대기에 있습니다.");
+    await once(app, async () => api("dailyPreReopen", { id: a.id, ver: await preVer(a) }), "되돌렸습니다. 다시 등록 대기에 있습니다.");
   } };
   app.redraw();
 }

@@ -15,7 +15,8 @@ import { downloadUrl, imageName, pngOf } from "../../shared/ui/image_save";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
 import { grow } from "../../shared/ui/textbox";
-import { dt, errMsg, mdw, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, dt, errMsg, mdw, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { refused } from "../../shared/ui/save_state";
 import { type App, can, wsName } from "../../shell/app";
 import { chainWhy, mko, sideOf, unlockMsg } from "./period";
 import { closePre, convertPre, onceBusy, restoreEntry, restoreExpense } from "./save";
@@ -158,19 +159,25 @@ function pasteLines(text: string): { at: number; v: Record<string, unknown>; mor
 export function pasteDialog(app: App, first = ""): void {
   // 보낸 화면 열쇠: 이 창에서 같은 글을 다시 넣으면(응답을 못 받아 다시 누름) 같은 열쇠라 서버가 두 번 넣지 않는다(항목 128).
   //   글마다 열쇠를 기억한다 — 글을 고쳤다가 처음 글로 되돌려 넣어도 처음 열쇠로 간다(검수 지적 5)
-  const st = { text: first, busy: false, errors: [] as { row: number; field_ko: string; error: string }[], keys: sendKeys() };
+  const st = { text: first, busy: false, errors: [] as { row: number; field_ko: string; error: string }[], keys: sendKeys(),
+    /** 답을 못 받은(들어갔는지 모르는) 앞 글과 줄 수. 글을 고쳐 다시 넣으면 새 열쇠라 앞 줄이 들어가 있을 때 같은 학생이 두 번 들어간다 → 그날 줄을 다시 받아 놓고 묻는다 */ unsure: null as null | { text: string; n: number } };
   const go = async (close: () => void, redraw: () => void) => {
     const lines = pasteLines(st.text), rows = lines.map((l) => l.v);
     if (!rows.length) { toast("붙여 넣은 줄이 없습니다.", "bad"); return; }
     const over = lines.filter((l) => l.more); // 넣을 자리가 없는 글을 말없이 버리지 않는다
     if (over.length) { st.errors = over.map((l) => ({ row: l.at, field_ko: "", error: `칸이 여덟 개보다 많아 ‘${l.more}’ 글을 넣을 자리가 없습니다. 칸 차례를 맞추거나 그 칸을 비우세요.` })); redraw(); return; }
+    if (st.unsure && st.unsure.text !== st.text) {
+      const was = st.unsure.n;
+      void loadDay(app);
+      if (!(await ask("앞서 보낸 줄", `앞서 보낸 ${was}줄이 들어갔는지 답을 받지 못했습니다. 이미 들어갔다면 지금 넣는 줄과 겹쳐 두 번 들어갑니다. [취소]를 누르고 창을 닫아 그날 줄을 먼저 확인하세요. 그래도 넣을까요?`, "그래도 넣기"))) return;
+    }
     st.busy = true; st.errors = []; redraw();
     try {
       const ck = st.keys.of(st.text);
       const r = await api<{ added: number; errors: typeof st.errors; again?: boolean }>("dailyEntryPaste", { day: D.day, rows, client_key: ck });
       if (r.errors.length) { st.errors = r.errors.map((x) => ({ ...x, row: lines[x.row - 1]?.at ?? x.row })); st.busy = false; redraw(); return; }
       toast(r.again ? `이 ${r.added}줄은 앞서 이미 넣었습니다(다시 넣지 않았습니다).` : `${r.added}줄을 넣었습니다.`, "ok"); close(); void loadDay(app);
-    } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
+    } catch (e) { if (!refused(e)) st.unsure = { text: st.text, n: rows.length }; toast(errMsg(e), "bad"); st.busy = false; redraw(); }
   };
   const chain = chainWhy(D.data?.later_closed, can(app, "daily", "admin"));
   /** 뒤에 마감한 달이 있는 날: 신규·재등록·퇴원·휴원 줄이 들어 있으면 넣기를 끄고 까닭(서버 chainOpen) */
