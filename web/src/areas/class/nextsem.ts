@@ -33,7 +33,7 @@ interface Row { student: { id: string; name: string; name_no: number; center_id:
 interface KBox { id: number; name: string; cap: number | null; count: number }
 interface Board { from: string; target: { course_id: number; term_id: number; classes: KBox[] }; rows: Row[] }
 interface Plan { cls: number | null; paused: boolean }
-interface Change { student_id: string; name: string; action: string; from_class: number | null; to_class: number | null; pause: boolean; why: string; /** 예정이 있지만 그만둔 학생 */ quit?: boolean }
+interface Change { student_id: string; name: string; action: string; from_class: number | null; to_class: number | null; pause: boolean; why: string; /** 예정이 있지만 그만둔 학생 */ quit?: boolean; /** 반이 바뀌는데 새 학기 기록이 이미 있음 */ has?: true }
 /** 예정이 없는 학생: drop 적용하면 새 학기에서 빠짐 · keep 그대로 둠 · out 다른 과정이라 바꾸는 것 없음 · quit 예정이 있지만 그만둬서 넣지 않음(서버 lib/class_drop.ts) */
 interface Unplanned { student_id: string; name: string; what: "drop" | "keep" | "out" | "quit"; class_id: number | null; /** 빠지는데 새 학기 기록이 이미 있음 */ has?: true }
 interface Preview { starts_on: string; can_apply: boolean; unplanned?: Unplanned[]; changes: Change[]; summary: { made: number; moved: number; paused: number; same: number; skipped: number; quit?: number } }
@@ -134,7 +134,7 @@ async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
     ${unplannedBox(of("out"), html`<b>${nextName} 반 예정이 없는 학생 ${of("out").length}명</b> — ${nextName}에 나오지 않습니다(지금 과정에서 바뀌는 것은 없습니다)`, "새 과정을 듣는 학생이 있으면 닫고 반을 넣으세요.", "out")}
     ${unplannedBox(of("keep"), html`예정은 없지만 이미 ${nextName}에 들어와 있는 학생 ${of("keep").length}명 — 지금 반 그대로 둡니다`, "", "keep")}
     ${L.length ? html`<div class="tbox" style="max-height:360px;overflow:auto"><table class="t" aria-label="적용하면 바뀌는 것"><thead><tr><th class="l">학생</th><th>하는 일</th><th>지금 반</th><th>새 반</th><th class="l">비고</th></tr></thead>
-      <tbody>${L.map((c) => html`<tr><td class="l">${kidView(c)}</td><td>${c.action}</td><td>${c.from_class == null ? "-" : cn(c.from_class)}</td><td>${c.action === "건너뜀" ? "-" : cn(c.to_class)}</td><td class="l" data-wrap>${c.why || (c.pause ? "쉬면서 시작" : "-")}</td></tr>`)}</tbody></table></div>`
+      <tbody>${L.map((c) => html`<tr><td class="l">${kidView(c)}</td><td>${c.action}</td><td>${c.from_class == null ? "-" : cn(c.from_class)}</td><td>${c.action === "건너뜀" ? "-" : cn(c.to_class)}</td><td class="l" data-wrap>${[c.why, !c.why && c.pause ? "쉬면서 시작" : "", c.has ? `${nt.name} 기록 있음` : ""].filter(Boolean).join(" · ") || "-"}</td></tr>`)}</tbody></table></div>`
       : of("drop").length || Q.length ? nothing : html`<div class="empty">${p.changes.length ? "바뀌는 학생이 없습니다." : "저장한 예정이 없습니다. 닫고 [새 학기 반] 칸을 고른 뒤 [임시 저장]을 누르세요."}</div>`}
   </div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>닫기</button>
     <button class="btn pri" ?disabled=${!p.can_apply || !(of("drop").length || L.some((c) => c.action !== "건너뜀")) || st.busy} @click=${async () => {

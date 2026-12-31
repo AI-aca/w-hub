@@ -329,6 +329,18 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await page.goto(`/#/weiz/class/${t2}/dash/${a1}`);
   await expect(main.locator(`[data-sid="${K.가상남음}"]`).first()).toBeVisible(LOAD);
   await expect(main.locator(`[data-sid="${K.가상빠짐}"]`)).toHaveCount(0);
+  // 적용한 뒤 예정을 고쳐 다시 적용: 건너뛰지 않고 시작일부터 새 반 · 2차 기록이 있으면 비고에 알림 · 1차는 그대로
+  await page.goto(`/#/weiz/class/${t1}/roster/next/${t2}`);
+  await pickOf("가상남음").selectOption({ label: "나2반" }, LOAD); await pickOf("가상옮김").selectOption({ label: "나1반" });
+  await page.getByRole("button", { name: "임시 저장 (2명)" }).click();
+  await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeDisabled(LOAD);
+  await page.getByRole("button", { name: "새 학기에 넣기" }).click();
+  await expect(dlg(page).locator("table tbody tr")).toHaveText([/가상남음\s*반 바꿈\s*나1반\s*나2반\s*2차 기록 있음/, /가상옮김\s*반 바꿈\s*나2반\s*나1반\s*-/], LOAD);
+  await shot(page, 19, "다시_적용"); await shot(page, 19, "다시_적용", 1280);
+  await dlg(page).getByRole("button", { name: "적용", exact: true }).click();
+  await expect(page.locator("#toasts")).toContainText("반 바꿈 2명", LOAD);
+  await page.goto(`/#/weiz/class/${t1}/dash/${a1}`);
+  for (const n of ["가상남음", "가상옮김"]) await expect(main.locator(`[data-sid="${K[n]}"]`).first(), `1차에는 ${n} 그대로 나1반`).toBeVisible(LOAD);
   // 1차 리포트를 이제(2차가 시작한 뒤) 만들어도 들어감
   await page.goto(`/#/weiz/class/${t1}/report`);
   await page.getByRole("button", { name: "리포트 만들기" }).click(LOAD);
