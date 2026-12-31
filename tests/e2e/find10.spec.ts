@@ -41,7 +41,7 @@ const shots = async (page: Page, n: string) => {
 const row = (page: Page) => page.locator(`.main [data-kind="alert"][data-sid="${S.ids[0]}"]`);
 const bodies = (page: Page) => row(page).locator(".lg-x");
 const write = async (page: Page, text: string, date = "") => {
-  await row(page).getByRole("button", { name: "기록 남기기" }).click();
+  await row(page).getByRole("button", { name: "조치 기록 쓰기" }).click();
   const d = page.getByRole("dialog", { name: /^조치 기록/ });
   if (date) { await d.getByLabel("날짜").fill(date); await d.getByLabel("날짜").blur(); }
   await d.getByLabel("내용").fill(text);

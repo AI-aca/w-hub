@@ -344,6 +344,21 @@ Deno.test({ name: "homeroomList: 모의 보기 권한이 없으면 점수 없음
   ok(ok200(await W("hmc", "homeroomList", { course_id: H.course })).rotate_why);
 }});
 
+Deno.test({ name: "환산 비율이 잘못된 시험(0 · 1/0)을 고르면: 목록은 까닭을 주고 나눠 주기는 400(이름순으로 나누지 않음)", ...opts, fn: async () => {
+  const [was] = await sql`select config from assess.assessments where id = ${H.e2}`;
+  try {
+    for (const bad of ["0", "1/0"]) {
+      await sql`update assess.assessments set config = jsonb_set(jsonb_set(config, '{conv}', coalesce(config->'conv', '{}'::jsonb)), '{conv,math}', to_jsonb(${bad}::text)) where id = ${H.e2}`;
+      const p = ok200(await W("hm", "homeroomList", { course_id: H.course, exam_a: H.e1, exam_b: H.e2 })).mock.pair;
+      eq(p.rows.length, 0, bad);
+      ok(p.bad.includes("환산 비율이 잘못돼") && p.bad.includes(`수학 "${bad}"`), p.bad);
+      const before = await hrOf(), r = await W("hm", "homeroomRotate", { course_id: H.course, exam_a: H.e1, exam_b: H.e2, staff_ids: [H.t나, H.t가], apply: true });
+      eq([r.status, r.json.error], [400, p.bad]);
+      eq(await hrOf(), before, "담임은 그대로");
+    }
+  } finally { await sql`update assess.assessments set config = ${sql.json(was.config)} where id = ${H.e2}`; }
+}});
+
 Deno.test({ name: "학기마다 선생님이 다름: '자기 반' · 담임 탭의 맡은 반은 고른 학기 것만 · 지난 학기에만 맡은 선생님 · 새 학기 시간표 전 · 다른 과정의 학기는 막음", ...opts, fn: async () => {
   // hm(수업 입력) = 가상강사가: 담임 학기에 P반을 맡음. 다음 학기에는 가상강사다가 P반을 맡음
   await sql`update org.staff set email = 'hm@test.kr' where id = ${H.t가}`;

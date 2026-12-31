@@ -11,7 +11,7 @@ import { courseOf } from "../../lib/scope.ts";
 import { fail, uuidIn } from "../../lib/util.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 import { type AreaAccess, inCenters } from "../../lib/perm.ts";
-import { calc, pairCalc } from "../../lib/mock_calc.ts";
+import { badRatios, calc, pairCalc } from "../../lib/mock_calc.ts";
 import { examOf, loadSheet, toCalc } from "../../lib/mock_data.ts";
 import { NOT_READY_0044, ready0044, rotate, type RotScore } from "../../lib/class_homeroom.ts";
 import { pickedTerm, rosterLog, teacherScope } from "../../lib/class_change.ts";
@@ -51,7 +51,9 @@ async function pairOf(tx: Tx, ws: string, ma: AreaAccess, xa: unknown, xb: unkno
     map.set(r.key, { a: Number(r.a), b: Number(r.b), sum: r.sum, rk: r.rk }); // 합계에 든 줄은 두 시험 모두 점수가 있다(pairCalc)
   }
   const lab = (e: typeof a) => ({ id: e.id, school_year: e.school_year, round: e.round, title: e.title });
-  return { map, a: lab(a), b: lab(b), max: k.max, full: [ca.max.ct, cb.max.ct] };
+  // 환산 비율이 잘못된 시험은 합계를 셀 수 없다: 모두 점수 없는 학생으로 보고 이름순으로 나눠 주지 않게 까닭을 돌려준다
+  const bad = [a, b].flatMap((e) => { const w = badRatios(e.config?.conv); return w.length ? [`${e.round}차 시험의 환산 비율이 잘못돼(${w.join(" · ")}) 합계와 차례를 셀 수 없습니다.`] : []; });
+  return { map, a: lab(a), b: lab(b), max: bad.length ? 0 : k.max, bad: bad.length ? `${bad.join(" ")} 모의고사 설정에서 1.2 나 2/3 처럼 0 보다 큰 수로 고쳐 주세요.` : "", full: [ca.max.ct, cb.max.ct] };
 }
 
 async function students(tx: Tx, cid: number, term?: number) {
@@ -82,9 +84,9 @@ async function ttStaff(tx: Tx, cid: number, term: number | null): Promise<Map<st
 
 /** 돌려 맡기를 할 수 있는가(까닭 글 = 못 함) */
 async function rotateWhy(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, cid: number, ma: AreaAccess | null, term?: number): Promise<string> {
-  if (!ma) return "모의고사 열람 권한이 있어야 돌려 맡길 수 있습니다(차례를 모의고사 점수로 정합니다).";
-  if (ma.center_ids) return "모의고사 점수를 모든 센터에서 볼 수 있는 분만 돌려 맡길 수 있습니다(일부 학생 점수만으로 차례를 정하지 않게).";
-  if (await teacherScope(tx, ws, me, acc, { course_id: cid, term_id: term })) return "담당 선생님 계정은 돌려 맡기를 할 수 없습니다. 반편성 줄의 담임 칸에서 맡은 반 학생만 바꿉니다.";
+  if (!ma) return "모의고사 열람 권한이 있어야 차례로 나눠 줄 수 있습니다(차례를 모의고사 점수로 정합니다).";
+  if (ma.center_ids) return "모의고사 점수를 전체 센터에서 볼 수 있는 분만 차례로 나눠 줄 수 있습니다(일부 학생 점수만으로 차례를 정하지 않게).";
+  if (await teacherScope(tx, ws, me, acc, { course_id: cid, term_id: term })) return "담당 선생님 계정은 담임을 차례로 나눠 줄 수 없습니다. [지금 반] 표의 학생 담임 칸에서 맡은 반 학생만 바꿉니다.";
   return "";
 }
 
@@ -101,14 +103,14 @@ export default [
         .filter((s) => s.active || tt.has(s.id as string) || has.has(s.id as string)).map((s) => ({ id: s.id, name: s.name, title: s.title ?? "", active: s.active, tt: tt.get(s.id as string) ?? [] }));
       const ma = await areaOpen(tx, me, ws, "scores_mock");
       const ed = await areaOpen(tx, me, ws, "class", "editor");
-      const why = ed ? await rotateWhy(tx, ws, me, access, cid, ma, term) : "수업 입력 권한이 있어야 돌려 맡길 수 있습니다.";
+      const why = ed ? await rotateWhy(tx, ws, me, access, cid, ma, term) : "수업 입력 권한이 있어야 차례로 나눠 줄 수 있습니다.";
       const base = { ok: true, students: kids, staff, rotate_why: why };
       if (!ma) return { ...base, mock: null };
       const exams = await examList(tx, ws);
       const two = exId(body.exam_a) && exId(body.exam_b) ? [body.exam_a, body.exam_b] : pickTwo(exams as never);
       if (!two) return { ...base, mock: { exams, pair: null } };
       const p = await pairOf(tx, ws, ma, two[0], two[1]);
-      return { ...base, mock: { exams, pair: { a: p.a, b: p.b, max: p.max, full: p.full, rows: [...p.map].map(([student_id, v]) => ({ student_id, ...v })) } } };
+      return { ...base, mock: { exams, pair: { a: p.a, b: p.b, max: p.max, full: p.full, bad: p.bad, rows: [...p.map].map(([student_id, v]) => ({ student_id, ...v })) } } };
     },
   }),
 
@@ -130,6 +132,7 @@ export default [
       const ok = await tx`select id from org.staff where id = any(${ids}::uuid[]) and workspace_id = ${ws}`;
       if (ok.length !== ids.length) fail("이 작업공간의 선생님이 아닌 것이 있습니다.");
       const p = await pairOf(tx, ws, ma!, body.exam_a, body.exam_b);
+      if (p.bad) fail(p.bad);
       const apply = body.apply === true;
       // 적용: 수강 줄을 먼저 잠그고 나서 읽는다(기다렸다 들어온 적용이 앞 적용의 담임을 보게)
       if (apply) await tx`select 1 from class.enrollments where course_id = ${cid} and status = 'active' order by student_id for update`;

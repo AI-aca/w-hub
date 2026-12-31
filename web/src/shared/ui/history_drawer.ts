@@ -47,7 +47,7 @@ export function openHistoryDrawer(o: {
     const canUndo = !!o.onUndo;
     return html`${filters}
       <div class="tbox"><table class="t hd-t" aria-label="바뀐 내역">
-        <thead><tr><th>시각</th><th>누가</th><th>동작</th><th>대상</th><th>칸</th><th>이전 → 이후</th>${canUndo ? html`<th>되돌리기</th>` : nothing}</tr></thead>
+        <thead><tr><th>시각</th><th>누가</th><th>한 일</th><th>무엇을</th><th>고친 칸</th><th>바꾸기 전 → 바꾼 뒤</th>${canUndo ? html`<th>되돌리기</th>` : nothing}</tr></thead>
         <tbody>${st.rows.length ? st.rows.map((r) => html`<tr>
           <td>${dtcell(r.at)}</td>
           <td>${r.who}</td>

@@ -39,5 +39,5 @@ table.nr-band .nr-rate svg{flex:none;width:160px}
 .card[data-chart-box]>.cb.flush{padding:0 var(--sp-4) var(--sp-4)}
 main table.t.nr-band:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) tr::after{display:none}
 main table.t.nr-band:not(.rp-t):not(.rp-page table):not(:has(td[data-wrap])) :is(th,td){width:auto} /* 칸 셋이 상자 폭을 나눠 가짐 */
-@media (max-width:767px){table.nr-band .nr-rate svg{width:64px}} /* 390 에서 표가 옆으로 밀리지 않게 */
+@media (max-width:767px){table.nr-band .nr-rate svg{width:40px}} /* 390 에서 표가 옆으로 밀리지 않게 */
 .nr-line svg text{font-size:var(--fs-m)} /* 그래프 눈금 · 회차 글: 두 그래프를 나란히 두면 그림이 줄어 10px 글이 더 작아짐(항목 117) */

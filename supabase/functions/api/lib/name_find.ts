@@ -16,3 +16,8 @@ export function isNamed(q: string, s: Findable): boolean {
   const has = splitTag(`${s.name}${s.tag}`).parts ?? [];
   return parts.every((p) => has.includes(p));
 }
+/** 구별 글에서 옆 칸에 보이는 학교를 뺀 나머지(센터 · 번호) — 화면 shared/core/same_name.ts 의 tagOf 와 같은 답 */
+export function tagRest(tag: string, school: string): string {
+  const body = tag.slice(1, -1), s = school || "학교 없음", left = body === s ? "" : body.startsWith(`${s} · `) ? body.slice(s.length + 3) : body;
+  return left && `(${left})`;
+}

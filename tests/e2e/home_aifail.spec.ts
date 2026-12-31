@@ -1,4 +1,4 @@
-// 홈 할 일 '실패한 AI 작업': 줄(무엇 · 누구 · 언제 · 까닭) → 누르면 그 화면 → 거기서 다시 돌려 성공 → 홈에서 그 줄이 사라짐. 다섯 줄이 넘으면 그 자리에서 [더 보기].
+// 홈 할 일 'AI가 못 끝낸 일': 줄(무엇 · 누구 · 언제 · 까닭) → 누르면 그 화면 → 거기서 다시 돌려 성공 → 홈에서 그 줄이 사라짐. 다섯 줄이 넘으면 그 자리에서 [더 보기].
 //   실패도 성공도 진짜 서버 작업 + 가짜 AI(tests/local/fake_ai.ts — 표지 없는 지시문은 400)로 만든다. 자료는 모두 가상. 사진은 SHOTS_DIR 이 있을 때만(1707×897).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";

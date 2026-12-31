@@ -43,7 +43,7 @@ async function pdfShots(page: Page, name: string): Promise<number> {
 }
 async function look(page: Page, path: string, name: string, tag: string, pages: number, more?: (print: Locator) => Promise<void>, first?: (view: Locator) => Promise<void>) {
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls}/${path}`, 60_000);
-  await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name, exact: true }).click();
+  await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: `${name} 리포트 보기`, exact: true }).click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });
   await expect(v.locator(".rp-kpi")).toBeVisible();
   await page.waitForTimeout(500);

@@ -23,7 +23,7 @@ export function chartMark(i: number, x: number, y: number, r = 4, title?: string
   if (k === 8) return svg`<path d=${`M${x},${y - r - 2} L${x + r + 2},${y + r} L${x - r - 2},${y + r} Z`} stroke-width="2" style=${st(false)}>${t}</path>`;
   return svg`<circle cx=${x} cy=${y} r=${r} style=${st(true)}>${t}</circle>`;
 }
-/** 한 그림에 선이 여럿일 때(내신 학교별 추이 = 학교 8곳 + 센터 전체) 선마다 쓰는 색 · 선 모양 · 점 모양의 짝.
+/** 한 그림에 선이 여럿일 때(내신 학교별 점수 변화 = 학교 8곳 + 센터 전체) 선마다 쓰는 색 · 선 모양 · 점 모양의 짝.
  *  색은 다섯을 되풀이하지만 선 모양과 점 모양은 여덟이 모두 달라, 색이 없어도(흑백 인쇄 · 색을 잘 못 가리는 사람) 갈린다. 마지막 색과 빈 원은 센터 전체 것 */
 const LINES: [dash: string, mark: number][] = [["", 0], ["10 4", 1], ["2 3", 2], ["10 3 2 3", 3], ["18 5", 5], ["10 3 2 3 2 3", 6], ["1 6", 7], ["18 4 4 4", 8]];
 export const LINE_N = LINES.length;

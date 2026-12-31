@@ -146,10 +146,10 @@ test("키보드: 화살표 · Enter 로 칸을 옮겨 다니고, 글자를 쳐�
   await page.keyboard.press("End"); // 글 칸은 글 끝에서만 옆 칸으로
   await go("ArrowRight", "고르가중 중1 고르02 상태");
   await go("ArrowDown", "고르가중 중2 고르03 상태");
-  await go("ArrowRight", "고르가중 중2 고르03 담당자");
+  await go("ArrowRight", "고르가중 중2 고르03 담당 선생님");
   await go("ArrowLeft", "고르가중 중2 고르03 상태");
   await page.keyboard.press("Tab");
-  expect(await act(page)).toBe("고르가중 중2 고르03 담당자");
+  expect(await act(page)).toBe("고르가중 중2 고르03 담당 선생님");
   await page.keyboard.press("Shift+Tab");
   // 처음 들어온 칸에서 바로 글자로 고르기(보기가 들어올 때 이미 차 있어야 됨)
   await page.getByLabel("고르나중 중3 고르04 학년").focus();

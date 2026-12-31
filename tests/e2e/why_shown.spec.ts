@@ -112,7 +112,7 @@ test("③ 홈페이지 보내기: 서버 설정이 없으면 단추가 꺼지고
   await expect(page.locator("main").getByText("홈페이지 보내기 설정이 서버에 아직 없어 보낼 수 없습니다")).toBeVisible();
   await shots(page, "3_리포트_홈페이지설정없음");
   await page.goto(at("honor"));
-  const h = page.getByRole("button", { name: "명단으로 홈페이지 보내기" });
+  const h = page.getByRole("button", { name: "홈페이지에 명단 보내기" });
   await expect(h).toBeDisabled(LOAD);
   await expect(page.locator("main").getByText("홈페이지 보내기 설정이 서버에 아직 없어 보낼 수 없습니다")).toBeVisible();
 });
@@ -143,7 +143,7 @@ test("⑤ 학부모 안내장: 빈 칸이 있으면 무엇이 비었는지 묻�
   await openAs(page, OWNER, `/#/${A}/class/${S.term}/letter`);
   const print = page.getByRole("button", { name: "인쇄·PDF", exact: true }), ask = page.getByRole("dialog", { name: "빈 칸이 있는 안내장" });
   await print.click();
-  await expect(ask).toContainText("운영 개요, 학생 관리 원칙, 안내 사항, 대수 안내장 요약, 물리 안내장 요약");
+  await expect(ask).toContainText("운영 개요, 학생 관리 원칙, 안내 사항, 대수 학부모 안내장에 나갈 한 줄, 물리 학부모 안내장에 나갈 한 줄");
   await shots(page, "5_안내장_빈칸물음");
   await ask.getByRole("button", { name: "취소" }).click();
   await expect(ask).toHaveCount(0);

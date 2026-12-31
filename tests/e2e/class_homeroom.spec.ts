@@ -77,15 +77,15 @@ test("반편성: 학년 · 지난 반 · 담임 칸, 반마다 승급·유급 �
   await owner(page, `/#/weiz/class/${S.term}/roster`);
   const grid = page.getByRole("table", { name: "학생·반편성 표" });
   await expect(grid).toBeVisible();
-  for (const h of ["학년", "지난 반", "담임"]) await expect(grid.getByRole("columnheader", { name: new RegExp(`^${h}`) })).toBeVisible();
+  for (const h of ["학년", "지난 반", "학생 담임"]) await expect(grid.getByRole("columnheader", { name: new RegExp(`^${h}`) })).toBeVisible();
   const row = grid.locator("tbody tr", { hasText: "가상가1" });
   await expect(row.locator("td").nth(3)).toHaveText(gradeOf(2025)); // 이름 · 센터 · 학교 · 학년(항목 117 점검 1). 명부 입학 연도로 셈(화면과 같은 함수 — 3월에 오름)
   const kpi = (i: number) => page.locator(`.kpi[data-cls="${S.cls[i]}"]`);
   await expect(kpi(0).locator("[data-promo=up]")).toHaveCount(0);
-  await expect(kpi(0).locator("[data-promo=down]")).toHaveText(["↓ 유급 가상가3 총점 70", "↓ 유급 가상가2 총점 80"]);
-  await expect(kpi(1).locator("[data-promo]")).toHaveText(["↑ 승급 가상나1 총점 85", "↓ 유급 가상나3 총점 55"]);
+  await expect(kpi(0).locator("[data-promo=down]")).toHaveText(["가상가3 합계 70", "가상가2 합계 80"]);
+  await expect(kpi(1).locator("[data-promo]")).toHaveText(["가상나1 합계 85", "가상나3 합계 55"]);
   await expect(kpi(2).locator("[data-promo=down]")).toHaveCount(0);
-  await expect(kpi(2).locator("[data-promo=up]")).toHaveText(["↑ 승급 가상다1 총점 50", "↑ 승급 가상다2 총점 40"]);
+  await expect(kpi(2).locator("[data-promo=up]")).toHaveText(["가상다1 합계 50", "가상다2 합계 40"]);
   // 지난 반 · 담임 칸 저장
   await row.getByLabel("가상가1 지난 반").fill("가상W2");
   await row.getByLabel("가상가1 지난 반").press("Tab");
@@ -98,11 +98,11 @@ test("반편성: 학년 · 지난 반 · 담임 칸, 반마다 승급·유급 �
 
 test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리보기 · 덮어쓰기 확인) → 선생님 단추 · 표 · 적용 뒤 한 명씩 바꾸기", async ({ page, request }) => {
   await owner(page, `/#/weiz/class/${S.term}/roster`);
-  await page.getByRole("tab", { name: "학생별 담임" }).click();
+  await page.getByRole("tab", { name: "담임", exact: true }).click();
   await expect(page).toHaveURL(/\/roster\/homeroom$/);
-  const tch = page.getByRole("group", { name: "선생님 고르기" });
-  await expect(tch.getByRole("button", { name: /^전체/ })).toContainText("8");
-  await page.getByRole("button", { name: "담임 돌려 맡기" }).click();
+  const tch = page.getByLabel("담임 고르기", { exact: true });
+  await expect(tch.locator("option").first()).toHaveText("전체 · 학생 8명");
+  await page.getByRole("button", { name: "담임 차례로 나눠 주기" }).click();
   const d = dlg(page);
   await expect(d.locator("[data-rules]")).toContainText("① 맡을 선생님");
   await expect(d.locator("[data-rules] > div")).toHaveCount(4);
@@ -114,7 +114,7 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await d.getByRole("button", { name: "가상강사을 위로" }).click(); // → 을 · 갑 · 병
   await expect(d.getByRole("button", { name: "적용" })).toBeDisabled();
   await d.getByRole("button", { name: "미리 보기" }).click();
-  const pv = d.getByRole("table", { name: "돌려 맡기 미리 보기" });
+  const pv = d.getByRole("table", { name: "나눠 주기 미리 보기" });
   await expect(pv.locator("tbody tr")).toHaveCount(8);
   await expect(pv.locator("tbody tr").first()).toContainText("가상가1");
   await expect(pv.locator("tbody tr").first().locator("td").last()).toHaveText("가상강사을");
@@ -136,9 +136,9 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   const want = { 가상가1: "을", 가상나1: "갑", 가상가2: "을", 가상다1: "갑", 가상나2: "을", 가상가3: "갑", 가상나3: "을", 가상다2: "갑" };
   expect(await homeOf(request)).toEqual(Object.fromEntries(Object.entries(want).map(([n, t]) => [n, S.t[`가상강사${t}`]])));
-  await expect(tch.getByRole("button", { name: /^가상강사을T/ })).toContainText("4");
-  await tch.getByRole("button", { name: /^가상강사을T/ }).click();
-  await expect(page.locator("[data-hr-title]")).toContainText("담임 4명");
+  await expect(tch.locator("option", { hasText: "가상강사을" })).toHaveText("가상강사을 · 학생 4명");
+  await tch.selectOption({ label: "가상강사을 · 학생 4명" });
+  await expect(page.locator("[data-hr-title]")).toContainText("학생 4명");
   const t = page.getByRole("table", { name: "담임 학생 목록" });
   await expect(t.locator("tbody tr")).toHaveCount(4);
   await expect(t.locator("tbody tr").first()).toContainText("가상가1");
@@ -149,12 +149,12 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await kid.click(); await expect(kid).toContainText("▼"); expect(await names()).toEqual([...abc].reverse());
   await kid.click(); await expect(kid).toHaveText("학생"); expect(await names(), "세 번째 누르면 처음 차례").toEqual(first);
   // 적용 뒤에도 반편성 줄에서 한 명씩
-  await page.getByRole("tab", { name: "반편성" }).click();
+  await page.getByRole("tab", { name: "지금 반" }).click();
   const row = page.getByRole("table", { name: "학생·반편성 표" }).locator("tbody tr", { hasText: "가상다2" });
   await row.getByLabel("가상다2 담임").selectOption({ label: "가상강사병" });
   await expect.poll(async () => (await homeOf(request))["가상다2"]).toBe(S.t["가상강사병"]);
-  await page.getByRole("tab", { name: "학생별 담임" }).click();
-  await expect(tch.getByRole("button", { name: /^가상강사병T/ })).toContainText("1");
+  await page.getByRole("tab", { name: "담임", exact: true }).click();
+  await expect(tch.locator("option", { hasText: "가상강사병" })).toHaveText("가상강사병 · 학생 1명");
 });
 
 // 담임 기록의 '이전'(선생님 번호)을 반 번호로 읽어 [바뀐 내역]이 "서버 오류"만 내던 것(12-29) — 앞 시험의 돌려 맡기 · 한 명씩 바꾸기 뒤에 이어 본다
@@ -204,7 +204,7 @@ test("반편성 승급 · 유급 후보: 받은 총점에 소수 꼬리가 있�
   });
   await owner(page, `/#/weiz/class/${S.term}/roster`);
   const kpi = page.locator(`.kpi[data-cls="${S.cls[0]}"]`);
-  await expect(kpi.locator("[data-promo=down]").first()).toHaveText("↓ 유급 가상가3 총점 70.3");
+  await expect(kpi.locator("[data-promo=down]").first()).toHaveText("가상가3 합계 70.3");
   await expect(page.locator(".content")).not.toContainText("70.3000");
   await page.unroute(API);
 });
@@ -255,7 +255,7 @@ test("담임은 학기마다: 새 학기에서 반 담임 · 학생 담임을 �
 });
 
 // 0057 학기마다 담임: 뒤 학기에서 고른 담임은 이어받던 분과 같아도 그 학기에 적힌다(전에는 저장되는 줄이 없어 앞 학기를 고치면 말없이 따라 바뀜 — 12-31 다시 해 보기)
-test("뒤 학기 담임: '(이어받음)'으로 보임 → 같은 분을 골라도 이 학기에 적힘 → 앞 학기를 고쳐도 그대로 · 반 담임도 · 돌려 맡기는 미리 본 뒤 달라지면 적용하지 않고 알림", async ({ page, request }) => {
+test("뒤 학기 담임: '(이어받음)'으로 보임 → 같은 분을 골라도 이 학기에 적힘 → 앞 학기를 고쳐도 그대로 · 반 담임도 · 나눠 주기는 미리 본 뒤 달라지면 적용하지 않고 알림", async ({ page, request }) => {
   test.setTimeout(180_000);
   await call(request, "classSetup", { kind: "term", course_id: S.course, name: "가상 뒤 학기", starts_on: "2027-07-01", ends_on: "2027-12-31" });
   const t2 = (await call(request, "classMeta")).terms.find((t: J) => t.name === "가상 뒤 학기").id as number, KID = "가상가2"; // 앞 시험이 사이 학기에 적은 가상가1 · 가상1반은 피함
@@ -276,8 +276,8 @@ test("뒤 학기 담임: '(이어받음)'으로 보임 → 같은 분을 골라�
   await page.reload();
   await expect.poll(shown).toBe("가상강사을");
   // 돌려 맡기: 미리 본 사이 다른 분이 담임을 바꿈
-  await page.getByRole("tab", { name: "학생별 담임" }).click();
-  await page.getByRole("button", { name: "담임 돌려 맡기" }).click();
+  await page.getByRole("tab", { name: "담임", exact: true }).click();
+  await page.getByRole("button", { name: "담임 차례로 나눠 주기" }).click();
   const d = dlg(page).last();
   await d.getByRole("button", { name: "미리 보기" }).click();
   await expect(d.locator("[data-preview-sum]")).toContainText("바뀌는 학생");

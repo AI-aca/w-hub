@@ -148,18 +148,18 @@ export default [
           if (kind === "subject") {
             const cat = str(body.category, 4);
             if (!CATS.includes(cat)) fail("과목 구분은 수학·과학·기타 중 하나입니다.");
-            const emoji = strIn(body.emoji, 4, "그림 글자는");
+            const emoji = strIn(body.emoji, 4, "과목 앞 그림 글자는");
             if (id) await tx`update class.subjects set name = ${name}, category = ${cat}, emoji = ${emoji}, sort = ${sort}, active = ${active} where id = ${id}`;
             else made = (await tx`insert into class.subjects (course_id, name, category, emoji, sort) values (${cid}, ${name}, ${cat}, ${emoji}, ${sort}) returning id::int as id`)[0].id as number;
           } else {
             // 담임(집중관리 반별): 보낸 경우만 바꾼다. 같은 작업공간 강사만.
             const hr = "homeroom_staff_id" in body ? (await refsOf(tx, ws, cid, { staff_id: body.homeroom_staff_id })).staff_id : undefined;
             // 약어: 보낸 경우만 바꾼다(10자). 이름·약어가 바뀌면 바꾸기 전·뒤를 감사 기록에 남긴다.
-            const short = "short" in body ? strIn(body.short, 10, "약어는") : undefined;
+            const short = "short" in body ? strIn(body.short, 10, "짧은 이름은") : undefined;
             // 정원(반편성의 n/정원 · 새학기 반 나누기 넘침 경고, 비면 없음)·합친 석차 묶음(같은 글의 반끼리 한 석차, 비면 반 혼자): 보낸 경우만 바꾼다
             const cap = "cap" in body ? numOpt(body.cap, "정원") : undefined;
             if (cap != null && cap > 200) fail("정원은 1~200 명입니다.");
-            const grp = "rank_grp" in body ? strIn(body.rank_grp, 20, "석차 묶음은") : undefined;
+            const grp = "rank_grp" in body ? strIn(body.rank_grp, 20, "같이 석차 낼 반 이름은") : undefined;
             let cls = id;
             if (id) {
               const [old] = await tx`select name, short, active from class.classes where id = ${id} for update`;

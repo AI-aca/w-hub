@@ -230,12 +230,12 @@ test("작업공간 B 문자 복사 · 자소서 체크리스트 탭(입력)", as
     await page.getByRole("tab", { name: "빠진 것 점검" }).click();
     const side = page.locator(".ps-side");
     const ex = side.locator(".ck-ex");
-    await expect(ex).toContainText("[배제 사항 감지] 아래 문장을 고치거나 빼야 합니다.");
+    await expect(ex).toContainText("쓰면 안 되는 내용이 있습니다. 아래 문장을 고치거나 빼세요.");
     await expect(ex, "그림 글자 없음(원장님 12-18)").not.toContainText(/\p{Extended_Pictographic}/u);
     await expect(ex.locator(".chip")).toHaveText(["0점 위험 1", "감점 위험 1"]);
     await expect(ex.locator("li")).toHaveText(["가상 영점 문장 — 가상 까닭 하나", "가상 감점 문장 — 가상 까닭 둘"]);
-    await expect(side.getByRole("table", { name: "가상 범주 하나 점검" }).locator(".ck-st")).toHaveText(["완료", "보완"]);
-    await expect(side.getByRole("table", { name: "가상 범주 둘 점검" }).locator(".ck-st")).toHaveText(["위기"]);
+    await expect(side.getByRole("table", { name: "가상 범주 하나 점검" }).locator(".ck-st")).toHaveText(["완료", "더 다듬을 것"]);
+    await expect(side.getByRole("table", { name: "가상 범주 둘 점검" }).locator(".ck-st")).toHaveText(["꼭 고칠 것"]);
     await expect(side).toContainText("총평 가상 총평");
     await shot(page, "20_B_체크리스트");
     await prShot(page, 920, "check-strip");

@@ -245,7 +245,7 @@ test("모의고사 종합성적: 끝까지 내려도 표 머리 세 줄과 만�
   expect(new Set(await bar.getByRole("button").evaluateAll((a) => a.map((b) => Math.round(b.getBoundingClientRect().top)))).size, "단추 셋이 한 줄").toBe(1);
   await bar.getByRole("button", { name: "구간별 환산 평균" }).click();
   const d = page.locator("dialog[open]");
-  await expect(d.getByRole("heading", { name: "백분위 구간별 환산 점수 평균" })).toBeVisible();
+  await expect(d.getByRole("heading", { name: "상위 % 구간별 환산 총점 평균" })).toBeVisible();
   await expect(d.locator("thead th")).toHaveText(["구분", "5~10%", "10~15%", "15~20%", "20~25%", "25~30%"]);
   await expect(d.locator("tbody tr")).toHaveCount(2);
 });
@@ -355,7 +355,7 @@ test("줄 맞춤이 옮겨 가는 사이에 또 굴려도 떠난 줄로 되돌�
   }
 });
 
-test("폭 1280 · 움직임 줄이기: 성적 통계 · 학생별 추이 · 계정 · 지원 결과 표가 상자 안에 들어감", async ({ page }) => {
+test("폭 1280 · 움직임 줄이기: 성적 통계 · 학생별 점수 변화 · 계정 · 지원 결과 표가 상자 안에 들어감", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: "reduce" });

@@ -1,5 +1,5 @@
 // 화면 머리 390 폭(항목 117 결정): 767 아래에서 머리의 보조 단추(actions)는 줄바꿈하지 않고 한 줄 — 넘치면 옆으로 밀고 끝을 흐림(공용 markMore).
-//   감추지 않는다(더 보기로 묶지 않음). 주 단추(.btn.pri)는 제목 줄에(보조 단추 줄에 없음), 보조 단추 줄 차례는 자주 쓰는 것 · [사용법 안내] · [바뀐 내역].
+//   감추지 않는다(더 보기로 묶지 않음). 주 단추(.btn.pri)는 제목 줄에(보조 단추 줄에 없음), 보조 단추 줄 차례는 자주 쓰는 것 · [사용법 안내] · [바뀐 내역](실전특강만 [바뀐 내역]이 줄 맨 왼쪽 — 낱말 표에서 정한 차례).
 //   통과 조건: 390 에서 머리(제목 + 단추 한 줄 + lead + 요약, 화면 안 갈래 탭 제외)가 200px 를 넘는 화면이 없음. 넓은 화면(1440)은 전과 같이 제목 줄에 그대로.
 //   가상 자료는 사용 안내 그림과 같은 것(guide_steps.seed)을 쓴다.
 import { mkdirSync } from "node:fs";
@@ -74,7 +74,7 @@ test("준비: 가상 자료", async ({ request }) => {
   await seed(request);
 });
 
-test("390: 화면마다 머리 200px 이하 · 보조 단추는 한 줄(감추지 않음) · 주 단추는 제목 줄 · 차례는 [사용법 안내] · [바뀐 내역]이 맨 뒤 · 넘치면 끝을 흐림", async ({ page }) => {
+test("390: 화면마다 머리 200px 이하 · 보조 단추는 한 줄(감추지 않음) · 주 단추는 제목 줄 · 차례는 [사용법 안내] · [바뀐 내역]이 맨 뒤(실전특강은 [바뀐 내역]이 맨 앞) · 넘치면 끝을 흐림", async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const ro = await roLoop(page);
@@ -89,7 +89,10 @@ test("390: 화면마다 머리 200px 이하 · 보조 단추는 한 줄(감추�
     expect.soft(m.core, `${name}: 머리 높이`).toBeLessThanOrEqual(MAX);
     expect.soft(m.mids.length ? Math.max(...m.mids) - Math.min(...m.mids) : 0, `${name}: 보조 단추가 한 줄(${m.names.join(" · ")})`).toBeLessThanOrEqual(2);
     expect.soft(m.pri, `${name}: 주 단추는 보조 단추 줄에 두지 않음`).toBe(0);
-    const tail = m.names.filter((n) => n === "사용법 안내" || n === "바뀐 내역");
+    // 실전특강 시간표 · 주간 기록 · 반별 성적은 [바뀐 내역]이 단추 줄 맨 왼쪽
+    const logFirst = ["summary", "detail", "week", "dash"].some((k) => name === `실전특강 ${k}`);
+    if (logFirst) expect.soft(m.names[0], `${name}: [바뀐 내역]이 맨 앞`).toBe("바뀐 내역");
+    const tail = m.names.filter((n) => n === "사용법 안내" || (n === "바뀐 내역" && !logFirst));
     expect.soft(m.names.slice(m.names.length - tail.length), `${name}: [사용법 안내] · [바뀐 내역]이 맨 뒤`).toEqual(tail);
     if (tail.length === 2) expect.soft(tail, `${name}: 사용법 안내 다음 바뀐 내역`).toEqual(["사용법 안내", "바뀐 내역"]);
     if (m.over) expect.soft(m.more, `${name}: 넘치면 오른쪽 끝을 흐림`).toContain("r");
@@ -99,26 +102,29 @@ test("390: 화면마다 머리 200px 이하 · 보조 단추는 한 줄(감추�
   expect(ro, "ResizeObserver loop 경고 없음").toEqual([]);
 });
 
-test("390: 시간표 날짜별 회차 · 실전특강 주간 기록 — 머리 높이, 줄 끝 단추를 밀어서 누름, 키보드 초점이 가면 그 단추가 보이게 밀림", async ({ page }) => {
+test("390: 시간표 날짜별 수업 · 실전특강 주간 기록 — 머리 높이, 줄 끝 단추를 밀어서 누름, 키보드 초점이 가면 그 단추가 보이게 밀림", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const ro = await roLoop(page);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.name);
-  for (const [name, path] of [["시간표 날짜별 회차", "detail"], ["실전특강 주간 기록", "week"]] as const) {
+  for (const [name, path] of [["시간표 날짜별 수업", "detail"], ["실전특강 주간 기록", "week"]] as const) {
     await ready(page, `/#/${WS}/class/${S.tA2}/${path}`);
     const m = await measure(page);
     expect(m.core, `${name}: 머리 높이`).toBeLessThanOrEqual(MAX);
     const acts = page.locator(".main .head .hacts");
-    const last = acts.getByRole("button", { name: "바뀐 내역", exact: true });
-    // 밀어서 누름: 줄 끝까지 밀면 마지막 단추가 줄 안에 보이고 눌림
+    const log = acts.getByRole("button", { name: "바뀐 내역", exact: true }), last = acts.getByRole("button").last();
+    const lastName = ((await last.textContent()) ?? "").trim();
+    expect(lastName, `${name}: 줄 끝 단추 이름`).not.toBe("");
+    // 밀어서 누름: 줄 끝까지 밀면 마지막 단추가 줄 안에 보이고, 처음으로 돌리면 맨 앞 [바뀐 내역]이 보이고 눌림
     await acts.evaluate((e) => { e.scrollLeft = e.scrollWidth; });
     const inside = await last.evaluate((b) => { const r = b.getBoundingClientRect(), p = b.parentElement!.getBoundingClientRect(); return r.left >= p.left - 1 && r.right <= p.right + 1; });
-    expect(inside, `${name}: 끝까지 밀면 [바뀐 내역]이 줄 안에 보임`).toBe(true);
+    expect(inside, `${name}: 끝까지 밀면 [${lastName}]이 줄 안에 보임`).toBe(true);
     if (m.over) await expect(acts).toHaveAttribute("data-more", /l/);
     if (OUT) await page.screenshot({ path: `${OUT}/h390_끝까지밂_${name.replace(/\s/g, "_")}.png` });
-    await last.click();
+    await acts.evaluate((e) => { e.scrollLeft = 0; });
+    await log.click();
     await expect(page.locator("dialog[open]")).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog[open]")).toHaveCount(0);
@@ -139,7 +145,7 @@ test("390: 시간표 날짜별 회차 · 실전특강 주간 기록 — 머리 �
       expect(at.inside, `${name}: 초점 간 [${at.name}]이 줄 안에 보임`).toBe(true);
       await page.keyboard.press("Tab");
     }
-    expect(seen.at(-1), `${name}: Tab 으로 줄 끝 [바뀐 내역]까지(${seen.join(" · ")})`).toBe("바뀐 내역");
+    expect(seen.at(-1), `${name}: Tab 으로 줄 끝 [${lastName}]까지(${seen.join(" · ")})`).toBe(lastName);
     expect(seen.length, `${name}: 초점 갈 곳 수 = 줄의 누를 것 수`).toBe(await focusable.count());
   }
   expect(ro, "ResizeObserver loop 경고 없음").toEqual([]);

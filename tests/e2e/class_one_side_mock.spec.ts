@@ -97,7 +97,7 @@ for (const [mode, ko] of [["subject", "과목마다"], ["avg", "회 환산 평�
     await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/dash/${S.cls}`, 60_000);
     await shot(page, `${mode}_반명단`);
     for (const [nm, conv, off] of WANT) {
-      await page.getByRole("link", { name: `${nm} 평가 상세 보기` }).click();
+      await page.getByRole("link", { name: `${nm} 성적 자세히` }).click();
       const sh = page.locator("dialog[open]").last(), row = sh.getByRole("table", { name: `${nm} 모의고사 회차` }).locator("tbody tr[data-round='1']");
       await expect(row).toContainText(conv.toFixed(1));
       if (off) await expect(sh).toContainText(`1회 ${off} 안 봄)가 있어 안 본 과목은 0점으로 계산했습니다`); else await expect(sh).not.toContainText("안 본 과목");
@@ -110,7 +110,7 @@ for (const [mode, ko] of [["subject", "과목마다"], ["avg", "회 환산 평�
     const list = page.locator(".rp-list");
     await expect(list).toBeVisible();
     for (const [nm, conv, off, m, s] of WANT) {
-      await list.getByRole("button", { name: nm, exact: true }).click();
+      await list.getByRole("button", { name: `${nm} 리포트 보기`, exact: true }).click();
       const d = page.locator("dialog[open]").last(), kpi = (l: string) => d.locator(".rp-kpi > *").filter({ hasText: l }).first();
       await expect(d).toContainText(nm);
       await expect(kpi("모의고사 환산 총점").locator("b")).toHaveText(conv.toFixed(1));

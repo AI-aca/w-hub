@@ -16,10 +16,11 @@ import { openHonorsListPushModal, PUSH_AREA, pushNo, type PushOutcome } from "..
 import { toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
-import { N } from "./state";
+import { N, nameBy } from "./state";
 import { centerName, fewWhy, inputGo, manyTakers, qRows, takersOf, wrap } from "./results";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
+import { type SortBox, sortBack, sortBy, sortTh } from "../../../shared/ui/sort_rows";
 
 const GROUP_LABEL: Record<HonorGroup, string> = { 중1: "중1", 중2: "중2", 중3: "중3", 고등: "고등학교" };
 const FULL = 100, BASE = 90;
@@ -82,15 +83,17 @@ function pushState(app: App): { shown: boolean; canPush: boolean; subjOk: boolea
   return { shown: app.ws === "weiz", canPush, subjOk,
     pushWhy: no ? no : !subjOk ? "홈페이지에는 수학·과학만 보낼 수 있습니다" : !cutOk ? "홈페이지로는 기준 '90점 이상' 또는 '만점'만 보낼 수 있습니다" : "" };
 }
-/** 머리 주된 단추(항목 117 — 이 화면의 주된 일): [명단으로 홈페이지 보내기]. 보낼 사람이 없거나 규격 밖이면 막고 까닭은 마우스를 올리면 */
+/** 머리 주된 단추(항목 117 — 이 화면의 주된 일): [홈페이지에 명단 보내기]. 보낼 사람이 없거나 규격 밖이면 막고 까닭은 마우스를 올리면 */
 export function honorPushBtn(app: App): TemplateResult | undefined {
   const { shown, pushWhy } = pushState(app), rows = qRows(app, false);
   if (!shown || !rows) return undefined;
   const n = honorGroups(rows, N.sem, N.period, H.cut, H.groups).reduce((a, [, rs]) => a + rs.length, 0);
   return html`<button class="btn pri" ?disabled=${!n || !!pushWhy} aria-describedby=${pushWhy ? "nr-push-no" : !n ? "nr-push-why" : nothing} title=${pushWhy || (!n ? "명단이 비어 보낼 것이 없습니다" : "") || "가린 이름 명단을 홈페이지 검토 대기로 보냅니다"}
-    @click=${() => pushHonorsList(app, centerName())}>명단으로 홈페이지 보내기</button>`;
+    @click=${() => pushHonorsList(app, centerName())}>홈페이지에 명단 보내기</button>`;
 }
 
+/** 두 표에 고른 정렬 */
+const HS = { school: { sort: null } as SortBox, list: { sort: null } as SortBox };
 export function honorMain(app: App, why?: TemplateResult): TemplateResult {
   const rows = qRows(app, false);
   if (!rows) return html`<div class="loading">불러오는 중…</div>`;
@@ -115,41 +118,46 @@ export function honorMain(app: App, why?: TemplateResult): TemplateResult {
   const pickedName = picked[0]?.r.school_name ?? "";
   const toggle = (id: number) => { H.school = H.school === id ? 0 : id; app.redraw(); };
   const countOf = (g: HonorGroup) => groups.find(([k]) => k === g)?.[1].length ?? 0;
-  const tot = html`<tfoot><tr><td class="l"><b>모두</b></td>${on.map((g) => html`<td class="c num"><b>${countOf(g) || "-"}</b></td>`)}<td class="c num"><b>${n}</b></td></tr></tfoot>`; // 묶음마다 · 모두의 수는 이 줄 하나(옛 숫자 카드 다섯 장 대신 — 같은 수 한 곳)
+  const tot = html`<tfoot><tr><td class="l"><b>합계</b></td>${on.map((g) => html`<td class="c num"><b>${countOf(g)}</b></td>`)}<td class="c num"><b>${n}</b></td></tr></tfoot>`; // 묶음마다 · 모두의 수는 이 줄 하나(옛 숫자 카드 다섯 장 대신 — 같은 수 한 곳)
+
+  // 칸 머리 정렬(처음 차례: 학교별 = 많은 학교부터, 명단 = 묶음 차례). 이름을 가린 동안은 보이는 글자로 — 차례로 실제 이름을 알 수 없게
+  const ss = HS.school.sort, sg = on.find((g) => g === ss?.key);
+  const schoolRows = ss && (sg || ss.key === "sum" || ss.key === "name") ? sortBy(schools, ([s, c]) => (sg ? c[sg] : ss.key === "sum" ? sum(c) : s), ss.asc) : schools;
+  const ls = HS.list.sort, listVal = (r: QRow) => (ls?.key === "score" ? Number(r.score) : ls?.key === "grade" ? (r.level === "고" ? 10 : 0) + r.grade : ls?.key === "school" ? r.school_name : real ? rowName(r) : maskName(r.name));
+  const rowsNow = ls ? sortBy(picked, ({ r }) => listVal(r), ls.asc) : picked;
 
   const { shown, canPush, subjOk, pushWhy } = pushState(app);
   const nameCell = (r: QRow) => {
     if (!real) return maskName(r.name);
-    const t = rowName(r);
-    return stuName(t, r.student_id && stuSees(app, N.center) ? stuHref(app.ws, "naesin", r.student_id) : "", { sheet: r.student_id ?? undefined });
+    return stuName(r.tag ? nameBy({ name: r.name, tag: r.tag }, r.school_name) : rowName(r), r.student_id && stuSees(app, N.center) ? stuHref(app.ws, "naesin", r.student_id) : "", { sheet: r.student_id ?? undefined, label: rowName(r) });
   };
   // [만점만] 하나만(총괄 판정 — 기준 점수 칸과 같은 정보를 두 번 보이지 않음): 누르면 기준이 만점, 켜진 채 다시 누르면 90점 이상
   const full = H.cut >= FULL;
   const fullBtn = html`<button class="btn" data-cut="full" aria-pressed=${full ? "true" : "false"} title=${full ? "다시 누르면 90점 이상" : "기준 점수를 만점으로"}
     @click=${() => { H.cut = full ? BASE : FULL; app.redraw(); }}>만점만</button>`;
 
-  // 짜임(항목 117 판): 왼쪽 = 기준(점수 · 묶음 · 실제 이름) 위 + 학교별 수 아래, 오른쪽 = 명단. 주된 일 [명단으로 홈페이지 보내기]는 머리(honorPushBtn)
+  // 짜임(항목 117 판): 왼쪽 = 기준(점수 · 묶음 · 실제 이름) 위 + 학교별 수 아래, 오른쪽 = 명단. 주된 일 [홈페이지에 명단 보내기]는 머리(honorPushBtn)
   const bar = html`<div class="card" role="group" aria-label="우수자 기준"><div class="cb"><div class="nr-bar">
       <label class="cf"><span class="cf-l">기준 점수</span><input class="sel nr-cut" type="number" min="0" max="100" step="0.1" inputmode="decimal"
         aria-label="기준 점수" .value=${String(H.cut)} @change=${(e: Event) => { const el = e.target as HTMLInputElement; setCut(app, el.value, el); }}><span class="cf-l">점 이상</span></label>
       ${fullBtn}
       <div class="nr-chk" role="group" aria-label="넣을 묶음">${HONOR_GROUPS.map((k) => html`<label><input type="checkbox" .checked=${H.groups[k]} aria-label=${`묶음 ${GROUP_LABEL[k]}`}
         @change=${(e: Event) => { H.groups[k] = (e.target as HTMLInputElement).checked; app.redraw(); }}>${GROUP_LABEL[k]}</label>`)}</div>
-      ${admin ? html`<label class="nr-chk"><input type="checkbox" .checked=${H.show} aria-label="실제 이름 확인" @change=${(e: Event) => { H.show = (e.target as HTMLInputElement).checked; app.redraw(); }}>
-        <b>실제 이름 확인 (화면만)</b></label>` : html`<span class="note">이름은 가려서 보입니다(실제 이름 확인은 관리 권한).</span>`}
+      ${admin ? html`<label class="nr-chk"><input type="checkbox" .checked=${H.show} aria-label="이름 다 보기" @change=${(e: Event) => { H.show = (e.target as HTMLInputElement).checked; app.redraw(); }}>
+        <b>이름 다 보기 (홈페이지에는 가려서 나감)</b></label>` : html`<span class="note">이름은 가려서 보입니다(이름 다 보기는 관리 권한).</span>`}
       ${shown && pushWhy && (subjOk || !canPush) ? html`<span class="note" id="nr-push-no">${pushWhy}</span>` : nothing}
     </div></div></div>`;
   return wrap(html`${why ?? nothing}${n ? duo([bar, html`
-      <div class="card"><div class="ch"><h3>학교별</h3><span class="note">${schools.length}곳 · 줄을 누르면 명단을 그 학교만으로</span></div>
-        <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="학교별 우수자 수"><thead><tr><th>학교</th>${on.map((g) => html`<th>${GROUP_LABEL[g]}</th>`)}<th>모두</th></tr></thead>
-          <tbody>${schools.map(([s, c]) => { const id = idOf.get(s) ?? 0, on1 = filtered && H.school === id; return html`<tr class=${on1 ? "click pick" : "click"} tabindex="0" aria-pressed=${on1 ? "true" : "false"}
-            title=${on1 ? "다시 누르면 모든 학교" : "명단을 이 학교만으로 거르기"} @click=${() => toggle(id)} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(id); } }}><td class="l">${s}</td>${on.map((g) => html`<td class="c num">${c[g] || "-"}</td>`)}<td class="c num"><b>${sum(c)}</b></td></tr>`; })}</tbody>${tot}</table></div></div></div>`], html`
-      <div class="card"><div class="ch"><h3>명단</h3>${filtered ? html`<span class="chip info">${pickedName}만 · ${picked.length}명</span><button class="btn sm" @click=${() => toggle(H.school)}>모든 학교 보기</button>` : nothing}<span class="note">${real ? "실제 이름(화면만) · 이름을 누르면 학생 요약" : "이름 가림"}</span></div>
-        <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="우수자 명단"><thead><tr><th>이름</th><th>학교</th><th>학년</th><th>점수</th></tr></thead>
-          <tbody>${picked.map(({ r }) => html`<tr><td class="l">${nameCell(r)}</td><td class="l">${r.school_name}</td>
+      <div class="card"><div class="ch"><h3>학교별</h3><span class="note">${schools.length}곳 · 줄을 누르면 명단을 그 학교만으로</span><span class="sp"></span>${sortBack(app, HS.school)}</div>
+        <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="학교별 우수자 수"><thead><tr>${sortTh(app, HS.school, "name", "학교")}${on.map((g) => sortTh(app, HS.school, g, GROUP_LABEL[g], { big: true }))}${sortTh(app, HS.school, "sum", "합계", { big: true })}</tr></thead>
+          <tbody>${schoolRows.map(([s, c]) => { const id = idOf.get(s) ?? 0, on1 = filtered && H.school === id; return html`<tr class=${on1 ? "click pick" : "click"} tabindex="0" aria-pressed=${on1 ? "true" : "false"}
+            title=${on1 ? "다시 누르면 모든 학교" : "명단을 이 학교만으로 거르기"} @click=${() => toggle(id)} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(id); } }}><td class="l">${s}</td>${on.map((g) => html`<td class="c num">${c[g] || 0}</td>`)}<td class="c num"><b>${sum(c)}</b></td></tr>`; })}</tbody>${tot}</table></div></div></div>`], html`
+      <div class="card"><div class="ch"><h3>명단</h3>${filtered ? html`<span class="chip info">${pickedName}만 · ${picked.length}명</span><button class="btn sm" @click=${() => toggle(H.school)}>모든 학교 보기</button>` : nothing}<span class="note">${real ? "실제 이름(화면만) · 이름을 누르면 학생 요약" : "이름 가림"}</span><span class="sp"></span>${sortBack(app, HS.list)}</div>
+        <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="우수자 명단"><thead><tr>${sortTh(app, HS.list, "name", "이름")}${sortTh(app, HS.list, "school", "학교")}${sortTh(app, HS.list, "grade", "학년")}${sortTh(app, HS.list, "score", "점수", { big: true })}</tr></thead>
+          <tbody>${rowsNow.map(({ r }) => html`<tr><td class="l">${nameCell(r)}</td><td class="l">${r.school_name}</td>
             <td class="c">${r.level}${r.grade}</td><td class="c num">${Number(r.score) >= FULL ? html`<b>${f1(Number(r.score))}</b>` : f1(Number(r.score))}</td></tr>`)}</tbody></table></div></div></div>`, "6+6")
     : html`${bar}<div class="card nr-mt"><div class="empty blank"><p>${cutText(H.cut)} 학생이 없습니다.</p>${otherExams(app, rows)}${takersOf(app, { sem: N.sem, period: N.period, school: 0, grade: 0, level: "" }) === 0 ? inputGo(app) : nothing}
-      ${shown && !pushWhy ? html`<p class="note full" id="nr-push-why">명단이 비어 [명단으로 홈페이지 보내기]는 꺼져 있습니다.</p>` : nothing}</div></div>`}`);
+      ${shown && !pushWhy ? html`<p class="note full" id="nr-push-why">명단이 비어 [홈페이지에 명단 보내기]는 꺼져 있습니다.</p>` : nothing}</div></div>`}`);
 }
 
 /** 빈 명단 아래: 지금 기준 점수에 드는 학생이 있는 이 학년도의 다른 시험 — 누르면 그 시험(찾기 시험 A07: 글로만 적혀 있어 위 시험 탭을 찾아 다시 골라야 했음). 최근 시험부터 */
