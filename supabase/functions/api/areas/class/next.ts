@@ -82,6 +82,20 @@ async function preview(tx: Tx, nt: { id: number; course_id: number; starts_on: s
   };
 }
 
+/** 이 학기를 향한 예정 가운데 아직 수강 등록에 옮기지 않은 학생 수(적용하면 정말 바뀌는 학생만 — 그대로 · 건너뜀은 빼고). 학기 시작일 전이거나 0명이면 칸을 싣지 않는다.
+ *  적용을 마친 뒤에는 첫 물음에서 끝난다(classTerm 은 화면을 열 때마다 불린다) */
+export async function nextWait(tx: Tx, termId: number): Promise<{ next_wait?: number }> {
+  const rows = await tx`select p.student_id::text as sid, t.course_id::int as course_id, t.starts_on::text as starts_on
+    from class.next_places p join class.terms t on t.id = p.term_id left join class.enrollments e on e.course_id = t.course_id and e.student_id = p.student_id
+    where p.term_id = ${termId} and p.applied_at is null and t.starts_on <= ${kstToday()}::date
+      and (e.student_id is null or e.status = 'left' or p.class_id is distinct from coalesce(e.class_id, 0) or (p.paused and e.status <> 'paused'))`;
+  if (!rows.length) return {};
+  const wait = new Set(rows.map((r) => r.sid as string));
+  const P = await preview(tx, { id: termId, course_id: rows[0].course_id as number, starts_on: rows[0].starts_on as string });
+  const n = P.changes.filter((c) => wait.has(c.student_id) && c.action !== "그대로" && c.action !== "건너뜀").length;
+  return n ? { next_wait: n } : {};
+}
+
 export default [
   /** 예정 저장: { term_id(이번 학기), next_term_id, rows: { student_id, class_id|null, paused?, note? }[], from } →
    *  { ok, saved, removed, warnings, from } | { ok, conflict, rows, from }. 반·휴회가 다 비면 그 학생 예정을 지운다 */
