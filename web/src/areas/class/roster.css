@@ -21,6 +21,7 @@
   .roster :is(.ro-st,.ro-mv,.ro-out){position:sticky;box-sizing:border-box}
   .roster td:is(.ro-st,.ro-mv,.ro-out){z-index:1;background:var(--panel)}
   .roster thead :is(.ro-st,.ro-mv,.ro-out){z-index:3}
+  .roster .ro-st .note{display:block;width:max-content;max-width:92px;margin:0 auto;white-space:normal;word-break:keep-all;line-height:1.25} /* '(12월 15일까지 수강)'은 표시 아래 줄에 — 상태 칸이 넓어져 메모를 가리지 않게 */
   .roster .ro-st{right:0;box-shadow:inset 1px 0 0 var(--line)}
   .roster.ro-ed .ro-st{right:152px}
   .roster .ro-mv{right:64px;width:88px;min-width:88px;max-width:88px}
