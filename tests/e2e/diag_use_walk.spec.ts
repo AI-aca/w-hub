@@ -228,3 +228,11 @@ test("15 응시: 인터넷이 끊긴 채 시간이 끝나고 1분 넘어 이어�
   const left = () => page.evaluate(() => JSON.stringify({ ...sessionStorage })); expect(await left()).toContain("가상 끊긴 동안 쓴 답");
   await end.getByRole("button", { name: "다음 응시자" }).click(); await expect(page.getByLabel("입장 코드", { exact: true })).toHaveValue(""); expect(await left()).toContain("가상 끊긴 동안 쓴 답");
 });
+
+test("16 점수 직접 넣기: 답만 잃음(서버에는 들어감) → 점수를 고쳐 다시 넣기 — 말없이 두 번 들어가지 않아야", async ({ page }) => {
+  await open(page, "manual", S.b.pid); let lost = 0;
+  await page.route(`${API}**`, async (r) => { if ((r.request().postDataJSON?.() as J | null)?.action !== "diagManualSave" || lost) return r.fallback(); lost++; await r.fetch(); await r.abort("internetdisconnected"); });
+  await box(page, "diag-man-sections").click(); await box(page, "diag-man-name").fill("가상답잃음"); await page.getByLabel("독해 점수").fill("1"); await box(page, "diag-man-save").click(); await expect.poll(() => lost).toBe(1); await expect(page.getByText(/들어갔는지 답을 받지 못했습니다/)).toBeVisible(LOAD);
+  await box(page, "diag-man-sections").click(); await box(page, "diag-man-name").fill("가상답잃음"); await page.getByLabel("독해 점수").fill("2"); await box(page, "diag-man-save").click(); await expect(page.getByRole("dialog", { name: "앞서 보낸 기록" })).toBeVisible(LOAD); await shot(page, "16_답_잃은_뒤_다시_넣기");
+  expect((await list(S.b.pid)).filter((x) => x.taker_name === "가상답잃음")).toHaveLength(1);
+});
