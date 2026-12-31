@@ -2,6 +2,7 @@
 //   보관 → 명단에서 빼기 · 고르기 '전체 n' 둘 → 모든 연도 · 모든 구분 · 백분위 → 상위 % · 합의 이름은 총점 하나 · 일괄 → 모두 받기 · 엑셀 올리기 → 모두 바꾸기
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
+import { naesinYear } from "./naesin_year";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 
@@ -20,7 +21,7 @@ test.beforeAll(async ({ request }) => {
   resetDb();
   const { owner, me } = await seedBase(request);
   Object.assign(S, await seedNormal(request, owner, me));
-  S.year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+  S.year = naesinYear; // 가상 내신 자료의 학년도(click_audit_seed — 3월에 넘어감)
 });
 const go = async (page: Page, path: string) => {
   await page.goto(`/#/${S.wsA}/${path}`);
