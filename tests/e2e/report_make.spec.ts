@@ -333,7 +333,7 @@ test("만든 뒤 시작 주가 시간표에서 없어지고 넣은 시험이 지
   const x = (await call(request, "mockGet", { id: m1 })).exam as J;
   await call(request, "mockDelete", { id: m1, ver: x.ver });
   await open(page, `${S.t1}/report`);
-  await expect(row(page, name)).toContainText("1차 3/14 ~ 3주차", LOAD);
+  await expect(row(page, name)).toContainText("1차 03-14 (토) ~ 3주차", LOAD);
   await expect(row(page, name)).toContainText("2회 · 삭제한 시험 1개");
   await page.getByRole("button", { name: `${name} 범위 고치기` }).click();
   const d = page.getByRole("dialog", { name: "리포트 범위 고치기" }), save = d.getByRole("button", { name: "저장", exact: true }), from = d.getByLabel("시작 주"), gone = d.getByLabel("삭제한 시험 그대로 두기");
