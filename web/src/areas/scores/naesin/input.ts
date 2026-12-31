@@ -18,6 +18,7 @@ import { nameCell } from "./pick";
 import { scoreSummary } from "./summary";
 import { blankBar, blankOnly, noScore } from "./blank";
 import { addRows, badScore, carryInput, carryLeave, cellKey, commitNew, D, type Field, FIELD_KO, heldInv, label, newRows, type NewRow, NK, paste, removeRow, ROSTER, saveCell, shown, TEXT_F } from "./save";
+import { tellPast } from "./new_ask";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
 import { josa } from "../../../shared/core/josa";
@@ -83,7 +84,7 @@ let lastApp: App | null = null;
 nameMq?.addEventListener("change", () => lastApp?.redraw());
 export function addLinesBtn(app: App): TemplateResult | undefined {
   if (!can(app, AREA, "editor") || !N.sheet) return undefined;
-  const add = (n: number) => { addLines(n); addOpen = false; app.redraw(); };
+  const add = (n: number) => { tellPast(); addLines(n); addOpen = false; app.redraw(); };
   return html`<span class="addwrap"><button class="btn pri" aria-haspopup="menu" aria-expanded=${addOpen ? "true" : "false"} @click=${() => { addOpen = !addOpen; app.redraw(); }}>+ 줄 추가</button>
     ${addOpen ? html`<span class="addpop" role="menu" aria-label="넣을 줄 수">${[1, 5, 10].map((n) => html`<button class="btn" role="menuitem" @click=${() => add(n)}>${n}줄</button>`)}</span>` : nothing}</span>`;
 }
@@ -172,6 +173,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const nameTd = html`<td class="inp stk">${nameCell(app, { k: `n${n.lk}`, now: n.student ? nameBy(n.student, schools.find((s) => s.id === n.school_id)?.name ?? "") : "", find: n.student?.label, school: n.school_id, grade: lv && n.grade ? lv + n.grade : "", disabled: !!n.busy, label: "새 줄 이름",
         r: i, c: 2, onKey: (e) => move(e, i, 2),
         onPick: (p) => {
+          tellPast();
           n.student = { id: p.id, label: p.label, name: p.name, tag: p.tag };
           n.roster = { school: p.school_name ?? "", ey: p.entry_year };
           const g = p.entry_year ? N.year - p.entry_year + 1 : 0;
@@ -180,7 +182,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
           picked = !!n.busy;
         } })}</td>`;
     const scoreTd = txt("score", 3, "점수");
-    return html`<tr class="past" data-new=${n.lk}>${nf ? html`${nameTd}${scoreTd}` : nothing}
+    return html`<tr class="past" data-new=${n.lk} @input=${tellPast}>${nf ? html`${nameTd}${scoreTd}` : nothing}
       <td class="c note">${i + 1}</td>
       ${sel({ min: SCH_W, lab: "새 줄 학교", val: String(n.school_id || ""), opts: [["", "학교"], ...schoolOpts(0, "")], dis: !!n.busy, r: i, c: 0, on: (v) => { n.school_id = Number(v); void commitNew(app, n); app.redraw(); follow(`tr[data-new="${n.lk}"]`, n.busy ? 3 : 1); } })}
       ${sel({ lab: "새 줄 학년", val: String(n.grade), opts: gradeOpts, dis: !!n.busy, r: i, c: 1, on: (v) => { n.grade = Number(v); void commitNew(app, n); app.redraw(); } })}

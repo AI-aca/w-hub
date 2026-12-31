@@ -14,6 +14,7 @@ import { saveState } from "../../../shared/ui/save_state";
 import { ask, clearToast, errMsg, openChoice, toast } from "../../../shared/ui/ui";
 import { askCell } from "../../../shared/ui/conflict";
 import { type App, can } from "../../../shell/app";
+import { askOther } from "./new_ask";
 import { leftName } from "./pick";
 import { busy, dropRow, examId, examName, keyOf, loadList, loadMarks, loadSheet, myRev, N, nameOf, putRow, putSame, type Row, type Same, saving } from "./state";
 import { josa } from "../../../shared/core/josa";
@@ -175,6 +176,8 @@ export interface NewRow {
   lk: number; school_id: number; grade: number; student: { id: string; label: string; name: string; tag?: string } | null;
   f: { score: string; status: string; detail_subject: string; achievement: string; rank_grade: string; teacher_name: string; memo: string };
   busy?: boolean; err?: string;
+  /** 다른 학년으로 이미 있는 학생을 [따로 넣기]로 답함 — 다시 묻지 않고 넣는다 */
+  apart?: string;
   /** 명부에서 고른 학생의 학교·중1 입학 연도(저장 뒤 ROSTER 로 옮김) */
   roster?: Roster;
   /** 줄을 더한 때의 f(고친 것이 있는지) */
@@ -220,7 +223,8 @@ function toScore(lk: number): void {
 }
 type NF = keyof NewRow["f"];
 
-/** 새 줄 저장 시도: 다 채워졌으면 시험을 만들고(처음이면) 줄을 넣는다. 같은 학생 줄이 있으면 합치기 창(B-54).
+const gradeTo = (nr: NewRow) => levelOf(nr.school_id) + nr.grade;
+/** 새 줄 저장 시도: 다 채워졌으면 시험을 만들고(처음이면) 줄을 넣는다. 같은 학생 줄이 있으면 합치기 창(B-54), 다른 학년으로 있으면 넣기 전에 묻는다(other).
  *  보내는 동안 친 값(점수·상태·담당자·비고 …)은 답이 온 뒤 보낸 값과 견주어 바뀐 칸만 저장된 줄에 이어서 저장한다. 그 저장이 끝난 뒤에만 '저장됨' */
 export async function commitNew(app: App, nr: NewRow): Promise<void> {
   if (!nr.school_id || !nr.grade || !nr.student || nr.busy) return;
@@ -238,10 +242,15 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
         void loadList(app);
       }
       const sent = { ...nr.f };
-      const r = await api<{ row: Row; rev: number; exists?: boolean; same?: Same }>("naesinRowAdd", {
-        ws: st.ws, id, school_id: nr.school_id, grade_at: levelOf(nr.school_id) + nr.grade, student_id: nr.student!.id, ...sent,
+      const r = await api<{ row: Row; rev: number; exists?: boolean; other?: Row; same?: Same }>("naesinRowAdd", {
+        ws: st.ws, id, school_id: nr.school_id, grade_at: gradeTo(nr), student_id: nr.student!.id, ...sent, ...(nr.apart === `${nr.student!.id}|${gradeTo(nr)}` ? {} : { ask_grade: true }),
       });
       await calm(newSel(nr.lk));
+      if (r.other) { // 넣지 않았으므로 새 줄은 그대로 둔다
+        nr.err = `${label(r.other, r.same)} 줄이 이 시험에 이미 있어 넣지 않았습니다.`;
+        if (keyOf() === at && N.sheet) void other(app, nr, r.other, r.same, gone); else toast(`[${name}] ${nr.err} 새 줄(${wrote(nr)})은 그 시험에 남겨 두었습니다. 그 시험을 열어 [다시]를 눌러 주세요.`, "bad", { keep: true });
+        return;
+      }
       const more = (Object.keys(sent) as NF[]).filter((k) => nr.f[k] !== sent[k]); // 보내는 동안 바뀐 칸
       if (keyOf() !== at || !N.sheet) { // 답이 오기 전에 다른 시험으로 옮김: 그 시험 번호로 마저 보내고, 지금 보는 표에는 넣지 않는다
         if (r.exists) { nr.err = `${label(r.row, r.same)} 학생은 이미 입력되어 있습니다.`; toast(`[${name}] ${nr.err} 새 줄(${wrote(nr)})은 넣지 않고 그 시험에 남겨 두었습니다.`, "bad", { keep: true }); return; }
@@ -270,6 +279,23 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
   } catch (e) { nr.err = errMsg(e); toast(keyOf() === at ? errMsg(e) : `[${name}] 새 줄 ${josa(wrote(nr), "을")} 저장하지 못했습니다(${errMsg(e)}). 그 시험을 열면 남아 있습니다. [다시]를 눌러 주세요.`, "bad", { keep: keyOf() !== at }); } finally { nr.busy = false; UI.pend--; app.redraw(); }
   if (examId() && !N.stop) void loadSheet(app, true); // 처음 만든 시험이면 다시 받아 5초 확인을 켬
 }
+/** 같은 학생이 다른 학년으로 이미 있음(ex): [그 줄 고치기] = 그 줄의 학교 · 학년을 새 줄의 것으로 바꾸고 적은 값을 옮긴다, [따로 넣기] = 두 줄로, [취소] = 새 줄을 저장하지 않은 채 둔다 */
+async function other(app: App, nr: NewRow, ex: Row, same: Same | undefined, gone: () => void): Promise<void> {
+  const at = keyOf(), to = gradeTo(nr), sch = N.boot?.schools.find((s) => s.id === nr.school_id)?.name ?? "";
+  const a = await askOther(choose, ex, `${sch} ${to}`, nr.f.score, same);
+  if (!a || keyOf() !== at || !lines(at).includes(nr)) return;
+  if (a === "apart") { nr.apart = `${nr.student!.id}|${to}`; void commitNew(app, nr); return; }
+  putRow(ex); putSame(same); app.redraw();
+  const now = () => N.sheet?.rows.find((x) => x.id === ex.id);
+  if (now()?.school_id !== nr.school_id) await saveCell(app, ex.id, "school_id", String(nr.school_id));
+  if (now()?.grade_at !== to) await saveCell(app, ex.id, "grade_at", to);
+  const row = now();
+  if (keyOf() !== at || row?.school_id !== nr.school_id || row.grade_at !== to) return; // 바꾸지 못함(까닭은 칸 저장이 알림): 적던 새 줄은 남는다
+  gone(); if (nr.roster) ROSTER.set(ex.id, nr.roster);
+  app.redraw();
+  cursorTo(rowSel(ex.id), { f: "score", s: 0, e: 99 });
+  await fill(app, nr, row, []);
+}
 /** more = 줄을 보내는 동안 바뀐 칸 */
 async function merge(app: App, nr: NewRow, ex: Row, more: NF[]): Promise<void> {
   const at = keyOf();
@@ -282,6 +308,10 @@ async function merge(app: App, nr: NewRow, ex: Row, more: NF[]): Promise<void> {
     lines(at).push({ ...nr, student: null });
     app.redraw(); return;
   }
+  await fill(app, nr, ex, more);
+}
+/** 새 줄에 적은 값을 이미 있는 줄로 옮긴다 */
+async function fill(app: App, nr: NewRow, ex: Row, more: NF[]): Promise<void> {
   if (nr.f.score !== "" && nr.f.score !== shown(ex, "score")) await saveCell(app, ex.id, "score", nr.f.score); // 합칠 때 내가 적은 점수가 다르면 점수만 다시 저장(원본)
   // 점수 말고 내가 적은 칸: 저장된 줄이 빈칸이면 채우고, 다른 글이 있으면 덮지 않고 알린다(적은 글이 말없이 사라지지 않게). 담당자·상태는 저절로 채워진 값일 수 있어 보내는 동안 고친 것만
   const left: string[] = [];

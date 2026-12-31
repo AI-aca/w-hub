@@ -9,6 +9,7 @@ import { requireArea } from "../../lib/perm.ts";
 import { fail, str, strIn } from "../../lib/util.ts";
 import { examName } from "../../lib/naesin_calc.ts";
 import { naesinAdminScope, naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
+import { paperYears, scoreYears } from "../../lib/naesin_year.ts";
 import { rowsOf, tagsOf } from "../../lib/naesin_rows.ts"; // 한 시험의 응시 줄(삭제 안 된 것) — 입력(5-B)과 같은 모양
 import results from "./results.ts"; // 성적 결과 원자료(5-C) — handler.ts 를 고치지 않으려고 이 파일이 같이 내보낸다
 import pick from "./pick.ts"; // 조건 줄 한 번 조회·과목 순서(새 [내신] 메뉴 화면용, 서버 바탕 3) — 같은 까닭으로 이 파일이 같이 내보낸다
@@ -17,7 +18,7 @@ import homepage from "./homepage.ts"; // 우수자 명단 → 홈페이지로 �
 const AREA = "scores_naesin";
 const BOTH = ["scores_naesin", "analysis"];
 
-/** 그 센터들에 자료(내신 시험·기출 분석)가 있는 학년도(큰 것부터). 처음 화면(naesinBoot)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
+/** 그 센터들에 시험(내신 시험·기출 분석)이 있는 학년도(큰 것부터) — 고르는 칸의 목록. 처음 여는 해는 이것이 아니라 filled(lib/naesin_year.ts)로 정한다 */
 export async function naesinYears(tx: Tx, ws: string, ids: number[]): Promise<number[]> {
   const years = await tx`select distinct school_year from (
                            select school_year from assess.assessments where workspace_id = ${ws} and kind = 'naesin' and status = 'active' and center_id = any(${ids})
@@ -55,7 +56,7 @@ export default [
                                 from exam_analysis.subjects where center_id = any(${ids}) order by center_id, sort, name`;
       const schools = await tx`select id::int as id, center_id::int as center_id, name, level, sort, active
                                from org.schools where workspace_id = ${ws} and center_id = any(${ids}) and level in ('중', '고') order by center_id, level, sort, name`;
-      return { ok: true, centers, subjects, schools, years: await naesinYears(tx, ws, ids) };
+      return { ok: true, centers, subjects, schools, years: await naesinYears(tx, ws, ids), filled: await (area === AREA ? scoreYears : paperYears)(tx, ws, ids) };
     },
   }),
 

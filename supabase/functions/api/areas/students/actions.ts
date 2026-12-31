@@ -177,7 +177,7 @@ export default [
       const rows = await withSame(tx, rows0, "id");
       if (!usesTracks(ws)) return { ok: true, rows: rows.map((r) => ({ ...r, years: ym.get(String(r.id)) ?? {} })), counts: null };
       // 구분: 학생마다 지금 구분 목록(tracks)과 끝낸 영재학교·과학고 학년도(past_years). 건수는 보관하지 않은 학생만 센다.
-      const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
+      const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)), access.center_ids);
       const all2 = rows.map((r) => {
         const t = map.get(String(r.id));
         return { ...r, tracks: trackList(t), past_years: t?.done_years ?? [], years: ym.get(String(r.id)) ?? {} };
@@ -217,7 +217,7 @@ export default [
       const [who] = await tx`select coalesce(name, '') as name from core.users where email = ${s.updated_by}`;
       // years = 연도별 구분(두 작업공간 같음, 작업공간 B는 구분 없이 해만 — 검수 L-5). 학생 화면은 목록과 같은 이 값으로 상세를 보인다(M-3)
       const years = (await yearsOf(tx, ws, [String(s.id)])).get(String(s.id)) ?? {};
-      return { ok: true, student: { ...s, updated_by_name: who?.name ?? "" }, aliases, history, years, tracks: await trackDetailOf(tx, ws, String(s.id)),
+      return { ok: true, student: { ...s, updated_by_name: who?.name ?? "" }, aliases, history, years, tracks: await trackDetailOf(tx, ws, String(s.id), access!.center_ids),
         ...(isForeign(ws) ? { adm_regs: await admRegsOf(tx, ws, String(s.id)) } : {}), active_classes,
         // 탭 상태 한 줄·흐린 탭(뼈대 확정 3절). 볼 수 없는 묶음은 null — 화면은 그 탭을 숨긴다(lib/student_summary.ts)
         summary: await tabSummary(tx, me, ws, String(s.id), (s.center_id ?? null) as number | null) };

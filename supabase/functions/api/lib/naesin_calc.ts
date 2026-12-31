@@ -4,6 +4,7 @@
 // 대조표 번호: 53_5단계_내신분석_원본대조표.md §3 (C-01·C-02·C-03·C-04·C-10·C-14·C-15·C-16·C-17 일부·C-18·C-21).
 // 평균 표시는 한 가지(f1, Q-07 확정 — 원본 입력 화면의 toFixed 는 쓰지 않는다. '일부러 다름' C-05).
 
+import { josa } from "./josa.ts";
 import { round1 } from "./round1.ts";
 
 export type Period = "중간" | "기말";
@@ -223,10 +224,21 @@ export function detailsOf(mine: QRow[]): string[] {
   return [...new Set([...by].sort((a, b) => a[0] - b[0]).flatMap(([, s]) => [...s]))];
 }
 export const detailName = (d: string): string => d || "상세 과목 없음";
-/** sub = 이름 옆에 붙이는 상세 과목(한 줄짜리 학생은 '') */
+/** 한 시험에 학년만 다른 줄이 둘이면(학년을 잘못 고른 채 하나 더 넣음) 시험마다 첫 줄(by '')과, 남는 줄을 넣은 학년마다 한 줄. 보통은 { by: '', mine } 하나 —
+ *  첫 줄만 집으면 둘째 줄의 점수가 표에서 말없이 사라졌다(총괄 결정 01-01) */
+function byGrade(mine: QRow[]): { by: string; mine: QRow[] }[] {
+  const first: QRow[] = [], more = new Map<string, QRow[]>(), seen = new Set<number>();
+  for (const r of mine) {
+    if (!seen.has(qOrd(r))) { seen.add(qOrd(r)); first.push(r); continue; }
+    const by = `${josa(`${r.level}${r.grade}`, "으로")} 넣은 줄`;
+    more.set(by, [...(more.get(by) ?? []), r]);
+  }
+  return [{ by: "", mine: first }, ...[...more].map(([by, m]) => ({ by, mine: m }))];
+}
+/** sub = 이름 옆에 붙이는 상세 과목 · 'n학년으로 넣은 줄'(한 줄짜리 학생은 '') */
 export interface TableLine { key: string; name: string; sub: string; grade: string; cells: { text: string; tone: string }[]; spark: string; diff: { text: string; dir: number } }
 /** 학교 안 학생 × 회차 표(L2694~L2703): 그 학교 줄만, 직전 대비 = 마지막 두 점수의 차(↑ dir 1 · ↓ −1 · → 0 · 없음 '-').
- *  한 시험에 상세 과목이 둘 이상인 학생은 상세 과목마다 한 줄 — 작은 그래프와 직전 대비도 그 과목끼리만 */
+ *  한 시험에 상세 과목이 둘 이상인 학생은 상세 과목마다 한 줄 — 작은 그래프와 직전 대비도 그 과목끼리만. 학년만 다른 줄이 한 시험에 둘이면 남는 줄도 한 줄로(byGrade) */
 export function schoolTable(all: QRow[], inSchool: Person[], school: number): { labels: string[]; lines: TableLine[] } {
   const keys = new Set(inSchool.map((p) => p.key));
   const rows = all.filter((r) => r.school_id === school && keys.has(personKey(r)));
@@ -236,7 +248,7 @@ export function schoolTable(all: QRow[], inSchool: Person[], school: number): { 
     lines: inSchool.flatMap((p) => {
       const his = rows.filter((r) => personKey(r) === p.key), subs = detailsOf(his);
       return (subs.length ? subs : [null]).map((d) => ({ p, sub: d === null ? "" : detailName(d), mine: d === null ? his : his.filter((r) => (r.detail_subject ?? "") === d) }));
-    }).map(({ p, sub, mine }) => {
+    }).flatMap(({ p, sub, mine }) => byGrade(mine).map((g) => ({ p, sub: [sub, g.by].filter(Boolean).join(" · "), mine: g.mine }))).map(({ p, sub, mine }) => {
       const sc = exams.map((e) => { const x = mine.find((r) => qOrd(r) === e.ord); return x && isValid(x) ? Number(x.score) : null; });
       const got = sc.filter((v) => v !== null) as number[];
       const d = got.length > 1 ? got[got.length - 1] - got[got.length - 2] : null;

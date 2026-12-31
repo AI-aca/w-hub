@@ -9,7 +9,7 @@ import { chars, fail, Fail, str } from "../../lib/util.ts";
 import { naesinExamOf } from "../../lib/naesin_scope.ts";
 import { applyCell } from "../../lib/naesin_cell.ts";
 import {
-  bump, cleanValue, cmpVal, type Field, FIELD_KO, gradeOf, isField, labelIn, lockRow, logRow, type NRow, PASTE_FIELDS, rowCmp, rowsOf, sameRow, schoolOf, studentOf, tagsOf, TEXT_MAX,
+  bump, cleanValue, cmpVal, type Field, FIELD_KO, gradeOf, isField, labelIn, lockRow, logRow, type NRow, otherGrade, PASTE_FIELDS, rowCmp, rowsOf, sameRow, schoolOf, studentOf, tagsOf, TEXT_MAX,
 } from "../../lib/naesin_rows.ts";
 
 const AREA = "scores_naesin";
@@ -21,6 +21,7 @@ const wantCmp = (f: Field, v: unknown) => (f === "school_id" || f === "student_i
 export default [
   defineAction({
     // 새 줄: 학교·학년·학생(명부)이 다 있어야 만든다(원본 resultAdd). 같은 학생·학교·학년·상세 과목 줄이 있으면 만들지 않고 그 줄을 돌려준다(B-54 합치기).
+    //   ask_grade(새 화면만 보냄) = 같은 학생이 그 시험에 다른 학년으로 이미 있으면 만들지 않고 그 줄을 other 로 돌려준다 — 화면이 [그 줄 고치기][따로 넣기][취소]를 묻고, 따로 넣기면 ask_grade 없이 다시 보낸다(막지는 않음).
     name: "naesinRowAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me, access }) => {
       const e = await naesinExamOf(tx, ws, access!, b.id, true);
@@ -34,6 +35,8 @@ export default [
       };
       const ex = await sameRow(tx, e.id, { school_id: sc.id, grade_at: g, detail_subject: v.detail_subject, student_id: s.id });
       if (ex) return { ok: true, exists: true, row: ex, rev: e.rev, same: await tagsOf(tx, e.id) };
+      const other = b.ask_grade === true ? await otherGrade(tx, e.id, { grade_at: g, detail_subject: v.detail_subject, student_id: s.id }) : null;
+      if (other) return { ok: true, other, rev: e.rev, same: await tagsOf(tx, e.id) };
       const [n] = await tx`insert into assess.attempts ${tx({
         assessment_id: e.id, center_id: e.center_id, student_id: s.id, school_id: sc.id, school_name_at: sc.name, grade_at: g, ...v, created_by: me.email, updated_by: me.email,
       } as unknown as Record<string, string>)} returning id::int as id`;

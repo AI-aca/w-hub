@@ -16,6 +16,7 @@ import { fail, str } from "../../lib/util.ts";
 import { naesinCenters } from "../../lib/naesin_scope.ts";
 import { thisSchoolYear } from "../../lib/naesin_calc.ts";
 import { type NaesinCount, naesinCount } from "../../lib/naesin_blank.ts";
+import { naesinYearOf, paperYears } from "../../lib/naesin_year.ts";
 import { mockSchoolYear, pickYear } from "../../lib/year_pick.ts";
 import { type Go, recent } from "../../lib/home_recent.ts";
 import { board, classTodo, type Term, weeklyTerm } from "../../lib/home_board.ts";
@@ -25,7 +26,6 @@ import { alertsCalc, assignOf, focusLight, followsOf, meStaff, mineOf } from "..
 import { termPre } from "../weekly/dashboard.ts";
 import { termWeeks } from "../weekly/week.ts";
 import { mockRows } from "../mock/exams.ts";
-import { naesinYears } from "../naesin/exams.ts";
 import { paperList } from "../analysis/papers.ts";
 import { admRows } from "../admission/students.ts";
 import { ADM_WS_SET, isForeign } from "../../lib/admission_scope.ts";
@@ -181,13 +181,13 @@ async function activeSubjects(tx: Tx, ws: string, ids: number[]): Promise<Map<nu
   return m;
 }
 
-/** 내신: 학년도 = 화면 기본값(web scores/naesin/view.ts · lib/year_pick.ts: 올해 자료가 있으면 올해, 없으면 가장 최근 해). 숫자 = 볼 수 있는 센터 모두의 시험 목록 응시 줄 합(화면 시험 칸 옆 'n명'의 합), 사용 중인 과목 시험만 */
+/** 내신: 학년도 = 화면 기본값(web scores/naesin/view.ts · lib/naesin_year.ts: 올해 성적 줄이 있으면 올해, 없으면 성적 줄이 있는 가장 최근 해). 숫자 = 볼 수 있는 센터 모두의 시험 목록 응시 줄 합(화면 시험 칸 옆 'n명'의 합), 사용 중인 과목 시험만 */
 function naesinCard(c: NaesinCount): Card {
   return { key: "naesin", label: "내신 성적 입력", value: c.n, unit: "건", note: `${c.year}학년도 · 점수 넣은 줄 ${c.scored}건`,
     go: { menu: "naesin", screen: "input", params: { school_year: c.year } } };
 }
 /** 내신 카드·진행 판이 같이 쓰는 셈(lib/naesin_blank.ts): 화면 기본 학년도의 것 */
-const naesinOf = async (tx: Tx, ws: string, ids: number[]) => await naesinCount(tx, ws, ids, pickYear(thisSchoolYear(), await naesinYears(tx, ws, ids)));
+const naesinOf = async (tx: Tx, ws: string, ids: number[]) => await naesinCount(tx, ws, ids, await naesinYearOf(tx, ws, ids));
 /** 내신 판을 누르면: 점수 빈 줄이 가장 많은 시험의 성적 입력을 빈 줄만 보이게(blank = 홈에서 고른 센터, 0 = 볼 수 있는 센터 모두 — 표 위 띠가 같은 범위의 나머지 시험을 보인다). 빈 줄이 없으면 전처럼 성적 입력 첫 화면 */
 const naesinGo = (c: NaesinCount, center: number): Go => { const x = c.exams[0];
   return { menu: "naesin", screen: "input", params: x ? { center_id: x.center_id, school_year: c.year, subject: x.subject, exam: `${x.semester}-${x.period}`, blank: center } : { school_year: c.year } }; };
@@ -204,9 +204,9 @@ async function studentsByCenter(tx: Tx, ws: string, acc: AreaAccess): Promise<Pr
     note: parts.filter((x) => x.n > 0).map((x) => `${x.name} ${x.n}명`).join(" · ") || "재원 학생 없음", parts, go: { menu: "students" } };
 }
 
-/** 기출 분석: 학년도 = 화면 기본값(web analysis/view.ts · lib/year_pick.ts: 내신 메뉴 자료가 있는 해 기준 — 올해 있으면 올해, 없으면 가장 최근 해). 숫자 = 볼 수 있는 센터 × 사용 중인 과목마다 화면 시험 목록(anaList) 수의 합 */
+/** 기출 분석: 학년도 = 화면 기본값(web analysis/view.ts · lib/naesin_year.ts paperYears: 성적 줄이나 문항 분석이 있는 해 기준 — 올해 있으면 올해, 없으면 가장 최근 해). 숫자 = 볼 수 있는 센터 × 사용 중인 과목마다 화면 시험 목록(anaList) 수의 합 */
 async function analysisCard(tx: Tx, ws: string, ids: number[]): Promise<Card> {
-  const year = pickYear(thisSchoolYear(), await naesinYears(tx, ws, ids));
+  const year = pickYear(thisSchoolYear(), await paperYears(tx, ws, ids));
   let n = 0;
   for (const [cid, names] of await activeSubjects(tx, ws, ids)) for (const s of names) n += (await paperList(tx, ws, cid, year, s)).length;
   return { key: "analysis", label: "기출 시험", value: n, unit: "개", note: `${year}학년도`, go: { menu: "naesin", screen: "papers", params: { school_year: year } } };
