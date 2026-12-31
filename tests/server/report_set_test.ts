@@ -120,6 +120,19 @@ Deno.test({ name: "학기를 넘는 범위: 1차 2주차 ~ 2차 1주차 = 손셈
   await sql`delete from class.report_sets where term_id = ${I.t1} and name = '가상 1차 끝까지'`;
   // 창의 '끝 주에 반이 없는 학생' 수: 주마다 그 주 끝 날의 반
   const S1 = await ok(W("viewer", "reportSets", { term_id: I.t1 })); eq(S1.terms.flatMap((x: J) => x.weeks).every((x: J) => x.cls.length === S1.roll.length), true);
+  // 학생 목록 = 저장할 때의 명단과 같은 날: 2차 첫날부터 반이 없는 학생은 1차 마지막 주에는 있고 2차 주에는 없음 → 그 주들로 '학생 골라' 만든 명단과 같음
+  const [mv] = await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${I.x}, ${kid(2)}, '2026-10-01', ${I.A}, null, '기타') returning id`;
+  const S2 = await ok(W("viewer", "reportSets", { term_id: I.t1 })), j = S2.roll.findIndex((x: J) => x.id === kid(2)), wk = (t: string, on: string) => S2.terms.find((x: J) => x.id === I[t]).weeks.find((x: J) => x.to === on);
+  eq([S2.roll[j].name, wk("t1", "2026-09-19").cls[j], wk("t2", "2026-10-03").cls[j]], ["가상리포트2", I.A, null]);
+  const pick2 = { mocks_only: false, mock_ids: [], target: "student", class_ids: [], student_ids: [kid(1), kid(2)] };
+  for (const [name, r, t, want] of [["가상 고름 1차", range("2026-09-05", "t1", "2026-09-19", "t1"), "t1", [kid(1), kid(2)]], ["가상 고름 2차", range("2026-09-05", "t1", "2026-10-03", "t2"), "t2", [kid(1)]]] as const) {
+    const x = await ok(W("mgr", "reportSetSave", { term_id: I.t1, name, ...r, ...pick2 }));
+    eq([...x.sets.find((s: J) => s.name === name).student_ids].sort(), want, name);
+    const seen = x.terms.find((z: J) => z.id === I[t]).weeks.find((z: J) => z.to === r.to.on);
+    eq(want, pick2.student_ids.filter((id) => seen.cls[x.roll.findIndex((k: J) => k.id === id)] != null), `${name}: 목록과 명단이 같음`);
+  }
+  await sql`delete from class.report_sets where name in ('가상 고름 1차', '가상 고름 2차')`; await sql`delete from class.class_moves where id = ${mv.id}`;
+  await sql`update class.terms set report_last_no = 0 where id = ${I.t2}`;
   const m = await ok(W("mgr", "reportSetSave", { term_id: I.t1, name: "가상 9월", mocks_only: false, ...range("2026-09-12", "t1", "2026-10-03", "t2"), mock_ids: [], ...all }));
   eq([m.made, m.sets[0].label, m.sets[0].term_id], [{ term_id: I.t2, no: 1 }, "1차 2주차 ~ 2차 1주차", I.t2], "끝 주의 학기에 저장");
   const { d, r } = await rep(1);

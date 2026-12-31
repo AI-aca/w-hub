@@ -124,9 +124,12 @@ async function listOf(tx: Tx, ws: string, t: T) {
   // 전에 '리포트 기간'으로 저장해 둔 것(0044)도 열 수 있게 목록에 둔다(고치지는 않음)
   const [me] = await tx`select ends_on::text as ends_on from class.terms where id = ${t.id}`;
   const TP = await termPeriods(tx, t.id, tm.map((m) => ({ round: m.no, date: m.date ?? "", assessment_id: m.assessment_id })), me?.ends_on ?? null);
-  const today = kidsAt.on(dayOf({ mocks_only: true, to_on: null }, terms.find((x) => x.id === t.id)!));
-  // 주마다 그 주 끝 날(아직 안 왔으면 오늘)의 반: 창이 학기를 넘는 범위에서 '끝 주에 반이 없는 학생' 수를 셈. 차례 = roll
-  const roll = kidsAt.on("").map((x) => x.sid), withCls = terms.map((x) => ({ ...x, weeks: x.weeks.map((w) => ({ ...w, cls: kidsAt.on(dayOf({ mocks_only: false, to_on: w.to }, x)).map((k) => k.cls) })) }));
+  const today = kidsAt.on(dayOf({ mocks_only: true, to_on: null }, terms.find((x) => x.id === t.id)!)); // kids: 새 화면은 roll 을 씀 — 서버를 먼저 올린 사이의 앞 화면이 읽는다
+  // 창의 학생 목록 = 저장할 때의 명단과 같은 날(dayOf)의 반: 주마다 그 주 끝 날(아직 안 왔으면 오늘), 학기마다 모의고사만일 때의 날. 차례 = roll
+  const on = terms.map((x) => ({ x, now: kidsAt.on(dayOf({ mocks_only: true, to_on: null }, x)), weeks: x.weeks.map((w) => kidsAt.on(dayOf({ mocks_only: false, to_on: w.to }, x))) }));
+  const seen = new Set(on.flatMap((o) => [o.now, ...o.weeks].flatMap((L) => L.map((k) => k.sid)))), roll = names.filter((n) => seen.has(n.id as string)).map((n) => ({ id: n.id as string, name: nameOf.get(n.id as string)! }));
+  const clsOf = (L: { sid: string; cls: number | null }[]) => { const m = new Map(L.map((k) => [k.sid, k.cls])); return roll.map((r) => m.get(r.id) ?? null); };
+  const withCls = on.map(({ x, now, weeks }) => ({ ...x, cls: clsOf(now), weeks: x.weeks.map((w, i) => ({ ...w, cls: clsOf(weeks[i]) })) }));
   return { sets: rows, roll, old: TP.saved ? TP.list.map((p) => ({ no: p.no, name: p.name, mock_ids: p.ids })) : [], terms: withCls, mocks: [...mocks, ...others.map((m) => ({ ...m, on: false, has: true, other: true }))], year, next: { name: `${sets.length + 1}번째 리포트`, range: nextRange(terms, sets, t.id) },
     classes: classes.filter((c) => c.active), kids: today.filter((x) => x.cls != null).map((x) => ({ id: x.sid, name: nameOf.get(x.sid) ?? "", class_id: x.cls })) };
 }

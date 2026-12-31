@@ -23,8 +23,9 @@ import { stuName } from "../../../shared/ui/stuname";
 import { josa } from "../../../shared/core/josa";
 
 const AREA = "scores_naesin";
-/** 학교 칸 폭(px): 창이 좁아 표가 줄 때도 이만큼은 지킴 — 1280 에서 81px 로 줄어 네 글자 학교 이름이 잘렸다. 그만큼 이름 · 비고 칸의 가장 좁은 폭을 줄여 [삭제]까지 1280 에 들어오게 한다 */
+/** 학교 칸 폭(px): 창이 좁아 표가 줄 때도 이만큼은 지킴 — 1280 에서 81px 로 줄어 네 글자 학교 이름이 잘렸다. 그만큼 비고 칸을 줄이고 두 머리 글은 좁을 때만 두 줄로 접어(FOLD) [삭제]까지 1280 에 들어오게 한다 */
 const SCH_W = 116;
+const FOLD = "white-space:normal;word-break:keep-all";
 const md = (v: unknown) => mdw(v).split(" ")[0]; // 입력일 칸('12-19') — 입력자와 칸을 나눔(한 칸 한 정보, 117 총괄 12-19)
 const schoolOrder = (id: number) => { const s = N.boot?.schools ?? []; const i = s.findIndex((x) => x.id === id); return i < 0 ? 9999 : i; };
 /** 지금 고른 학교급·학교·학년에 맞는 줄(원본 rVisibleRaw), 학교 → 학년 → 이름 순 */
@@ -217,13 +218,13 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       for (const n of b.news) put(`n${n.lk}`, newT(n, b.hi));
     }
     const cols = html`<colgroup>
-      ${nf ? html`<col style="width:170px"><col style="width:60px">` : nothing}<col style="width:44px"><col style=${`width:${SCH_W}px`}><col style="width:88px">${nf ? nothing : html`<col style=${split ? "width:170px" : "min-width:140px"}><col style="width:60px">`}
-      <col style="width:96px"><col style="width:82px"><col style="width:80px">
+      ${nf ? html`<col style="width:170px"><col style="width:60px">` : nothing}<col style="width:44px"><col style=${`width:${SCH_W}px`}><col style="width:88px">${nf ? nothing : html`<col style=${split ? "width:170px" : "min-width:156px"}><col style="width:60px">`}
+      <col style="width:96px"><col style="width:82px"><col style="width:92px">
       ${b.hi ? html`<col style="width:92px"><col style="width:56px"><col style="width:52px">` : nothing}
       <col style="min-width:80px"><col style="width:96px"><col style="width:72px"><col style="width:84px"><col style="width:64px">
     </colgroup>`;
     const nameTh = html`<th class="stk">이름</th>`;
-    const head = html`<tr>${nf ? html`${nameTh}<th>점수</th>` : nothing}<th>번호</th><th>학교</th><th>학년</th>${nf ? nothing : html`${nameTh}<th>점수</th>`}<th>점수 범위</th><th>상태</th><th>담당 선생님</th>${b.hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th class="l">비고</th><th>입력자</th><th>입력일</th><th>학생 요약</th><th>삭제</th></tr>`;
+    const head = html`<tr>${nf ? html`${nameTh}<th>점수</th>` : nothing}<th>번호</th><th>학교</th><th>학년</th>${nf ? nothing : html`${nameTh}<th>점수</th>`}<th>점수 범위</th><th>상태</th><th style=${FOLD}>담당 선생님</th>${b.hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th class="l">비고</th><th>입력자</th><th>입력일</th><th style=${FOLD}>학생 요약</th><th>삭제</th></tr>`;
     // 두 덩이면 칸 폭을 고정(table-layout:fixed — 비고만 남는 폭을 받음): 같은 칸이 세로로 맞게. 두 표 모두 본문 폭을 다 쓰고 중학교 표는 비고가 고등학교만의 세 칸 폭까지 받는다
     //   (총괄 051252 결정 6 — 앞 판 N2 로 중학교 표 상자를 좁혔더니 오른쪽 끝이 다른 상자와 안 맞았다)
     return { label: b.t ? `내신 성적 ${b.t}` : "내신 성적", cls: "mk full", style: `min-width:${b.hi ? 1140 : 940}px${split ? ";table-layout:fixed" : ""}`, cols, head, body: html`${repeat(body, (x) => x.k, (x) => x.t)}`};
