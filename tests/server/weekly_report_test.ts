@@ -221,10 +221,8 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
 Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지난 기간 사후관리 한 줄", ...opts, fn: async () => {
   await W(owner, "classSetup", { kind: "term", course_id: I.course, name: "2차", starts_on: "2027-01-01", ends_on: "2027-06-30" });
   const t2 = (await W(owner, "classMeta")).json.terms.find((t: J) => t.name === "2차").id;
-  // 2차 평가는 같은 학년도 1회부터 모은다(0052) — 차수 셈만 보려고 1차 때 본 시험은 잠깐 뺀다(끝에 되돌림)
-  const first = (await W(viewer, "evalRounds", { term_id: t2 })).json.rounds.map((x: J) => x.assessment_id);
-  eq(first.length, 3, "2차 = 1차 때 본 시험부터");
-  await sql`update class.course_mocks set included = false where course_id = ${I.course} and assessment_id = any(${first}::bigint[])`;
+  // 2차 평가는 2차 기간(1월부터) 안에 본 시험만 모은다(0059) — 1차 때 본 시험은 들어가지 않는다
+  eq((await W(viewer, "evalRounds", { term_id: t2 })).json.rounds, [], "2차 기간에 본 시험이 아직 없음");
   const e = (await W(viewer, "reportData", { term_id: t2, class_id: I.A })).json;
   eq([e.wins, e.reports, e.mockCount], [[], [], 0], "모의 회차가 없으면 차수 없음");
   eq((await W(viewer, "mockSheet", { term_id: t2 })).json.rounds, []);
@@ -246,7 +244,6 @@ Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지�
   eq(ga.summary.text.startsWith("가학생 학생은 리포트 2차 기간(모의고사 4~6회)"), true);
   const d1 = (await W(viewer, "reportData", { term_id: t2, class_id: I.A, k: 1 })).json;
   eq(d1.reports.find((x: J) => x.student_id === I["가학생"]).care, null);
-  await sql`update class.course_mocks set included = true where course_id = ${I.course} and assessment_id = any(${first}::bigint[])`;
 }});
 
 Deno.test({ name: "모의고사 성적표: 회차·반 거르기, 석차", ...opts, fn: async () => {
@@ -317,6 +314,27 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   eq(sh("모의고사 만점")[0], ["회차", "날짜", "대수", "물리"]);
   eq(sh("모의고사 만점")[1], ["1회", "2026-09-05", 40, 30]);
   eq(d.term, "1차");
+}});
+
+// 뒤 학기의 회차 번호는 1부터가 아니다(0059 뒤로 앞 학기에 본 시험이 빠짐). 저장한 기간이 없으면 3회씩은 번호(3k-2~3k)가 아니라 그 학기 시험의 차례로 끊는다
+Deno.test({ name: "회차가 4부터 시작하는 학기(저장한 기간 없음): 1차 리포트에 그 학기의 첫 세 시험 · 번호가 비어도 차례대로 · 1부터인 학기는 그대로", ...opts, fn: async () => {
+  await W(owner, "classSetup", { kind: "term", course_id: I.course, name: "3차", starts_on: "2027-07-01", ends_on: "2027-12-31" });
+  const t3 = (await W(owner, "classMeta")).json.terms.find((t: J) => t.name === "3차").id;
+  const nos = [4, 5, 6, 7, 9, 10], at = async (term_id: number, k: number) => (await W(viewer, "reportData", { term_id, class_id: I.A, k })).json;
+  for (const [i, no] of nos.entries()) {
+    const x = await mkRound(t3, `2027-07-${String(3 + i * 4).padStart(2, "0")}`, no);
+    await score(t3, x.math, I["가학생"], 20 + i); await score(t3, x.sci, I["가학생"], 15);
+  }
+  const first = (await W(viewer, "reportPeriods", { term_id: t3 })).json;
+  eq([first.saved, first.periods.map((p: J) => p.rounds)], [false, [[4, 5, 6], [7, 9, 10]]]);
+  for (const [k, R, say] of [[1, [4, 5, 6], "4~6"], [2, [7, 9, 10], "7·9·10"]] as [number, number[], string][]) {
+    const d = await at(t3, k), ga = d.reports.find((x: J) => x.student_id === I["가학생"]);
+    eq([d.k, d.wins[k - 1].upto, d.reports.length, ga.mock.map((m: J) => m.round), [ga.chart.from, ga.chart.to]], [k, k === 1 ? "2027-07-11" : "2027-07-23", 1, R, [R[0], R[2]]], `${k}차 성적표에 든 회차`);
+    eq(ga.summary.auto.startsWith(`가학생 학생은 리포트 ${k}차 기간(모의고사 ${say}회) 모의고사 종합 평균 `), true, ga.summary.auto);
+    eq(ga.chartNote.startsWith(`${say}회 모의고사 환산 총점은 `), true, ga.chartNote);
+  }
+  const d1 = await at(I.term, 1);
+  eq([d1.reports.length, d1.reports[0].mock.map((m: J) => m.round)], [3, [1, 2, 3]], "번호가 1부터인 학기는 그대로");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

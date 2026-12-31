@@ -9,6 +9,8 @@ export interface Col<T> {
   cell?: (r: T) => TemplateResult | string;
   /** 숫자 칸: 가운데 정렬 그대로, 자릿수 맞춤(tabular-nums) */
   num?: boolean;
+  /** 점수 칸: 머리를 처음 누르면 높은 것부터(나머지 칸은 가나다 · 이른 날 · 1등부터 — 총괄 12-30) */
+  high?: boolean;
   /** 이름·제목처럼 긴 글자 칸: 왼쪽 정렬(나머지 칸은 가운데 — 화면_기준 4-3) */
   left?: boolean;
   /** 긴 글 칸(내용·메모·비고·안내·칩 목록). 좁은 화면에서 이 칸만 띄어쓰기에서 줄바꿈(최소 200px), 나머지 칸은 한 줄(화면_기준 4-3). */
@@ -28,6 +30,8 @@ export interface Col<T> {
   head?: TemplateResult;
 }
 export interface TableState { sort: string; desc: boolean }
+/** 줄의 값을 보지 않는 칸(value: () => null — [고치기] · [삭제] 같은 단추 칸)은 차례를 매길 것이 없다: 머리를 눌러도 정렬하지 않는다 */
+export const canSort = <T>(c: Pick<Col<T>, "value">): boolean => c.value.length > 0;
 
 /** 표가 보이는 차례 그대로(정렬 칸·방향). 빈 값은 어느 방향이든 맨 아래(blank_last.ts). 창의 [◀ 앞 학생]·[뒤 학생 ▶]처럼 표 바깥에서 같은 차례가 필요할 때 */
 export function sortRows<T>(rows: T[], cols: Col<T>[], st: TableState): T[] {
@@ -65,10 +69,10 @@ export function narrowIdx(heads: string[], keys: string[], redraw: () => void): 
 export function table<T>(rows: T[], allCols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string | TemplateResult; narrow?: string[]; wide?: boolean; /** 꺾고 여백을 8px 로 줄여도 넓은 표: 이 표만 6px 까지(frame.css .dense) */ dense?: boolean; label?: string; rowCls?: (r: T) => string }): TemplateResult {
   const cols = narrowOrder(sole ? allCols.filter((c) => !c.center) : allCols, opt.narrow, opt.redraw);
   const sorted = sortRows(rows, cols, st);
-  const click = (k: string) => { st.desc = st.sort === k ? !st.desc : false; st.sort = k; opt.redraw(); };
+  const click = (c: Col<T>) => { st.desc = st.sort === c.key ? !st.desc : !!c.high; st.sort = c.key; opt.redraw(); };
   // 표 상자(.tbox): 좁은 화면에서 이 상자 안에서만 옆으로 밀린다(화면_기준 4-3). 칸이 8개 이상이면 .many(1600 아래 칸 양옆 12px — 화면_기준 4-11)
   return html`<div class="tbox"><table class=${["t", opt.wide ? "wide" : "", opt.dense ? "dense" : "", cols.length >= 8 ? "many" : "", cols.some((c) => c.w) ? "steady" : ""].filter(Boolean).join(" ")} ?data-narrow=${!!opt.narrow?.length} aria-label=${opt.label ?? nothing}>
-    <thead><tr>${cols.map((c) => c.head ? html`<th class=${[c.fit ? "fit" : "", c.act ? "act" : ""].filter(Boolean).join(" ")} aria-label=${c.label}>${c.head}</th>` : html`<th @click=${() => click(c.key)} style=${c.w ? `--w:${c.w}%` : nothing} class=${[c.left || c.wrap ? "l" : "", c.wrap ? "w" : "", c.fit ? "fit" : "", c.act ? "act" : "", "sort"].filter(Boolean).join(" ")}>${c.label}${st.sort === c.key ? html`<span class="sort-ar"> ${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
+    <thead><tr>${cols.map((c) => c.head ? html`<th class=${[c.fit ? "fit" : "", c.act ? "act" : ""].filter(Boolean).join(" ")} aria-label=${c.label}>${c.head}</th>` : html`<th @click=${canSort(c) ? () => click(c) : nothing} style=${c.w ? `--w:${c.w}%` : nothing} class=${[c.left || c.wrap ? "l" : "", c.wrap ? "w" : "", c.fit ? "fit" : "", c.act ? "act" : "", canSort(c) ? "sort" : ""].filter(Boolean).join(" ")}>${c.label}${st.sort === c.key ? html`<span class="sort-ar"> ${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
     <tbody>${sorted.length ? sorted.map((r) => html`<tr class=${[opt.onRow ? "click" : "", opt.rowCls?.(r) ?? ""].filter(Boolean).join(" ")} tabindex=${opt.onRow ? "0" : nothing} @click=${() => opt.onRow?.(r)} @keydown=${(e: KeyboardEvent) => { if (opt.onRow && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); opt.onRow(r); } }}>
         ${cols.map((c) => html`<td class=${[c.num ? "num" : "", c.left ? "l" : "", c.fit ? "fit" : "", c.act ? "act" : ""].join(" ").trim()} data-wrap=${c.wrap ? (c.mid ? "mid" : "") : nothing}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`)
       : html`<tr><td colspan=${cols.length} class="empty">${opt.empty ?? "자료가 없습니다."}</td></tr>`}</tbody>

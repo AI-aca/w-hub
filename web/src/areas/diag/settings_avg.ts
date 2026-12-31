@@ -43,9 +43,9 @@ const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as
 const SECS = COLS.filter(([k]) => k !== "total").map(([k]) => k);
 /** 영역을 고친 줄: Total = 영역 5개 합(원본 calcRowTotal, 빈 칸은 0). 영역이 모두 비면 Total 도 빈 칸(설정 없음) */
 const withTotal = (v: Vals): Vals => (SECS.every((k) => v[k].trim() === "") ? { ...v, total: "" } : { ...v, total: SECS.reduce((a, k) => a + (parseFloat(v[k]) || 0), 0).toFixed(1) });
-/** 머리글 정렬(원본 sortTableByConfig: 처음 누르면 큰 값부터 · 학급은 이름). 누른 때의 차례를 기억한다 — 고치는 동안 줄이 움직이지 않게(원본도 누를 때만 줄을 옮김) */
+/** 머리글 정렬(원본 sortTableByConfig: 처음 누르면 큰 값부터 · 학급은 이름 차례). 누른 때의 차례를 기억한다 — 고치는 동안 줄이 움직이지 않게(원본도 누를 때만 줄을 옮김) */
 function sortBy(k: K | "class", rows: { cls: string; v: Vals }[]): void {
-  C.desc = C.sort === k ? !C.desc : true; C.sort = k;
+  C.desc = C.sort === k ? !C.desc : k !== "class"; C.sort = k;
   const num = (v: string): number | null => { const n = parseFloat(v); return Number.isNaN(n) ? null : n; };
   C.order = [...rows].sort((a, b) => (k === "class" ? blankLast(a.cls, b.cls, C.desc) : blankLast(num(a.v[k]), num(b.v[k]), C.desc))).map((r) => r.cls);
 }

@@ -39,7 +39,8 @@ test("반별 성적: 탭 이름 · 총점 · 수학 평균 · 과학 평균 · [
   await prPhoto(page, 838, "class-scores-1280", 1280);
   await expect(page.locator(".head .cond").getByRole("tab")).toHaveText(["반별 성적", "여러 반 석차", "관리 대상"]);
   const heads = (await page.locator("table.t.ev thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim());
-  for (const h of ["성적 자세히", "수학 평균", "과학 평균", "최근 모의고사 평균(200점)", "총점"]) expect.soft(heads, h).toContain(h);
+  for (const h of ["성적 자세히", "수학 평균", "과학 평균", "총점"]) expect.soft(heads, h).toContain(h);
+  expect.soft(heads.some((h) => /^최근 모의고사( [123]번)? 평균/.test(h)), "최근 모의고사 평균(본 회 수)").toBe(true);
   for (const h of ["최종", "평가 상세"]) expect.soft(heads, h).not.toContain(h);
   await expect(page.locator(".kpis")).toContainText("1지망 합격선을 넘은 학생");
   await page.setViewportSize({ width: 1280, height: 800 });

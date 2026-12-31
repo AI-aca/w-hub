@@ -86,7 +86,6 @@ test("날짜별 수업 · 선생님별은 지난 회차를 숨긴 채 열리고 
   await expect(box).toBeChecked();
   await expect(page.locator("table.tt tbody tr").first()).toBeVisible();
   await expect(past).toHaveCount(0);
-  await prPhoto(page, 858, "time-hide-past");
   await box.uncheck();
   await expect(past).not.toHaveCount(0);
   // 숨기기를 눌러 둔 채 회차가 모두 지난 학기로 가도 표가 비지 않고, 돌아오면 누른 값 그대로
@@ -107,12 +106,32 @@ test("날짜별 수업 · 선생님별은 지난 회차를 숨긴 채 열리고 
   await box.uncheck();
   await expect(rows.first()).toContainText("지남");
   expect(await rows.count(), "지난 회차가 더해짐").toBeGreaterThan(n);
+  // 수업이 모두 지난 선생님: 숨기기를 켜면 머리만 있는 빈 표가 아니라 까닭 한 줄
+  await page.goto(`/#/weiz/class/${S.old}/byteacher`);
+  await expect(rows).toHaveCount(1);
+  await box.check();
+  await expect(page.locator("main .empty")).toHaveText("남은 회차가 없습니다. [지난 회차 숨기기]를 끄면 지난 회차가 보입니다.");
+  await expect(rows).toHaveCount(0);
+  await prPhoto(page, 927, "teacher-all-past");
+  await box.uncheck();
+  await expect(rows).toHaveCount(1);
   await page.goto(`/#/weiz/class/${S.term}/math`);
   const now = page.locator("table.plan tr[data-now]");
   await expect(now).toHaveCount(1);
   await expect(now.locator("td").first()).toContainText(/이번 주|첫 수업 주|마지막 수업 주/);
   await expect(now).toBeInViewport();
-  await prPhoto(page, 858, "plan-now");
+  // 표시는 주차 이름 옆 한 줄 — 그 줄만 높아지지 않는다
+  for (const width of [1707, 1280]) {
+    await page.setViewportSize({ width, height: 897 });
+    const [name, chip] = await now.locator("td").first().evaluate((td) => [...td.querySelectorAll("button, .chip")].map((e) => { const b = e.getBoundingClientRect(); return { mid: (b.top + b.bottom) / 2, left: b.left, right: b.right }; }));
+    expect(Math.abs(name.mid - chip.mid), `폭 ${width}: 같은 줄`).toBeLessThanOrEqual(3);
+    expect(chip.left, `폭 ${width}: 이름 오른쪽`).toBeGreaterThanOrEqual(name.right);
+    const high = await page.locator("table.plan tbody tr").evaluateAll((L) => L.map((x) => Math.round(x.getBoundingClientRect().height)));
+    expect(Math.max(...high) - Math.min(...high), `폭 ${width}: 줄 높이 ${high}`).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await prPhoto(page, 927, "plan-now");
+  await prPhoto(page, 927, "plan-now-1280", 1280);
 });
 
 test("날짜별 수업에서 반을 고르면 나오는 과목 순서 상자에 안쪽 여백이 있다", async ({ page }) => {
