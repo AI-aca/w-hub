@@ -112,7 +112,7 @@ export async function saveCell(app: App, aid: number, f: Field, raw: string): Pr
   if (RQ.skip(key, v === shown(r, f), (raw) => raw === v, D)) { app.redraw(); return; }
   await sendCell(cellQ(app, examId(), r, f, v, RQ.stamp(), bad, kept));
 }
-const clean = (f: Field, raw: string) => (f === "teacher_name" ? raw.replace(/\s+/g, "") : raw.trim());
+export const clean = (f: Field, raw: string) => (f === "teacher_name" ? raw.replace(/\s+/g, "") : raw.trim());
 /** 고치기 전 값 = 쓰기 시작할 때 이 칸에 보이던 값(쓰는 동안 다른 분이 바꿔 새로 실려 온 값이 아니라). 틀린 점수라 안 저장된 칸이면 그때 저장돼 있던 값 */
 function fromOf(r: Row, f: Field, key: string, bad?: { raw: string; base: string }): string | number | null {
   const d = D.from(key), g = f === "grade_at" && d ? r.level + d : d, t = bad && g === bad.raw ? bad.base : g; // 학년 칸은 숫자만 그린다(저장된 값은 '중2')

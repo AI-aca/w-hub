@@ -9,12 +9,14 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { band, stat, STATUSES } from "../../../shared/core/naesin_calc";
 import { gridMove, inputGrid } from "../../../shared/ui/grid";
 import { lazyOpts } from "../../../shared/ui/lazy_opts";
-import { mdw, ymdhm } from "../../../shared/ui/ui";
+import { mdw, toast, ymdhm } from "../../../shared/ui/ui";
+import { pasteCellsOf } from "../../../shared/core/paste_grid";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { orgGo } from "../../../shell/denied";
 import { examId, N, nameBy, nameIn, nameOf, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
+import { type NewCol, pasteNew } from "./paste_new";
 import { scoreSummary } from "./summary";
 import { blankBar, blankOnly, noScore } from "./blank";
 import { addRows, badScore, carryInput, carryLeave, cellKey, commitNew, D, type Field, FIELD_KO, heldInv, label, newRows, type NewRow, NK, paste, removeRow, ROSTER, saveCell, shown, TEXT_F } from "./save";
@@ -68,6 +70,12 @@ addEventListener("keydown", (e) => {
   if (e.key === "Tab" && !e.shiftKey && (document.activeElement as HTMLElement | null)?.dataset.f === "score") e.preventDefault();
 }, true);
 addEventListener("pointerdown", () => { picked = false; }, true);
+/** 저장된 줄의 이름 칸에 여러 칸을 붙임: 전에는 여러 이름이 한 칸에 이어 붙었다 */
+const noNames = (e: ClipboardEvent): void => {
+  if (!pasteCellsOf(e.clipboardData?.getData("text") ?? "")) return;
+  e.preventDefault();
+  toast("저장된 줄의 이름은 한 명씩 목록에서 고릅니다. 아무것도 넣지 않았습니다. 점수는 점수 칸을 누르고 붙여넣어 주세요.", "bad");
+};
 const byWho = (r: Row) => (r.source === "legacy" ? "과거 자료" : r.by_name || r.updated_by);
 /** 새 줄의 기본값(학교·학년·담당자) = 조건 줄에서 고른 것, 없으면 마지막 줄 */
 function lastOf() {
@@ -145,7 +153,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const stuHref = r.student_id && stuSees(app, N.center) ? oneHref(app.ws, "naesin", r.student_id) : "";
     const nameTd = ed
       ? html`<td class="inp stk" title=${dispName}><div class="name-wrap">${nameCell(app, { k: `r${r.id}`, now: seen, find: dispName, school: r.school_id, grade: r.grade_at, disabled: !r.student_id,
-          label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPick: (p) => { ROSTER.set(r.id, { school: p.school_name ?? "", ey: p.entry_year }); void saveCell(app, r.id, "student_id", p.id); } })}</div></td>`
+          label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPaste: noNames, onPick: (p) => { ROSTER.set(r.id, { school: p.school_name ?? "", ey: p.entry_year }); void saveCell(app, r.id, "student_id", p.id); } })}</div></td>`
       : html`<td>${stuName(seen, stuHref, { sheet: r.student_id ?? undefined, label: dispName })}</td>`;
     const scoreTd = inp("score", 3, "점수", "font-weight:700");
     return html`<tr data-row=${r.id}>${nf ? html`${nameTd}${scoreTd}` : nothing}
@@ -163,14 +171,15 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
         ed ? html`<button class="lnk bad" aria-label=${`${label(r)} 줄 삭제`} @click=${() => removeRow(app, r)}>삭제</button>` : nothing)}
     </tr>`;
   };
-  const newT = (n: NewRow, hi: boolean): TemplateResult => {
-    const i = ri++, lv = lvOf(n);
+  const newT = (n: NewRow, hi: boolean, bNews: NewRow[]): TemplateResult => {
+    const i = ri++, lv = lvOf(n), cols: NewCol[] = ["name", ...vcolsOf(hi) as NewCol[]];
+    const paste = (c: NewCol) => (e: ClipboardEvent) => void pasteNew(app, e, bNews, bNews.indexOf(n), cols, cols.indexOf(c));
     const set = (k: keyof NewRow["f"]) => (e: Event) => { n.f[k] = (e.target as HTMLInputElement).value; if (k === "score") app.redraw(); };
     const txt = (k: keyof NewRow["f"], c: number, lab: string, cls = "") => html`<td class="inp ${cls}"><input data-f=${k} aria-label=${`새 줄 ${lab}`} data-gr=${i} data-gc=${c} .value=${live(n.f[k])} @input=${set(k)}
-      @keydown=${(e: KeyboardEvent) => move(e, i, c)}></td>`;
+      @keydown=${(e: KeyboardEvent) => move(e, i, c)} @paste=${paste(k)}></td>`;
     const b = band(/^\d{1,3}(\.\d)?$/.test(n.f.score) ? n.f.score : null);
     const nameTd = html`<td class="inp stk">${nameCell(app, { k: `n${n.lk}`, now: n.student ? nameBy(n.student, schools.find((s) => s.id === n.school_id)?.name ?? "") : "", find: n.student?.label, school: n.school_id, grade: lv && n.grade ? lv + n.grade : "", disabled: !!n.busy, label: "새 줄 이름",
-        r: i, c: 2, onKey: (e) => move(e, i, 2),
+        r: i, c: 2, onKey: (e) => move(e, i, 2), onPaste: paste("name"),
         onPick: (p) => {
           n.student = { id: p.id, label: p.label, name: p.name, tag: p.tag };
           n.roster = { school: p.school_name ?? "", ey: p.entry_year };
@@ -215,7 +224,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     }
     if (b.news.length) {
       if (rowsAll.length) put("new", html`<tr class="sub-h"><td colspan=${span}>새로 추가한 줄</td></tr>`);
-      for (const n of b.news) put(`n${n.lk}`, newT(n, b.hi));
+      for (const n of b.news) put(`n${n.lk}`, newT(n, b.hi, b.news));
     }
     const cols = html`<colgroup>
       ${nf ? html`<col style="width:170px"><col style="width:60px">` : nothing}<col style="width:44px"><col style=${`width:${SCH_W}px`}><col style="width:88px">${nf ? nothing : html`<col style=${split ? "width:170px" : "min-width:156px"}><col style="width:60px">`}
