@@ -99,7 +99,7 @@
 .rs-sum .big span{font-size:var(--fs-s);color:var(--ink2)}
 .rs-sum dl{margin:0;flex:1;display:flex;flex-direction:column;gap:var(--sp-2)}
 .rs-sum dl div{display:flex;justify-content:space-between;gap:var(--sp-2);font-size:var(--fs-m)}
-.rs-sum dt{color:var(--muted)}.rs-sum dd{margin:0;font-weight:700;text-align:right}.rs-sum dd small{color:var(--muted);font-weight:600;font-size:var(--fs-xs)}
+.rs-sum dt{color:var(--muted);flex:none;white-space:nowrap}.rs-sum dd{margin:0;font-weight:700;text-align:right}.rs-sum dd span{display:inline-block}.rs-sum dd small{color:var(--muted);font-weight:600;font-size:var(--fs-xs)}
 .rs-charts{display:flex;flex-direction:column;gap:0;padding-top:var(--sp-dense);padding-bottom:var(--sp-dense)}
 .rs-ch{padding:var(--sp-3) 0}.rs-ch+.rs-ch{border-top:1px solid var(--line)}
 .rs-card h3{font-size:var(--fs-m);font-weight:700;color:var(--ink2);margin:0 0 var(--sp-3);display:flex;align-items:center;gap:var(--sp-2)}
