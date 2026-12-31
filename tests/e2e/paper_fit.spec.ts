@@ -4,6 +4,7 @@
 //   앞·뒤 학생 · 창 크기 바꾸기 · 좁은 화면 [글자 크게]도 그대로.
 import { expect, test, type Page } from "@playwright/test";
 import { type J, seedBase, seedNormal } from "./click_audit_seed";
+import { naesinYear } from "./naesin_year";
 import { apiCall, openAs, shooter } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake } from "./diag_kit";
 import { resetDb } from "./fixtures";
@@ -23,7 +24,7 @@ test("준비: 가상 학생 · 모의고사 · 내신 문항 · 일일보고 · 
   test.setTimeout(240_000);
   const b = await seedBase(request);
   S.term = (await seedNormal(request, b.owner, b.me)).term;
-  S.year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+  S.year = naesinYear; // 가상 내신 자료의 학년도(click_audit_seed — 3월에 넘어감)
   S.exam = (await apiCall(request, "mockList", {}, b.owner, A)).rows.find((x: J) => x.title === "가상 모의고사").id;
   for (const n of [1, 2, 3]) await apiCall(request, "dailyEntrySave", { day: DAY, values: { type: "new", course: "regular", student_name: `가상학생0${n}`, amount: 300000 } }, b.owner, B);
   const t = await diagAccounts(request, "pf");
