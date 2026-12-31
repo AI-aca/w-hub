@@ -43,6 +43,9 @@ export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출
   m?.act === "count" ? ["act", "발표"] : ["act_g", "수업 참여"], m?.test === "week" ? ["test", "테스트"] : ["review", "복습 테스트"]];
 /** 과제 환산 한 줄(이 학기가 쓰는 기준의 hw_scale — own = 학기에 따로 정함) */
 export const hwLine = (m: Modes | undefined) => `과제 환산 ${["A", "B", "C", "D"].map((g) => `${g} ${m?.hw_scale?.[g] ?? "-"}`).join(" · ")}(${m?.own ? "이 학기 기준" : "과정 설정"})`;
+/** 표 바로 위 한 줄: 이 학기가 어떻게 넣는 학기인지(칸 이름을 가르는 것과 같은 셈 방식을 읽음 — 총괄 결정 12-30) */
+export const wayLine = (m: Modes, /** 이 주 표에 복습 칸이 있는가(차수를 한도까지 넣은 뒤의 주에는 없음) — 없는 칸은 말하지 않는다 */ rev: boolean) =>
+  `이 학기는 ${[m.act === "count" ? "발표를 횟수로" : "수업 참여를 A~C 로", m.test === "week" ? "테스트를 점수로" : rev ? "복습 테스트를 차수로" : ""].filter(Boolean).join(", ")} 넣습니다.`;
 export const VIEWS = [["now", "주간 입력"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
 export type View = typeof VIEWS[number][0];
 
@@ -247,19 +250,26 @@ export const toHref = (app: App, p: Pick) => href(app.ws, "class", String(S.term
 /** 날짜 글(YYYY-MM-DD)에 n 일 더하기 · 그 주 월요일 */
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const monday = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
-/** 지금 주: 오늘이 든 주(수업 날짜 처음~끝) → 오늘이 든 달력 주(월~일 — 주말 수업 주의 평일도 그 주, 항목 117 A37) → 오늘 앞에 시작한 마지막 주 → 첫 주 */
+/** 그 주의 수업 날 토막 [처음, 끝](휴강 줄 포함). 같은 주차 이름이 멀리 떨어진 두 수업에 적혀 있으면 from ~ to 가 그 사이의 다른 주를 모두 덮으므로, 수업 날 사이가 7일을 넘으면 나눈다
+ *  (총괄 지시 12-29 — 서버 lib/week_days.ts spansOf 와 같은 셈). 한 주 안의 수업이면 from ~ to 그대로 */
+export function weekSpans(w: Wk): [string, string][] {
+  const days = [...new Set((S.term?.sessions ?? []).filter((s) => s.week_label === w.label).map((s) => s.on_date))].sort(), out: [string, string][] = [];
+  for (const d of days) { const last = out.at(-1); if (last && d <= addDays(last[1], 7)) last[1] = d; else out.push([d, d]); }
+  return out.length ? out : w.from ? [[w.from, w.to || w.from]] : [];
+}
+const hit = (w: Wk, d: string) => weekSpans(w).some(([a, b]) => a <= d && d <= b);
+const hitCal = (w: Wk, d: string) => weekSpans(w).some(([a, b]) => monday(a) <= d && d <= addDays(monday(b), 6));
+/** 지금 주: 오늘이 든 주(수업 날짜 토막) → 오늘이 든 달력 주(월~일 — 주말 수업 주의 평일도 그 주, 항목 117 A37) → 오늘 앞에 가장 늦게 시작한 주 → 첫 주 */
 export function nowWeek(ws: Wk[]): Wk | undefined {
-  const d = today();
-  return ws.find((w) => w.from && w.from <= d && d <= w.to)
-    ?? ws.find((w) => w.from && monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6))
-    ?? ws.filter((w) => w.from && w.from <= d).at(-1) ?? ws[0];
+  const d = today(), began = (w: Wk) => weekSpans(w).filter(([a]) => a <= d).at(-1)?.[0] ?? "";
+  return ws.find((w) => hit(w, d)) ?? ws.find((w) => hitCal(w, d))
+    ?? ws.filter(began).sort((x, y) => began(x).localeCompare(began(y))).at(-1) ?? ws[0];
 }
 /** nowWeek 가 고른 주에 붙일 말: 이번 주(달력 월~일)에 든 수업 주면 '이번 주', 이번 주에 수업이 없으면 '마지막 수업 주'(지난 주) · '첫 수업 주'(아직 시작 전). 수업 날이 없으면 빈 글 */
 export function weekWord(w: Wk): string {
-  const d = today();
-  if (!w.from) return "";
-  if (w.from <= d && d <= w.to || monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6)) return "이번 주";
-  return w.from > d ? "첫 수업 주" : "마지막 수업 주";
+  const d = today(), a = weekSpans(w)[0]?.[0];
+  if (!a) return "";
+  return hit(w, d) || hitCal(w, d) ? "이번 주" : a > d ? "첫 수업 주" : "마지막 수업 주";
 }
 /** 그 주 그 반 · 과목을 맡은 선생님들. 옛 서버 응답(staff_ids 없음)이면 열의 선생님 */
 export function weekStaff(st: Status, w: Wk | undefined, cls: number, sub: number): string[] {
@@ -298,8 +308,8 @@ export function openWeek(st: Status, cls: number, sub: number): Wk | undefined {
 export function firstCol(st: Status): { class_id: number; subject_id: number } | undefined {
   return st.cols.find((c) => st.me_staff && c.staff_id === st.me_staff) ?? st.cols.find((c) => myCol(st, c)) ?? st.cols[0];
 }
-/** 옛 성적 입력 주소의 회차(s<회차 id>) → 그 회차 날짜가 든 주 */
+/** 옛 성적 입력 주소의 회차(s<회차 id>) → 그 회차에 적힌 주차, 없으면 그 날짜가 든 주 */
 export function weekOfSession(st: Status, sid: number): Wk | undefined {
-  const d = S.term?.sessions.find((s) => s.id === sid)?.on_date;
-  return d ? st.weeks.find((w) => w.from && w.from <= d && d <= w.to) : undefined;
+  const x = S.term?.sessions.find((s) => s.id === sid);
+  return x && (st.weeks.find((w) => w.label === x.week_label) ?? st.weeks.find((w) => hit(w, x.on_date)));
 }

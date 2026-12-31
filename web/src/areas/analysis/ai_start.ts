@@ -9,7 +9,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError, isDupUpload, putFile } from "../../shared/core/api";
 import { kstDay } from "../../shared/core/kst";
-import { thisSchoolYear } from "../../shared/core/naesin_calc";
+import { gradeYear } from "../../shared/core/grade";
 import { clientKey } from "../../shared/core/resend";
 import { href, onlyHere, withQ } from "../../shared/core/route";
 import { filePick } from "../../shared/ui/file_pick";
@@ -49,11 +49,11 @@ const changed = () => { SD.ck = ""; SD.runId = 0; };
 /** 이 과목 형식·할 일로 시작할 수 없는 까닭(분석까지: AI 대상 과목 · AI 키·지시문 / 한글 변환만: AI 키·지시문 — 대상 과목 제한 없음, 검수 Rv286 2차 7) */
 const modeBlock = (m: Mode) => (m === "full" ? subjectOff(SD.subject) : null) ?? (AIS.ready ? (m === "hwpx" ? AIS.ready.hwpx : AIS.ready[layoutOf(SD.subject) === "english" ? "english" : "basic"]) : null);
 
-/** [시험지 사진·PDF 올려 분석] — 조건 줄 값으로 미리 채워 연다. 학년도만은 올해가 기본(조건 줄이 지난 해를 보고 있어도 — 새 해 시험지를 지난 해로 넣지 않게, 12-23) */
+/** [시험지 사진·PDF 올려 분석] — 조건 줄 값으로 미리 채워 연다. 학년도만은 올해가 기본(조건 줄이 지난 해를 보고 있어도 — 새 해 시험지를 지난 해로 넣지 않게, 12-23). 학교 학년도는 3월에 넘어가므로 1 · 2월에는 앞 해 */
 export function openAiStart(app: App): void {
   if (dlg) return;
   free();
-  Object.assign(SD, { step: "pick", school: A.school, year: Math.max(thisSchoolYear(), A.year), grade: A.grade || 1, sem: A.sem || 1, period: A.period || "중간", subject: A.subject, note: "", busy: false, msg: "", render: "", ck: "", runId: 0 });
+  Object.assign(SD, { step: "pick", school: A.school, year: Math.max(gradeYear(), A.year), grade: A.grade || 1, sem: A.sem || 1, period: A.period || "중간", subject: A.subject, note: "", busy: false, msg: "", render: "", ck: "", runId: 0 });
   SD.mode = modeBlock("full") && !modeBlock("hwpx") ? "hwpx" : "full";
   dlg = openDialog("시험지 사진·PDF 올려 분석", () => body(app), {
     size: "l", leave: savingLeave(() => SD.busy),

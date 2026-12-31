@@ -25,7 +25,9 @@ export const AI_JOB = { help: "essay_help", checklist: "essay_check" } as const;
 /** 자소서 AI(도움·점검)를 지금 시작할 수 없는 까닭(없으면 null) — 시작할 때 멈추는 판정이자 화면 응답(essay.ts ready)에 싣는 값 */
 export const essayBlock = (tx: Tx, ws: string, kind: AiKind): Promise<AiBlock | null> =>
   aiBlock(tx, ws, [AI_JOB[kind]], "원장님이 입시 › 설정 › AI 지시문에서 넣은 뒤 다시 해 주세요.");
-export const AI_KO: Record<AiKind, string> = { help: "AI 도움받기", checklist: "항목별 체크리스트" };
+export const AI_KO: Record<AiKind, string> = { help: "AI 의견 받기", checklist: "AI 점검" };
+/** 변경 기록에 저장하는 이름 — 이미 쌓인 기록과 갈라지지 않게 옛 글 그대로. 보일 때만 새 말로 바꾼다(lib/action_names.ts) */
+const LOG_NAME: Record<AiKind, string> = { help: "자소서 AI 도움받기", checklist: "자소서 항목별 체크리스트" };
 export interface AiStart { id: string; again?: boolean; running?: boolean; go?: { run: string; key: AiKey; prompt: string; input: string } }
 
 /** AI 에 보낼 자료(원본 userPrompt 모양: 문항·질문·세부 주제·학생 글). 세부 항목 글은 제목을 붙여 나눈다(원본 getCurrentPsText(true)) */
@@ -96,7 +98,7 @@ export function runEssayAi(s: AiStart): Promise<void> {
           values (${Number(t.track_id)}, ${kind}, ${t.school}, ${t.label}, ${r.text}, ${r.model.slice(0, 80)}, ${j.created_by}) returning id::int as id`;
         await tx`update core.jobs set status = 'done', step = 1, message = '마쳤습니다', result = result || ${tx.json({ ai_result_id: String(a.id), run: null } as never)},
           finished_at = now(), heartbeat_at = now() where id = ${s.id}`;
-        await log(tx, j.created_by, `자소서 ${AI_KO[kind]}`, { track_id: Number(t.track_id), question: t.label, chars: r.text.length }, j.workspace_id, AREA);
+        await log(tx, j.created_by, LOG_NAME[kind], { track_id: Number(t.track_id), question: t.label, chars: r.text.length }, j.workspace_id, AREA);
       });
     } catch (e) {
       errLog("admEssayAi", e);

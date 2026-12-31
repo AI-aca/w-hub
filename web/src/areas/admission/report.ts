@@ -17,7 +17,7 @@ import { failHere } from "../../shared/ui/net";
 import { type App, can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { printAs } from "./print";
-import { canBasis, GATE_BLANK, gateOf, type Job, label, noTermList, sch, type Stage, TERM_UP } from "./state";
+import { GATE_BLANK, GATE_HEAD, gateOf, type Job, label, noTermList, sch, type Stage, TERM_PAPER } from "./state";
 import { askNote } from "./owner"; import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
@@ -30,7 +30,7 @@ const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "선생
 /** 원본 TERM_KO */
 const TERM_KO: Record<Stage, string> = { A: "1학년 2학기", B: "2학년 1학기", C: "2학년 2학기", ALL: "3학년 1학기" }; // ALL = 3-1까지(생기부 전체, 항목 116 고칠 것 3)
 const AREA_KO = ["학업역량", "진로적합성", "인성"];
-/** 남은 학기 최대 도달 숫자 아래 한 줄(원장님 12-22 17번): 더해지는 점수는 거의 개수로 세는 항목(활동 수 등)에서 나온다 — 셈은 옛 계산 그대로 */ const BEST_NOTE = "활동 개수를 늘렸을 때";
+/** 남은 학기를 다 채우면 숫자 아래 한 줄(원장님 12-22 17번): 더해지는 점수는 거의 개수로 세는 항목(활동 수 등)에서 나온다 — 셈은 옛 계산 그대로 */ const BEST_NOTE = "활동 개수를 늘렸을 때";
 /** 감점 주의 고정 문구(원본 penaltyLines — AI 문장이 아니라 화면에 박힌 글). 24번·30번 항목이 있을 때 */
 const PENALTY: [number, string][] = [
   [24, "무단(미인정) 결석·지각·조퇴가 생기지 않도록 출결을 관리하십시오."],
@@ -68,15 +68,15 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
   const did = Number(did0), mode: Mode = mode0 === "teacher" ? "teacher" : "parent";
   ensure(app, did, mode);
   if (R.err) return { title: "진단 결과표를 열 수 없습니다", body: html`<div class="card"><div class="empty" role="alert">${R.err}
-    <div style="margin-top:12px"><button class="btn pri" @click=${() => { R.key = ""; R.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>` };
+    <div style="margin-top:12px"><button class="btn" @click=${() => { R.key = ""; R.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>` };
   const d = R.data;
   if (!d) return { title: "진단 결과표", body: html`<div class="loading" role="status" aria-live="polite">진단 결과표 불러오는 중…</div>` };
   const s = d.student, a = d.diagnosis, par = mode === "parent", name = label(s), fname = fileName(s, a.stage, mode);
   const tab = (m: Mode) => html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${o.modeHref(m)} @click=${swapTo(o.modeHref(m))}>${MODE_KO[m]}</a>`;
   return {
-    title: html`${name} 진단 결과표 <span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>`,
+    title: html`${name} 진단 결과표 <span class="chip">반영 학기 ${TERM_PAPER[a.stage]}</span>`,
     tabs: html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}
-      ${canBasis(app) ? html`<a role="tab" aria-selected="false" href=${o.basisHref} @click=${swapTo(o.basisHref)}>점수 근거</a>` : nothing}</div>`,
+      <a role="tab" aria-selected="false" href=${o.basisHref} @click=${swapTo(o.basisHref)}>점수 근거</a></div>`,
     actions: html`${par ? html`<button class="btn sm" @click=${() => printIt(fname)}>인쇄</button>
         <button class="btn sm" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>` : nothing}
       <a class="btn sm" href=${o.editHref}>고치러 가기</a>`,
@@ -114,7 +114,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   const fname = fileName(s, a.stage, mode);
   const isAdmin = can(app, "admission", "admin");
   const tab = (m: Mode) => html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${admHref(app.ws, sid, "report", String(a.id), m)}>${MODE_KO[m]}</a>`;
-  return html`${head({ crumb: admCrumb(app), title: html`${name} 진단 결과표`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>` })}
+  return html`${head({ crumb: admCrumb(app), title: html`${name} 진단 결과표`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_PAPER[a.stage]}</span>` })}
   <div class="content"><div class="dg-wrap">
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}
@@ -143,8 +143,8 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
       <div class="dg-trk"><i class="a" style=${`width:${p1}%`}></i><i class="b" style=${`left:${p1}%;width:${p2}%`}></i></div>
       <div class="dg-arf"><span>달성 ${pct0(c, b.max)}%</span><span>${fin ? "남은 학기 없음" : `남은 학기에 최대 +${nt(b.rem)}점`}</span><span>만점까지 ${nt(b.max - c)}점</span></div></div>`;
   };
-  const gateHtml = g ? html`<div class=${`dg-gate ${blank ? "warn" : g.status}`}><b class="t">${blank ? "성적 없음" : g.status === "fail" ? "위기" : g.status === "warn" ? "주의 (B 2개)" : "현재 통과"}</b>
-    <div>${blank ? GATE_BLANK : fin ? FIN_GATE[g.status] : g.status === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
+  const gateHtml = g ? html`<div class=${`dg-gate ${blank ? "warn" : g.status}`}><b class="t">${blank ? "성적 없음" : GATE_HEAD[g.status]}</b>
+    <div>${blank ? GATE_BLANK : fin ? FIN_GATE[g.status] : g.status === "fail" ? "지금 내신으로는 지원이 어렵습니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
     <div class="dg-muted s">반영 과목 ${g.counted}개</div>
     ${blank ? nothing : html`<div class="s"><b>B 이하 과목:</b> ${g.belowA.length ? g.belowA.join(", ") : "없음 (전 과목 A)"}</div>`}
     ${g.sum ? html`<ul><li>${g.sum}</li></ul>` : nothing}</div>` : nothing;
@@ -159,10 +159,10 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     <div class="c"><span>현재 점수</span><b>${nt(s.currentTotal)}</b><span>/ 400점</span></div></div>`;
   const hero = html`<div class="dg-hero">${ring}<div class="dg-hs">
       <div><span>목표 ${s.targetScore}점까지 <small>(3-1학기 생기부 기준)</small></span><b>${s.gapToTarget > 0 ? nt(s.gapToTarget) + "점 부족" : "달성"}</b></div>
-      <div><span>${fin ? "최종 반영 점수(남은 학기 없음)" : "남은 학기 최대 도달"}</span><b>${nt(s.bestCaseTotal)}점</b>${fin ? nothing : html`<small class="hs-note" data-testid="dg-best-note">${BEST_NOTE}</small>`}</div>
+      <div><span>${fin ? "최종 반영 점수(남은 학기 없음)" : "남은 학기를 다 채우면"}</span><b>${nt(s.bestCaseTotal)}점</b>${fin ? nothing : html`<small class="hs-note" data-testid="dg-best-note">${BEST_NOTE}</small>`}</div>
       <div><span>반영 학기</span><b class="sm">${TERM_KO[w.stage]}까지 반영</b></div>
-      <div><span>최대 도달 시 지원 구간</span><b class="sm">${s.bestCaseBand}</b></div></div></div>
-    <div class="dg-lg hero"><span><i class="k-cur"></i>현재 점수</span>${fin ? nothing : html`<span><i class="k-best"></i>남은 학기 최대 도달</span>`}<span><i class="k-tick"></i>목표 점수 위치</span></div>`;
+      <div><span>${fin ? "지원 구간" : "다 채웠을 때 지원 구간"}</span><b class="sm">${s.bestCaseBand}</b></div></div></div>
+    <div class="dg-lg hero"><span><i class="k-cur"></i>현재 점수</span>${fin ? nothing : html`<span><i class="k-best"></i>남은 학기를 다 채우면</span>`}<span><i class="k-tick"></i>목표 점수 위치</span></div>`;
   const rows = [0, 1, 2].map((i) => ({ name: `영역 ${i + 1} · ${AREA_KO[i]}`, cur: s.areaCurrent[i], max: s.areaMax[i], rem: s.areaRemaining[i] }));
 
   // ④ 30개 항목(선생님용만 — 학부모용은 서버가 항목 값을 보내지 않는다)
@@ -212,10 +212,10 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
 
   return html`
     ${page(html`
-      ${dgStu(w.name, [[sch(w.school) || "학교 미입력"], [w.center], [`반영 학기 ${TERM_UP[w.stage]}`, true]])}${missBox(w.no_terms)}
-      ${g ? html`<div class="dg-sec t0">① 내신(성취도) 관문 <small>※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</small></div>` : nothing}
+      ${dgStu(w.name, [[sch(w.school) || "학교 미입력"], [w.center], [`반영 학기 ${TERM_PAPER[w.stage]}`, true]])}${missBox(w.no_terms)}
+      ${g ? html`<div class="dg-sec t0">① 내신으로 지원할 수 있나 <small>※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</small></div>` : nothing}
       ${gateHtml}
-      <div class="dg-sec">② 생기부 총점 <small>내신 관문 통과 후 평가</small></div>
+      <div class="dg-sec">② 생기부 점수</div>
       ${hero}
       <div class="dg-sec">③ 영역별 현황</div>
       <div class="dg-lg"><span><i class="k-bar"></i>현재 점수</span>${fin ? nothing : html`<span><i class="k-add"></i>남은 학기에 더 얻을 수 있는 점수</span>`}<span><i class="k-rest"></i>${fin ? "얻지 못한 점수" : "올리기 어려운 부분"}</span></div>
@@ -249,16 +249,15 @@ async function xShow(no: number, title: string, exHref = ""): Promise<void> {
   let shown = pick();
   const name = `${no}. ${title} · 합격자 근거`;
   const dlg = openDialog(name, () => html`<div class="db">${pool.length ? html`<div class="dg-xq"><ul>${shown.map((v) => html`<li>${v}</li>`)}</ul></div>`
-      : html`<p class="dg-muted">이 항목에 저장된 합격 사례가 아직 없습니다.${exHref ? html` <a href=${exHref} @click=${() => dlg.close()}>합격 사례 탭에서 뽑기</a>` : nothing}</p>`}
-    <div class="dg-xf"><span>저장된 합격 사례 중 무작위 ${Math.min(7, pool.length)}개</span>${pool.length > 7 ? html`<button class="btn sm" @click=${() => { shown = pick(); dlg.redraw(); }}>다른 사례 보기</button>` : nothing}</div></div>`, { leave: null });
+      : html`<p class="dg-muted">이 항목에 저장된 문장이 아직 없습니다.${exHref ? html` <a href=${exHref} @click=${() => dlg.close()}>합격한 학생 목록에서 문장 모으기</a>` : nothing}</p>`}
+    <div class="dg-xf"><span>저장된 문장 중 무작위 ${Math.min(7, pool.length)}개</span>${pool.length > 7 ? html`<button class="btn sm" @click=${() => { shown = pick(); dlg.redraw(); }}>다른 사례 보기</button>` : nothing}</div></div>`, { leave: null });
   // 바깥(어두운 곳)을 누르면 닫힘(원본과 같음). Esc 는 공용 대화상자가 닫는다
   const el = [...document.querySelectorAll("dialog")].find((d) => d.getAttribute("aria-label") === name);
   el?.addEventListener("click", (e) => { if (e.target === el) dlg.close(); });
 }
 
-/** 인쇄(학부모용만): 확인 → 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(원본과 같음) */
+/** 인쇄(학부모용만, 묻지 않고 바로 — 다른 종이와 같게, 12-30): 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(원본과 같음) */
 async function printIt(fname: string): Promise<void> {
-  if (!(await ask("인쇄", "학부모용 진단 결과표입니다. 인쇄하시겠습니까?", "인쇄"))) return;
   // 쪽 꼬리(생기부 진단 · 이름)와 쪽 번호는 쪽 여백 칸에 — 그때만 종이 안 꼬리를 숨김(body.dg-mbox, report.css). 인쇄가 끝나면 지움.
   //   여백 칸을 못 그리는 브라우저(paper.ts marginBoxes)는 종이 안 꼬리 그대로
   if (marginBoxes()) {
@@ -274,7 +273,6 @@ async function printIt(fname: string): Promise<void> {
 
 /** PDF로 저장(학부모용만, 원본 downloadPdf 와 같은 자르기 규칙. 단추 이름은 화면_기준 2-2 표준) */
 async function pdf(btn: HTMLButtonElement, fname: string): Promise<void> {
-  if (!(await ask("PDF로 저장", "학부모용 진단 결과표입니다. PDF로 저장하시겠습니까?", "PDF로 저장"))) return;
   const lab = btn.textContent;
   btn.disabled = true; btn.textContent = "PDF 만드는 중…";
   try {

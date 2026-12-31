@@ -12,6 +12,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, PROMPTS_B } from "./ai_prompts";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -57,7 +58,7 @@ async function aiRow(rq: APIRequestContext, sid: string, e21: string, fid?: numb
   return id;
 }
 
-test("준비: 입시 영역 켜기(시험 DB 만)·계정(작업공간 B 열람·관리)·가상 학생 2명·AI 키·글자로 바꾼 가상 생기부", async ({ request }) => {
+test("준비: 입시 영역 켜기(시험 DB 만)·계정(작업공간 B 열람·관리)·가상 학생 2명·AI 키·읽은 가상 생기부", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id = 'yonsei'`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
   sql(addPromptsSql(WS, PROMPTS_B)); // AI 잠금을 푸는 지어낸 지시문
@@ -113,7 +114,7 @@ test("성적 누락 안내(원본 보고서 머리 경고): AI 채점이 빈 학
   const note = page.getByLabel("성적 누락 안내");
   await expect(note).toContainText("성적이 빠진 학기가 있습니다.");
   await expect(note).toContainText("2학년 1학기 · 2학년 2학기 · 3학년 1학기");
-  await expect(page.getByLabel("점수 기록").locator("tbody tr").first()).toContainText("빠진 학기 있음");
+  await expect(page.getByLabel("점수 기록").locator("tbody tr").first().locator("td").last(), "빠진 학기").toHaveText("있음");
   await widths(page, "성적 누락 안내(열람)", "30_성적누락_안내");
   await page.setViewportSize({ width: 360, height: 780 });
   expect(await note.evaluate((el) => el.scrollWidth <= el.clientWidth), "안내 가로 넘침 없음").toBe(true);
@@ -137,6 +138,7 @@ test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 총평에 관�
   await expect(card).toContainText("가상 옛 총평 문장입니다.");
   const text = await card.innerText();
   for (const bad of ["ADMIN_ONLY", "SYSTEM_DATA", "가상옛학생", "관리자 전용", "가상 관리자 문장", "가상비밀", "#", "**", "```"]) expect(text, `총평에 '${bad}' 없음`).not.toContain(bad);
+  expect(text, "총평에 그림 글자 없음(보일 때 뗌 — 원장님 12-18)").not.toMatch(/\p{Extended_Pictographic}/u);
   mkdirSync(OUT, { recursive: true });
   for (const [w, h] of [[1280, 800], [360, 780]]) {
     await page.setViewportSize({ width: w, height: h });
@@ -146,6 +148,7 @@ test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 총평에 관�
     await page.mouse.move(1, 1); await card.screenshot({ path: `${OUT}/31_옛보고서_총평_${w}.png` });
   }
   await page.setViewportSize({ width: 1360, height: 860 });
+  await card.scrollIntoViewIfNeeded(); await prPhoto(page, 910, "foreign-report", 1280);
 });
 
 test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 것 있으면 그대로 + [불러오기] · L-1 멈춘 다시 채점 [다시 시작]은 확인 뒤 redo", async ({ page }) => {
@@ -163,9 +166,9 @@ test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 
     if (job === 3) return r.fulfill({ json: { ok: true, job: { ...base, status: "failed", step: 0, message: "가상 실패", error: "AI 오류: 가상", result: { record_file_id: S.file }, finished_at: now } } });
     if (!finish) return r.fulfill({ json: { ok: true, job: { ...base, status: "running", step: 0, message: "AI가 성적·출결을 뽑고 160점을 계산하는 중…", error: null, result: null, finished_at: null } } });
     if (!did) did = await aiRow(page.request, S.G1, job === 1 ? "B" : "C", S.file);
-    return r.fulfill({ json: { ok: true, job: { ...base, status: "done", step: 1, steps: 1, message: "AI 자동 채점을 마쳤습니다", error: null, result: { record_file_id: S.file, diagnosis_id: did }, finished_at: now } } });
+    return r.fulfill({ json: { ok: true, job: { ...base, status: "done", step: 1, steps: 1, message: "진단을 마쳤습니다", error: null, result: { record_file_id: S.file, diagnosis_id: did }, finished_at: now } } });
   });
-  const pdf = page.getByLabel("생기부 PDF"), progress = page.getByLabel("작업 진행");
+  const pdf = page.getByLabel("올린 생기부"), progress = page.getByLabel("작업 진행");
   // ① 고친 것 없음 → 끝나면 칸이 새 AI 값(B)으로
   await pdf.getByRole("button", { name: "진단", exact: true }).click();
   await expect(progress).toContainText("계산하는 중");

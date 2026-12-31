@@ -40,14 +40,14 @@ export async function finishPurge(p: PurgePlan, rows: (tx: Tx) => Promise<Claim[
       console.error("purge storage", e instanceof Fail ? e.message : e);
       left = true;
     }
-    if (left) fail("저장소에서 파일을 삭제하지 못했습니다. 파일과 바꾼 글자는 숨긴 채로 남아 있습니다. [완전히 삭제]를 다시 누르면 이어서 삭제합니다.", 502, "purge_file");
+    if (left) fail("저장소에서 파일을 삭제하지 못했습니다. 파일과 읽은 글은 숨긴 채로 남아 있습니다. [완전히 삭제]를 다시 누르면 이어서 삭제합니다.", 502, "purge_file");
     // 지운 파일이 없음: 두 번째 누름(시작 기록이 둘 이상 — 다른 창이 같은 순간에 먼저 지운 경우도)이면 지나가고, 처음이면 위치가 틀렸을 수 있어 알린다
-    if (!gone && await db((tx) => starts(tx, p.kind, p.id)) < 2) fail("저장소에서 이 파일을 찾지 못해 삭제된 파일이 없습니다. 목록 줄과 바꾼 글자는 숨긴 채로 남아 있습니다. 이미 없어진 파일이면 [완전히 삭제]를 다시 눌러 마저 삭제하세요.", 502, "purge_missing");
+    if (!gone && await db((tx) => starts(tx, p.kind, p.id)) < 2) fail("저장소에서 이 파일을 찾지 못해 삭제된 파일이 없습니다. 목록 줄과 읽은 글은 숨긴 채로 남아 있습니다. 이미 없어진 파일이면 [완전히 삭제]를 다시 눌러 마저 삭제하세요.", 502, "purge_missing");
   }
   let claims: Claim[] = [];
   try { claims = await db(rows) ?? []; } catch (e) {
     console.error("purge rows", e);
-    fail("원본 파일은 삭제했지만 목록 줄과 바꾼 글자를 삭제하지 못했습니다(숨긴 채로 남아 있습니다). [완전히 삭제]를 다시 누르면 이어서 삭제합니다.", 500, "purge_rows");
+    fail("원본 파일은 삭제했지만 목록 줄과 읽은 글을 삭제하지 못했습니다(숨긴 채로 남아 있습니다). [완전히 삭제]를 다시 누르면 이어서 삭제합니다.", 500, "purge_rows");
   }
   for (const c of claims) void startStep(c);
   return { ok: true };
