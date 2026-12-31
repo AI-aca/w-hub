@@ -69,11 +69,13 @@ function openMoves(app: App, r: Enr, to?: number): void {
   openMoveDialog({ course_id: S.courseId, term_id: S.termId, student_id: r.student_id, name: nameOf(r), to, onDone: () => void loadRoster(app, S.courseId) });
 }
 /** 표의 반 고르기: 반으로 옮기는 것은 날짜 · 까닭을 묻는 창을 거친다(고른 반을 채워 연다 — 고르기 칸은 창에서 저장할 때까지 지금 반 그대로).
- *  미배정(반 비우기)과 반이 없던 학생의 첫 반(입반 — 까닭이 없음)은 칸 저장 그대로(반 이력에 오늘 한 줄 — 서버 rosterSave). 새 학생 여럿을 표에서 바로 반에 넣는 일을 창이 막지 않게 */
+ *  미배정(반 비우기)과 반이 없던 학생의 첫 반은 칸 저장 그대로(서버 rosterSave). 다만 이 학기에 지난 수업이 있으면(S.join) 이력이 없는 학생의 첫 반은 같은 창에서 들어온 날을 묻는다
+ *  (총괄 결정 12-31 — 묻지 않으면 학기 처음부터 그 반이던 것으로 셈). 첫 수업 전에 새 학생 여럿을 표에서 바로 반에 넣는 일은 막지 않는다 */
 function pickClass(app: App, r: Enr, v: string): void {
   // 저장하는 중이면 화면 자료(답이 와야 바뀜)가 아니라 보내는 중인 값을 지금 반으로 본다(틀129): 미배정을 보내는 사이 앞 반을 다시 고르면 되돌리기라 바로 이어 저장하고,
   //   다른 반은 창을 거친다. 첫 반을 보내는 사이 다른 반을 고른 것도 반 → 반이라 창을 거친다
   const k = qk(r, "class_id"), was = String(r.class_id ?? ""), busy = sendingCell(k), n = ++picks;
+  if (v && !was && !busy && S.join && !r.moved) { app.redraw(); openMoves(app, r, Number(v)); return; }
   if (!v || v === was || (!was && !busy)) {
     const ok = !v || v === was || classOk(S.own, Number(v), className(Number(v)), nameOf(r));
     if (ok === true) { save(app, r, "class_id", v); return; }
@@ -110,6 +112,7 @@ function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop
       r.ver = x.ver; r.scores = x.scores;
       if (x.conflict) return { conflict: x.value };
       setVal(r, f, x.value);
+      if (f === "class_id" && from != null) r.moved = true; // 반이 있던 학생이 바뀌면 서버가 이력 한 줄을 남김
       return { value: x.value };
     },
     show: (v) => show(f, v), set: (v) => setVal(r, f, v),
