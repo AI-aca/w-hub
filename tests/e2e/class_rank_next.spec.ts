@@ -317,7 +317,7 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   // 담임 보기: 2차에는 빠진 학생이 없고 수에도 들지 않음, 1차에는 그대로
   await page.setViewportSize({ width: 1707, height: 897 });
   const home = page.getByRole("table", { name: "담임 학생 목록" });
-  for (const [t, n, has] of [[t2, 4, 0], [t1, 6, 1]] as const) {
+  for (const [t, n, has] of [[t2, 6, 0], [t1, 8, 1]] as const) {
     await page.goto(`/#/weiz/class/${t}/roster/homeroom`);
     await expect(page.locator("[data-hr-title]")).toHaveText(`전체 · 수강 중 ${n}명`, LOAD);
     for (const k of ["가상빠짐", "가상반없음"]) await expect(home.getByText(k, { exact: true })).toHaveCount(has);
