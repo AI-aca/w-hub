@@ -184,7 +184,7 @@ for (const [k, ko] of [["t1", "1차"], ["t2", "2차"]] as const) {
     const val = async () => Promise.all((await page.locator('main input[data-f="test"]').all()).map((x) => x.inputValue()));
     await expect.poll(val, LOAD).toEqual(["81", "", "83", "0", "", "86", "87"]);
     // 이름 차례를 뒤집고 붙여넣기: 보이는 차례대로
-    await page.locator("main table thead th").first().getByRole("button").first().click();
+    await page.locator("main table thead th").first().click();
     await expect.poll(async () => (await names())[0].split("\n")[0].trim(), LOAD).toBe(order[6]);
     d = await paste("hw", "A\nB\nC\nD\nA\nB\nC");
     await d.getByRole("button", { name: "넣기", exact: true }).click();
@@ -192,25 +192,25 @@ for (const [k, ko] of [["t1", "1차"], ["t2", "2차"]] as const) {
     await d.getByRole("button", { name: "닫기", exact: true }).last().click();
     const hw = async () => Promise.all((await page.locator('main select[data-f="hw"]').all()).map((x) => x.inputValue()));
     await expect.poll(hw, LOAD).toEqual(["A", "B", "C", "D", "A", "B", "C"]);
-    await page.locator("main table thead th").first().getByRole("button").first().click();
-    await expect.poll(hw, LOAD).toEqual(["C", "B", "A", "D", "C", "B", "A"]);
+    await page.locator("main table thead th").first().click();
+    await expect.poll(hw, LOAD).toEqual(["C", "B", "A", "D", "C", "A", "B"]); // 뒤집어도 이름이 같은 둘은 학교 차례
     // 같은 이름: 번호 없이 치면 아무것도 안 넣음 · 표의 이름 그대로면 제 학생에게
     d = await paste("test", `${TWIN}\t50`);
     await d.getByRole("button", { name: "넣기", exact: true }).click();
     await expect.soft(d).toContainText("동명이인인 이름", LOAD);
     await shot(page, `${ko}_5같은이름`);
-    await d.getByLabel("붙여넣을 내용").fill(`${order[6]}\t51`);
+    await d.getByLabel("붙여넣을 내용").fill(`${TWIN}\t가상을중\t51`); // 표에서 이름 · 학교 · 점수를 함께 복사한 꼴
     await d.getByRole("button", { name: "넣기", exact: true }).click();
     const box = page.getByRole("dialog", { name: "이미 값이 있는 칸을 바꿉니다" });
-    await expect.soft(box, "물음에 어느 학생인지").toContainText(order[6], LOAD);
-    await box.getByRole("button", { name: /바꾸기|넣기/ }).last().click();
+    await expect.soft(box, "물음에 어느 학생인지").toContainText(`${TWIN} (가상을중)`, LOAD);
+    await box.getByRole("button", { name: "계속", exact: true }).click();
     await expect.soft(d).toContainText("1명에게 넣었습니다(이름으로 맞춤)", LOAD);
     await d.getByRole("button", { name: "닫기", exact: true }).last().click();
     await expect.poll(val, LOAD).toEqual(["81", "", "83", "0", "", "86", "51"]);
     // 바뀐 내역: 누구의 어느 값인지 · 되돌리기 · 되돌린 것을 다시 되돌리기
     let L = await log(page);
     const first = L.locator("tbody tr").first();
-    await expect.soft(first, "같은 이름을 가름").toContainText(order[6]);
+    await expect.soft(first, "같은 이름을 가름").toContainText(`${TWIN} (가상을중)`);
     await expect.soft(first).toContainText("87 → 51");
     await shot(page, `${ko}_6바뀐내역`);
     const undo = async () => {
@@ -228,7 +228,7 @@ for (const [k, ko] of [["t1", "1차"], ["t2", "2차"]] as const) {
     await page.keyboard.press("Escape");
     await expect(L).toHaveCount(0);
     // 되돌린 바로 뒤 그 칸을 고침: 내 화면의 옛 값 때문에 부딪히지 않음
-    await type(page, order[6], "테스트", "52"); await saved(page);
+    await type(page, `${TWIN} (가상을중)`, "테스트", "52"); await saved(page);
     await expect.poll(async () => (await val())[6], LOAD).toBe("52");
     // 한 항목씩에서 연 바뀐 내역으로 되돌리고 한 주씩으로
     await hash(page, item(t, "test"));
@@ -237,9 +237,9 @@ for (const [k, ko] of [["t1", "1차"], ["t2", "2차"]] as const) {
     await expect.soft(L.locator("tbody tr").first(), "어느 날 수업 것인지").toContainText(k === "t1" ? "2026-10-17" : "2026-12-19");
     await undo();
     await page.keyboard.press("Escape");
-    await expect.soft(cell(page, order[6], "2주차 테스트")).toHaveValue("51", LOAD);
+    await expect.soft(cell(page, `${TWIN} (가상을중)`, "2주차 테스트")).toHaveValue("51", LOAD);
     await hash(page, now(t, 1));
-    await expect.soft(cell(page, order[6], "테스트"), "한 항목씩에서 되돌린 값이 한 주씩에도").toHaveValue("51", { timeout: 6000 });
+    await expect.soft(cell(page, `${TWIN} (가상을중)`, "테스트"), "한 항목씩에서 되돌린 값이 한 주씩에도").toHaveValue("51", { timeout: 6000 });
     // 안 쓴 곳: 수가 맞고 누르면 그 자리로
     await hash(page, `${t.id}/week/fill/${S.A}/${S.math}/all`);
     const f = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
