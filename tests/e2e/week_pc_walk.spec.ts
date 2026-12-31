@@ -85,12 +85,12 @@ async function everywhere(page: Page, t: J, v: Record<string, [string, string, s
   await hash(page, `${t.id}/report/${S.A}/${t.rep}?o=${S.kid[N[0]]}`);
   const habit = page.locator(".rp-sheet").first().locator("table", { hasText: "출결 점수" }).locator("tbody tr", { hasText: "가상기하" }).locator("td");
   const rep = (await habit.count()) ? habit : page.locator(".rp-sheet").first().locator("table", { hasText: "출결 점수" }).locator("tbody td");
-  await expect.soft(page.locator(".rp-sheet").first(), `${no} 리포트 출결`).toContainText(f1(c.attendance), LOAD);
-  await expect.soft(rep.filter({ hasText: `${f1(c.homework)}점` }).first(), `${no} 리포트 과제`).toBeVisible();
-  if (c.test != null) await expect.soft(rep.filter({ hasText: f1(c.test) }).first(), `${no} 리포트 테스트`).toBeVisible();
+  await expect.soft(page.locator(".rp-sheet").first(), `${no} 리포트 출결(과목 평균)`).toContainText(f1(e.agg.att), LOAD);
+  await expect.soft(rep.filter({ hasText: `${f1(e.agg.hw)}점` }).first(), `${no} 리포트 과제`).toBeVisible();
+  if (e.agg.test != null) await expect.soft(rep.filter({ hasText: f1(e.agg.test) }).first(), `${no} 리포트 테스트`).toBeVisible();
   await shot(page, `${no}_리포트`);
   await hash(page, S.kid[N[0]]);
-  if (e.final != null) await expect.soft(page.getByTestId("stu-course"), `${no} 학생 화면`).toContainText(n1((await evalOf(S.t2, S.kid[N[0]])).final), LOAD);
+  if (t === S.t2) await expect.soft(page.getByTestId("stu-course"), `${no} 학생 화면`).toContainText(n1(e.final), LOAD);
   await shot(page, `${no}_학생화면`);
 }
 
@@ -175,7 +175,7 @@ for (const [k, ko] of [["t1", "1차"], ["t2", "2차"]] as const) {
     await shot(page, `${ko}_4붙여넣기_미리보기`);
     await d.getByRole("button", { name: "넣기", exact: true }).click();
     await expect.soft(d).toContainText("5명에게 넣었습니다(표 순서대로). 빈 줄 2명은 있던 값을 그대로 두었습니다.", LOAD);
-    await d.getByRole("button", { name: "닫기", exact: true }).click();
+    await d.getByRole("button", { name: "닫기", exact: true }).last().click();
     const val = async () => Promise.all((await page.locator('main input[data-f="test"]').all()).map((x) => x.inputValue()));
     await expect.poll(val, LOAD).toEqual(["81", "", "83", "0", "", "86", "87"]);
     // 이름 차례를 뒤집고 붙여넣기: 보이는 차례대로
@@ -184,7 +184,7 @@ for (const [k, ko] of [["t1", "1차"], ["t2", "2차"]] as const) {
     d = await paste("hw", "A\nB\nC\nD\nA\nB\nC");
     await d.getByRole("button", { name: "넣기", exact: true }).click();
     await expect.soft(d).toContainText("7명에게 넣었습니다", LOAD);
-    await d.getByRole("button", { name: "닫기", exact: true }).click();
+    await d.getByRole("button", { name: "닫기", exact: true }).last().click();
     const hw = async () => Promise.all((await page.locator('main select[data-f="hw"]').all()).map((x) => x.inputValue()));
     await expect.poll(hw, LOAD).toEqual(["A", "B", "C", "D", "A", "B", "C"]);
     await page.locator("main table thead th").first().getByRole("button").first().click();
@@ -200,7 +200,7 @@ for (const [k, ko] of [["t1", "1차"], ["t2", "2차"]] as const) {
     await expect.soft(box, "물음에 어느 학생인지").toContainText(order[6], LOAD);
     await box.getByRole("button", { name: /바꾸기|넣기/ }).last().click();
     await expect.soft(d).toContainText("1명에게 넣었습니다(이름으로 맞춤)", LOAD);
-    await d.getByRole("button", { name: "닫기", exact: true }).click();
+    await d.getByRole("button", { name: "닫기", exact: true }).last().click();
     await expect.poll(val, LOAD).toEqual(["81", "", "83", "0", "", "86", "51"]);
     // 바뀐 내역: 누구의 어느 값인지 · 되돌리기 · 되돌린 것을 다시 되돌리기
     let L = await log(page);
@@ -389,7 +389,7 @@ test("수학 반 · 과학 반을 따로 둔 과정: 과학 장은 과학 반 �
   await hash(page, now(S.t2, 2, S.B, S.math));
   await expect.soft(cell(page, name, "테스트"), "수학 장은 수학 반에만").toHaveCount(0);
   const e = (await evalOf(S.t2, kid)).comp;
-  expect.soft([e[S.math].test, e[S.sci].test], "평가: 수학은 가반 · 과학은 나반에 넣은 값").toEqual([65, 95]);
+  expect.soft([e[S.math].test, e[S.sci].test], "평가: 수학은 가반(2주차 83 · 3주차 65) · 과학은 나반에 넣은 값").toEqual([74, 95]);
   await hash(page, item(S.t2, "test", S.B, S.sci));
   await expect.soft(cell(page, name, "3주차 테스트")).toHaveValue("95", LOAD);
   await hash(page, `${S.t2.id}/dash/${S.A}/${kid}`);
