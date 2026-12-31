@@ -102,8 +102,10 @@ test("조치 기록 · 이 회차 빼기: 맡지 않은 반이면 물음 · [취
   await save.click();
   await asked(p).getByRole("button", { name: "그래도 넣기" }).click(long);
   await expect(d).toHaveCount(0, long);
-  const f = (await call(request, "focusData", { term_id: S.term, k: null })).follows as J[];
-  expect(f.map((x) => [x.body, x.created_by]), "누가 넣었는지 그대로 남음").toEqual([["가상 전화 상담", TEACHER]]);
+  // 누가 넣었는지는 그대로 남는다. 메일은 쓴 사람 자기 답에만 실리고(자기 기록의 [삭제]에 씀) 다른 분께는 빈 글
+  const logs = async (tk: string) => ((await apiCall(request, "focusData", { term_id: S.term, k: null }, tk, "weiz")).follows as J[]).map((x) => [x.body, x.created_by]);
+  expect(await logs(await token(request, TEACHER, "가상강사하나")), "누가 넣었는지 그대로 남음").toEqual([["가상 전화 상담", TEACHER]]);
+  expect(await logs(S.owner), "남의 메일은 싣지 않음").toEqual([["가상 전화 상담", ""]]);
   await p.reload();
   await goto(p, `dash/${S.na}`);
   await p.getByRole("link", { name: "가상학생둘 평가 상세 보기" }).click(long);

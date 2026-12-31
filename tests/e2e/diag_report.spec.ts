@@ -132,9 +132,12 @@ test("폭 1280: '시간 넘김' 칸이 든 응시 기록 · 채점 관리 표가
     await expect(box.locator("tbody tr"), scr).toHaveCount(3);
     await expect(box.locator("thead"), `${scr}: 시험지 칸까지 보임`).toContainText("시험지");
     await expect(box.locator("tbody .chip", { hasText: "넘김" })).toHaveCount(1);
-    const oneLine = await box.locator("tbody td", { hasText: /^\s*\d+\s\/\s\d+\s*$/ }).evaluateAll((tds) => tds.map((td) => { const r = document.createRange(); r.selectNodeContents(td); return r.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(td).fontSize); }));
-    expect(oneLine, `${scr}: 점수가 한 줄`).toEqual([true, true, true]);
-    await prShot(page, 863, `${scr}-1280`, 1280);
+    const oneLine = async (re: RegExp) => await box.locator("tbody td", { hasText: re }).evaluateAll((tds) => tds.map((td) => { const r = document.createRange(); r.selectNodeContents(td); return r.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(td).fontSize); }));
+    expect(await oneLine(/^\s*\d+\s\/\s\d+\s*$/), `${scr}: 점수가 한 줄`).toEqual([true, true, true]);
+    if (scr === "attempts") {
+      expect(await oneLine(/^\s*\d{4}-\d\d-\d\d \(.\)\s*$/), "응시일이 한 줄").toEqual([true, true, true]);
+      await prShot(page, 922, "attempts-1280", 1280);
+    }
     const over = await box.evaluate((e) => Math.max(...[e, ...e.querySelectorAll("*")].map((x) => (/auto|scroll|hidden/.test(getComputedStyle(x).overflowX) || x === e ? x.scrollWidth - x.clientWidth : 0))));
     expect(over, `${scr}: 표가 옆으로 넘치지 않음`).toBeLessThanOrEqual(1);
   }
@@ -218,13 +221,15 @@ test("성적표: 코멘트 — 선생님 글 띄어쓰기 · 칸 하나만 AI �
   const sug = v.getByTestId("diag-comment-sug-overall");
   await expect(sug).toContainText("가상 AI 종합 코멘트");
   await expect(sug).toContainText("선생님이 쓴 글이 있어 바로 바꾸지 않았습니다.");
+  await expect(sug, "제안 글에 그림 글자 없음").not.toContainText("🎯");
   await expect(ov).toHaveValue("가상 손. 종합");
   expect(await saved()).toBe("가상 손. 종합");
   await shot(page, "report_comment_suggest");
   await v.getByTestId("diag-comment-take-overall").click();
-  await expect(ov).toHaveValue("가상 AI 종합 코멘트");
+  await expect(ov, "고치는 칸은 저장된 글 그대로(뗀 글을 넣으면 저장할 때 원문이 바뀜)").toHaveValue("🎯 가상 AI 종합 코멘트");
+  await expect(v.locator(".pv-pages .dr-ov p"), "성적표에는 그림 글자 없음").toHaveText("가상 AI 종합 코멘트");
   await expect(sug).toHaveCount(0);
-  expect(await saved()).toBe("가상 AI 종합 코멘트");
+  expect(await saved()).toBe("🎯 가상 AI 종합 코멘트");
   // [바뀐 내역]: 바뀌기 전 선생님 글 → 칸에 넣기(아직 안 바뀜) → [저장]으로 되돌림
   await v.getByTestId("diag-comment-hist-overall").click();
   const hist = v.getByTestId("diag-comment-hists-overall");
@@ -233,7 +238,7 @@ test("성적표: 코멘트 — 선생님 글 띄어쓰기 · 칸 하나만 AI �
   await shot(page, "report_comment_history");
   await hist.getByRole("button", { name: "이 글을 칸에 넣기" }).first().click();
   await expect(ov).toHaveValue("가상 손. 종합");
-  expect(await saved()).toBe("가상 AI 종합 코멘트");
+  expect(await saved()).toBe("🎯 가상 AI 종합 코멘트");
   await v.locator(".dr-edit", { has: page.getByTestId("diag-comment-overall") }).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("#toasts .toast").last()).toContainText("저장했습니다.");
   expect(await saved()).toBe("가상 손. 종합");

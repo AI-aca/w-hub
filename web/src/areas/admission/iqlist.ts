@@ -39,6 +39,7 @@ const keysOf = (k: IqKind): { key: string; b: IqBasis }[] => [{ key: `${k}_gifte
 /** 영재학교·과학고 자소서를 둘 다 쓰는 학생(작업공간 A) — 자소서 기반이 학교마다 나뉨 */
 const twoSchools = (app: App, r: Row): boolean => app.ws !== "yonsei" && !!r.gifted_school.trim() && !!r.target_school && r.gifted_school.trim() !== r.target_school;
 const has = (r: Row, k: IqKind) => keysOf(k).some((x) => !!of(r)?.sets?.[x.key]);
+const ansOf = (r: Row, k: IqKind) => keysOf(k).reduce((n, x) => n + (of(r)?.sets?.[x.key] ? of(r)?.answered?.[x.key] ?? 0 : 0), 0);
 const countOf = (r: Row, k: IqKind) => keysOf(k).reduce((n, x) => n + (of(r)?.sets?.[x.key]?.count ?? 0), 0);
 
 /** 작업공간 A 면접 목록(항목 170 — 왼쪽 종류 SL.iq × 위 탭 학교 SL.kind)의 묶음 열쇠·기준.
@@ -106,9 +107,9 @@ async function redo(app: App, r: Row): Promise<void> {
 }
 const DASH = html``; // 해당 없는 칸은 빈칸(12-30)
 
-/** 종류 하나(생기부 기반 · 자소서 기반)를 두 칸으로(작업공간 B 목록 — 한 칸에 한 종류 단추, 총괄 msg_4dddd61655c8): part "q" = 'N문항 · 답 M' 글(없으면 빈칸, 만드는 중이면 그 표시) ·
- *  part "a" = [답 확인](없으면 빈칸). 기준(영재학교용·과학고용)이 둘이면 기준마다 한 줄(한 번에 한 묶음씩 연다). 목록에서 만들지 않음(그 학생 면접 화면 한 곳) */
-function cell(app: App, r: Row, k: IqKind, part: "q" | "a"): TemplateResult {
+/** 종류 하나(생기부 기반 · 자소서 기반)를 세 칸으로(작업공간 B 목록 — 한 칸에 한 종류 단추, 총괄 msg_4dddd61655c8): part "q" = 질문 수(없으면 빈칸, 만드는 중이면 그 표시) ·
+ *  part "n" = 답 수(없으면 빈칸) · part "a" = [답 확인](없으면 빈칸). 기준(영재학교용·과학고용)이 둘이면 기준마다 한 줄(한 번에 한 묶음씩 연다). 목록에서 만들지 않음(그 학생 면접 화면 한 곳) */
+function cell(app: App, r: Row, k: IqKind, part: "q" | "n" | "a"): TemplateResult {
   // 칸 자료를 받기 전·받지 못했을 때 모든 줄이 '미생성'으로 보이지 않게(#161)
   if (!IL.data) return html`<span class="note">${IL.err ? "?" : "…"}</span>`;
   const x = of(r), run = keysOf(k).some((y) => x?.running?.includes(`iq_${y.key}`));
@@ -118,7 +119,7 @@ function cell(app: App, r: Row, k: IqKind, part: "q" | "a"): TemplateResult {
   if (!sets.length) return part === "q" && run ? html`<span class="chip info">만드는 중</span>` : DASH;
   return html`<span style="display:inline-flex;flex-direction:column;gap:4px;white-space:nowrap">${sets.map((y) => (part === "a"
     ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, split ? y.b : null); }}>${x?.answered?.[y.key] ? "답 확인" : "질문 보기"}</a>`
-    : html`<span>${split ? `${BASIS_KO[y.b]} ` : ""}질문 ${x!.sets![y.key]!.count}개 중 답 ${x?.answered?.[y.key] ?? 0}개</span>`))}</span>`;
+    : html`<span>${split ? `${BASIS_KO[y.b]} ` : ""}${part === "n" ? x?.answered?.[y.key] ?? 0 : x!.sets![y.key]!.count}개</span>`))}</span>`;
 }
 
 export function iqCols(app: App): Col<Row>[] {
@@ -142,8 +143,10 @@ export function iqCols(app: App): Col<Row>[] {
       { key: "an", label: "답 수", value: (r: Row) => (sliceSet(r) ? of(r)?.answered?.[sliceKey(r).key] ?? 0 : null), cell: (r: Row) => sliceCell(app, r, "an") },
       { key: "qa", label: "학생 답", act: true, value: (r: Row) => (sliceSet(r) ? 1 : 0), cell: (r: Row) => sliceCell(app, r, "a") }] : [
       { key: "rec", label: "생기부 질문", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : null), cell: (r: Row) => cell(app, r, "record", "q") },
+      { key: "recn", label: "생기부 답 수", value: (r: Row) => (has(r, "record") ? ansOf(r, "record") : null), cell: (r: Row) => cell(app, r, "record", "n") },
       { key: "reca", label: "생기부 답", act: true, value: (r: Row) => (has(r, "record") ? 1 : 0), cell: (r: Row) => cell(app, r, "record", "a") },
       { key: "ps", label: "자소서 질문", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : null), cell: (r: Row) => cell(app, r, "ps", "q") },
+      { key: "psn", label: "자소서 답 수", value: (r: Row) => (has(r, "ps") ? ansOf(r, "ps") : null), cell: (r: Row) => cell(app, r, "ps", "n") },
       { key: "psa", label: "자소서 답", act: true, value: (r: Row) => (has(r, "ps") ? 1 : 0), cell: (r: Row) => cell(app, r, "ps", "a") }]) as Col<Row>[]).map(refBlank),
   ];
 }

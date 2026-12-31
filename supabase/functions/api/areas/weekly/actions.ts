@@ -31,6 +31,8 @@ export async function rules(tx: Tx, courseId: number, termId: number | null = nu
   if (r) r.points = pointsOf(r.points); // 정하지 않은 감점 · 가점은 고정값으로 채워 준다(0048)
   return r ?? { ...DEF, updated_at: null, updated_by: "", updated_by_name: "", own: false };
 }
+/** 화면에 보내는 기준: 마지막에 저장한 사람은 이름만. 메일은 본 사람 자기 것일 때만(남의 메일은 관리 › 선생님에서만) */
+const rulesOut = <T extends { updated_by?: string }>(r: T, mail: string): T => ({ ...r, updated_by: r.updated_by === mail ? mail : "" });
 /** 기준을 따로 정한 학기 번호(과정 안) */
 const ownTerms = async (tx: Tx, courseId: number): Promise<number[]> =>
   (await tx`select r.term_id::int as id from class.term_rules r join class.terms t on t.id = r.term_id where t.course_id = ${courseId} order by r.term_id`).map((x) => x.id as number);
@@ -77,13 +79,13 @@ async function mockMaxRows(tx: Tx, termId: number) {
 
 async function sheet(tx: Tx, c: { session_id: number; class_id: number; course_id: number }) {
   const [info] = await tx`select s.on_date::text as on_date, s.start_t, s.end_t, s.week_label, s.mock, sc.subject_id::int as subject_id,
-                                 sb.name as subject, sb.category, f.name as staff, f.email as staff_email, k.name as class_name
+                                 sb.name as subject, sb.category, f.name as staff, k.name as class_name
                           from class.sessions s join class.session_cells sc on sc.session_id = s.id and sc.class_id = ${c.class_id}
                           join class.classes k on k.id = sc.class_id left join class.subjects sb on sb.id = sc.subject_id
                           left join org.staff f on f.id = sc.staff_id where s.id = ${c.session_id}`;
   const students = await tx`select e.student_id, s.name, s.name_no from class.enrollments e join people.students s on s.id = e.student_id
                             where e.course_id = ${c.course_id} and e.class_id = ${c.class_id} and e.status = 'active' order by s.name, s.name_no, s.id`;
-  const records = await tx`select student_id, att, book, beh, nt, hw, act, act_g, test::float as test, mock::float as mock, ver, updated_by
+  const records = await tx`select student_id, att, book, beh, nt, hw, act, act_g, test::float as test, mock::float as mock, ver
                            from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} order by student_id`; // 차례를 정하지 않으면 읽을 때마다 줄 차례가 달라질 수 있다(저장이 되돌려진 뒤 시험이 흔들렸다)
   info.mock_max = info.mock ? await maxOf(tx, c.session_id, info.subject_id, c.course_id) : null;
   return { ok: true, info, students, records };
@@ -303,11 +305,11 @@ export default [
     name: "rulesGet", who: { area: "scores_weekly", need: "viewer" },
     // used = 이 과정에 이미 쌓인 기록(학기 수 · 학생 수) — 기준을 바꾸면 이 평가 값이 다시 계산된다고 화면이 묻는 데 씀(총괄 결정 12-23)
     // term_id 를 주면 그 학기가 쓰는 기준(own = 따로 정함). 과정 기준의 used 는 따로 정한 학기를 뺀다(과정 기준을 바꿔도 그 학기는 그대로)
-    run: async ({ tx, ws, body }) => {
+    run: async ({ tx, ws, body, me }) => {
       const { cid, tid } = await rulesAt(tx, ws, body);
       const r = await rules(tx, cid, tid);
       // used_course = 이 학기가 과정 기준을 쓸 때, 과정 기준을 바꾸면 다시 계산되는 것(화면이 과정 기준으로 열림)
-      return { ok: true, rules: r, used: await usedBy(tx, cid, tid), ...(tid != null && r.own !== true ? { used_course: await usedBy(tx, cid) } : {}), own_terms: await ownTerms(tx, cid) };
+      return { ok: true, rules: rulesOut(r, me.email), used: await usedBy(tx, cid, tid), ...(tid != null && r.own !== true ? { used_course: await usedBy(tx, cid) } : {}), own_terms: await ownTerms(tx, cid) };
     },
   }),
 
@@ -366,7 +368,7 @@ export default [
       await log(tx, me.email, "평가 규칙 저장", { course_id: cid, ...(tid != null ? { term_id: tid } : {}), weights }, ws, "scores_weekly");
       const now = await rules(tx, cid, tid), after = ruleSet(now);
       if (JSON.stringify(after) !== JSON.stringify(was)) await logChanges(tx, ws, me.email, [{ course_id: cid, term_id: tid, target: "rules", kind: "edit", field: "*", before: was, after, label: tid != null ? TERM_LABEL : "" }]);
-      return { ok: true, rules: now, own_terms: await ownTerms(tx, cid) };
+      return { ok: true, rules: rulesOut(now, me.email), own_terms: await ownTerms(tx, cid) };
     },
   }),
 
@@ -377,13 +379,13 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       await tx`select pg_advisory_xact_lock(hashtext(${`weekly-rules|${t.course_id}`}))`;
       const r0 = await rules(tx, t.course_id, t.id), was = ruleSet(r0);
-      if (r0.own !== true) return { ok: true, rules: r0, own_terms: await ownTerms(tx, t.course_id) };
+      if (r0.own !== true) return { ok: true, rules: rulesOut(r0, me.email), own_terms: await ownTerms(tx, t.course_id) };
       if (JSON.stringify(ruleSet({ points: was.points, ...((body.from ?? {}) as Record<string, unknown>) })) !== JSON.stringify(was)) fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 다시 불러온 뒤 적용해 주세요.", 409, "conflict");
       await tx`delete from class.term_rules where term_id = ${t.id}`;
       await log(tx, me.email, "학기 평가 규칙 삭제", { course_id: t.course_id, term_id: t.id }, ws, "scores_weekly");
       const now = await rules(tx, t.course_id, t.id);
       await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "rules", kind: "delete", field: "*", before: was, after: ruleSet(now), label: TERM_LABEL }]);
-      return { ok: true, rules: now, own_terms: await ownTerms(tx, t.course_id) };
+      return { ok: true, rules: rulesOut(now, me.email), own_terms: await ownTerms(tx, t.course_id) };
     },
   }),
 ];

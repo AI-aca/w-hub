@@ -78,16 +78,16 @@
 .iqc-ps{--iqc:var(--iq-ps);--iqc-soft:var(--iq-ps-soft)}
 .head:has(+.content .adm-list.iqc-record) .title{color:var(--iq-record)}
 .head:has(+.content .adm-list.iqc-ps) .title{color:var(--iq-ps)}
-/* 칸 머리(iqlist.ts 가 이 칸들을 늘 맨 뒤에 둠): 작업공간 A = 끝 네 칸(질문 · 질문 수 · 답 수 · 학생 답), 작업공간 B = 끝 네 칸(생기부 둘 · 자소서 둘). 좁은 화면은 학생 바로 뒤(view.ts narrow) */
+/* 칸 머리(iqlist.ts 가 이 칸들을 늘 맨 뒤에 둠): 작업공간 A = 끝 네 칸(질문 · 질문 수 · 답 수 · 학생 답), 작업공간 B = 끝 여섯 칸(생기부 셋 · 자소서 셋). 좁은 화면은 학생 바로 뒤(view.ts narrow) */
 @media (min-width:768px){
   .adm-list:is(.iqc-record,.iqc-ps) table.t thead th:nth-last-child(-n+4){background:var(--iqc-soft);color:var(--iqc)}
-  .adm-list.iqc-both table.t thead th:nth-last-child(-n+4){background:var(--iq-record-soft);color:var(--iq-record)}
-  .adm-list.iqc-both table.t thead th:nth-last-child(-n+2){background:var(--iq-ps-soft);color:var(--iq-ps)}
+  .adm-list.iqc-both table.t thead th:nth-last-child(-n+6){background:var(--iq-record-soft);color:var(--iq-record)}
+  .adm-list.iqc-both table.t thead th:nth-last-child(-n+3){background:var(--iq-ps-soft);color:var(--iq-ps)}
 }
 @media (max-width:767px){
   .adm-list:is(.iqc-record,.iqc-ps) table.t thead th:nth-child(n+2):nth-child(-n+5){background:var(--iqc-soft);color:var(--iqc)}
-  .adm-list.iqc-both table.t thead th:nth-child(n+2):nth-child(-n+3){background:var(--iq-record-soft);color:var(--iq-record)}
-  .adm-list.iqc-both table.t thead th:nth-child(n+4):nth-child(-n+5){background:var(--iq-ps-soft);color:var(--iq-ps)}
+  .adm-list.iqc-both table.t thead th:nth-child(n+2):nth-child(-n+4){background:var(--iq-record-soft);color:var(--iq-record)}
+  .adm-list.iqc-both table.t thead th:nth-child(n+5):nth-child(-n+7){background:var(--iq-ps-soft);color:var(--iq-ps)}
 }
 /* 학생 한 명 */
 .ps-top .seg button.iqt-record{color:var(--iq-record)}

@@ -11,12 +11,13 @@ export interface Subject { id: number; course_id: number; name: string; category
 export interface Klass { id: number; course_id: number; name: string; short: string; sort: number; active: boolean; homeroom_staff_id: string | null;
   /** 정원(비면 없음 — 새 학기 반 나누기의 n/정원) · 합친 석차 묶음(같은 글의 반끼리 한 석차, 비면 반 혼자). 0040 */
   cap?: number | null; rank_grp?: string }
-export interface Staff { id: string; name: string; title?: string; email: string | null; phone: string; subjects: string[]; memo: string; active: boolean; center_id: number | null }
+/** email 은 본 사람 자기 줄에만 온다(남의 메일 · 전화 · 비고는 서버가 싣지 않음 — 관리 › 선생님에서만) */
+export interface Staff { id: string; name: string; title?: string; email: string | null; subjects: string[]; active: boolean; center_id: number | null }
 export interface Cell { class_id: number; subject_id: number | null; staff_id: string | null; note: string }
 export interface Slot { id: number; weekday: number; start_t: string; end_t: string; sort: number; ver: number; cells: Cell[] }
 export interface Session { id: number; on_date: string; start_t: string; end_t: string; kind: "class" | "holiday"; week_label: string; note: string; important: boolean; mock: boolean; ver: number; cells: Cell[] }
 export interface Week { id: number; category: "수학" | "과학"; no: number; label: string }
-export interface Curr { week_id: number; subject_id: number; class_id: number; content: string; important: boolean; ver: number; updated_at: string; updated_by: string }
+export interface Curr { week_id: number; subject_id: number; class_id: number; content: string; important: boolean; ver: number; updated_at: string }
 export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; /** 학기마다 정한 반 담임(0057). 줄이 없는 학기는 classes() 가 앞 학기 것을 이어받음 */ homerooms?: TermHome[]; staff: Staff[] }
 export interface TermHome { term_id: number; class_id: number; staff_id: string | null }
 /** 달력의 특별 일정(calendar.events — 옛 [업무 일정] 화면은 원장님 결정 2026-12-10 으로 없앴고, 같은 표를 달력의 날 표시로 씀: 총괄 항목 175) */

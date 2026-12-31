@@ -53,8 +53,7 @@ export async function termData(tx: Tx, termId: number) {
   const sessCells = await tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id, c.note
                              from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${termId}`;
   const weeks = await tx`select id::int as id, category, no, label from class.weeks where term_id = ${termId} order by category, no`;
-  const curriculum = await tx`select c.week_id::int as week_id, c.subject_id::int as subject_id, c.class_id::int as class_id, c.content, c.important, c.ver,
-                                     c.updated_at, c.updated_by
+  const curriculum = await tx`select c.week_id::int as week_id, c.subject_id::int as subject_id, c.class_id::int as class_id, c.content, c.important, c.ver, c.updated_at
                               from class.curriculum c join class.weeks w on w.id = c.week_id where w.term_id = ${termId}`;
   const events = await tx`select id::int as id, on_date::text as on_date, title, status, note, important, ver from calendar.events
                           where term_id = ${termId} order by on_date, id`;

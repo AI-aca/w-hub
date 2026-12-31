@@ -246,6 +246,55 @@ Deno.test({ name: "과목 경보 읽기: 강사로 연결되지 않은 열람 �
   eq((await W(vw, "followupSave", { term_id: I.term, student_id: a.student_id, subject_id: a.subject_id, staff_id: st2, on_date: "2026-09-27", kind: "학생 상담", body: "가상 상담", alert_key: a.id })).status, 403, "조치 저장은 편집부터");
 }});
 
+Deno.test({ name: "남의 메일은 실전특강 답에 없음: 열람 · 담당 강사 · 관리 권한마다 성적 입력표 · 시간표 · 평가 기준 · 관리 대상 · 경보 — 자기 조치 기록의 메일만(삭제 단추에 씀)", ...opts, fn: async () => {
+  const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1, onnotice: () => {} });
+  await login("m@test.kr");
+  await call({ action: "userSave", token: owner, email: "m@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "admin" }] });
+  const who: [string, string, string][] = [["열람", "v@test.kr", await login("v@test.kr")], ["담당 강사", "t@test.kr", tch], ["관리", "m@test.kr", await login("m@test.kr")]];
+  await sql`update core.users set name = '' where email = any(${who.map((x) => x[1])}) or email = 'owner@test.kr'`; // 이름이 없는 계정이어도 메일이 대신 나가지 않아야 함
+  // 넷이 저마다 남긴 것: 진도 · 성적 · 조치 기록 · 평가 기준(과정과 학기)
+  const [wk] = await sql`insert into class.weeks (term_id, category, no, label) values (${I.term}, '수학', 90, '가상 주차') returning id::int as id`;
+  await sql`insert into class.curriculum (week_id, subject_id, class_id, content, updated_by) values (${wk.id}, ${I.sub}, ${I.A}, '가상 진도', 'owner@test.kr'), (${wk.id}, ${I.sub}, ${I.B}, '가상 진도 둘', 't@test.kr')`;
+  const cell = (await sql`select r.session_id::int as session_id, r.class_id::int as class_id from class.records r join class.sessions s on s.id = r.session_id
+    where s.term_id = ${I.term} and r.class_id = ${I.A} and r.updated_by <> '' order by 1 limit 1`)[0];
+  const fu = { term_id: I.term, student_id: I.가학생, subject_id: I.sub, staff_id: I.staff, on_date: "2026-09-28", kind: "보충수업" };
+  const made: Record<string, number> = {};
+  for (const [name, email, token] of [["원장", "owner@test.kr", owner], ...who.slice(1)]) made[email] = (await W(token, "followupSave", { ...fu, body: `가상 ${name}` })).json.id;
+  const now = (await W(owner, "rulesGet", { course_id: I.course })).json.rules;
+  eq((await W(owner, "rulesSave", { ...now, course_id: I.course })).status, 200);
+  const mails = (j: unknown) => [...new Set(JSON.stringify(j).match(/[\w.]+@test\.kr/g) ?? [])].sort();
+  for (const [name, email, token] of who) {
+    const see = async (action: string, b: J, own: string[] = []) => {
+      const r = await W(token, action, b);
+      eq(r.status, 200, `${name} ${action}`);
+      eq(mails(r.json), own, `${name} ${action}: 답에 있는 메일`);
+      return r.json;
+    };
+    const mine = made[email] ? [email] : [];
+    const sh = await see("weeklySheet", cell);
+    ok(sh.records.length && sh.info.staff !== undefined && !("staff_email" in sh.info) && sh.records.every((x: J) => !("updated_by" in x)), "성적 입력표에 메일 칸이 없음");
+    const ct = await see("classTerm", { term_id: I.term });
+    ok(ct.curriculum.filter((x: J) => x.week_id === wk.id).length === 2 && ct.curriculum.every((x: J) => !("updated_by" in x)), "진도 줄에 메일 칸이 없음");
+    const ru = await see("rulesGet", { course_id: I.course });
+    eq([ru.rules.updated_by, ru.rules.updated_by_name, !!ru.rules.updated_at], ["", "", true], "이름이 없는 분이 저장했으면 빈칸");
+    const fo = await see("focusData", { term_id: I.term }, mine);
+    eq(fo.follows.filter((x: J) => x.created_by).map((x: J) => x.id).filter((x: number) => Object.values(made).includes(x)), made[email] ? [made[email]] : [], "자기가 쓴 기록에만 표시");
+    ok(fo.follows.some((x: J) => x.id === made["owner@test.kr"]), "남의 기록도 줄은 그대로 보임");
+    const al = await see("alertsTerm", { term_id: I.term }, mine);
+    ok(al.alerts.some((a: J) => a.logs.some((x: J) => x.id === made["owner@test.kr"])), "경보에 딸린 조치 기록도 줄은 그대로");
+  }
+  // 저장한 뒤의 답: 붙여넣기(담당 강사) · 기준 저장(관리 — 자기 메일은 자기에게만)
+  eq(mails((await W(tch, "recordsPaste", { ...cell, field: "test", rows: [{ student_id: I.가학생, value: 70 }] })).json), [], "붙여넣은 뒤의 답");
+  const sv = await W(who[2][2], "rulesSave", { ...now, course_id: I.course });
+  eq([sv.status, sv.json.rules.updated_by, mails(sv.json)], [200, "m@test.kr", ["m@test.kr"]], "내가 저장했으면 내 메일");
+  eq((await W(tch, "rulesGet", { course_id: I.course })).json.rules.updated_by, "", "다른 분께는 빈칸");
+  // 자기 기록은 그대로 지울 수 있음
+  eq((await W(tch, "followupDelete", { id: made["owner@test.kr"] })).status, 403);
+  for (const id of [made["t@test.kr"], made["m@test.kr"], made["owner@test.kr"]]) eq((await W(id === made["t@test.kr"] ? tch : who[2][2], "followupDelete", { id })).status, 200);
+  await sql`delete from class.weeks where id = ${wk.id}`;
+  await sql.end();
+}});
+
 Deno.test({ name: "같이 쓰기: 성적 칸 저장과 회차 삭제가 겹쳐도 저장된 성적이 사라지지 않음(20번)", ...opts, fn: async () => {
   // 한 번마다 결과: kept(저장·삭제 거절·성적 남음) / gone(저장 거절 404·삭제됨) / 그 밖(사라짐·서버 오류)은 실패
   await race(["recordSave", "sessionDelete"], {

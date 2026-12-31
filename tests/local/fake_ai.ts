@@ -90,8 +90,8 @@ export function installFakeAi(): AiCall[] {
       : kind === "advice" ? JSON.stringify(ADVICE)
       : kind === "ESSAY" ? "### 가상 AI 결과\n- 가상 **AI 조언** 한 줄"
       : kind === "IQ" ? JSON.stringify(FAKE_IQ)
-      : kind === "GRADE" ? JSON.stringify({ score: Math.max(0, Number(text.match(/"max_score":([\d.]+)/)?.[1] ?? 1) - 1), feedback: "가상 AI 채점 의견" })
-      : kind === "OVERALL" ? JSON.stringify({ comment: "가상 AI 종합 코멘트" })
+      : kind === "GRADE" ? JSON.stringify({ score: Math.max(0, Number(text.match(/"max_score":([\d.]+)/)?.[1] ?? 1) - 1), feedback: "✅ 가상 AI 채점 의견" })
+      : kind === "OVERALL" ? JSON.stringify({ comment: "🎯 가상 AI 종합 코멘트" })
       : kind === "QA" ? JSON.stringify({ difficulty: "상", sub_type: "가상 세부영역", keywords: "가상 키워드" })
       : kind === "QC" ? JSON.stringify({ answer: "가상 AI 정답", wrong: ["가상 AI 오답 1", "가상 AI 오답 2", "가상 AI 오답 3"] })
       : kind === "QM" ? JSON.stringify({ answer: "가상 AI 모범답안" })

@@ -54,7 +54,10 @@ for (const [w, h] of [[1707, 897], [1280, 800]] as const) {
       await expect(page.getByLabel("학생 메모 글")).toHaveValue(memo);
       for (const t of ["선생님 의견", "빠진 것 점검", "문장 표시"]) {
         await tabs.getByRole("tab", { name: t }).click();
-        if (t === "빠진 것 점검") await expect(page.getByLabel("빠진 것 점검 결과")).toContainText("가상 항목 8");
+        if (t === "빠진 것 점검") {
+          await expect(page.getByLabel("빠진 것 점검 결과")).toContainText("가상 항목 8");
+          await expect(page.locator(".ck-ex"), "결격 확인 띠: 그림 글자 없이 글과 색으로").toHaveText(/^0점 처리되는 외부 수상/);
+        }
         await page.waitForTimeout(400);
         const m = await seen(page);
         if (t === "빠진 것 점검") await shot(page, `${name}_${w}x${h}`);
