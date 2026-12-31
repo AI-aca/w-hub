@@ -296,7 +296,16 @@ test("점수가 빈 기록(옮겨 온 것)은 어디서나 '점수 없음' — '
   const top = page.getByLabel("진단 요약", { exact: true });
   await none(top.locator("b").last());
   await expect(top.getByLabel("채점 결과 고르기").locator("option").first()).toContainText("옮겨 온 채점 결과 · 점수 없음");
-  await prShot(page, 936, "blank-basis-a");
+  const cards = page.getByLabel("30개 세부 항목별 채점 주요 근거", { exact: true }), NO = "저장된 채점 근거가 없어 항목별 근거를 보일 수 없습니다.";
+  await expect(cards).toContainText(NO);
+  await expect(cards.locator(".bs-card"), "빈 근거로 다시 셈한 만점(40/40) 카드를 보이지 않음").toHaveCount(0);
+  await expect(page.locator(".content")).not.toContainText(/\d+ ?\/ ?\d+ ?점|만점\)/);
+  await cards.scrollIntoViewIfNeeded();
+  for (const w of [1707, 1280] as const) await prShot(page, 936, w === 1707 ? "no-basis-a" : "no-basis-a-1280", w);
+  await page.goto(`/#/yonsei/record/${S[FO]}`);
+  await expect(page.locator(".content")).toContainText(NO, { timeout: 30_000 });
+  await expect(page.getByLabel("점수 근거 카드", { exact: true })).toHaveCount(0);
+  await prShot(page, 936, "no-basis-b");
   await page.goto("/#/yonsei/record");
   const row = page.locator("tbody tr", { hasText: FO });
   await none(row);

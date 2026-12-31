@@ -53,7 +53,7 @@ const WHY_ID = "ana-stats-why", none = (): boolean => !!ST.r && !ST.r.total;
 /** 출제 통계 머리 단추([보기·인쇄] · [이미지로 저장] — 문항 리포트와 같은 부품) */
 export function statsActions(app: App): TemplateResult {
   ensure(app);
-  return paperBtns(app, ST, () => paper(app), none() ? "기록이 없어 만들 것이 없습니다" : "", WHY_ID, !ST.r?.total);
+  return html`<span class="pbtns">${paperBtns(app, ST, () => paper(app), none() ? "기록이 없어 만들 것이 없습니다" : "", WHY_ID, !ST.r?.total)}</span>`;
 }
 
 export function statsMain(app: App): TemplateResult {
