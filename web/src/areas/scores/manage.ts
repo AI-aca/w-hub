@@ -12,6 +12,7 @@ import { ask, busyFlag, dt, dtcell, errMsg, personName, toast } from "../../shar
 import { filePick } from "../../shared/ui/file_pick";
 import { qtip } from "../../shared/ui/qtip";
 import { refused } from "../../shared/ui/save_state";
+import { unbound } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { calcOf, type ExamRow, loadList, M, nameIn, type Sheet, visible } from "./state";
@@ -67,12 +68,21 @@ const oddText = (o: OddCell): string => o.kind === "noname" ? `${o.row}줄 이�
 /** 읽지 못한 칸 n칸 · 이름이 없어 빠지는 줄 n줄 */
 const lostSum = (a: OddCell[]): string => { const no = a.filter((o) => o.kind === "noname").length, bad = a.length - no;
   return [bad ? `읽지 못한 ${bad}칸은 빈칸으로 들어갑니다` : "", no ? `이름이 없는 ${no}줄은 넣지 않습니다` : ""].filter(Boolean).join(" · "); };
+/** 답을 못 받은 [가져오기 실행]이 보낸 그대로(열쇠 → 몸통) */
+const SENT = new Map<string, Record<string, unknown>>();
+/** 들어간 것을 확인한 뒤: 보낸 그대로 한 번 더 보내 답을 받는다(같은 열쇠라 서버는 아무것도 새로 넣지 않고 앞 결과만 답한다). 답을 받으면 화면 위 '저장됐는지 알 수 없습니다' 줄이 내려간다 — 또 못 받으면 그 줄은 그대로 */
+function hearAgain(key: string): void {
+  const b = SENT.get(key);
+  if (!b) return;
+  SENT.delete(key);
+  void unbound(() => api("mockImport", b)).catch(() => {});
+}
 const lateText = (n: number) => `넣음: 바뀐 칸 ${n}개(답이 끊겨 다시 확인함)`;
 async function check(app: App, x: Pend): Promise<void> {
   if (!x.p) return;
   x.checking = true; app.redraw();
   try { x.check = await api<Check>("mockImportCheck", sendBody(x)); } catch (e) { x.check = { ok: false, errors: [errMsg(e)], notes: [], max_cells: 5000 }; }
-  if (x.check.done) { x.done = lateText(x.check.done.changed); KEYS.done(payload(x)); } // 답을 못 받아 모르던 것이 들어가 있음
+  if (x.check.done) { x.done = lateText(x.check.done.changed); hearAgain(KEYS.of(payload(x))); KEYS.done(payload(x)); } // 답을 못 받아 모르던 것이 들어가 있음
   x.checking = false; app.redraw();
 }
 async function addFiles(app: App, files: File[]): Promise<void> {
@@ -134,16 +144,16 @@ async function run(app: App): Promise<void> {
   let n = 0, why = "";
   try {
     for (const x of ok) {
-      const c = x.check!;
+      const c = x.check!, b = { ...sendBody(x), expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } };
       try {
-        const r = await api<{ changed: number; exam_id: number; about?: string[] }>("mockImport", { ...sendBody(x), expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } });
+        const r = await api<{ changed: number; exam_id: number; about?: string[] }>("mockImport", b);
         x.done = `넣음: 바뀐 칸 ${r.changed}개`; x.about = r.about;
       } catch (e) {
         if (refused(e)) throw e;
-        noteLost(x);
+        noteLost(x); SENT.set(KEYS.of(payload(x)), b);
         const got = await landed(x); // 답만 끊겼을 수 있다 — 넣지 않았다고 말하기 전에 서버에서 다시 읽는다
         if (!got) { why = got === false ? LOST.none : LOST.unsure; throw e; }
-        x.done = lateText(got.changed);
+        x.done = lateText(got.changed); hearAgain(KEYS.of(payload(x)));
         KEYS.done(payload(x)); n++; app.redraw();
         continue;
       }
