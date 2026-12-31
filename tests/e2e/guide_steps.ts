@@ -15,7 +15,7 @@ import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/funct
 import { adviceOf, advicePrep } from "../../supabase/functions/api/lib/admission_advice";
 import { makeExtract, rng } from "../server/wadmission/gen";
 import { addPromptsSql, PROMPTS_A, PROMPTS_B } from "./ai_prompts";
-import { calYear } from "./naesin_year";
+import { calYear, gradeYear } from "./naesin_year";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -510,9 +510,9 @@ async function otherSaves(p: Page, values: J): Promise<void> {
 /** 같은 학생 확인(a-merge) 가상 기록: 같은 시험에 성적이 따로인 두 이름(네 건) · 학교를 옮긴 한 이름. 앞 그림(홈 할 일·내신 표)이 그대로이게 이 일의 시작에서 넣고, 끝나면 mergeDone 이 치운다 */
 const MG = "guide-merge";
 function mergeSeed(): void {
-  const c = S.nc;
+  const c = S.nc, y = gradeYear - 3; // 세 해 전 시험: 해를 박아 두면 3월에 학년이 하나씩 올라 [고3]이 [졸업]으로 바뀐다(2027-03 시계로 확인)
   sql(`insert into assess.assessments (workspace_id, kind, school_year, center_id, semester, period, subject, legacy_ref)
-         values ('${WS}', 'naesin', 2023, ${c}, 1, '중간', '${NS.subject}', '${MG}:1'), ('${WS}', 'naesin', 2023, ${c}, 2, '중간', '${NS.subject}', '${MG}:2');
+         values ('${WS}', 'naesin', ${y}, ${c}, 1, '중간', '${NS.subject}', '${MG}:1'), ('${WS}', 'naesin', ${y}, ${c}, 2, '중간', '${NS.subject}', '${MG}:2');
        insert into assess.attempts (assessment_id, center_id, taker_name, school_id, school_name_at, grade_at, score, source, legacy_ref)
          select a.id, a.center_id, v.n, s.id, s.name, v.g, 80, 'legacy', '${MG}:' || v.i
            from (values (1, '가온', 1, '중1', '${NS.m1}'), (2, '가온', 1, '중2', '${NS.m1}'), (3, '나래', 1, '중1', '${NS.m2}'), (4, '나래', 1, '중3', '${NS.m2}'),
@@ -520,7 +520,7 @@ function mergeSeed(): void {
            join assess.assessments a on a.legacy_ref = '${MG}:' || v.e join org.schools s on s.workspace_id = '${WS}' and s.name = v.sc;
        insert into people.merge_queue (workspace_id, source, source_key, payload, candidates, reason)
          select '${WS}', 'naesin', 'grp:${WS}|${c}|' || v.n || '|0|' || v.g, jsonb_build_object('kind', v.k, 'rows', 1), '{}', '${MG}'
-           from (values ('가온', 2023, 'q_multi'), ('가온', 2022, 'q_multi'), ('나래', 2023, 'q_multi'), ('나래', 2021, 'q_multi'), ('카이', 2023, 'q_a1')) v(n, g, k)`);
+           from (values ('가온', ${y}, 'q_multi'), ('가온', ${y - 1}, 'q_multi'), ('나래', ${y}, 'q_multi'), ('나래', ${y - 2}, 'q_multi'), ('카이', ${y}, 'q_a1')) v(n, g, k)`);
 }
 /** a-merge 가 넣은 것만 치운다(되돌린 뒤라 기록은 학생과 이어져 있지 않다) */
 const mergeDone = () => sql(`delete from assess.attempts where legacy_ref like '${MG}:%'; delete from assess.assessments where legacy_ref like '${MG}:%'; delete from people.merge_queue where reason = '${MG}'`);
@@ -796,7 +796,7 @@ export const TASKS: Task[] = [
       await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
     "c-rep-4": async (p) => {
-      await click(p, p.locator(".main table.rp-list").getByText(ui("c-rep-4"), { exact: true }).and(p.locator("button")).first());
+      await click(p, p.locator(".main table.rp-list").getByRole("button", { name: ui("c-rep-4") }).first()); // 단추 글이 두 토막(좁으면 두 줄)이라 글이 아니라 이름으로 찾는다
       await expect(dlg(p)).toBeVisible(LOAD); await rest(p, 900);
       await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
@@ -1904,9 +1904,11 @@ export const TASKS: Task[] = [
       await point(p, d.getByRole("button", { name: ui("dg-grade-3", 1), exact: true }));
       await click(p, d.getByRole("button", { name: ui("dg-grade-3", 0), exact: true }));
       await expect(p.locator("#toasts .toast").last()).toContainText("확정했습니다.", LOAD);
+      // 확정한 채점 옆 창은 열린 채 남는다 — 닫고 위 단추를 가리킨다
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+      await point(p, p.locator(".main").getByRole("button", { name: ui("dg-grade-3", 2), exact: true }));
     },
   } },
-  // 확정한 채점 옆 창은 열린 채 남는다 — 닫고 시작
   { id: "d-manual", prep: async (p) => { await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await go(p, dgUrl("grading")); }, steps: {
     "dg-man-1": async (p) => {
       await click(p, side(p, ui("dg-man-1", 0)));

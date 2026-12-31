@@ -253,6 +253,11 @@ Deno.test({ name: "학급 목록: 학년 꼴 맞춤 · 차례·미달 · 이름 
   ok(s3.grades.find((g: J) => g.grade === "중2").rows.some((r: J) => r.id === D.id), "같은 이름은 되살림");
   no(await W("ba", "diagClassesSave", { grade: "중2", stamp: "x", rows: [{ name: "가상Z" }, { name: "가상Z" }] }), 400, "같은 이름 둘");
   eq(ok200(await W("ba", "diagClassesSave", { grade: "중2", stamp: g2.stamp, rows: [] })).conflict, true, "옛 지문");
+  // 이름을 고치는데 새 이름에 전에 넣어 둔 평균이 있음: 문제은행 관리만 있는 분께는 학급 이름만(평균 숫자는 진단 편집 권한)
+  await sql`insert into assess.diag_class_avg (workspace_id, grade, class_name, total) values (${WS}, '중1', '가상갑', 8), (${WS}, '중1', '가상남은', 3)`;
+  const m1 = ok200(await W("ba", "diagClassesSave", { grade: "중1", stamp: "0", rows: [{ name: "가상갑" }] })).grades.find((g: J) => g.grade === "중1");
+  eq(ok200(await W("ba", "diagClassesSave", { grade: "중1", stamp: m1.stamp, rows: [{ id: m1.rows[0].id, name: "가상남은" }], avg_seen: "" })).avg_ask, [{ from: "가상갑", to: "가상남은" }]);
+  eq(ok200(await W("owner", "diagClassesSave", { grade: "중1", stamp: m1.stamp, rows: [{ id: m1.rows[0].id, name: "가상남은" }], avg_seen: "" })).avg_ask[0].kept.total, 3);
 }});
 
 // ---- 같은 순간 저장 ----

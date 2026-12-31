@@ -17,6 +17,7 @@ import { API, SIGN, WEB } from "./urls";
 import { toolSheets } from "../../web/src/areas/scores/tool";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { prPhoto } from "./pr_photo";
+import { mockYear } from "./naesin_year";
 
 const expect = expect0.configure({ timeout: 20_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
@@ -50,8 +51,8 @@ test.beforeAll(async () => {
   const ids: string[] = [];
   for (const [i, n] of NAMES.entries()) ids.push((await call(rq, "studentSave", { name: n, center_id: cid(i < 9 ? "센터 1" : "센터 2") })).id);
   const make = async (year: number, round: number) => (await call(rq, "mockCreate", { school_year: year, round, title: `가상 ${round}차 모의고사` })).id as number;
-  S.e1 = await make(2028, 1); S.e2 = await make(2028, 2); await make(2029, 5);
-  S.e3 = await make(2027, 1); // 중1 응시 줄 10 · 점수가 있는 학생 9(열째는 점수 없음)
+  S.e1 = await make(mockYear, 1); S.e2 = await make(mockYear, 2); await make(mockYear + 1, 5);
+  S.e3 = await make(mockYear - 1, 1); // 중1 응시 줄 10 · 점수가 있는 학생 9(열째는 점수 없음)
   for (const id of [S.e1, S.e2, S.e3]) {
     const small = id === S.e3, who = small ? ids.slice(0, 10) : ids;
     let g = await call(rq, "mockGet", { id });
@@ -193,23 +194,23 @@ test("6: 새 시험 만들기 — 학년도를 바꾸면 차수와 복사할 시
   await open(page, `${S.e2}/manage`);
   await page.getByRole("button", { name: "+ 새 시험 만들기" }).first().click();
   const dlg = page.getByRole("dialog", { name: "새 시험 만들기" }), year = dlg.getByLabel("학년도"), round = dlg.getByLabel("차수"), copy = dlg.getByRole("checkbox");
-  await expect(year).toHaveValue("2028");
+  await expect(year).toHaveValue(String(mockYear));
   await expect(round).toHaveValue("3");
   await expect(dlg).toContainText("2차 시험의 문항 구성");
-  await year.fill("2029");
+  await year.fill(String(mockYear + 1));
   await page.waitForTimeout(400); // 여는 움직임(사진용)
   await shot(page, "6_새시험_학년도_바꿈");
   await expect(round).toHaveValue("6");
   await expect(dlg).toContainText("5차 시험의 문항 구성");
-  await year.fill("2031"); // 시험이 없는 학년도
+  await year.fill(String(mockYear + 3)); // 시험이 없는 학년도
   await expect(round).toHaveValue("1");
   await expect(copy).toHaveCount(0);
   await round.fill("4"); // 손으로 고친 뒤 학년도를 바꿔도 그 학년도 차수로
-  await year.fill("2028");
+  await year.fill(String(mockYear));
   await expect(round).toHaveValue("3");
   await expect(copy).toBeChecked();
   await copy.uncheck(); // 끈 것은 학년도를 바꿔도 그대로
-  await year.fill("2029");
+  await year.fill(String(mockYear + 1));
   await expect(copy).not.toBeChecked();
   await copy.check();
   await dlg.getByRole("button", { name: "만들기" }).click();
@@ -219,7 +220,7 @@ test("6: 새 시험 만들기 — 학년도를 바꾸면 차수와 복사할 시
 
 test("7: 엑셀 나눠 넣기의 센터 이름은 파일에 적힌 그대로, 고르면 그 센터 줄만", async ({ page }) => {
   await open(page, `${S.e2}/manage`);
-  const file = xlsxBytes(toolSheets({ year: 2030, round: 1, title: "가상 모의고사", items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [],
+  const file = xlsxBytes(toolSheets({ year: mockYear + 2, round: 1, title: "가상 모의고사", items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [],
     rows: [{ name: NAMES[0], center: "센터 1", m: [7], s: [5] }, { name: NAMES[1], center: "센터 1", m: [6], s: [4] }, { name: NAMES[9], center: "센터 2", m: [8], s: [3] }], avg: { m: [7], s: [4] } }));
   await page.locator("input[type=file]").setInputFiles({ name: "가상.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(file) });
   const sel = page.locator(".mk-imp").getByLabel("센터", { exact: true });
@@ -233,7 +234,7 @@ test("7: 엑셀 나눠 넣기의 센터 이름은 파일에 적힌 그대로, �
 
 test("2: 엑셀로 만든 새 시험 — 시행일이 없어 학년은 빈칸(앞 차수 학년을 가져오지 않음)", async ({ page }) => {
   await open(page, `${S.e2}/manage`);
-  const file = xlsxBytes(toolSheets({ year: 2028, round: 3, title: "가상 3차 모의고사", items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [],
+  const file = xlsxBytes(toolSheets({ year: mockYear, round: 3, title: "가상 3차 모의고사", items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [],
     rows: NAMES.map((name, i) => ({ name, center: i < 9 ? "센터 1" : "센터 2", m: [i % 10], s: [5] })), avg: { m: [5], s: [5] } }));
   await page.locator("input[type=file]").setInputFiles({ name: "가상 3차.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(file) });
   await expect(page.locator(".mk-imp")).toContainText("명부 학생 13명");
@@ -251,10 +252,10 @@ test("2: 엑셀로 만든 새 시험 — 시행일이 없어 학년은 빈칸(�
   await expect(page.getByText("1개 파일을 가져왔습니다.")).toHaveCount(0);
   await shot(page, "2_엑셀_새시험_학년");
   // 시행일을 넣으면 학년이 빈칸인 줄만 그날의 학교 학년으로 채우고, 채운 수를 알림(입학 연도를 모르는 학생은 빈칸 그대로)
-  sql(`update people.students set entry_year = 2026 where name in ('${NAMES[0]}', '${NAMES[1]}')`);
+  sql(`update people.students set entry_year = ${mockYear - 2} where name in ('${NAMES[0]}', '${NAMES[1]}')`);
   await page.goto(page.url().replace(/\/mock\/(\d+)\/.*$/, "/mock/$1/settings"));
   await expect(page.locator(".loading")).toHaveCount(0);
-  await page.getByLabel("시행일").fill("2027-03-01");
+  await page.getByLabel("시행일").fill(`${mockYear - 1}-03-01`);
   await page.getByLabel("시행일").blur();
   await expect(page.locator("#toasts")).toContainText("학년이 비어 있던 2명을 채웠습니다.");
   await shot(page, "2_시행일_학년채움");
@@ -266,13 +267,13 @@ test("2: 엑셀로 만든 새 시험 — 시행일이 없어 학년은 빈칸(�
 });
 
 test("8: 앞 차수를 복사해 만들면 환산 만점 · 영역이 빈 문항을 바로 알림", async ({ page, request }) => {
-  const id = (await call(request, "mockCreate", { school_year: 2032, round: 1, title: "가상 1차 모의고사" })).id;
+  const id = (await call(request, "mockCreate", { school_year: mockYear + 4, round: 1, title: "가상 1차 모의고사" })).id;
   await call(request, "mockItemAdd", { id, subject: "math", items: [{ no: "1", area: "대수", max: 60 }, { no: "2", area: "기하", max: 40 }, { no: "3", area: "", max: 5 }] });
   await call(request, "mockItemAdd", { id, subject: "sci", items: [{ no: "1", area: "물리", max: 100 }] });
   await open(page, `${id}/manage`);
   await page.getByRole("button", { name: "+ 새 시험 만들기" }).first().click();
   const dlg = page.getByRole("dialog", { name: "새 시험 만들기" });
-  await dlg.getByLabel("학년도").fill("2032");
+  await dlg.getByLabel("학년도").fill(String(mockYear + 4));
   await expect(dlg).toContainText("1차 시험의 문항 구성");
   await dlg.getByRole("button", { name: "만들기", exact: true }).click();
   await expect(page).toHaveURL(/\/settings/);

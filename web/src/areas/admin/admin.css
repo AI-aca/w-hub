@@ -103,6 +103,8 @@ i.brand-txt{width:30px;height:30px;border-radius:var(--r-m);background:var(--gol
 .mq-ck{width:18px;height:18px}
 .mq tr.mq-unsure td{background:var(--warn-soft)}
 .mq-cmp td.mq-tests{text-align:left}
+.mq-tick{display:flex;align-items:center;gap:var(--sp-2);min-height:32px;cursor:pointer}
+@media (max-width:767px){.mq-tick{min-height:44px}}
 .mq-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--sp-2);margin-top:var(--sp-3)}
 .mq-acts.mq-one{grid-template-columns:minmax(180px,240px)}
 .btn.mq-act{height:auto;min-height:56px;flex-direction:column;gap:var(--sp-hair);white-space:nowrap;text-align:center;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m)}
