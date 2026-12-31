@@ -11,11 +11,13 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { loadList, M, nameIn, saving, type Subj, SUBJ_KO, syncSheet } from "./state";
 
-interface Point { id: number; at: string; email: string; by_name: string; cells: number; removed: number; items: number; revived: number }
+interface Point { id: number; at: string; email: string; by_name: string; cells: number; removed: number; items: number; revived: number; by?: string }
 interface Cell { a: number; i: number; who: string; no: string; now: number | null; to: number | null; email: string; by_name: string; other: boolean }
 interface Item { no: string; area: string; max: number; after: string; dup: boolean; exact: boolean; scores: number }
 interface Change { no: string; what: string; now: string | number; to: string | number }
 interface Plan { items: Item[]; changes: Change[]; kept: string[]; many: number; later: number; lost: number; full: [number, number]; total: number; others: number; cells: Cell[]; back: { name: string; center: string; scores: number }[]; over: string[]; locked: number; gone: number; sig: string }
+/** 한 일 앞에 붙는 말: 손으로 친 것은 '점수' */
+const BY: Record<string, string> = { paste: "붙여넣기", import: "엑셀 가져오기", revert: "되돌리기" };
 const v = (n: number | null) => (n == null ? "빈칸" : String(n));
 
 export function openRestore(app: App): void {
@@ -60,7 +62,7 @@ export function openRestore(app: App): void {
       <div class="tbox" style="max-height:420px;overflow:auto"><table class="t" aria-label="되돌아갈 때">
         <thead><tr><th>언제</th><th>누가</th><th>한 일</th><th>되돌리기</th></tr></thead>
         <tbody>${st.rows.map((p, n) => html`<tr><td>${dtcell(p.at)}</td><td>${personName(p.email, p.by_name, app.me.user)}</td>
-          <td>${[p.cells ? `점수 ${p.cells}칸` : "", p.items ? `문항 ${p.items}개 삭제` : "", p.revived ? `문항 ${p.revived}개 되살림` : "", p.removed ? `응시자 ${p.removed}명 삭제` : ""].filter(Boolean).join(" · ")}</td>
+          <td>${[p.cells ? `${BY[p.by ?? ""] ?? "점수"} ${p.cells}칸` : "", p.items ? `문항 ${p.items}개 삭제` : "", p.revived ? `문항 ${p.revived}개 되살림` : "", p.removed ? `응시자 ${p.removed}명 삭제` : ""].filter(Boolean).join(" · ")}</td>
           <td>${n === 0 ? html`<span class="note">지금 상태</span>` : html`<button class="btn sm" @click=${() => void look({ id: p.id, at: p.at })}>이때 점수로 되돌리기</button>`}</td></tr>`)}
           ${st.more ? nothing : html`<tr><td colspan="3">맨 처음(위 기록들이 있기 전)</td><td><button class="btn sm" @click=${() => void look({ id: 0, at: null })}>이때 점수로 되돌리기</button></td></tr>`}</tbody></table></div>
       ${st.more ? html`<p class="note" style="margin:8px 0 0">최근 ${st.rows.length}번까지 보입니다. 더 앞의 칸은 [바뀐 내역]에서 하나씩 되돌릴 수 있습니다.</p>` : nothing}`}`;
