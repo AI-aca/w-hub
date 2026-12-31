@@ -20,6 +20,7 @@
 // 주(주차) = 같은 주차 이름의 수업들(비면 날짜) — 노트 미흡의 주별 합과 경보(lib/weekly_alerts.ts)의 주에 쓴다. 출결·교재·태도는 주가 아니라 수업마다 센다.
 
 import { R9, rankAmong as rankOf } from "./round1.ts";
+import { CAR_FILLED, FILLED, REV_FILLED } from "./week_has.ts";
 import { actPoint, actScore, hwScore, reviewScore, seenScore } from "./week_score.ts";
 
 /** 규칙 줄(class.rules)이 없는 과정의 기본값 = 구성 정리 문서(항목 186). 줄은 평가 설정에서 [저장]할 때 모든 칸을 적어 생긴다(DB 칸 기본값은 옛 값이지만 쓰이지 않음) */
@@ -149,8 +150,8 @@ export function evaluate(inp: Input) {
   const recN = new Map<string, number>();
   for (const r of inp.records) {
     if (!ids.has(r.student_id) || r.subject_id == null || !subj.has(r.subject_id) || !weekOf.has(r.session_id)) continue;
-    if (!r.auto) recN.set(r.student_id, (recN.get(r.student_id) ?? 0) + 1);
     const n = weekOf.get(r.session_id)!, a = take(r.student_id, r.subject_id);
+    if (!r.auto && FILLED(r)) recN.set(r.student_id, (recN.get(r.student_id) ?? 0) + 1); // 넣었다가 모두 비운 빈 줄은 기록이 아니다(lib/week_has.ts)
     if (r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null) { a.any = true; if (!r.auto) a.typed = true; }
     if (r.att != null) a.attBy.set(r.session_id, Math.max(a.attBy.get(r.session_id) ?? 0, r.att === "결석" ? 2 : r.att === "지각" ? 1 : 0));
     if (r.book === true) a.bookBy.add(r.session_id);
@@ -163,7 +164,7 @@ export function evaluate(inp: Input) {
     if (r.test != null) a.tests.push(Number(r.test));
   }
   for (const x of inp.carried ?? []) {
-    if (!ids.has(x.student_id) || !subj.has(x.subject_id) || !(x.abs || x.late || x.book || x.beh)) continue;
+    if (!ids.has(x.student_id) || !subj.has(x.subject_id) || !CAR_FILLED(x)) continue;
     const a = take(x.student_id, x.subject_id);
     a.car = x; a.any = a.typed = true;
     recN.set(x.student_id, (recN.get(x.student_id) ?? 0) + 1);
@@ -172,7 +173,7 @@ export function evaluate(inp: Input) {
   for (const x of inp.reviews) if (ids.has(x.student_id) && subj.has(x.subject_id)) {
     const k = `${x.student_id}|${x.subject_id}`;
     rev.set(k, [...(rev.get(k) ?? []), x]);
-    recN.set(x.student_id, (recN.get(x.student_id) ?? 0) + 1);
+    if (REV_FILLED(x)) recN.set(x.student_id, (recN.get(x.student_id) ?? 0) + 1); // 지운 복습 점수(점수 없이 응시)도 기록이 아니다
   }
   const W = Object.fromEntries(Object.entries(rules.weights).map(([k, v]) => [k, Number(v)]));
   const cw = { m: Number(rules.cat_weights[MATH] ?? 60), s: Number(rules.cat_weights[SCI] ?? 40) };

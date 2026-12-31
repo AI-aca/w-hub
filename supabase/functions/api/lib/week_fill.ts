@@ -6,11 +6,6 @@ import type { Tx } from "./db.ts";
 import { classFor, type Enr, type Member, type MoveRow, pausedOn } from "./class_on.ts";
 import { ready0060, SCI } from "./class_sci.ts";
 
-/** 기록 줄에 값이 하나라도 있는가 */
-export const FILLED = (r: Record<string, unknown>) => ["att", "book", "beh", "nt", "hw", "act", "act_g", "test", "mock"].some((k) => r[k] != null);
-/** 복습 테스트 칸에 값이 있는가(점수, 또는 응시가 아닌 표시) — 복습만 넣은 학생도 '입력'으로 센다(총괄 12-22: 복습만 넣으면 '0/2명 입력'으로 보였음) */
-export const REV_FILLED = (v: Record<string, unknown>) => v.score != null || (v.state != null && v.state !== "응시");
-
 export interface FillRow {
   session_id: number; on_date: string; start_t: string; week_label: string; week_id: number | null;
   class_id: number; subject_id: number | null; staff_id: string | null; active: boolean; total: number; filled: number;
@@ -23,7 +18,7 @@ export async function fillRows(tx: Tx, t: { id: number; course_id: number }): Pr
   // 한 번에 받는다(홈 0.5초 — DB 를 오가는 횟수가 시간의 대부분). 반 이력은 classOn · pausedOn 이 보는 칸만(lib/class_on.ts membersOf 와 같은 줄)
   // 수학 반과 과학 반을 따로 두는 과정(0060)이면 과학 과목 번호(sci)와 이력의 구분(track)도 — 꺼진 과정은 sci 가 비고 과학 반 이력을 보지 않는다
   const r60 = await ready0060(tx);
-  // 값이 있는 학생만 칸마다 묶는다(기록이 수만 줄이어도 칸 수만큼만). 조건 = 위 FILLED · REV_FILLED
+  // 값이 있는 학생만 칸마다 묶는다(기록이 수만 줄이어도 칸 수만큼만). 조건 = lib/week_has.ts FILLED · REV_FILLED
   const [q] = await tx`select
     (select coalesce(json_agg(c order by c.on_date, c.start_t, c.session_id, c.class_id), '[]') from (
        select s.id as session_id, s.on_date::text as on_date, coalesce(s.start_t, '') as start_t, s.week_label, s.week_id, c.class_id, c.subject_id, c.staff_id, k.active

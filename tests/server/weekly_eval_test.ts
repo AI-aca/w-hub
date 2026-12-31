@@ -514,6 +514,9 @@ Deno.test("주간 기록 빈칸의 기본값: 과제 빈칸 B · 결석 D(넣은
   deepStrictEqual(hw(4), { 가: "B", 나: "B", 다: "B", 마: "B" });
   deepStrictEqual(hw(5), {}, "넣기 전 수업은 줄을 만들지 않음");
   deepStrictEqual(out.filter((r) => r.student_id === "라"), [], "기록이 하나도 없는 학생");
+  // 넣었다가 모두 비운 학생(빈 줄만 남음)도 기록이 하나도 없는 학생 — 같은 수업에 다른 학생의 기록이 있어도 채우지 않는다
+  const wiped = withDefaults([rec(1, "가", { att: "출석" }), rec(1, "라")], [cell(1, "2030-01-01"), cell(2, "2030-01-08")], ["가", "라"], day);
+  deepStrictEqual(wiped.map((r) => [r.student_id, r.hw]), [["가", "B"], ["라", null]], "모두 비운 학생의 빈 줄은 그대로");
   // 학기 중간에 들어온 학생('입반' 줄 — 넷째 주): 들어오기 전 세 주에는 B 가 채워지지 않아 과제 점수가 넣은 A 그대로 100점
   const inn = [{ id: 1, student_id: "바", on_date: "2030-01-22", from_class: null, to_class: 1, kind: "입반", note: "" }] as unknown as MoveRow[];
   const late = withDefaults([rec(1, "가", { hw: "B" }), rec(2, "가", { hw: "B" }), rec(3, "가", { hw: "B" }), rec(4, "바", { hw: "A" })], [cell(1, "2030-01-01"), cell(2, "2030-01-08"), cell(3, "2030-01-15"), cell(4, "2030-01-22")], ["가", "바"], { classOn: (s, d) => classOn({ student_id: s, class_id: 1, status: "active" }, s === "바" ? inn : [], d), pausedOn: () => false }).filter((r) => r.student_id === "바").map((r) => r.hw);
