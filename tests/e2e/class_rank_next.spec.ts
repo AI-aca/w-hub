@@ -315,7 +315,10 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   // 1차 리포트를 이제(2차가 시작한 뒤) 만들어도 들어감
   await page.goto(`/#/weiz/class/${t1}/report`);
   await page.getByRole("button", { name: "리포트 만들기" }).click(LOAD);
-  await page.getByRole("dialog", { name: "리포트 만들기" }).getByRole("button", { name: "만들기", exact: true }).click(LOAD);
+  const mk = page.getByRole("dialog", { name: "리포트 만들기" }), end = mk.getByLabel("끝 주");
+  await expect(end.locator("option:checked")).toHaveText(/^2차 1주차/); // 처음 값 = 기록이 있는 마지막 주. 1차 리포트는 끝 주를 1차로 고른다
+  await end.selectOption({ label: (await end.locator("option", { hasText: "1차 1주차" }).innerText()).trim() });
+  await mk.getByRole("button", { name: "만들기", exact: true }).click(LOAD);
   await expect(page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr").filter({ hasText: "가상빠짐" }).first()).toBeVisible(LOAD);
   await shot(page, 18, "1차_리포트에_그대로");
 });

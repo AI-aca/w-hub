@@ -38,6 +38,7 @@ async function open(page: Page, path: string, seen: string): Promise<void> {
 }
 
 test("새 학기 반 예정 알림: 시작일 전 안 보임 · 시작한 뒤 적용 전 두 자리에 보임 · 적용하면 사라짐", async ({ page, request }) => {
+  test.setTimeout(90_000); // 두 사람 로그인 · 여섯 화면을 차례로 연다(이 PC 에서 30초를 넘김)
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly', 'students')`);
   const cred = async (email: string) => await (await request.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
   S.owner = (await (await request.post(API, { headers: { origin: WEB }, data: { action: "login", credential: await cred("owner@test.kr") } })).json()).token;
