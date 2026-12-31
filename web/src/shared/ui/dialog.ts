@@ -282,21 +282,21 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   d.addEventListener("focusin", snap, true);
   d.addEventListener("pointerdown", snap, true);
   const isDirty = () => (opt.dirty ? opt.dirty() : [...touched].some((x) => x.isConnected && d.contains(x) && (!before.has(x) || valOf(x) !== before.get(x))));
-  // 저장 성공(성공 알림)이면 '고친 것'을 지우되, 이 창에서 단추를 누르거나 칸에서 Enter 를 친 그때의 값만 저장된 것으로 친다
-  //   — 창과 상관없는 성공 알림(다른 곳 자동 저장 등)이 이 창의 고친 글을 지우지 않게, 누른 뒤 더 고친 칸은 그대로 고친 것(#156 확인 검수 낮음 3)
+  // 저장 성공(성공 알림)이면 '고친 것'을 지우되, 이 창에서 단추를 누르거나 칸에서 Enter 를 친 그때의 값만 저장된 것으로 친다 — 창과 상관없는 성공 알림(다른 곳 자동 저장 등)이 이 창의 고친 글을 지우지 않게, 누른 뒤 더 고친 칸은 그대로 고친 것(#156 확인 검수 낮음 3)
   let sent: Map<Element, string> | null = null;
   const mark = () => { er.clear(); sent = new Map([...touched].map((x) => [x, valOf(x)])); };
   const clean = () => { if (!sent) return; for (const [x, v] of sent) before.set(x, v); sent = null; };
-  let asking = false;
+  let asking = false, done = false; // done = 묻는 사이 저장이 됨(성공 알림). 보내는 것도 고친 것도 남지 않았으면 물음을 거둔다 — 저장 뒤에도 열려 있는 창(요청 답글)에서 끝난 저장을 계속 묻지 않게(총괄 01-01)
+  const quit = () => { if (asking && done && !opt.leave?.("close") && !isDirty()) q?.close(); };
   const cancel = () => {
     if (shut || asking) return;
     const la = opt.leave?.("close") ?? null;
     if (!la && !isDirty()) { close(); return; }
-    asking = true;
-    void ask("닫을까요?", la?.msg ?? "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", la?.go ?? "버리고 닫기", la?.stay ?? "취소").then((y) => { asking = false; if (y) close(); }); q = top();
+    asking = true; done = false;
+    void ask("닫을까요?", la?.msg ?? "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", la?.go ?? "버리고 닫기", la?.stay ?? "취소").then((y) => { asking = false; if (y) close(); }); q = top(); if (q) q.clean = () => { clean(); done = true; quit(); };
   };
   // 오류 줄은 본문을 다시 그리지 않고 글만 바꾼다(다시 그리면 live() 로 묶인 칸이 저장된 값으로 되돌아가 사람이 쓴 글이 없어짐 — 총평 3000자 넘김 등)
-  const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); if (opt.lock) d.querySelector(".db")?.toggleAttribute("inert", opt.lock()); er.show(); below.look(); } };
+  const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); if (opt.lock) d.querySelector(".db")?.toggleAttribute("inert", opt.lock()); er.show(); below.look(); quit(); } };
   const onEdit = (e: Event) => {
     const t = e.target;
     if (isField(t)) touched.add(t);

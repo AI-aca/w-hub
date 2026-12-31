@@ -90,7 +90,7 @@ test("새로 고침: 치던 글이 있으면 물음 · 머무르면 글이 그�
     await reload(page, true);
     await expect(c, `${why}: 머무르면 친 글이 그대로`).toHaveValue(v);
     await c.blur();
-    await expect(page.locator(".main .saving")).toHaveCount(0);
+    await expect(page.locator(".main .savest"), `${why}: 저장이 끝날 때까지(가는 중이면 묻는 것이 맞음)`).toHaveText("저장됨");
     expect(await reload(page, false), `${why}: 저장된 뒤`).toBe(0);
     await expect(c, `${why}: 칸을 떠나면 저장됨`).toHaveValue(v);
   }
