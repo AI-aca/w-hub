@@ -8,6 +8,7 @@ import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { D, GATE_BLANK, GATE_CLS, gateOf, loadDiag, noTermText, STAGE_KO } from "./state";
 import { reportLinks } from "./student";
+import { noPicText } from "./nopic";
 import { askNote } from "./owner";
 
 const AREA_KO = ["영역 1 · 학업역량", "영역 2 · 진로적합성", "영역 3 · 인성"];
@@ -56,7 +57,7 @@ export function summaryCard(app: App): TemplateResult {
       ${bar("전체 합계", cur, am.reduce((a, b) => a + b, 0) || 400, best)}
       ${!old ? nothing : !ac.length ? html`<p class="note" style="margin:6px 0 0" data-testid="area-note">저장된 채점 근거가 없어 영역별 점수를 나눌 수 없습니다.</p>`
         : Math.abs(sum - cur) > 0.005 ? html`<p class="note" style="margin:6px 0 0" data-testid="area-note">영역별 점수의 합(${nt(sum)}점)이 전체 합계(${nt(cur)}점)와 ${nt(Math.abs(sum - cur))}점 다릅니다. 전체 합계는 채점할 때 저장한 점수이고, 영역별 점수는 저장된 근거로 다시 계산한 것입니다.</p>` : nothing}
-      ${d.summary ? html`<h4 style="margin:14px 0 6px">총평</h4><p style="margin:0;white-space:pre-wrap">${d.summary}</p>` : nothing}
+      ${d.summary ? html`<h4 style="margin:14px 0 6px">총평</h4><p style="margin:0;white-space:pre-wrap">${noPicText(d.summary)}</p>` : nothing}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><span class="note">${d.has_advice ? "" : "조언이 아직 없습니다. "}진단 결과표(30개 항목·실행 계획·인쇄·PDF):</span>
         ${D.id ? reportLinks(app, D.id, d) : nothing}</div>
     </div></div>`;
