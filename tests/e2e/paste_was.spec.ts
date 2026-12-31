@@ -36,27 +36,26 @@ test.beforeAll(async ({ request: rq }) => {
 });
 
 /** 엑셀에서 복사한 세로 두 칸을 그 칸부터 붙여넣기 */
-const paste = async (at: Locator, text: string) => {
+const paste = async (at: Locator, text: string, ask = false) => {
   await at.focus();
   await at.evaluate((el, t) => { const d = new DataTransfer(); d.setData("text/plain", t); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, text);
-  // 값이 든 칸을 바꾸면 먼저 묻는다(내신). 빈 칸만 채우면 묻지 않으므로 있을 때만
-  await at.page().getByRole("dialog", { name: "이미 값이 있는 칸을 바꿉니다" }).getByRole("button", { name: "계속", exact: true }).click({ timeout: 3_000 }).catch(() => {});
+  if (ask) await at.page().getByRole("dialog", { name: "이미 값이 있는 칸을 바꿉니다" }).getByRole("button", { name: "계속", exact: true }).click(); // 내신: 값이 든 칸을 바꾸면 먼저 묻는다
 };
 /** 답을 한 번 잃은 뒤 고친 표를 붙이면 들어감 → 또 잃은 뒤 다른 분이 한 칸을 바꾸면 하나도 안 들어감 */
-async function twice(p: Page, action: string, at: Locator, v: [string, string][], now: () => Promise<unknown[]>, saved: (x: [string, string]) => unknown[], other: () => Promise<unknown>, last: unknown[]): Promise<void> {
+async function twice(p: Page, action: string, at: Locator, v: [string, string][], now: () => Promise<unknown[]>, saved: (x: [string, string]) => unknown[], other: () => Promise<unknown>, last: unknown[], ask = false): Promise<void> {
   let lose = true, lost = 0;
   await p.route(API, async (r) => {
     if (!lose || r.request().method() !== "POST" || r.request().postDataJSON()?.action !== action) return r.fallback();
     await r.fetch(); lose = false; lost++; await r.abort("internetdisconnected");
   });
-  await paste(at, v[0].join("\n")); await expect.poll(() => lost, LOAD).toBe(1);
+  await paste(at, v[0].join("\n"), ask); await expect.poll(() => lost, LOAD).toBe(1);
   expect(await now(), "답만 잃음 — 서버에는 들어감").toEqual(saved(v[0]));
   await expect(p.locator("#toasts .toast.bad").first()).toBeVisible(LOAD);
-  await paste(at, v[1].join("\n"));
+  await paste(at, v[1].join("\n"), ask);
   await expect.poll(now, { ...LOAD, message: "고친 표가 들어감" }).toEqual(saved(v[1])); await expect(p.getByText("칸을 붙여넣어 저장했습니다", { exact: false }).first()).toBeVisible(LOAD);
   await expect(at).toHaveValue(v[1][0]);
-  lose = true; await paste(at, v[2].join("\n")); await expect.poll(() => lost, LOAD).toBe(2); expect(await now()).toEqual(saved(v[2]));
-  await other(); await paste(at, v[3].join("\n"));
+  lose = true; await paste(at, v[2].join("\n"), ask); await expect.poll(() => lost, LOAD).toBe(2); expect(await now()).toEqual(saved(v[2]));
+  await other(); await paste(at, v[3].join("\n"), ask);
   await expect(p.getByText(/다른 분|다른 사람|먼저 바/).first(), "다른 분이 바꾼 것은 전처럼 알림").toBeVisible(LOAD); expect(await now(), "하나도 넣지 않음").toEqual(last);
   await p.unrouteAll({ behavior: "wait" });
 }
@@ -65,7 +64,7 @@ test("내신 성적 표: 고친 표를 다시 붙이면 들어가고, 다른 분
   await openAs(p, ME, `/#/weiz/naesin?c=${S.center.id}&y=${year}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`, 45_000);
   const rows = async () => ((await call(rq, "naesinExamGet", { id: S.naesin })).rows as J[]).sort((a, b) => a.name < b.name ? -1 : 1);
   await twice(p, "naesinPaste", p.getByLabel("되붙임중 중2 가상가 점수"), [["80", "70"], ["85", "75"], ["88", "78"], ["89", "79"]], async () => (await rows()).map((r) => r.score), (x) => x.map(Number),
-    async () => call(rq, "naesinCell", { id: S.naesin, attempt_id: (await rows())[1].id, field: "score", value: "33", from: 78 }), [88, 33]);
+    async () => call(rq, "naesinCell", { id: S.naesin, attempt_id: (await rows())[1].id, field: "score", value: "33", from: 78 }), [88, 33], true);
 });
 
 test("기출 문항 표: 고친 표를 다시 붙이면 들어가고, 다른 분이 바꿨으면 하나도 안 들어감", async ({ page: p, request: rq }) => {
