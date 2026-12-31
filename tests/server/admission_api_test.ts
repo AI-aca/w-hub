@@ -634,6 +634,21 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 학생 시트에만 
   ok(!JSON.stringify(logs[0].detail).includes("가상 답 첨삭 메모"), "기록에 첨삭 글 없음");
 }});
 
+Deno.test({ name: "엑셀 백업: 합불 여섯 칸은 화면과 같은 낱말(합격 · 불합격 · 발표 전), 넣지 않은 칸은 빈 채로 — DB 값은 그대로", ...opts, fn: async () => {
+  const [ct] = await sql`select id::int as id from org.centers where workspace_id = 'weiz' order by id limit 1`;
+  const id = ok200(await W(T.owner, "studentSave", { name: "가상합불", center_id: ct.id, school_name: "가상중학교" })).id as string;
+  ok200(await W(T.owner, "studentTrackSave", { student_id: id, school_year: 2028 }));
+  const [t] = await sql`select id from people.student_tracks where student_id = ${id}`, v = ["합", "대기", "", "불", "합", "대기"];
+  await sql`insert into admission.profiles (track_id, gifted_1st, gifted_2nd, gifted_final, result_1st, result_2nd, result_final) values (${t.id}, ${v[0]}, ${v[1]}, ${v[2]}, ${v[3]}, ${v[4]}, ${v[5]})
+    on conflict (track_id) do update set gifted_1st = excluded.gifted_1st, gifted_2nd = excluded.gifted_2nd, gifted_final = excluded.gifted_final, result_1st = excluded.result_1st, result_2nd = excluded.result_2nd, result_final = excluded.result_final`;
+  const rows = (ok200(await W(T.ad, "admBackup")).sheets as J[]).find((x) => x.name === "학생")!.rows as unknown[][], at = rows[0].indexOf("영재학교 1차");
+  eq(rows[0].slice(at, at + 6), ["영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종"]);
+  eq(rows.find((r) => r[0] === "가상합불")!.slice(at, at + 6), ["합격", "발표 전", "", "불합격", "합격", "발표 전"]);
+  const [p] = await sql`select gifted_1st a, gifted_2nd b, gifted_final c, result_1st d, result_2nd e, result_final f from admission.profiles where track_id = ${t.id}`;
+  eq(Object.values(p), v, "DB 값");
+  await sql`delete from admission.profiles where track_id = ${t.id}`; await sql`delete from people.student_tracks where id = ${t.id}`; await sql`delete from people.students where id = ${id}`;
+}});
+
 Deno.test({ name: "엑셀 백업: 이름 · 번호가 같은 학생이 둘이면 모든 시트의 이름에 학교와 센터를 붙여 가름 · 하나뿐인 학생은 이름 그대로", ...opts, fn: async () => {
   const ids: string[] = [], [ct] = await sql`select id::int as id, name from org.centers where workspace_id = 'weiz' order by id limit 1`;
   for (const school of ["가상첫중", "가상둘중"]) {
