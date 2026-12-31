@@ -32,7 +32,7 @@ export async function newStudentAccess(tx: Tx, me: Me, ws: string, via: unknown)
 
 /** 여러 명 등록 한 줄의 결과(화면이 줄마다 쉬운 말로 보인다) */
 export type BulkResult =
-  | { key: string; result: "saved" | "existing"; id: string; sci: boolean }
+  | { key: string; result: "saved" | "existing"; id: string; sci: boolean; /** 답만 잃은 앞 등록이 이미 들어가 있어 그 학생을 고침 — 고치기 전 이름 */ fixed?: string }
   | { key: string; result: "no_name" }
   | { key: string; result: "same"; same: { id: string; name: string; name_no: number; same_tag: string; school_name: string; center_id: number | null }; next_no: number }
   | { key: string; result: "failed"; message: string };

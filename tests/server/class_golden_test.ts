@@ -199,6 +199,21 @@ Deno.test({ name: "계산 고정: 지금 화면이 쓰는 조회의 응답이 �
   eq(diff, [], `응답이 달라진 조회: ${diff.join(", ")}`);
 }});
 
+Deno.test({ name: "학생 화면 [실전특강] 탭의 평가 = 평가 화면의 그 학생 줄 · '최근 모의고사 N번'의 N = 그 학생이 본 회 수(값 대조 2026-12-31)", ...opts, fn: async () => {
+  let seen = 0, fewer = 0;
+  for (const cls of w.classes[0]) {
+    const kids = (await W("owner", "evalClass", { term_id: w.terms[0], class_id: cls })).json.rows as J[];
+    for (const k of kids.slice(0, 12)) {
+      const c = ((await W("owner", "studentClass", { id: k.student_id })).json.courses as J[]).find((x) => x.class_id === cls && x.weekly?.eval);
+      if (!c) continue; // 기록이 없는 학생은 평가가 없음
+      const d = (await W("owner", "evalClass", { term_id: c.term_id, class_id: cls })).json, me = d.rows.find((x: J) => x.student_id === k.student_id), e = c.weekly.eval;
+      eq([e.final, e.rank, e.math, e.sci, e.mock_recent, e.mock_n], [me.final, me.rank, me.math, me.sci, me.mockRecent, me.trend.length], `${cls} ${k.student_id}`);
+      seen++; if (me.trend.length < d.rounds.filter((x: J) => x.has).length) fewer++;
+    }
+  }
+  ok(seen > 5 && fewer > 0, `반보다 적게 본 학생이 있어야 뜻이 있다: 본 학생 ${seen} · 적게 본 학생 ${fewer}`);
+}});
+
 Deno.test({ name: "리포트 기간(0044): 3회씩과 같은 기간을 저장해도 리포트 · 집중관리 응답이 고치기 전과 같음 · 저장본을 지우면 처음으로", ...opts, fn: async () => {
   if (WRITE) return;
   const want = JSON.parse(await Deno.readTextFile(GOLD)) as Record<string, string>;

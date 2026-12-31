@@ -337,7 +337,7 @@ button.lnk:disabled{opacity:.45;cursor:not-allowed}
 table.g td.act{text-align:center}
 /* 좁은 화면의 [화면 목록] · 조건 요약 단추도 보통 단추와 같은 꼴(알약 · 같은 테두리 · 짙은 글자 · 600) — 단추 모양 두 가지(주된 · 보통)만(A) */
 .sidebtn,.cond-sum{border-radius:var(--r-pill);border-color:var(--brand-line);color:var(--head);font-weight:600}
-.cond-sum{padding:0 var(--sp-4)}
+.cond-sum{padding:var(--sp-1) var(--sp-4)} /* 요약이 두 줄이면 알약도 따라 커짐(높이를 못 박으면 글이 위아래 테두리에 닿음) */
 .cond-sum .cond-v{font-weight:400;color:var(--ink)}
 
 /* ── 항목 117 총괄 12-19 판정 고침 ──
