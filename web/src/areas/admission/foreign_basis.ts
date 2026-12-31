@@ -148,15 +148,18 @@ function cardsView(cards: Card[], admin: boolean): TemplateResult {
 /** 점수 글자 끝 경광등(원본 🚨) 대신 — 생기부 목록 '주의' 칩과 같은 말·같은 풀이 */
 const ALERT_WHY = "영어 B 이하 또는 국어·사회 B 이하";
 const ALERT = html`<span class="chip bad" title=${ALERT_WHY}>주의</span>`;
-/** 카드 제목: 그림 글자를 떼고, '[컷오프 위험]' 은 칩으로 */
+/** 서버가 붙이는 경고 말 둘. 뒤의 것은 서버 함수를 새로 넣기 전까지 오는 옛 말(보이는 것은 늘 앞의 말) */
+const RISK = "동점이면 밀릴 수 있음", RISK_IN = [`[${RISK}]`, "[컷오프 위험]"], WEAK = "동점일 때 불리한 요인", WEAK_IN = [`(${WEAK})`, "(컷오프 감점 요인)"];
+const cut = (t: string, marks: string[]): string => marks.reduce((s, m) => s.replace(m, ""), t).trim();
+/** 카드 제목: 그림 글자를 떼고, '[동점이면 밀릴 수 있음]' 은 칩으로 */
 function cardTitle(t: string): TemplateResult {
-  const p = noPic(t), risk = p.includes("[컷오프 위험]");
+  const p = noPic(t), risk = RISK_IN.some((m) => p.includes(m));
   if (p.includes("[성적 없음]")) return html`${p.replace("[성적 없음]", "").trim()} <span class="chip warn">성적 없음</span>`;
-  return html`${risk ? p.replace("[컷오프 위험]", "").trim() : p}${risk ? html` <span class="chip bad">컷오프 위험</span>` : nothing}`;
+  return html`${risk ? cut(p, RISK_IN) : p}${risk ? html` <span class="chip bad">${RISK}</span>` : nothing}`;
 }
-/** 근거 한 줄: 🚨(컷오프 감점 요인) → 칩, ⚠️(학폭 기록) → 칩, ✅ 는 뗌 */
+/** 근거 한 줄: 🚨(동점일 때 불리한 요인) → 칩, ⚠️(학폭 기록) → 칩, ✅ 는 뗌 */
 function quoteLine(q: string): TemplateResult {
-  if (q.includes("🚨")) return html`<li>${noPic(q).replace("(컷오프 감점 요인)", "").trim()} <span class="chip bad">컷오프 감점 요인</span></li>`;
+  if (q.includes("🚨")) return html`<li>${cut(noPic(q), WEAK_IN)} <span class="chip bad">${WEAK}</span></li>`;
   if (q.startsWith("⚠️")) return html`<li><span class="chip bad">주의</span> ${noPic(q)}</li>`;
   return html`<li>${noPic(q)}</li>`;
 }

@@ -145,7 +145,7 @@ export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
   subject: { name: "이름", category: "구분", emoji: "이모지", sort: "순서", active: "목록에 보이기", "": "과목" },
   class: { name: "이름", short: "약어", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "담임", cap: "정원", rank_grp: "석차 묶음", "": "반" },
   rules: { "*": "평가·경보 기준" }, mock_max: { max_score: "만점" }, cut: Object.fromEntries(GROUPS.map((g, i) => [`g${i}`, g])),
-  hope: { hope1: "1지망", hope2: "2지망" }, report: { body: "총평", all: "총평 · 실행 계획", ...PLAN_KO }, carried: { abs: "결석", late: "지각", book: "교재 미지참", beh: "태도 지적" },
+  hope: { hope1: "1지망", hope2: "2지망" }, report: { body: "총평", all: "총평 · 실행 계획", hide: "리포트", back: "리포트 되살림", purge: "리포트 정말 삭제", ...PLAN_KO }, carried: { abs: "결석", late: "지각", book: "교재 미지참", beh: "태도 지적" },
 };
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
 const RULE_KO: Record<string, string> = { att: "출석", book: "교재", beh: "태도", act: "발표", hw: "과제", test: "테스트", mock: "평가" };
@@ -205,12 +205,13 @@ export async function refName(tx: Tx, table: "classes" | "subjects" | "staff", i
 /** 반편성 칸 바뀐 내역: 반(그때 이름 {id, name})·수강 상태·반편성 점수 셋·메모 중 바뀐 칸마다 한 줄(rosterSave 옛 길·칸 길·되돌리기 공용) */
 export const ROSTER_LOG_FIELDS = ["class_id", "status", "alg", "geo", "com", "note", "prev_class", "homeroom_staff_id"];
 export async function rosterLog(tx: Tx, ws: string, email: string, courseId: number, studentId: string, kind: "edit" | "undo",
-  before: Record<string, unknown>, after: Record<string, unknown>): Promise<number[]> {
+  before: Record<string, unknown>, after: Record<string, unknown>, /** 담임을 적은 학기(0057) — 담임 줄에만 학기를 남긴다 */ homeTerm: number | null = null): Promise<number[]> {
   const list: Change[] = [];
+  const [ht] = homeTerm != null && !same(before.homeroom_staff_id, after.homeroom_staff_id) ? await tx`select name from class.terms where id = ${homeTerm}` : [];
   for (const f of ROSTER_LOG_FIELDS) {
     if (same(before[f], after[f])) continue;
     const ref = f === "class_id" ? "classes" : f === "homeroom_staff_id" ? "staff" : null; // 반·담임은 그때 이름 {id, name}
-    list.push({ course_id: courseId, target: "roster", kind, field: f, student_id: studentId,
+    list.push({ course_id: courseId, target: "roster", kind, field: f, student_id: studentId, ...(ht && f === "homeroom_staff_id" ? { term_id: homeTerm, label: String(ht.name) } : {}),
       before: ref ? await refName(tx, ref, before[f]) : before[f] ?? null, after: ref ? await refName(tx, ref, after[f]) : after[f] ?? null });
   }
   return await logChanges(tx, ws, email, list);

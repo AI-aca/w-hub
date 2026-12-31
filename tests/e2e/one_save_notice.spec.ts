@@ -91,7 +91,7 @@ test.beforeAll(async ({ request }) => {
   await apiCall(request, "dailyEntrySave", { day: DAY, values: { type: "new", course: "regular", student_name: "가상보고일", grade: 5, amount: 300000 } }, S.owner, "yonsei");
 });
 
-const roster = async (rq: APIRequestContext) => ((await call(rq, "rosterList", { course_id: S.course })).rows as J[])[0];
+const roster = async (rq: APIRequestContext) => ((await call(rq, "rosterList", { course_id: S.course, term_id: S.term })).rows as J[])[0];
 const openHope = async (page: Page) => {
   await openAs(page, "owner@test.kr", cls("dash"));
   await page.locator("table.ev tbody tr", { hasText: NAME }).locator('[data-act="detail"]').click();
