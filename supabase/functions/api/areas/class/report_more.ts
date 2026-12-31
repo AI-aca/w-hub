@@ -187,7 +187,6 @@ export function novTitle(names: string[]): string {
   if (names.length > 1 && m.every((x) => x && x[1] === m[0]![1])) return `${m[0]![1]}월 ${m.map((x) => x![2]).join("·")}차`;
   return names.join(" · ");
 }
-const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
 /** 11월 진단 리포트 자료(반 하나). ids = 기간 0 의 시험 번호 */
 export async function novData(tx: Tx, ws: string, t: { id: number; course_id: number }, classId: number, ids: number[],
@@ -270,7 +269,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
   const full = fullIn(W);
   const shorts = names.map((n) => n.replace(/^\d+월 /, "")), sumLabel = `${shorts.join("·").replace(/차·/g, "·")} 합계 (${round1(R.reduce((p, m) => p + full(m), 0))})`;
   const clsSum = R.every((m) => st.round[m]) ? R.reduce((p, m) => p + st.round[m].comp, 0) : null;
-  const dateOf = (m: number) => { const d = list[m - 1]?.date; return d ? md(d) : ""; };
+  const dateOf = (m: number) => list[m - 1]?.date ?? "";
   const reports: Record<string, unknown>[] = [];
   for (const r of took) {
     const pm = (f: "comp" | "math" | "sci") => mean(nums(r.trend.map((x) => x[f])));
