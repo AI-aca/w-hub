@@ -1,4 +1,4 @@
-// 주간 기록을 휴대폰으로 넣기(항목 218): 항목 하나씩 반 전체 · 학생씩 넣기 · 남은 학생 모두 출석 · 아직 안 보낸 칸. 폭 390 x 844 와 360 x 740.
+// 주간 기록을 휴대폰으로 넣기(항목 218): 항목 하나씩 반 전체 · 한 명씩 넣기 · 남은 학생 모두 출석 · 아직 안 보낸 칸. 폭 390 x 844 와 360 x 740.
 //   넣은 값은 PC 표 · 새로 고침 뒤 · 평가에서 다시 본다. 자료는 모두 가상(파일마다 DB 를 비우고 스스로 만든다).
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { apiCall, type J, settled, token } from "./daily_kit";
@@ -302,17 +302,17 @@ test("담당이 아닌 반은 못 넣음(단추가 꺼짐 · 서버도 거절) �
   await expect.poll(async () => (await row("가상나반이", S.s1, S.B)).att, LOAD).toBe("지각");
 });
 
-test("학생씩 넣기 · 주 · 과목 · 반 · 학기를 바꾼 뒤에도 고른 항목 그대로, 값은 섞이지 않음 · 뒤로 가기", async ({ page }) => {
+test("한 명씩 넣기 · 주 · 과목 · 반 · 학기를 바꾼 뒤에도 고른 항목 그대로, 값은 섞이지 않음 · 뒤로 가기", async ({ page }) => {
   await wipe();
   await open(page);
   await item(page, "hw").click();
   await btn(page, N[0], "A").click();
   await expect(savest(page)).toHaveText("저장됨", LOAD);
-  await page.getByRole("button", { name: "학생씩 넣기" }).click();
+  await page.getByRole("button", { name: "한 명씩 넣기" }).click();
   await expect(page.locator(".wkp-cards .card")).toHaveCount(15);
   await expect(page.getByLabel(`${N[0]} 과제`, { exact: true })).toHaveValue("A");
   await fits(page, "학생씩 390"); await shot(page, "08_학생씩_넣기");
-  await page.getByRole("button", { name: "항목씩 넣기" }).click();
+  await page.getByRole("button", { name: "반 전체 넣기" }).click();
   await expect(item(page, "hw")).toHaveAttribute("aria-pressed", "true");
   const cond = async (l: string, v: string) => {
     const s = page.locator(".cond").getByLabel(l, { exact: true });

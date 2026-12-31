@@ -1,4 +1,4 @@
-// 실전특강 › 주간 기록 › 주간 입력의 휴대폰 화면(767 아래, 항목 218): 항목 하나를 고르고 반 전체를 한 번에 넣는다(항목씩 넣기). 학생 카드(학생씩 넣기)는 week_now.ts 그대로.
+// 실전특강 › 주간 기록 › 주간 입력의 휴대폰 화면(767 아래, 항목 218): 항목 하나를 고르고 반 전체를 한 번에 넣는다(반 전체 넣기). 학생 카드(한 명씩 넣기)는 week_now.ts 그대로.
 //   그리는 부분(phoneView)은 명단 · 항목 목록 · 저장 함수만 받는다 — 반 · 과목 · 회차가 무엇인지 모른다(반 짜임이 바뀌어도 부르는 쪽만 고친다).
 //   저장 · 덮어쓰기 막이는 PC 표와 같은 길(week_state.ts send → recordSave). [남은 학생 모두 출석]만 여러 칸을 한 번에 넣는 길(recordsPaste)에 '고치기 전 값 = 빈 칸'을 붙여 보낸다.
 //   못 보낸 칸은 휴대폰에 남기지 않는다(총괄 결정 4 — 학생 기록이 기기에 남지 않게). 그 대신 몇 칸을 아직 못 보냈는지 늘 보이는 자리에 크게 둔다(unsentBar).
@@ -47,8 +47,8 @@ function filled(s: PhoneSheet, f: Field): [number, number] {
 /** 고른 항목 단추가 옆으로 밀려 안 보이면 보이게(다른 반을 열어 줄이 새로 그려졌을 때) */
 const seen = (el?: Element): void => { if (el) queueMicrotask(() => { const b = el.querySelector<HTMLElement>("[aria-pressed=true]"); if (b) el.scrollLeft = b.offsetLeft - el.clientWidth / 3; }); };
 
-/** 보기 바꾸기(항목씩 · 학생씩). 지금의 [항목별] 탭(여러 주를 보는 표)과 다른 말로(총괄 결정 1) */
-export const phoneModes = (app: App): TemplateResult => html`<div class="wkp-by" role="group" aria-label="넣는 방법">${([["item", "항목씩 넣기"], ["kid", "학생씩 넣기"]] as const).map(([k, l]) =>
+/** 보기 바꾸기(반 전체 · 한 명씩). [한 항목씩 쓰기] 탭(여러 주를 보는 표)과 다른 말로(총괄 결정 12-31) */
+export const phoneModes = (app: App): TemplateResult => html`<div class="wkp-by" role="group" aria-label="넣는 방법">${([["item", "반 전체 넣기"], ["kid", "한 명씩 넣기"]] as const).map(([k, l]) =>
   html`<button class=${PH.by === k ? "on" : ""} aria-pressed=${PH.by === k ? "true" : "false"} @click=${() => { leave(); PH.by = k; app.redraw(); }}>${l}</button>`)}</div>`;
 
 /** 고르는 단추 줄(출결 · 과제 · 교재). cur = 보이는 값, why = 넣지 않은 기본값(def) · 결석이라 굳은 값(abs) */
@@ -77,7 +77,7 @@ function cell(s: PhoneSheet, r: Row, ri: number, f: Field, l: string): TemplateR
   return f === "test" ? html`<div class="wkp-steps">${s.num(r, ri, f)}</div>` : steps(s, r, ri, f, l);
 }
 
-/** 항목씩 넣기: 항목 줄(일곱 모두, 넘치면 옆으로 밂) → 그 항목의 반 전체 */
+/** 반 전체 넣기: 항목 줄(일곱 모두, 넘치면 옆으로 밂) → 그 항목의 반 전체 */
 export function phoneView(app: App, s: PhoneSheet): TemplateResult {
   const [f, l] = s.items.find(([k]) => k === PH.f) ?? s.items[0];
   const [done, all] = filled(s, "att"), left = all - done;

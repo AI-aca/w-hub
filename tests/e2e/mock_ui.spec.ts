@@ -181,6 +181,24 @@ async function twoPages(browser: Browser, path: string, aWho: [string, string], 
   return [a, b, async () => { await ca.close(); await cb.close(); }];
 }
 
+/** 고르는 창의 단추: 390 에서는 위아래로 놓여 모두 창 안(높이 44 이상), 1280 · 1707 은 세로로 놓는 규칙이 없을 때와 한 픽셀도 다르지 않음 */
+async function pickFits(page: Page): Promise<void> {
+  const was = page.viewportSize()!, dlg = page.locator("dialog[open]"), row = dlg.locator(".df");
+  for (const w of [390, 1280, 1707]) {
+    await page.setViewportSize({ width: w, height: 844 });
+    const box = await dlg.evaluate((d) => { const r = d.getBoundingClientRect(); return { l: r.left, r: r.right, b: [...d.querySelectorAll(".df .btn")].map((x) => { const q = x.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom }; }) }; });
+    expect(box.b).toHaveLength(2);
+    for (const q of box.b) { expect(q.l).toBeGreaterThanOrEqual(Math.max(0, box.l)); expect(q.r).toBeLessThanOrEqual(Math.min(w, box.r)); }
+    await snap(page, `c10_고르는창_${w}`);
+    if (w === 390) { expect(box.b[1].t).toBeGreaterThanOrEqual(box.b[0].b); for (const q of box.b) expect(q.b - q.t).toBeGreaterThanOrEqual(44); continue; }
+    const now = await dlg.screenshot({ animations: "disabled", caret: "hide" });
+    await row.evaluate((e) => e.classList.remove("df-pick"));
+    const plain = await dlg.screenshot({ animations: "disabled", caret: "hide" });
+    await row.evaluate((e) => e.classList.add("df-pick"));
+    expect(now.equals(plain)).toBe(true);
+  }
+  await page.setViewportSize(was);
+}
 test("두 브라우저 동시 수정: 점수 칸·설정 칸 충돌 창 [내 값으로 바꾸기]·[그대로 두기]", async ({ browser, request }) => {
   test.setTimeout(90_000);
   const [a, b, done] = await twoPages(browser, `/#/weiz/mock/${S.e1}/input`, ["ui-ed@test.kr", "입력선생"], ["owner@test.kr", "원장"]);
@@ -193,6 +211,7 @@ test("두 브라우저 동시 수정: 점수 칸·설정 칸 충돌 창 [내 값
   await expect(dlg).toContainText("다른 분이 먼저 바꿨습니다");
   await expect(dlg).toContainText("다른 분이 넣은 값: 7");
   await snap(a, "c10_충돌창_점수칸");
+  await pickFits(a);
   await dlg.getByRole("button", { name: "내 값(8)으로 바꾸기" }).click();
   const sv = async () => (await call(request, S.owner, "mockGet", { id: S.e1 })).takers.find((t: J) => t.student_id === S.ids[0]).m[1];
   await expect.poll(sv).toBe(8);

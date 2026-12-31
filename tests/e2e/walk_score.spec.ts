@@ -75,8 +75,8 @@ test("3·4 학생·반편성 반 칸(1440·390) · 주간 기록 출결 칸(390)
   const a = await fits(cls);
   expect(a.need, `반 칸 '${a.text}'`).toBeLessThanOrEqual(a.have);
   await page.goto(input); await calm(page);
-  // 390 의 [학생씩 넣기] = 학생 한 명씩 카드(칸마다 이름 + 고르기). 출결 칸 = 빈 칸 '-' 또는 출석 · 지각 · 결석
-  await page.getByRole("button", { name: "학생씩 넣기" }).click();
+  // 390 의 [한 명씩 넣기] = 학생 한 명씩 카드(칸마다 이름 + 고르기). 출결 칸 = 빈 칸 '-' 또는 출석 · 지각 · 결석
+  await page.getByRole("button", { name: "한 명씩 넣기" }).click();
   const att = page.locator("main select[aria-label$=' 출결']").first();
   await expect(att).toBeVisible();
   const b = await fits(att);
