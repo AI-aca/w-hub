@@ -17,6 +17,7 @@ import { classFor, lostKid, membersOf, pausedOn, quitOf, stay } from "../../lib/
 import { sciCell, sciSubjects } from "../../lib/class_sci.ts";
 import { fillRows } from "../../lib/week_fill.ts";
 import { cellVal, checkValue, clean, type Field, FIELDS, lockStudents, logRecords, mustFive, norm, putRecord, putRecords, type RecChange } from "../../lib/weekly_cell.ts";
+import { wasIn } from "../../lib/mock_setcell.ts";
 import { marksOn, putMark } from "../../lib/week_test.ts";
 
 const DEF = RULES_DEF; // 규칙 줄이 없는 과정 = 구성 정리 방식(항목 186)
@@ -185,7 +186,8 @@ export default [
 
   /** 엑셀에서 붙여넣기: 한 항목을 여러 학생에게 한꺼번에. 하나라도 틀리면 아무것도 넣지 않는다.
    *  줄에 from(화면이 보던 값)이 있으면 칸 하나 저장(recordSave)과 같은 규칙으로 그 칸만 견준다: 그사이 바뀐 칸은 넣지 않고 나머지는 저장,
-   *  답에 blocked(막은 칸 = 학생 · 지금 값)를 붙인다. 이미 그 값인 칸은 그대로 둔다. from 이 없는 줄(옛 화면)은 견주지 않고 전처럼 저장. */
+   *  답에 blocked(막은 칸 = 학생 · 지금 값)를 붙인다. 이미 그 값인 칸은 그대로 둔다. from 이 없는 줄(옛 화면)은 견주지 않고 전처럼 저장.
+   *  줄의 was(답을 잃은 앞 값들) 가운데 하나가 지금 값이면 앞서 보낸 내 값이 들어간 것이라 막지 않는다(틀193). */
   defineAction({
     name: "recordsPaste", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
@@ -197,8 +199,8 @@ export default [
       if (!rows.length) fail("넣을 값이 없습니다.");
       const cleanRows = rows.map((r) => {
         if (!r || typeof r !== "object" || Array.isArray(r)) fail("붙여넣기 줄 모양이 올바르지 않습니다.");
-        const o = r as { student_id?: unknown; value?: unknown; from?: unknown };
-        return { student_id: uuidIn(o.student_id, "학생"), value: o.value, ...("from" in o ? { from: o.from } : {}) };
+        const o = r as { student_id?: unknown; value?: unknown; from?: unknown; was?: unknown };
+        return { student_id: uuidIn(o.student_id, "학생"), value: o.value, was: wasIn(o.was), ...("from" in o ? { from: o.from } : {}) };
       });
       await holdEnroll(tx, c.course_id, cleanRows.map((r) => r.student_id));
       await lockCell(tx, c);
@@ -219,7 +221,7 @@ export default [
       const blocked = new Map<string, unknown>();
       for (const r of all) {
         const now = prev.get(r.student_id) ?? null;
-        if ("from" in r && !same(now, r.value) && norm(f, now) !== norm(f, r.from)) blocked.set(r.student_id, now);
+        if ("from" in r && !same(now, r.value) && ![r.from, ...r.was].some((x) => norm(f, x) === norm(f, now))) blocked.set(r.student_id, now);
       }
       const vals: { student_id: string; value: unknown }[] = [];
       for (const r of all) {

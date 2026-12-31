@@ -6,7 +6,7 @@ import { Fail, fail, numIn, numOpt, str } from "../../lib/util.ts";
 import { areasOf, examOf, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
 import { bumpExam, cutNameIn, cutRows, type CutRow, examPart, itemRows, type ItemRow, MAX_CUTS, numOrNull, setLog, writeSort } from "../../lib/mock_setup.ts";
 import {
-  addAt, CUT_FIELD_KO, cutWant, fromOf, isCutField, isItemField, ITEM_FIELD_KO, itemOut, itemWant, moveOrder, overMax, putCut, putItem, sameVal,
+  addAt, CUT_FIELD_KO, cutWant, fromOf, isCutField, isItemField, ITEM_FIELD_KO, itemOut, itemWant, moveOrder, overMax, putCut, putItem, sameVal, wasIn,
 } from "../../lib/mock_setcell.ts";
 
 const AREA = "scores_mock";
@@ -127,7 +127,7 @@ export default [
         const c = x && typeof x === "object" ? x : {};
         if (c.table !== "item" && c.table !== "cutoff") fail("칸의 표는 item 또는 cutoff 입니다.");
         if (c.table === "item" ? !isItemField(c.field) : !isCutField(c.field)) fail("고칠 수 없는 칸입니다.");
-        return { table: c.table as "item" | "cutoff", id: numIn(c.row_id, "줄 번호"), field: c.field as string, value: c.value, from: c.from };
+        return { table: c.table as "item" | "cutoff", id: numIn(c.row_id, "줄 번호"), field: c.field as string, value: c.value, from: c.from, was: wasIn(c.was) };
       });
       const e = await examOf(tx, ws, b.id, true);
       const items = new Map<number, { it: ItemRow; s: Subj }>();
@@ -152,7 +152,7 @@ export default [
           throw err;
         }
         if (sameVal(c.field, want, now)) continue;
-        if (!sameVal(c.field, fromOf(c.field, c.from), now)) { clash.push(where); continue; }
+        if (![c.from, ...c.was].some((v) => sameVal(c.field, fromOf(c.field, v), now))) { clash.push(where); continue; } // was = 이 화면이 보냈지만 답을 잃은 값들(내 값이면 다른 분이 바꾼 것이 아님)
         todo.push({ table: c.table, id: c.id, field: c.field, want });
       }
       if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${list(bad)}`, 400, "bad_value");

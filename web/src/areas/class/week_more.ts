@@ -6,6 +6,7 @@ import { fix1 } from "../../shared/core/round1";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
+import { netDown, serverErr } from "../../shared/ui/cell_queue";
 import { grow } from "../../shared/ui/textbox";
 import { ask, busyFlag, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -19,7 +20,7 @@ import { className, classes, S, subjName } from "./state";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
 import { CUT_HELP, CUT_STYLE, cutNote, cutOn } from "./week_cut";
 import { five, type PRead, range, readPaste } from "./week_paste";
-import { ABS_TIP, AREA, BLOCKED, actLine, BOX_SEL, D, DEF_TIP, fresh, type Field, type Grid, type GRow, held, hwLine, hwOf, itemScore, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk, myCol, staffNames, termStaff, weekStaff } from "./week_state";
+import { ABS_TIP, AREA, BLOCKED, actLine, BOX_SEL, D, DEF_TIP, fresh, type Field, type Grid, type GRow, held, hwLine, hwOf, itemScore, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, recValue, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk, myCol, staffNames, termStaff, weekStaff } from "./week_state";
 
 // ---- 항목별 ----
 export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
@@ -181,8 +182,12 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
       else {
         try {
           const f = W.pf;
-          const got = await sv.run(redraw, () => track(api<{ records: Record<string, unknown>[]; blocked?: { student_id: string }[] }>("recordsPaste",
-            { session_id: sid, class_id: cls, field: f, rows: rows.map((r) => ({ ...r, from: seen.get(`${r.student_id}:${f}`) ?? null })) })));
+          const at = new Map(rows.map((r) => [qKey("rec", sid, cls, r.student_id, f), r]));
+          // 답을 잃은 앞 값(was)을 같이 보낸다: 저장은 됐는데 답만 끊긴 뒤 고친 표를 다시 붙이면, 앞서 보낸 내 값을 다른 분이 고친 칸으로 보던 것(틀193)
+          const got = await sv.run(redraw, () => RQ.hold(() => track(api<{ records: Record<string, unknown>[]; blocked?: { student_id: string }[] }>("recordsPaste",
+            { session_id: sid, class_id: cls, field: f, rows: [...at].map(([k, r]) => ({ ...r, from: seen.get(`${r.student_id}:${f}`) ?? null, was: RQ.tried(k) })) })),
+            (k, x) => { const r = at.get(k); return r && (x.records.find((y) => String(y.student_id) === r.student_id)?.[f] ?? null); },
+            new Map([...at].map(([k, r]) => [k, recValue(f, r.value)]))));
           if (!got) return;
           weeklyDirty.n++;
           for (const r of got.records) see(String(r.student_id), r); // 같은 창에서 다시 붙여넣으면 지금 값이 보던 값
@@ -196,7 +201,7 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
           W.pmsg = `${rows.length}명에게 넣었습니다${p.byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.${blank ? ` 빈 줄 ${blank}명은 있던 값을 그대로 두었습니다.` : ""}`;
           W.pt = "";
           refresh(app);
-        } catch (e) { W.pmsg = `${saveErr(e)} 아무것도 넣지 않았습니다.`; }
+        } catch (e) { W.pmsg = `${saveErr(e)} ${netDown(e) || serverErr(e) ? "붙여넣은 값이 저장됐는지 알 수 없습니다. 연결되면 [넣기]를 다시 눌러 주세요." : "아무것도 넣지 않았습니다."}`; }
       }
       redraw();
     };
