@@ -30,7 +30,7 @@ const values = () => ({
 export const wordsDirty = (): boolean => !!W.c && JSON.stringify(values()) !== JSON.stringify({ sub_types: Object.fromEntries(SECTIONS.map((s) => [s, W.c!.sub_types[s] ?? []])), proper_nouns: W.c.proper_nouns });
 const tabOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("t") ?? "";
 guardLeave({ dirty: wordsDirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || tabOf(old) !== tabOf(now), discard: () => { if (W.c) fill(W.c); },
-  msg: "저장하지 않은 세부영역·고유명사가 있습니다. 옮기면 고친 내용이 없어집니다." });
+  msg: "저장하지 않은 세부영역 · 같은 이름으로 볼 낱말이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 async function load(app: App): Promise<void> {
   try { fill((await api<{ config: BankConfig }>("bankConfigGet")).config); W.err = ""; } catch (e) { W.err = errMsg(e); }
@@ -59,8 +59,8 @@ export function wordsTab(app: App): { body: TemplateResult; save: TemplateResult
     <div class="card"><div class="ch"><h3>세부영역 목록</h3><span class="note">문항 창의 '세부영역'에서 고르는 목록입니다. 한 줄에 하나씩 넣으세요(목록에 없는 말도 문항 창에서 직접 쓸 수 있습니다).</span></div>
       <div class="cb bk-words">${SECTIONS.map((s) => html`<label class="fld"><span>${SECTION_KO[s]} (${s})</span>
         <textarea ${grow()} data-testid=${`diag-subs-${s}`} placeholder="예: 시제" .value=${live(W.subs[s] ?? "")} @input=${(e: Event) => { W.subs[s] = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea></label>`)}</div></div>
-    <div class="card"><div class="ch"><h3>고유명사 바꾸기</h3><span class="note">주관형 채점에서 같은 이름으로 보는 표기입니다. 한 줄에 한 묶음, 표기는 쉼표로 나눕니다(묶음마다 2~6개).</span></div>
-      <div class="cb"><textarea ${grow()} class="bk-wide" aria-label="고유명사 묶음" data-testid="diag-nouns" placeholder="예: Tom, 톰" .value=${live(W.nouns)}
+    <div class="card"><div class="ch"><h3>같은 이름으로 볼 낱말</h3><span class="note">주관형 채점에서 같은 이름으로 보는 표기입니다. 한 줄에 한 묶음, 표기는 쉼표로 나눕니다(묶음마다 2~6개).</span></div>
+      <div class="cb"><textarea ${grow()} class="bk-wide" aria-label="같은 이름으로 볼 낱말 묶음" data-testid="diag-nouns" placeholder="예: Tom, 톰" .value=${live(W.nouns)}
         @input=${(e: Event) => { W.nouns = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea></div></div>
     ${dirty ? html`<span class="chip warn">저장 안 됨</span>` : nothing}
   </div>` };

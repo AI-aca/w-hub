@@ -220,7 +220,7 @@ function closedCard(app: App, s: SetupResp): TemplateResult {
   const cs = s.closed;
   const cols: Col<Closed>[] = [
     { key: "month", label: "달", value: (c) => c.month, cell: (c) => html`<a href=${withQ(href(app.ws, "daily", "month"), { d: c.month })} title="이 달 월별 보고">${nw(monthTitle(c.month))}</a>` },
-    { key: "by", label: "마감한 분", value: (c) => c.closed_by_name || "-", cell: (c) => nw(c.closed_by_name || "-") },
+    { key: "by", label: "마감한 사람", value: (c) => c.closed_by_name || "-", cell: (c) => nw(c.closed_by_name || "-") },
     { key: "at", label: "마감한 때", value: (c) => c.closed_at, cell: (c) => dtcell(c.closed_at) },
     { key: "open", label: "마감 풀기", value: () => null, cell: (c) => html`<button class="btn sm" aria-label=${`${monthTitle(c.month)} 마감 풀기`} @click=${(e: Event) => { e.stopPropagation(); void openClosed(app, c.month, monthTitle(c.month)); }}>마감 풀기</button>` },
   ];

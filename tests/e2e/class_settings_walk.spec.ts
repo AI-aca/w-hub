@@ -92,7 +92,7 @@ test("평가·경보 기준: 틀린 값 · 합 100 · [저장] · 새로 고침 
   await expect(save).toBeEnabled();
   await save.click();
   const ask = page.getByRole("dialog", { name: "평가·경보 기준 바꾸기" });
-  await expect(ask).toContainText(`바꾼 기준(항목 가중치)으로 이 과정에 이미 기록이 있는 ${S.used.terms}개 학기 · 학생 ${S.used.students}명의 평가 점수(과목 종합 · 수학 · 과학 · 최종)가 다시 계산됩니다`);
+  await expect(ask).toContainText(`바꾼 기준(항목 가중치)으로 이 과정에 이미 기록이 있는 ${S.used.terms}개 학기 · 학생 ${S.used.students}명의 평가 점수(과목 점수 · 수학 평균 · 과학 평균 · 총점)가 다시 계산됩니다`);
   await page.waitForTimeout(500); // 창이 다 열린 뒤 찍는다
   await shot(page, "04_저장_확인창");
   await ask.getByRole("button", { name: "취소" }).click();
@@ -139,7 +139,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   const heads = page.getByRole("table", { name: /주간 기록 표$/ }).locator("thead");
   await expect(heads).toContainText("발표(횟수)", { timeout: 30_000 });
   await expect(page.getByTestId("week-way")).toHaveText("이 학기는 발표를 횟수로, 테스트를 점수로 넣습니다."); // 표 바로 위 한 줄도 같은 기준에서
-  await expect(page.locator(".main")).toContainText("(5점 만점 · 과정 설정)");
+  await expect(page.locator(".main")).toContainText("과제 점수: A 5점");
 
   await page.goto(`/#/${S.ws}/class/${S.term}/rules`);
   await idle(page);
@@ -179,8 +179,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   // 열어 둔 적 있는 주간 기록도 새 셈 방식의 칸 · 환산 글로
   await page.goto(`/#/${S.ws}/class/${S.term}/week/now`);
   await expect(heads).toContainText("발표(0~5점)", { timeout: 30_000 });
-  await expect(page.locator(".main")).toContainText("B 3.5");
-  await expect(page.locator(".main")).toContainText("(5점 만점 · 이 학기 기준)");
+  await expect(page.locator(".main")).toContainText("과제 점수: A 5점 · B 3.5점");
   await shot(page, "07_학기기준_주간기록");
   // 과정 공통 · 다른 학기는 그대로
   const other = (await call(request, S.owner, "classMeta", {}, S.ws)).terms.find((t: J) => t.course_id === cid && t.id !== S.term);

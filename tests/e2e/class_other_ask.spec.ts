@@ -1,5 +1,5 @@
 // 맡지 않은 반의 기록(원장님 결정 12-28, 항목 211): 막지 않고 넣기 전에 한 번 묻는다. 자료는 모두 지어낸 가상 자료.
-//   복습 점수 · 이 회차 빼기 · 조치 기록 · 발송 기록 — [취소]면 보내지 않고 앞 값으로, [그래도 넣기]면 저장 · 같은 반에서는 다시 묻지 않음 · 맡은 반을 거치면 다시 묻음
+//   복습 점수 · 계산에서 빼기 · 조치 기록 · 발송 기록 — [취소]면 보내지 않고 앞 값으로, [그래도 넣기]면 저장 · 같은 반에서는 다시 묻지 않음 · 맡은 반을 거치면 다시 묻음
 //   맡은 반 · 관리 권한(원장) · 시간표 이름이 없는 계정은 묻지 않는다. 누가 넣었는지는 전처럼 남는다.
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
@@ -87,9 +87,9 @@ test("복습 점수: 맡은 반은 묻지 않음 → 맡지 않은 반은 물음
   await p.context().close();
 });
 
-test("조치 기록 · 이 회차 빼기: 맡지 않은 반이면 물음 · [취소]면 쓴 글이 창에 남음 → [그래도 넣기]면 저장", async ({ browser, request }) => {
+test("조치 기록 · 계산에서 빼기: 맡지 않은 반이면 물음 · [취소]면 쓴 글이 창에 남음 → [그래도 넣기]면 저장", async ({ browser, request }) => {
   const p = await secondWindow(browser, TEACHER, url("care/class/all?f=all")), n = countSent(p, "followupSave");
-  await p.locator("table.fu tbody tr").filter({ hasText: "가상학생둘" }).first().getByRole("button", { name: "기록 남기기" }).click(long);
+  await p.locator("table.fu tbody tr").filter({ hasText: "가상학생둘" }).first().getByRole("button", { name: "조치 기록 쓰기" }).click(long);
   const d = p.getByRole("dialog", { name: /^조치 기록/ }), save = d.getByRole("button", { name: "저장", exact: true });
   await d.getByLabel("날짜").fill("2026-04-01"); // 오늘은 시험용 학기 밖이라 목록에 안 나옴
   await d.locator(".fu-body").fill("가상 전화 상담");
@@ -108,9 +108,9 @@ test("조치 기록 · 이 회차 빼기: 맡지 않은 반이면 물음 · [취
   expect(await logs(S.owner), "남의 메일은 싣지 않음").toEqual([["가상 전화 상담", ""]]);
   await p.reload();
   await goto(p, `dash/${S.na}`);
-  await p.getByRole("link", { name: "가상학생둘 평가 상세 보기" }).click(long);
+  await p.getByRole("link", { name: "가상학생둘 성적 자세히" }).click(long);
   const sh = p.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
-  await sh.getByRole("button", { name: "1회 빼기" }).click(long);
+  await sh.getByRole("button", { name: "1회 계산에서 빼기" }).click(long);
   await sh.getByRole("button", { name: "빼기 저장" }).click();
   await expect(asked(p)).toBeVisible(long);
   await shot(p, "3_회차_빼기");
@@ -151,7 +151,7 @@ test("묻지 않는 계정: 시간표 이름이 없는 편집 계정 · 원장",
   await type(page, 62);
 });
 
-test("시간표: 요일 틀 줄 삭제 물음에 없어지는 반 칸 수 · 다른 분 칸 수 · 자기 칸을 비우기 전에 한 번 물음([취소]면 그대로)", async ({ browser, page, request }) => {
+test("시간표: 요일별 시간표 줄 삭제 물음에 없어지는 반 칸 수 · 다른 분 칸 수 · 자기 칸을 비우기 전에 한 번 물음([취소]면 그대로)", async ({ browser, page, request }) => {
   const staff = (await call(request, "classMeta")).staff as J[], me = staff.find((x) => x.name === "가상강사하나")!.id, other = staff.find((x) => x.name === "가상강사둘")!.id;
   const two = [{ class_id: S.ga, subject_id: S.sub, staff_id: me }, { class_id: S.na, subject_id: S.sub, staff_id: other }];
   await call(request, "slotSave", { term_id: S.term, weekday: 6, start_t: "10:00", end_t: "12:00", cells: two });
@@ -159,7 +159,7 @@ test("시간표: 요일 틀 줄 삭제 물음에 없어지는 반 칸 수 · 다
   const cells = async () => ((await call(request, "classTerm", { term_id: S.term })).slots as J[]).find((x) => x.start_t === "10:00")!.cells.length;
   const p = await secondWindow(browser, TEACHER, url("summary")), n = countSent(p, "slotCellSave");
   const question = async (q: Page, at: string, title: string) => {
-    await q.getByRole("button", { name: new RegExp(`${at}.* (시간대|회차) 고치기$`) }).click(long);
+    await q.getByRole("button", { name: new RegExp(`${at}.* 시간 고치기$`) }).click(long);
     await q.getByRole("dialog", { name: /고치기$/ }).getByRole("button", { name: "삭제", exact: true }).click(long);
     return q.getByRole("dialog", { name: title });
   };

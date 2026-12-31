@@ -13,7 +13,7 @@ export type Type = "new" | "re" | "quit" | "pause" | "diag" | "pre" | "in" | "ou
 export type Course = "regular" | "special" | "separate";
 export const TYPE_OPTS: [Type, string][] = [["new", "신규"], ["re", "재등록"], ["quit", "퇴원"], ["pause", "휴원"], ["diag", "진단"], ["pre", "가등록"]];
 /** 옛 자료의 묶인 구분(신규/재등록 · 퇴원/휴원)은 고를 수는 없고 보이기만 */
-export const TYPE_KO: Record<Type, string> = { new: "신규", re: "재등록", quit: "퇴원", pause: "휴원", diag: "진단", pre: "가등록", in: "신규/재등록", out: "퇴원/휴원" };
+export const TYPE_KO: Record<Type, string> = { new: "신규", re: "재등록", quit: "퇴원", pause: "휴원", diag: "진단", pre: "가등록", in: "신규·재등록", out: "퇴원·휴원" };
 export const COURSE_OPTS: [Course, string][] = [["regular", "정규"], ["special", "특강"], ["separate", "별도"]];
 export const COURSE_KO: Record<Course, string> = { regular: "정규", special: "특강", separate: "별도" };
 

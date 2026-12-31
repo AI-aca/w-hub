@@ -32,8 +32,8 @@ export interface MBlock { id: number; why: string; first: { label: string; href:
 const WHY: Record<string, string> = {
   q_alias: "다른 학생 둘에 이어짐", q_a1: "학교가 둘", q_a2: "같은 시험 점수가 둘", q_a3: "중 · 고 학년이 안 맞음",
   q_roster: "명부 학생과 학년이 다름", q_name_no: "명부 학생과 번호가 다름", q_multi: "학년이 다른 같은 이름 여럿",
-  q_elsewhere: "다른 센터·보관에 같은 이름", q_entry: "기록마다 학년이 안 맞음", m_digit: "이름 끝에 숫자", m_center: "다른 센터에 같은 이름",
-  d_one: "이름·학년이 같은 학생 한 명", d_season: "1·2월 응시라 학년이 분명하지 않음", d_multi: "이름·학년이 같은 학생 여럿", d_arch: "보관한 학생에도 같은 이름·학년",
+  q_elsewhere: "다른 센터·명단에서 뺀 학생에 같은 이름", q_entry: "기록마다 학년이 안 맞음", m_digit: "이름 끝에 숫자", m_center: "다른 센터에 같은 이름",
+  d_one: "이름·학년이 같은 학생 한 명", d_season: "1·2월 응시라 학년이 분명하지 않음", d_multi: "이름·학년이 같은 학생 여럿", d_arch: "명단에서 뺀 학생에도 같은 이름·학년",
   d_grade: "이름은 같고 학년이 다름", d_nograde: "응시한 학년이나 날짜를 모름",
 };
 export const whyOf = (code: string) => WHY[code] ?? "같은 사람인지 확인";
@@ -111,10 +111,10 @@ export function whatOf(it: MItem, targets: MTarget[]): string {
   const d = it.decision;
   if (!d) return it.status === "ignored" ? "확인함" : "-";
   const t = targets.find((x) => x.id === d.to);
-  const tn = t ? nm(t.name, t.name_no) + (t.status === "active" ? "" : "(보관)") : "";
+  const tn = t ? nm(t.name, t.name_no) + (t.status === "active" ? "" : "(명단에서 뺌)") : "";
   if (it.source === "diag") return d.kind === "same" ? `같은 사람 — ${tn}에 이음` : "다른 사람 — 응시자로 둠";
   if (d.kind === "same") return d.created || d.by_queue ? `같은 사람 — 새 학생 ${tn}` : `같은 사람 — ${tn}에 합침`;
-  if (d.kind === "split") { const u = targets.find((x) => x.id === d.to2); return `두 사람 — 새 학생 ${tn} · ${u ? nm(u.name, u.name_no) + (u.status === "active" ? "" : "(보관)") : ""}`; }
+  if (d.kind === "split") { const u = targets.find((x) => x.id === d.to2); return `두 사람 — 새 학생 ${tn} · ${u ? nm(u.name, u.name_no) + (u.status === "active" ? "" : "(명단에서 뺌)") : ""}`; }
   return d.created ? `${it.code === "q_a1" ? "한 사람" : "다른 사람"} — 새 학생 ${tn}` : "다른 사람 — 그대로 둠";
 }
 /** 고른 건 목록 한 줄: 내신은 입학 학년도가 다르면 같은 이름 두 줄이 구별되게 지금 학년을 붙인다 */

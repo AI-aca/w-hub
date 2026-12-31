@@ -1,5 +1,5 @@
 // 온라인 진단 › 학년 → 학급 고르기(원본 handleGradeChange06 · updateClassDropdown06, 대조표 B-42)와 학급 추천(원본 calcAndRecommendClass06 → recommendClassByScore, C-15).
-//   수동 입력·입장 코드 발급이 같이 쓴다. 학년은 등록 학급이 있는 학년(학급 목록 탭)에서 고르고, 학년을 바꾸면 그 학년의 등록 학급만 보인다.
+//   점수 직접 넣기·입장 코드 발급이 같이 쓴다. 학년은 등록 학급이 있는 학년(학급 목록 탭)에서 고르고, 학년을 바꾸면 그 학년의 등록 학급만 보인다.
 //   등록 학년이 하나도 없으면 전처럼 글자 칸(학급을 아직 등록하지 않은 작업공간도 쓸 수 있게).
 //   학급 추천은 서버 성적표와 같은 함수(shared/core/diag_calc recommendClass)를 화면에서 부른다 — 자료는 기존 읽기 둘:
 //   등록 학급·학급 평균 설정(diagClassAvg, 진단 편집) · 그 시험지 응시 기록(diagAttempts — 제출하고 총점이 있는 것).

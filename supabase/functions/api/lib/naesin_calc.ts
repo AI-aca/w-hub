@@ -144,7 +144,8 @@ const qOrd = (r: QRow): number => examOrder(r.school_year, r.semester, r.period)
 /** 고른 조건에 맞는 줄(rFilt L2593) */
 export const qFilter = (rows: QRow[], f: QPick, exam = true): QRow[] =>
   rows.filter((r) => (!exam || (r.semester === f.sem && r.period === f.period)) && (!f.school || r.school_id === f.school) && (!f.grade || r.grade === f.grade) && (!f.level || r.level === f.level));
-const p90Txt = (x: Stat): string => `${x.p90} (${pc(x.p90, x.n)})`;
+/** 90점 이상 두 칸: 사람 수 · 응시한 학생 가운데 비율(한 칸에 하나, 총괄 12-30) */
+const p90Two = (x: Stat): [string, string] => [`${x.p90}`, pc(x.p90, x.n)];
 
 export interface StatsView { kpi: [string, string][]; bands: [Band, number][]; bySchool: string[][]; byTeacher: string[][] }
 /** 통계(rRenderStats L2607~L2633): 요약 5칸 · 점수 범위 5구간 · 학교·학년별 · 담당자별(빈 담당자 = (미입력)). 줄 순서는 원본처럼 키 글자 코드 순(기본 정렬) */
@@ -155,8 +156,8 @@ export function statsView(yearRows: QRow[], f: QPick): StatsView {
   return {
     kpi: [[`${st.n}`, `응시 인원 (입력 ${st.all}명)`], [f1(st.avg), "평균"], [`${st.full}`, "만점 인원"], [`${st.p90}`, `90점 이상 (${pc(st.p90, st.n)})`], [`${st.max ?? "-"} / ${st.min ?? "-"}`, "최고 / 최저"]],
     bands: BANDS.map((b) => [b, rows.filter(isValid).filter((r) => band(r.score) === b).length]),
-    bySchool: Object.entries(bySch).sort().map(([k, v]) => { const [s, g] = k.split("|"), x = stat(v); return [s, g, `${x.n}`, f1(x.avg), `${x.full}`, p90Txt(x)]; }),
-    byTeacher: Object.entries(byT).sort().map(([t, v]) => { const x = stat(v); return [t, `${x.n}`, f1(x.avg), `${x.full}`, p90Txt(x)]; }),
+    bySchool: Object.entries(bySch).sort().map(([k, v]) => { const [s, g] = k.split("|"), x = stat(v); return [s, g, `${x.n}`, f1(x.avg), `${x.full}`, ...p90Two(x)]; }),
+    byTeacher: Object.entries(byT).sort().map(([t, v]) => { const x = stat(v); return [t, `${x.n}`, f1(x.avg), `${x.full}`, ...p90Two(x)]; }),
   };
 }
 
@@ -185,7 +186,7 @@ export function schoolTrend(all: QRow[], f: { school: number; schoolName: string
     labels,
     avg: [...ids.map((id) => ({ label: label(id), data: exams.map((e) => avgPt(pick(id, e.ord))) })), ...(f.school ? [] : [{ label: "센터 전체", data: cen.map(avgPt), center: true }])],
     p90: ids.map((id) => ({ label: label(id), data: exams.map((e) => { const x = pick(id, e.ord); return x.n ? Math.round(x.p90 * 1000 / x.n) / 10 : null; }) })),
-    table: exams.map((e, i) => { const x = f.school ? pick(f.school, e.ord) : cen[i]; return [examName(e.year, e.semester, e.period), `${x.n}`, f1(x.avg), `${x.full}`, p90Txt(x), `${x.max ?? "-"}`, `${x.min ?? "-"}`]; }),
+    table: exams.map((e, i) => { const x = f.school ? pick(f.school, e.ord) : cen[i]; return [examName(e.year, e.semester, e.period), `${x.n}`, f1(x.avg), `${x.full}`, ...p90Two(x), `${x.max ?? "-"}`, `${x.min ?? "-"}`]; }),
   };
 }
 

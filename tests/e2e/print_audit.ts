@@ -7,7 +7,7 @@
 //   자료에는 작업공간 이름이 들어가므로 사진에서 가린다(종이 머리 · 꼬리 · 쪽 여백 칸 글은 PDF 로 그리기 전에 바꿔 둔다).
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export interface PrintAudit {
   name: string; pages: number; blank: number[]; outside: string[]; controls: string[]; wide: string[]; over: number; rowsLoose: number; clipped: string[];
@@ -143,7 +143,7 @@ export async function auditPrint(page: Page, out: string, name: string, o: { pap
 
 /** 그림으로 만든 PDF 파일(생기부 진단 결과표 [PDF로 저장] — 쪽마다 JPEG 한 장) 점검: 쪽 수 · A4 크기 · 빈 쪽(그림에 글자색 점이 거의 없음)
  *  · 쪽 사이 잘림(이어지는 쪽의 그림 위 끝(위 여백 14mm) 바로 아래 줄에 진한 점 = 글자가 쪽 경계에서 잘림. 새 종이로 시작하는 쪽은 뺌) + 미리보기 사진. 글자 층이 없어 글로는 못 본다 */
-export async function auditPdfFile(page: Page, out: string, name: string, bytes: Uint8Array, o: { minPages?: number; maxPages?: number; topMm?: number } = {}): Promise<{ pages: number; blank: number[]; cut: number[]; a4: boolean }> {
+export async function auditPdfFile(page: Page, out: string, name: string, bytes: Uint8Array, o: { minPages?: number; maxPages?: number; topMm?: number; /** PR 사진으로도 남김(PR 번호/영문 이름) */ photo?: string } = {}): Promise<{ pages: number; blank: number[]; cut: number[]; a4: boolean }> {
   mkdirSync(out, { recursive: true });
   const v = await page.context().newPage();
   await v.route("http://pdfjs.test/**", (r) => {
@@ -181,6 +181,15 @@ export async function auditPdfFile(page: Page, out: string, name: string, bytes:
   }, [Buffer.from(bytes).toString("base64"), o.topMm ?? 14] as const);
   await v.setViewportSize({ width: 830, height: 900 });
   await v.screenshot({ path: `${out}/${name}.png`, fullPage: true });
+  if (o.photo) { // 누구나 받는 사진이라 작업공간 이름 자리(첫 쪽 머리 왼쪽 · 쪽마다 아래 오른쪽)는 흰 칸으로 덮는다
+    await v.evaluate(() => [...document.querySelectorAll("canvas")].forEach((c, i) => {
+      const g = c.getContext("2d")!, k = c.width / 794;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#fff";
+      if (!i) g.fillRect(85 * k, 50 * k, 250 * k, 45 * k);
+      g.fillRect(560 * k, 1080 * k, 220 * k, 40 * k);
+    }));
+    await v.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results/shots"}/pr/${o.photo}.png`, fullPage: true });
+  }
   await v.close();
   writeFileSync(`${out}/${name}.json`, JSON.stringify(r, null, 1));
   console.log(`[PDF 파일] ${name} 쪽 ${r.pages} · A4 ${r.a4 ? "예" : "아니오"} · 빈 쪽 ${r.blank.length} · 쪽 사이 잘림 ${r.cut.length}`);
@@ -190,4 +199,48 @@ export async function auditPdfFile(page: Page, out: string, name: string, bytes:
   if (o.minPages) expect.soft(r.pages, `${name}: 쪽 수(아래)`).toBeGreaterThanOrEqual(o.minPages);
   if (o.maxPages) expect.soft(r.pages, `${name}: 쪽 수(위)`).toBeLessThanOrEqual(o.maxPages);
   return r;
+}
+
+/** 파일을 내려받는 순간(그림을 찍은 종이가 아직 화면 밖에 있음) 그 종이에서 ① 안쪽 폭을 넘은 것 ② 서로 겹친 표를 센다.
+ *  파일에는 쪽마다 그림 한 장뿐이라 파일만으로는 표가 겹치거나 오른쪽 칸이 잘린 것을 알 수 없다(일별 · 주별 · 월별 보고가 '잘림 0'으로 통과했던 까닭) */
+async function watchPaper(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __flaws: string[] | null; __made?: typeof URL.createObjectURL };
+    const make = w.__made ??= URL.createObjectURL.bind(URL);
+    w.__flaws = null;
+    URL.createObjectURL = (b: Blob) => {
+      const root = [...document.body.children].map((e) => e.shadowRoot?.querySelector(".paper-shot")).find(Boolean);
+      if (root) {
+        const out: string[] = [], say = (e: Element) => `${e.tagName.toLowerCase()}「${(e.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 24)}」`;
+        for (const p of root.querySelectorAll<HTMLElement>(".paper")) {
+          const r = p.getBoundingClientRect(), cs = getComputedStyle(p), L = r.left + parseFloat(cs.paddingLeft) - 1, R = r.right - parseFloat(cs.paddingRight) + 1;
+          const bad = [...p.querySelectorAll("*")].filter((e) => { const x = e.getBoundingClientRect(); return x.width > 0 && x.height > 0 && !e.parentElement?.closest("svg") && (x.right > R || x.left < L); });
+          for (const e of bad) if (!bad.some((x) => x !== e && x.contains(e))) out.push(`폭 넘음 ${say(e)} ${Math.round(e.getBoundingClientRect().right - R)}px`);
+          const ts = [...p.querySelectorAll("table")].map((e) => [e, e.getBoundingClientRect()] as const).filter(([, x]) => x.width > 0 && x.height > 0);
+          ts.forEach(([a, x], i) => { for (const [b, y] of ts.slice(i + 1)) if (!a.contains(b) && Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1) out.push(`겹침 ${say(a)} × ${say(b)}`); });
+        }
+        w.__flaws = out.slice(0, 12);
+      }
+      return make(b);
+    };
+  });
+}
+
+/** 보기 창 [PDF로 저장](shared/ui/paper_pdf.ts): 인쇄 창을 열지 않고 파일이 바로 저장됨 · 파일 이름 · 저장된 파일 점검(A4 · 빈 쪽 · 쪽 경계 잘림) · 종이 폭을 넘거나 겹친 표 없음(paperFlaws) · 그림 폭 = A4 288dpi · 화면 밖에 그린 종이를 치움 */
+export async function savedPdf(page: Page, btn: Locator, out: string, name: string, file: string | RegExp, o: { minPages?: number; maxPages?: number; photo?: string } = {}): Promise<void> {
+  await page.evaluate(() => { const w = window as unknown as { __pr: number }; w.__pr = 0; window.print = () => { w.__pr++; }; });
+  await watchPaper(page);
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), btn.click()]);
+  const flaws = await page.evaluate(() => (window as unknown as { __flaws: string[] | null }).__flaws);
+  if (typeof file === "string") expect(dl.suggestedFilename()).toBe(file); else expect(dl.suggestedFilename()).toMatch(file);
+  const bytes = readFileSync((await dl.path())!);
+  expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  expect(await page.evaluate(() => (window as unknown as { __pr: number }).__pr), `${name}: 인쇄 창을 열지 않음`).toBe(0);
+  const widths = [...bytes.toString("latin1").matchAll(/\/Width (\d+)/g)].map((m) => Number(m[1]));
+  // 알림은 몇 초 뒤 사라지므로 파일을 훑기 전에 먼저 봄(쪽마다 그림 한 장이라 그림 수 = 쪽 수, 아래에서 다시 맞춰 봄)
+  await expect(page.locator("#toasts .toast").filter({ hasText: `PDF를 저장했습니다. (${widths.length}쪽)` }).last()).toBeVisible();
+  expect.soft(flaws, `${name}: 저장한 종이에서 폭을 넘거나 겹친 것(null = 종이를 못 찾음)`).toEqual([]);
+  const { pages } = await auditPdfFile(page, out, `${name}_PDF파일`, bytes, o);
+  expect(widths, `${name}: 쪽마다 그림 한 장 · 폭 794px 의 3배`).toEqual(Array.from({ length: pages }, () => 2382));
+  await expect(page.locator(".paper-shot")).toHaveCount(0);
 }

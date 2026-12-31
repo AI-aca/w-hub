@@ -99,7 +99,7 @@ test("주간 입력: 1차와 2차가 같은 칸 · 같은 차례 · A B C 는 5 
   await enter(page);
   const before = await nums(page.request);
   expect([0, 1, 2].map((i) => one(before, i).agg.act), "A · C · B").toEqual([100, 20, 60]);
-  const same = ["출결", "교재 미지참", "태도 지적(횟수)", "노트 미흡(횟수)", "과제(A~D)"];
+  const same = ["출결", "교재 미지참", "태도 지적한 번수", "오답노트 미흡 번수", "과제(A~D)"];
   await go(page, `${S.t2}/week/now/${S.cls}/${S.sub}/${S.bw1}`);
   expect((await heads(page)).slice(2)).toEqual([...same, "발표(횟수)", "테스트(점수)"]);
   await expect(page.getByTestId("week-way")).toHaveText("이 학기는 발표를 횟수로, 테스트를 점수로 넣습니다.");
@@ -107,7 +107,7 @@ test("주간 입력: 1차와 2차가 같은 칸 · 같은 차례 · A B C 는 5 
   await go(page, `${S.t1}/week/now/${S.cls}/${S.sub}/${S.aw1}`);
   expect((await heads(page)).slice(2)).toEqual([...same, "발표(0~5점)", "테스트(점수)"]);
   await expect(page.getByTestId("week-way")).toHaveText("이 학기는 발표를 0~5점으로, 테스트를 점수로 넣습니다.");
-  await expect(page.getByTestId("week-note")).toContainText("발표 점수 = 넣은 값의 평균 × 20 · 이 학기 기준");
+  await expect(page.getByTestId("week-note")).toContainText("발표 점수 = 넣은 값의 평균 × 20");
   await expect(page.locator("main.main")).not.toContainText(/수업 참여|점수 미반영|과제 없음/);
   for (const [i, v] of [[0, "5"], [1, "1"], [2, "3"], [3, ""]] as [number, string][]) await expect(cell(page, i, "발표")).toHaveValue(v);
   await expect(cell(page, 3, "태도 지적")).toHaveAttribute("placeholder", "0");
@@ -166,10 +166,10 @@ test("1차 테스트 점수 = 복습 80 · 60 과 주간 90 의 평균 76.7 · �
   for (const [f, no] of [["act", "3"], ["test", "4"]]) {
     const what = f === "act" ? "항목별_발표" : "항목별_테스트";
     await go(page, `${S.t2}/week/item/${S.cls}/${S.sub}/${f}`);
-    await expect(items).toHaveText(["출결", "교재", "태도", "과제", "발표", "테스트"]);
+    await expect(items).toHaveText(["출결", "교재 미지참", "태도 지적", "과제", "발표", "테스트"]);
     await shot(page, `${no}_${what}_2차`);
     await go(page, `${S.t1}/week/item/${S.cls}/${S.sub}/${f}`);
-    await expect(items).toHaveText(["출결", "교재", "태도", "과제", "발표", "테스트", "복습 테스트"]);
+    await expect(items).toHaveText(["출결", "교재 미지참", "태도 지적", "과제", "발표", "테스트", "복습 테스트"]);
     const row = page.locator("table tbody tr", { hasText: NAMES[0] });
     await expect(row.locator("td").last()).toHaveText(f === "act" ? /^100(\.0)?$/ : "76.7");
     if (f === "test") expect(await row.locator("input").evaluateAll((L) => L.map((x) => (x as HTMLInputElement).value))).toEqual(["90", "80", "60"]);

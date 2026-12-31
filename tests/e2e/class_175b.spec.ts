@@ -1,7 +1,7 @@
 // 항목 175 묶음 B 화면 시험(가짜 자료, 실제 학생 · 선생님 아님): 옛 실전특강 사이트에서 빠졌던 시간표 둘
-//   8 날짜별 회차: 모의고사 칸(학기에 이은 모의고사 날의 회차 = 'n회') · 해설 칸(그 뒤 첫 수업 = 'n회 해설') · 수업 없는 날 모의고사 한 줄
-//   7 요일 틀 아래: 교시 구성(시간대 차례 · 쉬는 시간) · 담당 강사(반 × 과목, 맡은 회차 수) · 정상주 / 모의고사주 시간표 · 운영 원칙 글 칸(0044 tt_rules, 관리 권한이 고침)
-// 파일마다 DB 를 비우고(resetDb) 스스로 과정 · 학기 · 과목 · 반 · 강사 · 요일 틀 · 회차 · 모의고사(점수 없이 날짜만)를 만든다.
+//   8 날짜별 수업: 모의고사 칸(학기에 이은 모의고사 날의 회차 = 'n회') · 해설 칸(그 뒤 첫 수업 = 'n회 해설') · 수업 없는 날 모의고사 한 줄
+//   7 요일별 시간표 아래: 수업 시각(시간대 차례 · 쉬는 시간) · 담당 강사(반 × 과목, 맡은 회차 수) · 보통 주 / 모의고사 보는 주 시간표 · 운영 원칙 글 칸(0044 tt_rules, 관리 권한이 고침)
+// 파일마다 DB 를 비우고(resetDb) 스스로 과정 · 학기 · 과목 · 반 · 강사 · 요일별 시간표 · 회차 · 모의고사(점수 없이 날짜만)를 만든다.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
@@ -51,24 +51,23 @@ test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 선생님 둘 · 토�
   expect((await call(request, "termMockDays", { term_id: S.term })).days).toEqual([{ no: 1, date: "2026-11-14" }, { no: 2, date: "2026-11-28" }]);
 });
 
-test("8 날짜별 회차: 모의고사 날 회차 = '1회'(같은 날 마지막 회차) · 그 뒤 첫 수업 = '1회 해설' · 수업 없는 날 모의고사는 표 아래 한 줄", async ({ page }) => {
+test("8 날짜별 수업: 모의고사 날 회차 = '1회'(같은 날 마지막 회차) · 그 뒤 첫 수업 = '1회 해설' · 수업 없는 날 모의고사는 표 아래 한 줄", async ({ page }) => {
   await owner(page, "detail");
   const head = page.locator("table.tt thead th");
   await expect(head.filter({ hasText: /^모의고사$/ })).toHaveCount(1, LOAD);
-  await expect(head.filter({ hasText: /^해설$/ })).toHaveCount(1);
   const rowOf = (date: string, time: string) => page.locator("table.tt tbody tr").filter({ hasText: date }).filter({ hasText: time });
-  await expect(rowOf("11-14", "13:00~15:00")).toContainText("1회", LOAD);
+  await expect(rowOf("11-14", "13:00~15:00")).toContainText("모의고사 1회", LOAD);
   await expect(rowOf("11-14", "10:00~12:00")).not.toContainText("1회");
   await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회 해설");
   await expect(rowOf("11-21", "13:00~15:00")).not.toContainText("해설");
-  await expect(page.getByTestId("tt-mock-loose")).toContainText("2회");
+  await expect(page.getByTestId("tt-mock-loose")).toContainText("모의고사 2회");
 });
 
 test("8-2 해설 날 고치기(원장님 12-24): 다른 수업 날 · 수업 없는 날 · 다음 수업 날로 되돌리기 · 새로 고침 뒤에도 그대로", async ({ page }) => {
   await owner(page, "detail");
   const rowOf = (date: string, time: string) => page.locator("table.tt tbody tr").filter({ hasText: date }).filter({ hasText: time });
   const dlg = page.locator("dialog[open]");
-  const edit = page.getByRole("button", { name: "1회 해설 날 고치기" });
+  const edit = page.getByRole("button", { name: "모의고사 1회 해설 날 바꾸기" });
   const set = async (d: string) => { await edit.click(); await dlg.getByLabel("해설 날").fill(d); await dlg.getByRole("button", { name: "저장", exact: true }).click(); await expect(dlg).toHaveCount(0, LOAD); };
   await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회 해설", LOAD);
   // 뒤에 수업이 없는 2회는 표 아래에서 정한다
@@ -97,17 +96,17 @@ test("8-2 해설 날 고치기(원장님 12-24): 다른 수업 날 · 수업 없
   await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회 해설", LOAD);
 });
 
-test("7 요일 틀 아래: 교시 구성 · 담당 선생님(맡은 회차 수) · 정상주 / 모의고사주 · 운영 원칙 글 칸(저장)", async ({ page }) => {
+test("7 요일별 시간표 아래: 수업 시각 · 담당 선생님(맡은 회차 수) · 보통 주 / 모의고사 보는 주 · 운영 원칙 글 칸(저장)", async ({ page }) => {
   await owner(page, "summary");
   const per = page.getByTestId("tt-periods");
   await expect(per).toBeVisible(LOAD);
   for (const t of ["1교시", "10:00~12:00", "쉬는 시간", "12:00~13:00", "2교시", "13:00~15:00", "수업 합계", "240"]) await expect(per).toContainText(t);
   const tea = page.getByTestId("tt-teachers");
-  await expect(tea.locator("tr").filter({ hasText: "가상가반" })).toContainText("가상강사갑 3회");
-  await expect(tea.locator("tr").filter({ hasText: "가상가반" })).toContainText("가상강사을 3회");
+  await expect(tea.locator("tr").filter({ hasText: "가상가반" })).toContainText("가상강사갑 · 수업 3번");
+  await expect(tea.locator("tr").filter({ hasText: "가상가반" })).toContainText("가상강사을 · 수업 3번");
   const wk = page.getByTestId("tt-weekkinds");
-  await expect(wk).toContainText("정상주 시간표 2주 · 1주차, 3주차", LOAD);
-  await expect(wk).toContainText("모의고사주 시간표 1주 · 2주차");
+  await expect(wk).toContainText("보통 주 시간표 1주차 · 3주차", LOAD);
+  await expect(wk).toContainText("모의고사 보는 주 시간표 2주차");
   await expect(wk.locator("table").first()).toContainText("대수 · 가상강사갑");
   // 운영 원칙(관리 권한 = 글 칸): 쓰고 칸을 떠나면 저장
   const box = page.getByTestId("text-tt_rules").getByLabel("운영 원칙", { exact: true });

@@ -97,7 +97,7 @@ export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
         C.grade = g; C.newGrade = ""; C.edit = (cur()?.rows ?? []).map((r) => ({ ...r })); if (!C.edit.length) C.edit = [{ name: "", is_below: false }]; app.redraw(); }}>학년 추가</button>
     </div></div>
     ${C.grade ? html`<div class="card"><div class="ch"><h3>${C.grade} 학급</h3><span class="chip">${rows.filter((r) => r.name.trim()).length}개</span>
-      ${dirty() ? html`<span class="chip warn">저장 안 됨</span>` : nothing}<span class="note">위에 있을수록 앞 학급입니다. 미달반은 학급 추천에서 빠집니다.</span></div>
+      ${dirty() ? html`<span class="chip warn">저장 안 됨</span>` : nothing}<span class="note">위에 있을수록 앞 학급입니다. 미달반은 총점이 가장 낮은 학급 평균의 70%보다 낮을 때만 추천합니다.</span></div>
       <div class="cb"><div class="diag-classes" data-testid="diag-classes">${rows.map((r, i) => html`<div class="diag-class">
         <span class="diag-n">${i + 1}</span>
         <input aria-label=${`${i + 1}번째 학급 이름`} data-max="40" placeholder="학급 이름" aria-invalid=${r.name.trim() && rows.some((x, j) => j !== i && x.name.trim() === r.name.trim()) ? "true" : nothing} .value=${live(r.name)} @input=${(e: Event) => { const n = rowsNow(); n[i].name = (e.target as HTMLInputElement).value; C.edit = n; app.redraw(); }}>

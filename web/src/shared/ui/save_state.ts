@@ -12,10 +12,10 @@ export type SaveSt = "" | "saving" | "saved" | "failed";
 export const refused = (e: unknown): boolean => e instanceof ApiError && [400, 403, 404, 409, 410, 423].includes(e.status);
 
 /** detail = 마우스를 올리면 보이는 설명(예: 몇 칸을 보관 중인지). retry 가 있으면 '저장 안 됨'을 눌러 다시 보낸다 */
-/** auto = 쓰면 바로 저장되는 화면(항목 117 원리 5): 아직 저장한 것이 없어도 머리의 같은 자리에 '쓰면 바로 저장'을 늘 보인다(표 아래 안내 글에만 두지 않음) */
+/** auto = 쓰면 바로 저장되는 화면(항목 117 원리 5): 아직 저장한 것이 없어도 머리의 같은 자리에 '쓰는 대로 저장됩니다'를 늘 보인다(표 아래 안내 글에만 두지 않음) */
 export function saveState(st: SaveSt, o: { retry?: () => void; detail?: string; auto?: boolean } = {}): TemplateResult | typeof nothing {
   if (asking()) return html`<span class="savest bad" role="status" aria-live="polite" title="다른 분이 먼저 바꿔, 어느 값으로 둘지 고르기 전입니다">저장 안 됨</span>`;
-  if (!st) return o.auto ? html`<span class="savest idle" title="칸을 벗어나면 바로 저장됩니다">쓰면 바로 저장</span>` : nothing;
+  if (!st) return o.auto ? html`<span class="savest idle" title="칸을 벗어나면 바로 저장됩니다">쓰는 대로 저장됩니다</span>` : nothing;
   if (st === "failed") {
     return o.retry
       ? html`<span role="status" aria-live="polite"><button class="savest bad" title=${o.detail || "눌러서 다시 시도"} aria-label="저장 안 됨, 눌러서 다시 시도" @click=${o.retry}>저장 안 됨</button></span>`

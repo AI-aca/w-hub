@@ -35,10 +35,10 @@ export function loadPhones(app: App, src: unknown, roster: Kid[]): void {
 /** 연락처를 받지 못했을 때의 알림([다시 시도]) */
 export const phoneErr = (app: App): TemplateResult | null => (P.err ? failHere(P.err, () => { P.src = null; app.redraw(); }) : null);
 
-export function copyBtn(text: () => string, label: string, okMsg: string): TemplateResult {
+export function copyBtn(text: () => string, label: string, okMsg: string, name: string): TemplateResult {
   return html`<button class="btn sm" type="button" aria-label=${label} ?disabled=${!text().trim()} @click=${async () => {
     try { await navigator.clipboard.writeText(text()); toast(okMsg, "ok"); } catch { toast("복사하지 못했습니다. 브라우저 권한을 확인하세요.", "bad"); }
-  }}>복사</button>`;
+  }}>${name}</button>`;
 }
 
 export function phoneCell(r: Kid & { name: string }): TemplateResult {
@@ -46,5 +46,5 @@ export function phoneCell(r: Kid & { name: string }): TemplateResult {
   if (!P.map) return html`<td><span class="note">…</span></td>`;
   const v = P.map.get(r.student_id);
   if (v === undefined) return html`<td><span class="note">담당 센터 아님</span></td>`;
-  return v ? html`<td><span class="snd-tel">${v}${copyBtn(() => v, `${r.name} 학부모 연락처 복사`, "연락처를 복사했습니다.")}</span></td>` : html`<td>-</td>`;
+  return v ? html`<td><span class="snd-tel">${v}${copyBtn(() => v, `${r.name} 학부모 연락처 번호 복사`, "연락처를 복사했습니다.", "번호 복사")}</span></td>` : html`<td>-</td>`;
 }

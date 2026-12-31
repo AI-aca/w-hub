@@ -267,7 +267,7 @@ if (process.argv.includes("--self")) {
     ["web/src/areas/students/x.ts", "html`<small>수학 ${a} · 최근 모의 ${n}</small>`", "word", 1],
     ["web/src/areas/class/x.ts", "html`<th>${EV} 환산</th>`", "word", 1],
     ["web/src/areas/class/x.ts", "html`<div>${EV} 환산 총점 평균</div>`", "word", 1],
-    ["web/src/areas/class/x.ts", "html`<th>최근 모의 평균(3회)</th><th>환산 총점</th><th>모의 평균</th>`", "word", 0],
+    ["web/src/areas/class/x.ts", "html`<th>최근 모의고사 평균(200점)</th><th>환산 총점</th><th>모의 평균</th>`", "word", 0],
     ["a.ts", "if (e.status === \"최종제출\") go(); // 저장하기 · 버튼", "word", 0],
     ["a.ts", "html`<b class=\"수정\">${s === \"이력\" ? 1 : 0}</b>`", "word", 0],
     ["a.ts", "html`<p>다른 분이 고친 내용을 반영했습니다. 과목(선택)은 비워도 됩니다.</p>`", "word", 0],
