@@ -144,7 +144,7 @@ test("지난 날짜로 반 옮기기: 알림의 개수 · 새 반 장에 따라�
   execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `insert into class.records (session_id, class_id, student_id, test) values (${ses[2]}, ${b}, '${kid}', 95)`], { stdio: "inherit" });
   await page.setViewportSize({ width: 1707, height: 960 });
   await openAs(page, "owner@test.kr", `/#/weiz/students/${kid}/class`, 45_000);
-  await page.getByTestId("stu-course").first().getByRole("button", { name: "반 · 휴회" }).click(long);
+  await page.getByTestId("stu-course").first().getByRole("button", { name: "반 옮기기·쉬기" }).click(long);
   const d = page.getByRole("dialog", { name: "반 옮기기 · 휴회" });
   await d.getByLabel("옮길 반").selectOption({ label: B });
   await d.getByLabel("옮긴 날").fill("2026-04-01");
