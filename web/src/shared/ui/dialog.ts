@@ -254,11 +254,11 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (top()?.d === d) placeToasts(); }) : null;
   ro?.observe(d);
   const below = watchBelow(d);
-  let shut = false;
+  let shut = false, q: Live | undefined; // q = 이 창이 띄운 '닫을까요?' 물음 — 저장이 끝나 창이 닫히면 함께 닫는다(남으면 없는 창을 묻는다, 총괄 01-01)
   const er = errRow(d);
   const close = () => {
     if (shut) return;
-    shut = true;
+    shut = true; q?.close();
     ro?.disconnect();
     below.stop();
     const i = OPEN.findIndex((x) => x.d === d);
@@ -293,7 +293,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     const la = opt.leave?.("close") ?? null;
     if (!la && !isDirty()) { close(); return; }
     asking = true;
-    void ask("닫을까요?", la?.msg ?? "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", la?.go ?? "버리고 닫기", la?.stay ?? "취소").then((y) => { asking = false; if (y) close(); });
+    void ask("닫을까요?", la?.msg ?? "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", la?.go ?? "버리고 닫기", la?.stay ?? "취소").then((y) => { asking = false; if (y) close(); }); q = top();
   };
   // 오류 줄은 본문을 다시 그리지 않고 글만 바꾼다(다시 그리면 live() 로 묶인 칸이 저장된 값으로 되돌아가 사람이 쓴 글이 없어짐 — 총평 3000자 넘김 등)
   const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); if (opt.lock) d.querySelector(".db")?.toggleAttribute("inert", opt.lock()); er.show(); below.look(); } };
@@ -323,10 +323,10 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     if (e.shiftKey && (at === first || !d.contains(at))) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && (at === last || !d.contains(at))) { e.preventDefault(); first.focus(); }
   });
-  // 바깥(어두운 바탕) 누르기: 누름과 뗌이 둘 다 바탕일 때만(창 안 글을 끌어 고르다 바깥에서 뗀 것은 닫지 않는다). 고친 것이 있으면 묻는다(모든 창 같은 규칙)
-  let downOut = false;
-  d.addEventListener("pointerdown", (e) => { downOut = e.target === d; });
-  d.addEventListener("click", (e) => { if (e.target === d && downOut) cancel(); downOut = false; });
+  // 바깥(어두운 바탕) 누르기: 누름과 뗌이 둘 다 바탕일 때만(창 안 글을 끌어 고르다 바깥에서 뗀 것은 닫지 않는다). 고친 것이 있으면 묻는다(모든 창 같은 규칙). 저장하는 동안(lock) 막아 둔 본문을 누르면 창 자신을 누른 것으로 오므로 자리로 가른다 — 창 네모 안이면 바깥이 아니다(저장 단추 두 번 누르기, 총괄 01-01)
+  let downOut = false; const out = (e: MouseEvent) => { const r = d.getBoundingClientRect(); return e.target === d && !(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom); };
+  d.addEventListener("pointerdown", (e) => { downOut = out(e); });
+  d.addEventListener("click", (e) => { if (out(e) && downOut) cancel(); downOut = false; });
   redraw();
   d.showModal();
   OPEN.push({ d, cancel, close, err: opt.confirm ? null : er, clean, dirty: isDirty, plain: kind === "dialog" && !opt.confirm && !opt.ownRoute, sheet: kind === "sheet", leave: opt.leave, keep: opt.keep, escFirst: opt.escFirst });
