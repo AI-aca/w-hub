@@ -6,6 +6,7 @@
 import { REF_MSG } from "../../shared/ui/ref_student";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { NO_PT, ptText } from "../../shared/core/adm_pt";
+import { lastDay } from "../../shared/core/kst";
 import { essayLink } from "../../../../supabase/functions/api/lib/admission_sci";
 import { api } from "../../shared/core/api";
 import { admHref, href, withQ } from "../../shared/core/route";
@@ -25,7 +26,7 @@ const IQ_KO = { ps: "자소서", record: "생기부", record_gifted: "생기부(
 export async function copyLink(trackId: number): Promise<void> {
   try {
     const t = await api<{ token: string; expires_at?: string }>("admLink", { track_id: trackId });
-    const until = ymd(t.expires_at);
+    const until = t.expires_at ? ymd(lastDay(t.expires_at)) : "";
     await navigator.clipboard.writeText(essayLink(location.origin + location.pathname, t.token));
     toast("학생 링크를 복사했습니다." + (until ? ` 이 링크는 ${until}까지 열립니다.` : ""), "ok");
   } catch (e) { toast(e instanceof DOMException ? "복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요." : errMsg(e), "bad"); }
