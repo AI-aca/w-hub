@@ -17,7 +17,7 @@ import type { AreaAccess } from "../../lib/perm.ts";
 import { addMove, joinDateOk, joinFrom, movesOf, pausePeriods, ready0038 } from "../../lib/class_move.ts";
 import { followed, followRecords, memberOf } from "../../lib/class_follow.ts";
 import { dropTexts } from "../../lib/class_drop.ts";
-import { lateCount, quitDay, quitMove, quitText, quitTexts, ready0065 } from "../../lib/class_quit.ts";
+import { lateCount, quitDay, quitMove, quitText, quitTexts, ready0061 } from "../../lib/class_quit.ts";
 import { fixesOf, type MoveRow, quitOf } from "../../lib/class_on.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { ready0060, splitOn } from "../../lib/class_sci.ts";
@@ -128,7 +128,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
         sci = val as number | null;
       }
       const resp = (x: Record<string, unknown>) => ({ ok: true, ver: e.ver as number, scores: scores(old0), value: cur[f] ?? null, ...x });
-      if (f === "status" && val === "left" && e.status === "left" && stDay && await ready0065(tx)) { // 이미 그만둔 학생: 그만둔 날만 고친다
+      if (f === "status" && val === "left" && e.status === "left" && stDay && await ready0061(tx)) { // 이미 그만둔 학생: 그만둔 날만 고친다
         // 보던 값(from · from_on)과 다르면 — 그사이 다른 분이 그만둠으로 바꿨거나 날짜를 고쳤으면 — 그 날짜를 덮지 않는다
         const had = (await quitTexts(tx, cid, sid)).get(sid)?.on ?? null;
         if (had !== stDay && (("from" in body && body.from !== "left") || ("from_on" in body && (body.from_on || null) !== had))) return resp({ conflict: true });

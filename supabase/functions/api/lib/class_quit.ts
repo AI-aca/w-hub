@@ -1,4 +1,4 @@
-// 그만둠에 날짜(원장님 할 일 38번 · 0065): 그만두면 수강 상태(left)와 함께 반 이력에 '그만둠' 한 줄(그때 반 → 빈 반, on_date = 그만둔 날)을 남긴다.
+// 그만둠에 날짜(원장님 할 일 38번 · 0061): 그만두면 수강 상태(left)와 함께 반 이력에 '그만둠' 한 줄(그때 반 → 빈 반, on_date = 그만둔 날)을 남긴다.
 //   그만둔 날부터 반이 없다 — 그 전 날의 주간 기록 · 평가 · 리포트에는 그대로 나온다(읽기는 lib/class_on.ts classOn).
 //   다시 수강하면 '입반' 한 줄(그날부터 다시 그 반, 사이 기간은 비어 있음). 이 줄이 없는 앞선 그만둠은 전처럼 어느 날에도 나오지 않는다.
 //   enrollments.class_id 는 그만둬도 그대로 둔다(다시 수강할 때 돌아갈 반).
@@ -8,11 +8,11 @@ import { fixesOf, type MoveRow, QUIT, quitOf, turnsOf } from "./class_on.ts";
 import { ready0060 } from "./class_sci.ts";
 import { kstToday } from "./week_score.ts";
 
-let has0065 = false;
+let has0061 = false;
 /** 이력에 '그만둠'을 적을 수 있는 DB 인가(배포 순서가 어긋나도 그만둠 단추가 되게 — 없으면 전처럼 상태만 바꾼다) */
-export async function ready0065(tx: Tx): Promise<boolean> {
-  if (!has0065) has0065 = await ready0038(tx) && (await tx`select exists (select 1 from pg_constraint where conrelid = to_regclass('class.class_moves') and conname = 'class_moves_kind_check' and pg_get_constraintdef(oid) like '%그만둠%') as ok`)[0].ok === true;
-  return has0065;
+export async function ready0061(tx: Tx): Promise<boolean> {
+  if (!has0061) has0061 = await ready0038(tx) && (await tx`select exists (select 1 from pg_constraint where conrelid = to_regclass('class.class_moves') and conname = 'class_moves_kind_check' and pg_get_constraintdef(oid) like '%그만둠%') as ok`)[0].ok === true;
+  return has0061;
 }
 
 /** 읽는 글: '그만둠 (12월 30일까지 수강)' — 그만둔 날의 전날. 올해가 아니면 연도도 */
@@ -24,7 +24,7 @@ export interface Quit { on: string; text: string }
 /** 지금 그만둔 학생 가운데 날짜가 있는 학생 → 그만둔 날과 읽는 글. studentId 를 주면 그 학생만 */
 export async function quitTexts(tx: Tx, courseId: number, studentId: string | null = null): Promise<Map<string, Quit>> {
   const out = new Map<string, Quit>(), by = new Map<string, MoveRow[]>();
-  if (!await ready0065(tx)) return out;
+  if (!await ready0061(tx)) return out;
   for (const m of await tx`select m.id::int as id, m.student_id::text as student_id, m.on_date::text as on_date, m.from_class::int as from_class, m.to_class::int as to_class, m.kind
                            from class.class_moves m join class.enrollments e on e.course_id = m.course_id and e.student_id = m.student_id
                            where m.course_id = ${courseId} and e.status = 'left' and (${studentId}::uuid is null or m.student_id = ${studentId}::uuid) ${await ready0060(tx) ? tx`and m.track is null` : tx``}`) {
@@ -38,7 +38,7 @@ type At = { course_id: number; student_id: string };
 /** 그만둠 · 다시 수강을 반 이력에 적는다(수강 상태를 바꾸는 저장 안에서, 줄을 잠근 채). 적은 날짜(적은 것이 없으면 null)를 돌려준다.
  *  left = 바뀐 뒤 그만둠인가 · cls = 바뀐 뒤의 반 · day = 고른 날(null = 오늘) · undo = 바뀐 내역의 되돌리기(그 줄을 '바로잡음'으로 없던 것이 되게 — 사이 기간이 비지 않는다) */
 export async function quitMove(tx: Tx, email: string, at: At, o: { left: boolean; cls: number | null; day: string | null; undo?: boolean; note?: string }): Promise<string | null> {
-  if (!await ready0065(tx)) return null;
+  if (!await ready0061(tx)) return null;
   const ms = await movesOf(tx, at.course_id, at.student_id), live = turnsOf(ms), end = live.at(-1), today = kstToday();
   const put = (kind: MoveRow["kind"], on_date: string, from_class: number | null, to_class: number | null, note = o.undo ? "되돌리기" : o.note ?? "") =>
     addMove(tx, email, { ...at, on_date, from_class, to_class, kind: kind as Parameters<typeof addMove>[2]["kind"], note });
