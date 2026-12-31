@@ -39,7 +39,7 @@ const Y = 2030;
 const base = (rows: J[], o: J = {}) => ({
   file: "시험.xlsx", school_year: Y, round: 1, title: "가상 가져오기 모의고사",
   items: { math: [{ no: "1", area: "대수", max: 10 }, { no: "2", area: "기하", max: 5 }], sci: [{ no: "1-1", area: "물리", max: 10 }] },
-  cutoffs: [{ name: "서울, 경기, KSA", math: 50, sci: 30 }, { name: "광주", math: null, sci: 20 }], rows, ...o,
+  cutoffs: [{ name: "서울, 경기, KSA", math: 15, sci: 6 }, { name: "광주", math: null, sci: 5 }], rows, ...o,
 });
 const count = async () => (await sql`select (select count(*) from assess.assessments where workspace_id = 'weiz' and school_year = ${Y})::int as e,
   (select count(*) from assess.attempts a join assess.assessments x on x.id = a.assessment_id where x.school_year = ${Y})::int as a,
@@ -98,7 +98,7 @@ Deno.test({ name: "미리보기 → 실행: 새 시험(문항·커트라인), �
   I.e = r.exam_id; eq(r.changed, 11);
   const g = ok200(await W(T["imp-adm"], "mockGet", { id: I.e }));
   eq([g.exam.title, g.items.math.map((x: J) => [x.no, x.area, x.max]), g.items.sci.map((x: J) => x.no)], ["가상 가져오기 모의고사", [["1", "대수", 10], ["2", "기하", 5]], ["1-1"]]);
-  eq(g.cutoffs.map((x: J) => [x.name, x.math, x.sci, x.total]), [["서울, 경기, KSA", 50, 30, 80], ["광주", null, 20, 20]]);
+  eq(g.cutoffs.map((x: J) => [x.name, x.math, x.sci, x.total]), [["서울, 경기, KSA", 15, 6, 21], ["광주", null, 5, 5]]);
   const tk = (n: string) => g.takers.find((t: J) => t.name === n);
   eq([tk("가온").student_id, tk("가온").m, tk("가온").s], [S.가온, [10, 0], [7.5]], "0점은 0, 빈칸은 빈칸");
   eq([tk("나래").student_id, tk("나래").name_no, tk("나래").m], [S.나래1, 1, [3, null]], "이름 끝 숫자 = 동명이인 번호");
@@ -457,6 +457,11 @@ Deno.test({ name: "만든 직후 알림: 환산 만점 · 영역이 빈 문항 �
   const off = { math: [{ no: "1", area: "확률", max: 10 }, { no: "2", area: "확률", max: 10 }, { no: "3", area: "대수", max: 10 }], sci: items.sci };
   const bad = ok200(await W(T["imp-adm"], "mockImportCheck", { ...b, round: 4, items: off }));
   eq(bad.errors, ["수학 문항 2개의 영역이 영역 목록에 없습니다: 1번 '확률', 2번 '확률'."]);
+  // W-HUB 에서 내보낸 엑셀은 그 시험의 영역 목록을 같이 보낸다(tool.ts) → 새 시험도 그 영역으로
+  const own = { ...b, round: 5, items: off, areas: { math: ["확률", "대수"], sci: ["물리"] } }, oc = ok200(await W(T["imp-adm"], "mockImportCheck", own));
+  eq(oc.errors, []);
+  const og = ok200(await W(T.owner, "mockGet", { id: ok200(await W(T["imp-adm"], "mockImport", { ...own, expect: expectOf(oc) })).exam_id }));
+  eq([og.exam.areas, og.items.math.map((x: J) => x.area)], [{ math: ["확률", "대수"], sci: ["물리"] }, ["확률", "확률", "대수"]]);
   const add = await W(T["imp-ed"], "mockItemAdd", { id: blank.id, subject: "math", items: off.math });
   eq([add.status, add.json.error], [400, bad.errors[0]], "문항 줄 더하기도 같은 글");
 }});

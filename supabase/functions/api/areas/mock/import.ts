@@ -12,8 +12,10 @@ import { type AreaAccess, inCenters } from "../../lib/perm.ts";
 import { Fail, fail, str, strIn } from "../../lib/util.ts";
 import { checkScore, type Num, R9 } from "../../lib/mock_calc.ts";
 import { areasOf, bump, convOf, DEF_AREAS, examOf, type Item, loadSheet, SUBJ, type Subj, SUBJ_KO, defaultTitle, takerGrades } from "../../lib/mock_data.ts";
+import { cutLimit, dupCuts, dupNos, overCuts } from "../../lib/mock_dup.ts";
+import { dayOut, newOut } from "../../lib/mock_year.ts";
 import { dupRound, ensureSections, type ItemIn, itemsIn, lockRound, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
-import { setLog } from "../../lib/mock_setup.ts";
+import { areasIn, setLog } from "../../lib/mock_setup.ts";
 import { tell, tellLines } from "../../lib/mock_tell.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { type Findable, isNamed, splitTag } from "../../lib/name_find.ts";
@@ -56,7 +58,7 @@ interface CenterHit { text: string; id: number; name: string; kind: string; n: n
 interface Target { row: Row; center_id: number; student_id: string | null; taker: string }
 interface Plan {
   year: number; round: number; title: string; exists: boolean; examId: number; ver: number; revs: Record<Subj, number>;
-  items: Record<Subj, ItemIn[]>; setItems: Subj[]; cutoffs: { name: string; math: Num; sci: Num }[]; subj: Subj[]; center: string;
+  areas: Record<Subj, string[]>; items: Record<Subj, ItemIn[]>; setItems: Subj[]; cutoffs: { name: string; math: Num; sci: Num }[]; subj: Subj[]; center: string;
   targets: Target[]; centers: CenterHit[]; cells: number; changes: { t: Target; s: Subj; i: number; before: Num; after: Num }[];
   keepN: number; regN: number; newTakers: number; untouched: number; blankKept: number; errors: string[]; notes: string[]; /** 넣은 뒤에도 알릴 글(환산 만점 · 영역이 빈 문항) */ about: string[]; rounded: Rounded[];
 }
@@ -71,7 +73,8 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   const [ex] = await tx`select id::int as id from assess.assessments where workspace_id = ${ws} and kind = 'mock' and status = 'active' and school_year = ${year} and round = ${round}`;
   const e = ex ? await examOf(tx, ws, ex.id, lock) : null;
   const its = (body.items ?? {}) as Record<string, unknown>;
-  const areas = { math: e ? areasOf(e, "math") : DEF_AREAS.math, sci: e ? areasOf(e, "sci") : DEF_AREAS.sci };
+  const own = (body.areas ?? {}) as Record<string, unknown>; // 새 시험의 영역 목록: W-HUB 에서 내보낸 엑셀이면 그 시험의 영역 이름(tool.ts), 없으면 처음 값
+  const areas = { math: e ? areasOf(e, "math") : own.math ? areasIn(own.math, "math") : DEF_AREAS.math, sci: e ? areasOf(e, "sci") : own.sci ? areasIn(own.sci, "sci") : DEF_AREAS.sci };
   const items = { math: itemsIn(its.math, areas.math, "math"), sci: itemsIn(its.sci, areas.sci, "sci") };
   const cutsRaw = (Array.isArray(body.cutoffs) ? body.cutoffs : []) as Record<string, unknown>[];
   const cutoffs = cutsRaw.map((c) => ({ name: strIn(c?.name, 60, "커트라인 이름은"), math: numOrNull(c?.math, "커트라인 수학"), sci: numOrNull(c?.sci, "커트라인 과학") })).filter((c) => c.name);
@@ -193,6 +196,12 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   // 새 시험이거나 문항을 넣는 때만: 환산 만점과 영역이 빈 문항 수(비율은 처음 값 그대로 — 바꾸지 않고 알린다)
   const conv = e ? convOf(e) : NEW_CONV, about = !e || setItems.length ? tellLines(tell(kept, areas, conv), conv) : [];
   notes.push(...about);
+  // 학년도 밖 알림(막지 않음): 있는 시험은 그 시행일, 새 시험은 시행일이 없어 오늘로 본다
+  const out = e ? dayOut(year, e.date) : newOut(year);
+  if (out) notes.push(out);
+  // 파일의 문항 · 커트라인을 넣는 때만: 같은 번호 · 같은 이름 · 만점보다 큰 커트라인은 받지 않는다
+  for (const s of e ? setItems : SUBJ) errors.push(...dupNos(items[s], SUBJ_KO[s]).map((x) => x.text));
+  if (!e) errors.push(...[...dupCuts(cutoffs), ...overCuts(cutoffs, cutLimit(items, areas, NEW_CONV))].map((x) => x.text));
   const newTakers = targets.filter((t) => !existing.has(t.student_id ?? `${t.center_id}|${t.taker}`)).length;
   const cells = sel.length * subj.reduce((a, s) => a + items[s].length, 0);
   if (cells > MAX_CELLS) errors.push(`한 번에 넣을 수 있는 칸은 ${MAX_CELLS.toLocaleString()}칸입니다(고른 범위 ${cells.toLocaleString()}칸 = 학생 ${sel.length}줄 × 문항 ${cells / sel.length}). 과목이나 센터로 나눠 넣으세요.`);
@@ -211,7 +220,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   if (blankKept) notes.push(`파일의 빈칸 ${blankKept}칸은 이미 있는 점수를 비우지 않고 그대로 둡니다(비우려면 성적 입력 화면에서).`);
   const keepN = targets.filter((t) => !t.student_id).length;
   if (keepN) notes.push(`과거 자료용 센터 줄 ${keepN}줄은 성적 보존용 기록으로 넣습니다(학생 명부·구분에는 넣지 않음).`);
-  return { year, round, title, exists: !!e, examId, ver, revs, items, setItems, cutoffs, subj, center, targets, centers, cells, changes,
+  return { year, round, title, exists: !!e, examId, ver, revs, areas, items, setItems, cutoffs, subj, center, targets, centers, cells, changes,
     keepN, regN: targets.length - keepN, newTakers, untouched, blankKept, errors, notes, about,
     rounded: near.filter((x) => subj.includes(x.subj) && (!center || x.center === center)) };
 }
@@ -251,7 +260,7 @@ export default [
       let examId = p.examId;
       if (!p.exists) {
         await dupRound(tx, ws, p.year, p.round);
-        const config = { conv: NEW_CONV, memo: "", areas: DEF_AREAS };
+        const config = { conv: NEW_CONV, memo: "", areas: p.areas };
         const [e] = await tx`insert into assess.assessments (workspace_id, kind, school_year, round, title, config, created_by, updated_by)
                              values (${ws}, 'mock', ${p.year}, ${p.round}, ${p.title}, ${tx.json(config as never)}, ${me.email}, ${me.email})
                              on conflict do nothing returning id::int as id`;
@@ -272,10 +281,12 @@ export default [
       await liveStudents(tx, ws, p.targets.flatMap((t) => (t.student_id ? [t.student_id] : [])));
       // 새 응시 줄의 학년은 시험 본 날의 학교 학년([+ 학생 넣기]와 같은 규칙 — lib/mock_grade.ts). 새로 만든 시험은 시행일이 없어 빈칸, 이미 있는 줄의 학년은 바꾸지 않는다
       const grades = await takerGrades(tx, examId, p.targets.flatMap((t) => (t.student_id ? [t.student_id] : [])));
+      const filled: Record<string, string> = {}; // 새 응시 줄 번호 → 저절로 채운 학년(시행일을 고칠 때 사람이 고친 학년과 가르는 데 씀 — lib/mock_regrade.ts)
       for (const t of p.targets) {
         if (t.student_id) {
-          await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by) values (${examId}, ${t.center_id}, ${t.student_id}, ${grades.get(t.student_id) ?? null}, ${me.email}, ${me.email})
-                   on conflict (assessment_id, student_id) where kind = 'mock' and student_id is not null do nothing`;
+          const [r] = await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by) values (${examId}, ${t.center_id}, ${t.student_id}, ${grades.get(t.student_id) ?? null}, ${me.email}, ${me.email})
+                   on conflict (assessment_id, student_id) where kind = 'mock' and student_id is not null do nothing returning id::int as id`;
+          if (r && grades.has(t.student_id)) filled[r.id as number] = grades.get(t.student_id)!;
         } else {
           await tx`insert into assess.attempts (assessment_id, center_id, taker_name, created_by, updated_by) values (${examId}, ${t.center_id}, ${t.taker}, ${me.email}, ${me.email})
                    on conflict (assessment_id, coalesce(center_id, 0), taker_name) where kind = 'mock' and student_id is null do nothing`;
@@ -308,7 +319,7 @@ export default [
       for (const s of touched) await bump(tx, examId, s, me.email);
       // 바뀐 내역(서버 바탕 4 — S2): 가져오기 한 번 = 그 시험 기록 한 줄(칸마다의 'import' 기록은 위에 그대로)
       await setLog(tx, examId, "exam_import", null, { new_exam: !p.exists, file: str(body.file, 120), subj: p.subj, center: p.center, rows: p.targets.length,
-        new_takers: p.newTakers, cells: p.cells, changed: todo.length }, me.email);
+        new_takers: p.newTakers, cells: p.cells, changed: todo.length, ...(Object.keys(filled).length ? { grades: filled } : {}) }, me.email);
       await log(tx, me.email, "모의 가져오기", { id: examId, school_year: p.year, round: p.round, new_exam: !p.exists, file: str(body.file, 120), subj: p.subj, center: p.center,
         rows: p.targets.length, keep: p.keepN, new_takers: p.newTakers, cells: p.cells, changed: todo.length }, ws, AREA);
       return { ...summary(p), exam_id: examId, changed: todo.length };

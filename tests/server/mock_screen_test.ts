@@ -232,8 +232,8 @@ Deno.test({ name: "S1 커트라인: 더하기·칸(총점 다시 계산)·이름
   eq(ok200(await W(T.adm, "mockCutoffAdd", { id: I.e, rows: [{ name: "세종" }], client_key: "c1" })).exists, true, "client_key 같으면 한 번만");
   const cc = (id: number, field: string, value: unknown, from: unknown) => W(T.adm, "mockCutoffCell", { id: I.e, cutoff_id: id, field, value, from });
   const sj = add.cutoffs[0].id;
-  eq(ok200(await cc(sj, "sci", 12.5, null)).cutoff, { id: sj, name: "세종", math: 30, sci: 12.5, total: 42.5 });
-  eq(ok200(await cc(sj, "math", "", 30)).cutoff.total, 12.5, "수학 비우면 총점 = 과학");
+  eq(ok200(await cc(sj, "sci", 2.5, null)).cutoff, { id: sj, name: "세종", math: 30, sci: 2.5, total: 32.5 });
+  eq(ok200(await cc(sj, "math", "", 30)).cutoff.total, 2.5, "수학 비우면 총점 = 과학");
   eq(ok200(await cc(sj, "name", "세종2", "다른 이름")).conflict, true);
   eq((await cc(sj, "name", "", "세종")).status, 400, "이름 비우기는 줄 삭제로");
   eq((await cc(sj, "math", -1, null)).status, 400);
@@ -280,9 +280,9 @@ Deno.test({ name: "S1 표 붙여넣기: 전부 아니면 없음(틀린 칸·배�
   eq((await W(T.adm, "mockSetupPaste", { id: I.e, cells: [{ table: "x", row_id: 1, field: "max", value: 1 }] })).status, 400, "없는 표");
   eq((await W(T.adm, "mockSetupPaste", { id: I.e, cells: [{ table: "item", row_id: "a", field: "max", value: 1 }] })).status, 400, "줄 번호 글자");
   const r = ok200(await W(T.adm, "mockSetupPaste", { id: I.e, cells: [it(0, "max", 6, m[0].max), it(1, "area", "조합", m[1].area), it(1, "area", "기하", m[1].area),
-    { table: "cutoff", row_id: I.c[0], field: "math", value: 40, from: null }, it(2, "max", m[2].max, 0)] }));
+    { table: "cutoff", row_id: I.c[0], field: "math", value: 30, from: null }, it(2, "max", m[2].max, 0)] }));
   const got = (id: number) => r.items.math.find((x: J) => x.id === id);
-  eq([r.changed, got(m[0].id).max, got(m[1].id).area, r.cutoffs[0].total, r.ver], [3, 6, "조합", 40, g.exam.ver + 1], "같은 칸 두 번은 처음 것만, 이미 그 값은 그대로");
+  eq([r.changed, got(m[0].id).max, got(m[1].id).area, r.cutoffs[0].total, r.ver], [3, 6, "조합", 30, g.exam.ver + 1], "같은 칸 두 번은 처음 것만, 이미 그 값은 그대로");
   const pl = (await logs()).slice(-3);
   eq(pl.map((l: J) => [l.field, l.after.p]), [["item.max", 1], ["item.area", 1], ["cutoff.math", 1]], "붙여넣기 표시");
 }});
@@ -456,9 +456,9 @@ Deno.test({ name: "속도 1 mockChanged: 처음 = 시험 한 장(full) · 바뀐
   ok200(await W(T.ed, "mockTakerDelete", { id: I.e, attempt_id: I.라 }));
   ok200(await W(T.ed, "mockTakerAdd", { id: I.e, student_ids: [S.다] }));
   const k1 = sh.cutoffs[1];
-  eq(ok200(await W(T.adm, "mockCutoffCell", { id: I.e, cutoff_id: k1.id, field: "sci", value: 9, from: k1.sci })).value, 9);
+  eq(ok200(await W(T.adm, "mockCutoffCell", { id: I.e, cutoff_id: k1.id, field: "sci", value: 3, from: k1.sci })).value, 3);
   c = ok200(await W(T.ed, "mockChanged", { id: I.e, since: at, ver: sh.exam.ver }));
-  eq([c.full, c.removed, c.takers.map((t: J) => t.name).sort(), c.cutoffs.find((k: J) => k.id === k1.id).sci, c.exam.ver], [false, [I.라], ["설가", "설나", "설다"], 9, sh.exam.ver + 1],
+  eq([c.full, c.removed, c.takers.map((t: J) => t.name).sort(), c.cutoffs.find((k: J) => k.id === k1.id).sci, c.exam.ver], [false, [I.라], ["설가", "설나", "설다"], 3, sh.exam.ver + 1],
     "학년 바꾼 줄·새 줄·30초 겹쳐 본 앞 줄, 지운 줄, 설정(ver 다름)");
   sh = merge(sh, c); at = c.at;
   eq(comparable(sh), comparable(await get("ed")));
@@ -715,6 +715,25 @@ Deno.test({ name: "검수 K5wP 낮음-2: 홈 '이어서 하기' — 시험 만�
   const att = taker(await get("adm2", id), "가").id;
   ok200(await W(T.adm2, "mockCell", { id, attempt_id: att, item_id: it[0], value: 3, from: null }));
   eq(await top(), { did: "성적 입력", id }, "점수 칸은 지금처럼 '성적 입력'");
+}});
+
+Deno.test({ name: "과목 되돌리기: 손으로 친 바로 뒤에 붙여넣거나 되돌려도 그 바로 앞으로 갈 수 있음(한 번이 한 줄)", ...opts, fn: async () => {
+  const e = ok200(await W(T.adm, "mockCreate", { school_year: 2045, round: 1, title: "바로 앞으로" })).id as number;
+  const m = (ok200(await W(T.adm, "mockItemAdd", { id: e, subject: "math", items: [1, 2].map((n) => ({ no: String(n), area: "대수", max: 10 })) })).items as J[]).map((x) => x.id as number);
+  ok200(await W(T.ed, "mockTakerAdd", { id: e, student_ids: [S.가] }));
+  const a = taker(await get("adm", e), "가").id as number, now = async () => taker(await get("adm", e), "가").m;
+  for (const [i, v] of [[0, 3], [1, 4]]) ok200(await W(T.ed, "mockCell", { id: e, attempt_id: a, item_id: m[i], value: v, from: null }));
+  ok200(await W(T.ed, "mockPaste", { id: e, cells: [{ attempt_id: a, item_id: m[0], value: "8", from: 3 }, { attempt_id: a, item_id: m[1], value: "9", from: 4 }] }));
+  const points = async () => ok200(await W(T.ed, "mockLog", { id: e, restore: "points", subj: "math" })).rows as J[];
+  const go = async (log_id: unknown) => { const sig = ok200(await W(T.ed, "mockLog", { id: e, restore: "preview", subj: "math", log_id })).sig; ok200(await W(T.ed, "mockRevert", { id: e, subj: "math", log_id, sig })); };
+  const p = await points();
+  eq(p.map((r) => [r.by, r.cells]), [["paste", 2], ["", 2]], "붙여넣기는 따로 한 줄");
+  await go(p[1].id); eq(await now(), [3, 4], "잘못 붙여넣기 바로 앞으로");
+  const q = await points();
+  eq(q.map((r) => [r.by, r.cells]), [["revert", 2], ["paste", 2], ["", 2]]);
+  await go(q[1].id); eq(await now(), [8, 9], "되돌린 것을 바로 다시 되돌림");
+  ok200(await W(T.ed, "mockCell", { id: e, attempt_id: a, item_id: m[0], value: 1, from: 8 })); ok200(await W(T.ed, "mockCell", { id: e, attempt_id: a, item_id: m[1], value: 2, from: 9 }));
+  eq((await points()).map((r) => [r.by, r.cells]), [["", 2], ["revert", 2], ["revert", 2], ["paste", 2], ["", 2]], "이어 친 둘은 한 줄");
 }});
 
 // 한 과목을 고른 시점으로 되돌리기(옛 '저장 기록' 되돌리기): 시점 목록 → 미리 보기 → 되돌리기. 다른 과목은 그대로, 삭제한 응시자는 점수와 함께, 다시 되돌리기도 됨.

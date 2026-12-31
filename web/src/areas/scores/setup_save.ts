@@ -17,6 +17,7 @@ import type { App } from "../../shell/app";
 import { askCell } from "../../shared/ui/conflict";
 import { busy, type Cutoff, dropCalc, type Exam, type Item, layPasted, loadSheet, M, myVer, numIn, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 import { josa } from "../../shared/core/josa";
+import { type Over, OverMax, overMsg, type Turn, TurnGrade, turnMsg } from "./setup_ask";
 
 export const SD = drafts();
 /** 서버가 받지 않은 글(시험 이름 · 메모 · 영역 이름 · 커트라인 이름) */
@@ -69,9 +70,7 @@ function itemOf(id: number): { sb: Subj; i: number; item: Item } | null {
   return null;
 }
 
-interface Res { value: unknown; ver?: number; conflict?: boolean; deleted?: boolean; exam?: Exam; filled?: number; item?: Item | null; cutoff?: Cutoff | null; over?: Over[] }
-/** 줄인 배점보다 큰 점수(누구 · 몇 점) */
-interface Over { a: number; who: string; score: number }
+interface Res { value: unknown; ver?: number; conflict?: boolean; deleted?: boolean; exam?: Exam; filled?: number; item?: Item | null; cutoff?: Cutoff | null; over?: Over[]; regrade?: Turn; regraded?: number }
 /** 서버가 저장한 칸을 지금 화면 자료에 얹는다 */
 function apply(kind: Kind, row: number, r: Res): void {
   const s = M.sheet;
@@ -90,9 +89,7 @@ function apply(kind: Kind, row: number, r: Res): void {
 }
 
 class SetConflict extends ApiError { constructor(public res: Res) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
-/** 줄인 배점을 넘는 점수가 있어 아직 저장하지 않음(확인 창으로) */
-class OverMax extends ApiError { constructor(public over: Over[]) { super("줄인 배점보다 큰 점수가 있어 저장하지 않았습니다.", "over_max", 400); } }
-interface Q extends Held { app: App; kind: Kind; row: number; field: string; cap?: Over[] }
+interface Q extends Held { app: App; kind: Kind; row: number; field: string; cap?: Over[]; regrade?: number }
 const ACT: Record<Kind, string> = { exam: "mockExamCell", item: "mockItemCell", cutoff: "mockCutoffCell" };
 const RQ = cellQueue<Q>({
   what: "모의고사 설정",
@@ -101,21 +98,22 @@ const RQ = cellQueue<Q>({
     if (q.kind === "item") body.item_id = q.row;
     if (q.kind === "item" && q.field === "max") body.cap = q.cap ?? []; // [] = 넘는 점수가 있으면 목록만 받는다
     if (q.kind === "cutoff") body.cutoff_id = q.row;
+    if (q.field === "date") body.regrade = q.regrade ?? 0; // 0 = 학년이 바뀌는 학생이 있으면 목록만 받는다
     const r = await saving(q.app, () => api<Res>(ACT[q.kind], body));
     if (r.conflict) throw new SetConflict(r);
-    if (r.over?.length) throw new OverMax(r.over);
+    if (r.over?.length) throw new OverMax(r.over); if (r.regrade) throw new TurnGrade(r.regrade);
     if (M.id === q.exam) apply(q.kind, q.row, r);
     if (M.id === q.exam && q.field.startsWith("areas.")) void loadSheet(q.app, M.id, true); // 영역 이름을 바꾸면 서버가 그 영역 문항도 새 이름으로 바꾼다 → 문항 표도 바로 새 이름으로
-    if (r.filled) { toast(`학년이 비어 있던 ${r.filled}명을 채웠습니다.`, "ok"); if (M.id === q.exam) void loadSheet(q.app, M.id, true); } // 시행일을 넣으면 서버가 학년 빈칸을 그날의 학교 학년으로 채운다
+    if (r.filled || r.regraded) { toast([r.filled ? `학년이 비어 있던 ${r.filled}명을 채웠습니다.` : "", r.regraded ? `학년 ${r.regraded}명을 새 시행일에 맞게 바꿨습니다.` : ""].filter(Boolean).join(" "), "ok"); if (M.id === q.exam) void loadSheet(q.app, M.id, true); } // 시행일을 넣으면 서버가 학년 빈칸을 그날의 학교 학년으로 채운다
     SD.saved(q.key, q.raw);
     return r.value;
   },
   dropped: (q, e) => { SD.drop(q.key, isText(q.field) && SK.keep(q, e) ? q.raw : undefined); if (q.field === "in_mock_total" && M.id === q.exam) void loadSheet(q.app, M.id, true); },
   skipped: (q) => SD.saved(q.key, q.raw),
-  quiet: (e) => e instanceof SetConflict || e instanceof OverMax,
+  quiet: (e) => e instanceof SetConflict || e instanceof OverMax || e instanceof TurnGrade,
   failed: async (q, e) => {
     if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${e.message}`, "bad"); return; }
-    if (e instanceof OverMax) { if (M.id === q.exam) void overAsk(q, e.over); else toast(`${q.label}: ${e.message}`, "bad"); return; }
+    if (e instanceof OverMax || e instanceof TurnGrade) { if (M.id === q.exam) void (e instanceof OverMax ? overAsk(q, e.over) : turnAsk(q, e.turn)); else toast(`${q.label}: ${e.message}`, "bad"); return; }
     if (e instanceof ApiError && e.status === 404 && M.id === q.exam) await loadSheet(q.app, M.id, true);
   },
   busy: () => busy() || CARRY.waiting || keptAny(),
@@ -142,8 +140,8 @@ export async function saveSetup(app: App, kind: Kind, row: number, field: string
   if (!M.sheet) return;
   const key = sKey(kind, row, field), before = cur(kind, row, field), kept = SK.take(key), seen = SD.from(key); // seen = 쓰기 시작할 때 보이던 글
   const from = kept ? kept.before : seen === undefined || seen === txt(before) ? before : toValue(kind, field, seen);
-  CARRY.drop(key);
-  const bad = kind === "item" && field === "no" && !ITEM_NO.test(raw.trim()) ? "문항번호는 1 또는 1-1 꼴입니다"
+  CARRY.drop(key); const it = kind === "item" && field === "max" && raw.trim() === "" ? itemOf(row) : null; // 빈 배점은 서버가 0점으로 읽는다 — 든 점수가 모두 0점으로 깎이는 물음이 뜨지 않게 보내지 않는다
+  const bad = it && scored(it.sb, it.i) ? "이미 점수가 들어간 문항이라 배점을 비울 수 없습니다. 배점을 숫자로 넣어 주세요" : kind === "item" && field === "no" && !ITEM_NO.test(raw.trim()) ? "문항번호는 1 또는 1-1 꼴입니다"
     : (field === "max" || field === "math" || field === "sci" || field === "school_year" || field === "round") && raw.trim() !== "" && !Number.isFinite(Number(raw)) ? "숫자가 아닙니다"
     : kind === "exam" && field.startsWith("conv.") && !ratioOk(raw) ? "환산 비율은 1.2 나 2/3 처럼 0 보다 큰 수로 입력하세요(0 으로 나누기 · 0 · 음수 · 글자는 안 됨)" : "";
   if (bad) { SD.drop(key); toast(`${label}: ${bad}. 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
@@ -182,7 +180,7 @@ export function recalcWhy(kind: Kind, row: number, field: string, before: unknow
   }
   if (kind === "exam" && field.startsWith("areas.")) {
     const n = scored();
-    return n ? { title: "영역 바꾸기", msg: `${EXAM_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이미 점수가 들어간 학생 ${n}명의 영역 점수 · 영역 석차가 다시 계산됩니다. 목록에서 빠진 영역의 문항은 과목 합계 · 환산에서도 빠집니다. 바꿀까요?` } : null;
+    return n ? { title: "영역 바꾸기", msg: `${EXAM_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이미 점수가 들어간 학생 ${n}명의 영역 점수 · 영역 석차가 다시 계산됩니다. 문항이 쓰고 있는 영역은 목록에서 뺄 수 없습니다(그 문항의 영역을 먼저 바꿔 주세요). 바꿀까요?` } : null;
   }
   if (kind === "item" && field === "area") {
     const f = itemOf(row), n = f ? scored(f.sb, f.i) : 0;
@@ -199,10 +197,11 @@ export const labelOfCell = (kind: Kind, field: string, rowLabel = ""): string =>
 
 /** 줄인 배점보다 큰 점수가 있을 때(옛 화면과 같은 물음): 누구의 몇 점인지 보이고 [만점으로 맞추고 저장] · [취소]. 본 목록(cap)을 같이 보내 그사이 달라졌으면 서버가 새 목록을 다시 준다 */
 async function overAsk(q: Q, over: Over[]): Promise<void> {
-  const list = over.slice(0, 12).map((o) => `${o.who} ${o.score}점`).join(", ") + (over.length > 12 ? ` … 외 ${over.length - 12}명` : "");
-  const yes = await ask("배점보다 큰 점수", `${q.label}을 ${q.raw.trim()}점으로 줄이면 이미 넣은 점수 ${over.length}개가 배점을 넘습니다: ${list}. 이 점수를 만점(${q.raw.trim()}점)으로 맞추고 저장할까요? 맞춘 점수는 [바뀐 내역]에 남습니다.`, "만점으로 맞추고 저장");
+  const yes = await ask("배점보다 큰 점수", overMsg(q.label, q.raw, over), "만점으로 맞추고 저장");
   if (yes && M.id === q.exam) { await sendSetup({ ...q, cap: over, fails: 0 }); if (!RQ.has(q.key) && cur("item", q.row, "max") === Number(q.raw)) { toast(`점수 ${over.length}개를 만점으로 맞추고 저장했습니다.`, "ok"); await syncSheet(q.app, M.id); } }
 }
+/** 시행일을 바꾸면 저절로 채워진 학년도 바뀔 때: 누가 어떻게 바뀌는지 보이고 [바꾸고 저장] · [취소] */
+async function turnAsk(q: Q, t: Turn): Promise<void> { if (await ask("시행일과 함께 바뀌는 학년", turnMsg(q.raw, t), "바꾸고 저장") && M.id === q.exam) await sendSetup({ ...q, regrade: t.n, fails: 0 }); }
 
 async function conflict(q: Q, r: Res): Promise<void> {
   if (r.deleted) { toast(`${q.label}: 그사이 다른 분이 이 줄을 삭제해 저장하지 않았습니다.`, "bad"); await loadSheet(q.app, M.id, true); return; }
@@ -232,7 +231,7 @@ async function addKeyed(app: App, action: "mockItemAdd" | "mockCutoffAdd", body:
 export async function addItems(app: App, sb: Subj, n: number): Promise<void> {
   const s = M.sheet;
   if (!s) return;
-  const its = s.items[sb], last = its.at(-1), base = Number(last?.no.split("-")[0]) || its.length;
+  const its = s.items[sb], last = its.at(-1), base = Math.max(0, ...its.map((x) => Number(x.no.split("-")[0]) || 0)); // 가장 큰 번호 다음부터(줄을 옮겨 끝 줄이 작은 번호여도 겹치지 않게)
   if (its.length + n > 200) { toast("한 과목 문항은 200개까지입니다.", "bad"); return; }
   const items = Array.from({ length: n }, (_, i) => ({ no: String(base + i + 1), area: s.exam.areas[sb][0] ?? "", max: last?.max ?? 0 }));
   await addKeyed(app, "mockItemAdd", { id: M.id, subject: sb, items });

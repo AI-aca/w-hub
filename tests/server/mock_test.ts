@@ -6,6 +6,8 @@ import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시�
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";
+import { cutLimit, overCuts } from "../../supabase/functions/api/lib/mock_dup.ts";
+import { dayOut, newOut } from "../../supabase/functions/api/lib/mock_year.ts";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
 import { examOf, loadSheet, toCalc } from "../../supabase/functions/api/lib/mock_data.ts";
@@ -275,8 +277,15 @@ Deno.test({ name: "칸 기록과 되돌리기(입력부터 · 보존용 기록�
 Deno.test({ name: "학년·응시자 빼기, 시험 종류는 응시 줄이 있으면 못 바꿈(트리거)", ...opts, fn: async () => {
   const g = ok200(await W(T.ed, "mockGet", { id: I.e })), 라 = taker(g, "라");
   eq(ok200(await W(T.ed, "mockTakerSave", { id: I.e, attempt_id: 라.id, ver: 라.ver, grade: "중1" })).grade, "중1");
+  eq(ok200(await W(T.ed, "mockTakerSave", { id: I.e, attempt_id: 라.id, ver: 라.ver + 1, grade: "중3" })).grade, "중3");
+  // 바뀐 내역의 앞 학년: 새 기록은 적힌 값 · 앞 학년이 없는 옛 기록은 바로 앞 기록에서
+  const hist = async () => ok200(await W(T.ed, "mockLog", { id: I.e, v: 2, kind: "taker", attempt_id: 라.id })).rows.filter((x: J) => x.kind === "grade").slice(0, 2).map((x: J) => [x.before, x.after]);
+  const want = [["중1", "중3"], [라.grade || null, "중1"]];
+  eq(await hist(), want);
+  await sql`update assess.attempt_log set before = null where assessment_id = ${I.e} and attempt_id = ${라.id} and field = 'grade'`;
+  eq((await hist())[0], want[0], "옛 기록");
   eq((await W(T.ed, "mockTakerSave", { id: I.e, attempt_id: 라.id, ver: 라.ver, grade: "중2" })).status, 409);
-  eq((await W(T.ed, "mockTakerSave", { id: I.e, attempt_id: 라.id, ver: 라.ver + 1, grade: "고1" })).status, 400);
+  eq((await W(T.ed, "mockTakerSave", { id: I.e, attempt_id: 라.id, ver: 라.ver + 2, grade: "고1" })).status, 400);
   eq((await W(T.ed, "mockTakerDelete", { id: I.e, attempt_id: I.keep })).status, 403, "보존용 기록 빼기는 관리만");
   eq(ok200(await W(T.ed, "mockTakerDelete", { id: I.e, attempt_id: 라.id })).takers.length, 4);
   await rejects(sql`update assess.assessments set kind = 'naesin' where id = ${I.e}`, /종류를 바꿀 수 없습니다/);
@@ -534,6 +543,87 @@ Deno.test({ name: "응시자 넣기 학년 = 시험 본 날의 학교 학년(원
   for (const id of [e1, e2, e3, e4]) ok200(await W(T.adm, "mockDelete", { id, ver: (await W(T.adm, "mockGet", { id })).json.exam.ver }));
 } });
 
+Deno.test({ name: "시행일을 고치면 저절로 채워진 학년만 따라 바뀜(총괄 2027-01-01): 묻기 전에는 쓰지 않음 · 손으로 고친 학년과 가를 수 없는 줄은 그대로 · 바뀐 내역에 앞 학년과 새 학년", ...opts, fn: async () => {
+  const [{ cid }] = await sql`select center_id as cid from people.students where id = ${S.가}`;
+  // 넣을 때 채움 · 시행일로 채움 · 손으로 고침 · 저절로와 같은 값을 손으로 다시 적음 · 기록 없음(옮겨 온 것) · 3월이면 고1(모의고사 학년 밖) · 옛 기록(action 없음)
+  const who = ["넣기", "채움", "손", "손같음", "옮김", "졸업", "옛"], st: string[] = [];
+  for (const n of who) st.push(ok200(await W(T.owner, "studentSave", { name: `가상따라${n}`, center_id: cid, entry_year: n === "졸업" ? 2042 : 2043 })).id);
+  const id = ok200(await W(T.ed, "mockCreate", { school_year: 2046, round: 1, title: "가상 따라 바뀜" })).id;
+  const get = async () => ok200(await W(T.ed, "mockGet", { id })), of = (sh: J) => who.map((_, i) => sh.takers.find((t: J) => t.student_id === st[i])?.grade);
+  const day = async (value: string, from: string, more: J = {}) => ok200(await W(T.ed, "mockExamCell", { id, field: "date", value, from, ...more }));
+  const add = async (l: number[]) => ok200(await W(T.ed, "mockTakerAdd", { id, student_ids: l.map((i) => st[i]) }));
+  const hand = async (i: number, grade: string) => { const t = (await get()).takers.find((x: J) => x.student_id === st[i]); ok200(await W(T.ed, "mockTakerSave", { id, attempt_id: t.id, ver: t.ver, grade })); };
+  await add([1, 6]);
+  eq((await day("2044-01-09", "", { regrade: 0 })).filled, 2, "해를 옛 해로 잘못 침: 빈칸 둘은 묻지 않고 채움");
+  await add([0, 2, 3, 4, 5]);
+  await sql`update assess.attempt_log set action = '' where assessment_id = ${id} and field = 'grade' and attempt_id = (select id from assess.attempts where assessment_id = ${id} and student_id = ${st[6]})`; // 12-31 까지의 채움 기록
+  await sql`delete from assess.attempt_log where assessment_id = ${id} and attempt_id = (select id from assess.attempts where assessment_id = ${id} and student_id = ${st[4]})`; // 옮겨 온 시험에는 기록이 없다
+  await hand(2, "중3"); await hand(3, ""); await hand(3, "중1");
+  eq(of(await get()), ["중1", "중1", "중3", "중1", "중1", "중2", "중1"], "처음(2044-01-09)");
+  // 바른 날로: 묻기 전에는 아무것도 쓰지 않는다
+  const a = await day("2045-01-09", "2044-01-09", { regrade: 0 });
+  eq([a.value, a.exam.date, a.regrade.n, a.regrade.list.map((x: J) => `${x.was} → ${x.to}`).sort()], ["2044-01-09", "2044-01-09", 4, ["중1 → 중2", "중1 → 중2", "중1 → 중2", "중2 → 중3"]], "넣기 · 졸업 · 채움 · 옛 넷");
+  eq([(await get()).exam.date, of(await get())], ["2044-01-09", ["중1", "중1", "중3", "중1", "중1", "중2", "중1"]], "쓰지 않음");
+  // 본 수가 다르면 다시 묻고, 옛 화면(regrade 없음)은 전처럼 시행일만
+  eq((await day("2045-01-09", "2044-01-09", { regrade: 3 })).regrade.n, 4, "그사이 달라지면 다시 물음");
+  const rev = (await get()).exam.revs.math, b = await day("2045-01-09", "2044-01-09", { regrade: 4 });
+  eq([b.value, b.regraded, "regrade" in b], ["2045-01-09", 4, false]);
+  let sh = await get();
+  eq([of(sh), sh.exam.revs.math], [["중2", "중2", "중3", "중1", "중1", "중3", "중2"], rev + 1], "손으로 고친 둘과 기록 없는 줄은 그대로");
+  const lg = ok200(await W(T.ed, "mockLog", { id, v: 2, kind: "taker" })).rows.filter((r: J) => r.field_ko === "학년").slice(0, 4).map((r: J) => `${r.before} → ${r.after}`).sort();
+  eq(lg, ["중1 → 중2", "중1 → 중2", "중1 → 중2", "중2 → 중3"], "바뀐 내역에 앞 학년과 새 학년");
+  // 3월로: 고1 은 모의고사 학년이 아니라 빈칸. 시행일을 비웠다 다시 넣어도 따라감
+  const c = await day("2045-03-06", "2045-01-09", { regrade: 0 });
+  eq([c.regrade.n, c.regrade.list.map((x: J) => x.to).sort()], [4, ["", "중3", "중3", "중3"]]);
+  eq((await day("", "2045-01-09", { regrade: 0 })).value, "", "비울 때는 묻지 않고 학년도 그대로");
+  eq((await day("2045-03-06", "", { regrade: 4 })).regraded, 4);
+  eq(of(await get()), ["중3", "중3", "중3", "중1", "중1", "", "중3"]);
+  const d = await day("2045-01-09", "2045-03-06", { regrade: 3 });
+  eq([d.filled, d.regraded, of(await get())], [1, 3, ["중2", "중2", "중3", "중1", "중1", "중3", "중2"]], "되돌리면 빈칸은 채우고 셋은 따라감");
+  eq([(await day("2045-03-06", "2045-01-09")).value, of(await get())], ["2045-03-06", ["중2", "중2", "중3", "중1", "중1", "중3", "중2"]], "옛 화면은 시행일만");
+  ok200(await W(T.adm, "mockDelete", { id, ver: (await get()).exam.ver }));
+} });
+Deno.test({ name: "모의고사 학년도 기간 글 · 받지 않는 세 가지(총괄 2027-01-01): 같은 문항번호 · 같은 이름 커트라인 · 만점보다 큰 커트라인 — 이미 저장된 시험은 열리고 다른 칸도 고쳐짐", ...opts, fn: async () => {
+  eq([dayOut(2028, "2026-09-01"), dayOut(2028, "2027-07-31"), dayOut(2028, "2026-08-20"), dayOut(2028, "")], ["", "", "", ""], "기간 안 · 말씀에 없는 8월 · 시행일 없음");
+  ok(dayOut(2028, "2026-01-09").includes("2028학년도는 2026년 9월 ~ 2027년 7월") && !!dayOut(2028, "2027-09-04"), "밖");
+  eq([newOut(2028, new Date("2027-01-01T00:10:00+09:00")), !!newOut(2027, new Date("2027-01-01T00:10:00+09:00"))], ["", true]);
+  const id = ok200(await W(T.ed, "mockCreate", { school_year: 2046, round: 2, title: "가상 겹침" })).id;
+  const add = (subject: string, items: J[], more: J = {}) => W(T.ed, "mockItemAdd", { id, subject, items, ...more });
+  const get = async () => ok200(await W(T.ed, "mockGet", { id })), no = (r: J, code: string, ...words: string[]) => { eq([r.status, r.json.code], [400, code]); for (const w of words) ok(String(r.json.error).includes(w), `${w} <- ${r.json.error}`); };
+  ok200(await add("math", [{ no: "1", area: "대수", max: 60 }, { no: "2", area: "기하", max: 40 }]));
+  no(await add("math", [{ no: "3", area: "대수", max: 1 }, { no: "2", area: "대수", max: 1 }]), "dup_no", "수학 문항번호 2가 겹칩니다(2 · 4번째 줄)");
+  no(await add("math", [{ no: "5", max: 1 }, { no: "05", max: 1 }]), "dup_no", "3 · 4번째 줄");
+  ok200(await add("sci", [{ no: "1", area: "물리", max: 120 }])); // 다른 과목의 같은 번호는 됨
+  let g = await get(); const [m1, m2] = g.items.math, cell = (item_id: number, field: string, value: unknown, from: unknown) => W(T.ed, "mockItemCell", { id, item_id, field, value, from });
+  no(await cell(m2.id, "no", "1", "2"), "dup_no", "수학 문항번호 1이 겹칩니다(1 · 2번째 줄)");
+  // 서로 바꾸는 붙여넣기는 되고, 겹치게 되는 붙여넣기는 하나도 넣지 않음
+  const paste = (cells: J[]) => W(T.ed, "mockSetupPaste", { id, cells }), it = (row_id: number, value: string, from: string) => ({ table: "item", row_id, field: "no", value, from });
+  ok200(await paste([it(m1.id, "2", "1"), it(m2.id, "1", "2")])); no(await paste([it(m1.id, "7", "2"), it(m2.id, "7", "1")]), "dup_no", "7이 겹칩니다");
+  eq((await get()).items.math.map((x: J) => x.no), ["2", "1"]);
+  // 커트라인: 수학 만점 100 × 1.2 = 120, 과학 120 × 2/3 = 80
+  const cuts = (await get()).cutoffs, cut = (i: number, field: string, value: unknown, from: unknown = null) => W(T.ed, "mockCutoffCell", { id, cutoff_id: cuts[i].id, field, value, from });
+  ok200(await cut(0, "math", 120)); ok200(await cut(0, "sci", 80)); no(await cut(1, "math", 120.1), "bad_cutoff", `'${cuts[1].name}'(2번째 줄)의 수학 120.1이 수학 환산 만점 120점보다 큽니다`); no(await cut(1, "sci", 9999), "bad_cutoff", "과학 9999가");
+  no(await cut(1, "name", " " + cuts[0].name.replace(/ /g, ""), cuts[1].name), "bad_cutoff", "겹칩니다(1 · 2번째 줄)");
+  no(await W(T.ed, "mockCutoffAdd", { id, rows: [{ name: cuts[2].name }] }), "bad_cutoff", "3 · 4번째 줄"); no(await W(T.ed, "mockCutoffAdd", { id, rows: [{ name: "가상고", math: 500 }] }), "bad_cutoff", "4번째 줄");
+  no(await paste([{ table: "cutoff", row_id: cuts[2].id, field: "sci", value: 81, from: null }]), "bad_cutoff", "과학 81이");
+  g = await get();
+  // 이미 그렇게 저장된 시험: 열리고, 다른 칸 · 문항 배점 · 다른 커트라인을 고칠 수 있다
+  await sql`update assess.items set no = '1' where assessment_id = ${id}`; await sql`update assess.cutoffs set name = '가상고', math = 9999 where assessment_id = ${id}`;
+  eq((await get()).cutoffs.length, 3); ok200(await cell(m1.id, "max", 50, 60)); ok200(await cell(m1.id, "no", "9", "1")); ok200(await cut(1, "sci", 10)); ok200(await cut(2, "math", 90, 9999)); ok200(await add("math", [{ no: "4", max: 1 }]));
+  // 막는 것은 새로 어기거나 더 나빠질 때만(총괄 2027-01-01): 셋 → 둘 → 하나로 하나씩 줄이는 저장 · 넘친 줄의 다른 칸 · 점수를 낮추는 저장은 받고, 개수가 늘거나 점수가 커지면 막는다
+  await sql`update assess.items set no = '1', max = 10 where assessment_id = ${id}`; await sql`update assess.cutoffs set name = '가상고', math = 9999, sci = null where assessment_id = ${id}`;
+  const m4 = (await get()).items.math[2]; eq((await get()).items.math.length, 3);
+  no(await add("math", [{ no: "01", max: 1 }]), "dup_no", "1이 겹칩니다(1 · 2 · 3 · 4번째 줄)"); // 셋 → 넷
+  ok200(await paste([it(m4.id, "5", "1")])); no(await cell(m4.id, "no", "1", "5"), "dup_no", "1 · 2 · 3번째 줄"); ok200(await cell(m2.id, "no", "6", "1")); no(await cell(m2.id, "no", "5", "6"), "dup_no", "5가 겹칩니다"); // 셋 → 둘 → 하나, 거꾸로는 막힘
+  no(await W(T.ed, "mockCutoffAdd", { id, rows: [{ name: "가상 고" }] }), "bad_cutoff", "1 · 2 · 3 · 4번째 줄");
+  ok200(await cut(2, "name", "나상고", "가상고")); no(await cut(2, "name", "가상고", "나상고"), "bad_cutoff", "1 · 2 · 3번째 줄"); ok200(await paste([{ table: "cutoff", row_id: cuts[1].id, field: "name", value: "다상고", from: "가상고" }])); // 이름 셋 → 둘 → 하나(셋 다 만점을 넘은 채)
+  no(await cut(1, "math", 10000, 9999), "bad_cutoff", "'다상고'(2번째 줄)의 수학 10000이"); no(await cut(1, "sci", 9999), "bad_cutoff", "과학 9999가"); ok200(await cut(1, "math", 5000, 9999)); no(await cut(1, "math", 5001, 5000), "bad_cutoff", "수학 5001이");
+  eq((await get()).cutoffs.map((x: J) => [x.name, x.math, x.sci]), [["가상고", 9999, null], ["다상고", 5000, null], ["나상고", 9999, null]]); eq((await get()).items.math.map((x: J) => x.no), ["1", "6", "5"]);
+  // 배점이 아직 없으면 만점을 모르므로 견주지 않는다
+  eq(overCuts([{ name: "가", math: 300, sci: null }], cutLimit({ math: [], sci: [] }, g.exam.areas, g.exam.conv)), []);
+  eq(cutLimit({ math: [{ area: "대수", max: 50 }], sci: [] }, g.exam.areas, g.exam.conv), { math: 200, sci: null }, "한 과목 시험은 200점 눈금");
+  ok200(await W(T.adm, "mockDelete", { id, ver: (await get()).exam.ver }));
+} });
 Deno.test({ name: "0056 시행일 채우기: 비어 있는 2028학년도 셋만 · 적힌 날 · 다른 학년도 · 다른 작업공간은 그대로 · 다시 실행해도 같음 · impact.sql 이 새로 들어올 학기를 미리 알려 줌", ...opts, fn: async () => {
   const file = (p: string) => Deno.readTextFile(new URL(`../../supabase/${p}`, import.meta.url));
   const run = async (p: string) => [...(await sql.unsafe(await file(p)))] as J[];
