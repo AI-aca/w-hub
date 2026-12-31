@@ -7,6 +7,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { conflictLook } from "./conflict_kit";
 import { okIfAsked } from "./ask_ok";
 import { expectBad, loginAs, prepare, resetDb } from "./fixtures";
+import { naesinYear } from "./naesin_year";
 import { tableBoxLayer } from "./more_layer";
 import { API, SIGN, WEB } from "./urls";
 
@@ -18,7 +19,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = naesinYear; // 화면이 처음 여는 학년도(3월에 넘어감)
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
   return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
