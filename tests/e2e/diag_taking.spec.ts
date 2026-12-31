@@ -46,7 +46,7 @@ test("① 문항 고치기: 취소하면 저장하지 않고 쓴 것이 남음 �
   await q.getByTestId("diag-q-save").click();
   await says(page, 1, /정답: 새 정답으로 채점됩니다.*보기: 이미 고른 답이.*배점: 이미 시작한 학생은.*질문·지문·그림/s);
   await expect(box(page).getByRole("button", { name: "취소" })).toBeVisible(); await shots(page, "문항고치기");
-  await no(page);
+  await page.keyboard.press("Enter"); // 창이 뜬 채로 엔터 = 저장하지 않음(기본은 취소)
   await expect(box(page)).toHaveCount(0); await expect(q).toBeVisible();
   await expect(q.getByTestId("diag-q-title")).toHaveText("가상 고친 질문"); await expect(q.getByTestId("diag-q-score")).toHaveValue("4"); await expect(q.getByTestId("diag-q-save")).toBeEnabled();
   expect([(await qs())[0].answer, (await qs())[0].score]).toEqual(["2", 2.5]);
