@@ -722,4 +722,19 @@ Deno.test({ name: "보낸 때의 종이: 학생이 반을 옮겨 이 반의 리�
   await ok(W("mgr", "reportSetRestore", { term_id: Y.t2, no: x.no, ver: s.ver + 1 })); eq((await see("viewer")).status, 200, "되살리면 그대로");
 }});
 
+Deno.test({ name: "리포트가 없는 학생(기록 없음): 만든 리포트에는 보낸 날을 새로 적지 못함 · 메모는 됨 · 기록이 생기면 적고, 그 뒤 기록이 지워져도 고치고 지울 수 있음", ...opts, fn: async () => {
+  const ses = Y.t21주차 as number, id = kid(15), rec = (value: string) => ok(W("mgr", "recordSave", { session_id: ses, class_id: Y.가, student_id: id, field: "att", value }));
+  await sql`insert into people.students (id, workspace_id, name, name_no, center_id) select ${id}, 'weiz', '가상없음15', 0, id from org.centers where workspace_id = 'weiz' order by id limit 1`;
+  await sql`insert into class.enrollments (course_id, student_id, class_id, status) values (${Y.c}, ${id}, ${Y.가}, 'active')`;
+  const no = (await ok(mkY({ term_id: Y.t2, name: "가상 없음 리포트", from: ptY("t2", "2026-10-03", "1주차"), to: ptY("t2", "2026-10-03", "1주차"), mock_ids: [], target: "student", student_ids: [id] }))).made.no as number;
+  const send = (field: string, value: string, from: string) => W("mgr", "sendSave", { term_id: Y.t2, student_id: id, kind: "report", k: no, field, value, from });
+  const r = await send("sent_on", "2026-10-05", "");
+  eq([r.status, r.json.error], [400, "이 학생은 기록이 없어 리포트가 없습니다. 보낸 날을 적지 않았습니다."], JSON.stringify(r.json));
+  eq((await sql`select 1 from class.sends where student_id = ${id}`).length, 0, "아무것도 적히지 않음");
+  await ok(send("note", "가상 메모", ""));
+  await rec("출석"); await ok(send("sent_on", "2026-10-05", ""));
+  await rec(""); await ok(send("sent_on", "2026-10-06", "2026-10-05")); await ok(send("sent_on", "", "2026-10-06"));
+  eq((await send("sent_on", "2026-10-07", "")).status, 400, "비운 뒤에는 다시 못 적음");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); } });
