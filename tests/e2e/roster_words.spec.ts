@@ -38,7 +38,7 @@ test("지금 반: 탭 한 줄 · 반편성 시험 평균 · 옮길 후보 · 합
   await expect(t).toBeVisible();
   await shot(page, "1_지금반");
   await prPhoto(page, 838, "roster");
-  await prPhoto(page, 838, "roster-1280", 1280); await prPhoto(page, 0, "roster-1280", 1280);
+  await prPhoto(page, 838, "roster-1280", 1280); await prPhoto(page, 944, "roster"); await prPhoto(page, 944, "roster-1280", 1280);
   // 1280: 메모 칸이 오른쪽에 붙은 '상태' 칸 밑으로 들어가지 않음(총괄 12-31) — 검사 기계의 넓은 글꼴 포함
   const w0 = page.viewportSize()!; await page.setViewportSize({ width: 1280, height: 800 });
   await expect.poll(() => t.evaluate((el) => { const c = [...el.querySelector("tbody tr")!.children].map((x) => x.getBoundingClientRect()), b = el.closest(".gridwrap")!; return [Math.max(0, b.scrollWidth - b.clientWidth), Math.max(0, Math.round(c.at(-4)!.right - c.at(-3)!.left))]; }), { message: "1280 학생·반편성: 넘친 폭 · 메모 칸이 가려진 폭" }).toEqual([0, 0]);

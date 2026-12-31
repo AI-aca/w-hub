@@ -116,7 +116,7 @@ test("표 넷(종합성적 · 순위별 정리 · 두 시험 합산 · 성적표
     if (aria === "순위별 정리") { // 1280 에서도 옆으로 밀지 않고 환산 총점까지 보임(총괄 12-31) — 검사 기계의 넓은 글꼴 포함
       const w0 = page.viewportSize()!; await page.setViewportSize({ width: 1280, height: 800 });
       await expect.poll(() => tb.evaluate((el) => { const b = el.closest(".gridwrap")!; return b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right - (el as HTMLTableElement).tBodies[0].rows[0].cells[17].getBoundingClientRect().right <= 3; }), { message: "1280 순위별 정리: 표가 넘치지 않고 오른쪽에 빈 칸도 없음" }).toBe(true);
-      await prPhoto(page, 0, "rank-1280", 1280); await prPhoto(page, 0, "rank"); await page.setViewportSize(w0);
+      await prPhoto(page, 944, "rank-1280", 1280); await prPhoto(page, 944, "rank"); await page.setViewportSize(w0);
     }
     if (aria === "성적표 학생 목록") continue; // 엑셀이 없는 화면
     const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
