@@ -46,7 +46,7 @@ const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).forma
 const plus = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const dlg = (page: Page) => page.locator("dialog[open]").last();
 const NAMES = ["가상학생가", "가상학생나", "가상학생다", "가상학생라", "가상학생마", "가상학생바"];
-const row = (page: Page, i: number) => page.locator(`table[aria-label="새 학기 반 나누기 명단"] tr[data-sid="${S.ids[i]}"]`);
+const row = (page: Page, i: number) => page.locator(`table[aria-label="새 학기 반 명단"] tr[data-sid="${S.ids[i]}"]`);
 const pick = (page: Page, i: number) => row(page, i).getByLabel(`${NAMES[i]} 새 학기 반`);
 const box = (page: Page, name: string) => page.locator("[data-next-cls]").filter({ has: page.locator("b", { hasText: name }) });
 const plans = async (rq: APIRequestContext, next: number): Promise<J[]> => (await call(rq, "classBoard", { term_id: S.t1, view: "next", next_term_id: next })).rows;
@@ -123,7 +123,7 @@ test("새 학기 반 나누기: 고르기 · 끌어 놓기 · 정원 넘침 빨�
   await expect(row(page, 0)).toBeVisible(LOAD);
   await expect(page.getByLabel("다음 학기", { exact: true })).toHaveValue(String(S.t2)); // 같은 과정의 다음 학기가 기본
   // 석차 묶음이 둘(가묶음 · 가3반)이라 묶음 차례로 모이고 묶음 칸이 보인다
-  expect(await page.locator('table[aria-label="새 학기 반 나누기 명단"] tbody tr').evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].slice(0, 2).map((c) => c.textContent!.trim()))))
+  expect(await page.locator('table[aria-label="새 학기 반 명단"] tbody tr').evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].slice(0, 2).map((c) => c.textContent!.trim()))))
     .toEqual([["가묶음", "1"], ["가묶음", "1"], ["가묶음", "3"], ["가묶음", "4"], ["가3반", "1"], ["가3반", "2"]]);
   const btns = await page.locator(".head .hrow button").allTextContents();
   expect(btns.map((t) => t.trim()).filter((t) => /^(임시 저장|새 학기에 넣기)$/.test(t))).toEqual(["임시 저장", "새 학기에 넣기"]);
@@ -273,7 +273,7 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await enter(page, "owner@test.kr", "원장", `class/${t1}/roster/next/${t2}`);
   const pickOf = (n: string) => page.getByLabel(`${n} 새 학기 반`);
   await expect(pickOf("가상반없음"), "1차에 반이 없던 학생에게도 예정을 넣을 수 있음").toBeVisible(LOAD);
-  await expect(page.locator('table[aria-label="새 학기 반 나누기 명단"] th').first()).toHaveText("같이 석차 낼 반"); // 반마다 석차(묶음 둘)
+  await expect(page.locator('table[aria-label="새 학기 반 명단"] th').first()).toHaveText("같이 석차 낼 반"); // 반마다 석차(묶음 둘)
   await pickOf("가상남음").selectOption({ label: "나1반" }); await pickOf("가상옮김").selectOption({ label: "나2반" });
   await page.getByRole("button", { name: "임시 저장 (2명)" }).click();
   await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeDisabled(LOAD);

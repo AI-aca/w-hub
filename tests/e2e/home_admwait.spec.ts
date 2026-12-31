@@ -1,4 +1,4 @@
-// 홈 '진단 전 입시 학생'(항목 117 검수 낮음 5): 두 작업공간에서 숫자 카드(있을 때 — 작업공간 A 원장은 카드 4장 상한에 밀려 없음)와
+// 홈 '생기부 · 진단할 학생'(항목 117 검수 낮음 5): 두 작업공간에서 숫자 카드(있을 때 — 작업공간 A 원장은 카드 4장 상한에 밀려 없음)와
 //   지금 바로 할 일 묶음의 수 = 그 [모두 보기 ›]·카드로 닿은 생기부 목록의 줄 수.
 //   닿은 목록은 조건 줄에 '진단 전'이 보이고 [거르기 풀기]로 모두 보기. 작업공간 A = 생기부 파일을 올렸는데 진단이 없는 학생,
 //   작업공간 B = 진단이 없는 학생 모두(서버 core/home.ts admission 과 같은 조건). 자료는 모두 가상(이름·학교). 입시 영역은 이 시험 DB 에서만 켠다.
@@ -32,7 +32,7 @@ async function call(rq: APIRequestContext, ws: string, action: string, body: J =
   return j;
 }
 const rows = (page: Page) => page.locator(".content table.t tbody tr").filter({ hasText: "가상대기" });
-const todo = (page: Page) => page.getByRole("region", { name: "진단 전 입시 학생" });
+const todo = (page: Page) => page.getByRole("region", { name: "생기부 · 진단할 학생" });
 
 test("준비: 두 작업공간에 가상 입시 학생(A: 파일만 둘 · 파일 없음 하나 · 진단 하나, B: 진단 없음 셋 · 진단 하나)", async ({ request }) => {
   const cred = await (await request.get(`${SIGN}?email=${encodeURIComponent("owner@test.kr")}&name=${encodeURIComponent("원장")}`)).text();

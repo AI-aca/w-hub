@@ -126,6 +126,9 @@ a.pg{text-decoration:none} a.pg:hover{background:var(--tr-hover)} /* 수 하나 
 .ht-list a>b{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ht-list a>span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ht-list a>.ht-go{flex:none}
+/* 결석 · 숙제 경보 줄: 덧글 맨 앞의 '105일 지남'은 늘 보인다 — 자리가 모자라면 반 이름이 먼저, 그다음 이름이 줄어든다 */
+.ht-g[data-key=weekly_alerts] .ht-list a>b{flex-shrink:1}
+.ht-g[data-key=weekly_alerts] .ht-list a>span{flex-shrink:1000;min-width:88px}
 /* 이어서 하기 줄(좁은 칸): 고친 것 이름 + 열기 한 줄 → 한 일·때 한 줄(칸 폭을 다 씀 — 전에는 열기와 폭을 나눠 긴 줄만 석 줄로 꺾여 줄 높이가 달랐다, 총괄 결정 12-24). 말줄임 없음(잘림은 즉시 불합격).
    그래도 꺾이는 줄이 있으면 모든 줄을 그 높이로(1fr) — 줄 높이는 늘 같다 */
 .hr-list{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr}

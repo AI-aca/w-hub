@@ -1,6 +1,6 @@
 // 홈 낱말 묶음(총괄 결정 2026-12-29): 판 · 할 일 · 보기만 묶음 · 이어서 하기의 글. 서버 답은 실제 것을 쓰고, 보기만 묶음만 가상 답을 더한다. 자료는 모두 가상
 import { expect as baseExpect, test, type Page } from "@playwright/test";
-import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
+import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
 import { prPhoto } from "./pr_photo";
@@ -12,6 +12,11 @@ test.beforeAll(async ({ request }) => {
   resetDb();
   const { owner, me } = await seedBase(request);
   Object.assign(S, await seedNormal(request, owner, me));
+  // '생기부 · 진단할 학생' 묶음에 뜰 가상 학생: 생기부 파일은 있고 진단은 없음
+  const id = (await call(request, owner, "studentSave", { name: "가상대기", center_id: S.cA, school_name: "가상대기중학교" }, S.wsA)).id;
+  await call(request, owner, "studentTrackSave", { student_id: id, school_year: 2028 }, S.wsA);
+  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
+    values ('${id}', 'C', '${id}/1_C_wait.pdf', '[생기부] 가상.pdf', 1000, '가상 생기부 글자', now(), '${OWNER.email}', now())`);
 });
 test.beforeEach(async ({ page }) => {
   test.setTimeout(300_000);
@@ -60,4 +65,47 @@ test("보기만 묶음: '다른 분이 할 일(보기만)', AI 줄의 앞 말은
   await expect(page.locator('.ht-g[data-key="ai_fail"] .ht-u')).toHaveText("이번 주");
   await expect(page.locator('.ht-g[data-key="weekly_missing"] .ht-n')).toHaveText("1개");
   await shot(page, "3_보기만");
+});
+
+// 할 일 줄: 묶음 제목과 겹치는 말은 줄에 없고, 실제 자료의 줄은 폭 1707 · 1280 에서 끝까지 보인다. 넓은 글꼴(CI)은 글자 사이를 벌려 흉내
+test("할 일 줄: 끝이 잘리지 않고 제목의 말을 되풀이하지 않음 · 경보는 며칠이 먼저", async ({ page }) => {
+  await home(page);
+  const row = (k: string) => page.locator(`.home-todo .ht-g[data-key="${k}"] .ht-list li:not([hidden]) a>span`);
+  for (const k of ["weekly_alerts", "weekly_focus", "admission", "adm_pass"]) await expect(row(k).first(), `${k} 줄이 있어야 뜻이 있다`).toBeVisible();
+  for (const x of await row("weekly_alerts").allInnerTexts()) expect(x).toMatch(/^(\d+일 (지남|남음)|오늘까지) · \S/);
+  for (const k of ["admission", "adm_pass"]) for (const x of await row(k).allInnerTexts()) expect(x).toMatch(/^\d{4}학년도$/);
+  await expect(page.locator(".home-todo .ht-list")).not.toContainText([/조치 전|진단 전|안 넣은/]);
+  await expect(page.locator('.ht-g[data-key="admission"] h4')).toHaveText("생기부 · 진단할 학생");
+  for (const wide of [false, true]) {
+    if (wide) await page.addStyleTag({ content: "*{letter-spacing:.08em}" });
+    for (const w of [1707, 1280]) {
+      await page.setViewportSize({ width: w, height: w === 1707 ? 897 : 800 });
+      await page.waitForTimeout(400);
+      const cut = await page.locator(".home-todo .ht-list li:not([hidden]) a>:is(b,span)").evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.textContent} ${e.clientWidth}<${e.scrollWidth}`));
+      expect(cut, `폭 ${w}${wide ? " 넓은 글꼴" : ""}: 잘린 줄`).toEqual([]);
+      if (!wide) await prPhoto(page, 0, "home-rows", w as 1707 | 1280);
+    }
+  }
+});
+
+test("할 일 줄: 이름 · 반 이름이 길어도 며칠 지남은 보임(1280)", async ({ page }) => {
+  const go = { menu: "class", screen: "alerts", params: { term_id: 1 } };
+  await page.route(API, async (r) => {
+    if ((r.request().postDataJSON() as J | null)?.action !== "homeData") return r.fallback();
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, ws: S.wsA, today: "2026-12-16", cards: [], recent: [],
+      todos: ["weekly_alerts", "weekly_focus", "weekly_missing"].map((key) => ({ key, title: key, total: 1, more: go, items: [{ text: "가상긴이름학생 (가상다른중학교) · 통합과학", sub: "105일 지남 · 가상 심화 과정 특별 1반", go }] })) }) });
+  });
+  await page.goto(`/#/${S.wsA}/students`);
+  await expect(page.locator('header.top a[aria-current="page"]')).toHaveText("학생");
+  await page.reload();
+  await home(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(400);
+  // 앞의 "105일 지남" 글자가 보이는 칸 안에 다 들어오는가
+  const room = await page.locator('.ht-g[data-key="weekly_alerts"] .ht-list a>span').evaluate((e) => {
+    const c = document.createElement("canvas").getContext("2d")!; c.font = getComputedStyle(e).font;
+    return { box: e.clientWidth, need: c.measureText("105일 지남…").width };
+  });
+  expect(room.box, JSON.stringify(room)).toBeGreaterThanOrEqual(Math.ceil(room.need));
+  await shot(page, "4_긴이름_1280");
 });

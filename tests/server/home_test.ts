@@ -295,13 +295,15 @@ Deno.test({ name: "경보 · 관리 대상 줄: 이름이 같은 두 학생은 �
   const [me] = await sql`select name, school_name from people.students where id = ${a}::uuid`;
   const [b] = await sql`select s.id::text as id, s.name, s.school_name from people.students s join class.enrollments e on e.student_id = s.id join class.terms t on t.course_id = e.course_id where t.id = ${I.term} and s.id <> ${a}::uuid order by s.id limit 1`;
   eq(items[0].text.startsWith(`${me.name} · `), true, "이름이 하나뿐이면 이름만");
+  for (const x of items) ok(/^(\d+일 (지남|남음)|오늘까지) · \S/.test(x.sub) && !/조치 전/.test(x.sub), `며칠이 먼저, 제목과 겹치는 말 없음: ${x.sub}`);
+  for (const x of todoOf(await home("owner"), "weekly_focus").items as J[]) ok(x.sub && !/조치 전/.test(x.sub), `관리 대상 줄 = 반 이름만: ${x.sub}`);
   await sql`update people.students set name = ${me.name}, school_name = '가상다른중' where id = ${b.id}::uuid`;
   try {
     const t = String((todoOf(await home("owner"), "weekly_alerts").items as J[]).find((x) => x.go.params.s === a)!.text);
     ok(t.startsWith(`${me.name} (`), `가른 글이 붙음: ${t}`);
   } finally { await sql`update people.students set name = ${b.name}, school_name = ${b.school_name} where id = ${b.id}::uuid`; }
 }});
-Deno.test({ name: "3차 점검 C-1: '진단 전 입시 학생'은 진단(입시 admin)을 할 수 있을 때만 할 일 — 입시 editor 는 현황(보기만), 수·줄은 그대로", ...opts, fn: async () => {
+Deno.test({ name: "3차 점검 C-1: '생기부 · 진단할 학생'은 진단(입시 admin)을 할 수 있을 때만 할 일 — 입시 editor 는 현황(보기만), 수·줄은 그대로", ...opts, fn: async () => {
   await ready("admission", true);
   await login("aed@test.kr", "가상입시입력");
   ok200(await call({ action: "userSave", token: T.owner, email: "aed@test.kr", status: "approved", memberships: [m("admission", "editor", [I.SD as number])] }));
@@ -721,7 +723,7 @@ Deno.test({ name: "홈 SV5: 학생 카드 = 학생 목록 인원 · 연도 계�
   const tx = sql as unknown as Parameters<typeof studentYearCounts>[0];
   // 학생 카드 = 전체 연도 재원 학생 수(총괄 결정 12-23 — 학생 목록 처음 연도와 같음). 해마다 수(by)는 아래 정합성 대조에서 따로 본다
   const makeCard = (all: number, _by: Record<string, number>) =>
-    ({ key: "students", label: "학생", value: all, unit: "명", note: "전체 연도", go: { menu: "students", params: { year: "all" } } });
+    ({ key: "students", label: "학생", value: all, unit: "명", note: "모든 연도", go: { menu: "students", params: { year: "all" } } });
   const oldCalc = async (ws: string, cids: number[] | null) => {
     const { rows, ym } = await studentRows(tx, ws, cids, false);
     const by: Record<string, number> = {};
@@ -893,7 +895,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   eq(todoOf(await home("cadm"), "adm_essay").total, 1, "소라 관리자: 다래 학생(최종제출)은 세지 않음");
   eq(todoOf(await home("owner"), "adm_essay").total, 2, "원장: 다래 포함");
   const it = todoOf(await home("owner"), "adm_iq").items[0];
-  eq([it.sub, it.go], [`입시 ${Y + 2}학년도 · 면접 내가 볼 답이 있는 학생`, { menu: "admission", screen: "student", params: { student_id: sd[1005].id, page: "interview", track_id: await tr(sd[1005].id) } }]);
+  eq([it.sub, it.go], [`${Y + 2}학년도`, { menu: "admission", screen: "student", params: { student_id: sd[1005].id, page: "interview", track_id: await tr(sd[1005].id) } }]);
   eq(todoOf(await home("owner"), "adm_essay").items.map((x: J) => x.go.params.page), ["essay", "essay"]);
   eq(todoOf(await home("owner"), "adm_pass").items[0].go.params.page, "apply");
   // 시각 규칙(총괄 결정 1): 선생님이 손을 대면 빠지고, 학생이 그 뒤에 다시 저장하면 다시 들어옴
@@ -980,7 +982,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   const e0 = await essayN(); await prof(sd[1002].id, { gifted_final: "합" });
   eq([await essayN(), (ok200(await W(T.owner, "admEssayList")).rows as J[]).filter((r) => r.review_wait).length], [e0 - 1, e0 - 1], "첨삭 대기도 최종 합이면 홈 · 목록에서 하나 빠짐");
   await prof(sd[1002].id, { gifted_final: "" }); eq(await essayN(), e0, "첨삭 대기 되돌아옴");
-  // '진단 전 입시 학생'도 같은 규칙(생기부는 올렸고 진단은 없는 학생)
+  // '생기부 · 진단할 학생'도 같은 규칙(생기부는 올렸고 진단은 없는 학생)
   const [w] = await sql`select t.student_id::text as sid from people.student_tracks t join people.students s on s.id = t.student_id left join admission.profiles p on p.track_id = t.id
     where s.workspace_id = 'weiz' and t.track = 'sci' and t.status = 'active' and t.school_year = ${Y + 2} and p.track_id is null
       and exists (select 1 from admission.record_files f where f.student_id = s.id and f.status = 'active') and not exists (select 1 from admission.diagnoses d where d.student_id = s.id) order by s.id limit 1`;

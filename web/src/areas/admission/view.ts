@@ -226,7 +226,7 @@ function cond(app: App, qc: TemplateResult | typeof nothing = nothing, chipLabel
       <option value="">전체</option><option value="pass">${GATE_KO.pass}</option><option value="warn">${GATE_KO.warn}</option><option value="fail">${GATE_KO.fail}</option>${L.gate === "blank" || L.data?.rows.some((r) => r.last?.gate === "blank") ? html`<option value="blank">성적 없음</option>` : nothing}<option value="none">진단할 학생</option><option value="nofile">생기부 없음</option></select>`, "내신으로 지원")] as [boolean, TemplateResult]]), // 왼쪽 거름 상자와 같은 조건이라 상자가 보이면 두지 않음
   ] : [];
   const on = more.filter(([a]) => a).length;
-  // 작업공간 B 생기부 목록: 진단 상태(홈 '진단 전 입시 학생'에서 오면 ?g=none 으로 걸린 채) — 작업공간 A 는 '거름 더 보기'의 내신 관문 칸
+  // 작업공간 B 생기부 목록: 진단 상태(홈 '생기부 · 진단할 학생'에서 오면 ?g=none 으로 걸린 채) — 작업공간 A 는 '거름 더 보기'의 내신 관문 칸
   const foWait = fo && diag ? cf(html`<select class="sel" aria-label="진단 상태" .value=${L.gate} @change=${set("gate")}>
       <option value="">전체</option><option value="none">진단할 학생</option></select>`, "진단 상태") : nothing;
   // 거르기가 하나라도 걸리면 [거르기 풀기](두 작업공간 같은 부품). 학년도·끝낸 학생(왼쪽 위 칸)은 그대로

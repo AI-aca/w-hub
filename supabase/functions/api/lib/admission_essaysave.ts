@@ -295,7 +295,7 @@ export async function unlockFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<vo
 export async function setLock(tx: Tx, ctx: EssayCtx, by: string, lock: boolean, note: string): Promise<{ changed: boolean }> {
   mustBeOpen(ctx);
   if (ctx.profile.essay_teacher_lock === lock) return { changed: false };
-  const memo = strIn(note, 300, "잠금 메모는");
+  const memo = strIn(note, 300, "학생에게 보일 메모는");
   await setProfile(tx, ctx.track_id, by, lock ? { essay_teacher_lock: true, essay_lock_note: memo, essay_locked_at: new Date().toISOString() }
     : { essay_teacher_lock: false, essay_lock_note: "", essay_locked_at: null });
   await log(tx, by, lock ? "자소서 선생님 잠금" : "자소서 선생님 잠금 풀기", { track_id: ctx.track_id, note_chars: lock ? memo.length : 0 }, ctx.workspace_id, AREA);

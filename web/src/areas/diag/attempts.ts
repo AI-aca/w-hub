@@ -120,7 +120,7 @@ function batchCard(app: App, rows: AttemptRow[]): TemplateResult {
     app.redraw();
   };
   const all = async (b: Batch) => {
-    if (!(await ask("묶음 되살리기", `‘${b.label}’에 남은 ${b.left}건을 모두 되살릴까요? 성적표 모집단·통계·학급 평균에 다시 들어갑니다.${b.kind === "records" ? " 비울 때 숨긴 입장 코드도 응시 관리에 다시 보입니다(폐기한 코드는 그대로)." : ""}`, "되살리기"))) return;
+    if (!(await ask("묶음 되살리기", `‘${b.label}’에 남은 ${b.left}건을 모두 되살릴까요? 성적표 모집단·통계·학급 평균에 다시 들어갑니다.${b.kind === "records" ? " 비울 때 숨긴 입장 코드도 응시 관리에 다시 보입니다(못 쓰게 한 코드는 그대로)." : ""}`, "되살리기"))) return;
     try {
       const x = await bulk.run(app.redraw, () => api<Resp>("diagAttemptBatchRestore", { id: b.id }));
       if (!x) return;
