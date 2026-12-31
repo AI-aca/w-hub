@@ -161,6 +161,16 @@ Deno.test({ name: "160점 채점 저장: 음수·아주 큰·소수 출결과 �
   const tie = async (g: J) => { const r = ok200(await Y(T.yad, "admForeignSave", { student_id: S.F1, basis: { ...basis(), koreanGrades: g } })); return [r.total, ok200(await Y(T.yvw, "admForeignGet", { student_id: S.F1 })).basis.cards[2].title]; };
   eq(await tie({}), [156, "3. 동점자 사정 우선순위 [성적 없음]"], "국어·사회 성적 없음");
   eq(await tie({ "3-1": "A" }), [156, "3. 동점자 사정 우선순위 (안정)"], "한 칸이라도 있으면 원본대로");
+  // 옮겨 온 기록은 점수가 빌 수 있다(근거가 비었거나 깨짐): 점수도 근거 카드도 지어내지 않음(빈 근거를 다시 셈하면 모두 A 로 채워 160점) · 총평과 지난 기록은 그대로 보임
+  const [e] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, report_md, created_at) values (${S.F1}, 'foreign', 'ALL', null, '가상 옛 총평', now() + interval '1 second') returning id::int as id`;
+  for (const tk of [T.yvw, T.yad]) {
+    const r = ok200(await Y(tk, "admForeignGet", { student_id: S.F1 }));
+    eq([r.list[0].id, r.list[0].total, r.list[0].text], [e.id, null, "점수 없음"], "이력의 빈 점수");
+    eq([r.basis.id, r.basis.total, r.basis.tb_string, r.basis.alert, r.basis.cards, r.basis.report], [e.id, null, "", false, [], "가상 옛 총평"], "가장 최근 기록의 점수가 비었을 때");
+    const old = ok200(await Y(tk, "admForeignGet", { student_id: S.F1, diagnosis_id: r.list[1].id })).basis;
+    eq([old.total, old.cards.length], [156, 4], "지난 기록은 그대로");
+  }
+  await sql`delete from admission.diagnoses where id = ${e.id}`;
   // 같은 학생을 두 관리가 동시에 채점 저장 → 둘 다 이력으로 남음(덮어쓰지 않음, 원본도 저장마다 새 줄). 3회
   await race(["admForeignSave"], {
     rounds: 3,

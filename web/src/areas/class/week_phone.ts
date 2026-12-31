@@ -39,9 +39,9 @@ const rawOf = (s: PhoneSheet, r: Row, f: Field): string => {
   return f === "book" && v !== "true" ? "" : v;
 };
 const absent = (s: PhoneSheet, r: Row): boolean => rawOf(s, r, "att") === "결석";
-/** 넣을 수 있는 학생 가운데 넣은 수. 휴회는 빼고, 과제는 결석한 학생도 뺀다(D 로 굳어 넣을 칸이 없다) */
+/** 넣을 수 있는 학생 가운데 넣은 수. 휴회와 반을 옮긴 학생(앞 반에 남은 기록)은 빼고, 과제는 결석한 학생도 뺀다(D 로 굳어 넣을 칸이 없다) */
 function filled(s: PhoneSheet, f: Field): [number, number] {
-  const on = s.rows.filter((r) => !r.paused && !(f === "hw" && absent(s, r)));
+  const on = s.rows.filter((r) => !r.paused && !r.moved_out && !(f === "hw" && absent(s, r)));
   return [on.filter((r) => rawOf(s, r, f) !== "").length, on.length];
 }
 /** 고른 항목 단추가 옆으로 밀려 안 보이면 보이게(다른 반을 열어 줄이 새로 그려졌을 때) */
@@ -95,7 +95,7 @@ export function phoneView(app: App, s: PhoneSheet): TemplateResult {
 /** [남은 학생 모두 출석]: 빈 칸만 채운다. 그사이 다른 분이 넣은 칸은 서버가 빼고 알려 준다(from = 빈 칸) → 그 학생 이름을 알린다 */
 export async function fillPresent(app: App, c: { sid: number; cls: number }, rows: Row[], key: PhoneSheet["key"]): Promise<void> {
   if (PH.filling) return;
-  const empty = (r: Row) => !r.paused && shown(key(r.student.id, "att"), r.att) === "";
+  const empty = (r: Row) => !r.paused && !r.moved_out && shown(key(r.student.id, "att"), r.att) === "";
   // 누른 때 빈 칸이던 학생만. 앞 저장을 기다리는 동안 표가 새로 오면 이 rows 는 옛 줄이라, 기다린 뒤에만 고르면 방금 내가 넣은 학생까지 '다른 분이 먼저'로 알린다
   const pressed = rows.filter(empty);
   PH.filling = true; UI.pend++; app.redraw();

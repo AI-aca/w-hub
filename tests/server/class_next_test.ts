@@ -118,6 +118,22 @@ Deno.test({ name: "반 이동 바로잡음: 바로 앞 줄만 · 그 줄의 옛 
   eq(h.map((x: J) => x.fixes), [null, a.move.id]);
 }});
 
+Deno.test({ name: "바로잡은 뒤 그보다 앞 날짜로 다시 옮김: 바로잡음의 짝이 바뀌지 않아 잘못 옮겼던 반이 되살아나지 않음", ...opts, fn: async () => {
+  // 30일 전 P→Q(잘못) · 21일 전 바로잡음 · 그 뒤 26일 전 날짜로 P→R (글의 예: 12-01 W1→W2 · 12-10 바로잡음 · 12-05 날짜로 W1→W3)
+  ok200(await W("owner", "classSetup", { kind: "class", course_id: I.A, name: "R반" }));
+  const R = ok200(await W("owner", "classMeta")).classes.find((x: J) => x.name === "R반").id;
+  const s = ok200(await W("owner", "studentSave", { name: "가상되옮김" })).id;
+  ok200(await W("owner", "rosterAdd", { course_id: I.A, student_ids: [s] })); ok200(await W("owner", "rosterSave", { course_id: I.A, student_id: s, field: "class_id", value: I.P }));
+  const mv = async (b: J) => ok200(await W("owner", "classMove", { course_id: I.A, student_id: s, from_ver: (await enr(I.A, s)).ver, ...b }));
+  const a = await mv({ kind: "승급", to_class: I.Q, on_date: day(-30) }); await mv({ kind: "바로잡음", on_date: day(-21) });
+  await mv({ kind: "승급", to_class: R, on_date: day(-26) });
+  const at = async (n: number) => ok200(await board({ on_date: day(n) })).rows.find((r: J) => r.student.id === s);
+  const got = []; for (const n of [-31, -30, -27, -26, -22, -21, 0]) got.push((await at(n)).class_id);
+  eq(got, [I.P, I.P, I.P, R, R, R, R]); eq((await enr(I.A, s)).class_id, R);
+  eq((await at(0)).moves.map((x: J) => [x.kind, x.fixes]), [["승급", null], ["승급", null], ["바로잡음", a.move.id]]);
+  await sql`delete from class.class_moves where course_id = ${I.A} and student_id = ${s}`; await sql`delete from class.enrollments where course_id = ${I.A} and student_id = ${s}`; await sql`delete from class.classes where id = ${R}`;
+}});
+
 Deno.test({ name: "nextPlace: from 충돌 · 겹침·남의 반·수강생 아님 거절 · 정원 넘침은 경고 · 비우면 지움 · 같은 값은 안 씀", ...opts, fn: async () => {
   const from0 = ok200(await board({ view: "next", next_term_id: I.tB })).from;
   const c = ok200(await W("owner", "nextPlace", { term_id: I.t1, next_term_id: I.tB, rows: [{ student_id: I.가, class_id: I.W1 }], from: "x" }));
@@ -194,6 +210,125 @@ Deno.test({ name: "nextPreview · nextApply: 시작일 전 거절 · 등록·휴
   eq([b2.moved, b2.same, b2.skipped.length], [0, 1, 1], "다시 적용: 가는 그대로, 나는 여전히 건너뜀");
 }});
 
+Deno.test({ name: "다른 과정의 다음 학기: 예정이 없는 학생은 알리기만(out) · 이미 그 과정에 있으면 그대로(keep) · 뒤늦게 넣고 다시 적용하면 등록 · 담당 강사는 보기만", ...opts, fn: async () => {
+  const see = (L: J[]) => L.map((x) => [I.name[x.student_id], x.what, x.class_id]).sort();
+  const pv = async (u = "owner") => ok200(await W(u, "nextPreview", { next_term_id: I.tB, term_id: I.t1 })).unplanned as J[];
+  eq(await pv(), []);
+  ok200(await place([{ student_id: I.라, class_id: null }]));
+  eq(see(await pv()), [["라", "keep", I.W2]]);
+  await sql`delete from class.class_moves where course_id = ${I.B} and student_id = ${I.라}`; await sql`delete from class.enrollments where course_id = ${I.B} and student_id = ${I.라}`;
+  eq(see(await pv("tch")), [["라", "out", null]]);
+  const old = await enr(I.A, I.라), a = ok200(await W("owner", "nextApply", { term_id: I.t1, next_term_id: I.tB }));
+  eq([a.made, a.dropped, see(a.unplanned)], [0, 0, [["라", "out", null]]]);
+  eq([await enr(I.B, I.라), await enr(I.A, I.라)], [undefined, old], "두 과정 어디도 바뀌지 않음");
+  ok200(await place([{ student_id: I.라, class_id: I.W2 }]));
+  const b = ok200(await W("owner", "nextApply", { term_id: I.t1, next_term_id: I.tB }));
+  eq([b.made, b.same, b.unplanned, (await enr(I.B, I.라)).class_id], [1, 3, [], I.W2]);
+  eq((await W("tch", "nextApply", { term_id: I.t1, next_term_id: I.tB })).status, 403);
+  eq((await W("owner", "nextPreview", { term_id: 999999, next_term_id: I.t2 })).status, 404);
+}});
+
+// 새 학기에서 빠짐(원장님 결정 12-31): 1차 · 2차가 같은 과정, 2차는 사흘 전 시작. 2차 반 예정이 없는 학생은 2차 시작일로 반이 비고 1차는 그대로
+const D: J = {};
+const dMoves = (n: string) => moves(D.c, D[n]);
+const dRow = async (n: string) => ok200(await W("owner", "rosterList", { course_id: D.c, term_id: D.t2 })).rows.find((r: J) => r.student_id === D[n]);
+const dPv = async () => ok200(await W("owner", "nextPreview", { term_id: D.t1, next_term_id: D.t2 }));
+const dApply = async () => ok200(await W("owner", "nextApply", { term_id: D.t1, next_term_id: D.t2 }));
+const dPlace = (rows: J[]) => place(rows.map((r) => ({ student_id: D[r.n], class_id: r.c ?? null, paused: r.p === true })), { term_id: D.t1, next_term_id: D.t2 });
+const who = (L: J[]) => L.map((x) => D.name[x.student_id ?? x.student?.id ?? x.id]).filter(Boolean).sort();
+const sheet = async (t: "t1" | "t2", cls: number) => who(ok200(await W("owner", "weekSheet", { term_id: D[t], class_id: cls, subject_id: D.sub, week_id: D[`${t}s`].w, session_id: D[`${t}s`].id })).rows);
+/** 만든 날을 앞당긴다(어제 이전에 등록한 학생) */
+const back = (n: string, d: string) => sql`update class.change_log set at = ${d}::date + time '12:00' where course_id = ${D.c} and student_id = ${D[n]} and target = 'roster'`;
+Deno.test({ name: "새 학기에서 빠짐: 미리 보기 · 적용 · 두 번 적용 — 반 없던 학생 · 휴회 중 · 휴회 예정 · 2차에만 온 학생 · 시작 뒤 옮긴 학생 · 그만둔 학생", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 과정D" }));
+  D.c = ok200(await W("owner", "classMeta")).courses.find((c: J) => c.name === "가상 과정D").id; D.name = {};
+  for (const [name, s, e] of [["1차", day(-60), day(-6)], ["2차", day(-3), day(60)], ["3차", day(61), day(90)]]) ok200(await W("owner", "classSetup", { kind: "term", course_id: D.c, name, starts_on: s, ends_on: e }));
+  ok200(await W("owner", "classSetup", { kind: "subject", course_id: D.c, name: "대수", category: "수학" }));
+  for (const name of ["D1", "D2"]) ok200(await W("owner", "classSetup", { kind: "class", course_id: D.c, name }));
+  const m = ok200(await W("owner", "classMeta")), f = (L: J[], n: string) => L.find((x) => x.course_id === D.c && x.name === n)!.id;
+  for (const [k, L, n] of [["t1", m.terms, "1차"], ["t2", m.terms, "2차"], ["t3", m.terms, "3차"], ["sub", m.subjects, "대수"], ["d1", m.classes, "D1"], ["d2", m.classes, "D2"]] as [string, J[], string][]) D[k] = f(L, n);
+  for (const [t, d] of [["t1", day(-20)], ["t2", day(-2)]]) {
+    ok200(await W("owner", "sessionSave", { term_id: D[t], on_date: d, start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [D.d1, D.d2].map((class_id) => ({ class_id, subject_id: D.sub })) }));
+    D[`${t}s`] = (await sql`select id::int as id, week_id::int as w from class.sessions where term_id = ${D[t]} and on_date = ${d}`)[0];
+  }
+  for (const [n, cls, added] of [["남음", "d1", -50], ["옮김", "d1", -50], ["빠짐", "d1", -50], ["잘못", "d2", -50], ["무반", "", -50], ["휴회중", "d1", -50], ["휴회예정", "d1", -50], ["새로", "d2", -5], ["늦음", "d1", -50], ["그만", "d1", -50]] as [string, string, number][]) {
+    D[n] = ok200(await W("owner", "studentSave", { name: `가상${n}` })).id; D.name[D[n]] = n;
+    ok200(await W("owner", "rosterAdd", { course_id: D.c, student_ids: [D[n]] }));
+    if (cls) ok200(await W("owner", "rosterSave", { course_id: D.c, student_id: D[n], field: "class_id", value: D[cls] }));
+    await back(n, day(added));
+    if (cls === "d1") ok200(await W("owner", "recordSave", { session_id: D.t1s.id, class_id: D.d1, student_id: D[n], field: "hw", value: "B" }));
+  }
+  const ver = async (n: string) => (await enr(D.c, D[n])).ver;
+  ok200(await W("owner", "classPause", { course_id: D.c, student_id: D.휴회중, paused: true, on_date: day(-30), from_ver: await ver("휴회중") }));
+  ok200(await W("owner", "classMove", { course_id: D.c, student_id: D.늦음, to_class: D.d2, kind: "기타", on_date: day(-1), from_ver: await ver("늦음") }));
+  await sql`update class.enrollments set status = 'left' where course_id = ${D.c} and student_id = ${D.그만}`; // 날짜 없이 그만둔 학생(날짜가 있는 그만둠은 class_carried_test.ts)
+  eq((await dPv()).unplanned, [], "예정을 한 줄도 안 넣었으면 아무도 빼지 않음"); eq((await dApply()).dropped, 0);
+  ok200(await dPlace([{ n: "남음", c: D.d1 }, { n: "옮김", c: D.d2 }, { n: "휴회예정", p: true }]));
+  const u = (await dPv()).unplanned as J[], of = (w: string) => who(u.filter((x) => x.what === w));
+  eq([of("drop"), of("keep"), of("out")], [["무반", "빠짐", "잘못", "휴회중"], ["늦음", "새로"], []]);
+  eq(ok200(await W("owner", "classTerm", { term_id: D.t2 })).next_wait, 6, "적용 전 알림 = 반 바꿈 1 · 휴회 1 · 빠짐 4");
+  // 두 사람이 한꺼번에 눌러도 한 번만
+  const [a, b] = await Promise.all([dApply(), dApply()]);
+  eq([a.dropped, b.dropped].sort(), [0, 4]); eq([a.moved + b.moved, a.paused + b.paused, who(a.unplanned)], [1, 1, ["늦음", "새로"]]);
+  eq(await dMoves("빠짐"), [[day(-3), D.d1, null, "새학기"]]); eq(await dMoves("무반"), [[day(-3), null, null, "새학기"]]);
+  eq(await dMoves("휴회중"), [[day(-30), D.d1, D.d1, "휴회"], [day(-3), D.d1, null, "새학기"]]);
+  eq(await dMoves("휴회예정"), [[day(-3), D.d1, D.d1, "휴회"]]);
+  const st = async (n: string) => { const e = await enr(D.c, D[n]); return [e.class_id, e.status]; };
+  for (const [n, x] of [["빠짐", [null, "active"]], ["무반", [null, "active"]], ["휴회중", [null, "paused"]], ["휴회예정", [D.d1, "paused"]], ["새로", [D.d2, "active"]], ["늦음", [D.d2, "active"]], ["그만", [D.d1, "left"]], ["남음", [D.d1, "active"]], ["옮김", [D.d2, "active"]]] as [string, unknown[]][]) eq(await st(n), x, n);
+  eq(ok200(await W("owner", "classTerm", { term_id: D.t2 })).next_wait ?? null, null, "적용 뒤 알림 없음");
+  const snap = async () => JSON.stringify(await sql`select (select count(*)::int from class.class_moves where course_id = ${D.c}) as m, (select json_agg(json_build_array(student_id, class_id, status, ver) order by student_id) from class.enrollments where course_id = ${D.c}) as e`);
+  const s0 = await snap(); eq((await dApply()).dropped, 0); eq(await snap(), s0, "다시 눌러도 DB 그대로");
+  eq(ok200(await W("owner", "rosterHistory", { course_id: D.c })).rows.find((r: J) => r.student_id === D.빠짐 && r.changes["날짜·종류"]).changes, { 반: ["D1", ""], "날짜·종류": ["", `${day(-3)} 새학기(반 예정 없음 — 빠짐)`] });
+}});
+
+Deno.test({ name: "새 학기에서 빠짐: 2차 명단 · 주간 기록 · 입력 현황 · 평가 · 리포트에 안 나오고 1차에는 그대로(1차 리포트도 만들어짐) · 두 화면의 표시 글", ...opts, fn: async () => {
+  const text = "2차에서 빠짐 (1차까지 수강)";
+  for (const n of ["빠짐", "무반", "휴회중"]) eq((await dRow(n)).dropped, text, n);
+  for (const n of ["남음", "새로", "휴회예정", "그만"]) eq("dropped" in (await dRow(n)), false, n);
+  const c = ok200(await W("owner", "studentClass", { id: D.빠짐 })).courses[0]; eq([c.dropped, c.class_id, c.status, c.weekly], [text, null, "active", null]);
+  eq("dropped" in ok200(await W("owner", "studentClass", { id: D.남음 })).courses[0], false);
+  eq([await sheet("t1", D.d1), await sheet("t2", D.d1), await sheet("t2", D.d2)], [["남음", "늦음", "빠짐", "옮김", "휴회예정", "휴회중"], ["남음", "늦음", "휴회예정"], ["새로", "옮김"]]);
+  for (const [t, inIt] of [["t1", true], ["t2", false]] as [string, boolean][]) {
+    const has = (L: J[]) => who(L).includes("빠짐"), q = { term_id: D[t], class_id: D.d1 };
+    eq(has(ok200(await W("owner", "weekItemGrid", { ...q, subject_id: D.sub, item: "hw" })).rows), inIt, `${t} 항목별`);
+    eq(has(ok200(await W("owner", "evalClass", { ...q, ...(inIt ? { on_date: day(-6) } : {}) })).rows), inIt, `${t} 평가`);
+    const cell = ok200(await W("owner", "weekStatus", { term_id: D[t] })).cells.find((x: J) => x.class_id === D.d1); eq(cell.total, inIt ? 5 : 2, `${t} 입력 현황(휴회 중은 세지 않음) ${JSON.stringify(cell)}`);
+    const rs = ok200(await W("owner", "reportSets", { term_id: D[t] })), wk = rs.terms.find((x: J) => x.id === D[t]).weeks[0];
+    for (const [target, x] of [["all", {}], ["class", { class_ids: [D.d1] }], ["student", { student_ids: [D[inIt ? "빠짐" : "남음"]] }]] as [string, J][]) {
+      const r = ok200(await W("owner", "reportSetSave", { term_id: D[t], name: `가상${t}${target}`, mocks_only: false, from: { term_id: D[t], on: wk.from }, to: { term_id: D[t], on: wk.to }, mock_ids: [], target, class_ids: [], student_ids: [], ...x }));
+      eq(has(ok200(await W("owner", "reportData", { ...q, k: r.made.no })).reports), inIt, `${t} 리포트 ${target}`);
+    }
+  }
+}});
+
+Deno.test({ name: "새 학기에서 빠진 학생이 다시 듣기: 뒤늦은 예정 + 다시 적용 · 반 넣기(시작일 뒤 날짜도) · 바로잡기 · 그다음 학기에는 다시 묻지 않음", ...opts, fn: async () => {
+  const rows = async () => ok200(await board({ term_id: D.t1, view: "next", next_term_id: D.t2 })).rows as J[];
+  const b = await rows(), now = (n: string) => b.find((r) => r.student.id === D[n])?.now_class;
+  eq([now("빠짐"), now("무반"), now("옮김")], [D.d1, null, D.d1], "2차가 시작한 뒤에도 1차의 반으로 보이고 예정을 넣을 수 있음");
+  // 1) 뒤늦게 예정 → 다시 적용: 시작일부터 새 반
+  ok200(await dPlace([{ n: "빠짐", c: D.d2 }])); eq((await dPv()).changes.find((c: J) => c.student_id === D.빠짐).action, "반 바꿈");
+  const a = await dApply(); eq([a.moved, a.dropped], [1, 0]);
+  eq((await dMoves("빠짐")).at(-1), [day(-3), null, D.d2, "입반"]); eq("dropped" in (await dRow("빠짐")), false);
+  eq([(await sheet("t1", D.d1)).includes("빠짐"), (await sheet("t1", D.d2)).includes("빠짐"), (await sheet("t2", D.d2)).includes("빠짐")], [true, false, true]);
+  // 2) 반 옮기기 창으로 시작일 날짜 · 반편성 표로 오늘부터
+  const mv = async (n: string, x: J) => W("owner", "classMove", { course_id: D.c, student_id: D[n], from_ver: (await enr(D.c, D[n])).ver, ...x });
+  eq((await mv("무반", { kind: "기타", to_class: D.d1, on_date: day(-4) })).json.code, "move_order", "빠진 날보다 앞으로는 안 됨");
+  ok200(await mv("무반", { kind: "기타", to_class: D.d1, on_date: day(-3) }));
+  eq([(await sheet("t1", D.d1)).includes("무반"), (await sheet("t2", D.d1)).includes("무반"), "dropped" in (await dRow("무반"))], [false, true, false], "1차에는 여전히 없음");
+  ok200(await W("owner", "rosterSave", { course_id: D.c, student_id: D.휴회중, field: "class_id", value: D.d1 }));
+  eq([(await dMoves("휴회중")).at(-1), "dropped" in (await dRow("휴회중")), (await sheet("t2", D.d1)).includes("휴회중")], [[day(0), null, D.d1, "입반"], false, false], "그날부터라 이틀 전 수업에는 없음");
+  // 3) 바로잡기: 빠지지 않은 것과 같음. 다시 적용해도 또 빼지 않음
+  eq(ok200(await mv("잘못", { kind: "바로잡음" })).move.kind, "바로잡음"); eq((await sheet("t2", D.d2)).includes("잘못"), true);
+  const c = await dApply(); eq([c.dropped, who(c.unplanned)], [0, ["늦음", "무반", "새로", "잘못", "휴회중"]]);
+  // 4) 2차에서 빠진 학생은 3차를 준비할 때 다시 나오지 않음
+  ok200(await place([{ student_id: D.남음, class_id: D.d1 }], { term_id: D.t2, next_term_id: D.t3 }));
+  ok200(await mv("새로", { kind: "기타", to_class: D.d1 }));
+  await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${D.c}, ${D.늦음}, ${day(0)}, ${D.d2}, null, '새학기')`; await sql`update class.enrollments set class_id = null where course_id = ${D.c} and student_id = ${D.늦음}`;
+  const p3 = ok200(await W("owner", "nextPreview", { term_id: D.t2, next_term_id: D.t3 })).unplanned as J[];
+  eq([who(p3.filter((x) => x.what === "drop")), who(p3.filter((x) => x.what !== "drop"))], [["무반", "빠짐", "새로", "옮김", "잘못", "휴회예정", "휴회중"], []]);
+  eq(who(ok200(await board({ term_id: D.t2, view: "next", next_term_id: D.t3 })).rows).includes("늦음"), false);
+}});
+
 Deno.test({ name: "같이 쓰기: 같은 from 으로 예정 저장 둘 → 하나만 · 적용 둘 → 한 번만 씀", ...opts, fn: async () => {
   await race(["nextPlace"], { rounds: 6, ok: 2,
     setup: async () => {
@@ -216,6 +351,18 @@ Deno.test({ name: "같이 쓰기: 같은 from 으로 예정 저장 둘 → 하�
       eq((await sql`select count(*)::int as n from class.enrollments where course_id = ${I.B} and student_id = ${I.라}`)[0].n, 1);
       eq(await moves(I.B, I.라), [[day(-5), I.W2, I.W2, "휴회"]]);
     } });
+}});
+
+Deno.test({ name: "시작한 뒤 반을 옮긴 학생에게 '지금 반 그대로 · 쉬면서 시작'을 적용해도(수학 반 · 과학 반을 켜지 않은 과정) 옮기기 전 날의 반은 그대로", ...opts, fn: async () => {
+  for (const [n, c] of [["쉼같", "d2"], ["쉼빈", ""]]) {
+    D[n] = ok200(await W("owner", "studentSave", { name: `가상${n}` })).id; D.name[D[n]] = n;
+    ok200(await W("owner", "rosterAdd", { course_id: D.c, student_ids: [D[n]] })); ok200(await W("owner", "rosterSave", { course_id: D.c, student_id: D[n], field: "class_id", value: D.d1 }));
+    ok200(await W("owner", "classMove", { course_id: D.c, student_id: D[n], to_class: D.d2, kind: "승급", on_date: day(-1), from_ver: (await enr(D.c, D[n])).ver }));
+    ok200(await dPlace([{ n, c: c ? D[c] : null, p: true }])); eq([(await sheet("t2", D.d1)).includes(n), (await sheet("t2", D.d2)).includes(n)], [true, false]);
+    const r = await dApply(); eq([r.moved, r.paused], [0, 1]);
+    eq([(await sheet("t2", D.d1)).includes(n), (await sheet("t2", D.d2)).includes(n)], [true, false], "옮기기 전 날(그제) 수업은 그대로 앞 반");
+    eq([(await moves(D.c, D[n])).map((m) => [m[0], m[3]]), (await enr(D.c, D[n])).class_id, (await enr(D.c, D[n])).status], [[[day(-3), "휴회"], [day(-1), "승급"]], D.d2, "paused"]);
+  }
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

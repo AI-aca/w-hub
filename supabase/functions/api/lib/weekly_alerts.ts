@@ -35,7 +35,7 @@ export function examIn(rounds: { round: number; date: string }[], statsOf: (no: 
 export interface AFollow { student_id: string; subject_id: number | null; on_date: string; alert_key: string | null }
 export interface AInput {
   cfg: AlertCfg; subjects: { id: number; name: string; category: string }[]; sessions: Session[]; cells: ACell[];
-  students: { student_id: string; name: string; class_id: number | null }[]; records: ARec[];
+  students: { student_id: string; name: string; class_id: number | null; /** 과학 반이 다를 때만(0060) — 과학 과목의 경보는 이 반으로 */ sci_class_id?: number }[]; records: ARec[];
   reviews: AReview[]; exam: AExam; follows: AFollow[]; today: string; /** 발표를 0~5점으로 넣는 학기(그 칸만 넣은 줄도 기록 있는 줄 — 전에 든 A · B · C 와 같게) */ five?: boolean;
   /** 테스트 경보 이름(셈 방식 test_mode week = 수업마다 테스트 칸 — '테스트', 기본 '복습 테스트') */
   testWord?: string;
@@ -61,6 +61,7 @@ export function computeAlerts(inp: AInput): Alert[] {
   const cell = new Map(inp.cells.map((c) => [`${c.session_id}:${c.class_id}`, c]));
   const stu = new Map(inp.students.filter((s) => s.class_id != null).map((s) => [s.student_id, s]));
   const subj = new Map(inp.subjects.map((s) => [s.id, s]));
+  const clsOf = (sid: string, sub: number): number => { const s = stu.get(sid)!; return (subj.get(sub)?.category === "과학" ? s.sci_class_id : undefined) ?? s.class_id!; };
   const ser = new Map<string, Map<number, Entry>>();
   const recs = inp.records.filter((r) => stu.has(r.student_id) && weekOf.has(r.session_id))
     .sort((a, b) => { const x = when.get(a.session_id)!, y = when.get(b.session_id)!; return x < y ? -1 : x > y ? 1 : 0; }); // "날짜시각"은 글자 차례 그대로(localeCompare 보다 훨씬 빠르고 차례 같음 — 기록 수천 줄)
@@ -107,7 +108,7 @@ export function computeAlerts(inp: AInput): Alert[] {
       if (bad) rs.push({ t: "att", x: `결석·지각 최근 3회 중 ${bad}회` });
       if (rs.length) {
         const w = weeks[n - 1];
-        out.push({ id: `${sid}_${subId}_${n}`, student_id: sid, name: s.name, class_id: s.class_id!, subject_id: subId, staff_id: e.staff,
+        out.push({ id: `${sid}_${subId}_${n}`, student_id: sid, name: s.name, class_id: clsOf(sid, subId), subject_id: subId, staff_id: e.staff,
           week: n, week_label: w.label, date: e.date, due: addD(e.date, cfg.days), rs, st: "wait", days: null, left: null, logs: [] });
       }
     }
@@ -121,7 +122,7 @@ export function computeAlerts(inp: AInput): Alert[] {
   const weekAt = (date: string): number => { let n = 0; for (const w of weeks) if (w.from <= date) n = w.no; return n; };
   const push = (sid: string, subId: number, tag: string, date: string, rs: Reason[], week0?: number) => {
     const s = stu.get(sid)!, n = week0 ?? weekAt(date);
-    out.push({ id: `${sid}_${subId}_${tag}`, student_id: sid, name: s.name, class_id: s.class_id!, subject_id: subId, staff_id: staffOf(s.class_id, subId, date),
+    out.push({ id: `${sid}_${subId}_${tag}`, student_id: sid, name: s.name, class_id: clsOf(sid, subId), subject_id: subId, staff_id: staffOf(clsOf(sid, subId), subId, date),
       week: n, week_label: n ? weeks[n - 1].label : "", date, due: addD(date, cfg.days), rs, st: "wait", days: null, left: null, logs: [] });
   };
   // 복습 테스트: 학생 × 과목마다 회 번호 차례. 점수가 있는 '응시'만(빼기·미응시는 건너뜀)

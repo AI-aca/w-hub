@@ -6,10 +6,10 @@ import { seenScore } from "./week_score.ts";
 
 type Cell = { session_id: number; class_id: number; term_id: number };
 /** score = 화면에 보이는 점수(전에 '빼기' · '미응시'로 둔 칸은 null = 안 봄) */
-export interface Mark { student_id: string; no: number; score: number | null; state: string; ver: number }
+export interface Mark { student_id: string; no: number; /** 본 날의 반 */ class_id: number | null; score: number | null; state: string; ver: number }
 /** 이 수업 칸(회차 × 반의 과목)에 붙은 복습 점수: 학생 → 한 줄(한 수업에 둘이면 앞 차수). sid 를 주면 그 학생만, lock = 고치기 전에 잠금 */
 export async function marksOn(tx: Tx, c: Cell, sid: string | null = null, lock = false): Promise<Map<string, Mark>> {
-  const rows = await tx`select v.student_id::text as student_id, v.no::int as no, v.score::float as score, v.state, v.ver::int as ver from class.review_scores v
+  const rows = await tx`select v.student_id::text as student_id, v.no::int as no, v.class_id::int as class_id, v.score::float as score, v.state, v.ver::int as ver from class.review_scores v
     where v.term_id = ${c.term_id} and v.session_id = ${c.session_id} ${sid ? tx`and v.student_id = ${sid}` : tx``}
       and v.subject_id = (select subject_id from class.session_cells where session_id = ${c.session_id} and class_id = ${c.class_id})
     order by v.student_id, v.no ${lock ? tx`for update` : tx``}` as unknown as Mark[];

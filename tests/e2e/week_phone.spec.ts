@@ -351,3 +351,23 @@ test("한 명씩 넣기 · 주 · 과목 · 반 · 학기를 바꾼 뒤에도 �
   await expect(btn(page, N[0], "A")).toHaveAttribute("aria-pressed", "true", LOAD);
   expect(await field(N[0], "hw")(), "첫 학기 값은 그대로").toBe("A");
 });
+
+test("반을 옮긴 학생의 남은 기록: '반 옮김' 줄로 보이고 고쳐짐 · 넣은 수와 모두 출석에서는 뺌", async ({ page }) => {
+  const n = N[14], phy = (await call("classTerm", { term_id: S.term })).sessions.find((x: J) => x.on_date === "2026-12-26" && x.start_t.startsWith("13")).id, c = (await call("classMeta")).courses[0].id;
+  await call("recordSave", { session_id: phy, class_id: S.A, student_id: S.kid[n], field: "hw", value: "C" });
+  const ver = (await call("rosterList", { course_id: c })).rows.find((x: J) => x.student_id === S.kid[n]).ver;
+  const mv = await call("classMove", { course_id: c, student_id: S.kid[n], from_ver: ver, kind: "기타", to_class: S.B, on_date: "2026-12-26" });
+  expect(mv.records.kept, "물리는 새 반에 수업이 없어 앞 반에 남음").toBe(1);
+  await open(page, { path: `week/now/${S.A}/${S.phy}/${S.w1}` });
+  await expect(line(page, n)).toContainText("반 옮김");
+  await expect(count(page, "att")).toHaveText("0/14", LOAD);
+  await page.getByRole("button", { name: "남은 학생 모두 출석" }).click();
+  await expect(count(page, "att")).toHaveText("14/14", LOAD);
+  expect((await row(n, phy)).att ?? null, "모두 출석이 앞 반에 남은 줄은 건드리지 않음").toBe(null);
+  await item(page, "hw").click();
+  await expect(count(page, "hw")).toHaveText("0/14", LOAD);
+  await btn(page, n, "B").click();
+  await expect.poll(async () => (await row(n, phy)).hw, LOAD).toBe("B");
+  await expect(count(page, "hw")).toHaveText("0/14");
+  await fits(page, "반 옮김 390"); await shot(page, "09_반옮김");
+});
