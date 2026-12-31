@@ -20,7 +20,7 @@ import { api } from "../../shared/core/api";
 import { type LostKeys, lostKeys, sendKeys } from "../../shared/core/resend";
 import { href } from "../../shared/core/route";
 import { refused } from "../../shared/ui/save_state";
-import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { ask, errMsg, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { NEW_REG_WHY, newCenters, newRegOk, type RegStudent } from "../../shell/studentreg";
 import { accessOf, can, centersOf } from "../../shell/app";
@@ -55,13 +55,15 @@ interface Line {
   msg: string; same: Same | null; next_no: number; choice: "" | "existing" | "new" | "skip";
   /** 다시 보내기 열쇠(shared/core/resend.ts) · 답만 잃은 앞 보내기에 입시 칸이 있었는가(비워서 다시 보내도 비우게) */
   lk: LostKeys; admSent: boolean;
+  /** 답만 잃은 앞 보내기의 이름(한 명 탭: 그 뒤 이름이 달라졌으면 묻는다) · 앞 학생을 고친다고 고른 이름(다시 묻지 않게) */
+  was: string; fix: string;
 }
 type Result = { key: string; result: "saved" | "existing" | "no_name" | "same" | "failed"; id?: string; sci?: boolean; message?: string; same?: Same; next_no?: number; /** 답만 잃은 앞 등록이 들어가 있어 그 학생을 고침 — 고치기 전 이름 */ fixed?: string };
 
 const KEYS = sendKeys();
 let seq = 0;
 const line = (): Line => ({ key: `n${++seq}`, name: "", school: "", grade: "", center: "", sp: "", pp: "", entry: "", memo: "", tgt: "", gif: "", tch: "", cls: "", ref: false,
-  admErr: "", admBad: "", msg: "", same: null, next_no: 0, choice: "", lk: lostKeys(KEYS), admSent: false });
+  admErr: "", admBad: "", msg: "", same: null, next_no: 0, choice: "", lk: lostKeys(KEYS), admSent: false, was: "", fix: "" });
 /** 입시 정보 칸에 쓴 것이 있는가 */
 const admFilled = (l: Line) => !!(l.tgt.trim() || l.gif.trim() || l.tch.trim() || l.cls || l.ref);
 /** 입시 등록을 고를 수 있는가: 입시 관리가 있는 작업공간(A = 영재학교·과학고, B = 외고·국제고)이고 그 입시 영역이 켜져 있음(원장은 예외 — 서버 areaOpen, 검수 2) */
@@ -227,6 +229,18 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
   return { body, foot, submit };
 }
 
+/** 한 명 탭에서 답을 못 받은 뒤 이름이 달라짐 — 이름을 고친 것인지 다른 학생인지 화면은 모른다. "" = 취소 */
+const askFix = (was: string, now: string) => new Promise<"fix" | "new" | "">((ok) => {
+  let v: "fix" | "new" | "" = "";
+  openChoice("앞서 보낸 학생을 고칠까요?", (close) => {
+    const go = (x: typeof v) => () => { v = x; close(); };
+    return html`<div class="db">앞서 [등록]을 눌렀을 때 답을 받지 못했습니다. 그때 보낸 '${was}' 학생이 이미 명단에 들어갔을 수 있습니다.<br>이름을 고친 것이면 [앞 학생 고치기]를, 다른 학생이면 [새로 넣기]를 누르세요.</div>
+      <div class="df"><button class="btn" type="button" @click=${close}>취소</button><div class="sp"></div>
+      <button class="btn" type="button" @click=${go("new")}>'${now}' 새로 넣기</button>
+      <button class="btn pri" type="button" @click=${go("fix")}>앞 학생 고치기</button></div>`;
+  }, { size: "s", leave: null, onClose: () => ok(v) });
+});
+
 async function send(app: App, F: BulkState, done: Done): Promise<void> {
   if (F.busy) return;
   F.note = "";
@@ -237,6 +251,12 @@ async function send(app: App, F: BulkState, done: Done): Promise<void> {
   const y = Number(F.year);
   if (F.sci && (!Number.isInteger(y) || y < 2000 || y > 2100)) { F.note = "입시 학년도를 확인하세요(예: 2028)."; app.redraw(); return; }
   if (sendL.some((l) => l.entry.trim() && !/^\d{4}$/.test(l.entry.trim()))) { F.note = "중1 입학 연도를 확인하세요(예: 2024)."; app.redraw(); return; }
+  const one = F.one ? sendL[0]! : null, name = one?.name.trim() ?? "";
+  if (one?.was && one.was !== name && one.fix !== name) {
+    const a = await askFix(one.was, name);
+    if (!a) { app.redraw(); return; }
+    if (a === "new") Object.assign(one, { lk: lostKeys(KEYS), admSent: false, was: "" }); else one.fix = name; // 새로 = 앞 열쇠를 보내지 않음(앞 학생은 그대로)
+  }
   const admOn = admBox(app, F) && admEdit(app), fo = app.ws === "yonsei";
   const now = gradeYear(); // 학년은 3월에 오름(shared/core/grade.ts — 학생 화면 머리의 학년과 같은 셈)
   const pays = new Map<Line, unknown>(); // 줄마다 보내는 내용(열쇠의 짝) — 줄 번호가 들어 있어 같은 이름 두 줄이 한 열쇠를 쓰지 않는다
@@ -299,7 +319,7 @@ async function send(app: App, F: BulkState, done: Done): Promise<void> {
     }
   } catch (e) {
     const sure = refused(e);
-    for (const [l, p] of pays) { l.lk.lost(p, sure); if (!sure && rows.some((rw) => rw.key === l.key && "adm" in rw)) l.admSent = true; }
+    for (const [l, p] of pays) { l.lk.lost(p, sure); if (sure) continue; l.was = l.name.trim(); if (rows.some((rw) => rw.key === l.key && "adm" in rw)) l.admSent = true; }
     F.note = errMsg(e); if (!F.alive) toast(`학생 등록: ${F.note}`, "bad", { away: true });
   }
   F.busy = false; app.redraw();

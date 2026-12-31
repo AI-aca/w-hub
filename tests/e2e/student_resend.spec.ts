@@ -21,14 +21,27 @@ const start = async (page: Page, to: string) => { await prepare(page); await pag
 
 test("준비: 가상 학생 하나", async ({ request }) => { S.tk = await token(request, OWNER.email, OWNER.name); S.a = (await call(request, S.tk, "studentSave", { name: "가상있던이", entry_year: 2025 }, "weiz")).id; });
 
-test("한 명: 답만 끊긴 뒤 이름을 고쳐 다시 [등록]하면 앞서 들어간 학생을 고치고, 그렇게 했다고 알림", async ({ page, request }) => {
-  await start(page, "students"); const L = await loser(page), d = page.getByRole("dialog", { name: "학생 등록" }), go = d.getByRole("button", { name: "등록", exact: true });
+test("한 명: 답만 끊긴 뒤 이름을 고쳐 다시 [등록]하면 한 번 묻고, [앞 학생 고치기]면 그 학생을 고쳤다고 알림", async ({ page, request }) => {
+  await start(page, "students"); const L = await loser(page), d = page.getByRole("dialog", { name: "학생 등록" }), go = d.getByRole("button", { name: "등록", exact: true }), q = page.getByRole("dialog", { name: "앞서 보낸 학생을 고칠까요?" });
   await page.getByRole("button", { name: "+ 학생 등록" }).first().click();
   await d.getByLabel("1번째 줄 이름").fill("가상틀린이"); L.next("studentBulkSave"); await go.click();
   await expect.poll(L.n).toBe(1); await expect(go).toBeEnabled(); expect(await names(request)).toEqual(["가상있던이", "가상틀린이"]);
   await d.getByLabel("1번째 줄 이름").fill("가상바른이"); await go.click();
+  await expect(q).toContainText("그때 보낸 '가상틀린이' 학생이 이미 명단에 들어갔을 수 있습니다."); await shot(page, "05_한명_묻기"); await q.getByRole("button", { name: "취소" }).click();
+  await expect(q).toHaveCount(0); await expect(d.getByLabel("1번째 줄 이름")).toHaveValue("가상바른이"); expect(await names(request), "취소하면 보내지 않음").toEqual(["가상있던이", "가상틀린이"]);
+  await go.click(); await q.getByRole("button", { name: "앞 학생 고치기" }).click();
   await expect(d).toHaveCount(0); await expect(page.locator("#toasts")).toContainText("앞서 보낸 등록이 이미 들어가 있어, 새로 만들지 않고 그 학생을 고쳤습니다(가상틀린이 → 가상바른이).");
   await shot(page, "01_한명_고쳤다고_알림"); expect(await names(request)).toEqual(["가상바른이", "가상있던이"]);
+});
+
+test("한 명: 답만 끊긴 뒤 다른 학생 이름을 쓰면 [새로 넣기]로 둘 다 남고 · 이름이 같으면 안 묻고 그 학생을 고침", async ({ page, request }) => {
+  await start(page, "students"); const L = await loser(page), d = page.getByRole("dialog", { name: "학생 등록" }), go = d.getByRole("button", { name: "등록", exact: true }), q = page.getByRole("dialog", { name: "앞서 보낸 학생을 고칠까요?" });
+  const open = async (n: string) => { await page.getByRole("button", { name: "+ 학생 등록" }).first().click(); await d.getByLabel("1번째 줄 이름").fill(n); L.next("studentBulkSave"); const k = L.n(); await go.click(); await expect.poll(L.n).toBe(k + 1); await expect(go).toBeEnabled(); };
+  const mine = async (p: string) => ((await call(request, S.tk, "studentList", {}, "weiz")).rows as J[]).filter((r) => (r.name as string).startsWith(p)).map((r) => [r.name, r.school_name]).sort();
+  await open("가상앞사람"); await d.getByLabel("1번째 줄 이름").fill("가상앞다음"); await go.click(); await q.getByRole("button", { name: "'가상앞다음' 새로 넣기" }).click();
+  await expect(d).toHaveCount(0); expect((await mine("가상앞")).map((x) => x[0])).toEqual(["가상앞다음", "가상앞사람"]);
+  await open("가상같은이"); await d.getByLabel("1번째 줄 학교").fill("가상중"); await go.click();
+  await expect(d).toHaveCount(0); await expect(q).toHaveCount(0); expect(await mine("가상같은")).toEqual([["가상같은이", "가상중"]]);
 });
 
 test("여러 명: 답만 끊긴 뒤 그대로 다시 누르면 안 묻고 끝남 · 고친 줄이 있으면 먼저 묻고, 취소하면 보내지 않음", async ({ page, request }) => {
