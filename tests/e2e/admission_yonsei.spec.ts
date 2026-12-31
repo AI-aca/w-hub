@@ -300,6 +300,13 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   await open(p2, "ys-ad@test.kr", `/#/${WS}/record/${S.F1}`);
   await expect(p2.getByLabel("점수 근거 카드").locator(".fo-card")).toHaveCount(4);
   await expect(p2.getByLabel("점수 근거 카드"), "관리: 점수/배점").toContainText(/\/ \d+점/);
+  // 동점자 카드(3학년 1학기 국어 B): '컷오프' 대신 쉬운 말
+  const tie = p2.locator("[data-card=tie_breaker]");
+  await expect(tie.locator("h3 .chip")).toHaveText("동점이면 밀릴 수 있음");
+  await expect(tie.locator("li .chip")).toHaveText("동점일 때 불리한 요인");
+  await expect(tie).toContainText("점수가 같은 학생이 있으면 밀릴 수 있습니다.");
+  await expect(tie).not.toContainText("컷오프");
+  await tie.scrollIntoViewIfNeeded(); await prPhoto(p2, 923, "tie-card");
   await expect(p2.getByLabel("점수 넣기")).toBeVisible();
   await expect(p2.locator(".head .btn.pri")).toHaveText("점수 저장");
   // 점수 넣기 표: 칸 이름은 점수 근거 카드와 같은 글 · 빈 값은 '미정' · 네 학기 칸 같은 폭 · 표가 카드 밖으로 넘치지 않음(항목 170 B8)
