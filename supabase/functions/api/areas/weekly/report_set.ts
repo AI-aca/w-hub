@@ -20,7 +20,7 @@ import { evalData, type TermPre, termPre, termRows, type XRow } from "./dashboar
 import { followsOf } from "./focus.ts";
 import { noneOf, badRounds, reportsOf, tchOf } from "../../lib/report_calc.ts";
 import { EDITED, MADE, mergePlan, mergeSets, moveTexts } from "../../lib/report_merge.ts";
-import { courseWeeks, dayOf, inTarget, kidsOf, pickedMocks, rangeLabel, type RSet, setOf, setsOf, type TermWeeks } from "../../lib/report_range.ts";
+import { courseWeeks, dayOf, inTarget, kidsOf, pickedMocks, rangeLabel, type RSet, setOf, setsOf, type TermWeeks, weekAt } from "../../lib/report_range.ts";
 
 type T = { id: number; course_id: number };
 
@@ -87,19 +87,20 @@ export async function setData(tx: Tx, ws: string, t: T, classId: number, s: RSet
 }
 
 const day1 = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10); };
-/** 새 리포트의 처음 범위: 앞 리포트(가장 나중에 만든 것)의 끝 다음 주 ~ 기록이 있는 가장 최근 주. 앞 리포트가 없으면 이 학기 첫 주부터 */
+/** 새 리포트의 처음 범위: 앞 리포트(가장 나중에 만든 것)의 끝 다음 주(없으면 이 학기 첫 주) ~ 시작 주와 같은 학기에서 기록이 있는 가장 최근 주(없으면 시작 주).
+ *  학기를 넘는 범위는 선생님이 고를 때만 — 명단이 끝 주의 반이라, 저절로 다음 학기까지 잡으면 그 학기에 없는 학생이 빠진다 */
 function nextRange(terms: TermWeeks[], sets: RSet[], termId: number) {
   const L = terms.flatMap((t) => t.weeks.map((w) => ({ ...w, term_id: t.id })));
   if (!L.length) return null;
-  const prev = sets.find((s) => !s.mocks_only && s.to_on), last = L.findLastIndex((w) => w.rec);
+  const prev = sets.find((s) => !s.mocks_only && s.to_on);
   let a = prev ? L.findIndex((w) => w.from >= day1(prev.to_on!)) : L.findIndex((w) => w.term_id === termId);
   if (a < 0) a = L.length - 1;
-  const b = Math.max(a, last);
-  return { from: { term_id: L[a].term_id, on: L[a].from }, to: { term_id: L[b].term_id, on: L[b].to } };
+  const b = Math.max(a, L.findLastIndex((w) => w.rec && w.term_id === L[a].term_id));
+  return { from: { term_id: L[a].term_id, on: L[a].from, week: L[a].label }, to: { term_id: L[b].term_id, on: L[b].to, week: L[b].label } };
 }
 
 async function listOf(tx: Tx, ws: string, t: T) {
-  const terms = await courseWeeks(tx, t.course_id), sets = await setsOf(tx, terms.map((x) => x.id)), kidsAt = await kidsOf(tx, t.course_id);
+  const terms = await courseWeeks(tx, t.course_id), sets = await setsOf(tx, terms.map((x) => x.id), false, terms), kidsAt = await kidsOf(tx, t.course_id);
   const [classes, names, year, tm] = await Promise.all([
     tx`select id::int as id, name, active from class.classes where course_id = ${t.course_id} order by sort, name, id`,
     tx`select s.id::text as id, s.name, s.name_no from people.students s join class.enrollments e on e.student_id = s.id where e.course_id = ${t.course_id} order by s.name, s.name_no`,
@@ -107,6 +108,9 @@ async function listOf(tx: Tx, ws: string, t: T) {
   const tags = await sameNames(tx, t.course_id), nameOf = new Map(names.map((x) => [x.id as string, tagged(tags, x.id as string, x.name as string)]));
   const all = await yearMocks(tx, ws, t, year, tm.map((m) => ({ no: m.no, assessment_id: m.assessment_id, on_date: m.date, has: true }))), fulls = await oddFulls(tx, all.map((m) => m.assessment_id));
   const mocks = all.map((m) => ({ id: m.assessment_id, year: m.school_year, round: m.mock_round, name: m.name, date: m.on_date, on: m.on, has: m.takers > 0, ...(fulls.has(m.assessment_id) ? { full: fulls.get(m.assessment_id)! } : {}) }));
+  // 리포트에 이미 든 시험 가운데 위 목록에 없는 것(학년도를 고친 시험 등): 이름을 알 수 있게 other 로 같이 준다. 삭제한 시험은 여기에도 없다(화면이 '삭제한 시험 n개'로 보임)
+  const known = new Set(mocks.map((m) => m.id)), extra = [...new Set(sets.flatMap((s) => s.mock_ids))].filter((id) => !known.has(id));
+  const others = extra.length ? await tx`select id::int as id, school_year::int as year, round::int as round, title as name, date::text as date from assess.assessments where id = any(${extra}::bigint[]) and workspace_id = ${ws} and kind = 'mock' and status = 'active' order by school_year, round, id` : [];
   // 삭제하면 잃는 것(묻는 창): 고친 글이 있는 학생 수 · 총평 · 실행 계획 건수, 보낸 날을 적은 학생 수
   const edits = await tx`select term_id::int as term_id, k::int as k, count(distinct student_id) filter (where w <> 'sent')::int as n, count(*) filter (where w = 'text')::int as texts, count(*) filter (where w = 'plan')::int as plans,
       count(distinct student_id) filter (where w = 'sent')::int as sent
@@ -121,7 +125,9 @@ async function listOf(tx: Tx, ws: string, t: T) {
   const [me] = await tx`select ends_on::text as ends_on from class.terms where id = ${t.id}`;
   const TP = await termPeriods(tx, t.id, tm.map((m) => ({ round: m.no, date: m.date ?? "", assessment_id: m.assessment_id })), me?.ends_on ?? null);
   const today = kidsAt.on(dayOf({ mocks_only: true, to_on: null }, terms.find((x) => x.id === t.id)!));
-  return { sets: rows, old: TP.saved ? TP.list.map((p) => ({ no: p.no, name: p.name, mock_ids: p.ids })) : [], terms, mocks, year, next: { name: `${sets.length + 1}번째 리포트`, range: nextRange(terms, sets, t.id) },
+  // 주마다 그 주 끝 날(아직 안 왔으면 오늘)의 반: 창이 학기를 넘는 범위에서 '끝 주에 반이 없는 학생' 수를 셈. 차례 = roll
+  const roll = kidsAt.on("").map((x) => x.sid), withCls = terms.map((x) => ({ ...x, weeks: x.weeks.map((w) => ({ ...w, cls: kidsAt.on(dayOf({ mocks_only: false, to_on: w.to }, x)).map((k) => k.cls) })) }));
+  return { sets: rows, roll, old: TP.saved ? TP.list.map((p) => ({ no: p.no, name: p.name, mock_ids: p.ids })) : [], terms: withCls, mocks: [...mocks, ...others.map((m) => ({ ...m, on: false, has: true, other: true }))], year, next: { name: `${sets.length + 1}번째 리포트`, range: nextRange(terms, sets, t.id) },
     classes: classes.filter((c) => c.active), kids: today.filter((x) => x.cls != null).map((x) => ({ id: x.sid, name: nameOf.get(x.sid) ?? "", class_id: x.cls })) };
 }
 
@@ -134,7 +140,7 @@ export default [
     run: async ({ tx, ws, body }) => ({ ok: true, ...(await listOf(tx, ws, await termOf(tx, ws, body.term_id))) }),
   }),
 
-  /** 리포트 만들기 · 범위 고치기(입력 권한 누구나 — 원장님 12-30, 한 리포트에 여러 과목이 들어가 맡은 반으로 가르지 않음): { term_id, no?, ver?, name, mocks_only, from: { term_id, on }, to: { term_id, on }, mock_ids, target, class_ids, student_ids, remake? }.
+  /** 리포트 만들기 · 범위 고치기(입력 권한 누구나 — 원장님 12-30, 한 리포트에 여러 과목이 들어가 맡은 반으로 가르지 않음): { term_id, no?, ver?, name, mocks_only, from: { term_id, on, week? }, to: { term_id, on, week? }, mock_ids, target, class_ids, student_ids, remake? }.
    *  term_id = 만들 때는 보던 학기, 고칠 때는 그 리포트의 학기. 저장 자리는 끝 주의 학기(고쳐서 끝 학기가 바뀌면 총평 · 실행 계획 · 발송 기록도 따라 옮긴다).
    *  같은 이름 · 같은 범위의 리포트(여럿일 수 있음)에 이미 든 학생이 있으면 쓰지 않고 { dup: 겹치는 리포트 모두 · 사람 수 }. 답을 받아 다시 보낸다: how = 'merge'(겹치는 리포트를 모두 하나로 합침 — 고른 모의고사는 이번 것, 고친 글과 보낸 기록은 그대로)
    *  또는 'apart'(겹치지 않는 학생만 따로 만듦), seen = 물을 때 보인 { no, ver }. 그사이 달라졌으면 쓰지 않고 다시 묻는다({ dup: { again } }). */
@@ -146,7 +152,8 @@ export default [
       if (!name) fail("리포트 이름을 넣어 주세요.");
       const only = body.mocks_only === true, terms = await courseWeeks(tx, t.course_id);
       const pt = (v: unknown, what: string) => {
-        const o = (v && typeof v === "object" ? v : {}) as { term_id?: unknown; on?: unknown }, i = terms.findIndex((x) => x.id === o.term_id), w = terms[i]?.weeks.find((x) => x.from <= String(o.on) && String(o.on) <= x.to);
+        const o = (v && typeof v === "object" ? v : {}) as { term_id?: unknown; on?: unknown; week?: unknown }, i = terms.findIndex((x) => x.id === o.term_id), id = terms[i]?.id ?? null;
+        const w = (typeof o.week === "string" && o.week ? weekAt(terms, id, o.week, null) : undefined) ?? weekAt(terms, id, null, String(o.on)); // 이름이 먼저(창을 연 사이 수업 날이 옮겨졌을 수 있음)
         return w ? { i, ...w } : fail(`${what} 주를 골라 주세요.`);
       };
       const a = only ? null : pt(body.from, "시작"), b = only ? null : pt(body.to, "끝");
@@ -154,8 +161,6 @@ export default [
       const end = b ? terms[b.i].id : t.id;
       const mock_ids = ids(body.mock_ids, "모의고사");
       if (only && !mock_ids.length) fail("모의고사를 하나 이상 고르세요.");
-      const okM = new Set([...(await yearMocks(tx, ws, t, await courseYear(tx, t.course_id), [])), ...(await termMocks(tx, t.id))].map((m) => m.assessment_id)); // 목록(listOf)에 보이는 시험
-      if (mock_ids.some((id) => !okM.has(id))) fail(`이 과정 학년도의 ${EV}만 고를 수 있습니다. 다시 불러온 뒤 골라 주세요.`);
       const target = body.target === "class" || body.target === "student" ? body.target : "all";
       const class_ids = target === "class" ? ids(body.class_ids, "반") : [];
       const student_ids = target === "student" ? [...new Set((Array.isArray(body.student_ids) ? body.student_ids : []).map((x) => uuidIn(x, "학생")))].sort() : [];
@@ -167,7 +172,10 @@ export default [
       const cur = no0 == null ? null : await setOf(tx, t.id, no0);
       if (no0 != null && !cur) return { ok: true, gone: true, ...(await listOf(tx, ws, t)) };
       if (cur && cur.ver !== Number(body.ver)) return { ok: true, conflict: true, ...(await listOf(tx, ws, t)) };
-      const row = { term_id: end, name, mocks_only: only, from_term_id: a ? terms[a.i].id : null, from_on: a?.from ?? null, to_on: b?.to ?? null, mock_ids, target, class_ids, student_ids, class_on: null as string | null };
+      // 고를 수 있는 시험 = 목록(listOf)에 보이는 것 + 이 리포트에 이미 든 것(삭제한 시험도 그대로 둘 수 있게 — 빼지 않으면 이름도 못 고치던 것)
+      const okM = new Set([...(await yearMocks(tx, ws, t, await courseYear(tx, t.course_id), [])), ...(await termMocks(tx, t.id))].map((m) => m.assessment_id).concat(cur?.mock_ids ?? []));
+      if (mock_ids.some((id) => !okM.has(id))) fail(`이 과정 학년도의 ${EV}만 고를 수 있습니다. 다시 불러온 뒤 골라 주세요.`);
+      const row = { term_id: end, name, mocks_only: only, from_term_id: a ? terms[a.i].id : null, from_on: a?.from ?? null, to_on: b?.to ?? null, from_week: a?.label ?? null, to_week: b?.label ?? null, mock_ids, target, class_ids, student_ids, class_on: null as string | null };
       const kidsAt = await kidsOf(tx, t.course_id), termAt = (id: number) => terms.find((x) => x.id === id)!;
       const roster = (s: RSet) => kidsAt.of(s, dayOf(s, termAt(s.term_id))).map((k) => k.sid);
       // 명단과 반을 정하는 날. 범위 · 대상을 그대로 두고 이름이나 모의고사만 고치면 만든 때의 명단을 그대로 둔다
@@ -179,7 +187,7 @@ export default [
       const mine = new Set(row.student_ids);
       if (!mine.size) fail("고른 대상에 학생이 없습니다. 반 · 학생을 다시 골라 주세요.");
       // 같은 이름 · 같은 범위에 같은 학생이 두 번 들지 않게
-      const hits = (await setsOf(tx, [end])).filter((s) => !(cur && s.term_id === cur.term_id && s.no === cur.no) && s.name === name && s.mocks_only === only && s.from_on === row.from_on && s.to_on === row.to_on && s.from_term_id === row.from_term_id)
+      const hits = (await setsOf(tx, [end], false, terms)).filter((s) => !(cur && s.term_id === cur.term_id && s.no === cur.no) && s.name === name && s.mocks_only === only && s.from_on === row.from_on && s.to_on === row.to_on && s.from_term_id === row.from_term_id)
         .map((s) => ({ s, kids: roster(s), day: dayOf(s, termAt(s.term_id)) })).filter((x) => x.kids.some((k) => mine.has(k))).sort((x, y) => x.s.no - y.s.no);
       if (hits.length) {
         if (cur) fail("같은 이름 · 같은 범위의 리포트에 이 학생들이 이미 있습니다. 이름이나 범위를 바꾸세요.");

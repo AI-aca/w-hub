@@ -29,7 +29,7 @@ import { examWorld } from "../weekly/dashboard.ts";
 import { badTook } from "../../lib/exam_calc.ts";
 import { badRounds, chartFull, fullIn, noneOf } from "../../lib/report_calc.ts";
 import { fullShort, fullWord } from "../../lib/mock_full.ts";
-import { mustReport, setOf } from "../../lib/report_range.ts";
+import { mustReport, reportClass, setOf } from "../../lib/report_range.ts";
 
 /** 리포트 기간 설정 화면 자료: 기간(저장본, 없으면 3회씩 기본 — saved false) · 학기 회차 · 11월 진단에 고를 수 있는 시험 */
 async function periodsView(tx: Tx, ws: string, termId: number) {
@@ -131,7 +131,7 @@ export default [
       const [e] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!e) fail("이 과정의 학생이 아닙니다.");
       const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
-      if (sc) mustOwn(e.class_id != null && sc.classes.has(e.class_id));
+      if (sc) { const c = await reportClass(tx, t, k, sid, e.class_id as number | null); mustOwn(c != null && sc.classes.has(c)); }
       const f = String(body.field ?? "") as PlanField;
       if (!(f in PLAN_FIELDS)) fail("제목 · 학원 · 가정 · 목표 칸만 고칠 수 있습니다.");
       await mustReport(tx, t.id, k);
