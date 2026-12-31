@@ -55,7 +55,10 @@ test("성적 입력 표: 첫째도 (1), 학교가 다르면 학교 · 바뀐 내
   // 학교 칸을 지키느라 표가 상자를 넘으면 [삭제]가 화면 밖으로 나간다(891 검수: 58px 넘침)
   const fit = await page.getByRole("table", { name: /^내신 성적/ }).evaluate((t) => {
     const b = t.closest(".gridwrap")!, B = b.getBoundingClientRect(), del = [...t.querySelectorAll("tbody tr:first-child button")].find((x) => x.textContent!.trim() === "삭제")!;
-    return { over: b.scrollWidth - b.clientWidth, del: del.getBoundingClientRect().right <= B.right, cut: [...t.querySelectorAll<HTMLInputElement>('input[aria-label$=" 이름"]')].filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.value) };
+    return { over: b.scrollWidth - b.clientWidth, del: del.getBoundingClientRect().right <= B.right, cut: [...t.querySelectorAll<HTMLInputElement>('input[aria-label$=" 이름"]')].filter((x) => { // 칸보다 긴 글은 … 로 줄어 scrollWidth 로는 안 잡힌다 — 글 폭을 직접 잰다
+      const c = getComputedStyle(x), g = document.createElement("canvas").getContext("2d")!; g.font = c.font; g.letterSpacing = c.letterSpacing;
+      return g.measureText(x.value).width > x.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+    }).map((x) => x.value) };
   });
   expect(fit, "1280 에서 표가 상자에 딱 맞고 이름이 잘리지 않음").toEqual({ over: 0, del: true, cut: [] });
   await page.setViewportSize(was);

@@ -155,7 +155,7 @@ function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
   const rows = sortRows(list, [{ key: "at", label: "", value: (a) => a.created_at }, { key: "st", label: "", value: (a) => ["A", "B", "C", "ALL"].indexOf(a.stage) }, { key: "p", label: "", value: (a) => a.total ?? null },
     { key: "dv", label: "", value: (a) => diff.get(a.id) ?? null }, { key: "g", label: "", value: (a) => (a.gate ? { blank: -1, fail: 0, warn: 1, pass: 2 }[a.gate] : null) }, { key: "by", label: "", value: (a) => a.by_name || null }], HS);
   return html`<div class="card" style="margin-bottom:12px" aria-label="진단 기록"><div class="ch"><h3>진단 기록</h3></div>
-    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr>${th("at", "진단일")}${th("st", "반영 학기")}${th("p", "점수")}<th>생기부 확인</th>${th("dv", "앞 진단과 점수 차")}${th("g", "내신으로 지원")}<th>조언</th>${th("by", "진단한 사람")}<th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
+    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr>${th("at", "진단일")}${th("st", "반영 학기")}${th("p", "점수", "", true)}<th>생기부 확인</th>${th("dv", "앞 진단과 점수 차")}${th("g", "내신으로 지원")}<th>조언</th>${th("by", "진단한 사람")}<th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
     ${rows.length ? rows.map((a) => {
       const dv = diff.get(a.id) ?? null;
       // 진단일 = 아래 결과 요약 열기(글 링크 — 예전의 '줄 누르기'를 드러냄). 고른 줄은 칠해 둔다
