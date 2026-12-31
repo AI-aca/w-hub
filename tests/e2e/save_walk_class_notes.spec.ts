@@ -113,7 +113,7 @@ test("확인한 특이사항을 고치기: 글이나 중요도가 바뀌면 저�
   await row.getByRole("button", { name: /고치기$/ }).click(); await d.getByLabel("분류").selectOption("기타"); await save();
   await expect(d).toHaveCount(0); await expect(q).toHaveCount(0); expect(await at()).toEqual(["기타", "urgent", body0, true]);
   await row.getByRole("button", { name: /고치기$/ }).click(); await d.getByLabel("내용").fill("가상 확인 뒤 고친 글"); await save();
-  await expect(q).toContainText("'확인 전'으로 돌아가"); await shot(page, "class_notes_확인풀기_묻기");
+  await expect(q).toContainText("'확인 전'으로 돌아가"); for (const w of [1280, 1707]) { await page.setViewportSize({ width: w, height: w === 1707 ? 897 : 800 }); await shot(page, `class_notes_확인풀기_묻기_${w}`); }
   await q.getByRole("button", { name: "취소" }).click(); await expect(q).toHaveCount(0); await expect(d.getByLabel("내용")).toHaveValue("가상 확인 뒤 고친 글"); expect((await at())[3], "취소하면 그대로").toBe(true);
   await save(); await q.getByRole("button", { name: "저장" }).click(); await expect(d).toHaveCount(0);
   await expect(row).toContainText("확인 전"); expect(await at()).toEqual(["기타", "urgent", "가상 확인 뒤 고친 글", false]);
