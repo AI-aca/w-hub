@@ -8,7 +8,7 @@ import { log } from "../../lib/audit.ts";
 import { enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { addMove, movesOf, pausePeriods } from "../../lib/class_move.ts";
 import { classOn, type MoveRow } from "../../lib/class_on.ts";
-import { ready0061, splitOn } from "../../lib/class_sci.ts";
+import { ready0060, splitOn } from "../../lib/class_sci.ts";
 import { NO_MATH, putSci, sciAfter, sciName } from "../../lib/class_sci_move.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
@@ -16,7 +16,7 @@ import { kstToday } from "../../lib/week_score.ts";
 import { fail, sha256, strIn, uuidIn } from "../../lib/util.ts";
 
 const MAX_ROWS = 500;
-/** sci_class_id = 다음 학기 과학 반(0061 — 켠 과정에서만, 비면 다음 반과 같음) */
+/** sci_class_id = 다음 학기 과학 반(0060 — 켠 과정에서만, 비면 다음 반과 같음) */
 type Plan = { student_id: string; class_id: number | null; sci_class_id?: number | null; paused: boolean; note: string; ver: number; applied_at: string | null; from_term_id: number | null };
 
 async function nextOf(tx: Tx, ws: string, id: unknown) {
@@ -50,13 +50,13 @@ type Change = { student_id: string; name: string; action: "등록" | "다시 수
   pause: boolean; why: string; /** 과학 반(켠 과정만): 지금 · 적용 뒤. 빈 값 = 수학 반과 같음 */ from_sci?: number | null; to_sci?: number | null };
 /** 적용하면 바뀌는 것(쓰지 않음). 같은 판단을 nextApply 가 그대로 쓴다 */
 async function preview(tx: Tx, nt: { id: number; course_id: number; starts_on: string }) {
-  const split = await splitOn(tx, nt.course_id), r61 = await ready0061(tx);
+  const split = await splitOn(tx, nt.course_id), r60 = await ready0060(tx);
   const plans = await plansOf(tx, nt.id, split);
   const ids = plans.map((p) => p.student_id);
   const [enr, names, mv] = await Promise.all([
     tx`select student_id::text as sid, class_id::int as class_id, status, ver::int as ver${split ? tx`, sci_class_id::int as sci_class_id` : tx``} from class.enrollments where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[])`,
     tx`select id::text as id, name from people.students where id = any(${ids}::uuid[])`,
-    tx`select student_id::text as sid, on_date::text as on_date, kind from class.class_moves where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[]) ${r61 ? tx`and track is null` : tx``} order by on_date, id`,
+    tx`select student_id::text as sid, on_date::text as on_date, kind from class.class_moves where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[]) ${r60 ? tx`and track is null` : tx``} order by on_date, id`,
   ]);
   const smv = split ? await tx`select student_id::text as sid, max(on_date)::text as d from class.class_moves where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[]) and track is not null group by student_id` : [];
   const sciLast = new Map(smv.map((m) => [m.sid as string, m.d as string]));
@@ -96,12 +96,12 @@ async function preview(tx: Tx, nt: { id: number; course_id: number; starts_on: s
 /** 이 학기를 향한 예정 가운데 아직 수강 등록에 옮기지 않은 학생 수(적용하면 정말 바뀌는 학생만 — 그대로 · 건너뜀은 빼고). 학기 시작일 전이거나 0명이면 칸을 싣지 않는다.
  *  적용을 마친 뒤에는 첫 물음에서 끝난다(classTerm 은 화면을 열 때마다 불린다) */
 export async function nextWait(tx: Tx, termId: number): Promise<{ next_wait?: number }> {
-  const r61 = await ready0061(tx);
+  const r60 = await ready0060(tx);
   const rows = await tx`select p.student_id::text as sid, t.course_id::int as course_id, t.starts_on::text as starts_on
     from class.next_places p join class.terms t on t.id = p.term_id left join class.enrollments e on e.course_id = t.course_id and e.student_id = p.student_id
     where p.term_id = ${termId} and p.applied_at is null and t.starts_on <= ${kstToday()}::date
       and (e.student_id is null or e.status = 'left' or p.class_id is distinct from coalesce(e.class_id, 0)
-           ${r61 ? tx`or (p.sci_class_id is distinct from e.sci_class_id and (select c.split_sci from class.courses c where c.id = t.course_id))` : tx``} or (p.paused and e.status <> 'paused'))`;
+           ${r60 ? tx`or (p.sci_class_id is distinct from e.sci_class_id and (select c.split_sci from class.courses c where c.id = t.course_id))` : tx``} or (p.paused and e.status <> 'paused'))`;
   if (!rows.length) return {};
   const wait = new Set(rows.map((r) => r.sid as string));
   const P = await preview(tx, { id: termId, course_id: rows[0].course_id as number, starts_on: rows[0].starts_on as string });

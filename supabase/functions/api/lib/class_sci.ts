@@ -1,6 +1,6 @@
-// 실전특강 수학 반 · 과학 반 따로 두기(0061, 짜임 문서 13절). 지금 반(enrollments.class_id) = 수학 반 = 대표 반, 과학 반(sci_class_id)은 비면 지금 반을 따른다.
+// 실전특강 수학 반 · 과학 반 따로 두기(0060, 짜임 문서 13절). 지금 반(enrollments.class_id) = 수학 반 = 대표 반, 과학 반(sci_class_id)은 비면 지금 반을 따른다.
 //   여기 = 켜는 칸 읽기 · 글 표기. 그날의 과학 반은 lib/class_on.ts, 과학 반을 바꾸는 길은 lib/class_sci_move.ts.
-//   켜는 칸이 꺼진 과정은 이 값들을 읽지 않는다 — 셈도 응답도 0061 전과 같다.
+//   켜는 칸이 꺼진 과정은 이 값들을 읽지 않는다 — 셈도 응답도 0060 전과 같다.
 import type { Tx } from "./db.ts";
 import type { Row } from "./weekly_eval.ts";
 
@@ -9,15 +9,15 @@ export const SCI = "과학";
 /** 과학 반 칸이 빈 것을 글로(바뀐 내역) */
 export const SAME_AS_MATH = "수학 반과 같음";
 
-let has0061 = false;
-/** 0061 칸이 있는 DB 인가 — 서버가 0061 보다 먼저 나가도 지금 화면이 멈추지 않게(lib/class_move.ts ready0038 과 같은 방식). 있다는 답만 기억한다 */
-export async function ready0061(tx: Tx): Promise<boolean> {
-  if (!has0061) has0061 = (await tx`select exists (select 1 from pg_attribute where attrelid = to_regclass('class.class_moves') and attname = 'track' and not attisdropped) as ok`)[0].ok === true;
-  return has0061;
+let has0060 = false;
+/** 0060 칸이 있는 DB 인가 — 서버가 0060 보다 먼저 나가도 지금 화면이 멈추지 않게(lib/class_move.ts ready0038 과 같은 방식). 있다는 답만 기억한다 */
+export async function ready0060(tx: Tx): Promise<boolean> {
+  if (!has0060) has0060 = (await tx`select exists (select 1 from pg_attribute where attrelid = to_regclass('class.class_moves') and attname = 'track' and not attisdropped) as ok`)[0].ok === true;
+  return has0060;
 }
 /** 이 과정이 수학 반과 과학 반을 따로 두는가 */
 export async function splitOn(tx: Tx, courseId: number): Promise<boolean> {
-  return (await ready0061(tx)) && (await tx`select split_sci from class.courses where id = ${courseId}`)[0]?.split_sci === true;
+  return (await ready0060(tx)) && (await tx`select split_sci from class.courses where id = ${courseId}`)[0]?.split_sci === true;
 }
 /** 과학 과목 번호(과학 반을 보는 과목). 켜지 않은 과정은 빈 묶음 — 모든 과목이 지금 반을 본다 */
 export async function sciSubjects(tx: Tx, courseId: number): Promise<Set<number>> {
@@ -26,7 +26,7 @@ export async function sciSubjects(tx: Tx, courseId: number): Promise<Set<number>
 
 /** 글로 적는 반 이름: 과학 반이 다를 때만 '수학 W1 · 과학 W2' */
 export const classText = (math: string, sci: string | null | undefined): string => (sci && sci !== math ? `수학 ${math} · 과학 ${sci}` : math);
-/** 위와 같은 글을 읽기 문장 안에서(표 이름 줄임 c = class.courses · e = class.enrollments · k = 지금 반). ok = ready0061 결과(조각은 await 하면 바로 실행되므로 동기로 만든다) */
+/** 위와 같은 글을 읽기 문장 안에서(표 이름 줄임 c = class.courses · e = class.enrollments · k = 지금 반). ok = ready0060 결과(조각은 await 하면 바로 실행되므로 동기로 만든다) */
 export const classTextCol = (tx: Tx, ok: boolean) => ok
   ? tx`coalesce(case when c.split_sci and e.sci_class_id <> e.class_id then '수학 ' || k.name || ' · 과학 ' || (select z.name from class.classes z where z.id = e.sci_class_id) end, k.name, '')`
   : tx`coalesce(k.name, '')`;

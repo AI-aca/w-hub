@@ -57,7 +57,7 @@ async function studentsOf(tx: Tx, ids: string[]): Promise<Map<string, Student>> 
 }
 const byName = (S: Map<string, Student>) => (a: string, b: string) =>
   (S.get(a)?.name ?? "").localeCompare(S.get(b)?.name ?? "", "ko") || (S.get(a)?.name_no ?? 0) - (S.get(b)?.name_no ?? 0);
-/** sci = 과학 과목의 장(과학 반으로 본다 — 0061, 켜지 않은 과정은 늘 false) */
+/** sci = 과학 과목의 장(과학 반으로 본다 — 0060, 켜지 않은 과정은 늘 false) */
 const inClass = (m: Member, cls: number, d: string, sci: boolean) => m.e.status !== "left" && classFor(m, d, sci) === cls;
 
 async function classSub(tx: Tx, t: T, body: Record<string, unknown>) {

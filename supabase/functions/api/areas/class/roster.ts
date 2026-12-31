@@ -17,7 +17,7 @@ import type { AreaAccess } from "../../lib/perm.ts";
 import { addMove, joinDateOk, joinFrom, movesOf, pausePeriods, ready0038 } from "../../lib/class_move.ts";
 import { fixesOf, type MoveRow } from "../../lib/class_on.ts";
 import { kstToday } from "../../lib/week_score.ts";
-import { ready0061, splitOn } from "../../lib/class_sci.ts";
+import { ready0060, splitOn } from "../../lib/class_sci.ts";
 import { NO_MATH, putSci, sciAfter, sciName } from "../../lib/class_sci_move.ts";
 
 export const SCORE_KEYS = ["alg", "geo", "com"] as const;
@@ -45,11 +45,11 @@ const ADD_MAX = 1000;
 /** term = 고른 학기: 담임은 그 학기 것(없으면 과정에 적힌 담임 — lib/class_term_home.ts) */
 async function roster(tx: Tx, courseId: number, term?: number) {
   const r44 = await ready0044(tx), h57 = r44 && await ready0057(tx);
-  const r38 = await ready0038(tx), split = await splitOn(tx, courseId), r61 = await ready0061(tx);
+  const r38 = await ready0038(tx), split = await splitOn(tx, courseId), r60 = await ready0060(tx);
   const rows = await tx`
     select e.student_id, e.class_id::int as class_id,${split ? tx` e.sci_class_id::int as sci_class_id,` : tx``} e.scores, e.note, e.status, e.ver, ${r44 ? tx`e.prev_class, ${homeCol(tx, h57, term)} as homeroom_staff_id` : tx`''::text as prev_class, null::text as homeroom_staff_id`},
            s.name, s.name_no, s.center_id::int as center_id, s.school_name, s.entry_year,
-           ${r38 ? tx`exists (select 1 from class.class_moves m where m.course_id = e.course_id and m.student_id = e.student_id ${r61 ? tx`and m.track is null` : tx``})` : tx`false`} as moved
+           ${r38 ? tx`exists (select 1 from class.class_moves m where m.course_id = e.course_id and m.student_id = e.student_id ${r60 ? tx`and m.track is null` : tx``})` : tx`false`} as moved
     from class.enrollments e join people.students s on s.id = e.student_id
     where e.course_id = ${courseId} order by s.name, s.name_no`;
   // join = 이력 없는 학생(moved 거짓)의 첫 반을 넣을 때 들어온 날을 묻는 학기의 시작일(물을 일이 없으면 null)
@@ -88,7 +88,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     const base = (e.homeroom_staff_id ?? null) as string | null;
     if (ht != null) e.homeroom_staff_id = await kidHome(tx, ht, sid, base);
     const sci0 = (e.sci_class_id ?? null) as number | null;
-    let sci = sci0; // 과학 반(0061 — 켠 과정에서만). 빈 값 = 수학 반과 같음
+    let sci = sci0; // 과학 반(0060 — 켠 과정에서만). 빈 값 = 수학 반과 같음
     let v: { class_id: number | null; scores: Record<string, number | null>; note: string; status: string; prev_class: string; homeroom_staff_id: string | null };
     const old0 = (e.scores ?? {}) as Record<string, unknown>;
     const cur = { class_id: e.class_id as number | null, status: String(e.status), note: String(e.note ?? ""), alg: old0.alg ?? null, geo: old0.geo ?? null, com: old0.com ?? null,
@@ -200,11 +200,11 @@ export default [
     name: "rosterHistory", who: { area: "class", need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const cid = await courseOf(tx, ws, body.course_id);
-      const split = await splitOn(tx, cid), r61 = await ready0061(tx);
+      const split = await splitOn(tx, cid), r60 = await ready0060(tx);
       const moves = await tx`select m.id::int as id,${split ? tx` coalesce(m.track, '') as track,` : tx``} m.student_id::text as student_id, s.name, s.name_no, m.on_date::text as on_date,
                                     m.from_class::int as from_class, m.to_class::int as to_class, m.kind, m.note, coalesce(u.name, '') as by, m.updated_at as at
                              from class.class_moves m join people.students s on s.id = m.student_id left join core.users u on u.email = m.updated_by
-                             where m.course_id = ${cid} ${r61 && !split ? tx`and m.track is null` : tx``} order by m.on_date, m.id`;
+                             where m.course_id = ${cid} ${r60 && !split ? tx`and m.track is null` : tx``} order by m.on_date, m.id`;
       // fixes = 바로잡음 줄이 바로잡은 줄 번호(학생마다, lib/class_on.ts fixesOf)
       const fx = new Map<number, number>();
       const by = new Map<string, MoveRow[]>(); // 학생 × 구분(지금 반 · 과학 반)
@@ -253,7 +253,7 @@ export default [
    *   (새 화면, 서버 바탕 5 S1) field(class_id·status·alg·geo·com·note) + value + from — 그 칸만 비교·저장. 줄 ver 는 보지 않는다(같은 학생의 다른 칸은 서로 막지 않음).
    *     저장됨 { ok, ver, scores, value } · 이미 그 값 { …같음 } · 그사이 다른 분이 바꿈 → 쓰지 않고 200 { ok, conflict: true, value(지금 값), ver, scores }.
    *     반이 없던 학생의 첫 반에는 joined_on(들어온 날 — 그 학기 시작일부터 오늘까지)과 note 를 함께 보낼 수 있다 → 그 날짜로 '입반' 한 줄. 안 보내면 학기 처음부터.
-   *     수학 반과 과학 반을 따로 두는 과정(0061)은 field: sci_class_id(빈 값 = 수학 반과 같음) — 수학 반과 같은 반을 보내면 비운 값으로 돌려준다. 응답마다 sci_class_id 를 더한다.
+   *     수학 반과 과학 반을 따로 두는 과정(0060)은 field: sci_class_id(빈 값 = 수학 반과 같음) — 수학 반과 같은 반을 보내면 비운 값으로 돌려준다. 응답마다 sci_class_id 를 더한다.
    *   담당 강사(편집까지 + 강사 연결 + 이 과정에 맡은 칸)는 두 길 모두 맡은 반 학생과 미배정 학생만 고친다(403 not_mine).
    *   넣을 반은 맡지 않은 반이어도 된다 — 화면이 넣기 전에 한 번 묻는다(원장님 결정 12-29). */
   defineAction({

@@ -31,7 +31,7 @@ async function subjectOf(tx: Tx, courseId: number, id: unknown): Promise<{ id: n
   return s as { id: number; name: string };
 }
 
-/** 발송 기록 목록(한 학기 · 한 종류) — 리포트 화면도 이것을 쓴다. 수학 반과 과학 반을 따로 두는 과정(0061)은 줄마다 보낸 날의 과학 반(같거나 안 보냈으면 빈 값) */
+/** 발송 기록 목록(한 학기 · 한 종류) — 리포트 화면도 이것을 쓴다. 수학 반과 과학 반을 따로 두는 과정(0060)은 줄마다 보낸 날의 과학 반(같거나 안 보냈으면 빈 값) */
 export async function sendsOf(tx: Tx, t: { id: number; course_id: number }, kind: "report" | "letter") {
   const rows = await tx`select s.student_id::text as student_id, s.k, s.sent_on::text as sent_on, coalesce(u.name, '') as sent_by, s.note, s.guide, s.ver
                   from class.sends s left join core.users u on u.email = s.sent_by where s.term_id = ${t.id} and s.kind = ${kind} order by s.student_id, s.k`;

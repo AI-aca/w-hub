@@ -1,4 +1,4 @@
-// 과학 반 바꾸기(0061, 짜임 문서 13절). 과학 반이 바뀌는 길은 모두 여기를 지난다: 반 옮기기(areas/class/moves.ts) · 반편성 표(roster.ts) · 새학기 적용(next.ts).
+// 과학 반 바꾸기(0060, 짜임 문서 13절). 과학 반이 바뀌는 길은 모두 여기를 지난다: 반 옮기기(areas/class/moves.ts) · 반편성 표(roster.ts) · 새학기 적용(next.ts).
 //   과학 반 칸(enrollments.sci_class_id)과 과학 반 이력(class_moves.track = '과학')이 어긋나지 않게 늘 함께 쓴다.
 //   수학 반과 같으면 칸을 비운다. 비울 때도 줄 하나(to_class 빈 값)를 남겨 그날부터 지금 반을 따르게 한다.
 import type { Tx } from "./db.ts";

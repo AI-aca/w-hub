@@ -1,4 +1,4 @@
-// 실전특강 수학 반 · 과학 반 따로 두기(0061, 짜임 문서 13절) 서버 시험. 가상 자료(class_world.ts: 과정 2 · 반 8 · 학생 160).
+// 실전특강 수학 반 · 과학 반 따로 두기(0060, 짜임 문서 13절) 서버 시험. 가상 자료(class_world.ts: 과정 2 · 반 8 · 학생 160).
 //   지금 반(class_id) = 수학 반 = 대표 반, 과학 반(sci_class_id)은 비면 지금 반을 따른다.
 //   ① 꺼진 과정의 응답에는 새 칸이 하나도 없다 ② 켰지만 과학 반이 빈 과정은 새 칸(빈 값)만 빼면 꺼진 때와 글자까지 같다
 //   ③ 과학 반이 다른 학생은 과학 과목의 명단 · 분모 · 석차 · 평균 · 낮은 3명 · 경보 · 선생님만 과학 반으로, 과목 없는 값은 수학 반으로 — 옮긴 날 앞뒤
@@ -57,6 +57,16 @@ function strip(v: unknown): unknown {
   const o = v as J;
   for (const k of NEW) if (k in o) ok(o[k] === null || o[k] === "" || (k === "split_sci" && o[k] === true) || (k === "sci_count" && o[k] === o.count), `${k} = ${JSON.stringify(o[k])}`);
   return Object.fromEntries(Object.entries(o).filter(([k]) => !NEW.includes(k)).map(([k, x]) => [k, strip(x)]));
+}
+/** 맡은 반 번호(own)는 차례 없는 묶음이라(lib/class_change.ts teacherScope 의 읽기에 차례가 없음) 차례만 맞춘다 */
+const sameOwn = (j: J): J => (Array.isArray(j.own) ? { ...j, own: [...j.own].sort((a, b) => a - b) } : j);
+/** 처음 다른 자리와 두 값(글자까지 같으면 빈 글) */
+function firstDiff(a: unknown, b: unknown): string {
+  const x = JSON.stringify(a), y = JSON.stringify(b);
+  if (x === y) return "";
+  let i = 0;
+  while (x[i] === y[i]) i++;
+  return `${x.slice(Math.max(0, i - 40), i + 40)} ≠ ${y.slice(Math.max(0, i - 40), i + 40)}`;
 }
 /** 화면이 쓰는 조회(과학 반이 닿는 것 모두) */
 function reads(): [string, string, J][] {
@@ -118,7 +128,7 @@ Deno.test({ name: "꺼진 과정: 응답에 새 칸이 하나도 없음 · 켰�
   for (const [k, v] of off) eq(hasNew(v), [], `꺼진 과정인데 새 칸: ${k}`);
   await split(true);
   const on = await run();
-  const diff = off.flatMap(([k, v], i) => (JSON.stringify(strip(on[i][1])) === JSON.stringify(v) ? [] : [k]));
+  const diff = off.flatMap(([k, v], i) => { const d = firstDiff(strip(sameOwn(on[i][1])), sameOwn(v)); return d ? [`${k} → ${d}`] : []; });
   eq(diff, [], `켰지만 빈 과정의 응답이 달라짐: ${diff.join(" / ")}`);
   ok(on.some(([, v]) => hasNew(v).length), "켜진 과정에는 새 칸이 있음");
 }});

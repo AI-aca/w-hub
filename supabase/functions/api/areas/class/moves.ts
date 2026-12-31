@@ -14,7 +14,7 @@ import { courseOf, refsOf, ymdDate } from "../../lib/scope.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { fail, numIn, strIn, uuidIn } from "../../lib/util.ts";
 
-/** 무엇을 옮기나(수학 반과 과학 반을 따로 두는 과정 — 0061) */
+/** 무엇을 옮기나(수학 반과 과학 반을 따로 두는 과정 — 0060) */
 const WHAT = ["math", "sci", "both"] as const;
 /** 과학 반 이력을 섞어 날짜 차례로. track = 화면이 어느 쪽 줄인지 가림 */
 export const withSci = (moves: MoveRow[], sci: MoveRow[]) => [...moves.map((m) => ({ ...m, track: "" })), ...sci.map((m) => ({ ...m, track: SCI }))].sort((a, b) => a.on_date.localeCompare(b.on_date) || a.id - b.id);
@@ -41,7 +41,7 @@ export default [
    *  반이 없던 학생이면 종류는 '입반'(그날부터 그 반). 담당 강사는 맡은 반 학생과 미배정 학생만, 어느 반으로나(rosterSave 와 같음 — 맡지 않은 반이면 화면이 먼저 물음). 숨긴 반으로는 못 옮김.
    *  바로잡음(잘못 옮김 바로잡음, 0040): 바로 앞 반 이동 줄만, 그 줄의 옛 반으로(to_class 는 비워도 됨). 두 줄 모두 없던 것으로 셈(lib/class_on.ts liveMoves).
    *  응답 move.fixes = 바로잡은 줄 번호.
-   *  수학 반과 과학 반을 따로 두는 과정(0061)은 what = math(수학 반만 — 과학 반 칸이 비어 있었으면 옛 반을 과학 반에 적음) · sci(과학 반만) · both(둘 다 — 과학 반 칸을 비움).
+   *  수학 반과 과학 반을 따로 두는 과정(0060)은 what = math(수학 반만 — 과학 반 칸이 비어 있었으면 옛 반을 과학 반에 적음) · sci(과학 반만) · both(둘 다 — 과학 반 칸을 비움).
    *  안 보내면 과학 반 칸이 빈 학생은 따라가고 값이 있으면 그대로. 응답에 sci_class_id · sci_move 를 더한다 */
   defineAction({
     name: "classMove", who: { area: "class", need: "editor" },

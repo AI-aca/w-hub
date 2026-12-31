@@ -83,7 +83,7 @@ async function sheet(tx: Tx, c: { session_id: number; class_id: number; course_i
                           from class.sessions s join class.session_cells sc on sc.session_id = s.id and sc.class_id = ${c.class_id}
                           join class.classes k on k.id = sc.class_id left join class.subjects sb on sb.id = sc.subject_id
                           left join org.staff f on f.id = sc.staff_id where s.id = ${c.session_id}`;
-  const sci = info?.subject_id != null && (await sciSubjects(tx, c.course_id)).has(info.subject_id as number); // 과학 과목은 과학 반(0061)
+  const sci = info?.subject_id != null && (await sciSubjects(tx, c.course_id)).has(info.subject_id as number); // 과학 과목은 과학 반(0060)
   const students = await tx`select e.student_id, s.name, s.name_no from class.enrollments e join people.students s on s.id = e.student_id
                             where e.course_id = ${c.course_id} and ${sci ? tx`coalesce(e.sci_class_id, e.class_id)` : tx`e.class_id`} = ${c.class_id} and e.status = 'active' order by s.name, s.name_no, s.id`;
   const records = await tx`select student_id, att, book, beh, nt, hw, act, act_g, test::float as test, mock::float as mock, ver
@@ -100,7 +100,7 @@ export async function lockCell(tx: Tx, c: { session_id: number; class_id: number
                         where s.id = ${c.session_id} for share of s`;
   if (!ok) fail("없는 회차 칸입니다. 그사이 회차가 삭제됐거나 반 칸이 빠졌습니다. 다시 불러오세요.", 404, "not_found");
 }
-/** 이 칸이 과학 과목인가(과학 반으로 볼 칸 — 0061, 켜지 않은 과정은 늘 거짓) */
+/** 이 칸이 과학 과목인가(과학 반으로 볼 칸 — 0060, 켜지 않은 과정은 늘 거짓) */
 async function sciCell(tx: Tx, c: { session_id: number; class_id: number; course_id: number }): Promise<boolean> {
   const ids = await sciSubjects(tx, c.course_id);
   return ids.size > 0 && ids.has((await tx`select subject_id::int as s from class.session_cells where session_id = ${c.session_id} and class_id = ${c.class_id}`)[0]?.s as number);

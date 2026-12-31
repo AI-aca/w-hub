@@ -17,7 +17,7 @@ import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, strIn } from "../../lib/util.ts";
 import { logChanges, mustOwn, pickedTerm, refName, same, teacherScope } from "../../lib/class_change.ts";
-import { ready0061 } from "../../lib/class_sci.ts";
+import { ready0060 } from "../../lib/class_sci.ts";
 import { CELL_FIELDS, type CellSnap, cellChanges, cellsSnap, sessionLabel, sessionRow, noActiveStudents, noSciStudents, SETUP_FIELDS, setupRow, slotLabel, slotRow } from "../../lib/class_tt.ts";
 
 const plain = (c: CellSnap | undefined) =>
@@ -135,7 +135,7 @@ export default [
       else if (field === "sort") { val = numIn(body.value, "순서", -1000000); if ((val as number) > 1000000) fail("순서가 올바르지 않습니다."); } // int 칸 넘침 500 대신 400(검수 중간-1)
       else if (field === "split_sci") {
         if (typeof body.value !== "boolean") fail("수학 반과 과학 반을 따로 두는지는 참·거짓입니다.");
-        if (!(await ready0061(tx))) fail("아직 준비되지 않았습니다(DB 0061).", 503, "not_ready");
+        if (!(await ready0060(tx))) fail("아직 준비되지 않았습니다(DB 0060).", 503, "not_ready");
         val = body.value;
         if (!val) await noSciStudents(tx, cid);
       }

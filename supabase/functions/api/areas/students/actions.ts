@@ -21,7 +21,7 @@ import records from "./records.ts";
 import { studentHistory } from "../../lib/student_history.ts";
 import { tabSummary } from "../../lib/student_summary.ts";
 import { withNumber, withSame } from "../../lib/same_tag.ts";
-import { classTextCol, ready0061 } from "../../lib/class_sci.ts";
+import { classTextCol, ready0060 } from "../../lib/class_sci.ts";
 
 const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
 const KO: Record<string, string> = {
@@ -207,7 +207,7 @@ export default [
         : [];
       const active_classes = seeClass || ROLE_RANK[access!.role] >= ROLE_RANK.admin
         ? await tx`select e.course_id::int as course_id, c.name as course, c.active as course_active,
-                          e.class_id::int as class_id, ${classTextCol(tx, await ready0061(tx))} as class_name
+                          e.class_id::int as class_id, ${classTextCol(tx, await ready0060(tx))} as class_name
                    from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws} left join class.classes k on k.id = e.class_id
                    where e.student_id = ${s.id} and e.status = 'active'
                    order by c.active desc, c.sort, c.name`

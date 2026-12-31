@@ -94,7 +94,7 @@ export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k:
       });
     const subjects = assign.filter((a) => a.class_id === c.id && a.now).map((a) => ({
       subject_id: a.subject_id as number, staff_id: a.staff_id as string,
-      items: lowPick(subListOf(d, a.subject_id), (r) => r.sub[a.subject_id]) // 과학 과목은 이 반이 과학 반인 학생끼리(0061)
+      items: lowPick(subListOf(d, a.subject_id), (r) => r.sub[a.subject_id]) // 과학 과목은 이 반이 과학 반인 학생끼리(0060)
         .map((r) => ({ student_id: r.student_id, name: r.name, score: r.sub[a.subject_id], avg: d.st.sub[a.subject_id] ?? null, cause: cause(r.comp[a.subject_id], testWord(P.world.rules)) })),
     }));
     out.push({ id: c.id, name: c.name, homeroom_staff_id: c.homeroom_staff_id, n: d.list.length, focus, subjects });
@@ -154,7 +154,7 @@ export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, p
   const cfg = { drop: Number(a0.drop ?? 15), gap: Number(a0.gap ?? 20), rep: Number(a0.rep ?? 2), days: Number(a0.days ?? 7) };
   const cells = P.cells as unknown as ACell[];
   // 학생의 반 = 지금 반(수강 중·휴회). 경보는 지금 반 담당이 챙긴다
-  const now = todayKST(); // 과학 과목의 경보는 과학 반 담당이(0061)
+  const now = todayKST(); // 과학 과목의 경보는 과학 반 담당이(0060)
   const students = W.enr.map((e) => ({ student_id: e.student_id as string, name: e.name as string, class_id: e.class_id as number | null, ...W.track.sciMark(e.student_id as string, now) }));
   // 테스트 경보 = 셈이 읽는 테스트: test_mode week 면 수업마다 테스트 칸(records.test — 학생 × 과목마다 수업 차례, 빈칸 = 안 봄),
   //   아니면 복습 테스트(review_scores 회 번호 차례)
@@ -206,7 +206,7 @@ export default [
       if (!e) fail("이 과정의 학생이 아닙니다.");
       const ref = await refsOf(tx, ws, t.course_id, { subject_id: body.subject_id, staff_id: body.staff_id });
       const on = ymdDate(body.on_date);
-      // 과학 과목의 조치는 과학 반으로 남긴다(0061)
+      // 과학 과목의 조치는 과학 반으로 남긴다(0060)
       if (ref.subject_id != null && (await sciSubjects(tx, t.course_id)).has(ref.subject_id as number)) e.class_id = (await tx`select coalesce(sci_class_id, class_id)::int as k from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`)[0].k;
       const kind = str(body.kind, 10);
       if (!KINDS.includes(kind)) fail("조치 유형을 고르세요.");

@@ -21,7 +21,7 @@ export interface TermMock {
   date: string | null; mock_date: string | null; on_date: string | null; rank_basis: string; ver: number;
 }
 
-/** 학기 평가에 들어가는 모의고사 회차: 그 학년도 시험 가운데 넣기로 둔 것 · 그 학기가 끝나는 날까지(지운 모의고사는 빠짐) */
+/** 학기 평가에 들어가는 모의고사 회차: 그 학년도 시험 가운데 넣기로 둔 것 · 그 학기 기간 안에 본 것(지운 모의고사는 빠짐) */
 export async function termMocks(tx: Tx, termId: number): Promise<TermMock[]> {
   return (await tx`select m.id::int as id, m.no::int as no, m.assessment_id::int as assessment_id, a.title, a.school_year::int as school_year, a.round::int as round,
                           coalesce(a.date, m.on_date)::text as date, a.date::text as mock_date, m.on_date::text as on_date, m.rank_basis, m.ver::int as ver

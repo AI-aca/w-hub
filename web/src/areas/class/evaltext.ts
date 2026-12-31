@@ -42,6 +42,12 @@ export interface EvWeek { no: number; label: string; from: string; to: string; m
 export interface EvRound { round: number; id: number; name: string; date: string; has: boolean; /** 잘못 저장된 환산 비율 글(이 회는 환산 · 석차를 내지 않음 — 비율 오류) */ bad?: string[]; /** 환산 만점이 200 이 아닌 회에만 */ full?: number }
 /** 회차 → 환산 만점(보통 200) */
 export const fullIn = (rounds?: { round: number; full?: number }[]) => (m: number): number => rounds?.find((x) => x.round === m)?.full ?? FULL;
+/** 점수가 있는 회 수(위 카드 · 표 이름의 회 수) */
+export const scoredN = (rounds: { has: boolean }[]): number => rounds.filter((x) => x.has).length;
+/** 이 학기 기간(시작 날 ~ 끝 날)에 본 모의고사가 있는가: 점수가 있거나 시험 날이 지난 회(앞날로 잡아 둔 시험은 아직 본 것이 아님). 서버 weekly/dashboard.ts exam.none 과 같은 규칙 */
+export const anyMock = (rounds: { has: boolean; date: string }[], today: string): boolean => rounds.some((x) => x.has || (!!x.date && x.date <= today));
+/** 한 회도 없을 때의 글 */
+export const NO_MOCK = `이 학기 기간에 본 ${EV}가 아직 없습니다`;
 /** 모의고사 빼기(그 회를 그 학생 셈에서 뺌) · 까닭 한 줄(옛 기록은 "") · 뺀 때 · 뺀 분(계정 이름) */
 export interface EvSkip { mock_id: number; student_id: string; reason: string; at: string; by_name: string }
 export interface EvSubject { id: number; name: string; category: string; sort: number }

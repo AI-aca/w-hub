@@ -4,9 +4,9 @@
 //   그날까지 반이 바뀐 줄이 없으면: 이력이 있으면 첫 줄의 from_class(입반이면 null = 아직 반에 없음), 이력이 없으면 지금 반.
 //   그만둠(left)은 어느 날에도 반 명단에 넣지 않는다(지금과 같음).
 //   바로잡음(0040): 바로 앞 반 바뀜 줄이 잘못이었다는 줄. 그 줄과 바로잡음 줄을 둘 다 없던 것으로 본다(잘못 옮긴 동안에도 옛 반) — liveMoves.
-//   과학 반(0061, 짜임 문서 13절): 켠 과정에서만 Member.sci(과학 반 이력)가 있다. 그날의 과학 반 = sciOn, 과목이 있는 값은 classFor · joinedFor 로 본다.
+//   과학 반(0060, 짜임 문서 13절): 켠 과정에서만 Member.sci(과학 반 이력)가 있다. 그날의 과학 반 = sciOn, 과목이 있는 값은 classFor · joinedFor 로 본다.
 import type { Tx } from "./db.ts";
-import { ready0061, SCI, splitOn } from "./class_sci.ts";
+import { ready0060, SCI, splitOn } from "./class_sci.ts";
 
 export interface Enr { student_id: string; class_id: number | null; status: string }
 export interface MoveRow { id: number; student_id: string; on_date: string; from_class: number | null; to_class: number | null; kind: string; note: string; by: string; at: string; ver: number }
@@ -82,11 +82,11 @@ export const stay = (e: Enr): Enr => (e.status === "left" ? { ...e, status: "act
 export interface Member { e: Enr; /** 지금 반(수학 반)의 이력과 휴회 */ moves: MoveRow[]; /** 과학 반 이력 — 수학 반과 과학 반을 따로 두는 과정에서만 */ sci?: MoveRow[] }
 /** 과정의 수강생(그만둠 포함) + 반 이력. 학생 번호 → 묶음 */
 export async function membersOf(tx: Tx, courseId: number): Promise<Map<string, Member>> {
-  const r61 = await ready0061(tx), split = await splitOn(tx, courseId);
+  const r60 = await ready0060(tx), split = await splitOn(tx, courseId);
   const es = await tx`select student_id::text as student_id, class_id::int as class_id, status from class.enrollments where course_id = ${courseId}`;
   const ms = await tx`select m.id::int as id, m.student_id::text as student_id, m.on_date::text as on_date, m.from_class::int as from_class, m.to_class::int as to_class,
                              m.kind, m.note, coalesce(u.name, '') as by, m.updated_at::text as at, m.ver${split ? tx`, m.track` : tx``}
-                      from class.class_moves m left join core.users u on u.email = m.updated_by where m.course_id = ${courseId} ${r61 && !split ? tx`and m.track is null` : tx``} order by m.on_date, m.id`;
+                      from class.class_moves m left join core.users u on u.email = m.updated_by where m.course_id = ${courseId} ${r60 && !split ? tx`and m.track is null` : tx``} order by m.on_date, m.id`;
   const out = new Map<string, Member>();
   for (const e of es) out.set(String(e.student_id), { e: e as unknown as Enr, moves: [], ...(split ? { sci: [] } : {}) });
   for (const { track, ...m } of ms) { const x = out.get(String(m.student_id)); (track === SCI ? x?.sci : x?.moves)?.push(m as unknown as MoveRow); }

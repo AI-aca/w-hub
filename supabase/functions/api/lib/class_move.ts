@@ -4,21 +4,21 @@
 //   (가운데에 끼우면 뒤 줄의 '옛 반'이 틀린 말이 되고, 앞날 줄이면 지금 반이 아직 오지 않은 반이 된다)
 import type { Tx } from "./db.ts";
 import { liveMoves, type MoveRow, MOVE_KINDS } from "./class_on.ts";
-import { ready0061, SCI } from "./class_sci.ts";
+import { ready0060, SCI } from "./class_sci.ts";
 import { kstToday } from "./week_score.ts";
 import { fail } from "./util.ts";
 
 export type MoveKind = typeof MOVE_KINDS[number];
 const PAUSE = new Set<string>(["휴회", "복귀"]);
 
-/** 학생 한 명의 반 이력(날짜·번호 차례). by = 계정 이름(이메일은 보내지 않음). sci = 과학 반 이력(0061)만, 아니면 지금 반 이력만 */
+/** 학생 한 명의 반 이력(날짜·번호 차례). by = 계정 이름(이메일은 보내지 않음). sci = 과학 반 이력(0060)만, 아니면 지금 반 이력만 */
 export async function movesOf(tx: Tx, courseId: number, studentId: string, sci = false): Promise<MoveRow[]> {
-  const r61 = await ready0061(tx);
-  if (sci && !r61) return [];
+  const r60 = await ready0060(tx);
+  if (sci && !r60) return [];
   return (await tx`select m.id::int as id, m.student_id::text as student_id, m.on_date::text as on_date, m.from_class::int as from_class, m.to_class::int as to_class,
                           m.kind, m.note, coalesce(u.name, '') as by, m.updated_at::text as at, m.ver
                    from class.class_moves m left join core.users u on u.email = m.updated_by
-                   where m.course_id = ${courseId} and m.student_id = ${studentId} ${!r61 ? tx`` : sci ? tx`and m.track = ${SCI}` : tx`and m.track is null`} order by m.on_date, m.id`) as unknown as MoveRow[];
+                   where m.course_id = ${courseId} and m.student_id = ${studentId} ${!r60 ? tx`` : sci ? tx`and m.track = ${SCI}` : tx`and m.track is null`} order by m.on_date, m.id`) as unknown as MoveRow[];
 }
 
 /** 새 줄의 날짜 검사: 오늘 뒤 금지 · 같은 갈래 마지막 줄보다 앞 금지(같은 날은 됨 — 번호 차례) */

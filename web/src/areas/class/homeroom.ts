@@ -100,7 +100,7 @@ export function homeroomMain(app: App, tabs: Tab[]): TemplateResult {
       return a && b ? a.rk - b.rk || b.b - a.b || x.name.localeCompare(y.name, "ko") : a ? -1 : b ? 1 : x.name.localeCompare(y.name, "ko"); });
   const val = (r: (typeof list)[number], by: string): string | number | null | undefined => { const s = sc.get(r.student_id); return by === "rk" ? s?.rk : by === "a" ? s?.a : by === "b" ? s?.b : by === "sum" ? s?.sum
     : by === "center" ? cn(r.center_id) : by === "class" ? ((i) => (i < 0 ? null : i))(classes().findIndex((c) => c.id === r.class_id)) : staffN(r.homeroom_staff_id); };
-  const th = (by: string, label: string, cls = "c") => colTh(HS, by, label, app.redraw, cls);
+  const th = (by: string, label: string, cls = "c") => colTh(HS, by, label, app.redraw, cls, ["a", "b", "sum"].includes(by)); // 점수 셋은 높은 것부터
   const t = teachers.find((x) => x.id === H.pick);
   const byCls = classes().map((c) => [c.short || c.name, list.filter((r) => r.class_id === c.id).length] as const).filter(([, n]) => n > 0);
   const title = H.pick === "" ? `전체 · 수강 중 ${act.length}명` : H.pick === "none" ? `담임 없음 · ${list.length}명`

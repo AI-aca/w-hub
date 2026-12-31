@@ -35,7 +35,7 @@ export function examIn(rounds: { round: number; date: string }[], statsOf: (no: 
 export interface AFollow { student_id: string; subject_id: number | null; on_date: string; alert_key: string | null }
 export interface AInput {
   cfg: AlertCfg; subjects: { id: number; name: string; category: string }[]; sessions: Session[]; cells: ACell[];
-  students: { student_id: string; name: string; class_id: number | null; /** 과학 반이 다를 때만(0061) — 과학 과목의 경보는 이 반으로 */ sci_class_id?: number }[]; records: ARec[];
+  students: { student_id: string; name: string; class_id: number | null; /** 과학 반이 다를 때만(0060) — 과학 과목의 경보는 이 반으로 */ sci_class_id?: number }[]; records: ARec[];
   reviews: AReview[]; exam: AExam; follows: AFollow[]; today: string;
   /** 테스트 경보 이름(셈 방식 test_mode week = 수업마다 테스트 칸 — '테스트', 기본 '복습 테스트') */
   testWord?: string;

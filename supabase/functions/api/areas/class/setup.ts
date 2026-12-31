@@ -10,7 +10,7 @@ import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, numOpt, str, strIn } from "../../lib/util.ts";
 import { type Change, diffs, logChanges, pickedTerm } from "../../lib/class_change.ts";
-import { ready0061, splitOn } from "../../lib/class_sci.ts";
+import { ready0060, splitOn } from "../../lib/class_sci.ts";
 import { noActiveStudents, noSciStudents, SETUP_FIELDS, type SetupKind, setupSnap } from "../../lib/class_tt.ts";
 import logActions from "./log.ts";
 
@@ -36,8 +36,8 @@ async function yearReady(tx: Tx): Promise<boolean> {
 /** 과정 · 학기 · 과목 · 반 · 선생님 목록. 선생님 전화 · 비고는 싣지 않고 메일은 본 사람 자기 줄에만 싣는다('내 칸' 찾기에 씀).
  *  연락처는 관리 › 선생님(orgList, 관리 권한)에서만 — 열람만 하는 분께 남의 연락처가 가지 않게. */
 async function meta(tx: Tx, ws: string, mail: string) {
-  const courses = await tx`select id::int as id, name, ${await yearReady(tx) ? tx`school_year::int` : tx`null::int`} as school_year, sort, active${await ready0061(tx) ? tx`, split_sci` : tx``} from class.courses where workspace_id = ${ws} order by sort, id`;
-  for (const c of courses) if (c.split_sci !== true) delete c.split_sci; // 켠 과정에만 싣는다(0061)
+  const courses = await tx`select id::int as id, name, ${await yearReady(tx) ? tx`school_year::int` : tx`null::int`} as school_year, sort, active${await ready0060(tx) ? tx`, split_sci` : tx``} from class.courses where workspace_id = ${ws} order by sort, id`;
+  for (const c of courses) if (c.split_sci !== true) delete c.split_sci; // 켠 과정에만 싣는다(0060)
   const ids = courses.map((c) => c.id);
   const terms = await tx`select id::int as id, course_id::int as course_id, name, starts_on::text as starts_on, ends_on::text as ends_on, sort
                          from class.terms where course_id = any(${ids}) order by sort, id`;
@@ -57,7 +57,7 @@ async function meta(tx: Tx, ws: string, mail: string) {
 /** 반마다 묶인 자료 건수. 반을 지우면 시간표 칸·진도·성적이 함께 지워지고(cascade) 반편성·조치 기록은 반이 비므로, 하나라도 있으면 지우지 않고 숨긴다.
  *  students = 수강 중 학생(있으면 숨기기도 막음), left = 그만둔 학생(반 기록으로 남김). */
 async function classUsage(tx: Tx, courseId: number) {
-  const sci = await splitOn(tx, courseId) ? tx` or x.sci_class_id = k.id` : tx``; // 과학 반이 이 반인 학생도(0061)
+  const sci = await splitOn(tx, courseId) ? tx` or x.sci_class_id = k.id` : tx``; // 과학 반이 이 반인 학생도(0060)
   return await tx`select k.id::int as id,
       (select count(*)::int from class.enrollments x where (x.class_id = k.id${sci}) and x.status = 'active') as students,
       (select count(*)::int from class.enrollments x where (x.class_id = k.id${sci}) and x.status <> 'active') as "left",
@@ -118,8 +118,8 @@ export default [
         if (kind === "course") {
           if (remove) fail("과정은 삭제하지 않습니다. 숨기기를 쓰세요.");
           const yr = yearIn(body.school_year), has = await yearReady(tx);
-          // 수학 반과 과학 반을 따로 둔다(0061): 보낸 경우만 바꾼다. 끄기는 과학 반이 다른 학생이 없을 때만
-          const sp = "split_sci" in body && await ready0061(tx) ? body.split_sci === true : null;
+          // 수학 반과 과학 반을 따로 둔다(0060): 보낸 경우만 바꾼다. 끄기는 과학 반이 다른 학생이 없을 때만
+          const sp = "split_sci" in body && await ready0060(tx) ? body.split_sci === true : null;
           if (id && sp === false) await noSciStudents(tx, await courseOf(tx, ws, id));
           if (id) await tx`update class.courses set name = ${name}, sort = ${sort}, active = ${active}${has && "school_year" in body ? tx`, school_year = ${yr}` : tx``}${sp != null ? tx`, split_sci = ${sp}` : tx``} where id = ${await courseOf(tx, ws, id)}`;
           else made = (await tx`insert into class.courses (workspace_id, name, sort${has ? tx`, school_year` : tx``}${sp ? tx`, split_sci` : tx``}) values (${ws}, ${name}, ${sort}${has ? tx`, ${yr}` : tx``}${sp ? tx`, true` : tx``}) returning id::int as id`)[0].id as number;

@@ -27,7 +27,7 @@ import { hiddenKs } from "../../lib/report_trash.ts";
 import admStudents from "../admission/students.ts";
 import admEssay from "../admission/essay.ts";
 import admIq from "../admission/interview.ts";
-import { classTextCol, ready0061 } from "../../lib/class_sci.ts";
+import { classTextCol, ready0060 } from "../../lib/class_sci.ts";
 
 type J = Record<string, unknown>;
 
@@ -91,7 +91,7 @@ export default [
       const seeEval = !!(await areaOpen(tx, me, ws, "scores_weekly"));
       if (!seeClass && !seeEval) return { ok: true, student_id: sid, courses: null, see_eval: false };
       const rows = await tx`
-        select e.course_id::int as course_id, c.name as course, c.active as course_active, e.class_id::int as class_id, ${classTextCol(tx, await ready0061(tx))} as class_name,
+        select e.course_id::int as course_id, c.name as course, c.active as course_active, e.class_id::int as class_id, ${classTextCol(tx, await ready0060(tx))} as class_name,
                e.status, e.hope1, e.hope2, ${termPick(tx)}::int as term_id
         from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws} left join class.classes k on k.id = e.class_id
         where e.student_id = ${sid}
@@ -116,7 +116,7 @@ export default [
             const d = await evalData(tx, term, e.course_id as number, e.class_id as number, { pre });
             const me1 = d.rows.find((x) => x.student_id === sid);
             if (me1 && me1.final != null && me1.nrec > 0) { // 기록 없음(nrec 0)은 평가 없음으로(석차 · 반 통계에서 빠짐)
-              ev = { final: me1.final, rank: me1.rank, n: d.st.n, avg: d.st.final, math: me1.math, sci: me1.sci, mock_recent: me1.mockRecent,
+              ev = { final: me1.final, rank: me1.rank, n: d.st.n, avg: d.st.final, math: me1.math, sci: me1.sci, mock_recent: me1.mockRecent, mock_n: d.rounds.filter((x) => x.has).length,
                 weak: me1.weak, weak_name: me1.weak != null ? (d.subjects.find((x) => x.id === me1.weak)?.name ?? "") : "" };
             }
             const { w } = await focusWin(tx, term, undefined, pre);

@@ -16,7 +16,7 @@ import { ADM_WS_SET, trackOfWs } from "./admission_scope.ts";
 import { WORK_KO } from "./admission_work.ts";
 import { MOCK_YEAR_MONTH } from "./year_pick.ts";
 import { thisSchoolYear } from "./naesin_calc.ts";
-import { classTextCol, ready0061 } from "./class_sci.ts";
+import { classTextCol, ready0060 } from "./class_sci.ts";
 
 /** 학생 구분을 쓰는 작업공간(작업공간 A). 작업공간 B는 구분(실전특강·내신)이 없고 입시 등록(외고·국제고, track 'foreign')만 있다(7단계, admRegsOf). */
 export const TRACK_WS = "weiz";
@@ -116,12 +116,12 @@ export async function trackDetailOf(tx: Tx, ws: string, id: string) {
                                    coalesce(p.work_manage, true) as work_manage, coalesce(p.ver, 0) as profile_ver
                             from people.student_tracks t left join core.users u on u.email = t.updated_by left join admission.profiles p on p.track_id = t.id
                             where t.student_id = ${id} and t.track = 'sci' order by t.school_year desc`;
-  const r61 = await ready0061(tx);
-  const special_courses = await tx`select c.name, ${classTextCol(tx, r61)} as class_name, e.status, ${specialNow(tx)} as now,
+  const r60 = await ready0060(tx);
+  const special_courses = await tx`select c.name, ${classTextCol(tx, r60)} as class_name, e.status, ${specialNow(tx)} as now,
                                           array_agg(distinct sy.y order by sy.y) as years
                                    from ${specialFrom(tx, ws)} left join class.classes k on k.id = e.class_id ${specialYear(tx, ws)}
                                    where e.student_id = ${id}
-                                   group by c.id, c.name, c.sort, c.active, k.name, e.status${r61 ? tx`, c.split_sci, e.class_id, e.sci_class_id` : tx``}
+                                   group by c.id, c.name, c.sort, c.active, k.name, e.status${r60 ? tx`, c.split_sci, e.class_id, e.sci_class_id` : tx``}
                                    order by ${specialNow(tx)} desc, c.sort, c.name`;
   const years = (await yearsOf(tx, ws, [id])).get(id) ?? {};
   return { list: trackList(t), sci_regs, special_courses, naesin: t?.naesin ?? false, years };
