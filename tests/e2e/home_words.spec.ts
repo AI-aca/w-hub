@@ -83,7 +83,7 @@ test("할 일 줄: 끝이 잘리지 않고 제목의 말을 되풀이하지 않�
       await page.waitForTimeout(400);
       const cut = await page.locator(".home-todo .ht-list li:not([hidden]) .ht-tx>:is(b,span)").evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.textContent} ${e.clientWidth}<${e.scrollWidth}`));
       expect(cut, `폭 ${w}${wide ? " 넓은 글꼴" : ""}: 잘린 줄`).toEqual([]);
-      if (!wide) await prPhoto(page, 0, w === 1707 ? "home-rows" : "home-rows-1280", w as 1707 | 1280);
+      if (!wide) await prPhoto(page, 965, w === 1707 ? "home-rows" : "home-rows-1280", w as 1707 | 1280);
     }
   }
 });
