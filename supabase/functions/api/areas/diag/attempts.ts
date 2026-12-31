@@ -12,6 +12,7 @@ import { normGrade } from "../../lib/diag_calc.ts";
 import { attemptOf, DIAG, testDateIn } from "../../lib/diag_data.ts";
 import { batchKind, batchList, deleteAttempts, hiddenSessions, inRecordsBatch, lockDeletes, recordsAdmin, restoreAttempts, restoreBatch } from "../../lib/diag_delete.ts";
 import { lockSessions } from "../../lib/diag_locks.ts";
+import { lockForRename, renameLink } from "../../lib/diag_rename.ts";
 import { RECORDS_NEED } from "../../lib/bank_data.ts";
 
 /** 한 번에 주는 기록 수. 화면의 연도·학년 거르기와 정렬은 받은 줄 안에서만 되므로 잘리면 선생님께는 기록이 사라진 것처럼 보인다.
@@ -41,10 +42,12 @@ export default [
     },
   }),
 
-  /** 고치기(학급 지정 등): { id, ver, values: { taker_name?, grade?, class_name?, test_date? } } → rows · 그사이 바뀜 { conflict } */
+  /** 고치기(학급 지정 등): { id, ver, values: { taker_name?, grade?, class_name?, test_date? }, link? } → rows · 그사이 바뀜 { conflict }
+   *  · 명부 학생과 이은 응시의 이름을 다른 사람으로 고치면 { ask_link: 이은 학생 }(link 'ask' 로 보낸 화면 — 답은 link 'cut' 풀기 · 'keep' 그대로, lib/diag_rename.ts) */
   defineAction({
     name: "diagAttemptSave", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
+      await lockForRename(tx, ws, body.link);
       const a = await attemptOf(tx, ws, body.id, true);
       if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, ...(await list(tx, ws, null, false)) };
       const v = (body.values && typeof body.values === "object" ? body.values : {}) as Record<string, unknown>;
@@ -52,6 +55,8 @@ export default [
       if (!name) fail("이름을 넣으세요.");
       const grade = v.grade === undefined ? a.grade_at : normGrade(textIn(v.grade, 10, "학년", true)) || null;
       const cls = v.class_name === undefined ? a.class_name : textIn(v.class_name, 40, "학급", true).trim();
+      const ask_link = await renameLink(tx, { ws, id: a.id, was: a.taker_name, now: name, link: body.link, by: me.email });
+      if (ask_link) return { ok: true, ask_link, ...(await list(tx, ws, null, false)) };
       await tx`update assess.attempts set taker_name = ${name}, grade_at = ${grade}, class_name = ${cls},
                test_date = case when ${v.test_date === undefined} then test_date else ${testDateIn(v.test_date)}::date end,
                ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${a.id}`;

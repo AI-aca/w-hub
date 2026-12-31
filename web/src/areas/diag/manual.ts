@@ -15,6 +15,7 @@ import { table, type TableState } from "../../shared/ui/table";
 import { guardLeave } from "../../shared/ui/dialog";
 import { refused } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, nw, openChoice, toast, ymd } from "../../shared/ui/ui";
+import { type LinkAsk, sendRename } from "./link_ask";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
@@ -168,8 +169,8 @@ async function save(app: App): Promise<void> {
   let keys = lost?.who === who ? lost.keys : lostKeys(KEYS);
   try {
     const body = f.id ? { id: f.id, ver: f.ver, values } : { paper_id: pid, ...keys.of(sig), values };
-    const send = (b: Record<string, unknown>) => sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean; ask_same?: boolean; had?: Had }>("diagManualSave", b));
-    let r = await send(body);
+    const send = (b: Record<string, unknown>) => sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean; ask_same?: boolean; had?: Had; ask_link?: LinkAsk }>("diagManualSave", b));
+    let r = f.id ? await sendRename(values.taker_name, (link) => send({ ...body, link })) : await send(body);
     if (r?.ask_same && r.had) {
       const same = await sameKid(values, r.had);
       if (same === null) return; // 쓴 값은 칸에 그대로
@@ -196,7 +197,7 @@ async function save(app: App): Promise<void> {
 /** 점수는 두고 이름·학년·학급·응시일만 고치기(응시 기록 고치기와 같은 동작) */
 async function keepSave(app: App, f: Form): Promise<void> {
   try {
-    const r = await sv.run(app.redraw, () => api<{ conflict?: boolean }>("diagAttemptSave", { id: f.id, ver: f.ver, values: { taker_name: f.taker_name.trim(), grade: f.grade.trim(), class_name: f.class_name.trim(), test_date: f.test_date || null } }));
+    const to = f.taker_name.trim(), r = await sendRename(to, (link) => sv.run(app.redraw, () => api<{ conflict?: boolean; ask_link?: LinkAsk }>("diagAttemptSave", { id: f.id, ver: f.ver, link, values: { taker_name: to, grade: f.grade.trim(), class_name: f.class_name.trim(), test_date: f.test_date || null } })));
     if (!r) return;
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
     toast("저장했습니다.", "ok");

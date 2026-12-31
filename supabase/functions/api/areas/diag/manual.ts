@@ -11,6 +11,7 @@ import { textIn, verIn } from "../../lib/bank_data.ts";
 import { normGrade, SECTIONS } from "../../lib/diag_calc.ts";
 import { resum, syncItems } from "../../lib/diag_grade.ts";
 import { attemptOf, DIAG, paperAssessment, scoreIn, testDateIn } from "../../lib/diag_data.ts";
+import { lockForRename, renameLink } from "../../lib/diag_rename.ts";
 
 interface Vals { taker_name: string; grade: string; class_name: string; test_date: string | null; mode: "items" | "sections"; items: Record<string, unknown>; sections: Record<string, unknown> }
 function valsIn(v: unknown): Vals {
@@ -76,7 +77,7 @@ async function rewrite(tx: Tx, attemptId: number, paper: { id: number; assessmen
 }
 
 export default [
-  /** 새로 만들기 { client_key, was_keys?, same_student?, paper_id, values } → { id } 또는 { ask_same, had }(답 못 받은 앞 기록이 이름만 같음) · 고치기 { id, ver, values } → { id } · 그사이 바뀜 { conflict } */
+  /** 새로 만들기 { client_key, was_keys?, same_student?, paper_id, values } → { id } 또는 { ask_same, had }(답 못 받은 앞 기록이 이름만 같음) · 고치기 { id, ver, values, link? } → { id } 또는 { ask_link }(이은 응시의 이름을 다른 사람으로 — lib/diag_rename.ts) · 그사이 바뀜 { conflict } */
   defineAction({
     name: "diagManualSave", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
@@ -101,10 +102,13 @@ export default [
         await log(tx, me.email, old ? "진단 수동 입력 고치기" : "진단 수동 입력", { id: a.id, paper_id: p.id, mode: v.mode }, ws, DIAG);
         return { ok: true, id: a.id };
       }
+      await lockForRename(tx, ws, body.link);
       const a = await attemptOf(tx, ws, body.id, true);
       if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, id: a.id };
       if (a.status !== "submitted" || !a.paper_id) fail("제출한 응시만 고칠 수 있습니다.", 409, "not_submitted");
       if (a.source !== "manual") fail("[점수 직접 넣기]로 넣은 기록만 여기서 고칠 수 있습니다. 온라인 응시·옮겨 온 기록의 점수는 채점 관리에서 고치세요.", 409, "not_manual");
+      const ask_link = await renameLink(tx, { ws, id: a.id, was: a.taker_name, now: v.taker_name, link: body.link, by: me.email });
+      if (ask_link) return { ok: true, ask_link, id: a.id };
       const p = await paperAssessment(tx, ws, a.paper_id);
       await tx`update assess.attempts set taker_name = ${v.taker_name}, grade_at = ${v.grade || null}, class_name = ${v.class_name}, test_date = ${v.test_date}::date,
                updated_by = ${me.email}, updated_at = now() where id = ${a.id}`;

@@ -19,7 +19,7 @@ import { enterNo, newest } from "./bank/fresh";
 import { studentStats } from "./stats_students";
 
 interface Stats {
-  count: number; graded: number; ungraded: number; total: { avg: number | null; top: number | null; low: number | null; max: number | null };
+  count: number; graded: number; ungraded: number; total: { avg: number | null; top: number | null; low: number | null; /** 시험지의 지금 만점 */ max: number | null; /** 만점이 다른 응시(배점을 고치기 전에 본 것) 수 */ other_max?: number };
   sections: { key: string; ko: string; rate: number | null }[]; difficulties: { key: string; rate: number | null }[]; bins: { from: number; n: number }[];
   questions: { no: number; /** 시험지에서 삭제한 문항(번호는 응시 때 것) */ gone: boolean; section: string; difficulty: string; n: number; rate: number | null; correct: number }[];
   composition: { section: string; qtype: string; difficulty: string; score: number }[];
@@ -53,7 +53,7 @@ export function statsMain(app: App): TemplateResult {
     <h3 class="diag-h4">응시 결과</h3>
     ${kpiGrid([
       { k: "제출한 응시", v: `${d.count}명`, s: d.ungraded ? `채점 중 ${d.ungraded}명은 평균에서 뺌` : undefined },
-      { k: "총점 평균", v: d.total.avg == null ? "-" : `${pt(d.total.avg)}점`, s: d.total.max != null ? `만점 ${pt(d.total.max)}점` : undefined },
+      { k: "총점 평균", v: d.total.avg == null ? "-" : `${pt(d.total.avg)}점`, s: d.total.max != null ? `만점 ${pt(d.total.max)}점${d.total.other_max ? ` · 만점이 다른 응시 ${d.total.other_max}건도 섞여 있음` : ""}` : undefined },
       { k: "최고", v: d.total.top == null ? "-" : `${pt(d.total.top)}점` },
       { k: "최저", v: d.total.low == null ? "-" : `${pt(d.total.low)}점` },
     ], 4)}

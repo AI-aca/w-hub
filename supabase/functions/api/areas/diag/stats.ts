@@ -18,7 +18,8 @@ export default [
       const p = await paperAssessment(tx, ws, body.paper_id);
       const rows = await tx`select id::int as id, total_score::float8 as total, max_score::float8 as max, score_breakdown, grade_status, grade_at, class_name,
           to_char(coalesce(test_date, (submitted_at at time zone 'Asia/Seoul')::date), 'YYYY') as year
-        from assess.attempts where assessment_id = ${p.assessment_id} and status = 'submitted' and deleted_at is null`;
+        from assess.attempts where assessment_id = ${p.assessment_id} and status = 'submitted' and deleted_at is null
+        order by submitted_at desc nulls last, id desc`;
       const done = rows.filter((r) => r.grade_status !== "ungraded" && r.total != null);
       const totals = done.map((r) => r.total as number);
       const sum = (pick: (b: Record<string, Record<string, { s: number; m: number }>>) => Record<string, { s: number; m: number }> | undefined, keys: readonly string[]) =>
@@ -45,9 +46,11 @@ export default [
           sections: Object.fromEntries(SECTIONS.map((k) => [k, sec[k] ? { s: Number(sec[k].s), m: Number(sec[k].m) } : null])) };
       });
       const comp = await tx`select section, qtype, difficulty, score::float8 as score from bank.questions where paper_id = ${p.id} order by no, id`;
+      // 만점 = 시험지의 지금 배점 합(문항이 없는 시험지는 가장 최근 응시의 만점). 배점을 고치기 전에 본 응시는 만점이 달라 그 수를 함께 준다
+      const full = comp.length ? comp.reduce((s, q) => s + Number(q.score || 0), 0) : (done[0]?.max as number | undefined) ?? null;
       return {
         ok: true, composition: comp.map((q) => ({ ...q })), students, paper: { id: p.id, name: p.name }, count: rows.length, graded: done.length, ungraded: rows.length - done.length,
-        total: { avg: avg(totals), top: totals.length ? Math.max(...totals) : null, low: totals.length ? Math.min(...totals) : null, max: done[0]?.max ?? null },
+        total: { avg: avg(totals), top: totals.length ? Math.max(...totals) : null, low: totals.length ? Math.min(...totals) : null, max: full, other_max: done.filter((r) => r.max !== full).length },
         sections: sum((b) => b.sections, SECTIONS).map((x) => ({ ...x, ko: SECTION_KO[x.key as keyof typeof SECTION_KO] })),
         difficulties: sum((b) => b.difficulties, DIFFS), bins,
         questions: qs.map((q) => ({ no: q.no, gone: q.gone, section: q.section, difficulty: q.difficulty, n: q.n, rate: rate(q.s as number, q.m as number), correct: q.correct })),

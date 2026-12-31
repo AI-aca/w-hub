@@ -20,9 +20,10 @@ import { classesOf, classField, gradeField, loadClasses } from "./classpick";
 import { type AttemptRow, gradeChip, paperChip, score, SOURCE_KO, STATUS_KO, waiting, ymdIn } from "./common";
 import { diagYear, diagYears } from "./dates";
 import { cell3, enterNo, newest } from "./bank/fresh";
+import { type LinkAsk, sendRename } from "./link_ask";
 
 interface Batch { id: number; kind: "attempts" | "records"; label: string; deleted_at: string; deleted_by_name: string; paper_id: number; paper_title: string; left: number; total: number; /** 이 묶음이 아직 숨겨 둔 입장 코드 수(학생 기록 비우기 묶음만) */ codes?: number }
-type Resp = { rows: AttemptRow[]; /** 한 번에 주는 수를 넘어 더 오래된 기록이 빠짐 */ more?: boolean; batches?: Batch[]; conflict?: boolean; done?: number; restored?: number; same?: boolean };
+type Resp = { rows: AttemptRow[]; /** 한 번에 주는 수를 넘어 더 오래된 기록이 빠짐 */ more?: boolean; batches?: Batch[]; conflict?: boolean; done?: number; restored?: number; same?: boolean; ask_link?: LinkAsk };
 const C = { ws: "", key: "", rows: null as AttemptRow[] | null, more: false, batches: [] as Batch[], open: new Set<number>(), err: "", deleted: false, year: "", grade: "", sel: new Set<number>(), at: 0 }, turn = newest();
 const TS: TableState = { sort: "", desc: false };
 const bulk = busyFlag();
@@ -191,7 +192,8 @@ function editDialog(app: App, r: AttemptRow): void {
   };
   const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string) => {
     err = "";
-    try { const x = await sv.run(redraw, () => api<Resp>(action, body)); if (x?.conflict && action === "diagAttemptSave" && again(x)) redraw(); else if (x) took(x, msg, close); }
+    const put = (more?: Record<string, unknown>) => sv.run(redraw, () => api<Resp>(action, { ...body, ...more }));
+    try { const x = action === "diagAttemptSave" ? await sendRename(f.taker_name.trim(), (link) => put({ link })) : await put(); if (x?.conflict && action === "diagAttemptSave" && again(x)) redraw(); else if (x) took(x, msg, close); }
     catch (e) { err = errMsg(e); redraw(); }
   };
   const gone = !!r.deleted_at;

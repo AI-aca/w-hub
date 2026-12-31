@@ -3,6 +3,7 @@
 //   AI 를 못 쓰면(키 없음 · 주관형 채점 지시문 없음) 목록 위와 채점 창에 까닭을 보인다(서버 ai_off — 지시문은 온라인 진단 설정 › AI 지시문).
 //   목록 거르기(원본 loadAIGradeList): 응시 연도(응시일, 없으면 제출일) · '최근 1개월만'(기본 켬 — 원본과 같음, 응시일이 한 달 안. 최근 것이 없고 앞 것만 있으면 끈 채로 엶 — 12-30, 일부러 다름).
 //   [AI 채점 다시 하기] 옆 '끝나면 바로 확정'(원본 runAIGradeAndVerify 의 autoConfirm): 켜면 AI 채점 뒤 빈 점수가 없을 때 바로 확정한다(빈 점수가 남으면 확정하지 않고 알림).
+//   [다시 채점]: 정답을 바로잡은 뒤 객관식만 지금 정답으로(regrade.ts — 바뀌는 점수를 먼저 보임). 시험지를 골라야 눌린다.
 //   서버: diagGradeList · diagGradeGet · diagGradeSave · diagGradeAi(supabase/functions/api/areas/diag/grade.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -19,6 +20,7 @@ import { type AttemptRow, gradeChip, paperChip, pt, score, waiting } from "./com
 import { diagRecent, diagYear, diagYears, recentOn } from "./dates";
 import { ANSWER_MAX, answerLen } from "./exam/answers";
 import { enterNo, newest } from "./bank/fresh";
+import { regradeDialog } from "./regrade";
 
 type Row = AttemptRow & { pending: number; ai_failed: number };
 interface Item {
@@ -47,7 +49,8 @@ export function gradingMain(app: App): TemplateResult {
   const rows = all ? all.filter((r) => (!C.year || diagYear(r) === C.year) && (!C.recent || diagRecent(r))) : null;
   const hd = head({
     title: "채점 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
-    actions: html`<button class="btn" @click=${() => void load(app)}>다시 불러오기</button>`,
+    actions: html`<button class="btn" data-testid="diag-regrade-open" ?disabled=${!S.pid} title=${S.pid ? "정답을 바로잡은 뒤 객관식만 지금 정답으로 다시 매깁니다" : "시험지를 먼저 고르세요"} @click=${() => void regradeDialog(S.pid!, () => void load(app))}>다시 채점</button>
+      <button class="btn" @click=${() => void load(app)}>다시 불러오기</button>`,
     // 거름은 공용 조건 줄 한 곳(항목 117 — 고르기가 줄 끝까지 늘어나 두 줄로 쌓이던 것)
     cond: condBar(app, { summary: [FILTERS.find((f) => f.k === C.status)?.l ?? "전체", C.year ? `${C.year}년` : "모든 해", C.recent ? "최근 1개월만" : ""].filter(Boolean).join(" · "), body: html`<div class="diag-row diag-filter" role="group" aria-label="채점 상태">${FILTERS.map((f) => html`<button class="btn sm" aria-pressed=${C.status === f.k ? "true" : "false"}
       @click=${() => { C.status = f.k; app.redraw(); }}>${f.l}</button>`)}</div>
