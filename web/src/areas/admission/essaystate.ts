@@ -223,7 +223,7 @@ export async function save(app: App): Promise<boolean> {
       }
       r = await send();
     }
-    if (E.tid === d.track_id) { E.just = put; E.justFb = Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])); }
+    if (E.tid === d.track_id) { E.just = { ...E.just, ...put }; E.justFb = { ...E.justFb, ...Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])) }; } // 받아 오기가 실패한 앞 저장 것도 남게 더한다
     for (const i of [...its, ...empty]) if (E.texts[i.key] === sentT[i.key]) delete E.texts[i.key];
     for (const i of fbs) if (E.fbs[i.key] === sentF[i.key]) delete E.fbs[i.key];
     if (r.saved && r.last) E.base = r.last; // 저장하는 동안 더 쓴 글은 방금 저장한 판을 보고 쓴 것
