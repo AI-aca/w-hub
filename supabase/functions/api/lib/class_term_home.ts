@@ -3,6 +3,7 @@
 //     뒤 학기의 담임을 앞 학기로 끌어오지 않는다(총괄 결정 12-30). 줄은 있고 선생님이 비면 '담임 없음'으로 적은 것 — 그것도 이어받는다.
 //     학기의 앞뒤 = 시작일, 같으면 순서(sort), 그다음 만든 차례. 시작일이 없는 학기는 맨 뒤로 본다(화면 web class/state.ts termBefore 와 같음).
 //   쓰기: 화면이 고른 학기를 보내면 그 학기 줄에만. 과정에 적힌 담임은 바꾸거나 지우지 않는다 — 손대지 않은 다른 학기가 계속 그 값을 보인다.
+//     그 학기에서 고른 담임은 이어받던 분과 같아도 그 학기 줄로 적는다 — 적지 않으면 나중에 앞 학기를 고칠 때 말없이 따라 바뀐다. 처음 적은 것을 되돌리면 줄을 지워 다시 이어받는다.
 //   학기를 보내지 않거나(옛 화면 · 학기가 없는 과정) 0057 이 아직 없는 DB 면 전처럼 과정의 담임을 읽고 쓴다.
 import type { Tx } from "./db.ts";
 import { type Change, refName } from "./class_change.ts";
@@ -18,7 +19,7 @@ export const homeTermOf = async (tx: Tx, term: number | undefined): Promise<numb
 
 const KEY = { c: "term_class_homerooms", s: "term_student_homerooms" } as const;
 /** 이 학기에서 보이는 담임: h = 이 학기나 앞선 학기에 적은 줄 가운데 가장 가까운 것, 없으면 base(과정에 적힌 담임). who = 반 · 학생을 고르는 조건 */
-const heir = (tx: Tx, k: keyof typeof KEY, term: number, who: ReturnType<Tx>, base: ReturnType<Tx>) => tx`nullif(coalesce((
+const heir = (tx: Tx, k: keyof typeof KEY, term: number | ReturnType<Tx>, who: ReturnType<Tx>, base: ReturnType<Tx>) => tx`nullif(coalesce((
     select coalesce(h.staff_id::text, '') from class.terms nt join class.terms ot on ot.course_id = nt.course_id
       and (coalesce(ot.starts_on, 'infinity'::date), ot.sort, ot.id) <= (coalesce(nt.starts_on, 'infinity'::date), nt.sort, nt.id)
     join ${tx(`class.${KEY[k]}`)} h on h.term_id = ot.id and ${who}
@@ -39,6 +40,27 @@ export async function putKidHome(tx: Tx, term: number, student: string, staff: s
   await tx`insert into class.term_student_homerooms (term_id, student_id, staff_id, updated_by) values (${term}, ${student}, ${staff}, ${email})
            on conflict (term_id, student_id) do update set staff_id = excluded.staff_id, updated_at = now(), updated_by = excluded.updated_by`;
 }
+/** 이 학기에 담임을 따로 적은 학생 */
+export async function ownKids(tx: Tx, term: number, students: string[]): Promise<Set<string>> {
+  return new Set((await tx`select student_id::text as id from class.term_student_homerooms where term_id = ${term} and student_id = any(${students}::uuid[])`).map((r) => r.id as string));
+}
+/** 이 학기에 적은 줄을 지워 다시 이어받게(처음 적은 것을 되돌릴 때) */
+export async function dropKidHome(tx: Tx, term: number, student: string): Promise<void> {
+  await tx`delete from class.term_student_homerooms where term_id = ${term} and student_id = ${student}`;
+}
+/** 여러 (학기, 학생)의 지금 담임 — 되돌리기 판정(class_undo.ts). 열쇠 '학기:학생' */
+export async function kidHomes(tx: Tx, at: { term: number; student: string }[]): Promise<Map<string, string | null>> {
+  if (!at.length || !(await ready0057(tx))) return new Map();
+  return new Map((await tx`select u.t::int as t, u.st::text as st, ${heir(tx, "s", tx`u.t`, tx`h.student_id = u.st`, tx`e.homeroom_staff_id::text`)} as staff
+    from unnest(${at.map((x) => x.term)}::bigint[], ${at.map((x) => x.student)}::uuid[]) as u(t, st) join class.terms ut on ut.id = u.t
+    left join class.enrollments e on e.course_id = ut.course_id and e.student_id = u.st`).map((r) => [`${r.t}:${r.st}`, (r.staff ?? null) as string | null]));
+}
+/** 읽기 칸: 이 학기에 따로 적지 않아 앞 학기 담임을 이어받는 학생인가(앞 학기가 없으면 아님 — 따라 바뀔 것이 없음). ok = ready0057 결과 */
+export const inhCol = (tx: Tx, ok: boolean, term: number | undefined) => (ok && term != null ? tx`(not exists (select 1 from class.term_student_homerooms h where h.term_id = ${term} and h.student_id = e.student_id)
+    and exists (select 1 from class.terms nt join class.terms ot on ot.course_id = nt.course_id and (coalesce(ot.starts_on, 'infinity'::date), ot.sort, ot.id) < (coalesce(nt.starts_on, 'infinity'::date), nt.sort, nt.id) where nt.id = ${term}))` : tx`false`);
+
+/** 이 학기에 반 담임을 따로 적었는가 */
+export const ownClass = async (tx: Tx, term: number, cls: number): Promise<boolean> => (await tx`select 1 from class.term_class_homerooms where term_id = ${term} and class_id = ${cls}`).length > 0;
 /** 저장하기 앞서 읽기 — 반 줄을 잠근 뒤에 부른다 */
 export async function classHome(tx: Tx, term: number, cls: number): Promise<string | null> {
   const [r] = await tx`select ${classHomeCol(tx, true, term)} as staff_id from class.classes k where k.id = ${cls}`;
