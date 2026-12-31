@@ -6,7 +6,9 @@ import { qtip } from "../../shared/ui/qtip";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { menuRank } from "../../shared/core/menu";
+import { type LostKeys, lostKeys, sendKeys } from "../../shared/core/resend";
 import { admYearOf, admYearSel } from "../../shared/ui/admyear";
+import { refused } from "../../shared/ui/save_state";
 import { ask, errMsg, nw, openDialog, personName, toast, ymd } from "../../shared/ui/ui";
 import { kstYear } from "../../shared/core/kst";
 import { copyLink } from "./tab_admission";
@@ -18,6 +20,7 @@ import { admRegNote } from "../../shell/studentreg";
 export type Track = "manage" | "record" | "special" | "naesin";
 /** 고르기 값: 네 구분 + 찾을 때만 쓰는 '구분 없음'·'전체' */
 export type Pick = Track | "none" | "all";
+const KEYS = sendKeys(); // 새 입시 등록의 화면 열쇠(답만 잃은 뒤 학년도를 고쳐 다시 넣으면 서버가 앞서 들어간 줄을 고침)
 export const TRACKS: Track[] = ["manage", "record", "special", "naesin"];
 export const TRACK_KO: Record<Track, string> = { manage: "입시 관리", record: "생기부 진단만", special: "실전특강", naesin: "내신" };
 /** 보이는 차례(고르기 칸·칩·머리 표) = 그 구분이 속한 메뉴의 위 띠 차례(menu.ts MENUS 한 곳): 내신 · 입시 관리 · 생기부 진단만 · 실전특강.
@@ -141,24 +144,26 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
     o.setBusy(false);
   };
   /** 저장했으면 true */
-  const save = async (school_year: number, status: "active" | "done", ver?: number, work?: "manage" | "record"): Promise<boolean> => {
+  const save = async (school_year: number, status: "active" | "done", ver?: number, work?: "manage" | "record", keys?: LostKeys): Promise<boolean> => {
     if (o.busy) return false;
     if (status === "done" && !work && !await ask("입시 끝내기", endAsk(school_year), "끝내기")) return false;
     o.setBusy(true);
     let ok = false;
+    const b = { student_id: o.studentId, school_year, status, ver, ...(work ? { adm_work: work } : {}) };
     try {
-      const r = await api<{ tracks: TrackDetail; links_closed?: number }>("studentTrackSave", { student_id: o.studentId, school_year, status, ver, ...(work ? { adm_work: work } : {}) });
+      const r = await api<{ tracks: TrackDetail; links_closed?: number }>("studentTrackSave", { ...b, ...keys?.of(b) });
+      keys?.done(b);
       toast(work ? `입시 ${school_year}학년도를 '${TRACK_KO[work]}'${work === "record" ? "으로" : "로"} 등록했습니다.`
         : status === "active" ? `입시 ${school_year}학년도 영재학교·과학고 관리 대상으로 두었습니다.` : `입시 ${school_year}학년도 관리를 끝냈습니다.${linksNote(r.links_closed)}`, "ok");
       o.done(r.tracks);
       ok = true;
-    } catch (e) { toast(errMsg(e), "bad"); o.reload?.(); } // 실패해도(409 등) 다시 읽어 다음 누름이 새 값으로(#220 검수 3)
+    } catch (e) { keys?.lost(b, refused(e)); toast(errMsg(e), "bad"); o.reload?.(); } // 실패해도(409 등) 다시 읽어 다음 누름이 새 값으로(#220 검수 3)
     o.setBusy(false);
     return ok;
   };
   // [입시 등록] 작은 창(뼈대 9절 — 본문에 늘 펼쳐 두던 입력을 단추 + 창으로). 칸·안내 글은 전과 같음
   const addDialog = () => {
-    const f = { year: admYearOf(o.entryYear), work: o.work === "record" ? "record" : "manage", busy: false };
+    const f = { year: admYearOf(o.entryYear), work: o.work === "record" ? "record" : "manage", busy: false }, keys = lostKeys(KEYS);
     openDialog("입시 등록", (close, redraw, cancel) => {
       const go = async (e?: Event) => {
         e?.preventDefault();
@@ -166,7 +171,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
         const n = Number(f.year);
         if (!Number.isInteger(n) || n < 2000 || n > 2100) { toast("입시 학년도를 확인하세요(예: 2028).", "bad"); return; }
         f.busy = true; redraw();
-        const ok = await save(n, "active", undefined, f.work === "record" ? "record" : "manage");
+        const ok = await save(n, "active", undefined, f.work === "record" ? "record" : "manage", keys);
         f.busy = false;
         if (ok) close(); else redraw();
       };
