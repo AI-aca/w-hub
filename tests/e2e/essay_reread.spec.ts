@@ -4,6 +4,7 @@
 import { expect as base, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { testDb } from "./test_db";
 
 const expect = base.configure({ timeout: 30_000 }), db = testDb(), shot = shooter("essay_reread"), OW = "owner@test.kr";
@@ -83,6 +84,11 @@ test("자소서를 본 뒤 지원·합격에서 지원학교를 바꾸고 다시
     if (i) await target(s);
     await go(p, `#/weiz/essay?v=e.${S.sid}.${S.tid}`);
     await expect(big, `큰 창 ${i + 1}번째`).toContainText(`${s} 문항 내용입니다.`);
+    if (!i) {
+      expect((await big.locator(".bv-h button").allInnerTexts()).filter((x) => /인쇄|PDF/.test(x)), "차례는 어디서나 [인쇄] [PDF로 저장]").toEqual(["인쇄", "PDF로 저장"]);
+      await expect(big.locator(".bv-h .btn.pri"), "주 단추는 [인쇄] 하나").toHaveText(["인쇄"]);
+      await prPhoto(p, 0, "essay-big"); await prPhoto(p, 0, "essay-big-1280", 1280);
+    }
     await go(p, "#/weiz/essay");
     await expect(big).toHaveCount(0);
   }

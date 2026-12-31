@@ -19,7 +19,7 @@ import { badRounds, noneOf, reportsOf, spanOf, tchOf } from "../../lib/report_ca
 import { badTook } from "../../lib/exam_calc.ts";
 import reportSets, { setData } from "./report_set.ts";
 import reportTrash from "./report_trash.ts";
-import { mustReport, setOf } from "../../lib/report_range.ts";
+import { mustReport, reportClass, setOf } from "../../lib/report_range.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { cutOf, evalData, examWorld, termPre } from "./dashboard.ts";
 import { followsOf } from "./focus.ts";
@@ -91,7 +91,7 @@ export default [
   defineAction({
     name: "reportTextSave", who: { area: "scores_weekly", need: "editor" },
     // from(새 화면, 칸 자동 저장 — 없어도 됨): 화면이 보던 저장된 총평(저장본이 없으면 ""). 그사이 바뀌었으면 쓰지 않고 200 { conflict, body, saved }.
-    //   담당 강사(편집까지 + 강사 연결)는 맡은 반 학생만 고친다(403 not_mine — from 이 있든 없든, 총괄 결정 12-28).
+    //   담당 강사(편집까지 + 강사 연결)는 맡은 반 학생만 고친다(403 not_mine — from 이 있든 없든, 총괄 결정 12-28). 반 = 그 리포트에 보이는 반(총괄 결정 12-31 — 만든 뒤 반을 옮긴 학생).
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const sid = uuidIn(body.student_id, "학생"), k = numIn(body.k, "차수", 0);
@@ -100,7 +100,7 @@ export default [
       if (!en) fail("이 과정의 학생이 아닙니다.");
       const cell = "from" in body;
       const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
-      if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id));
+      if (sc) { const c = await reportClass(tx, t, k, sid, en.class_id as number | null); mustOwn(c != null && sc.classes.has(c)); }
       await mustReport(tx, t.id, k);
       await tx`select pg_advisory_xact_lock(hashtext(${`weekly-report|${t.id}|${sid}|${k}`}))`;
       const [had] = await tx`select body from class.reports where term_id = ${t.id} and student_id = ${sid} and k = ${k}`;

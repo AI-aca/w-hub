@@ -35,12 +35,16 @@ test("준비: 가상 과정 · 반 셋 · 선생님 둘 · 학생 24명(점수 �
 
 test("1280 · 1366 · 1440 · 1707: 옆으로 밀지 않아도 상태 · 반 휴회 · 그만둠이 보이고, 칸의 값이 잘리지 않음", async ({ page }) => {
   await open(page);
-  for (const w of [1280, 1366, 1440, 1707]) {
+  // 1280 · 1707 은 한글 한 글자가 글자 크기만큼 넓은 글꼴(CI)을 흉내 내서도 잰다(class_rank_next.spec.ts 와 같은 방법). 글꼴이 이미 넓은 PC 에서는 그대로만
+  const narrow = await page.evaluate(() => { const g = document.createElement("canvas").getContext("2d")!; g.font = `100px ${getComputedStyle(document.body).fontFamily}`; return g.measureText("가").width < 97; });
+  for (const [w, wide] of [[1280, false], [1366, false], [1440, false], [1707, false], ...(narrow ? [[1280, true], [1707, true]] : [])] as [number, boolean][]) {
+    const at = `${w}${wide ? " 넓은 글꼴" : ""}`;
     await page.setViewportSize({ width: w, height: w === 1707 ? 897 : 768 });
     const t = page.getByRole("table", { name: "학생·반편성 표" });
     await expect(t.locator("tbody tr")).toHaveCount(N, long);
+    await t.evaluate((el, on) => el.querySelectorAll<HTMLElement>("*").forEach((x) => { x.style.letterSpacing = on ? ".09em" : ""; }), wide);
     await page.waitForTimeout(500);
-    await shot(page, `표_${w}`);
+    await shot(page, `표_${at.replace(" ", "_")}`);
     const m = await t.evaluate((el) => {
       const wrap = el.closest(".gridwrap")!, b = wrap.getBoundingClientRect(), cv = document.createElement("canvas").getContext("2d")!, cut: string[] = [];
       const row = el.querySelector("tbody tr")!, tds = [...row.children].slice(-3).map((x) => x.getBoundingClientRect());
@@ -52,10 +56,10 @@ test("1280 · 1366 · 1440 · 1707: 옆으로 밀지 않아도 상태 · 반 휴
       for (const x of row.querySelectorAll("button, .chip")) { const r = x.getBoundingClientRect(), c = x.closest("td")!.getBoundingClientRect(); if (r.left < c.left - 1 || r.right > c.right + 1) cut.push(`${x.textContent} 단추가 칸을 넘음`); }
       return { over: wrap.scrollWidth - wrap.clientWidth, out: tds.filter((r) => r.right > b.left + wrap.clientWidth + 2 || r.left < b.left).length, cut, cols: [...row.children].map((x) => Math.round(x.getBoundingClientRect().width)).join(" ") };
     });
-    console.log(w, JSON.stringify(m));
-    expect.soft(m.out, `${w}: 보이지 않는 오른쪽 세 칸`).toBe(0);
-    expect.soft(m.over, `${w}: 표가 상자를 넘은 폭`).toBeLessThanOrEqual(1);
-    expect.soft(m.cut, `${w}: 잘린 값`).toEqual([]);
+    console.log(at, JSON.stringify(m));
+    expect.soft(m.out, `${at}: 보이지 않는 오른쪽 세 칸`).toBe(0);
+    expect.soft(m.over, `${at}: 표가 상자를 넘은 폭`).toBeLessThanOrEqual(1);
+    expect.soft(m.cut, `${at}: 잘린 값`).toEqual([]);
   }
 });
 

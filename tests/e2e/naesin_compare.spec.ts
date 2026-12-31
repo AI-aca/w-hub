@@ -104,7 +104,7 @@ for (const [seed, tie] of [...SEEDS.map((x) => [x, false] as const), ...TIE_SEED
       if (Number(v.kpi[0][0])) expect(O.OUT.charts[0].data.datasets[0].data, `${at} 점수 범위`).toEqual(v.bands.map((b) => b[1]));
       else expect(O.OUT.charts.length).toBe(0);
       // 화면 요약 줄(성적 입력과 같은 부품 — 항목 117): 응시 · 평균 · 만점 · 90점 이상 값과 최고 · 최저 덧글이 계산 값 그대로
-      const st = W.stat(W.qFilter(yW, f)), sb = ser(statsBody(v, st, true));
+      const st = W.stat(W.qFilter(yW, f)), sb = strip(ser(statsBody(v, st, true))); // 화면에 보이는 글자로 견줌(최고 · 최저는 줄이 갈리지 않게 따로 감쌈)
       for (const x of [`${st.n}`, W.f1(st.avg), `${st.full}`, `${st.p90}`, `최고 ${W.f1(st.max)} · 최저 ${W.f1(st.min)}`]) expect(sb).toContain(x);
 
       // ② 학교별 추이

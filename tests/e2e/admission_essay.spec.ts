@@ -171,10 +171,13 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await okAsk(page, "자소서 저장", "저장");
   await expect(page.locator(".head .savest")).toHaveText("저장 안 됨");
   await expect(page.getByRole("textbox", { name: "가상 소문항 2" })).toHaveValue("가상 둘째 고침");
+  // 실패 0.3초 뒤에 뜨는 띠를 기다린 뒤 다시 누른다(그 안에 누르면 띠가 안 떠, 빠른 컴퓨터에서만 통과하던 자리) → 바로 그 저장이 다시 되면 띠도 거둔다(총괄 12-31)
+  await expect(page.locator("#net .net-band")).toContainText("저장됐는지 알 수 없습니다");
   await page.unroute(API);
   await page.locator(".head").getByRole("button", { name: /저장 안 됨/ }).click();
   await okAsk(page, "자소서 저장", "저장");
   await expect(page.locator(".head .savest")).toHaveText("저장됨");
+  await expect(page.locator("#net .net-band"), "같은 저장이 다시 됨 → 띠 없음").toHaveCount(0);
   await expect.poll(async () => (await db`select content from admission.essays where track_id = ${S.tA} and question_label = ${Q2} order by id desc limit 1`)[0]?.content).toBe("가상 소문항 첫째 글[상세분할]가상 둘째 고침");
   // 첨삭: 문장 고르기 → 색·메모
   await page.getByRole("combobox", { name: "문항" }).selectOption(`${SCH}|${Q1}`);
@@ -283,6 +286,7 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await expect(page.locator(".head h1")).toHaveText("가상자갑");
   await expect(page.locator(".head .crumb")).toHaveText("자소서");
   await expect(page.locator(".head").getByRole("button", { name: "인쇄", exact: true })).toHaveClass(/pri/);
+  expect((await page.locator(".head .hrow button").allInnerTexts()).slice(-2), "차례는 어디서나 [인쇄] [PDF로 저장]").toEqual(["인쇄", "PDF로 저장"]);
   await expect(page.locator(".btn.pri")).toHaveCount(1);
   await clean(page, "뷰어");
   await sizes(page, "뷰어");
@@ -314,6 +318,7 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await page.emulateMedia({ media: "screen" });
   await savedPdf(page, page.locator(".head").getByRole("button", { name: "PDF로 저장", exact: true }), `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "A_자소서보기_선생님", `[자소서] 가상자갑(${SCH}).pdf`); // 인쇄 창 없이 바로 파일로
   await prPhoto(page, 852, "essay-view", 1280);
+  await prPhoto(page, 942, "essay-view"); await prPhoto(page, 942, "essay-view-1280", 1280); await prPhoto(page, 942, "essay-view-390", 390);
   // 쪽 여백 칸을 못 그리는 브라우저(Firefox·Safari 흉내): 흐르는 종이는 쪽 이름 · 여백 칸 꾸밈 없이 종이 안 꼬리 그대로 인쇄
   await page.addInitScript(noMarginBoxes);
   await page.reload();

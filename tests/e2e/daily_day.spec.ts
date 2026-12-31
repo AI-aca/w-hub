@@ -340,6 +340,7 @@ test("열람: 입력 칸·단추가 잠기고 까닭이 보임", async ({ page }
   await open(page, "dd-vw@test.kr", dayUrl(DAY));
   await expect(page.getByTestId("daily-lock")).toContainText("보기만 할 수 있는 권한(열람)입니다");
   await expect(page.locator(".head").getByRole("button", { name: "+ 그날 줄" })).toHaveCount(0);
+  await expect(page.locator(".head .btn.pri"), "넣는 단추가 없는 계정은 [보기·인쇄]가 주 단추").toHaveText(["보기·인쇄"]);
   await expect(cell(page, 1, "학생")).toBeDisabled();
   await expect(page.getByRole("button", { name: "1번째 줄 삭제" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /등록으로 바꾸기/ })).toHaveCount(0);

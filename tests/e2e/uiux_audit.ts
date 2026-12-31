@@ -176,7 +176,7 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     const inPrint = (el: Element) => !!el.closest(".paper, .rp-page, .mrp, .dg-page, .print, svg, .gatebox, .top");
     for (const el of document.querySelectorAll(".btn")) {
       if (!vis(el) || inPrint(el)) continue;
-      const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? SM : CTL;
+      const h = Math.round(el.getBoundingClientRect().height), want = el.closest(".wkp") ? 44 /* 휴대폰 주간 기록만(총괄 결정 12-31, 기준 글 3-6): 손가락으로 누름 */ : el.classList.contains("sm") ? SM : CTL;
       if (Math.abs(h - want) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
     }
     for (const el of document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]),select")) {
