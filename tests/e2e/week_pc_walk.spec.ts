@@ -12,6 +12,8 @@ test.beforeAll(resetDb);
 const S: J = { kid: {} }, LOAD = { timeout: 30_000 }, TEACHER = "pcw1@test.kr";
 const N = ["가상강하나", "가상김두리", "가상박세찬", "가상서네모", "가상오다섯"], TWIN = "가상한쌍둥";
 const shot = shooter("week_pc_walk");
+/** 바뀐 화면은 1707 과 1280 둘 다 */
+const both = async (p: Page, n: string) => { await shot(p, n); await p.setViewportSize({ width: 1280, height: 800 }); await shot(p, `${n}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); };
 let call: (a: string, b?: J) => Promise<J>;
 test.beforeEach(async ({ request, page }) => { call = (a, b = {}) => apiCall(request, a, b, S.owner, "weiz"); await page.setViewportSize({ width: 1707, height: 897 }); });
 
@@ -82,7 +84,8 @@ async function everywhere(page: Page, t: J, v: Record<string, [string, string, s
   for (const k of ["attendance", "homework"]) await expect.soft(sub, `${no} 평가 학생 창 ${k}`).toContainText(f1(c[k]), LOAD);
   if (c.test != null) await expect.soft(sub, `${no} 평가 학생 창 테스트`).toContainText(f1(c.test));
   await expect.soft(page.getByRole("dialog"), `${no} 평가에 같은 글`).toContainText("본 모의고사가 없어 모의고사 몫은 빼고 남은 비율로 셈합니다");
-  await shot(page, `${no}_평가`);
+  await page.getByRole("dialog").getByText("모의고사 몫은 빼고").scrollIntoViewIfNeeded();
+  await both(page, `${no}_평가`);
   await hash(page, `${t.id}/report/${S.A}/${t.rep}?o=${S.kid[N[0]]}`);
   const habit = page.locator(".rp-sheet").first().locator("table", { hasText: "출결 점수" }).locator("tbody tr", { hasText: "가상기하" }).locator("td");
   const rep = (await habit.count()) ? habit : page.locator(".rp-sheet").first().locator("table", { hasText: "출결 점수" }).locator("tbody td");
@@ -92,11 +95,11 @@ async function everywhere(page: Page, t: J, v: Record<string, [string, string, s
   // 모의고사를 넣지 않은 리포트의 최종 점수 = 평가 총점(모의고사 몫을 빼고 셈 — 두 곳에 같은 글)
   await expect.soft(page.locator(".rp-kpi").first(), `${no} 리포트 최종 = 평가 총점`).toContainText(f1(e.final));
   await expect.soft(page.getByTestId("rp-mockoff").first(), `${no} 리포트에 모의고사 몫`).toHaveText("본 모의고사가 없어 모의고사 몫은 빼고 남은 비율로 셈합니다");
-  await shot(page, `${no}_리포트`);
+  await both(page, `${no}_리포트`);
   await hash(page, S.kid[N[0]]);
   for (const x of ["[1차] 가상", "[2차] 가상"]) await expect.soft(page.getByRole("link", { name: `${x} · 가상 리포트 · 1주차 ~ 3주차`, exact: true }), `${no} 학생 화면: 이름이 같은 리포트는 학기로 갈림`).toBeVisible(LOAD);
   if (t === S.t2) await expect.soft(page.getByTestId("stu-course"), `${no} 학생 화면`).toContainText(n1(e.final), LOAD);
-  await shot(page, `${no}_학생화면`);
+  await both(page, `${no}_학생화면`);
 }
 
 for (const [k, ko] of [["t1", "1차"], ["t2", "2차"]] as const) {
@@ -259,7 +262,7 @@ test("1차: 날짜 붙은 복습 점수를 테스트 칸에서 고쳐도 바뀐 
   await type(page, N[1], "테스트", "90"); await saved(page);
   expect.soft((await evalOf(S.t1, S.kid[N[1]])).comp[S.math].test, "0(1주차) · 90(3주차) — 2주차는 안 봄").toBe(45);
   const L = await log(page);
-  await shot(page, "1차_8복습_바뀐내역");
+  await both(page, "1차_8복습_바뀐내역");
   await expect.soft(L.locator("tbody tr").first(), "복습 점수를 고친 것도 내역에").toContainText("70 → 90", { timeout: 5000 });
   const u = L.locator("tbody tr").first().getByRole("button", { name: "되돌리기" });
   if (await u.count()) {
@@ -310,7 +313,7 @@ test("맡은 반만 있는 선생님: 맡은 칸은 넣고 되돌림 · 맡지 �
   await expect.soft(M.getByRole("button", { name: "되돌리기" }), "남의 칸은 되돌리기 없음").toHaveCount(0);
   await page.keyboard.press("Escape");
   await hash(page, item(S.t2, "test", S.A, S.sci));
-  await shot(page, "9_맡지않은_한항목씩");
+  await both(page, "9_맡지않은_한항목씩");
   const c = cell(page, N[1], "3주차 테스트"), open = await c.isEnabled();
   expect.soft(open, "한 항목씩에서도 맡지 않은 칸은 꺼짐").toBe(false);
   if (open) { await type(page, N[1], "3주차 테스트", "33"); await page.waitForTimeout(2500); await shot(page, "9_맡지않은_한항목씩_친뒤"); expect.soft(await c.inputValue(), "막힌 값은 남지 않음").toBe(""); }
