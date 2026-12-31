@@ -8,6 +8,7 @@ import { chartColor, chartMark, chartYAxis } from "../../shared/ui/chart";
 import { type Avgs, calc, type Calc, f1, fp, isNum, type MockExam, type Num, scoredN } from "../../shared/core/mock_calc";
 import { round1 } from "../../shared/core/round1";
 import { convNa, hasItems } from "./conv_bad";
+import { labelSpots } from "./trend_label";
 
 export interface TExam { id: number; round: number; title: string; ex: MockExam; k: Calc; idx: Map<string, number> }
 /** na = 환산 칸이 빈 까닭(비율이 잘못된 시험이면 '비율 오류') */
@@ -42,7 +43,8 @@ const IDX: Record<string, number> = { conv: 0, tot: 2, mt: 3, st: 5 };
 /** 꺾은선 그래프(SVG). reverse = 위가 작은 값(석차·백분위). 값이 없는 차수는 선을 끊는다(원본 spanGaps false). i = 갈래 번호(lineIdx) */
 export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, reverse: boolean, fmt: (y: number) => string, i: number): TemplateResult {
   const color = chartColor(i);
-  const W = 320, H = 190, L = 34, R = 26, T = 24, B = 22, IN = 22; // IN = 첫 점을 눈금 줄 안쪽으로 띄우는 폭 — 첫 회차의 값 글자(100.0%)와 회차 이름이 왼쪽 눈금 숫자와 겹치지 않게
+  // IN = 첫 점을 눈금 줄 안쪽으로 띄우는 폭 — 첫 회차의 값 글자(100.0%)와 회차 이름이 왼쪽 눈금 숫자와 겹치지 않게. W = 폭 1280 의 카드 안쪽 폭(글자가 줄지 않게 — 화면의 가장 작은 글자 13px)
+  const W = 286, H = 190, L = 40, R = 26, T = 24, B = 22, IN = 22;
   const span = hi - lo || 1;
   const x = (j: number) => L + IN + (labels.length <= 1 ? (W - L - IN - R) / 2 : ((W - L - IN - R) * j) / (labels.length - 1));
   const y = (v: number) => { const f = (v - lo) / span; return T + (H - T - B) * (reverse ? f : 1 - f); };
@@ -51,11 +53,13 @@ export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, re
   raw.forEach((v, j) => { if (v == null) { if (cur) segs.push(cur); cur = ""; } else cur += `${cur ? "L" : "M"}${x(j).toFixed(1)} ${y(v).toFixed(1)} `; });
   if (cur) segs.push(cur);
   const ticks = [lo, lo + span / 2, hi];
+  const at = raw.map((v, j) => (v == null ? null : { x: x(j), y: y(v) })), text = raw.map((v) => (v == null ? "" : fmt(v)));
+  const spots = labelSpots(at, text, { x0: L - 2, x1: W - 1, y0: 1, y1: H - 17 }); // 선이 값 글자를 지나가지 않는 자리(trend_label.ts)
   return svg`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
     ${chartYAxis(ticks, y, L + 1, W - R, (t) => String(Math.round(t * 10) / 10))}
     ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 6} text-anchor="middle" class="tr-lab">${l}</text>`)}
     ${segs.map((d) => svg`<path d=${d} fill="none" stroke-width="2" style=${`stroke:${color}`}/>`)}
-    ${raw.map((v, j) => (v == null ? null : svg`${chartMark(i, x(j), y(v), 4)}<text x=${x(j)} y=${y(v) - 9} text-anchor="middle" class="tr-val">${fmt(v)}</text>`))}
+    ${raw.map((v, j) => (v == null ? null : svg`${chartMark(i, x(j), y(v), 4)}<text x=${spots[j]!.x} y=${spots[j]!.y} text-anchor="middle" class="tr-val">${text[j]}</text>`))}
   </svg>`;
 }
 export const lineIdx = (g: string): number => IDX[g] ?? 0;

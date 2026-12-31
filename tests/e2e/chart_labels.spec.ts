@@ -1,4 +1,4 @@
-// 성적 화면의 작은 고침 둘(총괄 결정 01-01). 1: 그래프의 왼쪽 눈금 숫자가 첫 회차의 값 글자 · 맨 아래 회차 이름과 겹치지 않는지 화면에서 잰다.
+// 성적 화면의 작은 고침 셋(총괄 결정 01-01). 1: 그래프의 왼쪽 눈금 숫자가 첫 회차의 값 글자 · 맨 아래 회차 이름과 겹치지 않고, 꺾은선이 값 글자를 지나가지 않고, 글자가 13px 보다 작아지지 않는지 화면에서 잰다.
 //   모의고사 성적 추이(학생 · 반 · 센터) · 내신 학교별 / 학생별 점수 변화 · 실전특강 평가 자세히. 모두 가상 자료, 폭 1707 과 1280.
 // 2: 모의고사에서 시험에 없는 과목은 점수 · 석차 · 상위 % 가 모두 "-", 있는 과목을 안 본 학생은 "미응시"(종합성적 · 엑셀 · 순위별 정리 · 성적 추이).
 import { readFileSync } from "node:fs";
@@ -8,6 +8,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_seed";
 import { naesinYear } from "./naesin_year";
 import { prPhoto } from "./pr_photo";
+import { labelSpots, textW } from "../../web/src/areas/scores/trend_label";
 
 const S: J = {};
 test.describe.configure({ mode: "serial" });
@@ -55,6 +56,22 @@ const clash = (page: Page, box: string) => page.locator(box).evaluateAll((svgs) 
   }
   return { out, n, near: Math.round(near * 10) / 10 };
 });
+/** 꺾은선이 지나가는 값 글자(잉크만, 점에서 난 글자끼리 겹친 것도) · 화면에서 가장 작은 글자 크기(그림이 줄면 글자도 줄므로 줄인 만큼 곱한 px) */
+const lined = (page: Page, box: string) => page.locator(box).evaluateAll((svgs) => {
+  const out: string[] = []; let n = 0, small = 1e9;
+  for (const s of svgs as SVGSVGElement[]) {
+    const m = s.getScreenCTM()!, texts = [...s.querySelectorAll("text")].filter((t) => t.textContent?.trim());
+    for (const t of texts) small = Math.min(small, parseFloat(getComputedStyle(t).fontSize) * m.a);
+    const vals = texts.filter((t) => t.classList.contains("tr-val")).map((t) => { const r = t.getBoundingClientRect(), h = r.height; return { t: t.textContent!.trim(), x0: r.left + 0.5, x1: r.right - 0.5, y0: r.top + h * 0.24, y1: r.bottom - h * 0.24 }; });
+    n += vals.length;
+    for (const p of [...s.querySelectorAll<SVGPathElement>('path[fill="none"]')]) for (let i = 0, len = p.getTotalLength(); i <= len; i += 0.5) {
+      const q = p.getPointAtLength(i).matrixTransform(m), v = vals.find((x) => q.x > x.x0 && q.x < x.x1 && q.y > x.y0 && q.y < x.y1);
+      if (v && !out.includes(`선 ↔ ${v.t}`)) out.push(`선 ↔ ${v.t}`);
+    }
+    vals.forEach((a, i) => { for (const b of vals.slice(i + 1)) if (a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1) out.push(`${a.t} ↔ ${b.t}`); });
+  }
+  return { out, n, small: Math.round(small * 10) / 10 };
+});
 async function look(page: Page, name: string, box: string, count: number): Promise<void> {
   const bad: string[] = [];
   for (const w of [1707, 1280] as const) {
@@ -66,10 +83,14 @@ async function look(page: Page, name: string, box: string, count: number): Promi
     expect(c.n, `${name}: 견줄 글자가 있음`).toBeGreaterThan(0);
     console.log(`${name} ${w}: 짝 ${c.n} · 겹침 ${c.out.length} · 가장 가까운 틈 ${c.near}px ${c.out.slice(0, 6).join(" / ")}`);
     bad.push(...c.out.map((x) => `${w} ${x}`));
+    const l = await lined(page, box);
+    console.log(`${name} ${w}: 값 글자 ${l.n} · 선이 지나거나 서로 겹침 ${l.out.length} ${l.out.slice(0, 6).join(" / ")} · 가장 작은 글자 ${l.small}px`);
+    bad.push(...l.out.map((x) => `${w} ${x}`));
+    if (name !== "class-detail") expect.soft(l.small, `${name} ${w}: 화면의 가장 작은 글자 13px`).toBeGreaterThanOrEqual(12.95);
     await page.locator(box).first().scrollIntoViewIfNeeded();
     await prPhoto(page, 0, `chart-${name}${w === 1280 ? "-1280" : ""}`, w);
   }
-  expect.soft(bad, `${name}: 눈금과 겹친 글자`).toEqual([]);
+  expect.soft(bad, `${name}: 눈금 · 선과 겹친 글자`).toEqual([]);
 }
 
 test("왼쪽 눈금 숫자가 첫 회차 글자와 겹치지 않음", async ({ page }) => {
@@ -90,6 +111,26 @@ test("왼쪽 눈금 숫자가 첫 회차 글자와 겹치지 않음", async ({ p
   await look(page, "naesin-student", ".nr-line svg[role=img]", 1);
   await page.goto(`/#/${S.ws}/class/${S.term}/dash/${S.cls}/${S.ids[0]}`); await page.reload();
   await look(page, "class-detail", ".two svg[role=img]", 2);
+});
+
+test("값 글자의 자리 고르기: 골짜기는 점 아래 · 무작위 그래프에서 선 · 글자 · 회차 이름에 거의 닿지 않음", () => {
+  const room = { x0: 38, x1: 285, y0: 1, y1: 173 }, at = (ys: number[]) => ys.map((y, j) => ({ x: 62 + (198 * j) / (ys.length - 1), y }));
+  const v = at([24, 130, 24]), sv = labelSpots(v, ["1등", "5등", "1등"], room);
+  expect([sv[0]!.y < v[0].y, sv[1]!.y > v[1].y, sv[1]!.x === v[1].x, sv[2]!.y < v[2].y], "골짜기만 아래, 가운데 맞춤").toEqual([true, true, true, true]);
+  const low = labelSpots(at([24, 168, 24]), ["1등", "6등", "1등"], room)[1]!;
+  expect([low.y <= 171, low.x !== 161], "맨 아래 골짜기는 회차 이름에 닿지 않게 옆으로").toEqual([true, true]);
+  let seed = 7, all = 0, bad = 0;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let t = 0; t < 1200; t++) {
+    const p = at(Array.from({ length: 3 + (t % 4) }, () => 24 + 144 * rnd())), tx = p.map((q) => `${(100 - (q.y - 24) / 1.44).toFixed(1)}${t % 3 ? "" : "%"}`), s = labelSpots(p, tx, room);
+    s.forEach((c, i) => {
+      all++;
+      const w = textW(tx[i]) / 2; let hit = c!.y > 171 || c!.x - w < 38 || c!.x + w > 285;
+      for (let j = 0; j + 1 < p.length; j++) for (let k = 0; k <= 200; k++) { const x = p[j].x + ((p[j + 1].x - p[j].x) * k) / 200, y = p[j].y + ((p[j + 1].y - p[j].y) * k) / 200; if (Math.abs(x - c!.x) < w && y > c!.y - 10 && y < c!.y + 2) hit = true; }
+      if (hit) bad++;
+    });
+  }
+  expect(bad / all, `${all}개 가운데 ${bad}개 닿음`).toBeLessThan(0.01);
 });
 
 test("시험에 없는 과목은 세 칸 모두 '-', 안 본 과목은 '미응시'", async ({ page }) => {
