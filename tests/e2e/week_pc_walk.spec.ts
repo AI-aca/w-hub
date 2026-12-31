@@ -81,6 +81,7 @@ async function everywhere(page: Page, t: J, v: Record<string, [string, string, s
   const sub = page.getByRole("dialog").locator("tr", { hasText: "가상기하" }).first();
   for (const k of ["attendance", "homework"]) await expect.soft(sub, `${no} 평가 학생 창 ${k}`).toContainText(f1(c[k]), LOAD);
   if (c.test != null) await expect.soft(sub, `${no} 평가 학생 창 테스트`).toContainText(f1(c.test));
+  await expect.soft(page.getByRole("dialog"), `${no} 평가에 같은 글`).toContainText("본 모의고사가 없어 모의고사 몫은 빼고 남은 비율로 셈합니다");
   await shot(page, `${no}_평가`);
   await hash(page, `${t.id}/report/${S.A}/${t.rep}?o=${S.kid[N[0]]}`);
   const habit = page.locator(".rp-sheet").first().locator("table", { hasText: "출결 점수" }).locator("tbody tr", { hasText: "가상기하" }).locator("td");
@@ -88,8 +89,12 @@ async function everywhere(page: Page, t: J, v: Record<string, [string, string, s
   await expect.soft(page.locator(".rp-sheet").first(), `${no} 리포트 출결(과목 평균)`).toContainText(f1(e.agg.att), LOAD);
   await expect.soft(rep.filter({ hasText: `${f1(e.agg.hw)}점` }).first(), `${no} 리포트 과제`).toBeVisible();
   if (e.agg.test != null) await expect.soft(rep.filter({ hasText: f1(e.agg.test) }).first(), `${no} 리포트 테스트`).toBeVisible();
+  // 모의고사를 넣지 않은 리포트의 최종 점수 = 평가 총점(모의고사 몫을 빼고 셈 — 두 곳에 같은 글)
+  await expect.soft(page.locator(".rp-kpi").first(), `${no} 리포트 최종 = 평가 총점`).toContainText(f1(e.final));
+  await expect.soft(page.getByTestId("rp-mockoff").first(), `${no} 리포트에 모의고사 몫`).toHaveText("본 모의고사가 없어 모의고사 몫은 빼고 남은 비율로 셈합니다");
   await shot(page, `${no}_리포트`);
   await hash(page, S.kid[N[0]]);
+  for (const x of ["[1차] 가상", "[2차] 가상"]) await expect.soft(page.getByRole("link", { name: `${x} · 가상 리포트 · 1주차 ~ 3주차`, exact: true }), `${no} 학생 화면: 이름이 같은 리포트는 학기로 갈림`).toBeVisible(LOAD);
   if (t === S.t2) await expect.soft(page.getByTestId("stu-course"), `${no} 학생 화면`).toContainText(n1(e.final), LOAD);
   await shot(page, `${no}_학생화면`);
 }

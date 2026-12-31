@@ -26,7 +26,7 @@ import { classes, dupName, S, today } from "./state";
 import { kidCol, kidView, nameCol, schoolTd } from "./kid_name";
 import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } from "./cond";
 import { gapDigits, lineGap } from "../../shared/core/round1";
-import { ACT_WORD, anyMock, type EvResp, type EvRow, f1, fullIn, NO_MOCK, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
+import { ACT_WORD, anyMock, type EvResp, type EvRow, f1, fullIn, MOCK_OFF, NO_MOCK, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
@@ -274,7 +274,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
   const ed = can(app, "scores_weekly", "editor");
   const g1 = schoolAt(d, r.hope1);
   const cutPts = g1 == null ? [] : Object.entries(d.cut).filter(([, v]) => v[g1] != null).map(([k, v]) => ({ round: Number(k), value: v[g1] as number }));
-  const now = today();
+  const now = today(), off = !anyMock(d.rounds, now) && Number(d.weights.mock) > 0;
   const weeks = d.weeks.filter((w) => w.from <= now); // 지난 주차까지
   const mini = (l: string, v: number | null, a: number | null) => html`<div><span>${l}</span><b>${f1(v)}</b><em>${v != null && a != null ? `반 평균보다 ${sg(v - a)}` : ""}</em></div>`;
   const nr = noRec(r); // 기록 없음: 최종 · 수학 · 과학은 빈 값('-') — 최근 모의고사 평균은 그대로
@@ -308,7 +308,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
       <tbody>${([["수학 오답노트", r.ntBy.m, r.ntM], ["과학 이론노트", r.ntBy.s, r.ntS]] as [string, Record<string, number>, number][]).map(([l, o, t]) => html`<tr><td class="l"><b>${l}</b></td>
         ${weeks.map((w) => html`<td class="c">${o[w.no] ? html`<b style="color:var(--warn)">${o[w.no]}</b>` : html`<span class="note">0</span>`}</td>`)}<td class="c"><b>${t}</b></td></tr>`)}</tbody></table></div>
     <p class="note" style="margin:4px 0 0">노트 미흡으로 적힌 횟수입니다. 기록을 쓰지 않은 주도 0으로 보입니다.</p>
-    <p class="note" style="margin-top:10px">과목 점수는 출결 · 과제 · ${EV}를 정한 비율로 더한 것입니다. 넣지 않은 과제는 B 로 셉니다. ${sheetWay(d) ? `넣지 않은 발표 · 테스트${anyMock(d.rounds, now) ? ` · ${EV}` : ""}는 0점으로 셈합니다.` : `넣지 않은 ${byCount ? "" : "발표 · "}테스트 · ${EV}는 빼고 남은 비율로 셈합니다.`}${subj(r.weak) ? ` 가장 낮은 과목: ${subj(r.weak)}` : ""}</p>
+    <p class="note" style="margin-top:10px">과목 점수는 출결 · 과제 · ${EV}를 정한 비율로 더한 것입니다. 넣지 않은 과제는 B 로 셉니다. ${sheetWay(d) ? `넣지 않은 발표 · 테스트${anyMock(d.rounds, now) ? ` · ${EV}` : ""}는 0점으로 셈합니다.${off ? ` ${MOCK_OFF}.` : ""}` : `넣지 않은 ${byCount ? "" : "발표 · "}테스트${off ? "" : ` · ${EV}`}는 빼고 남은 비율로 셈합니다.${off ? ` ${MOCK_OFF}.` : ""}`}${subj(r.weak) ? ` 가장 낮은 과목: ${subj(r.weak)}` : ""}</p>
     ${mockFromScores(app, r.student_id, r.name)}`;
 }
 

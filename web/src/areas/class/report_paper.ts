@@ -47,6 +47,8 @@ export interface Resp {
   periods?: Period[]; saved?: boolean;
   /** 발표(count · grade) · 테스트(week · review) 셈 방식 — '학습 태도' 표 머리 이름 */
   act_mode?: string; test_mode?: string;
+  /** 넣은 모의고사가 없어 모의고사 몫을 빼고 셈한 리포트 */
+  mock_off?: boolean;
   /** 환산 비율이 잘못 저장된 회(없으면 칸이 없음) */
   bad_rounds?: BadRound[];
   /** 환산 만점이 200 이 아닌 회(없으면 칸이 없음) — 화면 알림만, 종이에는 넣지 않는다 */
