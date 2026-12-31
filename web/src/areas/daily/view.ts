@@ -7,7 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import "./daily.css";
 import { href, markQ, qChanged, withQ } from "../../shared/core/route";
-import { ask, mdw, ymd } from "../../shared/ui/ui";
+import { ask, every, mdw, ymd } from "../../shared/ui/ui";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, condBar, head, screenNav, withHead } from "../../shell/layout";
@@ -122,12 +122,18 @@ function lockWhy(app: App): string {
 }
 
 /** 이 날을 보기 시작한 때의 오늘 — 켜 둔 채 자정을 넘기면 어제 장부에 이어 치지 않게 알린다. 1분마다 날이 바뀌었는지만 본다(바뀌면 한 번 다시 그림) */
-const SINCE = { day: "", on: "", tick: 0 };
+const SINCE = { day: "", on: "", seen: "", watch: false };
 function rolled(app: App): TemplateResult | typeof nothing {
   if (SINCE.day !== D.day) Object.assign(SINCE, { day: D.day, on: nowDay() });
-  clearInterval(SINCE.tick);
-  const t = nowDay();
-  SINCE.tick = window.setInterval(() => { if (app.route.menu !== "daily") clearInterval(SINCE.tick); else if (nowDay() !== t) app.redraw(); }, 60_000);
+  const t = SINCE.seen = nowDay();
+  if (!SINCE.watch) {
+    SINCE.watch = true;
+    every(60_000, () => {
+      if (app.route.menu !== "daily") return SINCE.watch = false; // 메뉴를 나가면 멈추고, 다시 들어오면 새로 본다
+      if (nowDay() !== SINCE.seen) app.redraw();
+      return true;
+    });
+  }
   if (SINCE.on !== D.day || t <= D.day) return nothing;
   return html`<div class="daily-lock bad" role="alert" data-testid="daily-rolled">날짜가 바뀌었습니다. 오늘은 ${mdw(t)}이고, 지금 보는 날은 ${mdw(D.day)}입니다. 여기에 넣으면 ${mdw(D.day)} 줄로 들어갑니다.
     <button class="btn sm" @click=${() => void goDay(app, t, "day")}>오늘로 가기</button></div>`;
