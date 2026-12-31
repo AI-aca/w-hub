@@ -10,7 +10,7 @@ import { html, nothing, render, type TemplateResult } from "lit-html";
 import { logo } from "../core/brand";
 import { onlyHere, parseRoute, replaceHash } from "../core/route";
 import { type ErrRow, errRow } from "./dlgerr";
-import { leaveOk, wordsFor } from "./leave_wait";
+import { leaveCell, leaveOk, wordsFor } from "./leave_wait";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
@@ -183,7 +183,8 @@ if (typeof window !== "undefined") {
       reverting = null;
       if (back) { cur = idxOf() ?? cur; here = onlyHere(); return; }
     }
-    const old = hashOf(e.oldURL), now = location.hash, at = idxOf();
+    const old = hashOf(e.oldURL), now = location.hash, at = idxOf(); // 화면이 바뀌거나 뒤로 · 앞으로 가기면(? 뒤만 바뀌어도) 쓰던 칸을 먼저 떠난다. 화면이 스스로 바꾼 조건(찾기 칸 …)이면 두고
+    if (pathOf(old) !== pathOf(now) || (at != null && at !== cur)) leaveCell(old);
     for (const x of OPEN) if (x.sheet && old !== now && x.keep?.(now) && (x.dirty() || x.leave?.("move"))) console.error("keep 으로 남는 옆 창에 고친 것·저장 중이 있습니다 — keep 은 고친 칸이 남지 않는 옆 창에만 씁니다");
     const shut = closing(old, now), gs = () => GUARDS.filter((g) => held(g) && g.leaves(old, now));
     const left = () => closing(old, now).some((x) => x.dirty()) || !!gs().length || !!leaveAsk(closing(old, now));
@@ -191,8 +192,7 @@ if (typeof window !== "undefined") {
     e.stopImmediatePropagation();
     // 되돌리는 걸음: 링크로 새로 쌓인 칸이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로, 같은 칸을 바꿔 적었으면(replaceHash) 그 칸의 주소만 되돌림
     const r = at == null ? -1 : cur - at;
-    if (r === 0) { history.replaceState(history.state, "", old); here = onlyHere(); }
-    else { reverting = old; history.go(r); }
+    if (r === 0) { history.replaceState(history.state, "", old); here = onlyHere(); } else { reverting = old; history.go(r); }
     if (leaving) return;
     leaving = true;
     void leaveOk(openChoice, gs, left, () => askMove(gs(), leaveAsk(closing(old, now)), now), now).then((go) => {

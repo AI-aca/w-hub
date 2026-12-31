@@ -23,7 +23,7 @@
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { saidCount, shownSomewhere } from "./dlgerr";
 import { type Band, gotRead, gotSave, lostReads, lostSave, missRead, missSave, readAgain, readHandled, unbandAll } from "./net_lost";
-import { onHere } from "./net_here";
+import { onHere } from "./net_here"; import { keptWords, unsureMsg } from "./leave_wait";
 import { after, bandSaid, inLoop, toast } from "./ui";
 
 /** 읽기만 하는 서버 동작(이 밖은 저장으로 본다). 이름 목록만 빌드 때 web/vite.config.ts 가 tests/server/race_map.json 에서 뽑아 넣는다
@@ -344,11 +344,11 @@ function showBand(msg: string, kind: Band, unsure = ""): void {
   ui.band = kind !== "write"
     ? line("net-band", "alert", `${old ? "새로 불러오지 못했습니다(지금 보이는 것은 앞 자료입니다)" : "불러오지 못했습니다"}: ${msg}`, btn("다시 시도", () => location.reload()), close)
     : unsure
-      ? line("net-band", "alert", `저장됐는지 알 수 없습니다: ${msg} 저장됐는지 확인하려면 [다시 불러오기]를 누르세요.`, btn("다시 불러오기", () => location.reload()), close)
+      ? line("net-band", "alert", unsureMsg(msg), btn("다시 불러오기", () => location.reload()), close)
       : line("net-band", "alert", `서버가 처리하지 못했습니다: ${msg}`, close);
   box().appendChild(ui.band);
-  bandSaid(msg); // 같은 글이 알림·창 안 오류 줄에도 있으면 띠 하나만
-  place();
+  bandSaid(msg); place(); // bandSaid: 같은 글이 알림·창 안 오류 줄에도 있으면 띠 하나만
+  if (unsure) { const b = ui.band; after(0, () => { keptWords(b); place(); }); }
 }
 function showConn(): void {
   if (ui.conn) return;

@@ -8,6 +8,23 @@ import { after } from "./ui";
 export const wordsFor = (now: string | undefined, s: string): string => now !== undefined ? s
   : s.replace(/(?:다른 학생으로 )?옮기면(?![\s\S]*옮기면)/, "로그아웃하면").replace(/옮겨도(?![\s\S]*옮겨도)/, "로그아웃해도").replace(/옮기기$/, "로그아웃");
 
+/** 화면을 옮기기 바로 앞(묻기 전 · 그리기 전): 본문에서 쓰던 글 칸을 떠나게 해, 그 저장이 앞 화면의 것(과정 · 학기 · 시험)으로 나가고 틀린 값은 떠나기 전에 빨간 칸이 되게 한다(틀110, 총괄 01-01).
+ *  뒤로 가기는 칸을 떠나지 않은 채 옮긴다 — 두면 칸이 지워지면서 저장이 불리는데 그때는 화면 값이 이미 새 과정이고, 빨간 칸은 옮긴 뒤에 생겨 다른 화면에서 늦게 물었다.
+ *  old = 떠나는 주소: 주소는 벌써 바뀌어 있으므로 칸을 떠나는 동안만 되돌려 둔다(칸의 처리가 부르는 다시 그리기가 새 화면을 먼저 그리지 않게) */
+export function leaveCell(old: string): void {
+  const el = document.activeElement, now = location.hash;
+  if (!(el instanceof HTMLElement && el.closest("main") && el.matches("textarea, input:not([type=checkbox], [type=radio])"))) return;
+  history.replaceState(history.state, "", old);
+  try { el.blur(); } finally { history.replaceState(history.state, "", now); }
+}
+/** 지금 새로 불러오면 잃는 것(쓰던 글 · 보내는 중인 저장)이 있는가 — 창을 닫을 때 화면마다 거는 경고(beforeunload)에 그대로 묻는다(새 목록을 따로 두지 않게) */
+export const wouldLose = (): boolean => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+/** '저장됐는지 알 수 없습니다' 띠(net.ts)의 끝 글: 화면에 잃을 글이 있으면 [다시 불러오기]를 권하지 않는다 */
+const LOOK = "저장됐는지 확인하려면 [다시 불러오기]를 누르세요.", KEPT = "쓴 글은 이 화면에 남아 있습니다. 같은 화면의 저장을 다시 눌러 주세요.";
+export const unsureMsg = (msg: string): string => `저장됐는지 알 수 없습니다: ${msg} ${LOOK}`;
+/** 띠를 띄운 뒤 화면이 실패를 다 받고 나서('저장하는 중' 표시가 풀린 뒤) 본다 */
+export const keptWords = (band: HTMLElement): void => { const s = band.firstElementChild; if (s?.textContent?.endsWith(LOOK) && wouldLose()) s.textContent = s.textContent.slice(0, -LOOK.length) + KEPT; };
+
 const SHOW = 300, LONG = 15_000;
 export interface SaveWait {
   /** 보내는 중이면 답을 기다리는 약속(true = 저장됨), 아니면 null */
