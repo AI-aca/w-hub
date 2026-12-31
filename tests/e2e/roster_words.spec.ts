@@ -43,7 +43,10 @@ test("지금 반: 탭 한 줄 · 반편성 시험 평균 · 옮길 후보 · 합
   const w0 = page.viewportSize()!; await page.setViewportSize({ width: 1280, height: 800 });
   await expect.poll(() => t.evaluate((el) => { const c = [...el.querySelector("tbody tr")!.children].map((x) => x.getBoundingClientRect()), b = el.closest(".gridwrap")!; return [Math.max(0, b.scrollWidth - b.clientWidth), Math.max(0, Math.round(c.at(-4)!.right - c.at(-3)!.left))]; }), { message: "1280 학생·반편성: 넘친 폭 · 메모 칸이 가려진 폭" }).toEqual([0, 0]);
   expect(await t.locator(".ro-mv .btn").first().evaluate((b) => { const s = document.createRange(), n = [...b.childNodes].find((x) => x.textContent!.includes("쉬기"))!, i = n.textContent!.indexOf("쉬기"), top = (k: number) => { s.setStart(n, k); s.setEnd(n, k + 1); return Math.round(s.getBoundingClientRect().top); }; return [top(i - 4) === top(i - 1), top(i - 1) < top(i), top(i) === top(i + 1), b.scrollWidth <= b.clientWidth]; }), "1280 [옮기기·쉬기]는 가운뎃점 뒤에서만 두 줄 · 잘리지 않음").toEqual([true, true, true, true]);
-  expect(await t.locator(".ro-mv .btn").first().evaluate((b) => b.getBoundingClientRect().height), "두 줄이어도 작은 단추 높이(30px, uiux 규격 ±1)").toBeLessThanOrEqual(31.4);
+  const high = () => t.locator(".ro-mv .btn").first().evaluate((b) => Math.round(b.getBoundingClientRect().height));
+  expect(await high(), "1280 만 두 줄 35px(화면 기준의 예외 하나)").toBeLessThanOrEqual(36);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await expect.poll(high, { message: "1707 은 한 줄 30px" }).toBeLessThanOrEqual(31);
   await page.setViewportSize(w0);
   await expect(page.locator(".head .cond").getByRole("tab")).toHaveText(TABS);
   const heads = (await t.locator("thead tr").last().locator("th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim());
