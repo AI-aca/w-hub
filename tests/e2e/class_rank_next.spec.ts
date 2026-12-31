@@ -251,7 +251,7 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   const t1 = id(m.terms, "1차"), t2 = id(m.terms, "2차"), a1 = id(m.classes, "나1반"), a2 = id(m.classes, "나2반"), subject_id = id(m.subjects, "대수");
   const d = await call(request, "sessionSave", { term_id: t1, on_date: plus(-10), start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [a1, a2].map((class_id) => ({ class_id, subject_id, staff_id: null })) });
   const d2 = await call(request, "sessionSave", { term_id: t2, on_date: today, start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [a1, a2].map((class_id) => ({ class_id, subject_id, staff_id: null })) });
-  const KIDS: [string, number | null][] = [["가상남음", a1], ["가상옮김", a1], ["가상빠짐", a1], ["가상빠짐둘", a2], ["가상반없음", null], ["가상휴회중", a2], ["가상새학생", a2]], K: J = {};
+  const KIDS: [string, number | null][] = [["가상휴회중", a2], ["가상빠짐둘", a2], ["가상반없음", null], ["가상옮김", a1], ["가상빠짐", a1], ["가상새학생", a2], ["가상남음", a1]], K: J = {};
   for (const [name, cls] of KIDS) {
     K[name] = (await call(request, "studentSave", { name })).id;
     await call(request, "rosterAdd", { course_id: c, student_ids: [K[name]] });
@@ -260,8 +260,15 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   }
   const v = (await call(request, "rosterList", { course_id: c })).rows.find((x: J) => x.student_id === K.가상휴회중).ver;
   await call(request, "classPause", { course_id: c, student_id: K.가상휴회중, paused: true, on_date: plus(-5), from_ver: v });
+  // 이름이 같은 새 학생 둘(2번을 먼저 넣음 — 넣은 차례가 아니라 번호 차례로 보여야)
+  const same: string[] = [];
+  for (const name_no of [2, 1]) {
+    const { id: sid } = await call(request, "studentSave", { name: "가상한이름", name_no }); same.push(sid);
+    await call(request, "rosterAdd", { course_id: c, student_ids: [sid] });
+    await call(request, "rosterSave", { course_id: c, student_id: sid, field: "class_id", value: a1 });
+  }
   // 새 학생만 오늘 등록, 나머지는 1차가 시작할 때 등록한 것으로
-  sql(`update class.change_log set at = at - interval '35 days' where course_id = ${c} and target = 'roster' and student_id <> '${K.가상새학생}'`);
+  sql(`update class.change_log set at = at - interval '35 days' where course_id = ${c} and target = 'roster' and student_id <> all('{${[K.가상새학생, ...same].join()}}'::uuid[])`);
 
   await enter(page, "owner@test.kr", "원장", `class/${t1}/roster/next/${t2}`);
   const pickOf = (n: string) => page.getByLabel(`${n} 새 학기 반`);
@@ -270,12 +277,19 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await pickOf("가상남음").selectOption({ label: "나1반" }); await pickOf("가상옮김").selectOption({ label: "나2반" });
   await page.getByRole("button", { name: "임시 저장 (2명)" }).click();
   await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeDisabled(LOAD);
+  // 이름 차례는 화면이 정한다: 서버가 거꾸로 보내도(DB 의 글자 정렬은 기계마다 다름) 가나다 → 학교 → 번호 차례. 두 번째로 열 때는 온 그대로
+  await page.route(API, async (route) => {
+    if ((route.request().postDataJSON() as J)?.action !== "nextPreview") return route.fallback();
+    const res = await route.fetch(), j = await res.json();
+    await route.fulfill({ response: res, json: { ...j, changes: [...j.changes].reverse(), unplanned: [...j.unplanned].reverse() } });
+  });
   await page.getByRole("button", { name: "새 학기에 넣기" }).click();
   const drop = dlg(page).getByTestId("next-drop");
   await expect(drop).toContainText("2차 반 예정이 없는 학생 4명 — 2차에서 빠집니다(1차 기록 · 평가 · 리포트는 그대로 남습니다)", LOAD);
   await expect(drop.locator(".chip")).toHaveText(["가상반없음 · 반 없음", "가상빠짐 · 나1반", "가상빠짐둘 · 나2반", "가상휴회중 · 나2반"]);
   await expect(drop).toContainText("잘못 빠진 학생이 있으면 닫고 반을 넣으세요.");
-  await expect(dlg(page).getByTestId("next-keep").locator(".chip")).toHaveText(["가상새학생 · 나2반"]);
+  await expect(dlg(page).getByTestId("next-keep").locator(".chip")).toHaveText(["가상새학생 · 나2반", "가상한이름 (1) · 나1반", "가상한이름 (2) · 나1반"]);
+  await page.unroute(API);
   await shot(page, 13, "적용창_빠지는학생");
   await shot(page, 13, "적용창_빠지는학생", 1280);
   // 잘못 빠진 학생: 창을 닫고 예정을 넣는다

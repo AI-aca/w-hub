@@ -6,11 +6,12 @@ import { defineAction } from "../../lib/registry.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numMsg } from "../../lib/util.ts";
 import { type Adm, admission, type Cut, cutBySchool, recommend, SCHOOL_NAMES, SCHOOLS, schoolOf } from "../../lib/weekly_admit.ts";
-import { type Carried, evaluate, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
+import type { SciSplit } from "../../lib/class_sci.ts";
+import { type Carried, evaluate, mean, rankOf, type Rec, type Review, type Row, type Session, type Subject } from "../../lib/weekly_eval.ts";
 import { type EPart, type EScore, type ExamS, areasOf, badTook, examOf, examStats } from "../../lib/exam_calc.ts";
 import { FULL, fullOf } from "../../lib/mock_full.ts";
 import { type MockData, skipNotes, termMockData } from "../../lib/class_mock.ts";
-import { membersOf, stay } from "../../lib/class_on.ts";
+import { keepOf, lostKid, membersOf } from "../../lib/class_on.ts";
 import { type SubCell, subjectsOn, trackOf } from "../../lib/class_track.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
 import { rules } from "./actions.ts";
@@ -50,18 +51,19 @@ export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 export async function examWorld(tx: Tx, t: { id: number; course_id: number }, given?: MockData, /** 그만뒀어도 넣을 학생(만든 리포트의 명단) */ keep?: Set<string>) {
   const kept = [...(keep ?? [])];
   // 서로 기대지 않는 읽기는 한꺼번에 보낸다(같은 연결에 차례로 쌓여 결과는 같고, 왕복 기다림만 준다 — 첫 화면 속도)
-  const [r, subjects, classes, enr, mem, mocks] = await Promise.all([
+  const [r, subjects, classes, enr0, mem, mocks] = await Promise.all([
     rules(tx, t.course_id, t.id),
     tx`select id::int as id, name, category, sort from class.subjects where course_id = ${t.course_id} order by sort, id` as unknown as Promise<Subject[]>,
     tx`select id::int as id, name, sort, rank_grp, cap from class.classes where course_id = ${t.course_id} order by sort, name, id`,
     tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2, e.status
                        from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
-                       where e.course_id = ${t.course_id} and (e.status in ('active', 'paused') or e.student_id = any(${kept}::uuid[])) order by k.sort nulls last, s.name, s.name_no`,
+                       where e.course_id = ${t.course_id} order by k.sort nulls last, s.name, s.name_no`,
     membersOf(tx, t.course_id),
     given ?? termMockData(tx, t.id),
   ]);
   const cw = { m: Number(r.cat_weights?.["수학"] ?? 60), s: Number(r.cat_weights?.["과학"] ?? 40) };
-  for (const sid of kept) { const m = mem.get(sid); if (m) mem.set(sid, { ...m, e: stay(m.e) }); }
+  for (const sid of kept) { const m = mem.get(sid); if (m) mem.set(sid, { ...m, e: keepOf(m.e) }); }
+  const enr = enr0.filter((e) => { const m = mem.get(e.student_id as string); return !!m && !lostKid(m); }); // 그만둔 날이 있는 학생도 든다 — 쓰는 곳이 그 날의 반(classOn)으로 거른다
   const track = trackOf(mem);
   // 특강 학생 = 이 과정에 수강 등록이 있는 학생(그만둔 학생 포함 — 그 회차에 수강생이었을 수 있다)
   const course = new Set(mem.keys());
@@ -121,7 +123,9 @@ export async function examWorld(tx: Tx, t: { id: number; course_id: number }, gi
   const areasEval = (no: number, sid: string) => areasOf(statsOf(no), sid, evalName);
   /** 그 회 환산 만점(수학 · 과학) — 모의고사 만점 × 환산 비율 */
   const convMax = (no: number) => { const S = statsOf(no), c = ratioOf(no); return { m: c && (S.mx ?? 0) * c.km, s: c && (S.sx ?? 0) * c.ks }; };
-  return { rules: r, cw, subjects, classes, enr, track, rounds, parts: parts0, scores: scores0, partsOf, partSubjects, keyName, evalNames, names, course, statsOf, ofEval, areasEval, convMax,
+  // 과학 반으로 세는 과목(0060): 과학 반을 따로 둔 학생이 있을 때만 — 없으면 빈 묶음이라 모든 셈이 전과 같다
+  const sciIds = new Set(track.split ? subjects.filter((s) => s.category === "과학").map((s) => s.id) : []);
+  return { sciIds, rules: r, cw, subjects, classes, enr, track, rounds, parts: parts0, scores: scores0, partsOf, partSubjects, keyName, evalNames, names, course, statsOf, ofEval, areasEval, convMax,
     max: (no: number) => statsOf(no).max, courseId: t.course_id }; // courseId: classes 를 읽은 과정(evalData 가 반 확인에 씀)
 }
 export type World = Awaited<ReturnType<typeof examWorld>>;
@@ -167,7 +171,7 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
   const records = P.records.filter((x) => x.hc && idSet.has(x.student_id as string) && sIds.has(x.session_id as number));
   const reviews = P.reviews.filter((x) => idSet.has(x.student_id as string) && (x.on_date == null || x.on_date <= upto));
   const cells = (P.cells as unknown as SubCell[]).filter((c) => c.on_date <= upto).sort((a, b) => a.on_date.localeCompare(b.on_date)), today = todayKST();
-  const subjectsOf = (sid: string) => subjectsOn(tr, sid, cells, upto, today);
+  const subjectsOf = (sid: string) => subjectsOn(tr, sid, cells, upto, today, W.sciIds.size ? (id) => W.sciIds.has(id) : undefined);
   const r = W.rules;
   return evaluate({
     rules: { weights: r.weights, hw_scale: r.hw_scale, note_penalty: Number(r.note_penalty), cat_weights: r.cat_weights ?? { 수학: 60, 과학: 40 },
@@ -179,6 +183,24 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
     exam: { none: !P.picked && !W.rounds.some((x) => x.has || (x.date && x.date <= todayKST())), rounds: W.rounds.filter((x) => P.picked || x.date <= upto).map((x) => x.round), of: W.ofEval, areasOf: W.areasEval, badOf: (no, sid) => badTook(W.statsOf(no), sid) },
     subjectsOf,
   });
+}
+
+/** 과학 과목의 반 자료(0060 — 과학 반을 따로 둔 학생이 있을 때만 부른다): 그 날의 과학 반마다 평가가 있는 학생. 수학 반이 다른 학생도 과학 반이 같으면 함께 든다.
+ *  학생 차례는 반 → 이름(집중관리 가벼운 길 focusLight 와 같음). 반마다 부르므로 한 번 센 것을 기억한다 */
+type SciOut = { by: Map<number, Row[]>; of: Map<string, number> };
+const sciMemo = new WeakMap<TermPre, Map<string, SciOut>>();
+function sciClasses(P: TermPre, on: string, upto: string): SciOut {
+  const M = sciMemo.get(P) ?? new Map<string, SciOut>(), key = `${on}|${upto}`, hit = M.get(key);
+  sciMemo.set(P, M);
+  if (hit) return hit;
+  const W = P.world, at = new Map(W.classes.map((k, i) => [k.id as number, i])), home = (s: Record<string, unknown>) => at.get(W.track.classOn(s.student_id as string, on)!) ?? -1;
+  const of = new Map<string, number>(), by = new Map<number, Row[]>();
+  const all = W.enr.filter((e) => home(e) >= 0).sort((a, b) => home(a) - home(b) || String(a.name).localeCompare(String(b.name), "ko") || Number(a.name_no) - Number(b.name_no));
+  for (const e of all) { const k = W.track.sciOn(e.student_id as string, on); if (k != null) of.set(e.student_id as string, k); }
+  for (const r of evalOf(P, all, upto).list) { const k = of.get(r.student_id); if (k != null) by.set(k, [...(by.get(k) ?? []), r]); }
+  const out = { by, of };
+  M.set(key, out);
+  return out;
 }
 
 /** 반 하나의 평가. upto: 이 날짜까지의 기록·시험만(집중관리·리포트 n차 기준), 없으면 전체.
@@ -212,7 +234,16 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
   // 모의 몫이 과목마다일 때, 이은 모의고사에 같은 이름의 과목 칸이 없는 과목(그 과목은 모의 몫 없이 셈 — 화면이 알린다)
   const named = new Set(W.evalNames);
   const mockMiss = r.mock_mode === "subject" && named.size ? out.subjects.filter((s) => !named.has(s.name) && out.rows.some((x) => x.comp[s.id])).map((s) => s.name) : [];
-  return { ...out, mockMiss, rules: r, cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[], rounds: W.rounds.map((x) => ({ round: x.round, id: x.id, name: x.name, date: x.date, has: x.has, ...(x.bad ? { bad: x.bad } : {}), ...(x.full ? { full: x.full } : {}) })) };
+  // 과목마다의 반(0060): 과학 과목은 이 반을 과학 반으로 둔 학생끼리. 과목 반 평균(st.sub)도 그 학생들로 — 과학 반을 따로 둔 학생이 없으면 전과 같다
+  const far = W.sciIds.size ? sciClasses(P, on, upto) : null, listIn = (k: number, sub: number): Row[] => far!.by.get(k)?.filter((x) => x.sub[sub] != null) ?? [];
+  const subsAt = (k: number): typeof out.st.sub => ({ ...out.st.sub, ...Object.fromEntries([...W.sciIds].map((id) => [id, mean(listIn(k, id).map((x) => x.sub[id]))])) });
+  const st = far ? { ...out.st, sub: subsAt(classId) } : out.st;
+  // 과학 반이 다른 학생이 견줄 과목 반 평균(subs) · 이 반의 과학 과목마다 듣는 학생(lists) · 글에 함께 적을 과학 반(marks). lib/class_sci.ts subListOf · stOf · sciMarkOf 로 읽는다
+  const other = far ? out.rows.filter((x) => (far.of.get(x.student_id) ?? classId) !== classId) : [];
+  const split: SciSplit | null = far ? { subs: new Map(other.map((x) => [x.student_id, subsAt(far.of.get(x.student_id)!)])), lists: new Map([...W.sciIds].map((id) => [id, listIn(classId, id)])),
+    marks: new Map(other.map((x) => [x.student_id, tr.sciMark(x.student_id, on)])) } : null;
+  return { ...out, st, mockMiss, rules: r, ...(split ? { split } : {}),
+    cut: P.cut, on, upto: o.upto ?? null, rows: out.rows as XRow[], list: out.list as XRow[], rounds: W.rounds.map((x) => ({ round: x.round, id: x.id, name: x.name, date: x.date, has: x.has, ...(x.bad ? { bad: x.bad } : {}), ...(x.full ? { full: x.full } : {}) })) };
 }
 export type EvalD = Awaited<ReturnType<typeof evalData>>;
 
@@ -228,9 +259,19 @@ export async function groupRank(tx: Tx, t: { id: number; course_id: number }, gr
   const finals = list.map((r) => r.final!);
   const subIds = P.world.subjects.map((s) => s.id);
   const subVals = new Map(subIds.map((id) => [id, list.filter((r) => r.sub[id] != null).map((r) => r.sub[id])]));
+  // 과학 과목의 석차는 그 학생의 과학 반(묶음이면 과학 반이 든 묶음)끼리(0060 — 과학 반을 따로 둔 학생이 있을 때만)
+  const W = P.world, day = ds[0]?.on ?? on ?? todayKST(), far = W.sciIds.size ? sciClasses(P, day, "9999-12-31") : null, pool = new Map<string, number[]>();
+  const grpOf = (k: number) => (grp.rank_grp ? String(W.classes.find((c) => c.id === k)?.rank_grp || `c:${k}`) : `c:${k}`);
+  const valsOf = (sid: string, id: number): number[] => {
+    const k = W.sciIds.has(id) ? far!.of.get(sid) : undefined;
+    if (k == null) return subVals.get(id)!;
+    const key = `${grpOf(k)}|${id}`;
+    if (!pool.has(key)) pool.set(key, [...far!.by].filter(([c]) => grpOf(c) === grpOf(k)).flatMap(([, L]) => L.filter((r) => r.sub[id] != null).map((r) => r.sub[id])));
+    return pool.get(key)!;
+  };
   const rows = list.map((r) => ({
     row: r, rank: rankOf(finals, r.final!),
-    sub: Object.fromEntries(subIds.filter((id) => r.sub[id] != null).map((id) => [id, { total: r.sub[id], rank: rankOf(subVals.get(id)!, r.sub[id]) }])) as Record<number, { total: number; rank: number }>,
+    sub: Object.fromEntries(subIds.filter((id) => r.sub[id] != null).map((id) => [id, { total: r.sub[id], rank: rankOf(valsOf(r.student_id, id), r.sub[id]) }])) as Record<number, { total: number; rank: number }>,
   })).sort((a, b) => a.rank - b.rank || a.row.name.localeCompare(b.row.name, "ko"));
   return { on: ds[0]?.on ?? on ?? todayKST(), classes: cls.map((k) => k.id as number), rows, subjects: ds[0]?.subjects ?? [] };
 }

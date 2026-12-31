@@ -146,6 +146,36 @@ Deno.test({ name: "학생 목록 · 입시 목록 · 변경 기록 · 홈: 모�
   ok(JSON.stringify(ok200(await W(T.owner, "homeData"))).includes("쌍영일 (2)"), "홈 최근 작업");
 }});
 
+Deno.test({ name: "가르는 글의 답: 둘 · 셋 · 없음 · 보관 · 합쳐진 줄 · 다른 작업공간 / 학생 300명 명단에 명부 3천 명이어도 0.1초 안", ...opts, fn: async () => {
+  const { sameNamesOf, sameNumbers } = await import("../../supabase/functions/api/lib/same_name.ts");
+  const undo = new Error("되돌림"), G = "가상갈중";
+  await sql.begin(async (tx) => {
+    const T0 = tx as unknown as Parameters<typeof sameNamesOf>[0];
+    const [cb] = await tx`select id::int as id from org.centers where workspace_id = 'yonsei' order by id limit 1`;
+    const add = async (name: string, name_no = 0, o: J = {}) => (await tx`insert into people.students (workspace_id, name, name_no, school_name, center_id, status) values (${o.ws ?? "weiz"}, ${name}, ${name_no}, ${o.school ?? G}, ${o.ws ? cb.id : C[names[0]]}, ${o.status ?? "active"}) returning id::text as id`)[0].id as string;
+    const two = [await add("갈둘"), await add("갈둘", 1)], three = [await add("갈셋"), await add("갈셋", 2), await add("갈셋", 3)], solo = await add("갈혼자");
+    const other = [await add("갈혼자", 0, { ws: "yonsei" }), await add("갈둘", 0, { ws: "yonsei" })];
+    eq(await sameNamesOf(T0, two), { [two[0]]: "(1)", [two[1]]: "(2)" }, "둘");
+    eq(await sameNamesOf(T0, [two[1]]), { [two[1]]: "(2)" }, "명단에 하나만 있어도 명부의 차례");
+    eq(await sameNamesOf(T0, three), { [three[0]]: "(1)", [three[1]]: "(2)", [three[2]]: "(3)" }, "셋");
+    eq([await sameNamesOf(T0, [solo]), await sameNamesOf(T0, []), await sameNumbers(T0, [solo])], [{}, {}, {}], "없음 · 다른 작업공간의 같은 이름은 세지 않음 · 빈 명단");
+    eq(await sameNamesOf(T0, other), {}, "작업공간 B 의 명단: 작업공간 A 의 같은 이름은 세지 않음");
+    eq(await sameNumbers(T0, [...two, solo]), { [two[0]]: 1, [two[1]]: 2 }, "번호만");
+    // 보관한 학생은 세고, '같은 학생 확인'에서 합쳐져 보관된 줄은 세지 않는다
+    const kept = [await add("갈보관", 0, { status: "archived" }), await add("갈보관", 1)], gone = [await add("갈합침", 0, { status: "archived" }), await add("갈합침", 1)];
+    await tx`insert into people.merge_queue (workspace_id, source, source_key, status, payload) values ('weiz', 'test', 'gal-1', 'done', ${tx.json({ decision: { archived: gone[0] } })})`;
+    eq(await sameNamesOf(T0, [kept[1], gone[1]]), { [kept[1]]: "(2)" }, "보관은 셈 · 합쳐진 줄은 안 셈");
+    // 속도: 이름마다 색인을 훑던 때는 300명에 0.2초가 걸렸다(명부 3천 명). 세 번 가운데 값
+    const many = (await tx`insert into people.students (workspace_id, name, school_name, center_id) select 'weiz', '갈많은' || g, ${G}, ${C[names[0]]} from generate_series(1, 3000) g returning id::text as id`).map((r) => r.id as string);
+    await tx`analyze people.students`; // 통계가 없으면 DB 가 느린 길을 고르지 않아 옛 질의도 빨랐다(운영 DB 는 저절로 모은다)
+    const ms: number[] = [];
+    for (let i = 0; i < 3; i++) { const a = performance.now(); eq(await sameNamesOf(T0, [...many.slice(0, 298), ...two]), { [two[0]]: "(1)", [two[1]]: "(2)" }); ms.push(Math.round(performance.now() - a)); }
+    console.log(`가르는 글 300명(명부 3천) ms=${JSON.stringify(ms)}`);
+    ok(ms.sort((a, b) => a - b)[1] < 100, `가운데 ${ms[1]}ms`);
+    throw undo;
+  }).catch((e) => { if (e !== undo) throw e; });
+}});
+
 Deno.test({ name: "뒷정리: 이 시험이 만든 가상 시험 · 학생을 지움", ...opts, fn: async () => {
   await sql`delete from assess.attempts where assessment_id in (select id from assess.assessments where workspace_id = 'weiz' and school_year = ${Y})`;
   await sql`update assess.assessments set status = 'deleted' where workspace_id = 'weiz' and school_year = ${Y}`;
