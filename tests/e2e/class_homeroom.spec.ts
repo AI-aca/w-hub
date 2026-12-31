@@ -15,7 +15,7 @@ test.describe.configure({ mode: "serial", timeout: 120_000 }); // 처음 여는 
 test.beforeAll(resetDb);
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
-const S: J = {}, PR = 0;
+const S: J = {}, PR = 946;
 const dlg = (page: Page) => page.locator("dialog[open]");
 
 async function token(rq: APIRequestContext, email: string): Promise<string> {
