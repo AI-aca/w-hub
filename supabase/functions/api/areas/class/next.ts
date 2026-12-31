@@ -212,7 +212,9 @@ export default [
         } else {
           const ms: MoveRow[] = await movesOf(tx, nt.course_id, ch.student_id);
           const from = e.status === "left" ? e.class_id as number | null : classOn({ student_id: ch.student_id, class_id: e.class_id as number | null, status: String(e.status) }, ms, nt.starts_on);
-          if (ch.to_class !== from) { // 반이 없던 학생도 '입반' 한 줄 — 줄이 없으면 앞 학기에도 이 반이던 것으로 보인다
+          // 수학 반을 바꾸는 예정일 때만 시작일의 반과 견준다 — 과학 반만 · 휴회만 예정한 학생이 시작 뒤에 반을 옮겼으면 옮기기 전 날의 반이 새 반으로 바뀌던 것
+          const turn = (e.status === "left" || ch.to_class !== (e.class_id ?? null)) && ch.to_class !== from;
+          if (turn) { // 반이 없던 학생도 '입반' 한 줄 — 줄이 없으면 앞 학기에도 이 반이던 것으로 보인다
             await addMove(tx, me.email, { course_id: nt.course_id, student_id: ch.student_id, on_date: nt.starts_on, from_class: from, to_class: ch.to_class, kind: from == null ? "입반" : "새학기", note: "새학기 반 나누기" });
           }
           // 휴회한 채 그만둔 학생이 다시 수강하면 열린 휴회도 닫는다(roster.ts rosterWrite 와 같게)
@@ -224,7 +226,7 @@ export default [
                    where course_id = ${nt.course_id} and student_id = ${ch.student_id}`;
           const sciMoved = await putNext();
           if (e.status === "left") { made++; await enrollLog(tx, me.email, ws, { what: "다시 수강", course_id: nt.course_id, course, student_id: ch.student_id, changes: { "수강 상태": [STATUS_KO.left, st === "paused" ? "휴회" : "수강 중"] } }); }
-          else if (ch.to_class !== from || sciMoved) moved++;
+          else if (turn || sciMoved) moved++;
           // (휴회만: 반은 그대로, 아래에서 휴회 줄)
         }
         if (ch.pause) {

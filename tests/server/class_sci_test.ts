@@ -410,4 +410,21 @@ Deno.test({ name: "새 학기: 과학 반 예정 · 인원 · 미리 보기 · �
   const c = (await O("nextPreview", { next_term_id: I.t2 })).changes.find((k: J) => k.student_id === z); eq([c.action, /과학 반을 옮긴/.test(c.why)], ["건너뜀", true]);
 }});
 
+Deno.test({ name: "새 학기: 학기 시작 뒤 수학 반을 옮긴 학생에게 지금 반 그대로 과학 반만 · 휴회만 예정한 것을 적용해도 옮기기 전 날의 반은 그대로", ...opts, fn: async () => {
+  const next = { term_id: w.terms[0], next_term_id: I.t2 };
+  for (const [n, plan] of [[18, { sci_class_id: I.W4 }], [19, { paused: true }], [21, { class_id: null, paused: true }], [22, {}]] as [number, J][]) {
+    const x = w.students[n], c = I.W1 as number, to = I.W2 as number, sci = "sci_class_id" in plan;
+    await sql`delete from class.class_moves where course_id = ${I.P} and student_id = ${x}`; await sql`update class.enrollments set class_id = ${c}, sci_class_id = null, status = 'active' where course_id = ${I.P} and student_id = ${x}`; // 앞 시험에서 새 학기에 빠진 학생을 처음대로
+    ok200(await move(x, { what: "both", to_class: to, kind: "승급", on_date: today }));
+    const rows = async () => (await sql`select on_date::text as d, kind from class.class_moves where course_id = ${I.P} and student_id = ${x} and track is null order by on_date, id`).map((m) => [m.d, m.kind]);
+    const on = async (d: string) => (await O("classBoard", { term_id: w.terms[0], view: "now", on_date: d })).rows.find((r: J) => r.student.id === x).class_id, was = await rows();
+    ok200(await W("owner", "nextPlace", { ...next, rows: [{ student_id: x, class_id: to, ...plan }], from: (await O("classBoard", { ...next, view: "next" })).from }));
+    eq(await on(day(-1)), c);
+    const r = await O("nextApply", { next_term_id: I.t2 }), e = await enr(x);
+    eq([n, await on(day(-1)), await on(today), e.class_id, e.sci, e.status], [n, c, to, to, sci ? I.W4 : null, plan.paused ? "paused" : "active"]);
+    eq((await rows()).filter((m) => m[1] !== "휴회"), was, "수학 반 이력에 줄이 더 생기지 않음");
+    eq([r.moved, r.paused], [sci ? 1 : 0, plan.paused ? 1 : 0]);
+  }
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { void at; await sql.end(); await jwks.shutdown(); } });
