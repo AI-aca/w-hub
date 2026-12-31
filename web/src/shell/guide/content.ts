@@ -181,7 +181,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "왼쪽 목록의 [학생·반편성]을 누르면 이 과정의 수강생과 반·반편성 점수가 나옵니다.", clip: "c-ros-1", go: cls("roster") },
       { text: "[+ 학생 넣기]를 누르고 [학생 검색] 칸에 이름을 써서 [검색]을 누릅니다.", clip: "c-ros-2", go: cls("roster") },
       { text: "넣을 학생을 골라 [넣기]를 누릅니다.", clip: "c-ros-3", go: cls("roster") },
-      { text: "아직 반이 없는 학생은 줄의 반 칸에서 반을 고르면 바로 저장됩니다. 이미 반이 있는 학생은 옮긴 날과 까닭을 묻는 창이 열립니다('반 옮기기 · 휴회 · 복귀' 안내). 그만둔 학생은 줄 끝 '그만둠'을 누릅니다.", clip: "c-ros-4", go: cls("roster") },
+      { text: "아직 반이 없는 학생은 줄의 반 칸에서 반을 고르면 바로 저장됩니다. 이미 반이 있는 학생은 옮긴 날과 까닭을 묻는 창이 열립니다('반 옮기기 · 휴회 · 복귀' 안내). 그만둔 학생은 줄 끝 '그만둠'을 누르고 그만둔 날을 고릅니다. 그 전 날의 기록과 평가에는 그대로 남습니다.", clip: "c-ros-4", go: cls("roster") },
     ] },
     ...classMove(cls),
     { id: "c-status", title: "입력이 빠진 곳 찾기", need: { area: WEEKLY, role: "viewer" }, steps: [

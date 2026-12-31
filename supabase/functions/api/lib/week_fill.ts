@@ -28,7 +28,7 @@ export async function fillRows(tx: Tx, t: { id: number; course_id: number }): Pr
     (select coalesce(json_agg(c order by c.on_date, c.start_t, c.session_id, c.class_id), '[]') from (
        select s.id as session_id, s.on_date::text as on_date, coalesce(s.start_t, '') as start_t, s.week_label, s.week_id, c.class_id, c.subject_id, c.staff_id, k.active
        from class.session_cells c join class.sessions s on s.id = c.session_id join class.classes k on k.id = c.class_id where s.term_id = ${t.id} and s.kind = 'class') c) as cells,
-    (select coalesce(json_agg(e), '[]') from (select student_id, class_id, status from class.enrollments where course_id = ${t.course_id} and status <> 'left') e) as enr,
+    (select coalesce(json_agg(e), '[]') from (select student_id, class_id, status from class.enrollments where course_id = ${t.course_id}) e) as enr,
     (select coalesce(json_agg(m), '[]') from (select id, student_id, on_date::text as on_date, from_class, to_class, kind${r60 ? tx`, track` : tx``} from class.class_moves where course_id = ${t.course_id}) m) as moves,
     (select coalesce(json_agg(r), '[]') from (select r.session_id as s, r.class_id as k, json_agg(r.student_id) as ids from class.records r join class.sessions x on x.id = r.session_id
        where x.term_id = ${t.id} and num_nonnulls(r.att, r.book, r.beh, r.nt, r.hw, r.act, r.act_g, r.test, r.mock) > 0 group by r.session_id, r.class_id) r) as recs,

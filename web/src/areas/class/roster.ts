@@ -19,13 +19,14 @@ import { drafts } from "../../shared/ui/drafts";
 import { api } from "../../shared/core/api";
 import { mySaves } from "../../shared/ui/cell_queue";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
-import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, className, dupName, type Enr, loadRoster, type Rosters, S, setRoster, staffName } from "./state";
 import { kidCol, kidView, withTag } from "./kid_name";
+import { openQuit } from "./quit";
 import { classCond } from "./cond";
 import { BOX_SEL } from "./week_state";
 import { SEL_FIT } from "./syllabus";
@@ -304,10 +305,10 @@ export function rosterMain(app: App): TemplateResult {
       <option value="" ?selected=${!hm}>없음</option>${staff.filter((t) => t.active || t.id === hm).map((t) => html`<option value=${t.id} ?selected=${t.id === hm}>${t.name}</option>`)}</select></td>
     <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} aria-invalid=${heldInv(qk(r, "note"))} ?readonly=${!ed} data-gr=${i} data-gc=${6} .value=${live(n.v)} @focus=${noteLeft} @input=${(e: Event) => { n.input(e); noteLeft(e); }} @blur=${(e: Event) => { n.blur(); noteLeft(e, false); }}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "note"))}</td>
-    <td class="c ro-st">${r.dropped && r.status === "active" ? nothing : html`<span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span>`}${r.dropped ? html` <span class="note" data-dropped>${r.dropped}</span>` : nothing}</td>
-    ${ed ? html`<td class="c ro-mv">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 옮기기·쉬기: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>옮기기·쉬기</button>` : "-"}</td><td class="c ro-out">${r.status === "left"
-      ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 다시 수강`} @click=${() => save(app, r, "status", "active")}>다시 수강</button>`
-      : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${async () => { if (await ask("그만둠", `${nameOf(r)} 학생을 이 과정에서 그만둠으로 바꿀까요? 바뀐 내역에 남고 [다시 수강]으로 되돌릴 수 있습니다.`, "그만둠")) save(app, r, "status", "left"); }}>그만둠</button>`}</td>` : nothing}
+    <td class="c ro-st">${r.dropped && r.status === "active" ? nothing : html`<span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span>`}${r.dropped ? html` <span class="note" data-dropped>${r.dropped}</span>` : nothing}${r.status === "left" && r.left_text ? html` <span class="note" data-left>${r.left_text.replace("그만둠 ", "")}</span>` : nothing}</td>
+    ${ed ? html`<td class="c ro-mv">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 옮기기·쉬기: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>옮기기·쉬기</button>` : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둔 날 고치기`} @click=${() => openQuit(app, r, "day")}>날짜 고치기</button>`}</td><td class="c ro-out">${r.status === "left"
+      ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 다시 수강`} @click=${() => (r.left_on ? openQuit(app, r, "back") : save(app, r, "status", "active"))}>다시 수강</button>`
+      : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${() => openQuit(app, r, "quit")}>그만둠</button>`}</td>` : nothing}
   </tr>`; })}`;
   return html`${hd()}
   <div class="content">

@@ -17,6 +17,7 @@ import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, strIn } from "../../lib/util.ts";
 import { logChanges, mustOwn, pickedTerm, refName, same, teacherScope } from "../../lib/class_change.ts";
+import { followDays, followed, holdCourse } from "../../lib/class_follow.ts";
 import { ready0060 } from "../../lib/class_sci.ts";
 import { CELL_FIELDS, type CellSnap, cellChanges, cellsSnap, sessionLabel, sessionRow, noActiveStudents, noSciStudents, SETUP_FIELDS, setupRow, slotLabel, slotRow } from "../../lib/class_tt.ts";
 
@@ -93,14 +94,18 @@ export default [
 
   /** 날짜별 회차의 반 칸 하나(과목·강사·메모) 또는 칸 비우기. 회차 줄을 잠근다(성적 칸 저장·회차 삭제·줄 저장과 같은 순서). 휴강 회차는 칸이 없다 */
   defineAction({
-    name: "sessionCellSave", who: { area: "class", need: "editor" },
+    name: "sessionCellSave", who: { area: "class", need: "editor" }, retry: 2,
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const id = numIn(body.session_id, "회차");
-      const [s] = await tx`select kind, ver from class.sessions where id = ${id} and term_id = ${t.id} for update`;
+      const sub = body.field === "subject_id" && body.remove !== true;
+      if (sub) await holdCourse(tx, t.course_id);
+      const [s] = await tx`select kind, ver, on_date::text as on_date from class.sessions where id = ${id} and term_id = ${t.id} for update`;
       if (!s) fail("없는 회차입니다.", 404, "not_found");
       if (s.kind === "holiday") fail("휴강 회차에는 반 칸이 없습니다. 회차를 수업으로 바꾼 뒤 넣으세요.", 400, "holiday");
-      return { ...(await cellSave(tx, ws, me, access, t, "session", id, body)), prev_ver: s.ver };
+      const r = await cellSave(tx, ws, me, access, t, "session", id, body);
+      // 새 반에 이 과목 수업이 생기면 앞 반에 남겨 둔 그날 기록이 따라간다(lib/class_follow.ts)
+      return { ...r, prev_ver: s.ver, ...(sub && !("conflict" in r) ? followed(await followDays(tx, ws, me.email, t.course_id, [s.on_date as string], 0)) : {}) };
     },
   }),
 

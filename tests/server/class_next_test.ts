@@ -261,7 +261,7 @@ Deno.test({ name: "새 학기에서 빠짐: 미리 보기 · 적용 · 두 번 �
   const ver = async (n: string) => (await enr(D.c, D[n])).ver;
   ok200(await W("owner", "classPause", { course_id: D.c, student_id: D.휴회중, paused: true, on_date: day(-30), from_ver: await ver("휴회중") }));
   ok200(await W("owner", "classMove", { course_id: D.c, student_id: D.늦음, to_class: D.d2, kind: "기타", on_date: day(-1), from_ver: await ver("늦음") }));
-  ok200(await W("owner", "rosterSave", { course_id: D.c, student_id: D.그만, field: "status", value: "left" }));
+  await sql`update class.enrollments set status = 'left' where course_id = ${D.c} and student_id = ${D.그만}`; // 날짜 없이 그만둔 학생(날짜가 있는 그만둠은 class_carried_test.ts)
   eq((await dPv()).unplanned, [], "예정을 한 줄도 안 넣었으면 아무도 빼지 않음"); eq((await dApply()).dropped, 0);
   ok200(await dPlace([{ n: "남음", c: D.d1 }, { n: "옮김", c: D.d2 }, { n: "휴회예정", p: true }]));
   const u = (await dPv()).unplanned as J[], of = (w: string) => who(u.filter((x) => x.what === w));
