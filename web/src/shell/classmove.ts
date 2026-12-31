@@ -9,6 +9,7 @@ import { josa } from "../shared/core/josa";
 import { kstDay as today } from "../shared/core/kst";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../shared/ui/ui";
 import { longCells } from "../shared/ui/long_cells";
+import { type Follow, followText } from "./record_follow";
 import { moveTo, SAME, sciOf, WHICH, type Which } from "../shared/core/two_class";
 
 interface Move { id: number; on_date: string; from_class: number | null; to_class: number | null; kind: string; note: string; by: string;
@@ -20,6 +21,7 @@ interface List {
   classes: { id: number; name: string; active: boolean }[]; moves: Move[]; fixes: [number, number][]; periods: Period[];
   /** 담당 선생님의 맡은 반 — null 이면 묻지 않음 */ own?: number[] | null;
   /** 반도 이력도 없는 학생: 들어온 날을 물을 학기의 시작일(null 이면 묻지 않음) */ join?: string | null;
+  /** 날짜가 있는 그만둠: "그만둠 (12월 30일까지 수강)" */ left_text?: string;
 }
 interface Conflict { conflict?: boolean }
 
@@ -61,9 +63,9 @@ export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '�
     if (!L || busy) return false;
     busy = true; redrawRef();
     try {
-      const r = await api<T>(action, { course_id: o.course_id, term_id: o.term_id || undefined, student_id: o.student_id, from_ver: L.ver, ...body });
+      const r = await api<T & { records?: Follow }>(action, { course_id: o.course_id, term_id: o.term_id || undefined, student_id: o.student_id, from_ver: L.ver, ...body });
       if (r.conflict) { toast("그사이 다른 분이 이 학생의 반이나 휴회를 바꿨습니다. 다시 불러왔으니 확인한 뒤 다시 하세요.", "bad"); await load(); return false; }
-      toast(okMsg, "ok"); o.onDone(); await load(); return true;
+      toast(`${okMsg}${followText(r.records)}`, "ok"); o.onDone(); await load(); return true;
     } catch (e) { toast(errMsg(e), "bad"); return false; } finally { busy = false; redrawRef(); }
   };
 
@@ -72,12 +74,12 @@ export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '�
     return html`<div class="card" data-testid="move-now" style="margin-bottom:12px"><div class="cb">
       <dl class="kv" style="margin:0"><dt>과정</dt><dd>${l.course}</dd>${two(l) ? html`<dt>수학 반</dt><dd data-testid="move-now-class">${cname(l.class_id)}</dd><dt>과학 반</dt><dd data-testid="move-now-sci">${l.sci_class_id == null ? SAME : cname(l.sci_class_id)}</dd>`
         : html`<dt>지금 반</dt><dd data-testid="move-now-class">${cname(l.class_id)}</dd>`}
-      <dt>상태</dt><dd data-testid="move-now-status">${l.status === "paused" ? `휴회 중${open ? ` (${open.start}부터)` : ""}` : l.status === "left" ? "그만둠" : "수강 중"}</dd></dl></div></div>`;
+      <dt>상태</dt><dd data-testid="move-now-status">${l.status === "paused" ? `휴회 중${open ? ` (${open.start}부터)` : ""}` : l.status === "left" ? l.left_text ?? "그만둠" : "수강 중"}</dd></dl></div></div>`;
   };
   const history = (l: List): TemplateResult => {
     const gone = new Set(l.fixes.flat());
     return l.moves.length ? html`<ol class="note" data-testid="move-history" style="margin:6px 0 0;padding-left:18px">${l.moves.map((m) => html`<li style=${gone.has(m.id) ? "text-decoration:line-through" : ""}>
-      ${m.on_date} ${PAUSE.has(m.kind) ? m.kind : m.track === SCI ? `과학 반 ${mname(m, m.from_class)} → ${mname(m, m.to_class)} ${m.kind}` : m.kind === "입반" ? `${cname(m.to_class)} 입반` : `${cname(m.from_class)} → ${cname(m.to_class)} ${m.kind}`}${m.note ? ` (${m.note})` : ""}${m.by ? ` · ${m.by}` : ""}</li>`)}</ol>`
+      ${m.on_date} ${PAUSE.has(m.kind) ? m.kind : m.track === SCI ? `과학 반 ${mname(m, m.from_class)} → ${mname(m, m.to_class)} ${m.kind}` : m.kind === "입반" ? `${cname(m.to_class)} 입반` : m.kind === "그만둠" ? `${m.from_class == null ? "" : `${cname(m.from_class)} `}그만둠` : `${cname(m.from_class)} → ${cname(m.to_class)} ${m.kind}`}${m.note ? ` (${m.note})` : ""}${m.by ? ` · ${m.by}` : ""}</li>`)}</ol>`
       : html`<p class="note" style="margin:6px 0 0">반 이동 기록이 아직 없습니다.</p>`;
   };
   /** 바로 앞 반 이동을 바로잡을 수 있는가(서버 classMove 바로잡음과 같은 조건) */

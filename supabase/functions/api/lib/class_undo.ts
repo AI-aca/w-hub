@@ -135,7 +135,7 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
       const kid = (now[at] ?? e.class_id) as number | null;
       if (sc && !(f === at && l.email === me.email) && !(ownKid(sc, kid) && (f !== "class_id" || nk != null))) return MINE;
       // 숨긴 반: 새로 배정하거나 그 반에서 '수강 중'으로 되돌리지 못함(rosterWrite 와 같은 규칙)
-      if (nk != null && next.status === "active" && (nk !== now[at] || e.status !== "active") && classes.get(nk)?.active === false) {
+      if (nk != null && next.status !== "left" && (nk !== now[at] || e.status === "left") && classes.get(nk)?.active === false) {
         return W(400, "class_hidden", "숨긴 반에는 수강 중인 학생을 둘 수 없습니다. 설정에서 반을 '목록에 보이기'로 되살리거나 다른 반을 고르세요.");
       }
       return null;

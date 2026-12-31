@@ -15,6 +15,7 @@ import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { deniedMain } from "../../shell/denied";
+import { type Follow, followText } from "../../shell/record_follow";
 import { cf, head } from "../../shell/layout";
 import { stuSees } from "../../shell/studentreg";
 import { classCond, setupGo } from "./cond";
@@ -23,7 +24,7 @@ import { saveOnce, saveView } from "./log";
 import { rankGroups } from "./rank";
 import { SAME, twoClass } from "../../shared/core/two_class";
 import { classes, className, dupName, S, subjects, type Term } from "./state";
-import { kidView } from "./kid_name";
+import { kidOrder, kidView } from "./kid_name";
 import { nextWaitLine } from "./next_wait";
 import { SEL_FIT } from "./syllabus";
 import { BOX_SEL } from "./week_state";
@@ -34,10 +35,10 @@ interface Row { student: { id: string; name: string; name_no: number; center_id:
 interface KBox { id: number; name: string; cap: number | null; count: number }
 interface Board { from: string; target: { course_id: number; term_id: number; classes: KBox[]; /** 다음 학기 과정이 수학 반과 과학 반을 따로 두는가 */ split_sci?: boolean }; rows: Row[] }
 interface Plan { cls: number | null; paused: boolean; sci: number | null }
-interface Change { student_id: string; name: string; action: string; from_class: number | null; to_class: number | null; pause: boolean; why: string; from_sci?: number | null; to_sci?: number | null }
-/** 예정이 없는 학생: drop 적용하면 새 학기에서 빠짐 · keep 그대로 둠 · out 다른 과정이라 바꾸는 것 없음(서버 lib/class_drop.ts) */
-interface Unplanned { student_id: string; name: string; what: "drop" | "keep" | "out"; class_id: number | null }
-interface Preview { starts_on: string; can_apply: boolean; unplanned?: Unplanned[]; changes: Change[]; summary: { made: number; moved: number; paused: number; same: number; skipped: number } }
+interface Change { student_id: string; name: string; action: string; from_class: number | null; to_class: number | null; pause: boolean; why: string; from_sci?: number | null; to_sci?: number | null; /** 예정이 있지만 그만둔 학생 */ quit?: boolean }
+/** 예정이 없는 학생: drop 적용하면 새 학기에서 빠짐 · keep 그대로 둠 · out 다른 과정이라 바꾸는 것 없음 · quit 예정이 있지만 그만둬서 넣지 않음(서버 lib/class_drop.ts) */
+interface Unplanned { student_id: string; name: string; what: "drop" | "keep" | "out" | "quit"; class_id: number | null }
+interface Preview { starts_on: string; can_apply: boolean; unplanned?: Unplanned[]; changes: Change[]; summary: { made: number; moved: number; paused: number; same: number; skipped: number; quit?: number } }
 
 /** edit = 저장하지 않은 고침(학생 → 배정 반 · 휴회). late = 저장하는 사이 다른 분이 바꾼 학생 이름 */
 const N = { key: "", data: null as Board | null, err: "", seq: 0, edit: new Map<string, Plan>(), busy: false, late: "", over: null as number | null };
@@ -122,27 +123,31 @@ function unplannedBox(L: Unplanned[], what: TemplateResult, todo: string, id: Un
 async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
   let p: Preview;
   try { p = await api<Preview>("nextPreview", { term_id: S.termId, next_term_id: nt.id }); } catch (e) { toast(errMsg(e), "bad"); return; }
+  // 이름 차례는 여기서 정한다(가나다 → 학교 → 번호) — 서버가 준 차례는 DB 의 글자 정렬 설정을 따라 기계마다 다르다
+  const byName = kidOrder<{ student_id: string; name: string }>({ by: "name", desc: false }, (x) => ({ id: x.student_id, name: x.name }));
+  p.changes.sort(byName); p.unplanned?.sort(byName);
   const st = { busy: false }, s = p.summary, cn = (id: number | null, sci?: number | null) => names(id, sci) || "미배정";
-  const L = p.changes.filter((c) => c.action !== "그대로"), of = (w: Unplanned["what"]) => (p.unplanned ?? []).filter((x) => x.what === w);
+  const Q = p.changes.filter((c) => c.quit), L = p.changes.filter((c) => c.action !== "그대로" && !c.quit), of = (w: Unplanned["what"]) => (p.unplanned ?? []).filter((x) => x.what === w);
   const curName = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "이번 학기";
   const nextName = nt.course_id === S.meta?.terms.find((t) => t.id === S.termId)?.course_id ? nt.name : `${S.meta?.courses.find((c) => c.id === nt.course_id)?.name ?? ""} · ${nt.name}`;
   openDialog(`${nt.name} 반 적용`, (close, redraw) => html`<div class="db">
-    <p style="margin:0 0 var(--sp-2)" data-testid="next-sum">새로 등록 ${s.made}명 · 반 바꿈 ${s.moved}명 · 휴회 ${s.paused}명 · 그대로 ${s.same}명${of("drop").length ? ` · 빠짐 ${of("drop").length}명` : ""}${s.skipped ? ` · 건너뜀 ${s.skipped}명` : ""}</p>
+    <p style="margin:0 0 var(--sp-2)" data-testid="next-sum">새로 등록 ${s.made}명 · 반 바꿈 ${s.moved}명 · 휴회 ${s.paused}명 · 그대로 ${s.same}명${of("drop").length ? ` · 빠짐 ${of("drop").length}명` : ""}${Q.length ? ` · 그만둔 학생 ${Q.length}명` : ""}${s.skipped ? ` · 건너뜀 ${s.skipped}명` : ""}</p>
     ${p.can_apply ? html`<p class="note" style="margin:0 0 var(--sp-3)">적용하면 ${p.starts_on} 날짜로 수강 등록과 반 옮긴 기록에 들어갑니다. 여러 번 눌러도 바뀐 것만 들어갑니다.</p>`
       : html`<div class="callout" role="status" data-testid="next-wait" style="margin-bottom:var(--sp-3)">다음 학기 시작일(${p.starts_on})부터 적용할 수 있습니다. 그 전에는 배정을 저장해 두고 고칠 수 있습니다.</div>`}
     ${unplannedBox(of("drop"), html`<b>${nextName} 반 예정이 없는 학생 ${of("drop").length}명 — ${nextName}에서 빠집니다</b>(${curName} 기록 · 평가 · 리포트는 그대로 남습니다)`, "잘못 빠진 학생이 있으면 닫고 반을 넣으세요.", "drop")}
+    ${unplannedBox(Q.map((c) => ({ student_id: c.student_id, name: c.name, what: "quit", class_id: c.to_class })), html`<b>그만둔 학생 ${Q.length}명 — 반 예정이 있지만 넣지 않습니다</b>(이름 옆은 예정한 반)`, "다시 받으려면 [지금 반]에서 [다시 수강]을 먼저 누른 뒤 여기서 적용하세요. 반 예정은 그대로 남아 있습니다.", "quit")}
     ${unplannedBox(of("out"), html`<b>${nextName} 반 예정이 없는 학생 ${of("out").length}명</b> — ${nextName}에 나오지 않습니다(지금 과정에서 바뀌는 것은 없습니다)`, "새 과정을 듣는 학생이 있으면 닫고 반을 넣으세요.", "out")}
     ${unplannedBox(of("keep"), html`예정은 없지만 이미 ${nextName}에 들어와 있는 학생 ${of("keep").length}명 — 지금 반 그대로 둡니다`, "", "keep")}
     ${L.length ? html`<div class="tbox" style="max-height:360px;overflow:auto"><table class="t" aria-label="적용하면 바뀌는 것"><thead><tr><th class="l">학생</th><th>하는 일</th><th>지금 반</th><th>새 반</th><th class="l">비고</th></tr></thead>
       <tbody>${L.map((c) => html`<tr><td class="l">${kidView(c)}</td><td>${c.action}</td><td>${c.from_class == null ? "-" : cn(c.from_class, c.from_sci)}</td><td>${c.action === "건너뜀" ? "-" : cn(c.to_class, c.to_sci)}</td><td class="l" data-wrap>${c.why || (c.pause ? "쉬면서 시작" : "-")}</td></tr>`)}</tbody></table></div>`
-      : of("drop").length ? nothing : html`<div class="empty">${p.changes.length ? "바뀌는 학생이 없습니다." : "저장한 예정이 없습니다. 닫고 [새 학기 반] 칸을 고른 뒤 [임시 저장]을 누르세요."}</div>`}
+      : of("drop").length || Q.length ? nothing : html`<div class="empty">${p.changes.length ? "바뀌는 학생이 없습니다." : "저장한 예정이 없습니다. 닫고 [새 학기 반] 칸을 고른 뒤 [임시 저장]을 누르세요."}</div>`}
   </div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>닫기</button>
     <button class="btn pri" ?disabled=${!p.can_apply || !(of("drop").length || L.some((c) => c.action !== "건너뜀")) || st.busy} @click=${async () => {
       st.busy = true; redraw();
       try {
-        const r = await saveOnce(app, "roster", () => api<{ made: number; moved: number; paused: number; dropped?: number }>("nextApply", { term_id: S.termId, next_term_id: nt.id }));
+        const r = await saveOnce(app, "roster", () => api<{ made: number; moved: number; paused: number; dropped?: number; quit?: number; records?: Follow }>("nextApply", { term_id: S.termId, next_term_id: nt.id }));
         st.busy = false;
-        toast(`적용했습니다(새로 등록 ${r.made}명 · 반 바꿈 ${r.moved}명 · 휴회 ${r.paused}명${r.dropped ? ` · 빠짐 ${r.dropped}명` : ""}).`, "ok");
+        toast(`적용했습니다(새로 등록 ${r.made}명 · 반 바꿈 ${r.moved}명 · 휴회 ${r.paused}명${r.dropped ? ` · 빠짐 ${r.dropped}명` : ""}).${r.quit ? ` 그만둔 학생 ${r.quit}명은 넣지 않았습니다.` : ""}${followText(r.records)}`, "ok");
         S.rosterCourse = 0; close(); await load(app, key, nt.id);
       } catch (e) { st.busy = false; toast(errMsg(e), "bad"); redraw(); }
     }}>${st.busy ? "적용 중…" : "적용"}</button></div>`, { size: "l", leave: savingLeave(() => st.busy), lock: () => st.busy });

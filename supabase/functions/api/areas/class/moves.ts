@@ -5,7 +5,9 @@
 import type { Tx } from "../../lib/db.ts";
 import { classNameOf, enrollLog } from "../../lib/class_log.ts";
 import { addMove, joinFrom, type MoveKind, movesOf, moveDateOk, pausePeriods } from "../../lib/class_move.ts";
-import { fixesOf, lastTurn, type MoveRow } from "../../lib/class_on.ts";
+import { followed, followRecords, memberOf } from "../../lib/class_follow.ts";
+import { fixesOf, lastTurn, type MoveRow, quitOf } from "../../lib/class_on.ts";
+import { quitText } from "../../lib/class_quit.ts";
 import { SCI, splitOn } from "../../lib/class_sci.ts";
 import { keepSci, moveSci, NOT_SPLIT, openClass, putSci, sciAfter, sciBack, sciName } from "../../lib/class_sci_move.ts";
 import { mustOwn, mustOwnMove, mustOwnTo, ownClasses, pickedTerm, teacherScope } from "../../lib/class_change.ts";
@@ -41,6 +43,7 @@ export default [
    *  반이 없던 학생이면 종류는 '입반'(그날부터 그 반). 담당 강사는 맡은 반 학생과 미배정 학생만, 어느 반으로나(rosterSave 와 같음 — 맡지 않은 반이면 화면이 먼저 물음). 숨긴 반으로는 못 옮김.
    *  바로잡음(잘못 옮김 바로잡음, 0040): 바로 앞 반 이동 줄만, 그 줄의 옛 반으로(to_class 는 비워도 됨). 두 줄 모두 없던 것으로 셈(lib/class_on.ts liveMoves).
    *  응답 move.fixes = 바로잡은 줄 번호.
+   *  지난 날짜로 옮기면 그날부터의 기록이 새 반을 따라간다(lib/class_follow.ts): 응답 records = { moved, kept(새 반에 그날 수업이 없어 옛 반에 둠), clash(값이 부딪혀 새 반 것을 남긴 칸) } — 없으면 안 실음.
    *  수학 반과 과학 반을 따로 두는 과정(0060)은 what = math(수학 반만 — 과학 반 칸이 비어 있었으면 옛 반을 과학 반에 적음) · sci(과학 반만) · both(둘 다 — 과학 반 칸을 비움).
    *  안 보내면 과학 반 칸이 빈 학생은 따라가고 값이 있으면 그대로. 응답에 sci_class_id · sci_move 를 더한다 */
   defineAction({
@@ -54,10 +57,11 @@ export default [
       if (what === "sci" && !b.split) fail(NOT_SPLIT, 400, "not_split");
       if (b.fromVer !== b.cur.ver) return { ok: true, conflict: true, ver: b.cur.ver, class_id: b.cur.class_id, status: b.cur.status, ...(b.split ? { sci_class_id: b.cur.sci_class_id } : {}) };
       const both = b.split && what === "both", up = async () => (await tx`update class.enrollments set ver = ver + 1, updated_at = now(), updated_by = ${me.email} where course_id = ${b.cid} and student_id = ${b.sid} returning ver::int as ver`)[0].ver as number;
+      const was = await memberOf(tx, b.cid, b.sid), follow = async () => followed(await followRecords(tx, ws, me.email, b.cid, b.sid, was));
       if (both && kind === "바로잡음") fail("바로잡음은 수학 반이나 과학 반 가운데 하나만 됩니다.", 400, "no_fix");
       if (what === "sci") {
         const s = await moveSci(tx, ws, me.email, await teacherScope(tx, ws, me, access, { course_id: b.cid, term_id: b.term }), b.course, b, kind, body.to_class);
-        return { ok: true, ver: await up(), class_id: b.cur.class_id, sci_class_id: s.sci, move: null, sci_move: s.move };
+        return { ok: true, ver: await up(), class_id: b.cur.class_id, sci_class_id: s.sci, move: null, sci_move: s.move, ...(await follow()) };
       }
       const moves = await movesOf(tx, b.cid, b.sid);
       let fixes: number | null = null;
@@ -74,7 +78,7 @@ export default [
       const only = both && to === b.cur.class_id && b.cur.sci_class_id != null; // 둘 다 이 반으로 — 수학 반은 이미 그 반이라 과학 반만 바뀐다
       if (only) {
         const s = await moveSci(tx, ws, me.email, await teacherScope(tx, ws, me, access, { course_id: b.cid, term_id: b.term }), b.course, b, kind, null);
-        return { ok: true, ver: await up(), class_id: to, sci_class_id: s.sci, move: null, sci_move: s.move };
+        return { ok: true, ver: await up(), class_id: to, sci_class_id: s.sci, move: null, sci_move: s.move, ...(await follow()) };
       }
       if (to === b.cur.class_id) fail("이미 그 반입니다.");
       const sc = await teacherScope(tx, ws, me, access, { course_id: b.cid, term_id: b.term });
@@ -100,7 +104,7 @@ export default [
       const sci_move = undone ?? (b.split ? await putSci(tx, me.email, at, now, sci) ?? (sci0 == null ? kept.at(-1) ?? null : null) : null);
       await enrollLog(tx, me.email, ws, { what: "반 이동", course_id: b.cid, course: b.course, student_id: b.sid,
         changes: { 반: [await classNameOf(tx, b.cur.class_id), await classNameOf(tx, to)], ...(sci_move ? { "과학 반": [await sciName(tx, sci0), await sciName(tx, sci)] } : {}), "날짜·종류": ["", `${b.date} ${k2}`] } });
-      return { ok: true, ver: x.ver, class_id: to, move: { ...move, fixes }, ...(b.split ? { sci_class_id: sci, sci_move } : {}) };
+      return { ok: true, ver: x.ver, class_id: to, move: { ...move, fixes }, ...(b.split ? { sci_class_id: sci, sci_move } : {}), ...(await follow()) };
     },
   }),
 
@@ -143,7 +147,7 @@ export default [
       const [c] = await tx`select name from class.courses where id = ${cid}`;
       const classes = await tx`select id::int as id, name, active from class.classes where course_id = ${cid} order by sort nulls last, name`;
       const moves = await movesOf(tx, cid, sid), sci = split ? await movesOf(tx, cid, sid, true) : [];
-      return { ok: true, course: String(c?.name ?? ""), ver: e.ver, class_id: e.class_id, status: e.status, classes, moves: split ? withSci(moves, sci) : moves, fixes: [...fixesOf(moves), ...fixesOf(sci)], ...(split ? { split_sci: true, sci_class_id: e.sci_class_id } : {}), periods: pausePeriods(moves), join: e.class_id == null && !moves.length ? await joinFrom(tx, cid) : null, own: await ownClasses(tx, ws, me, access, cid, await pickedTerm(tx, cid, body.term_id)) };
+      return { ok: true, course: String(c?.name ?? ""), ver: e.ver, class_id: e.class_id, status: e.status, classes, moves: split ? withSci(moves, sci) : moves, fixes: [...fixesOf(moves), ...fixesOf(sci)], ...(split ? { split_sci: true, sci_class_id: e.sci_class_id } : {}), periods: pausePeriods(moves), ...(e.status === "left" && quitOf(moves) ? { left_text: quitText(quitOf(moves)!.on_date) } : {}), join: e.class_id == null && !moves.length ? await joinFrom(tx, cid) : null, own: await ownClasses(tx, ws, me, access, cid, await pickedTerm(tx, cid, body.term_id)) };
     },
   }),
 
