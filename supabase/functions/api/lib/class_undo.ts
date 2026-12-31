@@ -4,7 +4,7 @@
 // 판정 순서 = 되돌리기가 실제로 거절하는 순서: 대상 → 영역 권한(편집·열림) → 칸이 지금 있음 → 가장 최근 기록 → 지금 값 = 기록의 '이후'
 //   → 되돌린 값을 지금 넣을 수 있음(만점·평가 회차·반이 이 과정에 있음·숨긴 반) → 담당 강사 범위(그 학기·그 칸 / 반편성은 지금 반과 돌아갈 반 모두).
 import { ready0044 } from "./class_homeroom.ts";
-import { ready0057 } from "./class_term_home.ts";
+import { kidHomes } from "./class_term_home.ts";
 import { ready0060 } from "./class_sci.ts";
 import type { Tx } from "./db.ts";
 import type { Me } from "./auth.ts";
@@ -32,7 +32,7 @@ export interface Why { status: number; code: string; msg: string }
 export interface ULog {
   id: number; target: string; kind: string; field: string; course_id: number; term_id: number | null;
   session_id: number | null; class_id: number | null; subject_id: number | null; student_id: string | null; ref_id: number | null;
-  before: unknown; after: unknown; later: boolean; email: string;
+  before: unknown; after: unknown; later: boolean; email: string; /** 이 기록이 줄을 처음 만듦(담임이면 그 학기에 처음 적음 → 되돌리면 다시 이어받음) */ row_new?: boolean;
 }
 
 const W = (status: number, code: string, msg: string): Why => ({ status, code, msg });
@@ -80,10 +80,9 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[], revOf: (
   const enr = new Map((ros.length ? await tx`select e.course_id::int as c, e.student_id::text as st, e.class_id::int as class_id, e.status, e.scores, e.note,
       ${(await ready0044(tx)) ? tx`e.prev_class, e.homeroom_staff_id::text as homeroom_staff_id` : tx`''::text as prev_class, null::text as homeroom_staff_id`}${(await ready0060(tx)) ? tx`, case when (select c.split_sci from class.courses c where c.id = e.course_id) then e.sci_class_id::int end as sci_class_id` : tx``}
       from class.enrollments e join unnest(${rc}::bigint[], ${rs}::uuid[]) as u(c, st) on e.course_id = u.c and e.student_id = u.st` : []).map((r) => [`${r.c}:${r.st}`, r]));
-  // 담임을 학기마다 적은 기록(0057 — 줄에 학기가 있음)은 그 학기 담임과 견준다. 그 학기 줄이 없으면 과정의 담임
+  // 담임을 학기마다 적은 기록(0057 — 줄에 학기가 있음)은 그 학기에 보이는 담임과 견준다(그 학기 줄이 없으면 이어받은 것)
   const hl = ros.filter((l) => l.field === "homeroom_staff_id" && l.term_id != null);
-  const homes = new Map((hl.length && await ready0057(tx) ? await tx`select h.term_id::int as t, h.student_id::text as st, h.staff_id::text as staff from class.term_student_homerooms h
-      join unnest(${hl.map((l) => Number(l.term_id))}::bigint[], ${hl.map((l) => String(l.student_id))}::uuid[]) as u(t, st) on h.term_id = u.t and h.student_id = u.st` : []).map((r) => [`${r.t}:${r.st}`, (r.staff ?? null) as string | null]));
+  const homes = await kidHomes(tx, hl.map((l) => ({ term: Number(l.term_id), student: String(l.student_id) })));
   // 기록의 '이전' {id, name} 은 반 칸이면 반 번호, 담임 칸이면 선생님 번호(글자) — 칸마다 제 표에서만 찾는다(담임 번호를 반 번호로 읽어 목록이 통째로 안 열리던 것, 12-29)
   const backId = (l: ULog) => (l.before as { id?: unknown } | null)?.id ?? null;
   const ids = [...new Set([...[...ros, ...cur].map((l) => l.class_id), ...ros.filter((l) => l.field === "class_id" || l.field === "sci_class_id").map(backId)].filter((x) => x != null).map(Number).filter(Number.isSafeInteger))];
@@ -139,7 +138,7 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[], revOf: (
       const at = f === "sci_class_id" ? "sci_class_id" : "class_id"; // 견줄 반 칸(과학 반을 되돌릴 때는 과학 반)
       const nk = next[at] == null ? null : Number(next[at]);
       if (f === at && nk != null && classes.get(nk)?.course_id !== l.course_id) return W(400, "bad_request", "이 과정의 반이 아닙니다.");
-      if (f === "homeroom_staff_id" && back != null && !staff.has(String(back))) return W(400, "bad_request", "이 작업공간의 선생님이 아닙니다."); // 그사이 지워진 선생님(rosterWrite 와 같은 규칙)
+      if (f === "homeroom_staff_id" && !(l.row_new && l.term_id != null) && back != null && !staff.has(String(back))) return W(400, "bad_request", "이 작업공간의 선생님이 아닙니다."); // 그사이 지워진 선생님(rosterWrite 와 같은 규칙)
       const sc = await scope("cls", { course_id: l.course_id, ...(l.term_id != null ? { term_id: l.term_id } : {}) });
       // 넣을 반은 어느 반이든(화면이 먼저 물음). 내가 한 반 바꿈이면 지금 다른 선생님 반에 있어도 · 미배정으로도 되돌린다(잘못 넣은 것을 스스로 바로잡게)
       const kid = (now[at] ?? e.class_id) as number | null;
