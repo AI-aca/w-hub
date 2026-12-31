@@ -9,6 +9,7 @@ import { conflictLook } from "./conflict_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { SHEET_RULES } from "./sheet_rules";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -20,7 +21,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 type J = Record<string, any>;
 const S: J = {};
 const LOAD = { timeout: 20_000 };
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const WHO = [["tf-a@test.kr", "가상선생하나"], ["tf-b@test.kr", "가상선생두리"]] as const;
 
 async function token(rq: APIRequestContext, email: string): Promise<string> {

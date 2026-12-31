@@ -7,6 +7,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { prShot } from "./pr_shot";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -16,7 +17,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const UNIT = "[중2] 다항식의 곱셈과 인수분해 연습 (22개정)";
 const LONG = "가상 문항 내용: 일차함수 그래프의 기울기와 y절편을 이용해 두 직선의 교점을 구하고 그 넓이를 비교하는 긴 서술형 문항입니다.";

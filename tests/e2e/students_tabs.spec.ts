@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page, type Locator } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -15,7 +16,7 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
-const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const Y = calYear;
 const WS = "weiz";
 const I: J = {};
 
