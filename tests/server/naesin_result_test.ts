@@ -93,7 +93,7 @@ Deno.test({ name: "원자료: 그 센터·과목의 삭제 안 된 줄만, 회�
   const v = statsView(y, { sem: 1, period: "중간", school: 0, grade: 0, level: "" });
   eq(v.kpi[0], ["3", "응시 인원 (입력 4명)"]);
   eq(v.kpi[1], ["73.3", "평균"]);
-  eq(v.byTeacher, [["(미입력)", "2", "65", "0", "0 (0%)"], ["담당A", "1", "90", "0", "1 (100%)"], ["담당B", "0", "-", "0", "0 (-)"]]);
+  eq(v.byTeacher, [["(미입력)", "2", "65", "0", "0", "0%"], ["담당A", "1", "90", "0", "1", "100%"], ["담당B", "0", "-", "0", "0", "-"]]);
   const t = schoolTrend(all, { school: SC.소라중, schoolName: "소라중", grade: 0, level: "" });
   eq(t.table.map((r) => r.slice(0, 3)), [[`${year - 1}학년도 2학기 기말고사`, "1", "80"], [`${year}학년도 1학기 중간고사`, "2", "80"], [`${year}학년도 1학기 기말고사`, "1", "100"]]);
   const pv = personView(all, personKey(all[0]));

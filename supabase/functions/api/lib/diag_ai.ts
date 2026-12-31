@@ -49,8 +49,8 @@ export const Q_KEYS = ["q_analyze", "q_choices", "q_model", "q_refine"] as const
 
 /** AI 채점을 못 하는 까닭(채점 관리 화면에 보임). 할 수 있으면 빈 글. 키 값은 보내지 않는다 */
 export async function diagAiOff(tx: Tx, ws: string): Promise<string> {
-  if (!await aiReady(tx)) return "AI 키가 아직 없어 서술형 문항을 AI 가 매기지 못합니다. 원장님이 서버 설정에 직접 넣은 뒤 [AI 채점 다시 하기]를 누르세요. 그동안은 점수를 손으로 넣을 수 있습니다.";
-  if (!(await diagPrompts(tx, ws)).grade) return `AI 지시문(${DIAG_PROMPT_KO.grade})이 아직 없어 서술형 문항을 AI 가 매기지 못합니다. 성적·온라인 진단 관리 권한이 ‘온라인 진단 설정 › AI 지시문’에서 넣은 뒤 [AI 채점 다시 하기]를 누르세요. 그동안은 점수를 손으로 넣을 수 있습니다.`;
+  if (!await aiReady(tx)) return "AI 키가 아직 없어 주관형 문항을 AI 가 매기지 못합니다. 원장님이 서버 설정에 직접 넣은 뒤 [AI 채점 다시 하기]를 누르세요. 그동안은 점수를 손으로 넣을 수 있습니다.";
+  if (!(await diagPrompts(tx, ws)).grade) return `AI 지시문(${DIAG_PROMPT_KO.grade})이 아직 없어 주관형 문항을 AI 가 매기지 못합니다. 성적·온라인 진단 관리 권한이 ‘온라인 진단 설정 › AI 지시문’에서 넣은 뒤 [AI 채점 다시 하기]를 누르세요. 그동안은 점수를 손으로 넣을 수 있습니다.`;
   return "";
 }
 

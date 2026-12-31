@@ -74,7 +74,7 @@ const test3 = (page: Page) => N.map((n) => page.getByLabel(`${n} 테스트`, { e
 test("주간 기록 원래 되던 길: 한 칸씩 · Enter/화살표 · 고치기 · 비우기 · 보통 붙여넣기 · 새로 고침 · 바뀐 내역 · 다른 화면", async ({ page }) => {
   await open(page, `${S.wsA}/home`);
   const prog = '.hm-prog [data-key="weekly"]', stu = `${S.wsA}/class/${S.ids[1]}`;
-  expect(await textOf(page, `${S.wsA}/home`, prog)).toContain("0 / 4칸");
+  expect(await textOf(page, `${S.wsA}/home`, prog)).toContain("0 / 4개");
   const before = await textOf(page, stu);
   await page.goto(`/#/${week()}`);
   const t = test3(page);
@@ -98,9 +98,9 @@ test("주간 기록 원래 되던 길: 한 칸씩 · Enter/화살표 · 고치�
   await logged(page, "81", N[1]);
   await page.goto(`/#/${S.wsA}/class/${S.term}/week/item/${S.cls}/${S.sub}/test`);
   await expect.poll(() => page.locator('.main input[type="number"]').evaluateAll((a) => a.map((x) => (x as HTMLInputElement).value))).toEqual(expect.arrayContaining(["90", "81"]));
-  expect(await textOf(page, `${S.wsA}/home`, prog)).toContain("1 / 4칸"); // 홈
+  expect(await textOf(page, `${S.wsA}/home`, prog)).toContain("1 / 4개"); // 홈
   // 학생 화면: 그 점수가 든 최종 점수가 다시 계산됨
-  const fin = (x: string) => /최종 점수 ([\d.]+)/.exec(x)?.[1];
+  const fin = (x: string) => /총점 ([\d.]+)/.exec(x)?.[1];
   expect(fin(before)).toBeTruthy(); const after = fin(await textOf(page, stu)); expect(after).toBeTruthy(); expect(after).not.toBe(fin(before));
 });
 
@@ -176,7 +176,7 @@ test("모의고사 성적 입력: 원래 되던 길 · 가운데/맨 앞 빈칸�
   await expect(page.locator(".main table tr", { hasText: N[0] }).first()).toContainText(sum);
   await textOf(page, `${S.wsA}/mock/${S.ids[0]}`);
   await expect(page.locator(".main table tr", { hasText: "2026학년도 1차".replace("2026", String(year)) }).first()).toContainText(sum);
-  expect(await textOf(page, `${S.wsA}/home`)).toContain("최근 모의고사 응시 6 명");
+  expect(await textOf(page, `${S.wsA}/home`)).toContain("최근 모의고사에 넣은 학생 6 명");
   // 설정: 커트라인 수학만 비운 두 칸
   await page.goto(`/#/${S.wsA}/mock/${S.mock}/settings`);
   const m = page.locator('.main input[data-gc="41"]').first(), s = page.locator('.main input[data-gc="42"]').first();

@@ -31,7 +31,7 @@ export default [
         const t = await trackOf(tx, ws, access!, w.track_id);
         if (sid && t.student_id !== sid) fail("한 학생의 등록 줄만 함께 바꿀 수 있습니다.");
         sid = t.student_id;
-        if (hide && (t.status !== "active" || t.student_status !== "active")) fail("입시를 끝낸(또는 보관한) 학생은 이미 생기부 목록에 없습니다.", 409, "done");
+        if (hide && (t.status !== "active" || t.student_status !== "active")) fail("입시를 끝냈거나 명단에서 뺀 학생은 이미 생기부 목록에 없습니다.", 409, "done");
         const [cur] = await tx`select diag_hidden_at, ver from admission.profiles where track_id = ${t.id} for update`;
         if (!!cur?.diag_hidden_at === hide) { sameVer(cur?.ver ?? 0, w.ver); out.push({ track_id: t.id, ver: Number(cur?.ver ?? 0) }); continue; }
         const ver = await saveProfile(tx, t.id, w.ver, me.email, { diag_hidden_at: hide ? new Date() : null });

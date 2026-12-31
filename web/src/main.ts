@@ -4,7 +4,7 @@ import "./shared/styles/frame.css"; // 공용 틀(항목 117): 위 띠·머리·
 import "./shared/styles/paper.css"; // 출력물 공용 틀·인쇄 규칙·차트 색(화면_기준 4-8)
 import "./shell/styles"; // 영역 CSS 전부(나눠 받는 화면 코드와 달리 처음에 한 번에, 정해진 차례로)
 import { html, render } from "lit-html";
-import { api, ApiError, setExpiredHandler, token } from "./shared/core/api";
+import { api, ApiError, ended, setExpiredHandler, token } from "./shared/core/api";
 import { googleSignOut } from "./shared/core/google";
 import { href, legacyRoute, parseRoute, replaceHash, type Route, routeHash } from "./shared/core/route";
 import { isStuId, stuTabOf } from "./shared/core/sturoute";
@@ -82,6 +82,7 @@ async function onCredential(credential: string): Promise<void> {
  *  (5-B 확인 검수 R-2 — 영역마다 따로 비우면 빠뜨리기 쉽다). 그 직전 알림(만료·보내지 못한 칸)은 다시 불러온 뒤 다시 보인다. */
 function endSession(msg = ""): void {
   app = null;
+  if (ended.blocked) { resetHome(); reloadPage(); return; } // 차단: 로그인 값을 둔 채 새로 불러오면 boot 이 차단 화면을 연다
   holdToasts();
   if (msg) toast(msg, "bad");
   token.clear(); googleSignOut(); resetHome();
@@ -286,7 +287,7 @@ async function boot(): Promise<void> {
   } catch (e) { gate({ kind: "error", msg: errMsg(e) }); return; }
   if (!token.get()) { gate({ kind: "login" }); return; }
   try { await start(); } catch (e) {
-    if (e instanceof ApiError && e.status === 401) { token.clear(); gate({ kind: "login" }); } else gate({ kind: "error", msg: errMsg(e) });
+    if (e instanceof ApiError && e.status === 401) { token.clear(); gate(ended.blocked ? { kind: "blocked", email: ended.blocked } : { kind: "login" }); } else gate({ kind: "error", msg: errMsg(e) });
   }
 }
 

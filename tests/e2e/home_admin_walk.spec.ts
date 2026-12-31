@@ -1,5 +1,5 @@
 // 홈·관리 둘러보기(항목 117) 총괄 결정 H3~H7 시험 — 가상 계정·가상 자료만(시험 DB).
-//   H3 홈 할 일 = 할 수 있는 일만, 보기만은 '현황(보기만)' 묶음 · H4 원장 아닌 계정: 위 띠 [관리] 없음, 주소로 들어오면 가르는 안내
+//   H3 홈 할 일 = 할 수 있는 일만, 보기만은 '다른 분이 할 일(보기만)' 묶음 · H4 원장 아닌 계정: 위 띠 [관리] 없음, 주소로 들어오면 가르는 안내
 //   H5 390 표 칸 차례(계정·권한: 이름 → 권한 / 변경 기록: 누가 → 무엇을 → 내용) · H6 권한 칩은 작업공간별 요약, 누르면 펼침
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -95,25 +95,25 @@ test("H4: 원장 아닌 계정(관리 단계가 있어도)은 위 띠에 [관리
   }
 });
 
-test("H3: 홈 할 일은 할 수 있는 것만, 보기만(view)은 아래 '현황(보기만)' — 숫자·갈 곳 그대로 · 할 일이 없으면 한 줄", async ({ page }) => {
+test("H3: 홈 할 일은 할 수 있는 것만, 보기만(view)은 아래 '다른 분이 할 일(보기만)' — 숫자·갈 곳 그대로 · 할 일이 없으면 한 줄", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await as(page, "owner@test.kr", "원장", "/#/weiz/students");
   await expect(page.locator('header.top a[aria-current="page"]')).toHaveText("학생"); // 학생 화면이 된 것을 본 뒤 홈으로 — 바로 돌아가면 느린 PC 에서 홈 자료를 새로 받지 않는다(아래와 같은 까닭)
   const it = (t: string) => ({ text: t, sub: "가상", go: { menu: "class", screen: "status", params: { term_id: 1 } } });
   const todo = (key: string, title: string, view?: true) => ({ key, title, total: 2, items: [it("가상줄1")], more: { menu: "class", screen: "status", params: { term_id: 1 } }, ...(view ? { view } : {}) });
-  let data: J = { todos: [todo("weekly_missing", "실전특강 성적 미입력"), todo("weekly_alerts", "처리할 경보", true)] };
+  let data: J = { todos: [todo("weekly_missing", "주간 기록 안 쓴 수업"), todo("weekly_alerts", "처리할 경보", true)] };
   await page.route(API, async (r) => {
     if ((r.request().postDataJSON() as J | null)?.action !== "homeData") return r.fallback();
     return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, ws: "weiz", today: "2026-12-16", cards: [], recent: [], ...data }) });
   });
   await page.goto("/#/weiz/home");
-  const doing = page.locator(".home-todo [aria-label='지금 바로 할 일']"), seeing = page.locator(".home-todo [aria-label='현황(보기만)']");
+  const doing = page.locator(".home-todo [aria-label='지금 바로 할 일']"), seeing = page.locator(".home-todo [aria-label='다른 분이 할 일(보기만)']");
   await expect(doing.locator(".ht-g")).toHaveCount(1);
-  await expect(doing).toContainText("실전특강 성적 미입력");
+  await expect(doing).toContainText("주간 기록 안 쓴 수업");
   await expect(seeing.locator(".ht-g")).toHaveCount(1);
   await expect(seeing).toContainText("처리할 경보");
   await expect(seeing.locator(".ht-n")).toHaveText("2건"); // 숫자 그대로(묶음 머리의 수, 항목 117 공용 틀)
-  await expect(seeing.locator(".ht-go")).toHaveText("보기"); // 줄 끝 글자는 하는 일이 아니라 '보기'
+  await expect(seeing.locator(".ht-go")).toHaveText("가기"); // 줄 끝 글자는 할 일이든 보기만이든 '가기'(누르면 그 화면으로 감)
   await expect(seeing.locator(".ht-list a")).toHaveAttribute("href", /#\/weiz\/class\/1\/status/);
   await shot(page, "홈_현황");
   data = { todos: [todo("weekly_alerts", "처리할 경보", true)] };

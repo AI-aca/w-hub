@@ -167,6 +167,7 @@ Deno.test({ name: "로그인 검사 다섯 가지를 하나씩: 승인 상태·�
   const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
   const { sha256 } = await import("../../supabase/functions/api/lib/util.ts");
   const sessionsOf = async (email: string) => (await db`select count(*)::int as n from core.sessions where email = ${email}`)[0].n;
+  const liveOf = async (email: string) => (await db`select count(*)::int as n from core.sessions where email = ${email} and expires_at > now()`)[0].n;
   const approve = (email: string) => call({ action: "userSave", token: owner, email, name: "가상선생", status: "approved", memberships: [] });
   try {
     // ① 이미 로그인한 사람의 승인 상태: 세션은 그대로 두고 계정만 대기로 바꾸면 다음 요청은 401
@@ -191,9 +192,18 @@ Deno.test({ name: "로그인 검사 다섯 가지를 하나씩: 승인 상태·�
     eq((await call({ action: "userSave", token: owner, email: "t2@test.kr", status: "pending", memberships: [] })).json.ok, true);
     eq(await sessionsOf("t2@test.kr"), 0, "대기로 바꾸면 세션 0");
     eq((await approve("t2@test.kr")).json.ok, true);
-    await login("t2@test.kr");
+    const t2b = (await login("t2@test.kr")).json.token;
     eq((await call({ action: "userSave", token: owner, email: "t2@test.kr", status: "blocked", memberships: [] })).json.ok, true);
-    eq(await sessionsOf("t2@test.kr"), 0, "차단하면 세션 0");
+    eq(await liveOf("t2@test.kr"), 0, "차단하면 살아 있는 세션 0");
+    // 쓰던 창에는 만료가 아니라 차단이라고 알린다. 다른 사람이 로그인해 끝난 세션을 치워도 그대로 · 모르는 토큰에는 알리지 않음 · 다시 승인해도 옛 세션은 살아나지 않음
+    const why = async (t: string) => { const r = await call({ action: "me", token: t }); return [r.status, r.json.code, r.json.blocked ?? "", r.json.error]; };
+    const BLOCKED = [401, "no_session", "t2@test.kr", "차단된 계정입니다. 다시 쓰려면 관리자에게 요청하세요."], EXPIRED = [401, "no_session", "", "로그인이 만료되었습니다. 다시 로그인해 주세요."];
+    eq(await why(t2b), BLOCKED, "차단된 계정의 창");
+    await login("owner@test.kr");
+    eq(await why(t2b), BLOCKED, "끝난 세션을 치운 뒤에도");
+    eq(await why("없는토큰"), EXPIRED, "모르는 토큰");
+    eq((await approve("t2@test.kr")).json.ok, true);
+    eq(await why(t2b), EXPIRED, "다시 승인해도 옛 세션은 끝난 채");
 
     // ④ 자기 원장 권한·승인 상태는 못 바꿈 — 다른 원장이 있어 '마지막 원장' 검사가 걸리지 않는 때에도
     eq((await call({ action: "userSave", token: owner, email: "o2@test.kr", name: "가상원장", status: "approved", is_owner: true, memberships: [] })).json.ok, true);

@@ -55,6 +55,8 @@ export const ALLOW = new Map<string, Rule>([
 ]);
 /** 모의고사·내신 칸 하나하나 고친 기록(assess.attempt_log), 실전특강 성적 칸 기록(class.change_log, 0020)은 동작 이름 없이 대상 번호로: '성적 입력' */
 export const CELL_DID = "성적 입력";
+/** 실전특강 칸은 그 칸을 넣는 화면 이름(실전특강 › 주간 기록)으로 */
+export const WEEK_DID = "주간 기록 입력";
 /** 모의고사 attempt_log 가운데 '성적 입력'으로 볼 종류: 점수 칸 저장·붙여넣기·되돌리기·엑셀 올리기 */
 const MOCK_CELL_FIELDS = ["score", "paste", "revert", "import"];
 /** 일일보고 줄·비용을 넣고 고친 기록(daily.change_log, 0024)은 날짜로 묶어 '일일보고 입력' */
@@ -144,7 +146,7 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
       where l.email = ${email} and l.workspace_id = ${ws} and l.target = 'record' and l.kind <> 'paste'
         and l.at > now() - interval '30 days' and l.session_id is not null and l.class_id is not null
       group by l.session_id, l.class_id order by 1 desc limit ${READ_CELLS}`;
-    for (const c of cs) cand.push({ at: iso(c.at), did: CELL_DID, area: "scores_weekly", kind: "cell", a: c.s, b: c.k });
+    for (const c of cs) cand.push({ at: iso(c.at), did: WEEK_DID, area: "scores_weekly", kind: "cell", a: c.s, b: c.k });
   }
   // 일일보고(작업공간 B): 그날 줄·비용을 넣고 고치고 지우고 되살린 기록(daily.change_log — 옛 자료 옮김 import 는 빼고)을 날짜로 묶어 30날.
   //   마감·기준값·설정은 하루 장부를 고친 것이 아니라 넣지 않는다. 권한·열림은 아래 resolve·pickOut 이 같은 규칙(A.daily)으로 본다

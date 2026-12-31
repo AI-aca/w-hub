@@ -1,6 +1,6 @@
 // 시연 준비에서 찾은 틀린 곳 38 · 39 를 써 본 차례 그대로:
 //   38 성적표 코멘트 — 시험지에 문항이 없는 영역에 AI 가 지어 둔 평이 인쇄되지 않음(선생님이 쓴 글은 보임) · 그 영역의 [AI 로 다시 만들기] 없음 ·
-//      수동 입력 영역별에 '/ 0' 칸 없음 — 39 수동 입력에서 0점으로 고치면 앞 점수의 추천 학급이 남지 않음.
+//      점수 직접 넣기 영역별에 '/ 0' 칸 없음 — 39 점수 직접 넣기에서 0점으로 고치면 앞 점수의 추천 학급이 남지 않음.
 // 자료는 모두 지어낸 가상 자료(시험 DB).
 import { expect as base, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs as open, shooter } from "./daily_kit";
@@ -60,7 +60,7 @@ test("38 성적표: 문항이 없는 영역의 AI 평은 인쇄하지 않고, �
   await expect(paper).toContainText("어휘는 수업에서 따로 봅니다.");
 });
 
-test("39 수동 입력: 점수를 0으로 고치면 추천 학급도 비워짐 · 다시 넣으면 다시 추천 · 사람이 고른 학급은 그대로 · 문항 없는 영역 칸은 없음", async ({ page }) => {
+test("39 점수 직접 넣기: 점수를 0으로 고치면 추천 학급도 비워짐 · 다시 넣으면 다시 추천 · 사람이 고른 학급은 그대로 · 문항 없는 영역 칸은 없음", async ({ page }) => {
   await openAs(page, url("manual"));
   const cls = page.getByTestId("diag-man-class"), sec = page.getByTestId("diag-man-sec"), box = (l: string) => sec.getByLabel(`${l} 점수`);
   await page.getByTestId("diag-man-name").fill("가상영점이");

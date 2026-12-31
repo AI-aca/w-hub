@@ -129,7 +129,7 @@ test("133 리포트 뒤 반을 옮긴 학생도 그 리포트의 발송 기록�
     await expect.soft(rows.filter({ hasText: "가상학생21" }), "뒤에 온 학생은 넣지 않음").toHaveCount(0, { timeout: 3_000 });
     if (process.env.BEFORE) return;
     expect(await rows.locator("td:first-child").allInnerTexts(), "옮기기 전과 같은 학생").toEqual(before);
-    await expect(got.locator("[data-now-class]")).toHaveText("지금 가2반");
+    await expect(got.locator("[data-now-class]")).toHaveText("(지금은 가2반)");
     await expect(main.locator("[data-now-class]"), "옮기지 않은 학생에게는 없음").toHaveCount(1);
     await expect(page.getByLabel("가상학생12 보낸 날", { exact: true })).toHaveValue("2026-12-21");
     await expect(got.locator("textarea"), "안내 문구는 리포트를 낸 반").toHaveValue(/가1반/);

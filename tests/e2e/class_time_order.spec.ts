@@ -1,4 +1,4 @@
-// 실전특강: 끝이 시작보다 이른 시각 · 기간은 저장 전에 칸 옆에서 알리고 막음(시간표 요일 틀 · 날짜별 회차 · 학기), 이미 그렇게 저장된 줄은 표에 표시. 자료는 모두 가상.
+// 실전특강: 끝이 시작보다 이른 시각 · 기간은 저장 전에 칸 옆에서 알리고 막음(시간표 요일별 시간표 · 날짜별 수업 · 학기), 이미 그렇게 저장된 줄은 표에 표시. 자료는 모두 가상.
 import { type APIRequestContext, expect as baseExpect, type Page, test } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_seed";
 import { loginAs, prepare, resetDb, showPast } from "./fixtures";
@@ -30,7 +30,7 @@ test.beforeAll(async ({ request }) => {
   S.term = ((await call(request, owner, "classMeta", {}, S.ws)).terms as J[]).find((t) => t.name === "가상 학기")!.id;
 });
 
-test("요일 틀 · 날짜별 회차: 끝이 시작보다 이르거나 같으면 칸 옆에 알리고 [저장]이 꺼짐 → 고치면 저장됨", async ({ page, request }) => {
+test("요일별 시간표 · 날짜별 수업: 끝이 시작보다 이르거나 같으면 칸 옆에 알리고 [저장]이 꺼짐 → 고치면 저장됨", async ({ page, request }) => {
   const before = await term(request);
   for (const [scr, btn, list, name] of [["summary", "+ 시간대 추가", "slots", "시간대 추가"], ["detail", "+ 회차 추가", "sessions", "회차 추가"]] as const) {
     if (scr === "summary") await open(page, scr); else { await page.goto(`/#/${S.ws}/class/${S.term}/${scr}`); await expect(page.locator(".loading")).toHaveCount(0); }
@@ -62,7 +62,7 @@ test("이미 뒤바뀐 채 저장된 시간대 · 회차 · 학기는 표에 표
   await open(page, "summary");
   await expect(page.locator("table.tt [data-bad-time]")).toHaveText(["끝 시각이 이름"]);
   await shot(page, "summary_표시");
-  await page.locator("table.tt tr", { has: page.locator("[data-bad-time]") }).getByRole("button", { name: /시간대 고치기/ }).click();
+  await page.locator("table.tt tr", { has: page.locator("[data-bad-time]") }).getByRole("button", { name: /시간 고치기/ }).click();
   await expect(page.getByRole("dialog", { name: "시간대 고치기" }).getByText(WHY)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
