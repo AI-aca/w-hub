@@ -137,6 +137,7 @@
     "reportData",
     "reportExtra",
     "reportPeriods",
+    "reportSentPaper",
     "reportSets",
     "reportTrash",
     "requestGet",
