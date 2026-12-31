@@ -7,7 +7,7 @@ import { prPhoto } from "./pr_photo";
 import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
-const PR = 0, S: J = {}, OWNER = "owner@test.kr", LOAD = { timeout: 45_000 }, shot = shooter("report_sent"), MARK = "보낸 뒤 값이 달라짐";
+const PR = 947, S: J = {}, OWNER = "owner@test.kr", LOAD = { timeout: 45_000 }, shot = shooter("report_sent"), MARK = "보낸 뒤 값이 달라짐";
 const call = (rq: APIRequestContext, a: string, b: J = {}) => apiCall(rq, a, b, S.owner, "weiz");
 const KIDS = ["가상보냄일", "가상보냄이", "가상보냄삼", "가상보냄사"]; // 앞의 둘 = 가반, 뒤의 둘 = 나반
 const kids = (page: Page) => page.getByRole("table", { name: "학생 리포트 목록" }), row = (page: Page, i: number) => kids(page).locator("tbody tr").filter({ hasText: KIDS[i] });
