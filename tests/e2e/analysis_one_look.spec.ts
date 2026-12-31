@@ -107,8 +107,8 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     if (pr) {
       await prPhoto(page, 942, pr); await prPhoto(page, 942, `${pr}-1280`, 1280); await prPhoto(page, 942, `${pr}-390`, 390);
       // 단추 묶음: 폭마다 한 줄에 그 차례로 화면 안에, 휴대폰(390) 머리는 200px 안(head_390.spec.ts 와 같은 한도 — 거기서는 고른 시험이 없어 단추 셋을 못 잰다).
-      // 글꼴 폭이 PC 마다 달라 글자 사이를 넓힌 것(.08em)으로도 잰다. 검사 기계(CI)는 글꼴이 이미 넓어 그대로만 잰다(둘을 겹치면 실제에 없는 폭)
-      for (const wide of process.env.CI ? [false] : [false, true]) {
+      // 글꼴 폭이 PC 마다 달라 글자 사이를 넓힌 것(.08em)으로도 잰다. 휴대폰의 단추 줄은 옆으로 미는 줄이라 넓힌 390 에서는 [보기·인쇄]만 화면 안인지 본다
+      for (const wide of [false, true]) {
         const st = await page.addStyleTag({ content: wide ? "*{letter-spacing:.08em}" : ":root{}" });
         for (const width of [1707, 1280, 390]) {
           await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(400);
@@ -118,7 +118,7 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
           console.log(`${pr} ${at}: 머리 ${Math.round(m.head)}px`);
           expect(new Set(m.btns.map((x) => x.y)).size, `${at}: 단추가 한 줄`).toBe(1);
           expect(m.btns.map((x) => x.x), `${at}: 차례대로`).toEqual(m.btns.map((x) => x.x).sort((x, y) => x - y));
-          expect(Math.max(...m.btns.map((x) => x.end)), `${at}: 화면 안`).toBeLessThanOrEqual(width);
+          expect(wide && width === 390 ? m.btns[0]!.end : Math.max(...m.btns.map((x) => x.end)), `${at}: 화면 안`).toBeLessThanOrEqual(width);
           if (width === 390) expect(m.head, `${at}: 머리 높이`).toBeLessThanOrEqual(200);
           else expect(m.btns[0]!.y, `${at}: 제목과 같은 줄`).toBeLessThan(m.title);
         }
