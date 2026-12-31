@@ -115,6 +115,31 @@ test("다시 수강: 고른 날부터 · 그 앞은 막음 → 바뀐 내역에�
   await expect(row(page).locator("[data-left]")).toHaveText(until(-5), long);
 });
 
+test("학생 화면의 바뀐 내역: 그만둠 · 다시 수강 · 되돌린 것이 저마다 한 줄(날짜), 휴회 · 복귀도 한 줄", async ({ page, request }) => {
+  for (const [paused, d] of [[true, -8], [false, -4]] as const) {
+    const from_ver = ((await call(request, "rosterList", { course_id: S.course })).rows as J[]).find((r) => r.student_id === S.ids[2])!.ver;
+    await call(request, "classPause", { course_id: S.course, student_id: S.ids[2], paused, on_date: day(d), from_ver });
+  }
+  await page.setViewportSize({ width: 1707, height: 897 });
+  const rows = page.getByRole("dialog", { name: "바뀐 내역" }).locator("tbody tr");
+  const say = async () => (await rows.allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
+  await openAs(page, "owner@test.kr", `/#/weiz/students/${S.ids[0]}/history`, 45_000);
+  await expect(rows.filter({ hasText: "다시 수강" })).toHaveCount(1, long);
+  await shot(page, "8_학생_바뀐내역");
+  let got = await say();
+  expect(got.filter((t) => t.includes("수강 상태")), "상태 줄은 따로 없음").toEqual([]);
+  expect(got.filter((t) => t.includes("수강 빼기")).map((t) => t.match(/그만둔 날 (\d{4}-\d\d-\d\d)/)?.[1])).toEqual([day(-5), day(-15)]); // 위가 새것: 다시 수강을 되돌린 것 · 처음 그만둔 것
+  expect(got.filter((t) => t.includes("다시 수강")).map((t) => t.match(/다시 듣는 날 (\d{4}-\d\d-\d\d)/)?.[1])).toEqual([day(-2)]);
+  expect(got.filter((t) => t.includes(`${day(-15)} → ${day(-5)}`)), "그만둔 날 고치기는 전처럼 앞 → 뒤").toHaveLength(1);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await shot(page, "9_학생_바뀐내역_1280");
+  await page.goto(`/#/weiz/students/${S.ids[2]}/history`);
+  await page.reload();
+  await expect(rows.filter({ hasText: "복귀" })).toHaveCount(1, long);
+  got = await say();
+  for (const [w, d] of [["휴회", -8], ["복귀", -4]] as const) expect(got.filter((t) => t.includes(w)).map((t) => t.includes(`날짜 ${day(d)}`)), w).toEqual([true]);
+});
+
 test("두 분이 같이: 그사이 다른 분이 그만둠으로 바꿨으면 덮지 않고 다시 불러옴", async ({ page, request }) => {
   await page.setViewportSize({ width: 1707, height: 960 });
   await call(request, "rosterSave", { course_id: S.course, student_id: S.ids[0], field: "status", value: "active", status_on: day(-3) });
