@@ -2,12 +2,12 @@
 //   그사이 다른 분이 그 줄을 고쳤으면 덮지 않고 알림(쓴 글은 창에 남음) · 창을 닫고 새로 쓴 글은 앞 글을 고치지 않고 따로 들어감.
 //   글을 안 고치고 다시 누르는 길은 save_walk_class_notes · save_walk_class_tt 가 본다. 자료는 모두 지어낸 가상 자료.
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { apiCall, type J, openAs, token } from "./daily_kit";
+import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { lostReply, sent, shot, shotNames } from "./save_walk_kit";
+import { lostReply, sent, shotNames } from "./save_walk_kit";
 
 test.describe.configure({ mode: "default", timeout: 120_000 });
-const S: J = {}, LOAD = { timeout: 30_000 };
+const S: J = {}, LOAD = { timeout: 30_000 }, shot = shooter("class_notes_resend");
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 test.beforeAll(async ({ playwright }) => {
   await resetDb(); shotNames();
