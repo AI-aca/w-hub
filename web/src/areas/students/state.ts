@@ -12,7 +12,7 @@ import { failHandled } from "../../shared/ui/net";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { type App, centersOf } from "../../shell/app";
-import { FIRST_YEAR, inYear, type Pick, savedPick, type Track, type TrackDetail, tracksIn, type TrackRow, type YearPick } from "./tracks";
+import { FIRST_YEAR, inYear, nowYear, type Pick, savedPick, type Track, type TrackDetail, tracksIn, type TrackRow, type YearPick } from "./tracks";
 import type { ForeignReg } from "./foreign_reg";
 
 export interface Row extends TrackRow { id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
@@ -81,7 +81,7 @@ export interface NaesinRow {
 export interface DiagRow { id: number; paper_id: number; paper: string; date: string; grade: string; class_name: string; total: number | null; max: number | null; grade_status: string }
 export interface Scores { mock: { exams: MockExam[]; rows: MockRow[] } | null; naesin: { rows: NaesinRow[] } | null; diag: { rows: DiagRow[] } | null }
 export interface Weekly {
-  eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; /** 이 학기에 점수가 있는 모의고사 회 수(옛 응답에는 없음) */ mock_n?: number; weak: number | null; weak_name: string } | null;
+  eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; /** 이 학기에 그 학생이 본 모의고사 회 수(옛 응답에는 없음) */ mock_n?: number; weak: number | null; weak_name: string } | null;
   focus: { k: number; label: string; in_focus: boolean } | null;
   report_ks: { term_id: number; class_id: number; k: number; label: string }[];
   reports: { term_id: number; term: string; k: number; name: string; updated_at: string }[];
@@ -223,7 +223,7 @@ export function retryTab(app: App, id: string, key: TabBundle): void {
 
 export const byCenter = (r: Row) => !S.center || String(r.center_id ?? "") === S.center;
 /** 고른 연도의 학생만, 구분은 그 연도의 구분으로 바꿔서(구분 건수·명단·표가 모두 같은 값을 씀) */
-export const inYearRows = (rows: Row[]): Row[] => rows.filter((r) => inYear(r, S.year)).map((r) => ({ ...r, tracks: tracksIn(r, S.year) }));
+export const inYearRows = (rows: Row[]): Row[] => rows.filter((r) => inYear(r, S.year)).map((r) => ({ ...r, tracks: tracksIn(r, S.year), paused: r.paused && nowYear(S.year) }));
 
 /** 주소 조건 ↔ 상태(y 연도 · k 구분 · c 센터 · q 검색 · ar 보관 학생도) */
 export const qOf = () => ({ y: S.year, k: S.pick, c: S.center, q: S.q.trim(), ar: S.archived ? 1 : 0 });

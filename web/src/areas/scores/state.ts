@@ -4,7 +4,7 @@
 // 다른 분 입력 반영: 5초 확인(mockRev)에서 변경 번호가 바뀌면 바뀐 응시 줄만 받는다(mockChanged — 내신 naesinChanged 와 같은 방식).
 import { shownIn, withTag } from "../../shared/core/same_name";
 import { api, token } from "../../shared/core/api";
-import { calc, type Calc, type MockExam, type Num } from "../../shared/core/mock_calc";
+import { calc, type Calc, fmax, type MockExam, type Num } from "../../shared/core/mock_calc";
 import { errMsg, every } from "../../shared/ui/ui";
 import { syncGuard } from "../../shared/ui/cell_queue";
 import type { App } from "../../shell/app";
@@ -234,3 +234,5 @@ export const paperSchool = (t: Taker): string => (!t.keep && t.school && nameIn(
 export const stuKey = (t: Taker): string => t.student_id ?? `t${t.id}`;
 /** 숫자 칸의 글 → 보낼 값. 숫자로 읽히지 않는 글('95점')은 글 그대로 보내 서버가 거절하게 한다(NaN 은 보낼 때 null 이 되어 있던 값이 지워졌다) */
 export const numIn = (raw: string): number | string | null => { const t = raw.trim(), n = Number(t); return t === "" ? null : Number.isFinite(n) ? n : t; };
+/** 만점 줄의 글: 그 시험에서 보지 않는 과목(문항이 없어 만점 0)은 0 이 아니라 '-'(평균 줄 · 엑셀과 같은 규칙 — 총괄 지시 12-29) */
+export const maxText = (mx: number): string => (mx > 0 ? fmax(mx) : "-");

@@ -85,11 +85,13 @@ async function send<T>(action: string, body: Record<string, unknown>, key: strin
  *    서버 전체의 ok:true 응답 가운데 '하나도 쓰지 않음'을 수(added·saved·updated·count·changed 0 류)와 errors·skipped 로 다시 훑음(2026-12-16):
  *    added 0 + errors 는 위 한 곳. mockImportCheck 의 errors 는 읽기(미리보기)라 여기 오지 않음. saved 0(예상질문 고친 것 없음)·changed 0(바꿀 칸 없음)·created false(이미 있음)는
  *    값이 이미 원하는 대로라 저장으로 봄. skipped(합격 사례 추출)·advice failed/skipped(진단 뒤 조언)는 본 저장은 됐고 일부만 빠진 것이라 저장으로 보고 화면이 따로 알림.
+ *  · results(줄마다 답 — 학생 등록 studentBulkSave)가 모두 failed · same(같은 학생이라 물음) · no_name — 등록한 줄이 없음(2027-01-01)
  *  저장한 것으로 보는 것(값이 이미 원하는 대로 있음): same · unchanged · changed: false · exists(같은 client_key 의 앞 요청이 이미 만듦) · again · removed */
 const WROTE = ["added", "saved", "changed", "created", "updated"] as const;
 export function notSaved(d: Record<string, unknown> | null | undefined): boolean {
   if (!d || typeof d !== "object") return false;
   if (d.ok === false || (d.conflict != null && d.conflict !== false) || d.too_big === true || d.disabled === true || Number(d.taking) > 0) return true;
+  if (Array.isArray(d.results) && d.results.length > 0 && d.results.every((x: { result?: string }) => x.result === "failed" || x.result === "same" || x.result === "no_name")) return true;
   const wrote = WROTE.some((k) => (typeof d[k] === "number" && (d[k] as number) > 0) || d[k] === true);
   return Array.isArray(d.errors) && d.errors.length > 0 && !wrote;
 }

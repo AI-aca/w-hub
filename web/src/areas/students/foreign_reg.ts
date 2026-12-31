@@ -8,8 +8,10 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { qtip } from "../../shared/ui/qtip";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { FO_CLASSES } from "../../shared/core/adm_fields";
 import { admYearOf, admYearSel } from "../../shared/ui/admyear";
+import { refused } from "../../shared/ui/save_state";
 import { ask, errMsg, nw, openDialog, personName, toast, ymd } from "../../shared/ui/ui";
 import { ARCHIVED_NOTE, endAsk, linksNote } from "./tracks";
 import { accessOf, can, type App } from "../../shell/app";
@@ -72,13 +74,15 @@ export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { bu
     </div></div>`;
 }
 
+const KEYS = sendKeys(); // 새 입시 등록의 화면 열쇠(shared/core/resend.ts)
 /** [입시 등록] 창: 입시 학년도(학생 학년으로 처음 값) + 입시 칸(권한이 있을 때) */
 function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void): void {
   const taken = new Set(regs.map((g) => String(g.school_year)));
   let first = admYearOf(s.entry_year);
   while (taken.has(first)) first = String(Number(first) + 1);
   const f = { year: first, tgt: "", tch: "", cls: "", ref: false, busy: false, err: "" };
-  const info = admInfoOk(app, s);
+  const info = admInfoOk(app, s), keys = lostKeys(KEYS);
+  let admSent = false; // 답만 잃은 앞 보내기에 입시 칸이 있었으면, 비워서 다시 보내도 비운 값을 보냄
   const dirty = () => !!(f.tgt.trim() || f.tch.trim() || f.cls || f.ref);
   // 저장 중 창을 닫아도 저장은 끝까지 간다 — 그 뒤 실패는 닫힌 창 대신 알림으로(#220 검수 1). 성공 알림은 늘 뜸
   let alive = true;
@@ -89,19 +93,20 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
       if (f.busy) return;
       if (taken.has(f.year)) { f.err = `이미 입시 ${f.year}학년도에 등록되어 있습니다. 다른 학년도를 고르세요.`; redraw(); return; }
       f.busy = true; f.err = ""; redraw();
-      const adm = info && dirty() ? { target_school: f.tgt.trim(), teacher_name: f.tch.trim(), class_group: f.cls, is_reference: f.ref } : undefined;
+      const adm = info && (dirty() || admSent) ? { target_school: f.tgt.trim(), teacher_name: f.tch.trim(), class_group: f.cls, is_reference: f.ref } : undefined, pay = [s.id, f.year, adm];
       try {
         const r = await api<{ results: { result: string; sci?: boolean; message?: string }[] }>("studentBulkSave",
-          { rows: [{ key: "0", existing_id: s.id, name: s.name, ...(adm ? { adm } : {}) }], sci: true, school_year: Number(f.year), adm_work: "manage" });
+          { rows: [{ key: "0", existing_id: s.id, name: s.name, ...(adm ? { adm } : {}), ...keys.of(pay) }], sci: true, school_year: Number(f.year), adm_work: "manage" });
         const one = r.results[0];
         // 줄 실패(다른 사람이 먼저 등록한 뒤 입시 칸을 보냄 · 보관한 학생 등)도 다시 읽어 카드가 서버 값으로(#220 검수 2)
         if (one?.result === "failed") { failed(one.message ?? "등록하지 못했습니다.", redraw); return; }
         if (one?.result === "existing" && !one.sci) { failed(`이미 입시 ${f.year}학년도에 등록되어 있습니다.`, redraw); return; }
+        keys.done(pay);
         toast(`입시 ${f.year}학년도 ${KO}에 등록했습니다.`, "ok");
         f.busy = false;
         close();
         reload();
-      } catch (err) { failed(errMsg(err), redraw); }
+      } catch (err) { keys.lost(pay, refused(err)); if (adm && !refused(err)) admSent = true; failed(errMsg(err), redraw); }
     };
     const txt = (k: "tgt" | "tch") => (e: Event) => { f[k] = (e.target as HTMLInputElement).value; };
     return html`<form class="db" style="display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--sp-3)" @submit=${go}>
