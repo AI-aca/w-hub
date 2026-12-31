@@ -7,11 +7,12 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { prShot } from "./pr_shot";
 import { asksBeforeLeave, leavesQuietly, moveAsk } from "./leave_kit";
 import { API } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 30_000 });
 test.describe.configure({ timeout: 180_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 20_000 });
-const WS = "yonsei", YR = new Date().getFullYear() + 3, OWNER = "owner@test.kr", Q = "가상 공통 질문입니다?";
+const WS = "yonsei", YR = calYear + 3, OWNER = "owner@test.kr", Q = "가상 공통 질문입니다?";
 const shot = shooter("ciq_year_late");
 
 test.beforeAll(async ({ playwright }) => {

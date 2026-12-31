@@ -36,7 +36,7 @@ export interface Enr {
   /** 지난 반 · 담임(0044, 항목 175) */
   prev_class: string; homeroom_staff_id: string | null; /** 보는 학기에 따로 적지 않아 앞 학기 담임을 이어받음(앞 학기를 고치면 따라 바뀜) */ home_inh?: boolean;
   /** 반 이력이 한 줄이라도 있는가 — 없는 학생의 첫 반은 들어온 날을 묻는다(S.join) */ moved?: boolean;
-  /** 새 학기에서 빠진 학생만: 읽는 글("2차에서 빠짐 (1차까지 수강)") */ dropped?: string;
+  /** 새 학기에서 빠진 학생만: 읽는 글("2차에서 빠짐 (1차까지 수강)") */ dropped?: string; /** 그 가운데 고른 학기를 듣지 않는 학생 */ drop_here?: boolean;
   /** 날짜가 있는 그만둠: 그만둔 날 · 읽는 글("그만둠 (12월 30일까지 수강)") */ left_on?: string; left_text?: string;
 }
 

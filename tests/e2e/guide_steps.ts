@@ -15,6 +15,7 @@ import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/funct
 import { adviceOf, advicePrep } from "../../supabase/functions/api/lib/admission_advice";
 import { makeExtract, rng } from "../server/wadmission/gen";
 import { addPromptsSql, PROMPTS_A, PROMPTS_B } from "./ai_prompts";
+import { calYear } from "./naesin_year";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -525,7 +526,8 @@ function mergeSeed(): void {
 const mergeDone = () => sql(`delete from assess.attempts where legacy_ref like '${MG}:%'; delete from assess.assessments where legacy_ref like '${MG}:%'; delete from people.merge_queue where reason = '${MG}'`);
 
 /** pre = 그 단계를 찍기 시작하기 전에 할 일(쪽을 새로 여는 것처럼 화면이 비는 동안) */
-export interface Task { id: string; prep: (page: Page) => Promise<void>; pre?: Record<string, (page: Page) => Promise<void>>; steps: Record<string, (page: Page) => Promise<void>> }
+/** done = 그 일의 마지막 화면까지 잰 뒤에 할 정리. 영역을 닫는 것은 걸음 안이 아니라 여기서 — 재기 전에 닫으면 화면이 권한을 다시 읽다가 홈으로 나간 모습을 잰다(CI p-fo-3) */
+export interface Task { id: string; prep: (page: Page) => Promise<void>; pre?: Record<string, (page: Page) => Promise<void>>; steps: Record<string, (page: Page) => Promise<void>>; done?: (page: Page) => Promise<void> }
 /** 일마다 시작 화면(prep, 찍지 않음) + 단계(clip 이름 → 동작). 차례대로 돈다(앞 일이 넣은 응시자·바뀐 내역을 뒤 일이 씀) */
 export const TASKS: Task[] = [
   { id: "g-menu", prep: (p) => go(p, `/#/${WS}/home`), steps: {
@@ -1417,9 +1419,8 @@ export const TASKS: Task[] = [
       await point(p, dlg(p).getByRole("link", { name: ui("s-rep-3"), exact: true }));
       await p.keyboard.press("Escape");
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 600);
-      sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`);
     },
-  } },
+  }, done: async () => { sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`); } },
   // 입시 네 메뉴(r-*·e-*·i-*·p-*): 입시 영역은 첫 일(r-up)의 시작 화면에서 켜고 가상 자료를 넣는다(seedAdm) — 마지막 일(p-pass, 작업공간 B 는 p-fo) 끝에서 다시 끈다(뒤 b-cond 그림의 위 띠가 그대로이게).
   //   AI 를 부르는 단추([올리고 진단하기]·[올리기]·[고른 N건 추출]·[만들기])는 가리키기만 한다. 복사 단추는 브라우저 클립보드 대신 적어 둔다(시험 브라우저 권한과 상관없이)
   { id: "r-up", prep: async (p) => { await seedAdm(p); await go(p, `/#/${WS}/home`, true); }, steps: {
@@ -1718,10 +1719,10 @@ export const TASKS: Task[] = [
       await expect(p.locator("#toasts")).toContainText("링크", LOAD);
       await point(p, p.getByRole("columnheader", { name: ui("p-ps-4", 1) }));
       await click(p, p.getByRole("button", { name: `${NAMES[1]} 문자에 붙일 글 복사`, exact: true }));
+      await expect(p.locator("#toasts")).toContainText("문자 글과 링크를 복사했습니다", LOAD); // 서버에 다녀온 뒤에 끝낸다
       await rest(p, 900);
-      sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`);
     },
-  } },
+  }, done: async () => { sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`); } },
   { id: "p-fo", prep: (p) => go(p, `/#/${WSB}/essay`, true), steps: {
     "p-fo-1": async (p) => {
       await click(p, top(p, ui("p-fo-1", 0)));
@@ -1746,10 +1747,10 @@ export const TASKS: Task[] = [
       await expect(p.locator("#toasts")).toContainText("링크", LOAD);
       await point(p, p.getByRole("columnheader", { name: ui("p-fo-3", 2) }));
       await click(p, p.getByRole("button", { name: `${NAMES[5]} 문자에 붙일 글 복사`, exact: true }).and(p.getByText(ui("p-fo-3", 3), { exact: true })));
+      await expect(p.locator("#toasts")).toContainText("문자 글과 링크를 복사했습니다", LOAD); // 서버에 다녀온 뒤에 끝낸다
       await rest(p, 900);
-      sql(`update core.workspace_areas set ready = false where workspace_id = '${WSB}' and area = 'admission'`);
     },
-  } },
+  }, done: async () => { sql(`update core.workspace_areas set ready = false where workspace_id = '${WSB}' and area = 'admission'`); } },
   // 온라인 진단(작업공간 B, content_diag.ts): 새 시험지 '가상 진단 B'는 만들고 문항·묶음 하나씩만(시험지 고르기 차례를 보이려고).
   //   응시·채점·기록·성적표는 dgSeed 의 '가상 진단 A'(응시 둘) + 응시 화면에서 학생이 직접 본 응시 하나(d-student)
   { id: "d-paper", prep: async (p) => { await dgSeed(p); await go(p, dgUrl("sessions"), true); }, steps: {
@@ -1928,7 +1929,7 @@ export const TASKS: Task[] = [
   { id: "d-records", prep: (p) => go(p, dgUrl("manual")), steps: {
     "dg-rec-1": async (p) => {
       await click(p, side(p, ui("dg-rec-1", 0)));
-      const year = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date());
+      const year = String(calYear);
       await chooseLabel(p, mfld(p, ui("dg-rec-1", 1)), `${year}년`);
       await chooseLabel(p, mfld(p, ui("dg-rec-1", 2)), "중2");
     },

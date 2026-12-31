@@ -6,7 +6,7 @@
 // 이 화면은 사이트에 하나(차례 4-2): 주소 = #/…/<켜진 탭의 메뉴>/<학생>(shared/core/sturoute.ts) — 탭을 옮기면 위 띠·경로도 그 메뉴로. 경로 = 켜진 탭의 메뉴(누르면 그 메뉴 첫 화면).
 //   [생기부] 탭 본문은 입시 영역이 자리(shell/stuslot.ts record)에 건 것(생기부 진단 · 점수 근거). 입시 등록이 없으면 등록 안내(tab_admission.ts).
 // 옛 탭 주소(#/…/students/<id>/<탭> — scores·admission·history 와 4-1 의 탭 키)는 새 주소로 바꿔 적고, 모르는 키는 말없이 보내지 않고 공용 안내(unknownScreen).
-// 보관: 수강 중인 실전특강 반(active_classes)이 있으면 확인 창에서 그 반 목록을 보이고 '함께 빼기'를 고르게 한다(studentArchive leave_classes).
+// 보관: 들어 있는 실전특강 반(active_classes — 휴회 포함)이 있으면 확인 창에서 그 반 목록을 보이고 '함께 빼기'를 고르게 한다(studentArchive leave_classes).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href, replaceHash } from "../../shared/core/route";
 import { MENUS } from "../../shared/core/menu";
@@ -127,6 +127,8 @@ const KIND: Record<string, string> = { students: "학생 정보", class: "실전
  *  거르기는 받아 둔 것을 다시 쓴다(실패했으면 [다시 시도]에서 다시 받음, #204 검수 9). 실전특강 거르기는 실전특강 메뉴가 보일 때만(검수 10). 옛 …/history 주소로 오면 연 채로 */
 /** 바뀐 내역의 옛 칸 이름 → 지금 화면 이름(서버가 12-23 전에 남긴 기록. 새 기록은 서버가 화면 이름으로 남김) */
 const OLD_KO: Record<string, string> = { 입학년도: COL_KO.entry_year };
+/** 한 일의 이름이 수강 상태를 이미 말하는 기록 → 그 날짜 칸. 상태 줄을 따로 두지 않고 날짜 한 줄로 보인다('수강 빼기 · 그만둔 날 2026-12-31'). 기록은 그대로 */
+const DAY_OF: Record<string, string[] | undefined> = { "수강 빼기": ["그만둔 날"], "다시 수강": ["다시 듣는 날"], 휴회: ["날짜"], 복귀: ["날짜"] };
 
 function openHistory(app: App): void {
   const val = (v: unknown) => String(v ?? "") || "빈칸";
@@ -145,8 +147,9 @@ function openHistory(app: App): void {
       const area = h.area ?? "students";
       const course = area === "class" ? String(h.detail.course ?? "") : "";
       const one = { at: h.at, who: who(app, h.email, h.name), action: h.action, target: [KIND[area] ?? area, course].filter(Boolean).join(" · "), undoable: false };
-      const changes = Object.entries((h.detail.changes as Record<string, [unknown, unknown]> | undefined) ?? {});
-      return changes.length ? changes.map(([k, [a, b]], j) => ({ ...one, id: i * 1000 + j, field: OLD_KO[k] ?? k, diff: `${shown(k, a)} → ${shown(k, b)}` })) : [{ ...one, id: i * 1000, field: "", diff: "" }];
+      const raw = (h.detail.changes as Record<string, [unknown, unknown]> | undefined) ?? {}, day = DAY_OF[h.action]?.find((k) => raw[k] && raw["수강 상태"]);
+      const changes = Object.entries(raw).filter(([k]) => !day || k !== "수강 상태");
+      return changes.length ? changes.map(([k, [a, b]], j) => ({ ...one, id: i * 1000 + j, field: OLD_KO[k] ?? k, diff: k === day ? val(b) : `${shown(k, a)} → ${shown(k, b)}` })) : [{ ...one, id: i * 1000, field: "", diff: "" }];
     }),
   });
 }
@@ -158,9 +161,9 @@ async function archive(app: App, s: Student, archived: boolean): Promise<void> {
   let leave = false, busy = false;
   openDialog("명단에서 빼기", (close, redraw) => html`<div class="db" data-testid="stu-archive">
       <p style="margin:0 0 10px">${label(s)} 학생을 명단에서 뺄까요? 성적·기록은 그대로 남고, 언제든 [명단에 다시 넣기]로 되돌릴 수 있습니다.${app.ws === "weiz" || app.ws === "yonsei" ? " 열려 있는 학생 자소서 링크는 닫힙니다." : ""}</p>
-      ${act.length ? html`<p style="margin:0 0 6px">이 학생은 실전특강 반 ${act.length}곳에 수강 중입니다.</p>
-        <ul style="margin:0 0 10px;padding-left:18px">${act.map((c) => html`<li>${c.course} · ${c.class_name || "반 없음"}${c.course_active ? nothing : html` <span class="chip">쓰지 않는 과정</span>`}</li>`)}</ul>
-        <label class="chk"><input type="checkbox" .checked=${leave} @change=${(e: Event) => { leave = (e.target as HTMLInputElement).checked; redraw(); }}>수강 중인 실전특강 반에서도 함께 빼기</label>
+      ${act.length ? html`<p style="margin:0 0 6px">이 학생은 실전특강 반 ${act.length}곳에 들어 있습니다.</p>
+        <ul style="margin:0 0 10px;padding-left:18px">${act.map((c) => html`<li>${c.course} · ${c.class_name || "반 없음"}${c.paused ? html` <span class="chip warn">휴회</span>` : nothing}${c.course_active ? nothing : html` <span class="chip">쓰지 않는 과정</span>`}</li>`)}</ul>
+        <label class="chk"><input type="checkbox" .checked=${leave} @change=${(e: Event) => { leave = (e.target as HTMLInputElement).checked; redraw(); }}>실전특강 반에서도 함께 빼기</label>
         <p class="note" style="margin:6px 0 0">${leave ? "명단에서 빼면서 위 반 모두에서 '그만둠'으로 바꿉니다(실전특강 바뀐 내역에 남음)." : "반에는 그대로 남습니다. 나중에 실전특강 › 학생·반편성에서 뺄 수 있습니다."}</p>` : nothing}
     </div>
     <div class="df"><button class="btn" @click=${close}>취소</button>

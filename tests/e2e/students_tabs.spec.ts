@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page, type Locator } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -15,7 +16,7 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
-const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const Y = calYear;
 const WS = "weiz";
 const I: J = {};
 
@@ -703,10 +704,10 @@ test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
   await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   const d = page.getByTestId("stu-archive");
-  await expect(d).toContainText("실전특강 반 1곳에 수강 중입니다");
+  await expect(d).toContainText("실전특강 반 1곳에 들어 있습니다");
   await expect(d).toContainText("가상 실전특강반 · A2반");
   await expect(d).toContainText("열려 있는 학생 자소서 링크는 닫힙니다"); // 작업공간 A·B 모두(B 는 위 시험)
-  const chk = page.getByLabel("수강 중인 실전특강 반에서도 함께 빼기");
+  const chk = page.getByLabel("실전특강 반에서도 함께 빼기");
   await expect(chk).not.toBeChecked();
   await chk.check();
   for (const [w, h] of [[1440, 900], [1280, 800], [390, 844]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `5a_09_보관창_${w}`); }
@@ -722,18 +723,30 @@ test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'
   expect(e.status).toBe("left");
   // 바뀐 내역: 학생 보관 + 실전특강 수강 빼기
   await page.goto(one(I.탭가, "history"));
-  const quit = hist(page).locator("tbody tr", { hasText: "수강 빼기" }); // 상태와 그만둔 날, 두 줄
-  await expect(quit).toHaveCount(2);
-  for (const t of [/수강 상태\s*수강 중\s*→\s*그만둠/, /그만둔 날\s*빈칸\s*→\s*\d{4}-\d\d-\d\d/]) await expect(quit.filter({ hasText: t })).toContainText("실전특강 · 가상 실전특강반");
+  const quit = hist(page).locator("tbody tr", { hasText: "수강 빼기" }); // 한 번 뺀 것은 한 줄 — 그만둔 날(상태는 한 일의 이름이 말한다)
+  await expect(quit).toHaveCount(1);
+  await expect(quit).toContainText("실전특강 · 가상 실전특강반");
+  await expect(quit).toHaveText(/그만둔 날\s*\d{4}-\d\d-\d\d/);
+  await expect(quit).not.toContainText("→");
   await expect(hist(page).locator("tbody tr", { hasText: "학생을 명단에서 빼기" })).toBeVisible();
   await histIn(page); await page.setViewportSize({ width: 1707, height: 897 }); await histIn(page); await shot(page, "5a_10_빼기_바뀐내역_1707"); await page.setViewportSize({ width: 1360, height: 860 });
   // 반이 없는 학생: 함께 빼기 고르기 없음, 반은 건드리지 않음(빼지 않음을 고른 것과 같음)
   await page.goto(one(I.탭나));
   await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   await expect(page.getByTestId("stu-archive")).not.toContainText("실전특강 반");
-  await expect(page.getByLabel("수강 중인 실전특강 반에서도 함께 빼기")).toHaveCount(0);
+  await expect(page.getByLabel("실전특강 반에서도 함께 빼기")).toHaveCount(0);
   await page.getByRole("dialog").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   await expect(page.locator(".head")).toContainText("명단에서 뺌");
+  // 휴회 중인 반도 들어 있는 반으로 알려 줌
+  const rest = async (paused: boolean) => call(request, "classPause", { course_id: I.course, student_id: I.탭다, paused, from_ver: (await call(request, "rosterList", { course_id: I.course })).rows.find((r: J) => r.student_id === I.탭다).ver });
+  await rest(true);
+  await page.goto(one(I.탭다));
+  await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
+  await expect(d.locator("li")).toContainText("휴회");
+  for (const [w, h] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `5a_09_보관창_휴회_${w}`); }
+  await page.setViewportSize({ width: 1360, height: 860 });
+  await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
+  await rest(false);
   // 반에 있지만 함께 빼기를 고르지 않음 → 반에 그대로
   await page.goto(one(I.탭다));
   await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();

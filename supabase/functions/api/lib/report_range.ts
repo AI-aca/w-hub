@@ -88,12 +88,16 @@ export async function kidsOf(tx: Tx, courseId: number) {
   return { on: at, of: (s: RSet, day: string) => (s.class_on ? s.student_ids.map((sid) => ({ sid, cls: was(sid, day) })) : at(day)).filter((x) => inTarget(s, x.sid, x.cls)) };
 }
 
-/** 이 학생의 총평 · 실행 계획을 고칠 수 있는 반 = 그 리포트에 보이는 반(만들 때 정한 날의 반). 리포트에 없는 학생 · 전에 저장한 기간이면 지금 반(now) */
+/** 이 학생의 총평 · 실행 계획을 고칠 수 있는 반 = 그 리포트에 보이는 반(만들 때 정한 날의 반). 리포트에 없는 학생 · 전에 저장한 기간 · 지망(no 0)이면 지금 반(now).
+ *  지금 반이 비어 있으면 그 학기 끝 날짜의 반 — 새 학기에서 빠진 학생(class_drop.ts)의 앞 학기 글을 앞 학기 선생님이 계속 고친다(총괄 결정 12-31) */
 export async function reportClass(tx: Tx, t: { id: number; course_id: number }, no: number, sid: string, now: number | null): Promise<number | null> {
   const s = no > 0 ? await setOf(tx, t.id, no) : null;
-  if (!s) return now;
-  const [term] = await tx`select starts_on::text as starts_on, ends_on::text as ends_on from class.terms where id = ${t.id}`;
-  return (await kidsOf(tx, t.course_id)).of(s, dayOf(s, term as unknown as { starts_on: string | null; ends_on: string | null })).find((x) => x.sid === sid)?.cls ?? now;
+  if (!s && now != null) return now;
+  const [term] = await tx`select starts_on::text as starts_on, ends_on::text as ends_on from class.terms where id = ${t.id}` as unknown as { starts_on: string | null; ends_on: string | null }[];
+  const seen = s ? (await kidsOf(tx, t.course_id)).of(s, dayOf(s, term)).find((x) => x.sid === sid)?.cls ?? now : null;
+  if (seen != null || !term.ends_on) return seen;
+  const m = (await membersOf(tx, t.course_id)).get(sid);
+  return m ? classOn(m.e, m.moves, term.ends_on) : null;
 }
 
 /** 고른 모의고사의 칸 · 점수 · 빼기. 회차 번호 = 끝 학기 평가의 번호 → 과정에서 정한 번호 → 학년도 회차 번호.

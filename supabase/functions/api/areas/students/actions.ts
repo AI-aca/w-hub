@@ -207,11 +207,11 @@ export default [
           at: r.at, email: "", name: r.by_name, action: r.what, detail: { course_id: r.course_id, course: r.course, changes: r.changes }, area: "class" }))
         : [];
       const active_classes = seeClass || ROLE_RANK[access!.role] >= ROLE_RANK.admin
-        ? await tx`select e.course_id::int as course_id, c.name as course, c.active as course_active,
+        ? (await tx`select e.course_id::int as course_id, c.name as course, c.active as course_active, e.status,
                           e.class_id::int as class_id, ${classTextCol(tx, await ready0060(tx))} as class_name
                    from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws} left join class.classes k on k.id = e.class_id
-                   where e.student_id = ${s.id} and e.status = 'active'
-                   order by c.active desc, c.sort, c.name`
+                   where e.student_id = ${s.id} and e.status <> 'left'
+                   order by c.active desc, c.sort, c.name`).map(({ status, ...x }) => ({ ...x, ...(status === "paused" ? { paused: true } : {}) })) // 휴회한 반도 들어 있는 반
         : [];
       const history = [...own.map((l) => ({ ...l, at: l.at, action: actionName(l.action) })), ...cls].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 50); // 동작은 지금 이름으로
       const [who] = await tx`select coalesce(name, '') as name from core.users where email = ${s.updated_by}`;
@@ -371,19 +371,19 @@ export default [
       let leftClasses = 0;
       if (archived && leaveClasses) {
         const activeEnrolls = await tx`
-          select e.course_id::int as course_id, c.name as course, e.class_id::int as class_id
+          select e.course_id::int as course_id, c.name as course, e.class_id::int as class_id, e.status
           from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}
-          where e.student_id = ${s.id} and e.status = 'active'
+          where e.student_id = ${s.id} and e.status <> 'left'
           order by e.course_id
           for update of e`;
         if (activeEnrolls.length) {
           await tx`
             update class.enrollments set status = 'left', ver = ver + 1, updated_at = now(), updated_by = ${me.email}
-            where student_id = ${s.id} and status = 'active'
+            where student_id = ${s.id} and status <> 'left'
               and course_id = any(${activeEnrolls.map((e) => e.course_id)}::bigint[])`;
           for (const e of activeEnrolls) {
             const at = { course_id: e.course_id as number, student_id: String(s.id) }, day = await quitMove(tx, me.email, at, { left: true, cls: e.class_id as number | null, day: null, note: "명단에서 뺌" });
-            await enrollLog(tx, me.email, ws, { what: "수강 빼기", ...at, course: String(e.course), changes: { "수강 상태": [STATUS_KO.active, STATUS_KO.left], ...(day ? { "그만둔 날": ["", day] } : {}) } });
+            await enrollLog(tx, me.email, ws, { what: "수강 빼기", ...at, course: String(e.course), changes: { "수강 상태": [STATUS_KO[String(e.status)], STATUS_KO.left], ...(day ? { "그만둔 날": ["", day] } : {}) } });
           }
           leftClasses = activeEnrolls.length;
         }
