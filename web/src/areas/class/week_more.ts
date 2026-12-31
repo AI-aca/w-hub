@@ -29,7 +29,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "roster")}>학생 넣기</a></div>` : nothing}</div></div>`;
   }
   const toStudent = can(app, "students", "viewer");
-  const name = (r: GRow) => html`<td class="fx c" style="left:0">${kidCol({ ...r.student, student_id: r.student.id }, toStudent ? stuHref(app.ws, "class", r.student.id) : null)}</td>${schoolTd(r.student.id, "c")}`;
+  const name = (r: GRow) => html`<td class="fx c" style="left:0">${kidCol({ ...r.student, student_id: r.student.id }, toStudent ? stuHref(app.ws, "class", r.student.id) : null)}${r.moved_out ? html`<small class="note"> · 반 옮김</small>` : nothing}</td>${schoolTd(r.student.id, "c")}`;
   const scoreTd = (r: GRow) => html`<td class="c"><b>${r.score == null ? "-" : fix1(r.score).replace(/\.0$/, "")}</b>${r.car ? html`<div class="note" style="white-space:nowrap">날짜 모르는 지난 기록: ${carText(r.car)}</div>` : nothing}</td>`;
   // 넣는 칸이 없는 자리: 그 주에 이 반 수업이 없음 / 그날 이 반 학생이 아니었음(안 넣은 칸의 '-' 와 가름)
   const none = (t: string) => html`<td class="c note" data-none style="background:var(--soft)">${t}</td>`, noClass = none("수업 없음"), off = none("이 반 아님");

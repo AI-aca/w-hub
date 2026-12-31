@@ -24,9 +24,12 @@ import { evalData, termPre } from "../weekly/dashboard.ts";
 import { focusTop, focusWin } from "../weekly/focus.ts";
 import { courseWeeks, dayOf, kidsOf, rangeLabel, setsOf } from "../../lib/report_range.ts";
 import { hiddenKs } from "../../lib/report_trash.ts";
+import { dropTexts } from "../../lib/class_drop.ts";
+import { quitTexts } from "../../lib/class_quit.ts";
 import admStudents from "../admission/students.ts";
 import admEssay from "../admission/essay.ts";
 import admIq from "../admission/interview.ts";
+import { classTextCol, ready0060 } from "../../lib/class_sci.ts";
 
 type J = Record<string, unknown>;
 
@@ -90,7 +93,7 @@ export default [
       const seeEval = !!(await areaOpen(tx, me, ws, "scores_weekly"));
       if (!seeClass && !seeEval) return { ok: true, student_id: sid, courses: null, see_eval: false };
       const rows = await tx`
-        select e.course_id::int as course_id, c.name as course, c.active as course_active, e.class_id::int as class_id, coalesce(k.name, '') as class_name,
+        select e.course_id::int as course_id, c.name as course, c.active as course_active, e.class_id::int as class_id, ${classTextCol(tx, await ready0060(tx))} as class_name,
                e.status, e.hope1, e.hope2, ${termPick(tx)}::int as term_id
         from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws} left join class.classes k on k.id = e.class_id
         where e.student_id = ${sid}
@@ -104,6 +107,10 @@ export default [
         const now = e.status !== "left" && e.course_active === true;
         const c: J = { course_id: e.course_id, course: e.course, course_active: e.course_active, class_id: e.class_id, class_name: e.class_name,
           status: e.status, now, term_id: term, term: t?.name ?? "", weekly: null };
+        const gone = e.class_id == null && e.status !== "left" ? (await dropTexts(tx, e.course_id as number, sid)).get(sid) : undefined;
+        const quit = e.status === "left" ? (await quitTexts(tx, e.course_id as number, sid)).get(sid) : undefined;
+        if (quit) c.left_text = quit.text; // "그만둠 (12월 30일까지 수강)"
+        if (gone) c.dropped = gone.text; // 새 학기에서 빠진 학생: "2차에서 빠짐 (1차까지 수강)"
         if (evalRow) {
           c.hope1 = e.hope1 ?? ""; c.hope2 = e.hope2 ?? "";
           const reports = await tx`select r.term_id::int as term_id, t.name as term, r.k, r.updated_at from class.reports r join class.terms t on t.id = r.term_id
