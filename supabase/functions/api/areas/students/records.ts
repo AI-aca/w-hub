@@ -24,6 +24,7 @@ import { evalData, termPre } from "../weekly/dashboard.ts";
 import { focusTop, focusWin } from "../weekly/focus.ts";
 import { courseWeeks, dayOf, kidsOf, rangeLabel, setsOf } from "../../lib/report_range.ts";
 import { hiddenKs } from "../../lib/report_trash.ts";
+import { dropTexts } from "../../lib/class_drop.ts";
 import admStudents from "../admission/students.ts";
 import admEssay from "../admission/essay.ts";
 import admIq from "../admission/interview.ts";
@@ -105,6 +106,8 @@ export default [
         const now = e.status !== "left" && e.course_active === true;
         const c: J = { course_id: e.course_id, course: e.course, course_active: e.course_active, class_id: e.class_id, class_name: e.class_name,
           status: e.status, now, term_id: term, term: t?.name ?? "", weekly: null };
+        const gone = e.class_id == null && e.status !== "left" ? (await dropTexts(tx, e.course_id as number, sid)).get(sid) : undefined;
+        if (gone) c.dropped = gone.text; // 새 학기에서 빠진 학생: "2차에서 빠짐 (1차까지 수강)"
         if (evalRow) {
           c.hope1 = e.hope1 ?? ""; c.hope2 = e.hope2 ?? "";
           const reports = await tx`select r.term_id::int as term_id, t.name as term, r.k, r.updated_at from class.reports r join class.terms t on t.id = r.term_id
