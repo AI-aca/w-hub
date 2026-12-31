@@ -10,6 +10,7 @@ import { chars, fail, Fail, str } from "../../lib/util.ts";
 import { naesinExamOf } from "../../lib/naesin_scope.ts";
 import { applyCell, fixRow } from "../../lib/naesin_cell.ts";
 import { resendOf } from "../../lib/resend.ts";
+import { wasIn } from "../../lib/mock_setcell.ts";
 import {
   bump, cleanValue, cmpVal, type Field, FIELD_KO, gradeOf, isField, labelIn, lockRow, logRow, type NRow, PASTE_FIELDS, rowCmp, rowsOf, sameRow, schoolOf, studentOf, tagsOf, TEXT_MAX,
 } from "../../lib/naesin_rows.ts";
@@ -26,6 +27,9 @@ async function dropRow(tx: Tx, examId: number, id: number, by: string): Promise<
 }
 /** 화면이 보낸 값의 비교 글자(학교·학생·학년은 그대로, 나머지는 저장할 모양으로 정리한 뒤) */
 const wantCmp = (f: Field, v: unknown) => (f === "school_id" || f === "student_id" || f === "grade_at" ? cmpVal(f, v == null ? "" : String(v).trim()) : cmpVal(f, cleanValue(f, v)));
+
+/** 지금 값(now)이 이 화면이 앞서 보냈지만 답을 잃은 값(was) 가운데 하나인가 — 그러면 다른 분이 바꾼 것이 아니다(답만 끊긴 뒤 고친 표를 다시 붙임) */
+const mineWas = (f: Field, was: unknown, now: string): boolean => wasIn(was).some((w) => { try { return cmpVal(f, cleanValue(f, w)) === now; } catch { return false; } });
 
 export default [
   defineAction({
@@ -89,7 +93,7 @@ export default [
   }),
 
   defineAction({
-    // 붙여넣기(엑셀에서 여러 칸): 있는 줄의 점수·상태·상세 과목·성취도·등급·담당자·비고만. 칸마다 화면이 보던 값(from)을 같이 받는다.
+    // 붙여넣기(엑셀에서 여러 칸): 있는 줄의 점수·상태·상세 과목·성취도·등급·담당자·비고만. 칸마다 화면이 보던 값(from)과 답을 잃은 앞 값들(was)을 같이 받는다.
     //   아무것도 넣지 않고 목록을 알리는 경우: 틀린 칸 · 그사이 다른 분이 바꾼 칸 · 삭제된 줄 · 5,000칸 초과. 줄을 모두 잠그고(번호 순) 한 번에 읽고 쓴다.
     name: "naesinPaste", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me, access }) => {
@@ -121,7 +125,7 @@ export default [
         }
         const now = rowCmp(r, f);
         if (cmpVal(f, v) === now) continue;
-        if (cmpVal(f, x.from == null || (f === "score" && String(x.from).trim() === "") ? null : x.from) !== now) { clash.push([r, ` ${FIELD_KO[f]}(지금 ${now || "빈칸"})`]); continue; }
+        if (cmpVal(f, x.from == null || (f === "score" && String(x.from).trim() === "") ? null : x.from) !== now && !mineWas(f, x.was, now)) { clash.push([r, ` ${FIELD_KO[f]}(지금 ${now || "빈칸"})`]); continue; }
         todo.push({ r, f, before: f === "status" ? (r.status || "정상") : r[f], v });
       }
       const tags = bad.length || long.length || clash.length ? await tagsOf(tx, e.id) : {}; // 이름의 구별 글은 틀렸을 때만 만든다

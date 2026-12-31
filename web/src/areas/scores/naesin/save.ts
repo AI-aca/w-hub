@@ -361,8 +361,8 @@ export async function paste(app: App, e: ClipboardEvent, rows: Row[], r0: number
   UI.pend++; app.redraw();
   try {
     const at = new Map(cells.map((c) => [`${id}:${c.attempt_id}:${c.field}`, c])), bads = new Map([...at.keys()].map((k) => [k, BAD.get(k)]));
-    const r = await RQ.hold(() => saving(app, () => api<{ rows: Row[]; rev: number; changed: number; same?: Same }>("naesinPaste", { ws, id, cells })),
-      (k, x) => { const c = at.get(k), row = c && x.rows.find((y) => y.id === c.attempt_id); return row && before(row, c!.field); }); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
+    const r = await RQ.hold(() => saving(app, () => api<{ rows: Row[]; rev: number; changed: number; same?: Same }>("naesinPaste", { ws, id, cells: [...at].map(([k, c]) => ({ ...c, was: RQ.tried(k) })) })),
+      (k, x) => { const c = at.get(k), row = c && x.rows.find((y) => y.id === c.attempt_id); return row && before(row, c!.field); }, new Map([...at].map(([k, c]) => [k, c.field !== "score" ? clean(c.field, c.value) : c.value === "" ? null : Number(c.value)]))); // 답을 잃으면 보낸 값을 기억해, 고친 표를 다시 붙일 때 내 값인 줄 알린다. 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
     for (const [k, c] of at) {
       const b = BAD.get(k), row = r.rows.find((y) => y.id === c.attempt_id); // 붙여넣는 동안 친 틀린 점수는 남긴다
       if (b && row && b !== bads.get(k)) b.base = shown(row, c.field);
