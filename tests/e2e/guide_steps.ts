@@ -796,7 +796,7 @@ export const TASKS: Task[] = [
       await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
     "c-rep-4": async (p) => {
-      await click(p, p.locator(".main table.rp-list").getByText(ui("c-rep-4"), { exact: true }).and(p.locator("button")).first());
+      await click(p, p.locator(".main table.rp-list").getByRole("button", { name: ui("c-rep-4") }).first()); // 단추 글이 두 토막(좁으면 두 줄)이라 글이 아니라 이름으로 찾는다
       await expect(dlg(p)).toBeVisible(LOAD); await rest(p, 900);
       await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
