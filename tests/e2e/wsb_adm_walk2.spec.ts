@@ -14,6 +14,7 @@ import { expect as baseExpect, test, type APIRequestContext, type Locator, type 
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { testDb } from "./test_db";
 import { API, SIGN, WEB } from "./urls";
+import { gradeYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial" });
@@ -98,8 +99,7 @@ test("준비: 계정 셋(입시 관리 · 입시 입력 · 입시 열람) · 지
   const cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === WS)!.id;
   S.sid = String((await call(request, "studentSave", { name: NAME, center_id: cid, school_name: "가상이미중학교" })).id);
   // 입시 명단의 다른 학생 하나('지원·합격에서 넣기'가 그 학생 줄만 보이는지 보려고)
-  const y = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date());
-  const ay = (Number(y.find((x) => x.type === "month")!.value) >= 3 ? Number(y.find((x) => x.type === "year")!.value) : Number(y.find((x) => x.type === "year")!.value) - 1) + 2;
+  const ay = gradeYear + 2;
   const b = await call(request, "studentBulkSave", { sci: true, school_year: ay, adm_work: "manage", rows: [{ key: "1", name: "가상다른정", school_name: "가상다른중", center_id: cid, adm: { target_school: SCH } }] });
   expect((b.results as J[])[0].result).toBe("saved");
 });

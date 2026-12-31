@@ -9,11 +9,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, test } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const OUT = process.env.ANA_PERF_OUT ?? `${import.meta.dirname}/../../test-results/analysis_perf.json`;
 const N = 200, RUNS = Number(process.env.ANA_PERF_RUNS ?? 5), LIMIT_MS = 1000;
 

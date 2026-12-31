@@ -5,12 +5,13 @@ import { expect as base, request as rqNew, test, type Page } from "@playwright/t
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { retype, slow, SPEEDS } from "./retype_kit";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 25_000 }), OPEN = { timeout: 60_000 };
 test.describe.configure({ timeout: 180_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 20_000 });
 const OWNER = "owner@test.kr", S: J = {}, SUBJ = encodeURIComponent("수학"), EXAM = encodeURIComponent("1-중간");
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (a: string, b: J = {}, ws = "weiz"): Promise<J> => apiCall(S.rq, a, b, S.T, ws);
 const paper = (grade: number) => ({ school_id: S.sc_weiz, school_year: year, subject: "수학", grade, semester: 1, period: "중간" });
