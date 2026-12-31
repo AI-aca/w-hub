@@ -165,3 +165,18 @@ test("문항 순서를 되돌린 기록도 '줄 순서 이동'으로 보인다(�
   await expect(top.locator("td, th").nth(2)).toHaveText("되돌리기");
   await expect(top).toContainText("줄 순서 이동");
 });
+
+test("기록 가져오기 미리 보기: 명부에 없는 학교의 줄은 '목록에 없는 값'으로 세지 않는다", async ({ page, request }) => {
+  for (const [kind, name] of [["form", "객관식"], ["difficulty", "중"]]) await call(request, "anaCodesSave", { kind, subject: "수학", level: "중", names: [name] });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto(`/#/weiz/naesin/qsettings?c=${S.c}`);
+  const card = page.locator(".card").filter({ has: page.getByRole("heading", { name: /^기록 가져오기/ }) });
+  const csv = ["학교,학기,중간/기말,학년,번호,형태,난이도,세부 내용", ...["소라중", "없는가상중"].map((s) => `${s},${year - 1}학년도 2학기,기말,1,1,객관식,${s === "소라중" ? "아주셈" : "중"},가상 문항`)].join("\n");
+  await card.locator("input[type=file]").setInputFiles({ name: "가상 수학 문항.csv", mimeType: "text/csv", buffer: Buffer.from("\ufeff" + csv) });
+  await card.getByRole("button", { name: "미리 보기" }).click();
+  await expect(card).toContainText("학교 명부에 없는 학교 1곳(없는가상중)");
+  await expect(page.getByTestId("im-added")).toContainText("값 1개"); // 소라중의 '아주셈' 하나만
+  await expect(page.getByTestId("im-added")).not.toContainText("객관식");
+});
