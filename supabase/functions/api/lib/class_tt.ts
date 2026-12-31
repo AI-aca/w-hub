@@ -78,3 +78,16 @@ export async function noActiveStudents(tx: Tx, id: number): Promise<void> {
   if (r.n > 0) fail(`이 반에 수강 중인 학생 ${r.n}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, 400, "class_has_students");
 }
 export { same };
+
+/** 회차의 주 이름이 통째로 바뀌었으면(옛 이름의 회차가 하나도 안 남고, 새 이름을 쓰던 다른 회차도 없음) 그 주를 고른 리포트도 새 이름으로. 이미 있던 다른 주로 옮긴 것은 따라가지 않는다.
+ *  changed = 이번에 이름이 바뀐 회차. 주 이름 = 평가와 같은 규칙(weeksOf: 주차 이름, 비었으면 날짜) */
+export async function followWeek(tx: Tx, termId: number, was: string, now: string, changed: number[]): Promise<void> {
+  if (was === now) return;
+  const [x] = await tx`select 1 from class.sessions where term_id = ${termId} and kind = 'class' and (coalesce(nullif(btrim(week_label), ''), on_date::text) = ${was}
+    or (coalesce(nullif(btrim(week_label), ''), on_date::text) = ${now} and not (id = any(${changed}::bigint[])))) limit 1`;
+  if (x) return;
+  await tx`update class.report_sets set from_week = ${now} where from_term_id = ${termId} and from_week = ${was}`;
+  await tx`update class.report_sets set to_week = ${now} where term_id = ${termId} and to_week = ${was}`;
+}
+/** 회차가 드는 주의 이름 */
+export const weekKey = (label: unknown, on: unknown): string => String(label ?? "").trim() || String(on ?? "");

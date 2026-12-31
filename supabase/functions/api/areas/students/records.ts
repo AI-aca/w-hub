@@ -124,7 +124,7 @@ export default [
             focus = { k: w.k, label: w.label, in_focus: focusTop(d2.list).some((x) => x.student_id === sid) };
             }
           // 이 학생이 든 리포트(과정의 모든 학기 · 나중에 만든 것 먼저)와 그때의 반
-          const terms = await courseWeeks(tx, e.course_id as number), kidsAt = await kidsOf(tx, e.course_id as number), sets = await setsOf(tx, terms.map((x) => x.id));
+          const terms = await courseWeeks(tx, e.course_id as number), kidsAt = await kidsOf(tx, e.course_id as number), sets = await setsOf(tx, terms.map((x) => x.id), false, terms);
           const nameOf = new Map(sets.map((s) => [`${s.term_id}|${s.no}`, s.name]));
           const hid = new Set((await hiddenKs(tx, terms.map((x) => x.id))).map((h) => `${h.term_id}|${h.k}`)), shown = reports.filter((r) => !hid.has(`${r.term_id}|${r.k}`)); // 삭제한(감춘) 리포트의 총평은 빼고
           for (const r of shown) r.name = nameOf.get(`${r.term_id}|${r.k}`) ?? (Number(r.k) ? `${r.k}차` : "11월 진단");

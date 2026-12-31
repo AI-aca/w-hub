@@ -4,10 +4,11 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
-const S: J = {}, OWNER = "owner@test.kr", LOAD = { timeout: 45_000 }, shot = shooter("report_make");
+const PR = 0, S: J = {}, OWNER = "owner@test.kr", LOAD = { timeout: 45_000 }, shot = shooter("report_make");
 const call = (rq: APIRequestContext, a: string, b: J = {}) => apiCall(rq, a, b, S.owner, "weiz");
 const KIDS = ["가상범위일", "가상범위이", "가상범위삼", "가상범위사"]; // 앞의 둘 = 가반, 뒤의 둘 = 나반
 const list = (page: Page) => page.getByRole("table", { name: "만든 리포트 목록" }), row = (page: Page, name: string) => list(page).locator("tbody tr").filter({ has: page.getByRole("link", { name, exact: true }) });
@@ -320,4 +321,34 @@ test("합칠 때 한 학생의 글이 두 리포트에 따로 있으면 몇 명�
   await page.goto(`/#/weiz/class/${S.t1}/report/${S.b}/${one}`);
   await page.getByRole("button", { name: `${KIDS[2]} 리포트 고치기`, exact: true }).click(LOAD);
   await expect(page.getByLabel("총평", { exact: true })).toHaveValue("가상 나중 쓴 글", LOAD);
+});
+
+test("만든 뒤 시작 주가 시간표에서 없어지고 넣은 시험이 지워진 리포트: [범위 고치기]가 주를 비워 두고 고르게 함(맨 첫 주로 바뀌지 않음) · 삭제한 시험은 한 줄로 보이고 뺄 수 있음", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  const L = await call(request, "reportSets", { term_id: S.t1 }), [m1, m2] = (L.mocks as J[]).map((m) => m.id as number), name = "가상 없어진 주";
+  await call(request, "reportSetSave", { term_id: S.t1, name, mocks_only: false, from: { term_id: S.t1, on: "2026-03-14", week: "2주차" }, to: { term_id: S.t1, on: "2026-03-21", week: "3주차" }, mock_ids: [m1, m2], target: "all", class_ids: [], student_ids: [] });
+  // 2주차 수업 둘을 3주차로 옮김(2주차가 없어짐) · 1회 시험 삭제
+  for (const s of ((await call(request, "classTerm", { term_id: S.t1 })).sessions as J[]).filter((x) => x.week_label === "2주차"))
+    await call(request, "sessionSave", { term_id: S.t1, id: s.id, on_date: s.on_date, start_t: s.start_t, end_t: s.end_t, week_label: "3주차", ver: s.ver });
+  const x = (await call(request, "mockGet", { id: m1 })).exam as J;
+  await call(request, "mockDelete", { id: m1, ver: x.ver });
+  await open(page, `${S.t1}/report`);
+  await expect(row(page, name)).toContainText("1차 3/14 ~ 3주차", LOAD);
+  await expect(row(page, name)).toContainText("2회 · 삭제한 시험 1개");
+  await page.getByRole("button", { name: `${name} 범위 고치기` }).click();
+  const d = page.getByRole("dialog", { name: "리포트 범위 고치기" }), save = d.getByRole("button", { name: "저장", exact: true }), from = d.getByLabel("시작 주"), gone = d.getByLabel("삭제한 시험 그대로 두기");
+  await d.getByLabel("리포트 이름").fill(`${name} 고침`);
+  await expect(from.locator("option:checked"), "맨 첫 주로 채우지 않음").toHaveText("주를 고르세요");
+  await expect(d).toContainText("시작 주 '2주차'를 시간표에서 찾을 수 없습니다. 주를 골라 주세요.");
+  await expect(d.getByLabel("끝 주").locator("option:checked")).toContainText("1차 3주차");
+  await expect(save, "주를 고르기 전에는 저장하지 못함").toBeDisabled();
+  await expect(d).toContainText("2개 고름"); await expect(gone).toBeChecked();
+  for (const w of [1707, 1280] as const) await prPhoto(page, PR, `report-week-gone-${w}`, w);
+  await from.selectOption({ label: (await from.locator("option", { hasText: "1차 3주차" }).innerText()).trim() });
+  await gone.uncheck(); await expect(d).toContainText("1개 고름");
+  await save.click();
+  await expect(row(page, `${name} 고침`)).toContainText("1차 3주차", LOAD);
+  await expect(row(page, `${name} 고침`)).not.toContainText("삭제한 시험");
+  const s = (await sets(request)).find((z) => z.name === `${name} 고침`)!;
+  expect([s.from_week, s.to_week, s.from_on, s.to_on, s.mock_ids]).toEqual(["3주차", "3주차", "2026-03-14", "2026-03-21", [m2]]);
 });
