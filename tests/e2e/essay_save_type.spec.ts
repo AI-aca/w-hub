@@ -4,6 +4,7 @@
 import { expect as base, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { testDb } from "./test_db";
 import { API } from "./urls";
 
@@ -71,6 +72,7 @@ test("선생님: 저장한 직후 이어 써도 옆 칸 글과 선생님 의견�
   await walk(p, "admEssayGet", "가상 첫째 글", "가상 둘째 글");
   await p.getByRole("tab", { name: "선생님 의견" }).click();
   await expect(fb).toHaveValue("가상 의견");
+  await prPhoto(p, 934, "teacher-after-save");
 });
 
 test("학생 링크: 저장한 직후 이어 써도 옆 칸 글이 남음", async ({ page: p }) => {
@@ -79,4 +81,5 @@ test("학생 링크: 저장한 직후 이어 써도 옆 칸 글이 남음", asyn
   await p.goto(`/?student=${l.token}`);
   await p.getByRole("button", { name: "본인 자소서 쓰기" }).click({ timeout: 60_000 });
   await walk(p, "stuEssayGet", "가상 학생 첫째", "가상 학생 둘째");
+  await prPhoto(p, 934, "student-after-save", 1280);
 });
