@@ -19,7 +19,8 @@ export interface St { id: string; name: string; name_no: number; center_id: numb
 export type Field = "att" | "book" | "beh" | "nt" | "hw" | "act_g" | "act" | "test";
 /** 과정 셈 방식(평가·경보 기준): 발표 칸 = act 횟수(count) 또는 수업 참여 act_g 등급(grade) · 테스트 칸 = 수업마다 점수 test(week) 또는 복습 n차(review) · 과제 환산 */
 export interface Modes { act: "grade" | "count"; test: "review" | "week"; hw_scale: Record<string, number>; /** 이 학기에 따로 정한 기준인가 */ own?: boolean }
-export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act_g: string | null; act: number | null; test: number | null; ver: number }
+export interface Row { student: St; from_week: number | null; paused: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act_g: string | null; act: number | null; test: number | null; ver: number;
+  /** 반을 옮겼지만 새 반에 그날 이 과목 수업이 없어 이 장에 남은 기록이 있는 학생 */ moved_out?: boolean }
 export interface Mark { student_id: string; score: number | null; state: string; ver: number }
 export interface Sheet {
   week: Wk; on_date: string; cell: { session_id: number; class_id: number; subject_id: number; staff_id: string | null; on_date: string; start_t: string } | null;
@@ -31,7 +32,7 @@ export interface Sheet {
 export type Item = Field | "review";
 /** 항목별 한 칸의 회차 하나(한 주 2회면 칸 안에 둘) */
 export interface GCell { session_id: number; v: string | number | boolean | null; ver: number; member: boolean; paused: boolean }
-export interface GRow { student: St; member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; score: number | null; states?: string[]; sessions?: (number | null)[]; cells?: GCell[][];
+export interface GRow { student: St; /** 옮긴 뒤에도 이 장에 남은 기록이 있음 */ moved_out?: boolean; member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; score: number | null; states?: string[]; sessions?: (number | null)[]; cells?: GCell[][];
   /** 옮겨 온 횟수(날짜 없음 — 출결 · 교재 · 태도 항목에서만, 0 이 아닐 때만) */
   car?: { abs?: number; late?: number; book?: number; beh?: number } }
 export interface Grid { item: Item; modes: Modes; weeks: { week: Wk; session_id: number | null; sessions?: { session_id: number; on_date: string; start_t: string }[] }[]; rows: GRow[]; review_n?: number }

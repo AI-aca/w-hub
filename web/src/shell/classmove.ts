@@ -9,6 +9,7 @@ import { josa } from "../shared/core/josa";
 import { kstDay as today } from "../shared/core/kst";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../shared/ui/ui";
 import { longCells } from "../shared/ui/long_cells";
+import { type Follow, followText } from "./record_follow";
 
 interface Move { id: number; on_date: string; from_class: number | null; to_class: number | null; kind: string; note: string; by: string }
 interface Period { id: number; start: string; end: string | null; note: string }
@@ -55,9 +56,9 @@ export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '�
     if (!L || busy) return false;
     busy = true; redrawRef();
     try {
-      const r = await api<T>(action, { course_id: o.course_id, term_id: o.term_id || undefined, student_id: o.student_id, from_ver: L.ver, ...body });
+      const r = await api<T & { records?: Follow }>(action, { course_id: o.course_id, term_id: o.term_id || undefined, student_id: o.student_id, from_ver: L.ver, ...body });
       if (r.conflict) { toast("그사이 다른 분이 이 학생의 반 · 휴회를 바꿨습니다. 다시 불러왔으니 확인한 뒤 다시 하세요.", "bad"); await load(); return false; }
-      toast(okMsg, "ok"); o.onDone(); await load(); return true;
+      toast(`${okMsg}${followText(r.records)}`, "ok"); o.onDone(); await load(); return true;
     } catch (e) { toast(errMsg(e), "bad"); return false; } finally { busy = false; redrawRef(); }
   };
 

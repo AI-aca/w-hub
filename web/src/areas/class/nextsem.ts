@@ -15,6 +15,7 @@ import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { deniedMain } from "../../shell/denied";
+import { type Follow, followText } from "../../shell/record_follow";
 import { cf, head, type Tab } from "../../shell/layout";
 import { stuSees } from "../../shell/studentreg";
 import { classCond, setupGo } from "./cond";
@@ -121,9 +122,9 @@ async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
     <button class="btn pri" ?disabled=${!p.can_apply || !L.some((c) => c.action !== "건너뜀") || st.busy} @click=${async () => {
       st.busy = true; redraw();
       try {
-        const r = await saveOnce(app, "roster", () => api<{ made: number; moved: number; paused: number }>("nextApply", { next_term_id: nt.id }));
+        const r = await saveOnce(app, "roster", () => api<{ made: number; moved: number; paused: number; records?: Follow }>("nextApply", { next_term_id: nt.id }));
         st.busy = false;
-        toast(`적용했습니다(새로 등록 ${r.made}명 · 반 바꿈 ${r.moved}명 · 휴회 ${r.paused}명).`, "ok");
+        toast(`적용했습니다(새로 등록 ${r.made}명 · 반 바꿈 ${r.moved}명 · 휴회 ${r.paused}명).${followText(r.records)}`, "ok");
         S.rosterCourse = 0; close(); await load(app, key, nt.id);
       } catch (e) { st.busy = false; toast(errMsg(e), "bad"); redraw(); }
     }}>${st.busy ? "적용 중…" : "적용"}</button></div>`, { size: "l", leave: savingLeave(() => st.busy), lock: () => st.busy });

@@ -7,6 +7,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { addMove, movesOf, pausePeriods } from "../../lib/class_move.ts";
+import { followed, followRecords, memberOf, noFollow } from "../../lib/class_follow.ts";
 import { classOn, type MoveRow } from "../../lib/class_on.ts";
 import { ready0060, splitOn } from "../../lib/class_sci.ts";
 import { NO_MATH, putSci, sciAfter, sciName } from "../../lib/class_sci_move.ts";
@@ -184,11 +185,12 @@ export default [
       const P = await preview(tx, nt);
       const [c] = await tx`select name from class.courses where id = ${nt.course_id}`;
       const course = String(c?.name ?? "");
+      const recs = noFollow();
       let made = 0, moved = 0, paused = 0, same = 0;
       for (const ch of P.changes) {
         if (ch.action === "건너뜀") continue;
         if (ch.action === "그대로") { same++; await tx`update class.next_places set applied_at = coalesce(applied_at, now()) where term_id = ${nt.id} and student_id = ${ch.student_id}`; continue; }
-        const [e] = await tx`select class_id::int as class_id, status from class.enrollments where course_id = ${nt.course_id} and student_id = ${ch.student_id} for update`;
+        const [e] = await tx`select class_id::int as class_id, status from class.enrollments where course_id = ${nt.course_id} and student_id = ${ch.student_id} for update`, was = e ? await memberOf(tx, nt.course_id, ch.student_id) : null;
         const sciTo = { course_id: nt.course_id, student_id: ch.student_id, on_date: nt.starts_on, kind: "새학기" as const, note: "새학기 반 나누기" };
         // 과학 반(켠 과정): 이력(과학 · 새학기)과 칸을 같이. 바뀐 것이 없으면 아무것도 쓰지 않는다
         const putNext = async () => {
@@ -224,10 +226,11 @@ export default [
           await addMove(tx, me.email, { course_id: nt.course_id, student_id: ch.student_id, on_date: nt.starts_on, from_class: ch.to_class, to_class: ch.to_class, kind: "휴회", note: "새학기 휴회" });
           paused++;
         }
+        await followRecords(tx, ws, me.email, nt.course_id, ch.student_id, was, recs); // 시작한 뒤 늦게 적용하면 그사이 옛 반에 넣은 기록이 새 반을 따라간다
         await tx`update class.next_places set applied_at = now() where term_id = ${nt.id} and student_id = ${ch.student_id}`;
       }
       await log(tx, me.email, "새학기 반 적용", { term: nt.id, made, moved, paused, same, skipped: P.summary.skipped }, ws, "class");
-      return { ok: true, made, moved, paused, same, skipped: P.changes.filter((c) => c.action === "건너뜀").map((c) => ({ student_id: c.student_id, why: c.why })) };
+      return { ok: true, made, moved, paused, same, skipped: P.changes.filter((c) => c.action === "건너뜀").map((c) => ({ student_id: c.student_id, why: c.why })), ...followed(recs) };
     },
   }),
 ];

@@ -7,6 +7,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
+import { holdEnroll } from "../../lib/class_follow.ts";
 import { classFor, membersOf, pausedOn } from "../../lib/class_on.ts";
 import { sciSubjects } from "../../lib/class_sci.ts";
 
@@ -95,6 +96,7 @@ export default [
       const score = hasScore ? reviewScore(body.score) : undefined;
       const state = hasState ? str(body.state, 4) : undefined;
       if (state !== undefined && !STATES.includes(state)) fail("응시 표시는 응시·미응시·빼기 중 하나입니다.");
+      await holdEnroll(tx, t.course_id, [sid]);
       const m = (await membersOf(tx, t.course_id)).get(sid) ?? fail("이 과정의 학생이 아닙니다.");
       const ses = await sessionDate(tx, t.id, S.sub, body.session_id);
       await tx`select pg_advisory_xact_lock(hashtext(${`review|${t.id}|${S.sub}|${sid}|${no}`}))`;
@@ -134,6 +136,7 @@ export default [
       if (!raw.length) fail("붙여넣을 줄이 없습니다.");
       if (raw.length > MAX_PASTE) fail(`한 번에 ${MAX_PASTE}줄까지 붙여넣을 수 있습니다.`);
       const ses = await sessionDate(tx, t.id, S.sub, body.session_id);
+      await holdEnroll(tx, t.course_id, raw.map((x, i) => uuidIn(x?.student_id, `${i + 1}번째 줄 학생`)));
       const mem = await membersOf(tx, t.course_id), sci = (await sciSubjects(tx, t.course_id)).has(S.sub);
       const seen = new Set<string>();
       const rows = raw.map((x, i) => {
