@@ -352,3 +352,27 @@ test("만든 뒤 시작 주가 시간표에서 없어지고 넣은 시험이 지
   const s = (await sets(request)).find((z) => z.name === `${name} 고침`)!;
   expect([s.from_week, s.to_week, s.from_on, s.to_on, s.mock_ids]).toEqual(["3주차", "3주차", "2026-03-14", "2026-03-21", [m2]]);
 });
+
+test("끝 주의 처음 값은 시작 주와 같은 학기 안(2차에 기록이 있어도 1차에서 열면 1차의 마지막 기록 주) · 학기를 넘는 범위를 고르면 끝 주에 반이 없는 학생 수를 알림", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  // 앞 리포트 = 1차 첫 주만 · 넷째 학생은 2차부터 반이 없음
+  await call(request, "reportSetSave", { term_id: S.t1, name: "가상 첫 주만", mocks_only: false, from: { term_id: S.t1, on: "2026-03-07", week: "1주차" }, to: { term_id: S.t1, on: "2026-03-07", week: "1주차" }, mock_ids: [], target: "all", class_ids: [], student_ids: [] });
+  execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${S.course}, '${S.stu[3]}', '2026-04-01', ${S.b}, null, '기타')`], { stdio: "inherit" });
+  await open(page, `${S.t1}/report`);
+  await page.getByRole("button", { name: "리포트 만들기" }).click(LOAD);
+  const d = dlg(page), a = d.getByLabel("시작 주"), b = d.getByLabel("끝 주"), out = d.getByText(/끝 주에 반이 없는 학생/);
+  await expect(a.locator("option:checked")).toHaveText(/^1차 3주차/); // 2주차는 앞 시험에서 없어짐
+  await expect(b.locator("option:checked"), "2차 기록이 있어도 1차 안").toHaveText(/^1차 3주차/);
+  await expect(out).toHaveCount(0);
+  await b.selectOption({ label: (await b.locator("option", { hasText: "2차 2주차" }).innerText()).trim() });
+  await expect(out).toHaveText("끝 주에 반이 없는 학생 1명은 이 리포트에 들어가지 않습니다.");
+  for (const w of [1707, 1280] as const) await prPhoto(page, PR, `report-end-no-class-${w}`, w);
+  await d.getByRole("radio", { name: "반", exact: true }).check();
+  await expect(out, "고른 반이 없으면 세지 않음").toHaveCount(0);
+  await d.getByRole("checkbox", { name: /가상나반/ }).check(); await expect(out).toContainText("1명");
+  await d.getByRole("checkbox", { name: /가상나반/ }).uncheck(); await d.getByRole("checkbox", { name: /가상가반/ }).check(); await expect(out).toHaveCount(0);
+  await d.getByRole("radio", { name: "전체", exact: true }).check();
+  await d.getByLabel("리포트 이름").fill("가상 두 학기");
+  await d.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect.poll(async () => (await sets(request)).find((s) => s.name === "가상 두 학기")?.n, "알린 대로 한 명이 빠진 3명").toBe(3);
+});

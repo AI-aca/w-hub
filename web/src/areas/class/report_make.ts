@@ -26,10 +26,10 @@ export interface RSet {
   term_id: number; no: number; name: string; mocks_only: boolean; from_term_id: number | null; from_on: string | null; to_on: string | null; /** 시작 주 · 끝 주의 이름과, 그 주가 시간표에서 없어졌는지 */ from_week?: string | null; to_week?: string | null; from_gone?: boolean; to_gone?: boolean; mock_ids: number[]; target: Target; class_ids: number[]; student_ids: string[];
   ver: number; term: string; label: string; edited: number; /** 삭제하면 잃는 총평 · 실행 계획 건수와 보낸 날을 적은 학생 수 */ texts?: number; plans?: number; sent?: number; n: number; who: string[]; classes: { id: number; name: string; n: number }[]; made_on: string; by_name: string;
 }
-interface Week { label: string; from: string; to: string; rec: boolean }
+interface Week { label: string; from: string; to: string; rec: boolean; /** 그 주 끝 날의 반(차례 = SetsResp.roll, 반이 없으면 null) */ cls: (number | null)[] }
 interface MockC { id: number; year: number; round: number; name: string; date: string | null; on: boolean; has: boolean; /** 이 과정 학년도의 시험이 아님 — 이미 이 시험을 넣은 리포트에서만 보임 */ other?: boolean; /** 환산 만점이 200 이 아닌 시험에만 */ full?: number }
 interface SetsResp {
-  sets: RSet[]; old: { no: number; name: string; mock_ids: number[] }[]; terms: { id: number; name: string; weeks: Week[] }[]; mocks: MockC[]; year: number | null;
+  sets: RSet[]; /** 수강 중 · 휴회 학생 */ roll: string[]; old: { no: number; name: string; mock_ids: number[] }[]; terms: { id: number; name: string; weeks: Week[] }[]; mocks: MockC[]; year: number | null;
   next: { name: string; range: { from: Pt; to: Pt } | null }; classes: { id: number; name: string }[]; kids: { id: string; name: string; class_id: number }[];
 }
 const L = { term: 0, dirty: -1, busy: false, d: null as SetsResp | null, err: "" };
@@ -159,11 +159,14 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
     const flip = <T>(x: Set<T>, v: T) => (e: Event) => { if ((e.target as HTMLInputElement).checked) x.add(v); else x.delete(v); redraw(); };
     const kids = d.kids.filter((k) => (!f.kc || k.class_id === f.kc) && k.name.includes(f.q.trim())), cn = (id: number) => d.classes.find((c) => c.id === id)?.name ?? "";
     const blank = !f.only && (f.a < 0 || f.b < 0), back = !f.only && !blank && f.a > f.b, n = f.target === "all" ? d.kids.length : f.target === "class" ? d.kids.filter((k) => f.cls.has(k.class_id)).length : f.kids.size;
+    // 학기를 넘는 범위: 시작 주에는 반이 있는데 끝 주에 없는 학생은 명단(끝 주의 반)에 들지 않는다
+    const A = W[f.a], B = W[f.b], out = f.only || !A || !B || back || A.term_id === B.term_id ? 0 : d.roll.filter((id, i) => { const c = A.cls[i]; return c != null && B.cls[i] == null && (f.target === "all" || (f.target === "class" ? f.cls.has(c) : f.kids.has(id))); }).length;
     return html`<div class="db rp-make"><label class="fld full"><span>리포트 이름</span><input aria-label="리포트 이름" aria-invalid=${NAME.bad("name")} .value=${live(f.name)} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; NAME.input("name", f.name, redraw); redraw(); }}>${NAME.why("name")}</label>
       <fieldset><legend>수업 기록 범위</legend>
         <div class="row">${radio("rp-range", !f.only, "이 주부터 이 주까지", () => { f.only = false; auto(); }, !W.length)}${pick("시작 주", f.a, (i) => { f.a = i; f.only = false; if (f.b >= 0 && f.b < i) f.b = i; })}<span>~</span>${pick("끝 주", f.b, (i) => { f.b = i; f.only = false; })}</div>
         <div class="row">${radio("rp-range", f.only, "수업 기록 없이 모의고사만", () => { f.only = true; auto(); })}</div>
-        ${blank ? html`<div class="callout al-in" role="alert">${lost.map(([k, w]) => `${k}${w ? ` '${w}'` : ""}`).join(" · ")}${lost.length ? "를 시간표에서 찾을 수 없습니다. " : ""}주를 골라 주세요.</div>` : back ? html`<p class="note bad" role="alert">끝 주가 시작 주보다 앞입니다.</p>` : html`<p class="note">출결 · 과제 · 태도 · 테스트를 이 범위에서만 셉니다. 비율과 감점은 끝 주가 있는 학기의 기준을 씁니다.</p>`}</fieldset>
+        ${blank ? html`<div class="callout al-in" role="alert">${lost.map(([k, w]) => `${k}${w ? ` '${w}'` : ""}`).join(" · ")}${lost.length ? "를 시간표에서 찾을 수 없습니다. " : ""}주를 골라 주세요.</div>` : back ? html`<p class="note bad" role="alert">끝 주가 시작 주보다 앞입니다.</p>` : html`<p class="note">출결 · 과제 · 태도 · 테스트를 이 범위에서만 셉니다. 비율과 감점은 끝 주가 있는 학기의 기준을 씁니다.</p>`}
+        ${out ? html`<div class="callout al-in" role="status">끝 주에 반이 없는 학생 ${out}명은 이 리포트에 들어가지 않습니다.</div>` : nothing}</fieldset>
       <fieldset><legend>넣을 ${EV} <small class="note">${f.mocks.size}개 고름</small></legend>
         ${mocks.length || gone.length ? html`<div class="picks">${mocks.map((m) => html`<label class="ck"><input type="checkbox" aria-label=${`${m.round}회 넣기`} .checked=${live(f.mocks.has(m.id))} @change=${(e: Event) => { f.touched = true; flip(f.mocks, m.id)(e); }}> <span><b>${m.year !== d.year ? `${m.year}학년도 ` : ""}${m.round}회</b> ${m.name} <small class="note">${m.date ? dlabel(m.date) : "시험 날 없음"}${m.has ? "" : " · 점수 없음"}${m.full ? ` · 환산 만점 ${m.full}점` : ""}</small></span></label>`)}${gone.length ? html`<label class="ck"><input type="checkbox" aria-label="삭제한 시험 그대로 두기" .checked=${live(gone.some((id) => f.mocks.has(id)))} @change=${(e: Event) => { for (const id of gone) if ((e.target as HTMLInputElement).checked) f.mocks.add(id); else f.mocks.delete(id); redraw(); }}> <span><b>삭제한 시험 ${gone.length}개</b> <small class="note">종이에 나오지 않습니다. 체크를 끄면 이 리포트에서 뺍니다</small></span></label>` : nothing}</div>${oddBanner(mocks.filter((m) => m.full && f.mocks.has(m.id)).map((m) => ({ name: `${m.year !== d.year ? `${m.year}학년도 ` : ""}${m.round}회`, full: m.full! })))}`
           : html`<p class="note">이 과정 학년도의 ${EV}가 아직 없습니다.</p>`}</fieldset>

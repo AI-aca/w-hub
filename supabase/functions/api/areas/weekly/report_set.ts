@@ -87,14 +87,15 @@ export async function setData(tx: Tx, ws: string, t: T, classId: number, s: RSet
 }
 
 const day1 = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10); };
-/** 새 리포트의 처음 범위: 앞 리포트(가장 나중에 만든 것)의 끝 다음 주 ~ 기록이 있는 가장 최근 주. 앞 리포트가 없으면 이 학기 첫 주부터 */
+/** 새 리포트의 처음 범위: 앞 리포트(가장 나중에 만든 것)의 끝 다음 주(없으면 이 학기 첫 주) ~ 시작 주와 같은 학기에서 기록이 있는 가장 최근 주(없으면 시작 주).
+ *  학기를 넘는 범위는 선생님이 고를 때만 — 명단이 끝 주의 반이라, 저절로 다음 학기까지 잡으면 그 학기에 없는 학생이 빠진다 */
 function nextRange(terms: TermWeeks[], sets: RSet[], termId: number) {
   const L = terms.flatMap((t) => t.weeks.map((w) => ({ ...w, term_id: t.id })));
   if (!L.length) return null;
-  const prev = sets.find((s) => !s.mocks_only && s.to_on), last = L.findLastIndex((w) => w.rec);
+  const prev = sets.find((s) => !s.mocks_only && s.to_on);
   let a = prev ? L.findIndex((w) => w.from >= day1(prev.to_on!)) : L.findIndex((w) => w.term_id === termId);
   if (a < 0) a = L.length - 1;
-  const b = Math.max(a, last);
+  const b = Math.max(a, L.findLastIndex((w) => w.rec && w.term_id === L[a].term_id));
   return { from: { term_id: L[a].term_id, on: L[a].from, week: L[a].label }, to: { term_id: L[b].term_id, on: L[b].to, week: L[b].label } };
 }
 
@@ -124,7 +125,9 @@ async function listOf(tx: Tx, ws: string, t: T) {
   const [me] = await tx`select ends_on::text as ends_on from class.terms where id = ${t.id}`;
   const TP = await termPeriods(tx, t.id, tm.map((m) => ({ round: m.no, date: m.date ?? "", assessment_id: m.assessment_id })), me?.ends_on ?? null);
   const today = kidsAt.on(dayOf({ mocks_only: true, to_on: null }, terms.find((x) => x.id === t.id)!));
-  return { sets: rows, old: TP.saved ? TP.list.map((p) => ({ no: p.no, name: p.name, mock_ids: p.ids })) : [], terms, mocks: [...mocks, ...others.map((m) => ({ ...m, on: false, has: true, other: true }))], year, next: { name: `${sets.length + 1}번째 리포트`, range: nextRange(terms, sets, t.id) },
+  // 주마다 그 주 끝 날(아직 안 왔으면 오늘)의 반: 창이 학기를 넘는 범위에서 '끝 주에 반이 없는 학생' 수를 셈. 차례 = roll
+  const roll = kidsAt.on("").map((x) => x.sid), withCls = terms.map((x) => ({ ...x, weeks: x.weeks.map((w) => ({ ...w, cls: kidsAt.on(dayOf({ mocks_only: false, to_on: w.to }, x)).map((k) => k.cls) })) }));
+  return { sets: rows, roll, old: TP.saved ? TP.list.map((p) => ({ no: p.no, name: p.name, mock_ids: p.ids })) : [], terms: withCls, mocks: [...mocks, ...others.map((m) => ({ ...m, on: false, has: true, other: true }))], year, next: { name: `${sets.length + 1}번째 리포트`, range: nextRange(terms, sets, t.id) },
     classes: classes.filter((c) => c.active), kids: today.filter((x) => x.cls != null).map((x) => ({ id: x.sid, name: nameOf.get(x.sid) ?? "", class_id: x.cls })) };
 }
 

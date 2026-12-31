@@ -113,7 +113,13 @@ const range = (a: string, ta: string, b: string, tb: string) => ({ from: { term_
 const rep = async (no: number, cls = "A", term = "t2") => { const d = await ok(W("viewer", "reportData", { term_id: I[term], class_id: I[cls], k: no })); return { d, r: d.reports.find((x: J) => x.student_id === kid(cls === "A" ? 1 : 3)) as J }; };
 Deno.test({ name: "학기를 넘는 범위: 1차 2주차 ~ 2차 1주차 = 손셈 71.75 · 옮겨 온 횟수는 빼고 알림 · 1차에만 있던 과목 알림 · 처음 ~ 끝이면 옮겨 온 횟수도(65.5)", ...opts, fn: async () => {
   const first = (await ok(W("viewer", "reportSets", { term_id: I.t1 }))).next;
-  eq(first, { name: "1번째 리포트", range: { from: { term_id: I.t1, on: "2026-09-05", week: "1주차" }, to: { term_id: I.t2, on: "2026-10-10", week: "2주차" } } }, "앞 리포트가 없으면 학기 첫 주 ~ 기록이 있는 마지막 주");
+  eq(first, { name: "1번째 리포트", range: { from: { term_id: I.t1, on: "2026-09-05", week: "1주차" }, to: { term_id: I.t1, on: "2026-09-19", week: "3주차" } } }, "앞 리포트가 없으면 학기 첫 주 ~ 그 학기에서 기록이 있는 마지막 주(2차에 기록이 있어도)");
+  // 앞 리포트가 1차 끝까지면 시작 · 끝 모두 2차
+  await ok(W("mgr", "reportSetSave", { term_id: I.t1, name: "가상 1차 끝까지", mocks_only: false, ...range("2026-09-05", "t1", "2026-09-19", "t1"), mock_ids: [], ...all }));
+  for (const t of ["t1", "t2"]) eq((await ok(W("viewer", "reportSets", { term_id: I[t] }))).next.range, { from: { term_id: I.t2, on: "2026-10-03", week: "1주차" }, to: { term_id: I.t2, on: "2026-10-10", week: "2주차" } }, `${t} 에서 엶`);
+  await sql`delete from class.report_sets where term_id = ${I.t1} and name = '가상 1차 끝까지'`;
+  // 창의 '끝 주에 반이 없는 학생' 수: 주마다 그 주 끝 날의 반
+  const S1 = await ok(W("viewer", "reportSets", { term_id: I.t1 })); eq(S1.terms.flatMap((x: J) => x.weeks).every((x: J) => x.cls.length === S1.roll.length), true);
   const m = await ok(W("mgr", "reportSetSave", { term_id: I.t1, name: "가상 9월", mocks_only: false, ...range("2026-09-12", "t1", "2026-10-03", "t2"), mock_ids: [], ...all }));
   eq([m.made, m.sets[0].label, m.sets[0].term_id], [{ term_id: I.t2, no: 1 }, "1차 2주차 ~ 2차 1주차", I.t2], "끝 주의 학기에 저장");
   const { d, r } = await rep(1);
