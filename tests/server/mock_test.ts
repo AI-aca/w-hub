@@ -575,4 +575,31 @@ Deno.test({ name: "0056 시행일 채우기: 비어 있는 2028학년도 셋만 
   await sql`delete from assess.assessments where id = any(${ids}::bigint[])`;
 } });
 
+Deno.test({ name: "시행일은 2000 ~ 2100년만(검수 2027-01-01): 0612년은 칸 저장 · 통째 저장 모두 막고 앞 값 그대로 · 이미 0612년으로 든 시험은 열리고 다른 칸도 고쳐짐", ...opts, fn: async () => {
+  const mk = async (round: number, more: J = {}) => ok200(await W(T.ed, "mockCreate", { school_year: 2031, round, title: `가상 시행일 ${round}`, ...more })).id as number;
+  const day = async (id: number) => (await sql`select date::text as d from assess.assessments where id = ${id}`)[0].d as string | null;
+  const cell = (id: number, value: unknown, from: unknown, field = "date", t = T.ed) => W(t, "mockExamCell", { id, field, value, from });
+  const no = (r: { status: number; json: J }, m: string) => { eq(r.status, 400, `${m} ${JSON.stringify(r.json)}`); ok(/2000년부터 2100년 사이만/.test(r.json.error), r.json.error); };
+  const id = await mk(1, { date: "0612-02-02" });
+  eq(await day(id), null, "새 시험 만들기는 시행일을 받지 않음(보내도 빈칸)");
+  for (const d of ["0612-02-02", "0027-01-09", "1999-12-31", "2101-01-01"]) no(await cell(id, d, ""), `빈칸에 ${d}`);
+  for (const d of ["2000-01-01", "2100-12-31", "2030-11-07"]) { const was = await day(id) ?? ""; eq(ok200(await cell(id, d, was)).value, d); }
+  no(await cell(id, "0612-02-02", "2030-11-07"), "있던 값을 고칠 때");
+  for (const t of [T.vw, T.wk]) eq((await cell(id, "2030-11-08", "2030-11-07", "date", t)).status, 403, "열람 · 모의고사 권한 없음");
+  eq(await day(id), "2030-11-07", "막힌 뒤 앞 값 그대로");
+  const all = async (date: string, title: string) => { const g = ok200(await W(T.ed, "mockGet", { id })); return await W(T.ed, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2031, round: 1, title, date, conv: g.exam.conv, areas: g.exam.areas, in_mock_total: true, cutoffs: g.cutoffs, items: g.items }); };
+  no(await all("0612-02-02", "가상 막힐 이름"), "통째 저장");
+  // 이미 잘못 든 시험(고침 앞에 저장된 것)
+  await sql`update assess.assessments set date = '0612-02-02' where id = ${id}`;
+  eq(ok200(await W(T.vw, "mockGet", { id })).exam.date, "0612-02-02", "열람도 열림");
+  ok(ok200(await W(T.vw, "mockList")).rows.some((x: J) => x.id === id), "목록에도 있음");
+  eq(ok200(await cell(id, "가상 새 이름", "가상 시행일 1", "title")).exam.title, "가상 새 이름", "다른 칸은 고쳐짐");
+  eq(ok200(await all("0612-02-02", "가상 통째 이름")).exam.title, "가상 통째 이름", "시행일을 건드리지 않은 통째 저장");
+  no(await cell(id, "0612-02-03", "0612-02-02"), "잘못된 해 안에서 날만 고치기");
+  eq(ok200(await cell(id, "2030-11-07", "0612-02-02")).value, "2030-11-07", "바른 날짜로 고침");
+  eq(ok200(await cell(id, "", "2030-11-07")).value, "", "비우기");
+  eq(await day(id), null);
+  await sql`delete from assess.assessments where id = ${id}`;
+} });
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

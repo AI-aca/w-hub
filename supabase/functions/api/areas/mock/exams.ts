@@ -143,7 +143,7 @@ export default [
       const e = await examOf(tx, ws, body.id, true);
       sameVer(e.ver, body.ver);
       if (year !== e.school_year || round !== e.round) { if (!moved) await lockRound(tx, ws, year, round); await dupRound(tx, ws, year, round, e.id); }
-      const date = body.date == null || body.date === "" ? null : ymdDate(body.date);
+      const date = body.date == null || body.date === "" ? null : ymdDate(body.date, e.date);
       const conv = { math: convIn((body.conv as Record<string, unknown>)?.math, "수학"), sci: convIn((body.conv as Record<string, unknown>)?.sci, "과학") };
       const areas = { math: areasIn((body.areas as Record<string, unknown>)?.math, "math"), sci: areasIn((body.areas as Record<string, unknown>)?.sci, "sci") };
       const inTotal = body.in_mock_total !== false;
