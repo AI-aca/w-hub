@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, shooter, token } from "./daily_kit";
 import { prepare, resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const WS = "weiz", SCH = "가상메모과고", Q = "가상 동기", S: J = {};
@@ -20,7 +21,7 @@ test.beforeAll(async ({ playwright }) => {
   const rq = await playwright.request.newContext(), owner = await token(rq, "owner@test.kr", "원장"), call = (a: string, b: J = {}) => apiCall(rq, a, b, owner, WS);
   const cid = ((await call("me")).centers as J[]).find((c) => c.workspace_id === WS)!.id;
   const sid = (await call("studentSave", { name: "가상메모학생", center_id: cid, school_name: "가상중" })).id;
-  await call("studentTrackSave", { student_id: sid, school_year: new Date().getFullYear() + 2 });
+  await call("studentTrackSave", { student_id: sid, school_year: calYear + 2 });
   await call("admEssaySchoolSave", { school_name: SCH, school_year: null, include_spaces: true, questions: [{ label: Q, content: "가상 지원 동기를 쓰세요.", limit_chars: 800, details: [] }] });
   S.tid = ((await call("admList")).rows as J[]).find((r) => r.student_id === sid)!.track_id;
   await call("admProfileSave", { track_id: S.tid, ver: 0, target_school: SCH });

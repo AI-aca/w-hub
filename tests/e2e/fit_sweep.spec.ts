@@ -15,6 +15,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, token } from "./daily_kit";
 import { measure, measureDialog } from "./fit_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/fit_sweep`;
@@ -23,7 +24,7 @@ const W = 1707, H = 897;
 const S: J = {};
 const kstDay = (t = Date.now()) => new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
 const addDays = (d: string, k: number) => new Date(Date.parse(d) + k * 864e5).toISOString().slice(0, 10);
-const year = new Date().getFullYear();
+const year = calYear;
 
 /** 창 여는 단추로 볼 이름 · 누르지 않을 이름 */
 const OPEN = /^(\+|＋)|추가$|붙여넣기|바뀐 내역|학생 넣기|학생 등록|여러 명|정보 고치기|사용 안내|과목 설정|반 설정|기록 보기$/;

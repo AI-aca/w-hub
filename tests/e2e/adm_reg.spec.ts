@@ -8,6 +8,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { expectBad, loginAs, prepare, resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
+import { gradeYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -18,7 +19,7 @@ type J = Record<string, unknown>;
 const S: Record<string, string> = {};
 const SCH_A = "가상등록과고", GIF_A = "가상등록영재", SCH_B = "가상등록외고";
 /** 입시 학년도(가상): 고르기(올해 학년도 ~ 3년 뒤, 117 2절 표 20)에 늘 있는 값 = 올해 학년도(3월 기준, 한국 시간) + 2 */
-const AY = (() => { const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date()); const y = Number(p.find((x) => x.type === "year")!.value); return String((Number(p.find((x) => x.type === "month")!.value) >= 3 ? y : y - 1) + 2); })();
+const AY = String(gradeYear + 2);
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();

@@ -7,12 +7,13 @@ import { okIfAsked } from "./ask_ok";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { API, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 150_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
 const OWNER = "owner@test.kr", S: J = {}, shot = shooter("late_pick");
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (a: string, b: J = {}, ws = "weiz"): Promise<J> => apiCall(S.rq, a, b, S.T, ws);
 

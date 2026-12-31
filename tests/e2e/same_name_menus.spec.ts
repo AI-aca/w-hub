@@ -101,3 +101,19 @@ test("일일보고: 고르는 목록만 새 꼴 · 저장되는 글은 옛 꼴 �
   await expect.poll(async () => (await names()).map((r) => [r.student_name, r.sid])).toEqual([["쌍둥이(1)", S.yonsei[1]], ["쌍둥이(1)", S.yonsei[1]]]);
   await shot(page, "5_일일보고");
 });
+
+// 학생 화면의 왼쪽 명단: 어느 메뉴에서 열어도 글이 똑같은 줄이 둘 있으면 안 된다(다른 학생을 고르게 됨)
+for (const [ws, k] of [["weiz", "A"], ["yonsei", "B"]]) test(`학생 화면 왼쪽 명단(작업공간 ${k}): 홈 · 입시 · 학생에서 열어도 같은 이름이 갈림`, async ({ page }) => {
+  const rail = page.getByRole("navigation", { name: "학생 명단", exact: true }).locator("a.item.stu");
+  await openAs(page, OWNER, `/#/${ws}/home`, 60_000);
+  for (const [m, n] of [["home", "홈"], ["record", "생기부"], ["essay", "자소서"], ["students", "학생"]]) {
+    await page.goto(`/#/${ws}/${m}`);
+    await expect(page.locator(".content")).toContainText("학교쌍", OPEN);
+    await page.evaluate((h) => { location.hash = h; }, `#/${ws}/${m === "home" ? "record" : m}/${S[ws][0]}`);
+    await expect(rail.filter({ hasText: "학교쌍" })).toHaveCount(2, OPEN);
+    await shot(page, `6_${k}_왼쪽명단_${n}`);
+    const got = (await rail.allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
+    expect.soft(got.filter((g, i) => got.indexOf(g) !== i), `${n}: 글이 같은 줄이 없음 — ${got.join(" / ")}`).toEqual([]);
+    for (const x of ["쌍둥이 (1)", "쌍둥이 (2)"]) expect.soft(got.filter((g) => g.startsWith(x)), `${n}: ${x}`).toHaveLength(1);
+  }
+});
