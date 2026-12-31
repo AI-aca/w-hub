@@ -7,6 +7,8 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { checkCol } from "./check_col";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { highFirst } from "./high_first";
+import { prShot } from "./pr_shot";
 import { API, SIGN, WEB } from "./urls";
 import { DEFAULT_SCORING, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
@@ -210,6 +212,19 @@ test("작업공간 B: 같은 규칙", async ({ page }) => {
   await shot(page, "21_작업공간B");
 });
 
+/** 점수 칸 머리를 처음 누르면 높은 것부터: 같은 점수 · 0점 · 점수 없는 줄(add)을 더한 표에서(누른 모습을 사진으로) */
+async function blankZeroSame(page: Page, who: string, card: string, name: string, add: string[]) {
+  for (const [i, v] of add.entries()) sql(`insert into admission.diagnoses (student_id, engine, stage, total, gate_status, extracted_json, scores_json, model, created_by, created_by_role, tb_string, created_at)
+      select student_id, engine, stage, ${v}, gate_status, extracted_json, scores_json, model, created_by, created_by_role, tb_string, created_at - interval '${41 + i} days' from admission.diagnoses where student_id = '${S[who]}' order by created_at desc limit 1`);
+  const root = page.getByLabel(card, { exact: true }), n = await root.locator("tbody tr").count();
+  await page.reload();
+  await expect(root.locator("tbody tr")).toHaveCount(n + add.length, { timeout: 30_000 });
+  await page.setViewportSize({ width: 1707, height: 897 });
+  const got = await highFirst(root, "점수", async () => { await root.evaluate((e) => e.scrollIntoView({ block: "center" })); await prShot(page, 933, name); });
+  expect(got.slice(1 - add.length), "0점은 점수, 점수 없는 줄은 그 아래").toEqual(add.slice(1).map((v) => (v === "null" ? null : Number(v))));
+  expect(new Set(got).size, "같은 점수가 섞여 있음").toBeLessThan(got.length);
+}
+
 /** 학생 화면의 지난 점수 표: 목록처럼 점수 칸에는 점수만, 표시는 뒤의 확인 칸들에(없으면 빈칸). want = 위 줄부터 그 칸들의 글 */
 async function history(page: Page, card: string, want: string[], name: string) {
   const root = page.getByLabel(card, { exact: true }), tr = root.locator("tbody tr");
@@ -223,14 +238,17 @@ async function history(page: Page, card: string, want: string[], name: string) {
 }
 
 test("학생 화면 진단 기록: 점수 칸에는 점수만 · 표시는 '확인' 칸에(작업공간 A)", async ({ page }) => {
+  test.setTimeout(120_000);
   // 생기부 파일과 이어지지 않은 지난 진단 하나 — 표시가 없는 줄
   sql(`insert into admission.diagnoses (student_id, engine, stage, total, gate_status, extracted_json, scores_json, model, created_by, created_by_role, created_at)
       select student_id, engine, stage, total - 12, gate_status, extracted_json, scores_json, model, created_by, created_by_role, created_at - interval '40 days' from admission.diagnoses where student_id = '${S[OLD]}'`);
   await open(page, `/#/weiz/record/${S[OLD]}`);
   await history(page, "진단 기록", ["확인 필요", ""], "41_진단기록_A");
+  await blankZeroSame(page, OLD, "진단 기록", "sort-history-a", ["total", "0", "null"]);
 });
 
 test("학생 화면 점수 기록: 점수 칸에는 점수만 · 표시는 '생기부 확인' · '성적 주의' 칸에(작업공간 B)", async ({ page, request }) => {
+  test.setTimeout(120_000);
   const [file] = (await call(request, "admStudent", { student_id: S[FO] }, "yonsei")).files as J[];
   for (const [en, record_file_id] of [["A", null], ["B", null], ["A", file.id], ["B", file.id]]) {
     const g = { "2-1": "A", "2-2": "A", "3-1": en };
@@ -238,6 +256,7 @@ test("학생 화면 점수 기록: 점수 칸에는 점수만 · 표시는 '생�
   }
   await open(page, `/#/yonsei/record/${S[FO]}`);
   await history(page, "점수 기록", ["확인 필요 주의", "확인 필요", "주의", ""], "42_점수기록_B");
+  await blankZeroSame(page, FO, "점수 기록", "sort-history-b", ["total", "0"]);
 });
 
 test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서도 멈춤 → 등록한 학교 이름이 보임 → 맞음 한 번에 풀림", async ({ page, request }) => {
