@@ -106,7 +106,7 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     expect(acts.slice(-trio.length), "어느 화면 머리든 같은 차례로 붙어 있음").toEqual(trio);
     await expect(page.locator(".head .btn.pri"), "주 단추는 [보기·인쇄] 하나").toHaveText(["보기·인쇄"]);
     if (pr) {
-      await prPhoto(page, 942, pr); await prPhoto(page, 942, `${pr}-1280`, 1280); await prPhoto(page, 942, `${pr}-390`, 390);
+      await prPhoto(page, 0, pr); await prPhoto(page, 0, `${pr}-1280`, 1280); await prPhoto(page, 0, `${pr}-390`, 390);
       // 단추 묶음: 폭마다 한 줄에 그 차례로 화면 안에, 휴대폰(390) 머리는 200px 안(head_390.spec.ts 와 같은 한도 — 거기서는 고른 시험이 없어 단추 셋을 못 잰다).
       // 글꼴 폭이 PC 마다 달라 글자 사이를 넓힌 것(.08em)으로도 잰다. 휴대폰의 단추 줄은 옆으로 미는 줄이라 넓힌 390 에서는 [보기·인쇄]만 화면 안인지 본다
       for (const wide of [false, true]) {
@@ -114,6 +114,19 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
         for (const width of [1707, 1280, 390]) {
           await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(400);
           const at = `${width}${wide ? " 넓은 글꼴" : ""}`;
+          // 요약 상자의 이름("문항 형태")과 값 하나하나("단답형 6")는 가운데서 갈리지 않음 · 휴대폰의 접은 조건은 두 줄이 되어도 글이 알약 안(위아래 3px 넘게 남음)
+          const wrap = await page.evaluate(() => {
+            const rows = (e: Element) => { const g = document.createRange(); g.selectNodeContents(e); return new Set([...g.getClientRects()].map((x) => Math.round(x.bottom))).size; };
+            const c = document.querySelector(".cond-sum")!, cv = c.querySelector(".cond-v")!, g = document.createRange(); g.selectNodeContents(cv);
+            const a = c.getBoundingClientRect(), b = g.getBoundingClientRect(), box = document.querySelector(".rs-sum");
+            return { split: [...document.querySelectorAll(".rs-sum dt, .rs-sum dd span")].filter((e) => rows(e) > 1).map((e) => e.textContent), names: document.querySelectorAll(".rs-sum dt").length,
+              over: box ? box.scrollWidth - box.clientWidth : 0, room: a.height ? Math.round(Math.min(b.top - a.top, a.bottom - b.bottom)) : null, rows: a.height ? rows(cv) : 0 };
+          });
+          console.log(`${pr} ${at}`, JSON.stringify(wrap));
+          expect.soft(wrap.split, `${at}: 요약 상자에서 갈린 낱말`).toEqual([]);
+          expect.soft(wrap.names, `${at}: 요약 상자 이름`).toBe(pr === "qreport" ? 3 : 0);
+          expect.soft(wrap.over, `${at}: 요약 상자 넘침`).toBeLessThanOrEqual(0);
+          if (width === 390) expect.soft(wrap.room, `${at}: 접은 조건 글과 테두리 사이`).toBeGreaterThanOrEqual(3);
           const m = await page.locator(".head .hrow").evaluate((h) => ({ btns: [...h.querySelectorAll("button")].filter((x) => ["보기·인쇄", "PDF로 저장", "이미지로 저장"].includes(x.textContent!.trim())).map((x) => { const r = x.getBoundingClientRect(); return { x: r.left, end: r.right, y: Math.round(r.top) }; }),
             title: h.querySelector("h1")!.getBoundingClientRect().bottom, head: document.querySelector("main.main > .content")!.getBoundingClientRect().top - h.getBoundingClientRect().top }));
           console.log(`${pr} ${at}: 머리 ${Math.round(m.head)}px`);

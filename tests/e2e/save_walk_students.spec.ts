@@ -52,7 +52,7 @@ test("한 명 등록: 서버 오류·끊김이면 창과 쓴 이름이 남고 '�
   expect(await named(request, "가상걷기하나")).toHaveLength(0);
 });
 
-test("한 명 등록: 서버는 넣었는데 답이 끊김 → 다시 [등록]해도 두 번 들어가지 않음(같은 학생으로 묻기)", async ({ page, request }) => {
+test("한 명 등록: 서버는 넣었는데 답이 끊김 → 다시 [등록]하면 묻지 않고 등록으로 끝남 · 학생은 하나", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", LIST);
   await openReg(page, "한 명");
   await reg(page).getByLabel("1번째 줄 이름", { exact: true }).fill("가상걷기끊김");
@@ -62,7 +62,8 @@ test("한 명 등록: 서버는 넣었는데 답이 끊김 → 다시 [등록]�
   await noFalseSaved(page, /등록했습니다/);
   expect(await named(request, "가상걷기끊김"), "서버엔 하나 들어감").toHaveLength(1);
   await sent(page, "studentBulkSave", () => regBtn(page).click());
-  await expect(reg(page).getByText("같은 학생으로 보입니다"), "다시 누르면 새로 만들지 않고 묻기").toBeVisible();
+  await expect(lastToast(page), "앞서 들어간 그 학생으로 끝남").toContainText("1명을 등록했습니다");
+  await expect(reg(page)).toHaveCount(0);
   expect(await named(request, "가상걷기끊김"), "다시 눌러도 하나").toHaveLength(1);
 });
 
@@ -102,7 +103,8 @@ test("여러 명 등록: 서버 오류·끊김이면 줄이 모두 남음 → �
   await expect.poll(() => lost.n, { timeout: 30_000 }).toBe(1);
   await noFalseSaved(page, /등록했습니다/);
   await sent(page, "studentBulkSave", () => regBtn(page).click());
-  await expect(reg(page).getByText("같은 학생으로 보입니다")).toHaveCount(names.length);
+  await expect(lastToast(page), "앞서 들어간 그 학생들로 끝남").toContainText(`${names.length}명을 등록했습니다`);
+  await expect(reg(page)).toHaveCount(0);
   for (const nm of names) expect(await named(request, nm), `${nm} 하나`).toHaveLength(1);
 });
 

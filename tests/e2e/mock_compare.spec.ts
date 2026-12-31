@@ -77,7 +77,11 @@ for (const seed of SEEDS) {
           const cd = chartData(k, i, AVS);
           expect(cd.labels).toEqual(O.CAP.chart.data.labels);
           // 일부러 다름(총괄 결정 12-25): 원본은 점수 없음을 0 으로, W-HUB 는 null('-', 막대 없음) — 나머지 값은 같음
-          expect(cd.sets.map((d) => ({ label: d.label, data: d.data.map((v) => v ?? 0) }))).toEqual(O.CAP.chart.data.datasets.map((d: J) => ({ label: d.label, data: d.data })));
+          // 일부러 다름(12-31): 반올림은 표와 같은 것(f1) — 원본 그래프는 따로 반올림해 40.45 같은 평균이 표보다 0.1 낮다. 원본 값 = 그 셈 값을 그대로 반올림한 것인지도 함께 본다
+          const src = [[k.max.cm, k.max.cs, k.max.ct], ...AVS.map((x) => [x.A.cm, x.A.cs, x.A.ct]), [k.rows[i].cm, k.rows[i].cs, k.rows[i].conv]];
+          expect(cd.sets.map((d) => d.label)).toEqual(O.CAP.chart.data.datasets.map((d: J) => d.label));
+          expect(src.map((l) => l.map((v) => Math.round((v ?? 0) * 10) / 10))).toEqual(O.CAP.chart.data.datasets.map((d: J) => d.data));
+          expect(cd.sets.map((d) => d.data.map((v) => (v == null ? "-" : v.toFixed(1)))), "그래프 = 표에 적는 글자").toEqual(src.map((l) => l.map(W.f1)));
           expect(cd.sets.at(-1)!.data.map((v) => v == null)).toEqual([k.rows[i].cm, k.rows[i].cs, k.rows[i].conv].map((v) => v == null));
           expect(tokens(ser(avgBar(ex as W.MockExam, k, i, { mode: mode as "default" | "pick", sel }, () => {}))), `씨앗 ${seed} ${n} 평균 칩`).toEqual(tokens(O.avgBarOrig(exS, ko)));
           compared++;

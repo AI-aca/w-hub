@@ -41,6 +41,7 @@ test.beforeAll(async ({ playwright }) => {
 async function pdfOf(page: Page, name: string, btn = "인쇄·PDF"): Promise<{ title: string; pages: string[] }> {
   const W = () => page.evaluate(() => (window as unknown as { __t: string[] }).__t), n = (await W()).length;
   await page.getByRole("button", { name: btn, exact: true }).click();
+  if (btn !== "인쇄·PDF") await expect(page.locator("#toasts")).toContainText("학생마다 새 쪽에서 시작해 한 파일로 저장됩니다.");
   await expect.poll(async () => (await W()).length, { timeout: 15_000 }).toBe(n + 1);
   expect(await page.locator("dialog[open]").count(), "다 채운 안내장은 묻지 않음").toBe(0);
   const title = (await W())[n]!, pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true }), lib = `${import.meta.dirname}/../../node_modules/pdfjs-dist/legacy/build`;
@@ -96,7 +97,7 @@ test("327 받는 분 없는 공용 PDF: 모든 반 공용은 세 반이 모두 �
   look(single, "가상이반 공용", ["가상이반 1명", "물리 가상 요약", "10:00 물리"], ["가상일반", "가상삼반", "대수", "화학"]);
 });
 
-test("327 옆 단추 [모든 학생 인쇄]: 학생마다 새 쪽에서 시작하고, 그 쪽에는 그 학생 이름만", async ({ page }) => {
+test("327 옆 단추 [모든 학생 인쇄]: 학생마다 새 쪽에서 시작하고 쪽마다 그 학생 이름만 · 쪽 번호와 겹친 작은 머리글 없음", async ({ page }) => {
   await page.addInitScript(() => { const w = window as unknown as { print: () => void; __t: string[] }; w.__t = []; w.print = () => { w.__t.push(document.title); }; });
   await openAs(page, OWNER, `/#/${WS}/class/${S.term}/letter/letter/0`);
   await expect(page.locator('article[aria-label="학부모 안내장"]')).toContainText("가상 개요 글");
@@ -108,5 +109,9 @@ test("327 옆 단추 [모든 학생 인쇄]: 학생마다 새 쪽에서 시작�
     expect(P[at], `${n} 첫 쪽`).toContain("반배정안내");
     for (const [x] of KIDS) if (x !== n) for (const t of [P[at]!, P[at + 1]!]) expect(t).not.toContain(x);
   }
-  console.log("[쪽 번호]", P.map((t) => /만든날[\d.]+?(\d+\/\d+)|(\d+\/8)/.exec(t)?.[0] ?? "?").join(" · "));
+  P.forEach((t, i) => {
+    const n = tight(KIDS.find(([x]) => t.includes(x))?.[0] ?? "이름 없음");
+    expect(t, `${i + 1}쪽: 쪽 번호 없음`).not.toMatch(/\d\/8(?!\d)/);
+    expect(t.split(`${n}학생학부모님께·`).length - 1, `${i + 1}쪽: 꼬리에 누구 것인지(첫 쪽은 머리에도 한 번)`).toBe(t.includes("반배정안내") ? 2 : 1);
+  });
 });

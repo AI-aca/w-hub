@@ -17,6 +17,7 @@ import { NOT_READY_0044, ready0044, rotate, type RotScore } from "../../lib/clas
 import { pickedTerm, rosterLog, teacherScope } from "../../lib/class_change.ts";
 import { homeCol, homeTermOf, inhCol, ownKids, putKidHome, ready0057 } from "../../lib/class_term_home.ts";
 import { enrollLog } from "../../lib/class_log.ts";
+import { droppedIn } from "../../lib/class_drop.ts";
 
 const exId = (v: unknown) => (v == null || v === "" ? null : v);
 
@@ -56,12 +57,14 @@ async function pairOf(tx: Tx, ws: string, ma: AreaAccess, xa: unknown, xb: unkno
   return { map, a: lab(a), b: lab(b), max: bad.length ? 0 : k.max, bad: bad.length ? `${bad.join(" ")} 모의고사 설정에서 1.2 나 2/3 처럼 0 보다 큰 수로 고쳐 주세요.` : "", full: [ca.max.ct, cb.max.ct] };
 }
 
+/** 담임 보기 · 차례로 나눠 주기의 학생 = 수강 중. 고른 학기에서 빠진 학생은 뺀다(앞 학기를 고르면 그대로 — 총괄 결정 12-31) */
 async function students(tx: Tx, cid: number, term?: number) {
-  const h57 = await ready0057(tx);
-  return await tx`select e.student_id::text as student_id, s.name, s.name_no, s.center_id::int as center_id, e.class_id::int as class_id,
+  const h57 = await ready0057(tx), out = await droppedIn(tx, cid, term);
+  const rows = await tx`select e.student_id::text as student_id, s.name, s.name_no, s.center_id::int as center_id, e.class_id::int as class_id,
                          ${homeCol(tx, h57, term)} as homeroom_staff_id, ${inhCol(tx, h57, term)} as home_inh
                   from class.enrollments e join people.students s on s.id = e.student_id
                   where e.course_id = ${cid} and e.status = 'active' order by s.name, s.name_no`;
+  return rows.filter((r) => !out.has(r.student_id as string));
 }
 
 /** 고른 학기(term) 시간표(요일 틀 · 날짜별 회차)에 칸이 있는 선생님 → 맡은 '반 · 과목' 글(반 차례). 학기를 보내지 않으면(옛 화면) 과정의 모든 학기 */
