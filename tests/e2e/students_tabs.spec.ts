@@ -726,6 +726,7 @@ test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'
   await expect(quit).toHaveCount(2);
   for (const t of [/수강 상태\s*수강 중\s*→\s*그만둠/, /그만둔 날\s*빈칸\s*→\s*\d{4}-\d\d-\d\d/]) await expect(quit.filter({ hasText: t })).toContainText("실전특강 · 가상 실전특강반");
   await expect(hist(page).locator("tbody tr", { hasText: "학생을 명단에서 빼기" })).toBeVisible();
+  await histIn(page); await page.setViewportSize({ width: 1707, height: 897 }); await histIn(page); await shot(page, "5a_10_빼기_바뀐내역_1707"); await page.setViewportSize({ width: 1360, height: 860 });
   // 반이 없는 학생: 함께 빼기 고르기 없음, 반은 건드리지 않음(빼지 않음을 고른 것과 같음)
   await page.goto(one(I.탭나));
   await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
