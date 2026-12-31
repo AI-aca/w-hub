@@ -113,6 +113,12 @@ test("날짜별 회차 · 선생님별은 지난 회차를 숨긴 채 열리고 
   await expect(page.locator("main .empty")).toHaveText("남은 회차가 없습니다. [지난 회차 숨기기]를 끄면 지난 회차가 보입니다.");
   await expect(rows).toHaveCount(0);
   await prPhoto(page, 927, "teacher-all-past");
+  // 날짜별 회차도 같은 학기에서 '회차가 없습니다'가 아니라 같은 까닭 한 줄(숨기기는 두 보기가 같이 쓴다)
+  await page.goto(`/#/weiz/class/${S.old}/detail`);
+  await expect(page.locator("main .empty")).toHaveText("남은 회차가 없습니다. [지난 회차 숨기기]를 끄면 지난 회차가 보입니다.");
+  await expect(page.locator("table.tt")).toHaveCount(0);
+  await page.goto(`/#/weiz/class/${S.old}/byteacher`);
+  await expect(page.locator("main .empty")).toBeVisible();
   await box.uncheck();
   await expect(rows).toHaveCount(1);
   await page.goto(`/#/weiz/class/${S.term}/math`);

@@ -45,6 +45,7 @@ const pastSel = (): boolean | null => (PAST.term === S.termId ? PAST.hide : null
 const setPast = (hide: boolean): void => { PAST.term = S.termId; PAST.hide = hide; };
 /** 지난 날짜의 회차를 만들거나 옮겼으면 지난 회차도 보인다 — 방금 저장한 줄이 안 보이면 안 들어간 줄 안다 */
 const showSaved = (...days: string[]): void => { if (days.some((d) => d && d < kstDay())) setPast(false); };
+const NO_LEFT = "남은 회차가 없습니다. [지난 회차 숨기기]를 끄면 지난 회차가 보입니다.";
 const pastBox = (app: App, on: boolean): TemplateResult => html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${live(on)} @change=${(e: Event) => { setPast((e.target as HTMLInputElement).checked); app.redraw(); }}>지난 회차 숨기기</label>`;
 /** 강사별 내 수업 표 정렬 */
 const TST: TableState = { sort: "", desc: false };
@@ -316,7 +317,7 @@ export function detailMain(app: App): TemplateResult {
         <td class="c">${kind}</td>
         ${ed ? html`<td class="act"><button class="btn sm" aria-label=${`${dlabel(s.on_date)} 회차 고치기`} @click=${() => editSession(app, s, s.kind)}>고치기</button></td>` : nothing}
       </tr>`;
-    })}</tbody></table></div>${looseLine(app, mk)}` : pick.todo ? nothing : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : html`회차가 없습니다. ${ed ? "‘주차 한꺼번에 만들기’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}
+    })}</tbody></table></div>${looseLine(app, mk)}` : pick.todo ? nothing : html`<div class="card"><div class="empty">${noBase() ? html`반 · 과목이 없습니다.${setupGo(app, "반 · 과목")}` : hide && S.term!.sessions.length ? NO_LEFT : html`회차가 없습니다. ${ed ? "‘주차 한꺼번에 만들기’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}`}</div></div>`}
     ${ed ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 과목·선생님을 고칩니다.</div>` : score ? html`<div class="note" style="margin-top:8px">반 칸을 누르면 그 회차 · 그 반의 주간 기록으로 갑니다.</div>` : nothing}</div>`;
 }
 
@@ -369,7 +370,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
       <div class="kpi"><div class="k">남은 회차</div><div class="v">${left}회</div><div class="s">오늘 포함</div></div>
     </div>
     <div class="card"><div class="ch"><h3>${staffName(sid)} 수업</h3></div>
-      ${shown.length ? table(shown, tCols, TST, { redraw: () => app.redraw(), narrow: ["date"] }) : html`<div class="empty">${mineRows.length ? "남은 회차가 없습니다. [지난 회차 숨기기]를 끄면 지난 회차가 보입니다." : "이 학기에 맡은 수업이 없습니다."}</div>`}
+      ${shown.length ? table(shown, tCols, TST, { redraw: () => app.redraw(), narrow: ["date"] }) : html`<div class="empty">${mineRows.length ? NO_LEFT : "이 학기에 맡은 수업이 없습니다."}</div>`}
     </div>
     ${phone ? nothing : html`<div class="card" style="margin-top:var(--sp-4)"><div class="ch"><h3>한눈표</h3><div class="sp"></div><span class="note">반 × 회차, 맡은 칸에 과목</span></div>
       <div class="tbox tbox-roll"><table class="g" style="width:100%" aria-label="선생님 한눈표">
