@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { testDb } from "./test_db";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -16,7 +17,7 @@ const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: t
 type J = Record<string, any>;
 const S: J = {};
 const WS = "weiz", LOAD = { timeout: 15_000 };
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 
 async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
   const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: WS, ...body } })).json();

@@ -19,6 +19,7 @@ import { fail, numIn, numOpt, strIn } from "../../lib/util.ts";
 import { logChanges, mustOwn, pickedTerm, refName, same, teacherScope } from "../../lib/class_change.ts";
 import { followDays, followed, holdCourse } from "../../lib/class_follow.ts";
 import { ready0060 } from "../../lib/class_sci.ts";
+import { askCellSubject, askSubjectCategory } from "../../lib/class_subject_ask.ts";
 import { CELL_FIELDS, type CellSnap, cellChanges, cellsSnap, sessionLabel, sessionRow, noActiveStudents, noSciStudents, SETUP_FIELDS, setupRow, slotLabel, slotRow } from "../../lib/class_tt.ts";
 
 const plain = (c: CellSnap | undefined) =>
@@ -63,6 +64,7 @@ async function cellSave(tx: Tx, ws: string, me: Me, access: AreaAccess | null, t
   const cur = before ? (before as unknown as Record<string, unknown>)[field] : null;
   if (before && same(cur, val)) return { ok: true, cell: plain(before), ver: await curVer() };
   if ("from" in body && !same(cur, body.from)) return { ok: true, conflict: true, cell: plain(before), ver: await curVer() };
+  if (kind === "session" && field === "subject_id") await askCellSubject(tx, id, classId, (before?.subject_id ?? null) as { id: number; name: string } | null, val as number | null, body);
   const v = { [field]: val };
   if (kind === "slot") {
     await tx`insert into class.slot_cells ${tx({ slot_id: id, class_id: classId, ...v })} on conflict (slot_id, class_id) do update set ${tx(v)}`;
@@ -163,6 +165,7 @@ export default [
       if (field === "starts_on") datesIn(val as string | null, row.ends_on as string | null);
       if (field === "ends_on") datesIn(row.starts_on as string | null, val as string | null);
       if (kind === "class" && field === "active" && row.active === true && val === false) await noActiveStudents(tx, id);
+      if (field === "category") await askSubjectCategory(tx, id, String(row.name ?? ""), String(cur ?? ""), String(val), body);
       if (ht != null && field === "homeroom_staff_id") {
         const to = (val ?? null) as string | null;
         await putClassHome(tx, ht, id, to, me.email);

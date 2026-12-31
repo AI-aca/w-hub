@@ -9,6 +9,7 @@ import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { near } from "./paper_near";
 import { prPhoto } from "./pr_photo";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -21,7 +22,7 @@ const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: t
 /** PR 사진(docs/화면_기준.md 'PR 사진'). 작업공간 이름은 준비 시험에서 이미 가상 이름 */
 const prShot = (page: Page, name: string) => page.screenshot({ scale: "css", path: `${OUT}/../pr/830/${name}.png` });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const S: J = {};
 const call = (rq: APIRequestContext, ws: string, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, ws);
 const url = (ws: string, view: string, g: number, e: string) => `/#/${ws}/naesin/${view}?c=${ws === "weiz" ? S.a : S.b}&y=${year}&s=${encodeURIComponent(ws === "weiz" ? "수학" : "영어")}&l=${encodeURIComponent(ws === "weiz" ? "중" : "고")}&sc=${ws === "weiz" ? S.sm : S.sh}&g=${g}&e=${encodeURIComponent(e)}`;

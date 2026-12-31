@@ -14,6 +14,7 @@ import { prShot } from "./pr_shot";
 import { auditPrint } from "./print_audit";
 import { failShown } from "./toast_kit";
 import { API } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -23,7 +24,7 @@ const S: J = {};
 const PRINT_OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
 const url = (scr: string, p?: number, t?: string) => `/#/${WS}/diag/${scr}${p ? `?p=${p}${t ? `&t=${t}` : ""}` : ""}`;
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
-const thisYear = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date());
+const thisYear = String(calYear);
 
 async function openReport(page: Page, name: string) {
   await page.getByTestId("diag-report-list").locator("tr", { hasText: name }).getByRole("button", { name: "보기" }).click();

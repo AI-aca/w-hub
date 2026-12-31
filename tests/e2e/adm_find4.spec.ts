@@ -9,6 +9,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { gradeYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial", timeout: 90_000 });
 test.beforeAll(resetDb);
@@ -17,7 +18,7 @@ const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-resul
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 type J = Record<string, any>; // deno-lint-ignore no-explicit-any
 const S: J = {};
-const AY = (() => { const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date()); const y = Number(p.find((x) => x.type === "year")!.value); return String((Number(p.find((x) => x.type === "month")!.value) >= 3 ? y : y - 1) + 2); })();
+const AY = String(gradeYear + 2);
 const js = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
 const qq = (n: number) => ({ qNum: n, mainCategory: "가상 대분류", subCategory: "가상 중분류", subTitle: `가상 자소서 질문 ${n}`, mainQuestion: `가상 면접 질문 ${n}`, intention: "가상 의도", tailQuestions: [] });
 /** 사진에 찍히는 작업공간 이름은 가상 이름으로(시험 DB 사본 값) */
