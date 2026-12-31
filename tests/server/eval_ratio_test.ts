@@ -6,6 +6,8 @@ import { computeAlerts, examIn } from "../../supabase/functions/api/lib/weekly_a
 import { evaluate, RULES_DEF } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { actionPlan, hwLetter, mockTable, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
 import { fullOf, fullShort, fullWord } from "../../supabase/functions/api/lib/mock_full.ts";
+import { noneText, tell, tellLines, tellOdd } from "../../supabase/functions/api/lib/mock_tell.ts";
+import { calc } from "../../supabase/functions/api/lib/mock_calc.ts";
 import type { MockExam } from "../../supabase/functions/api/lib/mock_calc.ts";
 
 const item = (area: string, max: number) => ({ area, max });
@@ -105,6 +107,22 @@ Deno.test("과제 등급 글자 · 목표는 평가 설정의 등급 점수를 �
     return [strengths(row, st, []).bad[0].g, actionPlan(row, st, [], [], "", () => "")[0].goal];
   };
   deepStrictEqual([goal(70), goal(70, S(100, 80, 60))], [["과제 등급을 B 이상으로 유지하는 것", "과제 평균 B 이상 유지 (현재 70.0점 · 반 평균 95.0)"], ["과제 등급을 B 이상으로 올리는 것", "과제 평균 70.0 → 95.0점 이상 (반 평균 95.0)"]]);
+});
+
+Deno.test("만든 직후 알림: 환산 만점은 점수에 드는 문항만으로 세고(결과 화면의 만점과 같음), 200 이 아니면 볼 자리 · 영역이 빈 문항은 몇 개인지", () => {
+  const areas = { math: ["대수", "기하"], sci: ["물리", "화학"] }, conv = { math: "1.2", sci: "2/3" };
+  const of = (math: [string, number][], sci: [string, number][], c = conv) => { const its = { math: math.map((x) => item(...x)), sci: sci.map((x) => item(...x)) }; return { its, t: tell(its, areas, c) }; };
+  const good = of([["대수", 50], ["기하", 50]], [["물리", 60], ["화학", 60]]).t;
+  deepStrictEqual([good.full, tellOdd(good), tellLines(good, conv)], [200, false, ["환산 만점은 200점입니다(수학 100점 × 1.2 + 과학 120점 × 2/3)."]]);
+  const odd = of([["대수", 50], ["기하", 50]], [["물리", 50], ["화학", 50]]).t; // 과학 만점 100
+  deepStrictEqual([odd.full, tellOdd(odd), tellLines(odd, conv)], [186.7, true,
+    ["환산 만점은 186.7점입니다(수학 100점 × 1.2 + 과학 100점 × 2/3). 보통은 200점입니다. [모의고사 설정]의 기본 정보에서 환산 비율을, 문항 표에서 배점을 확인하세요."]]);
+  const none = of([["대수", 50], ["기하", 40], ["", 5], ["", 5]], [["물리", 60], ["화학", 50], ["", 10]]); // 영역이 빈 문항 3개
+  deepStrictEqual([none.t.max, none.t.none, tellOdd(none.t)], [{ math: 90, sci: 110 }, { math: 2, sci: 1 }, true]);
+  deepStrictEqual(noneText(none.t.none), "영역이 빈 문항 3개(수학 2 · 과학 1)는 점수와 만점에 들어가지 않습니다. [모의고사 설정]의 문항 표에서 영역을 고르세요.");
+  const k = calc({ config: { conv, math: { areas: areas.math, items: none.its.math }, sci: { areas: areas.sci, items: none.its.sci }, cutoffs: [] }, students: [] } as unknown as MockExam);
+  deepStrictEqual([k.max.mt, k.max.st, r6(Math.round(k.max.ct * 10) / 10)], [90, 110, none.t.full], "결과 화면의 만점과 같음");
+  deepStrictEqual([of([["대수", 50]], []).t.full, of([["대수", 50]], [["물리", 60]], { math: "0", sci: "2/3" }).t.full, tellLines(of([], []).t, conv)], [null, null, []], "한 과목뿐이거나 비율이 틀리면 환산 만점을 말하지 않음");
 });
 
 /* ───── 모의 몫(환산 평균) · 경보: 환산 ÷ 그 회 만점 × 100 ───── */

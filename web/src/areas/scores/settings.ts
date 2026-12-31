@@ -6,7 +6,8 @@ import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
 import { badRatios, fmax, parseRatio } from "../../shared/core/mock_calc";
-import { FULL, fullOf } from "../../shared/core/mock_full";
+import { FULL } from "../../shared/core/mock_full";
+import { noneText, tell } from "../../shared/core/mock_tell";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { gridMove } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
@@ -35,9 +36,8 @@ const tdCls = (kind: Kind, row: number, field: string) => `inp${SSAVING.has(sKey
 
 function basic(app: App, s: Sheet): TemplateResult {
   const e = s.exam, f = (field: string, type = "text") => html`<label>${labelOfCell("exam", field)}${cell(app, "exam", e.id, field, labelOfCell("exam", field), { type })}${SK.why(sKey("exam", e.id, field))}</label>`;
-  const mt = s.items.math.reduce((a, x) => a + (Number(x.max) || 0), 0), st = s.items.sci.reduce((a, x) => a + (Number(x.max) || 0), 0);
+  const t = tell(s.items, e.areas, e.conv), mt = t.max.math, st = t.max.sci, full = t.full ?? FULL, none = noneText(t.none); // 점수에 드는 문항만(영역이 빈 문항은 결과 · 실전특강에서도 빠진다)
   const ok = !badRatios(e.conv).length, km = ok ? parseRatio(e.conv.math) : NaN, ks = ok ? parseRatio(e.conv.sci) : NaN, mk = sKey("exam", e.id, "memo"), was = SK.raw(mk, e.memo ?? ""), memo = SD.value(mk, was);
-  const full = fullOf(mt, st, ok ? { km, ks } : null);
   return html`<div class="mk-cols">
     <div class="card"><div class="ch"><h3>기본 정보</h3></div><div class="cb frm">
       ${f("school_year", "number")}${f("round", "number")}${f("title")}${f("date", "date")}${f("conv.math")}${f("conv.sci")}
@@ -45,6 +45,7 @@ function basic(app: App, s: Sheet): TemplateResult {
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "memo", (ev.target as HTMLTextAreaElement).value, "메모")}></textarea></label>
       <div class="note">성적표 제목: [ ${e.school_year}학년도 영재학교 대비 ] ${e.title} [${e.round}차] 결과표</div>
       <div class="note">환산 만점: 수학 ${fmax(mt * km)} + 과학 ${fmax(st * ks)} = <b>${fmax(mt * km + st * ks)}</b>${mt + st ? nothing : html` <span class="chip warn">배점 없음</span>`}</div>
+      ${none ? html`<div class="callout al-in" role="status" data-testid="area-none">${none}</div>` : nothing}
       ${full === FULL ? nothing : html`<div class="callout al-in" role="status" data-testid="full-odd">이 시험의 환산 만점은 <b>${full}점</b>입니다. 보통은 ${FULL}점입니다(처음 값 수학 100 × 1.2 + 과학 120 × 2/3). 배점과 위의 환산 비율이 맞는지 확인하세요. 커트라인을 이미 넣은 시험은 비율을 고치면 환산 점수만 바뀌어 커트라인과 눈금이 어긋날 수 있습니다.</div>`}
     </div></div>
     <div class="card"><div class="ch"><h3>모의 종합 반영</h3></div><div class="cb frm">
@@ -60,7 +61,7 @@ function basic(app: App, s: Sheet): TemplateResult {
 
 function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
   const its = s.items[sb], areas = s.exam.areas[sb], base = sb === "math" ? 0 : 20;
-  const total = its.reduce((a, x) => a + (Number(x.max) || 0), 0);
+  const total = tell(s.items, s.exam.areas, s.exam.conv).max[sb];
   const area = (id: number, was: string, i: number) => {
     const k = sKey("item", id, "area"), x = SD.value(k, was); // 저장되는 동안 · 못 보낸 동안에도 고른 값이 보이게
     const label = `${SUBJ_KO[sb]} ${its[i].no}번 영역`;

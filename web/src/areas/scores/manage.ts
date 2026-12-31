@@ -24,7 +24,7 @@ interface Check {
   /** 0.1 단위로 맞추면서 값이 달라진 점수(틀108) */
   rounded?: { name: string; center: string; subj: "math" | "sci"; no: string; raw: number; v: number }[];
 }
-interface Pend { file: string; p?: ToolExam; /** 숫자로 읽지 못했거나 빈칸으로 본 글(tool.ts readTool) */ odd?: OddCell[]; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; done?: string }
+interface Pend { file: string; p?: ToolExam; /** 숫자로 읽지 못했거나 빈칸으로 본 글(tool.ts readTool) */ odd?: OddCell[]; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; done?: string; /** 넣은 뒤 알릴 글(환산 만점 · 영역이 빈 문항) */ about?: string[] }
 const P = { list: [] as Pend[], running: false };
 
 /** 나눠 넣기의 센터 [맞춰 볼 글자(normCenter — 서버와 같은 규칙), 파일에 적힌 이름 그대로]. 표기만 다른 것(띄어쓰기 · 끝의 '센터')은 처음 나온 이름 하나로 */
@@ -87,8 +87,8 @@ async function run(app: App): Promise<void> {
   try {
     for (const x of ok) {
       const c = x.check!;
-      const r = await api<{ changed: number; exam_id: number }>("mockImport", { ...payload(x), expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } });
-      x.done = `넣음: 바뀐 칸 ${r.changed}개`; n++;
+      const r = await api<{ changed: number; exam_id: number; about?: string[] }>("mockImport", { ...payload(x), expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } });
+      x.done = `넣음: 바뀐 칸 ${r.changed}개`; x.about = r.about; n++;
       app.redraw();
     }
     toast(`${n}개 파일을 가져왔습니다.`, "ok");
@@ -134,7 +134,7 @@ async function del(app: App, e: ExamRow): Promise<void> {
 
 function statusOf(x: Pend): TemplateResult {
   if (x.err) return html`<div class="err">${x.err}</div>`;
-  if (x.done) return html`<span class="chip ok">${x.done}</span>${roundView(x)}`;
+  if (x.done) return html`<span class="chip ok">${x.done}</span>${(x.about ?? []).map((n) => html`<div class="ok2" data-testid="mock-about">${n}</div>`)}${roundView(x)}`;
   const c = x.check;
   if (x.checking || !c) return html`<span class="note">확인 중…</span>`;
   return html`${c.exists === undefined ? nothing : c.exists ? html`<span class="chip warn">덮어쓰기</span>` : html`<span class="chip ok">새로 추가</span>`}

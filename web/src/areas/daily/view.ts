@@ -128,13 +128,14 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     e.preventDefault();
     if (parsePaste(t).length) pasteDialog(app, t);
   };
+  const paper = dailyPaperBtns(app, d ? { title: "일별 보고", info: `${D.day} · 학생수`, id: "daily-count", base: `일별 보고_${D.day}` } : null, "학생수 표를", !ed); // 넣는 분에게는 [+ 그날 줄]이 주 단추
   const hd = head({
     title: "일별 보고", cond: c, save: saveView(app),
     chips: d?.closed ? html`<span class="chip warn" data-testid="daily-closed">마감된 달</span>` : undefined,
-    primary: ed ? html`<button class="btn pri" @click=${() => addEntryRow(app)}>+ 그날 줄</button>` : undefined,
+    primary: ed ? html`<button class="btn pri" @click=${() => addEntryRow(app)}>+ 그날 줄</button>` : paper,
     actions: html`${d?.closed && d.can.admin ? html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void openMonth(app)}>마감 풀기</button>` : nothing}
       ${ed ? html`<button class="btn" @click=${() => pasteDialog(app)}>엑셀에서 붙여넣기</button>` : nothing}
-      ${dailyPaperBtns(app, d ? { title: "일별 보고", info: `${D.day} · 학생수`, id: "daily-count", base: `일별 보고_${D.day}` } : null, "학생수 표를")}
+      ${ed ? paper : nothing}
       <button class="btn" @click=${() => openLog({ day: D.day })}>바뀐 내역</button>`,
   });
   if (D.err && !d) return withHead(hd, html`<div class="content"><div class="card"><div class="empty" role="alert">${D.err}

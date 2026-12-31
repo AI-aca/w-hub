@@ -542,15 +542,17 @@ const guideOf = (page: Page) => {
   const show = async (menu: string) => { await page.goto(`/#/${WS}/${menu}`); await page.locator("header.top").getByRole("button", { name: "사용 안내" }).click(); await expect(g).toBeVisible(); };
   return { g, task, show };
 };
-test("사용 안내(관리): 작업공간 B 생기부 · 자소서 · 지원·합격의 [따라 하기] 걸음(그림 없이 글)", async ({ page }) => {
+test("사용 안내(관리): 작업공간 B 생기부 · 자소서 · 지원·합격의 [따라 하기] 걸음마다 그림", async ({ page }) => {
   const { g, task, show } = guideOf(page);
   await open(page, "ys-ad@test.kr", `/#/${WS}/home`);
   for (const [menu, name, steps, photo] of [["record", "생기부 점수 넣고 근거 보기", 4, "guide-record"], ["essay", "자소서 보고 첨삭하기", 5, "guide-essay"], ["apply", "지원학교·결과 넣고 링크·문자 보내기", 3, "guide-apply"]] as const) {
     await show(menu);
     await task(name).click();
     await expect(g.locator(".gd-step"), name).toHaveCount(steps);
-    await expect(g.locator(".gd-note"), name).toHaveText("이 일은 그림 없이 글로만 안내합니다.");
-    await prShot(page, 867, photo);
+    await expect(g.locator(".gd-step video"), `${name}: 걸음마다 그림`).toHaveCount(steps);
+    await expect(g.locator(".gd-note"), name).toHaveCount(0);
+    await expect.poll(() => g.locator(".gd-step video").first().evaluate((v: HTMLVideoElement) => v.readyState), `${name}: 첫 그림이 뜸`).toBeGreaterThanOrEqual(2);
+    for (const w of [1707, 1280] as const) await prShot(page, 867, w === 1707 ? photo : `${photo}-1280`, w);
     await page.keyboard.press("Escape");
     await expect(g).toHaveCount(0);
   }

@@ -165,6 +165,17 @@ export function publicReport(report: string | null | undefined, cards: { score: 
   return sayTo(text, "teacher", false).replace(/[\uE020-\uE023]/g, (c) => l[c.charCodeAt(0) - 0xe020]);
 }
 
+/** 점수도 근거도 빈 기록(옛 자료를 옮길 때 근거가 비었거나 깨진 것 — 저장된 항목 점수도 없음). 빈 근거로 다시 셈하면 '성적 없음(감점 없음)'으로 모두 만점(40/40)이 나온다.
+ *  근거가 일부라도 있는 기록은 해당하지 않는다(전과 같이 다시 셈) */
+export const noBasis = (extracted: unknown, scores0: unknown, total: number | null): boolean =>
+  total == null && !(extracted && typeof extracted === "object" && Object.keys(extracted).length) && !storedScores(scores0);
+/** 그런 기록의 점수 근거: 지어낸 카드도, 종합 평가 글의 영역 점수 네 줄(숫자 칸으로 만드는 줄)도 없이 저장된 글만(작업공간 B 는 foreign.ts 가 같은 때 카드를 비운다) */
+export function emptyBasis(report: string | null, admin: boolean) {
+  const cut = (r: string) => putLines(r, ["", "", "", ""]);
+  return { report: admin ? noTermWord(cleanReport(report ?? "", { between: cut })) : sayTo(cleanReport(report ?? "", { strict: true, between: cut }), "teacher", false),
+    cards: [], missing: [], recomputed: false, none: true };
+}
+
 /** 원본 renderScoreBasisCards 의 근거 문장 거르기: 관리자가 아니면 '소계 N점' 지움, 교사는 '(-25점)'도 지움 */
 export function sciQuote(q: unknown, admin: boolean): unknown {
   let s = q;
