@@ -13,7 +13,7 @@ test.beforeAll(resetDb);
 type J = Record<string, any>; // deno-lint-ignore no-explicit-any
 const S: J = {};
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/class_rank_next`;
-const LOAD = { timeout: 20_000 }, PR = 0;
+const LOAD = { timeout: 20_000 }, PR = 978;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
   const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: "weiz", ...body } })).json();

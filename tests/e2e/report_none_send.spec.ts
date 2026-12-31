@@ -6,7 +6,7 @@ import { resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
-const PR = 0, S: J = {}, OWNER = "owner@test.kr", LOAD = { timeout: 45_000 }, KIDS = ["가상기록있음", "가상기록없음", "가상나중없음"];
+const PR = 978, S: J = {}, OWNER = "owner@test.kr", LOAD = { timeout: 45_000 }, KIDS = ["가상기록있음", "가상기록없음", "가상나중없음"];
 const call = (rq: APIRequestContext, a: string, b: J = {}) => apiCall(rq, a, b, S.owner, "weiz");
 
 test.beforeAll(() => { resetDb(); });
