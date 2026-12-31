@@ -14,6 +14,14 @@ import { API } from "./urls";
 const PR = 0, LOAD = { timeout: 45_000 }, S: J = {};
 const day = (n: number) => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10), dig = (d: string) => d.replaceAll("-", "");
 test.use({ viewport: { width: 1707, height: 897 } });
+/** 날짜 칸의 차례는 브라우저 말을 따른다(한국어 = 연월일, GitHub 검사의 영어 = 월일연). 빈 칸에 쳐 보고 알아낸 뒤 그 차례로 친다 */
+let YMD = true;
+const typed = (d: string) => (YMD ? dig(d) : dig(d).slice(4) + dig(d).slice(0, 4));
+const toYear = async (p: Page) => { if (!YMD) { await p.keyboard.press("ArrowRight"); await p.keyboard.press("ArrowRight"); } };
+test.beforeEach(async ({ page: p }) => {
+  await p.setContent('<input type="date" max="9999-12-31">'); const i = p.locator("input"); await i.focus(); await p.keyboard.type("20261112");
+  YMD = (await i.inputValue()) === "2026-11-12"; await p.goto("about:blank");
+});
 
 test.beforeAll(async ({ request: rq }) => {
   test.setTimeout(300_000);
@@ -67,17 +75,17 @@ async function walk(p: Page, c: Cell) {
   const el = c.at(p), k = p.keyboard, is = (v: string, why: string) => expect(el, `${c.what}: ${why}`).toHaveValue(v);
   await expect(el, c.what).toBeVisible(LOAD); await p.waitForLoadState("networkidle"); await sent(p);
   await p.evaluate(() => document.querySelectorAll("#toasts .toast").forEach((x) => x.remove())); // 앞 칸의 알림을 이 칸의 것으로 세지 않게
-  await enter(el); await k.type("20260315", { delay: 20 });
+  await enter(el); await k.type(typed("2026-03-15"), { delay: 20 });
   await is("2026-03-15", "이어 치기"); expect(await el.evaluate((e) => document.activeElement === e), `${c.what}: 치는 동안 커서가 그 칸에`).toBe(true);
   expect(await sent(p), `${c.what}: 치는 동안에는 보내지 않음`).toEqual([]);
   await leave(el); expect(await sent(p), `${c.what}: 떠날 때 한 번`).toEqual(["2026-03-15"]);
-  await enter(el); await wipe(p); await is("", "지움"); await k.type("20260420", { delay: 20 }); await leave(el);
+  await enter(el); await wipe(p); await is("", "지움"); await k.type(typed("2026-04-20"), { delay: 20 }); await leave(el);
   expect(await sent(p), `${c.what}: 지우고 다시`).toEqual(["2026-04-20"]);
-  await enter(el); await k.type("2026", { delay: 20 }); await k.type("5"); await k.type("7"); await is("2026-05-07", "구획마다 치기"); await leave(el);
+  await enter(el); for (const x of YMD ? ["2026", "5", "7"] : ["5", "7", "2026"]) await k.type(x, { delay: 20 }); await is("2026-05-07", "구획마다 치기"); await leave(el);
   expect(await sent(p), `${c.what}: 구획마다 치기`).toEqual(["2026-05-07"]);
-  await enter(el); await k.press("Backspace"); await is("", "해만 지움"); await leave(el);
+  await enter(el); await toYear(p); await k.press("Backspace"); await is("", "해만 지움"); await leave(el);
   await is("2026-05-07", "덜 채운 채 떠나면 있던 날짜"); await expect(failed(p, "다 채우지 않아"), c.what).toBeVisible(); expect(await sent(p), `${c.what}: 덜 채운 것은 안 보냄`).toEqual([]);
-  await enter(el); await k.type("27"); await k.press("ArrowRight"); await leave(el);
+  await enter(el); await toYear(p); await k.type("27"); await k.press("ArrowRight"); await leave(el);
   await is("2026-05-07", "두 자리 해"); await expect(failed(p, "27년은 넣을 수 없습니다"), c.what).toBeVisible(); expect(await sent(p), `${c.what}: 0027년은 안 보냄`).toEqual([]);
   await enter(el); await paste(el, " 2026. 6. 8.(월) "); expect(await sent(p), `${c.what}: 붙여넣기는 바로`).toEqual(["2026-06-08"]);
   await paste(el, "가나다"); await is("2026-06-08", "읽을 수 없는 붙여넣기"); await expect(failed(p, "날짜로 읽을 수 없어"), c.what).toBeVisible(); expect(await sent(p)).toEqual([]);
@@ -159,7 +167,7 @@ function dated(p: Page): string[] {
 test("일일보고 날짜를 손으로 침: 그 날로 옮기고 앞 해를 부르지 않음 · 명단 기준일: 0202년 명단이 남지 않음", async ({ page: p }) => {
   test.setTimeout(150_000); await openAs(p, OWNER.email, `/#/${S.wsB}/daily/day?d=${day(-1)}`, 45_000);
   const reqs = dated(p), d = p.getByLabel("날짜", { exact: true }), to = day(-11);
-  await expect(d).toHaveValue(day(-1), LOAD); await enter(d); await p.keyboard.type(dig(to), { delay: 60 });
+  await expect(d).toHaveValue(day(-1), LOAD); await enter(d); await p.keyboard.type(typed(to), { delay: 60 });
   await d.press("Enter"); await expect.poll(() => p.evaluate(() => location.hash)).toContain(`d=${to}`); await expect(d).toHaveValue(to); await expect(p.locator(".loading")).toHaveCount(0, LOAD);
   await expect(p.getByRole("group", { name: "조건" }), "요일도 그 날의 것").toContainText(`(${"일월화수목금토"[new Date(`${to}T00:00:00Z`).getUTCDay()]})`);
   await prPhoto(p, PR, "daily-date"); await prPhoto(p, PR, "daily-date-1280", 1280);
@@ -169,9 +177,9 @@ test("일일보고 날짜를 손으로 침: 그 날로 옮기고 앞 해를 부�
   let go = () => {}; const gate = new Promise<void>((ok) => { go = ok; }), old = (t: string | null) => !!t?.includes('"evalClass"') && t.includes(day(-1));
   await p.route((u) => u.href === API, async (r) => { if (old(r.request().postData())) await gate; await r.continue(); });
   await o.fill(day(-1)); await expect.poll(() => p.evaluate(() => location.hash)).toContain(`on=${day(-1)}`); await expect.poll(() => reqs).toContain(`evalClass ${day(-1)}`); reqs.length = 0;
-  await enter(o); await p.keyboard.type(dig(to).slice(0, 5), { delay: 60 });
+  await enter(o); await p.keyboard.type(typed(to).slice(0, 5), { delay: 60 });
   { const came = p.waitForResponse((r) => old(r.request().postData())); go(); await (await came).finished(); await p.waitForTimeout(300); }
-  await p.keyboard.type(dig(to).slice(5), { delay: 60 }); expect(reqs, "치는 동안 명단을 부르지 않음").toEqual([]);
+  await p.keyboard.type(typed(to).slice(5), { delay: 60 }); expect(reqs, "치는 동안 명단을 부르지 않음").toEqual([]);
   await o.press("Enter"); await expect.poll(() => reqs.filter((x) => x.startsWith("evalClass"))).toEqual([`evalClass ${to}`]); await expect(o).toHaveValue(to);
   await expect(p.locator(".loading")).toHaveCount(0, LOAD); await prPhoto(p, PR, "roster-date"); await prPhoto(p, PR, "roster-date-1280", 1280);
 });
@@ -179,7 +187,7 @@ test("안내장 보낸 날: 있던 날짜를 이어 쳐 고치면 저장은 한 
   test.setTimeout(150_000); await openAs(p, OWNER.email, cl(`reportsend/${S.cls}/1`), 45_000);
   const c = p.getByLabel(/ 보낸 날$/).first(), saved = () => p.waitForResponse((r) => (r.request().postData() ?? "").includes('"sendSave"'));
   await expect(c).toBeVisible(LOAD); { const w = saved(); await c.fill(day(-5)); await w; }
-  const reqs = dated(p); await enter(c); await p.keyboard.type(dig(day(-1)), { delay: 60 }); { const w = saved(); await p.keyboard.press("Enter"); await w; }
+  const reqs = dated(p); await enter(c); await p.keyboard.type(typed(day(-1)), { delay: 60 }); { const w = saved(); await p.keyboard.press("Enter"); await w; }
   expect(reqs.filter((x) => x.startsWith("sendSave")).map((x) => x.split(" ")[1].split(",")[0])).toEqual([day(-1)]);
   await enter(c); await p.keyboard.press("Backspace"); await p.locator(".main h1, .main h2").first().click();
   await expect(failed(p, "다 채우지 않아")).toBeVisible(); await prPhoto(p, PR, "half-date"); await prPhoto(p, PR, "half-date-1280", 1280);
@@ -188,7 +196,7 @@ test("안내장 보낸 날: 있던 날짜를 이어 쳐 고치면 저장은 한 
 test("기준값 날짜: 다 친 뒤에 한 번만 물음 · 취소하면 있던 날짜", async ({ page: p }) => {
   test.setTimeout(120_000); await openAs(p, OWNER.email, `/#/${S.wsB}/daily/settings`, 45_000);
   const c = p.getByLabel("학생수 보정 날짜", { exact: true }), was = day(-3), ask = p.getByRole("dialog", { name: "지난 날 학생수가 바뀝니다" });
-  await expect(c).toHaveValue(was, LOAD); await enter(c); await p.keyboard.type(dig(day(-5)), { delay: 60 }); await expect(ask, "치는 동안에는 묻지 않음").toHaveCount(0);
+  await expect(c).toHaveValue(was, LOAD); await enter(c); await p.keyboard.type(typed(day(-5)), { delay: 60 }); await expect(ask, "치는 동안에는 묻지 않음").toHaveCount(0);
   await leave(c); await expect(ask).toHaveCount(1, LOAD); await ask.getByRole("button", { name: "취소" }).click(); await expect(c).toHaveValue(was);
 });
 test("창의 저장 단추: 덜 채운 채 누르면 저장하지 않고 알림 → 다시 이어 쳐 저장 · 그 날짜로 들어감", async ({ page: p, request: rq }) => {
@@ -196,7 +204,7 @@ test("창의 저장 단추: 덜 채운 채 누르면 저장하지 않고 알림 
   const c = inDlg("날짜")(p), reqs = dated(p), save = dlg(p).getByRole("button", { name: "특이사항 쓰기" }), saves = () => reqs.filter((x) => x.startsWith("incidentSave")), now = await c.inputValue();
   await dlg(p).getByLabel("내용").fill("가상 날짜 칸 시험"); await enter(c); await p.keyboard.type("2026"); await p.keyboard.press("Backspace"); await save.click();
   await expect(failed(p, "다 채우지 않아")).toBeVisible(); await expect(c).toHaveValue(now); expect(saves()).toEqual([]);
-  await enter(c); await p.keyboard.type(dig(day(-9)), { delay: 30 }); await prPhoto(p, PR, "no-end-date"); await prPhoto(p, PR, "no-end-date-1280", 1280);
+  await enter(c); await p.keyboard.type(typed(day(-9)), { delay: 30 }); await prPhoto(p, PR, "no-end-date"); await prPhoto(p, PR, "no-end-date-1280", 1280);
   await save.click(); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); expect(saves()).toEqual([`incidentSave ${day(-9)}`]);
   void rq;
 });
