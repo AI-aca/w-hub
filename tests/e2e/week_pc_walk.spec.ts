@@ -14,6 +14,8 @@ const N = ["가상강하나", "가상김두리", "가상박세찬", "가상서�
 const shot = shooter("week_pc_walk");
 /** 바뀐 화면은 1707 과 1280 둘 다 */
 const both = async (p: Page, n: string) => { await shot(p, n); await p.setViewportSize({ width: 1280, height: 800 }); await shot(p, `${n}_1280`); await p.setViewportSize({ width: 1707, height: 897 }); };
+/** PR 사진(docs/화면_기준.md): 작업공간 이름은 가림 */
+const prShot = (p: Page, n: string) => p.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results/shots"}/pr/970/${n}.png`, mask: [p.getByText(S.ws), p.locator(".brand-top"), p.locator(".top .ws, .top .ws-pick, .top .wsname")] });
 let call: (a: string, b?: J) => Promise<J>;
 test.beforeEach(async ({ request, page }) => { call = (a, b = {}) => apiCall(request, a, b, S.owner, "weiz"); await page.setViewportSize({ width: 1707, height: 897 }); });
 
@@ -34,6 +36,7 @@ const log = async (p: Page) => { await p.getByRole("button", { name: "바뀐 내
 
 test("준비: 과정 둘(수학 반 · 과학 반 따로 / 아님) · [1차] · [2차] · 반 둘 · 과목 둘 · 같은 이름 둘 · 맡은 반만 있는 선생님", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr", "가상원장");
+  S.ws = ((await call("me")).workspaces as J[]).find((w) => w.id === "weiz")!.name;
   await token(request, TEACHER, "가상강사하나");
   await call("userSave", { email: TEACHER, name: "가상강사하나", status: "approved", memberships: ["class", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "editor" })) });
   await call("staffSave", { name: "가상강사하나", email: TEACHER });
@@ -96,10 +99,12 @@ async function everywhere(page: Page, t: J, v: Record<string, [string, string, s
   await expect.soft(page.locator(".rp-kpi").first(), `${no} 리포트 최종 = 평가 총점`).toContainText(f1(e.final));
   await expect.soft(page.getByTestId("rp-mockoff").first(), `${no} 리포트에 모의고사 몫`).toHaveText("본 모의고사가 없어 모의고사 몫은 빼고 남은 비율로 셈합니다");
   await both(page, `${no}_리포트`);
+  if (no === "1차_2고침") await prShot(page, "report-no-mock");
   await hash(page, S.kid[N[0]]);
   for (const x of ["[1차] 가상", "[2차] 가상"]) await expect.soft(page.getByRole("link", { name: `${x} · 가상 리포트 · 1주차 ~ 3주차`, exact: true }), `${no} 학생 화면: 이름이 같은 리포트는 학기로 갈림`).toBeVisible(LOAD);
   if (t === S.t2) await expect.soft(page.getByTestId("stu-course"), `${no} 학생 화면`).toContainText(n1(e.final), LOAD);
   await both(page, `${no}_학생화면`);
+  if (no === "1차_2고침") await prShot(page, "student-report-buttons");
 }
 
 for (const [k, ko] of [["t1", "1차"], ["t2", "2차"]] as const) {
@@ -314,6 +319,10 @@ test("맡은 반만 있는 선생님: 맡은 칸은 넣고 되돌림 · 맡지 �
   await page.keyboard.press("Escape");
   await hash(page, item(S.t2, "test", S.A, S.sci));
   await both(page, "9_맡지않은_한항목씩");
+  await prShot(page, "item-locked");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await prShot(page, "item-locked-1280");
+  await page.setViewportSize({ width: 1707, height: 897 });
   const c = cell(page, N[1], "3주차 테스트"), open = await c.isEnabled();
   expect.soft(open, "한 항목씩에서도 맡지 않은 칸은 꺼짐").toBe(false);
   if (open) { await type(page, N[1], "3주차 테스트", "33"); await page.waitForTimeout(2500); await shot(page, "9_맡지않은_한항목씩_친뒤"); expect.soft(await c.inputValue(), "막힌 값은 남지 않음").toBe(""); }
