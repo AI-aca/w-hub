@@ -208,10 +208,10 @@ test("9 (12-17 결정) Q4 표 위 안내는 390 에서 세 줄 이하 · 옮긴 
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, `/#/${WS}/class/${S.tA2}/input`);
   await calm(page);
-  // 옛 성적 입력 주소는 주간 기록으로(319). 표 위 안내는 입력 수 · 빈 출결 · 과제 한 줄(만점은 모의고사에서 넣어 칩 없음 — 0044)
+  // 옛 성적 입력 주소는 주간 기록으로(319). 표 아래 안내는 입력 수 · 넣지 않은 칸의 기본값 · 과제 한 줄(만점은 모의고사에서 넣어 칩 없음 — 0044)
   await expect(page.locator("main h1")).toHaveText("주간 기록");
   const note = page.getByTestId("week-note");
-  await expect(note).toContainText("명 입력 · 빈 출결(-)은 출석으로 셉니다");
+  await expect(note).toContainText("명 입력 · 흐린 글은 넣지 않은 칸의 기본값: 출석");
   await expect(page.locator("main .content")).not.toContainText("원점수 ÷ 만점");
   expect(await linesAbove(page), "주간 기록").toBeLessThanOrEqual(3);
   for (const k of ["focus", "alerts"]) {

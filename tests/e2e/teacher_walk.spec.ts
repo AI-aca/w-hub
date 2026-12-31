@@ -400,7 +400,7 @@ const REC: Record<string, [W | null, W]> = {
 function hand(nm: string, R: J): J {
   const ws = REC[nm].filter((w): w is W => !!w);
   const abs = ws.filter((w) => w[0] === "결석").length, late = ws.filter((w) => w[0] === "지각").length;
-  const hw = ws.map((w) => Number(R.hw_scale[w[0] === "결석" ? "D" : w[1]])); // 결석한 수업의 과제는 D(원장님 답 12-31)
+  const hw = REC[nm].map((w) => Number(R.hw_scale[!w ? "B" : w[0] === "결석" ? "D" : w[1]])); // 결석한 수업의 과제는 D, 다른 학생만 기록이 있는 수업은 기본값 B(원장님 답 12-31)
   const tests = ws.map((w) => w[4]).filter((v): v is number => v != null);
   const c = {
     att: Math.max(0, 100 - 5 * abs - 2 * late), book: 100, beh: Math.max(0, 100 - 3 * ws.reduce((a, w) => a + w[2], 0)),
