@@ -101,9 +101,9 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
       await prShot(page, `${pr}-1280`); // 머리의 단추가 한 줄에 드는지
       await page.setViewportSize({ width: 1707, height: 897 });
     }
-    const acts = await page.locator(".head .hacts button").allTextContents();
-    expect(acts.map((x) => x.trim()).filter((x) => x === "보기·인쇄" || x === "이미지로 저장"), "같은 차례").toEqual(["보기·인쇄", "이미지로 저장"]);
-    for (const b of ["보기·인쇄", "이미지로 저장"]) await expect(page.locator(".head").getByRole("button", { name: b, exact: true }), "보통 단추").not.toHaveClass(/\bpri\b/);
+    const acts = (await page.locator(".head .hrow button").allTextContents()).map((x) => x.trim()), trio = view === "qreport" ? ["보기·인쇄", "PDF로 저장", "이미지로 저장"] : ["보기·인쇄", "이미지로 저장"];
+    expect(acts.slice(-trio.length), "어느 화면 머리든 같은 차례로 붙어 있음").toEqual(trio);
+    await expect(page.locator(".head .btn.pri"), "주 단추는 [보기·인쇄] 하나").toHaveText(["보기·인쇄"]);
     const scr = await panels(page, view === "qstats" ? "main.main .rp-panel" : "main.main .rs-ch");
     expect(scr.map((p) => p.title)).toEqual(view === "qstats" ? ["문항 형태", ws === "weiz" ? "단원 구성" : "출처", ws === "weiz" ? "난이도 분포" : "변형 유무 분포", "유형"] : ws === "weiz" ? ["난이도 분포", "단원 구성", "유형"] : ["변형 유무 분포", "유형", "출처"]);
     for (const p of scr) { expect(p.arcs, `${p.title} 조각 색 = 목록 색`).toEqual(p.items.map((x) => x[3])); expect(new Set(p.arcs).size, `${p.title} 색이 겹치지 않음`).toBe(p.arcs.length); expect(p.items.every((x) => /^\d+%$/.test(x[2]!)), "소수점 없는 %").toBe(true); }
