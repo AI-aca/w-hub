@@ -23,7 +23,7 @@ const S: J = {};
 const SLOW = 60_000; // 화면 조각을 처음 받을 때 느린 PC
 const squash = (xs: string[]) => xs.map((x) => x.replace(/\s+/g, " ").trim());
 
-/** 독해 20점 · 문법 20점 시험지에 열 명(수동 입력). 독해 합 100.5 · 문법 합 60 · 총점 합 160.5 */
+/** 독해 20점 · 문법 20점 시험지에 열 명(점수 직접 넣기). 독해 합 100.5 · 문법 합 60 · 총점 합 160.5 */
 const TAKERS: [string, number, number][] = [["손셈일", 11.5, 3], ["손셈이", 20, 20], ["손셈삼", 20, 10], ["손셈사", 15, 5], ["손셈오", 10, 5], ["손셈육", 10, 0],
   ["손셈칠", 8, 10], ["손셈팔", 4, 6], ["손셈구", 2, 1], ["손셈십", 0, 0]];
 
@@ -94,27 +94,27 @@ async function admSetup(rq: APIRequestContext): Promise<void> {
 }
 const chip = (page: Page, name: RegExp) => page.locator(".qchips button.qc").filter({ hasText: name }).locator("b");
 
-test("지원·합격 알약 · 홈: 1차 합을 넣어도 최종이 정해질 때까지 '합불 미입력'에 남음 · 영재학교 합격 학생의 과학고 칸은 안 셈", async ({ page, request }) => {
+test("지원·합격 알약 · 홈: 1차 합을 넣어도 최종이 정해질 때까지 '결과 안 넣은 학생'에 남음 · 영재학교 합격 학생의 과학고 칸은 안 셈", async ({ page, request }) => {
   await admSetup(request);
   await openAs(page, "owner@test.kr", "/#/weiz/apply?y=all", SLOW);
   const want = async (o: Record<string, number>) => { for (const [k, n] of Object.entries(o)) await expect(chip(page, new RegExp(`^${k.replace(/[()]/g, "\\$&")}`)), k).toHaveText(String(n)); };
   // 처음 탭 = 영재학교. 영재학교 미정 = 가 · 라 · 마. 합불 미입력 = 가(과학고 빈 칸) · 다(영재학교 1차 합, 최종 대기)
-  await want({ "전체": 5, "영재학교 최종 합격": 1, "과학고 최종 합격": 0, "합격 합계": 1, "과학고 지원": 4, "지원학교 미정(영재학교)": 3, "합불 미입력": 2 });
+  await want({ "전체": 5, "영재학교 최종 합격": 1, "과학고 최종 합격": 0, "합격한 학생 모두": 1, "과학고에 지원할 학생": 4, "지원학교 미정(영재학교)": 3, "결과 안 넣은 학생": 2 });
   await page.getByRole("tab", { name: "과학고", exact: true }).click();
-  await want({ "전체": 5, "지원학교 미정(과학고)": 1, "합불 미입력": 2 }); // 라만(다는 영재학교만 지원)
+  await want({ "전체": 5, "지원학교 미정(과학고)": 1, "결과 안 넣은 학생": 2 }); // 라만(다는 영재학교만 지원)
   await page.getByLabel("손셈가 과학고 1차 합불").selectOption("합");
   await expect(page.locator(".hsave")).toHaveText("저장됨");
   await expect(page.getByLabel("손셈가 과학고 최종 합불")).toHaveValue("대기");
-  await want({ "합불 미입력": 2 });
+  await want({ "결과 안 넣은 학생": 2 });
   await shot(page, "지원합격");
   await page.goto("/#/weiz/home");
-  await expect(page.getByRole("region", { name: "지원·합격 · 합불 미입력" }).locator(".ht-n b")).toHaveText("2");
+  await expect(page.getByRole("region", { name: "지원·합격 · 결과 안 넣은 학생" }).locator(".ht-n b")).toHaveText("2");
   await page.goto(`/#/weiz/apply?y=all&s=${S["손셈다"]}`); // 할 일 줄이 여는 곳: 아직 넣을 것이 있는 영재학교 탭
   await expect(page.getByLabel("손셈다 영재학교 최종 합불")).toBeVisible();
   await page.goto("/#/weiz/apply?y=all");
   await page.getByRole("tab", { name: "과학고", exact: true }).click();
   await page.getByLabel("손셈가 과학고 최종 합불").selectOption("합");
-  await want({ "과학고 최종 합격": 1, "합격 합계": 2, "합불 미입력": 1 });
+  await want({ "과학고 최종 합격": 1, "합격한 학생 모두": 2, "결과 안 넣은 학생": 1 });
 });
 
 test("진단 결과표: 학부모용과 선생님용의 총점 · 영역 · 달성 %가 같음(230 / 400 = 57.5% → 58%)", async ({ page }) => {

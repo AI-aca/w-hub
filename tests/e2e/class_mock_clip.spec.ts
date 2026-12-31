@@ -1,7 +1,8 @@
 // 실전특강 · 모의고사 잘림(원장님 12-24, 가상 자료 · 1707×897): 고르기 칸 글, 표 상자 마지막 줄, 상자 안쪽 여백, 바뀐 내역 옆 창 폭과 붙은 머리 줄.
 import { expect, test, type Page } from "@playwright/test";
 import { call, type J, seedBase, seedNormal } from "./click_audit_seed";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { loginAs, prepare, resetDb, showPast } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 const LONG = "영재학교 대비 심화 특별반";
@@ -24,6 +25,10 @@ test("준비: 보통 자료 + 학생 24명 · 이름이 긴 반 · 회차 12개"
   }
   const day = (k: number) => new Date(Date.now() + 9 * 36e5 + k * 864e5).toISOString().slice(0, 10);
   for (let w = 2; w <= 9; w++) await c("sessionSave", { term_id: S.term, on_date: day(w * 7), start_t: "18:30", end_t: "21:30", week_label: `${w + 4}주`, mock: false, cells: [{ class_id: cls[0], subject_id: sub("대수"), staff_id: m.staff[0].id }] });
+  // 회차가 모두 지난 학기
+  await c("classSetup", { kind: "term", course_id: course, name: "가상 지난 학기", starts_on: day(-120), ends_on: day(-60) });
+  S.old = (await c("classMeta")).terms.find((x: J) => x.name === "가상 지난 학기").id;
+  await c("sessionSave", { term_id: S.old, on_date: day(-90), start_t: "18:30", end_t: "21:30", week_label: "1주", mock: false, cells: [{ class_id: cls[0], subject_id: sub("대수"), staff_id: m.staff[0].id }] });
 });
 
 const open = async (page: Page, to: string) => {
@@ -43,7 +48,7 @@ const cut = (page: Page) => page.evaluate(() => {
   return { rolls: g.scrollHeight > g.clientHeight + 2, off: Math.round(off), wide: g.scrollWidth - g.clientWidth };
 });
 
-for (const [name, to] of [["시간표 날짜별 회차", "detail"], ["평가 반 명단", "dash"], ["보고·요청 특이사항", "incidents"], ["학생·반편성", "roster"]]) {
+for (const [name, to] of [["시간표 날짜별 수업", "detail"], ["평가 반 명단", "dash"], ["특이사항·요청 특이사항", "incidents"], ["학생·반편성", "roster"]]) {
   test(`고르기 칸 '반'에 긴 반 이름이 다 보인다: ${name}`, async ({ page }) => {
     await open(page, `class/${S.term}/${to}`);
     const s = page.locator("main.main .cond select", { has: page.locator("option", { hasText: LONG }) }).first();
@@ -71,10 +76,71 @@ test("표 상자 마지막 줄이 반만 잘려 보이지 않는다 · 반편성
   expect(Math.abs(at[1] - at[0])).toBeLessThanOrEqual(1);
   await page.goto(`/#/weiz/class/${S.term}/detail`);
   await expect(page.locator("main.main table.g.tt")).toBeVisible();
+  await showPast(page); // 줄이 많아야 상자가 굴러간다
   await expect.poll(() => cut(page)).toEqual({ rolls: true, off: 0, wide: 0 });
 });
 
-test("날짜별 회차에서 반을 고르면 나오는 과목 순서 상자에 안쪽 여백이 있다", async ({ page }) => {
+test("날짜별 수업 · 선생님별은 지난 회차를 숨긴 채 열리고 체크를 끄면 모두 · 진도는 이번 주 줄이 보이는 자리로", async ({ page }) => {
+  await open(page, `class/${S.term}/detail`);
+  const box = page.getByLabel("지난 회차 숨기기"), past = page.locator("table.tt tbody tr.past");
+  await expect(box).toBeChecked();
+  await expect(page.locator("table.tt tbody tr").first()).toBeVisible();
+  await expect(past).toHaveCount(0);
+  await box.uncheck();
+  await expect(past).not.toHaveCount(0);
+  // 숨기기를 눌러 둔 채 회차가 모두 지난 학기로 가도 표가 비지 않고, 돌아오면 누른 값 그대로
+  await box.check();
+  await expect(past).toHaveCount(0);
+  await page.goto(`/#/weiz/class/${S.old}/detail`);
+  await expect(past).toHaveCount(1);
+  await expect(box).not.toBeChecked();
+  await page.goto(`/#/weiz/class/${S.term}/detail`);
+  await expect(box).toBeChecked();
+  await expect(past).toHaveCount(0);
+  await page.reload();
+  await page.goto(`/#/weiz/class/${S.term}/byteacher`);
+  const rows = page.locator("main table.t").first().locator("tbody tr");
+  await expect(box).toBeChecked();
+  await expect(rows.first()).not.toContainText("지남");
+  const n = await rows.count();
+  await box.uncheck();
+  await expect(rows.first()).toContainText("지남");
+  expect(await rows.count(), "지난 회차가 더해짐").toBeGreaterThan(n);
+  // 수업이 모두 지난 선생님: 숨기기를 켜면 머리만 있는 빈 표가 아니라 까닭 한 줄
+  await page.goto(`/#/weiz/class/${S.old}/byteacher`);
+  await expect(rows).toHaveCount(1);
+  await box.check();
+  await expect(page.locator("main .empty")).toHaveText("남은 회차가 없습니다. [지난 회차 숨기기]를 끄면 지난 회차가 보입니다.");
+  await expect(rows).toHaveCount(0);
+  await prPhoto(page, 927, "teacher-all-past");
+  // 날짜별 회차도 같은 학기에서 '회차가 없습니다'가 아니라 같은 까닭 한 줄(숨기기는 두 보기가 같이 쓴다)
+  await page.goto(`/#/weiz/class/${S.old}/detail`);
+  await expect(page.locator("main .empty")).toHaveText("남은 회차가 없습니다. [지난 회차 숨기기]를 끄면 지난 회차가 보입니다.");
+  await expect(page.locator("table.tt")).toHaveCount(0);
+  await page.goto(`/#/weiz/class/${S.old}/byteacher`);
+  await expect(page.locator("main .empty")).toBeVisible();
+  await box.uncheck();
+  await expect(rows).toHaveCount(1);
+  await page.goto(`/#/weiz/class/${S.term}/math`);
+  const now = page.locator("table.plan tr[data-now]");
+  await expect(now).toHaveCount(1);
+  await expect(now.locator("td").first()).toContainText(/이번 주|첫 수업 주|마지막 수업 주/);
+  await expect(now).toBeInViewport();
+  // 표시는 주차 이름 옆 한 줄 — 그 줄만 높아지지 않는다
+  for (const width of [1707, 1280]) {
+    await page.setViewportSize({ width, height: 897 });
+    const [name, chip] = await now.locator("td").first().evaluate((td) => [...td.querySelectorAll("button, .chip")].map((e) => { const b = e.getBoundingClientRect(); return { mid: (b.top + b.bottom) / 2, left: b.left, right: b.right }; }));
+    expect(Math.abs(name.mid - chip.mid), `폭 ${width}: 같은 줄`).toBeLessThanOrEqual(3);
+    expect(chip.left, `폭 ${width}: 이름 오른쪽`).toBeGreaterThanOrEqual(name.right);
+    const high = await page.locator("table.plan tbody tr").evaluateAll((L) => L.map((x) => Math.round(x.getBoundingClientRect().height)));
+    expect(Math.max(...high) - Math.min(...high), `폭 ${width}: 줄 높이 ${high}`).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await prPhoto(page, 927, "plan-now");
+  await prPhoto(page, 927, "plan-now-1280", 1280);
+});
+
+test("날짜별 수업에서 반을 고르면 나오는 과목 순서 상자에 안쪽 여백이 있다", async ({ page }) => {
   await open(page, `class/${S.term}/detail`);
   await page.locator("main.main").getByLabel("반", { exact: true }).selectOption({ label: "가1반" });
   const pad = await page.getByTestId("class-order").evaluate((e) => { const r = e.getBoundingClientRect(), k = e.firstElementChild!.getBoundingClientRect(); return [k.left - r.left, k.top - r.top, r.bottom - k.bottom]; });

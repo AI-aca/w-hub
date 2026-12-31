@@ -3,7 +3,7 @@
 // 숫자는 모의고사 종합성적과 같은 계산(석차·상위 % = 시험 전체 응시자). 학기에 이은 회(평가 셈)만이 아니라 그 학생이 본 모의고사를 모두 보이므로 출처를 제목에 적고 바로가기를 둔다(실전특강 시험 = 모의고사, 총괄 결정 12-19).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { f1, fmax, fp } from "../../shared/core/mock_calc";
+import { convGap, f1, fmax, fp } from "../../shared/core/mock_calc";
 import { href, withQ } from "../../shared/core/route";
 import { errMsg } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -36,7 +36,7 @@ export function mockFromScores(app: App, sid: string, name: string): TemplateRes
     const last = [...(C.get(`${app.ws}:${sid}`)?.data?.exams ?? [])].sort((a, b) => b.school_year - a.school_year || b.round - a.round)[0];
     return last ? withQ(href(app.ws, "mock", String(last.id), "trend"), { s: sid }) : href(app.ws, "mock");
   };
-  const title = html`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px"><h4 style="margin:0">${wsName(app)} 모의고사 <span class="note">모의고사에서 입력 · 여기서는 보기만</span></h4>
+  const title = html`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px"><h4 style="margin:0">지금까지 본 모의고사 모두 <span class="note">${wsName(app)} 모의고사에서 입력 · 여기서는 보기만</span></h4>
     <a class="btn sm" href=${toMock()}>모의고사에서 보기</a></div>`;
   const key = `${app.ws}:${sid}`;
   const g = C.get(key);
@@ -51,7 +51,7 @@ export function mockFromScores(app: App, sid: string, name: string): TemplateRes
           const cell = (v: number | null | undefined, mx: number) => html`<td class="num">${f1(v)}<small class="note">/${fmax(mx)}</small></td>`;
           return html`<tr><td class="l" style="white-space:nowrap"><b>${e.school_year}학년도 ${e.round}차</b> <span class="note">${e.title}</span>${e.in_mock_total ? nothing : html` <span class="chip">모의 종합 반영 안 함</span>`}</td>
             ${cell(r?.mt, e.max.mt)}${cell(r?.st, e.max.st)}${cell(r?.tot, e.max.tot)}${cell(r?.conv, e.max.conv)}
-            <td class="num">${r?.rank != null ? `${r.rank} / ${e.n}명` : "점수 없음"}</td><td class="num">${fp(r?.pct, "-")}</td>
+            <td class="num">${r?.rank != null ? `${r.rank} / ${e.n}명` : convGap(r, "점수 없음")}</td><td class="num">${r?.pct == null ? convGap(r, "-") : `상위 ${fp(r.pct, "-")}`}</td>
             <td><a class="btn sm" href=${href(app.ws, "mock", String(e.id), "total")} aria-label=${`${e.school_year}학년도 ${e.round}차 종합성적 열기`}>열기</a></td></tr>`;
         })}</tbody></table></div>
         <p class="note">석차·상위 %는 그 시험을 본 학생 모두(다른 센터 포함) 기준이고, 모의고사 종합성적과 같은 숫자입니다. 상위 % = 석차 ÷ 응시자 수 — 작을수록 잘한 것입니다.</p>`}

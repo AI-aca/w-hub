@@ -140,7 +140,7 @@ test("(가-2) 그만두기 → 이어하기 코드 → 이어 풀고 제출 · �
   await idle(page);
   const row = page.getByTestId("diag-sessions").locator("tr", { hasText: STU.gap });
   await expect(row.getByRole("button", { name: `${STU.gap} 이어하기 코드` })).toBeVisible();
-  await expect(row, "그만둔 응시는 응시 중이 아니라 그만둠").toContainText("그만둠(이어하기 가능)");
+  await expect(row, "그만둔 응시는 응시 중이 아니라 그만둠").toContainText("그만둠 · 이어서 볼 수 있음");
   S.rowBefore = await flat(row);
   await shot(page, "03_응시관리_그만둔갑");
   await press(row.getByRole("button", { name: `${STU.gap} 이어하기 코드` }));

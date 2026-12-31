@@ -41,7 +41,7 @@ test("작업공간 A: 입시 넷이 한 상자 · 차례 · 누르면 그 메뉴
   const box = await grp.evaluate((e) => { const s = getComputedStyle(e); return [s.backgroundColor !== "rgba(0, 0, 0, 0)", s.borderTopWidth]; });
   expect(box).toEqual([true, "1px"]);
   await expect(grp.getByRole("link", { name: "생기부" })).toHaveAttribute("aria-current", "page");
-  for (const [name, key, h1] of [["자소서", "essay", "과학고 자소서"], ["면접", "interview", "생기부 기반 질문"], ["지원·합격", "apply", "합격·링크"], ["생기부", "record", "생기부 진단"]]) {
+  for (const [name, key, h1] of [["자소서", "essay", "과학고 자소서"], ["면접", "interview", "생기부로 만든 질문"], ["지원·합격", "apply", "지원 결과"], ["생기부", "record", "생기부 진단"]]) {
     await grp.getByRole("link", { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`#/weiz/${key}(\\?.*)?$`));
     await idle(page);
@@ -206,8 +206,8 @@ test("원장 홈: 숫자 판이 가는 메뉴가 위 띠 차례(서버가 고른
   // 학생 구분 고르기: 전체(처음 값 — 총괄 결정 12-23) · 내신 · 입시 관리 · 생기부 진단만 · 실전특강(그 구분이 속한 메뉴의 차례) · 구분 없음
   await page.goto("/#/weiz/students");
   await idle(page);
-  expect(await page.getByLabel("구분", { exact: true }).first().locator(":scope > option").evaluateAll((os) => os.map((o) => o.textContent!.replace(/\s*\d+$/, "").trim())))
-    .toEqual(["전체", "내신", "입시 관리", "생기부 진단만", "실전특강", "구분 없음"]);
+  expect(await page.getByLabel("구분", { exact: true }).first().locator(":scope > option").evaluateAll((os) => os.map((o) => o.textContent!.replace(/\s*·\s*\d+명$/, "").trim())))
+    .toEqual(["모든 구분", "내신", "입시 관리", "생기부 진단만", "실전특강", "구분 없음"]);
 });
 
 test("끝: 시험 DB 영역 다시 처음 상태로", () => {

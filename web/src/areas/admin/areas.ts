@@ -1,9 +1,9 @@
-// 관리 › 영역 열기·닫기(원장 전용, 총괄 지시 12-23). 서버 areaList · areaReadySet(이미 있는 core.workspace_areas.ready 를 바꿈 — 새 표 없음).
+// 관리 › 메뉴 켜기·끄기(원장 전용, 총괄 지시 12-23). 서버 areaList · areaReadySet(이미 있는 core.workspace_areas.ready 를 바꿈 — 새 표 없음).
 //   닫으면 그 영역의 메뉴(원장 포함)와 원장 아닌 계정의 그 영역 동작이 가려지고, 권한 줄은 지우지 않아 다시 열면 그대로 돌아온다.
 //   누르기 전에 무엇이 가려지는지(메뉴 · 권한 있는 선생님 수 · 따라 닫히는 학생 화면) 확인 창으로 보인다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { MENUS } from "../../shared/core/menu";
+import { areaKo, MENUS } from "../../shared/core/menu";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
@@ -44,31 +44,31 @@ function menusOf(a: Area, all: Area[]): { gone: string[]; part: string[] } {
 
 function closeMsg(a: Area, ws: string, all: Area[]): TemplateResult {
   const { gone, part } = menusOf(a, all);
-  return html`<p><b>${ws} · ${a.name}</b> 영역을 닫으면 가려지는 것:</p><ul class="area-hide">
-    ${gone.length ? html`<li>위 띠 메뉴 <b>${gone.join(" · ")}</b> — 원장님 화면에서도 사라집니다.</li>` : nothing}
-    ${part.length ? html`<li>메뉴 <b>${part.join(" · ")}</b> 안에서 이 영역 화면이 사라집니다(다른 영역이 열려 있어 메뉴는 남음 — 이 영역 권한만 있는 선생님에게는 메뉴도 사라짐).</li>` : nothing}
-    <li>이 영역 권한이 있는 선생님 <b>${a.members}명</b>은 이 영역 화면과 자료를 바로 볼 수 없습니다.</li>
+  return html`<p><b>${ws} · ${areaKo(a.area, a.name)}</b> 메뉴를 끄면 가려지는 것:</p><ul class="area-hide">
+    ${gone.length ? html`<li>맨 위 메뉴 <b>${gone.join(" · ")}</b> — 원장님 화면에서도 사라집니다.</li>` : nothing}
+    ${part.length ? html`<li>메뉴 <b>${part.join(" · ")}</b> 안에서 이 화면들이 사라집니다(그 메뉴의 다른 화면은 켜져 있어 메뉴는 남음 — 이 권한만 있는 선생님에게는 메뉴도 사라짐).</li>` : nothing}
+    <li>이 메뉴 권한이 있는 선생님 <b>${a.members}명</b>은 이 화면과 자료를 바로 볼 수 없습니다.</li>
     ${ALSO[a.area] ? html`<li>${ALSO[a.area]}</li>` : nothing}
-  </ul><p class="note">자료와 권한은 삭제하지 않습니다. 이 화면에서 [열기]를 누르면 그대로 돌아옵니다.</p>`;
+  </ul><p class="note">자료와 권한은 삭제하지 않습니다. 이 화면에서 [이 메뉴 켜기]를 누르면 그대로 돌아옵니다.</p>`;
 }
 function openMsg(a: Area, ws: string, all: Area[]): TemplateResult {
   const { gone, part } = menusOf(a, all);
   const ms = [...gone, ...part];
-  return html`<p><b>${ws} · ${a.name}</b> 영역을 엽니다.</p><ul class="area-hide">
-    ${ms.length ? html`<li>위 띠 메뉴 <b>${ms.join(" · ")}</b>에 이 영역이 보입니다.</li>` : nothing}
-    <li>이 영역 권한이 있는 선생님 <b>${a.members}명</b>이 바로 쓸 수 있습니다.</li>
-  </ul><p class="note">처음 여는 영역이면 그 영역 화면을 먼저 둘러봐 주세요.</p>`;
+  return html`<p><b>${ws} · ${areaKo(a.area, a.name)}</b> 메뉴를 켭니다.</p><ul class="area-hide">
+    ${ms.length ? html`<li>맨 위 메뉴 <b>${ms.join(" · ")}</b>에 이 화면들이 보입니다.</li>` : nothing}
+    <li>이 메뉴 권한이 있는 선생님 <b>${a.members}명</b>이 바로 쓸 수 있습니다.</li>
+  </ul><p class="note">처음 켜는 메뉴면 그 화면을 먼저 둘러봐 주세요.</p>`;
 }
 
 async function toggle(app: App, a: Area, ws: string): Promise<void> {
   const all = S.areas ?? [];
   const to = !a.ready;
-  if (!await ask(to ? "영역을 열까요?" : "영역을 닫을까요?", to ? openMsg(a, ws, all) : closeMsg(a, ws, all), to ? "영역 열기" : "영역 닫기")) return;
+  if (!await ask(to ? "이 메뉴를 켤까요?" : "이 메뉴를 끌까요?", to ? openMsg(a, ws, all) : closeMsg(a, ws, all), to ? "이 메뉴 켜기" : "이 메뉴 끄기")) return;
   S.busy = a.workspace_id + "/" + a.area;
   app.redraw();
   try {
     await api("areaReadySet", { workspace_id: a.workspace_id, area: a.area, ready: to, from: a.ready });
-    toast(to ? `${a.name} 영역을 열었습니다.` : `${a.name} 영역을 닫았습니다. [열기]로 되돌릴 수 있습니다.`);
+    toast(to ? `${areaKo(a.area, a.name)} 메뉴를 켰습니다.` : `${areaKo(a.area, a.name)} 메뉴를 껐습니다. [이 메뉴 켜기]로 되돌릴 수 있습니다.`);
   } catch (e) {
     toast(e instanceof ApiError && e.code === "area_changed" ? "다른 창에서 먼저 바꿨습니다. 목록을 다시 불러왔습니다." : errMsg(e), "bad");
   }
@@ -84,16 +84,16 @@ export function areasMain(app: App): TemplateResult {
       // 위 띠 메뉴가 없는 영역(일정)은 열고 닫아도 화면이 바뀌지 않아 목록에서 뺀다(총괄 결정 12-23 — 자료 · 권한 줄은 그대로)
       const rows = all.filter((a) => a.workspace_id === w.id && MENUS.some((m) => m.areas.includes(a.area)));
       const cols: Col<Area>[] = [
-        { key: "name", label: "영역", left: true, value: (a) => a.name },
-        { key: "menu", label: "위 띠 메뉴", wrap: true, mid: true, value: (a) => MENUS.filter((m) => m.areas.includes(a.area)).map((m) => m.name).join(" · ") },
+        { key: "name", label: "켜고 끌 것", left: true, value: (a) => areaKo(a.area, a.name) },
+        { key: "menu", label: "맨 위 메뉴", wrap: true, mid: true, value: (a) => MENUS.filter((m) => m.areas.includes(a.area)).map((m) => m.name).join(" · ") },
         { key: "members", label: "권한 있는 선생님", num: true, value: (a) => a.members, cell: (a) => `${a.members}명` },
-        { key: "ready", label: "상태", value: (a) => (a.ready ? "열림" : "닫힘"), cell: (a) => html`<span class=${a.ready ? "chip ok" : "chip"}>${a.ready ? "열림" : "닫힘"}</span>` },
-        { key: "act", label: "열기 · 닫기", act: true, value: () => "", cell: (a) => html`<button type="button" class="btn sm" ?disabled=${!!S.busy}
-            aria-label=${`${w.name} ${a.name} ${a.ready ? "닫기" : "열기"}`} @click=${() => toggle(app, a, w.name)}>${a.ready ? "닫기" : "열기"}</button>` },
+        { key: "ready", label: "상태", value: (a) => (a.ready ? "켜짐" : "꺼짐"), cell: (a) => html`<span class=${a.ready ? "chip ok" : "chip"}>${a.ready ? "켜짐" : "꺼짐"}</span>` },
+        { key: "act", label: "켜기 · 끄기", act: true, value: () => "", cell: (a) => html`<button type="button" class="btn sm" ?disabled=${!!S.busy}
+            aria-label=${`${w.name} ${areaKo(a.area, a.name)} ${a.ready ? "이 메뉴 끄기" : "이 메뉴 켜기"}`} @click=${() => toggle(app, a, w.name)}>${a.ready ? "이 메뉴 끄기" : "이 메뉴 켜기"}</button>` },
       ];
       S.t[w.id] ??= { sort: "", desc: false };
-      return html`<div class="card area-card"><div class="ch"><h3>${w.name}</h3></div>${table(rows, cols, S.t[w.id], { redraw: app.redraw, label: `${w.name} 영역`, empty: "영역이 없습니다." })}</div>`;
+      return html`<div class="card area-card"><div class="ch"><h3>${w.name}</h3></div>${table(rows, cols, S.t[w.id], { redraw: app.redraw, label: `${w.name} 메뉴`, empty: "켜고 끌 메뉴가 없습니다." })}</div>`;
     });
-  return html`${head({ title: "영역 열기·닫기" })}<div class="content">
-    <p class="note">닫은 영역은 원장님을 포함해 모두의 메뉴에서 사라집니다. 자료와 권한은 그대로 두므로 [열기]로 언제든 되돌릴 수 있습니다.</p>${body}</div>`;
+  return html`${head({ title: "메뉴 켜기·끄기" })}<div class="content">
+    <p class="note">끈 것은 원장님을 포함해 모두의 메뉴에서 사라집니다. 자료와 권한은 그대로 두므로 [이 메뉴 켜기]로 언제든 되돌릴 수 있습니다.</p>${body}</div>`;
 }

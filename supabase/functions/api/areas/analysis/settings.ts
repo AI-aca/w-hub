@@ -57,7 +57,7 @@ export default [
     //   목록은 작업공간 모든 센터 공통(Q-14)이라 원장·작업공간 전체 관리(센터 제한 없음)만 바꾼다(검수 L-3).
     name: "anaCodesSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      if (access!.center_ids) fail("선택 목록은 모든 센터가 같이 쓰므로 원장님이나 모든 센터를 맡은 관리 권한만 바꿀 수 있습니다.", 403, "forbidden");
+      if (access!.center_ids) fail("선택 목록은 전체 센터가 같이 쓰므로 원장님이나 전체 센터를 맡은 관리 권한만 바꿀 수 있습니다.", 403, "forbidden");
       const kind = kindIn(b.kind), level = levelIn(b.level), subject = str(b.subject, 20);
       if (!subject) fail("과목을 고르세요.");
       if (!Array.isArray(b.names)) fail("목록이 올바르지 않습니다.");

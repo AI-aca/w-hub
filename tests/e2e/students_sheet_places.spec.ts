@@ -9,8 +9,7 @@ import { call, type J, OWNER, ROLES, seedBase, seedNormal } from "./click_audit_
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const D: J = {};
-const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
-const DAY = `${Y}-01-15`;
+const DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()); // 오늘(일일보고는 앞날에 넣을 수 없다 — 올해 1월 15일로 두면 1월 앞쪽에 진다)
 
 test("준비: 보통 가상 자료 + 작업공간 B 일일보고 줄 하나(명부 학생과 이음)", async ({ request }) => {
   test.setTimeout(180_000);
@@ -29,7 +28,7 @@ const PLACES: [string, () => string, ((p: Page) => Promise<void>) | null, (p: Pa
   ["실전특강 평가 › 관리 대상(선생님별 전체)", () => `${D.wsA}/class/${D.term}/care/teacher/all?f=all`, null, first],
   ["실전특강 평가 › 관리 대상(반별 전체)", () => `${D.wsA}/class/${D.term}/care/class/all?f=all`, null, first],
   ["실전특강 성적표", () => `${D.wsA}/class/${D.term}/mock`, null, first],
-  ["실전특강 학생 리포트(상세 칸)", () => `${D.wsA}/class/${D.term}/report/${D.cls}/${D.rep}`, null, (p) => p.locator(".rp-list td.det a[data-sheet]").first()],
+  ["실전특강 학생 리포트(이름 칸)", () => `${D.wsA}/class/${D.term}/report/${D.cls}/${D.rep}`, null, (p) => p.locator(".rp-list tbody a[data-sheet]").first()],
   ["실전특강 학생·반편성", () => `${D.wsA}/class/${D.term}/roster`, null, first],
   // 주간 기록의 칸은 주(수학 주차)에 붙은 회차만 — 보통 자료의 주차(가상 1주차)는 회차 이름(1주~5주)과 달라, 회차 이름과 같은 주를 하나 넣는다(weekSave 가 같은 이름의 회차를 붙임)
   ["실전특강 주간 기록(항목별 — 학생 줄이 늘 있음)", () => `${D.wsA}/class/${D.term}/week/item`, async (p) => {
@@ -41,8 +40,8 @@ const PLACES: [string, () => string, ((p: Page) => Promise<void>) | null, (p: Pa
   ["모의고사 성적 입력", () => `${D.wsA}/mock/${D.mock}/input`, null, first],
   ["모의고사 종합성적", () => `${D.wsA}/mock/${D.mock}/total`, null, first],
   ["내신 성적 입력(학생 요약 칸의 보기)", () => `${D.wsA}/${nsq("input")}`, null, (p) => p.locator(".main td.act a[data-sheet]").first()],
-  ["내신 우수자 명단(실제 이름)", () => `${D.wsA}/${nsq("honor")}`, async (p) => { await p.getByLabel("실제 이름 확인", { exact: true }).check(); }, first],
-  ["내신 학생별 추이(학생 이름 제목)", () => `${D.wsA}/${nsq("student")}`, async (p) => { await p.getByLabel("학생", { exact: true }).selectOption({ index: 1 }); }, (p) => p.locator(".main h3 a[data-sheet]")],
+  ["내신 우수자 명단(실제 이름)", () => `${D.wsA}/${nsq("honor")}`, async (p) => { await p.getByLabel("이름 다 보기", { exact: true }).check(); }, first],
+  ["내신 학생별 점수 변화(학생 이름 제목)", () => `${D.wsA}/${nsq("student")}`, async (p) => { await p.getByLabel("학생", { exact: true }).selectOption({ index: 1 }); }, (p) => p.locator(".main h3 a[data-sheet]")],
 ];
 
 /** 한 자리를 눌러 봄 */

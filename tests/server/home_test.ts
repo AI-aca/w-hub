@@ -45,6 +45,8 @@ const Y = Number(kst().slice(0, 4));
 /** 내신 · 기출 자료의 해 = 학교 학년도(3월에 넘어감). 1 · 2월에는 Y − 1 */
 const NY = thisSchoolYear();
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
+/** 오늘에서 n 일 뒤(음수 = 앞). 학기 · 수업 날은 달력 해가 아니라 이것으로 만든다 — 1 · 2월에 돌리면 '올해' 안에 지난 수업이 없다 */
+const day = (n: number) => ymd(new Date(Date.parse(kst() + "T00:00:00Z") + n * 864e5));
 const card = (h: J, key: string): J => (h.cards as J[]).find((c) => c.key === key) ?? { value: "(카드 없음)", note: "", go: null, key: "" };
 const todoOf = (h: J, key: string): J => (h.todos as J[]).find((x) => x.key === key) ?? { total: -1, items: [] };
 
@@ -81,7 +83,7 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   // 실전특강: 과정·이번 학기·반 6·과목 3·강사 2(하나는 tw 계정과 연결)·지난 12회 + 앞으로 2회·수강생 300·기록 수천
   ok200(await W(T.owner, "classSetup", { kind: "course", name: "가상 영재반" }));
   I.course = (await W(T.owner, "classMeta")).json.courses[0].id;
-  ok200(await W(T.owner, "classSetup", { kind: "term", course_id: I.course, name: "이번 학기", starts_on: `${Y}-01-01`, ends_on: `${Y}-12-31` }));
+  ok200(await W(T.owner, "classSetup", { kind: "term", course_id: I.course, name: "이번 학기", starts_on: day(-100), ends_on: day(40) }));
   for (const [n, c] of [["대수", "수학"], ["기하", "수학"], ["물리", "과학"]]) ok200(await W(T.owner, "classSetup", { kind: "subject", course_id: I.course, name: n, category: c }));
   for (let k = 1; k <= 6; k++) ok200(await W(T.owner, "classSetup", { kind: "class", course_id: I.course, name: `W${k}반` }));
   ok200(await call({ action: "staffSave", token: T.owner, ws: "weiz", name: "담당강사", email: "tw@test.kr" }));
@@ -90,11 +92,9 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   I.term = meta.terms[0].id;
   const cls = (meta.classes as J[]).map((c) => c.id as number), subs = (meta.subjects as J[]).map((s) => s.id as number);
   const tw = (meta.staff as J[]).find((s) => s.name === "담당강사")!.id, oth = (meta.staff as J[]).find((s) => s.name === "다른강사")!.id;
-  const today = new Date(kst() + "T00:00:00Z");
   // 시작 00:00 = 오늘 수업도 늘 '시작한 수업'(홈은 시작 시각이 지난 수업부터 미입력으로 셈 — 아침에 돌려도 같은 결과)
-  const dates = Array.from({ length: 14 }, (_, i) => ymd(new Date(today.getTime() + (i - 12) * 7 * 864e5))); // 지난 12회(오늘 포함 여부 상관없이 과거) + 앞으로 2회
+  const dates = Array.from({ length: 14 }, (_, i) => day((i - 12) * 7)); // 지난 12회(오늘 포함 여부 상관없이 과거) + 앞으로 2회
   for (const [i, d] of dates.entries()) {
-    if (d.slice(0, 4) !== String(Y)) continue;
     const [s] = await sql`insert into class.sessions (term_id, on_date, start_t, end_t, week_label, mock) values (${I.term}, ${d}, '00:00', '03:00', ${`${i + 1}주`}, ${i % 3 === 2}) returning id::int as id`;
   // 진도(수학 줄) 주차에 이어진 수업 — 이어지지 않으면 '미입력'이 아니라 '정할 것이 남은 수업'으로 센다
     const [wk] = await sql`insert into class.weeks (term_id, category, no, label) values (${I.term}, '수학', ${i + 1}, ${`${i + 1}주`}) returning id`;
@@ -217,7 +217,7 @@ Deno.test({ name: "모의고사 카드: 지난 학년도와 지금 모의고사 
   const now = mockSchoolYear(), ids: number[] = [];
   for (const y of [now - 1, now, now + 1]) ids.push((await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title) values ('weiz', 'mock', ${y}, 77, ${`가상 ${y}`}) returning id::int as id`)[0].id);
   const c = card(await home("mk"), "mock");
-  eq([c.go.params.id, c.note], [ids[1], `전 센터 · ${now}학년도 77차 · 가상 ${now}`]);
+  eq([c.go.params.id, c.note], [ids[1], `전체 센터 · ${now}학년도 77차 · 가상 ${now}`]);
   await sql`delete from assess.assessments where id = any(${ids}::bigint[])`;
 }});
 
@@ -242,7 +242,7 @@ Deno.test({ name: "숫자마다 그 화면 조회가 주는 값과 같음(실전
     const h = await home(u), s = await screenWeekly(u);
     eq([card(h, "weekly_missing").value, card(h, "weekly_alerts").value, card(h, "weekly_focus").value], [s.none, s.open, s.fn], `${u} 실전특강 숫자`);
     ok(card(h, "weekly_missing").note.includes(`일부만 ${s.part}`), `${u} 일부만`);
-    ok(card(h, "weekly_focus").note.includes(`미조치 ${s.fp}`), `${u} 미조치`);
+    ok(card(h, "weekly_focus").note.includes(`조치 전 ${s.fp}`), `${u} 조치 전`);
     eq(s.mine, u === "tw", `${u} 내 담당 여부`);
     eq(card(h, "weekly_alerts").go.params.view, s.badge ? "teacher" : "all", `${u} 과목 경보 카드가 여는 보기(누름 점검 #10)`);
     eq(card(h, "weekly_focus").go.params.view, s.mine ? "teacher" : "class", `${u} 집중관리 카드가 여는 보기(같은 꼴 2)`);
@@ -253,12 +253,12 @@ Deno.test({ name: "숫자마다 그 화면 조회가 주는 값과 같음(실전
   ok(ow.open > 0 && ow.fn > 0, "경보·집중관리가 실제로 생겼음(0 만 비교하지 않음)");
   const todo = (await home("tw")).todos as J[];
   eq(todo.filter((x) => x.view).map((x) => x.key), [], "실전특강 입력 권한 → 실전특강 할 일은 모두 할 일(H3)");
-  eq(todoOf({ todos: todo }, "weekly_missing").title, "실전특강 성적 미입력", "할 일 제목 = 카드 이름(H7)");
+  eq(todoOf({ todos: todo }, "weekly_missing").title, "주간 기록 안 쓴 수업", "할 일 제목 = 카드 이름(H7)");
   eq(todoOf({ todos: todo }, "weekly_missing").items[0].go, { menu: "class", screen: "input", params: { term_id: I.term, session_id: I.last, class_id: I.cls[0] } }, "할 일: 그 반·과목·회차 성적 입력으로 바로");
 
   const mk = await screenMock("mk"), hm = card(await home("mk"), "mock");
   eq([hm.value, hm.go.params.id], [mk.takers, mk.id], "모의고사: 처음 열리는 시험(가장 큰 차수)·응시 인원"); eq(mk.takers, 80);
-  ok(hm.note.startsWith("전 센터 · ") && hm.basis === "전 센터", "모의고사 덧글: 센터로 나뉘지 않는 수라고 적음");
+  ok(hm.note.startsWith("전체 센터 · ") && hm.basis === "전체 센터", "모의고사 덧글: 센터로 나뉘지 않는 수라고 적음");
   eq(card(await home("nae"), "naesin").value, await screenNaesin("nae"), "내신만 계정 내신");
   eq(card(await home("nae"), "naesin").value, 400, "소라만: 소라 줄 400(지운 줄·다래 줄 빼고)");
   eq(card(await home("ys", "yonsei"), "naesin").value, await screenNaesin("ys", "yonsei"), "작업공간 B 내신");
@@ -290,6 +290,17 @@ Deno.test({ name: "센터 관리자: 기출·학생·입시(열리면)는 담당
   eq((await home("cadm")).todos.some((x: J) => x.key === "admission"), false, "입시 닫히면 입시 할 일 없음");
 }});
 
+Deno.test({ name: "경보 · 관리 대상 줄: 이름이 같은 두 학생은 이름 뒤에 가른 글(학교)이 붙어 서로 다르게 보임(홈 낱말 2026-12-30)", ...opts, fn: async () => {
+  const items = todoOf(await home("owner"), "weekly_alerts").items as J[], a = String(items[0].go.params.s);
+  const [me] = await sql`select name, school_name from people.students where id = ${a}::uuid`;
+  const [b] = await sql`select s.id::text as id, s.name, s.school_name from people.students s join class.enrollments e on e.student_id = s.id join class.terms t on t.course_id = e.course_id where t.id = ${I.term} and s.id <> ${a}::uuid order by s.id limit 1`;
+  eq(items[0].text.startsWith(`${me.name} · `), true, "이름이 하나뿐이면 이름만");
+  await sql`update people.students set name = ${me.name}, school_name = '가상다른중' where id = ${b.id}::uuid`;
+  try {
+    const t = String((todoOf(await home("owner"), "weekly_alerts").items as J[]).find((x) => x.go.params.s === a)!.text);
+    ok(t.startsWith(`${me.name} (`), `가른 글이 붙음: ${t}`);
+  } finally { await sql`update people.students set name = ${b.name}, school_name = ${b.school_name} where id = ${b.id}::uuid`; }
+}});
 Deno.test({ name: "3차 점검 C-1: '진단 전 입시 학생'은 진단(입시 admin)을 할 수 있을 때만 할 일 — 입시 editor 는 현황(보기만), 수·줄은 그대로", ...opts, fn: async () => {
   await ready("admission", true);
   await login("aed@test.kr", "가상입시입력");
@@ -307,7 +318,7 @@ Deno.test({ name: "0 건도 카드로 주고, 할 일은 있을 때만", ...opts
   // 모의고사가 하나도 없으면 0 과 '시험 없음'
   await sql`update assess.assessments set status = 'deleted' where kind = 'mock'`;
   const c = card(await home("mk"), "mock");
-  eq([c.value, c.go], [0, { menu: "mock" }]); ok(c.note.includes("시험 없음") && c.note.startsWith("전 센터 · "));
+  eq([c.value, c.go], [0, { menu: "mock" }]); ok(c.note.includes("시험 없음") && c.note.startsWith("전체 센터 · "));
   await sql`update assess.assessments set status = 'active' where kind = 'mock'`;
   // 승인 대기가 없으면 카드는 0, 할 일 묶음은 없음
   await sql`update core.users set status = 'approved' where status = 'pending'`;
@@ -469,7 +480,7 @@ Deno.test({ name: "이어서 하기: 영역마다 권한이 줄면·영역이 �
   cases.push({ area: "analysis", menu: "naesin", make: () => W(T.rx, "anaSave", { ...pk, questions: [{ no: "1", content: "가상" }] }).then(ok200),
     del: () => W(T.rx, "anaDelete", pk).then(ok200) });
   cases.push({ area: "scores_weekly", menu: "class", make: async () => {
-    sess = (await sql`insert into class.sessions (term_id, on_date, start_t, end_t, week_label) values (${I.term}, ${`${Y}-12-30`}, '18:30', '21:30', '가상') returning id::int as id`)[0].id;
+    sess = (await sql`insert into class.sessions (term_id, on_date, start_t, end_t, week_label) values (${I.term}, ${day(20)}, '18:30', '21:30', '가상') returning id::int as id`)[0].id;
     await sql`insert into class.session_cells (session_id, class_id, subject_id) values (${sess}, ${I.cls[3]}, ${null})`;
     await logAs("rx", "scores_weekly", "성적 붙여넣기", { session_id: sess, class_id: I.cls[3], field: "test", count: 1 });
   }, del: () => sql`delete from class.session_cells where session_id = ${sess}` }); // 시간표에서 빠진 칸(회차는 남음)
@@ -521,7 +532,7 @@ Deno.test({ name: "이어서 하기: 영역마다 권한이 줄면·영역이 �
     ["scores_weekly", "리포트 총평 저장", { term: I.term, k: 1 }, tg("report")],
     ["scores_weekly", "커트라인 저장", { term: I.term }, tg("report")],
     ["scores_weekly", "지망 학교 저장", { term: I.term }, tg("dash")],
-    ["scores_weekly", "모의고사 만점", { session_id: I.last }, tg("mockscore")],
+    ["scores_weekly", "모의고사 만점", { session_id: I.last }, { menu: "class", params: { term_id: I.term } }],
     ["scores_mock", "모의 시험 설정", { id: I.m1 }, { menu: "mock", screen: "settings", params: { id: I.m1 } }],
     ["scores_mock", "모의 가져오기", { id: I.m1 }, { menu: "mock", screen: "input", params: { id: I.m1 } }],
   ] as [string, string, J, J][]) eq(await goOf(area, act, d), want, `${act} ${JSON.stringify(d)}`);
@@ -806,15 +817,15 @@ async function screenAdmTodo(u: string, ws = "weiz") {
   const seen = new Set<string>(), base = rows.filter((r) => r.work_manage !== false).filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id));
   const open = (a: string, b: string, c: string) => !["합", "불"].includes(c) && a !== "불" && b !== "불"; // '대기'는 아직 안 정함(총괄 결정 12-24)
   const tgt = (r: J) => (fo && r.target_school === "지원학교 미정" ? "" : String(r.target_school ?? ""));
-  const pass = (r: J) => fo ? !!tgt(r) && open(r.result_1st, r.result_2nd, r.result_final)
+  const pass = (r: J) => fo ? !r.is_reference && !!tgt(r) && open(r.result_1st, r.result_2nd, r.result_final)
     : (!!r.gifted_school && open(r.gifted_1st, r.gifted_2nd, r.gifted_final)) || (r.gifted_final !== "합" && !!tgt(r) && open(r.result_1st, r.result_2nd, r.result_final));
   // 목록 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로, 같은 자리는 admList 차례)
   const names = (f: (r: J) => boolean) => base.filter(f).sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference)).map((r) => String(r.name));
   return {
     // 칩 '첨삭 대기'·'답 확인 대기' = 목록 동작이 주는 review_wait(최종제출·답 있음이 아니면 늘 false 인지도 함께 본다)
-    // 자소서 칩은 참고용 학생을 세지 않음(web admission/essaylist.ts of — PR #195 검수 2)
+    // 자소서 · 면접 칩은 참고용 학생을 세지 않음(web admission/work.ts refOff). 합불은 작업공간 B 만 세지 않음
     adm_essay: names((r) => { if (r.is_reference) return false; const e = es.get(r.track_id); ok(!e?.review_wait || e.essay_status === "최종제출"); return !!e?.review_wait; }),
-    adm_iq: names((r) => { const q = iq.get(r.track_id); ok(!q?.review_wait || Object.values((q.answered ?? {}) as Record<string, number>).some((n) => (n ?? 0) > 0)); return !!q?.review_wait; }),
+    adm_iq: names((r) => { if (r.is_reference) return false; const q = iq.get(r.track_id); ok(!q?.review_wait || Object.values((q.answered ?? {}) as Record<string, number>).some((n) => (n ?? 0) > 0)); return !!q?.review_wait; }),
     adm_pass: names(pass),
   };
 }
@@ -863,7 +874,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   // 1차 합을 넣으면 서버가 뒤 칸에 '대기'를 적음 — 그래도 미입력(과학고 1013 · 영재학교 1014). 영재학교 최종 합이면 과학고 '대기'는 세지 않음(1012)
   const wait = { result_1st: "합", result_2nd: "대기", result_final: "대기" };
   await tg(1013); await prof(sd[1013].id, wait); await prof(sd[1014].id, { gifted_school: "가상영재", gifted_1st: "합", gifted_2nd: "대기", gifted_final: "대기" }); await prof(sd[1012].id, wait);
-  await prof(sd[1003].id, { gifted_school: "가상영재" }); // 생기부 진단만 학생은 합불 미입력이어도 빠짐
+  await prof(sd[1003].id, { gifted_school: "가상영재" }); // 생기부 진단만 학생은 결과 안 넣은 학생이어도 빠짐
 
   const A = await screenAdmTodo("owner");
   const want = { adm_essay: [1002], adm_iq: [1005], adm_pass: [1001, 1002, 1008, 1011, 1013, 1014] };
@@ -882,7 +893,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   eq(todoOf(await home("cadm"), "adm_essay").total, 1, "소라 관리자: 다래 학생(최종제출)은 세지 않음");
   eq(todoOf(await home("owner"), "adm_essay").total, 2, "원장: 다래 포함");
   const it = todoOf(await home("owner"), "adm_iq").items[0];
-  eq([it.sub, it.go], [`입시 ${Y + 2}학년도 · 면접 답 확인 대기`, { menu: "admission", screen: "student", params: { student_id: sd[1005].id, page: "interview", track_id: await tr(sd[1005].id) } }]);
+  eq([it.sub, it.go], [`입시 ${Y + 2}학년도 · 면접 내가 볼 답이 있는 학생`, { menu: "admission", screen: "student", params: { student_id: sd[1005].id, page: "interview", track_id: await tr(sd[1005].id) } }]);
   eq(todoOf(await home("owner"), "adm_essay").items.map((x: J) => x.go.params.page), ["essay", "essay"]);
   eq(todoOf(await home("owner"), "adm_pass").items[0].go.params.page, "apply");
   // 시각 규칙(총괄 결정 1): 선생님이 손을 대면 빠지고, 학생이 그 뒤에 다시 저장하면 다시 들어옴
@@ -996,7 +1007,7 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   const b1 = await home("yad", "yonsei");
   eq(b1.todos.some((x: J) => x.key === "adm_iq"), false, "B: 답이 없으면 면접 묶음 없음");
   const s1 = await screenAdmTodo("yad", "yonsei");
-  eq([s1.adm_essay, s1.adm_pass], [["B가상21"], ["B가상22"]], "B 화면 규칙: 자소서 최종제출 1 · 합불 미입력 1(미정·잠김 빼고)");
+  eq([s1.adm_essay, s1.adm_pass], [["B가상21"], ["B가상22"]], "B 화면 규칙: 자소서 최종제출 1 · 결과 안 넣은 학생 1(미정·잠김 빼고)");
   for (const k of ["adm_essay", "adm_pass"]) eq([todoOf(b1, k).total, todoOf(b1, k).items.map((x: J) => x.text)], [s1[k as "adm_essay"].length, s1[k as "adm_essay"]], `B ${k}: 홈 = 목록`);
   await sql`insert into admission.interviews (track_id, kind, questions_json) values (${await bt(4)}, 'record', ${sql.json(Q)})`;
   await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${await bt(4)}, 'record', ${QT}, '가상 답')`;
@@ -1121,12 +1132,14 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   const pre = ((hc.todos as J[]).find((t) => t.key === "admission")?.total as number | undefined) ?? 0;
   // 최종 결과가 정해진 학생도 진단 전 할 일에서 빠지므로 같은 덧글에(총괄 결정 12-25)
   const un = (ok200(await W(T.cadm, "admList")).rows as J[]).filter((r) => !r.last && !r.diag_hidden), fin = (r: J) => r.gifted_final === "합" || [r.result_1st, r.result_2nd, r.result_final].includes("불") || r.result_final === "합";
-  const why = [un.some((r) => !r.files) ? "생기부 없는 학생" : "", un.some(fin) ? "결과가 정해진 학생" : ""].filter(Boolean).join("과 "), noFile = why ? `${why} 포함` : "";
+  const nf = un.filter((r) => !r.files).length, fn = un.filter((r) => r.files && fin(r)).length;
+  eq(ad.total - ad.done, pre + nf + fn, "남음 = 할 일(진단 전) + 생기부 없음 + 결과가 정해짐");
+  const why = [nf ? `생기부 없는 학생 ${nf}명` : "", fn ? `결과가 정해진 학생 ${fn}명` : ""].filter(Boolean).join(", "), noFile = why ? `${why} 포함` : "";
   ok(why || ad.total - ad.done === pre, "덧글이 없으면 남은 수 = 할 일 수");
-  eq(ad.note, [`남은 ${ad.total - ad.done}명`, noFile].filter(Boolean).join(" · "), "생기부 진단 덧글 = 남은 · 생기부 없는 학생 포함(진단 전 할 일은 파일 올린 학생만)");
+  eq(ad.note, [`${ad.total - ad.done}명 남음`, noFile].filter(Boolean).join(" · "), "생기부 진단 덧글 = 남음 · 생기부 없는 학생 수 포함(진단 전 할 일은 파일 올린 학생만)");
   ok(wk.total === 0 || String(wk.note).includes("시작 전 수업 포함"), "실전특강 판 덧글: 시작 전 수업 포함");
   // basis = 덧글 가운데 세는 것이 다른 까닭만(좁은 화면은 이것만 보임 — 총괄 051252 결정 나))
-  eq([ad.basis ?? "", wk.basis ?? ""], [noFile, wk.total > 0 ? "전 센터 · 시작 전 수업 포함" : "전 센터"], "판 basis(실전특강은 센터로 나뉘지 않는 수)");
+  eq([ad.basis ?? "", wk.basis ?? ""], [noFile, wk.total > 0 ? "전체 센터 · 시작 전 수업 포함" : "전체 센터"], "판 basis(실전특강은 센터로 나뉘지 않는 수)");
   // 센터 고르기: 원장이 센터 하나를 고르면 학생·내신·입시가 그 센터만 = 그 센터만 맡은 센터 관리자와 같은 수. 실전특강은 센터로 나뉘지 않아 그대로
   const c1 = Number((await sql`select id from org.centers where workspace_id = 'weiz' and name = ${cp[0].name}`)[0].id);
   const h1 = await home("owner", "weiz", c1);
@@ -1143,7 +1156,7 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
   eq(keys(await home("nae")), ["naesin"], "내신만 = 내신 진행만");
 }});
 
-Deno.test({ name: "답하지 않은 보고·요청(총괄 판단 1): 답할 권한(원장 · 실전특강 관리)에만 · 수 = 보고·요청 화면의 확인 전 + 처리 전 · 줄은 그 글 · 확인 · 처리 완료면 줄어듦", ...opts, fn: async () => {
+Deno.test({ name: "답하지 않은 특이사항·요청(총괄 판단 1): 답할 권한(원장 · 실전특강 관리)에만 · 수 = 특이사항·요청 화면의 확인 전 + 처리 전 · 줄은 그 글 · 확인 · 처리 완료면 줄어듦", ...opts, fn: async () => {
   await login("cla@test.kr", "수업관리");
   ok200(await call({ action: "userSave", token: T.owner, email: "cla@test.kr", status: "approved", memberships: [m("class", "admin")] }));
   T.cla = await login("cla@test.kr", "수업관리");
@@ -1159,13 +1172,13 @@ Deno.test({ name: "답하지 않은 보고·요청(총괄 판단 1): 답할 권�
   const n0 = await list();
   for (const u of ["owner", "cla"]) {
     const t = todoOf(await home(u), "board");
-    eq(t.total, n0, `${u}: 홈 수 = 보고·요청 화면 확인 전 + 처리 전`);
+    eq(t.total, n0, `${u}: 홈 수 = 특이사항·요청 화면 확인 전 + 처리 전`);
     eq(t.view, undefined, `${u}: 할 일(보기만 아님)`);
     const it = (t.items as J[]).find((x) => x.go.params.id === r2);
-    ok(it && it.text === "가상 요청 둘" && it.go.screen === "requests" && it.sub.includes("요청 · 접수"), `${u}: 요청 줄 = 그 글 ${JSON.stringify(it)}`);
+    ok(it && it.text === "가상 요청 둘" && it.go.screen === "requests" && it.sub.includes("요청 · 답 기다림"), `${u}: 요청 줄 = 그 글 ${JSON.stringify(it)}`);
     const ii = (t.items as J[]).find((x) => x.go.params.id === i1);
     ok(ii && ii.go.screen === "incidents" && ii.text === "특이사항 · 기타 · 긴급", `${u}: 특이사항 줄 = 그 글 ${JSON.stringify(ii)}`);
-    ok(t.more.params.term_id && ["todo", "open"].includes(t.more.params.st), "모두 보기 = 그 학기 보고·요청(거른 채)");
+    ok(t.more.params.term_id && ["todo", "open"].includes(t.more.params.st), "모두 보기 = 그 학기 특이사항·요청(거른 채)");
   }
   for (const u of ["cadm", "tw", "nae"]) eq(todoOf(await home(u), "board").total, -1, `${u}: 답할 권한이 없으면 묶음 없음`);
   // 답글만(상태 그대로)은 그대로 · 처리 완료 · 확인이면 하나씩 줄어듦

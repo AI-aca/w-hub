@@ -8,7 +8,7 @@ import { mdw, nw } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
-import { block, countCard, openDailyPaper, reopenedMonthsNote, reopenedNote, saveImage } from "./cards";
+import { block, countCard, dailyPaperBtns, reopenedMonthsNote, reopenedNote } from "./cards";
 import { exportMonth, monthTitle } from "./export";
 import { openLog } from "./log";
 import { laterMsg } from "./period";
@@ -71,9 +71,8 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
   const hd = head({
     title: "월별 보고", cond,
     chips: m?.closed ? html`<span class="chip warn" data-testid="daily-closed">마감된 달</span>` : undefined,
-    primary: html`<button class="btn pri" ?disabled=${!m} @click=${() => m && exportMonth(m)}>엑셀로 내보내기</button>`,
-    actions: html`<button class="btn" ?disabled=${!m} @click=${() => m && void saveImage("daily-month", `월별 보고_${D.day.slice(0, 7)}`, `월별 보고 · ${monthTitle(m.month)}`)}>이미지로 저장</button>
-      <button class="btn" ?disabled=${!m} title="보고를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => m && openDailyPaper(app, { title: "월별 보고", info: monthTitle(m.month), id: "daily-month", base: `월별 보고_${D.day.slice(0, 7)}` })}>보기·인쇄</button>
+    primary: dailyPaperBtns(app, m ? { title: "월별 보고", info: monthTitle(m.month), id: "daily-month", base: `월별 보고_${D.day.slice(0, 7)}` } : null, "보고를"),
+    actions: html`<button class="btn" ?disabled=${!m} @click=${() => m && exportMonth(m)}>엑셀로 내보내기</button>
       ${m?.can.admin ? (m.closed ? html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void openMonth(app, reload)}>마감 풀기</button>`
         : html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void closeMonth(app, reload)}>이 달 마감</button>`) : nothing}
       <button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button>`,

@@ -1,4 +1,4 @@
-// 내신 › 학교별 추이: 학교 8곳 + 센터 전체를 한 그림에 그릴 때 두 학교가 같은 표시(선 모양 · 점 모양)가 되지 않는다 — 두 그래프와 이름표 모두 · 두 작업공간.
+// 내신 › 학교별 점수 변화: 학교 8곳 + 센터 전체를 한 그림에 그릴 때 두 학교가 같은 표시(선 모양 · 점 모양)가 되지 않는다 — 두 그래프와 이름표 모두 · 두 작업공간.
 // 자료는 모두 지어낸 가상 자료. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 naesin_eight/.
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
@@ -69,7 +69,7 @@ for (const [ws, no] of SPACES) test(`작업공간 ${no}: 학교 8곳의 선 모�
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto(`/#/${ws}/naesin/school?c=${center[ws]}&y=${year}&s=${encodeURIComponent("과학")}`);
-  const cards = page.locator(".main .card", { has: page.getByRole("img", { name: "추이 그래프" }) });
+  const cards = page.locator(".main .card", { has: page.getByRole("img", { name: "점수 변화 그래프" }) });
   await expect(cards).toHaveCount(2, { timeout: 20_000 });
   await expect(cards.first().locator(".nr-legend li")).toHaveCount(9);
   await shot(page, `작업공간${no}_학교8곳`);

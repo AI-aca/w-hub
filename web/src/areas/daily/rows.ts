@@ -104,7 +104,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
         title=${typeTitle}
         @change=${(e: Event) => editEntry(app, r, typePatch(v, (e.target as HTMLSelectElement).value as Type, fee))}>
         ${typeOpts.map(([t, l]) => html`<option value=${t} .selected=${live(v.type === t)} ?disabled=${optOff(t) && v.type !== t}>${l}</option>`)}</select>`}</td>
-    <td class=${cellCls(`inp ${miss === "course" ? "need" : ""}`, r, "e")}>${v.type === "diag" ? html`<span class="note" title="진단은 유형을 고르지 않습니다">진단은 없음</span>` : html`
+    <td class=${cellCls(`inp ${miss === "course" ? "need" : ""}`, r, "e")}>${v.type === "diag" ? html`<span class="note" title="진단은 유형을 고르지 않습니다">없음(진단)</span>` : html`
       <select aria-label=${lab("유형")} ?disabled=${!ed || fixed} title=${fixed ? chain : ""} data-gr=${i} data-gc=${2} @keydown=${mv(2)}
         @change=${(e: Event) => editEntry(app, r, { course: ((e.target as HTMLSelectElement).value || null) as Course | null })}>
         <option value="" .selected=${live(!v.course)}>유형 고르기</option>
@@ -113,7 +113,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
       <input aria-label=${lab("학생")} aria-invalid=${inv("student_name")} ?disabled=${!ed} data-gr=${i} data-gc=${3} list="daily-stu" placeholder=${miss === "student_name" ? "학생 이름" : ""} .value=${ds.v} @blur=${ds.blur}
         @keydown=${mv(3)} @input=${(e: Event) => { ds.input(e); const q = (e.target as HTMLInputElement).value.trim(); if (ed && q && !q.includes("·")) void loadHelp(q, app.redraw); }}
         @change=${(e: Event) => editEntry(app, r, studentPatch(v, (e.target as HTMLInputElement).value))}></div>
-      ${v.student_id && toStu ? html`<a class="lnk" data-name=${v.student_name} href=${href(app.ws, "students", v.student_id)} data-sheet=${v.student_id} title="명부와 이은 학생 — 학생 요약 보기" aria-label=${`${v.student_name} 학생 요약`}>요약</a>` : nothing}</div></td>
+      ${v.student_id && toStu ? html`<a class="lnk" data-name=${v.student_name} href=${href(app.ws, "students", v.student_id)} data-sheet=${v.student_id} title="명부에서 고른 학생 — 학생 요약 보기" aria-label=${`${v.student_name} 학생 요약`}>요약</a>` : nothing}</div></td>
     ${txt("school_name", 4, "학교")}
     <td class=${cellCls("inp", r, "e")}><select aria-label=${lab("학년")} ?disabled=${!ed} data-gr=${i} data-gc=${5} @keydown=${mv(5)}
       @change=${(e: Event) => { const g = (e.target as HTMLSelectElement).value; editEntry(app, r, { grade: g ? Number(g) : null }); }}>
@@ -148,8 +148,8 @@ export function entryGrid(app: App, ed: boolean): TemplateResult {
     : html`<tr><td colspan="9" class="daily-empty">이 날 넣은 줄이 없습니다. ${ed ? html`<b>+ 그날 줄</b>을 눌러 넣으세요.` : ""}</td></tr>`;
   return html`${lists}${inputGrid({
     label: "그날 줄", cls: `daily-g full ${rows.length ? "daily-ent" : ""}`,
-    cols: rows.length ? html`<colgroup><col style="width:92px"><col style="width:108px"><col style="width:150px"><col style="width:120px"><col style="width:80px">
-      <col style="width:130px"><col style="width:120px"><col style="min-width:180px"><col style="width:96px"></colgroup>` : undefined, // 줄 없는 날은 칸 너비를 걸지 않아 빈 안내가 좁은 화면 안에 보임 · 유형 108px = 굵은 '유형 고르기'가 잘리지 않게(92px 이면 3px 잘림)
+    cols: rows.length ? html`<colgroup><col style="width:var(--dc-kind,92px)"><col style="width:108px"><col style="width:var(--dc-name,150px)"><col style="width:var(--dc-sch,120px)"><col style="width:var(--dc-gr,80px)">
+      <col style="width:var(--dc-cls,130px)"><col style="width:var(--dc-amt,120px)"><col style="min-width:var(--dc-memo,180px)"><col style="width:var(--dc-del,96px)"></colgroup>` : undefined, // 줄 없는 날은 칸 너비를 걸지 않아 빈 안내가 좁은 화면 안에 보임 · 유형 108px = 굵은 '유형 고르기'가 잘리지 않게(92px 이면 3px 잘림)
     head: html`<tr><th>구분</th><th>유형</th><th>학생</th><th>학교</th><th>학년</th><th>학급</th><th>금액</th><th>기록</th><th>${ed ? "삭제" : "등록"}</th></tr>`, // 열람은 이 칸에 등록·가등록 날짜 표시만 남는다
     body,
   })}`;

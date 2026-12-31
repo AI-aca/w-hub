@@ -357,7 +357,8 @@ table.g td.act{text-align:center}
 .kpi-strip .kpis{margin:0 0 var(--sp-4)}
 .kpi-strip .kpi{display:flex;align-items:baseline;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4)}
 .kpi-strip .kpi .v{font-size:var(--fs-xl);margin:0;letter-spacing:0}
-.kpi-strip .kpi .s{margin:0 0 0 auto;white-space:nowrap}
+.kpi-strip .kpi>:is(.k,.v){flex:none}
+.kpi-strip .kpi .s{margin:0 0 0 auto;text-align:right} /* 덧글이 길어 한 줄에 안 들어가는 폭(1280)에서는 덧글만 두 줄로 — 한 줄로 묶으면 본문이 옆으로 밀렸다 */
 /* 767 아래 넣는 화면의 숫자 카드: 표 위 한 줄(이름 작게 · 수, 높이 64px 안) — 넣는 화면에서는 넣는 표가 먼저(총괄 061139 의심2). 덧글(.s)은 넓은 폭에서만 */
 @media (max-width:767px){.kpi-strip .kpis{--kc:4;gap:var(--sp-2)}.kpi-strip .kpis>:last-child:nth-child(odd):not(:only-child){grid-column:auto}
   .kpi-strip .kpi{flex-direction:column;align-items:flex-start;gap:0;padding:var(--sp-2)}.kpi-strip .kpi .k{font-size:var(--fs-xs);white-space:nowrap}
@@ -419,6 +420,7 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
 /* 쓰는 칸 아래 알림(shared/ui/cell_tip.ts): 쓰는 동안 다른 분이 같은 칸을 바꿈 */
 .celltip{position:fixed;z-index:var(--z-pop);max-width:min(480px,calc(100vw - 16px));padding:var(--sp-1) var(--sp-2);border:1px solid var(--warn-line);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-s);font-weight:600;word-break:keep-all;pointer-events:none}
 .celltip[hidden]{display:none}
+.pbtns{display:contents}
 /* 390 머리 줄 한 꼴(총괄 판정 102516 2): 센터 표시 · 보조 단추 · 주된 단추가 함께 있는 머리는 첫 줄 = 제목 + 센터(고르기 · 이름만) + 저장 표시(있으면 오른쪽),
    둘째 줄 = 보조 단추(왼쪽) · 주된 단추(오른쪽). 센터 표시 폭에 따라 줄 넘김이 달라지지 않게 줄을 늘 여기서 끊는다.
    보조 단추가 없는 머리(총괄 msg_e5e7a4d3bfdf 3)는 끊지 않는다 — 주된 단추가 제목 줄 오른쪽 끝에 들어가면 한 줄, 안 들어가면 다음 줄 오른쪽(.hrow .btn.pri margin-left:auto) */
@@ -428,10 +430,18 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
   .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>.hacts{order:6;flex:1 1 0;margin-left:0}
   .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>:is(.btn.pri,:has(>.btn.pri)){order:7;margin-left:auto}
   .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>.hsave{margin-left:auto}
+  /* 종이 단추 묶음([보기·인쇄] · [PDF로 저장] · [이미지로 저장]): 휴대폰에서도 한 줄에 그 차례로 */
+  .hrow>.pbtns{display:flex;flex:none;flex-wrap:wrap;justify-content:flex-end;gap:var(--sp-2);max-width:100%;margin-left:auto}
+  .hrow>.pbtns>.btn.pri{margin-left:0}
+  .hrow>.hacts>.btn.pri{margin-left:0}
+  .hrow>.hacts>:has(~.btn.pri){order:1} /* 단추가 많아 주 단추까지 이 줄에 둔 화면(문항 리포트): 주 단추와 그 뒤 단추가 먼저 보이게 */
   /* 보조 단추 없는 머리: 빈 칸(.sp)이 줄 사이 틈(--sp-3)을 하나 더 먹어 들어갈 단추도 다음 줄로 밀었다 — 빈 칸을 빼고 오른쪽 밀기는 margin-left:auto 로 */
   .hrow:not(:has(>.hacts))>.sp{display:none}
   .hrow:not(:has(>.hacts))>.hsave{margin-left:auto}
   .hrow:not(:has(>.hacts))>.hsave~*{margin-left:0}
+  /* 저장 글이 긴 '쓰는 대로 저장됩니다'일 때: 센터 고르기가 남는 폭만큼만 차지해 제목 · 센터 · 저장 글이 첫 줄에 함께 선다(저장 글이 혼자 다음 줄로 가면 머리가 26px 높아짐) */
+  .hrow:has(>.hsave .savest.idle)>.hctr.pick{flex:1 1 88px;min-width:0;max-width:max-content}
+  .hrow:has(>.hsave .savest.idle)>.hctr.pick select.sel{width:100%;min-width:0}
 }
 /* 두 구역 나란히(shared/ui/duo.ts — 총괄 결정 msg_03985a4c924e 4): 12칸 바탕 금(사이 16px) 위 8+4 · 6+6. 구역은 세로 줄(상자 사이 16px).
    1100 아래는 한 줄로 쌓는다(넓은 쪽 먼저). 두 구역의 아래 끝은 내용대로(data-flow) — 마지막 상자를 옆 구역 높이로 늘리면 짧은 표 아래에 빈 곳이 남았다(총괄 msg_2bb2779a0563 3) */

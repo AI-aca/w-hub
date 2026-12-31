@@ -14,7 +14,7 @@ export interface AttemptRow {
 }
 
 export const GRADE_KO: Record<string, string> = { ungraded: "채점 중", graded: "채점함", confirmed: "확정" };
-export const SOURCE_KO: Record<string, string> = { "": "온라인", online: "온라인", manual: "수동 입력", legacy: "옮겨 온 기록", import: "가져옴" };
+export const SOURCE_KO: Record<string, string> = { "": "온라인", online: "온라인", manual: "점수 직접 넣기", legacy: "옮겨 온 기록", import: "가져옴" };
 export const STATUS_KO: Record<string, string> = { in_progress: "응시 중", submitted: "제출함" };
 
 /** 점수 글(0.5 단위) */

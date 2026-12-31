@@ -1,6 +1,6 @@
 // 종합성적 › 두 시험 합산 · 비교의 컷 대비 = 학생의 두 시험 평균 − 두 시험 커트라인의 평균(지금 실전특강 사이트의 셈, 총괄 결정 12-28). 손으로 셈한 값과 화면 값을 견준다. 자료는 모두 가상.
 import { type APIRequestContext, expect as baseExpect, test } from "@playwright/test";
-import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
+import { call, type J, OWNER, seedBase, seedNormal, token } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { namePinned } from "./pin_name";
 
@@ -50,11 +50,12 @@ test("두 시험 합산 · 비교: 커트라인이 시험마다 다르면 두 �
     await page.screenshot({ path: `test-results/shots/mock_pair_cut_${w}.png` });
   }
   // 손셈: 두 시험 평균 150 · 110 · 90, 커트라인 평균 (100 + 120) ÷ 2 = 110 → +40 · 0 · −20, 110 이상 2명
-  await expect(tb.locator("tbody tr td:last-child")).toHaveText(["+40.0", "0.0", "-20.0"]);
-  await expect(tb.locator("thead")).toContainText("커트라인 평균 110.0");
-  await expect(page.locator(".kpis .kpi").filter({ hasText: "가상 가컷 이상" })).toContainText("2명");
+  await expect(tb.locator("tbody tr td:last-child")).toHaveText(["+40.0", "0.0", "−20.0"]);
+  await expect(page.getByTestId("pair-cuts"), "커트라인 평균은 표 위 한 줄").toHaveText("두 시험 커트라인 평균(환산 총점): 가상 가컷 110.0");
+  await expect(tb.locator("thead tr.r2 th").last(), "칸 머리에는 이름만").toHaveText("가상 가컷");
+  await expect(page.locator(".kpis .kpi").filter({ hasText: "가상 가컷 커트라인 이상" })).toContainText("2명");
   await expect(tb.locator("thead")).not.toContainText(/앞컷|뒤컷/);
-  await expect(page.getByTestId("pair-max").locator("th"), "만점 줄").toHaveText(["만점", "", "", "", "100", "100", "200", "100", "100", "200", "400", "", ""]);
+  await expect(page.getByTestId("pair-max").locator("th"), "만점 줄").toHaveText(["만점", "", "", "", "", "100", "100", "200", "100", "100", "200", "400", "", ""]);
   const note = page.locator(".content .note").last();
   await expect(note).toContainText("커트라인은 두 시험 커트라인의 평균입니다.");
   await expect(note).toContainText("1차에만 있는 커트라인(가상 앞컷)은 뺐습니다.");
@@ -71,7 +72,7 @@ test("두 시험 합산 · 비교 › 반 고르기: 줄 · 응시 수 · 평균
   const tb = page.locator("table[aria-label=\"두 시험 합산 · 비교\"]"), avg = page.getByTestId("pair-avg"), pick = page.getByLabel("반(지금 반 기준)");
   const card = (t: string) => page.locator(".kpis .kpi").filter({ hasText: t }).locator(".v");
   // 전체: 앞 (100 + 160 + 100) ÷ 3 = 120, 뒤 (120 + 140 + 80) ÷ 3 = 113.3
-  await expect(avg.locator("th")).toHaveText(["평균", "3명", "전체", "63.3", "56.7", "120.0", "60.0", "53.3", "113.3", "233.3", "-6.7", "+6.7"]);
+  await expect(avg.locator("th")).toHaveText(["평균", "3명", "전체", "63.3", "56.7", "120.0", "60.0", "53.3", "113.3", "233.3", "▼6.7", "+6.7"]);
   await expect(pick).toBeEnabled();
   const [c1, c2] = (await pick.locator("option").allInnerTexts()).slice(1);
   await pick.selectOption(c1);
@@ -81,7 +82,7 @@ test("두 시험 합산 · 비교 › 반 고르기: 줄 · 응시 수 · 평균
   await expect(card(`${c1} 두 시험 응시`)).toHaveText("2명");
   await expect(card("오른 학생")).toHaveText("1명");
   await expect(card("내린 학생")).toHaveText("1명");
-  await expect(card("가상 가컷 이상")).toHaveText("2명");
+  await expect(card("가상 가컷 커트라인 이상")).toHaveText("2명");
   for (const w of [1707, 1280]) {
     await page.setViewportSize({ width: w, height: 897 });
     await page.waitForTimeout(500);
@@ -89,11 +90,27 @@ test("두 시험 합산 · 비교 › 반 고르기: 줄 · 응시 수 · 평균
   }
   await pick.selectOption(c2);
   await expect(tb.locator("tbody tr td:first-child"), "석차는 전체 기준 그대로").toHaveText(["3"]);
-  await expect(card("가상 가컷 이상")).toHaveText("0명");
+  await expect(card("가상 가컷 커트라인 이상")).toHaveText("0명");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
   expect(dl.suggestedFilename(), "엑셀 파일 이름에 고른 반").toContain(`_${c2}.xlsx`);
   await pick.selectOption("");
   await expect(tb.locator("tbody tr")).toHaveCount(3);
   await expect(card("두 시험 응시")).toHaveText("3명");
   await namePinned(page, page.locator(".gridwrap", { has: tb }), "두 시험 합산 · 비교", [1707, 1280], "mock_pair_cut/이름칸_pair");
+});
+
+test("두 시험 합산 · 비교: 커트라인에 0.1점도 안 되게 모자라면 0.0 대신 '0.1 미만 모자람' — 커트라인 이상 수에서도 빠짐", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const owner = await token(request, OWNER.email, OWNER.email), g = await call(request, owner, "mockGet", { id: S.e2 }, S.wsA);
+  // 2차 커트라인 수학 60 → 60.06: 커트라인 평균 110.03, 두 시험 평균이 110 인 학생은 0.03 모자람
+  await call(request, owner, "mockConfigSave", { id: S.e2, ver: g.exam.ver, revs: g.exam.revs, school_year: YEAR, round: 2, title: g.exam.title, date: "", conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: true, class_session_id: null,
+    items: g.items, cutoffs: [{ name: "가상 가컷", math: 60.06, sci: 60, grp: null }] }, S.wsA);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, OWNER.email, OWNER.email);
+  await page.goto(`/#/${S.wsA}/mock/${S.e2}/total?w=sum`);
+  await expect(page.locator("table[aria-label=\"두 시험 합산 · 비교\"] tbody tr td:last-child")).toHaveText(["+40.0", "0.1 미만 모자람", "−20.0"]);
+  await expect(page.locator(".kpis .kpi").filter({ hasText: "가상 가컷 커트라인 이상" })).toContainText("1명");
+  await page.screenshot({ path: "test-results/shots/mock_pair_cut_tiny.png" });
 });

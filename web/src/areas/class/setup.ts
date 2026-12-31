@@ -11,9 +11,10 @@ import { longCells } from "../../shared/ui/long_cells";
 import { failHere } from "../../shared/ui/net";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { badDates, classes, hereAt, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, terms } from "./state";
+import { badDates, classes, hereAt, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, termName, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
 import { guideTextsCard, letterTextsCard } from "./syllabus";
+import { inhOption } from "./homeroom";
 import { innerTabs } from "./inner";
 import { sameSubj, subjKey } from "../../shared/core/subject_name";
 import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from "./log";
@@ -48,28 +49,36 @@ async function toRoster(app: App, msg: string, close?: () => void, what: "삭제
 
 type Kind = "course" | "term" | "subject" | "class";
 const KO: Record<Kind, string> = { course: "과정", term: "학기", subject: "과목", class: "반" };
+const ADD: Record<Kind, string> = { course: "+ 과정 추가", term: "+ 학기 추가", subject: "+ 과목 추가", class: "+ 반 추가" };
 
 /** 칸 저장으로 고칠 수 있는 칸(서버 lib/class_tt.ts SETUP_FIELDS 와 같음) */
 const FIELDS: Record<Kind, string[]> = {
   course: ["name", "school_year", "sort", "active"], term: ["name", "starts_on", "ends_on", "sort"],
   subject: ["name", "category", "emoji", "sort", "active"], class: ["name", "short", "sort", "active", "homeroom_staff_id", "cap", "rank_grp"],
 };
-const FIELD_KO: Record<string, string> = { name: "이름", school_year: "학년도", short: "약어", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "반 담임", cap: "정원", rank_grp: "석차 묶음", category: "구분", emoji: "이모지", starts_on: "시작일", ends_on: "끝나는 날" };
+const FIELD_KO: Record<string, string> = { name: "이름", school_year: "학년도", short: "짧은 이름", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "반 담임", cap: "정원", rank_grp: "같이 석차 낼 반", category: "구분", emoji: "과목 앞 그림 글자", starts_on: "시작일", ends_on: "끝나는 날" };
 const ARR = { course: "courses", term: "terms", subject: "subjects", class: "classes" } as const;
 /** 창의 글 → 보낼 값(순서는 숫자, 보이기는 참·거짓, 날짜·담임·정원은 비우면 null) */
 const norm = (k: string, v: unknown): unknown => k === "cap" || k === "school_year" ? (v === "" || v == null ? null : Number(v)) : k === "sort" ? (v === "" || v == null ? 0 : Number(v)) : k === "active" ? v !== false
   : k === "starts_on" || k === "ends_on" || k === "homeroom_staff_id" ? (v ? String(v) : null) : String(v ?? "").trim();
 const showSetup = (k: string, v: unknown): string => k === "active" ? (v === false ? "숨김" : "보임") : k === "homeroom_staff_id" ? staffName(v == null ? null : String(v)) || "미정" : v == null ? "" : String(v);
 /** 서버가 돌려준 그 항목 한 줄로 화면 자료를 고친다(설정 전체를 다시 받지 않음) */
-function patchMeta(kind: Kind, row: Record<string, unknown>): void {
+function patchMeta(kind: Kind, row: Record<string, unknown>, term = 0, field = ""): void {
+  // 서버가 준 반 담임은 그 학기 것 — 담임을 고친 때만 그 학기 줄로 넣고, 과정의 반 담임은 그대로 둔다
+  if (kind === "class" && term && S.meta) {
+    const { homeroom_staff_id: h, ...rest } = row;
+    if (field === "homeroom_staff_id") S.meta.homerooms = [...(S.meta.homerooms ?? []).filter((x) => x.term_id !== term || x.class_id !== row.id), { term_id: term, class_id: Number(row.id), staff_id: (h ?? null) as string | null }];
+    row = rest;
+  }
   const list = S.meta?.[ARR[kind]] as unknown as Record<string, unknown>[] | undefined;
   const x = list?.find((y) => y.id === row.id);
   if (x) { Object.assign(x, row); metaDirty.n++; }
 }
 
 /** 있는 항목 고치기: 바뀐 칸만 차례로 setupCell. 충돌이면 창으로 묻고, 내 값이면 지금 값을 from 으로 다시 */
-async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void, sent?: () => void): Promise<boolean> {
-  const changed = FIELDS[kind].filter((k) => norm(k, f[k]) !== norm(k, cur[k]));
+async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void, sent?: () => void, /** 창을 연 때의 학기(반 담임을 적을 학기) */ term = 0): Promise<boolean> {
+  // 이어받던 반 담임은 같은 분을 골라도 보낸다(이 학기에 적히게)
+  const changed = FIELDS[kind].filter((k) => norm(k, f[k]) !== norm(k, cur[k]) || (k === "homeroom_staff_id" && cur.home_inh === true && f.home_inh === false));
   // 학기를 뒤로 미룰 때는 끝나는 날부터: 시작일을 먼저 보내면 아직 옛 끝나는 날보다 늦어 서버가 막는다
   if (kind === "term" && badDates(String(f.starts_on ?? ""), String(cur.ends_on ?? ""))) changed.sort((a, b) => Number(b === "ends_on") - Number(a === "ends_on"));
   if (!changed.length) return true;
@@ -80,8 +89,8 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
         const value = norm(k, f[k]);
         let from: unknown = cur[k] ?? null;
         for (;;) {
-          const r = await api<{ ok: boolean; conflict?: boolean; row: Record<string, unknown>; value: unknown }>("setupCell", { kind, id: cur.id, field: k, value, from });
-          patchMeta(kind, r.row);
+          const r = await api<{ ok: boolean; conflict?: boolean; row: Record<string, unknown>; value: unknown }>("setupCell", { kind, id: cur.id, field: k, value, from, ...(kind === "class" && term ? { term_id: term } : {}) });
+          patchMeta(kind, r.row, term, k);
           if (!r.conflict) { resort ||= k === "sort"; break; }
           if (norm(k, r.value) === value) break;
           if (!(await conflictAsk(`${KO[kind]} ${String(cur.name)} ${FIELD_KO[k]}`, showSetup(k, r.value), showSetup(k, value)))) { kept++; break; }
@@ -114,7 +123,7 @@ async function call(app: App, body: Record<string, unknown>, msg: string, close?
     sent?.();
     setMeta(r);
     // 지금 보던 학기를 지웠으면 '찾을 수 없음' 화면이 아니라 같은 과정의 기본 학기 설정으로(학기가 하나도 안 남으면 그 과정의 설정 c<과정 id>, #183 검수 1).
-    // 과정을 새로 만들었으면 그 과정이 골라진 채 설정으로 — 학기 [+ 추가]가 새 과정에 붙는다(검수 2)
+    // 과정을 새로 만들었으면 그 과정이 골라진 채 설정으로 — [+ 학기 추가]가 새 과정에 붙는다(검수 2)
     const made = body.kind === "course" && !body.id ? r.courses.find((c) => !before.has(c.id)) : undefined;
     // 화면은 주소 그대로: 설정 주소에서 만들면 설정, 화면 없는 주소(빈 자료의 #/<ws>/class)면 화면도 비워 첫 학기를 넣으면 전처럼 수업 현황으로
     const keep = parseRoute().parts[1];
@@ -151,15 +160,15 @@ async function removeClass(app: App, cur: Record<string, unknown>, close: () => 
 
 type SetupLong = ReturnType<typeof setupLong>;
 /** 창의 글 칸 한도(서버 setup.ts · cells.ts 와 같음) */
-const setupLong = (kind: Kind) => longCells("setup", { name: ["이름은", kind === "class" || kind === "subject" ? 30 : 60], short: ["약어는", 10], rank_grp: ["석차 묶음은", 20] });
+const setupLong = (kind: Kind) => longCells("setup", { name: ["이름은", kind === "class" || kind === "subject" ? 30 : 60], short: ["짧은 이름은", 10], rank_grp: ["같이 석차 낼 반 이름은", 20] });
 /** 석차 묶음 고르기: 이 과정에 이미 있는 묶음에서 고르고, 새 이름은 '새 묶음 만들기'를 골랐을 때만 쓴다(오타로 다른 묶음이 되지 않게 — 총괄 12-25) */
 function rankPick(f: Record<string, unknown>, st: { newGrp: boolean }, L: SetupLong, redraw: () => void): TemplateResult {
   const cur = String(f.rank_grp ?? ""), gs = [...new Set([...classes(true).map((k) => k.rank_grp ?? ""), st.newGrp ? "" : cur].filter(Boolean))];
-  return html`<label class="fld"><span>석차 묶음(같은 묶음의 반끼리 합친 석차)</span><select aria-label="석차 묶음" @change=${(e: Event) => {
+  return html`<label class="fld"><span>같이 석차 낼 반(같은 것을 고른 반끼리 한 석차)</span><select aria-label="같이 석차 낼 반" @change=${(e: Event) => {
       const v = (e.target as HTMLSelectElement).value; st.newGrp = v === "new"; f.rank_grp = v.startsWith("g~") ? v.slice(2) : ""; L.input("rank_grp", "", () => {}); redraw(); }}>
       <option value="" .selected=${live(!st.newGrp && !cur)}>없음(이 반만)</option>${gs.map((g) => html`<option value=${`g~${g}`} .selected=${live(!st.newGrp && g === cur)}>${g}</option>`)}
-      <option value="new" .selected=${live(st.newGrp)}>새 묶음 만들기</option></select></label>
-    ${st.newGrp ? html`<label class="fld"><span>새 묶음 이름(20자)</span><input aria-invalid=${L.bad("rank_grp")} .value=${live(cur)} @input=${(e: Event) => { f.rank_grp = (e.target as HTMLInputElement).value; L.input("rank_grp", String(f.rank_grp), redraw); }}>${L.why("rank_grp")}</label>` : nothing}`;
+      <option value="new" .selected=${live(st.newGrp)}>새로 만들기</option></select></label>
+    ${st.newGrp ? html`<label class="fld"><span>새 이름(20자)</span><input aria-invalid=${L.bad("rank_grp")} .value=${live(cur)} @input=${(e: Event) => { f.rank_grp = (e.target as HTMLInputElement).value; L.input("rank_grp", String(f.rank_grp), redraw); }}>${L.why("rank_grp")}</label>` : nothing}`;
 }
 
 function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
@@ -171,27 +180,29 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   const txt = (k: "name" | "short", label: string, redraw: () => void) => html`<label class="fld"><span>${label}</span><input type="text" .value=${live(String(f[k] ?? ""))} aria-invalid=${L.bad(k)}
     @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; L.input(k, String(f[k]), redraw); }}>${L.why(k)}</label>`;
   const bad = () => kind === "term" && badDates(String(f.starts_on ?? ""), String(f.ends_on ?? ""));
+  const term = kind === "class" ? S.termId : 0; // 반 담임은 학기마다(0057) — 창을 연 때의 학기에 적는다
   const st = { busy: false, newGrp: false }; // 저장을 기다리는 동안 저장 단추를 막는다(느린 인터넷에서 두 번 눌러 두 개 생기지 않게)
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
-    if (st.newGrp && !String(f.rank_grp ?? "").trim()) return void toast("새 묶음 이름을 쓰거나, 석차 묶음을 다시 고르세요.", "bad");
+    if (st.newGrp && !String(f.rank_grp ?? "").trim()) return void toast("새 이름을 쓰거나, 같이 석차 낼 반을 다시 고르세요.", "bad");
     if (L.stop()) return;
     const at = hereAt();
     st.busy = true; redraw();
-    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }) : await call(app, { kind, ...f, course_id: kind === "course" ? undefined : at.course }, "저장했습니다.", close, () => { st.busy = false; });
+    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }, term) : await call(app, { kind, ...f, ...(term ? { term_id: term } : {}), course_id: kind === "course" ? undefined : at.course }, "저장했습니다.", close, () => { st.busy = false; });
     st.busy = false;
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
   };
   openDialog(`${KO[kind]} ${cur ? "고치기" : "추가"}`, (close, redraw) => html`<div class="db"><div class="form">
-    ${txt("name", "이름", redraw)}${kind === "class" ? txt("short", "약어(선택, 10자 · 입력 현황 머리글·인원 막대)", redraw) : nothing}${kind === "course" ? html`${inp("school_year", "학년도(선택)", "number")}<p class="note">비워 두면 과정 이름 앞의 네 자리 숫자를 학년도로 씁니다. 그 학년도의 모의고사가 모두 평가·경보 기준 목록에 나옵니다.</p>` : nothing}${inp("sort", "순서", "number")}
+    ${txt("name", "이름", redraw)}${kind === "class" ? txt("short", "짧은 이름(선택, 10자 · 주간 기록 표 머리글·인원 막대)", redraw) : nothing}${kind === "course" ? html`${inp("school_year", "학년도(선택)", "number")}<p class="note">비워 두면 과정 이름 앞의 네 자리 숫자를 학년도로 씁니다. 그 학년도의 모의고사가 모두 평가·경보 기준 목록에 나옵니다.</p>` : nothing}${inp("sort", "순서", "number")}
     ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
       ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>` : nothing}
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date", redraw)}${inp("ends_on", "끝나는 날", "date", redraw, bad() ? "끝나는 날이 시작일보다 이릅니다." : "")}` : nothing}
-    ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; }}>
-      <option value="">미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} .selected=${live(s.id === f.homeroom_staff_id)}>${s.name}</option>`)}</select></label>
+    ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; f.home_inh = false; }}>
+      ${f.home_inh ? inhOption(f.homeroom_staff_id as string | null) : nothing}<option value="" .selected=${live(!f.home_inh && !f.homeroom_staff_id)}>미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} .selected=${live(!f.home_inh && s.id === f.homeroom_staff_id)}>${s.name}</option>`)}</select></label>
+      ${term && terms().length > 1 ? html`<p class="note full" data-testid="set-home-term">반 담임은 지금 보는 학기(${termName(term)})부터 바뀝니다. 앞 학기는 그대로이고, 뒤 학기는 담임을 따로 적지 않은 학기만 같이 바뀝니다.</p>` : nothing}
       ${inp("cap", "정원(비우면 없음 · 새 학기 반 나누기에서 씀)", "number")}${rankPick(f, st, L, redraw)}` : nothing}
     ${cur && kind !== "term" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.active !== false}
-      @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>목록에 보이기</label>` : nothing}
+      @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>목록에 보이기</label><p class="note full">끄면 고르기 목록에서만 안 보이고 기록은 남습니다.</p>` : nothing}
     ${kind === "class" ? html`<p class="note full">반 이름을 바꾸면 시간표·진도·성적·리포트에 바로 바뀌어 보입니다. 수강 중 학생이 있는 반은 먼저 학생을 옮겨야 숨길 수 있고, 시간표·성적이 묶인 반은 삭제하지 않고 숨깁니다.</p>` : nothing}
   </div></div><div class="df">
     ${cur && kind !== "course" ? html`<button class="btn bad" ?disabled=${st.busy} @click=${async () => {
@@ -213,10 +224,10 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
 
 /** 머리 두 줄: 윗줄 묶음 이름, 아랫줄 칸 이름들 */
 interface HeadGroup { name: string; subs: string[] }
-/** 과정·학기·과목·반 네 카드는 같은 꼴: 머리(이름 · 수 · [+ 추가]) + 표(줄 끝 [고치기]). 줄 전체를 누르게 하지 않는다(누르는 것만 눌리는 꼴 — 총괄 12-21) */
+/** 과정·학기·과목·반 네 카드는 같은 꼴: 머리(이름 · 수 · [+ … 추가]) + 표(줄 끝 [고치기]). 줄 전체를 누르게 하지 않는다(누르는 것만 눌리는 꼴 — 총괄 12-21) */
 function setCard(app: App, kind: Kind, n: number, heads: (string | HeadGroup)[], rows: TemplateResult[], empty: string, err: TemplateResult | typeof nothing = nothing): TemplateResult {
   return html`<div class="card"><div class="ch"><h3>${KO[kind]}</h3><span class="chip">${n}</span><div class="sp"></div>
-    ${kind !== "course" && !S.courseId ? nothing : html`<button class="btn sm" @click=${() => edit(app, kind, null)}>+ 추가</button>`}</div>${err}
+    ${kind !== "course" && !S.courseId ? nothing : html`<button class="btn sm" @click=${() => edit(app, kind, null)}>${ADD[kind]}</button>`}</div>${err}
     <div class="cb" style="padding:4px 8px">${rows.length ? html`<div class="tbox"><table class=${heads.some((h) => typeof h !== "string") ? "t many hd2" : "t many"} aria-label=${`${KO[kind]} 목록`}><thead>${headRows(heads)}</thead>
       <tbody>${rows}</tbody></table></div>` : html`<div class="note" style="padding:8px">${empty}</div>`}</div></div>`;
 }
@@ -229,14 +240,14 @@ function headRows(heads: (string | HeadGroup)[]): TemplateResult {
 const NW = "white-space:nowrap";
 /** 이름 칸(덧붙임 · 숨김) · 맨 끝 [고치기] 칸 */
 // 덧붙임은 알약 대신 작은 글(.note — 틀 글자 크기 --fs-s, <small> 12px 은 규격 밖: uiux 규격_글자)(알약 안쪽 여백이 이름 칸을 한쪽으로 치우쳐 보이게 함 — 머리와 같은 가운데 맞춤)
-//   칸은 한 줄(네 표 줄 높이 하나 — class_4a 시험). 1440 의 좁은 과정 카드에 들게 덧붙임은 짧게('· 지금' — 지금 과정은 제목 옆 · 왼쪽 과정 고르기에도 있음, uiux 표_카드밖)
+//   칸은 한 줄(네 표 줄 높이 하나 — class_4a 시험). 1440 의 좁은 과정 카드에 들게 덧붙임은 짧게('· 보고 있는 과정' — 그 과정은 제목 옆 · 왼쪽 과정 고르기에도 있음, uiux 표_카드밖)
 const nameTd = (x: Record<string, unknown>, more?: string) => html`<td style=${NW}><span class="kn nw" style="display:inline-block">${String(x.name)}</span>${more ? html` <span class="note nw">· ${more}</span>` : nothing}${x.active === false ? html` <span class="note nw">(숨김)</span>` : nothing}</td>`;
 const editTd = (app: App, kind: Kind, x: Record<string, unknown>) => html`<td class="act"><button class="btn sm" aria-label=${`${String(x.name)} 고치기`} @click=${() => edit(app, kind, x)}>고치기</button></td>`;
-const noneMsg = (kind: Kind) => kind === "term" && S.courseId ? "이 과정에 아직 학기가 없습니다. [+ 추가]로 첫 학기를 넣으세요." : kind !== "course" && !S.courseId ? "없습니다." : "아직 없습니다. [+ 추가]로 넣으세요.";
+const noneMsg = (kind: Kind) => kind === "term" && S.courseId ? "이 과정에 아직 학기가 없습니다. [+ 학기 추가]로 첫 학기를 넣으세요." : kind !== "course" && !S.courseId ? "없습니다." : `아직 없습니다. [+ ${KO[kind]} 추가]로 넣으세요.`;
 
 function courseCard(app: App): TemplateResult {
   const xs = S.meta!.courses as unknown as Record<string, unknown>[];
-  return setCard(app, "course", xs.length, ["과정", "고치기"], xs.map((x) => html`<tr>${nameTd(x, x.id === S.courseId ? "지금" : "")}${editTd(app, "course", x)}</tr>`), noneMsg("course"));
+  return setCard(app, "course", xs.length, ["과정", "고치기"], xs.map((x) => html`<tr>${nameTd(x, x.id === S.courseId ? "보고 있는 과정" : "")}${editTd(app, "course", x)}</tr>`), noneMsg("course"));
 }
 function termCard(app: App): TemplateResult {
   const xs = terms() as unknown as Record<string, unknown>[];
@@ -252,7 +263,7 @@ function subjectCard(app: App): TemplateResult {
   const miss = subjects().filter(noArea), has = (cat: string) => U.areas.filter((a) => a.term_id === S.termId && a.cat === cat).map((a) => a.area).join(", ");
   const warn = miss.length ? html`<div class="cb"><div class="callout" role="status" data-testid="no-area">이 학기 평가에 넣은 모의고사에 같은 이름의 영역이 없는 과목: <b>${miss.map((x) => x.name).join(", ")}</b>.
     그 과목 선생님은 모의고사 점수를 넣을 수 없고, 평가에서도 모의고사 점수가 빠질 수 있습니다. [고치기]로 과목 이름을 영역 이름과 같게 맞추세요(있는 영역 — ${[...new Set(miss.map((x) => x.category))].map((c) => `${c}: ${has(c) || "없음"}`).join(" · ")}).</div></div>` : nothing;
-  return setCard(app, "subject", xs.length, ["과목", "구분", "고치기"], xs.map((x) => html`<tr>${nameTd(x)}<td style=${NW}>${x.category}${miss.some((m) => m.id === x.id) ? html` <span class="note nw">· 영역 없음</span>` : nothing}</td>${editTd(app, "subject", x)}</tr>`), noneMsg("subject"), warn);
+  return setCard(app, "subject", xs.length, ["과목", "구분", "고치기"], xs.map((x) => html`<tr>${nameTd(x)}<td style=${NW}>${x.category}${miss.some((m) => m.id === x.id) ? html` <span class="note nw">· 모의고사에 같은 과목 없음</span>` : nothing}</td>${editTd(app, "subject", x)}</tr>`), noneMsg("subject"), warn);
 }
 
 async function move(app: App, id: number, d: -1 | 1): Promise<void> {
@@ -262,21 +273,21 @@ async function move(app: App, id: number, d: -1 | 1): Promise<void> {
   try { setMeta(await saveOnce(app, "setup", () => api<Meta>("classOrder", { course_id: S.courseId, ids }), true)); app.redraw(); } catch (e) { toast(errMsg(e), "bad"); }
 }
 
-/** 반 표: 반 · 짧은 이름 · 쓰임(학생·시간표·진도·성적 — 칸마다 숫자 하나, 원장님 '한 열에 여러 개면 열 구분' 12-29) · 담임 · 고치기 · 올리기 · 내리기 — 칸마다 한 줄(줄 높이 같게, 총괄 12-21) */
-const USE: { t: string; v: (u: Usage) => number; rare?: true }[] = [{ t: "학생", v: (u) => u.students }, { t: "그만둔", v: (u) => u.left, rare: true }, { t: "시간표", v: (u) => u.slots + u.sessions },
-  { t: "진도", v: (u) => u.curriculum }, { t: "성적", v: (u) => u.records }, { t: "조치", v: (u) => u.followups, rare: true }];
+/** 반 표: 반 · 짧은 이름 · 딸린 기록(학생·시간표·진도·성적 — 칸마다 숫자 하나, 원장님 '한 열에 여러 개면 열 구분' 12-29) · 담임 · 고치기 · 위로 · 아래로 — 칸마다 한 줄(줄 높이 같게, 총괄 12-21) */
+const USE: { t: string; h: string; v: (u: Usage) => number; rare?: true }[] = [{ t: "학생", h: "학생(명)", v: (u) => u.students }, { t: "그만둔", h: "그만둔 학생(명)", v: (u) => u.left, rare: true }, { t: "시간표", h: "시간표(칸)", v: (u) => u.slots + u.sessions },
+  { t: "진도", h: "진도(칸)", v: (u) => u.curriculum }, { t: "성적", h: "성적(건)", v: (u) => u.records }, { t: "조치", h: "조치(건)", v: (u) => u.followups, rare: true }];
 /** 그만둔 · 조치 칸은 어느 반에든 있을 때만(rare) — 없으면 네 칸 */
 const useCols = (ks: Klass[]) => USE.filter((c) => !c.rare || ks.some((k) => { const u = usageOf(k.id); return !!u && c.v(u) > 0; }));
 function classList(app: App): TemplateResult {
   const ks = classes(true), cols = useCols(ks);
   const hr = (k: Klass) => S.meta?.staff.find((s) => s.id === k.homeroom_staff_id)?.name;
   const err = U.err ? html`<div class="cb">${failHere(`반마다 묶인 자료 수를 받지 못했습니다 — ${U.err}`, () => { U.course = 0; U.err = ""; app.redraw(); })}</div>` : nothing;
-  return setCard(app, "class", ks.filter((k) => k.active).length, ["반", "짧은 이름", { name: "쓰임", subs: cols.map((c) => c.t) }, "반 담임", "정원", "석차 묶음", "고치기", "올리기", "내리기"], ks.map((k, i) => {
+  return setCard(app, "class", ks.filter((k) => k.active).length, ["반", "짧은 이름", { name: "딸린 기록", subs: cols.map((c) => c.h) }, "반 담임", "정원", "같이 석차 낼 반", "고치기", "위로", "아래로"], ks.map((k, i) => {
     const x = k as unknown as Record<string, unknown>, u = usageOf(k.id);
     return html`<tr>${nameTd(x)}<td style=${NW}>${k.short || "-"}</td>${cols.map((c) => html`<td data-use=${c.t}>${u ? c.v(u) : "-"}</td>`)}<td style=${NW}>${hr(k) ?? "-"}</td><td style=${NW}>${k.cap ?? "-"}</td><td style=${NW}>${k.rank_grp || "-"}</td>${editTd(app, "class", x)}
       <td class="act"><button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>위로</button></td>
       <td class="act"><button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>아래로</button></td></tr>`;
-  }), S.courseId ? "아직 반이 없습니다. [+ 추가]로 넣으세요." : "없습니다.", err);
+  }), S.courseId ? "아직 반이 없습니다. [+ 반 추가]로 넣으세요." : "없습니다.", err);
 }
 
 export function setupMain(app: App): TemplateResult {

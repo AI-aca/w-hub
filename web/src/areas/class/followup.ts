@@ -13,7 +13,7 @@ import { hereAt, S, subjName, today } from "./state";
 
 export interface Fu {
   id: number; student_id: string; class_id: number | null; subject_id: number | null; staff_id: string | null; staff_name: string;
-  on_date: string; kind: string; body: string; alert_key: string | null; created_by: string;
+  on_date: string; kind: string; body: string; alert_key: string | null; /** 내가 쓴 기록이면 내 메일, 남의 것이면 빈 글(서버가 남의 메일을 싣지 않음) */ created_by: string;
 }
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
 /** 조치 기록이 바뀔 때마다 늘어남(집중관리·과목 경보가 다시 불러오는 표시) */
@@ -40,7 +40,7 @@ const DEL = busyFlag();
 /** 새것부터(날짜 → 넣은 차례). 서버는 오래된 것부터 준다(경보의 '첫 조치'를 그 차례로 셈) */
 const newest = (L: Fu[]): Fu[] => [...L].sort((a, b) => b.on_date.localeCompare(a.on_date) || b.id - a.id);
 
-/** 관리 대상 '최근 기록' 칸: 가장 최근 기록 한 건(날짜 · 종류 · 글 두 줄까지)과 [기록 n건 보기] 하나 — 칸 안에 누를 것은 하나만(원장님 12-28). 전체 글 · 쓴 사람 · 삭제는 창(openLogs) */
+/** 관리 대상 '최근 조치 기록' 칸: 가장 최근 기록 한 건(날짜 · 종류 · 글 두 줄까지)과 [기록 n건 보기] 하나 — 칸 안에 누를 것은 하나만(원장님 12-28). 전체 글 · 쓴 사람 · 삭제는 창(openLogs) */
 export function recentLogs(app: App, key: string, name: string, L: Fu[], after: () => void): TemplateResult {
   if (!L.length) return html`<span class="note">기록 없음</span>`;
   const f = newest(L)[0];
@@ -72,7 +72,7 @@ function openLogs(app: App, key: string, name: string, L: Fu[], after: () => voi
       { key: "body", label: "내용", wrap: true, mid: true, value: (f) => f.body },
       { key: "by", label: "쓴 사람", fit: true, value: (f) => f.staff_name || "-" },
       ...(act ? [{ key: "del", label: "삭제", act: true, value: () => "", cell: (f: Fu) => mine(f)
-        ? html`<button class="btn sm" aria-label=${`${md(f.on_date)} ${f.kind} 기록 삭제`} ?disabled=${DEL.busy} @click=${() => del(f, redraw)}>삭제</button>` : "-" }] : []),
+        ? html`<button class="btn sm bad" aria-label=${`${md(f.on_date)} ${f.kind} 기록 삭제`} ?disabled=${DEL.busy} @click=${() => del(f, redraw)}>삭제</button>` : "-" }] : []),
     ];
     return html`<div class="db">${table(rows, cols, st, { redraw, label: "조치 기록", narrow: ["date", "body"], empty: "기록 없음" })}</div>`;
   }, { size: "l", leave: savingLeave(() => DEL.busy), onClose: () => {
@@ -92,7 +92,7 @@ function outText(w: FormOpt["win"], d: string): string {
   if (!w || !d || (d >= w.from && d < w.to)) return "";
   const last = new Date(Date.parse(`${w.to}T00:00:00Z`) - 864e5).toISOString().slice(0, 10); // to 는 다음 기간 첫날
   const span = w.from < "1000" ? `${md(last)}까지` : `${md(w.from)} ~ ${w.to > "9999" ? "학기 끝" : md(last)}`; // 차수가 없으면(지금까지) 처음 날이 없음
-  return `이 기록은 고른 기간(${span}) 밖이라 이 목록에는 안 보${w.logs ? "입니다." : "이고 미조치로 남습니다."}`;
+  return `이 기록은 고른 기간(${span}) 밖이라 이 목록에는 안 보${w.logs ? "입니다." : "이고 ‘조치 전’으로 남습니다."}`;
 }
 /** 조치 기록 적기 창(뼈대 9절 — 30초 일, 끝나면 보던 표로 돌아옴). 날짜·유형·작성 선생님·내용. 저장되면 done().
  *  고친 것이 있는 채 닫으면 묻고, [버리고 닫기]면 적던 것을 지운다(물음 글 그대로). 묻지 않고 닫힌 것(고친 것 없음)은 남겨 같은 학생·과목·경보로 다시 열면 그대로(F.key).

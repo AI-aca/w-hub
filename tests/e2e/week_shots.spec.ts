@@ -46,8 +46,8 @@ test("주간 기록 덧붙임 사진", async ({ page, request }) => {
   await page.waitForTimeout(800); await snap(page, "week-1707-log");
   await page.keyboard.press("Escape"); await page.waitForTimeout(400);
   // 보기 둘
-  await cond.getByRole("tab", { name: "항목별", exact: true }).click(); await snap(page, "week-1707-item");
-  await cond.getByRole("tab", { name: "입력 현황", exact: true }).click(); await snap(page, "week-1707-fill");
+  await cond.getByRole("tab", { name: "한 항목씩 쓰기", exact: true }).click(); await snap(page, "week-1707-item");
+  await cond.getByRole("tab", { name: "안 쓴 곳 보기", exact: true }).click(); await snap(page, "week-1707-fill");
   // 390: '바꾸기'를 연 모습
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(now); await settle(page);

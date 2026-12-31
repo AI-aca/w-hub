@@ -11,9 +11,10 @@ import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, inCenters } from "../../lib/perm.ts";
 import { Fail, fail, str, strIn } from "../../lib/util.ts";
 import { checkScore, type Num, R9 } from "../../lib/mock_calc.ts";
-import { areasOf, bump, DEF_AREAS, examOf, type Item, loadSheet, prevGrades, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
+import { areasOf, bump, convOf, DEF_AREAS, examOf, type Item, loadSheet, SUBJ, type Subj, SUBJ_KO, defaultTitle, takerGrades } from "../../lib/mock_data.ts";
 import { dupRound, ensureSections, type ItemIn, itemsIn, lockRound, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
 import { setLog } from "../../lib/mock_setup.ts";
+import { tell, tellLines } from "../../lib/mock_tell.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { type Findable, isNamed, splitTag } from "../../lib/name_find.ts";
 import { sameNamesOf } from "../../lib/same_name.ts";
@@ -21,6 +22,8 @@ import { sameNamesOf } from "../../lib/same_name.ts";
 const AREA = "scores_mock";
 /** 한 번에 넣는 칸 = 고른 학생 줄 × 고른 과목 문항 수. 붙여넣기와 같은 한도 */
 export const MAX_CELLS = 5000;
+/** 엑셀로 만드는 새 시험의 환산 비율(처음 값) */
+const NEW_CONV = { math: "1.2", sci: "2/3" };
 const MAX_ROWS = 3000, MAX_CUTS = 20;
 /** 센터 글자 정리(원본 normCenter L1413): 공백 빼고 끝의 '센터' 떼기(‘센터’ 한 글자만이면 그대로) */
 const normCenter = (v: unknown) => { const t = String(v ?? "").replace(/\s+/g, ""); return t !== "센터" ? t.replace(/센터$/, "") : t; };
@@ -55,7 +58,7 @@ interface Plan {
   year: number; round: number; title: string; exists: boolean; examId: number; ver: number; revs: Record<Subj, number>;
   items: Record<Subj, ItemIn[]>; setItems: Subj[]; cutoffs: { name: string; math: Num; sci: Num }[]; subj: Subj[]; center: string;
   targets: Target[]; centers: CenterHit[]; cells: number; changes: { t: Target; s: Subj; i: number; before: Num; after: Num }[];
-  keepN: number; regN: number; newTakers: number; untouched: number; blankKept: number; errors: string[]; notes: string[]; rounded: Rounded[];
+  keepN: number; regN: number; newTakers: number; untouched: number; blankKept: number; errors: string[]; notes: string[]; /** 넣은 뒤에도 알릴 글(환산 만점 · 영역이 빈 문항) */ about: string[]; rounded: Rounded[];
 }
 const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? ` … (모두 ${a.length}건)` : ""}`;
 const same = (a: Num, b: Num) => (a == null || b == null ? a === b : R9(a) === R9(b));
@@ -132,7 +135,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
     const c = centers.find((x) => x.text === r.center);
     if (!c) continue;
     if (r.sid) {
-      const s = who.get(r.sid), why = !s ? "그 학생 번호의 학생이 명부에 없습니다" : s.status !== "active" ? "보관한 학생입니다"
+      const s = who.get(r.sid), why = !s ? "그 학생 번호의 학생이 명부에 없습니다" : s.status !== "active" ? "명단에서 뺀 학생입니다"
         : !inCenters(access, s.center_id) ? "담당 센터의 학생이 아닙니다" : !isNamed(r.name, s) ? `그 학생 번호는 ${s.name}${s.tag ? ` ${s.tag}` : ""} 학생입니다` : "";
       if (why) wrong.push(`${r.name}(${c.name}): ${why}`);
       else targets.push({ row: r, center_id: c.id, student_id: s!.id, taker: "" });
@@ -158,6 +161,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   // 덮어쓰기: 문항 구성이 다르면 넣지 않는다(시험 설정에서 먼저 맞춤)
   let examId = 0, ver = 0, revs: Record<Subj, number> = { math: 0, sci: 0 };
   const setItems: Subj[] = [];
+  let kept: Record<Subj, { area: string; max: number }[]> = items; // 넣은 뒤 이 시험에 있을 문항(파일대로 넣지 않는 과목은 지금 시험의 것)
   const before = new Map<string, Num>(); // `${student_id 또는 center|taker}|${s}|${i}` → 지금 값
   let untouched = 0;
   const existing = new Set<string>(); // 이미 있는 응시 줄(학생 번호 또는 센터|이름)
@@ -172,6 +176,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
       const sig = (a: { no: string; area: string; max: number }[]) => a.map((x) => `${x.no}/${x.area}/${x.max}`).join(" ");
       errors.push(`${SUBJ_KO[s]} 문항 구성(번호·영역·배점)이 지금 시험과 다릅니다(파일 ${items[s].length}문항, 시험 ${sh.items[s].length}문항). 시험 설정에서 먼저 맞추세요. 파일: ${sig(items[s]).slice(0, 120)}`);
     }
+    kept = { math: setItems.includes("math") ? items.math : sh.items.math, sci: setItems.includes("sci") ? items.sci : sh.items.sci };
     for (const t of sh.takers) {
       const k = t.student_id ?? `${t.center_id}|${t.taker_name}`;
       for (const s of SUBJ) sh.scores.get(t.id)![s].forEach((v, i) => before.set(`${k}|${s}|${i}`, v));
@@ -185,6 +190,9 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   } else {
     notes.push(`새 시험을 만듭니다: 수학 ${items.math.length}문항·과학 ${items.sci.length}문항, 커트라인 ${cutoffs.length}줄, 시험 이름 '${title}'.`);
   }
+  // 새 시험이거나 문항을 넣는 때만: 환산 만점과 영역이 빈 문항 수(비율은 처음 값 그대로 — 바꾸지 않고 알린다)
+  const conv = e ? convOf(e) : NEW_CONV, about = !e || setItems.length ? tellLines(tell(kept, areas, conv), conv) : [];
+  notes.push(...about);
   const newTakers = targets.filter((t) => !existing.has(t.student_id ?? `${t.center_id}|${t.taker}`)).length;
   const cells = sel.length * subj.reduce((a, s) => a + items[s].length, 0);
   if (cells > MAX_CELLS) errors.push(`한 번에 넣을 수 있는 칸은 ${MAX_CELLS.toLocaleString()}칸입니다(고른 범위 ${cells.toLocaleString()}칸 = 학생 ${sel.length}줄 × 문항 ${cells / sel.length}). 과목이나 센터로 나눠 넣으세요.`);
@@ -204,7 +212,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   const keepN = targets.filter((t) => !t.student_id).length;
   if (keepN) notes.push(`과거 자료용 센터 줄 ${keepN}줄은 성적 보존용 기록으로 넣습니다(학생 명부·구분에는 넣지 않음).`);
   return { year, round, title, exists: !!e, examId, ver, revs, items, setItems, cutoffs, subj, center, targets, centers, cells, changes,
-    keepN, regN: targets.length - keepN, newTakers, untouched, blankKept, errors, notes,
+    keepN, regN: targets.length - keepN, newTakers, untouched, blankKept, errors, notes, about,
     rounded: near.filter((x) => subj.includes(x.subj) && (!center || x.center === center)) };
 }
 
@@ -212,7 +220,7 @@ const summary = (p: Plan) => ({
   ok: true, school_year: p.year, round: p.round, title: p.title, exists: p.exists, exam_id: p.examId || null, ver: p.ver, revs: p.revs,
   subj: p.subj, center: p.center, rows: p.targets.length, reg: p.regN, keep: p.keepN, new_takers: p.newTakers, untouched: p.untouched, blank_kept: p.blankKept,
   cells: p.cells, changes: p.changes.length, centers: p.centers.map((c) => ({ text: c.text, name: c.name, kind: c.kind, n: c.n })),
-  errors: p.errors, notes: p.notes, rounded: p.rounded, max_cells: MAX_CELLS,
+  errors: p.errors, notes: p.notes, about: p.about, rounded: p.rounded, max_cells: MAX_CELLS,
 });
 
 export default [
@@ -243,7 +251,7 @@ export default [
       let examId = p.examId;
       if (!p.exists) {
         await dupRound(tx, ws, p.year, p.round);
-        const config = { conv: { math: "1.2", sci: "2/3" }, memo: "", areas: DEF_AREAS };
+        const config = { conv: NEW_CONV, memo: "", areas: DEF_AREAS };
         const [e] = await tx`insert into assess.assessments (workspace_id, kind, school_year, round, title, config, created_by, updated_by)
                              values (${ws}, 'mock', ${p.year}, ${p.round}, ${p.title}, ${tx.json(config as never)}, ${me.email}, ${me.email})
                              on conflict do nothing returning id::int as id`;
@@ -262,8 +270,8 @@ export default [
       }
       // 응시 줄: 명부 학생은 (시험, 학생), 보존용 기록은 (시험, 센터, 이름)으로 찾고 없으면 만든다. 잇는 학생은 먼저 잠그고 보관 안 했는지 다시 봄
       await liveStudents(tx, ws, p.targets.flatMap((t) => (t.student_id ? [t.student_id] : [])));
-      // 새 응시 줄의 학년은 같은 학년도 앞 차수에서([+ 학생 넣기]와 같은 규칙, 총괄 결정 12-25). 앞 차수에 없으면 빈칸, 이미 있는 줄의 학년은 바꾸지 않는다
-      const grades = await prevGrades(tx, ws, p.year, p.round, p.targets.flatMap((t) => (t.student_id ? [t.student_id] : [])));
+      // 새 응시 줄의 학년은 시험 본 날의 학교 학년([+ 학생 넣기]와 같은 규칙 — lib/mock_grade.ts). 새로 만든 시험은 시행일이 없어 빈칸, 이미 있는 줄의 학년은 바꾸지 않는다
+      const grades = await takerGrades(tx, examId, p.targets.flatMap((t) => (t.student_id ? [t.student_id] : [])));
       for (const t of p.targets) {
         if (t.student_id) {
           await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by) values (${examId}, ${t.center_id}, ${t.student_id}, ${grades.get(t.student_id) ?? null}, ${me.email}, ${me.email})

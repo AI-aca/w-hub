@@ -122,7 +122,7 @@ Deno.test({ name: "④ 넘기면 안 되는 실패(잘못된 요청 400·키 오
   eq((await errOf(() => text(K3, Date.now() + 120_000)))?.msg, "AI 오류: 가상 오류 400", "둘째의 400 에서 멈추고 셋째를 부르지 않음");
   eq(CALLS, ["fake-a", "fake-b"]);
   plan({ "fake-a": ["safety"] });
-  eq((await errOf(() => geminiPdf(K3, new Uint8Array([1]), "가상", Date.now() + 120_000)))?.msg, "PDF 글자 바꾸기 실패 — 안전 필터 차단");
+  eq((await errOf(() => geminiPdf(K3, new Uint8Array([1]), "가상", Date.now() + 120_000)))?.msg, "PDF 읽기 실패 — 안전 필터 차단");
   eq(CALLS, ["fake-a"]);
   // 안전 필터·금지 내용·지시문 차단은 글·JSON(일반·FO_AI)·PDF 모든 길에서 첫 모델에서 멈춤(검수 Rv281 꼭 1)
   const SAFETY = "AI 안전 필터에 걸려 결과를 받지 못했습니다. 잠시 뒤 다시 해 보고, 계속되면 원장님께 알려 주세요.";

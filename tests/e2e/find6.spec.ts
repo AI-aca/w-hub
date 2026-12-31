@@ -13,6 +13,8 @@ const now = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numer
 const part = (t: string) => Number(now.find((x) => x.type === t)!.value);
 /** 학년이 걸린 해(3월에 오름) — 중2 의 입시 학년도 = GY + 2 */
 const GY = part("month") >= 3 ? part("year") : part("year") - 1;
+/** 학년을 모를 때의 입시 학년도 = 달력 해 + 1(1월에 넘어감 — web/src/shared/core/grade.ts nextAdmYear). 1 ~ 2월에는 중3 의 학년도(GY + 1)보다 한 해 뒤 */
+const NEXT = part("year") + 1;
 
 test.beforeAll(async ({ request }) => {
   test.setTimeout(240_000);
@@ -57,10 +59,10 @@ for (const side of ["A", "B"] as const) test(`입시 학년도(작업공간 ${si
   await expect(away).toContainText(`이 학생은 ${GY + 2}학년도 입시 명단에 들어갑니다. 지금 보는 ${GY + 1}학년도 명단에는 나오지 않습니다.`);
   await reg.getByLabel("1번째 줄 학년").selectOption("m3");
   await expect(away).toHaveCount(0);
-  await reg.getByRole("tab", { name: "이미 있는 학생" }).click();
+  await reg.getByRole("tab", { name: "입시 명단에 넣기" }).click();
   await reg.getByLabel("학생 검색").fill("가상학년");
   await reg.getByRole("radio", { name: new RegExp(`가상학년셋${side}`) }).check(); // 학년을 모르면 다음 학년도 + 그 말
-  await expect(yr).toHaveValue(String(GY + 1));
+  await expect(yr).toHaveValue(String(NEXT));
   await expect(reg.getByTestId("pick-year")).toContainText("학년이 적혀 있지 않아");
   await reg.getByRole("radio", { name: new RegExp(`가상학년둘${side}`) }).check();
   await expect(yr).toHaveValue(String(GY + 2));
@@ -87,10 +89,11 @@ test("입시 학년도: 직접 고른 학년도는 그대로 · 여러 명 탭�
   await reg.getByLabel("1번째 줄 학년").selectOption("m3");
   await reg.getByLabel("2번째 줄 이름").fill("가상섞임나");
   await reg.getByLabel("2번째 줄 학년").selectOption("m2");
-  await expect(yr).toHaveValue(String(GY + 1));
-  await expect(reg.getByTestId("year-off")).toContainText(`가상섞임나 ${GY + 2}학년도. 이대로 등록하면 모두 ${GY + 1}학년도로 들어갑니다`);
+  await expect(yr).toHaveValue(String(NEXT)); // 학년이 섞이면 모를 때와 같은 학년도, 그와 다른 학생을 알림(3월부터는 중2, 1 ~ 2월에는 중3)
+  const [odd, oddYear] = NEXT === GY + 1 ? ["가상섞임나", GY + 2] : ["가상섞임가", GY + 1];
+  await expect(reg.getByTestId("year-off")).toContainText(`학년으로 정한 학년도와 다릅니다: ${odd} ${oddYear}학년도. 이대로 등록하면 모두 ${NEXT}학년도로 들어갑니다`);
   await shot(page, "1_학년섞임_1707");
-  await reg.getByRole("tab", { name: "이미 있는 학생" }).click();
+  await reg.getByRole("tab", { name: "입시 명단에 넣기" }).click();
   await yr.selectOption(String(GY + 3));
   await reg.getByRole("radio").first().check();
   await expect(yr).toHaveValue(String(GY + 3));
@@ -160,14 +163,14 @@ test("A46 새 선생님 승인: 홈의 신청 줄 → 승인하고 저장(두 �
 
 test("A48 선생님 더하기: 이름만 쓰고 바로 추가 · 빈 이름은 막음 · [+ 추가] 창은 그대로", async ({ page }) => {
   await open(page, `${S.wsA}/admin/org`);
-  const card = page.locator("[data-org=staff]"), go = card.getByRole("button", { name: "이름만으로 바로 추가" });
+  const card = page.locator("[data-org=staff]"), go = card.getByRole("button", { name: "이름만 넣고 바로 추가" });
   await go.click();
   await expect(page.locator("#toasts")).toContainText("추가할 선생님 이름을 쓰세요");
   await card.getByLabel("추가할 선생님 이름").fill("가상국어");
   await go.click();
   await expect(card.getByRole("row", { name: /가상국어/ })).toHaveCount(1);
   await expect(card.getByLabel("추가할 선생님 이름")).toHaveValue("");
-  await expect(card.getByRole("button", { name: "+ 추가" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "+ 선생님 추가" })).toBeVisible();
   await shot(page, "5_A48_선생님_1707");
   await page.setViewportSize({ width: 1280, height: 897 }); await shot(page, "5_A48_선생님_1280");
 });

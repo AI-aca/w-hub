@@ -1,4 +1,4 @@
-// 틀140: 학생 링크 › 자소서 쓰기의 오른쪽 칸 — 아래 상자(체크리스트 · 첨삭 메모 · 피드백)가 길어도 위 학생 메모의 글 칸과 [메모 저장]이 늘 보이는가.
+// 틀140: 학생 링크 › 자소서 쓰기의 오른쪽 칸 — 아래 상자(빠진 것 점검 · 문장 표시 · 선생님 의견)가 길어도 위 학생 메모의 글 칸과 [메모 저장]이 늘 보이는가.
 //   아래 상자가 길면 메모 상자가 같이 눌려 제목만 남던 것. 1707×897 · 1280×800, 메모가 길 때와 빌 때, 세 갈래 모두. 자료는 모두 지어낸 가상 자료.
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
@@ -52,21 +52,21 @@ for (const [w, h] of [[1707, 897], [1280, 800]] as const) {
       await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
       const tabs = page.getByRole("tablist", { name: "오른쪽 칸" });
       await expect(page.getByLabel("학생 메모 글")).toHaveValue(memo);
-      for (const t of ["선생님 피드백", "체크리스트", "첨삭 메모"]) {
+      for (const t of ["선생님 의견", "빠진 것 점검", "문장 표시"]) {
         await tabs.getByRole("tab", { name: t }).click();
-        if (t === "체크리스트") {
-          await expect(page.getByLabel("항목별 체크리스트 결과")).toContainText("가상 항목 8");
+        if (t === "빠진 것 점검") {
+          await expect(page.getByLabel("빠진 것 점검 결과")).toContainText("가상 항목 8");
           await expect(page.locator(".ck-ex"), "결격 확인 띠: 그림 글자 없이 글과 색으로").toHaveText(/^0점 처리되는 외부 수상/);
         }
         await page.waitForTimeout(400);
         const m = await seen(page);
-        if (t === "체크리스트") await shot(page, `${name}_${w}x${h}`);
+        if (t === "빠진 것 점검") await shot(page, `${name}_${w}x${h}`);
         expect.soft(m, `${t}: ${JSON.stringify(m)}`).toMatchObject({ ta: true, btn: true, apart: true });
         expect.soft(m.taH, `${t}: 글 두 줄은 보임`).toBeGreaterThanOrEqual(66);
         expect.soft(m.btnH, `${t}: 단추가 눌리지 않음`).toBeGreaterThanOrEqual(28);
       }
       // 보이기만 하는 것이 아니라 실제로 쓰고 저장된다
-      await tabs.getByRole("tab", { name: "체크리스트" }).click();
+      await tabs.getByRole("tab", { name: "빠진 것 점검" }).click();
       await expect(page.locator(".ck-grid")).toContainText("가상 확인 사항");
       await expect(page.locator(".ck-grid"), "AI 글의 그림 글자는 보일 때 뗌(원장님 12-18)").not.toContainText("🎯");
       if (w === 1280) await prPhoto(page, 910, "student-checklist", 1280);

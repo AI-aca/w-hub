@@ -1,10 +1,10 @@
-// 문항 리포트 · 출제 통계의 종이 한 벌: 장으로 나눈 공용 종이(paperSheet)를 만들어 [보기·인쇄] · [이미지로 저장](PNG 2배) · [PDF로 저장](A4)이 같은 것을 쓴다(원장님 12-29 — 전에는 저장 그림을 다른 모양으로 따로 그렸다).
+// 문항 리포트 · 출제 통계의 종이 한 벌: 장으로 나눈 공용 종이(paperSheet)를 만들어 [보기·인쇄] · [이미지로 저장](PNG 2배) · [PDF로 저장](A4, 공용 shared/ui/paper_pdf)이 같은 것을 쓴다(원장님 12-29 — 전에는 저장 그림을 다른 모양으로 따로 그렸다).
 //   장 나누기: 화면 밖에 한 장으로 그려 높이를 잰 뒤 '그 외' 목록의 줄 사이 · 문항 줄 사이 · 총평 줄 사이에서 나눈다. 장마다 같은 머리 · 꼬리(쪽 번호) · 표 머리.
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { brandSettled } from "../../shared/core/brand";
 import { krFontCss } from "../../shared/core/font_kr";
 import { noPicText } from "../../shared/core/nopic";
-import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
+import { download, pageImage, safeName } from "../../shared/core/pdf";
 import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
 import { errMsg, every, toast } from "../../shared/ui/ui";
@@ -101,22 +101,17 @@ export async function savePaperPng(sheets: TemplateResult[], base: string): Prom
   for (const [i, b] of png.entries()) { if (i) await pause(400); download(b, safeName(`${base}${png.length > 1 ? `_${i + 1}쪽` : ""}.png`), "image/png"); }
   return png.length;
 }
-/** PDF로 저장(A4). 돌려줌 = 쪽 수 */
-export async function savePaperPdf(sheets: TemplateResult[], base: string): Promise<number> {
-  const jpg = await shots(sheets, (cv) => jpegOf(cv));
-  download(pdfOfJpegs(jpg), safeName(`${base}.pdf`), "application/pdf");
-  return jpg.length;
-}
 
 export interface PaperJob { title: string; info: string; base: string; sheets: () => Promise<TemplateResult[]> }
-/** 머리의 [보기·인쇄] · [이미지로 저장](문항 리포트 · 출제 통계가 같은 부품 — 같은 차례, 보통 단추). why = 꺼진 까닭(본문 whyId 에 글로도), st.busy = 만드는 중 */
-export function paperBtns(app: App, st: { busy: boolean }, job: () => PaperJob, why: string, whyId: string, off = !!why): TemplateResult {
+/** 머리의 [보기·인쇄](주 단추) · [PDF로 저장](pdf 를 줄 때만) · [이미지로 저장](문항 리포트 · 출제 통계가 같은 부품 — 어느 화면 머리든 이 차례, 총괄 12-31). head 의 primary 칸에 넣는다. why = 꺼진 까닭(본문 whyId 에 글로도), st.busy = 만드는 중 */
+export function paperBtns(app: App, st: { busy: boolean }, job: () => PaperJob, why: string, whyId: string, off = !!why, pdf?: () => unknown): TemplateResult {
   const run = async (f: (p: PaperJob, sheets: TemplateResult[]) => unknown) => {
     if (st.busy) return;
     st.busy = true; app.redraw();
     try { const p = job(); await f(p, await p.sheets()); } catch (e) { toast(errMsg(e), "bad"); } finally { st.busy = false; app.redraw(); }
   };
-  const btn = (label: string, f: (p: PaperJob, sheets: TemplateResult[]) => unknown) => html`<button class="btn" ?disabled=${st.busy || off} title=${why || nothing} aria-describedby=${why ? whyId : nothing} @click=${() => void run(f)}>${label}</button>`;
-  return html`${btn("보기·인쇄", (p, sheets) => openPaperOne({ title: p.title, label: p.info, pages: () => html`${sheets}` }))}
-    ${btn("이미지로 저장", async (p, sheets) => { const n = await savePaperPng(sheets, p.base); toast(n > 1 ? `이미지 ${n}장을 저장했습니다.` : "이미지를 저장했습니다.", "ok"); })}`;
+  const btn = (label: string, go: () => unknown, cls = "btn") => html`<button class=${cls} ?disabled=${st.busy || off} title=${why || nothing} aria-describedby=${why ? whyId : nothing} @click=${() => void go()}>${label}</button>`;
+  return html`${btn("보기·인쇄", () => run((p, sheets) => openPaperOne({ title: p.title, label: p.info, pages: () => html`${sheets}`, file: p.base, css: krFontCss })), "btn pri")}
+    ${pdf ? btn("PDF로 저장", pdf) : nothing}
+    ${btn("이미지로 저장", () => run(async (p, sheets) => { const n = await savePaperPng(sheets, p.base); toast(n > 1 ? `이미지 ${n}장을 저장했습니다.` : "이미지를 저장했습니다.", "ok"); }))}`;
 }

@@ -15,12 +15,14 @@ import { admInfoAllowed, admInfoForNew, admInfoOf } from "../../lib/admission_in
 import { type BulkResult, NEW_AREAS, newStudentAccess } from "../../lib/new_student.ts";
 import { admRegScope, mustRegCenter, newRegScope, regPickRows } from "../../lib/student_adm_reg.ts";
 import { enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
+import { quitMove } from "../../lib/class_quit.ts";
 import { expireLinks, lockLink } from "../../lib/admission_link.ts";
 import { loadOne } from "../../lib/student_one.ts";
 import records from "./records.ts";
 import { studentHistory } from "../../lib/student_history.ts";
 import { tabSummary } from "../../lib/student_summary.ts";
 import { withNumber, withSame } from "../../lib/same_tag.ts";
+import { classTextCol, ready0060 } from "../../lib/class_sci.ts";
 
 const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
 const KO: Record<string, string> = {
@@ -111,7 +113,7 @@ async function saveSciTrack({ tx, ws, access, me }: Ctx, studentId: string, body
   const year = Number(body.school_year);
   if (!Number.isInteger(year) || year < 2000 || year > 2100) fail("입시 학년도를 확인하세요(예: 2028).");
   const status = body.status === "done" ? "done" : "active";
-  if (status === "active" && (await tx`select status from people.students where id = ${s.id} for share`)[0]?.status !== "active") fail("보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.", 409, "archived"); // 새 등록·다시 관리만 막음(입시 목록은 보관 아닌 학생만 — #220 검수 5), 끝냄은 받음. 여러 명 등록의 existing_id 줄도 여기를 탐. 줄을 잠그고 지금 상태로 봄(보관과 차례 — lib/student_live.ts)
+  if (status === "active" && (await tx`select status from people.students where id = ${s.id} for share`)[0]?.status !== "active") fail("명단에서 뺀 학생입니다. 명단에 다시 넣으면 입시에 등록할 수 있습니다.", 409, "archived"); // 새 등록·다시 관리만 막음(입시 목록은 보관 아닌 학생만 — #220 검수 5), 끝냄은 받음. 여러 명 등록의 existing_id 줄도 여기를 탐. 줄을 잠그고 지금 상태로 봄(보관과 차례 — lib/student_live.ts)
   // 새로 등록할 때의 구분(작업공간 A · 검수 낮음 3 — 한 명·여러 명 등록이 같은 선택): 입시 관리(기본) / 생기부 진단만(입시 칸을 꺼진 채로 만듦)
   const admWork = body.adm_work === undefined || body.adm_work === "manage" ? "manage" : body.adm_work === "record" ? "record" : fail("입시 구분은 입시 관리·생기부 진단만 중에서 고르세요.");
   // 학생 화면에서 '학년도'는 입시 학년도에만 쓴다(검수 M-2) — 변경 기록에도 '입시 N학년도'로 남긴다
@@ -206,9 +208,8 @@ export default [
         : [];
       const active_classes = seeClass || ROLE_RANK[access!.role] >= ROLE_RANK.admin
         ? await tx`select e.course_id::int as course_id, c.name as course, c.active as course_active,
-                          e.class_id::int as class_id, coalesce(k.name, '') as class_name
-                   from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}
-                   left join class.classes k on k.id = e.class_id
+                          e.class_id::int as class_id, ${classTextCol(tx, await ready0060(tx))} as class_name
+                   from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws} left join class.classes k on k.id = e.class_id
                    where e.student_id = ${s.id} and e.status = 'active'
                    order by c.active desc, c.sort, c.name`
         : [];
@@ -356,7 +357,7 @@ export default [
         fail("실전특강 반 정리 여부는 참·거짓으로 보내 주세요.");
       }
       const leaveClasses = body.leave_classes === true;
-      const RESTORE_DUP = "같은 학생(이름·동명 번호·센터·학교가 같음)이 이미 명단에 있어 보관을 풀 수 없습니다. 명단에 있는 학생을 먼저 보관하거나, 이 학생의 동명 번호를 바꾼 뒤 다시 하세요.";
+      const RESTORE_DUP = "같은 학생(이름·동명 번호·센터·학교가 같음)이 이미 명단에 있어 다시 넣을 수 없습니다. 명단에 있는 학생을 먼저 명단에서 빼거나, 이 학생의 동명 번호를 바꾼 뒤 다시 하세요.";
       if (!archived && s.status !== "active"
           && await sameStudent(tx, ws, { name: s.name, name_no: s.name_no, center_id: s.center_id, school_name: s.school_name }, String(s.id))) fail(RESTORE_DUP, 409, "same_student");
       try {
@@ -370,7 +371,7 @@ export default [
       let leftClasses = 0;
       if (archived && leaveClasses) {
         const activeEnrolls = await tx`
-          select e.course_id::int as course_id, c.name as course
+          select e.course_id::int as course_id, c.name as course, e.class_id::int as class_id
           from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}
           where e.student_id = ${s.id} and e.status = 'active'
           order by e.course_id
@@ -381,10 +382,8 @@ export default [
             where student_id = ${s.id} and status = 'active'
               and course_id = any(${activeEnrolls.map((e) => e.course_id)}::bigint[])`;
           for (const e of activeEnrolls) {
-            await enrollLog(tx, me.email, ws, {
-              what: "수강 빼기", course_id: e.course_id as number, course: String(e.course), student_id: String(s.id),
-              changes: { "수강 상태": [STATUS_KO.active, STATUS_KO.left] },
-            });
+            const at = { course_id: e.course_id as number, student_id: String(s.id) }, day = await quitMove(tx, me.email, at, { left: true, cls: e.class_id as number | null, day: null, note: "명단에서 뺌" });
+            await enrollLog(tx, me.email, ws, { what: "수강 빼기", ...at, course: String(e.course), changes: { "수강 상태": [STATUS_KO.active, STATUS_KO.left], ...(day ? { "그만둔 날": ["", day] } : {}) } });
           }
           leftClasses = activeEnrolls.length;
         }

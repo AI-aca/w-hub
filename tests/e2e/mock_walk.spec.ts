@@ -1,6 +1,6 @@
 // 모의고사를 선생님이 하는 일 순서로 화면에서 끝까지(PC 1707) — 걸음마다 누른 수 · 새로 고쳐도 값이 남는지 · 계산이 손 계산과 같은지.
 //   시험 만들기 → 문항·만점(배점)·영역·환산 설정 → 학생 넣기 → 점수 넣기(손 입력 · 엑셀 붙여넣기) → 종합성적 · 석차 · 환산
-//   → 학생별 추이 → 학교별 커트라인 설정 → 학생 화면의 모의고사 탭.
+//   → 학생별 점수 변화 → 학교별 커트라인 설정 → 학생 화면의 모의고사 탭.
 //   누른 수 = 단추·링크·탭·고르기 한 번(글자 넣기는 따로). 새로 고침 확인은 page.reload() 뒤 화면 값.
 // 자료는 모두 가상(학생 가명 · 시험 DB 의 가명 센터). 모의고사 영역은 이 시험 DB 에만 켠다. 사진은 SHOTS_DIR 아래 mock_walk/.
 import { execFileSync } from "node:child_process";
@@ -94,6 +94,7 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   await items("수학", [["대수", 10], ["기하", 10]]);
   await items("과학", [["물리", 15], ["화학", 15]]);
   await expect(page.getByText("환산 만점: 수학 24 + 과학 20 = 44")).toBeVisible();
+  await expect(page.getByTestId("full-odd"), "200 이 아니면 알림").toContainText("이 시험의 환산 만점은 44점입니다");
   await shot(page, "04_문항_만점", true);
   await page.reload(); await idle(page);
   await expect(page.getByLabel("시행일")).toHaveValue("2026-12-20");
@@ -162,7 +163,7 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   const got5: Record<string, string[]> = {};
   for (const n of STU) {
     const cells = (await tt.locator("tbody tr").filter({ hasText: n }).locator("td").allInnerTexts()).map((x) => x.trim());
-    const v = cells.slice(5); // 번호·이름·센터·학년·반 뒤: 대수 3칸 · 기하 3칸 · 수학 합계 3칸 · 물리 3 · 화학 3 · 과학 합계 3 · 총점 3 · 환산 3
+    const v = cells.slice(6); // 번호·이름·센터·학교·학년·반 뒤: 대수 3칸 · 기하 3칸 · 수학 합계 3칸 · 물리 3 · 화학 3 · 과학 합계 3 · 총점 3 · 환산 3
     got5[n] = [v[6], v[15], v[18], v[21], v[22]];
   }
   const pct = await Promise.all(STU.map(async (n) => (await tt.locator("tbody tr").filter({ hasText: n }).locator("td").last().innerText()).trim()));
@@ -194,9 +195,8 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   await press(ad.getByText("모두 고르기"));
   await press(ad.getByRole("button", { name: "4명 넣기" }));
   await expect(page.locator("table.mki tbody tr")).toHaveCount(4);
-  // 1차에 적은 학년(갑·을 중2)이 2차에 채워짐, 1차에 학년이 없고 명부 입학 연도도 없는 병·정은 빈칸(총괄 결정 2)
-  await expect(page.getByLabel(`${STU[0]} 학년`)).toHaveValue("중2");
-  await expect(page.getByLabel(`${STU[1]} 학년`)).toHaveValue("중2");
+  // 시행일 · 명부 입학 연도가 없어 모두 빈칸(1차에 적은 학년을 가져오지 않음, 원장님 결정 12-30) → 갑 · 을은 손으로 중2
+  for (const n of STU.slice(0, 2)) { await expect(page.getByLabel(`${n} 학년`)).toHaveValue(""); await pick(page.getByLabel(`${n} 학년`), "중2"); await saved(page); }
   await expect(page.getByLabel(`${STU[2]} 학년`)).toHaveValue("");
   await press(page.getByRole("tab", { name: "전체" }));
   await press(sc(STU[0], "수학", 1));
@@ -206,9 +206,9 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   });
   await saved(page);
   await expect(page.locator("#toasts")).toContainText("16칸을 붙여넣어 저장했습니다");
-  done("6-0. 2차 시험(복사) 만들고 점수 붙여넣기", "-", "앞 차수 복사 칸은 처음부터 켜짐 · 1차 학년(중2)이 2차에 채워짐");
+  done("6-0. 2차 시험(복사) 만들고 점수 붙여넣기", "-", "앞 차수 복사 칸은 처음부터 켜짐 · 학년은 빈칸이라 손으로 중2");
 
-  // 6. 학생별 추이: [성적 추이] → 학생 탭(기본) → 첫 학생(갑) — 1차 39.6(1등) · 2차 35.2(2등)
+  // 6. 학생별 점수 변화: [성적 추이] → 학생 탭(기본) → 첫 학생(갑) — 1차 39.6(1등) · 2차 35.2(2등)
   await press(side(page, "성적 추이"));
   await idle(page);
   const tr = page.getByRole("table", { name: "학생 성적 추이" });
@@ -223,7 +223,7 @@ test("모의고사 걷기(1707)", async ({ page }) => {
   expect([r1[0], r2[0]]).toEqual(["1차", "2차"]);
   expect(r1.join(" "), "1차 환산 39.6 · 1등").toMatch(/^1차 39\.6 1 \/ 4 25\.0%/);
   expect(r2.join(" "), "2차 환산 35.2 · 2등").toMatch(/^2차 35\.2 2 \/ 4 50\.0%/);
-  done("6. 학생별 추이", "-", "1차 39.6·1등 · 2차 35.2·2등(손 계산과 같음)");
+  done("6. 학생별 점수 변화", "-", "1차 39.6·1등 · 2차 35.2·2등(손 계산과 같음)");
 
   // 7. 학교별 커트라인: 2차 [모의고사 설정] → [+ 커트라인] → 이름 · 수학 20 · 과학 15 → 총점 35 → 새로 고침 → 성적표에 컷
   await press(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "모의고사 설정" }));

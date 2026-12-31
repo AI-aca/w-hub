@@ -132,7 +132,7 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A live_check_test.ts)
           (cd tests/server && npx deno test -A hwpx_engine_test.ts hwpx_ref_test.ts hwpx_source_test.ts hwpx_tidy_test.ts exam_ai_look_test.ts)
           (cd tests/server && npx deno test -A diag_exam_rules_test.ts)
-          (cd tests/server && npx deno test -A rich_text_test.ts diag_parse_test.ts diag_dates_test.ts blank_last_test.ts)
+          (cd tests/server && npx deno test -A rich_text_test.ts diag_parse_test.ts diag_dates_test.ts blank_last_test.ts class_week_days_test.ts open_at_test.ts)
       - name: 옮겨 오기 시험
         # 서버 시험이 실패해도 돈다(한 시험이 다른 결과를 가리지 않게). run 은 그대로 빨강. 그 앞(설치·타입·구조·DB 준비)이 실패하면 지금처럼 멈춘다.
         if: ${{ !cancelled() && steps.dbprep.outcome == 'success' }}
@@ -187,8 +187,8 @@ jobs:
       - name: 시험 DB 준비
         run: psql -q -v ON_ERROR_STOP=1 -c "create role anon nologin; create role authenticated nologin;"
       - name: 화면 시험 ${{ matrix.shard }}/4
-        # 단계 시간 한도 60분(③ — 걸린 run 이 job 기본 한도 360분을 먹지 않게)
-        timeout-minutes: 60
+        # 단계 시간 한도 80분(③ — 걸린 run 이 job 기본 한도 360분을 먹지 않게)
+        timeout-minutes: 80
         run: |
           bash tests/local/db_reset.sh
           npx playwright install --with-deps chromium

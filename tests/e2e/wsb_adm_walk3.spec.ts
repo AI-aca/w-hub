@@ -1,7 +1,7 @@
 // 작업공간 B 걷기 3 입시(외고·국제고) — 앞 걷기 둘이 걷지 않은 곳: 문자 복사 · 공통과제 · 반려 · 인쇄(인쇄 모양까지), 선생님 일 차례로(PC 1707).
 //   [문자 복사](지원·합격 목록) → 그 글의 링크로 학생이 들어옴 → 학생 공통과제 답 저장 · 인쇄 → 자소서 최종 제출
 //   → 면접 목록 '공통과제 답' 칸 · 학생 면접 화면 공통과제 답 카드 → 자소서 기반 예상질문 → 인쇄 → 자소서 보기 인쇄
-//   → 관리 [최종 제출 반려] → 학생 칸이 다시 열림 → 다시 최종 제출 → 학생 자소서 인쇄.
+//   → 관리 [다시 고치게 돌려주기] → 학생 칸이 다시 열림 → 다시 최종 제출 → 학생 자소서 인쇄.
 //   인쇄는 인쇄 창을 열지 않고(window.print 바꿔 둠) 인쇄 모양(print 매체)에서 종이만 찍히는지 보고 사진을 남긴다.
 //   자료는 모두 가상(이름 · 학교). 입시 영역 · 가짜 AI 키 · 지시문은 이 시험 DB 에만 넣고 끝에 지운다. 사진은 작업공간 이름을 가린다.
 import { execFileSync } from "node:child_process";
@@ -79,7 +79,7 @@ async function teacher(page: Page, email: string, name: string) {
   await page.goto(`/#/${WS}/home`);
   await idle(page);
 }
-/** [인쇄·PDF]·[인쇄] → 인쇄 종이 → 인쇄 모양(print 매체)에서 종이 밖은 안 찍힘 · 사진 → 인쇄 끝. 돌려줌 = 종이 글 */
+/** [인쇄]·[인쇄] → 인쇄 종이 → 인쇄 모양(print 매체)에서 종이 밖은 안 찍힘 · 사진 → 인쇄 끝. 돌려줌 = 종이 글 */
 async function printShot(page: Page, btn: Locator, name: string, want: string[]): Promise<string> {
   await page.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
   await press(btn);
@@ -130,8 +130,8 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await idle(page);
   await expect(row(page, NAME)).toHaveCount(1);
   await shot(page, "01_지원합격_목록");
-  await press(row(page, NAME).getByRole("button", { name: new RegExp(`${NAME}.*문자 복사`) }));
-  await expect(page.locator("#toasts")).toContainText("배포용 문자 내용과 링크가 복사되었습니다.");
+  await press(row(page, NAME).getByRole("button", { name: new RegExp(`${NAME}.*문자에 붙일 글 복사`) }));
+  await expect(page.locator("#toasts")).toContainText("문자 글과 링크를 복사했습니다.");
   await expect.poll(copied).toContain("?student=");
   const sms = await copied();
   S.smsLines = sms.split("\n").length;
@@ -143,7 +143,7 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await shot(page, "02_문자복사_알림");
   done("1. 지원·합격 → 학생 줄 [문자 복사]", "-", `문자 ${S.smsLines}줄 · 첫 줄 꼴 ${S.smsHead}`);
 
-  // 2. 학생: 문자 글의 링크로 들어옴 → 자기 이름 · 공통과제 연습 → 답 저장 → [인쇄·PDF]
+  // 2. 학생: 문자 글의 링크로 들어옴 → 자기 이름 · 공통과제 연습 → 답 저장 → [인쇄]
   await prepare(sp);
   await sp.goto(link);
   await idle(sp);
@@ -164,7 +164,7 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await sp.getByLabel("내 과제 및 예상질문 연습").getByRole("button", { name: "연습하기" }).first().click();
   await expect(sp.getByLabel("공통과제 1 내 답"), "새로 고친 뒤 답").toHaveValue(ASG);
   await shot(sp, "04_학생_공통과제_답");
-  S.asgPaper = await printShot(sp, sp.getByRole("button", { name: "인쇄·PDF" }), "05_학생_공통과제_인쇄모양", ["공통과제", NAME, ASG]);
+  S.asgPaper = await printShot(sp, sp.getByRole("button", { name: "인쇄", exact: true }), "05_학생_공통과제_인쇄모양", ["공통과제", NAME, ASG]);
   await sp.getByRole("button", { name: "← 닫기" }).click();
   done("2. 학생: 문자의 링크 → 과제 및 예상질문 연습 → 공통과제 답 저장 → 인쇄·PDF", "답 남음", `학생 카드: ${String(S.stuCard).slice(0, 80)}`);
 
@@ -181,7 +181,7 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await expect(sp.locator("body")).toContainText("최종 제출 완료");
   done("3. 학생: 자소서 쓰기 · 저장 · 최종 제출", "최종 제출 남음");
 
-  // 4. 선생님 면접 목록 '공통과제 답' 칸 → 학생 면접 화면 공통과제 답 카드 → 자소서 기반 질문 만들기 → [인쇄·PDF]
+  // 4. 선생님 면접 목록 '공통과제 답' 칸 → 학생 면접 화면 공통과제 답 카드 → 자소서 기반 질문 만들기 → [인쇄]
   await press(top(page, "면접"));
   await idle(page);
   await expect(row(page, NAME)).not.toContainText("…", { timeout: 30_000 });
@@ -195,32 +195,32 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await press(ac.locator("summary"));
   await expect(ac).toContainText(ASG);
   const kinds = page.getByRole("tablist", { name: "예상질문 종류" });
-  await press(kinds.getByRole("tab", { name: /자소서 기반/ }));
+  await press(kinds.getByRole("tab", { name: /자소서로 만든/ }));
   await press(page.getByRole("button", { name: "질문 만들기", exact: true }).first());
   await press(page.getByRole("dialog").getByRole("button", { name: "만들기" }));
   await expect(page.getByText("가상 AI 면접 질문 1").first()).toBeVisible({ timeout: 90_000 });
   await shot(page, "07_면접_공통과제카드_질문");
-  S.ivPaper = await printShot(page, page.getByRole("button", { name: "인쇄·PDF" }).first(), "08_면접_예상질문_인쇄모양", ["가상 AI 면접 질문 1", NAME]);
+  S.ivPaper = await printShot(page, page.getByRole("button", { name: "인쇄", exact: true }).first(), "08_면접_예상질문_인쇄모양", ["가상 AI 면접 질문 1", NAME]);
   done("4. 면접 목록(공통과제 답 1/1) → 학생 → 공통과제 답 카드 → 자소서 기반 질문 만들기 → 인쇄·PDF", "질문 남음");
 
-  // 5. 자소서 보기 → [인쇄·PDF]
+  // 5. 자소서 보기 → [인쇄]
   await page.goto(`/#/${WS}/essay/${S.sid}/${S.tid}/view`);
   await idle(page);
   await expect(page.locator(".content")).toContainText(TXT);
   await shot(page, "09_자소서보기");
-  S.evPaper = await printShot(page, page.locator(".head").getByRole("button", { name: "인쇄·PDF" }), "10_자소서보기_인쇄모양", ["자기소개서", NAME, TXT, SCH]);
+  S.evPaper = await printShot(page, page.locator(".head").getByRole("button", { name: "인쇄", exact: true }), "10_자소서보기_인쇄모양", ["자기소개서", NAME, TXT, SCH]);
   done("5. 자소서 보기 → 인쇄·PDF", "-");
 
-  // 6. 관리: 첨삭 화면 [최종 제출 반려] → 작성중 → 학생 칸이 다시 열림 → 고쳐 쓰고 다시 최종 제출
+  // 6. 관리: 첨삭 화면 [다시 고치게 돌려주기] → 작성중 → 학생 칸이 다시 열림 → 고쳐 쓰고 다시 최종 제출
   await page.goto(`/#/${WS}/essay/${S.sid}/${S.tid}`);
   await idle(page);
   S.headBefore = await flat(page.locator(".head"));
-  await press(page.getByRole("button", { name: /최종 제출 반려/ }));
-  const rj = dlg(page, "최종 제출 반려");
+  await press(page.getByRole("button", { name: /다시 고치게 돌려주기/ }));
+  const rj = dlg(page, "다시 고치게 돌려주기");
   await expect(rj).toBeVisible();
   S.rejectAsk = await flat(rj);
   await shot(page, "11_반려_묻기");
-  await press(rj.getByRole("button", { name: "반려" }));
+  await press(rj.getByRole("button", { name: "돌려주기", exact: true }));
   await expect(page.locator(".head")).toContainText("작성중");
   await page.reload(); await idle(page);
   await expect(page.locator(".head"), "새로 고친 뒤 작성중").toContainText("작성중");
@@ -242,14 +242,14 @@ test("(나-3) 문자 복사 → 학생 링크 · 공통과제 · 최종 제출 �
   await expect(sp.locator("body")).toContainText("최종 제출 완료");
   await page.reload(); await idle(page);
   await expect(page.locator(".head")).toContainText("최종");
-  done("6. 관리: 최종 제출 반려(묻기 → 반려) → 학생 다시 쓰고 최종 제출", "작성중 → 최종제출", `묻는 글: ${S.rejectAsk}`);
+  done("6. 관리: 다시 고치게 돌려주기(묻기 → 반려) → 학생 다시 쓰고 최종 제출", "작성중 → 최종제출", `묻는 글: ${S.rejectAsk}`);
 
-  // 7. 학생: 내 자소서 '자소서 보기' [보기] → [인쇄·PDF]
+  // 7. 학생: 내 자소서 '자소서 보기' [보기] → [인쇄]
   await sp.reload(); await idle(sp);
   await press(sp.getByLabel("내 자소서").getByRole("button", { name: "보기", exact: true }));
   await expect(sp.locator(".adm-ev")).toContainText(TXT2);
   await shot(sp, "14a_학생_자소서보기");
-  S.stuEvPaper = await printShot(sp, sp.getByRole("button", { name: "인쇄·PDF" }).first(), "14b_학생_자소서_인쇄모양", ["자기소개서", NAME, TXT2]);
+  S.stuEvPaper = await printShot(sp, sp.getByRole("button", { name: "인쇄", exact: true }).first(), "14b_학생_자소서_인쇄모양", ["자기소개서", NAME, TXT2]);
   done("7. 학생: 자소서 보기 → 인쇄·PDF", "-");
   // 종이 글 · 학생 화면 글에는 작업공간 이름이 들어가므로 기록(공개 CI 로그)에 남기지 않고 길이만
   console.log("PAPERS 글자 수", [S.asgPaper, S.ivPaper, S.evPaper, S.stuEvPaper].map((x) => String(x).length).join(" · "));

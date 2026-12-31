@@ -46,7 +46,7 @@ for (const [ws, ko] of [["weiz", "작업공간A"], ["yonsei", "작업공간B"]])
     await page.goto("/");
     await loginAs(page, "owner@test.kr", "원장");
     await page.goto(`/#/${ws}/apply/settings`);
-    const card = page.getByLabel("엑셀 백업", { exact: true });
+    const card = page.getByLabel("엑셀로 내보내기", { exact: true });
     await expect(card).toBeVisible({ timeout: 30_000 });
     if (!BEFORE) await expect(card).toContainText(LINE);
     await shot(page, `${ko}_1_설정칸`);

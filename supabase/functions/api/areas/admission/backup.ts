@@ -132,13 +132,15 @@ export default [
       // 예상질문 종류 칸: 작업공간 A 생기부 기반은 기준까지('생기부(영재학교용)' · '생기부(과학고용)', 항목 116 (나)) — 두 묶음이 섞이지 않게.
       //   자소서 기반은 영재학교용 묶음만 '자소서(영재학교용)'(두 학교 학생의 과학고용 묶음은 '자소서' — 학생마다 학교를 다시 읽지 않음)
       const iqKo = (r: { kind: string; basis: string }) => (splitBasis(ws, r.kind as IqKind) || (r.kind === "ps" && r.basis === "gifted") ? setKo(ws, r.kind as IqKind, r.basis as IqBasis) : KIND[r.kind] ?? r.kind);
+      // 질문 제목 앞 그림 글자는 엑셀에서만 뗀다(화면 nopic.ts 와 같은 까닭). 저장된 제목은 학생 답을 질문에 잇는 열쇠라 그대로 둔다
+      const qt = (r: { question_title?: unknown }) => String(r.question_title ?? "").replace(/^📝\s*/u, "");
       const all = [
         // 작업공간 B 는 그 화면의 칸으로(과학고 · 영재학교 이름의 빈 칸이 나오고 학급이 없었다). 합불은 서류 · 최종 두 칸
         fo ? sheetOf("학생", ["학생", "학교", "학생 연락처", "학부모 연락처", "학급", "입시 학년도", "입시 관리", "학생 상태", "참고용", "지원학교", "담당 선생님", "서류 전형", "최종 합격", "자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
-          stu.map((r) => [who(r), r.school_name, String(r.student_phone), String(r.parent_phone), r.cls, r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "사용 중" : "보관", yn(r.ref), r.targets,
+          stu.map((r) => [who(r), r.school_name, String(r.student_phone), String(r.parent_phone), r.cls, r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "명단에 있음" : "명단에서 뺌", yn(r.ref), r.targets,
             r.teacher, r.r1, r.rf, r.essay_status, yn(r.lock), r.note, r.smemo])) : sheetOf("학생", ["학생", "센터", "학교", "학생 연락처", "학부모 연락처", "입시 학년도", "입시 관리", "학생 상태", "참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 선생님",
           "영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종", "자소서 상태", "영재학교 자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
-          stu.map((r) => [who(r), r.center, r.school_name, String(r.student_phone), String(r.parent_phone), r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "사용 중" : "보관", yn(r.ref), r.gs, r.targets,
+          stu.map((r) => [who(r), r.center, r.school_name, String(r.student_phone), String(r.parent_phone), r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "명단에 있음" : "명단에서 뺌", yn(r.ref), r.gs, r.targets,
             r.math, r.sci, r.teacher, r.g1, r.g2, r.gf, r.r1, r.r2, r.rf, r.essay_status, r.gs ? r.gifted_essay_status : "", yn(r.lock), r.note, r.smemo])),
         sheetOf("자소서", ["학생", "입시 학년도", "학교", "문항", "쓴 사람", "저장 시각", "내용"],
           essays.map((r) => [who(r), r.school_year, r.school_name, r.question_label, r.writer, r.at, r.content])),
@@ -148,18 +150,18 @@ export default [
         sheetOf("첨삭", ["학생", "입시 학년도", "학교", "문항", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"],
           anns.map((r) => [who(r), r.school_year, r.school_name, r.question_label, r.quote, r.occurrence, r.color, r.memo, r.created_by_role, r.at])),
         sheetOf("예상질문", ["학생", "입시 학년도", "종류", "기준", "만든 시각", "질문(JSON)"], ivs.map((r) => [who(r), r.school_year, iqKo(r as never), r.base_version, r.at, r.q])),
-        sheetOf("예상질문 답", ["학생", "입시 학년도", "종류", "질문 제목", "고친 시각", "답"], ans.map((r) => [who(r), r.school_year, iqKo(r as never), r.question_title, r.at, r.answer])),
+        sheetOf("예상질문 답", ["학생", "입시 학년도", "종류", "질문 제목", "고친 시각", "답"], ans.map((r) => [who(r), r.school_year, iqKo(r as never), qt(r), r.at, r.answer])),
         sheetOf("예상질문 첨삭", ["학생", "입시 학년도", "종류", "질문 제목", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"],
-          ians.map((r) => [who(r), r.school_year, iqKo(r as never), r.question_title, r.quote, r.occurrence, r.color, r.memo, r.created_by, r.at])),
+          ians.map((r) => [who(r), r.school_year, iqKo(r as never), qt(r), r.quote, r.occurrence, r.color, r.memo, r.created_by, r.at])),
         ...(fo ? [sheetOf("공통과제 답", ["학생", "입시 학년도", "과제", "고친 시각", "답"], asg.map((r) => [who(r), r.school_year, r.label, r.at, r.answer]))] : []),
         sheetOf("모의면접 일정", ["학생", "입시 학년도", ...(fo ? [] : ["학교 구분"]), "날짜", "구분", "시각", "면접관", "차수"],
           mocks.map((r) => [who(r), r.school_year, ...(fo ? [] : [r.kind === "gifted" ? "영재학교" : "과학고"]), r.day, r.category, r.slot_time, r.interviewer, `${r.round}차`])),
         ...(fo ? [sheetOf("공통면접질문", ["입시 학년도", "지원학교", "질문"], cqs.map((r) => [r.school_year, r.school_name, r.question])),
           sheetOf("공통과제", ["입시 학년도", "과제", "내용"], tasks.map((r) => [r.school_year, r.label, r.content]))] : []),
-        sheetOf("생기부 파일", ["학생", "반영 학기", "파일 이름", "업로드한 시각", "숨김", "바꾼 글자"],
+        sheetOf("생기부 파일", ["학생", "반영 학기", "파일 이름", "업로드한 시각", "숨김", "읽은 글"],
           files.map((r) => [who(r), r.stage, r.file_name, r.at, r.status === "archived" ? "숨김" : "", r.text])),
         // 작업공간 B 의 그 글은 선생님이 쓴 총평(메모 report_md)이다
-        sheetOf("진단", ["학생", "반영 학기", "종류", "점수", "내신 관문", "빠진 학기 있음", "숨김", "진단 시각", fo ? "총평" : "옛 과학고 보고서", "근거(JSON)"],
+        sheetOf("진단", ["학생", "반영 학기", "종류", "점수", "내신으로 지원", "빠진 학기 있음", "숨김", "진단 시각", fo ? "총평" : "옛 과학고 보고서", "근거(JSON)"],
           diags.map((r) => [who(r), r.stage, r.engine === "sci" ? "옛 과학고 채점" : r.engine === "foreign" ? "외고 160점 채점" : "생기부 진단", r.total, r.gate_status, yn(r.missing_terms), r.status === "archived" ? "숨김" : "", r.at, r.report, r.ex])),
         sheetOf("자소서 문항 설정", ["학교", "학년도", "띄어쓰기 포함", "문항", "문항 내용", "글자 제한", "세부 항목"],
           qs.map((r) => [r.school_name, r.school_year ?? "기본", r.include_spaces ? "예" : "아니오", r.label, r.content, r.limit_chars, r.details])),

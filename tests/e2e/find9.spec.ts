@@ -63,7 +63,7 @@ async function press(page: Page, did: string, shot = ""): Promise<void> {
   await row.click();
 }
 /** 화면에 보이는 이름이 기록 이름과 다른 것(lib/action_names.ts) */
-const SHOWN: Record<string, string> = { "업무 일정 저장": "일정 저장", "주차 일괄 생성": "주차 한꺼번에 만들기" };
+const SHOWN: Record<string, string> = { "업무 일정 저장": "일정 저장", "주차 일괄 생성": "여러 주 수업 한꺼번에 만들기" };
 const h1 = (page: Page) => page.locator(".main h1").first();
 const tab = (page: Page, name: string): Locator => page.locator(".main").getByRole("tab", { name, exact: true });
 const body = (page: Page) => page.locator(".main table tbody tr");
@@ -73,7 +73,7 @@ test("이어서 하기 › 입시: 합불 · 입시 정보 · 끝냄은 지원·
   await start(page);
   const a = S.adm;
   const name = "가상학생11", isApply = async (y: number) => {
-    await expect(h1(page)).toContainText("합격·링크");
+    await expect(h1(page)).toContainText("지원 결과");
     await expect(page).toHaveURL(new RegExp(`/apply\\?y=${y}&s=${a.student_id}`));
     await expect(body(page)).toHaveCount(1);
     await expect(body(page).first()).toContainText(name);
@@ -118,7 +118,7 @@ test("이어서 하기 › 실전특강 · 모의고사: 진도 · 조치 · 시
   await start(page);
   // 조치 기록: 실제로 남긴 기록 → 관리 대상(전체 — 막 조치한 줄도 보임)
   clear();
-  const al = ((await api(request, "alertsTerm", { term_id: S.term })).alerts as J[]).find((x) => x.student_id === S.ids[0])!; // 화면의 [기록 남기기]와 같게 그 경보에
+  const al = ((await api(request, "alertsTerm", { term_id: S.term })).alerts as J[]).find((x) => x.student_id === S.ids[0])!; // 화면의 [조치 기록 쓰기]와 같게 그 경보에
   await api(request, "followupSave", { term_id: S.term, student_id: S.ids[0], subject_id: al.subject_id, staff_id: null, on_date: TODAY, kind: "보충수업", body: "가상 보충 40분", alert_key: al.id });
   await press(page, "조치 기록", "2_홈_조치기록");
   await expect(h1(page)).toHaveText("평가");
@@ -137,12 +137,12 @@ test("이어서 하기 › 실전특강 · 모의고사: 진도 · 조치 · 시
   await shots(page, "2_누른화면_진도_과학");
   for (const [area, act, d, title, t] of [
     ["class", "업무 일정 저장", { on_date: S.sesDay }, "수업 현황", "달력"],
-    ["class", "시간표 요약 저장", {}, "시간표", "요일 틀"],
-    ["class", "시간표 상세 저장", { session_id: S.ses, on_date: S.sesDay }, "시간표", "날짜별 회차"],
-    ["class", "휴강 저장", { session_id: S.ses, on_date: S.sesDay }, "시간표", "날짜별 회차"],
-    ["class", "주차 일괄 생성", {}, "시간표", "날짜별 회차"],
+    ["class", "시간표 요약 저장", {}, "시간표", "요일별 시간표"],
+    ["class", "시간표 상세 저장", { session_id: S.ses, on_date: S.sesDay }, "시간표", "날짜별 수업"],
+    ["class", "휴강 저장", { session_id: S.ses, on_date: S.sesDay }, "시간표", "날짜별 수업"],
+    ["class", "주차 일괄 생성", {}, "시간표", "날짜별 수업"],
     ["scores_weekly", "리포트 총평 저장", { k: 1 }, "학생 리포트", "리포트"],
-    ["scores_weekly", "지망 학교 저장", {}, "평가", "반 명단"],
+    ["scores_weekly", "지망 학교 저장", {}, "평가", "반별 성적"],
   ] as [string, string, J, string, string][]) {
     only(area, act, { [area === "class" ? "term_id" : "term"]: S.term, ...d });
     await press(page, SHOWN[act] ?? act);

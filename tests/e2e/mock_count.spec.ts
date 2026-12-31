@@ -1,11 +1,12 @@
 // 모의고사 걷기(12-25)에서 나온 고침 일곱(총괄 결정 1~7)을 화면에서 확인(PC 1707×897). 자료는 모두 가상.
 //   1: 인원 = 점수가 하나라도 있는 학생 수 — 성적 추이의 석차 뒤 인원 · 반 · 센터 평균의 인원 · 성적표 2쪽 '응시 n명 기준'과 아래 안내 줄
 //      추이의 석차 뒤 인원은 그 과목(값)이 있는 학생 수, 성적표 평균 칩의 인원과 '10명 미만' 규칙도 점수가 있는 학생만
-//   2: 엑셀로 만든 새 시험의 학년을 같은 학년도 앞 차수에서 채움(자세한 갈래는 서버 시험 tests/server/mock_import_test.ts)
+//   2: 엑셀로 만든 새 시험은 시행일이 없어 학년이 빈칸(시행일이 있으면 그날의 학교 학년 — 서버 시험 tests/server/mock_import_test.ts)
 //   3: 일괄 PDF · 이미지에서 점수가 하나도 없는 학생은 빼고, 내보내기 전에 '점수가 없어 뺀 학생 n명: 이름'
 //   4: 점수 없는 막대는 0.0 이 아니라 '-'(막대 없음)
 //   5: 만점 넘는 값이 거절되어 앞 값으로 돌아오면 빨강도 지움
 //   6: 새 시험 만들기 창에서 학년도를 바꾸면 차수와 '복사할 시험'이 그 학년도 것으로
+//   8: 앞 차수를 복사해 만든 직후 환산 만점과 영역이 빈 문항 수를 알리고, 설정 화면의 만점은 점수에 드는 문항만으로
 //   7: 나눠 넣기의 센터 이름은 파일에 적힌 그대로(띄어쓰기 유지)
 // 사진은 SHOTS_DIR 아래 mock_count/.
 import { execFileSync } from "node:child_process";
@@ -15,6 +16,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { toolSheets } from "../../web/src/areas/scores/tool";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
+import { prPhoto } from "./pr_photo";
 
 const expect = expect0.configure({ timeout: 20_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
@@ -56,7 +58,8 @@ test.beforeAll(async () => {
     const it = (s: "math" | "sci") => ITEMS[s].map(([no, max]) => ({ id: null, no, area: g.exam.areas[s][0], max }));
     await call(rq, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: g.exam.school_year, round: g.exam.round, title: g.exam.title, date: null, conv: g.exam.conv, memo: "", areas: g.exam.areas,
       in_mock_total: true, class_session_id: null, items: { math: it("math"), sci: it("sci") }, cutoffs: [] });
-    g = await call(rq, "mockTakerAdd", { id, student_ids: who, grades: Object.fromEntries(who.map((x, i) => [x, i === 12 ? "중3" : "중1"])) });
+    g = await call(rq, "mockTakerAdd", { id, student_ids: who });
+    sql(`update assess.attempts set grade_at = case when student_id = '${ids[12]}' then '중3' else '중1' end where assessment_id = ${id}`); // 학년은 자료로 바로 적는다(시행일이 없는 시험)
     const cells = g.takers.flatMap((t: J) => {
       const i = ids.indexOf(t.student_id);
       if (i >= (small ? 9 : 11)) return [];
@@ -153,8 +156,8 @@ test("4: 점수가 없는 막대는 '-' — 하나도 없는 학생은 셋 다, 
 test("3: 일괄 PDF — 점수가 하나도 없는 학생은 빼고 이름을 미리 보여 줌, 모두 없으면 내려받지 않음", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, `${S.e2}/report?c=${encodeURIComponent("센터 2")}`);
-  await page.getByRole("button", { name: "일괄 PDF (ZIP)" }).click();
-  const dlg = page.getByRole("dialog", { name: "일괄 PDF (ZIP)" });
+  await page.getByRole("button", { name: "모두 PDF로 받기" }).click();
+  const dlg = page.getByRole("dialog", { name: "모두 PDF로 받기" });
   await expect(dlg).toBeVisible();
   await page.waitForTimeout(400); // 여는 움직임(사진용)
   await shot(page, "3_일괄_PDF");
@@ -167,7 +170,7 @@ test("3: 일괄 PDF — 점수가 하나도 없는 학생은 빼고 이름을 �
   // 중3 = 점수 없는 13 하나뿐
   await page.goto(`/#/weiz/mock/${S.e2}/report?g=${encodeURIComponent("중3")}`);
   await expect(page.locator(".mk-rp-list tbody tr")).toHaveCount(1);
-  await page.getByRole("button", { name: "일괄 이미지 (ZIP)" }).click();
+  await page.getByRole("button", { name: "모두 이미지로 받기" }).click();
   await expect(page.getByText("점수가 없어 뺀 학생 1명: 가상인원13")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
@@ -220,15 +223,15 @@ test("7: 엑셀 나눠 넣기의 센터 이름은 파일에 적힌 그대로, �
     rows: [{ name: NAMES[0], center: "센터 1", m: [7], s: [5] }, { name: NAMES[1], center: "센터 1", m: [6], s: [4] }, { name: NAMES[9], center: "센터 2", m: [8], s: [3] }], avg: { m: [7], s: [4] } }));
   await page.locator("input[type=file]").setInputFiles({ name: "가상.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(file) });
   const sel = page.locator(".mk-imp").getByLabel("센터", { exact: true });
-  await expect(page.locator(".mk-imp")).toContainText("넣을 칸 6 /");
+  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 6 /");
   await sel.scrollIntoViewIfNeeded();
   await sel.selectOption({ index: 1 });
-  await expect(page.locator(".mk-imp")).toContainText("넣을 칸 4 /");
+  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 4 /");
   await shot(page, "7_나눠넣기_센터");
   expect(await sel.locator("option").allTextContents()).toEqual(["전체 센터", "센터 1", "센터 2"]);
 });
 
-test("2: 엑셀로 만든 새 시험 — 학년이 같은 학년도 앞 차수에서 채워짐", async ({ page }) => {
+test("2: 엑셀로 만든 새 시험 — 시행일이 없어 학년은 빈칸(앞 차수 학년을 가져오지 않음)", async ({ page }) => {
   await open(page, `${S.e2}/manage`);
   const file = xlsxBytes(toolSheets({ year: 2028, round: 3, title: "가상 3차 모의고사", items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [],
     rows: NAMES.map((name, i) => ({ name, center: i < 9 ? "센터 1" : "센터 2", m: [i % 10], s: [5] })), avg: { m: [5], s: [5] } }));
@@ -237,11 +240,48 @@ test("2: 엑셀로 만든 새 시험 — 학년이 같은 학년도 앞 차수�
   await page.getByRole("button", { name: "가져오기 실행" }).click();
   await page.getByRole("dialog", { name: "가져오기 실행" }).getByRole("button", { name: "가져오기", exact: true }).click();
   await expect(page.locator(".mk-imp")).toContainText("넣음: 바뀐 칸 26개");
+  await expect(page.getByTestId("mock-about")).toContainText("환산 만점은 18.7점입니다(수학 10점 × 1.2 + 과학 10점 × 2/3). 보통은 200점입니다."); // 넣은 뒤에도 남음
+  await shot(page, "2_엑셀_새시험_환산만점");
+  await prPhoto(page, 872, "import-full");
   await page.locator("tr", { hasText: "가상 3차 모의고사" }).getByRole("link", { name: "열기" }).click();
   await expect(page).toHaveURL(/\/input/);
-  await expect(page.getByLabel(`${NAMES[0]} 학년`, { exact: true })).toHaveValue("중1");
+  await expect(page.getByLabel(`${NAMES[0]} 학년`, { exact: true })).toHaveValue("");
   const last = page.getByLabel(`${NAMES[12]} 학년`, { exact: true });
-  await expect(last).toHaveValue("중3");
+  await expect(last).toHaveValue("");
   await expect(page.getByText("1개 파일을 가져왔습니다.")).toHaveCount(0);
   await shot(page, "2_엑셀_새시험_학년");
+  // 시행일을 넣으면 학년이 빈칸인 줄만 그날의 학교 학년으로 채우고, 채운 수를 알림(입학 연도를 모르는 학생은 빈칸 그대로)
+  sql(`update people.students set entry_year = 2026 where name in ('${NAMES[0]}', '${NAMES[1]}')`);
+  await page.goto(page.url().replace(/\/mock\/(\d+)\/.*$/, "/mock/$1/settings"));
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await page.getByLabel("시행일").fill("2027-03-01");
+  await page.getByLabel("시행일").blur();
+  await expect(page.locator("#toasts")).toContainText("학년이 비어 있던 2명을 채웠습니다.");
+  await shot(page, "2_시행일_학년채움");
+  await page.goto(page.url().replace(/\/mock\/(\d+)\/.*$/, "/mock/$1/input"));
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await expect(page.getByLabel(`${NAMES[0]} 학년`, { exact: true })).toHaveValue("중2");
+  await expect(page.getByLabel(`${NAMES[1]} 학년`, { exact: true })).toHaveValue("중2");
+  await expect(last).toHaveValue("");
+});
+
+test("8: 앞 차수를 복사해 만들면 환산 만점 · 영역이 빈 문항을 바로 알림", async ({ page, request }) => {
+  const id = (await call(request, "mockCreate", { school_year: 2032, round: 1, title: "가상 1차 모의고사" })).id;
+  await call(request, "mockItemAdd", { id, subject: "math", items: [{ no: "1", area: "대수", max: 60 }, { no: "2", area: "기하", max: 40 }, { no: "3", area: "", max: 5 }] });
+  await call(request, "mockItemAdd", { id, subject: "sci", items: [{ no: "1", area: "물리", max: 100 }] });
+  await open(page, `${id}/manage`);
+  await page.getByRole("button", { name: "+ 새 시험 만들기" }).first().click();
+  const dlg = page.getByRole("dialog", { name: "새 시험 만들기" });
+  await dlg.getByLabel("학년도").fill("2032");
+  await expect(dlg).toContainText("1차 시험의 문항 구성");
+  await dlg.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings/);
+  const note = page.locator("#toasts");
+  await expect(note).toContainText("환산 만점은 186.7점입니다(수학 100점 × 1.2 + 과학 100점 × 2/3)");
+  await expect(note).toContainText("영역이 빈 문항 1개(수학 1)는 점수와 만점에 들어가지 않습니다.");
+  await expect(page.getByTestId("area-none")).toContainText("영역이 빈 문항 1개(수학 1)");
+  await expect(page.getByTestId("full-odd")).toContainText("186.7점"); // 빈 영역 5점까지 세면 192.7
+  await expect(page.getByLabel("환산 비율(수학)").or(page.locator("[data-f='conv.math']")).first()).toHaveValue("1.2");
+  await shot(page, "8_앞차수_복사_환산만점");
+  await prPhoto(page, 872, "copy-full");
 });

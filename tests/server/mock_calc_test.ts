@@ -8,6 +8,7 @@ import * as O0 from "./wmock/calc_original.js";
 // deno-lint-ignore no-explicit-any
 const O: any = O0; // 원본은 타입 없는 JS 라 그대로 받는다
 import * as W from "../../supabase/functions/api/lib/mock_calc.ts";
+import { gradeOnDay } from "../../supabase/functions/api/lib/mock_grade.ts";
 import { mockSchoolYear, pickYear } from "../../supabase/functions/api/lib/year_pick.ts";
 
 const SEEDS = [20261130, 4242, 77];
@@ -72,12 +73,23 @@ function avgWant(ex: any, k: any) {
   return (i: number) => O.avgList(min, k, i).map((a: W.AvgLine) => ({ ...a, N: n(a.key) }));
 }
 
-let compared = 0, dropped = 0;
+/** 일부러 다름(총괄 결정 12-30): 환산 비율이 잘못된 시험은 환산 값을 비운다(원본은 0 이나 음수를 곱한 점수). 원점수 쪽 값은 원본과 같아야 한다 */
+function blankSame(got: W.Calc, want: W.Calc, at: string): void {
+  const raw = (k: W.Calc) => [k.rows.map((x) => [x.name, x.m, x.s, x.mt, x.st, x.tot]), Object.entries(k.cols).filter(([c]) => c !== "conv"), [k.max.m, k.max.s, k.max.mt, k.max.st, k.max.tot], [k.A.m, k.A.s, k.A.mt, k.A.st, k.A.tot], k.itemAvg, k.N, k.km, k.ks];
+  deepStrictEqual(raw(got), raw(want), `${at} 원점수 쪽 다름`);
+  deepStrictEqual([got.rows.every((x) => x.conv === null && x.cm === null && x.cs === null), got.cols.conv.n, W.f1(got.A.ct), W.fmax(got.max.ct)], [true, 0, "-", "-"], `${at} 환산이 비지 않음`);
+}
+
+let compared = 0, dropped = 0, blanked = 0;
 for (const seed of SEEDS) {
   Deno.test(`원본 calc·cutPct·학년 석차·avgList·표시와 차이 0 (씨앗 ${seed}, ${CASES}건)`, () => {
     const r = rng(seed);
     for (let n = 0; n < CASES; n++) {
       const ex = makeExam(r);
+      if (W.badRatios(ex.config.conv).length) { // 비운 것을 본 뒤, 비율만 맞는 값으로 바꿔 나머지 대조를 그대로 이어 간다
+        blankSame(W.calc(structuredClone(ex) as W.MockExam), O.calc(structuredClone(ex)), `씨앗 ${seed} ${n}번째 자료`);
+        ex.config.conv = { math: "1.2", sci: "2/3" }; blanked++;
+      }
       const want = O.calc(structuredClone(ex)), got = W.calc(structuredClone(ex) as W.MockExam);
       deepStrictEqual(got, want, `씨앗 ${seed} ${n}번째 자료 calc 다름`);
       for (const key of Object.keys(want.cols)) {
@@ -106,8 +118,9 @@ for (const seed of SEEDS) {
 }
 
 Deno.test("대조 건수 기록", () => {
-  console.log(`[계산 대조] 씨앗 ${SEEDS.join(",")} · 자료 ${compared}건 · 차이 0 · 점수 없는 줄 때문에 원본과 달리 빠진 학년 ${dropped}개`);
+  console.log(`[계산 대조] 씨앗 ${SEEDS.join(",")} · 자료 ${compared}건 · 차이 0 · 점수 없는 줄 때문에 원본과 달리 빠진 학년 ${dropped}개 · 비율이 잘못돼 환산을 비운 자료 ${blanked}건`);
   strictEqual(compared, SEEDS.length * CASES);
+  strictEqual(blanked > 0, true, "잘못된 비율 자료도 섞여 있어야 함");
 });
 
 Deno.test("점수 칸 검사: 빈칸·0·소수·음수·숫자 아님·만점 초과(만점 그대로는 통과)", () => {
@@ -175,6 +188,51 @@ Deno.test("종합성적 손셈: 환산 · 합계 · 석차 · 백분위 · 평�
   const none = W.calc(ex([], "1.2", "2/3")), one = W.calc(ex([["가", 40, 30]], "1.2", "2/3"));
   deepStrictEqual([none.N, W.f1(none.A.ct)], [0, "-"]);
   deepStrictEqual(see(one, "conv"), [["68.0", 1, "100.0%"]]);
+});
+
+// 환산 비율이 잘못 저장된 시험("0" · 글 · "1/0"): 0 을 곱한 틀린 환산 점수 · 석차를 내지 않고 비운다(화면 · 엑셀은 '비율 오류', 총괄 결정 12-30). 원점수 쪽은 그대로
+Deno.test("잘못된 환산 비율: 한쪽만 잘못돼도 환산 점수 · 석차 · 만점 · 평균이 비고 총점 석차는 그대로", () => {
+  const ex = (math: string, sci: string): W.MockExam => ({
+    config: { math: { areas: ["대수"], items: [{ no: "1", area: "대수", max: 50 }] }, sci: { areas: ["물리"], items: [{ no: "1", area: "물리", max: 60 }] }, conv: { math, sci }, cutoffs: [{ name: "가상", math: 30, sci: 20 }] },
+    students: ([["가", 40, 30], ["나", null, 45], ["다", 45, null]] as [string, number | null, number | null][]).map(([name, m, s]) => ({ name, center: "센터 1", grade: "중2", m: [m], s: [s] })),
+  });
+  const good = W.calc(ex("1.2", "2/3"));
+  for (const [m, s, why] of [["0", "2/3", ['수학 "0"']], ["1.2", "가상글", ['과학 "가상글"']], ["1/0", "2/3", ['수학 "1/0"']], ["-1", "", ['수학 "-1"', '과학 ""']]] as [string, string, string[]][]) {
+    const k = W.calc(ex(m, s));
+    deepStrictEqual([k.cols.conv.v, k.cols.conv.rk, k.cols.conv.pct, k.cols.conv.n], [[null, null, null], [null, null, null], [null, null, null], 0], `${m} · ${s}`);
+    deepStrictEqual([W.fmax(k.max.ct), W.f1(k.A.ct), k.cuts[0].pt], ["-", "-", null], `${m} · ${s} 만점 · 평균 · 커트라인`);
+    deepStrictEqual([k.cols.tot.rk, k.cols.mt.rk], [good.cols.tot.rk, good.cols.mt.rk], "원점수 석차는 그대로");
+    deepStrictEqual(W.badRatios({ math: m, sci: s }), why);
+  }
+  deepStrictEqual(W.badRatios({}), [], "적지 않은 비율은 처음 값(1.2 · 2/3)");
+});
+Deno.test("두 시험 차이 글: 0.0 으로 보이지만 같지 않은 차이는 말로 — '커트라인 이상' · '오른 학생' 수와 어긋나 보이지 않음", () => {
+  deepStrictEqual([0, 0.03, -0.03, 0.05, -0.05, 40, -20, -10.03, 110.1 - 100.1 - 10].map(W.cutGap), ["0.0", "0.1 미만 넘음", "0.1 미만 모자람", "+0.1", "−0.1", "+40.0", "−20.0", "−10.0", "0.0"]);
+  deepStrictEqual([0, 0.03, -0.03, 6.7, -6.7].map(W.upDown), ["0.0", "0.1 미만 오름", "0.1 미만 내림", "▲6.7", "▼6.7"]);
+  deepStrictEqual([0, 0.03, -0.004, 40, -0.05].map(W.gapFmt), ["0.0", "0.00", "0.000", "0.0", "0.0"]);
+  // −1점에서 +1점까지 0.001점 간격: '0.0' · 더하기 · '넘음'은 커트라인 이상일 때만, 빼기 · '모자람'은 아닐 때만
+  for (let i = -1000; i <= 1000; i++) { const t = W.cutGap(i / 1000); strictEqual(/^0\.0$|^\+|넘음/.test(t), i >= 0, `${i / 1000} → ${t}`); strictEqual(t === "0.0", i === 0); }
+});
+Deno.test("성적표 '합격 안전선 n곳': 보이는 한 자리가 아니라 원래 값으로 견줌 — 149.96 은 150.0 으로 보여도 넘은 것이 아님", () => {
+  const at = (m: number, s: number, cutM: number | null): { all: number; over: number; near: number } => W.cutsPassed(W.calc({
+    config: { math: { areas: ["대수"], items: [{ no: "1", area: "대수", max: 100 }] }, sci: { areas: ["물리"], items: [{ no: "1", area: "물리", max: 100 }] }, conv: { math: "1", sci: "1" },
+      cutoffs: [{ name: "가상 갑", math: cutM, sci: cutM == null ? 150 : 150 - cutM }, { name: "가상 빈 줄", math: null, sci: null }] },
+    students: [{ name: "가", center: "센터 1", grade: "중2", m: [m], s: [s] }] }), 0);
+  // 환산 총점 = 100 + 과학, 안전선 총점 150.0
+  for (const [total, over, near] of [[149.94, 0, 0], [149.95, 0, 1], [149.96, 0, 1], [150, 1, 0], [150.04, 1, 0]]) deepStrictEqual(at(100, Number((total - 100).toFixed(2)), 90), { all: 1, over, near }, String(total));
+  // 총점은 넘어도 수학 환산이 모자라면 넘은 것이 아님. 수학이 0.1점 미만 모자라 같은 값으로 보이면 near
+  deepStrictEqual([at(80, 90, 90), at(89.96, 90, 90), at(90, 90, 90), at(80, 90, null)], [{ all: 1, over: 0, near: 0 }, { all: 1, over: 0, near: 1 }, { all: 1, over: 1, near: 0 }, { all: 1, over: 1, near: 0 }]);
+});
+
+Deno.test("응시자 학년 = 시험 본 날의 학교 학년: 2월 28일 · 3월 1일 · 시행일 없음 · 입학 연도 모름 · 모의고사 학년 밖", () => {
+  strictEqual(gradeOnDay(2025, "2026-02-28"), "중1");
+  strictEqual(gradeOnDay(2025, "2026-03-01"), "중2");
+  strictEqual(gradeOnDay(2025, "2025-11-15"), "중1");
+  strictEqual(gradeOnDay(2025, "2025-02-28"), "초6");
+  strictEqual(gradeOnDay(2025, "2028-02-29"), "중3");
+  for (const d of ["2028-03-01", "2024-02-28"]) strictEqual(gradeOnDay(2025, d), null, "고1 · 초5 는 모의고사 학년이 아님");
+  for (const d of [null, undefined, "", "2026"]) strictEqual(gradeOnDay(2025, d), null, "시행일 없음");
+  for (const e of [null, undefined]) strictEqual(gradeOnDay(e, "2026-03-01"), null, "입학 연도 모름");
 });
 
 // 모의고사 학년도(원장님 2026-12-30): N학년도 = N−2년 9월 ~ N−1년 7월. 8월은 새 학년도 쪽(총괄). 날짜마다 값을 박아 둔다

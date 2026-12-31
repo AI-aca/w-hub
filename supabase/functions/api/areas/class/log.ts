@@ -18,6 +18,7 @@ import { sameNames, tagged } from "../../lib/same_name.ts";
 import { ENROLL_ACTIONS } from "../../lib/class_log.ts";
 import { SKIP_ACTION } from "../../lib/class_mock.ts";
 import { changeLogReady, FIELD_KO, kindKo, type Target, TARGET_KO, valueKo } from "../../lib/class_change.ts";
+import { holdEnroll } from "../../lib/class_follow.ts";
 import { LATER, type ULog, undoWhy } from "../../lib/class_undo.ts";
 import { lockCell, logRecords, mockInfo } from "../weekly/actions.ts";
 import { type Field, lockStudents, putRecord, recVal } from "../../lib/weekly_cell.ts";
@@ -159,8 +160,9 @@ export default [
       if (!(await changeLogReady(tx))) fail("바뀐 내역 저장을 아직 쓸 수 없어 되돌릴 수 없습니다.", 503, "not_ready");
       const read = async () => (await tx`select ${COLS(tx)} from class.change_log l where l.id = ${id} and l.workspace_id = ${ws}`)[0] as unknown as (ULog & { row_new: boolean }) | undefined;
       const judge = async (l: ULog) => { const w = (await undoWhy(tx, ws, me, [l])).get(l.id); if (w) fail(w.msg, w.status, w.code); };
-      const L0 = await read();
+      let L0 = await read();
       if (!L0) fail("없는 기록입니다.", 404, "not_found");
+      if (L0!.target === "record") { await holdEnroll(tx, L0!.course_id, [String(L0!.student_id)]); L0 = await read(); } // 그사이 반이 옮겨져 기록이 새 칸으로 갔으면 그 칸으로
       await judge(L0!);
       const f = String(L0!.field);
       // 같은 칸 저장과 같은 잠금(성적: 회차 줄 → 학생 / 반편성: 수강 줄 / 진도: 칸 열쇠) 뒤 다시 읽어 판정
@@ -189,10 +191,10 @@ export default [
       }
       if (L.target === "roster") {
         const acc = await areaOpen(tx, me, ws, "class", "editor");
-        const val = f === "class_id" || f === "homeroom_staff_id" ? ((L.before as { id?: unknown } | null)?.id ?? null) : L.before;
-        const r = await rosterWrite(tx, ws, me, acc, { course_id: L.course_id, student_id: L.student_id, field: f, value: val }, "undo") as Record<string, unknown>;
+        const val = f === "class_id" || f === "sci_class_id" || f === "homeroom_staff_id" ? ((L.before as { id?: unknown } | null)?.id ?? null) : L.before;
+        const r = await rosterWrite(tx, ws, me, acc, { course_id: L.course_id, term_id: L.term_id, student_id: L.student_id, field: f, value: val, ...(f === "homeroom_staff_id" && L.row_new && L.term_id != null ? { inherit: true } : {}) }, "undo") as Record<string, unknown>;
         const [lid] = await tx`select max(id)::int as id from class.change_log where course_id = ${L.course_id} and student_id = ${L.student_id} and target = 'roster' and kind = 'undo'`;
-        return { ok: true, target: "roster", field: f, value: r.value ?? null, ver: r.ver, scores: r.scores, log_id: lid?.id ?? null };
+        return { ok: true, target: "roster", field: f, value: r.value ?? null, ver: r.ver, scores: r.scores, ...(r.records ? { records: r.records } : {}), log_id: lid?.id ?? null };
       }
       // 진도 칸
       const acc = await areaOpen(tx, me, ws, "class", "editor");

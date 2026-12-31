@@ -136,7 +136,7 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   await tabOf(page, "naesin").click();
   const nae = page.getByTestId("stu-naesin");
   await expect(nae).toContainText("2회");
-  await expect(nae.locator(".kpi", { hasText: "평균 점수" })).toContainText("89.5");
+  await expect(nae.locator(".kpi", { hasText: "모든 과목 평균" })).toContainText("89.5");
   await expect(nae).toContainText("88");
   await expect(nae).toContainText("91");
   await shot(page, "5a_02_내신_1440");
@@ -161,13 +161,13 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   await expect(page.getByLabel("올린 생기부")).toBeVisible();
   await expect(page.getByLabel("진단 기록")).toBeVisible();
   await expect(page.locator(".head .hrow")).toContainText(`${Y + 2}학년도 입시`);
-  await expect(page.locator(".head .hrow").getByRole("checkbox", { name: /입시 관리/ })).toBeChecked();
+  await expect(page.locator(".head .hrow").getByRole("button", { name: /생기부 진단만 하기/ })).toBeVisible();
   await shot(page, "5a_04_생기부_1440");
   // 나머지 셋: 학년도 카드에 그 일의 줄만
   const adm = page.getByTestId("stu-adm-track");
   await tabOf(page, "apply").click();
   await expect(adm).toContainText(`${Y + 2}학년도 입시`);
-  await expect(adm).toContainText("관리 중");
+  await expect(adm).toContainText("입시 진행 중");
   await expect(adm).toContainText("지원·합격");
   await expect(adm).not.toContainText("자소서");
   await tabOf(page, "essay").click();
@@ -195,7 +195,7 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   await expect(page.getByTestId("stu-mock")).toContainText("아직 모의고사 기록이 없습니다.");
   await expect.poll(() => labels(tabs(page))).toEqual(ALL);
   for (const k of ["mock", "naesin", "class"]) await expect(tabOf(page, k).locator("small")).toHaveText("기록 없음");
-  for (const k of ["record", "essay", "interview", "apply"]) await expect(tabOf(page, k).locator("small")).toHaveText("대상 아님");
+  for (const k of ["record", "essay", "interview", "apply"]) await expect(tabOf(page, k).locator("small")).toHaveText("입시 명단에 없음");
   await expect(tabOf(page, "mock")).toHaveClass(/\bon\b/); // 흐린 탭도 열 수 있음
   await shot(page, "5a_05b_기록없음_흐린탭_1440");
   await page.goto(one(I.탭나, "naesin"));
@@ -292,10 +292,10 @@ test("실전특강 평가 요약(최종·등수·평균·약한 과목·집중�
   await loginAs(page, "owner@test.kr");
   await page.goto(one(I.탭가, "class"));
   const c = page.getByTestId("stu-course");
-  await expect(c.locator(".kpi", { hasText: "최종 점수" })).toContainText("82.4");
+  await expect(c.locator(".kpi", { hasText: "총점" })).toContainText("82.4");
   await expect(c.locator(".kpi", { hasText: "반 석차" })).toContainText("3 / 12");
   await expect(c.locator(".kpi", { hasText: "반 평균" })).toContainText("75.1");
-  await expect(c.locator(".kpi", { hasText: "약한 과목" })).toContainText("기하");
+  await expect(c.locator(".kpi", { hasText: "점수가 가장 낮은 과목" })).toContainText("기하");
   await expect(page.getByTestId("stu-focus")).toHaveText("2차 관리 대상");
   await expect(c).toContainText("1지망 가상과학고");
   await expect(c.getByRole("link", { name: "2차 · 1주 ~ 6주" })).toHaveAttribute("href", new RegExp(`#/${WS}/class/${I.term}/report/7/2\\?o=[0-9a-f-]{36}$`));
@@ -334,7 +334,7 @@ test("학생 정보는 읽는 모양 · [정보 고치기] 창 [저장] · 동�
   await expect(d.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
   for (const [w, h] of [[1440, 900], [1280, 800], [390, 844]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `5a_08_충돌복구_${w}`); }
   await page.setViewportSize({ width: 1360, height: 860 });
-  await box.getByRole("button", { name: "내 내용 유지" }).click();
+  await box.getByRole("button", { name: "내가 고친 칸만 내 내용으로" }).click();
   await expect(d).toHaveCount(0);
   let s = (await call(request, "studentGet", { id: I.탭나 })).student;
   expect([s.school_name, s.memo]).toEqual(["가상중3", "다른 분 메모"]); // 내가 고친 칸만 내 것, 나머지는 다른 분 것
@@ -345,7 +345,7 @@ test("학생 정보는 읽는 모양 · [정보 고치기] 창 [저장] · 동�
   await d.locator('input[name="school_name"]').fill("버릴 학교");
   await d.getByRole("button", { name: "저장", exact: true }).click();
   await expect(box).toBeVisible();
-  await box.getByRole("button", { name: "다시 불러오기" }).click();
+  await box.getByRole("button", { name: "다른 분 내용으로 (내 것 버림)" }).click();
   await expect(box).toHaveCount(0);
   await expect(d.locator('input[name="school_name"]')).toHaveValue("가상중3");
   await expect(d.locator('textarea[name="memo"]')).toHaveValue("다른 분 메모 2");
@@ -691,9 +691,9 @@ test("작업공간 B 보관 창: 자소서 링크 닫힘 문구도 나옴(7-B, �
   expect(j.ok).not.toBe(false);
   await open(page, "owner@test.kr", `/#/${wsB}/students/${j.id}`);
   await expect(page.getByRole("heading", { name: "B탭가" })).toBeVisible();
-  await page.locator(".head").getByRole("button", { name: "보관", exact: true }).click();
+  await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   const d = page.getByTestId("stu-archive");
-  await expect(d).toContainText("명단에서만 빠집니다");
+  await expect(d).toContainText("성적·기록은 그대로 남고");
   await expect(d).toContainText("열려 있는 학생 자소서 링크는 닫힙니다");
   await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
 });
@@ -701,7 +701,7 @@ test("작업공간 B 보관 창: 자소서 링크 닫힘 문구도 나옴(7-B, �
 test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'를 고르면 반에서도 뺌", async ({ page, request }) => {
   await open(page, "owner@test.kr", one(I.탭가));
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
-  await page.locator(".head").getByRole("button", { name: "보관", exact: true }).click();
+  await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   const d = page.getByTestId("stu-archive");
   await expect(d).toContainText("실전특강 반 1곳에 수강 중입니다");
   await expect(d).toContainText("가상 실전특강반 · A2반");
@@ -714,35 +714,40 @@ test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'
   // 열린 자소서 링크 1개 → 보관 알림에 막은 링크 수(서버 links_closed)
   const tr = (await call(request, "admEssayList")).rows.find((r: J) => r.name === "탭가").track_id;
   await call(request, "admLink", { track_id: tr });
-  await page.getByRole("dialog").getByRole("button", { name: "보관", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   await expect(page.locator(".toast.ok")).toContainText("학생 자소서 링크 1개를 닫았습니다");
   await expect(page.locator(".toast.ok")).toContainText("실전특강 반 1곳에서 뺐습니다");
-  await expect(page.locator(".head")).toContainText("보관됨");
+  await expect(page.locator(".head")).toContainText("명단에서 뺌");
   const e = (await call(request, "rosterList", { course_id: I.course })).rows.find((r: J) => r.student_id === I.탭가);
   expect(e.status).toBe("left");
   // 바뀐 내역: 학생 보관 + 실전특강 수강 빼기
   await page.goto(one(I.탭가, "history"));
-  await expect(hist(page).locator("tbody tr", { hasText: "수강 빼기" })).toContainText("실전특강 · 가상 실전특강반");
-  await expect(hist(page).locator("tbody tr", { hasText: "학생 보관" })).toBeVisible();
+  const quit = hist(page).locator("tbody tr", { hasText: "수강 빼기" }); // 한 번 뺀 것은 한 줄 — 그만둔 날(상태는 한 일의 이름이 말한다)
+  await expect(quit).toHaveCount(1);
+  await expect(quit).toContainText("실전특강 · 가상 실전특강반");
+  await expect(quit).toHaveText(/그만둔 날\s*\d{4}-\d\d-\d\d/);
+  await expect(quit).not.toContainText("→");
+  await expect(hist(page).locator("tbody tr", { hasText: "학생을 명단에서 빼기" })).toBeVisible();
+  await histIn(page); await page.setViewportSize({ width: 1707, height: 897 }); await histIn(page); await shot(page, "5a_10_빼기_바뀐내역_1707"); await page.setViewportSize({ width: 1360, height: 860 });
   // 반이 없는 학생: 함께 빼기 고르기 없음, 반은 건드리지 않음(빼지 않음을 고른 것과 같음)
   await page.goto(one(I.탭나));
-  await page.locator(".head").getByRole("button", { name: "보관", exact: true }).click();
+  await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   await expect(page.getByTestId("stu-archive")).not.toContainText("실전특강 반");
   await expect(page.getByLabel("수강 중인 실전특강 반에서도 함께 빼기")).toHaveCount(0);
-  await page.getByRole("dialog").getByRole("button", { name: "보관", exact: true }).click();
-  await expect(page.locator(".head")).toContainText("보관됨");
+  await page.getByRole("dialog").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
+  await expect(page.locator(".head")).toContainText("명단에서 뺌");
   // 반에 있지만 함께 빼기를 고르지 않음 → 반에 그대로
   await page.goto(one(I.탭다));
-  await page.locator(".head").getByRole("button", { name: "보관", exact: true }).click();
+  await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   await expect(page.getByTestId("stu-archive")).toContainText("반에는 그대로 남습니다");
-  await page.getByRole("dialog").getByRole("button", { name: "보관", exact: true }).click();
-  await expect(page.locator(".head")).toContainText("보관됨");
+  await page.getByRole("dialog").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
+  await expect(page.locator(".head")).toContainText("명단에서 뺌");
   expect((await call(request, "rosterList", { course_id: I.course })).rows.find((r: J) => r.student_id === I.탭다).status).toBe("active");
   // #193 왼쪽 명단(보관 포함): 보관한 학생은 이름 뒤 흐린 '보관' 한 마디(칩 아님)
   await page.goto(`${one(I.탭다)}?ar=1&y=all`);
   await page.reload();
   const it = page.locator(".side nav.s2 a.item", { hasText: "탭가" }); // 탭가도 위에서 보관함(명단 조건에 남는 학생)
-  await expect(it.locator(".stu-arch")).toHaveText("보관");
+  await expect(it.locator(".stu-arch")).toHaveText("명단에서 뺌");
   await expect(it.locator(".chip")).toHaveCount(0);
 });
 

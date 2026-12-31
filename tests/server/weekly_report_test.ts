@@ -187,7 +187,7 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
   eq(ga.summary.text.includes("1지망(서울과학고)은 합격 안전선보다 100.0점 높아 '안전' 구간입니다."), true);
   eq(ga.care, null, "1차 리포트에는 사후관리 한 줄 없음");
   // 모의고사 성적표: 대수 원점수 40·20·30 → 평균 30, 상위 % = 석차 ÷ 3명 = 33.3, 100, 66.7(작을수록 잘함, 문서 61 1-5)
-  eq(ga.mock.map((m: J) => [m.round, m.date]), [[1, "9/5"], [2, "9/19"], [3, "10/3"]]);
+  eq(ga.mock.map((m: J) => [m.round, m.date]), [[1, "2026-09-05"], [2, "2026-09-19"], [3, "2026-10-03"]]);
   const row = (n: string, label: string) => r(n).mock[0].rows.find((x: J) => x.label === label).c;
   eq([row("가학생", "대수").v, row("가학생", "대수").max, row("가학생", "대수").pct], [40, 40, 33.3]);
   eq([row("나학생", "대수").pct, row("다학생", "대수").pct, row("가학생", "대수").avg], [100, 66.7, 30]);
@@ -221,10 +221,8 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
 Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지난 기간 사후관리 한 줄", ...opts, fn: async () => {
   await W(owner, "classSetup", { kind: "term", course_id: I.course, name: "2차", starts_on: "2027-01-01", ends_on: "2027-06-30" });
   const t2 = (await W(owner, "classMeta")).json.terms.find((t: J) => t.name === "2차").id;
-  // 2차 평가는 같은 학년도 1회부터 모은다(0052) — 차수 셈만 보려고 1차 때 본 시험은 잠깐 뺀다(끝에 되돌림)
-  const first = (await W(viewer, "evalRounds", { term_id: t2 })).json.rounds.map((x: J) => x.assessment_id);
-  eq(first.length, 3, "2차 = 1차 때 본 시험부터");
-  await sql`update class.course_mocks set included = false where course_id = ${I.course} and assessment_id = any(${first}::bigint[])`;
+  // 2차 평가는 2차 기간(1월부터) 안에 본 시험만 모은다(0059) — 1차 때 본 시험은 들어가지 않는다
+  eq((await W(viewer, "evalRounds", { term_id: t2 })).json.rounds, [], "2차 기간에 본 시험이 아직 없음");
   const e = (await W(viewer, "reportData", { term_id: t2, class_id: I.A })).json;
   eq([e.wins, e.reports, e.mockCount], [[], [], 0], "모의 회차가 없으면 차수 없음");
   eq((await W(viewer, "mockSheet", { term_id: t2 })).json.rounds, []);
@@ -246,7 +244,6 @@ Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지�
   eq(ga.summary.text.startsWith("가학생 학생은 리포트 2차 기간(모의고사 4~6회)"), true);
   const d1 = (await W(viewer, "reportData", { term_id: t2, class_id: I.A, k: 1 })).json;
   eq(d1.reports.find((x: J) => x.student_id === I["가학생"]).care, null);
-  await sql`update class.course_mocks set included = true where course_id = ${I.course} and assessment_id = any(${first}::bigint[])`;
 }});
 
 Deno.test({ name: "모의고사 성적표: 회차·반 거르기, 석차", ...opts, fn: async () => {
@@ -292,31 +289,52 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   const c2 = { session_id: I.sess[0].math, class_id: I.A, student_id: I["나학생"] };
   await W(tch, "recordSave", { ...c2, field: "beh", value: 1 });
   const rec3 = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "성적기록").rows;
-  eq(rec3[0], ["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"]);
-  const rowOf = (n: string) => rec3.find((r: J) => r[0] === "1주" && r[3] === n && r[4] === "대수");
-  eq(rowOf("가학생").slice(0, 9), ["1주", "2026-09-05", "A반", "가학생", "대수", "지각", "", "", ""], "0 은 빈칸(원본과 같음)");
-  eq(rowOf("나학생").slice(5, 8), ["출석", "", 1], "빈 출결 = 출석, 1 이상은 숫자");
+  eq(rec3[0], ["주차", "날짜", "반", "학생", "학교", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"]);
+  const rowOf = (n: string) => rec3.find((r: J) => r[0] === "1주" && r[3] === n && r[5] === "대수");
+  eq(rowOf("가학생").toSpliced(4, 1).slice(0, 9), ["1주", "2026-09-05", "A반", "가학생", "대수", "지각", "", "", ""], "0 은 빈칸(원본과 같음)");
+  eq(rowOf("나학생").slice(6, 9), ["출석", "", 1], "빈 출결 = 출석, 1 이상은 숫자");
   // 새 셈의 두 칸(발표 횟수 · 위클리테스트)만 넣은 줄도 빠지지 않는다. 테스트 0점은 0, 안 본 것은 빈칸
   const only = async (n: string, field: string, value: number) => eq((await W(tch, "recordSave", { session_id: I.sess[1].math, class_id: I.A, student_id: I[n], field, value })).status, 200, `${n} ${field}`);
   await only("가학생", "act", 3); await only("나학생", "test", 0); await only("다학생", "test", 87.5);
   const rec4 = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "성적기록").rows;
-  eq(["가학생", "나학생", "다학생"].map((n) => rec4.find((r: J) => r[0] === "2주" && r[3] === n)?.slice(5)),
+  eq(["가학생", "나학생", "다학생"].map((n) => rec4.find((r: J) => r[0] === "2주" && r[3] === n)?.slice(6)),
     [["출석", "", "", "", "", "", 3, ""], ["출석", "", "", "", "", "", "", 0], ["출석", "", "", "", "", "", "", 87.5]], "발표만 · 테스트 0점만 · 테스트만 넣은 줄");
   // 복습 테스트 점수는 '복습 테스트' 시트에(성적기록의 '위클리테스트' 칸과 다른 값)
   const rev = async (n: string, no: number, v: J) => eq((await W(tch, "reviewSave", { term_id: I.term, subject_id: I.mathSub, student_id: I[n], no, ...v })).status, 200, `${n} 복습 ${no}차`);
   await rev("가학생", 1, { score: 82.5 }); await rev("가학생", 2, { score: 91 }); await rev("나학생", 1, { state: "미응시" });
   const revRows = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "복습 테스트").rows as unknown[][];
-  eq(revRows.slice(1).map((r) => [r[0], r[1], r[3], r[4], r[5]]), [["대수", 1, "가학생", 82.5, "응시"], ["대수", 2, "가학생", 91, "응시"], ["대수", 1, "나학생", "", "미응시"]], "복습 테스트 시트");
-  eq(sh("복습 테스트")[0], ["과목", "회", "반", "학생", "점수", "응시"]);
+  eq(revRows.slice(1).map((r) => [r[0], r[1], r[3], r[5], r[6]]), [["대수", 1, "가학생", 82.5, "응시"], ["대수", 2, "가학생", 91, "응시"], ["대수", 1, "나학생", "", "미응시"]], "복습 테스트 시트");
+  eq(sh("복습 테스트")[0], ["과목", "회", "반", "학생", "학교", "점수", "응시"]);
   const ex = sh("모의고사");
-  eq(ex[0].slice(0, 6), ["회차", "날짜", "반", "학생", "대수", "물리"]);
+  eq(ex[0].slice(0, 7), ["회차", "날짜", "반", "학생", "학교", "대수", "물리"]);
   eq(ex.length, 1 + 9, "3회 × 3명");
-  eq(ex.find((r: J) => r[0] === "1회" && r[3] === "가학생").slice(0, 6), ["1회", "2026-09-05", "A반", "가학생", 40, 30]);
+  eq(ex.find((r: J) => r[0] === "1회" && r[3] === "가학생").toSpliced(4, 1).slice(0, 6), ["1회", "2026-09-05", "A반", "가학생", 40, 30]);
   eq(sh("커트라인")[0], ["회차", ...SCHOOL_NAMES]);
   eq(sh("커트라인")[1], ["1회", 90, 90, 90, 160, 160, 160, "", ""]); eq(sh("커트라인")[3], ["3회", "", 130, 130, 150, "", "", "", ""], "학교 단위 · 커트라인 없음은 빈칸");
   eq(sh("모의고사 만점")[0], ["회차", "날짜", "대수", "물리"]);
   eq(sh("모의고사 만점")[1], ["1회", "2026-09-05", 40, 30]);
   eq(d.term, "1차");
+}});
+
+// 뒤 학기의 회차 번호는 1부터가 아니다(0059 뒤로 앞 학기에 본 시험이 빠짐). 저장한 기간이 없으면 3회씩은 번호(3k-2~3k)가 아니라 그 학기 시험의 차례로 끊는다
+Deno.test({ name: "회차가 4부터 시작하는 학기(저장한 기간 없음): 1차 리포트에 그 학기의 첫 세 시험 · 번호가 비어도 차례대로 · 1부터인 학기는 그대로", ...opts, fn: async () => {
+  await W(owner, "classSetup", { kind: "term", course_id: I.course, name: "3차", starts_on: "2027-07-01", ends_on: "2027-12-31" });
+  const t3 = (await W(owner, "classMeta")).json.terms.find((t: J) => t.name === "3차").id;
+  const nos = [4, 5, 6, 7, 9, 10], at = async (term_id: number, k: number) => (await W(viewer, "reportData", { term_id, class_id: I.A, k })).json;
+  for (const [i, no] of nos.entries()) {
+    const x = await mkRound(t3, `2027-07-${String(3 + i * 4).padStart(2, "0")}`, no);
+    await score(t3, x.math, I["가학생"], 20 + i); await score(t3, x.sci, I["가학생"], 15);
+  }
+  const first = (await W(viewer, "reportPeriods", { term_id: t3 })).json;
+  eq([first.saved, first.periods.map((p: J) => p.rounds)], [false, [[4, 5, 6], [7, 9, 10]]]);
+  for (const [k, R, say] of [[1, [4, 5, 6], "4~6"], [2, [7, 9, 10], "7·9·10"]] as [number, number[], string][]) {
+    const d = await at(t3, k), ga = d.reports.find((x: J) => x.student_id === I["가학생"]);
+    eq([d.k, d.wins[k - 1].upto, d.reports.length, ga.mock.map((m: J) => m.round), [ga.chart.from, ga.chart.to]], [k, k === 1 ? "2027-07-11" : "2027-07-23", 1, R, [R[0], R[2]]], `${k}차 성적표에 든 회차`);
+    eq(ga.summary.auto.startsWith(`가학생 학생은 리포트 ${k}차 기간(모의고사 ${say}회) 모의고사 종합 평균 `), true, ga.summary.auto);
+    eq(ga.chartNote.startsWith(`${say}회 모의고사 환산 총점은 `), true, ga.chartNote);
+  }
+  const d1 = await at(I.term, 1);
+  eq([d1.reports.length, d1.reports[0].mock.map((m: J) => m.round)], [3, [1, 2, 3]], "번호가 1부터인 학기는 그대로");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

@@ -7,7 +7,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Download, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { prShot as prPic } from "./pr_shot";
+import { near } from "./paper_near";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -85,16 +86,6 @@ async function save(page: Page, name: string, n: number, keep: string): Promise<
   for (const [i, d] of got.entries()) await d.saveAs(`${OUT}/${keep}${n > 1 ? `_${i + 1}` : ""}.${d.suggestedFilename().split(".").pop()}`);
   return got;
 }
-/** 저장한 그림과 보기 창의 종이를 같은 크기로 줄여 화소로 견줌 → 크기와 많이 다른 화소 비율(%) */
-async function near(page: Page, png: Buffer, sheet: Buffer): Promise<{ w: number; h: number; off: number }> {
-  return await page.evaluate(async ([a, b]) => {
-    const px = async (u: string) => { const i = new Image(); i.src = `data:image/png;base64,${u}`; await i.decode(); const c = document.createElement("canvas"); c.width = 397; c.height = 561; const g = c.getContext("2d")!; g.drawImage(i, 0, 0, 397, 561); return { d: g.getImageData(3, 3, 391, 555).data, w: i.width, h: i.height }; };
-    const [x, y] = [await px(a), await px(b)];
-    let off = 0;
-    for (let i = 0; i < x.d.length; i += 4) if (Math.abs(x.d[i] - y.d[i]) + Math.abs(x.d[i + 1] - y.d[i + 1]) + Math.abs(x.d[i + 2] - y.d[i + 2]) > 150) off++;
-    return { w: x.w, h: x.h, off: Math.round(off * 40000 / x.d.length) / 100 };
-  }, [png.toString("base64"), sheet.toString("base64")]);
-}
 
 for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출제통계"], ["weiz", "qreport", 2, "1-중간", "A_리포트"], ["weiz", "qreport", 3, "1-중간", "A_리포트_두문항"], ["yonsei", "qstats", 2, "1-중간", "B_출제통계"], ["yonsei", "qreport", 2, "1-중간", "B_리포트"]] as const) {
   test(`${name}: 화면 · 보기·인쇄 · 저장한 그림이 같은 구역 · 항목 · 색 · %`, async ({ page }) => {
@@ -110,9 +101,31 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
       await prShot(page, `${pr}-1280`); // 머리의 단추가 한 줄에 드는지
       await page.setViewportSize({ width: 1707, height: 897 });
     }
-    const acts = await page.locator(".head .hacts button").allTextContents();
-    expect(acts.map((x) => x.trim()).filter((x) => x === "보기·인쇄" || x === "이미지로 저장"), "같은 차례").toEqual(["보기·인쇄", "이미지로 저장"]);
-    for (const b of ["보기·인쇄", "이미지로 저장"]) await expect(page.locator(".head").getByRole("button", { name: b, exact: true }), "보통 단추").not.toHaveClass(/\bpri\b/);
+    const acts = (await page.locator(".head .hrow button").allTextContents()).map((x) => x.trim()), trio = view === "qreport" ? ["보기·인쇄", "PDF로 저장", "이미지로 저장"] : ["보기·인쇄", "이미지로 저장"];
+    expect(acts.slice(-trio.length), "어느 화면 머리든 같은 차례로 붙어 있음").toEqual(trio);
+    await expect(page.locator(".head .btn.pri"), "주 단추는 [보기·인쇄] 하나").toHaveText(["보기·인쇄"]);
+    if (pr) {
+      await prPhoto(page, 942, pr); await prPhoto(page, 942, `${pr}-1280`, 1280); await prPhoto(page, 942, `${pr}-390`, 390);
+      // 단추 묶음: 폭마다 한 줄에 그 차례로 화면 안에, 휴대폰(390) 머리는 200px 안(head_390.spec.ts 와 같은 한도 — 거기서는 고른 시험이 없어 단추 셋을 못 잰다).
+      // 글꼴 폭이 PC 마다 달라 글자 사이를 넓힌 것(.08em)으로도 잰다. 휴대폰의 단추 줄은 옆으로 미는 줄이라 넓힌 390 에서는 [보기·인쇄]만 화면 안인지 본다
+      for (const wide of [false, true]) {
+        const st = await page.addStyleTag({ content: wide ? "*{letter-spacing:.08em}" : ":root{}" });
+        for (const width of [1707, 1280, 390]) {
+          await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(400);
+          const at = `${width}${wide ? " 넓은 글꼴" : ""}`;
+          const m = await page.locator(".head .hrow").evaluate((h) => ({ btns: [...h.querySelectorAll("button")].filter((x) => ["보기·인쇄", "PDF로 저장", "이미지로 저장"].includes(x.textContent!.trim())).map((x) => { const r = x.getBoundingClientRect(); return { x: r.left, end: r.right, y: Math.round(r.top) }; }),
+            title: h.querySelector("h1")!.getBoundingClientRect().bottom, head: document.querySelector("main.main > .content")!.getBoundingClientRect().top - h.getBoundingClientRect().top }));
+          console.log(`${pr} ${at}: 머리 ${Math.round(m.head)}px`);
+          expect(new Set(m.btns.map((x) => x.y)).size, `${at}: 단추가 한 줄`).toBe(1);
+          expect(m.btns.map((x) => x.x), `${at}: 차례대로`).toEqual(m.btns.map((x) => x.x).sort((x, y) => x - y));
+          expect(wide && width === 390 ? m.btns[0]!.end : Math.max(...m.btns.map((x) => x.end)), `${at}: 화면 안`).toBeLessThanOrEqual(width);
+          if (width === 390) expect(m.head, `${at}: 머리 높이`).toBeLessThanOrEqual(200);
+          else expect(m.btns[0]!.y, `${at}: 제목과 같은 줄`).toBeLessThan(m.title);
+        }
+        await st.evaluate((e) => (e as Element).remove());
+      }
+      await page.setViewportSize({ width: 1707, height: 897 }); await page.waitForTimeout(400);
+    }
     const scr = await panels(page, view === "qstats" ? "main.main .rp-panel" : "main.main .rs-ch");
     expect(scr.map((p) => p.title)).toEqual(view === "qstats" ? ["문항 형태", ws === "weiz" ? "단원 구성" : "출처", ws === "weiz" ? "난이도 분포" : "변형 유무 분포", "유형"] : ws === "weiz" ? ["난이도 분포", "단원 구성", "유형"] : ["변형 유무 분포", "유형", "출처"]);
     for (const p of scr) { expect(p.arcs, `${p.title} 조각 색 = 목록 색`).toEqual(p.items.map((x) => x[3])); expect(new Set(p.arcs).size, `${p.title} 색이 겹치지 않음`).toBe(p.arcs.length); expect(p.items.every((x) => /^\d+%$/.test(x[2]!)), "소수점 없는 %").toBe(true); }
@@ -128,6 +141,7 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     if (kpi) expect((await pv.locator(".rp-kpi").evaluateAll((ks) => ks.map((k) => [k.querySelector("span")!.textContent, k.querySelector("b")!.textContent]))).map((x) => x.map(words)), "요약 네 칸").toEqual(kpi.map((x) => x.map(words)));
     await page.setViewportSize({ width: 1707, height: 1600 }); // 종이 한 장이 창 안에 다 들게
     await page.waitForTimeout(300);
+    await pv.locator(".pv-pages").evaluate((e: HTMLElement) => e.style.setProperty("zoom", "")); // 보기 창은 종이를 창 폭에 맞춰 키워 보인다 — 저장한 그림과는 종이(A4) 크기로 견줌
     const sheets: Buffer[] = [];
     for (const p of await pv.locator(".paper").all()) sheets.push(await p.screenshot());
     if (view === "qstats" || name.endsWith("두문항")) expect(sheets.length, "한 장").toBe(1);
@@ -153,7 +167,7 @@ test("기출 시험 목록: '마지막 저장' 칸에는 날짜만, 누가는 '�
   await expect(t.locator("tbody tr").first().locator("td").nth(at - 1)).not.toContainText("원장");
   await page.setViewportSize({ width: 1280, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "가로로 넘치지 않음").toBeLessThanOrEqual(0);
-  await prPic(page, 860, "qlist"); await prPic(page, 860, "qlist-1280", 1280);
+  await prPhoto(page, 860, "qlist"); await prPhoto(page, 860, "qlist-1280", 1280);
 });
 
 test("긴 시험(문항 60 · 긴 총평): 장마다 같은 머리 · 꼬리 · 표 머리, 문항과 총평이 빠짐없이 한 번씩, 그림 · PDF 장 수가 같음", async ({ page }) => {
@@ -173,6 +187,7 @@ test("긴 시험(문항 60 · 긴 총평): 장마다 같은 머리 · 꼬리 · 
   await page.evaluate(() => { window.print = () => {}; });
   await pv.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(page.locator("#paper-print .paper"), "인쇄도 같은 장 수").toHaveCount(n);
+  await expect(page.locator("body")).toHaveClass(/pr-paper/); // 인쇄 모양(쪽 꾸밈)까지 끝난 뒤 — 종이는 한 프레임 먼저 붙어, 그 사이에 찍으면 1쪽이 된다
   const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
   expect((pdf.match(/\/Type\s*\/Page(?!s)/g) ?? []).length, "브라우저 인쇄 쪽 수").toBe(n);
   await page.evaluate(() => { dispatchEvent(new Event("afterprint")); });

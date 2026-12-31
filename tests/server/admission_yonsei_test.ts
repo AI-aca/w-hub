@@ -161,6 +161,16 @@ Deno.test({ name: "160점 채점 저장: 음수·아주 큰·소수 출결과 �
   const tie = async (g: J) => { const r = ok200(await Y(T.yad, "admForeignSave", { student_id: S.F1, basis: { ...basis(), koreanGrades: g } })); return [r.total, ok200(await Y(T.yvw, "admForeignGet", { student_id: S.F1 })).basis.cards[2].title]; };
   eq(await tie({}), [156, "3. 동점자 사정 우선순위 [성적 없음]"], "국어·사회 성적 없음");
   eq(await tie({ "3-1": "A" }), [156, "3. 동점자 사정 우선순위 (안정)"], "한 칸이라도 있으면 원본대로");
+  // 옮겨 온 기록은 점수가 빌 수 있다(근거가 비었거나 깨짐): 점수도 근거 카드도 지어내지 않음(빈 근거를 다시 셈하면 모두 A 로 채워 160점) · 총평과 지난 기록은 그대로 보임
+  const [e] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, report_md, created_at) values (${S.F1}, 'foreign', 'ALL', null, '가상 옛 총평', now() + interval '1 second') returning id::int as id`;
+  for (const tk of [T.yvw, T.yad]) {
+    const r = ok200(await Y(tk, "admForeignGet", { student_id: S.F1 }));
+    eq([r.list[0].id, r.list[0].total, r.list[0].text], [e.id, null, "점수 없음"], "이력의 빈 점수");
+    eq([r.basis.id, r.basis.total, r.basis.tb_string, r.basis.alert, r.basis.cards, r.basis.report], [e.id, null, "", false, [], "가상 옛 총평"], "가장 최근 기록의 점수가 비었을 때");
+    const old = ok200(await Y(tk, "admForeignGet", { student_id: S.F1, diagnosis_id: r.list[1].id })).basis;
+    eq([old.total, old.cards.length], [156, 4], "지난 기록은 그대로");
+  }
+  await sql`delete from admission.diagnoses where id = ${e.id}`;
   // 같은 학생을 두 관리가 동시에 채점 저장 → 둘 다 이력으로 남음(덮어쓰지 않음, 원본도 저장마다 새 줄). 3회
   await race(["admForeignSave"], {
     rounds: 3,
@@ -277,7 +287,7 @@ async function waitJob(tk: string, id: string): Promise<J> {
 const PDF = new TextEncoder().encode("%PDF-1.4 가상 외고 생기부");
 const FO: Record<string, number> = {};
 
-Deno.test({ name: "7-D 올리기: AI 키·지시문 없으면 올리기 전에 멈춤 · 열람 403 · 입력은 올림(학기 없이 생기부 전체) → 글자로 바꾸기", ...opts, fn: async () => {
+Deno.test({ name: "7-D 올리기: AI 키·지시문 없으면 올리기 전에 멈춤 · 열람 403 · 입력은 올림(학기 없이 생기부 전체) → PDF 읽기", ...opts, fn: async () => {
   const pre = { student_id: S.F2, stage: "Z", size: PDF.length };
   eq((await Y(T.yvw, "admUploadUrl", pre)).status, 403, "열람은 못 올림");
   eq((await Y(T.yed, "admUploadUrl", pre)).json.code, "ai_off", "AI 키 없음");
@@ -320,7 +330,7 @@ Deno.test({ name: "7-D AI 자동 채점: 관리만 · 영역 1번 호출 → 서
   const j = await waitJob(T.yad, ok200(await Y(T.yad, "admDiagStart", go)).job_id);
   const want = foreignColumns(scoreForeign(FO_BASIS as unknown as ForeignRecord));
   eq([j.status, j.kind, j.result.diagnosis_id > 0], ["done", "record_fo", true], JSON.stringify(j));
-  ok(j.message.includes("AI 자동 채점을 마쳤습니다") && j.message.includes("총평 지시문이 없어"), j.message);
+  ok(/진단을 마쳤습니다: 생기부 점수 [\d.]+점 · 동점일 때 보는 성적 \S+/.test(j.message) && j.message.includes(" · 주의(") === want.alert && j.message.includes("총평 지시문이 없어"), j.message);
   eq(AI.calls.map((c) => c.kind), ["area"], "영역 호출 1번(총평 지시문 없음)");
   ok(AI.calls[0].text.includes("가상 공통 지시문") && AI.calls[0].text.includes(FO_TEXT) && !AI.calls[0].text.replace(FO_TEXT, "").includes("가상외나"), "공통+영역1+원문, 원문 밖에 학생 이름을 따로 보내지 않음");
   const [d] = await sql`select engine, stage, total::float8 as total, tb_string, alert, model, record_file_id::int as f, report_md, extracted_json from admission.diagnoses where id = ${j.result.diagnosis_id}`;
@@ -370,7 +380,7 @@ Deno.test({ name: "엑셀 백업(B): 학생 시트는 이 작업공간의 칸(�
   eq(rows("학생").find((r) => r[0] === "가상외가")![4], p.class_group, "학급");
   eq(rows("모의면접 일정").slice(1).filter((r) => r[3] === "가상구분"), [["가상외가", tr.y, "2027-08-01", "가상구분", "09:20", "가상면접관", "1차"]]);
   ok(rows("공통면접질문").some((r) => r[2] === "가상 백업 공통 질문") && rows("공통과제").some((r) => r[1] === "가상 백업 과제"));
-  eq(rows("진단")[0], ["학생", "반영 학기", "종류", "점수", "내신 관문", "빠진 학기 있음", "숨김", "진단 시각", "총평", "근거(JSON)"], "진단 시트에 과학고 이름이 없음(틀33) — 그 글은 이 작업공간의 총평");
+  eq(rows("진단")[0], ["학생", "반영 학기", "종류", "점수", "내신으로 지원", "빠진 학기 있음", "숨김", "진단 시각", "총평", "근거(JSON)"], "진단 시트에 과학고 이름이 없음(틀33) — 그 글은 이 작업공간의 총평");
   const dg = rows("진단").slice(1), rp = await sql`select coalesce(d.report_md, '') as r from admission.diagnoses d join people.students s on s.id = d.student_id where s.workspace_id = 'yonsei'`;
   eq(dg.map((r) => r[8]).sort(), rp.map((r) => r.r).sort(), "총평 칸 값은 그대로");
   const w = (ok200(await A(T.wad, "admBackup")).sheets as J[]).find((x) => x.name === "진단")!.rows as unknown[][];

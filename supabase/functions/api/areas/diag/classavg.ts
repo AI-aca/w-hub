@@ -22,12 +22,16 @@ async function load(tx: Tx, ws: string) {
       grammar::float8 as grammar, total::float8 as total, ver from assess.diag_class_avg where workspace_id = ${ws} order by grade, class_name`;
   const classes = await tx`select grade, name, is_below from assess.diag_classes where workspace_id = ${ws} and deleted_at is null order by grade, sort, id`;
   // a.kind 를 같이 적는다(시험의 kind 와 늘 같다) — 없으면 진단 줄 색인을 못 써 시험지마다 응시 줄 표 전체를 훑는다. 채점 관리 · 응시 기록 · 학급 목록도 같다
-  const recs = await tx`select a.grade_at, a.class_name, a.total_score::float8 as total, a.score_breakdown from assess.attempts a join assess.assessments x on x.id = a.assessment_id
+  const recs = await tx`select a.grade_at, a.class_name, a.total_score::float8 as total, a.max_score::float8 as max, a.score_breakdown from assess.attempts a join assess.assessments x on x.id = a.assessment_id
     where x.workspace_id = ${ws} and x.kind = 'diag' and a.kind = 'diag' and a.status = 'submitted' and a.deleted_at is null and a.total_score is not null`;
   const real: Record<string, Record<string, number | null> & { n: number }> = {};
   // graded = 학년마다 성적표에 학급 추천 · 학급 평균 비교가 나오는 응시 수(학급 없는 응시 포함) — 평균을 바꾸면 이 성적표들이 다시 계산된다고 화면이 묻는 데 씀
   const graded: Record<string, number> = {};
+  // maxes = 학년마다 응시한 시험지의 총점 만점(다른 것만, 작은 것부터). 설정은 학년 · 학급마다 한 벌이라 만점이 여럿이면 총점을 그대로 견줄 수 없다 — 화면이 알림
+  const maxes: Record<string, number[]> = {};
   for (const r of recs) {
+    const m = Number(r.max ?? 0), ms = (maxes[normGrade(r.grade_at)] ??= []);
+    if (m > 0 && !ms.includes(m)) ms.push(m);
     graded[normGrade(r.grade_at)] = (graded[normGrade(r.grade_at)] ?? 0) + 1;
     if (!r.class_name) continue;
     const k = `${normGrade(r.grade_at)}|${r.class_name}`, sc = sectionScores(r.score_breakdown);
@@ -36,10 +40,11 @@ async function load(tx: Tx, ws: string) {
     for (const c of COLS) cur[c] = (cur[c] ?? 0) + Number(sc[SEC_OF[c]] ?? 0);
   }
   for (const v of Object.values(real)) for (const k of ["total", ...COLS]) v[k] = round1((v[k] ?? 0) / v.n);
+  for (const ms of Object.values(maxes)) ms.sort((a, b) => a - b);
   const grades = [...new Set([...classes.map((c) => c.grade as string), ...avgs.map((a) => a.grade as string)])].sort();
   const stamps: Record<string, string> = {};
   for (const g of grades) stamps[g] = (await sha256(JSON.stringify(avgs.filter((a) => a.grade === g).map((a) => [a.class_name, a.ver])))).slice(0, 16);
-  return { avgs: avgs.map((a) => ({ ...a })), classes: classes.map((c) => ({ ...c })), real, grades, stamps, graded };
+  return { avgs: avgs.map((a) => ({ ...a })), classes: classes.map((c) => ({ ...c })), real, grades, stamps, graded, maxes };
 }
 const numOrNull = (v: unknown, what: string, nullable: boolean): number | null => {
   if (v == null || v === "") return nullable ? null : 0;

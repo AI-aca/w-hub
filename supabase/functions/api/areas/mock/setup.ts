@@ -9,9 +9,9 @@ import { inCenters, ROLE_RANK } from "../../lib/perm.ts";
 import { mockOwn, notMine, ownArea } from "../../lib/mock_own.ts";
 import { ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, strIn } from "../../lib/util.ts";
-import { areasOf, clearOldLink, convOf, examOf, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
+import { areasOf, clearOldLink, convOf, examOf, fillBlankGrades, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
 import {
-  areasIn, bumpExam, convIn, dupRound, examPart, itemAreaIn, itemMaxIn, itemNoIn, itemRows, lockRound, MAX_ITEMS, roundOf, sectionId, setLog, subjIn, writeSort, yearOf,
+  areaListed, areasIn, bumpExam, convIn, dupRound, examPart, itemAreaIn, itemMaxIn, itemNoIn, itemRows, lockRound, MAX_ITEMS, roundOf, sectionId, setLog, subjIn, writeSort, yearOf,
 } from "../../lib/mock_setup.ts";
 import { addAt, capCells, fromOf, isItemField, itemOut, itemWant, moveOrder, overCells, overMax, putItem, sameVal } from "../../lib/mock_setcell.ts";
 import { josa } from "../../lib/josa.ts";
@@ -26,7 +26,7 @@ export default [
   defineAction({
     // 기본 정보 칸 하나: body id · field(EXAM_FIELDS) · value · from. 영역(areas.math·areas.sci)은 목록 통째(value = 새 목록, from = 보던 목록):
     //   같은 자리의 이름이 바뀌면 이름 바꾸기로 보고 그 영역 문항도 같이 바꾼다. 목록에서 빠진 영역을 쓰는 문항이 있으면 400 area_in_use.
-    //   돌려줌: { value, exam(mockGet 의 exam 모양), ver } · 그사이 바뀜 { conflict: true, value(지금 값), exam, ver }.
+    //   돌려줌: { value, exam(mockGet 의 exam 모양), ver, filled?(시행일을 넣어 학년 빈칸을 채운 줄 수) } · 그사이 바뀜 { conflict: true, value(지금 값), exam, ver }.
     name: "mockExamCell", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me }) => {
       if (!EXAM_FIELDS.includes(b.field as ExamField)) fail("고칠 수 없는 칸입니다.");
@@ -54,13 +54,18 @@ export default [
         : typeof now === "boolean" ? b.from : b.from == null ? "" : String(b.from);
       if (!sameEV(from, now)) return await out({ conflict: true, value: now, ver: e.ver });
       const subj: Subj[] = [];
+      let filled = 0; // 시행일을 넣어 학년을 채운 줄 수
       if (f === "school_year" || f === "round") {
         const y = f === "school_year" ? want as number : e.school_year, r = f === "round" ? want as number : e.round;
         if (y !== pre.school_year || r !== pre.round) await lockRound(tx, ws, y, r); // 잠근 뒤 다른 분이 다른 칸을 바꿨으면 그 차수로 한 번 더(같은 잠금은 겹쳐도 됨)
         await dupRound(tx, ws, y, r, e.id);
         await tx`update assess.assessments set school_year = ${y}, round = ${r} where id = ${e.id}`;
       } else if (f === "title") await tx`update assess.assessments set title = ${want as string} where id = ${e.id}`;
-      else if (f === "date") await tx`update assess.assessments set date = ${(want as string) || null} where id = ${e.id}`;
+      else if (f === "date") {
+        await tx`update assess.assessments set date = ${(want as string) || null} where id = ${e.id}`;
+        filled = await fillBlankGrades(tx, e.id, me.email);
+        if (filled) subj.push("math"); // 응시 줄 학년도 바뀜 — 학년 칸 저장(mockTakerSave)처럼 수학 번호를 올려 다른 화면이 알아채게
+      }
       else if (f === "in_mock_total") { await clearOldLink(tx, e.id); await tx`update assess.assessments set in_mock_total = ${want as boolean} where id = ${e.id}`; }
       else {
         const config: Record<string, unknown> = { ...e.config, conv: { ...conv }, areas: { math: areasOf(e, "math"), sci: areasOf(e, "sci") } };
@@ -85,7 +90,7 @@ export default [
       }
       await setLog(tx, e.id, `exam.${f}`, now, want, me.email);
       const ver = await bumpExam(tx, e.id, me.email, subj);
-      return await out({ value: want, ver });
+      return await out({ value: want, ver, ...(filled ? { filled } : {}) });
     },
   }),
 
@@ -146,6 +151,7 @@ export default [
         if (got.length) return { ok: true, exists: true, items: got.map(itemOut), order: ids, moved: false, ver: e.ver };
       }
       const areas = areasOf(e, s);
+      areaListed(raw, areas, s);
       const list = raw.map((x) => {
         const no = itemNoIn(x?.no, s);
         return { no, area: itemAreaIn(x?.area, areas, s, no), max: itemMaxIn(x?.max ?? 0, s, no) };

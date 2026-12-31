@@ -69,7 +69,7 @@ function itemOf(id: number): { sb: Subj; i: number; item: Item } | null {
   return null;
 }
 
-interface Res { value: unknown; ver?: number; conflict?: boolean; deleted?: boolean; exam?: Exam; item?: Item | null; cutoff?: Cutoff | null; over?: Over[] }
+interface Res { value: unknown; ver?: number; conflict?: boolean; deleted?: boolean; exam?: Exam; filled?: number; item?: Item | null; cutoff?: Cutoff | null; over?: Over[] }
 /** 줄인 배점보다 큰 점수(누구 · 몇 점) */
 interface Over { a: number; who: string; score: number }
 /** 서버가 저장한 칸을 지금 화면 자료에 얹는다 */
@@ -106,6 +106,7 @@ const RQ = cellQueue<Q>({
     if (r.over?.length) throw new OverMax(r.over);
     if (M.id === q.exam) apply(q.kind, q.row, r);
     if (M.id === q.exam && q.field.startsWith("areas.")) void loadSheet(q.app, M.id, true); // 영역 이름을 바꾸면 서버가 그 영역 문항도 새 이름으로 바꾼다 → 문항 표도 바로 새 이름으로
+    if (r.filled) { toast(`학년이 비어 있던 ${r.filled}명을 채웠습니다.`, "ok"); if (M.id === q.exam) void loadSheet(q.app, M.id, true); } // 시행일을 넣으면 서버가 학년 빈칸을 그날의 학교 학년으로 채운다
     SD.saved(q.key, q.raw);
     return r.value;
   },
@@ -177,7 +178,7 @@ export function recalcWhy(kind: Kind, row: number, field: string, before: unknow
   const ch = `${shownVal(before)} → ${shownVal(toValue(kind, field, raw))}`;
   if (kind === "exam" && field.startsWith("conv.")) {
     const n = scored();
-    return n ? { title: "환산 비율 바꾸기", msg: `${EXAM_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이 시험에 이미 점수가 들어간 학생 ${n}명의 환산 점수와 석차 · 백분위가 새 비율로 다시 계산됩니다(종합성적 · 순위별 정리 · 성적표 · 두 시험 합계 · 성적 추이). 넣은 점수는 그대로입니다. 바꿀까요?` } : null;
+    return n ? { title: "환산 비율 바꾸기", msg: `${EXAM_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이 시험에 이미 점수가 들어간 학생 ${n}명의 환산 점수와 석차 · 상위 %가 새 비율로 다시 계산됩니다(종합성적 · 순위별 정리 · 성적표 · 두 시험 합계 · 성적 추이). 넣은 점수는 그대로입니다. 바꿀까요?` } : null;
   }
   if (kind === "exam" && field.startsWith("areas.")) {
     const n = scored();
@@ -190,7 +191,7 @@ export function recalcWhy(kind: Kind, row: number, field: string, before: unknow
   // 커트라인: 값이 있던 칸을 바꾸거나 비울 때만(처음 넣는 칸은 새 기준이 생길 뿐 바뀌는 값이 없음)
   if (kind === "cutoff" && (field === "math" || field === "sci") && txt(before) !== "") {
     const c = s.cutoffs.find((x) => x.id === row), n = scored();
-    return n && c ? { title: "커트라인 바꾸기", msg: `'${c.name}' 커트라인의 ${FIELD_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이 시험에 점수가 들어간 학생 ${n}명 기준의 이 커트라인 백분위와, 두 시험 합계 · 성적표에 보이는 커트라인 넘은 학생 수가 바뀝니다. 바꿀까요?` } : null;
+    return n && c ? { title: "커트라인 바꾸기", msg: `'${c.name}' 커트라인의 ${FIELD_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이 시험에 점수가 들어간 학생 ${n}명 기준의 이 커트라인의 상위 %와, 두 시험 합계 · 성적표에 보이는 커트라인 넘은 학생 수가 바뀝니다. 바꿀까요?` } : null;
   }
   return null;
 }
@@ -373,7 +374,7 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   if (M.sheet?.exam.id !== s.exam.id) return; // 묻는 사이 다른 시험으로 옮겼으면 넣지 않음
   // 계산 값이 바뀌는 칸(커트라인 점수 · 문항 영역)이 붙여넣기로 바뀌면 한 번 묻는다(칸 하나 저장과 같은 규칙)
   const hits = cells.filter((c) => (table === "cutoff" ? (c.field === "math" || c.field === "sci") && txt(c.from) !== "" : c.field === "area") && txt(c.value) !== txt(c.from)).length, n = hits ? scored() : 0;
-  if (n && !(await ask("붙여넣기로 계산 값 바꾸기", `붙여넣는 칸 중 ${hits}칸(${table === "cutoff" ? "커트라인 점수" : "문항 영역"})이 바뀌어, 이 시험에 점수가 들어간 학생 ${n}명의 ${table === "cutoff" ? "커트라인 백분위 · 커트라인 넘은 학생 수" : "영역 점수 · 영역 석차"}가 다시 계산됩니다. 붙여넣을까요?`, "붙여넣기"))) return;
+  if (n && !(await ask("붙여넣기로 계산 값 바꾸기", `붙여넣는 칸 중 ${hits}칸(${table === "cutoff" ? "커트라인 점수" : "문항 영역"})이 바뀌어, 이 시험에 점수가 들어간 학생 ${n}명의 ${table === "cutoff" ? "커트라인의 상위 % · 커트라인 넘은 학생 수" : "영역 점수 · 영역 석차"}가 다시 계산됩니다. 붙여넣을까요?`, "붙여넣기"))) return;
   if (cells.length) {
     const at = new Map(cells.map((c) => [`${id}:${c.table}:${c.row_id}:${c.field}`, c])), send = async () => { const x = await api<Pick<Sheet, "items" | "cutoffs"> & { changed: number }>("mockSetupPaste", { ws, id, cells }); if (M.id === id) layPasted(x); for (const k of at.keys()) SD.mine(k); return x; };
     const r = await whole(app, () => RQ.hold(send, (k, x) => { const c = at.get(k), row = c && [...x.items.math, ...x.items.sci, ...x.cutoffs].find((y) => y.id === c.row_id && (c.table === "item") === ("no" in y)); return row && row[c!.field as keyof typeof row]; }), ""); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
@@ -386,7 +387,7 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   if (table === "item") {
     const items = extra.map((x) => ({ no: x.no ?? "", area: x.area ?? "", max: numIn(x.max ?? "") ?? 0 }));
     if (items.some((x) => !ITEM_NO.test(x.no))) { toast("표 밖으로 넘친 줄의 문항번호가 1 또는 1-1 꼴이 아니라 그 줄은 넣지 않았습니다.", "bad"); return; }
-    if (await addKeyed(app, "mockItemAdd", { ws, id, subject: sb, items })) toast(`${to()}문항 ${items.length}줄을 더했습니다.`, "ok");
+    if (await addKeyed(app, "mockItemAdd", { ws, id, subject: sb, items })) { const none = items.filter((x) => !x.area).length; toast(`${to()}문항 ${items.length}줄을 더했습니다.${none ? ` 그 가운데 영역이 빈 ${none}줄은 영역을 고르기 전까지 점수와 만점에 들어가지 않습니다.` : ""}`, none ? "" : "ok", { keep: !!none }); }
   } else {
     const add = extra.filter((x) => x.name);
     if (add.length !== extra.length) toast("이름이 빈 커트라인 줄은 넣지 않았습니다.", "bad");

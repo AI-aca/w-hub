@@ -4,9 +4,11 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
+import { prShot } from "./pr_shot";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
+import { savedPdf } from "./print_audit";
 import { menuPaper, stuPaper } from "./print_engines";
 import { API, SIGN, WEB } from "./urls";
 
@@ -98,7 +100,7 @@ test("첫 화면: 메뉴 5개 · 경고 띠 · 자기 한 줄(원본 칸) · 학
   await expect(page.getByRole("note")).toHaveText("공용 PC 에서는 다 쓴 뒤 브라우저를 닫아 주세요. 이 화면의 주소는 다른 사람에게 보내지 마세요.");
   const card = page.getByLabel("내 자소서");
   // 학년도 · 학생명은 화면 맨 위 한 줄에만(같은 정보 두 번 — 항목 170 A11)
-  await expect(card.locator("dt")).toHaveText(["센터명", "현재 학교", "지원학교", "최종여부", "글자 수 현황", "자소서 보기", "쓰기"]);
+  await expect(card.locator("dt")).toHaveText(["센터명", "현재 학교", "지원학교", "최종여부", "쓴 글자 수(모든 문항)", "자소서 보기", "쓰기"]);
   await expect(page.locator(".stu-top")).toContainText("가상링학생 학생");
   await expect(card.getByRole("button", { name: "보기", exact: true }), "보기 = 글 링크").toHaveClass(/\blnk\b/);
   await expect(card).toContainText("0 / 200자");
@@ -115,7 +117,7 @@ test("자소서 쓰기: 저장 확인 줄(칩: 저장 대기·저장 불가 — 
   await expect(page.getByRole("heading", { name: "자소서 쓰기" })).toBeVisible();
   await expect(page.locator(".ps-row").filter({ hasText: "지원학교:" }), "학교가 하나면 학교 탭이 없어 학교 줄을 둔다").toHaveCount(1);
   await expect(page.getByLabel("학생 메모", { exact: true }), "기준일은 다른 곳과 같은 날짜 글(네 자리 연도)").toContainText(/\(기준일: (-|\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2})\)/);
-  await expect(page.getByText("선생님 문항별 피드백 보기 전용 영역입니다.")).toBeVisible();
+  await expect(page.getByText("아직 선생님 의견이 없습니다.")).toBeVisible();
   await page.getByLabel("자소서 글").fill("가상 학생이 링크로 쓴 첫 글입니다.");
   await page.getByRole("button", { name: "저장", exact: true }).click();
   const d = dlg(page, "자소서 저장");
@@ -177,7 +179,7 @@ test("선생님 잠금: 안내와 메모 · 칸 읽기만 · 저장·제출 단�
   await call(request, "admEssayLock", { track_id: S.t, lock: true, note: "가상 잠금 메모입니다." });
   await openStu(page);
   await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "[선생님 잠금]" })).toContainText("선생님 메모: 가상 잠금 메모입니다.");
+  await expect(page.getByRole("alert").filter({ hasText: "[지금은 못 고침]" })).toContainText("선생님 메모: 가상 잠금 메모입니다.");
   await expect(page.getByLabel("자소서 글")).toHaveAttribute("readonly", "");
   await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" })).toHaveCount(0);
@@ -236,8 +238,8 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
   await page.emulateMedia({ media: "print" });
   expect(await page.locator(".adm-ev").evaluate((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.closest(".stu-main")!.getBoundingClientRect().width)])).toEqual(await page.locator(".stu-main").evaluate((m) => [Math.round(m.getBoundingClientRect().width), Math.round(m.getBoundingClientRect().width)]));
   await page.emulateMedia({ media: "screen" });
-  // [인쇄·PDF] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 제목 · 누구 것(이름 · 학교) · 만든 날 · 머리 작업공간 자리 = 센터 이름 · 로고 없음
-  const t1 = await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF", exact: true }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
+  // [인쇄] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 제목 · 누구 것(이름 · 학교) · 만든 날 · 머리 작업공간 자리 = 센터 이름 · 로고 없음
+  const t1 = await stuPaper(page, page.getByRole("button", { name: "인쇄", exact: true }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
     await expect(pp.locator(".paper-org"), "머리 작업공간 자리 = 학생 화면 자료의 센터 이름").not.toHaveText("");
     await expect(pp).toContainText("가상 탐구 글입니다.");
     await expect(pp.locator("button")).toHaveCount(0);
@@ -250,12 +252,13 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
     await page.emulateMedia({ media: "screen" });
   });
   expect(t1).toMatch(/^\[자소서\] 가상링학생\(/);
+  await savedPdf(page, page.getByRole("button", { name: "PDF로 저장", exact: true }), `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "학생_자기소개서", /^\[자소서\] 가상링학생\(.+\)\.pdf$/); // 학생 링크 화면도 바로 파일로
   // 출력물 로고(작업공간 공통)를 올리면 학생 링크 종이 머리에도 그 로고(원장님 12-24) — 지어낸 1×1 점 그림
   await db`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height) values ('weiz', 'doc', null, 'image/png', decode(${DOT}, 'base64'), 1, 1)`;
   try {
     await page.reload();
     await page.getByRole("button", { name: "보기", exact: true }).click();
-    await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF", exact: true }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
+    await stuPaper(page, page.getByRole("button", { name: "인쇄", exact: true }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
       await expect(pp.locator(".paper-logo")).toHaveAttribute("src", `data:image/png;base64,${DOT}`);
     }, 1);
   } finally { await db`delete from core.brand_assets where workspace_id = 'weiz' and slot = 'doc' and center_id is null`; }
@@ -266,7 +269,7 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await openStu(page);
   await nav(page, "예상질문 연습").click();
   const card = page.getByLabel("내 예상질문 연습");
-  await expect(card.locator("dt")).toHaveText(["센터명", "현재 학교", "지원학교", "수학 담당", "과학 담당", "생기부 기반 연습", "자소서 기반 연습"]);
+  await expect(card.locator("dt")).toHaveText(["센터명", "현재 학교", "지원학교", "수학 선생님", "과학 선생님", "생기부로 만든 질문", "자소서로 만든 질문"]);
   await expect(card).toContainText("아직 없음");
   await card.getByRole("button", { name: "연습하기" }).click();
   await expect(page.getByLabel("고른 질문")).toContainText("가상 출제 의도 1");
@@ -285,9 +288,9 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await sizes(page, "예상질문 연습");
   await shot(page, "08_예상질문_연습");
   expect(errs, "학생 링크 예상질문 연습: 콘솔 오류 0건").toEqual([]);
-  // [인쇄·PDF] = 공용 종이 틀: 질문(꼬리 질문) | 학생 답 — 출제 의도는 넣지 않음(원본 PDF 와 같음)
-  await menuPaper(page, "자소서 기반 예상 면접 질문"); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이(연습 화면 글은 모두 noprint 라 종이가 없으면 빈 쪽)
-  await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "자소서 기반 예상 면접 질문", "가상링학생 · 가상중", async (pp) => {
+  // [인쇄] = 공용 종이 틀: 질문(꼬리 질문) | 학생 답 — 출제 의도는 넣지 않음(원본 PDF 와 같음)
+  await menuPaper(page, "자소서 예상 면접 질문"); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이(연습 화면 글은 모두 noprint 라 종이가 없으면 빈 쪽)
+  await stuPaper(page, page.getByRole("button", { name: "인쇄", exact: true }), "자소서 예상 면접 질문", "가상링학생 · 가상중", async (pp) => {
     await expect(pp.locator("tbody tr")).toHaveCount(2);
     await expect(pp).toContainText("가상 학생 면접 답입니다.");
     await expect(pp).toContainText("가상 꼬리 질문 1");
@@ -350,7 +353,7 @@ test("예상질문 동시 수정(409): 다른 창이 먼저 저장 → 저장 �
 
 // 6-14(예상질문 답 첨삭, 문서 65): 선생님이 단 첨삭(서버 admIqAnnotSave)을 학생 링크가 읽기만 — 칩 · 내 답 아래 색칠 · 질문 목록 아래 '첨삭 메모'.
 //   답을 고치면(저장 전) 바로 다시 찾아 '원문 수정됨', 되돌리면 다시 색. 선생님이 지우면 다시 열 때 상자·미리 보기 모두 사라짐. 학생은 첨삭을 바꾸는 동작을 부르지 않음.
-test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바로 '원문 수정됨' · 선생님이 지우면 숨김 · 390px", async ({ page, request }) => {
+test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바로 '학생이 글을 고침 · 자리 확인' · 선생님이 지우면 숨김 · 390px", async ({ page, request }) => {
   const title = "📝 Q1. [가상 대분류 - 가상 중분류 1] 가상 소제목 1";
   const a = await call(request, "admIqAnnotSave", { track_id: S.t, kind: "ps", question_title: title, quote: "셋째 답", occurrence: 0, color: "blue", memo: "가상 답 첨삭 메모" });
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -369,12 +372,12 @@ test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바�
   await shot(page, "15_첨삭_학생_1440");
   const orig = await ta.inputValue();
   await ta.fill("가상 고친 답입니다.");
-  await expect(notes.locator(".ps-alist li")).toContainText("원문 수정됨");
+  await expect(notes.locator(".ps-alist li")).toContainText("학생이 글을 고침 · 자리 확인");
   await expect(d.locator("mark")).toHaveCount(0);
   await expect(page.getByLabel("첨삭 미리 보기"), "칠할 곳이 없으면 같은 글을 두 번 보이지 않음").toHaveCount(0);
   await shot(page, "16_첨삭_학생_원문수정됨");
   await ta.fill(orig);
-  await expect(notes.locator(".ps-alist li")).not.toContainText("원문 수정됨");
+  await expect(notes.locator(".ps-alist li")).not.toContainText("학생이 글을 고침 · 자리 확인");
   await expect(d.locator(".an-bd mark.an-mk.blue")).toHaveText("셋째 답");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "390px 옆으로 밀리지 않음").toBe(true);
@@ -393,7 +396,7 @@ test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바�
   expect(errs, "학생 링크 답 첨삭(색 층 · 390): 콘솔 오류 0건").toEqual([]);
 });
 
-test("입학요강·기출·사용안내: 목록(보기만) · 매뉴얼 문구", async ({ page }) => {
+test("입학요강·지난 입학시험·사용안내: 목록(보기만) · 매뉴얼 문구", async ({ page }) => {
   await openStu(page);
   await nav(page, "입학요강").click();
   await expect(page.getByRole("heading", { name: "입학요강 목록" })).toBeVisible();
@@ -406,6 +409,8 @@ test("입학요강·기출·사용안내: 목록(보기만) · 매뉴얼 문구"
   await nav(page, "사용안내").click();
   await expect(page.getByRole("heading", { name: "학생 시스템 이용 매뉴얼" })).toBeVisible();
   await expect(page.locator(".stu-guide")).toContainText("2. 면접 예상질문 직접 답 쓰기 (중요)");
+  await page.getByRole("heading", { name: "2. 면접 예상질문 직접 답 쓰기 (중요)" }).scrollIntoViewIfNeeded();
+  await prShot(page, 904, "student-help");
   await expect(page.locator(".stu-guide"), "크롬 권장 글은 경고 띠에서 사용안내로 옮김(항목 170 A11)").toContainText("크롬(Chrome) 브라우저에서 쓰는 것이 가장 편합니다");
   await clean(page, "사용안내");
   await shot(page, "10_사용안내");

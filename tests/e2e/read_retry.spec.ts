@@ -133,10 +133,10 @@ test("진단 이력 읽기 실패: 그 자리 까닭 + [다시 시도]만 — �
   }
 });
 
-test("관리 대상 선생님별 대응 현황: 선생님 이름을 누르면 그 강사로 거른 표 · 선생님 고르기 칸도 그 선생님 · 같은 강사를 다시 골라도 그대로", async ({ page }) => {
+test("관리 대상 선생님별 조치 현황: 선생님 이름을 누르면 그 강사로 거른 표 · 선생님 고르기 칸도 그 선생님 · 같은 강사를 다시 골라도 그대로", async ({ page }) => {
   await open(page);
   await page.goto(`/#/${N.wsA}/class/${N.term}/care/teacher/all?f=all`);
-  const box = page.locator("main details", { hasText: "선생님별 대응 현황" });
+  const box = page.locator("main details", { hasText: "선생님별 조치 현황" });
   await box.locator("summary").click();
   const names = box.locator("tbody a.lnk");
   await expect(names.first()).toBeVisible();
@@ -146,7 +146,7 @@ test("관리 대상 선생님별 대응 현황: 선생님 이름을 누르면 �
   await expect(page).toHaveURL(/\/care\/teacher\/(?!all)[^/?]+\?/);
   const pick = page.locator(".head .cond").getByLabel("선생님", { exact: true });
   await expect(pick.locator("option:checked")).toHaveText(name);
-  await expect(page.locator("main details", { hasText: "선생님별 대응 현황" }), "한 강사를 고르면 전체 현황 칸은 없음").toHaveCount(0);
+  await expect(page.locator("main details", { hasText: "선생님별 조치 현황" }), "한 강사를 고르면 전체 현황 칸은 없음").toHaveCount(0);
   const before = await page.locator("main").innerText();
   const url = page.url();
   await pick.selectOption({ label: name });
@@ -234,7 +234,7 @@ test("학생 링크 화면 5곳: 연결을 한 번 끊음 → 그 자리에 [다
   // ② 자소서 보기(stuEssayGet)
   h.cutOnce.add("stuEssayGet");
   await page.getByLabel("내 자소서").getByRole("button", { name: "보기", exact: true }).click();
-  await stuRetry(page, "stuEssayGet", () => expect(page.getByRole("button", { name: "인쇄·PDF", exact: true })).toBeVisible());
+  await stuRetry(page, "stuEssayGet", () => expect(page.getByRole("button", { name: "인쇄", exact: true })).toBeVisible());
   await page.getByRole("button", { name: "← 닫기" }).click();
   // ③ 예상질문 연습(stuIqGet)
   await nav.getByRole("button", { name: "예상질문 연습", exact: true }).click();
@@ -299,13 +299,13 @@ test("입시 선생님 화면 5곳: 읽기 실패 → 그 자리에 [다시 시�
   await expect(page.getByLabel("공통과제 답")).toBeVisible();
   // ④ 합격 사례 › 저장된 사례: 받아 둔 목록을 보던 중 거르기를 바꿔 실패(admExList)
   await page.goto(`/#/${N.wsA}/record/exemplars`);
-  const saved = page.getByLabel("저장된 합격 사례");
-  await expect(saved.getByRole("status")).toContainText("저장된 사례");
+  const saved = page.getByLabel("저장된 문장");
+  await expect(saved.getByRole("status")).toContainText("저장된 문장");
   h.failOnce.add("admExList");
   await saved.getByLabel("합격 구분 거르기").selectOption("none");
   await expect(saved.locator(".net-here")).toContainText("새로 불러오지 못했습니다");
   await teacherRetry(page, "admExList", "main");
-  await expect(saved.getByRole("status")).toContainText("저장된 사례");
+  await expect(saved.getByRole("status")).toContainText("저장된 문장");
   // ⑤ 생기부 설정 › 지시문: 한 지시문 창을 보고 닫은 뒤 다른 지시문 창을 열 때 받기 실패(admPromptGet) — 실패 자리는 창 안(항목 170: 표 + [고치기] 창)
   await page.goto(`/#/${N.wsA}/record/settings`);
   const edits = page.getByRole("table", { name: "AI 지시문 목록" }).getByRole("button");

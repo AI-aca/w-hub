@@ -115,8 +115,7 @@ test("Ctrl 누름·가운데 누름은 링크 그대로 새 탭(옆 창 없음)"
     const next = context.waitForEvent("page");
     await nameLink(page, "옆가").click(how);
     const p = await next;
-    await p.waitForLoadState();
-    expect(p.url()).toMatch(new RegExp(`#/${WS}/class/${I.옆가}$`));
+    await expect(p).toHaveURL(new RegExp(`#/${WS}/class/${I.옆가}$`)); // 새 탭은 about:blank 로 먼저 알려진다 — 주소가 바뀔 때까지 기다린다
     await p.close();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
@@ -201,22 +200,26 @@ test("받는 중: 누른 이름만 '여는 중'(본문 옅게·띠·8초 안내 
   await page.unroute(API);
 });
 
-test("Enter = 옆 창 · Shift 누름 = 링크 그대로(옆 창 없음) · 보관된 학생도 옆 창(보관됨 칩)", async ({ page, context, request }) => {
+test("Enter = 옆 창 · Shift 누름 = 링크 그대로(옆 창 없음) · 보관된 학생도 옆 창(보관됨 칩)", async ({ page, request }) => {
   await open(page, roster());
   await nameLink(page, "옆가").focus();
   await page.keyboard.press("Enter");
   await expect(sheet(page, "옆가")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(nameLink(page, "옆가")).toBeFocused();
-  const next = context.waitForEvent("page");
+  // Shift 누름은 앱이 가로채지 않는지로 본다: 앱의 처리가 모두 끝난 뒤(window) 막히지 않은 채 그 링크에 닿았는가. 새 창을 띄우는 것은 브라우저 몫이라 여기서 멈춰 둔다 —
+  //   CI 에서 누름은 끝났는데 새 창 알림이 오지 않아 30초를 기다리다 멈춘 일이 두 번 있었다(실제로 새 탭이 열리는지는 위 Ctrl · 가운데 누름 시험이 본다)
+  const seen = page.evaluate(() => new Promise<{ shift: boolean; stopped: boolean; href: string }>((ok) => {
+    addEventListener("click", (e) => { ok({ shift: e.shiftKey, stopped: e.defaultPrevented, href: (e.target as Element).closest("a")?.getAttribute("href") ?? "" }); e.preventDefault(); }, { once: true });
+  }));
   await nameLink(page, "옆가").click({ modifiers: ["Shift"] });
-  await (await next).close();
+  expect(await seen).toEqual({ shift: true, stopped: false, href: `#/${WS}/class/${I.옆가}` });
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await call(request, "studentArchive", { id: I.옆나, archived: true, leave_classes: false });
   await page.goto(`/#/${WS}/mock/${I.mock}/input`);
   await page.goto(roster());
   await nameLink(page, "옆나").click();
-  await expect(sheet(page, "옆나").locator(".chip", { hasText: "보관됨" })).toBeVisible();
+  await expect(sheet(page, "옆나").locator(".chip", { hasText: "명단에서 뺌" })).toBeVisible();
   await page.keyboard.press("Escape");
   await call(request, "studentArchive", { id: I.옆나, archived: false });
 });

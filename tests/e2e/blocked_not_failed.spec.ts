@@ -109,15 +109,15 @@ test("AI 지시문 되돌리기: 그사이 다른 분이 고쳐 막히면 까닭
 
 test("입시 관리 끄기: 그사이 다른 분이 입시 정보를 고쳐 막히면 '저장 안 됨'이 남지 않고, 새로 고치지 않아도 다시 누르면 꺼짐", async ({ page, request }) => {
   await openAs(page, OWNER, `/#/weiz/record/${S.sid}`);
-  const box = page.getByRole("checkbox", { name: /입시 관리/ });
+  const box = page.getByRole("button", { name: /자소서 · 면접도 쓰기|생기부 진단만 하기/ });
   const press = async () => { await box.click(); await dlg(page, "입시 관리 끄기").getByRole("button", { name: "생기부 진단만으로" }).click(); };
-  await expect(box).toBeChecked({ timeout: 15_000 });
+  await expect(box).toHaveText("생기부 진단만 하기", { timeout: 15_000 });
   const ver = async () => (await db`select ver from admission.profiles where track_id = ${S.tid}`)[0].ver;
   await blocked(page, "admProfileSave", async () => call(request, "admProfileSave", { track_id: S.tid, ver: await ver(), target_school: "" }), press, "다른");
   await shot(page, "막힘_입시관리끄기");
-  await expect(box, "서버 값 그대로").toBeChecked();
+  await expect(box, "서버 값 그대로").toHaveText("생기부 진단만 하기");
   await press();
-  await expect(box, "새로 받은 값으로 다시 누르면 됨").not.toBeChecked({ timeout: 15_000 });
+  await expect(box, "새로 받은 값으로 다시 누르면 됨").toHaveText("자소서 · 면접도 쓰기", { timeout: 15_000 });
   await expect.poll(async () => (await db`select work_manage from admission.profiles where track_id = ${S.tid}`)[0].work_manage, { timeout: 15_000 }).toBe(false);
   await call(request, "admProfileSave", { track_id: S.tid, ver: await ver(), work_manage: true });
   await call(request, "admProfileSave", { track_id: S.tid, ver: await ver(), target_school: SCH });
@@ -144,7 +144,7 @@ test("학생 최종 제출: 고친 글 없이 제출만 막히면(선생님 잠�
     await page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
     await page.getByRole("dialog", { name: "최종 제출 — 1차 경고" }).getByRole("button", { name: "진행" }).click();
     await page.getByRole("dialog", { name: "최종 제출 — 최종 경고" }).getByRole("button", { name: "최종 제출" }).click();
-  }, "[선생님 잠금]");
+  }, "[지금은 못 고침]");
 });
 
 test("끝: 시험 DB 영역 다시 끄기", () => {

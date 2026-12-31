@@ -26,24 +26,21 @@ import { dashMain } from "./dash";
 import { reportMain, reportSendMain } from "./report";
 import { careBadge, careMain, oldCareHref } from "./care";
 import { rankMain } from "./rank";
-import { mockScoreMain } from "./mockscore";
 
 type Need = "viewer" | "editor" | "admin";
-/** 왼쪽 화면 목록(10개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
+/** 왼쪽 화면 목록(9개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
 const SCREENS: { key: string; label: string; group: string; icon: string; area: string; need: Need; inner?: keyof typeof INNER }[] = [
-  // 짜임 글 2절(총괄 답 12-20): 묶음 셋 — 수업 · 성적 · 운영, 맨 아래 실전특강 설정. 보고·요청은 화면을 만들 때 운영 묶음에 넣는다
+  // 짜임 글 2절(총괄 답 12-20): 묶음 셋 — 수업 · 성적 · 운영, 맨 아래 실전특강 설정. 특이사항·요청은 화면을 만들 때 운영 묶음에 넣는다
   { key: "overview", label: "수업 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer", inner: "overview" },
   { key: "summary", label: "시간표", group: "수업", icon: "calendar", area: "class", need: "viewer", inner: "timetable" },
   { key: "math", label: "진도·계획", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
   // 주간 기록(짜임 문서 1절): 옛 성적 입력 · 입력 현황을 합친 화면(보기 이번 주 · 항목별 · 입력 현황). 옛 주소 input · status 는 classView 가 이리로 보낸다
   { key: "week", label: "주간 기록", group: "성적", icon: "pencil", area: "scores_weekly", need: "viewer" },
-  // 모의고사 점수(총괄 결정 12-25): 이 학기에 이은 시험 목록과 모의고사 › 성적 입력으로 가는 길만(새 입력 화면이 아님)
-  { key: "mockscore", label: "모의고사 점수", group: "성적", icon: "list", area: "scores_weekly", need: "viewer" },
   // 평가: 반 명단 · 합친 석차 · 관리 대상(옛 평가 대시보드 · 집중관리 · 과목 경보). 옛 주소 focus · alerts 는 관리 대상의 같은 거르기로
   { key: "dash", label: "평가", group: "성적", icon: "trend", area: "scores_weekly", need: "viewer", inner: "eval" },
   { key: "report", label: "학생 리포트", group: "성적", icon: "doc", area: "scores_weekly", need: "viewer", inner: "report" },
   { key: "roster", label: "학생·반편성", group: "운영", icon: "users", area: "class", need: "viewer" },
-  { key: "incidents", label: "보고·요청", group: "운영", icon: "bell", area: "class", need: "viewer", inner: "notes" },
+  { key: "incidents", label: "특이사항·요청", group: "운영", icon: "bell", area: "class", need: "viewer", inner: "notes" },
   { key: "setup", label: "실전특강 설정", group: "", icon: "gear", area: "class", need: "admin", inner: "settings" },
 ];
 const NEED_KO: Record<Need, string> = { viewer: "보기", editor: "입력", admin: "관리" };
@@ -74,6 +71,8 @@ export function classView(app: App): View {
   const [termPart, want0, p1, p2] = app.route.parts;
   // 옛 실전특강 성적표 주소(mock) → 모의고사 시험 목록(성적표·종합성적은 모의고사 한 곳 — 짜임 글 3절, 총괄 결정 12-19)
   if (want0 === "mock") { replaceHash(href(app.ws, "mock")); return { main: html`<div class="loading">불러오는 중…</div>` }; }
+  // 없앤 '모의고사 점수' 화면 주소(원장님 12-31) → 모의고사 › 성적 입력(번호 0 = 그 메뉴가 고르는 첫 시험)
+  if (want0 === "mockscore") { replaceHash(href(app.ws, "mock", "0", "input")); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   // 옛 집중관리 · 과목 경보 주소(홈 카드 · 즐겨찾기) → 평가 › 관리 대상의 같은 거르기(학기를 받은 뒤 — 아래 screen === "care")
   const oldCare = want0 === "focus" || want0 === "alerts";
   // 옛 주소(성적 입력 input/<회차>/<반> · 입력 현황 status)는 주간 기록 화면으로 친다 — 학기를 받은 뒤 같은 보기로 보낸다(아래 screen === "week")
@@ -127,7 +126,7 @@ export function classView(app: App): View {
     // 없는 화면 판정·안내는 모든 메뉴가 shell/denied.ts unknownScreen 하나로(미리 훑기 ②)
     const allKeys = [...SCREENS.filter((s) => !s.inner).map((s) => s.key), ...Object.values(INNER).flat().map((t) => t.key)];
     main = deny === "perm" && known && can(app, known.area, known.need)
-      ? deniedMain({ kind: "soon", msg: `‘${areaName(app, known.area) ?? "수업"}’ 영역이 닫혀 있어 ‘${known.label}’ 화면을 열 수 없습니다. 원장님이 관리의 [영역 열기·닫기]에서 열 수 있습니다.`, go: back })
+      ? deniedMain({ kind: "soon", msg: `‘${areaName(app, known.area) ?? "수업"}’ 영역이 꺼져 있어 ‘${known.label}’ 화면을 열 수 없습니다. 원장님이 관리의 [메뉴 켜기·끄기]에서 켤 수 있습니다.`, go: back })
       : deny === "perm" && known
       ? deniedMain({ kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`, go: back })
       : unknownScreen("실전특강", want, allKeys, back) ?? html``;
@@ -156,7 +155,6 @@ export function classView(app: App): View {
     main = html`<div class="loading">불러오는 중…</div>`;
   } else if (screen === "week") main = weekMain(app, app.route.parts.slice(2));
   else if (screen === "rules") main = rulesMain(app);
-  else if (screen === "mockscore") main = mockScoreMain(app);
   else if (screen === "dash") main = dashMain(app, p1, p2);
   else if (screen === "rank") main = rankMain(app, p1);
   else if (screen === "report") main = reportMain(app, p1, p2);

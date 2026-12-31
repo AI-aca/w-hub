@@ -122,7 +122,8 @@ for (const st of STAGES) {
       eq([r.report.scores.bestCaseTotal, r.report.scores.areaRemaining, r.report.scores.bestCaseBand], [BEST[st], AREA_REM[st], BEST_BAND[st]], `${k} 남은 학기 최대`);
     }
     eq([par.report.items, tea.report.items.length], [null, 30], "학부모용은 30항목 없음 · 선생님용 30항목");
-    eq((await W("vw", "admSciBasis", { student_id: S.sid, diagnosis_id: D[st] })).status, 403, "점수 근거는 관리 권한만");
+    const vb = ok200(await W("vw", "admSciBasis", { student_id: S.sid, diagnosis_id: D[st] })).basis;
+    eq([vb.cards.length, vb.cards.some((c: J) => "score" in c || "max" in c)], [30, false], "점수 근거(열람): 점수 · 배점 없는 30카드");
     const b = ok200(await W("ad", "admSciBasis", { student_id: S.sid, diagnosis_id: D[st] })).basis;
     const cardSum = (a: number, z: number) => sum((b.cards as J[]).slice(a, z).map((c) => c.score));
     eq([b.stage, b.total, b.recomputed, b.cards.length], [st, TOTAL[st], false, 30], "점수 근거: 저장 점수로 30카드");
@@ -170,8 +171,8 @@ Deno.test({ name: "되살린 채점(옛 과학고 원본): 환각 금지 규칙 
     ok(r.report.overall.includes("[종합 총평]"), mode);
     ok(!r.report.overall.includes("(+3점)"), "학부모용 · 선생님용 총평에는 점수 표시 없음");
   }
-  const no = await W("vw", "admSciBasis", { student_id: S.sid, diagnosis_id: id });
-  eq([no.status, no.json.basis, JSON.stringify(no.json).includes("가상상")], [403, undefined, false], "관리 권한이 없으면 점수 근거를 주지 않음");
+  const vb = ok200(await W("vw", "admSciBasis", { student_id: S.sid, diagnosis_id: id })).basis;
+  eq([vb.cards.length, vb.cards[4], vb.report.includes("(+3점)")], [30, { title: "5. 학기당 수상 실적", quote: ["가상상 하나", "가상상 둘"] }, false], "관리 권한이 없으면 제목과 찾은 내용만");
   const b = ok200(await W("ad", "admSciBasis", { student_id: S.sid, diagnosis_id: id })).basis;
   // 결과표에서 뺀 산정 근거는 여기서 본다: 30개 항목마다 탐색 범위 · 생기부 문장 · 점수 · 배점 · 채점 기준(관리 권한만)
   eq([b.cards.length, b.cards.every((c: J) => c.range && c.title), b.cards[4].quote, b.cards[4].range], [30, true, ["가상상 하나", "가상상 둘"], "수상경력 표 전체 (1, 2, 3학년 총 3개 학년)"]);

@@ -220,7 +220,7 @@ Deno.test("경계: 태도·출결·교재는 0 아래로 안 감 · 0점과 미�
   near(a.sub[1], 100 * 0.15 + 50 * 0.25, "가 대수 27.5");
   deepStrictEqual([b.comp[1].attitude, b.comp[1].test, c.comp[1].test], [1, 40, 0], "지적 33회 = 1 · 미응시 0 + 80 → 40(점수 없는 칸 안 셈) · 0점 하나 → 0");
   deepStrictEqual(a.trend.map((t) => [t.round, t.comp]), [[1, 0]], "모의 0점 = 본 회(추이에 남음)");
-  deepStrictEqual([80, 79.99, 50, 49.99, 20, 19.99, 0, null].map(hwLetter), ["A", "B", "B", "C", "C", "D", "D", "-"], "리포트 과제 등급 글자 경계(80 · 50 · 20)");
+  deepStrictEqual([80, 79.99, 50, 49.99, 20, 19.99, 0, null].map((v) => hwLetter(v)), ["A", "B", "B", "C", "C", "D", "D", "-"], "리포트 과제 등급 글자 경계(80 · 50 · 20)");
 });
 
 Deno.test("반 하위 5(focusTop, 손 계산): 낮은 차례 · 같은 점수는 학생 목록 차례(서버는 반 · 이름 · 동명 번호 차례로 줌) · 딱 5명에서 자름 · 5번째 동점자는 목록 뒤쪽이 빠짐", async () => {
@@ -397,7 +397,7 @@ Deno.test("리포트 고정 글: 발표를 횟수로 세는 과정은 발표 글
   const say = (d: ReturnType<typeof run>, byCount: boolean) => {
     const b = d.rows.find((r) => r.student_id === "b")!, only = d.subjects.filter(() => false); // 과목 줄은 빼고 발표 줄만
     const sw = strengths(b, d.st, only, undefined, "위클리테스트", byCount);
-    return { bad: sw.bad.map((x) => [x.t, x.s]), plan: actionPlan(b, d.st, [], only, "", () => "", { tw: "위클리테스트", byCount }), sum: summaryText(b, d.st, [], 1, only, "", undefined, undefined, "위클리테스트", byCount) };
+    return { bad: sw.bad.map((x) => [x.t, x.s]), plan: actionPlan(b, d.st, [], only, "", () => "", { tw: "위클리테스트", byCount }), sum: summaryText(b, d.st, [], 1, only, "", [1, 2, 3], undefined, "위클리테스트", byCount) };
   };
   const c = say(run("count", [R(1, "a", 1, { act: 6 }), R(1, "b", 1, { act: 1 })]), true);
   deepStrictEqual(c.bad, [["발표 점수 5.0점, 반 평균 17.5점보다 " + sign1(-12.5) + " (발표 1회 5점)", "수업 발표"]]);
@@ -465,7 +465,7 @@ Deno.test("리포트 견줌 글: 차이가 0.0 이면 '0.0점 높습니다'가 �
   const say = (m: number) => summaryText(row, st, [adm(m)], 1, [], hope, [1]);
   deepStrictEqual(say(0).split(". ").slice(0, 2), ["가상 학생은 리포트 1차 기간(모의고사 1회) 모의고사 종합 평균 130.0점(200점 만점)으로 반 평균 130.0점과 같습니다", "1지망(서울과학고)은 합격 안전선과 같아 '안전' 구간입니다"]);
   deepStrictEqual(say(-0.02).split(". ")[1], "1지망(서울과학고)은 합격 안전선 바로 아래로 '근접' 구간입니다");
-  deepStrictEqual(chartNote(row, st, 1, null, "", [1]), "1회 모의고사 환산 총점은 130.0점이고, 기간 평균 130.0점은 반 평균 130.0점과 같습니다.");
+  deepStrictEqual(chartNote(row, st, null, "", [1]), "1회 모의고사 환산 총점은 130.0점이고, 기간 평균 130.0점은 반 평균 130.0점과 같습니다.");
   const goal = (m: number) => actionPlan(row, st, [adm(m)], [], hope, () => "")[0].goal;
   deepStrictEqual([goal(0), goal(2), goal(-0.02)], ["1지망 안전선 이상 유지", "1지망 안전선 대비 +2.0 이상 유지", "모의고사 종합 130.0 → 안전선 130.0 이상"]);
 });

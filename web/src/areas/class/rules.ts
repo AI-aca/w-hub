@@ -16,7 +16,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { href } from "../../shared/core/route";
 import { head } from "../../shell/layout";
-import { S } from "./state";
+import { S, termName } from "./state";
 import { classCond } from "./cond";
 import { EV } from "../../shared/core/class_words";
 import { innerTabs } from "./inner";
@@ -35,6 +35,8 @@ interface Rules {
   /** 학기에 따로 정한 기준인가 */
   own?: boolean;
 }
+/** 마지막에 저장한 사람 이름. 이름이 없는 계정이고 내가 아니면 빈 글(서버가 남의 메일을 싣지 않음) */
+const by = (app: App, r: Rules) => personName(r.updated_by, r.updated_by_name, app.me.user);
 interface Used { terms: number; students: number }
 // rulesErr = 읽기 실패(알림만 두면 본문이 '불러오는 중…'에 남거나 '회차가 없습니다'로 보인다 — 그 자리에 까닭 + [다시 시도], #161)
 // at = 기준을 쓸 곳(0 = 과정 공통, 학기 번호 = 그 학기만) · forTerm = 이 화면을 연 학기 · ownTerms = 따로 정한 학기들(null = 배포 전 서버 — 고르는 칸을 그리지 않음)
@@ -61,7 +63,6 @@ async function loadRules(app: App, at?: number): Promise<void> {
 /** 화면이 떠 있는 채 다시 받을 때: 받는 동안 옛 칸이 남아 있으면 그사이 친 값이 답에 덮여 사라진다 → 바로 다시 그려 칸 · [저장]을 '불러오는 중…'으로 바꾼다.
  *  쓸 곳 칸은 남아 있어 또 바꿀 수 있고, 늦게 온 앞 답은 loadNo 로 버린다 */
 const reloadRules = (app: App, at: number): Promise<void> => { const p = loadRules(app, at); R.at = at; app.redraw(); return p; };
-const termName = (id: number): string => S.meta?.terms.find((t) => t.id === id)?.name ?? "";
 /** 고친 채 저장하지 않은 것이 있는가 */
 const edited = (): boolean => !!R.form && !!R.rules && JSON.stringify(R.form) !== JSON.stringify(R.rules);
 const SW = saveWait();
@@ -112,7 +113,7 @@ function scopeCard(app: App, ad: boolean): TemplateResult {
 /** 항목 가중치 칸 이름: 발표 · 테스트는 셈 방식에 따라 */
 const wlName = (f: Rules, k: string, l: string): string => k === "act" ? actWord(f) : k === "test" ? testWord(f) : l;
 const GROUPS: [keyof Rules, string, [string, string][], number][] = [
-  ["weights", "항목 가중치", WL, 100], ["cat_weights", "최종 점수 비율", [["수학", "수학"], ["과학", "과학"]], 100],
+  ["weights", "항목 가중치", WL, 100], ["cat_weights", "총점 비율", [["수학", "수학"], ["과학", "과학"]], 100],
   ["hw_scale", "과제 등급", [["A", "A"], ["B", "B"], ["C", "C"], ["D", "D"]], 100], ["alert", "경보 기준", AL.map(([k, l]) => [k, l]), 100],
   ["points", "감점 · 가점", PL.map(([k, l]) => [k, l]), 100]];
 function badList(f: Rules): [string, string, string][] {
@@ -143,7 +144,7 @@ function recalcAsk(f: Rules, from: Rules): string {
     ...(Number(f.review_n) !== Number(from.review_n) ? ["복습 차수"] : [])];
   const alert = !same(f.alert, from.alert);
   if (!names.length && !alert) return "";
-  const what = [names.length ? "평가 점수(과목 종합 · 수학 · 과학 · 최종)" : "", alert ? "경보(위험 학생 목록)" : ""].filter(Boolean).join("와 ");
+  const what = [names.length ? "평가 점수(과목 점수 · 수학 평균 · 과학 평균 · 총점)" : "", alert ? "경보(위험 학생 목록)" : ""].filter(Boolean).join("와 ");
   const where = R.at ? `이 학기(${termName(R.at)})에 이미 기록이 있는 학생 ${u.students}명` : `이 과정에 이미 기록이 있는 ${u.terms}개 학기 · 학생 ${u.students}명`;
   return `바꾼 기준(${[...names, ...(alert ? ["경보 기준"] : [])].join(" · ")})으로 ${where}의 ${what}가 다시 계산됩니다. 지난 평가 · 리포트도 새 기준으로 보입니다. 넣은 기록은 그대로입니다.${hiddenCells(f, from)} 바꿀까요?`;
 }
@@ -177,7 +178,7 @@ async function saveRules(app: App): Promise<void> {
     if (R.course !== c || R.at !== at) return;
     R.rules = now;
     const fresh = await ask("다른 분이 먼저 바꿨습니다",
-      `화면을 연 뒤에 ${personName(now.updated_by, now.updated_by_name, app.me.user)} 님이 평가·경보 기준을 바꿨습니다(${ymdhm(now.updated_at ?? "")}). 바뀐 기준을 불러올까요? [취소]를 누르면 내가 고친 값이 화면에 그대로 남고, 확인한 뒤 다시 [저장]을 누르면 내 값으로 바뀝니다.`,
+      `화면을 연 뒤에 ${by(app, now) ? `${by(app, now)} 님이` : "다른 분이"} 평가·경보 기준을 바꿨습니다(${ymdhm(now.updated_at ?? "")}). 바뀐 기준을 불러올까요? [취소]를 누르면 내가 고친 값이 화면에 그대로 남고, 확인한 뒤 다시 [저장]을 누르면 내 값으로 바뀝니다.`,
       "바뀐 기준 불러오기");
     if (R.course !== c) return; // 창이 떠 있는 동안 과정을 바꿨으면 새 과정 화면을 건드리지 않음(L1)
     // 바뀐 기준으로 맞췄으면 내 저장이 없으므로 머리의 '저장 안 됨'도 지운다(4-A 검수 낮음 2)
@@ -209,19 +210,19 @@ export function rulesMain(app: App): TemplateResult {
   return html`${top({ chips: html`<span class="chip">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""}</span>`,
     primary: ad ? html`${bads.length ? html`<span class="note bad" id="rules-bad-why" role="alert">틀린 칸: ${bads.map(([, , m]) => m).join(" ")}</span>` : sumBad ? html`<span class="note bad" id="rules-sum-why">항목 가중치 합이 100 이어야 저장됩니다(지금 ${sum})</span>` : nothing}<button class="btn pri" ?disabled=${R.saving || off}
       aria-describedby=${bads.length ? "rules-bad-why" : sumBad ? "rules-sum-why" : nothing} @click=${() => void saveRules(app)}>저장</button>` : undefined,
-    actions: html`${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 버리기</button>` : nothing}${classLogButton(app, "rules", () => reloadRules(app, R.at))}` })}
+    actions: html`${ad ? html`<button class="btn" ?disabled=${!edited() || R.saving} @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 버리기</button>` : nothing}${classLogButton(app, "rules", () => reloadRules(app, R.at))}` })}
   <div class="content">${scopeCard(app, ad)}<div class="rules" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))">
     <div class="card"><div class="ch"><b>항목 가중치</b><span class=${sum === 100 ? "note" : "note bad"}>합 ${sum}${sum === 100 ? "" : " — 100 이어야 함"}</span></div><div class="cb rl">
       ${WL.map(([k, l]) => html`<label>${wlName(f, k, l)}${n(f.weights, k, 100, "1", "weights")}</label>`)}</div></div>
     ${modeCard(app, f, ad)}
     <div class="card"><div class="ch"><b>경보 기준</b></div><div class="cb rl">${AL.map(([k, l, u]) => html`<label style=${COL}><span style="white-space:nowrap">${l}</span><span style="display:flex;align-items:center;gap:var(--sp-2);white-space:nowrap">${n(f.alert, k, 100, "1", "alert")}${u}</span></label>`)}</div></div>
-    <div class="card"><div class="ch"><b>최종 점수 비율</b><span class="note">${EV} 종합(200점)도 같은 비율</span></div><div class="cb rl">
+    <div class="card"><div class="ch"><b>총점 비율</b><span class="note">${EV} 종합은 그 시험의 환산 비율을 씀(처음 값은 200점 만점)</span></div><div class="cb rl">
       ${["수학", "과학"].map((k) => html`<label>${k}${n(f.cat_weights, k, 100, "1", "cat_weights")}</label>`)}</div></div>
     <div class="card"><div class="ch"><b>과제 등급 → 점수</b></div><div class="cb rl">${["A", "B", "C", "D"].map((k) => html`<label>${k}${n(f.hw_scale, k, 100, "1", "hw_scale")}</label>`)}</div></div>
     <div class="card"><div class="ch"><b>노트 미흡 감점</b></div><div class="cb rl"><label>1회당${n(f as unknown as Record<string, number>, "note_penalty", 20, "0.5", "note_penalty")}점</label></div></div>
     ${f.points ? html`<div class="card" data-card="points" style="grid-column:1/-1"><div class="ch"><b>감점 · 가점</b><span class="note">감점은 100점에서 뺌 · 발표는 0점에서 더함(100까지)</span></div><div class="cb rl">${PL.map(([k, , l, u]) => html`<label>${l}${k === "act" && f.act_mode === "grade" ? "(등급 평균이면 안 씀)" : ""}${n(f.points!, k, 100, "0.5", "points")}${u}</label>`)}</div></div>` : nothing}
   </div>
-  <div class="note" style="margin-top:10px">위 기준은 [저장]을 눌러야 적용됩니다 · ${R.rules?.updated_at ? html`마지막 저장 ${nw(ymdhm(R.rules.updated_at))} · ${personName(R.rules.updated_by, R.rules.updated_by_name, app.me.user)}` : "아직 저장한 적 없음(기본값)"} · 셈 규칙은 위 [사용 안내]${ad ? "" : " · 보기 전용(평가 관리 권한 없음)"}</div>
+  <div class="note" style="margin-top:10px">위 기준은 [저장]을 눌러야 적용됩니다 · ${R.rules?.updated_at ? html`마지막 저장 ${nw(ymdhm(R.rules.updated_at))}${by(app, R.rules) ? ` · ${by(app, R.rules)}` : ""}` : "아직 저장한 적 없음(기본값)"} · 셈 규칙은 위 [사용 안내]${ad ? "" : " · 보기 전용(평가 관리 권한 없음)"}</div>
   ${termMockCard(app, ad)}
 </div>`;
 }
@@ -243,6 +244,6 @@ function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
 function termMockCard(app: App, ad: boolean): TemplateResult {
   return html`<div class="card" style="margin-top:12px"><div class="ch"><b>평가 · 리포트에 넣는 모의고사</b>
     <span class="note">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""} · ${ad ? "체크하면 바로 바뀜" : "보기 전용(관리 권한이 바꿈)"}</span></div>
-    <div class="cb">${mockPick(app, true)}
+    <div class="cb">${mockPick(app)}
     <div class="note" style="margin-top:8px">시험 날(시행일)·점수·만점·커트라인은 <a href=${href(app.ws, "mock")}>모의고사</a>에서 넣습니다.</div></div></div>`;
 }

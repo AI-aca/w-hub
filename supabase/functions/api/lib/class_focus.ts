@@ -29,5 +29,5 @@ export function lowPick<T>(list: T[], of: (r: T) => number | null | undefined): 
   return rows.filter((r) => of(r)! < avg - EPS).sort((a, b) => of(a)! - of(b)!).slice(0, LOW_N);
 }
 
-/** 화면 설명 글(관리 대상 '셈 기준 보기' · 사용 안내) */
-export const FOCUS_RULE = "반 하위 5 는 반 최종 종합점수가 가장 낮은 5명입니다. 반이 5명 이하이면 반 평균보다 낮은 학생만 잡습니다(평균과 같은 점수는 빼고). 과목 하위 3 은 그 과목 반 평균보다 낮은 학생 가운데 가장 낮은 3명입니다.";
+/** 화면 설명 글(관리 대상 '어떤 학생이 여기 나오나요?') */
+export const FOCUS_RULE = ["반에서 아래 5명: 총점이 반에서 가장 낮은 5명입니다. 반이 5명 이하이면 반 평균보다 낮은 학생만 나옵니다.", "과목에서 아래 3명: 그 과목 점수가 반 평균보다 낮은 학생 가운데 가장 낮은 3명입니다."];

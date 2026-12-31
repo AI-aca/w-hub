@@ -3,6 +3,7 @@
 //   키: ← → 앞·뒤 학생, Esc 닫기. 깜빡임 없음: 새 학생을 다 그릴 때까지 지금 쪽을 그대로 두고, 늦게 온 옛 응답은 버린다(요청마다 대상 견주기).
 //   주소: 여는 쪽(화면)이 주소 조건을 적고(열기 = 방문 기록 하나), 뒤로 가기 = 닫기, 새로 고침·주소 공유 = 같은 창이 다시 열림.
 //   창이 닫히면(어느 길이든) 화면이 정한 onClose 가 불린다 — 목록의 같은 줄로 돌아가기(굴림·고른 줄 그대로)는 화면 몫.
+//   종이는 창 안쪽 폭에 맞춰 키우거나 줄여 보인다(키우는 위 한계 MAX_ZOOM). 보이는 크기만이고 인쇄 · PDF · 저장 그림은 따로 그려 늘 A4 그대로(paper.ts #paper-print).
 //   좁은 화면(767 이하): 창이 화면 가득, 종이는 폭에 맞춰 줄여 보인다. [글자 크게]를 누르면 원래 크기로 보이고 옆으로 밀어 읽는다(다시 누르면 폭에 맞춤).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ask, type DialogHandle, openDialog } from "./dialog";
@@ -20,6 +21,7 @@ export interface ViewerSpec {
   pdf: (key: string) => void | Promise<void>;
   /** 머리에 더 놓을 단추(예: 이미지로 저장) */ more?: (key: string) => TemplateResult;
   /** 고치러 가기(권한이 없으면 주지 않음) */ edit?: (key: string) => void;
+  /** 그 단추 이름(목록의 단추와 같은 말로 — 없으면 '고치러 가기') */ editName?: string;
   /** 종이 아래(인쇄 안 됨) */ below?: (key: string) => TemplateResult;
   /** 앞·뒤로 옮겼을 때(화면이 주소를 바꿔 적는다 — 방문 기록은 늘리지 않음) */ moved: (key: string) => void;
   /** 닫힌 뒤(사람이 닫았는지 = byUser) */ onClose: (key: string, byUser: boolean) => void;
@@ -55,14 +57,21 @@ async function show(c: Cur, key: string): Promise<void> {
   requestAnimationFrame(() => layout(c));
 }
 
-/** 새 종이를 그린 뒤: 쪽 맞추기(화면이 준 fit) + 창 폭에 맞춰 줄이기(창 크기가 바뀌면 다시) */
+/** 새 종이를 그린 뒤: 쪽 맞추기(화면이 준 fit) + 창 폭에 맞추기(창 크기가 바뀌면 다시). 쪽 맞추기 · 넘침 재기는 원래 크기(배율 없음)에서 — 배율이 걸린 채 재면 쪽이 다르게 나뉠 수 있다 */
 function layout(c: Cur): void {
   const e = document.querySelector<HTMLElement>("dialog.pv .pv-pages");
   if (cur !== c || !e) return;
+  const box = e.parentElement, top = box?.scrollTop ?? 0, was = zoomOf(e);
+  e.style.setProperty("zoom", "");
   c.spec.fit?.(e);
   markOver(e);
+  if (was !== 1) e.style.setProperty("zoom", String(was)); // 읽던 자리: 배율을 잠깐 뺀 사이 굴림이 위로 당겨지지 않게
+  if (box) box.scrollTop = top;
   fitWidth(e, c.spec.width ?? 794, c.big);
-  if (!c.ro && e.parentElement) { c.ro = new ResizeObserver(() => fitWidth(e, c.spec.width ?? 794, c.big)); c.ro.observe(e.parentElement); }
+  if (!c.ro && box) { // 종이 상자는 다시 그려질 수 있어(오류 뒤 [다시 시도]) 부를 때마다 찾는다
+    c.ro = new ResizeObserver(() => { const p = box.querySelector<HTMLElement>(".pv-pages"); if (p) fitWidth(p, c.spec.width ?? 794, c.big); });
+    c.ro.observe(box);
+  }
 }
 
 async function step(c: Cur, d: number): Promise<void> {
@@ -76,14 +85,21 @@ async function step(c: Cur, d: number): Promise<void> {
   void show(c, next.key);
 }
 
-/** 종이를 창 폭에 맞춰 줄인다(키우지는 않음). big = [글자 크게] — 줄이지 않고 옆으로 밀어 읽음 */
+/** 키우는 위 한계: 문항 리포트 바탕 글자 10.5px 이 16.8px 이 되는 크기. 더 키우면 한 화면에 종이 3분의 1도 안 들어와 읽던 표를 놓친다(원장님 12-29 '키운다') */
+const MAX_ZOOM = 1.6;
+const zoomOf = (el: HTMLElement): number => Number(el.style.getPropertyValue("zoom")) || 1;
+/** 종이를 창 안쪽 폭에 맞춘다(넓으면 MAX_ZOOM 까지 키우고 좁으면 줄임). big = [글자 크게](좁은 화면에만 있는 단추) — 원래 크기로 두고 옆으로 밀어 읽음 */
 function fitWidth(el: HTMLElement, w: number, big = false): void {
   const box = el.parentElement;
   if (!box) return;
   const cs = getComputedStyle(box), avail = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); // 본문 안쪽 폭(여백을 어림으로 빼면 가로 종이가 15px 넘쳐 창이 옆으로 굴렀다)
-  const z = !big && avail > 0 && avail < w ? avail / w : 1;
-  el.classList.toggle("big", big);
-  el.style.setProperty("zoom", z < 1 ? String(Math.floor(z * 1000) / 1000) : "");
+  const on = big && matchMedia("(max-width:767px)").matches; // 창을 넓히면 단추가 없어지므로 폭 맞추기로
+  const z = !on && avail > 0 ? Math.floor(Math.min(avail / w, MAX_ZOOM) * 1000) / 1000 : 1, was = zoomOf(el);
+  el.classList.toggle("big", on);
+  if (z === was) return;
+  const top = box.scrollTop;
+  el.style.setProperty("zoom", z === 1 ? "" : String(z));
+  box.scrollTop = top * z / was; // 창 크기를 바꿔도 읽던 자리 그대로
 }
 
 /** 보기 창 열기(이미 열려 있으면 그 창에서 학생만 바꾼다) */
@@ -122,7 +138,7 @@ export function openViewer(spec: ViewerSpec, key: string): void {
         <button class="btn pv-zoom" aria-pressed=${c.big ? "true" : "false"} @click=${() => { c.big = !c.big; c.h.redraw(); requestAnimationFrame(() => layout(c)); }}>${c.big ? "폭에 맞추기" : "글자 크게"}</button>
         <button class="btn" ?disabled=${!ready || c.busy} @click=${() => run(() => c.spec.pdf(c.key))}>PDF로 저장</button>
         ${c.spec.more ? c.spec.more(c.key) : nothing}
-        ${c.spec.edit ? html`<button class="btn" @click=${() => c.spec.edit!(c.key)}>고치러 가기</button>` : nothing}</div>`;
+        ${c.spec.edit ? html`<button class="btn" @click=${() => c.spec.edit!(c.key)}>${c.spec.editName ?? "고치러 가기"}</button>` : nothing}</div>`;
   };
   c.h = openDialog(spec.title, () => {
     const who = idx(c).list.find((x) => x.key === c.key)?.label ?? "";

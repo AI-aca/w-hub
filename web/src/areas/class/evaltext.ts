@@ -2,13 +2,16 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { EV } from "../../shared/core/class_words";
 import { fix1 as f1, sign1 as sg } from "../../shared/core/round1";
+import { FULL, fullShort } from "../../shared/core/mock_full";
 export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number;
   /** 옮겨 온 횟수(날짜를 모르는 지난 결석 · 지각 · 교재 미지참 · 태도 지적). 0 이 아닐 때만 옴 — 위 점수에 이미 더해져 있다 */
   car?: Car }
 export interface Car { abs: number; late: number; book: number; beh: number }
 export const CAR_KO: [keyof Car, string][] = [["abs", "결석"], ["late", "지각"], ["book", "교재 미지참"], ["beh", "태도 지적"]];
 /** '결석 2 · 지각 1'(0 은 뺌) */
-export const carText = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}`).join(" · ");
+export const carText = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}번`).join(" · ");
+/** 학부모께 나가는 리포트 종이의 글(그대로 둔다): 결석 3 · 지각 1 */
+export const carPaper = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}`).join(" · ");
 /** part: 그 회차에 안 본 과목 이름(0점으로 센 값 — '일부 과목') */
 export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
 /** 커트라인 판단(그룹마다): 학생 최근 실전특강 평가 3회 평균 − 그룹 안전선 평균 */
@@ -38,7 +41,15 @@ export interface EvStats {
 }
 export interface EvWeek { no: number; label: string; from: string; to: string; mock: boolean; round: number | null }
 /** 실전특강 평가 시험 회차(DB 0038 eval_rounds — 수업과 따로). 커트라인은 이 번호에 붙는다 */
-export interface EvRound { round: number; id: number; name: string; date: string; has: boolean; /** 잘못 저장된 환산 비율 글(이 회는 환산 · 석차를 내지 않음 — 비율 오류) */ bad?: string[] }
+export interface EvRound { round: number; id: number; name: string; date: string; has: boolean; /** 잘못 저장된 환산 비율 글(이 회는 환산 · 석차를 내지 않음 — 비율 오류) */ bad?: string[]; /** 환산 만점이 200 이 아닌 회에만 */ full?: number }
+/** 회차 → 환산 만점(보통 200) */
+export const fullIn = (rounds?: { round: number; full?: number }[]) => (m: number): number => rounds?.find((x) => x.round === m)?.full ?? FULL;
+/** 점수가 있는 회 수(위 카드 · 표 이름의 회 수) */
+export const scoredN = (rounds: { has: boolean }[]): number => rounds.filter((x) => x.has).length;
+/** 이 학기 기간(시작 날 ~ 끝 날)에 본 모의고사가 있는가: 점수가 있거나 시험 날이 지난 회(앞날로 잡아 둔 시험은 아직 본 것이 아님). 서버 weekly/dashboard.ts exam.none 과 같은 규칙 */
+export const anyMock = (rounds: { has: boolean; date: string }[], today: string): boolean => rounds.some((x) => x.has || (!!x.date && x.date <= today));
+/** 한 회도 없을 때의 글 */
+export const NO_MOCK = `이 학기 기간에 본 ${EV}가 아직 없습니다`;
 /** 모의고사 빼기(그 회를 그 학생 셈에서 뺌) · 까닭 한 줄(옛 기록은 "") · 뺀 때 · 뺀 분(계정 이름) */
 export interface EvSkip { mock_id: number; student_id: string; reason: string; at: string; by_name: string }
 export interface EvSubject { id: number; name: string; category: string; sort: number }
@@ -67,11 +78,11 @@ export const testWord = (r: { test_mode?: string }): string => r.test_mode === "
 /** 발표 항목 이름: 등급으로 세는 과정만 '수업 참여 점수'(주간 기록 입력 칸 이름과 같음). 값이 없는 옛 응답은 기본 셈 이름 */
 export const actWord = (r: { act_mode?: string }): string => r.act_mode === "grade" ? "수업 참여 점수" : "발표 점수";
 
-/** '일부 과목' 표(검수 M-2): 그 값에 안 본 과목을 0점으로 센 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
-export function partTag(rounds: number[] | null | undefined, trend?: Trend[]): TemplateResult | typeof nothing {
+/** '안 본 과목 있음' 표(검수 M-2. 학부모께 나가는 종이는 word 로 옛 이름 '일부 과목' 그대로): 그 값에 안 본 과목을 0점으로 센 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
+export function partTag(rounds: number[] | null | undefined, trend?: Trend[], word = "안 본 과목 있음"): TemplateResult | typeof nothing {
   if (!rounds || !rounds.length) return nothing;
   const t = rounds.map((m) => { const x = trend?.find((y) => y.round === m); return `${m}회${x?.part ? `(${x.part.join("·")} 안 봄)` : ""}`; }).join(", ");
-  return html` <span class="chip warn" title=${`${t} — 안 본 과목을 0점으로 계산한 회차가 들어 있습니다`}>일부 과목</span>`;
+  return html` <span class="chip warn" title=${`${t} — 안 본 과목을 0점으로 계산한 회차가 들어 있습니다`}>${word}</span>`;
 }
 
 /** 판단 글자(안전·근접·소신·도전) → 칩 색 */
@@ -82,20 +93,21 @@ export { f1, sg };
 
 interface Item { d: number; t: string; s: string }
 /** 강점·보완할 점 각 3개까지(원본 strengths 와 같은 항목·기준·문구) */
-export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[], m: { act_mode?: string; test_mode?: string }): { good: Item[]; bad: Item[] } {
+export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[], m: { act_mode?: string; test_mode?: string; rounds?: { round: number; full?: number }[] }): { good: Item[]; bad: Item[] } {
   const G: Item[] = [], B: Item[] = [];
   const push = (d: number, t: string, s: string) => { if (d >= 3) G.push({ d, t, s }); if (d <= -3) B.push({ d: -d, t, s }); };
   for (const sb of subjects) {
     const v = r.sub[sb.id], a = st.sub[sb.id];
     if (v == null || a == null) continue;
     const d = v - a;
-    push(d, `${sb.name} 종합 ${f1(v)}점, 반 평균 ${f1(a)}보다 ${sg(d)}`, `${sb.name}(반 평균 ${sg(d)})`);
+    push(d, `${sb.name} 과목 점수 ${f1(v)}점, 반 평균 ${f1(a)}보다 ${sg(d)}`, `${sb.name}(반 평균 ${sg(d)})`);
   }
   if (r.mockMath != null && st.mockMath != null) { const d = r.mockMath - st.mockMath; push(d, `${EV} 수학 평균 ${f1(r.mockMath)}점, 반 평균 ${f1(st.mockMath)}보다 ${sg(d)}`, `${EV} 수학(${sg(d)})`); }
   if (r.mockSci != null && st.mockSci != null) { const d = r.mockSci - st.mockSci; push(d, `${EV} 과학 평균 ${f1(r.mockSci)}점, 반 평균 ${f1(st.mockSci)}보다 ${sg(d)}`, `${EV} 과학(${sg(d)})`); }
   if (r.trend.length >= 2) {
     const a = r.trend[0], b = r.trend[r.trend.length - 1], d = b.comp - a.comp;
-    if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${a.round}회 ${f1(a.comp)} → ${b.round}회 ${f1(b.comp)} (${sg(d)}, 200점)`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`);
+    // 만점이 다른 두 회는 점수를 그대로 견줄 수 없어 흐름 글을 내지 않는다(리포트와 같음)
+    if (Math.abs(d) >= 6 && fullIn(m.rounds)(a.round) === fullIn(m.rounds)(b.round)) push(d / 2, `${EV} 종합 ${a.round}회 ${f1(a.comp)} → ${b.round}회 ${f1(b.comp)} (${sg(d)}, ${fullShort([a.round, b.round], fullIn(m.rounds), "점")})`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`);
   }
   if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `${testWord(m)} 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `테스트(${sg(d)})`); }
   if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도"); }

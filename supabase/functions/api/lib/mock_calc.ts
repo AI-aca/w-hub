@@ -3,7 +3,7 @@
 // 원본과 차이 0 은 tests/server/mock_calc_test.ts 가 원본 함수(tests/server/wmock/calc_original.js)와 무작위 자료로 확인한다.
 // 이 파일은 아무것도 가져오지 않는다(Deno·브라우저 어디서나 그대로 돌아가게). 숫자 하나 바꾸면 대조 시험이 깨진다.
 
-import { R9, round1 } from "./round1.ts";
+import { R9, round1, sign1 } from "./round1.ts";
 
 export type Num = number | null;
 export interface MockItem { no: string; area: string; max: number }
@@ -54,10 +54,15 @@ export interface Calc {
   mA: string[]; sA: string[]; N: number; itemAvg: { m: Num[]; s: Num[] }; stu: MockStu[];
 }
 
-/** 종합 계산(C-01~C-12, C-14). 원본 calc 와 같은 결과(차이 0). */
+/** 잘못 저장된 환산 비율 글(예: '수학 "1/0"'). 없으면 빈 목록 */
+export const badRatios = (conv: { math?: unknown; sci?: unknown } | null | undefined): string[] =>
+  ([["수학", conv?.math ?? "1.2"], ["과학", conv?.sci ?? "2/3"]] as [string, unknown][]).filter(([, v]) => !ratioOk(v)).map(([n, v]) => `${n} "${String(v)}"`);
+
+/** 종합 계산(C-01~C-12, C-14). 원본 calc 와 같은 결과(차이 0). 일부러 다름: 환산 비율이 하나라도 잘못되면(0 · 글 · 1/0) 환산 값을 내지 않고 비운다(원본은 0 을 곱한 점수 — 총괄 결정 12-30) */
 export function calc(ex: MockExam): Calc {
   const c = ex.config, st = ex.students.filter((s) => s.name);
-  const km = parseRatio(c.conv?.math ?? "1.2"), ks = parseRatio(c.conv?.sci ?? "2/3");
+  const raw = { km: parseRatio(c.conv?.math ?? "1.2"), ks: parseRatio(c.conv?.sci ?? "2/3") }, bad = badRatios(c.conv).length > 0;
+  const km = bad ? NaN : raw.km, ks = bad ? NaN : raw.ks; // NaN = 빈 값(표시 · 석차 · 평균이 모두 뺌)
   const mA = c.math.areas, sA = c.sci.areas;
   const areaIdx = (items: MockItem[], area: string) => items.map((it, i) => (it.area === area ? i : -1)).filter((i) => i >= 0);
   const mIdx = mA.map((a) => areaIdx(c.math.items, a)), sIdx = sA.map((a) => areaIdx(c.sci.items, a));
@@ -70,8 +75,8 @@ export function calc(ex: MockExam): Calc {
   const rows: Row[] = st.map((s) => {
     const m = mIdx.map((ix) => areaScore(s.m, ix)), sc = sIdx.map((ix) => areaScore(s.s, ix));
     const mt = sumOrDash(m), stt = sumOrDash(sc), tot = sumOrDash([mt, stt]);
-    const conv = tot === null ? null : (isNum(mt) ? mt * km : 0) + (isNum(stt) ? stt * ks : 0);
-    return { name: s.name, center: s.center, grade: s.grade || "", m, s: sc, mt, st: stt, tot, conv, cm: isNum(mt) ? mt * km : null, cs: isNum(stt) ? stt * ks : null };
+    const conv = tot === null || bad ? null : (isNum(mt) ? mt * km : 0) + (isNum(stt) ? stt * ks : 0);
+    return { name: s.name, center: s.center, grade: s.grade || "", m, s: sc, mt, st: stt, tot, conv, cm: isNum(mt) && !bad ? mt * km : null, cs: isNum(stt) && !bad ? stt * ks : null };
   });
   // 순위·백분위 (백분위 = 석차 / 응시자 수)
   const cols: Record<string, Col> = {};
@@ -98,14 +103,14 @@ export function calc(ex: MockExam): Calc {
   });
   // 커트라인 백분위 (C-12)
   const cuts: CutRes[] = (c.cutoffs || []).map((x) => {
-    const pm = isNum(x.math) ? cutPct(cols.mt.v, x.math / km) : null;
-    const ps = isNum(x.sci) ? cutPct(cols.st.v, x.sci / ks) : null;
+    const pm = isNum(x.math) && !bad ? cutPct(cols.mt.v, x.math / km) : null;
+    const ps = isNum(x.sci) && !bad ? cutPct(cols.st.v, x.sci / ks) : null;
     const t = (isNum(x.math) || isNum(x.sci)) ? (x.math || 0) + (x.sci || 0) : null;
     const pt = t != null ? cutPct(cols.conv.v, t) : null;
     return { name: x.name, math: x.math, sci: x.sci, tot: t, pm, ps, pt };
   });
   const itemAvg = { m: c.math.items.map((_, i) => avg(st.map((s) => s.m[i]))), s: c.sci.items.map((_, i) => avg(st.map((s) => s.s[i]))) };
-  return { rows, cols, A, max, bands, cuts, km, ks, mA, sA, N: rows.length, itemAvg, stu: st };
+  return { rows, cols, A, max, bands, cuts, ...raw, mA, sA, N: rows.length, itemAvg, stu: st };
 }
 
 /** 화면에 적는 '인원' = 점수가 하나라도 있는 학생 수(총괄 결정 12-25 — 백분위의 분모 · 학생 화면과 같은 수). 원본은 응시 줄 수(N)를 적는다 — 일부러 다름(51번 16-4) */
@@ -201,4 +206,24 @@ export function pairCalc(a: Calc, b: Calc, ka: (string | null)[], kb: (string | 
     rows, ...pairStat(rows, cuts), onlyA: [...seenA].filter((k) => !ib.has(k)).length, onlyB: [...ib.keys()].filter((k) => !seenA.has(k)).length, max: a.max.ct + b.max.ct,
     onlyIn: { a: lone(cutsA, cutsB), b: lone(cutsB, cutsA) },
   };
+}
+/** 0 은 아닌데 소수 한 자리로 적으면 0.0 이 되는 차이 */
+const tiny = (v: number): boolean => R9(v) !== 0 && round1(Math.abs(v)) === 0;
+/** 커트라인과의 차이 글: 딱 같으면 '0.0', 0.0 으로 보이지만 같지 않으면 말로(실전특강 안전선 차이와 같은 글) — '커트라인 이상' 학생 수와 어긋나 보이지 않게 */
+export const cutGap = (v: number): string => (R9(v) === 0 ? "0.0" : tiny(v) ? (v > 0 ? "0.1 미만 넘음" : "0.1 미만 모자람") : sign1(v));
+/** 앞 시험보다 오르내린 점수: ▲ 오름 · ▼ 내림(빼기 표가 안 봄의 - 와 헷갈리지 않게). 0.0 으로 보이지만 같지 않으면 말로 — '오른 · 내린 학생' 수와 어긋나 보이지 않게 */
+export const upDown = (v: number): string => (R9(v) === 0 ? "0.0" : tiny(v) ? (v > 0 ? "0.1 미만 오름" : "0.1 미만 내림") : `${v > 0 ? "▲" : "▼"}${f1(Math.abs(v))}`);
+/** 위 두 차이의 엑셀 칸 꼴: 보통 0.0, 0.0 으로 보이는 차이는 0 이 아닌 것이 보일 때까지 자리를 늘린다(숫자 칸 그대로) */
+export function gapFmt(v: number): string {
+  let d = 1;
+  if (tiny(v)) while (d < 9 && Number(Math.abs(v).toFixed(d)) === 0) d++;
+  return `0.${"0".repeat(d)}`;
+}
+/** 성적표 한 줄 판정: 값이 있는 합격 안전선 가운데 넘은 곳(환산 총점과 수학 환산을 둘 다 — 커트라인 표 안내 글과 같은 뜻). 다른 판정처럼 원래 값(R9)으로 견준다.
+ *  near = 종이의 한 자리 값으로는 넘은 것으로 보이지만 실제로는 0.1점 미만 모자란 곳(149.96 이 150.0 으로 보임) — 글로 알린다(총괄 결정 12-30) */
+export function cutsPassed(k: Calc, i: number): { all: number; over: number; near: number } {
+  const { conv, cm } = k.rows[i], cuts = k.cuts.filter((c) => isNum(c.tot));
+  const pass = (v: (x: number) => number) => (c: CutRes): boolean => isNum(conv) && v(conv) >= v(c.tot as number) && (!isNum(c.math) || (isNum(cm) && v(cm) >= v(c.math)));
+  const over = cuts.filter(pass(R9)).length;
+  return { all: cuts.length, over, near: cuts.filter(pass(round1)).length - over };
 }

@@ -400,13 +400,13 @@ Deno.test({ name: "센터 겹침: 관리 화면이 막고, 겹친 자료가 있�
   }
 }});
 
-Deno.test({ name: "학년: 엑셀로 만든 새 시험의 응시 줄 학년을 같은 학년도 앞 차수(가장 가까운 차수)에서 채움 · 앞 차수에 없으면 빈칸 · 뒤 차수와 다른 학년도는 안 봄 · 이미 있는 줄은 그대로", ...opts, fn: async () => {
+Deno.test({ name: "학년: 엑셀로 만든 새 시험은 시행일이 없어 빈칸 · 시행일이 있는 시험에 새로 넣는 줄은 그날의 학교 학년([+ 학생 넣기]와 같음) · 이미 있는 줄은 그대로", ...opts, fn: async () => {
   // 센터 이름은 DB 에서: 가온이 다니는 곳 · 다솜이 다니는 곳 · 과거 자료용
   const nameOf = async (sid: string) => (await sql`select c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${sid}`)[0].name as string;
   const here = await nameOf(S.가온), there = await nameOf(S.다솜), [{ name: old }] = await sql`select name from org.centers where id = ${C.대치}`;
   const y = 2033, row = (name: string, center = here) => ({ name, center, m: [1, 1], s: [1] });
-  const imp = async (round: number, rows: J[], year = y) => {
-    const b = base(rows, { school_year: year, round }), c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+  const imp = async (round: number, rows: J[]) => {
+    const b = base(rows, { school_year: y, round }), c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
     eq(c.errors, []);
     return ok200(await W(T["imp-adm"], "mockImport", { ...b, expect: expectOf(c) })).exam_id as number;
   };
@@ -416,24 +416,48 @@ Deno.test({ name: "학년: 엑셀로 만든 새 시험의 응시 줄 학년을 �
     const t = (await sheet(id)).takers.find((x: J) => x.name + (x.name_no || "") === name);
     ok200(await W(T.owner, "mockTakerSave", { id, attempt_id: t.id, ver: t.ver, grade }));
   };
-  const e1 = await imp(1, [row("가온"), row("나래"), row("다솜", there)]);
-  eq(await gradesOf(e1), { 가온: "", 나래: "", 다솜: "" }, "앞 차수가 없으면 빈칸");
-  await setG(e1, "가온", "중1"); await setG(e1, "나래", "중3");
-  const e2 = await imp(2, [row("가온"), row("다솜", there)]);
-  eq(await gradesOf(e2), { 가온: "중1", 다솜: "" });
-  await setG(e2, "가온", "중2");
-  const e4 = await imp(4, [row("가온"), row("나래"), row("다솜", there), row("나래1"), row("옛응시", old)]);
-  eq(await gradesOf(e4), { 가온: "중2", 나래: "중3", 다솜: "", 나래1: "" }, "가온 = 가까운 2차, 나래 = 1차");
-  eq((await sheet(e4)).takers.filter((t: J) => !t.student_id).map((t: J) => t.grade ?? ""), [""], "보존용 기록은 빈칸");
-  // [+ 학생 넣기]와 같은 결과
-  const e5 = ok200(await W(T.owner, "mockCreate", { school_year: y, round: 5, title: "가상 5차" })).id;
-  ok200(await W(T.owner, "mockTakerAdd", { id: e5, student_ids: [S.가온, S.나래, S.다솜, S.나래1] }));
-  eq(await gradesOf(e5), { 가온: "중2", 나래: "중3", 다솜: "", 나래1: "" });
-  const e3 = await imp(3, [row("다솜", there)]);
-  await setG(e4, "다솜", "초6");
-  eq(await gradesOf(await imp(3, [{ ...row("다솜", there), m: [2, 2] }, row("나래")])), { 나래: "중3", 다솜: "" }, "덮어쓰기: 있던 줄 그대로, 새 줄만 채움. 뒤 차수(4차)는 안 봄");
-  ok(e3 > 0);
-  eq(await gradesOf(await imp(9, [row("가온")], 2034)), { 가온: "" }, "다른 학년도는 안 봄");
+  const entryWas = await sql`select id::text as id, entry_year from people.students where id = any(${[S.가온, S.나래, S.다솜]})`;
+  await sql`update people.students set entry_year = 2033 where id = ${S.가온}`; await sql`update people.students set entry_year = 2032 where id = ${S.나래}`; await sql`update people.students set entry_year = null where id = ${S.다솜}`;
+  const e1 = await imp(1, [row("가온"), row("다솜", there), row("옛응시", old)]);
+  eq(await gradesOf(e1), { 가온: "", 다솜: "" }, "엑셀로 만든 새 시험: 시행일이 없어 빈칸");
+  await setG(e1, "다솜", "초6");
+  const e2 = await imp(2, [row("다솜", there)]);
+  eq(await gradesOf(e2), { 다솜: "" }, "앞 차수에 손으로 적은 학년은 넘어오지 않음");
+  // 시행일을 넣은 뒤 같은 시험에 다시 가져오기(덮어쓰기): 있던 줄은 그대로, 새 줄만 그날의 학교 학년
+  await sql`update assess.assessments set date = '2034-02-28' where id = ${e1}`;
+  await imp(1, [{ ...row("가온"), m: [2, 2] }, row("나래"), row("다솜", there)]);
+  eq(await gradesOf(e1), { 가온: "", 나래: "중2", 다솜: "초6" }, "2월 28일: 오르기 전 학년");
+  eq((await sheet(e1)).takers.filter((t: J) => !t.student_id).map((t: J) => t.grade ?? ""), [""], "보존용 기록은 빈칸");
+  // [+ 학생 넣기]와 같은 규칙
+  await sql`update assess.assessments set date = '2034-03-01' where id = ${e2}`;
+  await imp(2, [row("다솜", there), row("가온")]);
+  ok200(await W(T.owner, "mockTakerAdd", { id: e2, student_ids: [S.나래] }));
+  eq(await gradesOf(e2), { 가온: "중2", 나래: "중3", 다솜: "" }, "3월 1일: 오른 학년");
+  for (const r of entryWas) await sql`update people.students set entry_year = ${r.entry_year} where id = ${r.id}`;
 }});
 
+Deno.test({ name: "만든 직후 알림: 환산 만점 · 영역이 빈 문항 수(막지 않음) · 목록에 없는 영역은 몇 개인지 알리고 막음 · 앞 차수 복사도 같음", ...opts, fn: async () => {
+  const y = 2035, rows = [{ name: "가온", center: (await sql`select c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${S.가온}`)[0].name, m: [1, 1, 1], s: [1] }];
+  const items = { math: [{ no: "1", area: "대수", max: 60 }, { no: "2", area: "기하", max: 40 }, { no: "3", area: "", max: 5 }], sci: [{ no: "1", area: "물리", max: 100 }] };
+  const b = base(rows, { school_year: y, round: 1, items }), c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+  eq([c.errors, c.about.length], [[], 2]);
+  ok(c.about[0].startsWith("환산 만점은 186.7점입니다") && c.about[1].startsWith("영역이 빈 문항 1개(수학 1)"), JSON.stringify(c.about));
+  ok(c.about.every((x: string) => c.notes.includes(x)), "미리보기에도 같은 글");
+  const r = ok200(await W(T["imp-adm"], "mockImport", { ...b, expect: expectOf(c) }));
+  eq(r.about, c.about, "넣은 뒤 결과에도 같은 글");
+  eq(ok200(await W(T.owner, "mockGet", { id: r.exam_id })).exam.conv, { math: "1.2", sci: "2/3" }, "비율은 바꾸지 않음");
+  const again = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+  eq([again.exists, again.about], [true, []], "점수만 덮어쓸 때는 알리지 않음");
+  const cp = ok200(await W(T["imp-ed"], "mockCreate", { school_year: y, round: 2, title: "가상 복사", copy_from: r.exam_id }));
+  eq([cp.about, cp.odd], [c.about, true], "앞 차수 복사");
+  const blank = ok200(await W(T["imp-ed"], "mockCreate", { school_year: y, round: 3, title: "가상 빈 시험" }));
+  eq([blank.about, blank.odd], [[], false], "문항이 없으면 만점을 말하지 않음");
+  const half = ok200(await W(T["imp-adm"], "mockImportCheck", { ...b, round: 3, subj: "math", rows: rows.map((x) => ({ ...x, s: [] })) }));
+  eq([half.errors, half.about.length, half.about[0]?.startsWith("영역이 빈 문항 1개(수학 1)")], [[], 1, true], "한 과목만 넣으면 안 넣은 과목은 지금 시험의 문항으로(파일의 과학 만점으로 환산 만점을 말하지 않음)");
+  const off = { math: [{ no: "1", area: "확률", max: 10 }, { no: "2", area: "확률", max: 10 }, { no: "3", area: "대수", max: 10 }], sci: items.sci };
+  const bad = ok200(await W(T["imp-adm"], "mockImportCheck", { ...b, round: 4, items: off }));
+  eq(bad.errors, ["수학 문항 2개의 영역이 영역 목록에 없습니다: 1번 '확률', 2번 '확률'."]);
+  const add = await W(T["imp-ed"], "mockItemAdd", { id: blank.id, subject: "math", items: off.math });
+  eq([add.status, add.json.error], [400, bad.errors[0]], "문항 줄 더하기도 같은 글");
+}});
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

@@ -130,7 +130,7 @@ test("반 옮기기 창(표 · 학생 화면): 맡지 않은 반이면 알림 �
   expect(await classAt(KID)).toBe(S.na);
   // 자기가 옮긴 것이라 지금 다른 선생님 반이어도 바로잡을 수 있다
   await expect(pickOf(page, KID)).toHaveValue(String(S.na), long);
-  await page.getByRole("button", { name: `반 · 휴회: ${KID}` }).click();
+  await page.getByRole("button", { name: `반 옮기기·쉬기: ${KID}` }).click();
   await dlg.getByRole("button", { name: "바로잡기" }).click(long);
   const fix = page.getByRole("dialog", { name: "반 이동 바로잡기" });
   await expect(fix).toContainText("가반 → 나반", long);
@@ -140,7 +140,7 @@ test("반 옮기기 창(표 · 학생 화면): 맡지 않은 반이면 알림 �
 
   // 학생 화면의 같은 창
   await page.goto(`/#/weiz/students/${S.kid[KID]}/class`);
-  await page.getByTestId("stu-course").getByRole("button", { name: "반 · 휴회" }).click(long);
+  await page.getByTestId("stu-course").getByRole("button", { name: "반 옮기기·쉬기" }).click(long);
   await dlg.getByLabel("옮길 반").selectOption({ label: "나반" }, long);
   await dlg.getByRole("radio", { name: "기타" }).check();
   await dlg.locator(".df .btn.pri").click();
@@ -167,7 +167,7 @@ test("다른 선생님 반의 학생을 데려오기는 막고 까닭을 알림 
   await S.call("classMove", { course_id: S.course, student_id: S.kid["가상남의반"], to_class: S.ga, kind: "기타", from_ver: h.ver });
   await page.reload();
   await expect(pickOf(page, "가상남의반")).toHaveValue(String(S.ga), long);
-  await page.getByRole("button", { name: "반 · 휴회: 가상남의반" }).click();
+  await page.getByRole("button", { name: "반 옮기기·쉬기: 가상남의반" }).click();
   await dlg.getByRole("button", { name: "바로잡기" }).click(long);
   const fix = page.getByRole("dialog", { name: "반 이동 바로잡기" });
   await expect(fix).toContainText("나반은 선생님이 맡은 반이 아닙니다.", long);
@@ -193,7 +193,7 @@ test("다른 선생님 반의 학생을 데려오기는 막고 까닭을 알림 
 
   await page.goto(`/#/weiz/class/${S.term}/roster/next`);
   await expect(page.locator(".main")).toContainText("보기 전용입니다. 배정은 수업 관리 권한이 있는 분이 합니다.", long);
-  await expect(page.getByLabel("가상내반 배정 반", { exact: true })).toBeDisabled();
+  await expect(page.getByLabel("가상내반 새 학기 반", { exact: true })).toBeDisabled();
   await expect(page.locator(".main").getByRole("button", { name: /^(저장|적용하기)$/ })).toHaveCount(0);
 });
 

@@ -1,4 +1,4 @@
-// 실전특강 0044 서버 시험(로컬 Postgres, db_reset 후): 보고·요청 — 특이사항 쓰기 · 고치기(쓴 사람만) · 확인(admin 만) · 요청 쓰기 · 상태 · 답글. 진도·계획 · 학생 리포트 시험도 이 파일에 더한다.
+// 실전특강 0044 서버 시험(로컬 Postgres, db_reset 후): 특이사항·요청 — 특이사항 쓰기 · 고치기(쓴 사람만) · 확인(admin 만) · 요청 쓰기 · 상태 · 답글. 진도·계획 · 학생 리포트 시험도 이 파일에 더한다.
 // 권한: 수업 영역 viewer 보기 · editor 쓰기 · admin 확인/상태/답글. 분류는 한글, 정도 · 상태는 영문 코드(총괄 12-20).
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
@@ -324,7 +324,7 @@ Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11�
   const sg = ga.adm[0];
   eq([sg.gname, sg.cut, sg.pv], ["서울과학고", 130, "안전"], "커트라인은 1차 줄만(2차는 없음)");
   near(sg.stu, C1[0], "안전선 비교는 커트라인 있는 회만");
-  eq(ga.mock.map((m: J) => [m.round, m.date]), [[1, "11/7"], [2, "11/21"]]);
+  eq(ga.mock.map((m: J) => [m.round, m.date]), [[1, "2026-11-07"], [2, "2026-11-21"]]);
   eq(ga.grp.map((x: J) => [x.name, x.cut, x.pv, x.hope]), [["서울, 경기, KSA", 130, "안전", [1]]], "지원 가능 표 = 커트라인 줄(그룹) 하나씩 · 1지망이 든 줄");
   near(ga.grp[0].stu, C1[0], "그룹 학생 평균 = 그 줄이 있는 회만");
   eq(ga.rec, { gname: "서울, 경기, KSA", pv: "안전" });

@@ -102,7 +102,7 @@ const B = { busy: "", split: null as BackupResp | null };
 /** 엑셀 백업(관리 권한만): 학생(연락처 포함, 원장님 12-28)·자소서·피드백·AI 결과·첨삭·예상질문·답·생기부 파일·진단·문항 설정. 내려받은 사람·시각은 서버가 기록.
  *  자료가 한도보다 크면 서버가 글 대신 학년도별 크기를 주고, 화면은 '학년도를 골라 나눠 내려받으세요' 카드에 나눠 받는 단추를 보인다 */
 async function backup(app: App, pick?: { school_year: number; part?: Part }): Promise<void> {
-  if (!pick && !await ask("엑셀로 내보내기", "입시 학생의 자소서·피드백·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다. 연락처(학생 · 학부모)가 들어 있는 파일입니다. 숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다. 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
+  if (!pick && !await ask("엑셀로 내보내기", "입시 학생의 자소서·선생님 의견·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다. 연락처(학생 · 학부모)가 들어 있는 파일입니다. 숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다. 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
   B.busy = pick ? `${pick.school_year}${pick.part ?? ""}` : "all"; app.redraw();
   try {
     const d = await api<BackupResp>("admBackup", pick ?? {});
@@ -129,8 +129,8 @@ function splitCard(app: App): TemplateResult | typeof nothing {
   };
   // 학년도 한 쪽도 한도보다 크면 이 화면에서는 더 나눌 수 없다 — 누가 봐도 할 일을 알게(다른 단추는 받고, 이 쪽은 관리 담당에게 알림)
   const tooBig = (part: Part, mb: number | undefined, sy: number, limit: number | undefined) => html`<span class="note">${PART_KO[part]}은 약 ${mb}MB로, 한 번에 받을 수 있는 ${limit}MB보다 커서 여기서는 받을 수 없습니다. 다른 단추는 그대로 받으세요. 이 쪽은 사이트 관리 담당에게 "${sy}학년도 ${PART_KO[part]} 백업이 커서 못 받는다"고 알려 주세요.</span>`;
-  return html`<div class="card" aria-label="나눠 내려받기"><div class="cb">
-    <h2 style="font-size:var(--fs-l);margin:0 0 6px">나눠 내려받기</h2>
+  return html`<div class="card" aria-label="학년도별로 내보내기"><div class="cb">
+    <h2 style="font-size:var(--fs-l);margin:0 0 6px">학년도별로 내보내기</h2>
     <p class="note" style="margin:0 0 10px">자료가 많아(약 ${d.size_mb}MB) 한 번에 내려받을 수 없습니다. 한 번에 ${d.limit_mb}MB까지 받을 수 있으니 <b>학년도를 골라 나눠 내려받으세요.</b>
       글은 자르지 않습니다. 생기부 파일·진단은 학생에 붙어 있어, 두 학년도에 등록된 학생은 두 파일 모두에 들어갑니다. 파일마다 연락처(학생 · 학부모)가 들어 있습니다.</p>
     <div style="display:flex;flex-direction:column;gap:6px">
@@ -171,7 +171,7 @@ export function settingsMain(app: App): TemplateResult {
     if (first) { S.key = first; if (S.data) void loadPrompt(app, first); }
   }
   S.nextTab = "";
-  const hd = head({ title, chips: html`<span class="hfacts">관리자 전용 설정</span>`, save: setSaveState() });
+  const hd = head({ title, chips: html`<span class="hfacts">관리 권한</span>`, save: setSaveState() });
   if (!S.data && !S.loading && !S.err) void load(app);
   if (S.err) return html`${hd}<div class="content">${failHere(S.err, () => { S.err = ""; app.redraw(); })}</div>`;
   if (!S.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
@@ -200,7 +200,7 @@ export function settingsMain(app: App): TemplateResult {
 
 /** 입시 전체 백업(지원·합격 설정 안 '입시 전체' 칸) */
 function backupCard(app: App): TemplateResult {
-  return html`<div class="card" aria-label="엑셀 백업"><div class="ch"><h3>엑셀 백업</h3></div><div class="cb">
+  return html`<div class="card" aria-label="엑셀로 내보내기"><div class="ch"><h3>엑셀로 내보내기</h3></div><div class="cb">
     <p class="note" style="margin:0 0 10px">생기부·자소서·면접·지원·합격 네 메뉴의 자료를 한 엑셀 파일로 내려받습니다. 연락처(학생 · 학부모)가 들어 있는 파일입니다.</p>
     <button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기"}</button>
   </div></div>`;
@@ -208,10 +208,10 @@ function backupCard(app: App): TemplateResult {
 
 function scoringCard(app: App): TemplateResult {
   const last = S.cuts.length - 1, wide = admWide(app);
-  return html`<div class="card" aria-label="목표 점수와 구간 기준"><div class="ch"><h3>목표 점수와 구간 기준</h3></div><div class="cb">
-    <p class="note" style="margin:0 0 10px">3-1학기 기준 400점 체계 · 새로 진단할 때부터 적용${S.data!.scoring_saved ? "" : " · 지금은 처음 값"}</p>
+  return html`<div class="card" aria-label="목표 점수 · 몇 점이면 무엇이라고 적을지"><div class="ch"><h3>목표 점수 · 몇 점이면 무엇이라고 적을지</h3></div><div class="cb">
+    <p class="note" style="margin:0 0 10px">중3 1학기까지 400점 만점 · 새로 진단할 때부터 적용${S.data!.scoring_saved ? "" : " · 지금은 처음 값"}</p>
     <label class="fld"><span>목표 점수</span><input type="number" aria-label="목표 점수" style="max-width:140px" ?disabled=${!wide} .value=${live(S.target)} @input=${(e: Event) => { S.target = (e.target as HTMLInputElement).value; }}></label>
-    <div class="fld" style="margin-top:10px"><span>구간 (점수 이상 → 문구). 마지막 줄은 나머지 전부입니다.</span>
+    <div class="fld" style="margin-top:10px"><span>몇 점 이상이면 어떤 글을 적을지. 마지막 줄은 나머지 전부입니다.</span>
       ${S.cuts.map((c, i) => html`<div class="cut-row">
         <input type="number" class="cut-min" aria-label=${`${i + 1}번째 구간 점수`} .value=${live(i === last ? "" : c.min)} ?disabled=${i === last || !wide} placeholder=${i === last ? "나머지" : ""}
           @input=${(e: Event) => { c.min = (e.target as HTMLInputElement).value; }}>
@@ -222,7 +222,7 @@ function scoringCard(app: App): TemplateResult {
     </div>
     ${S.sMsg === MORE ? moreNote(true) : S.sMsg ? S.sOk ? html`<div class="note" role="status" style="margin-top:8px;color:var(--ok)">${S.sMsg}</div>`
       : html`<div class="callout al-in" role="alert" style="margin-top:8px">${S.sMsg}</div>` : nothing}
-    ${wide ? html`<div style="margin-top:10px"><button class="btn" ?disabled=${S.sBusy} @click=${() => saveScoring(app)}>저장</button></div>` : wideNote("목표 점수와 구간 기준")}
+    ${wide ? html`<div style="margin-top:10px"><button class="btn pri" ?disabled=${S.sBusy} @click=${() => saveScoring(app)}>저장</button></div>` : wideNote("목표 점수와 구간 기준")}
   </div></div>`;
 }
 /** 구간 한 줄 삭제 — 묻고 뺀다(뺀 줄은 [저장]을 눌러야 서버에 반영) */
@@ -266,10 +266,10 @@ function elsewhereCard(app: App): TemplateResult {
   return html`<div class="card" aria-label="다른 곳에 있는 설정"><div class="ch"><h3>다른 곳에 있는 설정</h3></div><div class="cb">
     <ul class="note" style="margin:0;padding-left:18px;line-height:1.9">
       ${row("센터 목록", orgGo(app, "고칩니다", "센터 목록 고치기를"))}
-      ${row("학생 보관·끝낸 학생", st ? html`<a href=${href(app.ws, "students")}>학생</a> 목록` : html`학생 목록`)}
+      ${row("명단에서 뺀 학생·끝낸 학생", st ? html`<a href=${href(app.ws, "students")}>학생</a> 목록` : html`학생 목록`)}
       ${row(`자소서 문항·자소서 AI 지시문`, html`<a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>`)}
       ${row(`예상질문 AI 지시문${fo ? "·공통면접질문" : ""}`, html`<a href=${href(app.ws, "interview", "settings")}>면접 설정</a>`)}
-      ${row("엑셀 백업·문자 추가 안내", html`<a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>`)}
+      ${row("엑셀로 내보내기·학생에게 보낼 문자 글", html`<a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>`)}
     </ul>
   </div></div>`;
 }
@@ -278,11 +278,11 @@ function elsewhereCard(app: App): TemplateResult {
 function blockedBy(key: string): string {
   if (key === "advice") return "조언은 건너뜁니다.";
   if (key === "fo_report" || key === "sci_report") return "총평만 건너뜁니다.";
-  if (key === "guard") return "진단은 되지만 이 규칙 없이 근거를 뽑습니다.";
-  if (key === "essay_help") return "자소서 AI 도움받기를 쓸 수 없습니다.";
-  if (key === "essay_check") return "자소서 AI 체크리스트를 쓸 수 없습니다.";
+  if (key === "guard") return "진단은 되지만 이 규칙 없이 근거를 찾습니다.";
+  if (key === "essay_help") return "자소서 AI 의견 받기를 쓸 수 없습니다.";
+  if (key === "essay_check") return "자소서 AI 점검을 쓸 수 없습니다.";
   if (key.startsWith("iq_")) return "예상질문을 만들 수 없습니다.";
-  if (key === "ex_keep") return "합격 사례는 뽑을 수 있지만 두 번째 거르기는 건너뜁니다.";
+  if (key === "ex_keep") return "합격생 문장은 모을 수 있지만 두 번째 거르기는 건너뜁니다.";
   return "생기부 올리기·진단을 시작할 수 없습니다.";
 }
 
@@ -291,8 +291,8 @@ function promptCard(app: App): TemplateResult {
   const wide = admWide(app), ai = S.data?.ai;
   const key = ai == null ? nothing : ai ? html`<span class="chip ok">AI 키·모델 있음</span>` : html`<span class="chip warn">AI 키·모델 없음</span>`;
   return html`<div class="card" style="margin-top:14px" aria-label="AI 지시문"><div class="ch"><h3>AI 지시문</h3>${key}</div><div class="cb">
-    <div class="tbox"><table class="t" aria-label="AI 지시문 목록"><thead><tr><th>지시문</th><th>지금 버전</th><th>고친 날</th><th>고친 사람</th><th>${wide ? "고치기" : "보기"}</th></tr></thead>
-      <tbody>${myPrompts().map((x) => html`<tr><td class="l">${x.name}</td><td>${x.version ? `${x.version}번째` : html`<span class="chip warn">없음</span>`}</td>
+    <div class="tbox"><table class="t" aria-label="AI 지시문 목록"><thead><tr><th>지시문</th><th>지금 쓰는 글</th><th>고친 날</th><th>고친 사람</th><th>${wide ? "고치기" : "보기"}</th></tr></thead>
+      <tbody>${myPrompts().map((x) => html`<tr><td class="l">${x.name}</td><td>${x.version ? `${x.version}번째 글` : html`<span class="chip warn">없음</span>`}</td>
         <td>${x.created_at ? ymdhm(x.created_at) : "-"}</td><td>${x.by_name || "-"}</td>
         <td>${wide ? html`<button class="btn sm" aria-label=${`${x.name} 고치기`} @click=${() => openPrompt(app, x.key, x.name)}>고치기</button>`
           : html`<button class="lnk" style="min-height:24px" aria-label=${`${x.name} 보기`} @click=${() => openPrompt(app, x.key, x.name)}>보기</button>`}</td></tr>`)}</tbody></table></div>
@@ -311,7 +311,7 @@ function openPrompt(app: App, key: string, name: string): void {
 function promptBody(app: App): TemplateResult {
   const p = S.p, old = !!p && p.version !== p.current, wide = admWide(app);
   return html`<div class="db" aria-label="AI 지시문 고치기">
-    <p class="note" style="margin:0 0 10px">저장할 때마다 새 버전으로 남고 언제든 되돌릴 수 있습니다. 중괄호 { } 로 된 '답 모양' 부분은 바꾸지 마세요(AI 답을 읽는 자리).</p>
+    <p class="note" style="margin:0 0 10px">저장할 때마다 새 버전으로 남고 언제든 되돌릴 수 있습니다. { } 로 묶인 부분은 그대로 두세요(AI 답을 읽는 자리).</p>
     ${S.part === "record" && S.key === "advice" ? html`<dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:var(--fs-s);color:var(--mute)">
       <dt><code>{{PAYLOAD}}</code></dt><dd style="margin:0">학생 자료 자리(학생 점수·항목이 들어갈 자리). 없으면 저장되지 않습니다.</dd>
       <dt><code>{{PLAN}}</code></dt><dd style="margin:0">학기별 계획 자리. 없으면 조언은 건너뛰고 진단(점수)만 저장합니다.</dd>

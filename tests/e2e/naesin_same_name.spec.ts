@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = base.configure({ timeout: 25_000 });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -39,7 +40,28 @@ test("성적 입력 표: 첫째도 (1), 학교가 다르면 학교 · 바뀐 내
   await openAs(page, OWNER, url("input"), 60_000);
   for (const [i, n] of shown.entries()) await expect(page.getByLabel(`가상가중 중2 ${n} 점수`)).toHaveValue(String(95 - i), { timeout: 60_000 });
   await expect(page.getByLabel("가상가중 중2 쌍둥이 (1) 이름")).toHaveValue("쌍둥이 (1)");
-  await shot(page, "1_성적입력");
+  // 이름 칸에 보이는 글: 학교 칸과 같은 학교는 붙이지 않음. 지금 명부의 학교가 줄의 학교와 다른 학생만 남음
+  await expect(page.getByLabel("가상가중 중2 학교쌍 (가상가중) 이름")).toHaveValue("학교쌍");
+  await expect(page.getByLabel("가상가중 중2 학교쌍 (가상나중) 이름")).toHaveValue("학교쌍 (가상나중)");
+  { // 칸을 눌렀다가 그냥 나와도 그대로(찾는 글은 학교까지라 지금 학생 한 명)
+    const c = page.getByLabel("가상가중 중2 학교쌍 (가상가중) 이름"), list = page.getByRole("listbox", { name: "명부 학생" });
+    await c.click(); await expect(list.getByRole("option")).toHaveCount(2); await expect(list).toContainText("학교쌍 (가상가중)");
+    await c.press("Escape"); await c.blur(); await expect(c).toHaveValue("학교쌍"); await expect(c).toHaveAttribute("aria-invalid", "false");
+  }
+  await shot(page, "1_성적입력"); await prPhoto(page, 891, "naesin-input"); await prPhoto(page, 891, "naesin-input-1280", 1280); await prPhoto(page, 944, "naesin-card"); await prPhoto(page, 944, "naesin-card-1280", 1280);
+  const was = page.viewportSize()!; // 학교는 학교 칸에만 있으므로 좁은 창에서도 그 칸이 줄어 이름이 잘리지 않아야 한다
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await page.locator(".main td", { has: page.locator('select[aria-label$=" 학교"]') }).first().boundingBox())!.width, { message: "1280 의 학교 칸 폭" }).toBeGreaterThanOrEqual(115);
+  // 학교 칸을 지키느라 표가 상자를 넘으면 [삭제]가 화면 밖으로 나간다(891 검수: 58px 넘침)
+  const fit = await page.getByRole("table", { name: /^내신 성적/ }).evaluate((t) => {
+    const b = t.closest(".gridwrap")!, B = b.getBoundingClientRect(), del = [...t.querySelectorAll("tbody tr:first-child button")].find((x) => x.textContent!.trim() === "삭제")!;
+    return { over: b.scrollWidth - b.clientWidth, del: del.getBoundingClientRect().right <= B.right, cut: [...t.querySelectorAll<HTMLInputElement>('input[aria-label$=" 이름"]')].filter((x) => { // 칸보다 긴 글은 … 로 줄어 scrollWidth 로는 안 잡힌다 — 글 폭을 직접 잰다
+      const c = getComputedStyle(x), g = document.createElement("canvas").getContext("2d")!; g.font = c.font; g.letterSpacing = c.letterSpacing;
+      return g.measureText(x.value).width > x.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+    }).map((x) => x.value) };
+  });
+  expect(fit, "1280 에서 표가 상자에 딱 맞고 이름이 잘리지 않음").toEqual({ over: 0, del: true, cut: [] });
+  await page.setViewportSize(was);
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   const d = page.getByRole("dialog"); for (const n of shown) await expect(d).toContainText(`가상가중 중2 ${n}`);
 });
@@ -59,7 +81,7 @@ test("이름 칸: 같은 이름이 여럿이면 모두 보이고 Enter 로 넣�
   await c.press("Escape");
 });
 
-test("학생별 추이의 이름 찾기: 새 꼴 · 옛 꼴로 한 명 · 여럿이면 고르지 않고 알림", async ({ page }) => {
+test("학생별 점수 변화의 이름 찾기: 새 꼴 · 옛 꼴로 한 명 · 여럿이면 고르지 않고 알림", async ({ page }) => {
   await openAs(page, OWNER, url("student"), 60_000);
   const box = page.getByLabel("학생 이름 검색"), now = page.getByLabel("학생", { exact: true });
   const go = async (q: string) => { await box.fill(q); await box.press("Enter"); await box.blur(); };
@@ -70,9 +92,10 @@ test("학생별 추이의 이름 찾기: 새 꼴 · 옛 꼴로 한 명 · 여럿
   await shot(page, "3_학생별추이");
 });
 
-test("우수자 명단(실제 이름 확인): 같은 글", async ({ page }) => {
+test("우수자 명단(실제 이름 확인): 학교 칸이 따로 있어 이름에는 번호만", async ({ page }) => {
   await openAs(page, OWNER, url("honor"), 60_000);
-  await page.getByLabel("실제 이름 확인").check();
-  const t = page.getByRole("table", { name: "우수자 명단" }); for (const n of shown) await expect(t).toContainText(n);
-  await shot(page, "4_우수자명단");
+  await page.getByLabel("이름 다 보기").check();
+  const t = page.getByRole("table", { name: "우수자 명단" }); await expect(t.locator("tbody tr")).toHaveCount(6);
+  expect((await t.locator("tbody tr td:first-child").allInnerTexts()).map((x) => x.trim()).sort()).toEqual(shown.map((n) => (n === "학교쌍 (가상가중)" ? "학교쌍" : n)).sort());
+  await shot(page, "4_우수자명단"); await prPhoto(page, 891, "honor");
 });

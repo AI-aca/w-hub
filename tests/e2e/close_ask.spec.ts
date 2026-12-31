@@ -1,5 +1,5 @@
 // 고친 채로 창 아래 [닫기]를 누르면(고칠 것 틀51 · 646 뒤, 12-28): ✕ · Esc 와 같이 먼저 묻고, [취소]면 쓴 글이 그대로, 고친 것이 없으면 묻지 않고 닫힘.
-//   [저장]을 누르고 답이 오는 동안 더 고친 것이 남은 때도 같음. 수동 입력의 [고치기 그만두기]와 성적표 코멘트(다음 학생 · 닫기)도 같이 본다.
+//   [저장]을 누르고 답이 오는 동안 더 고친 것이 남은 때도 같음. 점수 직접 넣기의 [고치기 그만두기]와 성적표 코멘트(다음 학생 · 닫기)도 같이 본다.
 //   자료는 모두 지어낸 가상 자료(시험 DB). 입시 · 온라인 진단 영역은 이 시험 DB 에서만 켠다.
 import { execFileSync } from "node:child_process";
 import { expect as base, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
@@ -77,7 +77,7 @@ test("채점 창: 저장하는 동안 더 고친 점수가 남은 채 [닫기]",
   await keeps(page, box, at(4), "3", "채점_닫기");
 });
 
-test("수동 입력: 넣는 동안 친 다음 학생이 남은 채 다른 화면 · 고치는 중에 [고치기 그만두기]", async ({ page }) => {
+test("점수 직접 넣기: 넣는 동안 친 다음 학생이 남은 채 다른 화면 · 고치는 중에 [고치기 그만두기]", async ({ page }) => {
   await openAs(page, `/#/${WS}/diag/manual?p=${S.p.pid}`);
   const name = page.getByTestId("diag-man-name"), put = page.getByTestId("diag-man-save"), gram = page.getByTestId("diag-man-sec").getByLabel("문법 점수");
   await page.getByTestId("diag-man-sections").click();
@@ -89,7 +89,7 @@ test("수동 입력: 넣는 동안 친 다음 학생이 남은 채 다른 화면
   await page.unrouteAll({ behavior: "ignoreErrors" });
   // 다른 화면으로: 물음 → 머무르면 그대로
   await page.evaluate((h) => { location.hash = h; }, `#/${WS}/diag/grading?p=${S.p.pid}`);
-  const q = page.getByRole("dialog").filter({ hasText: "저장하지 않은 수동 입력이 있습니다" });
+  const q = page.getByRole("dialog").filter({ hasText: "직접 넣던 점수를 아직 저장하지 않았습니다" });
   await expect(q).toBeVisible();
   await shot(page, "수동입력_다른화면");
   await q.locator(".df button").first().click();
@@ -131,9 +131,9 @@ test("성적표 코멘트: 저장하는 동안 더 쓴 글이 남은 채 다음 
   }
 });
 
-for (const [ws, lab] of [["weiz", "수학 담당 선생님"], ["yonsei", "담당 선생님"]] as const) test(`입시 정보 창(${ws === "weiz" ? "작업공간 A" : "작업공간 B"})`, async ({ page }) => {
+for (const [ws, lab] of [["weiz", "수학 선생님"], ["yonsei", "담당 선생님"]] as const) test(`입시 정보 창(${ws === "weiz" ? "작업공간 A" : "작업공간 B"})`, async ({ page }) => {
   await openAs(page, `/#/${ws}/apply?y=all`);
-  const box = dlg(page, "입시 정보"), go = () => page.getByRole("button", { name: /입시 정보 고치기$/ }).click(), f = box.getByLabel(lab, { exact: true });
+  const box = dlg(page, "지원학교 · 담당"), go = () => page.getByRole("button", { name: /지원학교 · 담당 고치기$/ }).click(), f = box.getByLabel(lab, { exact: true });
   await go(); await plain(page, box);
   await go(); await f.fill("가상 선생님"); await keeps(page, box, f, "가상 선생님", `입시정보_${ws === "weiz" ? "A" : "B"}`);
 });

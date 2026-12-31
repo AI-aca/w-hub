@@ -114,7 +114,7 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   await shot(page, "A_생기부올리기창");
   await press(up.getByRole("button", { name: "올리고 진단하기" }));
   await expect(up).toHaveCount(0, { timeout: 30_000 });
-  await expect(row(page, A.name).getByRole("link", { name: "결과표 · 점수 근거" })).toBeVisible({ timeout: 120_000 });
+  await expect(row(page, A.name).getByRole("link", { name: "결과표 보기" })).toBeVisible({ timeout: 120_000 });
   const score = (await db`select total::int as t from admission.diagnoses where student_id = ${S.A} and status = 'active' order by id desc limit 1`)[0].t as number;
   await expect(row(page, A.name)).toContainText(String(score));
   await reload(page);
@@ -123,7 +123,7 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   done(W, "생기부 올리기(3-1) → 진단", `점수 ${score} 남음`);
 
   // 3. 결과표 2종 · 점수 근거 · 인쇄
-  await press(row(page, A.name).getByRole("link", { name: "결과표 · 점수 근거" }));
+  await press(row(page, A.name).getByRole("link", { name: "결과표 보기" }));
   const rep = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(rep.locator(".dg-ring .c b").first()).toHaveText(String(score));
   await expect(rep.getByRole("tab")).toHaveText(["학부모용", "선생님용", "점수 근거"]);
@@ -140,7 +140,6 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   await press(basis.getByRole("tab", { name: "학부모용" }));
   await page.evaluate(() => { const w = window as unknown as { __printed: number }; w.__printed = 0; window.print = () => { w.__printed++; }; }); // 새로 고침 뒤라 여기서 바꿔 둠
   await press(rep.getByRole("button", { name: "인쇄" }));
-  await press(page.getByRole("dialog", { name: "인쇄" }).getByRole("button", { name: "인쇄" }));
   await expect.poll(() => page.evaluate(() => (window as unknown as { __printed: number }).__printed)).toBe(1);
   await press(rep.getByRole("button", { name: "닫기" }));
   await expect(rep).toHaveCount(0);
@@ -155,7 +154,7 @@ test("작업공간 A: 학생 고르기 → 생기부 올리기·진단 → 결�
   await press(row(page, A.name).locator("td").first());
   await idle(page);
   const kinds = page.getByRole("tablist", { name: "예상질문 종류" });
-  await press(kinds.getByRole("tab", { name: /생기부 기반/ }));
+  await press(kinds.getByRole("tab", { name: /생기부로 만든/ }));
   await press(page.getByRole("button", { name: "질문 만들기", exact: true }));
   await press(page.getByRole("dialog").getByRole("button", { name: "만들기" }));
   await expect(page.getByText("가상 AI 면접 질문 1").first()).toBeVisible({ timeout: 60_000 });
@@ -218,12 +217,12 @@ test("작업공간 B: 학생 고르기 → 생기부 올리기·진단 → 자�
   await shot(page, "B_생기부목록");
   done(W, "학생 고르기(홈 → 생기부 목록에서 학생 줄)");
 
-  // 작업공간 B: 목록 [생기부 올리기] → 창(학기 고르기 없음) → [PDF 고르기] → [올리기](글자로 바꾸기까지) → 목록 [진단하기](관리 권한)
+  // 작업공간 B: 목록 [생기부 올리기] → 창(학기 고르기 없음) → [PDF 고르기] → [올리기](PDF 읽기까지) → 목록 [진단하기](관리 권한)
   await press(row(page, B.name).locator('[data-act="record-up"]'));
   const up = page.getByRole("dialog", { name: `${B.name} 생기부 올리기` });
   await expect(up).toBeVisible();
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), press(up.getByRole("button", { name: "PDF 고르기" }))]);
-  await fc.setFiles({ name: "가상걸음B.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${B.name} ${B.school} ` + "가상 걸음 B 생기부 세특·창체·행특 글. ".repeat(8)) }); // 진단은 바꾼 글자가 100자 이상이어야 함(FO_MIN_TEXT)
+  await fc.setFiles({ name: "가상걸음B.pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${B.name} ${B.school} ` + "가상 걸음 B 생기부 세특·창체·행특 글. ".repeat(8)) }); // 진단은 읽은 글이 100자 이상이어야 함(FO_MIN_TEXT)
   await shot(page, "B_생기부올리기창");
   await press(up.getByRole("button", { name: "올리기", exact: true }));
   await expect(up).toHaveCount(0, { timeout: 30_000 });
@@ -234,7 +233,7 @@ test("작업공간 B: 학생 고르기 → 생기부 올리기·진단 → 자�
   const dg = row(page, B.name).locator('[data-act="record-diag"]');
   let upNote = "";
   if (!await dg.isVisible().catch(() => false)) { await page.waitForTimeout(8_000); if (!await dg.isVisible()) { await reload(page); upNote = "목록에 [진단하기]가 새로 고친 뒤에야 보임 · "; } }
-  await expect(dg, "글자로 바꾼 뒤 목록 줄에 [진단하기]").toBeVisible({ timeout: 30_000 });
+  await expect(dg, "PDF를 읽은 뒤 목록 줄에 [진단하기]").toBeVisible({ timeout: 30_000 });
   await press(dg);
   await expect.poll(async () => (await db`select count(*)::int as n from admission.diagnoses where student_id = ${S.B} and status = 'active'`)[0].n, { timeout: 180_000 }).toBeGreaterThan(0);
   await reload(page);

@@ -1,4 +1,4 @@
-// 학생 링크 화면 › 자소서(6-11) — 상태·불러오기·저장·최종 제출·메모 저장, 첫 화면 표 한 줄, 뷰어(인쇄·PDF). 쓰는 창 그리기는 stuedit.ts.
+// 학생 링크 화면 › 자소서(6-11) — 상태·불러오기·저장·최종 제출·메모 저장, 첫 화면 표 한 줄, 뷰어(인쇄 · PDF로 저장). 쓰는 창 그리기는 stuedit.ts.
 //   원본(과학고 사이트 eb11e38) 학생 모드: 표 칸 = 학년도·센터명·학생명·현재 학교·지원학교·최종여부(🔒 선생님 잠금)·글자수 현황·자소서 뷰어·관리([본인 자소서 쓰기]).
 //   저장(원본 학생 저장): 문항마다 ✅ 저장 대기 / ➖ 변경 없음 / ❌ 빈 칸(저장 불가)을 보여 주고 묻는다 → 다른 사람이 먼저 저장했으면 다시 묻고 덮어쓴다.
 //   최종 제출(원본 🚀): 지원학교 문항이 모두 써졌는지 → 두 번 묻기(1차·최종 경고) → 저장하지 않은 고친 글을 먼저 저장하고 제출(서버 한 번, 막히면 둘 다 안 됨).
@@ -9,7 +9,7 @@ import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
 import { chips, type Home, isFoHome, loadHome, redraw, rowCard, sapi, ST } from "./studentpage";
 import { editPage } from "./stuedit";
 import { essayFileName } from "./print";
-import { stuPrint, stuWho } from "./stupaper";
+import { stuButtons, stuJob, stuWho } from "./stupaper";
 import { refused, type SaveSt } from "../../shared/ui/save_state";
 import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs, statusOf } from "./essayschools";
 import { type Left, leftOf } from "./essayleft";
@@ -38,7 +38,9 @@ export const P = { data: null as Resp | null, err: "", again: false, key: "", sc
   /** 쓰기 시작할 때 본 마지막 자소서 줄(저장 때 견줌). 쓰던 글이 있으면 다시 불러와도 그대로 둔다 — 못 본 글을 본 것으로 치면 다른 분이 먼저 저장한 글을 묻지 않고 덮는다 */
   base: 0, memo: null as string | null, busy: "", side: "fb" as "fb" | "check" | "annot",
   /** 저장 표시(공용 saveState): 서버가 답한 뒤에만 saved · 거절(잠금 등)·끊김이면 failed(고친 글은 화면에 남음) */
-  st: "" as SaveSt, stMsg: "" };
+  st: "" as SaveSt, stMsg: "",
+  /** 방금 저장한 글(서버가 받은 그대로). 새 자료를 받아 올 때까지 저장된 글로 본다 — 그사이 칸이 저장 앞 글로 돌아가면 이어 쓸 때 옆 칸 글이 빠진다(선생님 화면 essaystate.ts 와 같음). 받아 오기가 실패하면 다음 저장 것을 여기에 더한다 */
+  just: {} as Record<string, string> };
 
 const k2 = (s: string, l: string) => `${s}|${l}`;
 /** 자소서 학교들(공용 essayschools.ts — 선생님 화면과 같은 규칙) · 문항 목록 · 지금 문항 · 지금 학교 */
@@ -47,7 +49,7 @@ export const items = (): Item[] => (P.data ? schoolItems<Q, Conf>(schools(), P.d
 export const cur = (): Item | undefined => currentItem(schools(), items(), P.key, P.school);
 export const curSchool = (): School<Conf> | undefined => activeSchool(schools(), items(), P.key, P.school);
 export function pickSchool(name: string): void { P.school = name; P.key = items().find((i) => !i.old && i.school === name)?.key ?? ""; }
-export const saved = (key: string): string => { const id = P.data?.latest[key]; return (id && P.data?.rows.find((r) => r.id === id)?.content) || ""; };
+export const saved = (key: string): string => { if (P.just[key] !== undefined) return P.just[key]; const id = P.data?.latest[key]; return (id && P.data?.rows.find((r) => r.id === id)?.content) || ""; };
 export const text = (key: string): string => P.texts[key] ?? saved(key);
 export const changed = (key: string): boolean => P.texts[key] !== undefined && P.texts[key] !== saved(key);
 /** 쓰던 글인데 지금 문항에 없는 것(연 뒤에 지원학교 · 문항이 바뀜, essayleft.ts) */
@@ -62,7 +64,7 @@ export const toSave = (i: Item): string => (i.q?.details.length ? splitParts(tex
 export const isFinal = (school?: string): boolean => !!P.data && statusOf(schools().find((s) => s.name === school) ?? schools()[0], P.data.profile.essay_status) === "최종제출";
 /** 학생이 지금 학교 글을 고칠 수 있는지(서버도 같은 규칙으로 거부): 그 학교 최종 제출·선생님 잠금이면 읽기만 */
 export const canWrite = (): boolean => !!P.data && !P.data.profile.locked && !isFinal(curSchool()?.name);
-export const name = (i: Item) => (i.old ? `(지금 문항에 없음) [${i.school}] ${i.label}` : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
+export const name = (i: Item) => (i.old ? `(${schools().some((x) => x.name === i.school) ? "없어진 문항" : "앞 지원학교"}) [${i.school}] ${i.label}` : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
 addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 /** 보던 문항이 지원학교 문항인지 · was = 닫기 전(또는 다시 읽기 전)에 그랬는지 */
@@ -73,7 +75,7 @@ export async function load(): Promise<void> {
     const d = await sapi<Resp>("stuEssayGet");
     for (const k of Object.keys(P.texts)) if (P.data && !changed(k)) delete P.texts[k]; // 고쳤다가 되돌린 칸은 새 글을 보인다(옛 글이 고친 글로 남지 않게)
     if (P.data) was = ofNow();
-    P.data = d; P.err = "";
+    P.data = d; P.just = {}; P.err = "";
     if (!items().some((i) => P.texts[i.key] !== undefined)) P.base = d.base; // 지금 문항에 없는 글(left)은 저장에 들어가지 않음
     if (P.school && !schools().some((s) => s.name === P.school)) P.school = "";
     if (was && !ofNow() && !changed(P.key)) P.key = ""; // 지원학교가 바뀌어 보던 문항이 옛 학교 것이 됐으면 새 학교 문항으로(쓰던 글이 있으면 그대로)
@@ -95,7 +97,7 @@ export function essayHome(h: Home): TemplateResult {
     ...(isFoHome(h) ? [] : [["센터명", h.student.center] as [string, string]]), ["현재 학교", h.student.school_name], ["지원학교", homeSchools(h)],
     ["최종여부", chips(h)],
     // 학교가 둘이면 학교마다 한 줄(항목 116 — 선생님 목록과 같음)
-    ["글자 수 현황", (h.schools?.length ?? 0) > 1 ? html`${h.schools!.map((s, i) => html`${i ? html`<br>` : nothing}<span class="note">${KIND_KO[s.kind]} </span>${cnt(s.progress)}`)}` : cnt(pr)],
+    ["쓴 글자 수(모든 문항)", (h.schools?.length ?? 0) > 1 ? html`${h.schools!.map((s, i) => html`${i ? html`<br>` : nothing}<span class="note">${KIND_KO[s.kind]} </span>${cnt(s.progress)}`)}` : cnt(pr)],
     ["자소서 보기", html`<button class="lnk" style="min-height:24px" @click=${() => openPage("view")}>보기</button>`], // 보기 = 글 링크(화면 기준)
     ["쓰기", html`<button class="btn sm pri" @click=${() => openPage("edit")}>본인 자소서 쓰기</button>`], // 학생에게 '관리'는 뜻이 맞지 않아 '쓰기'(둘러보기 12-17)
   ], "내 자소서");
@@ -107,13 +109,13 @@ export function essayPage(): TemplateResult {
   return ST.page === "view" ? viewer(P.data) : editPage(P.data);
 }
 
-/** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. [인쇄·PDF] = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것) */
+/** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. [인쇄] · [PDF로 저장] = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것) */
 function viewer(d: Resp): TemplateResult {
   const sc = curSchool(), target = sc?.name ?? d.target, fname = essayFileName(d.student.name, target);
   const info = [stuWho(ST.home, d.student.name), `${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"}`, `${d.school_year}학년도 입시`, `${ymd(new Date())} 기준`].join(" · "); // 날짜 기준은 머리 한 줄 끝(A10 과 같은 꼴)
   return html`<div class="adm-ev">
     <div class="ev-bar noprint"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
-      <button class="btn pri" @click=${() => void stuPrint(ST.home, "자기소개서", info, html`<div class="adm-ev ev-sheet">${evPage(d)}</div>`, fname)}>인쇄·PDF</button></div>
+      ${stuButtons(() => stuJob(ST.home, "자기소개서", info, html`<div class="adm-ev ev-sheet">${evPage(d)}</div>`, fname), "btn pri")}</div>
     <div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); redraw(); })}</div>
     ${evPage(d)}</div>`;
 }
@@ -132,6 +134,8 @@ function evPage(d: Resp): TemplateResult {
     </div>`;
 }
 
+/** 보낸 글(문항 열쇠 → 글) */
+const putOf = (its: { school: string; label: string; content: string }[]): Record<string, string> => Object.fromEntries(its.map((i) => [k2(i.school, i.label), i.content]));
 /** 저장이 끝난 뒤: 보낸 때와 같은 칸만 비운다 — 저장이 도는 동안 더 쓴 글(칸은 잠기지 않음)은 '고침(저장 전)'으로 남는다 */
 function dropSent(cur: Record<string, string>, sent: Record<string, string>): void {
   for (const [k, v] of Object.entries(sent)) if (cur[k] === v) delete cur[k];
@@ -140,7 +144,7 @@ function dropSent(cur: Record<string, string>, sent: Record<string, string>): vo
 type SaveResp = { ok: boolean; saved?: number; /** 저장 뒤 마지막 자소서 줄 */ last?: number; status?: string; conflict?: { writer: string } };
 /** 서버가 말한 까닭을 그대로 담는다 — 다른 말로 바꾸면 실패 띠(net.ts)가 알리지 않은 줄 알고 같은 일을 또 알린다 */
 const lockMsg = (e: unknown) => ((e as { code?: string }).code === "PS_TEACHER_LOCKED"
-  ? `[선생님 잠금] ${errMsg(e)} 이번 것은 저장되지 않았고, 작성한 글은 화면에 그대로 있습니다. 필요하면 복사해 두세요. (잠금이 풀리면 다시 저장할 수 있습니다.)` : errMsg(e));
+  ? `[지금은 못 고침] ${errMsg(e)} 이번 것은 저장되지 않았고, 작성한 글은 화면에 그대로 있습니다. 필요하면 복사해 두세요. (선생님이 다시 고치게 하면 저장할 수 있습니다.)` : errMsg(e));
 /** 서버가 답하고 거절(잠금·최종 제출 등)했을 때만 다시 불러온다. 연결 끊김·시간 초과(status 0)면 쓰던 글과 [저장 안 됨] 다시 시도를 그대로 둔다 */
 const refusal = (e: unknown): boolean => ((e as { status?: number }).status ?? 0) > 0;
 const OVERWRITE = "이 창을 연 뒤에 다른 분(학생 또는 선생님)이 이 학생의 자소서를 먼저 저장했습니다. 지금 저장하면 이 화면의 글이 최신본이 됩니다(먼저 저장된 글은 이전 버전 목록에 남습니다). 그래도 저장하시겠습니까? [취소]를 누르면 저장하지 않습니다.";
@@ -169,7 +173,7 @@ export async function save(): Promise<void> {
       P.st = "saving"; redraw();
       r = await sapi<SaveResp>("stuEssaySave", { ...body, force: true });
     }
-    dropSent(P.texts, sent);
+    P.just = { ...P.just, ...putOf(body.items) }; dropSent(P.texts, sent);
     if (r.saved && r.last) P.base = r.last; // 저장하는 동안 더 쓴 글은 방금 저장한 판을 보고 쓴 것
     P.st = "saved";
     // 저장하는 동안 더 쓴 글이 남았으면(보낸 그대로인 칸만 비우므로 남은 것 = 그사이 쓴 글) 그 글까지 저장된 것으로 읽히지 않게
@@ -202,7 +206,7 @@ export async function submit(): Promise<void> {
       P.st = "saving"; redraw();
       r = await sapi<SaveResp>("stuEssaySubmit", { ...body, force: true });
     }
-    for (const i of items()) delete P.texts[i.key];
+    P.just = { ...P.just, ...putOf(body.items) }; for (const i of items()) delete P.texts[i.key];
     P.st = "saved";
     toast(`${r.saved ? `제출 전에 고친 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}${two ? `성공적으로 최종 제출 처리되어 ${sch} 자소서가 잠겼습니다. 다른 학교 자소서는 계속 쓸 수 있습니다.` : "성공적으로 최종 제출 처리되어 자소서 쓰는 칸이 잠겼습니다."}`, "ok");
     await load(); void loadHome();
