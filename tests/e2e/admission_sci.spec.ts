@@ -204,9 +204,29 @@ test("지원 결과(입력): 원본 칸 · 학교 구분(영재학교·과학고
   await d.getByLabel("수학 선생님").fill("가상수학");
   await clean(page, "입시 정보(입력)");
   await shot(page, "02_입시정보_입력", false);
+  const again = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"admList"'));
   await d.getByRole("button", { name: "저장" }).click();
   await expect(d).toHaveCount(0);
+  await again; // 저장한 값으로 목록을 다시 받은 뒤에 창을 또 연다(받기 전의 줄로 열면 옛 판이라 서버가 저장을 막는다)
   await expect(row(page, "가상과갑")).toContainText("가상과학고");
+  // 정해 둔 지원학교를 바꿀 때: 최종 제출이 풀린다는 것을 먼저 알리고 묻는다(작업공간 B 와 같게 — 예전에는 말없이 풀렸다).
+  await a.getByRole("button", { name: "가상과갑 지원학교 · 담당 고치기" }).click();
+  await expect(d.getByLabel("수학 선생님")).toHaveValue("가상수학");
+  await d.getByLabel("과학고 지원학교").fill("가상과학고둘");
+  await d.getByRole("button", { name: "저장" }).click();
+  const swap = dlg(page, "지원학교 바꾸기");
+  await expect(swap).toContainText("과학고 지원학교를 '가상과학고'에서 '가상과학고둘'로 바꿉니다.");
+  await expect(swap).toContainText("최종 제출했으면 최종 제출이 풀립니다. 이미 쓴 글은 삭제되지 않습니다.");
+  await clean(page, "지원학교 바꾸기(묻는 창)");
+  await prPhoto(page, 967, "ask-school-change");
+  await prPhoto(page, 967, "ask-school-change-1280", 1280);
+  await swap.getByRole("button", { name: "취소" }).click();
+  await expect(d.getByLabel("과학고 지원학교"), "취소하면 창에 고친 글이 그대로(저장 안 함)").toHaveValue("가상과학고둘");
+  await d.getByLabel("과학고 지원학교").fill("가상과학고");
+  await d.getByLabel("과학 선생님").fill("가상과학");
+  await d.getByRole("button", { name: "저장" }).click();
+  await expect(d, "학교를 그대로 두고 담당만 고치면 묻지 않고 저장").toHaveCount(0);
+  await expect(row(page, "가상과갑")).not.toContainText("가상과학고둘");
   // 지원학교 거르기(왼쪽)
   await page.getByLabel("지원학교", { exact: true }).selectOption("가상과학고");
   await expect(page.locator(".content table.t tbody tr")).toHaveCount(1);

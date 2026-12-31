@@ -178,6 +178,30 @@ test("과학고 탭: 주소 ?kind=sci · 영재학교 날짜는 안 보임 · �
   await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(2);
 });
 
+test("탭을 고르지 않고 열면 지원학교가 정해진 학생이 있는 탭 · 고른 탭은 주소에 적혀 새로 고쳐도 그대로", async ({ page }) => {
+  const on = (n: string) => expect(tabs(page).getByRole("tab", { name: n })).toHaveAttribute("aria-selected", "true");
+  await open(page, "owner@test.kr");
+  await on("영재학교"); // 영재학교 · 과학고 학생이 다 있으면 영재학교
+  await expect(page).toHaveURL(/[?&]kind=gifted(&|$)/);
+  // 면접 목록에서 [과학고] 탭을 보다가 왼쪽 [모의면접 일정]으로: 과학고 탭 → 새로 고쳐도 과학고(예전에는 영재학교로 바뀌었다)
+  await page.goto(`/#/${WS}/interview?kind=sci`); await ready(page);
+  await page.locator(".side").getByRole("link", { name: "모의면접 일정" }).click();
+  await expect(page).toHaveURL(/\/interview\/mock\?.*kind=sci(&|$)/); await ready(page); // 면접 목록에도 같은 이름의 탭이 있어 주소가 옮겨 간 뒤에 본다
+  await on("과학고");
+  await page.reload(); await ready(page);
+  await on("과학고");
+  // 영재학교 지원 학생이 하나도 없으면(학교 미정 학생은 두 탭에 다 나와 세지 않음) 처음부터 과학고 탭
+  await db`update admission.profiles set gifted_school = '' where gifted_school = '가상영재고'`;
+  try {
+    await page.goto("about:blank"); await page.goto(`/#/${WS}/interview/mock`); await ready(page);
+    await on("과학고");
+    await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
+    expect(await pickNames(page), "이 탭 날짜의 칸에서 과학고 지원 학생을 고를 수 있음").toContainEqual(expect.stringContaining("가상모과고"));
+    await prPhoto(page, 967, "mock-tab-open");
+    await prPhoto(page, 967, "mock-tab-open-1280", 1280);
+  } finally { await db`update admission.profiles set gifted_school = '가상영재고' where track_id in (select id from people.student_tracks where student_id = any(${[S.G, S.B]}::uuid[]) and school_year = ${YR})`; }
+});
+
 test("실제 면접일: 날짜를 고르고 옮기거나 창을 닫으면 물음 → 머무르면 고른 날짜 그대로(저장되지 않음) · [저장]한 뒤에는 묻지 않음", async ({ page }) => {
   await open(page, "owner@test.kr", `/#/${WS}/interview/mock?kind=sci`);
   const iv = page.getByLabel("가상과고 실제 면접일"), save = page.getByRole("button", { name: "가상과고 면접일 저장" });

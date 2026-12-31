@@ -30,6 +30,9 @@ import { foPt, foTie, scoreSay, SEMS, TIE, tieTitle } from "./fowords";
 import { foRecordCard } from "./foreign_record";
 import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
+import { hideDiag } from "./hiddencard";
+import { FO_FILL } from "./nograde";
+import { jobBusy } from "./recview";
 import { noPic, noPicText } from "./nopic";
 import { askChip, askNote } from "./owner";
 import { sortTh } from "../../shared/ui/sort_th";
@@ -57,6 +60,8 @@ const B = {
   dirty: false, fresh: false,
   /** 이미 반영한 AI 자동 채점 작업(끝난 작업마다 한 번만 다시 읽는다) */
   doneJob: "",
+  /** 앞서 본 진단 번호들: 진단을 숨기거나 다시 보이면 달라진다 */
+  ids: "",
 };
 // 채점 입력 칸에 저장하지 않은 고침을 두고 다른 학생으로 옮기면(왼쪽 명단·다른 메뉴 — 학생 한 명 화면이 하나가 되며 쉬워짐) 먼저 묻는다(#193 검수 4 답).
 //   같은 학생의 다른 탭으로 옮기는 것은 고친 칸이 그대로 남으니 묻지 않는다
@@ -100,7 +105,7 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
 /** 작업공간 B [생기부] 본문(머리 없이) — 학생 한 명 화면(사이트에 하나)의 생기부 탭과 위 foStudentMain 이 같이 쓴다. D.data 를 받은 뒤 부른다 */
 export function foPart(app: App, id: string): StuPart {
   const back = cameBack(SEEN, id); // 떠났다가 다시 열면 새로 받는다(다른 분이 새로 넣은 점수 대신 앞서 본 점수가 남아 있었다). 고치던 칸이 있으면 그대로 둔다
-  if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "", doneJob: "", dirty: false, fresh: false }); void load(app, id); }
+  if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "", doneJob: "", dirty: false, fresh: false, ids: "" }); void load(app, id); }
   else if (back && B.data && !B.dirty && !B.busy) void load(app, id, 0, true);
   // AI 자동 채점이 끝나면 새 채점(가장 최근)을 읽는다. 채점 입력 칸은 고친 것이 없으면 AI 가 뽑은 값으로 바꾸고, 있으면 그대로 두고 알린다
   if (D.job?.kind === "record_fo" && D.job.status === "done" && B.doneJob !== D.job.id) {
@@ -110,6 +115,10 @@ export function foPart(app: App, id: string): StuPart {
     if (L.data) void loadList(app);
   }
   const d = D.data!, s = d.student, admin = can(app, "admission", "admin");
+  // 진단을 숨기거나 다시 보이면 점수 · 근거 · 점수 기록을 새로 받는다(고치던 점수 칸은 그대로)
+  const ids = d.diagnoses.map((x) => x.id).join() || "-";
+  if (B.data && B.ids && B.ids !== ids) void load(app, id, 0, !B.dirty);
+  if (B.data) B.ids = ids;
   const cur = B.data?.basis;
   return {
     chips: html`${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>${r.school_year}학년도 입시${r.status === "done" ? " · 끝냄" : ""}</span>`)}`,
@@ -168,7 +177,7 @@ function quoteLine(q: string): TemplateResult {
 /** 성적 누락 안내(원본 보고서 머리 '[주의] 생기부에 성적이 누락된 학기가 감지되어…'): AI 채점이 2-1·2-2·3-1 중 성적을 못 찾은 학기가 있을 때(열람 이상) */
 function missingNote(): TemplateResult {
   return html`<div class="callout al-in" role="note" aria-label="성적 누락 안내"><span><b>성적이 빠진 학기가 있습니다.</b>
-    AI 진단이 생기부에서 2학년 1학기 · 2학년 2학기 · 3학년 1학기 중 성적을 찾지 못한 학기가 있어, 빈 학기는 위 안내대로 다른 학기 성적으로 채워 점수를 냈습니다.
+    AI 진단이 생기부에서 2학년 1학기 · 2학년 2학기 · 3학년 1학기 중 성적을 찾지 못한 학기가 있습니다. ${FO_FILL}
     생기부 PDF 에 그 학기 성적이 있는지 확인해 주세요.</span></div>`;
 }
 
@@ -180,13 +189,15 @@ function reportCard(text: string): TemplateResult {
 
 const HS: TableState = { sort: "", desc: false };
 function histCard(app: App, id: string): TemplateResult {
+  const admin = can(app, "admission", "admin");
   const th = sortTh(HS, app.redraw), list = sortRows(B.data!.list, [{ key: "at", label: "", value: (h) => h.created_at }, { key: "p", label: "", value: (h) => h.total }, { key: "by", label: "", value: (h) => h.by_name || null }], HS), on = B.data!.basis?.id;
   if (!list.length) return html`${nothing}`;
   return html`<div class="card" style="margin-bottom:12px" aria-label="점수 기록"><div class="ch"><h3>점수 기록</h3></div>
-    <div class="tbox rec-t"><table class="t"><thead><tr>${th("at", "일시")}${th("p", "점수", "", true)}<th>${TIE}</th><th>생기부 확인</th><th>성적 주의</th>${th("by", "넣은 사람")}<th>넣은 방법</th><th>빠진 학기</th></tr></thead><tbody>
+    <div class="tbox rec-t"><table class="t"><thead><tr>${th("at", "일시")}${th("p", "점수", "", true)}<th>${TIE}</th><th>생기부 확인</th><th>성적 주의</th>${th("by", "넣은 사람")}<th>넣은 방법</th><th>빠진 학기</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
       ${list.map((h) => html`<tr class=${h.id === on ? "on" : ""}>
         <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td>${h.total == null ? nothing : html`<b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${foPt(h.total)}</span></b>`}</td><td>${h.tb_string ? html`<span title=${tieTitle(h.tb_string)} style="white-space:nowrap">${foTie(h.tb_string)}</span>` : nothing}</td>
-        <td>${h.owner_ask ? askChip() : nothing}</td><td>${h.alert ? ALERT : nothing}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}</td><td>${h.ai ? "AI" : h.by_name ? "직접" : nothing}</td><td>${h.missing_terms ? html`<span class="chip warn">있음</span>` : nothing}</td></tr>`)}
+        <td>${h.owner_ask ? askChip() : nothing}</td><td>${h.alert ? ALERT : nothing}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}</td><td>${h.ai ? "AI" : h.by_name ? "직접" : nothing}</td><td>${h.missing_terms ? html`<span class="chip warn">있음</span>` : nothing}</td>
+        ${admin ? html`<td><button class="btn sm" ?disabled=${jobBusy()} title=${jobBusy() ? "작업이 끝난 뒤 숨길 수 있습니다" : ""} aria-label=${`${ymdhm(h.created_at)} 이 진단 숨기기`} @click=${() => void hideDiag(app, h, B.data!.list)}>숨기기</button></td>` : nothing}</tr>`)}
     </tbody></table></div></div>`;
 }
 
