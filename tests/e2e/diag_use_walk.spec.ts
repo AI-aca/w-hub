@@ -2,8 +2,10 @@
 //   넣기 · 고치기 · 삭제 · 되살리기 · 역할 · 성적표 인쇄의 보통 길은 diag_records · diag_admin · diag_report · wsb_diag_walk · save_walk_diag 가 본다. 자료는 모두 지어낸 가상 자료. AI 는 부르지 않는다.
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter } from "./daily_kit";
-import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
+import { diagAccounts, diagIssue, diagPaper, diagTake, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
+import { deflateSync } from "node:zlib";
+import { testDb } from "./test_db";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "default", timeout: 150_000 });
@@ -178,4 +180,51 @@ test("13 문항 그림: 창을 연 지 10분이 지난 뒤 다시 열면 보기 
   await page.clock.install(); await open(page, "questions", S.b.pid); let got = 0; page.on("request", (x) => { if ((x.postData() ?? "").includes('"bankMediaUrl"')) got++; });
   const see = async () => { await page.getByRole("button", { name: "1번 고치기" }).click(LOAD); await expect(page.locator(".diag-media-now img")).toBeVisible(LOAD); await page.getByRole("dialog").getByRole("button", { name: "취소" }).click(); };
   await see(); await expect.poll(() => got).toBe(1); await page.clock.fastForward("11:00"); await see(); expect(got, "10분 뒤 새 주소").toBe(2);
+});
+
+/** 줄무늬 그림(PNG, 320x120) */
+function stripes(): Buffer {
+  const W = 320, H = 120, raw = Buffer.alloc((W * 3 + 1) * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) raw.set((x >> 5) % 2 ? [60, 110, 190] : [235, 240, 250], y * (W * 3 + 1) + 1 + x * 3);
+  const crc = (b: Buffer) => { let c = ~0; for (const v of b) { c ^= v; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; } return ~c >>> 0; };
+  const chunk = (t: string, d: Buffer) => { const h = Buffer.from(t), l = Buffer.alloc(4), e = Buffer.alloc(4); l.writeUInt32BE(d.length); e.writeUInt32BE(crc(Buffer.concat([h, d]))); return Buffer.concat([l, h, d, e]); };
+  const head = Buffer.alloc(13); head.writeUInt32BE(W, 0); head.writeUInt32BE(H, 4); head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+/** 응시 PC: 코드 · 이름을 넣고 시험을 시작 */
+async function begin(p: Page, code: string, name: string) {
+  await p.goto("/?diag=1"); await p.getByLabel("입장 코드", { exact: true }).fill(code, LOAD); await p.getByLabel("이름", { exact: true }).fill(name);
+  await p.getByRole("button", { name: "입장" }).click(); await p.getByRole("button", { name: "시험 시작" }).click(LOAD);
+  await expect(p.getByRole("timer", { name: "남은 시간" })).toBeVisible(LOAD);
+}
+
+test("14 응시: 시작하고 10분이 지나 처음 여는 문항도 그림이 나와야(그림 주소는 10분만 열림)", async ({ page, request }) => {
+  const P = await diagPaper(request, S.T.owner, "가상 진단 그림", 40), png = stripes();
+  const u = await call("bankMediaUploadUrl", { paper_id: P.pid, kind: "image", mime: "image/png", size: png.length }); expect((await request.put(u.url, { data: png, headers: { "content-type": "image/png" } })).ok()).toBe(true);
+  const m = await call("bankMediaAdd", { paper_id: P.pid, kind: "image", path: u.path, file_name: "가상 그림.png" }), q = (await call("bankQuestions", { paper_id: P.pid })).questions.find((x: J) => x.id === P.q[2]);
+  await call("bankQuestionSave", { id: q.id, ver: q.ver, values: { ...q, image_media_id: m.id } });
+  const c = await diagIssue(request, S.T.de, P.pid, "가상그림학생");
+  let closed = false; // 10분이 지나면 저장소가 주소를 받지 않음
+  await page.route((x) => x.href.includes("/storage/v1/object/sign/"), (r) => (closed ? r.fulfill({ status: 400, contentType: "application/json", body: '{"error":"InvalidJWT"}' }) : r.fulfill({ contentType: "image/png", body: png, headers: { "access-control-allow-origin": "*" } })));
+  await page.clock.install(); await begin(page, c.code, "가상그림학생"); await page.waitForTimeout(3000);
+  closed = true; await page.clock.fastForward("11:00");
+  await page.getByRole("button", { name: /^3번/ }).click();
+  const img = page.getByRole("img", { name: "3번 그림" }); await expect(img).toBeVisible(LOAD); await page.waitForTimeout(1000);
+  await shot(page, "14_10분_뒤_처음_여는_문항");
+  await expect.poll(() => img.evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBe(320);
+});
+
+test("15 응시: 인터넷이 끊긴 채 시간이 끝나고 1분 넘어 이어짐 — 받지 않은 문항 번호와 쓴 답을 그대로 보이고, 이 기기에 남은 답을 지우지 않아야", async ({ page, request }) => {
+  const P = await diagPaper(request, S.T.owner, "가상 진단 끊김", 20), c = await diagIssue(request, S.T.de, P.pid, "가상끊김학생"), db = testDb();
+  let cut = false; await page.route((x) => x.href === API, (r) => (cut ? r.abort("internetdisconnected") : r.fallback()));
+  await page.clock.install(); await begin(page, c.code, "가상끊김학생");
+  const saved = page.waitForResponse((r) => (r.request().postData() ?? "").includes('"diagSave"')); await page.getByRole("radio", { name: /가상 둘/ }).check(); await saved;
+  cut = true; await page.getByRole("button", { name: /^3번/ }).click(); await page.getByRole("textbox").fill("가상 끊긴 동안 쓴 답");
+  await db`update assess.diag_sessions set started_at = now() - interval '23 minutes' where id = ${c.id}`; await db.end();
+  await page.clock.fastForward("21:00"); await expect(page.getByText(/제출하지 못했습니다/).first()).toBeVisible(LOAD);
+  cut = false; const end = page.getByRole("region", { name: "제출 끝" }); await expect(end).toBeVisible(LOAD);
+  await shot(page, "15_끊긴_채_시간이_끝난_뒤_이어짐");
+  await expect(end).toContainText("3번 답은 제출되지 않았습니다"); await expect(end).toContainText("가상 끊긴 동안 쓴 답"); await expect(end).not.toContainText("지금까지 쓴 답으로 제출했습니다"); await expect(end).not.toContainText("1번");
+  const left = () => page.evaluate(() => JSON.stringify({ ...sessionStorage })); expect(await left()).toContain("가상 끊긴 동안 쓴 답");
+  await end.getByRole("button", { name: "다음 응시자" }).click(); await expect(page.getByLabel("입장 코드", { exact: true })).toHaveValue(""); expect(await left()).toContain("가상 끊긴 동안 쓴 답");
 });
