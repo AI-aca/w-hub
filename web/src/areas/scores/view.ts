@@ -180,10 +180,11 @@ function createDialog(app: App): void {
         f.busy = true; redraw();
         const here = onlyHere();
         try {
-          const r = await api<{ id: number }>("mockCreate", { school_year: f.year, round: f.round, title: f.title, copy_from: f.copy && prev ? prev.id : null });
+          const r = await api<{ id: number; about?: string[]; odd?: boolean }>("mockCreate", { school_year: f.year, round: f.round, title: f.title, copy_from: f.copy && prev ? prev.id : null });
           close();
           const moved = here(() => { M.year = f.year; go(app.ws, "mock", String(r.id), "settings"); }); // 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
-          toast(moved ? "시험을 만들었습니다. 문항 구성을 입력하세요." : `${f.year}학년도 ${f.round}차 시험을 만들었습니다. 문항 구성은 [모의고사 설정]에서 입력하세요.`, "ok");
+          const about = r.about?.length ? ` ${r.about.join(" ")}` : ""; // 앞 차수를 복사한 시험: 환산 만점이 몇 점인지. 200 이 아니거나 영역이 빈 문항이 있으면 닫을 때까지 둔다
+          toast((moved ? `시험을 만들었습니다.${about ? "" : " 문항 구성을 입력하세요."}` : `${f.year}학년도 ${f.round}차 시험을 만들었습니다.${about ? "" : " 문항 구성은 [모의고사 설정]에서 입력하세요."}`) + about, "ok", { keep: !!r.odd });
           await loadList(app);
         } catch (e) { f.err = errMsg(e); f.busy = false; redraw(); }
       }}>만들기</button></div>`; }, { leave: savingLeave(() => f.busy), lock: () => f.busy });

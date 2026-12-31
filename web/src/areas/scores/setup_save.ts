@@ -387,7 +387,7 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   if (table === "item") {
     const items = extra.map((x) => ({ no: x.no ?? "", area: x.area ?? "", max: numIn(x.max ?? "") ?? 0 }));
     if (items.some((x) => !ITEM_NO.test(x.no))) { toast("표 밖으로 넘친 줄의 문항번호가 1 또는 1-1 꼴이 아니라 그 줄은 넣지 않았습니다.", "bad"); return; }
-    if (await addKeyed(app, "mockItemAdd", { ws, id, subject: sb, items })) toast(`${to()}문항 ${items.length}줄을 더했습니다.`, "ok");
+    if (await addKeyed(app, "mockItemAdd", { ws, id, subject: sb, items })) { const none = items.filter((x) => !x.area).length; toast(`${to()}문항 ${items.length}줄을 더했습니다.${none ? ` 그 가운데 영역이 빈 ${none}줄은 영역을 고르기 전까지 점수와 만점에 들어가지 않습니다.` : ""}`, none ? "" : "ok", { keep: !!none }); }
   } else {
     const add = extra.filter((x) => x.name);
     if (add.length !== extra.length) toast("이름이 빈 커트라인 줄은 넣지 않았습니다.", "bad");
