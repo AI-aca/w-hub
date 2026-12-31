@@ -199,16 +199,16 @@ function table(app: App, d: Board, ed: boolean): TemplateResult {
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
   const NW = "white-space:nowrap", { rows, name: grp } = byGroup(d);
   return html`<div class="card"><div class="ch"><b>이번 학기 명단</b><span class="note">${d.rows.length}명 · ${grp ? "같이 석차 낼 반마다 석차순" : "석차순"}</span></div>
-    <div class="tbox"><table class="t" aria-label="새 학기 반 나누기 명단"><thead><tr>${grp ? html`<th>같이 석차 낼 반</th>` : nothing}<th class="num">석차</th><th class="l">학생</th><th>새 학기 반</th><th>쉬면서 시작</th><th>지금 반</th>${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">과학(100)</th><th class="num">최종</th><th>센터</th></tr></thead>
+    <div class="tbox"><table class="t" aria-label="새 학기 반 나누기 명단"><thead><tr>${grp ? html`<th>같이 석차 낼 반</th>` : nothing}<th class="num">석차</th><th class="l">학생</th><th>센터</th><th>새 학기 반</th><th>쉬면서 시작</th><th>지금 반</th>${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">과학(100)</th><th class="num">최종</th></tr></thead>
     <tbody>${repeat(rows, (r) => r.student.id, (r) => {
       const p = planOf(r), id = r.student.id;
       return html`<tr data-sid=${id} draggable=${ed ? "true" : "false"} style=${ed ? "cursor:grab" : ""} @dragstart=${(e: DragEvent) => { e.dataTransfer?.setData("text/plain", id); }}>
-        ${grp ? html`<td style=${NW}>${grp(r)}</td>` : nothing}<td class="num"><b>${r.rank ?? "-"}</b></td><td class="l" style=${NW}><b>${kidOf(r, toStudent && stuSees(app, r.student.center_id) ? stuHref(app.ws, "class", id) : null)}</b>${r.paused ? html` <span class="chip">휴회</span>` : nothing}</td>
+        ${grp ? html`<td style=${NW}>${grp(r)}</td>` : nothing}<td class="num"><b>${r.rank ?? "-"}</b></td><td class="l" style=${NW}><b>${kidOf(r, toStudent && stuSees(app, r.student.center_id) ? stuHref(app.ws, "class", id) : null)}</b>${r.paused ? html` <span class="chip">휴회</span>` : nothing}</td><td style=${NW}>${cn(r.student.center_id)}</td>
         <td><select class="sel" style=${`${BOX_SEL};min-width:96px${N.edit.has(id) ? ";border-color:var(--brand)" : ""}`} aria-label=${`${nameOf(r)} 새 학기 반`} ?disabled=${!ed || N.busy} .value=${live(p.cls == null ? "" : String(p.cls))}
           @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; setPlan(r, { ...p, cls: v ? Number(v) : null }); app.redraw(); }}>
           <option value="" ?selected=${p.cls == null}>미배정</option>${d.target.classes.map((k) => html`<option value=${String(k.id)} ?selected=${k.id === p.cls}>${k.name}</option>`)}</select></td>
         <td><input type="checkbox" aria-label=${`${nameOf(r)} 쉬면서 시작`} ?disabled=${!ed || N.busy} .checked=${live(p.paused)} @change=${(e: Event) => { setPlan(r, { ...p, paused: (e.target as HTMLInputElement).checked }); app.redraw(); }}></td>
-        <td style=${NW}>${className(r.now_class) || "-"}</td>${subs.map((s) => html`<td class="num">${f1(r.sub[s.id])}</td>`)}<td class="num">${f1(r.sci100)}</td><td class="num"><b>${f1(r.final)}</b></td><td style=${NW}>${cn(r.student.center_id)}</td></tr>`;
+        <td style=${NW}>${className(r.now_class) || "-"}</td>${subs.map((s) => html`<td class="num">${f1(r.sub[s.id])}</td>`)}<td class="num">${f1(r.sci100)}</td><td class="num"><b>${f1(r.final)}</b></td></tr>`;
     })}</tbody></table></div></div>`;
 }
 

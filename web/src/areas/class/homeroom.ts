@@ -115,9 +115,9 @@ export function homeroomMain(app: App): TemplateResult {
     ${classHomeroomLine(app)}
     ${off ? html`<p class="note" id="hr-rotate-why" data-testid="hr-rotate-why" style="margin:0 0 var(--sp-2)">${off}</p>` : nothing}
     <div class="card"><div class="ch"><h3 data-hr-title>${title}</h3></div><div class="cb">
-      ${fullDiff(pair)}${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr>${th("rk", "합계 석차")}${th("name", "학생", "")}${th("school", "학교")}${th("center", "센터")}${th("class", "반")}
+      ${fullDiff(pair)}${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr>${th("rk", "합계 석차")}${th("name", "학생", "")}${th("center", "센터")}${th("school", "학교")}${th("class", "반")}
         ${th("a", `앞 시험${full(0)}`)}${th("b", `뒤 시험${full(1)}`)}${th("sum", `합계${full(2)}`)}${H.pick === "" ? th("staff", "학생 담임") : nothing}</tr></thead>
-        <tbody>${colSorted(HS, list, val).map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${kidCol(r)}</td>${schoolTd(r.student_id, "c")}<td class="c">${cn(r.center_id) || "-"}</td>
+        <tbody>${colSorted(HS, list, val).map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${kidCol(r)}</td><td class="c">${cn(r.center_id) || "-"}</td>${schoolTd(r.student_id, "c")}
           <td class="c">${className(r.class_id) || "미배정"}</td><td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
         : html`<div class="empty">이 선생님이 맡은 학생이 없습니다.</div>`}
     </div></div>
