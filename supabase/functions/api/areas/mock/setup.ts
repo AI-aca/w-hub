@@ -6,7 +6,7 @@
 // 바뀐 내역은 assess.attempt_log 에 한 줄씩(lib/mock_log.ts 가 한국어 이름으로 보여 줌). 원장님 관리 › 변경 기록(core.audit_log)은 칸마다 남기지 않는다(밀리지 않게).
 import { defineAction } from "../../lib/registry.ts";
 import { inCenters, ROLE_RANK } from "../../lib/perm.ts";
-import { mockOwn, notMine, ownArea } from "../../lib/mock_own.ts";
+import { guardItems, mockOwn, notMine, ownArea } from "../../lib/mock_own.ts";
 import { ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, strIn } from "../../lib/util.ts";
 import { areasOf, clearOldLink, convOf, examOf, fillBlankGrades, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
@@ -28,7 +28,7 @@ export default [
     //   같은 자리의 이름이 바뀌면 이름 바꾸기로 보고 그 영역 문항도 같이 바꾼다. 목록에서 빠진 영역을 쓰는 문항이 있으면 400 area_in_use.
     //   돌려줌: { value, exam(mockGet 의 exam 모양), ver, filled?(시행일을 넣어 학년 빈칸을 채운 줄 수) } · 그사이 바뀜 { conflict: true, value(지금 값), exam, ver }.
     name: "mockExamCell", who: { area: AREA, need: "editor" },
-    run: async ({ tx, ws, body: b, me }) => {
+    run: async ({ tx, ws, body: b, me, access }) => {
       if (!EXAM_FIELDS.includes(b.field as ExamField)) fail("고칠 수 없는 칸입니다.");
       const f = b.field as ExamField;
       const pre = await examOf(tx, ws, b.id);
@@ -74,6 +74,8 @@ export default [
         else {
           const s: Subj = f === "areas.math" ? "math" : "sci", old = now as string[], next = want as string[];
           // 같은 자리의 이름이 바뀌고(옛 이름은 새 목록에 없음, 새 이름은 옛 목록에 없음) → 그 영역 문항도 새 이름으로
+          const ren = old.filter((o, i) => i < next.length && o !== next[i] && !next.includes(o) && !old.includes(next[i]));
+          await guardItems(tx, ws, e.id, me, access!, (await itemRows(tx, e.id, s)).filter((x) => ren.includes(x.area)).map((x) => ({ ...x, s })));
           for (let i = 0; i < Math.min(old.length, next.length); i++) {
             if (old[i] !== next[i] && !next.includes(old[i]) && !old.includes(next[i])) {
               const r = await tx`update assess.items x set area = ${next[i]} from assess.sections sec
@@ -112,6 +114,7 @@ export default [
       const want = itemWant(f, b.value, s, areasOf(e, s), it);
       if (sameVal(f, want, it[f])) return { ok: true, value: it[f], item: itemOut(it) };
       if (!sameVal(f, fromOf(f, b.from), it[f])) return { ok: true, conflict: true, value: it[f], item: itemOut(it), ver: e.ver };
+      if (f === "area") await guardItems(tx, ws, e.id, me, access!, [{ ...it, s }]);
       if (f === "max" && Array.isArray(b.cap)) {
         const max = want as number, over = await overCells(tx, e.id, it, max);
         if (over.length) {
@@ -175,15 +178,17 @@ export default [
 
   defineAction({
     // 문항 줄 삭제: body id · item_id · confirm. 점수가 있는 문항은 confirm: true 가 아니면 409 has_scores(지워질 점수 수를 글에 — 화면이 확인 창으로 묻고 다시 보냄).
+    //   과목 선생님은 점수가 있는 남의 과목 문항을 삭제하지 못한다(403 not_mine — 묻기 전에).
     //   지우기 전에 바뀐 내역에 번호·영역·배점·자리와 지워지는 점수(응시 줄 번호·점수)를 남긴다. 이미 없으면 그대로 성공. 돌려줌: { order, deleted_scores, ver }.
     name: "mockItemDelete", who: { area: AREA, need: "editor" },
-    run: async ({ tx, ws, body: b, me }) => {
+    run: async ({ tx, ws, body: b, me, access }) => {
       const iid = numIn(b.item_id, "문항 번호");
       const e = await examOf(tx, ws, b.id, true);
       const [row] = await tx`select sec.key from assess.items x join assess.sections sec on sec.id = x.section_id where x.id = ${iid} and x.assessment_id = ${e.id}`;
       if (!row) return { ok: true, order: null, deleted_scores: 0, ver: e.ver };
       const s = row.key as Subj;
       const rows = await itemRows(tx, e.id, s), i = rows.findIndex((x) => x.id === iid), it = rows[i];
+      await guardItems(tx, ws, e.id, me, access!, [{ ...it, s }]);
       const sc = await tx`select attempt_id::int as a, score::float as v from assess.item_scores where item_id = ${iid} and score is not null order by attempt_id`;
       if (sc.length && b.confirm !== true) {
         fail(`${SUBJ_KO[s]} ${it.no}번 문항에 이미 넣은 점수가 ${sc.length}개 있습니다. 삭제하면 이 점수도 함께 삭제됩니다(바뀐 내역에 남습니다).`, 409, "has_scores");

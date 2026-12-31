@@ -1046,6 +1046,33 @@ Deno.test({ name: "과목 선생님(실전특강 학기에 이은 시험): 자�
     ok200(await cell(u, x.p[2], 2), u); ok200(await cell(u, x.p[2], "", 2), u);
   }
   ok200(await W(T.owner, "mockCell", { id: x.id, attempt_id: x.a, item_id: x.m[0], value: 9, from: 4 }));
+  // 문항: 점수가 든 남의 과목 문항은 삭제도 영역 바꾸기도 못 함(응시자 삭제 · 배점 줄이기와 같은 규칙) — 길 다섯 모두
+  const sheet = async () => { const g = ok200(await W(T.adm, "mockGet", { id: x.id })); return [g.items.math.map((i: J) => [i.no, i.area]), g.items.sci.map((i: J) => [i.no, i.area]), g.takers.map((t: J) => [t.m, t.s]), g.exam.ver]; };
+  const was = await sheet(), g2 = ok200(await W(T.o_phy, "mockGet", { id: x.id }));
+  const say = (no: string, area: string) => [403, "not_mine", `맡은 과목(물 리) 칸만 고칠 수 있습니다. ${no}번(${area}) 점수는 그 과목 선생님이나 모의고사 관리 선생님께 요청하세요.`];
+  const said = (r: { status: number; json: J }) => [r.status, r.json.code, r.json.error];
+  const del = (u: string, item: number, confirm = false) => W(T[`o_${u}`], "mockItemDelete", { id: x.id, item_id: item, confirm });
+  const area = (u: string, item: number, value: string, from: string) => W(T[`o_${u}`], "mockItemCell", { id: x.id, item_id: item, field: "area", value, from });
+  eq(said(await del("phy", x.m[0])), say("1", "대수"), "삭제 — 묻기 전에 거절");
+  eq(said(await del("phy", x.p[1], true)), say("2", "생명과학"), "삭제 — 확인을 보내도 거절");
+  eq(said(await area("phy", x.p[1], "물리", "생명과학")), say("2", "생명과학"), "영역 칸");
+  eq(said(await W(T.o_phy, "mockSetupPaste", { id: x.id, cells: [{ table: "item", row_id: x.p[2], field: "area", value: "물리", from: "" }, { table: "item", row_id: x.p[1], field: "area", value: "물리", from: "생명과학" }] })), say("2", "생명과학"), "표 붙여넣기 — 통째로");
+  const cf = { id: x.id, ver: g2.exam.ver, revs: g2.exam.revs, school_year: g2.exam.school_year, round: g2.exam.round, title: g2.exam.title, date: g2.exam.date, conv: g2.exam.conv, areas: g2.exam.areas, in_mock_total: g2.exam.in_mock_total, cutoffs: [] };
+  const its = (key: string) => g2.items[key].map((i: J) => ({ id: i.id, no: i.no, area: i.area, max: i.max }));
+  eq(said(await W(T.o_phy, "mockConfigSave", { ...cf, items: { math: its("math").slice(0, 1), sci: its("sci") } })), say("2", "기하"), "통째 저장에서 뺀 문항");
+  eq(said(await W(T.o_phy, "mockConfigSave", { ...cf, items: { math: its("math"), sci: its("sci").map((i: J) => ({ ...i, area: "물리" })) } })), say("2", "생명과학"), "통째 저장에서 바꾼 영역");
+  const names = g2.exam.areas.sci as string[], ren = (to: string) => names.map((n) => (n === "생명과학" ? to : n));
+  eq(said(await W(T.o_phy, "mockExamCell", { id: x.id, field: "areas.sci", value: ren("가상영역"), from: names })), say("2", "생명과학"), "영역 이름 바꾸기");
+  eq(await sheet(), was, "문항 · 점수 · 판이 모두 그대로");
+  // 그대로 되는 것: 점수가 없는 문항 · 남의 문항의 번호 칸 · 자기 과목 문항(점수가 들어도) · 제한이 없는 계정
+  ok200(await area("phy", x.p[2], "물리", "")); ok200(await area("phy", x.p[2], "", "물리"));
+  ok200(await W(T.o_phy, "mockItemCell", { id: x.id, item_id: x.p[1], field: "no", value: "2-1", from: "2" }));
+  const add = async (no: string, ar: string) => { const i = ok200(await W(T.adm, "mockItemAdd", { id: x.id, subject: "sci", items: [{ no, area: ar, max: 10 }] })).items[0].id as number; ok200(await W(T.owner, "mockCell", { id: x.id, attempt_id: x.a, item_id: i, value: 3, from: null })); return i; };
+  const mine = await add("7", "물리"), oth = await add("8", "생명과학");
+  eq(code(await del("phy", mine)), [409, "has_scores"], "자기 과목은 전처럼 묻는다");
+  eq(ok200(await del("phy", mine, true)).deleted_scores, 1);
+  for (const u of ["none", "chief", "boss"]) { ok200(await area(u, oth, "물리", "생명과학"), u); ok200(await area(u, oth, "생명과학", "물리"), u); }
+  eq(ok200(await del("none", oth, true)).deleted_scores, 1);
   // 평가에 넣지 않은 회도 같은 학년도면 자기 과목만 · 학년도가 다른 시험은 과목 선생님도 그대로(삭제까지)
   eq(code(await cell("phy", y.m[0], 3, null, y)), [403, "not_mine"], "같은 학년도");
   await sql`update assess.assessments set school_year = school_year - 20 where id = ${y.id}`;

@@ -2,6 +2,7 @@
 // 약속은 setup.ts 와 같다(칸마다 from 비교, 그사이 바뀜 = HTTP 200 { conflict: true }, 저장할 때마다 시험 ver 올림, 바뀐 내역은 assess.attempt_log).
 // 커트라인 총점(total)은 늘 수학 + 과학(둘 다 빈칸이면 빈칸) — 통째 저장과 같다. 이름 빈 줄은 두지 않는다(통째 저장은 이름 빈 줄을 버림).
 import { defineAction } from "../../lib/registry.ts";
+import { guardItems } from "../../lib/mock_own.ts";
 import { Fail, fail, numIn, numOpt, str } from "../../lib/util.ts";
 import { areasOf, examOf, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
 import { bumpExam, cutNameIn, cutRows, type CutRow, examPart, itemRows, type ItemRow, MAX_CUTS, numOrNull, setLog, writeSort } from "../../lib/mock_setup.ts";
@@ -119,7 +120,7 @@ export default [
     //   하나라도 틀리면 400 bad_value(배점을 줄여 넘치는 점수가 생기는 칸 포함), 그사이 다른 분이 바꾼 칸·없어진 줄이 있으면 409 cell_conflict — 아무것도 넣지 않는다.
     //   표 밖으로 넘친 줄은 화면이 mockItemAdd·mockCutoffAdd 로 만든다(저장된 줄의 칸만 받음). 돌려줌: { exam, items{math,sci}, cutoffs, ver, changed }.
     name: "mockSetupPaste", who: { area: AREA, need: "editor" },
-    run: async ({ tx, ws, body: b, me }) => {
+    run: async ({ tx, ws, body: b, me, access }) => {
       const raw = (Array.isArray(b.cells) ? b.cells : []) as Record<string, unknown>[];
       if (!raw.length) fail("넣을 값이 없습니다.");
       if (raw.length > MAX_SETUP_CELLS) fail(`한 번에 넣을 수 있는 칸은 ${MAX_SETUP_CELLS}칸까지입니다(보낸 칸 ${raw.length}). 아무것도 넣지 않았습니다.`, 400, "too_many");
@@ -157,6 +158,7 @@ export default [
       }
       if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${list(bad)}`, 400, "bad_value");
       if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${list(clash)}. 다시 불러온 뒤 해 주세요.`, 409, "cell_conflict");
+      await guardItems(tx, ws, e.id, me, access!, todo.filter((t) => t.table === "item" && t.field === "area").map((t) => ({ ...items.get(t.id)!.it, s: items.get(t.id)!.s })));
       const subj = new Set<Subj>();
       for (const t of todo) {
         if (t.table === "item") {
