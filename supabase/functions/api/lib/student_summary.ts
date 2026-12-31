@@ -12,6 +12,7 @@ import { areaOpen } from "./area_open.ts";
 import { diagRowsOf } from "./diag_student.ts";
 import { naesinReady } from "./naesin_rows.ts";
 import { ADM_WS_SET, AREA as ADM_AREA, trackOfWs } from "./admission_scope.ts";
+import { classTextCol, ready0061 } from "./class_sci.ts";
 
 export interface AdmSum {
   school_year: number; work_manage: boolean; is_reference: boolean; files: number; diag_at: string | null;
@@ -68,7 +69,7 @@ export async function tabSummary(tx: Tx, me: Me, ws: string, sid: string, center
   if (seeClass || seeEval) {
     // 보이는 줄: 수업 열람이면 전부, 아니면 반에 수강 중인 줄만(studentClass 와 같음). 지금 = 쓰는 과정에 수강 중인 첫 줄(탭의 차례)
     const [r] = await tx`select count(*) filter (where ${seeClass} or (e.status = 'active' and e.class_id is not null))::int as n,
-        coalesce((array_agg(c.name || coalesce(' · ' || nullif(k.name, ''), '') order by c.sort, c.name)
+        coalesce((array_agg(c.name || coalesce(' · ' || nullif(${classTextCol(tx, await ready0061(tx))}, ''), '') order by c.sort, c.name)
           filter (where e.status = 'active' and c.active and (${seeClass} or e.class_id is not null)))[1], '') as now
       from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws} left join class.classes k on k.id = e.class_id
       where e.student_id = ${sid}`;

@@ -14,6 +14,9 @@ import { courseOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 import { fail, numIn, str, strIn, uuidIn } from "../../lib/util.ts";
 import { GUIDE_DEF, GUIDE_MAX, guideSlots, guideTexts } from "../../lib/send_guide.ts";
+import { splitOn } from "../../lib/class_sci.ts";
+import { membersOf } from "../../lib/class_on.ts";
+import { trackOf } from "../../lib/class_track.ts";
 
 /** 수업 계획서 칸: 화면 이름 · 저장 한도(권장 글자 수의 두 배 — 권장은 화면에서 보여 줌) */
 export const SYL_FIELDS = { goal: ["목표는", 140], content: ["내용은", 260], diff: ["정규 수업과 다른 점은", 260], summary: ["안내장 요약은", 160] } as const;
@@ -28,10 +31,13 @@ async function subjectOf(tx: Tx, courseId: number, id: unknown): Promise<{ id: n
   return s as { id: number; name: string };
 }
 
-/** 발송 기록 목록(한 학기 · 한 종류) — 리포트 화면도 이것을 쓴다 */
-export async function sendsOf(tx: Tx, termId: number, kind: "report" | "letter") {
-  return await tx`select s.student_id::text as student_id, s.k, s.sent_on::text as sent_on, coalesce(u.name, '') as sent_by, s.note, s.guide, s.ver
-                  from class.sends s left join core.users u on u.email = s.sent_by where s.term_id = ${termId} and s.kind = ${kind} order by s.student_id, s.k`;
+/** 발송 기록 목록(한 학기 · 한 종류) — 리포트 화면도 이것을 쓴다. 수학 반과 과학 반을 따로 두는 과정(0061)은 줄마다 보낸 날의 과학 반(같거나 안 보냈으면 빈 값) */
+export async function sendsOf(tx: Tx, t: { id: number; course_id: number }, kind: "report" | "letter") {
+  const rows = await tx`select s.student_id::text as student_id, s.k, s.sent_on::text as sent_on, coalesce(u.name, '') as sent_by, s.note, s.guide, s.ver
+                  from class.sends s left join core.users u on u.email = s.sent_by where s.term_id = ${t.id} and s.kind = ${kind} order by s.student_id, s.k`;
+  if (!(await splitOn(tx, t.course_id))) return rows;
+  const tr = trackOf(await membersOf(tx, t.course_id));
+  return rows.map((r) => ({ ...r, sci_class_id: (r.sent_on ? tr.sciMark(r.student_id as string, r.sent_on as string).sci_class_id : null) ?? null }) as typeof r);
 }
 
 export default [
@@ -58,7 +64,7 @@ export default [
         subjects: subs.map((s) => ({ ...s, can: editor && (!sc || mineSub.has(s.id as number)) })),
         texts: Object.fromEntries(PARTS.map((p) => { const r = texts.find((x) => x.part === p); return [p, { body: r ? String(r.body) : "", ver: r ? Number(r.ver) : 0 }]; })),
         guide: await guideTexts(tx, t.course_id, t.id),
-        sends: await sendsOf(tx, t.id, "letter"),
+        sends: await sendsOf(tx, t, "letter"),
       };
     },
   }),

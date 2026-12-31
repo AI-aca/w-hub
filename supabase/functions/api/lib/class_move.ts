@@ -4,18 +4,21 @@
 //   (가운데에 끼우면 뒤 줄의 '옛 반'이 틀린 말이 되고, 앞날 줄이면 지금 반이 아직 오지 않은 반이 된다)
 import type { Tx } from "./db.ts";
 import { liveMoves, type MoveRow, MOVE_KINDS } from "./class_on.ts";
+import { ready0061, SCI } from "./class_sci.ts";
 import { kstToday } from "./week_score.ts";
 import { fail } from "./util.ts";
 
 export type MoveKind = typeof MOVE_KINDS[number];
 const PAUSE = new Set<string>(["휴회", "복귀"]);
 
-/** 학생 한 명의 반 이력(날짜·번호 차례). by = 계정 이름(이메일은 보내지 않음) */
-export async function movesOf(tx: Tx, courseId: number, studentId: string): Promise<MoveRow[]> {
+/** 학생 한 명의 반 이력(날짜·번호 차례). by = 계정 이름(이메일은 보내지 않음). sci = 과학 반 이력(0061)만, 아니면 지금 반 이력만 */
+export async function movesOf(tx: Tx, courseId: number, studentId: string, sci = false): Promise<MoveRow[]> {
+  const r61 = await ready0061(tx);
+  if (sci && !r61) return [];
   return (await tx`select m.id::int as id, m.student_id::text as student_id, m.on_date::text as on_date, m.from_class::int as from_class, m.to_class::int as to_class,
                           m.kind, m.note, coalesce(u.name, '') as by, m.updated_at::text as at, m.ver
                    from class.class_moves m left join core.users u on u.email = m.updated_by
-                   where m.course_id = ${courseId} and m.student_id = ${studentId} order by m.on_date, m.id`) as unknown as MoveRow[];
+                   where m.course_id = ${courseId} and m.student_id = ${studentId} ${!r61 ? tx`` : sci ? tx`and m.track = ${SCI}` : tx`and m.track is null`} order by m.on_date, m.id`) as unknown as MoveRow[];
 }
 
 /** 새 줄의 날짜 검사: 오늘 뒤 금지 · 같은 갈래 마지막 줄보다 앞 금지(같은 날은 됨 — 번호 차례) */
@@ -50,12 +53,12 @@ export function joinDateOk(from: string | null, moves: MoveRow[], date: string):
   moveDateOk(moves, "입반", date);
 }
 
-/** 이력 한 줄 넣기 → 넣은 줄(화면에 그대로 보냄) */
-export async function addMove(tx: Tx, email: string, m: { course_id: number; student_id: string; on_date: string; from_class: number | null; to_class: number | null; kind: MoveKind; note: string }): Promise<MoveRow> {
-  const [r] = await tx`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind, note, updated_by)
-                       values (${m.course_id}, ${m.student_id}, ${m.on_date}, ${m.from_class}, ${m.to_class}, ${m.kind}, ${m.note}, ${email})
+/** 이력 한 줄 넣기 → 넣은 줄(화면에 그대로 보냄). sci = 과학 반 이력 */
+export async function addMove(tx: Tx, email: string, m: { course_id: number; student_id: string; on_date: string; from_class: number | null; to_class: number | null; kind: MoveKind; note: string }, sci = false): Promise<MoveRow> {
+  const [r] = await tx`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind, note, updated_by${sci ? tx`, track` : tx``})
+                       values (${m.course_id}, ${m.student_id}, ${m.on_date}, ${m.from_class}, ${m.to_class}, ${m.kind}, ${m.note}, ${email}${sci ? tx`, ${SCI}` : tx``})
                        returning id::int as id`;
-  return (await movesOf(tx, m.course_id, m.student_id)).find((x) => x.id === r.id)!;
+  return (await movesOf(tx, m.course_id, m.student_id, sci)).find((x) => x.id === r.id)!;
 }
 
 /** 휴회 기간 하나: 휴회 줄(id · start) + 그 뒤 첫 복귀 줄(endId · end — 없으면 아직 휴회 중). 휴회 기간 = start 부터 end 전날까지(lib/class_on.ts pausedOn) */

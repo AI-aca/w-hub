@@ -27,6 +27,7 @@ import { hiddenKs } from "../../lib/report_trash.ts";
 import admStudents from "../admission/students.ts";
 import admEssay from "../admission/essay.ts";
 import admIq from "../admission/interview.ts";
+import { classTextCol, ready0061 } from "../../lib/class_sci.ts";
 
 type J = Record<string, unknown>;
 
@@ -90,7 +91,7 @@ export default [
       const seeEval = !!(await areaOpen(tx, me, ws, "scores_weekly"));
       if (!seeClass && !seeEval) return { ok: true, student_id: sid, courses: null, see_eval: false };
       const rows = await tx`
-        select e.course_id::int as course_id, c.name as course, c.active as course_active, e.class_id::int as class_id, coalesce(k.name, '') as class_name,
+        select e.course_id::int as course_id, c.name as course, c.active as course_active, e.class_id::int as class_id, ${classTextCol(tx, await ready0061(tx))} as class_name,
                e.status, e.hope1, e.hope2, ${termPick(tx)}::int as term_id
         from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws} left join class.classes k on k.id = e.class_id
         where e.student_id = ${sid}
