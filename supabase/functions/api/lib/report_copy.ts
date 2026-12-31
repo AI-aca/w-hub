@@ -28,13 +28,13 @@ export function copyOf(D: J, sid: string, plans: PlanRow[], at: At): Copy | null
     cut: D.cut ?? {}, act_mode: D.act_mode ?? null, test_mode: D.test_mode ?? null, names: D.names ?? null, title: D.title ?? null };
   return JSON.parse(JSON.stringify({ v: 1, ...head, cls: classText(head.cls, sci == null ? null : names[sci]), d, r: { ...rest, summary: { text: summary.text }, plan: planOf(r.plan ?? [], plans) } })) as Copy;
 }
-/** 종이에 찍히는 값만, 찍히는 자릿수로(점수 한 자리 · 성적표의 원점수와 상위 %는 두 자리까지) · 칸 차례와 상관없이 같은 글로 */
+/** 종이에 찍히는 값만, 찍히는 자릿수로(점수 한 자리 · 성적표의 원점수와 상위 %는 두 자리까지) · 칸 차례와 상관없이 같은 글로.
+ *  리포트 번호(k · periods 의 no)는 찍히지 않으므로 보지 않는다 — 같은 리포트 둘을 합치면 번호만 바뀐다. 이름이 없는 옛 기간만 번호가 'n차'로 찍힌다 */
 function printed(c: Copy): string {
   const flat = (v: unknown, raw: boolean): unknown => typeof v === "number" ? (raw ? Math.round(v * 100) / 100 : round1(v)) : Array.isArray(v) ? v.map((x) => flat(x, raw))
     : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([, x]) => x != null).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, flat(x, raw || k === "mock")])) : v;
-  // 리포트 번호(k · 기간의 no)는 찍히지 않는다 — 리포트를 합치면 번호만 바뀐다. 이름이 없는 기간만 'n차'로 찍힘. 모의고사만 넣은 종이에는 범위 글이 없다
-  const { cut: _c, win: _w, k, periods, ...d } = c.d, p = (periods as J[])[0], name = p?.name ?? (d.nov ? "" : `${k}차`), { student_id: _s, rank: _r, n: _n, ...r } = c.r; // 커트라인 · 기준일은 다른 칸(판단 · 범위 글)으로 찍힌다. 석차 · 인원은 종이에 없다
-  return JSON.stringify(flat({ cls: c.cls, course: c.course, term: c.d.set && !c.d.nov ? "" : c.term, d: { ...d, name, rounds: p?.rounds ?? [], set: d.set ? { label: d.nov ? "" : d.set.label } : null }, r }, false));
+  const { cut: _c, win: _w, k, periods, ...d } = c.d, p = (periods as J[])[0], { student_id: _s, rank: _r, n: _n, ...r } = c.r; // 커트라인 · 기준일은 다른 칸(판단 · 범위 글)으로 찍힌다. 석차 · 인원은 종이에 없다
+  return JSON.stringify(flat({ cls: c.cls, course: c.course, term: c.d.set && !c.d.nov ? "" : c.term, d: { ...d, name: p?.name ?? k, rounds: p?.rounds, set: d.set ? { label: d.set.label } : null }, r }, false));
 }
 /** 보낸 때의 종이와 지금 종이에 다른 값이 하나라도 있는가. 지금 리포트가 없으면(시험을 삭제함 등) 다름 */
 export const copyChanged = (was: Copy, now: Copy | null): boolean => !now || printed(was) !== printed(now);
