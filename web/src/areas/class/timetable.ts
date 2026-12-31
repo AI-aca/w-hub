@@ -351,6 +351,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
   const left = new Set(mineRows.filter((r) => r.s.on_date >= today).map((r) => r.s.id)).size;
   const phone = typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
   type R = (typeof mineRows)[number];
+  const shown = hide ? mineRows.filter((r) => r.s.on_date >= today) : mineRows;
   const tCols: Col<R>[] = [
     { key: "date", label: "날짜", fit: true, value: (r) => r.s.on_date, cell: (r) => html`<span class="nw">${dlabel(r.s.on_date)}</span>` },
     { key: "no", label: "회차", num: true, value: (r) => r.no },
@@ -368,7 +369,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
       <div class="kpi"><div class="k">남은 회차</div><div class="v">${left}회</div><div class="s">오늘 포함</div></div>
     </div>
     <div class="card"><div class="ch"><h3>${staffName(sid)} 수업</h3></div>
-      ${mineRows.length ? table(hide ? mineRows.filter((r) => r.s.on_date >= today) : mineRows, tCols, TST, { redraw: () => app.redraw(), narrow: ["date"] }) : html`<div class="empty">이 학기에 맡은 수업이 없습니다.</div>`}
+      ${shown.length ? table(shown, tCols, TST, { redraw: () => app.redraw(), narrow: ["date"] }) : html`<div class="empty">${mineRows.length ? "남은 회차가 없습니다. [지난 회차 숨기기]를 끄면 지난 회차가 보입니다." : "이 학기에 맡은 수업이 없습니다."}</div>`}
     </div>
     ${phone ? nothing : html`<div class="card" style="margin-top:var(--sp-4)"><div class="ch"><h3>한눈표</h3><div class="sp"></div><span class="note">반 × 회차, 맡은 칸에 과목</span></div>
       <div class="tbox tbox-roll"><table class="g" style="width:100%" aria-label="선생님 한눈표">
