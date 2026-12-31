@@ -11,7 +11,10 @@ export interface Step { n: number; text: string; clip?: string; href?: string }
 export interface Guide { key: string; menu: string; title: string; best: number; steps: Step[] }
 export interface Screen { menu: string; name: string; href: string }
 export interface Pick { key: string; menu: string; title: string }
-export interface Answer { kind: "guide" | "screen" | "near" | "none"; answer: string; guide: Guide | null; screens: Screen[]; more: (Pick | Screen)[] }
+/** 찾은 학생 한 줄 = 갈 곳 하나(at = 열리는 곳 이름) */
+export interface KidLink { name: string; school: string; center: string; entry_year: number | null; archived: boolean; at: string; href: string }
+/** open = 바로 열 주소(서버가 갈 곳이 하나로 분명하다고 본 때만, 아니면 "") */
+export interface Answer { kind: "guide" | "screen" | "student" | "near" | "none"; answer: string; guide: Guide | null; screens: Screen[]; students: KidLink[]; more: (Pick | Screen)[]; open: string }
 export interface Turn { id: number; q: string; key: string; state: "wait" | "ok" | "fail"; r: Answer | null; err: string }
 export interface Talk { ws: string; turns: Turn[]; draft: string; seq: number }
 
@@ -45,6 +48,18 @@ export function again(t: Talk, id: number): Turn | null {
   if (!x || waiting(t)) return null;
   t.turns = t.turns.filter((y) => y !== x);
   return start(t, x.q, x.key);
+}
+/** 답이 왔을 때 바로 넘어갈 주소("" = 넘어가지 않고 답만 보임). 이 작업공간의 주소일 때만 */
+export const openTo = (r: Answer | null, ws: string): string => (r?.open?.startsWith(`#/${ws}/`) ? r.open : "");
+/** 학생마다 한 묶음(같은 학생의 갈 곳 여럿은 단추로 나란히). 같은 갈 곳이 또 나오면 다른 학생이다 */
+export function kidRows(xs: KidLink[]): KidLink[][] {
+  const out: KidLink[][] = [], who = (k: KidLink) => JSON.stringify([k.name, k.school, k.center, k.entry_year, k.archived]);
+  for (const x of xs) {
+    const last = out.at(-1);
+    if (last && who(last[0]) === who(x) && !last.some((y) => y.at === x.at)) last.push(x);
+    else out.push([x]);
+  }
+  return out;
 }
 /** 걸음의 갈 곳: 열 수 있는지는 서버가 정한다(href 가 없으면 단추도 없음). 열 수 있으면 지금 보던 시험 · 학기를 잇는 화면 쪽 주소를 먼저 쓴다 */
 export const stepHref = (s: Step, local: string, ws: string): string => (!s.href ? "" : local.startsWith(`#/${ws}/`) ? local : s.href);

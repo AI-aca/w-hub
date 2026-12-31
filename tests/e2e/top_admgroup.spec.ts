@@ -81,6 +81,43 @@ test("작업공간 A: 입시 넷이 한 상자 · 차례 · 누르면 그 메뉴
   await box2.getByRole("link", { name: "그 화면으로 가기" }).first().click();
   await expect(box2).toHaveCount(0);
   await expect(page).toHaveURL(/#\/weiz\/mock\//);
+  // 말로 열기: 성을 뺀 이름 + 화면 → 창이 닫히고 그 학생의 그 화면. 같은 이름이 둘이면 고르는 줄(누르면 그 학생)
+  const kid = (n: number) => `00000000-0000-4000-8000-00000000091${n}`;
+  sql(`insert into people.students (id, workspace_id, name, school_name, entry_year, center_id, created_by)
+    select v.id::uuid, 'weiz', v.name, v.school, 2025, (select min(id) from org.centers where workspace_id = 'weiz'), 'ask-e2e'
+    from (values ('${kid(1)}', '가서연', '가상일중'), ('${kid(2)}', '나민준', '가상일중'), ('${kid(3)}', '다민준', '가상이중')) v(id, name, school)`);
+  const ask = async (q: string) => { await page.getByRole("button", { name: "물어보기", exact: true }).click(); await box2.getByLabel("물어볼 말").fill(q); await page.keyboard.press("Enter"); };
+  await ask("서연이 내신 보여줘");
+  await expect(page).toHaveURL(new RegExp(`#/weiz/naesin/${kid(1)}`), { timeout: 15_000 });
+  await expect(box2).toHaveCount(0);
+  await idle(page);
+  await expect(page.locator(".head h1")).toContainText("가서연");
+  await prPhoto(page, 914, "ask-opened");
+  await ask("민준이 내신 보여줘");
+  await expect(box2.locator(".ask-kids li")).toHaveCount(2, { timeout: 15_000 });
+  await expect(page).toHaveURL(new RegExp(`#/weiz/naesin/${kid(1)}`)); // 여럿이면 옮기지 않음
+  await prPhoto(page, 914, "ask-students");
+  await prPhoto(page, 914, "ask-students-1280", 1280);
+  await box2.locator(".ask-kids li").filter({ hasText: "가상이중" }).getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`#/weiz/naesin/${kid(3)}`));
+  await expect(box2).toHaveCount(0);
+  // 답을 기다리는 사이 창을 닫으면 화면을 옮기지 않는다
+  let letGo = () => {};
+  const held = new Promise<void>((r) => { letGo = r; });
+  let done = 0;
+  await page.route((u) => u.href.endsWith("/api"), async (r) => { if (!(r.request().postData() ?? "").includes("guideAsk")) return r.fallback(); await held; await r.continue(); done++; });
+  await ask("서연이 내신 보여줘");
+  await expect(box2.getByText("찾는 중…")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(box2).toHaveCount(0);
+  const back = page.waitForResponse((r) => (r.request().postData() ?? "").includes("guideAsk"));
+  letGo();
+  await back;
+  await page.waitForTimeout(500);
+  expect(done).toBe(1);
+  await expect(page).toHaveURL(new RegExp(`#/weiz/naesin/${kid(3)}`));
+  await page.getByRole("button", { name: "물어보기", exact: true }).click();
+  await expect(box2.getByRole("link", { name: "가서연 내신" })).toBeVisible();
 });
 
 test("휴대폰 390: 입시 네 메뉴를 접지 않고 넓은 화면과 같은 상자(원장님 12-19) · 메뉴 줄은 옆으로 밀어 봄 · 아래 네 칸 줄 없음", async ({ page }) => {
