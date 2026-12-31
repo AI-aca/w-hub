@@ -105,6 +105,21 @@ test("특이사항 고치기 · 확인: 두 창 — 늦은 창은 덮지 않음 
   await expect(rows(page).first()).toContainText("늦은 창이 고친 글");
 });
 
+test("확인한 특이사항을 고치기: 글이나 중요도가 바뀌면 저장 전에 묻고 '확인 전'으로 · 취소하면 저장하지 않음 · 분류만이면 안 묻고 확인 그대로 · 변경 기록에 남음", async ({ page, request }) => {
+  await openAs(page, "owner@test.kr", url("incidents"));
+  const row = rows(page).first(), d = dlg(page, "특이사항 고치기"), q = dlg(page, "확인을 풀고 저장할까요?"), save = () => d.getByRole("button", { name: "저장", exact: true }).click();
+  const at = async () => { const i = (await notes(request)).incidents[0]; return [i.kind, i.level, i.body, !!i.checked_at]; };
+  await expect(row).toContainText("확인함", { timeout: 45_000 }); const [, , body0] = await at();
+  await row.getByRole("button", { name: /고치기$/ }).click(); await d.getByLabel("분류").selectOption("기타"); await save();
+  await expect(d).toHaveCount(0); await expect(q).toHaveCount(0); expect(await at()).toEqual(["기타", "urgent", body0, true]);
+  await row.getByRole("button", { name: /고치기$/ }).click(); await d.getByLabel("내용").fill("가상 확인 뒤 고친 글"); await save();
+  await expect(q).toContainText("'확인 전'으로 돌아가"); await shot(page, "class_notes_확인풀기_묻기");
+  await q.getByRole("button", { name: "취소" }).click(); await expect(q).toHaveCount(0); await expect(d.getByLabel("내용")).toHaveValue("가상 확인 뒤 고친 글"); expect((await at())[3], "취소하면 그대로").toBe(true);
+  await save(); await q.getByRole("button", { name: "저장" }).click(); await expect(d).toHaveCount(0);
+  await expect(row).toContainText("확인 전"); expect(await at()).toEqual(["기타", "urgent", "가상 확인 뒤 고친 글", false]);
+  await page.goto("/#/weiz/admin/logs"); await expect(page.locator("main")).toContainText("확인을 풀었음", { timeout: 45_000 });
+});
+
 test("요청 쓰기 · 고치기: 답이 끊긴 뒤 다시 눌러도 하나 · 두 창 — 늦은 창은 덮지 않음 · 새로 고쳐도 그대로", async ({ page, browser, request }) => {
   await openAs(page, "owner@test.kr", url("requests"));
   await page.getByRole("button", { name: "+ 요청 쓰기" }).click();

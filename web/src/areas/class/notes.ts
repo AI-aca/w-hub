@@ -10,7 +10,7 @@ import { api } from "../../shared/core/api";
 import { kstDay, kstHm } from "../../shared/core/kst";
 import { clientKey, sendKeys } from "../../shared/core/resend";
 import { markQ, parseRoute, qChanged } from "../../shared/core/route";
-import { busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { ApiError } from "../../shared/core/api";
 import { rowBase } from "./rowbase";
@@ -140,13 +140,16 @@ async function check(app: App, i: Inc): Promise<void> {
   await reload(app);
 }
 
+/** 확인한 글의 내용이나 중요도를 고쳤나 — 저장하면 확인이 풀린다(서버 board_notes.ts unchecks 와 같은 셈) */
+const unchecks = (r: Inc | null, f: { body: string; level: string }): boolean => !!r?.checked_at && (r.body !== f.body.trim() || r.level !== f.level);
+
 function editIncident(app: App, i: Inc | null): void {
   const need = S.rosterCourse !== S.courseId || !S.roster; // 학생 고르기(반 학생) — 아직 명부가 없으면 받아 창을 다시 그린다(아래)
   const f = { on_date: i?.on_date ?? today(), kind: i?.kind ?? INCIDENT_KINDS[0], level: i?.level ?? "normal", class_id: i?.class_id ?? 0, student_id: i?.student_id ?? "", body: i?.body ?? "" };
   const key = clientKey();
   const sv = busyFlag();
   const base = rowBase(i, f, (id) => { const x = N.data?.incidents.find((y) => y.id === id); return x && ({ ...x, class_id: x.class_id ?? 0, student_id: x.student_id ?? "" } as Inc); });
-  const L = longCells("incident", { body: ["내용은", 2000] });
+  const L = longCells("incident", { body: ["내용은", 2000] }), cid = S.courseId; // 확인을 푸는 물음에 답하는 동안 과정이 바뀌어도 창을 연 과정에
   const nowText = (x: Inc) => [x.on_date, x.kind, LEVEL_KO[x.level] ?? x.level, x.class_id ? className(x.class_id) : "", incWho(x), x.body, x.checked_at ? "(확인함)" : ""].filter(Boolean).join(" · ");
   const h = openDialog(i ? "특이사항 고치기" : "특이사항 쓰기", (close, redraw) => {
     const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id));
@@ -164,10 +167,11 @@ function editIncident(app: App, i: Inc | null): void {
       <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
         if (!f.body.trim()) { toast("내용을 입력하세요.", "bad"); return; }
         if (L.stop()) return;
+        if (unchecks(base.row(), f) && !await ask("확인을 풀고 저장할까요?", "이미 확인한 글입니다. 내용이나 중요도를 바꿔 저장하면 '확인 전'으로 돌아가, 부원장 · 원장이 다시 확인합니다.", "저장")) return;
         const ver = base.row()?.ver; let err: unknown, told = false;
         const ok = await sv.run(redraw, async () => {
           try {
-            await api("incidentSave", { ...(i ? { id: i.id, ver } : { course_id: S.courseId, client_key: key }), ...f, class_id: f.class_id || "", student_id: f.student_id || "" });
+            await api("incidentSave", { ...(i ? { id: i.id, ver } : { course_id: cid, client_key: key }), ...f, class_id: f.class_id || "", student_id: f.student_id || "" });
             return true;
           } catch (e) { err = e; told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
         }) || (base.settle(ver) && base.same()); // 답만 끊긴 내 저장이 이미 들어가 있으면 저장된 것

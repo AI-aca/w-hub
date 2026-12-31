@@ -54,6 +54,7 @@ const KEY_BY_ACTION: Record<string, Record<string, string>> = {
   "학생 리포트 만들기": { no: "리포트 번호", from: "시작", to: "끝", mocks: "넣은 시험 수", mocks_only: "모의고사만", target: "누구 것", students: "학생 수", merged: "합친 리포트 번호", hidden: "글 하나가 안 보이게 된 학생 수" }, "학생 리포트 범위 고치기": { no: "리포트 번호", from: "시작", to: "끝", mocks: "넣은 시험 수", mocks_only: "모의고사만", target: "누구 것", students: "학생 수", merged: "합친 리포트 번호" },
   "학생 리포트 되살림": { no: "리포트 번호" }, "학생 리포트 정말 삭제": { no: "리포트 번호", edited: "고친 글이 있던 학생 수", texts: "삭제한 총평 수", plans: "삭제한 실행 계획 수" },
   "학생 리포트 삭제": { no: "리포트 번호", edited: "고친 글이 있던 학생 수", texts: "삭제한 총평 수", plans: "삭제한 실행 계획 수" },
+  "특이사항 고침": { uncheck: "확인을 풀었음" },
   "리포트에 넣는 모의고사 저장": { from: "바꾸기 전 리포트", periods: "새 리포트", no: "리포트 번호", n: "넣은 시험 수" },
 };
 /** 값 이름(영어 코드 → 한국어) */

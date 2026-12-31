@@ -97,6 +97,15 @@ Deno.test({ name: "특이사항 고치기는 쓴 사람만 · ver 확인 · 확�
   const r = ok200(await W("na", "notesList", { course_id: I.c }));
   eq(r.admin, true);
   eq([r.incidents[0].kind, r.incidents[0].class_id, r.incidents[0].checked_name], ["건강·안전", null, "가상na"]);
+  // 확인한 뒤 쓴 사람이 고침(총괄 결정 2027-01-01): 분류 · 날짜만이면 확인 그대로, 글이나 중요도면 '확인 전'으로 — 바뀐 내역에 남음
+  const at = async () => { const [z] = await sql`select ver, checked_at is not null as ck, checked_by from class.incidents where id = ${I.inc}`; return z; };
+  const put = async (o: J) => ok200(await W("ne", "incidentSave", { ...b, ver: (await at()).ver, ...o }));
+  const logs = async () => (await sql`select detail from core.audit_log where action = '특이사항 고침' and detail->>'id' = ${String(I.inc)} order by id desc limit 1`)[0].detail;
+  await put({ kind: "기타" }); eq([(await at()).ck, (await logs()).uncheck], [true, undefined], "글 · 중요도가 그대로면 확인도 그대로");
+  await put({ kind: "기타", body: "가상 확인 뒤 고친 내용" }); eq([(await at()).ck, (await at()).checked_by, (await logs()).uncheck], [false, null, true], "글을 고치면 확인이 풀림");
+  ok200(await W("na", "incidentCheck", { id: I.inc })); await put({ kind: "기타", body: "가상 확인 뒤 고친 내용", level: "urgent" });
+  eq([(await at()).ck, (await logs()).uncheck], [false, true], "중요도를 고쳐도 풀림");
+  await put({ kind: "기타", body: "가상 확인 전 고침", level: "urgent" }); eq((await logs()).uncheck, undefined, "확인 전 글은 풀 것이 없음");
 }});
 
 Deno.test({ name: "요청: 쓰기 · 상태(open → review → done) · 답글은 admin 만 · 처리 완료 뒤 고치기 막힘", ...opts, fn: async () => {
