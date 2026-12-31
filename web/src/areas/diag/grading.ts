@@ -18,6 +18,7 @@ import { S } from "./bank/state";
 import { type AttemptRow, gradeChip, paperChip, pt, score, waiting } from "./common";
 import { diagRecent, diagYear, diagYears, recentOn } from "./dates";
 import { ANSWER_MAX, answerLen } from "./exam/answers";
+import { enterNo, newest } from "./bank/fresh";
 
 type Row = AttemptRow & { pending: number; ai_failed: number };
 interface Item {
@@ -29,18 +30,19 @@ const partial = (it: Item): boolean => it.score !== null && it.score > 0 && it.s
 interface One { ai_off?: string; attempt: { id: number; taker_name: string; paper_title: string; ver: number; grade_status: string; total_score: number | null; max_score: number | null }; items: Item[]; conflict?: boolean; graded?: number; failed?: number }
 
 const FILTERS = [{ k: "", l: "전체" }, { k: "ungraded", l: "채점 중" }, { k: "graded", l: "채점함" }, { k: "confirmed", l: "확정" }] as const;
-const C = { ws: "", key: "", rows: null as Row[] | null, err: "", status: "", aiOff: "", year: "", recent: true, mine: false, auto: false, opened: "" };
+const C = { ws: "", key: "", rows: null as Row[] | null, err: "", status: "", aiOff: "", year: "", recent: true, mine: false, auto: false, opened: "", at: 0 }, turn = newest();
 const TS: TableState = { sort: "", desc: false };
 
 async function load(app: App): Promise<void> {
-  C.key = `${S.pid}|${C.status}`;
-  try { const d = await api<{ rows: Row[]; ai_off?: string }>("diagGradeList", { ...(S.pid ? { paper_id: S.pid } : {}), status: C.status }); C.rows = d.rows; C.aiOff = d.ai_off ?? ""; C.err = ""; if (!C.mine) C.recent = recentOn(C.rows); } catch (e) { C.err = errMsg(e); }
+  C.key = `${S.pid}|${C.status}`; C.at = enterNo();
+  const on = turn();
+  try { const d = await api<{ rows: Row[]; ai_off?: string }>("diagGradeList", { ...(S.pid ? { paper_id: S.pid } : {}), status: C.status }); if (!on()) return; C.rows = d.rows; C.aiOff = d.ai_off ?? ""; C.err = ""; if (!C.mine) C.recent = recentOn(C.rows); } catch (e) { if (!on()) return; C.err = errMsg(e); }
   app.redraw();
 }
 
 export function gradingMain(app: App): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, key: "", rows: null, err: "", status: "", year: "", recent: true, mine: false });
-  if (C.key !== `${S.pid}|${C.status}`) { C.rows = null; void load(app); }
+  if (C.key !== `${S.pid}|${C.status}`) { C.rows = null; void load(app); } else if (C.at !== enterNo()) void load(app);
   const all = C.rows, years = diagYears(all ?? []);
   const rows = all ? all.filter((r) => (!C.year || diagYear(r) === C.year) && (!C.recent || diagRecent(r))) : null;
   const hd = head({
@@ -87,6 +89,8 @@ async function gradeDialog(app: App, id: number): Promise<void> {
   let one: One;
   try { one = await api<One>("diagGradeGet", { attempt_id: id }); } catch (e) { toast(errMsg(e), "bad"); return; }
   const edit = new Map<number, string>();
+  /** 다른 분이 같은 문항을 먼저 저장해 새 점수를 보인 것 → 내가 친 점수(칸 아래 글로 남긴다) */
+  const mine = new Map<number, string>();
   const sv = busyFlag();
   let err = "", more = false;
   const valOf = (it: Item) => edit.get(it.item_id) ?? (it.score == null ? "" : String(it.score));
@@ -97,9 +101,16 @@ async function gradeDialog(app: App, id: number): Promise<void> {
   /** at = 보낼 때 칸에 있던 값. 보내는 동안 고친 점수는 남긴다(고칠 것 36번 — 모두 비워 '저장했습니다'와 함께 옛 점수로 돌아갔음) */
   const took = (r: One | undefined, msg: string, at: Map<number, string>) => {
     if (!r) return;
-    for (const [k, v] of at) if (edit.get(k) === v) edit.delete(k);
+    if (r.conflict) {
+      // 저장이 막힘: 친 점수를 버리지 않는다. 다른 분도 고친 문항만 그분 점수를 보이고(내 점수는 아래 글로), 뒤에서 돈 AI 가 채운 문항은 친 점수를 그대로 둔다
+      for (const [k, v] of [...edit]) {
+        const was = one.items.find((x) => x.item_id === k), now = r.items.find((x) => x.item_id === k);
+        if (!now) edit.delete(k);
+        else if (was && was.score !== now.score && !now.ai_graded && Number(v) !== now.score) { edit.delete(k); if (v.trim() !== "") mine.set(k, v); }
+      }
+    } else { mine.clear(); for (const [k, v] of at) if (edit.get(k) === v) edit.delete(k); }
     one = r; more = !r.conflict && Object.keys(scores()).length > 0; void load(app);
-    if (r.conflict) toast("그사이 다른 분이 이 채점을 고쳤습니다. 다시 불러온 값을 보고 다시 해 주세요.", "bad");
+    if (r.conflict) toast(`그사이 다른 분이 이 채점을 고쳤습니다. ${Object.keys(scores()).length ? "새 점수를 불러왔고 내가 친 점수는 칸에 남겨 두었습니다. 확인하고 다시 저장해 주세요." : "다시 불러온 값을 보고 다시 해 주세요."}`, "bad");
     else if (more) toast(MORE.replace("저장했습니다.", msg.endsWith(".") ? msg : `${msg}.`), "warn"); // 남은 것이 있으면 초록 알림을 내지 않음
     else toast(msg, "ok");
   };
@@ -137,7 +148,8 @@ async function gradeDialog(app: App, id: number): Promise<void> {
         <td>${it.ai_failed ? html`<span class="chip bad">AI 실패</span>` : it.ai_graded ? html`<span class="chip">AI</span>` : it.correct === true ? "맞음" : it.correct === false ? (partial(it) ? "부분 점수" : "틀림") : "-"}
           ${it.feedback ? html`<div class="note">${noPicText(it.feedback)}</div>` : nothing}</td>
         <td><span class="diag-inline"><input class="diag-score" type="number" min="0" max=${it.max} step="0.5" inputmode="decimal" aria-label=${`${it.no}번 점수`}
-          data-testid=${`diag-score-${it.no}`} .value=${live(valOf(it))} @input=${(e: Event) => { edit.set(it.item_id, (e.target as HTMLInputElement).value); redraw(); }}> / ${pt(it.max)}</span></td>
+          data-testid=${`diag-score-${it.no}`} .value=${live(valOf(it))} @input=${(e: Event) => { edit.set(it.item_id, (e.target as HTMLInputElement).value); mine.delete(it.item_id); redraw(); }}> / ${pt(it.max)}</span>
+          ${mine.has(it.item_id) ? html`<div class="note bad" data-testid=${`diag-mine-${it.no}`}>내가 친 ${mine.get(it.item_id)}점은 저장되지 않음</div>` : nothing}</td>
       </tr>`)}</tbody></table></div>
       ${one.ai_off ? html`<div class="callout al-in diag-gap" role="status" data-testid="diag-ai-off-dlg">${one.ai_off}</div>` : nothing}
       ${moreNote(more && Object.keys(scores()).length > 0)}

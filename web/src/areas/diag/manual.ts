@@ -20,6 +20,7 @@ import { head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
 import { type AttemptRow, paperChip, pickFirst, pt, score, ymdIn } from "./common";
 import { classesOf, classField, gradeField, loadClasses, recommendOf } from "./classpick";
+import { enterNo, newest } from "./bank/fresh";
 import { kstDay } from "../../shared/core/kst";
 import { josa } from "../../shared/core/josa";
 
@@ -28,7 +29,7 @@ interface Form { id: number | null; ver: number; taker_name: string; grade: stri
   /** 점수는 그대로(문항별 기록인데 문항 목록을 볼 권한이 없음) — 이름·학년·학급·응시일만 고침 */ keep: boolean;
   /** 학급이 추천을 따라가는 중(사람이 학급을 고르면 false — 원본처럼 점수가 바뀌어도 덮지 않음) */ auto: boolean }
 const blank = (): Form => ({ id: null, ver: 0, taker_name: "", grade: "", class_name: "", test_date: kstDay(), mode: "items", items: {}, sections: {}, keep: false, auto: true });
-const C = { ws: "", pid: -1, f: blank(), base: "", err: "", rows: null as AttemptRow[] | null, all: [] as AttemptRow[] };
+const C = { ws: "", pid: -1, f: blank(), base: "", err: "", rows: null as AttemptRow[] | null, all: [] as AttemptRow[], at: 0 }, turn = newest(), editTurn = newest();
 /** 고쳤는지 견줄 모양: 이름·학년·학급·응시일·넣은 점수(빈 칸은 뺌). 입력 꼴(문항별·영역별)만 바꾼 것은 고친 것으로 치지 않는다 */
 const filled = (o: Record<string, string>) => Object.entries(o).filter(([, v]) => v.trim() !== "").sort(([a], [b]) => a.localeCompare(b));
 const snap = (f: Form): string => JSON.stringify([f.id, f.taker_name.trim(), f.grade, f.class_name, f.test_date, filled(f.items), filled(f.sections)]);
@@ -46,7 +47,9 @@ const sv = busyFlag();
 const TS: TableState = { sort: "", desc: false };
 
 async function loadRows(app: App): Promise<void> {
-  try { C.all = (await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid })).rows; C.rows = C.all.filter((r) => r.source === "manual"); } catch (e) { C.err = errMsg(e); }
+  const on = turn();
+  C.at = enterNo();
+  try { const d = await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid }); if (!on()) return; C.all = d.rows; C.rows = C.all.filter((r) => r.source === "manual"); } catch (e) { if (!on()) return; C.err = errMsg(e); }
   app.redraw();
 }
 
@@ -54,7 +57,7 @@ export function manualMain(app: App): TemplateResult {
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, pid: -1, err: "", rows: null, all: [] }); setF(blank()); }
   void loadClasses(app.ws, app.redraw);
   if (!S.pid) return withHead(head({ title: "점수 직접 넣기" }), pickFirst("점수 직접 넣기", app.ws));
-  if (C.pid !== S.pid) { C.pid = S.pid; setF(blank()); C.rows = null; C.err = ""; void loadRows(app); }
+  if (C.pid !== S.pid) { C.pid = S.pid; setF(blank()); C.rows = null; C.err = ""; void loadRows(app); } else if (C.at !== enterNo()) void loadRows(app);
   const f = C.f, qs = S.parts?.questions ?? null, itemsOk = can(app, "bank", "viewer");
   if (!itemsOk && f.mode === "items" && !f.keep) f.mode = "sections";
   const maxOf = (sec: string) => (qs ?? []).filter((q) => q.section === sec).reduce((a, q) => a + q.score, 0);
@@ -103,11 +106,16 @@ export function manualMain(app: App): TemplateResult {
   </div>`);
 }
 
-async function edit(app: App, r: AttemptRow): Promise<void> {
+async function edit(app: App, r0: AttemptRow): Promise<void> {
+  let r = r0;
   // 쓰던 칸에 저장하지 않은 것이 있으면 덮기 전에 묻는다([머무르기]면 쓰던 값 그대로)
-  if (manualDirty() && !(await ask("고칠 기록 불러오기", `직접 넣던 점수를 아직 저장하지 않았습니다. ‘${r.taker_name}’ 기록을 불러오면 넣은 이름·점수가 없어집니다. 불러올까요?`, "버리고 불러오기", "머무르기"))) return;
+  const sure = async () => !manualDirty() || await ask("고칠 기록 불러오기", `직접 넣던 점수를 아직 저장하지 않았습니다. ‘${r.taker_name}’ 기록을 불러오면 넣은 이름·점수가 없어집니다. 불러올까요?`, "버리고 불러오기", "머무르기");
+  if (!(await sure())) return;
+  const on = editTurn(), was = snap(C.f);
   try {
     const g = await api<{ attempt: { ver: number }; items: { question_id: number | null; score: number | null }[] }>("diagGradeGet", { attempt_id: r.id });
+    // 목록을 받은 뒤 다른 분이 고쳤으면(판이 다름) 이름 · 학년 · 학급 · 응시일도 새 목록에서 — 옛 줄의 값에 새 판을 붙이면 저장할 때 그분이 고친 것을 말없이 되돌린다
+    if (g.attempt.ver !== r.ver) { await loadRows(app); r = C.rows?.find((x) => x.id === r0.id) ?? r; if (r.ver !== g.attempt.ver) throw new Error("그사이 다른 분이 이 기록을 고치고 있습니다. 다시 [고치기]를 눌러 주세요."); }
     const f: Form = { ...blank(), auto: false, id: r.id, ver: g.attempt.ver, taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };
     if (g.items.length) {
       f.mode = "items"; f.keep = !can(app, "bank", "viewer");
@@ -117,8 +125,9 @@ async function edit(app: App, r: AttemptRow): Promise<void> {
       const rep = await api<{ sections: { key: string; s: number }[] }>("diagReport", { attempt_id: r.id });
       for (const s of rep.sections) f.sections[s.key] = String(s.s);
     }
+    if (!on() || (snap(C.f) !== was && !(await sure()))) return; // 기다리는 사이 다른 줄의 [고치기]를 눌렀거나 칸을 새로 쳤으면
     setF(f); C.err = "";
-  } catch (e) { toast(errMsg(e), "bad"); }
+  } catch (e) { if (on()) toast(errMsg(e), "bad"); }
   app.redraw();
 }
 

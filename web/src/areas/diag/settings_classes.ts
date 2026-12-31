@@ -9,6 +9,7 @@ import { guardLeave } from "../../shared/ui/dialog";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
+import { cell3, enterNo, newest } from "./bank/fresh";
 import { head, type Tab, withHead } from "../../shell/layout";
 
 interface Row { id?: number; name: string; is_below: boolean; sort?: number; ver?: number; taken?: number }
@@ -16,16 +17,38 @@ interface Row { id?: number; name: string; is_below: boolean; sort?: number; ver
 interface Grade { grade: string; stamp: string; graded?: number; rows: Row[] }
 interface Resp { grades: Grade[]; removed: { id: number; grade: string; name: string }[]; conflict?: boolean }
 
-const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Row[] | null, newGrade: "", busy: false };
+const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Row[] | null, newGrade: "", busy: false, at: 0 }, turn = newest();
 
 async function load(app: App): Promise<void> {
+  C.at = enterNo();
+  const on = turn();
   try {
-    C.data = await api<Resp>("diagClasses");
+    const r = await api<Resp>("diagClasses");
+    if (!on()) return;
     C.err = "";
+    if (dirty()) { merge(r); app.redraw(); return; } // 받는 사이 고치기 시작했으면 쓴 것을 남긴다
+    C.data = r; C.edit = null;
     if (!C.grade || !C.data.grades.some((g) => g.grade === C.grade)) C.grade = C.data.grades[0]?.grade ?? "";
-    C.edit = null;
-  } catch (e) { C.err = errMsg(e); }
+  } catch (e) { if (!on()) return; C.err = errMsg(e); }
   app.redraw();
+}
+/** [다시 불러오기]: 고친 것이 있으면 먼저 묻는다 */
+async function reload(app: App): Promise<void> {
+  if (dirty() && !(await ask("다시 불러오기", "고친 학급 목록을 저장하지 않았습니다. 다시 불러오면 고친 내용이 없어집니다.", "버리고 불러오기", "계속 고치기"))) return;
+  C.edit = null; void load(app);
+}
+/** 다른 분이 먼저 저장한 목록(r)에 내가 고치던 것을 얹는다. 둘 다 고친 칸은 그분 것 — 내가 쓴 이름은 돌려주는 목록에 */
+function merge(r: Resp): string[] {
+  const base = new Map((cur()?.rows ?? []).map((x) => [x.id, x])), mine = rowsNow(), theirs = r.grades.find((g) => g.grade === C.grade)?.rows ?? [], lost: string[] = [], used = new Set<number | undefined>();
+  const next: Row[] = [];
+  for (const m of mine) {
+    const b = m.id ? base.get(m.id) : undefined, t = m.id ? theirs.find((x) => x.id === m.id) : theirs.find((x) => x.name === m.name.trim());
+    if (t) { used.add(t.id); next.push(b ? { ...t, name: cell3(b.name, m.name, t.name, (v) => lost.push(v)), is_below: cell3(b.is_below, m.is_below, t.is_below, () => {}) } : { ...t, is_below: m.is_below }); }
+    else if (!b || m.name.trim() !== b.name || m.is_below !== b.is_below) next.push({ name: m.name, is_below: m.is_below }); // 그분이 뺐지만 내가 고치던 학급은 새 줄로
+  }
+  for (const t of theirs) if (!used.has(t.id) && !base.has(t.id)) next.push({ ...t }); // 그분이 새로 넣은 학급. 내가 뺀 학급은 뺀 채로
+  C.data = r; C.edit = next;
+  return lost;
 }
 
 const cur = (): Grade | undefined => C.data?.grades.find((g) => g.grade === C.grade);
@@ -60,6 +83,12 @@ async function save(app: App): Promise<void> {
   const g = C.grade, more = typedMore(rowsNow), sent = new Map(rowsNow().map((x) => [x, x.name.trim()]));
   try {
     const r = await api<Resp>("diagClassesSave", { grade: C.grade, stamp: cur()?.stamp ?? "0", rows });
+    turn();
+    if (r.conflict && C.grade === g) {
+      const lost = merge(r);
+      toast(`그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 그분이 고친 것과 내가 쓴 것을 함께 보였으니 확인하고 다시 저장해 주세요.${lost.length ? ` 둘 다 고친 이름은 그분 것을 보였습니다(내가 쓴 이름: ${lost.join(", ")}).` : ""}`, "bad");
+      return;
+    }
     const left = !r.conflict && C.grade === g && more() ? rowsNow() : null;
     C.data = r; C.edit = null;
     // 저장하는 동안 더 고친 것은 남긴다: 방금 새로 들어간 학급은 보낸 이름으로 서버가 준 번호를 찾아 붙인다(다음 저장이 같은 학급으로)
@@ -72,11 +101,11 @@ async function save(app: App): Promise<void> {
 
 /** tabs = 이 분이 볼 수 있는 설정 탭(학급 목록 · 학급 평균 — view.ts 가 권한으로 정함) */
 export function settingsMain(app: App, tabs: Tab[]): TemplateResult {
-  if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", grade: "", edit: null }); void load(app); }
+  if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, data: null, err: "", grade: "", edit: null }); void load(app); } else if (C.at !== enterNo() && !C.busy) void load(app);
   const hd = head({
     title: "온라인 진단 설정", tabs, tab: "classes",
     primary: C.data && C.grade ? html`<button class="btn pri" data-testid="diag-classes-save" ?disabled=${C.busy || !dirty()} @click=${() => void save(app)}>저장</button>` : undefined,
-    actions: html`<button class="btn" ?disabled=${C.busy} @click=${() => void load(app)}>다시 불러오기</button>`,
+    actions: html`<button class="btn" ?disabled=${C.busy} @click=${() => void reload(app)}>다시 불러오기</button>`,
   });
   if (!C.data) return withHead(hd, html`<div class="content">${C.err ? html`<div class="card"><div class="empty" role="alert">${C.err}</div></div>` : html`<div class="loading">불러오는 중…</div>`}</div>`);
   const grades = C.data.grades.map((g) => g.grade);

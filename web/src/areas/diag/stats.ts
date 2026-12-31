@@ -15,6 +15,7 @@ import { head, type Tab, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
 import { donut, groupBars } from "./charts";
 import { paperChip, pickFirst, pt, waiting } from "./common";
+import { enterNo, newest } from "./bank/fresh";
 import { studentStats } from "./stats_students";
 
 interface Stats {
@@ -23,11 +24,12 @@ interface Stats {
   questions: { no: number; section: string; difficulty: string; n: number; rate: number | null; correct: number }[];
   composition: { section: string; qtype: string; difficulty: string; score: number }[];
 }
-const C = { ws: "", pid: -1, data: null as Stats | null, err: "" };
+const C = { ws: "", pid: -1, at: 0, data: null as Stats | null, err: "" }, turn = newest();
 
 async function load(app: App): Promise<void> {
-  C.pid = S.pid;
-  try { C.data = await api<Stats>("diagStats", { paper_id: S.pid }); C.err = ""; } catch (e) { C.err = errMsg(e); }
+  C.pid = S.pid; C.at = enterNo();
+  const on = turn();
+  try { const d = await api<Stats>("diagStats", { paper_id: S.pid }); if (!on()) return; C.data = d; C.err = ""; } catch (e) { if (!on()) return; C.err = errMsg(e); }
   app.redraw();
 }
 const rate = (r: number | null) => (r == null ? "-" : `${pt(r)}%`);
@@ -42,7 +44,7 @@ export function statsMain(app: App): TemplateResult {
   const tabs: Tab[] = [{ key: "questions", label: "문항 통계", href: base }, { key: "students", label: "학생 통계", href: withQ(href(app.ws, "diag", "stats"), { ...(S.pid ? { p: S.pid } : {}), t: "students" }) }];
   if (!S.pid) return withHead(head({ title: "통계", tabs, tab }), pickFirst("이 시험지의 통계", app.ws));
   if (tab === "students") return studentStats(app, tabs);
-  if (C.pid !== S.pid) { C.data = null; void load(app); }
+  if (C.pid !== S.pid) { C.data = null; void load(app); } else if (C.at !== enterNo()) void load(app);
   const d = C.data;
   const hd = head({ title: "통계", chips: html`${paperChip()}`, tabs, tab, actions: html`<button class="btn" @click=${() => void load(app)}>다시 불러오기</button>` });
   if (!d) return withHead(hd, waiting(C.err, () => void load(app)));
