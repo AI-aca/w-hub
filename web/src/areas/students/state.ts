@@ -89,6 +89,7 @@ export interface Weekly {
 export interface Course {
   course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string; status: "active" | "paused" | "left"; now: boolean;
   hope1?: string; hope2?: string; term_id: number | null; term: string; weekly: Weekly | null;
+  /** 새 학기에서 빠진 학생만: 읽는 글("2차에서 빠짐 (1차까지 수강)") */ dropped?: string;
 }
 export interface ClassResp { courses: Course[] | null; see_eval: boolean }
 export interface AdmTrack {
