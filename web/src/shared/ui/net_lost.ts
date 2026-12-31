@@ -36,12 +36,20 @@ export function missSave(id: string, msg: string): Unsure {
   unsures.delete(id); unsures.set(id, m);
   return m;
 }
-/** 저장 하나가 성공함(at = 그 요청을 시작한 때). 모르던 바로 그 저장이면 뺀다. 내용을 가르지 못하는 요청(파일 올릴 자리 — 이름뿐인 id)은 빼지 않는다 */
-export function gotSave(id: string, at: number): boolean {
-  const m = unsures.get(id);
-  if (!m || !id.startsWith("[") || at <= m.at) return false;
-  m.ok = true; unsures.delete(id);
-  return true;
+/** 요청 하나(id)가 보낸 다시 보내기 열쇠: own = 이번 것(client_key) · was = 답을 못 받은 앞 것(was_keys — shared/core/resend.ts lostKeys). 글 칸에 쓴 같은 글자는 따옴표가 \" 로 적혀 걸리지 않는다 */
+const keysOf = (id: string) => ({ own: [...id.matchAll(/"client_key":"([^"\\]+)"/g)].map((x) => x[1]!), was: [...id.matchAll(/"was_keys":\[([^\]]*)\]/g)].flatMap((x) => [...x[1]!.matchAll(/"([^"\\]+)"/g)].map((y) => y[1]!)) });
+/** 저장 하나가 성공함(at = 그 요청을 시작한 때). 풀린(뺀) 것들의 id 를 돌려준다. 내용을 가르지 못하는 요청(파일 올릴 자리 — 이름뿐인 id)은 빼지 않는다.
+ *  푸는 것: ① 모르던 바로 그 저장 ② 값을 고쳐 다시 보내며 '답을 못 받은 앞 것'이라고 열쇠를 함께 보낸 앞 저장(총괄 2027-01-01) — 서버가 앞에 들어간 줄을 찾아 이번 값으로 고쳤거나
+ *  안 들어간 것을 확인했으므로 이제 안다. 앞 저장이 여러 줄이었으면 그 줄 열쇠가 모두 들어 있을 때만 */
+export function gotSave(id: string, at: number): string[] {
+  if (!id.startsWith("[")) return [];
+  const was = new Set(keysOf(id).was), out: string[] = [];
+  for (const m of [...unsures.values()]) {
+    const own = was.size && m.id !== id ? keysOf(m.id).own : [];
+    if (at <= m.at || !(m.id === id || own.length && own.every((k) => was.has(k)))) continue;
+    m.ok = true; unsures.delete(m.id); out.push(m.id);
+  }
+  return out;
 }
 /** 띠로 알린, 아직 모르는 저장 가운데 가장 나중 것 */
 export const lostSave = (): Unsure | undefined => [...unsures.values()].filter((x) => x.band).at(-1);

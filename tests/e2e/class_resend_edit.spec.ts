@@ -13,7 +13,7 @@ test.beforeAll(resetDb);
 const S: J = {}, long = { timeout: 30_000 };
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const shot = shooter("class_resend_edit");
-const open = (p: Page, scr: string) => openAs(p, "owner@test.kr", `/#/weiz/class/${S.term}/${scr}`);
+const open = (p: Page, scr: string) => openAs(p, "owner@test.kr", `/#/weiz/class/${S.term}/${scr}`, 90_000);
 const dlg = (p: Page, name: string | RegExp) => p.getByRole("dialog", { name });
 const term = async (rq: APIRequestContext) => await call(rq, "classTerm", { term_id: S.term });
 
@@ -65,15 +65,16 @@ test("준비: 가상 과정 · 학기 · 반 · 과목 · 학생 둘 · 모의�
 test("시간대: 두 번 답을 잃고 고쳐 다시 넣어도 한 줄 — 마지막 값 · 그 뒤 새로 하나 더 넣으면 두 줄", async ({ page, request }) => {
   await open(page, "summary");
   const slots = async () => ((await term(request)).slots as J[]).map((x) => `${x.weekday} ${x.start_t}~${x.end_t}`);
-  const add = page.getByRole("button", { name: "+ 시간대 추가" }), d = dlg(page, "시간대 추가"), t = d.locator('input[type="time"]');
+  const add = page.getByRole("button", { name: "+ 시간대 추가" }), d = dlg(page, "시간대 추가"), t = d.locator('input[type="time"]'), band = page.locator("#net .net-band");
   await add.click(long);
   const s = await lose(page, "slotSave", 2);
   await t.nth(0).fill("10:00"); await t.nth(1).fill("12:00"); await lostSave(d, s, 1);
   expect(await slots(), "답만 잃음 — 서버에는 들어감").toEqual(["6 10:00~12:00"]);
-  await shot(page, "시간대_답을_잃은_뒤");
-  await t.nth(1).fill("12:30"); await lostSave(d, s, 2);
+  await expect(band).toContainText("저장됐는지 알 수 없습니다", long); await shot(page, "시간대_답을_잃은_뒤");
+  await t.nth(1).fill("12:30"); await lostSave(d, s, 2); await page.waitForTimeout(600); await expect(band, "또 끊김 — 아직 모름").toContainText("저장됐는지 알 수 없습니다");
   await t.nth(1).fill("12:00"); await d.getByRole("button", { name: "저장", exact: true }).click(); // 처음 값으로 되돌려 넣기
   await expect(d).toHaveCount(0, long);
+  await expect(band, "고쳐 다시 보낸 저장이 됨 — 앞의 둘도 풀림(2027-01-01)").toHaveCount(0); await page.waitForTimeout(600); await expect(band).toHaveCount(0);
   expect(await slots()).toEqual(["6 10:00~12:00"]);
   expect(s.sent.map((b) => (b.was_keys ?? []).length), "앞 열쇠를 같이 보냄").toEqual([0, 1, 2]);
   expect(new Set(s.sent.map((b) => b.client_key)).size).toBe(3);
@@ -83,6 +84,16 @@ test("시간대: 두 번 답을 잃고 고쳐 다시 넣어도 한 줄 — 마�
   await expect(d).toHaveCount(0, long);
   expect(s.sent.at(-1)!.was_keys, "새 창은 앞 창의 열쇠를 안 보냄").toBeUndefined();
   expect((await slots()).sort()).toEqual(["6 10:00~12:00", "6 13:00~14:00"]);
+});
+
+test("붉은 줄: 끊긴 창을 닫고 새 창에서 다른 것을 넣은 저장이 되어도 남음 — 앞 저장은 아직 모름", async ({ page }) => {
+  await open(page, "summary");
+  const add = page.getByRole("button", { name: "+ 시간대 추가" }), d = dlg(page, "시간대 추가"), t = d.locator('input[type="time"]'), band = page.locator("#net .net-band");
+  await add.click(long); const s = await lose(page, "slotSave", 1);
+  await t.nth(0).fill("15:00"); await t.nth(1).fill("16:00"); await lostSave(d, s, 1); await expect(band).toContainText("저장됐는지 알 수 없습니다", long);
+  await d.getByRole("button", { name: "취소", exact: true }).click(); const drop = page.getByRole("button", { name: /^버리고/ }); if (await drop.isVisible()) await drop.click(); await expect(d).toHaveCount(0);
+  await add.click(); await t.nth(0).fill("17:00"); await t.nth(1).fill("18:00"); await d.getByRole("button", { name: "저장", exact: true }).click(); await expect(d).toHaveCount(0, long);
+  expect(s.sent.at(-1)!.was_keys).toBeUndefined(); await page.waitForTimeout(600); await expect(band, "다른 저장이 된 것으로는 걷지 않음").toContainText("저장됐는지 알 수 없습니다");
 });
 
 test("업무 일정: 답을 잃고 고쳐 다시 넣으면 한 줄 · 그사이 다른 분이 고쳤으면 덮지 않고 알림", async ({ page, request }) => {
@@ -115,6 +126,7 @@ test("조치 기록: 답을 잃고 내용을 고쳐 다시 넣으면 한 줄", a
   await open(page, "care?f=all");
   await page.locator('table.fu tbody tr[data-kind="low5"]').first().getByRole("button", { name: "조치 기록 쓰기" }).click(long);
   const d = dlg(page, /^조치 기록/), s = await lose(page, "followupSave", 1), fus = async () => ((await call(request, "focusData", { term_id: S.term })).follows as J[]).map((x) => `${x.kind} ${x.body}`);
+  await d.getByLabel("날짜").fill("2026-03-25"); // 고른 기간(03-21 ~ 06-30) 안의 날 — 오늘이면 그 기간 목록에 안 나온다
   await d.locator(".fu-body").fill("가상 보충 약속"); await lostSave(d, s, 1);
   expect(await fus()).toEqual(["보충수업 가상 보충 약속"]);
   await d.locator("select").first().selectOption("학생 상담"); await d.locator(".fu-body").fill("가상 상담으로 바꿈"); await d.getByRole("button", { name: "저장", exact: true }).click();
