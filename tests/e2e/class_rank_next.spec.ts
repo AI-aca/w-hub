@@ -5,6 +5,7 @@ import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -122,6 +123,7 @@ test("새 학기 반 나누기: 고르기 · 끌어 놓기 · 정원 넘침 빨�
   await page.getByRole("tab", { name: "새 학기 반" }).click();
   await expect(row(page, 0)).toBeVisible(LOAD);
   await expect(page.getByLabel("다음 학기", { exact: true })).toHaveValue(String(S.t2)); // 같은 과정의 다음 학기가 기본
+  await prPhoto(page, 965, "words-next"); await prPhoto(page, 965, "words-next-1280", 1280);
   // 석차 묶음이 둘(가묶음 · 가3반)이라 묶음 차례로 모이고 묶음 칸이 보인다
   expect(await page.locator('table[aria-label="새 학기 반 명단"] tbody tr').evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].slice(0, 2).map((c) => c.textContent!.trim()))))
     .toEqual([["가묶음", "1"], ["가묶음", "1"], ["가묶음", "3"], ["가묶음", "4"], ["가3반", "1"], ["가3반", "2"]]);
