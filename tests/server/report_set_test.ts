@@ -615,7 +615,7 @@ Deno.test({ name: "총평 · 실행 계획은 리포트에 보이는 반의 선�
   await sql`delete from org.staff where workspace_id = 'weiz' and email = 'set_tch@test.kr'`;
 }});
 
-// ---- 보낸 때의 값(0064, 원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)") ----
+// ---- 보낸 때의 값(0063, 원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)") ----
 Deno.test({ name: "보낸 때의 종이: 보낸 날을 적는 순간 담김 · 값이 같으면 표시 없음 · 과제 D → A · 총평 · 실행 계획 · 주차 이름 · 반 이름이 바뀌면 표시가 뜨고 담긴 것은 그대로 · 지웠다 다시 적으면 새로 담음", ...opts, fn: async () => {
   const ses = Y.t21주차 as number, hw = (value: string) => ok(W("mgr", "recordSave", { session_id: ses, class_id: Y.가, student_id: kid(13), field: "hw", value }));
   // 학생 13 · 14(가반)를 새로 넣고 만든다

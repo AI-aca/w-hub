@@ -1,4 +1,4 @@
-// 발송 기록(class.sends)의 칸 저장과, 보낸 때의 리포트 종이(0064 paper — 원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)").
+// 발송 기록(class.sends)의 칸 저장과, 보낸 때의 리포트 종이(0063 paper — 원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)").
 //   리포트 화면은 늘 지금 값이다. 보낸 때와 지금 종이에 찍히는 값이 다르면 그 학생을 reportData 의 sent_changed 로 알리고, 보낸 때의 종이는 reportSentPaper 로 연다(볼 수 있는 계정 = 그 리포트를 볼 수 있는 계정, 고치는 길은 없음).
 import type { Tx } from "../../lib/db.ts";
 import { K_MAX, latestWin, termPeriods } from "../../lib/report_periods.ts";
@@ -89,7 +89,7 @@ export async function sentMarks(tx: Tx, t: T, classId: number, D: Paged): Promis
 
 export default [
   /** 발송 기록 칸 하나: { term_id, student_id, kind, k, field: sent_on | note | guide(안내 문구, 0050), value, from }. 보낸 날을 넣으면 보낸 사람 = 이 계정, 비우면 보낸 사람도 비움.
-   *  리포트는 비어 있던 보낸 날을 적는 순간의 종이 내용을 서버가 만들어 함께 담는다(0064 paper). 날짜만 고치면 그대로 두고, 비우면 같이 비운다.
+   *  리포트는 비어 있던 보낸 날을 적는 순간의 종이 내용을 서버가 만들어 함께 담는다(0063 paper). 날짜만 고치면 그대로 두고, 비우면 같이 비운다.
    *  guide 는 null 이 자동 문구(틀을 채운 글), 글(빈 글도)이 손으로 고친 글: value null = 자동으로 되돌림, from null = 자동이던 줄 */
   defineAction({
     name: "sendSave", who: { area: "class", need: "editor" },

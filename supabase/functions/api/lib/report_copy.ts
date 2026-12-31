@@ -1,4 +1,4 @@
-// 보낸 때의 리포트 종이(원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)", 0064 class.sends.paper): 담는 모양과 지금 것과의 비교. DB 는 areas/weekly/report_sent.ts.
+// 보낸 때의 리포트 종이(원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)", 0063 class.sends.paper): 담는 모양과 지금 것과의 비교. DB 는 areas/weekly/report_sent.ts.
 //   담는 것 = 화면이 종이를 그릴 때 읽는 것 전부(web areas/class/report.ts sheet · report_paper.ts novSheet). 다시 세지 않고 그대로 그린다.
 //   실행 계획은 손으로 적은 칸을 자동 문안 위에 덮은 결과로 담는다(화면 report_extra.ts planOf 와 같은 규칙).
 import { round1 } from "./round1.ts";

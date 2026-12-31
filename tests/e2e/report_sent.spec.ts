@@ -1,4 +1,4 @@
-// 실전특강 › 학생 리포트 › 보낸 때의 값(원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)", 0064): 보낸 날을 적은 순간의 종이가 남고, 그 뒤 값이 달라진 학생에게만 표시와 [보낸 때 것 보기]가 붙는다.
+// 실전특강 › 학생 리포트 › 보낸 때의 값(원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)", 0063): 보낸 날을 적은 순간의 종이가 남고, 그 뒤 값이 달라진 학생에게만 표시와 [보낸 때 것 보기]가 붙는다.
 //   과제 D → A · 시험 삭제 · 반을 옮김 · 주차 이름 · 지웠다 다시 적음 · 뒤로 가기 · 새로 고침 · 인쇄 · PDF · 보기 권한. 값마다의 견줌은 서버 시험 report_set_test.ts. 자료는 모두 가상.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
