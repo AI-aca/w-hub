@@ -17,7 +17,8 @@ import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, strIn } from "../../lib/util.ts";
 import { logChanges, mustOwn, pickedTerm, refName, same, teacherScope } from "../../lib/class_change.ts";
-import { CELL_FIELDS, type CellSnap, cellChanges, cellsSnap, sessionLabel, sessionRow, noActiveStudents, SETUP_FIELDS, setupRow, slotLabel, slotRow } from "../../lib/class_tt.ts";
+import { ready0060 } from "../../lib/class_sci.ts";
+import { CELL_FIELDS, type CellSnap, cellChanges, cellsSnap, sessionLabel, sessionRow, noActiveStudents, noSciStudents, SETUP_FIELDS, setupRow, slotLabel, slotRow } from "../../lib/class_tt.ts";
 
 const plain = (c: CellSnap | undefined) =>
   c ? { class_id: c.class_id, subject_id: (c.subject_id?.id as number | undefined) ?? null, staff_id: (c.staff_id?.id as string | undefined) ?? null, note: c.note } : null;
@@ -124,7 +125,7 @@ export default [
       // 반 담임은 고른 학기 것을 읽고 그 학기에만 쓴다(0057). 학기를 보내지 않으면 과정의 반 담임
       const ht = kind === "class" ? await homeTermOf(tx, await pickedTerm(tx, cid, body.term_id)) : null;
       if (ht != null) row.homeroom_staff_id = await classHome(tx, ht, id);
-      const cur = row[field] ?? null;
+      const cur = row[field] ?? (field === "split_sci" ? false : null); // 꺼진 과정의 줄에는 이 칸이 없다
       const max = kind === "course" || kind === "term" ? 60 : 30;
       let val: unknown;
       if (field === "name") { val = strIn(body.value, max, "이름은", String(row.name)); if (!val) fail("이름을 입력하세요."); }
@@ -132,6 +133,12 @@ export default [
       else if (field === "emoji") val = strIn(body.value, 4, "과목 앞 그림 글자는", String(row.emoji ?? ""));
       else if (field === "category") { val = String(body.value ?? ""); if (!CATS.includes(val as string)) fail("과목 구분은 수학·과학·기타 중 하나입니다."); }
       else if (field === "sort") { val = numIn(body.value, "순서", -1000000); if ((val as number) > 1000000) fail("순서가 올바르지 않습니다."); } // int 칸 넘침 500 대신 400(검수 중간-1)
+      else if (field === "split_sci") {
+        if (typeof body.value !== "boolean") fail("수학 반과 과학 반을 따로 두는지는 참·거짓입니다.");
+        if (!(await ready0060(tx))) fail("아직 준비되지 않았습니다(DB 0060).", 503, "not_ready");
+        val = body.value;
+        if (!val) await noSciStudents(tx, cid);
+      }
       else if (field === "active") { if (typeof body.value !== "boolean") fail("목록에 보이기는 참·거짓입니다."); val = body.value; }
       else if (field === "starts_on" || field === "ends_on") val = body.value == null || body.value === "" ? null : ymdDate(body.value);
       // 정원(비우면 없음) · 석차 묶음: classSetup 과 같은 범위(전에는 담임 갈래로 넘어가 '강사' 오류 — 화면이 생기며 찾음 12-25)

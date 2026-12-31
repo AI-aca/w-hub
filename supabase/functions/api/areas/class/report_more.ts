@@ -114,7 +114,7 @@ export default [
       const plans = await tx`select student_id::text as student_id, line, title, academy, home, goal, ver from class.report_plans p
                              where term_id = ${t.id} and k = ${k} and not exists (select 1 from class.report_sets s where s.term_id = p.term_id and s.no = p.k and s.deleted_at is not null) order by student_id, line`;
       const g = await guideTexts(tx, t.course_id, t.id);
-      return { ok: true, plans, guide: g.term || g.course, sends: (await sendsOf(tx, t.id, "report")).filter((s) => Number(s.k) === k) };
+      return { ok: true, plans, guide: g.term || g.course, sends: (await sendsOf(tx, t, "report")).filter((s) => Number(s.k) === k) };
     },
   }),
 
@@ -285,7 +285,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const plan = actionPlan(r, st, r.adm, [], r.hope1, tch, { rn: nameOf, full, keep: `${EV} 종합 ${f1(x)}점 이상 유지` });
     const auto = novSummary(r.name, head.title, x, y, sw, fullWord(r.trend.map((t) => t.round), full, nameOf), !!o);
     reports.push({
-      student_id: r.student_id, name: r.name, n: took.length, hope1: r.hope1, hope2: r.hope2,
+      student_id: r.student_id, name: r.name, ...W.track.sciMark(r.student_id, on), n: took.length, hope1: r.hope1, hope2: r.hope2,
       summary: { text: saved.get(r.student_id) ?? auto, auto, saved: saved.has(r.student_id) },
       kpi: [
         { l: `${EV} 환산 총점 (${fullShort(r.trend.map((t) => t.round), full)})`, v: x, c: y, part }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part },
@@ -307,7 +307,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
   }
   return {
     ...head, on, cut, noCut, groups: SCHOOL_NAMES, schools: SCHOOLS, st: { round: st.round, sum: clsSum },
-    students: rs.map((r) => ({ student_id: r.student_id, name: r.name, has: r.trend.length > 0, ...noneOf(W, R, r.student_id, r.trend.length > 0) })), reports, ...badRounds(W, R, nameOf),
+    students: rs.map((r) => ({ student_id: r.student_id, name: r.name, ...W.track.sciMark(r.student_id, on), has: r.trend.length > 0, ...noneOf(W, R, r.student_id, r.trend.length > 0) })), reports, ...badRounds(W, R, nameOf),
   };
 }
 

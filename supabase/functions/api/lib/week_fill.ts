@@ -3,7 +3,8 @@
 //   total  = 그 수업 날 이 반 학생(반 이력 lib/class_on.ts) 가운데 그만둔 학생 · 그날 휴회인 학생을 뺀 수
 //   filled = 그 가운데 성적 칸에 값을 하나라도 넣었거나, 이 수업에서 본 복습 테스트가 적힌(점수 또는 미응시·빼기) 학생 수
 import type { Tx } from "./db.ts";
-import { classOn, type Enr, type MoveRow, pausedOn } from "./class_on.ts";
+import { classFor, type Enr, type Member, type MoveRow, pausedOn } from "./class_on.ts";
+import { ready0060, SCI } from "./class_sci.ts";
 
 /** 기록 줄에 값이 하나라도 있는가 */
 export const FILLED = (r: Record<string, unknown>) => ["att", "book", "beh", "nt", "hw", "act", "act_g", "test", "mock"].some((k) => r[k] != null);
@@ -20,36 +21,45 @@ export const onGrid = (r: FillRow) => r.week_id != null && r.subject_id != null 
 /** 학기의 수업 칸 모두(휴강 빼고, 날짜 · 시작 순). 주차에 이어지지 않은 수업은 week_id 가 null, 과목을 안 정한 칸은 subject_id 가 null */
 export async function fillRows(tx: Tx, t: { id: number; course_id: number }): Promise<FillRow[]> {
   // 한 번에 받는다(홈 0.5초 — DB 를 오가는 횟수가 시간의 대부분). 반 이력은 classOn · pausedOn 이 보는 칸만(lib/class_on.ts membersOf 와 같은 줄)
+  // 수학 반과 과학 반을 따로 두는 과정(0060)이면 과학 과목 번호(sci)와 이력의 구분(track)도 — 꺼진 과정은 sci 가 비고 과학 반 이력을 보지 않는다
+  const r60 = await ready0060(tx);
   // 값이 있는 학생만 칸마다 묶는다(기록이 수만 줄이어도 칸 수만큼만). 조건 = 위 FILLED · REV_FILLED
   const [q] = await tx`select
     (select coalesce(json_agg(c order by c.on_date, c.start_t, c.session_id, c.class_id), '[]') from (
        select s.id as session_id, s.on_date::text as on_date, coalesce(s.start_t, '') as start_t, s.week_label, s.week_id, c.class_id, c.subject_id, c.staff_id, k.active
        from class.session_cells c join class.sessions s on s.id = c.session_id join class.classes k on k.id = c.class_id where s.term_id = ${t.id} and s.kind = 'class') c) as cells,
     (select coalesce(json_agg(e), '[]') from (select student_id, class_id, status from class.enrollments where course_id = ${t.course_id} and status <> 'left') e) as enr,
-    (select coalesce(json_agg(m), '[]') from (select id, student_id, on_date::text as on_date, from_class, to_class, kind from class.class_moves where course_id = ${t.course_id}) m) as moves,
+    (select coalesce(json_agg(m), '[]') from (select id, student_id, on_date::text as on_date, from_class, to_class, kind${r60 ? tx`, track` : tx``} from class.class_moves where course_id = ${t.course_id}) m) as moves,
     (select coalesce(json_agg(r), '[]') from (select r.session_id as s, r.class_id as k, json_agg(r.student_id) as ids from class.records r join class.sessions x on x.id = r.session_id
        where x.term_id = ${t.id} and num_nonnulls(r.att, r.book, r.beh, r.nt, r.hw, r.act, r.act_g, r.test, r.mock) > 0 group by r.session_id, r.class_id) r) as recs,
+    ${r60 ? tx`(select json_agg(b.id) from class.subjects b join class.courses c on c.id = b.course_id where c.id = ${t.course_id} and c.split_sci and b.category = '과학')` : tx`null`} as sci,
     (select coalesce(json_agg(v), '[]') from (select v.session_id as s, v.subject_id as k, json_agg(v.student_id) as ids from class.review_scores v
        where v.term_id = ${t.id} and v.session_id is not null and (v.score is not null or v.state <> '응시') group by v.session_id, v.subject_id) v) as revs`;
-  const cells = q.cells as Omit<FillRow, "total" | "filled">[], mem = new Map((q.enr as Enr[]).map((e) => [e.student_id, { e, moves: [] as MoveRow[] }]));
-  for (const m of q.moves as MoveRow[]) mem.get(m.student_id)?.moves.push(m);
+  const cells = q.cells as Omit<FillRow, "total" | "filled">[], sci = new Set((q.sci as number[] | null) ?? []);
+  const mem = new Map<string, Member>((q.enr as Enr[]).map((e) => [e.student_id, { e, moves: [] }]));
+  for (const m of q.moves as (MoveRow & { track?: string | null })[]) {
+    const x = mem.get(m.student_id);
+    if (!x || (m.track === SCI && !sci.size)) continue;
+    if (m.track === SCI) (x.sci ??= []).push(m); else x.moves.push(m);
+  }
   const setOf = (rows: { s: number; k: number; ids: string[] }[]) => new Map(rows.map((r) => [`${r.s}|${r.k}`, new Set(r.ids)]));
   const rec = setOf(q.recs), rev = setOf(q.revs);
-  // 날짜마다 반 → 그날 있던 학생(휴회 뺌)을 한 번만 셈
+  // 날짜마다 반 → 그날 있던 학생(휴회 뺌)을 한 번만 셈. 과학 과목은 과학 반으로 따로
   const days = new Map<string, Map<number, string[]>>();
-  const rosterOf = (d: string) => {
-    let m = days.get(d);
+  const rosterOf = (d: string, bySci: boolean) => {
+    const key = bySci ? `${d}|sci` : d;
+    let m = days.get(key);
     if (!m) {
-      days.set(d, m = new Map());
+      days.set(key, m = new Map());
       for (const [id, x] of mem) {
-        const k = classOn(x.e, x.moves, d);
+        const k = classFor(x, d, bySci);
         if (k != null && !pausedOn(x.e, x.moves, d)) m.set(k, [...(m.get(k) ?? []), id]);
       }
     }
     return m;
   };
   return cells.map((c) => {
-    const ids = rosterOf(c.on_date).get(c.class_id) ?? [], a = rec.get(`${c.session_id}|${c.class_id}`), b = rev.get(`${c.session_id}|${c.subject_id}`);
+    const ids = rosterOf(c.on_date, c.subject_id != null && sci.has(c.subject_id)).get(c.class_id) ?? [], a = rec.get(`${c.session_id}|${c.class_id}`), b = rev.get(`${c.session_id}|${c.subject_id}`);
     return { ...c, total: ids.length, filled: ids.filter((id) => a?.has(id) || b?.has(id)).length };
   });
 }
