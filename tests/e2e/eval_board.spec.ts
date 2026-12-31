@@ -47,6 +47,24 @@ async function table(page: Page): Promise<[string, Record<string, string>][]> {
   return raw.r.map((c) => [ALL.find(([n]) => c[raw.h.indexOf("이름")].startsWith(n))![0], Object.fromEntries(raw.h.map((h, i) => [h, c[i]]))]);
 }
 
+/** 1280 에서 표가 상자 안 · 이름이 한 글자씩 꺾이지 않음. 글자 사이 .09em = GitHub 처럼 글꼴이 넓은 컴퓨터 흉내.
+ *  표 맞춤은 폭이 바뀐 다음 프레임에 돌므로 맞춘 뒤의 넘침(px)을 잰다 — 끝내 넘치면 실패 */
+async function fits(page: Page, name: string): Promise<void> {
+  const over = () => ev(page).evaluate((t) => Math.max(0, t.scrollWidth - t.parentElement!.clientWidth - 1));
+  const tall = () => ev(page).locator("tbody td.l b").evaluateAll((L) => L.filter((e) => e.getBoundingClientRect().height > 30).map((e) => e.textContent));
+  for (const gap of ["", ".09em"]) {
+    const at = `${name} 1280${gap && " · 넓은 글꼴"}`;
+    await page.setViewportSize({ width: 1707, height: 897 });
+    await ev(page).evaluate((t, x) => { t.style.letterSpacing = x; }, gap);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(over, `${at}: 넘친 px`).toBe(0);
+    await expect.poll(tall, `${at}: 꺾인 이름`).toEqual([]);
+    if (gap) await page.screenshot({ path: `test-results/shots/eval_board/${name}_1280_넓은글꼴.png` });
+  }
+  await ev(page).evaluate((t) => { t.style.letterSpacing = ""; });
+  await page.setViewportSize({ width: 1707, height: 897 });
+}
+
 /** 다시 받는 동안은 화면이 흐리다 — 다 받은 뒤에 찍는다 */
 async function snap(page: Page, name: string, width?: 1707 | 1280): Promise<void> {
   await expect(page.locator("main.main[data-net=load]")).toHaveCount(0, LOAD);
@@ -114,11 +132,7 @@ test("반 '전체': 맨 앞 · 보이는 반의 학생 모두 · 반 칸 · 전�
   await expect(page.locator(".kpi", { hasText: "1지망 합격선을 넘은 학생" })).toContainText(/1지망 넣은 2명 가운데 · 10점 안쪽으로 모자란 학생 \d+명 · 지망 없음 15명/);
   await snap(page, "roster-all");
   await snap(page, "roster-all-1280", 1280);
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const oneLine = () => ev(page).locator("tbody td.l b").evaluateAll((L) => L.filter((e) => e.getBoundingClientRect().height > 30).map((e) => e.textContent));
-  await expect.poll(oneLine, "1280: 이름이 한 글자씩 꺾이지 않음").toEqual([]);
-  // 표 맞춤은 폭이 바뀐 다음 프레임에 돈다 — 맞춘 뒤의 넘침(px)을 잰다. 끝내 넘치면 실패
-  await expect.poll(() => ev(page).evaluate((t) => Math.max(0, t.scrollWidth - t.parentElement!.clientWidth - 1)), "1280: 옆으로 굴리지 않음(넘친 px)").toBe(0);
+  await fits(page, "전체");
   await page.setViewportSize({ width: 1707, height: 897 });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기", exact: true }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^실전특강_평가_전체_\d{8}\.xlsx$/);
@@ -143,6 +157,7 @@ test("지망 없음: 아무도 안 넣은 반 = 카드 값 자리에 '지망 없
   for (const [n, c] of await table(page)) expect(c["1지망 판단"], n).toMatch(near);
   await snap(page, "roster-no-hope");
   await snap(page, "roster-no-hope-1280", 1280);
+  await fits(page, "반하나");
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls["가2반"]}`);
   await expect(card).toContainText(/1지망 넣은 2명 가운데 · 10점 안쪽으로 모자란 학생 \d명 · 지망 없음 4명/, LOAD);
   for (const [n, c] of await table(page)) if (HOPE.includes(n)) expect(c["1지망 판단"], n).toContain("서울과학고"); else expect(c["1지망 판단"], n).toMatch(near);
