@@ -28,4 +28,6 @@
   .roster :is(.ro-mv,.ro-out) .btn.sm{padding:0 var(--sp-1)}
   .roster .ro-out .btn.sm{height:auto;min-height:30px;white-space:normal;line-height:1.25;max-width:100%;word-break:keep-all} /* [다시 수강]은 두 줄로 */
   .gridwrap:has(>.roster)[data-more*="r"]::after{display:none}
+  /* 글쇠(Enter · 화살표 · Tab)로 메모 칸에 가면 붙어 있는 세 칸 밑에 가린 채로 남지 않게, 그만큼 비켜서 굴린다(과학 반 칸이 있으면 메모까지 한눈에 안 들어옴) */
+  .gridwrap:has(>.roster.ro-ed){scroll-padding-right:216px}
 }

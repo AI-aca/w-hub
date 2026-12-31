@@ -12,7 +12,7 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head, type Tab } from "../../shell/layout";
 import { classCond } from "./cond";
-import { classes, className, classText, loadRoster, S, staffName, termName, terms } from "./state";
+import { classes, classText, loadRoster, S, staffName, termName, terms } from "./state";
 import { kidCol, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
 import { href } from "../../shared/core/route";
@@ -180,7 +180,7 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
         <button type="button" class="btn sm" aria-label=${`${t.name} 아래로`} ?disabled=${i === order.length - 1} @click=${() => move(i, i + 1, redraw)}>아래로</button></li>`; })}</ol>
     ${st.prev ? html`<div style="margin-top:var(--sp-3)"><div class="note" data-preview-sum>미리 보기: ${per.map(([n, k]) => `${n} ${k}명`).join(" · ")} — 바뀌는 학생 ${st.prev.changed}명(이미 담임이 있던 학생 ${st.prev.overwrite}명)</div>
       <div class="tbox" style="max-height:280px;overflow:auto"><table class="t" aria-label="돌려 맡기 미리 보기"><thead><tr><th class="c">차례</th><th>학생</th><th class="c">학교</th><th class="c">반</th><th class="c">합계</th><th class="c">지금 담임</th><th class="c">새 담임</th></tr></thead>
-      <tbody>${st.prev.rows.map((r) => { const s = stu.get(r.student_id); return html`<tr><td class="c num">${r.order}</td><td>${s ? kidCol(s) : "-"}</td>${schoolTd(r.student_id, "c")}<td class="c">${className(s?.class_id ?? null) || "-"}</td>
+      <tbody>${st.prev.rows.map((r) => { const s = stu.get(r.student_id); return html`<tr><td class="c num">${r.order}</td><td>${s ? kidCol(s) : "-"}</td>${schoolTd(r.student_id, "c")}<td class="c">${(s && classText(s)) || "-"}</td>
         <td class="c num">${f1(r.sum)}</td><td class="c">${nm(r.before) || "-"}</td><td class="c" style=${r.before !== r.staff_id ? "font-weight:700" : ""}>${nm(r.staff_id)}</td></tr>`; })}</tbody></table></div></div>` : nothing}
   </div><div class="df"><span class="note">${picked.length}명 고름</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn" ?disabled=${!picked.length || st.busy} @click=${() => preview(redraw)}>미리 보기</button>
