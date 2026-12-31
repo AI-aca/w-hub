@@ -93,11 +93,13 @@ test("앞 학기에만 맡은 선생님: 뒤 학기 시간표 · 주간 기록�
   const box = page.getByLabel("가상학생하나 복습 1차 점수");
   await expect(box).toBeDisabled(long);
   await expect(why(page)).toHaveText("이 학기 시간표에 맡은 칸이 없어 주간 기록을 고칠 수 없습니다. 실전특강 관리 선생님께 요청하세요.");
+  await expect(page.getByText("쓰는 대로 저장됩니다"), "고칠 수 없는 화면").toHaveCount(0);
   for (const w of [1707, 1280] as const) await prPhoto(page, PR, `prev-teacher-week-${w}`, w);
   // 자기 학기
   await goto(page, url(S.t1, `week/item/${S.ga}/${S.sub}/review`));
   await expect(box).toBeEnabled(long);
   await expect(why(page)).toHaveCount(0);
+  await expect(page.getByText("쓰는 대로 저장됩니다")).toBeVisible();
   await box.fill("77"); await box.press("Tab");
   await expect.poll(async () => ((await call(request, "weekItemGrid", { term_id: S.t1, class_id: S.ga, subject_id: S.sub, item: "review" })).rows as J[]).find((r) => r.student.name === "가상학생하나")!.values[0], long).toBe(77);
   // 수업을 맡지 않는 입력 계정
