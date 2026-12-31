@@ -5,6 +5,7 @@
 .roster input.ro-num{width:56px;padding:0}
 .roster .ro-memo{min-width:88px} /* [반 옮기기·쉬기]가 넓어진 만큼 — 1707 에서 표가 옆으로 넘치지 않게 */
 .roster .ro-st .note{white-space:normal;word-break:keep-all;line-height:1.25} /* '2차에서 빠짐 (1차까지 수강)' 같은 글은 자리가 모자랄 때만 줄을 바꾼다 — 글꼴이 넓은 PC 의 1707 에서 표가 옆으로 넘치지 않게 */
+.roster:has(.ro-st .note) .ro-memo{width:88px} /* 그런 글이 있으면 남는 폭을 메모보다 상태 칸에 먼저 준다(되도록 한 줄로) */
 /* 메모를 쓰는 동안의 남은 글자 수(roster.ts noteLeft): 머리글 '메모' 위의 빈 머리 칸에. 칸 위에 겹치면 윗줄 학생의 칸이 가렸다 */
 .ro-left[data-left]::after{content:attr(data-left);position:absolute;right:var(--sp-1);bottom:var(--sp-hair);padding:0 var(--sp-1);border-radius:var(--r-s);background:var(--panel);color:var(--ink2);font-size:var(--fs-s);white-space:nowrap;pointer-events:none}
 .ro-left[data-over][data-left]::after{background:var(--bad-soft);color:var(--bad)}
