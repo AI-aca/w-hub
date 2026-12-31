@@ -13,7 +13,7 @@ test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 type J = Record<string, any>; // deno-lint-ignore no-explicit-any
 const S: J = {};
-const PR = 0, LOAD = { timeout: 20_000 };
+const PR = 930, LOAD = { timeout: 20_000 };
 const NAME = "평가 기록 대시보드";
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
 const plus = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
