@@ -79,10 +79,10 @@ test("새 학기 반 예정 알림: 시작일 전 안 보임 · 시작한 뒤 �
   sql(`update class.terms set starts_on = '${plus(-2)}' where id = ${Number(t2)}`);
   sql(`update class.sessions set on_date = '${plus(-1)}' where term_id = ${Number(t2)}`);
   await open(page, roster, "이번 학기보다 뒤에 시작하는 학기가 없습니다");
-  await expect(line(page)).toContainText("이 학기의 반 예정 2명이 아직 적용 전입니다");
+  await expect(line(page)).toContainText("이 학기의 반 예정이 아직 적용 전입니다(바뀌는 학생 2명)");
   await shots(page, "1_새학기반나누기");
   await open(page, week, "가상학생다");
-  await expect(line(page)).toContainText("새 학기 반 예정 2명이 아직 적용 전입니다. 적용 전에 넣은 기록은 반이 바뀌는 학생이면 적용 뒤 이 표에서 보이지 않습니다.");
+  await expect(line(page)).toContainText("새 학기 반 예정이 아직 적용 전입니다(바뀌는 학생 2명). 적용 전에 넣은 기록은 반이 바뀌는 학생이면 적용 뒤 이 표에서 보이지 않습니다.");
   await shots(page, "2_주간기록");
 
   // 관리 권한이 없으면 단추 대신 안내
