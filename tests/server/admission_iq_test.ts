@@ -415,6 +415,23 @@ Deno.test({ name: "끝낸·보관 학생: 만들기·초기화·학생 답 저�
   } finally { await sql`update people.student_tracks set status = 'active' where id = ${K.A}`; }
 }});
 
+Deno.test({ name: "채점 근거: 점수도 근거도 빈 옮겨 온 기록은 카드도 영역 점수 줄도 없이 저장된 글만 · 근거나 점수가 하나라도 있으면 전과 같이 30개", ...opts, fn: async () => {
+  const rep = "가상 옛 총평입니다.\n\n**학업역량 (210점 만점)**: 12 점";
+  const add = async (engine: string, total: number | null, ex: J) => (await sql`insert into admission.diagnoses (student_id, engine, stage, total, extracted_json, scores_json, report_md)
+    values (${S.A}, ${engine}, 'ALL', ${total}, ${sql.json(ex)}, '{}', ${rep}) returning id::int as id`)[0].id as number;
+  const ids: number[] = [], see = async (t: string, id: number) => ok200(await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: id })).basis;
+  try {
+    for (const engine of ["sci", "record"]) {
+      const none = await add(engine, null, {}); ids.push(none);
+      for (const t of [T.ad, T.vw]) { const b = await see(t, none); eq([b.none, b.total, b.cards, b.missing, b.recomputed, b.report.trim()], [true, null, [], [], false, "가상 옛 총평입니다."], engine); }
+      for (const [total, ex] of [[0, {}], [null, { schoolViolence: "해당 사항 없음" }]] as [number | null, J][]) {
+        const id = await add(engine, total, ex); ids.push(id);
+        const b = await see(T.ad, id); eq([b.none, b.cards.length], [undefined, 30], `${engine} 점수 ${total} · 근거 ${JSON.stringify(ex)}`);
+      }
+    }
+  } finally { await sql`delete from admission.diagnoses where id = any(${ids}::int[])`; }
+}});
+
 Deno.test({ name: "채점 근거(P-3): 옛 과학고 결과를 원본 화면처럼 · 관리 = 점수·설명·소계 · 그 밖 = 점수 · 배점을 뺀 카드(새 진단도 같음) · 보고서 다듬기 · 없으면 빈 화면", ...opts, fn: async () => {
   const a = ok200(await W(T.ad, "admSciBasis", { student_id: S.A }));
   const [rec] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, extracted_json, scores_json) values (${S.A}, 'record', 'ALL', 222, '{}', '{}') returning id::int as id`;

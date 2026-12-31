@@ -9,7 +9,7 @@
 //   총평(메모 report_md)은 점수 근거 카드 아래 읽기 칸으로 열람 이상 모두에게 보인다(원본 점수 근거 창 'AI 종합 평가 리포트', 검수 M-2). 없으면 칸이 없다.
 //   성적 누락 안내(원본 backend_logic.js 642~651 보고서 머리 경고): AI 채점이 2-1·2-2·3-1 성적 칸을 못 찾았으면(missing_terms) 점수 카드 아래 안내 · 점수 기록의 '빠진 학기' 칸에 '있음'.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { NO_PT } from "../../shared/core/adm_pt";
+import { NO_BASIS, NO_PT } from "../../shared/core/adm_pt";
 import type { StuPart } from "../../shell/stuslot";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -125,7 +125,7 @@ export function foPart(app: App, id: string): StuPart {
       ${cur?.owner_ask ? askNote() : nothing}
       ${cur?.missing_terms ? missingNote() : nothing}
       ${foRecordCard(app, id)}
-      ${cur?.cards.length ? cardsView(cur.cards, B.data.admin === true) : nothing}
+      ${!cur ? nothing : cur.cards.length ? cardsView(cur.cards, B.data.admin === true) : html`<div class="card" style="margin-bottom:12px"><div class="empty">${NO_BASIS}</div></div>`}
       ${cur?.report ? reportCard(cur.report) : nothing}
       ${histCard(app, id)}
       ${admin && B.form ? formCard(app, id) : nothing}`}
