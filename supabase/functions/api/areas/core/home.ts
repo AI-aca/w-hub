@@ -200,6 +200,8 @@ async function studentsByCenter(tx: Tx, ws: string, acc: AreaAccess): Promise<Pr
       where c.workspace_id = ${ws} and (${cids === null} or c.id = any(${cids ?? []}::bigint[]))
       group by c.id, c.name, c.sort order by c.sort, c.id`;
   const parts = rows.map((r) => ({ name: String(r.name), n: Number(r.n) }));
+  // 센터를 정하지 않은 학생도 학생 명단에는 있다 — 전체 센터일 때만 한 줄 더(없으면 줄 없음)
+  for (const z of cids ? [] : await tx`select count(*)::int as n from people.students where workspace_id = ${ws} and status = 'active' and center_id is null`) if (z.n) parts.push({ name: "센터 없음", n: Number(z.n) });
   return { key: "students", label: "재원 학생", done: parts.reduce((a, x) => a + x.n, 0), total: null, unit: "명",
     note: parts.filter((x) => x.n > 0).map((x) => `${x.name} ${x.n}명`).join(" · ") || "재원 학생 없음", parts, go: { menu: "students" } };
 }
