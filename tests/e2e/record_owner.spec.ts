@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { checkCol } from "./check_col";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { highFirst } from "./high_first";
 import { API, SIGN, WEB } from "./urls";
 import { DEFAULT_SCORING, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
@@ -228,6 +229,7 @@ test("학생 화면 진단 기록: 점수 칸에는 점수만 · 표시는 '확�
       select student_id, engine, stage, total - 12, gate_status, extracted_json, scores_json, model, created_by, created_by_role, created_at - interval '40 days' from admission.diagnoses where student_id = '${S[OLD]}'`);
   await open(page, `/#/weiz/record/${S[OLD]}`);
   await history(page, "진단 기록", ["확인 필요", ""], "41_진단기록_A");
+  await highFirst(page.getByLabel("진단 기록", { exact: true }), "점수");
 });
 
 test("학생 화면 점수 기록: 점수 칸에는 점수만 · 표시는 '생기부 확인' · '성적 주의' 칸에(작업공간 B)", async ({ page, request }) => {
@@ -238,6 +240,7 @@ test("학생 화면 점수 기록: 점수 칸에는 점수만 · 표시는 '생�
   }
   await open(page, `/#/yonsei/record/${S[FO]}`);
   await history(page, "점수 기록", ["확인 필요 주의", "확인 필요", "주의", ""], "42_점수기록_B");
+  await highFirst(page.getByLabel("점수 기록", { exact: true }), "점수");
 });
 
 test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서도 멈춤 → 등록한 학교 이름이 보임 → 맞음 한 번에 풀림", async ({ page, request }) => {

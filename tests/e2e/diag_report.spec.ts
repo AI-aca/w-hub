@@ -9,6 +9,7 @@ import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
 import { audit } from "./uiux_audit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
+import { highFirst } from "./high_first";
 import { prShot } from "./pr_shot";
 import { auditPrint } from "./print_audit";
 import { failShown } from "./toast_kit";
@@ -442,6 +443,7 @@ test("통계: 문항 통계(시험지 짜임) · 학생 통계(연도 · 학급�
   // 학년마다 그 학년 응시만: 가상B반에는 중2(가상학생이)와 중3(가상학생삼)이 섞여 있어도 학년별로 1명씩
   await expect(page.locator(".dx-donut", { has: page.locator("svg[aria-label='중3 학생 수 비율']") }).locator("li")).toHaveText([/가상B반\s*1명/]);
   await expect(page.locator(".dx-donut", { has: page.locator("svg[aria-label='중2 학생 수 비율']") }).locator("li")).toHaveText([/가상A반\s*1명/, /가상B반\s*1명/]);
+  await highFirst(cls, "점수"); // 학급별 표: 점수는 높은 학급부터
   await widthsCheck(page, "통계", "stats_students", shot);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByTestId("diag-sstats-year").selectOption("2025");
