@@ -220,9 +220,15 @@ async function blankZeroSame(page: Page, who: string, card: string, name: string
   await page.reload();
   await expect(root.locator("tbody tr")).toHaveCount(n + add.length, { timeout: 30_000 });
   await page.setViewportSize({ width: 1707, height: 897 });
-  const got = await highFirst(root, "점수", async () => { await root.evaluate((e) => e.scrollIntoView({ block: "center" })); await prShot(page, 933, name); });
+  const got = await highFirst(root, "점수", async () => { await root.evaluate((e) => e.scrollIntoView({ block: "center" })); await prShot(page, 936, name); });
   expect(got.slice(1 - add.length), "0점은 점수, 점수 없는 줄은 그 아래").toEqual(add.slice(1).map((v) => (v === "null" ? null : Number(v))));
   expect(new Set(got).size, "같은 점수가 섞여 있음").toBeLessThan(got.length);
+}
+
+/** 점수가 빈 줄의 점수 칸에는 글자가 없음 */
+async function blankCell(page: Page, card: string) {
+  const root = page.getByLabel(card, { exact: true }), i = (await root.locator("thead th").allInnerTexts()).findIndex((t) => t.trim().startsWith("점수"));
+  await expect(root.locator("tbody tr").last().locator("td").nth(i)).toHaveText("");
 }
 
 /** 학생 화면의 지난 점수 표: 목록처럼 점수 칸에는 점수만, 표시는 뒤의 확인 칸들에(없으면 빈칸). want = 위 줄부터 그 칸들의 글 */
@@ -238,17 +244,19 @@ async function history(page: Page, card: string, want: string[], name: string) {
 }
 
 test("학생 화면 진단 기록: 점수 칸에는 점수만 · 표시는 '확인' 칸에(작업공간 A)", async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   // 생기부 파일과 이어지지 않은 지난 진단 하나 — 표시가 없는 줄
   sql(`insert into admission.diagnoses (student_id, engine, stage, total, gate_status, extracted_json, scores_json, model, created_by, created_by_role, created_at)
       select student_id, engine, stage, total - 12, gate_status, extracted_json, scores_json, model, created_by, created_by_role, created_at - interval '40 days' from admission.diagnoses where student_id = '${S[OLD]}'`);
   await open(page, `/#/weiz/record/${S[OLD]}`);
   await history(page, "진단 기록", ["확인 필요", ""], "41_진단기록_A");
-  await blankZeroSame(page, OLD, "진단 기록", "sort-history-a", ["total", "0", "null"]);
+  await blankZeroSame(page, OLD, "진단 기록", "blank-history-a", ["total", "0", "null"]);
+  // 점수가 빈 줄: 글자가 하나도 없는 빈칸('점'만 남지 않음). 표의 맨 아래 줄 = 빈 점수(blankZeroSame 이 봄)
+  await blankCell(page, "진단 기록");
 });
 
 test("학생 화면 점수 기록: 점수 칸에는 점수만 · 표시는 '생기부 확인' · '성적 주의' 칸에(작업공간 B)", async ({ page, request }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const [file] = (await call(request, "admStudent", { student_id: S[FO] }, "yonsei")).files as J[];
   for (const [en, record_file_id] of [["A", null], ["B", null], ["A", file.id], ["B", file.id]]) {
     const g = { "2-1": "A", "2-2": "A", "3-1": en };
@@ -256,7 +264,46 @@ test("학생 화면 점수 기록: 점수 칸에는 점수만 · 표시는 '생�
   }
   await open(page, `/#/yonsei/record/${S[FO]}`);
   await history(page, "점수 기록", ["확인 필요 주의", "확인 필요", "주의", ""], "42_점수기록_B");
-  await blankZeroSame(page, FO, "점수 기록", "sort-history-b", ["total", "0"]);
+  await blankZeroSame(page, FO, "점수 기록", "blank-history-b", ["total", "0", "null"]);
+  await blankCell(page, "점수 기록");
+  // 가장 최근 기록의 점수가 비어도 화면이 그려지고, 없는 점수를 160점으로 지어내지 않음. 총평과 지난 기록은 그대로
+  sql(`insert into admission.diagnoses (student_id, engine, stage, total, report_md, created_at) values ('${S[FO]}', 'foreign', 'ALL', null, '가상 옛 총평입니다.', now() + interval '1 second')`);
+  await page.reload();
+  const top = page.getByLabel("지금 점수", { exact: true });
+  await expect(top).toContainText("생기부 점수 없음", { timeout: 30_000 });
+  await expect(top).not.toContainText("160점 ·");
+  await expect(page.getByLabel("점수 근거 카드", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("총평", { exact: true }).first()).toContainText("가상 옛 총평입니다.");
+  await prShot(page, 936, "blank-top-b");
+  await page.getByLabel("점수 기록", { exact: true }).locator('[data-act="fo-hist"]').nth(1).click();
+  await expect(top).toContainText(/생기부 점수 \d+점/);
+  await expect(page.getByLabel("점수 근거 카드", { exact: true })).toHaveCount(1);
+});
+
+test("점수가 빈 기록(옮겨 온 것)은 어디서나 '점수 없음' — '0점' · '-점' · '진단 전'이 아님: 결과 요약 · 점수 근거(작업공간 A) · 목록(작업공간 B)", async ({ page }) => {
+  test.setTimeout(180_000);
+  const add = (who: string, engine: string) => sql(`insert into admission.diagnoses (student_id, engine, stage, total, report_md, created_at) values ('${S[who]}', '${engine}', 'ALL', null, '가상 옛 총평입니다.', now() + interval '2 seconds')`);
+  add(OLD, "sci"); add(FO, "foreign");
+  const none = async (l: Locator) => { await expect(l).toContainText("점수 없음", { timeout: 30_000 }); await expect(l).not.toContainText(/(^|[^\d.])0점|-점|\/ 400점/); };
+  await open(page, `/#/weiz/record/${S[OLD]}`);
+  await none(page.getByRole("heading", { name: /^현재 반영 학기/ }));
+  const sum = page.getByLabel("결과 요약", { exact: true });
+  await none(sum.locator(".kpi", { hasText: "현재 점수" }));
+  await expect(sum.getByLabel("전체 합계", { exact: true }), "없는 점수로 막대를 그리지 않음").toHaveCount(0);
+  await sum.scrollIntoViewIfNeeded();
+  await prShot(page, 936, "blank-summary-a");
+  await page.goto(`/#/weiz/record/${S[OLD]}/basis`);
+  const top = page.getByLabel("진단 요약", { exact: true });
+  await none(top.locator("b").last());
+  await expect(top.getByLabel("채점 결과 고르기").locator("option").first()).toContainText("옮겨 온 채점 결과 · 점수 없음");
+  await prShot(page, 936, "blank-basis-a");
+  await page.goto("/#/yonsei/record");
+  const row = page.locator("tbody tr", { hasText: FO });
+  await none(row);
+  await expect(row).not.toContainText("진단 전");
+  await expect(page.locator("tbody tr", { hasText: TWB }), "기록이 아예 없으면 그대로 '진단 전'").toContainText("진단 전");
+  await prShot(page, 936, "blank-list-b");
+  sql(`delete from admission.diagnoses where total is null and report_md = '가상 옛 총평입니다.' and student_id in ('${S[OLD]}', '${S[FO]}')`);
 });
 
 test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서도 멈춤 → 등록한 학교 이름이 보임 → 맞음 한 번에 풀림", async ({ page, request }) => {
