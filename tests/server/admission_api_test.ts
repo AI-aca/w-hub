@@ -522,6 +522,27 @@ Deno.test({ name: "숨기기(품질 1차): 관리만 · 지금 진단은 남은 
   await sql`delete from admission.diagnoses where id = ${dB}`;
 }});
 
+Deno.test({ name: "목록 '빠진 학기'(2027-01-01): 성적이 하나도 없음 · 일부 학기만 없음 · 없음을 가름 · 옮겨 온 채점은 학기 모름 · 점수는 그대로", ...opts, fn: async () => {
+  const [{ center_id }] = await sql`select center_id from people.students where id = ${S.A}`;
+  const sid = ok200(await W(T.owner, "studentSave", { name: "가상자", center_id, school_name: "가상중학교" })).id as string;
+  ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
+  const g = (ts: string[], sub: string) => ts.map((t) => `${t} ${sub} A (0점)`), all = ["2-1", "2-2", "3-1"];
+  for (const [engine, stage, total, ex, scores, miss, want] of [
+    ["record", "ALL", 380, { mathGrades: g(all, "수학"), sciGrades: g(all, "과학"), allGrades: [] }, { gate: { counted: 6 } }, false, {}],
+    ["record", "ALL", 390, { mathGrades: g(["2-1", "2-2"], "수학"), sciGrades: g(["2-1"], "과학"), allGrades: [] }, { gate: { counted: 3 } }, false, { no_terms: ["2-2 과학", "3-1"] }],
+    ["record", "ALL", 400, { mathGrades: [], sciGrades: [], allGrades: [] }, { gate: { counted: 0 } }, false, { no_terms: all, no_grade: true }],
+    ["record", "C", 385, { mathGrades: g(["2-1", "2-2"], "수학"), sciGrades: g(["2-1", "2-2"], "과학"), allGrades: [] }, { gate: { counted: 4 } }, false, {}], // 2학년 2학기까지의 진단은 3-1 을 세지 않는다
+    ["sci", "ALL", 301, {}, {}, true, { miss: true }],
+    ["sci", "ALL", 302, {}, {}, false, {}],
+  ] as [string, string, number, J, J, boolean, J][]) {
+    const [{ id }] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, extracted_json, scores_json, missing_terms)
+      values (${sid}, ${engine}, ${stage}, ${total}, ${sql.json(ex)}, ${sql.json(scores)}, ${miss}) returning id::int as id`;
+    const l = ok200(await W(T.vw, "admList")).rows.find((r: J) => r.student_id === sid).last;
+    eq([l.id, l.total, Object.fromEntries(["no_terms", "no_grade", "miss"].filter((k) => k in l).map((k) => [k, l[k]]))], [id, total, want], `${engine} ${total}`);
+    await sql`delete from admission.diagnoses where id = ${id}`; // 이 시험이 넣은 가상 줄만
+  }
+}});
+
 // ── 품질 고치기 2차(검수 중간 1): 숨기기와 작업 시작을 동시에 보내도 숨긴 것으로 작업이 돌지 않음 ──
 Deno.test({ name: "숨기기 ↔ 작업 시작 동시(품질 2차): 다시 진단·조언 다시 만들기와 같이 보내도 늦은 쪽이 거부됨 · 조언 중 진단 숨기기 막음 · 되풀이 어긋남 0", ...opts, fn: async () => {
   const sid = ok200(await W(T.owner, "studentSave", { name: "가상아", center_id: C["weiz:송도"], school_name: "가상중학교" })).id as string;

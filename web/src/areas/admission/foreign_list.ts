@@ -21,6 +21,7 @@ import { asgOpenFor } from "./assignments";
 import { sameTab } from "./iqstate";
 import { diagMainBtn, reupLink } from "./upload";
 import { askChip } from "./owner";
+import { noTermCol } from "./nograde";
 
 /** 지원학교 칸: 정했으면 이름, 아니면 '미정' — 작업공간 A 와 같은 말 · 같은 모양(총괄 결정 E3, 12-17) */
 export const targetCell = (r: { target_school: string }): TemplateResult | string =>
@@ -52,6 +53,7 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: targetCell },
     { key: "p", label: "생기부 점수", num: true, high: true, value: (r) => rank.get(r.track_id) ?? null,
       cell: (r) => (scored(r) ? html`<b>${one(foPt(r.last!.total!))}</b>` : html`<span class="note">${r.last?.engine === "foreign" ? NO_PT : "진단 전"}</span>`) },
+    noTermCol,
     { key: "tb", label: TIE, value: (r) => (scored(r) ? foTie(r.tb_string ?? "") : null), cell: (r) => (scored(r) ? html`<span title=${tieTitle(r.tb_string ?? "")} style="white-space:nowrap">${foTie(r.tb_string ?? "")}</span>` : DASH) },
     // 이 학생 생기부가 맞는지(이름 · 학교)와 성적 주의는 다른 것이라 칸을 나눔(한 칸에 한 가지, 12-30)
     { key: "ck", label: "생기부 확인", value: (r) => (scored(r) && r.last!.owner_ask ? 1 : null), cell: (r) => (scored(r) && r.last!.owner_ask ? one(askChip()) : DASH) },
