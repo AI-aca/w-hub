@@ -196,10 +196,10 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
       const got = extraOk(d.k), n = linesOf(s.student_id).length, sent = E.sends.find((x) => x.student_id === s.student_id)?.sent_on;
       return html`<tr data-stu=${s.student_id} class=${s.student_id === R.sid ? "pick" : ""}>
         <td class="c">${r ? html`<input type="checkbox" aria-label=${`${s.name} 고르기`} .checked=${V.pick.has(s.student_id)} @change=${(e: Event) => toggle(s.student_id, (e.target as HTMLInputElement).checked)}>` : "-"}</td>
-        <td>${kidCol(s, stuOk ? stuHref(app.ws, "class", s.student_id) : null)}</td>${schoolTd(s.student_id)}<td class="det">${r ? html`<button class="lnk pv-open" aria-label=${`${s.name} 리포트 보기`} @click=${() => open(s.student_id)}>리포트 보기</button>` : "-"}</td>
+        <td class="nw">${kidCol(s, stuOk ? stuHref(app.ws, "class", s.student_id) : null)}</td>${schoolTd(s.student_id)}<td class="det">${r ? html`<button class="lnk pv-open" aria-label=${`${s.name} 리포트 보기`} @click=${() => open(s.student_id)}>리포트 보기</button>` : "-"}</td>
         <td class="num">${r ? f1(r.kpi[0]?.v ?? null) : s.none === "ratio" ? "환산 점수 없음" : s.none === "absent" ? `${EV} 안 봄` : d.nov && !d.set ? `11월 ${EV} 안 봄` : d.set && !d.mockCount ? "수업 기록 없음" : `${EV} 점수 없음`}</td>
-        <td>${r ? (r.summary.saved ? "직접 씀" : "자동 글") : "-"}</td>
-        <td>${!r ? "-" : got ? `3줄 가운데 ${n}줄 씀` : "…"}</td>
+        <td>${r ? nw(r.summary.saved ? "직접 씀" : "자동 글") : "-"}</td>
+        <td>${!r ? "-" : got ? html`${nw("3줄 가운데")} ${nw(`${n}줄 씀`)}` : "…"}</td>
         <td>${sent ? nw(sent) : !r ? "-" : got ? "안 보냄" : "…"}</td>${changedCells(V, app, d, s)}
         ${ed ? html`<td>${r ? html`<button class="btn sm" aria-label=${`${s.name} ${WRITE}`} @click=${() => summaryEditor(app, r, k, kn)}>${WRITE}</button>` : "-"}</td>` : nothing}</tr>`; })}
       ${goneRows(V, app, d, ed)}</tbody>
