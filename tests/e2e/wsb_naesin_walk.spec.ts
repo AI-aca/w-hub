@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { naesinYear } from "./naesin_year";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
@@ -130,6 +131,7 @@ test("작업공간 B 내신(영어): 성적 입력 → 새로 고침 → 성적 
   console.log("우수자 본문:", hb.slice(0, 1500));
   // 작업공간 B 는 홈페이지로 보내지 않는다: 단추도, 홈페이지를 말하는 글도 없다(이 화면 · 사용 안내 규칙)
   expect(hb, "작업공간 B 우수자 명단에는 홈페이지 단추 · 글이 없음(A 만)").not.toContain("홈페이지");
+  for (const w of [1707, 1280] as const) await prPhoto(page, 0, `b-honor-${w}`, w);
   await press(page.getByRole("button", { name: "사용 안내" }));
   const guide = page.locator("dialog[open]");
   await press(guide.getByRole("tab", { name: /규칙/ }));
