@@ -59,6 +59,7 @@ export function nameCell(app: App, o: { k: string; now: string; find?: string; s
   const left = LEFT.get(o.k);
   const pick = (c: Cand) => { PK.target = ""; LEFT.delete(o.k); o.onPick({ id: c.id, label: lab(c), name: c.name, tag: c.tag, entry_year: c.entry_year, school_name: c.school_name }); };
   const items = PK.rows.length + (PK.q.trim() ? 1 : 0);
+  const seek = PK.wait && !PK.rows.length; // 답이 오기 전: '없습니다'와 '새 학생으로 만들기'를 보이지 않는다(명부에 있는 학생을 또 만들게 됨)
   const key = (e: KeyboardEvent) => {
     if (!open || !PK.q.trim()) { o.onKey?.(e); return; }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); PK.idx = Math.max(0, Math.min(items - 1, PK.idx + (e.key === "ArrowDown" ? 1 : -1))); app.redraw(); }
@@ -69,7 +70,7 @@ export function nameCell(app: App, o: { k: string; now: string; find?: string; s
   return html`<div>
     <input aria-label=${o.label} autocomplete="off" placeholder="이름(명부에서 고르기)" ?disabled=${o.disabled} data-gr=${o.r ?? nothing} data-gc=${o.c ?? nothing} .value=${open ? PK.q : left ?? o.now}
       aria-invalid=${!open && left !== undefined ? "true" : "false"}
-      @focus=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = LEFT.get(o.k) ?? o.now; PK.rows = []; (e.target as HTMLInputElement).select(); app.redraw(); if (PK.q) void search(app, o.school, PK.q === o.now ? o.find : undefined); }}
+      @focus=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = LEFT.get(o.k) ?? o.now; PK.rows = []; PK.wait = !!PK.q; (e.target as HTMLInputElement).select(); app.redraw(); if (PK.q) void search(app, o.school, PK.q === o.now ? o.find : undefined); }}
       @input=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = (e.target as HTMLInputElement).value.replace(/\s+/g, ""); void search(app, o.school); }}
       @blur=${() => { if (PK.target === o.k) { const q = PK.q.trim(); if (q && q !== o.now) LEFT.set(o.k, q); else LEFT.delete(o.k); PK.target = ""; app.redraw(); } }} @keydown=${key} @paste=${o.onPaste ?? null}>
     ${open && PK.q.trim() ? html`<div role="listbox" aria-label="명부 학생" style=${`position:fixed;left:${PK.x}px;${PK.up ? "bottom" : "top"}:${PK.y}px;z-index:50;min-width:280px;max-height:${PK.h}px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 15%,transparent);padding:4px 0;text-align:left;white-space:normal`}>
@@ -77,9 +78,9 @@ export function nameCell(app: App, o: { k: string; now: string; find?: string; s
           @mousedown=${(e: Event) => { e.preventDefault(); pick(c); }}>
         <b>${lab(c)}</b> <span class="note">· ${c.center || "센터 없음"}${c.school_name ? ` · ${c.school_name}` : ""}${c.in_exam ? ` · 이 시험에 있음(${c.in_exam})` : ""}</span></div>`)}
       ${many() ? html`<div class="note" style="padding:6px 10px">같은 이름이 ${many()}명입니다. 센터와 학교를 보고 고르세요.</div>` : nothing}
-      ${!PK.rows.length ? html`<div class="note" style="padding:6px 10px">명부에 '${PK.q}' 학생이 없습니다.</div>` : nothing}
-      <div role="option" aria-selected=${PK.idx === PK.rows.length} style=${`padding:6px 10px;cursor:pointer;font-size:var(--fs-s);border-top:1px solid var(--line);${PK.idx === PK.rows.length ? "background:var(--brand-soft)" : ""}`}
-          @mousedown=${(e: Event) => { e.preventDefault(); newStudent(app, o); }}>＋ 명부에 새 학생으로 만들기: <b>${PK.q}</b></div>
+      ${seek ? html`<div class="note" style="padding:6px 10px">명부에서 찾는 중입니다.</div>` : !PK.rows.length ? html`<div class="note" style="padding:6px 10px">명부에 '${PK.q}' 학생이 없습니다.</div>` : nothing}
+      ${seek ? nothing : html`<div role="option" aria-selected=${PK.idx === PK.rows.length} style=${`padding:6px 10px;cursor:pointer;font-size:var(--fs-s);border-top:1px solid var(--line);${PK.idx === PK.rows.length ? "background:var(--brand-soft)" : ""}`}
+          @mousedown=${(e: Event) => { e.preventDefault(); newStudent(app, o); }}>＋ 명부에 새 학생으로 만들기: <b>${PK.q}</b></div>`}
     </div>` : nothing}
     ${!open && left !== undefined ? html`<div class="note" role="alert" style="color:var(--bad);text-align:left">목록에서 골라 주세요</div>` : nothing}
   </div>`;

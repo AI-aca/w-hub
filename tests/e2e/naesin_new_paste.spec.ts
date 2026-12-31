@@ -68,8 +68,13 @@ test("이름 · 점수 · 상태 · 담당을 한꺼번에: 줄마다 나뉘고,
   await prPhoto(page, 0, "paste-new-rows", 1707);
   await prPhoto(page, 0, "paste-new-rows-1280", 1280);
   for (const n of ["새줄가", "새줄나", "새줄다", "새줄라", "새줄마", "새줄바"]) {
+    const slow = n === "새줄나" ? 1500 : 0; // 답이 늦을 때: 명부에 있는 학생을 '없습니다 · 새 학생으로 만들기'로 보이지 않는다
+    if (slow) await page.route(API, async (r) => { if (r.request().method() === "POST" && r.request().postDataJSON()?.action === "naesinStudents") await new Promise((ok) => setTimeout(ok, slow)); await r.fallback(); });
     await page.getByLabel("새 줄 이름").first().click();
-    await page.locator("[role=listbox] [role=option]").filter({ hasText: n }).first().click();
+    const list = page.locator("[role=listbox]");
+    if (slow) { await expect(list).toContainText("명부에서 찾는 중입니다"); await expect(list.locator("[role=option]")).toHaveCount(0); }
+    await list.locator("[role=option]").filter({ hasText: n }).filter({ hasNotText: "새 학생으로 만들기" }).first().click();
+    if (slow) await page.unroute(API);
     await expect(page.getByLabel(`소라중 중2 ${n} 점수`)).toBeVisible();
   }
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
