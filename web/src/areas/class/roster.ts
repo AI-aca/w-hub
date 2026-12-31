@@ -38,7 +38,8 @@ const ST_KO: Record<string, string> = { active: "수강 중", paused: "휴회", 
 const SC = [["alg", "대수"], ["geo", "기하"], ["com", "조합"]] as const;
 type F = "class_id" | "status" | "alg" | "geo" | "com" | "note" | "prev_class" | "homeroom_staff_id";
 const F_KO: Record<F, string> = { class_id: "반", status: "수강 상태", alg: "대수", geo: "기하", com: "조합", note: "메모", prev_class: "지난 반", homeroom_staff_id: "학생 담임" };
-/** 고름(창 안에서만 기억): 반 = all | none(미배정) | 반 id · 센터 = 0(전체) | 센터 id · q = 이름·학교 찾기 */
+const DROP_KO = "새 학기에서 빠짐";
+/** 고름(창 안에서만 기억): 반 = all | none(미배정) | drop(새 학기에서 빠짐) | 반 id · 센터 = 0(전체) | 센터 id · q = 이름·학교 찾기 */
 const V = { sort: "name", desc: false, showLeft: false, cls: "all", center: 0, q: "" };
 interface RosterResp { ok: boolean; conflict?: boolean; ver: number; scores: Enr["scores"]; value: unknown }
 
@@ -50,7 +51,7 @@ const qk = (r: Enr, f: F) => `roster:${S.courseId}:${r.student_id}:${f}`;
 const valOf = (r: Enr, f: F): unknown => f === "class_id" ? r.class_id : f === "status" ? r.status : f === "note" ? r.note
   : f === "prev_class" ? r.prev_class ?? "" : f === "homeroom_staff_id" ? r.homeroom_staff_id ?? null : r.scores[f] ?? null;
 const setVal = (r: Enr, f: F, v: unknown) => {
-  if (f === "class_id") r.class_id = v == null || v === "" ? null : Number(v);
+  if (f === "class_id") { r.class_id = v == null || v === "" ? null : Number(v); delete r.dropped; } // 반을 다시 넣으면 새 학기에서 빠진 학생이 아니다
   else if (f === "status") r.status = v === "left" ? "left" : v === "paused" ? "paused" : "active";
   else if (f === "note") r.note = String(v ?? "");
   else if (f === "prev_class") r.prev_class = String(v ?? "");
@@ -238,7 +239,7 @@ function kpis(rows: Enr[]): TemplateResult {
   const cls = classes(), ids = cls.map((c) => c.id);
   const avg = (L: Enr[]) => { const v = L.map((r) => r.scores.total).filter((x): x is number => x != null); return v.length ? fix1(v.reduce((x, y) => x + y, 0) / v.length) : "-"; };
   const pt = (L: Enr[]) => (L.some((r) => r.scores.total != null) ? "점" : "");
-  const un = rows.filter((r) => !cls.some((c) => c.id === r.class_id));
+  const un = rows.filter((r) => !r.dropped && !cls.some((c) => c.id === r.class_id)); // 새 학기에서 빠진 학생은 아직 반을 못 정한 학생이 아니다
   return html`<div class="kpis" aria-label="반마다 인원">${cls.map((c) => { const L = rows.filter((r) => r.class_id === c.id); return html`<div class="kpi" title=${c.name} data-cls=${String(c.id)}>
     <div class="k">${c.name}</div><div class="v">${L.length}<small>명</small></div><div class="s">반편성 시험 평균 ${avg(L)}${pt(L)}${(({ up, down }) => [...cand("up", up), ...cand("down", down)])(promo(rows, ids, c.id))}</div></div>`; })}
     <div class="kpi" title="미배정" data-cls="none"><div class="k">미배정</div><div class="v" style=${un.length ? "color:var(--warn)" : ""}>${un.length}<small>명</small></div><div class="s">반편성 시험 평균 ${avg(un)}${pt(un)}</div></div></div>`;
@@ -253,14 +254,14 @@ export function rosterMain(app: App): TemplateResult {
   // 무엇을 볼지(반 · 센터 · 찾기 · 그만둔 학생)는 조건 줄(화면_기준 3-0). 센터 고르기는 명단에 있는 센터만 · 고를 센터가 하나뿐이면 칸을 숨김(표의 센터 칸은 그대로 — 총괄 12-21)
   const cls0 = classes(), cens = [...new Set((S.roster ?? []).map((r) => r.center_id).filter((x): x is number => x != null))].sort((x, y) => cn(x).localeCompare(cn(y), "ko"));
   if (cens.length < 2) V.center = 0;
-  if (V.cls !== "all" && V.cls !== "none" && !cls0.some((c) => String(c.id) === V.cls)) V.cls = "all";
+  if (V.cls !== "all" && V.cls !== "none" && !(V.cls === "drop" ? S.roster?.some((r) => r.dropped) : cls0.some((c) => String(c.id) === V.cls))) V.cls = "all";
   const set = (q: Partial<typeof V>) => { Object.assign(V, q); app.redraw(); };
   const cond = classCond(app, {
     lead: rosterViews(app, "now"),
-    summary: [V.cls === "all" ? "모든 반" : V.cls === "none" ? "미배정" : className(Number(V.cls)), V.center ? cn(V.center) : "", V.q ? `'${V.q}' 검색` : "", V.showLeft ? "그만둔 학생 포함" : ""].filter(Boolean).join(" · "),
+    summary: [V.cls === "all" ? "모든 반" : V.cls === "none" ? "미배정" : V.cls === "drop" ? DROP_KO : className(Number(V.cls)), V.center ? cn(V.center) : "", V.q ? `'${V.q}' 검색` : "", V.showLeft ? "그만둔 학생 포함" : ""].filter(Boolean).join(" · "),
     body: html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => set({ cls: (e.target as HTMLSelectElement).value })}>
       <option value="all" .selected=${live(V.cls === "all")}>전체</option>${cls0.map((c) => html`<option value=${String(c.id)} .selected=${live(V.cls === String(c.id))}>${c.name}</option>`)}
-      <option value="none" .selected=${live(V.cls === "none")}>미배정</option></select>`, "반")}
+      <option value="none" .selected=${live(V.cls === "none")}>미배정</option>${S.roster?.some((r) => r.dropped) ? html`<option value="drop" .selected=${live(V.cls === "drop")}>${DROP_KO}</option>` : nothing}</select>`, "반")}
       ${cens.length > 1 ? cf(html`<select class="sel" aria-label="센터" @change=${(e: Event) => set({ center: Number((e.target as HTMLSelectElement).value) })}>
       <option value="0" .selected=${live(!V.center)}>전체</option>${cens.map((id) => html`<option value=${String(id)} .selected=${live(V.center === id)}>${cn(id) || "센터 없음"}</option>`)}</select>`, "센터") : nothing}
       ${cf(html`<input class="sel" style="width:200px" type="search" placeholder="이름·학교" aria-label="명단에서 검색" .value=${live(V.q)} @input=${(e: Event) => set({ q: (e.target as HTMLInputElement).value })}>`, "검색")}
@@ -279,7 +280,7 @@ export function rosterMain(app: App): TemplateResult {
   }
   const act = S.roster.filter((r) => V.showLeft || r.status !== "left"); // 휴회 학생은 명단에 남고 휴회 표시(짜임 5절 · D9)
   const q = V.q.trim();
-  const all = act.filter((r) => (V.cls === "all" || (V.cls === "none" ? !cls0.some((c) => c.id === r.class_id) : String(r.class_id) === V.cls))
+  const all = act.filter((r) => (V.cls === "all" || (V.cls === "none" ? !r.dropped && !cls0.some((c) => c.id === r.class_id) : V.cls === "drop" ? !!r.dropped : String(r.class_id) === V.cls))
     && (!V.center || r.center_id === V.center) && (!q || r.name.includes(q) || (r.school_name ?? "").includes(q)));
   const val = (r: Enr): string | number | null => V.sort === "name" ? r.name : V.sort === "center" ? cn(r.center_id) : V.sort === "class" ? className(r.class_id)
     : V.sort === "grade" ? (r.entry_year == null ? null : -r.entry_year) : V.sort === "prev" ? r.prev_class ?? "" : V.sort === "home" ? staffName(r.homeroom_staff_id) : (r.scores[V.sort] ?? null);
@@ -294,7 +295,7 @@ export function rosterMain(app: App): TemplateResult {
     <td class="fx c" style="left:0">${kidCol(r, toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null)}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c ro-sch" data-school>${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
     <td class="c ${busy(r, "class_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} 반`} aria-invalid=${heldInv(qk(r, "class_id"))} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => pickClass(app, r, (e.target as HTMLSelectElement).value)}>
-      <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>
+      <option value="" ?selected=${!cls}>${r.dropped ? "반 없음" : "미배정"}</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>
     <td class="c ${busy(r, "prev_class")}"><input class="cin ro-prev" aria-label=${`${nameOf(r)} 지난 반`} aria-invalid=${heldInv(qk(r, "prev_class"))} ?readonly=${!ed} data-gr=${i} data-gc=${1} .value=${live(pv.v)} @input=${pv.input} @blur=${pv.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 1)} @change=${(e: Event) => saveText(app, r, "prev_class", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "prev_class"))}</td>
     ${SC.map(([k], j) => num(r, i, k, j + 2))}<td class="tot" style="text-align:center">${r.scores.total == null ? "-" : nt(r.scores.total)}</td>
@@ -303,7 +304,7 @@ export function rosterMain(app: App): TemplateResult {
       <option value="" ?selected=${!hm}>없음</option>${staff.filter((t) => t.active || t.id === hm).map((t) => html`<option value=${t.id} ?selected=${t.id === hm}>${t.name}</option>`)}</select></td>
     <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} aria-invalid=${heldInv(qk(r, "note"))} ?readonly=${!ed} data-gr=${i} data-gc=${6} .value=${live(n.v)} @focus=${noteLeft} @input=${(e: Event) => { n.input(e); noteLeft(e); }} @blur=${(e: Event) => { n.blur(); noteLeft(e, false); }}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "note"))}</td>
-    <td class="c ro-st"><span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span></td>
+    <td class="c ro-st">${r.dropped && r.status === "active" ? nothing : html`<span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span>`}${r.dropped ? html` <span class="note" data-dropped>${r.dropped}</span>` : nothing}</td>
     ${ed ? html`<td class="c ro-mv">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 옮기기·쉬기: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>옮기기·쉬기</button>` : "-"}</td><td class="c ro-out">${r.status === "left"
       ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 다시 수강`} @click=${() => save(app, r, "status", "active")}>다시 수강</button>`
       : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${async () => { if (await ask("그만둠", `${nameOf(r)} 학생을 이 과정에서 그만둠으로 바꿀까요? 바뀐 내역에 남고 [다시 수강]으로 되돌릴 수 있습니다.`, "그만둠")) save(app, r, "status", "left"); }}>그만둠</button>`}</td>` : nothing}

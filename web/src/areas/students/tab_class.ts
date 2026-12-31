@@ -42,15 +42,15 @@ function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
     : c.class_id ? href(app.ws, "class", t, "dash", String(c.class_id), SS.tabs.id) : href(app.ws, "class", t, "dash");
   return html`<div class="card" style="margin-bottom:14px" data-testid="stu-course"><div class="ch">
       <h3>${c.course}</h3>
-      ${c.status === "active" ? html`<span class="chip ok">수강 중</span>` : c.status === "paused" ? html`<span class="chip warn">휴회</span>` : html`<span class="chip">그만둠</span>`}
+      ${c.dropped && c.status === "active" ? nothing : c.status === "active" ? html`<span class="chip ok">수강 중</span>` : c.status === "paused" ? html`<span class="chip warn">휴회</span>` : html`<span class="chip">그만둠</span>`}
       ${c.course_active ? nothing : html`<span class="chip">쓰지 않는 과정</span>`}
       <div class="sp"></div>
       ${can(app, "class", "editor") && c.status !== "left" ? html`<button class="btn sm" @click=${() => openMoveDialog({ course_id: c.course_id, term_id: c.term_id, student_id: SS.tabs.id, name: SS.detail?.student.name ?? "",
         onDone: () => retryTab(app, SS.tabs.id, "cls") })}>반 옮기기·쉬기</button>` : nothing}
       <a class="btn sm" href=${go}>실전특강 화면에서 보기</a></div>
     <div class="cb">
-      <p style="margin:0 0 10px">반: <b>${c.class_name || "반 없음"}</b>${c.term ? html` <span class="note">· 학기 ${c.term}</span>` : nothing}</p>
-      ${c.weekly ? weeklyPart(app, c, c.weekly) : seeEval && c.status === "active" && !c.class_id ? html`<p class="note" style="margin:0">반을 정하면 평가 기록이 보입니다.</p>` : nothing}
+      <p style="margin:0 0 10px">반: <b>${c.dropped ?? (c.class_name || "반 없음")}</b>${c.term && !c.dropped ? html` <span class="note">· 학기 ${c.term}</span>` : nothing}</p>
+      ${c.weekly ? weeklyPart(app, c, c.weekly) : c.dropped ? html`<p class="note" style="margin:0">그 전까지의 기록 · 평가 · 리포트는 실전특강 화면에서 앞 학기를 고르면 보입니다.</p>` : seeEval && c.status === "active" && !c.class_id ? html`<p class="note" style="margin:0">반을 정하면 평가 기록이 보입니다.</p>` : nothing}
     </div></div>`;
 }
 
