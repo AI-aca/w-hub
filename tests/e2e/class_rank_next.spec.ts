@@ -259,6 +259,7 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   }
   const v = (await call(request, "rosterList", { course_id: c })).rows.find((x: J) => x.student_id === K.가상휴회중).ver;
   await call(request, "classPause", { course_id: c, student_id: K.가상휴회중, paused: true, on_date: plus(-5), from_ver: v });
+  await call(request, "recordSave", { session_id: d2.sessions[0].id, class_id: a2, student_id: K.가상빠짐둘, field: "test", value: 70 }); // 빠질 학생에게 2차 기록이 이미 있음
   // 새 학생만 오늘 등록, 나머지는 1차가 시작할 때 등록한 것으로
   sql(`update class.change_log set at = at - interval '35 days' where course_id = ${c} and target = 'roster' and student_id <> '${K.가상새학생}'`);
 
@@ -272,7 +273,7 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await page.getByRole("button", { name: "새 학기에 넣기" }).click();
   const drop = dlg(page).getByTestId("next-drop");
   await expect(drop).toContainText("2차 반 예정이 없는 학생 4명 — 2차에서 빠집니다(1차 기록 · 평가 · 리포트는 그대로 남습니다)", LOAD);
-  await expect(drop.locator(".chip")).toHaveText(["가상반없음 · 반 없음", "가상빠짐 · 나1반", "가상빠짐둘 · 나2반", "가상휴회중 · 나2반"]);
+  await expect(drop.locator(".chip")).toHaveText(["가상반없음 · 반 없음", "가상빠짐 · 나1반", "가상빠짐둘 · 나2반 · 2차 기록 있음", "가상휴회중 · 나2반"]);
   await expect(drop).toContainText("잘못 빠진 학생이 있으면 닫고 반을 넣으세요.");
   await expect(dlg(page).getByTestId("next-keep").locator(".chip")).toHaveText(["가상새학생 · 나2반"]);
   await shot(page, 13, "적용창_빠지는학생");

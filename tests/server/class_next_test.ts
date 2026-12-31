@@ -264,8 +264,9 @@ Deno.test({ name: "새 학기에서 빠짐: 미리 보기 · 적용 · 두 번 �
   await sql`update class.enrollments set status = 'left' where course_id = ${D.c} and student_id = ${D.그만}`; // 날짜 없이 그만둔 학생(날짜가 있는 그만둠은 class_carried_test.ts)
   eq((await dPv()).unplanned, [], "예정을 한 줄도 안 넣었으면 아무도 빼지 않음"); eq((await dApply()).dropped, 0);
   ok200(await dPlace([{ n: "남음", c: D.d1 }, { n: "옮김", c: D.d2 }, { n: "휴회예정", p: true }]));
+  for (const n of ["빠짐", "늦음"]) await sql`insert into class.records (session_id, class_id, student_id, hw) values (${D.t2s.id}, ${D.d1}, ${D[n]}, 'A')`; await sql`insert into class.records (session_id, class_id, student_id) values (${D.t2s.id}, ${D.d2}, ${D.잘못})`; // 잘못 = 빈 줄뿐
   const u = (await dPv()).unplanned as J[], of = (w: string) => who(u.filter((x) => x.what === w));
-  eq([of("drop"), of("keep"), of("out")], [["무반", "빠짐", "잘못", "휴회중"], ["늦음", "새로"], []]);
+  eq([of("drop"), of("keep"), of("out")], [["무반", "빠짐", "잘못", "휴회중"], ["늦음", "새로"], []]); eq(who(u.filter((x) => "has" in x)), ["빠짐"], "빠지는데 2차 기록이 이미 있는 학생만 표시"); await sql`delete from class.records where session_id = ${D.t2s.id}`;
   eq(ok200(await W("owner", "classTerm", { term_id: D.t2 })).next_wait, 6, "적용 전 알림 = 반 바꿈 1 · 휴회 1 · 빠짐 4");
   // 두 사람이 한꺼번에 눌러도 한 번만
   const [a, b] = await Promise.all([dApply(), dApply()]);
