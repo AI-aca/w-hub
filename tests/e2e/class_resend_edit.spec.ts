@@ -115,6 +115,7 @@ test("조치 기록: 답을 잃고 내용을 고쳐 다시 넣으면 한 줄", a
   await open(page, "care?f=all");
   await page.locator('table.fu tbody tr[data-kind="low5"]').first().getByRole("button", { name: "조치 기록 쓰기" }).click(long);
   const d = dlg(page, /^조치 기록/), s = await lose(page, "followupSave", 1), fus = async () => ((await call(request, "focusData", { term_id: S.term })).follows as J[]).map((x) => `${x.kind} ${x.body}`);
+  await d.getByLabel("날짜").fill("2026-03-25"); // 고른 기간(03-21 ~ 06-30) 안의 날 — 오늘이면 그 기간 목록에 안 나온다
   await d.locator(".fu-body").fill("가상 보충 약속"); await lostSave(d, s, 1);
   expect(await fus()).toEqual(["보충수업 가상 보충 약속"]);
   await d.locator("select").first().selectOption("학생 상담"); await d.locator(".fu-body").fill("가상 상담으로 바꿈"); await d.getByRole("button", { name: "저장", exact: true }).click();

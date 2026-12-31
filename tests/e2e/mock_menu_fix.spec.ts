@@ -11,6 +11,14 @@ test.describe.configure({ mode: "serial" });
 test.use({ viewport: { width: 1707, height: 897 } });
 const cell = (p: Page, who: string, no: number) => p.getByLabel(`${who} 수학 ${no}번`, { exact: true }), savest = (p: Page) => p.locator(".hsave .savest");
 const photo = async (p: Page, name: string) => { await prPhoto(p, PR, `${name}_1707`); await prPhoto(p, PR, `${name}_1280`, 1280); };
+/** 날짜 칸에 이어 칠 숫자 여덟 개. 칸 차례가 브라우저 말에 따라 달라(한국어 = 연월일, GitHub 검사의 영어 = 월일연) 빈 날짜 칸에 먼저 쳐 보고 맞춘다 */
+async function digits(p: Page, y: string, md: string): Promise<string> {
+  await p.evaluate(() => { const i = Object.assign(document.createElement("input"), { type: "date", max: "9999-12-31", id: "date-order" }); document.body.append(i); i.focus(); });
+  await p.keyboard.type("20261112");
+  const ymd = (await p.locator("#date-order").inputValue()) === "2026-11-12";
+  await p.locator("#date-order").evaluate((e) => e.remove());
+  return ymd ? y + md : md + y;
+}
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(180_000);
@@ -71,9 +79,10 @@ test("시행일: 숫자 여덟 개를 이어 치면 저장되고, 덜 채우고 
   await openAs(p, OWNER, `/#/weiz/mock/${S.id}/settings`, 60_000);
   const c = p.getByLabel("시행일", { exact: true });
   await expect(c).toHaveValue("", LOAD);
-  await c.focus(); await p.keyboard.type("202612"); await p.keyboard.press("Tab"); await p.getByLabel("시험 이름", { exact: true }).focus();
+  const k = await digits(p, "2026", "1212"); // 앞 네 자리만 치면 어느 차례든 덜 채운 날짜
+  await c.focus(); await p.keyboard.type(k.slice(0, 4)); await p.keyboard.press("Tab"); await p.getByLabel("시험 이름", { exact: true }).focus();
   await expect(p.locator("#toasts")).toContainText("시행일: 날짜가 덜 채워져 저장하지 않았습니다", LOAD);
-  await c.fill(""); await c.focus(); await p.keyboard.type("20261212"); await p.getByLabel("시험 이름", { exact: true }).focus();
+  await c.fill(""); await c.focus(); await p.keyboard.type(k); await p.getByLabel("시험 이름", { exact: true }).focus();
   await expect(savest(p)).toHaveText("저장됨", LOAD);
   await p.reload();
   await expect(c).toHaveValue("2026-12-12", LOAD);
@@ -89,7 +98,7 @@ test("시행일의 해를 잘못 쳤다 고치면: 학년도 기간을 알리고
   await openAs(p, OWNER, `/#/weiz/mock/${S.day}/settings`, 60_000);
   const day = p.getByLabel("시행일", { exact: true }), out = p.getByTestId("year-out"), away = () => p.getByLabel("시험 이름", { exact: true }).focus();
   await expect(day).toHaveValue("", LOAD); await expect(out).toHaveCount(0);
-  await day.focus(); await p.keyboard.type("20260109"); await away();
+  const k = await digits(p, "2026", "0109"); await day.focus(); await p.keyboard.type(k); await away();
   await expect(p.locator("#toasts")).toContainText("학년이 비어 있던 3명을 채웠습니다.", LOAD);
   await expect(out).toContainText("2028학년도는 2026년 9월 ~ 2027년 7월", LOAD);
   await expect.poll(grades, LOAD).toEqual(["2026-01-09", "중2", "중1", "중1"]);
