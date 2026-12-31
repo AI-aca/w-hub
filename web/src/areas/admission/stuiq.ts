@@ -2,7 +2,7 @@
 //   첫 화면 = 자기 한 줄(학년도·센터명·학생명·현재 학교·지원학교·수학 담당·과학 담당·생기부 기반 연습·자소서 기반 연습). 질문이 있으면 [연습하기], 없으면 '미생성'.
 //   연습 창: 왼쪽 질문 목록 → 🗣️ 면접 질문 · 🎯 출제 의도 · 🔗 꼬리 질문 · ✍️ 내 답(쓰기). 다른 질문으로 옮겨도 쓴 답은 이 창에 남는다.
 //   위 줄에 '💾 답변이 바뀐 질문(저장 반영)' · '🔒 답변이 바뀌지 않은 질문(저장 미반영)'. [답변 저장하기] = 확인 뒤 바뀐 답만 저장(규칙은 서버 lib saveAnswers).
-//   [인쇄·PDF] = 왼쪽 질문·꼬리 질문, 오른쪽 내 답 표(출제 의도 뺌), 파일 이름 '[종류_예상질문] 이름(현재 학교)' — 원본과 같음.
+//   [인쇄] · [PDF로 저장] = 왼쪽 질문·꼬리 질문, 오른쪽 내 답 표(출제 의도 뺌), 파일 이름 '[종류_예상질문] 이름(현재 학교)' — 원본과 같음.
 //   동시 수정 보호(서버 SV4/5): 불러올 때 받은 종류별 마지막 저장 시각(answers_updated_at)을 저장할 때 base_at 으로 보낸다.
 //     다른 창·선생님이 그사이 저장했으면 서버가 409 로 거절 → 내 답은 화면에 그대로 두고 [최신 불러오기] / [내 내용 유지]를 고르게 한다.
 //   첨삭(6-14, 문서 65): 선생님이 단 색·메모를 읽기만 — 질문 단추 '첨삭 n', 내 답 칸 안에 색(항목 116, 원본 iv_annot.js — 칠한 곳을 누르면 메모), 질문 목록 아래 '첨삭 메모 n' 상자(원본 8816c74 자리).
@@ -16,8 +16,8 @@ import { homeSchools } from "./stuessay";
 import { retryable, stuFail } from "./stufail";
 import { stuAsgOpen } from "./assignments";
 import { iqFileName } from "./print";
-import { stuJob, stuWho } from "./stupaper";
-import { menuPrint, type PaperJob, printJob } from "../../shared/ui/paper";
+import { stuButtons, type StuJob, stuJob, stuWho } from "./stupaper";
+import { menuPrint } from "../../shared/ui/paper";
 import { annotList, type AnnotView, layoutAnnots, segsOf } from "./annot_layout";
 import { annotField, annotGoTo, annotSync } from "./annot_field";
 import "./iq.css";
@@ -101,7 +101,7 @@ async function close(): Promise<void> {
 function practice(): TemplateResult {
   const top = html`<div class="ps-top noprint"><button class="btn sm" @click=${() => close()}>← 닫기</button><span class="sp"></span>
     ${saveState(Q.st === "saved" && iqDirty() ? "" : Q.st, { detail: Q.stMsg, retry: Q.st === "failed" && !Q.conflict && !Q.qchg ? () => void save() : undefined })}
-    ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => void printJob(iqJob(Q.data!, qs()))}>인쇄·PDF</button>
+    ${Q.data && qs().length ? html`${stuButtons(() => iqJob(Q.data!, qs()))}
       <button class="btn pri" ?disabled=${Q.busy || Q.conflict} @click=${() => save()}>${Q.busy ? "저장 중…" : "답 저장"}</button>` : nothing}</div>`;
   if (Q.err) return html`${top}<div class="card">${stuFail(Q.err, Q.again && Q.kind ? () => void open(Q.kind!, Q.basis) : null)}</div>`;
   if (!Q.data) return html`${top}<div class="loading">불러오는 중…</div>`;
@@ -203,8 +203,8 @@ async function save(): Promise<void> {
   } finally { Q.busy = false; redraw(); }
 }
 
-/** [인쇄·PDF] · 메뉴 인쇄 = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것). 원본 PDF 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 답. 출제 의도는 넣지 않음 */
-function iqJob(d: Resp, list: IqQ[]): PaperJob {
+/** [인쇄] · [PDF로 저장] · 메뉴 인쇄 = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것). 원본 PDF 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 답. 출제 의도는 넣지 않음 */
+function iqJob(d: Resp, list: IqQ[]): StuJob {
   const info = [stuWho(ST.home, d.student.name || "이름없음"), `지원학교 ${d.target || "미정"}`].join(" · ");
   return stuJob(ST.home, `${setName()} 예상 면접 질문`, info, html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${list.map((q) => html`<tr><td><b>${noPic(q.title)}</b><div>${noPicText(q.mainQuestion)}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${tailText(noPicText(t))}</li>`)}</ul>` : nothing}</td>
