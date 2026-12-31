@@ -11,7 +11,7 @@ import { enrollLog } from "../../lib/class_log.ts";
 import { addMove, movesOf } from "../../lib/class_move.ts";
 import { followed, followRecords, memberOf, noFollow } from "../../lib/class_follow.ts";
 import { dropKids, quitPlans, unplannedOf } from "../../lib/class_drop.ts";
-import { classOn, type MoveRow, QUIT, turnsOf } from "../../lib/class_on.ts";
+import { classOn, liveMoves, type MoveRow, QUIT, turnsOf } from "../../lib/class_on.ts";
 import { ready0060, splitOn } from "../../lib/class_sci.ts";
 import { NO_MATH, putSci, sciAfter, sciName } from "../../lib/class_sci_move.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -63,8 +63,8 @@ async function preview(tx: Tx, nt: { id: number; course_id: number; starts_on: s
     tx`select id::text as id, name from people.students where id = any(${ids}::uuid[])`,
     tx`select id::int as id, student_id::text as sid, on_date::text as on_date, to_class::int as to_class, kind from class.class_moves where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[]) ${r60 ? tx`and track is null` : tx``} order by on_date, id`,
   ]);
-  const smv = split ? await tx`select student_id::text as sid, max(on_date)::text as d from class.class_moves where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[]) and track is not null group by student_id` : [];
-  const sciLast = new Map(smv.map((m) => [m.sid as string, m.d as string]));
+  const smv = split ? await tx`select id::int as id, student_id::text as sid, on_date::text as on_date, kind from class.class_moves where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[]) and track is not null order by on_date, id` : [];
+  const sciLast = new Map(ids.map((s) => [s, (liveMoves(smv.filter((m) => m.sid === s) as unknown as MoveRow[]).at(-1)?.on_date ?? "")])); // 바로잡은 줄은 없던 것
   const E = new Map(enr.map((e) => [e.sid as string, e])), N = new Map(names.map((n) => [n.id as string, n.name as string]));
   const changes: Change[] = plans.map((p) => {
     const e = E.get(p.student_id), name = N.get(p.student_id) ?? "";
