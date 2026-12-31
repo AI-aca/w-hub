@@ -28,7 +28,7 @@ import { classes, className, dupName, S, today } from "./state";
 import { kidCol, kidView, nameCol, schoolTd } from "./kid_name";
 import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } from "./cond";
 import { gapDigits, lineGap } from "../../shared/core/round1";
-import { actWord, anyMock, type EvResp, type EvRow, f1, fullIn, NO_MOCK, noHope, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
+import { actWord, anyMock, type EvResp, type EvRow, f1, fullIn, NO_MOCK, nearOf, noHope, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
@@ -201,7 +201,7 @@ function exportDash(d: EvResp, cname: string): void {
   const gap = (m: number | null | undefined) => numFmt(m ?? null, `0.${"0".repeat(gapDigits(m ?? 0))}`);
   const cols = colsOf(d).filter((c) => c.k !== "h1"), low = lowWords(d);
   const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "crank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : c.k === "final" && noRec(r) ? "기록 없음" : v ?? ""; }),
-    ...(r.hope1 ? [r.hope1, r.h1?.pv ?? "", gap(r.h1?.m)] : ["지망 없음", r.rec?.m == null ? "" : schoolLabel(r.rec.gname), gap(r.rec?.m)]), low.get(r.student_id) ?? ""]);
+    ...(r.hope1 ? [r.hope1, r.h1?.pv ?? "", gap(r.h1?.m)] : ["지망 없음", schoolLabel(nearOf(r)?.gname ?? ""), gap(nearOf(r)?.m)]), low.get(r.student_id) ?? ""]);
   // 파일 이름 날짜 = 실전특강 화면의 오늘(class/state today — PR 316 에서 한국 날짜 kstDay 로 바뀜)
   downloadXlsx(`실전특강_평가_${cname.replace(/[\\/:*?"<>|]/g, " ").trim()}_${today().replace(/-/g, "")}.xlsx`,
     [{ name: cname.slice(0, 30) || "반별 성적", head: 1, rows: [[...cols.map((c) => c.l), "1지망", "1지망 판단(지망 없으면 가까운 학교)", "합격선과 차이", "관리 대상"], ...rows] }]);
@@ -229,7 +229,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   // 학생 상세 = '성적 자세히' 칸의 단추 [자세히](한 줄이어야 1280 에서 표가 상자 안에 든다. 줄 누르기 없음 — 틀 기준 12-20: 이름은 학생 요약, 같은 곳 두 번째 길 없음). 닫으면 커서가 이 링크로 돌아옴
   const see = (r: EvRow) => html`<a class="btn sm" href=${`${base}/${encodeURIComponent(r.student_id)}`} data-act="detail" aria-label=${`${r.name} 성적 자세히`}
     @click=${(e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); choose(r.student_id, e.currentTarget as HTMLElement); }}>자세히</a>`;
-  const h1 = (r: EvRow) => !r.hope1 ? html`<span class="note">${wbSchool(noHope(r))}</span>${partTag(r.rec?.part, r.trend)}` : r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${wbSchool(r.hope1)}${r.h1.m == null ? "" : ` · 합격선 ${gapPt(r.h1.m)}`}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
+  const h1 = (r: EvRow) => !r.hope1 ? html`<span class="note">${wbSchool(noHope(r))}</span>${partTag(nearOf(r)?.part, r.trend)}` : r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${wbSchool(r.hope1)}${r.h1.m == null ? "" : ` · 합격선 ${gapPt(r.h1.m)}`}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
   const nPart = list.filter((r) => r.mockPart?.length).length;
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
   const near = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m < 0 && r.h1.m >= -10).length;

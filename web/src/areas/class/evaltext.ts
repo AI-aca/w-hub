@@ -95,7 +95,9 @@ export const schoolLabel = (n: string) => (n === "한국과학영재학교" ? n 
 export { f1, sg };
 
 /** 1지망을 넣지 않은 학생의 1지망 판단 칸(원장님 12-31): 지망 없음 · 가장 가까운 학교 (안전선과의 차이). 견줄 모의고사나 안전선이 없으면 '지망 없음'만 */
-export const noHope = (r: EvRow): string => r.rec?.m == null ? "지망 없음" : `지망 없음 · ${schoolLabel(r.rec.gname)} (${lineGap(r.rec.m)})`;
+export const noHope = (r: EvRow): string => { const n = nearOf(r); return n ? `지망 없음 · ${schoolLabel(n.gname)} (${lineGap(n.m)})` : "지망 없음"; };
+/** 가장 가까운 학교 = 합격선과의 차이가 (넘었든 모자라든) 가장 작은 학교, 같으면 학교 차례. '우리 판단'(rec = 합격선을 넘은 첫 학교)과 다르다 */
+export const nearOf = (r: EvRow): Adm | null => r.adm.filter((a) => a.m != null).reduce<Adm | null>((p, a) => (!p || Math.abs(a.m!) < Math.abs(p.m!) ? a : p), null);
 
 interface Item { d: number; t: string; s: string }
 /** 강점·보완할 점 각 3개까지(원본 strengths 와 같은 항목·기준·문구) */

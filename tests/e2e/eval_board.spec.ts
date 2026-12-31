@@ -154,7 +154,11 @@ test("지망 없음: 아무도 안 넣은 반 = 카드 값 자리에 '지망 없
   await open(page, `dash/${S.cls["가3반"]}`);
   const card = page.locator(".kpi", { hasText: "1지망 합격선을 넘은 학생" }), near = /^지망 없음 · \S.* \([+−-]?\d+(\.\d+)?\)/;
   await expect(card.locator(".v")).toHaveText("지망 없음 4명", LOAD);
-  for (const [n, c] of await table(page)) expect(c["1지망 판단"], n).toMatch(near);
+  for (const [n, c] of await table(page)) {
+    expect(c["1지망 판단"], n).toMatch(near);
+    const avg = parseFloat(Object.entries(c).find(([h]) => h.startsWith("최근 모의고사"))![1]), hi = avg - 158, lo = avg - 136; // 합격선 둘(158 · 136) 가운데 차이가 작은 쪽
+    expect(c["1지망 판단"], `${n} 평균 ${avg}`).toContain(Math.abs(hi) < Math.abs(lo) ? "서울과학고" : "인천과학예술");
+  }
   await snap(page, "roster-no-hope");
   await snap(page, "roster-no-hope-1280", 1280);
   await fits(page, "반하나");
@@ -207,4 +211,15 @@ test("설정의 모의고사 표: 넣고 빼는 칸 없음 · 과정 학생이 �
   const d = page.getByRole("dialog", { name: "리포트 만들기" });
   await expect(d.getByRole("checkbox", { name: /회 넣기$/ })).toHaveCount(3, LOAD);
   await expect(d).not.toContainText("가상 모의 4회");
+});
+
+test("학생 화면 [실전특강] 탭: 대시보드와 같은 총점 글 · 한 회를 뺀 학생은 '최근 모의고사 2번 평균'", async ({ page, request }) => {
+  const id = S.sid["가상새벽"], r = ((await call(request, "evalRounds", { term_id: S.term })).rounds as J[])[0];
+  await call(request, "mockSkipSave", { term_id: S.term, mock_id: r.id, student_id: id, skip: true });
+  await open(page, `dash/${S.cls["가1반"]}`);
+  const mine = (await table(page)).find(([n]) => n === "가상새벽")![1];
+  await page.goto(`/#/weiz/students/${id}/class`);
+  const k = page.getByTestId("stu-course").locator(".kpi", { hasText: "총점" });
+  await expect(k.locator(".v")).toHaveText(mine["총점"], LOAD);
+  await expect(k).toContainText("최근 모의고사 2번 평균");
 });

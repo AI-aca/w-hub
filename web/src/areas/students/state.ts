@@ -81,7 +81,7 @@ export interface NaesinRow {
 export interface DiagRow { id: number; paper_id: number; paper: string; date: string; grade: string; class_name: string; total: number | null; max: number | null; grade_status: string }
 export interface Scores { mock: { exams: MockExam[]; rows: MockRow[] } | null; naesin: { rows: NaesinRow[] } | null; diag: { rows: DiagRow[] } | null }
 export interface Weekly {
-  eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; /** 이 학기에 점수가 있는 모의고사 회 수(옛 응답에는 없음) */ mock_n?: number; weak: number | null; weak_name: string } | null;
+  eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; /** 이 학기에 이 학생이 본 모의고사 회 수(옛 응답에는 없음) */ mock_n?: number; weak: number | null; weak_name: string } | null;
   focus: { k: number; label: string; in_focus: boolean } | null;
   report_ks: { term_id: number; class_id: number; k: number; label: string }[];
   reports: { term_id: number; term: string; k: number; name: string; updated_at: string }[];

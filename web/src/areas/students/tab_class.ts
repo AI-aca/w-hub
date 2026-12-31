@@ -12,7 +12,7 @@ import { can } from "../../shell/app";
 import { retryTab, S as SS, type ClassResp, type Course, type Weekly } from "./state";
 import { openMoveDialog } from "../../shell/classmove";
 
-const n1 = (v: number | null | undefined) => (v == null ? "-" : String(Math.round(v * 10) / 10));
+const n1 = (v: number | null | undefined) => (v == null ? "-" : (Math.round(v * 10) / 10).toFixed(1)); // 평가 기록 대시보드 · 리포트와 같은 꼴('58.0')
 
 function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
   const ev = w.eval;
