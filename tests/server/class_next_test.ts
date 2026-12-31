@@ -161,13 +161,17 @@ Deno.test({ name: "nextPreview · nextApply: 시작일 전 거절 · 등록·휴
   eq(p.changes.map((c: J) => [I.name[c.student_id], c.action, c.to_class, c.pause]).sort(),
     [["가", "등록", I.W1, false], ["나", "등록", I.W1, false], ["다", "등록", I.W1, true], ["라", "등록", I.W2, false]]);
   eq((await W("cv", "nextApply", { next_term_id: I.tB })).status, 403);
+  const wait = async (term: number) => ok200(await W("cv", "classTerm", { term_id: term })).next_wait ?? null; // 화면 알림 '반 예정 n명이 아직 적용 전'
+  eq(await wait(I.tB), 4, "시작한 학기 · 적용 전 = 4명");
   // 시작일 전(과정 A 3차, 30일 뒤)
   ok200(await place([{ student_id: I.나, class_id: I.Q }], { next_term_id: I.t3 }));
   eq((await W("owner", "nextApply", { next_term_id: I.t3 })).json.code, "not_started");
+  eq(await wait(I.t3), null, "시작일 전에는 알림 없음");
   ok200(await place([{ student_id: I.나, class_id: null }], { next_term_id: I.t3 }));
   // 과정 B: 네 명 등록, 다는 휴회(시작일 휴회 줄)
   const a = ok200(await W("owner", "nextApply", { next_term_id: I.tB }));
   eq([a.made, a.moved, a.paused, a.same, a.skipped], [4, 0, 1, 0, []]);
+  eq(await wait(I.tB), null, "적용 뒤 알림 없음");
   eq(await enr(I.B, I.다), { class_id: I.W1, status: "paused", ver: 1 });
   eq(await moves(I.B, I.다), [[day(-5), I.W1, I.W1, "휴회"]]);
   const snap = async () => (await sql`select (select count(*)::int from class.class_moves where course_id = ${I.B}) as m,
@@ -180,7 +184,9 @@ Deno.test({ name: "nextPreview · nextApply: 시작일 전 거절 · 등록·휴
   // 같은 과정의 다음 학기(2차, 사흘 전 시작): 가 P → Q 는 시작일 날짜의 새학기 줄, 나는 시작 뒤(어제) 옮겨서 건너뜀
   ok200(await W("owner", "classMove", { course_id: I.A, student_id: I.나, to_class: I.Q, kind: "기타", on_date: day(-1), from_ver: (await enr(I.A, I.나)).ver }));
   ok200(await place([{ student_id: I.가, class_id: I.Q }, { student_id: I.나, class_id: I.P }], { next_term_id: I.t2 }));
+  eq(await wait(I.t2), 1, "건너뛸 학생(나)은 세지 않음");
   const b = ok200(await W("owner", "nextApply", { next_term_id: I.t2 }));
+  eq(await wait(I.t2), null);
   eq([b.made, b.moved, b.skipped.map((x: J) => I.name[x.student_id])], [0, 1, ["나"]]);
   eq((await moves(I.A, I.가)).at(-1), [day(-3), I.P, I.Q, "새학기"]);
   eq((await enr(I.A, I.가)).class_id, I.Q);

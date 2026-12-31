@@ -33,6 +33,12 @@ let w: World;
 const W = (u: string, action: string, b: J = {}) => call({ action, token: T[u], ws: "weiz", ...b });
 const ok = async (p: Promise<{ status: number; json: J }>): Promise<J> => { const r = await p; eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
 const all = { target: "all", class_ids: [], student_ids: [] };
+/** 삭제한(감춘) 리포트를 정말 삭제(관리): 먼저 물은 수를 받아 그 수로 다시 보낸다. 돌려줌 = 물은 수 */
+const purge = async (term_id: number, no: number, ver: number): Promise<J> => {
+  const a = (await ok(W("mgr", "reportSetPurge", { term_id, no, ver }))).ask as J;
+  eq((await ok(W("mgr", "reportSetPurge", { term_id, no, ver, seen: `${a.n}|${a.texts}|${a.plans}` }))).ask, undefined);
+  return a;
+};
 const kid = (n: number) => `00000000-0000-4000-a000-${String(n).padStart(12, "0")}`;
 
 Deno.test({ name: "준비: 가상 자료 · 계정", ...opts, fn: async () => {
@@ -249,10 +255,11 @@ Deno.test({ name: "합치기와 글: 명단에서 빠졌던 학생이 다시 들
   eq([there.term_id, await left(I.t2, [one, two]), (await bodies(I.t1)).length, (await bodies(I.t2)).length], [I.t1, 0, 3, 0], "옮기면 옛 학기에 하나도 안 남음");
   const back = (await ok(W("mgr", "reportSetSave", { ...base, ...all, term_id: I.t1, no: there.no, ver: await verOf(there.no) }))).made, home = back.no as number;
   eq([back.term_id, (await bodies(I.t1)).length, (await bodies(I.t2)).length], [I.t2, 0, 3], "되돌려도 셋 다 따라옴");
-  // 합친 리포트를 삭제하면 숨어 있던 글까지 함께(남으면 화면에 없는 글 때문에 학기를 지울 수 없음)
-  const s = (await ok(W("viewer", "reportSets", { term_id: I.t2 }))).sets.find((x: J) => x.no === home && x.term_id === I.t2), del = async (sure: boolean) => await ok(W("mgr", "reportSetDelete", { term_id: I.t2, no: home, ver: s.ver, sure }));
-  eq((await del(false)).ask, 2, "글이 있는 학생 2 · 3");
-  await del(true);
+  // 합친 리포트를 삭제하면(감춤) 글은 모두 남고, 정말 삭제하면 숨어 있던 글까지 함께 지움(남으면 화면에 없는 글 때문에 학기를 지울 수 없음)
+  const s = (await ok(W("viewer", "reportSets", { term_id: I.t2 }))).sets.find((x: J) => x.no === home && x.term_id === I.t2);
+  await ok(W("tch", "reportSetDelete", { term_id: I.t2, no: home, ver: s.ver }));
+  eq((await bodies(I.t2)).length, 3, "감추기만 하면 글은 그대로");
+  eq((await purge(I.t2, home, s.ver + 1)).n, 2, "글이 있는 학생 2 · 3");
   eq([await bodies(I.t2), (await sql`select count(*)::int as n from class.report_plans where term_id = ${I.t2} and title = '가상 빠진 계획'`)[0].n], [[], 0]);
 }});
 
@@ -339,22 +346,37 @@ Deno.test({ name: "범위 고치기: 끝 학기가 바뀌면 총평 · 실행 �
   eq((await ok(W("viewer", "reportExtra", { term_id: I.t1, k: no }))).plans.map((p: J) => p.title), ["가상 계획"]);
   const s1 = (await L()).find((x) => x.name === "가상 9월만")!;
   eq([s1.edited, s1.texts, s1.plans, s1.sent, s1.label, s1.ver], [1, 1, 1, 0, "2주차 ~ 3주차", 2]);
-  const a1 = await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver }));
-  eq([a1.ask, a1.texts, a1.plans], [1, 1, 1], "잃는 것: 학생 1명 · 총평 1건 · 실행 계획 1건");
-  // 물은 뒤 글이 늘었으면 지우지 않고 새 수로 다시 물음
+  // 삭제(입력 권한) = 감추기: 목록 · 열기에서 빠지고 글은 남음. 되살리기 · 정말 삭제 · 삭제한 목록은 관리 권한만
+  const x = await ok(W("tch", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver }));
+  eq([x.ask, x.sets.some((z: J) => z.name === "가상 9월만")], [undefined, false]);
+  for (const act of ["reportTrash", "reportSetRestore", "reportSetPurge"]) for (const who of ["viewer", "tch"]) eq((await W(who, act, { term_id: I.t1, no, ver: s1.ver + 1 })).status, 403, `${who} ${act}`);
+  const bin = async () => (await ok(W("mgr", "reportTrash", { term_id: I.t2 }))).trash as J[], z0 = (await bin()).find((z) => z.no === no && z.term_id === I.t1)!;
+  eq([z0.name, z0.ver, z0.deleted_on != null, String(z0.label).endsWith("2주차 ~ 3주차")], ["가상 9월만", s1.ver + 1, true, true]);
+  eq((await ok(W("viewer", "reportExtra", { term_id: I.t1, k: no }))).plans, [], "감춘 리포트의 실행 계획은 번호로 불러도 안 나옴");
+  eq(JSON.stringify((await ok(W("viewer", "reportData", { term_id: I.t1, class_id: I.A, k: no }))).reports ?? []).includes("가상 총평"), false, "총평도");
+  // 되살리면 글이 그대로
+  eq((await ok(W("mgr", "reportSetRestore", { term_id: I.t1, no, ver: s1.ver }))).conflict, true);
+  eq((await ok(W("mgr", "reportSetRestore", { term_id: I.t1, no, ver: s1.ver + 1 }))).name, "가상 9월만");
+  eq((await rep(no, "A", "t1")).r.summary.text, "가상 총평");
+  const s2 = (await L()).find((z) => z.name === "가상 9월만")!;
+  eq([s2.no, s2.edited, s2.texts, s2.plans, s2.ver, s2.student_ids], [no, 1, 1, 1, s1.ver + 2, s1.student_ids]);
+  // 정말 삭제: 글이 몇 건인지 묻고, 그 수가 아니면 지우지 않고 다시 물음. 감추지 않은 리포트는 정말 삭제할 수 없음
+  eq((await ok(W("mgr", "reportSetPurge", { term_id: I.t1, no, ver: s2.ver, seen: "1|1|1" }))).gone, true);
   await ok(W("tch", "reportPlanSave", { term_id: I.t1, student_id: kid(1), k: no, line: 2, field: "title", value: "가상 계획 둘", from: "" }));
-  const a2 = await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver, sure: true, seen: "1|1|1" }));
-  eq([a2.ask, a2.texts, a2.plans], [1, 1, 2]);
-  const x = await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver, sure: true, seen: "1|1|2" }));
-  eq(x.sets.some((z: J) => z.name === "가상 9월만"), false);
+  await ok(W("tch", "reportSetDelete", { term_id: I.t1, no, ver: s2.ver }));
+  for (const seen of [undefined, "1|1|1"]) eq((await ok(W("mgr", "reportSetPurge", { term_id: I.t1, no, ver: s2.ver + 1, seen }))).ask, { n: 1, texts: 1, plans: 2 });
+  eq((await purge(I.t1, no, s2.ver + 1)).n, 1);
+  eq((await bin()).some((z) => z.no === no && z.term_id === I.t1), false);
   // 지워진 글 전체가 바뀐 내역에 학생마다 한 줄로(쓴 사람과 함께) · 실행 계획은 저장할 때도 앞뒤 글이 남음
-  const H = (await ok(W("viewer", "classLog", { course_id: I.x, screen: "report" }))).rows as J[], d0 = H[0];
+  const H = (await ok(W("viewer", "classLog", { course_id: I.x, screen: "report" }))).rows as J[], d0 = H.find((h) => h.field === "all")!;
   eq([d0.kind_ko, d0.target_ko, d0.field_ko, d0.label, d0.student_id, d0.after_ko, d0.can_undo], ["삭제", "학생 리포트", "총평 · 실행 계획", "가상 9월만", kid(1), "빈칸", false]);
   for (const t of ["[총평 · 쓴 사람 ", "가상 총평", "[실행 계획 1 · ", "제목: 가상 계획", "[실행 계획 2 · ", "가상 계획 둘"]) eq(String(d0.before_ko).includes(t), true, `${t}: ${d0.before_ko}`);
+  eq(H.filter((h) => ["hide", "back", "purge"].includes(h.field) && h.label === "가상 9월만").map((h) => [h.field_ko, h.kind_ko, h.can_undo]), [["리포트 정말 삭제", "삭제", false], ["리포트", "삭제", false], ["리포트 되살림", "추가", false], ["리포트", "삭제", false]]);
   const p2 = H.find((h) => h.field === "p2_title")!;
   eq([p2.field_ko, p2.before_ko, p2.after_ko, p2.kind_ko], ["실행 계획 2 제목", "빈칸", "가상 계획 둘", "고침"]);
   eq((await sql`select count(*)::int as n from class.reports where term_id = ${I.t1} and k = ${no}`)[0].n, 0);
   eq((await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no, ver: s1.ver }))).gone, true);
+  eq((await ok(W("mgr", "reportSetRestore", { term_id: I.t1, no, ver: s1.ver }))).gone, true, "정말 삭제한 것은 되살릴 수 없음");
   // 검수 2: 지운 리포트 · 없는 번호에는 총평도 실행 계획도 저장되지 않고 까닭을 알림
   for (const k of [no, 777, 0]) {
     const R = [await W("tch", "reportTextSave", { term_id: I.t1, student_id: kid(1), k, body: "가상 늦은 총평", from: "" }), await W("tch", "reportPlanSave", { term_id: I.t1, student_id: kid(1), k, line: 1, field: "goal", value: "가상 늦은 계획", from: "" })];
@@ -373,6 +395,42 @@ Deno.test({ name: "범위 고치기: 끝 학기가 바뀌면 총평 · 실행 �
   await ok(W("mgr", "reportSetDelete", { term_id: I.t1, no: n2, ver: 1 }));
 }});
 
+Deno.test({ name: "되살릴 때 이름 · 범위가 같은 새 리포트와 학생이 겹치면: 묻고, 이름을 바꿔 따로 되살림(글이 섞이지 않음) · 학기 셈에서 감춘 것을 뺌 · 학기를 지우면 글은 바뀐 내역에", ...opts, fn: async () => {
+  const base = { term_id: I.t2, name: "가상 되살림", mocks_only: false, ...range("2026-10-03", "t2", "2026-10-10", "t2"), mock_ids: [], ...all };
+  const mk = async (b: J = {}) => (await ok(W("tch", "reportSetSave", { ...base, ...b }))).made.no as number;
+  const write = (k: number, body: string) => ok(W("tch", "reportTextSave", { term_id: I.t2, student_id: kid(1), k, body, from: "" }));
+  const one = await mk(); await write(one, "가상 먼저 글");
+  await ok(W("tch", "reportSetDelete", { term_id: I.t2, no: one, ver: 1 }));
+  const two = await mk(); await write(two, "가상 나중 글"); // 감춘 것과는 겹침을 묻지 않음
+  eq(two > one, true);
+  const d = (await ok(W("mgr", "reportSetRestore", { term_id: I.t2, no: one, ver: 2 }))).dup;
+  eq([d.name, d.n > 0], ["가상 되살림 (되살림)", true]);
+  eq((await ok(W("mgr", "reportSetRestore", { term_id: I.t2, no: one, ver: 2, name: "아무 이름" }))).dup.name, d.name, "물은 이름이 아니면 다시 물음");
+  eq((await ok(W("mgr", "reportSetRestore", { term_id: I.t2, no: one, ver: 2, name: d.name }))).name, d.name);
+  const L = (await ok(W("viewer", "reportSets", { term_id: I.t2 }))).sets as J[];
+  eq(L.filter((x) => String(x.name).startsWith("가상 되살림")).map((x) => [x.no, x.name]).sort((a, b) => a[0] - b[0]), [[one, d.name], [two, "가상 되살림"]]);
+  eq([(await rep(one, "A")).r.summary.text, (await rep(two, "A")).r.summary.text], ["가상 먼저 글", "가상 나중 글"]);
+  for (const [no, ver] of [[one, 3], [two, 1]]) { await ok(W("tch", "reportSetDelete", { term_id: I.t2, no, ver })); await purge(I.t2, no, ver + 1); }
+  // 감춘 리포트만 있는 학기: 묶인 자료로 세지 않아 지울 수 있고, 지울 때 글은 바뀐 내역에 남음
+  const [{ id: tz }] = await sql`insert into class.terms (course_id, name, starts_on, ends_on) values (${I.x}, '가상 빈 학기', '2027-01-01', '2027-02-01') returning id::int as id`;
+  await sql`insert into class.report_sets (term_id, no, name, mocks_only, target, student_ids, deleted_at, deleted_by) values (${tz}, 1, '가상 감춘 것', true, 'student', ${[kid(1)]}::uuid[], now(), '')`;
+  await sql`insert into class.reports (term_id, student_id, k, body, updated_by) values (${tz}, ${kid(1)}, 1, '가상 감춘 글', '')`;
+  eq((await ok(W("owner", "classUsage", { course_id: I.x }))).terms.find((x: J) => x.id === tz).text, "");
+  // 보낸 기록은 리포트를 감추거나 정말 삭제해도 남으므로 학기를 지우지 않고, 까닭에 삭제한 리포트의 것이라고 적음. 안내장의 보낸 기록은 전과 같은 이름
+  const use = async () => (await ok(W("owner", "classUsage", { course_id: I.x }))).terms.find((x: J) => x.id === tz).text;
+  await sql`insert into class.report_sets (term_id, no, name, mocks_only, target, student_ids, deleted_at, deleted_by) values (${tz}, 2, '가상 보낸 것', true, 'student', ${[kid(1)]}::uuid[], now(), '')`;
+  await sql`insert into class.sends (term_id, student_id, kind, k, note, updated_by) values (${tz}, ${kid(1)}, 'report', 2, '가상', ''), (${tz}, ${kid(1)}, 'letter', 0, '가상', '')`;
+  eq(await use(), "발송 기록 1 · 삭제한 리포트의 보낸 기록 1");
+  await purge(tz, 2, 1);
+  eq(await use(), "발송 기록 1 · 삭제한 리포트의 보낸 기록 1", "정말 삭제한 뒤에도 같은 이름");
+  const no1 = await W("owner", "classSetup", { kind: "term", course_id: I.x, id: tz, remove: true });
+  eq([no1.status, String(no1.json.error).includes("삭제한 리포트의 보낸 기록 1")], [400, true]);
+  await sql`delete from class.sends where term_id = ${tz}`;
+  const del = await W("owner", "classSetup", { kind: "term", course_id: I.x, id: tz, remove: true });
+  eq(del.status, 200, JSON.stringify(del.json).slice(0, 200));
+  eq(String((await sql`select before::text as b from class.change_log where term_id = ${tz} and field = 'all'`)[0].b).includes("가상 감춘 글"), true);
+}});
+
 Deno.test({ name: "0053 처음 값 = 그 학기에 있는 가장 큰 번호 · 다시 실행해도 같음 · 더 큰 값은 줄지 않음", ...opts, fn: async () => {
   const run = async () => { await sql.unsafe(await Deno.readTextFile(new URL("../../supabase/migrations/0053_report_roster.sql", import.meta.url))); return (await sql`select report_last_no::int as n from class.terms where id = ${I.t1}`)[0].n; };
   const [{ n: last }] = await sql`select report_last_no::int as n from class.terms where id = ${I.t1}`;
@@ -387,10 +445,17 @@ Deno.test({ name: "동시: 같은 리포트를 둘이 만들면 하나만 · 같
   const mine = async (name: string) => ((await ok(W("viewer", "reportSets", { term_id: I.t2 }))).sets as J[]).filter((x) => x.name === name);
   await race(["reportSetSave"], { rounds: 6, ok: 2, calls: [0, 1].map(() => (i: number) => W("mgr", "reportSetSave", { ...base, name: `가상 동시 ${i}` })), setup: (i) => Promise.resolve(i),
     check: async (rs, i) => { eq([rs.filter((r) => r.json.made).length, rs.filter((r) => r.json.dup).length, (await mine(`가상 동시 ${i}`)).length], [1, 1, 1]); } });
-  // 총평 저장과 삭제가 겹치면: 저장이 거절되거나, 저장된 뒤 함께 지워짐 — 지운 리포트에 글이 남지 않음
+  // 총평 저장과 삭제가 겹치면: 저장이 거절되거나, 저장된 뒤 함께 감춰짐 — 저장됐다고 나온 글은 남아 있음(되살리면 보임)
   const T2 = async (i: number) => (await ok(W("mgr", "reportSetSave", { ...base, name: `가상 지움 ${i}` }))).made.no as number;
-  await race(["reportTextSave", "reportSetDelete"], { rounds: 6, setup: T2, calls: [(no: number) => W("tch", "reportTextSave", { term_id: I.t2, student_id: kid(1), k: no, body: "가상 겹친 총평", from: "" }), (no: number) => W("mgr", "reportSetDelete", { term_id: I.t2, no, ver: 1, sure: true })],
-    check: async (_r, no) => { eq((await sql`select count(*)::int as n from class.reports where term_id = ${I.t2} and k = ${no}`)[0].n, 0); } });
+  await race(["reportTextSave", "reportSetDelete"], { rounds: 6, setup: T2, calls: [(no: number) => W("tch", "reportTextSave", { term_id: I.t2, student_id: kid(1), k: no, body: "가상 겹친 총평", from: "" }), (no: number) => W("mgr", "reportSetDelete", { term_id: I.t2, no, ver: 1 })],
+    check: async ([txt], no) => { eq((await sql`select count(*)::int as n from class.reports where term_id = ${I.t2} and k = ${no}`)[0].n, txt.json.saved ? 1 : 0); } });
+  // 되살리기와 정말 삭제가 겹치면 하나만 됨: 되살렸으면 글이 남고, 지웠으면 글도 리포트도 없음
+  await race(["reportSetRestore", "reportSetPurge"], { rounds: 6, ok: 2, setup: async (i) => { const no = await T2(100 + i); await ok(W("tch", "reportTextSave", { term_id: I.t2, student_id: kid(1), k: no, body: "가상 글", from: "" })); await ok(W("tch", "reportSetDelete", { term_id: I.t2, no, ver: 1 })); return no; },
+    calls: [(no: number) => W("mgr", "reportSetRestore", { term_id: I.t2, no, ver: 2 }), (no: number) => W("mgr", "reportSetPurge", { term_id: I.t2, no, ver: 2, seen: "1|1|0" })],
+    check: async ([a, b], no) => {
+      const back = !!a.json.name, [q] = await sql`select (select count(*)::int from class.reports where term_id = ${I.t2} and k = ${no}) as texts, (select count(*)::int from class.report_sets where term_id = ${I.t2} and no = ${no} and deleted_at is null) as sets`;
+      eq([q.texts, q.sets, !!b.json.gone, !!a.json.gone], back ? [1, 1, true, false] : [0, 0, false, true]);
+    } });
   // 총평 저장과 합치기가 겹치면: 없어지는 번호에 쓴 글이 저장됐다고 나왔으면 합친 리포트에서 보여야 함 — 옛 번호에 남지 않음
   const T3 = async (i: number) => {
     const b = { ...base, name: `가상 합침 ${i}` }, mk = async (n: number) => (await ok(W("mgr", "reportSetSave", { ...b, target: "student", class_ids: [], student_ids: [kid(n)] }))).made.no as number;
