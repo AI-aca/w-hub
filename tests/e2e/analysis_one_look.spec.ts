@@ -107,8 +107,8 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     if (pr) {
       await prPhoto(page, 942, pr); await prPhoto(page, 942, `${pr}-1280`, 1280); await prPhoto(page, 942, `${pr}-390`, 390);
       // 단추 묶음: 폭마다 한 줄에 그 차례로 화면 안에, 휴대폰(390) 머리는 200px 안(head_390.spec.ts 와 같은 한도 — 거기서는 고른 시험이 없어 단추 셋을 못 잰다).
-      // 글꼴 폭이 PC 마다 달라 글자 사이를 넓힌 것(.08em)으로도 잰다
-      for (const wide of [false, true]) {
+      // 글꼴 폭이 PC 마다 달라 글자 사이를 넓힌 것(.08em)으로도 잰다. 검사 기계(CI)는 글꼴이 이미 넓어 그대로만 잰다(둘을 겹치면 실제에 없는 폭)
+      for (const wide of process.env.CI ? [false] : [false, true]) {
         const st = await page.addStyleTag({ content: wide ? "*{letter-spacing:.08em}" : ":root{}" });
         for (const width of [1707, 1280, 390]) {
           await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(400);
