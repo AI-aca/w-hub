@@ -106,11 +106,18 @@ test("이름: 왼쪽 메뉴와 화면 제목이 '평가 기록 대시보드' · 
   await expect(ev(page)).toBeVisible(LOAD);
   await snap(page, "eval-menu-title");
   const h = (l: typeof link) => l.evaluate((e) => Math.round(e.getBoundingClientRect().height));
-  for (const width of [1707, 1280]) {
+  const badge = link.locator("small");
+  await expect(badge).toHaveText(/^할 일 \d+$/, LOAD);
+  // 줄 끝 표시까지의 여유(px, 0 보다 작으면 이름과 겹치거나 줄 밖으로 나감) — '할 일' 수는 두 자리 · 세 자리로 바꿔 잰다(자료는 그대로, 보이는 글만)
+  const room = () => link.evaluate((e) => { const r = (q: string) => e.querySelector(q)!.getBoundingClientRect(); return Math.floor(Math.min(r("small").left - r(".tx").right, e.getBoundingClientRect().right - r("small").right)); });
+  for (const width of [1707, 1280] as const) for (const n of [12, 123]) {
+    const at = `${width} · 할 일 ${n}`;
     await page.setViewportSize({ width, height: 897 });
-    expect(await h(link), `${width}: 다른 줄과 같은 높이(두 줄로 꺾이지 않음)`).toBe(await h(side.getByRole("link", { name: "학생 리포트", exact: true })));
+    await badge.evaluate((e, x) => { e.textContent = `할 일 ${x}`; }, n);
+    expect(await h(link), `${at}: 다른 줄과 같은 높이(두 줄로 꺾이지 않음)`).toBe(await h(side.getByRole("link", { name: "학생 리포트", exact: true })));
+    expect(await room(), `${at}: 이름 · 표시 · 줄 끝 사이`).toBeGreaterThanOrEqual(2);
+    await prShot(page, PR, `eval-menu-todo${n}${width === 1280 ? "-1280" : ""}`, width);
   }
-  await snap(page, "eval-menu-title-1280", 1280);
 });
 
 test("반 '전체': 맨 앞 · 보이는 반의 학생 모두 · 반 칸 · 전체 석차와 반 석차 = 총점으로 다시 센 것 · 위 카드 = 표의 학생 · 새로 고침 · 엑셀", async ({ page }) => {

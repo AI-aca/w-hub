@@ -64,6 +64,8 @@ for (const M of MENUS) {
       expect(g.fw).toBeGreaterThanOrEqual(700);
       expect([g.svg, g.link]).toEqual([0, false]);
     }
+    // ① 어느 줄도 두 줄로 꺾이지 않고 이름이 줄 안에 들어간다(이름은 줄이지도 꺾지도 않으므로 긴 이름은 여기서 걸림)
+    expect(await nav.locator("a.item").evaluateAll((l) => l.filter((e) => { const t = e.querySelector(".tx")!, r = t.getBoundingClientRect(); return r.height > 26 || r.right > e.getBoundingClientRect().right - 4; }).map((e) => e.textContent?.trim())), `${M.menu}: 꺾이거나 줄 밖으로 나간 이름`).toEqual([]);
     // ② 아래 칸: 설정 줄이 .s3 에 있고 가운데(.s2)에는 없다. 아래 칸 바닥 = 왼쪽 바닥
     const s3 = nav.locator(".s3");
     await expect(s3.locator("a.item .tx")).toHaveText([...M.bottom]);

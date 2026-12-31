@@ -26,8 +26,8 @@
   --brand-deep:#081833; --brand-tint:#f3f6fa; --brand-line:#b9c4d6; --btn2-bg:#e9eef6; --btn2-bg-h:#dde5f1; --grp-ink:#56698c; --neutral-soft:#eef2f8; --th-plain:var(--th-bg);
   --point:var(--accent); --point-soft:var(--accent-soft);
   --weekly-soft:#f1ebfd; --naesin-soft:#e2f3f1; --cyan:#0e7490; --cyan-soft:#e2f1f7;
-  /* 글자 크기(항목 117 공용 틀 — 총괄이 13.5·14.5·15.5 견줌 사진을 보고 14.5 로 정함): 본문 14.5 · 작은 글·표 머리 13(11·12 는 쓰지 않음 — xs 는 s 와 같은 13) · 소제목 16 · 제목 20·23 · 큰 숫자 30 */
-  --fs-xs:13px; --fs-s:13px; --fs-m:14.5px; --fs-l:16px; --fs-xl:20px; --fs-xxl:23px; --fs-num:30px;
+  /* 글자 크기(항목 117 공용 틀 — 총괄이 13.5·14.5·15.5 견줌 사진을 보고 14.5 로 정함): 본문 14.5 · 작은 글·표 머리 13(11·12 는 쓰지 않음 — xs 는 s 와 같은 13. 왼쪽 메뉴 줄 끝 표시만 badge 11) · 소제목 16 · 제목 20·23 · 큰 숫자 30 */
+  --fs-badge:11px; --fs-xs:13px; --fs-s:13px; --fs-m:14.5px; --fs-l:16px; --fs-xl:20px; --fs-xxl:23px; --fs-num:30px;
   /* 간격: 4 의 배수 7단계 + 촘촘한 곳(표 칸·입력 칸·작은 표시)만 쓰는 이름 붙은 예외 2개 */
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px; --sp-7:48px; --sp-hair:2px; --sp-dense:6px;
   /* 둥글기(항목 117 공용 틀 — 홈페이지 봇의 18 · 12 · 알약을 업무 화면 크기로): 작은 표시 6 · 칸·입력 10 · 카드 14 · 큰 판 18 · 단추·칩 알약 */
@@ -269,6 +269,10 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
 .item.off:hover{background:transparent}
 .item.on{background:var(--brand-soft);color:var(--brand);font-weight:700;box-shadow:inset 3px 0 0 var(--gold)} /* 지금 켜진 것 = 금색 */
 .item small{margin-left:auto;color:var(--mute);font-weight:600;font-size:var(--fs-xs)}
+/* 왼쪽 메뉴 줄: 이름도 줄 끝 표시('할 일 12' · 승인 대기 수)도 두 줄로 꺾이지 않는다. 폭 252px 안에 가장 긴 이름과 세 자리 수가 같이 들어가게 표시의 글자와 둘레를 줄인다(이름과 메뉴 폭은 그대로) */
+.side .item.nav :is(.tx,small){flex:none;white-space:nowrap}
+.side .item.nav small{font-size:var(--fs-badge);margin-right:calc(var(--sp-1) * -1)}
+.side .item.nav .tx:has(+small){margin-right:calc(var(--sp-1) * -1)}
 .item .dot{width:8px;height:8px;border-radius:50%;flex:none}
 /* 학생 명단 줄: 이름·학교 한 줄, 구분 칩(전체 이름)은 그 아래 줄 — 칸이 좁아도 말을 줄이지 않는다 */
 .item.stu{flex-wrap:wrap;row-gap:var(--sp-1)}
