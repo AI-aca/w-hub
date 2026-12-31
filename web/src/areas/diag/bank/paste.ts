@@ -8,7 +8,8 @@ import { api } from "../../../shared/core/api";
 import { DIFFS, SECTION_KO, SECTIONS } from "../../../shared/core/diag_calc";
 import { sendKeys } from "../../../shared/core/resend";
 import { grow } from "../../../shared/ui/textbox";
-import { busyFlag, errMsg, openDialog, savingLeave, toast } from "../../../shared/ui/ui";
+import { refused } from "../../../shared/ui/save_state";
+import { ask, busyFlag, errMsg, openDialog, savingLeave, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { parsePaste, type Parsed } from "./parse";
 import { type Parts, setParts } from "./state";
@@ -21,6 +22,8 @@ const asHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").rep
 
 export function pasteDialog(app: App, paperId: number): void {
   const f = { text: "", section: "Reading", difficulty: "중", score: "1" };
+  /** 답을 못 받은(들어갔는지 모르는) 앞 글. 고쳐서 다시 추가하면 새 열쇠라 두 번 들어갈 수 있어 묻는다 */
+  let unsure: { sig: string; n: number } | null = null;
   let parsed: Parsed = { bundles: [], questions: [] };
   let offQ = new Set<number>(), offB = new Set<number>(), notAns = new Set<number>();
   let err = "";
@@ -75,7 +78,8 @@ export function pasteDialog(app: App, paperId: number): void {
     </div></div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" data-testid="diag-paste-save" ?disabled=${sv.busy || !n} @click=${async () => {
         err = "";
-        const b = body(), sig = [paperId, b];
+        const b = body(), sig = [paperId, b], now = JSON.stringify(sig);
+        if (unsure && unsure.sig !== now && !(await ask("앞서 보낸 문항", `앞서 보낸 ${unsure.n}문항이 들어갔는지 답을 받지 못했습니다. 이미 들어갔다면 지금 추가하는 문항과 겹쳐 두 번 들어갑니다. [취소]를 누르고 창을 닫은 뒤 [다시 불러오기]로 문항 목록을 먼저 확인하세요. 그래도 추가할까요?`, "그래도 추가"))) return;
         try {
           const r = await sv.run(redraw, async () => api<Parts & { added: number }>("bankQuestionBulk", { paper_id: paperId, client_key: KEYS.of(sig), ...b }));
           if (!r) return;
@@ -84,7 +88,7 @@ export function pasteDialog(app: App, paperId: number): void {
           app.redraw();
           toast(`${r.added}문항을 추가했습니다.`, "ok");
           close();
-        } catch (e) { err = errMsg(e); redraw(); }
+        } catch (e) { if (!refused(e)) unsure = { sig: now, n }; err = errMsg(e); redraw(); }
       }}>${n ? `${n}문항 추가` : "추가할 문항 없음"}</button></div>`;
   }, { size: "l", leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
