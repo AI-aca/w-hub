@@ -71,7 +71,7 @@ for (const w of ["wsA"]) {
     await shot(page, `3_창_다음학생`);
     await page.keyboard.press("Escape");
     await expect(pv).toHaveCount(0);
-    for (const [name, first, second] of [["환산 총점", "바가나라다마", "다나라가바마"], ["종합 점수", "다나라가바마", "바가나라다마"], ["환산 백분위", "다나라가바마", "바가나라다마"], ["학년", "다나바라가마", "가라나바다마"], ["학생", "가나다라마바", "바마라다나가"]]) {
+    for (const [name, first, second] of [["환산 총점", "바가나라다마", "다나라가바마"], ["총점", "다나라가바마", "바가나라다마"], ["환산 상위 %", "다나라가바마", "바가나라다마"], ["학년", "다나바라가마", "가라나바다마"], ["학생", "가나다라마바", "바마라다나가"]]) {
       await th(page, name).click();
       await expect.poll(() => order(page), `${name} 한 번`).toBe(first);
       await th(page, name).click();

@@ -81,7 +81,7 @@ test("준비: 진단 응시 셋 · 실전특강 학기 · 학생 · 모의고사
     await call("rosterSave", { course_id: course, student_id: s.id, ver: r.ver, class_id: S.cls });
     rows.push({ student_id: s.id, m: a, s: b });
   }
-  await seedTermMock((a, b) => call(a, b), { term_id: S.term, school_year: 2026, round: 1, date: "2026-03-07", mathMax: 40, sciMax: 30, rows: rows as never, title: "가상 모의 1회" });
+  await seedTermMock((a, b) => call(a, b), { term_id: S.term, school_year: 2026, round: 1, date: "2026-03-07", mathMax: 40, sciMax: 30, rows: rows as never, title: "가상 모의 1회", cutoffs: [{ name: "서울", math: 90, sci: 60 }] });
 });
 
 test("11 통계 막대그래프: 카드 폭 · 글자 크기 그대로 · 만점은 무늬 없는 옅은 색 · 좁은 화면은 밖으로 넘치지 않음", async ({ page }) => {
@@ -141,7 +141,7 @@ test("30 · 63 메뉴 켜기·끄기: 위 띠 메뉴 가운데 · 단추 칸 머
 test("30 · 31 · 63 평가 › 학생 상세 옆 창 · 바뀐 내역 옆 창", async ({ page }) => {
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/dash/${S.cls}`);
   await idle(page);
-  await page.getByRole("link", { name: "가상갑 평가 상세 보기" }).click();
+  await page.getByRole("link", { name: "가상갑 성적 자세히" }).click();
   const d = page.getByRole("dialog", { name: "학생 상세" });
   const adm = d.locator("table.t").filter({ has: page.locator("th", { hasText: "영재학교" }) }), mk = d.getByRole("table", { name: "가상갑 모의고사 회차" });
   await expect(mk).toBeVisible();
@@ -150,7 +150,7 @@ test("30 · 31 · 63 평가 › 학생 상세 옆 창 · 바뀐 내역 옆 창",
   await mid(adm.locator("tbody td").first(), "영재학교 이름");
   if (!BEFORE) await expect(mk.locator("thead th").last()).toHaveText("빼기 · 다시 넣기");
   await clean(page, "학생 상세 옆 창");
-  await mk.locator("tbody tr").first().getByRole("button", { name: "1회 빼기" }).click();
+  await mk.locator("tbody tr").first().getByRole("button", { name: "1회 계산에서 빼기" }).click();
   await d.getByLabel("1회 빼는 까닭").fill("시험 날 몸이 아팠음(가상)");
   await d.getByRole("button", { name: "빼기 저장" }).click();
   await expect(mk.getByRole("button", { name: "1회 다시 넣기" })).toBeVisible();

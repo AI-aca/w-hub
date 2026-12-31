@@ -8,7 +8,7 @@ import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/
 import { zip } from "../../shared/core/xlsx";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { labelOf, M, type Sheet } from "./state";
+import { labelOf, M, nameIn, paperSchool, type Sheet } from "./state";
 import { avgMsg, fitPages, reportPages, type Who } from "./report_view";
 import CSS from "./report.css?inline";
 
@@ -18,7 +18,7 @@ export const frame = () => new Promise<void>((res) => requestAnimationFrame(() =
 const pause = (ms: number) => new Promise<void>((res) => { every(ms, () => { res(); return false; }); });
 const IMG_MAX = 296960, IMG_Q = [0.85, 0.78, 0.7, 0.62], IMG_SCALE = 1.75;
 
-export const whoOf = (s: Sheet, i: number): Who => ({ year: s.exam.school_year, round: s.exam.round, title: s.exam.title, name: labelOf(s.takers[i]), center: s.takers[i].center, logo: paperLogo(M.ws, s.takers[i].center_id)?.url, org: M.org });
+export const whoOf = (s: Sheet, i: number): Who => ({ year: s.exam.school_year, round: s.exam.round, title: s.exam.title, name: nameIn(s.takers[i]), center: s.takers[i].center, school: paperSchool(s.takers[i]), logo: paperLogo(M.ws, s.takers[i].center_id)?.url, org: M.org });
 export const pdfName = (s: Sheet, i: number) => safeName(`${s.exam.title} [${s.exam.round}차] 결과표 [${s.takers[i].center}] ${labelOf(s.takers[i])}.pdf`);
 const avsOf = (ex: MockExam, k: Calc, i: number): AvgLine[] => avgList(ex, k, i, RP.mode, RP.sel);
 
@@ -73,7 +73,7 @@ export async function zipAll(app: App, s: Sheet, ex: MockExam, k: Calc, all: num
   const g = M.grade ? ` · ${M.grade === "none" ? "학년 미입력" : M.grade}` : "";
   const avgTxt = RP.mode === "default" ? "평균: 기본값(학생마다 자기 학년 평균 + 윗학년 평균, 학년이 없으면 전체 평균)" : "평균(직접 고름): " + avgMsg(avsOf(ex, k, list[0]));
   const what = kind === "img" ? "문자·카톡용 이미지(학생마다 JPG 2장: 1쪽·2쪽)" : "성적표 PDF";
-  if (!(await ask(kind === "img" ? "일괄 이미지 (ZIP)" : "일괄 PDF (ZIP)", html`${M.center || "전체 센터"}${g} 학생 ${list.length}명의 ${what}를 만들어 ZIP 파일로 내려받습니다. ${avgTxt}. 만드는 동안 화면을 닫지 마세요.${left ? html`<p style="margin:var(--sp-2) 0 0"><b>${left}</b></p>` : nothing}`, "만들기"))) return;
+  if (!(await ask(kind === "img" ? "모두 이미지로 받기" : "모두 PDF로 받기", html`${M.center || "전체 센터"}${g} 학생 ${list.length}명의 ${what}를 만들어 ZIP 파일로 내려받습니다. ${avgTxt}. 만드는 동안 화면을 닫지 마세요.${left ? html`<p style="margin:var(--sp-2) 0 0"><b>${left}</b></p>` : nothing}`, "만들기"))) return;
   let n = 0, packing = false, done = false, stop = false;
   const dlg = openDialog("성적표 만드는 중", () => html`<div class="db"><p>${packing ? "ZIP 파일로 묶는 중…" : `성적표 만드는 중… (${n}/${list.length})`}</p><progress max=${list.length} .value=${n} style="width:100%"></progress></div>`, {
     leave: (how) => (done ? null : { msg: "성적표를 만드는 중입니다. 만들기를 멈출까요? 멈추면 내려받지 않습니다.", go: how === "close" ? "멈추고 닫기" : "멈추고 옮기기", stay: "계속 만들기" }),

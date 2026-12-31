@@ -1,5 +1,5 @@
 // 4회차 PR 4-B 화면 시험(실전특강 평가 묶음 7화면): 조건 줄로 옮긴 고르기(회차·반·차수·학생·교사) · 공용 입력 표(Enter·화살표 이동) · 한국어 칸 이름 ·
-// [바뀐 내역](주간 기록 = 그 회차·반 · 되돌리기는 성적 편집) · 학생 상세 링크 · 주간 기록 › 입력 현황 '내 칸만' · 평가 대시보드 커트라인 바로가기·지망 칸 저장(from·충돌 창) ·
+// [바뀐 내역](주간 기록 = 그 회차·반 · 되돌리기는 성적 편집) · 학생 상세 링크 · 주간 기록 › 입력 현황 '내 수업만' · 평가 대시보드 커트라인 바로가기·지망 칸 저장(from·충돌 창) ·
 // 학생 리포트 총평 칸 저장(from·충돌 창·담당 강사 403 안내)·작업공간 이름 · 담당 강사 남의 칸 잠금·서버 거절 안내 · 4-A 검수 낮음 2건(반 0 → 커트라인 다시 읽기, 409 뒤 저장 표시).
 // 자료는 서버 기능으로 넣는다(가상 자료, 실제 학생 아님). 파일마다 DB 를 비우고(resetDb) 스스로 만든다.
 // SHOTS_4B=<폴더> 이면 마지막 시험이 평가 7화면을 1440·1280·390 너비로 찍는다(사람이 눈으로 확인하는 사진).
@@ -193,7 +193,7 @@ test("주간 기록 › 주간 입력: 주·반·과목은 조건 줄 고르기 
 
 test("담당 선생님: 남의 칸은 미리 잠그고 까닭 · 내 칸은 저장 · 그사이 남의 칸이 되면 서버 거절(403)을 쉬운 말로", async ({ page, request }) => {
   await as(page, T1, "가상강사일", `input/${S.sess[0].alg}/${S.B}`);
-  await expect(page.locator(".callout.warn")).toContainText("담당은 가상강사이입니다");
+  await expect(page.locator(".callout.warn")).toContainText("가상강사이 선생님 담당입니다");
   await expect(page.locator(".callout.warn")).toContainText("담당하신 반·과목의 칸만 고칠 수 있습니다");
   await expect(page.getByLabel("가상나일 과제")).toBeDisabled();
   await expect(page.getByRole("button", { name: "엑셀에서 붙여넣기" })).toHaveCount(0);
@@ -219,23 +219,23 @@ test("성적 열람 전용 선생님: 남의 칸을 열어도 담당 안내 배�
   await expect(page.locator(".callout.warn")).toHaveCount(0);
 });
 
-test("주간 기록 › 입력 현황: 목록 표 · 담당 강사는 처음에 '내 칸만' · 칸 머리에 담당 · 백업 단추는 관리 권한만", async ({ page }) => {
+test("주간 기록 › 입력 현황: 목록 표 · 담당 강사는 처음에 '내 수업만' · 칸 머리에 담당 · 백업 단추는 관리 권한만", async ({ page }) => {
   await as(page, T1, "가상강사일", "status");
   await expect(page.getByRole("heading", { name: "주간 기록" })).toBeVisible();
   const cond = page.locator(".cond");
-  await expect(cond.getByRole("tab", { name: "입력 현황", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(cond.getByLabel("보는 칸", { exact: true })).toHaveValue("mine");
-  const table = page.getByRole("table", { name: "주간 기록 입력 현황" });
+  await expect(cond.getByRole("tab", { name: "안 쓴 곳 보기", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(cond.getByLabel("누구 수업", { exact: true })).toHaveValue("mine");
+  const table = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
   await expect(table).toBeVisible();
   await expect(table.locator("thead th")).toHaveText(["주", "가반 대수"]);
   await expect(table.locator("thead th").nth(1)).toHaveAttribute("title", "가상강사일");
   await expect(table.locator("tbody tr")).toHaveCount(3);
-  await cond.getByLabel("보는 칸", { exact: true }).selectOption("all");
+  await cond.getByLabel("누구 수업", { exact: true }).selectOption("all");
   await expect(table.locator("thead th")).toHaveCount(5); // 주 + 가반·나반 × 대수·물리
   await prShot(page, "week-status");
-  await expect(page.getByRole("button", { name: "엑셀로 내보내기", exact: true })).toHaveCount(0); // 백업은 관리 권한만
+  await expect(page.getByRole("button", { name: "학기 기록 전체 엑셀로 내보내기", exact: true })).toHaveCount(0); // 백업은 관리 권한만
   await table.locator("tbody tr").first().getByRole("link").first().click();
-  await expect(cond.getByRole("tab", { name: "주간 입력", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(cond.getByRole("tab", { name: "한 주씩 쓰기", exact: true })).toHaveAttribute("aria-selected", "true");
   await prShot(page, "week-input");
 });
 
@@ -310,7 +310,7 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   await expect(page.locator(".head .btn.pri")).toBeDisabled();
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
   const row = page.locator(".rp-list tbody tr", { hasText: "가상가이" });
-  await row.getByRole("button", { name: "가상가이", exact: true }).click();
+  await row.getByRole("button", { name: "가상가이 리포트 보기", exact: true }).click();
   const dlg = page.locator("dialog.pv");
   await expect(dlg.locator(".namebox")).toHaveText("가상가이");
   await expect(dlg.locator(".rp-page")).toHaveCount(3);
@@ -320,7 +320,7 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   await expect(dlg.locator(".paper-f span").last()).toHaveText(S.ws);
   await expect(dlg.locator(".rp-sum textarea")).toHaveCount(0); // 보기 창은 읽기·인쇄만
   await expect(page).toHaveURL(new RegExp(`report/${S.A}/1\\?o=${S.stu["가상가이"]}$`));
-  await dlg.getByRole("button", { name: "고치러 가기" }).click();
+  await dlg.getByRole("button", { name: "총평·계획 쓰기" }).click();
   await expect(page.locator("dialog.pv")).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`report/${S.A}/1$`));
   // 총평: 다른 분이 먼저 저장 → 충돌 창 → 내 값으로 바꾸기
@@ -337,14 +337,14 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   expect(sent[0]).toMatchObject({ body: "내 총평", from: "" });
   expect(sent[1]).toMatchObject({ body: "내 총평", from: "다른 분 총평" });
   await page.reload();
-  await page.locator(".rp-list tbody tr", { hasText: "가상가이" }).getByRole("button", { name: /리포트 고치기$/ }).click(); // 칸 이름 = 고치기(0044 — 총평 · 실행 계획 옆 창 하나)
+  await page.locator(".rp-list tbody tr", { hasText: "가상가이" }).getByRole("button", { name: /총평·계획 쓰기$/ }).click(); // 칸 이름 = 고치기(0044 — 총평 · 실행 계획 옆 창 하나)
   await expect(page.locator("dialog.sheet .rp-sum textarea")).toHaveValue("내 총평");
   await expect(page.locator("dialog.sheet .rp-tools")).toContainText("저장된 총평");
 });
 
 test("학생 리포트: 담당 강사가 맡지 않은 반 학생 총평은 서버가 막고(403) 쉬운 말로", async ({ page }) => {
   await as(page, T1, "가상강사일", `report/${S.B}/1`);
-  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: /리포트 고치기$/ }).click(); // 칸 이름 = 고치기(0044 — 총평 · 실행 계획 옆 창 하나)
+  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: /총평·계획 쓰기$/ }).click(); // 칸 이름 = 고치기(0044 — 총평 · 실행 계획 옆 창 하나)
   const ta = page.locator("dialog.sheet .rp-sum textarea");
   await ta.fill("남의 반 총평");
   await ta.press("Tab");
@@ -352,7 +352,7 @@ test("학생 리포트: 담당 강사가 맡지 않은 반 학생 총평은 서�
   await expect(ta, "거절돼도 쓴 글이 남음(틀80)").toHaveValue("남의 반 총평");
   await expect(page.locator("dialog.sheet").getByTestId("kept-why")).toContainText("담당하신 반·과목의 칸만 고칠 수 있습니다");
   await page.reload();
-  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: /리포트 고치기$/ }).click();
+  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: /총평·계획 쓰기$/ }).click();
   await expect(ta, "서버에는 들어가지 않음").toBeVisible();
   await expect(ta).not.toHaveValue("남의 반 총평");
 });
@@ -405,7 +405,7 @@ test("평가 › 관리 대상(옛 집중관리·과목 경보)·실전특강 �
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
   await expect(page.locator("table.fu").first().locator("a[data-sheet]").first()).toHaveAttribute("href", /\/class\/[0-9a-f-]{36}$/); // 학생 한 명 화면의 [실전특강] 탭(차례 4-2)
   await expect(cond.getByLabel("반", { exact: true }).locator("option", { hasText: "가반" })).toHaveCount(1);
-  await cond.getByLabel("묶음", { exact: true }).selectOption("teacher");
+  await cond.getByLabel("모아 보기", { exact: true }).selectOption("teacher");
   await expect(page).toHaveURL(/\/care\/teacher\/all\?/);
   await expect(cond.getByLabel("선생님", { exact: true })).toBeVisible();
   await expect(page.locator(".content .seg[aria-label='교사']")).toHaveCount(0);
@@ -438,8 +438,8 @@ test("4-A 검수 낮음: 반 0개 → 기준 탭 → 반 추가 → 돌아와도
   const cut = page.locator(".card:not([data-card=report-periods])", { hasText: "평가 · 리포트에 넣는 모의고사" }) // 리포트 카드 글에도 "이 학기 평가에 넣은 모의고사"가 있음(0044);
   await expect(cut).toContainText("이 과정이 몇 학년도인지 알 수 없어 모의고사를 찾지 못했습니다");
   await page.getByRole("tab", { name: "과정·반" }).click();
-  await page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
-  await dlg(page).getByLabel("이름").fill("빈과정반");
+  await page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) }).getByRole("button", { name: "+ 반 추가" }).click();
+  await dlg(page).getByLabel("이름", { exact: true }).fill("빈과정반");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();
@@ -496,7 +496,7 @@ test("인쇄물 점검 · 소수 꼬리: 학생 리포트 모의고사 표 칸 �
   });
   await owner(page, `report/${S.A}/1`);
   const row = page.locator(".rp-list tbody tr", { hasText: "가상가이" });
-  await row.getByRole("button", { name: "가상가이", exact: true }).click();
+  await row.getByRole("button", { name: "가상가이 리포트 보기", exact: true }).click();
   const pages = page.locator("dialog.pv .rp-page");
   await expect(pages).toHaveCount(3);
   expect(hit, "응답에 모의고사 원점수 칸이 있음").toBeGreaterThan(0);

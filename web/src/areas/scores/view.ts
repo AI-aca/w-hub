@@ -28,6 +28,7 @@ import { settingsMain } from "./settings";
 import { clearSetupQueue, setupSave } from "./setup_save";
 import { openMockLog } from "./log";
 import { openRestore } from "./restore";
+import { clearXls, xlsBtn } from "./xls_btn";
 import { reportActions, reportCond, reportMain, reportPrimary } from "./report";
 import { trendCond, trendMain, trendTabs } from "./trend";
 import { manageMain } from "./manage";
@@ -52,7 +53,7 @@ const OLD_KEYS = ["log"];
 let relisted = 0;
 
 /** 센터끼리 견준 통계(자리는 성적 추이 › 센터 탭 그대로)로 가는 길 — 성적 보기 첫 화면들에서(찾기 시험 A20: 종합성적 · 순위별 정리를 거쳐 찾음) */
-const centerBtn = (app: App, id: number) => html`<a class="btn" data-act="to-center-trend" href=${withQ(href(app.ws, "mock", String(id), "trend"), { ...qOf(), m: "center", w: "", b: "" })} title="성적 추이 › 센터 탭: 센터마다 평균을 차수별로 견줍니다">센터별 비교</a>`;
+const centerBtn = (app: App, id: number) => html`<a class="btn" data-act="to-center-trend" href=${withQ(href(app.ws, "mock", String(id), "trend"), { ...qOf(), m: "center", w: "", b: "" })} title="성적 추이 › 센터 탭: 센터마다 평균을 차수별로 견줍니다">센터 평균 보러 가기</a>`;
 const logBtn = (app: App, s: Sheet | null) => s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openMockLog(app, s.exam.id)}>바뀐 내역</button>` : nothing;
 /** 시험 목록에서는 주 단추, 성적 입력에서는 보조 단추(옛 사이트처럼 두 번에 — 찾기 시험 A17) */
 const makeBtn = (app: App, cls = "btn pri") => can(app, AREA, "editor") ? html`<button class=${cls} @click=${() => createDialog(app)}>+ 새 시험 만들기</button>` : undefined;
@@ -103,6 +104,7 @@ export function mockView(app: App): View {
   if (want0 === "log" && s) { history.replaceState(history.state, "", mockHref(app, id, "input")); queueMicrotask(() => openMockLog(app, id)); }
   const centers = s ? [...new Set(s.takers.filter(visible).map((t) => t.center).filter(Boolean))] : [];
   const past = !!s?.takers.some(isPast);
+  clearXls();
   const body: TemplateResult = tab === "trend" ? trendMain(app) : tab === "manage" ? manageMain(app)
     : M.sheetErr && M.loadingId === id ? html`<div class="content">${failHere(M.sheetErr, () => { M.loadingId = 0; M.sheetErr = ""; app.redraw(); })}</div>`
     : !s ? html`<div class="loading">불러오는 중…</div>`
@@ -120,10 +122,10 @@ export function mockView(app: App): View {
     main: html`${head({
       title: label, // 제목 = 화면 이름. 학년도·차수·시험 이름은 조건 줄이 보인다(화면_기준 3장 3번)
       // 모의고사 설정은 시험 하나의 설정 — 어느 시험인지 제목 옆에 늘(덧붙임 9-2)
-      chips: html`${tab === "settings" ? html`<span class="chip info mk-name" data-testid="setup-exam" title=${`${ex.school_year}학년도 ${ex.round}차 · ${ex.title}`}>${ex.school_year}학년도 ${ex.round}차 · ${ex.title}</span>` : nothing}${examChips && date ? html`<span class="chip">시행 ${ymd(date)}</span>` : nothing}${examChips && !inTotal ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
-        ${examChips && M.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${M.viewers.join(", ")}</span>` : nothing}`,
+      chips: html`${tab === "settings" ? html`<span class="chip info mk-name" data-testid="setup-exam" title=${`${ex.school_year}학년도 ${ex.round}차 · ${ex.title}`}>${ex.school_year}학년도 ${ex.round}차 · ${ex.title}</span>` : nothing}${examChips && date ? html`<span class="chip">시험 본 날 ${ymd(date)}</span>` : nothing}${examChips && !inTotal ? html`<span class="chip warn">모의 평균에서 뺀 시험</span>` : nothing}
+        ${examChips && M.viewers.length ? html`<span class="chip info" title="이 시험을 지금 열어 둔 분">지금 같이 보는 분: ${M.viewers.join(", ")}</span>` : nothing}`,
       primary: tab === "manage" ? makeBtn(app) : tab === "report" && s ? reportPrimary(app, s) : undefined,
-      actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" ? makeBtn(app, "btn") ?? nothing : nothing}${tab === "input" && s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openRestore(app)}>점수 되돌리기</button>` : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? centerBtn(app, id) : nothing}`,
+      actions: html`${tab === "report" && s ? reportActions(app, s) : nothing}${tab === "input" ? makeBtn(app, "btn") ?? nothing : nothing}${tab === "input" && s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openRestore(app)}>점수 한꺼번에 되돌리기</button>` : nothing}${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${tab === "total" || tab === "rank" ? html`${xlsBtn()}${centerBtn(app, id)}` : nothing}`,
       save: tab === "input" && s ? mockSave(app) : tab === "settings" && s ? setupSave(app) : undefined,
       cond, tabs: tt?.tabs, tab: tt?.on, tabEnd: tab === "total" && M.pair && s ? pairCond(app, s) : undefined,
     })}${tab !== "manage" && tab !== "trend" ? convBanner(s?.exam) : nothing}${body}`,

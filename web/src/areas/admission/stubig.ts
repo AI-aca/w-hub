@@ -7,7 +7,7 @@ import { admHref, href, replaceHash, withQ } from "../../shared/core/route";
 import type { App } from "../../shell/app";
 import { basisBody, type BasisState } from "./basis";
 import { newSeen } from "../../shell/fresh";
-import { bigView, closeTo, markOpen } from "./bigview";
+import { bigView, closeTo, fixLink, markOpen } from "./bigview";
 import { reportDialog } from "./report";
 import { D, L, label, loadList } from "./state";
 
@@ -46,7 +46,7 @@ export function stuBig(app: App, sid: string): TemplateResult | typeof nothing {
       html`<a role="tab" aria-selected="false" href=${bigHref(app, "r", sid, a, x)} @click=${(e: Event) => { e.preventDefault(); replaceHash(bigHref(app, "r", sid, a, x)); }}>${({ parent: "학부모용", teacher: "선생님용" })[x]}</a>`)}
       <a role="tab" aria-selected="true" class="on">점수 근거</a></div>`;
     return bigView({ label: "점수 근거", title: html`${st ? label(st) : ""} 점수 근거`, close, tabs,
-      actions: html`<a class="btn sm" href=${admHref(app.ws, sid, "basis", a)}>고치러 가기</a>`,
+      actions: fixLink(app, admHref(app.ws, sid, "basis", a)),
       body: basisBody(app, sid, Number(a), (v) => replaceHash(bigHref(app, "b", sid, v)), true, BIG, true) });
   }
   const mode = m === "teacher" ? m : "parent";

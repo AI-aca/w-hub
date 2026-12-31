@@ -3,7 +3,7 @@
 //   같은 점수가 아주 많거나(100·95·90·85.5·79.5) 거의 모두 미응시인 시험 ③ 같은 이름이 많은 이름 묶음(2~3글자, 글자 6개) ④ 줄 순서를
 //   무작위로 섞지 않고 서버(naesinQuery)가 주는 순서(회차 → 학교 → 학년 → 이름 → 번호)로 ⑤ 응시자가 0명인 학교·학년 고르기.
 // 견주는 것(차이 0):
-//   ① 통계(요약 5칸·점수 범위·학교·학년별·담당자별) ② 학교별 추이(그래프 선·값·회차별 표) ③ 학생별 추이(학생 목록·학교 표·한 학생 표·그래프)
+//   ① 통계(요약 5칸·점수 범위·학교·학년별·담당자별) ② 학교별 점수 변화(그래프 선·값·회차별 표) ③ 학생별 점수 변화(학생 목록·학교 표·한 학생 표·그래프)
 //   (④ 우수자 이미지 대조는 그림 만들기를 없애며 뺌, 2026-12-14) (⑤ 출제 통계 화면 그래프 대조는 화면을 종이와 하나로 합치며 뺌 — 값 대조는 paper_compare ②, 2026-12-29)
 //   ⑥ 성적 입력 아래 요약(입력·응시·만점·90점 이상 — 원본 줄을 이번에 처음 떼어 옴. 평균은 '일부러 다름' C-05: 원본 toFixed 와 W-HUB f1 가
 //      다른 경우만 따로 세고, 그 경우가 모두 반올림 방식 차이(0.1)인지 본다)
@@ -32,6 +32,8 @@ const TEACH = ["", "", "가T", "나T", "Lee", "lee", "다 T", "(미입력)", "�
 const dec = (s: string) => s.replace(/&(amp|lt|gt|quot|#39);/g, (_, n: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" }[n]!));
 const strip = (s: string) => dec(s.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
 const tablesOf = (h: string): string[][][] => [...h.matchAll(/<tbody>([\s\S]*?)<\/tbody>/g)].map((m) => [...m[1].matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((tr) => [...tr[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((c) => strip(c[1]))));
+/** 원본의 '3 (75%)' 한 칸을 두 칸으로(90점 이상 사람 수 · 비율 — 일부러 다름, 총괄 12-30) */
+const two = (rows: string[][]): string[][] => rows.map((r) => r.flatMap((c) => { const m = /^(\d+) \((.+)\)$/.exec(c); return m ? [m[1], m[2]] : [c]; }));
 
 function world(r: () => number) {
   const pick = <T>(a: readonly T[]) => a[Math.floor(r() * a.length)];
@@ -94,10 +96,10 @@ for (const seed of SEEDS) {
         const h = O.OUT.html.rSt as string, v = W.statsView(yW, f);
         expect([...h.matchAll(/<div class="rkpi"><b>(.*?)<\/b><span>(.*?)<\/span><\/div>/g)].map((m) => [dec(m[1]), dec(m[2])]), `${at} 요약`).toEqual(v.kpi);
         const tb = tablesOf(h);
-        expect(tb[0], `${at} 학교·학년별`).toEqual(v.bySchool.length ? v.bySchool : [["기록이 없습니다"]]);
-        expect(tb[1], `${at} 담당자별`).toEqual(v.byTeacher);
+        expect(two(tb[0]), `${at} 학교·학년별`).toEqual(v.bySchool.length ? v.bySchool : [["기록이 없습니다"]]);
+        expect(two(tb[1]), `${at} 담당자별`).toEqual(v.byTeacher);
         if (Number(v.kpi[0][0])) expect(O.OUT.charts[0].data.datasets[0].data, `${at} 점수 범위`).toEqual(v.bands.map((b) => b[1]));
-        // ② 학교별 추이
+        // ② 학교별 점수 변화
         O.OUT.charts = []; O.DATA.all = rows; O.R.allKey = ""; await O.rRenderTSchool();
         const t = W.schoolTrend(wrows, { school: sid, schoolName: sname, grade, level: lvl });
         if (t.labels.length) {
@@ -105,9 +107,9 @@ for (const seed of SEEDS) {
           expect(c1.data.labels, `${at} 회차`).toEqual(t.labels);
           expect(c1.data.datasets.map((d: J) => [d.label, d.data, d.borderDash?.length ? 1 : 0]), `${at} 평균 선`).toEqual(t.avg.map((s) => [s.label, s.data, s.center ? 1 : 0]));
           expect(c2.data.datasets.map((d: J) => [d.label, d.data]), `${at} 90점 이상 선`).toEqual(t.p90.map((s) => [s.label, s.data]));
-          expect(tablesOf(O.OUT.html.rTs)[0], `${at} 회차별 표`).toEqual(t.table);
+          expect(two(tablesOf(O.OUT.html.rTs)[0]), `${at} 회차별 표`).toEqual(t.table);
         } else expect(O.OUT.charts.length).toBe(0);
-        // ③ 학생별 추이
+        // ③ 학생별 점수 변화
         O.OUT.charts = []; O.R.allKey = ""; O.R.person = null; await O.rRenderTStudent();
         let hp = O.OUT.html.rTp as string;
         const people = W.peopleOf(wrows, Y), inSchool = W.inSchoolOf(people, sid, grade), list = inSchool.length ? inSchool : people;

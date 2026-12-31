@@ -113,12 +113,12 @@ test("A 1. 학생 등록: 한 명 · 여러 명 → 목록 줄(센터 · 학교 
   }
   writeFileSync(`${OUT}/A01_여러명_채움.yml`, await d.ariaSnapshot());
   // 기본 센터는 비어 있고(센터가 여럿인 계정), 고르지 않으면 넣지 않음
-  await expect(d.getByLabel("기본 센터")).toHaveValue("");
+  await expect(d.getByLabel("모두 이 센터로")).toHaveValue("");
   await press(d.getByRole("button", { name: /등록/ }).last());
-  await expect(d.getByRole("status").filter({ hasText: "기본 센터를 고르세요" })).toBeVisible();
+  await expect(d.getByRole("status").filter({ hasText: "센터를 고르세요" })).toBeVisible();
   await shot(page, "A02a_등록_여러명_기본센터_안고름");
   // 고르기: 0 '고르세요' · 1 '(센터 없음)' · 2 첫 센터(씨앗 — 이름은 코드에 적지 않음). 을 · 병은 달빛 · 물빛이 아닌 센터
-  await pick(d.getByLabel("기본 센터"), { index: 2 });
+  await pick(d.getByLabel("모두 이 센터로"), { index: 2 });
   await shot(page, "A02_등록_여러명_채움");
   await press(d.getByRole("button", { name: /등록/ }).last());
   await expect(d).toHaveCount(0);
@@ -146,7 +146,7 @@ const toast = (page: Page) => page.locator("#toasts .toast").last();
 async function toList(page: Page) { await page.goto("/#/weiz/students?y=all&k=all"); await idle(page); }
 const names = async (page: Page) => (await list(page).locator("td:first-child a").allInnerTexts()).map((t) => t.trim()).sort();
 /** 보관한 학생 줄의 칩(이름 칸) */
-const archivedChip = (page: Page, name: string) => rowOf(page, name).locator("td", { hasText: /^보관$/ });
+const archivedChip = (page: Page, name: string) => rowOf(page, name).locator("td", { hasText: /^명단에서 뺌$/ });
 
 test("A 2. 찾기 · 거르기: 이름 찾기 · 센터 거르기 → 줄 수 = 손 계산", async ({ page }) => {
   test.setTimeout(180_000);
@@ -321,29 +321,29 @@ test("A 5. [보관] → 목록에서 빠짐 · '보관한 학생도 보기' → 
   const m0 = /기록 학생\s*(\d+)\s*명/.exec(S.home0);
   console.log("HOME0", m0?.[0], S.home0.slice(0, 200));
   await page.goto(S.gapUrl); await idle(page);
-  await press(head(page).getByRole("button", { name: "보관", exact: true }));
-  const d = page.getByRole("dialog", { name: "학생 보관" });
+  await press(head(page).getByRole("button", { name: "명단에서 빼기", exact: true }));
+  const d = page.getByRole("dialog", { name: "명단에서 빼기" });
   S.archTxt = (await d.innerText()).replace(/\s+/g, " ");
   console.log("ARCH", S.archTxt);
   expect(S.archTxt).toContain("실전특강 반 1곳");
   await shot(page, "A12_보관_확인창");
-  await press(d.getByRole("button", { name: "보관", exact: true }));
+  await press(d.getByRole("button", { name: "명단에서 빼기", exact: true }));
   await expect(d).toHaveCount(0);
-  await expect(head(page)).toContainText("보관됨");
+  await expect(head(page)).toContainText("명단에서 뺌");
   await toList(page);
   await expect.poll(() => names(page)).toEqual(["가상걷기병", "가상걷기을"]);
-  clicks++; await page.getByRole("checkbox", { name: "보관한 학생도 보기" }).check();
+  clicks++; await page.getByRole("checkbox", { name: "명단에서 뺀 학생도 보기" }).check();
   await idle(page);
   await expect.poll(() => names(page)).toEqual(["가상걷기갑", "가상걷기병", "가상걷기을"]);
-  await expect(archivedChip(page, "가상걷기갑")).toContainText("보관");
+  await expect(archivedChip(page, "가상걷기갑")).toContainText("명단에서 뺌");
   await shot(page, "A13_보관한학생도보기");
   await page.goto("/#/weiz/home"); await idle(page);
   const m1 = /기록 학생\s*(\d+)\s*명/.exec((await page.locator("main").innerText()).replace(/\s+/g, " "));
   console.log("HOME1", m1?.[0]);
   if (m0 && m1) expect(Number(m1[1]), "보관하면 기록 학생이 한 명 줄어든다").toBe(Number(m0[1]) - 1);
   await page.goto(S.gapUrl); await idle(page);
-  await press(head(page).getByRole("button", { name: "보관 해제" }));
-  await expect(head(page)).not.toContainText("보관됨");
+  await press(head(page).getByRole("button", { name: "명단에 다시 넣기" }));
+  await expect(head(page)).not.toContainText("명단에서 뺌");
   await toList(page);
   await expect.poll(() => names(page)).toEqual(["가상걷기갑", "가상걷기병", "가상걷기을"]);
   // 홈 기록 학생 = 학생 목록(전체 센터 · 모든 연도 · 모든 구분 · 보관 빼고) 수: 서버로 센다
@@ -392,14 +392,14 @@ test("B 1. 작업공간 B: 등록(센터 하나) → 찾기 → [정보 고치�
   expect(k["학교"]).toBe("가상새걸음중");
   expect(k["메모"]).toBe("가상 메모 한 줄");
   await shot(page, "B02_고친뒤_새로고침");
-  await press(head(page).getByRole("button", { name: "보관", exact: true }));
-  await press(page.getByRole("dialog", { name: "학생 보관" }).getByRole("button", { name: "보관", exact: true }));
-  await expect(head(page)).toContainText("보관됨");
+  await press(head(page).getByRole("button", { name: "명단에서 빼기", exact: true }));
+  await press(page.getByRole("dialog", { name: "명단에서 빼기" }).getByRole("button", { name: "명단에서 빼기", exact: true }));
+  await expect(head(page)).toContainText("명단에서 뺌");
   await page.goto("/#/yonsei/students?y=none&k=none"); await idle(page);
   await type(search(page), "가상걸음정");
   await expect(rowOf(page, "가상걸음정")).toHaveCount(0); // 빈 목록은 '학생이 없습니다.' 한 줄
   await page.goto(bUrl); await idle(page);
-  await press(head(page).getByRole("button", { name: "보관 해제" }));
-  await expect(head(page)).not.toContainText("보관됨");
+  await press(head(page).getByRole("button", { name: "명단에 다시 넣기" }));
+  await expect(head(page)).not.toContainText("명단에서 뺌");
   done("B1. 등록 · 찾기 · 고치기 · 보관", "새로 고침 뒤 그대로", JSON.stringify(k).slice(0, 120));
 });

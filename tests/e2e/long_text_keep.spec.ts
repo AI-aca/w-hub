@@ -116,7 +116,7 @@ for (const ws of ["weiz", "yonsei"]) {
     await walk(page, cell("비고"), 500, "처음 비고", async () => (await row()).memo, `내신_비고_${nm}`, async () => {
       await cell("점수").fill("81"); await cell("점수").press("Tab"); await expect.poll(async () => (await row()).score).toBe(81);
     });
-    await walk(page, cell("담당자"), 40, "가상샘", async () => (await row()).teacher_name, `내신_담당자_${nm}`);
+    await walk(page, cell("담당 선생님"), 40, "가상샘", async () => (await row()).teacher_name, `내신_담당자_${nm}`);
     const now = await row();
     await cell("점수").focus();
     await page.evaluate((t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, `90\t정상\t가상샘\t${long(560)}`);

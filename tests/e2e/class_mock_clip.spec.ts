@@ -48,7 +48,7 @@ const cut = (page: Page) => page.evaluate(() => {
   return { rolls: g.scrollHeight > g.clientHeight + 2, off: Math.round(off), wide: g.scrollWidth - g.clientWidth };
 });
 
-for (const [name, to] of [["시간표 날짜별 회차", "detail"], ["평가 반 명단", "dash"], ["보고·요청 특이사항", "incidents"], ["학생·반편성", "roster"]]) {
+for (const [name, to] of [["시간표 날짜별 수업", "detail"], ["평가 반 명단", "dash"], ["특이사항·요청 특이사항", "incidents"], ["학생·반편성", "roster"]]) {
   test(`고르기 칸 '반'에 긴 반 이름이 다 보인다: ${name}`, async ({ page }) => {
     await open(page, `class/${S.term}/${to}`);
     const s = page.locator("main.main .cond select", { has: page.locator("option", { hasText: LONG }) }).first();
@@ -80,7 +80,7 @@ test("표 상자 마지막 줄이 반만 잘려 보이지 않는다 · 반편성
   await expect.poll(() => cut(page)).toEqual({ rolls: true, off: 0, wide: 0 });
 });
 
-test("날짜별 회차 · 선생님별은 지난 회차를 숨긴 채 열리고 체크를 끄면 모두 · 진도는 이번 주 줄이 보이는 자리로", async ({ page }) => {
+test("날짜별 수업 · 선생님별은 지난 회차를 숨긴 채 열리고 체크를 끄면 모두 · 진도는 이번 주 줄이 보이는 자리로", async ({ page }) => {
   await open(page, `class/${S.term}/detail`);
   const box = page.getByLabel("지난 회차 숨기기"), past = page.locator("table.tt tbody tr.past");
   await expect(box).toBeChecked();
@@ -134,7 +134,7 @@ test("날짜별 회차 · 선생님별은 지난 회차를 숨긴 채 열리고 
   await prPhoto(page, 927, "plan-now-1280", 1280);
 });
 
-test("날짜별 회차에서 반을 고르면 나오는 과목 순서 상자에 안쪽 여백이 있다", async ({ page }) => {
+test("날짜별 수업에서 반을 고르면 나오는 과목 순서 상자에 안쪽 여백이 있다", async ({ page }) => {
   await open(page, `class/${S.term}/detail`);
   await page.locator("main.main").getByLabel("반", { exact: true }).selectOption({ label: "가1반" });
   const pad = await page.getByTestId("class-order").evaluate((e) => { const r = e.getBoundingClientRect(), k = e.firstElementChild!.getBoundingClientRect(); return [k.left - r.left, k.top - r.top, r.bottom - k.bottom]; });

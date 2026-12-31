@@ -162,7 +162,7 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
   const paste = (i: number) => (e: ClipboardEvent) => { if (F.busy) { e.preventDefault(); return; } void pasteStudents(e, { lines: () => F.lines, at: i, one: F.one, centers: cens, sole: oneCenter, more: line, after: () => { followGrade(F); redraw(); } }); };
   // 줄의 센터 칸. [한 명] 탭은 이것 하나(이름 '센터', 빈 값 = 센터 없음 — 전체 센터 권한일 때만), [여러 명] 탭은 빈 값 = 기본 센터. 보이는 값 = 보내는 값(option 마다 ?selected)
   const ctrSel = (l: Line, lab: string, st = "flex:0 1 130px;margin:0;min-width:0") => html`<select class="sel" data-pc="center" aria-label=${lab} style=${st} .value=${live(l.center)} @change=${(e: Event) => { l.center = (e.target as HTMLSelectElement).value; if (F.sci || clearMsg(l)) redraw(); }}>
-      ${F.one ? (noCenter ? html`<option value="" ?selected=${!l.center}>(센터 없음)</option>` : nothing) : html`<option value="" ?selected=${!l.center}>기본 센터</option>`}
+      ${F.one ? (noCenter ? html`<option value="" ?selected=${!l.center}>(센터 없음)</option>` : nothing) : html`<option value="" ?selected=${!l.center}>${F.center && F.center !== NO_CENTER ? `위와 같음(${cn(Number(F.center))})` : "위와 같음"}</option>`}
       ${cens.map((c) => html`<option value=${String(c.id)} ?selected=${l.center === String(c.id)}>${c.name}</option>`)}</select>`;
   const gradeSel = (l: Line, i: number, st = "flex:0 1 110px;margin:0") => html`<select class="sel" data-pc="grade" aria-label=${`${i + 1}번째 줄 학년`} style=${st} .value=${live(l.grade)} @change=${(e: Event) => { l.grade = (e.target as HTMLSelectElement).value; followGrade(F); if (clearMsg(l) || F.one || F.sci) redraw(); }}>
           ${GRADES.map(([v, t]) => html`<option value=${v} ?selected=${l.grade === v}>${t}</option>`)}</select>`;
@@ -176,11 +176,11 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
   const sameText = (s: Same) => `${shownName(s)}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
   const submit = () => void send(app, F, done);
   const body = html`<div class="card" aria-label="여러 명 등록"><div class="cb">
-    ${F.one ? nothing : html`<p class="note" style="margin:0 0 10px">${oneCenter ? "이름만 꼭 넣으면 됩니다." : "기본 센터와 줄마다 이름은 꼭 넣습니다."} 빈 줄은 건너뜁니다. 엑셀 표(이름 · 학교 · 학년${oneCenter ? "" : " · 센터"} 차례)를 복사해 첫 이름 칸에 붙여넣으면 줄마다 나뉘어 들어갑니다.</p>`}
+    ${F.one ? nothing : html`<p class="note" style="margin:0 0 10px">${oneCenter ? "이름만 꼭 넣으면 됩니다." : "센터와 줄마다 이름은 꼭 넣습니다."} 빈 줄은 건너뜁니다. 엑셀 표(이름 · 학교 · 학년${oneCenter ? "" : " · 센터"} 차례)를 복사해 첫 이름 칸에 붙여넣으면 줄마다 나뉘어 들어갑니다.</p>`}
     ${F.one && !oneCenter ? nothing : html`<div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:10px">
       ${oneCenter ? html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">센터</b>
-        <input aria-label="센터" style="max-width:200px;margin:0" .value=${live(cn(F.center ? Number(F.center) : null))} disabled></label>` : F.one ? nothing : html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">기본 센터 *</b>
-        <select class="sel" aria-label="기본 센터" style="max-width:200px;margin:0" .value=${live(F.center)} @change=${(e: Event) => { F.center = (e.target as HTMLSelectElement).value; if (F.sci || F.note) { F.note = ""; redraw(); } }}>
+        <input aria-label="센터" style="max-width:200px;margin:0" .value=${live(cn(F.center ? Number(F.center) : null))} disabled></label>` : F.one ? nothing : html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">모두 이 센터로 *</b>
+        <select class="sel" aria-label="모두 이 센터로" style="max-width:200px;margin:0" .value=${live(F.center)} @change=${(e: Event) => { F.center = (e.target as HTMLSelectElement).value; F.note = ""; redraw(); }}>
           <option value="" disabled ?selected=${!F.center}>고르세요</option>
           ${noCenter ? html`<option value=${NO_CENTER} ?selected=${F.center === NO_CENTER}>(센터 없음)</option>` : nothing}
           ${cens.map((c) => html`<option value=${String(c.id)} ?selected=${F.center === String(c.id)}>${c.name}</option>`)}</select></label>
@@ -207,7 +207,7 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
         ${l.msg && !F.one ? html`<div role="status" style="flex:1 1 100%;color:var(--bad);font-size:var(--fs-s)">${l.msg}</div>` : nothing}
         ${l.same ? html`<div style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:var(--fs-s)">
           <span>같은 학생으로 보입니다: <b>${sameText(l.same)}</b>. 어떻게 할까요?</span>
-          ${([["existing", "이미 있는 학생으로(새로 만들지 않음)"], ["new", `동명이인으로 새로(동명 번호 ${l.next_no})`], ["skip", "빼기"]] as const).map(([v, t]) => html`
+          ${([["existing", "이미 있는 학생으로(새로 만들지 않음)"], ["new", `이름이 같은 다른 학생으로 새로(이름 뒤 번호 ${l.next_no})`], ["skip", "빼기"]] as const).map(([v, t]) => html`
             <label style="display:flex;gap:4px;align-items:center"><input type="radio" name=${`same-${l.key}`} .checked=${live(l.choice === v)} @change=${() => { l.choice = v; redraw(); }}>${t}</label>`)}
         </div>` : nothing}
       </div>`)}
@@ -227,7 +227,7 @@ async function send(app: App, F: BulkState, done: Done): Promise<void> {
   F.note = "";
   const sendL = F.lines.filter((l) => !blank(l) && l.choice !== "skip");
   if (!sendL.length) { F.note = "이름을 한 명 이상 입력하세요."; app.redraw(); return; }
-  if (!F.one && !F.center && sendL.some((l) => !l.center)) { F.note = "기본 센터를 고르세요. 줄마다 센터를 고르지 않은 학생은 기본 센터로 등록합니다."; app.redraw(); return; }
+  if (!F.one && !F.center && sendL.some((l) => !l.center)) { F.note = "위의 [모두 이 센터로]에서 센터를 고르세요. 줄마다 따로 고르지 않은 학생은 그 센터로 등록합니다."; app.redraw(); return; }
   if (sendL.some((l) => l.same && !l.choice)) { F.note = "같은 학생으로 보이는 줄을 어떻게 할지 먼저 고르세요."; app.redraw(); return; }
   const y = Number(F.year);
   if (F.sci && (!Number.isInteger(y) || y < 2000 || y > 2100)) { F.note = "입시 학년도를 확인하세요(예: 2028)."; app.redraw(); return; }

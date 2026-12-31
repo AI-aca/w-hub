@@ -1,8 +1,9 @@
 // 원장(관리) 모의고사 설정 걷기(1707x897): 점수가 이미 있는 시험의 환산 비율 · 커트라인을 바꾸면 먼저 묻는지(총괄 결정 12-23),
 //   틀린 비율("1/0" 포함)은 화면 · 서버 둘 다 막는지, 잘못 저장된 비율을 알리는지, 새로 고쳐도 남는지, [바뀐 내역]에 앞 값 → 새 값이 남는지. 자료는 모두 가상(학생 가명 · 시험 DB 의 가명 센터).
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
@@ -55,6 +56,7 @@ test("준비: 점수가 이미 들어간 시험(수학 1문항 10점 · 과학 1
   const cid = ((await call(request, "me")).centers as J[]).find((c) => c.name === C1)!.id;
   const ids = [];
   for (const n of STU) ids.push((await call(request, "studentSave", { name: n, center_id: cid, school_name: "가상중학교" })).id);
+  S.ids = ids;
   S.e = (await call(request, "mockCreate", { school_year: 2051, round: 1, title: "가상 설정 걷기 1차" })).id;
   const m = (await call(request, "mockItemAdd", { id: S.e, subject: "math", items: [{ no: "1", area: "대수", max: 10 }] })).items[0].id;
   const s = (await call(request, "mockItemAdd", { id: S.e, subject: "sci", items: [{ no: "1", area: "물리", max: 15 }] })).items[0].id;
@@ -101,7 +103,7 @@ test("환산 비율 · 커트라인 바꾸기 → 확인 창(걸리는 학생 �
   // 3) 0.5 로 바꿈 → 확인 창(점수가 들어간 학생 2명) → [취소]면 1.2 그대로 · 다시 → [바꾸기]
   const ask = page.getByRole("dialog", { name: "환산 비율 바꾸기" });
   await cm.fill("0.5"); await cm.press("Tab");
-  await expect(ask).toContainText("수학 환산 비율을 1.2 → 0.5로 바꾸면 이 시험에 이미 점수가 들어간 학생 2명의 환산 점수와 석차 · 백분위가 새 비율로 다시 계산됩니다");
+  await expect(ask).toContainText("수학 환산 비율을 1.2 → 0.5로 바꾸면 이 시험에 이미 점수가 들어간 학생 2명의 환산 점수와 석차 · 상위 %가 새 비율로 다시 계산됩니다");
   await page.evaluate(() => document.querySelectorAll("#toasts .toast").forEach((t) => t.remove()));
   await page.waitForTimeout(500); // 창이 다 열린 뒤 찍는다
   await shot(page, "03_환산비율_확인창");
@@ -132,7 +134,7 @@ test("환산 비율 · 커트라인 바꾸기 → 확인 창(걸리는 학생 �
   await expect(cut).toHaveValue("4", { timeout: 30_000 });
   await cut.fill("5"); await cut.press("Tab");
   const ca = page.getByRole("dialog", { name: "커트라인 바꾸기" });
-  await expect(ca).toContainText("'가상학교' 커트라인의 수학 환산을 4 → 5로 바꾸면 이 시험에 점수가 들어간 학생 2명 기준의 이 커트라인 백분위");
+  await expect(ca).toContainText("'가상학교' 커트라인의 수학 환산을 4 → 5로 바꾸면 이 시험에 점수가 들어간 학생 2명 기준의 이 커트라인의 상위 %");
   await page.waitForTimeout(500);
   await shot(page, "05_커트라인_확인창");
   await ca.getByRole("button", { name: "바꾸기", exact: true }).click();
@@ -159,5 +161,27 @@ test("환산 비율 · 커트라인 바꾸기 → 확인 창(걸리는 학생 �
   const row = (await page.getByRole("table", { name: "종합성적" }).locator("tbody tr").first().locator("td").allInnerTexts()).map((x) => x.trim());
   expect(row.slice(-2), "환산 석차 · 백분위 = 비율 오류").toEqual(["비율 오류", "비율 오류"]);
   await toRight(page); await shot(page, "07_잘못저장된비율_알림");
+  const excel = async (): Promise<string[]> => {
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
+    return (await readXlsx(new Uint8Array(readFileSync((await dl.path())!))))[0].rows[1].map(String);
+  };
+  expect((await excel()).slice(-3), "종합성적 엑셀 환산 점수 · 석차 · 상위 %").toEqual(["-", "비율 오류", "비율 오류"]);
+  // [순위별 정리]도 같은 까닭으로(본 학생이 미응시로 보이지 않게)
+  await page.goto(`/#/weiz/mock/${S.e}/rank`); await idle(page);
+  await page.getByLabel("석차 매길 점수", { exact: true }).selectOption("tot");
+  const rk = (await page.getByRole("table", { name: "순위별 정리" }).locator("tbody tr").first().locator("td").allInnerTexts()).map((x) => x.trim());
+  expect(rk.slice(-2), "순위별 정리 환산 석차 · 상위 % = 비율 오류").toEqual(["비율 오류", "비율 오류"]);
+  expect((await excel()).slice(-3), "순위별 정리 엑셀 환산 점수 · 석차 · 상위 %").toEqual(["-", "비율 오류", "비율 오류"]);
+  // 성적 추이 · 학생 화면 [모의고사] 탭 · 두 시험 합산도 미응시 · 빈 칸이 아니라 까닭으로
+  await page.goto(`/#/weiz/mock/${S.e}/trend?s=${S.ids[0]}`); await idle(page);
+  const tr = (await page.getByRole("table", { name: "학생 성적 추이" }).locator("tbody tr").first().locator("td").allInnerTexts()).map((x) => x.trim());
+  expect(tr.slice(1, 4), "성적 추이 환산 총점 · 석차 · 상위 %").toEqual(["-", "비율 오류", "비율 오류"]);
+  await page.goto(`/#/weiz/students/${S.ids[0]}/mock`); await idle(page);
+  const st = (await page.getByTestId("stu-mock").locator("tbody tr").first().locator("td").allInnerTexts()).map((x) => x.trim());
+  expect(st.slice(-3), "학생 화면 환산 총점 · 석차 · 상위 %").toEqual(["-", "비율 오류", "비율 오류"]);
+  await call(request, "mockCreate", { school_year: 2051, round: 2, title: "가상 설정 걷기 2차" });
+  await page.goto(`/#/weiz/mock/${S.e}/total?w=sum`); await page.reload(); await idle(page);
+  await expect(page.getByTestId("pair-bad"), "두 시험 합산").toContainText("환산 비율이 잘못돼 있습니다");
+  await expect(page.getByRole("button", { name: "엑셀로 내보내기" })).toHaveCount(0);
   sql(`update assess.assessments set config = jsonb_set(config, '{conv,math}', '"1.2"') where id = ${S.e}`);
 });
