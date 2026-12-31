@@ -167,7 +167,7 @@ test("기출 시험 목록: '마지막 저장' 칸에는 날짜만, 누가는 '�
   await expect(t.locator("tbody tr").first().locator("td").nth(at - 1)).not.toContainText("원장");
   await page.setViewportSize({ width: 1280, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "가로로 넘치지 않음").toBeLessThanOrEqual(0);
-  await prPic(page, 860, "qlist"); await prPic(page, 860, "qlist-1280", 1280);
+  await prPhoto(page, 860, "qlist"); await prPhoto(page, 860, "qlist-1280", 1280);
 });
 
 test("긴 시험(문항 60 · 긴 총평): 장마다 같은 머리 · 꼬리 · 표 머리, 문항과 총평이 빠짐없이 한 번씩, 그림 · PDF 장 수가 같음", async ({ page }) => {
