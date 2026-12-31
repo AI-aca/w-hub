@@ -183,6 +183,7 @@ test("지난 날짜로 반 옮기기: 알림의 개수 · 새 반 장에 따라�
   const e = await add("2026-03-25", a, "18:00"), n = await add("2026-04-13", b, "19:00");
   await call(request, "recordSave", { session_id: e.id, class_id: a, student_id: kid, field: "test", value: 64 });
   await page.goto(`/#/weiz/class/${S.term}/detail`);
+  await page.reload(); // 수업을 이 화면 밖(서버)에서 더했으므로 새로 받는다
   await page.getByRole("button", { name: /^2026-03-25 .*회차 고치기$/ }).click(long);
   const ed = page.getByRole("dialog", { name: "회차 고치기" });
   await ed.getByLabel("날짜").fill("2026-04-13");
