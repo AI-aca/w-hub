@@ -131,6 +131,12 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q naesin_input_test.ts naesin_same_name_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q naesin_resend_edit_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q naesin_paste_was_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q naesin_first_year_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q naesin_result_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q analysis_test.ts paper_server_compare_test.ts)
