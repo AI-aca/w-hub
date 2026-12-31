@@ -4,7 +4,7 @@
 //   node tools/test-year-check.mjs          검사: 저장소에 올라간 tests/e2e 의 .ts(날짜 도구 파일 하나만 빼고)
 //   node tools/test-year-check.mjs --self   표본으로 규칙이 걸리는지·통과하는지 확인
 // 막는 것
-//   get-year : new Date().getFullYear() · new Date().getUTCFullYear()
+//   get-year : new Date().getFullYear() · new Date().getUTCFullYear() · 오늘의 toISOString() 앞 네 글자
 //   intl-year: Intl.DateTimeFormat 으로 '날' 없이 해만(또는 해와 달만) 뽑음
 //   sql-year : SQL 의 extract(year from now()) · date_part('year', now()) · to_char(now(), 'YYYY')
 // 보지 않는 것: 날짜 하나를 글자로 만드는 줄(t.getFullYear() 과 달 · 날을 같이 씀), 주석 줄.
@@ -16,7 +16,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SCOPE = /^tests\/e2e\/.*\.ts$/;
 const TOOL = "tests/e2e/naesin_year.ts";
 const HOW = `→ ${TOOL} 의 calYear(달력) · naesinYear(내신 · 기출, 3월) · gradeYear(학년, 3월) · mockYear(모의고사, 8월)`;
-const GET_YEAR = /new Date\((?:Date\.now\(\)[^()]*)?\)\.get(?:UTC)?FullYear\(\)/;
+const GET_YEAR = /new Date\((?:Date\.now\(\)[^()]*)?\)\.(?:get(?:UTC)?FullYear\(\)|toISOString\(\)\.(?:slice|substring|substr)\(\s*0\s*,\s*4\s*\))/;
 const INTL = /DateTimeFormat\([^{}]*\{([^{}]*\byear:[^{}]*)\}/g;
 const SQL_YEAR = /extract\(\s*(?:iso)?year\s+from\s+(?:now\(\)|current_date|current_timestamp)|date_part\(\s*'year'\s*,\s*(?:now\(\)|current_date)|to_char\(\s*(?:now\(\)|current_date)[^,()]*,\s*'YYYY'\s*\)/i;
 
@@ -39,6 +39,7 @@ const SAMPLES = {
   bad: [
     `const year = new Date().getFullYear();`,
     `const y = new Date(Date.now() + 9 * 3600e3).getUTCFullYear();`,
+    `S.y = Number(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 4));`,
     `const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));`,
     `const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date());`,
     "  sql(`insert into x select extract(year from now())::int - 1`);",
@@ -50,6 +51,7 @@ const SAMPLES = {
     "const ymd = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, \"0\")}-${String(t.getDate()).padStart(2, \"0\")}`;",
     `const kst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());`,
     `const year = NOW.getFullYear();`,
+    `const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);`,
     `// new Date().getFullYear() 은 주석에서는 보지 않는다`,
     "  sql(`select extract(year from s.on_date)`);",
   ],
