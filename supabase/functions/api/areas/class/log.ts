@@ -14,6 +14,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 import { courseOf, cellOf, termOf } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, uuidOpt } from "../../lib/util.ts";
+import { HAS_VAL } from "../../lib/week_fill.ts";
 import { sameNames, tagged } from "../../lib/same_name.ts";
 import { ENROLL_ACTIONS } from "../../lib/class_log.ts";
 import { SKIP_ACTION } from "../../lib/class_mock.ts";
@@ -177,12 +178,11 @@ export default [
       await judge(L);
       if (L.target === "record") {
         const c = await cellOf(tx, ws, L.session_id, L.class_id);
-        const [row] = await tx`select att, book, beh, nt, hw, act, test, mock from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${L.student_id}`;
+        const [row] = await tx`select att, book, beh, nt, hw, act, act_g, test, mock from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${L.student_id}`;
         const now = recVal(f as Field, row?.[f]);
         const put = await putRecord(tx, c, String(L.student_id), f as Field, L.before, me.email, await mockInfo(tx, c));
         if (L.row_new) { // 이 기록이 만든 줄: 되돌려 모든 칸이 비면 줄을 지운다(저장 전과 같게). 남이 다른 칸에 쓴 값이 있으면 줄은 남음
-          await tx`delete from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${L.student_id}
-                   and att is null and book is null and beh is null and nt is null and hw is null and act is null and test is null and mock is null`;
+          await tx`delete from class.records r where r.session_id = ${c.session_id} and r.class_id = ${c.class_id} and r.student_id = ${L.student_id} and not coalesce(${HAS_VAL(tx)}, false)`;
         }
         const [lid] = await logRecords(tx, ws, me.email, c, "undo", [{ student_id: String(L.student_id), field: f as Field, before: now, after: put.value, row_new: !row }]);
         return { ok: true, target: "record", field: f, value: put.value, ver: put.ver, log_id: lid ?? null };

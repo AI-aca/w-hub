@@ -7,6 +7,8 @@ import { classOn, type Enr, type MoveRow, pausedOn } from "./class_on.ts";
 
 /** 기록 줄에 값이 하나라도 있는가 */
 export const FILLED = (r: Record<string, unknown>) => ["att", "book", "beh", "nt", "hw", "act", "act_g", "test", "mock"].some((k) => r[k] != null);
+/** 같은 뜻의 SQL 조건(표 이름 줄임 r = class.records). 교재는 표시를 지우면 거짓으로 남으므로 참일 때만 값 — 회차 · 칸을 삭제해도 되는지 보는 자리(값을 모두 비운 줄은 막지 않음) */
+export const HAS_VAL = (tx: Tx) => tx`(r.att is not null or r.book or r.beh is not null or r.nt is not null or r.hw is not null or r.act is not null or r.act_g is not null or r.test is not null or r.mock is not null)`;
 /** 복습 테스트 칸에 값이 있는가(점수, 또는 응시가 아닌 표시) — 복습만 넣은 학생도 '입력'으로 센다(총괄 12-22: 복습만 넣으면 '0/2명 입력'으로 보였음) */
 export const REV_FILLED = (v: Record<string, unknown>) => v.score != null || (v.state != null && v.state !== "응시");
 

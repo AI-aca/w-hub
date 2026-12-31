@@ -15,14 +15,15 @@ import { classCond } from "./cond";
 import { carText } from "./evaltext";
 import { track } from "./busy";
 import { saveErr } from "./log";
-import { className, classes, S, subjName } from "./state";
+import { className, classes, noneHere, S, subjName } from "./state";
+import { noneWhy } from "./own_ask";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
 import { type PRead, readPaste } from "./week_paste";
 import { AREA, BLOCKED, BOX_SEL, D, fresh, type Field, type Grid, type GRow, held, hwLine, KO, mark, myCol, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, revAt, RQ, savedVal, send, type Sheet, shown, staffNames, type Status, termStaff, toHref, W, weeklyDirty, weekStaff, who, type Wk } from "./week_state";
 
 // ---- 항목별 ----
 export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
-  const ed = can(app, AREA, "editor");
+  const none = noneHere(app, AREA), ed = can(app, AREA, "editor") && !none, why = noneWhy(app, AREA, "주간 기록을");
   if (!g.rows.length) {
     return html`<div class="card"><div class="empty">이 학기에 ${className(p.cls)} 학생이 없습니다.
       ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "roster")}>학생 넣기</a></div>` : nothing}</div></div>`;
@@ -33,7 +34,7 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
   const off = html`<td class="c note">-</td>`;
   if (g.item === "review") {
     const ns = Array.from({ length: g.review_n ?? 0 }, (_, i) => i + 1);
-    return inputGrid({
+    return html`${why}${inputGrid({
       label: `${className(p.cls)} ${subjName(p.sub)} 복습 테스트 표`, cls: "wk full",
       head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}${ns.map((n) => html`<th>${n}차 점수</th><th>${n}차 응시</th>`)}<th>학기 점수</th></tr>`,
       body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${ns.map((no, j) => {
@@ -52,9 +53,9 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
             @change=${(e: Event) => void send(app, { t: "rev", sid: r.sessions?.[j] ?? 0, cid: p.cls, sub: p.sub, st: r.student.id, f: "state", no, raw: (e.target as HTMLSelectElement).value, label: `${who(r.student)} 복습 ${no}차 응시`, before })}>
             ${["응시", "미응시", "빼기"].map((o) => html`<option value=${o} ?selected=${o === s}>${o}</option>`)}</select></td>`;
       })}${scoreTd(r)}</tr>`)}`,
-      viewOnly: ed ? undefined : "점수는",
+      viewOnly: ed || none ? undefined : "점수는",
       note: "‘빼기’로 둔 복습 차수는 학기 점수 평균에서 뺍니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).",
-    });
+    })}`;
   }
   const f = g.item as Field;
   // 한 주에 이 반 · 과목 수업이 둘 이상이면 그 주 칸 안에 회차마다 값을 따로 둔다(열을 나누면 표가 넓어짐 — 총괄 결정 12-22). 화살표 이동 열 번호는 회차마다 하나
@@ -97,13 +98,13 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     if (!w.session_id || !r.member[j]) return off;
     return html`<td class="c">${ctl(r, ri, base[j], w.session_id, w.week, r.values[j], !ed || r.paused[j], "")}</td>`;
   };
-  return inputGrid({
+  return html`${why}${inputGrid({
     label: `${className(p.cls)} ${subjName(p.sub)} ${KO[f]} 표`, cls: "wk full",
     head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}${g.weeks.map((w) => html`<th title=${w.week.from ? mdw(w.week.from) : ""}>${w.week.label}</th>`)}<th>학기 점수</th></tr>`,
     body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${g.weeks.map((_, j) => cellOf(r, ri, j))}${scoreTd(r)}</tr>`)}`,
-    viewOnly: ed ? undefined : "기록은",
+    viewOnly: ed || none ? undefined : "기록은",
     note: `한 주에 이 반 수업이 둘 이상이면 칸 안에 회차(요일)마다 따로 넣습니다. ‘-’ 칸은 그 주에 이 반 수업이 없거나 그 학생이 이 반이 아니던 주입니다. 학기 점수는 결과 화면과 같은 계산입니다(읽기만).${g.rows.some((r) => r.car) ? " ‘옮겨 온’ 횟수는 날짜 없이 횟수만 옮긴 지난 기록이고 학기 점수에 들어 있습니다." : ""}${f === "hw" ? ` ${hwLine(g.modes)}.` : f === "test" ? " 빈 칸은 안 본 것으로 평균에서 뺍니다." : ""}`,
-  });
+  })}`;
 }
 
 // ---- 입력 현황 ----

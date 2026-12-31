@@ -12,13 +12,12 @@ import { seenVer } from "../../lib/seen.ts";
 const DEL_STALE = "그사이 다른 분이 이 줄이나 반 칸을 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요."; // 시각 · 반 칸 — 반 칸 저장도 줄의 판을 올린다
 /** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
 const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? 0 : numIn(v, what));
-import { type Change, diffs, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
-import { CELL_FIELDS, cellChanges, type CellSnap, cellsSnap, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow } from "../../lib/class_tt.ts";
+import { type Change, diffs, logChanges, mustTeach, ownElse } from "../../lib/class_change.ts";
+import { HAS_VAL } from "../../lib/week_fill.ts";
+import { type Cell, cellChanges, cellsSnap, mustOwnCells, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow } from "../../lib/class_tt.ts";
 import cells from "./cells.ts";
 import { nextWait } from "./next.ts";
 import { labelAfter, weekPlans, WEEKS_MAX } from "../../lib/week_label.ts";
-
-type Cell = { class_id: number; subject_id: number | null; staff_id: string | null; note: string };
 
 async function cellsOf(tx: Tx, ws: string, courseId: number, raw: unknown): Promise<Cell[]> {
   if (!Array.isArray(raw)) return [];
@@ -33,16 +32,8 @@ async function cellsOf(tx: Tx, ws: string, courseId: number, raw: unknown): Prom
   return out;
 }
 
-/** 줄 전체 저장의 담당 강사 확인(칸 저장 cells.ts cellSave 와 같은 규칙): 달라지는 칸은 지금 자기가 맡은 칸이어야 하고, 남에게 넘기지 못한다.
- *  새로 생기는 칸도 막는다(자기 이름을 넣어 맡은 반을 늘리지 못하게). 그대로인 남의 칸은 같이 보내도 된다. 담당 강사가 아니면(teacherScope null) 보지 않는다 */
-function mustOwnCells(staff: string, was: Map<number, CellSnap>, next: Cell[]): void {
-  const now = new Map(next.map((c) => [c.class_id, c]));
-  for (const id of new Set([...was.keys(), ...now.keys()])) {
-    const a = was.get(id) as unknown as Record<string, unknown> | undefined, b = now.get(id) as unknown as Record<string, unknown> | undefined;
-    if (a && b && CELL_FIELDS.every((k) => same(a[k], b[k]))) continue;
-    mustOwn(was.get(id)?.staff_id?.id === staff && (!b || b.staff_id === staff));
-  }
-}
+/** 날짜가 이 회차에서 오는 복습 점수(값이 있는 줄만) */
+const REV_ON = (tx: Tx) => tx`r.session_id is not null and (r.score is not null or r.state <> '응시')`;
 
 export async function termData(tx: Tx, termId: number) {
   const slots = await tx`select id::int as id, weekday, start_t, end_t, sort, ver from class.slots where term_id = ${termId} order by weekday = 0, weekday, start_t, sort, id`;
@@ -57,11 +48,13 @@ export async function termData(tx: Tx, termId: number) {
                               from class.curriculum c join class.weeks w on w.id = c.week_id where w.term_id = ${termId}`;
   const events = await tx`select id::int as id, on_date::text as on_date, title, status, note, important, ver from calendar.events
                           where term_id = ${termId} order by on_date, id`;
+  // 회차에 붙은 복습 점수 수(회차를 삭제하면 이 점수들의 날짜가 없어진다 — 삭제 물음에 적음). 0 이면 칸을 더하지 않는다
+  const rev = new Map((await tx`select r.session_id::int as id, count(*)::int as n from class.review_scores r where r.term_id = ${termId} and ${REV_ON(tx)} group by 1`).map((r) => [r.id as number, r.n as number]));
   const [t] = await tx`select course_id::int as id from class.terms where id = ${termId}`;
   return {
     ok: true, same: await sameNames(tx, t.id as number), schools: await schoolNames(tx, t.id as number),
     slots: slots.map((s) => ({ ...s, cells: slotCells.filter((c) => c.slot_id === s.id) })),
-    sessions: sessions.map((s) => ({ ...s, cells: sessCells.filter((c) => c.session_id === s.id) })),
+    sessions: sessions.map((s) => ({ ...s, cells: sessCells.filter((c) => c.session_id === s.id), ...(rev.has(s.id as number) ? { rev: rev.get(s.id as number) } : {}) })),
     weeks, curriculum, events,
   };
 }
@@ -179,7 +172,7 @@ async function fillWeek(tx: Tx, ws: string, me: { email: string }, t: { id: numb
 export default [
   defineAction({
     name: "classTerm", who: { area: ["class", "scores_weekly"], need: "viewer" },
-    run: async ({ tx, ws, body }) => { const t = await termOf(tx, ws, body.term_id); return { ...(await termData(tx, t.id)), ...(await nextWait(tx, t.id)) }; },
+    run: async ({ tx, ws, body, me }) => { const t = await termOf(tx, ws, body.term_id); return { ...(await termData(tx, t.id)), ...(await nextWait(tx, t.id)), ...(await ownElse(tx, ws, me, t)) }; },
   }),
 
   /** 학기에 이은 모의고사 회차의 날짜(읽기만 — 시간표의 모의고사 · 해설 칸, 시간표 요약의 정상주 / 모의고사주. 총괄 항목 175).
@@ -209,7 +202,7 @@ export default [
       let id = rowId(body.id, "시간대");
       const given = !id || body.cells !== undefined;
       const cells = given ? await cellsOf(tx, ws, t.course_id, body.cells) : [];
-      const sc = given ? await teacherScope(tx, ws, me, access, { term_id: t.id }) : null;
+      const own = await mustTeach(tx, ws, me, access, t.id), sc = given ? own : null;
       let was: Record<string, unknown> | null = null, wasCells = new Map();
       if (id) {
         const [s] = await tx`select ver from class.slots where id = ${id} and term_id = ${t.id} for update`;
@@ -244,8 +237,9 @@ export default [
   /** 시간대 삭제: id · ver(화면이 본 판 — 있으면 견주고 다르면 409). 반 칸도 같이 지워지므로 칸 내용까지 바뀐 내역에 남긴다 */
   defineAction({
     name: "slotDelete", who: { area: "class", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
+      await mustTeach(tx, ws, me, access, t.id);
       const sid = numIn(body.id, "시간대");
       const [r] = await tx`select id::int as id, ver from class.slots where id = ${sid} and term_id = ${t.id} for update`;
       if (!r) fail("없는 시간대입니다.", 404, "not_found");
@@ -276,7 +270,7 @@ export default [
       let id = rowId(body.id, "회차");
       const given = !id || kind === "holiday" || body.cells !== undefined;
       const cells = kind === "holiday" || !given ? [] : await cellsOf(tx, ws, t.course_id, body.cells);
-      const sc = given ? await teacherScope(tx, ws, me, access, { term_id: t.id }) : null;
+      const own = await mustTeach(tx, ws, me, access, t.id), sc = given ? own : null;
       let renamed = 0, was: Record<string, unknown> | null = null, wasCells = new Map(), others: number[] = [];
       if (id) {
         // '같이 바꾸기'면 이 회차와 같은 주차 이름 회차를 회차 번호 순서로 먼저 모두 잠근다. 두 분이 같은 주의 다른 회차를 동시에
@@ -303,7 +297,7 @@ export default [
         // 성적이 입력된 반의 칸은 지우지 않는다(칸을 지우면 그 칸의 성적도 지워지므로 막는다).
         const keep = cells.map((c) => c.class_id);
         const [hit] = !given ? [] : await tx`select k.name from class.records r join class.classes k on k.id = r.class_id
-                               where r.session_id = ${id} and not (r.class_id = any(${keep})) limit 1`;
+                               where r.session_id = ${id} and not (r.class_id = any(${keep})) and ${HAS_VAL(tx)} limit 1`;
         if (hit) fail(`${hit.name} 칸에 입력된 성적이 있어 비우거나 휴강으로 바꿀 수 없습니다.`);
         await tx`update class.sessions set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${id}`;
         if (given) await tx`delete from class.session_cells where session_id = ${id} and not (class_id = any(${keep}))`;
@@ -337,16 +331,19 @@ export default [
     },
   }),
 
-  /** 회차 삭제: id · ver(시간대 삭제와 같음) */
+  /** 회차 삭제: id · ver(시간대 삭제와 같음) · rev(화면이 물을 때 본 복습 점수 수 — 다르면 409). 값을 모두 비운 기록 줄만 남았으면 삭제된다 */
   defineAction({
     name: "sessionDelete", who: { area: "class", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
+      await mustTeach(tx, ws, me, access, t.id);
       // 회차 줄을 먼저 잠근다: 성적 칸 저장(recordSave·recordsPaste)도 이 줄을 잠그므로, 성적 확인과 지우기 사이에 성적이 들어와 함께 지워지지 않는다(D1).
       const [s] = await tx`select id, ver from class.sessions where id = ${numIn(body.id, "회차")} and term_id = ${t.id} for update`;
       if (!s) fail("없는 회차입니다.", 404, "not_found");
-      if ((await tx`select 1 from class.records where session_id = ${s.id} limit 1`).length) fail("성적이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요.");
+      if ((await tx`select 1 from class.records r where r.session_id = ${s.id} and ${HAS_VAL(tx)} limit 1`).length) fail("성적이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요.");
       seenVer(s.ver, body.ver, DEL_STALE);
+      const [rv] = await tx`select count(*)::int as n from class.review_scores r where r.session_id = ${s.id} and ${REV_ON(tx)}`;
+      if (body.rev != null && numIn(body.rev, "화면이 본 복습 점수 수", 0) !== rv.n) fail(`그사이 이 회차의 복습 점수가 바뀌어(지금 ${rv.n}개) 삭제하지 않았습니다. 다시 확인하고 삭제해 주세요.`, 409, "conflict");
       const was = await sessionRow(tx, s.id as number), wasCells = await cellsSnap(tx, "session", s.id as number);
       const [r] = await tx`delete from class.sessions where id = ${s.id} returning id, on_date::text as on_date`;
       const base = { course_id: t.course_id, term_id: t.id, session_id: Number(s.id) };
@@ -362,8 +359,9 @@ export default [
    *  weeks 가 없으면(옛 화면) 한 주만, 휴강을 보지 않고 예전 그대로 */
   defineAction({
     name: "sessionsFromSlots", who: { area: "class", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
+      await mustTeach(tx, ws, me, access, t.id);
       const dates = (body.dates ?? {}) as Record<string, unknown>;
       const slots = await tx`select id::int as id, weekday, start_t::text as start_t, end_t::text as end_t from class.slots where term_id = ${t.id} order by id`;
       if (!slots.length) fail("먼저 시간표 요약에 시간대를 하나 이상 넣으세요.");

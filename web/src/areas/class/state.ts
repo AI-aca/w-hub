@@ -15,7 +15,8 @@ export interface Klass { id: number; course_id: number; name: string; short: str
 export interface Staff { id: string; name: string; title?: string; email: string | null; subjects: string[]; active: boolean; center_id: number | null }
 export interface Cell { class_id: number; subject_id: number | null; staff_id: string | null; note: string }
 export interface Slot { id: number; weekday: number; start_t: string; end_t: string; sort: number; ver: number; cells: Cell[] }
-export interface Session { id: number; on_date: string; start_t: string; end_t: string; kind: "class" | "holiday"; week_label: string; note: string; important: boolean; mock: boolean; ver: number; cells: Cell[] }
+export interface Session { id: number; on_date: string; start_t: string; end_t: string; kind: "class" | "holiday"; week_label: string; note: string; important: boolean; mock: boolean; ver: number; cells: Cell[];
+  /** 날짜가 이 회차에서 오는 복습 점수 수(0 이면 없음) — 회차를 삭제할 때 묻는 창에 적음 */ rev?: number }
 export interface Week { id: number; category: "수학" | "과학"; no: number; label: string }
 export interface Curr { week_id: number; subject_id: number; class_id: number; content: string; important: boolean; ver: number; updated_at: string }
 export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; /** 학기마다 정한 반 담임(0057). 줄이 없는 학기는 classes() 가 앞 학기 것을 이어받음 */ homerooms?: TermHome[]; staff: Staff[] }
@@ -26,7 +27,8 @@ export interface Ev { id: number; on_date: string; title: string; status: "todo"
 export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[]; events?: Ev[];
   /** 과정에 같은 이름이 둘 이상인 학생의 구별 글(학생 번호 → '(학교)' · '(2)', 서버 lib/same_name.ts) */ same?: Record<string, string>;
   /** 학생 번호 → 학교 이름(표의 '학교' 칸, 서버 lib/school_names.ts) */ schools?: Record<string, string>;
-  /** 이 학기를 향한 새 학기 반 예정 가운데 아직 수강 등록에 옮기지 않은 학생 수 — 학기가 시작했고 1명 이상일 때만(classTerm 만 준다) */ next_wait?: number }
+  /** 이 학기를 향한 새 학기 반 예정 가운데 아직 수강 등록에 옮기지 않은 학생 수 — 학기가 시작했고 1명 이상일 때만(classTerm 만 준다) */ next_wait?: number;
+  /** 이 과정의 다른 학기 시간표에 내가 맡은 칸이 있음(classTerm 만 준다) — 이 학기에 맡은 칸이 없으면 고칠 수 없는지 안다 */ own_else?: true }
 export interface Enr {
   student_id: string; class_id: number | null; scores: Record<string, number | null>; note: string; status: "active" | "paused" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
@@ -83,13 +85,13 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
   S.termLoading = termId;
   try {
     const d = await api<TermData>("classTerm", { term_id: termId });
-    if (S.termId === termId) { setTerm(d); S.term!.next_wait = d.next_wait; S.termErr = ""; }
+    if (S.termId === termId) { setTerm(d); S.term!.next_wait = d.next_wait; S.term!.own_else = d.own_else; S.termErr = ""; }
   } catch (e) { if (S.termId === termId) S.termErr = errMsg(e); }
   if (S.termLoading === termId) S.termLoading = 0;
   app.redraw();
 }
 export function setTerm(d: TermData): void {
-  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [], /* 저장 답에는 없으므로 같은 학기면 받은 수를 지킨다 */ next_wait: d.next_wait ?? S.term?.next_wait };
+  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [], /* 저장 답에는 없으므로 같은 학기면 받은 수를 지킨다 */ next_wait: d.next_wait ?? S.term?.next_wait, own_else: d.own_else ?? S.term?.own_else };
   if (d.same) S.same = d.same;
   if (d.schools) S.schools = d.schools;
   termDirty.n++;
@@ -145,7 +147,7 @@ export async function termCall(app: App, action: string, body: Record<string, un
 }
 
 /** 담당 선생님 범위(서버 lib/class_change.ts teacherScope 와 같은 규칙 — 막는 것은 서버, 화면은 미리 잠그기만): 이 학기에 내가 맡은 '반:과목'.
- *  null = 제한 없음(실전특강 관리 이상 · 강사로 이어지지 않은 계정 · 이 학기에 맡은 칸이 없음) */
+ *  null = 제한 없음(실전특강 관리 이상 · 강사로 이어지지 않은 계정 · 이 과정의 어느 학기에도 맡은 칸이 없음) */
 export function myCells(app: App): Set<string> | null {
   const cells = ownCells(app, "class");
   return cells ? new Set(cells.filter((c) => c.subject_id != null).map((c) => `${c.class_id}:${c.subject_id}`)) : null;
@@ -157,13 +159,16 @@ export function myClasses(app: App, area: "class" | "scores_weekly"): Set<number
 }
 /** 내 계정이 이어진 선생님 이름(없으면 빈 묶음) */
 export const myStaff = (app: App): Set<string> => new Set((S.meta?.staff ?? []).filter((x) => x.email && x.email === app.me.user.email).map((x) => x.id));
-/** 이 학기에 내가 맡은 칸. null = 가리지 않음(관리 권한 · 이어진 선생님이 없음 · 맡은 칸이 없음 — 서버 teacherScope 와 같음) */
+/** 이 학기에 내가 맡은 칸. null = 가리지 않음(관리 권한 · 이어진 선생님이 없음 · 이 과정의 어느 학기에도 맡은 칸이 없음 — 서버 teacherScope 와 같음).
+ *  다른 학기에만 맡은 칸이 있으면 빈 목록(총괄 결정 12-31). 이 학기 시간표에 선생님이 아직 하나도 없으면(새 학기 준비) 전처럼 가리지 않는다 */
 export function ownCells(app: App, area: "class" | "scores_weekly"): Cell[] | null {
   if (can(app, area, "admin")) return null;
   const ids = myStaff(app);
   const cells = termCells().filter((c) => c.staff_id && ids.has(c.staff_id));
-  return cells.length ? cells : null;
+  return cells.length || (S.term?.own_else && termCells().some((c) => c.staff_id)) ? cells : null;
 }
+/** 다른 학기에만 맡은 칸이 있는 선생님(총괄 결정 12-31): 이 학기의 시간표 · 복습 점수 · 회차 빼기를 고칠 수 없다(서버 mustTeach 와 같음) */
+export const noneHere = (app: App, area: "class" | "scores_weekly"): boolean => ownCells(app, area)?.length === 0;
 /** 이 학기의 수업 칸 모두(날짜별 회차 — 휴강 빼고 · 요일 틀) */
 const termCells = (): Cell[] => [...(S.term?.sessions ?? []).filter((x) => x.kind === "class").flatMap((x) => x.cells), ...(S.term?.slots ?? []).flatMap((x) => x.cells)];
 /** 이 반 이 과목을 맡은 선생님 이름(여럿이면 모두, 없으면 "") */

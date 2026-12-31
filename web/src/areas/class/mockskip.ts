@@ -12,9 +12,9 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { type EvResp, type EvRow, f1, fullIn } from "./evaltext";
 import { saveErr, saveOnce } from "./log";
-import { otherOk } from "./own_ask";
+import { noneWhy, otherOk } from "./own_ask";
 import { RATIO_BAD } from "./ratio_bad";
-import { hereAt } from "./state";
+import { hereAt, noneHere } from "./state";
 import { weeklyDirty } from "./week_state";
 
 /** 까닭 한 줄 최대 글자(서버 SKIP_WHY_MAX 와 같음) */
@@ -47,9 +47,9 @@ async function save(app: App, cls: number, r: EvRow, mockId: number, skip: boole
 /** 학기 모의고사 회차 표(학생 한 명, cls = 보고 있는 반). 회차가 없으면 그리지 않는다 */
 export function mockSkipTable(app: App, cls: number, d: EvResp, r: EvRow): TemplateResult | typeof nothing {
   if (!d.rounds.length) return nothing;
-  const ed = can(app, "scores_weekly", "editor");
+  const ed = can(app, "scores_weekly", "editor") && !noneHere(app, "scores_weekly");
   const skips = d.skips ?? [], full = fullIn(d.rounds), odd = d.rounds.some((x) => x.full); // 환산 만점이 200 이 아닌 회가 있으면 만점을 칸마다 적는다
-  return html`<h4>평가에 넣는 ${EV} 회차 <span class="note" style="font-weight:400">뺀 회차는 이 학생의 ${EV} 몫 · 최종 · 석차 셈에서 빠집니다. 미응시 · 휴회(시험 날 휴회 중)한 회차도 셈에서 빠집니다</span></h4>
+  return html`${noneWhy(app, "scores_weekly", "뺀 회차를")}<h4>평가에 넣는 ${EV} 회차 <span class="note" style="font-weight:400">뺀 회차는 이 학생의 ${EV} 몫 · 최종 · 석차 셈에서 빠집니다. 미응시 · 휴회(시험 날 휴회 중)한 회차도 셈에서 빠집니다</span></h4>
     <div class="tbox" style="overflow:auto"><table class="t" aria-label=${`${r.name} ${EV} 회차`}><thead><tr><th class="c">회</th><th>${EV}</th><th class="num">${odd ? "환산 / 만점" : "환산 (200)"}</th><th>셈</th>${ed ? html`<th>빼기 · 다시 넣기</th>` : nothing}</tr></thead>
       <tbody>${d.rounds.map((x) => {
         const sk = skips.find((s) => s.mock_id === x.id && s.student_id === r.student_id);
