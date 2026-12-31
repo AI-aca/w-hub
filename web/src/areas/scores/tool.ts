@@ -44,6 +44,8 @@ export function readCell(x: V): { v: Num; blank?: boolean; bad?: boolean } {
 /** 빈칸이 된 글 하나: 어디(줄 · 학생 · 과목 · 문항) · 적힌 글 그대로. subj 가 없으면 두 과목 모두에 걸림(이름 없는 줄) */
 export interface OddCell { row: number; name: string; center: string; subj: "math" | "sci" | ""; what: string; text: string; kind: "bad" | "blank" | "noname" }
 
+/** 새 시험의 영역 목록 = 처음 값. W-HUB 에서 내보낸 엑셀(own)에 다른 이름이 있으면 파일의 문항에 나온 차례 */
+const areasFor = (own: boolean, def: string[], its: ToolItem[]): string[] => { const got = [...new Set(its.map((x) => x.area).filter(Boolean))]; return !own || got.every((a) => def.includes(a)) ? def : got; };
 export const parseTool = (sheets: { name: string; rows: V[][] }[], file: string): ToolExam => readTool(sheets, file).exam;
 /** 시트 목록(엑셀 읽기 결과) → 시험 + 빈칸이 된 글. 시험은 원본 parseTool 과 같은 결과(단위가 붙은 숫자만 다름) */
 export function readTool(sheets: { name: string; rows: V[][] }[], file: string): { exam: ToolExam; odd: OddCell[] } {
@@ -74,7 +76,8 @@ export function readTool(sheets: { name: string; rows: V[][] }[], file: string):
     return r.v;
   };
   const item = (subj: "math" | "sci") => (c: number): ToolItem => { const no = fixNo(r3[c]);
-    return { no, area: AREA_MAP[String(r4[c] ?? "").trim()[0]] || String(r4[c] ?? "").trim(), max: num(r5[c], { row: 5, name: "", center: "", subj, what: `${no}번 배점` }) ?? 0 }; };
+    const a = String(r4[c] ?? "").trim(); // W-HUB 에서 내보낸 엑셀(학생 번호 칸이 있음)의 영역은 이름 그대로 — 첫 글자로 읽으면 '대수와 함수' 가 '대수' 가 되어 제 시험에 다시 못 올린다
+    return { no, area: cId >= 0 ? a : AREA_MAP[a[0]] || a, max: num(r5[c], { row: 5, name: "", center: "", subj, what: `${no}번 배점` }) ?? 0 }; };
   const mI = mC.map(item("math")), sI = sC.map(item("sci"));
   const students: ToolExam["students"] = [];
   for (let r = 6; r < A.length; r++) {
@@ -99,7 +102,7 @@ export function readTool(sheets: { name: string; rows: V[][] }[], file: string):
   const t2 = RP.slice(0, 3).map((r) => String(r[0] ?? "")).find((s) => /결과표/.test(s)) || "";
   const title = t2.replace(/\[\s*\d+\s*차\s*\]/, "").replace(/결과표/, "").trim(); // 제목이 없으면 비워 둔다 — 서버가 작업공간 이름으로 채운다(mockImportCheck·mockImport, 원본은 기관 이름을 박아 둠 — 일부러 다름)
   return { odd, exam: { file, year: Number(yearM[1]), round: Number(roundM[1]),
-    config: { title, date: "", math: { areas: ["기하", "조합", "대수"], items: mI }, sci: { areas: ["물리", "화학", "생명과학", "지구과학"], items: sI }, conv: { math: "1.2", sci: "2/3" }, cutoffs, memo: "" },
+    config: { title, date: "", math: { areas: areasFor(cId >= 0, ["기하", "조합", "대수"], mI), items: mI }, sci: { areas: areasFor(cId >= 0, ["물리", "화학", "생명과학", "지구과학"], sI), items: sI }, conv: { math: "1.2", sci: "2/3" }, cutoffs, memo: "" },
     students } };
 }
 

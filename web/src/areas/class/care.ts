@@ -15,7 +15,7 @@ import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { f1 } from "./evaltext";
 import { type Fu, fuDirty, fuRefocus, md, openFu, recentLogs } from "./followup";
-import { classes, className, dupName, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
+import { classes, className, classText, dupName, mdText, metaDirty, S, staffName, subjName, subjects } from "./state";
 import { kidCol, schoolLead, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
 import { condRow, classCond, EVC, onPicked } from "./cond";
@@ -24,7 +24,7 @@ import { type Alert, isOpen, stChip, stText } from "./alerts";
 import { EV } from "../../shared/core/class_words";
 import { SEL_FIT } from "./syllabus";
 
-interface Item { student_id: string; name: string; score: number; avg: number | null; weak?: number | null; weakScore?: number | null; cause?: string; hope1?: string; h1pv?: string | null; h1part?: number[] | null }
+interface Item { student_id: string; name: string; sci_class_id?: number | null; score: number; avg: number | null; weak?: number | null; weakScore?: number | null; cause?: string; hope1?: string; h1pv?: string | null; h1part?: number[] | null }
 interface Win { k: number; upto: number; from: string; to: string; label: string }
 interface FClass { id: number; name: string; homeroom_staff_id: string | null; n: number; focus: Item[]; subjects: { subject_id: number; staff_id: string; items: Item[] }[] }
 interface FResp { wins: Win[]; k: number; win: Win; classes: FClass[]; follows: Fu[]; me_staff: string | null }
@@ -35,7 +35,7 @@ type By = "class" | "teacher";
 type St = "open" | "done" | "all";
 /** 표의 한 줄 = 학생 × 까닭 하나(반 하위 5 · 과목 하위 3 · 경보). 기록은 까닭마다 따로 센다(옛 두 화면 규칙 그대로) */
 interface Row {
-  kind: "low5" | "low3" | "alert"; student_id: string; name: string; class_id: number; subject_id: number | null; staff_id: string | null;
+  kind: "low5" | "low3" | "alert"; student_id: string; name: string; class_id: number; /** 과목이 없는 줄의 과학 반(다를 때만) */ sci_class_id?: number | null; subject_id: number | null; staff_id: string | null;
   why: string; date: string; score: number | null; avg: number | null; logs: Fu[]; st: "over" | "wait" | "pend" | "late" | "done";
   chip: TemplateResult; fu: { from: string; alert_key?: string; win?: { from: string; to: string; logs: number } };
 }
@@ -78,7 +78,7 @@ function allRows(d: { f: FResp; a: AResp }): Row[] {
   for (const c of f.classes) {
     for (const r of c.focus) {
       const logs = f.follows.filter((x) => x.student_id === r.student_id);
-      out.push({ kind: "low5", student_id: r.student_id, name: r.name, class_id: c.id, subject_id: null, staff_id: c.homeroom_staff_id, score: r.score, avg: r.avg, logs,
+      out.push({ kind: "low5", student_id: r.student_id, name: r.name, class_id: c.id, sci_class_id: r.sci_class_id, subject_id: null, staff_id: c.homeroom_staff_id, score: r.score, avg: r.avg, logs,
         st: logs.length ? "done" : "pend", chip: pend(logs.length), fu: { from: f.win.from, win: { from: f.win.from, to: f.win.to, logs: logs.length } }, date: "-", why: `가장 낮은 과목 ${subjName(r.weak ?? null) || "-"}` });
     }
     for (const s of c.subjects) for (const r of s.items) {
@@ -141,7 +141,7 @@ function stats(L: Row[]) {
 function summaryText(L: Row[], title: string, today: string): string {
   const O = sortRows(L.filter(open));
   return `[관리 대상] ${title} · 처리할 것 ${O.length}건 (${md(today)} 기준)\n` + O.map((r) => { const al = r.kind === "alert" ? C.a?.alerts.find((x) => x.id === r.fu.alert_key) : undefined;
-    return `- ${className(r.class_id)} ${r.name}${r.subject_id ? ` ${subjName(r.subject_id)}` : ""}: ${KIND[r.kind]}${al ? ` ${al.rs.map((x) => x.x).join(", ")}` : ""} [${al ? stText(al) : "조치 전"}]`; }).join("\n");
+    return `- ${classText(r)} ${r.name}${r.subject_id ? ` ${subjName(r.subject_id)}` : ""}: ${KIND[r.kind]}${al ? ` ${al.rs.map((x) => x.x).join(", ")}` : ""} [${al ? stText(al) : "조치 전"}]`; }).join("\n");
 }
 async function copy(text: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast("요약을 복사했습니다. 메신저에 붙여넣으세요.", "ok"); }
@@ -223,7 +223,7 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
     alert_key: r.fu.alert_key ?? null, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 상담 15분 등)" }, after)}>조치 기록 쓰기</button>` : "-";
   if (phone()) {
     return html`<div role="list" aria-label="관리 대상">${L.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st} style="margin-bottom:var(--sp-3)">
-      <div class="ch"><b>${name(r)}</b> <span class="note">${schoolLead(r.student_id)}${className(r.class_id)}${r.subject_id ? ` · ${subjName(r.subject_id)}` : ""}</span> ${kind(r)}</div>
+      <div class="ch"><b>${name(r)}</b> <span class="note">${schoolLead(r.student_id)}${classText(r)}${r.subject_id ? ` · ${subjName(r.subject_id)}` : ""}</span> ${kind(r)}</div>
       <div class="cb"><div>${r.date === "-" ? "" : `${r.date} · `}${r.why}</div><div style="margin:var(--sp-2) 0">${r.chip}${r.score == null ? "" : html` <span class="note">${own(r)}</span>`}</div>
         ${recentLogs(app, fuKey(r), r.name, r.logs, after)}<div style="margin-top:var(--sp-2)">${btn(r)}</div></div></div>`)}</div>`;
   }
@@ -231,7 +231,7 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
   return html`<div class="card tbox"><table class="t fu" aria-label="관리 대상"><thead><tr>${th("name", "학생", "c")}${th("school", "학교")}${th("class", "반")}${th("sub", "과목")}${th("kind", "종류")}<th class="l">까닭</th>${th("date", "날짜")}
     ${th("st", "상태", "c")}${th("log", "최근 조치 기록")}<th class="c">조치 기록 쓰기</th></tr></thead>
     <tbody>${colSorted(CS, L, careVal).map((r) => html`<tr data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st}>
-      <td class="l" style="white-space:nowrap"><b>${name(r)}</b></td>${schoolTd(r.student_id)}<td style="white-space:nowrap">${className(r.class_id)}</td>
+      <td class="l" style="white-space:nowrap"><b>${name(r)}</b></td>${schoolTd(r.student_id)}<td style="white-space:nowrap">${classText(r)}</td>
       <td style="white-space:nowrap">${r.subject_id ? subjName(r.subject_id) : "전체"}</td>
       <td>${kind(r)}</td><td class="l">${whyText(r)}</td><td style="white-space:nowrap">${r.date === "-" ? "이 기간" : r.date}</td><td class="c">${r.chip}</td>
       <td>${recentLogs(app, fuKey(r), r.name, r.logs, after)}</td><td class="c">${btn(r)}</td></tr>`)}</tbody></table></div>`;

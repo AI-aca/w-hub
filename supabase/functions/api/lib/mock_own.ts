@@ -42,3 +42,13 @@ export async function ownPart(tx: Tx, ws: string, examId: number, me: Me, access
 export const ownNames = (own: OwnSubj[]): string => [...new Set(own.map((o) => o.name))].join(" · ");
 export const notMine = (own: OwnSubj[], what: string): never =>
   fail(`맡은 과목(${ownNames(own)}) 칸만 고칠 수 있습니다. ${what} 그 과목 선생님이나 모의고사 관리 선생님께 요청하세요.`, 403, "not_mine");
+/** 문항을 삭제하거나 영역을 바꾸기 전에: 과목 선생님은 점수가 든 남의 과목 문항에는 하지 않는다(점수가 함께 지워지거나, 영역이 자기 과목이 되어 남의 점수가 열리므로).
+ *  점수가 없는 문항은 그대로 된다(시험을 만드는 중). its = 삭제하거나 영역을 바꿀 문항의 지금 모양 */
+export async function guardItems(tx: Tx, ws: string, examId: number, me: Me, access: AreaAccess, its: { id: number; s: Subj; no: string; area: string }[]): Promise<void> {
+  const own = its.length ? await mockOwn(tx, ws, examId, me, access) : null;
+  const others = own ? its.filter((x) => !ownArea(own, x.s, x.area)) : [];
+  if (!own || !others.length) return;
+  const has = new Set((await tx`select distinct item_id::int as i from assess.item_scores where item_id = any(${others.map((x) => x.id)}::bigint[]) and score is not null`).map((r) => r.i as number));
+  const hit = others.find((x) => has.has(x.id));
+  if (hit) notMine(own, `${hit.no}번(${hit.area || "영역 없음"}) 점수는`);
+}
