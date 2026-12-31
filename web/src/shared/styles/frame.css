@@ -188,6 +188,7 @@ table.t td{height:46px;padding:var(--sp-dense) var(--sp-4);border-bottom:1px sol
 /* 칸 사이 세로 선: 모든 표(보기 표 · 입력 표)가 같은 옅은 선 하나(총괄 결정 12-19 — 원장님 '어디는 열 구분선이 있고 어디는 없고') */
 main table.t:not(.rp-t):not(.rp-page table) :is(th,td):not(:last-child){border-right:1px solid var(--line2)}
 dialog table.t:not(.rp-t):not(:is(.rp-page,.paper) table) :is(th,td):not(:last-child){border-right:1px solid var(--line2)} /* 창 · 옆 창은 main 밖(body)에 뜬다. 종이 미리 보기는 그대로 */
+main table.t.hd2 thead tr+tr th:last-child,.thfloat table.t :is(th,td):not(:last-child){border-right:1px solid var(--line2)} /* 두 줄 머리의 둘째 줄 끝(옆에 두 줄짜리 칸이 이어짐) · 좁은 화면에서 떠 있는 표 머리(body 바로 아래, stickhead.ts) */
 table.t :is(th,td).l{text-align:center}
 /* 맞춤 규칙 한 곳: 머리는 모두 가운데. 긴 글 칸(공용 표 wrap · 비고 · 메모)은 칸 내용만 왼쪽(요구 30 "어떤 건 중앙정렬 어떤 건 좌측정렬", 총괄 task_b489edf234f1 — 앞의 msg_3b47c89607e6 "머리도 왼쪽"을 바꿈) */
 table.t td[data-wrap]{text-align:left}

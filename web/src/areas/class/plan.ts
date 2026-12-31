@@ -18,8 +18,7 @@ import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
 import { SEL_FIT, SEL_W } from "./syllabus";
 import { href } from "../../shared/core/route";
-import { nowWeek, weekWord } from "./week_state";
-import { weekSpans } from "./open_at";
+import { catSpans, nowOf, wordOf } from "./open_at";
 import { cellSave, classLogButton, heldInv, heldRaw, keptNote, saveOnce, saveView, sendingCell } from "./log";
 
 type Cat = "수학" | "과학";
@@ -96,12 +95,13 @@ export function planMain(app: App, cat: Cat): TemplateResult {
   const v = V[cat];
   const subs = subjects(cat).filter((s) => s.active);
   const cls = classes();
-  const opts = v.mode === "subject" ? subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() })) : cls.map((c) => ({ id: c.id, name: c.name }));
+  const opts = v.mode === "subject" ? subs.map((s) => ({ id: s.id, name: s.name })) : cls.map((c) => ({ id: c.id, name: c.name }));
   if (!opts.some((o) => o.id === v.pick)) v.pick = opts[0]?.id ?? 0;
-  const cols = v.mode === "subject" ? cls.map((c) => ({ id: c.id, name: c.name })) : subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() }));
+  const cols = v.mode === "subject" ? cls.map((c) => ({ id: c.id, name: c.name })) : subs.map((s) => ({ id: s.id, name: s.name }));
   const weeks = S.term!.weeks.filter((w) => w.category === cat);
-  // 지금 주: 수업 날로 찾는다(입력 현황과 같은 셈). 끝난 학기는 마지막 수업 주에 표시만 하고 내려가지는 않는다
-  const catIds = new Set(subjects(cat).map((s) => s.id)), spans = weekSpans(weeks, S.term!.sessions, (id) => catIds.has(id)), now = nowWeek(spans), nowWord = now ? weekWord(now) : "";
+  // 지금 주: 고른 분야의 수업 날로만 찾는다(셈은 입력 현황과 같음) — 이번 주에 과학 수업만 있으면 수학 진도에는 '이번 주'가 붙지 않는다. 끝난 학기는 마지막 수업 주에 표시만 하고 내려가지는 않는다
+  const catIds = new Set(subjects(cat).map((s) => s.id)), spans = new Map(weeks.map((w) => [w.id, catSpans(w.label, S.term!.sessions, (id) => catIds.has(id))])), spanOf = (w: Week) => spans.get(w.id) ?? [];
+  const now = nowOf(weeks, spanOf, today()), nowWord = now ? wordOf(spanOf(now), today()) : "";
   if (nowWord && S.term!.sessions.some((s) => s.on_date >= today())) rollTo(`${S.termId}:${cat}`);
   const sc = (colId: number) => (v.mode === "subject" ? [v.pick, colId] : [colId, v.pick]) as [number, number];
   const pickName = opts.find((o) => o.id === v.pick)?.name ?? "";
@@ -137,7 +137,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
       label: `${cat} 진도 표`, cls: "plan", style: "width:100%",
       // 머리 한 줄: 반(과목) 이름마다 진도 글 칸 하나([중요] 칸은 뺌 — 원장님 12-27 항목 208). 주차 이름 바꾸기 · 삭제는 맨 왼쪽 주차 이름을 눌러서(맨 오른쪽 [고치기] 칸은 없앰 — 원장님 12-29)
       head: html`<tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:160px">${c.name}${mine ? html`<div class="note">담당 ${who(c.id)}</div>` : nothing}</th>`)}</tr>`,
-      body: html`${weeks.map((w, r) => html`<tr ?data-now=${!!nowWord && w.id === now!.id}><td class="fx" style="left:0;text-align:center">${ed ? html`<button class="lnk" style="white-space:normal" title="이름 바꾸기 · 삭제" aria-label=${`${w.label} 이름 바꾸기 · 삭제`} @click=${() => editWeek(app, cat, w)}>${w.label}</button>` : html`<b>${w.label}</b>`}${nowWord && w.id === now!.id ? html`<div><span class="chip info">${nowWord}</span></div>` : nothing}</td>
+      body: html`${weeks.map((w, r) => html`<tr ?data-now=${!!nowWord && w.id === now!.id}><td class="fx" style="left:0;text-align:center"><div style="display:flex;gap:6px;align-items:center;justify-content:center;width:max-content;min-width:100%;max-width:220px">${ed ? html`<button class="lnk" style="white-space:normal" title="이름 바꾸기 · 삭제" aria-label=${`${w.label} 이름 바꾸기 · 삭제`} @click=${() => editWeek(app, cat, w)}>${w.label}</button>` : html`<b>${w.label}</b>`}${nowWord && w.id === now!.id ? html`<span class="chip info" style="flex:none">${nowWord}</span>` : nothing}</div></td>
         ${cols.map((c, ci) => cell(w, r, ci, c))}</tr>`)}`,
     });
   return html`${head({ cond, title: "진도·계획",
