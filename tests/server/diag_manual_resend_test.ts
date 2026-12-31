@@ -39,12 +39,28 @@ Deno.test({ name: "답을 잃은 뒤 그사이 배점이 바뀐 시험지: 학�
   const [k, k2] = [key(), key()], a = ok200(await put2(items(), { client_key: k }));
   const q = (ok200(await W("owner", "bankQuestions", { paper_id: p.pid })).questions as J[]).find((x) => x.id === g)!;
   ok200(await W("owner", "bankQuestionSave", { id: g, ver: q.ver, values: { ...q, score: 2 } }));
-  ok200(await put2(items({ class_name: "가상A반" }), { client_key: k2, was_keys: [k] }));
+  ok200(await put2(items({ class_name: "가상A반" }), { client_key: k2, was_keys: [k], same_student: true }));
   eq(await now(), [[a.id, "가상A반", 3, 10]]);
   ok200(await W("owner", "bankPaperDelete", { id: p.pid, ver: (ok200(await W("owner", "bankPapers")).rows as J[]).find((x) => x.id === p.pid)!.ver }));
-  ok200(await put2(items({ class_name: "가상B반" }), { client_key: key(), was_keys: [k, k2] }));
+  ok200(await put2(items({ class_name: "가상B반" }), { client_key: key(), was_keys: [k, k2], same_student: true }));
   eq(await now(), [[a.id, "가상B반", 3, 10]]);
   eq((await put2(items({ taker_name: "가상다섯" }), after(key()))).status, 400);
+}});
+
+Deno.test({ name: "이름이 같아도 학년이나 학급이 다르면 고치지 않고 묻는다 · 같은 학생이면 고침 · 다른 학생이면 둘 다 남음", ...opts, fn: async () => {
+  for (const [name, diff] of [["가상학년", { grade: "중3" }], ["가상학급", { class_name: "가상A반" }]] as [string, J][]) {
+    const k = key(), a = ok200(await put(vals(name, 1), { client_key: k })), v = { ...vals(name, 3), ...diff }, k2 = key();
+    const r = ok200(await put(v, { client_key: k2, was_keys: [k] }));
+    eq([r.ask_same, r.had, await rows(name)], [true, { grade: "중2", class_name: "", total: 1 }, [[a.id, 1]]], "앞 기록 그대로");
+    ok200(await put(v, { client_key: k2, was_keys: [k], same_student: true }));
+    eq(await rows(name), [[a.id, 3]], "같은 학생");
+  }
+  const k = key(), k2 = key(), a = ok200(await put(vals("가상동명", 1), { client_key: k })), v = { ...vals("가상동명", 2), class_name: "가상B반" };
+  eq(ok200(await put(v, { client_key: k2, was_keys: [k] })).ask_same, true);
+  const b = ok200(await put(v, { client_key: k2 }));
+  eq(await rows("가상동명"), [[a.id, 1], [b.id, 2]], "다른 학생");
+  // 앞 기록이 들어가지 않았으면 물을 것이 없다
+  eq(ok200(await put({ ...vals("가상없던", 2), grade: "중3" }, after(key()))).ask_same, undefined); eq((await rows("가상없던")).length, 1);
 }});
 
 Deno.test({ name: "치우기", ...opts, fn: async () => { await sql.end(); }});

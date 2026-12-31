@@ -14,7 +14,7 @@ import { type LostKeys, lostKeys, sendKeys } from "../../shared/core/resend";
 import { table, type TableState } from "../../shared/ui/table";
 import { guardLeave } from "../../shared/ui/dialog";
 import { refused } from "../../shared/ui/save_state";
-import { ask, busyFlag, errMsg, nw, toast, ymd } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, nw, openChoice, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
@@ -146,6 +146,17 @@ function typedSince(f: Form, sent: Form): Form | null {
   return n;
 }
 
+interface Had { grade: string; class_name: string; total: number | null }
+/** 답을 못 받은 앞 기록과 이름은 같은데 학년 · 학급이 다름: 같은 학생을 고친 것(true) · 다른 학생(false) · 취소(null) */
+function sameKid(v: { taker_name: string; grade: string; class_name: string }, had: Had): Promise<boolean | null> {
+  const who = (x: { grade: string; class_name: string }) => [x.grade || "학년 없음", x.class_name || "학급 없음"].join(" · ");
+  return new Promise((done) => openChoice("같은 학생인가요?", (close) => { const pick = (x: boolean | null) => () => { done(x); close(); }; return html`<div class="db">앞서 보낸 ‘${v.taker_name}’ 기록이 이미 들어가 있습니다.<br>
+      앞 기록: <b>${who(had)}</b> · ${had.total == null ? "-" : pt(had.total)}점<br>지금 넣는 것: <b>${who(v)}</b></div>
+    <div class="df"><button class="btn" @click=${pick(null)}>취소</button><div class="sp"></div>
+      <button class="btn" data-testid="diag-man-other" @click=${pick(false)}>다른 학생(새로 넣기)</button>
+      <button class="btn pri" data-testid="diag-man-same" @click=${pick(true)}>같은 학생(앞 기록 고치기)</button></div>`; }, { leave: null, onClose: () => done(null) }));
+}
+
 async function save(app: App): Promise<void> {
   const f = C.f, sent = structuredClone(f);
   const pick = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, Number(v)]));
@@ -154,10 +165,17 @@ async function save(app: App): Promise<void> {
   C.err = "";
   if (f.id && f.keep) { await keepSave(app, f); return; }
   const pid = S.pid, who = JSON.stringify([pid, values.taker_name]), sig = [pid, values];
-  const keys = lost?.who === who ? lost.keys : lostKeys(KEYS);
+  let keys = lost?.who === who ? lost.keys : lostKeys(KEYS);
   try {
     const body = f.id ? { id: f.id, ver: f.ver, values } : { paper_id: pid, ...keys.of(sig), values };
-    const r = await sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean }>("diagManualSave", body));
+    const send = (b: Record<string, unknown>) => sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean; ask_same?: boolean; had?: Had }>("diagManualSave", b));
+    let r = await send(body);
+    if (r?.ask_same && r.had) {
+      const same = await sameKid(values, r.had);
+      if (same === null) return; // 쓴 값은 칸에 그대로
+      if (!same) { lost = null; keys = lostKeys(KEYS); } // 앞 기록은 두고 새로 넣는다
+      r = await send({ paper_id: pid, ...keys.of(sig), values, ...(same ? { same_student: true } : {}) });
+    }
     if (!r) return;
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
     if (!f.id) { keys.done(sig); lost = null; }

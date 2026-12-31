@@ -76,7 +76,7 @@ async function rewrite(tx: Tx, attemptId: number, paper: { id: number; assessmen
 }
 
 export default [
-  /** 새로 만들기 { client_key, paper_id, values } · 고치기 { id, ver, values } → { id } · 그사이 바뀜 { conflict } */
+  /** 새로 만들기 { client_key, was_keys?, same_student?, paper_id, values } → { id } 또는 { ask_same, had }(답 못 받은 앞 기록이 이름만 같음) · 고치기 { id, ver, values } → { id } · 그사이 바뀜 { conflict } */
   defineAction({
     name: "diagManualSave", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
@@ -85,10 +85,12 @@ export default [
         const p = await paperAssessment(tx, ws, body.paper_id);
         const rs = await resendOf(tx, ws, "diagManualSave", body.client_key, me.email, body.was_keys);
         // 답을 못 받고 점수를 고쳐 보냈으면 앞서 들어간 기록을 고친다(같은 시험지의 것만). 그사이 지운 기록이면 새로 만든다
-        const [old] = rs.had ? await tx`select ver from assess.attempts where id = ${Number(rs.had)} and assessment_id = ${p.assessment_id} and deleted_at is null for update` : [];
+        const [old] = rs.had ? await tx`select ver, grade_at, class_name, total_score::float8 as total from assess.attempts where id = ${Number(rs.had)} and assessment_id = ${p.assessment_id} and deleted_at is null for update` : [];
         if (old && !rs.fix) return { ok: true, again: true, id: Number(rs.had) };
         if (old) sameAsSent(old.ver, rs);
         else if ((await tx`select deleted_at from bank.papers where id = ${p.id}`)[0].deleted_at) fail("삭제한 시험지에는 점수를 새로 넣을 수 없습니다."); // 입장 코드 발급과 같은 규칙. 이미 넣은 기록 고치기는 됨
+        // 이름은 같은데 학년 · 학급이 다르면 이름이 같은 다른 학생일 수 있다 — 고치지 않고 화면이 묻게 한다(같은 학생이면 same_student 로 다시 보냄)
+        if (old && body.same_student !== true && ((old.grade_at ?? "") !== v.grade || old.class_name !== v.class_name)) return { ok: true, ask_same: true, had: { grade: old.grade_at ?? "", class_name: old.class_name, total: old.total } };
         const [a] = old ? await tx`update assess.attempts set taker_name = ${v.taker_name}, grade_at = ${v.grade || null}, class_name = ${v.class_name}, test_date = ${v.test_date}::date,
           updated_by = ${me.email}, updated_at = now() where id = ${Number(rs.had)} returning id::int as id` : await tx`insert into assess.attempts (assessment_id, taker_name, grade_at, class_name, status, source, test_date, submitted_at, grade_status, created_by, updated_by)
           values (${p.assessment_id}, ${v.taker_name}, ${v.grade || null}, ${v.class_name}, 'submitted', 'manual', ${v.test_date}::date, now(), 'confirmed', ${me.email}, ${me.email})
