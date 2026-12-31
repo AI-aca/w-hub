@@ -355,7 +355,7 @@ Deno.test({ name: "그만둔 날: 새 학기 적용: 예정이 있어도 그만�
   // 다시 수강 → 적용: 시작한 뒤에 다시 오면 다시 듣는 날부터(그 사이는 비어 있음), 시작 전 날짜로 다시 왔으면 시작일부터
   ok200(await st(s, "active", day(-2))); ok200(await st(l, "active")); ok200(await st(o, "active"));
   const p2 = await pv(); eq([quits(p2), p2.changes.filter((c: J) => c.action === "반 바꿈").map((c: J) => [K[c.student_id], c.on ?? "", c.why]).sort()], [[], [["나중", day(0), `다시 듣는 날(${day(0)})부터`], ["먼저", day(-2), `다시 듣는 날(${day(-2)})부터`], ["무날", "", ""]]]);
-  const r2 = await O("nextApply", next); eq([r2.made, r2.moved, r2.quit, r2.skipped], [0, 3, 0, []]);
+  const r2 = await O("nextApply", next); eq([r2.made, r2.moved, r2.quit, r2.skipped], [0, 3, undefined, []]);
   eq([await moves(s), await moves(l)], [[[day(-10), "갑", null, "그만둠"], [day(-2), null, "갑", "입반"], [day(-2), "갑", "을", "새학기"]], [[day(-3), "갑", null, "그만둠"], [day(0), null, "갑", "입반"], [day(0), "갑", "을", "새학기"]]]);
   eq([await sheet("셋"), await sheet("넷", Q.B)], ["가 나 나중 다 먼저 무날 물림", "무날 물림"], "넷째 수업은 다시 오기 전이라 '먼저'는 없음"); eq((await O("nextApply", next)).moved, 0, "두 번째는 바뀌는 것 없음");
   // 다른 과정으로 가는 예정: 이번 학기 과정에서 그만둔 학생도 새로 등록하지 않는다

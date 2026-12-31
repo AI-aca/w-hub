@@ -22,7 +22,7 @@ test("준비: 과정 · 학기 · 수업 셋 · 학생 셋의 기록", async ({ 
   S.owner = await token(request, "owner@test.kr", "원장");
   await call(request, "classSetup", { kind: "course", name: "가상 그만둠 과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;
-  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "1차", starts_on: day(-40), ends_on: day(20) });
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "1차", starts_on: day(-40), ends_on: day(-3) });
   await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상갑반" });
   await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "가상대수", category: "수학" });
   const m = await call(request, "classMeta");
@@ -126,4 +126,42 @@ test("두 분이 같이: 그사이 다른 분이 그만둠으로 바꿨으면 �
   await expect(page.locator("#toasts")).toContainText("그사이 다른 분이 이 학생의 수강 상태를 바꿨습니다", long);
   await expect(row(page).locator("[data-left]")).toHaveText(until(-1), long);
   expect(((await call(request, "rosterList", { course_id: S.course })).rows as J[]).find((r) => r.student_id === S.ids[0])!.left_on).toBe(day(-1));
+});
+
+test("새 학기에 넣기: 반 예정이 있어도 그만둔 학생은 넣지 않고 이름을 알림 → [다시 수강]을 먼저 누르면 다시 듣는 날부터 예정한 반", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "2차", starts_on: day(-2), ends_on: day(60) });
+  await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상을반" });
+  const m = await call(request, "classMeta"), t2 = (m.terms as J[]).find((t) => t.name === "2차")!.id, b = (m.classes as J[]).find((c) => c.name === "가상을반")!.id;
+  const from = (await call(request, "classBoard", { term_id: S.term, view: "next", next_term_id: t2 })).from;
+  await call(request, "nextPlace", { term_id: S.term, next_term_id: t2, from, rows: [[0, b], [1, b], [2, S.cls]].map(([i, class_id]) => ({ student_id: S.ids[i], class_id })) });
+  await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/roster/next/${t2}`, 45_000);
+  const box = page.locator(`[data-next-cls="${b}"]`), D = page.locator("dialog[open]").last(), put = () => page.getByRole("button", { name: "새 학기에 넣기", exact: true }).click(long);
+  await expect(box).toContainText("1명 / 정원", long); // 그만둔 학생은 세지 않음
+  await expect(box).not.toContainText("이 명단에 없는 학생");
+  await put();
+  const q = D.getByTestId("next-quit");
+  await expect(q).toContainText("그만둔 학생 1명 — 반 예정이 있지만 넣지 않습니다", long);
+  await expect(q.locator(".chip")).toHaveText([`${KID} · 가상을반`]);
+  await expect(q).toContainText("다시 받으려면 [지금 반]에서 [다시 수강]을 먼저 누른 뒤 여기서 적용하세요.");
+  await expect(D.getByTestId("next-sum")).toContainText("그만둔 학생 1명");
+  await shot(page, "8_새학기_적용창");
+  await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, "8_새학기_적용창_1280"); await page.setViewportSize({ width: 1707, height: 960 });
+  await D.getByRole("button", { name: "적용", exact: true }).click();
+  await expect(page.locator("#toasts")).toContainText("그만둔 학생 1명은 넣지 않았습니다.", long);
+  const kid = async () => ((await call(request, "rosterList", { course_id: S.course })).rows as J[]).find((r) => r.student_id === S.ids[0])!;
+  expect((await kid()).status).toBe("left");
+  // 다시 수강 → 적용
+  await page.getByRole("tab", { name: "지금 반" }).click(long);
+  await page.getByLabel("그만둔 학생도 보기").check(long);
+  await btn(page, "다시 수강").click(long);
+  await dlg(page, "다시 수강").getByRole("button", { name: "다시 수강", exact: true }).click();
+  await expect(row(page).locator("[data-st]")).toHaveText("수강 중", long);
+  await page.getByRole("tab", { name: "새 학기 반" }).click();
+  await put();
+  await expect(D.getByRole("row", { name: new RegExp(KID) })).toContainText(`다시 듣는 날(${day(0)})부터`, long);
+  await expect(D.getByTestId("next-quit")).toHaveCount(0);
+  await shot(page, "9_다시_수강_뒤_적용창");
+  await D.getByRole("button", { name: "적용", exact: true }).click();
+  await expect.poll(async () => { const k = await kid(); return [k.status, k.class_id]; }, long).toEqual(["active", b]);
 });

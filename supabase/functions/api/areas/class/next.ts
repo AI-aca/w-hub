@@ -98,11 +98,11 @@ async function preview(tx: Tx, nt: { id: number; course_id: number; starts_on: s
     return { ...base, action: "반 바꿈", from_class: cur, pause, ...from };
   });
   const n = (a: Change["action"]) => changes.filter((c) => c.action === a).length;
-  const { classes, warnings } = await planCounts(tx, nt.course_id, plans.filter((p) => !quits.has(p.student_id)), split);
+  const gone = changes.filter((c) => c.quit).length, { classes, warnings } = await planCounts(tx, nt.course_id, plans.filter((p) => !quits.has(p.student_id)), split);
   return {
     starts_on: nt.starts_on, can_apply: kstToday() >= nt.starts_on, changes, classes, warnings,
     summary: { made: n("등록"), moved: changes.filter((c) => c.action === "반 바꿈" && (c.to_class !== c.from_class || c.to_sci !== c.from_sci)).length,
-      paused: changes.filter((c) => c.pause).length, same: n("그대로"), skipped: n("건너뜀") - changes.filter((c) => c.quit).length, quit: changes.filter((c) => c.quit).length },
+      paused: changes.filter((c) => c.pause).length, same: n("그대로"), skipped: n("건너뜀") - gone, ...(gone ? { quit: gone } : {}) },
   };
 }
 
@@ -184,7 +184,7 @@ export default [
     },
   }),
 
-  /** 적용: { next_term_id, term_id? } → { ok, made, moved, paused, same, dropped(새 학기에서 뺀 학생 수), quit(예정이 있지만 그만둬서 넣지 않은 학생 수), skipped: { student_id, why }[](그만둔 학생은 빼고), unplanned(빼지 않은 학생) }. 시작일 전이면 400 not_started */
+  /** 적용: { next_term_id, term_id? } → { ok, made, moved, paused, same, dropped(새 학기에서 뺀 학생 수), quit(예정이 있지만 그만둬서 넣지 않은 학생 수 — 있을 때만), skipped: { student_id, why }[](그만둔 학생은 빼고), unplanned(빼지 않은 학생) }. 시작일 전이면 400 not_started */
   defineAction({
     name: "nextApply", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
@@ -199,7 +199,7 @@ export default [
       const course = String(c?.name ?? "");
       const recs = noFollow();
       await tx`select 1 from class.enrollments where course_id = ${nt.course_id} and student_id = any(${[...P.changes, ...U].map((x) => x.student_id)}::uuid[]) order by student_id for update`; // 번호 차례로 먼저 잠근다(기록 붙여넣기 · 시간표 저장도 이 차례 — 서로 기다리다 멈추지 않게)
-      let made = 0, moved = 0, paused = 0, same = 0, quit = P.summary.quit;
+      let made = 0, moved = 0, paused = 0, same = 0, quit = P.summary.quit ?? 0;
       for (const ch of P.changes) {
         if (ch.action === "건너뜀") continue;
         if (ch.action === "그대로") { same++; await tx`update class.next_places set applied_at = coalesce(applied_at, now()) where term_id = ${nt.id} and student_id = ${ch.student_id}`; continue; }
@@ -242,7 +242,7 @@ export default [
       }
       const dropped = await dropKids(tx, me.email, ws, nt, course, U);
       await log(tx, me.email, "새학기 반 적용", { term: nt.id, made, moved, paused, same, dropped, quit, skipped: P.summary.skipped }, ws, "class");
-      return { ok: true, made, moved, paused, same, dropped, quit, skipped: P.changes.filter((c) => c.action === "건너뜀" && !c.quit).map((c) => ({ student_id: c.student_id, why: c.why })), unplanned: U.filter((x) => x.what !== "drop"), ...followed(recs) };
+      return { ok: true, made, moved, paused, same, dropped, ...(quit ? { quit } : {}), skipped: P.changes.filter((c) => c.action === "건너뜀" && !c.quit).map((c) => ({ student_id: c.student_id, why: c.why })), unplanned: U.filter((x) => x.what !== "drop"), ...followed(recs) };
     },
   }),
 ];
