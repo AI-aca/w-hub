@@ -45,7 +45,7 @@ function nowRange<S extends RSet>(terms: TermWeeks[], s: S): S {
 
 /** 범위 글: '1차 3주차 ~ 2차 2주차'(같은 학기면 '3주차 ~ 5주차'). 그 주가 시간표에서 없어졌으면 날짜로. s = setsOf 가 돌려준 것 */
 export function rangeLabel(terms: TermWeeks[], s: Pick<RSet, "term_id" | "from_term_id" | "from_on" | "to_on" | "from_week" | "to_week">): string {
-  const wk = (tid: number | null, d: string, label: string | null) => ({ t: terms.find((x) => x.id === tid)?.name ?? "", w: weekAt(terms, tid, label, d)?.label ?? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` });
+  const wk = (tid: number | null, d: string, label: string | null) => ({ t: terms.find((x) => x.id === tid)?.name ?? "", w: weekAt(terms, tid, label, d)?.label ?? `${d.slice(5)} (${"일월화수목금토"[new Date(d).getUTCDay()]})` });
   if (!s.from_on || !s.to_on) return "";
   const a = wk(s.from_term_id, s.from_on, s.from_week), b = wk(s.term_id, s.to_on, s.to_week);
   if (s.from_term_id !== s.term_id) return `${a.t} ${a.w} ~ ${b.t} ${b.w}`.trim();
@@ -96,16 +96,18 @@ export async function reportClass(tx: Tx, t: { id: number; course_id: number }, 
   return (await kidsOf(tx, t.course_id)).of(s, dayOf(s, term as unknown as { starts_on: string | null; ends_on: string | null })).find((x) => x.sid === sid)?.cls ?? now;
 }
 
-/** 고른 모의고사의 칸 · 점수 · 빼기. 회차 번호 = 끝 학기 평가의 번호 → 과정에서 정한 번호 → 학년도 회차 번호(겹치면 뒤 번호로) */
+/** 고른 모의고사의 칸 · 점수 · 빼기. 회차 번호 = 끝 학기 평가의 번호 → 과정에서 정한 번호 → 학년도 회차 번호.
+ *  그 번호가 겹치거나 시험 본 차례와 다르면(학기마다 1회부터 센 두 학기) 모두 학년도 회차 번호로, 그것도 겹치면 시험 날 차례로 1회부터 — 종이의 그래프 · '몇 점 올랐다' 글이 시험 본 차례대로 나오게 */
 export async function pickedMocks(tx: Tx, ws: string, t: { id: number; course_id: number }, ids: number[]): Promise<MockData> {
   const rows = ids.length ? await tx`select a.id::int as aid, a.title, a.school_year::int as school_year, a.round::int as round, coalesce(a.date, m.on_date, cm.on_date)::text as date, a.date::text as mock_date,
         coalesce(m.on_date, cm.on_date)::text as on_date, m.id::int as id, m.no::int as no, cm.no::int as own_no, coalesce(m.rank_basis, cm.rank_basis, 'course') as rank_basis, coalesce(m.ver, cm.ver, 0)::int as ver
       from assess.assessments a left join class.term_rounds m on m.term_id = ${t.id} and m.assessment_id = a.id left join class.course_mocks cm on cm.course_id = ${t.course_id} and cm.assessment_id = a.id
       where a.id = any(${ids}::bigint[]) and a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active' order by m.no nulls last, a.round, a.id` : [];
-  const used = new Set(rows.filter((r) => r.no != null).map((r) => r.no as number)), list: TermMock[] = [];
-  for (const r of rows) {
-    let no = r.no as number | null;
-    if (no == null) { no = (r.own_no ?? r.round) as number; while (used.has(no)) no++; used.add(no); }
+  const list: TermMock[] = [], uniq = (L: number[]) => new Set(L).size === L.length, want = rows.map((r) => (r.no ?? r.own_no ?? r.round) as number), years = rows.map((r) => r.round as number);
+  const day = (i: number) => String(rows[i].date ?? "9"), byDay = rows.map((_, i) => i).sort((i, j) => day(i).localeCompare(day(j)) || (rows[i].aid as number) - (rows[j].aid as number)); // 시험 본 차례
+  const nos = byDay.every((i, k) => !k || want[byDay[k - 1]] < want[i]) ? want : uniq(years) ? years : rows.map((_, i) => byDay.indexOf(i) + 1);
+  for (const [i, r] of rows.entries()) {
+    const no = nos[i];
     list.push({ id: (r.id as number | null) ?? 10_000_000 + (r.aid as number), no, assessment_id: r.aid as number, title: r.title as string, school_year: r.school_year as number, round: r.round as number,
       date: r.date as string | null, mock_date: r.mock_date as string | null, on_date: r.on_date as string | null, rank_basis: r.rank_basis as string, ver: r.ver as number });
   }
