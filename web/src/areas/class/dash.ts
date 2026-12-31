@@ -215,7 +215,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   // 학생 상세 = 평가 상세 칸의 글 링크 [보기](줄 누르기 없음 — 틀 기준 12-20: 이름은 학생 요약, 같은 곳 두 번째 길 없음). 닫으면 커서가 이 링크로 돌아옴
   const see = (r: EvRow) => html`<a class="lnk" href=${`${base}/${encodeURIComponent(r.student_id)}`} data-act="detail" aria-label=${`${r.name} 평가 상세 보기`}
     @click=${(e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); choose(r.student_id, e.currentTarget as HTMLElement); }}>보기</a>`;
-  const h1 = (r: EvRow) => !r.hope1 ? html`<span class="note">${noHope(r)}</span>${partTag(r.rec?.part, r.trend)}` : r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${r.hope1} ${lineGap(r.h1.m)}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
+  const h1 = (r: EvRow) => !r.hope1 ? html`<span class="note">${noHope(r).split(" · ").map((x, i) => (i ? html` · <span style="white-space:nowrap">${x}</span>` : x))}</span>${partTag(r.rec?.part, r.trend)}` : r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${r.hope1} ${lineGap(r.h1.m)}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
   const mFull = fullShort(list.flatMap((r) => r.trend.slice(-3).map((t) => t.round)), fullIn(d.rounds)); // 평균에 든 회의 환산 만점
   const nPart = list.filter((r) => r.mockPart?.length).length;
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
@@ -237,12 +237,12 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "sch" ? html`<th class="c">평가 상세</th><th class="c" title="최종 종합 하위 5명 · 반이 5명 이하이면 반 평균보다 낮은 학생만(관리 대상 › 반별)">관리 대상</th>` : nothing}`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class=${r.student_id === pick ? "pick" : ""} data-sid=${r.student_id}>${cols.map((c) => {
       const v = c.v(r);
-      if (c.k === "name") return html`<td class="l nw"><b>${inRow(r)}</b></td>`;
+      if (c.k === "name") return html`<td class=${all ? "l nw" : "l"}><b>${inRow(r)}</b></td>`;
       if (c.k === "sch") return html`${schoolTd(r.student_id)}<td class="c">${see(r)}</td><td class="c">${fset.has(r.student_id) ? "대상" : "-"}</td>`;
       if (c.k === "cls") return html`<td style="white-space:nowrap">${v}</td>`;
       if (c.k === "rank" || c.k === "crank") return html`<td class="num">${v ?? html`<span class="note">-</span>`}</td>`;
       if (c.k === "final" && noRec(r)) return html`<td class="num"><span class="note">기록 없음</span></td>`;
-      if (c.k === "h1") return html`<td>${h1(r)}</td>`; // 좁은 창(표가 넘칠 때만)에서는 이 칸이 낱말 단위로 꺾인다 — 이름이 한 글자씩 꺾이지 않게
+      if (c.k === "h1") return html`<td style=${all ? "" : "white-space:nowrap"}>${h1(r)}</td>`; // '전체'는 칸이 둘 많아 좁은 창에서 이름이 한 글자씩 꺾였다 — 이름은 한 줄로 두고 이 칸이 '지망 없음 ·' 뒤에서 꺾인다
       if (c.k === "mock") return html`<td class="num" style="white-space:nowrap">${f1(v as number | null)}${partTag(r.mockPart, r.trend)}</td>`;
       if (c.k === "ntM" || c.k === "ntS") return html`<td class="num">${v == null ? html`<span class="note">-</span>` : v ? html`<b style="color:var(--warn)">${v}</b>` : html`<span class="note">0</span>`}</td>`;
       return html`<td class="num">${c.k === "final" ? html`<b>${f1(v as number | null)}</b>` : f1(v as number | null)}</td>`;

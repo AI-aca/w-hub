@@ -47,6 +47,14 @@ async function table(page: Page): Promise<[string, Record<string, string>][]> {
   return raw.r.map((c) => [ALL.find(([n]) => c[raw.h.indexOf("이름")].startsWith(n))![0], Object.fromEntries(raw.h.map((h, i) => [h, c[i]]))]);
 }
 
+/** 다시 받는 동안은 화면이 흐리다 — 다 받은 뒤에 찍는다 */
+async function snap(page: Page, name: string, width?: 1707 | 1280): Promise<void> {
+  await expect(page.locator("main.main[data-net=load]")).toHaveCount(0, LOAD);
+  await expect(page.getByRole("progressbar")).toHaveCount(0, LOAD);
+  await page.waitForTimeout(300);
+  await prShot(page, PR, name, width);
+}
+
 test("준비: 과정(학년도만 정함) · 반 셋에 학생 17명 · 모의고사 세 회 · 과정 밖 학생만 본 시험 · 아직 아무도 안 본 시험 · 두 명만 1지망", async ({ request }) => {
   test.setTimeout(180_000);
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly', 'scores_mock', 'students')`);
@@ -78,13 +86,13 @@ test("이름: 왼쪽 메뉴와 화면 제목이 '평가 기록 대시보드' · 
   const side = page.getByRole("navigation", { name: "실전특강 화면" }), link = side.getByRole("link", { name: /^평가 기록 대시보드/ });
   await expect(page.getByRole("heading", { level: 1, name: NAME, exact: true })).toBeVisible(LOAD);
   await expect(ev(page)).toBeVisible(LOAD);
-  await prShot(page, PR, "eval-menu-title");
+  await snap(page, "eval-menu-title");
   const h = (l: typeof link) => l.evaluate((e) => Math.round(e.getBoundingClientRect().height));
   for (const width of [1707, 1280]) {
     await page.setViewportSize({ width, height: 897 });
     expect(await h(link), `${width}: 다른 줄과 같은 높이(두 줄로 꺾이지 않음)`).toBe(await h(side.getByRole("link", { name: "학생 리포트", exact: true })));
   }
-  await prShot(page, PR, "eval-menu-title-1280", 1280);
+  await snap(page, "eval-menu-title-1280", 1280);
 });
 
 test("반 '전체': 맨 앞 · 보이는 반의 학생 모두 · 반 칸 · 전체 석차와 반 석차 = 최종 점수로 다시 센 것 · 위 카드 = 표의 학생 · 새로 고침 · 엑셀", async ({ page }) => {
@@ -104,8 +112,8 @@ test("반 '전체': 맨 앞 · 보이는 반의 학생 모두 · 반 칸 · 전�
   const mean = T.reduce((a, [, c]) => a + Number(c["최종"]), 0) / T.length;
   expect(Math.abs(Number(await page.locator(".kpi", { hasText: "최종 종합 평균" }).locator(".v").innerText()) - mean)).toBeLessThan(0.11);
   await expect(page.locator(".kpi", { hasText: "1지망 안전선 통과" })).toContainText(/1지망 넣은 2명 가운데 통과 \d+명 · 근접 \d+명 · 지망 없음 15명/);
-  await prShot(page, PR, "roster-all");
-  await prShot(page, PR, "roster-all-1280", 1280);
+  await snap(page, "roster-all");
+  await snap(page, "roster-all-1280", 1280);
   await page.setViewportSize({ width: 1280, height: 800 });
   const oneLine = () => ev(page).locator("tbody td.l b").evaluateAll((L) => L.filter((e) => e.getBoundingClientRect().height > 30).map((e) => e.textContent));
   await expect.poll(oneLine, "1280: 이름이 한 글자씩 꺾이지 않음").toEqual([]);
@@ -132,13 +140,13 @@ test("지망 없음: 아무도 안 넣은 반 = 카드 값 자리에 '지망 없
   const card = page.locator(".kpi", { hasText: "1지망 안전선 통과" }), near = /^지망 없음 · \S.* \([+−-]?\d+(\.\d+)?\)/;
   await expect(card.locator(".v")).toHaveText("지망 없음 4명", LOAD);
   for (const [n, c] of await table(page)) expect(c["1지망 판단"], n).toMatch(near);
-  await prShot(page, PR, "roster-no-hope");
-  await prShot(page, PR, "roster-no-hope-1280", 1280);
+  await snap(page, "roster-no-hope");
+  await snap(page, "roster-no-hope-1280", 1280);
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls["가2반"]}`);
   await expect(card).toContainText(/1지망 넣은 2명 가운데 통과 \d명 · 근접 \d명 · 지망 없음 4명/, LOAD);
   for (const [n, c] of await table(page)) if (HOPE.includes(n)) expect(c["1지망 판단"], n).toContain("서울과학고"); else expect(c["1지망 판단"], n).toMatch(near);
-  await prShot(page, PR, "roster-some-hope");
-  await prShot(page, PR, "roster-some-hope-1280", 1280);
+  await snap(page, "roster-some-hope");
+  await snap(page, "roster-some-hope-1280", 1280);
   const th = ev(page).locator("thead th", { hasText: "1지망 판단" });
   for (const mark of ["▼", "▲"]) {
     await th.click();
@@ -163,8 +171,8 @@ test("관리 대상: 볼 때 고르기 없음 · 반마다 반 하위 5 = 반 �
   await expect(low).toHaveCount(Object.values(want).flat().length, LOAD);
   const got = await low.evaluateAll((L) => L.map((r) => (r as HTMLElement).innerText));
   for (const [c, L] of Object.entries(want)) expect(ALL.map(([n]) => n).filter((n) => got.some((t) => t.includes(n) && t.includes(c))).sort(), c).toEqual(L);
-  await prShot(page, PR, "care-low-five");
-  await prShot(page, PR, "care-low-five-1280", 1280);
+  await snap(page, "care-low-five");
+  await snap(page, "care-low-five-1280", 1280);
 });
 
 test("설정의 모의고사 표: 넣고 빼는 칸 없음 · 과정 학생이 본 세 회가 저절로 평가에 · 아직 아무도 안 본 시험은 까닭 · 과정 밖 학생만 본 시험은 표에도 리포트 만들기에도 없음", async ({ page }) => {
@@ -174,8 +182,8 @@ test("설정의 모의고사 표: 넣고 빼는 칸 없음 · 과정 학생이 �
   await expect(rows.locator("td:nth-child(6)")).toHaveText(["1회", "2회", "3회", "점수를 넣으면 들어갑니다"]);
   await expect(t.getByRole("checkbox")).toHaveCount(0);
   await t.scrollIntoViewIfNeeded();
-  await prShot(page, PR, "setup-mocks");
-  await prShot(page, PR, "setup-mocks-1280", 1280);
+  await snap(page, "setup-mocks");
+  await snap(page, "setup-mocks-1280", 1280);
   await page.goto(`/#/weiz/class/${S.term}/report`);
   await page.getByRole("button", { name: "리포트 만들기" }).click();
   const d = page.getByRole("dialog", { name: "리포트 만들기" });
