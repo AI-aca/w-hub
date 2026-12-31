@@ -312,15 +312,26 @@ test("진행 보기: 만드는 중 작업이 있으면 안내·단추 꺼짐 · 
   await expect(page.getByRole("button", { name: "질문 만들기", exact: true })).toBeEnabled();
 });
 
-test("질문과 답 삭제: 답이 있으면 관리는 까닭만(원장만 — 서버도 막음) · 원장은 지울 질문·답 개수를 보이는 확인 창 → 지움 → 미생성 · 목록도 미생성", async ({ page, browser }) => {
+test("질문과 답 삭제: 답이 있으면 관리는 까닭만(원장만 — 서버도 막음) · 원장은 지울 질문·답 개수를 보이는 확인 창(묻는 사이 학생이 답을 쓰면 지우지 않고 새 수로 다시 물음 · 취소하면 그 답이 보임) → 지움 → 미생성 · 목록도 미생성", async ({ page, browser }) => {
   const pa = await browser.newPage();
   await open(pa, "iq-ad@test.kr", iqUrl());
   await expect(pa.locator("[data-act=iq-reset-blocked]")).toHaveText("학생 답이 있어 원장님만 삭제할 수 있습니다");
   await expect(pa.getByRole("button", { name: /질문과 답 삭제/ })).toHaveCount(0);
   await pa.close();
+  // 답이 없을 때 열어 둔 화면 → 확인 창은 0개 → 그사이 학생이 답을 씀 → [삭제]해도 지우지 않고 새 수로 다시 물음(전수조사 169)
+  const d = dlg(page, "자소서 질문과 답 삭제"), count = async () => (await db`select (select count(*) from admission.interviews where track_id = ${S.tA} and kind = 'ps')::int as q, (select count(*) from admission.interview_answers where track_id = ${S.tA})::int as a`)[0];
+  await db`delete from admission.interview_answers where track_id = ${S.tA}`;
   await open(page, "owner@test.kr", iqUrl());
   await page.getByRole("button", { name: "자소서 질문과 답 삭제" }).click();
-  const d = dlg(page, "자소서 질문과 답 삭제");
+  await expect(d).toContainText("질문 3개 · 학생 답 0개가 삭제됩니다");
+  await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T1}, ${ANS})`;
+  await d.getByRole("button", { name: "삭제" }).click();
+  await expect(d).toContainText("그사이 학생이 답을 더 써 0개에서 1개가 되었습니다. 질문 3개 · 학생 답 1개가 삭제됩니다");
+  for (const w of [1707, 1280] as const) await prPhoto(page, 0, `iq-reset-again-${w}`, w);
+  await d.getByRole("button", { name: "취소" }).click();
+  await expect(page.getByText(ANS).first(), "취소하면 그사이 쓴 답이 보임").toBeVisible();
+  expect(await count()).toEqual({ q: 1, a: 1 });
+  await page.getByRole("button", { name: "자소서 질문과 답 삭제" }).click();
   await expect(d).toContainText("질문 3개 · 학생 답 1개가 삭제됩니다");
   await shot(page, "06_초기화_확인창", false);
   await d.getByRole("button", { name: "삭제" }).click();

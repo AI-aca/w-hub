@@ -569,6 +569,19 @@ Deno.test({ name: "동시 저장(틀): 학생 자소서 두 창·학생 저장�
       ok(sv.status === 200 || (sv.status >= 400 && sv.status < 500), `답 저장 ${sv.status}`);
       eq(await iqLeft(track), { q: 0, a: 0 }, "초기화 뒤 질문·답 0");
     } });
+  // 답 0개라고 묻고 지우는 순간 학생이 첫 답을 쓰면: 지워지거나(답은 저장 안 됨) 남거나(답이 남음) 둘 중 하나 — 저장됐다고 한 답이 지워지는 일은 없음(전수조사 169)
+  await race(["admIqReset", "stuIqSave"], { rounds: 8,
+    setup: async (i) => {
+      const a = await freshLink(`가상초기화영${i}`);
+      await sql`insert into admission.interviews (track_id, kind, questions_json, model, created_by) values (${a.track}, 'ps', ${sql.json(QS)}, 'gasang-model', 'sad@test.kr')`;
+      return a;
+    },
+    calls: [({ track }) => W(T.owner, "admIqReset", { track_id: track, kind: "ps", answers: 0 }), ({ link }) => P("stuIqSave", link, { kind: "ps", items: [{ title: QT, answer: "가상 첫 답" }] })],
+    check: async ([rs, sv], { track }) => {
+      const left = await iqLeft(track);
+      if (sv.status === 200) eq([rs.status, rs.json.code, left.a], [409, "answers_grew", 1], "저장된 답은 남음");
+      else eq([rs.status, sv.status, left], [200, 409, { q: 0, a: 0 }], "먼저 지웠으면 저장이 막힘");
+    } });
   await race(["admIqReset"], { rounds: 3, statuses: [200, 404],
     setup: (i) => iqSetup(i, "둘"),
     calls: [T.owner, T.owner].map((t) => ({ track }: { track: number }) => W(t, "admIqReset", { track_id: track, kind: "ps" })),

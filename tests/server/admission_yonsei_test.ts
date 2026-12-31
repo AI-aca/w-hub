@@ -238,7 +238,7 @@ Deno.test({ name: "옛 9자 링크(ysie): 새 링크 줄이 있으면 작업공�
   eq(closed(await P("stuHome", "gasang9ch")), CLOSED, "새 링크를 만들면 옛 링크도 막힘");
 }});
 
-Deno.test({ name: "예상질문 답 첨삭(iv_annot): 작업공간 B 도 같은 기능 · 학생 링크로 읽기 · A 에서는 404", ...opts, fn: async () => {
+Deno.test({ name: "예상질문 답 첨삭(iv_annot): 작업공간 B 도 같은 기능 · 학생 링크로 읽기 · A 에서는 404 · 묻는 사이 답이 늘면 질문과 답을 삭제하지 않음", ...opts, fn: async () => {
   const QS = [{ qNum: 1, mainCategory: "가상 대분류", subCategory: "가상 중분류", subTitle: "가상 소제목", mainQuestion: "가상 면접 질문", intention: "가상 의도", tailQuestions: [] }];
   const TT = "📝 Q1. [가상 대분류 - 가상 중분류] 가상 소제목";
   await sql`insert into admission.interviews (track_id, kind, questions_json) values (${K.F1}, 'record', ${sql.json(QS)})`;
@@ -249,6 +249,10 @@ Deno.test({ name: "예상질문 답 첨삭(iv_annot): 작업공간 B 도 같은 
   const a = ok200(await Y(T.yed, "admIqAnnotSave", base));
   eq((ok200(await Y(T.yvw, "admIqGet", { track_id: K.F1 })).annotations as J[]).map((x) => x.id), [a.id], "선생님 보기");
   eq((ok200(await P("stuIqGet", L.F1)).annotations as J[]).map((x) => [x.id, x.memo]), [[a.id, "가상 메모"]], "학생 링크로 읽기");
+  // 질문과 답 삭제: 확인 창이 말한 답 수보다 지금 답이 많으면 지우지 않고 새 수를 알림(전수조사 169 — 작업공간 A 와 같은 함수)
+  const g = await Y(T.owner, "admIqReset", { track_id: K.F1, kind: "record", answers: 0 });
+  eq([g.status, g.json.code, /0개에서 1개가 되었습니다/.test(g.json.error)], [409, "answers_grew", true]);
+  eq((ok200(await Y(T.yvw, "admIqGet", { track_id: K.F1 })).answers as J[]).length, 1, "답은 그대로");
 }});
 
 Deno.test({ name: "검수 L-3: 작업공간 B 의 기출 자료 줄은 보기·고치기·숨기기 모두 404(입학요강 줄은 됨)", ...opts, fn: async () => {
