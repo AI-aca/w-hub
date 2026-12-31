@@ -39,7 +39,7 @@ import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { E, extraAgain, extraLate, extraOk, extraReady, linesOf, loadExtra, PLAN_F, type PlanF, planOf } from "./report_extra";
-import { changedCells, goneRows, openWas, type Was, wasBand, wasHead, wasKey, wasSpec } from "./report_sent";
+import { changedCells, goneRows, openWas, twoWords, type Was, wasBand, wasHead, wasKey, wasSpec } from "./report_sent";
 
 const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0 };
 
@@ -201,7 +201,7 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
         <td>${r ? nw(r.summary.saved ? "직접 씀" : "자동 글") : "-"}</td>
         <td>${!r ? "-" : got ? html`${nw("3줄 가운데")} ${nw(`${n}줄 씀`)}` : "…"}</td>
         <td>${sent ? nw(sent) : !r ? "-" : got ? "안 보냄" : "…"}</td>${changedCells(V, app, d, s)}
-        ${ed ? html`<td>${r ? html`<button class="btn sm" aria-label=${`${s.name} ${WRITE}`} @click=${() => summaryEditor(app, r, k, kn)}>${WRITE}</button>` : "-"}</td>` : nothing}</tr>`; })}
+        ${ed ? html`<td>${r ? html`<button class="btn sm" aria-label=${`${s.name} ${WRITE}`} @click=${() => summaryEditor(app, r, k, kn)}>${twoWords(WRITE)}</button>` : "-"}</td>` : nothing}</tr>`; })}
       ${goneRows(V, app, d, ed)}</tbody>
   </table></div>
     <p class="note" style="margin:0;padding:var(--sp-2) var(--sp-3)" data-testid="rep-mean">${mean}: 수학과 과학 점수를 그 시험의 환산 비율(처음 값 수학 60% + 과학 40%)로 바꾼 점수의 평균입니다.</p></div>`;

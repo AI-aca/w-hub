@@ -65,14 +65,18 @@ async function narrow(page: Page): Promise<void> {
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(page.locator(".tbox").filter({ has: kids(page) })).toHaveAttribute("data-fit-w", /^9\d\d$/, LOAD);
     const got = await kids(page).evaluate((t: HTMLTableElement) => {
-      const lines = (c: Element) => { const r = document.createRange(); r.selectNodeContents(c); return new Set([...r.getClientRects()].filter((q) => q.width).map((q) => Math.round(q.top / 6))).size; };
+      const lines = (c: Element) => { // 글자가 놓인 줄 수(단추 상자는 세지 않음)
+        const tops = new Set<number>(), w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent!.trim()) { const r = document.createRange(); r.selectNodeContents(n); for (const q of r.getClientRects()) if (q.width > 1) tops.add(Math.round(q.top / 6)); }
+        return tops.size;
+      };
       const box = t.closest<HTMLElement>(".tbox")!, at = [...t.tHead!.rows[0].cells].map((c) => c.textContent!.trim().replace(/[▲▼]/g, "").trim()), i = (w: string) => at.findIndex((x) => x.startsWith(w));
       const most = (w: string) => Math.max(...[...t.tBodies[0].rows].map((r) => lines(r.cells[i(w)])));
-      return { over: Math.round(t.getBoundingClientRect().width - box.clientWidth), roll: box.classList.contains("fit-roll"), 이름: most("학생"), 총평: most("총평"), 계획: most("실행 계획"), 날: most("보낸 날"), cls: t.className, w: [...t.tHead!.rows[0].cells].map((c) => Math.round(c.getBoundingClientRect().width)).join(" ") };
+      return { over: Math.round(t.getBoundingClientRect().width - box.clientWidth), roll: box.classList.contains("fit-roll"), 이름: most("학생"), 총평: most("총평"), 계획: most("실행 계획"), 날: most("보낸 날"), 표시: most("보낸 뒤"), 그때: most("보낸 때 것"), 쓰기: most("총평·계획 쓰기"), cls: t.className, w: [...t.tHead!.rows[0].cells].map((c) => Math.round(c.getBoundingClientRect().width)).join(" ") };
     });
     console.log("목록 1280", wide ? "넓은 글꼴" : "이 글꼴", JSON.stringify(got));
     await page.screenshot({ path: test.info().outputPath(`목록_1280_${wide ? "넓은글꼴" : "그대로"}.png`) });
-    expect({ over: Math.max(0, got.over), 이름: got.이름, 총평: got.총평, 날: got.날, 계획: Math.max(2, got.계획) }, wide ? "넓은 글꼴 흉내" : "이 PC 글꼴").toEqual({ over: 0, 이름: 1, 총평: 1, 날: 1, 계획: 2 });
+    expect({ over: Math.max(0, got.over), 이름: got.이름, 총평: got.총평, 날: got.날, 계획: Math.max(2, got.계획), 단추: Math.max(2, got.표시, got.그때, got.쓰기) }, wide ? "넓은 글꼴 흉내" : "이 PC 글꼴").toEqual({ over: 0, 이름: 1, 총평: 1, 날: 1, 계획: 2, 단추: 2 });
   }
   await page.reload();
   await expect(kids(page)).toContainText(MARK, LOAD);
