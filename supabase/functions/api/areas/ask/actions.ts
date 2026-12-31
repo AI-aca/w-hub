@@ -1,6 +1,7 @@
-// 물어보기(챗봇) ① 사용법 답 · ② 화면 찾기. 읽기만 한다 — 자료를 바꾸는 명령은 없다.
+// 물어보기(챗봇) ① 사용법 답 · ② 화면 찾기 · ③ 말로 열기(화면 · 학생 · 그 학생의 그 화면 — lib/ask_open.ts · ask_kids.ts). 읽기만 한다 — 자료를 바꾸는 명령은 없다.
 //   물음 → 안내 글에서 찾기(lib/ask_find.ts, AI 없음) → 걸음 글 그대로 + 그림 이름 + 갈 주소. 찾지 못하면 못 찾았다고 한다.
 //   볼 수 있는가 = 위 띠 메뉴와 같은 판정(lib/area_open.ts menuAreas): 메뉴에 없는 화면은 답에도 없고, 있다는 말도 하지 않는다.
+//   학생은 이 사람이 열 수 있는 학생만 찾고, 학생이 든 물음은 AI 로 보내지 않는다. open = 바로 열 주소(갈 곳이 하나로 분명할 때만, 아니면 빈 글).
 //   AI 는 켜 두었을 때만, 찾기가 자신 없을 때만 제목 하나를 고른다(lib/ask_ai.ts). 실패하면 찾기 결과로 답한다.
 import { menuAreas } from "../../lib/area_open.ts";
 import { log } from "../../lib/audit.ts";
@@ -8,14 +9,19 @@ import { type AiKey, geminiJson } from "../../lib/admission_ai.ts";
 import { ASK_AI, askPrompt, askReady, pickOf } from "../../lib/ask_ai.ts";
 import { ASK_TASKS, type AskTask } from "../../lib/ask_data.ts";
 import { find, type Hit, seeScreen, type See, seeTask } from "../../lib/ask_find.ts";
+import { type Found, kidsIn, linksOf } from "../../lib/ask_kids.ts";
+import { aim, screenAsk } from "../../lib/ask_open.ts";
 import { ASK_MENUS, ASK_SCREENS, type AskScreen } from "../../lib/ask_screens.ts";
+import type { Tx } from "../../lib/db.ts";
 import { type Need, ROLE_RANK } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { chars, fail, str } from "../../lib/util.ts";
 
 const MAX_Q = 300, AI_MS = 15_000;
-const AREAS = [...new Set([...ASK_SCREENS.flatMap((s) => s.any.map(([a]) => a)), ...ASK_TASKS.flatMap((t) => (t.need ? [t.need[0]] : []))])];
+const AREAS = [...new Set(["students", "admission", ...ASK_SCREENS.flatMap((s) => s.any.map(([a]) => a)), ...ASK_TASKS.flatMap((t) => (t.need ? [t.need[0]] : []))])];
 const NONE = "사용 안내에서 찾지 못했습니다. 다른 말로 물어보시거나 [사용 안내]를 열어 보세요. 권한이 필요한 일이면 관리자에게 물어보세요.";
+/** 답의 꼴(칸은 늘 다 있음) */
+const BLANK = { ok: true, kind: "none", answer: NONE, guide: null as unknown, screens: [] as unknown[], students: [] as unknown[], more: [] as unknown[], open: "", via: "find" };
 const NEAR = "딱 맞는 안내는 찾지 못했습니다. 비슷한 것입니다.";
 
 /** 이 주소를 이 사람이 열 수 있는가. 메뉴 이름만 있는 주소(class)는 그 메뉴에 볼 화면이 하나라도 있으면 된다 */
@@ -32,13 +38,33 @@ const guideOf = (t: AskTask, best: number, v: See) => ({
   steps: t.steps.map((s, i) => ({ n: i + 1, text: s.text, ...(s.clip ? { clip: s.clip } : {}), ...(s.to && canGo(s.to, v) ? { href: link(s.to, v) } : {}) })),
 });
 const screenOf = (s: AskScreen, v: See) => ({ menu: ASK_MENUS[s.menu], name: s.name, href: link(s.to, v) });
+/** 찾기 결과 그대로 답(안내 · 화면 · 비슷한 것 · 못 찾음) */
+function plainReply(q: string, v: See, here?: string) {
+  const f = find(q, v, here), [t, ...rest] = f.tasks, screens = f.screens.map((h) => screenOf(h.screen!, v));
+  if (t || screens.length) return { sure: true, veiled: false, reply: { ...BLANK, kind: t ? "guide" : "screen", answer: t ? "사용 안내에서 찾았습니다." : "이 화면입니다.", guide: t ? guideOf(t.task!, t.step, v) : null, screens, more: rest.map((h) => brief(h, v)) } };
+  const near = f.near.map((h) => brief(h, v));
+  return { sure: false, veiled: f.veiled, reply: { ...BLANK, kind: near.length ? "near" : "none", answer: near.length ? NEAR : NONE, more: near } };
+}
 const brief = (h: Hit, v: See) => (h.task ? { key: h.task.id, menu: menuName(h.task.menu), title: h.task.title } : screenOf(h.screen!, v));
+
+/** 학생 이름이 든 물음의 답. 하는 법을 물었으면 안내 + 그 학생, 아니면 그 학생의 그 화면 */
+async function kidReply(tx: Tx, got: Found, v: See, here?: string): Promise<Record<string, unknown>> {
+  const a = aim(got.rest), { links, more, hidden } = await linksOf(tx, got.kids, a, v);
+  if (a.guide || hidden || (!a.bare && !a.to.length)) { // 하는 법 · 학생 화면에 없는 일 · 볼 수 없는 화면(셋을 가르지 않음 — 있다는 것을 알리지 않음): 이름을 빼고 안내에서 찾는다
+    const { reply } = plainReply(got.rest, v, here);
+    return reply.kind === "none" ? { ...reply, kind: "student", answer: "말씀하신 것은 찾지 못했습니다. 학생은 여기서 엽니다.", students: links } : { ...reply, students: links };
+  }
+  const many = got.kids.length > 1, one = got.one && links.length === 1 && a.clean;
+  return { ...BLANK, kind: "student", students: links, open: one ? links[0].href : "", answer: many
+    ? `학생이 둘 이상입니다. 맞는 학생을 고르세요.${more ? ` ${more}줄이 더 있어 학교나 번호를 같이 적으면 좁혀집니다.` : ""}` : links.length > 1 ? "어느 화면을 열까요?" : one ? `${links[0].at} 화면을 엽니다.` : "이 학생이 맞으면 누르세요." };
+}
 
 type Ask = { reply: Record<string, unknown> } | { reply: Record<string, unknown>; ai: { key: AiKey; q: string }; v: See };
 
 export default [
   /** 보냄: { ws, q(300자까지), menu(지금 보는 메뉴, 없어도 됨) } 또는 { ws, key(답의 more 에서 고른 안내) }
-   *  받음: { ok, kind: guide|screen|near|none, answer, guide{ key, menu, title, best, steps[{ n, text, clip, href }] }, screens[{ menu, name, href }], more[], via: find|ai } */
+   *  받음: { ok, kind: guide|screen|student|near|none, answer, guide{ key, menu, title, best, steps[{ n, text, clip, href }] }, screens[{ menu, name, href }],
+   *         students[{ name, school, center, entry_year, archived, at(열리는 곳), href }], more[], open(바로 열 주소, 없으면 ""), via: find|ai } */
   defineAction({
     name: "guideAsk", who: "user",
     run: async ({ tx, me, body }): Promise<Ask> => {
@@ -52,16 +78,18 @@ export default [
       const v: See = { ws, owner: me.is_owner, can: (a, n) => !!mine[a] && ROLE_RANK[mine[a].role] >= ROLE_RANK[n as Need] };
       if (picked) { // 고른 안내 하나. 볼 수 없는 것과 없는 것은 같은 답(있다는 것을 알리지 않음)
         const p = ASK_TASKS.find((x) => x.id === picked && seeTask(x, v));
-        return { reply: { ok: true, kind: p ? "guide" : "none", answer: p ? "고른 안내입니다." : NONE, guide: p ? guideOf(p, 0, v) : null, screens: [], more: [], via: "find" } };
+        return { reply: { ...BLANK, kind: p ? "guide" : "none", answer: p ? "고른 안내입니다." : NONE, guide: p ? guideOf(p, 0, v) : null } };
       }
       const here = Object.keys(ASK_MENUS).find((m) => m === body.menu); // 아는 메뉴만(그 메뉴 것을 조금 먼저)
-      const f = find(q, v, here), [t, ...rest] = f.tasks, screens = f.screens.map((h) => screenOf(h.screen!, v));
-      if (t || screens.length) {
-        return { reply: { ok: true, kind: t ? "guide" : "screen", answer: t ? "사용 안내에서 찾았습니다." : "이 화면입니다.", guide: t ? guideOf(t.task!, t.step, v) : null, screens, more: rest.map((h) => brief(h, v)), via: "find" } };
+      const got = await kidsIn(tx, ws, q, mine);
+      if (got) return { reply: await kidReply(tx, got, v, here) };
+      const go = screenAsk(q, v, here);
+      if (go) {
+        const only = go.menu ? { menu: ASK_MENUS[go.menu], name: ASK_MENUS[go.menu], href: link(go.menu, v) } : go.only ? screenOf(go.only, v) : null;
+        return { reply: { ...BLANK, kind: "screen", answer: only ? "이 화면을 엽니다." : "이름이 비슷한 화면이 여럿입니다. 열 것을 고르세요.", screens: only ? [only] : go.many.map((s) => screenOf(s, v)), open: only?.href ?? "" } };
       }
-      const near = f.near.map((h) => brief(h, v));
-      const reply = { ok: true, kind: near.length ? "near" : "none", answer: near.length ? NEAR : NONE, guide: null, screens: [], more: near, via: "find" };
-      const ai = f.veiled ? null : await askReady(tx, me.email, ws, q);
+      const { sure, veiled, reply } = plainReply(q, v, here);
+      const ai = sure || veiled ? null : await askReady(tx, me.email, ws, q);
       if (!ai) return { reply };
       await log(tx, me.email, ASK_AI, { chars: chars(q) }, ws); // 물음 글은 남기지 않는다(글자 수만)
       return { reply, ai, v };

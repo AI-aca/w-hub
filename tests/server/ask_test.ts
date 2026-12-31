@@ -4,6 +4,7 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
+import "./ask_open_test.ts"; // 말로 여는 것(화면 · 학생)(CI 는 이 파일이 불러 함께 돈다)
 import { race, same, watch } from "./race.ts";
 import { ASK_TASKS } from "../../supabase/functions/api/lib/ask_data.ts";
 import { find, type Hit, type See, seen, seeScreen } from "../../supabase/functions/api/lib/ask_find.ts";
