@@ -8,6 +8,8 @@
 -- 있는 자료는 고치지 않는다. 다시 실행해도 같다. 0052 · 0055 · 0059 를 다시 실행하면 이 파일도 다시 실행해야 한다(term_rounds 가 전 규칙으로 돌아가므로).
 -- 되돌리기: 0059 의 'create or replace view class.term_rounds …' 문장을 다시 실행한 뒤 drop view class.term_mock_plan;
 
+-- 점수가 있는지는 응시 한 줄마다 점수 하나만 찾는다: item_scores 를 join 하면 시험마다 점수 표를 처음부터 훑어 6만 7천 줄에서 1초가 걸렸다(검수가 잼. tests/server/term_rounds_speed_test.ts).
+
 set lock_timeout = '5s';
 
 create or replace view class.term_mock_plan with (security_invoker = true) as
@@ -24,11 +26,11 @@ with cand as (
             or exists (select 1 from class.term_mocks m2 join class.terms t2 on t2.id = m2.term_id where t2.course_id = c.id and m2.assessment_id = a.id))
           and coalesce(a.date, cm.on_date) between coalesce(t.starts_on, '-infinity'::date) and coalesce(t.ends_on, 'infinity'::date)))
 ), seen as (
-  select cand.*, exists (select 1 from assess.attempts x join class.enrollments e on e.course_id = cand.course_id and e.student_id = x.student_id join assess.item_scores s on s.attempt_id = x.id
-                          where x.assessment_id = cand.assessment_id and x.kind = 'mock' and s.score is not null) as taken from cand
+  select cand.*, exists (select 1 from assess.attempts x join class.enrollments e on e.course_id = cand.course_id and e.student_id = x.student_id
+                          where x.assessment_id = cand.assessment_id and x.kind = 'mock' and (select true from assess.item_scores s where s.attempt_id = x.id and s.score is not null limit 1)) as taken from cand
 ), mine as (
   select seen.* from seen
-   where taken or not exists (select 1 from assess.attempts x join assess.item_scores s on s.attempt_id = x.id where x.assessment_id = seen.assessment_id and x.kind = 'mock' and s.score is not null)
+   where taken or not exists (select 1 from assess.attempts x where x.assessment_id = seen.assessment_id and x.kind = 'mock' and (select true from assess.item_scores s where s.attempt_id = x.id and s.score is not null limit 1))
 ), one as (
   -- 같은 번호가 둘이면 손으로 정한 번호가 먼저, 나머지는 맨 뒤 번호로
   select mine.*, row_number() over (partition by term_id, want order by auto, assessment_id) as dup, max(want) over (partition by term_id) as top from mine
