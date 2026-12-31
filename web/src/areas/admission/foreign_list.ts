@@ -3,6 +3,7 @@
 //   센터 칸·센터 고르기는 두지 않는다(작업공간 B 는 센터 1곳, E-8 ①). 점수는 160점(서버가 매긴 값만 보임), 정렬은 원본 동점자 비교(compareForeign) 그대로.
 //   반별 인원: 숨긴 학생(끝낸 등록·보관 학생)은 '끝낸 학생도 보기'를 켰을 때만 셈 · 학년도는 조건 줄에서 고른 것(원본 renderDashboardSummary).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { NO_PT } from "../../shared/core/adm_pt";
 import { api } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
 import { errMsg, nw, ymd } from "../../shared/ui/ui";
@@ -50,7 +51,7 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: targetCell },
     { key: "p", label: "생기부 점수", num: true, high: true, value: (r) => rank.get(r.track_id) ?? null,
-      cell: (r) => (scored(r) ? html`<b>${one(foPt(r.last!.total!))}</b>` : html`<span class="note">진단 전</span>`) },
+      cell: (r) => (scored(r) ? html`<b>${one(foPt(r.last!.total!))}</b>` : html`<span class="note">${r.last?.engine === "foreign" ? NO_PT : "진단 전"}</span>`) },
     { key: "tb", label: TIE, value: (r) => (scored(r) ? foTie(r.tb_string ?? "") : null), cell: (r) => (scored(r) ? html`<span title=${tieTitle(r.tb_string ?? "")} style="white-space:nowrap">${foTie(r.tb_string ?? "")}</span>` : DASH) },
     // 이 학생 생기부가 맞는지(이름 · 학교)와 성적 주의는 다른 것이라 칸을 나눔(한 칸에 한 가지, 12-30)
     { key: "ck", label: "생기부 확인", value: (r) => (scored(r) && r.last!.owner_ask ? 1 : null), cell: (r) => (scored(r) && r.last!.owner_ask ? one(askChip()) : DASH) },

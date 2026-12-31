@@ -532,7 +532,7 @@ Deno.test({ name: "이어서 하기: 영역마다 권한이 줄면·영역이 �
     ["scores_weekly", "리포트 총평 저장", { term: I.term, k: 1 }, tg("report")],
     ["scores_weekly", "커트라인 저장", { term: I.term }, tg("report")],
     ["scores_weekly", "지망 학교 저장", { term: I.term }, tg("dash")],
-    ["scores_weekly", "모의고사 만점", { session_id: I.last }, tg("mockscore")],
+    ["scores_weekly", "모의고사 만점", { session_id: I.last }, { menu: "class", params: { term_id: I.term } }],
     ["scores_mock", "모의 시험 설정", { id: I.m1 }, { menu: "mock", screen: "settings", params: { id: I.m1 } }],
     ["scores_mock", "모의 가져오기", { id: I.m1 }, { menu: "mock", screen: "input", params: { id: I.m1 } }],
   ] as [string, string, J, J][]) eq(await goOf(area, act, d), want, `${act} ${JSON.stringify(d)}`);

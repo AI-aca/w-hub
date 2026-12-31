@@ -7,6 +7,7 @@
 // 학교 이름·문자 머리말 같은 기관 고유 글자는 여기에 적지 않는다(모두 매개변수·DB 값으로 받는다).
 // 일부러 다름(원본이 오류를 내는 입력만): 성적 칸에 글자가 아닌 값(숫자·참거짓)이 오면 원본은 멈추고 여기서는 글자로 바꿔 읽는다.
 
+import { NO_PT } from "./adm_pt.ts";
 type Obj = Record<string, unknown>;
 /** 원본의 `x || {}` 뒤 칸 읽기와 같은 결과(글자·숫자에서 칸을 읽으면 undefined) */
 const rec = (x: unknown): Obj => (x && typeof x === "object" ? x as Obj : {});
@@ -81,17 +82,18 @@ export function foreignColumns(s: ForeignScore): { total: number; tb_string: str
 }
 
 /** 목록 글자 '158.8 점 (A-B-미정-A) 🚨' — 원본 totalScore 와 같은 모양(동점자는 앞 4칸) */
-export function scoreText(total: number, tbString: string, alert: boolean): string {
+export function scoreText(total: number | null, tbString: string, alert: boolean): string {
+  if (total == null) return NO_PT; // 옮겨 온 기록은 점수가 빌 수 있다(근거가 비었거나 깨진 것 — tools/migrate/jobs/ysie_derive.ts basisOf)
   const s = `${total.toFixed(1).replace(".0", "")} 점 (${tbString.split("-").slice(0, 4).join("-")})`;
   return alert ? s + " 🚨" : s;
 }
 
 /** 160점 글자('158.8점') · 점수가 같을 때 견주는 성적 네 개(3학년 2학기 국어 · 사회, 3학년 1학기 국어 · 사회) — 한 칸에 둘을 묶지 않고 따로 적는다 */
-export const foPt = (total: number): string => `${total.toFixed(1).replace(".0", "")}점`;
+export const foPt = (total: number | null): string => total == null ? NO_PT : `${total.toFixed(1).replace(".0", "")}점`;
 export const foTie = (tb: string): string => tb.split("-").slice(0, 4).join("-");
 export const TIE = "동점일 때 보는 성적";
 /** 알림 글('생기부 점수 158.8점 · 동점일 때 보는 성적 A-B-미정-A') — 화면의 두 칸 이름과 같은 말. scoreText 는 원본과 견주는 글이라 그대로 둔다 */
-export const scoreSay = (total: number, tb: string, alert: boolean): string => `생기부 점수 ${foPt(total)} · ${TIE} ${foTie(tb)}${alert ? " · 주의(영어 또는 국어 · 사회에 B 이하)" : ""}`;
+export const scoreSay = (total: number | null, tb: string, alert: boolean): string => total == null ? `생기부 ${NO_PT}` : `생기부 점수 ${foPt(total)} · ${TIE} ${foTie(tb)}${alert ? " · 주의(영어 또는 국어 · 사회에 B 이하)" : ""}`;
 
 /** 원본 calculateRecordScore 와 같은 모양의 결과(진단 기록 scores_json 에 그대로 둔다) */
 export function calculateRecordScore(data: ForeignRecord) {
