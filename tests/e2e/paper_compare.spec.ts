@@ -53,7 +53,7 @@ const paperOf = (h: string) => {
 };
 /** 화면 요약 상자: 이름 · 차례를 종이의 네 칸과 맞춤(일부러 다름) → 값만 따로 견줌 */
 const SUM = /<div class="rs-card rs-sum">[\s\S]*?<\/dl>\s*<\/div>/;
-const sumOf = (h: string) => { const x = SUM.exec(h)?.[0] ?? ""; return { n: /<b>(\d+)/.exec(x)?.[1], ...Object.fromEntries([...x.matchAll(/<dt>(.*?)<\/dt><dd>([\s\S]*?)<\/dd>/g)].map((m) => [m[1], txt(m[2]).join(" ")])) }; };
+const sumOf = (h: string) => { const x = (SUM.exec(h)?.[0] ?? "").replace(/<\/?span[^>]*>/g, ""); /* span = 값 하나("단답형 6")가 갈리지 않게 묶은 것 — 글자만 견줌 */ return { n: /<b>(\d+)/.exec(x)?.[1], ...Object.fromEntries([...x.matchAll(/<dt>(.*?)<\/dt><dd>([\s\S]*?)<\/dd>/g)].map((m) => [m[1], txt(m[2]).join(" ")])) }; };
 const cols = (h: string) => [...h.matchAll(/<col(?: style="width:(\d+)px")?>/g)].map((m) => m[1] ?? "");
 // 화면 표 열 너비 — 일부러 다름(총괄 msg_14fc9f317c60): 원본 너비에서 번호 72px, 짧은 열은 최소 104px(영어 출처 96px). 원본 계산 colW 는 최소를 넘으면 그대로라 max(원본, 새 최소) 와 같다
 const screenCols = (o: string[], eng: boolean) => o.map((w, i) => (i === 0 ? "72" : w && String(Math.max(Number(w), (eng ? [0, 104, 104, 96, 104] : [0, 104, 104, 104])[i] ?? 0))));
