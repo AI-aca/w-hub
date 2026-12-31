@@ -45,6 +45,8 @@ const Y = Number(kst().slice(0, 4));
 /** 내신 · 기출 자료의 해 = 학교 학년도(3월에 넘어감). 1 · 2월에는 Y − 1 */
 const NY = thisSchoolYear();
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
+/** 오늘에서 n 일 뒤(음수 = 앞). 학기 · 수업 날은 달력 해가 아니라 이것으로 만든다 — 1 · 2월에 돌리면 '올해' 안에 지난 수업이 없다 */
+const day = (n: number) => ymd(new Date(Date.parse(kst() + "T00:00:00Z") + n * 864e5));
 const card = (h: J, key: string): J => (h.cards as J[]).find((c) => c.key === key) ?? { value: "(카드 없음)", note: "", go: null, key: "" };
 const todoOf = (h: J, key: string): J => (h.todos as J[]).find((x) => x.key === key) ?? { total: -1, items: [] };
 
@@ -81,7 +83,7 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   // 실전특강: 과정·이번 학기·반 6·과목 3·강사 2(하나는 tw 계정과 연결)·지난 12회 + 앞으로 2회·수강생 300·기록 수천
   ok200(await W(T.owner, "classSetup", { kind: "course", name: "가상 영재반" }));
   I.course = (await W(T.owner, "classMeta")).json.courses[0].id;
-  ok200(await W(T.owner, "classSetup", { kind: "term", course_id: I.course, name: "이번 학기", starts_on: `${Y}-01-01`, ends_on: `${Y}-12-31` }));
+  ok200(await W(T.owner, "classSetup", { kind: "term", course_id: I.course, name: "이번 학기", starts_on: day(-100), ends_on: day(40) }));
   for (const [n, c] of [["대수", "수학"], ["기하", "수학"], ["물리", "과학"]]) ok200(await W(T.owner, "classSetup", { kind: "subject", course_id: I.course, name: n, category: c }));
   for (let k = 1; k <= 6; k++) ok200(await W(T.owner, "classSetup", { kind: "class", course_id: I.course, name: `W${k}반` }));
   ok200(await call({ action: "staffSave", token: T.owner, ws: "weiz", name: "담당강사", email: "tw@test.kr" }));
@@ -90,11 +92,9 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   I.term = meta.terms[0].id;
   const cls = (meta.classes as J[]).map((c) => c.id as number), subs = (meta.subjects as J[]).map((s) => s.id as number);
   const tw = (meta.staff as J[]).find((s) => s.name === "담당강사")!.id, oth = (meta.staff as J[]).find((s) => s.name === "다른강사")!.id;
-  const today = new Date(kst() + "T00:00:00Z");
   // 시작 00:00 = 오늘 수업도 늘 '시작한 수업'(홈은 시작 시각이 지난 수업부터 미입력으로 셈 — 아침에 돌려도 같은 결과)
-  const dates = Array.from({ length: 14 }, (_, i) => ymd(new Date(today.getTime() + (i - 12) * 7 * 864e5))); // 지난 12회(오늘 포함 여부 상관없이 과거) + 앞으로 2회
+  const dates = Array.from({ length: 14 }, (_, i) => day((i - 12) * 7)); // 지난 12회(오늘 포함 여부 상관없이 과거) + 앞으로 2회
   for (const [i, d] of dates.entries()) {
-    if (d.slice(0, 4) !== String(Y)) continue;
     const [s] = await sql`insert into class.sessions (term_id, on_date, start_t, end_t, week_label, mock) values (${I.term}, ${d}, '00:00', '03:00', ${`${i + 1}주`}, ${i % 3 === 2}) returning id::int as id`;
   // 진도(수학 줄) 주차에 이어진 수업 — 이어지지 않으면 '미입력'이 아니라 '정할 것이 남은 수업'으로 센다
     const [wk] = await sql`insert into class.weeks (term_id, category, no, label) values (${I.term}, '수학', ${i + 1}, ${`${i + 1}주`}) returning id`;
@@ -482,7 +482,7 @@ Deno.test({ name: "이어서 하기: 영역마다 권한이 줄면·영역이 �
   cases.push({ area: "analysis", menu: "naesin", make: () => W(T.rx, "anaSave", { ...pk, questions: [{ no: "1", content: "가상" }] }).then(ok200),
     del: () => W(T.rx, "anaDelete", pk).then(ok200) });
   cases.push({ area: "scores_weekly", menu: "class", make: async () => {
-    sess = (await sql`insert into class.sessions (term_id, on_date, start_t, end_t, week_label) values (${I.term}, ${`${Y}-12-30`}, '18:30', '21:30', '가상') returning id::int as id`)[0].id;
+    sess = (await sql`insert into class.sessions (term_id, on_date, start_t, end_t, week_label) values (${I.term}, ${day(20)}, '18:30', '21:30', '가상') returning id::int as id`)[0].id;
     await sql`insert into class.session_cells (session_id, class_id, subject_id) values (${sess}, ${I.cls[3]}, ${null})`;
     await logAs("rx", "scores_weekly", "성적 붙여넣기", { session_id: sess, class_id: I.cls[3], field: "test", count: 1 });
   }, del: () => sql`delete from class.session_cells where session_id = ${sess}` }); // 시간표에서 빠진 칸(회차는 남음)
