@@ -60,7 +60,7 @@ export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: nu
       return html`<label class="diag-qp" title=${other ? "다른 묶음에 있는 문항 — 켜면 이 묶음으로 옮깁니다" : ""}><input type="checkbox" aria-label=${`${q.no}번 묶기`} .checked=${live(f.question_ids.includes(q.id))}
         @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; f.question_ids = on ? [...f.question_ids, q.id] : f.question_ids.filter((x) => x !== q.id); }}>
         <b>${q.no}번</b> <span class="note">${plain(q.title_html, 24) || q.section}${other ? " · 다른 묶음" : ""}</span></label>`;
-    })}</div>` : html`<span class="note">문항이 아직 없습니다. 문항을 먼저 더한 뒤 묶을 수 있습니다.</span>`}</div>
+    })}</div>` : html`<span class="note">문항이 아직 없습니다. 문항을 먼저 추가한 뒤 묶을 수 있습니다.</span>`}</div>
     ${err ? html`<div class="fld full diag-err" role="alert">${err}</div>` : nothing}${moreNote(kept)}
   </div></div><div class="df">
     ${b ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => {

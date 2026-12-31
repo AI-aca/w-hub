@@ -17,11 +17,11 @@ export const AREA = "daily";
 /** 화면에서 고르는 구분 6개 */
 export type Type = "new" | "re" | "quit" | "pause" | "diag" | "pre";
 export const TYPES: readonly Type[] = ["new", "re", "quit", "pause", "diag", "pre"];
-export const TYPE_KO: Record<Type | "in" | "out", string> = { new: "신규", re: "재등록", quit: "퇴원", pause: "휴원", diag: "진단", pre: "가등록", in: "신규/재등록", out: "퇴원/휴원" };
+export const TYPE_KO: Record<Type | "in" | "out", string> = { new: "신규", re: "재등록", quit: "퇴원", pause: "휴원", diag: "진단", pre: "가등록", in: "신규·재등록", out: "퇴원·휴원" };
 export const COURSE_KO: Record<Course, string> = { regular: "정규", special: "특강", separate: "별도" };
 const KIND_OF: Record<Type, Kind> = { new: "in", re: "in", quit: "out", pause: "out", diag: "diag", pre: "pre" };
 export const FIELD_KO: Record<string, string> = {
-  day: "날짜", type: "구분", course: "유형", student_name: "학생", student_id: "명부 잇기", school_name: "학교", grade: "학년", class_name: "학급",
+  day: "날짜", type: "구분", course: "유형", student_name: "학생", student_id: "명부 학생", school_name: "학교", grade: "학년", class_name: "학급",
   amount: "금액", memo: "기록", method: "구분", note: "내용", pre_closed: "오지 않음", regular: "정규", special: "특강", separate: "별도",
   diag_fee: "진단비 기본 금액", expense_methods: "비용 구분 목록", type_help: "유형 안내 글",
 };

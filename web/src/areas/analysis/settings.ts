@@ -244,13 +244,13 @@ function codesCard(app: App): TemplateResult {
       <label>학교급<select class="sel" @change=${(e: Event) => void change({ cLevel: (e.target as HTMLSelectElement).value })}>${["중", "고"].map((l) => html`<option value=${l} .selected=${live(l === SG.cLevel)}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
       <label>종류<select class="sel" @change=${(e: Event) => void change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} .selected=${live(k === SG.cKind)}>${KIND_LABEL[k]}</option>`)}</select></label>
     </div>
-    ${wide ? nothing : html`<p class="note" style="margin:0 0 var(--sp-2)">보기만 ${qtip("선택 목록은 모든 센터가 같이 씁니다. 모든 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다.")}</p>`}
+    ${wide ? nothing : html`<p class="note" style="margin:0 0 var(--sp-2)">보기만 ${qtip("선택 목록은 전체 센터가 같이 씁니다. 전체 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다.")}</p>`}
     <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--input-line);border-radius:8px" .value=${live(text)}
       @input=${(e: Event) => { SG.cText = (e.target as HTMLTextAreaElement).value; }}
       @change=${(e: Event) => void saveCodes(app, (e.target as HTMLTextAreaElement).value, curList)}></textarea>
     ${SG.cKind === "unit" ? html`<div class="note" style="margin-top:6px">단원은 <b>[중2] 단원명 (22개정)</b> 형식으로 적습니다(칸을 벗어나면 자동 저장).</div>` : html`<div class="note" style="margin-top:6px">한 줄에 하나씩 적고 칸을 벗어나면 자동 저장됩니다.</div>`}
     ${SG.cKind === "variant" ? html`<div class="note" data-testid="variant-hint" style="margin-top:4px">문항 리포트의 변형 문항 비율은 <b>유</b>로 시작하는 값(예: 유 · 유(변형))만 변형으로 셉니다.</div>` : nothing}`,
-    "모든 센터 공통 · 위에서부터 표시 순서 · 자동 저장");
+    "전체 센터 공통 · 위에서부터 표시 순서 · 자동 저장");
 }
 
 function centerCard(app: App): TemplateResult {
@@ -285,7 +285,7 @@ export function settingsMain(app: App): TemplateResult {
     ${centerCard(app)}
     ${promptsCard(app)}
     ${aiSubjectsCard(app)}
-    ${card("존칭·오타 분석(AI)", html`<div>모든 센터 공통 · ${A.ai ? html`<span class="chip ok">키 설정됨</span>` : "키 없음(검사 안 함 — 문항 입력은 그대로 됩니다)"}</div>
+    ${card("존칭·오타 분석(AI)", html`<div>전체 센터 공통 · ${A.ai ? html`<span class="chip ok">키 설정됨</span>` : "키 없음(검사 안 함 — 문항 입력은 그대로 됩니다)"}</div>
       <div class="note">AI 키와 모델 이름은 서버 설정에서 넣습니다(화면에는 키를 보이지 않음).</div>`)}</div>`;
 }
 /** 맨 위 바로 가기: 카드가 열 장 가까이 길게 이어져 아래 것(AI 지시문 등)이 첫 화면에 보이지 않는다(찾기 시험 12-26). 누르면 그 카드로 굴린다 */

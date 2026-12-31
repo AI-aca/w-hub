@@ -1,6 +1,6 @@
 // 실전특강을 새 과정 하나부터 선생님이 하는 일 순서로 화면에서 끝까지(PC 1707) — 걸음마다 누른 수 · 새로 고쳐도 값이 남는지 · 손 계산 대조.
-//   ① 만들기 ~ 시간표: 과정 · 학기 → 과목 · 반 → 학생 넣기 · 반편성(학년 · 지난 반 · 담임, 승급/유급 후보, 담임 돌려 맡기) → 요일 틀
-//      → 학기 모의고사 잇기 → 주차 한꺼번에 만들기(3주) → 날짜별 회차(모의고사 · 해설 칸, 휴강) → 요일 틀 아래(교시 구성 · 담당 강사 · 정상주/모의고사주 · 운영 원칙)
+//   ① 만들기 ~ 시간표: 과정 · 학기 → 과목 · 반 → 학생 넣기 · 반편성(학년 · 지난 반 · 담임, 승급/유급 후보, 담임 돌려 맡기) → 요일별 시간표
+//      → 학기 모의고사 잇기 → 여러 주 수업 한꺼번에 만들기(3주) → 날짜별 수업(모의고사 · 해설 칸, 휴강) → 요일별 시간표 아래(수업 시각 · 담당 강사 · 보통 주/모의고사 보는 주 · 운영 원칙)
 //      → 수업 현황 요약(학기 계획 · 작년과 달라지는 점) · 달력 특별 일정.
 //   누른 수 = 단추·링크·탭·고르기 한 번(글자 넣기는 따로). 새로 고침 확인은 page.reload() 뒤 화면 값.
 // 준비(다른 메뉴에서 하는 일)만 서버 기능으로: 강사 둘(관리 메뉴) · 학생 명부 여섯(학생 메뉴) · 모의고사 한 회(모의고사 메뉴).
@@ -57,7 +57,7 @@ const side = (page: Page, name: string) => page.getByRole("navigation", { name: 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).or(page.locator(".tabs a, .itabs a, nav a").filter({ hasText: new RegExp(`^${name}$`) })).first();
 const card = (page: Page, h: string) => page.locator(".card", { has: page.getByRole("heading", { name: h, exact: true }) });
 async function addIn(page: Page, h: string, fill: Record<string, string>, sel: Record<string, string | { label: string }> = {}) {
-  await press(card(page, h).getByRole("button", { name: "+ 추가" }));
+  await press(card(page, h).getByRole("button", { name: `+ ${h} 추가` }));
   for (const [k, v] of Object.entries(fill)) await type(dlg(page).getByLabel(k, { exact: true }), v);
   for (const [k, v] of Object.entries(sel)) await pick(dlg(page).getByLabel(k), v);
   await press(dlg(page).getByRole("button", { name: "저장" }));
@@ -147,18 +147,18 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   const cid = (await call(request, "classMeta")).classes.filter((x: J) => x.course_id === S.course).map((x: J) => x.id);
   const kpi = (i: number) => page.locator(`.kpi[data-cls="${cid[i]}"]`);
   await expect(kpi(0).locator("[data-promo=up]")).toHaveCount(0);
-  await expect(kpi(0).locator("[data-promo=down]")).toHaveText(["↓ 유급 가상특강삼 총점 60", "↓ 유급 가상특강이 총점 70"]);
+  await expect(kpi(0).locator("[data-promo=down]")).toHaveText(["가상특강삼 합계 60", "가상특강이 합계 70"]);
   await expect(kpi(1).locator("[data-promo=down]")).toHaveCount(0);
-  await expect(kpi(1).locator("[data-promo=up]")).toHaveText(["↑ 승급 가상특강사 총점 84", "↑ 승급 가상특강오 총점 45"]);
+  await expect(kpi(1).locator("[data-promo=up]")).toHaveText(["가상특강사 합계 84", "가상특강오 합계 45"]);
   await shot(page, "04_반편성_후보", true);
   done("4. 반편성(반 · 점수 18칸 · 지난 반 · 담임)", "남음(반 · 점수 · 합 · 지난 반)", "승급/유급 후보 = 손 계산");
 
   // 5. 담임 돌려 맡기: [담임] 탭 → [담임 돌려 맡기] → 선생님 둘 맡기 → [미리보기] → [적용] → 덮어쓰기 확인
-  await press(page.getByRole("tab", { name: "학생별 담임" }));
-  await press(page.getByRole("button", { name: "담임 돌려 맡기" }));
+  await press(page.getByRole("tab", { name: "담임", exact: true }));
+  await press(page.getByRole("button", { name: "담임 차례로 나눠 주기" }));
   for (const t of [T1, T2]) { const c = dlg(page).getByLabel(`${t} 맡기`); if (!(await c.isChecked())) { clicks++; await c.check(); } }
   await press(dlg(page).getByRole("button", { name: "미리 보기" }));
-  const pv = dlg(page).getByRole("table", { name: "돌려 맡기 미리 보기" });
+  const pv = dlg(page).getByRole("table", { name: "나눠 주기 미리 보기" });
   await expect(pv.locator("tbody tr")).toHaveCount(6);
   const preview = await pv.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll("td")].map((td) => td.textContent?.trim()).join(" | ")));
   writeFileSync(`${OUT}/homeroom_preview.json`, JSON.stringify(preview, null, 1));
@@ -170,11 +170,11 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   const homes = (await call(request, "rosterList", { course_id: S.course, term_id: S.term })).rows.map((r: J) => r.homeroom_staff_id);
   expect(homes.filter(Boolean)).toHaveLength(6);
   await page.reload();
-  await expect(page.getByRole("group", { name: "선생님 고르기" })).toContainText("6", LOAD);
+  await expect(page.getByLabel("담임 고르기", { exact: true })).toContainText("6", LOAD);
   await shot(page, "06_담임_적용뒤");
   done("5. 담임 돌려 맡기 → 미리보기 → 적용", "남음(6명 모두 담임)", `미리보기 ${preview.length}줄`);
 
-  // 6. 요일 틀: [시간표] → [+ 시간대 추가] 토 10:00~12:00 · 13:00~15:00 → 칸마다 과목 · 강사
+  // 6. 요일별 시간표: [시간표] → [+ 시간대 추가] 토 10:00~12:00 · 13:00~15:00 → 칸마다 과목 · 강사
   await press(side(page, "시간표"));
   for (const [s, e] of [["10:00", "12:00"], ["13:00", "15:00"]]) {
     await press(page.getByRole("button", { name: "+ 시간대 추가" }));
@@ -196,7 +196,7 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await page.reload();
   await expect(page.locator("table.tt tbody tr")).toHaveCount(2, LOAD);
   await expect(page.locator("table.tt tbody tr").first()).toContainText("대수");
-  done("6. 요일 틀(시간대 둘 · 칸 넷)", "남음");
+  done("6. 요일별 시간표(시간대 둘 · 칸 넷)", "남음");
 
   // 7. 평가에 넣는 모의고사: [실전특강 설정] → [평가·경보 기준]. 시험 날은 모의고사의 시행일 하나만 쓰고 여기서는 보기만(12-25 — 시행일은 준비에서 넣음: 2주차 토요일)
   await press(side(page, "실전특강 설정"));
@@ -209,9 +209,9 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await expect(tm.getByLabel("2026학년도 1회 평가 · 리포트에 넣기")).toBeChecked();
   done("7. 평가에 넣는 모의고사 확인", "-");
 
-  // 8. 주차 한꺼번에 만들기: [시간표] → [주차 한꺼번에 만들기] 한 번, 몇 주 = 3(1주차 11-07 · 2주차 11-14 · 3주차 11-21) → 날짜별 회차
+  // 8. 여러 주 수업 한꺼번에 만들기: [시간표] → [여러 주 수업 한꺼번에 만들기] 한 번, 몇 주 = 3(1주차 11-07 · 2주차 11-14 · 3주차 11-21) → 날짜별 수업
   await press(side(page, "시간표"));
-  await press(page.getByRole("button", { name: "주차 한꺼번에 만들기" }));
+  await press(page.getByRole("button", { name: "여러 주 수업 한꺼번에 만들기" }));
   await type(dlg(page).getByLabel("토요일 날짜"), "2026-11-07");
   await type(dlg(page).getByLabel("몇 주"), "3");
   await expect(dlg(page).getByTestId("batch-plan")).toContainText("3주 만듦: 1주차 ~ 3주차");
@@ -220,9 +220,9 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   const rows = page.locator("table.tt tbody tr");
   await expect(rows.filter({ hasText: "11-21" })).toHaveCount(2, LOAD);
   await expect(rows).toHaveCount(6);
-  done("8. 주차 한꺼번에 만들기 3주", "-", "창 한 번에 세 주(몇 주 = 3)");
+  done("8. 여러 주 수업 한꺼번에 만들기 3주", "-", "창 한 번에 세 주(몇 주 = 3)");
 
-  // 9. 날짜별 회차: 모의고사 칸(11-14 마지막 회차 = 1회) · 해설 칸(그 뒤 첫 수업 = 1회 해설) · 휴강 추가
+  // 9. 날짜별 수업: 모의고사 칸(11-14 마지막 회차 = 1회) · 해설 칸(그 뒤 첫 수업 = 1회 해설) · 휴강 추가
   const rowOf = (date: string, time: string) => rows.filter({ hasText: date }).filter({ hasText: time });
   await expect(rowOf("11-14", "13:00~15:00")).toContainText("1회", LOAD);
   await expect(rowOf("11-21", "10:00~12:00")).toContainText("1회 해설");
@@ -234,30 +234,30 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await page.reload();
   await expect(page.locator("td.holnote")).toHaveText("가상 휴강", LOAD);
   await shot(page, "07_날짜별회차", true);
-  done("9. 날짜별 회차 확인 · 휴강 추가", "남음(휴강)", "모의고사 · 해설 칸 = 손 계산");
+  done("9. 날짜별 수업 확인 · 휴강 추가", "남음(휴강)", "모의고사 · 해설 칸 = 손 계산");
 
-  // 10. 요일 틀 아래(PR 339): 교시 구성 · 담당 강사(맡은 회차) · 정상주/모의고사주 · 운영 원칙(쓰고 칸을 떠나면 저장)
-  await press(page.getByRole("tab", { name: "요일 틀" }).or(page.getByRole("link", { name: "요일 틀", exact: true })).first());
+  // 10. 요일별 시간표 아래(PR 339): 수업 시각 · 담당 강사(맡은 회차) · 보통 주/모의고사 보는 주 · 운영 원칙(쓰고 칸을 떠나면 저장)
+  await press(page.getByRole("tab", { name: "요일별 시간표" }).or(page.getByRole("link", { name: "요일별 시간표", exact: true })).first());
   const per = page.getByTestId("tt-periods");
   for (const t of ["1교시", "10:00~12:00", "2교시", "13:00~15:00", "수업 합계", "240"]) await expect(per).toContainText(t, LOAD);
   // 손 계산: A반 대수 = 갑 3회(10시 × 3주) · 물리 = 을 3회
   const tea = page.getByTestId("tt-teachers");
-  await expect(tea.locator("tr").filter({ hasText: CLS[0] })).toContainText(`${T1} 3회`);
-  await expect(tea.locator("tr").filter({ hasText: CLS[0] })).toContainText(`${T2} 3회`);
+  await expect(tea.locator("tr").filter({ hasText: CLS[0] })).toContainText(`${T1} · 수업 3번`);
+  await expect(tea.locator("tr").filter({ hasText: CLS[0] })).toContainText(`${T2} · 수업 3번`);
   const wk = page.getByTestId("tt-weekkinds");
-  await expect(wk).toContainText("정상주 시간표 2주 · 1주차, 3주차");
-  await expect(wk).toContainText("모의고사주 시간표 1주 · 2주차");
+  await expect(wk).toContainText("보통 주 시간표 1주차 · 3주차");
+  await expect(wk).toContainText("모의고사 보는 주 시간표 2주차");
   const rule = page.getByTestId("text-tt_rules").getByLabel("운영 원칙", { exact: true });
   await type(rule, "가상 운영 원칙: 결석은 다음 주에 보충");
   await press(per);
   await page.reload();
   await expect(page.getByTestId("text-tt_rules").getByLabel("운영 원칙", { exact: true })).toHaveValue("가상 운영 원칙: 결석은 다음 주에 보충", LOAD);
   await shot(page, "08_요일틀_아래", true);
-  done("10. 요일 틀 아래 요약 · 운영 원칙", "남음(운영 원칙)", "담당 선생님 회차 · 정상주/모의고사주 = 손 계산");
+  done("10. 요일별 시간표 아래 요약 · 운영 원칙", "남음(운영 원칙)", "담당 선생님 회차 · 보통 주/모의고사 보는 주 = 손 계산");
 
   // 11. 수업 현황(PR 343): 요약의 학기 계획 · 작년과 달라지는 점(저장) · 달력 특별 일정 추가
   await press(side(page, "수업 현황"));
-  await expect(page.locator(".main")).toContainText("학기 계획", LOAD);
+  await expect(page.locator(".main")).toContainText("이번 학기 한눈에", LOAD);
   const plan = await page.locator(".main").innerText();
   writeFileSync(`${OUT}/overview_text.txt`, plan);
   const diff = page.getByLabel("작년과 달라지는 점", { exact: true });
@@ -303,14 +303,15 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible(LOAD);
   done("② 시작: [실전특강](고른 과정 · 학기 그대로)");
 
-  // 12. 진도: [진도·계획] → 진도(수학) — 주차 한꺼번에 만들기가 만든 1~3주차 줄 · 반 칸에 진도 글 → 분야 과학으로 바꿔 한 칸
+  // 12. 진도: [진도·계획] → 진도(수학) — 여러 주 수업 한꺼번에 만들기가 만든 1~3주차 줄 · 반 칸에 진도 글 → 물리로 바꿔 한 칸
   await press(side(page, "진도·계획"));
   for (const w of ["1주차", "2주차", "3주차"]) await expect(page.getByLabel(`${w} ${CLS[0]}`)).toBeVisible(LOAD);
   await type(page.getByLabel(`1주차 ${CLS[0]}`), "가상 대수 1단원 다항식");
   await typeTab(page.getByLabel(`1주차 ${CLS[1]}`), "가상 대수 1단원 다항식(B)");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
-  await pick(page.getByLabel("분야", { exact: true }), "science");
-  // PR 351(총괄 결정 12-22): 주차 한꺼번에 만들기가 과학 진도 주차도 같은 이름으로 만든다(전에는 빈 표 → 손으로 [+ 주차 추가])
+  const subSel = page.getByLabel("보기 과목", { exact: true }), subOf = async (n: string) => await subSel.locator("option").filter({ hasText: n }).first().getAttribute("value") ?? "";
+  await pick(subSel, await subOf("물리"));
+  // PR 351(총괄 결정 12-22): 여러 주 수업 한꺼번에 만들기가 과학 진도 주차도 같은 이름으로 만든다(전에는 빈 표 → 손으로 [+ 주차 추가])
   for (const w of ["1주차", "2주차", "3주차"]) await expect(page.getByLabel(`${w} ${CLS[0]}`)).toBeVisible(LOAD);
   await expect(page.getByText("주차가 없습니다.")).toHaveCount(0);
   await shot(page, "12a_진도_과학_주차");
@@ -318,23 +319,23 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await page.reload();
   await expect(page.getByLabel(`1주차 ${CLS[0]}`)).toHaveValue("가상 물리 1단원 운동", LOAD);
-  await pick(page.getByLabel("분야", { exact: true }), "math");
+  await pick(subSel, await subOf("대수"));
   await expect(page.getByLabel(`1주차 ${CLS[0]}`)).toHaveValue("가상 대수 1단원 다항식", LOAD);
   await expect(page.getByLabel(`1주차 ${CLS[1]}`)).toHaveValue("가상 대수 1단원 다항식(B)");
   await shot(page, "12_진도_수학");
-  done("12. 진도(수학 두 칸 · 과학 한 칸)", "남음(세 칸)", "수학 · 과학 1~3주차 줄 모두 주차 한꺼번에 만들기가 만들어 둠(PR 351)");
+  done("12. 진도(수학 두 칸 · 과학 한 칸)", "남음(세 칸)", "수학 · 과학 1~3주차 줄 모두 여러 주 수업 한꺼번에 만들기가 만들어 둠(PR 351)");
 
-  // 13. 수업 계획서: 보기 탭 [수업 계획서] → 대수 카드 글 칸 넷 → '작성 완료' 칩
+  // 13. 수업 계획서: 보기 탭 [수업 계획서] → 대수 카드 글 칸 넷 → '다 씀' 칩
   await press(page.getByRole("tab", { name: "수업 계획서" }));
   const syl = page.getByRole("region", { name: "대수 수업 계획서" }).or(page.locator('section[aria-label="대수 수업 계획서"]')).first();
   await expect(syl).toBeVisible(LOAD);
-  const SYLV: [string, string][] = [["목표", "가상 목표: 다항식 계산을 정확히"], ["내용", "가상 내용: 1~3주 다항식 · 인수분해"], ["정규 수업과 다른 점", "가상: 심화 문제 위주"], ["안내장 요약", "가상 요약: 다항식 심화"]];
+  const SYLV: [string, string][] = [["목표", "가상 목표: 다항식 계산을 정확히"], ["내용", "가상 내용: 1~3주 다항식 · 인수분해"], ["정규 수업과 다른 점", "가상: 심화 문제 위주"], ["학부모 안내장에 나갈 한 줄", "가상 요약: 다항식 심화"]];
   for (const [k, v] of SYLV) await typeTab(syl.getByLabel(k, { exact: true }), v);
-  await expect(syl.locator(".chip")).toHaveText("작성 완료", LOAD);
+  await expect(syl.locator(".chip")).toHaveText("다 씀", LOAD);
   await page.reload();
   for (const [k, v] of SYLV) await expect(page.locator('section[aria-label="대수 수업 계획서"]').getByLabel(k, { exact: true })).toHaveValue(v, LOAD);
   await shot(page, "13_수업계획서");
-  done("13. 수업 계획서(대수 글 칸 넷)", "남음(넷 · 작성 완료)");
+  done("13. 수업 계획서(대수 글 칸 넷)", "남음(넷 · 다 씀)");
 
   // 14. 학부모 안내장: 보기 탭 [학부모 안내장] → '(아직 넣지 않음) 설정에서 넣기' → 설정 손글 셋 → 돌아와 받는 분 · 인쇄
   await press(page.getByRole("tab", { name: "학부모 안내장" }));
@@ -372,8 +373,8 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   expect([p2.pages, ...STU.filter(([, k]) => k === 0).map(([n]) => p2.text.includes(`${n} 학생 학부모님께`)), p2.text.includes(STU[3][0])]).toEqual([3, true, true, true, false]);
   done("14. 학부모 안내장(손글 셋 · 받는 분 · 한 장 인쇄 · 반 전체 인쇄)", "남음(손글 셋)", `인쇄 종이 수 = 1장 · A반 3명 3장. 설정 머리 저장 표시: ${st14}`);
 
-  // 15. 발송 기록: 보기 [발송 기록] → 한 학생 보낸 날 · 메모 → 새로 고침
-  await pick(page.locator(".head .cond select[aria-label=\"보기\"]"), "sends");
+  // 15. 발송 기록: 탭 [안내장 발송 기록] → 한 학생 보낸 날 · 메모 → 새로 고침
+  await press(page.getByRole("tab", { name: "안내장 보낸 날 적기" }));
   await typeTab(page.getByLabel(`${STU[0][0]} 보낸 날`), "2026-11-02");
   await typeTab(page.getByLabel(`${STU[0][0]} 메모`), "가상 문자 보냄");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
@@ -384,7 +385,7 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   done("15. 안내장 발송 기록", "남음(보낸 날 · 메모)");
 });
 
-// ③ 기록 ~ 리포트: A반 대수 주간 기록(한 주 두 회차 · 엑셀 붙여넣기) → 평가 반 명단 · 관리 대상 · 엑셀 → 학생 리포트 → 보고 · 요청.
+// ③ 기록 ~ 리포트: A반 대수 주간 기록(한 주 두 회차 · 엑셀 붙여넣기) → 평가 반 명단 · 관리 대상 · 엑셀 → 학생 리포트 → 특이사항 · 요청.
 // 손 계산(아래 hand): 항목 점수 = 새 과정 기본 방식(구성 정리 문서, 항목 186: 출결 100−5×결석 수업−2×지각 수업 · 교재 100−5×미지참 수업 · 태도 100−3×지적 횟수 · 과제 A100 B60 C20 D0 평균
 //   · 적극성 발표 1회 5점, 최대 100 · 테스트 = 넣은 위클리테스트 평균) · 모의 몫 = 그 과목 원점수 ÷ 만점 × 100 · 과목 종합 = 비율 합 − 노트 미흡 1회 2점(빈 과제 · 테스트 · 모의는 빼고 남은 비율로) · 최종 = 수학 60 : 과학 40.
 type Rec = { att?: string; book?: boolean; beh?: number; hw?: string; act?: number; test?: number; nt?: number };
@@ -426,7 +427,7 @@ function hand(name: string, W: Record<string, number>, CW: Record<string, number
 }
 const f1 = (v: number) => v.toFixed(1);
 
-test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => {
+test("③ 주간 기록 ~ 특이사항 · 요청(1707)", async ({ page, request }) => {
   test.setTimeout(900_000);
   // 다른 메뉴의 일(모의고사 메뉴): 걷기 모의 문항 넷 · 응시 다섯 · 점수
   const meta = await call(request, "classMeta");
@@ -465,9 +466,9 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible(LOAD);
   done("③ 시작: [실전특강]");
 
-  // 16. 한 주 두 회차 만들기: [시간표] › 날짜별 회차 [+ 회차 추가] 11-18(수) 19:00~21:00 '2주차' → A반 칸 대수 · 갑
+  // 16. 한 주 두 회차 만들기: [시간표] › 날짜별 수업 [+ 회차 추가] 11-18(수) 19:00~21:00 '2주차' → A반 칸 대수 · 갑
   await press(side(page, "시간표"));
-  await press(tab(page, "날짜별 회차"));
+  await press(tab(page, "날짜별 수업"));
   await press(page.getByRole("button", { name: "+ 회차 추가" }));
   await type(dlg(page).getByLabel("날짜"), "2026-11-18");
   await type(dlg(page).getByLabel("주차"), "2주차");
@@ -526,14 +527,14 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await shot(page, "17_주간기록_2주차_둘째회차");
   done("17b. 주간 기록 2주차(회차 둘 — 회차 고르기로 따로)", "남음(둘째 회차 값)", "같은 주 두 회차 = 회차 고르기 칸 두 개");
 
-  // 17c. 위클리테스트: 보기 [항목별] → 항목 '테스트' → 주간 입력에서 넣은 점수가 주마다 보임
-  await press(cond.getByRole("tab", { name: "항목별", exact: true }));
+  // 17c. 위클리테스트: 보기 [한 항목씩 쓰기] → 항목 '테스트' → 주간 입력에서 넣은 점수가 주마다 보임
+  await press(cond.getByRole("tab", { name: "한 항목씩 쓰기", exact: true }));
   await pick(cond.getByLabel("항목", { exact: true }), "test");
   await expect(page.getByLabel("가상특강일 1주차 테스트", { exact: true })).toHaveValue("80", LOAD);
   await expect(page.getByLabel("가상특강이 1주차 테스트", { exact: true })).toHaveValue("60");
   await shot(page, "17c_항목별_테스트", true);
-  done("17c. 위클리테스트([항목별] › 테스트)", "-", "주간 입력에서 넣은 점수가 그대로 보임");
-  await press(cond.getByRole("tab", { name: "주간 입력", exact: true }));
+  done("17c. 위클리테스트([한 항목씩 쓰기] › 테스트)", "-", "주간 입력에서 넣은 점수가 그대로 보임");
+  await press(cond.getByRole("tab", { name: "한 주씩 쓰기", exact: true }));
 
   // 18. 3주차: [엑셀에서 붙여넣기] 과제(이름 · 등급 세 줄)
   await pickStarts(cond.getByLabel("주", { exact: true }), "3주차");
@@ -565,11 +566,11 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
       const td = await ev.locator("tbody tr").filter({ hasText: n }).locator("td").allInnerTexts();
       // 넣은 기록이 하나도 없는 학생(주간 기록 · 복습 · 모의고사 모두 없음 — 가상특강육) = 최종 '기록 없음' · 석차 '-'(총괄 12-23, 점수 셈은 그대로라 손 계산 비교는 하지 않음)
       if (!REC[n] && !MOCK[n]) {
-        expect([td[at("최종")].trim(), td[at("석차")].trim()], `${n} 기록 없음`).toEqual(["기록 없음", "-"]);
+        expect([td[at("총점")].trim(), td[at("석차")].trim()], `${n} 기록 없음`).toEqual(["기록 없음", "-"]);
         cmp.push(`${n}: 기록 없음`);
         continue;
       }
-      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("최종")]), mock: td[hd.findIndex((h) => h.startsWith("최근 모의 평균"))].trim() === "-" ? 0 : Number(td[hd.findIndex((h) => h.startsWith("최근 모의 평균"))]) }; // 응시 안 함 = '-'(모의 몫 0)
+      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("총점")]), mock: td[hd.findIndex((h) => h.startsWith("최근 모의고사"))].trim() === "-" ? 0 : Number(td[hd.findIndex((h) => h.startsWith("최근 모의고사"))]) }; // 응시 안 함 = '-'(모의 몫 0)
       const want = { alg: H[n].alg, phy: H[n].phy, final: H[n].final, mock: H[n].mock * 2 };
       cmp.push(`${n}: 대수 ${got.alg}/${want.alg.toFixed(3)} · 물리 ${got.phy}/${want.phy.toFixed(3)} · 최종 ${got.final}/${want.final.toFixed(3)} · 환산 ${got.mock}/${want.mock.toFixed(3)}`);
       expect([near(got.alg, want.alg), near(got.phy, want.phy), near(got.final, want.final), near(got.mock, want.mock)], cmp[cmp.length - 1]).toEqual([true, true, true, true]);
@@ -589,7 +590,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   const sh = (await readXlsx(new Uint8Array(readFileSync(file))))[0];
   const hd = sh.rows[0].map(String);
   const col = (h: string) => hd.indexOf(h);
-  const xl = Object.fromEntries(sh.rows.slice(1).map((r) => [String(r[col("이름")]), { final: Number(r[col("최종")]), alg: Number(r[col("대수")]), phy: Number(r[col("물리")]) }]));
+  const xl = Object.fromEntries(sh.rows.slice(1).map((r) => [String(r[col("이름")]), { final: Number(r[col("총점")]), alg: Number(r[col("대수")]), phy: Number(r[col("물리")]) }]));
   writeFileSync(`${OUT}/eval_xlsx.json`, JSON.stringify({ head: hd, rows: sh.rows.slice(1) }, null, 1));
   for (const [n] of STU.filter(([, k]) => k === 0)) expect([near(xl[n].final, H[n].final), near(xl[n].alg, H[n].alg), near(xl[n].phy, H[n].phy)], `${n} ${JSON.stringify(xl[n])}`).toEqual([true, true, true]);
   done("20. 평가 엑셀로 내보내기(A반)", "-", "파일 안 대수 · 물리 · 최종 = 손 계산");
@@ -617,7 +618,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await expect(list.locator("tbody tr")).toHaveCount(3, LOAD);
   await shot(page, "23_리포트_목록", true);
   writeFileSync(`${OUT}/report_list.txt`, await list.innerText());
-  await press(list.locator("tbody tr", { hasText: "가상특강일" }).getByRole("button", { name: "가상특강일", exact: true }));
+  await press(list.locator("tbody tr", { hasText: "가상특강일" }).getByRole("button", { name: "가상특강일 리포트 보기", exact: true }));
   const pv = page.locator("dialog.pv");
   await expect(pv.locator(".namebox")).toHaveText("가상특강일", LOAD);
   await page.waitForTimeout(800);
@@ -627,28 +628,28 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await expect(pv).toHaveCount(0, LOAD);
   done("23. 학생 리포트(A반 1차 목록 · 보기 창)");
 
-  // 24. 보고 · 요청: 특이사항 [+ 보고 쓰기] → 요청·건의 [+ 요청 쓰기] → 열어 상태 · 답글
-  await press(side(page, "보고·요청"));
-  await press(page.getByRole("button", { name: "+ 보고 쓰기" }));
-  const inc = page.getByRole("dialog", { name: "특이사항 보고" });
+  // 24. 특이사항 · 요청: 특이사항 [+ 특이사항 쓰기] → 요청·건의 [+ 요청 쓰기] → 열어 상태 · 답글
+  await press(side(page, "특이사항·요청"));
+  await press(page.getByRole("button", { name: "+ 특이사항 쓰기" }));
+  const inc = page.getByRole("dialog", { name: "특이사항 쓰기" });
   await pick(inc.getByRole("combobox", { name: "반", exact: true }), { label: CLS[0] });
   // 찾은 것(막힘): 창을 연 뒤 반 학생 명부가 늦게 오면 창이 다시 그려지지 않아 학생 칸이 '해당 학생 없음' 하나뿐 — 반을 다시 골라야 나온다(고침은 따로 PR)
   const stu = inc.getByRole("combobox", { name: "학생", exact: true });
   if (!(await stu.locator("option", { hasText: "가상특강삼" }).count())) {
-    STALL.push("특이사항 보고: 반을 고른 뒤 학생 칸이 비어 있음(명부 늦게 옴) — 반을 다시 골라 이어 감");
+    STALL.push("특이사항 쓰기: 반을 고른 뒤 학생 칸이 비어 있음(명부 늦게 옴) — 반을 다시 골라 이어 감");
     await page.waitForTimeout(1_500);
     await pick(inc.getByRole("combobox", { name: "반", exact: true }), { value: "0" });
     await pick(inc.getByRole("combobox", { name: "반", exact: true }), { label: CLS[0] });
   }
   await pick(stu, { label: "가상특강삼" });
   await type(inc.getByLabel("내용", { exact: true }), "가상: 2주차 두 회차 모두 결석 — 보충 안내");
-  await press(inc.getByRole("button", { name: "보고 쓰기" }));
+  await press(inc.getByRole("button", { name: "특이사항 쓰기" }));
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   await expect(page.locator(".content table")).toContainText("2주차 두 회차 모두 결석", LOAD);
   await page.reload();
   await expect(page.locator(".content table")).toContainText("2주차 두 회차 모두 결석", LOAD);
   await shot(page, "24_특이사항");
-  done("24a. 특이사항 보고(A반 · 학생)", "남음");
+  done("24a. 특이사항 쓰기(A반 · 학생)", "남음");
   await press(tab(page, "요청·건의"));
   await press(page.getByRole("button", { name: "+ 요청 쓰기" }));
   const rqd = page.getByRole("dialog", { name: "요청·건의 쓰기" });
@@ -666,7 +667,7 @@ test("③ 주간 기록 ~ 보고 · 요청(1707)", async ({ page, request }) => 
   await shot(page, "24_요청_옆창");
   await page.reload();
   const rq = page.locator(".content table tbody tr", { hasText: "가상 요청: 교실 프린터 토너" });
-  await expect(rq).toContainText("처리 완료", LOAD);
+  await expect(rq).toContainText("끝남", LOAD);
   const kst = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const rqHd = (await page.locator(".content table thead th").allInnerTexts()).map((t) => t.trim());
   const rqText = (await rq.locator("td").allInnerTexts())[rqHd.indexOf("마지막 답")].trim(); // 마지막 답 칸만(날짜 칸과 섞이지 않게)

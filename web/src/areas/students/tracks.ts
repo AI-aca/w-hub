@@ -28,7 +28,7 @@ const inOrder = (ts: Track[]): Track[] => [...ts].sort((a, b) => TRACKS_SHOWN.in
 /** 영재학교·과학고 입시 등록(구분 카드의 줄 이름) */
 export const SCI_KO = "영재학교·과학고 입시";
 /** 보관한 학생의 입시 등록 칸(#220 검수 5 — 서버도 보관한 학생의 새 등록·다시 관리는 받지 않음) */
-export const ARCHIVED_NOTE = "보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.";
+export const ARCHIVED_NOTE = "명단에서 뺀 학생입니다. 명단에 다시 넣으면 입시에 등록할 수 있습니다.";
 /** [끝냄] 확인 창 글(#220 검수 4 — 두 작업공간 같음) */
 export const endAsk = (y: number): string => `입시 ${y}학년도 관리를 끝낼까요? 끝내면 입시 목록에서 빠집니다(삭제하지 않음 — 입시 목록 조건 줄의 '끝낸 학생도 보기'로 다시 봄). 관리 중인 다른 학년도가 없으면 이 학생의 학생 링크가 닫힙니다.`;
 /** 끝낸 뒤 알림에 붙이는 닫은 학생 링크 수(0 이면 말하지 않음) */
@@ -78,13 +78,13 @@ export function countPicks(rows: TrackRow[], withArchived = false): Record<Pick,
   return c;
 }
 
-export const pickLabel = (p: Pick): string => (p === "all" ? "전체" : p === "none" ? "구분 없음" : TRACK_KO[p]);
+export const pickLabel = (p: Pick): string => (p === "all" ? "모든 구분" : p === "none" ? "구분 없음" : TRACK_KO[p]);
 
 export function pickSelect(p: Pick, counts: Record<Pick, number>, onPick: (p: Pick) => void): TemplateResult {
   return html`<select class="sel" aria-label="구분" title="구분" .value=${p} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value as Pick)}>
-      <option value="all" ?selected=${p === "all"}>전체 ${counts.all}</option>
-      ${TRACKS_SHOWN.map((t) => html`<option value=${t} ?selected=${p === t}>${TRACK_KO[t]} ${counts[t]}</option>`)}
-      <option value="none" ?selected=${p === "none"}>구분 없음 ${counts.none}</option>
+      <option value="all" ?selected=${p === "all"}>모든 구분 · ${counts.all}명</option>
+      ${TRACKS_SHOWN.map((t) => html`<option value=${t} ?selected=${p === t}>${TRACK_KO[t]} · ${counts[t]}명</option>`)}
+      <option value="none" ?selected=${p === "none"}>구분 없음 · ${counts.none}명</option>
     </select>`;
 }
 
@@ -212,11 +212,10 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
             <span>반 등록: ${c.name}${c.class_name ? ` · ${c.class_name}` : ""}</span>
             <span class=${c.now ? "chip ok" : "chip"}>${c.now ? "수강 중" : c.status === "left" ? "그만둠" : "닫은 과정"}</span>
             <span class="note">${yrs(c.years)} 학생</span></div>`)
-          : html`<span class="note">등록된 실전특강 반이 없습니다.</span>${o.classGo ? html`<a class="btn sm" style="margin-left:8px" href=${o.classGo}>학생·반편성으로</a>` : nothing}`}
-        <span class="note">수업 반 등록에서 자동 연결</span></td></tr>
+          : html`<span class="note">등록된 실전특강 반이 없습니다.</span>${o.classGo ? html`<a class="btn sm" style="margin-left:8px" href=${o.classGo}>실전특강 반에 넣으러 가기</a>` : nothing}`}
+        <span class="note">반에 넣으면 여기에 보입니다</span></td></tr>
       <tr><th class="l">${TRACK_KO.naesin}</th><td data-wrap>
-        ${nsYears.length ? html`${yrs(nsYears)} 내신 성적이 있습니다.` : html`<span class="note">내신 성적 자료가 들어오면 보입니다.</span>`}
-        <span class="note"> — 내신 성적에서 자동으로 붙습니다.</span></td></tr>
+        ${nsYears.length ? html`${yrs(nsYears)} 내신 점수가 있습니다.` : html`<span class="note">내신 점수를 넣으면 여기에 보입니다</span>`}</td></tr>
       <tr><th class="l">연도</th><td data-wrap>${yearsLine(years)}</td></tr>
     </tbody></table></div></div>`;
 }
@@ -233,7 +232,7 @@ export function yearsCard(years: Record<string, Track[]>): TemplateResult {
 export type YearPick = string;
 /** 올해 = 한국 시간 1월 기준(57번 5절 4) */
 export const thisYear = (): string => String(kstYear()); // 한국 연도(shared/core/kst)
-export const yearLabel = (y: YearPick): string => (y === "all" ? "전체 연도" : y === "none" ? "연도 없음" : `${y}년`);
+export const yearLabel = (y: YearPick): string => (y === "all" ? "모든 연도" : y === "none" ? "아직 자료 없음" : `${y}년`);
 export const inYear = (r: TrackRow, y: YearPick): boolean => {
   const ks = Object.keys(r.years ?? {});
   return y === "all" ? true : y === "none" ? ks.length === 0 : ks.includes(y);
@@ -271,17 +270,17 @@ export function yearSelect(y: YearPick, c: ReturnType<typeof countYears>, onPick
   const now = thisYear();
   const ys = [...new Set([...Object.keys(c.by), now])].sort().reverse();
   // 연도 = 그 해 수업·성적·입시 관리 자료가 있는 학생(설명은 마우스를 올리면 보임 — 조건 줄은 이름 없이 한 줄)
-  return html`<select class="sel" aria-label="연도" title="연도: 그 해 수업·성적·입시 관리 자료가 있는 학생" .value=${y} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value)}>
-      ${ys.map((k) => html`<option value=${k} ?selected=${y === k}>${k}년${k === now ? "(올해)" : ""} ${n(c.by[k])}</option>`)}
+  return html`<select class="sel" aria-label="연도" title="자료 있는 연도: 그 해 수업 · 성적 · 입시 관리 자료가 있는 학생" .value=${y} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value)}>
+      ${ys.map((k) => html`<option value=${k} ?selected=${y === k}>${k}년${k === now ? "(올해)" : ""} · ${n(c.by[k])}명</option>`)}
       <optgroup label="찾을 때만">
-        <option value="none" ?selected=${y === "none"}>연도 없음 ${n(c.none)}</option>
-        <option value="all" ?selected=${y === "all"}>전체 ${n(c.all)}</option>
+        <option value="none" ?selected=${y === "none"}>아직 자료 없음 · ${n(c.none)}명</option>
+        <option value="all" ?selected=${y === "all"}>모든 연도 · ${n(c.all)}명</option>
       </optgroup>
     </select>`;
 }
 /** 상세의 연도 한 줄: 2026년(실전특강·내신) · 2025년(내신) */
 function yearsLine(m: Record<string, Track[]>): TemplateResult | string {
   const ks = Object.keys(m).sort().reverse();
-  if (!ks.length) return html`<span class="note">연도 없음(수업·성적·입시 관리 자료가 아직 없습니다)</span>`;
+  if (!ks.length) return html`<span class="note">아직 자료 없음(수업 · 성적 · 입시 관리 자료가 들어오면 그 해가 보입니다)</span>`;
   return ks.map((k) => `${k}년${m[k].length ? `(${m[k].map((t) => TRACK_KO[t]).join("·")})` : ""}`).join(" · ");
 }

@@ -50,10 +50,10 @@ test("브라우저 UTC · 한국 오늘 00:30(UTC 어제 15:30): 홈 '실전특�
   await page.goto(`/${String(await g.getAttribute("data-more"))}`);
   // 입력 현황은 주간 기록 › 입력 현황 표(redesign — 옛 '미입력 n' 칩 없음). 화면의 '이번 주'(class/state today = kstDay)가 한국 오늘 수업이 든 주라
   //   그 줄에 아무도 넣지 않은 칸(0/n명)이 있어야 한다 — 브라우저(UTC) 날짜로 세면 어제가 든 주를 이번 주로 잡는다
-  const grid = page.getByRole("table", { name: "주간 기록 입력 현황" });
+  const grid = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
   await expect(grid).toBeVisible({ timeout: 20_000 });
   const cur = grid.locator("tbody tr.pick");
   await expect(cur).toHaveCount(1);
   await expect(cur.locator("td").first(), "이번 주 = 한국 월요일 수업 주('오늘')").toContainText(/^오늘/);
-  await expect(cur.locator("a[aria-label$='명 입력']").filter({ hasText: /^0\/\d+$/ }).first()).toBeVisible();
+  await expect(cur.locator("a[aria-label$='명 입력']").filter({ hasText: /^0\/\d+명$/ }).first()).toBeVisible();
 });

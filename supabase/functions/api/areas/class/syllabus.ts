@@ -16,7 +16,7 @@ import { fail, numIn, str, strIn, uuidIn } from "../../lib/util.ts";
 import { GUIDE_DEF, GUIDE_MAX, guideSlots, guideTexts } from "../../lib/send_guide.ts";
 
 /** 수업 계획서 칸: 화면 이름 · 저장 한도(권장 글자 수의 두 배 — 권장은 화면에서 보여 줌) */
-export const SYL_FIELDS = { goal: ["목표는", 140], content: ["내용은", 260], diff: ["정규 수업과 다른 점은", 260], summary: ["안내장 요약은", 160] } as const;
+export const SYL_FIELDS = { goal: ["목표는", 140], content: ["내용은", 260], diff: ["정규 수업과 다른 점은", 260], summary: ["학부모 안내장에 나갈 한 줄은", 160] } as const;
 type SylField = keyof typeof SYL_FIELDS;
 // plan_diff(계획 개요의 '작년과 달라지는 점') · tt_rules(시간표 요약의 운영 원칙) — 0044 로 더한 칸(총괄 항목 175). 같은 저장 길 · 같은 권한(수업 admin)
 const PARTS = ["overview", "rules", "notice", "plan_diff", "tt_rules"] as const;
