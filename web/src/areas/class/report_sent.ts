@@ -10,7 +10,7 @@ import { backToRow, type ViewerSpec } from "../../shared/ui/paper_viewer";
 import type { App } from "../../shell/app";
 import { kidCol, schoolTd } from "./kid_name";
 import { E } from "./report_extra";
-import { dlabel, S } from "./state";
+import { dlabel, dupName, S } from "./state";
 import type { Rep, Resp } from "./report_paper";
 
 /** 그때의 과정 · 학기 이름(종이 머리) */
@@ -36,9 +36,9 @@ function closeWas(V: View, app: App, sid: string): void {
 export function wasSpec(V: View, app: App, k: number, draw: (r: Rep, cname: string, d: Resp, was: Was) => TemplateResult): ViewerSpec {
   const term = S.termId, sid = V.open, key = `${term}:${k}:${sid}`, now = () => (GOT.key === key ? GOT.x : null);
   const paper = (x: Kept) => draw(x.paper.r, x.paper.cls, { wins: [], students: [], reports: [], groups: [], schools: [], mockCount: 0, k, win: null, ...x.paper.d } as Resp, x.paper);
-  const job = (x: Kept) => ({ t: () => html`${paper(x)}`, name: `[학습 성취 분석 리포트] ${x.paper.r.name}(${x.paper.cls}) ${x.sent_on} 보낸 때` });
+  const job = (x: Kept) => ({ t: () => html`${paper(x)}`, name: `[학습 성취 분석 리포트] ${dupName(x.paper.r)}(${x.paper.cls}) ${x.sent_on} 보낸 때` });
   return {
-    title: "보낸 때의 학생 리포트", ver: "", list: () => [{ key: wasKey(sid), label: now()?.paper.r.name ?? "" }],
+    title: "보낸 때의 학생 리포트", ver: "", list: () => [{ key: wasKey(sid), label: now() ? dupName(now()!.paper.r) : "" }],
     load: async () => {
       const got = await api<Kept>("reportSentPaper", { term_id: term, student_id: sid, k });
       GOT.key = key; GOT.x = got;
