@@ -194,7 +194,7 @@ async function printLetters(app: App, who0: (Enr | null)[]): Promise<void> {
   // 이름 없는 공용 한 장에는 이 반의 과학 시간만 적힌다 — 과학 반이 다른 학생 것은 그 학생 이름으로 한 장씩 이어서
   const far = who.includes(null) ? letterKids().filter((r) => twoOf(r)) : [];
   if (far.length) {
-    if (!await ask("과학 반이 다른 학생", `${className(L.cls)}에 과학 반이 다른 학생이 ${far.length}명 있습니다: ${far.map((r) => dupName(r)).join(", ")}. 공용 한 장에 적힌 과학 시간은 이 학생들과 다릅니다. 이 학생들 것은 이름을 넣어 한 장씩 이어서 인쇄합니다.`, `모두 ${far.length + 1}장 인쇄`)) return;
+    if (!await ask("과학 반이 다른 학생", `${className(L.cls)}에 과학 반이 다른 학생이 ${far.length}명 있습니다: ${far.map((r) => dupName(r)).join(", ")}. 이름 없는 한 장에 적힌 과학 시간은 이 학생들과 다릅니다. 이 학생들 것은 이름을 넣어 한 장씩 이어서 인쇄합니다.`, `모두 ${far.length + 1}장 인쇄`)) return;
     who = [...who, ...far];
   }
   const miss = [...new Set(who.flatMap((r) => letterMissing(twoOf(r))))];

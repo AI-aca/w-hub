@@ -66,7 +66,7 @@ async function sheets(p: Page, cls: number, { who = "", all = false, far = [] as
   await to(p, `${S.term}/letter/letter/${cls}`);
   await p.getByLabel("받는 분").selectOption(who ? { label: who } : { index: 0 }); // 맨 앞 = 공용(앞에서 고른 분이 남아 있음)
   await p.evaluate(() => { const w = window as unknown as { __pp: string[]; print: () => void }; w.__pp = []; w.print = () => { w.__pp = [...document.querySelectorAll<HTMLElement>("#paper-print section.paper")].map((x) => x.innerText); }; });
-  await p.getByRole("button", { name: all ? /^(반 전체|모든 학생) 인쇄/ : /^인쇄·PDF$/ }).click();
+  await p.getByRole("button", { name: all ? /^모든 학생 인쇄/ : /^인쇄·PDF$/ }).click();
   const ask = p.getByRole("dialog", { name: "과학 반이 다른 학생" });
   if (far.length) {
     for (const x of far) await expect(ask).toContainText(x);
@@ -117,10 +117,10 @@ test("준비: 반 둘 · 학생 넷 · 수학과 과학 수업 세 주 · 모의
 test("꺼진 과정: 칸 머리 · 반 옮기기 창 · 새 학기 · 리포트 종이가 전과 같음", async ({ page }) => {
   await open(page, `${S.term}/roster`);
   await expect(table(page).locator("tbody tr")).toHaveCount(4);
-  expect(await heads(table(page))).toEqual(["학생", "센터", "학교", "학년", "반", "지난반", "대수", "기하", "조합", "합", "담임", "메모", "상태", "반·휴회", "그만둠"]);
+  expect(await heads(table(page))).toEqual(["학생", "센터", "학교", "학년", "반", "지난반", "대수", "기하", "조합", "합계", "학생담임", "메모", "상태", "반옮기기·쉬기", "그만둠"]);
   await expect(page.locator("body")).not.toContainText("과학 반");
   await expect(page.getByLabel(`${KIDS[0]} 반`, { exact: true })).toHaveValue(String(S.w1));
-  await page.getByRole("button", { name: `반 · 휴회: ${KIDS[0]}` }).click();
+  await page.getByRole("button", { name: `반 옮기기·쉬기: ${KIDS[0]}` }).click();
   await expect(dlg(page).getByTestId("move-now")).toContainText("지금 반");
   await expect(dlg(page).getByRole("radiogroup")).toHaveCount(1); // 까닭 하나뿐
   await expect(dlg(page)).not.toContainText(/수학 반|과학 반/);
@@ -128,7 +128,7 @@ test("꺼진 과정: 칸 머리 · 반 옮기기 창 · 새 학기 · 리포트 
   await to(page, `${S.term}/roster/next`);
   await expect(next(page).locator("tbody tr")).toHaveCount(4);
   const h = await heads(next(page));
-  expect(h).toContain("배정반");
+  expect(h).toContain("새학기반");
   await expect(page.locator(".content")).not.toContainText(/수학 반|과학 반/);
   await paperIs(page, S.w1, 0, W1);
   await wordsIs(page, 0, W1);
@@ -227,11 +227,11 @@ test("담임을 차례로 맡기는 창의 미리 보기 표: 과학 반이 다�
   for (const [round, date] of [[1, plus(-60)], [2, plus(-40)]] as [number, string][])
     await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2097, round, date, mathMax: 100, sciMax: 100, link: false, rows: (S.stu as string[]).map((student_id, j) => ({ student_id, m: 90 - 10 * j, s: 50 })) });
   await open(page, `${S.term}/roster/homeroom`);
-  await page.getByRole("button", { name: /^담임 (돌려 맡기|차례로 나눠 주기)$/ }).click();
+  await page.getByRole("button", { name: /^담임 차례로 나눠 주기$/ }).click();
   const d = page.locator("dialog[open]").last();
   for (const x of ["갑", "을"]) await d.getByLabel(`가상두반강사${x} 맡기`).check();
   await d.getByRole("button", { name: "미리 보기" }).click();
-  const pv = d.getByRole("table", { name: /(돌려 맡기|나눠 주기) 미리 보기/ });
+  const pv = d.getByRole("table", { name: /나눠 주기 미리 보기/ });
   await expect(pv.locator("tbody tr")).toHaveCount(4);
   const kid = (i: number) => pv.locator("tbody tr").filter({ hasText: KIDS[i] });
   await expect(kid(0).getByRole("cell", { name: `수학 ${W1} · 과학 ${W2}`, exact: true })).toBeVisible();
@@ -275,7 +275,7 @@ test("과학 반이 다른 학생이 있으면 켜는 칸을 끄지 못하고 �
 test("반 옮기기 창: 둘 다 · 수학 반만 · 바로잡기", async ({ page, request }) => {
   await open(page, `${S.term}/roster`);
   const mv = dlg(page), move = async (i: number, which: string, cls: number) => {
-    await page.getByRole("button", { name: `반 · 휴회: ${KIDS[i]}` }).click();
+    await page.getByRole("button", { name: `반 옮기기·쉬기: ${KIDS[i]}` }).click();
     await expect(mv.getByRole("radio", { name: "둘 다", exact: true })).toBeChecked(); // 처음 값
     await mv.getByRole("radio", { name: which, exact: true }).check();
     await mv.getByLabel("옮길 반").selectOption(String(cls));
@@ -287,7 +287,7 @@ test("반 옮기기 창: 둘 다 · 수학 반만 · 바로잡기", async ({ pag
   await expect.poll(async () => { const r = await row(request, 1); return [r.class_id, r.sci_class_id]; }).toEqual([S.w2, S.w1]); // 과학은 옛 반에 남음
   await move(2, "둘 다", S.w2);
   await expect.poll(async () => { const r = await row(request, 2); return [r.class_id, r.sci_class_id]; }).toEqual([S.w2, null]);
-  await page.getByRole("button", { name: `반 · 휴회: ${KIDS[0]}` }).click();
+  await page.getByRole("button", { name: `반 옮기기·쉬기: ${KIDS[0]}` }).click();
   await expect(mv.getByTestId("move-history")).toContainText(`과학 반 수학 반과 같음 → ${W2}`);
   await mv.getByRole("button", { name: "바로잡기", exact: true }).click();
   await page.getByRole("dialog", { name: "반 이동 바로잡기" }).getByRole("button", { name: "바로잡기", exact: true }).click();
@@ -305,8 +305,8 @@ test("새 학기 반 나누기: 과학 반 칸을 골라 저장하면 예정에 
   await math.selectOption(String(S.w1));
   await sci.selectOption(String(S.w2));
   await prPhoto(page, PR, "next"); await prPhoto(page, PR, "next-1280", 1280);
-  await page.getByRole("button", { name: "저장 (1명)" }).click();
-  await expect(page.getByRole("button", { name: "저장", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "임시 저장 (1명)" }).click();
+  await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeVisible();
   await page.reload();
   await expect(sci).toHaveValue(String(S.w2));
   const r = ((await call(request, "classBoard", { course_id: S.course, term_id: S.term, view: "next", next_term_id: S.nextTerm })).rows as J[]).find((x) => x.student.id === S.stu[0])!;
