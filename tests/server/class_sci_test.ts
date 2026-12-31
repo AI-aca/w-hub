@@ -401,6 +401,7 @@ Deno.test({ name: "새 학기: 과학 반 예정 · 인원 · 미리 보기 · �
   eq([(await enr(p)).sci, (await enr(q)).sci], [I.W2, null]);
   eq([await sciRows(p), (await sciRows(q)).at(-1)], [[[day(-1), null, I.W2, "새학기"]], [day(-1), I.W4, null, "새학기"]]);
   eq((await O("nextApply", { next_term_id: I.t2 })).moved, 0, "두 번째는 바뀌는 것 없음");
+  for (const k of [I.W3, I.W2]) { ok200(await place([{ student_id: p, class_id: I.W1, sci_class_id: k }])); eq([(await O("nextApply", { next_term_id: I.t2 })).moved, (await enr(p)).sci, (await sciRows(p)).at(-1)!.slice(0, 1)], [1, k, [day(-1)]], "과학 반 예정을 고쳐 다시 적용"); }
   // 예정이 없는 학생은 새 학기에서 빠지며 과학 반도 비운다. 뒤늦게 예정을 넣으면 건너뛰지 않고 두 반 모두 들어간다
   eq([(await enr(g)).class_id, (await enr(g)).sci, (await sciRows(g)).at(-1)], [null, null, [day(-1), gsci, null, "새학기"]]);
   ok200(await place([{ student_id: g, class_id: gone, sci_class_id: gsci }])); eq((await O("nextApply", { next_term_id: I.t2 })).moved, 1); eq([(await enr(g)).class_id, (await enr(g)).sci], [gone, gsci]);
