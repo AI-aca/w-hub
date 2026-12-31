@@ -53,15 +53,15 @@ const ADD: Record<Kind, string> = { course: "+ 과정 추가", term: "+ 학기 �
 
 /** 칸 저장으로 고칠 수 있는 칸(서버 lib/class_tt.ts SETUP_FIELDS 와 같음) */
 const FIELDS: Record<Kind, string[]> = {
-  course: ["name", "school_year", "sort", "active"], term: ["name", "starts_on", "ends_on", "sort"],
+  course: ["name", "school_year", "sort", "active", "split_sci"], term: ["name", "starts_on", "ends_on", "sort"],
   subject: ["name", "category", "emoji", "sort", "active"], class: ["name", "short", "sort", "active", "homeroom_staff_id", "cap", "rank_grp"],
 };
-const FIELD_KO: Record<string, string> = { name: "이름", school_year: "학년도", short: "짧은 이름", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "반 담임", cap: "정원", rank_grp: "같이 석차 낼 반", category: "구분", emoji: "과목 앞 그림 글자", starts_on: "시작일", ends_on: "끝나는 날" };
+const FIELD_KO: Record<string, string> = { name: "이름", school_year: "학년도", short: "짧은 이름", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "반 담임", cap: "정원", rank_grp: "같이 석차 낼 반", split_sci: "수학 반과 과학 반을 따로 두기", category: "구분", emoji: "과목 앞 그림 글자", starts_on: "시작일", ends_on: "끝나는 날" };
 const ARR = { course: "courses", term: "terms", subject: "subjects", class: "classes" } as const;
 /** 창의 글 → 보낼 값(순서는 숫자, 보이기는 참·거짓, 날짜·담임·정원은 비우면 null) */
-const norm = (k: string, v: unknown): unknown => k === "cap" || k === "school_year" ? (v === "" || v == null ? null : Number(v)) : k === "sort" ? (v === "" || v == null ? 0 : Number(v)) : k === "active" ? v !== false
+const norm = (k: string, v: unknown): unknown => k === "cap" || k === "school_year" ? (v === "" || v == null ? null : Number(v)) : k === "sort" ? (v === "" || v == null ? 0 : Number(v)) : k === "active" ? v !== false : k === "split_sci" ? v === true
   : k === "starts_on" || k === "ends_on" || k === "homeroom_staff_id" ? (v ? String(v) : null) : String(v ?? "").trim();
-const showSetup = (k: string, v: unknown): string => k === "active" ? (v === false ? "숨김" : "보임") : k === "homeroom_staff_id" ? staffName(v == null ? null : String(v)) || "미정" : v == null ? "" : String(v);
+const showSetup = (k: string, v: unknown): string => k === "active" ? (v === false ? "숨김" : "보임") : k === "split_sci" ? (v === true ? "켬" : "끔") : k === "homeroom_staff_id" ? staffName(v == null ? null : String(v)) || "미정" : v == null ? "" : String(v);
 /** 서버가 돌려준 그 항목 한 줄로 화면 자료를 고친다(설정 전체를 다시 받지 않음) */
 function patchMeta(kind: Kind, row: Record<string, unknown>, term = 0, field = ""): void {
   // 서버가 준 반 담임은 그 학기 것 — 담임을 고친 때만 그 학기 줄로 넣고, 과정의 반 담임은 그대로 둔다
@@ -70,13 +70,14 @@ function patchMeta(kind: Kind, row: Record<string, unknown>, term = 0, field = "
     if (field === "homeroom_staff_id") S.meta.homerooms = [...(S.meta.homerooms ?? []).filter((x) => x.term_id !== term || x.class_id !== row.id), { term_id: term, class_id: Number(row.id), staff_id: (h ?? null) as string | null }];
     row = rest;
   }
+  if (kind === "course") row = { ...row, split_sci: row.split_sci === true }; // 끄면 응답에 칸이 없다 — 켠 값이 화면에 남지 않게
   const list = S.meta?.[ARR[kind]] as unknown as Record<string, unknown>[] | undefined;
   const x = list?.find((y) => y.id === row.id);
   if (x) { Object.assign(x, row); metaDirty.n++; }
 }
 
 /** 있는 항목 고치기: 바뀐 칸만 차례로 setupCell. 충돌이면 창으로 묻고, 내 값이면 지금 값을 from 으로 다시 */
-async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void, sent?: () => void, /** 창을 연 때의 학기(반 담임을 적을 학기) */ term = 0): Promise<boolean> {
+async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void, sent?: () => void, /** 창을 연 때의 학기(반 담임을 적을 학기) */ term = 0, /** 과학 반이 다른 학생이 있어 끄지 못함 — 까닭을 창 안에 보인다 */ why?: (msg: string) => void): Promise<boolean> {
   // 이어받던 반 담임은 같은 분을 골라도 보낸다(이 학기에 적히게)
   const changed = FIELDS[kind].filter((k) => norm(k, f[k]) !== norm(k, cur[k]) || (k === "homeroom_staff_id" && cur.home_inh === true && f.home_inh === false));
   // 학기를 뒤로 미룰 때는 끝나는 날부터: 시작일을 먼저 보내면 아직 옛 끝나는 날보다 늦어 서버가 막는다
@@ -88,7 +89,7 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
     await saveOnce(app, "setup", async () => {
       for (const k of changed) {
         const value = norm(k, f[k]);
-        let from: unknown = cur[k] ?? null, moved = false;
+        let from: unknown = k === "split_sci" ? norm(k, cur[k]) : cur[k] ?? null, moved = false; // 켜는 칸은 꺼져 있으면 서버가 값을 싣지 않는다 = 꺼짐
         for (;;) {
           let r: { ok: boolean; conflict?: boolean; row: Record<string, unknown>; value: unknown };
           try { r = await api<typeof r>("setupCell", { kind, id: cur.id, field: k, value, from, ...(kind === "class" && term ? { term_id: term } : {}), ...(moved ? { with_records: true } : {}) }); }
@@ -110,6 +111,7 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
   } catch (e) {
     sent?.();
     if (isCode(e, "class_has_students")) await toRoster(app, errMsg(e), close, "숨기기");
+    else if (why && isCode(e, "sci_students")) why(errMsg(e));
     else toast(saveErr(e), "bad");
     app.redraw();
     return false;
@@ -191,19 +193,22 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; L.input(k, String(f[k]), redraw); }}>${L.why(k)}</label>`;
   const bad = () => kind === "term" && badDates(String(f.starts_on ?? ""), String(f.ends_on ?? ""));
   const term = kind === "class" ? S.termId : 0; // 반 담임은 학기마다(0057) — 창을 연 때의 학기에 적는다
-  const st = { busy: false, newGrp: false, asking: false }; // 저장을 기다리는 동안 저장 단추를 막는다(느린 인터넷에서 두 번 눌러 두 개 생기지 않게)
+  const st = { busy: false, newGrp: false, asking: false, why: "" }; // 저장을 기다리는 동안 저장 단추를 막는다(느린 인터넷에서 두 번 눌러 두 개 생기지 않게)
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
     if (st.newGrp && !String(f.rank_grp ?? "").trim()) return void toast("새 이름을 쓰거나, 같이 석차 낼 반을 다시 고르세요.", "bad");
     if (L.stop()) return;
     const at = hereAt();
     st.busy = true; redraw();
-    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }, term) : await call(app, { kind, ...f, ...(term ? { term_id: term } : {}), course_id: kind === "course" ? undefined : at.course }, "저장했습니다.", close, () => { st.busy = false; });
+    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }, term, (e) => { st.why = e; }) : await call(app, { kind, ...f, ...(term ? { term_id: term } : {}), course_id: kind === "course" ? undefined : at.course }, "저장했습니다.", close, () => { st.busy = false; });
     st.busy = false;
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
   };
   openDialog(`${KO[kind]} ${cur ? "고치기" : "추가"}`, (close, redraw) => html`<div class="db"><div class="form">
     ${txt("name", "이름", redraw)}${kind === "class" ? txt("short", "짧은 이름(선택, 10자 · 주간 기록 표 머리글·인원 막대)", redraw) : nothing}${kind === "course" ? html`${inp("school_year", "학년도(선택)", "number")}<p class="note">비워 두면 과정 이름 앞의 네 자리 숫자를 학년도로 씁니다. 그 학년도의 모의고사가 모두 평가·경보 기준 목록에 나옵니다.</p>` : nothing}${inp("sort", "순서", "number")}
+    ${kind === "course" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${live(f.split_sci === true)}
+      @change=${(e: Event) => { f.split_sci = (e.target as HTMLInputElement).checked; st.why = ""; redraw(); }}>수학 반과 과학 반을 따로 둔다</label>
+      <p class="note full" data-testid="set-split">${st.why ? html`<span class="bad" role="alert">${st.why}</span>` : "켜면 학생·반편성에 ‘과학 반’ 칸이 생깁니다. 과학 반을 정하지 않은 학생은 수학 반과 같은 반으로 봅니다."}</p>` : nothing}
     ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
       ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>` : nothing}
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date", redraw)}${inp("ends_on", "끝나는 날", "date", redraw, bad() ? "끝나는 날이 시작일보다 이릅니다." : "")}` : nothing}
