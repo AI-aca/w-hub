@@ -55,6 +55,14 @@ table.t.mkr td.stk{position:sticky;z-index:1}
 table.t.mkr tr:not(.past) td.stk{background:var(--panel)}
 table.t.mkr thead th.stk{z-index:3}
 @media (max-width:767px){.tbox>table.t.mkr:not(.rp-t) tbody td:first-child:not(.stk){position:static;box-shadow:none} .tbox>table.t.mkr:not(.rp-t) thead th:first-child:not(.stk){left:auto;z-index:auto;box-shadow:none}} /* 첫 칸(번호 · 석차)까지 붙으면 이름 칸과 겹침 */
+/* 순위별 정리(18칸)는 1599 아래에서 칸 양옆 여백을 16 → 8px 로: 1280 에서도 옆으로 밀지 않고 환산 총점까지 보인다(총괄 12-31). 남는 폭은 칸들이 나눠 가지고 줄 끝 빈 칸은 두지 않음. 정렬 표시는 위 .fit-tight 와 같게 */
+@media screen and (min-width:1100px) and (max-width:1599px){
+  main table.t.mkr.res.rk:not(.rp-t){width:100%}
+  main table.t.mkr.res.rk:not(.rp-t) :is(th,td){padding-left:var(--sp-2)!important;padding-right:var(--sp-2)!important}
+  main table.t.mkr.res.rk:not(.rp-t) :is(tbody td:nth-child(n+7),tr.r2 th){padding-left:var(--sp-1)!important;padding-right:var(--sp-1)!important} /* 점수 · 석차 · 상위 % 열두 칸: 짧은 숫자라 4px — 글꼴이 넓은 PC(검사 기계)에서 표가 43px 넘쳤다 */
+  main table.t.mkr.res.rk:not(.rp-t) tr::after{display:none}
+  main table.t.mkr.res.rk:not(.rp-t) th .sort-ar{transform:scale(.6)}
+}
 table.t.mk-tr .big{font-weight:700}
 /* 성적 추이 표: 머리가 두 줄(묶음 칸)이라 공용 물 채우기(shell/table_fit.ts)가 칸 수를 못 맞춰 남는 폭이 끝 칸 하나에 몰렸다.
    1400 이상에서는 표 폭에 칸을 고르게 편다(항목 117 총괄 판정 msg_d25bb3d6a1a7). 칸 양옆 여백은 8px — 13칸에서 글자가 잘리지 않게 */

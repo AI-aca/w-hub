@@ -259,6 +259,7 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   }
   const v = (await call(request, "rosterList", { course_id: c })).rows.find((x: J) => x.student_id === K.가상휴회중).ver;
   await call(request, "classPause", { course_id: c, student_id: K.가상휴회중, paused: true, on_date: plus(-5), from_ver: v });
+  await call(request, "recordSave", { session_id: d2.sessions[0].id, class_id: a2, student_id: K.가상빠짐둘, field: "test", value: 70 }); // 빠질 학생에게 2차 기록이 이미 있음
   // 이름이 같은 새 학생 둘(2번을 먼저 넣음 — 넣은 차례가 아니라 번호 차례로 보여야)
   const same: string[] = [];
   for (const name_no of [2, 1]) {
@@ -285,7 +286,7 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await page.getByRole("button", { name: "새 학기에 넣기" }).click();
   const drop = dlg(page).getByTestId("next-drop");
   await expect(drop).toContainText("2차 반 예정이 없는 학생 4명 — 2차에서 빠집니다(1차 기록 · 평가 · 리포트는 그대로 남습니다)", LOAD);
-  await expect(drop.locator(".chip")).toHaveText(["가상반없음 · 반 없음", "가상빠짐 · 나1반", "가상빠짐둘 · 나2반", "가상휴회중 · 나2반"]);
+  await expect(drop.locator(".chip")).toHaveText(["가상반없음 · 반 없음", "가상빠짐 · 나1반", "가상빠짐둘 · 나2반 · 2차 기록 있음", "가상휴회중 · 나2반"]);
   await expect(drop).toContainText("잘못 빠진 학생이 있으면 닫고 반을 넣으세요.");
   await expect(dlg(page).getByTestId("next-keep").locator(".chip")).toHaveText(["가상새학생 · 나2반", "가상한이름 (1) · 나1반", "가상한이름 (2) · 나1반"]);
   await page.unroute(API);
@@ -339,6 +340,18 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await page.goto(`/#/weiz/class/${t2}/dash/${a1}`);
   await expect(main.locator(`[data-sid="${K.가상남음}"]`).first()).toBeVisible(LOAD);
   await expect(main.locator(`[data-sid="${K.가상빠짐}"]`)).toHaveCount(0);
+  // 적용한 뒤 예정을 고쳐 다시 적용: 건너뛰지 않고 시작일부터 새 반 · 2차 기록이 있으면 비고에 알림 · 1차는 그대로
+  await page.goto(`/#/weiz/class/${t1}/roster/next/${t2}`);
+  await pickOf("가상남음").selectOption({ label: "나2반" }, LOAD); await pickOf("가상옮김").selectOption({ label: "나1반" });
+  await page.getByRole("button", { name: "임시 저장 (2명)" }).click();
+  await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeDisabled(LOAD);
+  await page.getByRole("button", { name: "새 학기에 넣기" }).click();
+  await expect(dlg(page).locator("table tbody tr")).toHaveText([/가상남음\s*반 바꿈\s*나1반\s*나2반\s*2차 기록 있음/, /가상옮김\s*반 바꿈\s*나2반\s*나1반\s*-/], LOAD);
+  await shot(page, 19, "다시_적용"); await shot(page, 19, "다시_적용", 1280);
+  await dlg(page).getByRole("button", { name: "적용", exact: true }).click();
+  await expect(page.locator("#toasts")).toContainText("반 바꿈 2명", LOAD);
+  await page.goto(`/#/weiz/class/${t1}/dash/${a1}`);
+  for (const n of ["가상남음", "가상옮김"]) await expect(main.locator(`[data-sid="${K[n]}"]`).first(), `1차에는 ${n} 그대로 나1반`).toBeVisible(LOAD);
   // 1차 리포트를 이제(2차가 시작한 뒤) 만들어도 들어감
   await page.goto(`/#/weiz/class/${t1}/report`);
   await page.getByRole("button", { name: "리포트 만들기" }).click(LOAD);
