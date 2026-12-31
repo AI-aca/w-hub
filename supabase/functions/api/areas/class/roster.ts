@@ -15,6 +15,7 @@ import { type Change, logChanges, mustOwn, mustOwnMove, mustOwnTo, ownClasses, o
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { addMove, joinDateOk, joinFrom, movesOf, pausePeriods, ready0038 } from "../../lib/class_move.ts";
+import { followed, followRecords, memberOf } from "../../lib/class_follow.ts";
 import { dropTexts } from "../../lib/class_drop.ts";
 import { fixesOf, type MoveRow } from "../../lib/class_on.ts";
 import { kstToday } from "../../lib/week_score.ts";
@@ -141,6 +142,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     if (sci != null && v.status !== "left" && (sci !== sci0 || e.status === "left") && !(await tx`select active from class.classes where id = ${sci}`)[0].active) {
       fail("숨긴 반에는 수강 중인 학생을 둘 수 없습니다. 설정에서 반을 '목록에 보이기'로 되살리거나 다른 반을 고르세요.", 400, "class_hidden");
     }
+    const turned = v.class_id !== e.class_id || sci !== sci0, was = turned ? await memberOf(tx, cid, sid) : null;
     const [x] = await tx`update class.enrollments set class_id = ${v.class_id}, scores = ${tx.json(v.scores)}, note = ${v.note}, status = ${v.status},
                                 ${r44 ? tx`prev_class = ${v.prev_class}, homeroom_staff_id = ${ht != null ? base : v.homeroom_staff_id},` : tx``}
                                 ver = ver + 1, updated_at = now(), updated_by = ${me.email}
@@ -160,6 +162,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
       }
     }
     if (split) await putSci(tx, me.email, { course_id: cid, student_id: sid, on_date: joined ?? kstToday(), kind: "기타", note: kind === "undo" ? "되돌리기" : v.class_id !== e.class_id ? "수학 반과 같아 비움" : "반편성 표에서 바꿈" }, sci0, sci);
+    const follow = turned ? followed(await followRecords(tx, ws, me.email, cid, sid, was)) : {}; // 새 반이 된 날의 기록이 새 반을 따라간다(lib/class_follow.ts)
     // 휴회한 채 그만둔 학생을 다시 수강하면 열린 휴회도 오늘 복귀로 닫는다 — 안 닫으면 반편성은 '수강 중', 날짜로 보는 화면(주간 기록 · 석차)은 '휴회'로 갈린다
     if (e.status === "left" && v.status === "active") {
       const open = pausePeriods(await movesOf(tx, cid, sid)).at(-1);
@@ -183,7 +186,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     await rosterLog(tx, ws, me.email, cid, sid, kind, cur, { class_id: v.class_id, status: v.status, note: v.note, prev_class: v.prev_class, homeroom_staff_id: v.homeroom_staff_id, ...v.scores, ...(split ? { sci_class_id: sci } : {}) }, ht);
     const f = str(body.field, 20);
     const out: Record<string, unknown> = { class_id: v.class_id, status: v.status, note: v.note, prev_class: v.prev_class, homeroom_staff_id: v.homeroom_staff_id, ...(split ? { sci_class_id: sci } : {}) };
-    return { ok: true, ver: x.ver, scores: v.scores, ...(split ? { sci_class_id: sci } : {}), ...(cellMode ? { value: f in out ? out[f] : v.scores[f] } : {}) };
+    return { ok: true, ver: x.ver, scores: v.scores, ...follow, ...(split ? { sci_class_id: sci } : {}), ...(cellMode ? { value: f in out ? out[f] : v.scores[f] } : {}) };
 }
 
 export default [

@@ -180,10 +180,12 @@ Deno.test({ name: "과학 반만 옮김: 옮긴 날 앞뒤로 과학 과목의 �
 }});
 
 Deno.test({ name: "주간 기록 저장: 과학 칸은 과학 반 장에만 · 막을 때 알려 주는 반도 과학 반 · 과목 조치는 그 과목의 반으로 남음", ...opts, fn: async () => {
-  const [s] = await sql`select s.id::int as id from class.sessions s join class.session_cells c on c.session_id = s.id and c.class_id = ${I.W2} join class.session_cells c1 on c1.session_id = s.id and c1.class_id = ${I.W1}
+  const [s] = await sql`select s.id::int as id, c.subject_id::int as sci, c1.subject_id::int as own from class.sessions s join class.session_cells c on c.session_id = s.id and c.class_id = ${I.W2} join class.session_cells c1 on c1.session_id = s.id and c1.class_id = ${I.W1}
     join class.subjects b on b.id = c.subject_id where s.term_id = ${w.terms[0]} and b.category = '과학' and s.on_date > ${D} order by s.on_date limit 1`;
   const save = (class_id: number) => W("owner", "recordSave", { session_id: s.id, class_id, student_id: I.a, field: "hw", value: "A" });
-  const bad = await save(I.W1);
+  const own = (sub: number) => sql`update class.session_cells set subject_id = ${sub} where session_id = ${s.id} and class_id = ${I.W1}`;
+  await own(s.sci); // 두 반이 그날 같은 과학 과목을 할 때만 막는다(새 반에 그 수업이 없으면 앞 반 칸에 남은 기록을 고칠 수 있다 — lib/class_follow.ts)
+  const bad = await save(I.W1); await own(s.own);
   eq([bad.status, bad.json.code, bad.json.class_id], [400, "not_in_class", I.W2]);
   ok200(await save(I.W2));
   await sql`delete from class.records where session_id = ${s.id} and class_id = ${I.W2} and student_id = ${I.a}`; // 아래 셈 견주기에 남지 않게
