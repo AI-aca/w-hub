@@ -4,6 +4,7 @@
 import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { colW, diffRank, FIELD_LABEL, type Panel, publicContent, type Question, type ReportView, type StatsResult, type StatsView } from "../../shared/core/paper_calc";
 import { josa } from "../../shared/core/josa";
+import { noPicText } from "../../shared/core/nopic";
 
 /** 원형 그래프 조각 색(결과지 색 한 벌, print.css — 남색 · 녹색에 연노랑). 난이도(변형 유무)는 단계 색 --s0..4 로 표의 알약과 같은 색 */
 const SLICE = ["navy-3", "green-3", "yellow-3", "navy-5", "green-2", "yellow-2", "navy-2", "green-1", "navy-4"];
@@ -53,7 +54,7 @@ export interface PaperHead { school: string; grade: number; sem: number; period:
 
 /** 종이 한 장에 담을 몫(paper_export.ts 가 높이를 재어 나눔): 첫 장인지 · '그 외' 줄 · 문항 줄 [부터, 앞까지] · 총평 글(more = 앞 장에서 이어짐) */
 export interface PaperPart { first: boolean; rest: [number, number]; rows: [number, number]; comment: string; more: boolean }
-export const wholePart = (qs: Question[], comment: string): PaperPart => ({ first: true, rest: [0, Infinity], rows: [0, qs.length], comment: comment.trim(), more: false });
+export const wholePart = (qs: Question[], comment: string): PaperPart => ({ first: true, rest: [0, Infinity], rows: [0, qs.length], comment: noPicText(comment).trim(), more: false });
 
 /** 종이용 리포트(원본 S.rpExport L1721): 시험 이름 · 요약 4칸 · 원형 그래프 3 · 문항 표 · 총평. 머리(로고 · 기관) · 꼬리는 공용 종이(paperSheet)가 그린다 */
 export function reportPaper(v: ReportView, qs: Question[], h: PaperHead, part: PaperPart = wholePart(qs, h.comment)): TemplateResult {
@@ -81,7 +82,7 @@ export function reportPaper(v: ReportView, qs: Question[], h: PaperHead, part: P
 // 일부러 다름(총괄 msg_14fc9f317c60, 대조표 53 문서): 화면 표의 짧은 열만 최소 폭을 넓힘 — 번호 52 → 72px, 난이도·형태·유형 최소 104px(영어 출처 96px). 세부 내용 열이 남는 폭을 다 가져가 짧은 칸이 왼쪽에 몰려 보이던 것. 종이(reportPaper)는 원본 그대로
 // blank = 문항이 없을 때 원본의 한 줄 상자 대신 그릴 것(화면은 report.ts 가 넘김 — 갈 곳이 있는 상자). 안 넘기면 원본 그대로(대조 시험)
 export function reportScreen(v: ReportView, qs: Question[], h: PaperHead, blank?: TemplateResult): TemplateResult {
-  const dk = v.dkey, d = v.dOrder, comment = h.comment.trim();
+  const dk = v.dkey, d = v.dOrder, comment = noPicText(h.comment).trim();
   const c = (q: Question) => html`<td class="c">${publicContent(q.content) || html`<span class="empty-c">-</span>`}</td>`;
   const srows = !v.eng
     ? html`<colgroup>${col(72)}${col(colW(qs, dk, "난이도", 12.5, 46, 104, 190))}${col(colW(qs, "form", "형태", 12.5, 46, 104, 160))}${col(colW(qs, "qtype", "유형", 12.5, 46, 104, 190))}${col(200)}<col></colgroup><thead><tr><th class="no">번호</th><th>난이도</th><th>형태</th><th>유형</th><th>단원</th><th>세부 내용</th></tr></thead><tbody>${qs.map((q) => html`<tr><td class="no">${q.no}</td><td class="nw">${dPill(q[dk], d)}</td><td class="nw">${fPill(q)}</td><td class="nw">${gPill(q)}</td><td class="u">${q.unit}</td>${c(q)}</tr>`)}</tbody>`

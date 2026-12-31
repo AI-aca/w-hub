@@ -3,6 +3,7 @@
 //   우수자 명단(exam_honors_list): 가린 이름·학교·학년·점수 표로 미리 보고, 동의를 체크해야 보낸다. 묶음 200명·모두 500명을 넘으면 막는다.
 //   우수자 그림 보내기(exam_honors)는 그만둠(원장님 결정 2026-12-14): W-HUB 는 가린 명단 자료만 보내고 글·표는 홈페이지가 만든다.
 import { html, nothing } from "lit-html";
+import { noPicText } from "../core/nopic";
 import type { LeaveAsk } from "./dialog";
 import { openDialog, toast } from "./ui";
 
@@ -21,7 +22,7 @@ export interface AnalysisPushInfo { center: string; school: string; grade: strin
 
 const NOTE = "학생 개인정보와 비고는 포함되지 않습니다. 홈페이지 검토 대기로 등록됩니다.";
 const errText = (e: unknown): string => (e instanceof Error && e.message ? e.message : "보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
-const row = (k: string, v: unknown) => html`<tr><th style="width:96px;text-align:left;font-weight:600;color:var(--ink2);padding:4px 8px 4px 0">${k}</th><td style="padding:4px 0">${v}</td></tr>`;
+const row = (k: string, v: unknown) => html`<tr><th style="width:96px;text-align:left;font-weight:600;color:var(--ink2);padding:var(--sp-1) var(--sp-2);border-right:1px solid var(--line2);border-bottom:1px solid var(--line2)">${k}</th><td style="padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--line2)">${v}</td></tr>`;
 const table = (rows: [string, unknown][]) => html`<div class="tbox"><table style="width:100%;border-collapse:collapse">${rows.map(([k, v]) => row(k, v))}</table></div>`;
 
 /** 검토 링크는 http·https 주소만(javascript: · data: 등은 버린다 — 검수 M-2, 서버도 같은 검사) */
@@ -40,7 +41,7 @@ function doneView(r: PushOutcome, what: string, close: () => void) {
 /** 기출 분석 보내기 확인 창. send = 서버 호출(예: api("anaPushHomepage", …)) */
 export function openAnalysisPushModal(info: AnalysisPushInfo, send: () => Promise<PushOutcome>): void {
   let busy = false, err = "", done: PushOutcome | null = null;
-  const comment = [...info.comment.trim()].slice(0, 120).join("") + ([...info.comment.trim()].length > 120 ? "…" : "");
+  const all = [...noPicText(info.comment).trim()], comment = all.slice(0, 120).join("") + (all.length > 120 ? "…" : ""); // 보이는 것만 뗌(보내는 글은 서버가 저장본으로 만든다)
   const d = openDialog("홈페이지로 보내기", (close, redraw) => done ? doneView(done, "분석", close) : html`<div class="db">
       ${table([["센터", info.center], ["학교", info.school], ["학년", info.grade], ["시험", `${info.year}학년도 ${info.semester} ${info.exam}`], ["과목", info.subject],
         ["문항 수", `${info.questions.toLocaleString()}문항`], ["총평", comment || "-"]])}

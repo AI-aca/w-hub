@@ -11,12 +11,13 @@ export interface Subject { id: number; course_id: number; name: string; category
 export interface Klass { id: number; course_id: number; name: string; short: string; sort: number; active: boolean; homeroom_staff_id: string | null;
   /** 정원(비면 없음 — 새 학기 반 나누기의 n/정원) · 합친 석차 묶음(같은 글의 반끼리 한 석차, 비면 반 혼자). 0040 */
   cap?: number | null; rank_grp?: string }
-export interface Staff { id: string; name: string; title?: string; email: string | null; phone: string; subjects: string[]; memo: string; active: boolean; center_id: number | null }
+/** email 은 본 사람 자기 줄에만 온다(남의 메일 · 전화 · 비고는 서버가 싣지 않음 — 관리 › 선생님에서만) */
+export interface Staff { id: string; name: string; title?: string; email: string | null; subjects: string[]; active: boolean; center_id: number | null }
 export interface Cell { class_id: number; subject_id: number | null; staff_id: string | null; note: string }
 export interface Slot { id: number; weekday: number; start_t: string; end_t: string; sort: number; ver: number; cells: Cell[] }
 export interface Session { id: number; on_date: string; start_t: string; end_t: string; kind: "class" | "holiday"; week_label: string; note: string; important: boolean; mock: boolean; ver: number; cells: Cell[] }
 export interface Week { id: number; category: "수학" | "과학"; no: number; label: string }
-export interface Curr { week_id: number; subject_id: number; class_id: number; content: string; important: boolean; ver: number; updated_at: string; updated_by: string }
+export interface Curr { week_id: number; subject_id: number; class_id: number; content: string; important: boolean; ver: number; updated_at: string }
 export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; /** 학기마다 정한 반 담임(0057). 줄이 없는 학기는 classes() 가 앞 학기 것을 이어받음 */ homerooms?: TermHome[]; staff: Staff[] }
 export interface TermHome { term_id: number; class_id: number; staff_id: string | null }
 /** 달력의 특별 일정(calendar.events — 옛 [업무 일정] 화면은 원장님 결정 2026-12-10 으로 없앴고, 같은 표를 달력의 날 표시로 씀: 총괄 항목 175) */
@@ -24,19 +25,21 @@ export interface Ev { id: number; on_date: string; title: string; status: "todo"
 /** 학기 자료(서버 classTerm). events = 달력 특별 일정 */
 export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[]; events?: Ev[];
   /** 과정에 같은 이름이 둘 이상인 학생의 구별 글(학생 번호 → '(학교)' · '(2)', 서버 lib/same_name.ts) */ same?: Record<string, string>;
-  /** 학생 번호 → 학교 이름(표의 '학교' 칸, 서버 lib/school_names.ts) */ schools?: Record<string, string> }
+  /** 학생 번호 → 학교 이름(표의 '학교' 칸, 서버 lib/school_names.ts) */ schools?: Record<string, string>;
+  /** 이 학기를 향한 새 학기 반 예정 가운데 아직 수강 등록에 옮기지 않은 학생 수 — 학기가 시작했고 1명 이상일 때만(classTerm 만 준다) */ next_wait?: number }
 export interface Enr {
   student_id: string; class_id: number | null; scores: Record<string, number | null>; note: string; status: "active" | "paused" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
   /** 지난 반 · 담임(0044, 항목 175) */
   prev_class: string; homeroom_staff_id: string | null;
+  /** 반 이력이 한 줄이라도 있는가 — 없는 학생의 첫 반은 들어온 날을 묻는다(S.join) */ moved?: boolean;
 }
 
 export const WD = ["일", "월", "화", "수", "목", "금", "토"];
 
 export const S = {
   ws: "", meta: null as Meta | null, metaErr: "", courseId: 0, termId: 0,
-  term: null as TermData | null, termLoading: 0, roster: null as Enr[] | null, rosterCourse: 0, /** 명단을 받을 때의 학기(own 이 학기마다 다름) */ rosterTerm: 0, /** 담당 선생님의 맡은 반(고른 학기, 서버가 줌) — null 이면 맡지 않은 반을 묻지 않음 */ own: null as number[] | null,
+  term: null as TermData | null, termLoading: 0, roster: null as Enr[] | null, rosterCourse: 0, /** 명단을 받을 때의 학기(own 이 학기마다 다름) */ rosterTerm: 0, /** 담당 선생님의 맡은 반(고른 학기, 서버가 줌) — null 이면 맡지 않은 반을 묻지 않음 */ own: null as number[] | null, /** 이력 없는 학생의 첫 반에 들어온 날을 물을 학기의 시작일(null 이면 묻지 않음) */ join: null as string | null,
   // 읽기 실패: 알림만 띄우면 본문이 '불러오는 중…'에 남는다 — 그 자리에 까닭 + [다시 시도](failHere)를 그리도록 남긴다(#161, 누름 점검 중간 결과)
   termErr: "", rosterErr: "",
   /** 같은 이름 구별 글(TermData.same — 명부를 받을 때도 새로) */
@@ -58,7 +61,7 @@ export const atName = (at: At): string => {
 };
 
 export function reset(ws: string): void {
-  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, rosterTerm: 0, own: null, termErr: "", rosterErr: "", same: {}, schools: {} });
+  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, rosterTerm: 0, own: null, join: null, termErr: "", rosterErr: "", same: {}, schools: {} });
 }
 
 export async function loadMeta(app: App): Promise<void> {
@@ -80,13 +83,13 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
   S.termLoading = termId;
   try {
     const d = await api<TermData>("classTerm", { term_id: termId });
-    if (S.termId === termId) { setTerm(d); S.termErr = ""; }
+    if (S.termId === termId) { setTerm(d); S.term!.next_wait = d.next_wait; S.termErr = ""; }
   } catch (e) { if (S.termId === termId) S.termErr = errMsg(e); }
   if (S.termLoading === termId) S.termLoading = 0;
   app.redraw();
 }
 export function setTerm(d: TermData): void {
-  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [] };
+  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events ?? [], /* 저장 답에는 없으므로 같은 학기면 받은 수를 지킨다 */ next_wait: d.next_wait ?? S.term?.next_wait };
   if (d.same) S.same = d.same;
   if (d.schools) S.schools = d.schools;
   termDirty.n++;
@@ -100,8 +103,8 @@ export const dupTag = (id: string): string => S.same[id] ?? "";
 /** 같은 이름의 학생을 가를 수 있게 한 이름. 실전특강 화면의 학생 이름은 이것으로 쓴다(학부모께 가는 종이는 이름만) */
 export const dupName = (x: { student_id: string; name: string }): string => tagName(S.same, x.student_id, x.name);
 
-export interface Rosters { rows: Enr[]; same?: Record<string, string>; schools?: Record<string, string>; own?: number[] | null }
-export function setRoster(d: Rosters): void { S.roster = d.rows; if (d.own !== undefined) S.own = d.own; if (d.same) S.same = d.same; if (d.schools) S.schools = d.schools; }
+export interface Rosters { rows: Enr[]; same?: Record<string, string>; schools?: Record<string, string>; own?: number[] | null; join?: string | null }
+export function setRoster(d: Rosters): void { S.roster = d.rows; S.join = d.join ?? null; if (d.own !== undefined) S.own = d.own; if (d.same) S.same = d.same; if (d.schools) S.schools = d.schools; }
 /** 볼 권한이 있고 그 영역이 이 작업공간에서 열려 있는가(관리 › 영역 열기·닫기 — 내신 shell/naesin.ts · 위 메뉴 shell/layout.ts 와 같게, 원장도) */
 export const areaOn = (app: App, area: string, need: "viewer" | "editor" | "admin" = "viewer"): boolean =>
   can(app, area, need) && app.me.areas.some((a) => a.workspace_id === app.ws && a.area === area && a.ready);
