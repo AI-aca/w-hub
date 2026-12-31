@@ -9,6 +9,7 @@ import type { Send } from "./syllabus";
 
 export interface PlanRow { student_id: string; line: number; title: string; academy: string; home: string; goal: string; ver: number }
 export type PlanF = "title" | "academy" | "home" | "goal";
+export const PLAN_F: [PlanF, string][] = [["title", "제목"], ["academy", "학원에서 할 일"], ["home", "가정에서 할 일"], ["goal", "목표"]]; // 한도는 서버(report_more.ts PLAN_FIELDS)가 거절로 알림
 export const E = { key: "", ok: false, guide: "", plans: [] as PlanRow[], sends: [] as Send[], err: "", wait: Promise.resolve(), seq: 0, busy: false, late: false,
   /** 열린 [고치기] 옆 창 다시 그리기 — 창은 app.redraw 로 그려지지 않아, 앞 창의 저장이 끝나거나 새로 받아도 실행 계획 칸에 앞 값이 남았다 */ sheet: null as (() => void) | null };
 export function loadExtra(app: App, k: number): Promise<void> {

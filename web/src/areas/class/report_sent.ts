@@ -1,0 +1,56 @@
+// 보낸 때의 학생 리포트(원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)"). 리포트 화면은 늘 지금 값이고, 보낸 뒤 종이의 값이 달라진 학생에게만 표시와 [보낸 때 것 보기]가 붙는다.
+//   담고 견주는 일은 서버가 한다(weekly/report_sent.ts — reportData 의 sent_changed · sent_gone, reportSentPaper). 여기서는 받은 것을 지금과 같은 종이 틀로 그린다(다시 세지 않음 · 고치는 길 없음).
+//   주소: 리포트 주소에 ?o=<학생>&was=1 — 뒤로 가기 = 닫기, 새로 고침 · 공유 = 같은 창.
+import { html, type TemplateResult } from "lit-html";
+import { api } from "../../shared/core/api";
+import { markQ, withQ } from "../../shared/core/route";
+import { printJob } from "../../shared/ui/paper";
+import { savePapers } from "../../shared/ui/paper_pdf";
+import { backToRow, type ViewerSpec } from "../../shared/ui/paper_viewer";
+import type { App } from "../../shell/app";
+import { dlabel, S } from "./state";
+import type { Rep, Resp } from "./report_paper";
+
+/** 그때의 과정 · 학기 이름(종이 머리) */
+export interface Was { course: string; term: string }
+interface Kept { paper: Was & { cls: string; d: Partial<Resp>; r: Rep }; sent_on: string; sent_by: string }
+export const wasKey = (sid: string): string => `was:${sid}`;
+/** 리포트 화면의 창 상태(report.ts V) 가운데 여기서 쓰는 것 */
+interface View { open: string; was: boolean; wasPushed: boolean; after: string }
+/** 받은 것(화면을 다시 그려 창의 설정이 새로 만들어져도 그대로) */
+const GOT = { key: "", x: null as Kept | null };
+
+/** 보낸 때 것 열기(방문 기록 하나) */
+export const openWas = (V: View, app: App, sid: string) => () => { V.wasPushed = true; location.hash = withQ(location.hash.split("?")[0], { o: sid, was: "1" }); app.redraw(); };
+/** 닫기: 되돌아간 곳이 지금 종이면 그 창이 다시 열린다 */
+function closeWas(V: View, app: App, sid: string): void {
+  const back = V.wasPushed;
+  V.wasPushed = false; V.after = sid;
+  if (back) history.back(); else { V.open = ""; V.was = false; markQ("classReport", {}); app.redraw(); }
+  backToRow(`tr[data-stu="${CSS.escape(sid)}"]`);
+}
+
+/** 보낸 때의 종이 보기 창. draw = 리포트 종이 틀(report.ts) */
+export function wasSpec(V: View, app: App, k: number, draw: (r: Rep, cname: string, d: Resp, was: Was) => TemplateResult): ViewerSpec {
+  const term = S.termId, sid = V.open, key = `${term}:${k}:${sid}`, now = () => (GOT.key === key ? GOT.x : null);
+  const paper = (x: Kept) => draw(x.paper.r, x.paper.cls, { wins: [], students: [], reports: [], groups: [], schools: [], mockCount: 0, k, win: null, ...x.paper.d } as Resp, x.paper);
+  const job = (x: Kept) => ({ t: () => html`${paper(x)}`, name: `[학습 성취 분석 리포트] ${x.paper.r.name}(${x.paper.cls}) ${x.sent_on} 보낸 때` });
+  return {
+    title: "보낸 때의 학생 리포트", ver: "", list: () => [{ key: wasKey(sid), label: now()?.paper.r.name ?? "" }],
+    load: async () => {
+      const got = await api<Kept>("reportSentPaper", { term_id: term, student_id: sid, k });
+      GOT.key = key; GOT.x = got;
+      return html`<p class="rp-was no-print" data-testid="rp-was"><b>${dlabel(got.sent_on)}에 보낸 때의 값입니다.</b>${got.sent_by ? ` 보낸 사람 ${got.sent_by}.` : ""} 지금 값과 다를 수 있고, 여기서는 고칠 수 없습니다.</p>${paper(got)}`;
+    },
+    print: () => { const x = now(); return x ? printJob(job(x)) : undefined; },
+    pdf: async () => { const x = now(); if (x) await savePapers(job(x)); },
+    moved: () => undefined, onClose: (_k, byUser) => { if (byUser) closeWas(V, app, sid); },
+  };
+}
+
+export const CHANGED = "보낸 뒤 값이 달라짐";
+/** 지금 종이 위의 표시(인쇄 안 됨) */
+export const wasBand = (open: () => void): TemplateResult => html`<p class="rp-was no-print" data-testid="rp-changed"><b>${CHANGED}</b> <span>아래는 지금 값입니다.</span> <button class="btn sm" @click=${open}>보낸 때 것 보기</button></p>`;
+/** 목록의 두 칸: 표시 · 단추(단추마다 칸 하나) */
+export const wasCells = (name: string, text: string, open: (() => void) | null): TemplateResult => open
+  ? html`<td class="nw"><span class="chip warn">${text}</span></td><td class="nw"><button class="btn sm" aria-label=${`${name} 보낸 때 것 보기`} @click=${open}>보낸 때 것 보기</button></td>` : html`<td>-</td><td>-</td>`;
