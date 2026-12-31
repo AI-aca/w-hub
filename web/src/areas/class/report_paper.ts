@@ -162,7 +162,7 @@ export function mockPages(ms: MockTable[], rn?: (m: number) => string, gap: Gap[
 }
 function mockTable(ms: MockTable[], rn: ((m: number) => string) | undefined, gap: Gap[], part: number, [from, to]: [number, number]): TemplateResult {
   const RN = rn ?? ((m: number) => `${m}회`);
-  if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 ${EV}가 없습니다.</p>`;
+  if (!ms.length) return html`<p class="note">${EV} 기록이 없습니다.</p>`;
   const rows = ms[0].rows.slice(from, to), end = to === ms[0].rows.length; // 환산 총점 줄은 끝 표에만
   const cols: { round: number; m?: MockTable; g?: Gap }[] =
     [...ms.map((m) => ({ round: m.round, m })), ...gap.map((g) => ({ round: g.round, g }))].sort((a, b) => a.round - b.round).slice(part * PER, (part + 1) * PER);
