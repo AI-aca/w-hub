@@ -181,9 +181,11 @@ test("설정의 모의고사 표: 넣고 빼는 칸 없음 · 과정 학생이 �
   await expect(rows.locator("td:first-child")).toHaveText(["2031학년도 1회", "2031학년도 2회", "2031학년도 3회", "2031학년도 5회"], LOAD);
   await expect(rows.locator("td:nth-child(6)")).toHaveText(["1회", "2회", "3회", "점수를 넣으면 들어갑니다"]);
   await expect(t.getByRole("checkbox")).toHaveCount(0);
-  await t.scrollIntoViewIfNeeded();
-  await snap(page, "setup-mocks");
-  await snap(page, "setup-mocks-1280", 1280);
+  for (const [name, width, height] of [["setup-mocks", 1707, 897], ["setup-mocks-1280", 1280, 800]] as const) {
+    await page.setViewportSize({ width, height });
+    await t.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await snap(page, name, width);
+  }
   await page.goto(`/#/weiz/class/${S.term}/report`);
   await page.getByRole("button", { name: "리포트 만들기" }).click();
   const d = page.getByRole("dialog", { name: "리포트 만들기" });
