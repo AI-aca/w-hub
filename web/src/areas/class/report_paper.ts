@@ -4,6 +4,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import type { App } from "../../shell/app";
 import { wsName } from "../../shell/app";
 import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
+import { mdw } from "../../shared/ui/ui";
 import { trendFromSeries } from "./charts";
 import { lineGap } from "../../shared/core/round1";
 import { type Adm, type Car, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
@@ -53,6 +54,8 @@ export interface Resp {
   /** 11월 진단(k 0): 회차 이름 · 묶음 이름('11월 1·2차') · 커트라인 줄이 하나도 없음 */
   /** 고른 범위로 만든 리포트(0052) */
   set?: { no: number; name: string; mocks_only: boolean; label: string };
+  /** 보낸 뒤 종이의 값이 달라진 학생 · 이 반에서 보냈는데 지금은 이 반 리포트에 없는 학생(없으면 칸이 없음, report_sent.ts) */
+  sent_changed?: string[]; sent_gone?: { student_id: string; name: string }[];
   nov?: boolean; names?: Record<number, string>; title?: string; noCut?: boolean;
 }
 /** 차수 조각(주소): 'nov' = 11월 진단, 숫자 = 그 기간, 없음 = 첫 기간 */
@@ -94,9 +97,9 @@ export const habitRow = (h: NonNullable<Rep["habit"]>): TemplateResult => {
 };
 
 /** 11월 진단 두 쪽(사이트 11월 진단 구성): 1쪽 총평 · KPI(환산 · 수학 · 과학 · 합계) · ① ${EV} 흐름 · 강점/보완, 2쪽 ② 성적표 · ③ 지원 가능 영재학교 · ④ 새학기 실행 계획 */
-export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]): TemplateResult {
-  const term = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
-  const course = S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
+export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[], was?: { course: string; term: string }): TemplateResult {
+  const term = was?.term ?? S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
+  const course = was?.course ?? S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
   const kn = kName(d), sub = `${d.set ? "" : "새학기 전 "}${d.title ?? ""} ${EV}`;
   const rn = (m: number) => d.names?.[m] ?? `${m}회`;
   const meta: PaperMeta = { ws: app.ws, org: wsName(app), title: "학습 성취 분석 리포트", info: `${course} · ${term} · ${kn} (${sub}) · ${r.name}` };
@@ -137,6 +140,8 @@ export function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResul
   if (c.v == null) return html`<td class="c" colspan="3">-</td>`;
   return html`<td class="num ${sum ? "b" : ""}" style=${conv ? "color:var(--accent)" : ""}>${conv ? f1(c.v) : nt(c.v)}<small>${c.max != null ? `/${c.max}` : ""}</small></td><td class="num">${f1(c.avg)}</td><td class="num pc">${c.pct == null ? "-" : `${nt(c.pct)}%`}</td>`;
 }
+/** 시험 날 '10-17 (토)'. 서버가 연도까지 준다(두 학기 리포트의 앞 학기 시험 요일이 틀리지 않게). 전에 보낸 종이의 '10/17' 은 전처럼 */
+const dayOfMock = (s: string): string => (/^\d{4}-/.test(s) ? mdw(s) : mdText(s));
 /** rn: 회차 이름(11월 진단 '11월 1차' — 없으면 'n회'). gap: 이 학생이 빈 회(결시 · 휴회 · 뺌) — 회 차례대로 그 칸에 글자로 적는다 */
 type Gap = { round: number; date: string; t: string };
 /** 한 표에 넣는 회 수: 종이 폭에 회마다 세 칸씩 네 회까지 들어간다(다섯 회면 20px, 여섯 회면 156px 잘렸음 — 12-29 측정) */
@@ -161,7 +166,7 @@ function mockTable(ms: MockTable[], rn: ((m: number) => string) | undefined, gap
   const rows = ms[0].rows.slice(from, to), end = to === ms[0].rows.length; // 환산 총점 줄은 끝 표에만
   const cols: { round: number; m?: MockTable; g?: Gap }[] =
     [...ms.map((m) => ({ round: m.round, m })), ...gap.map((g) => ({ round: g.round, g }))].sort((a, b) => a.round - b.round).slice(part * PER, (part + 1) * PER);
-  return html`<div class="tbox"><table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${cols.map(({ m, g }) => g ? html`<th colspan="3" class="c"><span class="nw">${RN(g.round)}</span> · <span class="nw">${mdText(g.date)}</span></th>` : html`<th colspan="3" class="c"><span class="nw">${RN(m!.round)}</span> · <span class="nw">${mdText(m!.date)}</span>${m!.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m!.miss.join("·")} — 0점으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
+  return html`<div class="tbox"><table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${cols.map(({ m, g }) => g ? html`<th colspan="3" class="c"><span class="nw">${RN(g.round)}</span> · <span class="nw">${dayOfMock(g.date)}</span></th>` : html`<th colspan="3" class="c"><span class="nw">${RN(m!.round)}</span> · <span class="nw">${dayOfMock(m!.date)}</span>${m!.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m!.miss.join("·")} — 0점으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
     <tr>${cols.map(({ g }) => g ? html`<th class="c" colspan="3">-</th>` : html`<th class="num">원점수</th><th class="num">평균</th><th class="num">상위 %</th>`)}</tr></thead>
     <tbody>${rows.map((row, i) => html`<tr class=${row.sum ? "sumr" : ""}><td>${row.sum ? html`<b>${row.label}</b>` : row.label}</td>${cols.map(({ m, g }) => g ? (i ? nothing : html`<td class="c rp-gap" colspan="3" rowspan=${rows.length + (end ? 1 : 0)}><b>${g.t}</b><div class="note">점수 없음 · 셈에서 뺌</div></td>`) : mockCell(m!.rows[from + i].c, row.sum))}</tr>`)}
       ${end ? html`<tr class="sumr cv"><td><b>환산 총점</b></td>${cols.map(({ m }) => m?.bad && m.conv.v == null ? html`<td class="c" colspan="3"><b>${RATIO_BAD}</b></td>` : m ? mockCell(m.conv, true, true) : nothing)}</tr>` : nothing}</tbody></table></div>

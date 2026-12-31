@@ -55,3 +55,5 @@
 .rp-make .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--sp-1) var(--sp-4)}
 .rp-make .picks.kids{max-height:240px;overflow:auto;padding:var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m)}
 .rp-make p{margin:0}
+/* 보낸 때와 지금 값이 다름(종이 위 한 줄, 인쇄 안 됨) */
+.rp-was{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:var(--r-m)}

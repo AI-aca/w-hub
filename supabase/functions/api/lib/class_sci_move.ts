@@ -71,7 +71,10 @@ export async function moveSci(tx: Tx, ws: string, email: string, sc: TeacherScop
     mine = (await tx`select 1 from class.class_moves where id = ${fixes} and updated_by = ${email}`).length > 0;
   } else {
     to = (await refsOf(tx, ws, b.cid, { class_id: toClass })).class_id as number | null;
-    if (to === math) to = null;
+    if (to != null && to === math) { // 수학 반과 같은 반 = 칸을 비움. 수학 반을 그 뒤에 옮겼으면 그 사이 날은 옛 수학 반이 되므로('그날부터 이 반'이 아님) 막는다
+      moveDateOk(await movesOf(tx, b.cid, b.sid), kind, b.date);
+      to = null;
+    }
     if (to === cur) fail(to == null ? "과학 반이 이미 수학 반과 같습니다." : "과학 반이 이미 그 반입니다.");
   }
   if (sc) { if (!mine) await mustOwnMove(tx, sc, cur ?? math); mustOwnTo(cur ?? math, to ?? math); }

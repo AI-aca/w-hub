@@ -4,10 +4,11 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
-const S: J = {}, OWNER = "owner@test.kr", LOAD = { timeout: 45_000 }, shot = shooter("report_make");
+const PR = 943, S: J = {}, OWNER = "owner@test.kr", LOAD = { timeout: 45_000 }, shot = shooter("report_make");
 const call = (rq: APIRequestContext, a: string, b: J = {}) => apiCall(rq, a, b, S.owner, "weiz");
 const KIDS = ["가상범위일", "가상범위이", "가상범위삼", "가상범위사"]; // 앞의 둘 = 가반, 뒤의 둘 = 나반
 const list = (page: Page) => page.getByRole("table", { name: "만든 리포트 목록" }), row = (page: Page, name: string) => list(page).locator("tbody tr").filter({ has: page.getByRole("link", { name, exact: true }) });
@@ -320,4 +321,78 @@ test("합칠 때 한 학생의 글이 두 리포트에 따로 있으면 몇 명�
   await page.goto(`/#/weiz/class/${S.t1}/report/${S.b}/${one}`);
   await page.getByRole("button", { name: `${KIDS[2]} 총평·계획 쓰기`, exact: true }).click(LOAD);
   await expect(page.getByLabel("총평", { exact: true })).toHaveValue("가상 나중 쓴 글", LOAD);
+});
+
+test("만든 뒤 시작 주가 시간표에서 없어지고 넣은 시험이 지워진 리포트: [범위 고치기]가 주를 비워 두고 고르게 함(맨 첫 주로 바뀌지 않음) · 삭제한 시험은 한 줄로 보이고 뺄 수 있음", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  const L = await call(request, "reportSets", { term_id: S.t1 }), [m1, m2] = (L.mocks as J[]).map((m) => m.id as number), name = "가상 없어진 주";
+  await call(request, "reportSetSave", { term_id: S.t1, name, mocks_only: false, from: { term_id: S.t1, on: "2026-03-14", week: "2주차" }, to: { term_id: S.t1, on: "2026-03-21", week: "3주차" }, mock_ids: [m1, m2], target: "all", class_ids: [], student_ids: [] });
+  // 2주차 수업 둘을 3주차로 옮김(2주차가 없어짐) · 1회 시험 삭제
+  for (const s of ((await call(request, "classTerm", { term_id: S.t1 })).sessions as J[]).filter((x) => x.week_label === "2주차"))
+    await call(request, "sessionSave", { term_id: S.t1, id: s.id, on_date: s.on_date, start_t: s.start_t, end_t: s.end_t, week_label: "3주차", ver: s.ver });
+  const x = (await call(request, "mockGet", { id: m1 })).exam as J;
+  await call(request, "mockDelete", { id: m1, ver: x.ver });
+  await open(page, `${S.t1}/report`);
+  await expect(row(page, name)).toContainText("1차 3/14 ~ 3주차", LOAD);
+  await expect(row(page, name)).toContainText("2회 · 삭제한 시험 1개");
+  await page.getByRole("button", { name: `${name} 범위 고치기` }).click();
+  const d = page.getByRole("dialog", { name: "리포트 범위 고치기" }), save = d.getByRole("button", { name: "저장", exact: true }), from = d.getByLabel("시작 주"), gone = d.getByLabel("삭제한 시험 그대로 두기");
+  await d.getByLabel("리포트 이름").fill(`${name} 고침`);
+  await expect(from.locator("option:checked"), "맨 첫 주로 채우지 않음").toHaveText("주를 고르세요");
+  await expect(d).toContainText("시작 주 '2주차'를 시간표에서 찾을 수 없습니다. 주를 골라 주세요.");
+  await expect(d.getByLabel("끝 주").locator("option:checked")).toContainText("1차 3주차");
+  await expect(save, "주를 고르기 전에는 저장하지 못함").toBeDisabled();
+  await expect(d).toContainText("2개 고름"); await expect(gone).toBeChecked();
+  for (const w of [1707, 1280] as const) await prPhoto(page, PR, `report-week-gone-${w}`, w);
+  await from.selectOption({ label: (await from.locator("option", { hasText: "1차 3주차" }).innerText()).trim() });
+  await gone.uncheck(); await expect(d).toContainText("1개 고름");
+  await save.click();
+  await expect(row(page, `${name} 고침`)).toContainText("1차 3주차", LOAD);
+  await expect(row(page, `${name} 고침`)).not.toContainText("삭제한 시험");
+  const s = (await sets(request)).find((z) => z.name === `${name} 고침`)!;
+  expect([s.from_week, s.to_week, s.from_on, s.to_on, s.mock_ids]).toEqual(["3주차", "3주차", "2026-03-14", "2026-03-21", [m2]]);
+});
+
+test("끝 주의 처음 값은 시작 주와 같은 학기 안(2차에 기록이 있어도 1차에서 열면 1차의 마지막 기록 주) · 학기를 넘는 범위를 고르면 끝 주에 반이 없는 학생 수를 알림", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  // 앞 리포트 = 1차 첫 주만 · 넷째 학생은 2차부터 반이 없음
+  await call(request, "reportSetSave", { term_id: S.t1, name: "가상 첫 주만", mocks_only: false, from: { term_id: S.t1, on: "2026-03-07", week: "1주차" }, to: { term_id: S.t1, on: "2026-03-07", week: "1주차" }, mock_ids: [], target: "all", class_ids: [], student_ids: [] });
+  execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${S.course}, '${S.stu[3]}', '2026-04-01', ${S.b}, null, '기타')`], { stdio: "inherit" });
+  await open(page, `${S.t1}/report`);
+  await page.getByRole("button", { name: "리포트 만들기" }).click(LOAD);
+  const d = dlg(page), a = d.getByLabel("시작 주"), b = d.getByLabel("끝 주"), out = d.getByText(/^끝 주에 반이 없는 학생/);
+  await expect(a.locator("option:checked")).toHaveText(/^1차 3주차/); // 2주차는 앞 시험에서 없어짐
+  await expect(b.locator("option:checked"), "2차 기록이 있어도 1차 안").toHaveText(/^1차 3주차/);
+  await expect(out).toHaveCount(0);
+  await b.selectOption({ label: (await b.locator("option", { hasText: "2차 2주차" }).innerText()).trim() });
+  await expect(out).toHaveText("끝 주에 반이 없는 학생 1명은 이 리포트에 들어가지 않습니다.");
+  for (const w of [1707, 1280] as const) await prPhoto(page, PR, `report-end-no-class-${w}`, w);
+  await d.getByRole("radio", { name: "반", exact: true }).check();
+  await expect(out, "고른 반이 없으면 세지 않음").toHaveCount(0);
+  await d.getByRole("checkbox", { name: /가상나반/ }).check(); await expect(out).toContainText("1명");
+  await d.getByRole("checkbox", { name: /가상나반/ }).uncheck(); await d.getByRole("checkbox", { name: /가상가반/ }).check(); await expect(out).toHaveCount(0);
+  // 학생 골라: 목록도 끝 주의 반. 1차로 끝내면 넷째 학생이 있고, 고른 뒤 2차까지 늘리면 목록에서 빠지며 이름으로 알림 → 되돌리면 고른 것이 그대로
+  const to = async (t: string) => { await b.selectOption({ label: (await b.locator("option", { hasText: t }).innerText()).trim() }); }, box = (n: string) => d.locator(".picks.kids").getByRole("checkbox", { name: n }), gone = d.getByTestId("rp-left"), who = d.locator("fieldset").filter({ hasText: "누구 것" }).locator("legend");
+  await d.getByRole("radio", { name: "학생", exact: true }).check();
+  await expect(box(KIDS[0])).toBeVisible(); await expect(box(KIDS[3]), "2차 2주차에는 반이 없음").toHaveCount(0);
+  await to("1차 3주차"); await box(KIDS[0]).check(); await box(KIDS[3]).check(); await expect(gone).toHaveCount(0); await expect(who).toContainText("2명");
+  await to("2차 2주차");
+  await expect(gone).toHaveText(`고른 학생 가운데 이 범위의 끝 주에 반이 없는 학생 1명(${KIDS[3]})은 이 리포트에 들어가지 않습니다.`);
+  await expect(box(KIDS[3])).toHaveCount(0); await expect(out).toHaveCount(0); await expect(who).toContainText("1명");
+  for (const w of [1707, 1280] as const) await prPhoto(page, PR, `report-pick-left-${w}`, w);
+  await to("1차 3주차"); await expect(box(KIDS[3]), "고른 것이 그대로").toBeChecked(); await expect(gone).toHaveCount(0);
+  await d.getByLabel("리포트 이름").fill("가상 골라 1차"); await d.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect.poll(async () => (await sets(request)).find((s) => s.name === "가상 골라 1차")?.who.slice().sort(), "목록에 보인 두 명 그대로").toEqual([KIDS[3], KIDS[0]].sort());
+  // 범위 고치기: 그대로 두면 알림이 없고, 끝 주를 2차로 옮기면 알림
+  await page.goto(`/#/weiz/class/${S.t1}/report`); await row(page, "가상 골라 1차").getByRole("button", { name: /범위 고치기/ }).click(LOAD);
+  const e = page.getByRole("dialog", { name: "리포트 범위 고치기" }), eb = e.getByLabel("끝 주");
+  await expect(e.getByLabel("리포트 이름")).toHaveValue("가상 골라 1차"); await expect(e.getByTestId("rp-left")).toHaveCount(0);
+  await eb.selectOption({ label: (await eb.locator("option", { hasText: "2차 1주차" }).innerText()).trim() });
+  await expect(e.getByTestId("rp-left")).toContainText(`1명(${KIDS[3]})`);
+  await e.getByRole("button", { name: "취소" }).click(); await page.getByRole("button", { name: "버리고 닫기" }).click(); await expect(e).toHaveCount(0);
+  await page.getByRole("button", { name: "리포트 만들기" }).click(LOAD); await to("2차 2주차");
+  await d.getByRole("radio", { name: "전체", exact: true }).check();
+  await d.getByLabel("리포트 이름").fill("가상 두 학기");
+  await d.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect.poll(async () => (await sets(request)).find((s) => s.name === "가상 두 학기")?.n, "알린 대로 한 명이 빠진 3명").toBe(3);
 });

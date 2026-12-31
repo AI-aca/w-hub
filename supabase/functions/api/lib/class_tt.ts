@@ -88,6 +88,18 @@ export async function noSciStudents(tx: Tx, courseId: number): Promise<void> {
 }
 export { same };
 
+/** 회차의 주 이름이 통째로 바뀌었으면(옛 이름의 회차가 하나도 안 남고, 새 이름을 쓰던 다른 회차도 없음) 그 주를 고른 리포트도 새 이름으로. 이미 있던 다른 주로 옮긴 것은 따라가지 않는다.
+ *  changed = 이번에 이름이 바뀐 회차. 주 이름 = 평가와 같은 규칙(weeksOf: 주차 이름, 비었으면 날짜) */
+export async function followWeek(tx: Tx, termId: number, was: string, now: string, changed: number[]): Promise<void> {
+  if (was === now) return;
+  const [x] = await tx`select 1 from class.sessions where term_id = ${termId} and kind = 'class' and (coalesce(nullif(btrim(week_label), ''), on_date::text) = ${was}
+    or (coalesce(nullif(btrim(week_label), ''), on_date::text) = ${now} and not (id = any(${changed}::bigint[])))) limit 1`;
+  if (x) return;
+  await tx`update class.report_sets set from_week = ${now} where from_term_id = ${termId} and from_week = ${was}`;
+  await tx`update class.report_sets set to_week = ${now} where term_id = ${termId} and to_week = ${was}`;
+}
+/** 회차가 드는 주의 이름 */
+export const weekKey = (label: unknown, on: unknown): string => String(label ?? "").trim() || String(on ?? "");
 /** 저장할 반 칸 하나 */
 export type Cell = { class_id: number; subject_id: number | null; staff_id: string | null; note: string };
 /** 줄 전체 저장의 담당 강사 확인(칸 저장 cells.ts cellSave 와 같은 규칙): 달라지는 칸은 지금 자기가 맡은 칸이어야 하고, 남에게 넘기지 못한다.

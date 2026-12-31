@@ -311,8 +311,19 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await expect(tr("가상휴회중").locator(".ro-st")).toContainText("휴회"); await expect(tr("가상휴회중").locator("[data-dropped]")).toHaveCount(1);
   await expect(page.locator('.kpi[data-cls="none"] .v')).toHaveText("0명");
   await shot(page, 15, "반편성표_표시"); await shot(page, 15, "반편성표_표시", 1280);
-  await page.setViewportSize({ width: 1280, height: 897 }); await page.waitForTimeout(500); // 좁은 화면: 빠짐 글이 메모 칸을 가리거나 표를 넘치게 하지 않는다
-  expect(await page.locator("main tbody tr", { has: page.locator("[data-dropped]") }).evaluateAll((L) => L.map((el) => { const w = el.closest(".gridwrap")!, r = (q: string) => el.querySelector(q)!.getBoundingClientRect(); return [w.scrollWidth - w.clientWidth <= 1, r('input[aria-label$="메모"]').right <= r(".ro-st").left + 1, r("[data-dropped]").right <= r(".ro-st").right + 1]; }).filter((x) => x.includes(false)))).toEqual([]);
+  // 빠짐 글이 메모 칸을 가리거나 상태 칸 · 표를 넘치게 하지 않는다: 1280 · 1707, 이 PC 글꼴 그대로 · 한글 한 글자가 글자 크기만큼 넓은 글꼴(CI)을 흉내 내서
+  const narrow = await page.evaluate(() => { const g = document.createElement("canvas").getContext("2d")!; g.font = `100px ${getComputedStyle(document.body).fontFamily}`; return g.measureText("가").width < 97; });
+  for (const width of [1280, 1707]) for (const wide of narrow ? [false, true] : [false]) {
+    await page.setViewportSize({ width, height: 897 });
+    await page.locator("table.roster").evaluate((t, on) => t.querySelectorAll<HTMLElement>("*").forEach((x) => { x.style.letterSpacing = on ? ".09em" : ""; }), wide);
+    await page.waitForTimeout(500);
+    expect(await page.locator("main tbody tr", { has: page.locator("[data-dropped]") }).evaluateAll((L) => L.map((el) => {
+      const w = el.closest(".gridwrap")!, r = (q: string) => el.querySelector(q)!.getBoundingClientRect(), st = r(".ro-st"), n = r("[data-dropped]");
+      return { 넘침: Math.max(0, w.scrollWidth - w.clientWidth - 1), 메모가림: Math.max(0, Math.round(r('input[aria-label$="메모"]').right - st.left)), 글: n.left >= st.left - 1 && n.right <= st.right + 1 };
+    })), `${width}${wide ? " 넓은 글꼴" : ""}: 빠짐 글`).toEqual(Array(3).fill({ 넘침: 0, 메모가림: 0, 글: true }));
+    if (wide) await shot(page, 15, "반편성표_넓은글꼴", width);
+  }
+  await page.locator("table.roster").evaluate((t) => t.querySelectorAll<HTMLElement>("*").forEach((x) => { x.style.letterSpacing = ""; }));
   // 학생 화면
   await page.goto(`/#/weiz/students/${K.가상빠짐}/class`);
   const card = page.getByTestId("stu-course").filter({ hasText: "가상 이어듣기" });
@@ -332,7 +343,7 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await page.goto(`/#/weiz/class/${t1}/report`);
   await page.getByRole("button", { name: "리포트 만들기" }).click(LOAD);
   const mk = page.getByRole("dialog", { name: "리포트 만들기" }), end = mk.getByLabel("끝 주");
-  await expect(end.locator("option:checked")).toHaveText(/^2차 1주차/); // 처음 값 = 기록이 있는 마지막 주. 1차 리포트는 끝 주를 1차로 고른다
+  await expect(end.locator("option:checked")).toHaveText(/^1차 1주차/); // 처음 값 = 시작 주와 같은 학기에서 기록이 있는 마지막 주(2차에 기록이 있어도)
   await end.selectOption({ label: (await end.locator("option", { hasText: "1차 1주차" }).innerText()).trim() });
   await mk.getByRole("button", { name: "만들기", exact: true }).click(LOAD);
   await expect(page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr").filter({ hasText: "가상빠짐" }).first()).toBeVisible(LOAD);

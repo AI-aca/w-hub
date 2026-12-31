@@ -77,6 +77,19 @@ Deno.test({ name: "준비: 가상 자료 · 계정", ...opts, fn: async () => {
     ${sql.json({ conv: { math: "1.2", sci: "2/3" }, areas: { math: ["대수"], sci: ["물리"] } })}) returning id::int as id` as unknown as Promise<J[]>);
 }});
 
+Deno.test({ name: "두 학기 모의고사의 회차 번호: 학기마다 1회부터 세어 겹치면 학년도 회차 번호로, 그것도 겹치면 시험 날 차례로(종이의 흐름 글이 시험 본 차례대로)", ...opts, fn: async () => {
+  const { pickedMocks } = await import("../../supabase/functions/api/lib/report_range.ts");
+  const nos = async () => (await pickedMocks(sql as never, "weiz", { id: I.t2, course_id: I.x }, [I.m2, I.m1])).map((x) => [x.m.assessment_id, x.m.no]);
+  eq(await nos(), [[I.m1, 1], [I.m2, 2]], "번호를 손으로 정하지 않음");
+  await sql`insert into class.term_mocks (term_id, assessment_id, no) values (${I.t2}, ${I.m2}, 1)`;
+  try {
+    eq((await sql`select no::int as no from class.term_rounds where term_id = ${I.t2} and assessment_id = ${I.m2}`)[0].no, 1, "2차에서는 1회");
+    eq(await nos(), [[I.m1, 1], [I.m2, 2]], "앞 학기 1회와 겹침 → 학년도 회차");
+    await sql`update assess.assessments set school_year = 2078, round = 1 where id = ${I.m2}`;
+    eq(await nos(), [[I.m1, 1], [I.m2, 2]], "학년도 회차도 겹침 → 시험 날 차례");
+  } finally { await sql`delete from class.term_mocks where term_id = ${I.t2} and assessment_id = ${I.m2}`; await sql`update assess.assessments set school_year = 2077, round = 2 where id = ${I.m2}`; }
+}});
+
 Deno.test({ name: "한 학기 첫 주 ~ 3회 시험 주 · 모의고사 1~3회 = 지금 1차 리포트와 숫자 · 글이 모두 같음(80명) · 평가 · 관리 대상은 그대로", ...opts, fn: async () => {
   const term = w.terms[0];
   // 견주는 조건 맞추기: 3회 시험을 6주차 일요일로(그 주의 마지막 수업 날) · 복습 테스트에 수업 날을 붙임(날짜 없는 것은 범위 리포트가 뺌)
@@ -113,7 +126,26 @@ const range = (a: string, ta: string, b: string, tb: string) => ({ from: { term_
 const rep = async (no: number, cls = "A", term = "t2") => { const d = await ok(W("viewer", "reportData", { term_id: I[term], class_id: I[cls], k: no })); return { d, r: d.reports.find((x: J) => x.student_id === kid(cls === "A" ? 1 : 3)) as J }; };
 Deno.test({ name: "학기를 넘는 범위: 1차 2주차 ~ 2차 1주차 = 손셈 71.75 · 옮겨 온 횟수는 빼고 알림 · 1차에만 있던 과목 알림 · 처음 ~ 끝이면 옮겨 온 횟수도(65.5)", ...opts, fn: async () => {
   const first = (await ok(W("viewer", "reportSets", { term_id: I.t1 }))).next;
-  eq(first, { name: "1번째 리포트", range: { from: { term_id: I.t1, on: "2026-09-05" }, to: { term_id: I.t2, on: "2026-10-10" } } }, "앞 리포트가 없으면 학기 첫 주 ~ 기록이 있는 마지막 주");
+  eq(first, { name: "1번째 리포트", range: { from: { term_id: I.t1, on: "2026-09-05", week: "1주차" }, to: { term_id: I.t1, on: "2026-09-19", week: "3주차" } } }, "앞 리포트가 없으면 학기 첫 주 ~ 그 학기에서 기록이 있는 마지막 주(2차에 기록이 있어도)");
+  // 앞 리포트가 1차 끝까지면 시작 · 끝 모두 2차
+  await ok(W("mgr", "reportSetSave", { term_id: I.t1, name: "가상 1차 끝까지", mocks_only: false, ...range("2026-09-05", "t1", "2026-09-19", "t1"), mock_ids: [], ...all }));
+  for (const t of ["t1", "t2"]) eq((await ok(W("viewer", "reportSets", { term_id: I[t] }))).next.range, { from: { term_id: I.t2, on: "2026-10-03", week: "1주차" }, to: { term_id: I.t2, on: "2026-10-10", week: "2주차" } }, `${t} 에서 엶`);
+  await sql`delete from class.report_sets where term_id = ${I.t1} and name = '가상 1차 끝까지'`;
+  // 창의 '끝 주에 반이 없는 학생' 수: 주마다 그 주 끝 날의 반
+  const S1 = await ok(W("viewer", "reportSets", { term_id: I.t1 })); eq(S1.terms.flatMap((x: J) => x.weeks).every((x: J) => x.cls.length === S1.roll.length), true);
+  // 학생 목록 = 저장할 때의 명단과 같은 날: 2차 첫날부터 반이 없는 학생은 1차 마지막 주에는 있고 2차 주에는 없음 → 그 주들로 '학생 골라' 만든 명단과 같음
+  const [mv] = await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${I.x}, ${kid(2)}, '2026-10-01', ${I.A}, null, '기타') returning id`;
+  const S2 = await ok(W("viewer", "reportSets", { term_id: I.t1 })), j = S2.roll.findIndex((x: J) => x.id === kid(2)), wk = (t: string, on: string) => S2.terms.find((x: J) => x.id === I[t]).weeks.find((x: J) => x.to === on);
+  eq([S2.roll[j].name, wk("t1", "2026-09-19").cls[j], wk("t2", "2026-10-03").cls[j]], ["가상리포트2", I.A, null]);
+  const pick2 = { mocks_only: false, mock_ids: [], target: "student", class_ids: [], student_ids: [kid(1), kid(2)] };
+  for (const [name, r, t, want] of [["가상 고름 1차", range("2026-09-05", "t1", "2026-09-19", "t1"), "t1", [kid(1), kid(2)]], ["가상 고름 2차", range("2026-09-05", "t1", "2026-10-03", "t2"), "t2", [kid(1)]]] as const) {
+    const x = await ok(W("mgr", "reportSetSave", { term_id: I.t1, name, ...r, ...pick2 }));
+    eq([...x.sets.find((s: J) => s.name === name).student_ids].sort(), want, name);
+    const seen = x.terms.find((z: J) => z.id === I[t]).weeks.find((z: J) => z.to === r.to.on);
+    eq(want, pick2.student_ids.filter((id) => seen.cls[x.roll.findIndex((k: J) => k.id === id)] != null), `${name}: 목록과 명단이 같음`);
+  }
+  await sql`delete from class.report_sets where name in ('가상 고름 1차', '가상 고름 2차')`; await sql`delete from class.class_moves where id = ${mv.id}`;
+  await sql`update class.terms set report_last_no = 0 where id = ${I.t2}`;
   const m = await ok(W("mgr", "reportSetSave", { term_id: I.t1, name: "가상 9월", mocks_only: false, ...range("2026-09-12", "t1", "2026-10-03", "t2"), mock_ids: [], ...all }));
   eq([m.made, m.sets[0].label, m.sets[0].term_id], [{ term_id: I.t2, no: 1 }, "1차 2주차 ~ 2차 1주차", I.t2], "끝 주의 학기에 저장");
   const { d, r } = await rep(1);
@@ -125,7 +157,7 @@ Deno.test({ name: "학기를 넘는 범위: 1차 2주차 ~ 2차 1주차 = 손셈
   eq([r.kpi[0].v, r.mock, r.chart.rounds, r.chartNote], [null, [], [], "이 리포트에는 모의고사를 넣지 않았습니다."]);
   eq(r.summary.text.startsWith("가상리포트1 학생은 리포트 가상 9월 기간 최종 종합점수 "), true, r.summary.text);
   const next = (await ok(W("viewer", "reportSets", { term_id: I.t2 }))).next;
-  eq(next.range, { from: { term_id: I.t2, on: "2026-10-10" }, to: { term_id: I.t2, on: "2026-10-10" } }, "앞 리포트의 끝 다음 주부터");
+  eq(next.range, { from: { term_id: I.t2, on: "2026-10-10", week: "2주차" }, to: { term_id: I.t2, on: "2026-10-10", week: "2주차" } }, "앞 리포트의 끝 다음 주부터");
   await ok(W("mgr", "reportSetSave", { term_id: I.t2, name: "가상 전체", mocks_only: false, ...range("2026-09-05", "t1", "2026-10-10", "t2"), mock_ids: [], ...all }));
   const w2 = (await rep(2)).r;
   // 대수: 결석 2 + 옮겨 온 3 · 지각 1 · 교재 1 · 태도 2 → 출결 73 · 교재 95 · 태도 94 · 발표 0
@@ -471,6 +503,200 @@ Deno.test({ name: "동시: 같은 리포트를 둘이 만들면 하나만 · 같
   await race(["reportSetSave", "reportSetDelete"], { rounds: 6, ok: 2, setup: async (i) => (await mine(`가상 동시 ${i}`))[0],
     calls: [(s: J) => W("mgr", "reportSetSave", { ...base, name: s.name, mock_ids: [I.m1], no: s.no, ver: s.ver }), (s: J) => W("mgr", "reportSetDelete", { term_id: I.t2, no: s.no, ver: s.ver, sure: true })],
     check: async ([a, b], s) => { const L = await mine(s.name); eq([!!a.json.made, !!b.json.conflict, L.length], a.json.made ? [true, true, 1] : [false, false, 0]); if (L[0]) eq(L[0].mock_ids, [I.m1]); } });
+}});
+
+// ---- 범위 = 주의 이름(0062, 총괄 결정 12-31): 만든 뒤 시간표 · 시험 · 반이 바뀌어도 ----
+const Y: J = {};
+/** 과정 Y: 1차 세 주(9/5 · 9/12 · 9/19) · 2차 한 주(10/3), 가 · 나반, 학생 11(가) · 12(나). 테스트 점수 = 60 · 70 · 80 · 90 */
+const seedY = async (): Promise<void> => {
+  const one = async (q: unknown) => (await (q as Promise<J[]>))[0].id as number;
+  Y.c = await one(sql`insert into class.courses (workspace_id, name, sort, school_year) values ('weiz', '가상 주 이름 과정', 10, 2078) returning id::int as id`);
+  for (const [k, n, a, b] of [["t1", "1차", "2026-09-01", "2026-09-30"], ["t2", "2차", "2026-10-01", "2026-10-31"]]) Y[k] = await one(sql`insert into class.terms (course_id, name, starts_on, ends_on) values (${Y.c}, ${n}, ${a}, ${b}) returning id::int as id`);
+  Y.ma = await one(sql`insert into class.subjects (course_id, name, category) values (${Y.c}, '대수', '수학') returning id::int as id`);
+  for (const k of ["가", "나"]) Y[k] = await one(sql`insert into class.classes (course_id, name) values (${Y.c}, ${`가상 ${k}반`}) returning id::int as id`);
+  for (const [n, k] of [[11, "가"], [12, "나"]] as const) {
+    await sql`insert into people.students (id, workspace_id, name, name_no, center_id) select ${kid(n)}, 'weiz', ${`가상주이름${n}`}, 0, id from org.centers where workspace_id = 'weiz' order by id limit 1`;
+    await sql`insert into class.enrollments (course_id, student_id, class_id, status) values (${Y.c}, ${kid(n)}, ${Y[k]}, 'active')`;
+  }
+  for (const [t, d, wk, v] of [["t1", "2026-09-05", "1주차", 60], ["t1", "2026-09-12", "2주차", 70], ["t1", "2026-09-19", "3주차", 80], ["t2", "2026-10-03", "1주차", 90]] as const) Y[`${t}${wk}`] = await lesson(Y[t], d, wk, v);
+  for (const n of [1, 2]) Y[`m${n}`] = await one(sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config) values ('weiz', 'mock', 2078, ${n}, ${`가상 주 회차 ${n}`}, '2026-09-12', ${sql.json({ conv: { math: "1.2", sci: "2/3" }, areas: { math: ["대수"], sci: ["물리"] } })}) returning id::int as id`);
+};
+/** 수업 하나(두 반)와 두 학생의 테스트 점수를 서버 동작으로 넣는다 */
+const lesson = async (term: number, on: string, week: string, test: number): Promise<number> => {
+  const x = await ok(W("mgr", "sessionSave", { term_id: term, on_date: on, start_t: "10:00", end_t: "12:00", week_label: week, cells: ["가", "나"].map((k) => ({ class_id: Y[k], subject_id: Y.ma, staff_id: null })) }));
+  const id = (x.sessions as J[]).find((s) => s.on_date === on)!.id as number;
+  for (const [n, k] of [[11, "가"], [12, "나"]] as const) await ok(W("mgr", "recordSave", { session_id: id, class_id: Y[k], student_id: kid(n), field: "test", value: test }));
+  return id;
+};
+const sesY = async (term: number, id: number, b: J): Promise<void> => {
+  const [s] = await sql`select on_date::text as on_date, start_t, end_t, week_label, ver::int as ver from class.sessions where id = ${id}`;
+  await ok(W("mgr", "sessionSave", { term_id: term, id, ...s, ...b }));
+};
+const setsY = async (name?: string) => ((await ok(W("viewer", "reportSets", { term_id: Y.t1 }))).sets as J[]).filter((s) => !name || s.name === name);
+const mkY = (b: J) => W("mgr", "reportSetSave", { term_id: Y.t1, mocks_only: false, mock_ids: [], ...all, ...b });
+const ptY = (t: string, on: string, week?: string) => ({ term_id: Y[t], on, ...(week ? { week } : {}) });
+
+Deno.test({ name: "범위 = 주의 이름: 만든 뒤 시작 주 · 끝 주의 수업 날을 옮기거나 더해도 그 주의 기록이 모두 들어감 · 이름만 고쳐도 범위와 명단이 그대로 · 같은 범위로 또 만들면 물음", ...opts, fn: async () => {
+  await seedY();
+  const m = await ok(mkY({ name: "가상 주", from: ptY("t1", "2026-09-12", "2주차"), to: ptY("t1", "2026-09-19", "3주차") }));
+  const s0 = (await setsY("가상 주"))[0];
+  eq([m.made.term_id, s0.label, s0.from_week, s0.to_week, s0.from_on, s0.to_on], [Y.t1, "2주차 ~ 3주차", "2주차", "3주차", "2026-09-12", "2026-09-19"]);
+  const data = async (s: J) => { const d = await ok(W("viewer", "reportData", { term_id: s.term_id, class_id: Y.가, k: s.no })); return JSON.stringify(d.reports.map((r: J) => [r.bars, r.kpi, r.notes])); };
+  const same = async (why: string) => { // 지금 같은 주로 새로 만든 것과 값이 같은지 견준 뒤 지운다
+    const w = ((await ok(W("viewer", "reportSets", { term_id: Y.t1 }))).terms as J[]).find((x) => x.id === Y.t1)!.weeks as J[], a = w.find((x) => x.label === "2주차")!, b = w.find((x) => x.label === "3주차")!;
+    const x = (await ok(mkY({ name: "가상 견줌", from: ptY("t1", a.from, "2주차"), to: ptY("t1", b.to, "3주차") }))).made as J, now = (await setsY("가상 주"))[0];
+    eq(await data(now), await data(x), why); eq([now.label, now.from_on, now.to_on], ["2주차 ~ 3주차", a.from, b.to], why);
+    await ok(W("mgr", "reportSetDelete", { ...x, ver: 1 }));
+  };
+  const was = await data(s0);
+  await sesY(Y.t1, Y.t12주차, { on_date: "2026-09-11" }); eq(await data(s0), was, "시작 주의 날을 하루 당겨도 값이 그대로"); await same("시작 주의 날을 당김");
+  await sesY(Y.t1, Y.t13주차, { on_date: "2026-09-22" }); eq(await data(s0), was, "끝 주의 날을 뒤로 옮겨도 값이 그대로"); await same("끝 주의 날을 뒤로 옮김");
+  await lesson(Y.t1, "2026-09-10", "2주차", 10); await lesson(Y.t1, "2026-09-24", "3주차", 20);
+  eq(await data(s0) === was, false, "더한 수업의 기록이 들어감"); await same("시작 주 앞 · 끝 주 뒤에 수업을 더함");
+  // 이름만 고침: 범위 · 명단 그대로. 창을 연 사이 날이 옮겨졌어도 주 이름으로 찾음(on 은 옛 날)
+  const s1 = (await setsY("가상 주"))[0], e = await ok(mkY({ no: s1.no, ver: s1.ver, name: "가상 주 고침", from: ptY("t1", "2026-09-01", "2주차"), to: ptY("t1", "2026-09-30", "3주차") }));
+  const s2 = (e.sets as J[]).find((x) => x.name === "가상 주 고침")!;
+  eq([s2.label, s2.from_on, s2.to_on, s2.class_on, s2.student_ids], ["2주차 ~ 3주차", "2026-09-10", "2026-09-24", s1.class_on, s1.student_ids]);
+  // 같은 이름 · 같은 주로 또 만들면(날은 그사이 달라졌음) 묻는다
+  await sesY(Y.t1, Y.t12주차, { on_date: "2026-09-09" });
+  eq((await ok(mkY({ name: "가상 주 고침", from: ptY("t1", "2026-09-09", "2주차"), to: ptY("t1", "2026-09-24", "3주차") }))).dup?.in, 2, "이미 있다고 물음");
+}});
+
+Deno.test({ name: "주차 이름을 바꾸면 리포트도 새 이름을 따라감(시간표 · 진도 두 길) · 이미 있던 다른 주로 옮기거나 회차를 없애면 따라가지 않고 '없어진 주'로 알림 · 0062 처음 채우기", ...opts, fn: async () => {
+  const at = async () => (await setsY("가상 주 고침"))[0], v0 = await at();
+  const two = (await sql`select id::int as id from class.sessions where term_id = ${Y.t1} and week_label = '2주차' order by on_date`).map((x) => x.id as number);
+  await sesY(Y.t1, two[0], { week_label: "둘째 주" }); // 이 회차만 — 2주차가 아직 남아 있음
+  eq([(await at()).from_week, (await at()).from_gone], ["2주차", false]);
+  await sesY(Y.t1, two[0], { week_label: "2주차" });
+  await sesY(Y.t1, two[0], { week_label: "둘째 주", rename_week: true });
+  let s = await at(); eq([s.label, s.from_week, s.from_on, s.ver], ["둘째 주 ~ 3주차", "둘째 주", v0.from_on, v0.ver], "시간표에서 같이 바꾸기");
+  const wid = (await sql`select id::int as id from class.weeks where term_id = ${Y.t1} and category = '수학' and label = '3주차'`)[0].id as number;
+  await ok(W("mgr", "weekSave", { term_id: Y.t1, id: wid, category: "수학", label: "셋째 주" }));
+  s = await at(); eq([s.label, s.to_week, s.to_gone], ["둘째 주 ~ 셋째 주", "셋째 주", false], "진도에서 바꾸기");
+  // 이름이 빈 회차(날짜가 곧 주): 날을 옮기면 따라감
+  const lone = await lesson(Y.t2, "2026-10-17", "", 50);
+  await ok(mkY({ term_id: Y.t2, name: "가상 빈 주", from: ptY("t2", "2026-10-17", "2026-10-17"), to: ptY("t2", "2026-10-17", "2026-10-17") }));
+  await sesY(Y.t2, lone, { on_date: "2026-10-18" });
+  const b0 = (await setsY("가상 빈 주"))[0]; eq([b0.from_on, b0.to_on, b0.from_gone, b0.label], ["2026-10-18", "2026-10-18", false, "2026-10-18"]);
+  // 있던 다른 주로 옮김 = 없어진 주. 저장된 날짜로 보고, 고칠 때 옛 날로 보내면 거절(맨 첫 주로 바뀌지 않음)
+  await sesY(Y.t2, lone, { week_label: "1주차", on_date: "2026-10-20" });
+  const b1 = (await setsY("가상 빈 주"))[0]; eq([b1.from_gone, b1.to_gone, b1.from_on, b1.from_week], [true, true, "2026-10-17", "2026-10-18"]);
+  eq((await mkY({ term_id: Y.t2, no: b1.no, ver: b1.ver, name: "가상 빈 주", from: null, to: null })).json.error, "시작 주를 골라 주세요.");
+  // 0062 처음 채우기: 이름이 빈 줄만, 저장된 날짜가 든 주로. 두 번 돌려도 같음 · 다른 칸은 그대로
+  const file = await Deno.readTextFile(new URL("../../supabase/migrations/0062_report_weeks.sql", import.meta.url));
+  await sql`update class.report_sets set from_week = null, to_week = null where term_id = ${Y.t1} and no = ${s.no}`;
+  const rows = () => sql`select * from class.report_sets order by term_id, no`.then((x) => JSON.stringify(x));
+  const old = await at(); eq([old.label, old.from_on], ["둘째 주 ~ 셋째 주", s.from_on], "이름이 비어도 저장된 날이 든 주로 봄");
+  await sql.unsafe(file); const once = await rows(); await sql.unsafe(file); eq(await rows(), once, "두 번 돌려도 같음");
+  s = await at(); eq([s.from_week, s.to_week, s.ver], ["둘째 주", "셋째 주", v0.ver]);
+  const none = await sql`select name from class.report_sets where not mocks_only and (from_week is null or to_week is null)`; eq(none.map((x) => x.name), [], "채우지 못한 리포트");
+}});
+
+Deno.test({ name: "지운 시험이 든 리포트: 이름을 고칠 수 있고 지운 시험을 그대로 두거나 뺄 수 있음 · 다른 리포트에 새로 넣는 것은 막힘 · 학년도를 고친 시험은 이름이 보임", ...opts, fn: async () => {
+  const wk = { from: ptY("t2", "2026-10-03", "1주차"), to: ptY("t2", "2026-10-03", "1주차") };
+  await ok(mkY({ name: "가상 지운 시험", ...wk, mock_ids: [Y.m1, Y.m2] }));
+  await sql`update assess.assessments set status = 'deleted' where id = ${Y.m1}`; await sql`update assess.assessments set school_year = 2050 where id = ${Y.m2}`;
+  const L = await ok(W("viewer", "reportSets", { term_id: Y.t1 })), s = (L.sets as J[]).find((x) => x.name === "가상 지운 시험")!;
+  eq([s.mock_ids, (L.mocks as J[]).filter((m) => [Y.m1, Y.m2].includes(m.id)).map((m) => [m.id, m.other, m.on, m.year])], [[Y.m1, Y.m2], [[Y.m2, true, false, 2050]]]);
+  const a = await ok(mkY({ term_id: Y.t2, no: s.no, ver: s.ver, name: "가상 지운 시험 고침", ...wk, mock_ids: s.mock_ids })), s1 = (a.sets as J[]).find((x) => x.no === s.no && x.term_id === Y.t2)!;
+  eq([s1.name, s1.mock_ids], ["가상 지운 시험 고침", [Y.m1, Y.m2]], "그대로 두고 이름만");
+  const b = await ok(mkY({ term_id: Y.t2, no: s.no, ver: s1.ver, name: s1.name, ...wk, mock_ids: [Y.m2] }));
+  const s2 = (b.sets as J[]).find((x) => x.no === s.no && x.term_id === Y.t2)!; eq(s2.mock_ids, [Y.m2], "빼기");
+  eq((await mkY({ term_id: Y.t2, no: s.no, ver: s2.ver, name: s1.name, ...wk, mock_ids: [Y.m1, Y.m2] })).status, 400, "뺀 뒤에는 다시 넣지 못함");
+  eq((await mkY({ name: "가상 새 리포트", ...wk, mock_ids: [Y.m1] })).status, 400, "새 리포트에는 못 넣음");
+}});
+
+Deno.test({ name: "총평 · 실행 계획은 리포트에 보이는 반의 선생님이 고침: 만든 뒤 반을 옮긴 학생", ...opts, fn: async () => {
+  const wk = { from: ptY("t2", "2026-10-03", "1주차"), to: ptY("t2", "2026-10-03", "1주차") };
+  await sql`update class.sessions set week_label = '지난 주' where term_id = ${Y.t2} and on_date > '2026-10-03'`; // 끝 주 = 10/3 하루
+  const no = (await ok(mkY({ name: "가상 반 옮김", ...wk }))).made.no as number;
+  const who = async (k: string): Promise<void> => { // 입력 권한 선생님(tch)이 2차에 k 반만 맡음
+    await sql`delete from org.staff where workspace_id = 'weiz' and email = 'set_tch@test.kr'`;
+    const [st] = await sql`insert into org.staff (workspace_id, name, email) values ('weiz', '가상담당', 'set_tch@test.kr') returning id`;
+    await sql`update class.session_cells c set staff_id = case when c.class_id = ${Y[k]} then ${st.id}::uuid end from class.sessions s where s.id = c.session_id and s.term_id = ${Y.t2}`;
+  };
+  const text = (body: string, from = "") => W("tch", "reportTextSave", { term_id: Y.t2, student_id: kid(11), k: no, body, from });
+  const plan = (value: string) => W("tch", "reportPlanSave", { term_id: Y.t2, student_id: kid(11), k: no, line: 1, field: "title", value });
+  // 학생 11 을 10/10 에 나반으로 옮김 → 리포트(반을 보는 날 10/3)에는 가반 장에 그대로
+  await sql`update class.enrollments set class_id = ${Y.나} where course_id = ${Y.c} and student_id = ${kid(11)}`;
+  await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${Y.c}, ${kid(11)}, '2026-10-10', ${Y.가}, ${Y.나}, '기타')`;
+  const page = async (k: string) => ((await ok(W("viewer", "reportData", { term_id: Y.t2, class_id: Y[k], k: no }))).students as J[]).some((x) => x.student_id === kid(11));
+  eq([await page("가"), await page("나")], [true, false], "가반 장에 보임");
+  await who("나"); eq([(await text("가상 나반 선생님 글")).status, (await plan("가상")).status], [403, 403], "지금 반(나) 선생님은 못 고침");
+  await who("가"); eq([(await text("가상 가반 선생님 글")).status, (await plan("가상 계획")).status], [200, 200], "보이는 반(가) 선생님이 고침");
+  await sql`update class.session_cells c set staff_id = null from class.sessions s where s.id = c.session_id and s.term_id = ${Y.t2}`;
+  await sql`delete from org.staff where workspace_id = 'weiz' and email = 'set_tch@test.kr'`;
+}});
+
+// ---- 보낸 때의 값(0063, 원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)") ----
+Deno.test({ name: "보낸 때의 종이: 보낸 날을 적는 순간 담김 · 값이 같으면 표시 없음 · 과제 D → A · 총평 · 실행 계획 · 주차 이름 · 반 이름이 바뀌면 표시가 뜨고 담긴 것은 그대로 · 지웠다 다시 적으면 새로 담음", ...opts, fn: async () => {
+  const ses = Y.t21주차 as number, hw = (value: string) => ok(W("mgr", "recordSave", { session_id: ses, class_id: Y.가, student_id: kid(13), field: "hw", value }));
+  // 학생 13 · 14(가반)를 새로 넣고 만든다
+  for (const n of [13, 14]) {
+    await sql`insert into people.students (id, workspace_id, name, name_no, center_id) select ${kid(n)}, 'weiz', ${`가상보냄${n}`}, 0, id from org.centers where workspace_id = 'weiz' order by id limit 1`;
+    await sql`insert into class.enrollments (course_id, student_id, class_id, status) values (${Y.c}, ${kid(n)}, ${Y.가}, 'active')`;
+    await ok(W("mgr", "recordSave", { session_id: ses, class_id: Y.가, student_id: kid(n), field: "test", value: 70 + n }));
+  }
+  await hw("D");
+  const no = (await ok(mkY({ term_id: Y.t2, name: "가상 보낸 것", from: ptY("t2", "2026-10-03", "1주차"), to: ptY("t2", "2026-10-03", "1주차"), mock_ids: [], target: "student", student_ids: [kid(13), kid(14)] }))).made.no as number;
+  const at = { term_id: Y.t2, student_id: kid(13), kind: "report", k: no }, send = (value: string, from: string, more: J = {}) => ok(W("mgr", "sendSave", { ...at, field: "sent_on", value, from, ...more }));
+  const page = async () => await ok(W("viewer", "reportData", { term_id: Y.t2, class_id: Y.가, k: no })), kept = async () => await ok(W("viewer", "reportSentPaper", { term_id: Y.t2, student_id: kid(13), k: no }));
+  const now = async () => ((await page()).reports as J[]).find((x) => x.student_id === kid(13))!, hwOf = (r: J) => r.habit.hw as number, marks = async () => { const d = await page(); return [d.sent_changed, d.sent_gone]; };
+  await ok(W("mgr", "reportPlanSave", { term_id: Y.t2, student_id: kid(13), k: no, line: 1, field: "home", value: "가상 집에서" }));
+  await ok(W("mgr", "reportTextSave", { term_id: Y.t2, student_id: kid(13), k: no, body: "가상 손 총평", from: "" }));
+  eq((await W("viewer", "reportSentPaper", { term_id: Y.t2, student_id: kid(13), k: no })).status, 404, "보내기 전에는 없음");
+  await send("2026-10-05", "");
+  const r0 = await now(), c0 = await kept(), p0 = c0.paper as J;
+  eq([c0.sent_on, p0.cls, p0.d.set.label, p0.d.periods[0].name, p0.r.summary, p0.r.plan[0].h], ["2026-10-05", "가상 가반", "1주차", "가상 보낸 것", { text: "가상 손 총평" }, "가상 집에서"]);
+  const { summary: _a, plan: _b, ...rest } = r0, { summary: _c, plan: _d, ...was } = p0.r; eq(was, JSON.parse(JSON.stringify(rest)), "종이에 찍히는 값이 그때 화면과 같음");
+  eq(await marks(), [undefined, undefined], "값이 같으면 아무 표시도 없음");
+  // 하나씩 바꾸고 되돌리면 표시가 뜨고 없어짐. 담긴 것은 그대로
+  const flips = async (why: string, go: () => Promise<unknown>, back: () => Promise<unknown>) => {
+    await go(); eq(await marks(), [[kid(13)], undefined], `${why} → 달라짐`); eq((await kept()).paper, p0, `${why}: 담긴 것은 그대로`);
+    await back(); eq(await marks(), [undefined, undefined], `${why}: 되돌리면 표시 없음`);
+  };
+  await flips("과제 D → A", async () => { await hw("A"); eq(hwOf(await now()) > hwOf(p0.r), true, "지금 값은 바뀜"); }, () => hw("D"));
+  await flips("총평", () => ok(W("mgr", "reportTextSave", { term_id: Y.t2, student_id: kid(13), k: no, body: "가상 고친 총평", from: "가상 손 총평" })), () => ok(W("mgr", "reportTextSave", { term_id: Y.t2, student_id: kid(13), k: no, body: "가상 손 총평", from: "가상 고친 총평" })));
+  await flips("실행 계획", () => ok(W("mgr", "reportPlanSave", { term_id: Y.t2, student_id: kid(13), k: no, line: 1, field: "home", value: "가상 다른 집" })), () => ok(W("mgr", "reportPlanSave", { term_id: Y.t2, student_id: kid(13), k: no, line: 1, field: "home", value: "가상 집에서" })));
+  await flips("주차 이름", () => sesY(Y.t2, ses, { week_label: "첫 주" }), () => sesY(Y.t2, ses, { week_label: "1주차" }));
+  await flips("반 이름", () => sql`update class.classes set name = '가상 새 이름' where id = ${Y.가}`, () => sql`update class.classes set name = '가상 가반' where id = ${Y.가}`);
+  // 과학 반이 다르면(0060) 머리의 반 글이 달라짐. 번호가 아니라 글로 담겨 반 이름을 바꿔도 담긴 것은 그대로
+  const sci = async (on: boolean) => {
+    await sql`update class.courses set split_sci = ${on} where id = ${Y.c}`; await sql`update class.enrollments set sci_class_id = ${on ? Y.나 : null} where course_id = ${Y.c} and student_id = ${kid(13)}`;
+    if (on) await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind, track) values (${Y.c}, ${kid(13)}, '2026-10-01', ${Y.가}, ${Y.나}, '기타', '과학')`;
+    else await sql`delete from class.class_moves where course_id = ${Y.c} and student_id = ${kid(13)} and track = '과학'`;
+    await (on ? sql`insert into class.subjects (course_id, name, category) values (${Y.c}, '가상 물리', '과학')` : sql`delete from class.subjects where course_id = ${Y.c} and name = '가상 물리'`); // 과학 과목이 있어야 과학 반을 본다
+  };
+  await flips("과학 반", () => sci(true), () => sci(false));
+  await sci(true); await send("", "2026-10-05"); await send("2026-10-05", "");
+  const two = (await kept()).paper as J; eq([two.cls, "sci_class_id" in two.r, await marks()], ["수학 가상 가반 · 과학 가상 나반", false, [undefined, undefined]], "과학 반을 글로 담음");
+  await sci(false); eq(await marks(), [[kid(13)], undefined]); await send("", "2026-10-05"); await send("2026-10-05", ""); eq((await kept()).paper, p0, "처음 값으로");
+  // 보낸 날의 날짜만 고치면 담긴 것 그대로, 비우면 같이 비고, 다시 적으면 그때 값으로 새로
+  await hw("A"); await send("2026-10-06", "2026-10-05"); eq([(await kept()).paper, await marks()], [p0, [[kid(13)], undefined]], "날짜만 고침");
+  await send("", "2026-10-06"); eq([(await W("viewer", "reportSentPaper", { term_id: Y.t2, student_id: kid(13), k: no })).status, await marks()], [404, [undefined, undefined]], "비움");
+  await send("2026-10-07", ""); const p1 = (await kept()).paper as J;
+  eq([hwOf(p1.r), hwOf(p1.r) > hwOf(p0.r), await marks()], [hwOf(await now()), true, [undefined, undefined]], "다시 적으면 지금 값");
+  // 메모만 적은 줄 · 담긴 것이 없는 옛 줄 · 안내장 줄에는 없음
+  await ok(W("mgr", "sendSave", { ...at, student_id: kid(14), field: "note", value: "가상 메모", from: "" }));
+  await ok(W("mgr", "sendSave", { term_id: Y.t2, student_id: kid(14), kind: "letter", k: 0, field: "sent_on", value: "2026-10-05", from: "" }));
+  eq((await sql`select count(*)::int as n from class.sends where student_id = ${kid(14)} and paper is not null`)[0].n, 0);
+  await sql`update class.sends set sent_on = '2026-10-05' where term_id = ${Y.t2} and student_id = ${kid(14)} and kind = 'report' and k = ${no}`;
+  await ok(W("mgr", "recordSave", { session_id: ses, class_id: Y.가, student_id: kid(14), field: "hw", value: "D" })); eq(await marks(), [[kid(13)], undefined], "담긴 것이 없는 14 는 표시 없음 · 13 은 같은 반 학생의 과제로 종이의 반 평균이 달라짐");
+}});
+
+Deno.test({ name: "보낸 때의 종이: 학생이 반을 옮겨 이 반의 리포트에 없게 되어도 볼 수 있음 · 감춘 리포트의 것은 주지 않음 · 권한", ...opts, fn: async () => {
+  const x = (await ok(mkY({ term_id: Y.t2, name: "가상 보낸 범위", from: ptY("t2", "2026-10-03", "1주차"), to: ptY("t2", "2026-10-03", "1주차"), mock_ids: [], target: "student", student_ids: [kid(13), kid(14)] }))).made as J;
+  await ok(W("mgr", "sendSave", { term_id: Y.t2, student_id: kid(13), kind: "report", k: x.no, field: "sent_on", value: "2026-10-05", from: "" }));
+  // 리포트의 날(10/3)보다 앞 날짜로 반을 옮김 → 나반 장으로 감: 가반에서는 '없는 학생', 나반에서는 '달라짐'
+  await sql`update class.enrollments set class_id = ${Y.나} where course_id = ${Y.c} and student_id = ${kid(13)}`;
+  await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${Y.c}, ${kid(13)}, '2026-10-01', ${Y.가}, ${Y.나}, '기타')`;
+  const page = async (k: string) => { const d = await ok(W("viewer", "reportData", { term_id: Y.t2, class_id: Y[k], k: x.no })); return [d.sent_changed, d.sent_gone]; };
+  eq([await page("가"), await page("나")], [[undefined, [{ student_id: kid(13), name: "가상보냄13" }]], [[kid(13)], undefined]]);
+  const see = (u: string) => W(u, "reportSentPaper", { term_id: Y.t2, student_id: kid(13), k: x.no });
+  eq([(await see("viewer")).json.paper.cls, (await see("tch")).status], ["가상 가반", 200], "볼 수 있는 계정이면 누구나");
+  const s = (await setsY("가상 보낸 범위"))[0];
+  await ok(W("mgr", "reportSetDelete", { term_id: Y.t2, no: x.no, ver: s.ver })); eq((await see("viewer")).status, 404, "감춘 리포트");
+  await ok(W("mgr", "reportSetRestore", { term_id: Y.t2, no: x.no, ver: s.ver + 1 })); eq((await see("viewer")).status, 200, "되살리면 그대로");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); } });
