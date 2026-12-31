@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
+import { prShot } from "./pr_shot";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
@@ -406,6 +407,8 @@ test("입학요강·지난 입학시험·사용안내: 목록(보기만) · 매�
   await nav(page, "사용안내").click();
   await expect(page.getByRole("heading", { name: "학생 시스템 이용 매뉴얼" })).toBeVisible();
   await expect(page.locator(".stu-guide")).toContainText("2. 면접 예상질문 직접 답 쓰기 (중요)");
+  await page.getByRole("heading", { name: "2. 면접 예상질문 직접 답 쓰기 (중요)" }).scrollIntoViewIfNeeded();
+  await prShot(page, 904, "student-help");
   await expect(page.locator(".stu-guide"), "크롬 권장 글은 경고 띠에서 사용안내로 옮김(항목 170 A11)").toContainText("크롬(Chrome) 브라우저에서 쓰는 것이 가장 편합니다");
   await clean(page, "사용안내");
   await shot(page, "10_사용안내");
