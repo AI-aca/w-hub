@@ -239,7 +239,7 @@ export const sendsEdit = (app: App): boolean => can(app, "class", "editor") && (
 /** 발송 기록의 칸 머리 정렬(안내장 · 리포트가 같이). 처음 = 받은 차례. 보낸 날 · 보낸 사람 · 메모는 표에서 바로 적으므로 누른 때의 차례를 붙잡아 둔다 */
 const SS: ColSort & { n: number } = { by: "", desc: false, home: true, n: 0 }, sendHeld = heldOrder();
 /** 발송 기록 표(안내장 · 리포트 함께): 학생마다 보낸 날 · 보낸 사람 · 메모. 리포트는 학부모 연락처(읽기만, send_extra.ts) · 안내 문구 칸도(원장님 12-28). 칸 하나씩 저장(sendSave). sends 는 화면 자료 — 저장하면 그 자리에서 고친다 */
-export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; cls: number; sends: Send[]; guide?: { tpl: string } & Pick<GuideFill, "리포트" | "범위">; kids?: { student_id: string; sci_class_id?: number | null; name: string; plain: string }[] }): TemplateResult {
+export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; cls: number; sends: Send[]; guide?: { tpl: string } & Pick<GuideFill, "리포트" | "범위">; kids?: { student_id: string; sci_class_id?: number | null; name: string; plain: string; /** 기록이 없어 리포트가 없는 학생 — 보낸 날 · 안내 문구를 두지 않는다 */ none?: boolean }[] }): TemplateResult {
   const d = { sends: o.sends };
   const ed = sendsEdit(app); // 못 고치는 분에게는 칸 대신 글만(칸 모양이면 쓸 수 있어 보인다 — 주간 기록 · 과정 글과 같게)
   // 수강생 명부는 '수업' 영역 자료 — 그 권한이 없거나 영역이 닫혀 있으면 부르지 않고(서버가 403) 리포트가 받은 이 반 학생(kids)으로 그린다(틀25)
@@ -248,7 +248,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   if (own && !S.roster) return S.rosterErr ? failHere(S.rosterErr, () => { S.rosterErr = ""; void loadRoster(app, S.courseId); app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`;
   // name = 화면에 보이는 이름(같은 이름은 구별 글까지, 틀24) · plain = 학부모께 가는 안내 문구에 넣는 이름만
   // 리포트는 '그 리포트에 든 학생'(reportData — 그 기간 끝 날의 반)의 기록이라 지금 반으로 고르지 않는다: 그 뒤 반을 옮긴 학생도 줄에 남고, 그 뒤 새로 온 학생은 넣지 않는다(조건 줄 '보낸 학생 n / m명'과 같은 학생, 틀133)
-  const rows: { student_id: string; class_id: number | null; sci_class_id?: number | null; name: string; plain: string }[] = !o.kids
+  const rows: { student_id: string; class_id: number | null; sci_class_id?: number | null; name: string; plain: string; none?: boolean }[] = !o.kids
     ? S.roster!.filter((r) => r.status !== "left" && (!o.cls || r.class_id === o.cls)).map((r) => ({ student_id: r.student_id, class_id: r.class_id, sci_class_id: r.sci_class_id, name: dupName(r), plain: r.name }))
     : o.kids.map((r) => ({ ...r, class_id: o.cls }));
   /** 그 뒤 반을 옮긴 학생의 지금 반(명부를 볼 수 없는 분에게는 없음) */
@@ -298,12 +298,12 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "", own = s?.guide ?? null, auto = o.guide ? fillGuide(o.guide.tpl, { ...o.guide, 이름: r.plain, 반: classText(r) }) : "", guide = own ?? auto;
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`, kg = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:guide`;
         return html`<tr><td class="l">${kidCol(r, stuOk ? stuHref(app.ws, "class", r.student_id) : null)}</td>${schoolTd(r.student_id)}<td>${classText(r) || "-"}${nowIn(r)}</td>${tel ? phoneCell(r) : nothing}
-          <td class=${sendingCell(kd) ? "c saving" : "c"}>${!ed ? on || "-" : html`<input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} aria-invalid=${heldInv(kd)} .value=${live(heldRaw(kd) ?? on)}
+          <td class=${sendingCell(kd) ? "c saving" : "c"}>${r.none && !on ? "리포트 없음" : !ed ? on || "-" : html`<input type="date" class="sel" style="text-align:center" aria-label=${`${r.name} 보낸 날`} aria-invalid=${heldInv(kd)} .value=${live(heldRaw(kd) ?? on)}
             @change=${(e: Event) => save(r.student_id, r.name, "sent_on", (e.target as HTMLInputElement).value, on)}>`}</td>
           <td>${s?.sent_by || "-"}</td>
           <td data-wrap=${ed || note ? "" : "mid"} class=${sendingCell(kn) ? "l saving" : ed || note ? "l" : "c"}>${!ed ? note || "-" : html`<input class=${rep ? "sel snd-memo" : "sel"} style=${rep ? nothing : "width:100%;max-width:none;min-width:200px"} aria-label=${`${r.name} 메모`} aria-invalid=${heldInv(kn)} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
             @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}>${keptNote(kn)}`}</td>
-          ${rep ? html`<td data-wrap class="l"><div class="snd-guide">${!ed ? html`<div class="snd-text">${guide}</div>` : textCell({ key: kg, label: `${r.name} 안내 문구`, saved: guide, edit: ed, bare: true, save: (v) => saveGuide(r.student_id, r.name, v, own, auto) })}
+          ${rep && r.none ? html`<td>-</td><td>-</td>` : rep ? html`<td data-wrap class="l"><div class="snd-guide">${!ed ? html`<div class="snd-text">${guide}</div>` : textCell({ key: kg, label: `${r.name} 안내 문구`, saved: guide, edit: ed, bare: true, save: (v) => saveGuide(r.student_id, r.name, v, own, auto) })}
             ${own === null ? nothing : html`<div class="snd-own"><span class="chip">고친 글</span>${!ed ? nothing : html`<button class="btn sm" type="button" aria-label=${`${r.name} 처음 글로 되돌리기`} @click=${async () => {
               if (await ask("처음 글로 되돌리기", `${r.name} 학생의 고친 글을 없애고 처음 글로 바꿉니다.`, "되돌리기")) saveGuide(r.student_id, r.name, null, sendOf(r.student_id)?.guide ?? null, auto);
             }}>처음 글로 되돌리기</button>`}</div>`}</div></td>

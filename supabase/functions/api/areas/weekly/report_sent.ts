@@ -120,7 +120,10 @@ export default [
       const val = f === "note" ? strIn(body.value, 200, "메모는", now) : body.value ? ymdDate(body.value) : "";
       if (same(now, val)) return { ok: true, ver: Number(cur?.ver ?? 0), value: now };
       if ("from" in body && !same(now, str(body.from, Infinity))) return { ok: true, conflict: true, value: now, ver: Number(cur?.ver ?? 0) };
-      const v = f === "note" ? { note: val } : { sent_on: val || null, sent_by: val ? me.email : "", ...(kind === "report" && !(now && val) ? { paper: val ? await copyNow(tx, ws, t, sid, k, e.class_id as number | null) : null } : {}) };
+      const paper = kind === "report" && f === "sent_on" && val && !now ? await copyNow(tx, ws, t, sid, k, e.class_id as number | null) : null;
+      // 만든 리포트에 이 학생의 종이가 없으면(기록 없음) 보낸 날을 새로 적지 않는다(총괄 결정 12-31). 전에 저장한 기간은 그 뒤 반을 옮긴 학생이 지금 반으로 찾아지지 않으므로 막지 않는다
+      if (kind === "report" && f === "sent_on" && val && !now && !paper && await setOf(tx, t.id, k)) fail("이 학생은 기록이 없어 리포트가 없습니다. 보낸 날을 적지 않았습니다.");
+      const v = f === "note" ? { note: val } : { sent_on: val || null, sent_by: val ? me.email : "", ...(kind === "report" && !(now && val) ? { paper } : {}) };
       const [x] = cur
         ? await tx`update class.sends set ${tx(row(tx, v))}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                    where term_id = ${t.id} and student_id = ${sid} and kind = ${kind} and k = ${k} returning ver`
