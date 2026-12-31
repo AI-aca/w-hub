@@ -8,13 +8,14 @@ import { auditPrint } from "./print_audit";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
 import { seedReport } from "./report_seed";
+import { prPhoto } from "./pr_photo";
 import { gradeOf } from "../../web/src/shared/core/grade";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
-const S: J = {};
+const S: J = {}, PR = 0;
 const dlg = (page: Page) => page.locator("dialog[open]");
 
 async function token(rq: APIRequestContext, email: string): Promise<string> {
@@ -251,4 +252,58 @@ test("담임은 학기마다: 새 학기에서 반 담임 · 학생 담임을 �
   await expect(page.getByTestId("class-homeroom")).toContainText("반 담임(가상 학기): 가상1반 정하지 않음");
   await expect(row.getByLabel("가상가1 담임").locator("option:checked")).toHaveText("가상강사을");
   expect(await kid(S.term)).toBe(old);
+});
+
+// 0057 학기마다 담임: 뒤 학기에서 고른 담임은 이어받던 분과 같아도 그 학기에 적힌다(전에는 저장되는 줄이 없어 앞 학기를 고치면 말없이 따라 바뀜 — 12-31 다시 해 보기)
+test("뒤 학기 담임: '(이어받음)'으로 보임 → 같은 분을 골라도 이 학기에 적힘 → 앞 학기를 고쳐도 그대로 · 반 담임도 · 돌려 맡기는 미리 본 뒤 달라지면 적용하지 않고 알림", async ({ page, request }) => {
+  test.setTimeout(180_000);
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "가상 뒤 학기", starts_on: "2027-07-01", ends_on: "2027-12-31" });
+  const t2 = (await call(request, "classMeta")).terms.find((t: J) => t.name === "가상 뒤 학기").id as number, KID = "가상가2"; // 앞 시험이 사이 학기에 적은 가상가1 · 가상1반은 피함
+  const homes = async (term: number) => Object.fromEntries((await call(request, "rosterList", { course_id: S.course, term_id: term })).rows.map((r: J) => [r.name, r.homeroom_staff_id]));
+  const put = async (term: number, name: string, to: string) => { const from = (await homes(term))[name]; await call(request, "rosterSave", { course_id: S.course, term_id: term, student_id: S.sid[name], field: "homeroom_staff_id", value: to, from }); };
+  await put(S.term, KID, S.t["가상강사을"]);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await owner(page, `/#/weiz/class/${t2}/roster`);
+  const sel = page.getByRole("table", { name: "학생·반편성 표" }).getByLabel(`${KID} 담임`), shown = () => sel.evaluate((e) => (e as HTMLSelectElement).selectedOptions[0].textContent);
+  await expect(sel).toBeVisible({ timeout: 45_000 });
+  await expect.poll(shown).toBe("↳ 가상강사을");
+  await expect(page.getByTestId("class-homeroom")).toContainText("이어받습니다(이름 앞 ↳)");
+  for (const w of [1707, 1280] as const) await prPhoto(page, PR, `homeroom-inherited-${w}`, w);
+  await sel.selectOption({ label: "가상강사을" });
+  await expect.poll(shown, "이 학기에 적힘").toBe("가상강사을");
+  await put(S.term, KID, S.t["가상강사갑"]);
+  expect([(await homes(S.term))[KID], (await homes(t2))[KID]], "앞 학기를 고쳐도 그대로").toEqual([S.t["가상강사갑"], S.t["가상강사을"]]);
+  await page.reload();
+  await expect.poll(shown).toBe("가상강사을");
+  // 돌려 맡기: 미리 본 사이 다른 분이 담임을 바꿈
+  await page.getByRole("tab", { name: "학생별 담임" }).click();
+  await page.getByRole("button", { name: "담임 돌려 맡기" }).click();
+  const d = dlg(page).last();
+  await d.getByRole("button", { name: "미리 보기" }).click();
+  await expect(d.locator("[data-preview-sum]")).toContainText("바뀌는 학생");
+  await put(t2, KID, S.t["가상강사병"]);
+  const go = async () => { await d.getByRole("button", { name: "적용", exact: true }).click(); const q = page.locator("dialog[open]", { hasText: "담임 덮어쓰기" }); await q.getByRole("button", { name: "적용", exact: true }).click(); };
+  await go();
+  await expect(d.getByTestId("hr-stale")).toContainText("적용하지 않았습니다");
+  expect((await homes(t2))[KID], "아직 쓰지 않음").toBe(S.t["가상강사병"]);
+  await d.getByTestId("hr-stale").scrollIntoViewIfNeeded();
+  for (const w of [1707, 1280] as const) await prPhoto(page, PR, `homeroom-rotate-stale-${w}`, w);
+  await go();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  const now = await homes(t2);
+  for (const [name] of STU) await put(S.term, name, S.t["가상강사병"]);
+  expect(await homes(t2), "앞 학기를 모두 고쳐도 나눠 준 담임은 그대로").toEqual(now);
+  // 반 담임: 설정 창에서도 같음
+  const cls = (await call(request, "classMeta")).classes.find((c: J) => c.name === "가상2반") as J, home = async (term: number) => (await call(request, "focusData", { term_id: term })).classes.find((c: J) => c.id === cls.id).homeroom_staff_id;
+  const cell = async (term: number, value: string) => await call(request, "setupCell", { kind: "class", id: cls.id, term_id: term, field: "homeroom_staff_id", value, from: await home(term) });
+  await cell(S.term, S.t["가상강사갑"]);
+  await page.goto(`/#/weiz/class/${t2}/setup`); await page.reload();
+  await page.getByRole("table", { name: "반 목록" }).locator("tbody tr", { hasText: cls.name }).getByRole("button", { name: /고치기$/ }).click({ timeout: 45_000 });
+  const cs = dlg(page).getByLabel("반 담임");
+  expect(await cs.evaluate((e) => (e as HTMLSelectElement).selectedOptions[0].textContent)).toBe("가상강사갑 (이어받음)");
+  await cs.selectOption({ label: "가상강사갑" });
+  await dlg(page).getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await cell(S.term, S.t["가상강사병"]);
+  expect([await home(S.term), await home(t2)]).toEqual([S.t["가상강사병"], S.t["가상강사갑"]]);
 });

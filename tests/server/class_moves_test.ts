@@ -533,6 +533,53 @@ Deno.test({ name: "담임 이어받기(총괄 결정 12-30): 과정 값만 · �
   await sql`update class.enrollments set homeroom_staff_id = null where course_id = ${H.course}`;
 }});
 
+Deno.test({ name: "그 학기에서 고른 담임은 이어받던 분과 같아도 그 학기에 남음(한 명씩 · 돌려 맡기 · 반 담임): 앞 학기를 고쳐도 그대로 · 처음 적은 것을 되돌리면 다시 이어받음 · 미리 본 뒤 달라졌으면 적용하지 않고 알림", ...opts, fn: async () => {
+  const t2 = (await sql`insert into class.terms (course_id, name, starts_on) values (${H.course}, '남김 둘째', '2027-07-01') returning id::int as id`)[0].id as number;
+  await sql`update class.enrollments set homeroom_staff_id = ${H.t가} where course_id = ${H.course}`; await sql`update class.classes set homeroom_staff_id = ${H.t가} where id = ${H.P}`;
+  const at = async (t: number, sid: string) => { const r = ok200(await W("owner", "rosterList", { course_id: H.course, term_id: t })).rows.find((x: J) => x.student_id === sid); return [r.homeroom_staff_id, r.home_inh]; };
+  const put = async (t: number, sid: string, value: string | null, from: string | null) => ok200(await W("owner", "rosterSave", { course_id: H.course, term_id: t, student_id: sid, field: "homeroom_staff_id", value, from }));
+  const A = H.s7 as string, B = H.s2 as string, last = async (sid: string) => (await sql`select id::int as id, row_new from class.change_log where student_id = ${sid} and field = 'homeroom_staff_id' order by id desc limit 1`)[0];
+  eq([await at(H.term, A), await at(t2, A)], [[H.t가, false], [H.t가, true]], "첫 학기는 이어받을 앞 학기가 없음");
+  // 한 명씩: 같은 분을 고름
+  eq((await put(t2, A, H.t가, H.t가)).value, H.t가); eq(await at(t2, A), [H.t가, false]);
+  await put(H.term, A, H.t나, H.t가); eq([await at(H.term, A), await at(t2, A)], [[H.t나, false], [H.t가, false]], "앞 학기를 고쳐도 둘째는 그대로");
+  // 처음 적은 것을 되돌림 → 다시 이어받음 → 앞 학기를 따라감. 되돌린 것을 다시 되돌리면 이 학기에 다시 적힘
+  await put(t2, B, H.t다, H.t가); const l1 = await last(B); eq(l1.row_new, true);
+  eq(ok200(await W("owner", "classUndo", { log_id: l1.id })).value, H.t가); eq(await at(t2, B), [H.t가, true], "되돌리면 이어받음");
+  const l2 = await last(B); await put(H.term, B, H.t나, H.t가); eq(await at(t2, B), [H.t나, true], "앞 학기를 따라감");
+  await put(H.term, B, H.t가, H.t나); ok200(await W("owner", "classUndo", { log_id: l2.id })); eq(await at(t2, B), [H.t다, false], "되돌리기를 되돌림");
+  const l3 = await last(B); ok200(await W("owner", "classUndo", { log_id: l3.id })); eq(await at(t2, B), [H.t가, true]);
+  // 이미 이 학기에 적은 것을 고친 기록은 되돌려도 이 학기 것
+  await put(t2, A, H.t다, H.t가); const l4 = await last(A); eq(l4.row_new, false); ok200(await W("owner", "classUndo", { log_id: l4.id })); eq(await at(t2, A), [H.t가, false]);
+  // 돌려 맡기: 바뀌지 않는 학생도 이 학기에 적힘
+  const rot = { course_id: H.course, term_id: t2, exam_a: H.e1, exam_b: H.e2, staff_ids: [H.t가, H.t나] }, seen = (r: J) => (r.rows as J[]).map((x) => [x.student_id, x.before, x.staff_id]);
+  const own = async () => (await sql`select student_id::text as s, staff_id::text as h from class.term_student_homerooms where term_id = ${t2} order by s`).map((r) => [r.s, r.h]);
+  const pre = ok200(await W("hm", "homeroomRotate", rot)); eq([pre.keep > 0, pre.changed + pre.keep >= 6], [true, true], `이어받은 그대로 ${pre.keep}명`);
+  // 미리 본 사이 다른 분이 다른 차례로 적용 → 알리고 쓰지 않음 → 새 미리 보기로 다시 적용
+  const other = { ...rot, staff_ids: [H.t나, H.t다] };
+  ok200(await W("owner", "homeroomRotate", { ...other, apply: true })); const was = await own(); eq(was.length, 7);
+  const st = ok200(await W("hm", "homeroomRotate", { ...rot, apply: true, seen: seen(pre) })); eq([st.stale, await own()], [true, was], "앞 사람 것이 그대로");
+  const done = ok200(await W("hm", "homeroomRotate", { ...rot, apply: true, seen: seen(st) })), now = await own(); eq([done.stale, now.length], [undefined, 7]);
+  eq(now, (done.rows as J[]).map((x) => [x.student_id, x.staff_id]).sort());
+  await sql`delete from class.term_student_homerooms where term_id = ${t2}`; ok200(await W("hm", "homeroomRotate", { ...rot, apply: true })); // 옛 화면(seen 없음)도 그대로 됨
+  for (const [sid] of now) await sql`insert into class.term_student_homerooms (term_id, student_id, staff_id) values (${H.term}, ${sid}, ${H.t다}) on conflict (term_id, student_id) do update set staff_id = excluded.staff_id`;
+  eq(await own(), now); eq(ok200(await W("hm", "homeroomList", { course_id: H.course, term_id: t2 })).students.map((x: J) => [x.student_id, x.homeroom_staff_id]).sort(), now, "앞 학기를 모두 고쳐도 나눠 준 7명은 그대로");
+  // 같은 순간에 둘이 적용: 하나만 쓰고 하나는 알림
+  let ps: J[] = [];
+  await race(["homeroomRotate"], {
+    rounds: 3, ok: 2,
+    setup: async () => { await sql`delete from class.term_student_homerooms where term_id = ${t2}`; ps = [ok200(await W("hm", "homeroomRotate", rot)), ok200(await W("owner", "homeroomRotate", other))]; },
+    calls: [() => W("hm", "homeroomRotate", { ...rot, apply: true, seen: seen(ps[0]) }), () => W("owner", "homeroomRotate", { ...other, apply: true, seen: seen(ps[1]) })],
+    check: async ([x, y]) => { eq([x.json.stale === true, y.json.stale === true].sort(), [false, true]); const win = x.json.stale ? y.json : x.json; eq(await own(), (win.rows as J[]).map((r) => [r.student_id, r.staff_id]).sort()); },
+  });
+  // 반 담임
+  const cell = (t: number, value: string | null, from: string | null) => W("owner", "setupCell", { kind: "class", id: H.P, term_id: t, field: "homeroom_staff_id", value, from });
+  const fc = async (t: number) => ok200(await W("owner", "focusData", { term_id: t })).classes.find((c: J) => c.id === H.P).homeroom_staff_id;
+  eq(ok200(await cell(t2, H.t가, H.t가)).value, H.t가); ok200(await cell(H.term, H.t나, H.t가)); eq([await fc(H.term), await fc(t2)], [H.t나, H.t가], "반 담임도 같음");
+  await sql`delete from class.terms where id = ${t2}`; await sql`delete from class.term_student_homerooms where term_id = ${H.term}`; await sql`delete from class.term_class_homerooms where term_id = ${H.term}`;
+  await sql`update class.classes set homeroom_staff_id = null where id = ${H.P}`; await sql`update class.enrollments set homeroom_staff_id = null where course_id = ${H.course}`;
+}});
+
 Deno.test({ name: "같이 쓰기: 담임 돌려 맡기 적용 둘이 같은 순간 → 둘 다 200 · 결과는 한 가지(학생 줄 잠금)", ...opts, fn: async () => {
   await race(["homeroomRotate"], {
     rounds: 3, ok: 2,

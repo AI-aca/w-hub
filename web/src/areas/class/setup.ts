@@ -14,6 +14,7 @@ import { head } from "../../shell/layout";
 import { badDates, classes, hereAt, type Klass, loadMeta, type Meta, metaDirty, S, setMeta, staffName, subjects, termName, terms } from "./state";
 import { classCond, pickTerm } from "./cond";
 import { guideTextsCard, letterTextsCard } from "./syllabus";
+import { inhOption } from "./homeroom";
 import { innerTabs } from "./inner";
 import { sameSubj, subjKey } from "../../shared/core/subject_name";
 import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from "./log";
@@ -75,7 +76,8 @@ function patchMeta(kind: Kind, row: Record<string, unknown>, term = 0, field = "
 
 /** 있는 항목 고치기: 바뀐 칸만 차례로 setupCell. 충돌이면 창으로 묻고, 내 값이면 지금 값을 from 으로 다시 */
 async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void, sent?: () => void, /** 창을 연 때의 학기(반 담임을 적을 학기) */ term = 0): Promise<boolean> {
-  const changed = FIELDS[kind].filter((k) => norm(k, f[k]) !== norm(k, cur[k]));
+  // 이어받던 반 담임은 같은 분을 골라도 보낸다(이 학기에 적히게)
+  const changed = FIELDS[kind].filter((k) => norm(k, f[k]) !== norm(k, cur[k]) || (k === "homeroom_staff_id" && cur.home_inh === true && f.home_inh === false));
   // 학기를 뒤로 미룰 때는 끝나는 날부터: 시작일을 먼저 보내면 아직 옛 끝나는 날보다 늦어 서버가 막는다
   if (kind === "term" && badDates(String(f.starts_on ?? ""), String(cur.ends_on ?? ""))) changed.sort((a, b) => Number(b === "ends_on") - Number(a === "ends_on"));
   if (!changed.length) return true;
@@ -194,8 +196,8 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
       ${["수학", "과학", "기타"].map((c) => html`<option .selected=${live(c === f.category)}>${c}</option>`)}</select></label>` : nothing}
     ${kind === "term" ? html`${inp("starts_on", "시작일", "date", redraw)}${inp("ends_on", "끝나는 날", "date", redraw, bad() ? "끝나는 날이 시작일보다 이릅니다." : "")}` : nothing}
-    ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; }}>
-      <option value="">미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} .selected=${live(s.id === f.homeroom_staff_id)}>${s.name}</option>`)}</select></label>
+    ${kind === "class" ? html`<label class="fld"><span>반 담임</span><select aria-label="반 담임" @change=${(e: Event) => { f.homeroom_staff_id = (e.target as HTMLSelectElement).value; f.home_inh = false; }}>
+      ${f.home_inh ? inhOption(f.homeroom_staff_id as string | null) : nothing}<option value="" .selected=${live(!f.home_inh && !f.homeroom_staff_id)}>미정</option>${(S.meta?.staff ?? []).filter((s) => s.active || s.id === f.homeroom_staff_id).map((s) => html`<option value=${s.id} .selected=${live(!f.home_inh && s.id === f.homeroom_staff_id)}>${s.name}</option>`)}</select></label>
       ${term && terms().length > 1 ? html`<p class="note full" data-testid="set-home-term">반 담임은 지금 보는 학기(${termName(term)})부터 바뀝니다. 앞 학기는 그대로이고, 뒤 학기는 담임을 따로 적지 않은 학기만 같이 바뀝니다.</p>` : nothing}
       ${inp("cap", "정원(비우면 없음 · 새 학기 반 나누기에서 씀)", "number")}${rankPick(f, st, L, redraw)}` : nothing}
     ${cur && kind !== "term" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.active !== false}

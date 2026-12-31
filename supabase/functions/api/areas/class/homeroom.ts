@@ -15,7 +15,7 @@ import { calc, pairCalc } from "../../lib/mock_calc.ts";
 import { examOf, loadSheet, toCalc } from "../../lib/mock_data.ts";
 import { NOT_READY_0044, ready0044, rotate, type RotScore } from "../../lib/class_homeroom.ts";
 import { pickedTerm, rosterLog, teacherScope } from "../../lib/class_change.ts";
-import { homeCol, homeTermOf, putKidHome, ready0057 } from "../../lib/class_term_home.ts";
+import { homeCol, homeTermOf, inhCol, ownKids, putKidHome, ready0057 } from "../../lib/class_term_home.ts";
 import { enrollLog } from "../../lib/class_log.ts";
 
 const exId = (v: unknown) => (v == null || v === "" ? null : v);
@@ -57,7 +57,7 @@ async function pairOf(tx: Tx, ws: string, ma: AreaAccess, xa: unknown, xb: unkno
 async function students(tx: Tx, cid: number, term?: number) {
   const h57 = await ready0057(tx);
   return await tx`select e.student_id::text as student_id, s.name, s.name_no, s.center_id::int as center_id, e.class_id::int as class_id,
-                         ${homeCol(tx, h57, term)} as homeroom_staff_id
+                         ${homeCol(tx, h57, term)} as homeroom_staff_id, ${inhCol(tx, h57, term)} as home_inh
                   from class.enrollments e join people.students s on s.id = e.student_id
                   where e.course_id = ${cid} and e.status = 'active' order by s.name, s.name_no`;
 }
@@ -112,7 +112,9 @@ export default [
     },
   }),
 
-  /** 담임 돌려 맡기: exam_a · exam_b(모의고사 두 시험) · staff_ids(맡을 선생님, 창에서 정한 차례). apply=false → 미리보기만, true → 저장(바뀐 학생만, 바뀐 내역 남김) */
+  /** 담임 돌려 맡기: exam_a · exam_b(모의고사 두 시험) · staff_ids(맡을 선생님, 창에서 정한 차례). apply=false → 미리보기만, true → 저장(바뀐 내역은 바뀐 학생만).
+   *  학기를 고르면 나눠 준 학생 모두를 그 학기 줄로 적는다(이어받던 분과 같아도 — keep = 그런 학생 수).
+   *  seen = 미리 보기에서 본 [학생, 지금 담임, 새 담임]: 그사이 달라졌으면(다른 분이 먼저 적용 · 점수가 바뀜) 쓰지 않고 { stale: true } 와 새 미리 보기를 준다 */
   defineAction({
     name: "homeroomRotate", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
@@ -135,19 +137,26 @@ export default [
       const cur = new Map(st.map((s) => [s.student_id as string, (s.homeroom_staff_id ?? null) as string | null]));
       const plan = rotate(st.map((s) => ({ student_id: s.student_id as string, name: String(s.name), name_no: Number(s.name_no) })), p.map, ids);
       const diff = plan.filter((x) => cur.get(x.student_id) !== x.staff_id);
+      const inh = new Set(st.filter((s) => s.home_inh).map((s) => s.student_id as string));
       const res = { ok: true, a: p.a, b: p.b, rows: plan.map((x) => ({ ...x, before: cur.get(x.student_id) ?? null, ...(p.map.get(x.student_id) ?? {}) })),
-        changed: diff.length, overwrite: diff.filter((x) => cur.get(x.student_id) != null).length };
+        changed: diff.length, overwrite: diff.filter((x) => cur.get(x.student_id) != null).length,
+        keep: plan.filter((x) => inh.has(x.student_id) && cur.get(x.student_id) === x.staff_id).length };
       if (!apply) return res;
+      if (Array.isArray(body.seen)) {
+        const was = new Set(body.seen.map((x) => (Array.isArray(x) ? x.slice(0, 3).map((v) => v ?? "").join("|") : "")));
+        if (was.size !== plan.length || plan.some((x) => !was.has(`${x.student_id}|${cur.get(x.student_id) ?? ""}|${x.staff_id}`))) return { ...res, stale: true };
+      }
       const [c] = await tx`select name from class.courses where id = ${cid}`;
       const nm = new Map((await tx`select id::text as id, name from org.staff where workspace_id = ${ws}`).map((s) => [s.id as string, String(s.name)]));
+      const own = ht != null ? await ownKids(tx, ht, plan.map((x) => x.student_id)) : new Set<string>();
+      if (ht != null) for (const x of plan) if (!own.has(x.student_id) || cur.get(x.student_id) !== x.staff_id) await putKidHome(tx, ht, x.student_id, x.staff_id, me.email);
       for (const x of diff) {
         const before = cur.get(x.student_id) ?? null;
-        if (ht != null) await putKidHome(tx, ht, x.student_id, x.staff_id, me.email);
         await tx`update class.enrollments set ${ht != null ? tx`` : tx`homeroom_staff_id = ${x.staff_id}, `}ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                  where course_id = ${cid} and student_id = ${x.student_id}`;
         await enrollLog(tx, me.email, ws, { what: "수강생 저장", course_id: cid, course: String(c?.name ?? ""), student_id: x.student_id,
           changes: { 담임: [before ? nm.get(before) ?? "" : "", nm.get(x.staff_id) ?? ""] } });
-        await rosterLog(tx, ws, me.email, cid, x.student_id, "edit", { homeroom_staff_id: before }, { homeroom_staff_id: x.staff_id }, ht);
+        await rosterLog(tx, ws, me.email, cid, x.student_id, "edit", { homeroom_staff_id: before }, { homeroom_staff_id: x.staff_id }, ht, ht != null && !own.has(x.student_id));
       }
       return res;
     },

@@ -19,10 +19,11 @@ test("준비: 가상 과정 · 반 셋 · 선생님 둘 · 학생 24명(점수 �
   await call(request, "classSetup", { kind: "course", name: "가상 폭 과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;
   await call(request, "classSetup", { kind: "term", course_id: S.course, name: "가상 폭 학기", starts_on: "2026-03-01", ends_on: "2026-06-30" });
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "가상 뒤 학기", starts_on: "2026-07-01", ends_on: "2026-12-31" }); // 담임을 이어받는 학기(이름 앞 ↳)
   for (const name of ["가상1반", "가상2반", "가상3반"]) await call(request, "classSetup", { kind: "class", course_id: S.course, name });
   for (const name of ["가상갑", "가상을"]) await call(request, "staffSave", { name, subjects: ["수학"] });
   const m = await call(request, "classMeta");
-  S.term = m.terms[0].id;
+  [S.term, S.later] = ["가상 폭 학기", "가상 뒤 학기"].map((n) => (m.terms as J[]).find((t) => t.name === n)!.id);
   sql(`insert into people.students (workspace_id, name, school_name, entry_year, center_id) select 'weiz', '가상폭' || lpad(g::text, 2, '0'), '가상한빛중학교', 2024, (select min(id) from org.centers where workspace_id = 'weiz') from generate_series(1, ${N + 3}) g`);
   const all = ((await call(request, "rosterCandidates", { course_id: S.course, q: "가상폭" })).rows as J[]).sort((a, b) => a.name.localeCompare(b.name));
   S.ids = all.map((x) => x.id);
@@ -33,14 +34,16 @@ test("준비: 가상 과정 · 반 셋 · 선생님 둘 · 학생 24명(점수 �
     from n where e.course_id = ${S.course} and e.student_id = n.student_id`);
 });
 
-test("1280 · 1366 · 1440 · 1707: 옆으로 밀지 않아도 상태 · 반 휴회 · 그만둠이 보이고, 칸의 값이 잘리지 않음", async ({ page }) => {
+test("1280 · 1366 · 1440 · 1707: 옆으로 밀지 않아도 상태 · 반 휴회 · 그만둠이 보이고, 칸의 값이 잘리지 않음(담임을 이어받는 뒤 학기도)", async ({ page }) => {
   await open(page);
-  for (const w of [1280, 1366, 1440, 1707]) {
+  for (const [at, w] of ["term", "later"].flatMap((at) => [1280, 1366, 1440, 1707].map((w) => [at, w] as const))) {
+    if (at === "later" && w === 1280) await page.goto(`/#/weiz/class/${S.later}/roster`);
     await page.setViewportSize({ width: w, height: w === 1707 ? 897 : 768 });
     const t = page.getByRole("table", { name: "학생·반편성 표" });
     await expect(t.locator("tbody tr")).toHaveCount(N, long);
+    if (at === "later") await expect(t.locator("tbody tr").first().getByLabel(/담임$/).locator("option:checked")).toHaveText(/^↳ /, long);
     await page.waitForTimeout(500);
-    await shot(page, `표_${w}`);
+    await shot(page, `표_${at}_${w}`);
     const m = await t.evaluate((el) => {
       const wrap = el.closest(".gridwrap")!, b = wrap.getBoundingClientRect(), cv = document.createElement("canvas").getContext("2d")!, cut: string[] = [];
       const row = el.querySelector("tbody tr")!, tds = [...row.children].slice(-3).map((x) => x.getBoundingClientRect());
@@ -52,7 +55,7 @@ test("1280 · 1366 · 1440 · 1707: 옆으로 밀지 않아도 상태 · 반 휴
       for (const x of row.querySelectorAll("button, .chip")) { const r = x.getBoundingClientRect(), c = x.closest("td")!.getBoundingClientRect(); if (r.left < c.left - 1 || r.right > c.right + 1) cut.push(`${x.textContent} 단추가 칸을 넘음`); }
       return { over: wrap.scrollWidth - wrap.clientWidth, out: tds.filter((r) => r.right > b.left + wrap.clientWidth + 2 || r.left < b.left).length, cut, cols: [...row.children].map((x) => Math.round(x.getBoundingClientRect().width)).join(" ") };
     });
-    console.log(w, JSON.stringify(m));
+    console.log(at, w, JSON.stringify(m));
     expect.soft(m.out, `${w}: 보이지 않는 오른쪽 세 칸`).toBe(0);
     expect.soft(m.over, `${w}: 표가 상자를 넘은 폭`).toBeLessThanOrEqual(1);
     expect.soft(m.cut, `${w}: 잘린 값`).toEqual([]);
