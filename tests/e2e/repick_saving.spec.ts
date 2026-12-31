@@ -52,7 +52,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await S.rq?.dispose(); await db.end(); });
 const again = async (page: Page) => { await page.unrouteAll({ behavior: "wait" }); await page.reload(); };
-const kid = async (n: string) => ((await call("rosterList", { course_id: S.course })).rows as J[]).find((r) => r.name === n)!;
+const kid = async (n: string) => ((await call("rosterList", { course_id: S.course, term_id: S.term })).rows as J[]).find((r) => r.name === n)!;
 
 for (const [ms, how] of SPEEDS) {
   const end = ms ? "갑" : "을";

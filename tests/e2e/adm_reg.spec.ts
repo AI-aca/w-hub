@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { expectBad, loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -358,4 +359,17 @@ test("검수 5·8: 작업공간 B — 입시 메뉴의 [여러 명] 탭은 입�
   const over = await page.evaluate(() => { const d = document.querySelector("dialog.stu-reg"); return d ? d.scrollWidth - d.clientWidth : -1; });
   expect(over, "창이 옆으로 넘치지 않음").toBeLessThanOrEqual(0);
   await shot(page, "B_한명_390");
+});
+
+test("1월에 여는 등록 창: 학년을 모르면 입시 학년도 처음 값이 달력 연도 + 1 · 학년을 고르면 그 학년의 학년도(3월 전이라 앞 해 학년)", async ({ page }) => {
+  const Y = Number(AY) - 2; // 올해 학년도(3월 기준). 화면 시계만 그다음 해 1월 15일로(서버 자료는 그대로)
+  await open(page, "owner@test.kr", "/#/weiz/essay");
+  await page.clock.setFixedTime(new Date(`${Y + 1}-01-15T10:00:00+09:00`));
+  const reg = await regOpen(page), yr = reg.getByLabel("입시 학년도");
+  await expect(yr, "학년을 모름: 1월 1일에 넘어감").toHaveValue(String(Y + 2));
+  await prPhoto(page, 883, "register-january", 1707);
+  await reg.getByLabel("1번째 줄 학년").selectOption("m3");
+  await expect(yr, "1월의 중3 = 그해 입시").toHaveValue(String(Y + 1));
+  await reg.getByLabel("1번째 줄 학년").selectOption("m2");
+  await expect(yr, "1월의 중2 = 다음 해 입시").toHaveValue(String(Y + 2));
 });
