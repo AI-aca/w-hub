@@ -134,13 +134,13 @@ export function classHomeroomLine(app: App): TemplateResult {
   const list = ks.map((c) => `${c.short || c.name} ${staffName(c.homeroom_staff_id ?? "") || "정하지 않음"}`).join(" · ");
   return html`<p class="note" data-testid="class-homeroom" style="margin:0 0 var(--sp-2)">반 담임${terms().length > 1 && S.termId ? `(${termName(S.termId)})` : ""}: ${list}.
     ${can(app, "class", "admin") ? html`<a class="lnk" href=${href(app.ws, "class", String(S.termId), "setup")}>반 담임 고치기(실전특강 설정 › 반)</a>` : "반 담임은 실전특강 설정에서 관리 권한이 있는 분이 정합니다."}
-    아래 학생 담임은 학생마다 따로 정하는 담임입니다.${terms().length > 1 && S.termId ? " 담임을 따로 적지 않은 학기는 바로 앞 학기 담임을 이어받습니다(이름 앞 ↳). 같은 분을 고르면 이 학기 담임으로 정해집니다." : ""}</p>`;
+    아래 학생 담임은 학생마다 따로 정하는 담임입니다.${terms().length > 1 && S.termId ? !(S.roster ?? []).some((r) => r.home_inh && r.homeroom_staff_id) ? " 반 담임을 따로 적지 않은 학기는 바로 앞 학기 반 담임을 이어받습니다." : " 담임을 따로 적지 않은 학기는 바로 앞 학기 담임을 이어받습니다(이름 앞 ↳). 같은 분을 고르면 이 학기 담임으로 정해집니다." : ""}</p>`;
 }
 
 /** 담임 고르기의 첫 줄: 보는 학기에 따로 적지 않아 앞 학기 담임을 이어받는 중. 같은 분을 다시 고르면 이 학기에 적힌다(이 줄이 없으면 이미 고른 이름이라 다시 고를 수 없음) */
 export const INH = "inh";
-//   short = 표의 칸: 이름 앞 ↳ 만(글까지 넣으면 칸이 넓어져 1280 에서 메모 칸이 가려짐) — 뜻은 표 위 한 줄(classHomeroomLine)과 칸의 title
-export const inhOption = (id: string | null, short = false): TemplateResult => html`<option value=${INH} selected disabled hidden>${short ? "↳ " : ""}${staffName(id ?? "") || "없음"}${short ? "" : " (이어받음)"}</option>`;
+//   short = 표의 칸: 이름 앞 ↳ 만(글까지 넣으면 칸이 넓어져 1280 에서 메모 칸이 가려짐) — 뜻은 표 위 한 줄(classHomeroomLine)과 칸의 title. 이어받을 분이 없으면 ↳ 도 그 줄도 없이 "없음"
+export const inhOption = (id: string | null, short = false): TemplateResult => html`<option value=${INH} selected disabled hidden>${short && id ? "↳ " : ""}${staffName(id ?? "") || "없음"}${short ? "" : " (이어받음)"}</option>`;
 
 /** [담임 차례로 나눠 주기] 창: 선생님 고르기(체크) · 차례(끌기 · [위로]·[아래로]) · 규칙 넷 · [미리보기] → [적용](이미 담임이 있는 학생이 바뀌면 확인 창) */
 function rotateDialog(app: App, d: HList, pair: HPair): void {
