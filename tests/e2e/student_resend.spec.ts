@@ -1,4 +1,5 @@
 // 학생 등록 · 입시 등록: 서버까지 가서 저장된 뒤 답만 끊긴 다음, 값을 고쳐 다시 넣어도 하나(lib/student_resend.ts, 2027-01-01). 여러 명은 먼저 묻는다. 자료는 모두 가상
+import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { gradeYear } from "../../web/src/shared/core/grade";
@@ -7,7 +8,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
-test.beforeAll(resetDb);
+test.beforeAll(async () => { await resetDb(); execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", "update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'"]); }); // 입시 메뉴를 켠 채로
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/student_resend`;
 const shot = async (page: Page, n: string) => { mkdirSync(OUT, { recursive: true }); for (const [w, h] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/${n}_${w}.png` }); } };
 const S: J = {};
