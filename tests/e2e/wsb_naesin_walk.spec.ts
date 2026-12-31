@@ -1,6 +1,6 @@
 // 작업공간 B 내신(영어)을 선생님이 하는 일 순서로 화면에서 걷는다(총괄 task_b4d7ca819fd2 (다)) — 작업공간 A 와 다른 점만 본다.
 //   성적 입력(새 줄 · 칸 자동 저장) → 새로 고침 → 성적 통계(평균 · 최고 · 최저 손 계산) → 우수자 명단(90점 이상 · 만점)
-//   A 와 다른 점: 센터 고르기 없음(조건 줄) · [홈페이지로 명단 보내기] 없음(우수자 명단, honor.ts canPush = 작업공간 A 만).
+//   A 와 다른 점: 센터 고르기 없음(조건 줄) · 홈페이지 단추와 글 없음(우수자 명단 honor.ts · 사용 안내 help.ts = 작업공간 A 만).
 // 자료는 모두 가상. 내신 영역은 이 시험 DB 에만 켜고 끝에 끈다. 사진은 작업공간 이름을 가린다.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -128,8 +128,15 @@ test("작업공간 B 내신(영어): 성적 입력 → 새로 고침 → 성적 
   await page.waitForTimeout(1_000);
   const hb = (await page.locator(".main").innerText()).replace(/\s+/g, " ");
   console.log("우수자 본문:", hb.slice(0, 1500));
-  const push = await page.getByRole("button", { name: /홈페이지로 명단 보내기/ }).count();
-  expect(push, "작업공간 B 에는 [홈페이지로 명단 보내기] 없음(A 만)").toBe(0);
+  // 작업공간 B 는 홈페이지로 보내지 않는다: 단추도, 홈페이지를 말하는 글도 없다(이 화면 · 사용 안내 규칙)
+  expect(hb, "작업공간 B 우수자 명단에는 홈페이지 단추 · 글이 없음(A 만)").not.toContain("홈페이지");
+  await press(page.getByRole("button", { name: "사용 안내" }));
+  const guide = page.locator("dialog[open]");
+  await press(guide.getByRole("tab", { name: /규칙/ }));
+  await expect(guide).toContainText("화면에서 이름 다 보기는 관리 권한만 됩니다.");
+  expect(await guide.innerText(), "작업공간 B 내신 사용 안내에는 홈페이지 글이 없음").not.toContain("홈페이지");
+  await page.keyboard.press("Escape");
+  await expect(guide).toHaveCount(0);
   expect(centerCnt, "작업공간 B 조건 줄에 센터 고르기 없음").toBe(0);
   const list = async () => (await page.locator(".main").innerText()).replace(/\s+/g, " ").split("명단 이름 가림")[1]?.trim() ?? "";
   await expect.poll(list, { message: "90점 이상: 점수 높은 차례 · 이름 가림" }).toBe("이름 학교 학년 점수 가OOO병 가상내신중 중2 100 가OOO갑 가상내신중 중2 95");
