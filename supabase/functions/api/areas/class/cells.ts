@@ -9,7 +9,7 @@
 // 칸 저장도 그 줄의 ver 를 올린다: 옛 화면의 줄 저장(slotSave·sessionSave)이 칸 저장 뒤의 옛 줄로 덮지 않고 409 conflict 로 멈춘다.
 import type { Tx } from "../../lib/db.ts";
 import type { Me } from "../../lib/auth.ts";
-import { classHome, homeChange, homeTermOf, putClassHome } from "../../lib/class_term_home.ts";
+import { classHome, homeChange, homeTermOf, ownClass, putClassHome } from "../../lib/class_term_home.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -152,6 +152,12 @@ export default [
       else if (field === "school_year") val = yearIn(body.value);
       else if (field === "rank_grp") val = strIn(body.value, 20, "같이 석차 낼 반 이름은", String(row.rank_grp ?? "")).trim();
       else val = (await refsOf(tx, ws, cid, { staff_id: body.value })).staff_id; // 담임
+      // 이어받던 분을 그대로 골라도 이 학기 것으로 적는다(앞 학기를 고쳐도 따라 바뀌지 않게)
+      if (same(cur, val) && ht != null && field === "homeroom_staff_id" && !(await ownClass(tx, ht, id))) {
+        await putClassHome(tx, ht, id, (val ?? null) as string | null, me.email);
+        await log(tx, me.email, "수업 설정", { kind, id, name: row.name, field, term: ht }, ws, "class");
+        return { ok: true, row, value: cur };
+      }
       if (same(cur, val)) return { ok: true, row, value: cur };
       if ("from" in body && !same(cur, body.from)) return { ok: true, conflict: true, value: cur, row };
       // 시작일 · 끝나는 날은 지금 DB 의 나머지 하나와 견준다(화면은 뒤로 미룰 때 끝나는 날부터 보낸다 — setup.ts saveCells)
