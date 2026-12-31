@@ -44,7 +44,8 @@ export interface DiagExamClient {
   load(session: string): Promise<ExamPaper>;
   save(session: string, answers: Record<string, string>, quit?: boolean): Promise<void>;
   playAudio(session: string, bundleId: string): Promise<{ url: string; left: number }>;
-  submit(session: string, answers: Record<string, string>): Promise<void>;
+  /** 돌려주는 값 = 시간이 끝난 뒤에 닿아 서버가 받지 않은 답의 문항 id(보통은 빈 목록) */
+  submit(session: string, answers: Record<string, string>): Promise<string[]>;
 }
 
 /** 코드 대입 막기: 이 횟수만큼 틀리면 서버가 막는다(코드는 맞고 이름이 틀리면 그 코드 폐기 · 없는 코드면 이 자리 15분 막힘, 설계 4-3) */
@@ -53,6 +54,9 @@ export const MAX_TRIES = 5;
 export const SESSION_KEY = "whub_diag_session";
 /** 아직 서버에 못 보낸 답(인터넷이 끊긴 동안 쓴 답 — 새로 고침해도 남게). { session, answers }. 저장되면·제출·[다음 응시자]면 지운다 */
 export const ANSWERS_KEY = "whub_diag_answers";
+
+/** 시간이 끝난 뒤에 닿아 서버가 받지 않은 답(이 탭에만, 응시자마다 한 줄 [{ name, title, answers: { 문항 번호: 답 } }]). 제출 · [다음 응시자] 때 지우지 않는다 — 탭을 닫으면 사라짐 */
+export const LATE_KEY = "whub_diag_late";
 
 /** 시험용 가짜 클라이언트: 코드 'ABCD2345' + 이름 '가상학생' 만 맞음, 5번 틀리면 막힘. 가상 시험지(묶음 하나·듣기 2회, 객관식 둘·주관식·서술형) */
 export function fakeDiagClient(o: { code?: string; remaining_sec?: number } = {}): DiagExamClient & { calls: string[]; saved: Record<string, string>; submitted: boolean } {
@@ -93,6 +97,6 @@ export function fakeDiagClient(o: { code?: string; remaining_sec?: number } = {}
       played++;
       return Promise.resolve({ url: "", left: 2 - played });
     },
-    submit: (_s, a) => { calls.push("submit"); Object.assign(saved, a); submitted = true; return Promise.resolve(); },
+    submit: (_s, a) => { calls.push("submit"); Object.assign(saved, a); submitted = true; return Promise.resolve([]); },
   };
 }
