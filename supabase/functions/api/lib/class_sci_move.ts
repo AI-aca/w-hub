@@ -2,7 +2,7 @@
 //   과학 반 칸(enrollments.sci_class_id)과 과학 반 이력(class_moves.track = '과학')이 어긋나지 않게 늘 함께 쓴다.
 //   수학 반과 같으면 칸을 비운다. 비울 때도 줄 하나(to_class 빈 값)를 남겨 그날부터 지금 반을 따르게 한다.
 import type { Tx } from "./db.ts";
-import { fixesOf, liveMoves, type MoveRow } from "./class_on.ts";
+import { liveMoves, type MoveRow } from "./class_on.ts";
 import { addMove, moveDateOk, type MoveKind, movesOf } from "./class_move.ts";
 import { classNameOf, enrollLog } from "./class_log.ts";
 import { mustOwnMove, mustOwnTo, type TeacherScope } from "./class_change.ts";
@@ -30,14 +30,10 @@ export const sciAfter = (math: number | null, sci: number | null): number | null
 /** 수학 반만 옮길 때 그날부터의 과학 반을 옛 반(old)에 붙들어 둔다. 과학 반이 수학 반을 따르던 동안(이력이 없거나 비운 줄)마다 그 첫 날에 '옛 반' 줄을 적는다 —
  *  과학 반을 이미 옮긴 학생의 수학 반을 더 앞 날짜로 옮겨도 그 사이 과학 수업이 새 수학 반으로 넘어가지 않게. 적은 줄들을 돌려준다. 칸(enrollments)은 부른 쪽이 고친다 */
 export async function keepSci(tx: Tx, email: string, at: SciAt, old: number): Promise<MoveRow[]> {
-  const rows = await movesOf(tx, at.course_id, at.student_id, true), live = liveMoves(rows), pairs = fixesOf(rows), out: MoveRow[] = [];
+  const rows = await movesOf(tx, at.course_id, at.student_id, true), live = liveMoves(rows), out: MoveRow[] = [];
   const free = (d: string) => (live.filter((m) => m.on_date <= d).at(-1)?.to_class ?? null) == null;
   for (const d of new Set([at.on_date, ...live.filter((m) => m.to_class == null && m.on_date > at.on_date).map((m) => m.on_date)])) {
     if (!free(d)) continue;
-    // 바로잡음은 바로 앞 줄과 짝이라(lib/class_on.ts fixesOf) 그 사이에 끼우면 짝이 어긋난다
-    for (const f of rows.filter((m) => pairs.has(m.id))) {
-      if (rows.find((m) => m.id === pairs.get(f.id))!.on_date <= d && d < f.on_date) fail(`과학 반을 바로잡은 날(${f.on_date}) 앞 날짜로는 수학 반만 옮길 수 없습니다. 그날이나 그 뒤 날짜로 옮기세요.`, 400, "move_order");
-    }
     out.push(await addMove(tx, email, { ...at, on_date: d, from_class: null, to_class: old }, true));
     // 바로 뒤 줄의 '옛 과학 반'도 맞춘다(그 줄을 바로잡으면 이 반으로 돌아가게)
     const next = rows.find((m) => m.on_date > d);

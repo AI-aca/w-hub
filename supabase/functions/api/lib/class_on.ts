@@ -14,13 +14,14 @@ export const MOVE_KINDS = ["입반", "승급", "하락", "기타", "휴회", "�
 const PAUSE = new Set(["휴회", "복귀"]);
 const byDate = (a: MoveRow, b: MoveRow) => a.on_date.localeCompare(b.on_date) || a.id - b.id;
 
-/** 바로잡음 줄 번호 → 그 줄이 바로잡은(바로 앞 반 바뀜) 줄 번호 */
+/** 바로잡음 줄 번호 → 그 줄이 바로잡은(바로 앞 반 바뀜) 줄 번호. 바로 앞 = 바로잡음을 적던 때의 마지막 줄(먼저 적힌 줄 = 번호가 작은 줄 가운데 날짜 차례 끝) —
+ *  바로잡은 뒤 그보다 앞 날짜로 다시 옮긴 줄이 사이에 끼어도 짝이 바뀌지 않게(바뀌면 잘못 옮겼던 반이 되살아남) */
 export function fixesOf(moves: MoveRow[]): Map<number, number> {
   const out = new Map<number, number>();
-  let prev: MoveRow | null = null;
-  for (const m of moves.filter((x) => !PAUSE.has(x.kind)).sort(byDate)) {
-    if (m.kind === "바로잡음" && prev) out.set(m.id, prev.id);
-    prev = m;
+  const cm = moves.filter((x) => !PAUSE.has(x.kind)).sort(byDate);
+  for (const m of cm) {
+    const prev = m.kind === "바로잡음" ? cm.filter((x) => x.id < m.id).at(-1) : undefined;
+    if (prev) out.set(m.id, prev.id);
   }
   return out;
 }

@@ -320,7 +320,7 @@ Deno.test({ name: "반 옮기기 세 가지: 수학 반만(옛 반을 과학 칸
   eq((await move(s, { what: "가", to_class: I.W1, kind: "기타" })).status, 400);
 }});
 
-Deno.test({ name: "수학 반만 지난 날짜로: 과학 반을 이미 옮긴 학생도 그 사이 과학 수업은 옛 반 · 비운 동안도 옛 반 · 바로잡으면 옛 반으로 · 바로잡음 짝 사이 날짜는 막음", ...opts, fn: async () => {
+Deno.test({ name: "수학 반만 지난 날짜로: 과학 반을 이미 옮긴 학생도 그 사이 과학 수업은 옛 반 · 비운 동안도 옛 반 · 바로잡으면 옛 반으로 · 바로잡음 짝 사이 날짜로도", ...opts, fn: async () => {
   const where = async (s: string, sub: number, d: string) => (await Promise.all(w.classes[0].map(async (k) => ((await students(k, sub, d)).includes(s) ? k : 0)))).filter(Boolean);
   const pick = async (i: number) => { const s = w.students[i], home = (await enr(s)).class_id as number, [x, y] = w.classes[0].filter((k) => k !== home); return { s, home, x, y }; };
   { // 과학 반을 5-20 에 옮긴 뒤, 수학 반만 5-01 날짜로
@@ -341,13 +341,11 @@ Deno.test({ name: "수학 반만 지난 날짜로: 과학 반을 이미 옮긴 �
     const got = []; for (const d of ["2025-04-30", "2025-05-02", "2025-05-06", "2025-05-12", "2025-05-21"]) got.push((await where(s, I.phy, d))[0]);
     eq(got, [home, home, x, home, x]); eq((await enr(s)).sci, x);
   }
-  { // 과학 반 바로잡음(5-05 옮김 · 5-10 바로잡음) 사이로는 못 끼움. 둘 앞 날짜와 그 뒤는 됨
-    const { s, home, x, y } = await pick(19);
+  for (const [i, d] of [[19, "2025-05-07"], [21, "2025-05-01"], [22, "2025-05-11"]] as [number, string][]) { // 과학 반 바로잡음(5-05 옮김 · 5-10 바로잡음)의 사이 · 앞 · 뒤 날짜로 수학 반만
+    const { s, home, x, y } = await pick(i);
     ok200(await move(s, { what: "sci", to_class: x, kind: "기타", on_date: "2025-05-05" })); ok200(await move(s, { what: "sci", kind: "바로잡음", on_date: "2025-05-10" }));
-    const before = await enr(s);
-    eq(await why(move(s, { what: "math", to_class: y, kind: "승급", on_date: "2025-05-07" })), [400, "move_order"]); eq(await enr(s), before, "막히면 아무것도 안 씀");
-    const r = ok200(await move(s, { what: "math", to_class: y, kind: "승급", on_date: "2025-05-01" }));
-    eq([r.sci_class_id, r.sci_move.on_date, await where(s, I.phy, "2025-05-02"), await where(s, I.phy, "2025-05-07"), await where(s, I.phy, "2025-05-12"), await where(s, I.alg, "2025-05-12")], [home, "2025-05-01", [home], [home], [home], [y]]);
+    const r = ok200(await move(s, { what: "math", to_class: y, kind: "승급", on_date: d }));
+    eq([r.sci_class_id, r.sci_move.on_date, await where(s, I.phy, "2025-05-02"), await where(s, I.phy, "2025-05-07"), await where(s, I.phy, "2025-05-12"), await where(s, I.alg, "2025-05-12")], [home, d, [home], [home], [home], [y]], d);
   }
 }});
 
