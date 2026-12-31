@@ -7,7 +7,8 @@ import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
 import { trendFromSeries } from "./charts";
 import { lineGap } from "../../shared/core/round1";
 import { type Adm, type Car, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
-import { mdText, S } from "./state";
+import { className, mdText, S, splitOn } from "./state";
+import { twoClass } from "../../shared/core/two_class";
 import { EV } from "../../shared/core/class_words";
 import { type BadRound, type OddRound, RATIO_BAD } from "./ratio_bad";
 import { FULL, fullWord } from "../../shared/core/mock_full";
@@ -17,7 +18,7 @@ export interface MockCell { v: number | null; max: number | null; avg: number | 
 export interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss?: string[] | null; /** 환산 비율이 잘못돼 환산을 내지 않은 회 */ bad?: boolean }
 export interface Plan { t: string; tag: string; a: string; h: string; goal: string }
 export interface Rep {
-  student_id: string; name: string; rank: number; n: number; hope1: string; hope2: string;
+  student_id: string; /** 과학 반(그 리포트의 날 · 비면 수학 반과 같음, 켜진 과정만) */ sci_class_id?: number | null; name: string; rank: number; n: number; hope1: string; hope2: string;
   summary: { text: string; auto: string; saved: boolean };
   kpi: { l: string; v: number | null; c: number | null; part?: number[]; sum?: boolean }[];
   chart: { rounds: number[]; from: number; to: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[]; gap?: { round: number; t: string }[]; /** 회차 → 환산 만점(200 이 아닌 회만) */ full?: Record<number, number> };
@@ -41,7 +42,7 @@ export interface Period { no: number; name: string; ids: number[]; rounds: numbe
 export interface Resp {
   /** 회차 → 학교 번호 → 커트라인(회차 열쇠가 있으면 그 회에 커트라인 줄이 있음) */
   cut?: Record<number, Record<number, number | null>>;
-  wins: Win[]; k: number; win: Win | null; students: { student_id: string; name: string; /** 구별 글이 붙지 않은 이름(화면이 받을 때 채움) */ plain: string; has: boolean; /** 비율이 잘못된 회가 든 리포트에서 리포트가 없는 까닭 */ none?: "ratio" | "absent" }[]; reports: Rep[]; groups: string[]; schools: [string, number][]; mockCount: number;
+  wins: Win[]; k: number; win: Win | null; students: { student_id: string; sci_class_id?: number | null; name: string; /** 구별 글이 붙지 않은 이름(화면이 받을 때 채움) */ plain: string; has: boolean; /** 비율이 잘못된 회가 든 리포트에서 리포트가 없는 까닭 */ none?: "ratio" | "absent" }[]; reports: Rep[]; groups: string[]; schools: [string, number][]; mockCount: number;
   /** 이 리포트에 넣은 모의고사(이름 · 회차) */
   periods?: Period[]; saved?: boolean;
   /** 발표(count · grade) · 테스트(week · review) 셈 방식 — '학습 태도' 표 머리 이름 */
@@ -91,6 +92,8 @@ export const habitRow = (h: NonNullable<Rep["habit"]>): TemplateResult => {
 };
 
 /** 11월 진단 두 쪽(사이트 11월 진단 구성): 1쪽 총평 · KPI(환산 · 수학 · 과학 · 합계) · ① ${EV} 흐름 · 강점/보완, 2쪽 ② 성적표 · ③ 지원 가능 영재학교 · ④ 새학기 실행 계획 */
+/** 종이 머리의 반: 과학 반이 다른 학생만 '수학 W1 · 과학 W2' */
+export const repClass = (r: Pick<Rep, "sci_class_id">, cname: string): string => twoClass(cname, splitOn() ? className(r.sci_class_id ?? null) : "");
 export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]): TemplateResult {
   const term = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
   const course = S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
@@ -101,7 +104,7 @@ export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]
   const noCut = !r.rec, off = !noCut && noSchoolOf(r, d.cut); // 본 회에 값이 있는 커트라인 줄이 하나도 없음 · 줄은 있는데 이어지는 영재학교가 없음(틀128)
   return html`<div class="rp-sheet">
   ${page(1, html`
-    <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
+    <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${repClass(r, cname)}</span>
       <span class="pill"><span class="nw">${kn}</span> <span class="nw">(${sub})</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum"><p>${r.summary.text}</p>
       <div class="rp-kpi">${r.kpi.map((x) => html`<div>${kpiBox(x, "반 평균")}</div>`)}</div>

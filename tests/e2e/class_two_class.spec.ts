@@ -1,0 +1,187 @@
+// 수학 반 · 과학 반 따로 두기(0061, 원장님 12-31 "A학생은 수학은 W1인데 과학은 W2와 같이") — 화면.
+//   꺼진 과정: 반편성 표 · 반 옮기기 창 · 새 학기 반 나누기 · 리포트 종이가 전과 같다(칸 머리와 낱말까지).
+//   켠 과정의 걸음: 설정에서 켜기 → 학생의 과학 반 정하기 → 주간 기록 과학 장이 새 반으로 → 리포트 종이 '수학 ○ · 과학 ○' → 끄기는 막힘 → 새 학기 과학 반 칸 → 바로잡기.
+//   자료는 모두 가상. 날짜는 돌리는 날에 맞춘다(수업 = 14일 전 · 7일 전 · 오늘).
+import { expect as baseExpect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { apiCall, type J, openAs, token } from "./daily_kit";
+import { resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
+import { seedReport } from "./report_seed";
+import { seedTermMock } from "./term_mock_seed";
+import { moveTo, sciOf, twoClass } from "../../web/src/shared/core/two_class";
+
+const expect = baseExpect.configure({ timeout: 20_000 });
+test.describe.configure({ mode: "serial", timeout: 240_000 });
+test.use({ actionTimeout: 20_000 });
+test.beforeAll(resetDb);
+const S: J = {}, PR = 0, OWNER = "owner@test.kr", COURSE = "가상 두반과정", W1 = "가상W1", W2 = "가상W2", KIDS = ["가상두반일", "가상두반이", "가상두반삼", "가상두반사"]; // 앞의 셋 = W1, 끝 = W2
+const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
+const plus = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const call = (rq: APIRequestContext, a: string, b: J = {}) => apiCall(rq, a, b, S.owner, "weiz");
+const open = async (p: Page, path: string) => { await p.setViewportSize({ width: 1707, height: 897 }); await openAs(p, OWNER, `/#/weiz/class/${path}`, 60_000); };
+const to = async (p: Page, path: string) => { await p.goto(`/#/weiz/class/${path}`); await expect(p.locator(".loading")).toHaveCount(0, { timeout: 60_000 }); };
+const table = (p: Page) => p.getByRole("table", { name: "학생·반편성 표" });
+const next = (p: Page) => p.getByRole("table", { name: "새 학기 반 나누기 명단" });
+const heads = async (t: ReturnType<typeof table>) => (await t.locator("thead tr").last().locator("th").allInnerTexts()).map((x) => x.replace(/[▲▼\s]/g, ""));
+const dlg = (p: Page) => p.getByRole("dialog", { name: "반 옮기기 · 휴회" });
+const row = async (rq: APIRequestContext, i: number): Promise<J> => ((await call(rq, "rosterList", { course_id: S.course })).rows as J[]).find((r) => r.student_id === S.stu[i])!;
+/** 주간 기록 한 장(반 · 과목 · 주)에 나오는 학생 이름 — 화면에서 읽는다 */
+async function kidsOn(p: Page, cls: number, sub: number, wk: number): Promise<string[]> {
+  await to(p, `${S.term}/week/now/${cls}/${sub}/${S.wk[wk]}`);
+  await expect(p.locator(".content table tbody tr").first()).toBeVisible();
+  const text = await p.locator(".content table tbody").first().innerText();
+  return KIDS.filter((n) => text.includes(n));
+}
+/** 리포트 종이 머리의 반 */
+async function paperClass(p: Page, cls: number, i: number): Promise<string> {
+  await to(p, `${S.term}/report/${cls}/${S.rep}?o=${S.stu[i]}`);
+  const pill = p.locator(".rp-id .pill.t").first();
+  await expect(pill).toBeVisible();
+  return (await pill.innerText()).trim();
+}
+
+test("글과 고르기 셈: 다를 때만 두 반을 적고, 옮겨도 그대로인 반은 고르지 못함", () => {
+  expect([twoClass("W1"), twoClass("W1", ""), twoClass("W1", "W1"), twoClass("W1", "W2"), twoClass("", "W2")]).toEqual(["W1", "W1", "W1", "수학 W1 · 과학 W2", ""]);
+  const cs = [1, 2, 3].map((id) => ({ id, active: true })).concat({ id: 4, active: false }), ids = (w: "both" | "math" | "sci", r: J) => moveTo(cs, w, r as { class_id: number }).map((c) => c.id);
+  const same = { class_id: 1, sci_class_id: null }, two = { class_id: 1, sci_class_id: 2 };
+  expect([sciOf(same), sciOf(two)]).toEqual([1, 2]);
+  expect([ids("both", same), ids("math", same), ids("sci", same)]).toEqual([[2, 3], [2, 3], [2, 3]]);
+  expect([ids("both", two), ids("math", two), ids("sci", two)]).toEqual([[1, 2, 3], [2, 3], [1, 3]]);
+});
+
+test("준비: 반 둘 · 학생 넷 · 수학과 과학 수업 세 주 · 모의고사 · 리포트 · 다음 학기", async ({ request }) => {
+  S.owner = await token(request, OWNER, "원장");
+  await call(request, "classSetup", { kind: "course", name: COURSE });
+  S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "가상 이번학기", starts_on: plus(-20), ends_on: plus(20) });
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "가상 다음학기", starts_on: plus(30), ends_on: plus(90) });
+  for (const [name, category] of [["대수", "수학"], ["물리", "과학"]]) await call(request, "classSetup", { kind: "subject", course_id: S.course, name, category });
+  for (const name of [W1, W2]) await call(request, "classSetup", { kind: "class", course_id: S.course, name });
+  const m = await call(request, "classMeta"), id = (L: J[], n: string) => L.find((x) => x.name === n)!.id as number;
+  Object.assign(S, { term: id(m.terms, "가상 이번학기"), nextTerm: id(m.terms, "가상 다음학기"), w1: id(m.classes, W1), w2: id(m.classes, W2), math: id(m.subjects, "대수"), sci: id(m.subjects, "물리"), stu: [] });
+  for (const [i, name] of KIDS.entries()) {
+    const s = await call(request, "studentSave", { name });
+    await call(request, "rosterAdd", { course_id: S.course, student_ids: [s.id] });
+    S.stu.push(s.id);
+    await call(request, "rosterSave", { course_id: S.course, student_id: s.id, ver: (await row(request, i)).ver, class_id: i < 3 ? S.w1 : S.w2 });
+  }
+  for (const [i, d] of [plus(-14), plus(-7), today].entries()) for (const [h, subject_id] of [[10, S.math], [14, S.sci]])
+    await call(request, "sessionSave", { term_id: S.term, on_date: d, start_t: `${h}:00`, end_t: `${h + 2}:00`, week_label: `${i + 1}주차`, cells: [S.w1, S.w2].map((class_id) => ({ class_id, subject_id, staff_id: null })) });
+  S.wk = ((await call(request, "classTerm", { term_id: S.term })).weeks as J[]).map((w) => w.id);
+  await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2098, round: 1, date: today, mathMax: 40, sciMax: 30, rows: (S.stu as string[]).map((student_id, j) => ({ student_id, m: 36 - 4 * j, s: 26 - 3 * j })), cutoffs: [{ name: "경기", math: 80, sci: 60 }] });
+  S.rep = await seedReport((a, b) => call(request, a, b), S.term, { rounds: [1] });
+});
+
+test("꺼진 과정: 칸 머리 · 반 옮기기 창 · 새 학기 · 리포트 종이가 전과 같음", async ({ page }) => {
+  await open(page, `${S.term}/roster`);
+  await expect(table(page).locator("tbody tr")).toHaveCount(4);
+  expect(await heads(table(page))).toEqual(["학생", "센터", "학교", "학년", "반", "지난반", "대수", "기하", "조합", "합", "담임", "메모", "상태", "반·휴회", "그만둠"]);
+  await expect(page.locator("body")).not.toContainText("과학 반");
+  await expect(page.getByLabel(`${KIDS[0]} 반`, { exact: true })).toHaveValue(String(S.w1));
+  await page.getByRole("button", { name: `반 · 휴회: ${KIDS[0]}` }).click();
+  await expect(dlg(page).getByTestId("move-now")).toContainText("지금 반");
+  await expect(dlg(page).getByRole("radiogroup")).toHaveCount(1); // 까닭 하나뿐
+  await expect(dlg(page)).not.toContainText(/수학 반|과학 반/);
+  await dlg(page).getByRole("button", { name: "닫기" }).first().click();
+  await to(page, `${S.term}/roster/next`);
+  await expect(next(page).locator("tbody tr")).toHaveCount(4);
+  const h = await heads(next(page));
+  expect(h).toContain("배정반");
+  await expect(page.locator(".content")).not.toContainText(/수학 반|과학 반/);
+  expect(await paperClass(page, S.w1, 0)).toBe(W1);
+});
+
+test("설정에서 켜고 과학 반을 정하면 주간 기록 과학 장과 리포트 종이가 따라옴", async ({ page, request }) => {
+  await open(page, `${S.term}/setup`);
+  await page.getByRole("button", { name: `${COURSE} 고치기` }).click();
+  const d = page.getByRole("dialog", { name: "과정 고치기" }), chk = d.getByLabel("수학 반과 과학 반을 따로 둔다");
+  await expect(chk).not.toBeChecked();
+  await chk.check();
+  await prPhoto(page, PR, "setup"); await prPhoto(page, PR, "setup-1280", 1280);
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(d).toHaveCount(0);
+  expect((await call(request, "classMeta")).courses[0].split_sci).toBe(true);
+
+  await to(page, `${S.term}/roster`);
+  expect((await heads(table(page))).slice(4, 7)).toEqual(["수학반", "과학반", "지난반"]);
+  for (const n of KIDS) await expect(page.getByLabel(`${n} 과학 반`, { exact: true })).toHaveValue(""); // 켠 것만으로는 아무도 안 바뀜
+  expect(await paperClass(page, S.w1, 0), "켰지만 과학 반이 빈 학생은 전과 같음").toBe(W1);
+  expect([await kidsOn(page, S.w1, S.sci, 2), await kidsOn(page, S.w2, S.sci, 2)]).toEqual([KIDS.slice(0, 3), KIDS.slice(3)]);
+
+  // 이미 지난 수업이 있는 학생: 표에서 고르면 과학 반이 골라진 채 창이 열린다
+  await to(page, `${S.term}/roster`);
+  await page.getByLabel(`${KIDS[0]} 과학 반`, { exact: true }).selectOption(String(S.w2));
+  const mv = dlg(page);
+  await expect(mv.getByRole("radio", { name: "과학 반", exact: true })).toBeChecked();
+  await expect(mv.getByLabel("옮길 반")).toHaveValue(String(S.w2));
+  await expect(mv.getByTestId("move-now-sci")).toHaveText("수학 반과 같음");
+  await mv.getByLabel("옮긴 날").fill(plus(-7));
+  await mv.getByRole("radio", { name: "기타", exact: true }).check();
+  await prPhoto(page, PR, "move"); await prPhoto(page, PR, "move-1280", 1280);
+  await mv.getByRole("button", { name: "옮기기", exact: true }).click();
+  await expect(mv).toHaveCount(0);
+  await expect(page.getByLabel(`${KIDS[0]} 과학 반`, { exact: true })).toHaveValue(String(S.w2));
+  await expect(page.getByLabel(`${KIDS[0]} 수학 반`, { exact: true })).toHaveValue(String(S.w1));
+  await prPhoto(page, PR, "roster"); await prPhoto(page, PR, "roster-1280", 1280);
+
+  // 옮긴 날 앞(1주차)은 그대로, 그날부터(2 · 3주차) 과학만 새 반
+  expect([await kidsOn(page, S.w1, S.sci, 0), await kidsOn(page, S.w2, S.sci, 0)]).toEqual([KIDS.slice(0, 3), KIDS.slice(3)]);
+  for (const w of [1, 2]) {
+    expect([await kidsOn(page, S.w1, S.sci, w), await kidsOn(page, S.w2, S.sci, w)], `${w + 1}주차 과학`).toEqual([KIDS.slice(1, 3), [KIDS[0], KIDS[3]]]);
+    expect([await kidsOn(page, S.w1, S.math, w), await kidsOn(page, S.w2, S.math, w)], `${w + 1}주차 수학`).toEqual([KIDS.slice(0, 3), KIDS.slice(3)]);
+  }
+  expect(await paperClass(page, S.w1, 0)).toBe(`수학 ${W1} · 과학 ${W2}`);
+  await prPhoto(page, PR, "report"); await prPhoto(page, PR, "report-1280", 1280);
+  expect(await paperClass(page, S.w1, 1)).toBe(W1);
+});
+
+test("과학 반이 다른 학생이 있으면 켜는 칸을 끄지 못하고 까닭이 창에 남음", async ({ page, request }) => {
+  await open(page, `${S.term}/setup`);
+  await page.getByRole("button", { name: `${COURSE} 고치기` }).click();
+  const d = page.getByRole("dialog", { name: "과정 고치기" });
+  await d.getByLabel("수학 반과 과학 반을 따로 둔다").uncheck();
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(d.getByTestId("set-split").getByRole("alert")).toContainText("과학 반");
+  expect((await call(request, "classMeta")).courses[0].split_sci).toBe(true);
+});
+
+test("반 옮기기 창: 둘 다 · 수학 반만 · 바로잡기", async ({ page, request }) => {
+  await open(page, `${S.term}/roster`);
+  const mv = dlg(page), move = async (i: number, which: string, cls: number) => {
+    await page.getByRole("button", { name: `반 · 휴회: ${KIDS[i]}` }).click();
+    await expect(mv.getByRole("radio", { name: "둘 다", exact: true })).toBeChecked(); // 처음 값
+    await mv.getByRole("radio", { name: which, exact: true }).check();
+    await mv.getByLabel("옮길 반").selectOption(String(cls));
+    await mv.getByRole("radio", { name: "승급", exact: true }).check();
+    await mv.getByRole("button", { name: "옮기기", exact: true }).click();
+    await expect(mv).toHaveCount(0);
+  };
+  await move(1, "수학 반", S.w2);
+  await expect.poll(async () => { const r = await row(request, 1); return [r.class_id, r.sci_class_id]; }).toEqual([S.w2, S.w1]); // 과학은 옛 반에 남음
+  await move(2, "둘 다", S.w2);
+  await expect.poll(async () => { const r = await row(request, 2); return [r.class_id, r.sci_class_id]; }).toEqual([S.w2, null]);
+  await page.getByRole("button", { name: `반 · 휴회: ${KIDS[0]}` }).click();
+  await expect(mv.getByTestId("move-history")).toContainText(`과학 반 수학 반과 같음 → ${W2}`);
+  await mv.getByRole("button", { name: "바로잡기", exact: true }).click();
+  await page.getByRole("dialog", { name: "반 이동 바로잡기" }).getByRole("button", { name: "바로잡기", exact: true }).click();
+  await expect(mv.getByTestId("move-now-sci")).toHaveText("수학 반과 같음");
+  await expect.poll(async () => { const r = await row(request, 0); return [r.class_id, r.sci_class_id]; }).toEqual([S.w1, null]);
+});
+
+test("새 학기 반 나누기: 과학 반 칸을 골라 저장하면 예정에 남음", async ({ page, request }) => {
+  await open(page, `${S.term}/roster/next`);
+  await expect(next(page).locator("tbody tr")).toHaveCount(4);
+  const h = await heads(next(page));
+  expect(h.indexOf("과학반")).toBe(h.indexOf("수학반") + 1);
+  const math = next(page).getByLabel(`${KIDS[0]} 수학 반`, { exact: true }), sci = next(page).getByLabel(`${KIDS[0]} 과학 반`, { exact: true });
+  await expect(sci).toBeDisabled(); // 수학 반을 먼저
+  await math.selectOption(String(S.w1));
+  await sci.selectOption(String(S.w2));
+  await prPhoto(page, PR, "next"); await prPhoto(page, PR, "next-1280", 1280);
+  await page.getByRole("button", { name: "저장 (1명)" }).click();
+  await expect(page.getByRole("button", { name: "저장", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(sci).toHaveValue(String(S.w2));
+  const r = ((await call(request, "classBoard", { course_id: S.course, term_id: S.term, view: "next", next_term_id: S.nextTerm })).rows as J[]).find((x) => x.student.id === S.stu[0])!;
+  expect([r.next_class, r.next_sci_class]).toEqual([S.w1, S.w2]);
+});

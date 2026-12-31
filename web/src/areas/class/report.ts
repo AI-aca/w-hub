@@ -32,7 +32,7 @@ import { EV } from "../../shared/core/class_words";
 import { askRatio, oddBanner, ratioBanner } from "./ratio_bad";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
-import { admTable, barsOf, flowFull, goodNone, habitRow, hasK, kName, kpiBox, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, ourPick, type Rep, repName, type Resp } from "./report_paper";
+import { admTable, barsOf, flowFull, goodNone, habitRow, hasK, kName, kpiBox, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, ourPick, type Rep, repClass, repName, type Resp } from "./report_paper";
 import { rangeText, reportListMain, type RSet, setAt, setsErr, setsOf } from "./report_make";
 import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
@@ -76,7 +76,7 @@ const printReps = async (app: App, d: Resp, cname: string, reps: Rep[], pdf = fa
   if (!(await askRatio([{ reports: reps, bad: d.bad_rounds }]))) return;
   if (pdf) toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요.");
   return printPapers(() => html`${reps.map((r) => d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d))}`, undefined,
-  `[학습 성취 분석 리포트] ${reps.length === 1 ? `${reps[0].name}(${cname})` : `${cname} ${reps.length}명`}`);
+  `[학습 성취 분석 리포트] ${reps.length === 1 ? `${reps[0].name}(${repClass(reps[0], cname)})` : `${cname} ${reps.length}명`}`);
 };
 
 export function reportMain(app: App, cPart?: string, kPart?: string): TemplateResult {
@@ -277,7 +277,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
   const h = r.habit!, noCut = noCutOf(r, d.cut);
   return html`<div class="rp-sheet">
   ${page(1, html`
-    <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
+    <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${repClass(r, cname)}</span>
       <span class="pill">${at ? nothing : `${term} · `}<span class="nw">${kn}</span> <span class="nw">(${what})</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum"><p>${r.summary.text}</p>
       <div class="rp-kpi">${r.kpi.map((x) => html`<div>${kpiBox(x, x.l.startsWith(EV) ? "본 회차 반 평균" : "반 평균")}${x.l === "최종 종합점수" && d.win ? html`<small data-testid="rp-upto">${at ? `${mdText(at)} 기록으로 계산` : `${countDay(d.win.upto)} 까지`}</small>` : nothing}</div>`)}</div></div>
