@@ -47,7 +47,7 @@ test("틀린 값이 남은 채 다른 칸을 Enter · Tab · 화살표로 이어
   await expect.poll(async () => [await m(page, "가상가람"), await m(page, "가상나래"), await m(page, "가상다온")]).toEqual([[8, null, null], [7, 6, null], [null, null, null]]);
   await expect(savest(page), "빨간 칸이 남아 있으면 저장됨이라 하지 않음").toHaveText("저장 안 됨");
   await expect(note(page)).toHaveCount(2);
-  expect(await note(page).first().evaluate((r) => [(r.firstElementChild as HTMLTableCellElement).colSpan, r.previousElementSibling!.children.length]), "저장 안 됨 줄은 표 끝(삭제 칸)까지").toEqual([9, 9]);
+  expect(await note(page).first().evaluate((r) => [(r.firstElementChild as HTMLTableCellElement).colSpan, r.previousElementSibling!.children.length]).then(([a, b]) => a - b), "저장 안 됨 줄은 표 끝(삭제 칸)까지").toBe(0);
   await expect(row(page, "가상가람").locator("td.tot").first(), "합계는 저장된 8").toHaveText("8.0"); await expect(row(page, "가상나래").locator("td.tot").first()).toHaveText("13.0"); await expect(row(page, "가상다온").locator("td.tot").first()).toHaveText("-");
   await shot(page, "1_빨간칸_남음");
   // 붙여넣기는 그대로: 빨간 칸 위에 붙이면 그 값으로 저장되고 빨강이 없어짐

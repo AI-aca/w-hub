@@ -182,7 +182,7 @@ export function recalcWhy(kind: Kind, row: number, field: string, before: unknow
   }
   if (kind === "exam" && field.startsWith("areas.")) {
     const n = scored();
-    return n ? { title: "영역 바꾸기", msg: `${EXAM_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이미 점수가 들어간 학생 ${n}명의 영역 점수 · 영역 석차가 다시 계산됩니다. 목록에서 빠진 영역의 문항은 과목 합계 · 환산에서도 빠집니다. 바꿀까요?` } : null;
+    return n ? { title: "영역 바꾸기", msg: `${EXAM_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이미 점수가 들어간 학생 ${n}명의 영역 점수 · 영역 석차가 다시 계산됩니다. 문항이 쓰고 있는 영역은 목록에서 뺄 수 없습니다(그 문항의 영역을 먼저 바꿔 주세요). 바꿀까요?` } : null;
   }
   if (kind === "item" && field === "area") {
     const f = itemOf(row), n = f ? scored(f.sb, f.i) : 0;

@@ -718,7 +718,7 @@ Deno.test({ name: "검수 K5wP 낮음-2: 홈 '이어서 하기' — 시험 만�
 }});
 
 Deno.test({ name: "과목 되돌리기: 손으로 친 바로 뒤에 붙여넣거나 되돌려도 그 바로 앞으로 갈 수 있음(한 번이 한 줄)", ...opts, fn: async () => {
-  const e = ok200(await W(T.adm, "mockCreate", { school_year: 2047, round: 1, title: "바로 앞으로" })).id as number;
+  const e = ok200(await W(T.adm, "mockCreate", { school_year: 2045, round: 1, title: "바로 앞으로" })).id as number;
   const m = (ok200(await W(T.adm, "mockItemAdd", { id: e, subject: "math", items: [1, 2].map((n) => ({ no: String(n), area: "대수", max: 10 })) })).items as J[]).map((x) => x.id as number);
   ok200(await W(T.ed, "mockTakerAdd", { id: e, student_ids: [S.가] }));
   const a = taker(await get("adm", e), "가").id as number, now = async () => taker(await get("adm", e), "가").m;

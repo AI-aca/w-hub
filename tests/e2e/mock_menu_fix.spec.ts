@@ -66,3 +66,15 @@ test("학년을 고치면 바뀐 내역에 앞 학년이 나옴 · 글자가 섞
   await expect(dr.locator("tbody tr").nth(0)).toContainText("중1 → 중3", LOAD); await expect(dr.locator("tbody tr").nth(1)).toContainText("빈칸 → 중1");
   await photo(p, "log_grade");
 });
+
+test("시행일: 숫자 여덟 개를 이어 치면 저장되고, 덜 채우고 떠나면 알림", async ({ page: p }) => {
+  await openAs(p, OWNER, `/#/weiz/mock/${S.id}/settings`, 60_000);
+  const c = p.getByLabel("시행일", { exact: true });
+  await expect(c).toHaveValue("", LOAD);
+  await c.focus(); await p.keyboard.type("202612"); await p.keyboard.press("Tab"); await p.getByLabel("시험 이름", { exact: true }).focus();
+  await expect(p.locator("#toasts")).toContainText("시행일: 날짜가 덜 채워져 저장하지 않았습니다", LOAD);
+  await c.fill(""); await c.focus(); await p.keyboard.type("20261212"); await p.getByLabel("시험 이름", { exact: true }).focus();
+  await expect(savest(p)).toHaveText("저장됨", LOAD);
+  await p.reload();
+  await expect(c).toHaveValue("2026-12-12", LOAD);
+});
