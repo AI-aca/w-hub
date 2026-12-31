@@ -111,7 +111,7 @@ export default [
           final: rk?.final ?? null, paused: pausedOn(m.e, m.moves, on), next_class: (planOf.get(sid)?.class_id as number | null | undefined) ?? null,
           next_paused: planOf.get(sid)?.paused === true, next_note: String(planOf.get(sid)?.note ?? ""), applied: planOf.get(sid)?.applied_at != null,
           ...(split ? { now_sci_class: sciAt(m, on) } : {}), ...(nsplit ? { next_sci_class: (planOf.get(sid)?.sci_class_id as number | null | undefined) ?? null } : {}) };
-      }).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.student.name.localeCompare(b.student.name, "ko"));
+      }).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.student.name.localeCompare(b.student.name, "ko") || a.student.name_no - b.student.name_no || (a.student.id < b.student.id ? -1 : 1));
       const quits = await quitPlans(tx, nt.id); // 예정이 있지만 그만둔 학생은 넣지 않으므로 인원에도 세지 않는다
       const pc = await planCounts(tx, nt.course_id, plans.filter((p) => !quits.has(p.sid as string)).map((p) => ({ class_id: p.class_id as number | null, sci_class_id: p.sci_class_id ?? null })) as never, nsplit);
       return { ok: true, on_date: on, from: await planPrint(tx, nt.id), target: { course_id: nt.course_id, term_id: nt.id, classes: pc.classes, ...(nsplit ? { split_sci: true } : {}) }, warnings: pc.warnings, rows };

@@ -10,7 +10,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { admStudent, AREA, onlyWeizAdm } from "../../lib/admission_scope.ts";
 import { missingTermsOf } from "../../lib/admission_score.ts";
-import { recordBasis, sciBasis } from "../../lib/admission_scicards.ts";
+import { emptyBasis, noBasis, recordBasis, sciBasis } from "../../lib/admission_scicards.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { ownerAsk } from "../../lib/admission_owner.ts";
 
@@ -33,7 +33,7 @@ export default [
         from admission.diagnoses where id = ${want} and status = 'active'`;
       const missOf = (id: number) => { const x = list.find((y) => y.id === id)!; return { missing_terms: x.missing_terms, no_terms: x.no_terms }; };
       const head = { id: d.id, engine: d.engine, stage: d.stage, total: d.total, ...missOf(want), owner_ask: await ownerAsk(tx, d.record_file_id), created_at: d.created_at };
-      return { ok: true, list, basis: d.engine === "sci"
+      return { ok: true, list, basis: noBasis(d.extracted_json, d.scores_json, d.total) ? { ...head, ...emptyBasis(d.report_md, admin) } : d.engine === "sci"
         ? { ...head, ...sciBasis(d.extracted_json, d.report_md, d.total, admin), missing: [], recomputed: false }
         : { ...head, ...recordBasis(d.extracted_json, d.scores_json, d.advice_json, d.stage, d.total, admin, d.report_md ?? "") } };
     },

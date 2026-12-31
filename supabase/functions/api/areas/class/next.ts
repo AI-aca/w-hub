@@ -10,7 +10,7 @@ import { log } from "../../lib/audit.ts";
 import { enrollLog } from "../../lib/class_log.ts";
 import { addMove, movesOf } from "../../lib/class_move.ts";
 import { followed, followRecords, memberOf, noFollow } from "../../lib/class_follow.ts";
-import { dropKids, quitPlans, unplannedOf } from "../../lib/class_drop.ts";
+import { dropKids, hasRecs, quitPlans, unplannedOf } from "../../lib/class_drop.ts";
 import { classOn, liveMoves, type MoveRow, QUIT, turnsOf } from "../../lib/class_on.ts";
 import { ready0060, splitOn } from "../../lib/class_sci.ts";
 import { NO_MATH, putSci, sciAfter, sciName } from "../../lib/class_sci_move.ts";
@@ -51,7 +51,10 @@ export async function planCounts(tx: Tx, courseId: number, plans: Plan[], split 
 }
 
 type Change = { student_id: string; name: string; action: "등록" | "반 바꿈" | "휴회만" | "그대로" | "건너뜀"; from_class: number | null; to_class: number | null;
-  pause: boolean; why: string; /** 예정이 있지만 그만둔 학생(건너뜀) */ quit?: true; /** 시작일이 아닌 날부터 넣음(시작한 뒤 다시 수강한 학생 = 다시 듣는 날) */ on?: string; /** 과학 반(켠 과정만): 지금 · 적용 뒤. 빈 값 = 수학 반과 같음 */ from_sci?: number | null; to_sci?: number | null };
+  pause: boolean; why: string; /** 예정이 있지만 그만둔 학생(건너뜀) */ quit?: true; /** 시작일이 아닌 날부터 넣음(시작한 뒤 다시 수강한 학생 = 다시 듣는 날) */ on?: string; /** 과학 반(켠 과정만): 지금 · 적용 뒤. 빈 값 = 수학 반과 같음 */ from_sci?: number | null; to_sci?: number | null;
+  /** 반이 바뀌는데 다음 학기 기록이 이미 있음(기록은 새 반을 따라간다. 창이 알림, 막지 않음 — 총괄 12-31) */ has?: true };
+/** [새 학기에 넣기]가 쓴 이력의 메모 — 다시 적용할 때 사람이 옮긴 줄과 가른다 */
+const APPLY = "새학기 반 나누기";
 /** 적용하면 바뀌는 것(쓰지 않음). 같은 판단을 nextApply 가 그대로 쓴다 */
 async function preview(tx: Tx, nt: { id: number; course_id: number; starts_on: string }) {
   const split = await splitOn(tx, nt.course_id), r60 = await ready0060(tx);
@@ -61,10 +64,10 @@ async function preview(tx: Tx, nt: { id: number; course_id: number; starts_on: s
     quitPlans(tx, nt.id),
     tx`select student_id::text as sid, class_id::int as class_id, status, ver::int as ver${split ? tx`, sci_class_id::int as sci_class_id` : tx``} from class.enrollments where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[])`,
     tx`select id::text as id, name from people.students where id = any(${ids}::uuid[])`,
-    tx`select id::int as id, student_id::text as sid, on_date::text as on_date, to_class::int as to_class, kind from class.class_moves where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[]) ${r60 ? tx`and track is null` : tx``} order by on_date, id`,
+    tx`select id::int as id, student_id::text as sid, on_date::text as on_date, to_class::int as to_class, kind, note from class.class_moves where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[]) ${r60 ? tx`and track is null` : tx``} order by on_date, id`,
   ]);
   const smv = split ? await tx`select id::int as id, student_id::text as sid, on_date::text as on_date, kind from class.class_moves where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[]) and track is not null order by on_date, id` : [];
-  const sciLast = new Map(ids.map((s) => [s, (liveMoves(smv.filter((m) => m.sid === s) as unknown as MoveRow[]).at(-1)?.on_date ?? "")])); // 바로잡은 줄은 없던 것
+  const sciLast = new Map(ids.map((s) => [s, liveMoves(smv.filter((m) => m.sid === s) as unknown as MoveRow[]).at(-1)])); // 바로잡은 줄은 없던 것
   const E = new Map(enr.map((e) => [e.sid as string, e])), N = new Map(names.map((n) => [n.id as string, n.name as string]));
   const changes: Change[] = plans.map((p) => {
     const e = E.get(p.student_id), name = N.get(p.student_id) ?? "";
@@ -77,26 +80,28 @@ async function preview(tx: Tx, nt: { id: number; course_id: number; starts_on: s
     const mine = mv.filter((m) => m.sid === p.student_id);
     const pause = p.paused && st !== "paused";
     const pauseLate = pause && mine.some((m) => (m.kind === "휴회" || m.kind === "복귀") && (m.on_date as string) > nt.starts_on);
-    // 앞서 이 학기에서 빠진 학생(마지막 줄 = 시작일의 '새학기' 빈 반)에게 뒤늦게 예정을 넣은 것은 건너뛰지 않고 시작일부터 넣는다
+    // 앞선 적용이 남긴 줄이 마지막이면(그 뒤 사람이 옮긴 적 없음) 건너뛰지 않고 시작일부터 다시 넣는다: 적용한 뒤 예정을 고친 학생 · 빠졌다가 뒤늦게 예정을 넣은 학생
     const turns = turnsOf(mine as unknown as MoveRow[]), end = turns.at(-1); // 바로잡거나 되돌린 줄은 없던 것
-    const back = cur == null && end?.kind === "새학기" && end.to_class == null && end.on_date === nt.starts_on;
+    const again = end?.on_date === nt.starts_on && (end.to_class ?? null) === cur && (end.kind === "새학기" || (end.kind === "입반" && mine.find((m) => m.id === end.id)?.note === APPLY)), back = again && cur == null;
     // 시작한 뒤에 [다시 수강]한 학생(그 뒤 옮긴 적 없음)은 다시 듣는 날부터 예정한 반으로 — 그 사이는 비어 있다
     const ret = end?.kind === "입반" && end.on_date >= nt.starts_on && turns.at(-2)?.kind === QUIT && turns.slice(0, -2).every((m) => m.on_date < nt.starts_on) ? end.on_date : "";
     const from = ret && ret !== nt.starts_on ? { on: ret, why: `다시 듣는 날(${ret})부터` } : { why: "" };
-    const last = sciLast.get(p.student_id) ?? "";
+    const se = sciLast.get(p.student_id), last = se?.on_date ?? "", sciAgain = se?.kind === "새학기" && last === nt.starts_on;
     // 과학 반은 그대로인데 수학 반이 바뀌는 학생도, 학기 시작 뒤에 과학 반을 옮겼으면 그 사이 과학 수업이 새 수학 반으로 넘어가므로 건너뛴다
-    const late = split && !back && (from_sci !== to_sci ? last >= nt.starts_on : from_sci != null && p.class_id != null && p.class_id !== cur && last > nt.starts_on);
+    const late = split && !back && (from_sci !== to_sci ? last >= nt.starts_on && !sciAgain : from_sci != null && p.class_id != null && p.class_id !== cur && last > nt.starts_on);
     if (late) return { ...base, to_class: p.class_id ?? cur, action: "건너뜀", from_class: cur, pause: false, why: "학기 시작일 또는 뒤에 과학 반을 옮긴 학생 — 반편성의 반 옮기기로 하세요" };
     if (from_sci === to_sci && (p.class_id == null || p.class_id === cur)) {
       if (pauseLate) return { ...base, to_class: cur, action: "건너뜀", from_class: cur, pause: false, why: "학기 시작 뒤 휴회·복귀를 적은 학생 — 반편성의 휴회로 하세요" };
       return { ...base, to_class: cur, action: pause ? "휴회만" : "그대로", from_class: cur, pause, ...from };
     }
-    if (p.class_id !== cur && !back && !ret && turns.some((m) => (m.on_date as string) >= nt.starts_on)) {
+    if (p.class_id !== cur && !again && !ret && turns.some((m) => (m.on_date as string) >= nt.starts_on)) {
       return { ...base, action: "건너뜀", from_class: cur, pause: false, why: "학기 시작일 또는 뒤에 반을 옮긴 학생 — 반편성의 반 옮기기로 하세요" };
     }
     if (pauseLate) return { ...base, action: "건너뜀", from_class: cur, pause: false, why: "학기 시작 뒤 휴회·복귀를 적은 학생 — 반편성의 휴회로 하세요" };
     return { ...base, action: "반 바꿈", from_class: cur, pause, ...from };
   });
+  const turned = changes.filter((c) => c.action === "반 바꿈"), has = await hasRecs(tx, nt.id, turned.map((c) => c.student_id));
+  for (const c of turned) if (has.has(c.student_id)) c.has = true;
   const n = (a: Change["action"]) => changes.filter((c) => c.action === a).length;
   const gone = changes.filter((c) => c.quit).length, { classes, warnings } = await planCounts(tx, nt.course_id, plans.filter((p) => !quits.has(p.student_id)), split);
   return {
@@ -206,7 +211,7 @@ export default [
         const [e] = await tx`select class_id::int as class_id, status from class.enrollments where course_id = ${nt.course_id} and student_id = ${ch.student_id} for update`, was = e ? await memberOf(tx, nt.course_id, ch.student_id) : null;
         if (e?.status === "left") { quit++; continue; } // 창을 연 뒤 다른 분이 그만둠으로 바꾼 학생(줄을 잠그고 다시 봄)
         const on = ch.on ?? nt.starts_on;
-        const sciTo = { course_id: nt.course_id, student_id: ch.student_id, on_date: on, kind: "새학기" as const, note: "새학기 반 나누기" };
+        const sciTo = { course_id: nt.course_id, student_id: ch.student_id, on_date: on, kind: "새학기" as const, note: APPLY };
         // 과학 반(켠 과정): 이력(과학 · 새학기)과 칸을 같이. 바뀐 것이 없으면 아무것도 쓰지 않는다
         const putNext = async () => {
           if (!await putSci(tx, me.email, sciTo, ch.from_sci ?? null, ch.to_sci ?? null)) return false;
@@ -225,7 +230,7 @@ export default [
           // 수학 반을 바꾸는 예정일 때만 그날의 반과 견준다 — 과학 반만 · 휴회만 예정한 학생이 시작 뒤에 반을 옮겼으면 옮기기 전 날의 반이 새 반으로 바뀌던 것
           const turn = ch.to_class !== (e.class_id ?? null) && ch.to_class !== from;
           if (turn) { // 반이 없던 학생도 '입반' 한 줄 — 줄이 없으면 앞 학기에도 이 반이던 것으로 보인다
-            await addMove(tx, me.email, { course_id: nt.course_id, student_id: ch.student_id, on_date: on, from_class: from, to_class: ch.to_class, kind: from == null ? "입반" : "새학기", note: "새학기 반 나누기" });
+            await addMove(tx, me.email, { course_id: nt.course_id, student_id: ch.student_id, on_date: on, from_class: from, to_class: ch.to_class, kind: from == null ? "입반" : "새학기", note: APPLY });
           }
           await tx`update class.enrollments set class_id = ${ch.to_class}, status = ${st}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                    where course_id = ${nt.course_id} and student_id = ${ch.student_id}`;
