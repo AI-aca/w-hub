@@ -1,5 +1,5 @@
 // 내신 › 기출 분석 화면 시험:
-//   문항 입력(자동 저장·빈 줄·단원 목록·충돌 창·연결 끊김·3번 실패·바뀐 내역 옆 창·되돌리기·엑셀로 올리기·존칭·오타 검사) ·
+//   문항 입력(자동 저장·빈 줄·단원 목록·충돌 창·연결 끊김·3번 실패·바뀐 내역 옆 창·되돌리기·엑셀로 넣기·존칭·오타 검사) ·
 //   문항 리포트(새로 고침 유지·범례 색·이미지/PDF 저장) · 출제 통계(이미지 저장) · 기출 시험 목록(table.t·문항 입력 이동) ·
 //   내신 설정(과목 순서 ↑↓·선택 목록 자동 저장·학원 표시 이름 자동 저장) · 열람 권한 · 영역 꺼짐.
 import { execFileSync } from "node:child_process";
@@ -430,10 +430,10 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
     `문항중,${year}학년도 1학기,중간,2,2,서술형,추론,[중2] 일차함수,특별,그래프 해석`,
     `문항중,${year}학년도 1학기,중간,2,3,객관식,개념,[중2] 일차함수,하,세 번째`, "", "총평,업로드한 총평입니다."].join("\n");
   const file = { name: "문항.csv", mimeType: "text/csv", buffer: Buffer.from("\uFEFF" + csv, "utf8") };
-  const box = page.getByRole("dialog", { name: "엑셀로 올리기" }); // 미리보기는 창(뼈대 9절)
+  const box = page.getByRole("dialog", { name: "엑셀로 넣기" }); // 미리보기는 창(뼈대 9절)
   const pickBtn = () => page.locator(".head").getByRole("button", { name: "엑셀로 넣기" });
   const choose = async (btn: Locator) => { const [fc] = await Promise.all([page.waitForEvent("filechooser"), btn.click()]); await fc.setFiles(file); await expect(box).toContainText("문항 3개"); };
-  const upCase: DlgCase = { name: "엑셀로 올리기", open: () => choose(pickBtn()), opener: pickBtn, save: () => box.getByRole("button", { name: "적용" }), action: "anaUpload" };
+  const upCase: DlgCase = { name: "엑셀로 넣기", open: () => choose(pickBtn()), opener: pickBtn, save: () => box.getByRole("button", { name: "적용" }), action: "anaUpload" };
   await closeChecks(page, upCase); // 고칠 칸이 없는 창: Esc·바깥 누름(끝나면 열려 있음)
   // 창 안에서 파일을 다시 골라도 '고친 것'이 아님 → Esc 로 묻지 않고 닫힘(파일 칸 data-nodirty)
   await choose(box.getByRole("button", { name: "다른 파일 고르기" }));
@@ -450,7 +450,7 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
   await choose(pickBtn());
   await expect(box).toContainText("총평 있음");
   { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_upload_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
-  await saveChecks(page, upCase); // [적용] 두 번 눌러도 요청 하나 · 적용 중 닫기 물음 · 닫힌 뒤 커서는 [엑셀로 올리기]
+  await saveChecks(page, upCase); // [적용] 두 번 눌러도 요청 하나 · 적용 중 닫기 물음 · 닫힌 뒤 커서는 [엑셀로 넣기]
   await expect(box, "적용하면 창이 닫힘").toHaveCount(0);
   await expect(main.locator(".head .chip")).toContainText("3문항");
   await expect(main.getByLabel("2번째 줄 세부 내용")).toHaveValue("그래프 해석");
@@ -458,7 +458,7 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
   // [바뀐 내역]에서 업로드 전으로 되돌리기
   await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click();
   const drawer = page.getByRole("dialog", { name: "바뀐 내역" });
-  await expect(drawer.getByRole("table", { name: "바뀐 내역" }).locator("tbody tr").first()).toContainText("엑셀로 모두 바꾸기");
+  await expect(drawer.getByRole("table", { name: "바뀐 내역" }).locator("tbody tr").first()).toContainText("엑셀로 넣기");
   await drawer.getByRole("button", { name: "되돌리기" }).first().click();
   await page.getByRole("dialog", { name: "되돌리기" }).getByRole("button", { name: "되돌리기" }).click();
   await expect(page.locator("#toasts")).toContainText("되돌렸습니다");

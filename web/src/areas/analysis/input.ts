@@ -1,4 +1,4 @@
-// 기출 분석 › 문항 입력(공용 입력 표 shared/ui/grid · 자동 저장 editor.ts · 엑셀로 올리기 · 존칭·오타 검사 · 바뀐 내역).
+// 기출 분석 › 문항 입력(공용 입력 표 shared/ui/grid · 자동 저장 editor.ts · 엑셀로 넣기 · 존칭·오타 검사 · 바뀐 내역).
 // 제목 아래 시험 이름 되풀이 없음 · 총평은 자동 높이 글 칸(grow(), 손잡이 없음) · 줄 [위로](올리기 칸) · [아래로](내리기 칸) · [삭제](삭제 칸)는 공용 .btn.sm — 칸 하나에 단추 하나(총괄 msg_7f6aa2614db5 3)(총괄 공통 규칙 2 · 결정 msg_cf40a2eaba08 2).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
