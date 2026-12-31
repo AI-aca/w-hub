@@ -29,6 +29,7 @@ import { mockDays } from "./tt_more";
 import { scheduleTable, timeTables, type Two, twoCells } from "./letter_tables";
 import { copyBtn, fillGuide, guideBad, type GuideFill, loadPhones, phoneCell, phoneErr, phoneOk } from "./send_extra";
 import { otherOk } from "./own_ask";
+import { weeklyDirty } from "./week_state";
 import { cellSave, heldInv, heldRaw, keptNote, saveView, sendingCell } from "./log";
 import "./letter.css";
 
@@ -269,7 +270,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
     key: `send:${S.termId}:${o.kind}:${o.k}:${sid}:${f}`, pick: f === "sent_on", label: `${name} ${f === "sent_on" ? "보낸 날" : "메모"}`, before, value: v,
     call: async (from, at) => {
       const r = await api<{ conflict?: boolean; value: unknown; ver: number; sent_by?: string }>("sendSave", { term_id: at.term, student_id: sid, kind: o.kind, k: o.k, field: f, value: v, from });
-      if (!r.conflict && f === "sent_on") put(sid, { sent_by: r.sent_by ?? "" });
+      if (!r.conflict && f === "sent_on") { put(sid, { sent_by: r.sent_by ?? "" }); if (o.kind === "report") weeklyDirty.n++; } // 보낸 때의 종이가 새로 담김 · 비워짐
       return r;
     },
     set: (x) => put(sid, f === "sent_on" ? { sent_on: x || null } : { [f]: x }),

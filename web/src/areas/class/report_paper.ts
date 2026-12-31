@@ -55,6 +55,8 @@ export interface Resp {
   /** 11월 진단(k 0): 회차 이름 · 묶음 이름('11월 1·2차') · 커트라인 줄이 하나도 없음 */
   /** 고른 범위로 만든 리포트(0052) */
   set?: { no: number; name: string; mocks_only: boolean; label: string };
+  /** 보낸 뒤 종이의 값이 달라진 학생 · 이 반에서 보냈는데 지금은 이 반 리포트에 없는 학생(없으면 칸이 없음, report_sent.ts) */
+  sent_changed?: string[]; sent_gone?: { student_id: string; name: string }[];
   nov?: boolean; names?: Record<number, string>; title?: string; noCut?: boolean;
 }
 /** 차수 조각(주소): 'nov' = 11월 진단, 숫자 = 그 기간, 없음 = 첫 기간 */
@@ -98,9 +100,9 @@ export const habitRow = (h: NonNullable<Rep["habit"]>): TemplateResult => {
 /** 11월 진단 두 쪽(사이트 11월 진단 구성): 1쪽 총평 · KPI(환산 · 수학 · 과학 · 합계) · ① ${EV} 흐름 · 강점/보완, 2쪽 ② 성적표 · ③ 지원 가능 영재학교 · ④ 새학기 실행 계획 */
 /** 종이 머리의 반: 과학 반이 다른 학생만 '수학 W1 · 과학 W2' */
 export const repClass = (r: Pick<Rep, "sci_class_id">, cname: string): string => twoClass(cname, splitOn() ? className(r.sci_class_id ?? null) : "");
-export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[]): TemplateResult {
-  const term = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
-  const course = S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
+export function novSheet(app: App, r: Rep, cname: string, d: Resp, plans: Plan[], was?: { course: string; term: string }): TemplateResult {
+  const term = was?.term ?? S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
+  const course = was?.course ?? S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
   const kn = kName(d), sub = `${d.set ? "" : "새학기 전 "}${d.title ?? ""} ${EV}`;
   const rn = (m: number) => d.names?.[m] ?? `${m}회`;
   const meta: PaperMeta = { ws: app.ws, org: wsName(app), title: "학습 성취 분석 리포트", info: `${course} · ${term} · ${kn} (${sub}) · ${r.name}` };
@@ -163,7 +165,7 @@ export function mockPages(ms: MockTable[], rn?: (m: number) => string, gap: Gap[
 }
 function mockTable(ms: MockTable[], rn: ((m: number) => string) | undefined, gap: Gap[], part: number, [from, to]: [number, number]): TemplateResult {
   const RN = rn ?? ((m: number) => `${m}회`);
-  if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 ${EV}가 없습니다.</p>`;
+  if (!ms.length) return html`<p class="note">${EV} 기록이 없습니다.</p>`;
   const rows = ms[0].rows.slice(from, to), end = to === ms[0].rows.length; // 환산 총점 줄은 끝 표에만
   const cols: { round: number; m?: MockTable; g?: Gap }[] =
     [...ms.map((m) => ({ round: m.round, m })), ...gap.map((g) => ({ round: g.round, g }))].sort((a, b) => a.round - b.round).slice(part * PER, (part + 1) * PER);
