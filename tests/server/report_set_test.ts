@@ -588,6 +588,11 @@ Deno.test({ name: "주차 이름을 바꾸면 리포트도 새 이름을 따라�
 
 Deno.test({ name: "지운 시험이 든 리포트: 이름을 고칠 수 있고 지운 시험을 그대로 두거나 뺄 수 있음 · 다른 리포트에 새로 넣는 것은 막힘 · 학년도를 고친 시험은 이름이 보임", ...opts, fn: async () => {
   const wk = { from: ptY("t2", "2026-10-03", "1주차"), to: ptY("t2", "2026-10-03", "1주차") };
+  // 과정 학생의 점수가 있어야 새로 고를 수 있음(0064)
+  for (const m of [Y.m1, Y.m2]) await sql`with sec as (insert into assess.sections (assessment_id, key, name, sort) values (${m}, 'math', '수학', 0) returning id),
+      item as (insert into assess.items (assessment_id, section_id, no, area, max, sort) select ${m}, id, '1', '대수', 100, 0 from sec returning id),
+      att as (insert into assess.attempts (assessment_id, center_id, student_id) select ${m}, center_id, id from people.students where id = ${kid(11)} returning id)
+    insert into assess.item_scores (attempt_id, item_id, score, updated_by) select att.id, item.id, 70, '' from att, item`;
   await ok(mkY({ name: "가상 지운 시험", ...wk, mock_ids: [Y.m1, Y.m2] }));
   await sql`update assess.assessments set status = 'deleted' where id = ${Y.m1}`; await sql`update assess.assessments set school_year = 2050 where id = ${Y.m2}`;
   const L = await ok(W("viewer", "reportSets", { term_id: Y.t1 })), s = (L.sets as J[]).find((x) => x.name === "가상 지운 시험")!;
