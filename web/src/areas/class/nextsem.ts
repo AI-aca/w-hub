@@ -1,6 +1,6 @@
 // 실전특강 › 학생·반편성 › 새 학기 반 나누기(짜임 글 5절 · 부록 A6, 총괄 승인 12-25 — 원장님 기록표 '새학기 반편성' 시트).
 //   왼쪽 = 이번 학기 합친 석차순 명단, 오른쪽 = 다음 학기 반 칸(인원/정원, 넘으면 빨강). 줄을 반 칸으로 끌어 놓거나 줄의 [새 학기 반] 칸에서 고른다.
-//   [저장] = 예정만(nextPlace) · [적용하기] = 무엇이 바뀌는지 보고(nextPreview) 다음 학기 시작일부터 수강 등록에 옮김(nextApply). 셈 · 막기는 모두 서버.
+//   [저장] = 예정만(nextPlace) · [새 학기에 넣기] = 무엇이 바뀌는지 보고(nextPreview) 다음 학기 시작일부터 수강 등록에 옮김(nextApply). 셈 · 막기는 모두 서버.
 // 주소: #/<ws>/class/<학기>/roster/next/<다음 학기 id>
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -23,6 +23,7 @@ import { saveOnce, saveView } from "./log";
 import { rankGroups } from "./rank";
 import { classes, className, dupName, S, subjects, type Term } from "./state";
 import { kidView } from "./kid_name";
+import { nextWaitLine } from "./next_wait";
 import { SEL_FIT } from "./syllabus";
 import { BOX_SEL } from "./week_state";
 
@@ -151,21 +152,21 @@ export function nextMain(app: App, part?: string): TemplateResult {
   const okTerm = !!nt && isLater(nt, cur), admin = can(app, "class", "admin");
   if (!nt) {
     return html`${head({ cond: classCond(app, { summary: "다음 학기 없음", lead, body: list.length ? termSel : undefined }), title: "학생·반편성",
-      primary: admin ? html`<button class="btn" disabled>새 학기에 넣기</button>` : undefined })}<div class="content"><div class="card"><div class="empty" data-testid="next-none">이번 학기보다 뒤에 시작하는 학기가 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div></div></div>`;
+      primary: admin ? html`<button class="btn" disabled>새 학기에 넣기</button>` : undefined })}<div class="content">${nextWaitLine(app, "roster")}<div class="card"><div class="empty" data-testid="next-none">이번 학기보다 뒤에 시작하는 학기가 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div></div></div>`;
   }
   const key = `${cur.id}:${nt.id}`;
   if (N.key !== key) void load(app, key, nt.id);
   const d = N.key === key ? N.data : null, ed = admin && okTerm, n = N.edit.size;
   const cond = classCond(app, { summary: `다음 학기 ${lab(nt)}`, lead, body: termSel });
   const hd = head({ cond, title: "학생·반편성", save: saveView(app, "roster"),
-    // 하는 차례대로 [저장] → [적용하기], 둘의 뜻은 단추 바로 옆 한 줄(총괄 12-25)
+    // 하는 차례대로 [임시 저장] → [새 학기에 넣기], 둘의 뜻은 단추 바로 옆 한 줄(총괄 12-25)
     actions: ed && d ? html`<span class="note" data-testid="next-how">임시 저장한 반은 [새 학기에 넣기]를 눌러야 다음 학기 명단에 들어갑니다(다음 학기 시작일부터)</span>` : undefined,
     primary: ed && d ? html`<button class="btn pri" ?disabled=${!n || N.busy} @click=${() => void save(app, key, nt.id)}>${N.busy ? "저장 중…" : n ? `임시 저장 (${n}명)` : "임시 저장"}</button>
       <button class="btn" ?disabled=${n > 0 || N.busy} title=${n ? "고친 것을 먼저 [임시 저장]하세요" : ""} @click=${() => void applyDialog(app, key, nt)}>새 학기에 넣기</button>` : admin && d ? html`<button class="btn" disabled>새 학기에 넣기</button>` : undefined });
   if (N.err && !d) return html`${hd}<div class="content">${failHere(N.err, () => { N.key = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const ks = d.target.classes;
-  return html`${hd}<div class="content">
+  return html`${hd}<div class="content">${nextWaitLine(app, "roster")}
     ${okTerm ? nothing : html`<div class="callout al-in" role="alert" data-testid="next-past" style="margin-bottom:var(--sp-3)">${nt.starts_on ? `이 학기는 ${nt.starts_on}에 시작해 이번 학기보다 뒤가 아닙니다.` : "이 학기는 시작일이 없습니다."} 반 배정을 저장하거나 적용할 수 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div>`}
     ${N.late ? html`<div class="callout al-in" role="alert" data-testid="next-late" style="margin-bottom:var(--sp-3)">${N.late}</div>` : nothing}
     ${!ks.length ? html`<div class="callout" role="status" style="margin-bottom:var(--sp-3)">다음 학기 과정에 반이 없습니다.${setupGo(app, "반")}</div>` : nothing}

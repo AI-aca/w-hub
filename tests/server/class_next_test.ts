@@ -93,9 +93,9 @@ Deno.test({ name: "반 설정: 정원(새 반 기본 20)·석차 묶음 저장 �
 Deno.test({ name: "classBoard now: 반마다 인원 · 합친 석차(묶음 P·Q) · 최종 · 입학 점수 · 성적 열람 없으면 석차 없음", ...opts, fn: async () => {
   const d = ok200(await board());
   eq(d.classes.filter((k: J) => k.id === I.P || k.id === I.Q).map((k: J) => [k.name, k.count, k.rank_grp]), [["P반", 2, "묶음"], ["Q반", 2, "묶음"]]);
-  // 최종 = 출결·교재·태도 100(기록 없음) + 복습 × 25%(과제·적극성·모의 0) = 20 + 0.25 × 복습
-  eq(d.rows.map((r: J) => [I.name[r.student.id], r.class_id, r.rank, r.final, r.entry.alg]),
-    [["가", I.P, 1, 42.5, 9], ["나", I.P, 3, 37.5, 7], ["다", I.Q, 2, 40, 8], ["라", I.Q, 4, 35, 6]]);
+  // 최종 = 출결·교재·태도 100(기록 없음) + 복습 × 25%(과제·적극성 0) = 20 + 0.25 × 복습. 이 학기에 본 모의고사가 없어 모의 몫 35 를 빼고 65 로 나눔(원장님 12-31)
+  eq(d.rows.map((r: J) => [I.name[r.student.id], r.class_id, r.rank, r.final.toFixed(6), r.entry.alg]),
+    ([["가", I.P, 1, 42.5, 9], ["나", I.P, 3, 37.5, 7], ["다", I.Q, 2, 40, 8], ["라", I.Q, 4, 35, 6]] as [string, number, number, number, number][]).map(([n, k, rk, f, a]) => [n, k, rk, (f / 0.65).toFixed(6), a]));
   ok("school_name" in d.rows[0].student && "center_id" in d.rows[0].student, "Student 모양");
   const v = ok200(await W("cv", "classBoard", { term_id: I.t1 }));
   eq([v.scores, v.rows.every((r: J) => r.rank === null && r.final === null)], [false, true]);
@@ -161,13 +161,17 @@ Deno.test({ name: "nextPreview · nextApply: 시작일 전 거절 · 등록·휴
   eq(p.changes.map((c: J) => [I.name[c.student_id], c.action, c.to_class, c.pause]).sort(),
     [["가", "등록", I.W1, false], ["나", "등록", I.W1, false], ["다", "등록", I.W1, true], ["라", "등록", I.W2, false]]);
   eq((await W("cv", "nextApply", { next_term_id: I.tB })).status, 403);
+  const wait = async (term: number) => ok200(await W("cv", "classTerm", { term_id: term })).next_wait ?? null; // 화면 알림 '반 예정 n명이 아직 적용 전'
+  eq(await wait(I.tB), 4, "시작한 학기 · 적용 전 = 4명");
   // 시작일 전(과정 A 3차, 30일 뒤)
   ok200(await place([{ student_id: I.나, class_id: I.Q }], { next_term_id: I.t3 }));
   eq((await W("owner", "nextApply", { next_term_id: I.t3 })).json.code, "not_started");
+  eq(await wait(I.t3), null, "시작일 전에는 알림 없음");
   ok200(await place([{ student_id: I.나, class_id: null }], { next_term_id: I.t3 }));
   // 과정 B: 네 명 등록, 다는 휴회(시작일 휴회 줄)
   const a = ok200(await W("owner", "nextApply", { next_term_id: I.tB }));
   eq([a.made, a.moved, a.paused, a.same, a.skipped], [4, 0, 1, 0, []]);
+  eq(await wait(I.tB), null, "적용 뒤 알림 없음");
   eq(await enr(I.B, I.다), { class_id: I.W1, status: "paused", ver: 1 });
   eq(await moves(I.B, I.다), [[day(-5), I.W1, I.W1, "휴회"]]);
   const snap = async () => (await sql`select (select count(*)::int from class.class_moves where course_id = ${I.B}) as m,
@@ -180,7 +184,9 @@ Deno.test({ name: "nextPreview · nextApply: 시작일 전 거절 · 등록·휴
   // 같은 과정의 다음 학기(2차, 사흘 전 시작): 가 P → Q 는 시작일 날짜의 새학기 줄, 나는 시작 뒤(어제) 옮겨서 건너뜀
   ok200(await W("owner", "classMove", { course_id: I.A, student_id: I.나, to_class: I.Q, kind: "기타", on_date: day(-1), from_ver: (await enr(I.A, I.나)).ver }));
   ok200(await place([{ student_id: I.가, class_id: I.Q }, { student_id: I.나, class_id: I.P }], { next_term_id: I.t2 }));
+  eq(await wait(I.t2), 1, "건너뛸 학생(나)은 세지 않음");
   const b = ok200(await W("owner", "nextApply", { next_term_id: I.t2 }));
+  eq(await wait(I.t2), null);
   eq([b.made, b.moved, b.skipped.map((x: J) => I.name[x.student_id])], [0, 1, ["나"]]);
   eq((await moves(I.A, I.가)).at(-1), [day(-3), I.P, I.Q, "새학기"]);
   eq((await enr(I.A, I.가)).class_id, I.Q);

@@ -3,6 +3,7 @@ import { type APIRequestContext, expect as baseExpect, test, type Page } from "@
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { sql } from "./click_audit_seed";
 import { resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 test.describe.configure({ mode: "serial", timeout: 240_000 });
@@ -36,6 +37,7 @@ async function check(page: Page, cols: string[], usage: J[]): Promise<void> {
   await expect(t.locator("tbody tr")).toHaveCount(3);
   await expect(t.locator("thead tr").first().locator("th")).toHaveText(["반", "짧은 이름", "딸린 기록", "반 담임", "정원", "같이 석차 낼 반", "고치기", "위로", "아래로"]);
   await expect(t.locator("thead tr").nth(1).locator("th")).toHaveText(cols.map((c) => HEAD[c]));
+  expect(new Set((await t.locator("thead tr").nth(1).locator("th").evaluateAll((xs) => xs.map((x) => getComputedStyle(x).borderRightWidth)))), "머리 둘째 줄도 칸마다 세로 선(끝 칸 옆에 두 줄짜리 칸이 이어짐)").toEqual(new Set(["1px"]));
   for (const [i, id] of (S.cls as number[]).entries()) {
     const u = usage.find((x) => x.id === id)!;
     await expect(t.locator("tbody tr").nth(i).locator("[data-use]")).toHaveText(cols.map((c) => String(KEYS[c](u))));
@@ -59,6 +61,7 @@ for (const [w, h] of [[1707, 897], [1280, 768]]) {
   test(`${w}: 쓰임이 학생 · 시간표 · 진도 · 성적 네 칸, 칸마다 숫자 하나(0 은 0)`, async ({ page, request }) => {
     await open(page, w, h);
     await shot(page, `반표_${w}`);
+    await prShot(page, 920, `class-head-${w}`, w);
     const usage = await usageNow(request);
     expect([usage.find((u: J) => u.id === S.cls[0]).students, usage.find((u: J) => u.id === S.cls[1]).students]).toEqual([3, 0]);
     await check(page, ["학생", "시간표", "진도", "성적"], usage);

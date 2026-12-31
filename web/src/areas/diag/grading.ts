@@ -8,6 +8,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { SECTION_KO } from "../../shared/core/diag_calc";
+import { noPicText } from "../../shared/core/nopic";
 import { table, type Col, type TableState } from "../../shared/ui/table";
 import { busyFlag, errMsg, nw, openSheet, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import { MORE, moreNote } from "../../shared/ui/typed_more";
@@ -63,7 +64,7 @@ export function gradingMain(app: App): TemplateResult {
     ...(S.pid ? [] : [{ key: "paper", label: "시험지", value: (r: Row) => r.paper_title, left: true }]),
     { key: "sub", label: "제출", value: (r) => r.submitted_at, cell: (r) => ymdhm(r.submitted_at) || "-" },
     { key: "ot", label: "시간 넘김", value: (r) => (r.is_overtime ? 1 : null), cell: (r) => (r.is_overtime ? html`<span class="chip warn">넘김</span>` : "") },
-    { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => nw(score(r.total, r.max)) },
+    { key: "score", label: "점수", value: (r) => r.total, num: true, high: true, cell: (r) => nw(score(r.total, r.max)) },
     { key: "pending", label: "빈 점수", value: (r) => r.pending, num: true, cell: (r) => (r.pending ? html`<b>${r.pending}</b>` : "0") },
     { key: "aif", label: "AI 실패", value: (r) => r.ai_failed, num: true, cell: (r) => (r.ai_failed ? html`<span class="chip bad">${r.ai_failed}</span>` : "0") },
     { key: "gs", label: "상태", value: (r) => r.grade_status, cell: (r) => gradeChip(r.grade_status) },
@@ -134,7 +135,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
         <td class="l">${it.title || "-"}</td><td class="l">${shown(it.answer)}${answerLen(it.answer ?? "") >= ANSWER_MAX ? html`<div class="note" data-testid="diag-ans-full"><b>한도(${ANSWER_MAX.toLocaleString()}자)까지 찬 답</b> — 시간이 끝날 때 넘긴 글이 잘려 제출됐을 수 있습니다. 학생이 내려받은 답 파일이 있는지 확인하세요.</div>` : nothing}</td>
         <td class="l">${shown(it.key)}${it.model_answer ? html`<div class="note">모범답안: ${it.model_answer}</div>` : nothing}</td>
         <td>${it.ai_failed ? html`<span class="chip bad">AI 실패</span>` : it.ai_graded ? html`<span class="chip">AI</span>` : it.correct === true ? "맞음" : it.correct === false ? (partial(it) ? "부분 점수" : "틀림") : "-"}
-          ${it.feedback ? html`<div class="note">${it.feedback}</div>` : nothing}</td>
+          ${it.feedback ? html`<div class="note">${noPicText(it.feedback)}</div>` : nothing}</td>
         <td><span class="diag-inline"><input class="diag-score" type="number" min="0" max=${it.max} step="0.5" inputmode="decimal" aria-label=${`${it.no}번 점수`}
           data-testid=${`diag-score-${it.no}`} .value=${live(valOf(it))} @input=${(e: Event) => { edit.set(it.item_id, (e.target as HTMLInputElement).value); redraw(); }}> / ${pt(it.max)}</span></td>
       </tr>`)}</tbody></table></div>

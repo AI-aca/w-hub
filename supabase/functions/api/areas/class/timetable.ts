@@ -9,13 +9,13 @@ import { sameNames } from "../../lib/same_name.ts";
 import { schoolNames } from "../../lib/school_names.ts";
 import { fail, numIn, numMsg, strIn } from "../../lib/util.ts";
 import { seenVer } from "../../lib/seen.ts";
-/** 삭제할 줄을 그사이 다른 분이 고침(시각 · 반 칸 — 반 칸 저장도 줄의 판을 올린다) */
-const DEL_STALE = "그사이 다른 분이 이 줄이나 반 칸을 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요.";
+const DEL_STALE = "그사이 다른 분이 이 줄이나 반 칸을 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요."; // 시각 · 반 칸 — 반 칸 저장도 줄의 판을 올린다
 /** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
 const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? 0 : numIn(v, what));
 import { type Change, diffs, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 import { CELL_FIELDS, cellChanges, type CellSnap, cellsSnap, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow } from "../../lib/class_tt.ts";
 import cells from "./cells.ts";
+import { nextWait } from "./next.ts";
 import { labelAfter, weekPlans, WEEKS_MAX } from "../../lib/week_label.ts";
 
 type Cell = { class_id: number; subject_id: number | null; staff_id: string | null; note: string };
@@ -53,8 +53,7 @@ export async function termData(tx: Tx, termId: number) {
   const sessCells = await tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id, c.note
                              from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${termId}`;
   const weeks = await tx`select id::int as id, category, no, label from class.weeks where term_id = ${termId} order by category, no`;
-  const curriculum = await tx`select c.week_id::int as week_id, c.subject_id::int as subject_id, c.class_id::int as class_id, c.content, c.important, c.ver,
-                                     c.updated_at, c.updated_by
+  const curriculum = await tx`select c.week_id::int as week_id, c.subject_id::int as subject_id, c.class_id::int as class_id, c.content, c.important, c.ver, c.updated_at
                               from class.curriculum c join class.weeks w on w.id = c.week_id where w.term_id = ${termId}`;
   const events = await tx`select id::int as id, on_date::text as on_date, title, status, note, important, ver from calendar.events
                           where term_id = ${termId} order by on_date, id`;
@@ -180,7 +179,7 @@ async function fillWeek(tx: Tx, ws: string, me: { email: string }, t: { id: numb
 export default [
   defineAction({
     name: "classTerm", who: { area: ["class", "scores_weekly"], need: "viewer" },
-    run: async ({ tx, ws, body }) => termData(tx, (await termOf(tx, ws, body.term_id)).id),
+    run: async ({ tx, ws, body }) => { const t = await termOf(tx, ws, body.term_id); return { ...(await termData(tx, t.id)), ...(await nextWait(tx, t.id)) }; },
   }),
 
   /** 학기에 이은 모의고사 회차의 날짜(읽기만 — 시간표의 모의고사 · 해설 칸, 시간표 요약의 정상주 / 모의고사주. 총괄 항목 175).

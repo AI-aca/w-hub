@@ -597,4 +597,46 @@ Deno.test({ name: "휴회 → 그만둠 → 다시 수강: 열린 휴회가 오�
   eq((await moves(a)).length, 2);
 }});
 
+Deno.test({ name: "들어온 날(총괄 12-31): 앞선 수업 날이 있는 학기의 첫 반 — 날짜를 보내면 그 날짜로 '입반' · 안 보내면 줄 없음 · 날짜 검사 · 앞선 수업 날이 없으면 묻지 않음", ...opts, fn: async () => {
+  const day = (n: number) => new Date(Date.parse(today) + n * 86400e3).toISOString().slice(0, 10);
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 들어온날" }));
+  const cid = ok200(await W("owner", "classMeta")).courses.find((c: J) => c.name === "가상 들어온날").id;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: cid, name: "지금", starts_on: day(-30), ends_on: day(30) }));
+  ok200(await W("owner", "classSetup", { kind: "subject", course_id: cid, name: "대수", category: "수학" }));
+  for (const n of ["가반", "나반"]) ok200(await W("owner", "classSetup", { kind: "class", course_id: cid, name: n }));
+  const m = ok200(await W("owner", "classMeta", { course_id: cid })), of = (L: J[], n: string) => L.find((x) => x.course_id === cid && x.name === n)!.id;
+  const t = of(m.terms, "지금"), ga = of(m.classes, "가반"), na = of(m.classes, "나반"), sub = of(m.subjects, "대수");
+  const kid = async (name: string) => { const id = ok200(await W("owner", "studentSave", { name })).id as string; ok200(await W("owner", "rosterAdd", { course_id: cid, student_ids: [id] })); return id; };
+  const put = (sid: string, b: J) => W("owner", "rosterSave", { course_id: cid, student_id: sid, field: "class_id", from: null, ...b });
+  const mv = async (sid: string) => (await sql`select on_date::text as d, from_class::int as f, to_class::int as t, kind, note from class.class_moves where course_id = ${cid} and student_id = ${sid} order by on_date, id`).map((x) => [x.d, x.f, x.t, x.kind, x.note]);
+  const lesson = (d: string) => W("owner", "sessionSave", { term_id: t, on_date: d, start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [{ class_id: ga, subject_id: sub }] });
+  const ask = async (sid: string) => [ok200(await W("owner", "rosterList", { course_id: cid })).join, ok200(await W("owner", "classHistory", { course_id: cid, student_id: sid })).join];
+  const [a, b, c, d] = [await kid("가상들온가"), await kid("가상들온나"), await kid("가상들온다"), await kid("가상들온라")];
+  eq(await ask(a), [null, null], "수업이 아직 없음");
+  ok200(await lesson(today));
+  eq(await ask(a), [null, null], "오늘 수업뿐 — 앞선 수업 날 없음");
+  ok200(await lesson(day(-14)));
+  eq(await ask(a), [day(-30), day(-30)], "앞선 수업 날이 있으면 그 학기 시작일");
+  for (const x of [day(-31), day(1), "2026-13-01"]) eq((await put(a, { value: ga, joined_on: x })).status, 400, x);
+  eq((await put(a, { value: null, joined_on: today })).status, 400, "반 없이 날짜만");
+  eq([await mv(a), (await sql`select class_id from class.enrollments where course_id = ${cid} and student_id = ${a}`)[0].class_id], [[], null], "막힌 저장은 아무것도 남기지 않음");
+  ok200(await put(a, { value: ga, joined_on: day(-7), note: "가상 메모" }));
+  eq(await mv(a), [[day(-7), null, ga, "입반", "가상 메모"]]);
+  eq(ok200(await W("owner", "classHistory", { course_id: cid, student_id: a })).join, null, "반이 있으면 묻지 않음");
+  eq(ok200(await W("owner", "rosterList", { course_id: cid })).rows.map((r: J) => [r.student_id === a, r.moved]).filter((x: boolean[]) => x[0] || x[1]), [[true, true]]);
+  // 그날부터만 명단에 듦
+  const on = async (day0: string) => ok200(await W("owner", "reviewScores", { term_id: t, subject_id: sub, class_id: ga, on_date: day0 })).rows.map((r: J) => r.student.student_id);
+  eq([await on(day(-8)), await on(day(-7))], [[], [a]]);
+  // 날짜를 안 보내면 전과 같음(처음부터) · 그사이 다른 분이 반을 넣었으면 충돌
+  ok200(await put(b, { value: ga }));
+  eq(await mv(b), []);
+  const x = ok200(await put(b, { value: na, joined_on: today }));
+  eq([x.conflict, x.value, await mv(b)], [true, ga, []]);
+  ok200(await put(c, { value: ga, joined_on: day(-30) }));
+  eq((await mv(c))[0][0], day(-30), "학기 시작일은 됨");
+  // 반이 있던 학생을 비웠다 다시 넣는 길 · 되돌리기는 그대로 오늘 한 줄
+  ok200(await put(d, { value: ga })); ok200(await put(d, { value: null, from: ga })); ok200(await put(d, { value: ga }));
+  eq((await mv(d)).map((y) => [y[0], y[3]]), [[today, "기타"], [today, "입반"]]);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

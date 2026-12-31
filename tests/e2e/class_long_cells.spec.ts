@@ -148,11 +148,11 @@ test("시간표: 칸 메모 200자 · 회차 주차 30자와 메모 300자 · �
   await expect(d).toHaveCount(0, long);
 });
 
-test("설정: 과목 이름 30자와 그림 글자 4자 · 반 약어 10자와 석차 묶음 20자 · 리포트 이름 30자", async ({ page }) => {
+test("설정: 과목 이름 30자 · 반 약어 10자와 석차 묶음 20자 · 리포트 이름 30자", async ({ page }) => {
   await open(page, "setup");
   await page.locator("tr").filter({ hasText: "가상대수" }).getByRole("button", { name: /고치기/ }).click(long);
   let d = page.locator("dialog[open]").last();
-  await dialogCells(page, d, [{ box: d.locator("label", { hasText: /^이름/ }).locator("input"), what: "이름은", max: 30 }, { box: d.locator("label", { hasText: "과목 앞 그림 글자" }).locator("input"), what: "과목 앞 그림 글자는", max: 4 }],
+  await dialogCells(page, d, [{ box: d.locator("label", { hasText: /^이름/ }).locator("input"), what: "이름은", max: 30 }],
     () => d.getByRole("button", { name: "저장" }).click(), "setupCell", "과목");
   await expect(page.locator("dialog[open]")).toHaveCount(0, long);
   await page.locator("tr").filter({ hasText: "가상긴글반" }).getByRole("button", { name: /고치기/ }).click(long);

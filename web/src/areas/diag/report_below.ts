@@ -10,6 +10,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { SECTIONS } from "../../shared/core/diag_calc";
+import { noPicText } from "../../shared/core/nopic";
 import { ask } from "../../shared/ui/dialog";
 import { quietly } from "../../shared/ui/net";
 import { redrawViewer, reloadViewer } from "../../shared/ui/paper_viewer";
@@ -149,10 +150,10 @@ function comments(app: App, key: string, r: Rep): TemplateResult {
           <button class="btn sm pri" ?disabled=${R.busy || !dirty} @click=${() => void saveOne(c.kind, c.section)}>저장</button></div>
         ${R.err.has(kk) ? html`<div class="dr-err" role="alert" data-testid=${`diag-comment-err-${id}`}>${R.err.get(kk)}</div>` : nothing}
         ${sug ? html`<div class="dr-sug" role="status" data-testid=${`diag-comment-sug-${id}`}><b>AI 제안</b> <span class="note">${sug.why === "teacher" ? "선생님이 쓴 글이 있어 바로 바꾸지 않았습니다." : "AI 를 기다리는 사이 다른 분이 이 칸을 고쳐 바로 바꾸지 않았습니다."}</span>
-          <p>${sug.body}</p><div class="diag-row"><button class="btn sm pri" data-testid=${`diag-comment-take-${id}`} ?disabled=${R.busy} @click=${() => void saveOne(c.kind, c.section, sug)}>이 글로 바꾸기</button>
+          <p>${noPicText(sug.body)}</p><div class="diag-row"><button class="btn sm pri" data-testid=${`diag-comment-take-${id}`} ?disabled=${R.busy} @click=${() => void saveOne(c.kind, c.section, sug)}>이 글로 바꾸기</button>
           <button class="btn sm" ?disabled=${R.busy} @click=${() => { R.sug.delete(kk); redrawViewer(); }}>제안 버리기</button></div></div>` : nothing}
         ${hist === undefined ? nothing : html`<div class="dr-hist" data-testid=${`diag-comment-hists-${id}`}>${hist === null ? html`<span class="note">불러오는 중…</span>` : hist.length ? hist.map((h) => html`<div class="dr-hrow">
-            <span class="note">${ymdhm(h.replaced_at)}까지 · ${h.source === "ai" ? "AI 글" : h.source === "legacy" ? "옮겨 온 글" : "선생님 글"}</span><p>${h.body}</p>
+            <span class="note">${ymdhm(h.replaced_at)}까지 · ${h.source === "ai" ? "AI 글" : h.source === "legacy" ? "옮겨 온 글" : "선생님 글"}</span><p>${noPicText(h.body)}</p>
             <button class="btn sm" ?disabled=${R.busy} @click=${() => { R.edit.set(kk, h.body); redrawViewer(); toast("칸에 넣었습니다. [저장]을 누르면 이 글로 되돌립니다.", "ok"); }}>이 글을 칸에 넣기</button></div>`)
           : html`<span class="note">바뀐 내역이 없습니다.</span>`}</div>`}</div>`;
     })}`;

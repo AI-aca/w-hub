@@ -67,7 +67,7 @@ export function reportMain(app: App): TemplateResult {
     { key: "grade", label: "학년", value: (r) => r.grade_at ?? "" },
     { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
     { key: "date", label: "응시일", value: (r) => r.test_date, cell: (r) => nw(ymd(r.test_date)) || "-" },
-    { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => nw(score(r.total, r.max)) },
+    { key: "score", label: "점수", value: (r) => r.total, num: true, high: true, cell: (r) => nw(score(r.total, r.max)) },
     { key: "gs", label: "채점", value: (r) => r.grade_status, cell: (r) => gradeChip(r.grade_status) },
     // 보기는 글 링크 꼴(항목 117 짜임 글 15 — 줄 누르기 없앰)
     { key: "go", label: "성적표", act: true, value: () => null, cell: (r) => html`<button class="lnk pv-open" aria-label=${`${r.taker_name} 성적표 보기`} @click=${() => open(app, r.id)}>보기</button>` },

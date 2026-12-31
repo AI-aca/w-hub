@@ -2,6 +2,7 @@
 //   무늬 없이 색과 명암으로 가른다(흑백 인쇄에서도): 개인 = 중간 남색 · 전체 평균 = 녹색 · 학급 평균 = 노랑(이 성적표만, 원장님 12-24) · 만점 = 가장 옅은 남색(색 한 벌 = print.css).
 import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { SECTIONS } from "../../shared/core/diag_calc";
+import { noPicText } from "../../shared/core/nopic";
 import { pct0 } from "../../shared/core/round1";
 import { pt, score } from "./common";
 import { avgCols, clsLabel, commentOf, type Item, type Line, lines, pctText, type Rep, say, totalLine } from "./report_data";
@@ -100,7 +101,7 @@ export function says(r: Rep): TemplateResult {
   const ls = lines(r), more = SECTIONS.filter((k) => !ls.some((l) => l.key === k) && commentOf(r, "section", k)?.body && (commentOf(r, "section", k)?.source !== "ai" || r.sections.some((x) => x.key === k && x.s > 0)));
   const it = [...ls.map((l) => ({ ko: l.ko, body: commentOf(r, "section", l.key)?.body || say(l, clsLabel(r)) })),
     ...more.map((k) => ({ ko: r.sections.find((x) => x.key === k)?.ko ?? k, body: commentOf(r, "section", k)!.body }))].filter((x) => x.body);
-  return it.length ? html`<div class="dr-says"><h4>영역별 평</h4>${it.map((x) => html`<div class="dr-say"><b>${x.ko}</b><p>${x.body}</p></div>`)}</div>` : html``;
+  return it.length ? html`<div class="dr-says"><h4>영역별 평</h4>${it.map((x) => html`<div class="dr-say"><b>${x.ko}</b><p>${noPicText(x.body)}</p></div>`)}</div>` : html``;
 }
 /** 난이도별(문항이 있는 난이도만): 이름 · 막대 · 점수 */
 export function diffs(r: Rep): TemplateResult {
@@ -138,6 +139,6 @@ export function questionTable(r: Rep, wide = false): TemplateResult {
 
 /** 학습 TIP · 선생님 한마디 상자(쓴 것만) */
 export function note(r: Rep, kind: "overall" | "note", title: string): TemplateResult | typeof nothing {
-  const body = commentOf(r, kind)?.body;
+  const body = noPicText(commentOf(r, kind)?.body ?? "");
   return body ? html`<div class=${`dr-c${kind === "overall" ? " dr-ov" : ""}`}><h4>${title}</h4><p>${body}</p></div>` : nothing;
 }
