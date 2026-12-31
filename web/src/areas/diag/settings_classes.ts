@@ -15,7 +15,10 @@ import { head, type Tab, withHead } from "../../shell/layout";
 interface Row { id?: number; name: string; is_below: boolean; sort?: number; ver?: number; taken?: number }
 /** graded = 이 학년 응시 중 성적표에 학급 추천 · 학급 평균 비교가 나오는 것(제출 · 총점 있음) 수(서버가 셈, 배포 전 서버는 없음) */
 interface Grade { grade: string; stamp: string; graded?: number; rows: Row[] }
-interface Resp { grades: Grade[]; removed: { id: number; grade: string; name: string }[]; conflict?: boolean }
+interface Resp { grades: Grade[]; removed: { id: number; grade: string; name: string }[]; conflict?: boolean; avg_ask?: Clash[]; avg_sig?: string }
+/** 이름을 고친 학급의 새 이름에 전에 넣어 둔 평균이 있음(숫자는 학급 평균을 볼 수 있는 분에게만 옴) */
+interface Clash { from: string; to: string; now?: Avg; kept?: Avg }
+type Avg = { listening: number; reading: number; writing: number; vocab: number; grammar: number; total: number | null };
 
 const C = { ws: "", data: null as Resp | null, err: "", grade: "", edit: null as Row[] | null, newGrade: "", busy: false, at: 0 }, turn = newest();
 
@@ -59,6 +62,9 @@ const tabOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("t")
 guardLeave({ dirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || tabOf(old) !== tabOf(now), discard: () => { C.edit = null; },
   msg: "저장하지 않은 학급 목록이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
+const avgText = (a?: Avg): string => a ? `(Listening ${a.listening} · Reading ${a.reading} · Writing ${a.writing} · Vocabulary ${a.vocab} · Grammar ${a.grammar} · Total ${a.total ?? "빈 칸"})` : "";
+const clashMsg = (cs: Clash[]): TemplateResult => html`${cs.map((c) => html`<p>새 이름 '${c.to}'에 전에 넣어 둔 평균${avgText(c.kept)}이 있습니다. 저장하면 그 평균을 쓰고, '${c.from}'의 지금 평균${avgText(c.now)}은 옮겨지지 않습니다.</p>`)}<p>다른 평균을 쓰려면 저장한 뒤 [학급 평균]에서 고치세요.</p>`;
+
 async function save(app: App): Promise<void> {
   if (C.busy) return;
   const rows = rowsNow().map((r) => ({ ...(r.id ? { id: r.id } : {}), name: r.name.trim(), is_below: r.is_below })).filter((r) => r.name);
@@ -82,7 +88,10 @@ async function save(app: App): Promise<void> {
   C.busy = true; app.redraw();
   const g = C.grade, more = typedMore(rowsNow), sent = new Map(rowsNow().map((x) => [x, x.name.trim()]));
   try {
-    const r = await api<Resp>("diagClassesSave", { grade: C.grade, stamp: cur()?.stamp ?? "0", rows });
+    const stamp = cur()?.stamp ?? "0", send = (seen: string) => api<Resp>("diagClassesSave", { grade: g, stamp, rows, avg_seen: seen });
+    let r = await send("");
+    // 이름을 고친 학급의 새 이름에 전에 넣어 둔 평균이 있으면 서버가 저장하지 않고 두 평균을 준다 — 보이고 묻는다(묻는 사이 평균이 또 바뀌면 다시)
+    while (r.avg_ask?.length) { if (!(await ask("학급 평균 확인", clashMsg(r.avg_ask), "저장"))) return; r = await send(r.avg_sig ?? ""); }
     turn();
     if (r.conflict && C.grade === g) {
       const lost = merge(r);

@@ -98,3 +98,19 @@ test("통계의 만점은 시험지의 지금 만점 · 만점이 다른 응시 
   await open(page, "diag/stats"); await expect(box(page, "diag-stats")).toContainText(new RegExp(`만점 ${now + 2}점 · 만점이 다른 응시 \\d+건도 섞여 있음`), LOAD); await shot(page, "4_통계_만점");
   await page.getByRole("navigation", { name: "온라인 진단 화면" }).getByRole("link", { name: "성적표", exact: true }).click(); await expect(row(page, "diag-report-list", "가상구름")).toBeVisible(LOAD);
 });
+
+test("학급 이름 고치기: 학급 평균도 새 이름으로 · 새 이름에 전에 넣어 둔 평균이 있으면 두 평균을 보이고 물음(취소하면 저장 안 함)", async ({ page }) => {
+  const G = "중1", zero = { reading: 0, writing: 0, vocab: 0, grammar: 0 };
+  const cls = async () => (await call("diagClasses")).grades.find((g: J) => g.grade === G) as J, names = async () => (await cls()).rows.map((r: J) => r.name);
+  const avg = async () => Object.fromEntries((await call("diagClassAvg")).avgs.filter((a: J) => a.grade === G).map((a: J) => [a.class_name, a.total]));
+  await call("diagClassesSave", { grade: G, stamp: "0", rows: [{ name: "가상갑반" }, { name: "가상을반" }] });
+  await call("diagClassAvgSave", { grade: G, stamp: (await call("diagClassAvg")).stamps[G], rows: [["가상갑반", 8], ["가상을반", 3]].map(([class_name, t]) => ({ class_name, listening: t, ...zero, total: t })) });
+  const c = await cls(); await call("diagClassesSave", { grade: G, stamp: c.stamp, rows: [{ id: c.rows[0].id, name: "가상갑반" }] }); // 가상을반은 빼고 평균만 남음
+  await openAs(page, "owner@test.kr", `/#/${WS}/diag/settings`); await expect(box(page, "diag-grade")).toBeVisible(LOAD); await box(page, "diag-grade").selectOption(G);
+  const name = page.getByLabel("1번째 학급 이름"), save = box(page, "diag-classes-save"); await expect(name).toHaveValue("가상갑반");
+  await name.fill("가상병반"); await save.click(); await expect(save).toBeDisabled(LOAD); await expect.poll(names).toEqual(["가상병반"]); expect(await avg()).toEqual({ 가상병반: 8, 가상을반: 3 });
+  await name.fill("가상을반"); await save.click(); const d = dlg(page, "학급 평균 확인");
+  await expect(d).toContainText("새 이름 '가상을반'에 전에 넣어 둔 평균", LOAD); await expect(d).toContainText("Total 3"); await expect(d).toContainText("Total 8"); await shot(page, "5_학급이름_평균_묻기");
+  await d.getByRole("button", { name: "취소", exact: true }).click(); await expect(d).toHaveCount(0); await expect(name).toHaveValue("가상을반"); expect(await names(), "취소하면 저장 안 함").toEqual(["가상병반"]);
+  await save.click(); await d.getByRole("button", { name: "저장", exact: true }).click(LOAD); await expect(save).toBeDisabled(LOAD); await expect.poll(names).toEqual(["가상을반"]); expect(await avg(), "있던 평균은 덮어쓰지 않음").toEqual({ 가상병반: 8, 가상을반: 3 });
+});
