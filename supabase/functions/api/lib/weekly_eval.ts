@@ -11,7 +11,7 @@
 // 과정 설정 셈 방식(총괄 결정 12-19): mock_mode subject = 과목마다 그 과목 칸(모의고사 과목 칸 이름 = 과목 이름) 원점수 ÷ 만점 × 100 의 본 회 평균,
 //   act_mode count = 발표 횟수(records.act) × 5, 최대 100, test_mode week = 수업마다 테스트 칸(records.test, 0~100) 가운데 넣은 칸 평균(빈칸 = 안 봄 — 평균에서 뺌).
 //   과제 환산은 평가 설정 hw_scale(기본 A 100 · B 60 · C 20 · D 0 = 기록표 A5 · B3 · C1 × 20).
-//   **빈 항목은 0점**(② 에서만 — D6, 기록표 IFERROR(...,0)). '빼기' 표시한 회(복습 테스트 회·시험 회)는 평균에서 빼고, 남는 회가 없으면 0점(기록표 '2차만 반영' =AF 와 같음).
+//   **빈 항목은 0점**(② 에서만, 과제는 석차에 드는 학생이면 B — 총괄 결정 01-01 — D6, 기록표 IFERROR(...,0)). '빼기' 표시한 회(복습 테스트 회·시험 회)는 평균에서 빼고, 남는 회가 없으면 0점(기록표 '2차만 반영' =AF 와 같음).
 //   비율 합이 100 이 아니면(설정에서 바꾼 경우) 넣은 비율 합으로 나눠 100점 기준으로 맞춘다.
 //   결석 5 · 지각 2 · 교재 5 · 태도 3 · 발표 5 는 기본값이고 과정 · 학기마다 바꿀 수 있다(points, 0048).
 //   노트 감점 = 설정값 × 노트 미흡 횟수(기록표에 없음 — 기본 2).
@@ -199,6 +199,8 @@ export function evaluate(inp: Input) {
     }
     r.mock100 = n ? sum / 2 / n : 0;
     r.nrec += n + only;
+    // 석차에 드는 학생은 기록이 없다는 까닭만으로 과제가 0점이 되지 않는다(총괄 결정 01-01) — 셀 수업이 없는 과목은 B 한 번으로. 기록도 점수도 없는 학생은 그대로
+    const ranked = r.nrec > 0, bOnce = (hw: string[]) => (!hw.length && ranked ? ["B"] : hw);
     const att: number[] = [], hw: number[] = [], test: number[] = [], act: number[] = [];
     const mine = new Set([...inp.subjectsOf(s.student_id), ...(acc.get(s.student_id)?.keys() ?? [])]);
     for (const sb of ordered) {
@@ -214,7 +216,7 @@ export function evaluate(inp: Input) {
       if (!sheet && !a.any && !(byWeek ? false : rvAny) && subMock == null) continue; // 이 과목에 넣은 값이 하나도 없음 — 과목째 뺌(옛 판과 같음)
       const c: Comp = {
         attendance: Math.max(0, 100 - pt.abs * abs - pt.late * late), textbook: Math.max(0, 100 - pt.book * book), attitude: Math.max(0, 100 - pt.beh * beh) /* 태도 지적은 횟수대로(원장님 확정 12-20 — 2회면 6점) */,
-        homework: sheet || a.hw.length ? hwScore(a.hw, rules.hw_scale) : null, activity: byCount ? Math.min(100, pt.act * a.actCnt) : sheet || a.act.length ? actScore(a.act) : null, test: testV,
+        homework: sheet ? hwScore(bOnce(a.hw), rules.hw_scale) : a.hw.length ? hwScore(a.hw, rules.hw_scale) : null, activity: byCount ? Math.min(100, pt.act * a.actCnt) : sheet || a.act.length ? actScore(a.act) : null, test: testV,
         mock: bySubj ? subMock : n || (sheet && !bad && !inp.exam.none) ? r.mock100 : null /* 학기에 시험이 없거나 비율 오류 회만 봤으면 0점이 아니라 모의 몫을 뺌 */,
         nt: a.nt, ded: 0, total: 0, actN: byCount ? a.actCnt : a.act.length, behN: beh, ...(car ? { car: { abs: car.abs, late: car.late, book: car.book, beh: car.beh } } : {}), off: [],
       };
@@ -235,7 +237,7 @@ export function evaluate(inp: Input) {
       const ar = sb.category === MATH ? "m" : sb.category === SCI ? "s" : null;
       if (ar === "m") r.ntM += a.nt; else if (ar === "s") r.ntS += a.nt;
       if (ar) for (const [wk, k] of a.ntBy) r.ntBy[ar][wk] = (r.ntBy[ar][wk] ?? 0) + k;
-      att.push(c.attendance); if (a.hw.length) hw.push(c.homework!); if (byWeek ? a.tests.length > 0 : rvAny) test.push(testV ?? 0); if (sheet || c.activity != null) act.push(c.activity ?? 0);
+      att.push(c.attendance); if (a.hw.length || (sheet && recN.has(s.student_id))) hw.push(c.homework!); if (byWeek ? a.tests.length > 0 : rvAny) test.push(testV ?? 0); if (sheet || c.activity != null) act.push(c.activity ?? 0);
     }
     r.note = r.ntM + r.ntS;
     r.agg.att = mean(att); r.agg.hw = mean(hw); r.agg.test = mean(test); r.agg.act = mean(act) ?? 0;
