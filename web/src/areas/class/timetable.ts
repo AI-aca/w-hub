@@ -8,11 +8,12 @@ import { type Follow, followText } from "../../shell/record_follow";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { josa } from "../../shared/core/josa";
-import { sendKeys } from "../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { ask, busyFlag, errMsg, mdw, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
+import { refused } from "../../shared/ui/save_state";
 import { badNum } from "../../shared/ui/numguard";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -110,8 +111,8 @@ const BAD_T = html`<div class="note bad nw" data-bad-time>끝 시각이 이름</
 function editSlot(app: App, s: Slot | null): void {
   const f = { weekday: s?.weekday ?? 6, start_t: s?.start_t ?? "", end_t: s?.end_t ?? "" };
   const bad = () => badTimes(f.start_t, f.end_t);
-  const sv = busyFlag(), base = rowBase(s, f, (id) => S.term?.slots.find((x) => x.id === id));
-  const told = (redraw: () => void) => (e: unknown) => { const h = base.hit(e); if (h) redraw(); return h; };
+  const sv = busyFlag(), base = rowBase(s, f, (id) => S.term?.slots.find((x) => x.id === id)), keys = lostKeys(KEYS);
+  const told = (redraw: () => void, b: unknown) => (e: unknown) => { if (!s) keys.lost(b, refused(e)); const h = base.hit(e); if (h) redraw(); return h; };
   openDialog(s ? "시간대 고치기" : "시간대 추가", (close, redraw) => html`<div class="db">${base.box((x) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`)}<div class="form">
     <label class="fld"><span>요일</span><select @change=${(e: Event) => { f.weekday = Number((e.target as HTMLSelectElement).value); }}>
       ${ORDER.map((d) => html`<option value=${String(d)} .selected=${live(d === f.weekday)}>${WD[d]}요일</option>`)}</select></label><div></div>
@@ -125,7 +126,7 @@ function editSlot(app: App, s: Slot | null): void {
       const r = base.row() ?? s, at = (x: { weekday: number; start_t: string; end_t: string }) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`;
       if (r && !await moveOk(app, at(r), at(f), r.cells)) return;
       const b = { id: s?.id, ver: base.row()?.ver, ...f, ...(s ? {} : { cells: [] }) }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠 — 칸은 따로 저장)
-      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", sent, told(redraw)))) { KEYS.done(b); close(); }
+      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, ...keys.of(b) }, "저장했습니다.", sent, told(redraw, b)))) { keys.done(b); close(); }
       else { base.settle(b.ver); redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
