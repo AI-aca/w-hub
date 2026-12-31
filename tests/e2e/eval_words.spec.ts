@@ -74,8 +74,8 @@ test("학생 화면 [실전특강] 탭: 총점 · 수학 평균 · 과학 평균
   await page.goto(`/#/${S.wsA}/students/${sid}/class`);
   const card = page.getByTestId("stu-course").first();
   await expect(card).toBeVisible();
-  await prPhoto(page, 0, "student-class");
-  await prPhoto(page, 0, "student-class-1280", 1280);
+  await prPhoto(page, 962, "student-class");
+  await prPhoto(page, 962, "student-class-1280", 1280);
   const text = (await card.innerText()).replace(/\s+/g, " ");
   expect(text).toContain(`총점 ${v("총점")} `);
   expect(text).toContain(`수학 평균 ${v("수학 평균")} · 과학 평균 ${v("과학 평균")} · `);
