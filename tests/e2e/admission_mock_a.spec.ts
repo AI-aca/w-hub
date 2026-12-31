@@ -197,8 +197,8 @@ test("탭을 고르지 않고 열면 지원학교가 정해진 학생이 있는 
     await on("과학고");
     await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
     expect(await pickNames(page), "이 탭 날짜의 칸에서 과학고 지원 학생을 고를 수 있음").toContainEqual(expect.stringContaining("가상모과고"));
-    await prPhoto(page, 967, "mock-tab-open");
-    await prPhoto(page, 967, "mock-tab-open-1280", 1280);
+    await prPhoto(page, 0, "mock-tab-open");
+    await prPhoto(page, 0, "mock-tab-open-1280", 1280);
   } finally { await db`update admission.profiles set gifted_school = '가상영재고' where track_id in (select id from people.student_tracks where student_id = any(${[S.G, S.B]}::uuid[]) and school_year = ${YR})`; }
 });
 

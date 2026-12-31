@@ -218,8 +218,8 @@ test("지원 결과(입력): 원본 칸 · 학교 구분(영재학교·과학고
   await expect(swap).toContainText("과학고 지원학교를 '가상과학고'에서 '가상과학고둘'로 바꿉니다.");
   await expect(swap).toContainText("최종 제출했으면 최종 제출이 풀립니다. 이미 쓴 글은 삭제되지 않습니다.");
   await clean(page, "지원학교 바꾸기(묻는 창)");
-  await prPhoto(page, 967, "ask-school-change");
-  await prPhoto(page, 967, "ask-school-change-1280", 1280);
+  await prPhoto(page, 0, "ask-school-change");
+  await prPhoto(page, 0, "ask-school-change-1280", 1280);
   await swap.getByRole("button", { name: "취소" }).click();
   await expect(d.getByLabel("과학고 지원학교"), "취소하면 창에 고친 글이 그대로(저장 안 함)").toHaveValue("가상과학고둘");
   await d.getByLabel("과학고 지원학교").fill("가상과학고");

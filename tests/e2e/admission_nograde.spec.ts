@@ -14,7 +14,7 @@ const db = testDb();
 test.afterAll(() => db.end());
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
-const S: J = {}, YR = 2028, PR = 967;
+const S: J = {}, YR = 2028, PR = 0;
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
