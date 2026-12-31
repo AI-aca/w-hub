@@ -10,7 +10,9 @@ import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
 import { fail, numIn, str } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
-import { classOn, joinedOn, type Member, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { stayed, subjectDays } from "../../lib/class_follow.ts";
+import { classFor, joinedFor, type Member, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { sciSubjects } from "../../lib/class_sci.ts";
 import { FILLED, fillRows, pendingSessions, REV_FILLED } from "../../lib/week_fill.ts";
 import { teacherScope } from "../../lib/class_change.ts";
 import { kstToday, seenScore } from "../../lib/week_score.ts";
@@ -58,13 +60,14 @@ async function studentsOf(tx: Tx, ids: string[]): Promise<Map<string, Student>> 
 }
 const byName = (S: Map<string, Student>) => (a: string, b: string) =>
   (S.get(a)?.name ?? "").localeCompare(S.get(b)?.name ?? "", "ko") || (S.get(a)?.name_no ?? 0) - (S.get(b)?.name_no ?? 0);
-const inClass = (m: Member, cls: number, d: string) => m.e.status !== "left" && classOn(m.e, m.moves, d) === cls;
+/** sci = 과학 과목의 장(과학 반으로 본다 — 0060, 켜지 않은 과정은 늘 false) */
+const inClass = (m: Member, cls: number, d: string, sci: boolean) => m.e.status !== "left" && classFor(m, d, sci) === cls;
 
 async function classSub(tx: Tx, t: T, body: Record<string, unknown>) {
   const cls = numIn(body.class_id, "반");
   if (!(await tx`select 1 from class.classes where id = ${cls} and course_id = ${t.course_id}`).length) fail("이 과정의 반이 아닙니다.");
   const S = await subjectAndN(tx, t, body.subject_id);
-  return { cls, sub: S.sub, review_n: S.n };
+  return { cls, sub: S.sub, review_n: S.n, sci: (await sciSubjects(tx, t.course_id)).has(S.sub) };
 }
 
 const ITEMS = ["att", "book", "beh", "hw", "act_g", "act", "test", "review"] as const;
@@ -85,7 +88,7 @@ export default [
     name: "weekSheet", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const { cls, sub } = await classSub(tx, t, body);
+      const { cls, sub, sci } = await classSub(tx, t, body);
       const wid = numIn(body.week_id, "주차");
       const weeks = await termWeeks(tx, t.id);
       const week = weeks.find((w) => w.id === wid);
@@ -95,25 +98,29 @@ export default [
       const c0 = cells.find((c) => c.session_id === pickSid) ?? cells[0] ?? null;
       const day = c0?.on_date ?? (week.from || kstToday());
       const mem = await membersOf(tx, t.course_id);
-      const ids = [...mem].filter(([, m]) => inClass(m, cls, day)).map(([id]) => id);
-      const S = await studentsOf(tx, ids);
-      ids.sort(byName(S));
       const recs = c0 ? await tx`select student_id::text as student_id, att, book, beh, nt, hw, act, act_g, test, mock, ver::int as ver
                                  from class.records where session_id = ${c0.session_id} and class_id = ${cls}` : [];
       const rec = new Map(recs.map((r) => [r.student_id as string, r])), modes = await sheetModes(tx, t), five = modes.act === "grade";
       const tests = c0 && modes.test === "review" ? await marksOn(tx, { session_id: c0.session_id, class_id: cls, term_id: t.id }) : new Map<string, Mark>();
-      /** 옮겨 온 주: 이 반에 들어온 반 이동 줄(lib/class_on.ts joinedOn) 날짜 뒤 첫 수업이 든 학기 주차(첫 주 수업 전에 옮겼으면 null — 학기 처음부터) */
+      // 반을 옮겼지만 새 반에 그날 이 과목 수업이 없어 이 칸에 남은 기록(이 반에서 본 복습 점수도)이 있는 학생(lib/class_follow.ts)도 줄로 보인다 — moved_out. 인원 · 완료 셈에서는 뺀다
+      const here = [...mem].filter(([, m]) => inClass(m, cls, day, sci)).map(([id]) => id), was = new Set(here);
+      const kept = [...new Set([...[...rec].filter(([, r]) => FILLED(r)).map(([id]) => id), ...[...tests].filter(([, k]) => k.class_id === cls && k.score != null).map(([id]) => id)])].filter((id) => !was.has(id));
+      const days = kept.length ? await subjectDays(tx, t.id, sub, day) : new Map();
+      const ids = [...here, ...kept.filter((id) => stayed(mem.get(id), cls, day, sci, days, c0!.session_id))];
+      const S = await studentsOf(tx, ids);
+      ids.sort(byName(S));
+      /** 옮겨 온 주: 이 반에 들어온 반 이동 줄(lib/class_on.ts joinedFor) 날짜 뒤 첫 수업이 든 학기 주차(첫 주 수업 전에 옮겼으면 null — 학기 처음부터) */
       const first = weeks.find((w) => w.from)?.from ?? "";
       const weekOfDate = (d: string) => (!first || d <= first ? null : weekFrom(weeks, d)?.no ?? null);
       const rows = ids.map((sid) => {
-        const m = mem.get(sid)!, r = rec.get(sid), k = tests.get(sid), j = joinedOn(m.moves, cls, day);
+        const m = mem.get(sid)!, r = rec.get(sid), k = tests.get(sid), j = joinedFor(m, cls, day, sci);
         return {
           student: S.get(sid) ?? { id: sid, name: "", name_no: 0, center_id: null, school_name: "" },
           from_week: j ? weekOfDate(j.on_date) : null, paused: pausedOn(m.e, m.moves, day),
           att: (r?.att as string | null) ?? null, book: (r?.book as boolean | null) ?? null, beh: r?.beh == null ? null : Number(r.beh),
           nt: r?.nt == null ? null : Number(r.nt), hw: (r?.hw as string | null) ?? null, act_g: (r?.act_g as string | null) ?? null,
           act: cellVal("act", { v: r?.act, act_g: r?.act_g }, five) as number | null, test: k ? k.score : r?.test == null ? null : Number(r.test),
-          ver: (r?.ver as number | undefined) ?? 0,
+          ver: (r?.ver as number | undefined) ?? 0, ...(was.has(sid) ? {} : { moved_out: true }),
         };
       });
       // 복습: 이 수업 칸이 본 날로 적힌 차수만(입력한 학생 셈 · 화면은 위 test 칸 하나로 보임)
@@ -122,7 +129,7 @@ export default [
                                   order by v.no, v.student_id` : [];
       const nos = [...new Set(marks.map((x) => x.no as number))];
       const review = nos.map((no) => ({ no, rows: marks.filter((x) => x.no === no).map(({ student_id, score, state, ver }) => ({ student_id, score: seenScore({ score, state }), state, ver })) }));
-      const live = rows.filter((r) => !r.paused);
+      const live = rows.filter((r) => !r.paused && !("moved_out" in r));
       const revDone = new Set(marks.filter(REV_FILLED).map((x) => x.student_id as string));
       const done = live.filter((r) => { const x = rec.get(r.student.id); return (!!x && FILLED(x)) || revDone.has(r.student.id); }).length;
       const staff = await meStaff(tx, ws, me.email);
@@ -147,7 +154,7 @@ export default [
     name: "weekItemGrid", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const { cls, sub, review_n } = await classSub(tx, t, body);
+      const { cls, sub, review_n, sci } = await classSub(tx, t, body);
       const item = str(body.item, 8) as typeof ITEMS[number];
       if (!ITEMS.includes(item)) fail("알 수 없는 항목입니다.");
       const [weeks, cells, mem] = await Promise.all([termWeeks(tx, t.id), termCells(tx, t.id, { class_id: cls, subject_id: sub }), membersOf(tx, t.course_id)]);
@@ -156,7 +163,7 @@ export default [
         all: cells.filter((c) => c.week_id === w.id).map((c) => ({ session_id: c.session_id, on_date: c.on_date, start_t: c.start_t })) }));
       let ids: string[];
       type Cell = { session_id: number; v: string | number | boolean | null; ver: number; member: boolean; paused: boolean };
-      let grid: (sid: string) => { member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; states?: string[]; sessions?: (number | null)[]; cells?: Cell[][] };
+      let grid: (sid: string) => { moved_out?: true; member: boolean[]; paused: boolean[]; values: (string | number | boolean | null)[]; vers: number[]; states?: string[]; sessions?: (number | null)[]; cells?: Cell[][] };
       if (item === "review") {
         const last = weeks.map((w) => w.to).filter(Boolean).sort().at(-1);
         const today = kstToday(), ref = last && last < today ? last : today;
@@ -164,37 +171,42 @@ export default [
                                       v.session_id::int as session_id, v.ver::int as ver
                                from class.review_scores v where v.term_id = ${t.id} and v.subject_id = ${sub}`;
         const mk = new Map(marks.map((x) => [`${x.student_id}|${x.no}`, x]));
-        ids = [...new Set([...[...mem].filter(([, m]) => inClass(m, cls, ref)).map(([id]) => id),
+        ids = [...new Set([...[...mem].filter(([, m]) => inClass(m, cls, ref, sci)).map(([id]) => id),
           ...marks.filter((x) => x.class_id === cls && mem.get(x.student_id as string)?.e.status !== "left").map((x) => x.student_id as string)])];
         const ns = Array.from({ length: review_n }, (_, i) => i + 1);
         grid = (sid) => {
           const m = mem.get(sid), xs = ns.map((no) => mk.get(`${sid}|${no}`));
           return {
-            member: xs.map((x) => (x ? x.class_id === cls : !!m && inClass(m, cls, ref))), paused: ns.map(() => !!m && pausedOn(m.e, m.moves, ref)),
+            member: xs.map((x) => (x ? x.class_id === cls : !!m && inClass(m, cls, ref, sci))), paused: ns.map(() => !!m && pausedOn(m.e, m.moves, ref)),
             values: xs.map((x) => (x ? seenScore(x as unknown as { score: number | null; state: string }) : null)), vers: xs.map((x) => (x?.ver as number | undefined) ?? 0),
             states: xs.map((x) => (x?.state as string | undefined) ?? "응시"), sessions: xs.map((x) => (x?.session_id as number | null | undefined) ?? null),
           };
         };
       } else {
-        ids = [...mem].filter(([, m]) => cols.some((c) => (c.day && inClass(m, cls, c.day)) || c.all.some((x) => inClass(m, cls, x.on_date)))).map(([id]) => id);
         const sess = cols.flatMap((c) => c.all.map((x) => x.session_id));
         const five = modes.act === "grade";
         const recs = sess.length ? await tx`select session_id::int as session_id, student_id::text as student_id, ${tx(item)} as v, act_g, att, ver::int as ver
                                             from class.records where class_id = ${cls} and session_id = any(${sess}::bigint[])` : [];
         const rk = new Map(recs.map((r) => [`${r.session_id}|${r.student_id}`, r]));
-        // 날짜 붙은 복습 점수도 그 수업의 테스트 칸에(주간 입력과 같음)
-        if (item === "test" && modes.test === "review") for (const sid of sess) for (const [k, m] of await marksOn(tx, { session_id: sid, class_id: cls, term_id: t.id })) rk.set(`${sid}|${k}`, { v: m.score, ver: m.ver });
+        // 날짜 붙은 복습 점수도 그 수업의 테스트 칸에(주간 입력과 같음). cls = 본 반(같은 회차에 이 과목이 두 반이면 남은 기록을 그 반 장에만 보이게)
+        if (item === "test" && modes.test === "review") for (const ses of sess) for (const [k, m] of await marksOn(tx, { session_id: ses, class_id: cls, term_id: t.id })) rk.set(`${ses}|${k}`, { session_id: ses, student_id: k, v: m.score, ver: m.ver, cls: m.class_id });
+        // 이 반 장이 다루는 학생 = 한 주라도 이 반이던 학생 + 반을 옮겼지만 새 반에 그날 이 과목 수업이 없어 이 칸에 값이 남은 학생(moved_out — 그 칸은 member 로 쳐 보이고 고친다)
         const val = (r: Record<string, unknown> | undefined) => cellVal(item, r, five);
+        const days = await subjectDays(tx, t.id, sub), dayOf = new Map(cells.map((c) => [c.session_id, c.on_date]));
+        const over = (sid: string, ses: number | null | undefined) => { const r = ses == null ? undefined : rk.get(`${ses}|${sid}`); return r != null && (r.cls ?? cls) === cls && val(r) != null && stayed(mem.get(sid), cls, dayOf.get(ses!)!, sci, days, ses!); };
+        const left = new Set([...rk.values()].filter((r) => over(r.student_id as string, r.session_id as number)).map((r) => r.student_id as string));
+        ids = [...mem].filter(([id, m]) => left.has(id) || cols.some((c) => (c.day && inClass(m, cls, c.day, sci)) || c.all.some((x) => inClass(m, cls, x.on_date, sci)))).map(([id]) => id);
         grid = (sid) => {
           const m = mem.get(sid)!;
           const rs = cols.map((c) => (c.session_id != null ? rk.get(`${c.session_id}|${sid}`) : undefined));
           return {
-            member: cols.map((c) => !!c.day && inClass(m, cls, c.day)), paused: cols.map((c) => !!c.day && pausedOn(m.e, m.moves, c.day)),
+            ...(left.has(sid) ? { moved_out: true } : {}),
+            member: cols.map((c) => over(sid, c.session_id) || (!!c.day && inClass(m, cls, c.day, sci))), paused: cols.map((c) => !!c.day && pausedOn(m.e, m.moves, c.day)),
             values: rs.map(val), vers: rs.map((r) => (r?.ver as number | undefined) ?? 0),
             // 주마다 그 주 수업 칸 모두(한 주 2회면 둘 — 화면이 한 칸 안에 회차마다 값을 따로 보임). 첫 칸은 values · vers · member · paused 와 같음
             cells: cols.map((c) => c.all.map((x) => {
               const r = rk.get(`${x.session_id}|${sid}`);
-              return { session_id: x.session_id, v: val(r), ver: (r?.ver as number | undefined) ?? 0, member: inClass(m, cls, x.on_date), paused: pausedOn(m.e, m.moves, x.on_date), ...(item === "hw" && r?.att === "결석" ? { abs: true } : {}) };
+              return { session_id: x.session_id, v: val(r), ver: (r?.ver as number | undefined) ?? 0, member: over(sid, x.session_id) || inClass(m, cls, x.on_date, sci), paused: pausedOn(m.e, m.moves, x.on_date), ...(item === "hw" && r?.att === "결석" ? { abs: true } : {}) };
             })),
           };
         };

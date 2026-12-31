@@ -11,9 +11,9 @@ export const hwOf = (hw: string | null | undefined, att: string | null | undefin
 interface Rec { session_id: number; class_id: number; student_id: string; subject_id: number | null; hc: boolean; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act_g: string | null; act: number | null; test: number | null;
   /** 기록 줄이 없어 기본값으로만 만든 줄 — 과제 셈에만 들고 '기록 있음'으로는 세지 않는다 */
   auto?: true }
-interface Day { classOn: (sid: string, d: string) => number | null; pausedOn: (sid: string, d: string) => boolean }
-/** 학기 기록에 과제 기본값을 채운다. cells = 학기 수업 칸, students = 과정 수강생 */
-export function withDefaults<R extends Rec>(records: R[], cells: readonly { session_id: number; class_id: number; subject_id: number | null; on_date: string }[], students: readonly string[], day: Day): R[] {
+interface Day { classOn: (sid: string, d: string) => number | null; /** 그날의 과학 반(0060) */ sciOn?: (sid: string, d: string) => number | null; pausedOn: (sid: string, d: string) => boolean }
+/** 학기 기록에 과제 기본값을 채운다. cells = 학기 수업 칸, students = 과정 수강생, sci = 과학 반으로 보는 과목(0060 — 따로 두지 않는 과정은 빔) */
+export function withDefaults<R extends Rec>(records: R[], cells: readonly { session_id: number; class_id: number; subject_id: number | null; on_date: string }[], students: readonly string[], day: Day, sci?: ReadonlySet<number>): R[] {
   const key = (s: number, k: number) => `${s}|${k}`, on = new Map<string, Set<string>>(), has = new Set<string>();
   for (const r of records) if (FILLED(r as unknown as Record<string, unknown>)) { const k = key(r.session_id, r.class_id); has.add(r.student_id); if (!on.has(k)) on.set(k, new Set()); }
   const at = new Map(cells.map((c) => [c.session_id, c.on_date]));
@@ -23,19 +23,20 @@ export function withDefaults<R extends Rec>(records: R[], cells: readonly { sess
     s.add(r.student_id);
     return day.pausedOn(r.student_id, at.get(r.session_id) ?? "") ? r : { ...r, hw: hwOf(r.hw, r.att) };
   });
-  // 날마다 반 → 그날 있던 학생(휴회 뺌)을 한 번만 셈
+  // 날마다 반 → 그날 있던 학생(휴회 뺌)을 한 번만 셈. 과학 과목은 과학 반으로 따로
   const days = new Map<string, Map<number, string[]>>();
-  const roster = (d: string) => {
-    let m = days.get(d);
+  const roster = (d: string, bySci: boolean) => {
+    const on = bySci && day.sciOn ? day.sciOn : day.classOn, key = bySci ? `${d}|sci` : d;
+    let m = days.get(key);
     if (!m) {
-      days.set(d, m = new Map());
-      for (const id of students) if (has.has(id)) { const k = day.classOn(id, d); if (k != null && !day.pausedOn(id, d)) m.set(k, [...(m.get(k) ?? []), id]); }
+      days.set(key, m = new Map());
+      for (const id of students) if (has.has(id)) { const k = on(id, d); if (k != null && !day.pausedOn(id, d)) m.set(k, [...(m.get(k) ?? []), id]); }
     }
     return m;
   };
   for (const c of cells) {
     const had = c.subject_id == null ? undefined : on.get(key(c.session_id, c.class_id));
-    if (had) for (const id of roster(c.on_date).get(c.class_id) ?? []) if (!had.has(id))
+    if (had) for (const id of roster(c.on_date, c.subject_id != null && !!sci?.has(c.subject_id)).get(c.class_id) ?? []) if (!had.has(id))
       out.push({ session_id: c.session_id, class_id: c.class_id, student_id: id, subject_id: c.subject_id, hc: true, att: null, book: null, beh: null, nt: null, hw: "B", act_g: null, act: null, test: null, auto: true } as R);
   }
   return out;

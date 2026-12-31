@@ -12,7 +12,9 @@ import { EV } from "../../lib/class_words.ts";
 import { ruleKo, ruleSet, usedBy } from "../../lib/weekly_rules_used.ts";
 import { logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
 import { pointsOf, RULES_DEF } from "../../lib/weekly_eval.ts";
-import { classOn, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { cellDays, holdEnroll, stayed } from "../../lib/class_follow.ts";
+import { classFor, membersOf, pausedOn, stay } from "../../lib/class_on.ts";
+import { sciCell, sciSubjects } from "../../lib/class_sci.ts";
 import { fillRows } from "../../lib/week_fill.ts";
 import { cellVal, checkValue, clean, type Field, FIELDS, lockStudents, logRecords, mustFive, norm, putRecord, putRecords, type RecChange } from "../../lib/weekly_cell.ts";
 import { marksOn, putMark } from "../../lib/week_test.ts";
@@ -83,8 +85,9 @@ async function sheet(tx: Tx, c: { session_id: number; class_id: number; course_i
                           from class.sessions s join class.session_cells sc on sc.session_id = s.id and sc.class_id = ${c.class_id}
                           join class.classes k on k.id = sc.class_id left join class.subjects sb on sb.id = sc.subject_id
                           left join org.staff f on f.id = sc.staff_id where s.id = ${c.session_id}`;
+  const sci = info?.subject_id != null && (await sciSubjects(tx, c.course_id)).has(info.subject_id as number); // 과학 과목은 과학 반(0060)
   const students = await tx`select e.student_id, s.name, s.name_no from class.enrollments e join people.students s on s.id = e.student_id
-                            where e.course_id = ${c.course_id} and e.class_id = ${c.class_id} and e.status = 'active' order by s.name, s.name_no, s.id`;
+                            where e.course_id = ${c.course_id} and ${sci ? tx`coalesce(e.sci_class_id, e.class_id)` : tx`e.class_id`} = ${c.class_id} and e.status = 'active' order by s.name, s.name_no, s.id`;
   const records = await tx`select student_id, att, book, beh, nt, hw, act, act_g, test::float as test, mock::float as mock, ver
                            from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} order by student_id`; // 차례를 정하지 않으면 읽을 때마다 줄 차례가 달라질 수 있다(저장이 되돌려진 뒤 시험이 흔들렸다)
   info.mock_max = info.mock ? await maxOf(tx, c.session_id, info.subject_id, c.course_id) : null;
@@ -99,14 +102,15 @@ export async function lockCell(tx: Tx, c: { session_id: number; class_id: number
                         where s.id = ${c.session_id} for share of s`;
   if (!ok) fail("없는 회차 칸입니다. 그사이 회차가 삭제됐거나 반 칸이 빠졌습니다. 다시 불러오세요.", 404, "not_found");
 }
-/** 그 회차 날짜에 이 반이던 학생(반 이력 lib/class_on.ts — 주간 기록 weekSheet 명단과 같음) → 그날 휴회였는가.
+/** 그 회차 날짜에 이 반이던 학생(반 이력 lib/class_on.ts — 주간 기록 weekSheet 명단과 같음) → 그날 휴회였는가. 반을 옮겼지만 이 칸에 남은 기록이 있는 학생도(장의 '반 옮김' 줄 — lib/class_follow.ts).
  *  그만둔 학생은 그만두기 전 반으로 본다(지난 칸 고치기 — 옛 recordSave 는 과정 수강생이면 받았다). */
 export async function onRoster(tx: Tx, c: { session_id: number; class_id: number; course_id: number }): Promise<Map<string, boolean>> {
   const [s] = await tx`select on_date::text as d from class.sessions where id = ${c.session_id}`;
-  const out = new Map<string, boolean>();
+  const out = new Map<string, boolean>(), sci = await sciCell(tx, c);
+  const left = new Set((await tx`select student_id::text as sid from class.records where session_id = ${c.session_id} and class_id = ${c.class_id}
+                             union select student_id::text from class.review_scores where session_id = ${c.session_id} and class_id = ${c.class_id}`).map((r) => r.sid as string)), days = await cellDays(tx, c, s.d);
   for (const [sid, m] of await membersOf(tx, c.course_id)) {
-    const e = m.e.status === "left" ? { ...m.e, status: "active" } : m.e;
-    if (classOn(e, m.moves, s.d) === c.class_id) out.set(sid, m.e.status !== "left" && pausedOn(m.e, m.moves, s.d));
+    if (classFor({ ...m, e: stay(m.e) }, s.d, sci) === c.class_id || (left.has(sid) && stayed(m, c.class_id, s.d, sci, days, c.session_id))) out.set(sid, m.e.status !== "left" && pausedOn(m.e, m.moves, s.d));
   }
   return out;
 }
@@ -117,7 +121,7 @@ async function mustBeOnRoster(tx: Tx, c: { session_id: number; class_id: number;
   if ((await onRoster(tx, c)).has(sid)) return;
   const [s] = await tx`select on_date::text as d from class.sessions where id = ${c.session_id}`;
   const m = (await membersOf(tx, c.course_id)).get(sid);
-  const k = m ? classOn(m.e.status === "left" ? { ...m.e, status: "active" } : m.e, m.moves, s.d) : null;
+  const k = m ? classFor({ ...m, e: stay(m.e) }, s.d, await sciCell(tx, c)) : null;
   const [n] = k == null ? [] : await tx`select name from class.classes where id = ${k}`;
   const name = n ? String(n.name) : "";
   throw new Fail(name ? `그날(${s.d})은 ${name} 학생입니다. 옮긴 날짜가 다르면 반편성에서 이동 날짜를 고치세요.` : `그날(${s.d})은 아직 반에 없던 학생입니다. 들어온 날짜가 다르면 반편성에서 날짜를 고치세요.`,
@@ -155,8 +159,8 @@ export default [
       const sid = uuidIn(body.student_id, "학생");
       await mustOwnCell(tx, ws, me, access, c);
       if (!(await tx`select 1 from class.enrollments where course_id = ${c.course_id} and student_id = ${sid}`).length) fail("이 과정의 수강생이 아닙니다.");
-      await mustBeOnRoster(tx, c, sid);
-      await lockCell(tx, c);
+      await holdEnroll(tx, c.course_id, [sid]);
+      await lockCell(tx, c); await mustBeOnRoster(tx, c, sid); // 회차를 잠근 뒤에 그날의 반을 본다(그사이 회차 날짜가 바뀔 수 있다)
       await lockStudents(tx, c, [sid]);
       const way = await cellWay(tx, c, f), mk = way.rev ? (await marksOn(tx, c, sid, true)).get(sid) : undefined;
       const [cur] = mk ? [{ v: mk.score, ver: mk.ver }] : await tx`select ${tx(f)} as v, act_g, ver from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${sid}`;
@@ -196,6 +200,7 @@ export default [
         const o = r as { student_id?: unknown; value?: unknown; from?: unknown };
         return { student_id: uuidIn(o.student_id, "학생"), value: o.value, ...("from" in o ? { from: o.from } : {}) };
       });
+      await holdEnroll(tx, c.course_id, cleanRows.map((r) => r.student_id));
       await lockCell(tx, c);
       // 그 수업 날 이 반이던 학생(반 이력), 그날 휴회 학생은 뺀다(옛 규칙 = 지금 반·수강 중만)
       const ok = new Set([...await onRoster(tx, c)].filter(([, p]) => !p).map(([sid]) => sid));

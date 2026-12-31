@@ -8,6 +8,7 @@ import { pointsOf, RULES_DEF } from "./weekly_eval.ts";
 import type { Me } from "./auth.ts";
 import { type AreaAccess, ROLE_RANK } from "./perm.ts";
 import { classNameOf, STATUS_KO } from "./class_log.ts";
+import { SAME_AS_MATH } from "./class_sci.ts";
 import { josa } from "./josa.ts";
 import { EV } from "./class_words.ts";
 import { actPoint } from "./week_score.ts";
@@ -141,8 +142,8 @@ export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
   slot_cell: CELL_F, session_cell: CELL_F,
   session: { on_date: "날짜", start_t: "시작", end_t: "끝", kind: "구분", week_label: "주차 이름", note: "메모", important: "중요", mock: `${EV} 회차`, "": "회차" },
   week: { label: "주차 이름", "": "주차" }, curr: { content: "진도", important: "중요" },
-  roster: { class_id: "반", status: "수강 상태", alg: "반편성 대수", geo: "반편성 기하", com: "반편성 조합", note: "메모", prev_class: "지난 반", homeroom_staff_id: "학생 담임", "": "수강" },
-  course: { name: "이름", school_year: "학년도", sort: "순서", active: "목록에 보이기" }, term: { name: "이름", starts_on: "시작일", ends_on: "끝일", sort: "순서", "": "학기" },
+  roster: { class_id: "반", sci_class_id: "과학 반", status: "수강 상태", alg: "반편성 대수", geo: "반편성 기하", com: "반편성 조합", note: "메모", prev_class: "지난 반", homeroom_staff_id: "학생 담임", "": "수강" },
+  course: { name: "이름", school_year: "학년도", split_sci: "수학 반과 과학 반을 따로 둠", sort: "순서", active: "목록에 보이기" }, term: { name: "이름", starts_on: "시작일", ends_on: "끝일", sort: "순서", "": "학기" },
   subject: { name: "이름", category: "구분", emoji: "과목 앞 그림 글자", sort: "순서", active: "목록에 보이기", "": "과목" },
   class: { name: "이름", short: "짧은 이름", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "담임", cap: "정원", rank_grp: "같이 석차 낼 반", "": "반" },
   rules: { "*": "평가·경보 기준" }, mock_max: { max_score: "만점" }, cut: Object.fromEntries(GROUPS.map((g, i) => [`g${i}`, g])),
@@ -153,7 +154,7 @@ const RULE_KO: Record<string, string> = { att: "출석", book: "교재", beh: "�
 
 /** 기록 값 → 화면 글자. 빈 값은 '빈칸' */
 export function valueKo(target: string, field: string, v: unknown): string {
-  if (v == null || v === "") return "빈칸";
+  if (v == null || v === "") return field === "sci_class_id" ? SAME_AS_MATH : "빈칸";
   if (typeof v === "object" && !Array.isArray(v)) {
     const o = v as Record<string, unknown>;
     if ("name" in o && "id" in o) return String(o.name ?? "") || "빈칸";
@@ -189,7 +190,7 @@ export function valueKo(target: string, field: string, v: unknown): string {
 export function kindKo(target: string, kind: string, field: string, after: unknown): string {
   if (target === "roster" && kind !== "undo") {
     if (kind === "add") return "수강 추가";
-    if (field === "class_id") return "반 이동";
+    if (field === "class_id" || field === "sci_class_id") return "반 이동";
     if (field === "status") return after === "left" ? "수강 빼기" : "다시 수강";
   }
   return KIND_KO[kind as Kind] ?? kind;
@@ -205,14 +206,14 @@ export async function refName(tx: Tx, table: "classes" | "subjects" | "staff", i
 }
 
 /** 반편성 칸 바뀐 내역: 반(그때 이름 {id, name})·수강 상태·반편성 점수 셋·메모 중 바뀐 칸마다 한 줄(rosterSave 옛 길·칸 길·되돌리기 공용) */
-export const ROSTER_LOG_FIELDS = ["class_id", "status", "alg", "geo", "com", "note", "prev_class", "homeroom_staff_id"];
+export const ROSTER_LOG_FIELDS = ["class_id", "sci_class_id", "status", "alg", "geo", "com", "note", "prev_class", "homeroom_staff_id"];
 export async function rosterLog(tx: Tx, ws: string, email: string, courseId: number, studentId: string, kind: "edit" | "undo",
   before: Record<string, unknown>, after: Record<string, unknown>, /** 담임을 적은 학기(0057) — 담임 줄에만 학기를 남긴다 */ homeTerm: number | null = null): Promise<number[]> {
   const list: Change[] = [];
   const [ht] = homeTerm != null && !same(before.homeroom_staff_id, after.homeroom_staff_id) ? await tx`select name from class.terms where id = ${homeTerm}` : [];
   for (const f of ROSTER_LOG_FIELDS) {
     if (same(before[f], after[f])) continue;
-    const ref = f === "class_id" ? "classes" : f === "homeroom_staff_id" ? "staff" : null; // 반·담임은 그때 이름 {id, name}
+    const ref = f === "class_id" || f === "sci_class_id" ? "classes" : f === "homeroom_staff_id" ? "staff" : null; // 반·담임은 그때 이름 {id, name}
     list.push({ course_id: courseId, target: "roster", kind, field: f, student_id: studentId, ...(ht && f === "homeroom_staff_id" ? { term_id: homeTerm, label: String(ht.name) } : {}),
       before: ref ? await refName(tx, ref, before[f]) : before[f] ?? null, after: ref ? await refName(tx, ref, after[f]) : after[f] ?? null });
   }

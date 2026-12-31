@@ -7,7 +7,9 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
-import { classOn, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { holdEnroll } from "../../lib/class_follow.ts";
+import { classFor, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { sciSubjects } from "../../lib/class_sci.ts";
 import { seenScore } from "../../lib/week_score.ts";
 
 const MAX_PASTE = 400;
@@ -37,7 +39,7 @@ async function sessionDate(tx: Tx, termId: number, subjectId: number, sessionId:
   const id = numOpt(sessionId, "수업");
   if (id == null) return { id: null, date: todayKST() };
   const [s] = await tx`select s.id::int as id, s.on_date::text as d from class.sessions s
-                       where s.id = ${id} and s.term_id = ${termId} and exists (select 1 from class.session_cells c where c.session_id = s.id and c.subject_id = ${subjectId})`;
+                       where s.id = ${id} and s.term_id = ${termId} and exists (select 1 from class.session_cells c where c.session_id = s.id and c.subject_id = ${subjectId}) for share of s`;
   if (!s) fail("이 학기 이 과목의 수업이 아닙니다.");
   return { id: s.id as number, date: s.d as string };
 }
@@ -52,7 +54,7 @@ export default [
       const S = await subjectAndN(tx, t, body.subject_id);
       const cls = numOpt(body.class_id, "반");
       const day = body.on_date ? ymdDate(body.on_date) : todayKST();
-      const mem = await membersOf(tx, t.course_id);
+      const mem = await membersOf(tx, t.course_id), sci = (await sciSubjects(tx, t.course_id)).has(S.sub); // 과학 과목은 과학 반(0060)
       const marks = await tx`select v.student_id::text as student_id, v.no::int as no, v.score::float as score, v.state, v.class_id::int as class_id,
                                     v.session_id::int as session_id, v.ver::int as ver
                              from class.review_scores v where v.term_id = ${t.id} and v.subject_id = ${S.sub} order by v.no`;
@@ -60,7 +62,7 @@ export default [
       const by = new Map<string, Mk[]>();
       for (const m of marks as unknown as Mk[]) by.set(m.student_id, [...(by.get(m.student_id) ?? []), m]);
       const ids = new Set<string>();
-      for (const [sid, m] of mem) if (m.e.status !== "left" && (cls == null || classOn(m.e, m.moves, day) === cls)) ids.add(sid);
+      for (const [sid, m] of mem) if (m.e.status !== "left" && (cls == null || classFor(m, day, sci) === cls)) ids.add(sid);
       for (const [sid, L] of by) if (cls == null || L.some((x) => x.class_id === cls)) ids.add(sid);
       const names = ids.size
         ? new Map((await tx`select id::text as id, name, name_no::int as name_no from people.students where id = any(${[...ids]}::uuid[])`).map((x) => [x.id as string, x]))
@@ -69,7 +71,7 @@ export default [
         const m = mem.get(sid), nm = names.get(sid), L = by.get(sid) ?? [];
         return {
           student: { student_id: sid, name: (nm?.name as string) ?? "", name_no: (nm?.name_no as number) ?? 0 },
-          class_id: m ? classOn(m.e, m.moves, day) : null, paused: m ? pausedOn(m.e, m.moves, day) : false, out: !m,
+          class_id: m ? classFor(m, day, sci) : null, paused: m ? pausedOn(m.e, m.moves, day) : false, out: !m,
           scores: Array.from({ length: Math.max(S.n, ...L.map((x) => x.no as number)) }, (_, i) => {
             const x = L.find((y) => y.no === i + 1);
             return { no: i + 1, score: (x?.score as number | null) ?? null, state: (x?.state as string) ?? "응시", session_id: (x?.session_id as number | null) ?? null, ver: (x?.ver as number) ?? 0 };
@@ -95,6 +97,7 @@ export default [
       const score = hasScore ? reviewScore(body.score) : undefined;
       const state = hasState ? str(body.state, 4) : undefined;
       if (state !== undefined && !STATES.includes(state)) fail("응시 표시는 응시·미응시·빼기 중 하나입니다.");
+      await holdEnroll(tx, t.course_id, [sid]);
       const m = (await membersOf(tx, t.course_id)).get(sid) ?? fail("이 과정의 학생이 아닙니다.");
       const ses = await sessionDate(tx, t.id, S.sub, body.session_id);
       await tx`select pg_advisory_xact_lock(hashtext(${`review|${t.id}|${S.sub}|${sid}|${no}`}))`;
@@ -110,7 +113,7 @@ export default [
         if (fs !== seenScore(cur) || (fst != null && fst !== cur.state)) return { ok: true, conflict: true, state: cur.state, score: seenScore(cur), ver: had?.ver ?? 0 };
         if (had && score === null && state === undefined && seenScore(cur) == null) return { ok: true, state: cur.state, score: null, ver: had.ver }; // 안 본 칸을 비워 둔 것 — 전에 빼기로 둔 점수를 지우지 않는다
       }
-      const cls = classOn(m.e, m.moves, ses.date);
+      const cls = classFor(m, ses.date, (await sciSubjects(tx, t.course_id)).has(S.sub));
       const [r] = await tx`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, session_id, updated_by)
                            values (${t.id}, ${S.sub}, ${sid}, ${no}, ${next.score}, ${next.state}, ${cls}, ${ses.id}, ${me.email})
                            on conflict (term_id, subject_id, student_id, no) do update set score = excluded.score, state = excluded.state,
@@ -135,8 +138,9 @@ export default [
       const raw = Array.isArray(body.rows) ? body.rows as Record<string, unknown>[] : [];
       if (!raw.length) fail("붙여넣을 줄이 없습니다.");
       if (raw.length > MAX_PASTE) fail(`한 번에 ${MAX_PASTE}줄까지 붙여넣을 수 있습니다.`);
+      await holdEnroll(tx, t.course_id, raw.map((x, i) => uuidIn(x?.student_id, `${i + 1}번째 줄 학생`)));
       const ses = await sessionDate(tx, t.id, S.sub, body.session_id);
-      const mem = await membersOf(tx, t.course_id);
+      const mem = await membersOf(tx, t.course_id), sci = (await sciSubjects(tx, t.course_id)).has(S.sub);
       const seen = new Set<string>();
       const rows = raw.map((x, i) => {
         const sid = uuidIn(x?.student_id, `${i + 1}번째 줄 학생`);
@@ -146,7 +150,7 @@ export default [
         let v: number | null;
         try { v = reviewScore(x?.score); } catch (e) { fail(`${i + 1}번째 줄: ${(e as Error).message}`); }
         const from = "from" in x ? (x.from ?? {}) as Record<string, unknown> : null;
-        return { sid, v: v!, cls: classOn(m.e, m.moves, ses.date), from: from && { score: reviewScore(from.score), state: from.state == null || from.state === "" ? null : String(from.state) } };
+        return { sid, v: v!, cls: classFor(m, ses.date, sci), from: from && { score: reviewScore(from.score), state: from.state == null || from.state === "" ? null : String(from.state) } };
       });
       // 같은 차수 열을 통째로 쓰므로 학생 차례(번호 차례)로 잠가 붙여넣기 둘이 엇갈려도 교착 없이 차례로
       for (const r of [...rows].sort((a, b) => a.sid.localeCompare(b.sid))) await tx`select pg_advisory_xact_lock(hashtext(${`review|${t.id}|${S.sub}|${r.sid}|${no}`}))`;
