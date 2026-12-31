@@ -332,7 +332,7 @@ export async function iqAnswersAt(tx: Tx, trackId: number, kind: IqKind, basis: 
 /** 학생 답 저장(원본 saveStudentAnswers, 학생 링크 화면 6-11 이 부른다 — 범위 확인(링크가 그 학생 것인지)은 부르는 쪽 몫, 칸 모양(글자인지)은 여기서도 본다).
  *  지금 질문 묶음에 있는 제목만 받는다. 바뀐 답만 저장하고(원본은 바뀐 것이 없으면 '저장할 내용이 없다'), 빈 답으로 바꾸는 것도 저장한다(원본과 같음). 돌려줌 = 저장한 개수 */
 export async function saveAnswers(
-  tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis, items: { title: string; answer: string }[], baseAtRaw?: unknown,
+  tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis, items: { title: string; answer: string }[], baseAtRaw?: unknown, wasRaw?: unknown,
 ): Promise<{ saved: number }> {
   const baseAt = baseAtOpt(baseAtRaw);
   mustBeOpen(ctx, "학생", "iq");
@@ -355,11 +355,14 @@ export async function saveAnswers(
     return (cur.get(i.title) ?? "").trim() !== i.answer.trim();
   });
   // 보낸 답이 모두 지금 값과 같으면(응답을 못 받은 내 앞 저장을 다시 보냄 등) 판(base_at)이 달라도 충돌이 아니다(항목 128 L8).
-  //   바뀐 답이 있으면: 기준 시각 뒤에 바뀐 답 가운데 내가 지금 보내는 값과 다른 것이 있을 때만 충돌(내 앞 저장과 같은 값은 충돌로 치지 않음)
+  //   바뀐 답이 있으면: 기준 시각 뒤에 바뀐 답 가운데 내가 지금 보내는 값과 다른 것이 있을 때만 충돌(내 앞 저장과 같은 값은 충돌로 치지 않음).
+  //   was = 화면이 보냈지만 답을 못 받은 내 답들([{ title, answer }] 20개까지) — 그 뒤에 더 고쳐 보내도 내 앞 저장을 남의 것으로 치지 않는다
   if (!ch.length) return { saved: 0 };
   if (baseAt !== undefined && (curMaxAt ?? "") !== baseAt) {
     const mine = new Map(items.map((i) => [i.title, i.answer.trim()]));
-    if (curRows.some((r) => ok.has(r.question_title as string) && String(r.updated_at) > baseAt && mine.get(r.question_title as string) !== String(r.answer).trim())) sameAt(curMaxAt, baseAt);
+    const was = (Array.isArray(wasRaw) ? wasRaw.slice(-20) as Record<string, unknown>[] : []).filter((x) => typeof x?.answer === "string");
+    const sent = (r: Record<string, unknown>) => was.some((x) => x.title === r.question_title && String(x.answer).trim() === String(r.answer).trim());
+    if (curRows.some((r) => ok.has(r.question_title as string) && String(r.updated_at) > baseAt && mine.get(r.question_title as string) !== String(r.answer).trim() && !sent(r))) sameAt(curMaxAt, baseAt);
   }
   await tx`with mx as (
       select greatest(now(), coalesce(max(updated_at) + interval '1 microsecond', now())) as at

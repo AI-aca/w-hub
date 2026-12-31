@@ -158,7 +158,7 @@ Deno.test({ name: "⑤ 저장·잠금·덮어쓰기·최종 제출: 6-9 lib 규�
   ok200(await W(T.ad, "admEssaySave", { track_id: K.A9, base: g.base, items: [{ school: SCH, label: Q1, content: "가상 선생님이 먼저 저장" }] }));
   const c = ok200(await P("stuEssaySave", L.A, { base: g.base, items: [{ school: SCH, label: Q1, content: "가상 학생 새 글" }] }));
   eq([c.ok, c.conflict?.writer], [false, "선생님"], "다른 사람이 먼저 저장했으면 덮어쓰기 경고");
-  eq(Object.keys(c.conflict).sort(), ["at", "what", "writer"], "덮어쓰기 경고에 선생님 이름(by_name) 없음(PR #58 검수 낮음 1)");
+  eq(Object.keys(c.conflict).sort(), ["at", "last", "what", "writer"], "덮어쓰기 경고에 선생님 이름(by_name) 없음(PR #58 검수 낮음 1)");
   ok(!JSON.stringify(c).includes("학생화면관리"), "선생님 이름 글자 없음");
   const tc = ok200(await W(T.ad, "admEssaySave", { track_id: K.A9, base: g.base, items: [{ school: SCH, label: Q1, content: "가상 선생님 둘째 글" }] }));
   eq(tc.conflict?.by_name !== undefined, true, "선생님 화면 응답은 그대로(이름 칸 있음)");

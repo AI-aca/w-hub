@@ -14,7 +14,8 @@ const schoolOf = (m: Mat) => m.school_name || (M.fo ? "" : matSchoolOf(m.file_na
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
 
 async function load(kind: MatKind): Promise<void> {
-  try { M.rows = (await sapi<{ rows: Mat[] }>("stuMatList", { kind })).rows; M.err = ""; } catch (e) { M.err = errMsg(e); M.again = retryable(e); }
+  // 답이 오기 전에 다른 종류(입학요강 ↔ 기출문제)를 눌렀으면 늦게 온 답은 버린다 — 앞 종류의 목록이 지금 자리에 보이지 않게
+  try { const { rows } = await sapi<{ rows: Mat[] }>("stuMatList", { kind }); if (M.kind !== kind) return; M.rows = rows; M.err = ""; } catch (e) { if (M.kind !== kind) return; M.err = errMsg(e); M.again = retryable(e); }
   redraw();
 }
 async function view(m: Mat): Promise<void> {

@@ -88,4 +88,57 @@ Deno.test({ name: "모의면접 날짜: 앞서 들어간 날짜에 그사이 학
   eq([r.status, await c.rows(), (await sql`select count(*)::int as n from admission.mock_interview_slots where day_id = ${d.id}`)[0].n], [409, [c.wa], 1]);
   await c.clear();
 }});
+
+// ── 학생 링크: 답만 잃은 뒤 글을 더 고쳐 다시 저장(자소서 · 예상질문 · 공통과제). 화면은 보냈지만 답을 못 받은 글(was)을 같이 보내고, 서버는 그 글을 다른 분 것으로 치지 않는다
+const ST = (action: string, link: string, b: J = {}) => call({ action, link, ...b });
+const linkOf = async (track: number, ws = "weiz") => ok(await call({ action: "admLink", token: T.owner, ws, track_id: track })).token as string;
+const newest = async () => (await sql`select writer, content from admission.essays where track_id = ${I.k} order by id desc limit 1`).map((x) => `${x.writer} ${x.content}`)[0];
+const one = (content: string) => ({ items: [{ school: SCH, label: Q1, content }] }), lost = (...xs: string[]) => ({ was: xs.map((content) => ({ school: SCH, label: Q1, content })) });
+Deno.test({ name: "학생 자소서: 답만 잃고 더 고쳐 저장하면 바로 저장 · 그사이 선생님이 저장했으면 묻는다", ...opts, fn: async () => {
+  I.link = await linkOf(I.k);
+  const base = ok(await ST("stuEssayGet", I.link)).base;
+  ok(await ST("stuEssaySave", I.link, { base, ...one("가상 첫 글") })); // 이 답을 화면이 못 받음
+  eq(ok(await ST("stuEssaySave", I.link, { base, ...one("가상 첫 글 더 씀") })).ok, false, "was 없이는 전처럼 묻는다(옛 화면)");
+  const r = ok(await ST("stuEssaySave", I.link, { base, ...one("가상 첫 글 더 씀"), ...lost("가상 첫 글") }));
+  eq([r.ok, r.saved, await newest()], [true, 1, "학생 가상 첫 글 더 씀"]);
+  // 또 답을 잃음 → 그사이 선생님이 저장 → 더 고쳐 저장: 묻는다(선생님 글이 지금 글로 남음)
+  ok(await ST("stuEssaySave", I.link, { base: r.last, ...one("가상 둘째 글") }));
+  ok(await W("admEssaySave", { track_id: I.k, base: ok(await W("admEssayGet", { track_id: I.k })).base, ...one("가상 선생님 글"), feedback: [] }));
+  const c = ok(await ST("stuEssaySave", I.link, { base: r.last, ...one("가상 둘째 글 더 씀"), ...lost("가상 둘째 글") }));
+  eq([c.ok, c.conflict?.writer, await newest()], [false, "선생님", "선생님 가상 선생님 글"]);
+}});
+for (const action of ["stuEssaySave", "stuEssaySubmit"]) Deno.test({ name: `학생 자소서 ${action}: '그래도 저장'을 고르는 사이 선생님이 또 저장하면 넘어가지 않고 다시 묻는다`, ...opts, fn: async () => {
+  const teacher = async (t: string) => ok(await W("admEssaySave", { track_id: I.k, base: ok(await W("admEssayGet", { track_id: I.k })).base, ...one(t), feedback: [] }));
+  const base = ok(await ST("stuEssayGet", I.link)).base, mine = { ...one(`가상 ${action} 학생 글`), school: SCH };
+  await teacher(`가상 ${action} 선생님 하나`);
+  const c1 = ok(await ST(action, I.link, { base, ...mine })); eq([c1.ok, typeof c1.conflict?.last], [false, "number"], "무엇을 보고 고르는지 알려 준다");
+  await teacher(`가상 ${action} 선생님 둘`); // 학생이 창을 보는 사이
+  const c2 = ok(await ST(action, I.link, { base: c1.conflict.last, ...mine })); eq([c2.ok, c2.conflict?.last > c1.conflict.last, await newest()], [false, true, `선생님 가상 ${action} 선생님 둘`]);
+  eq([ok(await ST(action, I.link, { base: c2.conflict.last, ...mine })).ok, await newest()], [true, `학생 가상 ${action} 학생 글`]);
+}});
+const lock = (e: Promise<{ status: number; json: J }>) => e.then((r) => [r.status, r.json.code ?? "", r.json.saved ?? 0]);
+Deno.test({ name: "학생 예상질문 답: 답만 잃고 더 고쳐 저장하면 바로 저장 · 다른 창이 고쳤으면 409", ...opts, fn: async () => {
+  const at = async () => ok(await ST("stuIqGet", I.link)).answers_updated_at.ps, put = (answer: string, base_at: string, was?: string[]) => ST("stuIqSave", I.link, { kind: "ps", basis: "", base_at, items: [{ title: TITLE, answer }], ...(was ? { was: was.map((a) => ({ title: TITLE, answer: a })) } : {}) });
+  const now = async () => (await sql`select answer from admission.interview_answers where track_id = ${I.k}`)[0].answer, b0 = await at();
+  ok(await put("가상 답 둘", b0));
+  eq(await lock(put("가상 답 둘 더 씀", b0)), [409, "conflict", 0], "was 없이는 전처럼 409(옛 화면)");
+  eq([await lock(put("가상 답 둘 더 씀", b0, ["가상 답 둘"])), await now()], [[200, "", 1], "가상 답 둘 더 씀"]);
+  const b1 = await at(); ok(await put("가상 답 셋", b1)); ok(await put("가상 다른 창", await at()));
+  eq([await lock(put("가상 답 셋 더 씀", b1, ["가상 답 셋"])), await now()], [[409, "conflict", 0], "가상 다른 창"]);
+}});
+Deno.test({ name: "학생 공통과제 답(작업공간 B): 답만 잃고 더 고쳐 저장하면 바로 저장 · 다른 창이 고쳤으면 409", ...opts, fn: async () => {
+  await sql`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area = 'admission'`;
+  const Y = async (action: string, b: J) => ok(await call({ action, token: T.owner, ws: "yonsei", ...b })), c = (ok(await call({ action: "me", token: T.owner })).centers as J[]).find((x) => x.workspace_id === "yonsei")!.id;
+  const s = (await Y("studentSave", { name: "가상다시나", center_id: c, school_name: "가상중학교" })).id;
+  await sql`insert into people.student_tracks (student_id, track, school_year, status) values (${s}, 'foreign', 2031, 'active')`;
+  await sql`insert into admission.assignments (workspace_id, school_year, label, content, sort) values ('yonsei', 2031, '가상 과제', '가상 물음', 1)`;
+  const k = (await sql`select id::int as id from people.student_tracks where student_id = ${s}`)[0].id, L = await linkOf(k, "yonsei");
+  const put = (answer: string, ver: number, was?: string[]) => ST("stuAsgSave", L, { school_year: 2031, items: [{ label: "가상 과제", answer, ver, ...(was ? { was } : {}) }] });
+  const now = async () => (await sql`select answer, ver from admission.assignment_answers where track_id = ${k}`).map((x) => `${x.ver} ${x.answer}`)[0];
+  ok(await put("가상 답", 0));
+  eq(await lock(put("가상 답 더 씀", 0)), [409, "conflict", 0], "was 없이는 전처럼 409(옛 화면)");
+  eq([await lock(put("가상 답 더 씀", 0, ["가상 답"])), await now()], [[200, "", 1], "2 가상 답 더 씀"]);
+  ok(await put("가상 답 셋", 2)); ok(await put("가상 다른 창", 3));
+  eq([await lock(put("가상 답 셋 더 씀", 2, ["가상 답 셋"])), await now()], [[409, "conflict", 0], "4 가상 다른 창"]);
+}});
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
