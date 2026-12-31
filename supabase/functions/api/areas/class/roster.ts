@@ -25,6 +25,9 @@ import { NO_MATH, putSci, sciAfter, sciName } from "../../lib/class_sci_move.ts"
 
 export const SCORE_KEYS = ["alg", "geo", "com"] as const;
 const ROSTER_FIELDS = ["class_id", "status", "alg", "geo", "com", "note", "prev_class", "homeroom_staff_id"]; // 지난 반 · 담임(0044, 항목 175)
+const BACK_NOTE = "다시 수강"; // 다시 수강하면서 열린 휴회를 닫은 복귀 줄의 메모
+/** 아직 복귀하지 않은 휴회(없으면 null) */
+const openPause = (ms: MoveRow[]) => { const p = pausePeriods(ms).at(-1); return p && !p.end ? p : null; };
 const PAUSE_MSG = "휴회 중인 학생입니다. 복귀는 반편성의 [복귀]로 하세요(반 이동 기록에 남습니다).";
 const SCORE_KO: Record<typeof SCORE_KEYS[number], string> = { alg: "대수", geo: "기하", com: "조합" };
 
@@ -112,6 +115,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
       if (!ROSTER_FIELDS.includes(f) && !(split && f === "sci_class_id")) fail("반·수강 상태·반편성 점수·메모·지난 반·담임 칸만 고칠 수 있습니다.");
       if (!r44 && (f === "prev_class" || f === "homeroom_staff_id")) fail(NOT_READY_0044, 503, "not_ready");
       let val = f === "class_id" || f === "sci_class_id" ? (await refsOf(tx, ws, cid, { class_id: body.value })).class_id
+        : f === "status" && kind === "undo" && body.value === "paused" && e.status === "left" ? (openPause(await movesOf(tx, cid, sid)) ? "paused" : "active") // 휴회한 채 그만둔 것을 되돌리면 다시 휴회 중
         : f === "status" ? (body.value === "left" ? "left" : body.value === "active" ? (e.status === "paused" ? fail(PAUSE_MSG) : "active") : fail("수강 상태는 active·left 입니다."))
         : f === "note" ? strIn(body.value, 500, "메모는", String(e.note ?? "")) : f === "prev_class" ? strIn(body.value, 20, "지난 반은", String(e.prev_class ?? ""))
         : f === "homeroom_staff_id" ? await staffOf(tx, ws, body.value) : scores({ [f]: body.value })[f];
@@ -184,10 +188,15 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     const follow = turned ? followed(await followRecords(tx, ws, me.email, cid, sid, was)) : {}; // 새 반이 된 날의 기록이 새 반을 따라간다(lib/class_follow.ts)
     // 휴회한 채 그만둔 학생을 다시 수강하면 열린 휴회도 오늘 복귀로 닫는다 — 안 닫으면 반편성은 '수강 중', 날짜로 보는 화면(주간 기록 · 석차)은 '휴회'로 갈린다
     if (e.status === "left" && v.status === "active") {
-      const open = pausePeriods(await movesOf(tx, cid, sid)).at(-1);
-      if (open && !open.end) {
-        await addMove(tx, me.email, { course_id: cid, student_id: sid, on_date: day && day > open.start ? day : day ? open.start : kstToday(), from_class: v.class_id, to_class: v.class_id, kind: "복귀", note: "다시 수강" });
+      const open = openPause(await movesOf(tx, cid, sid));
+      if (open) {
+        await addMove(tx, me.email, { course_id: cid, student_id: sid, on_date: day && day > open.start ? day : day ? open.start : kstToday(), from_class: v.class_id, to_class: v.class_id, kind: "복귀", note: BACK_NOTE });
       }
+    }
+    // 그 다시 수강을 되돌리면 함께 적었던 복귀 줄도 뺀다(남으면 앞의 그만둠까지 되돌렸을 때 휴회가 사라진다)
+    if (kind === "undo" && e.status === "active" && v.status === "left") {
+      const b = (await movesOf(tx, cid, sid)).filter((m) => m.kind === "휴회" || m.kind === "복귀").at(-1);
+      if (b?.kind === "복귀" && b.note === BACK_NOTE) await tx`delete from class.class_moves where id = ${b.id}`;
     }
     // 바뀐 내역: 누가·언제·어느 과정에서·무엇을 무엇에서 무엇으로(반은 그때 이름). 바뀐 것이 없어도 한 줄 남긴다(전과 같음 — 실전특강 '처음 알려진 해'가 읽음)
     const changes: Record<string, [unknown, unknown]> = {};

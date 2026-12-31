@@ -330,6 +330,15 @@ Deno.test({ name: "그만둔 날: 되돌리기: 그만둠을 되돌리면 사이
   await sql`delete from class.enrollments where student_id = ${s}`; await sql`delete from class.class_moves where student_id = ${s}`;
 }});
 
+Deno.test({ name: "그만둔 날: 되돌리기: 휴회한 채 그만둔 것을 되돌리면 다시 휴회 중 · 다시 수강까지 되돌린 뒤에도", ...opts, fn: async () => {
+  const p = await kid("쉼되", Q.A), kinds = async () => (await moves(p)).map((m) => m[3]);
+  ok200(await W("owner", "classPause", { course_id: Q.c, student_id: p, from_ver: (await enr(p)).ver, paused: true, on_date: day(-9) })); ok200(await st(p, "left", day(-7)));
+  ok200(await undo(p)); eq([(await enr(p)).status, await kinds()], ["paused", ["휴회", "그만둠", "바로잡음"]]);
+  ok200(await undo(p)); eq((await enr(p)).status, "left"); ok200(await st(p, "active", day(-2))); eq((await kinds()).at(-1), "복귀");
+  ok200(await undo(p)); eq([(await enr(p)).status, (await kinds()).includes("복귀")], ["left", false]);
+  await sql`delete from class.enrollments where student_id = ${p}`; await sql`delete from class.class_moves where student_id = ${p}`;
+}});
+
 Deno.test({ name: "그만둔 날: 리포트: 지난 기간 리포트를 나중에 만들어도 그 학생이 듦 · 만든 리포트는 뒤에 그만둔 날을 앞으로 적어도 사람과 등수가 그대로", ...opts, fn: async () => {
   await sql`delete from class.class_moves where student_id = ${Q.가}`; await sql`update class.enrollments set class_id = ${Q.A} where student_id = ${Q.가}`;
   const make = async (name: string) => { const w = (await O("reportSets", { term_id: Q.t1 })).terms.find((x: J) => x.id === Q.t1).weeks; return (await O("reportSetSave", { term_id: Q.t1, name, mocks_only: false, from: { term_id: Q.t1, on: w[0].from }, to: { term_id: Q.t1, on: w.at(-1).to }, mock_ids: [], target: "all" })).made.no as number; };
