@@ -6,7 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { NO_PT } from "../../shared/core/adm_pt";
 import { api } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
-import { errMsg, nw, ymd } from "../../shared/ui/ui";
+import { errMsg } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { QChip } from "../../shared/ui/qchips";
 import type { Col } from "../../shared/ui/table";
@@ -21,7 +21,7 @@ import { asgOpenFor } from "./assignments";
 import { sameTab } from "./iqstate";
 import { diagMainBtn, reupLink } from "./upload";
 import { askChip } from "./owner";
-import { noTermCol } from "./nograde";
+import { dayCell, noTermCol } from "./nograde";
 
 /** 지원학교 칸: 정했으면 이름, 아니면 '미정' — 작업공간 A 와 같은 말 · 같은 모양(총괄 결정 E3, 12-17) */
 export const targetCell = (r: { target_school: string }): TemplateResult | string =>
@@ -30,6 +30,8 @@ export const targetCell = (r: { target_school: string }): TemplateResult | strin
 export const classCell = (r: Row): TemplateResult | string => r.class_group || html`<span class="note">미정</span>`;
 /** 160점으로 채점한 줄 — 점수와 동점일 때 보는 성적은 칸을 나눔(한 칸에 한 종류). 주의(영어·국어·사회 B 이하)는 그림 글자 대신 '성적 주의' 칸의 알약 */
 const scored = (r: Row) => r.last?.engine === "foreign" && r.last.total != null;
+/** 동점일 때 보는 네 성적: 좁은 화면(1280)에서 표가 넘칠 때만 학기 사이에서 두 줄로('미정-미정- / 미정-미정') — 한 줄로 묶으면 표가 카드 밖으로 나갔다. wbr 는 넓은 화면의 한 줄 규칙도 어기고 접혀 쓰지 않는다 */
+const tie2 = (tb: string) => { const g = foTie(tb).split("-"), a = g.slice(0, 2).join("-"), b = g.slice(2).join("-"); return b ? html`${one(`${a}-`)}${one(b)}` : one(a); };
 const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;
 
 /** 원본 목록 정렬 순서(160점 → 동점자 앞 4칸) 그대로의 차례 번호 — 공용 표가 숫자로 정렬하게 */
@@ -54,11 +56,11 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
     { key: "p", label: "생기부 점수", num: true, high: true, value: (r) => rank.get(r.track_id) ?? null,
       cell: (r) => (scored(r) ? html`<b>${one(foPt(r.last!.total!))}</b>` : html`<span class="note">${r.last?.engine === "foreign" ? NO_PT : "진단 전"}</span>`) },
     noTermCol,
-    { key: "tb", label: TIE, value: (r) => (scored(r) ? foTie(r.tb_string ?? "") : null), cell: (r) => (scored(r) ? html`<span title=${tieTitle(r.tb_string ?? "")} style="white-space:nowrap">${foTie(r.tb_string ?? "")}</span>` : DASH) },
+    { key: "tb", label: TIE, value: (r) => (scored(r) ? foTie(r.tb_string ?? "") : null), cell: (r) => (scored(r) ? html`<span title=${tieTitle(r.tb_string ?? "")}>${tie2(r.tb_string ?? "")}</span>` : DASH) },
     // 이 학생 생기부가 맞는지(이름 · 학교)와 성적 주의는 다른 것이라 칸을 나눔(한 칸에 한 가지, 12-30)
     { key: "ck", label: "생기부 확인", value: (r) => (scored(r) && r.last!.owner_ask ? 1 : null), cell: (r) => (scored(r) && r.last!.owner_ask ? one(askChip()) : DASH) },
     { key: "al", label: "성적 주의", value: (r) => (scored(r) && r.alert ? 1 : null), cell: (r) => (scored(r) && r.alert ? html`<span class="chip bad" title="영어 B 이하 또는 국어·사회 B 이하">주의</span>` : DASH) },
-    { key: "d", label: "진단일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? nw(ymd(r.last!.created_at)) : DASH) },
+    { key: "d", label: "진단일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? dayCell(r.last!.created_at) : DASH) },
     // 한 칸에 한 종류(작업공간 A 생기부 목록과 같은 꼴, 총괄 msg_c95a9ad83beb 2): [생기부 올리기] · [진단하기] 칸은 거름과 상관없이 늘 두고, 못 하는 줄은 빈칸(총괄 msg_8a37a6466e00 1).
     //   보는 일 = [생기부 원본] 칸 글 링크. 다시 올리기는 학생 화면 [생기부] 탭(foreign_record.ts) — 글자가 짧은 줄은 그리로 가는 링크를 '생기부 올리기' 칸에(항목 117 점검 63)
     { key: "up", label: "생기부 올리기", act: true, value: () => "", cell: (r: Row) => (canUp(r) ? diagMainBtn(app, r) as TemplateResult : canReup(r) ? reupLink(app, r) : DASH) },
