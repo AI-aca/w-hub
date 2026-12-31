@@ -514,7 +514,8 @@ test("학급별 통계: 점수 칸 머리를 처음 누르면 높은 학급부�
     await expect(cls.locator("tbody tr").first()).toContainText("가상다반");
     await expect(cls.locator("tbody tr").last()).toContainText("가상나반");
     await cls.evaluate((e) => e.scrollIntoView({ block: "center" }));
-    await prShot(page, 933, "sort-class-stats");
+    await prShot(page, 936, "zero-class-stats");
   })).toEqual([6, 2, 2, 0]);
-  await expect(page.locator("svg[aria-label$='학급별 평균 점수']"), "막대도 0점").toContainText("0점");
+  const bars = page.locator("svg[aria-label$='학급별 평균 점수']");
+  await expect(bars.locator("text", { hasText: /^0(\.0)?점$/ }), "막대도 0점").toHaveCount(1);
 });
