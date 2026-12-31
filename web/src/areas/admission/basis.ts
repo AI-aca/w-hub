@@ -8,7 +8,7 @@
 //   주소: #/<작업공간>/admission/<학생 id>/basis[/<결과 번호>]
 import { numText as nt } from "../../shared/core/numtext";
 import { html, nothing, type TemplateResult } from "lit-html";
-import { ptText } from "../../shared/core/adm_pt";
+import { NO_BASIS, ptText } from "../../shared/core/adm_pt";
 import { api } from "../../shared/core/api";
 import { admGo } from "../../shared/core/route";
 import { errMsg, ymdhm } from "../../shared/ui/ui";
@@ -29,7 +29,7 @@ import { askNote } from "./owner";
 interface Card { title: string; range?: string; quote: unknown[]; /** 점수 · 배점은 입시 관리 권한에만 옴 */ max?: number; score?: number; desc?: string; remaining?: number }
 interface BasisResp {
   list: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; created_at: string }[];
-  basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; owner_ask?: boolean; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean; shortage?: string[] } | null;
+  basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; no_terms?: string[]; owner_ask?: boolean; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean; shortage?: string[]; /** 점수도 근거도 빈 옮겨 온 기록 — 카드 대신 한 줄 */ none?: boolean } | null;
 }
 /** 결과 고르기 한 줄의 이름: 날짜 · 반영 학기 · 점수 · 어디서 채점 */
 const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옮겨 온 채점 결과" : TERM_UP[x.stage] ?? x.stage} · ${ptText(x.total)}${x.missing_terms ? " · 성적 없는 학기 있음(만점으로 침)" : ""}`;
@@ -104,7 +104,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
       <div class="cb bs-rep">${b.report.trim() ? noPicText(b.report).split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">종합 평가가 없습니다.</span>`}
         ${b.shortage?.length ? html`<p class="note" aria-label="사례 부족 분류" style="margin:var(--sp-2) 0 0"><b>사례 부족 분류:</b> ${b.shortage.join(" · ")} — 합격생 문장을 더 모으면 채워집니다.</p>` : nothing}</div></div>
     <div class="card" aria-label="30개 세부 항목별 채점 주요 근거"><div class="ch"><h3>30개 세부 항목별 채점 주요 근거</h3>${b.recomputed ? html`<span class="chip info" title=${RECOMP}>다시 계산함</span>` : nothing}</div>
-      <div class="cb">${b.recomputed ? html`<p class="note" style="margin:0 0 var(--sp-2)">${RECOMP}</p>` : nothing}${b.cards.length ? AREAS.map(([name, from, to]) => html`<h4 class="bs-area">${name}</h4><div class="bs-grid">${b.cards.slice(from, to).map((c) => card(c))}</div>`) : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
+      <div class="cb">${b.recomputed ? html`<p class="note" style="margin:0 0 var(--sp-2)">${RECOMP}</p>` : nothing}${b.cards.length ? AREAS.map(([name, from, to]) => html`<h4 class="bs-area">${name}</h4><div class="bs-grid">${b.cards.slice(from, to).map((c) => card(c))}</div>`) : html`<div class="empty">${b.none ? NO_BASIS : "근거 자료를 읽지 못했습니다."}</div>`}</div></div>
   </div>`);
 }
 

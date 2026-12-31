@@ -10,8 +10,9 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { sameVer, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, str, strIn } from "../../lib/util.ts";
 import { ITEM_NO, R9 } from "../../lib/mock_calc.ts";
-import { clearOldLink, DEF_AREAS, DEF_CUTS, examOf, fillBlankGrades, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
-import { areasIn, convIn, dupRound, ensureSections, lockRound, MAX_CUTS, MAX_ITEMS, numOrNull, roundOf, setLog, yearOf } from "../../lib/mock_setup.ts";
+import { areasOf, clearOldLink, convOf, DEF_AREAS, DEF_CUTS, examOf, fillBlankGrades, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
+import { areaListed, areasIn, convIn, dupRound, ensureSections, lockRound, MAX_CUTS, MAX_ITEMS, numOrNull, roundOf, setLog, yearOf } from "../../lib/mock_setup.ts";
+import { tell, tellLines, tellOdd } from "../../lib/mock_tell.ts";
 import { ownPart } from "../../lib/mock_own.ts";
 import setupActions from "./setup.ts";
 import cutActions from "./setup_cut.ts";
@@ -24,11 +25,11 @@ export interface ItemIn { id: number | null; no: string; area: string; max: numb
 export function itemsIn(raw: unknown, areas: string[], s: Subj): ItemIn[] {
   const list = Array.isArray(raw) ? raw : [];
   if (list.length > MAX_ITEMS) fail(`${SUBJ_KO[s]} 문항은 ${MAX_ITEMS}개까지입니다.`);
+  areaListed(list, areas, s);
   return list.map((x: Record<string, unknown>, i) => {
     const no = strIn(x?.no, 20, "문항번호는");
     if (!ITEM_NO.test(no)) fail(`${SUBJ_KO[s]} ${i + 1}번째 문항번호 '${no}' 는 1 또는 1-1 형식으로 입력하세요.`);
     const area = str(x?.area, 30);
-    if (area && !areas.includes(area)) fail(`${SUBJ_KO[s]} 문항 ${no} 의 영역 '${area}' 이 영역 목록에 없습니다.`);
     const max = Number(x?.max ?? 0);
     if (!Number.isFinite(max) || max < 0 || max > 999) fail(`${SUBJ_KO[s]} 문항 ${no} 의 배점이 올바르지 않습니다.`);
     return { id: x?.id == null || x?.id === "" ? null : numIn(x.id, "문항 번호"), no, area, max: Math.round(max * 10) / 10 };
@@ -123,7 +124,9 @@ export default [
       for (const [i, c] of cuts.entries()) await tx`insert into assess.cutoffs (assessment_id, name, sort) values (${e.id}, ${c.name}, ${i})`;
       await setLog(tx, e.id, "exam_create", null, { school_year: year, round, title, copy_from: src ? Number(body.copy_from) : null }, me.email);
       await log(tx, me.email, "모의 시험 만들기", { id: e.id, school_year: year, round, copy_from: body.copy_from ?? null }, ws, AREA);
-      return { ok: true, id: e.id };
+      const at = { config: config as never }, conv = convOf(at);
+      const t = tell(src ? src.items : { math: [], sci: [] }, { math: areasOf(at, "math"), sci: areasOf(at, "sci") }, conv);
+      return { ok: true, id: e.id, about: tellLines(t, conv), odd: tellOdd(t) };
     },
   }),
 

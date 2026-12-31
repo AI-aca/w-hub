@@ -436,4 +436,28 @@ Deno.test({ name: "학년: 엑셀로 만든 새 시험은 시행일이 없어 �
   for (const r of entryWas) await sql`update people.students set entry_year = ${r.entry_year} where id = ${r.id}`;
 }});
 
+Deno.test({ name: "만든 직후 알림: 환산 만점 · 영역이 빈 문항 수(막지 않음) · 목록에 없는 영역은 몇 개인지 알리고 막음 · 앞 차수 복사도 같음", ...opts, fn: async () => {
+  const y = 2035, rows = [{ name: "가온", center: (await sql`select c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${S.가온}`)[0].name, m: [1, 1, 1], s: [1] }];
+  const items = { math: [{ no: "1", area: "대수", max: 60 }, { no: "2", area: "기하", max: 40 }, { no: "3", area: "", max: 5 }], sci: [{ no: "1", area: "물리", max: 100 }] };
+  const b = base(rows, { school_year: y, round: 1, items }), c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+  eq([c.errors, c.about.length], [[], 2]);
+  ok(c.about[0].startsWith("환산 만점은 186.7점입니다") && c.about[1].startsWith("영역이 빈 문항 1개(수학 1)"), JSON.stringify(c.about));
+  ok(c.about.every((x: string) => c.notes.includes(x)), "미리보기에도 같은 글");
+  const r = ok200(await W(T["imp-adm"], "mockImport", { ...b, expect: expectOf(c) }));
+  eq(r.about, c.about, "넣은 뒤 결과에도 같은 글");
+  eq(ok200(await W(T.owner, "mockGet", { id: r.exam_id })).exam.conv, { math: "1.2", sci: "2/3" }, "비율은 바꾸지 않음");
+  const again = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+  eq([again.exists, again.about], [true, []], "점수만 덮어쓸 때는 알리지 않음");
+  const cp = ok200(await W(T["imp-ed"], "mockCreate", { school_year: y, round: 2, title: "가상 복사", copy_from: r.exam_id }));
+  eq([cp.about, cp.odd], [c.about, true], "앞 차수 복사");
+  const blank = ok200(await W(T["imp-ed"], "mockCreate", { school_year: y, round: 3, title: "가상 빈 시험" }));
+  eq([blank.about, blank.odd], [[], false], "문항이 없으면 만점을 말하지 않음");
+  const half = ok200(await W(T["imp-adm"], "mockImportCheck", { ...b, round: 3, subj: "math", rows: rows.map((x) => ({ ...x, s: [] })) }));
+  eq([half.errors, half.about.length, half.about[0]?.startsWith("영역이 빈 문항 1개(수학 1)")], [[], 1, true], "한 과목만 넣으면 안 넣은 과목은 지금 시험의 문항으로(파일의 과학 만점으로 환산 만점을 말하지 않음)");
+  const off = { math: [{ no: "1", area: "확률", max: 10 }, { no: "2", area: "확률", max: 10 }, { no: "3", area: "대수", max: 10 }], sci: items.sci };
+  const bad = ok200(await W(T["imp-adm"], "mockImportCheck", { ...b, round: 4, items: off }));
+  eq(bad.errors, ["수학 문항 2개의 영역이 영역 목록에 없습니다: 1번 '확률', 2번 '확률'."]);
+  const add = await W(T["imp-ed"], "mockItemAdd", { id: blank.id, subject: "math", items: off.math });
+  eq([add.status, add.json.error], [400, bad.errors[0]], "문항 줄 더하기도 같은 글");
+}});
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
