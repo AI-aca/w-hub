@@ -1,11 +1,13 @@
 // 실전특강 반편성 읽기(classBoard, 짜임 문서 5절 · 부록 A6): 보기 now = 지금 반(반마다 학생 카드 · 반 이력) · next = 새학기 반 나누기(이번 학기 합친 석차순 명단 + 다음 학기 반 칸).
 // next 의 next_class·next_paused = 새학기 예정(class.next_places, areas/class/next.ts), 반 칸 count = 예정 인원, warnings = 정원 넘침(막지 않음 — 기록표와 같음).
 // 반 = 기준일(기본 오늘)의 반(반 이력, lib/class_on.ts). 석차·최종 = 결과의 합친 석차(areas/weekly/dashboard.ts groupRank — 묶음 = classes.rank_grp, 비면 반 혼자).
+//   같은 과정이면 명단은 다음 학기 시작 전날까지로 본다 — 시작한 뒤에 열어도 이번 학기의 반 · 석차가 보이고, 새 학기에서 빠진 학생에게 뒤늦게 예정을 넣을 수 있게. 반이 없는 수강생도 넣는다(now_class null).
 // 석차·점수는 성적(실전특강 평가) 영역 열람이 있을 때만 준다(now 는 없으면 null, next 는 석차가 본체라 403).
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { accessMap, requireArea } from "../../lib/perm.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
+import { dropTexts } from "../../lib/class_drop.ts";
 import { classFor, classOn, fixesOf, type Member, membersOf, pausedOn } from "../../lib/class_on.ts";
 import { splitOn } from "../../lib/class_sci.ts";
 import { sciAfter } from "../../lib/class_sci_move.ts";
@@ -53,7 +55,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       if (body.course_id != null && body.course_id !== "" && Number(body.course_id) !== t.course_id) fail("이 과정의 학기가 아닙니다.");
       const view = str(body.view, 8) || "now";
-      const on = body.on_date == null || body.on_date === "" ? kstToday() : ymdDate(body.on_date);
+      let on = body.on_date == null || body.on_date === "" ? kstToday() : ymdDate(body.on_date);
       if (view === "now") {
         const split = await splitOn(tx, t.course_id);
         const scores = !!(await accessMap(tx, me))[ws]?.scores_weekly;
@@ -88,13 +90,18 @@ export default [
       await requireArea(tx, me, ws, "scores_weekly", "viewer");
       const nt = await termOf(tx, ws, body.next_term_id);
       if (nt.id === t.id) fail("다음 학기를 고르세요(이번 학기와 같습니다).");
-      const split = await splitOn(tx, t.course_id), nsplit = nt.course_id === t.course_id ? split : await splitOn(tx, nt.course_id);
+      const same = nt.course_id === t.course_id;
+      const [lim] = await tx`select (starts_on - 1)::text as d from class.terms where id = ${nt.id}`;
+      if (same && lim?.d && on > (lim.d as string)) on = lim.d as string;
+      const split = await splitOn(tx, t.course_id), nsplit = same ? split : await splitOn(tx, nt.course_id);
       const [mem, R, plans] = await Promise.all([
         membersOf(tx, t.course_id), ranksOf(tx, t, on),
         tx`select student_id::text as sid, class_id::int as class_id,${nsplit ? tx` sci_class_id::int as sci_class_id,` : tx``} paused, applied_at::text as applied_at, note from class.next_places where term_id = ${nt.id}`,
       ]);
       const planOf = new Map(plans.map((p) => [p.sid as string, p]));
-      const live = [...mem].filter(([, m]) => m.e.status !== "left" && classOn(m.e, m.moves, on) != null);
+      // 앞서 다른 새 학기에서 이미 빠진 학생(on 까지의 빈 반 줄)은 반이 없어도 싣지 않는다
+      const gone = same ? await dropTexts(tx, t.course_id) : new Map<string, { on: string }>();
+      const live = [...mem].filter(([sid, m]) => m.e.status !== "left" && (classOn(m.e, m.moves, on) != null || (same && !((gone.get(sid)?.on ?? "9999") <= on))));
       const names = await studentsOf(tx, live.map(([sid]) => sid));
       const rows = live.map(([sid, m]) => {
         const rk = R.get(sid);

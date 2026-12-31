@@ -15,6 +15,7 @@ import { type Change, logChanges, mustOwn, mustOwnMove, mustOwnTo, ownClasses, o
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { addMove, joinDateOk, joinFrom, movesOf, pausePeriods, ready0038 } from "../../lib/class_move.ts";
+import { dropTexts } from "../../lib/class_drop.ts";
 import { fixesOf, type MoveRow } from "../../lib/class_on.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { ready0060, splitOn } from "../../lib/class_sci.ts";
@@ -52,6 +53,8 @@ async function roster(tx: Tx, courseId: number, term?: number) {
            ${r38 ? tx`exists (select 1 from class.class_moves m where m.course_id = e.course_id and m.student_id = e.student_id ${r60 ? tx`and m.track is null` : tx``})` : tx`false`} as moved
     from class.enrollments e join people.students s on s.id = e.student_id
     where e.course_id = ${courseId} order by s.name, s.name_no`;
+  const gone = await dropTexts(tx, courseId); // 새 학기에서 빠진 학생: 그 줄에만 dropped(읽는 글)를 싣는다
+  for (const r of rows) { const g = gone.get(r.student_id as string); if (g) r.dropped = g.text; }
   // join = 이력 없는 학생(moved 거짓)의 첫 반을 넣을 때 들어온 날을 묻는 학기의 시작일(물을 일이 없으면 null)
   return { ok: true, ...(split ? { split_sci: true } : {}), rows, join: await joinFrom(tx, courseId), same: await sameNames(tx, courseId), schools: await schoolNames(tx, courseId) };
 }
