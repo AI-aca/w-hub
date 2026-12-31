@@ -1,4 +1,4 @@
-// 내신 › 학생별 추이: 한 시험에 상세 과목이 둘인 학생은 상세 과목마다 한 줄(둘째 점수도 보임) · 하나뿐이거나 없는 학생은 한 줄 그대로 · 한쪽만 결시.
+// 내신 › 학생별 점수 변화: 한 시험에 상세 과목이 둘인 학생은 상세 과목마다 한 줄(둘째 점수도 보임) · 하나뿐이거나 없는 학생은 한 줄 그대로 · 한쪽만 결시.
 // 자료는 모두 지어낸 가상 자료. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 naesin_detail/.
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";

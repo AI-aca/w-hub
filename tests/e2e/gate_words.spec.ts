@@ -2,6 +2,7 @@
 // 처음 온 선생님이 '무엇을 기다리는지 · 누구에게 말하는지 · 다음에 무엇을 하는지'를 화면 글만 보고 아는지. 가상 계정만(시험 DB).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -86,4 +87,32 @@ test("탭이 다시 보이면 곧바로 확인 — 차단되면 그 글로 바�
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // 대기 화면을 떠났으니 더 부르지 않는다
   await page.waitForTimeout(500);
   expect(calls).toBe(1);
+});
+
+test("쓰던 중에 차단되면 만료가 아니라 차단됐다는 것과 누구에게 말할지 알림 · [다른 계정으로 로그인]은 로그인 화면으로", async ({ page, request }) => {
+  const email = "gate-live@test.kr", memberships = [{ workspace_id: "weiz", area: "students", role: "editor", center_ids: null }], box = page.locator(".gatebox");
+  await ownerCall(request, "userSave", { email, name: "가상쓰던분", status: "approved", memberships });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, "가상쓰던분");
+  const menu = page.getByRole("navigation", { name: "메뉴" });
+  await expect(menu).toBeVisible();
+  await ownerCall(request, "userSave", { email, name: "가상쓰던분", status: "blocked", memberships });
+  await menu.getByRole("link", { name: "학생", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "사용할 수 없는 계정" })).toBeVisible({ timeout: 15_000 });
+  await expect(box).toContainText(email);
+  await expect(box).toContainText("이 계정은 차단되었습니다.");
+  await expect(box).toContainText("다시 쓰려면 관리자에게 요청하세요.");
+  await expect(page.locator("#toasts")).not.toContainText("만료");
+  await prPhoto(page, 891, "blocked");
+  await fits(page);
+  await box.getByRole("button", { name: "다른 계정으로 로그인" }).click();
+  await expect(page.getByRole("heading", { name: "로그인", exact: true })).toBeVisible();
+  // 그 자리에서 다른 계정으로 들어온 뒤 로그아웃: 앞 계정의 차단 표시가 남지 않아 로그인 값을 지우고 로그인 화면으로(남으면 값을 둔 채 화면만 다시 불러왔다)
+  await loginAs(page, "owner@test.kr", "가상원장");
+  await expect(menu).toBeVisible();
+  await page.getByRole("button", { name: "내 계정" }).click();
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await expect(page.getByRole("heading", { name: "로그인", exact: true })).toBeVisible({ timeout: 15_000 });
+  expect(await page.evaluate(() => localStorage.getItem("whub_token"))).toBeNull();
 });

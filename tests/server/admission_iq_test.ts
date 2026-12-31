@@ -406,7 +406,7 @@ Deno.test({ name: "끝낸·보관 학생: 만들기·초기화·학생 답 저�
     for (const a of ["admIqAi", "admIqReset"]) {
       const r = await W(T.ad, a, { track_id: K.A, kind: "record", req: "d1", redo: true });
       eq([r.status, r.json.code], [409, "track_done"], a);
-      ok(/끝낸 학생/.test(r.json.error) && !/숨/.test(r.json.error));
+      ok(/입시를 끝냈거나/.test(r.json.error) && !/숨/.test(r.json.error));
     }
     ok200(await W(T.vw, "admIqGet", { track_id: K.A }));
     let err: J = {};

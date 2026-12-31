@@ -169,7 +169,7 @@ export function ownCells(app: App, area: "class" | "scores_weekly"): Cell[] | nu
 }
 /** 다른 학기에만 맡은 칸이 있는 선생님(총괄 결정 12-31): 이 학기의 시간표 · 복습 점수 · 회차 빼기를 고칠 수 없다(서버 mustTeach 와 같음) */
 export const noneHere = (app: App, area: "class" | "scores_weekly"): boolean => ownCells(app, area)?.length === 0;
-/** 이 학기의 수업 칸 모두(날짜별 회차 — 휴강 빼고 · 요일 틀) */
+/** 이 학기의 수업 칸 모두(날짜별 수업 — 휴강 빼고 · 요일별 시간표) */
 const termCells = (): Cell[] => [...(S.term?.sessions ?? []).filter((x) => x.kind === "class").flatMap((x) => x.cells), ...(S.term?.slots ?? []).flatMap((x) => x.cells)];
 /** 이 반 이 과목을 맡은 선생님 이름(여럿이면 모두, 없으면 "") */
 export const teachersOf = (classId: number, subjectId: number): string =>

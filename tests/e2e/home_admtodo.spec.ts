@@ -105,7 +105,7 @@ test("할 일이 있을 때: 작업공간 A 자소서 · 면접 — 홈 수 = �
   // 첨삭·답 확인 기록이 아직 없으므로 최종제출(학생 글 있음)·답 있음 학생이 모두 대기(시각 규칙은 서버 시험 home_test 가 자세히 본다)
   for (const [name, n, path, who] of [["자소서 · 첨삭 대기", 2, "essay", "가상할일가"], ["면접 · 내가 볼 답이 있는 학생", 1, "interview", "가상할일라"]] as [string, number, string, string][]) {
     await page.goto("/#/weiz/home");
-    await expect(todo(page, name)).toContainText(`${n}건`);
+    await expect(todo(page, name)).toContainText(`${n}명`);
     await expect(todo(page, name).locator(".ht-list a")).toHaveCount(n);
     await sameAsList(page, "weiz", name, n, path, "rw", path === "essay" ? "첨삭 대기" : "내가 볼 답이 있는 학생", path === "essay" ? ["가상할일가", "가상할일나"] : ["가상할일라"]);
     // 줄 하나를 누르면 그 학생의 그 화면(자소서 편집창 · 면접 탭)

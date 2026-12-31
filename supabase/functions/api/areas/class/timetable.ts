@@ -117,7 +117,7 @@ async function fillWeek(tx: Tx, ws: string, me: { email: string }, t: { id: numb
   //   (다른 반만 든 회차에 붙이면 그 반이 같은 시각 두 회차에 들어간다). 시간대의 반은 복사되는 칸(숨기지 않은 반)만 본다.
   //   맞는 회차가 있으면 새로 만들지 않고, 그 시간대의 빠진 반 칸만 채운다(이미 있는 반 칸은 그대로). 휴강 회차는 보지 않는다(따로 고침)
   await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}`}))`;
-  for (const s of slots) timesIn(s.start_t, s.end_t, `요일 틀의 ${"일월화수목금토"[s.weekday]}요일 시간대를 먼저 고치세요. `); // 뒤바뀐 시간대가 회차로 퍼지지 않게
+  for (const s of slots) timesIn(s.start_t, s.end_t, `요일별 시간표의 ${"일월화수목금토"[s.weekday]}요일 시간대를 먼저 고치세요. `); // 뒤바뀐 시간대가 회차로 퍼지지 않게
   const ons = [...new Set(slots.map((s) => ymdDate(dates[String(s.weekday)])))];
   const had = new Map<string, number[]>();
   for (const r of await tx`select id::int as id, on_date::text as on_date, start_t::text as start_t, end_t::text as end_t from class.sessions

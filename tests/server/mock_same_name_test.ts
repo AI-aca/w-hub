@@ -93,7 +93,7 @@ Deno.test({ name: "엑셀: 번호와 이름이 어긋난 줄 · 없는 번호 ·
   ok((await why({ name: "쌍영이", sid: S.a0 })).includes("그 학생 번호는 쌍영일 (1) 학생입니다"));
   ok((await why({ name: "쌍영일", sid: "00000000-0000-4000-8000-000000000000" })).includes("명부에 없습니다"));
   ok((await why({ name: "쌍영일", sid: "망가진 번호" })).includes("명부에 없습니다"));
-  ok((await why({ name: "쌍보관 (1)", sid: S.d0 })).includes("보관한 학생"));
+  ok((await why({ name: "쌍보관 (1)", sid: S.d0 })).includes("명단에서 뺀 학생"));
   ok((await why({ name: "쌍영일 (2)" })).includes("괄호 숫자"));
   ok((await why({ name: "숫자이름1" })).includes("정할 수 없는"));
   ok((await why({ name: "쌍영일 (1)", sid: S.a0 })) === "" , "맞는 줄은 들어감");

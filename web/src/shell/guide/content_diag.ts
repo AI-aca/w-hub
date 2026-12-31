@@ -26,13 +26,13 @@ export const DIAG_MENUS: Record<string, MenuGuide> = {
     { id: "d-class", title: "학년·학급 정하기 — 처음 한 번", need: { area: "bank", role: "admin" }, steps: [
       { text: "왼쪽 맨 아래 [온라인 진단 설정]을 누르면 [학급 목록] 탭이 열립니다.", clip: "dg-cls-1", go: to("settings") },
       { text: "[새 학년 이름]에 학년(예: 중2)을 쓰고 [학년 추가]를 누릅니다.", clip: "dg-cls-2", go: to("settings") },
-      { text: "[+ 1개 학급]으로 줄을 추가해 학급 이름을 위에서부터 차례대로 씁니다. 미달반은 그 칸을 켜면 학급 추천에서 빠집니다.", clip: "dg-cls-3", go: to("settings") },
-      { text: "머리의 [저장]을 누릅니다. 입장 코드 발급·수동 입력의 학급 칸에 이 학급들이 나옵니다.", clip: "dg-cls-4", go: to("settings") },
+      { text: "[+ 1개 학급]으로 줄을 추가해 학급 이름을 위에서부터 차례대로 씁니다. 미달반 칸을 켜면 총점이 가장 낮은 학급 평균의 70%보다 낮을 때만 그 반을 추천합니다.", clip: "dg-cls-3", go: to("settings") },
+      { text: "머리의 [저장]을 누릅니다. 입장 코드 발급·점수 직접 넣기의 학급 칸에 이 학급들이 나옵니다.", clip: "dg-cls-4", go: to("settings") },
     ] },
     { id: "d-take", title: "학생에게 시험 보게 하기 — 입장 코드", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 [응시 관리]를 누르고 머리의 [+ 입장 코드 발급]을 누릅니다. 왼쪽 위 시험지 아래의 같은 단추도 같은 창을 엽니다.", clip: "dg-take-1", go: to("sessions") },
       { text: "[응시자 이름]을 쓰고 [학년]·[학급(있으면)]을 고른 뒤 [발급]을 누릅니다. 이름은 학생이 입장할 때 넣는 이름과 같아야 합니다.", clip: "dg-take-2", go: to("sessions") },
-      { text: "입장 코드는 이 창에서 한 번만 크게 보입니다. 학생에게 알려 준 뒤 [확인]을 누르면 목록에 '발급함'으로 나옵니다.", clip: "dg-take-3", go: to("sessions") },
+      { text: "입장 코드는 이 창에서 한 번만 크게 보입니다. 학생에게 알려 준 뒤 [확인]을 누르면 목록에 '코드 줌'으로 나옵니다.", clip: "dg-take-3", go: to("sessions") },
       { text: "시험 보는 PC 에서는 '응시 화면 주소'를 열어 둡니다. 이 PC 에서 바로 보게 하려면 [이 PC에서 응시 시작]을 누르고 [로그아웃하고 응시 화면으로]를 누릅니다(그대로 있으려면 [취소]).", clip: "dg-take-4", go: to("sessions") },
     ] },
     { id: "d-student", title: "학생이 시험 보는 법 — 응시 화면(학생에게 보여 주기)", need: { area: DG, role: "editor" }, steps: [
@@ -43,13 +43,13 @@ export const DIAG_MENUS: Record<string, MenuGuide> = {
     ] },
     { id: "d-grade", title: "채점하고 확정하기", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 [채점 관리]를 누르고 위 [채점 중]을 누르면 아직 확정하지 않은 응시만 남습니다. 처음에는 '최근 1개월만'이 켜져 있습니다(최근 1개월에 본 시험이 없으면 꺼져 있습니다).", clip: "dg-grade-1", go: to("grading") },
-      { text: "줄의 [채점하기]를 누르면 문항별 학생 답·정답·판정이 창에 나옵니다. 빈 점수(서술형 등)를 넣고 [저장]을 누릅니다.", clip: "dg-grade-2", go: to("grading") },
-      { text: "빈 점수가 없으면 [확정]을 누릅니다. AI 키가 있으면 [AI 채점 다시 하기]로 서술형을 다시 매기고, '끝나면 바로 확정'을 켜 두면 빈 점수가 없을 때 바로 확정됩니다.", clip: "dg-grade-3", go: to("grading") },
+      { text: "줄의 [채점하기]를 누르면 문항별 학생 답·정답·판정이 창에 나옵니다. 빈 점수(주관형 등)를 넣고 [저장]을 누릅니다.", clip: "dg-grade-2", go: to("grading") },
+      { text: "빈 점수가 없으면 [확정]을 누릅니다. AI 키가 있으면 [AI 채점 다시 하기]로 주관형을 다시 매기고, '끝나면 바로 확정'을 켜 두면 빈 점수가 없을 때 바로 확정됩니다.", clip: "dg-grade-3", go: to("grading") },
     ] },
-    { id: "d-manual", title: "종이 시험 점수 넣기 — 수동 입력", need: { area: DG, role: "editor" }, steps: [
-      { text: "왼쪽 [수동 입력]을 누르고 [이름]을 쓴 뒤 [학년]을 고릅니다. [학급] 칸에는 그 학년의 등록 학급만 나옵니다.", clip: "dg-man-1", go: to("manual") },
+    { id: "d-manual", title: "종이 시험 — 점수 직접 넣기", need: { area: DG, role: "editor" }, steps: [
+      { text: "왼쪽 [점수 직접 넣기]를 누르고 [이름]을 쓴 뒤 [학년]을 고릅니다. [학급] 칸에는 학급 목록에 있는 그 학년 학급만 나옵니다.", clip: "dg-man-1", go: to("manual") },
       { text: "입력 꼴([문항별]·[영역별])을 고르고 점수를 넣습니다. 점수를 넣으면 학급을 추천하고, 추천과 다른 학급을 고르면 한 번 묻습니다.", clip: "dg-man-2", go: to("manual") },
-      { text: "[넣기]를 누르면 확정된 응시 기록이 되어 아래 '수동으로 넣은 기록'에 나옵니다. 처음부터 다시 쓰려면 [비우기]를 누릅니다.", clip: "dg-man-3", go: to("manual") },
+      { text: "[넣기]를 누르면 확정된 응시 기록이 되어 아래 '직접 넣은 기록'에 나옵니다. 처음부터 다시 쓰려면 [비우기]를 누릅니다.", clip: "dg-man-3", go: to("manual") },
     ] },
     { id: "d-records", title: "응시 기록 고치기·여럿 삭제·되살리기", need: { area: DG, role: "editor" }, steps: [
       { text: "왼쪽 [응시 기록]에서 위 [응시 연도]·[학년]으로 좁힙니다. 기록이 아주 많으면 최근 것만 보인다는 알림이 뜹니다 — 오래된 기록도 그대로 있으니 시험지를 골라 찾습니다.", clip: "dg-rec-1", go: to("attempts") },

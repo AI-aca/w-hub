@@ -1,5 +1,5 @@
 // '새 학기 반 예정이 아직 적용 전' 알림 한 줄(총괄 지시 12-31): 이 학기를 향한 반 예정 가운데 수강 등록에 옮기지 않은 학생이 있고 학기가 이미 시작했을 때만 보인다.
-//   새 학기 첫날부터는 이 학기가 저절로 열려, 앞 학기에서만 누를 수 있는 [적용하기]를 찾기 어렵고 그사이 앞 학기 반으로 기록을 넣게 된다. 수 = 서버 classTerm 의 next_wait(areas/class/next.ts nextWait).
+//   새 학기 첫날부터는 이 학기가 저절로 열려, 앞 학기에서만 누를 수 있는 [새 학기에 넣기]를 찾기 어렵고 그사이 앞 학기 반으로 기록을 넣게 된다. 수 = 서버 classTerm 의 next_wait(areas/class/next.ts nextWait).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href } from "../../shared/core/route";
 import type { App } from "../../shell/app";

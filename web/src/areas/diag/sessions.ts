@@ -22,16 +22,16 @@ interface Row {
   code_expires_at: string; started_at: string | null; submitted_at: string | null; created_at: string; attempt_id: number | null; ver: number; created_by_name: string;
   /** 폐기 까닭: fails = 학생이 이름을 5번 틀림 · teacher = 선생님 · "" = 폐기 아님 */ revoke_why: string;
 }
-const ST_KO: Record<string, string> = { open: "발급함", active: "응시 중", locked: "제출함", revoked: "폐기" };
+const ST_KO: Record<string, string> = { open: "코드 줌", active: "응시 중", locked: "제출함", revoked: "못 쓰게 함" };
 /** 상태 칸 글: 폐기는 까닭까지, 선생님이 마감한 제출은 그 표시까지 */
 /** 학생이 [그만두기]로 닫은 응시: 서버가 open 으로 돌리고 코드 기한을 시작 때로 당겨 둔다(이어하기 코드는 시작 뒤가 기한) */
 const quitted = (r: Row) => r.status === "open" && !!r.attempt_id && !!r.started_at && Date.parse(r.code_expires_at) <= Date.parse(r.started_at);
 function stText(r: Row): string {
-  if (quitted(r)) return "그만둠(이어하기 가능)";
-  if (r.status === "open" && r.attempt_id) return "이어하기 코드 발급함";
+  if (quitted(r)) return "그만둠 · 이어서 볼 수 있음";
+  if (r.status === "open" && r.attempt_id) return "이어하기 코드 줌";
   const st = ST_KO[r.status] ?? r.status;
   if (r.status === "revoked") return r.revoke_why === "fails" ? `${st}(이름 5번 틀림)` : `${st}(선생님)`;
-  return r.status === "locked" && r.revoke_why ? `${st}(선생님 마감)` : st;
+  return r.status === "locked" && r.revoke_why ? `${st}(선생님이 제출시킴)` : st;
 }
 /** [이어하기 코드]가 되는 줄: 시작했고 제출 전(서버 diagSessionResume 과 같음). 코드는 한 번만 보이므로 이미 준 뒤에도, 이름을 5번 틀려 폐기된 뒤에도 다시 줄 수 있어야 학생이 이어 본다 */
 const resumable = (r: Row) => r.status !== "locked" && !!r.attempt_id && !r.submitted_at;
@@ -67,16 +67,16 @@ export function sessionsMain(app: App): TemplateResult {
     { key: "grade", label: "학년", value: (r) => r.grade || "-" },
     { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
     { key: "st", label: "상태", value: (r) => r.status, cell: (r) => html`<span class=${r.status === "locked" ? "chip ok" : r.status === "revoked" ? "chip bad" : r.status === "active" || quitted(r) ? "chip warn" : "chip"}>${stText(r)}</span>` },
-    { key: "fails", label: "틀린 입장", value: (r) => r.fails, num: true },
+    { key: "fails", label: "이름 틀린 횟수", value: (r) => r.fails, num: true },
     // 날짜 칸은 dtcell(날짜·시각 사이에서만 줄바꿈) — 칸이 12개라 1440 에서 표가 넘쳐 낱말 단위로 꺾일 때 날짜 가운데서 꺾이지 않게
     { key: "exp", label: "코드 기한", value: (r) => r.code_expires_at, cell: (r) => (r.status === "open" && !quitted(r) ? dtcell(r.code_expires_at) : "-") },
     { key: "start", label: "시작", value: (r) => r.started_at, cell: (r) => dtcell(r.started_at) || "-" },
     { key: "sub", label: "제출", value: (r) => r.submitted_at, cell: (r) => dtcell(r.submitted_at) || "-" },
-    { key: "by", label: "발급한 분", value: (r) => r.created_by_name },
+    { key: "by", label: "발급한 사람", value: (r) => r.created_by_name },
     // 줄의 일은 칸마다 한 가지(항목 117 짜임 글 13 — "할 일" 칸 이름 금지 · 한 칸 세 단추). 할 수 없는 줄은 "-"
     { key: "resume", label: "이어하기 코드", act: true, value: () => null, cell: (r) => (resumable(r) ? html`<button class="btn sm" aria-label=${`${r.taker_name} 이어하기 코드`} ?disabled=${b.busy} @click=${() => void resume(app, r)}>이어하기 코드</button>` : "-") },
-    { key: "close", label: "제출로 마감", act: true, value: () => null, cell: (r) => (closable(r) ? html`<button class="btn sm" data-testid="diag-close" aria-label=${`${r.taker_name} 제출로 마감`} ?disabled=${b.busy} @click=${() => void closeAttempt(app, r)}>제출로 마감</button>` : "-") },
-    { key: "revoke", label: "폐기", act: true, value: () => null, cell: (r) => (r.status === "open" || r.status === "active" ? html`<button class="btn sm bad" aria-label=${`${r.taker_name} 폐기`} ?disabled=${b.busy} @click=${() => void revoke(app, r)}>폐기</button>` : "-") },
+    { key: "close", label: "선생님이 제출시키기", act: true, value: () => null, cell: (r) => (closable(r) ? html`<button class="btn sm" data-testid="diag-close" aria-label=${`${r.taker_name} 선생님이 제출시키기`} ?disabled=${b.busy} @click=${() => void closeAttempt(app, r)}>제출시키기</button>` : "-") },
+    { key: "revoke", label: "코드 못 쓰게 하기", act: true, value: () => null, cell: (r) => (r.status === "open" || r.status === "active" ? html`<button class="btn sm bad" aria-label=${`${r.taker_name} 코드 못 쓰게 하기`} ?disabled=${b.busy} @click=${() => void revoke(app, r)}>못 쓰게 하기</button>` : "-") },
   ];
   return withHead(hd, html`<div class="content diag">
     <div class="card"><div class="ch"><h3>응시 화면 주소</h3><span class="note">시험 보는 PC 에서 이 주소를 열어 두세요. 학생은 입장 코드와 이름을 넣고 들어갑니다.</span></div>
@@ -88,20 +88,20 @@ export function sessionsMain(app: App): TemplateResult {
 }
 
 async function revoke(app: App, r: Row): Promise<void> {
-  const msg = r.status === "active" ? `${r.taker_name} 학생이 응시 중입니다. 폐기하면 그 화면은 다음 저장부터 막힙니다(이미 저장한 답은 남습니다). 폐기할까요?` : `${r.taker_name} 학생의 입장 코드를 폐기할까요?`;
-  if (!(await ask("입장 코드 폐기", msg, "폐기"))) return;
+  const msg = r.status === "active" ? `${r.taker_name} 학생이 응시 중입니다. 코드를 못 쓰게 하면 그 화면은 다음 저장부터 막힙니다(이미 저장한 답은 남습니다). 못 쓰게 할까요?` : `${r.taker_name} 학생의 입장 코드를 못 쓰게 할까요?`;
+  if (!(await ask("코드 못 쓰게 하기", msg, "못 쓰게 하기"))) return;
   try {
     const x = await b.run(app.redraw, () => api<{ rows: Row[] }>("diagSessionRevoke", { id: r.id }));
-    if (x) { C.rows = x.rows; app.redraw(); toast("폐기했습니다.", "ok"); }
+    if (x) { C.rows = x.rows; app.redraw(); toast("코드를 못 쓰게 했습니다.", "ok"); }
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
 /** [제출로 마감]: 응시 중에 폐기한 응시를 지금까지 저장된 답으로 제출 처리(자동 채점 · 주관형 AI 채점은 뒤에서). 되돌릴 수 없어 먼저 묻는다 */
 async function closeAttempt(app: App, r: Row): Promise<void> {
-  if (!(await ask("제출로 마감", `${r.taker_name} 학생의 응시를 지금까지 저장된 답으로 제출 처리합니다. 저장되지 않은 답은 들어가지 않고, 마감한 뒤에는 되돌릴 수 없습니다. 마감할까요?`, "제출로 마감"))) return;
+  if (!(await ask("선생님이 제출시키기", `${r.taker_name} 학생의 응시를 지금까지 저장된 답으로 제출 처리합니다. 저장되지 않은 답은 들어가지 않고, 제출시킨 뒤에는 되돌릴 수 없습니다. 제출시킬까요?`, "제출시키기"))) return;
   try {
     const x = await b.run(app.redraw, () => api<{ rows: Row[]; again?: boolean }>("diagSessionClose", { id: r.id }));
-    if (x) { C.rows = x.rows; app.redraw(); toast(x.again ? "이미 제출된 응시입니다." : "제출로 마감했습니다. 채점 관리에서 점수를 볼 수 있습니다.", "ok"); }
+    if (x) { C.rows = x.rows; app.redraw(); toast(x.again ? "이미 제출된 응시입니다." : "제출시켰습니다. 채점 관리에서 점수를 볼 수 있습니다.", "ok"); }
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
@@ -152,7 +152,7 @@ export function issueDialog(app: App): void {
         if (!r) return;
         KEYS.done(v); C.rows = r.rows; app.redraw(); close();
         if (r.code) showCode(v.taker_name, r.code, r.expires_at ?? "");
-        else toast("앞서 발급한 코드가 있습니다. 코드를 잃었으면 폐기 뒤 새로 발급하세요.", "bad");
+        else toast("앞서 발급한 코드가 있습니다. 코드를 잃었으면 그 코드를 못 쓰게 한 뒤 새로 발급하세요.", "bad");
       } catch (e) { err = errMsg(e); redraw(); }
     }}>발급</button></div>`; }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }

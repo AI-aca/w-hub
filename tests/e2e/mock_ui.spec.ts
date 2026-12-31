@@ -241,7 +241,7 @@ test("성적표 이미지: 이 학생 JPG 2장(1389×1965, 한 장 296,960바이
   page.removeAllListeners("download");
   await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
   await page.getByLabel("센터", { exact: true }).selectOption(C2);
-  await page.getByRole("button", { name: "일괄 이미지 (ZIP)" }).click();
+  await page.getByRole("button", { name: "모두 이미지로 받기" }).click();
   await expect(page.locator("dialog[open]")).toContainText(`${C2} 학생 4명의 문자·카톡용 이미지(학생마다 JPG 2장: 1쪽·2쪽)`);
   const [zd] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.locator("dialog[open]").getByRole("button", { name: "만들기" }).click()]);
   expect(zd.suggestedFilename()).toBe(`2028학년도 1차 성적표이미지_${C2}_4명.zip`);

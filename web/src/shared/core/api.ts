@@ -15,7 +15,7 @@ const tokenListeners = new Set<() => void>();
 const tokenChanged = () => { for (const f of tokenListeners) f(); };
 export const token = {
   get(): string { try { return localStorage.getItem(TOKEN_KEY) ?? ""; } catch { return ""; } },
-  set(t: string): void { const old = token.get(); try { localStorage.setItem(TOKEN_KEY, t); } catch { /* 저장 불가 브라우저 */ } if (old !== t) tokenChanged(); },
+  set(t: string): void { ended.blocked = ""; const old = token.get(); try { localStorage.setItem(TOKEN_KEY, t); } catch { /* 저장 불가 브라우저 */ } if (old !== t) tokenChanged(); },
   clear(): void { const old = token.get(); try { localStorage.removeItem(TOKEN_KEY); } catch { /* 무시 */ } if (old) tokenChanged(); },
   onChange(f: () => void): void { tokenListeners.add(f); },
 };
@@ -23,6 +23,8 @@ export const token = {
 type Handler = () => void;
 let onExpired: Handler = () => {};
 export const setExpiredHandler = (h: Handler) => { onExpired = h; };
+/** 마지막 로그인 끝남(401 no_session)의 까닭: blocked = 차단된 계정의 이메일(만료면 빈 글, 새로 로그인하면 token.set 이 비움) — 화면이 만료와 차단을 갈라 알리게 */
+export const ended = { blocked: "" };
 /** 서버가 403(권한 없음)을 줄 때 — 그사이 원장님이 권한을 바꿨을 수 있어 내 권한을 다시 읽게(shell/permwatch.ts) */
 let onForbidden: Handler = () => {};
 export const setForbiddenHandler = (h: Handler) => { onForbidden = h; };
@@ -135,7 +137,7 @@ async function call<T>(action: string, body: Record<string, unknown>, stop: Abor
     // 401 인데 몸을 못 읽었으면 세션 만료로 본다(서버의 401 은 로그인 확인 google_invalid 와 세션 no_session 둘뿐 — lib/auth.ts)
     const code = String(data.code ?? (res.status === 401 && action !== "login" ? "no_session" : ""));
     const err = new ApiError(String(data.error ?? `요청에 실패했습니다 (${res.status})`), code, res.status);
-    if (res.status === 401 && err.code === "no_session" && action !== "me") onExpired();
+    if (res.status === 401 && err.code === "no_session") { ended.blocked = String(data.blocked ?? ""); if (action !== "me") onExpired(); }
     if (res.status === 403 && action !== "me") onForbidden();
     throw err;
   }

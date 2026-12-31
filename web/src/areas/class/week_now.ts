@@ -13,23 +13,23 @@ import { can } from "../../shell/app";
 import { NOT_MINE } from "./log";
 import { className, S, staffName, subjName } from "./state";
 import { kidCol, kidTh, schoolOf, schoolTd, WEEK_SORT } from "./kid_name";
-import { AREA, badOf, BOX_SEL, D, type Field, held, hwLine, KO, mark, numStyle, type Pick, qKey, revAt, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, W, wayLine, who } from "./week_state";
+import { AREA, ATT_NONE, ATT_OPTS, attStyle, badOf, BOX_SEL, D, type Field, held, hwLine, KO, mark, ntWord, numStyle, type Pick, qKey, revAt, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, W, wayLine, who } from "./week_state";
 
-const ATT_HINT = "빈 출결(-)은 출석으로 셉니다";
+const ATT_HINT = `‘${ATT_NONE}’은 아직 넣지 않은 칸이고 출석으로 셉니다`;
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
 
 export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const ed = sh.can_edit;
   if (!sh.cell) {
     return html`<div class="card"><div class="empty">이 반에 이 주 ${subjName(p.sub)} 수업이 없습니다.
-      ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "detail")}>수업 칸 고치기</a></div>` : nothing}</div></div>`;
+      ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "detail")}>시간표에서 고치기</a></div>` : nothing}</div></div>`;
   }
   if (!sh.rows.length) {
     return html`<div class="card"><div class="empty">이 주에 ${className(p.cls)} 학생이 없습니다.
       ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "roster")}>학생 넣기</a></div>` : nothing}</div></div>`;
   }
   const c = sh.cell, sid = c.session_id, cls = p.cls;
-  const lock = !ed && can(app, AREA, "editor") && !sh.mine ? `이 칸(${className(cls)} ${subjName(p.sub)})의 담당은 ${staffName(c.staff_id) || "아직 정하지 않은 선생님"}입니다. ${NOT_MINE}` : "";
+  const lock = !ed && can(app, AREA, "editor") && !sh.mine ? `이 수업(${className(cls)} ${subjName(p.sub)})은 ${staffName(c.staff_id) ? `${staffName(c.staff_id)} 선생님 담당입니다` : "담당 선생님을 아직 정하지 않았습니다"}. ${NOT_MINE}` : "";
   const toStudent = can(app, "students", "viewer");
   const card = phone();
   const k = (st: string, f: Field) => qKey("rec", sid, cls, st, f);
@@ -46,7 +46,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const dis = (r: Row) => !ed || r.paused;
   // 칸 하나의 넣는 것(표 칸 · 카드 줄이 같이 씀)
   const sel = (r: Row, ri: number, ci: number, f: Field, opts: [string, string][], cur: string) => html`<select class="sel" .value=${live(cur)} ?disabled=${dis(r)}
-    style=${card ? mark(k(r.student.id, f)) : `${BOX_SEL};${mark(k(r.student.id, f))}`} aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f))} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci}
+    style=${`${card ? "" : `${BOX_SEL};`}${mark(k(r.student.id, f))}${attStyle(f, cur)}`} aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f))} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci}
     @keydown=${mv(ri, ci)} @change=${(e: Event) => save(r, f, (e.target as HTMLSelectElement).value)}>${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select>`;
   const chk = (r: Row, ri: number, ci: number, f: "book", on: boolean) => html`<input type="checkbox" .checked=${live(on)} ?disabled=${dis(r)} style=${mark(k(r.student.id, f))}
     aria-invalid=${badOf(k(r.student.id, f))} title=${tipOf(k(r.student.id, f))} aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${k(r.student.id, f)} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)}
@@ -93,13 +93,13 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const cells = (r: Row, ri: number): [string, TemplateResult, boolean][] => {
     const id = r.student.id;
     return [
-      ["출결", sel(r, ri, 0, "att", [["", "-"], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]], shown(k(id, "att"), r.att ?? "")), false],
+      ["출결", sel(r, ri, 0, "att", ATT_OPTS, shown(k(id, "att"), r.att ?? "")), false],
       // 카드(좁은 화면)는 칸마다 '이름 + 고르기' 한 모양이라 체크 칸 대신 고르기(— · 미지참 / — · 지적)
       card ? ["교재 미지참", sel(r, ri, 1, "book", [["", "-"], ["true", "미지참"]], shown(k(id, "book"), r.book === true ? "true" : "") === "true" ? "true" : ""), false]
         : ["교재 미지참", chk(r, ri, 1, "book", shown(k(id, "book"), r.book === true) === "true"), true],
       // 태도 지적 = 그 주 횟수(셈 = 횟수 × 기준의 태도 감점, 처음 값 3 — 총괄 결정 12-20)
-      ["태도 지적(횟수)", num(r, ri, 2, "beh"), true],
-      ["노트 미흡(횟수)", num(r, ri, 3, "nt"), true],
+      ["태도 지적한 번수", num(r, ri, 2, "beh"), true],
+      [`${ntWord(p.sub)} 번수`, num(r, ri, 3, "nt"), true],
       ["과제(A~D)", sel(r, ri, 4, "hw", ["", "A", "B", "C", "D"].map((o) => [o, o || "-"]), shown(k(id, "hw"), r.hw)), false],
       byCount ? ["발표(횟수)", num(r, ri, 5, "act"), true] : ["수업 참여(A~C)", sel(r, ri, 5, "act_g", ["", "A", "B", "C"].map((o) => [o, o || "-"]), shown(k(id, "act_g"), r.act_g)), false],
       ...(byWeek ? [["테스트(점수)", num(r, ri, 6, "test"), true] as [string, TemplateResult, boolean]] : []),
@@ -111,7 +111,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const top = html`${lock ? html`<div class="callout warn" style="margin-bottom:var(--sp-3)">${lock}</div>` : nothing}${md ? html`<p class="note" style="margin:0 0 var(--sp-2)" data-testid="week-way">${wayLine(md, nos.length > 0)}</p>` : nothing}`;
   // 카드의 칸 이름은 글(span)만 — 고르기 · 넣는 칸은 저마다 aria-label 이 있다. <label> 로 감싸면 고르기의 A~D 글이 칸 이름에 붙어 읽힘(uiux 영어_낱말 ABCD)
   if (card) {
-    return html`${top}${ed ? nothing : html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 var(--sp-2)"><b>보기 전용입니다.</b> 기록은 입력 권한이 있는 분이 넣습니다.</div>`}
+    return html`${top}${ed ? nothing : html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 var(--sp-2)"><b>지금은 보기만 할 수 있습니다.</b> 고치려면 관리자에게 요청하세요.</div>`}
       <div role="list" aria-label=${`${className(cls)} ${subjName(p.sub)} 주간 기록`}>${sh.rows.map((r, ri) => html`<div class="card" role="listitem" style="margin-bottom:var(--sp-3)">
         <div class="ch">${nameOf(r, true)}</div>
         ${[cells(r, ri).slice(0, 6), cells(r, ri).slice(6)].filter((g) => g.length).map((g) => html`<div class="cb form">${g.map(([l, ctl]) =>
@@ -122,12 +122,12 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   ${inputGrid({
     label: `${className(cls)} ${subjName(p.sub)} 주간 기록 표`, cls: "wk full",
     // 칸 폭을 고르게(공용 틀 목록 표와 같은 규칙 — 남는 폭을 칸마다 나눔, 학생 이름 칸은 한 몫 육 반 · 학교 칸은 한 몫 삼 반 — 1280 에서 옆으로 밀리지 않는 폭)
-    cols: html`${Array.from({ length: ncol }, (_, i) => html`<col style=${`width:${(i ? i === 1 ? 135 : 100 : 165) / (ncol + 1)}%`}>`)}`, style: `min-width:${(ncol + 1) * 96}px;table-layout:fixed`,
+    cols: html`${Array.from({ length: ncol }, (_, i) => html`<col style=${`width:${([155, 130, 155][i] ?? 100) / (ncol + 1.4)}%`}>`)}`, style: `min-width:${Math.round((ncol + 1.4) * 92)}px;table-layout:fixed`,
     head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}
       ${cells(sh.rows[0], 0).map(([l]) => html`<th style="padding:0 var(--sp-1);white-space:normal" title=${l === "출결" ? ATT_HINT : ""}>${l}</th>`)}${moved ? html`<th>비고</th>` : nothing}</tr>`,
     body: html`${sh.rows.map((r, ri) => html`<tr class=${r.att === "결석" ? "abs" : ""}>
         <td class="fx c" style="left:0">${nameOf(r)}</td>${schoolTd(r.student.id, "c")}
-        ${cells(r, ri).map(([, ctl, box]) => box ? html`<td class="c">${ctl}</td>` : html`<td class="c">${ctl}</td>`)}
+        ${cells(r, ri).map(([, ctl]) => html`<td class="c" style="padding-left:var(--sp-1);padding-right:var(--sp-1)">${ctl}</td>`)}
         ${moved ? html`<td class="c note">${memo(r) || "-"}</td>` : nothing}
       </tr>`)}`,
     viewOnly: ed ? undefined : "기록은",

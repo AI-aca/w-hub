@@ -2,7 +2,7 @@
 // 학생 정보는 읽는 모양으로 열고, 고치기는 [정보 고치기] 창에서 [저장](뼈대 확정 3절 · 원장님 결정 — 화면_기준 4-5 자동 저장 대신 창 [저장], 9절 창 안 주 단추).
 //   창은 공용 dialog.ts: 고친 칸이 있으면 닫기·뒤로 가기·다른 화면으로 옮기기·로그아웃 전에 먼저 묻는다(dirty).
 //   저장 응답을 기다리는 동안 칸·단추를 막는다(그사이 친 글이 저장된 값으로 덮이지 않게). 서버가 답하기 전에는 '저장했습니다'라 하지 않는다.
-// 동시 수정(studentSave 409 conflict, 5-3): 창 안에 [다시 불러오기] / [내 내용 유지]를 고르게 한다 — 고른 것 말고는 덮어쓰지 않는다(전과 같은 처리).
+// 동시 수정(studentSave 409 conflict, 5-3): 창 안에 [다른 분 내용으로] / [내가 고친 칸만 내 내용으로]를 고르게 한다 — 고른 것 말고는 덮어쓰지 않는다(전과 같은 처리).
 // 창은 학생 화면을 열지 않고도 연다(입시 정보 창 등 — shell/studentreg.ts studentEdit, 뼈대 9절: 화면을 옮기지 않음). 창이 고치는 학생은 cur 하나(학생 화면에서 열면 그 화면의 S.detail 그 자체).
 // 새 학생 등록은 [학생 등록] 창(regdlg.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -19,13 +19,13 @@ import { gradeYear } from "../../shared/core/grade";
 import { entryOf, GRADES } from "./bulkadd";
 import { changed, COL_KO, COLS, type Detail, loadList, S, type Student, toOne } from "./state";
 
-/** 고친 사람 이름. 옛 자료를 옮긴 시스템 계정(migrate:…)은 안쪽 글자 대신 '옛 자료 옮김'(뼈대 확정 3절) */
+/** 고친 사람 이름. 옛 자료를 옮긴 시스템 계정(migrate:…)은 안쪽 글자 대신 '처음 옮겨 온 자료'(뼈대 확정 3절) */
 export function who(app: App, email: string | null | undefined, name?: string | null): string {
   return email?.startsWith("migrate:") && !name ? "처음 옮겨 온 자료" : personName(email, name, app.me.user);
 }
 
-const show = (v: unknown) => (String(v ?? "").trim() ? String(v) : "(빈칸)");
-const cnOf = (app: App) => (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "(센터 없음)";
+const show = (v: unknown) => (String(v ?? "").trim() ? String(v) : "빈칸");
+const cnOf = (app: App) => (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "빈칸";
 
 /** [학생 정보] 탭의 정보 카드(읽는 모양) + [정보 고치기](입력 권한) */
 export function infoCard(app: App, s: Student): TemplateResult {
@@ -34,7 +34,7 @@ export function infoCard(app: App, s: Student): TemplateResult {
   const v = (x: unknown) => (String(x ?? "").trim() ? String(x) : html`<span class="note">-</span>`);
   return html`<div class="card stu-card" data-testid="stu-info"><div class="ch"><h3>학생 정보</h3></div>
     <div class="cb"><dl class="kv">
-      <dt>이름</dt><dd>${s.name}${s.name_no ? html` <span class="note">(동명 번호 ${s.name_no})</span>` : nothing}</dd>
+      <dt>이름</dt><dd>${s.name}${s.name_no ? html` <span class="note">(같은 이름 구별 번호 ${s.name_no})</span>` : nothing}</dd>
       <dt>센터</dt><dd>${cn(s.center_id ?? null)}</dd>
       <dt>학교</dt><dd>${v(s.school_name)}</dd>
       <dt>중1 입학 연도</dt><dd>${v(s.entry_year)}</dd>
@@ -178,8 +178,8 @@ async function openConflict(id: string, msg: string, redraw: () => void): Promis
   } catch (e) { toast(errMsg(e), "bad"); } finally { conflictWait = ""; }
 }
 
-/** 동시 수정 고르기 상자(창 안 맨 위). [다시 불러오기] = 서버에서 다시 받아 그 내용으로 칸을 바꾸고 내가 고친 칸은 버림(저장하지 않음) ·
- *  [내 내용 유지] = 누르는 그때 내가 고친 칸만 내 내용으로, 나머지 칸은 다른 분 내용으로 다시 저장 */
+/** 동시 수정 고르기 상자(창 안 맨 위). [다른 분 내용으로] = 서버에서 다시 받아 그 내용으로 칸을 바꾸고 내가 고친 칸은 버림(저장하지 않음) ·
+ *  [내가 고친 칸만 내 내용으로] = 누르는 그때 내가 고친 칸만 내 내용으로, 나머지 칸은 다른 분 내용으로 다시 저장 */
 function conflictBox(app: App, redraw: () => void, save: () => Promise<void>): TemplateResult | typeof nothing {
   const cn = cnOf(app);
   const latest = S.conflict, d = cur, base = d?.student;
@@ -211,9 +211,9 @@ function conflictBox(app: App, redraw: () => void, save: () => Promise<void>): T
       ${mine.map((k) => html`<li>내가 고친 칸 — ${COL_KO[k]}: <b>${val(k, S.form?.[k])}</b></li>`)}
     </ul>
     <div style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center">
-      <button class="btn" @click=${() => void takeLatest()}>다시 불러오기</button>
-      <button class="btn" @click=${keepMine}>내 내용 유지</button>
-      <span class="note">다시 불러오기 = 다른 분 내용으로 바꾸고 내가 고친 칸은 버림 · 내 내용 유지 = 내가 고친 칸만 내 내용으로 저장(나머지는 다른 분 내용)</span>
+      <button class="btn" @click=${() => void takeLatest()}>다른 분 내용으로 (내 것 버림)</button>
+      <button class="btn" @click=${keepMine}>내가 고친 칸만 내 내용으로</button>
+      <span class="note">내가 고치지 않은 칸은 어느 쪽을 눌러도 다른 분 내용이 됩니다.</span>
     </div></div></div>`;
 }
 
@@ -256,7 +256,7 @@ function fields(app: App, f: Partial<Student>, o: FieldOpt): TemplateResult {
       ${gk === "x" ? html`<label class="fld"><span>중1 입학 연도</span><input name="entry_year" type="number" min="2000" max="2100" .value=${live(f.entry_year == null ? "" : String(f.entry_year))} ?disabled=${ro} ?readonly=${busy} @input=${set("entry_year")}></label>` : nothing}`;
   return html`<form class="form" @keydown=${enter} @submit=${(e: Event) => { e.preventDefault(); o.submit?.(); }}>
       <label class="fld"><span>이름</span><input name="name" required data-max="40" .value=${live(String(f.name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("name")}></label>
-      <label class="fld"><span>동명 번호 <small class="note">같은 이름이 있을 때만</small></span><input name="name_no" type="number" min="0" max="99" .value=${live(String(f.name_no ?? 0))} ?disabled=${ro} ?readonly=${busy} @input=${set("name_no")}></label>
+      <label class="fld"><span>같은 이름 구별 번호 <small class="note">이름 뒤에 붙음</small></span><input name="name_no" type="number" min="0" max="99" .value=${live(String(f.name_no ?? 0))} ?disabled=${ro} ?readonly=${busy} @input=${set("name_no")}></label>
       ${center}
       <label class="fld"><span>학교</span><input name="school_name" data-max="40" .value=${live(String(f.school_name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("school_name")}></label>
       ${grade}

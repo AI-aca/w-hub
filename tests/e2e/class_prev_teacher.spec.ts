@@ -55,13 +55,13 @@ test("준비: 학기 둘(앞 = 가상강사하나 · 뒤 = 가상강사둘) · �
 test("회차 삭제: 복습 점수가 붙은 회차는 창에 몇 개의 날짜가 없어지는지 적음 → 삭제 · 값을 모두 비운 회차도 삭제됨(복습 글 없음)", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url(S.t1, "detail"), 60_000);
   const open = async (label: string) => {
-    await page.getByRole("button", { name: `${label} 회차 고치기` }).click(long);
+    await page.getByRole("button", { name: `${label} 날짜·시간 고치기` }).click(long);
     await page.getByRole("dialog", { name: "회차 고치기" }).getByRole("button", { name: "삭제", exact: true }).click(long);
     return page.getByRole("dialog", { name: "회차 삭제" });
   };
-  const all = page.getByRole("button", { name: /회차 고치기$/ });
+  const all = page.getByRole("button", { name: /날짜·시간 고치기$/ });
   await expect(all).toHaveCount(3, long);
-  const label = async (i: number) => (await all.nth(i).getAttribute("aria-label"))!.replace(/ 회차 고치기$/, "");
+  const label = async (i: number) => (await all.nth(i).getAttribute("aria-label"))!.replace(/ 날짜·시간 고치기$/, "");
   const L1 = await label(0), L2 = await label(1);
   let ask = await open(L1);
   await expect(ask).toContainText("복습 점수 2개의 날짜가 없어집니다(점수는 남습니다).", long);
@@ -83,12 +83,12 @@ test("앞 학기에만 맡은 선생님: 뒤 학기 시간표 · 주간 기록�
   const goto = async (p: Page, u: string) => { await p.evaluate((h) => { location.hash = h; }, u.slice(2)); };
   await expect(why(page)).toHaveText("이 학기 시간표에 맡은 칸이 없어 시간표를 고칠 수 없습니다. 실전특강 관리 선생님께 요청하세요.", long);
   await expect(page.locator("table.tt")).toContainText("가상강사둘");
-  for (const n of [/시간대 추가/, /칸 고치기$/, /시간대 고치기$/, /주차 한꺼번에 만들기/]) await expect(page.getByRole("button", { name: n })).toHaveCount(0);
+  for (const n of [/시간대 추가/, /칸 고치기$/, / 시간 고치기$/, /여러 주 수업 한꺼번에 만들기/]) await expect(page.getByRole("button", { name: n })).toHaveCount(0);
   for (const w of [1707, 1280] as const) await prPhoto(page, PR, `prev-teacher-timetable-${w}`, w);
   await goto(page, url(S.t2, "detail"));
   await expect(page.locator("table.tt")).toContainText("2026-07-04", long);
   await expect(why(page)).toBeVisible();
-  for (const n of [/회차 추가/, /휴강 추가/, /칸 고치기$/, /회차 고치기$/]) await expect(page.getByRole("button", { name: n })).toHaveCount(0);
+  for (const n of [/회차 추가/, /휴강 추가/, /칸 고치기$/, /날짜·시간 고치기$/]) await expect(page.getByRole("button", { name: n })).toHaveCount(0);
   await goto(page, url(S.t2, `week/item/${S.ga}/${S.sub}/review`));
   const box = page.getByLabel("가상학생하나 복습 1차 점수");
   await expect(box).toBeDisabled(long);
