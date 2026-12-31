@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { call, OWNER, token, type J } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -49,4 +50,23 @@ test("학교 이름 고치기: 학생 수를 보이고 한 번 물음 → [취�
   await shot(page, "03_센터끄기");
   await c.getByText("사용 중", { exact: true }).click();
   await expect(off).toHaveCount(0);
+});
+
+test("추가: 답만 끊긴 뒤 이름을 고쳐 다시 [저장]해도 하나 — 학교 · 선생님(이름만 넣고 바로 추가)", async ({ page }) => {
+  await prepare(page); await page.goto("/"); await loginAs(page, OWNER.email, OWNER.name); await page.goto(`/#/${S.ws}/admin/org`);
+  let lost = 0; const lose = new Set<string>();
+  await page.route(API, async (r) => { const a = (r.request().postDataJSON() as J | null)?.action as string; if (!lose.delete(a)) return r.fallback(); await r.fetch(); lost++; await r.abort("internetdisconnected"); }); // 서버까지 가서 저장된 뒤 답만 끊김
+  const card = page.locator("[data-org=school]"), d = page.getByRole("dialog", { name: "학교 추가" }), save = d.getByRole("button", { name: "저장", exact: true });
+  await card.getByRole("button", { name: "+ 추가" }).click();
+  await d.getByLabel("이름 (40자까지)").fill("가상틀린이름고"); lose.add("schoolSave"); await save.click();
+  await expect.poll(() => lost).toBe(1); await expect(save).toBeEnabled();
+  await d.getByLabel("이름 (40자까지)").fill("가상바른이름고"); await save.click();
+  await expect(d).toHaveCount(0); await expect(card).toContainText("가상바른이름고"); await expect(card).not.toContainText("가상틀린이름고");
+  await shot(page, "04_학교_추가_하나");
+  const st = page.locator("[data-org=staff]"), box = st.getByLabel("추가할 선생님 이름"), add = st.getByRole("button", { name: "이름만 넣고 바로 추가" });
+  await box.fill("가상틀린쌤"); lose.add("staffSave"); await add.click();
+  await expect.poll(() => lost).toBe(2); await expect(add).toBeEnabled();
+  await box.fill("가상바른쌤"); await add.click();
+  await expect(st.locator("tbody")).toContainText("가상바른쌤"); await expect(st.locator("tbody")).not.toContainText("가상틀린쌤");
+  await box.fill("가상다음쌤"); await add.click(); await expect(st.locator("tbody")).toContainText("가상다음쌤"); await expect(st.locator("tbody")).toContainText("가상바른쌤"); // 그다음 추가는 새 줄
 });
