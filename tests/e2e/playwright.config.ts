@@ -11,10 +11,6 @@ if (process.platform === "win32" && !/[\\/]whub-[^\\/]+([\\/]|$)/.test(process.e
 // 결과 JSON: CI 는 흔들림 집계(tools/flaky-report.mjs)에, 로컬은 증거 보관(tools/verify.sh)에 쓴다.
 const RESULTS = `${import.meta.dirname}/../../test-results/e2e-results.json`;
 
-// E2E_BUILT=1(기본 꺼짐, CI 는 쓰지 않음): 개발 서버 대신 배포와 같은 한 묶음(vite build → dist)을 띄운다.
-//   개발 서버는 코드 파일 수백 개를 하나씩 주고 시험마다 새 브라우저가 처음부터 다시 받아, 바쁜 PC 에서 화면 한 번 여는 데 13~28초가 걸렸다(2026-12-31). 기다리는 한도는 그대로 두고 받는 양을 줄인다
-const BUILT = process.env.E2E_BUILT === "1", VITE = "npx vite", CONF = "--config web/vite.config.ts";
-
 export default defineConfig({
   testDir: ".",
   // 시작 전: 시험 서버(serve.ts)가 지금 서버 함수 코드로 떠 있는지(띄워 둔 채 가지를 바꾼 낡은 서버면 까닭을 알리고 멈춤 — api_fresh.ts)
@@ -39,7 +35,7 @@ export default defineConfig({
   use: { baseURL: `${WEB}/`, viewport: { width: 1360, height: 860 }, locale: "ko-KR", timezoneId: "Asia/Seoul", launchOptions: { args: ["--disable-lcd-text"] } },
   webServer: {
     // 환경 변수는 env 로 넘긴다(명령 앞 'A=b' 는 Windows cmd 에서 안 되고, Git Bash 는 '/' 를 경로로 바꾼다).
-    command: `${BUILT ? `${VITE} build ${CONF} && ${VITE} preview` : VITE} ${CONF} --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
+    command: `npx vite --config web/vite.config.ts --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
     env: { WHUB_BASE: "/", VITE_API_URL: API },
     cwd: "../..",
     url: `${WEB}/`,

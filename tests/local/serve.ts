@@ -9,16 +9,6 @@ import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
 import { type FakeHomepage, serveHomepage } from "../server/fake_homepage.ts";
 import { apiPrint } from "./api_print.mjs";
 
-// 앞에 이음 프로그램을 둘지(api_front.mjs — 연결을 닫을 때 가끔 멈추는 Windows 에서 deno 가 닫는 연결을 줄이려고, 기본은 꺼짐). 켜면 안쪽 포트는 빈 것을 받아 쓰고, 정한 포트는 그 프로그램이 듣는다
-const FRONT = Deno.build.os === "windows" && Deno.env.get("WHUB_TEST_API_FRONT") === "1";
-let signIn = 0;
-/** 안쪽 두 포트 앞에 이음 프로그램을 띄우고 준비될 때까지 기다린다. 어느 한쪽이 끝나면 같이 끝난다 */
-async function front(apiIn: number): Promise<void> {
-  const c = new Deno.Command("node", { args: [`${import.meta.dirname}/api_front.mjs`, `${API_PORT}=${apiIn}`, `${SIGN_PORT}=${signIn}`], stdin: "piped", stdout: "piped", stderr: "inherit" }).spawn();
-  void c.status.then((x) => { console.error(`serve.ts: 이음 프로그램이 끝나(${x.code}) 시험 서버도 끝냅니다.`); Deno.exit(x.code || 1); });
-  await c.stdout.getReader().read();
-}
-
 // 서버 함수 코드를 읽기(아래 import) 바로 전의 지문 — 이 서버가 답하는 코드(띄운 뒤 바뀐 코드는 모름)
 const PRINT = apiPrint();
 
@@ -81,7 +71,7 @@ let shift = 0;
 Date.now = () => realNow() + shift;
 
 const jwks = serveJwks(JWKS_PORT);
-Deno.serve({ port: FRONT ? 0 : SIGN_PORT, onListen: (a) => { signIn = a.port; } }, async (req) => {
+Deno.serve({ port: SIGN_PORT, onListen: () => {} }, async (req) => {
   const u = new URL(req.url);
   const cors = { "Access-Control-Allow-Origin": "*" };
   if (u.pathname === "/certs") return jwksAnswer();
@@ -141,7 +131,7 @@ async function logAction(req: Request, action: string, res: Response, x0: bigint
   const wrote = (await xmax()) > x0;
   await Deno.writeTextFile(ACTION_LOG, `${action}\t${req.headers.has("sec-fetch-mode") ? 1 : 0}\t${ok ? 1 : 0}\t${wrote ? 1 : 0}\n`, { append: true });
 }
-Deno.serve({ port: FRONT ? 0 : API_PORT, onListen: async (a) => { if (FRONT) await front(a.port); console.log(`api :${API_PORT} ready${FRONT ? "(앞에 이음)" : ""}`); } }, async (req) => {
+Deno.serve({ port: API_PORT, onListen: () => console.log(`api :${API_PORT} ready`) }, async (req) => {
   if (req.method !== "POST") return await handle(req);
   const text = await req.text();
   const t0 = Date.now();
