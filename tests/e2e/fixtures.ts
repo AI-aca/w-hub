@@ -167,6 +167,13 @@ export async function rosterOneLine(page: Page): Promise<void> {
   }
 }
 
+/** 시간표 날짜별 회차 · 선생님별: 남은 회차가 있으면 지난 회차를 숨긴 채 열린다 — 지난 줄을 볼 시험은 체크를 끈다 */
+export async function showPast(page: Page): Promise<void> {
+  const box = page.getByLabel("지난 회차 숨기기");
+  await expect(box).toBeVisible({ timeout: 30_000 });
+  await box.uncheck(); // 이미 꺼져 있으면 그대로
+}
+
 /** 틀린 칸 표시(frame.css '틀린 칸'): aria-invalid="true" 인 칸은 어느 화면에서나 안쪽 2px 빨간(--bad) 바깥선 */
 export async function expectBad(cell: import("@playwright/test").Locator): Promise<void> {
   await expect(cell).toHaveAttribute("aria-invalid", "true");
