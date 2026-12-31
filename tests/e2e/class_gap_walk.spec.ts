@@ -205,6 +205,22 @@ test("300 평가에 넣는 모의고사: 석차 기준을 '응시자 전체'로 
   await expect(tick).toBeChecked();
 });
 
+test("298 설정의 반 표: 학생이 휴회해도 '학생' 칸의 수가 그대로이고 '그만둔 학생'으로 세지 않음", async ({ page }) => {
+  await openAs(page, OWNER, url("setup"));
+  const tr = page.getByRole("table", { name: "반 목록" }).locator("tbody tr").filter({ hasText: "가상이반" }), n = tr.locator('[data-use="학생"]');
+  await expect(n).toHaveText(/^\d+$/);
+  const was = await n.innerText(), kid = async () => ((await call("rosterList", { course_id: S.course })).rows as J[]).find((x) => x.student_id === S.stu.가상네모)!;
+  expect(Number(was)).toBeGreaterThan(0);
+  const rest = async (paused: boolean) => call("classPause", { course_id: S.course, student_id: S.stu.가상네모, paused, from_ver: (await kid()).ver });
+  await rest(true);
+  expect((await kid()).status).toBe("paused");
+  await page.reload();
+  await expect(n).toHaveText(was);
+  await expect(page.locator('[data-use="그만둔"]')).toHaveCount(0);
+  await shot(page, "298_휴회_학생수");
+  await rest(false);
+});
+
 test("298 설정: 과정 이름 고치기 · 둘째 과정 숨기기 · 빈 과목 · 빈 반은 완전히 삭제 · 쓰인 과목 · 반은 삭제하지 않고 숨기거나 막음", async ({ page }) => {
   await call("classSetup", { kind: "course", name: "가상 둘째과정" });
   await openAs(page, OWNER, url("setup"));
