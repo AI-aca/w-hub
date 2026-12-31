@@ -9,7 +9,6 @@ import { termOf } from "../../lib/scope.ts";
 import { fail, numIn, strIn, uuidIn } from "../../lib/util.ts";
 import { SCHOOL_NAMES, SCHOOLS } from "../../lib/weekly_admit.ts";
 import { logChanges } from "../../lib/class_change.ts";
-import { goneOf } from "../../lib/report_gone.ts";
 import { courseYear, yearMocks } from "../../lib/class_year.ts";
 import { sameNames, tagged } from "../../lib/same_name.ts";
 import { K_MAX, termPeriods } from "../../lib/report_periods.ts";
@@ -20,7 +19,7 @@ import { novData } from "../class/report_more.ts";
 import { evalData, type TermPre, termPre, termRows, type XRow } from "./dashboard.ts";
 import { followsOf } from "./focus.ts";
 import { noneOf, badRounds, reportsOf, tchOf } from "../../lib/report_calc.ts";
-import { EDITED, foldedNos, MADE, mergePlan, mergeSets, moveTexts } from "../../lib/report_merge.ts";
+import { EDITED, MADE, mergePlan, mergeSets, moveTexts } from "../../lib/report_merge.ts";
 import { courseWeeks, dayOf, inTarget, kidsOf, pickedMocks, rangeLabel, type RSet, setOf, setsOf, type TermWeeks } from "../../lib/report_range.ts";
 
 type T = { id: number; course_id: number };
@@ -219,8 +218,8 @@ export default [
     },
   }),
 
-  /** 리포트 삭제(입력 권한 누구나): { term_id, no, ver, sure?, seen? }. 손으로 고친 총평 · 실행 계획이 있으면 먼저 { ask: 학생 수, texts, plans }(되살리는 길은 없고, 글 전체를 바뀐 내역에 학생마다 남긴다).
-   *  seen = 묻는 창에 적은 '학생|총평|계획' 수 — 그사이 글이 늘거나 줄었으면 지우지 않고 다시 묻는다. 발송 기록은 남긴다 */
+  /** 리포트 삭제(입력 권한 누구나): { term_id, no, ver }. 감추기만 한다(원장님 12-30, 0058) — 총평 · 실행 계획 · 명단 · 발송 기록은 그대로 남고,
+   *  관리 권한이 되살리거나 정말 삭제한다(report_trash.ts). 감춘 리포트에는 글도 저장되지 않는다(mustReport) */
   defineAction({
     name: "reportSetDelete", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
@@ -229,15 +228,9 @@ export default [
       const cur = await setOf(tx, t.id, no);
       if (!cur) return { ok: true, gone: true, ...(await listOf(tx, ws, t)) };
       if (cur.ver !== Number(body.ver)) return { ok: true, conflict: true, ...(await listOf(tx, ws, t)) };
-      await tx`select 1 from class.report_sets where term_id = ${t.id} and no = ${no} for update`; // 총평 · 실행 계획 저장(mustReport)이 끝난 뒤에 센다
-      const ks = [no, ...(await foldedNos(tx, ws, t.id, no))]; // 합칠 때 안 보이게 남긴 글도 같이(남겨 두면 화면에서 지울 길이 없다)
-      const gone = await goneOf(tx, t.id, no, ks), n = gone.length, texts = gone.reduce((x, g) => x + g.texts, 0), plans = gone.reduce((x, g) => x + g.plans, 0);
-      if (n && (body.sure !== true || (body.seen != null && body.seen !== `${n}|${texts}|${plans}`))) return { ok: true, ask: n, texts, plans };
-      await logChanges(tx, ws, me.email, gone.map((g) => ({ course_id: t.course_id, term_id: t.id, target: "report", kind: "delete", field: "all", student_id: g.student_id, ref_id: no, before: g.text, after: null, label: cur.name })));
-      await tx`delete from class.reports where term_id = ${t.id} and k = any(${ks}::int[])`;
-      await tx`delete from class.report_plans where term_id = ${t.id} and k = any(${ks}::int[])`;
-      await tx`delete from class.report_sets where term_id = ${t.id} and no = ${no}`;
-      await log(tx, me.email, "학생 리포트 삭제", { term_id: t.id, no, name: cur.name, edited: n, ...(n ? { texts, plans } : {}) }, ws, "scores_weekly");
+      await tx`update class.report_sets set deleted_at = now(), deleted_by = ${me.email}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where term_id = ${t.id} and no = ${no}`;
+      await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "report", kind: "delete", field: "hide", ref_id: no, before: cur.name, after: null, label: cur.name }]);
+      await log(tx, me.email, "학생 리포트 삭제", { term_id: t.id, no, name: cur.name }, ws, "scores_weekly");
       return { ok: true, ...(await listOf(tx, ws, t)) };
     },
   }),
