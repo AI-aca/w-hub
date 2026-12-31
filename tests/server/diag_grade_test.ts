@@ -207,6 +207,10 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   await sql`insert into assess.diag_classes (workspace_id, grade, name, sort) values ('yonsei', '중2', '가상A반', 1), ('yonsei', '중2', '가상B반', 2)`;
   const ca = ok200(await W("de", "diagClassAvg"));
   ok(ca.grades.includes("중2"));
+  // 학년마다 응시한 시험지의 만점(다른 것만, 작은 것부터) — 설정 화면의 '지금 n점' 한 줄
+  const mx = (await sql`select distinct a.max_score::float8 as m from assess.attempts a join assess.assessments x on x.id = a.assessment_id where x.workspace_id = 'yonsei' and a.kind = 'diag'
+    and a.status = 'submitted' and a.deleted_at is null and a.total_score is not null and a.max_score > 0 and replace(replace(a.grade_at, '학년', ''), ' ', '') = '중2' order by 1`).map((r) => r.m);
+  ok(mx.length > 0, "중2 응시가 있음"); eq(ca.maxes["중2"], mx, "만점");
   ok200(await W("de", "diagClassAvgSave", { grade: "중2", stamp: ca.stamps["중2"], rows: [
     { class_name: "가상A반", listening: 2, reading: 3, writing: 3, vocab: 0, grammar: 1, total: 8 },
     { class_name: "가상B반", listening: 1, reading: 1, writing: 1, vocab: 0, grammar: 0, total: 3 }] }));

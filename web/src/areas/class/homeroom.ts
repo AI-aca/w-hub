@@ -12,7 +12,7 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classCond } from "./cond";
-import { classes, className, loadRoster, S, staffName } from "./state";
+import { classes, className, loadRoster, S, staffName, termName, terms } from "./state";
 import { rosterViews } from "./nextsem";
 import { kidCol, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
@@ -32,7 +32,7 @@ const H = { key: "", loading: false, err: "", data: null as HList | null, ea: 0,
 /** 학생 표의 칸 머리 정렬. 처음 = 합계 석차 차례(점수가 없는 학생은 뒤에 이름순) */
 const HS: ColSort = { by: "", desc: false, home: true };
 const RULES = [
-  "① 맡을 선생님과 차례는 아래에서 고릅니다(처음 = 이 과정 시간표에 칸이 있는 선생님, 이름순). 끌거나 [위로]·[아래로]로 차례를 바꿉니다.",
+  "① 맡을 선생님과 차례는 아래에서 고릅니다(처음 = 고른 학기 시간표에 칸이 있는 선생님, 이름순). 끌거나 [위로]·[아래로]로 차례를 바꿉니다.",
   "② 고른 모의고사 두 시험(앞 시험 · 뒤 시험)의 환산 총점 합계가 높은 학생부터 차례를 매깁니다. 한 시험이라도 점수가 없는 학생은 맨 뒤에 이름순입니다.",
   "③ 합계가 같으면 뒤 시험 점수가 높은 학생이 먼저, 그래도 같으면 이름순입니다.",
   "④ 차례대로 선생님 1 → 2 → … → 마지막 → 다시 1 처럼 한 명씩 나눠 줍니다. 적용한 뒤에도 [지금 반] 표의 학생 담임 칸에서 한 명씩 바꿀 수 있습니다.",
@@ -132,9 +132,9 @@ export function classHomeroomLine(app: App): TemplateResult {
   const ks = classes();
   if (!ks.length) return html``;
   const list = ks.map((c) => `${c.short || c.name} ${staffName(c.homeroom_staff_id ?? "") || "정하지 않음"}`).join(" · ");
-  return html`<p class="note" data-testid="class-homeroom" style="margin:0 0 var(--sp-2)">반 담임: ${list}.
+  return html`<p class="note" data-testid="class-homeroom" style="margin:0 0 var(--sp-2)">반 담임${terms().length > 1 && S.termId ? `(${termName(S.termId)})` : ""}: ${list}.
     ${can(app, "class", "admin") ? html`<a class="lnk" href=${href(app.ws, "class", String(S.termId), "setup")}>반 담임 고치기(실전특강 설정 › 반)</a>` : "반 담임은 실전특강 설정에서 관리 권한이 있는 분이 정합니다."}
-    아래 학생 담임은 학생마다 따로 정하는 담임입니다.</p>`;
+    아래 학생 담임은 학생마다 따로 정하는 담임입니다.${terms().length > 1 && S.termId ? " 반 담임을 따로 적지 않은 학기는 바로 앞 학기 반 담임을 이어받습니다." : ""}</p>`;
 }
 
 /** [담임 차례로 나눠 주기] 창: 선생님 고르기(체크) · 차례(끌기 · [위로]·[아래로]) · 규칙 넷 · [미리보기] → [적용](이미 담임이 있는 학생이 바뀌면 확인 창) */

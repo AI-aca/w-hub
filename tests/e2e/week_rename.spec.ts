@@ -2,7 +2,7 @@
 //   사진은 확인 앞에서 찍는다 — 같은 시험을 고치기 전 코드로 돌리면 고치기 전 모습이 남는다.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { loginAs, prepare, resetDb, showPast } from "./fixtures";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -63,6 +63,7 @@ test("22 날짜별 수업에서 주차 이름을 고침(같이 바꾸기): 빈 �
   const w3 = t0.weeks.find((x: J) => x.label === "3주" && x.category === "수학"), s3 = t0.sessions.filter((x: J) => x.week_label === "3주")[0];
   await c(page, "planSave", { term_id: S.term, week_id: w3.id, class_id: S.c1, subject_id: S.alg, text: "가상 진도 글", from: "" });
   await open(page, `class/${S.term}/detail`);
+  await showPast(page);
   await page.getByRole("button", { name: new RegExp(`^${s3.on_date} .*날짜·시간 고치기$`) }).click();
   await dlg(page).getByLabel("주차").fill("3주 특별");
   await dlg(page).getByRole("button", { name: "저장", exact: true }).click();
@@ -81,6 +82,7 @@ test("22 날짜별 수업에서 주차 이름을 고침(같이 바꾸기): 빈 �
   await expect(opts.filter({ hasText: "3주" })).toHaveCount(1);
   // 이름을 되돌려도 빈 주차가 안 남고 진도 글이 그대로
   await page.goto(`/#/${S.wsA}/class/${S.term}/detail`);
+  await showPast(page);
   await page.getByRole("button", { name: new RegExp(`^${s3.on_date} .*날짜·시간 고치기$`) }).click();
   await dlg(page).getByLabel("주차").fill("3주");
   await dlg(page).getByRole("button", { name: "저장", exact: true }).click();

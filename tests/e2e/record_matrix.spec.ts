@@ -83,7 +83,7 @@ test("준비: 권한 셋(관리 · 편집 · 보기) · 학생 다섯 종류 —
     `('${S.sid[x.k]}', '${st}', '${S.sid[x.k]}/mx_${st}.pdf', '가상표 ${TERM[st]}.pdf', '가상글 ${TERM[st]} ${x.name} 가상표중', now(), '${OW}', now() - interval '${9 - i} hour')`)).join(", ")}`);
 });
 
-test("학생 다섯 종류 × 반영 학기 넷 = 20칸: 진단 → 결과표 2종 → 점수 근거 30개(관리만), 관리 · 편집 · 보기 권한마다", async ({ request }) => {
+test("학생 다섯 종류 × 반영 학기 넷 = 20칸: 진단 → 결과표 2종 → 점수 근거 30개(점수는 관리만), 관리 · 편집 · 보기 권한마다", async ({ request }) => {
   test.setTimeout(600_000);
   for (const x of KIDS) {
     const files = (await call(request, "admStudent", { student_id: S.sid[x.k] })).files as J[];
@@ -103,8 +103,8 @@ test("학생 다섯 종류 × 반영 학기 넷 = 20칸: 진단 → 결과표 2�
         }
         const adm = await call(request, "admReport", { diagnosis_id: did, mode: "admin" }, who).then(() => "열림", (e: Error) => e.message);
         expect(adm, `${at} 관리자용은 없앰 ${who}`).toContain("관리자용 진단 결과표는 없앴습니다");
-        const b = await call(request, "admSciBasis", { student_id: S.sid[x.k], diagnosis_id: did }, who).then((r) => [r.basis.stage, r.basis.total, r.basis.cards.length, (r.basis.cards as J[]).every((c) => c.score != null)], () => "막힘");
-        expect(b, `${at} 점수 근거는 관리만 ${who}`).toEqual(who === OW ? [st, WANT[st], 30, true] : "막힘");
+        const b = await call(request, "admSciBasis", { student_id: S.sid[x.k], diagnosis_id: did }, who).then((r) => [r.basis.stage, r.basis.total, r.basis.cards.length, (r.basis.cards as J[]).filter((c) => "score" in c).length]);
+        expect(b, `${at} 점수 근거의 점수는 관리만 ${who}`).toEqual([st, WANT[st], 30, who === OW ? 30 : 0]);
       }));
     }
   }
