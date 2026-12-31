@@ -31,7 +31,7 @@ export default [
            from class.sessions where term_id = ${t.id} order by on_date, start_t, id` as unknown as Promise<S[]>,
         tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id::text as staff_id
            from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} order by c.session_id, c.class_id` as unknown as Promise<C[]>,
-        // 시험 표시 = 그 학기 모의고사(실전특강 시험 = 모의고사, 총괄 결정 12-19). 아직 점수가 없는 시험도 보인다(0061 term_mock_plan — termMockDays 와 같은 줄). 날 = 모의고사 날짜, 비면 학기 칸 날짜
+        // 시험 표시 = 그 학기 모의고사(실전특강 시험 = 모의고사, 총괄 결정 12-19). 아직 점수가 없는 시험도 보인다(0064 term_mock_plan — termMockDays 와 같은 줄). 날 = 모의고사 날짜, 비면 학기 칸 날짜
         tx`select m.no::int as no, coalesce(a.date, m.on_date)::text as on_date from class.term_mock_plan m join assess.assessments a on a.id = m.assessment_id
            where m.term_id = ${t.id} and coalesce(a.date, m.on_date) is not null order by m.no`,
         termWeeks(tx, t.id),

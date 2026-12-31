@@ -265,7 +265,7 @@ Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11�
     await sql`insert into class.term_mocks (term_id, no, assessment_id) values (${I.t}, ${i + 1}, ${aid})`;
     tm.push(aid);
   }
-  // 11월 진단 시험 둘(모의 종합 반영을 꺼 학기 평가에 안 듦 — 켜 두면 학년도 · 기간 · 점수로 저절로 듦, 0061). 1차에만 커트라인 줄(서울 · 경기 · KSA = 수학 80 + 과학 50 = 130)
+  // 11월 진단 시험 둘(모의 종합 반영을 꺼 학기 평가에 안 듦 — 켜 두면 학년도 · 기간 · 점수로 저절로 듦, 0064). 1차에만 커트라인 줄(서울 · 경기 · KSA = 수학 80 + 과학 50 = 130)
   const n1 = await mockA("가상 11월 1차", "2026-11-07", [[I.가, 80, 90], [I.다, 50, 45], [I.라, 70, 120]], ["서울, 경기, KSA", 80, 50]);
   const n2 = await mockA("가상 11월 2차", "2026-11-21", [[I.가, 90, 120], [I.라, 60, 90]]);
   await sql`update assess.assessments set in_mock_total = false where id in (${n1}, ${n2})`;

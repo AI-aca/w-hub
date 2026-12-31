@@ -83,12 +83,12 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const md = sh.modes, byWeek = md?.test === "week", byCount = md?.act === "count";
   // 복습 칸 = 이 회차에 적힌 차수 + 다음 차수 빈 칸 하나(총괄 결정 12-22 — 서버 review_next, 한도를 넘으면 없음)
   const nos = byWeek ? [] : [...sh.review.map((x) => x.no), ...(sh.review_next ? [sh.review_next] : [])];
-  // 옮겨 온 주 · 휴회는 칸 하나(비고 — 맨 끝, 거의 빈 칸이라 학생 옆 자리를 쓰지 않음: 총괄 판정 12-20)에 글 한 가지로
+  // '반 옮김'(반을 옮겼지만 이 장에 기록이 남은 학생)은 이름 옆에 — 맨 끝 칸은 좁은 화면에서 가려진다. 옮겨 온 주 · 휴회는 칸 하나(비고 — 맨 끝, 거의 빈 칸이라 학생 옆 자리를 쓰지 않음: 총괄 판정 12-20)에 글 한 가지로
   const moved = sh.rows.some((r) => r.from_week != null || r.paused);
   const memo = (r: Row) => [r.from_week != null ? `${wkLabel(r.from_week)}부터` : "", r.paused ? "휴회" : ""].filter(Boolean).join(" · ");
   const wkLabel = (no: number) => (W.st?.weeks.find((w) => w.no === no)?.label ?? `${no}주차`);
   // 카드(좁은 화면)는 학교 · 옮겨 온 주 · 휴회를 이름 굵은 글 안 작은 글로(카드마다 속 꼴 한 가지)
-  const nameOf = (r: Row, withMemo = false) => html`${kidCol({ ...r.student, student_id: r.student.id }, toStudent ? stuHref(app.ws, "class", r.student.id) : null)}${withMemo ? [schoolOf(r.student.id), memo(r)].filter((x) => x && x !== "-").map((x) => html`<small class="note"> · ${x}</small>`) : nothing}`;
+  const nameOf = (r: Row, withMemo = false) => html`${kidCol({ ...r.student, student_id: r.student.id }, toStudent ? stuHref(app.ws, "class", r.student.id) : null)}${r.moved_out ? html`<small class="note"> · 반 옮김</small>` : nothing}${withMemo ? [schoolOf(r.student.id), memo(r)].filter((x) => x && x !== "-").map((x) => html`<small class="note"> · ${x}</small>`) : nothing}`;
   // 한 줄의 칸: [머리 이름(단위 붙임), 넣는 것, 제 모양 칸인가(체크 · 숫자 칸 — 칸에 꽉 찬 고르기가 아니라 틀의 넣는 칸 상자 input.cin 그대로: 처음 보는 분도 넣는 곳인 줄 알게, 총괄 판정 12-20)]
   const cells = (r: Row, ri: number): [string, TemplateResult, boolean][] => {
     const id = r.student.id;

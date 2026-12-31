@@ -25,6 +25,7 @@ import { focusTop, focusWin } from "../weekly/focus.ts";
 import { courseWeeks, dayOf, kidsOf, rangeLabel, setsOf } from "../../lib/report_range.ts";
 import { hiddenKs } from "../../lib/report_trash.ts";
 import { dropTexts } from "../../lib/class_drop.ts";
+import { quitTexts } from "../../lib/class_quit.ts";
 import admStudents from "../admission/students.ts";
 import admEssay from "../admission/essay.ts";
 import admIq from "../admission/interview.ts";
@@ -107,6 +108,8 @@ export default [
         const c: J = { course_id: e.course_id, course: e.course, course_active: e.course_active, class_id: e.class_id, class_name: e.class_name,
           status: e.status, now, term_id: term, term: t?.name ?? "", weekly: null };
         const gone = e.class_id == null && e.status !== "left" ? (await dropTexts(tx, e.course_id as number, sid)).get(sid) : undefined;
+        const quit = e.status === "left" ? (await quitTexts(tx, e.course_id as number, sid)).get(sid) : undefined;
+        if (quit) c.left_text = quit.text; // "그만둠 (12월 30일까지 수강)"
         if (gone) c.dropped = gone.text; // 새 학기에서 빠진 학생: "2차에서 빠짐 (1차까지 수강)"
         if (evalRow) {
           c.hope1 = e.hope1 ?? ""; c.hope2 = e.hope2 ?? "";
@@ -127,7 +130,7 @@ export default [
             focus = { k: w.k, label: w.label, in_focus: focusTop(d2.list).some((x) => x.student_id === sid) };
             }
           // 이 학생이 든 리포트(과정의 모든 학기 · 나중에 만든 것 먼저)와 그때의 반
-          const terms = await courseWeeks(tx, e.course_id as number), kidsAt = await kidsOf(tx, e.course_id as number), sets = await setsOf(tx, terms.map((x) => x.id));
+          const terms = await courseWeeks(tx, e.course_id as number), kidsAt = await kidsOf(tx, e.course_id as number), sets = await setsOf(tx, terms.map((x) => x.id), false, terms);
           const nameOf = new Map(sets.map((s) => [`${s.term_id}|${s.no}`, s.name]));
           const hid = new Set((await hiddenKs(tx, terms.map((x) => x.id))).map((h) => `${h.term_id}|${h.k}`)), shown = reports.filter((r) => !hid.has(`${r.term_id}|${r.k}`)); // 삭제한(감춘) 리포트의 총평은 빼고
           for (const r of shown) r.name = nameOf.get(`${r.term_id}|${r.k}`) ?? (Number(r.k) ? `${r.k}차` : "11월 진단");
