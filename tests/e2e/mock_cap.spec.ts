@@ -46,6 +46,10 @@ test("배점 줄이기: 취소하면 그대로, 맞추면 저장되고 바뀐 �
   await page.goto(`/#/weiz/mock/${S.e}/settings`);
   const max = page.getByLabel("수학 1번 배점");
   await expect(max).toHaveValue("10", LOAD);
+  // 비우면 묻지 않고 앞 배점 그대로(전에는 "점으로 줄이면" 물음이 뜨고, 누르면 점수가 모두 0점이 되었다)
+  await max.fill(""); await max.press("Tab");
+  await expect(page.locator("#toasts")).toContainText("이미 점수가 들어간 문항이라 배점을 비울 수 없습니다", LOAD);
+  await expect(max).toHaveValue("10"); await expect(page.getByRole("dialog")).toHaveCount(0);
   await max.fill("8"); await max.press("Tab");
   await page.waitForTimeout(1200);
   await shot(page, "1_배점_줄임");

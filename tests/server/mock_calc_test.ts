@@ -131,6 +131,8 @@ Deno.test("점수 칸 검사: 빈칸·0·소수·음수·숫자 아님·만점 �
   deepStrictEqual(W.checkScore("5.1", 5), { ok: false, err: "만점(5) 초과" });
   deepStrictEqual(W.checkScore("-1", 5), { ok: false, err: "음수입니다" });
   deepStrictEqual(W.checkScore("가", 5), { ok: false, err: "숫자가 아닙니다" });
+  for (const x of ["1e1", "0x10", "0b11", "2E0", "Infinity"]) deepStrictEqual(W.checkScore(x, 50), { ok: false, err: "숫자가 아닙니다" }, `글자가 섞인 ${x} 는 점수가 아님`);
+  deepStrictEqual(W.checkScore(1e-7, 5), { ok: true, v: 0 }, "엑셀에서 온 숫자는 그대로");
   deepStrictEqual(W.checkScore("0.1", 0), { ok: false, err: "만점(0) 초과" });
 });
 

@@ -74,7 +74,7 @@ export async function seed(rq: APIRequestContext): Promise<void> {
     if (round === 1) S.e1 = id; else S.e2 = id;
     let g = await call(rq, tk, "mockGet", { id });
     const it = (a: [string, string, number][]) => a.map(([no, area, max]) => ({ id: null, no, area, max }));
-    await call(rq, tk, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round, title: g.exam.title, date: `2028-0${round + 2}-14`, conv: { math: "120/40", sci: "80/30" }, memo: "",
+    await call(rq, tk, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round, title: g.exam.title, date: `2027-0${round + 2}-14`, conv: { math: "120/40", sci: "80/30" }, memo: "",
       areas: g.exam.areas, in_mock_total: true, class_session_id: null,
       items: { math: it([["1", "대수", 10], ["2", "기하", 10], ["3", "조합", 10], ["4", "대수", 10]]), sci: it([["1", "물리", 10], ["2", "화학", 10], ["3", "물리", 10]]) },
       cutoffs: [{ name: "가상 과학고", math: 75, sci: 80, grp: null }] }); // 만점 40 · 30 을 120 · 80 눈금으로(환산 만점 200)
@@ -619,7 +619,7 @@ export const TASKS: Task[] = [
     "m-set-1": async (p) => { await click(p, side(p, ui("m-set-1"))); await expect(p.getByLabel("시험 이름", { exact: true })).toBeVisible(LOAD); },
     "m-set-2": async (p) => {
       const d = p.getByLabel(ui("m-set-2"), { exact: true });
-      await point(p, d); await d.fill("2028-04-21"); await p.keyboard.press("Tab"); await rest(p, 900);
+      await point(p, d); await d.fill("2027-04-21"); await p.keyboard.press("Tab"); await rest(p, 900);
       await expect(p.locator(".hsave")).toContainText("저장", LOAD);
     },
     "m-set-3": async (p) => {
