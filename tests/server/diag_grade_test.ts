@@ -615,7 +615,7 @@ Deno.test({ name: "⑫ 성적표 평균 · 상위 % 는 채점이 끝난 응시�
   for (let i = 0; i < 3; i++) eq(await st().then((t) => [t.total.max, t.total.other_max, t.graded]), [12, 3, 4]);
 }});
 
-Deno.test({ name: "⑬ 학급 이름을 고치면 학급 평균도 새 이름으로 옮김(추천 학급이 틀어지지 않음) · 맞바꾸기 · 새 이름에 전에 넣어 둔 평균이 있으면 덮어쓰지 않고 먼저 알림 · 지난 응시의 학급 이름은 그대로", ...opts, fn: async () => {
+Deno.test({ name: "⑬ 학급 이름을 고치면 학급 평균을 새 이름으로 복사(추천 학급이 틀어지지 않음 · 지난 성적표의 학급 평균도 그대로) · 맞바꾸기 · 새 이름에 전에 넣어 둔 평균이 있으면 덮어쓰지 않고 먼저 알림 · 지난 응시의 학급 이름은 그대로", ...opts, fn: async () => {
   const p = await paper("가상 학급 이름 시험지"), G = "중1", z = { reading: 0, writing: 0, vocab: 0, grammar: 0 };
   const cls = async () => ok200(await W("owner", "diagClasses")).grades.find((g: J) => g.grade === G) as J | undefined;
   const save = async (rows: J[], more: J = { avg_seen: "" }) => ok200(await W("owner", "diagClassesSave", { grade: G, stamp: (await cls())?.stamp ?? "0", rows, ...more }));
@@ -623,16 +623,21 @@ Deno.test({ name: "⑬ 학급 이름을 고치면 학급 평균도 새 이름으
   const put = async (rows: [string, number][]) => ok200(await W("de", "diagClassAvgSave", { grade: G, stamp: ok200(await W("de", "diagClassAvg")).stamps[G], rows: rows.map(([class_name, total]) => ({ class_name, listening: total, ...z, total })) }));
   await save([{ name: "가상갑" }, { name: "가상을" }]); await put([["가상갑", 8], ["가상을", 3]]);
   const id = ok200(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, values: { taker_name: "가상이름바꿈", grade: G, class_name: "가상갑", test_date: "2026-12-01", mode: "sections", sections: { Listening: 2, Reading: 3, Writing: 3, Grammar: 0 }, items: {} } })).id;
+  // 갑 응시자의 실제 평균(6)이 넣어 둔 평균(8)과 달라야, 지난 성적표가 넣어 둔 평균을 계속 쓰는지 보인다
+  ok200(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, values: { taker_name: "가상둘째", grade: G, class_name: "가상갑", test_date: "2026-12-01", mode: "sections", sections: { Listening: 2, Reading: 2, Writing: 0, Grammar: 0 }, items: {} } }));
   const rep = async () => { const x = ok200(await W("de", "diagReport", { attempt_id: id })); return [x.attempt.total, x.recommend, x.class_avg?.total ?? null]; };
-  eq(await rep(), [8, "가상갑", 8]);
+  // 지난 성적표에 보이는 평균들: 학급 평균 · 평균 차이(AI 코멘트가 쓰는 값, 넣어 둔 8 − 실제 6 = 2) · 전체 평균
+  const old = async () => { const x = ok200(await W("de", "diagReport", { attempt_id: id })); return { chosen: x.chosen, class_avg: x.class_avg, shifts: x.shifts, all: x.all_avg }; }, was = await old();
+  eq([was.chosen, was.class_avg.total, was.shifts.total], ["가상갑", 8, 2]); eq(await rep(), [8, "가상갑", 8]);
   const [a, b] = (await cls())!.rows as J[];
   // 고치기 전: 평균이 옛 이름에 남아 추천이 가상을(평균 3)로 틀어짐
   eq((await save([{ id: a.id, name: "가상정" }, { id: b.id, name: "가상을" }])).avg_ask, undefined, "부딪힘이 없으면 묻지 않음");
-  eq([await rep(), await avg()], [[8, "가상정", 8], { 가상정: 8, 가상을: 3 }]);
+  eq([await rep(), await avg()], [[8, "가상정", 8], { 가상갑: 8, 가상정: 8, 가상을: 3 }], "옛 이름의 평균은 남음");
   eq((await sql`select class_name from assess.attempts where id = ${id}`)[0].class_name, "가상갑", "지난 응시의 학급 이름은 그대로");
-  // 맞바꾸기 · 이어 바꾸기: 평균이 학급을 따라감
-  await save([{ id: a.id, name: "가상을" }, { id: b.id, name: "가상정" }]); eq(await avg(), { 가상을: 8, 가상정: 3 });
-  await save([{ id: a.id, name: "가상정" }, { id: b.id, name: "가상무" }]); eq(await avg(), { 가상정: 8, 가상무: 3 });
+  eq(await old(), was, "지난 성적표의 학급 평균 · 평균 차이도 고치기 전과 같음");
+  // 맞바꾸기 · 이어 바꾸기: 평균이 학급을 따라감(옛 이름 가상갑은 남음)
+  await save([{ id: a.id, name: "가상을" }, { id: b.id, name: "가상정" }]); eq(await avg(), { 가상갑: 8, 가상을: 8, 가상정: 3 });
+  await save([{ id: a.id, name: "가상정" }, { id: b.id, name: "가상무" }]); eq(await avg(), { 가상갑: 8, 가상을: 8, 가상정: 8, 가상무: 3 });
   // 뺀 학급의 평균이 남아 있는 이름으로: 저장하지 않고 두 평균을 줌 → 보인 것을 보내면 저장하되 덮어쓰지 않음
   await save([{ id: a.id, name: "가상정" }]);
   const rows = [{ id: a.id, name: "가상무" }], q = await save(rows);
@@ -640,9 +645,12 @@ Deno.test({ name: "⑬ 학급 이름을 고치면 학급 평균도 새 이름으
   eq((await cls())!.rows.map((r: J) => r.name), ["가상정"], "묻는 동안은 저장하지 않음");
   // 묻는 사이 평균이 바뀌면 다시 묻는다
   await put([["가상무", 4]]); const q2 = await save(rows, { avg_seen: q.avg_sig }); eq(q2.avg_ask[0].kept.total, 4);
-  await save(rows, { avg_seen: q2.avg_sig }); eq([(await cls())!.rows.map((r: J) => r.name), await avg()], [["가상무"], { 가상정: 8, 가상무: 4 }]);
+  await save(rows, { avg_seen: q2.avg_sig }); eq([(await cls())!.rows.map((r: J) => r.name), await avg()], [["가상무"], { 가상갑: 8, 가상을: 8, 가상정: 8, 가상무: 4 }]);
   // 알림을 모르는 옛 화면(avg_seen 없음): 전처럼 저장되고 있던 평균은 덮어쓰지 않음
-  await save([{ id: a.id, name: "가상정" }], {}); eq([(await cls())!.rows.map((r: J) => r.name), await avg()], [["가상정"], { 가상정: 8, 가상무: 4 }]);
+  await save([{ id: a.id, name: "가상정" }], {}); eq([(await cls())!.rows.map((r: J) => r.name), await avg()], [["가상정"], { 가상갑: 8, 가상을: 8, 가상정: 8, 가상무: 4 }]);
+  // 새 이름의 평균이 지금과 같으면 묻지 않음
+  eq((await save([{ id: a.id, name: "가상갑" }])).avg_ask, undefined);
+  eq((await rep())[1], "가상갑");
 }});
 
 Deno.test({ name: "닫기", ...opts, fn: async () => { await sql.end(); } });

@@ -63,7 +63,7 @@ guardLeave({ dirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0
   msg: "저장하지 않은 학급 목록이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 const avgText = (a?: Avg): string => a ? `(Listening ${a.listening} · Reading ${a.reading} · Writing ${a.writing} · Vocabulary ${a.vocab} · Grammar ${a.grammar} · Total ${a.total ?? "빈 칸"})` : "";
-const clashMsg = (cs: Clash[]): TemplateResult => html`${cs.map((c) => html`<p>새 이름 '${c.to}'에 전에 넣어 둔 평균${avgText(c.kept)}이 있습니다. 저장하면 그 평균을 쓰고, '${c.from}'의 지금 평균${avgText(c.now)}은 옮겨지지 않습니다.</p>`)}<p>다른 평균을 쓰려면 저장한 뒤 [학급 평균]에서 고치세요.</p>`;
+const clashMsg = (cs: Clash[]): TemplateResult => html`${cs.map((c) => html`<p>새 이름 '${c.to}'에 전에 넣어 둔 평균${avgText(c.kept)}이 있습니다. 저장하면 그 평균을 쓰고, '${c.from}'의 지금 평균${avgText(c.now)}은 쓰지 않습니다.</p>`)}<p>다른 평균을 쓰려면 저장한 뒤 [학급 평균]에서 고치세요.</p>`;
 
 async function save(app: App): Promise<void> {
   if (C.busy) return;

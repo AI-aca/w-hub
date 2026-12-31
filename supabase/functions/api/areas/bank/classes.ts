@@ -1,7 +1,7 @@
 // 온라인 진단 설정 › 학급 목록(진단 전용 학급 — assess.diag_classes). 원본: 마스터 코드 설정의 학급 등록(설정 classes 배열, 차례 = 등록 순서).
 // 학급 목록 차례는 학급 추천의 동점 순서(대조표 C-15, 66번 2-2) · 미달반은 칸(is_below, Q-08). 입시 학급 칸과 잇지 않는다(설계서 2-2).
 // 권한: 보기 = 문제은행·성적 온라인 진단 보기 · 저장 = 문제은행 관리. 저장은 학년 하나의 목록을 통째로(이름·차례·미달·빼기), 받은 목록 지문(stamp)이 지금과 다르면 그사이 바뀜.
-// 이름을 고친 학급은 학급 평균 줄도 새 이름으로 옮긴다(lib/diag_avg_move.ts).
+// 이름을 고친 학급은 학급 평균 줄을 새 이름으로 복사한다(lib/diag_avg_move.ts).
 // 뺀 학급은 지우지 않고 표시만(되살리기 = 같은 이름을 다시 넣기). 학급 평균 설정 줄은 남는다(계산에서만 빠짐 — '일부러 다름', 설계서 2-3).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
@@ -9,7 +9,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail, numIn, sha256 } from "../../lib/util.ts";
 import { BANK, textIn, VIEW_AREAS } from "../../lib/bank_data.ts";
 import { normGrade } from "../../lib/diag_calc.ts";
-import { avgRows, moveAvg, planAvgMove } from "../../lib/diag_avg_move.ts";
+import { avgRows, copyAvg, planAvgMove } from "../../lib/diag_avg_move.ts";
 import { DIAG } from "../../lib/diag_data.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 
@@ -79,7 +79,7 @@ export default [
       const keep = new Set(want.filter((w) => w.id != null).map((w) => w.id));
       const gone = cur.filter((c) => !keep.has(c.id));
       const renamed = want.filter((w) => w.id != null && cur.find((c) => c.id === w.id)!.name !== w.name);
-      const avg = renamed.length ? planAvgMove(await avgRows(tx, ws, grade), renamed.map((w) => ({ from: cur.find((c) => c.id === w.id)!.name, to: w.name }))) : { move: [], clash: [] };
+      const avg = renamed.length ? planAvgMove(await avgRows(tx, ws, grade), renamed.map((w) => ({ from: cur.find((c) => c.id === w.id)!.name, to: w.name }))) : { copy: [], clash: [] };
       const sig = avg.clash.length ? (await sha256(JSON.stringify(avg.clash))).slice(0, 16) : "";
       if (sig && typeof body.avg_seen === "string" && body.avg_seen !== sig) {
         // 평균 숫자는 학급 평균을 볼 수 있는 분(진단 편집)에게만
@@ -105,9 +105,9 @@ export default [
         else await tx`insert into assess.diag_classes (workspace_id, grade, name, sort, is_below, created_by, updated_by) values (${ws}, ${grade}, ${w.name}, ${w.sort}, ${w.is_below}, ${me.email}, ${me.email})`;
         changed.push(w.name);
       }
-      await moveAvg(tx, avg.move, me.email);
+      await copyAvg(tx, ws, grade, avg.copy, me.email);
       if (!changed.length && !gone.length) return { ...(await listOut(tx, ws)), same: true };
-      await log(tx, me.email, "진단 학급 목록 저장", { grade, changed: changed.length, removed: gone.length, avg_moved: avg.move.length }, ws, BANK);
+      await log(tx, me.email, "진단 학급 목록 저장", { grade, changed: changed.length, removed: gone.length, avg_copied: avg.copy.length }, ws, BANK);
       return await listOut(tx, ws);
     },
   }),
