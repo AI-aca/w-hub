@@ -6,6 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
+import { EV } from "../../shared/core/class_words";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { guardLeave } from "../../shared/ui/dialog";
@@ -199,7 +200,7 @@ function table(app: App, d: Board, ed: boolean): TemplateResult {
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
   const NW = "white-space:nowrap", { rows, name: grp } = byGroup(d);
   return html`<div class="card"><div class="ch"><b>이번 학기 명단</b><span class="note">${d.rows.length}명 · ${grp ? "같이 석차 낼 반마다 석차순" : "석차순"}</span></div>
-    <div class="tbox"><table class="t" aria-label="새 학기 반 나누기 명단"><thead><tr>${grp ? html`<th>같이 석차 낼 반</th>` : nothing}<th class="num">석차</th><th class="l">학생</th><th>새 학기 반</th><th>쉬면서 시작</th><th>지금 반</th>${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">과학(100)</th><th class="num">최종</th><th>센터</th></tr></thead>
+    <div class="tbox"><table class="t" aria-label="새 학기 반 나누기 명단"><thead><tr>${grp ? html`<th>같이 석차 낼 반</th>` : nothing}<th class="num">석차</th><th class="l">학생</th><th>새 학기 반</th><th>쉬면서 시작</th><th>지금 반</th>${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">${EV} 과학 평균</th><th class="num">최종</th><th>센터</th></tr></thead>
     <tbody>${repeat(rows, (r) => r.student.id, (r) => {
       const p = planOf(r), id = r.student.id;
       return html`<tr data-sid=${id} draggable=${ed ? "true" : "false"} style=${ed ? "cursor:grab" : ""} @dragstart=${(e: DragEvent) => { e.dataTransfer?.setData("text/plain", id); }}>
