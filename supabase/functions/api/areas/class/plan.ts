@@ -11,7 +11,7 @@ import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { type Change, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 import { fillWeekIdTerm, renameWeek, termData } from "./timetable.ts";
-import { sessionLabel, sessionRow } from "../../lib/class_tt.ts";
+import { followWeek, sessionLabel, sessionRow } from "../../lib/class_tt.ts";
 import { weekNoFor } from "../../lib/week_no.ts";
 
 /** currSave 의 본체(되돌리기 areas/class/log.ts 도 같은 길 — kind "undo"). access = 수업 영역 권한 */
@@ -110,6 +110,7 @@ export default [
           if (mine) {
             const ids = ss.map((s) => s.id as number);
             await tx`update class.sessions set week_label = ${label}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = any(${ids}::bigint[])`;
+            await followWeek(tx, t.id, old.trim(), label.trim(), ids); // 만든 리포트의 시작 주 · 끝 주도 새 이름으로
             const list: Change[] = [];
             for (const s of ids) list.push({ course_id: t.course_id, term_id: t.id, target: "session", kind: "edit", session_id: s, field: "week_label", before: old, after: label, label: sessionLabel(await sessionRow(tx, s)) });
             await logChanges(tx, ws, me.email, list);

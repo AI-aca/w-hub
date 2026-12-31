@@ -10,7 +10,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { qChanged } from "../../shared/core/route";
 import { gradeOf } from "../../shared/core/grade";
-import { classHomeroomLine, homeroomMain } from "./homeroom";
+import { classHomeroomLine, homeroomMain, INH, inhOption } from "./homeroom";
 import { nextMain, rosterViews } from "./nextsem";
 import { live } from "lit-html/directives/live.js";
 import { grow } from "../../shared/ui/textbox";
@@ -113,7 +113,7 @@ function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop
       const x = await api<RosterResp>("rosterSave", { course_id: at.course, term_id: at.term || undefined, student_id: r.student_id, field: f, value, from });
       r.ver = x.ver; r.scores = x.scores;
       if (x.conflict) return { conflict: x.value };
-      setVal(r, f, x.value);
+      setVal(r, f, x.value); if (f === "homeroom_staff_id") r.home_inh = false; // 고른 학기에 적힘
       if (f === "class_id" && from != null) r.moved = true; // 반이 있던 학생이 바뀌면 서버가 이력 한 줄을 남김
       return { value: x.value };
     },
@@ -292,7 +292,7 @@ export function rosterMain(app: App): TemplateResult {
     ?readonly=${!ed} data-gr=${i} data-gc=${c} .value=${live(d.v)} @input=${d.input} @blur=${d.blur} @keydown=${(e: KeyboardEvent) => gridMove(e, i, c)}
     @change=${(e: Event) => saveText(app, r, f, (e.target as HTMLInputElement).value)}></td>`; };
   const staff = (S.meta?.staff ?? []);
-  const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"), pv = keep(r, "prev_class"); const hm = heldRaw(qk(r, "homeroom_staff_id")) ?? (r.homeroom_staff_id ?? ""); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
+  const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"), pv = keep(r, "prev_class"); const hq = heldRaw(qk(r, "homeroom_staff_id")), hi = hq === undefined && !!r.home_inh, hm = hq ?? (r.homeroom_staff_id ?? ""); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
     <td class="fx c" style="left:0">${kidCol(r, toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null)}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c ro-sch" data-school>${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
     <td class="c ${busy(r, "class_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} 반`} aria-invalid=${heldInv(qk(r, "class_id"))} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => pickClass(app, r, (e.target as HTMLSelectElement).value)}>
@@ -300,13 +300,13 @@ export function rosterMain(app: App): TemplateResult {
     <td class="c ${busy(r, "prev_class")}"><input class="cin ro-prev" aria-label=${`${nameOf(r)} 지난 반`} aria-invalid=${heldInv(qk(r, "prev_class"))} ?readonly=${!ed} data-gr=${i} data-gc=${1} .value=${live(pv.v)} @input=${pv.input} @blur=${pv.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 1)} @change=${(e: Event) => saveText(app, r, "prev_class", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "prev_class"))}</td>
     ${SC.map(([k], j) => num(r, i, k, j + 2))}<td class="tot" style="text-align:center">${r.scores.total == null ? "-" : nt(r.scores.total)}</td>
-    <td class="c ${busy(r, "homeroom_staff_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} 담임`} aria-invalid=${heldInv(qk(r, "homeroom_staff_id"))} ?disabled=${!ed} .value=${live(hm)} data-gr=${i} data-gc=${5}
+    <td class="c ${busy(r, "homeroom_staff_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} 담임`} title=${hi ? "앞 학기 담임을 이어받음" : nothing} aria-invalid=${heldInv(qk(r, "homeroom_staff_id"))} ?disabled=${!ed} .value=${live(hi ? INH : hm)} data-gr=${i} data-gc=${5}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 5)} @change=${(e: Event) => save(app, r, "homeroom_staff_id", (e.target as HTMLSelectElement).value)}>
-      <option value="" ?selected=${!hm}>없음</option>${staff.filter((t) => t.active || t.id === hm).map((t) => html`<option value=${t.id} ?selected=${t.id === hm}>${t.name}</option>`)}</select></td>
+      ${hi ? inhOption(hm, true) : nothing}<option value="" ?selected=${!hi && !hm}>없음</option>${staff.filter((t) => t.active || t.id === hm).map((t) => html`<option value=${t.id} ?selected=${!hi && t.id === hm}>${t.name}</option>`)}</select></td>
     <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} aria-invalid=${heldInv(qk(r, "note"))} ?readonly=${!ed} data-gr=${i} data-gc=${6} .value=${live(n.v)} @focus=${noteLeft} @input=${(e: Event) => { n.input(e); noteLeft(e); }} @blur=${(e: Event) => { n.blur(); noteLeft(e, false); }}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "note"))}</td>
     <td class="c ro-st">${r.dropped && r.status === "active" ? nothing : html`<span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span>`}${r.dropped ? html` <span class="note" data-dropped>${r.dropped}</span>` : nothing}${r.status === "left" && r.left_text ? html` <span class="note" data-left>${r.left_text.replace("그만둠 ", "")}</span>` : nothing}</td>
-    ${ed ? html`<td class="c ro-mv">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 옮기기·쉬기: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>옮기기·쉬기</button>` : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둔 날 고치기`} @click=${() => openQuit(app, r, "day")}>날짜 고치기</button>`}</td><td class="c ro-out">${r.status === "left"
+    ${ed ? html`<td class="c ro-mv ${r.status === "left" ? "ro-day" : ""}">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 옮기기·쉬기: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>옮기기·쉬기</button>` : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둔 날 고치기`} @click=${() => openQuit(app, r, "day")}>날짜 고치기</button>`}</td><td class="c ro-out">${r.status === "left"
       ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 다시 수강`} @click=${() => (r.left_on ? openQuit(app, r, "back") : save(app, r, "status", "active"))}>다시 수강</button>`
       : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${() => openQuit(app, r, "quit")}>그만둠</button>`}</td>` : nothing}
   </tr>`; })}`;
@@ -317,7 +317,7 @@ export function rosterMain(app: App): TemplateResult {
     ${rows.length ? inputGrid({
       label: "학생·반편성 표", cls: `roster full${ed ? " ro-ed" : ""}`,
       head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${[0, 1, 2, 3, 4].map(() => html`<th style="border-bottom:0"></th>`)}<th colspan="4">반편성 시험 점수</th>${["", "ro-left", "ro-st", ...(ed ? ["ro-mv", "ro-out"] : [])].map((c) => html`<th class=${c} style="border-bottom:0"></th>`)}</tr>
-        <tr>${th("name", "학생")}${th("center", "센터")}<th>학교</th>${th("grade", "학년")}${th("class", "반")}${th("prev", "지난 반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합계")}${th("home", "학생 담임")}<th class="ro-memo">메모</th><th class="c ro-st">상태</th>${ed ? html`<th class="c ro-mv">반 옮기기·<wbr>쉬기</th><th class="c ro-out">그만둠</th>` : nothing}</tr>`,
+        <tr>${th("name", "학생")}${th("center", "센터")}<th>학교</th>${th("grade", "학년")}${th("class", "반")}${th("prev", "지난 반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합계")}${th("home", "학생 담임")}<th class="ro-memo">메모</th><th class="c ro-st">상태</th>${ed ? html`<th class="c ro-mv"><span class="nw">반 옮기기·</span><wbr>쉬기</th><th class="c ro-out">그만둠</th>` : nothing}</tr>`,
       body,
     }) : html`<div class="card"><div class="empty">${act.length ? "조건에 맞는 학생이 없습니다. 조건 줄의 반 · 센터 · 검색을 바꿔 보세요." : S.roster.length ? "수강 중인 학생이 없습니다. 그만둔 학생은 조건 줄의 ‘그만둔 학생도 보기’로 봅니다." : `수강생이 없습니다. ${ed ? "‘+ 학생 넣기’로 학생 명부에서 고르세요." : ""}`}</div></div>`}
     <div class="note" style="margin-top:8px">${ed ? "대수 · 기하 · 조합은 반편성 시험 점수입니다(합계는 자동 계산). 위 반 칸의 옮길 후보는 그 합계 차례로 뽑은 것이고 정해진 것이 아닙니다(맨 위 반은 아래로만 · 맨 아래 반은 위로만 · 가운데 반은 2명씩). 학년은 학생 명부의 입학 연도로 셉니다. Enter·화살표로 칸을 옮깁니다. 머리글을 누르면 정렬되고, 이름을 누르면 학생 요약이 옆에 열립니다." : "보기 전용입니다. 머리글을 누르면 정렬됩니다."}</div>
