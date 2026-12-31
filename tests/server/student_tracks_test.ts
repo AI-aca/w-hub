@@ -767,7 +767,9 @@ Deno.test({ name: "휴회한 학생: 명단에서 뺄 때 반을 알려 주고 �
   eq(await used(), [n0 + 1, l0], "휴회는 학생 칸에, 그만둔 학생 칸이 아님");
   const g = (await W(T.owner, "studentGet", { id: s })).json;
   eq(g.active_classes, [{ course_id: cid, course: "2028 영재학교반", course_active: true, class_id: cls, class_name: "SV3반", paused: true }]);
-  eq([g.summary.class.n, g.summary.class.now], [1, "2028 영재학교반 · SV3반"], "탭 한 줄의 지금 반");
+  eq([g.summary.class.n, g.summary.class.now], [1, "2028 영재학교반 · SV3반 · 휴회"], "탭 한 줄의 지금 반(다니는 과정이 없으면 휴회를 붙임)");
+  await sql`insert into class.courses (workspace_id, name, sort) values ('weiz', '2027 다니는반', 99)`; const c2 = (await sql`select id::int as id from class.courses where name = '2027 다니는반'`)[0].id; eq((await W(T.owner, "rosterAdd", { course_id: c2, student_ids: [s] })).status, 200);
+  eq((await W(T.owner, "studentGet", { id: s })).json.summary.class.now, "2027 다니는반", "다니는 과정이 있으면 그 과정(휴회를 붙이지 않음)"); await sql`delete from class.change_log where course_id = ${c2}`; await sql`delete from class.enrollments where course_id = ${c2}`; await sql`delete from class.courses where id = ${c2}`;
   // 성적만 보는 분: 탭 한 줄의 수 = 탭의 줄 수
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'scores_weekly'`;
   await login("pausev@test.kr"); eq((await call({ action: "userSave", token: T.owner, email: "pausev@test.kr", status: "approved", memberships: ["students", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "viewer" })) })).status, 200);

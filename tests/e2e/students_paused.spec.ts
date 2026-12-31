@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { call, type J, OWNER, seedBase, sql } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 test.beforeAll(resetDb);
 test.describe.configure({ timeout: 120_000 });
@@ -20,7 +21,7 @@ test("실전특강 수 = 수강 중 + 휴회 + 그만둠 · 휴회 줄의 표시
   }
   await c("classPause", { course_id: cid, student_id: id.가상휴회, paused: true, from_ver: (await row("가상휴회")).ver });
   await c("rosterSave", { course_id: cid, student_id: id.가상그만, field: "status", value: "left", from: "active" });
-  const now = new Date(Date.now() + 9 * 3600e3).getUTCFullYear();
+  const now = calYear;
   sql(`update class.enrollments set updated_at = '${now - 1}-12-20 12:00+09'`); // 지난 12월에 넣은 학생들로(해가 바뀐 뒤)
   await prepare(page); await page.goto("/"); await loginAs(page, OWNER.email, OWNER.name);
   await page.goto(`/#/${ws}/students?y=all&k=special`);
@@ -42,5 +43,6 @@ test("실전특강 수 = 수강 중 + 휴회 + 그만둠 · 휴회 줄의 표시
   // 학생 한 명의 구분 카드: '닫은 과정'이 아니라 휴회
   await page.goto(`/#/${ws}/students/${id.가상휴회}?y=all&k=special`);
   const card = page.getByLabel("학생 구분"); await expect(card.getByText("휴회", { exact: true })).toHaveCount(2); await expect(card.getByText("닫은 과정")).toHaveCount(0);
+  await expect(page.locator(".main").getByText("가상 과정 · 휴회", { exact: true })).toBeVisible(); // 탭 아래 글: 다니는 과정이 없으면 뒤에 휴회
   await shot("학생");
 });
