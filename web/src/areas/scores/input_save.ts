@@ -113,7 +113,7 @@ function setGrade(q: Q, r: { ver: number; grade: string }): void {
   if (t) { t.ver = r.ver; t.grade = r.grade; dropCalc(M.sheet!); }
 }
 const RQ = cellQueue<Q>({
-  what: "모의고사",
+  what: "모의고사", was: (q) => (!q.iid ? undefined : q.raw === "" ? null : q.raw), // 학년은 putGrade 가 스스로 가른다
   put: async (q) => {
     if (!q.iid) { const g = await putGrade(q); touch(q.aid); return g; }
     const r = await saving(q.app, () => api<CellRes>("mockCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, item_id: q.iid, value: q.raw, from: q.before, soft: true }), true);

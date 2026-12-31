@@ -92,7 +92,7 @@ class SetConflict extends ApiError { constructor(public res: Res) { super("그�
 interface Q extends Held { app: App; kind: Kind; row: number; field: string; cap?: Over[]; regrade?: number }
 const ACT: Record<Kind, string> = { exam: "mockExamCell", item: "mockItemCell", cutoff: "mockCutoffCell" };
 const RQ = cellQueue<Q>({
-  what: "모의고사 설정",
+  what: "모의고사 설정", was: (q) => toValue(q.kind, q.field, q.raw),
   put: async (q) => {
     const body: Record<string, unknown> = { ws: q.ws, id: q.exam, field: q.field, value: toValue(q.kind, q.field, q.raw), from: q.before };
     if (q.kind === "item") body.item_id = q.row;

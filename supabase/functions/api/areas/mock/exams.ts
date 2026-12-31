@@ -8,6 +8,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { guardItems } from "../../lib/mock_own.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { sameVer, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, str, strIn } from "../../lib/util.ts";
 import { ITEM_NO, R9 } from "../../lib/mock_calc.ts";
@@ -94,14 +95,20 @@ export default [
     },
   }),
 
-  /** 새 시험(관리). 앞 차수 복사 = 문항·영역·배점·환산 비율·커트라인 줄 이름(값은 비움), 시행일은 비움(원본 L851~L864) */
+  /** 새 시험(관리). 앞 차수 복사 = 문항·영역·배점·환산 비율·커트라인 줄 이름(값은 비움), 시행일은 비움(원본 L851~L864).
+   *  다시 보내기(lib/resend.ts): 같은 열쇠로 앞서 만든 시험이 있으면 또 만들지 않고 그 시험을 알려 준다. 답을 못 받고 값을 고쳐 보냈으면(rs.fix) 그 시험의 학년도 · 차수 · 이름 · 앞 차수 복사를
+   *  이번 값으로 다시 놓는다 — 만든 뒤 아무도 손대지 않은(판 그대로 · 응시 줄 없음) 시험일 때만. 그사이 지워졌으면 새로 만든다 */
   defineAction({
     name: "mockCreate", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const year = yearOf(body.school_year), round = roundOf(body.round);
       const title = strIn(body.title, 100, "시험 이름은") || await defaultTitle(tx, ws);
+      const rs = await resendOf(tx, ws, "mockCreate", body.client_key, me.email, body.was_keys);
       await lockRound(tx, ws, year, round);
-      await dupRound(tx, ws, year, round);
+      const [had] = rs.had ? await tx`select id::int as id, ver, school_year, round, title from assess.assessments where id = ${Number(rs.had)} and workspace_id = ${ws} and kind = 'mock' and status = 'active' for update` : [];
+      if (had && !rs.fix) return { ok: true, id: had.id, again: true, about: [], odd: false };
+      if (had) sameAsSent((await tx`select 1 from assess.attempts where assessment_id = ${had.id} limit 1`).length ? -1 : had.ver, rs);
+      await dupRound(tx, ws, year, round, had?.id);
       let config: Record<string, unknown> = { conv: { math: "1.2", sci: "2/3" }, memo: "", areas: DEF_AREAS };
       let cuts = DEF_CUTS.map((name) => ({ name }));
       let src: Awaited<ReturnType<typeof loadSheet>> | null = null;
@@ -111,7 +118,11 @@ export default [
         config = { conv: p.config?.conv ?? config.conv, memo: "", areas: p.config?.areas ?? DEF_AREAS };
         cuts = src.cutoffs.map((c) => ({ name: c.name }));
       }
-      const [e] = await tx`insert into assess.assessments (workspace_id, kind, school_year, round, title, config, created_by, updated_by)
+      if (had) { // 문항 · 커트라인 줄은 아래에서 다시 놓는다(점수가 없는 시험)
+        await tx`delete from assess.items where assessment_id = ${had.id}`; await tx`delete from assess.cutoffs where assessment_id = ${had.id}`;
+      }
+      const [e] = had ? await tx`update assess.assessments set school_year = ${year}, round = ${round}, title = ${title}, config = ${tx.json(config as never)}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${had.id} returning id::int as id`
+        : await tx`insert into assess.assessments (workspace_id, kind, school_year, round, title, config, created_by, updated_by)
                            values (${ws}, 'mock', ${year}, ${round}, ${title}, ${tx.json(config as never)}, ${me.email}, ${me.email})
                            on conflict do nothing returning id::int as id`;
       if (!e) fail(`${year}학년도 ${round}차 시험이 방금 다른 곳(가져오기 등)에서 만들어졌습니다. 목록을 새로 본 뒤 다시 하세요.`, 409, "conflict");
@@ -123,7 +134,8 @@ export default [
         }
       }
       for (const [i, c] of cuts.entries()) await tx`insert into assess.cutoffs (assessment_id, name, sort) values (${e.id}, ${c.name}, ${i})`;
-      await setLog(tx, e.id, "exam_create", null, { school_year: year, round, title, copy_from: src ? Number(body.copy_from) : null }, me.email);
+      await rs.keep(e.id, (await tx`select ver from assess.assessments where id = ${e.id}`)[0].ver);
+      await setLog(tx, e.id, "exam_create", had ? { school_year: had.school_year, round: had.round, title: had.title } : null, { school_year: year, round, title, copy_from: src ? Number(body.copy_from) : null }, me.email);
       await log(tx, me.email, "모의 시험 만들기", { id: e.id, school_year: year, round, copy_from: body.copy_from ?? null }, ws, AREA);
       const at = { config: config as never }, conv = convOf(at);
       const t = tell(src ? src.items : { math: [], sci: [] }, { math: areasOf(at, "math"), sci: areasOf(at, "sci") }, conv);

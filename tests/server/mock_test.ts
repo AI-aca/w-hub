@@ -494,6 +494,35 @@ Deno.test({ name: "제목을 비우면 작업공간 이름(서버 DB) + 전국 �
   // 다른 시험 파일(mock_import_test)이 2031 학년도 빈 목록을 보므로 만든 시험을 지운다(옆 시험들과 같은 방식)
   ok200(await W(T.adm, "mockDelete", { id, ver: (await W(T.adm, "mockGet", { id })).json.exam.ver }));
 } });
+Deno.test({ name: "시험 만들기의 답만 잃은 뒤 다시: 그대로면 앞서 만든 시험 · 차수나 이름을 고치면 그 시험을 고침(둘이 되지 않음) · 그사이 다른 분이 손댔으면 409 · 지워졌으면 새로", ...opts, fn: async () => {
+  const Y = 2032, k = (n: number) => `mock-create-${n}`, mk = (b: J, u = T.adm) => W(u, "mockCreate", { school_year: Y, ...b });
+  const list = async () => (ok200(await W(T.adm, "mockList", {})).rows as J[]).filter((x) => x.school_year === Y).map((x) => `${x.round} ${x.title}`);
+  const p1 = ok200(await mk({ round: 1, title: "가상 앞" })).id;
+  await W(T.adm, "mockItemAdd", { id: p1, subject: "math", items: [{ no: "1", area: "대수", max: 7 }] });
+  const a = ok200(await mk({ round: 2, title: "가상", copy_from: p1, client_key: k(1) }));
+  eq(ok200(await mk({ round: 2, title: "가상", copy_from: p1, client_key: k(1) })).id, a.id, "그대로 다시 = 앞서 만든 시험");
+  const b = ok200(await mk({ round: 3, title: "가상 고침", copy_from: p1, client_key: k(2), was_keys: [k(1)] }));
+  eq([b.id, await list()], [a.id, ["1 가상 앞", "3 가상 고침"]], "차수 · 이름을 고쳐 다시 = 그 시험을 고침");
+  let g = ok200(await W(T.adm, "mockGet", { id: a.id }));
+  eq([g.items.math.map((x: J) => x.max), g.cutoffs.length], [[7], ok200(await W(T.adm, "mockGet", { id: p1 })).cutoffs.length], "복사한 문항 · 커트라인 줄이 겹쳐 놓이지 않음");
+  ok200(await mk({ round: 3, title: "가상 고침", copy_from: null, client_key: k(3), was_keys: [k(1), k(2)] }));
+  g = ok200(await W(T.adm, "mockGet", { id: a.id }));
+  eq(g.items.math.length, 0, "복사를 끄고 다시 = 문항 없음");
+  eq((await mk({ round: 1, title: "가상", client_key: k(4), was_keys: [k(3)] })).status, 409, "다른 시험이 있는 차수로는 못 고침");
+  eq((await mk({ round: 5, title: "남", client_key: k(5), was_keys: [k(3)] }, T.ed)).status, 200, "남의 열쇠로는 내 시험을 고치지 않고 새로 만듦");
+  eq(await list(), ["1 가상 앞", "3 가상 고침", "5 남"]);
+  // 그사이 응시자가 들어옴 → 고치지 않고 알림
+  ok200(await W(T.ed, "mockTakerAdd", { id: a.id, student_ids: [S.가] }));
+  const c = await mk({ round: 4, title: "가상 또", client_key: k(6), was_keys: [k(3)] });
+  eq([c.status, c.json.code], [409, "conflict"]); ok(String(c.json.error).includes("다른 곳에서 바뀌었습니다"));
+  eq(await list(), ["1 가상 앞", "3 가상 고침", "5 남"]);
+  // 지워졌으면 새로 만듦
+  const del = async (id: number) => ok200(await W(T.adm, "mockDelete", { id, ver: ok200(await W(T.adm, "mockGet", { id })).exam.ver }));
+  await del(a.id);
+  const n = ok200(await mk({ round: 4, title: "가상 또", client_key: k(6), was_keys: [k(3)] }));
+  ok(n.id !== a.id); eq(await list(), ["1 가상 앞", "4 가상 또", "5 남"]);
+  for (const x of (ok200(await W(T.adm, "mockList", {})).rows as J[]).filter((x) => x.school_year === Y)) await del(x.id);
+} });
 Deno.test({ name: "응시자 넣기 학년 = 시험 본 날의 학교 학년(원장님 결정 12-30): 2월 28일은 오르기 전 · 3월 1일은 오른 학년 · 시행일 없는 시험과 입학 연도 모르는 학생은 빈칸 · 이미 있는 학년은 그대로", ...opts, fn: async () => {
   const [{ cid }] = await sql`select center_id as cid from people.students where id = ${S.가}`; // 첫 시험 학생(가)과 같은 센터
   // 갑 2041 입학 · 을 2042 입학 · 병 입학 연도 모름 · 정 2038 입학(2042년 3월이면 고2 = 모의고사 학년 아님)
