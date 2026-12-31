@@ -29,11 +29,15 @@ export default [
         });
       const bins = Array.from({ length: 10 }, (_, i) => ({ from: i * 10, n: 0 }));
       for (const r of done) if ((r.max as number) > 0) bins[Math.min(9, Math.floor(((r.total as number) / (r.max as number)) * 10))].n++;
-      const qs = await tx`select i.no, i.area as section, i.difficulty, count(s.score)::int as n, coalesce(sum(s.score), 0)::float8 as s, coalesce(sum(i.max) filter (where s.score is not null), 0)::float8 as m,
-          count(*) filter (where s.correct)::int as correct
-        from assess.item_scores s join assess.items i on i.id = s.item_id join assess.attempts a on a.id = s.attempt_id
-        where a.assessment_id = ${p.assessment_id} and a.status = 'submitted' and a.deleted_at is null
-        group by i.no, i.area, i.difficulty, i.sort order by i.sort, i.no`;
+      // 문항별: 번호가 아니라 문제은행 문항으로 묶고 지금 번호로 보인다 — 순서를 바꾸거나 앞 문항을 지우면 다른 문항이 같은 번호가 되므로.
+      //   지운 문항(gone)은 응시 때 번호 그대로, 응시 때 문항 줄마다 따로
+      const qs = await tx`select no, section, difficulty, gone, count(score)::int as n, coalesce(sum(score), 0)::float8 as s, coalesce(sum(max) filter (where score is not null), 0)::float8 as m,
+          count(*) filter (where correct)::int as correct
+        from (select coalesce(q.id, -i.id) as k, q.id is null as gone, coalesce(q.no::text, i.no) as no, coalesce(q.no, i.sort) as ord, coalesce(q.section, i.area) as section,
+            coalesce(q.difficulty, i.difficulty) as difficulty, i.max, s.score, s.correct
+          from assess.item_scores s join assess.items i on i.id = s.item_id join assess.attempts a on a.id = s.attempt_id left join bank.questions q on q.id = i.bank_question_id
+          where a.assessment_id = ${p.assessment_id} and a.status = 'submitted' and a.deleted_at is null) x
+        group by k, gone, no, ord, section, difficulty order by ord, gone, k`;
       // 학생 통계(원본 loadStudentStats): 채점이 끝난 응시 한 줄씩 — 연도 · 학년 · 학급 · 총점 · 영역 점수와 만점
       const students = done.map((r) => {
         const sec = ((r.score_breakdown ?? {}) as { sections?: Record<string, { s: number; m: number }> }).sections ?? {};
@@ -46,7 +50,7 @@ export default [
         total: { avg: avg(totals), top: totals.length ? Math.max(...totals) : null, low: totals.length ? Math.min(...totals) : null, max: done[0]?.max ?? null },
         sections: sum((b) => b.sections, SECTIONS).map((x) => ({ ...x, ko: SECTION_KO[x.key as keyof typeof SECTION_KO] })),
         difficulties: sum((b) => b.difficulties, DIFFS), bins,
-        questions: qs.map((q) => ({ no: q.no, section: q.section, difficulty: q.difficulty, n: q.n, rate: rate(q.s as number, q.m as number), correct: q.correct })),
+        questions: qs.map((q) => ({ no: q.no, gone: q.gone, section: q.section, difficulty: q.difficulty, n: q.n, rate: rate(q.s as number, q.m as number), correct: q.correct })),
       };
     },
   }),

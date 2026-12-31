@@ -2,6 +2,7 @@
 //   계산은 모두 lib/diag_calc.ts(원본 함수 대조 시험 통과본). 모집단 = 그 시험지의 제출한 응시(지운 것 빼고, 합계가 있는 것) — 원본 성적표의 불러온 기록.
 import type { Tx } from "./db.ts";
 import { fail, numIn } from "./util.ts";
+import { isDay } from "./daily_calc.ts";
 import {
   allAvg, AVG_KEY, type ClassCtx, classAvg, type DiagClass, DIFFS, levelOf, lowestClassAvg, normGrade, pctLabel, recommendClass, SECTION_KO, SECTIONS, shifts, upperPct,
 } from "./diag_calc.ts";
@@ -29,6 +30,14 @@ export async function paperAssessment(tx: Tx, ws: string, paperId: unknown): Pro
   const [p] = await tx`select id::int as id, assessment_id::int as assessment_id, name from bank.papers where id = ${pid} and workspace_id = ${ws}`;
   if (!p || !p.assessment_id) fail("없는 시험지입니다. 목록을 다시 불러온 뒤 해 주세요.", 404, "not_found");
   return p as { id: number; assessment_id: number; name: string };
+}
+
+/** 응시일 칸: 빈 값은 null. 달력에 없는 날(2월 30일)은 거절한다 — 그냥 두면 3월 2일로 바뀌어 저장된다 */
+export function testDateIn(v: unknown): string | null {
+  if (v == null || v === "") return null;
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) fail("응시일은 2026-12-17 꼴로 넣으세요.");
+  if (!isDay(v)) fail(`달력에 없는 응시일입니다: ${v}`);
+  return v as string;
 }
 
 /** 점수 칸(0.5 단위, 0~만점). 빈 값은 null. what 은 '점수'로 끝나게 준다(예: '4번 점수' — 뒤에 는 · 가 를 붙임) */

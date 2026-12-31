@@ -20,7 +20,7 @@ import { studentStats } from "./stats_students";
 interface Stats {
   count: number; graded: number; ungraded: number; total: { avg: number | null; top: number | null; low: number | null; max: number | null };
   sections: { key: string; ko: string; rate: number | null }[]; difficulties: { key: string; rate: number | null }[]; bins: { from: number; n: number }[];
-  questions: { no: number; section: string; difficulty: string; n: number; rate: number | null; correct: number }[];
+  questions: { no: number; /** 시험지에서 삭제한 문항(번호는 응시 때 것) */ gone: boolean; section: string; difficulty: string; n: number; rate: number | null; correct: number }[];
   composition: { section: string; qtype: string; difficulty: string; score: number }[];
 }
 const C = { ws: "", pid: -1, data: null as Stats | null, err: "" };
@@ -57,7 +57,7 @@ export function statsMain(app: App): TemplateResult {
     ], 4)}
     ${/* 문항별 정답률이 이 화면의 주된 일(많이 틀린 문제) — 요약 숫자 바로 아래. 시험지 짜임(응시와 무관)은 맨 끝(찾기 시험 12-26: 1280 에서 첫 화면에 안 보였다) */ nothing}
     <div class="card" data-testid="diag-stats-questions"><div class="ch"><h3>문항별 정답률</h3>${d.questions.length ? nothing : html`<span class="note">문항별 점수가 있는 응시가 없습니다.</span>`}</div><div class="cb flush ds-full">${table(d.questions, [
-      { key: "no", label: "번호", value: (q) => Number(q.no), num: true },
+      { key: "no", label: "번호", value: (q) => Number(q.no), num: true, cell: (q) => (q.gone ? html`${q.no} <span class="note">삭제한 문항</span>` : html`${q.no}`) },
       { key: "sec", label: "영역", value: (q) => q.section, cell: (q) => ko(q.section) },
       { key: "dif", label: "난이도", value: (q) => q.difficulty },
       { key: "n", label: "채점한 수", value: (q) => q.n, num: true },
