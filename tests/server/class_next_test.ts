@@ -337,4 +337,16 @@ Deno.test({ name: "같이 쓰기: 같은 from 으로 예정 저장 둘 → 하�
     } });
 }});
 
+Deno.test({ name: "시작한 뒤 반을 옮긴 학생에게 '지금 반 그대로 · 쉬면서 시작'을 적용해도(수학 반 · 과학 반을 켜지 않은 과정) 옮기기 전 날의 반은 그대로", ...opts, fn: async () => {
+  for (const [n, c] of [["쉼같", "d2"], ["쉼빈", ""]]) {
+    D[n] = ok200(await W("owner", "studentSave", { name: `가상${n}` })).id; D.name[D[n]] = n;
+    ok200(await W("owner", "rosterAdd", { course_id: D.c, student_ids: [D[n]] })); ok200(await W("owner", "rosterSave", { course_id: D.c, student_id: D[n], field: "class_id", value: D.d1 }));
+    ok200(await W("owner", "classMove", { course_id: D.c, student_id: D[n], to_class: D.d2, kind: "승급", on_date: day(-1), from_ver: (await enr(D.c, D[n])).ver }));
+    ok200(await dPlace([{ n, c: c ? D[c] : null, p: true }])); eq([(await sheet("t2", D.d1)).includes(n), (await sheet("t2", D.d2)).includes(n)], [true, false]);
+    const r = await dApply(); eq([r.moved, r.paused], [0, 1]);
+    eq([(await sheet("t2", D.d1)).includes(n), (await sheet("t2", D.d2)).includes(n)], [true, false], "옮기기 전 날(그제) 수업은 그대로 앞 반");
+    eq([(await moves(D.c, D[n])).map((m) => [m[0], m[3]]), (await enr(D.c, D[n])).class_id, (await enr(D.c, D[n])).status], [[[day(-3), "휴회"], [day(-1), "승급"]], D.d2, "paused"]);
+  }
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
