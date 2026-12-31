@@ -42,6 +42,16 @@ export async function keepSci(tx: Tx, email: string, at: SciAt, old: number): Pr
   return out;
 }
 
+/** 수학 반 이동을 바로잡을 때: 그 이동으로 수학 반과 같아져 비웠던 과학 반도 되살린다(비운 줄에 '바로잡음'을 붙임). 비운 적이 없으면 null.
+ *  move = 바로잡은 수학 반 줄 · math = 되돌아온 수학 반 */
+export async function sciBack(tx: Tx, email: string, at: SciAt, move: { id: number; to_class: number | null }, math: number): Promise<MoveRow | null> {
+  const last = lastTurn(await movesOf(tx, at.course_id, at.student_id, true));
+  if (!last || last.id < move.id || last.to_class != null || last.from_class == null || last.from_class !== move.to_class || last.from_class === math) return null;
+  const row = await addMove(tx, email, { ...at, kind: "바로잡음", from_class: null, to_class: last.from_class }, true);
+  await tx`update class.enrollments set sci_class_id = ${last.from_class} where course_id = ${at.course_id} and student_id = ${at.student_id}`;
+  return row;
+}
+
 /** 과학 반만 옮기기(classMove what = sci). to_class 가 비면 '수학 반과 같게'. 바로잡음 = 과학 반 이력의 바로 앞 줄을 되돌림.
  *  "다른 선생님 반" 막음은 지금 과학 반에 내 칸이 있는지로 본다 */
 export async function moveSci(tx: Tx, ws: string, email: string, sc: TeacherScope | null, course: string,

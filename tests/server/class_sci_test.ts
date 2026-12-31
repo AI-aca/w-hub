@@ -453,4 +453,13 @@ Deno.test({ name: "한 번 바로잡은 뒤 지난 날짜로 다시 잘못 옮�
   }
 }});
 
+Deno.test({ name: "수학 반을 과학 반과 같은 반으로 잘못 옮긴 뒤 바로잡으면 비웠던 과학 반도 돌아옴 · 수학 반만 옮긴 뒤 바로잡으면 과학 반은 수학 반을 따름", ...opts, fn: async () => {
+  const x = w.students[23], M = async (d: string) => { const m = (await membersOf(sql as never, I.P)).get(x)!; return [classFor(m, d, false), classFor(m, d, true)]; }, fix = (what: string) => move(x, { what, kind: "바로잡음", on_date: today });
+  await sql`delete from class.class_moves where course_id = ${I.P} and student_id = ${x}`; await sql`update class.enrollments set class_id = ${I.W1}, sci_class_id = null, status = 'active' where course_id = ${I.P} and student_id = ${x}`;
+  ok200(await move(x, { what: "sci", to_class: I.W3, kind: "기타", on_date: day(-20) })); ok200(await move(x, { what: "math", to_class: I.W3, kind: "기타", on_date: day(-12) })); eq([await M(today), (await enr(x)).sci], [[I.W3, I.W3], null]);
+  const r = ok200(await fix("math")); eq([r.sci_class_id, r.sci_move.kind, (await enr(x)).sci], [I.W3, "바로잡음", I.W3]); eq([await M(day(-10)), await M(today)], [[I.W1, I.W3], [I.W1, I.W3]]);
+  ok200(await fix("sci")); eq([await M(day(-10)), (await enr(x)).sci], [[I.W1, I.W1], null]);
+  ok200(await move(x, { what: "math", to_class: I.W2, kind: "기타", on_date: day(-8) })); ok200(await fix("math")); eq([await M(day(-5)), await M(today), (await enr(x)).sci], [[I.W1, I.W1], [I.W1, I.W1], null]);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { void at; await sql.end(); await jwks.shutdown(); } });

@@ -8,7 +8,7 @@ import { addMove, joinFrom, type MoveKind, movesOf, moveDateOk, pausePeriods } f
 import { followed, followRecords, memberOf } from "../../lib/class_follow.ts";
 import { fixesOf, lastTurn, type MoveRow } from "../../lib/class_on.ts";
 import { SCI, splitOn } from "../../lib/class_sci.ts";
-import { keepSci, moveSci, NOT_SPLIT, openClass, putSci, sciAfter, sciName } from "../../lib/class_sci_move.ts";
+import { keepSci, moveSci, NOT_SPLIT, openClass, putSci, sciAfter, sciBack, sciName } from "../../lib/class_sci_move.ts";
 import { mustOwn, mustOwnMove, mustOwnTo, ownClasses, pickedTerm, teacherScope } from "../../lib/class_change.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, ymdDate } from "../../lib/scope.ts";
@@ -98,9 +98,9 @@ export default [
       // 이미 따로인 학생은 옮긴 날과 과학 반 이력 사이의 날도 옛 반에 남긴다(keepSci)
       const sci0 = b.cur.sci_class_id, at = { course_id: b.cid, student_id: b.sid, on_date: b.date, kind: k2 === "입반" || k2 === "바로잡음" ? "기타" as const : k2, note: b.note };
       const old = b.split && !both && kind !== "바로잡음" && (what === "math" || sci0 != null) ? b.cur.class_id : null, kept = old != null ? await keepSci(tx, me.email, at, old) : [];
-      const now = sci0 ?? old, sci = both ? null : sciAfter(to, now);
+      const now = sci0 ?? old, undone = b.split && fixes != null && sci0 == null ? await sciBack(tx, me.email, at, { id: fixes, to_class: b.cur.class_id }, to) : null, sci = undone ? undone.to_class : both ? null : sciAfter(to, now);
       if (sci0 == null && now != null) await tx`update class.enrollments set sci_class_id = ${now} where course_id = ${b.cid} and student_id = ${b.sid}`;
-      const sci_move = b.split ? await putSci(tx, me.email, at, now, sci) ?? (sci0 == null ? kept.at(-1) ?? null : null) : null;
+      const sci_move = undone ?? (b.split ? await putSci(tx, me.email, at, now, sci) ?? (sci0 == null ? kept.at(-1) ?? null : null) : null);
       await enrollLog(tx, me.email, ws, { what: "반 이동", course_id: b.cid, course: b.course, student_id: b.sid,
         changes: { 반: [await classNameOf(tx, b.cur.class_id), await classNameOf(tx, to)], ...(sci_move ? { "과학 반": [await sciName(tx, sci0), await sciName(tx, sci)] } : {}), "날짜·종류": ["", `${b.date} ${k2}`] } });
       return { ok: true, ver: x.ver, class_id: to, move: { ...move, fixes }, ...(b.split ? { sci_class_id: sci, sci_move } : {}), ...(await follow()) };
