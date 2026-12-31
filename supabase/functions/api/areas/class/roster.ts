@@ -9,7 +9,7 @@ import { schoolNames } from "../../lib/school_names.ts";
 import { fail, numVal, str, strIn, uuidIn } from "../../lib/util.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { NOT_READY_0044, ready0044, staffOf } from "../../lib/class_homeroom.ts";
-import { homeCol, homeTermOf, kidHome, putKidHome, ready0057 } from "../../lib/class_term_home.ts";
+import { dropKidHome, homeCol, homeTermOf, inhCol, kidHome, ownKids, putKidHome, ready0057 } from "../../lib/class_term_home.ts";
 import homeroom from "./homeroom.ts"; // 담임 탭 액션(항목 175) — handler.ts 를 바꾸지 않고 이 목록에 붙인다
 import { type Change, logChanges, mustOwn, mustOwnMove, mustOwnTo, ownClasses, ownKid, pickedTerm, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
 import type { Me } from "../../lib/auth.ts";
@@ -53,7 +53,7 @@ async function roster(tx: Tx, courseId: number, term?: number) {
   const r44 = await ready0044(tx), h57 = r44 && await ready0057(tx);
   const r38 = await ready0038(tx), split = await splitOn(tx, courseId), r60 = await ready0060(tx);
   const rows = await tx`
-    select e.student_id, e.class_id::int as class_id,${split ? tx` e.sci_class_id::int as sci_class_id,` : tx``} e.scores, e.note, e.status, e.ver, ${r44 ? tx`e.prev_class, ${homeCol(tx, h57, term)} as homeroom_staff_id` : tx`''::text as prev_class, null::text as homeroom_staff_id`},
+    select e.student_id, e.class_id::int as class_id,${split ? tx` e.sci_class_id::int as sci_class_id,` : tx``} e.scores, e.note, e.status, e.ver, ${r44 ? tx`e.prev_class, ${homeCol(tx, h57, term)} as homeroom_staff_id, ${inhCol(tx, h57, term)} as home_inh` : tx`''::text as prev_class, null::text as homeroom_staff_id, false as home_inh`},
            s.name, s.name_no, s.center_id::int as center_id, s.school_name, s.entry_year,
            ${r38 ? tx`exists (select 1 from class.class_moves m where m.course_id = e.course_id and m.student_id = e.student_id ${r60 ? tx`and m.track is null` : tx``})` : tx`false`} as moved
     from class.enrollments e join people.students s on s.id = e.student_id
@@ -99,6 +99,8 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     const term = await pickedTerm(tx, cid, body.term_id), ht = r44 ? await homeTermOf(tx, term) : null;
     const base = (e.homeroom_staff_id ?? null) as string | null;
     if (ht != null) e.homeroom_staff_id = await kidHome(tx, ht, sid, base);
+    const inherit = kind === "undo" && body.inherit === true && ht != null; // 그 학기에 처음 적은 담임을 되돌림 = 줄을 지워 다시 이어받게
+    let own = ht != null && (await ownKids(tx, ht, [sid])).has(sid), pin = false; // own = 이 학기에 따로 적은 줄이 있음, pin = 이어받던 분을 이 학기 것으로 적음
     const sci0 = (e.sci_class_id ?? null) as number | null;
     let sci = sci0; // 과학 반(0060 — 켠 과정에서만). 빈 값 = 수학 반과 같음
     let v: { class_id: number | null; scores: Record<string, number | null>; note: string; status: string; prev_class: string; homeroom_staff_id: string | null };
@@ -118,7 +120,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
         : f === "status" && kind === "undo" && body.value === "paused" && e.status === "left" ? (openPause(await movesOf(tx, cid, sid)) ? "paused" : "active") // 휴회한 채 그만둔 것을 되돌리면 다시 휴회 중
         : f === "status" ? (body.value === "left" ? "left" : body.value === "active" ? (e.status === "paused" ? fail(PAUSE_MSG) : "active") : fail("수강 상태는 active·left 입니다."))
         : f === "note" ? strIn(body.value, 500, "메모는", String(e.note ?? "")) : f === "prev_class" ? strIn(body.value, 20, "지난 반은", String(e.prev_class ?? ""))
-        : f === "homeroom_staff_id" ? await staffOf(tx, ws, body.value) : scores({ [f]: body.value })[f];
+        : f === "homeroom_staff_id" ? (inherit ? (await dropKidHome(tx, ht!, sid), own = true, await kidHome(tx, ht!, sid, base)) : await staffOf(tx, ws, body.value)) : scores({ [f]: body.value })[f];
       if (joined && (val == null || (e.class_id != null && !("from" in body)))) fail("들어온 날은 반이 없던 학생에게 반을 넣을 때만 적습니다.");
       if (sc && f === "class_id") mustOwnTo(e.class_id, val as number | null);
       if (f === "sci_class_id") {
@@ -128,6 +130,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
         sci = val as number | null;
       }
       const resp = (x: Record<string, unknown>) => ({ ok: true, ver: e.ver as number, scores: scores(old0), value: cur[f] ?? null, ...x });
+      pin = f === "homeroom_staff_id" && ht != null && !own && same(cur[f], val);
       if (f === "status" && val === "left" && e.status === "left" && stDay && await ready0061(tx)) { // 이미 그만둔 학생: 그만둔 날만 고친다
         // 보던 값(from · from_on)과 다르면 — 그사이 다른 분이 그만둠으로 바꿨거나 날짜를 고쳤으면 — 그 날짜를 덮지 않는다
         const had = (await quitTexts(tx, cid, sid)).get(sid)?.on ?? null;
@@ -139,7 +142,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
         const recs = followed(await followRecords(tx, ws, me.email, cid, sid, was0)), late = await lateCount(tx, at, stDay);
         return resp({ ver: x.ver, left_on: stDay, left_text: quitText(stDay), ...recs, ...(late ? { late } : {}) });
       }
-      if (same(cur[f], val)) return resp({});
+      if (same(cur[f], val) && !pin) return resp({});
       if ("from" in body && !same(cur[f], body.from)) return resp({ conflict: true });
       const next = { ...cur, [f]: val };
       v = { class_id: next.class_id as number | null, scores: scores({ alg: next.alg, geo: next.geo, com: next.com }), note: String(next.note), status: String(next.status),
@@ -168,7 +171,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
                                 ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                          where course_id = ${cid} and student_id = ${sid} and ver = ${e.ver} returning ver`;
     if (!x) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict"); // 잠금과 함께 두 번째 지킴
-    if (ht != null && (e.homeroom_staff_id ?? null) !== v.homeroom_staff_id) await putKidHome(tx, ht, sid, v.homeroom_staff_id, me.email);
+    if (ht != null && (pin || (e.homeroom_staff_id ?? null) !== v.homeroom_staff_id) && !inherit) await putKidHome(tx, ht, sid, v.homeroom_staff_id, me.email);
     // 반 이력(lib/class_move.ts): 반이 바뀌면 오늘 날짜 '기타' 한 줄(반이 없던 학생은 '입반'). 이력이 아직 없는 학생의 첫 반 정하기(빈 반 → 반)는
     // 학기 처음부터의 반으로 보고 줄을 남기지 않는다(이력이 없으면 어느 날이든 지금 반 — lib/class_on.ts). 들어온 날을 보냈으면 그 날짜로 '입반'(그 전 주는 셈에서 빠짐)
     // 날짜가 있는 그만둠(그만둔 채이거나 지금 다시 수강)이면 반 칸이 바뀌어도 여기서는 줄을 남기지 않는다 — 돌아갈 반일 뿐이고, 다시 수강할 때 quitMove 가 그 반으로 적는다
@@ -210,9 +213,10 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     if (String(e.note ?? "") !== v.note) changes["메모"] = [e.note ?? "", v.note];
     if (String(e.prev_class ?? "") !== v.prev_class) changes["지난 반"] = [e.prev_class ?? "", v.prev_class];
     if ((e.homeroom_staff_id ?? null) !== v.homeroom_staff_id) changes["담임"] = [await staffName(tx, e.homeroom_staff_id), await staffName(tx, v.homeroom_staff_id)];
+    if (pin) changes["담임"] = [`${await staffName(tx, v.homeroom_staff_id) || "없음"}(이어받음)`, await staffName(tx, v.homeroom_staff_id) || "없음"];
     const what = v.status !== e.status ? (v.status === "left" ? "수강 빼기" : "다시 수강") : moved ? "반 이동" : "수강생 저장";
     await enrollLog(tx, me.email, ws, { what, course_id: cid, course: await courseName(tx, cid), student_id: sid, changes });
-    await rosterLog(tx, ws, me.email, cid, sid, kind, cur, { class_id: v.class_id, status: v.status, note: v.note, prev_class: v.prev_class, homeroom_staff_id: v.homeroom_staff_id, ...v.scores, ...(split ? { sci_class_id: sci } : {}) }, ht);
+    await rosterLog(tx, ws, me.email, cid, sid, kind, cur, { class_id: v.class_id, status: v.status, note: v.note, prev_class: v.prev_class, homeroom_staff_id: v.homeroom_staff_id, ...v.scores, ...(split ? { sci_class_id: sci } : {}) }, ht, ht != null && !own);
     const f = str(body.field, 20);
     const out: Record<string, unknown> = { class_id: v.class_id, status: v.status, note: v.note, prev_class: v.prev_class, homeroom_staff_id: v.homeroom_staff_id, ...(split ? { sci_class_id: sci } : {}) };
     return { ok: true, ver: x.ver, scores: v.scores, ...follow, ...(quit ? { left_on: quit.on, left_text: quit.text } : {}), ...(late ? { late } : {}), ...(split ? { sci_class_id: sci } : {}), ...(cellMode ? { value: f in out ? out[f] : v.scores[f] } : {}) };
