@@ -110,7 +110,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
     <div class="pickbar"><span class="note">석차 매길 점수</span>
       <select class="sel" style="width:auto" aria-label="석차 매길 점수" @change=${(e: Event) => { R.by = (e.target as HTMLSelectElement).value; R.sort = null; app.redraw(); }}>${Object.entries(BY).map(([key, l]) => html`<option value=${key} .selected=${live(key === R.by)}>${l}</option>`)}</select>
       ${sr ? html`<button class="btn sm" @click=${() => { R.sort = null; app.redraw(); }}>석차순으로</button>` : nothing}</div>
-    <div class="gridwrap tbox tbox-wide"><table class="t mkr res" aria-label="순위별 정리">
+    <div class="gridwrap tbox tbox-wide"><table class="t mkr res rk" aria-label="순위별 정리">
       <thead><tr><th rowspan="2" class="num">석차</th><th rowspan="2" class="num">학년 석차</th><th rowspan="2" class="stk">이름</th><th rowspan="2">센터</th><th rowspan="2">학교</th><th rowspan="2">학년</th>
         <th class="grp" colspan="3">수학</th><th class="grp" colspan="3">과학</th><th class="grp" colspan="3">총점</th><th class="grp" colspan="3">환산 총점</th></tr>
         <tr class="r2">${["mt", "st", "tot", "conv"].map((key) => head3(app, R, key))}</tr></thead>

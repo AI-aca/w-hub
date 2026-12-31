@@ -19,13 +19,14 @@ import { drafts } from "../../shared/ui/drafts";
 import { api } from "../../shared/core/api";
 import { mySaves } from "../../shared/ui/cell_queue";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
-import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classes, className, dupName, type Enr, loadRoster, type Rosters, S, setRoster, staffName } from "./state";
 import { kidCol, kidView, withTag } from "./kid_name";
+import { openQuit } from "./quit";
 import { classCond } from "./cond";
 import { BOX_SEL } from "./week_state";
 import { SEL_FIT } from "./syllabus";
@@ -304,10 +305,10 @@ export function rosterMain(app: App): TemplateResult {
       <option value="" ?selected=${!hm}>없음</option>${staff.filter((t) => t.active || t.id === hm).map((t) => html`<option value=${t.id} ?selected=${t.id === hm}>${t.name}</option>`)}</select></td>
     <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} aria-invalid=${heldInv(qk(r, "note"))} ?readonly=${!ed} data-gr=${i} data-gc=${6} .value=${live(n.v)} @focus=${noteLeft} @input=${(e: Event) => { n.input(e); noteLeft(e); }} @blur=${(e: Event) => { n.blur(); noteLeft(e, false); }}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "note"))}</td>
-    <td class="c ro-st">${r.dropped && r.status === "active" ? nothing : html`<span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span>`}${r.dropped ? html` <span class="note" data-dropped>${r.dropped}</span>` : nothing}</td>
-    ${ed ? html`<td class="c ro-mv">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 옮기기·쉬기: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>옮기기·쉬기</button>` : "-"}</td><td class="c ro-out">${r.status === "left"
-      ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 다시 수강`} @click=${() => save(app, r, "status", "active")}>다시 수강</button>`
-      : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${async () => { if (await ask("그만둠", `${nameOf(r)} 학생을 이 과정에서 그만둠으로 바꿀까요? 바뀐 내역에 남고 [다시 수강]으로 되돌릴 수 있습니다.`, "그만둠")) save(app, r, "status", "left"); }}>그만둠</button>`}</td>` : nothing}
+    <td class="c ro-st">${r.dropped && r.status === "active" ? nothing : html`<span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span>`}${r.dropped ? html` <span class="note" data-dropped>${r.dropped}</span>` : nothing}${r.status === "left" && r.left_text ? html` <span class="note" data-left>${r.left_text.replace("그만둠 ", "")}</span>` : nothing}</td>
+    ${ed ? html`<td class="c ro-mv">${r.status !== "left" ? html`<button class="btn sm" aria-label=${`반 옮기기·쉬기: ${nameOf(r)}`} @click=${() => openMoves(app, r)}>옮기기·쉬기</button>` : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둔 날 고치기`} @click=${() => openQuit(app, r, "day")}>날짜 고치기</button>`}</td><td class="c ro-out">${r.status === "left"
+      ? html`<button class="btn sm" aria-label=${`${nameOf(r)} 다시 수강`} @click=${() => (r.left_on ? openQuit(app, r, "back") : save(app, r, "status", "active"))}>다시 수강</button>`
+      : html`<button class="btn sm" aria-label=${`${nameOf(r)} 그만둠`} @click=${() => openQuit(app, r, "quit")}>그만둠</button>`}</td>` : nothing}
   </tr>`; })}`;
   return html`${hd()}
   <div class="content">
@@ -316,7 +317,7 @@ export function rosterMain(app: App): TemplateResult {
     ${rows.length ? inputGrid({
       label: "학생·반편성 표", cls: `roster full${ed ? " ro-ed" : ""}`,
       head: html`<tr><th class="fx" style="left:0;border-bottom:0"></th>${[0, 1, 2, 3, 4].map(() => html`<th style="border-bottom:0"></th>`)}<th colspan="4">반편성 시험 점수</th>${["", "ro-left", "ro-st", ...(ed ? ["ro-mv", "ro-out"] : [])].map((c) => html`<th class=${c} style="border-bottom:0"></th>`)}</tr>
-        <tr>${th("name", "학생")}${th("center", "센터")}<th>학교</th>${th("grade", "학년")}${th("class", "반")}${th("prev", "지난 반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합계")}${th("home", "학생 담임")}<th class="ro-memo">메모</th><th class="c ro-st">상태</th>${ed ? html`<th class="c ro-mv">반 옮기기·<wbr>쉬기</th><th class="c ro-out">그만둠</th>` : nothing}</tr>`,
+        <tr>${th("name", "학생")}${th("center", "센터")}<th>학교</th>${th("grade", "학년")}${th("class", "반")}${th("prev", "지난 반")}${SC.map(([k, n]) => th(k, n))}${th("total", "합계")}${th("home", "학생 담임")}<th class="ro-memo">메모</th><th class="c ro-st">상태</th>${ed ? html`<th class="c ro-mv"><span class="nw">반 옮기기·</span><wbr>쉬기</th><th class="c ro-out">그만둠</th>` : nothing}</tr>`,
       body,
     }) : html`<div class="card"><div class="empty">${act.length ? "조건에 맞는 학생이 없습니다. 조건 줄의 반 · 센터 · 검색을 바꿔 보세요." : S.roster.length ? "수강 중인 학생이 없습니다. 그만둔 학생은 조건 줄의 ‘그만둔 학생도 보기’로 봅니다." : `수강생이 없습니다. ${ed ? "‘+ 학생 넣기’로 학생 명부에서 고르세요." : ""}`}</div></div>`}
     <div class="note" style="margin-top:8px">${ed ? "대수 · 기하 · 조합은 반편성 시험 점수입니다(합계는 자동 계산). 위 반 칸의 옮길 후보는 그 합계 차례로 뽑은 것이고 정해진 것이 아닙니다(맨 위 반은 아래로만 · 맨 아래 반은 위로만 · 가운데 반은 2명씩). 학년은 학생 명부의 입학 연도로 셉니다. Enter·화살표로 칸을 옮깁니다. 머리글을 누르면 정렬되고, 이름을 누르면 학생 요약이 옆에 열립니다." : "보기 전용입니다. 머리글을 누르면 정렬됩니다."}</div>

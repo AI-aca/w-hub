@@ -17,6 +17,7 @@ import type { Carried, Session } from "../../lib/weekly_eval.ts";
 import { EV } from "../../lib/class_words.ts";
 import { novData } from "../class/report_more.ts";
 import { evalData, type TermPre, termPre, termRows, type XRow } from "./dashboard.ts";
+import { sciMarkOf } from "../../lib/class_sci.ts";
 import { followsOf } from "./focus.ts";
 import { noneOf, badRounds, reportsOf, tchOf } from "../../lib/report_calc.ts";
 import { EDITED, MADE, mergePlan, mergeSets, moveTexts } from "../../lib/report_merge.ts";
@@ -60,18 +61,18 @@ export async function setData(tx: Tx, ws: string, t: T, classId: number, s: RSet
   const keep = s.class_on ? new Set(s.student_ids) : undefined, mocks = await pickedMocks(tx, ws, t, s.mock_ids);
   // 선생님 = 고른 범위 안에서 맡은 분(여러 학기면 그 학기들 모두). 모의고사만이면 수업 범위가 없어 기준일에 맡고 있던 분
   const at = terms.indexOf(term), first = terms.findIndex((x) => x.id === s.from_term_id), only = s.mocks_only || !s.from_on || !s.to_on;
-  const tch = await tchOf(tx, terms.slice(only || first < 0 ? at : Math.min(first, at), at + 1).map((x) => x.id), classId, only ? on : s.from_on!, only ? on : s.to_on!);
+  const tchs = (W?: TermPre["world"]) => tchOf(tx, terms.slice(only || first < 0 ? at : Math.min(first, at), at + 1).map((x) => x.id), classId, only ? on : s.from_on!, only ? on : s.to_on!, W && { W, on });
   const saved = new Map((await tx`select student_id, body from class.reports where term_id = ${t.id} and k = ${s.no}`).map((x) => [x.student_id as string, x.body as string]));
   const mine = <K extends { student_id: string }>(xs: K[]) => xs.filter((x) => inTarget(s, x.student_id, classId)); // 반 평균 · 석차는 반 전체로 낸 뒤 고른 학생만 싣는다
   const rounds = mocks.map((x) => x.m.no), head = { ok: true, set: { no: s.no, name: s.name, mocks_only: s.mocks_only, label }, wins: [], k: s.no, saved: true, mockCount: rounds.length,
     periods: [{ no: s.no, name: s.name, ids: s.mock_ids, rounds, ver: s.ver }] };
   if (s.mocks_only) {
-    const N = await novData(tx, ws, t, classId, s.mock_ids, tch, saved, { on, keep, skip: new Map(mocks.map((x) => [x.m.assessment_id, x.skip])) });
+    const N = await novData(tx, ws, t, classId, s.mock_ids, await tchs(), saved, { on, keep, skip: new Map(mocks.map((x) => [x.m.assessment_id, x.skip])) });
     return { ...head, nov: true, win: null, ...N, students: mine(N.students), reports: mine(N.reports as { student_id: string }[]) };
   }
   const G = await rangePre(tx, t, s, terms, mocks, keep), W = G.pre.world;
   const d = await evalData(tx, t.id, t.course_id, classId, { upto: s.to_on!, on, pre: G.pre });
-  const span = new Set([...terms.slice(0, terms.indexOf(term) + 1).map((x) => x.id)]);
+  const tch = await tchs(W), span = new Set([...terms.slice(0, terms.indexOf(term) + 1).map((x) => x.id)]);
   const follows = (await Promise.all([...span].map((id) => followsOf(tx, id)))).flat() as unknown as { student_id: string; on_date: string; kind: string }[];
   const notesOf = (r: XRow): string[] => {
     const out: string[] = [], c = G.cutCar.has(r.student_id), v = G.cutRev.has(r.student_id);
@@ -82,7 +83,7 @@ export async function setData(tx: Tx, ws: string, t: T, classId: number, s: RSet
   const skipped = new Set(mocks.flatMap((x) => [...x.skip].map((sid) => `${sid}|${x.m.no}`)));
   const reports = await reportsOf(tx, ws, { t, d, W, R: rounds, k: s.no, pname: s.name, saved, tch, wins: [], follows, range: { from: s.from_on!, to: s.to_on!, label, skipped, notesOf } });
   const has = new Set(reports.map((x) => x.student_id as string));
-  return { ...head, win: { k: s.no, upto: s.to_on!, from: s.from_on!, to: s.to_on!, label }, students: mine(d.rows.map((r) => ({ student_id: r.student_id, name: r.name, has: has.has(r.student_id), ...noneOf(W, rounds, r.student_id, has.has(r.student_id)) }))),
+  return { ...head, win: { k: s.no, upto: s.to_on!, from: s.from_on!, to: s.to_on!, label }, students: mine(d.rows.map((r) => ({ student_id: r.student_id, name: r.name, ...sciMarkOf(d, r.student_id), has: has.has(r.student_id), ...noneOf(W, rounds, r.student_id, has.has(r.student_id)) }))),
     reports: mine(reports as { student_id: string }[]), cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, ...badRounds(W, rounds) };
 }
 

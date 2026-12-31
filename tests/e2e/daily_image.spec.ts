@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { near } from "./paper_near";
+import { prPhoto } from "./pr_photo";
 import { prShot } from "./pr_shot";
 
 test.describe.configure({ mode: "serial" });
@@ -28,6 +29,11 @@ for (const [scr, title, base] of [["day", "일별 보고", `일별 보고_${DAY}
     const down = async (click: () => Promise<void>) => { const [d] = await Promise.all([page.waitForEvent("download"), click()]); return { name: d.suggestedFilename(), png: readFileSync(await d.path()) }; };
     const head = page.locator(".head");
     await expect(head.getByRole("button", { name: "이미지로 저장", exact: true })).toBeVisible();
+    // 차례는 문항 리포트와 같음(총괄 12-31). 일별에서 넣는 분에게는 [+ 그날 줄]이 주 단추라 [보기·인쇄]는 보통 단추
+    const acts = (await head.locator(".hrow button").allTextContents()).map((x) => x.trim()), at = acts.indexOf("보기·인쇄");
+    expect(acts.slice(at, at + 2), "[보기·인쇄] 바로 뒤 [이미지로 저장]").toEqual(["보기·인쇄", "이미지로 저장"]);
+    await expect(head.locator(".btn.pri"), "주 단추는 하나").toHaveText([scr === "day" ? "+ 그날 줄" : "보기·인쇄"]);
+    await prPhoto(page, 942, `daily-${scr}`); await prPhoto(page, 942, `daily-${scr}-1280`, 1280); await prPhoto(page, 942, `daily-${scr}-390`, 390);
     if (scr === "day") { await prShot(page, 848, "daily-day"); await prShot(page, 848, "daily-day-1280", 1280); }
     const out = await down(() => head.getByRole("button", { name: "이미지로 저장", exact: true }).click());
     expect(out.name).toBe(`${base}_흰배경.png`);

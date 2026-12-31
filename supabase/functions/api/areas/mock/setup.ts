@@ -11,7 +11,7 @@ import { ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, strIn } from "../../lib/util.ts";
 import { areasOf, clearOldLink, convOf, examOf, fillBlankGrades, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
 import {
-  areasIn, bumpExam, convIn, dupRound, examPart, itemAreaIn, itemMaxIn, itemNoIn, itemRows, lockRound, MAX_ITEMS, roundOf, sectionId, setLog, subjIn, writeSort, yearOf,
+  areaListed, areasIn, bumpExam, convIn, dupRound, examPart, itemAreaIn, itemMaxIn, itemNoIn, itemRows, lockRound, MAX_ITEMS, roundOf, sectionId, setLog, subjIn, writeSort, yearOf,
 } from "../../lib/mock_setup.ts";
 import { addAt, capCells, fromOf, isItemField, itemOut, itemWant, moveOrder, overCells, overMax, putItem, sameVal } from "../../lib/mock_setcell.ts";
 import { josa } from "../../lib/josa.ts";
@@ -151,6 +151,7 @@ export default [
         if (got.length) return { ok: true, exists: true, items: got.map(itemOut), order: ids, moved: false, ver: e.ver };
       }
       const areas = areasOf(e, s);
+      areaListed(raw, areas, s);
       const list = raw.map((x) => {
         const no = itemNoIn(x?.no, s);
         return { no, area: itemAreaIn(x?.area, areas, s, no), max: itemMaxIn(x?.max ?? 0, s, no) };

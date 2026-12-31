@@ -286,6 +286,7 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await expect(page.locator(".head h1")).toHaveText("가상자갑");
   await expect(page.locator(".head .crumb")).toHaveText("자소서");
   await expect(page.locator(".head").getByRole("button", { name: "인쇄", exact: true })).toHaveClass(/pri/);
+  expect((await page.locator(".head .hrow button").allInnerTexts()).slice(-2), "차례는 어디서나 [인쇄] [PDF로 저장]").toEqual(["인쇄", "PDF로 저장"]);
   await expect(page.locator(".btn.pri")).toHaveCount(1);
   await clean(page, "뷰어");
   await sizes(page, "뷰어");
@@ -317,6 +318,7 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await page.emulateMedia({ media: "screen" });
   await savedPdf(page, page.locator(".head").getByRole("button", { name: "PDF로 저장", exact: true }), `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "A_자소서보기_선생님", `[자소서] 가상자갑(${SCH}).pdf`); // 인쇄 창 없이 바로 파일로
   await prPhoto(page, 852, "essay-view", 1280);
+  await prPhoto(page, 942, "essay-view"); await prPhoto(page, 942, "essay-view-1280", 1280); await prPhoto(page, 942, "essay-view-390", 390);
   // 쪽 여백 칸을 못 그리는 브라우저(Firefox·Safari 흉내): 흐르는 종이는 쪽 이름 · 여백 칸 꾸밈 없이 종이 안 꼬리 그대로 인쇄
   await page.addInitScript(noMarginBoxes);
   await page.reload();
