@@ -6,7 +6,7 @@ import { admHref, replaceHash } from "../../shared/core/route";
 import type { App } from "../../shell/app";
 import { newSeen } from "../../shell/fresh";
 import { basisBody, type BasisState } from "./basis";
-import { type BigNav, bigView } from "./bigview";
+import { type BigNav, bigView, fixLink } from "./bigview";
 import { reportDialog } from "./report";
 import { label, type Row } from "./state";
 
@@ -37,6 +37,6 @@ export function reportBig(app: App, o: { k: "r" | "b"; sid: string; a: string; m
     html`<a role="tab" aria-selected="false" href=${to("r", sid, a, m)} @click=${(e: Event) => { e.preventDefault(); replaceHash(to("r", sid, a, m)); }}>${({ parent: "학부모용", teacher: "선생님용" })[m]}</a>`)}
     <a role="tab" aria-selected="true" class="on">점수 근거</a></div>`;
   return bigView({ label: "점수 근거", title: html`${row ? label(row) : ""} 점수 근거`, close, nav, tabs,
-    actions: html`<a class="btn sm" href=${admHref(app.ws, sid, "basis", a)}>고치러 가기</a>`,
+    actions: fixLink(app, admHref(app.ws, sid, "basis", a)),
     body: basisBody(app, sid, Number(a) || 0, (v) => replaceHash(to("b", sid, v)), true, LB, true) });
 }
