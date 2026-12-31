@@ -82,6 +82,7 @@ test("학기를 넘는 범위(1차 3주차 ~ 2차 2주차) · 전체: 범위 안
   for (const [name, n] of [["반 전체 인쇄", 6], ["리포트 전체 인쇄 (4명)", 12]] as const) {
     await page.getByRole("button", { name }).click();
     await expect(page.locator("#paper-print .rp-page"), name).toHaveCount(n, LOAD);
+    await expect(page.locator("body")).toHaveClass(/pr-paper/); // 종이는 한 프레임 먼저 붙는다 — 인쇄 모양을 입은 뒤(끝을 기다리는 중)에 끝을 알림
     await page.evaluate(() => dispatchEvent(new Event("afterprint")));
     await expect(page.locator("#paper-print")).toHaveCount(0);
   }
@@ -235,7 +236,7 @@ test("환산 비율이 잘못된 시험이 든 리포트: 인쇄 · PDF 저장 �
   const [s] = await sets(request), id = Number(s.mock_ids[0]);
   const conv = (v: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update assess.assessments set config = jsonb_set(config, '{conv,math}', '"${v}"') where id = ${id}`], { stdio: "inherit" });
   const was = (await call(request, "mockGet", { id })).exam.conv.math as string, paper = page.locator("#paper-print"), q = page.getByRole("dialog", { name: "그대로 인쇄할까요?" });
-  const at = `${s.term_id}/report/${S.a}/${s.no}`, noPrint = () => page.evaluate(() => { window.print = () => {}; }), done = async () => { await page.evaluate(() => dispatchEvent(new Event("afterprint"))); await expect(paper).toHaveCount(0); };
+  const at = `${s.term_id}/report/${S.a}/${s.no}`, noPrint = () => page.evaluate(() => { window.print = () => {}; }), done = async () => { await expect(page.locator("body")).toHaveClass(/pr-paper/); await page.evaluate(() => dispatchEvent(new Event("afterprint"))); await expect(paper).toHaveCount(0); };
   conv("1/0"); // 예전에 잘못 저장된 값(지금은 서버가 받지 않음)
   try {
     await open(page, at); await noPrint();

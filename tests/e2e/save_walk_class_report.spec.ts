@@ -377,6 +377,7 @@ test("칸 머리 정렬: 발송 기록(적는 동안 줄이 옮겨 다니지 않
     await page.getByRole("button", { name: b }).click();
     const pages = page.locator("#paper-print .rp-page");
     await expect(pages.first()).toContainText(B); await expect(pages.last()).toContainText(A);
+    await expect(page.locator("body")).toHaveClass(/pr-paper/); // 종이는 한 프레임 먼저 붙는다 — 인쇄 모양을 입은 뒤(끝을 기다리는 중)에 끝을 알림
     await page.evaluate(() => dispatchEvent(new Event("afterprint")));
     await expect(pages).toHaveCount(0);
   }
