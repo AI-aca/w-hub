@@ -2,7 +2,7 @@
 // 수치는 paper_calc.reportView(원본과 대조), 그림은 paper_view(원본 태그 그대로). [보기·인쇄]·이미지(PNG)·PDF 는 같은 종이 하나(paper_export).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, saveCount } from "../../shared/core/api";
-import { type Question, reportFileBase, reportView } from "../../shared/core/paper_calc";
+import { publicContent, type Question, reportFileBase, reportView } from "../../shared/core/paper_calc";
 import { openAnalysisPushModal, PUSH_AREA, pushNo, type PushOutcome } from "../../shared/ui/homepage_push";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -44,7 +44,7 @@ async function load(app: App, key: string, again = false): Promise<void> {
 
 const view = () => reportView(R.qs, R.layout, R.level, A.year, A.grade, (k) => codesOf(k, A.subject, R.level));
 const head = (): PaperHead => ({ school: schoolOf()?.name ?? "", grade: A.grade, sem: A.sem, period: A.period, year: A.year, subject: A.subject, center: centerName(),
-  comment: R.paper?.comment ?? "", author: R.paper?.author ?? "" });
+  comment: publicContent(R.paper?.comment ?? ""), author: R.paper?.author ?? "" });
 
 /** [홈페이지로 보내기](항목 99): 작업공간 A · 분석 관리 이상만 보임, 저장된 문항이 있고 수학·과학일 때 누를 수 있다. 서버가 저장본으로 다시 조립한다(화면 값은 확인용) */
 /** 보내기 단추: 작업공간 A 에서 모두에게 보이고, 홈페이지 보내기 권한이나 서버 설정이 없으면 꺼 두고 까닭을 글로(원장님 12-24) */

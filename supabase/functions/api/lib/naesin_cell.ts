@@ -15,7 +15,7 @@ async function noDup(tx: Tx, e: NExam, r: NRow, k: Partial<Pick<NRow, "school_id
 
 /** 칸 값을 바꾸고 변경 기록을 남긴다. 값이 그대로면 아무것도 하지 않는다(changed=false). action = 'edit' · 'paste' · 'undo' */
 export async function applyCell(tx: Tx, ws: string, e: NExam, access: AreaAccess, r: NRow, f: Field, value: unknown, by: string, action = "edit"): Promise<{ row: NRow; changed: boolean }> {
-  if (r.deleted) fail("다른 분이 이 줄을 삭제했습니다. [변경 기록]에서 되살린 뒤 고치세요.", 409, "row_deleted");
+  if (r.deleted) fail("다른 분이 이 줄을 삭제했습니다. [바뀐 내역]에서 되살린 뒤 고치세요.", 409, "row_deleted");
   const set: Record<string, unknown> = {};
   const logs: [Field, unknown, unknown][] = [];
   if (f === "school_id") {
