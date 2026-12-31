@@ -123,7 +123,7 @@ test("학교별 자소서 문항 삭제: 묻기 · 서버 오류·끊김이면 �
 });
 
 test("모의면접 날짜 삭제: 묻기(배정 칸 수) · 서버 오류·끊김이면 남음 · 그사이 배정이 늘었으면 지우지 않고 새 수로 다시 묻기 · 새로 고쳐도 없음", async ({ page, request }) => {
-  await openAs(page, "owner@test.kr", "/#/weiz/interview/mock");
+  await openAs(page, "owner@test.kr", "/#/weiz/interview/mock?kind=gifted");
   const ask = dlg(page, "모의면접 날짜 삭제"), yes = ask.getByRole("button", { name: "삭제", exact: true });
   const open = async () => { const b = page.locator('[data-act="mock-day-edit"]'); await expect(b).toBeEnabled({ timeout: 15_000 }); await b.click(); await page.locator('[data-act="mock-day-delete"]').click(); };
   const n = async () => (await db`select 1 from admission.mock_interview_days where day_date = '2027-07-10'`).length;
