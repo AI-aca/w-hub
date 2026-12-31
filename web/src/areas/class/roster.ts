@@ -10,7 +10,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { qChanged } from "../../shared/core/route";
 import { gradeOf } from "../../shared/core/grade";
-import { classHomeroomLine, homeroomMain } from "./homeroom";
+import { classHomeroomLine, homeroomMain, INH, inhOption } from "./homeroom";
 import { nextMain, rosterViews } from "./nextsem";
 import { live } from "lit-html/directives/live.js";
 import { grow } from "../../shared/ui/textbox";
@@ -131,7 +131,7 @@ function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop
       const x = await api<RosterResp>("rosterSave", { course_id: at.course, term_id: at.term || undefined, student_id: r.student_id, field: f, value, from });
       r.ver = x.ver; r.scores = x.scores;
       if (x.conflict) return { conflict: x.value };
-      setVal(r, f, x.value);
+      setVal(r, f, x.value); if (f === "homeroom_staff_id") r.home_inh = false; // 고른 학기에 적힘
       if (f === "class_id" && r.sci_class_id != null) void loadRoster(app, at.course); // 수학 반이 바뀌면 과학 반 칸도 서버가 맞춘다(같아지면 비움)
       if (f === "class_id" && from != null) r.moved = true; // 반이 있던 학생이 바뀌면 서버가 이력 한 줄을 남김
       return { value: x.value };
@@ -314,7 +314,7 @@ export function rosterMain(app: App): TemplateResult {
   const sciCell = (r: Enr, i: number) => { const k = qk(r, "sci_class_id"), v = heldRaw(k) ?? (r.sci_class_id == null ? "" : String(r.sci_class_id)); return html`<td class="c ${busy(r, "sci_class_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} 과학 반`} aria-invalid=${heldInv(k)} ?disabled=${!ed || r.class_id == null} title=${r.class_id == null ? "수학 반을 먼저 정하세요" : nothing} .value=${live(v)} data-gr=${i} data-gc=${1}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 1)} @change=${(e: Event) => pickSci(app, r, (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!v}>${SAME}</option>${classes(true).filter((c) => (c.active && c.id !== r.class_id) || c.id === r.sci_class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === v}>${c.name}</option>`)}</select></td>`; };
-  const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"), pv = keep(r, "prev_class"); const hm = heldRaw(qk(r, "homeroom_staff_id")) ?? (r.homeroom_staff_id ?? ""); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
+  const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"), pv = keep(r, "prev_class"); const hq = heldRaw(qk(r, "homeroom_staff_id")), hi = hq === undefined && !!r.home_inh, hm = hq ?? (r.homeroom_staff_id ?? ""); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
     <td class="fx c" style="left:0">${kidCol(r, toStudent && stuSees(app, r.center_id) ? stuHref(app.ws, "class", r.student_id) : null)}</td><td class="c">${cn(r.center_id) || "-"}</td><td class="c ro-sch" data-school>${r.school_name || "-"}</td><td class="c">${gradeOf(r.entry_year) || "-"}</td>
     <td class="c ${busy(r, "class_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} ${sp ? "수학 반" : "반"}`} aria-invalid=${heldInv(qk(r, "class_id"))} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => pickClass(app, r, (e.target as HTMLSelectElement).value)}>
@@ -322,9 +322,9 @@ export function rosterMain(app: App): TemplateResult {
     <td class="c ${busy(r, "prev_class")}"><input class="cin ro-prev" aria-label=${`${nameOf(r)} 지난 반`} aria-invalid=${heldInv(qk(r, "prev_class"))} ?readonly=${!ed} data-gr=${i} data-gc=${1 + o} .value=${live(pv.v)} @input=${pv.input} @blur=${pv.blur}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 1 + o)} @change=${(e: Event) => saveText(app, r, "prev_class", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "prev_class"))}</td>
     ${SC.map(([k], j) => num(r, i, k, j + 2 + o))}<td class="tot" style="text-align:center">${r.scores.total == null ? "-" : nt(r.scores.total)}</td>
-    <td class="c ${busy(r, "homeroom_staff_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} 담임`} aria-invalid=${heldInv(qk(r, "homeroom_staff_id"))} ?disabled=${!ed} .value=${live(hm)} data-gr=${i} data-gc=${5 + o}
+    <td class="c ${busy(r, "homeroom_staff_id")}"><select class="sel" style=${BOX_SEL} aria-label=${`${nameOf(r)} 담임`} title=${hi ? "앞 학기 담임을 이어받음" : nothing} aria-invalid=${heldInv(qk(r, "homeroom_staff_id"))} ?disabled=${!ed} .value=${live(hi ? INH : hm)} data-gr=${i} data-gc=${5 + o}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 5 + o)} @change=${(e: Event) => save(app, r, "homeroom_staff_id", (e.target as HTMLSelectElement).value)}>
-      <option value="" ?selected=${!hm}>없음</option>${staff.filter((t) => t.active || t.id === hm).map((t) => html`<option value=${t.id} ?selected=${t.id === hm}>${t.name}</option>`)}</select></td>
+      ${hi ? inhOption(hm, true) : nothing}<option value="" ?selected=${!hi && !hm}>없음</option>${staff.filter((t) => t.active || t.id === hm).map((t) => html`<option value=${t.id} ?selected=${!hi && t.id === hm}>${t.name}</option>`)}</select></td>
     <td class="c ${busy(r, "note")}"><input class="cin" style="width:100%;text-align:left" aria-label=${`${nameOf(r)} 메모`} aria-invalid=${heldInv(qk(r, "note"))} ?readonly=${!ed} data-gr=${i} data-gc=${6 + o} .value=${live(n.v)} @focus=${noteLeft} @input=${(e: Event) => { n.input(e); noteLeft(e); }} @blur=${(e: Event) => { n.blur(); noteLeft(e, false); }}
       @keydown=${(e: KeyboardEvent) => gridMove(e, i, 6 + o)} @change=${(e: Event) => saveText(app, r, "note", (e.target as HTMLInputElement).value)}>${keptNote(qk(r, "note"))}</td>
     <td class="c ro-st">${r.dropped && r.status === "active" ? nothing : html`<span class="chip ${r.status === "active" ? "ok" : ""}" data-st=${r.status}>${ST_KO[r.status] ?? r.status}</span>`}${r.dropped ? html` <span class="note" data-dropped>${r.dropped}</span>` : nothing}${r.status === "left" && r.left_text ? html` <span class="note" data-left>${r.left_text.replace("그만둠 ", "")}</span>` : nothing}</td>
