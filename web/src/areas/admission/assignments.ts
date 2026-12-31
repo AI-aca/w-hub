@@ -3,7 +3,7 @@
 //      과제를 빼도 학생이 쓴 답은 지우지 않는다(서버). 이름을 바꾸면 다른 과제가 되므로 저장 전에 알린다.
 //   ② 선생님 › 학생 한 명 › 예상질문 탭 위 '공통과제 답' 카드(열람 이상, 읽기만). 그 학년도 과제가 없으면 '미생성'.
 //   ③ 학생 링크 › [과제 및 예상질문 연습] › 공통과제 연습: 과제마다 답 쓰기 → [답 저장하기](바뀐 답만, 과제마다 ver — 다른 창에서 먼저 저장했으면 409 안내, 쓰던 글은 그대로).
-//      학년도가 바뀌었으면(등록 학년도와 다름) 서버가 거절 → 새로 불러오라고 안내. [인쇄·PDF]는 과제와 내 답 한 장.
+//      학년도가 바뀌었으면(등록 학년도와 다름) 서버가 거절 → 새로 불러오라고 안내. [인쇄] · [PDF로 저장]은 과제와 내 답 한 장.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { ref } from "lit-html/directives/ref.js";
@@ -18,8 +18,8 @@ import { admHref } from "../../shared/core/route";
 import { deniedMain } from "../../shell/denied";
 import { head } from "../../shell/layout";
 import { admYears } from "../../shared/ui/admyear";
-import { stuJob, stuWho } from "./stupaper";
-import { menuPrint, type PaperJob, printJob } from "../../shared/ui/paper";
+import { stuButtons, type StuJob, stuJob, stuWho } from "./stupaper";
+import { menuPrint } from "../../shared/ui/paper";
 import type { Home } from "./studentpage";
 import { oneYear, oneYearCond, oneYearReady, yearScreen } from "./yearsel";
 import { oneYearAway } from "./emptyyear";
@@ -157,7 +157,7 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, h: Home): TemplateRes
       if (stuDirty() && !await ask("창 닫기", "저장하지 않은 답은 사라집니다. 정말 닫으시겠습니까?", "닫기")) return;
       Object.assign(P, { open: false, data: null, drafts: {}, st: "", conflict: false }); redraw(); }}>← 닫기</button><span class="sp"></span>
     ${saveState(P.st === "saved" && stuDirty() ? "" : P.st, { detail: P.msg, retry: P.st === "failed" && !P.conflict ? () => void stuSave(sapi, redraw) : undefined })}
-    ${P.data?.generated ? html`<button class="btn sm" @click=${() => void printJob(asgJob(h))}>인쇄·PDF</button>
+    ${P.data?.generated ? html`${stuButtons(() => asgJob(h))}
       <button class="btn pri" ?disabled=${P.busy || P.conflict} @click=${() => stuSave(sapi, redraw)}>${P.busy ? "저장 중…" : "답 저장"}</button>` : nothing}</div>`;
   if (P.err) return html`${top}<div class="card">${stuFail(P.err, P.again ? () => { P.err = ""; redraw(); void stuLoad(sapi, redraw, false); } : null)}</div>`;
   if (!P.data) return html`${top}<div class="loading">불러오는 중…</div>`;
@@ -174,8 +174,8 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, h: Home): TemplateRes
         @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === x.answer) delete P.drafts[x.label]; else P.drafts[x.label] = v; redraw(); }}></textarea>
       <div class="note">${draftOf(x).length.toLocaleString()}자${x.updated_at ? ` · 마지막 저장 ${ymd(x.updated_at)}` : ""}</div></div></div>`)}`;
 }
-/** 학생 [인쇄·PDF] · 메뉴 인쇄 = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것): 과제 | 내 답(저장 전 고친 답도 그대로) */
-function asgJob(h: Home): PaperJob {
+/** 학생 [인쇄] · [PDF로 저장] · 메뉴 인쇄 = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것): 과제 | 내 답(저장 전 고친 답도 그대로) */
+function asgJob(h: Home): StuJob {
   const d = P.data!;
   return stuJob(h, "공통과제", [stuWho(h), `${d.school_year}학년도`].join(" · "), html`<div class="tbox"><table class="sp-t"><thead><tr><th>과제</th><th>내 답</th></tr></thead><tbody>
     ${d.items.map((x) => html`<tr><td><b>${x.label}</b><div>${x.content}</div></td><td>${draftOf(x)}</td></tr>`)}</tbody></table></div>`, `[공통과제] ${h.student.name}`);

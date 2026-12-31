@@ -13,7 +13,7 @@ import { SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
 import { sendKeys } from "../../shared/core/resend";
 import { table, type TableState } from "../../shared/ui/table";
 import { guardLeave } from "../../shared/ui/dialog";
-import { ask, busyFlag, errMsg, toast, ymd } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, nw, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
@@ -96,7 +96,7 @@ export function manualMain(app: App): TemplateResult {
         { key: "name", label: "이름", value: (r) => r.taker_name, left: true },
         { key: "grade", label: "학년", value: (r) => r.grade_at ?? "" },
         { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
-        { key: "date", label: "응시일", value: (r) => r.test_date, cell: (r) => ymd(r.test_date) || "-" },
+        { key: "date", label: "응시일", value: (r) => r.test_date, cell: (r) => nw(ymd(r.test_date)) || "-" },
         { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => score(r.total, r.max) },
         { key: "act", label: "고치기", value: () => null, cell: (r) => html`<button class="btn sm" @click=${() => void edit(app, r)}>고치기</button>` },
       ], TS, { redraw: app.redraw, empty: "아직 직접 넣은 기록이 없습니다." }) : html`<div class="loading">불러오는 중…</div>`}</div></div>

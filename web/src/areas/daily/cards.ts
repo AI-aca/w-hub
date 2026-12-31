@@ -217,10 +217,10 @@ export async function saveDailyImage(app: App, o: DailyPaper): Promise<void> {
 export function openDailyPaper(app: App, o: DailyPaper): void {
   const pages = dailySheet(app, o);
   void krFontCss().catch(() => undefined); // 저장 그림과 같은 글꼴을 화면에도(다 받으면 종이가 그 글꼴로 바뀜, 못 받으면 컴퓨터 글꼴)
-  if (pages) openPaperOne({ title: o.title, label: o.info, pages, more: () => html`<button class="btn" @click=${() => void saveDailyImage(app, o)}>이미지로 저장</button>` });
+  if (pages) openPaperOne({ title: o.title, label: o.info, pages, css: krFontCss, more: () => html`<button class="btn" @click=${() => void saveDailyImage(app, o)}>이미지로 저장</button>` });
 }
 /** 머리의 [이미지로 저장] · [보기·인쇄](일별 · 주별 · 월별이 같은 부품). what = 종이에 담기는 것 */
 export function dailyPaperBtns(app: App, o: DailyPaper | null, what: string): TemplateResult {
   return html`<button class="btn" ?disabled=${!o} @click=${() => o && void saveDailyImage(app, o)}>이미지로 저장</button>
-      <button class="btn" ?disabled=${!o} title=${`${what} 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)`} @click=${() => o && openDailyPaper(app, o)}>보기·인쇄</button>`;
+      <button class="btn" ?disabled=${!o} title=${`${what} 종이 모양으로 보고 인쇄하거나 PDF로 저장`} @click=${() => o && openDailyPaper(app, o)}>보기·인쇄</button>`;
 }
