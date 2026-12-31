@@ -51,8 +51,8 @@ function statTable(list: Row[], all: { label: string; list: Row[] }[], first: st
   const mx = totalMax(list), th = redraw ? sortTh(CS, redraw) : (_k: string, l: string | TemplateResult) => html`<th>${l}</th>`;
   const rows = redraw ? sortRows(all, [{ key: "c", label: "", value: (g) => g.label }, { key: "n", label: "", value: (g) => g.list.length }, { key: "p", label: "", value: (g) => scoreOf(g.list) || null },
     ...SECTIONS.map((k) => ({ key: k as string, label: "", value: (g: { list: Row[] }) => (maxOf(g.list, k) == null ? null : avgOf(g.list, k)) }))], CS) : all;
-  return html`<div class="tbox"><table class="t ds-st" data-testid=${testid}><thead><tr>${th("c", first)}${th("n", "응시자 수")}${th("p", html`점수<br><small>${mx ? `만점 ${pt(mx)}점` : "-"}</small>`)}
-    ${SECTIONS.map((k) => { const m = maxOf(list, k); return th(k, html`${SECTION_KO[k]}<br><small>${m ? `${pt(m)}점` : "문항 없음"}</small>`); })}</tr></thead>
+  return html`<div class="tbox"><table class="t ds-st" data-testid=${testid}><thead><tr>${th("c", first)}${th("n", "응시자 수")}${th("p", html`점수<br><small>${mx ? `만점 ${pt(mx)}점` : "-"}</small>`, "", true)}
+    ${SECTIONS.map((k) => { const m = maxOf(list, k); return th(k, html`${SECTION_KO[k]}<br><small>${m ? `${pt(m)}점` : "문항 없음"}</small>`, "", true); })}</tr></thead>
     <tbody>${rows.map((g) => html`<tr><td class="l"><b>${g.label}</b></td><td>${g.list.length}명</td><td><b>${scoreOf(g.list) > 0 ? pt(scoreOf(g.list)) : "-"}</b></td>
       ${SECTIONS.map((k) => { const v = avgOf(g.list, k); return html`<td>${v == null || maxOf(g.list, k) == null ? "-" : pt(v)}</td>`; })}</tr>`)}</tbody></table></div>`;
 }

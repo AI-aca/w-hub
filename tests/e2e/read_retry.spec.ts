@@ -234,7 +234,7 @@ test("학생 링크 화면 5곳: 연결을 한 번 끊음 → 그 자리에 [다
   // ② 자소서 보기(stuEssayGet)
   h.cutOnce.add("stuEssayGet");
   await page.getByLabel("내 자소서").getByRole("button", { name: "보기", exact: true }).click();
-  await stuRetry(page, "stuEssayGet", () => expect(page.getByRole("button", { name: "인쇄·PDF", exact: true })).toBeVisible());
+  await stuRetry(page, "stuEssayGet", () => expect(page.getByRole("button", { name: "인쇄", exact: true })).toBeVisible());
   await page.getByRole("button", { name: "← 닫기" }).click();
   // ③ 예상질문 연습(stuIqGet)
   await nav.getByRole("button", { name: "예상질문 연습", exact: true }).click();

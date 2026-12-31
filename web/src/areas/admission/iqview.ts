@@ -1,5 +1,5 @@
 // 입시 › 학생 한 명 › [예상질문] 탭(원본 과학고 사이트 '예상 면접 질문 연습' 창의 선생님 보기 = 답 확인). 6-10.
-//   머리: 학생·학년도·학교·지원학교 칩 + 주 단추 (관리) [만들기/다시 만들기] + [인쇄·PDF]. 본문 위: [자소서 기반 | 생기부 기반] 고르기
+//   머리: 학생·학년도·학교·지원학교 칩 + 주 단추 (관리) [만들기/다시 만들기] + [인쇄] · [PDF로 저장]. 본문 위: [자소서 기반 | 생기부 기반] 고르기
 //   맨 아래 만든 날 줄 옆: (관리) [○○ 질문과 답 삭제] — 지울 질문 수 · 답 수를 적은 확인 창. 답이 있는 묶음은 원장만(서버 resetIq · 다시 만들기와 같은 규칙, 항목 170)
 //   안내 띠는 까닭이 있을 때 한 줄만(만드는 중 > 끝낸 학생 > 지원학교 미정 > 준비 까닭 > AI) · 긴 안내 문장 · 그림 글자 없음(총괄 msg_6193d5f6fc2e)
 //   첨삭(6-14, 문서 65 — iqannot.ts): 질문 목록에 '첨삭 n' 칩, 질문 목록 아래 '첨삭 메모 n' 상자, 학생 답 칸에서 문장을 골라 색·메모 달기·색칠 미리 보기
@@ -20,6 +20,7 @@ import { statusKo } from "./essayschools";
 import { workCtl, workOffPage } from "./work";
 import { iqFileName } from "./print";
 import { menuPrint, type PaperJob, paperSheet, printJob } from "../../shared/ui/paper";
+import { savePdf } from "../../shared/ui/paper_pdf";
 import { stuHead } from "./stuhead";
 import { copyLink } from "./scilist";
 import { annotsOf, answered, answerOf, BASIS_KO, bOf, IQ_KO, type IqKind, type IqQ, jobKey, load, open, Q, readyWhy, reset, retry, setKo, setOf, split, start } from "./iqstate";
@@ -57,9 +58,9 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
       <span class="chip">지원학교 ${d.target === UNASSIGNED || !d.target ? "미정" : d.target}</span>
       ${workCtl(app, sid, "interview", tid)}`,
     tabs: essayTabs(app, sid, tid), tab: "interview", save: annotSave(),
-    // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄·PDF] · (관리) [전체 초기화](삭제 단추)
+    // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄] · [PDF로 저장] · (관리) [전체 초기화](삭제 단추)
     primary: makeBtn(app, k),
-    actions: html`${sh.back}${s ? html`<button class="btn" @click=${() => void printJob(iqJob(app, k, qs))}>인쇄·PDF</button>` : nothing}
+    actions: html`${sh.back}${s ? html`<button class="btn" @click=${() => void printJob(iqJob(app, k, qs))}>인쇄</button><button class="btn" @click=${() => void savePdf(iqJob(app, k, qs))}>PDF로 저장</button>` : nothing}
       ${can(app, "admission", "editor") && open() ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 예상질문 답을 연습합니다" @click=${() => void copyLink({ track_id: tid })}>학생 링크 복사</button>` : nothing}`,
   })}<div class=${`content iqc-${k}`}>
     <div class="ps-top noprint">
@@ -174,9 +175,9 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
   </div></div>`;
 }
 
-/** [인쇄·PDF] · 메뉴 인쇄 = 공용 종이 틀(흐르는 종이 — 로고 · 작업공간 · 만든 날 · 쪽 번호 · 누구 것, 출력물 둘러보기 12-17 결정 3).
+/** [인쇄] · [PDF로 저장] · 메뉴 인쇄 = 공용 종이 틀(흐르는 종이 — 로고 · 작업공간 · 만든 날 · 쪽 번호 · 누구 것, 출력물 둘러보기 12-17 결정 3).
  *  원본 PDF 와 같은 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 학생 답. 출제 의도는 원본처럼 넣지 않음 */
-function iqJob(app: App, k: IqKind, qs: IqQ[]): PaperJob {
+function iqJob(app: App, k: IqKind, qs: IqQ[]): PaperJob & { name: string } {
   const d = Q.data!, target = d.target === UNASSIGNED || !d.target ? "미정" : d.target;
   const info = html`<b>${label(d.student)}</b>${["", sch(d.student.school_name), `지원학교 ${target}`].filter((x, i) => !i || x).join(" · ")}`;
   return { t: () => paperSheet({ ws: app.ws, org: wsName(app), title: `${setKo(k)} 예상 면접 질문`, info, center: d.student.center_id },
