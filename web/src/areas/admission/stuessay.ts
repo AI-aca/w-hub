@@ -39,7 +39,7 @@ export const P = { data: null as Resp | null, err: "", again: false, key: "", sc
   base: 0, memo: null as string | null, busy: "", side: "fb" as "fb" | "check" | "annot",
   /** 저장 표시(공용 saveState): 서버가 답한 뒤에만 saved · 거절(잠금 등)·끊김이면 failed(고친 글은 화면에 남음) */
   st: "" as SaveSt, stMsg: "",
-  /** 방금 저장한 글(서버가 받은 그대로). 새 자료를 받아 올 때까지 저장된 글로 본다 — 그사이 칸이 저장 앞 글로 돌아가면 이어 쓸 때 옆 칸 글이 빠진다(선생님 화면 essaystate.ts 와 같음) */
+  /** 방금 저장한 글(서버가 받은 그대로). 새 자료를 받아 올 때까지 저장된 글로 본다 — 그사이 칸이 저장 앞 글로 돌아가면 이어 쓸 때 옆 칸 글이 빠진다(선생님 화면 essaystate.ts 와 같음). 받아 오기가 실패하면 다음 저장 것을 여기에 더한다 */
   just: {} as Record<string, string> };
 
 const k2 = (s: string, l: string) => `${s}|${l}`;
@@ -173,7 +173,7 @@ export async function save(): Promise<void> {
       P.st = "saving"; redraw();
       r = await sapi<SaveResp>("stuEssaySave", { ...body, force: true });
     }
-    P.just = putOf(body.items); dropSent(P.texts, sent);
+    P.just = { ...P.just, ...putOf(body.items) }; dropSent(P.texts, sent);
     if (r.saved && r.last) P.base = r.last; // 저장하는 동안 더 쓴 글은 방금 저장한 판을 보고 쓴 것
     P.st = "saved";
     // 저장하는 동안 더 쓴 글이 남았으면(보낸 그대로인 칸만 비우므로 남은 것 = 그사이 쓴 글) 그 글까지 저장된 것으로 읽히지 않게
@@ -206,7 +206,7 @@ export async function submit(): Promise<void> {
       P.st = "saving"; redraw();
       r = await sapi<SaveResp>("stuEssaySubmit", { ...body, force: true });
     }
-    P.just = putOf(body.items); for (const i of items()) delete P.texts[i.key];
+    P.just = { ...P.just, ...putOf(body.items) }; for (const i of items()) delete P.texts[i.key];
     P.st = "saved";
     toast(`${r.saved ? `제출 전에 고친 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}${two ? `성공적으로 최종 제출 처리되어 ${sch} 자소서가 잠겼습니다. 다른 학교 자소서는 계속 쓸 수 있습니다.` : "성공적으로 최종 제출 처리되어 자소서 쓰는 칸이 잠겼습니다."}`, "ok");
     await load(); void loadHome();
