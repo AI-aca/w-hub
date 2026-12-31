@@ -103,14 +103,15 @@ export async function savePaperPng(sheets: TemplateResult[], base: string): Prom
 }
 
 export interface PaperJob { title: string; info: string; base: string; sheets: () => Promise<TemplateResult[]> }
-/** 머리의 [보기·인쇄] · [이미지로 저장](문항 리포트 · 출제 통계가 같은 부품 — 같은 차례, 보통 단추). why = 꺼진 까닭(본문 whyId 에 글로도), st.busy = 만드는 중 */
-export function paperBtns(app: App, st: { busy: boolean }, job: () => PaperJob, why: string, whyId: string, off = !!why): TemplateResult {
+/** 머리의 [보기·인쇄](주 단추) · [PDF로 저장](pdf 를 줄 때만) · [이미지로 저장](문항 리포트 · 출제 통계가 같은 부품 — 어느 화면 머리든 이 차례, 총괄 12-31). head 의 primary 칸에 넣는다. why = 꺼진 까닭(본문 whyId 에 글로도), st.busy = 만드는 중 */
+export function paperBtns(app: App, st: { busy: boolean }, job: () => PaperJob, why: string, whyId: string, off = !!why, pdf?: () => unknown): TemplateResult {
   const run = async (f: (p: PaperJob, sheets: TemplateResult[]) => unknown) => {
     if (st.busy) return;
     st.busy = true; app.redraw();
     try { const p = job(); await f(p, await p.sheets()); } catch (e) { toast(errMsg(e), "bad"); } finally { st.busy = false; app.redraw(); }
   };
-  const btn = (label: string, f: (p: PaperJob, sheets: TemplateResult[]) => unknown) => html`<button class="btn" ?disabled=${st.busy || off} title=${why || nothing} aria-describedby=${why ? whyId : nothing} @click=${() => void run(f)}>${label}</button>`;
-  return html`${btn("보기·인쇄", (p, sheets) => openPaperOne({ title: p.title, label: p.info, pages: () => html`${sheets}`, file: p.base, css: krFontCss }))}
-    ${btn("이미지로 저장", async (p, sheets) => { const n = await savePaperPng(sheets, p.base); toast(n > 1 ? `이미지 ${n}장을 저장했습니다.` : "이미지를 저장했습니다.", "ok"); })}`;
+  const btn = (label: string, go: () => unknown, cls = "btn") => html`<button class=${cls} ?disabled=${st.busy || off} title=${why || nothing} aria-describedby=${why ? whyId : nothing} @click=${() => void go()}>${label}</button>`;
+  return html`${btn("보기·인쇄", () => run((p, sheets) => openPaperOne({ title: p.title, label: p.info, pages: () => html`${sheets}`, file: p.base, css: krFontCss })), "btn pri")}
+    ${pdf ? btn("PDF로 저장", pdf) : nothing}
+    ${btn("이미지로 저장", () => run(async (p, sheets) => { const n = await savePaperPng(sheets, p.base); toast(n > 1 ? `이미지 ${n}장을 저장했습니다.` : "이미지를 저장했습니다.", "ok"); }))}`;
 }

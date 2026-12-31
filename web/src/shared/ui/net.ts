@@ -22,7 +22,7 @@
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { saidCount, shownSomewhere } from "./dlgerr";
-import { type Band, gotRead, lostReads, missRead, readAgain, readHandled, unbandAll } from "./net_lost";
+import { type Band, gotRead, gotSave, lostReads, lostSave, missRead, missSave, readAgain, readHandled, unbandAll } from "./net_lost";
 import { onHere } from "./net_here";
 import { after, bandSaid, inLoop, toast } from "./ui";
 
@@ -185,7 +185,7 @@ export function done(r: Req | null, unsaved = false): void {
   release(r);
   // 같은 저장이 다시 성공했거나, 못 받은 그 읽기(같은 동작 · 같은 내용)를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다. 다른 저장 · 다른 반이나 학생을 부른 같은 이름의 읽기의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다(총괄 12-31). 못 받은 읽기가 더 있으면 띠는 남는다(settle)
   if (r.read) { if (gotRead(r.id ?? "", r.at) && bandWhy) settle(); }
-  else if (ui.band && r.kind !== "quiet" && bandOf === r.action && !unsaved) settle();
+  else if (!unsaved && (gotSave(r.id ?? "", r.at) && bandId === r.id || ui.band && r.kind !== "quiet" && bandOf === r.action)) settle();
   // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다. 읽기가 아직 돌면 안내를 읽기 글([그만두기] [다시 시도])로 바꾼다(그 밖 1)
   if (saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) {
     if (!unsaved) toast("기다리던 저장이 끝났습니다.", "ok");
@@ -202,7 +202,7 @@ export function fail(r: Req | null, msg: string, code = "", status = 0): void {
   if (r.held && (code === "timeout" || code === "network" || status >= 500)) return; // 칸 저장이 보관하고 스스로 알린다(heldSave)
   const hash = location.hash, kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
   const miss = r.read && r.id ? missRead(r.id, msg, kind) : null;
-  const unsure = saving(r) && (!!r.long || code === "timeout" || code === "network");
+  const unsure = saving(r) && (!!r.long || code === "timeout" || code === "network"), lost = unsure ? missSave(r.id ?? "", msg) : null;
   // 화면이 실패에 새 창으로 답했으면(덮어쓰기 확인 등 — 409) 화면이 알린 것으로 본다
   const dlg = topDialog(), seq = started.get(r.action ?? "");
   // 그 글을 보고 곧바로(0.3초 안) 다음 단추를 눌러 화면이 글을 바꾼 것도 화면이 알린 것이다 — 누르는 순간 보이던 글이면 띠로 또 알리지 않는다(계정 창: 저장이 거절되자마자 [삭제] → 창 안 붉은 안내가 둘. admin.spec 흔들림, CI 82e4a50f)
@@ -210,10 +210,10 @@ export function fail(r: Req | null, msg: string, code = "", status = 0): void {
   document.addEventListener("click", look, true);
   after(300, () => {
     document.removeEventListener("click", look, true);
-    if (location.hash !== hash) return;
+    if (location.hash !== hash || lost?.ok) return; // lost.ok = 0.3초 안에 바로 그 저장이 다시 성공함
     if (!unsure && (miss ? miss.again : started.get(r.action ?? "") !== seq)) return; // 그새 같은 요청을 다시 시작함(다시 누름) — 화면이 새 요청 때문에 앞 안내를 지웠을 수 있다
     if (topDialog() !== dlg && topDialog() !== null) return;
-    if (unsure || !(seen || shownSomewhere(msg))) { if (miss) miss.band = true; showBand(msg, kind, unsure); if (!r.read && !unsure) bandOf = r.action ?? ""; }
+    if (unsure || !(seen || shownSomewhere(msg))) { if (miss) miss.band = true; if (lost) lost.band = true; showBand(msg, kind, lost?.id); if (!r.read && !unsure) bandOf = r.action ?? ""; }
   });
 }
 /** 화면이 이 실패를 알고 다른 화면으로 이어 갔다(예: 입시 주소의 센터 밖 학생 403 → 예전 입시 학생 화면 — students/state.ts) — 실패한 것이 아니므로 실패 띠를 띄우지 않는다. api() 가 던진 오류를 받은 자리(catch)에서 곧바로 부른다. '같은 요청을 다시 시작함'과 같은 길로 0.3초 뒤 확인을 거둔다 */
@@ -323,12 +323,12 @@ function showLong(): void {
   say(text);
   place();
 }
-/** 지금 띠의 저장 동작 이름('저장됐는지 모름'이면 비움) — 같은 저장이 성공하면 거둔다(done). bandWhy = 읽기 띠의 까닭 글(화면 안 failHere 가 같은 글을 보이면 거둔다) */
-let bandOf = "", bandWhy = "";
-function dropBand(): void { unbandAll(); ui.band?.remove(); ui.band = null; bandOf = bandWhy = ""; place(); }
-/** 띠의 실패 하나가 풀림: 띠로 알린 못 받은 읽기가 더 있으면 띠를 두고(글이 풀린 것이면 남은 것의 글로), 없으면 거둔다 */
+/** 지금 띠의 저장 동작 이름('저장됐는지 모름'이면 비움) — 같은 저장이 성공하면 거둔다(done). bandId = '저장됐는지 모름' 띠의 요청(net_lost.ts) — 바로 그 저장이 다시 성공해야 거둔다. bandWhy = 읽기 띠의 까닭 글(화면 안 failHere 가 같은 글을 보이면 거둔다) */
+let bandOf = "", bandWhy = "", bandId = "";
+function dropBand(): void { unbandAll(); ui.band?.remove(); ui.band = null; bandOf = bandWhy = bandId = ""; place(); }
+/** 띠의 실패 하나가 풀림: 됐는지 모르는 저장이 더 있으면 그 글로, 띠로 알린 못 받은 읽기가 더 있으면 띠를 두고(글이 풀린 것이면 남은 것의 글로), 없으면 거둔다 */
 function settle(): void {
-  const left = lostReads().filter((x) => x.band), x = left.at(-1); if (!x) dropBand(); else if (!left.some((y) => y.msg === bandWhy)) showBand(x.msg, x.kind);
+  const w = lostSave(); if (w) return showBand(w.msg, "write", w.id); const left = lostReads().filter((x) => x.band), x = left.at(-1); if (!x) dropBand(); else if (!left.some((y) => y.msg === bandWhy)) showBand(x.msg, x.kind);
 }
 /** 화면 안 실패 표시(net_here.ts failHere)가 msg 를 말하기 시작함 → 같은 까닭의 읽기 띠를 거둔다(틀138). 같은 글로 못 받은 읽기가 더 있으면(보인 자리 < 못 받은 읽기) 둔다 */
 onHere((msg) => {
@@ -336,8 +336,8 @@ onHere((msg) => {
   if (!ui.band || bandWhy !== msg || saidCount(document, msg) < Math.max(1, same.length)) return;
   for (const x of same) x.band = false; settle();
 });
-function showBand(msg: string, kind: Band, unsure = false): void {
-  ui.band?.remove(); bandOf = ""; bandWhy = kind === "write" ? "" : msg;
+function showBand(msg: string, kind: Band, unsure = ""): void {
+  ui.band?.remove(); bandOf = ""; bandId = unsure; bandWhy = kind === "write" ? "" : msg;
   const m = mainEl();
   const old = kind === "nav" && !!m && !m.querySelector(".loading") && m.innerText.trim().length > 40;
   const close = btn("닫기", dropBand);
