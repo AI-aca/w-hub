@@ -5,6 +5,7 @@ import { expect as base, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { testDb } from "./test_db";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 20_000 }), db = testDb(), OW = "owner@test.kr";
 const LISTS = ["생기부", "자소서", "면접", "지원·합격"], NEW = "가상새얼굴", OLD = "가상먼저";
@@ -24,7 +25,7 @@ const row = (p: Page, name: string) => p.locator(".content table tbody tr").filt
 for (const ws of ["weiz", "yonsei"]) test(`다른 화면에서 등록 · 보관 → 새로 고침 없이 입시 목록 넷 · 학생 목록이 따라옴 (${ws === "weiz" ? "작업공간 A" : "작업공간 B"})`, async ({ page: p, request: rq }) => {
   test.setTimeout(180_000);
   const tk = await token(rq, OW), call = (a: string, b: J = {}) => apiCall(rq, a, b, tk, ws);
-  const cid = ((await call("me")).centers as J[]).find((c) => c.workspace_id === ws)!.id, year = new Date().getFullYear() + 1;
+  const cid = ((await call("me")).centers as J[]).find((c) => c.workspace_id === ws)!.id, year = calYear + 1;
   const add = async (name: string) => {
     const id = (await call("studentSave", { name, center_id: cid, school_name: "가상중학교" })).id as string;
     await call("studentTrackSave", { student_id: id, school_year: year });

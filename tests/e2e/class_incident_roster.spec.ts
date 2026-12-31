@@ -77,3 +77,40 @@ test("명부가 늦게 와도(2초) 반을 고르면 그 반 학생이 학생 �
   await expect(row).toContainText("가상보고A반", LOAD);
   await shot(page, "incident_roster_02_보고_등록_1707");
 });
+
+test("쓴 뒤 학생이 반을 옮겨도: 고치기 창에 적힌 학생이 그대로 보이고 글을 고쳐 저장됨 · 반 거름은 과정을 바꾸면 풀림", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const m = await call(request, "classMeta"), B = m.classes.find((x: J) => x.name === "가상보고B반").id;
+  const kid = (await call(request, "rosterList", { course_id: S.course })).rows.find((x: J) => x.name === "가상보고갑").student_id;
+  await call(request, "rosterSave", { course_id: S.course, student_id: kid, field: "class_id", value: B });
+  await call(request, "classSetup", { kind: "course", name: "가상 둘째과정" });
+  const c2 = (await call(request, "classMeta")).courses.find((x: J) => x.name === "가상 둘째과정").id;
+  await call(request, "classSetup", { kind: "term", course_id: c2, name: "가상 둘째학기" });
+  await call(request, "classSetup", { kind: "class", course_id: c2, name: "가상둘째반" });
+  const t2 = (await call(request, "classMeta")).terms.find((x: J) => x.name === "가상 둘째학기").id;
+  await call(request, "incidentSave", { course_id: c2, on_date: "2026-03-02", kind: "기타", level: "normal", class_id: "", student_id: "", body: "가상 둘째과정 일" });
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+  await page.goto(`/#/weiz/class/${S.term}/incidents`);
+  const row = page.locator(".content table tbody tr", { hasText: "숙제 노트" });
+  await row.getByRole("button", { name: /고치기/ }).click(LOAD);
+  const d = page.getByRole("dialog", { name: "특이사항 고치기" }), stu = d.getByRole("combobox", { name: "학생", exact: true });
+  await expect.poll(() => stu.locator("option").allInnerTexts(), LOAD).toEqual(["해당 학생 없음", "가상보고갑"]);
+  await expect(stu).toHaveValue(kid);
+  for (const w of [1280, 1707]) { await page.setViewportSize({ width: w, height: 897 }); await shot(page, `incident_roster_02_반옮긴뒤_고치기_${w}`); }
+  await d.getByLabel("내용", { exact: true }).fill("가상: 숙제 노트를 다시 가져감");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
+  await page.reload();
+  await expect(row).toContainText("다시 가져감", LOAD);
+  await expect(row).toContainText("가상보고갑");
+  await expect(row).toContainText("가상보고A반"); // 그때 반 그대로
+  // 반으로 거른 채 다른 과정으로 옮기면 거름이 풀려 그 과정의 글이 보인다
+  await page.getByLabel("반", { exact: true }).selectOption({ label: "가상보고A반" });
+  await page.goto(`/#/weiz/class/${t2}/incidents`);
+  await expect(page.locator(".content table tbody tr")).toContainText(["가상 둘째과정 일"], LOAD);
+  await expect(page.getByLabel("반", { exact: true })).toHaveValue("0");
+});

@@ -12,7 +12,7 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classCond } from "./cond";
-import { classes, className, loadRoster, S, staffName, termName, terms } from "./state";
+import { classes, classText, loadRoster, S, staffName, termName, terms } from "./state";
 import { rosterViews } from "./nextsem";
 import { kidCol, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
@@ -72,7 +72,7 @@ export function homeroomMain(app: App): TemplateResult {
   const exSel = (k: "ea" | "eb", label: string) => cf(html`<select class="sel fit" style="width:auto;max-width:100%" aria-label=${label} @change=${(e: Event) => setEx(k, (e.target as HTMLSelectElement).value)}>
     ${H[k] ? nothing : html`<option value="0" .selected=${live(true)}>시험 고르기</option>`}${exams.map((x) => html`<option value=${String(x.id)} .selected=${live(H[k] === x.id)}>${exLabel(x)}</option>`)}</select>`, label);
   const pair = mock?.pair ?? null;
-  const act = (S.roster ?? []).filter((r) => r.status === "active");
+  const act = (S.roster ?? []).filter((r) => r.status === "active" && !r.drop_here); // 고른 학기에서 빠진 학생은 세지 않음(서버 students 와 같음)
   const cnt = (id: string | null) => act.filter((r) => (r.homeroom_staff_id ?? null) === id).length;
   // 담임 고르기: 담임 학생이 있거나 시간표에 칸이 있는 선생님(이름순) + 담임 없는 학생
   const teachers = (d?.staff ?? []).filter((t) => t.tt.length || cnt(t.id) > 0), none = cnt(null);
@@ -118,7 +118,7 @@ export function homeroomMain(app: App): TemplateResult {
       ${fullDiff(pair)}${list.length ? html`<div class="tbox"><table class="t" aria-label="담임 학생 목록"><thead><tr>${th("rk", "합계 석차")}${th("name", "학생", "")}${th("center", "센터")}${th("school", "학교")}${th("class", "반")}
         ${th("a", `앞 시험${full(0)}`)}${th("b", `뒤 시험${full(1)}`)}${th("sum", `합계${full(2)}`)}${H.pick === "" ? th("staff", "학생 담임") : nothing}</tr></thead>
         <tbody>${colSorted(HS, list, val).map((r) => { const s = sc.get(r.student_id); return html`<tr><td class="c num">${s ? s.rk : "-"}</td><td>${kidCol(r)}</td><td class="c">${cn(r.center_id) || "-"}</td>${schoolTd(r.student_id, "c")}
-          <td class="c">${className(r.class_id) || "미배정"}</td><td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
+          <td class="c">${classText(r) || "미배정"}</td><td class="c num">${f1(s?.a)}</td><td class="c num">${f1(s?.b)}</td><td class="c num">${f1(s?.sum)}</td>${H.pick === "" ? html`<td class="c">${staffN(r.homeroom_staff_id) || "-"}</td>` : nothing}</tr>`; })}</tbody></table></div>`
         : html`<div class="empty">이 선생님이 맡은 학생이 없습니다.</div>`}
     </div></div>
     <div class="note" style="margin-top:var(--sp-2)">담당 학생은 추후 반편성 후 다시 배정될 수 있습니다. 한 명씩 바꾸기는 [지금 반] 표의 학생 담임 칸에서 합니다.
@@ -189,7 +189,7 @@ function rotateDialog(app: App, d: HList, pair: HPair): void {
     ${st.stale ? html`<div class="callout al-in" role="alert" data-testid="hr-stale" style="margin-top:var(--sp-3)">미리 본 뒤에 담임이나 점수가 달라져 적용하지 않았습니다. 아래는 지금 값으로 다시 만든 미리 보기입니다. 확인하고 다시 적용하세요.</div>` : nothing}
     ${st.prev ? html`<div style="margin-top:var(--sp-3)"><div class="note" data-preview-sum>미리 보기: ${per.map(([n, k]) => `${n} ${k}명`).join(" · ")} — 바뀌는 학생 ${st.prev.changed}명(이미 담임이 있던 학생 ${st.prev.overwrite}명)${st.prev.keep ? ` · 이어받은 담임 그대로 이 학기에 적는 학생 ${st.prev.keep}명` : ""}</div>
       <div class="tbox" style="max-height:280px;overflow:auto"><table class="t" aria-label="나눠 주기 미리 보기"><thead><tr><th class="c">차례</th><th>학생</th><th class="c">학교</th><th class="c">반</th><th class="c">합계</th><th class="c">지금 담임</th><th class="c">새 담임</th></tr></thead>
-      <tbody>${st.prev.rows.map((r) => { const s = stu.get(r.student_id); return html`<tr><td class="c num">${r.order}</td><td>${s ? kidCol(s) : "-"}</td>${schoolTd(r.student_id, "c")}<td class="c">${className(s?.class_id ?? null) || "-"}</td>
+      <tbody>${st.prev.rows.map((r) => { const s = stu.get(r.student_id); return html`<tr><td class="c num">${r.order}</td><td>${s ? kidCol(s) : "-"}</td>${schoolTd(r.student_id, "c")}<td class="c">${(s && classText(s)) || "-"}</td>
         <td class="c num">${f1(r.sum)}</td><td class="c">${nm(r.before) || "-"}</td><td class="c" style=${r.before !== r.staff_id ? "font-weight:700" : ""}>${nm(r.staff_id)}</td></tr>`; })}</tbody></table></div></div>` : nothing}
   </div><div class="df"><span class="note">${picked.length}명 고름</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn" ?disabled=${!picked.length || st.busy} @click=${() => preview(redraw)}>미리 보기</button>

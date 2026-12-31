@@ -26,6 +26,13 @@ export async function dropTexts(tx: Tx, courseId: number, studentId: string | nu
   return out;
 }
 
+/** 고른 학기에서 빠져 있는 학생: 빠진 날이 그 학기 시작일과 같거나 앞. 학기를 고르지 않았거나 시작일이 없으면 아무도 없음 */
+export async function droppedIn(tx: Tx, courseId: number, term: number | undefined): Promise<Set<string>> {
+  const [t] = term == null ? [] : await tx`select starts_on::text as s from class.terms where id = ${term} and course_id = ${courseId}`;
+  if (!t?.s) return new Set();
+  return new Set([...await dropTexts(tx, courseId)].filter(([, x]) => x.on <= (t.s as string)).map(([sid]) => sid));
+}
+
 /** 다음 학기 반 예정이 없는 학생 한 명. what = drop 적용하면 다음 학기에서 빠짐(반을 비움) · keep 지금 그대로 둠 · out 다른 과정이라 바꾸는 것 없이 다음 학기에 안 나옴.
  *  has = 빠지는데 다음 학기에 이미 적힌 주간 기록이나 복습 점수가 있음(빼면 DB 에는 남지만 화면에 안 나온다 — 창이 이름 옆에 알림. 막지는 않는다. 총괄 12-31). 없으면 안 실음 */
 export type Unplanned = { student_id: string; name: string; what: "drop" | "keep" | "out"; class_id: number | null; has?: true };

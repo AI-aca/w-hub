@@ -3,6 +3,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { OWNER, seedBase, type J, sql, token, call } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {}, CLS = [1, 4, 8], SES = [4, 30, 60];
@@ -27,14 +28,14 @@ test.beforeAll(async ({ request }) => {
       select s.id, k.id, (select id from class.subjects b where b.course_id = t.course_id order by (b.sort + k.sort) % 2 limit 1), (select id from org.staff where name = '가상표선생')
       from class.slots s join class.terms t on t.id = s.term_id join class.classes k on k.course_id = t.course_id where t.name like '회차 %';
     insert into class.subjects (course_id, name, category, sort) select c.id, x.name, x.cat, x.s from class.courses c cross join (values ('기하', '수학', 3), ('조합', '수학', 4), ('확률', '수학', 5), ('물리', '과학', 6), ('화학', '과학', 7), ('지구과학', '과학', 8)) x(name, cat, s) where c.name = '가상표 과정8';
-    insert into people.students (workspace_id, name, center_id, school_name, entry_year) select '${S.ws}', '가상표학생' || g, (select min(id) from org.centers where workspace_id = '${S.ws}'), '가상중학교', extract(year from current_date)::int - 1 from generate_series(1, 6) g;
+    insert into people.students (workspace_id, name, center_id, school_name, entry_year) select '${S.ws}', '가상표학생' || g, (select min(id) from org.centers where workspace_id = '${S.ws}'), '가상중학교', ${calYear} - 1 from generate_series(1, 6) g;
     insert into class.enrollments (course_id, student_id, class_id) select k.course_id, s.id, k.id from people.students s join class.classes k on k.name = 'W1반' join class.courses c on c.id = k.course_id and c.name = '가상표 과정8' where s.name like '가상표학생%';
     insert into class.records (session_id, class_id, student_id, test) select x.id, k.id, e.student_id, 66.5 from class.enrollments e join class.classes k on k.id = e.class_id join class.sessions x on x.on_date < current_date join class.terms t on t.id = x.term_id and t.course_id = k.course_id and t.name = '회차 60' join people.students s on s.id = e.student_id and s.name like '가상표학생%';
     insert into class.weeks (term_id, category, no, label) select t.id, '수학', g, g || '주차' from class.terms t cross join generate_series(1, 8) g where t.name like '회차 %';
     analyze`);
   const o = await token(request, OWNER.email, OWNER.email), m = await call(request, o, "classMeta", {}, S.ws);
   S.courses = m.courses; S.terms = m.terms; S.owner = owner;
-  S.mock = (await call(request, o, "mockCreate", { school_year: new Date().getFullYear(), round: 1, title: "가상표 모의고사" }, S.ws)).id;
+  S.mock = (await call(request, o, "mockCreate", { school_year: calYear, round: 1, title: "가상표 모의고사" }, S.ws)).id;
 });
 async function login(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1707, height: 897 });
