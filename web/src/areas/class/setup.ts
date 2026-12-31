@@ -79,15 +79,22 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
   const changed = FIELDS[kind].filter((k) => norm(k, f[k]) !== norm(k, cur[k]));
   // 학기를 뒤로 미룰 때는 끝나는 날부터: 시작일을 먼저 보내면 아직 옛 끝나는 날보다 늦어 서버가 막는다
   if (kind === "term" && badDates(String(f.starts_on ?? ""), String(cur.ends_on ?? ""))) changed.sort((a, b) => Number(b === "ends_on") - Number(a === "ends_on"));
+  if (kind === "subject") changed.sort((a, b) => Number(b === "category") - Number(a === "category")); // 구분은 물을 수 있어 먼저 — [취소]면 아무것도 바뀌지 않게
   if (!changed.length) return true;
-  let kept = 0, resort = false;
+  let kept = 0, resort = false, stop = false;
   try {
     await saveOnce(app, "setup", async () => {
       for (const k of changed) {
         const value = norm(k, f[k]);
-        let from: unknown = cur[k] ?? null;
+        let from: unknown = cur[k] ?? null, moved = false;
         for (;;) {
-          const r = await api<{ ok: boolean; conflict?: boolean; row: Record<string, unknown>; value: unknown }>("setupCell", { kind, id: cur.id, field: k, value, from, ...(kind === "class" && term ? { term_id: term } : {}) });
+          let r: { ok: boolean; conflict?: boolean; row: Record<string, unknown>; value: unknown };
+          try { r = await api<typeof r>("setupCell", { kind, id: cur.id, field: k, value, from, ...(kind === "class" && term ? { term_id: term } : {}), ...(moved ? { with_records: true } : {}) }); }
+          catch (e) { // 점수가 든 과목의 구분: 서버가 준 글로 한 번 묻는다
+            if (moved || !isCode(e, "ask_records")) throw e;
+            if (!(await ask("점수가 든 과목의 구분", errMsg(e), "구분 바꾸기"))) { stop = true; return { conflict: true }; }
+            moved = true; continue;
+          }
           patchMeta(kind, r.row, term, k);
           if (!r.conflict) { resort ||= k === "sort"; break; }
           if (norm(k, r.value) === value) break;
@@ -105,6 +112,7 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
     app.redraw();
     return false;
   }
+  if (stop) { app.redraw(); return false; } // 고치던 창은 열어 둔다
   if (resort) await loadMeta(app); // 순서를 바꿨으면 목록 순서를 서버 기준으로
   if (kind === "class") void loadUsage(app);
   toast(kept ? "다른 분이 먼저 바꾼 칸은 그대로 두었습니다." : "저장했습니다.", kept ? undefined : "ok");
