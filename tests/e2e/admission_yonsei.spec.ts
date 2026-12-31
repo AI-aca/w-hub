@@ -551,7 +551,8 @@ test("사용 안내(관리): 작업공간 B 생기부 · 자소서 · 지원·�
     await expect(g.locator(".gd-step"), name).toHaveCount(steps);
     await expect(g.locator(".gd-step video"), `${name}: 걸음마다 그림`).toHaveCount(steps);
     await expect(g.locator(".gd-note"), name).toHaveCount(0);
-    await prShot(page, 867, photo);
+    await expect.poll(() => g.locator(".gd-step video").first().evaluate((v: HTMLVideoElement) => v.readyState), `${name}: 첫 그림이 뜸`).toBeGreaterThanOrEqual(2);
+    for (const w of [1707, 1280] as const) await prShot(page, 867, w === 1707 ? photo : `${photo}-1280`, w);
     await page.keyboard.press("Escape");
     await expect(g).toHaveCount(0);
   }
