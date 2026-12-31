@@ -183,6 +183,15 @@ export function pasteDialog(app: App, first = ""): void {
 
 /** 보고 하나의 종이: id = 화면 카드(묶음이면 안의 카드 모두, 이어지는 종이 한 장), base = 그림 파일 이름 */
 export interface DailyPaper { title: string; info: string; id: string; base: string }
+/** 베낀 카드의 표에서 화면 폭 맞춤(shell/table_fit.ts 가 칸에 바로 쓴 여백 · 이름표)을 뺀다. 보기 창 · 인쇄에서는 표 맞춤이 지우지만,
+ *  [PDF로 저장]은 화면과 떨어진 곳에 그려 아무도 지우지 않아 표가 종이 폭을 넘고 서로 겹쳤다 */
+function unfit(card: Element): void {
+  for (const x of card.querySelectorAll<HTMLElement>(".tbox")) { x.classList.remove("fit-roll"); delete x.dataset.fitW; }
+  for (const t of card.querySelectorAll("table")) {
+    t.classList.remove("fit-wrap", "fit-tight", "fit-lnk", "fit-any");
+    for (const r of t.rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
+  }
+}
 /** 보고 카드를 담은 공용 종이. [보기·인쇄]와 [이미지로 저장]이 같은 것을 쓴다(원장님 12-29 "다 따로 노네요" — 전에는 그림만 화면 카드에 제목 줄을 붙여 따로 그렸다).
  *  종이 안은 화면 카드를 그대로 옮겨 담는다(값·칸이 화면과 같음) */
 function dailySheet(app: App, o: DailyPaper): (() => TemplateResult) | null {
@@ -192,7 +201,7 @@ function dailySheet(app: App, o: DailyPaper): (() => TemplateResult) | null {
   const meta = { ws: app.ws, org: wsName(app), title: o.title, info: o.info };
   // 옮겨 담을 때 id 는 뺀다(화면에 같은 id 가 둘이 되지 않게). 단추·링크(요일로 가기 등)는 종이에서 눌러도 아무 일이 없으므로
   // 묶음 전체를 inert(누를 수도 초점이 갈 수도 없음)로 두고 모양은 글자로(daily.css .daily-paper)
-  const fill = (el: Element | undefined) => { if (!el) return; el.replaceChildren(...kids.map((k) => { const c = k.cloneNode(true) as Element; c.removeAttribute("id"); c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id")); return c; })); };
+  const fill = (el: Element | undefined) => { if (!el) return; el.replaceChildren(...kids.map((k) => { const c = k.cloneNode(true) as Element; c.removeAttribute("id"); c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id")); unfit(c); return c; })); };
   // 이어지는 종이 한 장(.paper.flow): 주별·월별은 카드 수·날짜 줄 수가 달라 쪽 높이를 정해 두면 잘린다. 인쇄는 카드 단위로 쪽이 넘어간다(paper.css)
   return () => paperSheet(meta, html`<div class="daily daily-paper" inert ${ref((el) => fill(el))}></div>`, { page: 1, pages: 1, cls: "daily-sheet flow" });
 }
