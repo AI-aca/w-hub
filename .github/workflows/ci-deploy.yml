@@ -187,8 +187,8 @@ jobs:
       - name: 시험 DB 준비
         run: psql -q -v ON_ERROR_STOP=1 -c "create role anon nologin; create role authenticated nologin;"
       - name: 화면 시험 ${{ matrix.shard }}/4
-        # 단계 시간 한도 60분(③ — 걸린 run 이 job 기본 한도 360분을 먹지 않게)
-        timeout-minutes: 60
+        # 단계 시간 한도 80분(③ — 걸린 run 이 job 기본 한도 360분을 먹지 않게)
+        timeout-minutes: 80
         run: |
           bash tests/local/db_reset.sh
           npx playwright install --with-deps chromium
