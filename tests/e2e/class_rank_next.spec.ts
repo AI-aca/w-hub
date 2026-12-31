@@ -240,6 +240,7 @@ test("뒤에 시작하는 학기가 없으면 아무것도 고르지 않고 적�
 });
 
 test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이름 목록 → 적용 → 반편성 · 학생 화면 표시 → 1차 평가 · 리포트에는 그대로 → 닫고 예정을 넣으면 돌아옴", async ({ page, request }) => {
+  test.setTimeout(120_000); // 다섯 화면을 차례로 연다
   await call(request, "classSetup", { kind: "course", name: "가상 이어듣기" });
   const c = (await call(request, "classMeta")).courses.find((x: J) => x.name === "가상 이어듣기").id;
   for (const [name, a, b] of [["1차", -40, -1], ["2차", 0, 60]] as [string, number, number][]) await call(request, "classSetup", { kind: "term", course_id: c, name, starts_on: plus(a), ends_on: plus(b) });
@@ -248,7 +249,7 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   const m = await call(request, "classMeta"), id = (L: J[], n: string) => L.find((x: J) => x.course_id === c && x.name === n)!.id;
   const t1 = id(m.terms, "1차"), t2 = id(m.terms, "2차"), a1 = id(m.classes, "나1반"), a2 = id(m.classes, "나2반"), subject_id = id(m.subjects, "대수");
   const d = await call(request, "sessionSave", { term_id: t1, on_date: plus(-10), start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [a1, a2].map((class_id) => ({ class_id, subject_id, staff_id: null })) });
-  await call(request, "sessionSave", { term_id: t2, on_date: today, start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [a1, a2].map((class_id) => ({ class_id, subject_id, staff_id: null })) });
+  const d2 = await call(request, "sessionSave", { term_id: t2, on_date: today, start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [a1, a2].map((class_id) => ({ class_id, subject_id, staff_id: null })) });
   const KIDS: [string, number | null][] = [["가상남음", a1], ["가상옮김", a1], ["가상빠짐", a1], ["가상빠짐둘", a2], ["가상반없음", null], ["가상휴회중", a2], ["가상새학생", a2]], K: J = {};
   for (const [name, cls] of KIDS) {
     K[name] = (await call(request, "studentSave", { name })).id;
@@ -277,7 +278,7 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await shot(page, 13, "적용창_빠지는학생");
   await shot(page, 13, "적용창_빠지는학생", 1280);
   // 잘못 빠진 학생: 창을 닫고 예정을 넣는다
-  await dlg(page).getByRole("button", { name: "닫기" }).click();
+  await dlg(page).locator(".df").getByRole("button", { name: "닫기" }).click();
   await pickOf("가상빠짐둘").selectOption({ label: "나2반" });
   await page.getByRole("button", { name: "저장 (1명)" }).click();
   await expect(page.getByRole("button", { name: "저장", exact: true })).toBeDisabled(LOAD);
@@ -292,6 +293,7 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   const tr = (n: string) => page.locator('[aria-label="학생·반편성 표"] tbody tr').filter({ has: page.getByLabel(`${n} 반`, { exact: true }) });
   await expect(tr("가상빠짐").locator("[data-dropped]")).toHaveText("2차에서 빠짐 (1차까지 수강)", LOAD);
   await expect(tr("가상빠짐").locator("[data-st]")).toHaveCount(0);
+  await expect(tr("가상빠짐").getByLabel("가상빠짐 반", { exact: true }).locator("option:checked")).toHaveText("반 없음");
   await expect(tr("가상휴회중").locator(".ro-st")).toContainText("휴회"); await expect(tr("가상휴회중").locator("[data-dropped]")).toHaveCount(1);
   await expect(page.locator('.kpi[data-cls="none"] .v')).toHaveText("0명");
   await shot(page, 15, "반편성표_표시"); await shot(page, 15, "반편성표_표시", 1280);
@@ -302,10 +304,11 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await expect(card).not.toContainText("수강 중");
   await shot(page, 16, "학생화면_표시"); await shot(page, 16, "학생화면_표시", 1280);
   // 1차를 고르면 평가에 그대로, 2차에는 없음
+  await call(request, "recordSave", { session_id: d2.sessions[0].id, class_id: a1, student_id: K.가상남음, field: "test", value: 90 });
   await page.goto(`/#/weiz/class/${t1}/dash/${a1}`);
   const main = page.locator("main");
   await expect(main.locator(`[data-sid="${K.가상빠짐}"]`).first()).toBeVisible(LOAD);
-  await shot(page, 17, "1차_평가에_그대로");
+  await shot(page, 17, "1차_평가에_그대로"); await shot(page, 17, "1차_평가에_그대로", 1280);
   await page.goto(`/#/weiz/class/${t2}/dash/${a1}`);
   await expect(main.locator(`[data-sid="${K.가상남음}"]`).first()).toBeVisible(LOAD);
   await expect(main.locator(`[data-sid="${K.가상빠짐}"]`)).toHaveCount(0);
