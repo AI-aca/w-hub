@@ -201,8 +201,9 @@ export async function savedPdf(page: Page, btn: Locator, out: string, name: stri
   expect(bytes.subarray(0, 5).toString("latin1")).toBe("%PDF-");
   expect(await page.evaluate(() => (window as unknown as { __pr: number }).__pr), `${name}: 인쇄 창을 열지 않음`).toBe(0);
   const widths = [...bytes.toString("latin1").matchAll(/\/Width (\d+)/g)].map((m) => Number(m[1]));
+  // 알림은 몇 초 뒤 사라지므로 파일을 훑기 전에 먼저 봄(쪽마다 그림 한 장이라 그림 수 = 쪽 수, 아래에서 다시 맞춰 봄)
+  await expect(page.locator("#toasts .toast").filter({ hasText: `PDF를 저장했습니다. (${widths.length}쪽)` }).last()).toBeVisible();
   const { pages } = await auditPdfFile(page, out, `${name}_PDF파일`, bytes, o);
   expect(widths, `${name}: 쪽마다 그림 한 장 · 폭 794px 의 3배`).toEqual(Array.from({ length: pages }, () => 2382));
-  await expect(page.locator("#toasts .toast").filter({ hasText: `PDF를 저장했습니다. (${pages}쪽)` }).last()).toBeVisible();
   await expect(page.locator(".paper-shot")).toHaveCount(0);
 }
