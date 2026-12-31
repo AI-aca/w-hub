@@ -4,6 +4,7 @@
 //   학급별 통계 표(학급 이름 차례, 학급이 비면 '(미입력)') → 학년마다 학급별 평균 점수(가로 막대, 큰 것부터) · 학생 수 비율(도넛).
 //   셈은 원본 그대로: 영역 평균 = 그 영역 값이 있는 기록의 평균(0 포함) · 영역 만점 = 만점 > 0 인 기록에서 가장 많이 나온 값.
 //   일부러 다름(대조표 55 D-17): 점수 = 실제 총점의 평균. 원본은 반올림한 영역 평균을 더해, 같은 학생들인데 문항 통계 · 성적표와 0.1 쯤 다른 수가 나왔다.
+//   점수가 모두 0점인 학급도 0(D-18): 표의 '-' 는 응시자가 없다는 뜻으로만 — 아래 막대의 '0점'과 같은 말.
 //   일부러 다름: 학년 묶음은 원본이 학급 이름 앞 숫자로 했지만 W-HUB 는 응시 기록의 학년(학년 칸이 비면 '기타')으로 묶는다 — 학급 이름에 학년 숫자가 없어도 맞게.
 //   일부러 다름: 대상 = 제출하고 채점이 끝난 응시(지운 것 빼고). 원본은 시트의 모든 기록이었다 — W-HUB 에는 채점 중(점수가 빈) 응시가 있어 평균을 흐리지 않게 뺀다.
 //   전체 막대는 원본(allMaxes)처럼 평균 점수 옆에 만점 막대를 함께 그린다. 서버: diagStats 의 students(supabase/functions/api/areas/diag/stats.ts).
@@ -49,11 +50,11 @@ const CS: TableState = { sort: "", desc: false };
 /** redraw 를 주면 머리를 눌러 정렬한다(학급별 표 — 전체 평균은 한 줄뿐) */
 function statTable(list: Row[], all: { label: string; list: Row[] }[], first: string, testid: string, redraw?: () => void): TemplateResult {
   const mx = totalMax(list), th = redraw ? sortTh(CS, redraw) : (_k: string, l: string | TemplateResult) => html`<th>${l}</th>`;
-  const rows = redraw ? sortRows(all, [{ key: "c", label: "", value: (g) => g.label }, { key: "n", label: "", value: (g) => g.list.length }, { key: "p", label: "", value: (g) => scoreOf(g.list) || null },
+  const rows = redraw ? sortRows(all, [{ key: "c", label: "", value: (g) => g.label }, { key: "n", label: "", value: (g) => g.list.length }, { key: "p", label: "", value: (g) => (g.list.length ? scoreOf(g.list) : null) },
     ...SECTIONS.map((k) => ({ key: k as string, label: "", value: (g: { list: Row[] }) => (maxOf(g.list, k) == null ? null : avgOf(g.list, k)) }))], CS) : all;
   return html`<div class="tbox"><table class="t ds-st" data-testid=${testid}><thead><tr>${th("c", first)}${th("n", "응시자 수")}${th("p", html`점수<br><small>${mx ? `만점 ${pt(mx)}점` : "-"}</small>`, "", true)}
     ${SECTIONS.map((k) => { const m = maxOf(list, k); return th(k, html`${SECTION_KO[k]}<br><small>${m ? `${pt(m)}점` : "문항 없음"}</small>`, "", true); })}</tr></thead>
-    <tbody>${rows.map((g) => html`<tr><td class="l"><b>${g.label}</b></td><td>${g.list.length}명</td><td><b>${scoreOf(g.list) > 0 ? pt(scoreOf(g.list)) : "-"}</b></td>
+    <tbody>${rows.map((g) => html`<tr><td class="l"><b>${g.label}</b></td><td>${g.list.length}명</td><td><b>${g.list.length ? pt(scoreOf(g.list)) : "-"}</b></td>
       ${SECTIONS.map((k) => { const v = avgOf(g.list, k); return html`<td>${v == null || maxOf(g.list, k) == null ? "-" : pt(v)}</td>`; })}</tr>`)}</tbody></table></div>`;
 }
 

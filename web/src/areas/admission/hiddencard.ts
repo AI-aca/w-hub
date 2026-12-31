@@ -6,7 +6,7 @@ import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { purgeRecord } from "./purge";
-import { D, type DiagRow, type FileRow, L, loadList, loadStudent, STAGE_KO, TERM_UP } from "./state";
+import { D, type DiagRow, type FileRow, L, loadList, loadStudent, ptText, STAGE_KO, TERM_UP } from "./state";
 import { josa } from "../../shared/core/josa";
 
 // ── 숨기기(원본 삭제 대신, 관리만). 숨긴 것은 '숨긴 생기부·진단' 카드에서 다시 보이게 할 수 있다 ──
@@ -21,9 +21,9 @@ export async function hideFile(app: App, f: FileRow): Promise<void> {
 export async function hideDiag(app: App, a: DiagRow): Promise<void> {
   const rest = D.data?.diagnoses.filter((x) => x.id !== a.id) ?? [];
   const now = D.data?.diagnoses[0]?.id === a.id
-    ? (rest[0] ? html` 학생 목록의 점수와 '내신으로 지원'은 바로 앞 진단(${nw(ymdhm(rest[0].created_at))}, ${rest[0].total ?? ""}점)으로 돌아갑니다.` : " 남은 진단이 없어 학생 목록에는 '진단 전'으로 보입니다.") : "";
+    ? (rest[0] ? html` 학생 목록의 점수와 '내신으로 지원'은 바로 앞 진단(${nw(ymdhm(rest[0].created_at))}, ${ptText(rest[0].total)})으로 돌아갑니다.` : " 남은 진단이 없어 학생 목록에는 '진단 전'으로 보입니다.") : "";
   // 날짜·시각은 가운데서 꺾이지 않게 nw 로(확인 창 폭에 따라 '날짜 가운데 꺾임' — 화면 기준)
-  if (!await ask("이 진단 숨기기", html`${nw(ymdhm(a.created_at))} 진단(${a.total ?? ""}점)을 숨길까요? 진단 기록·진단 결과표에서 빠집니다.${now} 올린 생기부 파일은 남습니다. 삭제하지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 진단 숨기기")) return;
+  if (!await ask("이 진단 숨기기", html`${nw(ymdhm(a.created_at))} 진단(${ptText(a.total)})을 숨길까요? 진단 기록·진단 결과표에서 빠집니다.${now} 올린 생기부 파일은 남습니다. 삭제하지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 진단 숨기기")) return;
   await setHidden(app, "admDiagHide", { diagnosis_id: a.id }, true, "진단");
 }
 /** what = 알림에 붙는 대상('생기부 파일'·'진단' — 한 화면의 숨기기 셋을 대상으로 가름, 둘러보기 5) */
@@ -65,7 +65,7 @@ export function hiddenCard(app: App, sid: string, n: number): TemplateResult | t
       ${H.data.files.map((f) => html`<tr><td>생기부</td><td>${dtcell(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage as keyof typeof STAGE_KO] ?? f.stage}</span></td><td>${f.file_name}${f.purged ? html` <span class="note">원본 삭제됨</span>` : nothing}</td>
         ${f.purged ? html`<td><span class="note">-</span></td><td><span class="note">-</span></td>` : html`<td><button class="btn sm" aria-label=${`${f.file_name} 다시 보이기`} @click=${() => setHidden(app, "admRecordHide", { record_file_id: f.id }, false)}>다시 보이기</button></td>
         <td><button class="btn sm bad" aria-label=${`${f.file_name} 완전히 삭제`} @click=${() => purgeRecord(f, () => reread(app))}>완전히 삭제</button></td>`}</tr>`)}
-      ${H.data.diagnoses.map((a) => html`<tr><td>${a.engine === "sci" ? "옮겨 온 채점 결과" : "진단"}</td><td>${dtcell(a.created_at)}</td><td><span class="chip">${TERM_UP[a.stage as keyof typeof TERM_UP] ?? a.stage}</span></td><td>${a.total ?? ""}점</td>
+      ${H.data.diagnoses.map((a) => html`<tr><td>${a.engine === "sci" ? "옮겨 온 채점 결과" : "진단"}</td><td>${dtcell(a.created_at)}</td><td><span class="chip">${TERM_UP[a.stage as keyof typeof TERM_UP] ?? a.stage}</span></td><td>${a.total == null ? nothing : `${a.total}점`}</td>
         <td><button class="btn sm" aria-label=${`${ymdhm(a.created_at)} 진단 다시 보이기`} @click=${() => setHidden(app, "admDiagHide", { diagnosis_id: a.id }, false)}>다시 보이기</button></td><td><span class="note">-</span></td></tr>`)}
       ${H.data.files.length + H.data.diagnoses.length ? nothing : html`<tr><td colspan="6" class="empty">숨긴 것이 없습니다.</td></tr>`}
     </tbody></table></div>`}</div>`;

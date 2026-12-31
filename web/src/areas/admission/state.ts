@@ -10,6 +10,8 @@ import type { AiBlock } from "./ailock";
 
 export type Stage = "A" | "B" | "C" | "ALL";
 export type Gate = "pass" | "warn" | "fail" | "blank" | "";
+/** 글 속의 점수 — 점수가 빈 기록은 '점'만 남지 않게(표의 점수 칸은 다른 표처럼 빈칸) */
+export const ptText = (t: number | null | undefined): string => (t == null ? "점수 없음" : `${t}점`);
 /** 원본 화면 말(생기부분석 index.html 의 STAGE·TERM_UP·GATE_LABEL) */
 //   ALL = 3학년 1학기까지(생기부 전체) — 옛 과학고 사이트처럼 한 번에 채점(항목 116 고칠 것 3, 작업공간 A 도 고름)
 export const STAGE_KO: Record<Stage, string> = { A: "중1 2학기까지", B: "중2 1학기까지", C: "중2 2학기까지", ALL: "중3 1학기까지(생기부 전체)" };

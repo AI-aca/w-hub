@@ -25,7 +25,7 @@ import { cameBack, newSeen } from "../../shell/fresh";
 import { grow } from "../../shared/ui/textbox";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import { D, L, label, loadList, sch } from "./state";
-import { foPt, foTie, scoreSay, SEMS, TIE, tieTitle } from "./fowords";
+import { foPt, foTie, NO_PT, scoreSay, SEMS, TIE, tieTitle } from "./fowords";
 import { foRecordCard } from "./foreign_record";
 import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
@@ -36,10 +36,10 @@ import { sortRows, type TableState } from "../../shared/ui/table";
 import { josa } from "../../shared/core/josa";
 
 interface Card { key: string; range: string; title: string; quote: string[]; max?: number; desc?: string; score?: number }
-interface Hist { id: number; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; created_at: string; by_name: string; text: string; ai?: boolean; owner_ask?: boolean }
+interface Hist { id: number; total: number | null; tb_string: string; alert: boolean; missing_terms?: boolean; created_at: string; by_name: string; text: string; ai?: boolean; owner_ask?: boolean }
 type Grades = Record<string, string>;
 interface Input { englishGrades?: Grades; koreanGrades?: Grades; socialGrades?: Grades; attendance?: Record<string, number>; schoolViolence?: string }
-interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; owner_ask?: boolean; cards: Card[]; input?: Input; report: string } }
+interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number | null; tb_string: string; alert: boolean; missing_terms?: boolean; owner_ask?: boolean; cards: Card[]; input?: Input; report: string } }
 
 /** 다시 보내기 열쇠(항목 128, shared/core/resend) */
 const KEYS = sendKeys();
@@ -119,12 +119,12 @@ export function foPart(app: App, id: string): StuPart {
     ${B.err ? html`<div class="card"><div class="empty" role="alert">${B.err}<div style="margin-top:12px"><button class="btn" @click=${() => { B.err = ""; void load(app, id, B.pick); app.redraw(); }}>다시 시도</button></div></div></div>`
       : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 진단 불러오는 중…</div>` : html`
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
-        <h2 style="margin:0;font-size:var(--fs-l)">${cur ? html`생기부 점수 <b>${foPt(cur.total)}</b>${B.data.list.find((x) => x.id === cur.id)?.alert ? html` ${ALERT} <span class="note" style="font-weight:400">${ALERT_WHY}</span>` : nothing}` : "아직 점수 기록이 없습니다"}
-          <span class="note" style="font-weight:400"> · 160점 만점 · 2~3학년 네 학기 성적${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록 · ${TIE} <span class="nw" title=${tieTitle(cur.tb_string)}>${foTie(cur.tb_string)}</span>` : nothing}</span></h2></div></div>
+        <h2 style="margin:0;font-size:var(--fs-l)">${cur ? html`${cur.total == null ? html`생기부 <b>${NO_PT}</b>` : html`생기부 점수 <b>${foPt(cur.total)}</b>`}${B.data.list.find((x) => x.id === cur.id)?.alert ? html` ${ALERT} <span class="note" style="font-weight:400">${ALERT_WHY}</span>` : nothing}` : "아직 점수 기록이 없습니다"}
+          <span class="note" style="font-weight:400"> · 160점 만점 · 2~3학년 네 학기 성적${cur ? html` · ${dt(ymdhm(cur.created_at))} 기록${cur.tb_string ? html` · ${TIE} <span class="nw" title=${tieTitle(cur.tb_string)}>${foTie(cur.tb_string)}</span>` : nothing}` : nothing}</span></h2></div></div>
       ${cur?.owner_ask ? askNote() : nothing}
       ${cur?.missing_terms ? missingNote() : nothing}
       ${foRecordCard(app, id)}
-      ${cur ? cardsView(cur.cards, B.data.admin === true) : nothing}
+      ${cur?.cards.length ? cardsView(cur.cards, B.data.admin === true) : nothing}
       ${cur?.report ? reportCard(cur.report) : nothing}
       ${histCard(app, id)}
       ${admin && B.form ? formCard(app, id) : nothing}`}
@@ -184,7 +184,7 @@ function histCard(app: App, id: string): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="점수 기록"><div class="ch"><h3>점수 기록</h3></div>
     <div class="tbox rec-t"><table class="t"><thead><tr>${th("at", "일시")}${th("p", "점수", "", true)}<th>${TIE}</th><th>생기부 확인</th><th>성적 주의</th>${th("by", "넣은 사람")}<th>넣은 방법</th><th>빠진 학기</th></tr></thead><tbody>
       ${list.map((h) => html`<tr class=${h.id === on ? "on" : ""}>
-        <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${foPt(h.total)}</span></b></td><td><span title=${tieTitle(h.tb_string)} style="white-space:nowrap">${foTie(h.tb_string)}</span></td>
+        <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td>${h.total == null ? nothing : html`<b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${foPt(h.total)}</span></b>`}</td><td>${h.tb_string ? html`<span title=${tieTitle(h.tb_string)} style="white-space:nowrap">${foTie(h.tb_string)}</span>` : nothing}</td>
         <td>${h.owner_ask ? askChip() : nothing}</td><td>${h.alert ? ALERT : nothing}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}</td><td>${h.ai ? "AI" : h.by_name ? "직접" : nothing}</td><td>${h.missing_terms ? html`<span class="chip warn">있음</span>` : nothing}</td></tr>`)}
     </tbody></table></div></div>`;
 }
