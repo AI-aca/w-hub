@@ -17,14 +17,14 @@ import { grow } from "../../shared/ui/textbox";
 import { drafts } from "../../shared/ui/drafts";
 import { type App, can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { go, href } from "../../shared/core/route";
+import { go, href, parseRoute } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { areaOn, classes, className, dupName, type At, type Enr, hereAt, loadRoster, S } from "./state";
 import { extraAgain } from "./report_extra";
 import { kidCol, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh, heldOrder } from "./col_sort";
 import { classCond, setupGo } from "./cond";
-import { viewTabs } from "./inner";
+import { planTabs } from "./inner";
 import { mockDays } from "./tt_more";
 import { scheduleTable, timeTables } from "./letter_tables";
 import { copyBtn, fillGuide, guideBad, type GuideFill, loadPhones, phoneCell, phoneErr, phoneOk } from "./send_extra";
@@ -38,7 +38,7 @@ const colsOf = (n: number): number => (n === 4 ? 2 : Math.min(Math.max(n, 1), 3)
 
 type Field = "goal" | "content" | "diff" | "summary";
 /** 칸 이름 · 권장 글자 수(서버 한도는 두 배) */
-export const SYL: [Field, string, number][] = [["goal", "목표", 70], ["content", "내용", 130], ["diff", "정규 수업과 다른 점", 130], ["summary", "안내장 요약", 80]];
+export const SYL: [Field, string, number][] = [["goal", "목표", 70], ["content", "내용", 130], ["diff", "정규 수업과 다른 점", 130], ["summary", "학부모 안내장에 나갈 한 줄", 80]];
 const PART_KO: Record<Part, string> = { overview: "운영 개요", rules: "학생 관리 원칙", notice: "안내 사항" };
 type Part = "overview" | "rules" | "notice";
 /** 안내장 밖 과정 글 칸(0044): 계획 개요 '작년과 달라지는 점' · 시간표 요약 '운영 원칙' */
@@ -69,6 +69,8 @@ function ready(app: App, hd: TemplateResult): TemplateResult | null {
   return null;
 }
 const done = (s: Sub) => SYL.every(([f]) => s[f].trim() !== "");
+/** 네 칸이 모두 빈 과목 */
+const none = (s: Sub) => SYL.every(([f]) => s[f].trim() === "");
 
 /** 저장 시각 → 한국 날짜 'YYYY-MM-DD'(서버 시각은 UTC 글이라 앞 10자를 자르면 한국 0~9시 저장이 전날로 보인다) */
 const seoulDay = (at: string): string => { const d = new Date(at); return Number.isNaN(d.getTime()) ? at.slice(0, 10) : kstDay(d); };
@@ -104,7 +106,7 @@ function textCell(o: { key: string; label: string; saved: string; rec?: number; 
   return html`<label class="fld full ${sendingCell(o.key) ? "saving" : ""}">${o.bare ? nothing : html`<span>${o.label}</span>`}
     <textarea ${grow()} aria-label=${o.label} aria-invalid=${heldInv(o.key)} ?readonly=${!o.edit} .value=${live(shown)} @input=${D.input(o.key)} @blur=${D.blur(o.key, o.saved)}
       @change=${(e: Event) => o.save((e.target as HTMLTextAreaElement).value, o.saved)}></textarea>
-    ${o.rec ? html`<span class="note" style=${n > o.rec ? "color:var(--warn-ink)" : ""}>${`${n} / 권장 ${o.rec}자`}</span>` : nothing}
+    ${o.rec ? html`<span class="note" style=${n > o.rec ? "color:var(--warn-ink)" : ""}>${`${n}자 씀 · ${o.rec}자쯤이 좋습니다`}</span>` : nothing}
     ${keptNote(o.key)}</label>`;
 }
 
@@ -112,10 +114,10 @@ function textCell(o: { key: string; label: string; saved: string; rec?: number; 
 export function syllabusMain(app: App): TemplateResult {
   const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel" style=${SEL_W} aria-label=${label}
     @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} .selected=${live(v === cur)}>${l}</option>`)}</select>`;
-  const body = cf(html`${sel("분야", YF.cat, [["", "모든 분야"], ["수학", "수학"], ["과학", "과학"]], (v) => { YF.cat = v; })}
-    ${sel("상태", YF.st, [["all", "모든 상태"], ["wip", "작성 중만"]], (v) => { YF.st = v as typeof YF.st; })}
-    <span class="note" style="margin-left:auto">${Y.data ? `작성 완료 ${Y.data.subjects.filter(done).length} / ${Y.data.subjects.length}과목` : ""}</span>`);
-  const hd = head({ cond: classCond(app, { summary: [YF.cat || "모든 분야", YF.st === "wip" ? "작성 중만" : ""].filter(Boolean).join(" · "), lead: viewTabs(app, "plan", "syllabus"), body }),
+  const body = cf(html`${sel("수학/과학", YF.cat, [["", "모든 과목"], ["수학", "수학"], ["과학", "과학"]], (v) => { YF.cat = v; })}
+    ${sel("상태", YF.st, [["all", "모든 상태"], ["wip", "덜 쓴 과목만"]], (v) => { YF.st = v as typeof YF.st; })}
+    <span class="note" style="margin-left:auto">${Y.data ? `네 칸을 다 쓴 과목 ${Y.data.subjects.filter(done).length} / ${Y.data.subjects.length}` : ""}</span>`);
+  const hd = head({ cond: classCond(app, { summary: [YF.cat || "모든 과목", YF.st === "wip" ? "덜 쓴 과목만" : ""].filter(Boolean).join(" · "), lead: planTabs(app, "syllabus"), body }),
     title: "진도·계획", save: saveView(app, "plan", !!Y.data?.subjects.some((s) => s.can)) });
   const wait = ready(app, hd);
   if (wait) return wait;
@@ -124,7 +126,7 @@ export function syllabusMain(app: App): TemplateResult {
   const card = (s: Sub) => html`<section class="card" style="padding:var(--sp-4)" aria-label=${`${s.name} 수업 계획서`}>
     <div style="display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)">
       <h3 style="margin:0">${s.name}</h3><span class="note">${s.teachers.length ? s.teachers.join(", ") : "선생님 미정"}</span>
-      <div class="sp" style="flex:1"></div><span class="chip" style=${done(s) ? "background:var(--ok-soft);color:var(--ok)" : "background:var(--warn-soft);color:var(--warn)"}>${done(s) ? "작성 완료" : "작성 중"}</span></div>
+      <div class="sp" style="flex:1"></div><span class="chip" style=${done(s) ? "background:var(--ok-soft);color:var(--ok)" : none(s) ? "" : "background:var(--warn-soft);color:var(--warn)"}>${done(s) ? "다 씀" : none(s) ? "안 씀" : "쓰는 중"}</span></div>
     <div class="form">${SYL.map(([f, label, rec]) => textCell({
       key: `syl:${S.termId}:${s.id}:${f}`, label, saved: s[f], rec, edit: s.can,
       save: (v, before) => saveCell(app, { key: `syl:${S.termId}:${s.id}:${f}`, label: `${s.name} ${label}`, before, value: v,
@@ -148,27 +150,25 @@ export const SEL_FIT = "flex:none;width:auto;width:calc-size(auto, size + 4px);m
 /** 학부모 안내장. 보기 · 반은 주소에 둔다(letter/<letter|sends>/<반 · 0 = 통합>) — 발송 기록을 쓰다가 새로 고쳐도 같은 보기로(걷기 시험 12-21: 새로 고치면 '안내장 내용 보기'로 돌아갔음) */
 export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
   const cls = classes();
-  if (p1 === "letter" || p1 === "sends") L.view = p1;
+  L.view = p1 === "sends" ? "sends" : "letter"; // 보기 = 탭(주소에 없으면 안내장)
   if (p2 != null && p2 !== "") L.cls = Number(p2) || 0;
   if (L.cls && !cls.some((c) => c.id === L.cls)) L.cls = 0;
-  const to = () => go(app.ws, "class", String(S.termId), "letter", L.view, String(L.cls));
+  const to = () => go(app.ws, "class", String(S.termId), "letter", parseRoute().parts[2] === "sends" ? "sends" : "letter", String(L.cls)); // 보던 보기는 주소에서(탭을 누른 직후에 반을 골라도 그 탭으로)
   // 받는 분(옛 사이트 '받는 분' — 총괄 항목 175): 고른 반(통합이면 모든 반) 수강 학생. 반을 바꿔 그 반 학생이 아니면 공용으로
   const kids = letterKids();
   if (L.to && !kids.some((r) => r.student_id === L.to)) L.to = "";
   const pick = L.view === "letter" ? cf(html`<select class="sel fit" aria-label="받는 분" @change=${(e: Event) => { L.to = (e.target as HTMLSelectElement).value; app.redraw(); }}>
-      <option value="" .selected=${live(!L.to)}>${L.cls ? className(L.cls) : "모든 반"} 공용(이름 없음)</option>${kids.map((r) => html`<option value=${r.student_id} .selected=${live(r.student_id === L.to)}>${dupName(r)}</option>`)}</select>`, "받는 분") : nothing;
+      <option value="" .selected=${live(!L.to)}>이름 없이 한 장</option>${kids.map((r) => html`<option value=${r.student_id} .selected=${live(r.student_id === L.to)}>${dupName(r)}</option>`)}</select>`, "받는 분") : nothing;
   if (S.rosterCourse !== S.courseId) void loadRoster(app, S.courseId);
   const body = cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => { L.cls = Number((e.target as HTMLSelectElement).value); to(); }}>
-      <option value="0" .selected=${live(!L.cls)}>통합(모든 반)</option>${cls.map((c) => html`<option value=${String(c.id)} .selected=${live(c.id === L.cls)}>${c.name}</option>`)}</select>
-    <select class="sel fit" style=${SEL_FIT} aria-label="보기" @change=${(e: Event) => { L.view = (e.target as HTMLSelectElement).value as typeof L.view; to(); }}>
-      <option value="letter" .selected=${live(L.view === "letter")}>안내장 내용 보기</option><option value="sends" .selected=${live(L.view === "sends")}>안내장 발송 기록</option></select>
+      <option value="0" .selected=${live(!L.cls)}>모든 반</option>${cls.map((c) => html`<option value=${String(c.id)} .selected=${live(c.id === L.cls)}>${c.name}</option>`)}</select>
     ${pick}
     ${L.view === "sends" && Y.data && S.roster ? html`<span class="note" style="margin-left:auto">${`보낸 학생 ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls) && Y.data!.sends.some((x) => x.student_id === r.student_id && x.sent_on)).length} / ${S.roster.filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls)).length}명`}</span>` : nothing}`);
-  const hd = head({ cond: classCond(app, { summary: `${L.cls ? className(L.cls) : "통합"} · ${L.view === "letter" ? "안내장 내용 보기" : "안내장 발송 기록"}`, lead: viewTabs(app, "plan", "letter"), body }),
+  const hd = head({ cond: classCond(app, { summary: L.cls ? className(L.cls) : "모든 반", lead: planTabs(app, L.view, L.cls), body }),
     title: "진도·계획", save: saveView(app, "plan", L.view === "sends" && can(app, "class", "editor")),
     // 인쇄 · PDF(옛 'PDF 저장' · '3개 반 공용 PDF' · 학생별 PDF): 브라우저 인쇄 창 — 대상에서 'PDF로 저장'
-    actions: L.view === "letter" && Y.data && S.term ? html`<button class="btn" @click=${() => void printLetters(app, [kids.find((r) => r.student_id === L.to) ?? null])}>인쇄·PDF</button>
-      ${kids.length ? html`<button class="btn" @click=${() => void printLetters(app, kids)}>반 전체 인쇄 (${kids.length}명)</button>` : nothing}` : undefined });
+    primary: L.view === "letter" && Y.data && S.term ? html`<button class="btn pri" @click=${() => void printLetters(app, [kids.find((r) => r.student_id === L.to) ?? null])}>인쇄·PDF</button>` : undefined,
+    actions: L.view === "letter" && Y.data && S.term && kids.length ? html`<button class="btn" @click=${() => void printLetters(app, kids)}>${L.cls ? "반 전체" : "모든 학생"} 인쇄 (${kids.length}명)</button>` : undefined });
   const wait = ready(app, hd);
   if (wait) return wait;
   return html`${hd}<div class="content">${L.view === "letter" ? letterPaper(app) : sendsTable(app, { kind: "letter", k: 0, cls: L.cls, sends: Y.data!.sends })}</div>`;
@@ -185,7 +185,7 @@ function letterSubs(): Sub[] {
 }
 /** 아직 넣지 않은 칸 이름(종이에서는 빠짐) */
 const letterMissing = (): string[] => [...(Object.keys(PART_KO) as Part[]).filter((p) => !Y.data!.texts[p].body.trim()).map((p) => PART_KO[p]),
-  ...letterSubs().filter((s) => !s.summary).map((s) => `${s.name} 안내장 요약`)];
+  ...letterSubs().filter((s) => !s.summary).map((s) => `${s.name} 학부모 안내장에 나갈 한 줄`)];
 /** 안내장 종이로 인쇄(받는 분마다 한 장씩 — null = 공용). 빈 칸이 있으면 먼저 알린다. 파일 이름 = 과정 · 반 · 안내장 */
 async function printLetters(app: App, who: (Enr | null)[]): Promise<void> {
   const miss = letterMissing();
@@ -244,7 +244,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   /** 그 뒤 반을 옮긴 학생의 지금 반(명부를 볼 수 없는 분에게는 없음) */
   const nowIn = (r: { student_id: string; class_id: number | null }) => {
     const e = o.kids && own ? S.roster!.find((x) => x.student_id === r.student_id) : undefined;
-    return e && e.class_id !== r.class_id ? html`<br><small class="note" data-now-class>지금 ${className(e.class_id) || "미배정"}</small>` : nothing;
+    return e && e.class_id !== r.class_id ? html`<br><small class="note" data-now-class>(지금은 ${className(e.class_id) || "미배정"})</small>` : nothing;
   };
   const sendOf = (sid: string) => d.sends.find((s) => s.student_id === sid);
   const val = (r: (typeof rows)[number], by: string) => by === "class" ? ((i) => (i < 0 ? null : i))(classes().findIndex((c) => c.id === r.class_id)) : by === "on" ? sendOf(r.student_id)?.sent_on : by === "by" ? sendOf(r.student_id)?.sent_by : sendOf(r.student_id)?.note;
@@ -277,13 +277,13 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
         set(r.value);
         return { value: r.value };
       },
-      show: (x) => (x == null ? `(자동 문구) ${auto}` : String(x) || "(빈칸)"), set, ok: () => D.saved(key, raw), drop: (sent) => D.drop(key, sent), keep: v !== null, again: (x) => again(app, x) }));
+      show: (x) => (x == null ? `(처음 글) ${auto}` : String(x) || "(빈칸)"), set, ok: () => D.saved(key, raw), drop: (sent) => D.drop(key, sent), keep: v !== null, again: (x) => again(app, x) }));
   };
   const sent = rows.filter((r) => sendOf(r.student_id)?.sent_on).length;
   void sent;
   const rep = o.kind === "report", tel = rep && phoneOk(app);
   if (tel) loadPhones(app, o.sends, o.kids ?? S.roster!);
-  return html`${tel ? phoneErr(app) : nothing}${ed || !rows.length ? nothing : can(app, "class", "editor") ? html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 8px"><b>보기 전용입니다.</b> '수업' 영역이 닫혀 있어 지금은 고칠 수 없습니다.</div>` : viewOnlyLine("발송 기록은 '수업'")}${rows.length ? html`<div class=${rep ? "card snd-rep" : "card"}><div class="tbox"><table class="t wide"><thead><tr>${th("name", "학생")}${th("school", "학교")}${th("class", "반")}${tel ? html`<th>학부모 연락처</th>` : nothing}${th("on", "보낸 날")}${th("by", "보낸 사람")}${th("note", "메모")}${rep ? html`<th class="snd-gh">안내 문구</th><th>문구 복사</th>` : nothing}</tr></thead><tbody>
+  return html`${tel ? phoneErr(app) : nothing}${ed || !rows.length ? nothing : can(app, "class", "editor") ? html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 8px"><b>보기 전용입니다.</b> '수업' 영역이 닫혀 있어 지금은 고칠 수 없습니다.</div>` : viewOnlyLine("보낸 날은 '수업'")}${rows.length ? html`<div class=${rep ? "card snd-rep" : "card"}><div class="tbox"><table class="t wide"><thead><tr>${th("name", "학생")}${th("school", "학교")}${th("class", "반")}${tel ? html`<th>학부모 연락처</th>` : nothing}${th("on", "보낸 날")}${th("by", "보낸 사람")}${th("note", "메모")}${rep ? html`<th class="snd-gh">안내 문구</th><th>글 복사</th>` : nothing}</tr></thead><tbody>
       ${repeat(shown, (r) => r.student_id, (r) => {
         const s = sendOf(r.student_id), on = s?.sent_on ?? "", note = s?.note ?? "", own = s?.guide ?? null, auto = o.guide ? fillGuide(o.guide.tpl, { ...o.guide, 이름: r.plain, 반: className(r.class_id) || "" }) : "", guide = own ?? auto;
         const kd = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:sent_on`, kn = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:note`, kg = `send:${S.termId}:${o.kind}:${o.k}:${r.student_id}:guide`;
@@ -294,10 +294,10 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
           <td data-wrap=${ed || note ? "" : "mid"} class=${sendingCell(kn) ? "l saving" : ed || note ? "l" : "c"}>${!ed ? note || "-" : html`<input class=${rep ? "sel snd-memo" : "sel"} style=${rep ? nothing : "width:100%;max-width:none;min-width:200px"} aria-label=${`${r.name} 메모`} aria-invalid=${heldInv(kn)} .value=${live(D.value(kn, heldRaw(kn) ?? note))}
             @input=${D.input(kn)} @blur=${D.blur(kn, note)} @change=${(e: Event) => save(r.student_id, r.name, "note", (e.target as HTMLInputElement).value, note)}>${keptNote(kn)}`}</td>
           ${rep ? html`<td data-wrap class="l"><div class="snd-guide">${!ed ? html`<div class="snd-text">${guide}</div>` : textCell({ key: kg, label: `${r.name} 안내 문구`, saved: guide, edit: ed, bare: true, save: (v) => saveGuide(r.student_id, r.name, v, own, auto) })}
-            ${own === null ? nothing : html`<div class="snd-own"><span class="chip">직접 고침</span>${!ed ? nothing : html`<button class="btn sm" type="button" aria-label=${`${r.name} 자동 문구로 되돌리기`} @click=${async () => {
-              if (await ask("자동 문구로 되돌리기", `${r.name} 학생의 직접 고친 글을 없애고 자동 문구로 바꿉니다.`, "되돌리기")) saveGuide(r.student_id, r.name, null, sendOf(r.student_id)?.guide ?? null, auto);
-            }}>자동 문구로 되돌리기</button>`}</div>`}</div></td>
-          <td>${copyBtn(() => D.value(kg, heldRaw(kg) ?? guide), `${r.name} 안내 문구 복사`, "안내 문구를 복사했습니다.")}</td>` : nothing}</tr>`;
+            ${own === null ? nothing : html`<div class="snd-own"><span class="chip">고친 글</span>${!ed ? nothing : html`<button class="btn sm" type="button" aria-label=${`${r.name} 처음 글로 되돌리기`} @click=${async () => {
+              if (await ask("처음 글로 되돌리기", `${r.name} 학생의 고친 글을 없애고 처음 글로 바꿉니다.`, "되돌리기")) saveGuide(r.student_id, r.name, null, sendOf(r.student_id)?.guide ?? null, auto);
+            }}>처음 글로 되돌리기</button>`}</div>`}</div></td>
+          <td>${copyBtn(() => D.value(kg, heldRaw(kg) ?? guide), `${r.name} 안내 문구 글 복사`, "안내 문구를 복사했습니다.", "글 복사")}</td>` : nothing}</tr>`;
       })}</tbody></table></div></div>` : html`<div class="card"><div class="empty">학생이 없습니다.</div></div>`}`;
 }
 
@@ -341,9 +341,9 @@ export function guideTextsCard(app: App): TemplateResult | typeof nothing {
     return textCell({ key, label, saved: d.guide[part], edit: d.admin, save: (v, before) => saveCell(app, { screen: "setup", key, check: guideBad, label: `안내 문구 ${label}`, before, value: v,
       call: (from, at) => api("guideTextSave", { course_id: at.course, term_id: part === "term" ? at.term : null, value: v, from }), set: (x) => { d.guide[part] = x; } }) });
   };
-  return html`<div class="card" data-testid="guide-texts"><div class="ch"><h3>리포트 안내 문구 틀</h3><span class="note">학생 리포트 › 발송 기록의 안내 문구가 이 글로 채워집니다. 직접 고친 줄은 바뀌지 않습니다.</span></div><div class="cb">
+  return html`<div class="card" data-testid="guide-texts"><div class="ch"><h3>리포트 안내 문구 틀</h3><span class="note">학생 리포트 › 보낸 날 적기의 안내 문구가 이 글로 채워집니다. 고친 글은 바뀌지 않습니다.</span></div><div class="cb">
     <div class="form">${cell("course", "과정 틀")}${cell("term", "이 학기만 따로(비우면 과정 틀)")}</div>
-    <p class="note">넣을 수 있는 자리: {이름} · {반} · {리포트} · {범위}. 과정 틀을 비우면 처음 문구로 돌아갑니다.</p>
+    <p class="note">{이름} 자리에는 그 학생 이름이 들어갑니다. {반} 은 반 이름, {리포트} 는 몇 차 리포트인지, {범위} 는 모의고사 회차입니다. 과정 틀을 비우면 처음 글로 돌아갑니다.</p>
     <div class="snd-prev" aria-label="안내 문구 보기"><b>이렇게 보입니다</b><p>${fillGuide(d.guide.term || d.guide.course, { 이름: "홍길동", 반: "A반", 리포트: "3차", 범위: "모의 7~9회" })}</p></div>
   </div></div>`;
 }

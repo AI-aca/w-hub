@@ -219,7 +219,7 @@ test("Enter = 옆 창 · Shift 누름 = 링크 그대로(옆 창 없음) · 보�
   await page.goto(`/#/${WS}/mock/${I.mock}/input`);
   await page.goto(roster());
   await nameLink(page, "옆나").click();
-  await expect(sheet(page, "옆나").locator(".chip", { hasText: "보관됨" })).toBeVisible();
+  await expect(sheet(page, "옆나").locator(".chip", { hasText: "명단에서 뺌" })).toBeVisible();
   await page.keyboard.press("Escape");
   await call(request, "studentArchive", { id: I.옆나, archived: false });
 });

@@ -70,7 +70,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
     <label class="fld"><span>세부영역</span><input data-max="60" placeholder=${subsNow().length ? "고르거나 직접 쓰기" : "예: 시제"} list="diag-subs" data-testid="diag-q-sub"
       .value=${live(f.sub_type)} @input=${(e: Event) => { f.sub_type = (e.target as HTMLInputElement).value; }}>
       <datalist id="diag-subs">${subsNow().map((x) => html`<option value=${x}></option>`)}</datalist>
-      ${help && !subsNow().length ? html`<span class="note" data-testid="diag-q-sub-none">이 영역의 세부영역 목록이 비어 있습니다. 직접 쓰거나 온라인 진단 설정 › 세부영역·고유명사에서 넣어 주세요.</span>` : nothing}</label>
+      ${help && !subsNow().length ? html`<span class="note" data-testid="diag-q-sub-none">이 영역의 세부영역 목록이 비어 있습니다. 직접 쓰거나 온라인 진단 설정 › 세부영역·같은 이름으로 볼 낱말에서 넣어 주세요.</span>` : nothing}</label>
     <label class="fld"><span>유형</span>${sel(f.qtype, QTYPES, (x) => { f.qtype = x; redraw(); }, "유형")}</label>
     <label class="fld"><span>난이도</span>${sel(f.difficulty, DIFFS, (x) => { f.difficulty = x; }, "난이도")}</label>
     <label class="fld"><span>배점</span><input type="number" min="0" step="0.5" inputmode="decimal" data-testid="diag-q-score" .value=${live(f.score)}
@@ -103,6 +103,6 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
     <button class="btn pri" data-testid="diag-q-save" ?disabled=${sv.busy || up.size > 0} @click=${async () => {
       const v = values();
       if (at) await send(redraw, close, "bankQuestionSave", { ...at, values: v }, "저장했습니다.");
-      else await send(redraw, close, "bankQuestionSave", { paper_id: paperId, client_key: KEYS.of([paperId, v]), values: v }, "문항을 더했습니다.", () => KEYS.done([paperId, v]));
+      else await send(redraw, close, "bankQuestionSave", { paper_id: paperId, client_key: KEYS.of([paperId, v]), values: v }, "문항을 추가했습니다.", () => KEYS.done([paperId, v]));
     }}>${at ? "저장" : "추가"}</button></div>`; }, { size: "l", leave: upLeave(up, () => sv.busy) });
 }

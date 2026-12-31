@@ -1,5 +1,5 @@
 // 작업공간 A 내신 성적을 선생님이 하는 일 차례로 화면에서 끝까지 걷는다(PC 1707) — 걸음마다 누른 수 · 새로 고친 뒤 값 · 손 계산 대조.
-//   성적 입력(센터 고르기 · 시험 둘: 1학기 중간 · 1학기 기말) → 성적 통계 → 학교별 추이 → 학생별 추이(학교 표 → 한 학생) → 우수자 명단(90점 이상 · 학교 줄 거르기 · [명단으로 홈페이지 보내기] 단추).
+//   성적 입력(센터 고르기 · 시험 둘: 1학기 중간 · 1학기 기말) → 성적 통계 → 학교별 점수 변화 → 학생별 점수 변화(학교 표 → 한 학생) → 우수자 명단(90점 이상 · 학교 줄 거르기 · [홈페이지에 명단 보내기] 단추).
 //   작업공간 B 걷기(wsb_naesin_walk)가 본 입력 · 통계 · 우수자와 겹치는 곳은 A 의 다른 점(센터 고르기 · 홈페이지 단추)과 두 시험 · 두 학교로 넓혀 본다.
 // 자료는 모두 가상(가명 학생 · 가명 학교 · 가명 센터 '달빛(지역)' · '물빛(지역)'). 내신 영역은 이 시험 DB 에만 켜고 끝에 끈다. 사진은 작업공간 이름을 가린다.
 import { execFileSync } from "node:child_process";
@@ -31,7 +31,7 @@ const pc = (a: number, b: number) => `${Math.round(a * 1000 / b) / 10}%`;
 function hand(xs: number[]) {
   const n = xs.length, avg = xs.reduce((a, b) => a + b, 0) / n;
   const full = xs.filter((x) => x >= 100).length, p90 = xs.filter((x) => x >= 90).length;
-  return { n, avg: r1(avg), full, p90, p90t: `${p90} (${pc(p90, n)})`, max: Math.max(...xs), min: Math.min(...xs), fullPc: pc(full, n), p90Pc: pc(p90, n) };
+  return { n, avg: r1(avg), full, p90, p90t: [`${p90}`, pc(p90, n)], max: Math.max(...xs), min: Math.min(...xs), fullPc: pc(full, n), p90Pc: pc(p90, n) };
 }
 const at = (k: 0 | 1, sch?: string) => STU.filter((s) => !sch || s[1] === sch).map((s) => s[2 + k]);
 
@@ -98,7 +98,7 @@ test("준비: 선생님 계정(작업공간 A 내신 관리 — 센터 둘 · �
   for (const [nm, sch] of STU) await call(request, "studentSave", { name: nm, center_id: Number(S.c1), school_name: sch, entry_year: year - 1 });
 });
 
-test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학교별 추이 → 학생별 추이 → 우수자 명단", async ({ browser }) => {
+test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학교별 점수 변화 → 학생별 점수 변화 → 우수자 명단", async ({ browser }) => {
   test.setTimeout(300_000);
   const ctx = await browser.newContext({ baseURL: WEB, viewport: { width: 1707, height: 960 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
   const page = await ctx.newPage();
@@ -149,21 +149,21 @@ test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학
   await idle(page);
   const all1 = hand(at(1)), a1 = hand(at(1, SCH)), b1 = hand(at(1, SCH2));
   await expect.poll(flat(page)).toContain(`평균${all1.avg}점`);
-  for (const t of [`최고${all1.max}·최저${all1.min}`, `만점${all1.full}명${all1.fullPc}`, `90점이상${all1.p90}명${all1.p90Pc}`]) expect(await flat(page)(), t).toContain(t);
+  for (const t of [`최고${all1.max}·최저${all1.min}`, `만점${all1.full}명응시한학생의${all1.fullPc}`, `90점이상${all1.p90}명응시한학생의${all1.p90Pc}`]) expect(await flat(page)(), t).toContain(t);
   const bySch = page.locator(".card", { has: page.getByRole("heading", { name: "학교·학년별" }) }).locator("tbody tr");
   await expect(bySch).toHaveCount(2);
   const sRows = await Promise.all([0, 1].map(async (i) => cells(bySch.nth(i))));
-  const want = [[SCH, "2", `${a1.n}`, a1.avg, `${a1.full}`, a1.p90t], [SCH2, "2", `${b1.n}`, b1.avg, `${b1.full}`, b1.p90t]];
+  const want = [[SCH, "2", `${a1.n}`, a1.avg, `${a1.full}`, ...a1.p90t], [SCH2, "2", `${b1.n}`, b1.avg, `${b1.full}`, ...b1.p90t]];
   expect(sRows.map((r) => r.map((c) => c.replace(/학년$/, "").replace(/^중/, ""))).sort(), "학교·학년별 = 손 계산").toEqual(want.sort());
   await shot(page, "성적통계_1학기기말");
   done("2. 성적 통계(1학기 기말)", "-", `손 계산 평균 ${all1.avg} · 최고 ${all1.max} · 최저 ${all1.min} · 만점 ${all1.full} · 90점 이상 ${all1.p90}`);
 
-  // 3. 학교별 추이: 학교를 안 고르면 센터 전체 회차별 표 → 학교 [가상걷기중] 을 고르면 그 학교 표(손 계산)
-  await press(nav(page).getByRole("link", { name: "학교별 추이" }));
-  await expect(page.locator(".main h1")).toHaveText("학교별 추이");
+  // 3. 학교별 점수 변화: 학교를 안 고르면 센터 전체 회차별 표 → 학교 [가상걷기중] 을 고르면 그 학교 표(손 계산)
+  await press(nav(page).getByRole("link", { name: "학교별 점수 변화" }));
+  await expect(page.locator(".main h1")).toHaveText("학교별 점수 변화");
   await idle(page);
-  const trendRows = page.locator(".card", { has: page.getByRole("heading", { name: "회차별 표" }) }).locator("tbody tr");
-  const trendWant = (sch?: string) => [0, 1].map((k) => { const h = hand(at(k as 0 | 1, sch)); return [`${h.n}`, h.avg, `${h.full}`, h.p90t, `${h.max}`, `${h.min}`]; });
+  const trendRows = page.locator(".card", { has: page.getByRole("heading", { name: "시험별 표" }) }).locator("tbody tr");
+  const trendWant = (sch?: string) => [0, 1].map((k) => { const h = hand(at(k as 0 | 1, sch)); return [`${h.n}`, h.avg, `${h.full}`, ...h.p90t, `${h.max}`, `${h.min}`]; });
   await expect(trendRows).toHaveCount(2);
   const tAll = await Promise.all([0, 1].map(async (i) => (await cells(trendRows.nth(i))).slice(1)));
   expect(tAll, "센터 전체 회차별 = 손 계산").toEqual(trendWant());
@@ -174,11 +174,11 @@ test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학
   await expect.poll(async () => (await cells(trendRows.nth(0))).slice(1)).toEqual(trendWant(SCH)[0]);
   expect((await cells(trendRows.nth(1))).slice(1), `${SCH} 회차별 = 손 계산`).toEqual(trendWant(SCH)[1]);
   await shot(page, "학교별추이_가상걷기중");
-  done("3. 학교별 추이(센터 전체 → 학교 고르기)", "-", `회차 ${tLabels.join(" · ")}: 응시 · 평균 · 만점 · 90점 이상 · 최고 · 최저 = 손 계산`);
+  done("3. 학교별 점수 변화(센터 전체 → 학교 고르기)", "-", `회차 ${tLabels.join(" · ")}: 응시 · 평균 · 만점 · 90점 이상 · 최고 · 최저 = 손 계산`);
 
-  // 4. 학생별 추이: (학교는 조건 줄 그대로) 학교 표 = 학생 × 회차 · 직전 대비 → 이름을 눌러 한 학생(같은 학교·학년 평균)
-  await press(nav(page).getByRole("link", { name: "학생별 추이" }));
-  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  // 4. 학생별 점수 변화: (학교는 조건 줄 그대로) 학교 표 = 학생 × 회차 · 직전 대비 → 이름을 눌러 한 학생(같은 학교·학년 평균)
+  await press(nav(page).getByRole("link", { name: "학생별 점수 변화" }));
+  await expect(page.locator(".main h1")).toHaveText("학생별 점수 변화");
   await idle(page);
   const st = page.locator("table.nr-st tbody tr");
   await expect(st).toHaveCount(4);
@@ -197,9 +197,9 @@ test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학
     expect([c[1], c[2], c[4]], `가상걷기정 ${EXAMS[k]}`).toEqual(["2", String(STU[3][2 + k]), hand(at(k, SCH)).avg]);
   }
   await shot(page, "학생별추이_가상걷기정");
-  done("4. 학생별 추이(학교 표 → 이름 누름 → 한 학생)", "-", "직전 대비(갑 ↓4 · 을 ↑8 · 병 ↑5 · 정 ↑7) · 같은 학교·학년 평균 = 손 계산");
+  done("4. 학생별 점수 변화(학교 표 → 이름 누름 → 한 학생)", "-", "직전 대비(갑 ↓4 · 을 ↑8 · 병 ↑5 · 정 ↑7) · 같은 학교·학년 평균 = 손 계산");
 
-  // 5. 우수자 명단(1학기 기말, 기준 90점 이상): 센터 전체 · 점수 → 학교 → 이름 차례 · 이름 가림 · 학교 줄을 누르면 그 학교만 · [명단으로 홈페이지 보내기](작업공간 A · 보내기 권한)
+  // 5. 우수자 명단(1학기 기말, 기준 90점 이상): 센터 전체 · 점수 → 학교 → 이름 차례 · 이름 가림 · 학교 줄을 누르면 그 학교만 · [홈페이지에 명단 보내기](작업공간 A · 보내기 권한)
   await press(nav(page).getByRole("link", { name: "우수자 명단" }));
   await expect(page.locator(".main h1")).toHaveText("우수자 명단");
   await idle(page);
@@ -209,7 +209,7 @@ test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학
   const got = await Promise.all(top.map(async (_, i) => cells(list.nth(i))));
   expect(got.map((c) => [c[1], c[3]]), "90점 이상 = 손 계산(점수 높은 차례)").toEqual(top.map((s) => [s[1], String(s[3])]));
   for (const [i, s] of top.entries()) expect(got[i][0], "이름 가림").toBe(`${s[0][0]}OOO${s[0].slice(-1)}`);
-  await expect(page.getByRole("button", { name: /명단으로 홈페이지 보내기/ }), "작업공간 A · 보내기 권한 = 보내기 단추 있음").toBeVisible();
+  await expect(page.getByRole("button", { name: /홈페이지에 명단 보내기/ }), "작업공간 A · 보내기 권한 = 보내기 단추 있음").toBeVisible();
   await shot(page, "우수자명단_90");
   const foot = page.getByRole("table", { name: "학교별 우수자 수" });
   await expect(foot.locator("tbody tr")).toHaveCount(1); // 90점 이상은 가상걷기중만(가상물결중 64)
@@ -218,7 +218,7 @@ test("작업공간 A 내신: 성적 입력(시험 둘) → 성적 통계 → 학
   await type(page.getByLabel("기준 점수"), "100");
   await page.getByLabel("기준 점수").press("Enter");
   await expect(list).toHaveCount(1);
-  await expect(page.getByRole("button", { name: /명단으로 홈페이지 보내기/ }), "기준 100(만점) = 규격 값 → 보내기 단추 켜짐").toBeEnabled();
+  await expect(page.getByRole("button", { name: /홈페이지에 명단 보내기/ }), "기준 100(만점) = 규격 값 → 보내기 단추 켜짐").toBeEnabled();
   await page.reload();
   await idle(page);
   await expect(page.getByLabel("기준 점수"), "새로 고친 뒤에도 기준 100").toHaveValue("100");

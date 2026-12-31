@@ -17,11 +17,11 @@ async function configOf(tx: Tx, ws: string, lock = false) {
 }
 /** 고유명사 묶음: 묶음 50개까지 · 묶음마다 2~6개 표기 · 표기 1~30자 */
 function nounsIn(v: unknown): string[][] {
-  if (!Array.isArray(v) || v.length > 50) fail("고유명사 목록이 올바르지 않습니다(50묶음까지).");
+  if (!Array.isArray(v) || v.length > 50) fail("같은 이름으로 볼 낱말 목록이 올바르지 않습니다(50묶음까지).");
   return (v as unknown[]).map((g, i) => {
-    if (!Array.isArray(g)) fail(`고유명사 ${i + 1}번째 묶음이 올바르지 않습니다.`);
-    const ws = (g as unknown[]).map((w) => textIn(w, 30, "고유명사 표기", true)).filter(Boolean);
-    if (ws.length < 2 || ws.length > 6) fail(`고유명사 ${i + 1}번째 묶음에는 표기를 2개부터 6개까지 넣으세요(예: 영어 이름과 한글 이름).`);
+    if (!Array.isArray(g)) fail(`같은 이름으로 볼 낱말 ${i + 1}번째 묶음이 올바르지 않습니다.`);
+    const ws = (g as unknown[]).map((w) => textIn(w, 30, "같은 이름으로 볼 낱말", true)).filter(Boolean);
+    if (ws.length < 2 || ws.length > 6) fail(`같은 이름으로 볼 낱말 ${i + 1}번째 묶음에는 표기를 2개부터 6개까지 넣으세요(예: 영어 이름과 한글 이름).`);
     return ws;
   });
 }

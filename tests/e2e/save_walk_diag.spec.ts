@@ -1,4 +1,4 @@
-// 저장 걷기 — 온라인 진단(작업공간 B): 수동 입력 · 채점 고치기 · 성적표 코멘트.
+// 저장 걷기 — 온라인 진단(작업공간 B): 점수 직접 넣기 · 채점 고치기 · 성적표 코멘트.
 //   동작마다: 넣기 → 새로 고침 → 그대로 · 두 창에서 같은 기록을 고침(늦은 쪽은 덮지 않고 충돌 안내) · 서버 오류·끊김 때 거짓 저장됨 없음 + 쓴 것 남음.
 //   자료는 모두 지어낸 가상 자료.
 import { execFileSync } from "node:child_process";
@@ -32,7 +32,7 @@ test("준비: 계정 · 시험지 · 학급 · 제출한 응시 둘 · 수동 �
     values: { taker_name: "가상수동둘", grade: "중2", class_name: "가상A반", test_date: "2026-03-02", mode: "sections", items: {}, sections: { Reading: 1 } } }, S.T.owner, WS)).id;
 });
 
-test("수동 입력 넣기: 서버 오류·끊김이면 '넣었습니다' 없이 쓴 이름·점수가 남고, 다시 누르면 하나만 들어감 · 새로 고쳐도 목록에 그대로", async ({ page, request }) => {
+test("점수 직접 넣기 넣기: 서버 오류·끊김이면 '넣었습니다' 없이 쓴 이름·점수가 남고, 다시 누르면 하나만 들어감 · 새로 고쳐도 목록에 그대로", async ({ page, request }) => {
   await openAs(page, "sw-de@test.kr", url("manual"));
   await expect(page.locator("select[data-testid=diag-man-grade]"), "등록 학급을 받은 뒤 학년 칸이 고르기 칸이 됨").toBeVisible({ timeout: 15_000 });
   await page.getByTestId("diag-man-grade").selectOption("중2");
@@ -58,7 +58,7 @@ test("수동 입력 넣기: 서버 오류·끊김이면 '넣었습니다' 없이
   expect(rows.map((r: J) => r.total), "실패 뒤 다시 눌러도 한 줄 · 점수 그대로").toEqual([5]);
 });
 
-test("수동 입력 고치기: 두 창에서 같은 기록 — 늦게 저장한 창은 덮지 않고 안내, 그 창의 고친 값은 칸에 남음", async ({ page, browser, request }) => {
+test("점수 직접 넣기 고치기: 두 창에서 같은 기록 — 늦게 저장한 창은 덮지 않고 안내, 그 창의 고친 값은 칸에 남음", async ({ page, browser, request }) => {
   await openAs(page, "sw-de@test.kr", url("manual"));
   const b = await secondWindow(browser, "owner@test.kr", url("manual"));
   for (const p of [page, b]) {

@@ -1,5 +1,5 @@
 // 실전특강 첫 사용 다듬기(총괄 12-23 task_da798b5c563f) — PC 1707.
-//   1. 안내뿐인 본문: 과목 · 반이 없으면 진도 [+ 주차 추가] · 요일 틀 [+ 시간대 추가] · 날짜별 회차 [+ 회차 추가]가 흐리고, 본문은 실전특강 설정으로 가는 길
+//   1. 안내뿐인 본문: 과목 · 반이 없으면 진도 [+ 주차 추가] · 요일별 시간표 [+ 시간대 추가] · 날짜별 수업 [+ 회차 추가]가 흐리고, 본문은 실전특강 설정으로 가는 길
 //   2. 학생 넣기 창 이름 붙여넣기: 한 명 = 저절로 체크 · 같은 이름 둘 = 고르게 · 명부에 없는 이름 = '없음'(새 학생은 만들지 않음)
 //   3. 평가: 그 학기 기록이 하나도 없는 학생 = 최종 '기록 없음' · 석차 '-' · '성적 기록 n명'에 안 셈 · 반 통계에서 빠짐
 // 자료는 모두 가상(가명 학생 · 가명 강사 · 가명 센터 '달빛(지역)'). 사진은 SHOTS_DIR 아래 class_empty_eval/(작업공간 · 씨앗 센터 이름 가림).
@@ -176,10 +176,10 @@ test("3 평가: 기록 없는 학생은 '기록 없음' · 석차 — · 성적 
   }
   await expect(tr("가상붙갑").locator("td").first()).toHaveText(/^[12]$/);
   // 기록 없는 학생은 어느 정렬이든 맨 아래
-  await page.locator("table.ev thead th", { hasText: "최종" }).click();
+  await page.locator("table.ev thead th", { hasText: "총점" }).click();
   await expect(page.locator("table.ev tbody tr").nth(3)).toContainText("기록 없음");
   await expect(page.locator("table.ev tbody tr").nth(1)).not.toContainText("기록 없음");
-  await page.locator("table.ev thead th", { hasText: "최종" }).click();
+  await page.locator("table.ev thead th", { hasText: "총점" }).click();
   await expect(page.locator("table.ev tbody tr").nth(1)).not.toContainText("기록 없음");
   await expect(page.locator("table.ev tbody tr").nth(4)).toContainText("기록 없음");
   await expect(page.locator("main")).not.toContainText(/NaN|undefined/);

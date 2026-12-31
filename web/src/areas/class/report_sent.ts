@@ -1,13 +1,15 @@
 // 보낸 때의 학생 리포트(원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)"). 리포트 화면은 늘 지금 값이고, 보낸 뒤 종이의 값이 달라진 학생에게만 표시와 [보낸 때 것 보기]가 붙는다.
 //   담고 견주는 일은 서버가 한다(weekly/report_sent.ts — reportData 의 sent_changed · sent_gone, reportSentPaper). 여기서는 받은 것을 지금과 같은 종이 틀로 그린다(다시 세지 않음 · 고치는 길 없음).
 //   주소: 리포트 주소에 ?o=<학생>&was=1 — 뒤로 가기 = 닫기, 새로 고침 · 공유 = 같은 창.
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { markQ, withQ } from "../../shared/core/route";
 import { printJob } from "../../shared/ui/paper";
 import { savePapers } from "../../shared/ui/paper_pdf";
 import { backToRow, type ViewerSpec } from "../../shared/ui/paper_viewer";
 import type { App } from "../../shell/app";
+import { kidCol, schoolTd } from "./kid_name";
+import { E } from "./report_extra";
 import { dlabel, S } from "./state";
 import type { Rep, Resp } from "./report_paper";
 
@@ -52,5 +54,13 @@ export const CHANGED = "보낸 뒤 값이 달라짐";
 /** 지금 종이 위의 표시(인쇄 안 됨) */
 export const wasBand = (open: () => void): TemplateResult => html`<p class="rp-was no-print" data-testid="rp-changed"><b>${CHANGED}</b> <span>아래는 지금 값입니다.</span> <button class="btn sm" @click=${open}>보낸 때 것 보기</button></p>`;
 /** 목록의 두 칸: 표시 · 단추(단추마다 칸 하나) */
-export const wasCells = (name: string, text: string, open: (() => void) | null): TemplateResult => open
+const wasCells = (name: string, text: string, open: (() => void) | null): TemplateResult => open
   ? html`<td class="nw"><span class="chip warn">${text}</span></td><td class="nw"><button class="btn sm" aria-label=${`${name} 보낸 때 것 보기`} @click=${open}>보낸 때 것 보기</button></td>` : html`<td>-</td><td>-</td>`;
+/** 달라진 학생이 없으면 두 칸도 없다 */
+const any = (d: Resp): boolean => !!d.sent_changed?.length || !!d.sent_gone?.length;
+export const wasHead = (d: Resp) => any(d) ? html`<th>보낸 뒤</th><th>보낸 때 것</th>` : nothing;
+export const changedCells = (V: View, app: App, d: Resp, s: { student_id: string; name: string }) =>
+  any(d) ? wasCells(s.name, CHANGED, d.sent_changed?.includes(s.student_id) ? openWas(V, app, s.student_id) : null) : nothing;
+/** 보낸 뒤 이 반 리포트에서 빠진 학생(반을 옮김 등) — 그때 것만 볼 수 있다. ed = [총평·계획 쓰기] 칸이 있는가 */
+export const goneRows = (V: View, app: App, d: Resp, ed: boolean) => d.sent_gone?.map((s) => html`<tr data-stu=${s.student_id}><td class="c">-</td><td>${kidCol(s)}</td>${schoolTd(s.student_id)}<td>-</td><td>-</td><td>-</td><td>-</td>
+  <td>${E.sends.find((x) => x.student_id === s.student_id)?.sent_on ?? "-"}</td>${wasCells(s.name, "지금은 이 반 리포트에 없음", openWas(V, app, s.student_id))}${ed ? html`<td>-</td>` : nothing}</tr>`);

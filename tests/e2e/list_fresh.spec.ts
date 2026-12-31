@@ -57,8 +57,8 @@ for (const ws of ["weiz", "yonsei"]) test(`다른 화면에서 등록 · 보관 
   const id = (await db`select id::text as id from people.students where workspace_id = ${ws} and name = ${NEW}`)[0].id as string;
   await p.goto(`/#/${ws}/students/${id}`);
   await idle(p);
-  await p.locator("main.main").getByRole("button", { name: "보관", exact: true }).click();
-  await p.locator("dialog[open]").getByRole("button", { name: "보관", exact: true }).click();
+  await p.locator("main.main").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
+  await p.locator("dialog[open]").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   await expect(p.locator("dialog[open]")).toHaveCount(0);
   for (const m of [...LISTS, "학생"]) { await top(p, m); await expect(row(p, NEW), `보관 뒤 ${m}`).toHaveCount(0); await expect(row(p, OLD), m).toHaveCount(1); }
 });

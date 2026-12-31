@@ -168,7 +168,7 @@ test("우수자 명단(내신 · 분석 관리 권한뿐): 보내기 단추가 �
   await expect(page.getByRole("table", { name: "우수자 명단" })).toBeVisible();
   await expect(bar.getByRole("button", { name: "이미지로 저장" })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "홈페이지로 보내기" })).toHaveCount(0);
-  const b = bar.getByRole("button", { name: "명단으로 홈페이지 보내기" });
+  const b = bar.getByRole("button", { name: "홈페이지에 명단 보내기" });
   await expect(b).toBeDisabled();
   await expect(b).toHaveAccessibleDescription(new RegExp(DENIED));
   await expect(page.locator("main").getByText(DENIED)).toBeVisible();
@@ -178,8 +178,8 @@ test("우수자 명단(내신 · 분석 관리 권한뿐): 보내기 단추가 �
 test("우수자 명단(관리 권한): 실제 이름을 켜도 가린 이름 미리 보기 · 동의 전 막힘 · 시험 서버 503 안내 · 보냄(이름·점수는 보내지 않음), 1440·390px", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHonor(page, "hp-adm@test.kr");
-  const main = page.locator(".main"), bar = page.locator(".head"), btn = bar.getByRole("button", { name: "명단으로 홈페이지 보내기" }); // 머리 주된 단추(항목 117)
-  await main.getByLabel("실제 이름 확인").check();
+  const main = page.locator(".main"), bar = page.locator(".head"), btn = bar.getByRole("button", { name: "홈페이지에 명단 보내기" }); // 머리 주된 단추(항목 117)
+  await main.getByLabel("이름 다 보기").check();
   await expect(main.getByRole("table", { name: "우수자 명단" })).toContainText("푸른솔");
   await expect(btn).toBeEnabled();
   await expect(btn).toHaveClass(/pri/); // 이 화면에서 끝내는 일 하나 = 머리 주된 단추
@@ -238,17 +238,17 @@ test("우수자(관리 권한): 홈페이지로는 명단 단추만(그림 보�
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHonor(page, "hp-adm@test.kr");
   const main = page.locator(".main"), bar = page.locator(".head");
-  await expect(bar.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toBeEnabled();
+  await expect(bar.getByRole("button", { name: "홈페이지에 명단 보내기" })).toBeEnabled();
   await expect(bar.getByRole("button", { name: "홈페이지로 보내기", exact: true })).toHaveCount(0);
   await expect(bar.getByRole("button", { name: "이미지로 저장" })).toHaveCount(0);
   await shot(page, "hp_06_우수자_명단단추만_1440");
   // 기준 점수 95(규격 밖) → 보내기 막힘, 90 으로 돌리면 다시 됨
   await main.getByLabel("기준 점수").fill("95");
   await main.getByLabel("기준 점수").press("Tab");
-  await expect(bar.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toBeDisabled();
+  await expect(bar.getByRole("button", { name: "홈페이지에 명단 보내기" })).toBeDisabled();
   await main.locator("[data-cut=full]").click(); // 만점 → 다시 누르면 90점 이상(95 는 먼저 만점으로)
   await main.locator("[data-cut=full]").click();
-  await expect(bar.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toBeEnabled();
+  await expect(bar.getByRole("button", { name: "홈페이지에 명단 보내기" })).toBeEnabled();
   // 서버가 받는 쪽 422 를 묶음·줄·칸·규칙 안내로 바꿔 돌려준다(서버 시험 명단 ⑤) — 화면은 그 글을 그대로 창 안 경고로 보여 준다
   const why = "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 곳: 고등 묶음 1번째 줄 학교 — 학교 이름 꼴이 아님(bad_row_school_form). 해당 내용을 고친 뒤 다시 보내 주세요.";
   await page.route(API, async (r: Route) => {
@@ -256,7 +256,7 @@ test("우수자(관리 권한): 홈페이지로는 명단 단추만(그림 보�
     if (b?.action !== "naesinPushHonorsList") return r.fallback();
     await r.fulfill({ status: 502, contentType: "application/json", headers: { "Access-Control-Allow-Origin": WEB }, body: JSON.stringify({ ok: false, error: why, code: "homepage_rejected" }) });
   });
-  await bar.getByRole("button", { name: "명단으로 홈페이지 보내기" }).click();
+  await bar.getByRole("button", { name: "홈페이지에 명단 보내기" }).click();
   const dlg = page.locator("dialog[open]");
   await dlg.getByRole("checkbox").check();
   await dlg.getByRole("button", { name: "보내기", exact: true }).click();

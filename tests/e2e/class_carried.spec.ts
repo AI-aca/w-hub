@@ -1,4 +1,4 @@
-// 실전특강: 결석 · 지각은 수업마다 셈(한 주에 같은 과목 수업이 둘) · '옮겨 온 횟수'(날짜 없는 지난 횟수) 넣기(원장님 12-28). 자료는 모두 지어낸 가상 자료.
+// 실전특강: 결석 · 지각은 수업마다 셈(한 주에 같은 과목 수업이 둘) · '날짜 모르는 지난 기록'(날짜 없는 지난 횟수) 넣기(원장님 12-28). 자료는 모두 지어낸 가상 자료.
 //   한 주 두 수업을 둘 다 결석 → 출결 90 · 학생 상세에서 횟수 넣기 → 새로 고쳐도 그대로 · 점수가 다시 셈됨 · 틀린 값은 저장 안 함 · 빠르게 이어 치기 · 두 사람이 같은 칸 → 묻기 · 서버 오류면 쓴 값 남음
 //   · 보기 권한은 글만 · 항목별 · 리포트에 따로 밝힘 · 바뀐 내역.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -13,7 +13,7 @@ test.beforeAll(resetDb);
 const S: J = {}, NAME = "가상횟수일", long = { timeout: 45_000 };
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const shot = shooter("class_carried");
-const cell = (p: Page, ko: string, sub = "가상대수") => p.getByLabel(`${NAME} ${sub} 옮겨 온 ${ko}`, { exact: true });
+const cell = (p: Page, ko: string, sub = "가상대수") => p.getByLabel(`${NAME} ${sub} 날짜 모르는 지난 ${ko}`, { exact: true });
 const comp = async (rq: APIRequestContext) => ((await call(rq, "evalClass", { term_id: S.term, class_id: S.cls })).rows as J[]).find((r) => r.student_id === S.stu)!.comp[S.sub];
 const put = async (p: Page, ko: string, v: string) => { await cell(p, ko).fill(v); await cell(p, ko).press("Tab"); };
 const open = (page: Page, who = "owner@test.kr") => openAs(page, who, `/#/weiz/class/${S.term}/dash/${S.cls}/${S.stu}`, 45_000);
@@ -54,7 +54,7 @@ test("준비: 가상 과정 · 한 주 두 수업 · 학생 둘 · 모의고사 
 test("넣기: 새로 고쳐도 그대로 · 점수가 다시 셈됨 · 이어 치기 · 틀린 값 · 서버 오류", async ({ page, request }) => {
   await open(page);
   const d = page.getByRole("dialog");
-  await expect(d.getByRole("heading", { name: /^옮겨 온 횟수/ })).toBeVisible(long);
+  await expect(d.getByRole("heading", { name: /^날짜 모르는 지난 기록/ })).toBeVisible(long);
   await box(page).locator("summary").click();
   await box(page).scrollIntoViewIfNeeded();
   await shot(page, "1_넣기_전");
@@ -63,7 +63,7 @@ test("넣기: 새로 고쳐도 그대로 · 점수가 다시 셈됨 · 이어 �
   await expect.poll(async () => (await comp(request)).car, long).toEqual({ abs: 2, late: 1, book: 1, beh: 3 });
   const c = await comp(request);
   expect([c.attendance, c.textbook, c.attitude]).toEqual([78, 95, 91]);
-  await expect(box(page).locator("summary")).toHaveText("가상대수 결석 2 · 지각 1 · 교재 미지참 1 · 태도 지적 3", long);
+  await expect(box(page).locator("summary")).toHaveText("가상대수 결석 2번 · 지각 1번 · 교재 미지참 1번 · 태도 지적 3번", long);
   await expect(d.locator("tr", { hasText: "가상대수" }).first()).toContainText("78.0", long);
   await shot(page, "2_넣은_뒤");
   await put(page, "결석", "1.5");
@@ -105,7 +105,7 @@ test("다른 분이 먼저 고친 칸은 덮지 않고 묻기 · 비우면 0 · 
 
 test("보기 권한은 글만 · 항목별 출결 · 리포트에 따로 밝힘 · 390", async ({ page, request }) => {
   await open(page, "seer@test.kr");
-  const t = page.getByRole("table", { name: "옮겨 온 횟수" });
+  const t = page.getByRole("table", { name: "날짜 모르는 지난 기록" });
   await expect(t).toContainText("가상대수", long);
   await expect(t.locator("input")).toHaveCount(0);
   await expect(t.locator("tbody tr"), "횟수가 있는 과목만").toHaveCount(1);
