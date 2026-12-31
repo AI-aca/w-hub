@@ -146,7 +146,7 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await expect(sheet.locator(".dh .note")).toContainText("강나래"); // 상세가 바뀐 뒤에 고른다
   await page.getByLabel("1지망").selectOption({ label: "경기과학고" });
   await expect(rows.filter({ hasText: "강나래" }).locator("td").last().locator(".chip")).toHaveText("안전");
-  await expect(page.locator(".kpi", { hasText: "1지망 안전선 통과" })).toContainText("1명");
+  await expect(page.locator(".kpi", { hasText: "1지망 안전선 통과" })).toContainText(/1명.*1지망 넣은 \d+명 가운데/s);
   await expect(page.locator("table.t", { hasText: "영재학교" }).first()).toBeVisible();
   await expect(page.locator("table.t", { hasText: "영재학교" }).first()).toContainText("커트라인 없음"); // 줄이 없는 학교
   await page.locator(".content").evaluate((el) => { el.scrollTop = 0; });

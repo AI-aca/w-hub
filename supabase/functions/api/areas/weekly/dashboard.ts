@@ -181,7 +181,7 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
     students: students as unknown as { student_id: string; name: string; name_no: number }[],
     records: records as unknown as Rec[], reviews: reviews as unknown as Review[],
     carried: P.carried, // 날짜가 없으므로 upto 와 상관없이 그 학기 전체에 더한다
-    exam: { rounds: W.rounds.filter((x) => P.picked || x.date <= upto).map((x) => x.round), of: W.ofEval, areasOf: W.areasEval, badOf: (no, sid) => badTook(W.statsOf(no), sid) },
+    exam: { none: !P.picked && !W.rounds.some((x) => x.has || (x.date && x.date <= todayKST())), rounds: W.rounds.filter((x) => P.picked || x.date <= upto).map((x) => x.round), of: W.ofEval, areasOf: W.areasEval, badOf: (no, sid) => badTook(W.statsOf(no), sid) },
     subjectsOf,
   });
 }

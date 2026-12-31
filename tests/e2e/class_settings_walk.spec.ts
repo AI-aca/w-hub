@@ -56,6 +56,8 @@ test("평가·경보 기준: 틀린 값 · 합 100 · [저장] · 새로 고침 
   const save = page.getByRole("button", { name: "저장", exact: true });
   const vals = async () => Promise.all((await w.all()).map((x) => x.inputValue()));
   S.w0 = await vals();
+  const drop0 = page.getByRole("button", { name: "고친 것 버리기" });
+  await expect(drop0, "고친 것이 없으면 꺼짐").toBeDisabled();
   await shot(page, "01_평가기준_처음");
 
   // 1) 합이 100 이 아니면 [저장]이 꺼지고 까닭이 보임
@@ -80,6 +82,7 @@ test("평가·경보 기준: 틀린 값 · 합 100 · [저장] · 새로 고침 
   expect([neg.ok, neg.error], "서버도 칸 이름으로 막음").toEqual([false, "항목 가중치 교재 칸은 0~100 사이 수로 넣어 주세요."]);
   await page.getByRole("button", { name: "고친 것 버리기" }).click();
   expect(await vals(), "고친 것 버리기 → 처음 값").toEqual(S.w0);
+  await expect(drop0, "버리면 다시 꺼짐").toBeDisabled();
 
   // 3) 바른 값: 첫 칸 +5, 마지막 칸 -5(합 100 그대로) → [저장] → 확인 창(학기 · 학생 수) → [취소]면 저장 안 함 → 다시 [저장] → [바꾸기]
   expect(S.used?.students, "보통 묶음에 기록이 있는 학생").toBeGreaterThan(0);
