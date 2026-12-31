@@ -14,6 +14,7 @@ import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classCond, setupGo } from "./cond";
 import { viewTabs } from "./inner";
+import { trashDialog } from "./report_trash";
 import { classLogButton } from "./log";
 import { dlabel, S } from "./state";
 import { weeklyDirty } from "./week_state";
@@ -63,7 +64,7 @@ export function reportListMain(app: App): TemplateResult {
   // 단추마다 칸 하나(원장님: "단추가 2개씩 같은 열에 들어가지 않게")
   const more = (s: RSet) => html`<td class="nw"><button class="btn sm" aria-label=${`${s.name} 범위 고치기`} @click=${() => makeDialog(app, d!, s)}>범위 고치기</button></td><td class="nw"><button class="btn sm bad" aria-label=${`${s.name} 삭제`} @click=${() => void remove(app, s)}>삭제</button></td>`;
   return html`${head({ cond: classCond(app, { summary: "만든 리포트", lead: viewTabs(app, "report", "report") }), title: "학생 리포트", primary: ad ? make : undefined,
-    actions: classLogButton(app, "report", () => { setsAgain(); app.redraw(); }, { course: true }) })}
+    actions: html`${can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => trashDialog(app)}>삭제한 리포트</button>` : nothing}${classLogButton(app, "report", () => { setsAgain(); app.redraw(); }, { course: true })}` })}
   <div class="content">${err ?? (!d ? html`<div class="loading">불러오는 중…</div>` : !d.classes.length ? html`<div class="empty">반이 없습니다.${setupGo(app, "반")}</div>`
     : !d.sets.length && !d.old.length ? html`<div class="card"><div class="empty" data-testid="rp-none"><b>아직 만든 리포트가 없습니다.</b>
       <p>${ad ? "[리포트 만들기]에서 어느 주부터 어느 주까지의 기록으로 낼지, 어느 모의고사를 넣을지, 누구 것을 만들지 고릅니다. 만들어도 학부모에게 나가는 것은 없습니다." : "리포트는 실전특강 성적 입력 권한이 있는 선생님이 만듭니다."}</p></div></div>`
@@ -73,18 +74,13 @@ export function reportListMain(app: App): TemplateResult {
       ${d.old.map((o) => html`<tr><td><a class="lnk" href=${href(app.ws, "class", String(S.termId), "report", String(d.classes[0].id), o.no ? String(o.no) : "nov")}>${o.name}</a></td><td>${o.no ? "전에 정한 묶음" : "모의고사만"}</td><td>${mocksText(d, o.mock_ids)}</td><td>전체</td><td>-</td><td>-</td><td>-</td>${ad ? html`<td>-</td><td>-</td>` : nothing}</tr>`)}</tbody></table></div></div>`)}</div>`;
 }
 
-/** 삭제하면 잃는 것: 고친 글이 있는 학생 수 · 총평 · 실행 계획 건수 */
-interface Lose { n: number; texts: number; plans: number }
+/** 삭제 = 목록에서 감추기(글은 남음). 되살리기 · 정말 삭제는 관리 권한의 [삭제한 리포트] 창(report_trash.ts) */
 async function remove(app: App, s: RSet): Promise<void> {
-  const parts = (x: Lose) => [x.texts && `총평 ${x.texts}건`, x.plans && `실행 계획 ${x.plans}건`].filter(Boolean).join(" · ");
-  const msg = (x: Lose) => `${s.name}(${rangeText(s)} · 학생 ${s.n}명)을 목록에서 삭제합니다. ${x.n ? `선생님들이 손으로 고친 학생 ${x.n}명의 글(${parts(x)})도 함께 삭제됩니다. 되살리는 단추는 없고, 글은 [바뀐 내역]에서 다시 읽을 수 있습니다.` : "손으로 고친 총평 · 실행 계획은 없습니다."} 점수와 수업 기록은 그대로입니다.${s.sent ? ` 보낸 날을 적은 학생 ${s.sent}명의 기록은 남지만, 발송 기록 화면에서 이 리포트를 고를 수 없게 됩니다.` : ""}`;
-  let x0: Lose = { n: s.edited, texts: s.texts ?? 0, plans: s.plans ?? 0 };
-  if (!(await ask("리포트를 삭제할까요?", msg(x0), "삭제"))) return;
+  const parts = [s.texts && `총평 ${s.texts}건`, s.plans && `실행 계획 ${s.plans}건`].filter(Boolean).join(" · ");
+  const msg = `${s.name}(${rangeText(s)} · 학생 ${s.n}명)을 목록에서 삭제합니다. ${s.edited ? `선생님들이 손으로 고친 학생 ${s.edited}명의 글(${parts})도 함께 보이지 않게 됩니다. ` : ""}${s.sent ? `학부모께 보낸 날을 적은 학생이 ${s.sent}명 있습니다. ` : ""}실전특강 성적 관리 권한이 있는 선생님이 [삭제한 리포트]에서 되살릴 수 있습니다. 점수와 수업 기록은 그대로입니다.`;
+  if (!(await ask("리포트를 삭제할까요?", msg, "삭제"))) return;
   try {
-    const send = () => api<{ ask?: number; texts?: number; plans?: number; conflict?: boolean; gone?: boolean }>("reportSetDelete", { term_id: s.term_id, no: s.no, ver: s.ver, sure: x0.n > 0, seen: `${x0.n}|${x0.texts}|${x0.plans}` });
-    let x = await send();
-    // 묻는 사이 글이 늘었거나, 합칠 때 안 보이게 남긴 글이 있으면 그 수로 다시 묻는다
-    while (x.ask) { x0 = { n: x.ask, texts: x.texts ?? 0, plans: x.plans ?? 0 }; if (!(await ask("리포트를 삭제할까요?", msg(x0), "삭제"))) { setsAgain(); app.redraw(); return; } x = await send(); }
+    const x = await api<{ conflict?: boolean; gone?: boolean }>("reportSetDelete", { term_id: s.term_id, no: s.no, ver: s.ver });
     toast(x.conflict ? "그사이 다른 분이 이 리포트를 고쳐 삭제하지 않았습니다. 다시 확인해 주세요." : x.gone ? "이미 삭제된 리포트입니다." : "리포트를 삭제했습니다.", x.conflict ? "bad" : "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   setsAgain(); app.redraw();

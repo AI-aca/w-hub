@@ -111,8 +111,8 @@ export default [
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
       const k = numIn(body.k, "차수", 0);
-      const plans = await tx`select student_id::text as student_id, line, title, academy, home, goal, ver from class.report_plans
-                             where term_id = ${t.id} and k = ${k} order by student_id, line`;
+      const plans = await tx`select student_id::text as student_id, line, title, academy, home, goal, ver from class.report_plans p
+                             where term_id = ${t.id} and k = ${k} and not exists (select 1 from class.report_sets s where s.term_id = p.term_id and s.no = p.k and s.deleted_at is not null) order by student_id, line`;
       const g = await guideTexts(tx, t.course_id, t.id);
       return { ok: true, plans, guide: g.term || g.course, sends: (await sendsOf(tx, t.id, "report")).filter((s) => Number(s.k) === k) };
     },

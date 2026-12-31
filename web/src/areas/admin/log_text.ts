@@ -52,6 +52,7 @@ const KEY_BY_ACTION: Record<string, Record<string, string>> = {
   "문항 분석 선택 목록 저장": { n: "항목 수" }, "AI 지시문 저장": { key: "지시문" }, "AI 지시문 되돌리기": { key: "지시문", from: "되돌리기 전 버전" }, "진도 주차 삭제": { no: "주차 번호" }, "모의고사 응시자 넣기": { added: "넣은 학생 수" },
   "공통면접질문 저장": { school_year: "학년도", school: "학교", count: "질문 수", exclude_common: "전체 공통 빼기", removed: "삭제한 질문" },
   "학생 리포트 만들기": { no: "리포트 번호", from: "시작", to: "끝", mocks: "넣은 시험 수", mocks_only: "모의고사만", target: "누구 것", students: "학생 수", merged: "합친 리포트 번호", hidden: "글 하나가 안 보이게 된 학생 수" }, "학생 리포트 범위 고치기": { no: "리포트 번호", from: "시작", to: "끝", mocks: "넣은 시험 수", mocks_only: "모의고사만", target: "누구 것", students: "학생 수", merged: "합친 리포트 번호" },
+  "학생 리포트 되살림": { no: "리포트 번호" }, "학생 리포트 정말 삭제": { no: "리포트 번호", edited: "고친 글이 있던 학생 수", texts: "삭제한 총평 수", plans: "삭제한 실행 계획 수" },
   "학생 리포트 삭제": { no: "리포트 번호", edited: "고친 글이 있던 학생 수", texts: "삭제한 총평 수", plans: "삭제한 실행 계획 수" },
   "리포트에 넣는 모의고사 저장": { from: "바꾸기 전 리포트", periods: "새 리포트", no: "리포트 번호", n: "넣은 시험 수" },
 };
