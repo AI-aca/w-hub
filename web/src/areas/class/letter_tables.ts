@@ -72,6 +72,6 @@ export function timeTables(cls: Klass[], mocks: MockDay[]): TemplateResult {
       }));
     })}</div>`;
   }
-  if (!t.slots.length) return html`<p class="note">요일 틀이 없습니다.</p>`;
+  if (!t.slots.length) return html`<p class="note">요일별 시간표가 없습니다.</p>`;
   return html`${table("시간표", "", t.slots.map((x) => ({ when: `${WD[x.weekday]} ${x.start_t}~${x.end_t}`, cells: cls.map((c) => [cellText(x.cells.find((y) => y.class_id === c.id))].filter(Boolean)) })))}`;
 }
