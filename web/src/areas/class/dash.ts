@@ -157,6 +157,8 @@ function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: str
   });
 }
 
+/** 긴 학교 이름(인천과학예술영재학교)은 칸이 좁을 때만 '영재학교' 앞에서 줄이 나뉜다 — 한 낱말이 칸을 붙잡아 글꼴이 넓은 컴퓨터의 1280 에서 표가 넘쳤다 */
+const wbSchool = (x: string) => x.split(/(?<=\S)(?=영재학교)/).map((p, i) => (i ? html`<wbr>${p}` : p));
 /** 관리 대상 칸에 적는 까닭(관리 대상 표의 종류와 같은 말 — care.ts KIND) */
 /** 합격선과의 차이: 숫자면 '점'까지('+3.2점'), 글이면 그대로('0.1 미만 모자람') */
 const gapPt = (m: number | null | undefined): string => lineGap(m ?? null).replace(/\d$/, "$&점");
@@ -227,7 +229,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   // 학생 상세 = '성적 자세히' 칸의 단추 [자세히](한 줄이어야 1280 에서 표가 상자 안에 든다. 줄 누르기 없음 — 틀 기준 12-20: 이름은 학생 요약, 같은 곳 두 번째 길 없음). 닫으면 커서가 이 링크로 돌아옴
   const see = (r: EvRow) => html`<a class="btn sm" href=${`${base}/${encodeURIComponent(r.student_id)}`} data-act="detail" aria-label=${`${r.name} 성적 자세히`}
     @click=${(e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); choose(r.student_id, e.currentTarget as HTMLElement); }}>자세히</a>`;
-  const h1 = (r: EvRow) => !r.hope1 ? html`<span class="note">${noHope(r)}</span>${partTag(r.rec?.part, r.trend)}` : r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${r.hope1}${r.h1.m == null ? "" : ` · 합격선 ${gapPt(r.h1.m)}`}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
+  const h1 = (r: EvRow) => !r.hope1 ? html`<span class="note">${wbSchool(noHope(r))}</span>${partTag(r.rec?.part, r.trend)}` : r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${wbSchool(r.hope1)}${r.h1.m == null ? "" : ` · 합격선 ${gapPt(r.h1.m)}`}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
   const nPart = list.filter((r) => r.mockPart?.length).length;
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
   const near = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m < 0 && r.h1.m >= -10).length;
