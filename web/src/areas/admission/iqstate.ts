@@ -5,6 +5,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, every, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import type { AnnotView } from "./annot_layout";
+import { stuSlot } from "../../shell/stuslot";
 
 export type IqKind = "ps" | "record";
 export const IQ_KO: Record<IqKind, string> = { ps: "자소서", record: "생기부" };
@@ -72,6 +73,7 @@ function firstKind(d: IqResp): IqKind {
   if (d.sets.some((s) => s.kind === "ps")) return "ps";
   return d.sets.some((s) => s.kind === "record") ? "record" : "ps";
 }
+const total = (d: IqResp): number => d.sets.reduce((a, s) => a + s.questions.length, 0);
 /** 지금 질문 묶음 중 학생이 답을 쓴 질문 수(빈 답 제외) */
 export const answered = (k: IqKind): number => (setOf(k)?.questions ?? []).filter((q) => (answerOf(k, q.title)?.answer ?? "").trim()).length;
 /** 링크를 이 탭에서 여는 누름인지(Ctrl·⌘·Shift·Alt 누름·왼쪽 아닌 단추 = 새 탭·새 창 → 이 탭에 고른 상태를 남기지 않음, PR #143 확인 검수 낮음) */
@@ -96,6 +98,7 @@ export async function load(app: App, tid: number): Promise<void> {
     if (Q.tid !== tid) { stopAll(); Object.assign(Q, { sel: "", kind: w?.kind ?? firstKind(d), basis: w?.basis ?? firstBasis(d) }); }
     else if (w) Object.assign(Q, { sel: "", kind: w.kind, ...(w.basis !== null ? { basis: w.basis } : {}) });
     if (w) dropWant();
+    if (Q.tid === tid && Q.data && total(Q.data) !== total(d)) stuSlot.changed?.(d.student.id); // 만들기 · 삭제 뒤: 탭 이름 아래 '질문 N개'도 새로(만들기는 서버에서 끝나 저장 수로는 모른다)
     Q.tid = tid; Q.data = d; Q.err = ""; Q.loads++;
     for (const j of d.jobs) if (!Q.jobs[jobKey(j.kind, j.basis ?? "")]) watch(app, j.kind, j.basis ?? "", j.id);
   } catch (e) {

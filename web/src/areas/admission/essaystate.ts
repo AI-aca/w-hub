@@ -157,7 +157,7 @@ export async function load(app: App, tid: number, sent: Sent = { texts: [], fbs:
     const fresh = E.tid !== tid;
     if (fresh) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { texts: {}, fbs: {}, jobs: {}, key: "", school: "", hist: "", sel: null, tab: "fb", st: "", stMsg: "" }); }
     if (fresh || !E.data) { E.base = d.base; E.fbVer = {}; } else keepSeen(d, sent);
-    if (!fresh && schools().map((s) => s.name).join() !== schoolsOf(d).map((s) => s.name).join()) stuSlot.changed?.(d.student.id); // 탭 줄의 지원학교도 새로
+    if (!fresh && E.data && (E.data.base !== d.base || schools().map((s) => s.name).join() !== schoolsOf(d).map((s) => s.name).join())) stuSlot.changed?.(d.student.id); // 탭 줄의 지원학교 · '저장 월.일'도 새로
     const was = !fresh && ofNow(); // 보던 문항이 지원학교 문항이었는지
     E.tid = tid; E.data = d; E.just = {}; E.justFb = {}; E.err = ""; E.loads++; ok = true;
     if (fresh && E.pref) pickKind(E.pref);
