@@ -205,10 +205,15 @@ jobs:
           docker run -d --name pg --user postgres -e POSTGRES_HOST_AUTH_METHOD=trust -e FAKETIME_DISABLE_SHM=1 -e LD_PRELOAD=$LIB -e FAKETIME="+${SHIFT}s" -e FAKETIME_DONT_FAKE_MONOTONIC=1 -p 5433:5432 pgclk >/dev/null
           for i in $(seq 1 60); do docker exec -e LD_PRELOAD= pg pg_isready -U postgres -h localhost >/dev/null 2>&1 && break; sleep 1; done; echo "DB 기다린 초 $i"; docker ps -a --format '{{.Names}} {{.Status}}'; docker logs pg 2>&1 | tail -15
           psql -q -v ON_ERROR_STOP=1 -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; create role authenticated nologin; end if; end \$\$;"
-          export FAKETIME_DISABLE_SHM=1 LD_PRELOAD=$LIB FAKETIME="+${SHIFT}s" FAKETIME_DONT_FAKE_MONOTONIC=1
-          want="${{ inputs.day }}"
-          D=$(psql -Atc "select (now() at time zone 'Asia/Seoul')::date"); N=$(node -e "console.log(new Date(Date.now()+324e5).toISOString().slice(0,10))"); E=$(npx deno eval "console.log(new Date(Date.now()+324e5).toISOString().slice(0,10))")
-          C=$(node -e "const{chromium}=require('@playwright/test');(async()=>{const b=await chromium.launch();const p=await b.newPage();console.log(await p.evaluate(()=>new Date(Date.now()+324e5).toISOString().slice(0,10)));await b.close()})()")
+          # DB 만 libfaketime. 시험 · 서버 · 브라우저는 자바스크립트 날짜만 옮긴다(넷 모두 libfaketime 이면 5배 느려 시간 초과로 짐 — 실행 53011362800)
+          export CLK_OFF=$((SHIFT * 1000)); want="${{ inputs.day }}"
+          { echo "globalThis.CLK_OFF=$CLK_OFF;"; cat tests/local/clk.js; } > web/public/clk.js
+          sed -i 's#<script type="module" src="/src/main.ts">#<script src="/clk.js"></script>\n&#' web/index.html; grep -c 'clk.js' web/index.html
+          sed -i '1i import "./clk.js";' tests/local/serve.ts
+          export NODE_OPTIONS="--import file://$PWD/tests/local/clk.js"
+          D=$(psql -Atc "select (now() at time zone 'Asia/Seoul')::date"); N=$(node -e "console.log(new Date(Date.now()+324e5).toISOString().slice(0,10))")
+          echo 'import "./clk.js"; console.log(new Date(Date.now()+324e5).toISOString().slice(0,10));' > tests/local/clk_see.ts; E=$(cd tests/local && npx deno run -A clk_see.ts)
+          C=$(node -e "const{chromium}=require('@playwright/test');(async()=>{const b=await chromium.launch();const p=await b.newPage();await p.addScriptTag({path:'web/public/clk.js'});console.log(await p.evaluate(()=>new Date(Date.now()+324e5).toISOString().slice(0,10)));await b.close()})()")
           echo "오늘로 보이는 날: DB $D · 시험 $N · 서버 $E · 브라우저 $C (바란 날 $want)"
           [ "$D|$N|$E|$C" = "$want|$want|$want|$want" ] || { echo "::error::시계가 옮겨지지 않은 곳이 있음"; exit 1; }
           bash tests/local/db_reset.sh
