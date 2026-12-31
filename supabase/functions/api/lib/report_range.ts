@@ -12,7 +12,7 @@ import { fail } from "./util.ts";
 
 export interface RSet {
   term_id: number; no: number; name: string; mocks_only: boolean; from_term_id: number | null; from_on: string | null; to_on: string | null; mock_ids: number[];
-  /** 시작 주 · 끝 주의 이름(0063). from_on · to_on 은 읽을 때 그 주의 지금 첫 수업 날 · 마지막 수업 날로 맞춘 것 */ from_week: string | null; to_week: string | null; /** 그 주가 시간표에 없음 — 저장된 날짜로 본다 */ from_gone?: boolean; to_gone?: boolean;
+  /** 시작 주 · 끝 주의 이름(0062). from_on · to_on 은 읽을 때 그 주의 지금 첫 수업 날 · 마지막 수업 날로 맞춘 것 */ from_week: string | null; to_week: string | null; /** 그 주가 시간표에 없음 — 저장된 날짜로 본다 */ from_gone?: boolean; to_gone?: boolean;
   target: "all" | "class" | "student"; class_ids: number[]; student_ids: string[]; /** 명단(student_ids)과 반을 정한 날(0053). 없으면 대상 · 끝 주로 본다 */ class_on: string | null; ver: number;
 }
 export interface TermWeeks { id: number; name: string; starts_on: string | null; ends_on: string | null; weeks: { label: string; from: string; to: string; /** 기록이 있음 */ rec: boolean }[] }
@@ -29,7 +29,7 @@ export async function courseWeeks(tx: Tx, courseId: number): Promise<TermWeeks[]
   });
 }
 
-/** 학기의 한 주: 이름으로 찾고, 이름을 모르면(0063 전에 만든 리포트) 그 날이 든 주 */
+/** 학기의 한 주: 이름으로 찾고, 이름을 모르면(0062 전에 만든 리포트) 그 날이 든 주 */
 export const weekAt = (terms: TermWeeks[], termId: number | null, label: string | null | undefined, on: string | null) => {
   const L = terms.find((t) => t.id === termId)?.weeks ?? [];
   return label ? L.find((w) => w.label === label) : on ? L.find((w) => w.from <= on && on <= w.to) : undefined;
