@@ -184,6 +184,8 @@ async function twoPages(browser: Browser, path: string, aWho: [string, string], 
 /** 고르는 창의 단추: 390 에서는 위아래로 놓여 모두 창 안(높이 44 이상), 1280 · 1707 은 세로로 놓는 규칙이 없을 때와 한 픽셀도 다르지 않음 */
 async function pickFits(page: Page): Promise<void> {
   const was = page.viewportSize()!, dlg = page.locator("dialog[open]"), row = dlg.locator(".df");
+  /** 다 뜬 창의 사진: 이어서 찍은 둘이 같을 때의 것(폭을 바꾼 바로 뒤의 그리는 도중을 견주지 않게) */
+  const still = async () => { let a = await dlg.screenshot({ animations: "disabled", caret: "hide" }); await expect.poll(async () => { const b = await dlg.screenshot({ animations: "disabled", caret: "hide" }), same = b.equals(a); a = b; return same; }).toBe(true); return a; };
   for (const w of [390, 1280, 1707]) {
     await page.setViewportSize({ width: w, height: 844 });
     const box = await dlg.evaluate((d) => { const r = d.getBoundingClientRect(); return { l: r.left, r: r.right, b: [...d.querySelectorAll(".df .btn")].map((x) => { const q = x.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom }; }) }; });
@@ -191,9 +193,9 @@ async function pickFits(page: Page): Promise<void> {
     for (const q of box.b) { expect(q.l).toBeGreaterThanOrEqual(Math.max(0, box.l)); expect(q.r).toBeLessThanOrEqual(Math.min(w, box.r)); }
     await snap(page, `c10_고르는창_${w}`);
     if (w === 390) { expect(box.b[1].t).toBeGreaterThanOrEqual(box.b[0].b); for (const q of box.b) expect(q.b - q.t).toBeGreaterThanOrEqual(44); continue; }
-    const now = await dlg.screenshot({ animations: "disabled", caret: "hide" });
+    const now = await still();
     await row.evaluate((e) => e.classList.remove("df-pick"));
-    const plain = await dlg.screenshot({ animations: "disabled", caret: "hide" });
+    const plain = await still();
     await row.evaluate((e) => e.classList.add("df-pick"));
     expect(now.equals(plain)).toBe(true);
   }
