@@ -160,7 +160,7 @@ test("학생 입력 + 입시 입력(관리 아님): 입시 메뉴의 [+ 학생 �
   await expect(page.getByRole("button", { name: "다른 학년도 입시 등록" })).toBeVisible();
   await expect(page.getByRole("button", { name: "끝냄", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "명단에서 빼기", exact: true })).toHaveCount(0);
-  await expect(page.locator("main")).toContainText("입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다.");
+  await expect(page.locator("main")).toContainText("여기서 입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다. 입시 관리 권한이 있으면 지원·합격의 '지원학교 · 담당' 창에서 할 수 있습니다.");
 });
 
 test("좁은 화면(390px): 한 줄의 칸이 아래로 접히고 옆으로 넘치지 않음", async ({ page }) => {
