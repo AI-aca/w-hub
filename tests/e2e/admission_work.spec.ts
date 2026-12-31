@@ -92,8 +92,8 @@ test("준비: 영역 켜기(시험 DB 만)·가상 학생 5명(내신만 · 내�
 test("[학생] 메뉴: '입시 관리'·'생기부 진단만' 구분 · 내신만 학생은 입시 구분 없음 · 머리·입시 탭", async ({ page }) => {
   await open(page, "/#/weiz/students");
   const pick = page.getByRole("combobox", { name: "구분", exact: true });
-  await expect(pick.locator("option[value=manage]")).toHaveText("입시 관리 3");
-  await expect(pick.locator("option[value=record]")).toHaveText("생기부 진단만 1");
+  await expect(pick.locator("option[value=manage]")).toHaveText("입시 관리 · 3명");
+  await expect(pick.locator("option[value=record]")).toHaveText("생기부 진단만 · 1명");
   await pick.selectOption("record");
   await expect(page.locator(".main table")).toContainText("가상생기부만");
   await expect(page.locator(".main table")).not.toContainText("가상내신관리");
@@ -110,7 +110,7 @@ test("[학생] 메뉴: '입시 관리'·'생기부 진단만' 구분 · 내신�
   await expect(page.getByLabel("학생 구분").locator(".ch")).toContainText("내신");
   await page.goto(`/#/weiz/students/${S.RN}/apply`); // 생기부 진단만: 지원·합격 탭은 '대상 아님'
   await expect(page.locator(".head .tabs a[data-tab=apply]")).toHaveClass(/\bdim\b/);
-  await expect(page.locator(".head .tabs a[data-tab=apply]")).toContainText("대상 아님");
+  await expect(page.locator(".head .tabs a[data-tab=apply]")).toContainText("생기부 진단만");
   const card = page.locator(".content");
   await expect(card).toContainText("생기부 진단만 하는 학생입니다");
   await expect(card.getByText("지원·합격", { exact: true })).toHaveCount(0);
@@ -164,12 +164,12 @@ test("학생 한 명: 생기부 진단만이면 자소서·면접 탭은 흐리�
   // 학생 한 명 화면은 사이트에 하나(차례 4-2): 탭은 자리를 지키고 흐리게(뼈대 확정 3절), 점수 근거는 [생기부] 탭 안의 보기
   const tab = (k: string) => page.locator(`.head .tabs a[data-tab=${k}]`);
   await expect(page.getByRole("group", { name: "생기부 보기" }).getByRole("button", { name: "점수 근거" })).toBeVisible();
-  for (const k of ["essay", "interview"]) { await expect(tab(k)).toHaveClass(/\bdim\b/); await expect(tab(k)).toContainText("대상 아님"); }
+  for (const k of ["essay", "interview"]) { await expect(tab(k)).toHaveClass(/\bdim\b/); await expect(tab(k)).toContainText("생기부 진단만"); }
   await shot(page, "05_학생_생기부만_탭");
   const box = page.getByRole("button", { name: /자소서 · 면접도 쓰기|생기부 진단만 하기/ });
   await expect(box).toHaveText("자소서 · 면접도 쓰기");
   await box.click();
-  for (const k of ["essay", "interview"]) await expect(tab(k)).not.toContainText("대상 아님"); // 켠 뒤 학생 화면 요약을 새로 받음
+  for (const k of ["essay", "interview"]) await expect(tab(k)).not.toContainText("생기부 진단만"); // 켠 뒤 학생 화면 요약을 새로 받음
   await expect(page.locator(".head")).toContainText("저장");
   // 끌 때: 확인 창 글(자료 n건은 그대로 남고 목록에서만 빠짐 · 학생 링크도 닫힘) → 취소하면 그대로
   await page.goto(`/#/weiz/record/${S.MN}`);
@@ -185,7 +185,7 @@ test("학생 한 명: 생기부 진단만이면 자소서·면접 탭은 흐리�
   await page.goto(`/#/weiz/record/${S.RN}`);
   await page.getByRole("button", { name: /생기부 진단만 하기/ }).click();
   await page.getByRole("dialog", { name: "입시 관리 끄기" }).getByRole("button", { name: "생기부 진단만으로" }).click();
-  await expect(tab("essay")).toContainText("대상 아님");
+  await expect(tab("essay")).toContainText("생기부 진단만");
 });
 
 test("3학년 1학기까지 진단: 진단 결과표(학부모용·선생님용)에 '남은 학기( )'·'+0점' 같은 깨진 칸 없음 · 점수 근거 30카드 · 올리기의 반영 학기는 빈 칸에서 시작", async ({ page }) => {
@@ -280,7 +280,7 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await expect(page.getByRole("tablist", { name: "예상질문 종류" })).toHaveCount(0);
   await box.getByRole("link", { name: "학생 화면으로" }).click();
   await expect(page).toHaveURL(new RegExp(`#/weiz/record/${S.RN}(\\?.*)?$`)); // [학생 화면으로] = 학생 화면 [생기부] 탭(essay·interview/<학생> 은 끈 학생에게 '대상 아님' 탭 — #193 검수 5)
-  await expect(page.locator(".head").getByRole("tab", { name: "생기부 진단" })).toBeVisible();
+  await expect(page.locator(".head").getByRole("tab", { name: /^생기부 진단 \d/ })).toBeVisible();
 
   // 진단 전: '가상내신관리'는 생기부 파일이 없음 → 진단 전으로 세지 않고 '생기부 없음'
   await page.goto("/#/weiz/record");
@@ -331,7 +331,7 @@ test("왼쪽 명단 거르기: 입시 목록의 칩 거름을 이어받음(거�
   const side = page.locator(".side"), grp = side.locator("nav.s2 .grp"), items = side.locator("nav.s2 a.item");
   await expect(items.first()).toBeVisible();
   await expect(side.getByRole("combobox", { name: "명단 상태" })).toHaveCount(0);
-  await expect(grp).not.toContainText("목록 거름");
+  await expect(grp).not.toContainText("만 보는 중");
 
   // 입시 [생기부] 목록에서 '생기부 없음' 칩 → 그 줄을 열면 왼쪽 명단 = 칩이 건 학생만 + 거름 한 줄
   await page.goto("/#/weiz/record");
@@ -344,8 +344,8 @@ test("왼쪽 명단 거르기: 입시 목록의 칩 거름을 이어받음(거�
   await expect(items).toHaveCount(n);
   const pick = side.getByRole("combobox", { name: "명단 상태" });
   await expect(pick).toHaveValue("");
-  await expect(pick.locator("option:checked")).toHaveText(`목록 거름: 생기부 없음 (${n})`);
-  await expect(side.getByRole("button", { name: "전체 보기" }), "[전체 보기]는 고르기의 '상태 전체'와 같은 일이라 두지 않음").toHaveCount(0);
+  await expect(pick.locator("option:checked")).toHaveText(`생기부 없음만 보는 중 · ${n}명`);
+  await expect(side.getByRole("button", { name: "전체 보기" }), "[전체 보기]는 고르기의 '모든 상태'와 같은 일이라 두지 않음").toHaveCount(0);
   await clean(page, "왼쪽 명단 상태 고르기(화면_기준 6-2 ② 예외)");
   // 예외는 그 고르기 하나만: 왼쪽에 다른 select · data-roster 를 단 input 을 넣으면 지금처럼 '왼쪽_조건칸'
   await page.evaluate(() => { const s1 = document.querySelector(".side .stu-flt")!; const a = document.createElement("select"); a.setAttribute("aria-label", "시험 고르기"); a.innerHTML = "<option>가</option>";
@@ -356,7 +356,7 @@ test("왼쪽 명단 거르기: 입시 목록의 칩 거름을 이어받음(거�
   await page.evaluate(() => { for (const n of document.querySelectorAll(".side [aria-label^='시험 ']")) n.remove(); });
   await expect(page.locator(".loading")).toHaveCount(0);
   await shot(page, "14_왼쪽명단_목록거름");
-  // '상태 전체' = 칩을 뺀 그 목록 · '진단 끝' = 진단한 학생만 — 지금 학생(진단 없음)은 명단 밖이라 맨 위에 따로 한 줄
+  // '모든 상태' = 칩을 뺀 그 목록 · '진단 끝' = 진단한 학생만 — 지금 학생(진단 없음)은 명단 밖이라 맨 위에 따로 한 줄
   await pick.selectOption("*");
   expect(await items.count()).toBeGreaterThan(n);
   await pick.selectOption("done");

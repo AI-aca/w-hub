@@ -385,6 +385,8 @@ Deno.test({ name: "담당 강사: 과학 반 옮기기는 지금 과학 반에 �
 Deno.test({ name: "새 학기: 과학 반 예정 · 인원 · 미리 보기 · 적용(과학만 바뀌는 학생 · 비우는 학생) · 두 번 적용해도 그대로", ...opts, fn: async () => {
   const [p, q] = [w.students[15], w.students[16]], next = { term_id: w.terms[0], next_term_id: I.t2 };
   ok200(await move(q, { what: "sci", to_class: I.W4, kind: "기타", on_date: day(-9) }));
+  const g = w.students[17], gone = (await enr(g)).class_id as number, gsci = gone === I.W4 ? I.W3 : I.W4; // 예정을 넣지 않을 학생(과학 반이 다름)
+  ok200(await move(g, { what: "sci", to_class: gsci, kind: "기타", on_date: day(-9) }));
   const view = () => O("classBoard", { ...next, view: "next" }), place = async (rows: J[]) => W("owner", "nextPlace", { ...next, rows, from: (await view()).from });
   eq(await why(place([{ student_id: p, class_id: null, sci_class_id: I.W2 }])), [400, "no_math"]);
   ok200(await place([{ student_id: p, class_id: I.W1, sci_class_id: I.W2 }, { student_id: q, class_id: I.W1 }]));
@@ -398,8 +400,11 @@ Deno.test({ name: "새 학기: 과학 반 예정 · 인원 · 미리 보기 · �
   eq([(await enr(p)).sci, (await enr(q)).sci], [I.W2, null]);
   eq([await sciRows(p), (await sciRows(q)).at(-1)], [[[day(-1), null, I.W2, "새학기"]], [day(-1), I.W4, null, "새학기"]]);
   eq((await O("nextApply", { next_term_id: I.t2 })).moved, 0, "두 번째는 바뀌는 것 없음");
+  // 예정이 없는 학생은 새 학기에서 빠지며 과학 반도 비운다. 뒤늦게 예정을 넣으면 건너뛰지 않고 두 반 모두 들어간다
+  eq([(await enr(g)).class_id, (await enr(g)).sci, (await sciRows(g)).at(-1)], [null, null, [day(-1), gsci, null, "새학기"]]);
+  ok200(await place([{ student_id: g, class_id: gone, sci_class_id: gsci }])); eq((await O("nextApply", { next_term_id: I.t2 })).moved, 1); eq([(await enr(g)).class_id, (await enr(g)).sci], [gone, gsci]);
   // 과학 반은 그대로인데 수학 반이 바뀌는 학생: 학기 시작 뒤에 과학 반을 옮겼으면 건너뜀(그 사이 과학 수업이 새 수학 반으로 넘어가지 않게)
-  const z = w.students[20], home = (await enr(z)).class_id, [x, y] = w.classes[0].filter((k) => k !== home);
+  const z = w.students[20], home = I.W1; ok200(await move(z, { what: "math", to_class: home, kind: "기타", on_date: today })); const [x, y] = w.classes[0].filter((k) => k !== home);
   ok200(await move(z, { what: "sci", to_class: x, kind: "기타", on_date: today }));
   ok200(await place([{ student_id: z, class_id: y, sci_class_id: x }]));
   const c = (await O("nextPreview", { next_term_id: I.t2 })).changes.find((k: J) => k.student_id === z); eq([c.action, /과학 반을 옮긴/.test(c.why)], ["건너뜀", true]);

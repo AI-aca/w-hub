@@ -1,10 +1,11 @@
 // 입시 › 자소서 뷰어·PDF(원본 과학고 사이트 openPsViewerModal + PDF 다운로드). 6-9.
 //   지원학교 문항마다 [라벨] · 문항 내용 · 저장된 최신 글(세부 문항이면 칸마다 제목). 저장하지 않은 글은 나오지 않는다.
-//   PDF 는 브라우저 인쇄로 만든다(인쇄 창에서 'PDF로 저장'). 파일 이름 = [자소서] 이름(학교). 구글 연결 없음(원본은 화면 글을 그림으로 떠 PDF 파일을 바로 내려받았음 — 52번 4-9).
+//   [PDF로 저장]은 인쇄와 같은 종이를 바로 파일로(shared/ui/paper_pdf.ts). 파일 이름 = [자소서] 이름(학교). 구글 연결 없음(원본은 화면 글을 그림으로 떠 PDF 파일을 바로 내려받았음 — 52번 4-9).
 //   인쇄는 공용 종이 틀(로고 · 작업공간 · 만든 날 · 쪽마다 짧은 머리와 쪽 번호 · 누구 것인지, 둘러보기 12-17 결정 3)로.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { admHref } from "../../shared/core/route";
-import { paperSheet, printPapers } from "../../shared/ui/paper";
+import { type PaperJob, paperSheet, printJob } from "../../shared/ui/paper";
+import { savePdf } from "../../shared/ui/paper_pdf";
 import { dt, ymd } from "../../shared/ui/ui";
 import { type App, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -35,13 +36,13 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
   // 영재학교·과학고 둘 다 지원한 학생: 위 학교 고르기에서 고른 학교의 자소서(편집창과 같은 고름, 항목 116)
   const name = label(d.student);
   const sh = stuHead(app, sid, d.student.school_name);
-  // 머리(화면_기준 3장 3번): 경로 = 자소서 · 제목 = 학생 이름 · 탭(자소서 = 첨삭으로) · 주 단추 하나 [인쇄·PDF](인쇄 단추 이름은 입시 어디서나 [인쇄·PDF] — 항목 170 A10). 인쇄 때 머리는 숨는다(essay.css)
+  // 머리(화면_기준 3장 3번): 경로 = 자소서 · 제목 = 학생 이름 · 탭(자소서 = 첨삭으로) · 주 단추 하나 [인쇄] · 옆에 [PDF로 저장](단추 이름은 사이트 어디서나 같게 — 총괄 12-30). 인쇄 때 머리는 숨는다(essay.css)
   return html`${head({
     crumb: admCrumb(app), title: name,
     chips: html`${sh.facts}<span class="chip info">${d.school_year}학년도 입시</span><span class="chip">보기</span>`, // 머리 = 학생 한 명 화면 꼴(항목 117 E9)
     tabs: essayTabs(app, sid, tid), tab: "essay",
-    primary: html`<button class="btn pri" @click=${() => void printEssay(app)}>인쇄·PDF</button>`,
-    actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭하기</a>`,
+    primary: html`<button class="btn pri" @click=${() => void outEssay(app, printJob)}>인쇄</button>`,
+    actions: html`${sh.back}<button class="btn" @click=${() => void outEssay(app, savePdf)}>PDF로 저장</button><a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭하기</a>`,
   })}<div class="content adm-ev">
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 보기에 나오지 않습니다. 첨삭 화면으로 돌아가 저장하세요.</div>` : nothing}
     ${paper(app)}
@@ -63,21 +64,21 @@ export function essayDialog(app: App, sid: string, tid: number, editHref: string
   const name = label(d.student);
   return {
     title: html`${name} 자소서 <span class="chip">${d.school_year}학년도 입시</span>`,
-    actions: html`<button class="btn sm" title="인쇄 창에서 'PDF로 저장'을 고르면 PDF 가 됩니다" @click=${() => void printEssay(app)}>인쇄·PDF</button>
+    actions: html`<button class="btn sm" @click=${() => void outEssay(app, printJob)}>인쇄</button><button class="btn sm" @click=${() => void outEssay(app, savePdf)}>PDF로 저장</button>
       <a class="btn sm" href=${editHref}>첨삭하기</a>`,
     body: html`<div class="adm-ev">${paper(app)}</div>`,
   };
 }
 
-/** 인쇄·PDF: 공용 종이 틀 한 장(이어지는 종이 — 쪽마다 짧은 머리·쪽 번호는 printPapers). 머리 = 로고(학생 센터 → 공통) · 작업공간 · '자기소개서' · 누구 것인지 한 줄 */
-async function printEssay(app: App): Promise<void> {
-  // 인쇄 직전에도 새로 읽는다(화면을 열어 둔 사이 바뀐 학교 · 글). 못 읽었으면 옛 글을 찍지 않는다 — 화면에 까닭과 [다시 시도]
+/** [인쇄] · [PDF로 저장]: 공용 종이 틀 한 장(이어지는 종이 — 쪽마다 짧은 머리·쪽 번호). 머리 = 로고(학생 센터 → 공통) · 작업공간 · '자기소개서' · 누구 것인지 한 줄 */
+async function outEssay(app: App, out: (j: PaperJob & { name: string }) => Promise<void>): Promise<void> {
+  // 내보내기 직전에도 새로 읽는다(화면을 열어 둔 사이 바뀐 학교 · 글). 못 읽었으면 옛 글을 찍지 않는다 — 화면에 까닭과 [다시 시도]
   if (!await load(app, E.tid)) return;
   const d = E.data!;
   const sc = curSchool(), target = sc?.name ?? d.target;
   // 누구 것인지 한 줄 + 날짜 기준(본문 첫머리 제목·정보 두 줄은 종이에서 빠지므로 — 같은 정보를 두 번 적지 않게, 항목 170 A10)
   const info = html`<b>${label(d.student)}</b> · ${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"} · ${d.school_year}학년도 입시 · ${ymd(new Date())} 기준`;
-  return printPapers(() => paperSheet({ ws: app.ws, org: wsName(app), title: "자기소개서", info, center: d.student.center_id }, html`<div class="adm-ev ev-sheet">${evPage(app)}</div>`, { page: 1, pages: 1, cls: "flow" }), undefined, essayFileName(label(d.student), target));
+  return out({ t: () => paperSheet({ ws: app.ws, org: wsName(app), title: "자기소개서", info, center: d.student.center_id }, html`<div class="adm-ev ev-sheet">${evPage(app)}</div>`, { page: 1, pages: 1, cls: "flow" }), name: essayFileName(label(d.student), target) });
 }
 
 /** 자소서 종이(학교 고르기 + 문항마다 글) — 뷰어 화면과 큰 창이 같이 쓴다 */

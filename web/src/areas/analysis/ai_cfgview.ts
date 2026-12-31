@@ -60,7 +60,7 @@ export function aiSubjectsCard(app: App): TemplateResult {
     <div class="an-filters">${subs.map((s) => html`<label class="chk"><input type="checkbox" aria-label=${`${s.name} AI 분석 대상`} .checked=${live(!!r && on(s.name))}
       ?disabled=${!wide || !r} @change=${(e: Event) => flip(s.name, (e.target as HTMLInputElement).checked)}> ${s.name}</label>`)}</div>
     ${wide && r?.set ? html`<div class="an-tools" style="margin-top:8px"><button class="btn sm" @click=${() => void saveSubjects(app, { reset: true })}>기본값으로(${r.base.length ? r.base.join("·") : "모든 과목"})</button></div>` : nothing}
-    ${wide ? nothing : html`<div class="note">모든 센터가 같이 씁니다. 모든 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다(보기만).</div>`}`,
+    ${wide ? nothing : html`<div class="note">전체 센터가 같이 씁니다. 전체 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다(보기만).</div>`}`,
   "작업공간마다");
 }
 
@@ -108,5 +108,5 @@ export function unitNotesCard(app: App): TemplateResult {
         @input=${(e: Event) => { C.draft[dk(u)] = (e.target as HTMLInputElement).value; }} @change=${(e: Event) => void saveNote(app, u, (e.target as HTMLInputElement).value)}>
         ${C.failed[dk(u)] ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:4px">저장하지 못했습니다(${C.failed[dk(u)]}). <button class="btn sm" @click=${() => void saveNote(app, u, C.draft[dk(u)] ?? "")}>다시 저장</button></div>` : nothing}</td></tr>`)}</tbody></table></div>`}
     <div class="note" style="margin-top:6px">비워 두면 설명 없이 단원 이름만 보냅니다. 칸을 벗어나면 자동 저장됩니다.</div>`,
-  "모든 센터 공통");
+  "전체 센터 공통");
 }

@@ -82,7 +82,7 @@ export default [
       const seen = new Set<string>();
       for (const x of cells) {
         const r = rows.get(Number(x.attempt_id))!, f = String(x.field) as Field;
-        if (!PASTE_FIELDS.includes(f)) fail("붙여넣기는 점수·상태·상세 과목·성취도·등급·담당자·비고 칸에만 됩니다. 학교·학년·이름은 칸에서 고르세요.");
+        if (!PASTE_FIELDS.includes(f)) fail("붙여넣기는 점수·상태·상세 과목·성취도·등급·담당 선생님·비고 칸에만 됩니다. 학교·학년·이름은 칸에서 고르세요.");
         const k = `${r.id}:${f}`;
         if (seen.has(k)) continue;
         seen.add(k);

@@ -1,5 +1,5 @@
 // 내신 › [성적](영역 scores_naesin): 왼쪽 = 내신 화면 목록, 머리 조건 줄 = 센터·학년도·과목·학교급·학교·학년·시험 4개 — [기출 분석]과 같이 씀(shell/naesin.ts),
-// 본문 = 고른 화면 [성적 입력(바뀐 내역은 머리 단추 → 옆 창) | 성적 통계 | 학교별 추이 | 학생별 추이 | 우수자 명단].
+// 본문 = 고른 화면 [성적 입력(바뀐 내역은 머리 단추 → 옆 창) | 성적 통계 | 학교별 점수 변화 | 학생별 점수 변화 | 우수자 명단].
 // 주소: #/<작업공간>/naesin/<화면>(옛 #/…/scores/naesin/<탭> 은 route.ts 가 옮김). 작업공간 B는 센터가 하나라 센터 고르기를 두지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { thisSchoolYear } from "../../../shared/core/naesin_calc";
@@ -18,7 +18,7 @@ import { markStale, resetResults, schoolMain, statsMain, studentMain } from "./r
 import { honorMain, honorPushBtn } from "./honor";
 
 /** 화면 이름(왼쪽 [성적] 묶음과 같은 순서) */
-export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: "stats", label: "성적 통계" }, { key: "school", label: "학교별 추이" }, { key: "student", label: "학생별 추이" },
+export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: "stats", label: "성적 통계" }, { key: "school", label: "학교별 점수 변화" }, { key: "student", label: "학생별 점수 변화" },
   { key: "honor", label: "우수자 명단" }];
 
 let openedLogHash = "";
@@ -64,11 +64,11 @@ function main(app: App, want: string, cond: TemplateResult, why?: TemplateResult
   const pm = tab === "stats" ? paperMark(N.marks, { sem: N.sem, period: N.period, school: N.school || undefined, grade: N.grade || undefined }) : null;
   const toReport = pm?.n ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "qreport"), {
     c: N.center, y: N.year, s: N.subject, sc: N.school || pm.school_id, g: N.grade || pm.grade, e: `${N.sem}-${N.period}`,
-  })}>이 시험의 문항 리포트 보기</a>` : nothing;
+  })}>문항 리포트 보기</a>` : nothing;
 
   // 건수는 머리에 두지 않는다(숫자 카드 '응시'와 겹침 — 항목 117 B). 함께 보는 분만
   const chips = tab === "input" && N.viewers.length
-    ? html`<span class="hcount" title="같은 시험을 보고 있는 분">함께 보는 중: ${N.viewers.join(", ")}</span>` : undefined;
+    ? html`<span class="hcount" title="이 시험을 지금 열어 둔 분">지금 같이 보는 분: ${N.viewers.join(", ")}</span>` : undefined;
   const hd = head({
     title: scr, cond, chips,
     primary: tab === "input" && N.subject ? addLinesBtn(app) : tab === "honor" && N.subject ? honorPushBtn(app) : undefined,

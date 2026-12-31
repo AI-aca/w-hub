@@ -1,5 +1,5 @@
 // 반 옮기기 · 휴회 창 하나(실전특강 · 학생 두 영역이 같이 써서 shell 에 둠)(짜임 문서 실전특강 5절 — 지금 반 카드 · 반 옮기기 · 휴회/복귀). 들어오는 길은 셋이고 모두 이 창 하나를 연다:
-//   실전특강 › 운영 › 학생·반편성의 줄 [반 · 휴회] 단추 · 같은 표의 반 고르기(고른 반을 옮길 반으로 채워 연다) · 학생 한 명 › [실전특강] 탭의 과정 카드.
+//   실전특강 › 운영 › 학생·반편성의 줄 [반 옮기기·쉬기] 단추 · 같은 표의 반 고르기(고른 반을 옮길 반으로 채워 연다) · 학생 한 명 › [실전특강] 탭의 과정 카드.
 // 서버: classHistory(열 때 읽기) · classMove(반 옮기기 — 날짜 기본 오늘, 까닭 승급 · 하락 · 기타는 꼭 고름, 바로잡음) · classPauseSet(휴회 넣기 · 고치기 · 거두기 · 복귀).
 // 휴회 기간 = 시작 날부터 복귀 날 전날까지(평가 · 학생 리포트가 그 기간의 시험 회를 '휴회(셈에서 뺌)'으로 셈 — lib/class_on.ts pausedOn).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -57,7 +57,7 @@ export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '�
     busy = true; redrawRef();
     try {
       const r = await api<T & { records?: Follow }>(action, { course_id: o.course_id, term_id: o.term_id || undefined, student_id: o.student_id, from_ver: L.ver, ...body });
-      if (r.conflict) { toast("그사이 다른 분이 이 학생의 반 · 휴회를 바꿨습니다. 다시 불러왔으니 확인한 뒤 다시 하세요.", "bad"); await load(); return false; }
+      if (r.conflict) { toast("그사이 다른 분이 이 학생의 반이나 휴회를 바꿨습니다. 다시 불러왔으니 확인한 뒤 다시 하세요.", "bad"); await load(); return false; }
       toast(`${okMsg}${followText(r.records)}`, "ok"); o.onDone(); await load(); return true;
     } catch (e) { toast(errMsg(e), "bad"); return false; } finally { busy = false; redrawRef(); }
   };
@@ -178,7 +178,7 @@ export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '�
     const t = (k: "move" | "pause", label: string) => html`<button role="tab" class=${tab === k ? "on" : ""} aria-selected=${tab === k ? "true" : "false"} @click=${() => { tab = k; redraw(); }}>${label}</button>`;
     const open = l.periods.at(-1)?.end === null;
     return html`<div class="db" data-testid="move-dlg"><p style="margin:0 0 8px"><b>${o.name}</b></p>${card(l)}
-      <div class="seg" role="tablist" aria-label="반 · 휴회" style="margin-bottom:10px;max-width:320px">${t("move", "반 옮기기")}${t("pause", "휴회 · 복귀")}</div>
+      <div class="seg" role="tablist" aria-label="반 옮기기·쉬기" style="margin-bottom:10px;max-width:320px">${t("move", "반 옮기기")}${t("pause", "휴회 · 복귀")}</div>
       ${tab === "move" ? (left && !(l.class_id == null && l.join) ? html`<p class="note">그만둔 학생입니다. 반편성 표에서 다시 수강으로 바꾼 뒤 옮기세요.</p>` : moveTab(l)) : pauseTab(l)}
       <details style="margin-top:12px"><summary>반 이동 기록 ${l.moves.length}줄</summary>${history(l)}</details></div>
       <div class="df"><div class="sp"></div><button class="btn" @click=${cancel}>닫기</button>

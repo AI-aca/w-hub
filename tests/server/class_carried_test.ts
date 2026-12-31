@@ -75,7 +75,7 @@ Deno.test({ name: "고치기: 관리 권한만 · 그사이 바뀌면 쓰지 않
   eq((await put("adm", "abs", 1, 0, { student_id: I.밖 })).status, 400, "이 과정의 학생이 아님");
   eq((await put("adm", "abs", 1, 0, { subject_id: 999999 })).status, 400, "이 과정의 과목이 아님");
   const L = ok200(await W("adm", "classLog", { term_id: I.term, screen: "dash" })).rows.filter((x: J) => x.target === "carried");
-  eq(L.map((x: J) => [x.target_ko, x.field_ko, x.before_ko, x.after_ko, x.can_undo]), [["옮겨 온 횟수", "결석", "0", "2", false]]);
+  eq(L.map((x: J) => [x.target_ko, x.field_ko, x.before_ko, x.after_ko, x.can_undo]), [["날짜 모르는 지난 기록", "결석", "0", "2", false]]);
 }});
 
 Deno.test({ name: "셈: 주간 기록(수업마다)에 더함 · 학기 감점 값 · 다른 학기에는 없음 · 주간 기록 칸 · 경보에는 없음", ...opts, fn: async () => {

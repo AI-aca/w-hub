@@ -20,10 +20,10 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
   const report = (k: number, termId = t, cid = c.class_id) => (termId && cid ? withQ(href(app.ws, "class", termId, "report", String(cid), k ? String(k) : "nov"), { o: SS.tabs.id }) : ""); // o = 그 학생 리포트를 연 채
   return html`
     ${ev ? kpiGrid([
-      { k: "최종 점수", v: n1(ev.final), s: `수학 ${n1(ev.math)} · 과학 ${n1(ev.sci)} · ${mockMean(ev.mock_n)} ${n1(ev.mock_recent)}` },
+      { k: "총점", v: n1(ev.final), s: `수학 평균 ${n1(ev.math)} · 과학 평균 ${n1(ev.sci)} · ${mockMean(ev.mock_n)} ${n1(ev.mock_recent)}` },
       { k: "반 석차", v: ev.rank == null ? "-" : `${ev.rank} / ${ev.n}`, s: `평가 학생 ${ev.n}명` },
       { k: "반 평균", v: n1(ev.avg) },
-      { k: "약한 과목", v: ev.weak_name || "-", bad: !!ev.weak_name },
+      { k: "점수가 가장 낮은 과목", v: ev.weak_name || "-", bad: !!ev.weak_name },
     ]) : html`<p class="note" style="margin:0 0 10px">이번 학기 평가 기록이 아직 없습니다.</p>`}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px">
       ${w.focus ? html`<span class="chip ${w.focus.in_focus ? "warn" : ""}" data-testid="stu-focus">${w.focus.label} 관리 ${w.focus.in_focus ? "대상" : "대상 아님"}</span>
@@ -42,15 +42,15 @@ function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
     : c.class_id ? href(app.ws, "class", t, "dash", String(c.class_id), SS.tabs.id) : href(app.ws, "class", t, "dash");
   return html`<div class="card" style="margin-bottom:14px" data-testid="stu-course"><div class="ch">
       <h3>${c.course}</h3>
-      ${c.status === "active" ? html`<span class="chip ok">수강 중</span>` : c.status === "paused" ? html`<span class="chip warn">휴회</span>` : html`<span class="chip">그만둠</span>`}
+      ${c.dropped && c.status === "active" ? nothing : c.status === "active" ? html`<span class="chip ok">수강 중</span>` : c.status === "paused" ? html`<span class="chip warn">휴회</span>` : html`<span class="chip">그만둠</span>`}
       ${c.course_active ? nothing : html`<span class="chip">쓰지 않는 과정</span>`}
       <div class="sp"></div>
       ${can(app, "class", "editor") && c.status !== "left" ? html`<button class="btn sm" @click=${() => openMoveDialog({ course_id: c.course_id, term_id: c.term_id, student_id: SS.tabs.id, name: SS.detail?.student.name ?? "",
-        onDone: () => retryTab(app, SS.tabs.id, "cls") })}>반 · 휴회</button>` : nothing}
+        onDone: () => retryTab(app, SS.tabs.id, "cls") })}>반 옮기기·쉬기</button>` : nothing}
       <a class="btn sm" href=${go}>실전특강 화면에서 보기</a></div>
     <div class="cb">
-      <p style="margin:0 0 10px">반: <b>${c.class_name || "반 없음"}</b>${c.term ? html` <span class="note">· 학기 ${c.term}</span>` : nothing}</p>
-      ${c.weekly ? weeklyPart(app, c, c.weekly) : seeEval && c.status === "active" && !c.class_id ? html`<p class="note" style="margin:0">반을 정하면 평가 기록이 보입니다.</p>` : nothing}
+      <p style="margin:0 0 10px">반: <b>${c.dropped ?? (c.class_name || "반 없음")}</b>${c.term && !c.dropped ? html` <span class="note">· 학기 ${c.term}</span>` : nothing}</p>
+      ${c.weekly ? weeklyPart(app, c, c.weekly) : c.dropped ? html`<p class="note" style="margin:0">그 전까지의 기록 · 평가 · 리포트는 실전특강 화면에서 앞 학기를 고르면 보입니다.</p>` : seeEval && c.status === "active" && !c.class_id ? html`<p class="note" style="margin:0">반을 정하면 평가 기록이 보입니다.</p>` : nothing}
     </div></div>`;
 }
 
@@ -58,6 +58,6 @@ function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
 export function classTab(app: App, d: ClassResp): TemplateResult | null {
   if (d.courses == null) return null;
   if (!d.courses.length) return html`<div class="card"><div class="cb"><div class="empty">아직 실전특강 수강 기록이 없습니다.</div>${can(app, "class", "editor")
-    ? html`<p style="margin:8px 0 0;text-align:center"><a class="btn sm" href=${href(app.ws, "class", "0", "roster")}>실전특강 학생·반편성으로</a></p>` : nothing}</div></div>`;
+    ? html`<p style="margin:8px 0 0;text-align:center"><a class="btn sm" href=${href(app.ws, "class", "0", "roster")}>실전특강 반에 넣으러 가기</a></p>` : nothing}</div></div>`;
   return html`${d.courses.map((c) => courseCard(app, c, d.see_eval))}`;
 }

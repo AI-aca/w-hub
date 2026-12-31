@@ -211,7 +211,7 @@ function editUser(app: App, u: User | null): void {
       ${f.status === "approved" && !f.is_owner && !f.mem.size ? html`<div class="callout al-in" role="status" data-testid="no-perm" style="margin-top:12px">고른 권한이 없습니다. 이대로 저장하면 이 선생님은 들어와도 볼 메뉴가 없습니다.</div>` : nothing}
       ${f.is_owner ? html`<p class="note">원장은 모든 메뉴를 다 씁니다.</p>` : d.workspaces.map((w) => html`<div class="perm-ws" data-ws=${w.id}><h4>${w.name}</h4>
         ${d.areas.filter((a) => a.workspace_id === w.id).sort((a, b) => areaRank(a.area) - areaRank(b.area) || a.sort - b.sort).map((a) => row(a, redraw))}</div>`)}
-      <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 넣기·고치기 · 관리 = 보관·설정까지. 센터를 고르면 그 센터 학생만 보입니다. 홈페이지 보내기는 다른 메뉴의 관리 권한과 따로 켭니다.</p>
+      <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 넣기·고치기 · 관리 = 명단에서 빼기·설정까지. 센터를 고르면 그 센터 학생만 보입니다. 홈페이지 보내기는 다른 메뉴의 관리 권한과 따로 켭니다.</p>
     </div>
     <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" ?disabled=${busy} @click=${() => del(close, redraw)}>삭제</button>` : nothing}
       <button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>${wait && f.status === "approved" ? "승인하고 저장" : "저장"}</button></div>`;

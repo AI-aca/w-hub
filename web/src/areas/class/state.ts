@@ -33,6 +33,7 @@ export interface Enr {
   /** 지난 반 · 담임(0044, 항목 175) */
   prev_class: string; homeroom_staff_id: string | null;
   /** 반 이력이 한 줄이라도 있는가 — 없는 학생의 첫 반은 들어온 날을 묻는다(S.join) */ moved?: boolean;
+  /** 새 학기에서 빠진 학생만: 읽는 글("2차에서 빠짐 (1차까지 수강)") */ dropped?: string;
 }
 
 export const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -164,7 +165,7 @@ export function ownCells(app: App, area: "class" | "scores_weekly"): Cell[] | nu
   const cells = termCells().filter((c) => c.staff_id && ids.has(c.staff_id));
   return cells.length ? cells : null;
 }
-/** 이 학기의 수업 칸 모두(날짜별 회차 — 휴강 빼고 · 요일 틀) */
+/** 이 학기의 수업 칸 모두(날짜별 수업 — 휴강 빼고 · 요일별 시간표) */
 const termCells = (): Cell[] => [...(S.term?.sessions ?? []).filter((x) => x.kind === "class").flatMap((x) => x.cells), ...(S.term?.slots ?? []).flatMap((x) => x.cells)];
 /** 이 반 이 과목을 맡은 선생님 이름(여럿이면 모두, 없으면 "") */
 export const teachersOf = (classId: number, subjectId: number): string =>

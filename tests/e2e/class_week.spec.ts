@@ -64,16 +64,16 @@ test("옛 주소 input/<회차>/<반> → 그 회차가 든 주 · 그 반 · �
   await owner(page, `input/${S.s2}/${S.B}`);
   await expect.poll(() => hash(page), LOAD).toBe(`#/weiz/class/${S.term}/week/now/${S.B}/${S.phy}/${S.w2}`);
   await expect(page.locator("main h1")).toHaveText("주간 기록");
-  await expect(page.locator(".head .cond").getByRole("tab", { name: "주간 입력", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".head .cond").getByRole("tab", { name: "한 주씩 쓰기", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByLabel("가상세찬 출결", { exact: true })).toBeVisible(LOAD);
   await expect(page.getByLabel("가상하나 출결", { exact: true })).toHaveCount(0); // 다른 반 학생은 없음
 });
 
-test("옛 주소 status → [입력 현황] 보기, 옛 주소 input(회차 없음) → 주간 기록 처음 보기", async ({ page }) => {
+test("옛 주소 status → [안 쓴 곳 보기], 옛 주소 input(회차 없음) → 주간 기록 처음 보기", async ({ page }) => {
   await owner(page, "status");
   await expect.poll(() => hash(page), LOAD).toMatch(new RegExp(`^#/weiz/class/${S.term}/week/fill/\\d+/\\d+/(all|mine)$`));
-  await expect(page.locator(".head .cond").getByRole("tab", { name: "입력 현황", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("table", { name: "주간 기록 입력 현황" })).toBeVisible(LOAD);
+  await expect(page.locator(".head .cond").getByRole("tab", { name: "안 쓴 곳 보기", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("table", { name: "주간 기록 안 쓴 곳" })).toBeVisible(LOAD);
   await page.goto(`/#/weiz/class/${S.term}/input`);
   await expect.poll(() => hash(page), LOAD).toMatch(new RegExp(`^#/weiz/class/${S.term}/week/now/\\d+/\\d+/\\d+$`));
   await expect(page.locator("main h1")).toHaveText("주간 기록");
@@ -85,14 +85,14 @@ test("왼쪽 목록: 옛 [성적 입력] · [입력 현황] 줄 없이 [주간 �
   await expect(side.getByRole("link", { name: "주간 기록", exact: true })).toBeVisible(LOAD);
   await expect(side.getByRole("link", { name: "성적 입력", exact: true })).toHaveCount(0);
   await expect(side.getByRole("link", { name: "입력 현황", exact: true })).toHaveCount(0);
-  await expect(page.locator(".head .hsave")).toContainText("쓰면 바로 저장");
+  await expect(page.locator(".head .hsave")).toContainText("쓰는 대로 저장됩니다");
   await expect(page.locator(".head .btn.pri")).toHaveCount(0); // 칸 넣기 화면: 주된 단추 없음
   await page.getByLabel("가상하나 출결", { exact: true }).selectOption("지각");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await page.reload();
   await expect(page.getByLabel("가상하나 출결", { exact: true })).toHaveValue("지각", LOAD);
-  // 보기 바꾸기: [항목별] = 학생 × 주차, 반 · 과목은 그대로
-  await page.locator(".head .cond").getByRole("tab", { name: "항목별", exact: true }).click();
+  // 보기 바꾸기: [한 항목씩 쓰기] = 학생 × 주차, 반 · 과목은 그대로
+  await page.locator(".head .cond").getByRole("tab", { name: "한 항목씩 쓰기", exact: true }).click();
   await expect.poll(() => hash(page), LOAD).toBe(`#/weiz/class/${S.term}/week/item/${S.A}/${S.alg}/att`);
   await expect(page.getByRole("table", { name: "가상가반 대수 출결 표" })).toBeVisible(LOAD);
 });

@@ -89,7 +89,7 @@ export default [
         if (both && b.cur.sci_class_id != null) await mustOwnMove(tx, sc, b.cur.sci_class_id);
       }
       await openClass(tx, to);
-      const k2: MoveKind = b.cur.class_id == null ? "입반" : kind;
+      const k2: MoveKind = b.cur.class_id == null && fixes == null ? "입반" : kind; // 반을 비운 줄(새 학기에서 빠짐)을 바로잡으면 그 줄도 없던 것이 되게 '바로잡음' 그대로
       moveDateOk(moves, k2, b.date);
       const move = await addMove(tx, me.email, { course_id: b.cid, student_id: b.sid, on_date: b.date, from_class: b.cur.class_id, to_class: to, kind: k2, note: b.note });
       const [x] = await tx`update class.enrollments set class_id = ${to}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
