@@ -4,6 +4,8 @@
 .roster input.ro-prev{width:72px}
 .roster input.ro-num{width:56px;padding:0}
 .roster .ro-memo{min-width:88px} /* [반 옮기기·쉬기]가 넓어진 만큼 — 1707 에서 표가 옆으로 넘치지 않게 */
+.roster .ro-st .note{white-space:normal;word-break:keep-all;line-height:1.25} /* '2차에서 빠짐 (1차까지 수강)' 같은 글은 자리가 모자랄 때만 줄을 바꾼다 — 글꼴이 넓은 PC 의 1707 에서 표가 옆으로 넘치지 않게 */
+.roster:has(.ro-st .note) .ro-memo{width:88px} /* 그런 글이 있으면 남는 폭을 메모보다 상태 칸에 먼저 준다(되도록 한 줄로) */
 /* 메모를 쓰는 동안의 남은 글자 수(roster.ts noteLeft): 머리글 '메모' 위의 빈 머리 칸에. 칸 위에 겹치면 윗줄 학생의 칸이 가렸다 */
 .ro-left[data-left]::after{content:attr(data-left);position:absolute;right:var(--sp-1);bottom:var(--sp-hair);padding:0 var(--sp-1);border-radius:var(--r-s);background:var(--panel);color:var(--ink2);font-size:var(--fs-s);white-space:nowrap;pointer-events:none}
 .ro-left[data-over][data-left]::after{background:var(--bad-soft);color:var(--bad)}
@@ -21,7 +23,8 @@
   .roster :is(.ro-st,.ro-mv,.ro-out){position:sticky;box-sizing:border-box}
   .roster td:is(.ro-st,.ro-mv,.ro-out){z-index:1;background:var(--panel)}
   .roster thead :is(.ro-st,.ro-mv,.ro-out){z-index:3}
-  .roster .ro-st .note{display:block;width:max-content;max-width:92px;margin:0 auto;white-space:normal;word-break:keep-all;line-height:1.25} /* '2차에서 빠짐 (1차까지 수강)' 같은 글은 표시 아래 줄에 — 상태 칸이 넓어져 학생 담임 · 메모를 가리지 않게 */
+  .roster .ro-st .note{display:block;max-width:92px;margin:0 auto} /* '2차에서 빠짐 (1차까지 수강)' 같은 글은 표시 아래 줄에 — 상태 칸이 넓어져 학생 담임 · 메모를 가리지 않게. 폭을 못 박지 않아 글꼴이 넓은 PC 에서는 한 줄 더 꺾인다 */
+  .roster:has(.ro-st .note) .ro-memo{width:60px} /* 그런 글이 있으면 남는 폭을 메모보다 상태 칸에 먼저 준다(두 줄로 읽히게) */
   .roster .ro-st{right:0;box-shadow:inset 1px 0 0 var(--line)}
   .roster.ro-ed .ro-st{right:152px}
   .roster .ro-mv{right:64px;width:88px;min-width:88px;max-width:88px}
