@@ -15,7 +15,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, strIn } from "../../lib/util.ts";
 import { admStudent, AREA, onlyForeignAdm } from "../../lib/admission_scope.ts";
-import { calculateRecordScore, foreignColumns, type ForeignRecord, generateScoreCardsData, scoreForeign, scoreText, SEMS, tieBlank } from "../../lib/admission_foreign.ts";
+import { calculateRecordScore, foreignColumns, type ForeignRecord, generateScoreCardsData, plainTie, scoreForeign, scoreText, SEMS, tieBlank } from "../../lib/admission_foreign.ts";
 import { cleanReport, type ReportOpt } from "../../lib/admission_reporttext.ts";
 import { askCol, ownerAsk } from "../../lib/admission_owner.ts";
 
@@ -107,10 +107,10 @@ export default [
       const rows = list.map((r) => ({ id: r.id as number, total: r.total as number, tb_string: r.tb_string as string, alert: r.alert as boolean, missing_terms: r.missing_terms === true, created_at: r.created_at, by_name: r.by_name as string, ai: r.ai === true, owner_ask: r.owner_ask === true, text: scoreText(Number(r.total), String(r.tb_string), r.alert === true) }));
       if (!rows.length) return { ok: true, list: [], basis: null };
       const want = b.diagnosis_id ? Number(b.diagnosis_id) : rows[0].id;
-      if (!rows.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
+      if (!rows.some((x) => x.id === want)) fail("진단 기록을 찾지 못했습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       const [d] = await tx`select id::int as id, extracted_json, report_md, missing_terms, created_at, record_file_id from admission.diagnoses where id = ${want}`;
       const data = (d.extracted_json ?? {}) as ForeignRecord, sc = scoreForeign(data);
-      const cards = tieBlank(generateScoreCardsData(data, sc), sc.tbSequence);
+      const cards = plainTie(tieBlank(generateScoreCardsData(data, sc), sc.tbSequence));
       const admin = ROLE_RANK[access!.role] >= ROLE_RANK.admin; // 원장(owner) 포함
       return {
         ok: true, list: rows, admin,

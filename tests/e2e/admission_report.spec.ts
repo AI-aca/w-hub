@@ -1,4 +1,4 @@
-// 6-4 화면 시험: 입시 › 생기부 진단 › 진단 결과표 2종(학부모용·선생님용 — 관리자용은 없앰, 점수 근거는 관리 권한만).
+// 6-4 화면 시험: 입시 › 생기부 진단 › 진단 결과표 2종(학부모용·선생님용 — 관리자용은 없앰, 점수 근거의 점수 · 배점은 관리 권한만).
 //   ① 원본 글자 대조: 같은 가상 진단을 원본 화면 함수(tests/server/wadmission/report_original.js — 7f88baf viewResult 를 그대로 떼어 옴)로 그린 HTML 과
 //      W-HUB 화면을 쪽(section)마다 글자 조각 목록으로 잘라 비교한다(인쇄되지 않는 단추 줄·noprint 는 뺌). 새 형식 실행 계획 한 건 + 옛 형식·관문 없음 한 건.
 //   ② 보기 규칙: 선생님용 응답에 30항목 점수·배점 숫자가 없음(서버가 안 보냄), 없앤 관리자용 주소는 선생님용으로, 인쇄·PDF 단추는 학부모용만, 선생님용 인쇄는 안내 한 줄만.
@@ -66,7 +66,11 @@ const PAGE_TEXT = (roots: Element[]) => roots.map((root) => {
   return out;
 });
 /** 일부러 다름(화면 이름 통일 12-25): 종이 제목 · 쪽 꼬리 · 사례 부족 줄의 "뽑으면" · 총평 제목(항목 172: 종합 의견 → 총평) 네 글만 새 이름 — 나머지는 원본과 글자까지 같아야 함 */
-const newNames = (pages: string[][]) => pages.map((p) => p.map((t) => t === "생활기록부 진단 리포트" ? "생기부 진단 결과표" : t === "생활기록부 진단 · 가상가" ? "생기부 진단 · 가상가" : /^[④⑤] 종합 의견$/.test(t) ? t.replace("종합 의견", "총평") : t.replace("합격 사례를 더 추출하면", "합격 사례를 더 뽑으면")));
+/** 원장님이 사진으로 고르신 결과표 말(12-29) — 원본 글 → 새 글. 새 글이 빈 것은 그 조각이 없어짐 */
+const PICKED: [string, string][] = [["① 내신(성취도) 관문", "① 내신으로 지원할 수 있나"], ["② 생기부 총점", "② 생기부 점수"], ["내신 관문 통과 후 평가", ""], ["내신 기준에서 위기 단계입니다.", "지금 내신으로는 지원이 어렵습니다."],
+  ["주의 (B 2개)", "아슬아슬 (B 2개)"], ["현재 통과", "지금 가능"], ["남은 학기 최대 도달", "남은 학기를 다 채우면"], ["최대 도달 시 지원 구간", "다 채웠을 때 지원 구간"]];
+const picked = (t: string) => PICKED.reduce((x, [a, b]) => x.replace(a, b), t === "위기" ? "어려움" : t).trim();
+const newNames = (pages: string[][]) => pages.map((p) => p.map(picked).filter(Boolean).map((t) => t === "생활기록부 진단 리포트" ? "생기부 진단 결과표" : t === "생활기록부 진단 · 가상가" ? "생기부 진단 · 가상가" : /^[④⑤] 종합 의견$/.test(t) ? t.replace("종합 의견", "총평") : t.replace("합격 사례를 더 추출하면", "합격생 문장을 더 모으면")));
 /** W-HUB 화면 쪽 글자 vs 원본 HTML 쪽 글자 */
 async function compare(page: Page, d: J, mode: string) {
   const html: string = await O.viewResultHtml({ student_id: "x", stage: d.stage, scores_json: d.scores, advice_json: d.advice }, { name: "가상가", school: "가상중학교", center_name: "송도" }, mode);
@@ -182,26 +186,24 @@ test("교사(열람): 관리자용 탭 없음·옛 주소는 선생님용으로�
   const dlg = page.getByRole("dialog");
   await expect(dlg).toContainText("합격자 근거");
   await expect(dlg.locator(".dg-xq li")).toHaveCount(7);
-  await expect(dlg).toContainText("저장된 합격 사례 중 무작위 7개");
+  await expect(dlg).toContainText("저장된 문장 중 무작위 7개");
   await expect(dlg.getByRole("button", { name: "다른 사례 보기" })).toBeVisible();
   await clean(page, "합격자 근거 창");
   await shot(page, "06_합격자근거", false);
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
   await page.locator('.dg-cell[data-no="8"]').click();
-  await expect(page.getByRole("dialog")).toContainText("이 항목에 저장된 합격 사례가 아직 없습니다.");
-  await expect(page.getByRole("dialog")).toContainText("저장된 합격 사례 중 무작위 0개");
+  await expect(page.getByRole("dialog")).toContainText("이 항목에 저장된 문장이 아직 없습니다.");
+  await expect(page.getByRole("dialog")).toContainText("저장된 문장 중 무작위 0개");
   await shot(page, "07_합격자근거_빈상태", false);
   await page.keyboard.press("Escape");
   await expect(page.locator('.dg-cell[data-no="1"].xp'), "1번은 사례 연결 없음").toHaveCount(0);
 });
 
-test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내려받기(A4, 쪽 나눔) · 인쇄 모양", async ({ page }) => {
+test("학부모용: 인쇄(묻지 않고 바로, 문서 제목 = 파일 이름) · PDF 내려받기(A4, 쪽 나눔) · 인쇄 모양", async ({ page }) => {
   await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
   await page.evaluate(() => { const w = window as unknown as J; w.__printed = []; window.print = () => { w.__printed.push(document.title); }; });
   await page.getByRole("button", { name: "인쇄", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("학부모용 진단 결과표입니다. 인쇄하시겠습니까?");
-  await page.getByRole("dialog").getByRole("button", { name: "인쇄" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed)).toEqual(["[진단 결과표] 가상가 가상중 2학년 1학기까지"]);
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".side")).toBeHidden();
@@ -225,10 +227,8 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   await expect(page.locator(".dg .dg-page").first()).toBeVisible();
   await page.emulateMedia({ media: "screen" });
   // PDF
-  await page.getByRole("button", { name: "PDF로 저장" }).click();
-  await expect(page.getByRole("dialog")).toContainText("학부모용 진단 결과표입니다. PDF로 저장하시겠습니까?");
   const dl = page.waitForEvent("download", { timeout: 60_000 });
-  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+  await page.getByRole("button", { name: "PDF로 저장" }).click();
   const d = await dl;
   expect(d.suggestedFilename()).toBe("[진단 결과표] 가상가 가상중 2학년 1학기까지.pdf");
   const buf = readFileSync(await d.path());
@@ -262,7 +262,6 @@ test("쪽 여백 칸을 못 그리는 브라우저(Firefox·Safari 흉내): [인
   await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
   await page.evaluate(() => { const w = window as unknown as J; w.__printed = []; window.print = () => { w.__printed.push(document.title); }; });
   await page.getByRole("button", { name: "인쇄", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "인쇄" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed.length)).toBe(1);
   await expect(page.locator("body")).not.toHaveClass(/\bdg-mbox\b/);
   expect(await page.evaluate(() => [...document.querySelectorAll("head style")].some((x) => (x.textContent ?? "").includes("@page dg{@bottom-left"))), "여백 칸 꾸밈을 넣지 않음").toBe(false);
@@ -314,30 +313,30 @@ test("중간 폭(768·900·1000·1280px): 진단 결과표 칸 수 · 옆으로 
   }
 });
 
-test("학생 화면의 진단 결과표 단추(점수 근거는 관리만) · 목록의 '진단 대기'", async ({ page }) => {
+test("학생 화면의 진단 결과표 단추(점수 근거는 모두, 점수는 관리만) · 목록의 '진단 대기'", async ({ page }) => {
   sql(`insert into core.jobs (workspace_id, area, kind, target, status, step, steps, message, result) values ('weiz', 'admission', 'record_diag',
        ${q({ student_id: S.B, record_file_id: 0, stage: "B", diagnose: true })}, 'queued', 1, 2, '③ 조언 단계 대기', ${q({ plan: ["extract", "advice"] })})`);
   await open(page, "rp-vw@test.kr", "/#/weiz/record");
   const row = page.locator(".content table tr", { hasText: "가상나" });
-  await expect(row.getByText("진단 대기")).toBeVisible();
-  await expect(page.locator(".content")).toContainText("'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.");
+  await expect(row.getByText("진단하다 멈춤")).toBeVisible();
+  await expect(page.locator(".content")).toContainText("'진단하다 멈춤' 학생은 창이 닫혀 진단이 멈춰 있습니다. [이어서 진단]으로 그 학생 화면을 열어 두면 이어집니다.");
   await clean(page, "목록 진단 대기");
   await shot(page, "12_목록_진단대기", false);
   sql(`update core.jobs set status = 'stopped' where target->>'student_id' = '${S.B}'`);
   await page.goto(`/#/weiz/record/${S.A}`);
   const hist = page.getByLabel("진단 기록");
-  // 진단 이력의 결과표 칸 = 글 링크 하나(항목 170 — 목록과 같음). 종류(학부모용·선생님용·점수 근거)는 창 맨 위 탭. 열람은 점수 근거가 없어 이름도 '결과표 보기'
+  // 진단 이력의 결과표 칸 = 글 링크 하나(항목 170 — 목록과 같음). 종류(학부모용·선생님용·점수 근거)는 창 맨 위 탭. 글은 '결과표 보기'
   await expect(hist.getByRole("link", { name: "결과표 보기" }).first()).toBeVisible();
-  await expect(page.locator(".content"), "열람 화면에 점수 근거로 가는 자리 없음").not.toContainText("점수 근거");
+  await expect(page.getByRole("group", { name: "생기부 보기" }).getByRole("button", { name: "점수 근거" }), "열람도 점수 근거로 감(점수 없는 카드)").toBeVisible();
   await expect(hist.getByRole("link", { name: /^(학부모용|선생님용|관리자용)$/ }), "표 칸에는 링크 하나").toHaveCount(0);
   // 학생 화면 쪽 진단 결과표 = 화면을 옮기지 않고 입시 목록과 같은 큰 겹침(bigView, 항목 117 뼈대 9절 6번) — 주소에 ?v= 만 붙음
   const pv = hist.getByRole("link", { name: "결과표 보기" }).first();
   await pv.click();
   const bv = page.getByRole("dialog", { name: "진단 결과표" });
   await expect(bv.locator(".dg .dg-page").first()).toBeVisible();
-  // 종류 고르기는 굴리지 않아도 창 맨 위에 보임(총괄 조건) · 열람은 점수 근거 탭 없음
-  for (const t of ["학부모용", "선생님용"]) await expect(bv.getByRole("tab", { name: t }), `${t} 탭이 처음 화면에`).toBeInViewport();
-  await expect(bv.getByRole("tab"), "열람은 학부모용 · 선생님용 둘뿐").toHaveText(["학부모용", "선생님용"]);
+  // 종류 고르기는 굴리지 않아도 창 맨 위에 보임(총괄 조건)
+  for (const t of ["학부모용", "선생님용", "점수 근거"]) await expect(bv.getByRole("tab", { name: t }), `${t} 탭이 처음 화면에`).toBeInViewport();
+  await expect(bv.getByRole("tab"), "열람도 세 탭").toHaveText(["학부모용", "선생님용", "점수 근거"]);
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}\\?(.*&)?v=r\\.${S.A}\\.${S.id2}\\.parent(&|$)`));
   await expect(hist).toBeVisible(); // 뒤 학생 화면 그대로
   await expect(bv.getByRole("button", { name: "인쇄" })).toBeVisible();
@@ -348,15 +347,13 @@ test("학생 화면의 진단 결과표 단추(점수 근거는 관리만) · �
   // 새로 고쳐도 같은 겹침
   await page.reload();
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg .dg-page").first()).toBeVisible();
-  // 볼 권한이 없으면 주소로 와도 안내만 · 서버에 묻지 않음
-  let asked = 0;
-  page.on("request", (rq) => { try { if (rq.url() === API && rq.postDataJSON()?.action === "admSciBasis") asked++; } catch { /* JSON 아닌 요청 */ } });
+  // 주소로 와도 점수 없는 카드
   for (const to of [`/#/weiz/record/${S.A}?v=b.${S.A}.${S.id2}`, `/#/weiz/record/${S.A}/basis`]) {
     await page.goto(to);
-    await expect(page.getByText("점수 근거는 입시 관리 권한이 있어야 볼 수 있습니다", { exact: false }).last()).toBeVisible();
-    await expect(page.locator(".bs-card")).toHaveCount(0);
+    const box = to.includes("?v=") ? page.getByRole("dialog", { name: "점수 근거" }) : page.locator(".content");
+    await expect(box.locator(".bs-card")).toHaveCount(30);
+    await expect(box.locator(".bs-card .chip, .bs-range, .bs-desc, .bs-rem"), "점수 · 배점 없음").toHaveCount(0);
   }
-  expect(asked, "권한이 없으면 점수 근거를 청하지도 않음").toBe(0);
   // 없앤 관리자용의 옛 큰 창 주소는 선생님용으로
   await page.goto(`/#/weiz/record/${S.A}?v=r.${S.A}.${S.id2}.admin`);
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn")).toContainText("선생님용 보기");
@@ -365,7 +362,7 @@ test("학생 화면의 진단 결과표 단추(점수 근거는 관리만) · �
 
 test("관리: 결과표 창의 점수 근거 탭 · Esc 로 닫으면 연 링크로 · 받기가 멈춤", async ({ page }) => {
   await open(page, "rp-ad@test.kr", `/#/weiz/record/${S.A}`);
-  await page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
+  await page.getByLabel("진단 기록").getByRole("link", { name: "결과표 보기" }).first().click();
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab")).toHaveText(["학부모용", "선생님용", "점수 근거"]);
   // 점수 근거 탭 → 같은 겹침 안 점수 근거, 뒤로 가기 = 닫기
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
@@ -380,12 +377,12 @@ test("관리: 결과표 창의 점수 근거 탭 · Esc 로 닫으면 연 링크
   await expect(page.locator("dialog.bv")).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}(\\?(?!.*v=).*)?$`));
   // 연 링크로 커서: 다시 열고 선생님용 탭 → Esc
-  await page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" }).first().click();
+  await page.getByLabel("진단 기록").getByRole("link", { name: "결과표 보기" }).first().click();
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "선생님용" }).click();
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg-warn")).toContainText("선생님용 보기");
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.bv")).toHaveCount(0);
-  await expect(page.getByLabel("진단 기록").getByRole("link", { name: "결과표 · 점수 근거" }).first()).toBeFocused();
+  await expect(page.getByLabel("진단 기록").getByRole("link", { name: "결과표 보기" }).first()).toBeFocused();
   // 점수 근거 화면 주소에 점수 근거 겹침(?v=b.…)을 붙여 바로 들어와도 받기가 멈춤 — 본문과 겹침이 상태를 따로 둠(#204 검수 3: 예전엔 admSciBasis 를 끝없이 부름)
   let n = 0;
   page.on("request", (rq) => { try { if (rq.url() === API && rq.postDataJSON()?.action === "admSciBasis") n++; } catch { /* JSON 아닌 요청 */ } });
@@ -437,10 +434,9 @@ test("머리 로고: 센터 로고 → 출력물 로고(공통) → 글자 상�
   await expect(page.locator(".dg .dg-page").first()).toBeVisible({ timeout: 15_000 });
   await expect(head.locator(".dg-mark"), "받기 전에는 글자 상자").toBeVisible();
   expect(order, "아직 받는 중").toEqual([]);
-  await page.getByRole("button", { name: "PDF로 저장" }).click();
   const dl = page.waitForEvent("download", { timeout: 60_000 });
   order.push("click");
-  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+  await page.getByRole("button", { name: "PDF로 저장" }).click();
   await dl;
   order.push("download");
   expect(order.indexOf("click"), JSON.stringify(order)).toBeLessThan(order.lastIndexOf("brand"));
@@ -474,7 +470,6 @@ test("인쇄: 로고를 받는 중이면 받은 뒤 인쇄(인쇄 순간 머리 
   await expect(head.locator(".dg-mark"), "받기 전에는 글자 상자").toBeVisible({ timeout: 15_000 });
   expect(order, "아직 받는 중").toEqual([]);
   await page.getByRole("button", { name: "인쇄", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "인쇄" }).click();
   order.push("click");
   await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed), { timeout: 30_000 }).toEqual([`data:image/png;base64,${CENTER.toString("base64")}`]);
   expect(order.indexOf("click"), JSON.stringify(order)).toBeLessThan(order.lastIndexOf("brand"));
@@ -492,9 +487,8 @@ test("PDF 그림: 로고가 없으면 머리 글자 상자(색 상자 + W)가 �
   await page.reload();
   await expect(page.locator(".dg .dg-page").first().locator(".dg-rh .dg-mark")).toBeVisible();
   const accent = await page.locator(".dg-rh .dg-mark").first().evaluate((e) => getComputedStyle(e).backgroundColor);
-  await page.getByRole("button", { name: "PDF로 저장" }).click();
   const dl = page.waitForEvent("download", { timeout: 60_000 });
-  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+  await page.getByRole("button", { name: "PDF로 저장" }).click();
   const buf = readFileSync(await (await dl).path());
   const s = buf.indexOf(Buffer.from([0xff, 0xd8, 0xff])), e = buf.indexOf(Buffer.from("endstream"), s);
   expect(s, "PDF 안 JPEG").toBeGreaterThan(0);

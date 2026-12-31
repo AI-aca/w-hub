@@ -9,6 +9,7 @@ import { ask, busyFlag, dt, errMsg, openDialog, savingLeave, toast, ymdhm } from
 import { type App, can } from "../../shell/app";
 import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, save, startAi, SPLIT, toSave } from "./essaystate";
 import { md } from "./mdview";
+import { noPicText } from "./nopic";
 import { checklistView } from "./checklist";
 import { UNASSIGNED } from "./fowords";
 import { grow } from "../../shared/ui/textbox";
@@ -20,7 +21,7 @@ import { annotMarks, layoutAnnots } from "./annot_layout";
 import { annotGoTo } from "./annot_field";
 export { md };
 
-const TABS = [["fb", "피드백"], ["help", "AI 도움받기"], ["checklist", "체크리스트"], ["annot", "첨삭"]] as const;
+const TABS = [["fb", "선생님 의견"], ["help", "AI 의견 받기"], ["checklist", "빠진 것 점검"], ["annot", "문장 표시"]] as const;
 /** 다시 보내기 열쇠(항목 128, shared/core/resend) */
 const KEYS = sendKeys();
 const COLOR_KO = { red: "빨강", green: "초록", blue: "파랑" } as const;
@@ -49,9 +50,9 @@ function fbPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   // 고칠 수 없으면(열람·끝낸 학생) 입력칸 모양 대신 읽기 글만 — 빈 피드백은 '없음'(입시 둘러보기 117)
   const text = fbText(it.key);
   return html`<p class="note" style="margin:8px 0">학생 화면에 보임</p>
-    ${canEdit ? html`<textarea ${grow()} class="ps-ta ps-fb" aria-label="문항별 선생님 피드백" .value=${live(text)}
+    ${canEdit ? html`<textarea ${grow()} class="ps-ta ps-fb" aria-label="문항별 선생님 의견" .value=${live(text)}
       @input=${(e: Event) => { E.fbs[it.key] = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>`
-      : html`<div class="ps-read" aria-label="문항별 선생님 피드백">${text.trim() ? text : html`<span class="note">아직 피드백이 없습니다.</span>`}</div>`}
+      : html`<div class="ps-read" aria-label="문항별 선생님 의견">${text.trim() ? text : html`<span class="note">아직 선생님 의견이 없습니다.</span>`}</div>`}
     ${f ? html`<div class="note">마지막 저장 ${dt(ymdhm(f.updated_at))}${f.by_name ? ` · ${f.by_name}` : ""}</div>` : nothing}`;
 }
 
@@ -60,17 +61,17 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
   // 작업공간 B 지원학교 미정: AI 도움받기·체크리스트는 서버가 막는다(409 target_unset) — 단추를 끄고 까닭을 먼저 알린다
   const undecided = d.target === UNASSIGNED;
   const r = d.ai.find((x) => x.kind === kind && x.school_name === it.school && x.question_label === it.label);
-  const what = kind === "help" ? "AI 도움받기" : "항목별 체크리스트";
+  const what = kind === "help" ? "AI 의견 받기" : "AI로 빠진 것 점검하기";
   const off = blockOf(d.ready && [d.ready[kind]], d.ai_ready); // 잠금 = 서버 판정(AI 키 · 이 종류의 지시문) — ailock.ts
   return html`<p class="note" style="margin:8px 0">${kind === "help" ? "학생에게 안 보임 · " : ""}제한 글자 수의 60% 이상이면 받을 수 있음</p>
     <div class="ps-row">
-      ${canEdit ? html`<button class="btn sm" ?disabled=${!!job || !!E.busy || !!off || undecided} @click=${() => startAi(app, kind, it)}>${kind === "help" ? "AI 도움받기" : "체크리스트 확인"}</button>` : nothing}
+      ${canEdit ? html`<button class="btn sm" ?disabled=${!!job || !!E.busy || !!off || undecided} @click=${() => startAi(app, kind, it)}>${kind === "help" ? "AI 의견 받기" : "AI로 빠진 것 점검하기"}</button>` : nothing}
       ${admin && r ? html`<button class="btn sm" ?disabled=${!!job || !canEdit || ONE.busy} @click=${() => reset(app, kind, it, what)}>결과 삭제</button>` : nothing}
       ${changed(it.key) ? html`<span class="note">저장하지 않은 고친 글로 받습니다.</span>` : nothing}
     </div>
     ${aiWhy(app, off, "AI 키가 아직 없어 쓸 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}
     ${job ? html`<div class="callout al-in" role="status">${job.msg} 이 창을 닫아도 계속 만들어집니다.</div>` : nothing}
-    ${r ? html`<div class="ps-ai" aria-label=${`${what} 결과`}>${kind === "checklist" ? checklistView(r.body, app.ws === "yonsei") : md(r.body)}<div class="note">${dt(ymdhm(r.created_at))} 결과</div></div>`
+    ${r ? html`<div class="ps-ai" aria-label=${`${what} 결과`}>${kind === "checklist" ? checklistView(noPicText(r.body), app.ws === "yonsei") : md(noPicText(r.body))}<div class="note">${dt(ymdhm(r.created_at))} 결과</div></div>`
       : job ? nothing : html`<div class="empty">아직 받은 결과가 없습니다.</div>`}`;
 }
 /** 한 번에 하는 삭제(AI 결과 초기화·첨삭 삭제): 응답·다시 읽기 동안 다시 누르지 못하게(?disabled=${ONE.busy}) */
@@ -103,9 +104,9 @@ function annotPane(app: App, it: Item, canEdit: boolean): TemplateResult {
       <span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span>${x.s >= 0 && !x.overlap
         ? html`<button class="ps-qbtn qline" title="쓰는 칸에서 이 문장 보기" @click=${() => annotGoTo(document.querySelector(".ps-main") ?? document, x)}>${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</button>`
         : html`<span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>`}
-      ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
+      ${x.s < 0 ? html`<span class="chip warn">학생이 글을 고침 · 자리 확인</span>` : x.overlap ? html`<span class="chip">다른 표시와 겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>
-      ${canEdit ? html`<div><button class="btn sm" @click=${() => edit(app, it, x.a)}>고치기</button> <button class="btn sm" ?disabled=${ONE.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}
+      ${canEdit ? html`<div><button class="btn sm" @click=${() => edit(app, it, x.a)}>고치기</button> <button class="btn sm bad" ?disabled=${ONE.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}
     </li>`)}</ol>` : html`<div class="empty">이 문항에는 아직 첨삭이 없습니다.</div>`}`;
 }
 

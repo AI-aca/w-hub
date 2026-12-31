@@ -136,7 +136,7 @@ export async function psInput(tx: Tx, ctx: EssayCtx): Promise<string> {
   return `[지원 학교]: ${ctx.target || "미정"}\n[데이터]:\n${out}`;
 }
 
-/** 생기부 기반 자료(원본 '생기부' 갈래 = parsed_records): 이 학생이 올린 생기부 중 글자로 바꾼 가장 최근 것.
+/** 생기부 기반 자료(원본 '생기부' 갈래 = parsed_records): 이 학생이 올린 생기부 중 읽은 것 중 가장 최근 것.
  *  작업공간 A 는 기준의 단계(영재학교용 C · 과학고용 ALL) 생기부 중에서만 고른다 */
 export async function recordInput(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): Promise<string> {
   return (await recordSrc(tx, ctx, basis)).input;
@@ -152,11 +152,11 @@ async function recordFile(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: 
 /** 그 기준의 생기부가 없을 때 말 — 한 줄(무엇이 없는지 + 어디서 하는지, 항목 170 · 총괄 msg_94d32029c18d). 다른 학기 생기부로 대신 만들지 않는다 */
 /** 가장 최근 생기부가 다른 학생의 것일 수 있으면(이름 확인 필요) 만들지 않는다. 앞서 올린 것으로 몰래 대신하지도 않는다 */
 const ASK_RECORD = "올린 생기부의 이름을 먼저 확인해야 합니다. [생기부 진단] 탭의 파일 줄에서 [맞음, 그대로 사용]을 누르거나 맞는 생기부를 올려 주세요.";
-const NO_RECORD = "글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 올려 주세요.";
+const NO_RECORD = "읽어 둔 생기부가 없습니다. [생기부 진단] 탭에서 올려 주세요.";
 function noRecordMsg(ws: string, basis: IqBasis): string {
   if (!splitBasis(ws, "record")) return NO_RECORD;
   const t = STAGE_TXT[BASIS_STAGE[basis]];
-  return `글자로 바꾼 '${t}' 생기부가 없습니다. [생기부 진단] 탭에서 '${t}'로 올려 주세요.`;
+  return `읽어 둔 '${t}' 생기부가 없습니다. [생기부 진단] 탭에서 '${t}'로 올려 주세요.`;
 }
 
 /** recordInput 과 같고 어느 파일을 읽었는지도 돌려준다(작업 result.src_record_file_id — 이 작업이 도는 동안 그 파일 숨기기를 막음, 품질 2차) */
@@ -167,10 +167,10 @@ async function recordSrc(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: n
   return { id: f!.id, input: `[데이터]:\n${f!.parsed_text}` };
 }
 
-/** 만들 수 있는지(원본 runSingleAIQuestions 의 앞 확인): 자소서 기반은 그 기준 학교 자소서가 '최종제출'(두 학교 학생은 학교마다 — 0026), 생기부 기반은 그 기준의 글자로 바꾼 생기부가 있어야 */
+/** 만들 수 있는지(원본 runSingleAIQuestions 의 앞 확인): 자소서 기반은 그 기준 학교 자소서가 '최종제출'(두 학교 학생은 학교마다 — 0026), 생기부 기반은 그 기준의 읽어 둔 생기부가 있어야 */
 export async function iqReady(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): Promise<Record<IqKind, string>> {
   const f = await recordFile(tx, ctx, basis), pc = psSchool(ctx, basis), two = splitOf(ctx, "ps", basis);
-  return { ps: !pc ? `${basis === "gifted" ? "영재학교" : "과학고"} 지원학교가 없습니다. 지원·합격 › 합격·링크 › [입시 정보]에서 정해 주세요.`
+  return { ps: !pc ? `${basis === "gifted" ? "영재학교" : "과학고"} 지원학교가 없습니다. 지원·합격 › 지원 결과 표의 [고치기]에서 정해 주세요.`
       : pc.profile.essay_status === "최종제출" ? ""
       : two ? `${pc.target} 자소서가 최종 제출 전입니다(지금 ${pc.profile.essay_status}). [자소서] 탭에서 최종 제출해 주세요.`
       : "자소서가 최종 제출 전입니다. [자소서] 탭에서 최종 제출해 주세요.",

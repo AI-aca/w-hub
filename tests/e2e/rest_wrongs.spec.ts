@@ -70,10 +70,10 @@ test("학생 화면 탭 한 줄: 영재학교만 넣은 학생은 학교 이름 
     await page.reload();
     await expect(tab.locator("small")).toHaveText(want, LOAD);
   };
-  await see({ gifted_1st: "합", gifted_2nd: "대기", gifted_final: "대기" }, "영재학교 1차 합");
-  await see({ gifted_2nd: "합" }, "영재학교 2차 합");
-  await see({ gifted_final: "합" }, "영재학교 최종 합");
-  await see({ gifted_2nd: "불", gifted_final: "불" }, "영재학교 최종 불");
+  await see({ gifted_1st: "합", gifted_2nd: "대기", gifted_final: "대기" }, "영재학교 1차 합격");
+  await see({ gifted_2nd: "합" }, "영재학교 2차 합격");
+  await see({ gifted_final: "합" }, "영재학교 최종 합격");
+  await see({ gifted_2nd: "불", gifted_final: "불" }, "영재학교 최종 불합격");
   await db`update admission.profiles set gifted_1st = '', gifted_2nd = '', gifted_final = '' where track_id = ${S.tg}`;
 });
 
@@ -92,7 +92,7 @@ test("학생 화면 내신: 점수를 아직 안 넣은 줄은 '-' · 상세 과
   await expect(card.locator(".stu-trends"), "과목 줄도 시험 수로 셈").toContainText("평균 85 · 1회");
 });
 
-test("합격·링크: 앞 저장이 끝나기 전에 다음 합불을 골라도 둘 다 저장 · 앞 저장이 실패하면 뒤 값은 보내지 않고 알림", async ({ page }) => {
+test("지원 결과: 앞 저장이 끝나기 전에 다음 합불을 골라도 둘 다 저장 · 앞 저장이 실패하면 뒤 값은 보내지 않고 알림", async ({ page }) => {
   let hold = true, reject = false;
   const sent: string[] = [];
   await page.route(API, async (r: Route) => {
