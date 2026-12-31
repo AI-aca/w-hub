@@ -23,7 +23,7 @@ import { annotField, annotGoTo, annotSync } from "./annot_field";
 import "./iq.css";
 import { grow } from "../../shared/ui/textbox";
 import { fitDown } from "../../shared/ui/fit";
-import { noPic, tailText } from "./nopic";
+import { noPic, noPicText, tailText } from "./nopic";
 
 type Kind = "ps" | "record";
 const KO: Record<Kind, string> = { ps: "자소서", record: "생기부" };
@@ -123,9 +123,9 @@ function practice(): TemplateResult {
         ${annotsOf(x.title).length ? html`<span class="chip">첨삭 ${annotsOf(x.title).length}</span>` : nothing}</button>`)}</div></div>
       <div class="card iq-detail" aria-label="고른 질문"><div class="cb">
         <h3 class="iq-h">${noPic(q.title)}</h3>
-        <div class="iq-sec"><b>면접 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
-        <div class="iq-sec"><b>출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
-        ${q.tailQuestions.length ? html`<div class="iq-sec"><b>꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${tailText(t)}</li>`)}</ul></div>` : nothing}
+        <div class="iq-sec"><b>면접 질문</b><div class="iq-txt">${noPicText(q.mainQuestion) || "내용 없음"}</div></div>
+        <div class="iq-sec"><b>출제 의도</b><div class="iq-txt">${noPicText(q.intention) || "내용 없음"}</div></div>
+        ${q.tailQuestions.length ? html`<div class="iq-sec"><b>꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${tailText(noPicText(t))}</li>`)}</ul></div>` : nothing}
         <div class="iq-sec iq-ans"><b>내 답</b>
           ${answerField(q.title, html`<textarea ${grow()} ${annotSync(segsOf([draft(q.title)], "", false)[0], layoutAnnots(draft(q.title), annotsOf(q.title)).shown)} class="ps-ta" data-max="20000" aria-label="내 답" .value=${live(draft(q.title))}
             placeholder="해당 질문에 대한 면접 답을 쓰십시오… (질문 탭을 이동해도 내용은 임시 유지되지만, 반드시 [답 저장]을 눌러야 최종 서버에 저장됩니다.)"
@@ -207,7 +207,7 @@ async function save(): Promise<void> {
 function iqJob(d: Resp, list: IqQ[]): PaperJob {
   const info = [stuWho(ST.home, d.student.name || "이름없음"), `지원학교 ${d.target || "미정"}`].join(" · ");
   return stuJob(ST.home, `${setName()} 예상 면접 질문`, info, html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
-      ${list.map((q) => html`<tr><td><b>${noPic(q.title)}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${tailText(t)}</li>`)}</ul>` : nothing}</td>
+      ${list.map((q) => html`<tr><td><b>${noPic(q.title)}</b><div>${noPicText(q.mainQuestion)}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${tailText(noPicText(t))}</li>`)}</ul>` : nothing}</td>
         <td>${draft(q.title)}</td></tr>`)}
     </tbody></table></div>`, iqFileName(setName(), d.student.name || "이름없음", d.student.school_name));
 }

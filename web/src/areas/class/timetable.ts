@@ -59,7 +59,7 @@ function cellView(c: Cell | undefined, nth = 0, empty = "-"): TemplateResult {
   if (!c || (!c.subject_id && !c.staff_id && !c.note)) return empty === "넣기" ? html`<span class="tt-add">+ 넣기</span>` : html`<span class="note">${empty}</span>`; // 고칠 수 있는 빈 칸은 옅은 테두리 칩 "+ 넣기"(timetable.css — 누르는 것으로 보이게, 총괄 12-21)
   const s = subjOf(c.subject_id);
   // 칸 하나 = 한 줄 글 하나(과목 n회차 (강사) - 메모) — 점수판 B·A(한 칸 한 정보 · 한 줄), 글은 한 덩이로 그린다
-  const t = [s ? `${s.emoji} ${s.name}`.trim() : "", s && nth ? `${nth}회` : "", c.staff_id ? `(${staffName(c.staff_id)})` : "", c.note ? `- ${c.note}` : ""].filter(Boolean).join(" ");
+  const t = [s ? s.name : "", s && nth ? `${nth}회` : "", c.staff_id ? `(${staffName(c.staff_id)})` : "", c.note ? `- ${c.note}` : ""].filter(Boolean).join(" ");
   return html`<span class="ttc nw ${s ? "sj" : ""}" data-sj=${s ? sjKey(s.id) : nothing} title=${t}>${t}</span>`;
 }
 /** 칸을 누르면 하는 일(고치기 창)이 있는 칸: 칸 전체가 단추 하나(눌리는 것은 단추 — 손가락 커서만 있는 칸 없음) */
@@ -82,7 +82,7 @@ function editCell(app: App, title: string, cur: Cell | undefined, classId: numbe
   };
   openDialog(title, (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld"><span>과목</span><select @change=${(e: Event) => { f.subject_id = Number((e.target as HTMLSelectElement).value) || null; }}>
-      <option value="">(비움)</option>${subjects().filter((s) => s.active || s.id === f.subject_id).map((s) => html`<option value=${String(s.id)} .selected=${live(s.id === f.subject_id)}>${s.emoji} ${s.name}</option>`)}</select></label>
+      <option value="">(비움)</option>${subjects().filter((s) => s.active || s.id === f.subject_id).map((s) => html`<option value=${String(s.id)} .selected=${live(s.id === f.subject_id)}>${s.name}</option>`)}</select></label>
     <label class="fld"><span>선생님</span><select @change=${(e: Event) => { f.staff_id = (e.target as HTMLSelectElement).value || null; }}>
       <option value="">(비움)</option>${staff.map((s) => html`<option value=${s.id} .selected=${live(s.id === f.staff_id)}>${s.name}${s.subjects.length ? ` (${s.subjects.join("·")})` : ""}</option>`)}</select></label>
     <label class="fld full"><span>메모</span><input aria-invalid=${L.bad("note")} .value=${f.note} @input=${(e: Event) => { f.note = (e.target as HTMLInputElement).value; L.input("note", f.note, redraw); }}>${L.why("note")}</label>
@@ -351,6 +351,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
   const left = new Set(mineRows.filter((r) => r.s.on_date >= today).map((r) => r.s.id)).size;
   const phone = typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
   type R = (typeof mineRows)[number];
+  const shown = hide ? mineRows.filter((r) => r.s.on_date >= today) : mineRows;
   const tCols: Col<R>[] = [
     { key: "date", label: "날짜", fit: true, value: (r) => r.s.on_date, cell: (r) => html`<span class="nw">${dlabel(r.s.on_date)}</span>` },
     { key: "no", label: "회차", num: true, value: (r) => r.no },
@@ -368,7 +369,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
       <div class="kpi"><div class="k">남은 회차</div><div class="v">${left}회</div><div class="s">오늘 포함</div></div>
     </div>
     <div class="card"><div class="ch"><h3>${staffName(sid)} 수업</h3></div>
-      ${mineRows.length ? table(hide ? mineRows.filter((r) => r.s.on_date >= today) : mineRows, tCols, TST, { redraw: () => app.redraw(), narrow: ["date"] }) : html`<div class="empty">이 학기에 맡은 수업이 없습니다.</div>`}
+      ${shown.length ? table(shown, tCols, TST, { redraw: () => app.redraw(), narrow: ["date"] }) : html`<div class="empty">${mineRows.length ? "남은 회차가 없습니다. [지난 회차 숨기기]를 끄면 지난 회차가 보입니다." : "이 학기에 맡은 수업이 없습니다."}</div>`}
     </div>
     ${phone ? nothing : html`<div class="card" style="margin-top:var(--sp-4)"><div class="ch"><h3>한눈표</h3><div class="sp"></div><span class="note">반 × 회차, 맡은 칸에 과목</span></div>
       <div class="tbox tbox-roll"><table class="g" style="width:100%" aria-label="선생님 한눈표">

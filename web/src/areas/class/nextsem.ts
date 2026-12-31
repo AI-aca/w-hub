@@ -23,6 +23,7 @@ import { saveOnce, saveView } from "./log";
 import { rankGroups } from "./rank";
 import { classes, className, dupName, S, subjects, type Term } from "./state";
 import { kidView } from "./kid_name";
+import { nextWaitLine } from "./next_wait";
 import { SEL_FIT } from "./syllabus";
 import { BOX_SEL } from "./week_state";
 
@@ -151,7 +152,7 @@ export function nextMain(app: App, tabs: Tab[], part?: string): TemplateResult {
   const okTerm = !!nt && isLater(nt, cur), admin = can(app, "class", "admin");
   if (!nt) {
     return html`${head({ cond: classCond(app, { summary: "다음 학기 없음", lead, body: list.length ? termSel : undefined }), title: "학생·반편성", tabs, tab: "roster",
-      primary: admin ? html`<button class="btn" disabled>적용하기</button>` : undefined })}<div class="content"><div class="card"><div class="empty" data-testid="next-none">이번 학기보다 뒤에 시작하는 학기가 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div></div></div>`;
+      primary: admin ? html`<button class="btn" disabled>적용하기</button>` : undefined })}<div class="content">${nextWaitLine(app, "roster")}<div class="card"><div class="empty" data-testid="next-none">이번 학기보다 뒤에 시작하는 학기가 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div></div></div>`;
   }
   const key = `${cur.id}:${nt.id}`;
   if (N.key !== key) void load(app, key, nt.id);
@@ -165,7 +166,7 @@ export function nextMain(app: App, tabs: Tab[], part?: string): TemplateResult {
   if (N.err && !d) return html`${hd}<div class="content">${failHere(N.err, () => { N.key = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const ks = d.target.classes;
-  return html`${hd}<div class="content">
+  return html`${hd}<div class="content">${nextWaitLine(app, "roster")}
     ${okTerm ? nothing : html`<div class="callout al-in" role="alert" data-testid="next-past" style="margin-bottom:var(--sp-3)">${nt.starts_on ? `이 학기는 ${nt.starts_on}에 시작해 이번 학기보다 뒤가 아닙니다.` : "이 학기는 시작일이 없습니다."} 반 배정을 저장하거나 적용할 수 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div>`}
     ${N.late ? html`<div class="callout al-in" role="alert" data-testid="next-late" style="margin-bottom:var(--sp-3)">${N.late}</div>` : nothing}
     ${!ks.length ? html`<div class="callout" role="status" style="margin-bottom:var(--sp-3)">다음 학기 과정에 반이 없습니다.${setupGo(app, "반")}</div>` : nothing}

@@ -8,7 +8,7 @@
 // 영역이 꺼져 있으면(ready=false) 메뉴에 나오지 않는다(운영 화면 변화 없음). 작업공간 B(외고·국제고) 입시는 통합 구조 안에 넣을 때(계획서 14장).
 import { numText as nt } from "../../shared/core/numtext";
 import { html, nothing, type TemplateResult } from "lit-html";
-import { admGo, admHref, forgetQ, href, markQ, qChanged, replaceHash, withQ } from "../../shared/core/route";
+import { admGo, admHref, forgetQ, href, markQ, qChanged, withQ } from "../../shared/core/route";
 import { admInner, admOuter, isAdmMenu } from "../../shared/core/admroute";
 import { isStuId } from "../../shared/core/sturoute";
 import { nw, ymd } from "../../shared/ui/ui";
@@ -20,8 +20,8 @@ import { deniedMain, unknownScreen } from "../../shell/denied";
 import { GATE_CLS, GATE_KO, L, label, loadList, namedAs, type Row, sch, shownIn, staleList, TERM_UP } from "./state";
 import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
-import { reportDialog, reportMain } from "./report";
-import { basisBody, basisMain } from "./basis"; import { askChip } from "./owner";
+import { reportMain } from "./report"; import { lastLink, reportBig } from "./listreport";
+import { basisMain } from "./basis"; import { askChip } from "./owner";
 import { recordDialog } from "./recdlg";
 import { bigView, closeTo, markOpen } from "./bigview";
 import { newRegOk, studentReg } from "../../shell/studentreg";
@@ -299,7 +299,7 @@ function diagCols(app: App, target: number): Col<Row>[] {
   return [
     { key: "n", label: "학생", left: true, value: (r) => label(r), cell: (r) => html`<a class="lnk" href=${withQ(admHref(app.ws, r.student_id), qOf())} @click=${stop}>${shownIn(r, { school: r.school_name, center: cn(app, r.center_id) })}</a>${isManage(r) ? nothing : html` <span class="chip" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
     // 진단 결과표는 학생 이름 바로 뒤(가장 많이 누르는 칸 — 원장님 결정 12-22 6번)
-    { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? html`<a class="lnk" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>결과표 보기</a>` : D) },
+    { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? lastLink(r, (...v) => dlgHref(app, ...v), openA) : D) },
     { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) }, { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "d", label: "진단", value: (r) => r.last?.created_at ?? (r.files ? "1" : "0"),
       cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
@@ -327,19 +327,7 @@ function listDialog(app: App, order: Row[]): TemplateResult | typeof nothing {
   };
   const edit = admHref(app.ws, sid);
   if (L.view === "diag" && (k === "r" || k === "b") && sid) {
-    const mode = k === "r" ? (b || "parent") : "basis";
-    const nav = near((r) => !!r.last, (r) => dlgHref(app, k, r.student_id, r.last!.id, ...(k === "r" ? [mode] : [])));
-    if (k === "b") {
-      const row = order.find((r) => r.student_id === sid);
-      const tabs = html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${(["parent", "teacher"] as const).map((m) =>
-        html`<a role="tab" aria-selected="false" href=${dlgHref(app, "r", sid, a || row?.last?.id || 0, m)} @click=${(e: Event) => { e.preventDefault(); replaceHash(dlgHref(app, "r", sid, a || row?.last?.id || 0, m)); }}>${({ parent: "학부모용", teacher: "선생님용" })[m]}</a>`)}
-        <a role="tab" aria-selected="true" class="on">점수 근거</a></div>`;
-      return bigView({ label: "점수 근거", title: html`${row ? label(row) : ""} 점수 근거`, close, nav, tabs,
-        actions: html`<a class="btn sm" href=${admHref(app.ws, sid, "basis")}>고치러 가기</a>`,
-        body: basisBody(app, sid, Number(a) || 0, (v) => replaceHash(dlgHref(app, "b", sid, v)), true, undefined, true) });
-    }
-    const p = reportDialog(app, a, mode, { modeHref: (m) => dlgHref(app, "r", sid, a, m), basisHref: dlgHref(app, "b", sid, a), editHref: edit });
-    return bigView({ label: "진단 결과표", close, nav, ...p });
+    return reportBig(app, { k, sid, a, mode: b, row: order.find((r) => r.student_id === sid), to: (...v) => dlgHref(app, ...v), near, close });
   }
   if (L.view === "diag" && k === "f" && sid) {
     const nav = near((r) => r.files > 0, (r) => dlgHref(app, "f", r.student_id));
@@ -372,7 +360,7 @@ function listMain(app: App, only = ""): TemplateResult {
     : lean(iq ? iqCols(app) : es ? essayCols(app, (r) => dlgHref(app, "e", r.student_id, r.track_id)) : info ? infoCols(app) : sci ? sciCols(app) : diagCols(app, target));
   // 좁은 폭 차례(항목 117 E8): 줄 끝 단추·합불 고르기가 그 줄의 주된 일인 생기부·합격·링크 목록은 좁은 화면에서 학생 바로 뒤에(센터 등은 그 뒤). 자소서·면접 목록도 상태·할 일 칸을 학생 뒤로(PR 315 판)
   //   [연락처·담당]은 학생 → 연락처 둘 → [입시 정보] 차례(그 표를 여는 까닭이 연락처)
-  const narrow = info ? ["n", "pp", "sp", "m"] : sci ? ["n", ...(fo ? ["result_1st", "result_final"] : kindKeys(L.kind))] : es ? ["n", "st", "todo", "go"] : iq ? ["n", "q", "qn", "an", "qa", "rec", "reca", "ps", "psa"] : ["n", "up", "r", "v", "p"];
+  const narrow = info ? ["n", "pp", "sp", "m"] : sci ? ["n", ...(fo ? ["result_1st", "result_final"] : kindKeys(L.kind))] : es ? ["n", "st", "todo", "go"] : iq ? ["n", "q", "qn", "an", "qa", "rec", "recn", "reca", "ps", "psn", "psa"] : ["n", "up", "r", "v", "p"];
   const chips = chipsOf(list);
   const shown = byChip(sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, chips, L.chip);
   const loadErr = (msg: string, retry: () => void) => html`<div class="callout al-in" role="alert">${msg} <button class="btn sm" @click=${retry}>다시 시도</button></div>`;

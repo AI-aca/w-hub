@@ -24,6 +24,7 @@ import { AREA, firstCol, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGr
 import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
 import { nowView } from "./week_now";
+import { nextWaitLine } from "./next_wait";
 
 export { clearWeekQueue } from "./week_state";
 
@@ -39,7 +40,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   const shell = (body: TemplateResult, o: { cond?: TemplateResult; actions?: TemplateResult } = {}) =>
     html`${head({ title: "주간 기록", cond: o.cond ?? classCond(app), actions: o.actions,
       save: saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "", { detail: UI.pend ? "" : W.saved, retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined, auto: can(app, "scores_weekly", "editor") }) })}
-    <div class="content">${noWeek(app, st)}${body}</div>`;
+    <div class="content">${noWeek(app, st)}${nextWaitLine(app, "week")}${body}</div>`;
   if (W.serr) return shell(html`<div class="card"><div class="empty">${W.serr}<br><button class="btn" style="margin-top:var(--sp-3)" @click=${() => loadStatus(app, S.termId)}>다시 불러오기</button></div></div>`);
   if (!st) return shell(html`<div class="loading">불러오는 중…</div>`);
   if (!st.weeks.length) {
