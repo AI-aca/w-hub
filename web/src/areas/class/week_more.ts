@@ -17,8 +17,8 @@ import { track } from "./busy";
 import { saveErr } from "./log";
 import { className, classes, S, subjName } from "./state";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
-import { type PRead, readPaste } from "./week_paste";
-import { AREA, ATT_OPTS, attStyle, BLOCKED, BOX_SEL, D, fresh, type Field, type Grid, type GRow, held, hwLine, itemScore, KO, mark, myCol, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, revAt, RQ, savedVal, send, type Sheet, shown, staffNames, type Status, termStaff, toHref, W, weeklyDirty, weekStaff, who, type Wk } from "./week_state";
+import { five, type PRead, range, readPaste } from "./week_paste";
+import { ABS_TIP, AREA, BLOCKED, actLine, BOX_SEL, D, DEF_TIP, fresh, type Field, type Grid, type GRow, held, hwLine, hwOf, itemScore, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk, myCol, staffNames, termStaff, weekStaff } from "./week_state";
 
 // ---- 항목별 ----
 export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
@@ -36,32 +36,29 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     const ns = Array.from({ length: g.review_n ?? 0 }, (_, i) => i + 1);
     return inputGrid({
       label: `${className(p.cls)} ${subjName(p.sub)} 복습 테스트 표`, cls: "wk full",
-      head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}${ns.map((n) => html`<th>${n}차 점수</th><th>${n}차 응시</th>`)}<th>${itemScore("review")}</th></tr>`,
+      head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}${ns.map((n) => html`<th>${n}회 점수</th>`)}<th>${itemScore("review")}</th></tr>`,
       body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${ns.map((no, j) => {
-        if (!r.member[j]) return html`${off}${off}`;
-        const v = r.values[j] as number | null, s = r.states?.[j] ?? "응시", before = { score: v, state: s };
-        const ks = qKey("rev", revAt(p.sub, no), p.cls, r.student.id, "score"), kt = qKey("rev", revAt(p.sub, no), p.cls, r.student.id, "state"), saved = savedVal(ks, v == null ? "" : String(v));
+        if (!r.member[j]) return off;
+        // 점수 칸 하나(원장님 답 12-31): 적으면 셈하고 비우면 안 본 것. 전에 '빼기'로 둔 칸은 서버가 빈 값으로 준다(저장된 점수는 그대로)
+        const v = r.values[j] as number | null, before = { score: v };
+        const ks = qKey("rev", revAt(p.sub, no), p.cls, r.student.id, "score"), saved = savedVal(ks, v == null ? "" : String(v));
         const dis = !ed || r.paused[j];
-        return html`<td class="c"><input class="cin" type="number" min="0" max="100" step="0.1" inputmode="decimal" style=${numStyle(ks, dis)} ?disabled=${dis}
-            .value=${live(held(ks) ? RQ.get(ks)!.raw : D.value(ks, saved))} @input=${D.input(ks)} @blur=${D.blur(ks, saved)} aria-label=${`${who(r.student)} 복습 ${no}차 점수`}
-            data-k=${ks} data-gr=${ri} data-gc=${j * 2} @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j * 2)}
+        return html`<td class="c"><input class="cin" type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="안 봄" style=${numStyle(ks, dis)} ?disabled=${dis}
+            .value=${live(held(ks) ? RQ.get(ks)!.raw : D.value(ks, saved))} @input=${D.input(ks)} @blur=${D.blur(ks, saved)} aria-label=${`${who(r.student)} 복습 ${no}회 점수`}
+            data-k=${ks} data-gr=${ri} data-gc=${j} @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)}
             @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim();
-              if (x !== "" && !(Number(x) >= 0 && Number(x) <= 100)) { D.drop(ks); (e.target as HTMLInputElement).value = saved; toast(`${who(r.student)} 복습 ${no}차: 0~100 점입니다. 저장하지 않았습니다.`, "bad"); return; }
-              void send(app, { t: "rev", sid: r.sessions?.[j] ?? 0, cid: p.cls, sub: p.sub, st: r.student.id, f: "score", no, raw: x, label: `${who(r.student)} 복습 ${no}차`, before }); }}></td>
-          <td class="c"><select class="sel" .value=${live(shown(kt, s))} ?disabled=${dis} style=${`${BOX_SEL};${mark(kt)}`} aria-label=${`${who(r.student)} 복습 ${no}차 응시`} data-k=${kt} data-gr=${ri} data-gc=${j * 2 + 1}
-            @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j * 2 + 1)}
-            @change=${(e: Event) => void send(app, { t: "rev", sid: r.sessions?.[j] ?? 0, cid: p.cls, sub: p.sub, st: r.student.id, f: "state", no, raw: (e.target as HTMLSelectElement).value, label: `${who(r.student)} 복습 ${no}차 응시`, before })}>
-            ${["응시", "미응시", "빼기"].map((o) => html`<option value=${o} ?selected=${o === s}>${o === "빼기" ? "평균에서 뺌" : o}</option>`)}</select></td>`;
+              if (x !== "" && !(Number(x) >= 0 && Number(x) <= 100)) { D.drop(ks); (e.target as HTMLInputElement).value = saved; toast(`${who(r.student)} 복습 ${no}회: 0~100 점입니다. 저장하지 않았습니다.`, "bad"); return; }
+              void send(app, { t: "rev", sid: r.sessions?.[j] ?? 0, cid: p.cls, sub: p.sub, st: r.student.id, f: "score", no, raw: x, label: `${who(r.student)} 복습 ${no}회`, before }); }}></td>`;
       })}${scoreTd(r)}</tr>`)}`,
       viewOnly: ed ? undefined : "점수는",
-      note: "‘평균에서 뺌’으로 둔 복습은 그 학생의 복습 점수 평균에서 뺍니다. 맨 오른쪽 점수는 결과 화면과 같은 계산입니다(읽기만).",
+      note: "점수를 적은 회만 평균합니다. 비워 두면 안 본 것이고, 0 을 적으면 0점입니다. 맨 오른쪽 점수는 주마다 넣은 테스트 점수도 함께 평균한 값이고 결과 화면과 같은 계산입니다(읽기만).",
     });
   }
   const f = g.item as Field;
   // 한 주에 이 반 · 과목 수업이 둘 이상이면 그 주 칸 안에 회차마다 값을 따로 둔다(열을 나누면 표가 넓어짐 — 총괄 결정 12-22). 화살표 이동 열 번호는 회차마다 하나
   const base: number[] = [];
   g.weeks.reduce((n, w) => { base.push(n); return n + Math.max(1, w.sessions?.length ?? 1); }, 0);
-  const ctl = (r: GRow, ri: number, gc: number, sid: number, wk: Wk, v: string | number | boolean | null, dis: boolean, day: string): TemplateResult => {
+  const ctl = (r: GRow, ri: number, gc: number, sid: number, wk: Wk, v: string | number | boolean | null, dis: boolean, day: string, absent = false): TemplateResult => {
     const key = qKey("rec", sid, p.cls, r.student.id, f);
     const lab = `${who(r.student)} ${wk.label}${day ? ` ${day}` : ""} ${KO[f]}`;
     const go1 = (raw: string) => void send(app, { t: "rec", sid, cid: p.cls, sub: p.sub, st: r.student.id, f, no: 0, wk: wk.id, raw, label: lab, before: v });
@@ -71,19 +68,19 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
         @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => go1(String((e.target as HTMLInputElement).checked))}>`;
     }
     if (f === "test" || f === "beh" || f === "nt" || f === "act") {
-      // 숫자 칸(주간 입력과 같은 모양 — 총괄 판정 12-20): 횟수 = 0~50 정수(빈 칸 = 0) · 테스트 = 0~100 점(빈 칸 = 안 봄)
-      const int = f !== "test", max = int ? 50 : 100, saved = savedVal(key, v == null ? "" : String(v));
-      return html`<input class="cin" type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder="-" style=${numStyle(key, dis)} ?disabled=${dis}
+      // 숫자 칸(주간 입력과 같은 모양 — 총괄 판정 12-20): 범위 · 흐린 글은 week_state.ts range
+      const { int, max, say, hint } = range(f, g.modes), saved = savedVal(key, v == null ? "" : String(v));
+      return html`<input class="cin" type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder=${hint} style=${numStyle(key, dis)} ?disabled=${dis}
         .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
         @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim(), n = Number(x);
-          if (x !== "" && !(n >= 0 && n <= max && (!int || Number.isInteger(n)))) { D.drop(key); (e.target as HTMLInputElement).value = saved; toast(`${lab}: ${int ? "0~50 회(정수)" : "0~100 점"}입니다. 저장하지 않았습니다.`, "bad"); return; }
+          if (x !== "" && !(n >= 0 && n <= max && (!int || Number.isInteger(n)))) { D.drop(key); (e.target as HTMLInputElement).value = saved; toast(`${lab}: ${say}입니다. 저장하지 않았습니다.`, "bad"); return; }
           go1(x); }}>`;
     }
-    const opts: [string, string][] = f === "att" ? ATT_OPTS
-      : (f === "hw" ? ["", "A", "B", "C", "D"] : ["", "A", "B", "C"]).map((o) => [o, o || "-"]);
-    const cur = shown(key, v == null ? "" : String(v));
-    return html`<select class="sel" .value=${live(cur)} ?disabled=${dis} style=${`${BOX_SEL};${mark(key)}${attStyle(f, cur)}`} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
-      @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map(([o, l]) => html`<option value=${o} ?selected=${cur === o}>${l}</option>`)}</select>`;
+    // 넣지 않은 칸은 셈하는 기본값을 흐리게(출석 · B), 결석한 수업의 과제는 D 로 굳어 보임(주간 입력과 같음)
+    const abs = f === "hw" && absent, opts = f === "att" ? ["출석", "지각", "결석"] : ["A", "B", "C", "D"];
+    const put = shown(key, v == null ? "" : String(v)), cur = f === "att" ? put || "출석" : hwOf(put, abs ? "결석" : ""), def = !put && !abs;
+    return html`<select class="sel" .value=${live(cur)} ?disabled=${dis || abs} data-def=${abs ? "abs" : def ? "def" : nothing} title=${abs ? ABS_TIP : def ? DEF_TIP : ""} style=${`${BOX_SEL};${mark(key)}`} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
+      @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => go1((e.target as HTMLSelectElement).value)}>${opts.map((o) => html`<option value=${o} ?selected=${cur === o}>${o}</option>`)}</select>`;
   };
   const cellOf = (r: GRow, ri: number, j: number): TemplateResult => {
     const w = g.weeks[j], ss = w.sessions ?? [], parts = r.cells?.[j];
@@ -92,19 +89,19 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       // 회차마다 한 줄: 요일 · 값(그 회차에 이 반이 아니던 학생은 '이 반 아님')
       return html`<td class="c"><div style="display:flex;flex-direction:column;gap:var(--sp-1);align-items:center">${parts.map((c, k) => {
         const day = mdw(ss[k].on_date).slice(-3);
-        return html`<div style="display:flex;align-items:center;gap:var(--sp-1)"><span class="note">${day}</span>${c.member ? ctl(r, ri, base[j] + k, c.session_id, w.week, c.v, !ed || c.paused, day) : html`<span class="note">이 반 아님</span>`}</div>`;
+        return html`<div style="display:flex;align-items:center;gap:var(--sp-1)"><span class="note">${day}</span>${c.member ? ctl(r, ri, base[j] + k, c.session_id, w.week, c.v, !ed || c.paused, day, c.abs) : html`<span class="note">이 반 아님</span>`}</div>`;
       })}</div></td>`;
     }
     if (!w.session_id) return noClass;
     if (!r.member[j]) return off;
-    return html`<td class="c">${ctl(r, ri, base[j], w.session_id, w.week, r.values[j], !ed || r.paused[j], "")}</td>`;
+    return html`<td class="c">${ctl(r, ri, base[j], w.session_id, w.week, r.values[j], !ed || r.paused[j], "", parts?.[0]?.abs)}</td>`;
   };
   return inputGrid({
     label: `${className(p.cls)} ${subjName(p.sub)} ${KO[f]} 표`, cls: "wk full",
     head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}${g.weeks.map((w) => html`<th title=${w.week.from ? mdw(w.week.from) : ""}>${w.week.label}</th>`)}<th>${itemScore(f)}</th></tr>`,
     body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${g.weeks.map((_, j) => cellOf(r, ri, j))}${scoreTd(r)}</tr>`)}`,
     viewOnly: ed ? undefined : "기록은",
-    note: `한 주에 이 반 수업이 둘 이상이면 칸 안에 회차(요일)마다 따로 넣습니다. 회색 칸은 넣지 않습니다(수업 없음 = 그 주에 이 반 수업이 없음, 이 반 아님 = 그날 그 학생이 이 반이 아니었음). 맨 오른쪽 점수는 결과 화면과 같은 계산입니다(읽기만).${g.rows.some((r) => r.car) ? " ‘날짜 모르는 지난 기록’은 날짜 없이 횟수만 있는 기록이고 점수에 들어 있습니다." : ""}${f === "hw" ? ` ${hwLine(g.modes)}.` : f === "test" ? " 빈 칸은 안 본 것으로 평균에서 뺍니다." : ""}`,
+    note: `한 주에 이 반 수업이 둘 이상이면 칸 안에 회차(요일)마다 따로 넣습니다. 회색 칸은 넣지 않습니다(수업 없음 = 그 주에 이 반 수업이 없음, 이 반 아님 = 그날 그 학생이 이 반이 아니었음). 흐린 글은 넣지 않은 칸의 기본값이고, 그 수업에 기록을 하나라도 넣은 뒤부터 점수에 듭니다. 맨 오른쪽 점수는 결과 화면과 같은 계산입니다(읽기만).${g.rows.some((r) => r.car) ? " ‘날짜 모르는 지난 기록’은 날짜 없이 횟수만 있는 기록이고 점수에 들어 있습니다." : ""}${f === "hw" ? ` ${hwLine(g.modes)}. 결석한 수업의 과제는 D 로 셉니다.` : f === "test" ? ` 안 본 테스트는 평균에서 뺍니다.${g.modes.test === "review" ? " 날짜를 모르는 복습 점수는 항목 ‘복습 테스트’에 있고 함께 평균합니다." : ""}` : f === "act" ? ` ${actLine(g.modes)}.` : ""}`,
   });
 }
 
@@ -148,7 +145,7 @@ function preview(p: PRead, total: number, nowOf: (st: string) => string): Templa
         <td>${l.bad ? html`<b style="color:var(--bad)">${l.value} — ${l.bad}</b>` : !l.stu ? html`<b style="color:var(--bad)">${l.value || "빈 줄"} — 학생이 없는 줄</b>` : l.value === "" ? html`<span class="note">빈 줄 — 그대로 둠</span>` : html`<b>${l.value}</b>`}</td></tr>`)}</tbody></table></div>`;
 }
 /** 붙여넣을 수 있는 항목(교재는 체크 칸이라 빠짐 — 서버와 같음) */
-const PASTE_F: Field[] = ["hw", "act", "act_g", "test", "nt", "beh", "att"];
+const PASTE_F: Field[] = ["hw", "act", "test", "nt", "beh", "att"];
 export function pasteDialog(app: App, sh: Sheet, cls: number): void {
   if (!sh.cell) return;
   const sid = sh.cell.session_id, list = sh.rows.filter((r) => !r.paused);
@@ -163,10 +160,10 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
   }
   const sv = busyFlag();
   openDialog("엑셀에서 붙여넣기", (close, redraw, cancel) => {
-    const fields: [Field, string][] = [["hw", "과제 (A~D)"], sh.modes?.act === "count" ? ["act", "발표 횟수"] : ["act_g", "수업 참여 (A~C)"], ...(sh.modes?.test === "week" ? [["test", "테스트 점수"] as [Field, string]] : []),
+    const fields: [Field, string][] = [["hw", "과제 (A~D)"], ["act", five(sh.modes) ? "발표 점수 (0~5)" : "발표 횟수"], ["test", "테스트 점수"],
       ["nt", "노트 미흡 횟수"], ["beh", "태도 지적 횟수"], ["att", "출결 (출석/지각/결석)"]];
     if (!fields.some(([x]) => x === W.pf)) W.pf = "hw";
-    const read = () => readPaste(W.pt, stus(list), W.pf, stus(sh.rows.filter((r) => r.paused)));
+    const read = () => readPaste(W.pt, stus(list), W.pf, stus(sh.rows.filter((r) => r.paused)), sh.modes);
     /** 창을 열 때 보던 값(칸에 보이는 글). 빈칸은 "" */
     const nowOf = (st: string) => { const v = seen.get(`${st}:${W.pf}`); return v == null ? "" : String(v); };
     const apply = async () => {

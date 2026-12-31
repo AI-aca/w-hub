@@ -23,7 +23,7 @@ const sylOf = async (p: Page, sub: number, f: string) => Promise.all([S.spring, 
 const memo = (p: Page, kid: string) => p.locator(".main").getByLabel(`${kid} 메모`, { exact: true });
 /** [첫 과정, 둘째 과정] 명단의 메모 */
 const memoOf = async (p: Page, i: number) => Promise.all([S.course, S.other].map(async (c) => ((await call(p, "rosterList", { course_id: c })).rows as J[]).find((r) => r.student_id === S.kids[i])!.note ?? ""));
-const review = (p: Page, kid: string) => p.getByLabel(`${kid} 복습 1차 점수`);
+const review = (p: Page, kid: string) => p.getByLabel(`${kid} 복습 1회 점수`);
 const revOf = async (p: Page, term: number, sub: number, kid: string) => ((await call(p, "weekItemGrid", { term_id: term, class_id: S.cls, subject_id: sub, item: "review" })).rows as J[]).find((r) => r.student.name === kid)!.values[0] ?? null;
 
 /** 이 저장의 길: off = 연결 끊김 · hold = 답을 붙들어 둠(느림). n = 보낸 수 */

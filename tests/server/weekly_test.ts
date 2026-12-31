@@ -16,11 +16,12 @@ Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
-import type { RecChange } from "../../supabase/functions/api/areas/weekly/actions.ts";
+import type { RecChange } from "../../supabase/functions/api/lib/weekly_cell.ts";
 import type { Field } from "../../supabase/functions/api/lib/weekly_cell.ts";
 const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 // 서버 모듈은 위 환경 값을 넣은 뒤에 읽어야 해서 여기서도 import() 로 부른다
-const { default: weeklyActions, logRecords, mockInfo } = await import("../../supabase/functions/api/areas/weekly/actions.ts");
+const { default: weeklyActions, mockInfo } = await import("../../supabase/functions/api/areas/weekly/actions.ts");
+const { logRecords } = await import("../../supabase/functions/api/lib/weekly_cell.ts");
 const { putRecord, recVal } = await import("../../supabase/functions/api/lib/weekly_cell.ts");
 const { same } = await import("../../supabase/functions/api/lib/class_change.ts");
 const { cellOf } = await import("../../supabase/functions/api/lib/scope.ts");

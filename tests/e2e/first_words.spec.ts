@@ -1,5 +1,5 @@
 // 실전특강 낱말 · 표시 고침의 첫 묶음(총괄 결정 2026-12-29 — 선생님이 틀리게 누르거나 틀리게 읽던 것 여덟):
-//   리포트 목록 이름 = 학생 요약 · [리포트 보기] / [1회 해설 날 바꾸기] / 앞 시험 · 뒤 시험 / 모의고사 1회 / 빈 출결 = 출석(안 넣음) / 수업 없음 / 조치 전 · 조치함 / 평가 옆 할 일 n
+//   리포트 목록 이름 = 학생 요약 · [리포트 보기] / [1회 해설 날 바꾸기] / 앞 시험 · 뒤 시험 / 모의고사 1회 / 빈 출결 = 흐린 출석 / 수업 없음 / 조치 전 · 조치함 / 평가 옆 할 일 n
 //   자료는 모두 가상. 사진은 확인 앞에서 찍는다 — 같은 시험을 고치기 전 코드로 돌리면 고치기 전 모습이 남는다.
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
@@ -71,7 +71,7 @@ test("학생별 담임: 앞 시험 · 뒤 시험", async ({ page }) => {
   for (const n of ["앞 시험", "뒤 시험"]) { await expect(page.getByLabel(n, { exact: true })).toBeVisible(); await expect(page.getByRole("columnheader", { name: new RegExp(`^${n}( \\(|$)`) })).toBeVisible(); }
 });
 
-test("주간 기록: 빈 출결은 흐린 '출석(안 넣음)' · 저장되는 값은 그대로 빈 값 · 수업이 없는 주는 회색 '수업 없음'", async ({ page }) => {
+test("주간 기록: 빈 출결은 흐린 '출석'(원장님 12-31) · 저장된 값은 그대로 빈 값 · 수업이 없는 주는 회색 '수업 없음'", async ({ page }) => {
   await open(page, `week/now/${S.cls}/${S.sub}`);
   const week = page.locator(".head .cond").getByLabel("주", { exact: true }); // 5주 = 아직 아무것도 안 넣은 주
   await week.selectOption(await week.locator("option").filter({ hasText: /^5주/ }).first().getAttribute("value") ?? "");
@@ -80,18 +80,18 @@ test("주간 기록: 빈 출결은 흐린 '출석(안 넣음)' · 저장되는 �
   await shot(page, "5_주간입력_출결");
   await prPhoto(page, 816, "weekly");
   await prPhoto(page, 816, "weekly-1280", 1280);
-  await expect(att).toHaveValue("");
-  await expect(att.locator("option:checked")).toHaveText("출석(안 넣음)");
+  await expect(att).toHaveAttribute("data-def", "def");
+  await expect(att.locator("option:checked")).toHaveText("출석");
   const color = () => att.evaluate((e) => getComputedStyle(e).color), dim = await color();
   const cut = await att.evaluate((e: HTMLSelectElement) => { const c = document.createElement("canvas").getContext("2d")!, s = getComputedStyle(e); c.font = s.font; return c.measureText(e.selectedOptions[0].text).width - (e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)); });
   expect(cut, "글이 칸에서 잘리지 않음").toBeLessThanOrEqual(1);
   await att.selectOption("지각");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   expect(await color(), "넣은 값은 흐리지 않음").not.toBe(dim);
-  await att.selectOption("");
-  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  const [, sid, cls, st] = (await att.getAttribute("data-k"))!.split(":"); // 고르기에는 빈 값이 없어 서버로 비운다
+  await call(page.request, S.owner, "recordSave", { session_id: Number(sid), class_id: Number(cls), student_id: st, field: "att", value: null }, S.wsA);
   await page.reload();
-  await expect(att).toHaveValue("");
+  await expect(att).toHaveAttribute("data-def", "def");
   await go(page, `week/item/${S.cls}/${S.sub}/att`);
   await shot(page, "6_항목별_출결");
   await expect(page.locator(".main table tbody td[data-none]").first()).toHaveText("수업 없음");

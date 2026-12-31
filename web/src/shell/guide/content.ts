@@ -158,7 +158,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
     { id: "c-input", title: "주간 기록 넣기", need: { area: WEEKLY, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [주간 기록]을 누릅니다. 처음에는 이번 주가 열립니다(선생님으로 이어진 계정은 맡은 반·과목). 이 학기 시간표에 맡은 칸이 하나도 없으면 맡은 반 제한 없이 모든 반을 고칠 수 있습니다.", clip: "c-input-1", go: cls("week") },
       { text: "조건 줄의 [주] 칸으로 주를, [반] 칸으로 반을 고릅니다. [과목] 칸에는 그 반의 과목과 담당 선생님이 나옵니다. 한 주에 그 과목 수업이 둘 이상이면 '회차' 칸이 하나 더 나옵니다.", clip: "c-input-2", go: cls("week") },
-      { text: "출결·과제는 고르고, 횟수 칸은 쓰고 Enter 로 아래 칸에 갑니다. 칸을 바꾸면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨').", clip: "c-input-3", go: cls("week") },
+      { text: "출결·과제는 고르고, 횟수 칸은 쓰고 Enter 로 아래 칸에 갑니다. 흐린 글(출석·0·B)은 넣지 않은 칸의 기본값이라 다른 학생만 고치면 됩니다. 결석한 학생의 과제는 D 로 셉니다. 칸을 바꾸면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨').", clip: "c-input-3", go: cls("week") },
       { text: "엑셀 표는 머리의 [엑셀에서 붙여넣기]로 한 번에 넣습니다.", clip: "c-input-4", go: cls("week") },
     ] },
     { id: "c-dash", title: "평가 기록 대시보드 › 반별 성적에서 학생 보기", need: { area: WEEKLY, role: "viewer" }, steps: [

@@ -28,7 +28,7 @@ import { classes, className, dupName, S, today } from "./state";
 import { kidCol, kidView, nameCol, schoolTd } from "./kid_name";
 import { classCond, condRow, EVC, evalOn, evalOnPick, onBody, setupGo, termGo } from "./cond";
 import { gapDigits, lineGap } from "../../shared/core/round1";
-import { actWord, anyMock, type EvResp, type EvRow, f1, fullIn, NO_MOCK, nearOf, noHope, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
+import { ACT_WORD, anyMock, type EvResp, type EvRow, f1, fullIn, NO_MOCK, nearOf, noHope, noRec, partTag, PT_DEF, pvClass, schoolLabel, scoredN, sg, sheetWay, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
@@ -289,9 +289,9 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
   const subs = d.subjects.filter((s) => r.comp[s.id]);
   const W = d.weights ?? {};
   // 칸 값은 성적 입력의 횟수가 아니라 100점으로 바꾼 점수다(서버 lib/weekly_eval.ts): 그래서 '태도 지적'·'발표' 대신 '태도 점수'·'발표 점수', 마우스를 올리면 계산식
-  const items: [keyof EvRow["comp"][string], string, string][] = [["attendance", "출결", "att"], ["textbook", "교재", "book"], ["attitude", "태도 점수", "beh"], ["activity", actWord(d), "act"], ["homework", "과제", "hw"], ["test", "테스트", "test"], ["mock", EV, "mock"]];
+  const items: [keyof EvRow["comp"][string], string, string][] = [["attendance", "출결", "att"], ["textbook", "교재", "book"], ["attitude", "태도 점수", "beh"], ["activity", ACT_WORD, "act"], ["homework", "과제", "hw"], ["test", "테스트", "test"], ["mock", EV, "mock"]];
   const byCount = d.act_mode === "count", pt = d.points ?? PT_DEF;
-  const HOW: Record<string, string> = { att: `100 − 결석×${pt.abs} − 지각×${pt.late}`, book: `100 − 교재 미지참×${pt.book}`, beh: `100 − 성적 입력의 '태도 지적' 횟수×${pt.beh}`, act: byCount ? `발표 횟수×${pt.act}(기본점수 없음, 100까지)` : "수업 참여 등급 평균", hw: "과제 등급 점수 평균", test: d.test_mode === "week" ? "위클리테스트 점수 평균(본 것만)" : "복습 테스트 평균", mock: mockHow(d.mock_mode) };
+  const HOW: Record<string, string> = { att: `100 − 결석×${pt.abs} − 지각×${pt.late}`, book: `100 − 교재 미지참×${pt.book}`, beh: `100 − 성적 입력의 '태도 지적' 횟수×${pt.beh}`, act: byCount ? `발표 횟수×${pt.act}(기본점수 없음, 100까지)` : "넣은 값(0~5점)의 평균×20", hw: "과제 등급 점수 평균", test: d.test_mode === "week" ? "위클리테스트 점수 평균(본 것만)" : "복습 테스트와 주간 테스트 점수의 평균(본 것만)", mock: mockHow(d.mock_mode) };
   const wsum = items.reduce((a, [, , k]) => a + Number(W[k] ?? 0), 0) || 1;
   const ed = can(app, "scores_weekly", "editor");
   const g1 = schoolAt(d, r.hope1);
@@ -318,7 +318,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
       <div><h4>과목 점수</h4>${subjectBars(r, st, d.subjects)}</div>
     </div>
     ${mockSkipTable(app, r.class_id ?? EVC.cls, d, r)}
-    <h4>항목별 점수 <span class="note" style="font-weight:400">100점으로 바꾼 점수 · 태도 점수 = 100 − 태도 지적×${pt.beh} · ${actWord(d)} = ${byCount ? `발표 횟수×${pt.act}, 100까지` : "수업 참여 등급 평균"}</span></h4>
+    <h4>항목별 점수 <span class="note" style="font-weight:400">100점으로 바꾼 점수 · 태도 점수 = 100 − 태도 지적×${pt.beh} · ${ACT_WORD} = ${byCount ? `발표 횟수×${pt.act}, 100까지` : "넣은 값(0~5점)의 평균×20"}</span></h4>
     <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>과목</th>${items.map(([, l, k]) => html`<th class="num" title=${HOW[k]}>${l}<br><small style="font-size:var(--fs-xs);white-space:normal">(전체의 ${Math.round(Number(W[k] ?? 0) / wsum * 100)}%)</small></th>`)}<th class="num">노트 미흡</th><th class="num">과목 점수</th><th class="num">반 평균 대비</th></tr></thead>
       <tbody>${subs.map((s) => { const c = r.comp[s.id], a = st.sub[s.id]; return html`<tr><td class="l">${s.name}</td>
         ${items.map(([f]) => { const v = c[f] as number | null; return html`<td class="num" style=${v != null && v < 60 ? "color:var(--bad)" : ""}>${f1(v)}</td>`; })}
@@ -330,7 +330,7 @@ function detail(app: App, d: EvResp, r: EvRow, subj: (id: number | null) => stri
       <tbody>${([["수학 오답노트", r.ntBy.m, r.ntM], ["과학 이론노트", r.ntBy.s, r.ntS]] as [string, Record<string, number>, number][]).map(([l, o, t]) => html`<tr><td class="l"><b>${l}</b></td>
         ${weeks.map((w) => html`<td class="c">${o[w.no] ? html`<b style="color:var(--warn)">${o[w.no]}</b>` : html`<span class="note">0</span>`}</td>`)}<td class="c"><b>${t}</b></td></tr>`)}</tbody></table></div>
     <p class="note" style="margin:4px 0 0">노트 미흡으로 적힌 횟수입니다. 기록을 쓰지 않은 주도 0으로 보입니다.</p>
-    <p class="note" style="margin-top:10px">과목 점수는 출결 · 과제 · ${EV}를 정한 비율로 더한 것입니다. ${sheetWay(d) ? `넣지 않은 과제 · ${actWord(d)} · 테스트${anyMock(d.rounds, now) ? ` · ${EV}` : ""}는 0점으로 셈합니다.` : `넣지 않은 과제 · 테스트 · ${EV}는 빼고 남은 비율로 셈합니다.`}${subj(r.weak) ? ` 가장 낮은 과목: ${subj(r.weak)}` : ""}</p>
+    <p class="note" style="margin-top:10px">과목 점수는 출결 · 과제 · ${EV}를 정한 비율로 더한 것입니다. 넣지 않은 과제는 B 로 셉니다. ${sheetWay(d) ? `넣지 않은 발표 · 테스트${anyMock(d.rounds, now) ? ` · ${EV}` : ""}는 0점으로 셈합니다.` : `넣지 않은 ${byCount ? "" : "발표 · "}테스트 · ${EV}는 빼고 남은 비율로 셈합니다.`}${subj(r.weak) ? ` 가장 낮은 과목: ${subj(r.weak)}` : ""}</p>
     ${mockFromScores(app, r.student_id, r.name)}`;
 }
 

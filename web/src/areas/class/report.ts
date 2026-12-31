@@ -21,7 +21,7 @@ import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { frameBars, trendFromSeries } from "./charts";
-import { actWord, carPaper, f1, testWord } from "./evaltext";
+import { ACT_WORD, carPaper, f1, testWord } from "./evaltext";
 import { cellSave, classLogButton, heldInv, dropKept, keptIn, keptNote, liveRaw, saveView } from "./log";
 import { classes, dupName, mdText, S } from "./state";
 import { kidCol, schoolTd } from "./kid_name";
@@ -303,7 +303,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp, was?: Was): TemplateRes
   ${MT.more.map((x, i) => page(3 + i, x))}
   ${page(3 + MT.more.length, html`
     <h3 class="rp-h"><span class="dot">5</span>학습 태도 · 과제</h3>
-    <div class="tbox"><table class="t rp-t"><thead><tr><th>출결 점수</th><th>과제 평균</th><th>${actWord(d)}</th><th>${testWord(d)}</th><th>오답노트 미흡</th><th>이론노트 미흡</th></tr></thead>
+    <div class="tbox"><table class="t rp-t"><thead><tr><th>출결 점수</th><th>과제 평균</th><th>${ACT_WORD}</th><th>${testWord(d)}</th><th>오답노트 미흡</th><th>이론노트 미흡</th></tr></thead>
       <tbody>${habitRow(h)}</tbody></table></div>
     ${r.carried?.length ? html`<p class="note" data-testid="rp-carried"><b>옮겨 온 횟수</b>(날짜 없이 횟수만 옮긴 지난 기록 · 점수에 들어 있음): ${r.carried.map((c) => `${c.name} ${carPaper(c)}`).join(" / ")}</p>` : nothing}
     ${r.notes?.length ? html`<p class="note" data-testid="rp-notes">${r.notes.join(" ")}</p>` : nothing}

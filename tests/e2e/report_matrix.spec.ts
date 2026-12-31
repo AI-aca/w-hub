@@ -55,6 +55,13 @@ const END = { 1: "2026-03-21", 2: "2026-04-11" } as const;
 type K = 1 | 2;
 /** 그 기간 끝까지 그 학생이 있었던 반의 과목(그날 반의 시간표) + 기록이 있는 과목 */
 const subsOf = (s: Stu, k: K) => [...new Set(WEEKS.filter((d) => d <= END[k]).flatMap((d) => SUBS[s.cls(d)]))];
+/** 과제 등급(원장님 답 12-31): 그날 그 반 · 과목 수업에 기록이 하나라도 있으면 빈 칸은 B, 결석이면 D. 아무도 안 넣은 수업은 세지 않음 */
+const hwOf = (s: Stu, n: string, wk: number) => WEEKS.slice(0, wk).flatMap((d, i) => {
+  const cls = s.cls(d);
+  if (!SUBS[cls].includes(n) || !STU.some((x) => x.cls(d) === cls && x.rec[n]?.[i])) return [];
+  const c = s.rec[n]?.[i];
+  return [c?.att === "결석" ? "D" : c?.hw ?? "B"];
+});
 function hand(s: Stu, k: K) {
   const wk = WEEKS.filter((d) => d <= END[k]).length;
   const seen = s.mock.slice(0, 3 * k).filter((x): x is [number, number] => !!x);
@@ -64,7 +71,7 @@ function hand(s: Stu, k: K) {
     const L = (s.rec[n] ?? []).slice(0, wk).filter((x): x is C => !!x), cnt = (f: (c: C) => boolean) => L.filter(f).length;
     const c = {
       att: 100 - 5 * cnt((x) => x.att === "결석") - 2 * cnt((x) => x.att === "지각"), book: 100 - 5 * cnt((x) => !!x.book), beh: 100 - 3 * L.reduce((a, x) => a + (x.beh ?? 0), 0),
-      hw: mean(L.filter((x) => x.hw).map((x) => ({ A: 100, B: 60, C: 20, D: 0 })[x.hw!])), act: mean(L.filter((x) => x.act_g).map((x) => ({ A: 100, B: 60, C: 20 })[x.act_g!])),
+      hw: mean(hwOf(s, n, wk).map((x) => ({ A: 100, B: 60, C: 20, D: 0 })[x]!)), act: mean(L.filter((x) => x.act_g).map((x) => ({ A: 100, B: 60, C: 20 })[x.act_g!])),
       test: s.rev[n] ?? 0, mock: mk,
     };
     sub[n] = { ...c, total: c.att * .05 + c.book * .05 + c.beh * .1 + c.hw * .15 + c.act * .05 + c.test * .25 + c.mock * .35 };
@@ -169,10 +176,10 @@ test("준비: 과정 · 반 둘(과목이 다름) · 학생 열 · 주간 기록
 test("손셈 견줌값: 표에서 낸 셈이 손으로 적은 숫자와 같음(다 넣은 학생 · 일부만 · 모의고사 안 봄)", () => {
   // 다 넣음 1차: 환산 (108 + 72) · (96 + 64) · (120 + 80) = 180 · 160 · 200 → 모의 몫 90. 대수 5 + 5 + 10 + 15 + 5 + 22.5 + 31.5 = 94,
   //   물리(지각 1 · 과제 A·B·A 86.667 · 적극성 86.667 · 복습 80) 4.9 + 5 + 10 + 13 + 4.3333 + 20 + 31.5 = 88.7333 → 94 × 0.6 + 88.7333 × 0.4 = 91.8933
-  // 일부만 1차: 환산 100 · 104 → 51. 대수 지적 4회 88 · 과제 C 20 → 5 + 5 + 8.8 + 3 + 17.85 = 39.65, 물리 결석 1 → 4.75 + 5 + 10 + 17.85 = 37.6 → 38.83
+  // 일부만 1차: 환산 100 · 104 → 51. 대수 지적 4회 88 · 과제 B · C · B 46.667 → 5 + 5 + 8.8 + 7 + 17.85 = 43.65, 물리 결석 1 · 과제 B · B · D 40 → 4.75 + 5 + 10 + 6 + 17.85 = 43.6 → 43.63
   // 모의고사 안 봄 1차: 모의 몫 0. 대수 5 + 5 + 10 + 15 + 5 + 17.5 = 57.5, 물리 55 → 56.5
   const h = Object.fromEntries(STU.map((s) => [s.n, hand(s, 1)]));
-  expect([f1(h["가상표다넣음"].final), f1(h["가상표일부"].final), h["가상표일부"].sub["대수"].beh, f1(h["가상표모의없음"].final), h["가상표모의없음"].mk]).toEqual(["91.9", "38.8", 88, "56.5", 0]);
+  expect([f1(h["가상표다넣음"].final), f1(h["가상표일부"].final), h["가상표일부"].sub["대수"].beh, f1(h["가상표모의없음"].final), h["가상표모의없음"].mk]).toEqual(["91.9", "43.6", 88, "56.5", 0]);
 });
 
 /** 서버가 낸 리포트 · 평가의 숫자(글자로)와 손셈 */

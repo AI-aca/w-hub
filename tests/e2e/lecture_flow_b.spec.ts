@@ -173,7 +173,7 @@ test("평가·경보 기준: 셈 방식을 바꿔 저장하면 안 보이게 되
   await expect(row).toContainText("점수를 넣으면 들어갑니다"); // 아직 점수가 없는 시험이라 아래 시험의 셈은 그대로
   await page.getByLabel("테스트", { exact: true }).last().selectOption("review");
   await page.getByRole("button", { name: "저장", exact: true }).first().click();
-  await expect(dlg(page)).toContainText("주간 기록에서 '테스트(점수)' 칸이 안 보이고 '복습 차수' 칸이 나옵니다(셈 방식을 되돌리면 전에 넣은 값이 다시 보임).");
+  await expect(dlg(page)).toContainText("테스트 점수에 복습 테스트 점수를 함께 평균합니다.");
   await shot(page, 9, "셈_방식_물음");
   await dlg(page).getByRole("button", { name: "취소" }).click();
 });
