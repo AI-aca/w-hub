@@ -219,10 +219,10 @@ Deno.test({ name: "관리 대상의 반 하위 5 = 반 명단에서 가장 낮�
   const t = w.terms[0], [e0] = await sql`select ends_on::text as e from class.terms where id = ${t}`, [c1, c2] = w.classes[0];
   const [k] = await sql`select student_id::text as id from class.enrollments where course_id = ${w.courses[0]} and class_id = ${c1} and status = 'active' order by student_id limit 1`;
   await sql`update class.terms set ends_on = current_date + 30 where id = ${t}`;
-  await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${w.courses[0]}, ${k.id}, current_date - 3, ${c1}, ${c2}, '가상 옮김')`;
+  const [mv] = await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${w.courses[0]}, ${k.id}, current_date - 3, ${c1}, ${c2}, '기타') returning id`;
   await sql`update class.enrollments set class_id = ${c2} where course_id = ${w.courses[0]} and student_id = ${k.id}`;
   await same("진행 중인 학기 · 반 옮김");
-  await sql`delete from class.class_moves where student_id = ${k.id} and kind = '가상 옮김'`;
+  await sql`delete from class.class_moves where id = ${mv.id}`;
   await sql`update class.enrollments set class_id = ${c1} where course_id = ${w.courses[0]} and student_id = ${k.id}`;
   await sql`update class.terms set ends_on = ${e0.e} where id = ${t}`;
   ok(seen >= 40, `견준 학생 ${seen}명`);
