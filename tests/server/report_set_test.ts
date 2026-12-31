@@ -492,7 +492,7 @@ Deno.test({ name: "동시: 같은 리포트를 둘이 만들면 하나만 · 같
     check: async ([a, b], s) => { const L = await mine(s.name); eq([!!a.json.made, !!b.json.conflict, L.length], a.json.made ? [true, true, 1] : [false, false, 0]); if (L[0]) eq(L[0].mock_ids, [I.m1]); } });
 }});
 
-// ---- 범위 = 주의 이름(0063, 총괄 결정 12-31): 만든 뒤 시간표 · 시험 · 반이 바뀌어도 ----
+// ---- 범위 = 주의 이름(0062, 총괄 결정 12-31): 만든 뒤 시간표 · 시험 · 반이 바뀌어도 ----
 const Y: J = {};
 /** 과정 Y: 1차 세 주(9/5 · 9/12 · 9/19) · 2차 한 주(10/3), 가 · 나반, 학생 11(가) · 12(나). 테스트 점수 = 60 · 70 · 80 · 90 */
 const seedY = async (): Promise<void> => {
@@ -549,7 +549,7 @@ Deno.test({ name: "범위 = 주의 이름: 만든 뒤 시작 주 · 끝 주의 �
   eq((await ok(mkY({ name: "가상 주 고침", from: ptY("t1", "2026-09-09", "2주차"), to: ptY("t1", "2026-09-24", "3주차") }))).dup?.in, 2, "이미 있다고 물음");
 }});
 
-Deno.test({ name: "주차 이름을 바꾸면 리포트도 새 이름을 따라감(시간표 · 진도 두 길) · 이미 있던 다른 주로 옮기거나 회차를 없애면 따라가지 않고 '없어진 주'로 알림 · 0063 처음 채우기", ...opts, fn: async () => {
+Deno.test({ name: "주차 이름을 바꾸면 리포트도 새 이름을 따라감(시간표 · 진도 두 길) · 이미 있던 다른 주로 옮기거나 회차를 없애면 따라가지 않고 '없어진 주'로 알림 · 0062 처음 채우기", ...opts, fn: async () => {
   const at = async () => (await setsY("가상 주 고침"))[0], v0 = await at();
   const two = (await sql`select id::int as id from class.sessions where term_id = ${Y.t1} and week_label = '2주차' order by on_date`).map((x) => x.id as number);
   await sesY(Y.t1, two[0], { week_label: "둘째 주" }); // 이 회차만 — 2주차가 아직 남아 있음
@@ -569,8 +569,8 @@ Deno.test({ name: "주차 이름을 바꾸면 리포트도 새 이름을 따라�
   await sesY(Y.t2, lone, { week_label: "1주차", on_date: "2026-10-20" });
   const b1 = (await setsY("가상 빈 주"))[0]; eq([b1.from_gone, b1.to_gone, b1.from_on, b1.from_week], [true, true, "2026-10-17", "2026-10-18"]);
   eq((await mkY({ term_id: Y.t2, no: b1.no, ver: b1.ver, name: "가상 빈 주", from: null, to: null })).json.error, "시작 주를 골라 주세요.");
-  // 0063 처음 채우기: 이름이 빈 줄만, 저장된 날짜가 든 주로. 두 번 돌려도 같음 · 다른 칸은 그대로
-  const file = await Deno.readTextFile(new URL("../../supabase/migrations/0063_report_weeks.sql", import.meta.url));
+  // 0062 처음 채우기: 이름이 빈 줄만, 저장된 날짜가 든 주로. 두 번 돌려도 같음 · 다른 칸은 그대로
+  const file = await Deno.readTextFile(new URL("../../supabase/migrations/0062_report_weeks.sql", import.meta.url));
   await sql`update class.report_sets set from_week = null, to_week = null where term_id = ${Y.t1} and no = ${s.no}`;
   const rows = () => sql`select * from class.report_sets order by term_id, no`.then((x) => JSON.stringify(x));
   const old = await at(); eq([old.label, old.from_on], ["둘째 주 ~ 셋째 주", s.from_on], "이름이 비어도 저장된 날이 든 주로 봄");
