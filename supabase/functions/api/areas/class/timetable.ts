@@ -183,7 +183,7 @@ export default [
   }),
 
   /** 학기에 이은 모의고사 회차의 날짜(읽기만 — 시간표의 모의고사 · 해설 칸, 시간표 요약의 정상주 / 모의고사주. 총괄 항목 175).
-   *  날짜 = 모의고사 시행일(assess.assessments.date), 없으면 회차에 적은 날(term_mock_plan.on_date). 둘 다 없으면 뺀다. 아직 점수가 없는 시험도 보이고, 과정 밖 학생만 본 시험은 없다(0062). id · ver · assessment_id 는 해설 날 고치기(termMockSave)가 쓴다.
+   *  날짜 = 모의고사 시행일(assess.assessments.date), 없으면 회차에 적은 날(term_mock_plan.on_date). 둘 다 없으면 뺀다. 아직 점수가 없는 시험도 보이고, 과정 밖 학생만 본 시험은 없다(0061). id · ver · assessment_id 는 해설 날 고치기(termMockSave)가 쓴다.
    *  review_on = 손으로 정한 해설 날(0045). 정하지 않은 회는 칸을 보내지 않는다(화면이 다음 수업 날로 셈). 점수는 주지 않는다(모의고사 메뉴 것) */
   defineAction({
     name: "termMockDays", who: { area: ["class", "scores_weekly"], need: "viewer" },

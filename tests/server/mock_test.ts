@@ -513,7 +513,7 @@ Deno.test({ name: "응시자 넣기 학년 채우기(모의고사 걷기 12-22 �
 Deno.test({ name: "0056 시행일 채우기: 비어 있는 2028학년도 셋만 · 적힌 날 · 다른 학년도 · 다른 작업공간은 그대로 · 다시 실행해도 같음 · impact.sql 이 새로 들어올 학기를 미리 알려 줌", ...opts, fn: async () => {
   const file = (p: string) => Deno.readTextFile(new URL(`../../supabase/${p}`, import.meta.url));
   const run = async (p: string) => [...(await sql.unsafe(await file(p)))] as J[];
-  // 0056 은 0059(학기 시작 날 뒤에 본 시험만)보다 먼저 넣으므로, 그때의 보기(0055)로 돌려놓고 본 뒤 끝에서 0059 · 0062 를 다시 넣는다
+  // 0056 은 0059(학기 시작 날 뒤에 본 시험만)보다 먼저 넣으므로, 그때의 보기(0055)로 돌려놓고 본 뒤 끝에서 0059 · 0061 를 다시 넣는다
   const v55 = (await file("migrations/0055_mock_total_default.sql")).split("\ncreate or replace view class.term_rounds ")[1].split(";\n")[0];
   await sql.unsafe(`create or replace view class.term_rounds ${v55}`);
   const mk = async (ws: string, year: number, round: number, ref: string, date: string | null) => Number((await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, legacy_ref)
@@ -547,10 +547,10 @@ Deno.test({ name: "0056 시행일 채우기: 비어 있는 2028학년도 셋만 
   eq((await run("checks/0056/impact.sql")).filter((r) => r.course === "가상 시행일 과정"), [], "넣은 뒤에는 알릴 것이 없음");
   await sql.unsafe(await file("migrations/0059_term_mock_range.sql"));
   eq(await rounds(), [[0, 0], [1, 1], [1, 2]], "0059 까지 넣으면 앞 학기에 본 회차는 뒤 학기에서 빠짐");
-  // 0062: 과정 학생의 점수가 없는 시험은 평가 회차(term_rounds)에서 빠지고, 아직 아무도 점수가 없으면 term_mock_plan 에는 남는다
-  await sql.unsafe(await file("migrations/0062_eval_mocks.sql"));
+  // 0061: 과정 학생의 점수가 없는 시험은 평가 회차(term_rounds)에서 빠지고, 아직 아무도 점수가 없으면 term_mock_plan 에는 남는다
+  await sql.unsafe(await file("migrations/0061_eval_mocks.sql"));
   const plan = (await sql`select term_id::int as t, assessment_id::int as a, taken from class.term_mock_plan where term_id = any(${terms}::bigint[]) and assessment_id = any(${ids}::bigint[]) order by 1, 2`).map((r) => [terms.indexOf(r.t), ids.indexOf(r.a), r.taken]);
-  eq([await rounds(), plan], [[], [[0, 0, false], [1, 1, false], [1, 2, false]]], "0062 까지");
+  eq([await rounds(), plan], [[], [[0, 0, false], [1, 1, false], [1, 2, false]]], "0061 까지");
   await sql`delete from class.courses where id = ${c.id}`; // 다른 시험 파일이 과정 · 학년도 목록을 보므로 만든 것만 지운다
   await sql`delete from assess.assessments where id = any(${ids}::bigint[])`;
 } });

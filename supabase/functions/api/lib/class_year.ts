@@ -1,4 +1,4 @@
-// 실전특강 과정의 학년도와 그 학년도 모의고사 목록(원장님 12-29: "같은 학년도면 1회부터 다 보여야지"). 읽기만 — 평가 · 리포트의 셈은 이 가운데 과정 학생의 점수가 있는 시험을 학기마다 추린 것(class.term_rounds, 0062)을 쓴다.
+// 실전특강 과정의 학년도와 그 학년도 모의고사 목록(원장님 12-29: "같은 학년도면 1회부터 다 보여야지"). 읽기만 — 평가 · 리포트의 셈은 이 가운데 과정 학생의 점수가 있는 시험을 학기마다 추린 것(class.term_rounds, 0061)을 쓴다.
 import type { Tx } from "./db.ts";
 import { fail, numOpt } from "./util.ts";
 
@@ -15,7 +15,7 @@ export async function courseYear(tx: Tx, courseId: number): Promise<number | nul
 }
 
 /** 그 학년도의 모의고사 + 이 학기에 이은 시험(다른 학년도여도 빠지지 않게). rounds = 이 학기 회차(no · 시험 날은 그 값 그대로).
- *  on = 모의고사 설정의 '모의 종합 반영'(끈 시험은 total_off — 평가에 안 듦) · has = 이 과정에 등록한 학생 가운데 한 명이라도 점수가 있음(평가 · 리포트에 드는 조건, 0062) · none = 아직 아무도 점수가 없음(앞으로 볼 시험)
+ *  on = 모의고사 설정의 '모의 종합 반영'(끈 시험은 total_off — 평가에 안 듦) · has = 이 과정에 등록한 학생 가운데 한 명이라도 점수가 있음(평가 · 리포트에 드는 조건, 0061) · none = 아직 아무도 점수가 없음(앞으로 볼 시험)
  *  has 도 none 도 아니면 과정 밖 학생만 본 시험 — 부르는 쪽이 어디에도 보이지 않게 뺀다 · ver = 그 줄의 판 번호(없으면 0) · no = 이 학기 평가의 회차 번호(안 들어가면 null) · takers = 명부 학생 응시 수 */
 export async function yearMocks(tx: Tx, ws: string, t: { course_id: number }, year: number | null, rounds: { no: number; assessment_id: number; on_date: string | null }[]) {
   const inTerm = new Map(rounds.map((x) => [x.assessment_id, x]));

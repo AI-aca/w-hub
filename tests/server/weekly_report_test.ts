@@ -45,7 +45,7 @@ async function mkRound(term: number, on_date: string, no?: number): Promise<J> {
   const [{ id: c }] = await sql`insert into assess.sections (assessment_id, key, name, sort) values (${aid}, 'sci', '과학', 1) returning id::int as id`;
   const [{ id: math }] = await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${aid}, ${m}, '1', '대수', 40, 0) returning id::int as id`;
   const [{ id: sci }] = await sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${aid}, ${c}, '1', '물리', 30, 1) returning id::int as id`;
-  await sql`update class.courses set school_year = 2092 where id = (select course_id from class.terms where id = ${term})`; // 과정의 학년도가 맞아야 저절로 듦(0062)
+  await sql`update class.courses set school_year = 2092 where id = (select course_id from class.terms where id = ${term})`; // 과정의 학년도가 맞아야 저절로 듦(0061)
   const r = await W(mgr, "termMockSave", { term_id: term, assessment_id: aid, ...(no ? { no } : {}) });
   eq(r.status, 200, JSON.stringify(r.json));
   return { id: r.json.id, aid, math, sci };
