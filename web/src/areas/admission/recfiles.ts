@@ -1,6 +1,6 @@
 // 입시 › 학생 한 명 › 생기부 탭의 '올린 생기부' 표 — 작업공간 A(student.ts) · B(foreign_record.ts) 같은 꼴(항목 170 · 총괄 msg_6193d5f6fc2e).
 //   칸마다 한 종류(목록 규칙과 같음): 파일 = 글 링크(원본 보기 — 10분 주소 새 창) · 읽은 글 = 관리는 글 링크 '보기', 그 밖은 상태 글
-//   · 진단 = 단추(못 하면 '-') · 파일 관리 = [관리] 단추 하나 → 작은 창에 [PDF 다시 읽기] · [이 파일 숨기기](A 만) · [완전히 삭제]와 못 할 때의 까닭.
+//   · 진단 = 단추(못 하면 빈칸) · 파일 관리 = [관리] 단추 하나 → 작은 창에 [PDF 다시 읽기] · [이 파일 숨기기](A 만) · [완전히 삭제]와 못 할 때의 까닭.
 //   긴 글이 드는 칸(파일 이름)만 data-wrap(왼쪽 · 꺾임), 나머지는 가운데 한 줄(표 기본 — 틀 frame.css).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { dtcell, openDialog } from "../../shared/ui/ui";
@@ -51,8 +51,8 @@ export function filesTable(app: App, files: FileRow[], o: FileOps): TemplateResu
         : admin ? html`<button class="lnk" data-act="record-text" aria-label=${`${f.file_name} 읽은 글 보기`} @click=${() => void showText(f)}>보기</button>` : "마침"}</td>
       <td>${f.check === "ask" ? (editor ? html`<button class="btn sm" data-act="record-own" ?disabled=${busy} @click=${() => o.own(f)}>${OWNER_OK}</button>` : html`<span class="note">확인 전</span>`)
         : admin && f.has_text && f.short_text ? shortWhy() : admin && f.has_text ? html`<button class="btn sm" data-act="record-diag" ?disabled=${busy || o.diagOff} @click=${() => o.diag(f)}>${f.diagnosed ? "다시 진단" : "진단"}</button>`
-        : html`<span class="note">-</span>`}</td>
-      ${editor ? html`<td><button class="btn sm" data-act="record-file-manage" aria-label=${`${f.file_name} ${o.hide ? "숨기기 · 삭제" : "삭제"}`} @click=${() => manage(app, f, o)}>${o.hide ? "숨기기 · 삭제" : "삭제"}</button></td>` : nothing}
+        : nothing}</td>
+      ${editor ? html`<td><button class="btn sm" data-act="record-file-manage" aria-label=${`${f.file_name} 파일 관리`} @click=${() => manage(app, f, o)}>관리</button></td>` : nothing}
     </tr>`) : html`<tr><td colspan=${cols} class="empty">올린 생기부가 없습니다.</td></tr>`}
   </tbody></table></div>`;
 }

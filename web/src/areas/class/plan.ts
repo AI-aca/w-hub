@@ -96,9 +96,9 @@ export function planMain(app: App, cat: Cat): TemplateResult {
   const v = V[cat];
   const subs = subjects(cat).filter((s) => s.active);
   const cls = classes();
-  const opts = v.mode === "subject" ? subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() })) : cls.map((c) => ({ id: c.id, name: c.name }));
+  const opts = v.mode === "subject" ? subs.map((s) => ({ id: s.id, name: s.name })) : cls.map((c) => ({ id: c.id, name: c.name }));
   if (!opts.some((o) => o.id === v.pick)) v.pick = opts[0]?.id ?? 0;
-  const cols = v.mode === "subject" ? cls.map((c) => ({ id: c.id, name: c.name })) : subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() }));
+  const cols = v.mode === "subject" ? cls.map((c) => ({ id: c.id, name: c.name })) : subs.map((s) => ({ id: s.id, name: s.name }));
   const weeks = S.term!.weeks.filter((w) => w.category === cat);
   // 지금 주: 수업 날로 찾는다(입력 현황과 같은 셈). 끝난 학기는 마지막 수업 주에 표시만 하고 내려가지는 않는다
   const catIds = new Set(subjects(cat).map((s) => s.id)), spans = weekSpans(weeks, S.term!.sessions, (id) => catIds.has(id)), now = nowWeek(spans), nowWord = now ? weekWord(now) : "";
