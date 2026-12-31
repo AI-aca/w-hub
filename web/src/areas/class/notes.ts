@@ -95,6 +95,7 @@ export function incidentsMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const f = N.inc;
   const pin = readQ("incidents");
+  if (f.cls && !classes().some((c) => c.id === f.cls)) f.cls = 0; // 다른 과정으로 옮기면 앞 과정의 반 거름을 푼다(고르기는 '모든 반'인데 줄이 비던 것)
   if (pin) { N.here = pin; N.roll = true; f.st = "open"; f.lv = "all"; f.cls = 0; } // 가리킨 글이 보이게(확인 전 · 거름 없음)
   const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel fit" style=${SEL_FIT} aria-label=${label}
     @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} .selected=${live(v === cur)}>${l}</option>`)}</select>`;
@@ -143,20 +144,24 @@ async function check(app: App, i: Inc): Promise<void> {
 function editIncident(app: App, i: Inc | null): void {
   const need = S.rosterCourse !== S.courseId || !S.roster; // 학생 고르기(반 학생) — 아직 명부가 없으면 받아 창을 다시 그린다(아래)
   const f = { on_date: i?.on_date ?? today(), kind: i?.kind ?? INCIDENT_KINDS[0], level: i?.level ?? "normal", class_id: i?.class_id ?? 0, student_id: i?.student_id ?? "", body: i?.body ?? "" };
-  const key = clientKey();
+  const key = clientKey(), splitSci = (S.meta?.courses.find((c) => c.id === S.courseId) as { split_sci?: boolean } | undefined)?.split_sci === true; // 과학 반을 따로 두는 과정(0060)
   const sv = busyFlag();
   const base = rowBase(i, f, (id) => { const x = N.data?.incidents.find((y) => y.id === id); return x && ({ ...x, class_id: x.class_id ?? 0, student_id: x.student_id ?? "" } as Inc); });
   const L = longCells("incident", { body: ["내용은", 2000] });
   const nowText = (x: Inc) => [x.on_date, x.kind, LEVEL_KO[x.level] ?? x.level, x.class_id ? className(x.class_id) : "", incWho(x), x.body, x.checked_at ? "(확인함)" : ""].filter(Boolean).join(" · ");
   const h = openDialog(i ? "특이사항 고치기" : "특이사항 쓰기", (close, redraw) => {
-    const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id));
+    const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id || (splitSci && (r as { sci_class_id?: number | null }).sci_class_id === f.class_id)))
+      .map((r) => ({ student_id: r.student_id, name: r.name }));
+    // 고칠 때 적힌 학생이 그 뒤 반을 옮기거나 그만뒀어도(또는 적힌 반을 숨겼어도) 적힌 그대로 보인다 — 빈칸으로 보여 학생이 지워진 줄 알지 않게
+    if (i?.student_id && f.class_id === (i.class_id ?? 0) && !studs.some((r) => r.student_id === i.student_id)) studs.unshift({ student_id: i.student_id, name: i.student_name });
+    const cls = classes(true).filter((c) => c.active || c.id === i?.class_id);
     const opt = (v: string, l: string, cur: string) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`;
     return html`<div class="db">${base.box(nowText)}<div class="form">
       <label class="fld"><span>날짜</span><input type="date" .value=${live(f.on_date)} @input=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld"><span>분류</span><select .value=${live(f.kind)} @change=${(e: Event) => { f.kind = (e.target as HTMLSelectElement).value; }}>${INCIDENT_KINDS.map((k) => opt(k, k, f.kind))}</select></label>
       <label class="fld"><span>중요도</span><select .value=${live(f.level)} @change=${(e: Event) => { f.level = (e.target as HTMLSelectElement).value; }}>${Object.entries(LEVEL_KO).map(([v, l]) => opt(v, l, f.level))}</select></label>
       <label class="fld"><span>반</span><select .value=${live(String(f.class_id))} @change=${(e: Event) => { f.class_id = Number((e.target as HTMLSelectElement).value); f.student_id = ""; redraw(); }}>
-        ${opt("0", "반을 정하지 않음", String(f.class_id))}${classes().map((c) => opt(String(c.id), c.name, String(f.class_id)))}</select></label>
+        ${opt("0", "반을 정하지 않음", String(f.class_id))}${cls.map((c) => opt(String(c.id), c.name, String(f.class_id)))}</select></label>
       <label class="fld"><span>학생</span><select .value=${live(f.student_id)} @change=${(e: Event) => { f.student_id = (e.target as HTMLSelectElement).value; }}>
         ${opt("", "해당 학생 없음", f.student_id)}${studs.map((r) => opt(r.student_id, dupName(r), f.student_id))}</select></label>
       <label class="fld full"><span>내용</span><textarea ${grow()} aria-invalid=${L.bad("body")} .value=${live(f.body)} @input=${(e: Event) => { f.body = (e.target as HTMLTextAreaElement).value; L.input("body", f.body, redraw); }}></textarea>${L.why("body")}</label>
