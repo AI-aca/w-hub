@@ -194,6 +194,39 @@ Deno.test({ name: "nextPreview · nextApply: 시작일 전 거절 · 등록·휴
   eq([b2.moved, b2.same, b2.skipped.length], [0, 1, 1], "다시 적용: 가는 그대로, 나는 여전히 건너뜀");
 }});
 
+Deno.test({ name: "예정을 넣지 않은 학생(unplanned): 같은 과정은 지금 반 그대로 남음 · 다른 과정은 안 나옴 · 뒤늦게 넣고 다시 적용하면 들어감 · 담당 강사는 보기만", ...opts, fn: async () => {
+  const see = (L: J[]) => L.map((x) => [I.name[x.student_id], x.stays, x.class_id]).sort();
+  const pv = async (next_term_id: number, b: J = {}, u = "owner") => ok200(await W(u, "nextPreview", { next_term_id, ...b })).unplanned as J[];
+  const cls = async (n: string) => (await enr(I.A, I[n])).class_id;
+  // 같은 과정(2차): 가 · 나만 예정이 있음 → 다 · 라는 지금 반 그대로
+  const same = [["다", true, await cls("다")], ["라", true, await cls("라")]];
+  eq(see(await pv(I.t2, { term_id: I.t1 })), same); eq(see(await pv(I.t2)), same, "이번 학기를 안 보내면 예정을 넣을 때의 학기로");
+  eq((await pv(I.t2, { term_id: I.t1 }))[0].name, "가상다");
+  // 다른 과정(B1차): 모두 예정이 있음 → 없음. 라의 예정과 등록을 지우면 '안 나옴', 등록만 남기면 '그대로 남음'
+  eq(await pv(I.tB, { term_id: I.t1 }), []);
+  const old = ok200(await board({ view: "next", next_term_id: I.tB })).rows.find((r: J) => r.student.id === I.라);
+  ok200(await place([{ student_id: I.라, class_id: null }]));
+  eq(see(await pv(I.tB, { term_id: I.t1 })), [["라", true, I.W2]], "이미 그 과정에 있는 학생은 그 반 그대로");
+  await sql`delete from class.class_moves where course_id = ${I.B} and student_id = ${I.라}`; await sql`delete from class.enrollments where course_id = ${I.B} and student_id = ${I.라}`;
+  eq(see(await pv(I.tB, { term_id: I.t1 }, "tch")), [["라", false, null]]);
+  const a = ok200(await W("owner", "nextApply", { term_id: I.t1, next_term_id: I.tB }));
+  eq([a.made, see(a.unplanned)], [0, [["라", false, null]]], "적용 답에도");
+  eq(await enr(I.B, I.라), undefined, "적용은 예정 없는 학생을 건드리지 않음");
+  eq(ok200(await W("owner", "rosterList", { course_id: I.B })).rows.some((r: J) => r.student_id === I.라), false);
+  // 뒤늦게 예정을 넣고 다시 적용(다른 과정)
+  ok200(await place([{ student_id: I.라, class_id: I.W2 }]));
+  const b = ok200(await W("owner", "nextApply", { term_id: I.t1, next_term_id: I.tB }));
+  eq([b.made, b.same, b.unplanned, (await enr(I.B, I.라)).class_id, old.next_class], [1, 3, [], I.W2, I.W2]);
+  // 담당 강사(수업 입력 · 성적 입력): 미리 보기는 되고 적용은 안 됨. 그만둔 학생 · 반 없는 학생 · 남의 작업공간 학기
+  eq((await W("tch", "nextApply", { term_id: I.t1, next_term_id: I.tB })).status, 403);
+  const v = ok200(await W("owner", "studentSave", { name: "가상반없음" })).id; ok200(await W("owner", "rosterAdd", { course_id: I.A, student_ids: [v] }));
+  eq(see(await pv(I.t2, { term_id: I.t1 })), same, "반이 없는 학생은 이번 학기 명단에 없으므로 세지 않음");
+  await sql`update class.enrollments set status = 'left' where course_id = ${I.A} and student_id = ${I.다}`;
+  eq(see(await pv(I.t2, { term_id: I.t1 })), [same[1]], "그만둔 학생은 빠짐");
+  await sql`update class.enrollments set status = 'active' where course_id = ${I.A} and student_id = ${I.다}`;
+  eq((await W("owner", "nextPreview", { term_id: 999999, next_term_id: I.t2 })).status, 404);
+}});
+
 Deno.test({ name: "같이 쓰기: 같은 from 으로 예정 저장 둘 → 하나만 · 적용 둘 → 한 번만 씀", ...opts, fn: async () => {
   await race(["nextPlace"], { rounds: 6, ok: 2,
     setup: async () => {

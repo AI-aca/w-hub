@@ -146,6 +146,14 @@ test("새 학기 반 나누기: 고르기 · 끌어 놓기 · 정원 넘침 빨�
   await page.getByRole("button", { name: "적용하기" }).click();
   await expect(dlg(page).getByTestId("next-wait")).toContainText(plus(30));
   await expect(dlg(page).getByRole("button", { name: "적용", exact: true })).toBeDisabled();
+  // 예정을 넣지 않은 학생 셋: 같은 과정이라 지금 반 그대로 남음 · 이름을 펼쳐 봄
+  await expect(dlg(page).getByTestId("next-sum")).toContainText("예정 없음 3명");
+  const stay = dlg(page).getByTestId("next-none-stay");
+  await expect(stay).toContainText("지금 반 그대로 ‘가상 다음학기’ 학기에 남습니다");
+  await expect(dlg(page).getByTestId("next-none-out")).toHaveCount(0);
+  await expect(stay.locator(".chip").first()).toBeHidden();
+  await stay.getByText("학생 보기").click();
+  await expect(stay.locator(".chip")).toHaveText([`${NAMES[0]} · 가1반`, `${NAMES[3]} · 가2반`, `${NAMES[4]} · 가3반`]);
   await shot(page, 6, "적용창_시작일전");
 });
 
@@ -174,9 +182,16 @@ test("다른 과정의 이미 시작한 학기: 적용하면 수강 등록이 �
   await expect(page.getByRole("button", { name: "저장", exact: true })).toBeDisabled(LOAD);
   await page.getByRole("button", { name: "적용하기" }).click();
   await expect(dlg(page).getByTestId("next-sum")).toContainText("새로 등록 1명", LOAD);
+  // 다른 과정이라 예정을 넣지 않은 다섯은 그 학기 어디에도 나오지 않음 — 알리기만 하고 [적용]은 막지 않음
+  const out = dlg(page).getByTestId("next-none-out");
+  await expect(out).toContainText("예정 없음 5명");
+  await expect(out).toContainText("‘가상 심화과정 · 가상 심화학기’ 학기의 명단 · 주간 기록 · 평가 · 리포트 어디에도 나오지 않습니다");
+  await out.getByText("학생 보기").click();
+  await expect(out.locator(".chip")).toHaveText(NAMES.filter((_, i) => i !== 1));
   await shot(page, 8, "적용창_바뀌는학생");
   await dlg(page).getByRole("button", { name: "적용", exact: true }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
+  await expect(page.locator("#toasts")).toContainText("새로 등록 1명 · 반 바꿈 0명 · 휴회 0명 · 예정 없음 5명");
   const rows = (await call(request, "rosterList", { course_id: S.c2 })).rows;
   expect(rows.map((r: J) => [r.student_id, r.class_id, r.status])).toEqual([[S.ids[1], S.kx, "active"]]);
   await page.getByRole("button", { name: "적용하기" }).click();

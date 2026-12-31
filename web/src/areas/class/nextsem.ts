@@ -33,7 +33,8 @@ interface KBox { id: number; name: string; cap: number | null; count: number }
 interface Board { from: string; target: { course_id: number; term_id: number; classes: KBox[] }; rows: Row[] }
 interface Plan { cls: number | null; paused: boolean }
 interface Change { student_id: string; name: string; action: string; from_class: number | null; to_class: number | null; pause: boolean; why: string }
-interface Preview { starts_on: string; can_apply: boolean; changes: Change[]; summary: { made: number; moved: number; paused: number; same: number; skipped: number } }
+interface Unplanned { student_id: string; name: string; stays: boolean; class_id: number | null }
+interface Preview { starts_on: string; can_apply: boolean; unplanned?: Unplanned[]; changes: Change[]; summary: { made: number; moved: number; paused: number; same: number; skipped: number } }
 
 /** edit = 저장하지 않은 고침(학생 → 배정 반 · 휴회). late = 저장하는 사이 다른 분이 바꾼 학생 이름 */
 const N = { key: "", data: null as Board | null, err: "", seq: 0, edit: new Map<string, Plan>(), busy: false, late: "", over: null as number | null };
@@ -104,16 +105,26 @@ async function save(app: App, key: string, next: number): Promise<void> {
   done(false); N.busy = false; app.redraw();
 }
 
+/** [적용하기] 창의 '예정 없음' 한 칸: 예정을 넣지 않은 학생이 적용 뒤 어떻게 되는지 + 펼쳐 보는 이름 목록. 막지는 않는다 */
+function unplannedBox(L: Unplanned[], stays: boolean, next: string): TemplateResult | typeof nothing {
+  if (!L.length) return nothing;
+  return html`<div class="callout" role="status" data-testid=${stays ? "next-none-stay" : "next-none-out"} style="margin-bottom:var(--sp-3)"><b>예정 없음 ${L.length}명</b> · ${stays ? `지금 반 그대로 ‘${next}’ 학기에 남습니다.` : `적용해도 ‘${next}’ 학기의 명단 · 주간 기록 · 평가 · 리포트 어디에도 나오지 않습니다.`}
+    반을 정하려면 창을 닫고 [배정 반]을 고른 뒤 저장하세요.
+    <details style="margin-top:var(--sp-1)"><summary>학생 보기</summary><div style="display:flex;flex-wrap:wrap;gap:var(--sp-1);margin-top:var(--sp-1);max-height:160px;overflow:auto">${L.map((x) => html`<span class="chip">${kidView(x)}${stays ? ` · ${className(x.class_id) || "미배정"}` : ""}</span>`)}</div></details></div>`;
+}
+
 /** [적용하기] 창: 무엇이 바뀌는지 → [적용]. 시작일 전이면 [적용]을 잠그고 까닭을 적는다 */
 async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
   let p: Preview;
-  try { p = await api<Preview>("nextPreview", { next_term_id: nt.id }); } catch (e) { toast(errMsg(e), "bad"); return; }
+  try { p = await api<Preview>("nextPreview", { term_id: S.termId, next_term_id: nt.id }); } catch (e) { toast(errMsg(e), "bad"); return; }
   const st = { busy: false }, s = p.summary, cn = (id: number | null) => className(id) || "미배정";
-  const L = p.changes.filter((c) => c.action !== "그대로");
+  const L = p.changes.filter((c) => c.action !== "그대로"), none = p.unplanned ?? [];
+  const nextName = nt.course_id === S.meta?.terms.find((t) => t.id === S.termId)?.course_id ? nt.name : `${S.meta?.courses.find((c) => c.id === nt.course_id)?.name ?? ""} · ${nt.name}`;
   openDialog(`${nt.name} 반 적용`, (close, redraw) => html`<div class="db">
-    <p style="margin:0 0 var(--sp-2)" data-testid="next-sum">새로 등록 ${s.made}명 · 반 바꿈 ${s.moved}명 · 휴회 ${s.paused}명 · 그대로 ${s.same}명${s.skipped ? ` · 건너뜀 ${s.skipped}명` : ""}</p>
+    <p style="margin:0 0 var(--sp-2)" data-testid="next-sum">새로 등록 ${s.made}명 · 반 바꿈 ${s.moved}명 · 휴회 ${s.paused}명 · 그대로 ${s.same}명${s.skipped ? ` · 건너뜀 ${s.skipped}명` : ""}${none.length ? ` · 예정 없음 ${none.length}명` : ""}</p>
     ${p.can_apply ? html`<p class="note" style="margin:0 0 var(--sp-3)">적용하면 ${p.starts_on} 날짜로 수강 등록과 반 옮긴 기록에 들어갑니다. 여러 번 눌러도 바뀐 것만 들어갑니다.</p>`
       : html`<div class="callout" role="status" data-testid="next-wait" style="margin-bottom:var(--sp-3)">다음 학기 시작일(${p.starts_on})부터 적용할 수 있습니다. 그 전에는 배정을 저장해 두고 고칠 수 있습니다.</div>`}
+    ${unplannedBox(none.filter((x) => x.stays), true, nextName)}${unplannedBox(none.filter((x) => !x.stays), false, nextName)}
     ${L.length ? html`<div class="tbox" style="max-height:360px;overflow:auto"><table class="t" aria-label="적용하면 바뀌는 것"><thead><tr><th class="l">학생</th><th>하는 일</th><th>지금 반</th><th>새 반</th><th class="l">비고</th></tr></thead>
       <tbody>${L.map((c) => html`<tr><td class="l">${c.name}</td><td>${c.action}</td><td>${c.from_class == null ? "-" : cn(c.from_class)}</td><td>${c.action === "건너뜀" ? "-" : cn(c.to_class)}</td><td class="l" data-wrap>${c.why || (c.pause ? "휴회로 시작" : "-")}</td></tr>`)}</tbody></table></div>`
       : html`<div class="empty">바뀌는 학생이 없습니다.</div>`}
@@ -121,9 +132,9 @@ async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
     <button class="btn pri" ?disabled=${!p.can_apply || !L.some((c) => c.action !== "건너뜀") || st.busy} @click=${async () => {
       st.busy = true; redraw();
       try {
-        const r = await saveOnce(app, "roster", () => api<{ made: number; moved: number; paused: number }>("nextApply", { next_term_id: nt.id }));
+        const r = await saveOnce(app, "roster", () => api<{ made: number; moved: number; paused: number; unplanned?: Unplanned[] }>("nextApply", { term_id: S.termId, next_term_id: nt.id }));
         st.busy = false;
-        toast(`적용했습니다(새로 등록 ${r.made}명 · 반 바꿈 ${r.moved}명 · 휴회 ${r.paused}명).`, "ok");
+        toast(`적용했습니다(새로 등록 ${r.made}명 · 반 바꿈 ${r.moved}명 · 휴회 ${r.paused}명${r.unplanned?.length ? ` · 예정 없음 ${r.unplanned.length}명` : ""}).`, "ok");
         S.rosterCourse = 0; close(); await load(app, key, nt.id);
       } catch (e) { st.busy = false; toast(errMsg(e), "bad"); redraw(); }
     }}>${st.busy ? "적용 중…" : "적용"}</button></div>`, { size: "l", leave: savingLeave(() => st.busy), lock: () => st.busy });

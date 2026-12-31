@@ -82,6 +82,20 @@ async function preview(tx: Tx, nt: { id: number; course_id: number; starts_on: s
   };
 }
 
+/** 예정을 넣지 않은 학생: 이번 학기 과정에서 반이 있는 수강생(새 학기 반 나누기의 왼쪽 명단) 가운데 다음 학기 예정이 없는 학생. 적용은 이 학생들을 건드리지 않는다 —
+ *  stays = 다음 학기 과정에 이미 등록돼 있음(같은 과정이면 늘 그렇다): 지금 반(class_id) 그대로 다음 학기에 남음. 아니면 다음 학기 어디에도 나오지 않음.
+ *  이번 학기는 body.term_id, 안 보냈으면 예정을 넣을 때의 학기들 */
+type Unplanned = { student_id: string; name: string; stays: boolean; class_id: number | null };
+async function unplannedOf(tx: Tx, ws: string, nt: { id: number; course_id: number }, termId: unknown): Promise<Unplanned[]> {
+  const src = termId == null || termId === "" ? (await tx`select distinct t.course_id::int as c from class.next_places p join class.terms t on t.id = p.from_term_id where p.term_id = ${nt.id}`).map((r) => r.c as number)
+    : [(await termOf(tx, ws, termId)).course_id];
+  return await tx`select s.id::text as student_id, s.name, x.student_id is not null as stays, x.class_id::int as class_id
+                  from people.students s left join class.enrollments x on x.course_id = ${nt.course_id} and x.student_id = s.id and x.status <> 'left'
+                  where s.id in (select e.student_id from class.enrollments e where e.course_id = any(${src}::bigint[]) and e.status <> 'left' and e.class_id is not null)
+                    and not exists (select 1 from class.next_places p where p.term_id = ${nt.id} and p.student_id = s.id)
+                  order by s.name, s.name_no, s.id` as unknown as Unplanned[];
+}
+
 /** 이 학기를 향한 예정 가운데 아직 수강 등록에 옮기지 않은 학생 수(적용하면 정말 바뀌는 학생만 — 그대로 · 건너뜀은 빼고). 학기 시작일 전이거나 0명이면 칸을 싣지 않는다.
  *  적용을 마친 뒤에는 첫 물음에서 끝난다(classTerm 은 화면을 열 때마다 불린다) */
 export async function nextWait(tx: Tx, termId: number): Promise<{ next_wait?: number }> {
@@ -142,13 +156,16 @@ export default [
     },
   }),
 
-  /** 미리 보기: { next_term_id } → { ok, starts_on, can_apply, changes, classes, warnings, summary } */
+  /** 미리 보기: { next_term_id, term_id?(이번 학기) } → { ok, starts_on, can_apply, changes, classes, warnings, summary, unplanned(예정을 넣지 않은 학생) } */
   defineAction({
     name: "nextPreview", who: { area: "class", need: "viewer" },
-    run: async ({ tx, ws, body }) => ({ ok: true, ...(await preview(tx, await nextOf(tx, ws, body.next_term_id))) }),
+    run: async ({ tx, ws, body }) => {
+      const nt = await nextOf(tx, ws, body.next_term_id);
+      return { ok: true, ...(await preview(tx, nt)), unplanned: await unplannedOf(tx, ws, nt, body.term_id) };
+    },
   }),
 
-  /** 적용: { next_term_id } → { ok, made, moved, paused, same, skipped: { student_id, why }[] }. 시작일 전이면 400 not_started */
+  /** 적용: { next_term_id, term_id? } → { ok, made, moved, paused, same, skipped: { student_id, why }[], unplanned }. 시작일 전이면 400 not_started */
   defineAction({
     name: "nextApply", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
@@ -195,7 +212,7 @@ export default [
         await tx`update class.next_places set applied_at = now() where term_id = ${nt.id} and student_id = ${ch.student_id}`;
       }
       await log(tx, me.email, "새학기 반 적용", { term: nt.id, made, moved, paused, same, skipped: P.summary.skipped }, ws, "class");
-      return { ok: true, made, moved, paused, same, skipped: P.changes.filter((c) => c.action === "건너뜀").map((c) => ({ student_id: c.student_id, why: c.why })) };
+      return { ok: true, made, moved, paused, same, skipped: P.changes.filter((c) => c.action === "건너뜀").map((c) => ({ student_id: c.student_id, why: c.why })), unplanned: await unplannedOf(tx, ws, nt, body.term_id) };
     },
   }),
 ];
