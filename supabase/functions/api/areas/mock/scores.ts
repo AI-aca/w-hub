@@ -271,7 +271,7 @@ export default [
                             order by s.name, s.name_no limit 2000`;
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
       // 기본 목록 = 영재학교·과학고 등록(입시 관리·생기부 진단만 모두, Tracks.sci) ∪ 실전특강
-      const seen = rows.filter((r) => { const t = map.get(String(r.id)); return q !== "" || !!t?.sci || !!t?.special; });
+      const seen = rows.filter((r) => { const t = map.get(String(r.id)); return q !== "" || !!t?.sci || (!!t?.special && !t.paused); }); // 휴회만인 학생은 전처럼 이름으로 찾을 때만
       const tags = await examTags(tx, e.id, seen.map((r) => r.id as string));
       const out = seen.map((r) => ({ ...r, tag: tags[r.id as string] ?? "", tracks: trackList(map.get(String(r.id))) }))
         .filter((r) => !tag.parts || isNamed(q, r as unknown as Parameters<typeof isNamed>[1])); // 괄호까지 적었으면 그 학생만
