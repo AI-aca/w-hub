@@ -192,7 +192,7 @@ async function pickFits(page: Page): Promise<void> {
     expect(box.b).toHaveLength(2);
     for (const q of box.b) { expect(q.l).toBeGreaterThanOrEqual(Math.max(0, box.l)); expect(q.r).toBeLessThanOrEqual(Math.min(w, box.r)); }
     await snap(page, `c10_고르는창_${w}`);
-    if (w === 390) { expect(box.b[1].t).toBeGreaterThanOrEqual(box.b[0].b); for (const q of box.b) expect(q.b - q.t).toBeGreaterThanOrEqual(44); continue; }
+    if (w === 390) { expect(box.b[1].t).toBeGreaterThanOrEqual(box.b[0].b); for (const q of box.b) expect(q.b - q.t).toBeGreaterThanOrEqual(43.5); continue; } // 높이 44px(재는 값의 소수점 차이만큼 0.5px 여유)
     const now = await still();
     await row.evaluate((e) => e.classList.remove("df-pick"));
     const plain = await still();

@@ -211,6 +211,8 @@ test("9 (12-17 결정) Q4 표 위 안내는 390 에서 세 줄 이하 · 옮긴 
   await calm(page);
   // 옛 성적 입력 주소는 주간 기록으로(319). 표 아래 안내는 입력 수 · 넣지 않은 칸의 기본값 · 과제 한 줄(만점은 모의고사에서 넣어 칩 없음 — 0044)
   await expect(page.locator("main h1")).toHaveText("주간 기록");
+  expect(await linesAbove(page), "주간 기록(반 전체 넣기)").toBeLessThanOrEqual(3);
+  await page.getByRole("button", { name: "한 명씩 넣기" }).click(); // 휴대폰의 처음 보기는 '반 전체 넣기' — 표 아래 안내는 카드 보기에
   const note = page.getByTestId("week-note");
   await expect(note).toContainText("명 입력 · 흐린 글은 넣지 않은 칸의 기본값: 출석");
   await expect(page.locator("main .content")).not.toContainText("원점수 ÷ 만점");
