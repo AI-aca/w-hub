@@ -131,7 +131,7 @@ export default [
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
       const all2 = rows.map((r) => {
         const t = map.get(String(r.id));
-        return { ...r, tracks: trackList(t), past_years: t?.done_years ?? [], years: ym.get(String(r.id)) ?? {} };
+        return { ...r, tracks: trackList(t), ...(t?.paused ? { paused: true } : {}), past_years: t?.done_years ?? [], years: ym.get(String(r.id)) ?? {} };
       });
       const counts = countTracks(rows.filter((r) => r.status === "active").map((r) => String(r.id)), map);
       // track 을 주면 그 구분만(none = 지금 구분 없음). 안 주면 전부(화면이 고른 구분으로 거른다)
