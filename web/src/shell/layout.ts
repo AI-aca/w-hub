@@ -11,7 +11,7 @@ import { askLogout } from "./permwatch";
 import { myPerms } from "../areas/home/myperm";
 import type { App, View } from "./app";
 import { logo } from "../shared/core/brand";
-import { guideBtn } from "./guide/guide";
+import { helpBtns } from "./ask/ask";
 import { fitAgain, fitTables } from "./table_fit";
 import { pickMenu } from "../shared/ui/pick_menu";
 
@@ -290,7 +290,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
       : html`<span class="chip wsname" title=${wss[0]?.name ?? ""}>${wss[0]?.name}</span>`}
     <nav class="menu" aria-label="메뉴" @click=${(e: Event) => menuTap(app, e)}><div class="mlist">${mb.bar}</div>${mb.adm}</nav>
     <div class="sp"></div>
-    ${guideBtn(app)}
+    ${helpBtns(app)}
     <div class="me">
       <button @click=${() => { popOpen = !popOpen; app.redraw(); }} aria-label="내 계정" title=${u.name || u.email}><i>${(u.name || u.email)[0]}</i><span class="me-n">${u.name || u.email}</span></button>
       ${popOpen ? html`<div class="pop"><div class="em">${u.name ? html`<b class="nm">${u.name}</b><br>` : nothing}${u.email}${u.is_owner ? html`<br><span class="chip info owner">원장</span>` : nothing}</div>

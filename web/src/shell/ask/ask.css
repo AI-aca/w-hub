@@ -1,0 +1,26 @@
+/* 물어보기(shell/ask/ask.ts): 위 띠 단추 · 창 안의 물음과 답. 단추 모양은 [사용 안내](guide.css .guide-btn)와 같은 규칙 */
+.top .ask-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;height:var(--sp-6);padding:0 var(--sp-3);border:1px solid var(--on-brand-line);border-radius:var(--r-m);background:transparent;color:var(--on-brand);font:inherit;font-size:var(--fs-m);font-weight:600;white-space:nowrap;cursor:pointer}
+.top .ask-btn:hover{background:var(--on-brand-raise)}
+.top .ask-btn:focus-visible{outline:2px solid var(--on-brand);outline-offset:2px}
+.top .ask-btn .ask-s{display:none}
+@media (max-width:1399px){
+  .top .ask-btn{height:44px;min-width:44px;padding:0 var(--sp-1);border:0}
+  .top .ask-btn .ask-l{display:none}
+  .top .ask-btn .ask-s{display:inline}
+}
+/* 1099 아래(화면 폭 기준선)는 단추를 두지 않는다: 768 · 800 에서 이 단추만큼 메뉴가 밀려 '실전특강'이 숨는다(top_narrow.spec.ts). 휴대폰 화면은 이번 범위 밖 */
+@media (max-width:1099px){.top .ask-btn{display:none}}
+.ask{display:flex;flex-direction:column;gap:var(--sp-4)}
+.ask p{margin:0}
+.ask-turn{display:flex;flex-direction:column;gap:var(--sp-2)}
+.ask-q{align-self:flex-end;max-width:85%;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-l);background:var(--brand-soft);color:var(--brand);overflow-wrap:anywhere}
+.ask-a{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-2)}
+.ask-t{margin:0;font-size:var(--fs-m);font-weight:700}
+.ask-ol{width:100%;margin:0;padding-left:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-3);line-height:1.45}
+.ask-ol .best>p{font-weight:700}
+.ask-acts,.ask-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-top:var(--sp-2)}
+.ask-kids{width:100%;margin:0;padding:0;list-style:none}
+.ask-kids li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:var(--sp-2) 0;border-top:1px solid var(--line)}
+.ask-f{flex-wrap:wrap}
+.ask-f input{flex:1 1 200px;min-width:0}
+.ask-say{flex-basis:100%;margin:0}
