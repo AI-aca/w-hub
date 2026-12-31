@@ -11,6 +11,7 @@ import { menuRank } from "../../shared/core/menu";
 import { dt, hm, mdw, ymd } from "../../shared/ui/ui";
 import { type App, can, centersOf, type View } from "../../shell/app";
 import { centerPick, head, visibleMenus } from "../../shell/layout";
+import { href } from "../../shared/core/route";
 import { type Go, goHref } from "./go";
 import "./home.css";
 
@@ -86,6 +87,14 @@ function load(app: App): void {
 }
 /** 홈에 다시 들어올 때마다 새로 받는다(다른 화면에서 고친 숫자가 바로 보이게, main.ts). 보낸 요청의 응답은 버린다 */
 export const resetHome = (): void => { Object.assign(H, { ws: "", data: null, err: "", busy: "", seq: H.seq + 1 }); Object.assign(R, { fit: null, open: false }); AI_OPEN.clear(); };
+/** 홈이 떠 있을 때 위 띠의 [홈](로고도)을 다시 누르면 주소가 그대로라 아무 일도 없었다(그사이 다른 창 · 다른 분이 끝낸 일이 그대로 남음): 보이던 수와 고른 센터는 둔 채 한 번 더 읽는다 */
+if (typeof document !== "undefined") document.addEventListener("click", (e) => {
+  const a = (e.target as Element | null)?.closest?.("header.top a[href]");
+  if (!a || !R.app || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  if (R.app.route.menu !== "home" || a.getAttribute("href") !== href(R.app.ws, "home")) return;
+  if (H.err) resetHome(); else H.at = -1;
+  R.app.redraw();
+});
 /** 제목 옆 센터 표시(다른 화면과 같은 자리 — 항목 117 16번): 볼 수 있는 센터가 여럿이면 전체/센터 고르기, 하나면 이름만. 작업공간 B(센터 하나)도 이름만 — 문서의 "작업공간 B 센터 고르기를 두지 않는다"(계획서 349 · tasks 5 · 7 · 8)는 고르기 이야기라 이름만 꼴은 둠(총괄 결정 msg_4cb28463b030 다) */
 /** 제목 옆에 보이는 센터 이름(한 센터 계정 · 센터를 고른 때) — 기록 학생 상자가 같은 이름을 다시 찍지 않게(같은 글 두 번 없음, 072532 의심 4) */
 let ctrShown = "";
