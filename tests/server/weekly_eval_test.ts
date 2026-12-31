@@ -39,7 +39,7 @@ Deno.test("주차 묶기: 같은 주차 이름 = 한 주", () => {
   deepStrictEqual([...weekOf.entries()], [[1, 1], [2, 1], [3, 2], [4, 2]]);
 });
 
-Deno.test("7절 계산(손 계산): 출결·교재 = 수업마다, 태도 = 지적 횟수, 과제·적극성 등급 평균, 복습 = 복습 테스트(빼기 회 제외), 모의 몫 세 과목 공통, 빈 항목 0", () => {
+Deno.test("7절 계산(손 계산): 출결·교재 = 수업마다, 태도 = 지적 횟수, 과제·적극성 등급 평균, 복습 = 복습 테스트(빼기 회 제외), 모의 몫 세 과목 공통, 빈 항목 0(본 점수가 없는 테스트는 몫을 뺌)", () => {
   const out = evaluate({ ...base,
     records: [
       R(1, "a", 1, { att: "지각", hw: "A", beh: 1, act_g: "A" }), R(2, "a", 1, { att: "결석", book: true, beh: 1, hw: "C" }), // 1주: 지각 1·결석 1(같은 주 두 수업을 따로 셈 — 원장님 결정 12-28)·미지참 1·지적 2회(횟수 × 3 — 총괄 결정 12-20, 옛 D3 '한 주 1회'를 바꿈)
@@ -53,17 +53,17 @@ Deno.test("7절 계산(손 계산): 출결·교재 = 수업마다, 태도 = 지�
   const c1 = a.comp[1];
   deepStrictEqual([c1.attendance, c1.textbook, c1.attitude, c1.homework, c1.activity, c1.test, c1.mock], [91, 95, 94, 60, 60, 80, 75]);
   near(a.sub[1], 91 * 0.05 + 95 * 0.05 + 94 * 0.1 + 60 * 0.15 + 60 * 0.05 + 80 * 0.25 + 75 * 0.35, "대수 종합 76.95");
-  near(a.sub[2], 5 + 5 + 10 + 60 * 0.15 + 0 + 0 + 75 * 0.35, "기하 = 기록 없는 시간표 과목: 과제는 B(총괄 결정 01-01), 나머지 빈 항목 0점(모의 몫은 같게)");
+  near(a.sub[2], (5 + 5 + 10 + 60 * 0.15 + 0 + 75 * 0.35) * 100 / 75, "기하 = 기록 없는 시간표 과목: 과제는 B(총괄 결정 01-01), 발표 0점, 안 본 테스트 25% 는 뺌 → 55.25 ÷ 75 × 100(모의 몫은 같게)");
   near(a.math, (a.sub[1] + a.sub[2]) / 2, "수학 = 과목 종합 평균"); near(a.final, a.math!, "과학 없으면 수학 그대로");
   deepStrictEqual(a.trend.map((t) => [t.round, t.comp]), [[1, 150]], "빼기 회는 추이에 없음");
   const b = out.rows.find((r) => r.student_id === "b")!;
-  deepStrictEqual([b.comp[1].test, b.comp[1].off, b.comp[1].mock], [0, [], 0], "복습이 빼기만 → 남는 회 없음 → 0점(기록표 =AF 빈칸 = 0), 시험 없음 → 0점");
-  near(b.sub[1], 29, "출결·교재·태도 20 + 빈 과제 B 9");
+  deepStrictEqual([b.comp[1].test, b.comp[1].off, b.comp[1].mock], [null, ["test"], 0], "복습이 빼기만 → 남는 회 없음 → 0점이 아니라 안 본 것(기록표와 일부러 다름), 시험 없음 → 0점");
+  near(b.sub[1], 29 * 100 / 75, "출결·교재·태도 20 + 빈 과제 B 9, 테스트 25% 뺌");
   const c = out.rows.find((r) => r.student_id === "c")!;
-  near(c.sub[1], 29 + 100 * 0.35, "모의 200 → 100");
-  deepStrictEqual(out.list.map((r) => [r.student_id, r.rank]), [["a", 1], ["c", 2], ["b", 3]]);
+  near(c.sub[1], (29 + 100 * 0.35) * 100 / 75, "모의 200 → 100: 64 ÷ 75 × 100 = 85.3");
+  deepStrictEqual(out.list.map((r) => [r.student_id, r.rank]), [["c", 1], ["a", 2], ["b", 3]], "c 85.3 · a (76.95 + 73.67) ÷ 2 = 75.3 · b 38.7");
   const w = evaluate({ ...base, rules: { ...base.rules, weights: { ...base.rules.weights, mock: 0 } }, records: [], reviews: [], exam: ex({ c: { 1: 200 } }), subjectsOf: () => [1] });
-  near(w.rows.find((r) => r.student_id === "c")!.sub[1], 29 * 100 / 65, "비율 합이 100 이 아니면 넣은 비율 합으로 나눠 100점 기준");
+  near(w.rows.find((r) => r.student_id === "c")!.sub[1], 29 * 100 / 40, "비율 합이 100 이 아니면 넣은 비율 합으로 나눠 100점 기준");
   near(out.st.final, (a.final! + b.final! + c.final!) / 3, "반 평균(0점 포함)");
 });
 
@@ -72,8 +72,8 @@ Deno.test("같은 점수 같은 석차(1,1,3), 과학 과목이 있으면 수학
   const ranks = Object.fromEntries(out.list.map((r) => [r.student_id, r.rank]));
   deepStrictEqual([ranks.a, ranks.b], [2, 2], "a·b 같은 점수 → 같은 석차 2");
   const c = out.rows.find((r) => r.student_id === "c")!;
-  near(c.sci, 29 + 60 * 0.05, "물리 = 20 + 빈 과제 B 9 + 적극성 B(60)×5%");
-  near(c.final, 29 * 0.6 + c.sci! * 0.4, "최종 60:40");
+  near(c.sci, (29 + 60 * 0.05) * 100 / 75, "물리 = 20 + 빈 과제 B 9 + 적극성 B(60)×5%, 안 본 테스트 25% 뺌");
+  near(c.final, 29 * 100 / 75 * 0.6 + c.sci! * 0.4, "최종 60:40");
   deepStrictEqual(ranks.c, 1);
 });
 
@@ -165,11 +165,11 @@ Deno.test("학생이 듣는 과목(subjectsOn): 옮겨 간 반의 과목은 옮�
   deepStrictEqual(run(of(1, [mv(1, "2026-09-06", 1, 2, "기타"), mv(2, "2026-09-08", 2, 1, "바로잡음")]), end, "2026-12-01"), [1, 3], "바로잡음: 옮기지 않은 것과 같음");
 });
 
-Deno.test("복습 테스트: 점수를 적은 회만 평균 — 미응시 · 빼기 · 빈칸은 안 본 것(원장님 12-31), 셀 회가 없으면 엑셀 방식은 0점", () => {
+Deno.test("복습 테스트: 점수를 적은 회만 평균 — 미응시 · 빼기 · 빈칸은 안 본 것(원장님 12-31), 셀 회가 없으면 0점이 아니라 없음", () => {
   const out = evaluate({ ...base, records: [], exam: ex({}), subjectsOf: () => [1],
     reviews: [V("a", 1, 1, 90), V("a", 1, 2, null, "미응시"), V("b", 1, 1, 70, "빼기"), V("b", 1, 2, 50), V("c", 1, 1, 40, "빼기")] });
   const t = (sid: string) => out.rows.find((r) => r.student_id === sid)!.comp[1].test;
-  deepStrictEqual([t("a"), t("b"), t("c")], [90, 50, 0]);
+  deepStrictEqual([t("a"), t("b"), t("c")], [90, 50, null]);
 });
 
 Deno.test("과정 설정 셈 방식(총괄 결정 12-19): 모의 몫 과목마다 · 적극성 발표 횟수 · 테스트 수업마다 · 과제 등급표(hw_scale). 기본값은 기록표 셈 그대로", () => {
@@ -229,11 +229,11 @@ Deno.test("경계: 태도·출결·교재는 0 아래로 안 감 · 적은 0점�
 
 Deno.test("반 하위 5(focusTop, 손 계산): 낮은 차례 · 같은 점수는 학생 목록 차례(서버는 반 · 이름 · 동명 번호 차례로 줌) · 딱 5명에서 자름 · 5번째 동점자는 목록 뒤쪽이 빠짐", async () => {
   const { focusTop } = await import("../../supabase/functions/api/areas/weekly/focus.ts");
-  // 모의 몫만 다르게: 과목 종합 = 출결·교재·태도 20 + 빈 과제 B 9 + 모의(환산 ÷ 2) × 0.35, 수학 한 과목이면 최종 = 종합
+  // 모의 몫만 다르게: 과목 종합 = 출결·교재·태도 20 + 빈 과제 B 9 + 모의(환산 ÷ 2) × 0.35 를 안 본 테스트를 뺀 75 로 나눈 100점, 수학 한 과목이면 최종 = 종합
   const st = ["a", "b", "c", "d", "e", "f", "g", "h"].map((k, i) => ({ student_id: k, name: `가상${i}`, name_no: 1 }));
   const comp: Record<string, number> = { a: 100, b: 80, c: 80, d: 120, e: 60, f: 80, g: 140, h: 100 };
   const out = evaluate({ ...base, students: st, records: [], reviews: [], exam: ex(Object.fromEntries(Object.entries(comp).map(([k, v]) => [k, { 1: v }]))), subjectsOf: () => [1] });
-  near(out.rows.find((r) => r.student_id === "e")!.final, 29 + 30 * 0.35, "e = 29 + 30 × 0.35 = 39.5");
+  near(out.rows.find((r) => r.student_id === "e")!.final, (29 + 30 * 0.35) * 100 / 75, "e = (29 + 30 × 0.35) ÷ 75 × 100 = 52.7");
   deepStrictEqual(out.list.map((r) => [r.student_id, r.rank]), [["g", 1], ["d", 2], ["a", 3], ["h", 3], ["b", 5], ["c", 5], ["f", 5], ["e", 8]], "높은 차례, 같은 점수는 같은 석차(목록 차례 그대로)");
   deepStrictEqual(focusTop(out.list).map((r) => r.student_id), ["e", "b", "c", "f", "a"], "낮은 5명: e(60) · b·c·f(80, 목록 차례) · a(100) — 같은 100 인 h 는 목록 뒤라 빠짐");
   // 4명(g 140 · d 120 · a 100 · h 100 → 모의 몫만 다름): 평균 모의 115 → 최종도 평균 아래는 a · h 뿐(원장님 12-22 18번 — 예전에는 4명 모두)
@@ -279,11 +279,11 @@ Deno.test("기록 없음(총괄 12-23): 기록이 하나도 없는 학생은 점
     // 기록 있는 학생만: 모든 학생이 석차 목록에 있고 nrec ≥ 1 (고치기 전 = rows 중 점수 있는 학생 전부)
     deepStrictEqual(only.list.map((r) => r.student_id).sort(), only.rows.filter((r) => r.final != null).map((r) => r.student_id).sort(), "기록 있는 학생만: 석차 목록 = 점수 있는 학생 전부");
     if (only.rows.some((r) => r.nrec < 1)) throw new Error("기록 있는 학생의 nrec 가 0");
-    // 기록 없는 학생 x(시간표 과목은 같음 — 감점식이라 점수는 20 근처로 나옴)를 섞은 반
+    // 기록 없는 학생 x(시간표 과목은 같음 — 감점식이라 점수는 27 근처로 나옴)를 섞은 반
     const mixed = evaluate({ ...base, students: [...students, { student_id: "x", name: "x", name_no: 1 }], records, reviews, exam, subjectsOf });
     const x = mixed.rows.find((r) => r.student_id === "x")!;
     deepStrictEqual([x.nrec, x.rank, mixed.list.some((r) => r.student_id === "x")], [0, 0, false], "기록 없는 학생: nrec 0 · 석차 없음 · 목록에 없음");
-    near(x.final, 20 * 0.6 + 20 * 0.4, "점수 셈은 그대로(출결 · 교재 · 태도 감점식 100점 × 비율 20)");
+    near(x.final, 20 * 100 / 75, "점수 셈은 그대로(출결 · 교재 · 태도 감점식 100점 × 비율 20 ÷ 안 본 테스트를 뺀 75)");
     deepStrictEqual(mixed.st, only.st, "반 통계는 x 를 뺀 셈과 같다");
     deepStrictEqual(mixed.list.map((r) => [r.student_id, r.rank, r.final]), only.list.map((r) => [r.student_id, r.rank, r.final]), "석차 · 최종은 x 를 뺀 셈과 같다");
     deepStrictEqual(mixed.rows.filter((r) => r.student_id !== "x"), only.rows, "다른 학생 줄은 한 글자도 같다");
@@ -301,10 +301,10 @@ Deno.test("소수 한 자리(fix1 · sign1): 둘째 자리 5 는 올림 — 80.8
   deepStrictEqual([sign1(1.25), sign1(-1.25), sign1(-1e-14), sign1(-0.04), sign1(-0.05), sign1(0), sign1(null)], ["+1.3", "−1.3", "+0.0", "+0.0", "−0.1", "+0.0", ""]);
 });
 
-Deno.test("석차에 드는 학생은 기록이 없어도 과제가 0점이 아니다(총괄 결정 01-01): 엑셀 방식 모의만 48 → 57 · 복습만 · 기록도 점수도 없으면 그대로 · 기본 방식은 빈 과제를 빼고 셈", () => {
+Deno.test("석차에 드는 학생은 기록이 없어도 과제가 0점이 아니다(총괄 결정 01-01): 엑셀 방식 모의만 64 → 76 · 복습만 · 기록도 점수도 없으면 그대로 · 기본 방식은 빈 과제를 빼고 셈", () => {
   const run = (rules: Record<string, unknown>) => evaluate({ ...base, rules: { ...base.rules, ...rules } as typeof base.rules, records: [], reviews: [V("b", 1, 1, 80)], exam: { rounds: [1, 2], of: (no: number, sid: string) => sid === "a" && no === 1 ? { math: 80, sci: null, comp: 160, areas: { 대수: 80 } } : null }, subjectsOf: () => [1] });
   const xl = run({}), of = (o: typeof xl, id: string) => { const r = o.rows.find((x) => x.student_id === id)!; return [fix1(r.final), r.rank > 0, r.comp[1]?.homework ?? null]; };
-  deepStrictEqual([of(xl, "a"), of(xl, "b"), of(xl, "c")], [["57.0", true, 60], ["49.0", true, 60], ["20.0", false, 0]], "가 모의만 20 + 9 + 80 × 0.35 = 57 · 나 복습만 20 + 9 + 80 × 0.25 = 49 · 다 아무것도 없음");
+  deepStrictEqual([of(xl, "a"), of(xl, "b"), of(xl, "c")], [["76.0", true, 60], ["49.0", true, 60], ["26.7", false, 0]], "가 모의만 (20 + 9 + 80 × 0.35) ÷ 75 × 100 = 76 · 나 복습만 20 + 9 + 80 × 0.25 = 49 · 다 아무것도 없음 20 ÷ 75 × 100");
   const two = run({ mock_mode: "subject", act_mode: "count", test_mode: "week" });
   deepStrictEqual([of(two, "a"), two.rows[0].comp[1].off, two.rows[0].comp[1].attendance, two.rows[0].comp[1].attitude], [["80.0", true, null], ["hw", "test"], 100, 100], "수업마다의 테스트로 세는 방식: 모의만 본 학생의 빈 과제는 0점이 아니라 비율에서 뺌, 출결 · 태도는 기본값 100");
 });
@@ -394,9 +394,9 @@ Deno.test("새 과정 기본 셈(손 계산): 비율 · 발표 1회 5점 · 위�
   const b = of("b");
   near(b.sub[3], 4000 / 70, "나 = 과학만 본 회의 물리 15/30 도 물리 점수에 듦: (15 + 25) ÷ 70 × 100");
   deepStrictEqual([b.nrec, of("d").nrec, of("d").final, out.list.map((r) => [r.student_id, r.rank])], [1, 0, null, [["c", 1], ["a", 2], ["b", 3]]], "기록 없는 학생(라)은 석차에서 빠짐");
-  // 과정 규칙을 엑셀 기록표 값으로 적어 두면(지난 과정) 빈 항목 0점 그대로
+  // 과정 규칙을 엑셀 기록표 값으로 적어 두면(지난 과정) 빈 발표 · 모의는 0점, 안 본 테스트는 뺌
   const xl = run({ weights: base.rules.weights, note_penalty: 0, mock_mode: "avg", act_mode: "grade", test_mode: "review" });
-  near(xl.rows.find((r) => r.student_id === "a")!.sub[2], 29 + 50 * 0.35, "엑셀 방식: 기록 없는 기하도 20 + 과제 B 9 + 모의 몫 50 × 0.35 = 46.5");
+  near(xl.rows.find((r) => r.student_id === "a")!.sub[2], (29 + 50 * 0.35) * 100 / 75, "엑셀 방식: 기록 없는 기하도 (20 + 과제 B 9 + 모의 몫 50 × 0.35) ÷ 75 × 100 = 62");
   // 셋 가운데 하나만 바꿔도 빈 항목은 빼고 셈(등급 · 복습 테스트도)
   const mix = run({ act_mode: "grade", test_mode: "review" }, records.map((r) => ({ ...r, act: null, test: null }))).rows.find((r) => r.student_id === "a")!.comp[1];
   deepStrictEqual([mix.activity, mix.test, mix.off], [null, null, ["act", "test"]], "발표 · 테스트를 하나도 안 넣었으면 뺌");
@@ -455,7 +455,7 @@ Deno.test("발표 0~5점 · 테스트 한 칸(원장님 답 12-31): 전에 든 A
   deepStrictEqual(test([{ test: 90 }], [rv(1, 80), rv(2, 60)]), [v, v], "80 · 60 + 90 → 76.7");
   strictEqual(v.toFixed(1), "76.7");
   deepStrictEqual([test([{ hw: "A" }], [rv(1, 80), rv(2, 60)]), test([{ test: null }, { test: 90 }], [rv(1, 80), rv(2, 60, "빼기")]), test([{ test: 0 }], [rv(1, 80)]), test([{ test: 90 }], [rv(1, null, "미응시")]), test([{ test: 90 }], []), test([{ hw: "A" }], [])],
-    [[70, 70], [85, 85], [40, 40], [90, 90], [90, 90], [0, null]], "주간 점수가 없으면 지금과 같음 · 빈칸 · 빼기 · 미응시는 안 본 것 · 적은 0 은 0점");
+    [[70, 70], [85, 85], [40, 40], [90, 90], [90, 90], [null, null]], "주간 점수가 없으면 지금과 같음 · 빈칸 · 빼기 · 미응시는 안 본 것 · 적은 0 은 0점");
 });
 
 Deno.test("바뀐 내역: 발표 칸에 전에 든 A · B · C 는 5 · 3 · 1 로, 이름은 어느 과정이나 발표", () => {

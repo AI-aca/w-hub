@@ -2,7 +2,7 @@
 // 숫자는 손으로 계산한 값: 시험 = 모의고사(원장님 확정 2026-12-19) 3회 — 모의고사 영역 꼴(과목 칸 대수 40점 · 물리 30점, 환산 비율 3 · 8/3 → 120 · 80)을
 //   학기에 잇는다(termMockSave). 환산(200) = 수학%×120 + 과학%×80
 //   가 = 대수 40·물리 30 → 100%·100% → 200   나 = 20·15 → 50%·50% → 100   다 = 30·24 → 75%·80% → 154
-// 과목 종합(7절): 빈 항목 0점, 모의 몫 = 회 환산 ÷ 2 의 평균(세 과목 같은 값). 시험 동작 자체의 시험은 class_exam_test.ts.
+// 과목 종합(7절): 빈 항목 0점(안 본 테스트는 몫을 뺌), 모의 몫 = 회 환산 ÷ 2 의 평균(세 과목 같은 값). 시험 동작 자체의 시험은 class_exam_test.ts.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";
 import postgres from "postgres";
@@ -216,6 +216,17 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
   eq((await W(viewer, "reportData", { term_id: I.term, class_id: I.A, k: 1 })).json.reports.find((x: J) => x.student_id === I["가학생"]).summary.saved, false, "자동 문안으로 돌아감");
   eq((await W(tch, "reportTextSave", { term_id: I.term, student_id: I["가학생"], k: 10000, body: "x" })).status, 400);
   eq((await W(tch, "reportData", { term_id: I.term, class_id: 999999, k: 1 })).status, 400);
+}});
+
+Deno.test({ name: "리포트의 종합 점수: 테스트를 하나도 안 봤으면 엑셀 기록표 방식도 0점이 아니라 그 몫을 뺌(원장님 12-31)", ...opts, fn: async () => {
+  const was = (await W(owner, "rulesGet", { course_id: I.course })).json.rules as J, put = async (o: J) => eq((await W(owner, "rulesSave", { ...was, course_id: I.course, ...o })).status, 200);
+  await put({ mock_mode: "avg", act_mode: "grade", test_mode: "review" });
+  const d = (await W(viewer, "reportData", { term_id: I.term, class_id: I.A, k: 1 })).json, r1 = (x: number) => Math.round(x * 10) / 10;
+  // 손셈(가중치 5 · 5 · 5 · 과제 10 · 발표 5 · 테스트 20 · 모의 50): 출결 · 교재 · 태도 15 + 빈 과제 B 6 + 발표 0 + 모의(환산 ÷ 2) × 0.5 → ÷ 80 × 100
+  //   가 (21 + 50) ÷ 80 = 88.75(테스트를 0점으로 세면 71) · 나 (21 + 25) ÷ 80 = 57.5 · 다 (21 + 38.5) ÷ 80 = 74.375 · 반 평균 73.54
+  eq(["가학생", "나학생", "다학생"].map((n) => { const x = d.reports.find((y: J) => y.student_id === I[n]), k = x.kpi.at(-1); return [k.l, r1(k.v), r1(k.c), x.rank, x.habit?.test ?? null]; }),
+    [["최종 종합점수", 88.8, 73.5, 1, null], ["최종 종합점수", 57.5, 73.5, 3, null], ["최종 종합점수", 74.4, 73.5, 2, null]]);
+  await put({});
 }});
 
 Deno.test({ name: "차수: 모의 3회 미만이면 없음, 6회면 2차에 지난 기간 사후관리 한 줄", ...opts, fn: async () => {

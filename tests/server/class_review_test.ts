@@ -213,4 +213,37 @@ Deno.test({ name: "빼기로 둔 점수: 그대로 보임 · 같은 값을 다�
   eq([await sheet(), (await cell(I.라, 1)).state], [[79, undefined], "응시"], "붙여넣기로 바꿔도");
 }});
 
+Deno.test({ name: "테스트를 하나도 안 본 학생(원장님 12-31 · 엑셀 기록표 방식): 0점이 아니라 그 몫을 빼고 셈 — 과목 점수 · 총점 · 반 평균 · 석차 · 관리 대상 · 주간 기록 칸", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 안 본 과정" }));
+  const C = ok200(await W("owner", "classMeta")).courses.find((c: J) => c.name === "가상 안 본 과정").id as number;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: C, name: "안 본 학기", starts_on: "2026-09-01", ends_on: "2026-12-31" }));
+  ok200(await W("owner", "classSetup", { kind: "subject", course_id: C, name: "대수", category: "수학" })); ok200(await W("owner", "classSetup", { kind: "class", course_id: C, name: "N반" }));
+  const m = ok200(await W("owner", "classMeta")), t = m.terms.find((x: J) => x.course_id === C).id, b = m.subjects.find((x: J) => x.course_id === C).id, k = m.classes.find((x: J) => x.course_id === C).id;
+  ok200(await W("owner", "rulesSave", { ...(ok200(await W("owner", "rulesGet", { course_id: C })).rules as J), course_id: C, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, note_penalty: 0, mock_mode: "avg", act_mode: "grade", test_mode: "review" }));
+  const ses = ok200(await W("owner", "sessionSave", { term_id: t, on_date: "2026-09-05", start_t: "10:00", end_t: "12:00", week_label: "1주차", cells: [{ class_id: k, subject_id: b }] })).sessions[0].id;
+  // 모두 과제 B, 모의고사 없는 학기. 테스트만 다름: 안봄 = 없음 · 나머지 80 · 75 · 70 · 65 · 60 · 55 · 영점 = 0 을 적음
+  const id: Record<string, string> = {}, sc: Record<string, number | null> = { 안봄: null, 팔십: 80, 칠오: 75, 칠십: 70, 육오: 65, 육십: 60, 오오: 55, 영점: 0 };
+  for (const [n, v] of Object.entries(sc)) {
+    id[n] = ok200(await W("owner", "studentSave", { name: `가상${n}` })).id;
+    ok200(await W("owner", "rosterAdd", { course_id: C, student_ids: [id[n]] })); await sql`update class.enrollments set class_id = ${k} where course_id = ${C} and student_id = ${id[n]}`;
+    ok200(await W("owner", "recordSave", { session_id: ses, class_id: k, student_id: id[n], field: "hw", value: "B" }));
+    if (v != null) ok200(await W("owner", "reviewSave", { term_id: t, subject_id: b, student_id: id[n], no: 1, score: v, state: "응시" }));
+  }
+  const r1 = (x: number | null | undefined) => (x == null ? null : Math.round(x * 10) / 10);
+  // 손셈: 출결 5 + 교재 5 + 태도 10 + 과제 9 = 29. 본 학생 (29 + 점수 × 0.25) ÷ 65 × 100, 안 본 학생 29 ÷ 40 × 100 = 72.5(전에는 29 ÷ 65 = 44.6)
+  const want: Record<string, number> = { 팔십: 75.4, 칠오: 73.5, 안봄: 72.5, 칠십: 71.5, 육오: 69.6, 육십: 67.7, 오오: 65.8, 영점: 44.6 };
+  const ev = ok200(await W("viewer", "evalClass", { term_id: t, class_id: k, on_date: "2026-12-19" })), of = (n: string) => ev.rows.find((x: J) => x.student_id === id[n]);
+  eq(Object.fromEntries(Object.keys(want).map((n) => [n, r1(of(n).final)])), want);
+  eq([of("안봄").comp[b].test, of("안봄").comp[b].off, of("안봄").rank, of("영점").comp[b].test, of("영점").rank], [null, ["test", "mock"], 3, 0, 8], "적은 0 은 0점 그대로");
+  const avg = r1((29 / 40 + [80, 75, 70, 65, 60, 55, 0].reduce((s, v) => s + (29 + v * 0.25) / 65, 0)) * 100 / 8);
+  eq([r1(ev.st.final), r1(ev.st.sub[b]), r1(ev.st.test)], [avg, avg, r1(405 / 7)], "반 평균 67.6 도 빼고 센 값으로, 테스트 평균은 본 7명만");
+  eq(avg, 67.6);
+  const fc = ok200(await W("owner", "focusData", { term_id: t })).classes.find((x: J) => x.id === k);
+  eq(fc.focus.map((x: J) => [x.student_id === id.안봄, r1(x.score)]), [[false, 44.6], [false, 65.8], [false, 67.7], [false, 69.6], [false, 71.5]], "관리 대상(낮은 5명)에 들지 않음");
+  const rs = ok200(await W("viewer", "evalResult", { term_id: t, view: "class", class_id: k })).rows.find((x: J) => x.student.student_id === id.안봄);
+  eq([r1(rs.sub[b].total), rs.sub[b].items.review, rs.sub[b].off.includes("test")], [72.5, null, true]);
+  const g = ok200(await W("viewer", "weekItemGrid", { term_id: t, class_id: k, subject_id: b, item: "review" })), gs = (n: string) => g.rows.find((x: J) => x.student.id === id[n]).score;
+  eq([gs("안봄"), gs("영점"), gs("팔십")], [null, 0, 80], "주간 기록의 복습 점수 칸: 안 본 학생은 비고(화면 '-'), 적은 0 은 0");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
