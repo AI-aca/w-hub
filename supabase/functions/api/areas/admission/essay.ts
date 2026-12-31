@@ -10,7 +10,7 @@ import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { fail, numIn, str, strIn } from "../../lib/util.ts";
 import { AREA, centerIds, isForeign, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
 import { aiReady, softBlock } from "../../lib/admission_ai.ts";
@@ -191,13 +191,20 @@ export default [
       await mustSchool(tx, c, k.school);
       if (!quote.trim() || quote.length > 2000) fail("첨삭할 문장을 다시 골라 주세요(2,000자까지).");
       if (!Number.isSafeInteger(occ) || occ < 0) fail("첨삭할 문장을 다시 골라 주세요.");
-      const rs = await resendOf(tx, ws, "admAnnotSave", b.client_key, me.email); // 다시 보내기(항목 128): 같은 열쇠면 형광펜을 또 달지 않는다
+      const rs = await resendOf(tx, ws, "admAnnotSave", b.client_key, me.email, b.was_keys); // 다시 보내기(항목 128): 같은 열쇠면 형광펜을 또 달지 않는다. 답을 못 받고 색 · 메모를 고쳐 보냈으면 앞서 단 것을 고친다
       // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 달고 keep 이 열쇠를 새 번호로 덮는다
-      if (rs.had && (await tx`select 1 from admission.annotations where id = ${Number(rs.had)} and track_id = ${c.track_id}`).length) return { ok: true, id: Number(rs.had), again: true };
-      const [r] = await tx`insert into admission.annotations (track_id, school_name, question_label, quote, occurrence, color, memo, created_by_role, created_by)
-        values (${c.track_id}, ${k.school}, ${k.label}, ${quote}, ${occ}, ${color}, ${memo}, '선생님', ${me.email}) returning id::int as id`;
-      await rs.keep(r.id as number);
-      await log(tx, me.email, "자소서 첨삭 달기", { track_id: c.track_id, question: k.label, id: r.id }, ws, AREA);
+      // 첨삭 표에는 판 칸이 없어 마지막 고친 때(백만분의 1초까지)를 판으로 쓴다
+      const at = tx`(extract(epoch from updated_at) * 1000000)::bigint::text as at`;
+      const [sent] = rs.had ? await tx`select ${at} from admission.annotations where id = ${Number(rs.had)} and track_id = ${c.track_id} for update` : [];
+      if (sent && !rs.fix) return { ok: true, id: Number(rs.had), again: true };
+      if (sent) sameAsSent(sent.at, rs);
+      const [r] = sent
+        ? await tx`update admission.annotations set school_name = ${k.school}, question_label = ${k.label}, quote = ${quote}, occurrence = ${occ}, color = ${color}, memo = ${memo}, updated_at = now()
+            where id = ${Number(rs.had)} returning id::int as id, ${at}`
+        : await tx`insert into admission.annotations (track_id, school_name, question_label, quote, occurrence, color, memo, created_by_role, created_by)
+            values (${c.track_id}, ${k.school}, ${k.label}, ${quote}, ${occ}, ${color}, ${memo}, '선생님', ${me.email}) returning id::int as id, ${at}`;
+      await rs.keep(r.id as number, Number(r.at));
+      await log(tx, me.email, sent ? "자소서 첨삭 고치기" : "자소서 첨삭 달기", { track_id: c.track_id, question: k.label, id: r.id }, ws, AREA);
       return { ok: true, id: r.id };
     },
   }),

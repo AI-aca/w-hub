@@ -9,7 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { sendKeys } from "../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { admHref, withQ } from "../../shared/core/route";
 import { ask, errMsg, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { moreNote, typedMore } from "../../shared/ui/typed_more";
@@ -217,6 +217,7 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
   const f = { date: x?.day_date ?? "", cat: x?.category ?? "", start: x?.start_time ?? "09:00", end: x?.end_time ?? "12:00", min: String(x?.slot_minutes ?? 30),
     breaks: new Set(x?.breaks ?? []), who: (x?.interviewers ?? ["면접관 1"]).join(", "), err: "", busy: false, kept: false };
   let at = x ? { id: x.id, ver: x.ver } : null; // 이어 저장할 판
+  const keys = lostKeys(KEYS); // 답을 못 받고 값을 고쳐 다시 넣어도 날짜가 둘이 되지 않게
   const times = () => slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: Number(f.min) });
   /** 정해 둔 쉬는 시간 가운데 칸 길이가 min 이면 칸 시각에 없어 빠지는 것 */
   const lost = (min = f.min) => { const t = slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: Number(min) }); return [...f.breaks].filter((b) => !t.includes(b)).sort(); };
@@ -252,16 +253,16 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
       for (const b of out) f.breaks.delete(b);
       const more = typedMore(() => [f.date, f.cat, f.start, f.end, f.min, [...f.breaks].sort(), f.who]);
       f.busy = true; f.err = ""; f.kept = false; redraw();
+      const b = { ...at, school_year: y, day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end,
+        slot_minutes: Number(f.min), breaks: times().filter((t) => f.breaks.has(t)), interviewers: f.who.split(",").map((s) => s.trim()).filter(Boolean) };
+      const nb = k ? { ...b, kind: k } : b;
       try {
-        const b = { ...at, school_year: y, day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end,
-          slot_minutes: Number(f.min), breaks: times().filter((t) => f.breaks.has(t)), interviewers: f.who.split(",").map((s) => s.trim()).filter(Boolean) };
-        const nb = k ? { ...b, kind: k } : b;
-        const r = await api<{ id: number | string; ver: number }>("admMockDaySave", at ? b : { ...nb, client_key: KEYS.of(nb) }); // 새 날짜는 다시 보내기 열쇠(항목 128)
-        KEYS.done(at ? b : nb);
+        const r = await api<{ id: number | string; ver: number }>("admMockDaySave", at ? b : { ...nb, ...keys.of(nb) }); // 새 날짜는 다시 보내기 열쇠(항목 128)
+        if (!at) keys.done(nb);
         M.st = "saved"; M.msg = "날짜를 저장했습니다."; toast("저장했습니다.", "ok"); f.kept = more(); if (f.kept) { M.st = ""; M.msg = ""; }
         at = { id: Number(r.id), ver: r.ver }; if (!f.kept) close(); // 저장하는 동안 더 고친 것이 있으면 닫지 않고 새 판 번호로 이어 저장
         await load(app);
-      } catch (e) { f.err = errMsg(e); if (e instanceof ApiError && e.status === 409) void load(app); }
+      } catch (e) { if (!at) keys.lost(nb, refused(e)); f.err = errMsg(e); if (e instanceof ApiError && e.status === 409) void load(app); }
       f.busy = false; redraw();
     }}>저장</button></div>`, { leave: savingLeave(() => f.busy) });
 }
