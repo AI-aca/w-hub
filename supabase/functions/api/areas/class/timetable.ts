@@ -14,7 +14,7 @@ const DEL_STALE = "그사이 다른 분이 이 줄이나 반 칸을 고쳐 삭�
 /** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
 const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? 0 : numIn(v, what));
 import { type Change, diffs, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
-import { CELL_FIELDS, cellChanges, type CellSnap, cellsSnap, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow } from "../../lib/class_tt.ts";
+import { CELL_FIELDS, cellChanges, type CellSnap, cellsSnap, followWeek, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow, weekKey } from "../../lib/class_tt.ts";
 import cells from "./cells.ts";
 import { nextWait } from "./next.ts";
 import { labelAfter, weekPlans, WEEKS_MAX } from "../../lib/week_label.ts";
@@ -320,8 +320,8 @@ export default [
       const was0 = String(was?.week_label ?? "");
       if (was0.trim() && v.week_label && was0 !== v.week_label
         && !(await tx`select 1 from class.sessions where term_id = ${t.id} and week_label = ${was0} limit 1`).length) await renameWeek(tx, ws, me.email, t, was0, v.week_label);
-      await ensureWeek(tx, ws, me.email, t, v.week_label); // 이 주차가 진도에 없으면 같이 만든다(새 회차 · 이름 바꾸기 모두)
-      await fillWeekId(tx, [id!, ...others]);
+      if (was?.kind === "class" && kind === "class") await followWeek(tx, t.id, weekKey(was0, was.on_date), weekKey(v.week_label, v.on_date), [id!, ...others]); // 만든 리포트의 시작 주 · 끝 주도 새 이름으로
+      await ensureWeek(tx, ws, me.email, t, v.week_label); await fillWeekId(tx, [id!, ...others]); // 이 주차가 진도에 없으면 같이 만든다(새 회차 · 이름 바꾸기 모두)
       for (const c of cells) {
         await tx`insert into class.session_cells ${tx({ ...c, session_id: id })}
                  on conflict (session_id, class_id) do update set subject_id = excluded.subject_id, staff_id = excluded.staff_id, note = excluded.note`;

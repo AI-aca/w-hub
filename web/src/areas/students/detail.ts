@@ -127,6 +127,8 @@ const KIND: Record<string, string> = { students: "학생 정보", class: "실전
  *  거르기는 받아 둔 것을 다시 쓴다(실패했으면 [다시 시도]에서 다시 받음, #204 검수 9). 실전특강 거르기는 실전특강 메뉴가 보일 때만(검수 10). 옛 …/history 주소로 오면 연 채로 */
 /** 바뀐 내역의 옛 칸 이름 → 지금 화면 이름(서버가 12-23 전에 남긴 기록. 새 기록은 서버가 화면 이름으로 남김) */
 const OLD_KO: Record<string, string> = { 입학년도: COL_KO.entry_year };
+/** 한 일의 이름이 수강 상태를 이미 말하는 기록 → 그 날짜 칸. 상태 줄을 따로 두지 않고 날짜 한 줄로 보인다('수강 빼기 · 그만둔 날 2026-12-31'). 기록은 그대로 */
+const DAY_OF: Record<string, string[] | undefined> = { "수강 빼기": ["그만둔 날"], "다시 수강": ["다시 듣는 날"], 휴회: ["날짜"], 복귀: ["날짜"] };
 
 function openHistory(app: App): void {
   const val = (v: unknown) => String(v ?? "") || "빈칸";
@@ -145,8 +147,9 @@ function openHistory(app: App): void {
       const area = h.area ?? "students";
       const course = area === "class" ? String(h.detail.course ?? "") : "";
       const one = { at: h.at, who: who(app, h.email, h.name), action: h.action, target: [KIND[area] ?? area, course].filter(Boolean).join(" · "), undoable: false };
-      const changes = Object.entries((h.detail.changes as Record<string, [unknown, unknown]> | undefined) ?? {});
-      return changes.length ? changes.map(([k, [a, b]], j) => ({ ...one, id: i * 1000 + j, field: OLD_KO[k] ?? k, diff: `${shown(k, a)} → ${shown(k, b)}` })) : [{ ...one, id: i * 1000, field: "", diff: "" }];
+      const raw = (h.detail.changes as Record<string, [unknown, unknown]> | undefined) ?? {}, day = DAY_OF[h.action]?.find((k) => raw[k] && raw["수강 상태"]);
+      const changes = Object.entries(raw).filter(([k]) => !day || k !== "수강 상태");
+      return changes.length ? changes.map(([k, [a, b]], j) => ({ ...one, id: i * 1000 + j, field: OLD_KO[k] ?? k, diff: k === day ? val(b) : `${shown(k, a)} → ${shown(k, b)}` })) : [{ ...one, id: i * 1000, field: "", diff: "" }];
     }),
   });
 }

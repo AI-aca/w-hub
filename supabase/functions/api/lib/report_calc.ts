@@ -66,7 +66,7 @@ export function chartFull(W: World, rounds: number[]): { full?: Record<number, n
 
 export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<string, unknown>[]> {
   const { t, d, W, R, k, pname, saved, tch, wins, follows } = x, a = R.length ? Math.min(...R) : 0, b = R.length ? Math.max(...R) : 0;
-  const dateOf = (m: number) => W.rounds.find((y) => y.round === m)?.label ?? "";
+  const dateOf = (m: number) => W.rounds.find((y) => y.round === m)?.date ?? ""; // 연도까지 — 앞 학기 시험의 요일을 화면이 짐작하지 않게
   const anyWeek = d.rows.some((r) => !d.noWeek.has(r.student_id)); // 반에 주간 기록이 하나라도 있음(없으면 반 평균도 적지 않음)
   const tw = testWord(d.rules), byCount = d.rules.act_mode === "count", per = pointsOf(d.rules.points).act;
   // 빈 회(그래프 · 성적표 · 설명 글): 반이 본 회인데 이 학생 점수가 셈에 없는 회 = 결시, 그 회를 학생 상세에서 뺐으면 '뺌', 시험 날 휴회 중이었으면 '휴회'(평가 화면 학생 상세 회차 표와 같은 뜻)

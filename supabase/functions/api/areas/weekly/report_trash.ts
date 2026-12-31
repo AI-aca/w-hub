@@ -12,7 +12,7 @@ type T = { id: number; course_id: number };
 const lock = (tx: Tx, t: T) => tx`select pg_advisory_xact_lock(hashtext(${`report-sets|${t.course_id}`}))`;
 
 async function trashOf(tx: Tx, t: T) {
-  const terms = await courseWeeks(tx, t.course_id), kidsAt = await kidsOf(tx, t.course_id), sets = await setsOf(tx, terms.map((x) => x.id), true);
+  const terms = await courseWeeks(tx, t.course_id), kidsAt = await kidsOf(tx, t.course_id), sets = await setsOf(tx, terms.map((x) => x.id), true, terms);
   return { trash: sets.map((s) => {
     const term = terms.find((x) => x.id === s.term_id)!;
     return { term_id: s.term_id, no: s.no, name: s.name, ver: s.ver, mocks_only: s.mocks_only, label: s.from_term_id === s.term_id ? `${term.name} ${rangeLabel(terms, s)}` : rangeLabel(terms, s), n: kidsAt.of(s, dayOf(s, term)).length, deleted_on: s.deleted_on, deleted_name: s.deleted_name };
@@ -36,9 +36,9 @@ export default [
       const cur = await setOf(tx, t.id, no, true);
       if (!cur) return { ok: true, gone: true, ...(await trashOf(tx, t)) };
       if (cur.ver !== Number(body.ver)) return { ok: true, conflict: true, ...(await trashOf(tx, t)) };
-      const term = (await courseWeeks(tx, t.course_id)).find((x) => x.id === t.id)!, kidsAt = await kidsOf(tx, t.course_id);
+      const terms = await courseWeeks(tx, t.course_id), term = terms.find((x) => x.id === t.id)!, kidsAt = await kidsOf(tx, t.course_id);
       const kids = (s: RSet) => kidsAt.of(s, dayOf(s, term)).map((k) => k.sid), mine = new Set(kids(cur));
-      const near = (await setsOf(tx, [t.id])).filter((s) => s.mocks_only === cur.mocks_only && s.from_on === cur.from_on && s.to_on === cur.to_on && s.from_term_id === cur.from_term_id)
+      const near = (await setsOf(tx, [t.id], false, terms)).filter((s) => s.mocks_only === cur.mocks_only && s.from_on === cur.from_on && s.to_on === cur.to_on && s.from_term_id === cur.from_term_id)
         .map((s) => ({ name: s.name, both: kids(s).filter((k) => mine.has(k)) })).filter((x) => x.both.length);
       const name = backName(cur.name, (n) => near.some((x) => x.name === n));
       if (name !== cur.name && body.name !== name) return { ok: true, dup: { name, n: new Set(near.filter((x) => x.name === cur.name).flatMap((x) => x.both)).size } };
