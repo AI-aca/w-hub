@@ -72,7 +72,7 @@ export function homeroomMain(app: App): TemplateResult {
   const exSel = (k: "ea" | "eb", label: string) => cf(html`<select class="sel fit" style="width:auto;max-width:100%" aria-label=${label} @change=${(e: Event) => setEx(k, (e.target as HTMLSelectElement).value)}>
     ${H[k] ? nothing : html`<option value="0" .selected=${live(true)}>시험 고르기</option>`}${exams.map((x) => html`<option value=${String(x.id)} .selected=${live(H[k] === x.id)}>${exLabel(x)}</option>`)}</select>`, label);
   const pair = mock?.pair ?? null;
-  const act = (S.roster ?? []).filter((r) => r.status === "active");
+  const act = (S.roster ?? []).filter((r) => r.status === "active" && !r.drop_here); // 고른 학기에서 빠진 학생은 세지 않음(서버 students 와 같음)
   const cnt = (id: string | null) => act.filter((r) => (r.homeroom_staff_id ?? null) === id).length;
   // 담임 고르기: 담임 학생이 있거나 시간표에 칸이 있는 선생님(이름순) + 담임 없는 학생
   const teachers = (d?.staff ?? []).filter((t) => t.tt.length || cnt(t.id) > 0), none = cnt(null);
