@@ -351,7 +351,7 @@ Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11�
   const sg = ga.adm[0];
   eq([sg.gname, sg.cut, sg.pv], ["서울과학고", 130, "안전"], "커트라인은 1차 줄만(2차는 없음)");
   near(sg.stu, C1[0], "안전선 비교는 커트라인 있는 회만");
-  eq(ga.mock.map((m: J) => [m.round, m.date]), [[1, "11/7"], [2, "11/21"]]);
+  eq(ga.mock.map((m: J) => [m.round, m.date]), [[1, "2026-11-07"], [2, "2026-11-21"]]);
   eq(ga.grp.map((x: J) => [x.name, x.cut, x.pv, x.hope]), [["서울, 경기, KSA", 130, "안전", [1]]], "지원 가능 표 = 커트라인 줄(그룹) 하나씩 · 1지망이 든 줄");
   near(ga.grp[0].stu, C1[0], "그룹 학생 평균 = 그 줄이 있는 회만");
   eq(ga.rec, { gname: "서울, 경기, KSA", pv: "안전" });

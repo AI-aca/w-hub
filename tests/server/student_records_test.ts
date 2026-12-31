@@ -39,6 +39,9 @@ const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.strin
 const T: Record<string, string> = {}, C: Record<string, number> = {}, S: Record<string, string> = {}, I: J = {};
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
 const y = Number(today.slice(0, 4));
+/** 오늘에서 n 일 뒤(음수 = 앞). 학기 · 지난 수업은 이것으로 만든다 — '올해 3월 7일'은 1월 1일부터 그날까지 앞날이다 */
+const day = (n: number) => new Date(Date.parse(today + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const past = day(-30);
 
 const m = (area: string, role: string, cids: number[] | null = null) => ({ workspace_id: "weiz", area, role, center_ids: cids });
 const enr = async (sid: string) => ((await W(T.owner, "rosterList", { course_id: I.course })).json.rows as J[]).find((r) => r.student_id === sid)!;
@@ -70,8 +73,8 @@ Deno.test({ name: "준비: 영역 켜기(입시는 꺼 둠)·계정 권한 조�
   ok200(await W(T.owner, "classSetup", { kind: "course", name: "2028 영재학교반" }));
   let meta = (await W(T.owner, "classMeta")).json;
   I.course = meta.courses[0].id;
-  ok200(await W(T.owner, "classSetup", { kind: "term", course_id: I.course, name: "지난 학기", starts_on: `${y - 1}-01-01`, ends_on: `${y - 1}-12-31` }));
-  ok200(await W(T.owner, "classSetup", { kind: "term", course_id: I.course, name: "이번 학기", starts_on: `${y}-01-01`, ends_on: `${y}-12-31` }));
+  ok200(await W(T.owner, "classSetup", { kind: "term", course_id: I.course, name: "지난 학기", starts_on: day(-400), ends_on: day(-101) }));
+  ok200(await W(T.owner, "classSetup", { kind: "term", course_id: I.course, name: "이번 학기", starts_on: day(-100), ends_on: day(100) }));
   ok200(await W(T.owner, "classSetup", { kind: "subject", course_id: I.course, name: "대수", category: "수학" }));
   for (const name of ["W2반", "W3반"]) ok200(await W(T.owner, "classSetup", { kind: "class", course_id: I.course, name }));
   meta = (await W(T.owner, "classMeta")).json;
@@ -79,7 +82,7 @@ Deno.test({ name: "준비: 영역 켜기(입시는 꺼 둠)·계정 권한 조�
   I.sub = meta.subjects[0].id;
   I.W2 = (meta.classes as J[]).find((c) => c.name === "W2반")!.id;
   I.W3 = (meta.classes as J[]).find((c) => c.name === "W3반")!.id;
-  const d = ok200(await W(T.owner, "sessionSave", { term_id: I.term, on_date: `${y}-03-07`, start_t: "18:30", end_t: "21:30", cells: [{ class_id: I.W2, subject_id: I.sub }, { class_id: I.W3, subject_id: I.sub }] }));
+  const d = ok200(await W(T.owner, "sessionSave", { term_id: I.term, on_date: past, start_t: "18:30", end_t: "21:30", cells: [{ class_id: I.W2, subject_id: I.sub }, { class_id: I.W3, subject_id: I.sub }] }));
   I.sess = d.sessions[0].id;
   // 모의고사 하나에 기록가·기록보 응시
   I.mock = ok200(await W(T.owner, "mockCreate", { school_year: y + 2, round: 1, title: "가상 모의" })).id;
@@ -184,12 +187,12 @@ Deno.test({ name: "탭 조회 [성적]: 권한 조합마다 모의고사·내신
 
 Deno.test({ name: "탭 조회 [실전특강]: 과정·반·평가 요약(evalClass 와 같음)·집중관리(focusData 와 같음)·리포트, 권한 조합", ...opts, fn: async () => {
   // 평가 자료: 기록가(W3반)에게 회차 기록
-  // 앞 기대: 03-07 W3 칸에 기록가 저장 = 200(반 이력이 없던 때 — 과정 수강생이면 받음).
-  // 새 기대(총괄 결정 msg_1c12b0de1a7e): 칸 하나 저장도 그 수업 날 그 반 학생만. 기록가는 오늘 반편성 표에서 W2 → W3 으로 옮겨 03-07 에는 W2 였다
+  // 앞 기대: 지난 수업(past)의 W3 칸에 기록가 저장 = 200(반 이력이 없던 때 — 과정 수강생이면 받음).
+  // 새 기대(총괄 결정 msg_1c12b0de1a7e): 칸 하나 저장도 그 수업 날 그 반 학생만. 기록가는 오늘 반편성 표에서 W2 → W3 으로 옮겨 지난 수업 날에는 W2 였다
   //   → 그날 W2 칸 = 200, 그날 W3 칸 = 거절(그날 반 이름을 같이 줌), 옮긴 날(오늘)부터의 W3 칸 = 200.
-  //   까닭: 반 이력 규칙(짜임 6절)대로면 그 학생은 03-07 에 W2 였고, 그날 W3 칸에 기록이 들어가면 원장님 기록표의 "주차마다 그 주 반" 계산과 어긋난다.
+  //   까닭: 반 이력 규칙(짜임 6절)대로면 그 학생은 지난 수업 날에 W2 였고, 그날 W3 칸에 기록이 들어가면 원장님 기록표의 "주차마다 그 주 반" 계산과 어긋난다.
   const no = await W(T.owner, "recordSave", { session_id: I.sess, class_id: I.W3, student_id: S.기록가, field: "att", value: "출석" });
-  eq([no.status, no.json.code, no.json.class_id, no.json.class_name, no.json.on_date], [400, "not_in_class", I.W2, "W2반(옛)", `${y}-03-07`], "그날 W3 칸 = 거절(그날 반 W2)");
+  eq([no.status, no.json.code, no.json.class_id, no.json.class_name, no.json.on_date], [400, "not_in_class", I.W2, "W2반(옛)", past], "그날 W3 칸 = 거절(그날 반 W2)");
   ok200(await W(T.owner, "recordSave", { session_id: I.sess, class_id: I.W2, student_id: S.기록가, field: "att", value: "출석" }));
   const nowS = (ok200(await W(T.owner, "sessionSave", { term_id: I.term, on_date: today, start_t: "18:30", end_t: "21:30", cells: [{ class_id: I.W3, subject_id: I.sub }] })).sessions as J[])
     .find((x) => x.on_date === today)!.id;

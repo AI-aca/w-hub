@@ -226,11 +226,11 @@ const fillLater = (): typeof nothing => { requestAnimationFrame(() => { fillRoom
 
 export function homeView(app: App): View {
   R.app = app; // 빈 곳 채우기가 다시 그릴 때 씀(이어서 하기 칸이 없을 때도 — 한 센터 계정)
-  load(app);
   // 이름이 비면 '선생님님'이 되던 것(처음 들어오는 길 둘러보기 12-17): 이름이 있으면 '이름님', 없으면 '선생님'
   const name = app.me.user.name;
   const d = H.ws === app.ws ? H.data : null;
   const title = head({ title: `${name ? `${name}님` : "선생님"}, 안녕하세요`, center: homeCenter(app), chips: d?.today ? html`<span class="hm-day">${ymd(d.today)}</span>` : undefined });
+  load(app); // 제목(homeCenter) 뒤에: 앞 작업공간에서 고른 센터를 비운 다음 읽는다 — 먼저 읽으면 '없는 센터입니다'로 홈이 안 열렸다
   if (H.ws === app.ws && H.err) {
     return { solo: true, main: html`${title}<div class="content"><div class="card"><div class="cb home-none" role="alert">홈 자료를 불러오지 못했습니다. ${H.err}
       <div class="home-retry"><button class="btn" @click=${() => { resetHome(); app.redraw(); }}>다시 불러오기</button></div></div></div></div>` };

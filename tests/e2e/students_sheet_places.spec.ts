@@ -9,8 +9,7 @@ import { call, type J, OWNER, ROLES, seedBase, seedNormal } from "./click_audit_
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const D: J = {};
-const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
-const DAY = `${Y}-01-15`;
+const DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()); // 오늘(일일보고는 앞날에 넣을 수 없다 — 올해 1월 15일로 두면 1월 앞쪽에 진다)
 
 test("준비: 보통 가상 자료 + 작업공간 B 일일보고 줄 하나(명부 학생과 이음)", async ({ request }) => {
   test.setTimeout(180_000);

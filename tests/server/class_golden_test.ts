@@ -67,8 +67,9 @@ const oldHome = (j: J): unknown => {
  *  옛 낱말로 되돌려 비교한다 — 계산·나머지 글은 그대로인지 지킨다 */
 /** 리포트 기간(0044)이 더한 칸 periods · saved, 표 머리 이름용 act_mode · test_mode 는 빼고 비교(더하기만 했는지) */
 const oldWords = (j0: J): unknown => { const { periods: _p, saved: _s, act_mode: _a, test_mode: _t, ...j } = j0; return oldWords0(j); };
-/** 빈 회의 글 '결시' → '미응시'(빈 회 칸 · 그래프 설명 글의 'n회는 미응시') · 같은 글의 '본 회차만으로'('본 회만으로')도 되돌린다 */
-const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/"t":"미응시"/g, '"t":"결시"').replace(/(\d+회는) 미응시/g, "$1 결시").replace(/기간 평균은 본 회차만으로/g, "기간 평균은 본 회만으로").replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회\)/g, "$1차 기간($2~$3회)")
+/** 빈 회의 글 '결시' → '미응시'(빈 회 칸 · 그래프 설명 글의 'n회는 미응시') · 같은 글의 '본 회차만으로'('본 회만으로')도 되돌린다.
+ *  성적표의 시험 날은 연도까지 보낸다(앞 학기 시험의 요일이 틀리던 것) — 옛 모양 '9/5' 로 되돌려 비교 */
+const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/"round":(\d+),"date":"\d{4}-(\d\d)-(\d\d)"/g, (_a, n, m, d) => `"round":${n},"date":"${+m}/${+d}"`).replace(/"t":"미응시"/g, '"t":"결시"').replace(/(\d+회는) 미응시/g, "$1 결시").replace(/기간 평균은 본 회차만으로/g, "기간 평균은 본 회만으로").replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회\)/g, "$1차 기간($2~$3회)")
   .replace(/→ (\d+)\.0점 이상/g, "→ $1점 이상").replace(/(과제 평균 \d+\.\d → \d+점 이상 \()반 평균/g, "$1B 등급 · 반 평균").replace(/등급을 B 이상으로 올리는 것/g, "등급을 B 이상으로 유지하는 것").replace(/수업 참여 등급을 B/g, "수업 중 적극성 등급을 B").replace(/수업 참여 (\d+\.\d)(점| →)/g, "적극성 $1$2").replace(/수업 참여/g, "수업 적극성"));
 /** weeklyBackup: 시트마다 더한 머리 줄 수(head — 화면 xlsx.ts 가 굵게 · 틀 고정, 항목 117 출력물 둘째 차례)만 빼고 나머지는 그대로 비교 */
 /** '성적기록' 시트 끝에 더한 두 칸(발표 횟수 · 위클리테스트)도 빼고 비교 — 앞 칸과 줄은 그대로인지 지킨다 */
@@ -142,7 +143,7 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
     ["weeklyStatus Q", "t1", "weeklyStatus", { term_id: tQ }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
     ["rulesGet P", "owner", "rulesGet", { course_id: cP }, ({ used: _u, own_terms: _o, ...j }: J) => { const { own: _w, points: _p, ...rules } = j.rules; return { ...j, rules }; }], // 걸리는 학기 · 학생 수 used(바꾸기 확인 창) · 학기마다 따로 정했는지 own · own_terms(0047) · 감점 가점 points(0048)는 더한 칸
     ["mockMaxList P", "owner", "mockMaxList", { term_id: tP }],
-    ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => { const { own, join: _j, ...x } = noSame(cP)(j) as J; eq(own, null); return { ...x, rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, moved: _m, ...r }: J) => r) }; }], // 지난 반 · 담임(0044, 항목 175) · 맡은 반(own, 원장은 null) · 들어온 날을 묻는 데 쓰는 join · moved 는 더한 칸
+    ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => { const { own, join: _j, ...x } = noSame(cP)(j) as J; eq(own, null); return { ...x, rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, home_inh: _i, moved: _m, ...r }: J) => r) }; }], // 지난 반 · 담임(0044, 항목 175) · 맡은 반(own, 원장은 null) · 들어온 날을 묻는 데 쓰는 join · moved 는 더한 칸
     ["alertsTerm P 원장", "owner", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 강사", "t2", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 칸", "t1", "alertsTerm", { term_id: tP, session_id: w.sessions[0][6], class_id: w.classes[0][1] }],
