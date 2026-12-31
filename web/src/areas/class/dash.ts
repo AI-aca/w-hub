@@ -226,7 +226,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     <div class="kpi"><div class="k">${cname} 인원</div><div class="v">${d.rows.length}<small>명</small></div><div class="s">성적 기록 ${list.length}명</div></div>
     <div class="kpi"><div class="k">최종 종합 평균</div><div class="v">${f1(st.final)}</div><div class="s">수학 ${cw["수학"] ?? 60} · 과학 ${cw["과학"] ?? 40}</div></div>
     <div class="kpi"><div class="k">${mockMean(scoredN(d.rounds))}</div><div class="v">${f1(st.mockRecent)}${st.mockRecent == null || mFull.startsWith("만점") ? nothing : html`<small>/${mFull}</small>`}</div><div class="s">${mFull.startsWith("만점") ? `회마다 ${mFull} · ` : ""}${all ? "모든 반" : "반 전체"} · 수학·과학 같은 비율${nPart ? ` · 일부 과목 ${nPart}명 포함` : ""}</div></div>
-    <div class="kpi"><div class="k">1지망 안전선 통과</div><div class="v">${!hoped ? html`지망 없음 ${none}<small>명</small>` : judged ? html`${pass}<small>명</small>` : "-"}</div><div class="s" title="근접 = 안전선에서 10점 이내로 모자람">${!hoped ? list.some((r) => r.rec?.m != null) ? "가장 가까운 학교를 표에 적음" : "" : judged ? `1지망 넣은 ${hoped}명 가운데 통과 ${pass}명 · 근접 ${near}명 · 지망 없음 ${none}명` : `1지망 넣은 ${hoped}명 · 지망 없음 ${none}명`}</div></div>
+    <div class="kpi"><div class="k">1지망 안전선 통과</div><div class="v">${!hoped ? html`<small style="margin-left:0">지망 없음</small> ${none}<small>명</small>` : judged ? html`${pass}<small>명</small>` : "-"}</div><div class="s" title="근접 = 안전선에서 10점 이내로 모자람">${!hoped ? list.some((r) => r.rec?.m != null) ? "가장 가까운 학교를 표에 적음" : "" : judged ? `1지망 넣은 ${hoped}명 가운데 통과 ${pass}명 · 근접 ${near}명 · 지망 없음 ${none}명` : `1지망 넣은 ${hoped}명 · 지망 없음 ${none}명`}</div></div>
     <div class="kpi"><div class="k">노트 미흡 평균</div><div class="v">${f1(st.note)}<small>회</small></div><div class="s">오답 ${f1(st.ntM)} · 이론 ${f1(st.ntS)}</div></div>
   </div>
   ${careLine(app, cls)}
@@ -237,12 +237,12 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "sch" ? html`<th class="c">평가 상세</th><th class="c" title="최종 종합 하위 5명 · 반이 5명 이하이면 반 평균보다 낮은 학생만(관리 대상 › 반별)">관리 대상</th>` : nothing}`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class=${r.student_id === pick ? "pick" : ""} data-sid=${r.student_id}>${cols.map((c) => {
       const v = c.v(r);
-      if (c.k === "name") return html`<td class="l"><b>${inRow(r)}</b></td>`;
+      if (c.k === "name") return html`<td class="l nw"><b>${inRow(r)}</b></td>`;
       if (c.k === "sch") return html`${schoolTd(r.student_id)}<td class="c">${see(r)}</td><td class="c">${fset.has(r.student_id) ? "대상" : "-"}</td>`;
       if (c.k === "cls") return html`<td style="white-space:nowrap">${v}</td>`;
       if (c.k === "rank" || c.k === "crank") return html`<td class="num">${v ?? html`<span class="note">-</span>`}</td>`;
       if (c.k === "final" && noRec(r)) return html`<td class="num"><span class="note">기록 없음</span></td>`;
-      if (c.k === "h1") return html`<td style="white-space:nowrap">${h1(r)}</td>`;
+      if (c.k === "h1") return html`<td>${h1(r)}</td>`; // 좁은 창(표가 넘칠 때만)에서는 이 칸이 낱말 단위로 꺾인다 — 이름이 한 글자씩 꺾이지 않게
       if (c.k === "mock") return html`<td class="num" style="white-space:nowrap">${f1(v as number | null)}${partTag(r.mockPart, r.trend)}</td>`;
       if (c.k === "ntM" || c.k === "ntS") return html`<td class="num">${v == null ? html`<span class="note">-</span>` : v ? html`<b style="color:var(--warn)">${v}</b>` : html`<span class="note">0</span>`}</td>`;
       return html`<td class="num">${c.k === "final" ? html`<b>${f1(v as number | null)}</b>` : f1(v as number | null)}</td>`;

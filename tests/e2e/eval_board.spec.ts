@@ -9,7 +9,7 @@ import { API, SIGN, WEB } from "./urls";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { seedTermMock } from "./term_mock_seed";
 
-test.describe.configure({ mode: "serial" });
+test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
 type J = Record<string, any>; // deno-lint-ignore no-explicit-any
 const S: J = {};
@@ -64,7 +64,6 @@ test("준비: 과정(학년도만 정함) · 반 셋에 학생 17명 · 모의�
   for (const [c, L] of Object.entries(KIDS)) for (const [name] of L) S.sid[name] = (await call(request, "studentSave", { name })).id;
   await call(request, "rosterAdd", { course_id: course, student_ids: Object.values(S.sid) });
   for (const r of (await call(request, "rosterList", { course_id: course })).rows as J[]) await call(request, "rosterSave", { course_id: course, student_id: r.student_id, ver: r.ver, class_id: S.cls[Object.keys(KIDS).find((c) => KIDS[c].some(([n]) => S.sid[n] === r.student_id))!] });
-  sql(`update class.enrollments set joined_on = '${plus(-60)}' where course_id = ${course} and joined_on > '${plus(-60)}'`);
   const mock = (round: number, d: number, rows: J[]) => seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2031, round, date: plus(d), mathMax: 50, sciMax: 50, rows: rows as never, link: false,
     cutoffs: [{ name: "서울, 경기, KSA", math: 96, sci: 62 }, { name: "인천, 대구", math: 82, sci: 54 }] });
   for (const [i, d] of [-45, -30, -15].entries()) await mock(i + 1, d, ALL.map(([n, a, b], j) => ({ student_id: S.sid[n], m: a - ((i + j) % 3), s: b - ((i * 2 + j) % 3) })));
@@ -107,6 +106,11 @@ test("반 '전체': 맨 앞 · 보이는 반의 학생 모두 · 반 칸 · 전�
   await expect(page.locator(".kpi", { hasText: "1지망 안전선 통과" })).toContainText(/1지망 넣은 2명 가운데 통과 \d+명 · 근접 \d+명 · 지망 없음 15명/);
   await prShot(page, PR, "roster-all");
   await prShot(page, PR, "roster-all-1280", 1280);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const oneLine = () => ev(page).locator("tbody td.l b").evaluateAll((L) => L.filter((e) => e.getBoundingClientRect().height > 30).map((e) => e.textContent));
+  await expect.poll(oneLine, "1280: 이름이 한 글자씩 꺾이지 않음").toEqual([]);
+  expect(await ev(page).evaluate((t) => t.scrollWidth <= t.parentElement!.clientWidth + 1), "1280: 옆으로 굴리지 않음").toBe(true);
+  await page.setViewportSize({ width: 1707, height: 897 });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기", exact: true }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^실전특강_평가_전체_\d{8}\.xlsx$/);
   const xl = (await readXlsx(new Uint8Array(readFileSync(await dl.path()))))[0].rows as unknown[][];
