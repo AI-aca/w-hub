@@ -73,7 +73,7 @@ export function studentStats(app: App, tabs: Tab[]): TemplateResult {
   // 학년마다 그 학년 응시만으로 학급을 나눈다(같은 학급 이름에 학년이 다른 응시가 섞여도 학년별로 따로 센다)
   const byGrade = new Map<string, Map<string, Row[]>>();
   for (const r of list) {
-    const g = r.grade ? (/^\d+$/.test(r.grade) ? `${r.grade}학년` : r.grade) : "기타", c = r.class_name || "(미입력)";
+    const g = r.grade ? (/^\d+$/.test(r.grade) ? `${r.grade}학년` : r.grade) : "그 밖", c = r.class_name || "(미입력)";
     const m = byGrade.get(g) ?? new Map<string, Row[]>(); m.set(c, [...(m.get(c) ?? []), r]); byGrade.set(g, m);
   }
   // 응시가 없어도 칸 이름(전체 통계 · 학급별 통계 · 학급별 평균 점수)은 보인다 — 무엇이 보일 자리인지 알게(찾기 시험 B11: "반별 평균"을 찾다 빈 한 줄만 보고 지나감)

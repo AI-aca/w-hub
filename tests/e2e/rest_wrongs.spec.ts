@@ -87,8 +87,8 @@ test("학생 화면 내신: 점수를 아직 안 넣은 줄은 '-' · 상세 과
   await expect(card.locator("table tbody tr").filter({ hasText: "수학Ⅱ" })).toContainText("90");
   await expect(card.locator(".stu-trends")).toContainText(/수학Ⅰ 80.*수학Ⅱ 90.*수학Ⅰ -/);
   await expect(card, "점수 자리에 '정상'이 나오지 않음").not.toContainText("정상");
-  await expect(card).toContainText("2회");
-  await expect(card).toContainText("점수 있는 시험 1회");
+  await expect(card).toContainText("2번");
+  await expect(card).toContainText("점수 넣은 시험 1번");
   await expect(card.locator(".stu-trends"), "과목 줄도 시험 수로 셈").toContainText("평균 85 · 1회");
 });
 

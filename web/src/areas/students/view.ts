@@ -76,26 +76,26 @@ export function studentsView(app: App): View {
   const list = filtered();
   const searching = !!S.q.trim();
   const pick = S.pick || "all";
-  // 명단이 비었을 때: 그 연도에 학생은 있는데 고른 구분에만 없으면 그렇게 알린다(예: '연도 없음'은 구분이 없는 새 학생뿐이라 '실전특강'으로는 0명)
+  // 명단이 비었을 때: 그 연도에 학생은 있는데 고른 구분에만 없으면 그렇게 알린다(예: '아직 자료 없음'은 구분이 없는 새 학생뿐이라 '실전특강'으로는 0명)
   const pc = countPicks(inYearRows(S.rows.filter(byCenter)), S.archived);
   const emptyMsg = !S.rows.length ? (can(app, "students", "editor") ? "명단에 학생이 없습니다. 오른쪽 위 [+ 학생 등록]으로 넣으세요." : "명단에 학생이 없습니다. 학생은 입력 권한이 있는 선생님이 넣습니다.")
     : S.tracked && pick !== "all" && pc.all > 0
-    ? `'${yearLabel(S.year)}' 명단에 '${pickLabel(pick)}' 학생이 없습니다. 위 구분을 ${josa(`'${pc.all === pc.none ? "구분 없음" : "전체"}'`, "으로")} 바꾸면 ${pc.all}명이 보입니다.`
-    : S.tracked && pick === "naesin" ? "이 연도에 내신 성적이 있는 학생이 없습니다. 다른 연도를 고르거나 검색하세요." : "이 연도에는 학생이 없습니다. 다른 연도·'전체'를 고르거나 검색하세요.";
+    ? `'${yearLabel(S.year)}' 명단에 '${pickLabel(pick)}' 학생이 없습니다. 위 구분을 ${josa(`'${pc.all === pc.none ? "구분 없음" : "모든 구분"}'`, "으로")} 바꾸면 ${pc.all}명이 보입니다.`
+    : S.tracked && pick === "naesin" ? "이 연도에 내신 성적이 있는 학생이 없습니다. 다른 연도를 고르거나 검색하세요." : "이 연도에는 학생이 없습니다. 다른 연도나 '모든 연도'를 고르거나 검색하세요.";
   // 명단을 받기 전에는 수를 그리지 않는다(전에는 '년 학생 0명'·'2026년(올해) 0'이 불러오는 동안 보였다 — 누름 점검 중간 결과, #161)
-  const grp = !S.loaded ? (S.err ? "학생 명단을 받지 못했습니다" : "학생 …") : searching ? `검색 결과 ${list.length}명 (연도·구분과 상관없이)` : !S.tracked ? `${yearLabel(S.year)} 학생 ${list.length}명` : `${yearLabel(S.year)} · ${pickLabel(pick)} ${list.length}명`;
+  const grp = !S.loaded ? (S.err ? "학생 명단을 받지 못했습니다" : "학생 …") : searching ? `검색 결과 ${list.length}명 (연도·구분과 상관없이)` : S.year === "all" && (!S.tracked || pick === "all") ? `학생 ${list.length}명` : !S.tracked ? `${yearLabel(S.year)} 학생 ${list.length}명` : `${yearLabel(S.year)} · ${pickLabel(pick)} ${list.length}명`;
   const redraw = () => { markQ("students", qOf()); app.redraw(); };
   // 센터는 거름 줄이 아니라 제목 옆(centerPick — 입시 목록과 같은 규칙, 항목 117 점검 1·28): 여럿 보면 고르기, 하나면 이름만. 센터가 하나뿐인 작업공간은 두지 않음
   const center = oneCenter ? undefined : cens.length > 1
     ? centerPick({ name: "", value: S.center, options: [["", cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"], ...cens.map((c): [string, string] => [String(c.id), c.name])],
       onPick: (v) => { S.center = v; redraw(); } })
     : centerPick({ name: cens[0]?.name ?? "" });
-  const cond = condBar(app, { center, summary: [searching ? `검색: ${S.q.trim()}` : yearLabel(S.year), S.tracked && !searching ? pickLabel(pick) : "", oneCenter ? "" : cens.find((c) => String(c.id) === S.center)?.name ?? "", S.archived ? "보관 포함" : ""].filter(Boolean).join(" · "), body: html`
+  const cond = condBar(app, { center, summary: [searching ? `검색: ${S.q.trim()}` : yearLabel(S.year), S.tracked && !searching ? pickLabel(pick) : "", oneCenter ? "" : cens.find((c) => String(c.id) === S.center)?.name ?? "", S.archived ? "명단에서 뺀 학생 포함" : ""].filter(Boolean).join(" · "), body: html`
     ${cf(yearSelect(S.year, countYears(S.rows.filter(byCenter), S.archived), (y) => { S.year = y; S.yearNote = ""; redraw(); }, S.loaded || (S.err ? "fail" : false)))}
     ${S.tracked ? cf(pickSelect(pick, pc, (p) => { S.pick = p; savePick(app.me.user.email, app.ws, p); redraw(); })) : nothing}
-    ${cf(html`<input class="sel" type="search" placeholder="이름·학교 검색(전체에서)" aria-label="학생 검색" .value=${S.q} @input=${(e: Event) => { S.q = (e.target as HTMLInputElement).value; redraw(); }}>`)}
+    ${cf(html`<input class="sel" type="search" placeholder="이름 · 학교로 검색" title="이름 · 학교로 검색: 고른 연도 · 구분과 상관없이 모든 학생에서 찾습니다" aria-label="학생 검색" .value=${S.q} @input=${(e: Event) => { S.q = (e.target as HTMLInputElement).value; redraw(); }}>`)}
     ${cf(html`<label class="chk"><input type="checkbox" .checked=${S.archived}
-        @change=${(e: Event) => { S.archived = (e.target as HTMLInputElement).checked; markQ("students", qOf()); void loadList(app); }}>보관한 학생도 보기</label>`)}
+        @change=${(e: Event) => { S.archived = (e.target as HTMLInputElement).checked; markQ("students", qOf()); void loadList(app); }}>명단에서 뺀 학생도 보기</label>`)}
     ${S.yearNote ? html`<span class="note" role="status">${S.yearNote}</span>` : nothing}` });
   // 한 학생을 열었으면 왼쪽 = 처음 연 목록(sideOne)
   const side = sel && sel !== "new" ? sideOne(app, sel, list.map((r) => ({ id: r.id, name: label(r), note: r.school_name || cn(r.center_id), archived: r.status === "archived" })), grp, emptyMsg) : undefined;
@@ -130,14 +130,14 @@ function sideOne(app: App, sel: string, own: StuItem[], grp: string, empty: stri
   const grpLine = !meta ? (fromList && o.list ? `${name} 명단 ${items.length}명` : grp) : `명단 ${items.length}명`;
   const metaBar = meta ? html`<div class="s1 stu-flt">
       <select class="sel" data-roster aria-label="명단 상태" .value=${live(roster.tag)} @change=${(e: Event) => { roster.tag = (e.target as HTMLSelectElement).value; app.redraw(); }}>
-        <option value="" ?selected=${roster.tag === ""}>목록 거름: ${meta.cond || "전체 학생"} (${meta.length})</option>
-        <option value="*" ?selected=${roster.tag === "*"}>상태 전체 (${meta.all!.length})</option>
-        ${(meta.tags ?? []).map((t) => html`<option value=${t.key} ?selected=${roster.tag === t.key}>${t.label} (${meta.all!.filter((r) => r.tags?.includes(t.key)).length})</option>`)}</select></div>` : nothing;
+        <option value="" ?selected=${roster.tag === ""}>${meta.cond ? `${meta.cond}만 보는 중` : "목록에 있던 학생"} · ${meta.length}명</option>
+        <option value="*" ?selected=${roster.tag === "*"}>모든 상태 · ${meta.all!.length}명</option>
+        ${(meta.tags ?? []).map((t) => html`<option value=${t.key} ?selected=${roster.tag === t.key}>${t.label} · ${meta.all!.filter((r) => r.tags?.includes(t.key)).length}명</option>`)}</select></div>` : nothing;
   // 고른 거름에 지금 학생이 없으면 명단 맨 위에 그 학생 줄을 따로(어디 있는지 잃지 않게, 총괄 msg_13ddb8dc9814 2)
   const cur = meta && !items.some((r) => r.id === sel) ? [...meta.all!, ...meta, ...own].find((r) => r.id === sel) : undefined;
   const back = stuBack(app); // 입시 화면(자소서·면접) 머리와 같은 곳에서(stutabs.ts)
   const f = S.find.trim();
-  const row = (r: StuItem) => html`<a class="item stu ${r.id === sel ? "on" : ""}" href=${toTab(app, r.id, tab)} aria-current=${r.id === sel ? "page" : "false"}>${r.name}${r.archived ? html` <span class="note stu-arch">보관</span>` : nothing}${r.note ? html`<small>${r.note}</small>` : nothing}</a>`;
+  const row = (r: StuItem) => html`<a class="item stu ${r.id === sel ? "on" : ""}" href=${toTab(app, r.id, tab)} aria-current=${r.id === sel ? "page" : "false"}>${r.name}${r.archived ? html` <span class="note stu-arch">명단에서 뺌</span>` : nothing}${r.note ? html`<small>${r.note}</small>` : nothing}</a>`;
   const near = f ? items.filter((r) => r.name.includes(f) || (r.note ?? "").includes(f)) : items;
   return html`
     <div class="s1"><a class="btn wide" href=${back.href}>${back.label}</a>
@@ -161,7 +161,7 @@ function moreLine(app: App, pick: Pick, pc: Record<Pick, number>): TemplateResul
   const ks: Pick[] = [...TRACKS_SHOWN.filter((t) => t !== pick && pc[t] > 0), ...(pc.none > 0 && pick !== "none" ? ["none" as Pick] : [])];
   return html`<div class="qchips stu-more" style="margin-top:var(--sp-3)" role="group" aria-label="다른 구분" data-testid="stu-more"><span class="qc-note">다른 구분에 ${rest}명이 더 있습니다</span>
     ${ks.map((k) => html`<button type="button" class="qc" @click=${() => go(k)}>${pickLabel(k)}<b>${pc[k]}</b></button>`)}
-    <button type="button" class="qc" @click=${() => go("all")}>전체<b>${pc.all}</b></button></div>`;
+    <button type="button" class="qc" @click=${() => go("all")}>모든 구분<b>${pc.all}</b></button></div>`;
 }
 
 function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond: TemplateResult, what: string, empty: string, more: TemplateResult | typeof nothing = nothing): TemplateResult {
@@ -173,10 +173,10 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
     { key: "name", label: "이름", w: wName, left: true, value: label, cell: (r) => stuName(shownIn(r, { school: r.school_name, center: cn(r.center_id) }), toOne(app, r.id)) },
     { key: "center", label: "센터", w: wCenter, center: true, value: (r) => cn(r.center_id) }, // 칸 차례 이름 → 센터 → 학교 → 학년(중1 입학) → 그 밖(구분·마지막 수정) — 학생 줄 표 공통(항목 117 점검 1)
     { key: "school", label: "학교", w: wSchool, left: true, value: (r) => r.school_name, cell: (r) => r.school_name || "-" },
-    { key: "entry", label: "중1 입학", w: wEntry, value: (r) => r.entry_year, num: true },
+    { key: "entry", label: "중1 입학", w: wEntry, value: (r) => r.entry_year, num: true, cell: (r) => String(r.entry_year ?? "-") },
     ...(S.tracked ? [{ key: "tracks", label: "구분", value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, true)}` } as Col<Row>] : []),
     ...(searching ? [{ key: "last", label: "최근 연도", w: 8, value: (r: Row) => lastYear(r) || null, cell: (r: Row) => (lastYear(r) ? nw(`${lastYear(r)}년`) : "-") } as Col<Row>] : []),
-    ...(S.archived ? [{ key: "status", label: "상태", w: 7, value: (r: Row) => (r.status === "archived" ? "보관" : "재원"), cell: (r: Row) => (r.status === "archived" ? html`<span class="chip">보관</span>` : "재원") } as Col<Row>] : []),
+    ...(S.archived ? [{ key: "status", label: "상태", w: 9, value: (r: Row) => (r.status === "archived" ? "명단에서 뺌" : "명단에 있음"), cell: (r: Row) => (r.status === "archived" ? html`<span class="chip">명단에서 뺌</span>` : "명단에 있음") } as Col<Row>] : []),
     { key: "upd", label: "마지막 수정", w: wUpd, value: (r) => r.updated_at, cell: (r) => nw(ymd(r.updated_at)) },
   ];
   return html`${head({ title: "학생", chips: html`<span class="chip info" data-testid="stu-what">${what}</span>`, cond,
@@ -210,7 +210,7 @@ async function regDone(app: App, sci: boolean): Promise<void> {
   // 그사이 다른 메뉴로 갔으면 주소에 적지 않는다 — 학생 조건(k=all)이 생기부 목록 주소에 적혀 그 목록이 비었음(걷기 12-25)
   const mark = () => { const at = parseRoute(); if (at.menu === "students" && !at.parts.length) markQ("students", qOf()); };
   if (S.q.trim()) return;
-  if (!sci && S.year !== "none" && S.year !== "all") { S.year = "none"; S.yearNote = "새 학생은 수업·성적·입시 관리 자료가 생기기 전까지 '연도 없음'에 있어 명단을 바꿨습니다."; if (S.tracked) S.pick = "none"; }
+  if (!sci && S.year !== "none" && S.year !== "all") { S.year = "none"; S.yearNote = "새 학생은 수업·성적·입시 관리 자료가 생기기 전까지 '아직 자료 없음'에 있어 명단을 바꿨습니다."; if (S.tracked) S.pick = "none"; }
   else if (!sci && S.tracked && S.pick && S.pick !== "none" && S.pick !== "all") { S.pick = "none"; S.yearNote = "새 학생은 구분이 없어 명단을 '구분 없음'으로 바꿨습니다."; }
   else if (sci && S.tracked) S.pick = "all";
   else { mark(); app.redraw(); return; }

@@ -98,7 +98,7 @@ test(`시계 ${Y + 1}-01-02: ${Y + 1} · ${Y + 2}학년도 시험이 다 있으�
   await page.goto(`/#/${S.ws}/mock`);
   const year = page.locator(".cond").getByLabel("학년도", { exact: true });
   await expect(year).toHaveValue(String(Y + 2), { timeout: 20_000 });
-  await expect(year.locator(`option[value="${Y + 1}"]`)).toHaveText(`${Y + 1}학년도 (총 1회)`);
+  await expect(year.locator(`option[value="${Y + 1}"]`)).toHaveText(`${Y + 1}학년도 (시험 1개)`);
   await shot(page, "97_새해_모의고사_학년도_둘");
 });
 

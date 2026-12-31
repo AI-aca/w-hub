@@ -193,14 +193,14 @@ test("보관한 학생: [입시 등록]·[다시 관리] 대신 한 줄 · 서�
   const regB = ((await call(request, "studentGet", { id: S.b })).adm_regs as J[])[0];
   await call(request, "studentArchive", { id: S.b, archived: true });
   await call(request, "studentTrackSave", { student_id: S.b, school_year: Number(AY), status: "done", ver: regB.ver });
-  await expect(call(request, "studentTrackSave", { student_id: S.b, school_year: Number(AY), status: "active", ver: Number(regB.ver) + 1 })).rejects.toThrow("보관한 학생입니다.");
+  await expect(call(request, "studentTrackSave", { student_id: S.b, school_year: Number(AY), status: "active", ver: Number(regB.ver) + 1 })).rejects.toThrow("명단에서 뺀 학생입니다.");
   // 병: 등록 없음 → 보관 → 한 명 길·여러 명 길 모두 거절
   await call(request, "studentArchive", { id: S.c, archived: true });
-  await expect(call(request, "studentTrackSave", { student_id: S.c, school_year: Number(AY) })).rejects.toThrow("보관한 학생입니다.");
+  await expect(call(request, "studentTrackSave", { student_id: S.c, school_year: Number(AY) })).rejects.toThrow("명단에서 뺀 학생입니다.");
   const bulk = await call(request, "studentBulkSave", { rows: [{ key: "0", existing_id: S.c, name: "가상카드병" }], sci: true, school_year: Number(AY) });
-  expect((bulk.results as J[])[0]).toMatchObject({ result: "failed", message: expect.stringContaining("보관한 학생입니다.") });
+  expect((bulk.results as J[])[0]).toMatchObject({ result: "failed", message: expect.stringContaining("명단에서 뺀 학생입니다.") });
   await open(page, "owner@test.kr", `/#/yonsei/students/${S.c}`);
-  await expect(card(page)).toContainText("보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.");
+  await expect(card(page)).toContainText("명단에서 뺀 학생입니다. 명단에 다시 넣으면 입시에 등록할 수 있습니다.");
   await expect(card(page).getByRole("button", { name: /입시 등록/ })).toHaveCount(0);
   await page.goto(`/#/yonsei/students/${S.b}`);
   await expect(card(page)).toContainText("끝냄", { timeout: 15_000 });

@@ -44,7 +44,7 @@ test("1지망 여덟 학교: 저마다 맞는 커트라인 줄의 안전선 평�
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls}/1`, 60_000);
   const list = page.getByRole("table", { name: "학생 리포트 목록" }), v = page.getByRole("dialog", { name: "학생 리포트" });
   for (const [i, school] of SCHOOL_NAMES.entries()) {
-    await list.getByRole("button", { name: kid(i), exact: true }).click();
+    await list.getByRole("button", { name: `${kid(i)} 리포트 보기`, exact: true }).click();
     await expect(v.locator(".namebox").first()).toHaveText(kid(i));
     const rows = v.locator(".rp-page").nth(1).locator("table", { hasText: "안전선 평균" }).locator("tbody tr");
     await rows.first().scrollIntoViewIfNeeded();
@@ -67,7 +67,7 @@ test("안전선과의 차이가 0.0 으로 보일 때: 같음 0.0 · 모자람 '
     cutoffs: [line("서울, 경기, KSA", 146), line("인천, 대구, 대전", 146.03), line("광주", 145.97), line(SJ, 146.2)] });
   const rep = await seedReport(call, S.term, { name: "차이", rounds: [no!] });
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls}/${rep}`, 60_000);
-  await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: kid(0), exact: true }).click();
+  await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: `${kid(0)} 리포트 보기`, exact: true }).click();
   const p2 = page.getByRole("dialog", { name: "학생 리포트" }).locator(".rp-page").nth(1), tb = p2.locator("table", { hasText: "안전선 평균" });
   await tb.locator("tbody tr").first().scrollIntoViewIfNeeded();
   await shot(page, "안전선_차이_네_경우");
@@ -87,11 +87,11 @@ test("평가 화면(명단 · 상세 표 · 1지망 줄)도 같은 글: 0.03 모
     cutoffs: [line("서울, 경기, KSA", 146.03), line("인천, 대구, 대전", 156.03), line("광주", 145.97), line(SJ, 146)] });
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/dash/${S.cls}`, 60_000);
   const row = page.locator("table.ev tbody tr", { hasText: kid(0) });
-  await expect(row.locator("td").last()).toContainText(`${SCHOOL_NAMES[0]} 0.1 미만 모자람`);
+  await expect(row.locator("td").last()).toContainText(`${SCHOOL_NAMES[0]} · 합격선 0.1 미만 모자람`);
   await expect(row.locator("td").last().locator(".chip").first()).toHaveText("근접");
   await row.locator('[data-act="detail"]').click();
-  const sheet = page.locator("dialog.ev-sheet"), tb = sheet.locator("table", { hasText: "안전선 평균" });
-  await expect(sheet.locator(".rec")).toContainText(`1지망 ${SCHOOL_NAMES[0]} → 근접 (안전선 0.1 미만 모자람)`);
+  const sheet = page.locator("dialog.ev-sheet"), tb = sheet.locator("table", { hasText: "영재학교" });
+  await expect(sheet.locator(".rec")).toContainText(`1지망 ${SCHOOL_NAMES[0]} → 근접 (합격선 0.1 미만 모자람)`);
   await tb.locator("tbody tr").first().scrollIntoViewIfNeeded();
   await shot(page, "평가_안전선_차이");
   const got = await tb.locator("tbody tr").evaluateAll((L) => L.map((r) => [...r.querySelectorAll("td")].slice(3, 5).map((x) => (x.textContent ?? "").trim())));

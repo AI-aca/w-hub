@@ -47,7 +47,7 @@ const table = (page: Page) => page.getByRole("table", { name: "종합성적" });
 /** 표의 이름 → [반, 환산 석차](끝 두 번째 칸 = 환산 석차) */
 async function rows(page: Page): Promise<Record<string, [string, string]>> {
   const out: Record<string, [string, string]> = {};
-  for (const tr of await table(page).locator("tbody tr").all()) { const td = (await tr.locator("td").allInnerTexts()).map((x) => x.trim()); if (td.length > 5) out[td[1]] = [td[4], td[td.length - 2]]; }
+  for (const tr of await table(page).locator("tbody tr").all()) { const td = (await tr.locator("td").allInnerTexts()).map((x) => x.trim()); if (td.length > 6) out[td[1]] = [td[5], td[td.length - 2]]; }
   return out;
 }
 const want = (names: string[]) => Object.fromEntries(names.map((n) => [n, [NOW[n], RANK[n]]]));
@@ -108,14 +108,14 @@ test("종합성적: 반 칸 · 반 고르기(지금 반) · 석차는 전체 기
   await expect(page.getByTestId("cls-avg")).toHaveText(`${K2} 응시 2명 · 환산 총점 평균 136.0 (만점 200)`);
   const avg = table(page).locator("thead tr.av th");
   await expect(avg.first()).toHaveText("평균");
-  await expect(avg.nth(4), "평균 줄의 반 칸 = 고른 반").toHaveText(K2);
+  await expect(avg.nth(5), "평균 줄의 반 칸 = 고른 반").toHaveText(K2);
   await expect(avg.filter({ hasText: /^136\.0$/ })).toHaveCount(1);
   await expect(avg.filter({ hasText: /^28\.0$/ }).first()).toBeVisible();
   await shot(page, "02_반고름");
   // 3. 엑셀: 보이는 줄만, 반 칸 · 파일 이름에 반
   const x = await excel(page);
   expect(x.name).toContain(K2);
-  const at = x.rows[0].indexOf("반(지금)"), nm = x.rows[0].indexOf("이름"), rk = x.rows[0].indexOf("환산 점수 석차");
+  const at = x.rows[0].indexOf("반(지금)"), nm = x.rows[0].indexOf("이름"), rk = x.rows[0].indexOf("환산 총점 석차");
   expect(x.rows.slice(1).map((r) => [r[nm], r[at], r[rk]])).toEqual([["가상반고을", K2, "2"], ["가상반고정", K2, "4"]]);
   // 4. 새로 고쳐도 고른 반 그대로 · 전체로 되돌리면 다섯
   await page.reload();

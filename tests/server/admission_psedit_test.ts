@@ -321,7 +321,7 @@ Deno.test({ name: "끝낸·보관 학생: 저장·잠금·반려·첨삭·AI·AI
     for (const a of [...WRITE, ...ADMIN]) {
       const r = await W(T.ad, a, b);
       eq([r.status, r.json.code], [409, "track_done"], `끝낸 학생 ${a}`);
-      ok(/끝낸 학생/.test(r.json.error) && !/숨/.test(r.json.error), "끝냄 말로");
+      ok(/입시를 끝냈거나/.test(r.json.error) && !/숨/.test(r.json.error), "끝냄 말로");
     }
     ok200(await W(T.vw, "admEssayGet", { track_id: K.A9 }));
     for (const f of [(tx: J, c: J) => L.saveEssay(tx as never, c as never, { who: "학생", by: "", items: [], base: 0, force: false }), (tx: J, c: J) => L.submitFinal(tx as never, c as never, "")]) {

@@ -192,7 +192,7 @@ const toMockRead = async (page: Page) => {
 };
 /** 학생 리포트 2쪽 실전특강 평가 성적표 머리: 결석 과목이 있는 학생(박학생13)으로 바꿔 '회차 · 날짜' + '일부 과목' 칩을 화면 안으로(검수 낮음) */
 const toRepMock = async (page: Page) => {
-  const pick = page.locator(".rp-list").getByRole("button", { name: "박학생13", exact: true }); // 학생은 목록 → 보기 창(덧붙임 8)
+  const pick = page.locator(".rp-list").getByRole("button", { name: "박학생13 리포트 보기", exact: true }); // 학생은 목록 → 보기 창(덧붙임 8)
   if (!(await pick.count())) return;
   await pick.click();
   const t = page.locator("dialog.pv table.rk").first();
@@ -236,7 +236,7 @@ async function settle(page: Page): Promise<void> {
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
 /** 내신 조건 줄(성적·기출 분석이 같이 씀)에서 소라 · 올해 · 가상중 · 2학년 · 1학기 중간.
- *  시험 칸이 없는 화면(학교별·학생별 추이 · 기출 시험 목록 — 효과 없는 칸은 숨김)이면 고르지 않고 false(다음 화면에서 다시 고른다) */
+ *  시험 칸이 없는 화면(학교별·학생별 점수 변화 · 기출 시험 목록 — 효과 없는 칸은 숨김)이면 고르지 않고 false(다음 화면에서 다시 고른다) */
 async function pick(page: Page, area: "naesin" | "analysis"): Promise<boolean> {
   await openCond(page);
   const cond = page.locator(".cond");
