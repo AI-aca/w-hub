@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { call, type J, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb, showPast } from "./fixtures";
 import { prPhoto } from "./pr_photo";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const LONG = "영재학교 대비 심화 특별반";
@@ -18,7 +19,7 @@ test("준비: 보통 자료 + 학생 24명 · 이름이 긴 반 · 회차 12개"
   const sub = (x: string) => m.subjects.find((s: J) => s.name === x).id;
   await c("classSetup", { kind: "class", course_id: course, name: LONG, short: "심화", sort: 3 });
   for (let i = 1; i <= 24; i++) {
-    const s = await c("studentSave", { name: `가상많은${String(i).padStart(2, "0")}`, center_id: S.cA, school_name: i % 5 ? "가상중학교" : "가상이름이긴사범대학부속중학교", entry_year: new Date().getFullYear() - 1 });
+    const s = await c("studentSave", { name: `가상많은${String(i).padStart(2, "0")}`, center_id: S.cA, school_name: i % 5 ? "가상중학교" : "가상이름이긴사범대학부속중학교", entry_year: calYear - 1 });
     await c("rosterAdd", { course_id: course, student_ids: [s.id] });
     const r = (await c("rosterList", { course_id: course })).rows.find((x: J) => x.student_id === s.id);
     await c("rosterSave", { course_id: course, student_id: s.id, ver: r.ver, class_id: cls[i % 2] });

@@ -7,13 +7,14 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { apiCall, type J, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { between, countSent, failAction, lastToast, lostReply, noFalseSaved, sent, shot, shotNames } from "./save_walk_kit";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
 const S: J = {};
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const key = () => ({ school_id: S.school, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
 const sheet = async (rq: APIRequestContext) => await call(rq, "anaSheet", key());
 const contents = async (rq: APIRequestContext) => ((await sheet(rq)).questions as J[]).map((q) => q.content);

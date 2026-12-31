@@ -5,12 +5,13 @@ import { expect as base, request as rqNew, test, type Locator, type Page } from 
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { API } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 25_000 });
 test.describe.configure({ timeout: 180_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 20_000 });
 const S: J = {}, shot = shooter("own_save_toast"), ME = "ot-a@test.kr", OTHER = "ot-b@test.kr", SAID = "다른 분이 입력한 내용을 반영했습니다";
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (a: string, b: J = {}, tk = S.owner): Promise<J> => apiCall(S.rq, a, b, tk, "weiz");
 
