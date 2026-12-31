@@ -18,7 +18,7 @@ export const TG: [string, string, (k: Calc) => number][] = [["conv", "환산 총
 export const trendRows = (data: TExam[], sid: string): TRow[] =>
   data.map((d) => { const i = d.idx.get(sid) ?? -1; return i < 0 ? null : { round: d.round, k: d.k, i, na: convNa(d.ex.config, "") }; }).filter((x): x is TRow => !!x);
 
-const cell = (r: TRow, g: string) => { const c = r.k.cols[g]; return g === "conv" && r.na && !isNum(c.v[r.i]) ? html`<td class="num muted">-</td><td class="num muted">${r.na}</td><td class="num muted">${r.na}</td>` : c.v[r.i] == null ? html`<td class="num muted">미응시</td><td class="num muted">-</td><td class="num muted">-</td>` : html`<td class="num big">${f1(c.v[r.i])}</td><td class="num">${c.rk[r.i]} <span class="muted">/ ${c.n}</span></td><td class="num">${fp(c.pct[r.i])}</td>`; };
+const cell = (r: TRow, g: string) => { const c = r.k.cols[g]; return g === "conv" && r.na && !isNum(c.v[r.i]) ? html`<td class="num muted">-</td><td class="num muted">${r.na}</td><td class="num muted">${r.na}</td>` : c.v[r.i] == null ? html`<td class="num muted">${TG.find((x) => x[0] === g)![2](r.k) > 0 ? "미응시" : "-"}</td><td class="num muted">-</td><td class="num muted">-</td>` : html`<td class="num big">${f1(c.v[r.i])}</td><td class="num">${c.rk[r.i]} <span class="muted">/ ${c.n}</span></td><td class="num">${fp(c.pct[r.i])}</td>`; };
 /** 추이 표(원본 L1521~L1524) */
 export function trendTable(rows: TRow[]): TemplateResult {
   return html`<div class="gridwrap tbox" style="margin-bottom:16px"><table class="t mk-tr" aria-label="학생 성적 추이"><thead>
@@ -41,9 +41,9 @@ const IDX: Record<string, number> = { conv: 0, tot: 2, mt: 3, st: 5 };
 /** 꺾은선 그래프(SVG). reverse = 위가 작은 값(석차·백분위). 값이 없는 차수는 선을 끊는다(원본 spanGaps false). i = 갈래 번호(lineIdx) */
 export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, reverse: boolean, fmt: (y: number) => string, i: number): TemplateResult {
   const color = chartColor(i);
-  const W = 320, H = 190, L = 34, R = 26, T = 24, B = 22;
+  const W = 320, H = 190, L = 34, R = 26, T = 24, B = 22, IN = 22; // IN = 첫 점을 눈금 줄 안쪽으로 띄우는 폭 — 첫 회차의 값 글자(100.0%)와 회차 이름이 왼쪽 눈금 숫자와 겹치지 않게
   const span = hi - lo || 1;
-  const x = (j: number) => L + (labels.length <= 1 ? (W - L - R) / 2 : ((W - L - R) * j) / (labels.length - 1));
+  const x = (j: number) => L + IN + (labels.length <= 1 ? (W - L - IN - R) / 2 : ((W - L - IN - R) * j) / (labels.length - 1));
   const y = (v: number) => { const f = (v - lo) / span; return T + (H - T - B) * (reverse ? f : 1 - f); };
   const segs: string[] = [];
   let cur = "";
