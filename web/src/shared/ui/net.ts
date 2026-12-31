@@ -185,7 +185,7 @@ export function done(r: Req | null, unsaved = false): void {
   release(r);
   // 같은 저장이 다시 성공했거나, 못 받은 그 읽기(같은 동작 · 같은 내용)를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다. 다른 저장 · 다른 반이나 학생을 부른 같은 이름의 읽기의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다(총괄 12-31). 못 받은 읽기가 더 있으면 띠는 남는다(settle)
   if (r.read) { if (gotRead(r.id ?? "", r.at) && bandWhy) settle(); }
-  else if (!unsaved && (gotSave(r.id ?? "", r.at) && bandId === r.id || ui.band && r.kind !== "quiet" && bandOf === r.action)) settle();
+  else if (!unsaved && (gotSave(r.id ?? "", r.at).includes(bandId) || ui.band && r.kind !== "quiet" && bandOf === r.action)) settle();
   // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다. 읽기가 아직 돌면 안내를 읽기 글([그만두기] [다시 시도])로 바꾼다(그 밖 1)
   if (saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) {
     if (!unsaved) toast("기다리던 저장이 끝났습니다.", "ok");
@@ -323,7 +323,7 @@ function showLong(): void {
   say(text);
   place();
 }
-/** 지금 띠의 저장 동작 이름('저장됐는지 모름'이면 비움) — 같은 저장이 성공하면 거둔다(done). bandId = '저장됐는지 모름' 띠의 요청(net_lost.ts) — 바로 그 저장이 다시 성공해야 거둔다. bandWhy = 읽기 띠의 까닭 글(화면 안 failHere 가 같은 글을 보이면 거둔다) */
+/** 지금 띠의 저장 동작 이름('저장됐는지 모름'이면 비움) — 같은 저장이 성공하면 거둔다(done). bandId = '저장됐는지 모름' 띠의 요청(net_lost.ts) — 바로 그 저장이 다시(또는 그 열쇠를 들고 고쳐서) 성공해야 거둔다. bandWhy = 읽기 띠의 까닭 글(화면 안 failHere 가 같은 글을 보이면 거둔다) */
 let bandOf = "", bandWhy = "", bandId = "";
 function dropBand(): void { unbandAll(); ui.band?.remove(); ui.band = null; bandOf = bandWhy = bandId = ""; place(); }
 /** 띠의 실패 하나가 풀림: 됐는지 모르는 저장이 더 있으면 그 글로, 띠로 알린 못 받은 읽기가 더 있으면 띠를 두고(글이 풀린 것이면 남은 것의 글로), 없으면 거둔다 */
