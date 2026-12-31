@@ -36,9 +36,12 @@ export async function diagOpen(tx: Tx, ws: string): Promise<boolean> {
 const closed = (why: Deny): never =>
   fail(denyMessage(why), why === "submitted" ? 409 : 404, why === "submitted" ? "submitted" : "session_closed");
 
+/** [그만두기]로 닫은 세션인지: 상태 'open' + 코드 기한이 시작 시각(그만두기가 적는 값 — areas/diag/exam.ts). 이어하기 코드를 준 줄은 기한이 뒤로 가고 세션 지문도 비어 아니다 */
+const quitted = (r: SessionRow & { started_at?: Date | null }) => r.status === "open" && !!r.started_at && !!r.code_expires_at && r.code_expires_at.getTime() <= r.started_at.getTime();
+
 /** 세션 토큰으로 계속하기(diagLoad·diagSave·diagAudioPlay·diagSubmit)의 첫 줄. 줄을 거래 끝까지 잠근다(같은 세션의 저장·제출이 차례대로).
- *  done = true 면 이미 제출한 세션도 돌려준다(done 표시) — 같은 세션이 제출을 다시 보낼 때 같은 결과를 주려고(diagSubmit 만) */
-export async function sessionOf(tx: Tx, body: Body, done = false): Promise<ExamSession & { done?: boolean }> {
+ *  again = 답을 잃고 같은 일을 다시 보낸 것까지 돌려줄 때(done 표시): 'submit' 이미 제출한 세션(diagSubmit) · 'quit' 이미 그만둔 세션(diagSave quit) */
+export async function sessionOf(tx: Tx, body: Body, again?: "submit" | "quit"): Promise<ExamSession & { done?: boolean }> {
   const h = await sessionTokenHash(body.session);
   if (!h) closed("none");
   const [r] = await tx`select s.id::int as id, s.workspace_id, s.paper_id::int as paper_id, s.attempt_id::int as attempt_id, s.status, s.fails,
@@ -47,9 +50,8 @@ export async function sessionOf(tx: Tx, body: Body, done = false): Promise<ExamS
     from assess.diag_sessions s left join assess.attempts a on a.id = s.attempt_id
     where s.session_hash = ${h} for update of s`;
   const v = sessionVerdict(r ? (r as unknown as SessionRow) : null);
-  if (done && !v.ok && v.why === "submitted" && r!.attempt_id && r!.submitted_at && (await diagOpen(tx, r!.workspace_id as string))) {
-    return { ...(r as unknown as ExamSession), done: true };
-  }
+  const same = again === "submit" ? !v.ok && v.why === "submitted" && !!r!.submitted_at : again === "quit" && !v.ok && v.why === "none" && !!r && quitted(r as unknown as ExamSession);
+  if (same && r!.attempt_id && (await diagOpen(tx, r!.workspace_id as string))) return { ...(r as unknown as ExamSession), done: true };
   if (!v.ok) closed(v.why);
   if (!r!.attempt_id || !(await diagOpen(tx, r!.workspace_id as string))) closed("none");
   return r as unknown as ExamSession;
