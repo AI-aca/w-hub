@@ -2,7 +2,7 @@
 //   과학 반 칸(enrollments.sci_class_id)과 과학 반 이력(class_moves.track = '과학')이 어긋나지 않게 늘 함께 쓴다.
 //   수학 반과 같으면 칸을 비운다. 비울 때도 줄 하나(to_class 빈 값)를 남겨 그날부터 지금 반을 따르게 한다.
 import type { Tx } from "./db.ts";
-import { liveMoves, type MoveRow } from "./class_on.ts";
+import { lastTurn, liveMoves, type MoveRow } from "./class_on.ts";
 import { addMove, moveDateOk, type MoveKind, movesOf } from "./class_move.ts";
 import { classNameOf, enrollLog } from "./class_log.ts";
 import { mustOwnMove, mustOwnTo, type TeacherScope } from "./class_change.ts";
@@ -16,10 +16,10 @@ const lastDay = (moves: MoveRow[]) => moves.reduce((d, m) => (m.on_date > d ? m.
 
 export interface SciAt { course_id: number; student_id: string; on_date: string; kind: MoveKind; note: string }
 /** 과학 반을 to 로(비면 '수학 반과 같음'): 칸 + 이력 한 줄. 이미 그 값이면 아무것도 하지 않는다(null). 줄 번호(ver)는 부른 쪽이 올린다.
- *  수학 반을 옮기며 따라 적는 줄은 과학 반의 마지막 이력보다 앞설 수 없어 그 날짜로 맞춘다 */
+ *  수학 반을 옮기며 따라 적는 줄은 과학 반의 마지막 이력보다 앞설 수 없어 그 날짜로 맞춘다(바로잡아 없던 것이 된 줄은 세지 않는다 — 바로잡은 날부터 옮겨지던 것) */
 export async function putSci(tx: Tx, email: string, at: SciAt, from: number | null, to: number | null): Promise<MoveRow | null> {
   if (from === to) return null;
-  const last = lastDay(await movesOf(tx, at.course_id, at.student_id, true));
+  const last = lastDay(liveMoves(await movesOf(tx, at.course_id, at.student_id, true)));
   const row = await addMove(tx, email, { ...at, on_date: last > at.on_date ? last : at.on_date, from_class: from, to_class: to }, true);
   await tx`update class.enrollments set sci_class_id = ${to} where course_id = ${at.course_id} and student_id = ${at.student_id}`;
   return row;
@@ -51,9 +51,8 @@ export async function moveSci(tx: Tx, ws: string, email: string, sc: TeacherScop
   const moves = await movesOf(tx, b.cid, b.sid, true);
   let to: number | null, fixes: number | null = null, mine = false;
   if (kind === "바로잡음") {
-    const last = moves.at(-1);
+    const last = lastTurn(moves);
     if (!last) return fail("바로잡을 과학 반 이동이 없습니다.", 400, "no_fix");
-    if (last.kind === "바로잡음") fail("바로 앞 줄이 이미 바로잡음입니다. 다시 옮기려면 승급·하락·기타로 옮기세요.", 400, "no_fix");
     if (last.to_class !== cur) fail("지금 과학 반이 마지막 과학 반 이동과 다릅니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
     to = last.from_class; fixes = last.id;
     mine = (await tx`select 1 from class.class_moves where id = ${fixes} and updated_by = ${email}`).length > 0;

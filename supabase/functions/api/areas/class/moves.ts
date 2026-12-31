@@ -6,7 +6,7 @@ import type { Tx } from "../../lib/db.ts";
 import { classNameOf, enrollLog } from "../../lib/class_log.ts";
 import { addMove, joinFrom, type MoveKind, movesOf, moveDateOk, pausePeriods } from "../../lib/class_move.ts";
 import { followed, followRecords, memberOf } from "../../lib/class_follow.ts";
-import { fixesOf, type MoveRow } from "../../lib/class_on.ts";
+import { fixesOf, lastTurn, type MoveRow } from "../../lib/class_on.ts";
 import { SCI, splitOn } from "../../lib/class_sci.ts";
 import { keepSci, moveSci, NOT_SPLIT, openClass, putSci, sciAfter, sciName } from "../../lib/class_sci_move.ts";
 import { mustOwn, mustOwnMove, mustOwnTo, ownClasses, pickedTerm, teacherScope } from "../../lib/class_change.ts";
@@ -65,13 +65,12 @@ export default [
       const moves = await movesOf(tx, b.cid, b.sid);
       let fixes: number | null = null;
       if (kind === "바로잡음") {
-        const last = moves.filter((m) => m.kind !== "휴회" && m.kind !== "복귀").at(-1);
-        if (!last) fail("바로잡을 반 이동이 없습니다.", 400, "no_fix");
-        if (last!.kind === "바로잡음") fail("바로 앞 줄이 이미 바로잡음입니다. 다시 옮기려면 승급·하락·기타로 옮기세요.", 400, "no_fix");
-        if (last!.from_class == null) fail("반이 없던 학생의 입반은 바로잡을 수 없습니다. 반편성 표에서 반을 비우세요.", 400, "no_fix");
-        if (last!.to_class !== b.cur.class_id) fail("지금 반이 마지막 반 이동과 다릅니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
-        if (body.to_class != null && body.to_class !== "" && Number(body.to_class) !== last!.from_class) fail("바로잡음은 바로 앞 반 이동의 옛 반으로만 됩니다.", 400, "no_fix");
-        fixes = last!.id;
+        const last = lastTurn(moves);
+        if (!last) return fail("바로잡을 반 이동이 없습니다.", 400, "no_fix");
+        if (last.from_class == null) fail("반이 없던 학생의 입반은 바로잡을 수 없습니다. 반편성 표에서 반을 비우세요.", 400, "no_fix");
+        if (last.to_class !== b.cur.class_id) fail("지금 반이 마지막 반 이동과 다릅니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
+        if (body.to_class != null && body.to_class !== "" && Number(body.to_class) !== last.from_class) fail("바로잡음은 바로 앞 반 이동의 옛 반으로만 됩니다.", 400, "no_fix");
+        fixes = last.id;
       }
       if (kind !== "바로잡음" && (body.to_class == null || body.to_class === "")) fail("옮길 반을 고르세요.");
       const to = fixes != null ? moves.find((m) => m.id === fixes)!.from_class as number : (await refsOf(tx, ws, b.cid, { class_id: body.to_class })).class_id as number;
@@ -91,6 +90,7 @@ export default [
       await openClass(tx, to);
       const k2: MoveKind = b.cur.class_id == null && fixes == null ? "입반" : kind; // 반을 비운 줄(새 학기에서 빠짐)을 바로잡으면 그 줄도 없던 것이 되게 '바로잡음' 그대로
       moveDateOk(moves, k2, b.date);
+      if (both) moveDateOk(await movesOf(tx, b.cid, b.sid, true), k2, b.date); // 과학 반을 이미 그 뒤에 옮겼으면 '둘 다 그날부터'가 되지 않으므로 막는다(과학 반만 옮길 때와 같은 규칙)
       const move = await addMove(tx, me.email, { course_id: b.cid, student_id: b.sid, on_date: b.date, from_class: b.cur.class_id, to_class: to, kind: k2, note: b.note });
       const [x] = await tx`update class.enrollments set class_id = ${to}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                            where course_id = ${b.cid} and student_id = ${b.sid} returning ver::int as ver`;
