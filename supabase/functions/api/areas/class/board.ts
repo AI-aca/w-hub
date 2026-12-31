@@ -7,7 +7,7 @@ import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { accessMap, requireArea } from "../../lib/perm.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
-import { dropTexts } from "../../lib/class_drop.ts";
+import { dropTexts, quitPlans } from "../../lib/class_drop.ts";
 import { classFor, classOn, fixesOf, type Member, membersOf, pausedOn, quitOf } from "../../lib/class_on.ts";
 import { splitOn } from "../../lib/class_sci.ts";
 import { sciAfter } from "../../lib/class_sci_move.ts";
@@ -112,7 +112,8 @@ export default [
           next_paused: planOf.get(sid)?.paused === true, next_note: String(planOf.get(sid)?.note ?? ""), applied: planOf.get(sid)?.applied_at != null,
           ...(split ? { now_sci_class: sciAt(m, on) } : {}), ...(nsplit ? { next_sci_class: (planOf.get(sid)?.sci_class_id as number | null | undefined) ?? null } : {}) };
       }).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.student.name.localeCompare(b.student.name, "ko"));
-      const pc = await planCounts(tx, nt.course_id, plans.map((p) => ({ class_id: p.class_id as number | null, sci_class_id: p.sci_class_id ?? null })) as never, nsplit);
+      const quits = await quitPlans(tx, nt.id); // 예정이 있지만 그만둔 학생은 넣지 않으므로 인원에도 세지 않는다
+      const pc = await planCounts(tx, nt.course_id, plans.filter((p) => !quits.has(p.sid as string)).map((p) => ({ class_id: p.class_id as number | null, sci_class_id: p.sci_class_id ?? null })) as never, nsplit);
       return { ok: true, on_date: on, from: await planPrint(tx, nt.id), target: { course_id: nt.course_id, term_id: nt.id, classes: pc.classes, ...(nsplit ? { split_sci: true } : {}) }, warnings: pc.warnings, rows };
     },
   }),

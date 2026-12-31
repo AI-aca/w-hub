@@ -60,6 +60,15 @@ export async function unplannedOf(tx: Tx, ws: string, nt: NT, termId: unknown): 
     .map((r) => ({ student_id: r.student_id, name: r.name, what: !r.here ? "out" : late.has(r.student_id as string) ? "keep" : "drop", class_id: r.class_id }));
 }
 
+/** 반 예정이 있지만 그만둔 학생 번호: 다음 학기 과정에서 그만둠이거나, 그 과정에 아직 없고 예정을 넣은 이번 학기 과정에서 그만둠.
+ *  [새 학기에 넣기]가 넣지 않고 이름을 알린다(총괄 12-31). 예정 줄은 지우지 않는다 — [다시 수강]을 누른 뒤 적용하면 들어간다. 반마다의 예정 인원 · 정원 넘침에도 세지 않는다 */
+export async function quitPlans(tx: Tx, termId: number): Promise<Set<string>> {
+  return new Set((await tx`select p.student_id::text as sid from class.next_places p join class.terms t on t.id = p.term_id
+      left join class.enrollments e on e.course_id = t.course_id and e.student_id = p.student_id
+      left join class.terms f on f.id = p.from_term_id left join class.enrollments o on o.course_id = f.course_id and o.student_id = p.student_id
+    where p.term_id = ${termId} and (e.status = 'left' or (e.student_id is null and o.status = 'left'))`).map((r) => r.sid as string));
+}
+
 /** 빠짐 쓰기(nextApply 안에서만): 시작일 날짜로 반을 비운다 → 뺀 학생 수. 창을 연 뒤 반이 바뀌었으면 그 학생은 건너뛴다(줄을 잠그고 다시 봄) */
 export async function dropKids(tx: Tx, email: string, ws: string, nt: NT, course: string, list: Unplanned[]): Promise<number> {
   let n = 0;
