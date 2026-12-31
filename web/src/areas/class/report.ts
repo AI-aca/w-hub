@@ -11,7 +11,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { live } from "lit-html/directives/live.js";
 import { go, href, markQ, qChanged, withQ } from "../../shared/core/route";
-import { errMsg, openSheet, toast } from "../../shared/ui/ui";
+import { errMsg, nw, openSheet, toast } from "../../shared/ui/ui";
 import { kstDay } from "../../shared/core/kst";
 import { failHere } from "../../shared/ui/net";
 import { backToRow, closeViewer, openViewer, viewerKey, type ViewerSpec } from "../../shared/ui/paper_viewer";
@@ -73,7 +73,7 @@ const repJob = async (app: App, d: Resp, cname: string, reps: Rep[], what: "인�
   if (hasK(d) && !(await extraReady(app, d.k))) { toast(`적어 둔 실행 계획을 받지 못해 ${what}하지 않았습니다. 다시 눌러 주세요. ${E.err}`, "bad"); return null; }
   if (!(await askRatio([{ reports: reps, bad: d.bad_rounds }], what))) return null;
   return { t: () => html`${reps.map((r) => d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d))}`,
-    name: `[학습 성취 분석 리포트] ${reps.length === 1 ? `${reps[0].name}(${cname})` : `${cname} ${reps.length}명`}` };
+    name: `[학습 성취 분석 리포트] ${reps.length === 1 ? `${dupName(reps[0])}(${cname})` : `${cname} ${reps.length}명`}` };
 };
 const printReps = async (app: App, d: Resp, cname: string, reps: Rep[]): Promise<void> => { const j = await repJob(app, d, cname, reps, "인쇄"); if (j) await printJob(j); };
 
@@ -119,7 +119,7 @@ async function printAll(app: App, s: RSet): Promise<void> {
     for (const c of s.classes) ds.push([await api<Resp>("reportData", { term_id: s.term_id, class_id: c.id, k: s.no }), c.name]);
     if (!(await extraReady(app, s.no))) { toast(`적어 둔 실행 계획을 받지 못해 인쇄하지 않았습니다. 다시 눌러 주세요. ${E.err}`, "bad"); return; }
     const n = ds.reduce((a, [d]) => a + d.reports.length, 0);
-    if (!n) { toast("인쇄할 리포트가 없습니다.", "bad"); return; }
+    if (!n) { toast("인쇄할 리포트가 없습니다.", "bad"); return; }  const none = ds.reduce((a, [d]) => a + d.students.length, 0) - n; if (none) toast(`리포트가 없는 학생 ${none}명은 빼고 ${n}명을 인쇄합니다.`);
     if (!(await askRatio(ds.map(([d]) => ({ reports: d.reports, bad: d.bad_rounds }))))) return;
     await printPapers(() => html`${ds.map(([d, cn]) => d.reports.map((r) => (d.nov ? novSheet(app, r, cn, d, planOf(r)) : sheet(app, r, cn, d))))}`, undefined, `[학습 성취 분석 리포트] ${s.name} ${n}명`);
   } catch (e) { toast(errMsg(e), "bad"); } finally { ALL.busy = false; app.redraw(); }
@@ -193,14 +193,14 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
         @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const r of d.reports) toggle(r.student_id, on); }}></th>
       ${th("name", "학생")}${th("school", "학교")}<th>리포트</th>${th("avg", mean)}${th("sum", "총평")}${th("plan", "실행 계획")}${th("sent", "보낸 날")}${wasHead(d)}${ed ? html`<th>${WRITE}</th>` : nothing}</tr></thead>
     <tbody>${rowsOf(d).map((s) => { const r = d.reports.find((x) => x.student_id === s.student_id);
-      const n = linesOf(s.student_id).length, sent = E.sends.find((x) => x.student_id === s.student_id)?.sent_on;
+      const got = extraOk(d.k), n = linesOf(s.student_id).length, sent = E.sends.find((x) => x.student_id === s.student_id)?.sent_on;
       return html`<tr data-stu=${s.student_id} class=${s.student_id === R.sid ? "pick" : ""}>
         <td class="c">${r ? html`<input type="checkbox" aria-label=${`${s.name} 고르기`} .checked=${V.pick.has(s.student_id)} @change=${(e: Event) => toggle(s.student_id, (e.target as HTMLInputElement).checked)}>` : "-"}</td>
         <td>${kidCol(s, stuOk ? stuHref(app.ws, "class", s.student_id) : null)}</td>${schoolTd(s.student_id)}<td class="det">${r ? html`<button class="lnk pv-open" aria-label=${`${s.name} 리포트 보기`} @click=${() => open(s.student_id)}>리포트 보기</button>` : "-"}</td>
         <td class="num">${r ? f1(r.kpi[0]?.v ?? null) : s.none === "ratio" ? "환산 점수 없음" : s.none === "absent" ? `${EV} 안 봄` : d.nov && !d.set ? `11월 ${EV} 안 봄` : d.set && !d.mockCount ? "수업 기록 없음" : `${EV} 점수 없음`}</td>
         <td>${r ? (r.summary.saved ? "직접 씀" : "자동 글") : "-"}</td>
-        <td>${r ? `3줄 가운데 ${n}줄 씀` : "-"}</td>
-        <td>${sent ?? (r ? "안 보냄" : "-")}</td>${changedCells(V, app, d, s)}
+        <td>${!r ? "-" : got ? `3줄 가운데 ${n}줄 씀` : "…"}</td>
+        <td>${sent ? nw(sent) : !r ? "-" : got ? "안 보냄" : "…"}</td>${changedCells(V, app, d, s)}
         ${ed ? html`<td>${r ? html`<button class="btn sm" aria-label=${`${s.name} ${WRITE}`} @click=${() => summaryEditor(app, r, k, kn)}>${WRITE}</button>` : "-"}</td>` : nothing}</tr>`; })}
       ${goneRows(V, app, d, ed)}</tbody>
   </table></div>

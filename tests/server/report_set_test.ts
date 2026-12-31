@@ -84,6 +84,19 @@ Deno.test({ name: "준비: 가상 자료 · 계정", ...opts, fn: async () => {
   }
 }});
 
+Deno.test({ name: "두 학기 모의고사의 회차 번호: 학기마다 1회부터 세어 겹치면 학년도 회차 번호로, 그것도 겹치면 시험 날 차례로(종이의 흐름 글이 시험 본 차례대로)", ...opts, fn: async () => {
+  const { pickedMocks } = await import("../../supabase/functions/api/lib/report_range.ts");
+  const nos = async () => (await pickedMocks(sql as never, "weiz", { id: I.t2, course_id: I.x }, [I.m2, I.m1])).map((x) => [x.m.assessment_id, x.m.no]);
+  eq(await nos(), [[I.m1, 1], [I.m2, 2]], "번호를 손으로 정하지 않음");
+  await sql`insert into class.term_mocks (term_id, assessment_id, no) values (${I.t2}, ${I.m2}, 1)`;
+  try {
+    eq((await sql`select no::int as no from class.term_rounds where term_id = ${I.t2} and assessment_id = ${I.m2}`)[0].no, 1, "2차에서는 1회");
+    eq(await nos(), [[I.m1, 1], [I.m2, 2]], "앞 학기 1회와 겹침 → 학년도 회차");
+    await sql`update assess.assessments set school_year = 2078, round = 1 where id = ${I.m2}`;
+    eq(await nos(), [[I.m1, 1], [I.m2, 2]], "학년도 회차도 겹침 → 시험 날 차례");
+  } finally { await sql`delete from class.term_mocks where term_id = ${I.t2} and assessment_id = ${I.m2}`; await sql`update assess.assessments set school_year = 2077, round = 2 where id = ${I.m2}`; }
+}});
+
 Deno.test({ name: "한 학기 첫 주 ~ 3회 시험 주 · 모의고사 1~3회 = 지금 1차 리포트와 숫자 · 글이 모두 같음(80명) · 평가 · 관리 대상은 그대로", ...opts, fn: async () => {
   const term = w.terms[0];
   // 견주는 조건 맞추기: 3회 시험을 6주차 일요일로(그 주의 마지막 수업 날) · 복습 테스트에 수업 날을 붙임(날짜 없는 것은 범위 리포트가 뺌)
