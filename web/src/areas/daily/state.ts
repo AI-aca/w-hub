@@ -49,9 +49,12 @@ export interface DayResp {
 /** ck = 새 줄의 보낸 화면 열쇠(서버에 처음 넣을 때 같이 보냄 — 응답을 못 받아 다시 보내도 서버가 한 줄만 둠, 항목 128) */
 /** old = 고치기 시작할 때 보던 값(내 고침 칸만). 서버에 '보던 값'(from)으로 보내 그 칸을 다른 분이 바꿨는지 견준다 — 다시 받은 값(srv)으로 바뀌지 않는다
  *  typing = 지금 쓰고 있는 칸에 쓰기 시작할 때 보이던 값(칸을 나가면 지움)
+ *  gone = 삭제하는 중("ask" 답을 기다림 · "yes" 지웠음 — 줄 서 있던 저장을 보내지 않는다) · clash = 다른 분과 겹친 값을 고르는 창이 떠 있음
+ *  auto = 학생을 고를 때 화면이 채워 준 학교 · 학년 · 학급(다른 학생으로 바꿔 고르면 앞 학생 것을 남기지 않는다)
  *  whole = 다시 보낸 새 줄이 이미 들어가 있었음: 무엇을 보고 고쳤는지 몰라 처음 넣은 판(ver)으로 줄 전체를 견준다 */
-export interface ERow { key: string; id: number | null; day: string; ver: number; srv: EntryVals; un: Partial<EntryVals>; old?: Partial<EntryVals>; typing?: Record<string, unknown>; whole?: boolean; meta: EntryOut | null; ck?: string }
-export interface XRow { key: string; id: number | null; day: string; ver: number; srv: ExpVals; un: Partial<ExpVals>; old?: Partial<ExpVals>; typing?: Record<string, unknown>; whole?: boolean; ck?: string }
+export type Gone = "ask" | "yes";
+export interface ERow { key: string; id: number | null; day: string; ver: number; srv: EntryVals; un: Partial<EntryVals>; old?: Partial<EntryVals>; typing?: Record<string, unknown>; whole?: boolean; meta: EntryOut | null; ck?: string; gone?: Gone; clash?: boolean; auto?: Partial<EntryVals> }
+export interface XRow { key: string; id: number | null; day: string; ver: number; srv: ExpVals; un: Partial<ExpVals>; old?: Partial<ExpVals>; typing?: Record<string, unknown>; whole?: boolean; ck?: string; gone?: Gone; clash?: boolean }
 export const curE = (r: ERow): EntryVals => ({ ...r.srv, ...r.un });
 export const curX = (r: XRow): ExpVals => ({ ...r.srv, ...r.un });
 export const EMPTY: EntryVals = { type: "new", course: null, student_name: "", student_id: null, school_name: "", grade: null, class_name: "", amount: null, memo: "" };
@@ -153,6 +156,8 @@ export const guard = syncGuard();
 
 /** 오늘(한국 시각) — 주소에 날짜가 없을 때만. 서버가 준 today 가 있으면 그것을 쓴다 */
 export const todayKst = (): string => kstDay(); // 한국 날짜 한 곳(shared/core/kst)
+/** 지금의 오늘: 화면을 켜 둔 채 자정을 넘기면 서버가 준 today 는 어제다 — 이 PC 의 오늘이 더 뒤면 그것 */
+export const nowDay = (): string => { const s = D.data?.today ?? "", k = todayKst(); return s > k ? s : k; };
 import { addDays } from "./period";
 import { kstDay } from "../../shared/core/kst";
 export { addDays };

@@ -3,6 +3,7 @@
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import { api } from "../../shared/core/api";
+import { pasteRows } from "../../shared/core/paste_grid";
 import { href, withQ } from "../../shared/core/route";
 import { brandSettled } from "../../shared/core/brand";
 import { krFontCss } from "../../shared/core/font_kr";
@@ -142,14 +143,15 @@ export function deletedCard(app: App, d: DayResp, ed: boolean): TemplateResult |
 const TYPE_IN: Record<string, string> = { 신규: "new", 재등록: "re", 퇴원: "quit", 휴원: "pause", 진단: "diag", 가등록: "pre", "가등록(등록예약)": "pre" };
 const COURSE_IN: Record<string, string> = { 정규: "regular", 특강: "special", 별도: "separate" };
 /** 붙여 넣은 글(엑셀·시트에서 복사: 칸은 탭, 줄은 줄바꿈) → 서버에 보낼 줄. 칸 차례 = 표와 같음(구분·유형·학생·학교·학년·학급·금액·기록) */
-export function parsePaste(text: string): Record<string, unknown>[] {
-  return text.replace(/\r/g, "").split("\n").filter((l) => l.trim() !== "").map((l) => {
-    const c = l.split("\t").map((s) => s.trim());
+export const parsePaste = (text: string): Record<string, unknown>[] => pasteLines(text).map((l) => l.v);
+/** at = 붙여 넣은 표에서의 줄 번호(빈 줄도 셈 — 엑셀에서 찾기 쉽게) · more = 여덟 칸 뒤에 더 있는 글(넣을 자리가 없음). 읽기는 공용 paste_grid(칸 안 줄바꿈은 빈칸으로) */
+function pasteLines(text: string): { at: number; v: Record<string, unknown>; more: string }[] {
+  return pasteRows(text).map((l, i) => ({ at: i + 1, c: l.map((s) => s.trim()) })).filter((l) => l.c.some(Boolean)).map(({ at, c }) => {
     const g = (c[4] ?? "").replace(/학년$/, "");
-    return {
+    return { at, more: c.slice(8).filter(Boolean).join(" · "), v: {
       type: TYPE_IN[c[0] ?? ""] ?? c[0] ?? "", course: c[1] ? COURSE_IN[c[1]] ?? c[1] : null, student_name: c[2] ?? "", school_name: c[3] ?? "",
       grade: g === "" ? null : g, class_name: c[5] ?? "", amount: c[6] ? c[6] : null, memo: c[7] ?? "",
-    };
+    } };
   });
 }
 /** 여러 줄 붙여넣기: 전부 아니면 없음 — 한 줄이라도 틀리면 아무것도 넣지 않고 몇 번째 줄 어느 칸이 왜 틀렸는지 보인다 */
@@ -158,13 +160,15 @@ export function pasteDialog(app: App, first = ""): void {
   //   글마다 열쇠를 기억한다 — 글을 고쳤다가 처음 글로 되돌려 넣어도 처음 열쇠로 간다(검수 지적 5)
   const st = { text: first, busy: false, errors: [] as { row: number; field_ko: string; error: string }[], keys: sendKeys() };
   const go = async (close: () => void, redraw: () => void) => {
-    const rows = parsePaste(st.text);
+    const lines = pasteLines(st.text), rows = lines.map((l) => l.v);
     if (!rows.length) { toast("붙여 넣은 줄이 없습니다.", "bad"); return; }
+    const over = lines.filter((l) => l.more); // 넣을 자리가 없는 글을 말없이 버리지 않는다
+    if (over.length) { st.errors = over.map((l) => ({ row: l.at, field_ko: "", error: `칸이 여덟 개보다 많아 ‘${l.more}’ 글을 넣을 자리가 없습니다. 칸 차례를 맞추거나 그 칸을 비우세요.` })); redraw(); return; }
     st.busy = true; st.errors = []; redraw();
     try {
       const ck = st.keys.of(st.text);
       const r = await api<{ added: number; errors: typeof st.errors; again?: boolean }>("dailyEntryPaste", { day: D.day, rows, client_key: ck });
-      if (r.errors.length) { st.errors = r.errors; st.busy = false; redraw(); return; }
+      if (r.errors.length) { st.errors = r.errors.map((x) => ({ ...x, row: lines[x.row - 1]?.at ?? x.row })); st.busy = false; redraw(); return; }
       toast(r.again ? `이 ${r.added}줄은 앞서 이미 넣었습니다(다시 넣지 않았습니다).` : `${r.added}줄을 넣었습니다.`, "ok"); close(); void loadDay(app);
     } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
   };

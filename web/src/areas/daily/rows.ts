@@ -18,7 +18,7 @@ import { can } from "../../shell/app";
 import { chainWhy, sideOf } from "./period";
 import { editEntry, editExpense, deleteEntry, deleteExpense, heldRow, onceBusy, seeing, sendingRow, unseeing } from "./save";
 import {
-  clientKey, COURSE_OPTS, type Course, curE, curX, D, EMPTY, entryMissing, type EntryVals, type ERow, expMissing, feeMissing, loadHelp, newKey, overOf, rosterLabel,
+  clientKey, COURSE_OPTS, type Course, curE, curX, D, EMPTY, entryMissing, type EntryVals, type ERow, expMissing, feeMissing, type Help, loadHelp, newKey, overOf, rosterLabel,
   type Type, TYPE_KO, TYPE_OPTS, waitingE, waitingX, waitWhy, waitWhyX, type XRow,
 } from "./state";
 
@@ -43,24 +43,36 @@ export function typePatch(v: EntryVals, to: Type, diagFee: number): Partial<Entr
   return p;
 }
 
-/** 학생 이름을 고침: 명부 후보 글자면 잇기, 전에 적은 이름이면 빈 칸(학교·학년·학급)을 채움 */
-function studentPatch(v: EntryVals, raw: string): Partial<EntryVals> {
+/** 전에 적은 이름 후보의 고르는 글: 학교가 다른 같은 이름이 있으면(명부까지 봄) 뒤에 학교 · 학년 · 학급을 붙여 갈라 고르게 한다. 하나뿐이면 이름만 */
+const schoolsOf = (name: string): Set<string> => new Set([...(D.help?.past ?? []).filter((x) => x.student_name === name), ...(D.help?.students ?? []).filter((x) => x.name === name)].map((x) => x.school_name).filter(Boolean));
+const pastMore = (p: Help["past"][number]) => [p.school_name, p.grade ? `${p.grade}학년` : "", p.class_name].filter(Boolean).join(" · ");
+const pastLabel = (p: Help["past"][number]): string => (schoolsOf(p.student_name).size > 1 && pastMore(p) ? `${p.student_name} · ${pastMore(p)}` : p.student_name);
+/** 학교 · 학년 · 학급을 후보의 것으로: 빈 칸과, 앞 후보가 채운 그대로인 칸만(손으로 쓴 글은 그대로). swap = 명부에 이은 학생을 다른 학생으로 바꿈 → 학교는 새 학생 것 */
+function fillFrom(r: ERow, v: EntryVals, c: Pick<Partial<EntryVals>, "school_name" | "grade" | "class_name">, p: Partial<EntryVals>, swap = false): void {
+  const was = r.auto ?? {}, put = p as Record<string, unknown>, got: Record<string, unknown> = {};
+  for (const f of ["school_name", "grade", "class_name"] as const) {
+    const auto = f in was && was[f] === v[f], now = c[f] || (f === "grade" ? null : "");
+    if (v[f] && !auto && !(swap && f === "school_name")) continue;
+    if (now !== v[f]) put[f] = now;
+    if (now) got[f] = now;
+  }
+  r.auto = got as Partial<EntryVals>;
+}
+
+/** 학생 이름을 고침: 명부 후보 글자면 잇기, 전에 적은 이름이면 빈 칸(학교·학년·학급)을 채움(학교가 다른 같은 이름이 둘 이상이면 고른 후보로만) */
+function studentPatch(r: ERow, v: EntryVals, raw: string): Partial<EntryVals> {
   const s = raw.trim();
   const h = D.help;
   const ros = h?.students.find((x) => rosterLabel(x) === s);
   if (ros) {
     const p: Partial<EntryVals> = { student_name: ros.name + (ros.name_no ? `(${ros.name_no})` : "") };
     if (v.type !== "diag" && v.type !== "pre") p.student_id = ros.id;
-    if (!v.school_name && ros.school_name) p.school_name = ros.school_name;
+    fillFrom(r, v, { school_name: ros.school_name }, p, !!v.student_id && v.student_id !== ros.id);
     return p;
   }
-  const p: Partial<EntryVals> = { student_name: s, ...(v.student_id ? { student_id: null } : {}) };
-  const past = h?.past.find((x) => x.student_name === s);
-  if (past) {
-    if (!v.school_name && past.school_name) p.school_name = past.school_name;
-    if (v.grade == null && past.grade != null) p.grade = past.grade;
-    if (!v.class_name && past.class_name) p.class_name = past.class_name;
-  }
+  const past = h?.past.find((x) => pastLabel(x) === s);
+  const p: Partial<EntryVals> = { student_name: past?.student_name ?? s, ...(v.student_id ? { student_id: null } : {}) };
+  if (past) fillFrom(r, v, past, p);
   return p;
 }
 
@@ -112,7 +124,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
     <td class=${cellCls(`inp l ${miss === "student_name" ? "need" : ""}`, r, "e")}><div class="name-wrap"><div>
       <input aria-label=${lab("학생")} aria-invalid=${inv("student_name")} ?disabled=${!ed} data-gr=${i} data-gc=${3} list="daily-stu" placeholder=${miss === "student_name" ? "학생 이름" : ""} .value=${ds.v} @blur=${ds.blur}
         @keydown=${mv(3)} @input=${(e: Event) => { ds.input(e); const q = (e.target as HTMLInputElement).value.trim(); if (ed && q && !q.includes("·")) void loadHelp(q, app.redraw); }}
-        @change=${(e: Event) => editEntry(app, r, studentPatch(v, (e.target as HTMLInputElement).value))}></div>
+        @change=${(e: Event) => editEntry(app, r, studentPatch(r, v, (e.target as HTMLInputElement).value))}></div>
       ${v.student_id && toStu ? html`<a class="lnk" data-name=${v.student_name} href=${href(app.ws, "students", v.student_id)} data-sheet=${v.student_id} title="명부에서 고른 학생 — 학생 요약 보기" aria-label=${`${v.student_name} 학생 요약`}>요약</a>` : nothing}</div></td>
     ${txt("school_name", 4, "학교")}
     <td class=${cellCls("inp", r, "e")}><select aria-label=${lab("학년")} ?disabled=${!ed} data-gr=${i} data-gc=${5} @keydown=${mv(5)}
@@ -141,7 +153,7 @@ export function entryGrid(app: App, ed: boolean): TemplateResult {
   const toStu = can(app, "students", "viewer");
   const h = D.help;
   const lists = html`<datalist id="daily-stu">${(h?.students ?? []).map((s) => html`<option value=${rosterLabel(s)}></option>`)}
-      ${(h?.past ?? []).map((p) => html`<option value=${p.student_name}>${[p.school_name, p.grade ? `${p.grade}학년` : "", p.class_name].filter(Boolean).join(" · ")}</option>`)}</datalist>
+      ${(h?.past ?? []).map((p) => html`<option value=${pastLabel(p)}>${pastMore(p)}</option>`)}</datalist>
     <datalist id="daily-cls">${(h?.classes ?? []).map((c) => html`<option value=${c.class_name}></option>`)}</datalist>
     <datalist id="daily-amt">${(h?.amounts ?? []).map((a) => html`<option value=${a.toLocaleString()}></option>`)}</datalist>`;
   const body = rows.length ? html`${repeat(rows, (r) => r.key, (r, i) => entryRow(app, r, i, ed, toStu))}`
