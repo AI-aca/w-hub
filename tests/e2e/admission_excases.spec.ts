@@ -1,6 +1,6 @@
 // 항목 169 화면 시험: 입시 › 생기부 › 합격 사례(보기 전용, 관리) · 올리기·진단 기록(입력 이상).
 //   왼쪽 목록: '합격 사례 올리기' 없음 → '합격 사례'(관리) · '올리기·진단 기록'(입력 이상).
-//   합격 사례: 등록 방식 칸(초기·자동) · 제목 옆 '전체 센터' · 최종 합격인데 사례 없는 학생(생기부 없음 / 채우기 대상) · [원본 보기]는 창 안에 PDF 를 그림 · [이미 합격한 학생 채우기]는 몇 명인지 먼저 묻고 등록.
+//   합격 사례: 제목 옆 '전체 센터' · 최종 합격인데 사례 없는 학생(생기부 없음 / 채우기 대상) · [원본 보기]는 창 안에 PDF 를 그림 · [이미 합격한 학생 채우기]는 몇 명인지 먼저 묻고 등록.
 //   AI 키가 없는 시험 DB 라 뽑기는 걸리지 않고 '뽑기 대기'(뽑기 시작 단추는 잠기고 까닭 한 줄). 서버 쪽 흐름은 tests/server/admission_exauto_test.ts.
 // 자료는 모두 지어낸 가상 자료(가상 학생·가상 생기부 글). 합격은 시험 서버(admPassSave)로 넣어 자동 등록이 실제로 돈다. 원본 PDF 만 가짜 응답(fake_pdf).
 // 입시 영역은 운영에서 꺼져 있고(ready=false) 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_excases/.
@@ -52,9 +52,9 @@ async function open(page: Page, email: string, path: string) {
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
 const tabs = (page: Page) => page.locator("nav[aria-label='입시 화면'] a");
-const ADM = ["생기부 진단", "생기부 일괄 올리기·진단", "합격 사례", "올리기·진단 기록", "생기부 설정"];
+const ADM = ["생기부 진단", "여러 명 한 번에", "합격한 학생 목록", "지난 작업 보기", "생기부 설정"];
 
-test("준비: 입시 영역 켜기(시험 DB 만, AI 키 없음)·계정(입력·관리)·초기 사례 하나·가상 학생 셋 · 합격은 시험 서버로(자동 등록)", async ({ request }) => {
+test("준비: 입시 영역 켜기(시험 DB 만, AI 키 없음)·계정(입력·관리)·처음 넣어 둔 학생 하나·가상 학생 셋 · 합격은 시험 서버로(자동 등록)", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   sql(`delete from core.settings where key in ('gemini_key', 'gemini_model')`);
   S.owner = await token(request, "owner@test.kr", "원장");
@@ -86,14 +86,14 @@ test("준비: 입시 영역 켜기(시험 DB 만, AI 키 없음)·계정(입력�
 
 test("입력: 왼쪽 목록에 합격 사례 없음 · 올리기·진단 기록 있음 · 합격 사례 주소는 막힘", async ({ page }) => {
   await open(page, "cs-ed@test.kr", "/#/weiz/record/cases");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "올리기·진단 기록"]);
-  await expect(page.getByTestId("denied")).toContainText("‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
+  await expect(tabs(page)).toHaveText(["생기부 진단", "여러 명 한 번에", "지난 작업 보기"]);
+  await expect(page.getByTestId("denied")).toContainText("‘합격한 학생 목록’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
 });
 
-test("합격 사례(관리): 등록 방식 칸(초기·자동) · 제목 옆 전체 센터 · 사례 없는 합격생(생기부 없음 / 채우기 대상) · 뽑기 대기(AI 키 없음 → 잠김과 까닭) · 올리기 단추 없음", async ({ page }) => {
+test("합격 사례(관리): 제목 옆 전체 센터 · 사례 없는 합격생(생기부 없음 / 목록에 넣을 수 있음) · 문장 모으기 전(AI 키 없음 → 잠김과 까닭) · 올리기 단추 없음", async ({ page }) => {
   await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
   await expect(tabs(page)).toHaveText(ADM);
-  await expect(tabs(page).filter({ hasText: /^합격 사례$/ })).toHaveClass(/on/);
+  await expect(tabs(page).filter({ hasText: /^합격한 학생 목록$/ })).toHaveClass(/on/);
   // 틀(항목 117 화면 점수표): 머리 알약 없음(누르지 않는 채운 알약 — 총괄 msg_fc97057afaa7) · 센터는 제목 옆 이름만 · 주된 단추 없음(보기 전용 목록)
   await expect(page.locator(".head .hchips .chip")).toHaveCount(0);
   await expect(page.locator(".head .hchips .hfacts")).toHaveText("최종 합격이면 자동 등록"); // 머리 옆 한 마디만(표 위아래 긴 안내 없앰 — 총괄 msg_5dd1c7a93bf0 4)
@@ -102,50 +102,49 @@ test("합격 사례(관리): 등록 방식 칸(초기·자동) · 제목 옆 전
   await expect(page.locator(".head .btn.pri")).toHaveCount(0);
   // 빠른 거름 칩(생기부 진단 목록과 같은 부품): 전체 4 = 사례 2 + 등록 전 2 · 뽑기 대기 1
   const qc = page.getByRole("group", { name: "빠른 거름" });
-  await expect(qc.getByRole("button")).toHaveText(["전체4", "등록 전2", "뽑기 대기1"]);
+  await expect(qc.getByRole("button")).toHaveText(["전체4", "등록 전2", "문장 모으기 전1"]);
   // 최종 합격인데 사례가 아직 없는 학생 = 같은 표의 등록 전 줄(원본·뽑기 단추 없음)
-  const list = page.getByRole("table", { name: "합격 사례" });
+  const list = page.getByRole("table", { name: "합격한 학생 목록" });
   await expect(list.getByRole("row", { name: /가상합격나/ })).toContainText("생기부 없음");
-  await expect(list.getByRole("row", { name: /가상합격다/ })).toContainText("채우기 대상");
+  await expect(list.getByRole("row", { name: /가상합격다/ })).toContainText("목록에 넣을 수 있음");
   // 파일은 있는데 글이 짧으면(200자 미만) '생기부 없음'이 아니라 '생기부 글이 짧음(다시 올리기)'(원장님 12-22 13번). 짧은 파일을 지우면 다시 생기부 없음
   const [short] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${S.B}, 'ALL', ${S.B + "/ALL.pdf"}, '[생기부] 가상짧음.pdf', '가상합격나 가상별중 짧은 글') returning id::int as id`;
   await page.reload();
   await expect(list.getByRole("row", { name: /가상합격나/ })).toContainText("생기부 글이 짧음(다시 올리기)");
-  await expect(qc.getByRole("button")).toHaveText(["전체4", "등록 전2", "뽑기 대기1"]);
+  await expect(qc.getByRole("button")).toHaveText(["전체4", "등록 전2", "문장 모으기 전1"]);
   await db`delete from admission.record_files where id = ${short.id}`;
   await page.reload();
   await expect(list.getByRole("row", { name: /가상합격나/ })).toContainText("생기부 없음");
   await expect(list.getByRole("row", { name: /가상합격다/ }).getByRole("button")).toHaveCount(0);
   const auto = list.getByRole("row", { name: /가상합격가/ });
-  await expect(auto).toContainText("자동");
   await expect(auto).toContainText("과학고 최종 합격");
-  await expect(auto).toContainText("뽑기 대기");
-  await expect(list.getByRole("button", { name: "뽑기 시작" }), "뽑기 칸은 '뽑기 대기' 칩을 켰을 때만").toHaveCount(0);
+  await expect(auto).toContainText("문장 모으기 전");
+  await expect(list.getByRole("button", { name: "문장 모으기 시작" }), "문장 모으기 칸은 '문장 모으기 전' 칩을 켰을 때만").toHaveCount(0);
   await expect(list.getByRole("row", { name: /가상초기/ })).toContainText("문장 1개");
-  await expect(list.getByRole("row", { name: /가상초기/ })).toContainText("초기");
+  await expect(list.locator("thead"), "등록 방식 칸 없음").not.toContainText("등록 방식");
   await expect(page.getByRole("button", { name: /올리기/ })).toHaveCount(0);
-  await widths(page, "합격 사례", "01_합격사례");
-  await qc.getByRole("button", { name: /뽑기 대기/ }).click();
+  await widths(page, "합격한 학생 목록", "01_합격사례");
+  await qc.getByRole("button", { name: /문장 모으기 전/ }).click();
   await expect(list.locator("tbody tr")).toHaveCount(1);
-  await expect(auto.getByRole("button", { name: "뽑기 시작" })).toBeDisabled();
+  await expect(auto.getByRole("button", { name: "문장 모으기 시작" })).toBeDisabled();
 });
 
-test("합격 사례: 뽑기가 실패한 사례는 칩을 켜지 않아도 까닭과 [다시 하기]가 보임 · 누르면 다시 뽑기를 부름", async ({ page }) => {
+test("합격 사례: 문장 모으기가 실패한 사례는 칩을 켜지 않아도 까닭과 [다시 하기]가 보임 · 누르면 다시 모으기를 부름", async ({ page }) => {
   const [f] = await db`select id::int as id from admission.exemplar_files where track_id = ${S.tA} and source = 'auto'`;
   const [j] = await db`insert into core.jobs (workspace_id, area, kind, target, status, message, error, created_by) values ('weiz', 'admission', 'ex_extract', ${db.json({ exemplar_file_id: f.id })}, 'failed', '', '가상 AI 응답 없음', 'owner@test.kr') returning id::text as id`;
   await db`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do nothing`;
   for (const k of ["common", "area1", "area2", "area3"]) await db`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', ${k}, 9999, '가상 지시')`; // 지시문이 없으면 단추가 잠긴다
   try {
     await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
-    const auto = page.getByRole("table", { name: "합격 사례" }).getByRole("row", { name: /가상합격가/ });
-    await expect(auto).toContainText("뽑기 실패");
+    const auto = page.getByRole("table", { name: "합격한 학생 목록" }).getByRole("row", { name: /가상합격가/ });
+    await expect(auto).toContainText("문장 모으기 실패");
     await expect(auto).toContainText("가상 AI 응답 없음");
-    await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button", { name: /^뽑기 실패/ })).toContainText("1");
-    await widths(page, "합격 사례 뽑기 실패", "01b_합격사례_뽑기실패");
+    await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button", { name: /^문장 모으기 실패/ })).toContainText("1");
+    await widths(page, "문장 모으기 실패", "01b_합격사례_문장 모으기실패");
     let sent: J | null = null;
     await page.route(API, async (r: Route) => { const b = r.request().postDataJSON() as J; if (b.action !== "admExExtractStart") return r.continue(); sent = b; return r.fulfill({ json: { ok: true, job_id: "x" } }); });
-    await auto.getByRole("button", { name: /뽑기 다시 하기$/ }).click();
-    await page.getByRole("dialog", { name: "뽑기 시작" }).locator(".btn.pri").click();
+    await auto.getByRole("button", { name: /문장 모으기 다시 하기$/ }).click();
+    await page.getByRole("dialog", { name: "문장 모으기 시작" }).locator(".btn.pri").click();
     await expect.poll(() => [sent?.file_id, sent?.redo]).toEqual([f.id, true]);
   } finally {
     await db`delete from core.jobs where id = ${j.id}`;
@@ -159,14 +158,14 @@ test("합격 사례 [원본 보기]: 학생 생기부를 창 안에 그림(브�
   const url = `${WEB}/__fake_pdf/case.pdf`;
   await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: fakePdf(2), headers: { "x-frame-options": "DENY", "access-control-allow-origin": "*" } }));
   await page.route(API, async (r: Route) => ((r.request().postDataJSON() as J).action === "admExFileUrl" ? r.fulfill({ json: { ok: true, url, seconds: 600 } }) : r.continue()));
-  await page.getByRole("table", { name: "합격 사례" }).getByRole("row", { name: /가상합격가/ }).getByRole("button", { name: "원본 보기" }).click();
-  const dlg = page.getByRole("dialog", { name: "합격 사례 원본 — 과학고 최종 합격" });
-  const doc = dlg.getByRole("document", { name: "합격 사례 원본" });
+  await page.getByRole("table", { name: "합격한 학생 목록" }).getByRole("row", { name: /가상합격가/ }).getByRole("button", { name: "원본 보기" }).click();
+  const dlg = page.getByRole("dialog", { name: "합격한 학생 생기부 원본 — 과학고 최종 합격" });
+  const doc = dlg.getByRole("document", { name: "합격한 학생 생기부 원본" });
   await expect(doc).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
   await expect(doc.getByRole("img")).toHaveCount(2);
   await expect(doc.getByRole("img", { name: "1쪽 / 2쪽" })).toHaveAttribute("data-drawn", "1");
   await expect(dlg.getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", url);
-  await widths(page, "합격 사례 원본", "02_합격사례_원본");
+  await widths(page, "합격한 학생 생기부 원본", "02_합격사례_원본");
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
 });
@@ -176,9 +175,9 @@ test("합격 사례 [원본 보기]: 그리지 못하면 쉬운 글과 [새 창�
   const url = `${WEB}/__fake_pdf/broken.pdf`;
   await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: "PDF 가 아닌 가상 글", headers: { "access-control-allow-origin": "*" } }));
   await page.route(API, async (r: Route) => ((r.request().postDataJSON() as J).action === "admExFileUrl" ? r.fulfill({ json: { ok: true, url, seconds: 600 } }) : r.continue()));
-  await page.getByRole("table", { name: "합격 사례" }).getByRole("row", { name: /가상합격가/ }).getByRole("button", { name: "원본 보기" }).click();
-  const dlg = page.getByRole("dialog", { name: "합격 사례 원본 — 과학고 최종 합격" });
-  const doc = dlg.getByRole("document", { name: "합격 사례 원본" });
+  await page.getByRole("table", { name: "합격한 학생 목록" }).getByRole("row", { name: /가상합격가/ }).getByRole("button", { name: "원본 보기" }).click();
+  const dlg = page.getByRole("dialog", { name: "합격한 학생 생기부 원본 — 과학고 최종 합격" });
+  const doc = dlg.getByRole("document", { name: "합격한 학생 생기부 원본" });
   await expect(doc).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
   await expect(doc.getByRole("alert")).toHaveText("원본을 창 안에 그리지 못했습니다. 새 창으로 열기");
   await expect(doc.getByRole("alert").getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", url);
@@ -201,12 +200,12 @@ test("합격 사례 [원본 보기]: 원본 주소를 받는 동안 두 번 누�
     await gate;
     return r.fulfill({ json: { ok: true, url, seconds: 600 } });
   });
-  const btn = page.getByRole("table", { name: "합격 사례" }).getByRole("row", { name: /가상합격가/ }).getByRole("button", { name: "원본 보기" });
+  const btn = page.getByRole("table", { name: "합격한 학생 목록" }).getByRole("row", { name: /가상합격가/ }).getByRole("button", { name: "원본 보기" });
   await btn.click();
   await btn.click();
   await expect.poll(() => asked).toBeGreaterThan(0);
   release();
-  const dlg = page.getByRole("dialog", { name: "합격 사례 원본 — 과학고 최종 합격" });
+  const dlg = page.getByRole("dialog", { name: "합격한 학생 생기부 원본 — 과학고 최종 합격" });
   await expect(dlg).toHaveCount(1);
   await page.waitForTimeout(800); // 두 번째 누름의 응답까지 받은 뒤에도 하나
   await expect(dlg).toHaveCount(1);
@@ -214,24 +213,24 @@ test("합격 사례 [원본 보기]: 원본 주소를 받는 동안 두 번 누�
   await expect(page.locator("dialog[open]")).toHaveCount(0); // 겹친 창이 남지 않음
 });
 
-test("[이미 합격한 학생 채우기]: 몇 명인지 먼저 묻고 등록 → 자동 사례가 늘고 단추는 사라짐(채울 학생 0명) · 등록 전 줄에는 생기부 없는 학생만", async ({ page }) => {
+test("[합격한 학생 목록에 넣기]: 몇 명인지 먼저 묻고 등록 → 자동 사례가 늘고 단추는 사라짐(채울 학생 0명) · 등록 전 줄에는 생기부 없는 학생만", async ({ page }) => {
   await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
-  await page.getByRole("button", { name: "이미 합격한 학생 채우기" }).click();
-  const ask = page.getByRole("dialog", { name: "이미 합격한 학생 채우기" });
-  await expect(ask).toContainText("합격 사례가 없는 학생 1명을 합격 사례로 등록합니다.");
+  await page.getByRole("button", { name: "합격한 학생 목록에 넣기" }).click();
+  const ask = page.getByRole("dialog", { name: "합격한 학생 목록에 넣기" });
+  await expect(ask).toContainText("이 목록에 없는 학생 1명을 합격한 학생 목록에 등록합니다.");
   await expect(ask).toContainText("생기부가 없는 1명은 생기부를 올리면 자동으로 등록됩니다.");
   await ask.getByRole("button", { name: "등록" }).click();
-  await expect(page.locator("#toasts")).toContainText("1명을 합격 사례로 등록했습니다.");
-  await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText(["전체4", "등록 전1", "뽑기 대기2"]);
-  await expect(page.getByRole("button", { name: "이미 합격한 학생 채우기" }), "채울 학생이 0명이면 단추를 그리지 않음").toHaveCount(0);
-  await expect(page.getByRole("table", { name: "합격 사례" }).getByRole("row", { name: /가상합격나/ })).toContainText("생기부 없음");
-  await expect(page.getByRole("table", { name: "합격 사례" }).getByRole("row", { name: /가상합격다/ })).toContainText("뽑기 대기");
+  await expect(page.locator("#toasts")).toContainText("1명을 합격한 학생 목록에 등록했습니다.");
+  await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText(["전체4", "등록 전1", "문장 모으기 전2"]);
+  await expect(page.getByRole("button", { name: "합격한 학생 목록에 넣기" }), "채울 학생이 0명이면 단추를 그리지 않음").toHaveCount(0);
+  await expect(page.getByRole("table", { name: "합격한 학생 목록" }).getByRole("row", { name: /가상합격나/ })).toContainText("생기부 없음");
+  await expect(page.getByRole("table", { name: "합격한 학생 목록" }).getByRole("row", { name: /가상합격다/ })).toContainText("문장 모으기 전");
 });
 
 test("올리기·진단 기록(입력): 올린 생기부 줄 · 학생 이름 찾기 · 실패만 · 기간", async ({ page }) => {
   await open(page, "cs-ed@test.kr", "/#/weiz/record/reclog");
-  await expect(tabs(page).filter({ hasText: "올리기·진단 기록" })).toHaveClass(/on/);
-  const t = page.getByRole("table", { name: "올리기·진단 기록" });
+  await expect(tabs(page).filter({ hasText: "지난 작업 보기" })).toHaveClass(/on/);
+  const t = page.getByRole("table", { name: "지난 작업 보기" });
   await expect(t.getByRole("row", { name: /가상합격가/ })).toContainText("올림");
   // 학생 이름은 글(링크 아님) — 줄을 누르면 그 학생 화면(생기부 진단 · 합격 사례 목록과 같은 꼴, 항목 169)
   await expect(t.getByRole("link", { name: "가상합격가" })).toHaveCount(0);
@@ -242,7 +241,7 @@ test("올리기·진단 기록(입력): 올린 생기부 줄 · 학생 이름 �
   await page.getByLabel("학생 이름 검색").fill("가상합격다");
   await expect(t.locator("tbody tr")).toHaveCount(1);
   await page.getByLabel("학생 이름 검색").fill("");
-  await widths(page, "올리기·진단 기록", "03_올리기진단기록");
+  await widths(page, "지난 작업 보기", "03_올리기진단기록");
   await page.getByLabel("실패만").check();
   await expect(t).toContainText("이 기간에 실패한 기록이 없습니다.");
   await page.getByLabel("기간").selectOption("7");
@@ -259,7 +258,7 @@ test("올리기·진단 기록(센터 하나만 맡은 입력): 그 센터 학�
   await token(request, e, "센터입력");
   await call(request, "userSave", { email: e, status: "approved", memberships: [{ workspace_id: "weiz", area: "admission", role: "editor", center_ids: [cens[0]] }] });
   await open(page, e, "/#/weiz/record/reclog");
-  const t = page.getByRole("table", { name: "올리기·진단 기록" });
+  const t = page.getByRole("table", { name: "지난 작업 보기" });
   await expect(t.getByRole("row", { name: /가상합격가/ })).toContainText("올림");
   await expect(t.getByRole("row", { name: /가상합격다/ }), "다른 센터 학생 줄은 안 보임").toHaveCount(0);
   await widths(page, "올리기·진단 기록(센터 제한)", "04_올리기진단기록_센터제한");
@@ -271,7 +270,7 @@ test("다시 들어오면 새로 읽음: 합격 사례를 본 뒤 지원·합격
   await db`insert into admission.targets (track_id, school_name) values (${t.id}, '가상과고')`;
   await db`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${s.id}, 'ALL', ${s.id + "/ALL.pdf"}, '[생기부] 가상.pdf', ${`가상합격라 ${DOC}`})`;
   await open(page, "cs-ad@test.kr", "/#/weiz/record/cases");
-  const list = page.getByRole("table", { name: "합격 사례" });
+  const list = page.getByRole("table", { name: "합격한 학생 목록" });
   await expect(list.getByRole("row", { name: /가상합격가/ })).toBeVisible();
   await expect(list.getByRole("row", { name: /가상합격라/ })).toHaveCount(0);
   await page.goto("/#/weiz/apply");
@@ -285,5 +284,4 @@ test("다시 들어오면 새로 읽음: 합격 사례를 본 뒤 지원·합격
   await expect.poll(async () => (await db`select count(*)::int as n from admission.exemplar_files f join people.student_tracks t on t.id = f.track_id where t.student_id = ${s.id} and f.source = 'auto'`)[0].n, { message: "최종 합격 저장 → 자동 등록(서버)" }).toBe(1);
   await page.goto("/#/weiz/record/cases"); // 같은 문서 안 주소 바꿈(메뉴를 누른 것과 같음 — 새로 고침 아님)
   await expect(list.getByRole("row", { name: /가상합격라/ })).toContainText("과학고 최종 합격");
-  await expect(list.getByRole("row", { name: /가상합격라/ })).toContainText("자동");
 });

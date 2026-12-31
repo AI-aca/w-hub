@@ -161,13 +161,13 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   await expect(page.getByLabel("올린 생기부")).toBeVisible();
   await expect(page.getByLabel("진단 기록")).toBeVisible();
   await expect(page.locator(".head .hrow")).toContainText(`${Y + 2}학년도 입시`);
-  await expect(page.locator(".head .hrow").getByRole("checkbox", { name: /입시 관리/ })).toBeChecked();
+  await expect(page.locator(".head .hrow").getByRole("button", { name: /생기부 진단만 하기/ })).toBeVisible();
   await shot(page, "5a_04_생기부_1440");
   // 나머지 셋: 학년도 카드에 그 일의 줄만
   const adm = page.getByTestId("stu-adm-track");
   await tabOf(page, "apply").click();
   await expect(adm).toContainText(`${Y + 2}학년도 입시`);
-  await expect(adm).toContainText("관리 중");
+  await expect(adm).toContainText("입시 진행 중");
   await expect(adm).toContainText("지원·합격");
   await expect(adm).not.toContainText("자소서");
   await tabOf(page, "essay").click();

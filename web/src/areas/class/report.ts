@@ -1,7 +1,7 @@
 // 수업 › 평가 › 학생 리포트: 만든 리포트(고른 범위 · 고른 모의고사)마다 3쪽 리포트. 총평(고칠 수 있음)·평가 흐름·강점/보완·실전특강 평가 성적표·지원 가능 학교·과목별 성취·학습 태도·사후관리 한 줄·실행 계획.
 // 참고사이트 '학생 리포트'와 같은 구성·문안(서버 lib/weekly_report.ts 가 계산, '모의고사' 말만 EV 로 — 문서 61). 인쇄(PDF 로 저장)는 브라우저 인쇄 창을 쓴다.
 // 화면 = 학생 목록(반·리포트 = 조건 줄, 화면_기준 3-0). 이름을 누르면 출력물 보기 창(shared/ui/paper_viewer.ts, 화면_기준 4-8)에서 읽고 인쇄한다
-//   (앞·뒤 학생 ← →, 인쇄, PDF로 저장 = 인쇄 창, 고치러 가기 = 총평 옆 창). 창 아래(인쇄 안 됨)에 그 학생의 작업공간 A 모의고사 성적(mockread.ts, 읽기만).
+//   (앞·뒤 학생 ← →, 인쇄, PDF로 저장 = 파일, 고치러 가기 = 총평 옆 창). 창 아래(인쇄 안 됨)에 그 학생의 작업공간 A 모의고사 성적(mockread.ts, 읽기만).
 // 머리 주 단추 [고른 학생 인쇄](체크한 학생, 학생마다 새 쪽) · 보조 [반 전체 인쇄·PDF]. 총평은 줄의 [총평 고치기] 옆 창(공용 칸 저장 줄 log.ts cellSave — from · 충돌 창 · 담당 강사 403 안내 · 저장 표시).
 // 종이 머리·꼬리 = 출력물 공용 틀(paper.ts). 학원 이름은 코드에 적지 않고 서버가 준 작업공간 이름(wsName — 공개 저장소 규칙).
 // 주소: #/weiz/class/<학기>/report/<반 id>/<리포트 번호 | nov>[?o=<학생> — 보기 창, 뒤로 가기 = 닫기, 새로 고침·공유 = 같은 창]
@@ -15,7 +15,8 @@ import { errMsg, openSheet, toast } from "../../shared/ui/ui";
 import { kstDay } from "../../shared/core/kst";
 import { failHere } from "../../shared/ui/net";
 import { backToRow, closeViewer, openViewer, viewerKey, type ViewerSpec } from "../../shared/ui/paper_viewer";
-import { type PaperMeta, paperSheet, printPapers } from "../../shared/ui/paper";
+import { type PaperJob, type PaperMeta, paperSheet, printJob, printPapers } from "../../shared/ui/paper";
+import { savePapers } from "../../shared/ui/paper_pdf";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -29,21 +30,19 @@ import { classCond, condRow, EVC, setupGo } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
-import { ratioBanner } from "./ratio_bad";
+import { askRatio, oddBanner, ratioBanner } from "./ratio_bad";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
-import { admTable, barsOf, goodNone, habitRow, hasK, kName, kpiBox, kTitle, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, novWord, ourPick, type Rep, repName, type Resp } from "./report_paper";
+import { admTable, barsOf, flowFull, goodNone, habitRow, hasK, kName, kpiBox, kTitle, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, novWord, ourPick, type Rep, repName, type Resp } from "./report_paper";
 import { rangeText, reportListMain, type RSet, setAt, setsErr, setsOf } from "./report_make";
 import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
-import { E, extraAgain, extraLate, extraOk, extraReady, linesOf, loadExtra, type PlanF, planOf } from "./report_extra";
-
+import { E, extraAgain, extraLate, extraOk, extraReady, linesOf, loadExtra, PLAN_F, type PlanF, planOf } from "./report_extra";
 
 const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0 };
 
 // ── 0044: 손으로 적는 실행 계획(학생 × 차수마다 최대 3줄) · 리포트 발송 기록 ──────────────────────
-const PLAN_F: [PlanF, string][] = [["title", "제목"], ["academy", "학원에서 할 일"], ["home", "가정에서 할 일"], ["goal", "목표"]]; // 한도는 서버(report_more.ts PLAN_FIELDS)가 거절로 알림
 
 const SEEN = newSeen();
 async function load(app: App, key: string, classId: number, k: KP): Promise<void> {
@@ -70,12 +69,14 @@ function rowsOf(d: Resp): Resp["students"] {
 const repsIn = (d: Resp): Rep[] => rowsOf(d).flatMap((s) => d.reports.find((r) => r.student_id === s.student_id) ?? []);
 const reportHref = (app: App, cid: number, k: KP, o = "") => withQ(href(app.ws, "class", String(S.termId), "report", String(cid), ...kSeg(k)), { o });
 
-/** 리포트 종이(한 학생 3쪽)들만 인쇄 창으로. PDF 는 인쇄 창의 'PDF로 저장'(기존 방법) */
-const printReps = async (app: App, d: Resp, cname: string, reps: Rep[]): Promise<void> => {
-  if (hasK(d) && !(await extraReady(app, d.k))) { toast(`적어 둔 실행 계획을 받지 못해 인쇄하지 않았습니다. 다시 눌러 주세요. ${E.err}`, "bad"); return; }
-  return printPapers(() => html`${reps.map((r) => d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d))}`, undefined,
-  `[학습 성취 분석 리포트] ${reps.length === 1 ? `${reps[0].name}(${cname})` : `${cname} ${reps.length}명`}`);
+/** 고른 학생 리포트 종이(한 학생 3쪽)들. [인쇄]와 [PDF로 저장]이 같은 종이 · 같은 이름을 쓴다. 적어 둔 실행 계획을 받지 못했으면 내보내지 않는다 */
+const repJob = async (app: App, d: Resp, cname: string, reps: Rep[], what: "인쇄" | "저장"): Promise<(PaperJob & { name: string }) | null> => {
+  if (hasK(d) && !(await extraReady(app, d.k))) { toast(`적어 둔 실행 계획을 받지 못해 ${what}하지 않았습니다. 다시 눌러 주세요. ${E.err}`, "bad"); return null; }
+  if (!(await askRatio([{ reports: reps, bad: d.bad_rounds }], what))) return null;
+  return { t: () => html`${reps.map((r) => d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d))}`,
+    name: `[학습 성취 분석 리포트] ${reps.length === 1 ? `${reps[0].name}(${cname})` : `${cname} ${reps.length}명`}` };
 };
+const printReps = async (app: App, d: Resp, cname: string, reps: Rep[]): Promise<void> => { const j = await repJob(app, d, cname, reps, "인쇄"); if (j) await printJob(j); };
 
 export function reportMain(app: App, cPart?: string, kPart?: string): TemplateResult {
   if (!kPart) return reportListMain(app);
@@ -120,6 +121,7 @@ async function printAll(app: App, s: RSet): Promise<void> {
     if (!(await extraReady(app, s.no))) { toast(`적어 둔 실행 계획을 받지 못해 인쇄하지 않았습니다. 다시 눌러 주세요. ${E.err}`, "bad"); return; }
     const n = ds.reduce((a, [d]) => a + d.reports.length, 0);
     if (!n) { toast("인쇄할 리포트가 없습니다.", "bad"); return; }
+    if (!(await askRatio(ds.map(([d]) => ({ reports: d.reports, bad: d.bad_rounds }))))) return;
     await printPapers(() => html`${ds.map(([d, cn]) => d.reports.map((r) => (d.nov ? novSheet(app, r, cn, d, planOf(r)) : sheet(app, r, cn, d))))}`, undefined, `[학습 성취 분석 리포트] ${s.name} ${n}명`);
   } catch (e) { toast(errMsg(e), "bad"); } finally { ALL.busy = false; app.redraw(); }
 }
@@ -145,7 +147,7 @@ function viewerSpec(app: App, d: Resp, cname: string): ViewerSpec {
     list: () => rowsOf(d).filter((s) => repOf(s.student_id)).map((s) => ({ key: s.student_id, label: s.name })),
     load: (sid) => { const r = repOf(sid); if (!r) throw new Error(`${EV} 성적이 없어 리포트가 없습니다.`); return d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d); },
     print: (sid) => { const r = repOf(sid); return r ? printReps(app, d, cname, [r]) : undefined; },
-    pdf: (sid) => { const r = repOf(sid); if (!r) return; toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요."); return printReps(app, d, cname, [r]); },
+    pdf: async (sid) => { const r = repOf(sid), j = r ? await repJob(app, d, cname, [r], "저장") : null; if (j) await savePapers(j); },
     editName: WRITE,
     // 총평·계획 쓰기 = 총평 옆 창(리포트에서 사람이 쓰는 칸은 총평뿐 — 점수는 성적 입력에서). 연 기록을 되돌린 뒤에 연다(옆 창은 주소가 바뀌면 닫힘)
     edit: ed ? (sid) => {
@@ -174,7 +176,7 @@ const countDay = (upto: string): string => { const t = kstDay(new Date()); retur
 const goneCard = (app: App): TemplateResult => html`<div class="card"><div class="empty" data-testid="rp-gone">이 리포트는 없습니다. 삭제됐거나 주소가 바뀌었습니다. <a href=${href(app.ws, "class", String(S.termId), "report")}>만든 리포트 목록</a>에서 다시 고르세요.</div></div>`;
 const real = (d: Resp): boolean => hasK(d) && (!!d.set || !!d.saved);
 
-const WRITE = "총평·계획 쓰기", MEAN = `넣은 ${EV} 평균(200점)`;
+const WRITE = "총평·계획 쓰기", MEAN = `넣은 ${EV} 평균`;
 function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
   if (!real(d)) return goneCard(app);
   const k = d.k, kn = kTitle(d);
@@ -182,12 +184,12 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
   if (!d.students.length) return html`<div class="card"><div class="empty">이 반에 수강생이 없습니다.${can(app, "class", "editor") ? html` <a href=${href(app.ws, "class", String(S.termId), "roster")}>학생·반편성</a>에서 반에 넣습니다.` : nothing}</div></div>`;
   const open = (sid: string) => { V.open = sid; V.pushed = true; location.hash = reportHref(app, cid, kq, sid); };
   const toggle = (sid: string, on: boolean) => { if (on) V.pick.add(sid); else V.pick.delete(sid); app.redraw(); };
-  const allOn = d.reports.length > 0 && d.reports.every((r) => V.pick.has(r.student_id));
+  const mean = d.odd_rounds?.length ? MEAN : `${MEAN}(200점)`, allOn = d.reports.length > 0 && d.reports.every((r) => V.pick.has(r.student_id));
   const th = (by: string, label: string) => colTh(V.sort, by, label, app.redraw);
-  return html`${ratioBanner(d.bad_rounds)}  <div class="card"><div class="tbox"><table class="t rp-list" aria-label="학생 리포트 목록">
+  return html`${ratioBanner(d.bad_rounds)}${oddBanner(d.odd_rounds)}  <div class="card"><div class="tbox"><table class="t rp-list" aria-label="학생 리포트 목록">
     <thead><tr><th class="c" style="width:64px;text-align:center"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} ?disabled=${!d.reports.length}
         @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const r of d.reports) toggle(r.student_id, on); }}></th>
-      ${th("name", "학생")}${th("school", "학교")}<th>리포트</th>${th("avg", MEAN)}${th("sum", "총평")}${th("plan", "실행 계획")}${th("sent", "보낸 날")}${ed ? html`<th>${WRITE}</th>` : nothing}</tr></thead>
+      ${th("name", "학생")}${th("school", "학교")}<th>리포트</th>${th("avg", mean)}${th("sum", "총평")}${th("plan", "실행 계획")}${th("sent", "보낸 날")}${ed ? html`<th>${WRITE}</th>` : nothing}</tr></thead>
     <tbody>${rowsOf(d).map((s) => { const r = d.reports.find((x) => x.student_id === s.student_id);
       const n = linesOf(s.student_id).length, sent = E.sends.find((x) => x.student_id === s.student_id)?.sent_on;
       return html`<tr data-stu=${s.student_id} class=${s.student_id === R.sid ? "pick" : ""}>
@@ -199,7 +201,7 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
         <td>${sent ?? (r ? "안 보냄" : "-")}</td>
         ${ed ? html`<td>${r ? html`<button class="btn sm" aria-label=${`${s.name} ${WRITE}`} @click=${() => summaryEditor(app, r, k, kn)}>${WRITE}</button>` : "-"}</td>` : nothing}</tr>`; })}</tbody>
   </table></div>
-    <p class="note" style="margin:0;padding:var(--sp-2) var(--sp-3)" data-testid="rep-mean">${MEAN}: 수학과 과학 점수를 총점 비율(처음 값 수학 60% + 과학 40%)로 바꾼 점수의 평균입니다.</p></div>`;
+    <p class="note" style="margin:0;padding:var(--sp-2) var(--sp-3)" data-testid="rep-mean">${mean}: 수학과 과학 점수를 그 시험의 환산 비율(처음 값 수학 60% + 과학 40%)로 바꾼 점수의 평균입니다.</p></div>`;
 }
 
 /** 고치기 옆 창의 쓰던 글: 다른 칸의 저장이 끝나 창을 다시 그려도 쓰는 중 · 보내는 중 · 못 보낸 글을 저장된 값으로 되돌리지 않는다(저장 걷기 12-23).
@@ -281,7 +283,7 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
       <span class="pill">${at ? nothing : `${term} · `}<span class="nw">${kn}</span> <span class="nw">(${what})</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum"><p>${r.summary.text}</p>
       <div class="rp-kpi">${r.kpi.map((x) => html`<div>${kpiBox(x, x.l.startsWith(EV) ? "본 회차 반 평균" : "반 평균")}${x.l === "최종 종합점수" && d.win ? html`<small data-testid="rp-upto">${at ? `${mdText(at)} 기록으로 계산` : `${countDay(d.win.upto)} 까지`}</small>` : nothing}</div>`)}</div></div>
-    <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선${at ? "" : " · 연한 칸이 이번 기간"}</small></h3>
+    <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>${flowFull(r)} · 학생 / 반 평균 / 1지망 합격 안전선${at ? "" : " · 연한 칸이 이번 기간"}</small></h3>
     <div class="rp-card">${trendFromSeries(r.name, r.chart)}</div>
     <div class="rp-call"><b>이 차트에서 보이는 것</b>${r.chartNote}</div>
     <div class="two rp-two"><div class="rp-box g"><b>이번 기간 강점</b><ul>${r.good.length ? r.good.map((x) => html`<li>${x}</li>`) : html`<li>${goodNone(r)}</li>`}</ul></div>

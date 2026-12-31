@@ -7,7 +7,7 @@ import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { downloadXlsx } from "../../shared/core/xlsx";
 import { readXlsx } from "../../shared/core/xlsx_read";
-import { ask, busyFlag, dtcell, errMsg, personName, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, dt, dtcell, errMsg, personName, toast } from "../../shared/ui/ui";
 import { filePick } from "../../shared/ui/file_pick";
 import { qtip } from "../../shared/ui/qtip";
 import type { App } from "../../shell/app";
@@ -142,7 +142,7 @@ function statusOf(x: Pend): TemplateResult {
     ${c.notes.map((n) => html`<div class="ok2">${n}</div>`)}
     ${oddView(x)}
     ${roundView(x)}
-    ${c.errors.map((n) => html`<div class="err">✕ ${n}</div>`)}`;
+    ${c.errors.length ? html`<span class="chip bad">가져올 수 없음</span>` : nothing}${c.errors.map((n) => html`<div class="err">${n}</div>`)}`;
 }
 
 /** 반올림한 점수: 수를 적고, 누르면 어느 학생 · 과목 · 문항인지(가져오기는 막지 않는다 — 말없이 바꾸지 않기) */
@@ -165,12 +165,13 @@ export function manageMain(app: App): TemplateResult {
   const list = M.list ?? [];
   const ed = can(app, "scores_mock", "editor"), adm = can(app, "scores_mock", "admin");
   const ys = [...new Set(list.map((e) => e.school_year))].sort((a, b) => b - a);
+  // 시행일: 요일은 뺀다(1280 에서 표가 카드 안에 들게). 빈 날은 '-' 가 아니라 비었다고 읽히게
   // 표 안 할 일은 한 모양(btn sm) — 삭제만 틀의 지우기 색(.bad). 화면 제목과 같은 카드 제목은 뺌(항목 117 총괄 판정 msg_d25bb3d6a1a7)
   return html`<div class="content">
     <div class="card" style="margin-bottom:14px"><div class="cb">
-      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>고친 때</th><th>고친 사람</th><th>성적 입력</th>${ed ? html`<th>설정</th>` : nothing}<th>점수 엑셀</th>${adm ? html`<th>삭제</th>` : nothing}</tr></thead><tbody>
+      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>시행일</th><th>응시</th><th>고친 때</th><th>고친 사람</th><th>성적 입력</th>${ed ? html`<th>설정</th>` : nothing}<th>점수 엑셀</th>${adm ? html`<th>삭제</th>` : nothing}</tr></thead><tbody>
         ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
-          <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
+          <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td>${e.date ? dt(e.date) : html`<span class="note nw">정하지 않음</span>`}</td><td class="num">${e.takers}명</td>
           <td class="note">${dtcell(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
           <td class="act"><a class="btn sm" href=${mockHref(app, e.id, "input")} @click=${() => { M.year = e.school_year; }}>열기</a></td>
           ${ed ? html`<td class="act"><a class="btn sm" href=${mockHref(app, e.id, "settings")} aria-label=${`${e.school_year}학년도 ${e.round}차 설정`} @click=${() => { M.year = e.school_year; }}>설정</a></td>` : nothing}

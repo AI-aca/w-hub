@@ -200,7 +200,7 @@ test("센터별 출력물 로고: 없으면 큰 로고 씀 · 센터에 올리�
   await expect(cs.first()).toBeVisible();
   const n = await cs.count();
   expect(n, "작업공간 A 의 시험 센터 수만큼").toBeGreaterThan(1);
-  await expect(cs.locator(".chip", { hasText: "큰 로고 씀" }), "앞 시험에서 올린 큰 로고(공통)를 씀").toHaveCount(n);
+  await expect(cs.locator(".chip", { hasText: "공통 로고 씀" }), "앞 시험에서 올린 큰 로고(공통)를 씀").toHaveCount(n);
   await expect(cs.locator("img.brand-inherit")).toHaveCount(n);
   await expect(page.locator(".brand-slot"), "기존 자리 수는 그대로").toHaveCount(8);
   const sent: { center?: number; slot?: string }[] = [];
@@ -210,14 +210,14 @@ test("센터별 출력물 로고: 없으면 큰 로고 씀 · 센터에 올리�
   await expect(one.locator(".chip", { hasText: "올림" })).toBeVisible();
   expect(sent).toEqual([{ center: cid, slot: "doc" }]);
   await expect(one.locator("img.brand-doc:not(.brand-inherit)")).toBeVisible();
-  await expect(cs.locator(".chip", { hasText: "큰 로고 씀" }), "다른 센터는 그대로").toHaveCount(n - 1);
+  await expect(cs.locator(".chip", { hasText: "공통 로고 씀" }), "다른 센터는 그대로").toHaveCount(n - 1);
   await expect(slot(page, "weiz", "doc").locator(".chip", { hasText: "올림" }), "큰 로고는 그대로").toBeVisible();
   await shot(page, "lg_센터로고_1440");
   await page.reload();
   await expect(cs.first().locator(".chip", { hasText: "올림" }), "새로 고쳐도 그대로").toBeVisible();
   await cs.first().getByRole("button", { name: "삭제" }).click();
   await page.locator("dialog[open]").getByRole("button", { name: "삭제" }).click();
-  await expect(cs.locator(".chip", { hasText: "큰 로고 씀" })).toHaveCount(n);
+  await expect(cs.locator(".chip", { hasText: "공통 로고 씀" })).toHaveCount(n);
   await expect(slot(page, "weiz", "doc").locator(".chip", { hasText: "올림" })).toBeVisible();
 });
 

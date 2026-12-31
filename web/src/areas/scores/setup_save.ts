@@ -125,17 +125,17 @@ const RQ = cellQueue<Q>({
 export const heldInv = (key: string) => (RQ.has(key) || SK.get(key) ? "true" : nothing);
 export const clearSetupQueue = (why: string): void => { CARRY.drop(); RQ.clear(why); };
 function status(): void {
-  if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
-  else if (UI.failed) { if (RQ.last === "ok") { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; } else UI.saved = "⚠ 저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요"; }
+  if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [저장 안 됨]을 눌러 다시 보내 주세요` : `저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
+  else if (UI.failed) { if (RQ.last === "ok") { UI.failed = false; UI.saved = `자동 저장됨 ${hm()}`; } else UI.saved = "저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요"; }
 }
 /** 머리 오른쪽 저장 표시(공용 부품 하나) */
 export function setupSave(app: App) {
   const kept = UI.pend || CARRY.waiting || RQ.size ? [] : SK.list(`${M.id}:`);
   if (kept.length) return saveState("failed", { detail: keptDetail(kept), retry: toBadCell });
   return saveState(UI.pend || CARRY.waiting ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
-  { detail: UI.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined });
+  { detail: UI.saved, retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined });
 }
-const ok = () => { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false; };
+const ok = () => { UI.saved = `자동 저장됨 ${hm()}`; UI.failed = false; };
 
 /** 칸 하나 저장(change·고르기). 화면 검사(번호 꼴·숫자)에 걸리면 보내지 않고 알린다 */
 export async function saveSetup(app: App, kind: Kind, row: number, field: string, raw: string, label: string): Promise<void> {

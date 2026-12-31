@@ -269,7 +269,7 @@ test("우수자(관리 권한): 홈페이지로는 명단 단추만(그림 보�
   expect([r.status, r.j.code]).toEqual([410, "kind_retired"]);
 });
 
-test("관리 › 계정·권한에서 홈페이지 보내기를 켜고 끔: 켜면 그 계정 단추가 켜지고, 끄면 다시 꺼짐 · 메뉴와 영역 열기·닫기에는 나오지 않음", async ({ page, browser }) => {
+test("관리 › 계정·권한에서 홈페이지 보내기를 켜고 끔: 켜면 그 계정 단추가 켜지고, 끄면 다시 꺼짐 · 메뉴와 메뉴 켜기·끄기에는 나오지 않음", async ({ page, browser }) => {
   await page.setViewportSize({ width: 1707, height: 897 });
   await prepare(page);
   await page.goto("/");

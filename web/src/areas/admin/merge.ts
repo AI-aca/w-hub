@@ -4,7 +4,7 @@
 //   고르면 바로 다음 건으로 넘어가고, 방금 한 것은 오른쪽 맨 위 한 자리(방금 한 것 + [되돌리기])에 남는다. 이 화면은 떠다니는 알림을 쓰지 않는다
 //   (알림 글도 그 자리 한 곳, 화면을 바꾸면 사라짐). 되돌리기가 막히면 그 건의 [되돌리기] 자리에 까닭과 먼저 되돌릴 건으로 가는 단추.
 //   내신: 규칙으로 답이 나오는 건은 갈래마다 표 하나로 묶어 한 번에 확정(merge_bulk_view.ts, ?b=<갈래>). 왼쪽 목록에는 직접 볼 건만. 확정한 묶음은 한꺼번에 되돌린다.
-//   온라인 진단: [후보 찾기]가 아직 학생과 이어지지 않은 응시를 명단과 견주어 넣고, 오른쪽 첫 화면은 '한 번에 잇기' 표(merge_diag_view.ts, 좁은 폭은 ?b=1).
+//   온라인 진단: [같은 이름 검색]가 아직 학생과 이어지지 않은 응시를 명단과 견주어 넣고, 오른쪽 첫 화면은 '한 번에 잇기' 표(merge_diag_view.ts, 좁은 폭은 ?b=1).
 //   추천은 표시만 한다(서버 lib/merge_review.ts judge). 자동으로 합치지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -72,7 +72,7 @@ async function load(app: App): Promise<void> {
   app.redraw();
 }
 
-/** 온라인 진단 [후보 찾기] */
+/** 온라인 진단 [같은 이름 검색] */
 async function find(app: App): Promise<void> {
   if (S.busy) return;
   const at = onlyHere(true);
@@ -88,18 +88,18 @@ const picked = (it: MItem): boolean => S.ck.get(it.id) ?? (!it.unsure && it.plan
 /** 온라인 진단 [고른 N건 잇기] */
 async function linkAll(app: App): Promise<void> {
   const picks = (S.data?.items ?? []).filter((x) => isBulk(x) && picked(x)).map((x) => ({ id: x.id, to: x.bulk_to! }));
-  if (S.busy || !picks.length || !await ask("한 번에 잇기", `고른 ${picks.length}건의 응시를 명부 학생과 잇습니다. 이은 뒤 [고른 것]에서 건마다 되돌릴 수 있습니다.`, "잇기")) return;
+  if (S.busy || !picks.length || !await ask("한 번에 합치기", `고른 ${picks.length}건의 응시를 명부 학생의 것으로 합칩니다. 합친 뒤 [이미 정한 것]에서 건마다 되돌릴 수 있습니다.`, "합치기")) return;
   const at = onlyHere(true);
   S.busy = true; S.msg = null; app.redraw();
   let linked = 0, skipped = 0;
-  const say = () => `${linked}건을 이었습니다.${skipped ? ` ${skipped}건은 그사이 명부나 응시가 바뀌어 남겨 두었습니다.` : ""}`;
+  const say = () => `${linked}건을 합쳤습니다.${skipped ? ` ${skipped}건은 그사이 명부나 응시가 바뀌어 남겨 두었습니다.` : ""}`;
   try {
     for (let i = 0; i < picks.length; i += MAX_LINK) {
       const r = await api<{ linked: number; skipped: number }>("mergeDiagLink", { picks: picks.slice(i, i + MAX_LINK) });
       linked += r.linked; skipped += r.skipped;
     }
     S.msg = { kind: "ok", text: say() };
-  } catch (e) { S.msg = { kind: "bad", text: `${linked ? `${say()} 나머지는 잇지 못했습니다: ` : ""}${errMsg(e)}` }; }
+  } catch (e) { S.msg = { kind: "bad", text: `${linked ? `${say()} 나머지는 합치지 못했습니다: ` : ""}${errMsg(e)}` }; }
   S.busy = false; S.last = null; S.ck.clear();
   reload(app, here(app, { d: false, b: app.route.q.b === "1" }), at);
 }
@@ -109,7 +109,7 @@ async function confirmGrp(app: App, grp: MGrp, rows: MItem[]): Promise<void> {
   const sel = rows.filter(picked), d = S.data;
   if (S.busy || !d || !sel.length) return;
   const g = GRPS[grp];
-  if (!await ask("한 번에 확정", `고른 ${sel.length}건을 '${g.ans}'(${g.name})으로 확정합니다. ${addsText(addsOf(sel), d.roster)} 확정한 뒤 묶음째로 되돌릴 수 있습니다.`, "확정")) return;
+  if (!await ask("한 번에 정하기", `고른 ${sel.length}건을 '${g.ans}'(${g.name})으로 정합니다. ${addsText(addsOf(sel), d.roster)} 정한 뒤 묶음째로 되돌릴 수 있습니다.`, "정하기")) return;
   const at = onlyHere(true);
   S.busy = true; S.msg = null; S.last = null; app.redraw();
   let batch = "", done = 0, created = 0, skipped = 0, err = "";
@@ -119,15 +119,15 @@ async function confirmGrp(app: App, grp: MGrp, rows: MItem[]): Promise<void> {
       batch = r.batch; done += r.done; created += r.created; skipped += r.skipped;
     }
   } catch (e) { err = errMsg(e); }
-  if (done) S.last = { id: 0, src: "naesin", batch, text: `${g.ans} ${done}건 확정 · 새 학생 ${created}명` };
-  const note = [skipped ? `${skipped}건은 그사이 바뀌어 남겨 두었습니다.` : "", err ? `나머지는 확정하지 못했습니다: ${err}` : ""].filter(Boolean).join(" ");
+  if (done) S.last = { id: 0, src: "naesin", batch, text: `${g.ans} ${done}건 정함 · 새 학생 ${created}명` };
+  const note = [skipped ? `${skipped}건은 그사이 바뀌어 남겨 두었습니다.` : "", err ? `나머지는 정하지 못했습니다: ${err}` : ""].filter(Boolean).join(" ");
   if (note) S.msg = { kind: err ? "bad" : "ok", text: note };
   S.busy = false; S.ck.clear();
   reload(app, here(app, { d: false, i: 0 }), at);
 }
 /** 한 번에 확정한 묶음 모두 되돌리기. 막힌 건은 고른 것에 남고 까닭을 보인다 */
 async function undoBatch(app: App, batch: string): Promise<void> {
-  if (S.busy || !await ask("묶음 되돌리기", "한 번에 확정한 것을 모두 되돌립니다. 그때 새로 만든 학생은 명단에서 빠집니다.", "되돌리기")) return;
+  if (S.busy || !await ask("한 번에 정한 것 되돌리기", "한 번에 정한 것을 모두 되돌립니다. 그때 새로 만든 학생은 명단에서 빠집니다.", "되돌리기")) return;
   const at = onlyHere(true);
   S.busy = true; S.msg = null; app.redraw();
   let undone = 0, before: number | null = null, err = "";
@@ -141,7 +141,7 @@ async function undoBatch(app: App, batch: string): Promise<void> {
   if (!err) S.last = null;
   S.blocked.clear();
   for (const x of left) S.blocked.set(x.id, { id: x.id, why: x.why, first: [] });
-  S.msg = { kind: err || left.length ? "bad" : "ok", text: `${undone}건을 되돌렸습니다.${left.length ? ` ${left.length}건은 되돌리지 못했습니다(${left.map((x) => x.name).join(", ")}). [고른 것]에서 까닭을 볼 수 있습니다.` : ""}${err ? ` 나머지는 되돌리지 못했습니다: ${err}` : ""}` };
+  S.msg = { kind: err || left.length ? "bad" : "ok", text: `${undone}건을 되돌렸습니다.${left.length ? ` ${left.length}건은 되돌리지 못했습니다(${left.map((x) => x.name).join(", ")}). [이미 정한 것]에서 까닭을 볼 수 있습니다.` : ""}${err ? ` 나머지는 되돌리지 못했습니다: ${err}` : ""}` };
   S.busy = false;
   reload(app, here(app, { d: left.length > 0, i: left[0]?.id ?? 0 }), at);
 }
@@ -211,10 +211,10 @@ function slot(app: App): TemplateResult {
 export function mergeMain(app: App): TemplateResult {
   const src = srcOf(app), done = doneOf(app), d = S.data;
   const tabs: Tab[] = (["naesin", "mock", "diag"] as const).filter((s) => s !== "diag" || src === "diag" || d?.counts.diag).map((s) => ({
-    key: s, label: SRC_KO[s], href: here(app, { s, d: false, i: 0 }), sub: d?.counts[s] ? `남은 것 ${d.counts[s].open}건` : undefined,
+    key: s, label: SRC_KO[s], href: here(app, { s, d: false, i: 0 }), sub: d?.counts[s] ? `아직 안 정한 것 ${d.counts[s].open}건` : undefined,
   }));
   const hd = head({ title: "같은 학생 확인", chips: html`<span class="chip">${wsName(app)} 것만 보입니다</span>`, tabs, tab: src,
-    actions: d?.counts.diag && src === "diag" && !done ? html`<button type="button" class="btn" data-act="find" ?disabled=${S.busy} @click=${() => void find(app)}>후보 찾기</button>` : undefined });
+    actions: d?.counts.diag && src === "diag" && !done ? html`<button type="button" class="btn" data-act="find" ?disabled=${S.busy} @click=${() => void find(app)}>같은 이름 검색</button>` : undefined });
   if (!d) {
     return html`${hd}${S.err ? html`<div class="content">${failHere(S.err, () => { S.key = ""; S.err = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`}`;
   }
@@ -225,14 +225,14 @@ export function mergeMain(app: App): TemplateResult {
   const it = d.items.find((x) => x.id === want) ?? (bulk.length || grps.length ? null : items[0] ?? null), wide = !it && bulk.length > 0;
   const grp = it ? null : grps.find((g) => g.grp === tab) ?? grps[0] ?? null;
   const seg = html`<div class="seg mq-seg" role="group" aria-label="보기">
-    <button type="button" class=${done ? "" : "on"} aria-pressed=${!done} @click=${() => go(here(app, { d: false, i: 0 }))}>남은 것 ${c.open}건</button>
-    <button type="button" class=${done ? "on" : ""} aria-pressed=${done} @click=${() => go(here(app, { d: true, i: 0 }))}>고른 것 ${c.done}건</button></div>`;
+    <button type="button" class=${done ? "" : "on"} aria-pressed=${!done} @click=${() => go(here(app, { d: false, i: 0 }))}>아직 안 정한 것 ${c.open}건</button>
+    <button type="button" class=${done ? "on" : ""} aria-pressed=${done} @click=${() => go(here(app, { d: true, i: 0 }))}>이미 정한 것 ${c.done}건</button></div>`;
   const rows = items.map((x) => (done ? doneRow(x, d.targets, here(app, { i: x.id }), x.id === it?.id) : openRow(x, here(app, { i: x.id }), x.id === it?.id)));
   if (bulk.length) rows.unshift(bulkRow(bulk.length, here(app, { i: 0, b: true }), wide || (!!it && isBulk(it))));
   rows.unshift(...grps.map((g) => grpRow(g, here(app, { i: 0, b: g.grp }), g === grp || (!!it && it.plan?.grp === g.grp))));
   const at = it ? items.indexOf(it) : -1;
   const mate = it?.decision ? items.find((x) => x.id === (it.decision!.by_queue ?? it.decision!.sib)) ?? null : null;
-  const opt = it && { pos: at < 0 ? (it.plan ? GRPS[it.plan.grp].name : "한 번에 잇기") : `${at + 1} / ${items.length}`, busy: S.busy,
+  const opt = it && { pos: at < 0 ? (it.plan ? GRPS[it.plan.grp].name : "한 번에 합치기") : `${at + 1} / ${items.length}`, busy: S.busy,
     same: (to: string) => void choose(app, it, "same", to), separate: () => void choose(app, it, "separate"), split: () => void choose(app, it, "split"), later: () => void choose(app, it, "later") };
   const batch = it?.decision?.batch ?? null;
   const body = grp
@@ -240,14 +240,14 @@ export function mergeMain(app: App): TemplateResult {
     : wide
     ? bulkCard(bulk, { busy: S.busy, redraw: app.redraw, picked, pick: (x, v) => S.ck.set(x.id, v), one: (x) => here(app, { i: x.id }), go: () => void linkAll(app) })
     : !it
-    ? html`<div class="card mq-card"><div class="cb"><p><b>${done ? "아직 고른 건이 없습니다." : "남은 확인이 없습니다."}</b></p>
-      ${src === "diag" && !done ? html`<p class="note">[후보 찾기]를 누르면 아직 학생과 이어지지 않은 응시 가운데 명부에 같은 이름이 있는 것을 찾습니다.</p>` : nothing}</div></div>`
+    ? html`<div class="card mq-card"><div class="cb"><p><b>${done ? "아직 정한 건이 없습니다." : "남은 확인이 없습니다."}</b></p>
+      ${src === "diag" && !done ? html`<p class="note">[같은 이름 검색]을 누르면 아직 학생과 이어지지 않은 응시 가운데 명부에 같은 이름이 있는 것을 찾습니다.</p>` : nothing}</div></div>`
     : done
       ? doneCard(it, d.targets, { busy: S.busy, undo: () => void undoIt(app, it.id, src), block: S.blocked.get(it.id) ?? null, mate,
         batch: batch ? { n: items.filter((x) => x.decision?.batch === batch).length, undo: () => void undoBatch(app, batch) } : null })
       : (src === "diag" ? diagCard : compareCard)(it, opt!);
   return html`${hd}<div class="content mq" data-pick=${want || (wide && tab === "1") || (grp && tab === grp.grp) ? "1" : "0"}>
-    <aside class="mq-side" aria-label="건 목록">${seg}${sideList(rows, done ? "아직 고른 건이 없습니다." : "남은 확인이 없습니다.")}</aside>
+    <aside class="mq-side" aria-label="건 목록">${seg}${sideList(rows, done ? "아직 정한 건이 없습니다." : "남은 확인이 없습니다.")}</aside>
     <section class="mq-pane" aria-label="고른 건">
       <a class="btn sm mq-back" href=${here(app, { i: 0 })}>목록으로</a>
       ${slot(app)}${body}

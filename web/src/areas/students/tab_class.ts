@@ -45,7 +45,7 @@ function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
       ${c.status === "active" ? html`<span class="chip ok">수강 중</span>` : c.status === "paused" ? html`<span class="chip warn">휴회</span>` : html`<span class="chip">그만둠</span>`}
       ${c.course_active ? nothing : html`<span class="chip">쓰지 않는 과정</span>`}
       <div class="sp"></div>
-      ${can(app, "class", "editor") && c.status !== "left" ? html`<button class="btn sm" @click=${() => openMoveDialog({ course_id: c.course_id, student_id: SS.tabs.id, name: SS.detail?.student.name ?? "",
+      ${can(app, "class", "editor") && c.status !== "left" ? html`<button class="btn sm" @click=${() => openMoveDialog({ course_id: c.course_id, term_id: c.term_id, student_id: SS.tabs.id, name: SS.detail?.student.name ?? "",
         onDone: () => retryTab(app, SS.tabs.id, "cls") })}>반 옮기기·쉬기</button>` : nothing}
       <a class="btn sm" href=${go}>실전특강 화면에서 보기</a></div>
     <div class="cb">

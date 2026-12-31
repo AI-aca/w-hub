@@ -13,7 +13,7 @@ import { can } from "../../shell/app";
 import { NOT_MINE } from "./log";
 import { className, S, staffName, subjName } from "./state";
 import { kidCol, kidTh, schoolOf, schoolTd, WEEK_SORT } from "./kid_name";
-import { AREA, ATT_NONE, ATT_OPTS, attStyle, badOf, BOX_SEL, D, type Field, held, hwLine, KO, mark, ntWord, numStyle, type Pick, qKey, revAt, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, W, who } from "./week_state";
+import { AREA, ATT_NONE, ATT_OPTS, attStyle, badOf, BOX_SEL, D, type Field, held, hwLine, KO, mark, ntWord, numStyle, type Pick, qKey, revAt, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, W, wayLine, who } from "./week_state";
 
 const ATT_HINT = `‘${ATT_NONE}’은 아직 넣지 않은 칸이고 출석으로 셉니다`;
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
@@ -108,7 +108,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   };
   // 셈 안내는 마우스를 올리지 않아도(키보드 · 390) 보이게 표 아래 한 줄로(총괄 결정 12-20)
   const count = html`<p class="note" style="margin:var(--sp-2) 0 0" data-testid="week-note">${sh.fill.done}/${sh.fill.total}명 입력 · ${ATT_HINT} · ${hwLine(md)}</p>`;
-  const top = html`${lock ? html`<div class="callout warn" style="margin-bottom:var(--sp-3)">${lock}</div>` : nothing}`;
+  const top = html`${lock ? html`<div class="callout warn" style="margin-bottom:var(--sp-3)">${lock}</div>` : nothing}${md ? html`<p class="note" style="margin:0 0 var(--sp-2)" data-testid="week-way">${wayLine(md, nos.length > 0)}</p>` : nothing}`;
   // 카드의 칸 이름은 글(span)만 — 고르기 · 넣는 칸은 저마다 aria-label 이 있다. <label> 로 감싸면 고르기의 A~D 글이 칸 이름에 붙어 읽힘(uiux 영어_낱말 ABCD)
   if (card) {
     return html`${top}${ed ? nothing : html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 var(--sp-2)"><b>지금은 보기만 할 수 있습니다.</b> 고치려면 관리자에게 요청하세요.</div>`}

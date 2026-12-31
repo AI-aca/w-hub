@@ -9,7 +9,9 @@ import { conflictLook } from "./conflict_kit";
 import { expectBad, expectSaved, loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
-import { auditPrint } from "./print_audit";
+import { auditPrint, savedPdf } from "./print_audit";
+import { prPhoto } from "./pr_photo";
+import { linesInSvg, sameLines, takeSaved, watchSaved } from "./saved_lines";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -479,7 +481,8 @@ test("존칭·오타 검사 단추: 모의 AI 응답으로 정정 적용(anaCell
   await page.unroute("**/api");
 });
 
-test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 이름(배경을 묻지 않음)", async ({ page, request }) => {
+test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 이름(배경을 묻지 않음) · 저장한 것의 줄 꺾임 = 화면", async ({ page, request }) => {
+  await watchSaved(page);
   const ed = await token(request, "an-ed@test.kr");
   const sh = await call(request, ed, "anaSheet", key());
   // 표본은 실제로 넘칠 만큼 긴 글자(난이도·형태·유형 칸이 최대 너비 190·160·190px 까지 늘어남 → 고정 칸 합 792px):
@@ -530,11 +533,20 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
   const base0 = `${year}학년도_문항중_2학년_1학기_중간_수학`;
   expect(got[0].suggestedFilename()).toBe(`${base0}.png`);
   expect(readFileSync((await got[0].path())!).subarray(1, 4).toString("latin1")).toBe("PNG");
+  const png = await takeSaved(page);
+  expect(png.length, "그림 한 장").toBe(1);
+  await sameLines(page, png, "문항 리포트 그림");
+  expect(png[0].live.map((x) => x[0]), "표 머리 '번호' 는 한 줄").toContain("번호");
+  // 재는 셈이 흠을 잡는지: 그림 틀의 한국어 표시를 빼면 띄어쓰기가 있는 줄의 너비가 달라진다
+  const bare = await linesInSvg(page, png[0].svg.replace(' lang="ko"', ""));
+  expect(bare.filter((x, i) => Math.abs(x[1] - (png[0].live[i]?.[1] ?? 0)) > 1).length, "한국어 표시를 빼면 너비가 다른 줄이 생김").toBeGreaterThan(0);
   if (shots) await got[0].saveAs(`${shots}/an_png_문항리포트.png`); // 보기·인쇄 종이 사진과 나란히 보려고
-  await page.getByRole("button", { name: "PDF로 저장" }).click();
-  await expect.poll(() => got.length, { timeout: 30_000 }).toBe(2);
-  expect(got[1].suggestedFilename()).toBe(`${base0}.pdf`);
-  expect(readFileSync((await got[1].path())!).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  // [PDF로 저장]: 머리 단추도 보기 창 단추도 배경을 묻지 않고 보기 창 종이를 같은 이름으로(총괄 결정 12-30)
+  await savedPdf(page, page.getByRole("button", { name: "PDF로 저장" }), PRINT_OUT, "A_내신_문항리포트_머리단추", `${base0}.pdf`);
+  const pdf = await takeSaved(page);
+  expect(pdf.length, "PDF 쪽 그림").toBe(1);
+  // PDF 는 떼어 낸 사본을 찍어 화면 줄을 따로 재지 못한다 — 같은 종이인 [이미지로 저장]의 화면 줄과 견줌
+  await sameLines(page, [{ svg: pdf[0].svg, live: png[0].live }], "문항 리포트 PDF");
   // [보기·인쇄]: 종이 안 문항 표 = 화면 문항 표(칸 이름 · 차례 · 값이 같음)
   const rowsOf = (sel: string) => page.locator(sel).evaluate((t) => {
     const hs = [...t.querySelectorAll("thead th")].map((h) => (h.textContent ?? "").trim());
@@ -544,6 +556,8 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
   const pv = await paperOpen(page, page.getByRole("button", { name: "보기·인쇄" }), "문항 리포트", "an_paper_문항리포트");
   await expect(pv.locator(".paper-info")).toContainText("문항중 2학년 1학기 중간고사 · 수학");
   expect(await rowsOf("dialog.pv .paper table.rp-q")).toEqual(screen);
+  await savedPdf(page, pv.getByRole("button", { name: "PDF로 저장" }), PRINT_OUT, "A_내신_문항리포트_보기창", `${base0}.pdf`);
+  await prPhoto(page, 852, "question-report");
   await closePv(page);
 });
 

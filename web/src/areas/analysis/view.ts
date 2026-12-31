@@ -108,7 +108,7 @@ function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult)
     cond,
     chips: tab === "input" && isPicked && !E.loading && !E.err ? html`<span class="chip">${savedCount}문항</span>`
       // 내신 설정: 어느 센터에 들어가는지 안내는 본문 위가 아니라 제목 옆 [설명](항목 117 총괄 판정 msg_d25bb3d6a1a7)
-      : tab === "settings" && adm && A.boot!.centers.length > 1 && app.ws !== "yonsei" ? qtip(`과목·가져오기·학원 표시 이름은 제목 옆에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.`) : undefined,
+      : tab === "settings" && adm && A.boot!.centers.length > 1 && app.ws !== "yonsei" ? qtip(`과목·가져오기·학원 표시 이름은 제목 옆에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 전체 센터 공통입니다.`) : undefined,
     // 저장 표시는 내신 성적 입력 · 모의고사와 같은 자리(머리 단추들 바로 앞 — 요구 12). 문항 입력은 표시가 없을 때도 그 자리를 비워 둔다: 표시가 뜨는 순간 단추가 밀리거나 둘째 줄로 꺾이지 않게(전에는 그 때문에 표 위 줄에 두었음 — msg_8d4680aa2bfc)
     save: tab === "settings" && adm ? settingsSave(app) : inputOk && ed && !inReview() ? html`${paperSave(app)}` : undefined,
     // 문항 입력의 주된 일 = [시험지 사진·PDF 올려 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)

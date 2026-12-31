@@ -28,3 +28,5 @@ export function diagRecent(r: DatedRow, now: Date = new Date()): boolean {
   const d = diagDay(r);
   return !!d && d >= monthAgo(now);
 }
+/** 목록을 처음 열 때 '최근 1개월만'을 켤지: 최근 1개월 응시가 없고 그 앞에는 있으면 끈 채로 연다(빈 목록이 먼저 보이지 않게, 12-30). 사람이 칸을 누른 뒤에는 묻지 않는다 */
+export const recentOn = (rows: DatedRow[], now: Date = new Date()): boolean => !rows.length || rows.some((r) => diagRecent(r, now));

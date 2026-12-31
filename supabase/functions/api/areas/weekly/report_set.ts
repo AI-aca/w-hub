@@ -9,18 +9,17 @@ import { termOf } from "../../lib/scope.ts";
 import { fail, numIn, strIn, uuidIn } from "../../lib/util.ts";
 import { SCHOOL_NAMES, SCHOOLS } from "../../lib/weekly_admit.ts";
 import { logChanges } from "../../lib/class_change.ts";
-import { goneOf } from "../../lib/report_gone.ts";
 import { courseYear, yearMocks } from "../../lib/class_year.ts";
 import { sameNames, tagged } from "../../lib/same_name.ts";
 import { K_MAX, termPeriods } from "../../lib/report_periods.ts";
-import { type MockData, termMocks } from "../../lib/class_mock.ts";
+import { type MockData, oddFulls, termMocks } from "../../lib/class_mock.ts";
 import type { Carried, Session } from "../../lib/weekly_eval.ts";
 import { EV } from "../../lib/class_words.ts";
 import { novData } from "../class/report_more.ts";
 import { evalData, type TermPre, termPre, termRows, type XRow } from "./dashboard.ts";
 import { followsOf } from "./focus.ts";
 import { noneOf, badRounds, reportsOf, tchOf } from "../../lib/report_calc.ts";
-import { EDITED, foldedNos, MADE, mergePlan, mergeSets, moveTexts } from "../../lib/report_merge.ts";
+import { EDITED, MADE, mergePlan, mergeSets, moveTexts } from "../../lib/report_merge.ts";
 import { courseWeeks, dayOf, inTarget, kidsOf, pickedMocks, rangeLabel, type RSet, setOf, setsOf, type TermWeeks } from "../../lib/report_range.ts";
 
 type T = { id: number; course_id: number };
@@ -58,7 +57,10 @@ async function rangePre(tx: Tx, t: { id: number; course_id: number }, s: RSet, t
 /** 만든 리포트 하나의 반 자료(reportData 응답) */
 export async function setData(tx: Tx, ws: string, t: T, classId: number, s: RSet) {
   const terms = await courseWeeks(tx, t.course_id), term = terms.find((x) => x.id === t.id)!, on = dayOf(s, term), label = rangeLabel(terms, s);
-  const keep = s.class_on ? new Set(s.student_ids) : undefined, mocks = await pickedMocks(tx, ws, t, s.mock_ids), tch = await tchOf(tx, t.id, classId);
+  const keep = s.class_on ? new Set(s.student_ids) : undefined, mocks = await pickedMocks(tx, ws, t, s.mock_ids);
+  // 선생님 = 고른 범위 안에서 맡은 분(여러 학기면 그 학기들 모두). 모의고사만이면 수업 범위가 없어 기준일에 맡고 있던 분
+  const at = terms.indexOf(term), first = terms.findIndex((x) => x.id === s.from_term_id), only = s.mocks_only || !s.from_on || !s.to_on;
+  const tch = await tchOf(tx, terms.slice(only || first < 0 ? at : Math.min(first, at), at + 1).map((x) => x.id), classId, only ? on : s.from_on!, only ? on : s.to_on!);
   const saved = new Map((await tx`select student_id, body from class.reports where term_id = ${t.id} and k = ${s.no}`).map((x) => [x.student_id as string, x.body as string]));
   const mine = <K extends { student_id: string }>(xs: K[]) => xs.filter((x) => inTarget(s, x.student_id, classId)); // 반 평균 · 석차는 반 전체로 낸 뒤 고른 학생만 싣는다
   const rounds = mocks.map((x) => x.m.no), head = { ok: true, set: { no: s.no, name: s.name, mocks_only: s.mocks_only, label }, wins: [], k: s.no, saved: true, mockCount: rounds.length,
@@ -103,7 +105,8 @@ async function listOf(tx: Tx, ws: string, t: T) {
     tx`select s.id::text as id, s.name, s.name_no from people.students s join class.enrollments e on e.student_id = s.id where e.course_id = ${t.course_id} order by s.name, s.name_no`,
     courseYear(tx, t.course_id), termMocks(tx, t.id)]);
   const tags = await sameNames(tx, t.course_id), nameOf = new Map(names.map((x) => [x.id as string, tagged(tags, x.id as string, x.name as string)]));
-  const mocks = (await yearMocks(tx, ws, t, year, tm.map((m) => ({ no: m.no, assessment_id: m.assessment_id, on_date: m.date, has: true })))).map((m) => ({ id: m.assessment_id, year: m.school_year, round: m.mock_round, name: m.name, date: m.on_date, on: m.on, has: m.takers > 0 }));
+  const all = await yearMocks(tx, ws, t, year, tm.map((m) => ({ no: m.no, assessment_id: m.assessment_id, on_date: m.date, has: true }))), fulls = await oddFulls(tx, all.map((m) => m.assessment_id));
+  const mocks = all.map((m) => ({ id: m.assessment_id, year: m.school_year, round: m.mock_round, name: m.name, date: m.on_date, on: m.on, has: m.takers > 0, ...(fulls.has(m.assessment_id) ? { full: fulls.get(m.assessment_id)! } : {}) }));
   // 삭제하면 잃는 것(묻는 창): 고친 글이 있는 학생 수 · 총평 · 실행 계획 건수, 보낸 날을 적은 학생 수
   const edits = await tx`select term_id::int as term_id, k::int as k, count(distinct student_id) filter (where w <> 'sent')::int as n, count(*) filter (where w = 'text')::int as texts, count(*) filter (where w = 'plan')::int as plans,
       count(distinct student_id) filter (where w = 'sent')::int as sent
@@ -215,8 +218,8 @@ export default [
     },
   }),
 
-  /** 리포트 삭제(입력 권한 누구나): { term_id, no, ver, sure?, seen? }. 손으로 고친 총평 · 실행 계획이 있으면 먼저 { ask: 학생 수, texts, plans }(되살리는 길은 없고, 글 전체를 바뀐 내역에 학생마다 남긴다).
-   *  seen = 묻는 창에 적은 '학생|총평|계획' 수 — 그사이 글이 늘거나 줄었으면 지우지 않고 다시 묻는다. 발송 기록은 남긴다 */
+  /** 리포트 삭제(입력 권한 누구나): { term_id, no, ver }. 감추기만 한다(원장님 12-30, 0058) — 총평 · 실행 계획 · 명단 · 발송 기록은 그대로 남고,
+   *  관리 권한이 되살리거나 정말 삭제한다(report_trash.ts). 감춘 리포트에는 글도 저장되지 않는다(mustReport) */
   defineAction({
     name: "reportSetDelete", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
@@ -225,15 +228,9 @@ export default [
       const cur = await setOf(tx, t.id, no);
       if (!cur) return { ok: true, gone: true, ...(await listOf(tx, ws, t)) };
       if (cur.ver !== Number(body.ver)) return { ok: true, conflict: true, ...(await listOf(tx, ws, t)) };
-      await tx`select 1 from class.report_sets where term_id = ${t.id} and no = ${no} for update`; // 총평 · 실행 계획 저장(mustReport)이 끝난 뒤에 센다
-      const ks = [no, ...(await foldedNos(tx, ws, t.id, no))]; // 합칠 때 안 보이게 남긴 글도 같이(남겨 두면 화면에서 지울 길이 없다)
-      const gone = await goneOf(tx, t.id, no, ks), n = gone.length, texts = gone.reduce((x, g) => x + g.texts, 0), plans = gone.reduce((x, g) => x + g.plans, 0);
-      if (n && (body.sure !== true || (body.seen != null && body.seen !== `${n}|${texts}|${plans}`))) return { ok: true, ask: n, texts, plans };
-      await logChanges(tx, ws, me.email, gone.map((g) => ({ course_id: t.course_id, term_id: t.id, target: "report", kind: "delete", field: "all", student_id: g.student_id, ref_id: no, before: g.text, after: null, label: cur.name })));
-      await tx`delete from class.reports where term_id = ${t.id} and k = any(${ks}::int[])`;
-      await tx`delete from class.report_plans where term_id = ${t.id} and k = any(${ks}::int[])`;
-      await tx`delete from class.report_sets where term_id = ${t.id} and no = ${no}`;
-      await log(tx, me.email, "학생 리포트 삭제", { term_id: t.id, no, name: cur.name, edited: n, ...(n ? { texts, plans } : {}) }, ws, "scores_weekly");
+      await tx`update class.report_sets set deleted_at = now(), deleted_by = ${me.email}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where term_id = ${t.id} and no = ${no}`;
+      await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "report", kind: "delete", field: "hide", ref_id: no, before: cur.name, after: null, label: cur.name }]);
+      await log(tx, me.email, "학생 리포트 삭제", { term_id: t.id, no, name: cur.name }, ws, "scores_weekly");
       return { ok: true, ...(await listOf(tx, ws, t)) };
     },
   }),

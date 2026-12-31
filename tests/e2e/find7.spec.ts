@@ -98,11 +98,11 @@ test("생기부 다시 올리기(중2): 반영 학기는 빈 칸 · 앞서 올�
   await page.locator(".main").getByRole("button", { name: /^생기부 (다시 )?올리기$/ }).first().click({ timeout: 20_000 });
   const box = page.getByLabel("생기부 올리기"), st = box.getByLabel("반영 학기");
   await expect(st).toHaveValue("");
-  await expect(st.locator("option")).toHaveText(["고르세요", /1-2까지/, /2-1까지/, /2-2까지/, /3-1까지/]);
-  await expect(box.getByTestId("last-stage")).toHaveText(/^앞서 올린 생기부: 2-1까지 · \d{4}/);
+  await expect(st.locator("option")).toHaveText(["고르세요", /중1 2학기까지/, /중2 1학기까지/, /중2 2학기까지/, /중3 1학기까지/]);
+  await expect(box.getByTestId("last-stage")).toHaveText(/^앞서 올린 생기부: 중2 1학기까지 · \d{4}/);
   await page.waitForTimeout(600); // 창이 다 열린 뒤
   for (const w of SIZES) { await page.setViewportSize({ width: w, height: 897 }); await shot(page, `2_다시올리기_${w}`); }
-  await box.getByRole("button", { name: /^올리기만/ }).click();
+  await box.getByRole("button", { name: "올리기", exact: true }).click();
   await expect(box.getByRole("alert")).toHaveText("올릴 생기부의 학기를 고르세요.");
 });
 
@@ -116,7 +116,7 @@ for (const k of ["A", "B"] as const) test(`다른 학년도를 고른 채 생기
   for (const [menu, name] of [["record", "생기부"], ["essay", "자소서"], ["interview", "면접"], ["apply", "지원합격"]] as const) {
     await page.goto(`/#/${ws}/${menu}`);
     await expect(yr).toHaveValue(String(GY + 2));
-    await expect(box).toContainText(`${GY + 2}학년도에 없는 학생이 다른 학년도에 있습니다`);
+    await expect(box).toContainText("다른 해에 지원하는 학생은 따로 있습니다");
     const back = box.getByRole("button", { name: new RegExp(`^${GY + 1}학년도 · \\d+명 보기$`) });
     const n = Number((await back.innerText()).match(/(\d+)명/)![1]);
     for (const w of SIZES) { await page.setViewportSize({ width: w, height: 897 }); await fits(page); await shot(page, `3_${name}_${k}_${w}`); }

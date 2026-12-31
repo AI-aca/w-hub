@@ -549,6 +549,7 @@ test("사용 안내: 머리의 옛 [사용법 안내]는 없고(항목 117 — �
 test("첫 화면은 기록이 있는 가장 최근 시험(덧붙임 9-8): 주소에 시험이 없으면 2학기 기말(기록 있음)로 열림 · 주소에 시험이 있으면 그 시험", async ({ page, request }) => {
   const cid = S.cid as number;
   const e2 = (await call(request, S.owner, "naesinExamEnsure", { center_id: cid, school_year: year, semester: 2, period: "기말", subject: "수학" })).id;
+  S.e2 = e2;
   sql(`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name)
     select ${e2}, student_id, center_id, school_id, grade_at, score, status, teacher_name from assess.attempts where assessment_id = (select assessment_id from assess.attempts where score = 93.5 limit 1)`);
   await prepare(page);
@@ -571,6 +572,7 @@ test("첫 화면은 기록이 있는 가장 최근 시험(덧붙임 9-8): 주소
 });
 
 test("내신 표 정렬: 성적 통계 두 표 · 학생별 점수 · 우수자 명단과 학교별 — 점수는 높은 것부터, 이름은 가나다부터, 빈 값은 맨 아래, [처음 차례로]", async ({ page }) => {
+  if (S.e2) sql(`delete from assess.attempts where assessment_id = ${S.e2}`); // 바로 앞 시험이 1학기 중간 점수를 2학기 기말로 똑같이 옮겨 넣은 줄: 두면 '앞 시험보다'가 모두 0 이라 차례를 볼 수 없음
   await page.setViewportSize({ width: 1707, height: 897 });
   await open(page, "nr-adm@test.kr", "stats");
   await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click(); // 앞 시험이 기말에 넣은 600명과 섞이지 않게
@@ -615,10 +617,12 @@ test("내신 표 정렬: 성적 통계 두 표 · 학생별 점수 · 우수자 
   const sel = page.getByLabel("학교", { exact: true });
   await sel.selectOption((await sel.locator("option", { hasText: "결과중" }).getAttribute("value"))!);
   const stu = main.locator("table.nr-st");
-  await press(stu, "앞 시험보다", "descending", ["결과가", "결과나"]);
-  await press(stu, "앞 시험보다", "ascending", ["결과나", "결과가"]);
+  await expect(stu.locator("tbody")).toContainText("결과가");
+  const none = (await first(stu)).filter((x) => x.startsWith("많은")); // 앞 시험이 이 학교 기말에 넣은 학생: 견줄 앞 시험이 없어 어느 쪽 정렬이든 맨 아래(처음 차례 그대로)
+  await press(stu, "앞 시험보다", "descending", ["결과가", "결과나", ...none]);
+  await press(stu, "앞 시험보다", "ascending", ["결과나", "결과가", ...none]);
   await stu.locator("thead th").nth(2).click(); // 첫 시험(작년 2학기 기말) 점수
-  await expect.poll(() => first(stu)).toEqual(["결과나", "결과가"]);
+  await expect.poll(() => first(stu)).toEqual(["결과나", "결과가", ...none]);
   await shot(page, "79_내신_학생별점수_정렬");
   await prPhoto(page, 865, "naesin-student-sorted");
 });

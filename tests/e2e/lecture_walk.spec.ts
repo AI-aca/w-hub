@@ -167,7 +167,7 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   const confirm = page.locator("dialog[open]").last();
   if (await confirm.filter({ hasText: "덮어쓰기" }).isVisible().catch(() => false)) await press(confirm.getByRole("button", { name: "적용" }));
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
-  const homes = (await call(request, "rosterList", { course_id: S.course })).rows.map((r: J) => r.homeroom_staff_id);
+  const homes = (await call(request, "rosterList", { course_id: S.course, term_id: S.term })).rows.map((r: J) => r.homeroom_staff_id);
   expect(homes.filter(Boolean)).toHaveLength(6);
   await page.reload();
   await expect(page.getByLabel("담임 고르기", { exact: true })).toContainText("6", LOAD);

@@ -80,7 +80,9 @@ export function logsMain(app: App): TemplateResult {
     { key: "at", label: "시각", value: (r) => r.at, cell: (r) => dtcell(r.at) },
     // 누가: 계정 이름(이름이 없는 계정만 이메일). 이메일은 마우스를 올리면 보인다
     { key: "who", label: "누가", left: true, value: (r) => r.name || r.email, cell: (r) => html`<span class="log-who" title=${r.email}>${r.name || r.email}</span>` },
-    { key: "action", label: phone ? "무엇을 · 내용" : "무엇을", wrap: phone, value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>${r.workspace_id && !S.ws ? html`<div class="log-ws">${wsName(r.workspace_id)}</div>` : nothing}${phone ? html`<div class="log-detail-in">${detail(r)}</div>` : nothing}` },
+    { key: "action", label: phone ? "무엇을 · 내용" : "무엇을", wrap: phone, value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>${phone ? html`<div class="log-detail-in">${detail(r)}</div>` : nothing}` },
+    // 작업공간은 따로 한 칸(한 칸에 한 가지). 조건 줄에서 하나를 골랐으면 모든 줄이 같으므로 칸이 없다. 작업공간이 없는 기록(계정 등)은 빈칸
+    ...(S.ws ? [] : [{ key: "ws", label: "작업공간", value: (r: Log) => wsName(r.workspace_id) || null, cell: (r: Log) => html`<span class="log-ws">${wsName(r.workspace_id)}</span>` } as Col<Log>]),
     ...(phone ? [] : [{ key: "detail", label: "내용", wrap: true, value: (r: Log) => JSON.stringify(r.detail), cell: detail } as Col<Log>]),
   ];
   const narrow = ["who", "action", "detail"]; // 좁은 폭 차례(공용 표 opt.narrow): 누가(고정 칸) 다음 무엇을·내용, 시각은 뒤로(H5 — 내용은 무엇을과 같이 읽어야 뜻이 됨)
@@ -99,7 +101,7 @@ export function logsMain(app: App): TemplateResult {
   const count = rows ? html`<span class="chip" data-testid="log-count">${rows.length}건${S.more ? " 보는 중" : ""}</span>` : undefined;
   const moreBtn = rows && S.more ? html`<div class="log-more"><button class="btn" data-testid="log-more" ?disabled=${S.busy} @click=${() => loadLogs(app, true)}>
     ${S.busy ? "불러오는 중…" : "이전 기록 더 보기"}</button></div>` : nothing;
-  return html`${head({ title: "변경 기록", cond: bar, chips: count })}<div class="content">
-    <div class="card log-card">${rows ? table(rows, cols, S.t, { redraw: app.redraw, narrow, empty: S.more ? "이 구간에는 맞는 기록이 없습니다. [이전 기록 더 보기]를 눌러 더 앞의 기록을 찾아보세요." : "조건에 맞는 기록이 없습니다. 검색어·종류·기간을 바꿔 보세요." }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}
+  return html`${head({ title: "바뀐 내역", cond: bar, chips: count })}<div class="content">
+    <div class="card log-card">${rows ? table(rows, cols, S.t, { redraw: app.redraw, narrow, empty: S.more ? "지금까지 불러온 기록에는 없습니다. 더 앞의 기록은 아직 찾지 않았습니다. [이전 기록 더 보기]를 누르면 이어서 찾습니다." : "조건에 맞는 기록이 없습니다. 검색어·종류·기간을 바꿔 보세요." }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}
     ${moreBtn}</div></div>`;
 }

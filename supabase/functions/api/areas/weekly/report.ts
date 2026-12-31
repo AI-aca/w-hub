@@ -13,10 +13,12 @@ import { K_MAX, latestWin, termPeriods } from "../../lib/report_periods.ts";
 import { novData } from "../class/report_more.ts";
 import { pctOf, sumPct } from "../../lib/weekly_report.ts";
 import { round1 } from "../../lib/round1.ts";
-import { badRounds, noneOf, reportsOf, tchOf } from "../../lib/report_calc.ts";
+import { badRounds, noneOf, reportsOf, spanOf, tchOf } from "../../lib/report_calc.ts";
 import { badTook } from "../../lib/exam_calc.ts";
 import reportSets, { setData } from "./report_set.ts";
+import reportTrash from "./report_trash.ts";
 import { mustReport, setOf } from "../../lib/report_range.ts";
+import { kstToday } from "../../lib/week_score.ts";
 import { cutOf, evalData, examWorld, termPre } from "./dashboard.ts";
 import { followsOf } from "./focus.ts";
 import { EV } from "../../lib/class_words.ts";
@@ -38,7 +40,7 @@ async function oldCut(tx: Tx, termId: number) {
 }
 
 export default [
-  ...reportSets,
+  ...reportSets, ...reportTrash,
   /** 리포트(차수 k): 한 반 학생 모두의 리포트 자료. k 없으면 점수가 들어온 가장 최근 기간(latestWin). 모의가 3회 미만이면 차수가 없다. */
   defineAction({
     name: "reportData", who: { area: "scores_weekly", need: "viewer" },
@@ -58,7 +60,9 @@ export default [
       const nov = TP.list.find((p) => p.no === 0);
       if (nov && (body.k === 0 || body.k === "0")) {
         // 11월 진단(기간 0): 학기 평가와 따로 — report_nov.ts
-        const tch = await tchOf(tx, t.id, classId);
+        // 모의고사만 보는 리포트라 수업 범위가 없다 — 마지막 시험 날에 맡고 있던 선생님
+        const [m] = await tx`select max(date)::text as d from assess.assessments where id = any(${nov.ids}::bigint[])`, day = (m?.d as string | null) ?? kstToday();
+        const tch = await tchOf(tx, [t.id], classId, day, day);
         const saved0 = new Map((await tx`select student_id, body from class.reports where term_id = ${t.id} and k = 0`).map((x) => [x.student_id as string, x.body as string]));
         const N = await novData(tx, ws, t, classId, nov.ids, tch, saved0);
         return { ok: true, nov: true, wins: kwins, k: 0, win: null, periods, saved: TP.saved, mockCount: W.rounds.length, ...N };
@@ -69,8 +73,9 @@ export default [
       const RR = TP.saved ? R : undefined, pname = TP.saved ? TP.list.find((p) => p.no === k)?.name : undefined;
       const d = await evalData(tx, t.id, t.course_id, classId, { upto: w.upto, pre: P });
       const follows = await followsOf(tx, t.id) as unknown as { student_id: string; on_date: string; kind: string }[];
-      const saved = new Map((await tx`select student_id, body from class.reports where term_id = ${t.id} and k = ${k}`).map((x) => [x.student_id as string, x.body as string]));
-      const tch = await tchOf(tx, t.id, classId);
+      const saved = new Map((await tx`select student_id, body from class.reports r where term_id = ${t.id} and k = ${k}
+        and not exists (select 1 from class.report_sets s where s.term_id = r.term_id and s.no = r.k and s.deleted_at is not null)`).map((x) => [x.student_id as string, x.body as string])); // 삭제한(감춘) 리포트의 글이 같은 번호의 기간에 섞이지 않게
+      const tch = await tchOf(tx, [t.id], classId, ...spanOf(kwins, w));
       const reports = await reportsOf(tx, ws, { t, d, W, R, RR, k, pname, saved, tch, wins, follows });
       return {
         ok: true, wins: kwins, k, win: w, students: d.rows.map((r) => { const has = reports.some((x) => x.student_id === r.student_id); return { student_id: r.student_id, name: r.name, has, ...noneOf(W, R, r.student_id, has) }; }),

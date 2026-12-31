@@ -39,10 +39,10 @@ export function qSetupGo(app: App): TemplateResult {
     : html`자소서 설정 권한이 있는 분이 '${card}'에 넣으면 씁니다.`;
 }
 const Q = { ws: "", head: "", data: null as Resp | null, err: "", loading: false, year: "all", edit: null as Edit | null, busy: false, more: false, msg: "", notice: "", nBusy: false, nMsg: "", nBad: false };
-// 고친 문자 추가 안내(머리말 포함)를 두고 다른 화면 · 다른 작업공간 · 로그아웃 · 새로 고침: 공용 떠날 때 묻기. 보내는 중이면 답을 기다린다
+// 고친 학생에게 보낼 문자 글(앞글 포함)을 두고 다른 화면 · 다른 작업공간 · 로그아웃 · 새로 고침: 공용 떠날 때 묻기. 보내는 중이면 답을 기다린다
 const SW = saveWait();
 guardLeave({ dirty: () => !!Q.data && (Q.notice !== Q.data.sms_notice || Q.head !== (Q.data.sms_head ?? "")), leaves: (old, now) => old.split("?")[0] !== now.split("?")[0],
-  discard: () => { Q.notice = Q.data?.sms_notice ?? ""; Q.head = Q.data?.sms_head ?? ""; SW.drop(); }, saving: SW.now, msg: "저장하지 않은 문자 추가 안내가 있습니다. 옮기면 고친 내용이 없어집니다." });
+  discard: () => { Q.notice = Q.data?.sms_notice ?? ""; Q.head = Q.data?.sms_head ?? ""; SW.drop(); }, saving: SW.now, msg: "저장하지 않은 학생에게 보낼 문자 글이 있습니다. 옮기면 고친 내용이 없어집니다." });
 /** 설정 화면 저장 표시(머리 오른쪽 끝, 화면_기준 4-5): 마지막으로 누른 저장의 결과 */
 export const SV = { st: "" as SaveSt, msg: "" };
 export const setSaveState = () => saveState(SV.st, { detail: SV.msg });
@@ -76,7 +76,7 @@ function essayCard(app: App): TemplateResult {
   return html`<div class="card" aria-label=${`${K()}별 자소서 문항 및 글자 수`}><div class="ch"><h3>${K()}별 자소서 문항 및 글자 수</h3></div><div class="cb">
     <p class="note" style="margin:0 0 8px">적용 학년도가 비면 모든 학년도에 쓰는 기본 문항입니다.</p>
     <div class="kindbar" style="margin:0 0 8px"><div class="seg" role="tablist" aria-label="적용 학년도 거르기">${tab("all", "전체")}${tab("base", "기본(모든 학년도)")}${years.map((y) => tab(String(y), `${y}학년도`))}</div></div>
-    <div class="tbox"><table class=${wide ? "t many" : "t"}><thead><tr><th>${K()}명</th><th>적용 학년도</th><th>공백</th><th>문항</th><th>고친 때</th><th>고친 사람</th>${wide ? html`<th>고치기</th><th>삭제</th>` : nothing}</tr></thead>
+    <div class="tbox"><table class=${wide ? "t many" : "t"}><thead><tr><th>${K()}명</th><th>적용 학년도</th><th>띄어쓰기</th><th>문항</th><th>고친 때</th><th>고친 사람</th>${wide ? html`<th>고치기</th><th>삭제</th>` : nothing}</tr></thead>
       <tbody>${list.length ? list.map((s) => html`<tr><td><b>${s.school_name}</b></td><td>${s.school_year ?? "기본"}</td><td>${s.include_spaces ? "포함" : "제외"}</td>
         <td>${s.questions.length}개</td><td>${dtcell(s.updated_at)}</td><td>${s.by_name || "-"}</td>
         ${wide ? html`<td><button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 고치기`} ?disabled=${Q.busy} @click=${() => openEdit(app, s)}>고치기</button></td>
@@ -109,20 +109,20 @@ function editor(app: App): TemplateResult {
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       ${txt(`${K()}명`, e.name, (x) => { e.name = x; }, { max: 60 })}
       ${txt("적용 학년도", e.year, (x) => { e.year = x; }, { w: "120px", type: "number" })}
-      <label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" .checked=${live(e.spaces)} @change=${(ev: Event) => { e.spaces = (ev.target as HTMLInputElement).checked; }}>공백 포함 계산</label>
+      <label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" .checked=${live(e.spaces)} @change=${(ev: Event) => { e.spaces = (ev.target as HTMLInputElement).checked; }}>띄어쓰기도 글자 수로 셈</label>
     </div>
     ${e.qs.map((q, i) => html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;display:grid;grid-template-columns:minmax(0,1fr);gap:6px">
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>${i + 1}.</b>
-        ${txt(`${i + 1}번 항목명`, q.label, (x) => { q.label = x; })}
+        ${txt(`${i + 1}번 문항 이름`, q.label, (x) => { q.label = x; })}
         ${txt(`${i + 1}번 글자 수`, q.limit, (x) => { q.limit = x; }, { w: "110px", type: "number" })}
         <button class="btn sm" aria-label=${`${i + 1}번 문항 빼기`} ?disabled=${e.qs.length < 2} @click=${() => { e.qs.splice(i, 1); rd(app); }}>빼기</button></div>
       <textarea ${grow()} class="adm-ta" aria-label=${`${i + 1}번 문항 내용`} placeholder="문항 내용" data-max="3000" .value=${live(q.content)} @input=${(ev: Event) => { q.content = (ev.target as HTMLTextAreaElement).value; }}></textarea>
       ${q.details.map((d, j) => html`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-left:18px">└
-        ${txt(`${i + 1}번 소문항 ${j + 1} 제목`, d.title, (x) => { d.title = x; }, { max: 200 })}
-        ${txt(`${i + 1}번 소문항 ${j + 1} 글자 수`, d.limit, (x) => { d.limit = x; }, { w: "110px", type: "number" })}
-        <button class="btn sm" aria-label=${`${i + 1}번 소문항 ${j + 1} 빼기`} @click=${() => { q.details.splice(j, 1); rd(app); }}>빼기</button></div>`)}
-      <div><button class="btn sm" @click=${() => { q.details.push({ title: "", limit: "" }); rd(app); }}>+ 상세 추가</button>
-        ${q.details.length ? html`<span class="note">문항 글자 수를 비우면 소문항 글자 수를 더한 값이 됩니다.</span>` : nothing}</div>
+        ${txt(`${i + 1}번 작은 문항 ${j + 1} 제목`, d.title, (x) => { d.title = x; }, { max: 200 })}
+        ${txt(`${i + 1}번 작은 문항 ${j + 1} 글자 수`, d.limit, (x) => { d.limit = x; }, { w: "110px", type: "number" })}
+        <button class="btn sm" aria-label=${`${i + 1}번 작은 문항 ${j + 1} 빼기`} @click=${() => { q.details.splice(j, 1); rd(app); }}>빼기</button></div>`)}
+      <div><button class="btn sm" @click=${() => { q.details.push({ title: "", limit: "" }); rd(app); }}>+ 작은 문항 추가</button>
+        ${q.details.length ? html`<span class="note">문항 글자 수를 비우면 작은 문항 글자 수를 더한 값이 됩니다.</span>` : nothing}</div>
     </div>`)}
     <div><button class="btn sm" ?disabled=${e.qs.length >= 20} @click=${() => { e.qs.push({ label: "", content: "", limit: "", details: [] }); rd(app); }}>+ 문항 추가</button></div>
     ${Q.msg ? html`<div class="note" role="alert" style="color:var(--bad)">${Q.msg}</div>` : nothing}${moreNote(Q.more)}
@@ -135,9 +135,9 @@ async function save(app: App): Promise<void> {
   if (!e) return;
   const labels = e.qs.map((q) => q.label.trim().replace(/\s+/g, " "));
   const gone = e.old.filter((l) => !labels.includes(l));
-  if (gone.length && !await ask("항목명 확인", `항목명이 바뀌거나 빠진 문항이 있습니다: ${gone.join(", ")}\n학생이 이미 쓴 자소서는 바뀌기 전 항목명에 남고('지금 문항에 없음'으로 보임), 새 항목명에는 이어지지 않습니다. 저장할까요?`, "저장")) return;
+  if (gone.length && !await ask("문항 이름 확인", `문항 이름이 바뀌거나 빠진 문항이 있습니다: ${gone.join(", ")}\n학생이 이미 쓴 자소서는 바뀌기 전 문항 이름에 남고('설정에서 없어진 문항'으로 보임), 새 문항 이름에는 이어지지 않습니다. 저장할까요?`, "저장")) return;
   const hit = limitHit(e);
-  if (hit && !await ask("글자 수 바꾸기", `${hit}\n이미 쓴 글은 그대로이고, 글자 수 현황 · 넘음 표시 · AI 도움받기 기준이 새 글자 수로 바뀝니다. 저장할까요?`, "저장")) return;
+  if (hit && !await ask("글자 수 바꾸기", `${hit}\n이미 쓴 글은 그대로이고, 쓴 글자 수 · 넘음 표시 · AI 의견 받기 기준이 새 글자 수로 바뀝니다. 저장할까요?`, "저장")) return;
   const more = typedMore(() => [e.name, e.year, e.spaces, e.qs]);
   Q.busy = true; Q.msg = ""; Q.more = false; svSet("saving"); rd(app);
   try {
@@ -168,7 +168,7 @@ function limitHit(e: Edit): string {
     const a = qLim(was.limit_chars, was.details.map((d) => d.limit_chars)), b = qLim(num(q.limit), q.details.map((d) => num(d.limit)));
     if (a === b && old.include_spaces === e.spaces) return [];
     const over = (lim: number, sp: boolean) => (lim > 0 ? ls.filter(([x, y]) => (sp ? x : y) > lim).length : 0);
-    const how = [a !== b ? `글자 수 ${a || "제한 없음"} → ${b || "제한 없음"}` : "", old.include_spaces !== e.spaces ? `공백 ${old.include_spaces ? "포함" : "제외"} → ${e.spaces ? "포함" : "제외"}` : ""].filter(Boolean).join(" · ");
+    const how = [a !== b ? `글자 수 ${a || "제한 없음"} → ${b || "제한 없음"}` : "", old.include_spaces !== e.spaces ? `띄어쓰기 ${old.include_spaces ? "포함" : "제외"} → ${e.spaces ? "포함" : "제외"}` : ""].filter(Boolean).join(" · ");
     return [`· ${label}(${how}): 이미 쓴 자소서 ${ls.length}건 가운데 새 글자 수를 넘는 것 ${over(b, e.spaces)}건(지금은 ${over(a, old.include_spaces)}건)`];
   });
   return lines.join("\n");
@@ -182,15 +182,15 @@ async function remove(app: App, s: School): Promise<void> {
 
 function smsCard(app: App): TemplateResult {
   const max = Q.data!.sms_max, wide = admWide(app);
-  return html`<div class="card" aria-label="문자 추가 안내"><div class="ch"><h3>문자 추가 안내</h3></div><div class="cb" style="display:grid;gap:8px">
-    <p class="note" style="margin:0">지원·합격 › 합격·링크 목록의 [문자] 단추로 복사하는 배포용 문자 가운데에 들어가는 글입니다. 비우면 그 줄은 빠집니다.</p>
-    ${Q.data!.sms_head_max !== undefined ? html`<label class="fld"><span>문자 머리말(맨 위 [ ] 안 글자, 비우면 머리말 줄 없음)</span>
-      <input aria-label="문자 머리말" data-max=${Q.data!.sms_head_max} ?disabled=${!wide} .value=${live(Q.head)} @input=${(e: Event) => { Q.head = (e.target as HTMLInputElement).value; app.redraw(); }}></label>` : nothing}
-    <textarea ${grow()} class="adm-ta" aria-label="문자 추가 안내" style="min-height:calc(var(--fs-m) * 1.5 * 4 + var(--sp-dense) * 2 + 2px)" data-max=${max} ?readonly=${!wide} .value=${live(Q.notice)} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
+  return html`<div class="card" aria-label="학생에게 보낼 문자 글"><div class="ch"><h3>학생에게 보낼 문자 글</h3></div><div class="cb" style="display:grid;gap:8px">
+    <p class="note" style="margin:0">지원·합격 › 지원 결과 목록의 [문자] 단추로 복사하는 문자 가운데에 들어가는 글입니다. 비우면 그 줄은 빠집니다.</p>
+    ${Q.data!.sms_head_max !== undefined ? html`<label class="fld"><span>문자 첫 줄(맨 위 [ ] 안 글자, 비우면 머리말 줄 없음)</span>
+      <input aria-label="문자 첫 줄" data-max=${Q.data!.sms_head_max} ?disabled=${!wide} .value=${live(Q.head)} @input=${(e: Event) => { Q.head = (e.target as HTMLInputElement).value; app.redraw(); }}></label>` : nothing}
+    <textarea ${grow()} class="adm-ta" aria-label="학생에게 보낼 문자 글" style="min-height:calc(var(--fs-m) * 1.5 * 4 + var(--sp-dense) * 2 + 2px)" data-max=${max} ?readonly=${!wide} .value=${live(Q.notice)} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
     <div class="note">${Q.notice.length} / ${max}자</div>
     <details><summary class="note">문자 미리 보기(가상 이름·주소)</summary><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${smsText("센터", "학생", "https://…?student=…", Q.notice, Q.data!.sms_head_max !== undefined ? { head: Q.head } : undefined, app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "")}</pre></details>
     ${Q.nMsg ? html`<div class=${Q.nBad || Q.nMsg === MORE ? "callout al-in" : "note"} role=${Q.nBad ? "alert" : "status"}>${Q.nMsg}</div>` : nothing}
-    ${wide ? html`<div><button class="btn pri" ?disabled=${Q.nBusy} @click=${() => saveNotice(app)}>저장</button></div>` : wideNote("문자 추가 안내")}
+    ${wide ? html`<div><button class="btn pri" ?disabled=${Q.nBusy} @click=${() => saveNotice(app)}>저장</button></div>` : wideNote("학생에게 보낼 문자 글")}
   </div></div>`;
 }
 /** 문자 안내 저장(SV5): 읽은 시각(base_at, 아직 저장한 적 없으면 빈 글자)을 보낸다. 거절(403·409)되면 서버 글을 다시 읽어 칸을 되돌리고 알린다 */
@@ -202,14 +202,14 @@ async function saveNotice(app: App): Promise<void> {
     const r = await api<{ notice: string; updated_at: string }>("admSmsNoticeSave", { notice: Q.notice, base_at: Q.data!.updated_at ?? "", ...(Q.data!.sms_head_max !== undefined ? { head: Q.head } : {}) });
     const kept = more(); // 저장하는 동안 더 쓴 글은 칸에 그대로 둔다
     if (!kept) Q.notice = r.notice;
-    Q.data!.sms_notice = r.notice; if (Q.data!.sms_head_max !== undefined) Q.data!.sms_head = head; Q.data!.updated_at = r.updated_at; Q.nMsg = kept ? MORE : "저장했습니다."; svSet(kept ? "" : "saved", "문자 추가 안내를 저장했습니다."); done(true);
+    Q.data!.sms_notice = r.notice; if (Q.data!.sms_head_max !== undefined) Q.data!.sms_head = head; Q.data!.updated_at = r.updated_at; Q.nMsg = kept ? MORE : "저장했습니다."; svSet(kept ? "" : "saved", "학생에게 보낼 문자 글을 저장했습니다."); done(true);
   } catch (e) {
     done(false);
     svSet("failed", errMsg(e)); Q.nBad = true;
     if (rejected(e)) {
       Q.notice = Q.data!.sms_notice; Q.head = Q.data!.sms_head ?? ""; // 먼저 마지막으로 받은 서버 글로(다시 읽기도 막혀도 거절된 글이 칸에 남지 않게)
       if ((e as ApiError).status === 409) await load(app); // 권한이 빠진(403) 때는 다시 읽어도 막히므로 되돌리기만
-      Q.nMsg = (e as ApiError).status === 409 ? "다른 분이 문자 추가 안내를 먼저 고쳤습니다. 덮어쓰지 않고 최신 글을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요." : errMsg(e);
+      Q.nMsg = (e as ApiError).status === 409 ? "다른 분이 학생에게 보낼 문자 글을 먼저 고쳤습니다. 덮어쓰지 않고 최신 글을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요." : errMsg(e);
     } else Q.nMsg = errMsg(e);
   }
   Q.nBusy = false; app.redraw();

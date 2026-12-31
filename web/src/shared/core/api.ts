@@ -50,7 +50,7 @@ export function api<T = Record<string, unknown>>(action: string, body: Record<st
   const same = key ? inFlight.get(key) : undefined;
   // '저장이 끝난 뒤에는 합치지 않음'은 읽기에만 — 같은 내용의 저장 둘은 그사이 다른 저장이 끝났어도 합친다(#161 세 번째 확인 검수 L5: 입력 칸 Enter 처럼 누름으로 잡히지 않는 저장이 두 번 나가지 않게)
   if (same && (same.gen === savesDone || !isReadAction(action))) return same.p as Promise<T>;
-  const p = send<T>(action, body);
+  const p = send<T>(action, body, key);
   // 저장이면 끝날 때 센다 — 부른 쪽의 await 뒤 코드(다시 읽기)보다 먼저 돌도록 여기서 먼저 붙인다
   if (!isReadAction(action)) { const n = () => { savesDone++; }; void p.then(n, n); }
   if (key) {
@@ -62,10 +62,10 @@ export function api<T = Record<string, unknown>>(action: string, body: Record<st
   return p;
 }
 
-async function send<T>(action: string, body: Record<string, unknown>): Promise<T> {
+async function send<T>(action: string, body: Record<string, unknown>, key: string): Promise<T> {
   // 그만두기([그만두기], net.ts) 또는 60초 시간 넘김으로 끊는다
   const stop = new AbortController();
-  const net = begin(() => stop.abort(), action);
+  const net = begin(() => stop.abort(), action, false, key);
   try {
     const r = await call<T>(action, body, stop);
     done(net, notSaved(r as Record<string, unknown>));
