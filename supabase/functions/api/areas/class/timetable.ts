@@ -3,7 +3,7 @@ import { followDays, followed, holdCourse } from "../../lib/class_follow.ts";
 import { weekNoFor } from "../../lib/week_no.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { hhmm, refsOf, sameVer, termOf, timesIn, ymdDate } from "../../lib/scope.ts";
 import { sameNames } from "../../lib/same_name.ts";
@@ -14,7 +14,7 @@ const DEL_STALE = "그사이 다른 분이 이 줄이나 반 칸을 고쳐 삭�
 /** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
 const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? 0 : numIn(v, what));
 import { type Change, diffs, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
-import { CELL_FIELDS, cellChanges, type CellSnap, cellsSnap, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow } from "../../lib/class_tt.ts";
+import { CELL_FIELDS, cellChanges, type CellSnap, cellsSnap, followWeek, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow, weekKey } from "../../lib/class_tt.ts";
 import cells from "./cells.ts";
 import { nextWait } from "./next.ts";
 import { labelAfter, weekPlans, WEEKS_MAX } from "../../lib/week_label.ts";
@@ -208,27 +208,27 @@ export default [
       const v = { weekday: wd, start_t: hhmm(body.start_t), end_t: hhmm(body.end_t) };
       timesIn(v.start_t, v.end_t);
       let id = rowId(body.id, "시간대");
-      const given = !id || body.cells !== undefined;
-      const cells = given ? await cellsOf(tx, ws, t.course_id, body.cells) : [];
+      // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 시간대가 있으면 또 만들지 않는다(lib/resend.ts). 답을 못 받고 값을 고쳐 보냈으면 그 줄을 고친다(rs.fix). 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
+      const rs = id ? null : await resendOf(tx, ws, "slotSave", body.client_key, me.email, body.was_keys);
+      const [old] = rs?.had ? await tx`select ver from class.slots where id = ${Number(rs.had)} and term_id = ${t.id} for update` : [];
+      if (old && !rs!.fix) return { ...(await termData(tx, t.id)), again: true };
+      if (old) { sameAsSent(old.ver, rs!); id = Number(rs!.had); }
+      const given = !id || body.cells !== undefined, cells = given ? await cellsOf(tx, ws, t.course_id, body.cells) : [];
       const sc = given ? await teacherScope(tx, ws, me, access, { term_id: t.id }) : null;
       let was: Record<string, unknown> | null = null, wasCells = new Map();
       if (id) {
         const [s] = await tx`select ver from class.slots where id = ${id} and term_id = ${t.id} for update`;
         if (!s) fail("없는 시간대입니다.", 404, "not_found");
-        sameVer(s.ver, body.ver);
+        if (!old) sameVer(s.ver, body.ver);
         was = await slotRow(tx, id); wasCells = await cellsSnap(tx, "slot", id);
         if (sc) mustOwnCells(sc.staff, wasCells, cells);
         await tx`update class.slots set ${tx(v)}, ver = ver + 1 where id = ${id}`;
         if (given) await tx`delete from class.slot_cells where slot_id = ${id}`;
       } else {
         if (sc) mustOwnCells(sc.staff, new Map(), cells);
-        // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 시간대가 있으면 또 만들지 않는다(lib/resend.ts)
-        const rs = await resendOf(tx, ws, "slotSave", body.client_key, me.email);
-        // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
-        if (rs.had && (await tx`select 1 from class.slots where id = ${Number(rs.had)} and term_id = ${t.id}`).length) return { ...(await termData(tx, t.id)), again: true };
         [{ id }] = await tx`insert into class.slots ${tx({ ...v, term_id: t.id })} returning id::int as id`;
-        await rs.keep(id!);
       }
+      await rs?.keep(id!, old ? old.ver + 1 : 1);
       for (const c of cells) await tx`insert into class.slot_cells ${tx({ ...c, slot_id: id })}`;
       await log(tx, me.email, "시간표 요약 저장", { term_id: t.id, slot_id: id }, ws, "class");
       // 바뀐 내역(0020): 줄(요일·시각)과 반 칸마다(보기만 — 시간표 기록은 되돌리기 없음)
@@ -320,8 +320,8 @@ export default [
       const was0 = String(was?.week_label ?? "");
       if (was0.trim() && v.week_label && was0 !== v.week_label
         && !(await tx`select 1 from class.sessions where term_id = ${t.id} and week_label = ${was0} limit 1`).length) await renameWeek(tx, ws, me.email, t, was0, v.week_label);
-      await ensureWeek(tx, ws, me.email, t, v.week_label); // 이 주차가 진도에 없으면 같이 만든다(새 회차 · 이름 바꾸기 모두)
-      await fillWeekId(tx, [id!, ...others]);
+      if (was?.kind === "class" && kind === "class") await followWeek(tx, t.id, weekKey(was0, was.on_date), weekKey(v.week_label, v.on_date), [id!, ...others]); // 만든 리포트의 시작 주 · 끝 주도 새 이름으로
+      await ensureWeek(tx, ws, me.email, t, v.week_label); await fillWeekId(tx, [id!, ...others]); // 이 주차가 진도에 없으면 같이 만든다(새 회차 · 이름 바꾸기 모두)
       for (const c of cells) {
         await tx`insert into class.session_cells ${tx({ ...c, session_id: id })}
                  on conflict (session_id, class_id) do update set subject_id = excluded.subject_id, staff_id = excluded.staff_id, note = excluded.note`;

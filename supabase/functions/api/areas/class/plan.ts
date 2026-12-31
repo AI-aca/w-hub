@@ -1,6 +1,6 @@
 // 수업: 진도(주차 × 과목 × 반)와 업무 일정
 import { log } from "../../lib/audit.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, str, strIn } from "../../lib/util.ts";
@@ -11,7 +11,7 @@ import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { type Change, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 import { fillWeekIdTerm, renameWeek, termData } from "./timetable.ts";
-import { sessionLabel, sessionRow } from "../../lib/class_tt.ts";
+import { followWeek, sessionLabel, sessionRow } from "../../lib/class_tt.ts";
 import { weekNoFor } from "../../lib/week_no.ts";
 
 /** currSave 의 본체(되돌리기 areas/class/log.ts 도 같은 길 — kind "undo"). access = 수업 영역 권한 */
@@ -110,6 +110,7 @@ export default [
           if (mine) {
             const ids = ss.map((s) => s.id as number);
             await tx`update class.sessions set week_label = ${label}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = any(${ids}::bigint[])`;
+            await followWeek(tx, t.id, old.trim(), label.trim(), ids); // 만든 리포트의 시작 주 · 끝 주도 새 이름으로
             const list: Change[] = [];
             for (const s of ids) list.push({ course_id: t.course_id, term_id: t.id, target: "session", kind: "edit", session_id: s, field: "week_label", before: old, after: label, label: sessionLabel(await sessionRow(tx, s)) });
             await logChanges(tx, ws, me.email, list);
@@ -174,11 +175,13 @@ export default [
         sameVer(e.ver, body.ver);
         await tx`update calendar.events set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${eid}`;
       } else {
-        const rs = await resendOf(tx, ws, "eventSave", body.client_key, me.email); // 다시 보내기(항목 128): 같은 열쇠면 일정을 또 만들지 않는다
+        const rs = await resendOf(tx, ws, "eventSave", body.client_key, me.email, body.was_keys); // 다시 보내기(항목 128): 같은 열쇠면 일정을 또 만들지 않는다. 답을 못 받고 값을 고쳐 보냈으면 앞서 들어간 줄을 고친다
         // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
-        if (rs.had && (await tx`select 1 from calendar.events where id = ${Number(rs.had)} and term_id = ${t.id}`).length) return { ...(await termData(tx, t.id)), again: true };
-        const [e] = await tx`insert into calendar.events ${tx({ ...v, workspace_id: ws, course_id: t.course_id, term_id: t.id, created_by: me.email })} returning id::int as id`;
-        await rs.keep(e.id as number);
+        const [old] = rs.had ? await tx`select ver from calendar.events where id = ${Number(rs.had)} and term_id = ${t.id} for update` : [];
+        if (old && !rs.fix) return { ...(await termData(tx, t.id)), again: true };
+        if (old) sameAsSent(old.ver, rs);
+        const [e] = old ? await tx`update calendar.events set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${Number(rs.had)} returning id::int as id, ver` : await tx`insert into calendar.events ${tx({ ...v, workspace_id: ws, course_id: t.course_id, term_id: t.id, created_by: me.email })} returning id::int as id, ver`;
+        await rs.keep(e.id as number, e.ver as number);
       }
       await log(tx, me.email, "업무 일정 저장", { term_id: t.id, on_date: v.on_date }, ws, "class");
       return await termData(tx, t.id);
