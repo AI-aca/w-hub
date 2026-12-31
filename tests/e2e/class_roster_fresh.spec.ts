@@ -72,11 +72,19 @@ test("반 옮기기 → 보던 주에서 바로 빠짐 · 휴회 → 보던 주�
   await week(page); await expect(kid(page, "가상바꿈")).toHaveCount(0);
   await (await line(page, "가상쉼")).getByRole("button", { name: /^반 옮기기·쉬기/ }).click();
   await top(page).getByRole("tab", { name: "휴회 · 복귀" }).click();
-  await top(page).getByLabel("휴회 시작 날").fill(day(-5)); await top(page).getByRole("button", { name: "휴회", exact: true }).click();
+  await top(page).getByLabel("휴회 시작 날").fill(day(-5)); await top(page).getByRole("button", { name: "휴회 넣기", exact: true }).click();
   await expect(top(page).getByTestId("move-now-status")).toContainText("휴회 중");
   await top(page).locator(".df").getByRole("button", { name: "닫기" }).click(); await shut(page);
   await week(page); await expect(kid(page, "가상쉼")).toContainText("휴회");
   await shot(page, "1_휴회뒤_보던주");
+  // 학생 한 명 화면에서 거두고 돌아와도 같음
+  await page.goto(`/#/${WS}/students/${S.kid.가상쉼}/class`);
+  await page.getByRole("button", { name: /반 옮기기·쉬기/ }).first().click();
+  await top(page).getByRole("tab", { name: "휴회 · 복귀" }).click();
+  await top(page).getByRole("button", { name: `${day(-5)} 휴회 거두기` }).click(); await top(page).getByRole("button", { name: "거두기" }).click();
+  await expect(top(page)).toContainText("휴회한 적이 없습니다");
+  await top(page).locator(".df").getByRole("button", { name: "닫기" }).click(); await shut(page);
+  await week(page); await expect(kid(page, "가상쉼")).toHaveCount(1); await expect(kid(page, "가상쉼")).not.toContainText("휴회");
 });
 
 test("보던 주에서 친 것은 다른 화면에 다녀와도 그대로", async ({ page }) => {
