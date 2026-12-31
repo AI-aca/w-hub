@@ -239,7 +239,7 @@ export const sendsEdit = (app: App): boolean => can(app, "class", "editor") && (
 /** 발송 기록의 칸 머리 정렬(안내장 · 리포트가 같이). 처음 = 받은 차례. 보낸 날 · 보낸 사람 · 메모는 표에서 바로 적으므로 누른 때의 차례를 붙잡아 둔다 */
 const SS: ColSort & { n: number } = { by: "", desc: false, home: true, n: 0 }, sendHeld = heldOrder();
 /** 발송 기록 표(안내장 · 리포트 함께): 학생마다 보낸 날 · 보낸 사람 · 메모. 리포트는 학부모 연락처(읽기만, send_extra.ts) · 안내 문구 칸도(원장님 12-28). 칸 하나씩 저장(sendSave). sends 는 화면 자료 — 저장하면 그 자리에서 고친다 */
-export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; cls: number; sends: Send[]; guide?: { tpl: string } & Pick<GuideFill, "리포트" | "범위">; kids?: { student_id: string; sci_class_id?: number | null; name: string; plain: string; /** 기록이 없어 리포트가 없는 학생 — 보낸 날 · 안내 문구를 두지 않는다 */ none?: boolean }[] }): TemplateResult {
+export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; cls: number; sends: Send[]; guide?: { tpl: string } & Pick<GuideFill, "리포트" | "범위">; kids?: { student_id: string; sci_class_id?: number | null; name: string; plain: string }[]; /** 기록이 없어 리포트가 없는 학생 — 보낸 날 · 안내 문구를 두지 않는다. kids 에 붙여 넘기지 않는다(그릴 때마다 새 목록이 되면 연락처를 끝없이 다시 부른다) */ none?: (sid: string) => boolean }): TemplateResult {
   const d = { sends: o.sends };
   const ed = sendsEdit(app); // 못 고치는 분에게는 칸 대신 글만(칸 모양이면 쓸 수 있어 보인다 — 주간 기록 · 과정 글과 같게)
   // 수강생 명부는 '수업' 영역 자료 — 그 권한이 없거나 영역이 닫혀 있으면 부르지 않고(서버가 403) 리포트가 받은 이 반 학생(kids)으로 그린다(틀25)
@@ -250,7 +250,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   // 리포트는 '그 리포트에 든 학생'(reportData — 그 기간 끝 날의 반)의 기록이라 지금 반으로 고르지 않는다: 그 뒤 반을 옮긴 학생도 줄에 남고, 그 뒤 새로 온 학생은 넣지 않는다(조건 줄 '보낸 학생 n / m명'과 같은 학생, 틀133)
   const rows: { student_id: string; class_id: number | null; sci_class_id?: number | null; name: string; plain: string; none?: boolean }[] = !o.kids
     ? S.roster!.filter((r) => r.status !== "left" && (!o.cls || r.class_id === o.cls)).map((r) => ({ student_id: r.student_id, class_id: r.class_id, sci_class_id: r.sci_class_id, name: dupName(r), plain: r.name }))
-    : o.kids.map((r) => ({ ...r, class_id: o.cls }));
+    : o.kids.map((r) => ({ ...r, class_id: o.cls, none: o.none?.(r.student_id) }));
   /** 그 뒤 반을 옮긴 학생의 지금 반(명부를 볼 수 없는 분에게는 없음) */
   const nowIn = (r: (typeof rows)[number]) => {
     const e = o.kids && own ? S.roster!.find((x) => x.student_id === r.student_id) : undefined;

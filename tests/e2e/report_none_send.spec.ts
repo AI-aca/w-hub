@@ -20,7 +20,7 @@ test("리포트가 없는 학생은 '리포트 없음' · 문구와 보낸 날 �
   await call(request, "classSetup", { kind: "class", course_id, name: "가상가반" });
   const m = await call(request, "classMeta"), t = m.terms[0].id as number, c = m.classes[0].id as number, stu: string[] = [];
   for (const name of KIDS) {
-    const s = await call(request, "studentSave", { name });
+    const s = await call(request, "studentSave", { name, parent_phone: "010-0000-1234" });
     await call(request, "rosterAdd", { course_id, student_ids: [s.id] });
     await call(request, "rosterSave", { course_id, student_id: s.id, field: "class_id", value: c });
     stu.push(s.id);
@@ -33,6 +33,7 @@ test("리포트가 없는 학생은 '리포트 없음' · 문구와 보낸 날 �
   await call(request, "sendSave", { term_id: t, student_id: stu[2], kind: "report", k: no, field: "sent_on", value: "2026-03-20", from: "" });
   await rec(2, ""); // 보낸 뒤 기록을 지움 → 지금은 리포트가 없음
 
+  let tels = 0; page.on("request", (r) => { if ((r.postData() ?? "").includes('"action":"studentPhones"')) tels++; });
   await page.setViewportSize({ width: 1707, height: 897 });
   await openAs(page, OWNER, `/#/weiz/class/${t}/reportsend/${c}/${no}`, LOAD.timeout);
   const row = (i: number) => page.locator("main tbody tr").filter({ hasText: KIDS[i] }), day = (i: number) => page.getByLabel(`${KIDS[i]} 보낸 날`, { exact: true });
@@ -42,6 +43,7 @@ test("리포트가 없는 학생은 '리포트 없음' · 문구와 보낸 날 �
   await expect(row(1).getByRole("button", { name: /글 복사/ })).toHaveCount(0);
   await expect(row(0).getByRole("button", { name: /글 복사/ })).toHaveCount(1);
   await expect(page.locator("main")).toContainText("보낸 학생 1 / 2명");
+  for (const i of [0, 1, 2]) await expect(row(i).locator("td").nth(3), "학부모 연락처").toContainText("010-0000-1234", LOAD);
   for (const width of [1707, 1280] as const) await prPhoto(page, PR, `report-none-send-${width}`, width);
   // 보낸 뒤 기록이 지워진 학생: 보낸 날이 보이고 지울 수 있다. 지우면 다시 적을 수 없다
   await expect(day(2)).toHaveValue("2026-03-20");
@@ -51,4 +53,5 @@ test("리포트가 없는 학생은 '리포트 없음' · 문구와 보낸 날 �
   // 있는 학생은 전처럼
   await day(0).fill("2026-03-21");
   await expect(page.locator("main")).toContainText("보낸 학생 1 / 1명", LOAD);
+  expect(tels, "연락처는 화면을 다시 그릴 때마다 부르지 않음").toBeLessThan(8);
 });
