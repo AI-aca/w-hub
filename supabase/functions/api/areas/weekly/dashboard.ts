@@ -14,6 +14,7 @@ import { type MockData, skipNotes, termMockData } from "../../lib/class_mock.ts"
 import { keepOf, lostKid, membersOf } from "../../lib/class_on.ts";
 import { type SubCell, subjectsOn, trackOf } from "../../lib/class_track.ts";
 import { withDefaults } from "../../lib/week_default.ts";
+import { otherHas } from "../../lib/week_has.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
 import { rules } from "./actions.ts";
 import { sameSubj } from "../../lib/subject_name.ts";
@@ -158,7 +159,7 @@ export async function termRows(tx: Tx, termId: number) {
 
 /** 학기 기록에 과제 기본값을 채운 것(lib/week_default.ts — 빈 과제 B · 결석 D). 셈에 드는 기록은 모두 이것을 거친다 */
 export const defaulted = (rows: Awaited<ReturnType<typeof termRows>>, world: World) =>
-  withDefaults(rows.records, rows.cells as unknown as { session_id: number; class_id: number; subject_id: number | null; on_date: string }[], [...world.course], world.track, world.sciIds);
+  withDefaults(rows.records, rows.cells as unknown as { session_id: number; class_id: number; subject_id: number | null; on_date: string }[], [...world.course], world.track, world.sciIds, otherHas(world.rules.test_mode, rows.reviews as unknown as { student_id: string }[], rows.carried));
 
 /** 한 학기의 평가 바탕 자료를 한 번에 읽어 둔 것. 평가(evalData)·결과·집중관리·경보·첫 화면이 같은 자료로 센다(반마다 다시 읽지 않게). */
 export async function termPre(tx: Tx, t: { id: number; course_id: number }, given?: MockData, keep?: Set<string>) {
