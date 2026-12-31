@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { seedTermMock } from "./term_mock_seed";
 import { API, SIGN, WEB } from "./urls";
 
@@ -96,6 +97,7 @@ test("종합성적: 반 칸 · 반 고르기(지금 반) · 석차는 전체 기
   // 이 시험이 보지 않는 과목(대수 · 물리만 문항이 있음)은 만점 · 평균 줄이 '-'
   const sum = async (c: string) => (await table(page).locator(`thead tr.${c} th`).allInnerTexts()).map((x) => x.trim()).filter(Boolean);
   await shot(page, "03_만점_평균_줄");
+  await prPhoto(page, 827, "total-max");
   expect.soft(await sum("mx")).toEqual(["만점", "-", "-", "40", "40", "30", "-", "-", "-", "30", "70", "200"]);
   expect.soft((await sum("av")).map((x) => (x === "-" ? x : "값"))).toEqual(["값", "-", "-", "값", "값", "값", "-", "-", "-", "값", "값", "값"]);
   const all = STU.map(([n]) => n);

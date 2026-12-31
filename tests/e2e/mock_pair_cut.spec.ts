@@ -3,6 +3,7 @@ import { type APIRequestContext, expect as baseExpect, test } from "@playwright/
 import { call, type J, OWNER, seedBase, seedNormal, token } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { namePinned } from "./pin_name";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 20_000 }); // 첫 불러오기가 느린 컴퓨터
 const S: J = {};
@@ -126,6 +127,7 @@ test("두 시험 합산 · 비교: 한 시험이 과학을 보지 않으면 그 
   const row = async (t: string) => (await page.getByTestId(t).locator("th").allInnerTexts()).map((x) => x.trim());
   await expect(page.getByTestId("pair-avg")).toBeVisible();
   await page.screenshot({ path: "test-results/shots/mock_pair_nosci_1707.png" });
+  await prPhoto(page, 827, "pair-max");
   expect((await row("pair-max")).slice(5, 12)).toEqual(["100", "-", "100", "100", "100", "200", "300"]);
   expect((await row("pair-avg")).slice(3, 6)).toEqual(["63.3", "-", "63.3"]);
 });
