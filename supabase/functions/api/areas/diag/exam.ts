@@ -94,6 +94,14 @@ async function writeAnswers(tx: Tx, attemptId: number, ans: Map<number, string>)
     where s.attempt_id = ${attemptId} and i.id = s.item_id and i.bank_question_id = x.q and s.answer is distinct from x.a returning s.item_id`;
   return r.length;
 }
+/** 시간이 끝난 뒤에 닿아 쓰지 않을 답 가운데 저장된 답과 다른 문항(응시 줄에 든 것만) — 학생에게 알리려고 */
+async function lateAnswers(tx: Tx, attemptId: number, ans: Map<number, string>): Promise<number[]> {
+  if (!ans.size) return [];
+  const r = await tx`select x.q::int as q from (select * from unnest(${[...ans.keys()]}::bigint[], ${[...ans.values()]}::text[]) as t(q, a)) x
+    join assess.items i on i.bank_question_id = x.q join assess.item_scores s on s.item_id = i.id and s.attempt_id = ${attemptId}
+    where coalesce(s.answer, '') <> x.a order by i.sort, x.q`;
+  return r.map((x) => x.q as number);
+}
 const timeLeft = (s: { started_at: Date; time_limit_min: number | null }, now: Date) => examClock(s.started_at, s.time_limit_min, now);
 const overGrace = (s: { started_at: Date; time_limit_min: number | null }, now: Date) => timeLeft(s, now).overtime_sec > GRACE_SEC;
 
@@ -216,7 +224,7 @@ export default [
     },
   }),
 
-  /** 제출: { session, answers? } → { submitted_at }만(점수 없음). 1단계 자동 채점·저장은 같은 거래에서 끝내고 바로 답한다.
+  /** 제출: { session, answers? } → { submitted_at }만(점수 없음). 시간이 끝난 뒤에 닿은 답은 쓰지 않고 그 문항 번호를 not_saved 로 알린다. 1단계 자동 채점·저장은 같은 거래에서 끝내고 바로 답한다.
    *  AI 채점은 응답 뒤에서 잇는다(lib/diag_ai.ts aiGradeLater — 끊기면 채점 관리의 [AI 채점 다시 하기]).
    *  같은 세션이 제출을 다시 보내면(응답을 못 받은 화면의 재시도) 오류가 아니라 처음 제출 시각을 그대로 준다(새 답은 쓰지 않음) */
   defineDiagExamAction({
@@ -224,18 +232,19 @@ export default [
     run: async ({ tx, body, now }) => {
       const s = await sessionOf(tx, body, true);
       if (s.done) return { again: true, at: (s.submitted_at as Date).toISOString() };
-      if (!overGrace(s, now)) await writeAnswers(tx, s.attempt_id, answersIn(body.answers));
+      const ans = answersIn(body.answers), late = overGrace(s, now) ? await lateAnswers(tx, s.attempt_id, ans) : [];
+      if (!overGrace(s, now)) await writeAnswers(tx, s.attempt_id, ans);
       const over = isOvertime(s.started_at, s.time_limit_min, now);
       await tx`update assess.attempts set status = 'submitted', submitted_at = ${now}, is_overtime = ${over}, ver = ver + 1, updated_at = now(), updated_by = ${BY}
                where id = ${s.attempt_id}`;
       await tx`update assess.diag_sessions set status = 'locked', submitted_at = ${now}, ver = ver + 1, updated_at = now() where id = ${s.id}`;
       const needAi = await gradeStep1All(tx, s.workspace_id, s.attempt_id);
-      return { ws: s.workspace_id, attempt_id: s.attempt_id, need_ai: needAi, at: now.toISOString() };
+      return { ws: s.workspace_id, attempt_id: s.attempt_id, need_ai: needAi, at: now.toISOString(), late };
     },
     after: (prep) => {
-      const p = prep as { ws?: string; attempt_id?: number; need_ai?: number; at: string };
+      const p = prep as { ws?: string; attempt_id?: number; need_ai?: number; at: string; late?: number[] };
       if (p.ws && p.attempt_id && (p.need_ai ?? 0) > 0) aiGradeLater(p.ws, p.attempt_id); // 기다리지 않음(실패는 문항에 ai_failed 표시)
-      return Promise.resolve(submitReply(new Date(p.at)));
+      return Promise.resolve(submitReply(new Date(p.at), p.late));
     },
   }),
 ];

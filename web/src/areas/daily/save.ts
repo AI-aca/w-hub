@@ -42,7 +42,7 @@ const conflictAsk = (label: string, diffs: [string, string, string][]): Promise<
     <tbody>${diffs.map(([f, a, b]) => html`<tr><td class="l">${f}</td><td>${a}</td><td><b>${b}</b></td></tr>`)}</tbody></table></div>`, { testid: "daily-conflict" });
 
 // ---- 저장 줄 ----
-interface Job extends Held { app: App; row: ERow | XRow; kind: "e" | "x" }
+interface Job extends Held { app: App; row: ERow | XRow; kind: "e" | "x"; /** 방금 보낸 칸들(답을 잃으면 cell_queue 가 적어 둔다) */ sent?: Vals }
 const UI = { pend: 0, saved: "", failed: false, pastDay: false };
 const asking = new WeakSet<Job>();
 const now = () => hm(new Date().toISOString());
@@ -77,7 +77,8 @@ async function put(j: Job): Promise<unknown> {
   const r = j.row, sent = sendable(r, !isE(j));
   if (!Object.keys(sent).length) return 1; // 차례를 기다리는 사이 한도를 넘었거나 칸이 비었음(글은 칸에 남고 그 줄 아래 까닭) · 앞 저장이 이미 다 넣었음
   const day = r.day, isNew = r.id == null;
-  const seen = r.whole ? null : seenOf(r);
+  j.sent = { ...sent };
+  const seen = r.whole ? null : { ...seenOf(r), ...(typeof j.before === "object" ? j.before as Vals : {}) }; // before = 앞서 보냈지만 답을 잃은 내 칸들(cell_queue.ts)
   const upd = { id: r.id, ver: r.whole ? FIRST_VER : r.ver, values: sent, ...(seen ? { from: seen } : {}) };
   // 새 줄은 보낸 화면 열쇠(ck)를 같이 보낸다: 응답을 못 받아(연결 끊김·시간 넘김) 줄이 저절로 다시 보내져도 서버는 한 줄만 둔다(항목 128)
   const ck = r.id == null && r.ck ? { client_key: r.ck } : {};
@@ -103,7 +104,7 @@ async function put(j: Job): Promise<unknown> {
 
 const Q = cellQueue<Job>({
   what: "일일보고",
-  line: true,
+  line: true, was: (j) => j.sent,
   put,
   dropped: (j) => { if (j.row.id != null) j.row.un = overPart(j.row, !isE(j)); }, // 서버가 거절: 서버 값으로 되돌려 보인다(새 줄은 고쳐 다시 넣게, 한도를 넘어 보내지 않은 글은 그대로 남김)
   failed: async (j, e) => { if (e instanceof Conflict) { asking.add(j); await conflict(j, e); } },

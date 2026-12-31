@@ -19,18 +19,21 @@ import { S } from "./bank/state";
 import { classesOf, classField, gradeField, loadClasses } from "./classpick";
 import { type AttemptRow, gradeChip, paperChip, score, SOURCE_KO, STATUS_KO, waiting, ymdIn } from "./common";
 import { diagYear, diagYears } from "./dates";
+import { cell3, enterNo, newest } from "./bank/fresh";
+import { type LinkAsk, sendRename } from "./link_ask";
 
 interface Batch { id: number; kind: "attempts" | "records"; label: string; deleted_at: string; deleted_by_name: string; paper_id: number; paper_title: string; left: number; total: number; /** 이 묶음이 아직 숨겨 둔 입장 코드 수(학생 기록 비우기 묶음만) */ codes?: number }
-type Resp = { rows: AttemptRow[]; /** 한 번에 주는 수를 넘어 더 오래된 기록이 빠짐 */ more?: boolean; batches?: Batch[]; conflict?: boolean; done?: number; restored?: number; same?: boolean };
-const C = { ws: "", key: "", rows: null as AttemptRow[] | null, more: false, batches: [] as Batch[], open: new Set<number>(), err: "", deleted: false, year: "", grade: "", sel: new Set<number>() };
+type Resp = { rows: AttemptRow[]; /** 한 번에 주는 수를 넘어 더 오래된 기록이 빠짐 */ more?: boolean; batches?: Batch[]; conflict?: boolean; done?: number; restored?: number; same?: boolean; ask_link?: LinkAsk };
+const C = { ws: "", key: "", rows: null as AttemptRow[] | null, more: false, batches: [] as Batch[], open: new Set<number>(), err: "", deleted: false, year: "", grade: "", sel: new Set<number>(), at: 0 }, turn = newest();
 const TS: TableState = { sort: "", desc: false };
 const bulk = busyFlag();
 const MAX_BULK = 200;
 
 async function load(app: App): Promise<void> {
-  C.key = `${S.pid}|${C.deleted}`;
-  try { take(await api<Resp>("diagAttempts", { ...(S.pid ? { paper_id: S.pid } : {}), deleted: C.deleted })); C.err = ""; } catch (e) { C.err = errMsg(e); }
-  C.sel.clear();
+  C.key = `${S.pid}|${C.deleted}`; C.at = enterNo();
+  const on = turn();
+  try { const x = await api<Resp>("diagAttempts", { ...(S.pid ? { paper_id: S.pid } : {}), deleted: C.deleted }); if (!on()) return; take(x); C.err = ""; } catch (e) { if (!on()) return; C.err = errMsg(e); }
+  C.sel = new Set((C.rows ?? []).filter((r) => C.sel.has(r.id)).map((r) => r.id)); // 받는 사이 고른 줄은 남긴다
   app.redraw();
 }
 const CONFLICT = "그사이 다른 분이 이 기록을 고쳤습니다. 목록을 다시 불러왔으니 다시 해 주세요.";
@@ -40,6 +43,7 @@ const CONFLICT = "그사이 다른 분이 이 기록을 고쳤습니다. 목록�
 const mineOf = (rows: AttemptRow[]): AttemptRow[] => (S.pid ? rows.filter((y) => y.paper_id === S.pid) : rows);
 /** 서버 답(목록·묶음)을 받아 둠 */
 function take(x: Resp): void {
+  turn(); // 앞서 보낸 목록 답이 늦게 와도 이 목록을 덮지 않게
   C.rows = mineOf(x.rows);
   C.more = !!x.more;
   C.batches = (x.batches ?? []).filter((b) => !S.pid || b.paper_id === S.pid);
@@ -50,7 +54,7 @@ const recordsOk = (app: App) => can(app, "bank", "admin") && can(app, "scores_di
 
 export function attemptsMain(app: App): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, key: "", rows: null, more: false, batches: [], open: new Set<number>(), err: "", deleted: false, year: "", grade: "", sel: new Set<number>() });
-  if (C.key !== `${S.pid}|${C.deleted}`) { C.rows = null; void load(app); }
+  if (C.key !== `${S.pid}|${C.deleted}`) { C.rows = null; C.sel.clear(); void load(app); } else if (C.at !== enterNo()) void load(app);
   const ed = can(app, "scores_diag", "editor");
   if (ed) void loadClasses(app.ws, app.redraw);
   const all = C.rows;
@@ -168,7 +172,18 @@ async function bulkGo(app: App, picked: AttemptRow[]): Promise<void> {
 function editDialog(app: App, r: AttemptRow): void {
   const f = { taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };
   const sv = busyFlag();
-  let err = "";
+  let err = "", at = r;
+  /** 그사이 다른 분이 고침: 창을 닫지 않고, 내가 고친 칸은 그대로 · 나머지는 새 값으로 바꿔 다시 저장할 수 있게(그 기록이 없어졌으면 false) */
+  const again = (x: Resp): boolean => {
+    take(x); C.sel.clear(); app.redraw();
+    const now = C.rows?.find((y) => y.id === r.id);
+    if (!now) return false;
+    const lost: string[] = [], one = (k: keyof typeof f, a: string, b: string) => { f[k] = cell3(a, f[k], b, (m) => lost.push(m || "빈 칸")); };
+    one("taker_name", at.taker_name, now.taker_name); one("grade", at.grade_at ?? "", now.grade_at ?? ""); one("class_name", at.class_name, now.class_name); one("test_date", ymdIn(at.test_date), ymdIn(now.test_date));
+    at = now;
+    err = `그사이 다른 분이 이 기록을 고쳐 저장하지 않았습니다. 새로 고친 값을 함께 보였으니 확인하고 다시 저장해 주세요.${lost.length ? ` 같은 칸을 둘 다 고쳐 새 값을 보인 것 — 내가 쓴 값: ${lost.join(", ")}` : ""}`;
+    return true;
+  };
   const took = (x: Resp, msg: string, close: () => void) => {
     take(x); C.sel.clear();
     app.redraw();
@@ -177,7 +192,8 @@ function editDialog(app: App, r: AttemptRow): void {
   };
   const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string) => {
     err = "";
-    try { const x = await sv.run(redraw, () => api<Resp>(action, body)); if (x) took(x, msg, close); }
+    const put = (more?: Record<string, unknown>) => sv.run(redraw, () => api<Resp>(action, { ...body, ...more }));
+    try { const x = action === "diagAttemptSave" ? await sendRename(f.taker_name.trim(), (link) => put({ link })) : await put(); if (x?.conflict && action === "diagAttemptSave" && again(x)) redraw(); else if (x) took(x, msg, close); }
     catch (e) { err = errMsg(e); redraw(); }
   };
   const gone = !!r.deleted_at;
@@ -198,6 +214,6 @@ function editDialog(app: App, r: AttemptRow): void {
       }}>삭제</button>`}
     <div class="sp"></div><button class="btn" @click=${close}>${gone ? "닫기" : "취소"}</button>
     ${gone ? nothing : html`<button class="btn pri" data-testid="diag-att-save" ?disabled=${sv.busy || !f.taker_name.trim()}
-      @click=${() => send(redraw, close, "diagAttemptSave", { id: r.id, ver: r.ver, values: { taker_name: f.taker_name.trim(), grade: f.grade.trim(), class_name: f.class_name.trim(), test_date: f.test_date } }, "저장했습니다.")}>저장</button>`}
+      @click=${() => send(redraw, close, "diagAttemptSave", { id: r.id, ver: at.ver, values: { taker_name: f.taker_name.trim(), grade: f.grade.trim(), class_name: f.class_name.trim(), test_date: f.test_date } }, "저장했습니다.")}>저장</button>`}
   </div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }

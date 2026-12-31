@@ -26,6 +26,8 @@ import { attemptsMain } from "./attempts";
 import { statsMain } from "./stats";
 import { loadParts, loadPapers, pickPaper, resetFor, S } from "./bank/state";
 import { wordsTab } from "./bank/words";
+import { loadClasses } from "./classpick";
+import { entered } from "./bank/fresh";
 
 const QG = "문제", EG = "평가·채점";
 export const DIAG_SCREENS = [
@@ -96,6 +98,11 @@ export function diagView(app: App): View {
       ? `‘${DIAG_SCREENS.find((s) => s.key === scr)?.label}’ 화면은 ${NEED[scr]} 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`
       : "온라인 진단 화면은 문제은행 또는 성적·온라인 진단 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.";
     return { side: nav, main: deniedMain({ kind: "perm", msg, go: first ? { href: withQ(href(app.ws, "diag", first), q), label: "볼 수 있는 화면으로 가기" } : { href: href(app.ws, "home"), label: "홈으로 가기" } }) };
+  }
+  // 화면(설정 · 통계는 탭)을 옮겨 들어오면 목록을 다시 받게 번호를 올린다(bank/fresh.ts). 여러 화면이 같이 쓰는 문항 · 등록 학급은 여기서 다시 받는다
+  if (entered(`${app.ws}|${scr}|${scr === "settings" ? tab : scr === "stats" ? app.route.q.t ?? "" : ""}`)) {
+    if ((scr === "questions" || scr === "manual") && S.pid && S.parts && S.partsFor === S.pid && can(app, "bank", "viewer")) void loadParts(app);
+    if ((scr === "manual" || scr === "sessions" || scr === "attempts") && can(app, DG, "editor")) void loadClasses(app.ws, app.redraw, true);
   }
   const base = href(app.ws, "diag", "settings");
   const tabs: Tab[] = [
