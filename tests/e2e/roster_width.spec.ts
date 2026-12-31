@@ -95,8 +95,12 @@ test("그만둔 학생의 [다시 수강]: 1280 에서도 단추가 칸을 넘�
   await page.getByLabel("그만둔 학생도 보기").check();
   const row = page.locator("main tbody tr", { hasText: "가상폭02" });
   await expect(row.locator("[data-left]")).toHaveText("(12월 15일까지 수강)", long);
-  for (const w of [1280, 1366, 1440, 1707]) {
-    await page.setViewportSize({ width: w, height: 768 });
+  // 이 PC 글꼴 그대로 · 한글 한 글자가 글자 크기만큼 넓은 글꼴(CI)을 흉내 내서
+  const narrow = await page.evaluate(() => { const g = document.createElement("canvas").getContext("2d")!; g.font = `100px ${getComputedStyle(document.body).fontFamily}`; return g.measureText("가").width < 97; });
+  for (const wide of narrow ? [false, true] : [false]) for (const px of [1280, 1366, 1440, 1707]) {
+    const w = `${px}${wide ? "_넓은글꼴" : ""}`;
+    await page.setViewportSize({ width: px, height: 768 });
+    await page.locator("table.roster").evaluate((t, on) => t.querySelectorAll<HTMLElement>("*").forEach((x) => { x.style.letterSpacing = on ? ".09em" : ""; }), wide);
     await page.waitForTimeout(500);
     await shot(page, `그만둔날_${w}`);
     const m = await row.evaluate((el) => { const wrap = el.closest(".gridwrap")!, r = (q: string) => el.querySelector(q)!.getBoundingClientRect(), st = r(".ro-st"), nt = r("[data-left]"); return { over: wrap.scrollWidth - wrap.clientWidth, memo: Math.round(st.left - r('input[aria-label$="메모"]').right), text: nt.left >= st.left - 1 && nt.right <= st.right + 1 }; });
