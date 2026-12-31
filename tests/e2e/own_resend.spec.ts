@@ -193,6 +193,7 @@ test("엑셀 가져오기: 답만 잃으면 들어간 대로 말하고, 정말 �
   // 서버에 닿지도 못함
   await p.locator("input[type=file]").setInputFiles(file(2));
   await expect(box.getByText("새로 추가")).toBeVisible(LOAD);
+  await p.getByTestId("mock-sent").getByRole("radio", { name: /^앞 것은 그대로 두고/ }).check(LOAD); // 앞 파일의 답을 잃은 뒤라 새 파일이 그것을 고친 것인지 묻는다(틀191)
   let cut = true;
   await p.route((u) => u.href === API, (r) => (cut && (r.request().postDataJSON() as J | null)?.action === "mockImport" ? r.abort("internetdisconnected") : r.fallback()));
   await run();
@@ -230,15 +231,18 @@ test("점수 표 · 설정 표 붙여넣기(틀193): 답만 잃은 뒤 고친 �
   await expect(two).toHaveValue("50", LOAD);
   await pasteAt(p, one, "42\t43"); await expect.poll(m, LOAD).toEqual([42, 43]); // 새로 받은 값을 보고 다시 붙이면 들어감
   await p.unrouteAll({ behavior: "ignoreErrors" });
-  // 설정 표: 실패 뒤 다시 받는 것(mockGet)까지 끊겨 화면이 옛 값인 채로 다시 붙임
+  // 설정 표: 답을 잃은 뒤 다시 받는 것이 늦어 화면이 아직 옛 값일 때 고쳐 다시 붙임
   const max = async () => ((await g()).items.math as J[]).map((x) => x.max);
   await p.goto(`/#/weiz/mock/${id}/settings`);
   const top = p.getByLabel("수학 1번 배점"); await expect(top).toBeVisible(LOAD);
-  s = await lose(p, "mockSetupPaste"); const s2 = await lose(p, "mockGet");
-  await pasteAt(p, top, "80\n81", false); await expect.poll(() => s.n, LOAD).toBe(1); await expect.poll(() => s2.n, LOAD).toBeGreaterThan(0);
+  s = await lose(p, "mockSetupPaste"); let open = (): void => {}, slow = 0; const gate = new Promise<void>((ok) => { open = ok; });
+  await p.route((u) => u.href === API, async (r) => { if (["mockGet", "mockChanged", "mockRev"].includes((r.request().postDataJSON() as J | null)?.action)) { slow++; await gate; } await r.fallback(); });
+  await pasteAt(p, top, "80\n81", false); await expect.poll(() => s.n, LOAD).toBe(1); await expect.poll(() => slow, LOAD).toBeGreaterThan(0);
+  await expect(top, "화면은 옛 값인 채").toHaveValue("100");
   expect(await max()).toEqual([80, 81]);
-  s.stop(); s2.stop(); await pasteAt(p, top, "80\n85", false);
+  s.stop(); await pasteAt(p, top, "80\n85", false);
   await expect.poll(max, { ...LOAD, message: "고친 설정 표가 들어감" }).toEqual([80, 85]);
+  open(); await expect(p.getByLabel("수학 2번 배점")).toHaveValue("85", LOAD); await expect(toasts).not.toContainText("다른 분");
 });
 
 test("엑셀 가져오기(틀191): 답을 잃은 뒤 고친 엑셀을 올리면 앞 것이 들어갔다고 알리고 고르게 함 — 바꾸면 지운 점수도 앞 시험도 남지 않음", async ({ page: p, request: rq }) => {
