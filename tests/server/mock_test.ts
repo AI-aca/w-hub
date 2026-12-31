@@ -610,6 +610,15 @@ Deno.test({ name: "모의고사 학년도 기간 글 · 받지 않는 세 가지
   // 이미 그렇게 저장된 시험: 열리고, 다른 칸 · 문항 배점 · 다른 커트라인을 고칠 수 있다
   await sql`update assess.items set no = '1' where assessment_id = ${id}`; await sql`update assess.cutoffs set name = '가상고', math = 9999 where assessment_id = ${id}`;
   eq((await get()).cutoffs.length, 3); ok200(await cell(m1.id, "max", 50, 60)); ok200(await cell(m1.id, "no", "9", "1")); ok200(await cut(1, "sci", 10)); ok200(await cut(2, "math", 90, 9999)); ok200(await add("math", [{ no: "4", max: 1 }]));
+  // 막는 것은 새로 어기거나 더 나빠질 때만(총괄 2027-01-01): 셋 → 둘 → 하나로 하나씩 줄이는 저장 · 넘친 줄의 다른 칸 · 점수를 낮추는 저장은 받고, 개수가 늘거나 점수가 커지면 막는다
+  await sql`update assess.items set no = '1', max = 10 where assessment_id = ${id}`; await sql`update assess.cutoffs set name = '가상고', math = 9999, sci = null where assessment_id = ${id}`;
+  const m4 = (await get()).items.math[2]; eq((await get()).items.math.length, 3);
+  no(await add("math", [{ no: "01", max: 1 }]), "dup_no", "1이 겹칩니다(1 · 2 · 3 · 4번째 줄)"); // 셋 → 넷
+  ok200(await paste([it(m4.id, "5", "1")])); no(await cell(m4.id, "no", "1", "5"), "dup_no", "1 · 2 · 3번째 줄"); ok200(await cell(m2.id, "no", "6", "1")); no(await cell(m2.id, "no", "5", "6"), "dup_no", "5가 겹칩니다"); // 셋 → 둘 → 하나, 거꾸로는 막힘
+  no(await W(T.ed, "mockCutoffAdd", { id, rows: [{ name: "가상 고" }] }), "bad_cutoff", "1 · 2 · 3 · 4번째 줄");
+  ok200(await cut(2, "name", "나상고", "가상고")); no(await cut(2, "name", "가상고", "나상고"), "bad_cutoff", "1 · 2 · 3번째 줄"); ok200(await paste([{ table: "cutoff", row_id: cuts[1].id, field: "name", value: "다상고", from: "가상고" }])); // 이름 셋 → 둘 → 하나(셋 다 만점을 넘은 채)
+  no(await cut(1, "math", 10000, 9999), "bad_cutoff", "'다상고'(2번째 줄)의 수학 10000이"); no(await cut(1, "sci", 9999), "bad_cutoff", "과학 9999가"); ok200(await cut(1, "math", 5000, 9999)); no(await cut(1, "math", 5001, 5000), "bad_cutoff", "수학 5001이");
+  eq((await get()).cutoffs.map((x: J) => [x.name, x.math, x.sci]), [["가상고", 9999, null], ["다상고", 5000, null], ["나상고", 9999, null]]); eq((await get()).items.math.map((x: J) => x.no), ["1", "6", "5"]);
   // 배점이 아직 없으면 만점을 모르므로 견주지 않는다
   eq(overCuts([{ name: "가", math: 300, sci: null }], cutLimit({ math: [], sci: [] }, g.exam.areas, g.exam.conv)), []);
   eq(cutLimit({ math: [{ area: "대수", max: 50 }], sci: [] }, g.exam.areas, g.exam.conv), { math: 200, sci: null }, "한 과목 시험은 200점 눈금");
