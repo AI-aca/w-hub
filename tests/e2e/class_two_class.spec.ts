@@ -32,12 +32,10 @@ async function kidsOn(p: Page, cls: number, sub: number, wk: number): Promise<st
   const text = await p.locator(".content table tbody").first().innerText();
   return KIDS.filter((n) => text.includes(n));
 }
-/** 리포트 종이 머리의 반 */
-async function paperClass(p: Page, cls: number, i: number): Promise<string> {
+/** 리포트 종이 머리의 반(다시 연 화면은 받아 둔 것을 먼저 보이고 새로 받아 바꾸므로 기다린다) */
+async function paperIs(p: Page, cls: number, i: number, want: string): Promise<void> {
   await to(p, `${S.term}/report/${cls}/${S.rep}?o=${S.stu[i]}`);
-  const pill = p.locator(".rp-id .pill.t").first();
-  await expect(pill).toBeVisible();
-  return (await pill.innerText()).trim();
+  await expect(p.locator(".rp-id .pill.t").first()).toHaveText(want);
 }
 
 test("글과 고르기 셈: 다를 때만 두 반을 적고, 옮겨도 그대로인 반은 고르지 못함", () => {
@@ -88,7 +86,7 @@ test("꺼진 과정: 칸 머리 · 반 옮기기 창 · 새 학기 · 리포트 
   const h = await heads(next(page));
   expect(h).toContain("배정반");
   await expect(page.locator(".content")).not.toContainText(/수학 반|과학 반/);
-  expect(await paperClass(page, S.w1, 0)).toBe(W1);
+  await paperIs(page, S.w1, 0, W1);
 });
 
 test("설정에서 켜고 과학 반을 정하면 주간 기록 과학 장과 리포트 종이가 따라옴", async ({ page, request }) => {
@@ -105,7 +103,7 @@ test("설정에서 켜고 과학 반을 정하면 주간 기록 과학 장과 �
   await to(page, `${S.term}/roster`);
   expect((await heads(table(page))).slice(4, 7)).toEqual(["수학반", "과학반", "지난반"]);
   for (const n of KIDS) await expect(page.getByLabel(`${n} 과학 반`, { exact: true })).toHaveValue(""); // 켠 것만으로는 아무도 안 바뀜
-  expect(await paperClass(page, S.w1, 0), "켰지만 과학 반이 빈 학생은 전과 같음").toBe(W1);
+  await paperIs(page, S.w1, 0, W1); // 켰지만 과학 반이 빈 학생은 전과 같음
   expect([await kidsOn(page, S.w1, S.sci, 2), await kidsOn(page, S.w2, S.sci, 2)]).toEqual([KIDS.slice(0, 3), KIDS.slice(3)]);
 
   // 이미 지난 수업이 있는 학생: 표에서 고르면 과학 반이 골라진 채 창이 열린다
@@ -130,9 +128,9 @@ test("설정에서 켜고 과학 반을 정하면 주간 기록 과학 장과 �
     expect([await kidsOn(page, S.w1, S.sci, w), await kidsOn(page, S.w2, S.sci, w)], `${w + 1}주차 과학`).toEqual([KIDS.slice(1, 3), [KIDS[0], KIDS[3]]]);
     expect([await kidsOn(page, S.w1, S.math, w), await kidsOn(page, S.w2, S.math, w)], `${w + 1}주차 수학`).toEqual([KIDS.slice(0, 3), KIDS.slice(3)]);
   }
-  expect(await paperClass(page, S.w1, 0)).toBe(`수학 ${W1} · 과학 ${W2}`);
+  await paperIs(page, S.w1, 0, `수학 ${W1} · 과학 ${W2}`);
   await prPhoto(page, PR, "report"); await prPhoto(page, PR, "report-1280", 1280);
-  expect(await paperClass(page, S.w1, 1)).toBe(W1);
+  await paperIs(page, S.w1, 1, W1);
 });
 
 test("과학 반이 다른 학생이 있으면 켜는 칸을 끄지 못하고 까닭이 창에 남음", async ({ page, request }) => {
