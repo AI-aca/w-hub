@@ -16,6 +16,7 @@ import { initNet, quietly, savesLive } from "./shared/ui/net";
 import { watchStickHeads } from "./shared/ui/stickhead";
 import { watchGridFit } from "./shared/ui/fit";
 import { watchNumbers } from "./shared/ui/numguard";
+import { watchDates } from "./shared/ui/dateguard";
 import { watchLengths } from "./shared/ui/lenguard";
 import { watchMiniTip } from "./shell/minitip";
 import type { App } from "./shell/app";
@@ -276,6 +277,7 @@ async function boot(): Promise<void> {
   watchGridFit(); // 본문 표 상자 높이를 창에 남은 높이로(shared/ui/fit.ts)
   watchStickHeads(); // 좁은 화면에서 쪽을 굴리면 표 머리 줄이 위에 따라옴(항목 117 총괄 051252 고침 8)
   watchNumbers(); // 숫자 칸에 읽히지 않는 글(95+)을 넣으면 저장을 막고 있던 값으로(shared/ui/numguard.ts)
+  watchDates(); // 날짜 칸은 치는 도중에 저장하지 않고 떠날 때 한 번만 · 덜 채운 날짜와 0027년을 알림(shared/ui/dateguard.ts)
   watchMiniTip(); // 접은 왼쪽 목록 아이콘에 올리면 이름을 띄움(shell/minitip.ts)
   watchMore(); // 가로로 넘치는 줄의 '더 있음' 표시(탭 줄 밖 단추 묶음·표 상자도, 117 2절 표 25~28)
   // 로고(로그인 없이 받음): 바뀌면 지금 화면을 다시 그린다 — 로그인 화면이면 로그인 화면을, 들어온 뒤면 위 띠를

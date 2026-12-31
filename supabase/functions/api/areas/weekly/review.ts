@@ -5,7 +5,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { termOf, ymdDate } from "../../lib/scope.ts";
+import { termOf, ymdRead } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
 import { holdEnroll } from "../../lib/class_follow.ts";
 import { classFor, membersOf, pausedOn } from "../../lib/class_on.ts";
@@ -52,7 +52,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       const S = await subjectAndN(tx, t, body.subject_id);
       const cls = numOpt(body.class_id, "반");
-      const day = body.on_date ? ymdDate(body.on_date) : todayKST();
+      const day = body.on_date ? ymdRead(body.on_date) : todayKST();
       const mem = await membersOf(tx, t.course_id), sci = (await sciSubjects(tx, t.course_id)).has(S.sub); // 과학 과목은 과학 반(0060)
       const marks = await tx`select v.student_id::text as student_id, v.no::int as no, v.score::float as score, v.state, v.class_id::int as class_id,
                                     v.session_id::int as session_id, v.ver::int as ver
