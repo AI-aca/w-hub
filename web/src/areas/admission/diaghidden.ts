@@ -49,7 +49,7 @@ export function hiddenStudentsCard(app: App): TemplateResult {
   if (H.ws !== app.ws) { hiddenReset(); H.ws = app.ws; }
   if (!H.rows && !H.err && !H.loading) void load(app);
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
-  const st = (r: HRow) => (r.student_status !== "active" ? html` <span class="chip">보관</span>` : r.track_status !== "active" ? html` <span class="chip">끝냄</span>` : nothing);
+  const st = (r: HRow) => (r.student_status !== "active" ? html` <span class="chip">명단에서 뺌</span>` : r.track_status !== "active" ? html` <span class="chip">끝냄</span>` : nothing);
   return html`<div class="card" style="margin-top:14px" aria-label="숨긴 학생"><div class="ch"><h3>숨긴 학생</h3></div><div class="cb">
     <p class="note" style="margin:0 0 10px">생기부 목록에서만 숨긴 학생입니다(자소서·면접·지원·합격 목록과 학생 링크는 그대로).</p>
     ${H.err ? failHere(H.err, () => { H.err = ""; void load(app); })

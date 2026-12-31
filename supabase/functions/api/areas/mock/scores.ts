@@ -10,7 +10,7 @@ import { type AreaAccess, inCenters, ROLE_RANK } from "../../lib/perm.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, numIn, str } from "../../lib/util.ts";
 import { checkScore, R9 } from "../../lib/mock_calc.ts";
-import { bump, type Exam, examOf, examTags, MOCK_GRADES, prevGrades, sheetOut, type Subj } from "../../lib/mock_data.ts";
+import { bump, type Exam, examOf, examTags, MOCK_GRADES, sheetOut, takerGrades, type Subj } from "../../lib/mock_data.ts";
 import { trackList, tracksOf } from "../../lib/student_tracks.ts";
 import { setLog } from "../../lib/mock_setup.ts";
 import { isNamed, splitTag, squash } from "../../lib/name_find.ts";
@@ -185,19 +185,13 @@ export default [
                              where s.id::text = any(${ids}) and s.workspace_id = ${ws} and s.status = 'active'
                              order by array_position(${ids}::text[], s.id::text)`; // 차례를 정하지 않으면 DB 가 주는 대로라 넣을 때마다 달라질 수 있다
       if (studs.length !== new Set(ids).size) fail("작업공간 명부에 없는 학생이 있습니다.");
-      // 학년 채우기(모의고사 걷기 12-22, 총괄 결정 2): 같은 학년도 앞 차수 시험(가장 가까운 차수)에 적힌 그 학생 학년 →
-      //   없으면 화면이 보낸 학년(공용 학년 셈 web/src/shared/core/grade.ts — 명부 입학 연도, body.grades) → 없으면 빈칸. 넣은 뒤 손으로 바꿀 수 있다(mockTakerSave)
-      const prev = await prevGrades(tx, ws, e.school_year, e.round, ids);
-      const hint = (body.grades && typeof body.grades === "object" && !Array.isArray(body.grades) ? body.grades : {}) as Record<string, unknown>;
-      const gradeFor = (sid: string): string | null => {
-        const h = str(hint[sid], 4);
-        return prev.get(sid) ?? (MOCK_GRADES.includes(h) ? h : null);
-      };
+      // 학년 채우기: 시험 본 날의 학교 학년(lib/mock_grade.ts). 시행일이 없거나 입학 연도를 모르면 빈칸. 넣은 뒤 손으로 바꿀 수 있다(mockTakerSave)
+      const grades = await takerGrades(tx, e.id, ids);
       // 담당 센터 밖 학생이 하나라도 있으면 아무것도 넣지 않는다(예전: 그 학생 차례에서 멈춰 앞 줄까지 되돌림 — 결과 같음)
       for (const s of studs) if (!inCenters(access!, s.center_id as number | null)) fail("담당 센터의 학생이 아닙니다.", 403, "forbidden");
       // 응시 줄 · 바뀐 내역을 학생마다 따로 넣지 않고 한 번에(질의 2번 — 학생 수와 상관없이). 학생 120명이면 질의 240번 → 2번.
       //   차례(응시 줄 번호 · 바뀐 내역 번호)는 studs 차례(ord) = 화면이 보낸 학생 차례. 이미 있는 학생은 건너뜀(on conflict)
-      const want = studs.map((s) => ({ sid: String(s.id), center_id: s.center_id as number | null, center: s.center as string, g: gradeFor(String(s.id)) }));
+      const want = studs.map((s) => ({ sid: String(s.id), center_id: s.center_id as number | null, center: s.center as string, g: grades.get(String(s.id)) ?? null }));
       const ins = await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by)
                            select ${e.id}, x.center_id, x.student_id, x.grade_at, ${me.email}, ${me.email}
                            from unnest(${want.map((w) => w.center_id)}::bigint[], ${want.map((w) => w.sid)}::uuid[], ${want.map((w) => w.g)}::text[])

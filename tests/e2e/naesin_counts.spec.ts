@@ -96,7 +96,7 @@ test("학교 고르기의 점수 수: 처음 · 점수를 넣은 뒤 · 새로 �
   await expect.poll(async () => (await names(page))[2], LOAD).toBe("가상하나중 · 2건");
   // 문항 화면(기출)과 여러 학년도를 보는 추이 화면은 이름만
   await page.goto(url("school"));
-  await expect(page.locator(".main h1")).toHaveText("학교별 추이", LOAD);
+  await expect(page.locator(".main h1")).toHaveText("학교별 점수 변화", LOAD);
   await expect.poll(async () => await names(page), LOAD).toEqual(["가상두리중", "가상빈중", "가상하나중"]);
 });
 

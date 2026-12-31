@@ -21,6 +21,7 @@ export interface ViewerSpec {
   pdf: (key: string) => void | Promise<void>;
   /** 머리에 더 놓을 단추(예: 이미지로 저장) */ more?: (key: string) => TemplateResult;
   /** 고치러 가기(권한이 없으면 주지 않음) */ edit?: (key: string) => void;
+  /** 그 단추 이름(목록의 단추와 같은 말로 — 없으면 '고치러 가기') */ editName?: string;
   /** 종이 아래(인쇄 안 됨) */ below?: (key: string) => TemplateResult;
   /** 앞·뒤로 옮겼을 때(화면이 주소를 바꿔 적는다 — 방문 기록은 늘리지 않음) */ moved: (key: string) => void;
   /** 닫힌 뒤(사람이 닫았는지 = byUser) */ onClose: (key: string, byUser: boolean) => void;
@@ -137,7 +138,7 @@ export function openViewer(spec: ViewerSpec, key: string): void {
         <button class="btn pv-zoom" aria-pressed=${c.big ? "true" : "false"} @click=${() => { c.big = !c.big; c.h.redraw(); requestAnimationFrame(() => layout(c)); }}>${c.big ? "폭에 맞추기" : "글자 크게"}</button>
         <button class="btn" ?disabled=${!ready || c.busy} @click=${() => run(() => c.spec.pdf(c.key))}>PDF로 저장</button>
         ${c.spec.more ? c.spec.more(c.key) : nothing}
-        ${c.spec.edit ? html`<button class="btn" @click=${() => c.spec.edit!(c.key)}>고치러 가기</button>` : nothing}</div>`;
+        ${c.spec.edit ? html`<button class="btn" @click=${() => c.spec.edit!(c.key)}>${c.spec.editName ?? "고치러 가기"}</button>` : nothing}</div>`;
   };
   c.h = openDialog(spec.title, () => {
     const who = idx(c).list.find((x) => x.key === c.key)?.label ?? "";

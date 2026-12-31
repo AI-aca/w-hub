@@ -187,7 +187,7 @@ test("성적표: 등록 학급 — 추천과 다르면 묻고, 저장하면 응�
   await ask.getByRole("button", { name: "고르기" }).click();
   await expect(v.locator(".pv-pages tbody tr").filter({ hasText: "합계" }).locator("td").last()).toHaveText("9"); // 고른 학급의 학급 평균(설정 Total)
   await v.getByTestId("diag-report-class-save").click();
-  await expect(page.locator("#toasts .toast").last()).toContainText("등록 학급을 ‘가상B반’으로 저장했습니다.");
+  await expect(page.locator("#toasts .toast").last()).toContainText("학급을 ‘가상B반’으로 저장했습니다.");
   const row = async () => (await apiCall(request, "diagAttempts", { paper_id: S.p.pid }, S.T.de, WS)).rows.find((r: J) => r.id === S.a2);
   expect((await row()).class_name).toBe("가상B반");
   await expect(page.getByTestId("diag-report-list").locator("tr", { hasText: "가상학생이" })).toContainText("가상B반");

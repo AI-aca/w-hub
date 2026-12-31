@@ -66,7 +66,7 @@ export function pasteDialog(app: App, paperId: number): void {
             <div class="bk-pt">${q.title || html`<span class="note">질문 없음</span>`}</div>
             ${q.passage ? html`<div class="bk-pt note">${q.passage}</div>` : nothing}
             ${q.choices.length ? html`<ol class="bk-pc">${q.choices.map((c, k) => html`<li class=${q.answer.split(",").includes(String(k + 1)) ? "ok" : ""}>${NUM[k] ?? `${k + 1}.`} ${c}</li>`)}</ol>` : nothing}
-            <span class=${`note ${q.answer ? "" : "bk-warn"}`}>정답: ${q.answer ? (q.choices.length ? q.answer.split(",").map((x) => NUM[Number(x) - 1]).join(" ") : q.answer) : "없음 — 더한 뒤 문항 창에서 넣으세요"}</span>
+            <span class=${`note ${q.answer ? "" : "bk-warn"}`}>정답: ${q.answer ? (q.choices.length ? q.answer.split(",").map((x) => NUM[Number(x) - 1]).join(" ") : q.answer) : "없음 — 추가한 뒤 문항 창에서 넣으세요"}</span>
             ${q.answerLine ? html`<div class="bk-pans"><span class="note" data-testid="diag-paste-ansline">정답으로 읽은 줄: “${q.answerLine}”</span>
               <button type="button" class="btn sm" data-testid="diag-paste-notans" @click=${() => { notAnswer(q.answerAt); redraw(); }}>정답 줄 아님</button></div>` : nothing}
           </div>`)}</div>`
@@ -82,7 +82,7 @@ export function pasteDialog(app: App, paperId: number): void {
           KEYS.done(sig);
           setParts(paperId, r);
           app.redraw();
-          toast(`${r.added}문항을 더했습니다.`, "ok");
+          toast(`${r.added}문항을 추가했습니다.`, "ok");
           close();
         } catch (e) { err = errMsg(e); redraw(); }
       }}>${n ? `${n}문항 추가` : "추가할 문항 없음"}</button></div>`;

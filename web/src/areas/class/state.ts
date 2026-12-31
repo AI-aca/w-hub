@@ -165,7 +165,7 @@ export function ownCells(app: App, area: "class" | "scores_weekly"): Cell[] | nu
   const cells = termCells().filter((c) => c.staff_id && ids.has(c.staff_id));
   return cells.length ? cells : null;
 }
-/** 이 학기의 수업 칸 모두(날짜별 회차 — 휴강 빼고 · 요일 틀) */
+/** 이 학기의 수업 칸 모두(날짜별 수업 — 휴강 빼고 · 요일별 시간표) */
 const termCells = (): Cell[] => [...(S.term?.sessions ?? []).filter((x) => x.kind === "class").flatMap((x) => x.cells), ...(S.term?.slots ?? []).flatMap((x) => x.cells)];
 /** 이 반 이 과목을 맡은 선생님 이름(여럿이면 모두, 없으면 "") */
 export const teachersOf = (classId: number, subjectId: number): string =>

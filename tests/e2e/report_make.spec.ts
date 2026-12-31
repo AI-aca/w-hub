@@ -247,7 +247,7 @@ test("환산 비율이 잘못된 시험이 든 리포트: 인쇄 · PDF 저장 �
       await expect(q).toHaveCount(0); await expect(paper, "취소하면 인쇄하지 않음").toHaveCount(0);
     }
     await expect(all).toBeEnabled(LOAD);
-    await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: KIDS[0], exact: true }).click();
+    await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: `${KIDS[0]} 리포트 보기`, exact: true }).click();
     const v = page.getByRole("dialog", { name: "학생 리포트" });
     await v.getByRole("button", { name: "인쇄", exact: true }).click(LOAD);
     await expect(q).toContainText("학생 1명의 리포트", LOAD);
@@ -281,8 +281,8 @@ test("총평을 쓰는 사이 그 리포트가 삭제되면: 저장하지 않고
   test.setTimeout(240_000);
   const [s] = await sets(request);
   await open(page, `${s.term_id}/report/${S.a}/${s.no}`);
-  await page.getByRole("button", { name: `${KIDS[0]} 리포트 고치기`, exact: true }).click(LOAD);
-  const sheet = page.getByRole("dialog", { name: `${KIDS[0]} ${s.name} 고치기` }), body = sheet.getByLabel("총평", { exact: true }), goal = sheet.getByLabel("실행 계획 1 목표", { exact: true });
+  await page.getByRole("button", { name: `${KIDS[0]} 총평·계획 쓰기`, exact: true }).click(LOAD);
+  const sheet = page.getByRole("dialog", { name: `${KIDS[0]} ${s.name} 총평·계획 쓰기` }), body = sheet.getByLabel("총평", { exact: true }), goal = sheet.getByLabel("실행 계획 1 목표", { exact: true });
   await expect(body).toBeVisible(LOAD);
   await call(request, "reportSetDelete", { term_id: s.term_id, no: s.no, ver: s.ver, sure: true });
   for (const [box, text] of [[body, "가상으로 길게 쓴 총평"], [goal, "가상 목표"]] as const) {
@@ -318,6 +318,6 @@ test("합칠 때 한 학생의 글이 두 리포트에 따로 있으면 몇 명�
   await expect(kids(page)).toHaveCount(2, LOAD);
   expect((await sets(request)).filter((s) => s.name === base.name).map((s) => [s.no, s.n])).toEqual([[one, 4]]);
   await page.goto(`/#/weiz/class/${S.t1}/report/${S.b}/${one}`);
-  await page.getByRole("button", { name: `${KIDS[2]} 리포트 고치기`, exact: true }).click(LOAD);
+  await page.getByRole("button", { name: `${KIDS[2]} 총평·계획 쓰기`, exact: true }).click(LOAD);
   await expect(page.getByLabel("총평", { exact: true })).toHaveValue("가상 나중 쓴 글", LOAD);
 });

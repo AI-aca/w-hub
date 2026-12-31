@@ -29,7 +29,7 @@ test("시험지가 하나면 바로 열림 · 둘이면 네 화면 모두 안내
   await expect(page.getByTestId("diag-issue"), "하나뿐이면 고르지 않아도 열림").toBeVisible();
   await asOwner(request, "bankPaperSave", { client_key: `em2${Date.now()}`, values: { name: "가상 둘째 시험지", classification: "A", target_grade: "중2", time_limit_min: 20 } });
   await page.reload();
-  for (const [path, what] of [["sessions", "이 시험지의 응시"], ["report", "이 시험지의 성적표"], ["stats", "이 시험지의 통계"], ["manual", "수동 입력"]]) {
+  for (const [path, what] of [["sessions", "이 시험지의 응시"], ["report", "이 시험지의 성적표"], ["stats", "이 시험지의 통계"], ["manual", "점수 직접 넣기"]]) {
     await open(page, `diag/${path}`, `진단_고르기전_${path}`);
     await expect(page.getByTestId("diag-pick-first")).toContainText(`시험지를 고르면 여기에 ${what} 화면이 나옵니다.`);
     await expect(page.getByTestId("diag-pick-list").getByRole("link")).toHaveCount(2);

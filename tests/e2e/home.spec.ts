@@ -66,7 +66,7 @@ test("준비: 가상 계정·과정·학기·반·시간표·학생을 서버 �
 test("원장 홈: 할 일 묶음(급한 정도·건수)·카드의 갈 곳·이어서 하기(할 일 칸 높이만큼 + 더 보기/접기), 누르면 그 화면으로", async ({ page, request }) => {
   await login(page, "owner@test.kr", "원장");
   // 할 일을 센 카드(승인 대기·실전특강 미입력·과목 경보·집중관리)는 같은 수가 할 일 묶음에 있어 현황 카드로 두지 않는다(항목 117 B — 같은 정보 한 곳)
-  await expect(page.locator(".hm-prog .pg", { hasText: /승인 대기 계정|실전특강 성적 미입력|처리할 경보|관리 대상 학생/ })).toHaveCount(0); // 할 일이 아닌 카드는 진행 판 줄의 수 하나 판(.pg-one — 따로 현황 상자 없음, 총괄 결정 msg_b381a217f346)
+  await expect(page.locator(".hm-prog .pg", { hasText: /승인 대기 계정|주간 기록 안 쓴 수업|처리할 경보|관리 대상 학생/ })).toHaveCount(0); // 할 일이 아닌 카드는 진행 판 줄의 수 하나 판(.pg-one — 따로 현황 상자 없음, 총괄 결정 msg_b381a217f346)
   // 서버가 주는 카드의 갈 곳은 그대로(화면에 카드로 두지 않아도 go 변환은 같음 — 아래 go 전수 시험)
   const cards = (await call(request, "homeData")).cards as J[];
   const href = (key: string) => goHref("weiz", cards.find((c) => c.key === key)!.go);
@@ -136,7 +136,7 @@ test("선생님 홈: 내 담당 할 일 · 기록 학생은 남색 상자 · 학
   await login(page, TEACHER, "가상강사오");
   // 학생 수는 진행이 아니라 기록 학생 상자 · 할 일을 센 카드는 할 일 묶음으로(항목 117 — 같은 정보 한 곳). 현황 카드로 남는 것이 없음
   await expect(page.locator(".home .kpis")).toHaveCount(0); // 현황 상자 없음 — 남는 카드는 진행 판 줄의 판으로(총괄 결정 msg_b381a217f346)
-  await expect(page.locator(".hm-prog .pg", { hasText: /승인 대기 계정|실전특강 성적 미입력|처리할 경보|관리 대상 학생|진단 전 입시 학생/ })).toHaveCount(0);
+  await expect(page.locator(".hm-prog .pg", { hasText: /승인 대기 계정|주간 기록 안 쓴 수업|처리할 경보|관리 대상 학생|진단 전 입시 학생/ })).toHaveCount(0);
   await expect(page.locator(".hm-prog .pg.roster")).toContainText("기록 학생"); // 기록 학생 수는 남색 상자 한 곳(총괄 12-19 H8 — 인사말 줄 덧글에서 옮김)
   await expect(page.locator(".head .hm-day")).not.toContainText("기록 학생");
   const tt = await token(request, TEACHER, "가상강사오");
@@ -183,7 +183,7 @@ test("작업공간 B 홈: 실전특강·모의고사·입시 없음 · 진행 �
   // 현황 카드: 진행 판(내신 점수 입력)·기록 학생·할 일(승인 대기)에 이미 있는 수는 없음(같은 정보 한 곳 — 항목 117 B)
   const labels = await page.locator(".hm-prog .pg-one .pg-k").allInnerTexts(); // 현황 카드 = 진행 판 줄의 수 하나 판(총괄 결정 msg_b381a217f346)
   expect(labels.length).toBeLessThanOrEqual(4);
-  for (const l of labels) expect(["기출 분석", "오늘 일일보고"], l).toContain(l);
+  for (const l of labels) expect(["기출 시험", "오늘 일일보고"], l).toContain(l);
   await expect(page.locator(".main")).not.toContainText("실전특강");
   await shot(page, "05_작업공간B_홈_1440");
   await page.getByRole("button", { name: "내 계정" }).click();
