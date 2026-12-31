@@ -29,7 +29,7 @@ export async function pasteNew(app: App, e: ClipboardEvent, rows: NewRow[], r0: 
     const v = f === "name" ? bare(raw) : clean(f, raw), now = n ? mineOf(n, f) : "";
     if (!v) { if (now) kept++; return; }
     if (badCell(f, v)) { bad.push(`${i + 1}번째 줄 ${FIELD_KO[f as NF]}(${v.slice(0, 10)})`); return; }
-    if (now && (f === "score" ? Number(v) !== Number(now) : v !== now)) over.push(`${i + 1}번째 줄 ${f === "name" ? "이름" : FIELD_KO[f]} ${now} → ${v.slice(0, 20)}`);
+    if (now && (f === "score" ? Number(v) !== Number(now) : v !== now)) over.push(`${i + 1}번째 줄 ${f === "name" ? "이름" : FIELD_KO[f]} ${now} → ${v}`);
     sets.push({ i, f, v });
   }));
   if (bad.length) { toast(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${bad.slice(0, 15).join(", ")}${bad.length > 15 ? " …" : ""}. 점수는 0~100(소수 첫째 자리까지), 상태는 ${STATUSES.join("·")}입니다.`, "bad"); return; }
