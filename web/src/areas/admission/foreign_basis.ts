@@ -182,7 +182,7 @@ function histCard(app: App, id: string): TemplateResult {
   const th = sortTh(HS, app.redraw), list = sortRows(B.data!.list, [{ key: "at", label: "", value: (h) => h.created_at }, { key: "p", label: "", value: (h) => h.total }, { key: "by", label: "", value: (h) => h.by_name || null }], HS), on = B.data!.basis?.id;
   if (!list.length) return html`${nothing}`;
   return html`<div class="card" style="margin-bottom:12px" aria-label="점수 기록"><div class="ch"><h3>점수 기록</h3></div>
-    <div class="tbox rec-t"><table class="t"><thead><tr>${th("at", "일시")}${th("p", "점수")}<th>${TIE}</th><th>생기부 확인</th><th>성적 주의</th>${th("by", "넣은 사람")}<th>넣은 방법</th><th>빠진 학기</th></tr></thead><tbody>
+    <div class="tbox rec-t"><table class="t"><thead><tr>${th("at", "일시")}${th("p", "점수", "", true)}<th>${TIE}</th><th>생기부 확인</th><th>성적 주의</th>${th("by", "넣은 사람")}<th>넣은 방법</th><th>빠진 학기</th></tr></thead><tbody>
       ${list.map((h) => html`<tr class=${h.id === on ? "on" : ""}>
         <td><button class="lnk" data-act="fo-hist" aria-pressed=${h.id === on ? "true" : "false"} aria-label=${`${ymdhm(h.created_at)} 점수 근거 보기`} @click=${() => load(app, id, h.id)}>${dtcell(h.created_at)}</button></td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${foPt(h.total)}</span></b></td><td><span title=${tieTitle(h.tb_string)} style="white-space:nowrap">${foTie(h.tb_string)}</span></td>
         <td>${h.owner_ask ? askChip() : nothing}</td><td>${h.alert ? ALERT : nothing}</td><td>${h.by_name || html`<span class="note">이름 없음</span>`}</td><td>${h.ai ? "AI" : h.by_name ? "직접" : nothing}</td><td>${h.missing_terms ? html`<span class="chip warn">있음</span>` : nothing}</td></tr>`)}
