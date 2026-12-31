@@ -12,6 +12,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -21,7 +22,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const Y = new Date().getFullYear();
+const Y = calYear;
 const js = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
 const qq = (n: number, sub: string) => ({ qNum: n, mainCategory: "가상 대분류", subCategory: "가상 중분류", subTitle: sub, mainQuestion: `가상 면접 질문 ${sub}`, intention: "가상 의도", tailQuestions: [] });
 const title = (x: J) => `📝 Q${x.qNum}. [${x.mainCategory} - ${x.subCategory}] ${x.subTitle}`;

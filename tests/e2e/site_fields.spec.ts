@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { calYear, gradeYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -20,9 +21,9 @@ const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-resul
 const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/${name}.png` }); };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 /** 올해 학년도(3월 기준, 한국 시간 — web/src/shared/core/grade.ts 와 같은 셈) */
-const GY = (() => { const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date()); const y = Number(p.find((x) => x.type === "year")!.value); return Number(p.find((x) => x.type === "month")!.value) >= 3 ? y : y - 1; })();
+const GY = gradeYear;
 /** 학년을 모를 때 = 달력 해 + 1(1월에 넘어감 — grade.ts nextAdmYear). 1 ~ 2월에는 GY + 2 와 같다 */
-const NEXT = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date())) + 1;
+const NEXT = calYear + 1;
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();

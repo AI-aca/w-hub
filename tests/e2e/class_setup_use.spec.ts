@@ -81,3 +81,39 @@ test("그만둔 학생 · 조치 기록이 있는 반이 있으면 그 칸도 �
   await shot(page, "반표_1280_여섯칸");
   await check(page, ["학생", "그만둔", "시간표", "진도", "성적", "조치"], big);
 });
+
+test("순서를 바꾼 뒤 새로 넣은 반은 맨 끝 · 거절된 창을 닫으면 '저장 안 됨'이 남지 않음 · [삭제]를 빠르게 두 번 눌러도 물음 창은 하나", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/setup`, 60_000);
+  const t = page.getByRole("table", { name: "반 목록" }), names = async () => (await t.locator("tbody tr td:first-child").allInnerTexts()).map((x) => x.trim());
+  await t.getByRole("button", { name: "가상쓰임3반 위로", exact: true }).click();
+  await expect.poll(names).toEqual(["가상쓰임1반", "가상쓰임3반", "가상쓰임2반"]);
+  await page.getByRole("button", { name: "+ 반 추가" }).click();
+  const d = page.locator("dialog[open]");
+  await d.getByLabel("이름", { exact: true }).fill("가상쓰임새반");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(d).toHaveCount(0);
+  await expect.poll(names).toEqual(["가상쓰임1반", "가상쓰임3반", "가상쓰임2반", "가상쓰임새반"]);
+  await shot(page, "새반_맨끝_1707");
+  await page.setViewportSize({ width: 1280, height: 768 });
+  await shot(page, "새반_맨끝_1280");
+  const edit = () => t.getByRole("button", { name: "가상쓰임새반 고치기", exact: true }).click(), said = page.locator(".head .hsave");
+  // 거절된 창을 버리고 닫으면 머리에 '저장 안 됨'이 남지 않는다
+  await edit();
+  await d.getByLabel("이름", { exact: true }).fill("가상쓰임1반");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(said).toHaveText("저장 안 됨");
+  await d.getByRole("button", { name: "취소", exact: true }).click();
+  await d.last().getByRole("button", { name: "버리고 닫기" }).click();
+  await expect(d).toHaveCount(0);
+  await expect(said).toHaveText("쓰는 대로 저장됩니다");
+  await edit();
+  await page.route("**/api", async (r) => { if (String(r.request().postData()).includes('"classUsage"')) await new Promise((ok) => setTimeout(ok, 700)); await r.continue(); });
+  await d.getByRole("button", { name: "삭제", exact: true }).dblclick();
+  await expect(d).toHaveCount(2);
+  await page.waitForTimeout(1500); // 두 번째 누름의 물음 창이 늦게 겹쳐 뜨지 않는지
+  await expect(d).toHaveCount(2);
+  await d.last().getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(d).toHaveCount(0);
+  await expect.poll(names).toEqual(["가상쓰임1반", "가상쓰임3반", "가상쓰임2반"]);
+});

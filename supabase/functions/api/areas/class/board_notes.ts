@@ -11,6 +11,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, str, uuidIn, strIn } from "../../lib/util.ts";
 import { seenVer } from "../../lib/seen.ts";
+import { splitOn } from "../../lib/class_sci.ts";
 
 export const INCIDENT_KINDS = ["학생 생활", "건강·안전", "수업 운영", "학부모 연락", "기타"] as const;
 export const REQUEST_KINDS = ["수업 자료", "운영", "물품", "기타"] as const;
@@ -24,12 +25,13 @@ const pick = <T extends string>(v: unknown, list: readonly T[], msg: string): T 
   return s as T;
 };
 
-/** 학생이 이 과정 수강생인지(반을 함께 주면 그 반 학생인지) */
+/** 학생이 이 과정 수강생인지(반을 함께 주면 그 반 학생인지 — 과학 반을 따로 두는 과정은 과학 반이 그 반인 학생도) */
 async function studentIn(tx: Tx, courseId: number, sid: string | null, classId: number | null): Promise<void> {
   if (!sid) return;
-  const [e] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${courseId} and student_id = ${sid}`;
+  const sci = await splitOn(tx, courseId);
+  const [e] = await tx`select class_id::int as class_id${sci ? tx`, sci_class_id::int as sci_class_id` : tx``} from class.enrollments where course_id = ${courseId} and student_id = ${sid}`;
   if (!e) fail("이 과정의 학생이 아닙니다.");
-  if (classId != null && e.class_id !== classId) fail("고른 반의 학생이 아닙니다.");
+  if (classId != null && e.class_id !== classId && (e.sci_class_id ?? null) !== classId) fail("고른 반의 학생이 아닙니다.");
 }
 
 async function incidentOf(tx: Tx, ws: string, id: unknown) {
@@ -83,7 +85,8 @@ export default [
         if (r.created_by !== me.email) fail("직접 쓴 기록만 고칠 수 있습니다.", 403, "forbidden");
         sameVer(r.ver, body.ver);
         const ref = await refsOf(tx, ws, r.course_id, { class_id: body.class_id });
-        await studentIn(tx, r.course_id, sid, ref.class_id);
+        // 적힌 반과 학생을 그대로 두고 글만 고치면 지금 반을 보지 않는다 — 그 뒤 반을 옮기거나 그만둔 학생의 옛 글을 못 고치던 것
+        if (sid !== r.student_id || ref.class_id !== (r.class_id == null ? null : Number(r.class_id))) await studentIn(tx, r.course_id, sid, ref.class_id);
         const [x] = await tx`update class.incidents set on_date = ${on}, kind = ${kind}, level = ${level}, class_id = ${ref.class_id}, student_id = ${sid}, body = ${text},
                                ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${r.id} returning ver`;
         await log(tx, me.email, "특이사항 고침", { id: r.id }, ws, "class");

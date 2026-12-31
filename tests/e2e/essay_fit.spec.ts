@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const WS = "weiz";
@@ -46,7 +47,7 @@ test("준비: 가상 학생 하나 · 과학고 · 영재학교 문항 · 긴 �
   const me = await call("me");
   const c1 = (me.centers as J[]).find((c) => c.workspace_id === WS && c.name === "달빛(지역)").id;
   S.sid = (await call("studentSave", { name: "가상맞춤갑", center_id: c1, school_name: "가상맞춤중학교" })).id;
-  await call("studentTrackSave", { student_id: S.sid, school_year: new Date().getFullYear() + 2 });
+  await call("studentTrackSave", { student_id: S.sid, school_year: calYear + 2 });
   for (const sch of [SCI, GIF]) {
     await call("admEssaySchoolSave", { school_name: sch, school_year: null, include_spaces: true, questions: [
       { label: "가상 동기", content: "가상 지원 동기와 노력을 쓰세요.", limit_chars: 800, details: [] }] });

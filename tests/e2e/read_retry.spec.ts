@@ -9,6 +9,7 @@ import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_se
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
 import { shooter } from "./daily_kit";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const shot = shooter("read_retry");
@@ -33,7 +34,7 @@ test.beforeAll(async ({ request }) => {
   await call(request, owner, "admRecordHide", { record_file_id: two.id, hidden: true }, N.wsA);
   N.sid = sid; N.did = (st.diagnoses as J[])[0].id; N.owner = owner;
   // 모의고사 응시자가 아닌 가상 학생 하나(시험 자료의 학생은 모두 응시자라 기본 목록이 비어 있다 — 이름으로 찾아 넣기 실패를 본다)
-  await call(request, owner, "studentSave", { name: "가상새학생", center_id: N.cA, school_name: "가상중학교", entry_year: new Date().getFullYear() - 1 }, N.wsA);
+  await call(request, owner, "studentSave", { name: "가상새학생", center_id: N.cA, school_name: "가상중학교", entry_year: calYear - 1 }, N.wsA);
 });
 
 /** failOnce = 다음 한 번만 500 · cutOnce = 다음 한 번만 연결을 끊음(응답 없음). login = false 면 로그인하지 않음(학생 링크 화면) */
@@ -196,7 +197,7 @@ test("내신 기출 분석 시작: 기억한 센터·과목이 있으면 naesinP
 
 // ── 입시 읽기 실패 9곳 + 훑어 찾은 1곳(항목 117) ─────────────────────────────────
 // 학생 링크 화면: 연결이 끊긴 실패에만 [다시 시도](링크·토큰·서버 응답은 그대로). 링크가 맞지 않음(404 link_closed)은 다시 해도 같아 그 말만.
-const CUR = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const CUR = calYear;
 /** ws 의 입시 등록 줄(가상 학생)마다 링크를 만들어 첫 화면을 보고, pick 이 맞는 첫 링크 */
 async function stuLink(rq: APIRequestContext, ws: string, pick: (h: J) => boolean): Promise<{ link: string; h: J }> {
   for (let y = CUR; y <= CUR + 3; y++) {

@@ -27,7 +27,8 @@ import { stuBack } from "./stutabs";
 import { cameBackStale } from "../../shell/fresh";
 import { byCenter, centerName, defaultPicks, inYearRows, label, leaveDetail, LIST, loadDetail, loadList, qOf, refreshSummary, type Row, S, shownIn, staleOne, toList, toOne, toTab } from "./state";
 import "../../shared/ui/qchips.css";
-import { countPicks, countYears, inPick, TRACKS, TRACKS_SHOWN, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
+import { countPicks, countYears, inPick, TRACKS, TRACKS_SHOWN, lastYear, type Pick, pickLabel, pickSelect, savePick, specialParts, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
+import { qtip } from "../../shared/ui/qtip";
 import { stuName } from "../../shared/ui/stuname";
 import { josa } from "../../shared/core/josa";
 
@@ -106,7 +107,7 @@ export function studentsView(app: App): View {
   else if (!sel || sel === "new") {
     const more = searching || !S.loaded ? nothing : moreLine(app, pick, pc);
     // 아래 '다른 구분에 N명' 칩 줄이 같은 말을 하므로 표 빈 글은 한 줄만(왼쪽 명단에는 칩 줄이 없어 emptyMsg 그대로)
-    main = listMain(app, list, cn, cond, grp, searching ? "학생이 없습니다." : more !== nothing ? "고른 구분에 학생이 없습니다." : emptyMsg, more);
+    main = listMain(app, list, cn, cond, grp, searching ? "학생이 없습니다." : more !== nothing ? "고른 구분에 학생이 없습니다." : emptyMsg, more, pick === "special" && !searching && S.loaded ? specialLine(list) : nothing);
   }
   // 한 건 화면(상세)은 목록용 조건 줄을 두지 않는다. 고른 조건은 주소(?…)에 남아 [← 목록으로]·경로로 돌아가면 그대로(미리 훑기 ③)
   else if (!S.detail && S.detailErr) main = html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생" })}<div class="content">${failHere(S.detailErr, () => void loadDetail(app, sel))}</div>`;
@@ -126,7 +127,10 @@ function sideOne(app: App, sel: string, own: StuItem[], grp: string, empty: stri
   //   명단 머리는 수만(고르기와 같은 말을 두 번 쓰지 않게, 총괄 msg_13ddb8dc9814 1)
   const meta = fromList && o.list?.all ? o.list : null;
   if (roster.hash !== (o?.hash ?? "")) Object.assign(roster, { hash: o?.hash ?? "", tag: "" });
-  const items = !meta ? (fromList && o.list ? o.list : own) : roster.tag === "" ? meta : roster.tag === "*" ? meta.all! : meta.all!.filter((r) => r.tags?.includes(roster.tag));
+  const items0 = !meta ? (fromList && o.list ? o.list : own) : roster.tag === "" ? meta : roster.tag === "*" ? meta.all! : meta.all!.filter((r) => r.tags?.includes(roster.tag));
+  // 다른 메뉴의 목록이 이름만 넘겼는데 같은 이름이 둘 이상이면 학생 목록의 구별 글(학교 · 센터 · 번호)을 붙인다 — 다른 학생을 고르지 않게
+  const twins = new Set(items0.map((r) => r.name).filter((n, i, l) => l.indexOf(n) !== i));
+  const items = !twins.size ? items0 : items0.map((r) => { const s = twins.has(r.name) ? S.rows.find((x) => x.id === r.id) : undefined; return s ? { ...r, name: label(s) } : r; });
   const grpLine = !meta ? (fromList && o.list ? `${name} 명단 ${items.length}명` : grp) : `명단 ${items.length}명`;
   const metaBar = meta ? html`<div class="s1 stu-flt">
       <select class="sel" data-roster aria-label="명단 상태" .value=${live(roster.tag)} @change=${(e: Event) => { roster.tag = (e.target as HTMLSelectElement).value; app.redraw(); }}>
@@ -164,7 +168,14 @@ function moreLine(app: App, pick: Pick, pc: Record<Pick, number>): TemplateResul
     <button type="button" class="qc" @click=${() => go("all")}>모든 구분<b>${pc.all}</b></button></div>`;
 }
 
-function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond: TemplateResult, what: string, empty: string, more: TemplateResult | typeof nothing = nothing): TemplateResult {
+/** '실전특강 N명'의 속(수 옆 한 줄): 휴회 · 그만둔 학생이 섞였을 때만 — 실전특강 화면의 반 명단 수와 왜 다른지(원장님 01-01) */
+function specialLine(list: Row[]): TemplateResult | typeof nothing {
+  const p = specialParts(new Set(list.map((r) => r.id)), S.rows);
+  if (!p.paused && !p.past) return nothing;
+  return html`<span class="note" data-testid="stu-special">지금 수강 중 ${p.on}명${p.paused ? ` · 휴회 ${p.paused}명` : ""}${p.past ? ` · 그만둠 ${p.past}명` : ""} ${qtip(`모든 과정을 합해 학생마다 한 번 셉니다. 실전특강의 [학생·반편성]은 과정 하나만 세고, 휴회한 학생도 들어 있습니다.${p.past ? " 그만둠에는 닫은 과정에만 있던 학생도 들어갑니다." : ""}`)}</span>`;
+}
+
+function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond: TemplateResult, what: string, empty: string, more: TemplateResult | typeof nothing = nothing, parts: TemplateResult | typeof nothing = nothing): TemplateResult {
   const searching = !!S.q.trim();
   // 칸 몫(%): 정렬 · 거르기 · 검색을 바꿔도 칸 폭이 그대로(원장님 12-29). 남는 폭은 구분 칸(작업공간 B 는 학교 칸)이 받고, 검색 · 보관 때 덧붙는 칸도 그 칸의 자리를 나눠 쓴다 — 나머지 칸은 움직이지 않게
   const [wName, wCenter, wSchool, wEntry, wUpd] = S.tracked ? (soleCenter() ? [17, 0, 24, 16, 17] : [14, 14, 20, 13, 14]) : soleCenter() ? [24, 0, 0, 19, 21] : [20, 18, 0, 16, 18];
@@ -179,7 +190,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
     ...(S.archived ? [{ key: "status", label: "상태", w: 9, value: (r: Row) => (r.status === "archived" ? "명단에서 뺌" : "명단에 있음"), cell: (r: Row) => (r.status === "archived" ? html`<span class="chip">명단에서 뺌</span>` : "명단에 있음") } as Col<Row>] : []),
     { key: "upd", label: "마지막 수정", w: wUpd, value: (r) => r.updated_at, cell: (r) => nw(ymd(r.updated_at)) },
   ];
-  return html`${head({ title: "학생", chips: html`<span class="chip info" data-testid="stu-what">${what}</span>`, cond,
+  return html`${head({ title: "학생", chips: html`<span class="chip info" data-testid="stu-what">${what}</span>${parts}`, cond,
     primary: can(app, "students", "editor") ? html`<button class="btn pri" @click=${() => openReg(app, "one")}>+ 학생 등록</button>` : undefined })}
     <div class="content"><div class="card">
       ${S.loading && !S.loaded ? html`<div class="loading">불러오는 중…</div>` : table(list, cols, S.tbl, { redraw: app.redraw, onRow: (r) => { location.hash = toOne(app, r.id); }, empty, wide: true })}

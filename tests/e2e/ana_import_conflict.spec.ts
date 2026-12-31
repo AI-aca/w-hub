@@ -4,6 +4,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { testDb } from "./test_db";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
@@ -11,7 +12,7 @@ const db = testDb();
 test.afterAll(() => db.end());
 const S: J = {};
 const OWNER = "owner@test.kr", SCH = "가상두창중";
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const key = (grade: number) => ({ school_id: S.school, school_year: year, subject: "수학", grade, semester: 1, period: "중간" });
 const contents = async (rq: APIRequestContext, grade: number) => ((await call(rq, "anaGet", key(grade))).questions as J[]).map((q) => q.content);
