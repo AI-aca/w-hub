@@ -169,8 +169,8 @@ export default [
       const sid = uuidIn(body.student_id, "학생");
       await mustOwnCell(tx, ws, me, access, c);
       if (!(await tx`select 1 from class.enrollments where course_id = ${c.course_id} and student_id = ${sid}`).length) fail("이 과정의 수강생이 아닙니다.");
-      await holdEnroll(tx, c.course_id, [sid]); await mustBeOnRoster(tx, c, sid);
-      await lockCell(tx, c);
+      await holdEnroll(tx, c.course_id, [sid]);
+      await lockCell(tx, c); await mustBeOnRoster(tx, c, sid); // 회차를 잠근 뒤에 그날의 반을 본다(그사이 회차 날짜가 바뀔 수 있다)
       await lockStudents(tx, c, [sid]);
       const [cur] = await tx`select ${tx(f)} as v, ver from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${sid}`;
       const now = recVal(f, cur?.v);

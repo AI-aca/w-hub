@@ -195,4 +195,39 @@ Deno.test({ name: "기록 따라가기: 저장 · 붙여넣기와 옮기기가 �
   eq(ok200(await mv(p, { what: "math", to_class: F.W3, on_date: day(-35) })).records, { moved: 1, kept: 0, clash: 0 }); eq(await recsOf(p), ["같 W3 A", "물 W2 B"], "수학 반만 옮기면 물리는 과학 반에 그대로");
 }});
 
+Deno.test({ name: "기록 따라가기: 회차의 날짜를 옮긴 날 너머로 고치면 새 반 장에 보이고 평가는 그대로 · 되돌리면 제자리 · 새 반에 수업이 없거나 값이 있을 때 · 나중에 새 반 수업이 생겨도 따라감 · 반 옮기기와 겹침", ...opts, fn: async () => {
+  await sql`update class.courses set split_sci = false where id = ${F.c}`;
+  // 날1 = W1 만 든 회차 · 날2 = W2 만 든 회차 · 새날 = 두 반이 옮긴 날 뒤에 같은 과목을 하는 날에 W2 만 있음
+  const make = async (k: string, d: number, st: string, cl: string[]) => { await O("sessionSave", { term_id: F.t, on_date: day(d), start_t: st, end_t: `${Number(st.slice(0, 2)) + 1}:00`, week_label: `${k}주`, cells: cl.map((c) => ({ class_id: F[c], subject_id: F.alg })) });
+    S[k] = (await sql`select id::int as id from class.sessions where term_id = ${F.t} and on_date = ${day(d)} and start_t = ${st}`)[0].id; };
+  const at = async (k: string, d: number) => { const [x] = await sql`select ver::int as ver, to_char(start_t::time, 'HH24:MI') as a, to_char(end_t::time, 'HH24:MI') as b, week_label from class.sessions where id = ${S[k]}`;
+    return await W("owner", "sessionSave", { id: S[k], ver: x.ver, term_id: F.t, on_date: day(d), start_t: x.a, end_t: x.b, week_label: x.week_label }); };
+  await make("날1", -50, "10:00", ["W1"]); await make("날2", -20, "14:00", ["W2"]); await make("날3", -51, "10:00", ["W1"]);
+  const s = await kid("날짜", F.W1), c = await kid("날짜부딪", F.W1), z = await kid("안옮김", F.W1);
+  for (const x of [s, c, z]) ok200(await rec("날1", F.W1, x, "B")); ok200(await rec("날3", F.W1, s, "C"));
+  ok200(await W("owner", "reviewSave", { term_id: F.t, subject_id: F.alg, student_id: s, no: 1, score: 70, session_id: S.날1 }));
+  for (const x of [s, c]) eq("records" in ok200(await mv(x, { to_class: F.W2, on_date: day(-35) })), false, "옮긴 날 앞의 기록은 그대로");
+  await sql`insert into class.records (session_id, class_id, student_id, hw) values (${S.날2}, ${F.W2}, ${c}, 'D')`; // 새 반의 그날 칸에 이미 값
+  const ev = await final(s, F.W2);
+  const r = ok200(await at("날1", -20)); eq(r.records, { moved: 3, kept: 0, clash: 1 }, "과제 둘 · 복습 하나");
+  eq([await recsOf(s), await recsOf(c), await recsOf(z)], [["날3 W1 C", "날2 W2 B"], ["날2 W2 D"], ["날1 W1 B"]]);
+  const sh = await sheet("날2", F.W2); eq([sh.row(s).hw, sh.row(s).moved_out, (await sheet("날1", F.W1)).row(s), sh.review[0].rows.find((x: J) => x.student_id === s)?.score], ["B", undefined, undefined, 70], "새 반 장에 보임");
+  eq(await final(s, F.W2), ev, "평가 값은 그대로"); ok200(await rec("날2", F.W2, s, "A")); ok200(await rec("날2", F.W2, s, "B"));
+  // 날짜를 되돌려도 날1 에는 옮겨 간 줄이 없다. 기록이 든 날2 를 앞으로 보내면 그날의 반(W1)으로
+  ok200(await at("날1", -50)); const b = ok200(await at("날2", -50)); eq(b.records, { moved: 3, kept: 0, clash: 0 }); eq([await recsOf(s), await final(s, F.W2)], [["날3 W1 C", "날1 W1 B"], ev]);
+  // 새 반에 그날 수업이 없으면 앞 반 장에 '반 옮김' 줄로 → 그날 새 반 칸이 생기면(칸 저장 · 회차 추가) 따라간다
+  eq(ok200(await at("날3", -12)).records, { moved: 0, kept: 1, clash: 0 }); const k = (await sheet("날3", F.W1)).row(s); eq([k.hw, k.moved_out], ["C", true]);
+  eq("records" in ok200(await at("날3", -12)), false, "날짜를 안 바꾼 저장은 남은 기록을 다시 알리지 않음");
+  eq((await O("sessionCellSave", { term_id: F.t, session_id: S.날3, class_id: F.W2, field: "subject_id", value: F.alg })).records, { moved: 1, kept: 0, clash: 0 });
+  eq([(await sheet("날3", F.W2)).row(s).hw, (await sheet("날3", F.W1)).row(s), await final(s, F.W2)], ["C", undefined, ev]);
+  await make("날4", -52, "10:00", ["W1"]); ok200(await rec("날4", F.W1, s, "A")); eq(ok200(await at("날4", -11)).records.kept, 1); await make("날5", -11, "15:00", ["W2"]); eq((await sheet("날5", F.W2)).row(s).hw, "A", "회차를 더해도 따라감");
+  // 날짜 고치기와 반 옮기기 · 기록 저장이 겹쳐도 그날의 반에 한 줄
+  const g = await kid("날겹침", F.W1); await make("날6", -53, "10:00", ["W1", "W2"]);
+  for (const other of ["classMove", "recordSave"]) await race(["sessionSave", other], { rounds: 8, ok: [1, 2],
+    setup: async () => { await sql`delete from class.records where student_id = ${g}`; await sql`delete from class.class_moves where student_id = ${g}`; await sql`update class.enrollments set class_id = ${F.W1} where student_id = ${g}`; await sql`update class.sessions set on_date = ${day(-53)} where id = ${S.날6}`;
+      ok200(await rec("날6", F.W1, g, "B")); if (other === "recordSave") ok200(await mv(g, { to_class: F.W2, on_date: day(-35) })); return await ver(g); },
+    calls: [() => at("날6", -10), (v: number) => other === "classMove" ? W("owner", "classMove", { course_id: F.c, student_id: g, from_ver: v, kind: "기타", to_class: F.W2, on_date: day(-35) }) : rec("날6", F.W1, g, "C")] as never,
+    check: async ([a, m]) => { eq(a.status, 200); const L = await recsOf(g); eq([L.length, L[0].slice(0, 5)], [1, "날6 W2"], `${other} ${m.status}`); } });
+}});
+
 Deno.test({ name: "끝", ...opts, fn: async () => { await sql.end(); await jwks.shutdown?.(); } });

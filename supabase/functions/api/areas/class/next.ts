@@ -186,6 +186,7 @@ export default [
       const [c] = await tx`select name from class.courses where id = ${nt.course_id}`;
       const course = String(c?.name ?? "");
       const recs = noFollow();
+      await tx`select 1 from class.enrollments where course_id = ${nt.course_id} and student_id = any(${P.changes.map((x) => x.student_id)}::uuid[]) order by student_id for update`; // 번호 차례로 먼저 잠근다(기록 붙여넣기 · 시간표 저장도 이 차례 — 서로 기다리다 멈추지 않게)
       let made = 0, moved = 0, paused = 0, same = 0;
       for (const ch of P.changes) {
         if (ch.action === "건너뜀") continue;

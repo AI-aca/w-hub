@@ -1,6 +1,8 @@
 // 실전특강: 결석 · 지각은 수업마다 셈(한 주에 같은 과목 수업이 둘) · '옮겨 온 횟수'(날짜 없는 지난 횟수) 넣기(원장님 12-28). 자료는 모두 지어낸 가상 자료.
 //   한 주 두 수업을 둘 다 결석 → 출결 90 · 학생 상세에서 횟수 넣기 → 새로 고쳐도 그대로 · 점수가 다시 셈됨 · 틀린 값은 저장 안 함 · 빠르게 이어 치기 · 두 사람이 같은 칸 → 묻기 · 서버 오류면 쓴 값 남음
 //   · 보기 권한은 글만 · 항목별 · 리포트에 따로 밝힘 · 바뀐 내역.
+// 맨 끝: 지난 날짜로 반을 옮기면 기록이 새 반을 따라가고(알림의 개수), 새 반에 없는 수업의 기록은 앞 반 장에 '반 옮김' 줄로 남아 고칠 수 있음.
+import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
@@ -121,4 +123,73 @@ test("보기 권한은 글만 · 항목별 출결 · 리포트에 따로 밝힘 
   await expect(t).toBeVisible(long);
   await t.scrollIntoViewIfNeeded();
   await shot(page, "4_390");
+});
+
+test("지난 날짜로 반 옮기기: 알림의 개수 · 새 반 장에 따라온 기록 · 앞 반 장의 '반 옮김' 줄을 고침 · 부딪힌 앞 값은 바뀐 내역에", async ({ page, request }) => {
+  const KID = "가상옮김일", DAYS = ["2026-04-06", "2026-04-08", "2026-04-10"], shot2 = async (name: string) => { for (const [w, h] of [[1707, 960], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `${name}_${w}`); } await page.setViewportSize({ width: 1707, height: 960 }); };
+  for (const name of ["가상앞반", "가상새반"]) await call(request, "classSetup", { kind: "class", course_id: S.course, name });
+  const A = "가상앞반", B = "가상새반", m = await call(request, "classMeta"), id = (n: string) => (m.classes as J[]).find((c) => c.name === n)!.id as number, a = id(A), b = id(B);
+  const kid = (await call(request, "studentSave", { name: KID })).id;
+  await call(request, "rosterAdd", { course_id: S.course, student_ids: [kid] });
+  const r = ((await call(request, "rosterList", { course_id: S.course })).rows as J[]).find((x) => x.student_id === kid)!;
+  await call(request, "rosterSave", { course_id: S.course, student_id: kid, ver: r.ver, class_id: a });
+  // 4-06 · 4-10 은 두 반 모두, 4-08 은 앞 반만
+  const ses: number[] = []; let week = 0;
+  for (const [i, d] of DAYS.entries()) {
+    const t = await call(request, "sessionSave", { term_id: S.term, on_date: d, start_t: "18:00", end_t: "20:00", week_label: `${i + 5}주차`, cells: (i === 1 ? [a] : [a, b]).map((class_id) => ({ class_id, subject_id: S.sub, staff_id: null, note: "" })) });
+    ses.push((t.sessions as J[]).find((x) => x.on_date === d)!.id); if (i === 1) week = (t.weeks as J[]).find((x) => x.label === "6주차")!.id; else if (i === 0) S.wk5 = (t.weeks as J[]).find((x) => x.label === "5주차")!.id;
+    await call(request, "recordSave", { session_id: ses[i], class_id: a, student_id: kid, field: "test", value: 71 + i });
+  }
+  // 새 반의 4-10 칸에 이미 다른 값이 든 경우(다른 길로 들어간 줄)
+  execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `insert into class.records (session_id, class_id, student_id, test) values (${ses[2]}, ${b}, '${kid}', 95)`], { stdio: "inherit" });
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await openAs(page, "owner@test.kr", `/#/weiz/students/${kid}/class`, 45_000);
+  await page.getByTestId("stu-course").first().getByRole("button", { name: "반 · 휴회" }).click(long);
+  const d = page.getByRole("dialog", { name: "반 옮기기 · 휴회" });
+  await d.getByLabel("옮길 반").selectOption({ label: B });
+  await d.getByLabel("옮긴 날").fill("2026-04-01");
+  await d.getByRole("radiogroup", { name: "까닭" }).getByLabel("승급").check();
+  await d.getByRole("button", { name: "옮기기", exact: true }).click();
+  const say = page.locator("#toasts");
+  await expect(say).toContainText("기록 2개가 새 반으로 따라갔습니다.", long);
+  await expect(say).toContainText("새 반에 그날 수업이 없는 기록 1개는 앞 반의 주간 기록에 남았습니다.");
+  await expect(say).toContainText("값이 부딪혀 새 반 것을 남긴 칸 1개는 바뀐 내역에서 앞 반의 값을 볼 수 있습니다.");
+  await expect(d).toHaveCount(0, long); // 저장이 끝나 창이 닫힌 뒤(그 전에 화면을 옮기면 묻는다)
+  await shot2("5_옮긴뒤_알림");
+  // 새 반 장: 따라온 기록
+  await page.goto(`/#/weiz/class/${S.term}/week/now/${b}/${S.sub}/${S.wk5}`);
+  await expect(page.getByLabel(`${KID} 테스트`, { exact: true })).toHaveValue("71", long);
+  // 앞 반 장: 새 반에 없는 수업의 기록은 여기 남아 보이고 고칠 수 있음
+  await page.goto(`/#/weiz/class/${S.term}/week/now/${a}/${S.sub}/${week}`);
+  const left = page.getByLabel(`${KID} 테스트`, { exact: true });
+  await expect(left).toHaveValue("72", long);
+  await expect(page.locator("main tr", { has: left })).toContainText("반 옮김");
+  await shot2("6_앞반_반옮김_줄");
+  await left.fill("82"); await left.press("Tab");
+  const saved = async () => ((await call(request, "weekSheet", { term_id: S.term, class_id: a, subject_id: S.sub, week_id: week })).rows as J[]).find((x) => x.student.id === kid || x.student.student_id === kid)?.test;
+  await expect.poll(saved, long).toBe(82);
+  await page.goto(`/#/weiz/class/${S.term}/week/item/${a}/${S.sub}/test`);
+  await expect(page.locator("main tr", { hasText: KID })).toContainText("반 옮김", long);
+  await shot2("7_항목별_반옮김_줄");
+  // 바뀐 내역: 부딪혀 지워진 앞 값
+  await page.goto(`/#/weiz/class/${S.term}/week/now/${b}/${S.sub}/${S.wk5}`);
+  await page.getByRole("button", { name: "바뀐 내역", exact: true }).click(long);
+  const log = page.getByRole("dialog", { name: "바뀐 내역" });
+  await expect(log).toContainText("73", long);
+  await shot2("8_바뀐내역_앞값");
+  // 회차의 날짜를 옮긴 날 너머로 고치면 그 기록도 새 반으로(3-25 앞 반 수업 → 4-13, 그날 새 반 수업이 있음)
+  const add = async (d: string, cls: number, at: string) => { const t = await call(request, "sessionSave", { term_id: S.term, on_date: d, start_t: at, end_t: "21:00", week_label: "9주차", cells: [{ class_id: cls, subject_id: S.sub, staff_id: null, note: "" }] });
+    return { id: (t.sessions as J[]).find((x) => x.on_date === d)!.id, week: (t.weeks as J[]).find((x) => x.label === "9주차")!.id }; };
+  const e = await add("2026-03-25", a, "18:00"), n = await add("2026-04-13", b, "19:00");
+  await call(request, "recordSave", { session_id: e.id, class_id: a, student_id: kid, field: "test", value: 64 });
+  await page.goto(`/#/weiz/class/${S.term}/detail`);
+  await page.getByRole("button", { name: /^2026-03-25 .*회차 고치기$/ }).click(long);
+  const ed = page.getByRole("dialog", { name: "회차 고치기" });
+  await ed.getByLabel("날짜").fill("2026-04-13");
+  await ed.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(say).toContainText("저장했습니다. 기록 1개가 새 반으로 따라갔습니다.", long);
+  await expect(ed).toHaveCount(0, long);
+  await shot2("9_회차날짜_고친뒤");
+  await page.goto(`/#/weiz/class/${S.term}/week/now/${b}/${S.sub}/${n.week}`);
+  await expect(page.getByLabel(`${KID} 테스트`, { exact: true })).toHaveValue("64", long);
 });
