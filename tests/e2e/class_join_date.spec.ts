@@ -77,7 +77,7 @@ test("이 학기 처음부터: 날짜 칸이 없고 이력 줄도 없음 · 취�
   await pick(page, "가상처음이").selectOption({ label: "가상가반" });
   const d = dlg(page);
   await expect(d.getByRole("radio", { name: "이 날부터" })).toBeChecked();
-  await d.getByRole("button", { name: "닫기", exact: true }).click();
+  await d.locator(".df").getByRole("button", { name: "닫기", exact: true }).click(); // 위 ✕ 도 이름이 '닫기'라 아래 단추로 고름
   await expect(d).toHaveCount(0);
   await expect(pick(page, "가상처음이")).toHaveValue("");
   expect((await hist("old", "가상처음이")).class_id).toBeNull();

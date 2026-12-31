@@ -14,7 +14,7 @@ import homeroom from "./homeroom.ts"; // 담임 탭 액션(항목 175) — handl
 import { type Change, logChanges, mustOwn, mustOwnMove, mustOwnTo, ownClasses, ownKid, pickedTerm, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
-import { addMove, joinDateOk, joinFrom, movesOf, pausePeriods } from "../../lib/class_move.ts";
+import { addMove, joinDateOk, joinFrom, movesOf, pausePeriods, ready0038 } from "../../lib/class_move.ts";
 import { fixesOf, type MoveRow } from "../../lib/class_on.ts";
 import { kstToday } from "../../lib/week_score.ts";
 
@@ -43,10 +43,11 @@ const ADD_MAX = 1000;
 /** term = 고른 학기: 담임은 그 학기 것(없으면 과정에 적힌 담임 — lib/class_term_home.ts) */
 async function roster(tx: Tx, courseId: number, term?: number) {
   const r44 = await ready0044(tx), h57 = r44 && await ready0057(tx);
+  const r38 = await ready0038(tx);
   const rows = await tx`
     select e.student_id, e.class_id::int as class_id, e.scores, e.note, e.status, e.ver, ${r44 ? tx`e.prev_class, ${homeCol(tx, h57, term)} as homeroom_staff_id` : tx`''::text as prev_class, null::text as homeroom_staff_id`},
            s.name, s.name_no, s.center_id::int as center_id, s.school_name, s.entry_year,
-           exists (select 1 from class.class_moves m where m.course_id = e.course_id and m.student_id = e.student_id) as moved
+           ${r38 ? tx`exists (select 1 from class.class_moves m where m.course_id = e.course_id and m.student_id = e.student_id)` : tx`false`} as moved
     from class.enrollments e join people.students s on s.id = e.student_id
     where e.course_id = ${courseId} order by s.name, s.name_no`;
   // join = 이력 없는 학생(moved 거짓)의 첫 반을 넣을 때 들어온 날을 묻는 학기의 시작일(물을 일이 없으면 null)

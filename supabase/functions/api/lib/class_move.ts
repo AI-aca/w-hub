@@ -29,9 +29,17 @@ export function moveDateOk(moves: MoveRow[], kind: MoveKind, date: string, today
   }
 }
 
+let has0038 = false;
+/** 반 이력 표(0038)가 있는 DB 인가 — 배포 순서가 어긋나 표가 아직 없어도 명단이 돌게. 있다고 본 뒤에는 다시 묻지 않는다 */
+export async function ready0038(tx: Tx): Promise<boolean> {
+  if (!has0038) has0038 = (await tx`select to_regclass('class.class_moves') is not null as ok`)[0].ok === true;
+  return has0038;
+}
+
 /** 들어온 날을 물을 학기의 시작일(총괄 결정 12-31): 오늘이 든 학기에 오늘보다 앞선 수업 날이 하나라도 있으면 그 학기 시작일, 없으면 null(학기 전 · 첫 수업 전 · 학기 없음 — 묻지 않음).
  *  학기 중에 들어온 학생을 학기 처음부터 그 반이던 것으로 보면 들어오기 전 주까지 셈에 든다 */
 export async function joinFrom(tx: Tx, courseId: number, today = kstToday()): Promise<string | null> {
+  if (!await ready0038(tx)) return null; // 적을 표가 없으면 묻지 않는다
   const [t] = await tx`select t.starts_on::text as d from class.terms t where t.course_id = ${courseId} and t.starts_on <= ${today}::date and (t.ends_on is null or t.ends_on >= ${today}::date)
     and exists (select 1 from class.sessions s where s.term_id = t.id and s.kind = 'class' and s.on_date < ${today}::date) order by t.starts_on desc, t.id desc limit 1`;
   return (t?.d ?? null) as string | null;
