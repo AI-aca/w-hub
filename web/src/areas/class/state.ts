@@ -4,11 +4,12 @@ import { api } from "../../shared/core/api";
 import { errMsg, mdw, toast, ymd } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { kstDay, kstYear } from "../../shared/core/kst";
+import { twoClass } from "../../shared/core/two_class";
 
-export interface Course { id: number; name: string; sort: number; active: boolean }
+export interface Course { id: number; name: string; sort: number; active: boolean; /** 수학 반과 과학 반을 따로 둔다(0060). 꺼져 있으면 화면은 전과 같다 */ split_sci?: boolean }
 export interface Term { id: number; course_id: number; name: string; starts_on: string | null; ends_on: string | null; sort: number }
 export interface Subject { id: number; course_id: number; name: string; category: "수학" | "과학" | "기타"; emoji: string; sort: number; active: boolean }
-export interface Klass { id: number; course_id: number; name: string; short: string; sort: number; active: boolean; homeroom_staff_id: string | null;
+export interface Klass { id: number; course_id: number; name: string; short: string; sort: number; active: boolean; homeroom_staff_id: string | null; /** 보는 학기에 따로 정하지 않아 앞 학기 반 담임을 이어받음 */ home_inh?: boolean;
   /** 정원(비면 없음 — 새 학기 반 나누기의 n/정원) · 합친 석차 묶음(같은 글의 반끼리 한 석차, 비면 반 혼자). 0040 */
   cap?: number | null; rank_grp?: string }
 /** email 은 본 사람 자기 줄에만 온다(남의 메일 · 전화 · 비고는 서버가 싣지 않음 — 관리 › 선생님에서만) */
@@ -28,10 +29,10 @@ export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; c
   /** 학생 번호 → 학교 이름(표의 '학교' 칸, 서버 lib/school_names.ts) */ schools?: Record<string, string>;
   /** 이 학기를 향한 새 학기 반 예정 가운데 아직 수강 등록에 옮기지 않은 학생 수 — 학기가 시작했고 1명 이상일 때만(classTerm 만 준다) */ next_wait?: number }
 export interface Enr {
-  student_id: string; class_id: number | null; scores: Record<string, number | null>; note: string; status: "active" | "paused" | "left"; ver: number;
+  student_id: string; class_id: number | null; /** 과학 반(0060) — 비면 지금 반을 따름 */ sci_class_id?: number | null; scores: Record<string, number | null>; note: string; status: "active" | "paused" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
   /** 지난 반 · 담임(0044, 항목 175) */
-  prev_class: string; homeroom_staff_id: string | null;
+  prev_class: string; homeroom_staff_id: string | null; /** 보는 학기에 따로 적지 않아 앞 학기 담임을 이어받음(앞 학기를 고치면 따라 바뀜) */ home_inh?: boolean;
   /** 반 이력이 한 줄이라도 있는가 — 없는 학생의 첫 반은 들어온 날을 묻는다(S.join) */ moved?: boolean;
   /** 새 학기에서 빠진 학생만: 읽는 글("2차에서 빠짐 (1차까지 수강)") */ dropped?: string;
   /** 날짜가 있는 그만둠: 그만둔 날 · 읽는 글("그만둠 (12월 30일까지 수강)") */ left_on?: string; left_text?: string;
@@ -182,9 +183,13 @@ export const classes = (all = false): Klass[] => {
   return (S.meta?.classes ?? []).filter((c) => c.course_id === S.courseId && (all || c.active)).map((c) => {
     const own = (S.meta?.homerooms ?? []).filter((x) => x.class_id === c.id);
     const h = own.length ? near.map((t) => own.find((x) => x.term_id === t.id)).find(Boolean) : undefined;
-    return h ? { ...c, homeroom_staff_id: h.staff_id } : c;
+    return { ...c, ...(h ? { homeroom_staff_id: h.staff_id } : {}), home_inh: near.length > 1 && h?.term_id !== S.termId };
   });
 };
+/** 이 과정이 수학 반과 과학 반을 따로 두는가(설정 › 과정 창) */
+export const splitOn = (courseId = S.courseId): boolean => S.meta?.courses.find((c) => c.id === courseId)?.split_sci === true;
+/** 학생의 반을 글로: 켜진 과정에서 둘이 다를 때만 '수학 W1 · 과학 W2' */
+export const classText = (r: { class_id: number | null; sci_class_id?: number | null }): string => twoClass(className(r.class_id), splitOn() ? className(r.sci_class_id ?? null) : "");
 export const termName = (id: number): string => S.meta?.terms.find((t) => t.id === id)?.name ?? "";
 export const terms = () => (S.meta?.terms ?? []).filter((t) => t.course_id === S.courseId);
 export const subjName = (id: number | null) => (S.meta?.subjects.find((s) => s.id === id)?.name ?? "");
