@@ -79,6 +79,7 @@ async function send<T>(action: string, body: Record<string, unknown>, key: strin
 /** 200 이지만 "저장하지 않음"인 답(#161 확인 검수 N2) — 여기 한 곳에서 판정한다. 서버 동작 전부의 return 칸에서 뽑음(2026-12-15):
  *  · conflict(참 또는 내용) — 그사이 다른 분이 고쳐 저장하지 않음(33곳 + 자소서 저장의 ok:false·conflict 2곳)
  *  · ok: false(오류 글 없이) — 받지 않음(로그인 대기·막힘, 자소서 제출 조건)
+ *  · taking(1 이상) — 학생이 풀고 있는 시험지라 저장하지 않고 다시 물음(문제은행 — areas/diag/bank/taking.ts)
  *  · too_big — 백업이 커서 만들지 않음 · disabled — 기능이 꺼져 하지 않음
  *  · errors(비지 않음)인데 쓴 수(added·saved·changed·created·updated)가 하나도 없음 — 틀린 줄이 있어 아무것도 넣지 않음(일일보고 붙여넣기 dailyEntryPaste 의 added 0 + errors, #161 두 번째 확인 검수 낮음 2).
  *    서버 전체의 ok:true 응답 가운데 '하나도 쓰지 않음'을 수(added·saved·updated·count·changed 0 류)와 errors·skipped 로 다시 훑음(2026-12-16):
@@ -88,7 +89,7 @@ async function send<T>(action: string, body: Record<string, unknown>, key: strin
 const WROTE = ["added", "saved", "changed", "created", "updated"] as const;
 export function notSaved(d: Record<string, unknown> | null | undefined): boolean {
   if (!d || typeof d !== "object") return false;
-  if (d.ok === false || (d.conflict != null && d.conflict !== false) || d.too_big === true || d.disabled === true) return true;
+  if (d.ok === false || (d.conflict != null && d.conflict !== false) || d.too_big === true || d.disabled === true || Number(d.taking) > 0) return true;
   const wrote = WROTE.some((k) => (typeof d[k] === "number" && (d[k] as number) > 0) || d[k] === true);
   return Array.isArray(d.errors) && d.errors.length > 0 && !wrote;
 }

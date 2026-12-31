@@ -6,7 +6,7 @@
 //     화면을 연 채로 치르는 동안에는 그대로 센다.
 //   응답에 정답·모범답안·배점·점수·코멘트가 없다(문지기가 한 번 더 지움). 제출 응답은 제출 시각뿐(점수 0바이트).
 import type { Tx } from "../../lib/db.ts";
-import { BY, defineDiagExamAction, diagOpen, GRACE_SEC, placeHash, sameName, sessionOf } from "../../lib/diag_exam.ts";
+import { BY, defineDiagExamAction, diagOpen, overGrace, placeHash, sameName, sessionOf } from "../../lib/diag_exam.ts";
 import {
   addFail, audioPlay, codeFail, entryCodeHash, entryVerdict, examClock, examPayload, failBlocked, isOvertime, maxPlays,
   newSessionToken, sessionTokenHash, type SessionRow, sessionVerdict, startToken, submitReply,
@@ -106,7 +106,6 @@ async function lateAnswers(tx: Tx, attemptId: number, ans: Map<number, string>):
   return r.map((x) => x.q as number);
 }
 const timeLeft = (s: { started_at: Date; time_limit_min: number | null }, now: Date) => examClock(s.started_at, s.time_limit_min, now);
-const overGrace = (s: { started_at: Date; time_limit_min: number | null }, now: Date) => timeLeft(s, now).overtime_sec > GRACE_SEC;
 
 export default [
   /** 입장: { code, name, start_key? } → { ok, examinee } · 아니면 { ok: false, reason, left } (실패도 기록해야 하므로 200 으로 답함) */

@@ -7,7 +7,7 @@
 import type { Tx } from "./db.ts";
 import { type Action, type Body, type Ctx, defineAction } from "./registry.ts";
 import { fail, sha256 } from "./util.ts";
-import { CLIENT_TIME_KEYS, type Deny, denyMessage, type SessionRow, sessionTokenHash, sessionVerdict, stripSecrets } from "./diag_exam_rules.ts";
+import { CLIENT_TIME_KEYS, type Deny, denyMessage, examClock, type SessionRow, sessionTokenHash, sessionVerdict, stripSecrets } from "./diag_exam_rules.ts";
 
 /** 로그인 없이 부를 수 있는 응시 동작(허용 목록) */
 export const EXAM_ACTIONS = ["diagEnter", "diagStart", "diagLoad", "diagSave", "diagAudioPlay", "diagSubmit"] as const;
@@ -26,6 +26,8 @@ export interface ExamSession extends SessionRow {
 
 /** 시험 시간이 끝난 뒤에도 저장·듣기를 받아 주는 여유(초) — 화면 시계와 서버 시계의 차이·보내는 시간 */
 export const GRACE_SEC = 60;
+/** 시작 + 제한 시간 + 여유가 지났나 — 지나면 답을 더 받지 않는다. 풀고 있는 응시를 세는 곳(lib/diag_taking.ts)도 이 식을 쓴다 */
+export const overGrace = (s: { started_at: Date; time_limit_min: number | null }, now: Date): boolean => examClock(s.started_at, s.time_limit_min, now).overtime_sec > GRACE_SEC;
 
 /** 그 작업공간의 진단 영역이 켜져 있는지 */
 export async function diagOpen(tx: Tx, ws: string): Promise<boolean> {
