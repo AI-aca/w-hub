@@ -6,6 +6,7 @@
 //   4: 점수 없는 막대는 0.0 이 아니라 '-'(막대 없음)
 //   5: 만점 넘는 값이 거절되어 앞 값으로 돌아오면 빨강도 지움
 //   6: 새 시험 만들기 창에서 학년도를 바꾸면 차수와 '복사할 시험'이 그 학년도 것으로
+//   8: 앞 차수를 복사해 만든 직후 환산 만점과 영역이 빈 문항 수를 알리고, 설정 화면의 만점은 점수에 드는 문항만으로
 //   7: 나눠 넣기의 센터 이름은 파일에 적힌 그대로(띄어쓰기 유지)
 // 사진은 SHOTS_DIR 아래 mock_count/.
 import { execFileSync } from "node:child_process";
@@ -15,6 +16,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { toolSheets } from "../../web/src/areas/scores/tool";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
+import { prPhoto } from "./pr_photo";
 
 const expect = expect0.configure({ timeout: 20_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
@@ -238,6 +240,9 @@ test("2: 엑셀로 만든 새 시험 — 시행일이 없어 학년은 빈칸(�
   await page.getByRole("button", { name: "가져오기 실행" }).click();
   await page.getByRole("dialog", { name: "가져오기 실행" }).getByRole("button", { name: "가져오기", exact: true }).click();
   await expect(page.locator(".mk-imp")).toContainText("넣음: 바뀐 칸 26개");
+  await expect(page.getByTestId("mock-about")).toContainText("환산 만점은 18.7점입니다(수학 10점 × 1.2 + 과학 10점 × 2/3). 보통은 200점입니다."); // 넣은 뒤에도 남음
+  await shot(page, "2_엑셀_새시험_환산만점");
+  await prPhoto(page, 872, "import-full");
   await page.locator("tr", { hasText: "가상 3차 모의고사" }).getByRole("link", { name: "열기" }).click();
   await expect(page).toHaveURL(/\/input/);
   await expect(page.getByLabel(`${NAMES[0]} 학년`, { exact: true })).toHaveValue("");
@@ -258,4 +263,25 @@ test("2: 엑셀로 만든 새 시험 — 시행일이 없어 학년은 빈칸(�
   await expect(page.getByLabel(`${NAMES[0]} 학년`, { exact: true })).toHaveValue("중2");
   await expect(page.getByLabel(`${NAMES[1]} 학년`, { exact: true })).toHaveValue("중2");
   await expect(last).toHaveValue("");
+});
+
+test("8: 앞 차수를 복사해 만들면 환산 만점 · 영역이 빈 문항을 바로 알림", async ({ page, request }) => {
+  const id = (await call(request, "mockCreate", { school_year: 2032, round: 1, title: "가상 1차 모의고사" })).id;
+  await call(request, "mockItemAdd", { id, subject: "math", items: [{ no: "1", area: "대수", max: 60 }, { no: "2", area: "기하", max: 40 }, { no: "3", area: "", max: 5 }] });
+  await call(request, "mockItemAdd", { id, subject: "sci", items: [{ no: "1", area: "물리", max: 100 }] });
+  await open(page, `${id}/manage`);
+  await page.getByRole("button", { name: "+ 새 시험 만들기" }).first().click();
+  const dlg = page.getByRole("dialog", { name: "새 시험 만들기" });
+  await dlg.getByLabel("학년도").fill("2032");
+  await expect(dlg).toContainText("1차 시험의 문항 구성");
+  await dlg.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings/);
+  const note = page.locator("#toasts");
+  await expect(note).toContainText("환산 만점은 186.7점입니다(수학 100점 × 1.2 + 과학 100점 × 2/3)");
+  await expect(note).toContainText("영역이 빈 문항 1개(수학 1)는 점수와 만점에 들어가지 않습니다.");
+  await expect(page.getByTestId("area-none")).toContainText("영역이 빈 문항 1개(수학 1)");
+  await expect(page.getByTestId("full-odd")).toContainText("186.7점"); // 빈 영역 5점까지 세면 192.7
+  await expect(page.getByLabel("환산 비율(수학)").or(page.locator("[data-f='conv.math']")).first()).toHaveValue("1.2");
+  await shot(page, "8_앞차수_복사_환산만점");
+  await prPhoto(page, 872, "copy-full");
 });
