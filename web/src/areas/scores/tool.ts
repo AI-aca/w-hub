@@ -107,24 +107,24 @@ export interface ToolSrc {
   year: number; round: number; title: string;
   items: { math: ToolItem[]; sci: ToolItem[] };
   cutoffs: { name: string; math: Num; sci: Num }[];
-  rows: { name: string; center: string; /** 명부 학생 번호(보존용 기록은 빈 글) */ sid?: string; m: Num[]; s: Num[] }[];
+  rows: { name: string; center: string; /** 이름 칸에 붙이지 않은 학교 */ school?: string; /** 명부 학생 번호(보존용 기록은 빈 글) */ sid?: string; m: Num[]; s: Num[] }[];
   avg?: { m: Num[]; s: Num[] };
 }
 /** 시험 → 같은 양식의 두 시트(엑셀 시트 이름에는 [ ] 를 못 써서 'N차 성적입력'·'N차 성적표 출력'). parseTool 로 다시 읽으면 같은 시험 */
 export function toolSheets(x: ToolSrc): { name: string; rows: Cell[][]; head?: number }[] {
   const nm = x.items.math.length, ns = x.items.sci.length;
   const cM = 3, cEndM = cM + Math.max(nm, 1), cS = cEndM + 1, cEndS = cS + Math.max(ns, 1);
-  const cId = cEndS + 1, width = cId + 1; // 맨 오른쪽 = 학생 번호(다시 가져올 때 누구인지)
+  const cSch = cEndS + 1, cId = cSch + 1, width = cId + 1; // 맨 오른쪽 = 학생 번호(다시 가져올 때 누구인지)
   const blank = () => Array<Cell>(width).fill("");
   const r0 = blank(), r1 = blank(), r2 = blank(), r3 = blank(), r4 = blank(), r5 = blank();
   r0[0] = `${x.year}학년도 ${x.round}차 ${x.title} 성적입력`;
-  r1[0] = "No"; r1[1] = "이름"; r1[2] = "센터"; r1[cM] = "수학"; r1[cEndM] = "이름"; r1[cS] = "과학"; r1[cEndS] = "영역별 점수(자동)"; r1[cId] = `${ID_HEAD}(고치지 마세요)`;
+  r1[0] = "No"; r1[1] = "이름"; r1[2] = "센터"; r1[cM] = "수학"; r1[cEndM] = "이름"; r1[cS] = "과학"; r1[cEndS] = "영역별 점수(자동)"; r1[cSch] = "학교"; r1[cId] = `${ID_HEAD}(고치지 마세요)`;
   r5[0] = "평균"; // 평균 줄: 값은 그대로, 엑셀에서는 화면처럼 소수 한 자리로 보임(둘러보기 12-17 결정 6)
   const put = (c0: number, its: ToolItem[], av: Num[] | undefined) => its.forEach((it, j) => { r2[c0 + j] = it.no; r3[c0 + j] = it.area; r4[c0 + j] = it.max; r5[c0 + j] = numFmt(av?.[j], "0.0"); });
   put(cM, x.items.math, x.avg?.m); put(cS, x.items.sci, x.avg?.s);
   const rows = x.rows.map((s, n) => {
     const r = blank();
-    r[0] = n + 1; r[1] = s.name; r[2] = s.center; r[cEndM] = s.name; r[cId] = s.sid ?? "";
+    r[0] = n + 1; r[1] = s.name; r[2] = s.center; r[cEndM] = s.name; r[cSch] = s.school ?? ""; r[cId] = s.sid ?? "";
     s.m.forEach((v, j) => { r[cM + j] = v ?? ""; });
     s.s.forEach((v, j) => { r[cS + j] = v ?? ""; });
     return r;

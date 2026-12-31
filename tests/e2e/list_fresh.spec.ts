@@ -57,8 +57,8 @@ for (const ws of ["weiz", "yonsei"]) test(`다른 화면에서 등록 · 보관 
   const id = (await db`select id::text as id from people.students where workspace_id = ${ws} and name = ${NEW}`)[0].id as string;
   await p.goto(`/#/${ws}/students/${id}`);
   await idle(p);
-  await p.locator("main.main").getByRole("button", { name: "보관", exact: true }).click();
-  await p.locator("dialog[open]").getByRole("button", { name: "보관", exact: true }).click();
+  await p.locator("main.main").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
+  await p.locator("dialog[open]").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   await expect(p.locator("dialog[open]")).toHaveCount(0);
   for (const m of [...LISTS, "학생"]) { await top(p, m); await expect(row(p, NEW), `보관 뒤 ${m}`).toHaveCount(0); await expect(row(p, OLD), m).toHaveCount(1); }
 });
@@ -81,16 +81,16 @@ test("학생 한 명: 같은 학생 확인에서 진단을 잇고 되돌린 뒤 
   await tab.click(); await idle(p);
   expect(calls.filter((x) => x === "studentGet"), "탭 사이는 다시 받지 않음").toEqual([]);
   await go("/#/yonsei/admin/merge?s=diag");
-  await p.getByRole("button", { name: "후보 찾기" }).click();
-  await p.getByTestId("mq-bulk").getByRole("button", { name: "고른 1건 잇기" }).click();
-  await p.getByRole("dialog").getByRole("button", { name: "잇기", exact: true }).click();
-  await expect(slot).toContainText("1건을 이었습니다.");
+  await p.getByRole("button", { name: "같은 이름 검색" }).click();
+  await p.getByTestId("mq-bulk").getByRole("button", { name: "고른 1건 합치기" }).click();
+  await p.getByRole("dialog").getByRole("button", { name: "합치기", exact: true }).click();
+  await expect(slot).toContainText("1건을 합쳤습니다.");
   await go(`/#/yonsei/students/${s.id}`);
-  await expect(tab, "이은 뒤").toContainText("1회");
+  await expect(tab, "합친 뒤").toContainText("1회");
   await go("/#/yonsei/admin/merge?s=diag");
-  await p.getByRole("button", { name: /고른 것 1건/ }).click();
+  await p.getByRole("button", { name: /이미 정한 것 1건/ }).click();
   await p.locator(".mq-list a").filter({ hasText: "가상이음" }).click();
-  await p.locator(".mq-card[data-item]").getByRole("button", { name: /^되돌리기/ }).click();
+  await p.locator(".mq-card[data-item]").getByRole("button", { name: /^이 결정 되돌리기/ }).click();
   await expect(slot).toContainText("되돌렸습니다.");
   await go(`/#/yonsei/students/${s.id}`);
   await expect(tab, "되돌린 뒤").toContainText("기록 없음");

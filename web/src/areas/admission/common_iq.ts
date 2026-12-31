@@ -15,12 +15,12 @@ import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { L, loadList } from "./state";
 import { admWide, wideNote } from "./wide";
-import { kstYear } from "../../shared/core/kst";
+import { nextAdmYear } from "../../shared/core/grade";
 
 interface Group { school_name: string; questions: string[]; exclude_common: boolean; sig: string }
 interface Resp { school_year: number; groups: Group[]; for_school: { school_name: string; questions: { school_name: string; question: string }[] } | null; max: number; chars: number }
 export const ALL = "전체";
-const defYear = () => String(L.data?.years[0]?.school_year ?? kstYear() + 1);
+const defYear = () => String(L.data?.years[0]?.school_year ?? nextAdmYear());
 
 // ── ① 설정 탭(관리) ──────────────────────────────────────────────────────────
 const C = { ws: "", year: "", school: ALL, data: null as Resp | null, err: "", qs: [] as string[], ex: false, dirty: false, busy: false, msg: "", bad: false, /** 저장하는 동안 더 고친 것이 남음 */ more: false };
@@ -50,20 +50,20 @@ export function ciqSettingsTab(app: App): TemplateResult {
   const years = [...new Set([...(L.data?.years ?? []).map((y) => String(y.school_year)), C.year])].sort().reverse();
   const set = () => { C.dirty = true; app.redraw(); }, wide = admWide(app); // wide = 고칠 수 있음(센터 제한 관리는 보기만 — 서버 admWideOnly)
   return html`<div class="card" aria-label="공통면접질문"><div class="ch"><h3>공통면접질문</h3></div><div class="cb" style="display:grid;gap:10px">
-    <p class="note" style="margin:0">'전체'에 넣은 질문은 모든 학교 학생이 받습니다(학교마다 빼기 가능) · 학생 화면에는 보이지 않습니다.</p>
+    <p class="note" style="margin:0">'모든 학교 질문'에 넣은 질문은 모든 학교 학생이 받습니다(학교마다 빼기 가능) · 학생 화면에는 보이지 않습니다.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select class="sel" style="width:auto" aria-label="공통면접질문 학년도" .value=${live(C.year)} @change=${async (e: Event) => {
         const y = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } C.year = y; C.data = null; void load(app); }}>
         ${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}학년도 입시</option>`)}</select>
       <select class="sel" style="width:auto" aria-label="공통면접질문 학교" .value=${live(C.school)} @change=${async (e: Event) => {
         const s = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } pick(s); app.redraw(); }}>
-        ${C.data.groups.map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === C.school}>${g.school_name === ALL ? "전체(모든 학교 공통)" : g.school_name} · ${g.questions.length}개</option>`)}</select>
-      ${C.school !== ALL ? html`<label class="chk"><input type="checkbox" ?disabled=${!wide} .checked=${C.ex} @change=${(e: Event) => { C.ex = (e.target as HTMLInputElement).checked; set(); }}>이 학교는 '전체' 공통 질문 빼기</label>` : nothing}</div>
+        ${C.data.groups.map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === C.school}>${g.school_name === ALL ? "모든 학교 질문" : g.school_name} · ${g.questions.length}개</option>`)}</select>
+      ${C.school !== ALL ? html`<label class="chk"><input type="checkbox" ?disabled=${!wide} .checked=${C.ex} @change=${(e: Event) => { C.ex = (e.target as HTMLInputElement).checked; set(); }}>이 학교는 '모든 학교 질문' 빼기</label>` : nothing}</div>
     ${C.qs.length ? C.qs.map((q, i) => html`<div style="display:flex;gap:6px;align-items:flex-start">
       <span class="note" style="min-width:28px;padding-top:8px">${i + 1}.</span>
       <textarea ${grow()} class="adm-ta" style="flex:1;min-width:0" aria-label=${`${i + 1}번째 질문`} data-max=${C.data!.chars} ?readonly=${!wide} .value=${live(q)} @input=${(e: Event) => { C.qs[i] = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
       ${wide ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 질문 삭제`} @click=${() => { C.qs.splice(i, 1); set(); }}>삭제</button>` : nothing}</div>`)
-      : html`<div class="empty">${C.school === ALL ? "전체 공통" : C.school} 질문이 없습니다. 아래 [+ 1문항]으로 추가하세요.</div>`}
+      : html`<div class="empty">${C.school === ALL ? "모든 학교" : C.school} 질문이 없습니다. 아래 [+ 1문항]으로 추가하세요.</div>`}
     ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn" ?disabled=${C.qs.length >= C.data.max} @click=${() => { C.qs.push(""); set(); }}>+ 1문항</button>
       <button class="btn pri" ?disabled=${C.busy || !C.dirty} @click=${() => save(app)}>${C.busy ? "저장 중…" : "저장"}</button>
@@ -114,9 +114,9 @@ export function ciqViewDialog(edit?: { href: string; go: () => void }): void {
       <div style="display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center">
         <label style="display:inline-flex;gap:6px;align-items:center"><span>학년도</span>${admYearSel({ value: v.year, style: "width:auto", suffix: "학년도 입시", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (y) => { v.year = y; void get(); } })}</label>
         <label style="display:inline-flex;gap:6px;align-items:center"><span>지원학교</span><select class="sel" style="width:auto" aria-label="지원학교" .value=${v.school} @change=${(e: Event) => { v.school = (e.target as HTMLSelectElement).value; void get(); }}>
-          <option value=${ALL} ?selected=${v.school === ALL}>전체(모든 학교 공통)</option>${(v.data?.groups ?? []).filter((g) => g.school_name !== ALL).map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === v.school}>${g.school_name}</option>`)}</select></label></div>
+          <option value=${ALL} ?selected=${v.school === ALL}>모든 학교 질문</option>${(v.data?.groups ?? []).filter((g) => g.school_name !== ALL).map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === v.school}>${g.school_name}</option>`)}</select></label></div>
       ${v.err ? failHere(v.err, () => { v.err = ""; redrawRef(); void get(); }) : !v.data ? html`<div class="loading">불러오는 중…</div>`
-        : list.length ? html`<ol style="margin:0;padding-left:22px;line-height:1.7">${list.map((q) => html`<li style="white-space:pre-wrap">${q.question} ${q.school_name === ALL && v.school !== ALL ? html`<span class="chip">전체 공통</span>` : nothing}</li>`)}</ol>`
+        : list.length ? html`<ol style="margin:0;padding-left:22px;line-height:1.7">${list.map((q) => html`<li style="white-space:pre-wrap">${q.question} ${q.school_name === ALL && v.school !== ALL ? html`<span class="chip">모든 학교 질문</span>` : nothing}</li>`)}</ol>`
         : html`<div class="empty">${v.school === ALL ? "모든 학교 공통 질문이 없습니다." : `${v.school} 공통면접질문이 없습니다.`}</div>`}</div>
       <div class="df">${edit ? html`<a class="btn" href=${edit.href} @click=${() => { edit.go(); close(); }}>공통 질문 고치기</a>` : nothing}<button class="btn" @click=${close}>닫기</button></div>`;
   }, { leave: null });

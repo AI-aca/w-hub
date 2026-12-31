@@ -2,8 +2,8 @@
 //   ① 제출 즉시 1단계 자동 채점(객관형 전부 맞아야 · 주관형 키워드·괄호 펼침) ② AI 키·지시문 없음 → AI 대상은 점수 빈 칸 + ai_failed
 //   ③ 가짜 AI 채점(점수 반올림·만점으로 자름) ④ AI 실패(500) → ai_failed → [AI 채점 다시 하기]로 채워짐
 //   ④-2 제출 응답은 AI 를 기다리지 않음 · 주관형 한꺼번에(상한) · 문항·묶음 그림 보냄 · 뒤 작업 끊김 → 다시 하기(검수 Rv274 낮음 1·2) ⑤ 선생님 점수 고치기·확정(만점 넘김·0.5 단위·ver)
-//   ⑥ 수동 입력(문항별·영역별, 새로·고치기) ⑦ 성적표(백분위·학급 추천·학급 평균) · 통계 · 학급 평균 저장 · 코멘트(손·AI) · 응시 기록 고치기·지우기 ⑦-2 여럿 지우기·되살리기
-//   ⑧ 권한(보기는 성적표·기록·통계만) ⑨ 같은 순간(race): 채점 저장 · AI 채점 · 기록 고치기·지우기 · 수동 입력 · 코멘트 · AI 코멘트 · 학급 평균.
+//   ⑥ 점수 직접 넣기(문항별·영역별, 새로·고치기) ⑦ 성적표(백분위·학급 추천·학급 평균) · 통계 · 학급 평균 저장 · 코멘트(손·AI) · 응시 기록 고치기·지우기 ⑦-2 여럿 지우기·되살리기
+//   ⑧ 권한(보기는 성적표·기록·통계만) ⑨ 같은 순간(race): 채점 저장 · AI 채점 · 기록 고치기·지우기 · 점수 직접 넣기 · 코멘트 · AI 코멘트 · 학급 평균.
 // 로컬 Postgres(db_reset 뒤) + 가짜 구글·가짜 파일 저장소·가짜 AI(구글 AI 주소만 가로챔). 자료는 모두 지어낸 가상 자료.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual as eq, ok } from "node:assert";
@@ -181,7 +181,7 @@ Deno.test({ name: "⑤ 채점 고치기·확정: 목록 · 문항별 보기(정�
   AI.mode = "ok";
 }});
 
-Deno.test({ name: "⑥ 수동 입력: 문항별 새로(다시 보내기 안전) · 영역별 새로 · 고치기 · 만점 넘김 거절", ...opts, fn: async () => {
+Deno.test({ name: "⑥ 점수 직접 넣기: 문항별 새로(다시 보내기 안전) · 영역별 새로 · 고치기 · 만점 넘김 거절", ...opts, fn: async () => {
   const ck = key();
   const vals = { taker_name: "가상수동", grade: "중2", class_name: "가상A반", test_date: "2026-12-01", mode: "items", items: { [P.q[0]]: 2, [P.q[1]]: 3, [P.q[2]]: 2.5, [P.q[3]]: 0 } };
   const a = ok200(await W("de", "diagManualSave", { client_key: ck, paper_id: P.pid, values: vals }));
@@ -197,9 +197,9 @@ Deno.test({ name: "⑥ 수동 입력: 문항별 새로(다시 보내기 안전) 
   eq((await att(a.id)).total, 8);
   eq(ok200(await W("de", "diagManualSave", { id: a.id, ver: v, values: vals })).conflict, true);
   P.manual = a.id;
-  // 온라인 응시(옮겨 온 기록도 같음)는 수동 입력 고치기로 문항 점수를 다시 쓰지 않음 — 채점 관리에서 고친다
+  // 온라인 응시(옮겨 온 기록도 같음)는 점수 직접 넣기 고치기로 문항 점수를 다시 쓰지 않음 — 채점 관리에서 고친다
   const on = await att(P.a1);
-  no(await W("de", "diagManualSave", { id: P.a1, ver: on.ver, values: { ...vals, mode: "sections", sections: { Reading: 1 } } }), 409, "수동 입력 기록만");
+  no(await W("de", "diagManualSave", { id: P.a1, ver: on.ver, values: { ...vals, mode: "sections", sections: { Reading: 1 } } }), 409, "점수 직접 넣기 기록만");
   eq((await att(P.a1)).total, on.total, "온라인 응시 점수 그대로");
 }});
 
@@ -207,6 +207,10 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   await sql`insert into assess.diag_classes (workspace_id, grade, name, sort) values ('yonsei', '중2', '가상A반', 1), ('yonsei', '중2', '가상B반', 2)`;
   const ca = ok200(await W("de", "diagClassAvg"));
   ok(ca.grades.includes("중2"));
+  // 학년마다 응시한 시험지의 만점(다른 것만, 작은 것부터) — 설정 화면의 '지금 n점' 한 줄
+  const mx = (await sql`select distinct a.max_score::float8 as m from assess.attempts a join assess.assessments x on x.id = a.assessment_id where x.workspace_id = 'yonsei' and a.kind = 'diag'
+    and a.status = 'submitted' and a.deleted_at is null and a.total_score is not null and a.max_score > 0 and replace(replace(a.grade_at, '학년', ''), ' ', '') = '중2' order by 1`).map((r) => r.m);
+  ok(mx.length > 0, "중2 응시가 있음"); eq(ca.maxes["중2"], mx, "만점");
   ok200(await W("de", "diagClassAvgSave", { grade: "중2", stamp: ca.stamps["중2"], rows: [
     { class_name: "가상A반", listening: 2, reading: 3, writing: 3, vocab: 0, grammar: 1, total: 8 },
     { class_name: "가상B반", listening: 1, reading: 1, writing: 1, vocab: 0, grammar: 0, total: 3 }] }));
@@ -406,7 +410,7 @@ Deno.test({ name: "⑧ 권한: 보기는 성적표·기록·통계만 · 문제�
   no(await call({ action: "diagReport", token: Wd.T.wz, ws: "weiz", attempt_id: P.a1 }), 403, "작업공간 A");
 }});
 
-Deno.test({ name: "⑨ 같은 순간: 채점 저장 · AI 채점 · 기록 고치기·지우기 · 수동 입력 · 코멘트 · AI 코멘트 · 학급 평균", ...opts, fn: async () => {
+Deno.test({ name: "⑨ 같은 순간: 채점 저장 · AI 채점 · 기록 고치기·지우기 · 점수 직접 넣기 · 코멘트 · AI 코멘트 · 학급 평균", ...opts, fn: async () => {
   AI.mode = "ok"; AI.score = 1;
   await race(["diagGradeSave"], {
     rounds: 3, setup: async () => { const a = await sit("가상동시채점", { [P.q[2]]: "가상" }); return { a, v: (await att(a)).ver, g: ok200(await W("de", "diagGradeGet", { attempt_id: a })) }; },

@@ -1,4 +1,4 @@
-// 저장 걷기 — 실전특강 보고·요청: 특이사항 쓰기·고치기·확인(incidentSave · incidentCheck) · 요청 쓰기·고치기·답글(requestSave · requestAnswer).
+// 저장 걷기 — 실전특강 특이사항·요청: 특이사항 쓰기·고치기·확인(incidentSave · incidentCheck) · 요청 쓰기·고치기·답글(requestSave · requestAnswer).
 //   동작마다: 넣기 → 새로 고침 → 그대로 · 두 창(늦은 쪽은 덮지 않고 안내) · 서버 오류·끊김 때 거짓 성공 없음 + 쓴 것 남음 · 답이 끊긴 뒤 다시 눌러도 하나.
 //   자료는 모두 지어낸 가상 자료.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -24,17 +24,17 @@ test("준비: 가상 과정·학기·반(API)", async ({ request }) => {
   S.term = (await call(request, "classMeta")).terms[0].id;
 });
 
-test("특이사항 쓰기: 서버 오류·끊김이면 창과 쓴 글이 남고 '보고했습니다' 없음 → 답이 끊긴 뒤 다시 눌러도 하나 · 새로 고쳐도 그대로", async ({ page, request }) => {
+test("특이사항 쓰기: 서버 오류·끊김이면 창과 쓴 글이 남고 '특이사항을 올렸습니다' 없음 → 답이 끊긴 뒤 다시 눌러도 하나 · 새로 고쳐도 그대로", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("incidents"));
-  await page.getByRole("button", { name: "+ 보고 쓰기" }).click();
-  const d = dlg(page, "특이사항 보고"), add = d.getByRole("button", { name: "보고 쓰기" });
+  await page.getByRole("button", { name: "+ 특이사항 쓰기" }).click();
+  const d = dlg(page, "특이사항 쓰기"), add = d.getByRole("button", { name: "특이사항 쓰기" });
   await d.getByLabel("내용").fill("가상 특이사항 하나");
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "incidentSave", how);
     await add.click();
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
     f.off();
-    await noFalseSaved(page, /보고했습니다/);
+    await noFalseSaved(page, /특이사항을 올렸습니다/);
     await expect(d.getByLabel("내용"), `${how}: 쓴 글 남음`).toHaveValue("가상 특이사항 하나");
     await expect(add).toBeEnabled();
   }
@@ -43,7 +43,7 @@ test("특이사항 쓰기: 서버 오류·끊김이면 창과 쓴 글이 남고 
   await add.click();
   await expect.poll(() => lost.n, { timeout: 30_000 }).toBe(1);
   await expect(add).toBeEnabled({ timeout: 15_000 });
-  await noFalseSaved(page, /보고했습니다/);
+  await noFalseSaved(page, /특이사항을 올렸습니다/);
   await sent(page, "incidentSave", () => add.click());
   await expect(d).toHaveCount(0);
   expect((await notes(request)).incidents, "다시 눌러도 하나").toHaveLength(1);
@@ -197,7 +197,7 @@ test("답글 · 상태: 서버 오류·끊김이면 쓴 답글이 남음 → 답
   await sb.getByLabel("상태").selectOption("done");
   await sb.getByLabel("답글").fill("늦은 창 답글");
   await bs.click();
-  await expect(sb.getByTestId("req-clash")).toContainText("검토 중", { timeout: 15_000 });
+  await expect(sb.getByTestId("req-clash")).toContainText("보는 중", { timeout: 15_000 });
   await oneNotice(b, "req-clash");
   await shot(b, "걷기_답글_두창_안내");
   await noFalseSaved(b, /저장했습니다/);
@@ -214,5 +214,5 @@ test("답글 · 상태: 서버 오류·끊김이면 쓴 답글이 남음 → 답
   expect([await now(), await replies()], "상태 그대로").toEqual(["done", ["가상 답글 하나", "늦은 창 답글", "답글만 씀"]]);
   await b.context().close();
   await page.reload();
-  await expect(rows(page).first(), "새로 고쳐도 처리 완료").toContainText("처리 완료", { timeout: 45_000 });
+  await expect(rows(page).first(), "새로 고쳐도 끝남").toContainText("끝남", { timeout: 45_000 });
 });

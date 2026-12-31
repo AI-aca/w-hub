@@ -9,7 +9,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { auditPrint } from "./print_audit";
+import { auditPrint, savedPdf } from "./print_audit";
 import { WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -68,6 +68,7 @@ async function paperSame(page: import("@playwright/test").Page, src: string, tit
   await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
   await expect(page).toHaveTitle(t0);
   expect(await pageCss(), "인쇄 뒤 쪽 꾸밈 지움").toBe("");
+  await savedPdf(page, pv.getByRole("button", { name: "PDF로 저장" }), `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, `B_일일보고_${title.replace(/\s+/g, "")}`, new RegExp(`^${title} .*20\\d\\d.*\\.pdf$`));
   await pv.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(pv).toHaveCount(0);
 }
@@ -219,7 +220,7 @@ test("엑셀로 내보내기: 한 파일에 총계·날짜별·모든 줄·비�
 test("주별 엑셀로 내보내기: 총계·요일별 두 시트 — 파일을 열어 화면 숫자 · 서버 값과 같음", async ({ page, request }) => {
   await openAs(page, "dr-vw@test.kr", url("week", WEEK));
   await expect.poll(() => repCounts(page, "주 끝 학생수")).toEqual([101, 11, 5, 117]);
-  await expect(page.locator(".head").getByRole("button", { name: "엑셀로 내보내기" })).toHaveClass(/pri/); // 주된 단추 = 엑셀로 내보내기(월별과 같음, 총괄 msg_9c79e5aa9db4)
+  await expect(page.locator(".head").getByRole("button", { name: "엑셀로 내보내기" })).not.toHaveClass(/pri/); // 다른 화면의 엑셀 단추처럼 보통 단추(월별과 같음)
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".head").getByRole("button", { name: "엑셀로 내보내기" }).click()]);
   expect(dl.suggestedFilename()).toBe(`주별 보고_${MON}.xlsx`);
   const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path())));

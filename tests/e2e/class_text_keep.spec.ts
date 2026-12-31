@@ -164,7 +164,7 @@ test("(4) 진도 글: 1,000자를 넘겨 거절돼도 쓴 글이 남음 → 줄�
 test("(5) 학생 리포트 총평 · 실행 계획: 거절돼도 쓴 글이 남고, 닫으려 하면 묻기 → 다시 고치면 저장", async ({ page }) => {
   await open(page, `report/${S.cls}/1`);
   const d = page.locator("dialog.sheet"), sum = d.getByLabel("총평", { exact: true }), goal = d.getByLabel("실행 계획 2 목표", { exact: true }), why = d.getByTestId("kept-why");
-  const edit = () => page.getByRole("button", { name: "가상글일 리포트 고치기" }).click(long);
+  const edit = () => page.getByRole("button", { name: "가상글일 총평·계획 쓰기" }).click(long);
   await edit();
   await expect(goal).toBeVisible(long);
   const a = await refuse(page, "reportTextSave"), b = await refuse(page, "reportPlanSave");
@@ -230,7 +230,7 @@ test("(5-1) 총평을 쓰는 사이 성적 권한이 '열람'으로 줄면: 창�
   await token(request, "keep@test.kr", "가상권한");
   await call(request, "userSave", mem("editor"));
   const p = await secondWindow(browser, "keep@test.kr", `/#/weiz/class/${S.term}/report/${S.cls}/1`);
-  await p.getByRole("button", { name: "가상글일 리포트 고치기" }).click(long);
+  await p.getByRole("button", { name: "가상글일 총평·계획 쓰기" }).click(long);
   const d = p.locator("dialog.sheet"), sum = d.getByLabel("총평", { exact: true });
   await expect(sum).toBeVisible(long);
   await call(request, "userSave", mem("viewer"));

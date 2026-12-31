@@ -38,12 +38,12 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   // 쓰면 바로 저장 글(auto)은 고칠 수 있는 분에게만 — 열람 계정에는 숨김(총괄 12-21)
   const shell = (body: TemplateResult, o: { cond?: TemplateResult; actions?: TemplateResult } = {}) =>
     html`${head({ title: "주간 기록", cond: o.cond ?? classCond(app), actions: o.actions,
-      save: saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "", { detail: UI.pend ? "" : W.saved, retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined, auto: can(app, "scores_weekly", "editor") }) })}
+      save: saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "", { detail: UI.pend ? "" : W.saved, retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined, auto: parts[0] !== "fill" && can(app, "scores_weekly", "editor") }) })}
     <div class="content">${noWeek(app, st)}${body}</div>`;
   if (W.serr) return shell(html`<div class="card"><div class="empty">${W.serr}<br><button class="btn" style="margin-top:var(--sp-3)" @click=${() => loadStatus(app, S.termId)}>다시 불러오기</button></div></div>`);
   if (!st) return shell(html`<div class="loading">불러오는 중…</div>`);
   if (!st.weeks.length) {
-    return shell(html`<div class="card"><div class="empty">이 학기에 아직 주차가 없습니다. 시간표에서 [주차 한꺼번에 만들기]를 하거나 회차에 주차 이름을 넣으면 같은 이름의 주차가 진도에도 생겨 여기에 나옵니다.
+    return shell(html`<div class="card"><div class="empty">이 학기에 아직 주차가 없습니다. 시간표에서 [여러 주 수업 한꺼번에 만들기]를 하거나 회차에 주차 이름을 넣으면 같은 이름의 주차가 진도에도 생겨 여기에 나옵니다.
       ${can(app, "class", "editor") ? html`<div style="margin-top:var(--sp-3)"><a class="btn" href=${href(app.ws, "class", String(S.termId), "detail")}>시간표로 가기</a></div>` : nothing}</div></div>`);
   }
   if (!st.cols.length) {
@@ -76,7 +76,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
     @click=${() => { location.hash = toHref(app, { view: k, cls, sub, x: k === view ? x : "" }); }}>${l}</button>`)}</div>`;
   if (view === "fill") {
     return shell(fillView(app, st, p), { cond: fillCond(app, p, vt),
-      actions: can(app, AREA, "admin") ? html`<button class="btn" @click=${() => void backup(app)}>엑셀로 내보내기</button>` : undefined });
+      actions: can(app, AREA, "admin") ? html`<button class="btn" @click=${() => void backup(app)}>학기 기록 전체 엑셀로 내보내기</button>` : undefined });
   }
   const cond = pickCond(app, st, p, vt);
   if (view === "item") {
@@ -94,7 +94,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   const ed = !!sh?.can_edit;
   return shell(W.err ? retryCard(W.err, () => loadSheet(app, cls, sub, wk, false, sid)) : !sh ? html`<div class="loading">불러오는 중…</div>` : nowView(app, { ...sh, rows: weekOrder(sh.rows) }, p),
     { cond,
-      actions: html`${ed && sh?.cell && sh.rows.length ? html`<button class="btn" @click=${() => pasteDialog(app, { ...sh, rows: weekOrder(sh.rows) }, cls)}>엑셀에서 붙여넣기</button>` : nothing}${logBtn(app, sh?.cell?.session_id ?? null, cls)}` });
+      actions: html`${logBtn(app, sh?.cell?.session_id ?? null, cls)}${ed && sh?.cell && sh.rows.length ? html`<button class="btn" @click=${() => pasteDialog(app, { ...sh, rows: weekOrder(sh.rows) }, cls)}>엑셀에서 붙여넣기</button>` : nothing}` });
 }
 
 /** 엑셀 백업(관리 권한만, 옛 입력 현황 화면에서 옮김 — 결정 4): 서버가 시트 자료를 주면 브라우저에서 .xlsx 로 만들어 내려받는다(연락처는 안 들어감). */
@@ -107,9 +107,9 @@ async function backup(app: App): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
 }
-/** 그 주(날짜 범위) 그 반 · 과목의 첫 수업 회차 id(없으면 0) — 서버 weekSheet 의 첫 칸과 같은 차례(날짜 · 시작 · 번호) */
+/** 그 주(주차 이름) 그 반 · 과목의 첫 수업 회차 id(없으면 0) — 서버 weekSheet 의 첫 칸과 같은 차례(날짜 · 시작 · 번호) */
 function firstSid(w: Wk, cls: number, sub: number): number {
-  const ss = (S.term?.sessions ?? []).filter((s) => s.kind === "class" && w.from && s.on_date >= w.from && s.on_date <= w.to && s.cells.some((c) => c.class_id === cls && c.subject_id === sub))
+  const ss = (S.term?.sessions ?? []).filter((s) => s.kind === "class" && s.week_label === w.label && s.cells.some((c) => c.class_id === cls && c.subject_id === sub))
     .sort((a, b) => a.on_date.localeCompare(b.on_date) || a.start_t.localeCompare(b.start_t) || a.id - b.id);
   return ss[0]?.id ?? 0;
 }
@@ -119,7 +119,7 @@ const weekSid = (x: string): [number, number] => { const [a, b] = x.split("."); 
 function noWeek(app: App, st: Status | null): TemplateResult | typeof nothing {
   const t = st?.todo;
   if (!t?.n) return nothing;
-  return html`<div class="callout al-in" role="status" data-testid="no-week">정할 것이 남은 수업 ${t.n}개(${[t.week ? `주차 없음 ${t.week}` : "", t.subject ? `과목 없음 ${t.subject}` : ""].filter(Boolean).join(" · ")}) — 시간표에서 정하면 여기에 보입니다
+  return html`<div class="callout al-in" role="status" data-testid="no-week">과목이나 주차가 비어 있는 수업 ${t.n}개(${[t.week ? `주차 없음 ${t.week}` : "", t.subject ? `과목 없음 ${t.subject}` : ""].filter(Boolean).join(" · ")}) — 시간표에서 정하면 여기에 보입니다
     ${can(app, "class", "viewer") ? html`<a class="btn" href=${withQ(href(app.ws, "class", String(S.termId), "detail"), { todo: "1" })}>시간표로 가기</a>` : nothing}</div>`;
 }
 const retryCard = (msg: string, again: () => void) => html`<div class="card"><div class="empty">${msg}<br><button class="btn" style="margin-top:var(--sp-3)" @click=${again}>다시 불러오기</button></div></div>`;

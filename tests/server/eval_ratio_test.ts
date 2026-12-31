@@ -1,7 +1,8 @@
 // 환산 비율이 잘못 저장된 모의고사(0 · 글 · 1/0): 실전특강 평가와 학생 리포트가 틀린 환산 · 석차를 내지 않고 '비율 오류'로 남기는지(DB 없음, 가상 자료)
 import { deepStrictEqual } from "node:assert";
 import { badConv, mockParts } from "../../supabase/functions/api/lib/mock_parts.ts";
-import { areasOf, badTook, type EPart, examOf, type ExamS, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
+import { areasOf, badTook, type EPart, type EScore, examOf, type ExamS, examStats, in200 } from "../../supabase/functions/api/lib/exam_calc.ts";
+import { computeAlerts, examIn } from "../../supabase/functions/api/lib/weekly_alerts.ts";
 import { evaluate, RULES_DEF } from "../../supabase/functions/api/lib/weekly_eval.ts";
 import { actionPlan, hwLetter, mockTable, strengths, summaryText } from "../../supabase/functions/api/lib/weekly_report.ts";
 import { fullOf, fullShort, fullWord } from "../../supabase/functions/api/lib/mock_full.ts";
@@ -122,4 +123,69 @@ Deno.test("만든 직후 알림: 환산 만점은 점수에 드는 문항만으�
   const k = calc({ config: { conv, math: { areas: areas.math, items: none.its.math }, sci: { areas: areas.sci, items: none.its.sci }, cutoffs: [] }, students: [] } as unknown as MockExam);
   deepStrictEqual([k.max.mt, k.max.st, r6(Math.round(k.max.ct * 10) / 10)], [90, 110, none.t.full], "결과 화면의 만점과 같음");
   deepStrictEqual([of([["대수", 50]], []).t.full, of([["대수", 50]], [["물리", 60]], { math: "0", sci: "2/3" }).t.full, tellLines(of([], []).t, conv)], [null, null, []], "한 과목뿐이거나 비율이 틀리면 환산 만점을 말하지 않음");
+});
+
+/* ───── 모의 몫(환산 평균) · 경보: 환산 ÷ 그 회 만점 × 100 ───── */
+const SUBJ = NAMES.map((n, i) => ({ id: i + 1, name: n, category: i < 2 ? "수학" : "과학", sort: i }));
+/** 환산 평균 방식 과정의 학생마다 [모의 몫, 최종 점수, 석차] */
+const shareOf = (Ss: Record<number, ExamS>, ids: string[]) => {
+  const out = evaluate({
+    rules: { ...RULES_DEF, mock_mode: "avg", act_mode: "grade", test_mode: "review" } as never, subjects: SUBJ, sessions: [{ id: 1, on_date: "2026-03-02", start_t: "09:00", week_label: "1주" }] as never,
+    students: ids.map((s, i) => ({ student_id: s, name: s, name_no: i + 1 })), reviews: [],
+    records: SUBJ.flatMap((x) => ids.map((s) => ({ session_id: 1, class_id: 1, student_id: s, subject_id: x.id, att: "출석", book: null, beh: null, nt: null, hw: "A", act_g: "A", act: null, test: null }))) as never,
+    exam: { rounds: Object.keys(Ss).map(Number), of: (no, s) => examOf(Ss[no], s, name), areasOf: (no, s) => areasOf(Ss[no], s, name), badOf: (no, s) => badTook(Ss[no], s) }, subjectsOf: () => [1, 2, 3, 4],
+  });
+  return Object.fromEntries(out.rows.map((r) => [r.student_id, [r.mock100, r.final, r.rank] as [number, number | null, number]]));
+};
+const PARTS = (max: number[]): EPart[] => max.map((m, i) => ({ id: i + 1, key: i + 1, label: NAMES[i], category: i < 2 ? "수학" : "과학", max: m, sort: i }));
+const marks = (ids: string[], v: (s: string, i: number) => number | null, cls: (s: string) => number = () => 1): EScore[] =>
+  ids.flatMap((s) => [0, 1, 2, 3].flatMap((i) => { const x = v(s, i); return x == null ? [] : [{ part_id: i + 1, student_id: s, score: x, state: "응시" as const, class_id: cls(s) }]; }));
+
+Deno.test("만점이 200 인 회만 있으면 모의 몫 · 경보 값이 바꾸기 전 셈(환산 ÷ 2)과 끝자리까지 같음 — 무작위 300묶음", () => {
+  let z = 20261230; const rnd = () => (z = (z * 1103515245 + 12345) % 2147483648) / 2147483648; // 늘 같은 무작위
+  const ids = Array.from({ length: 8 }, (_, i) => `s${i}`), max = [[50, 50, 60, 60], [30, 70, 45, 75], [40, 60, 20, 100]], c = { km: 1.2, ks: 2 / 3 };
+  let n = 0;
+  for (let k = 0; k < 300; k++) {
+    const Ss: Record<number, ExamS> = {};
+    for (let no = 1; no <= 1 + Math.floor(rnd() * 5); no++) {
+      const mx = max[Math.floor(rnd() * 3)], out = new Set(ids.filter(() => rnd() < 0.15));
+      Ss[no] = examStats(PARTS(mx), marks(ids, (s, i) => out.has(s) || rnd() < 0.05 ? null : Math.round(rnd() * mx[i] * 10) / 10, (s) => Number(s.slice(1)) % 2 + 1), c, null);
+      deepStrictEqual([Ss[no].top, Ss[no].full], [undefined, undefined]);
+    }
+    const got = shareOf(Ss, ids), E = examIn(Object.keys(Ss).map((x) => ({ round: Number(x), date: "2026-03-02" })), (no) => Ss[no]);
+    for (const s of ids) {
+      const v = Object.values(Ss).map((S) => S.by[s]?.conv).filter((x): x is number => x != null);
+      let sum = 0; for (const x of v) sum += x;
+      deepStrictEqual(got[s][0], v.length ? sum / 2 / v.length : 0, `${k} ${s} 모의 몫`);
+      for (const [no, S] of Object.entries(Ss)) {
+        const x = S.by[s]?.conv, o = E.of(Number(no), s); n++;
+        deepStrictEqual(o?.v ?? null, x == null ? null : x / 2, `${k} ${s} ${no}회 경보 값`);
+        if (o) { const all = Object.keys(S.by).filter((q) => S.by[q].conv != null && S.cls[q] === o.cls).map((q) => S.by[q].conv! / 2); deepStrictEqual(E.avg(Number(no), o.cls), all.reduce((a, b) => a + b, 0) / all.length); }
+      }
+    }
+  }
+  if (n < 5000) throw new Error(`견준 값이 적음: ${n}`);
+});
+
+Deno.test("만점 186.7 인 회(수학 100 × 1.2 + 과학 100 × 2/3): 모의 몫과 경보가 만점 대비로 셈해 200 인 회와 같은 눈금", () => {
+  const c = { km: 1.2, ks: 2 / 3 }, ids = ["a", "b", "c"], rate: Record<string, number> = { a: 1, b: 0.9, c: 0.5 };
+  const at = (mx: number[]) => examStats(PARTS(mx), marks(ids, (s, i) => mx[i] * rate[s]), c, null);
+  const full = at([50, 50, 60, 60]), low = at([50, 50, 50, 50]);
+  deepStrictEqual([low.full, r6(low.by.a.conv), in200(low, low.by.a.conv!), in200(full, full.by.b.conv!)], [186.7, 186.666667, 200, full.by.b.conv]);
+  const want = shareOf({ 1: full, 2: full }, ids);
+  deepStrictEqual(ids.map((s) => r6(want[s][0])), [100, 90, 50]);
+  for (const Ss of [{ 1: low }, { 1: full, 2: low }, { 1: low, 2: full }] as Record<number, ExamS>[]) {
+    const got = shareOf(Ss, ids);
+    deepStrictEqual(ids.map((s) => [r6(got[s][0]), r6(got[s][1]), got[s][2]]), ids.map((s) => [r6(want[s][0]), r6(want[s][1]), want[s][2]]), "몫 · 최종 · 석차");
+  }
+  deepStrictEqual(examOf(low, "b", name) && (examOf(low, "b", name) as { comp: number }).comp, low.by.b.conv, "화면에 적는 환산 점수는 그대로(168.0)");
+  // 경보: 반 평균 80, c = 50 → 30점 낮음. 만점이 달라진 2회에서 위치가 그대로면 '하락'이 뜨지 않고 '낮음' 숫자도 같다
+  const say = (Ss: ExamS[]) => computeAlerts({
+    cfg: { drop: 15, gap: 20, rep: 2, days: 7 }, subjects: [SUBJ[0]], sessions: [{ id: 1, on_date: "2026-03-02", start_t: "09:00", week_label: "1주" }, { id: 2, on_date: "2026-03-09", start_t: "09:00", week_label: "2주" }] as never,
+    cells: [1, 2].map((id) => ({ session_id: id, class_id: 1, subject_id: 1, staff_id: null })), students: ids.map((s) => ({ student_id: s, name: s, class_id: 1 })),
+    records: ids.map((s) => ({ session_id: 1, class_id: 1, student_id: s, att: "출석", hw: null, nt: null })), reviews: [], follows: [], today: "2026-03-10",
+    exam: examIn(Ss.map((_, i) => ({ round: i + 1, date: ["2026-03-02", "2026-03-09"][i] })), (no) => Ss[no - 1]),
+  }).map((x) => [x.student_id, x.rs.map((r) => r.x)]);
+  deepStrictEqual([say([low]), say([full, low])], [say([full]), say([full, full])]);
+  deepStrictEqual(say([low]), [["c", ["모의고사 반 평균보다 −30.0"]]]);
 });

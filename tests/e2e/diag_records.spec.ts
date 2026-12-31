@@ -1,5 +1,5 @@
-// 온라인 진단 › 채점 관리·응시 기록·수동 입력·학급 평균 채우기 시험(8-B, 대조서 없음·일부만). 자료는 모두 지어낸 가상 자료.
-// 차례: 준비(등록 학급 중2 셋 · 학급 평균 · 제출한 응시 셋 · 지난해 수동 기록) → 수동 입력(학년→학급 · 점수로 추천 · 다른 학급이면 묻기 ·
+// 온라인 진단 › 채점 관리·응시 기록·점수 직접 넣기·학급 평균 채우기 시험(8-B, 대조서 없음·일부만). 자료는 모두 지어낸 가상 자료.
+// 차례: 준비(등록 학급 중2 셋 · 학급 평균 · 제출한 응시 셋 · 지난해 수동 기록) → 점수 직접 넣기(학년→학급 · 점수로 추천 · 다른 학급이면 묻기 ·
 //       문항별↔영역별 묻기 · 넣기 · 비우기) → 입장 코드 발급(학년→학급) → 응시 기록(연도·학년 거르기 · 여럿 삭제 → 되살리기)
 //       → 채점 관리(최근 1개월·연도 거르기 · 끝나면 바로 확정 — 빈 점수가 남으면 확정 안 함) → 학급 평균(실제 회색 글자 · 영역 고치면 Total 합 · 정렬) → 사용 안내 글.
 import { expect, test, type Page } from "@playwright/test";
@@ -7,6 +7,7 @@ import { apiCall, type J, openAs, shooter } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { okIfAsked } from "./ask_ok";
 import { expectBad, resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -42,7 +43,7 @@ test("준비: 계정 · 시험지 · 등록 학급(중2 셋) · 학급 평균 ·
     values: { taker_name: "가상지난해", grade: "중3", class_name: "", test_date: "2025-03-02", mode: "sections", items: {}, sections: { Reading: 1 } } }, S.T.owner, WS)).id;
 });
 
-test("수동 입력: 학년을 고르면 그 학년 학급만 · 점수로 학급 추천 · 다른 학급이면 묻기 · 꼴 바꿀 때 묻기 · 넣기 · 비우기", async ({ page, request }) => {
+test("점수 직접 넣기: 학년을 고르면 그 학년 학급만 · 점수로 학급 추천 · 다른 학급이면 묻기 · 꼴 바꿀 때 묻기 · 넣기 · 비우기", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("manual", S.p.pid));
   await expect(page.getByTestId("diag-man-class")).toBeDisabled(); // 학년 먼저
   await page.getByTestId("diag-man-grade").selectOption("중2");
@@ -77,7 +78,7 @@ test("수동 입력: 학년을 고르면 그 학년 학급만 · 점수로 학�
   await expect(page.getByTestId("diag-man-name")).toHaveValue("");
 });
 
-test("수동 입력: 쓰던 칸이 있으면 시험지 바꾸기·화면 옮기기·새로 고침 전에 묻기 · 빈 칸·저장 뒤에는 묻지 않음", async ({ page, request }) => {
+test("점수 직접 넣기: 쓰던 칸이 있으면 시험지 바꾸기·화면 옮기기·새로 고침 전에 묻기 · 빈 칸·저장 뒤에는 묻지 않음", async ({ page, request }) => {
   S.p2 ??= await diagPaper(request, S.T.owner, "가상 진단 기록 B", 30);
   await openAs(page, "owner@test.kr", url("manual", S.p.pid));
   const pick = page.getByTestId("diag-paper-pick"), name = page.getByTestId("diag-man-name");
@@ -126,7 +127,7 @@ test("수동 입력: 쓰던 칸이 있으면 시험지 바꾸기·화면 옮기�
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
-test("수동 입력: 쓰던 칸이 있으면 목록 [고치기] 전에 묻기(머무르기 = 쓰던 값 · 버리고 불러오기 = 그 기록) · 고친 것 없으면 바로 불러옴", async ({ page }) => {
+test("점수 직접 넣기: 쓰던 칸이 있으면 목록 [고치기] 전에 묻기(머무르기 = 쓰던 값 · 버리고 불러오기 = 그 기록) · 고친 것 없으면 바로 불러옴", async ({ page }) => {
   await openAs(page, "owner@test.kr", url("manual", S.p.pid));
   const name = page.getByTestId("diag-man-name"), h3 = page.locator(".card .ch h3").first();
   const fix = (who: string) => page.getByTestId("diag-man-list").locator("tr", { hasText: who }).getByRole("button", { name: "고치기" });
@@ -277,9 +278,21 @@ test("학급 평균: 칸 위 회색 '실제' · 영역을 고치면 Total 을 �
   expect(await order()).toEqual(["가상A반", "가상B반", "가상미달반"]);
   await page.getByTestId("diag-avg-sort-total").click();
   expect(await order(), "Total 이 빈 학급은 어느 쪽이든 맨 아래").toEqual(["가상B반", "가상A반", "가상미달반"]);
+  await expect(page.getByTestId("diag-avg-max"), "응시한 시험지의 만점 한 줄").toHaveText(/^이 학년 시험지의 만점\(지금 [1-9][\d.]*점\) 기준으로 넣습니다\.$/);
   await shot(page, "avg_sort_real");
+  await prShot(page, 863, "class-avg");
   await page.getByRole("button", { name: "고친 것 버리기" }).click();
   await expect(page.getByLabel("가상B반 Total")).toHaveValue("3");
+  // 만점이 다른 시험지가 섞인 학년: 학급 추천이 맞지 않을 수 있다고 알림 · 응시가 없으면 줄 없음(응답만 바꿔 봄)
+  for (const [ms, text] of [[[270, 400], "이 학년은 시험지마다 만점이 다릅니다(270점 · 400점). 학급 추천과 학급 평균 비교가 맞지 않을 수 있습니다."], [[], ""]] as const) {
+    await page.route(API, async (r) => {
+      if ((r.request().postDataJSON() as J | null)?.action !== "diagClassAvg") { await r.fallback(); return; }
+      const res = await r.fetch(); await r.fulfill({ response: res, json: { ...await res.json(), maxes: { 중2: ms } } });
+    });
+    await page.reload();
+    await expect(page.getByTestId("diag-avg")).toBeVisible();
+    if (text) await expect(page.getByTestId("diag-avg-max")).toHaveText(text); else await expect(page.getByTestId("diag-avg-max")).toHaveCount(0);
+  }
 });
 
 test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 탭·화면으로 옮기기 전·새로 고침 때 묻기 · 저장 뒤에는 묻지 않음", async ({ page }) => {
@@ -317,7 +330,7 @@ test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 
   await page.reload();
   expect(kinds).toEqual(["beforeunload", "beforeunload"]);
   await first.fill("가상A반고침");
-  await page.locator(".side").getByRole("link", { name: "수동 입력" }).click();
+  await page.locator(".side").getByRole("link", { name: "점수 직접 넣기" }).click();
   await dlg(page, "화면을 옮길까요?").getByRole("button", { name: "버리고 옮기기" }).click();
   await expect(page).toHaveURL(/\/diag\/manual/);
   await page.locator(".side").getByRole("link", { name: "온라인 진단 설정" }).click();
@@ -339,7 +352,7 @@ test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 
   await page.reload();
   await expect(vocab).toHaveValue("1");
   expect(kinds).toEqual(["beforeunload", "beforeunload"]);
-  await page.locator(".side").getByRole("link", { name: "수동 입력" }).click();
+  await page.locator(".side").getByRole("link", { name: "점수 직접 넣기" }).click();
   await expect(page).toHaveURL(/\/diag\/manual/);
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });

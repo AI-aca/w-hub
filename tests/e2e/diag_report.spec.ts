@@ -9,8 +9,10 @@ import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
 import { audit } from "./uiux_audit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { auditPrint } from "./print_audit";
 import { failShown } from "./toast_kit";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -97,6 +99,50 @@ test("성적표: 그래프 셋 · 평균 보이기(모두·전체만·학급만)
   await v.getByTestId("diag-report-qtable").uncheck();
 });
 
+test("채점 관리 · 성적표: 최근 1개월 응시가 없고 앞 것만 있으면 '최근 1개월만'을 끈 채로 열고, 누르면 그대로 따름", async ({ page }) => {
+  await page.route(API, async (r) => {
+    const a = (r.request().postDataJSON() as J | null)?.action;
+    if (a !== "diagGradeList" && a !== "diagAttempts") { await r.fallback(); return; }
+    const res = await r.fetch(), d = await res.json();
+    await r.fulfill({ response: res, json: { ...d, rows: d.rows.map((x: J) => ({ ...x, test_date: "2025-03-02" })) } });
+  });
+  for (const [scr, box, list] of [["grading", "diag-grade-recent", "diag-grading"], ["report", "diag-report-recent", "diag-report-list"]] as const) {
+    if (scr === "grading") await openAs(page, "dr-de@test.kr", url(scr, S.p.pid));
+    else { await page.goto(url(scr, S.p.pid)); await page.reload(); } // 로그인은 한 번만(이미 들어온 창에는 로그인 단추가 없음)
+    await expect(page.getByTestId(list).locator("tbody tr"), scr).toHaveCount(3);
+    await expect(page.getByTestId(box), scr).not.toBeChecked();
+    await prShot(page, 863, scr);
+    await page.getByTestId(box).check();
+    await expect(page.getByTestId(list)).not.toContainText("가상학생일");
+  }
+});
+
+test("폭 1280: '시간 넘김' 칸이 든 응시 기록 · 채점 관리 표가 상자 안에 들어감(시험지를 고르지 않아 칸이 가장 많을 때)", async ({ page }) => {
+  await page.route(API, async (r) => { // 응답만 바꿔 한 줄을 시간 넘김으로
+    const a = (r.request().postDataJSON() as J | null)?.action;
+    if (a !== "diagGradeList" && a !== "diagAttempts") { await r.fallback(); return; }
+    const res = await r.fetch(), d = await res.json();
+    await r.fulfill({ response: res, json: { ...d, rows: d.rows.map((x: J, i: number) => ({ ...x, is_overtime: i === 0 })) } });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const [scr, list] of [["attempts", "diag-attempts"], ["grading", "diag-grading"]] as const) {
+    if (scr === "attempts") await openAs(page, "dr-de@test.kr", url(scr)); else await page.goto(url(scr));
+    const box = page.getByTestId(list);
+    if (scr === "grading") await page.getByTestId("diag-grade-recent").uncheck();
+    await expect(box.locator("tbody tr"), scr).toHaveCount(3);
+    await expect(box.locator("thead"), `${scr}: 시험지 칸까지 보임`).toContainText("시험지");
+    await expect(box.locator("tbody .chip", { hasText: "넘김" })).toHaveCount(1);
+    const oneLine = async (re: RegExp) => await box.locator("tbody td", { hasText: re }).evaluateAll((tds) => tds.map((td) => { const r = document.createRange(); r.selectNodeContents(td); return r.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(td).fontSize); }));
+    expect(await oneLine(/^\s*\d+\s\/\s\d+\s*$/), `${scr}: 점수가 한 줄`).toEqual([true, true, true]);
+    if (scr === "attempts") {
+      expect(await oneLine(/^\s*\d{4}-\d\d-\d\d \(.\)\s*$/), "응시일이 한 줄").toEqual([true, true, true]);
+      await prShot(page, 922, "attempts-1280", 1280);
+    }
+    const over = await box.evaluate((e) => Math.max(...[e, ...e.querySelectorAll("*")].map((x) => (/auto|scroll|hidden/.test(getComputedStyle(x).overflowX) || x === e ? x.scrollWidth - x.clientWidth : 0))));
+    expect(over, `${scr}: 표가 옆으로 넘치지 않음`).toBeLessThanOrEqual(1);
+  }
+});
+
 test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모집단은 그대로(이 시험지를 본 전체 학생)", async ({ page }) => {
   await openAs(page, "dr-de@test.kr", url("report", S.p.pid));
   await expect(page.locator(".main .content")).toContainText("백분위·전체 평균은 이 시험지를 본 전체 학생 기준"); // 안내는 표 아래(항목 117 짜임 글 15)
@@ -141,7 +187,7 @@ test("성적표: 등록 학급 — 추천과 다르면 묻고, 저장하면 응�
   await ask.getByRole("button", { name: "고르기" }).click();
   await expect(v.locator(".pv-pages tbody tr").filter({ hasText: "합계" }).locator("td").last()).toHaveText("9"); // 고른 학급의 학급 평균(설정 Total)
   await v.getByTestId("diag-report-class-save").click();
-  await expect(page.locator("#toasts .toast").last()).toContainText("등록 학급을 ‘가상B반’으로 저장했습니다.");
+  await expect(page.locator("#toasts .toast").last()).toContainText("학급을 ‘가상B반’으로 저장했습니다.");
   const row = async () => (await apiCall(request, "diagAttempts", { paper_id: S.p.pid }, S.T.de, WS)).rows.find((r: J) => r.id === S.a2);
   expect((await row()).class_name).toBe("가상B반");
   await expect(page.getByTestId("diag-report-list").locator("tr", { hasText: "가상학생이" })).toContainText("가상B반");

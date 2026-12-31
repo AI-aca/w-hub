@@ -9,13 +9,14 @@
 // 칸 저장도 그 줄의 ver 를 올린다: 옛 화면의 줄 저장(slotSave·sessionSave)이 칸 저장 뒤의 옛 줄로 덮지 않고 409 conflict 로 멈춘다.
 import type { Tx } from "../../lib/db.ts";
 import type { Me } from "../../lib/auth.ts";
+import { classHome, homeChange, homeTermOf, putClassHome } from "../../lib/class_term_home.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, strIn } from "../../lib/util.ts";
-import { logChanges, mustOwn, refName, same, teacherScope } from "../../lib/class_change.ts";
+import { logChanges, mustOwn, pickedTerm, refName, same, teacherScope } from "../../lib/class_change.ts";
 import { CELL_FIELDS, type CellSnap, cellChanges, cellsSnap, sessionLabel, sessionRow, noActiveStudents, SETUP_FIELDS, setupRow, slotLabel, slotRow } from "../../lib/class_tt.ts";
 
 const plain = (c: CellSnap | undefined) =>
@@ -120,12 +121,15 @@ export default [
       if (!own) fail("없는 항목입니다.", 404, "not_found");
       const cid = await courseOf(tx, ws, own.course_id);
       const row = (await rowOf(tx, kind, id))!;
+      // 반 담임은 고른 학기 것을 읽고 그 학기에만 쓴다(0057). 학기를 보내지 않으면 과정의 반 담임
+      const ht = kind === "class" ? await homeTermOf(tx, await pickedTerm(tx, cid, body.term_id)) : null;
+      if (ht != null) row.homeroom_staff_id = await classHome(tx, ht, id);
       const cur = row[field] ?? null;
       const max = kind === "course" || kind === "term" ? 60 : 30;
       let val: unknown;
       if (field === "name") { val = strIn(body.value, max, "이름은", String(row.name)); if (!val) fail("이름을 입력하세요."); }
-      else if (field === "short") val = strIn(body.value, 10, "약어는", String(row.short ?? ""));
-      else if (field === "emoji") val = strIn(body.value, 4, "이모지는", String(row.emoji ?? ""));
+      else if (field === "short") val = strIn(body.value, 10, "짧은 이름은", String(row.short ?? ""));
+      else if (field === "emoji") val = strIn(body.value, 4, "과목 앞 그림 글자는", String(row.emoji ?? ""));
       else if (field === "category") { val = String(body.value ?? ""); if (!CATS.includes(val as string)) fail("과목 구분은 수학·과학·기타 중 하나입니다."); }
       else if (field === "sort") { val = numIn(body.value, "순서", -1000000); if ((val as number) > 1000000) fail("순서가 올바르지 않습니다."); } // int 칸 넘침 500 대신 400(검수 중간-1)
       else if (field === "active") { if (typeof body.value !== "boolean") fail("목록에 보이기는 참·거짓입니다."); val = body.value; }
@@ -133,7 +137,7 @@ export default [
       // 정원(비우면 없음) · 석차 묶음: classSetup 과 같은 범위(전에는 담임 갈래로 넘어가 '강사' 오류 — 화면이 생기며 찾음 12-25)
       else if (field === "cap") { val = numOpt(body.value, "정원"); if (((val as number | null) ?? 0) > 200) fail("정원은 1~200 명입니다."); }
       else if (field === "school_year") val = yearIn(body.value);
-      else if (field === "rank_grp") val = strIn(body.value, 20, "석차 묶음은", String(row.rank_grp ?? "")).trim();
+      else if (field === "rank_grp") val = strIn(body.value, 20, "같이 석차 낼 반 이름은", String(row.rank_grp ?? "")).trim();
       else val = (await refsOf(tx, ws, cid, { staff_id: body.value })).staff_id; // 담임
       if (same(cur, val)) return { ok: true, row, value: cur };
       if ("from" in body && !same(cur, body.from)) return { ok: true, conflict: true, value: cur, row };
@@ -141,6 +145,13 @@ export default [
       if (field === "starts_on") datesIn(val as string | null, row.ends_on as string | null);
       if (field === "ends_on") datesIn(row.starts_on as string | null, val as string | null);
       if (kind === "class" && field === "active" && row.active === true && val === false) await noActiveStudents(tx, id);
+      if (ht != null && field === "homeroom_staff_id") {
+        const to = (val ?? null) as string | null;
+        await putClassHome(tx, ht, id, to, me.email);
+        await logChanges(tx, ws, me.email, [await homeChange(tx, cid, id, String(row.name ?? ""), { term: ht, from: cur as string | null, to })]);
+        await log(tx, me.email, "수업 설정", { kind, id, name: row.name, field, term: ht }, ws, "class");
+        return { ok: true, row: { ...row, homeroom_staff_id: to }, value: to };
+      }
       const set = { [field]: val };
       try {
         if (kind === "course") await tx`update class.courses set ${tx(set)} where id = ${id}`;
@@ -152,6 +163,7 @@ export default [
         throw e;
       }
       const now = (await rowOf(tx, kind, id))!;
+      if (ht != null) now.homeroom_staff_id = row.homeroom_staff_id;
       const ref = field === "homeroom_staff_id";
       await logChanges(tx, ws, me.email, [{
         course_id: cid, target: kind, kind: "edit", field, ref_id: id, label: String(row.name ?? ""),

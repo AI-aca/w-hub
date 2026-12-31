@@ -184,7 +184,7 @@ test("채점 창: 한 문항을 저장하는 동안 고친 다른 문항 · 같�
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("수동 입력: [넣기] 답이 오기 전에 친 다음 학생 이름 · 점수가 남고, 이어 넣으면 두 번째 기록 · 그냥 넣으면 칸이 비워짐", async ({ page }) => {
+test("점수 직접 넣기: [넣기] 답이 오기 전에 친 다음 학생 이름 · 점수가 남고, 이어 넣으면 두 번째 기록 · 그냥 넣으면 칸이 비워짐", async ({ page }) => {
   await openAs(page, OWNER, url("manual"));
   const name = page.getByTestId("diag-man-name"), put = page.getByTestId("diag-man-save"), sec = (l: string) => page.getByTestId("diag-man-sec").getByLabel(`${l} 점수`);
   const rows = async () => (await db`select taker_name, total_score::float8 as n from assess.attempts where taker_name like '가상수동%' order by id`).map((r) => `${r.taker_name}:${r.n}`).join(",");
@@ -213,10 +213,10 @@ test("수동 입력: [넣기] 답이 오기 전에 친 다음 학생 이름 · �
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("짧은 창(특이사항 보고): 저장하는 동안 칸이 잠기고, 실패하면 풀려 쓴 글이 남음", async ({ page }) => {
+test("짧은 창(특이사항 쓰기): 저장하는 동안 칸이 잠기고, 실패하면 풀려 쓴 글이 남음", async ({ page }) => {
   await openAs(page, OWNER, `/#/weiz/class/${S.term}/incidents`);
-  await page.getByRole("button", { name: "+ 보고 쓰기" }).click();
-  const box = dlg(page, "특이사항 보고"), body = box.locator(".db"), text = box.getByLabel("내용", { exact: true }), go = box.getByRole("button", { name: "보고 쓰기" });
+  await page.getByRole("button", { name: "+ 특이사항 쓰기" }).click();
+  const box = dlg(page, "특이사항 쓰기"), body = box.locator(".db"), text = box.getByLabel("내용", { exact: true }), go = box.getByRole("button", { name: "특이사항 쓰기" });
   await text.fill("가상 특이사항 글");
   let fail = true;
   await page.route(API, async (r) => {

@@ -13,7 +13,7 @@ type J = Record<string, any>;
 const S: J = {};
 const shots = process.env.SHOTS_DIR;
 const LOAD = { timeout: 20_000 };
-const WHY = "모의고사 시험이 둘 있어야 돌려 맡길 수 있습니다 — 모의고사 › 시험 목록에서 만듭니다. 그 전에도 [반편성] 탭 줄의 담임 칸에서 한 명씩 정할 수 있습니다.";
+const WHY = "모의고사 시험이 둘 있어야 차례로 나눠 줄 수 있습니다 — 모의고사 › 시험 목록에서 만듭니다. 그 전에도 [지금 반] 표의 학생 담임 칸에서 한 명씩 정할 수 있습니다.";
 
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
@@ -51,7 +51,7 @@ test("모의고사 시험이 하나뿐: 단추는 보이되 잠김 + 까닭 한 
   await loginAs(page, "owner@test.kr", "원장");
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${S.term}/roster/homeroom`);
-  const btn = page.getByRole("button", { name: "담임 돌려 맡기" });
+  const btn = page.getByRole("button", { name: "담임 차례로 나눠 주기" });
   await expect(btn).toBeVisible(LOAD);
   await expect(btn).toBeDisabled();
   await expect(btn).toHaveAttribute("title", WHY);
@@ -60,16 +60,16 @@ test("모의고사 시험이 하나뿐: 단추는 보이되 잠김 + 까닭 한 
   await expect(page.locator(".content")).not.toContainText("모의고사 시험이 둘 이상 있어야 합계를 봅니다"); // 같은 말을 두 번 하지 않음
   await shot(page, "hr_why_01_잠김_까닭_1707");
   // 까닭 글대로: 반편성 탭 줄의 담임 칸에서 한 명씩
-  await page.getByRole("tab", { name: "반편성" }).click();
+  await page.getByRole("tab", { name: "지금 반" }).click();
   const row = page.getByRole("table", { name: "학생·반편성 표" }).locator("tbody tr", { hasText: "가상까닭일" });
   await row.getByLabel("가상까닭일 담임").selectOption({ label: "가상까닭을" });
-  await expect.poll(async () => (await call(request, "rosterList", { course_id: S.course })).rows.find((r: J) => r.name === "가상까닭일")?.homeroom_staff_id, LOAD)
+  await expect.poll(async () => (await call(request, "rosterList", { course_id: S.course, term_id: S.term })).rows.find((r: J) => r.name === "가상까닭일")?.homeroom_staff_id, LOAD)
     .toBe((await call(request, "classMeta")).staff.find((x: J) => x.name === "가상까닭을").id);
   // 시험이 둘 → 단추 풀림 · 까닭 줄 없음
   await call(request, "mockCreate", { school_year: 2096, round: 2, title: "가상 까닭 모의 2" });
   await page.goto(`/#/weiz/class/${S.term}/roster/homeroom`);
   await page.reload();
-  await expect(page.getByRole("button", { name: "담임 돌려 맡기" })).toBeEnabled(LOAD);
+  await expect(page.getByRole("button", { name: "담임 차례로 나눠 주기" })).toBeEnabled(LOAD);
   await expect(page.getByTestId("hr-rotate-why")).toHaveCount(0);
   await shot(page, "hr_why_02_시험둘_풀림_1707");
   // 만점이 같은 두 시험이면 알림 없음. 종합 반영을 끈 시험은 처음에 고르지 않음 → 직접 고르라는 까닭, 고르면 풀림
@@ -78,10 +78,10 @@ test("모의고사 시험이 하나뿐: 단추는 보이되 잠김 + 까닭 한 
   const off = ex.find((x) => x.round === 2)!;
   await call(request, "mockExamCell", { id: off.id, field: "in_mock_total", value: false, from: true });
   await page.reload();
-  await expect(page.getByRole("button", { name: "담임 돌려 맡기" })).toBeDisabled(LOAD);
-  await expect(page.getByTestId("hr-rotate-why")).toContainText("1차 · 2차 시험을 직접 고르면");
-  await page.getByLabel("1차 시험").selectOption(String(ex.find((x) => x.round === 1)!.id));
-  await page.getByLabel("2차 시험").selectOption(String(off.id));
-  await expect(page.getByRole("button", { name: "담임 돌려 맡기" })).toBeEnabled(LOAD);
+  await expect(page.getByRole("button", { name: "담임 차례로 나눠 주기" })).toBeDisabled(LOAD);
+  await expect(page.getByTestId("hr-rotate-why")).toContainText("앞 시험 · 뒤 시험을 직접 고르면");
+  await page.getByLabel("앞 시험").selectOption(String(ex.find((x) => x.round === 1)!.id));
+  await page.getByLabel("뒤 시험").selectOption(String(off.id));
+  await expect(page.getByRole("button", { name: "담임 차례로 나눠 주기" })).toBeEnabled(LOAD);
   await shot(page, "hr_why_03_직접고름_1707");
 });

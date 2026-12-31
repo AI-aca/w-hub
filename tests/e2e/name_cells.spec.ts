@@ -43,9 +43,9 @@ async function fits(page: Page, t: Locator): Promise<void> {
   }
 }
 
-test("학생 목록: 최근 연도는 검색 중에만, 상태는 [보관한 학생도 보기]를 켰을 때만 제 칸에", async ({ page }) => {
+test("학생 목록: 최근 연도는 검색 중에만, 상태는 [명단에서 뺀 학생도 보기]를 켰을 때만 제 칸에", async ({ page }) => {
   await open(page, "students");
-  const t = page.locator(".main table").first(), search = page.getByLabel("학생 검색"), arch = page.getByRole("checkbox", { name: "보관한 학생도 보기" });
+  const t = page.locator(".main table").first(), search = page.getByLabel("학생 검색"), arch = page.getByRole("checkbox", { name: "명단에서 뺀 학생도 보기" });
   await expect(t.locator("tbody tr")).toHaveCount(2);
   expect(await heads(t)).toEqual(["이름", "센터", "학교", "중1 입학", "구분", "마지막 수정"]);
   await search.fill("가상칸");
@@ -64,9 +64,9 @@ test("학생 목록: 최근 연도는 검색 중에만, 상태는 [보관한 학
   const Y = expect.stringMatching(/^\d{4}년$/);
   await press("최근 연도"); expect(await col(t, "최근 연도")).toEqual([Y, Y, "-"]);
   await press("최근 연도"); expect(await col(t, "최근 연도")).toEqual([Y, Y, "-"]);
-  await press("상태"); expect(await col(t, "상태")).toEqual(["보관", "재원", "재원"]);
-  await press("상태"); expect(await col(t, "상태")).toEqual(["재원", "재원", "보관"]);
-  expect((await col(t, "이름"))[2]).toBe("가상칸둘");
+  await press("상태"); expect(await col(t, "상태")).toEqual(["명단에 있음", "명단에 있음", "명단에서 뺌"]);
+  await press("상태"); expect(await col(t, "상태")).toEqual(["명단에서 뺌", "명단에 있음", "명단에 있음"]);
+  expect((await col(t, "이름"))[0]).toBe("가상칸둘");
   await search.fill("");
   await expect(t.locator("thead")).not.toContainText("최근 연도");
   await shot(page, "3_학생목록_보관보기");
@@ -81,7 +81,7 @@ test("센터 목록: 과거 자료용은 구분 칸에", async ({ page }) => {
   expect(await heads(t)).toEqual(["센터", "구분", "사용", "고치기"]);
   await expect(old.locator("td").nth(0)).toHaveText("가상옛센터");
   await expect(old.locator("td").nth(1)).toHaveText("과거 자료용");
-  expect(await col(t, "구분")).toContain("운영");
+  expect(await col(t, "구분")).toContain("지금 센터");
   await fits(page, t);
   // 보통 길이의 글은 한 줄, 여덟 글자가 넘는 이름은 두 줄까지(센터 · 학교 표 모두, 선생님이 없어 카드 셋이 나란한 때). wide = 글자 폭이 1할 넓은 글꼴의 컴퓨터
   await expect(page.locator("[data-org=school] td", { hasText: "가상한빛대학교사범대학부속중" }).first()).toBeVisible();
@@ -102,7 +102,7 @@ test("한꺼번에 확정: 학년은 학교 옆 제 칸에, 머리글을 누르�
   const t = page.getByTestId("mq-grp").locator("table");
   await expect(t.locator("tbody tr")).toHaveCount(2);
   await shot(page, "5_한꺼번에확정");
-  expect(await heads(t)).toEqual([expect.any(String), "이름", "학교", "학년", "기록 기간", "견준 상대", "확정하면"]);
+  expect(await heads(t)).toEqual([expect.any(String), "이름", "학교", "학년", "기록 기간", "견준 상대", "정하면"]);
   expect(new Set(await col(t, "이름"))).toEqual(new Set(["가상나래"]));
   const g = t.locator("thead th", { hasText: "학년" });
   await g.click(); const up = await col(t, "학년");

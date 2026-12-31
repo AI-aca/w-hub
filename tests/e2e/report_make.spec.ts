@@ -129,6 +129,16 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await expect(list(page).locator("tbody tr"), "어느 학기에서 봐도 과정의 리포트 모두").toHaveCount(2);
   await expect(row(page, "1차 리포트"), "한 학기 안의 범위에도 학기 이름").toContainText("1차 1주차 ~ 3주차");
   await shot(page, "2_만든_리포트_목록");
+  // 단추마다 칸 하나(원장님: "단추가 2개씩 같은 열에 들어가지 않게") · 좁은 화면에서도 [삭제]까지 옆으로 밀지 않고 보임
+  expect((await list(page).locator("thead th").allInnerTexts()).slice(-2).map((x) => x.trim())).toEqual(["범위 고치기", "삭제"]);
+  expect(await list(page).locator("td").evaluateAll((tds) => tds.map((td) => td.querySelectorAll("button").length).filter((n) => n > 1)), "단추가 둘 든 칸 없음").toEqual([]);
+  for (const width of [1707, 1280]) {
+    await page.setViewportSize({ width, height: 897 });
+    for (const b of await list(page).getByRole("button", { name: / 삭제$/ }).all()) await expect(b).toBeInViewport({ ratio: 1 });
+    expect(await list(page).evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth), `${width}: 표가 옆으로 밀리지 않음`).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results/shots"}/report_two_cols_${width}.png` });
+  }
+  await page.setViewportSize({ width: 1707, height: 897 });
   await page.getByRole("button", { name: "봄 리포트 범위 고치기" }).click();
   const d = page.getByRole("dialog", { name: "리포트 범위 고치기" });
   await expect(d).toContainText("학생 1명의 글은 그대로 남습니다");
@@ -145,11 +155,12 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await open(c3, `${S.t2}/report`, "writer@test.kr");
   await expect(list(c3).locator("tbody tr")).toHaveCount(2, LOAD);
   await expect(c3.getByRole("button", { name: "리포트 만들기" })).toBeEnabled();
+  await expect(c3.getByRole("button", { name: "삭제한 리포트" }), "되살리기는 관리 권한만").toHaveCount(0);
   for (const name of [/범위 고치기/, /삭제/]) await expect(c3.locator("main").getByRole("button", { name })).toHaveCount(2);
   await c3.context().close();
   await page.getByRole("button", { name: "봄 리포트 삭제" }).click();
   const q = page.getByRole("dialog", { name: "리포트를 삭제할까요?" });
-  await expect(q).toContainText(/학생 1명의 글\((총평 \d+건)?( · )?(실행 계획 \d+건)?\)도 함께 삭제됩니다\. 되살리는 단추는 없고, 글은 \[바뀐 내역\]에서 다시 읽을 수 있습니다/);
+  await expect(q).toContainText(/학생 1명의 글\((총평 \d+건)?( · )?(실행 계획 \d+건)?\)도 함께 보이지 않게 됩니다\. .*실전특강 성적 관리 권한이 있는 선생님이 \[삭제한 리포트\]에서 되살릴 수 있습니다/);
   await shot(page, "8_삭제를_묻는_창");
   await q.getByRole("button", { name: "취소" }).click();
   await expect(list(page).locator("tbody tr")).toHaveCount(2);
@@ -157,9 +168,32 @@ test("범위 고치기 → 목록의 범위가 바뀜 · 고친 총평이 있으
   await q.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(list(page).locator("tbody tr")).toHaveCount(1, LOAD);
   expect((await sets(request)).map((s) => s.name)).toEqual(["1차 리포트"]);
-  // 삭제된 글은 바뀐 내역에서 다시 읽힘
+  // [삭제한 리포트](관리 권한)에서 되살리면 목록에 돌아오고, 다시 삭제한 뒤 정말 삭제하면 글은 바뀐 내역에만 남음
+  const bin = page.getByRole("dialog", { name: "삭제한 리포트" }), openBin = () => page.getByRole("button", { name: "삭제한 리포트", exact: true }).click();
+  await openBin();
+  const binned = bin.getByRole("table", { name: "삭제한 리포트 목록" });
+  await expect(binned.locator("tbody tr")).toHaveCount(1, LOAD);
+  expect(await binned.locator("td").evaluateAll((tds) => tds.map((td) => td.querySelectorAll("button").length).filter((n) => n > 1)), "단추마다 칸 하나").toEqual([]);
+  expect(await binned.evaluate((t) => t.parentElement!.scrollWidth - t.parentElement!.clientWidth), "창 안에서 옆으로 밀리지 않음").toBeLessThanOrEqual(1);
+  await shot(page, "10_삭제한_리포트");
+  await bin.getByRole("button", { name: "봄 리포트 되살리기" }).click();
+  await expect(bin.getByTestId("rp-trash-none")).toBeVisible(LOAD);
+  await bin.getByRole("button", { name: "닫기", exact: true }).last().click();
+  await expect(list(page).locator("tbody tr")).toHaveCount(2, LOAD);
+  expect((await sets(request)).find((s) => s.name === "봄 리포트")!.edited, "글도 그대로").toBe(1);
+  await page.getByRole("button", { name: "봄 리포트 삭제" }).click();
+  await q.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(list(page).locator("tbody tr")).toHaveCount(1, LOAD);
+  await openBin();
+  await bin.getByRole("button", { name: "봄 리포트 정말 삭제" }).click(LOAD);
+  const sure = page.getByRole("dialog", { name: "정말 삭제할까요?" });
+  await expect(sure).toContainText("되살릴 수 없습니다", LOAD);
+  await shot(page, "11_정말_삭제를_묻는_창");
+  await sure.getByRole("button", { name: "정말 삭제", exact: true }).click();
+  await expect(bin.getByTestId("rp-trash-none")).toBeVisible(LOAD);
+  await bin.getByRole("button", { name: "닫기", exact: true }).last().click();
   await page.getByRole("button", { name: "바뀐 내역", exact: true }).click();
-  const gone = page.getByRole("table", { name: "바뀐 내역" }).locator("tbody tr").first();
+  const gone = page.getByRole("table", { name: "바뀐 내역" }).locator("tbody tr", { hasText: "쓴 사람" }).first();
   await expect(gone).toContainText("봄 리포트", LOAD);
   await expect(gone).toContainText("쓴 사람");
   await shot(page, "9_삭제된_글_바뀐내역");
@@ -196,7 +230,7 @@ test("환산 만점이 200 이 아닌 시험: 리포트 만들기 · 리포트 �
   await ratio(was);
 });
 
-test("환산 비율이 잘못된 시험이 든 리포트: 인쇄 · PDF 저장 전에 한 번 알림 → 취소하면 인쇄하지 않고, 그대로 인쇄하면 인쇄됨 · 비율이 맞으면 묻지 않음", async ({ page, request }) => {
+test("환산 비율이 잘못된 시험이 든 리포트: 인쇄 · PDF 저장 전에 한 번 알림 → 취소하면 인쇄 · 저장하지 않고, 그대로 하면 인쇄 · 저장됨 · 비율이 맞으면 묻지 않음", async ({ page, request }) => {
   test.setTimeout(300_000);
   const [s] = await sets(request), id = Number(s.mock_ids[0]);
   const conv = (v: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update assess.assessments set config = jsonb_set(config, '{conv,math}', '"${v}"') where id = ${id}`], { stdio: "inherit" });
@@ -213,17 +247,28 @@ test("환산 비율이 잘못된 시험이 든 리포트: 인쇄 · PDF 저장 �
       await expect(q).toHaveCount(0); await expect(paper, "취소하면 인쇄하지 않음").toHaveCount(0);
     }
     await expect(all).toBeEnabled(LOAD);
-    await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: KIDS[0], exact: true }).click();
+    await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: `${KIDS[0]} 리포트 보기`, exact: true }).click();
     const v = page.getByRole("dialog", { name: "학생 리포트" });
-    for (const name of ["인쇄", "PDF로 저장"]) {
-      await v.getByRole("button", { name, exact: true }).click(LOAD);
-      await expect(q).toContainText("학생 1명의 리포트", LOAD);
-      if (name === "인쇄") await shot(page, "9_비율오류_인쇄전_알림");
-      await q.getByRole("button", { name: "그대로 인쇄" }).click();
-      await expect(paper.locator(".rp-page").first(), `${name}: 막지 않음`).toBeAttached(LOAD);
-      await expect(paper).toContainText("비율 오류");
-      await done();
-    }
+    await v.getByRole("button", { name: "인쇄", exact: true }).click(LOAD);
+    await expect(q).toContainText("학생 1명의 리포트", LOAD);
+    await shot(page, "9_비율오류_인쇄전_알림");
+    await q.getByRole("button", { name: "그대로 인쇄" }).click();
+    await expect(paper.locator(".rp-page").first(), "인쇄: 막지 않음").toBeAttached(LOAD);
+    await expect(paper).toContainText("비율 오류");
+    await done();
+    // [PDF로 저장]은 인쇄 창 없이 파일로: 같은 알림을 '저장'으로 묻고, 취소하면 파일이 없고 그대로 저장하면 한 개
+    const pdf = v.getByRole("button", { name: "PDF로 저장", exact: true }), qs = page.getByRole("dialog", { name: "그대로 저장할까요?" }), files: string[] = [];
+    page.on("download", (d) => files.push(d.suggestedFilename()));
+    await pdf.click(LOAD);
+    await expect(qs).toContainText("비율을 고친 뒤 저장하면 점수가 나옵니다", LOAD);
+    await qs.getByRole("button", { name: "취소" }).click();
+    await expect(qs).toHaveCount(0);
+    await pdf.click(LOAD);
+    await qs.getByRole("button", { name: "그대로 저장" }).click(LOAD);
+    await expect.poll(() => files.length, { message: "그대로 저장하면 파일 한 개(취소한 것은 없음)", timeout: 60_000 }).toBe(1);
+    expect(files[0]).toContain(KIDS[0]);
+    expect(files[0]).toMatch(/\.pdf$/);
+    await expect(paper, "저장은 인쇄 창을 열지 않음").toHaveCount(0);
   } finally { conv(was); }
   await page.reload(); await noPrint();
   await page.getByRole("dialog", { name: "학생 리포트" }).getByRole("button", { name: "인쇄", exact: true }).click(LOAD);
@@ -236,8 +281,8 @@ test("총평을 쓰는 사이 그 리포트가 삭제되면: 저장하지 않고
   test.setTimeout(240_000);
   const [s] = await sets(request);
   await open(page, `${s.term_id}/report/${S.a}/${s.no}`);
-  await page.getByRole("button", { name: `${KIDS[0]} 리포트 고치기`, exact: true }).click(LOAD);
-  const sheet = page.getByRole("dialog", { name: `${KIDS[0]} ${s.name} 고치기` }), body = sheet.getByLabel("총평", { exact: true }), goal = sheet.getByLabel("실행 계획 1 목표", { exact: true });
+  await page.getByRole("button", { name: `${KIDS[0]} 총평·계획 쓰기`, exact: true }).click(LOAD);
+  const sheet = page.getByRole("dialog", { name: `${KIDS[0]} ${s.name} 총평·계획 쓰기` }), body = sheet.getByLabel("총평", { exact: true }), goal = sheet.getByLabel("실행 계획 1 목표", { exact: true });
   await expect(body).toBeVisible(LOAD);
   await call(request, "reportSetDelete", { term_id: s.term_id, no: s.no, ver: s.ver, sure: true });
   for (const [box, text] of [[body, "가상으로 길게 쓴 총평"], [goal, "가상 목표"]] as const) {
@@ -273,6 +318,6 @@ test("합칠 때 한 학생의 글이 두 리포트에 따로 있으면 몇 명�
   await expect(kids(page)).toHaveCount(2, LOAD);
   expect((await sets(request)).filter((s) => s.name === base.name).map((s) => [s.no, s.n])).toEqual([[one, 4]]);
   await page.goto(`/#/weiz/class/${S.t1}/report/${S.b}/${one}`);
-  await page.getByRole("button", { name: `${KIDS[2]} 리포트 고치기`, exact: true }).click(LOAD);
+  await page.getByRole("button", { name: `${KIDS[2]} 총평·계획 쓰기`, exact: true }).click(LOAD);
   await expect(page.getByLabel("총평", { exact: true })).toHaveValue("가상 나중 쓴 글", LOAD);
 });

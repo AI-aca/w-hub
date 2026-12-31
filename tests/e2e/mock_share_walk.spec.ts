@@ -133,14 +133,14 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
   await page.goto(`/#/weiz/mock/${S.mock[0]}/rank`);
   await idle(page);
   const rk = page.getByRole("table", { name: "순위별 정리" }).locator("tbody tr");
-  await pick(page.getByLabel("기준", { exact: true }), { label: "환산 석차" });
+  await pick(page.getByLabel("석차 매길 점수", { exact: true }), { label: "환산 총점" });
   const order = (key: (r: (typeof STU)[number]) => number) => [...STU].sort((a, b) => key(b) - key(a)).map((r) => r[0]);
   await expect(rk).toHaveCount(3);
   const names = async () => Promise.all([0, 1, 2].map(async (i) => (await cells(rk.nth(i)))[2]));
   await expect.poll(names, { message: "환산 석차 차례" }).toEqual(order((r) => comp(r[1])));
   const c0 = await cells(rk.nth(0));
   await shot(page, "모의_순위별정리_환산");
-  await pick(page.getByLabel("기준", { exact: true }), { label: "수학 석차" });
+  await pick(page.getByLabel("석차 매길 점수", { exact: true }), { label: "수학" });
   await expect.poll(names, { message: "수학 석차 차례" }).toEqual(order((r) => r[1][0]));
   done("1. 모의고사 순위별 정리(1회: 환산 석차 → 수학 석차)", "-", `환산 1위 ${c0[2]}(${f1(comp(STU[1][1]))}) · 수학 1위 가상몫갑(40)`);
 
@@ -153,9 +153,9 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
   const both = STU.filter((r) => r[2]).map((r) => ({ nm: r[0], a: comp(r[1]), b: comp(r[2]!) })).sort((x, y) => (y.a + y.b) - (x.a + x.b));
   for (const [i, x] of both.entries()) {
     const c = await cells(pr.nth(i));
-    // 합계 석차 · 이름 · … · 1회 환산 총점(6) · 2회 환산 총점(9) · 합계(10) · 변화(11)
-    const num = (t: string) => Number(t.replace(/[−–]/g, "-").replace(/[+\s]/g, "")); // 모의고사 화면은 소수 한 자리(160.0) · 변화는 +/− 붙음
-    expect([c[0], c[1], num(c[6]), num(c[9]), num(c[10]), num(c[11])], `${x.nm} 두 시험 합산 · 비교 · 변화`).toEqual([String(i + 1), x.nm, x.a, x.b, x.a + x.b, x.b - x.a]);
+    // 합계 석차 · 이름 · … · 1회 환산 총점(7) · 2회 환산 총점(10) · 합계(11) · 변화(12)
+    const num = (t: string) => Number(t.replace(/[−–▼]/g, "-").replace(/[+▲\s]/g, "")); // 모의고사 화면은 소수 한 자리(160.0) · 앞 시험보다는 ▲/▼ 붙음
+    expect([c[0], c[1], num(c[7]), num(c[10]), num(c[11]), num(c[12])], `${x.nm} 두 시험 합산 · 비교 · 변화`).toEqual([String(i + 1), x.nm, x.a, x.b, x.a + x.b, x.b - x.a]);
   }
   await expect(page.locator(".main")).toContainText("1차만 1명"); // 을은 1회만 봄
   const kp = async () => (await page.locator(".main .kpis").innerText()).replace(/\s+/g, "");
@@ -199,7 +199,7 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
     const out: string[] = [];
     for (const [nm] of STU) {
       const td = await ev.locator("tbody tr").filter({ hasText: nm }).locator("td").allInnerTexts();
-      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("최종")]), conv: Number(td[at("최근 모의 평균(3회)")]) };
+      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("총점")]), conv: Number(td[at("최근 모의고사 평균(200점)")]) };
       const w = H[nm];
       out.push(`${nm} 대수 ${got.alg}/${f1(w.alg)} · 물리 ${got.phy}/${f1(w.phy)} · 최종 ${got.final}/${f1(w.final)} · 환산 ${got.conv}/${f1(w.conv)}`);
       expect([near(got.alg, w.alg), near(got.phy, w.phy), near(got.final, w.final), near(got.conv, w.conv)], out[out.length - 1]).toEqual([true, true, true, true]);
@@ -207,10 +207,10 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
     return out;
   };
   const detailMock = async (nm: string) => {
-    await press(page.getByRole("link", { name: `${nm} 평가 상세 보기` })); // 평가 상세 칸의 [보기]
+    await press(page.getByRole("link", { name: `${nm} 성적 자세히` }));
     const sh = page.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
     await expect(sh).toBeVisible();
-    const t = sh.locator("table", { has: page.locator("th", { hasText: "과목 종합" }) });
+    const t = sh.locator("table", { has: page.locator("th", { hasText: "과목 점수" }) });
     const hd = (await t.locator("thead th").allInnerTexts()).map((x) => x.trim());
     const mi = hd.findIndex((h) => h.startsWith("모의고사"));
     const v = async (s: string) => Number((await t.locator("tbody tr").filter({ hasText: s }).locator("td").allInnerTexts())[mi]);
@@ -224,7 +224,7 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
   let d = await detailMock("가상몫을");
   const Ha = hand("avg");
   expect([near(d.alg, Ha["가상몫을"].mAlg), near(d.phy, Ha["가상몫을"].mPhy)], `가상몫을 항목별 ${d.head}: ${d.alg} · ${d.phy} / ${Ha["가상몫을"].mAlg}`).toEqual([true, true]);
-  expect(d.head, "모의고사 비율 35%").toBe("모의고사 35%");
+  expect(d.head.replace(/\s+/g, " "), "모의고사 비율 35%").toBe("모의고사 (전체의 35%)");
   await shot(page, "평가_학생상세_가상몫을_회환산평균");
   await page.keyboard.press("Escape");
   done("4. 평가 반 명단 · 학생 상세(셈 방식 기본)", "-", avgOut.join(" | "));

@@ -59,7 +59,7 @@ export function timeTables(cls: Klass[], mocks: MockDay[]): TemplateResult {
       <div class="tbox"><table class="t" aria-label=${`안내장 ${name}`}><thead><tr><th>요일 · 시간</th>${cls.map((c) => html`<th>${c.name}</th>`)}</tr></thead>
         <tbody>${body.map((r) => html`<tr><td class="nw">${r.when}</td>${r.cells.map((c) => html`<td>${c.length ? c.map((x) => html`<div>${x}</div>`) : "-"}</td>`)}</tr>`)}</tbody></table></div></div>` : nothing;
   };
-  const kinds = weekSplit(mocks);
+  const kinds = weekSplit(mocks).map((k) => ({ ...k, name: k.mock ? "모의고사주" : "정상주" })); // 학부모께 나가는 종이의 표 이름은 그대로 둔다(화면 이름 = 보통 주 · 모의고사 보는 주)
   if (kinds.length) {
     const labels = (ws: Session[][]) => weekRanges(ws.map((w) => w[0].week_label));
     // 반이 셋까지면 두 표를 나란히(종이 1쪽에 담기게), 넷부터는 칸이 좁아져 위아래로

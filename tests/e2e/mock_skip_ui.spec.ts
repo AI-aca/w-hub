@@ -69,7 +69,7 @@ async function shot(page: Page, name: string, at?: Locator) {
 const side = (page: Page, name: string) => page.getByRole("navigation", { name: "실전특강 화면" }).getByRole("link", { name, exact: true });
 const sheet = (page: Page) => page.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
 async function openDetail(page: Page, nm: string): Promise<Locator> {
-  await page.getByRole("link", { name: `${nm} 평가 상세 보기` }).click();
+  await page.getByRole("link", { name: `${nm} 성적 자세히` }).click();
   const sh = sheet(page);
   await expect(sh).toBeVisible();
   await expect(sh.locator(".dh")).toContainText(nm);
@@ -81,7 +81,7 @@ async function listIs(page: Page, H: ReturnType<typeof hand>, why: string) {
   const hd = (await ev.locator("thead th").allInnerTexts()).map((t) => t.replace(/[▲▼]/g, "").trim());
   for (const [nm, w] of Object.entries(H)) {
     const td = await ev.locator("tbody tr").filter({ hasText: nm }).locator("td").allInnerTexts();
-    const got = { final: Number(td[hd.indexOf("최종")]), rank: Number(td[hd.indexOf("석차")]) };
+    const got = { final: Number(td[hd.indexOf("총점")]), rank: Number(td[hd.indexOf("석차")]) };
     expect([near(got.final, w.final), got.rank], `${why}: ${nm} 최종 ${got.final}/${w.final} · 석차 ${got.rank}/${w.rank}`).toEqual([true, w.rank]);
   }
 }
@@ -146,11 +146,11 @@ test("학생 상세 회차 표: 이 회차 빼기(까닭) → 모의 몫 · 최�
   await expect(row(1)).toContainText("넣음");
   await expect(row(1).locator("td").nth(2)).toHaveText(comp(STU[2][1]).toFixed(1));
   await expect(row(2).locator("td").nth(2)).toHaveText(comp(STU[2][2]!).toFixed(1));
-  await expect(sh.locator("th", { hasText: /^모의고사 \d+%$/ })).toHaveAttribute("title", /회 환산 총점\(처음 값은 200점 만점\) ÷ 2 의 평균/);
+  await expect(sh.locator("th", { hasText: /^모의고사\s*\(전체의 \d+%\)$/ })).toHaveAttribute("title", /회마다 환산 총점 ÷ 그 회 만점 × 100 의 평균/);
   await shot(page, "학생상세_회차표", rt);
 
   // 2. [1회 빼기] → 까닭 한 줄 → [빼기 저장]: 그 회 흐리게 · 까닭 · 뺀 분, 최종 · 석차 다시 셈(병 1회 30점을 빼면 200점 한 회 → 3위 → 1위)
-  await row(1).getByRole("button", { name: "1회 빼기" }).click();
+  await row(1).getByRole("button", { name: "1회 계산에서 빼기" }).click();
   await sh.getByLabel("1회 빼는 까닭").fill(WHY);
   const saved = page.waitForResponse((r) => r.url() === API && (r.request().postData() ?? "").includes("\"mockSkipSave\""));
   await sh.getByRole("button", { name: "빼기 저장" }).click();
@@ -163,7 +163,7 @@ test("학생 상세 회차 표: 이 회차 빼기(까닭) → 모의 몫 · 최�
   await expect(row(1).getByRole("button", { name: "1회 다시 넣기" })).toBeVisible();
   await expect(sh.locator(".mini4")).toContainText(H1["가상회차병"].final.toFixed(1));
   await expect(sh.locator(".dh"), "석차 다시 셈").toContainText(`${H1["가상회차병"].rank}위 / 3명`);
-  const mockCell = async () => { const t = sh.locator("table", { has: page.locator("th", { hasText: "과목 종합" }) }); const hd = (await t.locator("thead th").allInnerTexts()).map((x) => x.trim());
+  const mockCell = async () => { const t = sh.locator("table", { has: page.locator("th", { hasText: "과목 점수" }) }); const hd = (await t.locator("thead th").allInnerTexts()).map((x) => x.trim());
     return Number((await t.locator("tbody tr").filter({ hasText: "대수" }).locator("td").allInnerTexts())[hd.findIndex((h) => h.startsWith("모의고사"))]); };
   expect(near(await mockCell(), H1["가상회차병"].mock), "항목별 모의고사 몫 = 손 계산(200 ÷ 2)").toBe(true);
   await shot(page, "학생상세_1회뺌_까닭", rt);
@@ -220,8 +220,8 @@ test("학생 상세 회차 표: 이 회차 빼기(까닭) → 모의 몫 · 최�
   await page.reload();
   await idle(page);
   sh = await openDetail(page, "가상회차을");
-  await expect(sh.getByRole("table", { name: "가상회차을 모의고사 회차" }).locator('tbody tr[data-round="2"]')).toContainText("안 봄(미응시");
-  await expect(sh.locator("th", { hasText: /^모의고사 \d+%$/ })).toHaveAttribute("title", /이 과목 칸 \(원점수 ÷ 만점 × 100\) 의 평균/);
+  await expect(sh.getByRole("table", { name: "가상회차을 모의고사 회차" }).locator('tbody tr[data-round="2"]')).toContainText("안 봄(계산에서 뺌)");
+  await expect(sh.locator("th", { hasText: /^모의고사\s*\(전체의 \d+%\)$/ })).toHaveAttribute("title", /이 과목 칸 \(원점수 ÷ 만점 × 100\) 의 평균/);
   await shot(page, "학생상세_가상회차을_결시_과목마다", sh.getByRole("table", { name: "가상회차을 모의고사 회차" }));
   await page.keyboard.press("Escape");
 });

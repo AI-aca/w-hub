@@ -5,11 +5,11 @@ import type { App } from "../../shell/app";
 import { foTarget, isFo } from "./fowords";
 import { yearOpen } from "./sciwords";
 import { L, type Row } from "./state";
-import { isManage } from "./work";
+import { isManage, refOff } from "./work";
 
 const key = (app: App) => `whub.admission.year.${app.me.user.email}.${app.ws}`;
-/** 그 학년도에 결과가 정해지지 않은 줄(관리 중 · A 는 입시 관리 학생만). 판정은 '합불 미입력' 알약 · 홈 할 일과 같은 함수(lib admission_sci — '대기'는 아직 안 정함) */
-const unsettled = (app: App, r: Row) => r.track_status === "active" && (isFo(app.ws) || isManage(r)) && yearOpen(r, foTarget(r.target_school), isFo(app.ws));
+/** 그 학년도에 결과가 정해지지 않은 줄(관리 중 · A 는 입시 관리 학생만 · B 는 합불을 적지 않는 참고용 학생 빼고). 판정은 '합불 미입력' 알약 · 홈 할 일과 같은 함수(lib admission_sci — '대기'는 아직 안 정함) */
+const unsettled = (app: App, r: Row) => r.track_status === "active" && (isFo(app.ws) ? !refOff(r) : isManage(r)) && yearOpen(r, foTarget(r.target_school), isFo(app.ws));
 /** 그 학년도에 결과를 적지 않은 학생 수(조건 줄의 까닭 글) */
 export const openCount = (app: App, rows: Row[], y: string): number => rows.filter((r) => String(r.school_year) === y && unsettled(app, r)).length;
 /** 자료로 정한 지금 학년도('' = 자료 없음) */

@@ -67,7 +67,7 @@ test("내신 성적 입력: 원래 되던 길", async ({ page, request }) => {
   await saved(page);
   expect(await scores(), "점수 먼저 → 이름").toEqual({ [NAMES[0]]: 81, [NAMES[1]]: 72, [NAMES[2]]: 63 });
   // 한 칸씩 넣기(담당자 · 비고)
-  await c(NAMES[0], "담당자").fill("가상샘"); await c(NAMES[0], "담당자").press("Tab");
+  await c(NAMES[0], "담당 선생님").fill("가상샘"); await c(NAMES[0], "담당 선생님").press("Tab");
   await c(NAMES[0], "비고").fill("가상 비고"); await c(NAMES[0], "비고").press("Tab");
   await saved(page);
   // 있던 값 고치기 → 칸 비워 지우기
@@ -94,7 +94,7 @@ test("내신 성적 입력: 원래 되던 길", async ({ page, request }) => {
   await expect(c(NAMES[0])).toHaveValue("91", { timeout: 60_000 });
   await expect(c(NAMES[1])).toHaveValue("82");
   await expect(c(NAMES[2])).toHaveCount(0);
-  await expect(c(NAMES[0], "담당자")).toHaveValue("가상샘");
+  await expect(c(NAMES[0], "담당 선생님")).toHaveValue("가상샘");
   await expect(c(NAMES[0], "비고")).toHaveValue("가상 비고");
   await shot(page, "old_naesin_1_input");
   // 바뀐 내역

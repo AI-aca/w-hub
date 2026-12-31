@@ -71,7 +71,7 @@ test("[입시 등록] 창: 학년도 + 지원학교·담당 선생님·학급 �
   await card(page).getByRole("button", { name: "입시 등록" }).click();
   const dlg = page.getByRole("dialog", { name: "입시 등록" });
   await dlg.getByLabel("외고·국제고 입시 학년도").selectOption(AY);
-  const box = dlg.getByRole("group", { name: "입시 정보" });
+  const box = dlg.getByRole("group", { name: "지원학교 · 담당" });
   await box.getByLabel("지원학교").fill(SCH);
   await box.getByLabel("담당 선생님").fill("가상강사");
   await box.getByLabel("학급").selectOption("B반");
@@ -107,7 +107,7 @@ test("같은 학년도는 다시 넣지 않음(창이 다른 학년도를 처음
   const stuHome = async () => (await (await request.post(API, { headers: { origin: WEB }, data: { action: "stuHome", link: tok } })).json()) as J;
   expect((await stuHome()).ok, "끝내기 전 학생 링크 열림").not.toBe(false);
   await card(page).getByRole("button", { name: "끝냄" }).click();
-  const ask = page.getByRole("dialog", { name: "입시 관리 끝내기" });
+  const ask = page.getByRole("dialog", { name: "입시 끝내기" });
   await expect(ask).toContainText("관리 중인 다른 학년도가 없으면 이 학생의 학생 링크가 닫힙니다.");
   await ask.getByRole("button", { name: "끝내기" }).click();
   await expect(page.getByText(`입시 ${AY}학년도 관리를 끝냈습니다. 학생 링크 1개를 닫았습니다.`)).toBeVisible({ timeout: 15_000 });
@@ -123,7 +123,7 @@ test("학생 관리 권한 + 입시 열람: 창에 입시 칸 대신 안내 · �
   await open(page, "freg-sa@test.kr", `/#/yonsei/students/${S.b}`);
   await card(page).getByRole("button", { name: "입시 등록" }).click();
   const dlg = page.getByRole("dialog", { name: "입시 등록" });
-  await expect(dlg.getByRole("group", { name: "입시 정보" })).toHaveCount(0);
+  await expect(dlg.getByRole("group", { name: "지원학교 · 담당" })).toHaveCount(0);
   await expect(dlg).toContainText("입시 입력 권한");
   await dlg.getByLabel("외고·국제고 입시 학년도").selectOption(AY);
   await dlg.getByRole("button", { name: "입시 등록" }).click();
@@ -143,12 +143,12 @@ test("학생 입력 + 입시 입력: [입시 등록]은 있고, 관리 중인 �
 test("입시 화면의 [정보 고치기]: 학생 입력 + 입시 입력이면 있음 · 입시 입력만이면 그 까닭(센터 밖이라고 하지 않음) · 메뉴가 꺼진 때의 홈 글", async ({ page, browser, request }) => {
   test.setTimeout(90_000);
   await open(page, "freg-ed@test.kr", "/#/yonsei/apply?y=all", 1707);
-  await page.getByRole("button", { name: "가상카드을 입시 정보" }).click();
+  await page.getByRole("button", { name: "가상카드을 지원학교 · 담당 고치기" }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "정보 고치기" })).toBeVisible();
   await call(request, "userSave", { email: "freg-ao@test.kr", status: "approved", memberships: [{ workspace_id: "yonsei", area: "admission", role: "editor", center_ids: null }] });
   const p2 = await browser.newPage();
   await open(p2, "freg-ao@test.kr", "/#/yonsei/apply?y=all", 1707);
-  await p2.getByRole("button", { name: "가상카드을 입시 정보" }).click();
+  await p2.getByRole("button", { name: "가상카드을 지원학교 · 담당 고치기" }).click();
   await expect(p2.getByRole("dialog").getByTestId("adm-away")).toContainText("학생 권한이 없어 학생 화면은 열 수 없습니다");
   await expect(p2.getByRole("dialog")).not.toContainText("센터 밖");
   await expect(p2.getByRole("dialog").getByRole("button", { name: "정보 고치기" })).toHaveCount(0);
@@ -193,14 +193,14 @@ test("보관한 학생: [입시 등록]·[다시 관리] 대신 한 줄 · 서�
   const regB = ((await call(request, "studentGet", { id: S.b })).adm_regs as J[])[0];
   await call(request, "studentArchive", { id: S.b, archived: true });
   await call(request, "studentTrackSave", { student_id: S.b, school_year: Number(AY), status: "done", ver: regB.ver });
-  await expect(call(request, "studentTrackSave", { student_id: S.b, school_year: Number(AY), status: "active", ver: Number(regB.ver) + 1 })).rejects.toThrow("보관한 학생입니다.");
+  await expect(call(request, "studentTrackSave", { student_id: S.b, school_year: Number(AY), status: "active", ver: Number(regB.ver) + 1 })).rejects.toThrow("명단에서 뺀 학생입니다.");
   // 병: 등록 없음 → 보관 → 한 명 길·여러 명 길 모두 거절
   await call(request, "studentArchive", { id: S.c, archived: true });
-  await expect(call(request, "studentTrackSave", { student_id: S.c, school_year: Number(AY) })).rejects.toThrow("보관한 학생입니다.");
+  await expect(call(request, "studentTrackSave", { student_id: S.c, school_year: Number(AY) })).rejects.toThrow("명단에서 뺀 학생입니다.");
   const bulk = await call(request, "studentBulkSave", { rows: [{ key: "0", existing_id: S.c, name: "가상카드병" }], sci: true, school_year: Number(AY) });
-  expect((bulk.results as J[])[0]).toMatchObject({ result: "failed", message: expect.stringContaining("보관한 학생입니다.") });
+  expect((bulk.results as J[])[0]).toMatchObject({ result: "failed", message: expect.stringContaining("명단에서 뺀 학생입니다.") });
   await open(page, "owner@test.kr", `/#/yonsei/students/${S.c}`);
-  await expect(card(page)).toContainText("보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.");
+  await expect(card(page)).toContainText("명단에서 뺀 학생입니다. 명단에 다시 넣으면 입시에 등록할 수 있습니다.");
   await expect(card(page).getByRole("button", { name: /입시 등록/ })).toHaveCount(0);
   await page.goto(`/#/yonsei/students/${S.b}`);
   await expect(card(page)).toContainText("끝냄", { timeout: 15_000 });

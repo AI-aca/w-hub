@@ -39,11 +39,18 @@ export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: num
 /** 칸 이름(화면에 보이는 말). 적극성 등급(act_g)은 '수업 참여'로 적는다 — 사이트 글 검사(tools/ui-check.mjs)가 '적극성'을 막음(일부러 다름, PR 글에 적음) */
 export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act_g: "수업 참여", act: "발표", test: "테스트" };
 /** 항목별 보기의 항목: 셈이 읽는 칸만(셈 방식을 바꿔도 넣은 값은 지우지 않음 — 보이지만 않음, 총괄 결정 12-20) */
-export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["hw", "과제"],
+export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출결"], ["book", "교재 미지참"], ["beh", "태도 지적"], ["hw", "과제"],
   m?.act === "count" ? ["act", "발표"] : ["act_g", "수업 참여"], m?.test === "week" ? ["test", "테스트"] : ["review", "복습 테스트"]];
-/** 과제 환산 한 줄(이 학기가 쓰는 기준의 hw_scale — own = 학기에 따로 정함) */
-export const hwLine = (m: Modes | undefined) => `과제 환산 ${["A", "B", "C", "D"].map((g) => `${g} ${m?.hw_scale?.[g] ?? "-"}`).join(" · ")}(${m?.own ? "이 학기 기준" : "과정 설정"})`;
-export const VIEWS = [["now", "주간 입력"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
+/** 노트 미흡 칸 이름은 과목에 따라(평가의 칸 이름과 같게): 수학 = 오답노트, 과학 = 이론노트 */
+export const ntWord = (sub: number): string => { const c = S.meta?.subjects.find((x) => x.id === sub)?.category; return c === "수학" ? "오답노트 미흡" : c === "과학" ? "이론노트 미흡" : KO.nt; };
+/** 항목 하나의 학기 점수 칸 머리: 출결 점수(이번 학기) */
+export const itemScore = (i: Item): string => `${{ att: "출결", book: "교재", beh: "태도", hw: "과제", act_g: "수업 참여", act: "발표", test: "테스트", review: "복습", nt: "노트" }[i]} 점수(이번 학기)`;
+/** 과제 점수 한 줄(이 학기가 쓰는 기준의 hw_scale — own = 학기에 따로 정함) */
+export const hwLine = (m: Modes | undefined) => `과제 점수: ${["A", "B", "C", "D"].map((g) => `${g} ${m?.hw_scale?.[g] == null ? "-" : `${m.hw_scale[g]}점`}`).join(" · ")}`;
+/** 표 바로 위 한 줄: 이 학기가 어떻게 넣는 학기인지(칸 이름을 가르는 것과 같은 셈 방식을 읽음 — 총괄 결정 12-30) */
+export const wayLine = (m: Modes, /** 이 주 표에 복습 칸이 있는가(차수를 한도까지 넣은 뒤의 주에는 없음) — 없는 칸은 말하지 않는다 */ rev: boolean) =>
+  `이 학기는 ${[m.act === "count" ? "발표를 횟수로" : "수업 참여를 A~C 로", m.test === "week" ? "테스트를 점수로" : rev ? "복습 테스트를 차수로" : ""].filter(Boolean).join(", ")} 넣습니다.`;
+export const VIEWS = [["now", "한 주씩 쓰기"], ["item", "한 항목씩 쓰기"], ["fill", "안 쓴 곳 보기"]] as const;
 export type View = typeof VIEWS[number][0];
 
 export const W = { skey: "", sdirty: -1, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };
@@ -236,6 +243,11 @@ export const badOf = (key: string) => (tipOf(key) ? "true" : "false");
 const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
 /** 표 안 고르기 칸: 숫자 칸(input.cin)과 같은 상자(테두리 · 높이) — 총괄 판정 12-20 */
 export const BOX_SEL = "height:calc(var(--ctl) - 4px);width:auto;min-width:76px;border:1px solid var(--input-line);border-radius:var(--r-m);background-color:var(--panel);padding:0 var(--sp-6) 0 var(--sp-2)";
+/** 안 넣은 출결 칸의 글: 셈에서는 출석이라 다른 칸의 '-'(셈에서 뺌)와 가른다. 저장되는 값은 그대로 빈 값 */
+export const ATT_NONE = "출석(안 넣음)";
+export const ATT_OPTS: [string, string][] = [["", ATT_NONE], ["출석", "출석"], ["지각", "지각"], ["결석", "결석"]];
+/** 안 넣은 출결은 흐린 글로 */
+export const attStyle = (f: Field, cur: string) => (f === "att" && !cur ? ";color:var(--mute);font-size:var(--fs-s)" : "");
 export const mark = (key: string) => (tipOf(key) ? `outline:2px solid var(--${held(key) ? "bad" : "warn"});outline-offset:-2px` : "");
 /** 숫자 칸(input.cin 상자): 꺼지면(휴회 · 보기 전용) 상자를 지우고 옅은 글로 — 틀이 꺼진 고르기를 글처럼 보이게 하는 것(app.css select:disabled)과 같은 뜻 */
 export const numStyle = (key: string, off: boolean) => mark(key) || (off ? "border-color:transparent;background:transparent;color:var(--ink2)" : "");
@@ -247,19 +259,26 @@ export const toHref = (app: App, p: Pick) => href(app.ws, "class", String(S.term
 /** 날짜 글(YYYY-MM-DD)에 n 일 더하기 · 그 주 월요일 */
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const monday = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
-/** 지금 주: 오늘이 든 주(수업 날짜 처음~끝) → 오늘이 든 달력 주(월~일 — 주말 수업 주의 평일도 그 주, 항목 117 A37) → 오늘 앞에 시작한 마지막 주 → 첫 주 */
+/** 그 주의 수업 날 토막 [처음, 끝](휴강 줄 포함). 같은 주차 이름이 멀리 떨어진 두 수업에 적혀 있으면 from ~ to 가 그 사이의 다른 주를 모두 덮으므로, 수업 날 사이가 7일을 넘으면 나눈다
+ *  (총괄 지시 12-29 — 서버 lib/week_days.ts spansOf 와 같은 셈). 한 주 안의 수업이면 from ~ to 그대로 */
+export function weekSpans(w: Wk): [string, string][] {
+  const days = [...new Set((S.term?.sessions ?? []).filter((s) => s.week_label === w.label).map((s) => s.on_date))].sort(), out: [string, string][] = [];
+  for (const d of days) { const last = out.at(-1); if (last && d <= addDays(last[1], 7)) last[1] = d; else out.push([d, d]); }
+  return out.length ? out : w.from ? [[w.from, w.to || w.from]] : [];
+}
+const hit = (w: Wk, d: string) => weekSpans(w).some(([a, b]) => a <= d && d <= b);
+const hitCal = (w: Wk, d: string) => weekSpans(w).some(([a, b]) => monday(a) <= d && d <= addDays(monday(b), 6));
+/** 지금 주: 오늘이 든 주(수업 날짜 토막) → 오늘이 든 달력 주(월~일 — 주말 수업 주의 평일도 그 주, 항목 117 A37) → 오늘 앞에 가장 늦게 시작한 주 → 첫 주 */
 export function nowWeek(ws: Wk[]): Wk | undefined {
-  const d = today();
-  return ws.find((w) => w.from && w.from <= d && d <= w.to)
-    ?? ws.find((w) => w.from && monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6))
-    ?? ws.filter((w) => w.from && w.from <= d).at(-1) ?? ws[0];
+  const d = today(), began = (w: Wk) => weekSpans(w).filter(([a]) => a <= d).at(-1)?.[0] ?? "";
+  return ws.find((w) => hit(w, d)) ?? ws.find((w) => hitCal(w, d))
+    ?? ws.filter(began).sort((x, y) => began(x).localeCompare(began(y))).at(-1) ?? ws[0];
 }
 /** nowWeek 가 고른 주에 붙일 말: 이번 주(달력 월~일)에 든 수업 주면 '이번 주', 이번 주에 수업이 없으면 '마지막 수업 주'(지난 주) · '첫 수업 주'(아직 시작 전). 수업 날이 없으면 빈 글 */
 export function weekWord(w: Wk): string {
-  const d = today();
-  if (!w.from) return "";
-  if (w.from <= d && d <= w.to || monday(w.from) <= d && d <= addDays(monday(w.to || w.from), 6)) return "이번 주";
-  return w.from > d ? "첫 수업 주" : "마지막 수업 주";
+  const d = today(), a = weekSpans(w)[0]?.[0];
+  if (!a) return "";
+  return hit(w, d) || hitCal(w, d) ? "이번 주" : a > d ? "첫 수업 주" : "마지막 수업 주";
 }
 /** 그 주 그 반 · 과목을 맡은 선생님들. 옛 서버 응답(staff_ids 없음)이면 열의 선생님 */
 export function weekStaff(st: Status, w: Wk | undefined, cls: number, sub: number): string[] {
@@ -298,8 +317,8 @@ export function openWeek(st: Status, cls: number, sub: number): Wk | undefined {
 export function firstCol(st: Status): { class_id: number; subject_id: number } | undefined {
   return st.cols.find((c) => st.me_staff && c.staff_id === st.me_staff) ?? st.cols.find((c) => myCol(st, c)) ?? st.cols[0];
 }
-/** 옛 성적 입력 주소의 회차(s<회차 id>) → 그 회차 날짜가 든 주 */
+/** 옛 성적 입력 주소의 회차(s<회차 id>) → 그 회차에 적힌 주차, 없으면 그 날짜가 든 주 */
 export function weekOfSession(st: Status, sid: number): Wk | undefined {
-  const d = S.term?.sessions.find((s) => s.id === sid)?.on_date;
-  return d ? st.weeks.find((w) => w.from && w.from <= d && d <= w.to) : undefined;
+  const x = S.term?.sessions.find((s) => s.id === sid);
+  return x && (st.weeks.find((w) => w.label === x.week_label) ?? st.weeks.find((w) => hit(w, x.on_date)));
 }

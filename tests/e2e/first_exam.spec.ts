@@ -1,5 +1,5 @@
 // 보는 화면은 자료가 있는 가장 최근 시험을 먼저 연다(찾기 시험 넷째 A19 · A22 · A07 · A14). 입력 화면은 새로 만든 시험이 먼저(전과 같음).
-//   같은 표의 헤맴 셋도 여기서: 내신 학생별 추이 이름 검색(A09) · 여러 명 등록 안내(A04) · 반 옮기기 까닭(A40). 자료는 모두 가상.
+//   같은 표의 헤맴 셋도 여기서: 내신 학생별 점수 변화 이름 검색(A09) · 여러 명 등록 안내(A04) · 반 옮기기 까닭(A40). 자료는 모두 가상.
 import { type APIRequestContext, expect as baseExpect, test, type Page } from "@playwright/test";
 import { naesinYear } from "./naesin_year";
 import { call, type J, OWNER, seedBase, seedNormal, sql, token } from "./click_audit_seed";
@@ -149,12 +149,12 @@ for (const w of [1707, 1280]) test(`지원·합격 명단: 다른 학년도에�
   await expect(yr).toHaveValue(String(y)); // 첫 학년도는 전과 같음
   await expect(page.getByRole("cell", { name: "가상B학생1", exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name, exact: true })).toHaveCount(0);
-  await expect(bar).toContainText(`${y}학년도에 없는 학생이 다른 학년도에 있습니다`);
+  await expect(bar).toContainText("다른 해에 지원하는 학생은 따로 있습니다");
   await bar.getByRole("button", { name: new RegExp(`^${y + 1}학년도 · \\d+명 보기$`) }).click();
   await expect(yr).toHaveValue(String(y + 1));
   await expect(page.getByRole("cell", { name, exact: true })).toBeVisible();
   await expect(bar.getByRole("button", { name: `${y}학년도 · ` })).toBeVisible();
-  await yr.selectOption(""); // 관리 중 전체에서는 모두 보이므로 없음
+  await yr.selectOption(""); // 입시가 안 끝난 학생 모두에서는 모두 보이므로 없음
   await expect(page.getByRole("cell", { name, exact: true })).toBeVisible();
   await expect(bar).toHaveCount(0);
 });
@@ -192,7 +192,7 @@ test("내신: 빈 시험을 들고 문항 리포트로 가면 있는 시험, 문
   await expect(slot(page)).toContainText("1학기 기말");
 });
 
-test("내신 학생별 추이: 이름만 적고 Enter — 한 명이면 바로 열고 없으면 까닭", async ({ page }) => {
+test("내신 학생별 점수 변화: 이름만 적고 Enter — 한 명이면 바로 열고 없으면 까닭", async ({ page }) => {
   await open(page, "naesin/student");
   const box = page.getByRole("combobox", { name: "학생 이름 검색" });
   await box.fill("가상학생11"); await box.press("Enter");
@@ -205,6 +205,6 @@ test("등록 · 옮기기: 꼭 넣을 칸을 화면에 적는다", async ({ page
   await open(page, "students");
   await page.getByRole("button", { name: /학생 등록/ }).first().click();
   await page.getByRole("tab", { name: "여러 명" }).or(page.getByRole("button", { name: "여러 명" })).first().click();
-  await expect(page.getByText("기본 센터와 줄마다 이름은 꼭 넣습니다.")).toBeVisible();
-  await expect(page.getByText("기본 센터 *")).toBeVisible();
+  await expect(page.getByText("센터와 줄마다 이름은 꼭 넣습니다.")).toBeVisible();
+  await expect(page.getByText("모두 이 센터로 *")).toBeVisible();
 });

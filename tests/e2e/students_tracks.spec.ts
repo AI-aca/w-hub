@@ -41,9 +41,9 @@ test("실서버와 같은 모양(54명 모두 실전특강): 처음 화면은 '�
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/students");
   await expect(pick(page)).toHaveValue("all");
-  await expect(pick(page).locator("option:checked")).toHaveText("전체 54");
-  await expect(what(page)).toContainText("전체 54명");
-  await expect(pick(page).locator("option[value=special]")).toHaveText("실전특강 54");
+  await expect(pick(page).locator("option:checked")).toHaveText("모든 구분 · 54명");
+  await expect(what(page)).toContainText("학생 54명");
+  await expect(pick(page).locator("option[value=special]")).toHaveText("실전특강 · 54명");
   await expect(rows(page)).toHaveCount(54);
   await expect(rows(page).first()).toContainText("실전");
   await expect(page.locator(".main table")).toContainText("구분");
@@ -62,14 +62,14 @@ test("연도·구분: 처음에는 전체 연도, 올해·지난 해·연도 없
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/weiz/students");
-  // 처음: 전체 연도(실전 54 + 영과만 + 지난학생 + 새학생), 구분은 전체. 올해는 고를 때
+  // 처음: 모든 연도(실전 54 + 영과만 + 지난학생 + 새학생), 구분은 전체. 올해는 고를 때
   await expect(yearSel(page)).toHaveValue("all");
-  await expect(yearSel(page).locator("option:checked")).toHaveText("전체 57");
+  await expect(yearSel(page).locator("option:checked")).toHaveText("모든 연도 · 57명");
   await expect(pick(page)).toHaveValue("all");
-  await expect(what(page)).toContainText("전체 연도 · 전체 57명");
-  await expect(yearSel(page).locator(`option[value="${Y}"]`)).toHaveText(`${Y}년(올해) 55`);
+  await expect(what(page)).toContainText("학생 57명");
+  await expect(yearSel(page).locator(`option[value="${Y}"]`)).toHaveText(`${Y}년(올해) · 55명`);
   await yearSel(page).selectOption(String(Y));
-  await expect(what(page)).toContainText(`${Y}년 · 전체 55명`);
+  await expect(what(page)).toContainText(`${Y}년 · 모든 구분 55명`);
   await expect(page.locator(".cond")).not.toContainText("학년도"); // 조건 줄에는 '학년도'가 없다(한 화면 한 뜻)
   await pick(page).selectOption("special");
   await expect(what(page)).toContainText("실전특강 54명");
@@ -79,7 +79,7 @@ test("연도·구분: 처음에는 전체 연도, 올해·지난 해·연도 없
   await row(page, "실전001").click();
   const card = page.getByLabel("학생 구분");
   await expect(card).toContainText("반 등록: 2028 영재학교반");
-  await expect(card).toContainText("내신 성적 자료가 들어오면 보입니다");
+  await expect(card).toContainText("내신 점수를 넣으면 여기에 보입니다");
   await card.getByRole("button", { name: "입시 등록", exact: true }).click(); // 구분 카드 [입시 등록] → 작은 창(항목 117 뼈대 9절)
   const tdg = page.getByRole("dialog", { name: "입시 등록" });
   await tdg.getByLabel("영재학교·과학고 입시 학년도").selectOption(String(Y + 2));
@@ -113,14 +113,14 @@ test("연도·구분: 처음에는 전체 연도, 올해·지난 해·연도 없
   // 연도 없음(자료 없는 새학생)·전체는 고를 때만
   await yearSel(page).selectOption("none");
   await pick(page).selectOption("none");
-  await expect(what(page)).toContainText("연도 없음 · 구분 없음 1명");
+  await expect(what(page)).toContainText("아직 자료 없음 · 구분 없음 1명");
   await expect(page.locator(".main table")).toContainText("구분 없음");
   await expect(page.locator(".main table")).not.toContainText("지금 구분 없음");
   await expect(page.locator(".main table")).toContainText("새학생");
   await shot(page, "44_학생_연도없음");
   await yearSel(page).selectOption("all");
   await pick(page).selectOption("all");
-  await expect(what(page)).toContainText("전체 연도 · 전체 57명");
+  await expect(what(page)).toContainText("학생 57명");
   await shot(page, "44_학생_전체연도");
   // 검색은 연도·구분과 상관없이 전체에서, 가장 최근 해를 'N년'으로 함께 표시
   await yearSel(page).selectOption(String(Y));
@@ -137,7 +137,7 @@ test("연도·구분: 처음에는 전체 연도, 올해·지난 해·연도 없
   // 끝냄 → 바뀐 내역에 남음. 그 해 입시 관리 학생이었으므로 그 해 명단·상세 머리(같은 기준)에는 남는다(검수 M-3)
   await row(page, "실전001").click();
   await card.getByRole("button", { name: "끝냄" }).click();
-  await page.getByRole("dialog", { name: "입시 관리 끝내기" }).getByRole("button", { name: "끝내기" }).click(); // 확인 창(학생 링크가 닫힘 — #220 검수 4)
+  await page.getByRole("dialog", { name: "입시 끝내기" }).getByRole("button", { name: "끝내기" }).click(); // 확인 창(학생 링크가 닫힘 — #220 검수 4)
   await expect(card).toContainText("끝냄");
   await expect(card.locator(".ch")).toContainText(new RegExp(`${Y}년\\s*입시 관리\\s*실전특강`));
   await expect(side(page).getByRole("link", { name: /실전001/ })).toBeVisible(); // 명단에는 남음(칩 없이 한 줄)
@@ -161,7 +161,7 @@ test("고른 구분은 다시 열어도 기억(전체·구분 없음 포함), �
   await loginAs(page, "vw@test.kr");
   await page.goto("/#/weiz/students");
   await expect(pick(page)).toHaveValue("all"); // 기억한 구분이 없으면 전체
-  await expect(what(page)).toContainText("전체 연도 · 전체 57명");
+  await expect(what(page)).toContainText("학생 57명");
   await yearSel(page).selectOption(String(Y));
   await pick(page).selectOption("manage");
   await expect(what(page)).toContainText("입시 관리 2명");
@@ -171,7 +171,7 @@ test("고른 구분은 다시 열어도 기억(전체·구분 없음 포함), �
   await expect(what(page)).toContainText("실전특강 54명");
   // '전체'도 기억한다(총괄 결정 12-23). 새로 고침은 주소 조건 그대로(화면_기준 3-0)
   await pick(page).selectOption("all");
-  await expect(what(page)).toContainText("전체 연도 · 전체 57명"); // 연도는 기억하지 않는다(새로 열면 전체 연도)
+  await expect(what(page)).toContainText("학생 57명"); // 연도는 기억하지 않는다(새로 열면 전체 연도)
   await page.reload();
   await expect(pick(page)).toHaveValue("all");
   await page.goto("about:blank"); await page.goto("/#/weiz/students"); // 조건 없는 주소로 새로 열기
@@ -190,7 +190,7 @@ test("400명 넘는 경우: 처음 화면은 고른 구분의 앞 400명 + 검�
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/weiz/students");
   await pick(page).selectOption("special");
-  await expect(pick(page).locator("option:checked")).toHaveText("실전특강 474");
+  await expect(pick(page).locator("option:checked")).toHaveText("실전특강 · 474명");
   await expect(what(page)).toContainText("실전특강 474명");
   await expect(rows(page)).toHaveCount(474); // 목록 표는 모두
   await expect(page.locator(".main .head")).toContainText("474명");
@@ -208,7 +208,7 @@ test("새로 등록한 학생은 바로 보임: 명단이 이번만 '연도 없�
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/weiz/students");
   await pick(page).selectOption("special");
-  await yearSel(page).selectOption(String(Y)); // 한 해를 고른 채 등록하면 이번만 '연도 없음'으로
+  await yearSel(page).selectOption(String(Y)); // 한 해를 고른 채 등록하면 이번만 '아직 자료 없음'으로
   // [+ 학생 등록] = 목록 위 창(항목 117 뼈대 9절). 등록 뒤 화면을 옮기지 않고 보던 목록에 새 줄 — 새 학생이 보이게 명단이 이번만 넘어가고 조건 줄에 알림
   const reg = page.getByRole("dialog", { name: "학생 등록" });
   await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
@@ -216,7 +216,7 @@ test("새로 등록한 학생은 바로 보임: 명단이 이번만 '연도 없�
   await reg.getByLabel("센터", { exact: true }).selectOption({ label: "송도" });
   await reg.getByRole("button", { name: "등록", exact: true }).click();
   await expect(reg).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: "'연도 없음'에 있어 명단을 바꿨습니다" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "'아직 자료 없음'에 있어 명단을 바꿨습니다" })).toBeVisible();
   await expect(page).toHaveURL(/[?&]y=none/);
   await expect(page).toHaveURL(/[?&]k=none/);
   await expect(page.locator(".main table tbody tr", { hasText: "새로온" })).toBeVisible();
@@ -253,7 +253,7 @@ test("해가 바뀐 직후(2027-01-01 · 2027-03-02 처럼): 처음은 전체 �
   await page.goto("/#/weiz/students");
   await expect(yearSel(page)).toHaveValue("all");
   await expect(page.getByRole("status").filter({ hasText: "자료가 아직 없어" })).toHaveCount(0);
-  await expect(yearSel(page).locator(`option[value="${Y + 5}"]`)).toHaveText(`${Y + 5}년(올해) 0`);
+  await expect(yearSel(page).locator(`option[value="${Y + 5}"]`)).toHaveText(`${Y + 5}년(올해) · 0명`);
   await expect(rows(page).first()).toBeVisible();
   await shot(page, "49_학생_새해_전체연도");
 });
@@ -281,7 +281,7 @@ test("작업공간 B: 구분 고르기·센터 고르기 없음(센터 하나), 
   await expect(page.getByTestId("stu-facts"), "사실 한 줄에도 센터 없음 — 학교·학년도 없는 B 학생은 한 줄이 비어 그리지 않음").toHaveCount(0); // 경로는 목록으로 가는 "학생"
   await expect(page.getByLabel("학생 구분")).toHaveCount(0);
   // 구분이 없는 작업공간도 학생 상세에 연도 한 줄(검수 L-5)
-  await expect(page.getByLabel("학생 연도")).toContainText("연도 없음");
+  await expect(page.getByLabel("학생 연도")).toContainText("아직 자료 없음");
 });
 
 test("미리 훑기 ③④: 학생 한 명 화면에는 목록용 조건 줄이 없고, 목록으로 돌아가면 고른 조건 그대로 · 등록은 목록 위 창이라 조건 줄·목록이 그대로", async ({ page }) => {

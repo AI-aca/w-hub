@@ -1,6 +1,6 @@
-// 온라인 진단 › 수동 입력(성적·온라인 진단 편집): 종이 시험·밖에서 본 응시의 점수를 선생님이 넣는다(원본 saveStudentScore, 대조표 C-13).
+// 온라인 진단 › 점수 직접 넣기(성적·온라인 진단 편집): 종이 시험·밖에서 본 응시의 점수를 선생님이 넣는다(원본 saveStudentScore, 대조표 C-13).
 //   두 꼴: 문항별(문항마다 점수 — 문제은행 열람 권한으로 문항 목록을 받음) · 영역별(영역 5칸). 만점을 넘는 점수는 서버가 거절.
-//   새로 넣기 = 응시 기록 한 줄(출처 '수동 입력', 확정) · 아래 목록의 [고치기] = 같은 줄의 점수를 바꿈(그사이 바뀜 확인).
+//   새로 넣기 = 응시 기록 한 줄(출처 '점수 직접 넣기', 확정) · 아래 목록의 [고치기] = 같은 줄의 점수를 바꿈(그사이 바뀜 확인).
 //   문항별로 넣은 기록을 문제은행 열람 권한 없이 고치면 점수 칸을 보이지 않고 이름·학년·학급·응시일만 고친다(diagAttemptSave) — 안 보이는 점수를 0 으로 덮지 않게.
 //   학년을 고르면 그 학년의 등록 학급만 고른다(classpick.ts, B-42). 점수를 넣으면 학급을 추천하고(원본 calcAndRecommendClass06 — 사람이 고르기 전까지는 추천을 따라감),
 //   추천과 다른 학급을 고르면 묻는다(원본 학급 변경 경고). 문항별↔영역별을 바꿀 때 넣은 점수가 있으면 묻고(원본 toggleQScoreMode·switchScoreInputMode),
@@ -13,7 +13,7 @@ import { SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
 import { sendKeys } from "../../shared/core/resend";
 import { table, type TableState } from "../../shared/ui/table";
 import { guardLeave } from "../../shared/ui/dialog";
-import { ask, busyFlag, errMsg, toast, ymd } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, nw, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
@@ -40,7 +40,7 @@ export const manualDirty = (): boolean => snap(C.f) !== C.base;
 // 다른 화면으로 옮기거나(주소의 ? 앞) 시험지를 바꾸면(p=) 쓰던 칸이 비워지므로 공용 물음. 새로 고침·탭 닫기는 ui.ts beforeunload 가 같은 dirty 를 본다
 const paperOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("p") ?? "";
 guardLeave({ dirty: manualDirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || paperOf(old) !== paperOf(now), discard: () => setF(blank()),
-  msg: "저장하지 않은 수동 입력이 있습니다. 옮기면 넣은 이름·점수가 없어집니다." });
+  msg: "직접 넣던 점수를 아직 저장하지 않았습니다. 옮기면 넣은 이름·점수가 없어집니다." });
 const KEYS = sendKeys();
 const sv = busyFlag();
 const TS: TableState = { sort: "", desc: false };
@@ -53,7 +53,7 @@ async function loadRows(app: App): Promise<void> {
 export function manualMain(app: App): TemplateResult {
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, pid: -1, err: "", rows: null, all: [] }); setF(blank()); }
   void loadClasses(app.ws, app.redraw);
-  if (!S.pid) return withHead(head({ title: "수동 입력" }), pickFirst("수동 입력", app.ws));
+  if (!S.pid) return withHead(head({ title: "점수 직접 넣기" }), pickFirst("점수 직접 넣기", app.ws));
   if (C.pid !== S.pid) { C.pid = S.pid; setF(blank()); C.rows = null; C.err = ""; void loadRows(app); }
   const f = C.f, qs = S.parts?.questions ?? null, itemsOk = can(app, "bank", "viewer");
   if (!itemsOk && f.mode === "items" && !f.keep) f.mode = "sections";
@@ -61,7 +61,7 @@ export function manualMain(app: App): TemplateResult {
   /** 영역별 칸: 문항이 있는 영역만(없는 영역은 만점 0 이라 서버가 받지 않음). 문항을 아직 못 받았거나 하나도 없으면 다섯 칸 모두 · 이미 점수가 든 칸도 보임 */
   const secs = SECTIONS.filter((s) => !qs?.length || maxOf(s) > 0 || Number(f.sections[s] ?? 0) !== 0);
   const set = (k: keyof Form, v: string) => { (f as unknown as Record<string, unknown>)[k] = v; app.redraw(); };
-  const hd = head({ title: "수동 입력", chips: html`${paperChip()}${f.id ? html`<span class="chip warn">고치는 중</span>` : nothing}` });
+  const hd = head({ title: "점수 직접 넣기", chips: html`${paperChip()}${f.id ? html`<span class="chip warn">고치는 중</span>` : nothing}` });
   const sum = f.mode === "items" ? Object.values(f.items).reduce((a, v) => a + (Number(v) || 0), 0) : Object.values(f.sections).reduce((a, v) => a + (Number(v) || 0), 0);
   // 학급 추천(원본: 총점이 0 이면 추천하지 않음) — 사람이 학급을 고르기 전까지는 추천 학급을 따라간다
   const rec = f.keep ? null : recommendOf(C.all, f.grade, sum > 0 ? sum : null);
@@ -91,21 +91,21 @@ export function manualMain(app: App): TemplateResult {
       <div class="diag-row diag-gap"><button class="btn" data-testid="diag-man-reset" ?disabled=${sv.busy} @click=${() => void reset(app)}>비우기</button><div class="sp"></div>${f.id ? html`<button class="btn" @click=${() => void stopEdit(app)}>고치기 그만두기</button>` : nothing}
         <button class="btn pri" data-testid="diag-man-save" ?disabled=${sv.busy || !f.taker_name.trim()} @click=${() => void save(app)}>${f.id ? "저장" : "넣기"}</button></div>
     </div></div>
-    <div class="card"><div class="ch"><h3>수동으로 넣은 기록</h3>${C.rows ? html`<span class="chip">${C.rows.length}건</span>` : nothing}</div>
+    <div class="card"><div class="ch"><h3>직접 넣은 기록</h3>${C.rows ? html`<span class="chip">${C.rows.length}건</span>` : nothing}</div>
       <div class="cb flush" data-testid="diag-man-list">${C.rows ? table(C.rows, [
         { key: "name", label: "이름", value: (r) => r.taker_name, left: true },
         { key: "grade", label: "학년", value: (r) => r.grade_at ?? "" },
         { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
-        { key: "date", label: "응시일", value: (r) => r.test_date, cell: (r) => ymd(r.test_date) || "-" },
+        { key: "date", label: "응시일", value: (r) => r.test_date, cell: (r) => nw(ymd(r.test_date)) || "-" },
         { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => score(r.total, r.max) },
         { key: "act", label: "고치기", value: () => null, cell: (r) => html`<button class="btn sm" @click=${() => void edit(app, r)}>고치기</button>` },
-      ], TS, { redraw: app.redraw, empty: "아직 수동으로 넣은 기록이 없습니다." }) : html`<div class="loading">불러오는 중…</div>`}</div></div>
+      ], TS, { redraw: app.redraw, empty: "아직 직접 넣은 기록이 없습니다." }) : html`<div class="loading">불러오는 중…</div>`}</div></div>
   </div>`);
 }
 
 async function edit(app: App, r: AttemptRow): Promise<void> {
   // 쓰던 칸에 저장하지 않은 것이 있으면 덮기 전에 묻는다([머무르기]면 쓰던 값 그대로)
-  if (manualDirty() && !(await ask("고칠 기록 불러오기", `저장하지 않은 수동 입력이 있습니다. ‘${r.taker_name}’ 기록을 불러오면 넣은 이름·점수가 없어집니다. 불러올까요?`, "버리고 불러오기", "머무르기"))) return;
+  if (manualDirty() && !(await ask("고칠 기록 불러오기", `직접 넣던 점수를 아직 저장하지 않았습니다. ‘${r.taker_name}’ 기록을 불러오면 넣은 이름·점수가 없어집니다. 불러올까요?`, "버리고 불러오기", "머무르기"))) return;
   try {
     const g = await api<{ attempt: { ver: number }; items: { question_id: number | null; score: number | null }[] }>("diagGradeGet", { attempt_id: r.id });
     const f: Form = { ...blank(), auto: false, id: r.id, ver: g.attempt.ver, taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };

@@ -5,7 +5,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
-import { gradeOf, gradeYear } from "../../web/src/shared/core/grade";
+import { admYearOf, gradeOf, gradeYear, nextAdmYear } from "../../web/src/shared/core/grade";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -121,7 +121,7 @@ test("(c) 409 뒤 칸을 더 고치고 [내 내용 유지]: 더 고친 칸도 �
   await expect(box).toContainText("내가 고친 칸 — 중1 입학 연도: 2024");
   await d.locator('input[name="school_name"]').fill("학교둘");
   await expect(box).toContainText("내가 고친 칸 — 학교: 학교둘");
-  await box.getByRole("button", { name: "내 내용 유지" }).click();
+  await box.getByRole("button", { name: "내가 고친 칸만 내 내용으로" }).click();
   await expect(d).toHaveCount(0);
   const s = (await call(request, "studentGet", { id })).student;
   expect([s.school_name, s.entry_year, s.memo]).toEqual(["학교둘", 2024, "다른 분 메모"]);
@@ -137,7 +137,7 @@ test("(c-2) [다시 불러오기]는 서버에 다시 묻는다: 409 뒤 또 바
   await d.getByRole("button", { name: "저장", exact: true }).click();
   await expect(box).toBeVisible();
   await otherSave(request, id, { memo: "둘째 메모" }); // 상자가 뜬 뒤 또 바뀜
-  await box.getByRole("button", { name: "다시 불러오기" }).click();
+  await box.getByRole("button", { name: "다른 분 내용으로 (내 것 버림)" }).click();
   await expect(box).toHaveCount(0);
   await expect(d.locator('textarea[name="memo"]')).toHaveValue("둘째 메모");
   await expect(d.locator('input[name="school_name"]')).toHaveValue("가상중");
@@ -166,7 +166,7 @@ test("(c-3) 409 뒤 최신 학생을 늦게 받아도(느린 PC) 창 안 글 하
   await expect(q).toContainText("고친 내용이 저장되지 않았습니다", { timeout: 1000 });
   await q.getByRole("button", { name: "취소", exact: true }).click();
   await expect(d.getByRole("button", { name: "저장", exact: true }), "거절된 뒤에는 단추가 저장 중… 이 아님(받는 동안은 막힘)").toBeDisabled({ timeout: 1000 });
-  await expect(box.getByRole("button", { name: "다시 불러오기" })).toBeVisible();
+  await expect(box.getByRole("button", { name: "다른 분 내용으로 (내 것 버림)" })).toBeVisible();
   await expect(page.locator("#net .net-band")).toHaveCount(0);
   await page.unroute(API);
 });
@@ -243,4 +243,17 @@ test("(L2) 학년은 3월에 오른다 — 한 곳(shared/core/grade.ts)", () =>
   expect(gradeOf(2025, gradeYear(new Date("2026-02-10T12:00:00+09:00")))).toBe("중1"); // 1~2월은 앞 해 학년 그대로
   expect(gradeOf(2025, gradeYear(new Date("2026-03-02T12:00:00+09:00")))).toBe("중2");
   expect([gradeOf(2027, 2026), gradeOf(2022, 2026), gradeOf(2019, 2026), gradeOf(null)]).toEqual(["초6", "고2", "졸업", ""]);
+});
+
+test("입시 학년도 처음 값: 학년을 모르면 달력 연도 + 1(1월 1일에 넘어감) · 학년을 알면 중1 입학 연도 + 3 그대로", () => {
+  const at = (s: string) => new Date(`${s}+09:00`);
+  for (const [day, next] of [["2026-09-01T00:00:00", 2027], ["2026-12-31T23:59:00", 2027], ["2027-01-01T00:00:00", 2028], ["2027-02-28T23:59:00", 2028], ["2027-03-01T00:00:00", 2028]] as const) {
+    expect(nextAdmYear(at(day)), day).toBe(next);
+    expect(admYearOf(null, at(day)), `${day}: 학년을 모름`).toBe(String(next));
+    expect(admYearOf(undefined, at(day)), `${day}: 학년을 모름`).toBe(String(next));
+  }
+  expect(nextAdmYear(new Date("2026-12-31T15:30:00Z")), "한국 시간 1월 1일 0:30").toBe(2028);
+  // 학년을 아는 학생: 26년 중3(2024 입학) · 중2 · 중1 은 해가 바뀌어도 같은 학년도, 중3 을 지난 학생은 학년 해의 다음 학년도
+  for (const day of ["2026-12-31T12:00:00", "2027-01-15T12:00:00"]) expect([2024, 2025, 2026, 2022].map((e) => admYearOf(e, at(day))), day).toEqual(["2027", "2028", "2029", "2027"]);
+  expect([2024, 2025].map((e) => admYearOf(e, at("2027-03-02T12:00:00"))), "3월에 학년이 오름").toEqual(["2028", "2028"]);
 });

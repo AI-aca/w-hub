@@ -94,11 +94,11 @@ test("준비: 가상 과정 · 학기 · 반 · 과목 · 학생 둘 · 시간�
   await seedReport((a, b) => call(request, a, b), S.term);
 });
 
-test("보고 · 요청: 특이사항 2,000자 · 요청 제목 80자와 내용 2,000자 · 답글 1,000자", async ({ page, request }) => {
+test("특이사항 · 요청: 특이사항 2,000자 · 요청 제목 80자와 내용 2,000자 · 답글 1,000자", async ({ page, request }) => {
   await open(page, "incidents");
-  await page.getByRole("button", { name: "+ 보고 쓰기" }).click(long);
-  let d = dlg(page, "특이사항 보고");
-  await dialogCells(page, d, [{ box: d.locator("textarea"), what: "내용은", max: 2000 }], () => d.getByRole("button", { name: "보고 쓰기" }).click(), "incidentSave", "특이사항");
+  await page.getByRole("button", { name: "+ 특이사항 쓰기" }).click(long);
+  let d = dlg(page, "특이사항 쓰기");
+  await dialogCells(page, d, [{ box: d.locator("textarea"), what: "내용은", max: 2000 }], () => d.getByRole("button", { name: "특이사항 쓰기" }).click(), "incidentSave", "특이사항");
   await expect(d).toHaveCount(0, long);
   await go(page, "requests");
   await page.getByRole("button", { name: "+ 요청 쓰기" }).click(long);
@@ -115,7 +115,7 @@ test("보고 · 요청: 특이사항 2,000자 · 요청 제목 80자와 내용 2
 
 test("조치 기록 500자 · 닫으면 까닭도 지워짐", async ({ page }) => {
   await open(page, "care?f=all");
-  await page.locator('table.fu tbody tr[data-kind="low5"]').first().getByRole("button", { name: "기록 남기기" }).click(long);
+  await page.locator('table.fu tbody tr[data-kind="low5"]').first().getByRole("button", { name: "조치 기록 쓰기" }).click(long);
   const d = dlg(page, /^조치 기록/);
   await dialogCells(page, d, [{ box: d.locator(".fu-body"), what: "내용은", max: 500 }], () => d.getByRole("button", { name: "저장", exact: true }).click(), "followupSave", "조치기록");
   await expect(d).toHaveCount(0, long);
@@ -134,8 +134,8 @@ test("시간표: 칸 메모 200자 · 회차 주차 30자와 메모 300자 · �
   await dialogCells(page, d, [{ box: d.getByPlaceholder("예: 3주차"), what: "주차 이름은", max: 30 }, { box: d.locator("label", { hasText: "휴강 사유" }).locator("input"), what: "메모는", max: 300 }],
     () => d.getByRole("button", { name: "저장" }).click(), "sessionSave", "회차");
   await expect(d).toHaveCount(0, long);
-  await page.getByRole("button", { name: "주차 한꺼번에 만들기", exact: true }).click(long);
-  d = dlg(page, "주차 한꺼번에 만들기");
+  await page.getByRole("button", { name: "여러 주 수업 한꺼번에 만들기", exact: true }).click(long);
+  d = dlg(page, "여러 주 수업 한꺼번에 만들기");
   await d.locator("input[type=date]").fill("2026-05-09");
   await dialogCells(page, d, [{ box: d.locator("label", { hasText: "주차 이름" }).locator("input"), what: "주차 이름은", max: 30 }], () => d.getByRole("button", { name: "복사해 만들기" }).click(), "sessionsFromSlots", "한꺼번에");
   await expect(d).toHaveCount(0, long);
@@ -152,13 +152,13 @@ test("설정: 과목 이름 30자와 그림 글자 4자 · 반 약어 10자와 �
   await open(page, "setup");
   await page.locator("tr").filter({ hasText: "가상대수" }).getByRole("button", { name: /고치기/ }).click(long);
   let d = page.locator("dialog[open]").last();
-  await dialogCells(page, d, [{ box: d.locator("label", { hasText: "이름" }).locator("input"), what: "이름은", max: 30 }, { box: d.locator("label", { hasText: "이모지" }).locator("input"), what: "그림 글자는", max: 4 }],
+  await dialogCells(page, d, [{ box: d.locator("label", { hasText: /^이름/ }).locator("input"), what: "이름은", max: 30 }, { box: d.locator("label", { hasText: "과목 앞 그림 글자" }).locator("input"), what: "과목 앞 그림 글자는", max: 4 }],
     () => d.getByRole("button", { name: "저장" }).click(), "setupCell", "과목");
   await expect(page.locator("dialog[open]")).toHaveCount(0, long);
   await page.locator("tr").filter({ hasText: "가상긴글반" }).getByRole("button", { name: /고치기/ }).click(long);
   d = page.locator("dialog[open]").last();
-  await d.getByLabel("석차 묶음", { exact: true }).selectOption({ label: "새 묶음 만들기" });
-  await dialogCells(page, d, [{ box: d.locator("label", { hasText: "약어" }).locator("input"), what: "약어는", max: 10 }, { box: d.locator("label", { hasText: "새 묶음 이름" }).locator("input"), what: "석차 묶음은", max: 20 }],
+  await d.getByLabel("같이 석차 낼 반", { exact: true }).selectOption({ label: "새로 만들기" });
+  await dialogCells(page, d, [{ box: d.locator("label", { hasText: "짧은 이름" }).locator("input"), what: "짧은 이름은", max: 10 }, { box: d.locator("label", { hasText: "새 이름" }).locator("input"), what: "같이 석차 낼 반 이름은", max: 20 }],
     () => d.getByRole("button", { name: "저장" }).click(), "setupCell", "반");
   await expect(page.locator("dialog[open]")).toHaveCount(0, long);
   await go(page, "report");
@@ -169,7 +169,7 @@ test("설정: 과목 이름 30자와 그림 글자 4자 · 반 약어 10자와 �
 
 test("반 · 휴회 창: 휴회 메모 · 고칠 휴회 메모 300자 — 한 칸을 넘겨도 다른 저장은 막지 않음", async ({ page }) => {
   await open(page, "roster");
-  await page.getByRole("button", { name: `반 · 휴회: ${NAME}` }).click(long);
+  await page.getByRole("button", { name: `반 옮기기·쉬기: ${NAME}` }).click(long);
   const d = dlg(page, "반 옮기기 · 휴회");
   await d.getByRole("tab", { name: "휴회 · 복귀" }).click();
   await d.getByLabel("휴회 시작 날").fill("2026-03-25");
@@ -185,11 +185,11 @@ test("반 · 휴회 창: 휴회 메모 · 고칠 휴회 메모 300자 — 한 �
   await expect(why(d), "취소하면 까닭도 없음").toHaveCount(0);
 });
 
-test("이 회차 빼기 까닭 100자", async ({ page }) => {
+test("계산에서 빼기 까닭 100자", async ({ page }) => {
   await open(page, `dash/${S.cls}`);
-  await page.getByRole("link", { name: `${NAME} 평가 상세 보기` }).click(long);
+  await page.getByRole("link", { name: `${NAME} 성적 자세히` }).click(long);
   const sh = page.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
-  await sh.getByRole("button", { name: "1회 빼기" }).click(long);
+  await sh.getByRole("button", { name: "1회 계산에서 빼기" }).click(long);
   await dialogCells(page, sh, [{ box: sh.getByLabel("1회 빼는 까닭"), what: "까닭은", max: 100 }], () => sh.getByRole("button", { name: "빼기 저장" }).click(), "mockSkipSave", "빼는까닭");
 });
 
@@ -207,7 +207,7 @@ test("벗어나면 저장하는 칸: 수업 계획서 목표 140자 · 안내 �
   await go(page, `reportsend/${S.cls}/1`);
   await autoCell(page, page.getByLabel(`${NAME} 메모`, { exact: true }), "메모는", 200, "발송메모");
   await go(page, `report/${S.cls}/1`);
-  await page.getByRole("button", { name: `${NAME} 리포트 고치기` }).click(long);
+  await page.getByRole("button", { name: `${NAME} 총평·계획 쓰기` }).click(long);
   const d = page.locator("dialog.sheet");
   for (const [f, w, max] of [["제목", "제목은", 40], ["학원에서 할 일", "학원에서 할 일은", 300], ["가정에서 할 일", "가정에서 할 일은", 300], ["목표", "목표는", 120]] as const) {
     await autoCell(page, d.getByLabel(`실행 계획 1 ${f}`, { exact: true }), w, max, f === "목표" ? "실행계획" : "");

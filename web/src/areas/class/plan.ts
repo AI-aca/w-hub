@@ -11,17 +11,20 @@ import { gridMove, inputGrid } from "../../shared/ui/grid";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { classes, type Curr, loadTerm, myCells, S, subjects, teachersOf, termCall, type Week } from "./state";
+import { classes, type Curr, loadTerm, myCells, S, subjects, teachersOf, termCall, today, type Week } from "./state";
 import { classCond, setupGo } from "./cond";
 import { drafts } from "../../shared/ui/drafts";
 import { grow } from "../../shared/ui/textbox";
-import { viewTabs } from "./inner";
+import { planTabs } from "./inner";
 import { SEL_FIT, SEL_W } from "./syllabus";
 import { href } from "../../shared/core/route";
+import { nowWeek, weekWord } from "./week_state";
+import { weekSpans } from "./open_at";
 import { cellSave, classLogButton, heldInv, heldRaw, keptNote, saveOnce, saveView, sendingCell } from "./log";
 
 type Cat = "수학" | "과학";
-const V: Record<Cat, { mode: "subject" | "class"; pick: number }> = { 수학: { mode: "subject", pick: 0 }, 과학: { mode: "subject", pick: 0 } };
+/** 보기는 수학 · 과학이 같이 쓰고, 고른 과목 · 반은 따로 기억한다 */
+const V = { mode: "subject" as "subject" | "class", pick: { 수학: 0, 과학: 0 } as Record<Cat, number> };
 const D = drafts(); // 고치는 중인 칸의 글(shared/ui/drafts.ts)
 
 const key = (w: number, s: number, c: number) => `${w}:${s}:${c}`;
@@ -81,27 +84,41 @@ function move(e: KeyboardEvent, r: number, c: number): void {
   gridMove(e, r, c, { onEndEnter: () => t.blur() });
 }
 
+/** 진도를 처음 열거나 학기 · 분야를 바꾸면 지금 주가 보이는 자리로 한 번만 내려간다(적는 동안 다시 그릴 때는 그대로) */
+let rolled = "";
+function rollTo(key: string): void {
+  if (rolled === key && document.querySelector("main table.plan")) return;
+  rolled = key;
+  requestAnimationFrame(() => document.querySelector("main table.plan tr[data-now]")?.scrollIntoView({ block: "center" }));
+}
+
 export function planMain(app: App, cat: Cat): TemplateResult {
   const ed = can(app, "class", "editor");
-  const v = V[cat];
+  const v = { mode: V.mode, pick: V.pick[cat] };
   const subs = subjects(cat).filter((s) => s.active);
   const cls = classes();
   const opts = v.mode === "subject" ? subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() })) : cls.map((c) => ({ id: c.id, name: c.name }));
-  if (!opts.some((o) => o.id === v.pick)) v.pick = opts[0]?.id ?? 0;
+  if (!opts.some((o) => o.id === v.pick)) v.pick = V.pick[cat] = opts[0]?.id ?? 0;
+  // 과목별 보기는 네 과목을 한 고르기에 다 넣는다(수학/과학을 따로 고르지 않음). 반별 보기는 주차가 수학 · 과학 따로라 [수학/과학]이 남는다
+  const all = v.mode === "subject" ? (["수학", "과학"] as const).flatMap((c) => subjects(c).filter((s) => s.active).map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim(), cat: c as Cat }))) : opts.map((o) => ({ ...o, cat }));
+  const toCat = (c: Cat) => { if (c === cat) app.redraw(); else location.hash = href(app.ws, "class", String(S.termId), c === "수학" ? "math" : "science"); };
   const cols = v.mode === "subject" ? cls.map((c) => ({ id: c.id, name: c.name })) : subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() }));
   const weeks = S.term!.weeks.filter((w) => w.category === cat);
+  // 지금 주: 수업 날로 찾는다(입력 현황과 같은 셈). 끝난 학기는 마지막 수업 주에 표시만 하고 내려가지는 않는다
+  const catIds = new Set(subjects(cat).map((s) => s.id)), spans = weekSpans(weeks, S.term!.sessions, (id) => catIds.has(id)), now = nowWeek(spans), nowWord = now ? weekWord(now) : "";
+  if (nowWord && S.term!.sessions.some((s) => s.on_date >= today())) rollTo(`${S.termId}:${cat}`);
   const sc = (colId: number) => (v.mode === "subject" ? [v.pick, colId] : [colId, v.pick]) as [number, number];
   const pickName = opts.find((o) => o.id === v.pick)?.name ?? "";
   const unit = v.mode === "subject" ? "과목" : "반";
   const cond = classCond(app, {
     summary: [cat, v.mode === "subject" ? "과목별 보기" : "반별 보기", pickName].filter(Boolean).join(" · "),
-    lead: viewTabs(app, "plan", "math"),
-    body: cf(html`${html`<select class="sel" style=${SEL_W} aria-label="분야" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), (e.target as HTMLSelectElement).value); }}>
-        ${(["math", "science"] as const).map((k) => html`<option value=${k} .selected=${live((k === "math") === (cat === "수학"))}>${k === "math" ? "수학" : "과학"}</option>`)}</select>`}
-      ${html`<select class="sel" style=${SEL_W} aria-label="보기" @change=${(e: Event) => { v.mode = (e.target as HTMLSelectElement).value as typeof v.mode; v.pick = 0; app.redraw(); }}>
-        ${(["subject", "class"] as const).map((m) => html`<option value=${m} .selected=${live(v.mode === m)}>${m === "subject" ? "과목별 보기" : "반별 보기"}</option>`)}</select>`}
-      ${opts.length ? html`<select class="sel fit" style=${SEL_FIT} aria-label=${`보기 ${unit}`} @change=${(e: Event) => { v.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
-        ${opts.map((o) => html`<option value=${String(o.id)} .selected=${live(o.id === v.pick)}>${o.name}</option>`)}</select>` : html`<span class="note">고를 ${cat} ${unit}이 없습니다</span>`}`),
+    lead: planTabs(app, "math"),
+    body: cf(html`<select class="sel" style=${SEL_W} aria-label="보기" @change=${(e: Event) => { V.mode = (e.target as HTMLSelectElement).value as typeof V.mode; V.pick = { 수학: 0, 과학: 0 }; app.redraw(); }}>
+        ${(["subject", "class"] as const).map((m) => html`<option value=${m} .selected=${live(v.mode === m)}>${m === "subject" ? "과목별 보기" : "반별 보기"}</option>`)}</select>
+      ${v.mode === "class" ? html`<select class="sel" style=${SEL_W} aria-label="수학/과학" @change=${(e: Event) => { const c = (e.target as HTMLSelectElement).value as Cat; V.pick[c] = v.pick; toCat(c); }}>
+        ${(["수학", "과학"] as const).map((c) => html`<option value=${c} .selected=${live(c === cat)}>${c}</option>`)}</select>` : nothing}
+      ${all.length ? html`<select class="sel fit" style=${SEL_FIT} aria-label=${`보기 ${unit}`} @change=${(e: Event) => { const o = all.find((x) => String(x.id) === (e.target as HTMLSelectElement).value); if (o) { V.pick[o.cat] = o.id; toCat(o.cat); } }}>
+        ${opts.length ? nothing : html`<option value="" .selected=${live(true)}>${unit} 고르기</option>`}${all.map((o) => html`<option value=${String(o.id)} .selected=${live(o.id === v.pick)}>${o.name}</option>`)}</select>` : html`<span class="note">고를 ${cat} ${unit}이 없습니다</span>`}`),
   });
   // 담당 선생님은 맡은 반·과목 칸만(주간 기록과 같음): 남의 칸은 처음부터 잠그고 머리에 담당 선생님 이름을 보인다
   const mine = ed ? myCells(app) : null;
@@ -124,7 +141,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
       label: `${cat} 진도 표`, cls: "plan", style: "width:100%",
       // 머리 한 줄: 반(과목) 이름마다 진도 글 칸 하나([중요] 칸은 뺌 — 원장님 12-27 항목 208). 주차 이름 바꾸기 · 삭제는 맨 왼쪽 주차 이름을 눌러서(맨 오른쪽 [고치기] 칸은 없앰 — 원장님 12-29)
       head: html`<tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:160px">${c.name}${mine ? html`<div class="note">담당 ${who(c.id)}</div>` : nothing}</th>`)}</tr>`,
-      body: html`${weeks.map((w, r) => html`<tr><td class="fx" style="left:0;text-align:center">${ed ? html`<button class="lnk" style="white-space:normal" title="이름 바꾸기 · 삭제" aria-label=${`${w.label} 이름 바꾸기 · 삭제`} @click=${() => editWeek(app, cat, w)}>${w.label}</button>` : html`<b>${w.label}</b>`}</td>
+      body: html`${weeks.map((w, r) => html`<tr ?data-now=${!!nowWord && w.id === now!.id}><td class="fx" style="left:0;text-align:center">${ed ? html`<button class="lnk" style="white-space:normal" title="이름 바꾸기 · 삭제" aria-label=${`${w.label} 이름 바꾸기 · 삭제`} @click=${() => editWeek(app, cat, w)}>${w.label}</button>` : html`<b>${w.label}</b>`}${nowWord && w.id === now!.id ? html`<div><span class="chip info">${nowWord}</span></div>` : nothing}</td>
         ${cols.map((c, ci) => cell(w, r, ci, c))}</tr>`)}`,
     });
   return html`${head({ cond, title: "진도·계획",

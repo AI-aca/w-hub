@@ -14,7 +14,9 @@ import { blankBox, paperHref } from "./blank";
 import { A, centerName, codesOf, keyArgs, keyStr, schoolOf } from "./state";
 import { offCount } from "./offlist";
 import { type PaperHead, reportPaper, reportScreen } from "./paper_view";
-import { paperBtns, paperSet, savePaperPdf } from "./paper_export";
+import { paperBtns, paperSet } from "./paper_export";
+import { savePapers } from "../../shared/ui/paper_pdf";
+import { krFontCss } from "../../shared/core/font_kr";
 import { cameBack, newSeen } from "../../shell/fresh";
 
 interface Paper { author: string; comment: string }
@@ -63,7 +65,7 @@ const paper = (app: App) => {
 async function savePdf(app: App): Promise<void> {
   if (R.busy) return;
   R.busy = true; app.redraw();
-  try { const p = paper(app), n = await savePaperPdf(await p.sheets(), p.base); toast(`PDF를 저장했습니다. (${n}쪽)`, "ok"); }
+  try { const p = paper(app), sheets = await p.sheets(); await savePapers({ t: () => html`${sheets}`, name: p.base, css: krFontCss }); }
   catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; app.redraw(); }
 }
 

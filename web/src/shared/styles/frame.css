@@ -356,7 +356,8 @@ table.g td.act{text-align:center}
 .kpi-strip .kpis{margin:0 0 var(--sp-4)}
 .kpi-strip .kpi{display:flex;align-items:baseline;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4)}
 .kpi-strip .kpi .v{font-size:var(--fs-xl);margin:0;letter-spacing:0}
-.kpi-strip .kpi .s{margin:0 0 0 auto;white-space:nowrap}
+.kpi-strip .kpi>:is(.k,.v){flex:none}
+.kpi-strip .kpi .s{margin:0 0 0 auto;text-align:right} /* 덧글이 길어 한 줄에 안 들어가는 폭(1280)에서는 덧글만 두 줄로 — 한 줄로 묶으면 본문이 옆으로 밀렸다 */
 /* 767 아래 넣는 화면의 숫자 카드: 표 위 한 줄(이름 작게 · 수, 높이 64px 안) — 넣는 화면에서는 넣는 표가 먼저(총괄 061139 의심2). 덧글(.s)은 넓은 폭에서만 */
 @media (max-width:767px){.kpi-strip .kpis{--kc:4;gap:var(--sp-2)}.kpi-strip .kpis>:last-child:nth-child(odd):not(:only-child){grid-column:auto}
   .kpi-strip .kpi{flex-direction:column;align-items:flex-start;gap:0;padding:var(--sp-2)}.kpi-strip .kpi .k{font-size:var(--fs-xs);white-space:nowrap}
@@ -431,6 +432,9 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
   .hrow:not(:has(>.hacts))>.sp{display:none}
   .hrow:not(:has(>.hacts))>.hsave{margin-left:auto}
   .hrow:not(:has(>.hacts))>.hsave~*{margin-left:0}
+  /* 저장 글이 긴 '쓰는 대로 저장됩니다'일 때: 센터 고르기가 남는 폭만큼만 차지해 제목 · 센터 · 저장 글이 첫 줄에 함께 선다(저장 글이 혼자 다음 줄로 가면 머리가 26px 높아짐) */
+  .hrow:has(>.hsave .savest.idle)>.hctr.pick{flex:1 1 88px;min-width:0;max-width:max-content}
+  .hrow:has(>.hsave .savest.idle)>.hctr.pick select.sel{width:100%;min-width:0}
 }
 /* 두 구역 나란히(shared/ui/duo.ts — 총괄 결정 msg_03985a4c924e 4): 12칸 바탕 금(사이 16px) 위 8+4 · 6+6. 구역은 세로 줄(상자 사이 16px).
    1100 아래는 한 줄로 쌓는다(넓은 쪽 먼저). 두 구역의 아래 끝은 내용대로(data-flow) — 마지막 상자를 옆 구역 높이로 늘리면 짧은 표 아래에 빈 곳이 남았다(총괄 msg_2bb2779a0563 3) */

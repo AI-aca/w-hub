@@ -11,7 +11,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, inCenters } from "../../lib/perm.ts";
 import { Fail, fail, str, strIn } from "../../lib/util.ts";
 import { checkScore, type Num, R9 } from "../../lib/mock_calc.ts";
-import { areasOf, bump, convOf, DEF_AREAS, examOf, type Item, loadSheet, prevGrades, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
+import { areasOf, bump, convOf, DEF_AREAS, examOf, type Item, loadSheet, SUBJ, type Subj, SUBJ_KO, defaultTitle, takerGrades } from "../../lib/mock_data.ts";
 import { dupRound, ensureSections, type ItemIn, itemsIn, lockRound, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
 import { setLog } from "../../lib/mock_setup.ts";
 import { tell, tellLines } from "../../lib/mock_tell.ts";
@@ -135,7 +135,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
     const c = centers.find((x) => x.text === r.center);
     if (!c) continue;
     if (r.sid) {
-      const s = who.get(r.sid), why = !s ? "그 학생 번호의 학생이 명부에 없습니다" : s.status !== "active" ? "보관한 학생입니다"
+      const s = who.get(r.sid), why = !s ? "그 학생 번호의 학생이 명부에 없습니다" : s.status !== "active" ? "명단에서 뺀 학생입니다"
         : !inCenters(access, s.center_id) ? "담당 센터의 학생이 아닙니다" : !isNamed(r.name, s) ? `그 학생 번호는 ${s.name}${s.tag ? ` ${s.tag}` : ""} 학생입니다` : "";
       if (why) wrong.push(`${r.name}(${c.name}): ${why}`);
       else targets.push({ row: r, center_id: c.id, student_id: s!.id, taker: "" });
@@ -270,8 +270,8 @@ export default [
       }
       // 응시 줄: 명부 학생은 (시험, 학생), 보존용 기록은 (시험, 센터, 이름)으로 찾고 없으면 만든다. 잇는 학생은 먼저 잠그고 보관 안 했는지 다시 봄
       await liveStudents(tx, ws, p.targets.flatMap((t) => (t.student_id ? [t.student_id] : [])));
-      // 새 응시 줄의 학년은 같은 학년도 앞 차수에서([+ 학생 넣기]와 같은 규칙, 총괄 결정 12-25). 앞 차수에 없으면 빈칸, 이미 있는 줄의 학년은 바꾸지 않는다
-      const grades = await prevGrades(tx, ws, p.year, p.round, p.targets.flatMap((t) => (t.student_id ? [t.student_id] : [])));
+      // 새 응시 줄의 학년은 시험 본 날의 학교 학년([+ 학생 넣기]와 같은 규칙 — lib/mock_grade.ts). 새로 만든 시험은 시행일이 없어 빈칸, 이미 있는 줄의 학년은 바꾸지 않는다
+      const grades = await takerGrades(tx, examId, p.targets.flatMap((t) => (t.student_id ? [t.student_id] : [])));
       for (const t of p.targets) {
         if (t.student_id) {
           await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by) values (${examId}, ${t.center_id}, ${t.student_id}, ${grades.get(t.student_id) ?? null}, ${me.email}, ${me.email})

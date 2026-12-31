@@ -1,7 +1,7 @@
 // 실전특강 계산 고정 + 속도 (서버 바탕 5). 가상 자료(class_world.ts: 과정 2 · 반 8 · 학생 160 · 회차 40 · 과목 6)에서
 // 지금 화면이 쓰는 조회의 응답을 글자 그대로(시각만 뺀 JSON 의 sha256) 고정한다. 기준값(class_golden.json)은 고치기 전 코드(99cfe4e)로 만들었다.
 //   평가 규칙(반마다 과목이 다름 · 안 본 과목은 0점으로 합계·등수 · 등수는 그 시험을 본 학생 모두 기준)이 그대로인지를 이것으로 지킨다.
-//   응답에 칸을 더한 동작(classMeta 강사 직함 · rosterList 지난 반·담임 — 항목 175, weeklyStatus · homeData 갈 곳의 보기·범위 칸 view·t·f·k·only·s — 항목 117 누름 점검 #10, weeklyBackup 시트의 머리 줄 수 head)은 옛 칸만 골라 비교한다(더하기만 했는지).
+//   응답에 칸을 더한 동작(classMeta 강사 직함 · 학기마다 반 담임 homerooms(0057) · rosterList 지난 반·담임 — 항목 175, weeklyStatus · homeData 갈 곳의 보기·범위 칸 view·t·f·k·only·s — 항목 117 누름 점검 #10, weeklyBackup 시트의 머리 줄 수 head)은 옛 칸만 골라 비교한다(더하기만 했는지).
 //   homeData 는 공용 틀(항목 117, ui/frame-117)이 응답을 바꿨다: 진행 판 progress · 재원 roster 를 더하고, 할 일 줄 5 → 8 · 이어서 하기 3 → 12 · 카드 4장 자르기에서 할 일 카드를 뺌,
 //     이어서 하기 줄에 head · sub 를 더함. 옛 모양으로 되돌려(더한 칸 빼고 · 앞 5줄 · 앞 3건 · 앞 4장) 비교한다 — 실전특강 셈(숫자·줄·갈 곳)은 그대로인지 지킴(oldHome)
 //   12-24 기준값 다시 만듦(손셈 대조): 고치기 전 · 뒤 응답 원문을 견줘 달라진 것이 두 가지뿐임을 확인 — 글 속 점수가 소수 오차로 0.1 낮던 것 · 손셈 동점의 석차가 갈라지던 것
@@ -51,9 +51,12 @@ const NEW_GO = ["view", "t", "f", "k", "only", "s"];
 const oldGo = (j: J): unknown => JSON.parse(JSON.stringify(j), (k: string, v: unknown) => (k === "params" && v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([x]) => !NEW_GO.includes(x))) : v));
 /** homeData 홈 짜임(항목 117 — 총괄 결정 msg_b381a217f346 · msg_4cb28463b030): 진행 판(progress) · 재원 학생 덧글(roster)을 더하고, 할 일 줄 상한 5 → 8 ·
  *  이어서 하기 3 → 12 건, 카드 4장 자르기에서 할 일로 옮겨 그리는 카드를 뺌(앞 4장은 그대로). 옛 모양(앞 4장 · 할 일 앞 5줄 · 이어서 하기 앞 3건, 더한 칸 뺌)으로 되돌려 비교 */
-/** 카드 · 할 일 이름 셋('처리할 과목 경보' → '처리할 경보', '집중관리 학생 · 미조치' → '관리 대상 학생 · 미조치')도 옛 이름으로 되돌려 비교 */
-const HOME_OLD: Record<string, string> = { "처리할 경보": "처리할 과목 경보", "관리 대상 학생": "집중관리 학생", "관리 대상 미조치": "집중관리 미조치" };
-const oldNames = (j: unknown): unknown => JSON.parse(JSON.stringify(j), (_k, v) => (typeof v === "string" ? HOME_OLD[v] ?? v : v));
+/** 카드 · 할 일 이름 셋('처리할 과목 경보' → '처리할 경보', '집중관리 학생 · 미조치' → '관리 대상 학생 · 조치 전')도 옛 이름으로 되돌려 비교 */
+const HOME_OLD: Record<string, string> = { "처리할 경보": "처리할 과목 경보", "관리 대상 학생": "집중관리 학생", "관리 대상 조치 전": "집중관리 미조치",
+  "주간 기록 안 쓴 수업": "실전특강 성적 미입력", "최근 모의고사에 넣은 학생": "최근 모의고사 응시", "주간 기록 입력": "성적 입력", "주간 기록 붙여넣기": "성적 붙여넣기", "학생 리포트 총평 저장": "리포트 총평 저장" }; // 홈 낱말(2026-12-30): 카드 · 할 일 · 이어서 하기 이름도 옛 이름으로 되돌려 비교
+/** '조치' 하나로 모은 말(총괄 결정 2026-12-29)도 옛 말로: 조치 전 · 2일 지남 → 기한 경과, 조치 전 · 6일 남음 → 대응 대기, 조치 전 → 미조치, 기한 지남 n → 기한 경과 n */
+const oldAct = (v: string): string => v.replace(/^전체 센터(?= · |$)/, "전 센터").replace(/ · 조치 전 · \d+일 지남$/, " · 기한 경과").replace(/ · 조치 전 · (?:\d+일 남음|오늘까지)$/, " · 대응 대기").replace(/ · 조치 전(?= \d+$|$)/, " · 미조치").replace(/ · 기한 지남(?= \d+$)/, " · 기한 경과");
+const oldNames = (j: unknown): unknown => JSON.parse(JSON.stringify(j), (_k, v) => (typeof v === "string" ? HOME_OLD[v] ?? oldAct(v) : v));
 const oldHome = (j: J): unknown => {
   const { progress: _p, roster: _r, ...rest } = j;
   return oldNames(oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).filter((t) => t.key !== "class_todo").map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5) })),
@@ -69,11 +72,13 @@ const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/"t":"
   .replace(/→ (\d+)\.0점 이상/g, "→ $1점 이상").replace(/(과제 평균 \d+\.\d → \d+점 이상 \()반 평균/g, "$1B 등급 · 반 평균").replace(/등급을 B 이상으로 올리는 것/g, "등급을 B 이상으로 유지하는 것").replace(/수업 참여 등급을 B/g, "수업 중 적극성 등급을 B").replace(/수업 참여 (\d+\.\d)(점| →)/g, "적극성 $1$2").replace(/수업 참여/g, "수업 적극성"));
 /** weeklyBackup: 시트마다 더한 머리 줄 수(head — 화면 xlsx.ts 가 굵게 · 틀 고정, 항목 117 출력물 둘째 차례)만 빼고 나머지는 그대로 비교 */
 /** '성적기록' 시트 끝에 더한 두 칸(발표 횟수 · 위클리테스트)도 빼고 비교 — 앞 칸과 줄은 그대로인지 지킨다 */
+/** 네 시트(성적기록 · 복습 테스트 · 모의고사 · 조치 기록)의 '학생' 다음에 더한 '학교' 칸도 빼고 비교 */
+const noSchool = (s: J): unknown[][] => { const i = s.name === "학생" ? -1 : (s.rows[0] as unknown[]).indexOf("학교"); return i < 0 ? s.rows : s.rows.map((r: unknown[]) => r.filter((_, j) => j !== i)); };
 /** 머리 줄의 이름 셋('입학연도' → '입학 연도', '적극성' → '수업 참여', '교사' → '선생님')과 시트 이름('사후관리' → '조치 기록')도 옛 이름으로 되돌려 비교 */
 const HEAD_OLD: Record<string, string> = { "입학 연도": "입학연도", "수업 참여": "적극성", "선생님": "교사" };
 const oldHead = (rows: unknown[][]) => rows.map((r, i) => (i ? r : r.map((v) => HEAD_OLD[v as string] ?? v)));
 const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head")), name: s.name === "조치 기록" ? "사후관리" : s.name,
-  rows: oldHead(s.name === "성적기록" ? s.rows.map((r: unknown[]) => r.slice(0, 11)) : s.rows) })) });
+  rows: oldHead(s.name === "성적기록" ? noSchool(s).map((r) => r.slice(0, 11)) : noSchool(s)) })) });
 // 12-26: weeklyStatus · homeData 기준값 넷을 새로 씀 — '성적 미입력'의 셈을 입력 현황과 하나로(lib/week_fill.ts: 그 수업 날 학생에서 휴회 뺌 · 복습 테스트도 입력).
 //   셈만 옛것으로 되돌리면 옛 기준값 그대로 통과함을 확인하고 바꿨다
 // 12-26 이어서: homeData 둘 — 이 가상 자료의 수업은 진도 주차가 없어 미입력 셈('일부만 n')에서 빠지고 '정할 것이 남은 수업'(class_todo, 더한 묶음이라 비교에서 뺌)으로 간다
@@ -129,7 +134,7 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
   const [tP, tQ] = w.terms, [cP, cQ] = w.courses;
   const out: [string, string, string, J, ((j: J) => unknown)?][] = [
     // 반 줄에 정원 cap · 석차 묶음 rank_grp 를 더함(0040·실전특강 반편성) — 옛 칸만 비교
-    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, courses: j.courses.map(({ school_year: _y, ...c }: J) => c), classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, ...x }: J) => x) })], // 강사 직함(0044, 항목 175)은 더한 칸
+    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, homerooms: undefined, courses: j.courses.map(({ school_year: _y, ...c }: J) => c), classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, ...x }: J) => x) })], // 강사 직함(0044, 항목 175)은 더한 칸 · homerooms(0057, 학기마다 반 담임)는 더한 목록
     ["classTerm P", "owner", "classTerm", { term_id: tP }, noSame(cP)],
     ["classTerm Q", "owner", "classTerm", { term_id: tQ }, noSame(cQ)],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],

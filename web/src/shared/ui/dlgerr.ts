@@ -15,8 +15,10 @@ function inView(el: Element): boolean {
   return Math.min(r.bottom, bottom) - Math.max(r.top, top) >= Math.min(r.height, 16);
 }
 /** root 안의 보이는 알림(role=alert)이 이 글을 이미 말하고 있는가. 알림 상자(#toasts)와 실패 띠(#net — 스스로 겹친 것을 거둠, net.ts)는 세지 않는다 */
-export const saidIn = (root: ParentNode, msg: string, skip: Element | null = null): boolean =>
-  [...root.querySelectorAll("[role=alert]")].some((x) => x !== skip && !x.closest("#toasts, #net") && (x.textContent ?? "").includes(msg) && inView(x));
+export const saidIn = (root: ParentNode, msg: string, skip: Element | null = null): boolean => saidCount(root, msg, skip) > 0;
+/** 그런 알림의 수 */
+export const saidCount = (root: ParentNode, msg: string, skip: Element | null = null): number =>
+  [...root.querySelectorAll("[role=alert]")].filter((x) => x !== skip && !x.closest("#toasts, #net") && (x.textContent ?? "").includes(msg) && inView(x)).length;
 
 /** 이보다 빨리 사라지면 읽지 못한 것으로 친다 */
 const READ_MS = 1000;
