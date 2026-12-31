@@ -6,10 +6,11 @@ import { type J, OWNER, seedBase, seedMany, seedNormal, sql } from "./click_audi
 import { seedRecordList } from "./frame_seed";
 import { testDb } from "./test_db";
 import { namePinned } from "./pin_name";
+import { naesinYear } from "./naesin_year";
 
 let A = "", B = "";
 let term = 0, mock = 0;
-const EXAM = `c=1&y=2026&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=1&g=2&e=${encodeURIComponent("1-중간")}`; // seedNormal 이 만드는 기출 한 건
+const EXAM = `c=1&y=${naesinYear}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=1&g=2&e=${encodeURIComponent("1-중간")}`; // seedNormal 이 만드는 기출 한 건
 test.describe.configure({ mode: "serial" }); // 준비에서 만든 값(A · B · 시험 번호)을 뒤 시험이 쓴다 — 하나가 실패하면 준비부터 다시
 test.use({ viewport: { width: 1707, height: 897 } });
 
