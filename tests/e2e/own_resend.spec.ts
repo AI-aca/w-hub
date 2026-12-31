@@ -7,6 +7,7 @@ import { toolSheets } from "../../web/src/areas/scores/tool";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { naesinYear as year } from "./naesin_year";
 import { prPhoto } from "./pr_photo";
 import { SHEET_RULES } from "./sheet_rules";
 import { API } from "./urls";
@@ -15,7 +16,6 @@ const PR = 0, LOAD = { timeout: 30_000 }, S: J = {}, ME = "or-me@test.kr";
 test.use({ viewport: { width: 1707, height: 897 } });
 test.describe.configure({ timeout: 120_000 });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 /** 다른 분(원장)의 저장 */
 const call = (rq: APIRequestContext, action: string, body: J = {}, ws = "weiz") => apiCall(rq, action, body, S.owner, ws);
 const paper = () => ({ school_id: S.school, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
