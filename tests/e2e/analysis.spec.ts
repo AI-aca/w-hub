@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Download, type Locator, type Page } from "@playwright/test";
 import { conflictLook } from "./conflict_kit";
 import { expectBad, expectSaved, loginAs, prepare, resetDb } from "./fixtures";
+import { naesinYear } from "./naesin_year";
 import { API, SIGN, WEB } from "./urls";
 import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
 import { auditPrint, savedPdf } from "./print_audit";
@@ -43,7 +44,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = naesinYear; // 화면이 처음 여는 학년도(3월에 넘어감)
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
   return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
@@ -664,6 +665,38 @@ test("출제 통계: 학교급을 고른 적이 없어도 학교급 칸·학교 
     await expect(school.locator("option", { hasText: "통계고 (사용 안 함)" })).toHaveCount(1);
     await expect(sum).toContainText("고등학교 전체");
     await expect.poll(() => lv.at(-1)).toBe("고");
+  } finally {
+    sql(`delete from exam_analysis.papers where school_id in (select id from org.schools where name = '통계고' and workspace_id = 'weiz')`);
+    sql(`delete from org.schools where name = '통계고' and workspace_id = 'weiz'`);
+  }
+});
+
+test("출제 통계: 학년도를 바꿔 학교급이 바뀌면(그 해에만 사용 안 함 고등학교 시험지) 숫자도 보이는 학교급으로 다시 물음 · 되돌려도 같음", async ({ page }) => {
+  const other = naesinYear + 1; // 처음 열리는 해가 아닌 해 — 이 해에만 고등학교 시험지가 있다(3월이 지나도 늘 다른 해)
+  sql(`insert into org.schools (workspace_id, center_id, name, level, active) select 'weiz', center_id, '통계고', '고', false from org.schools where name = '문항중'`); // 이 시험에서만 쓰는 가상 고등학교
+  sql(`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period) select 'weiz', id, ${other}, '수학', 1, 2, '기말' from org.schools where name = '통계고' and workspace_id = 'weiz'`);
+  sql(`insert into exam_analysis.paper_questions (paper_id, seq, no, form, qtype, unit, difficulty, content) select p.id, n, n::text, case when n % 2 = 0 then '서답형' else '객관식' end, '계산', '가상 단원', case when n = 1 then '상' else '하' end, '가상 문항' from exam_analysis.papers p join org.schools s on s.id = p.school_id, generate_series(1, 3) n where s.name = '통계고' and s.workspace_id = 'weiz'`); // 보이는 수가 고등학교 시험의 것인지 사진에서도 보이게
+  try {
+    const asked: string[] = [];
+    page.on("request", (r) => { const b = r.postDataJSON?.() as J | null; if (b?.action === "anaStats") asked.push(`${b.school_year} ${b.level}`); });
+    await prepare(page);
+    await page.goto("/");
+    await loginAs(page, "an-vw@test.kr", "an-vw@test.kr");
+    await page.goto(`/#/weiz/naesin/qstats?l=%EA%B3%A0&y=${naesinYear}`); // 처음 해는 적어서 연다(앞 시험의 자료가 없어도 같게)
+    await page.getByLabel("센터", { exact: true }).selectOption(String(S.cid));
+    const cond = page.locator(".cond"), sum = cond.locator(".cond-v"), yr = page.getByLabel("학년도", { exact: true });
+    await expect(yr).toHaveValue(String(naesinYear));
+    await expect(sum).toContainText("중학교 전체");
+    await expect.poll(() => asked.at(-1)).toBe(`${naesinYear} 중`);
+    await yr.selectOption(String(other));
+    await expect(sum).toContainText("고등학교 전체");
+    await expect.poll(() => asked.at(-1), "고등학교 전체라고 보이면 고등학교로 묻는다").toBe(`${other} 고`);
+    await expect(page.locator(".main"), "고등학교 시험의 문항 셋").toContainText("3문항");
+    await prPhoto(page, 0, "qstats-level", 1707);
+    await prPhoto(page, 0, "qstats-level-1280", 1280);
+    await yr.selectOption(String(naesinYear));
+    await expect(sum).toContainText("중학교 전체");
+    await expect.poll(() => asked.at(-1), "처음 해로 되돌리면 중학교로 묻는다").toBe(`${naesinYear} 중`);
   } finally {
     sql(`delete from exam_analysis.papers where school_id in (select id from org.schools where name = '통계고' and workspace_id = 'weiz')`);
     sql(`delete from org.schools where name = '통계고' and workspace_id = 'weiz'`);

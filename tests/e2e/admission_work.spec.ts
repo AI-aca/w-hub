@@ -12,6 +12,7 @@ import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -21,7 +22,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const Y = new Date().getFullYear();
+const Y = calYear;
 const q = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {

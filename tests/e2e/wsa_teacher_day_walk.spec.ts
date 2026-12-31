@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test";
 import { apiCall, type J, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 const kstDay = (t = Date.now()) => new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
 
 const expect = baseExpect.configure({ timeout: 15_000 });
@@ -22,7 +23,7 @@ const S: J = {};
 const T = { email: "wa-day@test.kr", name: "가상에이쌤" };
 const SCH = "가상에이중학교", SCI = "가상에이과학고";
 const MINE = ["가상에이갑", "가상에이을", "가상에이병"], OTHER = "가상에이정"; // 앞 셋 = 달빛(선생님 센터) · 정 = 물빛(둘째 센터)
-const year = new Date().getFullYear();
+const year = calYear;
 const call = (rq: Parameters<typeof token>[0], action: string, body: J = {}) => apiCall(rq, action, body, S.owner, WS);
 const addDays = (d: string, k: number) => new Date(Date.parse(d) + k * 864e5).toISOString().slice(0, 10);
 /** fake_ai.ts 표지(adm_walk 와 같은 글) */

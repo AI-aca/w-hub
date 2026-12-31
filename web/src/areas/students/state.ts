@@ -20,7 +20,7 @@ export interface Row extends TrackRow { id: string; name: string; name_no: numbe
 export interface Student extends Row { student_phone: string; parent_phone: string; memo: string; ver: number; created_at: string; created_by: string; updated_by: string; updated_by_name?: string }
 /** 바뀐 내역 한 줄. area = students(학생 정보) / class(실전특강 수강 — detail.course 에 그때 과정 이름) */
 export interface Hist { at: string; email: string; name?: string; action: string; area?: string; detail: Record<string, unknown> }
-export interface ActiveClass { course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string }
+export interface ActiveClass { course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string; paused?: boolean }
 export interface Detail {
   student: Student; aliases: { source: string; source_key: string }[]; history: Hist[]; years?: Record<string, Track[]>; tracks: TrackDetail | null;
   /** 작업공간 B 의 외고·국제고 입시 등록 줄(작업공간 A 는 없음 — 구분 카드 tracks 의 sci_regs) */
@@ -81,7 +81,7 @@ export interface NaesinRow {
 export interface DiagRow { id: number; paper_id: number; paper: string; date: string; grade: string; class_name: string; total: number | null; max: number | null; grade_status: string }
 export interface Scores { mock: { exams: MockExam[]; rows: MockRow[] } | null; naesin: { rows: NaesinRow[] } | null; diag: { rows: DiagRow[] } | null }
 export interface Weekly {
-  eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; /** 이 학기에 점수가 있는 모의고사 회 수(옛 응답에는 없음) */ mock_n?: number; weak: number | null; weak_name: string } | null;
+  eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; /** 이 학기에 그 학생이 본 모의고사 회 수(옛 응답에는 없음) */ mock_n?: number; weak: number | null; weak_name: string } | null;
   focus: { k: number; label: string; in_focus: boolean } | null;
   report_ks: { term_id: number; class_id: number; k: number; label: string }[];
   reports: { term_id: number; term: string; k: number; name: string; updated_at: string }[];

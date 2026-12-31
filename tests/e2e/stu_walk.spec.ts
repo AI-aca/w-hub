@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial" });
@@ -18,8 +19,9 @@ type J = Record<string, any>; // deno-lint-ignore no-explicit-any
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/stu_walk`;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const S: J = {};
-const YEAR = Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
-// 학년 → 중1 입학 연도(손 계산: 중g = 올해 − g + 1 — 3월 전이면 학년 해가 한 해 앞이지만 이 시험은 12월에 돈다고 보지 않고 화면 셈을 그대로 씀)
+const YEAR = calYear;
+/** 학년이 걸린 해(3월에 오름 — web/src/shared/core/grade.ts gradeYear 와 같은 셈). 중1 입학 연도 = 학년 해 − 학년 + 1 */
+const GY = Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", month: "numeric" }).format(new Date())) >= 3 ? YEAR : YEAR - 1;
 const COURSE = "가상 걷기과정", TERM = "가상 걷기학기", CLS = ["가상걷기1반", "가상걷기2반"];
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
@@ -183,7 +185,7 @@ test("A 3. 학생 한 명 › [정보 고치기]: 학교 · 센터 옮기기 · 
   const before = await kv(page);
   console.log("KV0", JSON.stringify(before));
   expect(before["센터"]).toBe("달빛(지역)");
-  expect(before["중1 입학 연도"]).toBe(String(YEAR - 1)); // 중2 → 올해 − 1
+  expect(before["중1 입학 연도"]).toBe(String(GY - 1)); // 중2 → 학년 해 − 1
   expect(before["학생 연락처"]).toBe("010-0000-1111");
   await press(head(page).getByRole("button", { name: "정보 고치기" }));
   const d = page.getByRole("dialog", { name: "학생 정보 고치기" });
@@ -201,7 +203,7 @@ test("A 3. 학생 한 명 › [정보 고치기]: 학교 · 센터 옮기기 · 
   console.log("KV1", JSON.stringify(after));
   expect(after["센터"]).toBe("물빛(지역)");
   expect(after["학교"]).toBe("가상새걸음중"); // 학교 이름은 줄인 이름으로 저장(등록 때 가상걷기중학교 → 가상걷기중과 같음)
-  expect(after["중1 입학 연도"]).toBe(String(YEAR - 2)); // 중3 → 올해 − 2
+  expect(after["중1 입학 연도"]).toBe(String(GY - 2)); // 중3 → 학년 해 − 2
   expect(after["학부모 연락처"]).toBe("010-0000-2222");
   expect(after["학생 연락처"]).toBe("010-0000-1111"); // 고치지 않은 칸은 그대로
   await expect(page.getByTestId("stu-facts")).toContainText("물빛(지역)");
@@ -215,7 +217,7 @@ test("A 3. 학생 한 명 › [정보 고치기]: 학교 · 센터 옮기기 · 
   console.log("HIST1", S.hist1.slice(0, 600));
   // 센터 칸은 이름으로(번호 '3 → 5'로 보이던 것을 고침)
   expect(S.hist1).toContain("센터 달빛(지역) → 물빛(지역)");
-  expect(S.hist1, "칸 이름은 정보 카드와 같은 '중1 입학 연도'").toContain("중1 입학 연도 " + (YEAR - 1) + " → " + (YEAR - 2));
+  expect(S.hist1, "칸 이름은 정보 카드와 같은 '중1 입학 연도'").toContain("중1 입학 연도 " + (GY - 1) + " → " + (GY - 2));
   writeFileSync(`${OUT}/A07_바뀐내역.yml`, await dr.ariaSnapshot());
   await shot(page, "A07_바뀐내역_정보");
   await page.keyboard.press("Escape");
@@ -227,7 +229,7 @@ test("A 3. 학생 한 명 › [정보 고치기]: 학교 · 센터 옮기기 · 
   const c = await cells(rowOf(page, "가상걷기갑"));
   console.log("ROW", JSON.stringify(c));
   expect(c[1]).toBe("물빛(지역)");
-  expect(c[3]).toBe(String(YEAR - 2));
+  expect(c[3]).toBe(String(GY - 2));
   done("A3. 정보 고치기(학교 · 센터 · 학년 · 연락처)", "새로 고침 뒤 그대로", c.join(" | "));
 });
 
@@ -376,7 +378,7 @@ test("B 1. 작업공간 B: 등록(센터 하나) → 찾기 → [정보 고치�
   await expect(list(page)).toHaveCount(1);
   const c0 = await cells(rowOf(page, "가상걸음정"));
   console.log("BROW0", JSON.stringify(c0));
-  await expect.poll(async () => (await cells(rowOf(page, "가상걸음정")))[2], { message: "B 목록은 센터 칸 없음(센터 하나) — 이름 · 학교 · 중1 입학 · 마지막 수정" }).toBe(String(YEAR)); // 중1 → 올해
+  await expect.poll(async () => (await cells(rowOf(page, "가상걸음정")))[2], { message: "B 목록은 센터 칸 없음(센터 하나) — 이름 · 학교 · 중1 입학 · 마지막 수정" }).toBe(String(GY)); // 중1 → 학년 해
   await press(rowOf(page, "가상걸음정").getByRole("link", { name: "가상걸음정" }));
   await idle(page);
   const bUrl = page.url().replace(/^[^#]*/, "");
