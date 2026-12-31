@@ -6,13 +6,18 @@ import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { accessMap, requireArea } from "../../lib/perm.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
-import { classOn, fixesOf, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { classFor, classOn, fixesOf, type Member, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { splitOn } from "../../lib/class_sci.ts";
+import { sciAfter } from "../../lib/class_sci_move.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { fail, str } from "../../lib/util.ts";
 import { groupRank, termPre } from "../weekly/dashboard.ts";
 import { planCounts, planPrint } from "./next.ts";
+import { withSci } from "./moves.ts";
 
 type T = { id: number; course_id: number };
+/** 그날의 과학 반(수학 반과 같으면 빈 값) */
+const sciAt = (m: Member, on: string) => sciAfter(m.e.status === "left" ? m.e.class_id : classOn(m.e, m.moves, on), classFor(m, on, true));
 type Ranked = { rank: number; final: number | null; sub: Record<number, number | null>; sci100: number | null; class_id: number };
 
 /** 학기의 합친 석차: 묶음마다(반 하나짜리 묶음 포함) groupRank 한 번 → 학생 번호 → 석차·최종·과목 종합·과학(100) */
@@ -50,6 +55,7 @@ export default [
       const view = str(body.view, 8) || "now";
       const on = body.on_date == null || body.on_date === "" ? kstToday() : ymdDate(body.on_date);
       if (view === "now") {
+        const split = await splitOn(tx, t.course_id);
         const scores = !!(await accessMap(tx, me))[ws]?.scores_weekly;
         const [classes, mem, enr] = await Promise.all([
           tx`select id::int as id, name, cap::int as cap, rank_grp from class.classes where course_id = ${t.course_id} order by sort, name, id`,
@@ -64,15 +70,15 @@ export default [
           const x = extra.get(sid)!, sc = (x.scores ?? {}) as Record<string, unknown>, rk = R.get(sid);
           return {
             student: names.get(sid) ?? { id: sid, name: "", name_no: 0, center_id: null, school_name: "" },
-            class_id: m.e.status === "left" ? m.e.class_id : classOn(m.e, m.moves, on),
+            class_id: m.e.status === "left" ? m.e.class_id : classOn(m.e, m.moves, on), ...(split ? { sci_class_id: sciAt(m, on) } : {}),
             status: m.e.status === "left" ? "left" : pausedOn(m.e, m.moves, on) ? "paused" : "active",
             note: String(x.note ?? ""), rank: rk?.rank ?? null, final: rk?.final ?? null,
             entry: { alg: num(sc.alg), geo: num(sc.geo), com: num(sc.com), total: num(sc.total) },
-            ver: x.ver as number, moves: (() => { const fx = fixesOf(m.moves); return m.moves.map(({ id, on_date, from_class, to_class, kind, note, by, at }) => ({ id, on_date, from_class, to_class, kind, note, by, at, fixes: fx.get(id) ?? null })); })(),
+            ver: x.ver as number, moves: (() => { const fx = new Map([...fixesOf(m.moves), ...fixesOf(m.sci ?? [])]), all = split ? withSci(m.moves, m.sci ?? []) : m.moves; return all.map(({ id, on_date, from_class, to_class, kind, note, by, at, ...x }) => ({ id, on_date, from_class, to_class, kind, note, by, at, fixes: fx.get(id) ?? null, ...("track" in x ? { track: x.track } : {}) })); })(),
           };
         }).sort((a, b) => a.student.name.localeCompare(b.student.name, "ko") || a.student.name_no - b.student.name_no);
         return {
-          ok: true, on_date: on, scores,
+          ok: true, on_date: on, scores, ...(split ? { split_sci: true } : {}),
           classes: classes.map((k) => ({ id: k.id, name: k.name, cap: k.cap ?? null, rank_grp: String(k.rank_grp ?? ""),
             count: rows.filter((r) => r.class_id === k.id && r.status !== "left").length })),
           rows,
@@ -82,9 +88,10 @@ export default [
       await requireArea(tx, me, ws, "scores_weekly", "viewer");
       const nt = await termOf(tx, ws, body.next_term_id);
       if (nt.id === t.id) fail("다음 학기를 고르세요(이번 학기와 같습니다).");
+      const split = await splitOn(tx, t.course_id), nsplit = nt.course_id === t.course_id ? split : await splitOn(tx, nt.course_id);
       const [mem, R, plans] = await Promise.all([
         membersOf(tx, t.course_id), ranksOf(tx, t, on),
-        tx`select student_id::text as sid, class_id::int as class_id, paused, applied_at::text as applied_at, note from class.next_places where term_id = ${nt.id}`,
+        tx`select student_id::text as sid, class_id::int as class_id,${nsplit ? tx` sci_class_id::int as sci_class_id,` : tx``} paused, applied_at::text as applied_at, note from class.next_places where term_id = ${nt.id}`,
       ]);
       const planOf = new Map(plans.map((p) => [p.sid as string, p]));
       const live = [...mem].filter(([, m]) => m.e.status !== "left" && classOn(m.e, m.moves, on) != null);
@@ -93,10 +100,11 @@ export default [
         const rk = R.get(sid);
         return { student: names.get(sid)!, now_class: classOn(m.e, m.moves, on), rank: rk?.rank ?? null, sub: rk?.sub ?? {}, sci100: rk?.sci100 ?? null,
           final: rk?.final ?? null, paused: pausedOn(m.e, m.moves, on), next_class: (planOf.get(sid)?.class_id as number | null | undefined) ?? null,
-          next_paused: planOf.get(sid)?.paused === true, next_note: String(planOf.get(sid)?.note ?? ""), applied: planOf.get(sid)?.applied_at != null };
+          next_paused: planOf.get(sid)?.paused === true, next_note: String(planOf.get(sid)?.note ?? ""), applied: planOf.get(sid)?.applied_at != null,
+          ...(split ? { now_sci_class: sciAt(m, on) } : {}), ...(nsplit ? { next_sci_class: (planOf.get(sid)?.sci_class_id as number | null | undefined) ?? null } : {}) };
       }).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.student.name.localeCompare(b.student.name, "ko"));
-      const pc = await planCounts(tx, nt.course_id, plans.map((p) => ({ class_id: p.class_id as number | null })) as never);
-      return { ok: true, on_date: on, from: await planPrint(tx, nt.id), target: { course_id: nt.course_id, term_id: nt.id, classes: pc.classes }, warnings: pc.warnings, rows };
+      const pc = await planCounts(tx, nt.course_id, plans.map((p) => ({ class_id: p.class_id as number | null, sci_class_id: p.sci_class_id ?? null })) as never, nsplit);
+      return { ok: true, on_date: on, from: await planPrint(tx, nt.id), target: { course_id: nt.course_id, term_id: nt.id, classes: pc.classes, ...(nsplit ? { split_sci: true } : {}) }, warnings: pc.warnings, rows };
     },
   }),
 ];

@@ -33,6 +33,7 @@ import { essayReviewWait, essaySchools, overallStatus, UNASSIGNED } from "../../
 import { passOpen, type PassRow, resultDone } from "../../lib/admission_sci.ts";
 import { iqReviewWait } from "../admission/interview.ts";
 import { nameShown } from "../../lib/same_tag.ts";
+import { classText } from "../../lib/class_sci.ts";
 
 export type { Go };
 /** value null + defer = 이 카드 숫자는 따로 받는다(실전특강 세 칸 — homeWeekly). 자리·이름·단위는 그대로 */
@@ -110,7 +111,7 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
       student_id: String(i.student_id), name: String(i.name), cls: c.name as string, sub: sub.get(s.subject_id) ?? "",
       done: f.follows.some((x) => x.student_id === i.student_id && x.subject_id === s.subject_id) }))))
     : f.classes.flatMap((c) => c.focus.map((i) => ({
-      student_id: String(i.student_id), name: String(i.name), cls: c.name as string, sub: "",
+      student_id: String(i.student_id), name: String(i.name), cls: classText(c.name as string, i.sci_class_id != null ? cls.get(i.sci_class_id) : null), sub: "",
       done: f.follows.some((x) => x.student_id === i.student_id) })));
   const pend = fo.filter((x) => !x.done);
   //   집중관리(같은 꼴 2): 화면 처음 보기는 반별이라, 내 담당(편집까지만인 담당 강사)은 교사별 + 그 교사로. 둘 다 센 리포트 구간(k)으로

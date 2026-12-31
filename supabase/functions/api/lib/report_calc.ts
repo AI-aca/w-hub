@@ -11,14 +11,19 @@ import { EV } from "./class_words.ts";
 import { FULL, fullShort } from "./mock_full.ts";
 import { namesIn, type TCell } from "./class_teacher.ts";
 import type { EvalD, World, XRow } from "../areas/weekly/dashboard.ts";
+import { sciMarkOf, stOf } from "./class_sci.ts";
 
 /** 그 반 · 과목을 리포트 범위(from ~ to) 안에서 맡은 선생님 이름(처음 맡은 차례) — 범위 안에서 바뀌었으면 두 분, 범위 밖의 선생님은 붙지 않는다(lib/class_teacher.ts namesIn).
  *  termIds = 범위에 든 학기들(여러 학기면 앞 학기에만 있던 과목도 그 학기 선생님으로) */
-export async function tchOf(tx: Tx, termIds: number[], classId: number, from: string, to: string) {
-  const L = await tx`select c.subject_id::int as subject_id, f.name, s.on_date::text as on_date from class.session_cells c join class.sessions s on s.id = c.session_id
-                     join org.staff f on f.id = c.staff_id where s.term_id = any(${termIds}::bigint[]) and s.kind = 'class' and c.class_id = ${classId} and c.subject_id is not null
-                     order by s.on_date, s.start_t, s.id` as unknown as TCell[];
-  return (sub: number) => namesIn(L, sub, from, to).join(" · ") || "담당";
+export async function tchOf(tx: Tx, termIds: number[], classId: number, from: string, to: string, /** 과학 과목은 그 학생의 과학 반 선생님(0061). on = 반을 보는 날 */ sci?: { W: World; on: string }) {
+  const W = sci?.W.sciIds.size ? sci.W : null, ids = W ? W.classes.map((k) => k.id as number) : [classId];
+  const all = await tx`select c.class_id::int as class_id, c.subject_id::int as subject_id, f.name, s.on_date::text as on_date from class.session_cells c join class.sessions s on s.id = c.session_id
+                     join org.staff f on f.id = c.staff_id where s.term_id = any(${termIds}::bigint[]) and s.kind = 'class' and c.class_id = any(${ids}::bigint[]) and c.subject_id is not null
+                     order by s.on_date, s.start_t, s.id` as unknown as (TCell & { class_id: number })[];
+  return (sub: number, sid?: string) => {
+    const k = W?.sciIds.has(sub) && sid ? W.track.sciOn(sid, sci!.on) ?? classId : classId;
+    return namesIn(all.filter((x) => x.class_id === k), sub, from, to).join(" · ") || "담당";
+  };
 }
 /** 저장된 기간 하나의 범위: 앞 기간의 마지막 시험 다음 날 ~ 이 기간의 마지막 시험 날(첫 기간은 학기 처음부터) */
 export function spanOf(wins: Win[], w: Win): [string, string] {
@@ -29,7 +34,7 @@ export function spanOf(wins: Win[], w: Win): [string, string] {
 type Follow = { student_id: string; on_date: string; kind: string };
 export interface RepIn {
   t: { id: number; course_id: number }; d: EvalD; W: World; /** 넣은 회차 번호 */ R: number[]; /** 글에 쓰는 회차(없으면 3k-2~3k) */ RR?: number[];
-  k: number; pname?: string; saved: Map<string, string>; tch: (sub: number) => string; wins: Win[]; follows: Follow[];
+  k: number; pname?: string; saved: Map<string, string>; tch: (sub: number, sid?: string) => string; wins: Win[]; follows: Follow[];
   /** 고른 범위의 리포트일 때: 뺀 회(학생|회차) · 범위 날짜와 이름 · 학생마다 알림 줄 */
   range?: { from: string; to: string; label: string; skipped: Set<string>; notesOf: (r: XRow) => string[] };
 }
@@ -63,7 +68,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
   const { t, d, W, R, RR, k, pname, saved, tch, wins, follows } = x, a = R.length ? Math.min(...R) : 0, b = R.length ? Math.max(...R) : 0;
   const dateOf = (m: number) => W.rounds.find((y) => y.round === m)?.label ?? "";
   const anyWeek = d.rows.some((r) => !d.noWeek.has(r.student_id)); // 반에 주간 기록이 하나라도 있음(없으면 반 평균도 적지 않음)
-  const st = { ...d.st, hw_scale: d.rules.hw_scale }, tw = testWord(d.rules), byCount = d.rules.act_mode === "count", per = pointsOf(d.rules.points).act;
+  const tw = testWord(d.rules), byCount = d.rules.act_mode === "count", per = pointsOf(d.rules.points).act;
   // 빈 회(그래프 · 성적표 · 설명 글): 반이 본 회인데 이 학생 점수가 셈에 없는 회 = 결시, 그 회를 학생 상세에서 뺐으면 '뺌', 시험 날 휴회 중이었으면 '휴회'(평가 화면 학생 상세 회차 표와 같은 뜻)
   const roundOfMock = new Map(W.rounds.map((x) => [x.id, x.round]));
   const skipped = x.range?.skipped ?? new Set((await skipNotes(tx, ws, t.id, d.rows.map((r) => r.student_id))).map((z) => `${z.student_id}|${roundOfMock.get(z.mock_id)}`));
@@ -71,6 +76,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
   const badR = new Set(W.rounds.filter((x) => x.bad && x.has).map((x) => x.round)); // 환산 비율이 잘못된 회
   const tested = !x.range || d.rows.some((r) => r.trend.some((y) => R.includes(y.round))); // 반에서 누군가 본 모의고사가 들었는가
   for (const r of d.rows) {
+    const st = { ...stOf(d, r.student_id), hw_scale: d.rules.hw_scale }; // 과학 과목의 반 평균은 이 학생의 과학 반 것(0061)
     const rs = r.trend.filter((x) => R.includes(x.round));
     // 기간 안에 본 회가 하나라도 있으면 리포트를 낸다(끝 회 결시도 — 총괄 결정 12-23 1). 숫자는 본 회만으로(평가 화면과 같은 셈)
     if (!rs.length && (tested || d.noWeek.has(r.student_id))) continue; // 모의고사를 넣지 않은 범위 리포트는 수업 기록이 있으면 낸다(넣은 모의고사를 하나도 안 본 학생은 전과 같이 내지 않음)
@@ -91,7 +97,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
     const gapNote = gapR.length ? ` ${gapR.map((g) => `${g.round}회는 ${g.t}`).join(", ")}(점수 없음)이라 기간 평균은 본 회차만으로 냈습니다.` : "";
     const badNote = mineBad.length ? ` ${mineBad.map((m) => `${m}회`).join(", ")}는 환산 비율이 잘못돼(비율 오류) 환산 점수를 내지 않았고 기간 평균에서 뺐습니다.` : "";
     reports.push({
-      student_id: r.student_id, name: r.name, rank: r.rank, n: d.list.length, hope1: r.hope1, hope2: r.hope2,
+      student_id: r.student_id, name: r.name, ...sciMarkOf(d, r.student_id), rank: r.rank, n: d.list.length, hope1: r.hope1, hope2: r.hope2,
       summary: { text: saved.get(r.student_id) ?? auto, auto, saved: saved.has(r.student_id) },
       kpi: [
         { l: `${EV} 환산 총점 (${fullShort(rs.map((x) => x.round), full)})`, v: pm("comp"), c: pc("comp"), part }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part },
@@ -118,7 +124,7 @@ export async function reportsOf(tx: Tx, ws: string, x: RepIn): Promise<Record<st
       care: x.range ? fuRange(r.student_id, x.range, follows) : fuSummary(r.student_id, k, wins, follows),
       ...(x.range ? { notes: x.range.notesOf(r) } : {}),
       // 주간 기록이 없어 최종 종합이 비면 '최종 종합 - 이상 유지'가 되므로 이 기간 모의고사 평균으로(11월 진단과 같은 꼴)
-      plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, tch, { tw, byCount, per, full, keep: r.final == null ? `${EV} 종합 ${f1(pm("comp"))}점 이상 유지` : undefined }),
+      plan: actionPlan(r, st, r.adm, d.subjects, r.hope1, (sub) => tch(sub, r.student_id), { tw, byCount, per, full, keep: r.final == null ? `${EV} 종합 ${f1(pm("comp"))}점 이상 유지` : undefined }),
     });
   }
   return reports;

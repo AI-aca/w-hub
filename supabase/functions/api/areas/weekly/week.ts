@@ -10,7 +10,8 @@ import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
 import { fail, numIn, str } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
-import { classOn, joinedOn, type Member, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { classFor, joinedFor, type Member, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { sciSubjects } from "../../lib/class_sci.ts";
 import { FILLED, fillRows, pendingSessions, REV_FILLED } from "../../lib/week_fill.ts";
 import { teacherScope } from "../../lib/class_change.ts";
 import { kstToday } from "../../lib/week_score.ts";
@@ -56,13 +57,14 @@ async function studentsOf(tx: Tx, ids: string[]): Promise<Map<string, Student>> 
 }
 const byName = (S: Map<string, Student>) => (a: string, b: string) =>
   (S.get(a)?.name ?? "").localeCompare(S.get(b)?.name ?? "", "ko") || (S.get(a)?.name_no ?? 0) - (S.get(b)?.name_no ?? 0);
-const inClass = (m: Member, cls: number, d: string) => m.e.status !== "left" && classOn(m.e, m.moves, d) === cls;
+/** sci = 과학 과목의 장(과학 반으로 본다 — 0061, 켜지 않은 과정은 늘 false) */
+const inClass = (m: Member, cls: number, d: string, sci: boolean) => m.e.status !== "left" && classFor(m, d, sci) === cls;
 
 async function classSub(tx: Tx, t: T, body: Record<string, unknown>) {
   const cls = numIn(body.class_id, "반");
   if (!(await tx`select 1 from class.classes where id = ${cls} and course_id = ${t.course_id}`).length) fail("이 과정의 반이 아닙니다.");
   const S = await subjectAndN(tx, t, body.subject_id);
-  return { cls, sub: S.sub, review_n: S.n };
+  return { cls, sub: S.sub, review_n: S.n, sci: (await sciSubjects(tx, t.course_id)).has(S.sub) };
 }
 
 const ITEMS = ["att", "book", "beh", "hw", "act_g", "act", "test", "review"] as const;
@@ -82,7 +84,7 @@ export default [
     name: "weekSheet", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const { cls, sub, review_n } = await classSub(tx, t, body);
+      const { cls, sub, review_n, sci } = await classSub(tx, t, body);
       const wid = numIn(body.week_id, "주차");
       const weeks = await termWeeks(tx, t.id);
       const week = weeks.find((w) => w.id === wid);
@@ -92,17 +94,17 @@ export default [
       const c0 = cells.find((c) => c.session_id === pickSid) ?? cells[0] ?? null;
       const day = c0?.on_date ?? (week.from || kstToday());
       const mem = await membersOf(tx, t.course_id);
-      const ids = [...mem].filter(([, m]) => inClass(m, cls, day)).map(([id]) => id);
+      const ids = [...mem].filter(([, m]) => inClass(m, cls, day, sci)).map(([id]) => id);
       const S = await studentsOf(tx, ids);
       ids.sort(byName(S));
       const recs = c0 ? await tx`select student_id::text as student_id, att, book, beh, nt, hw, act, act_g, test, mock, ver::int as ver
                                  from class.records where session_id = ${c0.session_id} and class_id = ${cls}` : [];
       const rec = new Map(recs.map((r) => [r.student_id as string, r]));
-      /** 옮겨 온 주: 이 반에 들어온 반 이동 줄(lib/class_on.ts joinedOn) 날짜 뒤 첫 수업이 든 학기 주차(첫 주 수업 전에 옮겼으면 null — 학기 처음부터) */
+      /** 옮겨 온 주: 이 반에 들어온 반 이동 줄(lib/class_on.ts joinedFor) 날짜 뒤 첫 수업이 든 학기 주차(첫 주 수업 전에 옮겼으면 null — 학기 처음부터) */
       const first = weeks.find((w) => w.from)?.from ?? "";
       const weekOfDate = (d: string) => (!first || d <= first ? null : weekFrom(weeks, d)?.no ?? null);
       const rows = ids.map((sid) => {
-        const m = mem.get(sid)!, r = rec.get(sid), j = joinedOn(m.moves, cls, day);
+        const m = mem.get(sid)!, r = rec.get(sid), j = joinedFor(m, cls, day, sci);
         return {
           student: S.get(sid) ?? { id: sid, name: "", name_no: 0, center_id: null, school_name: "" },
           from_week: j ? weekOfDate(j.on_date) : null, paused: pausedOn(m.e, m.moves, day),
@@ -149,7 +151,7 @@ export default [
     name: "weekItemGrid", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const { cls, sub, review_n } = await classSub(tx, t, body);
+      const { cls, sub, review_n, sci } = await classSub(tx, t, body);
       const item = str(body.item, 8) as typeof ITEMS[number];
       if (!ITEMS.includes(item)) fail("알 수 없는 항목입니다.");
       const [weeks, cells, mem] = await Promise.all([termWeeks(tx, t.id), termCells(tx, t.id, { class_id: cls, subject_id: sub }), membersOf(tx, t.course_id)]);
@@ -166,19 +168,19 @@ export default [
                                       v.session_id::int as session_id, v.ver::int as ver
                                from class.review_scores v where v.term_id = ${t.id} and v.subject_id = ${sub}`;
         const mk = new Map(marks.map((x) => [`${x.student_id}|${x.no}`, x]));
-        ids = [...new Set([...[...mem].filter(([, m]) => inClass(m, cls, ref)).map(([id]) => id),
+        ids = [...new Set([...[...mem].filter(([, m]) => inClass(m, cls, ref, sci)).map(([id]) => id),
           ...marks.filter((x) => x.class_id === cls && mem.get(x.student_id as string)?.e.status !== "left").map((x) => x.student_id as string)])];
         const ns = Array.from({ length: review_n }, (_, i) => i + 1);
         grid = (sid) => {
           const m = mem.get(sid), xs = ns.map((no) => mk.get(`${sid}|${no}`));
           return {
-            member: xs.map((x) => (x ? x.class_id === cls : !!m && inClass(m, cls, ref))), paused: ns.map(() => !!m && pausedOn(m.e, m.moves, ref)),
+            member: xs.map((x) => (x ? x.class_id === cls : !!m && inClass(m, cls, ref, sci))), paused: ns.map(() => !!m && pausedOn(m.e, m.moves, ref)),
             values: xs.map((x) => (x?.score as number | null | undefined) ?? null), vers: xs.map((x) => (x?.ver as number | undefined) ?? 0),
             states: xs.map((x) => (x?.state as string | undefined) ?? "응시"), sessions: xs.map((x) => (x?.session_id as number | null | undefined) ?? null),
           };
         };
       } else {
-        ids = [...mem].filter(([, m]) => cols.some((c) => (c.day && inClass(m, cls, c.day)) || c.all.some((x) => inClass(m, cls, x.on_date)))).map(([id]) => id);
+        ids = [...mem].filter(([, m]) => cols.some((c) => (c.day && inClass(m, cls, c.day, sci)) || c.all.some((x) => inClass(m, cls, x.on_date, sci)))).map(([id]) => id);
         const sess = cols.flatMap((c) => c.all.map((x) => x.session_id));
         const recs = sess.length ? await tx`select session_id::int as session_id, student_id::text as student_id, ${tx(item)} as v, ver::int as ver
                                             from class.records where class_id = ${cls} and session_id = any(${sess}::bigint[])` : [];
@@ -188,12 +190,12 @@ export default [
           const m = mem.get(sid)!;
           const rs = cols.map((c) => (c.session_id != null ? rk.get(`${c.session_id}|${sid}`) : undefined));
           return {
-            member: cols.map((c) => !!c.day && inClass(m, cls, c.day)), paused: cols.map((c) => !!c.day && pausedOn(m.e, m.moves, c.day)),
+            member: cols.map((c) => !!c.day && inClass(m, cls, c.day, sci)), paused: cols.map((c) => !!c.day && pausedOn(m.e, m.moves, c.day)),
             values: rs.map(val), vers: rs.map((r) => (r?.ver as number | undefined) ?? 0),
             // 주마다 그 주 수업 칸 모두(한 주 2회면 둘 — 화면이 한 칸 안에 회차마다 값을 따로 보임). 첫 칸은 values · vers · member · paused 와 같음
             cells: cols.map((c) => c.all.map((x) => {
               const r = rk.get(`${x.session_id}|${sid}`);
-              return { session_id: x.session_id, v: val(r), ver: (r?.ver as number | undefined) ?? 0, member: inClass(m, cls, x.on_date), paused: pausedOn(m.e, m.moves, x.on_date) };
+              return { session_id: x.session_id, v: val(r), ver: (r?.ver as number | undefined) ?? 0, member: inClass(m, cls, x.on_date, sci), paused: pausedOn(m.e, m.moves, x.on_date) };
             })),
           };
         };
