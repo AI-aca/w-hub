@@ -132,9 +132,12 @@ test("폭 1280: '시간 넘김' 칸이 든 응시 기록 · 채점 관리 표가
     await expect(box.locator("tbody tr"), scr).toHaveCount(3);
     await expect(box.locator("thead"), `${scr}: 시험지 칸까지 보임`).toContainText("시험지");
     await expect(box.locator("tbody .chip", { hasText: "넘김" })).toHaveCount(1);
-    const oneLine = await box.locator("tbody td", { hasText: /^\s*\d+\s\/\s\d+\s*$/ }).evaluateAll((tds) => tds.map((td) => { const r = document.createRange(); r.selectNodeContents(td); return r.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(td).fontSize); }));
-    expect(oneLine, `${scr}: 점수가 한 줄`).toEqual([true, true, true]);
-    await prShot(page, 863, `${scr}-1280`, 1280);
+    const oneLine = async (re: RegExp) => await box.locator("tbody td", { hasText: re }).evaluateAll((tds) => tds.map((td) => { const r = document.createRange(); r.selectNodeContents(td); return r.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(td).fontSize); }));
+    expect(await oneLine(/^\s*\d+\s\/\s\d+\s*$/), `${scr}: 점수가 한 줄`).toEqual([true, true, true]);
+    if (scr === "attempts") {
+      expect(await oneLine(/^\s*\d{4}-\d\d-\d\d \(.\)\s*$/), "응시일이 한 줄").toEqual([true, true, true]);
+      await prShot(page, 922, "attempts-1280", 1280);
+    }
     const over = await box.evaluate((e) => Math.max(...[e, ...e.querySelectorAll("*")].map((x) => (/auto|scroll|hidden/.test(getComputedStyle(x).overflowX) || x === e ? x.scrollWidth - x.clientWidth : 0))));
     expect(over, `${scr}: 표가 옆으로 넘치지 않음`).toBeLessThanOrEqual(1);
   }

@@ -13,7 +13,7 @@ import { hereAt, S, subjName, today } from "./state";
 
 export interface Fu {
   id: number; student_id: string; class_id: number | null; subject_id: number | null; staff_id: string | null; staff_name: string;
-  on_date: string; kind: string; body: string; alert_key: string | null; created_by: string;
+  on_date: string; kind: string; body: string; alert_key: string | null; /** 내가 쓴 기록이면 내 메일, 남의 것이면 빈 글(서버가 남의 메일을 싣지 않음) */ created_by: string;
 }
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
 /** 조치 기록이 바뀔 때마다 늘어남(집중관리·과목 경보가 다시 불러오는 표시) */
