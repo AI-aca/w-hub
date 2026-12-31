@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       day: { description: '시험 기계의 오늘(한국 날짜)', default: '2027-03-02', required: true }
+      only: { description: '이 시험 파일만(빈칸이면 전체)', default: '', required: false }
 
 # 기본은 읽기만. 화면 올리기 권한(pages·id-token)은 main 에서만 도는 build-pages·deploy 작업에만 준다.
 permissions:
@@ -175,7 +176,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: ${{ fromJSON(inputs.only && '[1]' || '[1,2,3,4]') }}
     env:
       PGHOST: localhost
       PGPORT: "5433"
@@ -224,8 +225,8 @@ jobs:
           for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -d '{"action":"config"}' && break; sleep 1; done
           mkdir -p test-results
           # 첫 묶음이 전체 시험 목록을 남긴다 — e2e-report 가 묶음 결과의 합과 견줌(다르면 빨강). 목록은 결과 폴더 밖($RUNNER_TEMP)에 두었다가 시험 뒤 옮김 — Playwright 가 시작할 때 test-results 를 비움
-          if [ "${{ matrix.shard }}" = "1" ]; then npx playwright test -c tests/e2e/playwright.config.ts --list --reporter=json > "$RUNNER_TEMP/e2e-list.json"; fi
-          SHOTS_DIR=$PWD/test-results/shots npm run test:e2e -- --retries=1 --shard=${{ matrix.shard }}/4
+          if [ "${{ matrix.shard }}" = "1" ]; then npx playwright test -c tests/e2e/playwright.config.ts --list --reporter=json ${{ inputs.only }} > "$RUNNER_TEMP/e2e-list.json"; fi
+          SHOTS_DIR=$PWD/test-results/shots npm run test:e2e -- --retries=1 ${{ inputs.only || format('--shard={0}/4', matrix.shard) }}
       - name: 결과 이름에 묶음 번호
         if: always()
         run: |
