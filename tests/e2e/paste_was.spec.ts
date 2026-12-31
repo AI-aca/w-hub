@@ -39,6 +39,8 @@ test.beforeAll(async ({ request: rq }) => {
 const paste = async (at: Locator, text: string) => {
   await at.focus();
   await at.evaluate((el, t) => { const d = new DataTransfer(); d.setData("text/plain", t); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, text);
+  // 값이 든 칸을 바꾸면 먼저 묻는다(내신). 빈 칸만 채우면 묻지 않으므로 있을 때만
+  await at.page().getByRole("dialog", { name: "이미 값이 있는 칸을 바꿉니다" }).getByRole("button", { name: "계속", exact: true }).click({ timeout: 3_000 }).catch(() => {});
 };
 /** 답을 한 번 잃은 뒤 고친 표를 붙이면 들어감 → 또 잃은 뒤 다른 분이 한 칸을 바꾸면 하나도 안 들어감 */
 async function twice(p: Page, action: string, at: Locator, v: [string, string][], now: () => Promise<unknown[]>, saved: (x: [string, string]) => unknown[], other: () => Promise<unknown>, last: unknown[]): Promise<void> {
