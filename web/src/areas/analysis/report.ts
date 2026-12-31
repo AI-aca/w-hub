@@ -73,8 +73,8 @@ async function savePdf(app: App): Promise<void> {
 const WHY_ID = "ana-blank-why", NO_Q = "문항이 없어 만들 것이 없습니다";
 /** 머리 단추(짜임 글 Zj4Wq8Rt2Kp6Ym3 5 — 본문 도구 줄을 없애고 머리로): 리포트를 다 받은 뒤에만 */
 const ready = (): boolean => R.key === keyStr() && !R.loading && !R.err;
-export const reportPrimary = (app: App): TemplateResult | undefined => (ready() ? html`<button class="btn pri" ?disabled=${R.busy || !R.qs.length} title=${R.qs.length ? nothing : NO_Q} aria-describedby=${R.qs.length ? nothing : WHY_ID} @click=${() => void savePdf(app)}>PDF로 저장</button>` : undefined);
-export const reportActions = (app: App): TemplateResult | typeof nothing => (ready() ? html`${paperBtns(app, R, () => paper(app), R.qs.length ? "" : NO_Q, WHY_ID)}${app.ws === "weiz" ? html`<button class="btn" ?disabled=${R.busy || !!pushWhy(app) || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
+export const reportPrimary = (app: App): TemplateResult | undefined => (ready() ? paperBtns(app, R, () => paper(app), R.qs.length ? "" : NO_Q, WHY_ID, !R.qs.length, () => savePdf(app)) : undefined);
+export const reportActions = (app: App): TemplateResult | typeof nothing => (ready() ? html`${app.ws === "weiz" ? html`<button class="btn" ?disabled=${R.busy || !!pushWhy(app) || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
         aria-describedby=${pushWhy(app) ? PUSH_WHY : R.qs.length ? nothing : WHY_ID} title=${pushWhy(app) || (!R.qs.length ? NO_Q : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다")} @click=${push}>홈페이지로 보내기</button>` : nothing}` : nothing);
 
 export function reportMain(app: App): TemplateResult {
