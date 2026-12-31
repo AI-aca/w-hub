@@ -8,7 +8,7 @@ import { expect as baseExpect, test, type APIRequestContext, type Download, type
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { near } from "./paper_near";
-import { prShot as prPic } from "./pr_shot";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -104,6 +104,28 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
     const acts = (await page.locator(".head .hrow button").allTextContents()).map((x) => x.trim()), trio = view === "qreport" ? ["보기·인쇄", "PDF로 저장", "이미지로 저장"] : ["보기·인쇄", "이미지로 저장"];
     expect(acts.slice(-trio.length), "어느 화면 머리든 같은 차례로 붙어 있음").toEqual(trio);
     await expect(page.locator(".head .btn.pri"), "주 단추는 [보기·인쇄] 하나").toHaveText(["보기·인쇄"]);
+    if (pr) {
+      await prPhoto(page, 942, pr); await prPhoto(page, 942, `${pr}-1280`, 1280); await prPhoto(page, 942, `${pr}-390`, 390);
+      // 단추 묶음: 폭마다 한 줄에 그 차례로 화면 안에, 휴대폰(390) 머리는 200px 안(head_390.spec.ts 와 같은 한도 — 거기서는 고른 시험이 없어 단추 셋을 못 잰다).
+      // 글꼴 폭이 PC 마다 달라 글자 사이를 넓힌 것(.08em)으로도 잰다
+      for (const wide of [false, true]) {
+        const st = await page.addStyleTag({ content: wide ? "*{letter-spacing:.08em}" : ":root{}" });
+        for (const width of [1707, 1280, 390]) {
+          await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(400);
+          const at = `${width}${wide ? " 넓은 글꼴" : ""}`;
+          const m = await page.locator(".head .hrow").evaluate((h) => ({ btns: [...h.querySelectorAll(".pbtns .btn")].map((x) => { const r = x.getBoundingClientRect(); return { x: r.left, end: r.right, y: Math.round(r.top) }; }),
+            title: h.querySelector("h1")!.getBoundingClientRect().bottom, head: document.querySelector("main.main > .content")!.getBoundingClientRect().top - h.getBoundingClientRect().top }));
+          console.log(`${pr} ${at}: 머리 ${Math.round(m.head)}px`);
+          expect(new Set(m.btns.map((x) => x.y)).size, `${at}: 단추가 한 줄`).toBe(1);
+          expect(m.btns.map((x) => x.x), `${at}: 차례대로`).toEqual(m.btns.map((x) => x.x).sort((x, y) => x - y));
+          expect(Math.max(...m.btns.map((x) => x.end)), `${at}: 화면 안`).toBeLessThanOrEqual(width);
+          if (width === 390) expect(m.head, `${at}: 머리 높이`).toBeLessThanOrEqual(200);
+          else expect(m.btns[0]!.y, `${at}: 제목과 같은 줄`).toBeLessThan(m.title);
+        }
+        await st.evaluate((e) => (e as Element).remove());
+      }
+      await page.setViewportSize({ width: 1707, height: 897 }); await page.waitForTimeout(400);
+    }
     const scr = await panels(page, view === "qstats" ? "main.main .rp-panel" : "main.main .rs-ch");
     expect(scr.map((p) => p.title)).toEqual(view === "qstats" ? ["문항 형태", ws === "weiz" ? "단원 구성" : "출처", ws === "weiz" ? "난이도 분포" : "변형 유무 분포", "유형"] : ws === "weiz" ? ["난이도 분포", "단원 구성", "유형"] : ["변형 유무 분포", "유형", "출처"]);
     for (const p of scr) { expect(p.arcs, `${p.title} 조각 색 = 목록 색`).toEqual(p.items.map((x) => x[3])); expect(new Set(p.arcs).size, `${p.title} 색이 겹치지 않음`).toBe(p.arcs.length); expect(p.items.every((x) => /^\d+%$/.test(x[2]!)), "소수점 없는 %").toBe(true); }

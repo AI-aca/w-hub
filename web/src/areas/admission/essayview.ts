@@ -41,7 +41,7 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
     crumb: admCrumb(app), title: name,
     chips: html`${sh.facts}<span class="chip info">${d.school_year}학년도 입시</span><span class="chip">보기</span>`, // 머리 = 학생 한 명 화면 꼴(항목 117 E9)
     tabs: essayTabs(app, sid, tid), tab: "essay",
-    primary: html`<button class="btn pri" @click=${() => void outEssay(app, printJob)}>인쇄</button><button class="btn" @click=${() => void outEssay(app, savePdf)}>PDF로 저장</button>`,
+    primary: html`<span class="pbtns"><button class="btn pri" @click=${() => void outEssay(app, printJob)}>인쇄</button><button class="btn" @click=${() => void outEssay(app, savePdf)}>PDF로 저장</button></span>`,
     actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭하기</a>`,
   })}<div class="content adm-ev">
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 보기에 나오지 않습니다. 첨삭 화면으로 돌아가 저장하세요.</div>` : nothing}

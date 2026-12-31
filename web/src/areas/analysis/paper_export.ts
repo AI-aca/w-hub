@@ -111,7 +111,7 @@ export function paperBtns(app: App, st: { busy: boolean }, job: () => PaperJob, 
     try { const p = job(); await f(p, await p.sheets()); } catch (e) { toast(errMsg(e), "bad"); } finally { st.busy = false; app.redraw(); }
   };
   const btn = (label: string, go: () => unknown, cls = "btn") => html`<button class=${cls} ?disabled=${st.busy || off} title=${why || nothing} aria-describedby=${why ? whyId : nothing} @click=${() => void go()}>${label}</button>`;
-  return html`${btn("보기·인쇄", () => run((p, sheets) => openPaperOne({ title: p.title, label: p.info, pages: () => html`${sheets}`, file: p.base, css: krFontCss })), "btn pri")}
+  return html`<span class="pbtns">${btn("보기·인쇄", () => run((p, sheets) => openPaperOne({ title: p.title, label: p.info, pages: () => html`${sheets}`, file: p.base, css: krFontCss })), "btn pri")}
     ${pdf ? btn("PDF로 저장", pdf) : nothing}
-    ${btn("이미지로 저장", () => run(async (p, sheets) => { const n = await savePaperPng(sheets, p.base); toast(n > 1 ? `이미지 ${n}장을 저장했습니다.` : "이미지를 저장했습니다.", "ok"); }))}`;
+    ${btn("이미지로 저장", () => run(async (p, sheets) => { const n = await savePaperPng(sheets, p.base); toast(n > 1 ? `이미지 ${n}장을 저장했습니다.` : "이미지를 저장했습니다.", "ok"); }))}</span>`;
 }

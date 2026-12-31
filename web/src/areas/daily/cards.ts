@@ -230,6 +230,7 @@ export function openDailyPaper(app: App, o: DailyPaper): void {
 }
 /** 머리의 [보기·인쇄] · [이미지로 저장](일별 · 주별 · 월별이 같은 부품, 차례는 문항 리포트와 같음 — 총괄 12-31). what = 종이에 담기는 것 · pri = 주 단추로(그 화면에 다른 주 단추가 있으면 false) */
 export function dailyPaperBtns(app: App, o: DailyPaper | null, what: string, pri = true): TemplateResult {
-  return html`<button class=${pri ? "btn pri" : "btn"} ?disabled=${!o} title=${`${what} 종이 모양으로 보고 인쇄하거나 PDF로 저장`} @click=${() => o && openDailyPaper(app, o)}>보기·인쇄</button>
+  const two = html`<button class=${pri ? "btn pri" : "btn"} ?disabled=${!o} title=${`${what} 종이 모양으로 보고 인쇄하거나 PDF로 저장`} @click=${() => o && openDailyPaper(app, o)}>보기·인쇄</button>
       <button class="btn" ?disabled=${!o} @click=${() => o && void saveDailyImage(app, o)}>이미지로 저장</button>`;
+  return pri ? html`<span class="pbtns">${two}</span>` : two; // 주 단추일 때만 한 묶음(보조 단추 줄 안에서는 그 줄의 단추로 하나씩)
 }

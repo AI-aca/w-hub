@@ -33,7 +33,7 @@ for (const [scr, title, base] of [["day", "일별 보고", `일별 보고_${DAY}
     const acts = (await head.locator(".hrow button").allTextContents()).map((x) => x.trim()), at = acts.indexOf("보기·인쇄");
     expect(acts.slice(at, at + 2), "[보기·인쇄] 바로 뒤 [이미지로 저장]").toEqual(["보기·인쇄", "이미지로 저장"]);
     await expect(head.locator(".btn.pri"), "주 단추는 하나").toHaveText([scr === "day" ? "+ 그날 줄" : "보기·인쇄"]);
-    await prPhoto(page, 942, `daily-${scr}`); await prPhoto(page, 942, `daily-${scr}-1280`, 1280);
+    await prPhoto(page, 942, `daily-${scr}`); await prPhoto(page, 942, `daily-${scr}-1280`, 1280); await prPhoto(page, 942, `daily-${scr}-390`, 390);
     if (scr === "day") { await prShot(page, 848, "daily-day"); await prShot(page, 848, "daily-day-1280", 1280); }
     const out = await down(() => head.getByRole("button", { name: "이미지로 저장", exact: true }).click());
     expect(out.name).toBe(`${base}_흰배경.png`);
