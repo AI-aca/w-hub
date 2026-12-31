@@ -11,7 +11,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { admGo, admHref, forgetQ, href, markQ, qChanged, withQ } from "../../shared/core/route";
 import { admInner, admOuter, isAdmMenu } from "../../shared/core/admroute";
 import { isStuId } from "../../shared/core/sturoute";
-import { nw, ymd } from "../../shared/ui/ui";
+import { nw } from "../../shared/ui/ui";
 import { type Col, sortRows, table } from "../../shared/ui/table";
 import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import { type App, can, centersOf, myCenters, type View } from "../../shell/app";
@@ -21,7 +21,7 @@ import { GATE_CLS, GATE_KO, L, label, loadList, namedAs, type Row, sch, shownIn,
 import { noStudentView } from "./loading";
 import { offerList, studentMain } from "./stupart"; // stupart = 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문·왼쪽 명단을 자리(shell/stuslot.ts)에 건다
 import { reportMain } from "./report"; import { lastLink, reportBig } from "./listreport";
-import { basisMain } from "./basis"; import { askChip } from "./owner"; import { noTermCol } from "./nograde";
+import { basisMain } from "./basis"; import { askChip } from "./owner"; import { dayCell, noTermCol } from "./nograde";
 import { recordDialog } from "./recdlg";
 import { bigView, closeTo, markOpen } from "./bigview";
 import { newRegOk, studentReg } from "../../shell/studentreg";
@@ -302,7 +302,7 @@ function diagCols(app: App, target: number): Col<Row>[] {
     { key: "v", label: "진단 결과표", act: true, value: (r) => (r.last ? 1 : 0), cell: (r) => (r.last ? lastLink(r, (...v) => dlgHref(app, ...v), openA) : D) },
     { key: "c", label: "센터", center: true, value: (r) => cn(app, r.center_id) }, { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "d", label: "진단", value: (r) => r.last?.created_at ?? (r.files ? "1" : "0"),
-      cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
+      cell: (r) => (r.last ? dayCell(r.last.created_at) : r.files ? html`<span class="note">진단 전</span>` : html`<span class="note" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
     { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? nw(TERM_UP[r.last.stage]) : D) }, // 한 줄 — '1- / 2까지' 로 끊기지 않게
     { key: "p", label: "생기부 점수", num: true, high: true, value: (r) => r.last?.total ?? null,
       cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${nt(r.last.total)}</b>` : D) },

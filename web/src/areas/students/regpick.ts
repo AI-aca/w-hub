@@ -5,8 +5,10 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { gradeOf } from "../../shared/core/grade";
+import { type LostKeys, lostKeys, sendKeys } from "../../shared/core/resend";
 import { namedAs, shownName } from "../../shared/core/same_name";
 import { admYearAway, admYearOf, admYearSel } from "../../shared/ui/admyear";
+import { refused } from "../../shared/ui/save_state";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { can, centersOf, type App } from "../../shell/app";
 import { NEW_REG_WHY, newRegOk, type StudentRegOpt } from "../../shell/studentreg";
@@ -17,8 +19,9 @@ type Res = { key: string; result: string; sci?: boolean; message?: string };
 /** 입시 학년도는 학생 학년으로 정한다(중3 = 다음 학년도 — 학생 화면 [입시 등록]과 같은 admYearOf). 보던 명단의 학년도(r.year)를 쓰지 않는다:
  *  같은 중2 가 넣는 화면에 따라 2027 또는 2028 로 들어가던 것(찾기 시험 여섯째 3절). 다르면 넣기 전에 알린다(admYearAway) */
 /** 창 안 탭 하나의 값(창이 열려 있는 동안). alive = 창이 열려 있음(닫힌 뒤 온 응답은 쓰지 않음) */
-export interface PickState { rows: Stu[] | null; err: string; q: string; id: string; year: string; yearSet: boolean; busy: boolean; note: string; alive: boolean }
-export const pickNew = (): PickState => ({ rows: null, err: "", q: "", id: "", year: admYearOf(null), yearSet: false, busy: false, note: "", alive: true });
+export interface PickState { rows: Stu[] | null; err: string; q: string; id: string; year: string; yearSet: boolean; busy: boolean; note: string; alive: boolean; /** 고른 학생의 다시 보내기 열쇠(학생을 바꾸면 새로 — 앞 학생의 등록을 고치지 않게) */ lk: { id: string; keys: LostKeys } }
+const KEYS = sendKeys();
+export const pickNew = (): PickState => ({ rows: null, err: "", q: "", id: "", year: admYearOf(null), yearSet: false, busy: false, note: "", alive: true, lk: { id: "", keys: lostKeys(KEYS) } });
 export const pickDirty = (P: PickState): boolean => !!(P.q.trim() || P.id);
 
 const SHOW = 30;
@@ -67,17 +70,20 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
     if (!one) { P.note = "넣을 학생을 고르세요."; redraw(); return; }
     const y = Number(P.year);
     P.busy = true; P.note = ""; redraw();
+    if (P.lk.id !== one.id) P.lk = { id: one.id, keys: lostKeys(KEYS) };
+    const lk = P.lk.keys, pay = [one.id, y, r.work ?? "manage"];
     try {
-      const d = await api<{ results: Res[] }>("studentBulkSave", { ...viaOf(app), rows: [{ key: "0", existing_id: one.id, name: one.name }], sci: true, school_year: y, adm_work: r.work ?? "manage" });
+      const d = await api<{ results: Res[] }>("studentBulkSave", { ...viaOf(app), rows: [{ key: "0", existing_id: one.id, name: one.name, ...lk.of(pay) }], sci: true, school_year: y, adm_work: r.work ?? "manage" });
       const x = d.results[0];
       if (x?.result === "existing" && x.sci) {
+        lk.done(pay);
         toast(`${one.name} 학생을 ${y}학년도 ${what} 입시 명단에 넣었습니다.`, "ok", { away: !P.alive });
         r.done?.(1, true, [{ id: one.id, name: one.name, name_no: one.name_no, school_name: one.school_name, center_id: one.center_id, entry_year: one.entry_year ?? null }]);
         if (P.alive) close();
         return;
       }
       P.note = x?.result === "existing" ? `이미 ${y}학년도 입시 명단에 있는 학생입니다(끝낸 입시를 다시 관리하려면 학생 화면 [학생 정보] 탭에서).` : x?.message || "넣지 못했습니다.";
-    } catch (e) { P.note = errMsg(e); }
+    } catch (e) { lk.lost(pay, refused(e)); P.note = errMsg(e); }
     P.busy = false;
     if (P.alive) redraw(); else if (P.note) toast(`입시 명단에 넣기: ${P.note}`, "bad", { away: true });
   };

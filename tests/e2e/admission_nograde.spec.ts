@@ -90,7 +90,15 @@ for (const [ws, some] of [["weiz", "2-2 과학 · 3-1 수학·과학"], ["yonsei
       await page.locator(".content table.t thead th").filter({ hasText: "생기부 점수" }).first().click();
       await expect(page.locator(".content table.t tbody tr")).toContainText(["가상성적다", "가상성적나", "가상성적가"]);
     }
+    if (ws === "yonsei") for (const w of [1280, 1707]) { // 동점일 때 보는 성적: 넓은 화면은 한 줄, 좁으면 두 줄까지
+      await page.setViewportSize({ width: w, height: 897 });
+      const tie = (await cell(page, "가상성적다", "동점일 때")).locator("span").first();
+      await expect(tie).toHaveText("미정-미정-미정-미정");
+      await expect.poll(() => tie.evaluate((e) => new Set([...e.getClientRects(), ...[...e.children].flatMap((c) => [...c.getClientRects()])].map((r) => Math.round(r.top))).size), `${w} 줄 수`).toBeLessThanOrEqual(w === 1707 ? 1 : 2);
+    }
     await seen(page, `no-term-${ws === "weiz" ? "a" : "b"}`);
+    // 1280 에서도 표가 옆으로 넘치지 않음(이 칸이 늘어 작업공간 B 의 끝 칸들이 카드 밖으로 나갔었다)
+    await expect.poll(() => page.locator(".content .tbox").first().evaluate((e) => e.scrollWidth - e.clientWidth), "1280 표 넘침").toBeLessThanOrEqual(1);
   });
 }
 
@@ -122,6 +130,25 @@ test("작업공간 B 점수 기록 [숨기기](관리): 확인 창이 목록 점
   await expect(hist.locator("tbody tr")).toHaveCount(2);
   await expect(now).toContainText("160");
   await expect(e21).toHaveValue("C");
+  // 고치는 사이 다른 분이 넣은 새 점수: 표는 새로 받아도 저장할 때 묻는다 · 그 점수를 숨기면(더 새것이 없음) 묻지 않고 저장
+  await call(request, "yonsei", "admForeignSave", { student_id: S.yonsei0, basis: { englishGrades: { "2-1": "B" } }, client_key: crypto.randomUUID() }, ad);
+  await page.goto(`/#/yonsei/students/${S.yonsei0}/essay`); // 같은 학생의 다른 탭에 갔다 옴(고치던 칸은 그대로)
+  await expect(hist).toHaveCount(0);
+  await page.goto(`/#/yonsei/students/${S.yonsei0}/record`);
+  await expect(hist.locator("tbody tr")).toHaveCount(3, { timeout: 15_000 });
+  await expect(e21).toHaveValue("C");
+  const other = page.getByRole("dialog", { name: "다른 점수 기록이 있습니다" }), save = page.getByRole("button", { name: "점수 저장" });
+  await save.click();
+  await expect(other).toBeVisible();
+  await other.getByRole("button", { name: "취소" }).click();
+  await expect(e21).toHaveValue("C");
+  await hist.locator("tbody tr").first().getByRole("button", { name: /이 진단 숨기기$/ }).click();
+  await ask.getByRole("button", { name: "이 진단 숨기기" }).click();
+  await expect(hist.locator("tbody tr")).toHaveCount(2);
+  await save.click();
+  await expect(page.locator(".toast").last()).toContainText("점수를 저장했습니다");
+  await expect(other).toHaveCount(0);
+  await expect(hist.locator("tbody tr")).toHaveCount(3);
   // 하나뿐인 진단을 숨기면 목록은 '진단 전', 다시 보이면 돌아옴
   await page.goto("about:blank"); // 고치던 칸(C)을 버리고 새로 엶(로그인은 그대로)
   await page.goto(`/#/yonsei/record/${S.yonsei2}`);
@@ -143,7 +170,7 @@ test("작업공간 B 점수 기록: 입력 · 열람에게는 [숨기기]가 없
   for (const who of ["ng-ed@test.kr", "ng-vw@test.kr"]) {
     const ctx = await browser.newContext(), page = await ctx.newPage();
     await open(page, who, `/#/yonsei/record/${S.yonsei0}`);
-    await expect(page.getByLabel("점수 기록").locator("tbody tr")).toHaveCount(2);
+    await expect(page.getByLabel("점수 기록").locator("tbody tr")).toHaveCount(3);
     await expect(page.getByRole("button", { name: /이 진단 숨기기$/ }), who).toHaveCount(0);
     await expect(page.getByLabel("숨긴 생기부·진단"), who).toHaveCount(0);
     await ctx.close();
