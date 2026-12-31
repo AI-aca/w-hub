@@ -12,7 +12,7 @@ import { prPhoto } from "./pr_photo";
 import { SHEET_RULES } from "./sheet_rules";
 import { API } from "./urls";
 
-const PR = 0, LOAD = { timeout: 30_000 }, S: J = {}, ME = "or-me@test.kr";
+const PR = 979, LOAD = { timeout: 30_000 }, S: J = {}, ME = "or-me@test.kr";
 test.use({ viewport: { width: 1707, height: 897 } });
 test.describe.configure({ timeout: 120_000 });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });

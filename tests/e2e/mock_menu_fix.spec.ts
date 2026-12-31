@@ -6,7 +6,7 @@ import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 
-const PR = 0, OWNER = "owner@test.kr", S: J = {}, LOAD = { timeout: 20_000 };
+const PR = 979, OWNER = "owner@test.kr", S: J = {}, LOAD = { timeout: 20_000 };
 test.describe.configure({ mode: "serial" });
 test.use({ viewport: { width: 1707, height: 897 } });
 const cell = (p: Page, who: string, no: number) => p.getByLabel(`${who} 수학 ${no}번`, { exact: true }), savest = (p: Page) => p.locator(".hsave .savest");
