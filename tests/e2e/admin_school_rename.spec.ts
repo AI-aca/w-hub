@@ -52,7 +52,7 @@ test("학교 이름 고치기: 학생 수를 보이고 한 번 물음 → [취�
   await expect(off).toHaveCount(0);
 });
 
-test("추가: 답만 끊긴 뒤 이름을 고쳐 다시 [저장]해도 하나 — 학교 · 선생님(이름만 넣고 바로 추가)", async ({ page }) => {
+test("추가: 답만 끊긴 뒤 이름을 고쳐 다시 [저장]해도 학교는 하나 · 늘 떠 있는 [이름만 넣고 바로 추가]는 앞 선생님을 바꾸지 않고 다음 선생님을 새로", async ({ page }) => {
   await prepare(page); await page.goto("/"); await loginAs(page, OWNER.email, OWNER.name); await page.goto(`/#/${S.ws}/admin/org`);
   let lost = 0; const lose = new Set<string>();
   await page.route(API, async (r) => { const a = (r.request().postDataJSON() as J | null)?.action as string; if (!lose.delete(a)) return r.fallback(); await r.fetch(); lost++; await r.abort("internetdisconnected"); }); // 서버까지 가서 저장된 뒤 답만 끊김
@@ -66,7 +66,13 @@ test("추가: 답만 끊긴 뒤 이름을 고쳐 다시 [저장]해도 하나 �
   const st = page.locator("[data-org=staff]"), box = st.getByLabel("추가할 선생님 이름"), add = st.getByRole("button", { name: "이름만 넣고 바로 추가" });
   await box.fill("가상틀린쌤"); lose.add("staffSave"); await add.click();
   await expect.poll(() => lost).toBe(2); await expect(add).toBeEnabled();
-  await box.fill("가상바른쌤"); await add.click();
-  await expect(st.locator("tbody")).toContainText("가상바른쌤"); await expect(st.locator("tbody")).not.toContainText("가상틀린쌤");
-  await box.fill("가상다음쌤"); await add.click(); await expect(st.locator("tbody")).toContainText("가상다음쌤"); await expect(st.locator("tbody")).toContainText("가상바른쌤"); // 그다음 추가는 새 줄
+  const rows = (n: string) => st.locator("tbody tr", { hasText: n });
+  await expect(page.locator(".toast", { hasText: "가상틀린쌤 선생님은 추가되었습니다(답만 끊겼습니다)" })).toBeVisible(); await expect(box).toHaveValue(""); await expect(rows("가상틀린쌤")).toHaveCount(1); // 늘 떠 있는 칸: 들어간 것이 보이면 끝난 것
+  await shot(page, "05_선생님_답만_끊김");
+  await box.fill("가상다음쌤"); await add.click(); await expect(rows("가상다음쌤")).toHaveCount(1); await expect(rows("가상틀린쌤")).toHaveCount(1); // 다른 선생님을 넣어도 앞 선생님의 이름이 바뀌지 않음
+  // 목록도 못 읽은 동안(연결이 끊김) 다른 이름으로 바꿔 넣어도 앞 선생님은 그대로
+  await box.fill("가상끊김쌤"); lose.add("staffSave"); lose.add("orgList"); await add.click();
+  await expect.poll(() => lost).toBe(4); await expect(add).toBeEnabled(); await expect(rows("가상끊김쌤")).toHaveCount(0);
+  await box.fill("가상또다른쌤"); await add.click();
+  await expect(rows("가상또다른쌤")).toHaveCount(1); await expect(rows("가상끊김쌤")).toHaveCount(1); await expect(rows("가상다음쌤")).toHaveCount(1);
 });
