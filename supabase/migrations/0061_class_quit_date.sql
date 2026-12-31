@@ -1,4 +1,4 @@
--- 0065 실전특강 '그만둠'에 날짜: class.class_moves.kind 에 '그만둠'(그만둔 날 — 이날부터 반이 없음. from_class = 그때 반, to_class = 빈 값)을 더한다. 값을 넓히기만 한다.
+-- 0061 실전특강 '그만둠'에 날짜: class.class_moves.kind 에 '그만둠'(그만둔 날 — 이날부터 반이 없음. from_class = 그때 반, to_class = 빈 값)을 더한다. 값을 넓히기만 한다.
 -- 있는 줄의 값은 하나도 고치지 않고 지우지 않는다. 두 번 실행해도 같다. 이 줄이 없는 앞선 그만둠(수강 상태만 left)은 지금처럼 어느 날 명단에도 나오지 않는다.
 -- 넣기 전 확인(줄 수를 적어 둔다):
 --   select count(*) as class_moves from class.class_moves;

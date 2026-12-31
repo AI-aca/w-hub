@@ -1,4 +1,4 @@
-// 실전특강 그만둠에 날짜(0065): 그만둠 창의 날짜 칸 → 반편성 표 · 학생 화면 · 반 옮기기 창의 "그만둠 (○월 ○일까지 수강)" · 그 전 날의 주간 기록 · 평가에는 그대로
+// 실전특강 그만둠에 날짜(0061): 그만둠 창의 날짜 칸 → 반편성 표 · 학생 화면 · 반 옮기기 창의 "그만둠 (○월 ○일까지 수강)" · 그 전 날의 주간 기록 · 평가에는 그대로
 //   · 그만둔 날 고치기 · 다시 수강(그날부터) · 바뀐 내역에서 되돌리기 · 틀린 날짜 · 두 분이 같이. 자료는 모두 지어낸 가상 자료.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";

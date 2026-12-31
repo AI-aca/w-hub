@@ -230,7 +230,7 @@ Deno.test({ name: "기록 따라가기: 회차의 날짜를 옮긴 날 너머로
     check: async ([a, m]) => { eq(a.status, 200); const L = await recsOf(g); eq([L.length, L[0].slice(0, 5)], [1, "날6 W2"], `${other} ${m.status}`); } });
 }});
 
-// 그만둠에 날짜(0065, lib/class_quit.ts): 그만둔 날 전의 주간 기록 · 입력 현황 · 평가 · 석차 · 리포트에는 그대로, 그날부터 없음
+// 그만둠에 날짜(0061, lib/class_quit.ts): 그만둔 날 전의 주간 기록 · 입력 현황 · 평가 · 석차 · 리포트에는 그대로, 그날부터 없음
 {
 const Q: J = {}, S: Record<string, number> = {}, K: Record<string, string> = {};
 const enr = async (s: string) => (await sql`select class_id::int as class_id, status, ver::int as ver from class.enrollments where course_id = ${Q.c} and student_id = ${s}`)[0];
