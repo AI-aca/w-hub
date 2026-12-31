@@ -307,6 +307,7 @@ test("A 4. 실전특강 › 학생·반편성: 넣기 · 반 넣기 · 반 옮�
   await page.goto(`/#/weiz/class/${S.term}/roster`); await idle(page);
   clicks++; await page.getByRole("checkbox", { name: "그만둔 학생도 보기" }).check();
   await press(page.locator("main").getByRole("button", { name: "가상걷기을 다시 수강" }));
+  await press(page.getByRole("dialog").getByRole("button", { name: "다시 수강", exact: true }));
   await expect(page.locator("main").getByRole("button", { name: "가상걷기을 그만둠" })).toBeVisible();
   await page.reload(); await idle(page);
   await expect(page.locator("main").getByRole("button", { name: "가상걷기을 그만둠" })).toBeVisible();
