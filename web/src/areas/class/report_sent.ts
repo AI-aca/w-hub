@@ -55,10 +55,10 @@ export const CHANGED = "보낸 뒤 값이 달라짐";
 /** 지금 종이 위의 표시(인쇄 안 됨) */
 export const wasBand = (open: () => void): TemplateResult => html`<p class="rp-was no-print" data-testid="rp-changed"><b>${CHANGED}</b> <span>아래는 지금 값입니다.</span> <button class="btn sm" @click=${open}>보낸 때 것 보기</button></p>`;
 /** 목록의 단추 · 표시 글: 폭이 모자라면 두 줄까지만 — 첫 묶음과 끝 묶음 안에서는 꺾지 않는다 */
-export const twoWords = (t: string): TemplateResult => { const w = t.split(" "), n = Math.floor(w.length / 2); return html`<span>${nw(w.slice(0, n).join(" "))} ${nw(w.slice(n).join(" "))}</span>`; };
+export const twoWords = (a: string, b: string): TemplateResult => html`<span>${nw(a)} ${nw(b)}</span>`;
 /** 목록의 두 칸: 표시 · 단추(단추마다 칸 하나) */
 const wasCells = (name: string, text: string, open: (() => void) | null): TemplateResult => open
-  ? html`<td><span class="chip warn">${text === CHANGED ? twoWords(text) : text}</span></td><td><button class="btn sm" aria-label=${`${name} 보낸 때 것 보기`} @click=${open}>${twoWords("보낸 때 것 보기")}</button></td>` : html`<td>-</td><td>-</td>`;
+  ? html`<td><span class="chip warn">${text === CHANGED ? twoWords("보낸 뒤", "값이 달라짐") : text}</span></td><td><button class="btn sm" aria-label=${`${name} 보낸 때 것 보기`} @click=${open}>${twoWords("보낸 때", "것 보기")}</button></td>` : html`<td>-</td><td>-</td>`;
 /** 달라진 학생이 없으면 두 칸도 없다 */
 const any = (d: Resp): boolean => !!d.sent_changed?.length || !!d.sent_gone?.length;
 export const wasHead = (d: Resp) => any(d) ? html`<th>보낸 뒤</th><th>보낸 때 것</th>` : nothing;
