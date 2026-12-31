@@ -1,6 +1,7 @@
 // 관리 › 같은 학생 확인 › 온라인 진단 서버 시험 — mergeDiagFind · mergeList(source diag) · mergeDiagLink · mergeDecide · mergeUndo. 가상 자료만(이름·학교 모두 지어낸 것).
 //   후보 찾기(명부에 같은 이름이 있는 응시만 · 다시 눌러도 겹치지 않음) · 까닭(한 명 · 1·2월 응시 · 여럿 · 학년 다름 · 보관한 학생) · 한 번에 잇기(바뀐 건은 빼고 개수로) ·
 //   건마다 되돌리기 · 이름·학년 글자 보존 · 재응시 · 다른 사람 뒤 새 응시 · 권한 · 학생 화면 탭 · 같은 순간.
+//   묶음 가운데 응시를 골라 잇기(이름 · 학년이 같은 두 학생) · 이은 응시의 이름을 다른 사람으로 고칠 때 이음을 풀지 묻기.
 // 로컬 Postgres(db_reset 후), 주소는 SUPABASE_DB_URL.
 import "../local/guard_first.ts"; // 맨 앞: 시험 DB 지킴이
 import { deepStrictEqual, ok } from "node:assert";
@@ -190,6 +191,58 @@ Deno.test({ name: "같은 순간: 후보 찾기 둘은 한 벌만 · 한 번에 
     calls: [() => O("mergeDiagLink", { picks: [{ id: ga, to: S.ga }] }), () => O("mergeUndo", { id: ga })], statuses: [200, 200],
     check: async (rs) => { eq([await sid("ga1"), await sid("ga3")], rs[0].json.linked ? [S.ga, S.ga] : [null, null]); },
   });
+}});
+
+Deno.test({ name: "응시를 골라 잇기: 고른 것만 잇고 나머지는 바로 새 건으로 · 두 학생에게 나눠 잇기 · 되돌리면 다시 한 묶음", ...opts, fn: async () => {
+  for (const [k, d] of [["ha1", "2025-05-01"], ["ha2", "2025-09-01"], ["ha3", "2025-10-01"]]) await add(k, 0, "하람", "중1", d);
+  await stu("ha", "하람", 2025); await stu("hb", "하람", 2025, 1);
+  ok200(await O("mergeDiagFind"));
+  const [q] = await item("하람");
+  eq([q.exams, q.tests.map((t: J) => [t.id, t.date, t.cls])], [3, [[A.ha3, "2025-10-01", "가상반"], [A.ha2, "2025-09-01", "가상반"], [A.ha1, "2025-05-01", "가상반"]]]);
+  const pick = (id: number, to: string, attempts: unknown) => O("mergeDecide", { id, kind: "same", to, attempts });
+  for (const bad of [[], "x", [0]]) eq((await pick(q.id, S.ha, bad)).status, 400, JSON.stringify(bad));
+  eq((await pick(q.id, S.ha, [A.ha1, A.na])).status, 409, "묶음에 없는 응시");
+  eq(await Promise.all(["ha1", "ha2", "ha3"].map(sid)), [null, null, null]);
+  const first = ok200(await pick(q.id, S.ha, [A.ha1, A.ha3])); eq(first.moved, 2);
+  eq(await Promise.all(["ha1", "ha2", "ha3"].map(sid)), [S.ha, null, S.ha]);
+  const [rest] = await item("하람"); eq([rest.id !== q.id, rest.id], [true, first.rest]); eq([rest.exams, rest.tests[0].id], [1, A.ha2], "남은 응시는 [후보 찾기] 없이 바로");
+  eq(ok200(await O("mergeDecide", { id: rest.id, kind: "same", to: S.hb })).moved, 1, "고르지 않으면 묶음 전체");
+  eq([await sid("ha2"), (await item("하람")).length, (await item("하람", true)).length], [S.hb, 0, 2]);
+  eq(ok200(await O("mergeUndo", { id: q.id })).moved, 2);
+  eq((await item("하람")).map((x) => x.exams), [2]);
+  eq(ok200(await O("mergeUndo", { id: rest.id })).moved, 1);
+  eq((await item("하람")).map((x) => x.exams), [3], "다시 한 묶음");
+  // 다른 사람으로 두기도 고른 것만
+  const [h] = await item("하람"); ok200(await O("mergeDecide", { id: h.id, kind: "separate", attempts: [A.ha2] }));
+  eq((await item("하람")).map((x) => x.tests.map((t: J) => t.id)), [[A.ha3, A.ha1]]);
+  ok200(await O("mergeUndo", { id: h.id })); eq((await item("하람")).map((x) => x.exams), [3]);
+}});
+
+Deno.test({ name: "이은 응시의 이름을 다른 사람으로 고침: 묻고(아무것도 안 바꿈) · 풀기 · 그대로 두기 · 이은 학생의 이름이나 학급만 고치면 묻지 않음", ...opts, fn: async () => {
+  const [h] = await item("하람"); ok200(await O("mergeDecide", { id: h.id, kind: "same", to: S.ha }));
+  const save = async (k: string, values: J, link?: string) => await O("diagAttemptSave", { id: A[k], ver: (await att(k)).ver, values, ...(link ? { link } : {}) });
+  const seen = async (k: string) => { const x = await att(k); return [x.n, x.sid]; };
+  const v0 = (await att("ha1")).ver, q = ok200(await save("ha1", { taker_name: "가상딴이" }, "ask"));
+  eq([q.ask_link, await seen("ha1"), (await att("ha1")).ver], [{ name: "하람", name_no: 0 }, ["하람", S.ha], v0], "묻는 동안은 그대로");
+  eq((await save("ha1", { taker_name: "가상딴이" })).status, 409, "물을 줄 모르는 옛 화면은 막음");
+  eq(await seen("ha1"), ["하람", S.ha]);
+  // 묻지 않는 것: 띄어쓰기 · 학급만
+  for (const v of [{ taker_name: "하 람" }, { class_name: "가상나반" }]) eq(ok200(await save("ha1", v, "ask")).ask_link, undefined, JSON.stringify(v));
+  // 그대로 두기(오타) → 다시 이은 학생의 이름으로 고칠 때는 묻지 않음
+  eq(ok200(await save("ha2", { taker_name: "하란" }, "keep")).ask_link, undefined); eq(await seen("ha2"), ["하란", S.ha]);
+  eq(ok200(await save("ha2", { taker_name: "하람" }, "ask")).ask_link, undefined); eq(await seen("ha2"), ["하람", S.ha]);
+  // 풀기: 앞 학생 화면에서 빠지고, 남은 둘은 그대로 되돌릴 수 있음
+  ok200(await save("ha1", { taker_name: "가상딴이" }, "cut"));
+  eq([await seen("ha1"), ok200(await O("studentScores", { id: S.ha })).diag.rows.length], [["가상딴이", null], 2]);
+  eq((await item("하람", true)).map((x) => x.exams), [2], "고른 것에서도 빠짐");
+  eq((await sql`select detail from core.audit_log where action = '진단 응시 이음 풀기'`).map((r) => r.detail), [{ id: A.ha1, was: S.ha }]);
+  for (const k of ["ha2", "ha3"]) ok200(await save(k, { taker_name: "가상딴이" }, "cut"));
+  eq([(await item("하람", true)).length, await sid("ha3")], [0, null], "남은 응시가 없으면 그 건도 빠짐");
+  // 점수 직접 넣기의 [고치기]도 같음
+  await sql`update assess.attempts set source = 'manual', student_id = ${S.hb}::uuid, taker_name = '하람' where id = ${A.ha3}`;
+  const man = async (link: string) => ok200(await O("diagManualSave", { id: A.ha3, ver: (await att("ha3")).ver, link, values: { taker_name: "가상셋째", grade: "중1", mode: "sections", sections: {} } }));
+  eq([(await man("ask")).ask_link, await seen("ha3")], [{ name: "하람", name_no: 1 }, ["하람", S.hb]]);
+  await man("cut"); eq(await seen("ha3"), ["가상셋째", null]);
 }});
 
 Deno.test({ name: "많은 건: 묶음 400건을 한 번에 불러오고 잇는 데 각각 3초 안", ...opts, fn: async () => {

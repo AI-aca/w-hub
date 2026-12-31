@@ -35,6 +35,7 @@ const S = {
   blocked: new Map<number, MBlock>(),
   /** 한 번에 잇기 표에서 사람이 바꾼 체크(번호 → 고름). 없으면 기본값(1·2월 응시만 빼고 고름) */
   ck: new Map<number, boolean>(),
+  /** 온라인 진단 한 건에서 고른 응시 번호(비면 묶음 전체). 다른 건을 보면 비움 */ tick: new Set<number>(),
   /** 방금 누른 일이 주소를 바꿀 때는 그 알림·막힘 안내를 남긴다 */ keep: false,
   /** 지금 보는 건(주소 ?i) — 바뀌면 알림을 지운다 */ pick: "",
 };
@@ -59,6 +60,7 @@ export const ensureMerge = (app: App): void => {
   if (S.ws !== app.ws) { S.ws = app.ws; S.last = null; S.blocked.clear(); S.ck.clear(); }
   const pick = `${keyOf(app)}|${pickOf(app)}`;
   if (S.pick !== pick && !S.keep) S.msg = null;
+  if (S.pick !== pick) S.tick.clear();
   S.pick = pick;
   if (S.key !== keyOf(app)) { S.key = keyOf(app); S.data = null; S.err = ""; S.keep = false; void load(app); }
 };
@@ -154,14 +156,18 @@ async function choose(app: App, it: MItem, kind: "same" | "separate" | "split" |
   // 한 번에 잇기 표에서 연 건이면 고른 뒤 그 표로 돌아간다(왼쪽 목록에 없는 건)
   const at = onlyHere(true), bulk = inTable(it), list = S.data.items.filter((x) => !inTable(x)), i = list.findIndex((x) => x.id === it.id);
   const next = bulk ? null : list[i + 1] ?? list[i - 1] ?? null; // 고른 건은 목록에서 빠지니 다음 건(맨 끝이면 앞 건)
+  const ids = (it.tests ?? []).map((t) => t.id).filter((x) => S.tick.has(x)), some = kind !== "later" && ids.length > 0 && ids.length < (it.tests ?? []).length;
   S.busy = true; S.msg = null; app.redraw();
   try {
-    const r = await api<{ kept?: string[] }>("mergeDecide", { id: it.id, kind, to });
+    const r = await api<{ kept?: string[]; rest?: number }>("mergeDecide", { id: it.id, kind, to, ...(some ? { attempts: ids } : {}) });
+    S.tick.clear();
     // 모의: 이 기록의 학생에 다른 자료가 남아 그 학생을 명단에 그대로 두었으면 함께 적는다
     const kept = r.kept?.length ? ` · ${it.own ? it.own.name : it.name}에 ${r.kept.join(", ")} 남아 명부에 그대로 둠` : "";
-    S.last = kind === "later" ? null : { id: it.id, src: it.source, text: `${nm(it.name, it.no)} — ${it.source === "diag" && kind === "same" ? "명부 학생과 이음" : kind === "separate" && it.code === "q_a1" ? "한 사람으로 둠" : DONE_KO[kind]}${kept}` };
+    S.last = kind === "later" ? null : { id: it.id, src: it.source, text: `${nm(it.name, it.no)} — ${it.source === "diag" && kind === "same" ? "명부 학생과 이음" : kind === "separate" && it.code === "q_a1" ? "한 사람으로 둠" : DONE_KO[kind]}${some ? ` (응시 ${ids.length}건)` : ""}${kept}` };
     if (kind === "later") S.msg = { kind: "ok", text: `${nm(it.name, it.no)} — ${DONE_KO.later}` };
     S.busy = false;
+    // 응시를 골라 정했으면 남은 응시의 건을 이어서 연다
+    if (r.rest) { reload(app, here(app, { i: r.rest }), at); return; }
     reload(app, here(app, { i: kind === "later" && !bulk ? (next?.id ?? it.id) : (next?.id ?? 0), b: it.plan?.grp ?? bulk }), at);
   } catch (e) { S.busy = false; S.msg = { kind: "bad", text: errMsg(e) }; app.redraw(); }
 }
@@ -245,7 +251,7 @@ export function mergeMain(app: App): TemplateResult {
     : done
       ? doneCard(it, d.targets, { busy: S.busy, undo: () => void undoIt(app, it.id, src), block: S.blocked.get(it.id) ?? null, mate,
         batch: batch ? { n: items.filter((x) => x.decision?.batch === batch).length, undo: () => void undoBatch(app, batch) } : null })
-      : (src === "diag" ? diagCard : compareCard)(it, opt!);
+      : src === "diag" ? diagCard(it, { ...opt!, ticked: (x) => S.tick.has(x), tick: (x, v) => { if (v) S.tick.add(x); else S.tick.delete(x); app.redraw(); } }) : compareCard(it, opt!);
   return html`${hd}<div class="content mq" data-pick=${want || (wide && tab === "1") || (grp && tab === grp.grp) ? "1" : "0"}>
     <aside class="mq-side" aria-label="건 목록">${seg}${sideList(rows, done ? "아직 정한 건이 없습니다." : "남은 확인이 없습니다.")}</aside>
     <section class="mq-pane" aria-label="고른 건">
