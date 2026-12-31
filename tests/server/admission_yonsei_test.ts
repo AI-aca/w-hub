@@ -303,6 +303,7 @@ Deno.test({ name: "7-D 올리기: AI 키·지시문 없으면 올리기 전에 �
   }
   eq((await Y(T.yed, "admUploadUrl", { ...pre, diagnose: true })).status, 404, "올리면서 채점은 없음(채점은 [AI 자동 채점])");
   const u = ok200(await Y(T.yed, "admUploadUrl", pre));
+  ok(/_ALL_[0-9a-f]{12}\.pdf$/.test(ok200(await Y(T.yed, "admUploadUrl", { ...pre, stage: "../../가상" })).path), "보낸 학기 글자는 파일 위치에 넣지 않음(늘 ALL)");
   eq((await realFetch(u.url, { method: "PUT", body: PDF, headers: { "content-type": "application/pdf", "x-upsert": "false" } })).status, 200);
   eq((await A(T.wad, "admRecordAdd", { student_id: S.F2, stage: "B", path: u.path })).status, 404, "작업공간 A 에서 B 학생 등록");
   const add = ok200(await Y(T.yed, "admRecordAdd", { student_id: S.F2, stage: "Z", path: u.path }));
