@@ -378,6 +378,14 @@ Deno.test({ name: "엑셀 백업(B): 학생 시트는 이 작업공간의 칸(�
   eq(rows("학생")[0], ["학생", "학교", "학생 연락처", "학부모 연락처", "학급", "입시 학년도", "입시 관리", "학생 상태", "참고용", "지원학교", "담당 선생님", "서류 전형", "최종 합격", "자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"]);
   const [p] = await sql`select class_group from admission.profiles where track_id = ${K.F1}`;
   eq(rows("학생").find((r) => r[0] === "가상외가")![4], p.class_group, "학급");
+  // 합불은 화면과 같은 낱말(DB 값은 합 · 불 · 대기 그대로)
+  const KO: J = { 합: "합격", 불: "불합격", 대기: "발표 전" }, was = await sql`select result_1st, result_final from admission.profiles where track_id = ${K.F1}`;
+  for (const [x, y] of [["합", "대기"], ["불", "불"], ["합", "합"], ["", ""]]) {
+    await sql`update admission.profiles set result_1st = ${x}, result_final = ${y} where track_id = ${K.F1}`;
+    const s = ((ok200(await Y(T.yad, "admBackup")).sheets as J[]).find((z) => z.name === "학생")!.rows as unknown[][]).find((r) => r[0] === "가상외가")!;
+    eq(s.slice(11, 13), [KO[x] ?? "", KO[y] ?? ""], `합불 낱말 ${x}/${y}`);
+  }
+  await sql`update admission.profiles set result_1st = ${was[0].result_1st}, result_final = ${was[0].result_final} where track_id = ${K.F1}`;
   eq(rows("모의면접 일정").slice(1).filter((r) => r[3] === "가상구분"), [["가상외가", tr.y, "2027-08-01", "가상구분", "09:20", "가상면접관", "1차"]]);
   ok(rows("공통면접질문").some((r) => r[2] === "가상 백업 공통 질문") && rows("공통과제").some((r) => r[1] === "가상 백업 과제"));
   eq(rows("진단")[0], ["학생", "반영 학기", "종류", "점수", "내신으로 지원", "빠진 학기 있음", "숨김", "진단 시각", "총평", "근거(JSON)"], "진단 시트에 과학고 이름이 없음(틀33) — 그 글은 이 작업공간의 총평");
