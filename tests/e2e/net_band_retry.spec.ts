@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { prShot } from "./pr_shot";
 import { failAction } from "./save_walk_kit";
 import { API } from "./urls";
@@ -146,6 +147,7 @@ test("저장이 끊긴 띠: 다른 칸 · 다른 반의 저장이 성공해도 �
   await d.getByLabel("이름", { exact: true }).fill("가상둘째반");
   await save();
   await stays("다른 반의 저장이 됨 → 띠 남음");
+  await prPhoto(page, 0, "band-stays"); await prPhoto(page, 0, "band-stays-1280", 1280);
   // 바로 그 저장
   await edit("가상하나반");
   await d.getByLabel("이름", { exact: true }).fill("가상끊긴반");
@@ -154,5 +156,6 @@ test("저장이 끊긴 띠: 다른 칸 · 다른 반의 저장이 성공해도 �
   await expect(band, "바로 그 저장이 다시 됨 → 띠 없음").toHaveCount(0);
   await page.waitForTimeout(600);
   await expect(band).toHaveCount(0);
+  await prPhoto(page, 0, "band-gone"); await prPhoto(page, 0, "band-gone-1280", 1280);
   expect((await call("classMeta")).classes.map((c: J) => c.name).sort()).toEqual(["가상끊긴반", "가상둘째반"].sort());
 });
