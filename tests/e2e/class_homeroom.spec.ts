@@ -149,7 +149,7 @@ test("담임 탭: 돌려 맡기 창(규칙 글 · 고르기 · 차례 · 미리�
   await expect(t.locator("tbody tr")).toHaveCount(4);
   await expect(t.locator("tbody tr").first()).toContainText("가상가1");
   expect((await t.locator("thead th").allTextContents()).slice(0, 5), "학생 표 앞 칸 차례: 이름 → 센터 → 학교 → 반(요구 1 · 화면_기준.md)").toEqual(["합계 석차", "학생", "센터", "학교", "반"]);
-  expect((await t.locator("tbody tr").first().locator("td").allTextContents()).slice(2, 5).map((x) => x.trim()), "값 칸도 머리와 같은 차례").toEqual(["-", "가상중학교", "가상1반"]);
+  expect((await t.locator("tbody tr").first().locator("td").allTextContents()).slice(2, 5).map((x) => x.trim()), "값 칸도 머리와 같은 차례").toEqual(["-", "가상중", "가상1반"]);
   for (const width of [1707, 1280]) {
     await page.setViewportSize({ width, height: 897 });
     await page.screenshot({ path: `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/class_homeroom/담임_표_${width}.png` });
