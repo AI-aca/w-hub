@@ -149,6 +149,8 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q admission_yonsei_test.ts admission_yonsei_ops_test.ts admission_yonsei_ai_test.ts admission_mock_gifted_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q admission_resend_edit_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q ai_fallback_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q daily_schema_test.ts daily_calc_test.ts)
