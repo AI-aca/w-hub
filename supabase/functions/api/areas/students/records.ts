@@ -25,6 +25,7 @@ import { focusTop, focusWin } from "../weekly/focus.ts";
 import { courseWeeks, dayOf, kidsOf, rangeLabel, setsOf } from "../../lib/report_range.ts";
 import { hiddenKs } from "../../lib/report_trash.ts";
 import { dropTexts } from "../../lib/class_drop.ts";
+import { quitTexts } from "../../lib/class_quit.ts";
 import admStudents from "../admission/students.ts";
 import admEssay from "../admission/essay.ts";
 import admIq from "../admission/interview.ts";
@@ -107,6 +108,8 @@ export default [
         const c: J = { course_id: e.course_id, course: e.course, course_active: e.course_active, class_id: e.class_id, class_name: e.class_name,
           status: e.status, now, term_id: term, term: t?.name ?? "", weekly: null };
         const gone = e.class_id == null && e.status !== "left" ? (await dropTexts(tx, e.course_id as number, sid)).get(sid) : undefined;
+        const quit = e.status === "left" ? (await quitTexts(tx, e.course_id as number, sid)).get(sid) : undefined;
+        if (quit) c.left_text = quit.text; // "그만둠 (12월 30일까지 수강)"
         if (gone) c.dropped = gone.text; // 새 학기에서 빠진 학생: "2차에서 빠짐 (1차까지 수강)"
         if (evalRow) {
           c.hope1 = e.hope1 ?? ""; c.hope2 = e.hope2 ?? "";

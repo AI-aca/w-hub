@@ -11,7 +11,7 @@ import { termOf } from "../../lib/scope.ts";
 import { fail, numIn, str } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { stayed, subjectDays } from "../../lib/class_follow.ts";
-import { classFor, joinedFor, type Member, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { classFor, joinedFor, lostKid, type Member, membersOf, pausedOn } from "../../lib/class_on.ts";
 import { sciSubjects } from "../../lib/class_sci.ts";
 import { FILLED, fillRows, pendingSessions, REV_FILLED } from "../../lib/week_fill.ts";
 import { teacherScope } from "../../lib/class_change.ts";
@@ -59,7 +59,7 @@ async function studentsOf(tx: Tx, ids: string[]): Promise<Map<string, Student>> 
 const byName = (S: Map<string, Student>) => (a: string, b: string) =>
   (S.get(a)?.name ?? "").localeCompare(S.get(b)?.name ?? "", "ko") || (S.get(a)?.name_no ?? 0) - (S.get(b)?.name_no ?? 0);
 /** sci = 과학 과목의 장(과학 반으로 본다 — 0060, 켜지 않은 과정은 늘 false) */
-const inClass = (m: Member, cls: number, d: string, sci: boolean) => m.e.status !== "left" && classFor(m, d, sci) === cls;
+const inClass = (m: Member, cls: number, d: string, sci: boolean) => classFor(m, d, sci) === cls;
 
 async function classSub(tx: Tx, t: T, body: Record<string, unknown>) {
   const cls = numIn(body.class_id, "반");
@@ -148,7 +148,7 @@ export default [
   }),
 
   /** 항목별: { term_id, class_id, subject_id, item: att|book|beh|hw|act_g|act|test|review } → 부록 A2 모양.
-   *  줄 = 학기 중 한 주라도 이 반이던 학생(그만둔 학생 빼고). member[i] = 그 주 수업 날 이 반이었는가, 수업이 없는 주는 주차 첫날로 본다.
+   *  줄 = 학기 중 한 주라도 이 반이던 학생(그만둔 날부터는 빼고). member[i] = 그 주 수업 날 이 반이었는가, 수업이 없는 주는 주차 첫날로 본다.
    *  item = review: 열 = 1..review_n 차(values = 점수, states = 응시·미응시·빼기, sessions = 본 수업 칸). 줄 = 오늘(학기 끝 뒤면 마지막 주 끝날) 이 반 학생 + 이 반에서 본 점수가 있는 학생. */
   defineAction({
     name: "weekItemGrid", who: { area: "scores_weekly", need: "viewer" },
@@ -172,7 +172,7 @@ export default [
                                from class.review_scores v where v.term_id = ${t.id} and v.subject_id = ${sub}`;
         const mk = new Map(marks.map((x) => [`${x.student_id}|${x.no}`, x]));
         ids = [...new Set([...[...mem].filter(([, m]) => inClass(m, cls, ref, sci)).map(([id]) => id),
-          ...marks.filter((x) => x.class_id === cls && mem.get(x.student_id as string)?.e.status !== "left").map((x) => x.student_id as string)])];
+          ...marks.filter((x) => x.class_id === cls && !(mem.has(x.student_id as string) && lostKid(mem.get(x.student_id as string)!))).map((x) => x.student_id as string)])];
         const ns = Array.from({ length: review_n }, (_, i) => i + 1);
         grid = (sid) => {
           const m = mem.get(sid), xs = ns.map((no) => mk.get(`${sid}|${no}`));
