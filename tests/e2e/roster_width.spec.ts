@@ -94,12 +94,12 @@ test("그만둔 학생의 [다시 수강]: 1280 에서도 단추가 칸을 넘�
   await expect(b).toBeVisible(long);
   await shot(page, "다시수강_1280");
   expect(await b.evaluate((el) => { const r = el.getBoundingClientRect(), c = el.closest("td")!.getBoundingClientRect(); return [r.left >= c.left, r.right <= c.right + 1, r.top >= c.top, r.bottom <= c.bottom + 1, el.scrollWidth <= el.clientWidth + 1, el.scrollHeight <= el.clientHeight + 1]; })).toEqual([true, true, true, true, true, true]);
-  // 날짜가 있는 그만둠: 상태 칸의 "(○월 ○일까지 수강)"이 메모를 가리거나 표를 넘치게 하지 않는다
+  // 날짜가 있는 그만둠: 상태 칸의 "(○년 ○월 ○일까지 수강)"이 메모를 가리거나 표를 넘치게 하지 않는다
   sql("insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) select course_id, student_id, '2026-12-16', class_id, null, '그만둠' from class.enrollments where student_id = (select id from people.students where name = '가상폭02')");
   await page.reload();
   await page.getByLabel("그만둔 학생도 보기").check();
   const row = page.locator("main tbody tr", { hasText: "가상폭02" });
-  await expect(row.locator("[data-left]")).toHaveText("(12월 15일까지 수강)", long);
+  await expect(row.locator("[data-left]")).toHaveText("(2026년 12월 15일까지 수강)", long); // 올해가 아닌 날은 연도까지(class_quit.ts) — 가장 긴 글로 잰다
   // 이 PC 글꼴 그대로 · 한글 한 글자가 글자 크기만큼 넓은 글꼴(CI)을 흉내 내서
   const narrow = await page.evaluate(() => { const g = document.createElement("canvas").getContext("2d")!; g.font = `100px ${getComputedStyle(document.body).fontFamily}`; return g.measureText("가").width < 97; });
   for (const wide of narrow ? [false, true] : [false]) for (const px of [1280, 1366, 1440, 1707]) {
