@@ -125,6 +125,9 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
       }
       const resp = (x: Record<string, unknown>) => ({ ok: true, ver: e.ver as number, scores: scores(old0), value: cur[f] ?? null, ...x });
       if (f === "status" && val === "left" && e.status === "left" && stDay && await ready0065(tx)) { // 이미 그만둔 학생: 그만둔 날만 고친다
+        // 보던 값(from · from_on)과 다르면 — 그사이 다른 분이 그만둠으로 바꿨거나 날짜를 고쳤으면 — 그 날짜를 덮지 않는다
+        const had = (await quitTexts(tx, cid, sid)).get(sid)?.on ?? null;
+        if (had !== stDay && (("from" in body && body.from !== "left") || ("from_on" in body && (body.from_on || null) !== had))) return resp({ conflict: true });
         const at = { course_id: cid, student_id: sid }, was0 = await memberOf(tx, cid, sid), old = await quitDay(tx, me.email, at, e.class_id as number | null, stDay);
         if (old === stDay) return resp({ left_on: stDay, left_text: quitText(stDay) });
         const [x] = await tx`update class.enrollments set ver = ver + 1, updated_at = now(), updated_by = ${me.email} where course_id = ${cid} and student_id = ${sid} returning ver`;

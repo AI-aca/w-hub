@@ -1,0 +1,129 @@
+// 실전특강 그만둠에 날짜(0065): 그만둠 창의 날짜 칸 → 반편성 표 · 학생 화면 · 반 옮기기 창의 "그만둠 (○월 ○일까지 수강)" · 그 전 날의 주간 기록 · 평가에는 그대로
+//   · 그만둔 날 고치기 · 다시 수강(그날부터) · 바뀐 내역에서 되돌리기 · 틀린 날짜 · 두 분이 같이. 자료는 모두 지어낸 가상 자료.
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
+import { resetDb } from "./fixtures";
+
+test.describe.configure({ mode: "serial", timeout: 180_000 });
+test.beforeAll(resetDb);
+const S: J = {}, KID = "가상그만가", long = { timeout: 45_000 };
+const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
+const shot = shooter("class_quit");
+const day = (n: number) => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+const ko = (d: string) => `${d.slice(0, 4) === day(0).slice(0, 4) ? "" : `${d.slice(0, 4)}년 `}${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
+const until = (d: number) => `(${ko(day(d - 1))}까지 수강)`;
+const roster = async (page: Page) => { await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/roster`, 45_000); await page.getByLabel("그만둔 학생도 보기").check(long); };
+const row = (page: Page) => page.locator("main tbody tr", { hasText: KID });
+const btn = (page: Page, what: string) => page.locator("main").getByRole("button", { name: `${KID} ${what}`, exact: true });
+const dlg = (page: Page, title: string) => page.getByRole("dialog", { name: title, exact: true });
+const sheet = (page: Page, i: number) => page.goto(`/#/weiz/class/${S.term}/week/now/${S.cls}/${S.sub}/${S.weeks[i]}`);
+
+test("준비: 과정 · 학기 · 수업 셋 · 학생 셋의 기록", async ({ request }) => {
+  S.owner = await token(request, "owner@test.kr", "원장");
+  await call(request, "classSetup", { kind: "course", name: "가상 그만둠 과정" });
+  S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "1차", starts_on: day(-40), ends_on: day(20) });
+  await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상갑반" });
+  await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "가상대수", category: "수학" });
+  const m = await call(request, "classMeta");
+  S.term = m.terms[0].id; S.cls = m.classes[0].id; S.sub = m.subjects[0].id; S.weeks = [];
+  S.ids = [];
+  for (const n of [KID, "가상그만나", "가상그만다"]) {
+    const s = await call(request, "studentSave", { name: n });
+    await call(request, "rosterAdd", { course_id: S.course, student_ids: [s.id] });
+    await call(request, "rosterSave", { course_id: S.course, student_id: s.id, field: "class_id", value: S.cls });
+    S.ids.push(s.id);
+  }
+  for (const [i, d] of [-30, -20, -10].entries()) {
+    const t = await call(request, "sessionSave", { term_id: S.term, on_date: day(d), start_t: "18:00", end_t: "20:00", week_label: `${i + 1}주차`, cells: [{ class_id: S.cls, subject_id: S.sub, staff_id: null, note: "" }] });
+    const ses = (t.sessions as J[]).find((x) => x.on_date === day(d))!;
+    S.weeks.push((t.weeks as J[]).find((x) => x.label === `${i + 1}주차` && x.category === "수학")!.id);
+    for (const [k, v] of ["A", "B", "C"].entries()) await call(request, "recordSave", { session_id: ses.id, class_id: S.cls, student_id: S.ids[k], field: "hw", value: v });
+  }
+});
+
+test("그만둠: 날짜 칸 · 틀린 날짜 · 표의 글 · 그 뒤 기록 수 알림 → 그 전 주간 기록에는 그대로, 그 뒤에는 없음", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await roster(page);
+  await btn(page, "그만둠").click(long);
+  const d = dlg(page, "그만둠");
+  await expect(d.getByLabel("그만둔 날")).toHaveValue(day(0));
+  await expect(d.getByTestId("quit-say")).toContainText(`${ko(day(-1))}까지 수강`);
+  await d.getByLabel("그만둔 날").fill(day(1));
+  await d.getByRole("button", { name: "그만둠", exact: true }).click();
+  await expect(d.getByRole("alert")).toContainText("오늘 뒤 날짜로는 적을 수 없습니다", long);
+  await d.getByLabel("그만둔 날").fill(day(-15));
+  await expect(d.getByTestId("quit-say")).toContainText(`${ko(day(-16))}까지 수강`);
+  await shot(page, "1_그만둠_창");
+  await d.getByRole("button", { name: "그만둠", exact: true }).click();
+  await expect(d).toHaveCount(0, long);
+  await expect(page.locator("#toasts")).toContainText("기록 1개는 주간 기록에 보이지 않습니다", long);
+  await expect(row(page).locator("[data-left]")).toHaveText(until(-15), long);
+  await expect(row(page).locator("[data-st]")).toHaveText("그만둠");
+  await shot(page, "2_반편성_표");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(row(page).locator("[data-left]")).toBeVisible();
+  await expect(btn(page, "다시 수강")).toBeInViewport();
+  await shot(page, "3_반편성_표_1280");
+  await sheet(page, 1);
+  await expect(page.locator("main tr", { hasText: KID })).toHaveCount(1, long);
+  await shot(page, "4_그만두기_전_주");
+  await sheet(page, 2);
+  await expect(page.locator("main tr", { hasText: "가상그만나" })).toHaveCount(1, long);
+  await expect(page.locator("main tr", { hasText: KID })).toHaveCount(0);
+  await shot(page, "5_그만둔_뒤_주");
+});
+
+test("학생 화면의 글 · 그만둔 날 고치기 → 그 주에도 나옴", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await openAs(page, "owner@test.kr", `/#/weiz/students/${S.ids[0]}/class`, 45_000);
+  await expect(page.getByTestId("stu-left")).toHaveText(until(-15), long);
+  await shot(page, "6_학생_화면");
+  await page.goto(`/#/weiz/class/${S.term}/roster`);
+  await page.getByLabel("그만둔 학생도 보기").check(long);
+  await btn(page, "그만둔 날 고치기").click(long);
+  const d = dlg(page, "그만둔 날 고치기");
+  await expect(d.getByLabel("그만둔 날")).toHaveValue(day(-15));
+  await d.getByLabel("그만둔 날").fill(day(-5));
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(d).toHaveCount(0, long);
+  await expect(row(page).locator("[data-left]")).toHaveText(until(-5), long);
+  await sheet(page, 2);
+  await expect(page.locator("main tr", { hasText: KID })).toHaveCount(1, long);
+});
+
+test("다시 수강: 고른 날부터 · 그 앞은 막음 → 바뀐 내역에서 되돌리면 다시 그만둠", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await roster(page);
+  await btn(page, "다시 수강").click(long);
+  const d = dlg(page, "다시 수강");
+  await d.getByLabel("다시 듣는 날").fill(day(-6));
+  await d.getByRole("button", { name: "다시 수강", exact: true }).click();
+  await expect(d.getByRole("alert")).toContainText("전 날짜로는 적을 수 없습니다", long);
+  await d.getByLabel("다시 듣는 날").fill(day(-2));
+  await shot(page, "7_다시_수강_창");
+  await d.getByRole("button", { name: "다시 수강", exact: true }).click();
+  await expect(d).toHaveCount(0, long);
+  await expect(row(page).locator("[data-st]")).toHaveText("수강 중", long);
+  await expect(row(page).locator("[data-left]")).toHaveCount(0);
+  await page.getByRole("button", { name: "바뀐 내역", exact: true }).click();
+  const log = page.getByRole("dialog", { name: "바뀐 내역" });
+  await log.getByRole("button", { name: /되돌리기/ }).first().click(long);
+  const ask = page.locator("dialog[open]").last().getByRole("button", { name: "되돌리기", exact: true });
+  if (await ask.count()) await ask.click();
+  await page.keyboard.press("Escape");
+  await expect(row(page).locator("[data-left]")).toHaveText(until(-5), long);
+});
+
+test("두 분이 같이: 그사이 다른 분이 그만둠으로 바꿨으면 덮지 않고 다시 불러옴", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await call(request, "rosterSave", { course_id: S.course, student_id: S.ids[0], field: "status", value: "active", status_on: day(-3) });
+  await roster(page);
+  await btn(page, "그만둠").click(long);
+  await call(request, "rosterSave", { course_id: S.course, student_id: S.ids[0], field: "status", value: "left", status_on: day(-1) });
+  const d = dlg(page, "그만둠");
+  await d.getByRole("button", { name: "그만둠", exact: true }).click();
+  await expect(page.locator("#toasts")).toContainText("그사이 다른 분이 이 학생의 수강 상태를 바꿨습니다", long);
+  await expect(row(page).locator("[data-left]")).toHaveText(until(-1), long);
+  expect(((await call(request, "rosterList", { course_id: S.course })).rows as J[]).find((r) => r.student_id === S.ids[0])!.left_on).toBe(day(-1));
+});

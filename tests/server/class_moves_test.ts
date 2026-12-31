@@ -73,7 +73,7 @@ Deno.test({ name: "준비: 과정·반 셋(C반 숨김)·과목·학생 다섯(�
     if (cls) ok200(await W("owner", "rosterSave", { course_id: I.course, student_id: s.id, field: "class_id", value: cls }));
     I[n] = s.id; I.name[s.id] = n;
   }
-  await sql`update class.enrollments set status = 'left' where course_id = ${I.course} and student_id = ${I.라}`; // 날짜 없이 그만둔 학생(0065 앞의 자료) — 어느 날 명단에도 없음. 날짜가 있는 그만둠은 class_quit_test.ts
+  await sql`update class.enrollments set status = 'left' where course_id = ${I.course} and student_id = ${I.라}`; // 날짜 없이 그만둔 학생(0065 앞의 자료) — 어느 날 명단에도 없음. 날짜가 있는 그만둠은 class_carried_test.ts
   eq((await sql`select count(*)::int as n from class.class_moves`)[0].n, 0, "첫 반 정하기(빈 반 → 반)는 이력 줄을 남기지 않음");
 }});
 
