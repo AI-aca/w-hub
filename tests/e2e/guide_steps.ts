@@ -1904,9 +1904,11 @@ export const TASKS: Task[] = [
       await point(p, d.getByRole("button", { name: ui("dg-grade-3", 1), exact: true }));
       await click(p, d.getByRole("button", { name: ui("dg-grade-3", 0), exact: true }));
       await expect(p.locator("#toasts .toast").last()).toContainText("확정했습니다.", LOAD);
+      // 확정한 채점 옆 창은 열린 채 남는다 — 닫고 위 단추를 가리킨다
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+      await point(p, p.locator(".main").getByRole("button", { name: ui("dg-grade-3", 2), exact: true }));
     },
   } },
-  // 확정한 채점 옆 창은 열린 채 남는다 — 닫고 시작
   { id: "d-manual", prep: async (p) => { await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await go(p, dgUrl("grading")); }, steps: {
     "dg-man-1": async (p) => {
       await click(p, side(p, ui("dg-man-1", 0)));

@@ -1,7 +1,7 @@
 // 작업공간 B 온라인 진단을 선생님이 쓰는 식으로 끝까지(전수조사): 한 화면에서 넣거나 고친 뒤 옆 화면에 같은 값 · 두 사람이 이어 고침 · 답이 늦을 때 시험지와 거름을 바꿈 · 쓰던 점수와 학급을 잃지 않음 · 오늘(1월) 날짜.
 //   넣기 · 고치기 · 삭제 · 되살리기 · 역할 · 성적표 인쇄의 보통 길은 diag_records · diag_admin · diag_report · wsb_diag_walk · save_walk_diag 가 본다. 자료는 모두 지어낸 가상 자료. AI 는 부르지 않는다.
 import { expect, test, type Page } from "@playwright/test";
-import { apiCall, type J, openAs, shooter } from "./daily_kit";
+import { digits, apiCall, type J, openAs, shooter } from "./daily_kit";
 import { diagAccounts, diagIssue, diagPaper, diagTake, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
 import { deflateSync } from "node:zlib";
@@ -148,7 +148,7 @@ test("9 오늘(1월): 응시일은 오늘 · 글자판으로 해를 쳐도 되�
   const y = Number(S.today.slice(0, 4)), ago = (d: number) => new Date(Date.parse(`${S.today}T00:00:00Z`) - d * 86400_000).toISOString().slice(0, 10);
   await add(S.b.pid, "가상스무날전", { test_date: ago(20) }); await add(S.b.pid, "가상두달전", { test_date: ago(62) }); await add(S.b.pid, "가상오늘본", {});
   await open(page, "manual", S.b.pid); const d = page.locator("input[type=date]").first(); await expect(d).toHaveValue(S.today, LOAD);
-  await box(page, "diag-man-name").fill("가상글자판"); await box(page, "diag-man-sections").click(); await page.getByLabel("독해 점수").fill("1"); await d.focus(); await page.keyboard.type(`${y - 1}`.padStart(6, "0") + "1115"); await expect(d).toHaveValue(`${y - 1}-11-15`); await box(page, "diag-man-save").click();
+  await box(page, "diag-man-name").fill("가상글자판"); await box(page, "diag-man-sections").click(); await page.getByLabel("독해 점수").fill("1"); const keys = await digits(page, `${y - 1}`.padStart(6, "0"), "1115"); await d.focus(); await page.keyboard.type(keys); await expect(d).toHaveValue(`${y - 1}-11-15`); await box(page, "diag-man-save").click();
   await expect.poll(async () => (await list(S.b.pid)).find((r) => r.taker_name === "가상글자판")?.test_date?.slice(0, 10), LOAD).toBe(`${y - 1}-11-15`);
   await side(page, "성적표"); await expect(row(page, "diag-report-list", "가상오늘본")).toBeVisible(LOAD); await expect(row(page, "diag-report-list", "가상스무날전")).toBeVisible(); await expect(row(page, "diag-report-list", "가상두달전")).toHaveCount(0);
   const years = [...new Set([S.today, ago(20), ago(62), `${y - 1}-11-15`].map((x) => x.slice(0, 4)))].sort().reverse(); expect(await page.getByLabel("응시 연도").locator("option").evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value).filter(Boolean))).toEqual(years); await shot(page, "9_성적표");
@@ -246,8 +246,8 @@ test("16 점수 직접 넣기: 답만 잃음(서버에는 들어감) → 점수�
   await expect.poll(async () => (await list(S.b.pid)).filter((x) => x.taker_name === "가상같은이름둘").map((x) => x.total).sort()).toEqual([1, 2]);
   // 답을 잃은 뒤 다음 학생을 이어 넣으면 앞 학생 기록은 그대로 두고 새로 들어간다
   lost = 0; await box(page, "diag-man-sections").click(); await box(page, "diag-man-name").fill("가상앞학생"); await page.getByLabel("독해 점수").fill("1"); await box(page, "diag-man-save").click(); await expect.poll(() => lost).toBe(1); await expect(page.getByText(/들어갔는지 답을 받지 못했습니다/)).toBeVisible(LOAD);
-  await box(page, "diag-man-name").fill("가상다음학생"); await page.getByLabel("독해 점수").fill("2"); await box(page, "diag-man-save").click(); await expect(page.getByText(/들어갔는지 답을 받지 못했습니다/)).toHaveCount(0, LOAD);
-  await expect.poll(async () => (await list(S.b.pid)).filter((x) => /가상(앞|다음)학생/.test(x.taker_name)).map((x) => [x.taker_name, x.total]).sort()).toEqual([["가상다음학생", 2], ["가상앞학생", 1]]);
+  await box(page, "diag-man-name").fill("가상이어학생"); await page.getByLabel("독해 점수").fill("2"); await box(page, "diag-man-save").click(); await expect(page.getByText(/들어갔는지 답을 받지 못했습니다/)).toHaveCount(0, LOAD);
+  await expect.poll(async () => (await list(S.b.pid)).filter((x) => /가상(앞|이어)학생/.test(x.taker_name)).map((x) => [x.taker_name, x.total]).sort()).toEqual([["가상앞학생", 1], ["가상이어학생", 2]]);
 });
 
 test("17 붙여 넣어 추가: 답만 잃음(서버에는 들어감) → 그대로 다시 누르면 한 번만 · 글을 고쳐 누르면 먼저 물음", async ({ page, request }) => {
