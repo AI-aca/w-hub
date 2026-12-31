@@ -6,11 +6,12 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, token } from "../../../shared/core/api";
 import { keptMsg, pasteCellsOf } from "../../../shared/core/paste_grid";
+import { type LostKeys, lostKeys, sendKeys } from "../../../shared/core/resend";
 import { cellQueue, type Held, mySaves, sayHeld } from "../../../shared/ui/cell_queue";
 import { drafts } from "../../../shared/ui/drafts";
 import { calm, cursorIn, cursorTo, idleSave } from "../../../shared/ui/row_carry";
 import { keptAny, keptDetail, type KeptText, keptTexts, toBadCell } from "../../../shared/ui/kept_text";
-import { saveState } from "../../../shared/ui/save_state";
+import { refused, saveState } from "../../../shared/ui/save_state";
 import { ask, clearToast, errMsg, openChoice, toast } from "../../../shared/ui/ui";
 import { askCell } from "../../../shared/ui/conflict";
 import { type App, can } from "../../../shell/app";
@@ -179,7 +180,14 @@ export interface NewRow {
   roster?: Roster;
   /** 줄을 더한 때의 f(고친 것이 있는지) */
   f0?: string;
+  /** 다시 보내기 열쇠(shared/core/resend.ts): 답만 잃은 뒤 학년 · 학생 등을 고쳐 다시 보내면 서버가 앞서 들어간 줄을 고친다 */
+  keys: LostKeys;
+  /** 답을 못 받은 마지막 보내기(들어갔는지 모름) */
+  lost?: { school_id: number; grade_at: string; student_id: string; detail_subject: string };
 }
+const KEYS = sendKeys();
+/** 줄을 더한 뒤 사람이 고친 칸인가(상태 · 담당 선생님은 처음부터 채워져 있다) */
+const touched = (n: NewRow, k: NF): boolean => n.f[k] !== (JSON.parse(n.f0 ?? "{}") as Partial<NewRow["f"]>)[k];
 /** 명부의 학교·중1 입학 연도. 줄의 학교·학년과 다르면 그 줄 아래 한 줄 알림(저장은 막지 않음 — 전학·진급, 걷기 (나) 흠 1) */
 export interface Roster { school: string; ey: number | null }
 /** 줄 번호(attempt id) → 고를 때 본 명부 값. 이 화면을 쓰는 동안만 */
@@ -206,7 +214,7 @@ export function newRows(): NewRow[] {
 export function addRows(n: number, last: { school_id: number; grade: number; teacher: string }): void {
   for (let i = 0; i < n; i++) {
     const f = { score: "", status: "정상", detail_subject: "", achievement: "", rank_grade: "", teacher_name: last.teacher, memo: "" };
-    newRows().push({ lk: ++lk, school_id: last.school_id, grade: last.grade, student: null, f, f0: JSON.stringify(f) });
+    newRows().push({ lk: ++lk, school_id: last.school_id, grade: last.grade, student: null, f, f0: JSON.stringify(f), keys: lostKeys(KEYS) });
   }
 }
 const levelOf = (sid: number) => N.boot?.schools.find((s) => s.id === sid)?.level ?? "";
@@ -227,6 +235,14 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
   const at = keyOf(), st = RQ.stamp(), name = examName(); // 누른 때의 시험 · 작업공간으로 끝까지 보낸다
   const key = { center_id: N.center, school_year: N.year, semester: N.sem, period: N.period, subject: N.subject };
   let id = examId();
+  // 앞서 보낸 줄이 표에 이미 보이는데 다른 학생으로 바꿔 넣으면, 이름을 바로잡은 것인지 한 명 더 넣는 것인지 알 수 없다 — 묻는다(그냥 고치면 앞 학생 줄이 말없이 사라진다)
+  const was = nr.lost, seen = was && was.student_id !== nr.student.id && N.sheet?.rows.find((r) => r.student_id === was.student_id && r.school_id === was.school_id && r.grade_at === was.grade_at && r.detail_subject === was.detail_subject && r.updated_by === app.me.user.email);
+  if (seen) {
+    const a = await choose("앞서 보낸 줄이 들어가 있습니다", `답을 받지 못한 ${label(seen)} 학생 줄이 표에 들어가 있습니다.\n${nr.student.label} 학생을 한 명 더 넣는 것이면 [새 줄로 넣기], 이름을 잘못 고른 것이면 [그 줄을 고치기]를 누르세요.`,
+      [["fix", "그 줄을 고치기"], ["new", "새 줄로 넣기", true]]);
+    if (!a || nr.busy || keyOf() !== at) return;
+    if (a === "new") { nr.keys = lostKeys(KEYS); nr.lost = undefined; }
+  }
   const gone = () => { const l = lines(at), i = l.indexOf(nr); if (i >= 0) l.splice(i, 1); }; // 서버에 들어간 새 줄을 뺀다
   toScore(nr.lk);
   nr.busy = true; nr.err = ""; UI.pend++; app.redraw();
@@ -238,9 +254,10 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
         void loadList(app);
       }
       const sent = { ...nr.f };
-      const r = await api<{ row: Row; rev: number; exists?: boolean; same?: Same }>("naesinRowAdd", {
-        ws: st.ws, id, school_id: nr.school_id, grade_at: levelOf(nr.school_id) + nr.grade, student_id: nr.student!.id, ...sent,
-      });
+      const p = { ws: st.ws, id, school_id: nr.school_id, grade_at: levelOf(nr.school_id) + nr.grade, student_id: nr.student!.id, ...sent };
+      const r = await api<{ row: Row; rev?: number; exists?: boolean; gone?: number; same?: Same }>("naesinRowAdd", { ...p, ...nr.keys.of(p) })
+        .catch((e) => { nr.keys.lost(p, refused(e)); if (!refused(e)) nr.lost = p; throw e; });
+      nr.keys.done(p); nr.lost = undefined;
       await calm(newSel(nr.lk));
       const more = (Object.keys(sent) as NF[]).filter((k) => nr.f[k] !== sent[k]); // 보내는 동안 바뀐 칸
       if (keyOf() !== at || !N.sheet) { // 답이 오기 전에 다른 시험으로 옮김: 그 시험 번호로 마저 보내고, 지금 보는 표에는 넣지 않는다
@@ -251,6 +268,7 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
       }
       const cur = cursorIn(newSel(nr.lk));
       gone();
+      if (r.gone) dropRow(r.gone); // 앞서 들어간 줄: 고친 값의 줄이 이미 있어 서버가 삭제 표시했다
       putRow(r.row); putSame(r.same);
       if (nr.roster) ROSTER.set(r.row.id, nr.roster);
       if (r.exists) { void merge(app, nr, r.row, more); return; }
@@ -283,13 +301,18 @@ async function merge(app: App, nr: NewRow, ex: Row, more: NF[]): Promise<void> {
     app.redraw(); return;
   }
   if (nr.f.score !== "" && nr.f.score !== shown(ex, "score")) await saveCell(app, ex.id, "score", nr.f.score); // 합칠 때 내가 적은 점수가 다르면 점수만 다시 저장(원본)
-  // 점수 말고 내가 적은 칸: 저장된 줄이 빈칸이면 채우고, 다른 글이 있으면 덮지 않고 알린다(적은 글이 말없이 사라지지 않게). 담당자·상태는 저절로 채워진 값일 수 있어 보내는 동안 고친 것만
-  const left: string[] = [];
-  for (const k of (Object.keys(nr.f) as NF[]).filter((x) => x !== "score" && (more.includes(x) || (x !== "teacher_name" && x !== "status")))) {
+  // 점수 말고 내가 적은 칸: 저장된 줄이 빈칸이면 채우고, 다른 글이 있으면 덮지 않고 알린다(적은 글이 말없이 사라지지 않게).
+  // 담당 선생님 · 상태는 처음부터 채워진 값이라 사람이 고친 것만 — 고쳤으면 점수처럼 그 값으로 바꾸고, 바꾼 것을 알린다(전에는 보내기 전에 고친 것이 말없이 버려졌다)
+  const left: string[] = [], put: string[] = [], AUTO: NF[] = ["teacher_name", "status"];
+  for (const k of (Object.keys(nr.f) as NF[]).filter((x) => x !== "score" && (more.includes(x) || !AUTO.includes(x) || touched(nr, x)))) {
     const mine = clean(k, nr.f[k]), now = shown(ex, k);
     if (!mine || mine === now) continue;
-    if (!now || (k === "status" && now === "정상")) await saveCell(app, ex.id, k, mine); else left.push(`${FIELD_KO[k]} "${mine}"`);
+    if (now && !AUTO.includes(k)) { left.push(`${FIELD_KO[k]} "${mine}"`); continue; }
+    await saveCell(app, ex.id, k, mine);
+    const r = N.sheet?.rows.find((x) => x.id === ex.id);
+    if (now && !(k === "status" && now === "정상") && r && shown(r, k) === mine) put.push(`${FIELD_KO[k]} ${now} → ${mine}`);
   }
+  if (put.length) toast(`${label(ex)}: 새 줄에 적은 대로 바꿨습니다 — ${put.join(" · ")}`, "ok");
   if (left.length) toast(`${label(ex)}: 이미 적힌 글이 있어 넣지 않은 칸이 있습니다 — ${left.join(" · ")}`, "", { keep: true });
 }
 

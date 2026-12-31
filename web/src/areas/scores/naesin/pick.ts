@@ -4,7 +4,9 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../../shared/core/api";
 import { isNamed } from "../../../shared/core/name_find";
+import { lostKeys, sendKeys } from "../../../shared/core/resend";
 import { withTag } from "../../../shared/core/same_name";
+import { refused } from "../../../shared/ui/save_state";
 import { errMsg, openDialog, savingLeave } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { examId, N } from "./state";
@@ -86,9 +88,11 @@ export function nameCell(app: App, o: { k: string; now: string; find?: string; s
   </div>`;
 }
 
-/** 새 학생 만들기 창: 이름(끝 숫자는 동명이인 번호)·학교·학년은 그 줄 값. 같은 이름이 있으면 서버가 빈 번호를 권한다 */
+const KEYS = sendKeys();
+/** 새 학생 만들기 창: 이름(끝 숫자는 동명이인 번호)·학교·학년은 그 줄 값. 같은 이름이 있으면 서버가 빈 번호를 권한다.
+ *  답만 잃은 뒤 이름을 고쳐 다시 만들면 앞서 만든 학생을 고친다(shared/core/resend.ts) — 잘못 적은 이름의 학생이 명부에 남지 않게 */
 function newStudent(app: App, o: { school: number; grade: string; onPick: (p: Picked) => void }): void {
-  const f = { name: PK.q.trim(), err: "", busy: false };
+  const f = { name: PK.q.trim(), err: "", busy: false }, keys = lostKeys(KEYS);
   PK.target = ""; app.redraw();
   const sc = N.boot?.schools.find((s) => s.id === o.school);
   openDialog("명부에 새 학생 만들기", (close, redraw) => html`<div class="db">
@@ -100,10 +104,11 @@ function newStudent(app: App, o: { school: number; grade: string; onPick: (p: Pi
     </div>
     <div class="df"><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${f.busy || !sc || !o.grade} @click=${async () => {
+        const p = { ...unit(), name: f.name, school_id: o.school, grade_at: o.grade };
         f.busy = true; f.err = ""; redraw();
         try {
-          const r = await api<{ student: { id: string; name: string; name_no: number; tag: string } }>("naesinStudentAdd", { ...unit(), name: f.name, school_id: o.school, grade_at: o.grade });
-          close(); o.onPick({ id: r.student.id, label: lab(r.student), name: r.student.name, tag: r.student.tag, entry_year: null });
-        } catch (e) { f.err = e instanceof ApiError ? e.message : errMsg(e); f.busy = false; redraw(); }
+          const r = await api<{ student: { id: string; name: string; name_no: number; tag: string } }>("naesinStudentAdd", { ...p, ...keys.of(p) });
+          keys.done(p); close(); o.onPick({ id: r.student.id, label: lab(r.student), name: r.student.name, tag: r.student.tag, entry_year: null });
+        } catch (e) { keys.lost(p, refused(e)); f.err = e instanceof ApiError ? e.message : errMsg(e); f.busy = false; redraw(); }
       }}>만들고 고르기</button></div>`, { leave: savingLeave(() => f.busy), lock: () => f.busy });
 }

@@ -4,23 +4,34 @@
 // 원본과 다른 점(53번 15-6): 입력자 = 로그인 계정(D-02), 학생 = 명부(D-03), 붙여넣기는 하나라도 틀리거나 남이 바꾼 칸이 있으면 아무것도 안 넣음(4-B 검수 A·B).
 // 잠금 순서: 시험 줄 → 응시 줄(번호 순) → 변경 번호(lib/naesin_rows.ts).
 import { log } from "../../lib/audit.ts";
+import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { chars, fail, Fail, str } from "../../lib/util.ts";
 import { naesinExamOf } from "../../lib/naesin_scope.ts";
-import { applyCell } from "../../lib/naesin_cell.ts";
+import { applyCell, fixRow } from "../../lib/naesin_cell.ts";
+import { resendOf } from "../../lib/resend.ts";
 import {
   bump, cleanValue, cmpVal, type Field, FIELD_KO, gradeOf, isField, labelIn, lockRow, logRow, type NRow, PASTE_FIELDS, rowCmp, rowsOf, sameRow, schoolOf, studentOf, tagsOf, TEXT_MAX,
 } from "../../lib/naesin_rows.ts";
 
 const AREA = "scores_naesin";
+/** 다시 보내기 기록에 '만들지 않고 이미 있던 줄을 알려 준 것'으로 남기는 판. 그 줄은 다른 분의 것일 수 있어, 고쳐 다시 보내도 그 줄을 고치지 않는다 */
+const NOT_MINE = -1;
 /** 한 번에 붙여넣을 수 있는 칸 수(모의고사와 같음). 넘으면 말없이 자르지 않고 아무것도 넣지 않는다 */
 export const MAX_PASTE = 5000;
+/** 줄에 삭제 표시([바뀐 내역]에서 되살린다) */
+async function dropRow(tx: Tx, examId: number, id: number, by: string): Promise<void> {
+  await tx`update assess.attempts set deleted_at = now(), deleted_by = ${by}, ver = ver + 1, updated_at = now(), updated_by = ${by} where id = ${id}`;
+  await logRow(tx, examId, id, "delete", "", { deleted: false }, { deleted: true }, by);
+}
 /** 화면이 보낸 값의 비교 글자(학교·학생·학년은 그대로, 나머지는 저장할 모양으로 정리한 뒤) */
 const wantCmp = (f: Field, v: unknown) => (f === "school_id" || f === "student_id" || f === "grade_at" ? cmpVal(f, v == null ? "" : String(v).trim()) : cmpVal(f, cleanValue(f, v)));
 
 export default [
   defineAction({
     // 새 줄: 학교·학년·학생(명부)이 다 있어야 만든다(원본 resultAdd). 같은 학생·학교·학년·상세 과목 줄이 있으면 만들지 않고 그 줄을 돌려준다(B-54 합치기).
+    // 답만 잃은 뒤(lib/resend.ts): 그대로 다시 보내면 앞서 들어간 줄을(again), 고쳐 보내면 그 줄을 고쳐 돌려준다 — 학년 · 학교 · 학생을 고치면 앞 줄이 남아 응시가 둘로 세어졌다.
+    //   고친 값의 줄이 이미 있으면 앞서 들어간 내 줄은 삭제 표시하고(변경 기록에서 되살림) 그 줄로 합치기를 묻게 한다.
     name: "naesinRowAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me, access }) => {
       const e = await naesinExamOf(tx, ws, access!, b.id, true);
@@ -32,14 +43,29 @@ export default [
         achievement: String(cleanValue("achievement", b.achievement)), rank_grade: String(cleanValue("rank_grade", b.rank_grade)),
         teacher_name: String(cleanValue("teacher_name", b.teacher_name)), memo: String(cleanValue("memo", b.memo)),
       };
-      const ex = await sameRow(tx, e.id, { school_id: sc.id, grade_at: g, detail_subject: v.detail_subject, student_id: s.id });
-      if (ex) return { ok: true, exists: true, row: ex, rev: e.rev, same: await tagsOf(tx, e.id) };
+      const rs = await resendOf(tx, ws, "naesinRowAdd", b.client_key, me.email, b.was_keys);
+      const [had] = rs.had && !(rs.fix && rs.ver === NOT_MINE) ? await rowsOf(tx, e.id, { ids: [Number(rs.had)] }) : [];
+      const mine = had?.deleted ? undefined : had; // 그사이 지워졌으면 새로 만든다
+      if (mine && !rs.fix) return { ok: true, [rs.ver === NOT_MINE ? "exists" : "again"]: true, row: mine, same: await tagsOf(tx, e.id) };
+      if (mine && mine.ver !== rs.ver) fail("앞서 보낸 줄이 이미 들어갔고, 그 뒤에 다른 곳에서 바뀌었습니다. 표에서 그 줄을 확인해 고치고, 이 새 줄은 삭제해 주세요.", 409, "conflict");
+      const ex = await sameRow(tx, e.id, { school_id: sc.id, grade_at: g, detail_subject: v.detail_subject, student_id: s.id }, mine?.id);
+      if (ex) {
+        if (mine) await dropRow(tx, e.id, mine.id, me.email);
+        await rs.keep(ex.id, NOT_MINE);
+        return { ok: true, exists: true, row: ex, rev: mine ? await bump(tx, e.id, me.email) : e.rev, gone: mine?.id, same: await tagsOf(tx, e.id) };
+      }
+      if (mine) {
+        const row = await fixRow(tx, e, mine, { school: sc, grade_at: g, student: s, v }, me.email);
+        await rs.keep(row.id, row.ver);
+        return { ok: true, row, rev: await bump(tx, e.id, me.email), same: await tagsOf(tx, e.id) };
+      }
       const [n] = await tx`insert into assess.attempts ${tx({
         assessment_id: e.id, center_id: e.center_id, student_id: s.id, school_id: sc.id, school_name_at: sc.name, grade_at: g, ...v, created_by: me.email, updated_by: me.email,
       } as unknown as Record<string, string>)} returning id::int as id`;
       await logRow(tx, e.id, n.id, "add", "", { deleted: true }, { deleted: false }, me.email);
-      const rev = await bump(tx, e.id, me.email);
-      return { ok: true, row: (await rowsOf(tx, e.id, { ids: [n.id] }))[0], rev, same: await tagsOf(tx, e.id) };
+      const rev = await bump(tx, e.id, me.email), row = (await rowsOf(tx, e.id, { ids: [n.id] }))[0];
+      await rs.keep(row.id, row.ver);
+      return { ok: true, row, rev, same: await tagsOf(tx, e.id) };
     },
   }),
 
@@ -140,8 +166,7 @@ export default [
       const e = await naesinExamOf(tx, ws, access!, b.id, true);
       const r = await lockRow(tx, e.id, b.attempt_id);
       if (r.deleted) return { ok: true };
-      await tx`update assess.attempts set deleted_at = now(), deleted_by = ${me.email}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${r.id}`;
-      await logRow(tx, e.id, r.id, "delete", "", { deleted: false }, { deleted: true }, me.email);
+      await dropRow(tx, e.id, r.id, me.email);
       return { ok: true, rev: await bump(tx, e.id, me.email), same: await tagsOf(tx, e.id) };
     },
   }),

@@ -5,7 +5,9 @@
 import { html, nothing } from "lit-html";
 import { noPicText } from "../core/nopic";
 import type { LeaveAsk } from "./dialog";
-import { openDialog, toast } from "./ui";
+import { ApiError } from "../core/api";
+import { refused } from "./save_state";
+import { ask, openDialog, toast } from "./ui";
 
 /** 보내기만 따로 주는 권한(DB 0046 의 영역 줄 homepage_push — 관리 › 계정·권한에서 켜고 끔). 원장 계정은 늘 됨. 메뉴가 아니다 */
 export const PUSH_AREA = "homepage_push";
@@ -18,12 +20,26 @@ const sendLeave = (busy: () => boolean) => (how: "close" | "move"): LeaveAsk | n
 
 /** 서버가 돌려주는 보내기 결과(받는 쪽 응답 중 화면에 쓰는 것만) */
 export interface PushOutcome { deduplicated?: boolean; review_url?: string | null }
-export interface AnalysisPushInfo { center: string; school: string; grade: string; year: number; semester: string; exam: string; subject: string; questions: number; comment: string }
+/** mark = 보낼 내용을 가르는 글(문항 · 총평). 답을 못 받은 뒤 고쳐 보내는지 보려고만 쓴다 */
+export interface AnalysisPushInfo { mark: string; center: string; school: string; grade: string; year: number; semester: string; exam: string; subject: string; questions: number; comment: string }
 
 const NOTE = "학생 개인정보와 비고는 포함되지 않습니다. 홈페이지 검토 대기로 등록됩니다.";
 const errText = (e: unknown): string => (e instanceof Error && e.message ? e.message : "보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
 const row = (k: string, v: unknown) => html`<tr><th style="width:96px;text-align:left;font-weight:600;color:var(--ink2);padding:var(--sp-1) var(--sp-2);border-right:1px solid var(--line2);border-bottom:1px solid var(--line2)">${k}</th><td style="padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--line2)">${v}</td></tr>`;
 const table = (rows: [string, unknown][]) => html`<div class="tbox"><table style="width:100%;border-collapse:collapse">${rows.map(([k, v]) => row(k, v))}</table></div>`;
+
+/** 답을 못 받은 보내기(시험마다 보낸 내용들 — 창을 닫았다 열어도 남는다). 같은 내용이면 보내기 번호가 같아 홈페이지가 하나로 받지만, 고쳐 보내면 번호가 달라 검토 대기에 둘이 된다 */
+const LOST = new Map<string, Set<string>>();
+/** 보내기 하나: 앞서 보낸 것의 답을 못 받았고 그 뒤 내용을 고쳤으면 먼저 묻는다(그만두면 null). 홈페이지가 답하고 받지 않은 것은 들어가지 않은 것 */
+async function sendOnce(key: string, mark: string, send: () => Promise<PushOutcome>): Promise<PushOutcome | null> {
+  const l = LOST.get(key);
+  if (l && !l.has(mark) && !(await ask("앞서 보낸 것이 들어갔을 수 있습니다",
+    "앞서 보낸 것은 답을 받지 못해 홈페이지에 들어갔는지 알 수 없습니다. 내용을 고쳐 다시 보내면 홈페이지 검토 대기에 둘이 될 수 있습니다. 홈페이지에서 먼저 확인해 주세요.", "그래도 보내기"))) return null;
+  try { const r = await send(); LOST.delete(key); return r; } catch (e) {
+    if (!refused(e) && !(e instanceof ApiError && ["homepage_rejected", "not_configured"].includes(e.code))) LOST.set(key, new Set([...(LOST.get(key) ?? []), mark]));
+    throw e;
+  }
+}
 
 /** 검토 링크는 http·https 주소만(javascript: · data: 등은 버린다 — 검수 M-2, 서버도 같은 검사) */
 export function safeHttpUrl(u: unknown): string | null {
@@ -50,7 +66,10 @@ export function openAnalysisPushModal(info: AnalysisPushInfo, send: () => Promis
     <div class="df"><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${busy} @click=${async () => {
         busy = true; err = ""; redraw();
-        try { done = await send(); toast(done.deduplicated ? "이미 보낸 분석입니다." : "홈페이지로 보냈습니다.", "ok"); } catch (e) { err = errText(e); toast(err, "bad"); }
+        try {
+          done = await sendOnce(JSON.stringify(["분석", info.center, info.school, info.grade, info.year, info.semester, info.exam, info.subject]), info.mark, send);
+          if (done) toast(done.deduplicated ? "이미 보낸 분석입니다." : "홈페이지로 보냈습니다.", "ok");
+        } catch (e) { err = errText(e); toast(err, "bad"); }
         busy = false; redraw();
       }}>${busy ? "보내는 중…" : "보내기"}</button></div>`, { leave: sendLeave(() => busy), lock: () => busy });
   void d;
@@ -100,8 +119,9 @@ export function openHonorsListPushModal(info: HonorsListInfo, send: (a: HonorsLi
         if (!can) return;
         busy = true; err = ""; redraw();
         try {
-          done = await send({ caption: caption.trim(), consent_checked: true });
-          toast(done.deduplicated ? "이미 보낸 명단입니다." : "홈페이지로 보냈습니다.", "ok");
+          const text = caption.trim();
+          done = await sendOnce(JSON.stringify(["명단", info.center, info.year, info.semester, info.exam, info.subject]), JSON.stringify([text, info.criteria, info.groups]), () => send({ caption: text, consent_checked: true }));
+          if (done) toast(done.deduplicated ? "이미 보낸 명단입니다." : "홈페이지로 보냈습니다.", "ok");
         } catch (e) { err = errText(e); toast(err, "bad"); }
         busy = false; redraw();
       }}>${busy ? "보내는 중…" : "보내기"}</button></div>`;
