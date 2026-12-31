@@ -97,7 +97,9 @@ test("H4: 원장 아닌 계정(관리 단계가 있어도)은 위 띠에 [관리
 
 test("H3: 홈 할 일은 할 수 있는 것만, 보기만(view)은 아래 '다른 분이 할 일(보기만)' — 숫자·갈 곳 그대로 · 할 일이 없으면 한 줄", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  const first = page.waitForResponse((r) => r.request().method() === "POST" && (r.request().postDataJSON() as J | null)?.action === "homeData"); // 로그인하면 먼저 뜨는 홈의 답까지 받고 떠난다 — 그 답이 오기 전에 돌아오면 같은 물음은 하나로 합쳐져(shared/core/api.ts) 아래 가짜 자료 대신 진짜 답이 보인다(바쁜 PC)
   await as(page, "owner@test.kr", "원장", "/#/weiz/students");
+  await first;
   await expect(page.locator('header.top a[aria-current="page"]')).toHaveText("학생"); // 학생 화면이 된 것을 본 뒤 홈으로 — 바로 돌아가면 느린 PC 에서 홈 자료를 새로 받지 않는다(아래와 같은 까닭)
   const it = (t: string) => ({ text: t, sub: "가상", go: { menu: "class", screen: "status", params: { term_id: 1 } } });
   const todo = (key: string, title: string, view?: true) => ({ key, title, total: 2, items: [it("가상줄1")], more: { menu: "class", screen: "status", params: { term_id: 1 } }, ...(view ? { view } : {}) });
