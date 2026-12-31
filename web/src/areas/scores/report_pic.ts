@@ -2,8 +2,8 @@
 //   그림은 원본 글자·표 대조(tests/e2e/mock_tokens.ts)에 들어가지 않는다. 색은 결과지 색 한 벌(print.css)만, 무늬 없음.
 import { nothing, svg, type SVGTemplateResult, type TemplateResult } from "lit-html";
 import { type AvgLine, type Calc, cutsPassed, isNum, type Num } from "../../shared/core/mock_calc";
+import { round1 } from "../../shared/core/round1";
 
-const R1 = (v: number) => Math.round(v * 10) / 10;
 const wide = (s: string, fs = 11) => [...s].reduce((a, c) => a + (c > "~" ? fs : c === " " ? fs * 0.3 : fs * 0.58), 0);
 const FRAME = "fill:var(--rp-max)";
 /** 평균 갈래 색: 전체 평균 = 중간 녹색, 학년 평균 = 차례 색 */
@@ -13,8 +13,8 @@ const avgCol = (labels: string[], label: string) => label === "전체 평균" ? 
 export function verdict(k: Calc, i: number, AVS: AvgLine[]): string {
   const r = k.rows[i];
   if (!isNum(r.conv)) return "";
-  const me = R1(r.conv), av = AVS.find((a) => isNum(a.A.ct)), { all, over, near } = cutsPassed(k, i);
-  const d = av ? R1(me - R1(av.A.ct as number)) : 0;
+  const me = round1(r.conv), av = AVS.find((a) => isNum(a.A.ct)), { all, over, near } = cutsPassed(k, i);
+  const d = av ? round1(me - round1(av.A.ct as number)) : 0;
   return [av ? (d === 0 ? `환산 총점이 ${av.label}과 같습니다` : `환산 총점이 ${av.label}보다 ${Math.abs(d).toFixed(1)}점 ${d > 0 ? "높습니다" : "낮습니다"}`) : "",
     all ? `합격 안전선 ${all}곳 가운데 ${over}곳을 ${near ? `넘었고 ${near}곳은 0.1점 미만 모자랍니다` : "넘었습니다"}` : ""].filter(Boolean).join("  ·  ");
 }
