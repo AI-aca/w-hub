@@ -49,7 +49,7 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
     { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: targetCell },
-    { key: "p", label: "생기부 점수", num: true, value: (r) => rank.get(r.track_id) ?? null,
+    { key: "p", label: "생기부 점수", num: true, high: true, value: (r) => rank.get(r.track_id) ?? null,
       cell: (r) => (scored(r) ? html`<b>${one(foPt(r.last!.total!))}</b>` : html`<span class="note">진단 전</span>`) },
     { key: "tb", label: TIE, value: (r) => (scored(r) ? foTie(r.tb_string ?? "") : null), cell: (r) => (scored(r) ? html`<span title=${tieTitle(r.tb_string ?? "")} style="white-space:nowrap">${foTie(r.tb_string ?? "")}</span>` : DASH) },
     // 이 학생 생기부가 맞는지(이름 · 학교)와 성적 주의는 다른 것이라 칸을 나눔(한 칸에 한 가지, 12-30)

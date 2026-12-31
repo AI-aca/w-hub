@@ -128,6 +128,8 @@ test("평가·경보 기준: 그 학년도 시험 전부 · 넣기 체크(점수
   // 다른 학기에서도 같은 목록 · 같은 체크
   await page.goto(`/#/weiz/${rules(S.t2)}`);
   await expect(rows.nth(3).locator("td").first()).not.toContainText("들어갑니다", LOAD);
+  // 이 학기가 시작하기 전에 본 시험은 그날이 든 학기 것(원장님 12-31 — 평가의 모의고사는 그 학기 기간 안에 본 것만)
+  await expect(rows.nth(0).locator("td").first()).toContainText("'가상 1학기' 평가에 들어갑니다(이 학기는 1월 1일부터)");
   await expect(ticks.nth(3), "들어가는 학기에서는 누를 수 있음").toBeEnabled();
   expect(await used(), "체크는 과정 것").toEqual([true, true, false, true]);
   expect(await rounds()).toEqual(["2026학년도 1회", "2026학년도 2회", "2026학년도 3회", "2026학년도 4회"]);

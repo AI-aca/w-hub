@@ -57,6 +57,8 @@ export interface Rec {
 export interface Review { student_id: string; subject_id: number; no: number; score: number | null; state: string }
 /** 시험 회차의 학생 값(lib/exam_calc.ts examOf): 'skip' = 빼기 회, null = 안 본 회 */
 export interface ExamIn { rounds: number[]; of: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number>; even?: number } | "skip" | null;
+  /** 이 학기 기간에 본 모의고사가 한 회도 없음 — 기록표 방식(빈 항목 0점)이어도 모의 몫을 빼고 셈(원장님 12-31) */
+  none?: boolean;
   /** 봤지만 환산 비율이 잘못돼 환산이 없는 회(비율 오류) */
   badOf?: (round: number, studentId: string) => boolean;
   /** 환산이 없는 회(수학을 아무도 넣기 전)의 과목 칸 100점 — mock_mode subject 만 읽는다 */
@@ -209,7 +211,7 @@ export function evaluate(inp: Input) {
       const c: Comp = {
         attendance: Math.max(0, 100 - pt.abs * abs - pt.late * late), textbook: Math.max(0, 100 - pt.book * book), attitude: Math.max(0, 100 - pt.beh * beh) /* 태도 지적은 횟수대로(원장님 확정 12-20 — 2회면 6점) */,
         homework: sheet || a.hw.length ? hwScore(a.hw, rules.hw_scale) : null, activity: byCount ? Math.min(100, pt.act * a.actCnt) : sheet || a.act.length ? gradeScore(a.act) : null, test: testV,
-        mock: bySubj ? subMock : n || (sheet && !bad) ? r.mock100 : null /* 비율 오류 회만 봤으면 0점이 아니라 모의 몫을 뺌 */,
+        mock: bySubj ? subMock : n || (sheet && !bad && !inp.exam.none) ? r.mock100 : null /* 학기에 시험이 없거나 비율 오류 회만 봤으면 0점이 아니라 모의 몫을 뺌 */,
         nt: a.nt, ded: 0, total: 0, actN: byCount ? a.actCnt : a.act.length, behN: beh, ...(car ? { car: { abs: car.abs, late: car.late, book: car.book, beh: car.beh } } : {}), off: [],
       };
       // 기록표 과목종합 = D×0.05 + F×0.05 + H×0.1 + S×0.15 + AD×0.05 + AG×0.25 + AJ×0.35 — 비율 합이 100 이고 뺀 항목이 없으면 같은 식·같은 차례
