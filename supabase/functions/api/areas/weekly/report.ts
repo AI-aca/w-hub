@@ -51,7 +51,7 @@ export default [
       const made = kIn == null || kIn < 1 ? null : await setOf(tx, t.id, kIn);
       if (made) return await setData(tx, ws, t, classId, made);
       const P = await termPre(tx, t), W = P.world;
-      // 리포트 기간(0044): 저장본이 없으면 3회씩(windowsOf · 3k-2~3k — 바꾸기 전과 같은 값), 있으면 그 기간의 회차
+      // 리포트 기간(0044): 저장본이 없으면 그 학기 시험을 회차 차례로 3회씩, 있으면 그 기간의 회차
       const TP = await termPeriods(tx, t.id, W.rounds, term?.ends_on ?? null), wins = TP.wins;
       const periods = TP.list.map((p) => ({ no: p.no, name: p.name, ids: p.ids, rounds: p.rounds, ver: p.ver }));
       const kwins = wins.filter((w) => w.k >= 1);
@@ -68,13 +68,13 @@ export default [
       if (!kwins.length) return { ok: true, wins: [], k: 0, win: null, students: [], reports: [], mockCount: W.rounds.length, periods, saved: TP.saved };
       const w = kwins.find((x) => x.k === kIn) ?? latestWin(kwins, W.rounds);
       const k = w.k, R = TP.roundsOf(k);
-      const RR = TP.saved ? R : undefined, pname = TP.saved ? TP.list.find((p) => p.no === k)?.name : undefined;
+      const pname = TP.saved ? TP.list.find((p) => p.no === k)?.name : undefined;
       const d = await evalData(tx, t.id, t.course_id, classId, { upto: w.upto, pre: P });
       const follows = await followsOf(tx, t.id) as unknown as { student_id: string; on_date: string; kind: string }[];
       const saved = new Map((await tx`select student_id, body from class.reports r where term_id = ${t.id} and k = ${k}
         and not exists (select 1 from class.report_sets s where s.term_id = r.term_id and s.no = r.k and s.deleted_at is not null)`).map((x) => [x.student_id as string, x.body as string])); // 삭제한(감춘) 리포트의 글이 같은 번호의 기간에 섞이지 않게
       const tch = await tchOf(tx, [t.id], classId, ...spanOf(kwins, w));
-      const reports = await reportsOf(tx, ws, { t, d, W, R, RR, k, pname, saved, tch, wins, follows });
+      const reports = await reportsOf(tx, ws, { t, d, W, R, k, pname, saved, tch, wins, follows });
       return {
         ok: true, wins: kwins, k, win: w, students: d.rows.map((r) => { const has = reports.some((x) => x.student_id === r.student_id); return { student_id: r.student_id, name: r.name, has, ...noneOf(W, R, r.student_id, has) }; }),
         reports, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, mockCount: W.rounds.length, periods, saved: TP.saved, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, ...badRounds(W, R),
