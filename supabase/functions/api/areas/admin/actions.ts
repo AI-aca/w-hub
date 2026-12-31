@@ -10,12 +10,12 @@ import { boolOpt, centerStamp, escLike, optPosInt, posInt, schoolStamp, sortInt,
 import { endSessions } from "../../lib/auth.ts";
 import { phoneIn } from "../../lib/contact.ts";
 import { idsNamed, namesIn } from "../../lib/log_names.ts";
+import { renameKids } from "../../lib/school_rename.ts";
 import adminAreas from "./areas.ts"; // 영역 열기·닫기(handler.ts 는 이 묶음 하나로 받는다)
 
 type B = Record<string, unknown>;
 const STATUS = ["approved", "pending", "blocked"] as const, ROLES = ["admin", "editor", "viewer"] as const;
-const STATUS_KO: Record<string, string> = { approved: "승인", pending: "승인 대기", blocked: "차단" };
-const ROLE_KO: Record<string, string> = { admin: "관리", editor: "입력", viewer: "열람" };
+const STATUS_KO: Record<string, string> = { approved: "승인", pending: "승인 대기", blocked: "차단" }, ROLE_KO: Record<string, string> = { admin: "관리", editor: "입력", viewer: "열람" };
 
 async function needWs(tx: Tx, raw: unknown): Promise<string> {
   if (typeof raw !== "string") fail("작업공간 형식이 올바르지 않습니다.");
@@ -283,7 +283,7 @@ export default [
                    values (${ws}, ${centerId}, ${name}, ${level}, ${sort}, ${active})`;
         }
       } catch (e) { dup(e, "같은 센터에 같은 이름의 학교가 이미 있습니다."); }
-      await log(tx, me.email, "학교 변경", { name, level, active }, ws);
+      await log(tx, me.email, "학교 변경", { name, level, active, ...(await renameKids(tx, ws, me.email, old as never, name, b)) }, ws); // 이름을 바꾸면 그 이름으로 적힌 학생도(한 번 묻고)
       return { ok: true };
     },
   }),

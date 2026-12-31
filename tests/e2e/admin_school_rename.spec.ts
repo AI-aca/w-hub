@@ -1,0 +1,52 @@
+// 관리 › 센터·학교·선생님(총괄 결정 12-31): 학교 이름을 바꾸면 그 이름으로 적힌 학생의 학교도 한 번 묻고 함께 · 센터의 '사용 중'을 끌 때 무엇이 안 보이는지 한 줄. 자료는 모두 가상
+import { mkdirSync } from "node:fs";
+import { expect, type Page, test } from "@playwright/test";
+import { call, OWNER, token, type J } from "./click_audit_seed";
+import { loginAs, prepare, resetDb } from "./fixtures";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/admin_school_rename`;
+const shot = async (page: Page, n: string) => { mkdirSync(OUT, { recursive: true }); for (const [w, h] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/${n}_${w}.png` }); } };
+const S: J = {};
+
+test("준비: 가상 센터 하나 · 학교 하나 · 그 학교로 적힌 학생 둘", async ({ request }) => {
+  S.tk = await token(request, OWNER.email, OWNER.name); S.ws = (await call(request, S.tk, "me")).workspaces[0].id;
+  const c = (a: string, b: J = {}) => call(request, S.tk, a, b, S.ws);
+  await c("centerSave", { name: "가상갑센터", sort: 90, active: true });
+  S.c = (await c("orgList")).centers.find((x: J) => x.name === "가상갑센터").id;
+  await c("schoolSave", { name: "가상옛길중", level: "중", center_id: S.c });
+  S.a = (await c("studentSave", { name: "가상하나", center_id: S.c, school_name: "가상옛길중" })).id;
+  await c("studentSave", { name: "가상둘째", center_id: S.c, school_name: "가상옛길중" });
+});
+
+test("학교 이름 고치기: 학생 수를 보이고 한 번 물음 → [취소]면 아무것도 안 바뀌고 쓴 이름이 남음 → [함께 바꾸기] → 학생 화면에 새 이름 · 센터 끄기는 한 줄 알림", async ({ page }) => {
+  await prepare(page); await page.goto("/"); await loginAs(page, OWNER.email, OWNER.name); await page.goto(`/#/${S.ws}/admin/org`);
+  const card = page.locator("[data-org=school]"), d = page.getByRole("dialog", { name: "학교 고치기" }), q = page.getByRole("dialog", { name: "학생의 학교도 함께 바꿀까요?" });
+  await card.getByRole("button", { name: "가상옛길중 고치기" }).click();
+  await d.getByLabel("이름 (40자까지)").fill("가상새길중");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(q).toContainText("학교가 '가상옛길중'으로 적힌 학생이 2명 있습니다. 학교 이름을 바꾸면 이 학생들의 학교도 '가상새길중'으로 바뀝니다.");
+  await shot(page, "01_묻기");
+  await q.getByRole("button", { name: "취소" }).click();
+  await expect(d.getByLabel("이름 (40자까지)")).toHaveValue("가상새길중");
+  await expect(card).toContainText("가상옛길중");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await q.getByRole("button", { name: "함께 바꾸기" }).click();
+  await expect(d).toHaveCount(0);
+  await expect(card).toContainText("가상새길중");
+  await page.goto(`/#/${S.ws}/students/${S.a}`);
+  await expect(page.locator(".main")).toContainText("가상새길중");
+  await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click();
+  await expect(page.getByRole("dialog", { name: "바뀐 내역" }).locator("tbody tr", { hasText: "학교 이름 함께 바꾸기" })).toContainText("가상옛길중 → 가상새길중");
+  await shot(page, "02_학생_바뀐내역");
+  await page.goto(`/#/${S.ws}/admin/org`);
+  await page.locator("[data-org=center]").getByRole("button", { name: "가상갑센터 고치기" }).click();
+  const c = page.getByRole("dialog", { name: "센터 고치기" }), off = c.getByTestId("center-off");
+  await expect(off).toHaveCount(0);
+  await c.getByText("사용 중", { exact: true }).click();
+  await expect(off).toContainText("자료는 그대로 남고, 다시 켜면 보입니다.");
+  await shot(page, "03_센터끄기");
+  await c.getByText("사용 중", { exact: true }).click();
+  await expect(off).toHaveCount(0);
+});

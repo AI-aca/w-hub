@@ -2,7 +2,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { stillLong } from "../../shared/ui/lenguard";
 import { failHere } from "../../shared/ui/net";
@@ -97,7 +97,15 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
     // 편집이면 연 때의 지문(stamp)을 같이 보낸다 — 그사이 바뀌었으면 덮지 않고 거절된다
     const body = { ...f, ...(kind === "staff" ? { subjects } : {}), stamp: cur ? cur.stamp : undefined };
     busy = true; err = null; changed = ""; redraw();
-    try { await api(action, body); toast("저장했습니다.", "ok"); close(); await loadOrg(app); if (kind === "center") await app.reloadMe(); }
+    try {
+      try { await api(action, body); }
+      catch (e) { // 학교 이름: 그 이름으로 적힌 학생이 있으면 서버가 준 글로 한 번 묻고 함께 바꾼다
+        if (!(e instanceof ApiError && e.code === "ask_records")) throw e;
+        if (!(await ask("학생의 학교도 함께 바꿀까요?", errMsg(e), "함께 바꾸기"))) { busy = false; redraw(); return; }
+        await api(action, { ...body, with_records: true });
+      }
+      toast("저장했습니다.", "ok"); close(); await loadOrg(app); if (kind === "center") await app.reloadMe();
+    }
     catch (e) {
       busy = false;
       if (isChanged(e)) { changed = errMsg(e); redraw(); showChanged("org-changed"); }
@@ -130,7 +138,8 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
           .value=${String(f.memo ?? "")} @input=${(e: Event) => { f.memo = (e.target as HTMLTextAreaElement).value; }}></textarea>${fieldMsg(err, "memo")}</label>` : nothing}
       ${kind !== "staff" ? inp("sort", "순서", "number") : nothing}
       <label class="fld"><span>사용</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" .checked=${f.active !== false}
-        @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>사용 중</span></label>
+        @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; redraw(); }}>사용 중</span></label>
+      ${kind === "center" && cur?.active && !f.active ? html`<p class="note full" role="status" data-testid="center-off" style="margin:0">'사용 중'을 끄면 이 센터는 고르는 칸에서 빠지고, 이 센터의 내신 성적과 기출 분석이 화면에 보이지 않습니다. 자료는 그대로 남고, 다시 켜면 보입니다.</p>` : nothing}
     </div></div>
     <div class="df"><button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`, { dirty: () => JSON.stringify(f) !== snap, leave: savingLeave(() => busy), lock: () => busy });
 }
