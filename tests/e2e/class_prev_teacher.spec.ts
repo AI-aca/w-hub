@@ -1,5 +1,5 @@
 // 앞 학기에만 맡은 선생님 · 회차 삭제(총괄 결정 12-31). 자료는 모두 지어낸 가상 자료.
-//   회차 삭제: 묻는 창에 복습 점수 몇 개의 날짜가 없어지는지 적음 · 값을 모두 비운 회차는 삭제됨
+//   회차 삭제: 복습 점수가 붙은 회차는 막고 까닭을 알림(점수가 본 날을 잃지 않게) · 값을 모두 비운 회차는 삭제됨
 //   앞 학기에만 맡은 선생님: 이 학기 시간표 · 주간 기록을 고칠 수 없고 까닭 한 줄이 보임 · 자기 학기는 그대로 · 어느 학기에도 칸이 없는 입력 계정은 제한 없음
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
@@ -52,7 +52,7 @@ test("준비: 학기 둘(앞 = 가상강사하나 · 뒤 = 가상강사둘) · �
   }
 });
 
-test("회차 삭제: 복습 점수가 붙은 회차는 창에 몇 개의 날짜가 없어지는지 적음 → 삭제 · 값을 모두 비운 회차도 삭제됨(복습 글 없음)", async ({ page, request }) => {
+test("회차 삭제: 복습 점수가 붙은 회차는 삭제되지 않고 까닭이 보임 · 값을 모두 비운 회차는 삭제됨", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url(S.t1, "detail"), 60_000);
   const open = async (label: string) => {
     await page.getByRole("button", { name: `${label} 날짜·시간 고치기` }).click(long);
@@ -64,16 +64,15 @@ test("회차 삭제: 복습 점수가 붙은 회차는 창에 몇 개의 날짜�
   const label = async (i: number) => (await all.nth(i).getAttribute("aria-label"))!.replace(/ 날짜·시간 고치기$/, "");
   const L1 = await label(0), L2 = await label(1);
   let ask = await open(L1);
-  await expect(ask).toContainText("복습 점수 2개의 날짜가 없어집니다(점수는 남습니다).", long);
+  await expect(ask).toContainText("성적(복습 테스트 포함)이 들어간 회차는 삭제되지 않습니다", long);
+  await ask.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(page.getByText("성적(복습 테스트 포함)이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요. 이 회차에 복습 테스트가 들어 있습니다(가상대수 1차 2명). 주간 기록에서 그 차수의 점수와 응시 표시를 비우세요.").first()).toBeVisible(long);
   for (const w of [1707, 1280] as const) await prPhoto(page, PR, `session-delete-review-${w}`, w);
-  await ask.getByRole("button", { name: "삭제", exact: true }).click();
-  await expect.poll(() => days(request), long).toEqual(["2026-03-14", "2026-03-21"]);
-  await expect(all).toHaveCount(2, long);
+  expect(await days(request)).toEqual(["2026-03-07", "2026-03-14", "2026-03-21"]);
+  await page.getByRole("dialog", { name: "회차 고치기" }).getByRole("button", { name: "취소", exact: true }).click();
   ask = await open(L2);
-  await expect(ask).toContainText("성적이 들어간 회차는 삭제되지 않습니다", long);
-  await expect(ask).not.toContainText("복습 점수");
   await ask.getByRole("button", { name: "삭제", exact: true }).click();
-  await expect.poll(() => days(request), "값을 모두 비운 회차").toEqual(["2026-03-21"]);
+  await expect.poll(() => days(request), "값을 모두 비운 회차").toEqual(["2026-03-07", "2026-03-21"]);
   const g = await call(request, "weekItemGrid", { term_id: S.t1, class_id: S.ga, subject_id: S.sub, item: "review" });
   expect((g.rows as J[]).map((r) => r.values[0]).filter((v) => v != null).sort(), "점수는 남음").toEqual([80, 81]);
 });

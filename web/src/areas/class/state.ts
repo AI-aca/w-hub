@@ -16,8 +16,7 @@ export interface Klass { id: number; course_id: number; name: string; short: str
 export interface Staff { id: string; name: string; title?: string; email: string | null; subjects: string[]; active: boolean; center_id: number | null }
 export interface Cell { class_id: number; subject_id: number | null; staff_id: string | null; note: string }
 export interface Slot { id: number; weekday: number; start_t: string; end_t: string; sort: number; ver: number; cells: Cell[] }
-export interface Session { id: number; on_date: string; start_t: string; end_t: string; kind: "class" | "holiday"; week_label: string; note: string; important: boolean; mock: boolean; ver: number; cells: Cell[];
-  /** 날짜가 이 회차에서 오는 복습 점수 수(0 이면 없음) — 회차를 삭제할 때 묻는 창에 적음 */ rev?: number }
+export interface Session { id: number; on_date: string; start_t: string; end_t: string; kind: "class" | "holiday"; week_label: string; note: string; important: boolean; mock: boolean; ver: number; cells: Cell[] }
 export interface Week { id: number; category: "수학" | "과학"; no: number; label: string }
 export interface Curr { week_id: number; subject_id: number; class_id: number; content: string; important: boolean; ver: number; updated_at: string }
 export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; /** 학기마다 정한 반 담임(0057). 줄이 없는 학기는 classes() 가 앞 학기 것을 이어받음 */ homerooms?: TermHome[]; staff: Staff[] }

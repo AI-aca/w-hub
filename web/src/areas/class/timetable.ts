@@ -97,13 +97,13 @@ function editCell(app: App, title: string, cur: Cell | undefined, classId: numbe
 
 /** 줄 삭제(시간대 · 회차): 창을 연 때 본 판을 보내, 그사이 다른 분이 시각이나 반 칸을 고쳤으면 서버가 지우지 않는다(409).
  *  그때는 창을 닫고 새로 받은 표를 보이며 까닭을 알린다 — 창은 옛 줄을 보이고 있어 남겨 두면 못 본 채 다시 누르게 됨 */
-async function delRow(app: App, action: "slotDelete" | "sessionDelete", id: number, seen: { ver?: number; rev?: number }, run: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined>, close: () => void): Promise<void> {
+async function delRow(app: App, action: "slotDelete" | "sessionDelete", id: number, ver: number | undefined, run: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined>, close: () => void): Promise<void> {
   const stale = (e: unknown): boolean => {
     if (!isCode(e, "conflict")) return false;
     close(); toast(errMsg(e), "bad"); // 곧바로(표를 새로 받기 전에) 알린다 — 늦으면 맨 위 실패 띠(net.ts 0.3초)가 같은 글을 또 알림
     return true;
   };
-  if (await run((sent) => call(app, action, { id, ...seen }, "삭제했습니다.", sent, stale))) close();
+  if (await run((sent) => call(app, action, { id, ver }, "삭제했습니다.", sent, stale))) close();
 }
 
 /** 이미 뒤바뀐 채 저장된 줄의 표시(시간 칸 아래) */
@@ -120,7 +120,7 @@ function editSlot(app: App, s: Slot | null): void {
     <label class="fld"><span>끝</span><input type="time" .value=${f.end_t} aria-invalid=${bad() ? "true" : "false"} aria-describedby=${bad() ? "tt-bad" : nothing} @input=${(e: Event) => { f.end_t = (e.target as HTMLInputElement).value; redraw(); }}>
       ${bad() ? html`<span class="note bad" id="tt-bad" role="alert">끝 시각은 시작 시각보다 늦어야 합니다.</span>` : nothing}</label>
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} ${delWhat(app, (base.row() ?? s).cells)}`, "삭제")) await delRow(app, "slotDelete", s.id, { ver: base.row()?.ver }, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} ${delWhat(app, (base.row() ?? s).cells)}`, "삭제")) await delRow(app, "slotDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => {
       const r = base.row() ?? s, at = (x: { weekday: number; start_t: string; end_t: string }) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`;
@@ -238,7 +238,7 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.important} @change=${(e: Event) => { f.important = (e.target as HTMLInputElement).checked; }}>달력에 ‘중요’ 딱지 붙이기</label>
     ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 보는 날</label>` : nothing}
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { const r = base.row() ?? s, rev = r.rev ?? 0; if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${delWhat(app, r.cells)}${rev ? ` 복습 점수 ${rev}개의 날짜가 없어집니다(점수는 남습니다).` : ""}${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제")) await delRow(app, "sessionDelete", s.id, { ver: base.row()?.ver, rev }, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${delWhat(app, (base.row() ?? s).cells)}${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적(복습 테스트 포함)이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제")) await delRow(app, "sessionDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => { if (L.stop()) return; const r = base.row() ?? s; if (r && !await moveOk(app, whenOf(r), whenOf(f), r.cells)) return; const v = base.row()?.ver; if (await saveSession(app, s, f, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }

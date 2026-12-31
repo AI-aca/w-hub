@@ -13,10 +13,10 @@ import { classHome, homeChange, homeTermOf, ownClass, putClassHome } from "../..
 import type { AreaAccess } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
+import { scoredIn } from "../../lib/week_fill.ts";
 import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, strIn } from "../../lib/util.ts";
-import { HAS_VAL } from "../../lib/week_fill.ts";
 import { logChanges, mustOwn, pickedTerm, refName, same, teacherScope } from "../../lib/class_change.ts";
 import { followDays, followed, holdCourse } from "../../lib/class_follow.ts";
 import { ready0060 } from "../../lib/class_sci.ts";
@@ -47,9 +47,8 @@ async function cellSave(tx: Tx, ws: string, me: Me, access: AreaAccess | null, t
       const f = body.from as Record<string, unknown>;
       if (CELL_FIELDS.some((k) => !same((before as unknown as Record<string, unknown>)[k], f[k]))) return { ok: true, conflict: true, cell: plain(before), ver: await curVer() };
     }
-    if (kind === "session" && (await tx`select 1 from class.records r where r.session_id = ${id} and r.class_id = ${classId} and ${HAS_VAL(tx)} limit 1`).length) {
-      fail(`${before.cls} 칸에 입력된 성적이 있어 비울 수 없습니다.`, 400, "has_records");
-    }
+    const hit = kind === "session" ? await scoredIn(tx, id, { only: classId }) : null;
+    if (hit) fail(`${before.cls} 칸에 입력된 성적이 있어 비울 수 없습니다.${hit.rev}`, 400, "has_records");
     if (kind === "slot") await tx`delete from class.slot_cells where slot_id = ${id} and class_id = ${classId}`;
     else await tx`delete from class.session_cells where session_id = ${id} and class_id = ${classId}`;
     const v = await ver();

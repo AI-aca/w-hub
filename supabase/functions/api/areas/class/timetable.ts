@@ -1,6 +1,7 @@
 // 수업: 학기 자료 한 번에 읽기 + 시간표(요약 = 요일 틀, 상세 = 날짜별 회차)
 import { followDays, followed, holdCourse } from "../../lib/class_follow.ts";
 import { weekNoFor } from "../../lib/week_no.ts";
+import { scoredIn } from "../../lib/week_fill.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
@@ -14,7 +15,6 @@ const DEL_STALE = "그사이 다른 분이 이 줄이나 반 칸을 고쳐 삭�
 /** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
 const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? 0 : numIn(v, what));
 import { type Change, diffs, logChanges, mustTeach, ownElse, same } from "../../lib/class_change.ts";
-import { HAS_VAL } from "../../lib/week_fill.ts";
 import { type Cell, cellChanges, cellsSnap, followWeek, mustOwnCells, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow, weekKey } from "../../lib/class_tt.ts";
 import cells from "./cells.ts";
 import { nextWait } from "./next.ts";
@@ -33,9 +33,6 @@ async function cellsOf(tx: Tx, ws: string, courseId: number, raw: unknown): Prom
   return out;
 }
 
-/** 날짜가 이 회차에서 오는 복습 점수(값이 있는 줄만) */
-const REV_ON = (tx: Tx) => tx`r.session_id is not null and (r.score is not null or r.state <> '응시')`;
-
 export async function termData(tx: Tx, termId: number) {
   const slots = await tx`select id::int as id, weekday, start_t, end_t, sort, ver from class.slots where term_id = ${termId} order by weekday = 0, weekday, start_t, sort, id`;
   const slotCells = await tx`select c.slot_id::int as slot_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id, c.note
@@ -49,13 +46,11 @@ export async function termData(tx: Tx, termId: number) {
                               from class.curriculum c join class.weeks w on w.id = c.week_id where w.term_id = ${termId}`;
   const events = await tx`select id::int as id, on_date::text as on_date, title, status, note, important, ver from calendar.events
                           where term_id = ${termId} order by on_date, id`;
-  // 회차에 붙은 복습 점수 수(회차를 삭제하면 이 점수들의 날짜가 없어진다 — 삭제 물음에 적음). 0 이면 칸을 더하지 않는다
-  const rev = new Map((await tx`select r.session_id::int as id, count(*)::int as n from class.review_scores r where r.term_id = ${termId} and ${REV_ON(tx)} group by 1`).map((r) => [r.id as number, r.n as number]));
   const [t] = await tx`select course_id::int as id from class.terms where id = ${termId}`;
   return {
     ok: true, same: await sameNames(tx, t.id as number), schools: await schoolNames(tx, t.id as number),
     slots: slots.map((s) => ({ ...s, cells: slotCells.filter((c) => c.slot_id === s.id) })),
-    sessions: sessions.map((s) => ({ ...s, cells: sessCells.filter((c) => c.session_id === s.id), ...(rev.has(s.id as number) ? { rev: rev.get(s.id as number) } : {}) })),
+    sessions: sessions.map((s) => ({ ...s, cells: sessCells.filter((c) => c.session_id === s.id) })),
     weeks, curriculum, events,
   };
 }
@@ -298,9 +293,8 @@ export default [
         }
         // 성적이 입력된 반의 칸은 지우지 않는다(칸을 지우면 그 칸의 성적도 지워지므로 막는다).
         const keep = cells.map((c) => c.class_id);
-        const [hit] = !given ? [] : await tx`select k.name from class.records r join class.classes k on k.id = r.class_id
-                               where r.session_id = ${id} and not (r.class_id = any(${keep})) and ${HAS_VAL(tx)} limit 1`;
-        if (hit) fail(`${hit.name} 칸에 입력된 성적이 있어 비우거나 휴강으로 바꿀 수 없습니다.`);
+        const hit = given ? await scoredIn(tx, id, { except: keep }) : null;
+        if (hit) fail(`${hit.name} 칸에 입력된 성적이 있어 비우거나 휴강으로 바꿀 수 없습니다.${hit.rev}`);
         await tx`update class.sessions set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${id}`;
         if (given) await tx`delete from class.session_cells where session_id = ${id} and not (class_id = any(${keep}))`;
       } else {
@@ -333,7 +327,7 @@ export default [
     },
   }),
 
-  /** 회차 삭제: id · ver(시간대 삭제와 같음) · rev(화면이 물을 때 본 복습 점수 수 — 다르면 409). 값을 모두 비운 기록 줄만 남았으면 삭제된다 */
+  /** 회차 삭제: id · ver(시간대 삭제와 같음). 값을 모두 비운 기록 줄만 남았으면 삭제된다 */
   defineAction({
     name: "sessionDelete", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
@@ -342,10 +336,9 @@ export default [
       // 회차 줄을 먼저 잠근다: 성적 칸 저장(recordSave·recordsPaste)도 이 줄을 잠그므로, 성적 확인과 지우기 사이에 성적이 들어와 함께 지워지지 않는다(D1).
       const [s] = await tx`select id, ver from class.sessions where id = ${numIn(body.id, "회차")} and term_id = ${t.id} for update`;
       if (!s) fail("없는 회차입니다.", 404, "not_found");
-      if ((await tx`select 1 from class.records r where r.session_id = ${s.id} and ${HAS_VAL(tx)} limit 1`).length) fail("성적이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요.");
+      const hit = await scoredIn(tx, Number(s.id));
+      if (hit) fail(`성적(복습 테스트 포함)이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요.${hit.rev}`);
       seenVer(s.ver, body.ver, DEL_STALE);
-      const [rv] = await tx`select count(*)::int as n from class.review_scores r where r.session_id = ${s.id} and ${REV_ON(tx)}`;
-      if (body.rev != null && numIn(body.rev, "화면이 본 복습 점수 수", 0) !== rv.n) fail(`그사이 이 회차의 복습 점수가 바뀌어(지금 ${rv.n}개) 삭제하지 않았습니다. 다시 확인하고 삭제해 주세요.`, 409, "conflict");
       const was = await sessionRow(tx, s.id as number), wasCells = await cellsSnap(tx, "session", s.id as number);
       const [r] = await tx`delete from class.sessions where id = ${s.id} returning id, on_date::text as on_date`;
       const base = { course_id: t.course_id, term_id: t.id, session_id: Number(s.id) };
