@@ -8,7 +8,7 @@ import { prPhoto } from "./pr_photo";
 import { seedTermMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
-const PR = 0, S: J = {}, OWNER = "owner@test.kr", LOAD = { timeout: 45_000 }, shot = shooter("report_make");
+const PR = 943, S: J = {}, OWNER = "owner@test.kr", LOAD = { timeout: 45_000 }, shot = shooter("report_make");
 const call = (rq: APIRequestContext, a: string, b: J = {}) => apiCall(rq, a, b, S.owner, "weiz");
 const KIDS = ["가상범위일", "가상범위이", "가상범위삼", "가상범위사"]; // 앞의 둘 = 가반, 뒤의 둘 = 나반
 const list = (page: Page) => page.getByRole("table", { name: "만든 리포트 목록" }), row = (page: Page, name: string) => list(page).locator("tbody tr").filter({ has: page.getByRole("link", { name, exact: true }) });
