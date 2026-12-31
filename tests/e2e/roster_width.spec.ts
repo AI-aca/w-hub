@@ -115,7 +115,7 @@ test("그만둔 학생의 [다시 수강]: 1280 에서도 단추가 칸을 넘�
     });
     expect.soft(await lines("가상폭02 그만둔 날 고치기"), `${w}: [날짜 고치기]`).toEqual(px < 1600 ? ["날짜", "고치기"] : ["날짜고치기"]);
     expect.soft(await lines("반 옮기기·쉬기: 가상폭03"), `${w}: [옮기기·쉬기]`).toEqual(px < 1600 ? ["옮기기·", "쉬기"] : ["옮기기·쉬기"]);
-    if (!wide && px !== 1366 && px !== 1440) await prPhoto(page, 0, `quit-row-${px}`, px as 1280 | 1707);
+    if (!wide && px !== 1366 && px !== 1440) await prPhoto(page, 952, `quit-row-${px}`, px as 1280 | 1707);
     expect.soft(m.over, `${w}: 표가 상자를 넘은 폭`).toBeLessThanOrEqual(1);
     expect.soft(m.memo, `${w}: 메모 칸과 상태 칸 사이`).toBeGreaterThanOrEqual(0);
     expect.soft(m.text, `${w}: 글이 상태 칸 안`).toBe(true);
