@@ -3,9 +3,10 @@
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
-import { watch } from "./race.ts";
+import { race, same, watch } from "./race.ts";
 import { type See, seeScreen } from "../../supabase/functions/api/lib/ask_find.ts";
-import { aim, screenAsk, spots } from "../../supabase/functions/api/lib/ask_open.ts";
+import { givenOf, hideNames, spots } from "../../supabase/functions/api/lib/ask_names.ts";
+import { aim, plain, screenAsk } from "../../supabase/functions/api/lib/ask_open.ts";
 import { ASK_MENUS, ASK_SCREENS } from "../../supabase/functions/api/lib/ask_screens.ts";
 import { sha256 } from "../../supabase/functions/api/lib/util.ts";
 
@@ -44,11 +45,25 @@ Deno.test("화면 열기: 물음 295줄에 여는 말을 붙여도 틀린 화면
 
 Deno.test("이름 찾기: 낱말 앞에서만 · 긴 이름 먼저 · 흔한 말과 같은 이름은 '학생'이 붙을 때만, 애매하면 틀림없음이 아님", () => {
   const names = ["가상민준", "가상민", "김하", "하나", "이 하나"];
-  const got = (q: string) => spots(q, names).map((x) => x.full + (x.firm ? "" : "?"));
+  const got = (q: string) => spots(q, names, plain(q)).map((x) => x.name + x.tag + (x.firm ? "" : "?"));
   eq(["가상민준 생기부", "가상민준이 자소서", "가상민준2 찾아줘", "가상민준 (가상중 · 2) 내신", "가상민의 내신"].map(got), [["가상민준"], ["가상민준"], ["가상민준2"], ["가상민준(가상중·2)"], ["가상민"]]);
   eq(["가상민서 생기부", "새가상민준 생기부", "하나 더 넣기", "문제 이 하나 더"].map(got), [[], [], [], []], "다른 이름의 앞부분 · 낱말 가운데 · 흔한 말");
   eq(["가상민준생기부 열어줘", "김하은 내신", "가상민준3월 모의고사"].map(got), [["가상민준?"], ["김하?"], ["가상민준?"]], "붙여 쓴 말 · 두 글자 이름 + 조사 같은 글자는 바로 열지 않음");
   eq([got("하나 학생 찾아줘"), got("하나"), got("가상민준이랑 가상민 비교")], [["하나"], ["하나"], ["가상민준", "가상민"]]);
+});
+
+Deno.test("성을 뺀 이름: 조사를 떼고 찾음, 한 글자 이름은 온 이름으로만, 다른 낱말과 겹치면 '학생'이 붙을 때만(그때도 틀림없음이 아님)", () => {
+  const names = ["가민준", "다서연", "라솔", "마하나", "바지원", "사우리", "남궁도현", "아가을"];
+  const got = (q: string) => spots(q, names, plain(q)).map((x) => x.name + x.tag + (x.firm ? "" : "?"));
+  eq(["가민준", "남궁도현", "라솔", "김", "Kim Lee"].map(givenOf), ["민준", "도현", "", "", ""]);
+  for (const t of ["", "이", "이가", "이는", "가", "는", "야", "아", "이의", "이한테", "이랑", " 학생", "이 학생"]) eq(got(`민준${t} 생기부 보여줘`), ["민준"], `민준${t}`);
+  eq([got("도현이 내신"), got("민준2 내신"), got("민준 (가상중) 내신"), got("민준이랑 서연이 비교")], [["도현"], ["민준2"], ["민준(가상중)"], ["민준", "서연"]]);
+  eq(["솔이 생기부 보여줘", "솔 생기부", "라솔 생기부"].map(got), [[], [], ["라솔"]], "한 글자로는 찾지 않음");
+  eq(["민준서 생기부", "이민준 생기부", "민준생기부"].map(got), [[], [], []], "다른 이름의 앞 · 뒤, 붙여 쓴 말");
+  eq(["하나 더 넣기", "하나만 보여줘", "지원 학교 목록 보여줘", "지원 보여줘", "가을 학기 시간표 보여줘", "우리 학생 명단 보여줘", "지원 학생들 목록"].map(got), [[], [], [], [], [], [], []], "보통 말로 쓴 때");
+  eq(["하나 학생 생기부 보여줘", "지원 학생 찾아줘", "가을 학생 내신"].map(got), [["하나?"], ["지원?"], ["가을?"]]);
+  eq(hideNames("민준이 가 민준 솔이 하나 더 지원 학교 라솔 도현", names), "[이름]이 [이름] 솔이 하나 더 지원 학교 [이름] [이름]", "가릴 때도 같은 이름을 가림(보통 말은 그대로)");
+  eq(hideNames("가-나 (다) [라 물음", ["가-나", "(다)", "[라", "마\\바", "사.*"]), "[이름] [이름] [이름] 물음", "이름에 기호가 있어도");
 });
 
 Deno.test("그 학생의 어느 화면인가: 생기부 결과표 · 근거 · 성적표, 갈리는 말은 여럿, 하는 법 · 바꾸는 말은 안내로", () => {
@@ -70,6 +85,7 @@ Deno.test({ name: "서버: 학생 이름 + 화면 — 볼 수 있는 학생만, 
   };
   const links = (r: J) => r.students.map((s: J) => `${s.name} ${s.at}`);
   const was = await sql`select workspace_id, area, ready from core.workspace_areas`, wasSet = await sql`select key, value from core.settings where key in ('ask_ai', 'gemini_key', 'gemini_model')`;
+  const [{ last }] = await sql`select coalesce(max(id), 0)::int as last from core.ask_misses`;
   const real = globalThis.fetch;
   let ai = 0;
   globalThis.fetch = ((u: string | URL | Request, init?: RequestInit) => { if (String(u).includes("generativelanguage")) { ai++; return Promise.resolve(new Response("{}", { status: 400 })); } return real(u, init); }) as typeof fetch;
@@ -81,6 +97,7 @@ Deno.test({ name: "서버: 학생 이름 + 화면 — 볼 수 있는 학생만, 
     const kid = async (key: string, name: string, center: number | null, school: string, more: J = {}, ws = "weiz") =>
       S[key] = (await sql`insert into people.students ${sql({ workspace_id: ws, name, center_id: center, school_name: school, entry_year: 2025, created_by: "asko-test", ...more })} returning id::text as id`)[0].id;
     await kid("one", "가상도윤하", c1, "가상일중"); await kid("far", "가상도윤먼", c2, "가상이중"); await kid("hid", "가상도윤멀", c2, "가상이중"); await kid("t1", "가상서윤", c1, "가상일중"); await kid("t2", "가상서윤", c1, "가상이중"); await kid("b", "가상도윤비", null, "가상삼중", {}, "yonsei");
+    await kid("m1", "가민준", c1, "가상일중"); await kid("m2", "나민준", c2, "가상이중"); await kid("sy", "다서연", c1, "가상일중"); await kid("sol", "라솔", c1, "가상일중"); await kid("jw", "바지원", c1, "가상일중");
     await kid("old", "가상도윤하", c1, "가상일중", { status: "archived", name_no: 1 });
     await sql`insert into people.merge_queue (workspace_id, source, source_key, status, payload) values ('weiz', 'asko-test', 'x', 'done', ${sql.json({ decision: { archived: S.old } })})`;
     for (const k of ["one", "far", "t1"]) await sql`insert into people.student_tracks (student_id, track, school_year) values (${S[k]}, 'sci', 2028)`;
@@ -117,6 +134,19 @@ Deno.test({ name: "서버: 학생 이름 + 화면 — 볼 수 있는 학생만, 
       for (const q of ["가상도윤하생기부 열어줘", "가상도윤하 생기부 급식비 보여줘", "가상도윤하 가상도윤먼 생기부 보여줘"]) { const r = await ask("owner", q); eq(r.open, "", q); ok(r.students.length > 0, q); }
     });
 
+    await t.step("성을 뺀 이름: 볼 수 있는 학생 가운데 하나면 열고, 여럿이면 고르게", async () => {
+      eq([(await ask("owner", "서연이 생기부 보여줘")).open, (await ask("owner", "서연이 찾아줘")).open], [`#/weiz/record/${S.sy}`, `#/weiz/students/${S.sy}`]);
+      const two = await ask("owner", "민준이 내신 보여줘");
+      eq([two.kind, two.open, links(two)], ["student", "", ["가민준 내신", "나민준 내신"]]);
+      eq((await ask("owner", "가상이중 민준이 내신 보여줘")).open, `#/weiz/naesin/${S.m2}`, "학교로 가름");
+      const one = await ask("c1", "민준이 모의고사 보여줘");
+      eq([one.open, links(one)], [`#/weiz/mock/${S.m1}`, ["가민준 모의고사"]], "다른 센터의 같은 이름은 있다고 알리지 않음");
+      eq(await ask("none", "서연이 생기부 보여줘"), await ask("none", "서윤이 생기부 보여줘"), "볼 수 없는 학생 = 없는 학생");
+      const jw = await ask("owner", "지원 학생 찾아줘");
+      eq([jw.open, links(jw)], ["", ["바지원 학생 정보"]], "보통 말과 겹치면 열지 않고 보이기만");
+      eq([(await ask("owner", "지원 학교 목록 보여줘")).students, (await ask("owner", "솔이 생기부 보여줘")).students], [[], []]);
+    });
+
     await t.step("하는 법 · 바꾸는 말은 안내로 답하고, 그 학생으로 가는 줄을 곁들임(바꾸는 명령은 없음)", async () => {
       const r = await ask("owner", "가상도윤하 모의고사 점수 잘못 넣은 것 되돌리기");
       eq([r.kind, r.guide.key, r.open, links(r)], ["guide", "m-undo", "", ["가상도윤하 모의고사"]]);
@@ -125,9 +155,9 @@ Deno.test({ name: "서버: 학생 이름 + 화면 — 볼 수 있는 학생만, 
     });
 
     await t.step("볼 수 없는 학생 = 없는 학생(응답 전체가 같음), 볼 수 없는 화면 = 모르는 화면", async () => {
-      const same = async (who: string, name: string, tail: string, ws = "weiz") => eq(await ask(who, `${name}${tail}`, ws), await ask(who, `가상도윤걀${tail}`, ws), `${who} ${name}${tail}`);
+      const alike = async (who: string, name: string, tail: string, ws = "weiz") => eq(await ask(who, `${name}${tail}`, ws), await ask(who, `가상도윤걀${tail}`, ws), `${who} ${name}${tail}`);
       for (const tail of [" 생기부 보여줘", " 찾아줘", " 점수"]) {
-        await same("c1", "가상도윤멀", tail); await same("none", "가상도윤하", tail); await same("adm", "가상도윤멀", tail); await same("adm", "가상도윤먼", tail); await same("owner", "가상도윤비", tail);
+        await alike("c1", "가상도윤멀", tail); await alike("none", "가상도윤하", tail); await alike("adm", "가상도윤멀", tail); await alike("adm", "가상도윤먼", tail); await alike("owner", "가상도윤비", tail);
       }
       eq((await ask("c1", "가상도윤하 모의고사 보여줘")).open, `#/weiz/mock/${S.one}`);
       const hid = await ask("c1", "가상도윤하 내신 보여줘"), odd = await ask("c1", "가상도윤하 급식비 보여줘"), far = await ask("c1", "가상도윤하 생기부 보여줘");
@@ -145,8 +175,30 @@ Deno.test({ name: "서버: 학생 이름 + 화면 — 볼 수 있는 학생만, 
       await ask("owner", "가상도윤하 급식비"); await ask("owner", "가상서윤 차량 운행표");
       eq([ai, (await sql`select count(*)::int as c from core.audit_log where email like 'asko-%'`)[0].c], [n, c]);
     });
+    await t.step("못 찾은 물음: 이름 · 숫자 · 메일을 가려 날짜만 남김, 같은 날 같은 물음은 한 줄, 90일 지난 줄은 지움, 답한 물음과 볼 수 없는 것을 물은 때는 남기지 않음", async () => {
+      await sql`delete from core.ask_misses where id > ${last}`;
+      const rows = async () => (await sql`select workspace_id as ws, menu, kind, q from core.ask_misses where id > ${last} order by id`).map((r) => ({ ...r }));
+      await sql`insert into core.ask_misses (workspace_id, day, kind, q) values ('weiz', (now() at time zone 'Asia/Seoul')::date - 91, 'none', '가상 옛 물음'), ('weiz', (now() at time zone 'Asia/Seoul')::date - 90, 'none', '가상 남을 물음')`;
+      await ask("none", "가상도윤하 가상 도윤멀 010-1234-5678 a@test.kr 12번 차량 운행표", "weiz", { menu: "mock" });
+      await ask("none", "가상도윤하 가상 도윤멀 010-1234-5678 a@test.kr 12번 차량 운행표", "weiz", { menu: "class" });
+      await ask("owner", "가상도윤비 급식비", "weiz", { menu: "없는메뉴" }); // 다른 작업공간 학생의 이름도 가린다
+      await ask("owner", "가상도윤하 급식비"); await ask("none", "서연이 급식비");
+      eq(await rows(), [{ ws: "weiz", menu: "", kind: "none", q: "가상 남을 물음" }, { ws: "weiz", menu: "mock", kind: "none", q: "[이름] [이름] [숫자] [메일] [숫자]번 차량 운행표" }, { ws: "weiz", menu: "", kind: "none", q: "[이름] 급식비" }, { ws: "weiz", menu: "", kind: "none", q: "[이름]이 급식비" }]);
+      const n = (await rows()).length;
+      for (const [who, q] of [["owner", "가상도윤하 생기부 보여줘"], ["owner", "내신 우수자 명단 열어줘"], ["owner", "잘못 넣은 모의고사 점수 되돌리기"], ["none", "모의고사 만점 배점 고치기"]]) await ask(who, q);
+      eq((await rows()).length, n, "답했거나 볼 수 없는 것을 물은 때");
+      const cols = (await sql`select column_name as c from information_schema.columns where table_schema = 'core' and table_name = 'ask_misses' order by 1`).map((r) => r.c);
+      eq(cols, ["day", "id", "kind", "menu", "q", "workspace_id"], "누가 · 몇 시에를 적는 칸이 없음");
+      await race(["guideAsk"], { statuses: Array(6).fill(200), calls: same(6, async () => ({ status: 200, json: await ask("none", "가상 동시 차량 운행표") })) });
+      eq((await rows()).filter((r) => r.q === "가상 동시 차량 운행표").length, 1, "같은 순간 여섯 번도 한 줄");
+      await sql`insert into core.ask_misses (workspace_id, kind, q) select 'weiz', 'none', '가상 한도 ' || i from generate_series(1, 500) i`;
+      await ask("none", "가상 넘침 차량 운행표");
+      eq((await rows()).some((r) => r.q.includes("넘침")), false, "하루 500줄까지");
+      await sql.unsafe(read("supabase/migrations/0062_ask_misses.sql")); // 두 번 실행해도 같다
+    });
   } finally {
     globalThis.fetch = real;
+    await sql`delete from core.ask_misses where id > ${last}`;
     await sql`delete from core.audit_log where email like 'asko-%@test.kr'`;
     await sql`delete from people.merge_queue where source = 'asko-test'`;
     await sql`delete from admission.diagnoses where student_id in (select id from people.students where created_by = 'asko-test')`;
