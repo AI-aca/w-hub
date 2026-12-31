@@ -11,7 +11,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { blankLast } from "../../shared/core/blank_last";
-import { focusPick } from "../../shared/core/class_focus";
+import { FOCUS_N, focusPick } from "../../shared/core/class_focus";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { downloadXlsx, numFmt } from "../../shared/core/xlsx";
@@ -149,7 +149,8 @@ function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: str
 /** 관리 대상 칸에 적는 까닭(관리 대상 표의 종류와 같은 말 — care.ts KIND) */
 /** 합격선과의 차이: 숫자면 '점'까지('+3.2점'), 글이면 그대로('0.1 미만 모자람') */
 const gapPt = (m: number | null | undefined): string => lineGap(m ?? null).replace(/\d$/, "$&점");
-const LOW5 = "반에서 아래 5명";
+/** 반이 5명 이하이면 반 평균보다 낮은 학생만 고르므로(class_focus.ts focusPick) 글도 그렇게 적는다. n = 성적 기록이 있는 학생 수 */
+const lowWord = (n: number): string => n > FOCUS_N ? "반에서 아래 5명" : "반 평균보다 낮음";
 /** 반 명단 칸(화면 표 · 엑셀 같은 칸) */
 type Col = { k: string; l: string; v: (r: EvRow) => number | string | null; num?: boolean };
 /** 이 학생들의 최근 모의고사 평균에 든 회의 만점: '200점', 회마다 다르면 '만점 200 · 186.7' */
@@ -177,9 +178,9 @@ function sorted(d: EvResp, cols: Col[]): EvRow[] {
 }
 /** 엑셀: 시트 하나(머리 한 줄 + 학생 줄). 1지망 판단은 학교 · 판단 · 안전선과의 차이 세 칸으로 나눔 */
 function exportDash(d: EvResp, cname: string): void {
-  const cols = colsOf(d).filter((c) => c.k !== "h1"), low = new Set(focusPick(d.rows.filter((r) => r.final != null && !noRec(r))).map((r) => r.student_id));
+  const cols = colsOf(d).filter((c) => c.k !== "h1"), has = d.rows.filter((r) => r.final != null && !noRec(r)), low = new Set(focusPick(has).map((r) => r.student_id));
   const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : c.k === "final" && noRec(r) ? "기록 없음" : v ?? ""; }),
-    r.hope1 || "", r.h1?.pv ?? "", numFmt(r.h1?.m ?? null, `0.${"0".repeat(gapDigits(r.h1?.m ?? 0))}`), low.has(r.student_id) ? LOW5 : ""]);
+    r.hope1 || "", r.h1?.pv ?? "", numFmt(r.h1?.m ?? null, `0.${"0".repeat(gapDigits(r.h1?.m ?? 0))}`), low.has(r.student_id) ? lowWord(has.length) : ""]);
   // 파일 이름 날짜 = 실전특강 화면의 오늘(class/state today — PR 316 에서 한국 날짜 kstDay 로 바뀜)
   downloadXlsx(`실전특강_평가_${cname.replace(/[\\/:*?"<>|]/g, " ").trim()}_${today().replace(/-/g, "")}.xlsx`,
     [{ name: cname.slice(0, 30) || "반 명단", head: 1, rows: [[...cols.map((c) => c.l), "1지망", "1지망 판단", "합격선과 차이", "관리 대상"], ...rows] }]);
@@ -229,7 +230,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     <tbody>${rows.map((r) => html`<tr class=${r.student_id === pick ? "pick" : ""} data-sid=${r.student_id}>${cols.map((c) => {
       const v = c.v(r);
       if (c.k === "name") return html`<td class="l"><b>${inRow(r)}</b></td>`;
-      if (c.k === "sch") return html`${schoolTd(r.student_id)}<td class="c ev-w">${see(r)}</td><td class="c ev-w">${fset.has(r.student_id) ? html`<a class="lnk" href=${careHref(app, "class", cls, "all", null, r.student_id)} aria-label=${`${r.name} 관리 대상으로`}>${LOW5}</a>` : "-"}</td>`;
+      if (c.k === "sch") return html`${schoolTd(r.student_id)}<td class="c ev-w">${see(r)}</td><td class="c ev-w">${fset.has(r.student_id) ? html`<a class="lnk" href=${careHref(app, "class", cls, "all", null, r.student_id)} aria-label=${`${r.name} 관리 대상으로`}>${lowWord(list.length)}</a>` : "-"}</td>`;
       if (c.k === "rank") return html`<td class="num">${v ?? html`<span class="note">-</span>`}</td>`;
       if (c.k === "final" && noRec(r)) return html`<td class="num"><span class="note">기록 없음</span></td>`;
       if (c.k === "h1") return html`<td style="white-space:nowrap">${h1(r)}</td>`;
