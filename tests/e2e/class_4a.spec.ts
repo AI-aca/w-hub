@@ -102,7 +102,7 @@ test("시간표: 반 칸은 칸 저장(학기 전체를 다시 받지 않음 —
   await expect.poll(() => terms(n0), { message: "충돌 뒤 학기 다시 받기 한 번" }).toBe(1);
   expect(got.slice(n0).find((b) => b.action === "slotCellSave")).toMatchObject({ field: "note", value: "보강 안내", from: "" });
 
-  await page.getByRole("tab", { name: "날짜별 회차" }).click();
+  await page.getByRole("tab", { name: "날짜별 수업" }).click();
   await page.locator("table.tt tbody tr").first().locator("td").nth(3).click();
   const n1 = got.length;
   await dlg(page).getByLabel("선생님").selectOption({ label: "가상강사이" });
@@ -211,7 +211,7 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   await owner(page, "setup");
   const card = page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) });
   await card.getByRole("button", { name: "A반 고치기" }).click();
-  await dlg(page).getByLabel(/약어/).fill("A");
+  await dlg(page).getByLabel(/짧은 이름/).fill("A");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
   await expect(card.locator("tbody tr", { hasText: "A반" }).locator("td").nth(1)).toHaveText("A"); // 짧은 이름 칸

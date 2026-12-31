@@ -1,7 +1,7 @@
 // 실전특강 › 평가 › 관리 대상(짜임 글 2절 5번 · 4-2, 총괄 승인 12-20): 옛 집중관리(반별 하위 5명 · 교사별 과목 하위 3명)와 과목 경보를 한 표로.
-//   묶음 반별 = 반 하위 5명 + 그 반 경보(담임이 봄) · 강사별 = 맡은 반·과목 하위 3명 + 그 강사 경보. 상태(처리할 것 · 조치 완료 · 전체)로 거름.
-//   점수는 [반 명단]과 같다(학기 처음 ~ 오늘 — 원장님 12-31, 전에는 리포트 차수로 끊어 두 화면의 하위 5명이 달랐다). 조치 기록도 학기 처음 ~ 오늘을 센다.
-//   하는 일은 줄의 [기록 남기기] 하나(조치 기록 — followup.ts openFu). 서버는 그대로(focusData · alertsTerm — 숫자는 옛 두 화면과 같음).
+//   묶음 반별 = 반 하위 5명 + 그 반 경보(담임이 봄) · 강사별 = 맡은 반·과목 하위 3명 + 그 강사 경보. 상태(처리할 것 · 조치함 · 전체)로 거름.
+//   점수는 [반별 성적]과 같다(학기 처음 ~ 오늘 — 원장님 12-31, 전에는 리포트 차수로 끊어 두 화면의 하위 5명이 달랐다). 조치 기록도 학기 처음 ~ 오늘을 센다.
+//   하는 일은 줄의 [조치 기록 쓰기] 하나(조치 기록 — followup.ts openFu). 서버는 그대로(focusData · alertsTerm — 숫자는 옛 두 화면과 같음).
 // 주소: #/<ws>/class/<학기>/care/<class|teacher>/<반 id | 강사 id | all>?f=<open|done|all>. 옛 focus · alerts 주소는 view.ts 가 이리로 바꿔 적는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -14,14 +14,14 @@ import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { f1, sg } from "./evaltext";
+import { f1 } from "./evaltext";
 import { type Fu, fuDirty, fuRefocus, md, openFu, recentLogs } from "./followup";
 import { classes, className, dupName, metaDirty, S, staffName, subjName, subjects } from "./state";
 import { kidCol, schoolLead, schoolTd } from "./kid_name";
 import { type ColSort, colSorted, colTh } from "./col_sort";
 import { condRow, classCond, dashPart, onPicked } from "./cond";
 import { weeklyDirty } from "./week_state";
-import { type Alert, isOpen, stChip } from "./alerts";
+import { type Alert, isOpen, stChip, stText } from "./alerts";
 import { EV } from "../../shared/core/class_words";
 import { SEL_FIT } from "./syllabus";
 
@@ -40,7 +40,7 @@ interface Row {
   why: string; date: string; score: number | null; avg: number | null; logs: Fu[]; st: "over" | "wait" | "pend" | "late" | "done";
   chip: TemplateResult; fu: { from: string; alert_key?: string; win?: { from: string; to: string; logs: number } };
 }
-const KIND: Record<Row["kind"], string> = { low5: "반 하위 5", low3: "과목 하위 3", alert: "경보" };
+const KIND: Record<Row["kind"], string> = { low5: "반에서 아래 5명", low3: "과목에서 아래 3명", alert: "경보" };
 const RANK: Record<Row["st"], number> = { over: 0, wait: 1, pend: 2, late: 3, done: 4 };
 const open = (r: Row) => r.st === "over" || r.st === "wait" || r.st === "pend";
 
@@ -75,12 +75,12 @@ export function careData(app: App): { f: FResp; a: AResp } | null {
 /** 모든 줄(거르기 전) */
 function allRows(d: { f: FResp; a: AResp }): Row[] {
   const { f, a } = d, out: Row[] = [];
-  const pend = (n: number) => n ? html`<span class="chip ok">조치 ${n}건</span>` : html`<span class="chip bad">미조치</span>`;
+  const pend = (n: number) => n ? html`<span class="chip ok">조치함 · ${n}건</span>` : html`<span class="chip bad">조치 전</span>`;
   for (const c of f.classes) {
     for (const r of c.focus) {
       const logs = f.follows.filter((x) => x.student_id === r.student_id);
       out.push({ kind: "low5", student_id: r.student_id, name: r.name, class_id: c.id, subject_id: null, staff_id: c.homeroom_staff_id, score: r.score, avg: r.avg, logs,
-        st: logs.length ? "done" : "pend", chip: pend(logs.length), fu: { from: f.win.from, win: { from: f.win.from, to: f.win.to, logs: logs.length } }, date: "-", why: `취약 과목 ${subjName(r.weak ?? null) || "-"}` });
+        st: logs.length ? "done" : "pend", chip: pend(logs.length), fu: { from: f.win.from, win: { from: f.win.from, to: f.win.to, logs: logs.length } }, date: "-", why: `가장 낮은 과목 ${subjName(r.weak ?? null) || "-"}` });
     }
     for (const s of c.subjects) for (const r of s.items) {
       const logs = f.follows.filter((x) => x.student_id === r.student_id && x.subject_id === s.subject_id);
@@ -121,11 +121,11 @@ function readPick(d: { f: FResp; a: AResp } | null, parts: string[]): { by: By; 
 export const careHref = (app: App, by: By, pick: string, f: St = "open", s = ""): string =>
   `${href(app.ws, "class", String(S.termId), "care", by, pick)}?${new URLSearchParams({ f, ...(s ? { s } : {}) })}`;
 
-/** 평가 보기 탭(반 명단 · 합친 석차 · 관리 대상) — 조건 줄 맨 앞(주간 기록 보기 탭과 같은 자리) */
+/** 평가 보기 탭(반별 성적 · 여러 반 석차 · 관리 대상) — 조건 줄 맨 앞(주간 기록 보기 탭과 같은 자리) */
 export function evalTabs(app: App, cur: "dash" | "rank" | "care"): TemplateResult {
   const on = onPicked(); // 고른 명단 기준일을 옮긴 주소에도(옮기자마자 새로 고쳐도 그날)
-  const tabs: [string, string, string][] = [["dash", "반 명단", withQ(href(app.ws, "class", String(S.termId), "dash", ...dashPart()), { on })],
-    ["rank", "합친 석차", withQ(href(app.ws, "class", String(S.termId), "rank"), { on })], ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
+  const tabs: [string, string, string][] = [["dash", "반별 성적", withQ(href(app.ws, "class", String(S.termId), "dash", ...dashPart()), { on })],
+    ["rank", "여러 반 석차", withQ(href(app.ws, "class", String(S.termId), "rank"), { on })], ["care", "관리 대상", href(app.ws, "class", String(S.termId), "care")]];
   return html`<div class="seg" role="tablist" aria-label="보기">${tabs.map(([k, l, h]) => html`<button role="tab" class=${k === cur ? "on" : ""} aria-selected=${k === cur ? "true" : "false"}
     data-view=${k} @click=${() => { if (k !== cur) location.hash = h; }}>${l}</button>`)}</div>`;
 }
@@ -140,13 +140,21 @@ function stats(L: Row[]) {
 
 function summaryText(L: Row[], title: string, today: string): string {
   const O = sortRows(L.filter(open));
-  return `[관리 대상] ${title} · 처리할 것 ${O.length}건 (${md(today)} 기준)\n` + O.map((r) =>
-    `- ${className(r.class_id)} ${r.name}${r.subject_id ? ` ${subjName(r.subject_id)}` : ""}: ${KIND[r.kind]}${r.kind === "alert" ? ` ${C.a?.alerts.find((x) => x.id === r.fu.alert_key)?.rs.map((x) => x.x).join(", ") ?? ""}` : ""} [${r.st === "over" ? "기한 경과" : r.st === "wait" ? "대응 대기" : "미조치"}]`).join("\n");
+  return `[관리 대상] ${title} · 처리할 것 ${O.length}건 (${md(today)} 기준)\n` + O.map((r) => { const al = r.kind === "alert" ? C.a?.alerts.find((x) => x.id === r.fu.alert_key) : undefined;
+    return `- ${className(r.class_id)} ${r.name}${r.subject_id ? ` ${subjName(r.subject_id)}` : ""}: ${KIND[r.kind]}${al ? ` ${al.rs.map((x) => x.x).join(", ")}` : ""} [${al ? stText(al) : "조치 전"}]`; }).join("\n");
 }
 async function copy(text: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast("요약을 복사했습니다. 메신저에 붙여넣으세요.", "ok"); }
   catch { toast("복사하지 못했습니다. 브라우저 권한을 확인하세요.", "bad"); }
 }
+/** '어떤 학생이 여기 나오나요?' — 조건마다 한 줄 */
+const ruleLines = (c: Cfg): string[] => [...FOCUS_RULE,
+  "점수는 [반별 성적]과 같은 점수(학기 처음부터 오늘까지의 기록)로 보고, 조치도 학기 처음부터 오늘까지 쓴 것을 셉니다.",
+  `경보: ${EV} 점수가 반 평균과 견주어 지난번보다 ${c.drop}점 넘게 내려간 학생`, `경보: ${EV} 점수가 반 평균보다 ${c.gap}점 넘게 낮은 학생`,
+  `경보: 테스트 점수가 ${c.rep}번 이어서 내려갔거나, 과제 C · D 나 노트 미흡이 ${c.rep}번 이어진 학생`, `경보: 최근 수업 3번 가운데 ${c.rep}번 결석하거나 지각한 학생`,
+  `경보가 뜨면 ${c.days}일 안에 조치 기록을 씁니다.`];
+/** 아직 셀 것이 없는 카드(단위만 남기지 않음) */
+const NONE = html`<small>아직 없음</small>`;
 const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
 
 export function careMain(app: App, parts: string[]): TemplateResult {
@@ -161,10 +169,10 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const one = p.s && d ? allRows(d).find((r) => r.student_id === p.s)?.name ?? "이 학생" : ""; // 한 학생만 보는 중
   const s = stats(L), left = every.filter(open).length; // left = 왼쪽 [평가 기록 대시보드] 숫자와 같은 셈(careBadge — 고른 묶음의 처리할 것 전체)
   const title = one ? `${one} 학생` : p.by === "class" ? (p.pick === "all" ? "모든 반" : className(Number(p.pick))) : (p.pick === "all" ? "모든 선생님" : staffName(p.pick));
-  const ST: [St, string][] = [["open", `처리할 것 ${s.open}`], ["done", `조치 완료 ${s.done}`], ["all", `전체 ${s.n}`]];
+  const ST: [St, string][] = [["open", `처리할 것 ${s.open}`], ["done", `조치함 ${s.done}`], ["all", `전체 ${s.n}`]];
   const body = d ? html`
-    ${cf(html`<select class="sel" aria-label="묶음" @change=${(e: Event) => to({ by: (e.target as HTMLSelectElement).value as By, pick: "all" })}>
-      ${([["class", "반별"], ["teacher", "선생님별"]] as [By, string][]).map(([v, l]) => html`<option value=${v} .selected=${live(p.by === v)}>${l}</option>`)}</select>`, "묶음")}
+    ${cf(html`<select class="sel" aria-label="모아 보기" @change=${(e: Event) => to({ by: (e.target as HTMLSelectElement).value as By, pick: "all" })}>
+      ${([["class", "반별"], ["teacher", "선생님별"]] as [By, string][]).map(([v, l]) => html`<option value=${v} .selected=${live(p.by === v)}>${l}</option>`)}</select>`, "모아 보기")}
     ${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label=${p.by === "class" ? "반" : "선생님"} @change=${(e: Event) => to({ pick: (e.target as HTMLSelectElement).value })}>
       <option value="all" .selected=${live(p.pick === "all")}>전체</option>
       ${p.by === "class" ? classes().map((k) => html`<option value=${String(k.id)} .selected=${live(p.pick === String(k.id))}>${k.name}</option>`)
@@ -178,14 +186,12 @@ export function careMain(app: App, parts: string[]): TemplateResult {
   const c = d.a.cfg;
   const F = p.f === "open" ? L.filter(open) : p.f === "done" ? L.filter((r) => !open(r)) : L;
   return html`${hd}<div class="content">
-    <details class="note" style="margin:0 0 var(--sp-3)" data-testid="care-rule"><summary>셈 기준 보기</summary><p class="note" style="margin:var(--sp-2) 0 0">${FOCUS_RULE}
-      하위 5 · 하위 3 은 [반 명단]과 같은 점수(학기 처음부터 오늘까지의 기록) 기준 · 조치도 학기 처음부터 오늘까지 셉니다.
-      경보: ${EV} 위치 ${c.drop}점↓ 또는 반 평균보다 ${c.gap}점↓ · 테스트 하락·과제 C·D·노트 미흡 ${c.rep}회 연속 · 결석·지각 최근 3회 중 ${c.rep}회 · 조치 기한 ${c.days}일</p></details>
+    <details class="note" style="margin:0 0 var(--sp-3)" data-testid="care-rule"><summary>어떤 학생이 여기 나오나요?</summary><ul class="note" style="margin:var(--sp-2) 0 0;padding-left:18px">${ruleLines(c).map((x) => html`<li>${x}</li>`)}</ul></details>
     <div class="kpis">
-      <div class="kpi"><div class="k">처리할 것</div><div class="v" style=${s.open ? "color:var(--bad)" : ""}>${s.open}<small>건</small></div><div class="s">미조치 ${s.pend} · 경보 대기 ${s.wait} · 기한 경과 ${s.over}</div></div>
-      <div class="kpi"><div class="k">조치 완료</div><div class="v">${s.done}<small>/ ${s.n}건</small></div><div class="s">늦은 조치 포함</div></div>
-      <div class="kpi"><div class="k">경보 기한 내 대응률</div><div class="v">${s.rate == null ? "-" : s.rate.toFixed(0)}<small>%</small></div><div class="s">기한 ${c.days}일 안에 조치 기록</div></div>
-      <div class="kpi"><div class="k">경보 평균 대응 일수</div><div class="v">${s.avg == null ? "-" : f1(s.avg)}<small>일</small></div><div class="s">경보 뒤 첫 조치까지</div></div></div>
+      <div class="kpi"><div class="k">처리할 것</div><div class="v" style=${s.open ? "color:var(--bad)" : ""}>${s.open}<small>건</small></div><div class="s">하위 학생 ${s.pend} · 기한 남은 경보 ${s.wait} · 기한 지난 경보 ${s.over}</div></div>
+      <div class="kpi"><div class="k">조치함</div><div class="v"><small>${s.n}건 가운데</small> ${s.done}<small>건</small></div><div class="s">늦게 조치한 것 포함</div></div>
+      <div class="kpi"><div class="k">경보 뒤 ${c.days}일 안에 조치한 비율</div><div class="v">${s.rate == null ? NONE : html`${s.rate.toFixed(0)}<small>%</small>`}</div><div class="s">조치 기록을 쓴 날로 셈</div></div>
+      <div class="kpi"><div class="k">조치까지 걸린 날(평균)</div><div class="v">${s.avg == null ? NONE : html`${f1(s.avg)}<small>일</small>`}</div><div class="s">경보 뒤 첫 조치까지</div></div></div>
     ${one ? html`<div class="callout al-in" role="status" data-testid="care-one">${L.length ? `${one} 학생의 것만 보입니다. 처리할 것 전체 ${left}건 가운데 ${s.open}건입니다.` : `${one} 학생은 지금 관리 대상에 없습니다. 처리할 것은 전체 ${left}건입니다.`} <button class="btn" @click=${() => to({ s: "" })}>모두 보기</button></div>` : nothing}
     ${p.pick === "all" && p.by === "teacher" && !one ? overall(app, d, p) : nothing}
     ${table(app, F, after)}</div>`;
@@ -203,25 +209,26 @@ function table(app: App, L: Row[], after: () => void): TemplateResult {
   const toStudent = can(app, "students", "viewer");
   const name = (r: Row) => kidCol(r, toStudent ? stuHref(app.ws, "class", r.student_id) : null);
   const kind = (r: Row) => html`<span class="chip ${r.kind === "alert" ? "warn" : ""}">${KIND[r.kind]}</span>`;
-  const gap = (r: Row) => r.score == null || r.avg == null ? "-" : sg(r.score - r.avg);
-  // 까닭 칸 글: 점수가 있는 줄(반 하위)은 "… · 62.0점 · 반 평균 −12.0"까지(점수 · 반 평균 대비 칸을 따로 두지 않음 — 경보 줄은 둘 다 비어 있었음, 총괄 결정 12-21)
-  const whyText = (r: Row) => r.score == null ? r.why : `${r.why} · ${f1(r.score)}점${r.avg == null ? "" : ` · 반 평균 ${gap(r)}`}`;
+  const gap = (r: Row) => { const n = r.score == null || r.avg == null ? null : r.score - r.avg; return n == null ? "" : `(반 평균보다 ${f1(Math.abs(n))}점 ${n < 0 ? "낮음" : "높음"})`; };
+  const own = (r: Row) => `${r.kind === "low5" ? "총점" : "과목 점수"} ${f1(r.score!)}점${gap(r)}`;
+  // 까닭 칸 글: 점수가 있는 줄(반 하위)은 "총점 62.0점(반 평균보다 12.0점 낮음) · …"로(점수 · 반 평균 대비 칸을 따로 두지 않음 — 경보 줄은 둘 다 비어 있었음, 총괄 결정 12-21)
+  const whyText = (r: Row) => r.score == null ? r.why : `${own(r)} · ${r.why}`;
   const fuKey = (r: Row) => `${r.kind}:${r.student_id}:${r.subject_id ?? ""}:${r.fu.alert_key ?? ""}`;
   const btn = (r: Row) => ed ? html`<button class="btn sm" data-act="fu" data-fu=${fuKey(r)} @click=${() => openFu(app, { student_id: r.student_id, name: r.name, class_id: r.class_id, subject_id: r.subject_id, staff_id: r.staff_id, from: r.fu.from, win: r.fu.win, back: fuKey(r),
-    alert_key: r.fu.alert_key ?? null, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 상담 15분 등)" }, after)}>기록 남기기</button>` : "-";
+    alert_key: r.fu.alert_key ?? null, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 상담 15분 등)" }, after)}>조치 기록 쓰기</button>` : "-";
   if (phone()) {
     return html`<div role="list" aria-label="관리 대상">${L.map((r) => html`<div class="card" role="listitem" data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st} style="margin-bottom:var(--sp-3)">
       <div class="ch"><b>${name(r)}</b> <span class="note">${schoolLead(r.student_id)}${className(r.class_id)}${r.subject_id ? ` · ${subjName(r.subject_id)}` : ""}</span> ${kind(r)}</div>
-      <div class="cb"><div>${r.date === "-" ? "" : `${r.date} · `}${r.why}</div><div style="margin:var(--sp-2) 0">${r.chip}${r.score == null ? "" : html` <span class="note">점수 ${f1(r.score)} (${gap(r)})</span>`}</div>
+      <div class="cb"><div>${r.date === "-" ? "" : `${r.date} · `}${r.why}</div><div style="margin:var(--sp-2) 0">${r.chip}${r.score == null ? "" : html` <span class="note">${own(r)}</span>`}</div>
         ${recentLogs(app, fuKey(r), r.name, r.logs, after)}<div style="margin-top:var(--sp-2)">${btn(r)}</div></div></div>`)}</div>`;
   }
   const th = (by: string, label: string, cls = "") => colTh(CS, by, label, app.redraw, cls);
   return html`<div class="card tbox"><table class="t fu" aria-label="관리 대상"><thead><tr>${th("name", "학생", "c")}${th("school", "학교")}${th("class", "반")}${th("sub", "과목")}${th("kind", "종류")}<th class="l">까닭</th>${th("date", "날짜")}
-    ${th("st", "상태", "c")}${th("log", "최근 기록")}<th class="c">기록 남기기</th></tr></thead>
+    ${th("st", "상태", "c")}${th("log", "최근 조치 기록")}<th class="c">조치 기록 쓰기</th></tr></thead>
     <tbody>${colSorted(CS, L, careVal).map((r) => html`<tr data-sid=${r.student_id} data-kind=${r.kind} data-st=${r.st}>
       <td class="l" style="white-space:nowrap"><b>${name(r)}</b></td>${schoolTd(r.student_id)}<td style="white-space:nowrap">${className(r.class_id)}</td>
-      <td style="white-space:nowrap">${r.subject_id ? subjName(r.subject_id) : "-"}</td>
-      <td>${kind(r)}</td><td class="l">${whyText(r)}</td><td style="white-space:nowrap">${r.date}</td><td class="c">${r.chip}</td>
+      <td style="white-space:nowrap">${r.subject_id ? subjName(r.subject_id) : "전체"}</td>
+      <td>${kind(r)}</td><td class="l">${whyText(r)}</td><td style="white-space:nowrap">${r.date === "-" ? "이 기간" : r.date}</td><td class="c">${r.chip}</td>
       <td>${recentLogs(app, fuKey(r), r.name, r.logs, after)}</td><td class="c">${btn(r)}</td></tr>`)}</tbody></table></div>`;
 }
 
@@ -230,8 +237,8 @@ function overall(app: App, d: { f: FResp; a: AResp }, p: { f: St }): TemplateRes
   const all = allRows(d), al = d.a.alerts;
   const subs = subjects().filter((x) => al.some((a) => a.subject_id === x.id) || d.a.assign.some((y) => y.subject_id === x.id));
   return html`<div class="two" style="margin-bottom:var(--sp-3)">
-    <details class="card"><summary class="ch"><b>선생님별 대응 현황</b></summary>
-      <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>선생님</th><th class="num">처리할 것</th><th class="num">기한 경과</th><th class="num">조치 완료</th><th class="num">기한 내 대응률</th></tr></thead>
+    <details class="card"><summary class="ch"><b>선생님별 조치 현황</b></summary>
+      <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>선생님</th><th class="num">처리할 것</th><th class="num">기한 지남</th><th class="num">조치함</th><th class="num">기한 안에 조치한 비율</th></tr></thead>
       <tbody>${staffOf(d).map((id) => { const t = stats(pickRows(all, "teacher", id)); return html`<tr class=${t.over ? "warnrow" : ""}>
         <td class="l"><a class="lnk" href=${careHref(app, "teacher", id, p.f)}>${staffName(id) || "이름 없음"}</a></td><td class="num">${t.open}</td>
         <td class="num" style=${t.over ? "color:var(--bad);font-weight:800" : ""}>${t.over}</td><td class="num">${t.done}</td><td class="num">${t.rate == null ? "-" : `${t.rate.toFixed(0)}%`}</td></tr>`; })}</tbody></table></div></details>
@@ -252,7 +259,7 @@ export function oldCareHref(app: App, screen: string, view: string | undefined):
   return q.t ? careHref(app, "teacher", q.t, f, q.s) : `${href(app.ws, "class", String(S.termId), "care")}?f=${f}`;
 }
 
-/** 왼쪽 [평가 기록 대시보드] 숫자 = 관리 대상 '처리할 것'(처음 보기와 같은 묶음 — 강사로 이어진 계정은 내 것, 그 밖은 반별 전체 · 총괄 결정 12-20).
+/** 왼쪽 [평가 기록 대시보드] 옆 '할 일 n' = 관리 대상 '처리할 것'(처음 보기와 같은 묶음 — 강사로 이어진 계정은 내 것, 그 밖은 반별 전체 · 총괄 결정 12-20).
  *  관리 대상을 보는 동안은 그 화면이 고른 묶음(반별 · 선생님별, 반 · 선생님 하나)으로 — 왼쪽은 반별로, 화면은 선생님별로 세어 2 와 3 으로 다르던 것(찾기 시험 넷째) */
 export function careBadge(app: App): string {
   if (!S.termId || !can(app, "scores_weekly", "viewer")) return "";
@@ -260,7 +267,7 @@ export function careBadge(app: App): string {
   if (!d) return "";
   const r = app.route.parts, p = readPick(d, r[1] === "care" ? r.slice(2) : []);
   const n = pickRows(allRows(d), p.by, p.pick).filter(open).length;
-  return n ? String(n) : "";
+  return n ? `할 일 ${n}` : "";
 }
 
 /** 반 명단 위 한 줄: 그 반('all' = 모든 반)의 관리 대상 줄 수 · 처리할 것(관리 대상 › 반별 · 그 반과 같은 수). 자료를 받기 전이면 null */

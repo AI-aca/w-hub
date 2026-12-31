@@ -41,7 +41,7 @@ for (const ws of ["weiz", "yonsei"]) {
     if (BEFORE) { await shot(page, `${k}_붙여넣은_뒤`); expect((await reg.getByLabel("1번째 줄 이름").inputValue()).length).toBe(40); return; }
     await expect(reg.getByLabel(/번째 줄 이름$/)).toHaveCount(5);
     expect(await row(reg, 1)).toEqual([nm("하나"), "가상중학교", "중2", one ? "" : cen.name]);
-    expect(await row(reg, 2)).toEqual([nm("둘"), "가상중학교", "중3", one ? "" : "기본 센터"]);
+    expect(await row(reg, 2)).toEqual([nm("둘"), "가상중학교", "중3", one ? "" : "위와 같음"]);
     expect((await row(reg, 3)).slice(0, 3)).toEqual([nm("셋"), "", "학년 모름"]);
     expect((await row(reg, 4))[2]).toBe("초6");
     expect((await row(reg, 5))[2]).toBe("중1");
@@ -63,7 +63,7 @@ for (const ws of ["weiz", "yonsei"]) {
     await ask.getByRole("button", { name: "계속" }).click();
     await expect.poll(async () => (await row(reg, 4)).slice(0, 3)).toEqual([nm("넷"), "가상바꿈중", "중1"]);
     // 등록
-    if (await reg.getByLabel("기본 센터").count()) await reg.getByLabel("기본 센터").selectOption(cen.id);
+    if (await reg.getByLabel("모두 이 센터로").count()) await reg.getByLabel("모두 이 센터로").selectOption(cen.id);
     await reg.getByRole("button", { name: "등록", exact: true }).click();
     await expect(reg).toHaveCount(0, { timeout: 20_000 });
     const got = await db`select name, school_name, entry_year from people.students where workspace_id = ${ws} and name like ${nm("%")} order by created_at, name`;

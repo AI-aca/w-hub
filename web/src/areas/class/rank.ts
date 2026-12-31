@@ -53,11 +53,11 @@ async function load(app: App, key: string, g: Grp): Promise<void> {
 
 const nameOf = (r: Row) => [r.student.name, restTag(r.student.student_id)].filter(Boolean).join(" "); // 학교는 옆 칸에
 type Col = { k: string; l: string; v: (r: Row) => number | string | null; fmt?: string };
-/** 표와 엑셀이 같이 쓰는 칸(기록표 차례: 석차 · 이름 · 학교 · 반 · 과목마다 점수와 석차 · 최종 · 과학 평균 · 상태) */
+/** 표와 엑셀이 같이 쓰는 칸(기록표 차례: 석차 · 이름 · 학교 · 반 · 과목마다 점수와 석차 · 과학 평균 · 총점 · 상태) */
 const colsOf = (d: Resp): Col[] => [
   { k: "rank", l: "석차", v: (r) => r.rank, fmt: "0" }, { k: "name", l: "이름", v: nameOf }, { k: "sch", l: "학교", v: (r) => S.schools[r.student.student_id] ?? null }, { k: "cls", l: "반", v: (r) => className(r.class_id) },
   ...d.subjects.flatMap((s): Col[] => [{ k: `s${s.id}`, l: s.name, v: (r) => r.sub[s.id]?.total ?? null, fmt: "0.0" }, { k: `r${s.id}`, l: `${s.name} 석차`, v: (r) => r.sub[s.id]?.rank ?? null, fmt: "0" }]),
-  { k: "final", l: "최종", v: (r) => r.final, fmt: "0.0" }, { k: "sci", l: "과학 평균(100)", v: (r) => r.sci100, fmt: "0.0" }, { k: "st", l: "상태", v: (r) => (r.paused ? "휴회" : "수강 중") },
+  { k: "sci", l: "과학 평균", v: (r) => r.sci100, fmt: "0.0" }, { k: "final", l: "총점", v: (r) => r.final, fmt: "0.0" }, { k: "st", l: "상태", v: (r) => (r.paused ? "휴회" : "수강 중") },
 ];
 function sorted(d: Resp, cols: Col[]): Row[] {
   const c = cols.find((x) => x.k === R.sort) ?? cols[0];
@@ -70,11 +70,11 @@ function sorted(d: Resp, cols: Col[]): Row[] {
 }
 function exportRank(d: Resp, g: Grp): void {
   const cols = colsOf(d), nm = (g.grp || g.classes[0].name).replace(/[\\/:*?"<>|]/g, " ").trim();
-  downloadXlsx(`실전특강_합친석차_${nm}_${today().replace(/-/g, "")}.xlsx`, [{ name: "합친 석차", head: 1, rows: [cols.map((c) => c.l), ...sorted(d, cols).map((r) => cols.map((c) => {
+  downloadXlsx(`실전특강_석차_${nm}_${today().replace(/-/g, "")}.xlsx`, [{ name: "석차", head: 1, rows: [cols.map((c) => c.l), ...sorted(d, cols).map((r) => cols.map((c) => {
     const v = c.v(r);
     return typeof v === "number" ? numFmt(v, c.fmt ?? "0.0") : v ?? "";
   }))] }]);
-  toast("합친 석차를 엑셀로 내려받습니다.", "ok");
+  toast("석차를 엑셀로 내려받습니다.", "ok");
 }
 
 export function rankMain(app: App, part?: string): TemplateResult {
@@ -86,25 +86,25 @@ export function rankMain(app: App, part?: string): TemplateResult {
   const key = `${S.termId}:${g.key}:${evalOn()}`;
   if (R.key !== key || R.dirty !== ver()) void load(app, key, g);
   const d = R.key === key ? R.data : null;
-  const cond = classCond(app, { summary: g.label, lead: evalTabs(app, "rank"), body: condRow(html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="석차 묶음"
+  const cond = classCond(app, { summary: g.label, lead: evalTabs(app, "rank"), body: condRow(html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="같이 석차 낼 반"
     @change=${(e: Event) => go(app.ws, "class", String(S.termId), "rank", (e.target as HTMLSelectElement).value)}>
-    ${gs.map((x) => html`<option value=${x.key} .selected=${live(x.key === g.key)}>${x.label}</option>`)}</select>`, "석차 묶음")}${evalOnPick(app)}`) });
+    ${gs.map((x) => html`<option value=${x.key} .selected=${live(x.key === g.key)}>${x.label}</option>`)}</select>`, "같이 석차 낼 반")}${evalOnPick(app)}`) });
   const hd = head({ cond, title: "평가 기록 대시보드", actions: d?.rows.length && can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => exportRank(d, g)}>엑셀로 내보내기</button>` : undefined });
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const none = !gs.some((x) => x.classes.length > 1);
-  const how = can(app, "class", "admin") ? html`<a class="lnk" href=${setupHref(app)}>실전특강 설정</a>의 반 [고치기]에서 '석차 묶음'을 같은 것으로 고르면 그 반끼리 한 석차로 매깁니다.`
-    : "실전특강 설정에서 관리 권한이 있는 분이 반마다 석차 묶음을 정하면 그 반끼리 한 석차로 매깁니다.";
+  const how = can(app, "class", "admin") ? html`<a class="lnk" href=${setupHref(app)}>실전특강 설정</a>의 반 [고치기]에서 '같이 석차 낼 반'을 같은 것으로 고르면 그 반끼리 한 석차로 매깁니다.`
+    : "실전특강 설정에서 관리 권한이 있는 분이 반마다 같이 석차 낼 반을 정하면 그 반끼리 한 석차로 매깁니다.";
   return html`${hd}<div class="content">
     ${none ? html`<div class="callout" role="status" data-testid="rank-none" style="margin-bottom:var(--sp-3)">아직 합칠 반을 정하지 않아 반마다 따로 매긴 석차입니다. ${how}</div>` : nothing}
     ${d.rows.length ? table(app, d, g) : html`<div class="card"><div class="empty">아직 입력된 성적이 없습니다.</div></div>`}</div>`;
 }
 
 function table(app: App, d: Resp, g: Grp): TemplateResult {
-  const cols = colsOf(d), toStudent = can(app, "students", "viewer");
+  const cols = colsOf(d), toStudent = can(app, "students", "viewer"), title = g.classes.length > 1 ? "여러 반 석차" : `${g.classes[0].name} 석차`; // 합친 것이 없으면 그 반 이름으로
   const by = (k: string) => { R.desc = R.sort === k ? !R.desc : !["rank", "name", "sch", "cls", "st"].includes(k) && !k.startsWith("r"); R.sort = k; app.redraw(); };
-  return html`<div class="card"><div class="ch"><b>합친 석차</b><span class="note">${g.classes.map((k) => k.name).join(" · ")} · ${d.rows.length}명 · 머리글을 누르면 정렬</span></div>
-    <div class="tbox"><table class="t" aria-label="합친 석차"><thead><tr>${cols.map((c) => html`<th class=${c.k === "name" ? "l sort" : c.fmt ? "num sort" : "sort"} @click=${() => by(c.k)}>${c.l}${R.sort === c.k ? html` <span class="sort-ar">${R.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
+  return html`<div class="card"><div class="ch"><b>${title}</b><span class="note">${g.classes.map((k) => k.name).join(" · ")} · ${d.rows.length}명 · 머리글을 누르면 정렬</span></div>
+    <div class="tbox"><table class="t" aria-label=${title}><thead><tr>${cols.map((c) => html`<th class=${c.k === "name" ? "l sort" : c.fmt ? "num sort" : "sort"} @click=${() => by(c.k)}>${c.l}${R.sort === c.k ? html` <span class="sort-ar">${R.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
     <tbody>${sorted(d, cols).map((r) => html`<tr data-sid=${r.student.student_id}>${cols.map((c) => {
       const v = c.v(r);
       if (c.k === "name") return html`<td class="l"><b>${kidCol(r.student, toStudent ? stuHref(app.ws, "class", r.student.student_id) : null)}</b></td>`;

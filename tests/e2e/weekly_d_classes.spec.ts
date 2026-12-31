@@ -116,7 +116,7 @@ for (const n of [3, 5]) {
     await expect(page.locator("table.tt thead")).toContainText(`W${n}반`);
     await shot(page, `60_반${n}개_시간표요약`);
     await ownerAt(page, T, "detail"); await heading("시간표");
-    await expect(page.locator("table.tt thead th")).toHaveCount(n + 7); // 주차 · 날짜 · 시간 · 반들 · 모의고사 · 해설(항목 175) · 구분 · 고치기
+    await expect(page.locator("table.tt thead th")).toHaveCount(n + 7); // 주차 · 날짜 · 시간 · 반들 · 모의고사 · 해설 수업 날 · 구분 · 고치기
     await ownerAt(page, T, "math"); await heading("진도·계획");
     await expect(page.getByLabel(`1주 W${n}반`)).toHaveValue(`진도 ${S[n].cls[n - 1]}`);
     await shot(page, `61_반${n}개_진도`);
@@ -124,7 +124,7 @@ for (const n of [3, 5]) {
     await ownerAt(page, T, "input"); await heading("주간 기록");
     await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
     await ownerAt(page, T, "status"); await heading("주간 기록");
-    const st = page.getByRole("table", { name: "주간 기록 입력 현황" });
+    const st = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
     await expect(st.locator("thead th")).toHaveCount(n * 2 + 1); // 주 + 반마다 수학·과학
     await expect(st.locator("thead th").last()).toContainText(`W${n}반`);
     await expect(st.locator("thead th").last()).toHaveAttribute("title", "반과학");
@@ -186,8 +186,8 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   await shot(page, "69_반설정_목록");
   // 이름·약어 바꾸기
   await card.getByRole("button", { name: "W1반 고치기" }).click();
-  await dlg(page).getByLabel("이름").fill("Photon");
-  await dlg(page).getByLabel(/약어/).fill("P");
+  await dlg(page).getByRole("textbox", { name: "이름", exact: true }).fill("Photon");
+  await dlg(page).getByLabel(/^짧은 이름/).fill("P");
   await shot(page, "70_반설정_이름바꾸기");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(dlg(page)).toHaveCount(0);
@@ -229,10 +229,10 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   await ownerAt(page, T, "detail");
   await expect(page.locator("table.tt thead th").nth(3)).toHaveText("W2반");
   await expect(page.locator("table.tt thead th").nth(4)).toHaveText("Photon");
-  await expect(page.locator("table.tt thead th")).toHaveCount(9); // 주차 · 날짜 · 시간 · W2반 · Photon · 모의고사 · 해설(항목 175) · 구분 · 고치기
+  await expect(page.locator("table.tt thead th")).toHaveCount(9); // 주차 · 날짜 · 시간 · W2반 · Photon · 모의고사 · 해설 수업 날 · 구분 · 고치기
   // 주간 기록 › 입력 현황: 칸 머리 = 반 이름 + 과목(새 이름), 숨긴 반은 빠짐
   await ownerAt(page, T, "status");
-  const st = page.getByRole("table", { name: "주간 기록 입력 현황" });
+  const st = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
   await expect(st.locator("thead")).toContainText("Photon");
   await expect(st.locator("thead")).not.toContainText("W3반");
   await shot(page, "73_반이름_바꾼뒤_입력현황");

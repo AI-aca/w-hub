@@ -15,7 +15,7 @@ const MATH = ["대수", "기하", "조합", "정수", "확률", "논리"], SCI =
 /** 한 리포트를 화면 · 인쇄로 열어 쪽마다 넘침 없음 · 표가 옆으로 나가지 않음 · 과목 줄이 빠지거나 겹치지 않음을 본다 */
 async function look(page: Page, path: string, tag: string, names: string[], pages: number, split: number[]): Promise<void> {
   await page.goto(path);
-  await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: KID.rec, exact: true }).click();
+  await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: `${KID.rec} 리포트 보기`, exact: true }).click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });
   await expect(v.locator(".rp-kpi")).toBeVisible();
   await expect(v.locator(".rp-page")).toHaveCount(pages);

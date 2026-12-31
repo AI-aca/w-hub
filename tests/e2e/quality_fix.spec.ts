@@ -55,7 +55,7 @@ test("준비: 과정·학기·반·토/일 회차(같은 주차)·수강생", as
 test("회차 고치기: 주차 이름을 바꾸면 같은 주차 다른 회차도 같이 바꿀지 묻고, 고른 대로", async ({ page, request }) => {
   await owner(page);
   await page.goto(`/#/weiz/class/${S.term}/detail`);
-  await page.getByRole("button", { name: "2026-11-07 (토) 회차 고치기" }).click(); // 줄 끝 [고치기]
+  await page.getByRole("button", { name: "2026-11-07 (토) 날짜·시간 고치기" }).click(); // 줄 끝 [고치기]
   await dlg(page).getByLabel("주차").fill("첫주");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(ren(page)).toBeVisible();
@@ -66,7 +66,7 @@ test("회차 고치기: 주차 이름을 바꾸면 같은 주차 다른 회차�
   let t = await call(request, "classTerm", { term_id: S.term });
   expect(t.sessions.map((s: J) => s.week_label)).toEqual(["첫주", "첫주", "2주차"]);
   // '이 회차만'
-  await page.getByRole("button", { name: "2026-11-08 (일) 회차 고치기" }).click();
+  await page.getByRole("button", { name: "2026-11-08 (일) 날짜·시간 고치기" }).click();
   await dlg(page).getByLabel("주차").fill("둘째");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await ren(page).getByRole("button", { name: "이 회차만" }).click();
@@ -74,7 +74,7 @@ test("회차 고치기: 주차 이름을 바꾸면 같은 주차 다른 회차�
   t = await call(request, "classTerm", { term_id: S.term });
   expect(t.sessions.map((s: J) => s.week_label)).toEqual(["첫주", "둘째", "2주차"]);
   // 같은 주차 다른 회차가 없으면 묻지 않음
-  await page.getByRole("button", { name: "2026-11-14 (토) 회차 고치기" }).click();
+  await page.getByRole("button", { name: "2026-11-14 (토) 날짜·시간 고치기" }).click();
   await dlg(page).getByLabel("주차").fill("셋째");
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
@@ -149,9 +149,9 @@ test("학생 등록: 연락처 자동 형식·학교 이름 정리, 같은 학�
   await call(request, "studentSave", { name: "가상연락", center_id: g.center_id, school_name: "가상 중학교" });
   await page.goto(`/#/weiz/students/${id}`);
   await page.reload();
-  await page.getByRole("button", { name: "보관 해제" }).click();
+  await page.getByRole("button", { name: "명단에 다시 넣기" }).click();
   if (await dlg(page).count()) await dlg(page).getByRole("button").last().click();
-  await expect(page.locator(".toast").last()).toContainText("이미 명단에 있어 보관을 풀 수 없습니다");
+  await expect(page.locator(".toast").last()).toContainText("이미 명단에 있어 다시 넣을 수 없습니다");
   await shot(page, "QF_보관해제_같은학생");
   expect((await call(request, "studentGet", { id })).student.status).toBe("archived");
 });

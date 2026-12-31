@@ -1,4 +1,4 @@
-// 평가 기록 대시보드(원장님 12-31 다섯 가지): ① 이름 ② 반 '전체'(반 칸 · 전체 석차 · 반 석차) ③ 관리 대상 = 반 명단과 같은 점수(가장 낮은 5명이 같음) ④ 1지망을 넣지 않은 학생 '지망 없음 · 가까운 학교' ⑤ 평가에 드는 시험은 셈으로(넣고 빼는 칸 없음, 과정 밖 학생만 본 시험은 어디에도 없음).
+// 평가 기록 대시보드(원장님 12-31 다섯 가지): ① 이름 ② 반 '전체'(반 칸 · 전체 석차 · 반 석차) ③ 관리 대상 = 반별 성적과 같은 점수(가장 낮은 5명이 같음) ④ 1지망을 넣지 않은 학생 '지망 없음 · 가까운 학교' ⑤ 평가에 드는 시험은 셈으로(넣고 빼는 칸 없음, 과정 밖 학생만 본 시험은 어디에도 없음).
 // 자료는 모두 가상(날짜는 돌리는 날에 맞춤). 과정의 시험은 모의고사만 만들고 학기에 손으로 잇지 않는다 — 저절로 드는지 보려고.
 import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -40,7 +40,7 @@ async function open(page: Page, path: string, width = 1707): Promise<void> {
   await page.goto(`/#/weiz/class/${S.term}/${path}`);
 }
 const ev = (page: Page) => page.locator("table.ev");
-/** 반 명단 표 → 학생 이름: { 머리글: 글 } (화면 차례 그대로) */
+/** 반별 성적 표 → 학생 이름: { 머리글: 글 } (화면 차례 그대로) */
 async function table(page: Page): Promise<[string, Record<string, string>][]> {
   await expect(ev(page).locator("tbody tr").first()).toBeVisible(LOAD);
   const raw = await ev(page).evaluate((t) => ({ h: [...t.querySelectorAll("thead th")].map((x) => (x.textContent ?? "").replace(/[▲▼]/g, "").trim()), r: [...t.querySelectorAll("tbody tr")].map((x) => [...x.querySelectorAll("td")].map((y) => (y.textContent ?? "").replace(/\s+/g, " ").trim())) }));
@@ -95,37 +95,38 @@ test("이름: 왼쪽 메뉴와 화면 제목이 '평가 기록 대시보드' · 
   await snap(page, "eval-menu-title-1280", 1280);
 });
 
-test("반 '전체': 맨 앞 · 보이는 반의 학생 모두 · 반 칸 · 전체 석차와 반 석차 = 최종 점수로 다시 센 것 · 위 카드 = 표의 학생 · 새로 고침 · 엑셀", async ({ page }) => {
+test("반 '전체': 맨 앞 · 보이는 반의 학생 모두 · 반 칸 · 전체 석차와 반 석차 = 총점으로 다시 센 것 · 위 카드 = 표의 학생 · 새로 고침 · 엑셀", async ({ page }) => {
   await open(page, `dash/${S.cls["가1반"]}`);
   const sel = page.locator(".head .cond").getByLabel("반", { exact: true });
   await expect(sel.locator("option")).toHaveText(["전체", "가1반", "가2반", "가3반"], LOAD);
   await sel.selectOption({ label: "전체" });
   await expect(page).toHaveURL(/\/dash\/all$/);
   await expect(ev(page).locator("tbody tr")).toHaveCount(ALL.length, LOAD);
-  const T = await table(page), fin = (n: string) => Number(T.find(([x]) => x === n)![1]["최종"]);
+  const T = await table(page), fin = (n: string) => Number(T.find(([x]) => x === n)![1]["총점"]);
   expect(Object.keys(T[0][1]).slice(0, 5)).toEqual(["전체 석차", "반", "반 석차", "이름", "학교"]);
   for (const [n, c] of T) {
     const mine = Object.keys(KIDS).find((k) => KIDS[k].some(([x]) => x === n))!, up = (L: string[]) => 1 + L.filter((x) => fin(x) > fin(n)).length;
     expect([c["반"], c["전체 석차"], c["반 석차"]], n).toEqual([mine, String(up(ALL.map(([x]) => x))), String(up(KIDS[mine].map(([x]) => x)))]);
   }
   await expect(page.locator(".kpi").first()).toContainText(`전체 인원${ALL.length}명`);
-  const mean = T.reduce((a, [, c]) => a + Number(c["최종"]), 0) / T.length;
-  expect(Math.abs(Number(await page.locator(".kpi", { hasText: "최종 종합 평균" }).locator(".v").innerText()) - mean)).toBeLessThan(0.11);
-  await expect(page.locator(".kpi", { hasText: "1지망 안전선 통과" })).toContainText(/1지망 넣은 2명 가운데 통과 \d+명 · 근접 \d+명 · 지망 없음 15명/);
+  const mean = T.reduce((a, [, c]) => a + Number(c["총점"]), 0) / T.length;
+  expect(Math.abs(Number(await page.locator(".kpi", { hasText: "총점 평균" }).locator(".v").innerText()) - mean)).toBeLessThan(0.11);
+  await expect(page.locator(".kpi", { hasText: "1지망 합격선을 넘은 학생" })).toContainText(/1지망 넣은 2명 가운데 · 10점 안쪽으로 모자란 학생 \d+명 · 지망 없음 15명/);
   await snap(page, "roster-all");
   await snap(page, "roster-all-1280", 1280);
   await page.setViewportSize({ width: 1280, height: 800 });
   const oneLine = () => ev(page).locator("tbody td.l b").evaluateAll((L) => L.filter((e) => e.getBoundingClientRect().height > 30).map((e) => e.textContent));
   await expect.poll(oneLine, "1280: 이름이 한 글자씩 꺾이지 않음").toEqual([]);
-  expect(await ev(page).evaluate((t) => t.scrollWidth <= t.parentElement!.clientWidth + 1), "1280: 옆으로 굴리지 않음").toBe(true);
+  // 표 맞춤은 폭이 바뀐 다음 프레임에 돈다 — 맞춘 뒤의 넘침(px)을 잰다. 끝내 넘치면 실패
+  await expect.poll(() => ev(page).evaluate((t) => Math.max(0, t.scrollWidth - t.parentElement!.clientWidth - 1)), "1280: 옆으로 굴리지 않음(넘친 px)").toBe(0);
   await page.setViewportSize({ width: 1707, height: 897 });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기", exact: true }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^실전특강_평가_전체_\d{8}\.xlsx$/);
   const xl = (await readXlsx(new Uint8Array(readFileSync(await dl.path()))))[0].rows as unknown[][];
   expect(xl[0].slice(0, 5)).toEqual(["전체 석차", "반", "반 석차", "이름", "학교"]);
-  expect(xl[0].slice(-3)).toEqual(["1지망", "1지망 판단(지망 없으면 가까운 학교)", "안전선과 차이"]);
+  expect(xl[0].slice(-4)).toEqual(["1지망", "1지망 판단(지망 없으면 가까운 학교)", "합격선과 차이", "관리 대상"]);
   expect(xl.slice(1).map((r) => [String(r[0]), r[1], String(r[2])]), "화면과 같은 석차 · 같은 차례").toEqual(T.map(([, c]) => [c["전체 석차"], c["반"], c["반 석차"]]));
-  expect(xl.slice(1).filter((r) => r.at(-3) === "지망 없음")).toHaveLength(15);
+  expect(xl.slice(1).filter((r) => r.at(-4) === "지망 없음")).toHaveLength(15);
   // 학생 상세 옆 창: 반 석차와 전체 석차를 같이
   await ev(page).locator("tbody tr", { hasText: "가상은하" }).locator('[data-act="detail"]').click();
   await expect(page.locator("dialog.ev-sheet .dh")).toContainText(/가2반 · 반 1위 \/ 6명 · 전체 \d+위 \/ 17명/);
@@ -137,13 +138,13 @@ test("반 '전체': 맨 앞 · 보이는 반의 학생 모두 · 반 칸 · 전�
 
 test("지망 없음: 아무도 안 넣은 반 = 카드 값 자리에 '지망 없음 4명' · 칸에 가까운 학교와 차이 / 두 명만 넣은 반 = 넣은 2명 가운데 · 정렬하면 빈 값은 아래", async ({ page }) => {
   await open(page, `dash/${S.cls["가3반"]}`);
-  const card = page.locator(".kpi", { hasText: "1지망 안전선 통과" }), near = /^지망 없음 · \S.* \([+−-]?\d+(\.\d+)?\)/;
+  const card = page.locator(".kpi", { hasText: "1지망 합격선을 넘은 학생" }), near = /^지망 없음 · \S.* \([+−-]?\d+(\.\d+)?\)/;
   await expect(card.locator(".v")).toHaveText("지망 없음 4명", LOAD);
   for (const [n, c] of await table(page)) expect(c["1지망 판단"], n).toMatch(near);
   await snap(page, "roster-no-hope");
   await snap(page, "roster-no-hope-1280", 1280);
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls["가2반"]}`);
-  await expect(card).toContainText(/1지망 넣은 2명 가운데 통과 \d명 · 근접 \d명 · 지망 없음 4명/, LOAD);
+  await expect(card).toContainText(/1지망 넣은 2명 가운데 · 10점 안쪽으로 모자란 학생 \d명 · 지망 없음 4명/, LOAD);
   for (const [n, c] of await table(page)) if (HOPE.includes(n)) expect(c["1지망 판단"], n).toContain("서울과학고"); else expect(c["1지망 판단"], n).toMatch(near);
   await snap(page, "roster-some-hope");
   await snap(page, "roster-some-hope-1280", 1280);
@@ -155,13 +156,13 @@ test("지망 없음: 아무도 안 넣은 반 = 카드 값 자리에 '지망 없
   }
 });
 
-test("관리 대상: 볼 때 고르기 없음 · 반마다 반 하위 5 = 반 명단에서 최종이 가장 낮은 5명(5명 이하 반은 반 평균 아래만)", async ({ page }) => {
+test("관리 대상: 볼 때 고르기 없음 · 반마다 반 하위 5 = 반별 성적에서 총점이 가장 낮은 5명(5명 이하 반은 반 평균 아래만)", async ({ page }) => {
   await open(page, "dash/all");
   const T = await table(page), want: Record<string, string[]> = {};
   for (const [c, L] of Object.entries(KIDS)) {
-    const mine = T.filter(([n]) => L.some(([x]) => x === n)).map(([n, r]) => ({ n, f: Number(r["최종"]) })).sort((a, b) => a.f - b.f), avg = mine.reduce((a, x) => a + x.f, 0) / mine.length;
+    const mine = T.filter(([n]) => L.some(([x]) => x === n)).map(([n, r]) => ({ n, f: Number(r["총점"]) })).sort((a, b) => a.f - b.f), avg = mine.reduce((a, x) => a + x.f, 0) / mine.length;
     want[c] = (mine.length > 5 ? mine.slice(0, 5) : mine.filter((x) => x.f < avg)).map((x) => x.n).sort();
-    expect(T.filter(([n, r]) => L.some(([x]) => x === n) && Object.values(r).includes("대상")).map(([n]) => n).sort(), `${c}: 반 명단의 '대상'`).toEqual(want[c]);
+    expect(T.filter(([n, r]) => L.some(([x]) => x === n) && /^반(에서 아래 5명| 평균보다 낮음)$/.test(r["관리 대상"])).map(([n]) => n).sort(), `${c}: 반별 성적의 '관리 대상' 칸`).toEqual(want[c]);
   }
   await page.locator(".head .cond").getByRole("tab", { name: "관리 대상" }).click();
   await expect(page.getByRole("heading", { level: 1, name: NAME, exact: true })).toBeVisible();

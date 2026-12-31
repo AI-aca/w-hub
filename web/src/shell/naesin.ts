@@ -1,5 +1,5 @@
 // 내신(위 메뉴): 옛 [성적 › 내신] 과 옛 [분석] 을 한 메뉴로(docs/화면_기준.md 1-2, 계획서 3장).
-// 왼쪽 = 화면 목록 10개, 묶음 둘 + 아래 칸: [내신 성적](영역 scores_naesin) 성적 입력 · 성적 통계 · 학교별 추이 · 학생별 추이 · 우수자 명단
+// 왼쪽 = 화면 목록 10개, 묶음 둘 + 아래 칸: [내신 성적](영역 scores_naesin) 성적 입력 · 성적 통계 · 학교별 점수 변화 · 학생별 점수 변화 · 우수자 명단
 //                                  [기출 분석](영역 analysis) 문항 입력 · 문항 리포트 · 출제 통계 · 기출 시험 목록 / 아래 칸 내신 설정(관리)
 // 조건 줄 = 두 묶음이 같이 쓰는 하나: 센터 · 학년도 · 과목 · 학교급 · 학교 · 학년 · 시험 4개 순서(원장님 결정 12-24). 기출 분석은 문항이 들어간(리포트가 있는) 시험 · 학교 · 학년을 표시.
 // 고른 값은 주소(?c=&y=&s=&l=&sc=&g=&e=)에 남아 화면을 옮겨도 이어진다. 이번에는 같은 값만 이어 준다(두 묶음 상태를 하나로 합치지 않음).
@@ -35,7 +35,7 @@ const areaOn = (app: App, area: string): boolean =>
 
 /** 화면마다 효과 없는 조건 칸(화면_기준 3-0) — 이 한 곳에서 정한다. 숨긴 칸의 값은 그 화면의 조건 줄 목록·요약 글·기록 점·주소에 쓰지 않고(주소에서 읽지도 않음),
  *  상태에는 그대로 남겨 칸이 있는 화면으로 돌아가면 다시 쓴다(지우지 않음). 왼쪽 화면 목록 링크는 모든 값을 싣는다.
- *  우수자 명단 = 센터 전체(학교급·학교·학년 없음) · 학교별 추이 = 모든 학년도·모든 회차 · 학생별 추이 = 모든 회차·모든 학교급 · 기출 시험 목록 = 시험·학교급 없음 */
+ *  우수자 명단 = 센터 전체(학교급·학교·학년 없음) · 학교별 점수 변화 = 모든 학년도·모든 회차 · 학생별 점수 변화 = 모든 회차·모든 학교급 · 기출 시험 목록 = 시험·학교급 없음 */
 type Field = "year" | "exam" | "level" | "school" | "grade";
 const HIDE: Record<string, Field[]> = { honor: ["level", "school", "grade"], school: ["year", "exam"], student: ["exam", "level"] };
 const HIDE_PAPER: Record<string, Field[]> = { list: ["exam", "level"] };
@@ -50,7 +50,7 @@ type Q = Record<string, string | number>;
 const qOf = (paper: boolean, screen = ""): Q => {
   const q: Q = paper
     ? { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: A.sem ? `${A.sem}-${A.period}` : "" }
-    : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}`, ...(screen === "honor" ? honorQ(N.ws, N.center) : screen === "student" ? studentQ() : screen === "input" ? blankQ() : {}), // 우수자 명단만: 기준 점수·거른 학교 · 학생별 추이만: 고른 학생
+    : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}`, ...(screen === "honor" ? honorQ(N.ws, N.center) : screen === "student" ? studentQ() : screen === "input" ? blankQ() : {}), // 우수자 명단만: 기준 점수·거른 학교 · 학생별 점수 변화만: 고른 학생
       ...(SEE.has(screen) && (OWN.has(screen) ? handAt === screen : handAt) ? { h: 1 } : {}) }; // h = 사람이 고른 시험(주소를 받은 분에게도 · 새로 고쳐도 그 시험 그대로)
   for (const f of hiddenOf(paper, tabOf(paper, screen))) delete q[Q_KEY[f]];
   return q;
@@ -242,7 +242,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const noYear = hid.has("year"), noExam = hid.has("exam"), noLevel = hid.has("level");
   // 우수자 명단은 센터 전체(학교·학년과 상관없음). 학교는 학교별 표의 줄을 눌러 거른다
   const centerWide = hid.has("school") && hid.has("grade");
-  // 숨긴 학교급은 학교 목록·요약 글·기록 점에 쓰지 않는다(H-1: 입력에서 고른 '고등'이 학생별 추이의 학교 목록을 거르던 것)
+  // 숨긴 학교급은 학교 목록·요약 글·기록 점에 쓰지 않는다(H-1: 입력에서 고른 '고등'이 학생별 점수 변화의 학교 목록을 거르던 것)
   const curLvl = !noLevel && S.level && lvls.includes(S.level) ? S.level : "";
   const schools = curLvl ? allSchools.filter((s) => s.level === curLvl) : allSchools;
   if (paper && A.subject && A.marksKey !== `${A.center}|${A.year}|${A.subject}`) void loadAMarks(app);

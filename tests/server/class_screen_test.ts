@@ -572,16 +572,16 @@ Deno.test({ name: "0020 뒤 지금 화면의 응답 모양 그대로: recordSave
   ok("sessions" in d && "renamed" in d);
 }});
 
-Deno.test({ name: "첫 화면 '이어서 하기': 실전특강 성적 칸 하나 입력(recordSave)도 '성적 입력'으로 잡힘 · 성적 영역을 닫으면 빠짐 · 0020 전 서버도 멈추지 않음 · 낮음-1(붙여넣기 표시·지운 칸 31건)", ...opts, fn: async () => {
+Deno.test({ name: "첫 화면 '이어서 하기': 실전특강 성적 칸 하나 입력(recordSave)도 '주간 기록 입력'으로 잡힘 · 성적 영역을 닫으면 빠짐 · 0020 전 서버도 멈추지 않음 · 낮음-1(붙여넣기 표시·지운 칸 31건)", ...opts, fn: async () => {
   ok200(await W("t2", "recordSave", { session_id: I.s1, class_id: I.B, student_id: I.가상다, field: "hw", value: "B" }));
   const home = async (u: string) => ok200(await call({ action: "homeData", token: T[u], ws: "weiz" })).recent as J[];
   const r = (await home("t2"))[0];
-  eq([r.did, r.go.menu, r.go.params?.session_id, r.go.params?.class_id], ["성적 입력", "class", I.s1, I.B], JSON.stringify(r));
+  eq([r.did, r.go.menu, r.go.params?.session_id, r.go.params?.class_id], ["주간 기록 입력", "class", I.s1, I.B], JSON.stringify(r));
   ok(r.what.includes("B반"));
-  // 낮음-1a: 붙여넣기 직후 표시가 '성적 붙여넣기' 그대로(paste 기록이 '성적 입력' 후보로 덮지 않음)
+  // 낮음-1a: 붙여넣기 직후 표시가 '주간 기록 붙여넣기' 그대로(paste 기록이 '주간 기록 입력' 후보로 덮지 않음)
   ok200(await W("t2", "recordsPaste", { session_id: I.s1, class_id: I.B, field: "test", rows: [{ student_id: I.가상다, value: 88 }] }));
   const rp = (await home("t2"))[0];
-  eq([rp.did, rp.go.params?.session_id, rp.go.params?.class_id], ["성적 붙여넣기", I.s1, I.B], JSON.stringify(rp));
+  eq([rp.did, rp.go.params?.session_id, rp.go.params?.class_id], ["주간 기록 붙여넣기", I.s1, I.B], JSON.stringify(rp));
   // 낮음-1b: 지운(없는) 칸의 기록 31건이 있어도 30건 한도를 먹어 살아 있는 칸을 밀어내지 않음
   await sql`insert into class.change_log (workspace_id, course_id, term_id, target, session_id, class_id, student_id, field, kind, before, after, label, email, at)
             select 'weiz', ${I.course}, ${I.term}, 'record', 990000 + g, ${I.B}, ${I.가상다}, 'test', 'edit', 'null'::jsonb, '50'::jsonb, '지운칸', 'b5t2@test.kr', now() + (g * interval '1 second')
@@ -590,7 +590,7 @@ Deno.test({ name: "첫 화면 '이어서 하기': 실전특강 성적 칸 하나
   ok(r2.some((x) => x.go.params?.session_id === I.s1 && x.go.params?.class_id === I.B), "지운 칸 31건 뒤의 살아 있는 칸이 보임");
   await sql`delete from class.change_log where session_id >= 990000`;
   await ready("scores_weekly", false);
-  ok((await home("t2")).every((x) => x.did !== "성적 입력"), "닫힌 영역은 빠짐");
+  ok((await home("t2")).every((x) => x.did !== "주간 기록 입력"), "닫힌 영역은 빠짐");
   await ready("scores_weekly", true);
 }});
 

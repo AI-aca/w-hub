@@ -217,7 +217,7 @@ test("온라인 진단 설정(작업공간 B) › 세부영역·고유명사 · 
   // 학급 평균 탭에 칸이 나오게 가상 학년 · 학급을 먼저 넣는다(씨앗에는 진단 학급이 없음)
   await call(request, S.owner, "diagClassesSave", { grade: "중2", stamp: "0", rows: [{ name: "가상A반" }, { name: "가상B반" }] }, "yonsei");
   await owner(page);
-  for (const [t, label] of [["words", "세부영역·고유명사"], ["avg", "학급 평균"], ["ai", "AI 지시문"]] as const) {
+  for (const [t, label] of [["words", "세부영역·같은 이름으로 볼 낱말"], ["avg", "학급 평균"], ["ai", "AI 지시문"]] as const) {
     await page.goto(`/#/yonsei/diag/settings?t=${t}`);
     // 앞 탭(학급 평균)에 틀린 값을 넣어 둔 채라 떠날 때 묻는다 — 저장하지 않고 옮긴다
     const lv = page.getByRole("dialog", { name: "화면을 옮길까요?" });

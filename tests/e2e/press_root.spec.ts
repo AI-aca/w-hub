@@ -150,18 +150,18 @@ test("평가 학생 상세: 빠른 연속 [다음 학생 ▶] · 누른 직후 �
   const see = page.locator("table.ev tbody tr [data-act=detail]");
   for (let n = 1; n <= 3; n++) {
     await see.first().click();
-    await expect(at).toHaveText("표 차례 1 / 3");
+    await expect(at).toHaveText("3명 가운데 1번째");
     await idle(page);
     h.slow = 900;
     await next.click(); await next.click();
-    await expect(at, `${n}회 빠른 연속 [다음 학생 ▶] 두 번`).toHaveText("표 차례 3 / 3", { timeout: 3_000 });
+    await expect(at, `${n}회 빠른 연속 [다음 학생 ▶] 두 번`).toHaveText("3명 가운데 3번째", { timeout: 3_000 });
     await prev.click(); await prev.click(); await next.click();
-    await expect(at, `${n}회 앞 · 앞 · 다음`).toHaveText("표 차례 2 / 3", { timeout: 3_000 });
+    await expect(at, `${n}회 앞 · 앞 · 다음`).toHaveText("3명 가운데 2번째", { timeout: 3_000 });
     await prev.click();
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
     await see.nth(2).click();
-    await expect(at, `${n}회 창 닫은 직후 셋째 줄 [보기]`).toHaveText("표 차례 3 / 3", { timeout: 3_000 });
+    await expect(at, `${n}회 창 닫은 직후 셋째 줄 [보기]`).toHaveText("3명 가운데 3번째", { timeout: 3_000 });
     h.slow = 0;
     await idle(page);
     await page.keyboard.press("Escape");

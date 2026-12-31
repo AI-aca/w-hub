@@ -179,7 +179,7 @@ Deno.test({ name: "붙여넣기: 전부 아니면 없음 — 틀린 칸·남이 
   eq((await W(T.ed, "naesinPaste", { id: E, cells: [{ attempt_id: rows[0].id, field: "school_id", value: SC.소라중, from: rows[0].school_id }] })).status, 400, "학교 칸");
   // 한도를 넘는 글은 자르지 않고 거절(틀84): 비고 500자 · 담당자 40자 — 칸 하나 · 붙여넣기 · 새 줄 모두
   const cellOf = (f: string, value: string) => W(T.ed, "naesinCell", { id: E, attempt_id: rows[0].id, field: f, value, from: rows[0][f] });
-  for (const [f, max, what] of [["memo", 500, "비고는"], ["teacher_name", 40, "담당자는"], ["detail_subject", 20, "상세 과목은"], ["achievement", 10, "성취도는"], ["rank_grade", 10, "등급은"]] as const) {
+  for (const [f, max, what] of [["memo", 500, "비고는"], ["teacher_name", 40, "담당 선생님은"], ["detail_subject", 20, "상세 과목은"], ["achievement", 10, "성취도는"], ["rank_grade", 10, "등급은"]] as const) {
     const x = await cellOf(f, "가".repeat(max + 1));
     eq([x.status, String(x.json.error).startsWith(`${what} ${max}자까지입니다(지금 ${max + 1}자)`)], [400, true], `${f} ${max + 1}자`);
   }

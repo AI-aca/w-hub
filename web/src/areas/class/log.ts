@@ -205,7 +205,7 @@ export function clearSaveState(screen: string): void {
 }
 
 /** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨'. 보관 중인 칸이 있으면 어느 화면에서나 '저장 안 됨'(눌러서 다시 보내기) */
-/** auto = 쓰면 바로 저장되는 화면에서 고칠 수 있는 분: 쉬는 동안 머리 오른쪽에 '쓰면 바로 저장'(본문 위·아래 '칸을 옮기면 저장됩니다' 글 대신 — 총괄 12-21) */
+/** auto = 쓰면 바로 저장되는 화면에서 고칠 수 있는 분: 쉬는 동안 머리 오른쪽에 '쓰는 대로 저장됩니다'(본문 위·아래 '칸을 옮기면 저장됩니다' 글 대신 — 총괄 12-21) */
 /** dirty = 아직 저장하지 않은 것이 화면에 남음: '저장됨'이라 하지 않는다 */
 export function saveView(app: App, screen: string, auto = false, dirty = false): ReturnType<typeof saveState> {
   const here = UI.on === screen;
@@ -224,7 +224,7 @@ interface LogRow {
 /** 되돌리면 맡지 않은 반으로 들어가는 반편성 기록이면 그 알림 글(원장님 결정 12-29), 아니면 빈 글 */
 const backTo = (l: LogRow): string => (l.target === "roster" && l.field === "class_id" ? notMine(S.own, (l.before as { id?: number } | null)?.id ?? null, l.before_ko) : "");
 const SCREEN_KO: Record<LogScreen, string> = { timetable: "시간표", plan: "진도", roster: "학생·반편성", setup: "과정·반 설정", rules: "평가·경보 기준",
-  weekly: "주간 기록", dash: "평가 기록 대시보드 › 반 명단", report: "학생 리포트" };
+  weekly: "주간 기록", dash: "평가 기록 대시보드 › 반별 성적", report: "학생 리포트" };
 const SERVER_SCREEN: Record<LogScreen, string> = { timetable: "timetable", plan: "plan", roster: "roster", setup: "setup", rules: "rules", weekly: "input", dash: "dash", report: "report" };
 const NOTE_UNDO = "최근 것부터 100건씩 보입니다. 되돌리기는 그 칸의 가장 최근 기록부터 됩니다. 되돌린 것도 기록에 남고 다시 되돌릴 수 있습니다.";
 const NOTE_VIEW = "최근 것부터 100건씩 보입니다. 이 화면의 기록은 보기만 합니다(되돌리기는 성적·진도·반편성 칸만 됩니다).";
@@ -274,7 +274,7 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
         toast("되돌렸습니다.", "ok");
       } catch (e) {
         if (isCode(e, "not_latest")) toast("그 칸을 그 뒤에 다시 고친 기록이 있어 되돌리지 않았습니다. 가장 최근 기록부터 되돌려 주세요. 목록과 화면을 다시 불러왔습니다.", "bad");
-        else if (isCode(e, "cell_conflict")) toast("그 칸의 지금 값이 이 기록의 '바뀐 뒤' 값과 달라(그사이 다른 분이 바꿈) 되돌리지 않았습니다. 목록과 화면을 다시 불러왔습니다.", "bad");
+        else if (isCode(e, "cell_conflict")) toast("그 뒤에 다른 분이 다시 고쳐서 되돌리지 않았습니다. 목록과 화면을 다시 불러왔습니다.", "bad");
         else { toast(saveErr(e), "bad"); return false; }
       }
       await after();

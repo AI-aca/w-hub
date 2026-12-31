@@ -439,7 +439,7 @@ test("10-2. 홈에서 연 길은 그 창의 기억(다른 교사·상태 거름�
     await page.goto(`/${f2.href}`); // 홈 묶음의 전체 목록 주소(data-more)
     await expect.poll(pickedName, { message: "다른 교사를 고른 뒤 홈 카드 → 다시 내 교사", timeout: 20_000 }).toBe("가상수학");
     expect(await careShown(page, ["low3"])).toBe(f2.n);
-    // ③ 입력 현황: 홈 → 내 칸만. [모든 칸]으로 바꾼 뒤 다시 홈 묶음.
+    // ③ 입력 현황: 홈 → 내 수업만. [모든 수업]으로 바꾼 뒤 다시 홈 묶음.
     //    이 선생님의 지난 수업 한 칸을 비워 어느 날 돌려도 미입력이 하나는 있게(전에는 토요일에만 이 단계가 돌았다)
     sql(`delete from class.records r using (select sc.session_id, sc.class_id from class.session_cells sc join class.sessions s on s.id = sc.session_id
       where s.on_date < (now() at time zone 'Asia/Seoul')::date and sc.staff_id = (select id from org.staff where name = '가상수학' and workspace_id = '${ws}') order by s.on_date desc, sc.class_id limit 1) x
@@ -447,15 +447,15 @@ test("10-2. 홈에서 연 길은 그 창의 기억(다른 교사·상태 거름�
     const m = await homeCard(page, ws, "weekly_missing");
     expect(m.n).toBeGreaterThan(0);
     await page.goto(`/${m.href}`); // 홈 묶음의 전체 목록 주소(data-more)
-    const which = page.getByLabel("보는 칸", { exact: true });
+    const which = page.getByLabel("누구 수업", { exact: true });
     await expect(which).toHaveValue("mine", { timeout: 20_000 });
     await which.selectOption("all");
     await expect(page).toHaveURL(/\/all$/);
     const m2 = await homeCard(page, ws, "weekly_missing");
     expect(m2.n).toBe(m.n);
     await page.goto(`/${m2.href}`);
-    await expect(which, "[모든 칸]을 고른 뒤 홈 묶음 → 다시 내 칸만").toHaveValue("mine", { timeout: 20_000 });
-    await expect(page.getByRole("table", { name: "주간 기록 입력 현황" }).locator("a[aria-label*=' 0/'][aria-label$='명 입력']").first(), "비운 칸이 표에도").toBeVisible();
+    await expect(which, "[모든 수업]을 고른 뒤 홈 묶음 → 다시 내 수업만").toHaveValue("mine", { timeout: 20_000 });
+    await expect(page.getByRole("table", { name: "주간 기록 안 쓴 곳" }).locator("a[aria-label*=' 0/'][aria-label$='명 입력']").first(), "비운 칸이 표에도").toBeVisible();
   } finally {
     await ctx.close();
     sql(`update org.staff set email = null where name = '가상수학' and workspace_id = '${ws}'`);

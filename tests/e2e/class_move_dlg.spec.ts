@@ -40,7 +40,7 @@ const finalOf = (sc: Sc[]) => { const c = sc.filter((x): x is [number, number] =
 /** 안 본 회의 글: 시험 날이 휴회 기간(시작 날 ≤ 날 < 복귀 날, 복귀 날이 없으면 끝없음) 안이면 휴회, 아니면 결시 */
 type Per = { start: string; end: string | null };
 const whyOf = (m: number, ps: Per[]) => (ps.some((p) => p.start <= DATES[m - 1] && (p.end == null || DATES[m - 1] < p.end)) ? "휴회" : "미응시");
-const LABEL = { 휴회: "휴회(셈에서 뺌)", 미응시: "안 봄(미응시 — 셈에서 뺌)" } as const;
+const LABEL = { 휴회: "휴회(계산에서 뺌)", 미응시: "안 봄(계산에서 뺌)" } as const;
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -74,11 +74,11 @@ async function start(page: Page) {
 async function roster(page: Page) {
   await page.goto(`/#/weiz/class/${S.term}/roster`);
   await idle(page);
-  await expect(page.getByRole("button", { name: `반 · 휴회: ${JEONG}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: `반 옮기기·쉬기: ${JEONG}` })).toBeVisible();
 }
 /** 명단 줄의 [반 · 휴회] → 창 → [휴회 · 복귀] 탭 */
 async function pauseTab(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: `반 · 휴회: ${JEONG}` }).click();
+  await page.getByRole("button", { name: `반 옮기기·쉬기: ${JEONG}` }).click();
   const d = dlg(page);
   await expect(d.getByTestId("move-now")).toBeVisible();
   await d.getByRole("tab", { name: "휴회 · 복귀" }).click();
@@ -92,10 +92,10 @@ async function checkEval(page: Page, ps: Per[], tag: string) {
   await expect(ev.locator("tbody tr")).toHaveCount(2);
   const hd = (await ev.locator("thead th").allInnerTexts()).map((t) => t.replace(/[▲▼]/g, "").trim());
   for (const [nm, sc] of STU) {
-    const got = Number((await ev.locator("tbody tr").filter({ hasText: nm }).locator("td").allInnerTexts())[hd.indexOf("최종")]);
+    const got = Number((await ev.locator("tbody tr").filter({ hasText: nm }).locator("td").allInnerTexts())[hd.indexOf("총점")]);
     expect(Math.abs(got - finalOf(sc)) <= 0.05 + 1e-9, `${tag} ${nm} 최종 ${got} / 손 ${f1(finalOf(sc))}`).toBe(true);
   }
-  await page.getByRole("link", { name: `${JEONG} 평가 상세 보기` }).click();
+  await page.getByRole("link", { name: `${JEONG} 성적 자세히` }).click();
   const sh = page.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
   const tbl = sh.getByRole("table", { name: `${JEONG} 모의고사 회차` });
   for (const m of [1, 2, 3, 6]) await expect(tbl.locator(`tr[data-round="${m}"]`)).toContainText("넣음");
@@ -245,7 +245,7 @@ test("휴회 중(복귀 날 비움) → 명단에 남고 칩 '휴회' → 학생
   await expect(d.getByTestId("pause-back")).toBeVisible();
   await d.locator(".df").getByRole("button", { name: "닫기" }).click();
   // 명단: 휴회 학생도 줄에 남고 상태 칩 = 휴회
-  const row = page.locator("tr").filter({ has: page.getByRole("button", { name: `반 · 휴회: ${JEONG}` }) });
+  const row = page.locator("tr").filter({ has: page.getByRole("button", { name: `반 옮기기·쉬기: ${JEONG}` }) });
   await expect(row.locator(".chip[data-st]")).toHaveText("휴회");
   await shot(page, "4휴회중_명단");
   // 학생 한 명 › [실전특강] 탭: 칩 휴회 · [반 · 휴회] → 같은 창 → 복귀 날 4-08 [복귀]
@@ -253,7 +253,7 @@ test("휴회 중(복귀 날 비움) → 명단에 남고 칩 '휴회' → 학생
   await idle(page);
   const card = page.getByTestId("stu-course").filter({ hasText: COURSE });
   await expect(card.locator(".chip.warn")).toHaveText("휴회");
-  await card.getByRole("button", { name: "반 · 휴회" }).click();
+  await card.getByRole("button", { name: "반 옮기기·쉬기" }).click();
   const d2 = dlg(page);
   await d2.getByRole("tab", { name: "휴회 · 복귀" }).click();
   await d2.getByTestId("pause-back").getByLabel("복귀 날").fill("2026-04-08");
@@ -291,7 +291,7 @@ test("반 옮기기: 명단 반 고르기 → 같은 창(고른 반 · 오늘 ·
   await idle(page);
   const card = page.getByTestId("stu-course").filter({ hasText: COURSE });
   await expect(card).toContainText(`반: ${CLS[1]}`);
-  await card.getByRole("button", { name: "반 · 휴회" }).click();
+  await card.getByRole("button", { name: "반 옮기기·쉬기" }).click();
   const d2 = dlg(page);
   await expect(d2.getByTestId("move-now-class")).toHaveText(CLS[1]);
   await d2.locator("summary").click();

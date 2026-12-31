@@ -5,7 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
-import { fmax, parseRatio, ratioOk } from "../../shared/core/mock_calc";
+import { badRatios, fmax, parseRatio } from "../../shared/core/mock_calc";
 import { FULL, fullOf } from "../../shared/core/mock_full";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { gridMove } from "../../shared/ui/grid";
@@ -36,8 +36,8 @@ const tdCls = (kind: Kind, row: number, field: string) => `inp${SSAVING.has(sKey
 function basic(app: App, s: Sheet): TemplateResult {
   const e = s.exam, f = (field: string, type = "text") => html`<label>${labelOfCell("exam", field)}${cell(app, "exam", e.id, field, labelOfCell("exam", field), { type })}${SK.why(sKey("exam", e.id, field))}</label>`;
   const mt = s.items.math.reduce((a, x) => a + (Number(x.max) || 0), 0), st = s.items.sci.reduce((a, x) => a + (Number(x.max) || 0), 0);
-  const km = parseRatio(e.conv.math), ks = parseRatio(e.conv.sci), mk = sKey("exam", e.id, "memo"), was = SK.raw(mk, e.memo ?? ""), memo = SD.value(mk, was);
-  const full = fullOf(mt, st, ratioOk(e.conv.math) && ratioOk(e.conv.sci) ? { km, ks } : null);
+  const ok = !badRatios(e.conv).length, km = ok ? parseRatio(e.conv.math) : NaN, ks = ok ? parseRatio(e.conv.sci) : NaN, mk = sKey("exam", e.id, "memo"), was = SK.raw(mk, e.memo ?? ""), memo = SD.value(mk, was);
+  const full = fullOf(mt, st, ok ? { km, ks } : null);
   return html`<div class="mk-cols">
     <div class="card"><div class="ch"><h3>기본 정보</h3></div><div class="cb frm">
       ${f("school_year", "number")}${f("round", "number")}${f("title")}${f("date", "date")}${f("conv.math")}${f("conv.sci")}
@@ -86,7 +86,7 @@ function cutTable(app: App, s: Sheet): TemplateResult {
   return html`<div class="card" style="margin-top:12px"><div class="ch"><h3>학교별 합격 커트라인(환산 점수)</h3><span class="note">최대 20줄</span><div class="sp"></div>
       <button class="btn sm" ?disabled=${full} @click=${() => { NEW.push({ k: ++nk, name: "", math: "", sci: "" }); app.redraw(); }}>+ 커트라인</button></div>
     <div class="cb"><div class="gridwrap tbox mk-setbox"><table class="g mk-cut" aria-label="합격 커트라인">
-      <thead><tr><th>구분(학교)</th><th>수학 환산</th><th>과학 환산</th><th>총점</th><th class="mk-act">올리기</th><th class="mk-act">내리기</th><th class="mk-act">삭제</th></tr></thead><tbody>
+      <thead><tr><th>구분(학교)</th><th>수학 환산</th><th>과학 환산</th><th>환산 총점</th><th class="mk-act">올리기</th><th class="mk-act">내리기</th><th class="mk-act">삭제</th></tr></thead><tbody>
       ${cs.map((c, i) => { const id = c.id!; const rl = `커트라인 ${i + 1}`; return html`<tr data-cut=${id}>
         <td class=${tdCls("cutoff", id, "name")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 0, e)}>${cell(app, "cutoff", id, "name", `${rl} 이름`, { gr: 1000 + i, gc: 40, cls: "" })}</td>
         <td class=${tdCls("cutoff", id, "math")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "cutoff", "math", i, 1, e)}>${cell(app, "cutoff", id, "math", `${rl} 수학`, { type: "number", gr: 1000 + i, gc: 41, cls: "" })}</td>

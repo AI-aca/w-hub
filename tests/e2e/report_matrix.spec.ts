@@ -221,7 +221,7 @@ for (const cls of [K1, K2]) {
     await expect(page.locator("table.t.ev tbody tr")).toHaveCount(nowClass(cls).length);
     const got = await evalTable(page), L = nowClass(cls);
     const low = new Set(lowFive(L).map((x) => x.n));
-    for (const s of L) expect.soft([got[s.n]?.["석차"], got[s.n]?.["최종"], Object.values(got[s.n] ?? {}).includes("대상")], s.n).toEqual([String(rankIn(cls, 2, s, L)), f1(hand(s, 2).final), low.has(s.n)]);
+    for (const s of L) expect.soft([got[s.n]?.["석차"], got[s.n]?.["총점"], Object.values(got[s.n] ?? {}).includes(L.length > 5 ? "반에서 아래 5명" : "반 평균보다 낮음")], s.n).toEqual([String(rankIn(cls, 2, s, L)), f1(hand(s, 2).final), low.has(s.n)]);
     for (const s of L) {
       await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls[cls]}/${S.stu[s.n]}`);
       const d = page.getByRole("dialog", { name: "학생 상세" }), h = hand(s, 2);

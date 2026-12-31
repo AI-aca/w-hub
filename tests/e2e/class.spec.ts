@@ -23,8 +23,8 @@ async function owner(page: Page) {
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "실전특강" }).click();
 }
 async function add(page: Page, card: string, fill: Record<string, string>, select?: string) {
-  await page.locator(".card", { has: page.getByRole("heading", { name: card, exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
-  for (const [label, v] of Object.entries(fill)) await dlg(page).getByLabel(label).fill(v);
+  await page.locator(".card", { has: page.getByRole("heading", { name: card, exact: true }) }).getByRole("button", { name: `+ ${card} 추가` }).click();
+  for (const [label, v] of Object.entries(fill)) await dlg(page).getByLabel(label, { exact: true }).fill(v);
   if (select) await dlg(page).getByLabel("구분").selectOption(select);
   await dlg(page).getByRole("button", { name: "저장" }).click();
   // 안 닫히면 그때 떠 있던 알림을 실패 내용에 남긴다(느린 서버에서 한 번 원인 모르게 안 닫힌 적이 있어서)
@@ -64,7 +64,7 @@ test("원장: 수업 설정 — 과정·학기·과목·반", async ({ page }) =
   await shot(page, "11_수업_설정");
 });
 
-test("시간표 요약 → 주차 한꺼번에 만들기 → 상세", async ({ page }) => {
+test("시간표 요약 → 여러 주 수업 한꺼번에 만들기 → 상세", async ({ page }) => {
   await owner(page);
   await side(page).getByRole("link", { name: "시간표" }).click();
   await page.getByRole("button", { name: "+ 시간대 추가" }).click();
@@ -79,7 +79,7 @@ test("시간표 요약 → 주차 한꺼번에 만들기 → 상세", async ({ p
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("table.tt tbody")).toContainText("대수");
   await shot(page, "12_시간표_요약");
-  await page.getByRole("button", { name: "주차 한꺼번에 만들기" }).click();
+  await page.getByRole("button", { name: "여러 주 수업 한꺼번에 만들기" }).click();
   await dlg(page).getByLabel("토요일 날짜").fill("2026-08-22");
   await dlg(page).getByRole("button", { name: "복사해 만들기" }).click();
   await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
@@ -173,7 +173,7 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정은 없앰"
   await expect(cell).toHaveValue("S-Core 1 (Sec.1 Challenge)");
   await cell.fill("S-Core 1 (Sec.1 늦은 응답)");
   release();
-  await expect(side(page).getByRole("link", { name: "평가 기록 대시보드", exact: true }), "왼쪽 [평가]의 숫자(관리 대상 처리할 것 — 학생이 없어 경보 하나)").toContainText("1");
+  await expect(side(page).getByRole("link", { name: "평가 기록 대시보드", exact: true }), "왼쪽 [평가]의 숫자(관리 대상 처리할 것 — 학생이 없어 경보 하나)").toContainText("할 일 1");
   const saved2 = page.waitForResponse((r) => isAction(r.request(), "currSave"));
   await cell.blur();
   await saved2;
@@ -198,12 +198,12 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정은 없앰"
   await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "반별 보기" }); // 보기 방식은 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
   await planAligned(page, "진도 수학 반별 보기");
   await side(page).getByRole("link", { name: "진도" }).click();
-  await page.getByRole("combobox", { name: "분야" }).selectOption({ label: "과학" }); // 분야(수학 · 과학)는 진도 보기 탭의 조건 줄 고르기(0044)
+  await page.getByRole("combobox", { name: "수학/과학" }).selectOption({ label: "과학" }); // 반별 보기에만 남은 고르기(과목별 보기는 네 과목을 한 고르기에)
   await page.getByRole("button", { name: "+ 주차 추가" }).click();
   await dlg(page).getByRole("button", { name: "저장" }).click();
-  await planAligned(page, "진도 과학 과목별 보기");
-  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "반별 보기" }); // 보기 방식은 조건 줄 고르기(0044 — 보기 탭과 모양이 겹치지 않게)
   await planAligned(page, "진도 과학 반별 보기");
+  await page.getByRole("combobox", { name: "보기", exact: true }).selectOption({ label: "과목별 보기" });
+  await planAligned(page, "진도 과학 과목별 보기");
   // 업무 일정은 원장님 결정(2026-12-10)으로 없앰: 왼쪽에 없고, 옛 주소는 수업 현황으로 간다
   await expect(side(page).getByRole("link", { name: "업무 일정" })).toHaveCount(0);
   await page.evaluate(() => { location.hash = location.hash.replace(/\/[^/]+$/, "/tasks"); });
@@ -232,9 +232,9 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
     await apiCall(page, "rosterSave", { course_id: course, student_id: s.id, ver: 1, class_id: pClass });
   }
   await side(page).getByRole("link", { name: "시간표" }).click();
-  await page.getByRole("tab", { name: "날짜별 회차" }).click();
-  await page.locator("table.tt tbody tr").first().getByRole("button", { name: /회차 고치기$/ }).click(); // 줄 끝 [고치기]
-  await dlg(page).getByLabel(/모의고사 회차/).check();
+  await page.getByRole("tab", { name: "날짜별 수업" }).click();
+  await page.locator("table.tt tbody tr").first().getByRole("button", { name: /날짜·시간 고치기$/ }).click(); // 줄 끝 [고치기]
+  await dlg(page).getByLabel(/모의고사 보는 날/).check();
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("table.tt tbody tr").first()).toContainText("모의고사");
 
@@ -249,7 +249,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await expect(page).toHaveURL(new RegExp(`/week/now/${pClass}/\\d+/\\d+$`));
   await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
   const att = page.getByLabel("김하나 출결", { exact: true });
-  await expect(att.locator("option:checked")).toHaveText("-"); // 빈 칸 = "-"(빈 표시는 하나 — 12-20)
+  await expect(att.locator("option:checked")).toHaveText("출석(안 넣음)"); // 빈 출결은 셈에서 출석이라 다른 칸의 "-" 와 가름
   // 칸마다 저장 응답을 기다린다(안 기다리면 느린 서버에서 아래 새로 고침이 저장 요청을 끊는다)
   const savedField = (f: string) => page.waitForResponse((r) => isAction(r.request(), "recordSave") && (r.request().postDataJSON() as { field?: string }).field === f);
   let saving = savedField("att");
@@ -284,12 +284,12 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await shot(page, "16_주간_기록");
 
   // 입력 현황(주간 기록의 보기): 그 주 · 반 · 과목 n/m → 누르면 그 칸의 주간 입력
-  await page.locator(".head .cond").getByRole("tab", { name: "입력 현황", exact: true }).click();
-  const done = page.getByRole("table", { name: "주간 기록 입력 현황" }).getByRole("link", { name: /P반\(Photon\) 대수 2\/2명 입력$/ });
-  await expect(done).toHaveText("2/2");
+  await page.locator(".head .cond").getByRole("tab", { name: "안 쓴 곳 보기", exact: true }).click();
+  const done = page.getByRole("table", { name: "주간 기록 안 쓴 곳" }).getByRole("link", { name: /P반\(Photon\) 대수 2\/2명 입력$/ });
+  await expect(done).toHaveText("2/2명");
   await shot(page, "17_입력_현황");
   await done.click();
-  await expect(page.locator(".head .cond").getByRole("tab", { name: "주간 입력", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".head .cond").getByRole("tab", { name: "한 주씩 쓰기", exact: true })).toHaveAttribute("aria-selected", "true");
 
   await side(page).getByRole("link", { name: "실전특강 설정" }).click();
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();
@@ -337,7 +337,7 @@ test("왼쪽 화면 목록 접기·펼치기(기억됨)", async ({ page }) => {
   await expect.poll(async () => (await page.locator("aside.side").boundingBox())?.width).toBeLessThan(70);
   await shot(page, "19_메뉴_접힘");
   await side(page).getByRole("link", { name: "시간표" }).click();
-  await page.getByRole("tab", { name: "날짜별 회차" }).click();
+  await page.getByRole("tab", { name: "날짜별 수업" }).click();
   await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
   await page.getByRole("button", { name: "화면 목록 펼치기" }).click();
   await expect(page.locator("aside.side.mini")).toHaveCount(0);
@@ -355,7 +355,7 @@ test("좁은 화면(1100px 아래): 왼쪽이 저절로 접히고, 펼치면 본
   await expect(page.getByLabel("과정")).toBeVisible();
   expect(await page.locator("main.main").evaluate((m) => m.getBoundingClientRect().width), "펼쳐도 본문 넓이는 줄지 않음").toBeGreaterThanOrEqual(mainW);
   await side(page).getByRole("link", { name: "시간표" }).click();
-  await page.getByRole("tab", { name: "날짜별 회차" }).click();
+  await page.getByRole("tab", { name: "날짜별 수업" }).click();
   await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
   // 넓은 화면으로 돌아오면 사용자가 고른 넓은 화면 상태(펼침)로
@@ -401,7 +401,7 @@ test("평가 › 반 명단: 석차·학생 상세·그래프", async ({ page })
   } finally { await db.end(); }
   await side(page).getByRole("link", { name: "평가 기록 대시보드", exact: true }).click();
   await expect(page.getByRole("heading", { name: "평가 기록 대시보드", exact: true })).toBeVisible();
-  await expect(page.locator(".head .cond").getByRole("tab", { name: "반 명단" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".head .cond").getByRole("tab", { name: "반별 성적" })).toHaveAttribute("aria-selected", "true");
   const rows = page.locator("table.ev tbody tr");
   await expect(rows).toHaveCount(2);
   await expect(page.locator(".kpi", { hasText: "P반(Photon) 인원" })).toContainText("2명");
@@ -425,9 +425,9 @@ test("평가 › 반 명단: 석차·학생 상세·그래프", async ({ page })
   await shot(page, "22_학생_상세");
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
-  await page.locator("table.ev th", { hasText: "최종" }).click();
+  await page.locator("table.ev th", { hasText: "총점" }).click();
   await expect(rows.first()).toContainText("김하나");
-  await page.locator("table.ev th", { hasText: "최종" }).click();
+  await page.locator("table.ev th", { hasText: "총점" }).click();
   await expect(rows.first()).toContainText("이두리");
   await shot(page, "21_평가_반명단");
 });
@@ -447,7 +447,7 @@ test("평가 › 반 명단 학생 상세 옆 창: 넘기기·기록·주소·�
   const dashUrl = page.url();
   await expect(sheet, "학생을 고르기 전에는 옆 창이 없음").toHaveCount(0);
   const n0 = (await rows.nth(0).locator("td.l b").innerText()).trim(), n1 = (await rows.nth(1).locator("td.l b").innerText()).trim();
-  await expect(see(0), "평가 상세 [보기]의 읽는 이름").toHaveAttribute("aria-label", `${n0} 평가 상세 보기`);
+  await expect(see(0), "평가 상세 [보기]의 읽는 이름").toHaveAttribute("aria-label", `${n0} 성적 자세히`);
   await expect(rows.nth(0), "줄은 누르지 않는다(커서도 받지 않음)").not.toHaveAttribute("tabindex", /.*/);
   // 열기 → 읽기 알림: 머리 아래 줄(이름·반·석차)이 창 설명이고 바뀌면 알림
   await see(0).click();
@@ -514,14 +514,14 @@ test("평가 › 반 명단 학생 상세 옆 창: 넘기기·기록·주소·�
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(dashUrl);
   // 정렬 뒤 차례: 최종 내림차순 → 표 첫 줄이 차례 1, [다음 학생]은 표 둘째 줄
-  await page.locator("table.ev th", { hasText: "최종" }).click();
+  await page.locator("table.ev th", { hasText: "총점" }).click();
   const s0 = (await rows.nth(0).locator("td.l b").innerText()).trim(), s1 = (await rows.nth(1).locator("td.l b").innerText()).trim();
   await see(0).click();
-  await expect(sheet.locator(".ev-nav")).toContainText("표 차례 1 / 2");
+  await expect(sheet.locator(".ev-nav")).toContainText("2명 가운데 1번째");
   await expect(sub).toContainText(s0);
   await nextBtn.click();
   await expect(sub).toContainText(s1);
-  await expect(sheet.locator(".ev-nav")).toContainText("표 차례 2 / 2");
+  await expect(sheet.locator(".ev-nav")).toContainText("2명 가운데 2번째");
   // 새로 고쳐도 같은 옆 창 · 주소로 연 창은 닫으면 학생만 빠지고 커서는 그 줄
   await page.reload();
   await expect(sub, "새로 고쳐도 같은 옆 창").toContainText(s1);
@@ -588,8 +588,8 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   const cond = page.locator(".head .cond");
   await cond.getByRole("tab", { name: "관리 대상" }).click();
   await expect(page.getByRole("heading", { name: "평가 기록 대시보드", exact: true })).toBeVisible();
-  await expect(cond.getByLabel("묶음", { exact: true })).toHaveValue("class"); // 강사로 연결되지 않은 원장 = 반별
-  await expect(cond.getByLabel("볼 때", { exact: true }), "점수는 반 명단과 같은 학기 처음 ~ 오늘 하나뿐(원장님 12-31)").toHaveCount(0);
+  await expect(cond.getByLabel("모아 보기", { exact: true })).toHaveValue("class"); // 강사로 연결되지 않은 원장 = 반별
+  await expect(cond.getByLabel("볼 때", { exact: true }), "점수는 반별 성적과 같은 학기 처음 ~ 오늘 하나뿐(원장님 12-31)").toHaveCount(0);
   await cond.getByLabel("반", { exact: true }).selectOption({ label: "P반(Photon)" });
   await cond.getByLabel("상태", { exact: true }).selectOption("all"); // 조치한 줄도 보이게(처리할 것만 보면 기록한 줄은 빠짐)
   const low = page.locator('table.fu tbody tr[data-kind="low5"]');
@@ -598,10 +598,10 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await expect(low.first()).toContainText("이두리");
   await expect(page.getByTestId("care-rule")).toContainText("반이 5명 이하이면 반 평균보다 낮은 학생만");
   await expect(page.locator(".kpi", { hasText: "처리할 것" }).locator(".v")).toHaveText("1건");
-  // [기록 남기기] → 조치 기록 창(뼈대 9절). 창 제목은 그 줄의 학생, 저장은 그 학생 번호로만 간다
+  // [조치 기록 쓰기] → 조치 기록 창(뼈대 9절). 창 제목은 그 줄의 학생, 저장은 그 학생 번호로만 간다
   const who1 = (await low.first().locator("a[data-sheet]").getAttribute("data-sheet"))!;
   const fu1 = page.locator(`table.fu tbody tr[data-kind="low5"][data-sid="${who1}"]`); // 조치하면 줄 차례가 바뀐다(처리할 것 먼저) — 차례가 아니라 학생으로 집는다
-  const fuBtn = () => fu1.getByRole("button", { name: "기록 남기기" });
+  const fuBtn = () => fu1.getByRole("button", { name: "조치 기록 쓰기" });
   const fuCase: DlgCase = { name: "조치 기록 — 이두리", open: () => fuBtn().click(), opener: fuBtn, edit: () => dlg(page).getByLabel("내용").fill("가상 버릴 글"),
     save: () => dlg(page).getByRole("button", { name: "저장", exact: true }), action: "followupSave" };
   await closeChecks(page, fuCase); // Esc·바깥 누름·고친 뒤 물음(끝나면 고친 채 열려 있음)
@@ -618,11 +618,11 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   { const vp = page.viewportSize()!; for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.timeline instanceof DocumentTimeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))); await shot(page, `dlg_fu_${w}`); } await page.setViewportSize(vp); } // 창 사진 1440·390(열리는 움직임이 끝난 뒤)
   { const vp = page.viewportSize()!; await page.setViewportSize({ width: 390, height: 844 }); await noOverflow(dlg(page), "조치 기록 창 390"); await page.setViewportSize(vp); }
   const sent1 = page.waitForRequest((r) => r.url() === API && r.postDataJSON()?.action === "followupSave");
-  await saveChecks(page, fuCase); // 두 번 눌러도 요청 하나 · 저장 중 닫기 물음 · 닫힌 뒤 커서는 [기록 남기기]
+  await saveChecks(page, fuCase); // 두 번 눌러도 요청 하나 · 저장 중 닫기 물음 · 닫힌 뒤 커서는 [조치 기록 쓰기]
   expect((await sent1).postDataJSON()).toMatchObject({ student_id: who1, kind: "학부모 상담", body: "전화 상담 15분" });
   await expect(dlg(page)).toHaveCount(0);
-  await expect(page.locator(".kpi", { hasText: "조치 완료" }).locator(".v")).toHaveText("1/ 1건");
-  await expect(fu1).toContainText("조치 1건");
+  await expect(page.locator(".kpi", { hasText: "조치함" }).locator(".v")).toHaveText("1건 가운데 1건");
+  await expect(fu1).toContainText("조치함 · 1건");
   await expect(fu1.locator(".lg-line.row-in"), "방금 적은 기록 줄만 나타나는 움직임").toHaveCount(1);
   await expect(fu1.locator(".lg-line")).toContainText("학부모 상담");
   await shot(page, "23_관리대상_반별");
@@ -641,12 +641,12 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await expect(row).toBeVisible();
   // 왼쪽 [평가] 숫자 = 관리 대상 처리할 것(처음 보기 = 반별 전체 — 학생은 P반뿐이라 이 반의 수와 같음, 총괄 결정 12-20): 경보 하나(3명 반이라 반 하위 5 는 반 평균 아래 이두리뿐이고 이미 조치함, 원장님 12-22 18번)
   await expect(page.locator(".kpi", { hasText: "처리할 것" }).locator(".v")).toHaveText("1건");
-  await expect(side(page).getByRole("link", { name: "평가 기록 대시보드", exact: true }).locator("small")).toHaveText("1");
+  await expect(side(page).getByRole("link", { name: "평가 기록 대시보드", exact: true }).locator("small")).toHaveText("할 일 1");
   await expect(row).toContainText("과제 C·D 2회 연속");
-  await expect(row).toContainText("기한 경과");
+  await expect(row).toContainText(/조치 전 · \d+일 지남/);
   await expect(page.locator(".head").getByRole("button", { name: "요약 복사" })).toBeEnabled();
   await shot(page, "24_관리대상_경보");
-  await row.getByRole("button", { name: "기록 남기기" }).click();
+  await row.getByRole("button", { name: "조치 기록 쓰기" }).click();
   await expect(dlg(page)).toHaveAttribute("aria-label", "조치 기록 — 김하나");
   await dlg(page).getByLabel("내용").fill("과제 재제출 받음");
   await dlg(page).getByLabel("조치 유형").selectOption("과제 재제출");
@@ -656,10 +656,10 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await expect(dlg(page)).toHaveCount(0);
   await expect(page.locator('table.fu tbody tr[data-kind="alert"]'), "처리할 것에서 빠짐").toHaveCount(0);
   await cond.getByLabel("상태", { exact: true }).selectOption("all");
-  await expect(page.locator('table.fu tbody tr[data-kind="alert"]', { hasText: "김하나" })).toContainText("늦은 조치");
+  await expect(page.locator('table.fu tbody tr[data-kind="alert"]', { hasText: "김하나" })).toContainText("늦게 조치함");
   // 강사별 · 전체: 강사별 대응 현황(접힌 칸) · 강사를 고르면 그 강사의 과목 하위 3 + 경보
-  await cond.getByLabel("묶음", { exact: true }).selectOption("teacher");
-  await expect(page.locator("details", { hasText: "선생님별 대응 현황" })).toContainText("소속선생");
+  await cond.getByLabel("모아 보기", { exact: true }).selectOption("teacher");
+  await expect(page.locator("details", { hasText: "선생님별 조치 현황" })).toContainText("소속선생");
   await cond.getByLabel("선생님", { exact: true }).selectOption({ label: "소속선생" });
   // 과목 하위 3 도 과목 반 평균보다 낮은 학생만(총괄 결정 12-25): 두 명 가운데 평균 위인 김하나는 안 잡힘
   await expect(page.locator('table.fu tbody tr[data-kind="low3"]', { hasText: "이두리" })).toContainText("P반(Photon)");
