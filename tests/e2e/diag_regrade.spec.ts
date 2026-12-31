@@ -70,7 +70,7 @@ test("이은 응시의 이름을 다른 사람으로 고치면 묻기: 취소(�
   // 점수 직접 넣기의 [고치기]
   const m = (await call("diagManualSave", { paper_id: S.a.pid, client_key: `e2e${Date.now()}drg${n++}`, values: { taker_name: "가상하늘", grade: "중2", class_name: "", test_date: "2026-12-20", mode: "sections", items: {}, sections: { Reading: 1 } } })).id as number;
   await db`update assess.attempts set student_id = ${s.id}::uuid where id = ${m}`;
-  await open(page, "diag/manual"); await row(page, "diag-man-list", "가상하늘").getByRole("button", { name: "고치기" }).click(LOAD); await expect(page.getByLabel("독해 점수")).toHaveValue("1", LOAD);
+  await page.getByRole("navigation", { name: "온라인 진단 화면" }).getByRole("link", { name: "점수 직접 넣기", exact: true }).click(); await row(page, "diag-man-list", "가상하늘").getByRole("button", { name: "고치기" }).click(LOAD); await expect(page.getByLabel("독해 점수")).toHaveValue("1", LOAD);
   await box(page, "diag-man-name").fill("가상한낮"); await page.getByLabel("독해 점수").fill("2"); await box(page, "diag-man-save").click(); await box(page, "diag-link-cut").click(LOAD);
   await expect.poll(() => sid(m), LOAD).toEqual({ s: null, n: "가상한낮" });
 });
@@ -96,5 +96,5 @@ test("통계의 만점은 시험지의 지금 만점 · 만점이 다른 응시 
   const q = ((await call("bankQuestions", { paper_id: S.a.pid })).questions as J[])[0], now = ((await call("diagStats", { paper_id: S.a.pid })).total as J).max as number;
   await call("bankQuestionSave", { id: q.id, ver: q.ver, values: { ...q, score: Number(q.score) + 2 } });
   await open(page, "diag/stats"); await expect(box(page, "diag-stats")).toContainText(new RegExp(`만점 ${now + 2}점 · 만점이 다른 응시 \\d+건도 섞여 있음`), LOAD); await shot(page, "4_통계_만점");
-  await open(page, "diag/report"); await expect(row(page, "diag-report-list", "가상구름")).toBeVisible(LOAD);
+  await page.getByRole("navigation", { name: "온라인 진단 화면" }).getByRole("link", { name: "성적표", exact: true }).click(); await expect(row(page, "diag-report-list", "가상구름")).toBeVisible(LOAD);
 });

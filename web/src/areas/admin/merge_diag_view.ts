@@ -56,7 +56,7 @@ export function bulkCard(items: MItem[], o: BulkOpt): TemplateResult {
 export interface PickOpt { ticked: (id: number) => boolean; tick: (id: number, v: boolean) => void }
 /** 온라인 진단 한 건: 응시한 것과 같은 이름 명단 학생을 나란히. 응시가 둘 이상이면 하나씩 고를 수 있고, 고르지 않으면 묶음 전체 */
 export function diagCard(it: MItem, o: CardOpt & PickOpt): TemplateResult {
-  const cs = it.cands, tests = it.tests ?? [], many = tests.length > 1, n = many ? tests.filter((t) => o.ticked(t.id)).length : 0, what = n ? `고른 ${n}건을 ` : "", fit = (e: number | null) => (it.entry == null || e == null ? "" : e === it.entry ? "eq" : "ne");
+  const cs = it.cands, tests = it.tests ?? [], many = tests.length > 1, n = many ? tests.filter((t) => o.ticked(t.id)).length : 0, what = n ? `${n}건을 ` : "", fit = (e: number | null) => (it.entry == null || e == null ? "" : e === it.entry ? "eq" : "ne");
   const mk = (k: string) => (k ? html`<small class="mq-mk">${k === "eq" ? "같음" : "다름"}</small>` : nothing);
   return html`<div class="card mq-card" data-item=${it.id}>
     <div class="ch"><h3>${it.name}</h3><span class="chip">${o.pos}</span><span class=${it.unsure ? "chip warn" : "chip"}>${whyOf(it.code)}</span>
