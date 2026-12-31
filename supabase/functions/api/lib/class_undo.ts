@@ -5,7 +5,7 @@
 //   → 되돌린 값을 지금 넣을 수 있음(만점·평가 회차·반이 이 과정에 있음·숨긴 반) → 담당 강사 범위(그 학기·그 칸 / 반편성은 지금 반과 돌아갈 반 모두).
 import { ready0044 } from "./class_homeroom.ts";
 import { ready0057 } from "./class_term_home.ts";
-import { ready0061 } from "./class_sci.ts";
+import { ready0060 } from "./class_sci.ts";
 import type { Tx } from "./db.ts";
 import type { Me } from "./auth.ts";
 import { areaOpen } from "./area_open.ts";
@@ -68,7 +68,7 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
   // 반편성: 지금 수강 줄 · 돌아갈 반
   const rc = ros.map((l) => l.course_id), rs = ros.map((l) => String(l.student_id));
   const enr = new Map((ros.length ? await tx`select e.course_id::int as c, e.student_id::text as st, e.class_id::int as class_id, e.status, e.scores, e.note,
-      ${(await ready0044(tx)) ? tx`e.prev_class, e.homeroom_staff_id::text as homeroom_staff_id` : tx`''::text as prev_class, null::text as homeroom_staff_id`}${(await ready0061(tx)) ? tx`, case when (select c.split_sci from class.courses c where c.id = e.course_id) then e.sci_class_id::int end as sci_class_id` : tx``}
+      ${(await ready0044(tx)) ? tx`e.prev_class, e.homeroom_staff_id::text as homeroom_staff_id` : tx`''::text as prev_class, null::text as homeroom_staff_id`}${(await ready0060(tx)) ? tx`, case when (select c.split_sci from class.courses c where c.id = e.course_id) then e.sci_class_id::int end as sci_class_id` : tx``}
       from class.enrollments e join unnest(${rc}::bigint[], ${rs}::uuid[]) as u(c, st) on e.course_id = u.c and e.student_id = u.st` : []).map((r) => [`${r.c}:${r.st}`, r]));
   // 담임을 학기마다 적은 기록(0057 — 줄에 학기가 있음)은 그 학기 담임과 견준다. 그 학기 줄이 없으면 과정의 담임
   const hl = ros.filter((l) => l.field === "homeroom_staff_id" && l.term_id != null);

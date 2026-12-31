@@ -199,7 +199,7 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
     const out: string[] = [];
     for (const [nm] of STU) {
       const td = await ev.locator("tbody tr").filter({ hasText: nm }).locator("td").allInnerTexts();
-      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("최종")]), conv: Number(td[at("최근 모의 평균(3회)")]) };
+      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("최종")]), conv: Number(td[hd.findIndex((h) => h.startsWith("최근 모의 평균"))]) };
       const w = H[nm];
       out.push(`${nm} 대수 ${got.alg}/${f1(w.alg)} · 물리 ${got.phy}/${f1(w.phy)} · 최종 ${got.final}/${f1(w.final)} · 환산 ${got.conv}/${f1(w.conv)}`);
       expect([near(got.alg, w.alg), near(got.phy, w.phy), near(got.final, w.final), near(got.conv, w.conv)], out[out.length - 1]).toEqual([true, true, true, true]);

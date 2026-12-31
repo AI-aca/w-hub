@@ -3,7 +3,7 @@
 //   그래서 묶인 것이 하나라도 있으면 학기는 지우지 않고(거절), 과목 · 반은 지우지 않고 숨긴다. 화면은 classUsage 답의 terms · subjects 로 미리 수를 보여 준다.
 import type { Tx } from "./db.ts";
 import { ready0057 } from "./class_term_home.ts";
-import { ready0061 } from "./class_sci.ts";
+import { ready0060 } from "./class_sci.ts";
 import { hiddenKs, purgedKs } from "./report_trash.ts";
 
 /** 학기에 묶인 것(이름, 수) — 학기를 지우면 함께 사라지는 줄 */
@@ -57,8 +57,8 @@ export async function classOther(tx: Tx, classId: number): Promise<number> {
   const [r] = await tx`select ((select count(*) from class.class_moves where from_class = ${classId} or to_class = ${classId})
       + (select count(*) from class.next_places where class_id = ${classId}) + (select count(*) from class.review_scores where class_id = ${classId})
       + (select count(*) from class.incidents where class_id = ${classId}))::int as n`;
-  // 과학 반(0061): 수강 줄 · 다음 학기 예정의 과학 반
-  const [s] = await ready0061(tx) ? await tx`select ((select count(*) from class.enrollments where sci_class_id = ${classId}) + (select count(*) from class.next_places where sci_class_id = ${classId}))::int as n` : [];
+  // 과학 반(0060): 수강 줄 · 다음 학기 예정의 과학 반
+  const [s] = await ready0060(tx) ? await tx`select ((select count(*) from class.enrollments where sci_class_id = ${classId}) + (select count(*) from class.next_places where sci_class_id = ${classId}))::int as n` : [];
   return Number(r?.n ?? 0) + Number(s?.n ?? 0);
 }
 

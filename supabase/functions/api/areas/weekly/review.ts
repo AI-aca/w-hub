@@ -52,7 +52,7 @@ export default [
       const S = await subjectAndN(tx, t, body.subject_id);
       const cls = numOpt(body.class_id, "반");
       const day = body.on_date ? ymdDate(body.on_date) : todayKST();
-      const mem = await membersOf(tx, t.course_id), sci = (await sciSubjects(tx, t.course_id)).has(S.sub); // 과학 과목은 과학 반(0061)
+      const mem = await membersOf(tx, t.course_id), sci = (await sciSubjects(tx, t.course_id)).has(S.sub); // 과학 과목은 과학 반(0060)
       const marks = await tx`select v.student_id::text as student_id, v.no::int as no, v.score::float as score, v.state, v.class_id::int as class_id,
                                     v.session_id::int as session_id, v.ver::int as ver
                              from class.review_scores v where v.term_id = ${t.id} and v.subject_id = ${S.sub} order by v.no`;

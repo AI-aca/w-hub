@@ -28,7 +28,7 @@ export interface SubCell { on_date: string; class_id: number; subject_id: number
 /** 학생이 듣는 과목(기록이 없어도 0점 항목으로 세는 과목). cells = 학기 수업 칸(날짜 차례), upto = 그 날까지, today = 오늘.
  *  학기 처음부터(또는 처음 들어온) 반: 그 반 시간표의 과목 모두(전과 같음).
  *  옮겨 간 반: 옮긴 뒤 그 반에 있는 동안 그 과목 수업 날이 한 번이라도 지난 과목만(원장님 답 12-24, 항목 185 — 옮긴 그날 새 과목이 0점으로 들어가 점수가 내려가던 것).
- *  과학 과목(isSci)은 과학 반 시간표에서 같은 규칙으로 본다(0061 — 과학 반이 비면 지금 반과 같음).
+ *  과학 과목(isSci)은 과학 반 시간표에서 같은 규칙으로 본다(0060 — 과학 반이 비면 지금 반과 같음).
  *  그 과목에 기록을 넣었으면 수업 당일에도 셈이 기록으로 센다(weekly_eval evaluate) */
 export function subjectsOn(track: Pick<ReturnType<typeof trackOf>, "classOn"> & Partial<Pick<ReturnType<typeof trackOf>, "sciOn">>, sid: string, cells: readonly SubCell[], upto: string, today: string, isSci?: (sub: number) => boolean): number[] {
   if (isSci && track.sciOn) {

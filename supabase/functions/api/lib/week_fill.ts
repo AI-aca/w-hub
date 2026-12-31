@@ -4,7 +4,7 @@
 //   filled = 그 가운데 성적 칸에 값을 하나라도 넣었거나, 이 수업에서 본 복습 테스트가 적힌(점수 또는 미응시·빼기) 학생 수
 import type { Tx } from "./db.ts";
 import { classFor, type Enr, type Member, type MoveRow, pausedOn } from "./class_on.ts";
-import { ready0061, SCI } from "./class_sci.ts";
+import { ready0060, SCI } from "./class_sci.ts";
 
 /** 기록 줄에 값이 하나라도 있는가 */
 export const FILLED = (r: Record<string, unknown>) => ["att", "book", "beh", "nt", "hw", "act", "act_g", "test", "mock"].some((k) => r[k] != null);
@@ -21,18 +21,18 @@ export const onGrid = (r: FillRow) => r.week_id != null && r.subject_id != null 
 /** 학기의 수업 칸 모두(휴강 빼고, 날짜 · 시작 순). 주차에 이어지지 않은 수업은 week_id 가 null, 과목을 안 정한 칸은 subject_id 가 null */
 export async function fillRows(tx: Tx, t: { id: number; course_id: number }): Promise<FillRow[]> {
   // 한 번에 받는다(홈 0.5초 — DB 를 오가는 횟수가 시간의 대부분). 반 이력은 classOn · pausedOn 이 보는 칸만(lib/class_on.ts membersOf 와 같은 줄)
-  // 수학 반과 과학 반을 따로 두는 과정(0061)이면 과학 과목 번호(sci)와 이력의 구분(track)도 — 꺼진 과정은 sci 가 비고 과학 반 이력을 보지 않는다
-  const r61 = await ready0061(tx);
+  // 수학 반과 과학 반을 따로 두는 과정(0060)이면 과학 과목 번호(sci)와 이력의 구분(track)도 — 꺼진 과정은 sci 가 비고 과학 반 이력을 보지 않는다
+  const r60 = await ready0060(tx);
   // 값이 있는 학생만 칸마다 묶는다(기록이 수만 줄이어도 칸 수만큼만). 조건 = 위 FILLED · REV_FILLED
   const [q] = await tx`select
     (select coalesce(json_agg(c order by c.on_date, c.start_t, c.session_id, c.class_id), '[]') from (
        select s.id as session_id, s.on_date::text as on_date, coalesce(s.start_t, '') as start_t, s.week_label, s.week_id, c.class_id, c.subject_id, c.staff_id, k.active
        from class.session_cells c join class.sessions s on s.id = c.session_id join class.classes k on k.id = c.class_id where s.term_id = ${t.id} and s.kind = 'class') c) as cells,
     (select coalesce(json_agg(e), '[]') from (select student_id, class_id, status from class.enrollments where course_id = ${t.course_id} and status <> 'left') e) as enr,
-    (select coalesce(json_agg(m), '[]') from (select id, student_id, on_date::text as on_date, from_class, to_class, kind${r61 ? tx`, track` : tx``} from class.class_moves where course_id = ${t.course_id}) m) as moves,
+    (select coalesce(json_agg(m), '[]') from (select id, student_id, on_date::text as on_date, from_class, to_class, kind${r60 ? tx`, track` : tx``} from class.class_moves where course_id = ${t.course_id}) m) as moves,
     (select coalesce(json_agg(r), '[]') from (select r.session_id as s, r.class_id as k, json_agg(r.student_id) as ids from class.records r join class.sessions x on x.id = r.session_id
        where x.term_id = ${t.id} and num_nonnulls(r.att, r.book, r.beh, r.nt, r.hw, r.act, r.act_g, r.test, r.mock) > 0 group by r.session_id, r.class_id) r) as recs,
-    ${r61 ? tx`(select json_agg(b.id) from class.subjects b join class.courses c on c.id = b.course_id where c.id = ${t.course_id} and c.split_sci and b.category = '과학')` : tx`null`} as sci,
+    ${r60 ? tx`(select json_agg(b.id) from class.subjects b join class.courses c on c.id = b.course_id where c.id = ${t.course_id} and c.split_sci and b.category = '과학')` : tx`null`} as sci,
     (select coalesce(json_agg(v), '[]') from (select v.session_id as s, v.subject_id as k, json_agg(v.student_id) as ids from class.review_scores v
        where v.term_id = ${t.id} and v.session_id is not null and (v.score is not null or v.state <> '응시') group by v.session_id, v.subject_id) v) as revs`;
   const cells = q.cells as Omit<FillRow, "total" | "filled">[], sci = new Set((q.sci as number[] | null) ?? []);
