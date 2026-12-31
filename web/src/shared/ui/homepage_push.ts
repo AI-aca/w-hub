@@ -7,7 +7,7 @@ import { noPicText } from "../core/nopic";
 import type { LeaveAsk } from "./dialog";
 import { ApiError } from "../core/api";
 import { refused } from "./save_state";
-import { ask, openDialog, toast } from "./ui";
+import { ask, clearToast, openDialog, toast } from "./ui";
 
 /** 보내기만 따로 주는 권한(DB 0046 의 영역 줄 homepage_push — 관리 › 계정·권한에서 켜고 끔). 원장 계정은 늘 됨. 메뉴가 아니다 */
 export const PUSH_AREA = "homepage_push";
@@ -30,11 +30,16 @@ const table = (rows: [string, unknown][]) => html`<div class="tbox"><table style
 
 /** 답을 못 받은 보내기(시험마다 보낸 내용들 — 창을 닫았다 열어도 남는다). 같은 내용이면 보내기 번호가 같아 홈페이지가 하나로 받지만, 고쳐 보내면 번호가 달라 검토 대기에 둘이 된다 */
 const LOST = new Map<string, Set<string>>();
-/** 보내기 하나: 앞서 보낸 것의 답을 못 받았고 그 뒤 내용을 고쳤으면 먼저 묻는다(그만두면 null). 홈페이지가 답하고 받지 않은 것은 들어가지 않은 것 */
-async function sendOnce(key: string, mark: string, send: () => Promise<PushOutcome>): Promise<PushOutcome | null> {
+/** 마지막 실패 알림 — 묻는 글을 가리지 않게 묻기 전에 지운다 */
+let told = "";
+const tell = (e: unknown): string => { told = errText(e); toast(told, "bad"); return told; };
+/** 보내기 하나: 앞서 보낸 것의 답을 못 받았고 그 뒤 내용을 고쳤으면 먼저 묻는다(그만두면 null). start = 묻고 나서 정말 보내기 바로 전(보내는 중 표시). 홈페이지가 답하고 받지 않은 것은 들어가지 않은 것 */
+async function sendOnce(key: string, mark: string, start: () => void, send: () => Promise<PushOutcome>): Promise<PushOutcome | null> {
   const l = LOST.get(key);
+  if (told) { clearToast(told); told = ""; }
   if (l && !l.has(mark) && !(await ask("앞서 보낸 것이 들어갔을 수 있습니다",
     "앞서 보낸 것은 답을 받지 못해 홈페이지에 들어갔는지 알 수 없습니다. 내용을 고쳐 다시 보내면 홈페이지 검토 대기에 둘이 될 수 있습니다. 홈페이지에서 먼저 확인해 주세요.", "그래도 보내기"))) return null;
+  start();
   try { const r = await send(); LOST.delete(key); return r; } catch (e) {
     if (!refused(e) && !(e instanceof ApiError && ["homepage_rejected", "not_configured"].includes(e.code))) LOST.set(key, new Set([...(LOST.get(key) ?? []), mark]));
     throw e;
@@ -65,11 +70,12 @@ export function openAnalysisPushModal(info: AnalysisPushInfo, send: () => Promis
       ${err ? html`<p role="alert" style="margin:8px 0 0;color:var(--bad)">${err}</p>` : nothing}</div>
     <div class="df"><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${busy} @click=${async () => {
-        busy = true; err = ""; redraw();
+        if (busy) return;
+        const start = () => { busy = true; err = ""; redraw(); };
         try {
-          done = await sendOnce(JSON.stringify(["분석", info.center, info.school, info.grade, info.year, info.semester, info.exam, info.subject]), info.mark, send);
+          done = await sendOnce(JSON.stringify(["분석", info.center, info.school, info.grade, info.year, info.semester, info.exam, info.subject]), info.mark, start, send);
           if (done) toast(done.deduplicated ? "이미 보낸 분석입니다." : "홈페이지로 보냈습니다.", "ok");
-        } catch (e) { err = errText(e); toast(err, "bad"); }
+        } catch (e) { err = tell(e); }
         busy = false; redraw();
       }}>${busy ? "보내는 중…" : "보내기"}</button></div>`, { leave: sendLeave(() => busy), lock: () => busy });
   void d;
@@ -117,12 +123,13 @@ export function openHonorsListPushModal(info: HonorsListInfo, send: (a: HonorsLi
     <div class="df"><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${!can} @click=${async () => {
         if (!can) return;
-        busy = true; err = ""; redraw();
+        if (busy) return;
+        const start = () => { busy = true; err = ""; redraw(); };
         try {
           const text = caption.trim();
-          done = await sendOnce(JSON.stringify(["명단", info.center, info.year, info.semester, info.exam, info.subject]), JSON.stringify([text, info.criteria, info.groups]), () => send({ caption: text, consent_checked: true }));
+          done = await sendOnce(JSON.stringify(["명단", info.center, info.year, info.semester, info.exam, info.subject]), JSON.stringify([text, info.criteria, info.groups]), start, () => send({ caption: text, consent_checked: true }));
           if (done) toast(done.deduplicated ? "이미 보낸 명단입니다." : "홈페이지로 보냈습니다.", "ok");
-        } catch (e) { err = errText(e); toast(err, "bad"); }
+        } catch (e) { err = tell(e); }
         busy = false; redraw();
       }}>${busy ? "보내는 중…" : "보내기"}</button></div>`;
   }, { leave: sendLeave(() => busy), lock: () => busy });
