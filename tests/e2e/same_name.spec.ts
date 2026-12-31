@@ -42,10 +42,10 @@ test.beforeAll(async ({ request }) => {
     await q("recordsPaste", { session_id: s1.id, class_id: S.c1, field: "att", rows: [{ student_id: id, value: "출석" }] });
     S.twin.push(id);
   }
-  // 모의고사 첫 회 점수도 낮게 넣는다 — 볼 자료가 없는 학생은 리포트가 없어 발송 기록에 [보낸 날] 칸이 없다
+  // 모의고사 첫 회 점수도 넣는다(반 평균 가까이 — 많이 낮으면 관리 대상에 모의고사 경보 줄이 더 생긴다) — 볼 자료가 없는 학생은 리포트가 없어 발송 기록에 [보낸 날] 칸이 없다
   const aid = (await q("evalRounds", { term_id: S.term })).rounds.find((r: J) => r.no === 1).assessment_id;
   const g = await q("mockTakerAdd", { id: aid, student_ids: S.twin });
-  await q("mockPaste", { id: aid, cells: g.takers.filter((t: J) => S.twin.includes(t.student_id)).flatMap((t: J) => ["math", "sci"].map((k) => ({ attempt_id: t.id, item_id: g.items[k][0].id, value: 1, from: null }))) });
+  await q("mockPaste", { id: aid, cells: g.takers.filter((t: J) => S.twin.includes(t.student_id)).flatMap((t: J) => [["math", 50], ["sci", 60]].map(([k, value]) => ({ attempt_id: t.id, item_id: g.items[k][0].id, value, from: null }))) });
   S.rep = await seedReport(q, S.term, { name: "같은 이름" }); // 리포트의 학생은 만들 때 정해지므로 학생을 다 넣은 뒤에 만든다
 });
 
