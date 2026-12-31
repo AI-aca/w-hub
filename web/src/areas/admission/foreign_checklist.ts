@@ -1,7 +1,7 @@
 // 외고·국제고(작업공간 B) 자소서 항목별 체크리스트 결과 그리기 — 원본 옛 외고 사이트(경어체 AI, 4범주 13항목 · 완료/보완/위기). 7단계 PR 7-B(54번 E-13).
 //   배제 사항은 두 형식을 다 읽는다(판정은 서버와 한 파일 fowords exclusionVerdict — 원본 대조 차이 0):
 //     새 형식 exclusions.items[] = 문장마다 level('0점 위험'·'감점 위험')·sentence·reason → 0점 위험 먼저, 감점 위험 다음으로 전부 보인다.
-//     옛 형식 exclusions.found/detail → 원본 문구(🔴 위반 감지 + 예시) 그대로. 문장이 없으면 🟢(옛 형식은 '다시 받으면 문장별로 보인다' 안내).
+//     옛 형식 exclusions.found/detail → 원본 문구(빨간 띠 위반 감지 + 예시) 그대로. 문장이 없으면 초록 띠(옛 형식은 '다시 받으면 문장별로 보인다' 안내).
 //   항목은 범주(category)마다 묶어 보인다. 항목 이름은 item·title·name 중 있는 것(원본 프롬프트 판마다 칸 이름이 조금 달랐음). JSON 이 아니면 글 모양 그대로(md).
 //   HTML 을 넣지 않고 글자로만 그린다. 선생님 자소서 화면(essayside)·학생 링크 화면(stuedit)이 checklist.ts 를 거쳐 같이 쓴다.
 import { html, nothing, type TemplateResult } from "lit-html";

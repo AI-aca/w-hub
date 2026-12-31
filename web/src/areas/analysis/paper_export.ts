@@ -3,6 +3,7 @@
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { brandSettled } from "../../shared/core/brand";
 import { krFontCss } from "../../shared/core/font_kr";
+import { noPicText } from "../../shared/core/nopic";
 import { download, pageImage, safeName } from "../../shared/core/pdf";
 import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
@@ -76,7 +77,7 @@ function split(root: HTMLElement, comment: string): PaperPart[] {
 
 /** 종이 한 벌(장마다 하나). body = 그 몫의 본문. 문항 표 · 총평이 없는 종이(출제 통계)는 '그 외' 목록만 나뉜다 */
 export async function paperSet(m: PaperMeta, body: (part?: PaperPart) => TemplateResult, comment = ""): Promise<TemplateResult[]> {
-  const parts = await onStage(sheet(m, body(), 1, 1), (el) => split(el, comment.trim()));
+  const parts = await onStage(sheet(m, body(), 1, 1), (el) => split(el, noPicText(comment).trim()));
   return parts.map((x, i) => sheet(m, body(x), i + 1, parts.length));
 }
 

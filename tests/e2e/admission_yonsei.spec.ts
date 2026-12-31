@@ -16,6 +16,7 @@ import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, dropPromptsSql, PROMPTS_B } from "./ai_prompts";
 import { fakePdf } from "./fake_pdf";
 import { failShown } from "./toast_kit";
+import { prShot } from "./pr_shot";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -230,12 +231,17 @@ test("작업공간 B 문자 복사 · 자소서 체크리스트 탭(입력)", as
     const side = page.locator(".ps-side");
     const ex = side.locator(".ck-ex");
     await expect(ex).toContainText("쓰면 안 되는 내용이 있습니다. 아래 문장을 고치거나 빼세요.");
+    await expect(ex, "그림 글자 없음(원장님 12-18)").not.toContainText(/\p{Extended_Pictographic}/u);
     await expect(ex.locator(".chip")).toHaveText(["0점 위험 1", "감점 위험 1"]);
     await expect(ex.locator("li")).toHaveText(["가상 영점 문장 — 가상 까닭 하나", "가상 감점 문장 — 가상 까닭 둘"]);
     await expect(side.getByRole("table", { name: "가상 범주 하나 점검" }).locator(".ck-st")).toHaveText(["완료", "더 다듬을 것"]);
     await expect(side.getByRole("table", { name: "가상 범주 둘 점검" }).locator(".ck-st")).toHaveText(["꼭 고칠 것"]);
     await expect(side).toContainText("총평 가상 총평");
     await shot(page, "20_B_체크리스트");
+    await prShot(page, 920, "check-strip");
+    expect((await side.locator(".ck-grid").first().locator(":scope>*").evaluateAll((xs) => xs.map((x) => getComputedStyle(x).borderRightWidth))).slice(0, 6), "칸 사이 세로 선").toEqual(["1px", "1px", "0px", "1px", "1px", "0px"]);
+    expect(await side.locator(".ck-grid").first().evaluate((g) => { const [a, b] = [...g.children].map((x) => x.getBoundingClientRect()); return Math.abs(b.left - a.right) < 1; }), "가로 선이 칸 사이에서 끊기지 않음").toBe(true);
+    await prShot(page, 920, "check-grid");
   } finally {
     await db`delete from core.settings where key in ('admission_sms_head_yonsei', 'admission_sms_notice_yonsei')`;
     await db`delete from admission.ai_results where track_id = ${S.tF1} and kind = 'checklist' and model = 'test-model'`;
