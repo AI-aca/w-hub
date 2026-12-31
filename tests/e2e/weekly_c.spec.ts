@@ -116,10 +116,10 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   // 커트라인은 모의고사 설정에서 넣고 실전특강은 읽기만(짜임 글 3절 · 4-2). 실전특강 설정에는 커트라인 입력 칸이 없다
   await ownerAt(page, "rules");
   await expect(page.getByRole("heading", { name: "실전특강 설정" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "평가에 넣는 모의고사 표" }).locator("tbody tr")).toHaveCount(6);
+  await expect(page.getByRole("table", { name: "평가에 드는 모의고사 표" }).locator("tbody tr")).toHaveCount(6);
   await expect(page.getByLabel(/커트라인$/)).toHaveCount(0);
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
-  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "평가 기록 대시보드", exact: true })).toBeVisible();
   // 학생 상세 옆 창에서 1지망 고르기 → 뒤 표의 '1지망 판단' 칸·KPI
   const rows = page.locator("table.ev tbody tr");
   const sheet = page.locator("dialog.ev-sheet");
@@ -281,7 +281,7 @@ test("성적 보기 권한만(모의고사 권한 없음): 모의고사 바로�
   await loginAs(page, "wc-view@test.kr");
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
-  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "평가 기록 대시보드", exact: true })).toBeVisible();
   await expect(page.locator("table.ev tbody tr").first()).toBeVisible();
   await page.locator("table.ev tbody tr").first().locator('[data-act="detail"]').click();
   const sheet = page.locator("dialog.ev-sheet");

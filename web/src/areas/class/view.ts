@@ -11,7 +11,7 @@ import { can } from "../../shell/app";
 import { head, screenNav, sideFolded } from "../../shell/layout";
 import { areaName, deniedMain, unknownScreen } from "../../shell/denied";
 import { areaOn, loadMeta, loadRoster, loadTerm, moves, reset, S, terms } from "./state";
-import { classCond, classTop, EVC, metaFail, pickTerm, setupHref } from "./cond";
+import { classCond, classTop, dashPart, EVC, metaFail, pickTerm, setupHref } from "./cond";
 import { calendarMain, overviewMain } from "./overview";
 import { INNER, innerTabs } from "./inner";
 import { detailMain, summaryMain, teacherMain } from "./timetable";
@@ -37,7 +37,7 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   // 주간 기록(짜임 문서 1절): 옛 성적 입력 · 입력 현황을 합친 화면(보기 이번 주 · 항목별 · 입력 현황). 옛 주소 input · status 는 classView 가 이리로 보낸다
   { key: "week", label: "주간 기록", group: "성적", icon: "pencil", area: "scores_weekly", need: "viewer" },
   // 평가: 반 명단 · 합친 석차 · 관리 대상(옛 평가 대시보드 · 집중관리 · 과목 경보). 옛 주소 focus · alerts 는 관리 대상의 같은 거르기로
-  { key: "dash", label: "평가", group: "성적", icon: "trend", area: "scores_weekly", need: "viewer", inner: "eval" },
+  { key: "dash", label: "평가 기록 대시보드", group: "성적", icon: "trend", area: "scores_weekly", need: "viewer", inner: "eval" },
   { key: "report", label: "학생 리포트", group: "성적", icon: "doc", area: "scores_weekly", need: "viewer", inner: "report" },
   { key: "roster", label: "학생·반편성", group: "운영", icon: "users", area: "class", need: "viewer" },
   { key: "incidents", label: "보고·요청", group: "운영", icon: "bell", area: "class", need: "viewer", inner: "notes" },
@@ -168,7 +168,7 @@ export function classView(app: App): View {
 }
 
 /** 평가 화면 주소에 고른 반을 붙인다(화면을 옮겨도 반이 이어지고 주소에 남음, 미리 훑기 ⑥). 성적표는 <회차>/<반>(0 = 마지막 회차) */
-const evPart = (key: string): string[] => !EVC.cls ? [] : key === "dash" ? [String(EVC.cls)] : []; // 학생 리포트는 만든 리포트 목록부터
+const evPart = (key: string): string[] => key === "dash" ? dashPart() : []; // 학생 리포트는 만든 리포트 목록부터
 
 /** 왼쪽 = 위 칸 과정·학기(cond.ts classTop) + 화면 목록(묶음 [수업]·[성적 입력]·[성적 보기·보내기] + 아래 칸 '실전특강 설정').
  *  과정·학기를 받기 전에는 주소의 학기 번호로 길을 만든다(그 사이 눌러도 같은 학기로) */

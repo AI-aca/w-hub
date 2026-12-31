@@ -643,12 +643,12 @@ Deno.test({ name: "모의고사 날짜(termMockDays, 항목 175): 수업 열람 
   const mk = async (title: string, date: string | null) => (await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
     values ('weiz', 'mock', 2096, ${(await sql`select count(*)::int + 1 as n from assess.assessments where school_year = 2096`)[0].n}, ${title}, ${date}, ${sql.json({})}) returning id::int as id`)[0].id as number;
   const a1 = await mk("가상 모의날 1", "2027-05-08"), a2 = await mk("가상 모의날 2", null), a3 = await mk("가상 모의날 3", null);
-  ok200(await W("owner", "termMockSave", { term_id: t, assessment_id: a1 }));
+  await sql`update class.courses set school_year = 2096 where id = ${I.mc}`;
   ok200(await W("owner", "termMockSave", { term_id: t, assessment_id: a2, on_date: "2027-05-22" }));
   // 날짜 없는 이음은 저장이 막으므로(시험 날짜를 넣으세요) DB 에 바로 — 옛 자료 꼴
   await sql`insert into class.term_mocks (term_id, no, assessment_id) values (${t}, 3, ${a3})`;
   const d = ok200(await W("nv", "termMockDays", { term_id: t }));
-  eq(d.days, [{ no: 1, date: "2027-05-08" }, { no: 2, date: "2027-05-22" }]);
+  eq(d.days.map(({ id: _i, ver: _v, ...x }: J) => x), [{ assessment_id: a1, no: 1, date: "2027-05-08" }, { assessment_id: a2, no: 2, date: "2027-05-22" }], "아직 아무도 점수가 없는 시험도 보임");
   eq(Object.keys(d).sort(), ["days", "ok"], "점수 칸 없음");
 }});
 
@@ -660,9 +660,10 @@ Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면
   const mk = async (round: number, date: string) => (await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
     values ('weiz', 'mock', 2089, ${round}, ${`가상 해설날 ${round}`}, ${date}, ${sql.json({})}) returning id::int as id`)[0].id as number;
   const a1 = await mk(1, "2027-07-10"), a2 = await mk(2, "2027-07-24");
-  const { id } = ok200(await W("owner", "termMockSave", { term_id: t, assessment_id: a1 }));
-  const days = async () => ok200(await W("nv", "termMockDays", { term_id: t })).days;
-  const save = async (b: J, who = "owner") => { const r = ok200(await W("owner", "evalRounds", { term_id: t })).rounds.find((x: J) => x.id === id); return W(who, "termMockSave", { term_id: t, id, ver: r.ver, assessment_id: a1, ...b }); };
+  await sql`update class.courses set school_year = 2089 where id = ${I.hc}`;
+  const raw = async () => ok200(await W("nv", "termMockDays", { term_id: t })).days as J[], days = async () => (await raw()).filter((x) => x.no === 1).map(({ id: _i, ver: _v, assessment_id: _a, ...x }) => x);
+  // 화면과 같게: 시간표가 받은 회차(id · ver · assessment_id)로 고친다 — 아직 점수가 없는 시험의 해설 날도 미리 정할 수 있다
+  const save = async (b: J, who = "owner") => { const r = (await raw()).find((x) => x.assessment_id === a1)!; return W(who, "termMockSave", { term_id: t, id: r.id, ver: r.ver, assessment_id: a1, ...b }); };
   eq(await days(), [{ no: 1, date: "2027-07-10" }], "정하지 않은 회는 칸이 없음(다음 수업 날로 셈)");
   ok200(await save({ review_on: "2027-07-31" }));
   eq(await days(), [{ no: 1, date: "2027-07-10", review_on: "2027-07-31" }]);
@@ -675,7 +676,7 @@ Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면
   ok200(await save({ review_on: "" }));
   eq(await days(), [{ no: 1, date: "2027-07-10" }], "비우면 지움");
   ok200(await save({ review_on: "2027-07-31" }));
-  eq((await save({ assessment_id: a2 })).status, 400, "다른 모의고사로 바꾸기는 없음 — 빼고 넣는다");
+  eq((await save({ assessment_id: a2 })).status, 400, "다른 모의고사로 바꾸기는 없음");
   eq((await days())[0].review_on, "2027-07-31", "거절하면 그대로");
 }});
 

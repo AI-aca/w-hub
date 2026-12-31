@@ -1,4 +1,4 @@
-// 실전특강의 모의고사(원장님 12-31): 왼쪽 '모의고사 점수' 화면은 없고 옛 주소는 모의고사 › 성적 입력으로. 시험을 고르는 표는 실전특강 설정 › 평가·경보 기준에만 있다(과정 학년도의 시험 전부, 어느 학기에서 봐도 같음 — 원장님 12-29).
+// 실전특강의 모의고사(원장님 12-31): 왼쪽 '모의고사 점수' 화면은 없고 옛 주소는 모의고사 › 성적 입력으로. 모의고사 표는 실전특강 설정 › 평가·경보 기준에만 있다(과정 학년도의 시험 가운데 과정 학생이 봤거나 아직 아무도 안 본 것, 어느 학기에서 봐도 같음). 어느 시험이 평가에 드는지는 셈으로 정하고 넣고 빼는 칸은 없다(원장님 12-31).
 // 학년도를 알 수 없으면 까닭과 할 일. 자료는 모두 가상. 사진은 SHOTS_DIR 아래 class_mock_pick/.
 import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -42,7 +42,7 @@ async function enter(page: Page, email: string, name: string, path: string): Pro
   await page.goto(`/#/weiz/${path}`);
 }
 
-test("준비: 학기 둘 · 그 학년도 시험 셋(1학기 평가에 둘) · 다른 학년도 시험 하나 · 시험이 없는 과정 둘 · 모의고사 권한이 없는 선생님", async ({ request }) => {
+test("준비: 학기 둘 · 그 학년도 시험 넷(1학기 평가에 하나) · 과정 밖 학생만 본 시험 하나 · 다른 학년도 시험 하나 · 시험이 없는 과정 둘 · 모의고사 권한이 없는 선생님", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly', 'scores_mock')`);
   S.owner = await token(request, "owner@test.kr");
   await call(request, "userSave", { email: "ms1@test.kr", name: "가상특강샘", status: "approved", memberships: ["class", "scores_weekly"].map((a) => ({ workspace_id: "weiz", area: a, role: "editor" })) });
@@ -54,14 +54,17 @@ test("준비: 학기 둘 · 그 학년도 시험 셋(1학기 평가에 둘) · �
   S.t1 = term("가상 1학기"); S.t2 = term("가상 2학기");
   const ids: string[] = [];
   for (const name of ["가상학생가", "가상학생나"]) ids.push((await call(request, "studentSave", { name })).id);
+  await call(request, "rosterAdd", { course_id: course, student_ids: ids });
+  const other = (await call(request, "studentSave", { name: "가상과정밖" })).id;
   const c = (a: string, b: J) => call(request, a, b);
-  await seedTermMock(c, { term_id: S.t1, school_year: 2026, round: 1, date: "2026-10-10", mathMax: 50, sciMax: 50, rows: ids.map((student_id, i) => ({ student_id, m: 40 - i, s: 30 + i })) });
-  S.aid = (await seedTermMock(c, { term_id: S.t1, school_year: 2026, round: 2, date: "2026-11-14", mathMax: 50, sciMax: 50, rows: ids.map((student_id) => ({ student_id, m: null, s: null })) })).aid;
+  // 손으로 잇지 않는다(link: false) — 학년도 · 기간 · 과정 학생의 점수로 저절로 드는지 본다
+  await seedTermMock(c, { term_id: S.t1, link: false, school_year: 2026, round: 1, date: "2026-10-10", mathMax: 50, sciMax: 50, rows: ids.map((student_id, i) => ({ student_id, m: 40 - i, s: 30 + i })) });
+  S.aid = (await seedTermMock(c, { term_id: S.t1, link: false, school_year: 2026, round: 2, date: "2026-11-14", mathMax: 50, sciMax: 50, rows: ids.map((student_id) => ({ student_id, m: null, s: null })) })).aid;
   const more = (school_year: number, round: number, date: string) => seedTermMock(c, { term_id: S.t1, school_year, round, date, mathMax: 50, sciMax: 50, rows: [], link: false });
-  S.m3 = (await more(2026, 3, "2026-12-12")).aid; await more(2025, 1, "2025-10-11"); await more(2026, 4, "2027-02-06");
-  // 과정의 학년도를 정한다: 그 학년도 시험이 모두 체크된 채 들어온다. 3회는 관리 권한이 빼 둔 것(지금 [1차]와 같은 꼴)
+  await more(2026, 3, "2026-12-12"); await more(2025, 1, "2025-10-11"); await more(2026, 4, "2027-02-06");
+  await seedTermMock(c, { term_id: S.t1, link: false, school_year: 2026, round: 6, date: "2026-12-05", mathMax: 50, sciMax: 50, rows: [{ student_id: other, m: 30, s: 30 }] });
+  // 과정의 학년도를 정한다: 그 학년도 시험이 표에 보인다
   await call(request, "setupCell", { kind: "course", id: course, field: "school_year", value: 2026, from: null });
-  await call(request, "termMockDelete", { term_id: S.t1, assessment_id: S.m3, ver: 0 });
   // 시험을 넣은 적이 없는 과정: 이름 앞의 네 자리 숫자가 학년도 · 숫자가 없으면 알 수 없음
   for (const [k, name] of [["t3", "2026 가상 이름과정"], ["t4", "가상 이름없음"]]) {
     await call(request, "classSetup", { kind: "course", name });
@@ -71,7 +74,7 @@ test("준비: 학기 둘 · 그 학년도 시험 셋(1학기 평가에 둘) · �
   }
 });
 
-const table = (page: Page) => page.getByRole("table", { name: "평가에 넣는 모의고사 표" });
+const table = (page: Page) => page.getByRole("table", { name: "평가에 드는 모의고사 표" });
 const rules = (t: number) => `class/${t}/rules`;
 
 test("왼쪽에 '모의고사 점수'가 없음 · 옛 주소는 모의고사 › 성적 입력으로(원장 · 모의고사 권한이 없는 선생님은 까닭)", async ({ page }) => {
@@ -96,57 +99,53 @@ test("모의고사 권한이 없는 선생님: 옛 주소를 열면 까닭이 �
   await shot(page, 3, "권한_없는_선생님");
 });
 
-test("평가·경보 기준: 그 학년도 시험 전부 · 넣기 체크(점수가 있으면 물음) · 학기가 끝난 뒤 시험은 들어갈 학기 · 다른 학기에서도 같은 목록 · 학년도를 모르면 까닭", async ({ page }) => {
+test("평가·경보 기준: 과정 학생이 봤거나 아직 아무도 안 본 그 학년도 시험 · 과정 밖 학생만 본 시험은 없음 · 넣고 빼는 칸 없음 · 학기가 끝난 뒤 시험은 들어갈 학기 · 석차 기준은 점수가 있으면 물음 · 학년도를 모르면 까닭", async ({ page }) => {
   await enter(page, "owner@test.kr", "원장", rules(S.t1));
-  const card = table(page), rows = card.locator("tbody tr"), ticks = rows.getByRole("checkbox"), dlg = page.locator("dialog[open]").last();
-  const used = () => ticks.evaluateAll((xs) => xs.map((x) => (x as HTMLInputElement).checked)), rounds = () => rows.locator("td:nth-child(2)").allInnerTexts();
+  const card = table(page), rows = card.locator("tbody tr"), dlg = page.locator("dialog[open]").last();
+  const col = (n: number) => rows.locator(`td:nth-child(${n})`), ROUNDS = [1, 2, 3, 4].map((n) => `2026학년도 ${n}회`);
   await expect(rows).toHaveCount(4, LOAD);
-  await expect(card.locator("thead th")).toHaveText(["평가 · 리포트에 넣기", "모의고사 회차", "시험 이름", "시험 날", "응시", "점수", "석차 기준"]);
-  expect(await rounds()).toEqual(["2026학년도 1회", "2026학년도 2회", "2026학년도 3회", "2026학년도 4회"]);
-  expect(await used()).toEqual([true, true, false, true]);
-  await expect(rows.nth(3).locator("td").first()).toContainText("'가상 2학기' 평가에 들어갑니다(이 학기는 12월 31일까지)");
-  await expect(ticks.nth(3), "이 학기에서는 못 누름").toBeDisabled();
+  await expect(card.locator("thead th")).toHaveText(["모의고사 회차", "시험 이름", "시험 날", "응시", "점수", "이 학기 평가", "석차 기준"]);
+  await expect(col(1), "6회(과정 밖 학생만 봄)와 다른 학년도는 없음").toHaveText(ROUNDS);
+  await expect(card.getByRole("checkbox")).toHaveCount(0);
+  await expect(col(5)).toHaveText(["있음", "아직 없음", "아직 없음", "아직 없음"]);
+  await expect(col(6)).toHaveText(["1회", "점수를 넣으면 들어갑니다", "점수를 넣으면 들어갑니다", "'가상 2학기' 평가에 들어갑니다(이 학기는 12월 31일까지)"]);
   await expect(rows.nth(0)).toContainText("2026-10-10");
-  await expect(rows.nth(0).locator("td").nth(5)).toHaveText("있음");
-  await expect(rows.nth(1).locator("td").nth(4)).toHaveText("2명");
-  await expect(rows.nth(1).locator("td").nth(5)).toHaveText("아직 없음");
-  await expect(page.locator(".content")).not.toContainText(/이은|이을|잇기|풀기|리포트 기간/);
-  // 점수가 있는 시험은 묻고([취소]면 그대로), 점수가 없는 시험은 바로
-  const one = card.getByLabel("2026학년도 1회 평가 · 리포트에 넣기"), three = card.getByLabel("2026학년도 3회 평가 · 리포트에 넣기");
-  await one.click();
-  await expect(dlg).toContainText("2026학년도 1회(가상 모의 1회)를 빼면 이 과정의 평가 · 관리 대상 · 학생 리포트가 이 시험 없이 다시 계산됩니다.");
-  await shot(page, 5, "빼기_물음");
-  await dlg.getByRole("button", { name: "취소" }).click();
-  await expect(one).toBeChecked();
-  await three.click();
-  await expect(three).toBeEnabled(LOAD); await expect(three).toBeChecked();
-  await three.click();
-  await expect(three).toBeEnabled(LOAD); await expect(three).not.toBeChecked();
+  await expect(rows.nth(1).locator("td").nth(3)).toHaveText("2명");
+  await expect(page.locator(".content")).not.toContainText(/이은|이을|잇기|풀기|리포트 기간|체크/);
   await expect(page.locator("[data-card=report-periods]"), "리포트 묶음을 정하던 카드는 없음").toHaveCount(0);
+  // 석차 기준: 점수가 있는 시험은 묻고([취소]면 그대로), 점수가 없는 시험은 바로
+  const one = card.getByLabel("2026학년도 1회 석차 기준"), three = card.getByLabel("2026학년도 3회 석차 기준");
+  await one.selectOption("all");
+  await expect(dlg).toContainText("2026학년도 1회(가상 모의 1회)의 석차 기준을 '특강 수강생' → '응시자 전체'로 바꾸면");
+  await shot(page, 5, "석차_기준_물음");
+  await dlg.getByRole("button", { name: "취소" }).click();
+  await expect(one).toHaveValue("course");
+  await three.selectOption("all");
+  await expect(three).toBeEnabled(LOAD); await expect(three).toHaveValue("all");
   await card.scrollIntoViewIfNeeded();
-  await shot(page, 4, "평가에_넣는_모의고사");
-  // 다른 학기에서도 같은 목록 · 같은 체크
+  await shot(page, 4, "평가에_드는_모의고사");
+  // 다른 학기에서도 같은 목록 · 같은 석차 기준, 평가에 드는 학기만 다름
   await page.goto(`/#/weiz/${rules(S.t2)}`);
-  await expect(rows.nth(3).locator("td").first()).not.toContainText("들어갑니다", LOAD);
-  await expect(ticks.nth(3), "들어가는 학기에서는 누를 수 있음").toBeEnabled();
-  expect(await used(), "체크는 과정 것").toEqual([true, true, false, true]);
-  expect(await rounds()).toEqual(["2026학년도 1회", "2026학년도 2회", "2026학년도 3회", "2026학년도 4회"]);
+  await expect(col(6).nth(3)).toHaveText("점수를 넣으면 들어갑니다", LOAD);
+  await expect(col(6).nth(0)).toContainText("'가상 1학기' 평가에 들어갑니다");
+  await expect(col(1)).toHaveText(ROUNDS);
+  await expect(three).toHaveValue("all");
   // 과정 이름 앞의 숫자로 찾기 · 알 수 없으면 까닭
   await page.goto(`/#/weiz/${rules(S.t3)}`);
-  await expect(rows.nth(3).locator("td").first(), "뒤 학기가 없는 과정").toContainText("들어갈 학기가 아직 없습니다(이 학기는 12월 31일까지)", LOAD);
-  await expect(ticks.nth(3)).toBeDisabled();
+  await expect(col(6).last(), "뒤 학기가 없는 과정").toContainText("들어갈 학기가 아직 없습니다(이 학기는 12월 31일까지)", LOAD);
   await page.goto(`/#/weiz/${rules(S.t4)}`);
   await expect(page.locator(".content")).toContainText("이 과정이 몇 학년도인지 알 수 없어 모의고사를 찾지 못했습니다.", LOAD);
 });
 
-test("모의 종합 반영을 끈 시험: 체크되지 않은 채 보이고 체크칸 옆에 넣을 수 있다고 적힘 · 체크하면 들어감", async ({ page, request }) => {
-  const aid = (await seedTermMock((a, b) => call(request, a, b), { term_id: S.t1, school_year: 2026, round: 5, date: "2026-12-19", mathMax: 50, sciMax: 50, rows: [], link: false })).aid;
+test("모의 종합 반영을 끈 시험: 과정 학생의 점수가 있어도 평가에 안 들고 까닭이 보임 · 다시 켜면 들어감", async ({ page, request }) => {
+  const ids = ((await call(request, "rosterList", { course_id: (await call(request, "classMeta")).courses[0].id })).rows as J[]).map((r) => r.student_id);
+  const aid = (await seedTermMock((a, b) => call(request, a, b), { term_id: S.t1, school_year: 2026, round: 5, date: "2026-12-19", mathMax: 50, sciMax: 50, rows: ids.map((student_id) => ({ student_id, m: 30, s: 30 })), link: false })).aid;
   sql(`update assess.assessments set in_mock_total = false where id = ${aid}`);
   await enter(page, "owner@test.kr", "원장", rules(S.t1));
-  const row = table(page).locator("tbody tr", { hasText: "2026학년도 5회" }), tick = row.getByRole("checkbox");
-  await expect(row.getByTestId("total-off")).toContainText("모의 종합 반영을 끈 시험 — 체크하면 넣을 수 있습니다", LOAD);
-  await expect(tick).not.toBeChecked();
-  await tick.click(); // 점수가 없는 시험이라 묻지 않고 바로 저장
-  await expect(tick).toBeEnabled(LOAD); await expect(tick).toBeChecked();
-  await expect(row.getByTestId("total-off")).toHaveCount(0);
+  const row = table(page).locator("tbody tr", { hasText: "2026학년도 5회" });
+  await expect(row.getByTestId("total-off")).toHaveText("모의 종합 반영을 끈 시험이라 안 들어감", LOAD);
+  await expect(row.getByRole("combobox")).toHaveCount(0);
+  sql(`update assess.assessments set in_mock_total = true where id = ${aid}`);
+  await page.reload();
+  await expect(row.locator("td").nth(5)).toHaveText("5회", LOAD);
 });

@@ -53,10 +53,10 @@ for (const [who, email] of WHO) {
     expect(await server(page, email), "열림: 서버").toBe(200);
     flip(false);
     await page.reload();
-    await expect(link("평가")).toBeVisible();
+    await expect(link("평가 기록 대시보드")).toBeVisible();
     await shot(page, `26_${who}_1_옆메뉴`);
     for (const name of CLASS) await expect.soft(link(name), `닫힘: ${name}`).toHaveCount(0);
-    for (const name of ["주간 기록", "평가", "학생 리포트"]) await expect(link(name)).toBeVisible();
+    for (const name of ["주간 기록", "평가 기록 대시보드", "학생 리포트"]) await expect(link(name)).toBeVisible();
     await expect(page.locator("main").getByText("가상학생11").first(), "주간 기록은 그대로").toBeVisible();
     // 서버: 원장만 지나감(영역을 켜기 전에 원장이 미리 보는 길 — lib/area_open.ts)
     expect(await server(page, email), "닫힘: 서버").toBe(who === "원장" ? 200 : 403);

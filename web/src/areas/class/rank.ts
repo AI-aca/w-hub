@@ -79,7 +79,7 @@ function exportRank(d: Resp, g: Grp): void {
 
 export function rankMain(app: App, part?: string): TemplateResult {
   const gs = rankGroups(classes());
-  if (!gs.length) return html`${head({ cond: classCond(app, { summary: "", lead: evalTabs(app, "rank") }), title: "평가" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
+  if (!gs.length) return html`${head({ cond: classCond(app, { summary: "", lead: evalTabs(app, "rank") }), title: "평가 기록 대시보드" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   const want = part ? decodeURIComponent(part) : "";
   // 주소에 묶음이 없으면 둘 이상 합친 첫 묶음, 그것도 없으면 첫 반
   const g = gs.find((x) => x.key === want) ?? gs.find((x) => x.classes.length > 1) ?? gs[0];
@@ -89,7 +89,7 @@ export function rankMain(app: App, part?: string): TemplateResult {
   const cond = classCond(app, { summary: g.label, lead: evalTabs(app, "rank"), body: condRow(html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="석차 묶음"
     @change=${(e: Event) => go(app.ws, "class", String(S.termId), "rank", (e.target as HTMLSelectElement).value)}>
     ${gs.map((x) => html`<option value=${x.key} .selected=${live(x.key === g.key)}>${x.label}</option>`)}</select>`, "석차 묶음")}${evalOnPick(app)}`) });
-  const hd = head({ cond, title: "평가", actions: d?.rows.length && can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => exportRank(d, g)}>엑셀로 내보내기</button>` : undefined });
+  const hd = head({ cond, title: "평가 기록 대시보드", actions: d?.rows.length && can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => exportRank(d, g)}>엑셀로 내보내기</button>` : undefined });
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const none = !gs.some((x) => x.classes.length > 1);

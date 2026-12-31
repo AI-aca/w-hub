@@ -224,25 +224,24 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
 
   await page.getByRole("tab", { name: "평가·경보 기준" }).click();
   await expect(page.locator(".content")).not.toContainText("다음 단계");
-  // 과정의 학년도를 정하면 그 학년도 모의고사가 체크된 채 보인다(점수가 없는 시험은 묻지 않고 바로 빼고 넣음). 커트라인 입력 칸은 없음(모의고사 설정에서 넣음 — 짜임 글 4-2)
+  // 과정의 학년도를 정하면 그 학년도 모의고사가 보인다. 어느 시험이 평가에 드는지는 셈으로 정해져 고르는 칸이 없고(원장님 12-31), 석차 기준만 바꾼다(점수가 없는 시험은 묻지 않고 바로). 커트라인 입력 칸은 없음(모의고사 설정에서 넣음 — 짜임 글 4-2)
   await expect(page.locator("table.cutt")).toHaveCount(0);
   await call(request, "setupCell", { kind: "course", id: S.course, field: "school_year", value: 2092, from: null });
   await page.reload();
-  const tmTable = page.getByRole("table", { name: "평가에 넣는 모의고사 표" }), tick = page.getByLabel("2092학년도 1회 평가 · 리포트에 넣기");
-  await expect(tick).toBeChecked();
-  for (const [act, on] of [["termMockDelete", false], ["termMockSave", true]] as const) {
-    const res = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === act);
-    await tick.click();
-    await res;
-    await expect(tick).toBeEnabled();
-    expect(await tick.isChecked()).toBe(on);
-    expect(got.find((b) => b.action === act)).toMatchObject({ assessment_id: S.mockA });
-  }
+  const tmTable = page.getByRole("table", { name: "평가에 드는 모의고사 표" }), basis = page.getByLabel("2092학년도 1회 석차 기준");
   await expect(tmTable.locator("tbody tr")).toHaveCount(1);
+  await expect(tmTable.getByRole("checkbox"), "넣고 빼는 체크 칸 없음").toHaveCount(0);
+  await expect(tmTable.locator("tbody tr")).toContainText("점수를 넣으면 들어갑니다");
+  const res = page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === "termMockSave");
+  await basis.selectOption("all");
+  await res;
+  await expect(basis).toBeEnabled();
+  expect(got.find((b) => b.action === "termMockSave")).toMatchObject({ assessment_id: S.mockA, rank_basis: "all" });
+  expect(got.map((b) => b.action)).not.toContain("termMockDelete");
   // 회차별 만점 · 과목별 기본 만점 칸은 화면에 없다(총괄 결정 12-21 — 어느 셈에도 쓰이지 않음)
   await expect(page.locator("main input[aria-label$=' 만점']")).toHaveCount(0);
   await page.reload();
-  await expect(tmTable.locator("tbody tr")).toHaveCount(1);
+  await expect(basis, "새로 고쳐도 그대로").toHaveValue("all");
   // 평가 기준 묶음: 연 뒤에 다른 분이 바꿈 → 409 → 묻고 바뀐 기준 불러오기
   const now = (await call(request, "rulesGet", { course_id: S.course })).rules;
   // 항목 가중치 합은 100 이어야 저장됨(rulesSave) — 테스트를 바꾼 만큼 모의(API)·과제(화면)에서 빼고 더해 합 100 을 지킨다

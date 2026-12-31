@@ -587,7 +587,7 @@ Deno.test({ name: "낮음-1: 학기 자료를 한 번만 읽어(termPre) 계산�
   await sql`update class.records set att = '결석', mock = null where student_id = (select student_id from class.enrollments where class_id = ${I.cls[2]} limit 1)`;
   const pre = await termPre(tx, t);
   eq(await alertsCalc(tx, t, pre), await alertsCalc(tx, t), "과목 경보");
-  for (const k of [null, 1, 2, 3]) eq(await focusCalc(tx, t, k, pre), await focusCalc(tx, t, k), `집중관리 k=${k}`);
+  eq(await focusCalc(tx, t, pre), await focusCalc(tx, t), "집중관리");
 }});
 
 Deno.test({ name: "홈이 한 번 읽은 맡은 칸 · 조치 기록을 넘겨도(got) 과목 경보 · 집중관리가 따로 읽은 것과 같음 · pre 로 반 확인해도 평가 같음 · 다른 과정 반은 그대로 거절", ...opts, fn: async () => {
@@ -672,7 +672,7 @@ Deno.test({ name: "홈 집중관리 가벼운 길(focusLight) = 집중관리 화
   let seen = 0;
   for (const t of terms as unknown as { id: number; course_id: number }[]) {
     const pre = await termPre(tx, t);
-    const t0 = performance.now(), a = await focusCalc(tx, t, null, pre), t1 = performance.now(), b = await focusLight(tx, t, pre), t2 = performance.now();
+    const t0 = performance.now(), a = await focusCalc(tx, t, pre), t1 = performance.now(), b = await focusLight(tx, t, pre), t2 = performance.now();
     console.log(`학기 ${t.id}: focusCalc ${Math.round(t1 - t0)}ms · focusLight ${Math.round(t2 - t1)}ms`);
     const ids = (xs: { student_id: unknown }[]) => xs.map((x) => String(x.student_id));
     const shape = (cs: { id: number; focus: { student_id: unknown }[]; subjects: { subject_id: number; staff_id: string; items: { student_id: unknown }[] }[] }[]) =>

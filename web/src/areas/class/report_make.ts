@@ -122,7 +122,7 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
     mocks: new Set(s?.mock_ids ?? []), touched: !!s, target: s?.target ?? "all" as Target, cls: new Set(s?.class_ids ?? []), kids: new Set(s?.target === "student" ? s.student_ids : []), kc: 0, q: "",
   };
   let busy = false, err = "";
-  // 처음 고른 모의고사 = 범위 안에 본 시험 가운데 평가에 넣은 것. 손으로 바꾼 뒤에는 범위를 옮겨도 그대로 둔다
+  // 처음 고른 모의고사 = 범위 안에 본 시험 (모의 종합 반영을 끈 시험은 빼고 — 목록에는 있어 직접 고를 수 있음). 손으로 바꾼 뒤에는 범위를 옮겨도 그대로 둔다
   const auto = () => { if (f.touched) return; const lo = W[f.a]?.from ?? "", hi = W[f.b + 1]?.from ?? "9999"; f.mocks = new Set(d.mocks.filter((m) => m.on && (f.only ? m.has : m.date && m.date >= lo && m.date < hi)).map((m) => m.id)); };
   auto();
   openDialog(s ? "리포트 범위 고치기" : "리포트 만들기", (close, redraw) => {

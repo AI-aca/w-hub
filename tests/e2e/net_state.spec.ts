@@ -6,6 +6,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { shooter } from "./daily_kit";
+import { linkMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
 const shot = shooter("net_state");
@@ -591,9 +592,9 @@ test("M2 실전특강 설정: 학기를 바꾼 뒤 늦게 온 앞 학기 만점�
   // 회차별 만점 표는 화면에서 뺐다(총괄 결정 12-21) — 학기 모의고사 표로 본다. 학기 1 에 모의고사 한 회를 이어 앞 학기 표가 실제로 있게
   const er = await c("evalRounds", { term_id: N.term });
   const mk = (er.mocks as J[])[0];
-  if (!(er.rounds as J[]).length && mk) await c("termMockSave", { term_id: N.term, assessment_id: mk.id, on_date: mk.date ? "" : "2026-03-07" });
-  const tmTable = page.getByRole("table", { name: "평가에 넣는 모의고사 표" });
-  const tmEmpty = page.locator("main .card:not([data-card=report-periods])").filter({ hasText: "평가 · 리포트에 넣는 모의고사" }).locator(".empty");
+  if (!(er.rounds as J[]).length && mk) linkMock(N.term, mk.id, 1, mk.date ? "" : "2026-03-07");
+  const tmTable = page.getByRole("table", { name: "평가에 드는 모의고사 표" });
+  const tmEmpty = page.locator("main .card:not([data-card=report-periods])").filter({ hasText: "평가 · 리포트에 드는 모의고사" }).locator(".empty");
   // 학기 1 에는 학기 모의고사 표가 있다(앞 학기 표가 실제로 있음)
   await go(page, `#/${N.wsA}/class/${N.term}/rules`);
   if ((er.rounds as J[]).length || mk) await expect(tmTable).toBeVisible({ timeout: 15_000 });

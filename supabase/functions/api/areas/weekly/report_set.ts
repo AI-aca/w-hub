@@ -105,8 +105,8 @@ async function listOf(tx: Tx, ws: string, t: T) {
     tx`select s.id::text as id, s.name, s.name_no from people.students s join class.enrollments e on e.student_id = s.id where e.course_id = ${t.course_id} order by s.name, s.name_no`,
     courseYear(tx, t.course_id), termMocks(tx, t.id)]);
   const tags = await sameNames(tx, t.course_id), nameOf = new Map(names.map((x) => [x.id as string, tagged(tags, x.id as string, x.name as string)]));
-  const all = await yearMocks(tx, ws, t, year, tm.map((m) => ({ no: m.no, assessment_id: m.assessment_id, on_date: m.date, has: true }))), fulls = await oddFulls(tx, all.map((m) => m.assessment_id));
-  const mocks = all.map((m) => ({ id: m.assessment_id, year: m.school_year, round: m.mock_round, name: m.name, date: m.on_date, on: m.on, has: m.takers > 0, ...(fulls.has(m.assessment_id) ? { full: fulls.get(m.assessment_id)! } : {}) }));
+  const all = (await yearMocks(tx, ws, t, year, tm.map((m) => ({ no: m.no, assessment_id: m.assessment_id, on_date: m.date })))).filter((m) => m.has), fulls = await oddFulls(tx, all.map((m) => m.assessment_id));
+  const mocks = all.map((m) => ({ id: m.assessment_id, year: m.school_year, round: m.mock_round, name: m.name, date: m.on_date, on: m.on, has: true, ...(fulls.has(m.assessment_id) ? { full: fulls.get(m.assessment_id)! } : {}) }));
   // 삭제하면 잃는 것(묻는 창): 고친 글이 있는 학생 수 · 총평 · 실행 계획 건수, 보낸 날을 적은 학생 수
   const edits = await tx`select term_id::int as term_id, k::int as k, count(distinct student_id) filter (where w <> 'sent')::int as n, count(*) filter (where w = 'text')::int as texts, count(*) filter (where w = 'plan')::int as plans,
       count(distinct student_id) filter (where w = 'sent')::int as sent
@@ -154,8 +154,6 @@ export default [
       const end = b ? terms[b.i].id : t.id;
       const mock_ids = ids(body.mock_ids, "모의고사");
       if (only && !mock_ids.length) fail("모의고사를 하나 이상 고르세요.");
-      const okM = new Set([...(await yearMocks(tx, ws, t, await courseYear(tx, t.course_id), [])), ...(await termMocks(tx, t.id))].map((m) => m.assessment_id)); // 목록(listOf)에 보이는 시험
-      if (mock_ids.some((id) => !okM.has(id))) fail(`이 과정 학년도의 ${EV}만 고를 수 있습니다. 다시 불러온 뒤 골라 주세요.`);
       const target = body.target === "class" || body.target === "student" ? body.target : "all";
       const class_ids = target === "class" ? ids(body.class_ids, "반") : [];
       const student_ids = target === "student" ? [...new Set((Array.isArray(body.student_ids) ? body.student_ids : []).map((x) => uuidIn(x, "학생")))].sort() : [];
@@ -167,6 +165,9 @@ export default [
       const cur = no0 == null ? null : await setOf(tx, t.id, no0);
       if (no0 != null && !cur) return { ok: true, gone: true, ...(await listOf(tx, ws, t)) };
       if (cur && cur.ver !== Number(body.ver)) return { ok: true, conflict: true, ...(await listOf(tx, ws, t)) };
+      // 고를 수 있는 시험 = 목록(listOf)에 보이는 것: 과정 학년도의 모의고사 가운데 과정 학생이 한 명이라도 점수가 있는 것. 전에 저장한 리포트에 이미 든 시험은 그대로 둘 수 있다
+      const okM = new Set([...(await yearMocks(tx, ws, t, await courseYear(tx, t.course_id), [])).filter((m) => m.has), ...(await termMocks(tx, t.id))].map((m) => m.assessment_id).concat(cur?.mock_ids ?? []));
+      if (mock_ids.some((id) => !okM.has(id))) fail(`이 과정 학생의 점수가 있는 ${EV}만 고를 수 있습니다. 다시 불러온 뒤 골라 주세요.`);
       const row = { term_id: end, name, mocks_only: only, from_term_id: a ? terms[a.i].id : null, from_on: a?.from ?? null, to_on: b?.to ?? null, mock_ids, target, class_ids, student_ids, class_on: null as string | null };
       const kidsAt = await kidsOf(tx, t.course_id), termAt = (id: number) => terms.find((x) => x.id === id)!;
       const roster = (s: RSet) => kidsAt.of(s, dayOf(s, termAt(s.term_id))).map((k) => k.sid);
