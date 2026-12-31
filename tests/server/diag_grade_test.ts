@@ -463,4 +463,45 @@ Deno.test({ name: "⑨ 같은 순간: 채점 저장 · AI 채점 · 기록 고�
   });
 }});
 
+Deno.test({ name: "⑩ 시험지를 고친 뒤: 문항별 정답률은 같은 문항끼리 · 직접 넣은 기록은 이름만 고치면 점수 그대로 · 없는 날 거절 · 삭제한 시험지에는 새로 못 넣음", ...opts, fn: async () => {
+  const p = await paper("가상 고칠 시험지"), [l, r, w, g] = p.q; // 듣기 2 · 독해 3 · 작문 4 · 문법 1
+  const vals = (o: J = {}) => ({ taker_name: "가상고칠이", grade: "중2", class_name: "", test_date: "2026-12-01", mode: "items", items: { [l]: 2, [r]: 0, [w]: 4, [g]: 1 }, ...o });
+  const add = async (o: J = {}) => ok200(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, values: vals(o) })).id as number;
+  const fix = async (id: number, o: J) => ok200(await W("de", "diagManualSave", { id, ver: (await att(id)).ver, values: vals(o) }));
+  const tot = async (id: number) => { const x = await att(id); return [x.total, x.max, x.grade_status]; };
+  const qs = async () => (ok200(await W("de", "diagStats", { paper_id: p.pid })).questions as J[]).map((q) => [q.no, q.gone, q.section, q.n, q.correct]);
+  const live = async (id: number) => (ok200(await W("owner", "bankQuestions", { paper_id: p.pid })).questions as J[]).find((q) => q.id === id)!;
+  const a = await add(), s = await add({ taker_name: "가상영역이", mode: "sections", items: {}, sections: { Listening: 2, Reading: 1, Writing: 0.5, Grammar: 1 } });
+  // 듣기 문항을 1번 → 2번으로 옮긴 뒤 한 명 더
+  ok200(await W("owner", "bankQuestionMove", { id: l, ver: (await live(l)).ver, to: 2 }));
+  const b = await add({ taker_name: "가상고칠둘", items: { [l]: 2, [r]: 3, [w]: 0, [g]: 1 } });
+  eq(await qs(), [["1", false, "Reading", 2, 1], ["2", false, "Listening", 2, 2], ["3", false, "Writing", 2, 1], ["4", false, "Grammar", 2, 2]], "지금 번호 · 같은 문항끼리");
+  // 듣기 문항을 지우고 문법 배점을 1 → 2 로
+  const gq = await live(g);
+  ok200(await W("owner", "bankQuestionSave", { id: g, ver: gq.ver, values: { ...gq, score: 2 } }));
+  ok200(await W("owner", "bankQuestionDelete", { id: l, ver: (await live(l)).ver }));
+  eq((await qs()).filter((q) => q[1]), [["1", true, "Listening", 1, 1], ["2", true, "Listening", 1, 1]], "지운 문항은 응시 때 번호로 따로");
+  eq((await qs()).filter((q) => !q[1]), [["1", false, "Reading", 2, 1], ["2", false, "Writing", 2, 1], ["3", false, "Grammar", 2, 2]], "남은 문항은 당겨진 번호");
+  const v0 = (await att(a)).ver;
+  await fix(a, { taker_name: "가상새이름", items: { [r]: 0, [w]: 4, [g]: 1 } });
+  eq(await tot(a), [7, 10, "confirmed"], "이름만 고침: 점수 · 만점 그대로");
+  eq([(await att(a)).ver > v0, (await sql`select taker_name as n from assess.attempts where id = ${a}`)[0].n], [true, "가상새이름"], "이름은 바뀌고 판도 오름");
+  await fix(s, { taker_name: "가상영역둘", mode: "sections", items: {}, sections: { Listening: 2, Reading: 1, Writing: 0.5, Grammar: 1 } });
+  eq(await tot(s), [4.5, 10, "confirmed"], "영역별로 넣은 기록도 그대로");
+  await fix(b, { taker_name: "가상고칠둘", items: { [r]: 3, [w]: 1, [g]: 2 } });
+  eq(await tot(b), [6, 9, "confirmed"], "점수를 고치면 지금 시험지 문항 · 배점으로");
+  // 달력에 없는 날
+  for (const d of ["2027-02-30", "2027-02-29", "2027-04-31", "2027-13-01"]) {
+    no(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, values: vals({ test_date: d }) }), 400, `새로 넣기 ${d}`);
+    no(await W("de", "diagAttemptSave", { id: a, ver: (await att(a)).ver, values: { test_date: d } }), 400, `응시 기록 고치기 ${d}`);
+  }
+  ok200(await W("de", "diagAttemptSave", { id: a, ver: (await att(a)).ver, values: { test_date: "2028-02-29" } }), "윤년 2월 29일은 됨");
+  // 삭제한 시험지: 새로 넣기는 막고, 이미 넣은 기록 고치기는 됨
+  const pv = (ok200(await W("owner", "bankPapers")).rows as J[]).find((x) => x.id === p.pid)!.ver;
+  ok200(await W("owner", "bankPaperDelete", { id: p.pid, ver: pv }));
+  no(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, values: vals() }), 400, "삭제한 시험지에 새로 넣기");
+  await fix(a, { taker_name: "가상끝이름", items: { [r]: 0, [w]: 4, [g]: 1 } });
+  eq(await tot(a), [7, 10, "confirmed"]);
+}});
+
 Deno.test({ name: "닫기", ...opts, fn: async () => { await sql.end(); } });

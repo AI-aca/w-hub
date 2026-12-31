@@ -32,4 +32,19 @@ Deno.test({ name: "그사이 다른 분이 고친 기록은 덮지 않고 알린
   eq([r.status === 409 || r.json.conflict === true, await rows("가상셋")], [true, [[a.id, 2]]]);
 }});
 
+Deno.test({ name: "답을 잃은 뒤 그사이 배점이 바뀐 시험지: 학급만 고쳐 다시 넣으면 총점 그대로 · 삭제한 시험지여도 들어간 기록은 고침 · 새로는 못 넣음", ...opts, fn: async () => {
+  const p = await paper("가상 바뀔 시험지"), g = p.q[3], put2 = (v: J, more: J) => W("de", "diagManualSave", { paper_id: p.pid, values: v, ...more });
+  const items = (o: J = {}) => ({ taker_name: "가상넷", grade: "중2", class_name: "", test_date: "2026-12-01", mode: "items", items: { [p.q[0]]: 2, [g]: 1 }, ...o });
+  const now = async () => (await sql`select id::int as id, class_name as c, total_score::float8 as t, max_score::float8 as m from assess.attempts where taker_name = '가상넷' and deleted_at is null`).map((r) => [r.id, r.c, r.t, r.m]);
+  const [k, k2] = [key(), key()], a = ok200(await put2(items(), { client_key: k }));
+  const q = (ok200(await W("owner", "bankQuestions", { paper_id: p.pid })).questions as J[]).find((x) => x.id === g)!;
+  ok200(await W("owner", "bankQuestionSave", { id: g, ver: q.ver, values: { ...q, score: 2 } }));
+  ok200(await put2(items({ class_name: "가상A반" }), { client_key: k2, was_keys: [k] }));
+  eq(await now(), [[a.id, "가상A반", 3, 10]]);
+  ok200(await W("owner", "bankPaperDelete", { id: p.pid, ver: (ok200(await W("owner", "bankPapers")).rows as J[]).find((x) => x.id === p.pid)!.ver }));
+  ok200(await put2(items({ class_name: "가상B반" }), { client_key: key(), was_keys: [k, k2] }));
+  eq(await now(), [[a.id, "가상B반", 3, 10]]);
+  eq((await put2(items({ taker_name: "가상다섯" }), after(key()))).status, 400);
+}});
+
 Deno.test({ name: "치우기", ...opts, fn: async () => { await sql.end(); }});
