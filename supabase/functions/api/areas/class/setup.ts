@@ -55,12 +55,12 @@ async function meta(tx: Tx, ws: string, mail: string) {
 }
 
 /** 반마다 묶인 자료 건수. 반을 지우면 시간표 칸·진도·성적이 함께 지워지고(cascade) 반편성·조치 기록은 반이 비므로, 하나라도 있으면 지우지 않고 숨긴다.
- *  students = 수강 중 학생(있으면 숨기기도 막음), left = 그만둔 학생(반 기록으로 남김). */
+ *  students = 수강 중 · 휴회 학생(있으면 숨기기도 막음 — class_tt.ts 와 같은 셈), left = 그만둔 학생(반 기록으로 남김). */
 async function classUsage(tx: Tx, courseId: number) {
   const sci = await splitOn(tx, courseId) ? tx` or x.sci_class_id = k.id` : tx``; // 과학 반이 이 반인 학생도(0060)
   return await tx`select k.id::int as id,
-      (select count(*)::int from class.enrollments x where (x.class_id = k.id${sci}) and x.status = 'active') as students,
-      (select count(*)::int from class.enrollments x where (x.class_id = k.id${sci}) and x.status <> 'active') as "left",
+      (select count(*)::int from class.enrollments x where (x.class_id = k.id${sci}) and x.status <> 'left') as students,
+      (select count(*)::int from class.enrollments x where (x.class_id = k.id${sci}) and x.status = 'left') as "left",
       (select count(*)::int from class.slot_cells x where x.class_id = k.id) as slots,
       (select count(*)::int from class.session_cells x where x.class_id = k.id) as sessions,
       (select count(*)::int from class.curriculum x where x.class_id = k.id) as curriculum,

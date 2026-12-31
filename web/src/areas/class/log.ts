@@ -7,6 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
 import { cellQueue, type Held, netDown, sayHeld, serverErr } from "../../shared/ui/cell_queue";
+import { topDialog } from "../../shared/ui/dialog";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import { refused, saveState } from "../../shared/ui/save_state";
 import { ask, bandSaid, errMsg, hm, toast } from "../../shared/ui/ui";
@@ -192,6 +193,8 @@ export async function saveOnce<T>(app: App, screen: string, fn: () => Promise<T>
     lostDone(screen);
     if (netDown(e) || serverErr(e)) LOST.set(screen, errMsg(e));
     UI.failed = !blocked; UI.saved = blocked ? "" : saveErr(e);
+    // 거절된 창을 버리고 닫으면 저장할 것이 없다 — 머리에 '저장 안 됨'을 남기지 않는다(전수조사 12-31). 보내는 중에 닫은 창은 여기서 창이 없어 그대로 남는다
+    if (!blocked) topDialog()?.addEventListener("close", () => { if (UI.failed) { clearSaveState(screen); app.redraw(); } }, { once: true });
     throw e;
   } finally { UI.pend--; status(); app.redraw(); }
 }

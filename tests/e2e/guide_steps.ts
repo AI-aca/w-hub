@@ -15,6 +15,7 @@ import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/funct
 import { adviceOf, advicePrep } from "../../supabase/functions/api/lib/admission_advice";
 import { makeExtract, rng } from "../server/wadmission/gen";
 import { addPromptsSql, PROMPTS_A, PROMPTS_B } from "./ai_prompts";
+import { calYear } from "./naesin_year";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -1928,7 +1929,7 @@ export const TASKS: Task[] = [
   { id: "d-records", prep: (p) => go(p, dgUrl("manual")), steps: {
     "dg-rec-1": async (p) => {
       await click(p, side(p, ui("dg-rec-1", 0)));
-      const year = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date());
+      const year = String(calYear);
       await chooseLabel(p, mfld(p, ui("dg-rec-1", 1)), `${year}년`);
       await chooseLabel(p, mfld(p, ui("dg-rec-1", 2)), "중2");
     },
