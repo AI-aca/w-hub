@@ -1,5 +1,5 @@
 // 실전특강 복습 테스트(D2) 읽기·저장 (성적·주말반 권한). 화면 짜임 '실전특강' 1절(주간 기록)·8-2·부록 A2.
-// 표 class.review_scores(0038): 학기 × 과목 × 학생 × 차수(1..rules.review_n). 응시 · 미응시 · 빼기. 화면은 점수 칸 하나(원장님 답 12-31): 적은 점수만 셈하고, 비었거나 전에 빼기 · 미응시로 둔 칸은 안 본 것.
+// 표 class.review_scores(0038): 학기 × 과목 × 학생 × 차수(1..rules.review_n). 응시 · 미응시 · 빼기. 화면은 점수 칸 하나(원장님 답 12-31): 적은 점수만 셈하고 비우면 안 본 것. 전에 빼기 · 미응시로 둔 점수는 '평균에서 뺌'으로 보이고, 점수를 실제로 바꿀 때만 응시가 되어 평균에 든다(총괄 01-01 — 같은 값을 다시 저장하거나 붙여넣는 것으로는 풀리지 않음).
 // 계산(복습 = 응시한 차수 평균, 없으면 0)은 lib/weekly_eval.ts, 읽기는 dashboard.ts termPre 가 이 표를 그대로 읽는다.
 // 반 = 본 날(수업 칸이 있으면 그 수업 날, 없으면 오늘)의 반(반 이력). 같이 쓰기: 학생·과목·차수마다 잠금(빈 칸도 from 검사를 차례로).
 import type { Tx } from "../../lib/db.ts";
@@ -10,7 +10,6 @@ import { fail, numIn, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
 import { holdEnroll } from "../../lib/class_follow.ts";
 import { classFor, membersOf, pausedOn } from "../../lib/class_on.ts";
 import { sciSubjects } from "../../lib/class_sci.ts";
-import { seenScore } from "../../lib/week_score.ts";
 import { logChanges, same } from "../../lib/class_change.ts";
 import { logRecords } from "../../lib/weekly_cell.ts";
 import { marksOn } from "../../lib/week_test.ts";
@@ -128,14 +127,13 @@ export default [
       const [had] = await tx`select score::float as score, state, ver::int as ver from class.review_scores
                              where term_id = ${t.id} and subject_id = ${S.sub} and student_id = ${sid} and no = ${no} for update`;
       const cur = { score: had ? (had.score as number | null) : null, state: had ? (had.state as string) : "응시" };
-      const next = { score: score !== undefined ? score : cur.score, state: state ?? (score != null ? "응시" : cur.state) };
+      const next = { score: score !== undefined ? score : cur.score, state: state ?? (score != null && score !== cur.score ? "응시" : cur.state) };
       if ("from" in body) {
         const f = (body.from ?? {}) as Record<string, unknown>;
         if (had && cur.score === next.score && cur.state === next.state) return { ok: true, ...cur, ver: had.ver };
         // 보던 값 = 화면에 보이는 점수. 응시 표시를 같이 보내는 옛 화면이면 그것도 견준다
         const fs = reviewScore(f.score), fst = f.state == null || f.state === "" ? null : String(f.state);
-        if (fs !== seenScore(cur) || (fst != null && fst !== cur.state)) return { ok: true, conflict: true, state: cur.state, score: seenScore(cur), ver: had?.ver ?? 0 };
-        if (had && score === null && state === undefined && seenScore(cur) == null) return { ok: true, state: cur.state, score: null, ver: had.ver }; // 안 본 칸을 비워 둔 것 — 전에 빼기로 둔 점수를 지우지 않는다
+        if (fs !== cur.score || (fst != null && fst !== cur.state)) return { ok: true, conflict: true, state: cur.state, score: cur.score, ver: had?.ver ?? 0 };
       }
       const cls = classFor(m, ses.date, (await sciSubjects(tx, t.course_id)).has(S.sub));
       const [r] = await tx`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, session_id, updated_by)
@@ -145,13 +143,13 @@ export default [
                              ver = class.review_scores.ver + 1, updated_at = now(), updated_by = excluded.updated_by
                            returning ver::int as ver, class_id::int as class_id, session_id::int as session_id`;
       await log(tx, me.email, "복습 테스트 저장", { term: t.id, subject: S.sub, no, student: sid }, ws, "scores_weekly");
-      await logReview(tx, ws, me.email, t, S, "edit", [{ sid, no, before: seenScore(cur), after: seenScore(next), class_id: r.class_id as number | null, session_id: r.session_id as number | null }]);
+      await logReview(tx, ws, me.email, t, S, "edit", [{ sid, no, before: cur.score, after: next.score, class_id: r.class_id as number | null, session_id: r.session_id as number | null }]);
       return { ok: true, ...next, ver: r.ver };
     },
   }),
 
   /** 복습 테스트 붙여넣기(입력 권한): { term_id, subject_id, no, session_id?, rows: [{ student_id, score }] } — 한 차수 한 열.
-   *  전부 검사한 뒤 쓴다(하나라도 틀리면 하나도 안 씀). 빈 값은 그 칸을 비운다. 안 본 것으로 둔 칸에 점수가 오면 응시로.
+   *  전부 검사한 뒤 쓴다(하나라도 틀리면 하나도 안 씀). 빈 값은 그 칸을 비운다. 평균에서 뺀 칸에 다른 점수가 오면 응시로(같은 점수면 뺀 채로).
    *  줄에 from = { score, state }(보던 값)이 있으면 reviewSave 와 같은 규칙으로 그사이 바뀐 칸만 빼고 저장 → { rows(넣은 줄 수), blocked: [{ student_id, score, state }] }. 없으면 전처럼 */
   defineAction({
     name: "reviewPaste", who: { area: "scores_weekly", need: "editor" },
@@ -185,8 +183,8 @@ export default [
       for (const r of rows) {
         const had = cur.get(r.sid), now = had ?? { score: null, state: "응시" };
         if (!r.from) { put.push(r); continue; }
-        if (had && seenScore(now) === r.v) continue; // 이미 그 값
-        if (r.from.score !== seenScore(now) || (r.from.state != null && r.from.state !== now.state)) blocked.push({ student_id: r.sid, state: now.state, score: seenScore(now) });
+        if (had && now.score === r.v) continue; // 이미 그 값
+        if (r.from.score !== now.score || (r.from.state != null && r.from.state !== now.state)) blocked.push({ student_id: r.sid, state: now.state, score: now.score });
         else put.push(r);
       }
       const done: RevChange[] = [];
@@ -194,11 +192,11 @@ export default [
         const was = cur.get(r.sid), [x] = await tx`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, session_id, updated_by)
                  values (${t.id}, ${S.sub}, ${r.sid}, ${no}, ${r.v}, '응시', ${r.cls}, ${ses.id}, ${me.email})
                  on conflict (term_id, subject_id, student_id, no) do update set score = excluded.score,
-                   state = case when excluded.score is not null then '응시' else class.review_scores.state end,
+                   state = case when excluded.score is not null and excluded.score is distinct from class.review_scores.score then '응시' else class.review_scores.state end,
                    class_id = coalesce(excluded.class_id, class.review_scores.class_id), session_id = coalesce(excluded.session_id, class.review_scores.session_id),
                    ver = class.review_scores.ver + 1, updated_at = now(), updated_by = excluded.updated_by
                  returning score::float as score, state, class_id::int as class_id, session_id::int as session_id`;
-        done.push({ sid: r.sid, no, before: was ? seenScore(was) : null, after: seenScore(x as unknown as { score: number | null; state: string }), class_id: x.class_id as number | null, session_id: x.session_id as number | null });
+        done.push({ sid: r.sid, no, before: was ? was.score as number | null : null, after: x.score as number | null, class_id: x.class_id as number | null, session_id: x.session_id as number | null });
       }
       await logReview(tx, ws, me.email, t, S, "paste", done);
       await log(tx, me.email, "복습 테스트 붙여넣기", { term: t.id, subject: S.sub, no, rows: put.length, ...(blocked.length ? { blocked: blocked.length } : {}) }, ws, "scores_weekly");

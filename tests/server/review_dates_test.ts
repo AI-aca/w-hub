@@ -105,7 +105,7 @@ Deno.test({ name: "넣기: 줄마다 고른 수업이 맞음 · 점수 · 평가
   let seen = 0;
   for (const c of new Map(ses.filter((x) => x.label === "6주차").map((x) => [`${x.cls}|${x.sub}`, x])).values()) {
     const sh = ok200(await W("owner", "weekSheet", { term_id: term, class_id: c.cls, subject_id: c.sub, week_id: wk }));
-    for (const r of now) if (r.ses === c.id && r.sub === c.sub) { const x = sh.rows.find((y: J) => y.student.id === r.st); if (x) { eq(x.test, r.state === "응시" ? r.score : null, "전에 빼기 · 미응시로 둔 칸은 안 본 것으로"); seen++; } }
+    for (const r of now) if (r.ses === c.id && r.sub === c.sub) { const x = sh.rows.find((y: J) => y.student.id === r.st); if (x) { eq([x.test, x.test_cut === true], [r.score, r.score != null && r.state !== "응시"], "전에 빼기로 둔 점수도 보이고 '평균에서 뺌' 표시가 붙음"); seen++; } }
   }
   ok(seen > 100, `화면에 보인 점수 ${seen}`);
 }});

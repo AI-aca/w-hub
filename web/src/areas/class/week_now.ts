@@ -13,6 +13,7 @@ import { can } from "../../shell/app";
 import { NOT_MINE } from "./log";
 import { className, S, staffName, subjName } from "./state";
 import { kidCol, kidTh, schoolOf, schoolTd, WEEK_SORT } from "./kid_name";
+import { CUT_HELP, CUT_STYLE, cutNote, cutOn } from "./week_cut";
 import { five, range } from "./week_paste";
 import { ABS_TIP, AREA, badOf, BOX_SEL, D, DEF_TIP, type Field, actLine, held, hwLine, hwOf, KO, mark, ntWord, numStyle, type Pick, qKey, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, toHref, W, wayLine, who } from "./week_state";
 
@@ -56,9 +57,9 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   // 숫자 칸(총괄 판정 12-20 — 고르기보다 치는 쪽이 빠름, Tab 으로 다음 칸). 넣은 0 은 진한 0, 넣지 않은 칸은 흐린 글(week_state.ts range)
   const num = (r: Row, ri: number, ci: number, f: "beh" | "nt" | "act" | "test") => {
     const { int, max, say, hint } = range(f, md), v = r[f];
-    const key = k(r.student.id, f), saved = savedVal(key, v == null ? "" : String(v));
-    return html`<input class=${card ? "sel" : "cin"} type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder=${hint} style=${numStyle(key, dis(r))}
-      aria-invalid=${badOf(key)} title=${tipOf(key)} ?disabled=${dis(r)} .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)}
+    const key = k(r.student.id, f), saved = savedVal(key, v == null ? "" : String(v)), seen = held(key) ? RQ.get(key)!.raw : D.value(key, saved), cut = f === "test" && cutOn(r.test_cut, v, seen);
+    return html`<input class=${card ? "sel" : "cin"} type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder=${hint} style=${numStyle(key, dis(r)) || (cut ? CUT_STYLE : "")}
+      aria-invalid=${badOf(key)} title=${tipOf(key) || (cut ? CUT_HELP : "")} ?disabled=${dis(r)} .value=${live(seen)} @input=${D.input(key)} @blur=${D.blur(key, saved)}
       aria-label=${`${who(r.student)} ${KO[f]}`} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${ci} @keydown=${mv(ri, ci)} @change=${(e: Event) => {
         const x = (e.target as HTMLInputElement).value.trim(), n = Number(x);
         if (x !== "" && !(n >= 0 && n <= max && (!int || Number.isInteger(n)))) {
@@ -66,7 +67,7 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
           toast(`${who(r.student)} ${KO[f]}: ${say}입니다. 저장하지 않았습니다.`, "bad"); return;
         }
         save(r, f, x);
-      }}>`;
+      }}>${cutNote(cut)}`;
   };
   // '반 옮김'(반을 옮겼지만 이 장에 기록이 남은 학생)은 이름 옆에 — 맨 끝 칸은 좁은 화면에서 가려진다. 옮겨 온 주 · 휴회는 칸 하나(비고 — 맨 끝, 거의 빈 칸이라 학생 옆 자리를 쓰지 않음: 총괄 판정 12-20)에 글 한 가지로
   const moved = sh.rows.some((r) => r.from_week != null || r.paused);

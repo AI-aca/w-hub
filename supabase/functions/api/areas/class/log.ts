@@ -187,7 +187,7 @@ export default [
         const { five, rev } = await cellWay(tx, c, f as Field), now = cellVal(f as Field, row, five);
         const mk = rev ? (await marksOn(tx, c, String(L.student_id), true)).get(String(L.student_id)) : undefined;
         if (mk) { // 그 칸이 날짜 붙은 복습 점수면 되돌릴 때도 그 점수를
-          const v = (L.before == null ? null : Number(L.before)), ver = await putMark(tx, ws, me.email, c, mk, v);
+          const v = (L.before == null ? null : Number(L.before)), ver = await putMark(tx, ws, me.email, c, mk, v, true);
           const [lid] = await logRecords(tx, ws, me.email, c, "undo", [{ student_id: String(L.student_id), field: f as Field, before: mk.score, after: v, row_new: false }]);
           return { ok: true, target: "record", field: f, value: v, ver, log_id: lid ?? null };
         }

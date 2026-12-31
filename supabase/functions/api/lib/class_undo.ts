@@ -10,7 +10,6 @@ import type { Tx } from "./db.ts";
 import type { Me } from "./auth.ts";
 import { areaOpen } from "./area_open.ts";
 import { EV } from "./class_words.ts";
-import { seenScore } from "./week_score.ts";
 import { ownKid, same, type Target, teacherScope, type TeacherScope } from "./class_change.ts";
 
 export const UNDO: Target[] = ["record", "roster", "curr"];
@@ -70,11 +69,11 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[], revOf: (
   const tl = rec.filter((l) => l.field === "test"), rev = new Set<number>();
   for (const [t, c] of new Map(tl.filter((l) => l.term_id != null).map((l) => [Number(l.term_id), l.course_id]))) if (await revOf(c, t)) rev.add(t);
   const ml = tl.filter((l) => rev.has(Number(l.term_id)));
-  const mark = new Map((ml.length ? await tx`select distinct on (u.s, u.k, v.student_id) u.s::int as s, u.k::int as k, v.student_id::text as st, v.score::float as score, v.state
+  const mark = new Map((ml.length ? await tx`select distinct on (u.s, u.k, v.student_id) u.s::int as s, u.k::int as k, v.student_id::text as st, v.score::float as score
       from unnest(${ml.map((l) => Number(l.session_id))}::bigint[], ${ml.map((l) => Number(l.class_id))}::bigint[], ${ml.map((l) => String(l.student_id))}::uuid[]) as u(s, k, st)
       join class.session_cells sc on sc.session_id = u.s and sc.class_id = u.k
       join class.review_scores v on v.session_id = u.s and v.student_id = u.st and v.subject_id = sc.subject_id order by u.s, u.k, v.student_id, v.no` : [])
-    .map((r) => [`${r.s}:${r.k}:${r.st}`, seenScore(r as unknown as { score: number | null; state: string })]));
+    .map((r) => [`${r.s}:${r.k}:${r.st}`, r.score as number | null]));
   // 반편성: 지금 수강 줄 · 돌아갈 반
   const rc = ros.map((l) => l.course_id), rs = ros.map((l) => String(l.student_id));
   const enr = new Map((ros.length ? await tx`select e.course_id::int as c, e.student_id::text as st, e.class_id::int as class_id, e.status, e.scores, e.note,

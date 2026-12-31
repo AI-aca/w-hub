@@ -18,8 +18,10 @@ export const ACT_MAX = 5;
 export const actPoint = (g: unknown, n: unknown): number | null => (g === "A" || g === "B" || g === "C" ? PT[g] : n == null ? null : Math.min(ACT_MAX, Number(n)));
 export const actScore = avg20;
 
-/** 화면에 보이고 셈에 드는 복습 점수: 전에 '빼기' · '미응시'로 둔 칸은 안 본 것(null). 저장된 점수와 표시는 지우지 않는다 */
+/** 셈에 드는 복습 점수: 전에 '빼기' · '미응시'로 둔 칸은 셈하지 않는다(null). 저장된 점수와 표시는 그대로이고, 화면과 엑셀은 그 점수를 '평균에서 뺌'이라고 함께 보인다(leftOut) */
 export const seenScore = (x: { score: number | null; state: string }): number | null => (x.state === "응시" ? x.score : null);
+/** 점수는 있는데 평균에서 뺀 칸인가. 점수를 실제로 바꾸면 응시가 되어 평균에 든다(같은 점수를 다시 저장하는 것으로는 안 됨 — areas/weekly/review.ts · lib/week_test.ts) */
+export const leftOut = (x: { score: number | null; state: string }): boolean => x.score != null && x.state !== "응시";
 export function reviewScore(xs: ({ score: number | null; state: string } | null)[]): number {
   const vals = xs.map((x) => (x ? seenScore(x) : null)).filter((v): v is number => v != null);
   return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;

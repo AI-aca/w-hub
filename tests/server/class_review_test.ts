@@ -162,13 +162,59 @@ Deno.test({ name: "붙여넣기: 보던 값(from)을 보내면 그사이 바뀐 
   ok200(await W("owner", "reviewSave", { term_id: I.term, subject_id: I.sub2, student_id: I.다, no: 2, state: "빼기" }));
   const from = { score: 50, state: "응시" };
   const p = ok200(await paste([I.가, I.나, I.다].map((sid) => ({ student_id: sid, score: 90, from }))));
-  eq([p.rows, p.blocked], [1, [{ student_id: I.나, score: 60, state: "응시" }, { student_id: I.다, score: null, state: "빼기" }]], "전에 빼기로 둔 점수는 안 본 것으로 보임");
+  eq([p.rows, p.blocked], [1, [{ student_id: I.나, score: 60, state: "응시" }, { student_id: I.다, score: 50, state: "빼기" }]], "보던 값(응시)과 달라진 칸은 막고, 빼기로 둔 점수도 그대로 알림");
   const got = async () => new Map((await sql`select student_id::text as s, score::float as v from class.review_scores where subject_id = ${I.sub2} and no = 2`).map((x) => [x.s, x.v]));
   const m = await got();
   eq([I.가, I.나, I.다].map((x) => m.get(x)), [90, 60, 50]);
   eq(ok200(await paste([{ student_id: I.나, score: 60, from }])).blocked, [], "이미 같은 값이면 충돌 아님");
   eq(ok200(await paste([{ student_id: I.나, score: 95, from: { score: 60 } }])).blocked, [], "새 값을 본 뒤에는 들어감");
   eq((await got()).get(I.나), 95);
+}});
+
+Deno.test({ name: "빼기로 둔 점수: 그대로 보임 · 같은 값을 다시 저장하거나 붙여넣어도 풀리지 않음 · 실제로 바꿀 때만 평균에 듦 · 지우면 빈 칸", ...opts, fn: async () => {
+  const sub = I.sub2, at2 = async (sid: string, no: number) => (await sql`select score::float as v, state, ver::int as ver from class.review_scores where term_id = ${I.term} and subject_id = ${sub} and student_id = ${sid} and no = ${no}`)[0];
+  const save = async (sid: string, b: J, no = 1) => ok200(await W("owner", "reviewSave", { term_id: I.term, subject_id: sub, student_id: sid, no, ...b }));
+  const paste = async (rows: J[], no = 1) => ok200(await W("tch", "reviewPaste", { term_id: I.term, subject_id: sub, no, rows }));
+  const cut = async (sid: string, score: number) => { await save(sid, { score }); await save(sid, { state: "빼기" }); };
+  const grid = async (sid: string) => { const g = ok200(await W("viewer", "weekItemGrid", { term_id: I.term, class_id: I.A, subject_id: sub, item: "review" })); const r = g.rows.find((x: J) => x.student.id === sid); return [r.values[0], r.states[0]]; };
+  await cut(I.가, 80);
+  eq(await grid(I.가), [80, "빼기"], "점수가 사라져 보이지 않음");
+  const v0 = (await at2(I.가, 1)).ver;
+  for (const from of [{ score: 80 }, { score: 80, state: "빼기" }]) { const r = await save(I.가, { score: 80, from }); eq([r.state, r.conflict], ["빼기", undefined]); }
+  eq((await at2(I.가, 1)).ver, v0, "같은 값은 쓰지도 않음");
+  eq((await save(I.가, { score: 80 })).state, "빼기", "from 을 안 보내는 길도");
+  eq((await paste([{ student_id: I.가, score: 80, from: { score: 80 } }])).rows, 0);
+  await paste([{ student_id: I.가, score: 80 }]);
+  eq([(await at2(I.가, 1)).v, (await at2(I.가, 1)).state], [80, "빼기"], "from 없는 붙여넣기도 풀리지 않음");
+  eq((await save(I.가, { score: 81, from: { score: null } })).conflict, true, "빈 칸으로 보던 화면이면 덮지 않음");
+  eq((await save(I.가, { score: 81, from: { score: 80 } })).state, "응시", "실제로 바꾸면 평균에 듦");
+  await cut(I.가, 80);
+  await paste([{ student_id: I.가, score: 82, from: { score: 80 } }]);
+  eq([(await at2(I.가, 1)).v, (await at2(I.가, 1)).state], [82, "응시"], "붙여넣기로 바꿔도");
+  // 지우고 같은 점수를 다시 적으면 평균에 듦
+  await cut(I.가, 80);
+  await save(I.가, { score: null, from: { score: 80 } });
+  eq((await at2(I.가, 1)).v, null, "지움");
+  eq((await save(I.가, { score: 80, from: { score: null } })).state, "응시");
+  await cut(I.가, 80); // 뒤에 셈을 보려고
+  // 수업 날짜가 붙은 점수: 이번 주 표의 테스트 칸(recordSave · recordsPaste)도 같은 규칙
+  ok200(await W("owner", "rulesSave", { ...(ok200(await W("owner", "rulesGet", { course_id: I.course })).rules as J), course_id: I.course, test_mode: "review" }));
+  ok200(await put("tch", I.라, 1, { score: 77, session_id: I.ses1 })); ok200(await put("tch", I.라, 1, { state: "빼기" }));
+  const wk = (await sql`select w.id::int as id from class.weeks w where w.term_id = ${I.term} order by no limit 1`)[0].id;
+  const sheet = async () => { const r = ok200(await W("viewer", "weekSheet", { term_id: I.term, class_id: I.B, subject_id: I.sub, week_id: wk, session_id: I.ses1 })).rows.find((x: J) => x.student.id === I.라); return [r?.test, r?.test_cut]; };
+  const rec = (value: unknown, from: unknown) => W("owner", "recordSave", { session_id: I.ses1, class_id: I.B, student_id: I.라, field: "test", value, from });
+  const recp = (value: number, o: J = {}) => W("owner", "recordsPaste", { session_id: I.ses1, class_id: I.B, field: "test", rows: [{ student_id: I.라, value, ...o }] });
+  eq(await sheet(), [77, true]);
+  ok200(await rec(77, 77)); ok200(await recp(77, { from: 77 })); ok200(await recp(77));
+  eq([await sheet(), (await cell(I.라, 1)).state], [[77, true], "빼기"], "같은 값으로는 풀리지 않음");
+  ok200(await rec(78, 77));
+  eq([await sheet(), (await cell(I.라, 1)).state], [[78, undefined], "응시"]);
+  ok200(await put("tch", I.라, 1, { state: "빼기" })); ok200(await recp(79));
+  eq([await sheet(), (await cell(I.라, 1)).state], [[79, undefined], "응시"], "붙여넣기로 바꿔도");
+  // 뺀 점수를 비웠다가 바뀐 내역에서 되돌리면 뺀 채로 돌아온다(평균에 슬쩍 들지 않음)
+  ok200(await put("tch", I.라, 1, { state: "빼기" })); ok200(await rec(null, 79)); eq(await sheet(), [null, undefined]);
+  const lg = ok200(await W("owner", "classLog", { term_id: I.term, screen: "input", session_id: I.ses1, class_id: I.B, student_id: I.라 })).rows[0]; eq([lg.field, lg.before, lg.after, lg.can_undo], ["test", 79, null, true]);
+  ok200(await W("owner", "classUndo", { log_id: lg.id })); eq([await sheet(), (await cell(I.라, 1)).state], [[79, true], "빼기"]);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

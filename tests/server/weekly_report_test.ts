@@ -304,6 +304,10 @@ Deno.test({ name: "엑셀 백업 자료: 시트 7개, 연락처 없음, 권한(�
   await rev("가학생", 1, { score: 82.5 }); await rev("가학생", 2, { score: 91 }); await rev("나학생", 1, { state: "미응시" });
   const revRows = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "복습 테스트").rows as unknown[][];
   eq(revRows.slice(1).map((r) => [r[0], r[1], r[3], r[5], r[6]]), [["대수", 1, "가학생", 82.5, "응시"], ["대수", 2, "가학생", 91, "응시"], ["대수", 1, "나학생", "", "안 봄"]], "복습 테스트 시트");
+  await rev("가학생", 2, { state: "빼기" });
+  const cutRow = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "복습 테스트").rows.find((r: J) => r[1] === 2);
+  eq([cutRow[5], cutRow[6]], [91, "평균에서 뺌"], "빼기로 둔 점수도 엑셀에 그대로 · 평균에서 뺀 것을 함께 적음");
+  await rev("가학생", 2, { state: "응시" });
   eq(sh("복습 테스트")[0], ["과목", "회", "반", "학생", "학교", "점수", "응시"]);
   const ex = sh("모의고사");
   eq(ex[0].slice(0, 7), ["회차", "날짜", "반", "학생", "학교", "대수", "물리"]);
