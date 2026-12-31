@@ -1,7 +1,7 @@
 // 수업: 학기 자료 한 번에 읽기 + 시간표(요약 = 요일 틀, 상세 = 날짜별 회차)
 import { followDays, followed, holdCourse } from "../../lib/class_follow.ts";
 import { weekNoFor } from "../../lib/week_no.ts";
-import { scoredIn } from "../../lib/week_fill.ts";
+import { stopScored } from "../../lib/week_fill.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
@@ -304,8 +304,7 @@ export default [
         }
         // 성적이 입력된 반의 칸은 지우지 않는다(칸을 지우면 그 칸의 성적도 지워지므로 막는다).
         const keep = cells.map((c) => c.class_id);
-        const hit = given ? await scoredIn(tx, id, { except: keep }) : null;
-        if (hit) fail(`${hit.name} 칸에 입력된 성적이 있어 비우거나 휴강으로 바꿀 수 없습니다.`);
+        if (given) await stopScored(tx, id, { except: keep }, "비우거나 휴강으로 바꿀", (k) => `${k} 칸에 입력된 성적이 있어 비우거나 휴강으로 바꿀 수 없습니다.`);
         await tx`update class.sessions set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${id}`;
         if (given) await tx`delete from class.session_cells where session_id = ${id} and not (class_id = any(${keep}))`;
       } else {
@@ -346,7 +345,7 @@ export default [
       // 회차 줄을 먼저 잠근다: 성적 칸 저장(recordSave·recordsPaste)도 이 줄을 잠그므로, 성적 확인과 지우기 사이에 성적이 들어와 함께 지워지지 않는다(D1).
       const [s] = await tx`select id, ver from class.sessions where id = ${numIn(body.id, "회차")} and term_id = ${t.id} for update`;
       if (!s) fail("없는 회차입니다.", 404, "not_found");
-      if (await scoredIn(tx, Number(s.id))) fail("성적(복습 테스트 포함)이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요.");
+      await stopScored(tx, Number(s.id), {}, "이 회차를 삭제할", () => "성적(복습 테스트 포함)이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요.");
       seenVer(s.ver, body.ver, DEL_STALE);
       const was = await sessionRow(tx, s.id as number), wasCells = await cellsSnap(tx, "session", s.id as number);
       const [r] = await tx`delete from class.sessions where id = ${s.id} returning id, on_date::text as on_date`;

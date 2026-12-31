@@ -10,6 +10,7 @@ import { fail, numIn, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
 import { holdEnroll } from "../../lib/class_follow.ts";
 import { classFor, membersOf, pausedOn } from "../../lib/class_on.ts";
 import { sciSubjects } from "../../lib/class_sci.ts";
+import { markedIn } from "../../lib/week_fill.ts";
 
 const MAX_PASTE = 400;
 /** 복습 테스트 응시 표시(옛 lib/exam_input.ts 에 있던 것 — 실전특강 시험 점수 입력을 없애며 여기로) */
@@ -172,6 +173,24 @@ export default [
       }
       await log(tx, me.email, "복습 테스트 붙여넣기", { term: t.id, subject: S.sub, no, rows: put.length, ...(blocked.length ? { blocked: blocked.length } : {}) }, ws, "scores_weekly");
       return { ok: true, rows: put.length, ...(rows.some((r) => r.from) ? { blocked } : {}) };
+    },
+  }),
+
+  /** 전에 '미응시' · '빼기'로 둔 복습 칸 비우기(입력 권한): { term_id, session_id, class_id?, told }. 이 회차(반을 보내면 그 반)의 옛 표시와 그 칸에 남은 점수만 지운다 — 응시한 점수는 그대로.
+   *  told = 화면이 보여 준 알림 글(400 old_marks). 그사이 칸이 달라졌으면 지우지 않고 409 old_marks 로 새 글을 준다. 비운 값은 관리 기록에 남긴다 */
+  defineAction({
+    name: "reviewUnmark", who: { area: "scores_weekly", need: "editor" },
+    run: async ({ tx, ws, body, me }) => {
+      const t = await termOf(tx, ws, body.term_id), id = numIn(body.session_id, "회차"), cls = numOpt(body.class_id, "반");
+      const [s] = await tx`select 1 from class.sessions where id = ${id} and term_id = ${t.id} for update`;
+      if (!s) fail("없는 회차입니다.", 404, "not_found");
+      const old = await markedIn(tx, id, cls == null ? {} : { only: cls });
+      if (!old) return { ok: true, kids: 0, scores: 0 };
+      if (!String(body.told ?? "").includes(old.who)) fail(`그사이 칸이 달라져 비우지 않았습니다. ${old.who}.`, 409, "old_marks");
+      await tx`update class.review_scores set score = null, state = '응시', ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+               where session_id = ${id} and state <> '응시' ${cls == null ? tx`` : tx`and class_id = ${cls}`}`; // 회차 줄을 잠가 그사이 새 칸이 들지 않는다
+      await log(tx, me.email, "복습 테스트 옛 표시 비우기", { term: t.id, session: id, was: old.rows.map(({ name: _n, ...x }) => x) }, ws, "scores_weekly");
+      return { ok: true, kids: old.kids, scores: old.scores };
     },
   }),
 ];

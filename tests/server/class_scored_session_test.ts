@@ -5,11 +5,12 @@ import { deepStrictEqual as eq } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { testPort } from "../local/ports.mjs";
+import { race, same, watch } from "./race.ts";
 const PORT = testPort("WHUB_TEST_JWKS_PORT", 8095), DB = Deno.env.get("SUPABASE_DB_URL")!;
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${PORT}/certs`); Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER); Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr"); Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB, { prepare: false, max: 1, onnotice: () => {} });
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
@@ -77,6 +78,54 @@ Deno.test({ name: "점수가 없는 다른 반 칸은 비울 수 있음(점수�
   const id = await session(); await rec(id, "B");
   eq((await W("sessionCellSave", { term_id: I.t, session_id: id, class_id: I.B, remove: true })).status, 200);
   const r = await W("sessionCellSave", { term_id: I.t, session_id: id, class_id: I.A, remove: true }); eq([r.status, r.json.code, String(r.json.error).startsWith("갑반 칸에")], [400, "has_records", true]);
+} });
+
+// ── 전에 '미응시' · '빼기'로 둔 복습 칸(총괄 결정 01-01): 그대로 막되 누구의 어떤 칸인지 알리고, 물은 뒤에만 비운다
+const mark = (id: number, no: number, state: string, score: number | null, sid = I.s, sub = I.sub, cls = I.A) =>
+  sql`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, session_id) values (${I.t}, ${sub}, ${sid}, ${no}, ${score}, ${state}, ${cls}, ${id})
+      on conflict (term_id, subject_id, student_id, no) do update set score = excluded.score, state = excluded.state, class_id = excluded.class_id, session_id = excluded.session_id`;
+const marks = async () => (await sql`select no::int as no, state, score::float as score from class.review_scores order by subject_id, no`).map((x) => [x.no, x.state, x.score]);
+const HELD = "전에 미응시 · 빼기로 둔 복습 테스트 칸이 남아 있어 ";
+
+Deno.test({ name: "점수 없이 '미응시'로만 둔 칸 · 점수가 남은 '빼기' 칸: 네 길 모두 막히고 학생 이름 · 까닭 · 남은 점수 수를 알림", ...opts, fn: async () => {
+  for (const [state, score, left] of [["미응시", null, 0], ["빼기", 70, 1]] as const) {
+    const out: J = {};
+    for (const [k, f] of Object.entries(WAYS)) { const id = await session(); await mark(id, 1, state, score); const r = await f(id); out[k] = [r.status, r.json.code, r.json.error]; }
+    const say = (what: string) => [400, "old_marks", `${HELD}${what} 수 없습니다. 학생 1명(가상학생)의 복습 테스트 1칸 · 빼기 칸에 남은 점수 ${left}개.`];
+    eq(out, { "회차 삭제": say("이 회차를 삭제할"), "휴강으로 바꾸기": say("비우거나 휴강으로 바꿀"), "회차 창에서 반 빼기": say("비우거나 휴강으로 바꿀"), "반 칸 비우기": say("갑반 칸을 비울") });
+  }
+} });
+
+Deno.test({ name: "표시 비우기: 보인 글과 달라졌으면 비우지 않고 새 글 · 고른 반의 옛 표시만 비움(응시한 점수 · 다른 반은 그대로) · 관리 기록에 앞 값 · 비운 뒤 지워짐", ...opts, fn: async () => {
+  await sql`delete from class.review_scores`;
+  const id = await session(), del = () => W("sessionDelete", { term_id: I.t, id }), un = (told: string, b: J = {}) => W("reviewUnmark", { term_id: I.t, session_id: id, told, ...b });
+  await mark(id, 1, "빼기", 70); const old = String((await del()).json.error);
+  await mark(id, 2, "미응시", null); await mark(id, 1, "미응시", null, I.s, I.geo, I.B);
+  const no = await un(old); eq([no.status, no.json.code, String(no.json.error).startsWith("그사이 칸이 달라져 비우지 않았습니다. 학생 1명(가상학생)의 복습 테스트 3칸 · 빼기 칸에 남은 점수 1개")], [409, "old_marks", true]);
+  eq((await un("")).status, 409); eq(await marks(), [[1, "빼기", 70], [2, "미응시", null], [1, "미응시", null]], "하나도 안 바뀜");
+  const cell = await W("sessionCellSave", { term_id: I.t, session_id: id, class_id: I.A, remove: true });
+  eq((await un(cell.json.error, { class_id: I.A })).json, { ok: true, kids: 1, scores: 1 });
+  eq(await marks(), [[1, "응시", null], [2, "응시", null], [1, "미응시", null]], "을반 표시는 그대로");
+  const [g] = await sql`select detail from core.audit_log where action = '복습 테스트 옛 표시 비우기' order by id desc limit 1`;
+  eq(g.detail.was.map((x: J) => [x.no, x.state, x.score]), [[1, "빼기", 70], [2, "미응시", null]]);
+  eq((await un(String((await del()).json.error))).json.kids, 1); eq((await un("")).json, { ok: true, kids: 0, scores: 0 }, "비울 것이 없으면 그대로");
+  eq((await del()).status, 200);
+} });
+
+Deno.test({ name: "응시한 점수와 옛 표시가 같이 있으면 점수 때문에 막힘 · 비우기는 옛 표시만", ...opts, fn: async () => {
+  const id = await session(); await mark(id, 1, "응시", 88); await mark(id, 2, "빼기", 60);
+  const r = await W("sessionDelete", { term_id: I.t, id }); eq([r.status, r.json.code, String(r.json.error).includes("성적을 먼저 비우세요")], [400, "bad_request", true]);
+  const who = (await W("reviewUnmark", { term_id: I.t, session_id: id, told: "" })).json.error;
+  eq((await W("reviewUnmark", { term_id: I.t, session_id: id, told: who })).json, { ok: true, kids: 1, scores: 1 });
+  eq((await marks()).slice(0, 2), [[1, "응시", 88], [2, "응시", null]]);
+} });
+
+Deno.test({ name: "표시 비우기: 둘이 동시에 눌러도 한 번만 비우고 둘 다 성공", ...opts, fn: async () => {
+  const id = await session(); let told = "";
+  await race(["reviewUnmark"], { rounds: 8, ok: 2,
+    setup: async () => { await mark(id, 1, "빼기", 70); told = String((await W("sessionDelete", { term_id: I.t, id })).json.error); },
+    calls: same(2, () => W("reviewUnmark", { term_id: I.t, session_id: id, told })),
+    check: async (rs) => { eq(rs.map((r) => r.json.kids).sort(), [0, 1]); eq((await marks())[0], [1, "응시", null]); } });
 } });
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
