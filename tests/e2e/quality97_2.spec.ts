@@ -116,7 +116,8 @@ test("R-1 ①·R-8: 보관한 뒤 다른 반으로 옮기고, 그사이 다른 �
   await expect(box).toContainText("다른 분이 넣은 값: 90");
   await expect(box).toContainText("내가 넣은 값: 70");
   expect(await dbTest(request, S.a, "가상하나")).toBe(90); // 덮지 않음
-  expect(g.sent.filter((x) => x.mode === "pass").every((x) => x.from?.score === 50)).toBe(true); // 늘 처음 본 값(50)을 '고치기 전 값'으로
+  // 처음 본 값(50)을 '고치기 전 값'으로 보내고, 겹치면 답을 잃은 내 값(70)으로 한 번 더 물어본다(cell_queue.ts was). 다른 분 값(90)을 '고치기 전 값'으로 보내 덮는 일은 없음
+  const from = g.sent.filter((x) => x.mode === "pass").map((x) => x.from?.score); expect(from[0]).toBe(50); expect(from.filter((x) => x !== 50 && x !== 70)).toEqual([]);
   await shot2(page, "R-1_1_다른반_충돌창");
   await page.getByRole("button", { name: "다른 분 값(90) 그대로 두기" }).click();
   await expect(box).toHaveCount(0);
