@@ -513,6 +513,9 @@ Deno.test({ name: "응시자 넣기 학년 채우기(모의고사 걷기 12-22 �
 Deno.test({ name: "0056 시행일 채우기: 비어 있는 2028학년도 셋만 · 적힌 날 · 다른 학년도 · 다른 작업공간은 그대로 · 다시 실행해도 같음 · impact.sql 이 새로 들어올 학기를 미리 알려 줌", ...opts, fn: async () => {
   const file = (p: string) => Deno.readTextFile(new URL(`../../supabase/${p}`, import.meta.url));
   const run = async (p: string) => [...(await sql.unsafe(await file(p)))] as J[];
+  // 0056 은 0059(학기 시작 날 뒤에 본 시험만)보다 먼저 넣으므로, 그때의 보기(0055)로 돌려놓고 본 뒤 끝에서 0059 를 다시 넣는다
+  const v55 = (await file("migrations/0055_mock_total_default.sql")).split("\ncreate or replace view class.term_rounds ")[1].split(";\n")[0];
+  await sql.unsafe(`create or replace view class.term_rounds ${v55}`);
   const mk = async (ws: string, year: number, round: number, ref: string, date: string | null) => Number((await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, legacy_ref)
     values (${ws}, 'mock', ${year}, ${round}, ${`가상 시행일 ${round}`}, ${date}, ${ref}) returning id`)[0].id);
   const ids = [await mk("weiz", 2028, 71, "mock.exams:7", null), await mk("weiz", 2028, 72, "mock.exams:8", null), await mk("weiz", 2028, 73, "mock.exams:9", "2026-11-28"),
@@ -542,6 +545,8 @@ Deno.test({ name: "0056 시행일 채우기: 비어 있는 2028학년도 셋만 
   eq((await list("after")).map((r) => [r.school_year, r.round, r.date != null]), [[2027, 76, false], [2028, 71, true], [2028, 72, true], [2028, 73, true]]);
   eq(await rounds(), [[0, 0], [1, 0], [1, 1], [1, 2]], "넣은 뒤 들어간 회차 = 미리 알려 준 것 + 전부터 있던 것");
   eq((await run("checks/0056/impact.sql")).filter((r) => r.course === "가상 시행일 과정"), [], "넣은 뒤에는 알릴 것이 없음");
+  await sql.unsafe(await file("migrations/0059_term_mock_range.sql"));
+  eq(await rounds(), [[0, 0], [1, 1], [1, 2]], "0059 까지 넣으면 앞 학기에 본 회차는 뒤 학기에서 빠짐");
   await sql`delete from class.courses where id = ${c.id}`; // 다른 시험 파일이 과정 · 학년도 목록을 보므로 만든 것만 지운다
   await sql`delete from assess.assessments where id = any(${ids}::bigint[])`;
 } });

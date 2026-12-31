@@ -67,7 +67,7 @@ export const repName = (n: string) => (n.includes("리포트") ? n : `리포트 
 export const kName = (d: Resp) => d.periods?.find((p) => p.no === d.k)?.name ?? (d.nov ? "11월 진단" : `${d.k}차`);
 /** 회차 글: 이어지면 'a~b', 아니면 'a·b·c'(서버 roundsLabel 과 같음) */
 export const rlOf = (R: number[]) => { const s = [...R].sort((a, b) => a - b); return s.length > 1 && s.every((v, i) => !i || v === s[i - 1] + 1) ? `${s[0]}~${s[s.length - 1]}` : s.join("·"); };
-export const kRounds = (d: Resp, k = d.k) => rlOf(d.periods?.find((p) => p.no === k)?.rounds ?? [3 * k - 2, 3 * k - 1, 3 * k]);
+export const kRounds = (d: Resp, k = d.k) => rlOf(d.periods?.find((p) => p.no === k)?.rounds ?? []); // 회차는 서버가 보낸 기간 목록에서만(기간이 없으면 회차 글도 없음)
 
 /** 그래프 제목 옆 만점 글: '환산 총점 200점' — 회마다 다르면 '환산 총점 · 만점 1·2회 200점, 3회 186.7점' */
 export const flowFull = (r: Rep, rn?: (m: number) => string): string => { const w = fullWord(r.chart.rounds, (m) => r.chart.full?.[m] ?? FULL, rn); return `환산 총점 ${w.startsWith("만점") ? `· ${w}` : w.replace(" 만점", "")}`; };
