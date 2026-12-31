@@ -110,7 +110,8 @@ async function delRow(app: App, action: "slotDelete" | "sessionDelete", id: numb
 const BAD_T = html`<div class="note bad nw" data-bad-time>끝 시각이 이름</div>`;
 function editSlot(app: App, s: Slot | null): void {
   const f = { weekday: s?.weekday ?? 6, start_t: s?.start_t ?? "", end_t: s?.end_t ?? "" };
-  const bad = () => badTimes(f.start_t, f.end_t);
+  let tried = false; // 시각을 비운 채 [저장]을 눌렀음
+  const bad = () => badTimes(f.start_t, f.end_t), none = () => !f.start_t || !f.end_t;
   const sv = busyFlag(), base = rowBase(s, f, (id) => S.term?.slots.find((x) => x.id === id)), keys = lostKeys(KEYS);
   const told = (redraw: () => void, b: unknown) => (e: unknown) => { if (!s) keys.lost(b, refused(e)); const h = base.hit(e); if (h) redraw(); return h; };
   openDialog(s ? "시간대 고치기" : "시간대 추가", (close, redraw) => html`<div class="db">${base.box((x) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`)}<div class="form">
@@ -119,10 +120,12 @@ function editSlot(app: App, s: Slot | null): void {
     <label class="fld"><span>시작</span><input type="time" .value=${f.start_t} @input=${(e: Event) => { f.start_t = (e.target as HTMLInputElement).value; redraw(); }}></label>
     <label class="fld"><span>끝</span><input type="time" .value=${f.end_t} aria-invalid=${bad() ? "true" : "false"} aria-describedby=${bad() ? "tt-bad" : nothing} @input=${(e: Event) => { f.end_t = (e.target as HTMLInputElement).value; redraw(); }}>
       ${bad() ? html`<span class="note bad" id="tt-bad" role="alert">끝 시각은 시작 시각보다 늦어야 합니다.</span>` : nothing}</label>
+    ${tried && none() ? html`<p class="note bad full" role="alert" style="margin:0">시작 시각과 끝 시각을 모두 넣으세요.</p>` : nothing}
   </div></div><div class="df">
     ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} ${delWhat(app, (base.row() ?? s).cells)}`, "삭제")) await delRow(app, "slotDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => {
+      if (none()) { tried = true; redraw(); return; }
       const r = base.row() ?? s, at = (x: { weekday: number; start_t: string; end_t: string }) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`;
       if (r && !await moveOk(app, at(r), at(f), r.cells)) return;
       const b = { id: s?.id, ver: base.row()?.ver, ...f, ...(s ? {} : { cells: [] }) }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠 — 칸은 따로 저장)
