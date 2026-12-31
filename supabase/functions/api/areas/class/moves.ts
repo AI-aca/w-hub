@@ -76,7 +76,7 @@ export default [
       const to = fixes != null ? moves.find((m) => m.id === fixes)!.from_class as number : (await refsOf(tx, ws, b.cid, { class_id: body.to_class })).class_id as number;
       const only = both && to === b.cur.class_id && b.cur.sci_class_id != null; // 둘 다 이 반으로 — 수학 반은 이미 그 반이라 과학 반만 바뀐다
       if (only) {
-        const s = await moveSci(tx, ws, me.email, await teacherScope(tx, ws, me, access, { course_id: b.cid, term_id: b.term }), b.course, b, kind, null);
+        const s = await moveSci(tx, ws, me.email, await teacherScope(tx, ws, me, access, { course_id: b.cid, term_id: b.term }), b.course, b, kind, to);
         return { ok: true, ver: await up(), class_id: to, sci_class_id: s.sci, move: null, sci_move: s.move, ...(await follow()) };
       }
       if (to === b.cur.class_id) fail("이미 그 반입니다.");
