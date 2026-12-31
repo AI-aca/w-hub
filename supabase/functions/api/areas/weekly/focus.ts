@@ -155,7 +155,7 @@ export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, p
   const cells = P.cells as unknown as ACell[];
   // 학생의 반 = 지금 반(수강 중·휴회). 경보는 지금 반 담당이 챙긴다
   const now = todayKST(); // 과학 과목의 경보는 과학 반 담당이(0060)
-  const students = W.enr.map((e) => ({ student_id: e.student_id as string, name: e.name as string, class_id: e.class_id as number | null, ...W.track.sciMark(e.student_id as string, now) }));
+  const students = W.enr.filter((e) => e.status !== "left").map((e) => ({ student_id: e.student_id as string, name: e.name as string, class_id: e.class_id as number | null, ...W.track.sciMark(e.student_id as string, now) }));
   // 테스트 경보 = 셈이 읽는 테스트: test_mode week 면 수업마다 테스트 칸(records.test — 학생 × 과목마다 수업 차례, 빈칸 = 안 봄),
   //   아니면 복습 테스트(review_scores 회 번호 차례)
   const byWeek = r.test_mode === "week";

@@ -17,7 +17,8 @@ import type { AreaAccess } from "../../lib/perm.ts";
 import { addMove, joinDateOk, joinFrom, movesOf, pausePeriods, ready0038 } from "../../lib/class_move.ts";
 import { followed, followRecords, memberOf } from "../../lib/class_follow.ts";
 import { dropTexts } from "../../lib/class_drop.ts";
-import { fixesOf, type MoveRow } from "../../lib/class_on.ts";
+import { lateCount, quitDay, quitMove, quitText, quitTexts, ready0065 } from "../../lib/class_quit.ts";
+import { fixesOf, type MoveRow, quitOf } from "../../lib/class_on.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { ready0060, splitOn } from "../../lib/class_sci.ts";
 import { NO_MATH, putSci, sciAfter, sciName } from "../../lib/class_sci_move.ts";
@@ -56,6 +57,8 @@ async function roster(tx: Tx, courseId: number, term?: number) {
     where e.course_id = ${courseId} order by s.name, s.name_no`;
   const gone = await dropTexts(tx, courseId); // 새 학기에서 빠진 학생: 그 줄에만 dropped(읽는 글)를 싣는다
   for (const r of rows) { const g = gone.get(r.student_id as string); if (g) r.dropped = g.text; }
+  const quits = await quitTexts(tx, courseId); // 날짜가 있는 그만둠: 그만둔 날(left_on)과 읽는 글(left_text)
+  for (const r of rows) { const q = quits.get(r.student_id as string); if (q) Object.assign(r, { left_on: q.on, left_text: q.text }); }
   // join = 이력 없는 학생(moved 거짓)의 첫 반을 넣을 때 들어온 날을 묻는 학기의 시작일(물을 일이 없으면 null)
   return { ok: true, ...(split ? { split_sci: true } : {}), rows, join: await joinFrom(tx, courseId), same: await sameNames(tx, courseId), schools: await schoolNames(tx, courseId) };
 }
@@ -82,6 +85,8 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     // 들어온 날(반이 없던 학생의 첫 반 — 반 옮기기 창의 '이 날부터'). 안 보내면(처음부터 · 옛 길 · 되돌리기) 전과 같다
     const joined = kind === "edit" && cellMode && body.field === "class_id" && body.joined_on != null && body.joined_on !== "" ? ymdDate(body.joined_on) : null;
     const joinNote = joined ? strIn(body.note, 300, "메모는") : "";
+    // 그만둔 날 · 다시 듣는 날(수강 상태를 바꿀 때 — 비면 오늘). 그날부터 반이 없거나 다시 반 학생이다(lib/class_quit.ts)
+    const stDay = kind === "edit" && body.status_on != null && body.status_on !== "" ? ymdDate(body.status_on) : null;
     // 줄을 잠그고 읽는다(for update): 두 사람이 같은 ver 로 동시에 저장하면 뒤 사람은 앞 사람이 끝날 때까지 기다렸다가 바뀐 ver 를 읽어 409.
     // 잠금이 없으면 둘 다 옛 ver 를 읽고 통과해 뒤 저장이 앞 저장을 몰래 덮고, 바뀐 내역도 옛 값 기준으로 틀리게 남았다(검수 R8kP 높음-3, 덮어쓰기는 이 PR 전부터 있던 문제).
     const r44 = await ready0044(tx), split = await splitOn(tx, cid);
@@ -119,6 +124,14 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
         sci = val as number | null;
       }
       const resp = (x: Record<string, unknown>) => ({ ok: true, ver: e.ver as number, scores: scores(old0), value: cur[f] ?? null, ...x });
+      if (f === "status" && val === "left" && e.status === "left" && stDay && await ready0065(tx)) { // 이미 그만둔 학생: 그만둔 날만 고친다
+        const at = { course_id: cid, student_id: sid }, was0 = await memberOf(tx, cid, sid), old = await quitDay(tx, me.email, at, e.class_id as number | null, stDay);
+        if (old === stDay) return resp({ left_on: stDay, left_text: quitText(stDay) });
+        const [x] = await tx`update class.enrollments set ver = ver + 1, updated_at = now(), updated_by = ${me.email} where course_id = ${cid} and student_id = ${sid} returning ver`;
+        await enrollLog(tx, me.email, ws, { what: "수강생 저장", course_id: cid, course: await courseName(tx, cid), student_id: sid, changes: { "그만둔 날": [old ?? "", stDay] } });
+        const recs = followed(await followRecords(tx, ws, me.email, cid, sid, was0)), late = await lateCount(tx, at, stDay);
+        return resp({ ver: x.ver, left_on: stDay, left_text: quitText(stDay), ...recs, ...(late ? { late } : {}) });
+      }
       if (same(cur[f], val)) return resp({});
       if ("from" in body && !same(cur[f], body.from)) return resp({ conflict: true });
       const next = { ...cur, [f]: val };
@@ -142,7 +155,7 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     if (sci != null && v.status !== "left" && (sci !== sci0 || e.status === "left") && !(await tx`select active from class.classes where id = ${sci}`)[0].active) {
       fail("숨긴 반에는 수강 중인 학생을 둘 수 없습니다. 설정에서 반을 '목록에 보이기'로 되살리거나 다른 반을 고르세요.", 400, "class_hidden");
     }
-    const turned = v.class_id !== e.class_id || sci !== sci0, was = turned ? await memberOf(tx, cid, sid) : null;
+    const moved = v.class_id !== e.class_id || sci !== sci0, turned = moved || v.status !== e.status, was = turned ? await memberOf(tx, cid, sid) : null;
     const [x] = await tx`update class.enrollments set class_id = ${v.class_id}, scores = ${tx.json(v.scores)}, note = ${v.note}, status = ${v.status},
                                 ${r44 ? tx`prev_class = ${v.prev_class}, homeroom_staff_id = ${ht != null ? base : v.homeroom_staff_id},` : tx``}
                                 ver = ver + 1, updated_at = now(), updated_by = ${me.email}
@@ -151,8 +164,9 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     if (ht != null && (e.homeroom_staff_id ?? null) !== v.homeroom_staff_id) await putKidHome(tx, ht, sid, v.homeroom_staff_id, me.email);
     // 반 이력(lib/class_move.ts): 반이 바뀌면 오늘 날짜 '기타' 한 줄(반이 없던 학생은 '입반'). 이력이 아직 없는 학생의 첫 반 정하기(빈 반 → 반)는
     // 학기 처음부터의 반으로 보고 줄을 남기지 않는다(이력이 없으면 어느 날이든 지금 반 — lib/class_on.ts). 들어온 날을 보냈으면 그 날짜로 '입반'(그 전 주는 셈에서 빠짐)
-    if (v.class_id !== e.class_id) {
-      const ms = await movesOf(tx, cid, sid);
+    // 날짜가 있는 그만둠(그만둔 채이거나 지금 다시 수강)이면 반 칸이 바뀌어도 여기서는 줄을 남기지 않는다 — 돌아갈 반일 뿐이고, 다시 수강할 때 quitMove 가 그 반으로 적는다
+    const ms = v.class_id !== e.class_id ? await movesOf(tx, cid, sid) : [];
+    if (v.class_id !== e.class_id && !(e.status === "left" && quitOf(ms))) {
       if (joined) {
         joinDateOk(await joinFrom(tx, cid), ms, joined);
         await addMove(tx, me.email, { course_id: cid, student_id: sid, on_date: joined, from_class: null, to_class: v.class_id, kind: "입반", note: joinNote });
@@ -162,12 +176,14 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
       }
     }
     if (split) await putSci(tx, me.email, { course_id: cid, student_id: sid, on_date: joined ?? kstToday(), kind: "기타", note: kind === "undo" ? "되돌리기" : v.class_id !== e.class_id ? "수학 반과 같아 비움" : "반편성 표에서 바꿈" }, sci0, sci);
+    const at = { course_id: cid, student_id: sid }, day = v.status !== e.status ? await quitMove(tx, me.email, at, { left: v.status === "left", cls: v.class_id, day: stDay, undo: kind === "undo" }) : null;
+    const quit = v.status === "left" ? (await quitTexts(tx, cid, sid)).get(sid) : undefined, late = quit && day ? await lateCount(tx, at, quit.on) : 0;
     const follow = turned ? followed(await followRecords(tx, ws, me.email, cid, sid, was)) : {}; // 새 반이 된 날의 기록이 새 반을 따라간다(lib/class_follow.ts)
     // 휴회한 채 그만둔 학생을 다시 수강하면 열린 휴회도 오늘 복귀로 닫는다 — 안 닫으면 반편성은 '수강 중', 날짜로 보는 화면(주간 기록 · 석차)은 '휴회'로 갈린다
     if (e.status === "left" && v.status === "active") {
       const open = pausePeriods(await movesOf(tx, cid, sid)).at(-1);
       if (open && !open.end) {
-        await addMove(tx, me.email, { course_id: cid, student_id: sid, on_date: kstToday(), from_class: v.class_id, to_class: v.class_id, kind: "복귀", note: "다시 수강" });
+        await addMove(tx, me.email, { course_id: cid, student_id: sid, on_date: day && day > open.start ? day : day ? open.start : kstToday(), from_class: v.class_id, to_class: v.class_id, kind: "복귀", note: "다시 수강" });
       }
     }
     // 바뀐 내역: 누가·언제·어느 과정에서·무엇을 무엇에서 무엇으로(반은 그때 이름). 바뀐 것이 없어도 한 줄 남긴다(전과 같음 — 실전특강 '처음 알려진 해'가 읽음)
@@ -176,17 +192,18 @@ export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess
     if (sci !== sci0) changes["과학 반"] = [await sciName(tx, sci0), await sciName(tx, sci)];
     if (joined && v.class_id !== e.class_id) changes["들어온 날"] = ["", joined];
     if (v.status !== e.status) changes["수강 상태"] = [STATUS_KO[e.status] ?? e.status, STATUS_KO[v.status]];
+    if (day) changes[v.status === "left" ? "그만둔 날" : "다시 듣는 날"] = ["", day];
     const old = (e.scores ?? {}) as Record<string, unknown>;
     for (const k of SCORE_KEYS) if ((old[k] ?? null) !== v.scores[k]) changes[`반편성 ${SCORE_KO[k]}`] = [old[k] ?? null, v.scores[k]];
     if (String(e.note ?? "") !== v.note) changes["메모"] = [e.note ?? "", v.note];
     if (String(e.prev_class ?? "") !== v.prev_class) changes["지난 반"] = [e.prev_class ?? "", v.prev_class];
     if ((e.homeroom_staff_id ?? null) !== v.homeroom_staff_id) changes["담임"] = [await staffName(tx, e.homeroom_staff_id), await staffName(tx, v.homeroom_staff_id)];
-    const what = v.status !== e.status ? (v.status === "left" ? "수강 빼기" : "다시 수강") : v.class_id !== e.class_id || sci !== sci0 ? "반 이동" : "수강생 저장";
+    const what = v.status !== e.status ? (v.status === "left" ? "수강 빼기" : "다시 수강") : moved ? "반 이동" : "수강생 저장";
     await enrollLog(tx, me.email, ws, { what, course_id: cid, course: await courseName(tx, cid), student_id: sid, changes });
     await rosterLog(tx, ws, me.email, cid, sid, kind, cur, { class_id: v.class_id, status: v.status, note: v.note, prev_class: v.prev_class, homeroom_staff_id: v.homeroom_staff_id, ...v.scores, ...(split ? { sci_class_id: sci } : {}) }, ht);
     const f = str(body.field, 20);
     const out: Record<string, unknown> = { class_id: v.class_id, status: v.status, note: v.note, prev_class: v.prev_class, homeroom_staff_id: v.homeroom_staff_id, ...(split ? { sci_class_id: sci } : {}) };
-    return { ok: true, ver: x.ver, scores: v.scores, ...follow, ...(split ? { sci_class_id: sci } : {}), ...(cellMode ? { value: f in out ? out[f] : v.scores[f] } : {}) };
+    return { ok: true, ver: x.ver, scores: v.scores, ...follow, ...(quit ? { left_on: quit.on, left_text: quit.text } : {}), ...(late ? { late } : {}), ...(split ? { sci_class_id: sci } : {}), ...(cellMode ? { value: f in out ? out[f] : v.scores[f] } : {}) };
 }
 
 export default [

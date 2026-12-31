@@ -2,15 +2,16 @@
 // enrollments.class_id 는 늘 '지금 반'. 반 이력(class_moves)이 날짜마다의 반을 정한다 — 순수 함수 + 읽기 하나.
 //   반이 바뀌는 줄: 입반·승급·하락·기타·새학기(to_class = 그날부터의 반). 휴회·복귀 줄은 반을 바꾸지 않고 휴회 여부만 바꾼다.
 //   그날까지 반이 바뀐 줄이 없으면: 이력이 있으면 첫 줄의 from_class(입반이면 null = 아직 반에 없음), 이력이 없으면 지금 반.
-//   그만둠(left)은 어느 날에도 반 명단에 넣지 않는다(지금과 같음).
+//   그만둠(left)은 이력의 '그만둠' 줄(0065, lib/class_quit.ts) 날짜부터 반이 없다 — 그 전 날은 그대로. 그 줄이 없는 앞선 그만둠은 어느 날에도 반 명단에 넣지 않는다.
 //   바로잡음(0040): 바로 앞 반 바뀜 줄이 잘못이었다는 줄. 그 줄과 바로잡음 줄을 둘 다 없던 것으로 본다(잘못 옮긴 동안에도 옛 반) — liveMoves.
 //   과학 반(0060, 짜임 문서 13절): 켠 과정에서만 Member.sci(과학 반 이력)가 있다. 그날의 과학 반 = sciOn, 과목이 있는 값은 classFor · joinedFor 로 본다.
 import type { Tx } from "./db.ts";
 import { ready0060, SCI, splitOn } from "./class_sci.ts";
 
-export interface Enr { student_id: string; class_id: number | null; status: string }
+export interface Enr { student_id: string; class_id: number | null; status: string; /** 그만둔 줄을 보지 않는다(keepOf) */ keep?: boolean }
 export interface MoveRow { id: number; student_id: string; on_date: string; from_class: number | null; to_class: number | null; kind: string; note: string; by: string; at: string; ver: number }
-export const MOVE_KINDS = ["입반", "승급", "하락", "기타", "휴회", "복귀", "새학기", "바로잡음"] as const;
+export const MOVE_KINDS = ["입반", "승급", "하락", "기타", "휴회", "복귀", "새학기", "바로잡음", "그만둠"] as const;
+export const QUIT = "그만둠";
 const PAUSE = new Set(["휴회", "복귀"]);
 const byDate = (a: MoveRow, b: MoveRow) => a.on_date.localeCompare(b.on_date) || a.id - b.id;
 
@@ -31,13 +32,20 @@ export function liveMoves(moves: MoveRow[]): MoveRow[] {
   return gone.size ? moves.filter((m) => !gone.has(m.id)) : moves;
 }
 
+/** 셈에 드는 반 바뀜 줄(그만둠 포함), 날짜 · 번호 차례 */
+export const turnsOf = (moves: MoveRow[]): MoveRow[] => liveMoves(moves).filter((m) => !PAUSE.has(m.kind)).sort(byDate);
+/** 지금 그만둔 채인 '그만둠' 줄(마지막 반 바뀜 줄일 때만). 다시 수강했거나 날짜 없이 그만둔 학생은 null */
+export const quitOf = (moves: MoveRow[]): MoveRow | null => { const l = turnsOf(moves).at(-1); return l?.kind === QUIT ? l : null; };
+/** 날짜 없이 그만둔 학생(어느 날 명단에도 넣지 않음) */
+export const lostKid = (m: Member): boolean => m.e.status === "left" && !quitOf(m.moves);
+
 /** 그날의 반(없으면 null). moves = 그 학생 줄(차례 상관없음) */
 export function classOn(e: Enr, moves: MoveRow[], date: string): number | null {
-  if (e.status === "left") return null;
-  const cm = liveMoves(moves).filter((m) => !PAUSE.has(m.kind)).sort(byDate);
+  const cm = turnsOf(moves);
+  if (e.status === "left" && cm.at(-1)?.kind !== QUIT) return null;
   if (!cm.length) return e.class_id;
   let cur: number | null = cm[0].from_class;
-  for (const m of cm) { if (m.on_date > date) break; cur = m.to_class; }
+  for (const m of cm) { if (m.on_date > date) break; if (!(e.keep && m.kind === QUIT)) cur = m.to_class; }
   return cur;
 }
 
@@ -77,8 +85,10 @@ export function joinedFor(m: Member, classId: number, date: string, sci: boolean
   return null;
 }
 
-/** 그만둔 학생을 그만두기 전처럼 본다(만든 리포트의 명단에 든 학생 — 다시 인쇄해도 사람이 달라지지 않게) */
+/** 날짜 없이 그만둔 학생을 그만두기 전처럼 본다(지난 칸 고치기 · 기록 옮기기). 날짜가 있으면 그 날짜대로(그만둔 날부터 반 없음) */
 export const stay = (e: Enr): Enr => (e.status === "left" ? { ...e, status: "active" } : e);
+/** 그만둠을 아예 없던 것처럼 본다(만든 리포트의 명단에 든 학생 — 나중에 그만두거나 그만둔 날을 앞으로 적어도, 다시 인쇄할 때 사람이 달라지지 않게) */
+export const keepOf = (e: Enr): Enr => ({ ...stay(e), keep: true });
 
 export interface Member { e: Enr; /** 지금 반(수학 반)의 이력과 휴회 */ moves: MoveRow[]; /** 과학 반 이력 — 수학 반과 과학 반을 따로 두는 과정에서만 */ sci?: MoveRow[] }
 /** 과정의 수강생(그만둠 포함) + 반 이력. 학생 번호 → 묶음 */
@@ -94,7 +104,7 @@ export async function membersOf(tx: Tx, courseId: number): Promise<Map<string, M
   return out;
 }
 
-/** 그날 그 반에 있는 학생 번호(그만둠 빼고, 휴회 포함). sci = 과학 과목의 명단 */
+/** 그날 그 반에 있는 학생 번호(그만둔 날부터는 빼고, 휴회 포함). sci = 과학 과목의 명단 */
 export function rosterOn(members: Map<string, Member>, classId: number, date: string, sci = false): string[] {
-  return [...members].filter(([, m]) => m.e.status !== "left" && classFor(m, date, sci) === classId).map(([id]) => id);
+  return [...members].filter(([, m]) => classFor(m, date, sci) === classId).map(([id]) => id);
 }

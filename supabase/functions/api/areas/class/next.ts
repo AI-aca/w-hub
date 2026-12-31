@@ -10,7 +10,7 @@ import { enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { addMove, movesOf, pausePeriods } from "../../lib/class_move.ts";
 import { followed, followRecords, memberOf, noFollow } from "../../lib/class_follow.ts";
 import { dropKids, unplannedOf } from "../../lib/class_drop.ts";
-import { classOn, type MoveRow } from "../../lib/class_on.ts";
+import { classOn, type MoveRow, quitOf } from "../../lib/class_on.ts";
 import { ready0060, splitOn } from "../../lib/class_sci.ts";
 import { NO_MATH, putSci, sciAfter, sciName } from "../../lib/class_sci_move.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -59,7 +59,7 @@ async function preview(tx: Tx, nt: { id: number; course_id: number; starts_on: s
   const [enr, names, mv] = await Promise.all([
     tx`select student_id::text as sid, class_id::int as class_id, status, ver::int as ver${split ? tx`, sci_class_id::int as sci_class_id` : tx``} from class.enrollments where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[])`,
     tx`select id::text as id, name from people.students where id = any(${ids}::uuid[])`,
-    tx`select student_id::text as sid, on_date::text as on_date, to_class::int as to_class, kind from class.class_moves where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[]) ${r60 ? tx`and track is null` : tx``} order by on_date, id`,
+    tx`select id::int as id, student_id::text as sid, on_date::text as on_date, to_class::int as to_class, kind from class.class_moves where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[]) ${r60 ? tx`and track is null` : tx``} order by on_date, id`,
   ]);
   const smv = split ? await tx`select student_id::text as sid, max(on_date)::text as d from class.class_moves where course_id = ${nt.course_id} and student_id = any(${ids}::uuid[]) and track is not null group by student_id` : [];
   const sciLast = new Map(smv.map((m) => [m.sid as string, m.d as string]));
@@ -71,6 +71,9 @@ async function preview(tx: Tx, nt: { id: number; course_id: number; starts_on: s
     const base = { student_id: p.student_id, name, to_class: p.class_id, ...(split ? { from_sci, to_sci } : {}) };
     if (!e) return { ...base, action: "등록", from_class: null, pause: p.paused, why: "" };
     const st = String(e.status), cur = e.class_id as number | null;
+    // 학기 시작 뒤에 그만둔 학생: 시작일로 적으면 그만둔 줄이 뒤에 남아 다시 듣는 것이 안 된다 → 반편성의 [다시 수강]으로
+    const quit = st === "left" ? quitOf(mv.filter((m) => m.sid === p.student_id) as unknown as MoveRow[]) : null;
+    if (quit && quit.on_date > nt.starts_on) return { ...base, action: "건너뜀", from_class: cur, pause: false, why: "학기 시작 뒤에 그만둔 학생 — 반편성의 [다시 수강]으로 하세요" };
     if (st === "left") return { ...base, action: "다시 수강", from_class: cur, pause: p.paused, why: "" };
     const mine = mv.filter((m) => m.sid === p.student_id);
     const pause = p.paused && st !== "paused";
@@ -214,7 +217,7 @@ export default [
           made++;
         } else {
           const ms: MoveRow[] = await movesOf(tx, nt.course_id, ch.student_id);
-          const from = e.status === "left" ? e.class_id as number | null : classOn({ student_id: ch.student_id, class_id: e.class_id as number | null, status: String(e.status) }, ms, nt.starts_on);
+          const from = e.status === "left" && !quitOf(ms) ? e.class_id as number | null : classOn({ student_id: ch.student_id, class_id: e.class_id as number | null, status: String(e.status) }, ms, nt.starts_on);
           if (ch.to_class !== from) { // 반이 없던 학생도 '입반' 한 줄 — 줄이 없으면 앞 학기에도 이 반이던 것으로 보인다
             await addMove(tx, me.email, { course_id: nt.course_id, student_id: ch.student_id, on_date: nt.starts_on, from_class: from, to_class: ch.to_class, kind: from == null ? "입반" : "새학기", note: "새학기 반 나누기" });
           }
