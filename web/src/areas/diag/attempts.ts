@@ -83,7 +83,7 @@ export function attemptsMain(app: App): TemplateResult {
     { key: "grade", label: "학년", value: (r) => r.grade_at ?? "" },
     { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
     ...(S.pid ? [] : [{ key: "paper", label: "시험지", value: (r: AttemptRow) => r.paper_title, left: true }]),
-    { key: "date", label: "응시일", value: (r) => r.test_date, cell: (r) => ymd(r.test_date) || "-" },
+    { key: "date", label: "응시일", value: (r) => r.test_date, cell: (r) => nw(ymd(r.test_date)) || "-" },
     { key: "st", label: "상태", value: (r) => r.status, cell: (r) => html`<span class=${r.status === "submitted" ? "chip ok" : r.status === "in_progress" ? "chip warn" : "chip"}>${STATUS_KO[r.status] ?? r.status}</span>` },
     { key: "ot", label: "시간 넘김", value: (r) => (r.is_overtime ? 1 : null), cell: (r) => (r.is_overtime ? html`<span class="chip warn">넘김</span>` : "") },
     { key: "src", label: "출처", value: (r) => SOURCE_KO[r.source] ?? r.source },
