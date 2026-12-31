@@ -16,6 +16,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { toolSheets } from "../../web/src/areas/scores/tool";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
+import { prPhoto } from "./pr_photo";
 
 const expect = expect0.configure({ timeout: 20_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
@@ -241,6 +242,7 @@ test("2: 엑셀로 만든 새 시험 — 시행일이 없어 학년은 빈칸(�
   await expect(page.locator(".mk-imp")).toContainText("넣음: 바뀐 칸 26개");
   await expect(page.getByTestId("mock-about")).toContainText("환산 만점은 18.7점입니다(수학 10점 × 1.2 + 과학 10점 × 2/3). 보통은 200점입니다."); // 넣은 뒤에도 남음
   await shot(page, "2_엑셀_새시험_환산만점");
+  await prPhoto(page, 872, "import-full");
   await page.locator("tr", { hasText: "가상 3차 모의고사" }).getByRole("link", { name: "열기" }).click();
   await expect(page).toHaveURL(/\/input/);
   await expect(page.getByLabel(`${NAMES[0]} 학년`, { exact: true })).toHaveValue("");
@@ -281,4 +283,5 @@ test("8: 앞 차수를 복사해 만들면 환산 만점 · 영역이 빈 문항
   await expect(page.getByTestId("full-odd")).toContainText("186.7점"); // 빈 영역 5점까지 세면 192.7
   await expect(page.getByLabel("환산 비율(수학)").or(page.locator("[data-f='conv.math']")).first()).toHaveValue("1.2");
   await shot(page, "8_앞차수_복사_환산만점");
+  await prPhoto(page, 872, "copy-full");
 });
