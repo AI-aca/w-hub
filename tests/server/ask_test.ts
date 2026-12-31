@@ -5,6 +5,7 @@ import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시�
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import "./ask_talk_test.ts"; // 물어보기 창의 규칙(CI 는 이 파일이 불러 함께 돈다)
+import "./ask_open_test.ts"; // 말로 여는 것(화면 · 학생)(CI 는 이 파일이 불러 함께 돈다)
 import { race, same, watch } from "./race.ts";
 import { ASK_TASKS } from "../../supabase/functions/api/lib/ask_data.ts";
 import { find, type Hit, type See, seen, seeScreen } from "../../supabase/functions/api/lib/ask_find.ts";
@@ -147,6 +148,7 @@ Deno.test({ name: "서버: 권한 · 작업공간마다 다른 답, 틀린 물�
   const shown = (r: J) => JSON.stringify([r.guide, r.screens, r.more]);
   const was = await sql`select workspace_id, area, ready from core.workspace_areas`;
   const wasSet = await sql`select key, value from core.settings where key in ('ask_ai', 'gemini_key', 'gemini_model', 'gemini_models')`;
+  const [{ last }] = await sql`select coalesce(max(id), 0)::int as last from core.ask_misses`; // 못 찾은 물음(이 시험이 만든 줄만 끝에 지운다)
   const real = globalThis.fetch;
   try {
     await sql`update core.workspace_areas set ready = area in ('students', 'scores_mock', 'scores_naesin', 'analysis', 'class', 'scores_weekly', 'admission') where workspace_id = 'weiz'`;
@@ -253,6 +255,7 @@ Deno.test({ name: "서버: 권한 · 작업공간마다 다른 답, 틀린 물�
     });
   } finally {
     globalThis.fetch = real;
+    await sql`delete from core.ask_misses where id > ${last}`;
     await sql`delete from core.audit_log where email like 'ask-%@test.kr'`;
     await sql`delete from people.students where created_by = 'ask-test'`;
     await sql`delete from core.users where email like 'ask-%@test.kr'`;

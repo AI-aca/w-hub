@@ -93,9 +93,9 @@ Deno.test({ name: "반 설정: 정원(새 반 기본 20)·석차 묶음 저장 �
 Deno.test({ name: "classBoard now: 반마다 인원 · 합친 석차(묶음 P·Q) · 최종 · 입학 점수 · 성적 열람 없으면 석차 없음", ...opts, fn: async () => {
   const d = ok200(await board());
   eq(d.classes.filter((k: J) => k.id === I.P || k.id === I.Q).map((k: J) => [k.name, k.count, k.rank_grp]), [["P반", 2, "묶음"], ["Q반", 2, "묶음"]]);
-  // 최종 = 출결·교재·태도 100(기록 없음) + 복습 × 25%(과제·적극성·모의 0) = 20 + 0.25 × 복습
-  eq(d.rows.map((r: J) => [I.name[r.student.id], r.class_id, r.rank, r.final, r.entry.alg]),
-    [["가", I.P, 1, 42.5, 9], ["나", I.P, 3, 37.5, 7], ["다", I.Q, 2, 40, 8], ["라", I.Q, 4, 35, 6]]);
+  // 최종 = 출결·교재·태도 100(기록 없음) + 복습 × 25%(과제·적극성 0) = 20 + 0.25 × 복습. 이 학기에 본 모의고사가 없어 모의 몫 35 를 빼고 65 로 나눔(원장님 12-31)
+  eq(d.rows.map((r: J) => [I.name[r.student.id], r.class_id, r.rank, r.final.toFixed(6), r.entry.alg]),
+    ([["가", I.P, 1, 42.5, 9], ["나", I.P, 3, 37.5, 7], ["다", I.Q, 2, 40, 8], ["라", I.Q, 4, 35, 6]] as [string, number, number, number, number][]).map(([n, k, rk, f, a]) => [n, k, rk, (f / 0.65).toFixed(6), a]));
   ok("school_name" in d.rows[0].student && "center_id" in d.rows[0].student, "Student 모양");
   const v = ok200(await W("cv", "classBoard", { term_id: I.t1 }));
   eq([v.scores, v.rows.every((r: J) => r.rank === null && r.final === null)], [false, true]);
