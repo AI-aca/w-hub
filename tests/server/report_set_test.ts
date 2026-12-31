@@ -686,4 +686,17 @@ Deno.test({ name: "보낸 때의 종이: 학생이 반을 옮겨 이 반의 리�
   await ok(W("mgr", "reportSetRestore", { term_id: Y.t2, no: x.no, ver: s.ver + 1 })); eq((await see("viewer")).status, 200, "되살리면 그대로");
 }});
 
+Deno.test({ name: "보낸 때의 종이: 이름 · 범위가 같은 리포트 둘을 합쳐 번호만 바뀌면 표시 없음 · 그 뒤 값이 달라지면 표시", ...opts, fn: async () => {
+  const at = ptY("t2", "2026-10-03", "1주차"), mk = (n: number[], more: J = {}) => mkY({ term_id: Y.t2, name: "가상 합칠 것", from: at, to: at, mock_ids: [], target: "student", student_ids: n.map(kid), ...more });
+  const a = (await ok(mk([13]))).made.no as number, b = (await ok(mk([14]))).made.no as number;
+  await ok(W("mgr", "sendSave", { term_id: Y.t2, student_id: kid(14), kind: "report", k: b, field: "sent_on", value: "2026-10-05", from: "" }));
+  const page = async (k: number) => { const d = await ok(W("viewer", "reportData", { term_id: Y.t2, class_id: Y.가, k })); return { mark: [d.sent_changed, d.sent_gone], r: (d.reports as J[]).find((x) => x.student_id === kid(14)) }; };
+  const was = await page(b); eq(was.mark, [undefined, undefined]);
+  const q = (await ok(mk([13, 14]))).dup as J;
+  const no = (await ok(mk([13, 14], { how: "merge", seen: q.sets.map((s: J) => ({ no: s.no, ver: s.ver })), sum: q.sum }))).made.no as number;
+  const now = await page(no); eq([no === a && no !== b, now.r, now.mark], [true, was.r, [undefined, undefined]], "번호만 바뀜: 값도 같고 표시도 없음");
+  const ses = Y.t21주차 as number; await ok(W("mgr", "recordSave", { session_id: ses, class_id: Y.가, student_id: kid(14), field: "hw", value: "A" }));
+  eq((await page(no)).mark, [[kid(14)], undefined], "값이 달라지면 표시");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); } });

@@ -32,8 +32,9 @@ export function copyOf(D: J, sid: string, plans: PlanRow[], at: At): Copy | null
 function printed(c: Copy): string {
   const flat = (v: unknown, raw: boolean): unknown => typeof v === "number" ? (raw ? Math.round(v * 100) / 100 : round1(v)) : Array.isArray(v) ? v.map((x) => flat(x, raw))
     : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([, x]) => x != null).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, flat(x, raw || k === "mock")])) : v;
-  const { cut: _c, win: _w, ...d } = c.d, { student_id: _s, rank: _r, n: _n, ...r } = c.r; // 커트라인 · 기준일은 다른 칸(판단 · 범위 글)으로 찍힌다. 석차 · 인원은 종이에 없다
-  return JSON.stringify(flat({ cls: c.cls, course: c.course, term: c.d.set && !c.d.nov ? "" : c.term, d: { ...d, set: d.set ? { label: d.set.label } : null }, r }, false));
+  // 리포트 번호(k · 기간의 no)는 찍히지 않는다 — 리포트를 합치면 번호만 바뀐다. 이름이 없는 기간만 'n차'로 찍힘. 모의고사만 넣은 종이에는 범위 글이 없다
+  const { cut: _c, win: _w, k, periods, ...d } = c.d, p = (periods as J[])[0], name = p?.name ?? (d.nov ? "" : `${k}차`), { student_id: _s, rank: _r, n: _n, ...r } = c.r; // 커트라인 · 기준일은 다른 칸(판단 · 범위 글)으로 찍힌다. 석차 · 인원은 종이에 없다
+  return JSON.stringify(flat({ cls: c.cls, course: c.course, term: c.d.set && !c.d.nov ? "" : c.term, d: { ...d, name, rounds: p?.rounds ?? [], set: d.set ? { label: d.nov ? "" : d.set.label } : null }, r }, false));
 }
 /** 보낸 때의 종이와 지금 종이에 다른 값이 하나라도 있는가. 지금 리포트가 없으면(시험을 삭제함 등) 다름 */
 export const copyChanged = (was: Copy, now: Copy | null): boolean => !now || printed(was) !== printed(now);
