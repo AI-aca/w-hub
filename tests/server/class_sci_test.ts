@@ -436,6 +436,10 @@ Deno.test({ name: "과학 반을 바로잡은 뒤: '둘 다'를 지난 날짜로
   ok200(await move(x, { what: "sci", to_class: I.W4, kind: "기타", on_date: day(-10) })); ok200(await move(x, { what: "sci", kind: "바로잡음", on_date: today })); ok200(await move(x, { what: "sci", to_class: I.W3, kind: "기타", on_date: day(-8) }));
   eq(await why(move(x, { what: "both", to_class: I.W1, kind: "승급", on_date: day(-9) })), [400, "move_order"]);
   ok200(await move(x, { what: "both", to_class: I.W1, kind: "승급", on_date: day(-6) })); eq([await sciOf(day(-7)), await sciOf(day(-6)), await sciOf(today), (await enr(x)).sci], [I.W3, I.W1, I.W1, null]);
+  // 수학 반만 오늘부터 그 반인 학생을 지난 날짜로 그 반에(둘 다 · 과학만): 그 사이 수학 반은 옛 반이라 '그날부터 이 반'이 되지 않는다 → 막음(전에는 됨이라고 답하고 사이 날이 옛 반으로 남았다)
+  ok200(await move(x, { what: "sci", to_class: I.W3, kind: "기타", on_date: day(-5) })); ok200(await move(x, { what: "math", to_class: I.W2, kind: "승급", on_date: today }));
+  for (const what of ["both", "sci"]) eq(await why(move(x, { what, to_class: I.W2, kind: "기타", on_date: day(-3) })), [400, "move_order"], what);
+  eq((await enr(x)).sci, I.W3); ok200(await move(x, { what: "both", to_class: I.W2, kind: "기타", on_date: today })); eq([await sciOf(day(-1)), await sciOf(today), (await enr(x)).sci], [I.W3, I.W2, null]);
 }});
 
 Deno.test({ name: "한 번 바로잡은 뒤 지난 날짜로 다시 잘못 옮겨도 [바로잡기]가 됨 · 그 앞 이동도 이어서 바로잡음(수학 반 · 과학 반)", ...opts, fn: async () => {
