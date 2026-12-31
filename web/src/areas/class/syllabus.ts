@@ -26,7 +26,7 @@ import { type ColSort, colSorted, colTh, heldOrder } from "./col_sort";
 import { classCond, setupGo } from "./cond";
 import { viewTabs } from "./inner";
 import { mockDays } from "./tt_more";
-import { scheduleTable, timeTables } from "./letter_tables";
+import { scheduleTable, timeTables, type Two, twoCells } from "./letter_tables";
 import { copyBtn, fillGuide, guideBad, type GuideFill, loadPhones, phoneCell, phoneErr, phoneOk } from "./send_extra";
 import { otherOk } from "./own_ask";
 import { cellSave, heldInv, heldRaw, keptNote, saveView, sendingCell } from "./log";
@@ -176,18 +176,28 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
 /** 받는 분 고르기 · 학생마다 인쇄의 학생(고른 반, 그만둔 학생 빼고, 이름 차례) */
 const letterKids = (): Enr[] => (S.roster ?? []).filter((r) => r.status !== "left" && (!L.cls || r.class_id === L.cls))
   .sort((a, b) => a.name.localeCompare(b.name, "ko") || a.name_no - b.name_no);
-/** 이 반 안내장에 나오는 과목(통합이면 모두) */
-function letterSubs(): Sub[] {
+/** 반 하나짜리 안내장을 받는 분이 과학 반이 다른 학생이면 그 두 반(과학 시간이 이 반과 다름). 통합은 모든 반의 시간이 함께 나오므로 그대로 */
+const twoOf = (r: Enr | null): Two | undefined => (L.cls && splitOn() && r?.class_id != null && r.sci_class_id != null && r.sci_class_id !== r.class_id ? { class_id: r.class_id, sci_class_id: r.sci_class_id } : undefined);
+/** 이 반(two = 그 학생) 안내장에 나오는 과목(통합이면 모두) */
+function letterSubs(two?: Two): Sub[] {
   const t = S.term!, ids = L.cls ? [L.cls] : classes().map((c) => c.id);
-  const on = new Set([...t.slots.flatMap((x) => x.cells), ...t.sessions.flatMap((x) => x.cells)].filter((c) => ids.includes(c.class_id) && c.subject_id != null).map((c) => c.subject_id as number));
+  const all = [...t.slots.flatMap((x) => x.cells), ...t.sessions.flatMap((x) => x.cells)];
+  const on = new Set((two ? twoCells(two, all) : all.filter((c) => ids.includes(c.class_id) && c.subject_id != null)).map((c) => c.subject_id as number));
   return Y.data!.subjects.filter((s) => !L.cls || on.has(s.id));
 }
 /** 아직 넣지 않은 칸 이름(종이에서는 빠짐) */
-const letterMissing = (): string[] => [...(Object.keys(PART_KO) as Part[]).filter((p) => !Y.data!.texts[p].body.trim()).map((p) => PART_KO[p]),
-  ...letterSubs().filter((s) => !s.summary).map((s) => `${s.name} 안내장 요약`)];
+const letterMissing = (two?: Two): string[] => [...(Object.keys(PART_KO) as Part[]).filter((p) => !Y.data!.texts[p].body.trim()).map((p) => PART_KO[p]),
+  ...letterSubs(two).filter((s) => !s.summary).map((s) => `${s.name} 안내장 요약`)];
 /** 안내장 종이로 인쇄(받는 분마다 한 장씩 — null = 공용). 빈 칸이 있으면 먼저 알린다. 파일 이름 = 과정 · 반 · 안내장 */
-async function printLetters(app: App, who: (Enr | null)[]): Promise<void> {
-  const miss = letterMissing();
+async function printLetters(app: App, who0: (Enr | null)[]): Promise<void> {
+  let who = who0;
+  // 이름 없는 공용 한 장에는 이 반의 과학 시간만 적힌다 — 과학 반이 다른 학생 것은 그 학생 이름으로 한 장씩 이어서
+  const far = who.includes(null) ? letterKids().filter((r) => twoOf(r)) : [];
+  if (far.length) {
+    if (!await ask("과학 반이 다른 학생", `${className(L.cls)}에 과학 반이 다른 학생이 ${far.length}명 있습니다: ${far.map((r) => dupName(r)).join(", ")}. 공용 한 장에 적힌 과학 시간은 이 학생들과 다릅니다. 이 학생들 것은 이름을 넣어 한 장씩 이어서 인쇄합니다.`, `모두 ${far.length + 1}장 인쇄`)) return;
+    who = [...who, ...far];
+  }
+  const miss = [...new Set(who.flatMap((r) => letterMissing(twoOf(r))))];
   if (miss.length && !await ask("빈 칸이 있는 안내장", `아직 넣지 않은 칸이 있습니다: ${miss.join(", ")}. 그대로 인쇄하면 이 칸은 종이에 나오지 않습니다.`, "그대로 인쇄")) return;
   const course = S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? "";
   const meta = (r: Enr | null): PaperMeta => ({ ws: app.ws, org: wsName(app), title: `${course} 안내`, info: r ? `${r.name} 학생 학부모님께 · ${r.class_id ? classText(r) : ""}` : `${L.cls ? className(L.cls) : "모든 반"} 공용`, center: r?.center_id ?? undefined });
@@ -204,7 +214,7 @@ function letterPaper(app: App): TemplateResult {
 function letterBody(app: App, r: Enr | null, paper: boolean): TemplateResult {
   const d = Y.data!, mocks = mockDays(app);
   const cls = L.cls ? classes().filter((c) => c.id === L.cls) : classes();
-  const subs = letterSubs();
+  const two = twoOf(r), subs = letterSubs(two);
   const roster = (S.roster ?? []).filter((r) => r.status !== "left");
   // 비어 있으면 화면에는 (아직 넣지 않음)과 갈 곳, 종이에는 제목까지 뺀다(학부모께 드리는 글)
   const partSec = (p: Part) => (paper && !d.texts[p].body.trim() ? nothing : sec(PART_KO[p], part(p)));
@@ -218,8 +228,8 @@ function letterBody(app: App, r: Enr | null, paper: boolean): TemplateResult {
     ${partSec("overview")}
     ${partSec("rules")}
     ${sec("과목별 수업 계획", subs.length ? html`<ul>${subs.map((s) => html`<li><b>${s.name}</b> ${s.summary || (paper ? "" : "(아직 쓰지 않음)")}</li>`)}</ul>` : html`<p class="note">과목이 없습니다.</p>`)}
-    ${sec("일정", scheduleTable(cls, L.cls, mocks))}
-    <div class="lt-end">${sec("시간표", timeTables(cls, mocks))}
+    ${sec("일정", scheduleTable(cls, L.cls, mocks, two))}
+    <div class="lt-end">${sec("시간표", timeTables(cls, mocks, two))}
     ${partSec("notice")}</div>`;
 }
 

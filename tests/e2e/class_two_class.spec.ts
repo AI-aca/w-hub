@@ -61,6 +61,26 @@ async function careIs(p: Page, i: number, want: string, tag = ""): Promise<void>
   if (!want.startsWith("수학 ")) await expect(low5).not.toContainText(`과학 ${W2}`);
   if (tag) await prPhoto(p, PR, `${tag}-care`);
 }
+/** 학부모 안내장을 인쇄해 종이마다의 글을 받는다(cls = 반, who = 받는 분, all = 학생마다 한 장). far = 과학 반이 다른 학생이 있다고 먼저 묻는 창에 있어야 할 글 */
+async function sheets(p: Page, cls: number, { who = "", all = false, far = [] as string[], pages = 0, tag = "" } = {}): Promise<string[]> {
+  await to(p, `${S.term}/letter/letter/${cls}`);
+  await p.getByLabel("받는 분").selectOption(who ? { label: who } : { index: 0 }); // 맨 앞 = 공용(앞에서 고른 분이 남아 있음)
+  await p.evaluate(() => { const w = window as unknown as { __pp: string[]; print: () => void }; w.__pp = []; w.print = () => { w.__pp = [...document.querySelectorAll<HTMLElement>("#paper-print section.paper")].map((x) => x.innerText); }; });
+  await p.getByRole("button", { name: all ? /^(반 전체|모든 학생) 인쇄/ : /^인쇄·PDF$/ }).click();
+  const ask = p.getByRole("dialog", { name: "과학 반이 다른 학생" });
+  if (far.length) {
+    for (const x of far) await expect(ask).toContainText(x);
+    if (tag) { await prPhoto(p, PR, tag); await prPhoto(p, PR, `${tag}-1280`, 1280); }
+    await ask.getByRole("button", { name: `모두 ${pages}장 인쇄` }).click();
+  }
+  await p.getByRole("dialog", { name: "빈 칸이 있는 안내장" }).getByRole("button", { name: "그대로 인쇄" }).click(); // 손글 · 과목 요약을 넣지 않은 자료
+  await expect(ask).toHaveCount(0);
+  const got = () => p.evaluate(() => (window as unknown as { __pp: string[] }).__pp);
+  await expect.poll(async () => (await got()).length).toBeGreaterThan(0);
+  const out = await got();
+  await p.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  return out;
+}
 
 test("글과 고르기 셈: 다를 때만 두 반을 적고, 옮겨도 그대로인 반은 고르지 못함", () => {
   expect([twoClass("W1"), twoClass("W1", ""), twoClass("W1", "W1"), twoClass("W1", "W2"), twoClass("", "W2")]).toEqual(["W1", "W1", "W1", "수학 W1 · 과학 W2", ""]);
@@ -87,8 +107,8 @@ test("준비: 반 둘 · 학생 넷 · 수학과 과학 수업 세 주 · 모의
     S.stu.push(s.id);
     await call(request, "rosterSave", { course_id: S.course, student_id: s.id, ver: (await row(request, i)).ver, class_id: i < 3 ? S.w1 : S.w2 });
   }
-  for (const [i, d] of [plus(-14), plus(-7), today].entries()) for (const [h, subject_id] of [[10, S.math], [14, S.sci]])
-    await call(request, "sessionSave", { term_id: S.term, on_date: d, start_t: `${h}:00`, end_t: `${h + 2}:00`, week_label: `${i + 1}주차`, cells: [S.w1, S.w2].map((class_id) => ({ class_id, subject_id, staff_id: null })) });
+  for (const [i, d] of [plus(-14), plus(-7), today].entries()) for (const [h, subject_id, cs] of [[10, S.math, [S.w1, S.w2]], [14, S.sci, [S.w1]], [16, S.sci, [S.w2]]] as [number, number, number[]][]) // 과학은 두 반이 다른 시간
+    await call(request, "sessionSave", { term_id: S.term, on_date: d, start_t: `${h}:00`, end_t: `${h + 2}:00`, week_label: `${i + 1}주차`, cells: cs.map((class_id) => ({ class_id, subject_id, staff_id: null })) });
   S.wk = ((await call(request, "classTerm", { term_id: S.term })).weeks as J[]).map((w) => w.id);
   await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2098, round: 1, date: today, mathMax: 40, sciMax: 30, rows: (S.stu as string[]).map((student_id, j) => ({ student_id, m: [20, 22, 40, 30][j], s: [15, 16, 30, 20][j] })) /* 앞의 둘은 반 평균보다 낮아 관리 대상 '반 하위 5'에 나온다 */, cutoffs: [{ name: "경기", math: 80, sci: 60 }] });
   S.rep = await seedReport((a, b) => call(request, a, b), S.term, { rounds: [1] });
@@ -113,6 +133,11 @@ test("꺼진 과정: 칸 머리 · 반 옮기기 창 · 새 학기 · 리포트 
   await paperIs(page, S.w1, 0, W1);
   await wordsIs(page, 0, W1);
   await careIs(page, 0, W1);
+  // 켠 뒤와 견줄 안내장 종이 글(공용 한 장 · 학생마다 한 장)
+  S.offOne = await sheets(page, S.w1);
+  S.offAll = [await sheets(page, S.w1, { all: true }), await sheets(page, S.w2, { all: true })];
+  expect([S.offOne.length, S.offAll[0].length, S.offAll[1].length]).toEqual([1, 3, 1]);
+  for (const x of [...S.offOne, ...S.offAll[0]]) { expect(x).toContain("10:00 대수 · 14:00 물리"); expect(x).not.toMatch(/16:00 물리|16:00~18:00/); }
 });
 
 test("설정에서 켜고 과학 반을 정하면 주간 기록 과학 장과 리포트 종이가 따라옴", async ({ page, request }) => {
@@ -165,6 +190,57 @@ test("글로 반을 적는 다른 자리: 다른 학생만 '수학 ○ · 과학
   await careIs(page, 0, `수학 ${W1} · 과학 ${W2}`, "two");
   await wordsIs(page, 1, W1);
   await careIs(page, 1, W1);
+});
+
+test("학부모 안내장: 과학 반이 다른 학생의 종이는 과학 시간이 그 학생의 과학 반 것, 나머지 종이는 켜기 전과 한 글자도 같음", async ({ page }) => {
+  await open(page, `${S.term}/letter/letter/${S.w1}`);
+  const two = `수학 ${W1} · 과학 ${W2}`, day = (x: string) => `${x.slice(5).replace("-", "/")}`;
+  const mine = (x: string) => {
+    expect(x).toContain(`${KIDS[0]} 학생 학부모님께`);
+    expect(x.split("10:00 대수 · 16:00 물리").length - 1, "일정 세 날").toBe(3);
+    expect(x).not.toContain("14:00");
+    expect(x, "시간표 줄").toMatch(/16:00~18:00[^\n]*\s+물리/);
+    expect(x).toContain(day(today));
+  };
+  const all = await sheets(page, S.w1, { all: true }), one = await sheets(page, S.w1, { who: KIDS[0] });
+  expect([all.length, one.length]).toEqual([3, 1]);
+  const at = all.findIndex((x) => x.includes(`${KIDS[0]} 학생`));
+  mine(all[at]); mine(one[0]);
+  expect(one[0]).toBe(all[at]);
+  expect(all.filter((_, i) => i !== at), "과학 반이 빈 학생").toEqual((S.offAll[0] as string[]).filter((_, i) => i !== at));
+  expect(await sheets(page, S.w2, { all: true }), "다른 반").toEqual(S.offAll[1]);
+  // 이름 없는 공용 한 장: 먼저 알리고, 공용 뒤에 그 학생 것을 이어서
+  const common = await sheets(page, S.w1, { far: ["1명", KIDS[0]], pages: 2, tag: "two-letter-ask" });
+  expect(common).toEqual([S.offOne[0], one[0]]);
+  // 화면에 보이는 안내장도 같은 표
+  await to(page, `${S.term}/letter/letter/${S.w1}`);
+  await page.getByLabel("받는 분").selectOption({ label: KIDS[0] });
+  const tt = page.getByRole("table", { name: "안내장 일정" });
+  await expect(tt.locator("tbody tr").first()).toContainText("10:00 대수 · 16:00 물리");
+  await expect(page.getByRole("columnheader", { name: two })).toHaveCount(2); // 정상주 · 모의고사주
+  await tt.scrollIntoViewIfNeeded();
+  await prPhoto(page, PR, "two-letter-time"); await prPhoto(page, PR, "two-letter-time-1280", 1280);
+});
+
+test("담임을 차례로 맡기는 창의 미리 보기 표: 과학 반이 다른 학생만 '수학 ○ · 과학 ○'", async ({ page, request }) => {
+  for (const name of ["가상두반강사갑", "가상두반강사을"]) await call(request, "staffSave", { name, title: "", phone: "010-0000-0000", memo: "", subjects: ["수학"] });
+  for (const [round, date] of [[1, plus(-60)], [2, plus(-40)]] as [number, string][])
+    await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2097, round, date, mathMax: 100, sciMax: 100, link: false, rows: (S.stu as string[]).map((student_id, j) => ({ student_id, m: 90 - 10 * j, s: 50 })) });
+  await open(page, `${S.term}/roster/homeroom`);
+  await page.getByRole("button", { name: /^담임 (돌려 맡기|차례로 나눠 주기)$/ }).click();
+  const d = page.locator("dialog[open]").last();
+  for (const x of ["갑", "을"]) await d.getByLabel(`가상두반강사${x} 맡기`).check();
+  await d.getByRole("button", { name: "미리 보기" }).click();
+  const pv = d.getByRole("table", { name: /(돌려 맡기|나눠 주기) 미리 보기/ });
+  await expect(pv.locator("tbody tr")).toHaveCount(4);
+  const kid = (i: number) => pv.locator("tbody tr").filter({ hasText: KIDS[i] });
+  await expect(kid(0).getByRole("cell", { name: `수학 ${W1} · 과학 ${W2}`, exact: true })).toBeVisible();
+  await expect(kid(1).getByRole("cell", { name: W1, exact: true })).toBeVisible();
+  await expect(kid(3).getByRole("cell", { name: W2, exact: true })).toBeVisible();
+  for (const [name, w] of [["two-preview", 1707], ["two-preview-1280", 1280]] as [string, 1707 | 1280][]) {
+    await pv.scrollIntoViewIfNeeded();
+    await prPhoto(page, PR, name, w);
+  }
 });
 
 test("1280 에서도 메모 칸을 밀어서 보고 고칠 수 있음(오른쪽에 붙은 칸에 가리지 않음)", async ({ page, request }) => {
