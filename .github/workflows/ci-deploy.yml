@@ -1,4 +1,5 @@
 # 검사(타입·서버 시험·화면 시험) → 통과하면 GitHub Pages 배포
+# ※ 확인용 가지(넣지 않음): 시계를 day 로 옮겨 화면 시험만 돌린다. 날짜로 지는 시험을 찾는 데 쓴다.
 name: 검사 및 배포
 
 on:
@@ -6,6 +7,8 @@ on:
     branches: [main, redesign]
   pull_request:
   workflow_dispatch:
+    inputs:
+      day: { description: '시험 기계의 오늘(한국 날짜)', default: '2027-03-02', required: true }
 
 # 기본은 읽기만. 화면 올리기 권한(pages·id-token)은 main 에서만 도는 build-pages·deploy 작업에만 준다.
 permissions:
@@ -21,6 +24,7 @@ concurrency:
 
 jobs:
   test:
+    if: false # 확인용: 화면 시험만
     runs-on: ubuntu-latest
     env:
       PGHOST: localhost
@@ -175,7 +179,7 @@ jobs:
       PGPORT: "5433"
       PGUSER: postgres
       # 실패 40개에서 멈춤(③)을 묶음 넷이 나눠 가짐
-      E2E_MAX_FAILURES: "10"
+      E2E_MAX_FAILURES: "60"
     steps:
       # 시험 DB: test 작업의 같은 단계(받기 차례 · 지문)를 그대로 씀
       - name: 시험 DB 띄우기(postgres 16)
@@ -190,15 +194,31 @@ jobs:
         # 단계 시간 한도 80분(③ — 걸린 run 이 job 기본 한도 360분을 먹지 않게)
         timeout-minutes: 80
         run: |
-          bash tests/local/db_reset.sh
           npx playwright install --with-deps chromium
+          (cd tests/local && npx deno cache serve.ts)
+          # ---- 확인용: 받기를 모두 마친 뒤 시계를 옮긴다. 기계 시계를 바꾸면 실행기와 GitHub 사이가 끊길 수 있어, 시험에 드는 넷(DB · 서버 · 시험 · 브라우저)에만 같은 만큼 앞날을 보이게 한다(libfaketime)
+          sudo apt-get install -y -q faketime >/dev/null
+          SHIFT=$(( $(date -d "${{ inputs.day }} 10:00 +0900" +%s) - $(date +%s) ))
+          LIB=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1; ls -l $LIB
+          docker exec -u root pg sh -c "apt-get update -q >/dev/null && apt-get install -y -q libfaketime >/dev/null; ls /usr/lib/x86_64-linux-gnu/faketime/"
+          docker commit pg pgclk >/dev/null && docker rm -f pg >/dev/null
+          docker run -d --name pg -e POSTGRES_HOST_AUTH_METHOD=trust -e LD_PRELOAD=$LIB -e FAKETIME="+${SHIFT}s" -e FAKETIME_DONT_FAKE_MONOTONIC=1 -p 5433:5432 pgclk >/dev/null
+          for i in $(seq 1 60); do docker exec -e LD_PRELOAD= pg pg_isready -U postgres -h localhost >/dev/null 2>&1 && break; sleep 1; done
+          psql -q -v ON_ERROR_STOP=1 -c "do \$\$ begin if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; create role authenticated nologin; end if; end \$\$;"
+          export LD_PRELOAD=$LIB FAKETIME="+${SHIFT}s" FAKETIME_DONT_FAKE_MONOTONIC=1
+          want="${{ inputs.day }}"
+          D=$(psql -Atc "select (now() at time zone 'Asia/Seoul')::date"); N=$(node -e "console.log(new Date(Date.now()+324e5).toISOString().slice(0,10))"); E=$(npx deno eval "console.log(new Date(Date.now()+324e5).toISOString().slice(0,10))")
+          C=$(node -e "const{chromium}=require('@playwright/test');(async()=>{const b=await chromium.launch();const p=await b.newPage();console.log(await p.evaluate(()=>new Date(Date.now()+324e5).toISOString().slice(0,10)));await b.close()})()")
+          echo "오늘로 보이는 날: DB $D · 시험 $N · 서버 $E · 브라우저 $C (바란 날 $want)"
+          [ "$D|$N|$E|$C" = "$want|$want|$want|$want" ] || { echo "::error::시계가 옮겨지지 않은 곳이 있음"; exit 1; }
+          bash tests/local/db_reset.sh
           # 동작 기록(화면에서 누른 쓰기 동작 표 — tools/ui-write-coverage.mjs). Playwright 가 시작할 때 test-results 를 비우므로 밖에 두었다가 옮김
           (cd tests/local && ACTION_LOG="$RUNNER_TEMP/actions.tsv" nohup npx deno run -A serve.ts > /tmp/serve.log 2>&1 &)
           for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -d '{"action":"config"}' && break; sleep 1; done
           mkdir -p test-results
           # 첫 묶음이 전체 시험 목록을 남긴다 — e2e-report 가 묶음 결과의 합과 견줌(다르면 빨강). 목록은 결과 폴더 밖($RUNNER_TEMP)에 두었다가 시험 뒤 옮김 — Playwright 가 시작할 때 test-results 를 비움
           if [ "${{ matrix.shard }}" = "1" ]; then npx playwright test -c tests/e2e/playwright.config.ts --list --reporter=json > "$RUNNER_TEMP/e2e-list.json"; fi
-          SHOTS_DIR=$PWD/test-results/shots npm run test:e2e -- --shard=${{ matrix.shard }}/4
+          SHOTS_DIR=$PWD/test-results/shots npm run test:e2e -- --retries=1 --shard=${{ matrix.shard }}/4
       - name: 결과 이름에 묶음 번호
         if: always()
         run: |
