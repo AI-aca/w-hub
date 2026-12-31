@@ -2,6 +2,8 @@
 // 커트라인 = 학기 × 모의 회차 × 그룹, 1·2지망 = 수강 등록 줄, 리포트 총평 = 학기 × 학생 × 차수(고친 문안만 저장).
 import type { Tx } from "../../lib/db.ts";
 import { sameNames, tagged } from "../../lib/same_name.ts";
+import { tagRest } from "../../lib/name_find.ts";
+import { schoolNames } from "../../lib/school_names.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
@@ -239,27 +241,29 @@ export default [
                                where v.term_id = ${t.id} order by v.subject_id, st.name, st.name_no, v.no`;
       const num = (v: unknown) => v == null ? "" : Number(v);
       const tags = await sameNames(tx, t.course_id); // 같은 이름의 구별 글은 화면 표와 같게
-      const nameOf = (sid: string) => { const n = W.names.get(sid); return n ? tagged(tags, sid, n.name) : sid; };
+      const schools = await schoolNames(tx, t.course_id), schOf = (sid: unknown) => schools[String(sid)] ?? ""; // 학교는 따로 칸 — 이름에는 센터 · 번호만
+      const nm = (sid: unknown, name: unknown) => tagged({ [String(sid)]: tagRest(tags[String(sid)] ?? "", schOf(sid)) }, sid, name);
+      const nameOf = (sid: string) => { const n = W.names.get(sid); return n ? nm(sid, n.name) : sid; };
       const mockRows: (string | number)[][] = [];
       for (const x of W.rounds.filter((y) => y.has)) {
         const S = W.statsOf(x.round);
         for (const [sid, o] of Object.entries(S.by)) {
           const c = S.cls[sid];
-          mockRows.push([`${x.round}회`, x.date, c != null ? cname.get(c) ?? "" : "", nameOf(sid), ...W.partSubjects.map((s) => o[s.id] ?? ""), o.ms ?? "", o.ss ?? "", o.tot ?? "",
+          mockRows.push([`${x.round}회`, x.date, c != null ? cname.get(c) ?? "" : "", nameOf(sid), schOf(sid), ...W.partSubjects.map((s) => o[s.id] ?? ""), o.ms ?? "", o.ss ?? "", o.tot ?? "",
             o.cm != null ? round1(o.cm) : "", o.cs != null ? round1(o.cs) : "", o.conv != null ? round1(o.conv) : badTook(S, sid) ? "비율 오류" : "", S.skip.has(sid) ? "빼기" : ""]);
         }
       }
       const sheets = [
         { name: "학생", rows: [["이름", "반", "센터", "학교", "입학 연도", "1지망", "2지망", "비고", "상태"],
-          ...stu.map((s) => [tagged(tags, s.student_id, s.name), s.class_name ?? "", s.center ?? "", s.school_name, num(s.entry_year), s.hope1, s.hope2, s.note, s.status === "paused" ? "휴회" : "수강"])] },
-        { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"],
-          ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null).map((r) => [r.week_label, r.on_date, r.class_name, tagged(tags, r.student_id, r.student), subj.get(r.subject_id as number) ?? "",
+          ...stu.map((s) => [nm(s.student_id, s.name), s.class_name ?? "", s.center ?? "", s.school_name, num(s.entry_year), s.hope1, s.hope2, s.note, s.status === "paused" ? "휴회" : "수강"])] },
+        { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "학교", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "수업 참여", "발표 횟수", "위클리테스트"],
+          ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null).map((r) => [r.week_label, r.on_date, r.class_name, nm(r.student_id, r.student), schOf(r.student_id), subj.get(r.subject_id as number) ?? "",
             r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", r.hw ?? "", r.act_g ?? "", num(r.act) || "", num(r.test)])] }, // 횟수 0 은 빈칸(다른 횟수 칸과 같음), 테스트 0점은 0 — 빈칸은 안 본 것
-        { name: "복습 테스트", rows: [["과목", "회", "반", "학생", "점수", "응시"],
-          ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", tagged(tags, v.student_id, v.student), num(v.score), v.state])] },
-        { name: EV, rows: [["회차", "날짜", "반", "학생", ...W.partSubjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점", "빼기"], ...mockRows] },
-        { name: "조치 기록", rows: [["날짜", "반", "학생", "과목", "유형", "선생님", "내용"],
-          ...follows.map((f) => [f.on_date, who.get(f.student_id as string)?.class_name ?? "", ((n) => (n ? tagged(tags, f.student_id, n) : f.student_id))(who.get(f.student_id as string)?.name), f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
+        { name: "복습 테스트", rows: [["과목", "회", "반", "학생", "학교", "점수", "응시"],
+          ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", nm(v.student_id, v.student), schOf(v.student_id), num(v.score), v.state])] },
+        { name: EV, rows: [["회차", "날짜", "반", "학생", "학교", ...W.partSubjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점", "빼기"], ...mockRows] },
+        { name: "조치 기록", rows: [["날짜", "반", "학생", "학교", "과목", "유형", "선생님", "내용"],
+          ...follows.map((f) => [f.on_date, who.get(f.student_id as string)?.class_name ?? "", ((n) => (n ? nm(f.student_id, n) : f.student_id))(who.get(f.student_id as string)?.name), schOf(f.student_id), f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
         { name: "커트라인", rows: [["회차", ...SCHOOL_NAMES], ...W.rounds.map((x) => [`${x.round}회`, ...SCHOOL_NAMES.map((_, gi) => cut[x.round]?.[gi] ?? "")])] },
         { name: `${EV} 만점`, rows: [["회차", "날짜", ...W.partSubjects.map((s) => s.name)], ...W.rounds.map((x) => [`${x.round}회`, x.date, ...W.partSubjects.map((s) => W.max(x.round)[s.id] ?? "")])] },
       ];

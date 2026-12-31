@@ -49,7 +49,7 @@ export async function gradeStep1All(tx: Tx, ws: string, attemptId: number): Prom
   return needAi;
 }
 
-/** 합계(총점·만점·영역 5·난이도 5)와 채점 상태를 문항 점수에서 다시 쓴다. 영역별만 넣은 수동 입력(문항 줄 없음)은 그 값 그대로 */
+/** 합계(총점·만점·영역 5·난이도 5)와 채점 상태를 문항 점수에서 다시 쓴다. 영역별만 직접 넣은 점수(문항 줄 없음)는 그 값 그대로 */
 export async function resum(tx: Tx, attemptId: number): Promise<void> {
   const lines = await tx`select i.area as section, i.difficulty, s.score::float8 as score, i.max::float8 as max
     from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${attemptId}`;

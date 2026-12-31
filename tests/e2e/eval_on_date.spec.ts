@@ -101,7 +101,7 @@ test("78 고른 기준일은 새로 고침 · 다른 학기에서 뒤로 · 보�
   await expect.soft(on, "다른 학기에서 뒤로").toHaveValue(y);
   // 보기 탭을 옮겨도 이어지고, 거기서 새로 고쳐도 그대로
   await on.fill(y);
-  await page.getByRole("tab", { name: "합친 석차" }).click();
+  await page.getByRole("tab", { name: "여러 반 석차" }).click();
   await expect(on, "합친 석차로 옮김").toHaveValue(y);
   await page.reload();
   await expect(page.locator("main .content tbody tr").first()).toBeVisible();

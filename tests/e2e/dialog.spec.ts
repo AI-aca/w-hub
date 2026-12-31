@@ -42,7 +42,7 @@ test("준비: 영역 켜기 · 가상 과정·학기", async ({ page }) => {
   await owner(page, "/#/weiz/class");
   const dlg = page.locator("dialog[open]");
   for (const [card, name] of [["과정", "2029 가상반"], ["학기", "[1차] 가상 학기"]]) {
-    await page.locator(".card", { has: page.getByRole("heading", { name: card, exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
+    await page.locator(".card", { has: page.getByRole("heading", { name: card, exact: true }) }).getByRole("button", { name: `+ ${card} 추가` }).click();
     await dlg.getByLabel("이름").fill(name);
     await dlg.getByRole("button", { name: "저장" }).click();
     await expect(dlg).toHaveCount(0, { timeout: 10_000 });
@@ -158,7 +158,7 @@ test("옆 창 1440·1024·390: 오른쪽 끝·폭 하나·Esc·커서 돌려주�
 
 test("dirty 를 넘기지 않은 창도 스스로 앎(#156 검수 L-1): 안 고쳤으면 바깥·[취소]·Esc 로 바로 닫힘 · 고쳤으면 바깥·[취소]·Esc·[닫기] 모두 묻기", async ({ page }) => {
   await owner(page, `/#/weiz/class/${term}/setup`);
-  const add = page.locator(".card", { has: page.getByRole("heading", { name: "과정", exact: true }) }).getByRole("button", { name: "+ 추가" });
+  const add = page.locator(".card", { has: page.getByRole("heading", { name: "과정", exact: true }) }).getByRole("button", { name: "+ 과정 추가" });
   const dlg = page.locator("dialog[open]:not(.confirm)"), conf = page.getByRole("dialog", { name: "닫을까요?" });
   // 안 고침: 바깥 누르기·[취소]·Esc 모두 묻지 않고 닫힘
   for (const how of ["out", "취소", "Escape"]) {
@@ -223,7 +223,7 @@ test("긴 창의 실패 알림은 창 아래 단추 줄 위에 — [취소]·[�
   await owner(page, `/#/weiz/class/${term}/setup`);
   for (const [w, h] of [[1024, 640], [1280, 720], [1440, 800]]) {
     await page.setViewportSize({ width: w, height: h });
-    await page.locator(".card", { has: page.getByRole("heading", { name: "과정", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
+    await page.locator(".card", { has: page.getByRole("heading", { name: "과정", exact: true }) }).getByRole("button", { name: "+ 과정 추가" }).click();
     const dlg = page.locator("dialog[open]");
     // 본문을 길게(창이 화면 높이만큼 — 아래 단추 줄이 화면 아래 끝에 옴)
     await dlg.locator(".db").evaluate((db) => { const x = document.createElement("div"); x.style.height = "1600px"; db.append(x); });
@@ -313,7 +313,7 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
       if (b.action !== "classSetup") return r.fallback();
       await r.fulfill({ status: 400, json: { ok: false, error: "가상 실패: 저장하지 못했습니다." } });
     });
-    await page.locator(".card", { has: page.getByRole("heading", { name: "과정", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
+    await page.locator(".card", { has: page.getByRole("heading", { name: "과정", exact: true }) }).getByRole("button", { name: "+ 과정 추가" }).click();
     const dlg = page.locator("dialog[open]");
     await dlg.getByLabel("이름").fill("실패할 과정");
     await dlg.getByRole("button", { name: "저장" }).click();

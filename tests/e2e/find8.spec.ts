@@ -131,11 +131,11 @@ test("홈 › 할 일: 경보 줄은 그 학생만 · [모두 보기]로 전체 
   await expect(picked(page, "센터")).toHaveAttribute("value", String(S.cA));
 });
 
-test("학생 화면에서 가는 길: 학생별 추이 · 관리 대상 · 실전특강 · 모의고사가 그 학생으로", async ({ page }) => {
+test("학생 화면에서 가는 길: 학생별 점수 변화 · 관리 대상 · 실전특강 · 모의고사가 그 학생으로", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, `${S.wsA}/students/${S.ids[1]}/naesin`);
   await page.locator(".stu-trend").first().click();
-  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  await expect(page.locator(".main h1")).toHaveText("학생별 점수 변화");
   await expect(picked(page, "학생")).toContainText("가상학생12");
   await shots(page, "1_학생별추이");
   await page.reload();

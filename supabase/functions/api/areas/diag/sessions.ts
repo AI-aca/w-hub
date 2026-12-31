@@ -73,7 +73,7 @@ export default [
     name: "diagSessionRevoke", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
       const s = await sessionOfWs(tx, ws, body.id);
-      if (s.status === "locked") fail("이미 제출한 응시는 폐기할 수 없습니다.", 409, "submitted");
+      if (s.status === "locked") fail("이미 제출한 응시의 코드는 못 쓰게 할 수 없습니다.", 409, "submitted");
       if (s.status !== "revoked") {
         await tx`update assess.diag_sessions set status = 'revoked', revoked_at = now(), revoked_by = ${me.email}, ver = ver + 1, updated_at = now() where id = ${s.id}`;
         await log(tx, me.email, "진단 입장 코드 폐기", { id: s.id }, ws, DIAG);
@@ -88,7 +88,7 @@ export default [
     run: async ({ tx, ws, me, body }) => {
       const s = await sessionOfWs(tx, ws, body.id);
       if (s.status === "locked") fail("이미 제출한 응시는 이어 할 수 없습니다.", 409, "submitted");
-      if (!s.attempt_id) fail("아직 시작하지 않은 응시입니다. 처음 발급한 코드를 쓰거나 폐기 뒤 새로 발급하세요.", 409, "not_started");
+      if (!s.attempt_id) fail("아직 시작하지 않은 응시입니다. 처음 발급한 코드를 쓰거나, 그 코드를 못 쓰게 한 뒤 새로 발급하세요.", 409, "not_started");
       const [a] = await tx`select status from assess.attempts where id = ${s.attempt_id}`;
       if (a?.status !== "in_progress") fail("이어 할 수 없는 응시입니다.", 409, "not_started");
       const { code, hash } = await freshCode(tx);
@@ -106,11 +106,11 @@ export default [
     name: "diagSessionClose", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
       const s = await sessionOfWs(tx, ws, body.id);
-      if (!s.attempt_id) fail("아직 시작하지 않은 응시입니다. 마감할 답이 없습니다.", 409, "not_started");
+      if (!s.attempt_id) fail("아직 시작하지 않은 응시입니다. 제출할 답이 없습니다.", 409, "not_started");
       const [a] = await tx`select status from assess.attempts where id = ${s.attempt_id} for update`;
       if (a?.status === "submitted") return { again: true, rows: await list(tx, ws, null) };
-      if (s.status !== "revoked") fail("폐기한 응시만 제출로 마감할 수 있습니다. 응시 중이면 먼저 폐기하세요.", 409, "not_revoked");
-      if (a?.status !== "in_progress") fail("마감할 수 없는 응시입니다.", 409, "not_started");
+      if (s.status !== "revoked") fail("코드를 못 쓰게 한 응시만 선생님이 제출시킬 수 있습니다. 응시 중이면 먼저 코드를 못 쓰게 하세요.", 409, "not_revoked");
+      if (a?.status !== "in_progress") fail("제출시킬 수 없는 응시입니다.", 409, "not_started");
       // 시간 넘김 표시는 학생이 낸 제출에만(선생님 마감 시각은 학생 시간이 아님)
       await tx`update assess.attempts set status = 'submitted', submitted_at = now(), is_overtime = false, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                where id = ${s.attempt_id}`;
