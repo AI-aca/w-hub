@@ -32,3 +32,7 @@
   .roster .ro-mv .btn.sm{padding:0 var(--sp-hair);white-space:nowrap} /* [옮기기·쉬기]는 한 줄(머리가 '반 옮기기·쉬기') */
   .gridwrap:has(>.roster)[data-more*="r"]::after{display:none}
 }
+/* 더 좁은 화면(1280 · 1366): 고르기 칸의 꺾쇠를 표 안 고르기 칸(td.inp)과 같은 자리로 당긴다 — 이어받은 담임(이름 앞 ↳)이 있는 학기에 글꼴이 넓은 PC 에서 9px 넘쳤다 */
+@media screen and (min-width:1100px) and (max-width:1399px){
+  .roster td select.sel:not([multiple]):not([size]){padding-right:var(--sp-5)!important;background-position:right 8px center}
+}
