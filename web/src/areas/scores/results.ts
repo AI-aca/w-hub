@@ -12,7 +12,7 @@ import { type Cell, downloadXlsx, numFmt } from "../../shared/core/xlsx";
 const pctCell = (v: number | null | undefined, dash: string): Cell => (v == null || !Number.isFinite(v) ? dash : numFmt(v, "0.0%"));
 import type { App } from "../../shell/app";
 import { type Sort, sortBy, sortTh } from "../../shared/ui/sort_rows";
-import { calcOf, GRADES, isPast, labelOf, M, nameIn, type Sheet, shown, type Taker, toCalc } from "./state";
+import { calcOf, GRADES, isPast, labelOf, M, maxText, nameIn, type Sheet, shown, type Taker, toCalc } from "./state";
 import { stuSees } from "../../shell/studentreg";
 import { stuName } from "../../shared/ui/stuname";
 import { openDialog } from "../../shared/ui/ui";
@@ -81,7 +81,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
           <th class="grp" colspan="6">합계</th></tr>
         <tr class="r2">${vis.map(([key, l]) => html`<th colspan="3" class="grp ${sumCls(key)}">${l}</th>`)}</tr>
         <tr class="r3">${vis.map(([key, name]) => head3(app, T, sortKey(key, name)))}</tr>
-        ${sumRow("mx", "만점", "", ([, , mx]) => fmax(mx))}${sumRow("av", "평균", byCls ? M.cls : "", ([key]) => f1(avgOf(key)))}
+        ${sumRow("mx", "만점", "", ([, , mx]) => maxText(mx))}${sumRow("av", "평균", byCls ? M.cls : "", ([key]) => f1(avgOf(key)))}
       </thead>
       <tbody>${shownIdx.length ? shownIdx.map((i, n) => { const t = s.takers[i]; return html`<tr class=${isPast(t) ? "past" : ""}>
         <td class="num">${n + 1}</td><td class="nw stk">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.school || "-"}</td><td class="nw">${t.grade || "-"}</td><td class="nw">${classText(t)}</td>

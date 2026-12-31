@@ -18,7 +18,7 @@ import { convBad } from "./conv_bad";
 import { gradeAt, nameLink } from "./results";
 import { putXls } from "./xls_btn";
 import { type Sort, sortBy, sortTh } from "../../shared/ui/sort_rows";
-import { isPast, labelOf, M, nameIn, qOf, type Sheet, shown, toCalc } from "./state";
+import { isPast, labelOf, M, maxText, nameIn, qOf, type Sheet, shown, toCalc } from "./state";
 
 const P = { key: "", loading: false, err: "", sheets: [] as Sheet[], calc: new WeakMap<Sheet, Calc>() };
 /** 고른 정렬(처음 차례 = 합계 석차) */
@@ -101,7 +101,7 @@ export function pairMain(app: App, s: Sheet): TemplateResult {
         ${k.cuts.length ? html`<th class="grp" colspan=${k.cuts.length}>커트라인보다(두 시험 평균)</th>` : nothing}</tr>
         <tr class="r2">${["a", "b"].map((x) => html`${big(x + "m", "수학 환산")}${big(x + "s", "과학 환산")}${big(x, "환산 총점")}`)}
           ${big("sum", "합계", "sum")}${big("diff", "앞 시험보다")}${k.cuts.map((c) => big(`cut:${c.name}`, c.name))}</tr>
-        <tr class="mx" data-testid="pair-max"><th class="mk-rl">만점</th><th class="stk"></th><th></th><th></th><th></th>${[ka.max.cm, ka.max.cs, ka.max.ct, kb.max.cm, kb.max.cs, kb.max.ct, k.max].map((x) => html`<th class="num">${fmax(x)}</th>`)}<th></th>${k.cuts.map(() => html`<th></th>`)}</tr>
+        <tr class="mx" data-testid="pair-max"><th class="mk-rl">만점</th><th class="stk"></th><th></th><th></th><th></th>${[ka.max.cm, ka.max.cs, ka.max.ct, kb.max.cm, kb.max.cs, kb.max.ct, k.max].map((x) => html`<th class="num">${maxText(x)}</th>`)}<th></th>${k.cuts.map(() => html`<th></th>`)}</tr>
         ${st.N ? html`<tr class="av" data-testid="pair-avg"><th class="mk-rl">평균</th><th class="stk">${st.N}명</th><th colspan="3">${byCls ? M.cls : "전체"}</th>${[(r: PairRow) => r.am, (r: PairRow) => r.as, (r: PairRow) => r.a, (r: PairRow) => r.bm, (r: PairRow) => r.bs, (r: PairRow) => r.b, (r: PairRow) => r.sum].map((f) => html`<th class="num">${f1(mean(of.map(f)))}</th>`)}
           <th class="num">${upDown((st.avgB ?? 0) - (st.avgA ?? 0))}</th>${st.cuts.map((c) => html`<th class="num">${cutGap((st.avgSum ?? 0) / 2 - c.tot)}</th>`)}</tr>` : nothing}</thead>
       <tbody>${rows.length ? rows.map((r) => { const t = sb.takers[r.ib]; return html`<tr class=${isPast(t) ? "past" : ""}>
