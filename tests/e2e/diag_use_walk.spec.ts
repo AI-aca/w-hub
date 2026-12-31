@@ -233,6 +233,10 @@ test("16 점수 직접 넣기: 답만 잃음(서버에는 들어감) → 점수�
   await open(page, "manual", S.b.pid); let lost = 0;
   await page.route(`${API}**`, async (r) => { if ((r.request().postDataJSON?.() as J | null)?.action !== "diagManualSave" || lost) return r.fallback(); lost++; await r.fetch(); await r.abort("internetdisconnected"); });
   await box(page, "diag-man-sections").click(); await box(page, "diag-man-name").fill("가상답잃음"); await page.getByLabel("독해 점수").fill("1"); await box(page, "diag-man-save").click(); await expect.poll(() => lost).toBe(1); await expect(page.getByText(/들어갔는지 답을 받지 못했습니다/)).toBeVisible(LOAD);
-  await box(page, "diag-man-sections").click(); await box(page, "diag-man-name").fill("가상답잃음"); await page.getByLabel("독해 점수").fill("2"); await box(page, "diag-man-save").click(); await expect(page.getByRole("dialog", { name: "앞서 보낸 기록" })).toBeVisible(LOAD); await shot(page, "16_답_잃은_뒤_다시_넣기");
-  expect((await list(S.b.pid)).filter((x) => x.taker_name === "가상답잃음")).toHaveLength(1);
+  await box(page, "diag-man-sections").click(); await box(page, "diag-man-name").fill("가상답잃음"); await page.getByLabel("독해 점수").fill("2"); await box(page, "diag-man-save").click(); await expect(page.getByText(/들어갔는지 답을 받지 못했습니다/)).toHaveCount(0, LOAD); await shot(page, "16_답_잃은_뒤_다시_넣기");
+  expect((await list(S.b.pid)).filter((x) => x.taker_name === "가상답잃음").map((x) => x.total), "기록 하나 · 고친 점수").toEqual([2]);
+  // 답을 잃은 뒤 다음 학생을 이어 넣으면 앞 학생 기록은 그대로 두고 새로 들어간다
+  lost = 0; await box(page, "diag-man-sections").click(); await box(page, "diag-man-name").fill("가상앞학생"); await page.getByLabel("독해 점수").fill("1"); await box(page, "diag-man-save").click(); await expect.poll(() => lost).toBe(1); await expect(page.getByText(/들어갔는지 답을 받지 못했습니다/)).toBeVisible(LOAD);
+  await box(page, "diag-man-name").fill("가상다음학생"); await page.getByLabel("독해 점수").fill("2"); await box(page, "diag-man-save").click(); await expect(page.getByText(/들어갔는지 답을 받지 못했습니다/)).toHaveCount(0, LOAD);
+  expect((await list(S.b.pid)).filter((x) => /가상(앞|다음)학생/.test(x.taker_name)).map((x) => [x.taker_name, x.total]).sort()).toEqual([["가상다음학생", 2], ["가상앞학생", 1]]);
 });

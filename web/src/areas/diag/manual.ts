@@ -10,7 +10,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { SECTION_KO, SECTIONS } from "../../shared/core/diag_calc";
-import { sendKeys } from "../../shared/core/resend";
+import { type LostKeys, lostKeys, sendKeys } from "../../shared/core/resend";
 import { table, type TableState } from "../../shared/ui/table";
 import { guardLeave } from "../../shared/ui/dialog";
 import { refused } from "../../shared/ui/save_state";
@@ -44,8 +44,9 @@ const paperOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("p
 guardLeave({ dirty: manualDirty, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0] || paperOf(old) !== paperOf(now), discard: () => setF(blank()),
   msg: "직접 넣던 점수를 아직 저장하지 않았습니다. 옮기면 넣은 이름·점수가 없어집니다." });
 const KEYS = sendKeys();
-/** 답을 못 받은(들어갔는지 모르는) 새 기록. 값을 고쳐 다시 넣으면 새 열쇠라 앞 것이 들어가 있을 때 같은 학생이 두 번 들어간다 → 묻는다 */
-let unsure: { sig: string; name: string } | null = null;
+/** 답을 못 받은(들어갔는지 모르는) 새 기록의 열쇠. 점수를 고쳐 다시 넣으면 앞 열쇠를 같이 보내 서버가 그 기록을 고친다(같은 학생이 둘이 되지 않게).
+ *  칸은 늘 열려 있어 다음 학생을 이어 넣을 수 있다 — 시험지나 이름이 달라지면 앞 열쇠를 버린다(앞 학생 기록을 다음 학생으로 고치지 않게) */
+let lost: { who: string; keys: LostKeys } | null = null;
 const sv = busyFlag();
 const TS: TableState = { sort: "", desc: false };
 
@@ -152,24 +153,23 @@ async function save(app: App): Promise<void> {
     items: f.mode === "items" ? pick(f.items) : {}, sections: f.mode === "sections" ? pick(f.sections) : {} };
   C.err = "";
   if (f.id && f.keep) { await keepSave(app, f); return; }
-  const sig = JSON.stringify([S.pid, values]);
-  if (!f.id && unsure && unsure.sig !== sig && unsure.name === values.taker_name
-    && !(await ask("앞서 보낸 기록", `앞서 보낸 ‘${unsure.name}’ 기록이 들어갔는지 답을 받지 못했습니다. 이미 들어갔다면 같은 학생이 두 번 들어갑니다. [취소]를 누르고 아래 [직접 넣은 기록]에서 먼저 확인하세요. 그래도 새 기록으로 넣을까요?`, "그래도 넣기"))) return;
+  const pid = S.pid, who = JSON.stringify([pid, values.taker_name]), sig = [pid, values];
+  const keys = lost?.who === who ? lost.keys : lostKeys(KEYS);
   try {
-    const body = f.id ? { id: f.id, ver: f.ver, values } : { paper_id: S.pid, client_key: KEYS.of([S.pid, values]), values };
+    const body = f.id ? { id: f.id, ver: f.ver, values } : { paper_id: pid, ...keys.of(sig), values };
     const r = await sv.run(app.redraw, () => api<{ id: number; conflict?: boolean; again?: boolean }>("diagManualSave", body));
     if (!r) return;
     if (r.conflict) { toast("그사이 다른 분이 이 기록을 고쳤습니다. 다시 불러와 고쳐 주세요.", "bad"); return; }
-    if (!f.id) { KEYS.done([S.pid, values]); unsure = null; }
+    if (!f.id) { keys.done(sig); lost = null; }
     const next = f.id ? null : typedSince(f, sent);
     toast(`${f.id ? "저장했습니다." : r.again ? "앞서 넣은 기록이 있습니다." : "넣었습니다."}${next ? " 그사이 새로 친 것은 칸에 남겨 두었습니다." : ""}`, next ? "warn" : "ok");
     if (C.f === f) { setF(blank()); if (next) C.f = next; } // 그사이 다른 기록을 불러왔으면 그 칸을 비우지 않는다
     void loadRows(app);
   } catch (e) {
     if (!f.id && !refused(e)) {
-      unsure = { sig, name: values.taker_name };
+      keys.lost(sig, false); lost = { who, keys };
       void loadRows(app);
-      C.err = `${errMsg(e)} ‘${values.taker_name}’ 기록이 들어갔는지 답을 받지 못했습니다. 아래 [직접 넣은 기록]에 있는지 확인해 주세요. 없으면 [넣기]를 다시 누르세요(같은 값이면 두 번 들어가지 않습니다).`;
+      C.err = `${errMsg(e)} ‘${values.taker_name}’ 기록이 들어갔는지 답을 받지 못했습니다. 아래 [직접 넣은 기록]에 있는지 확인해 주세요. [넣기]를 다시 눌러도 두 번 들어가지 않습니다(점수를 고쳐 넣으면 그 기록이 고쳐집니다).`;
     } else C.err = `${errMsg(e)}${!f.id && typedSince(f, sent) ? ` ‘${sent.taker_name.trim()}’ 기록은 아직 들어가지 않았습니다. 그사이 고친 칸이 섞여 있으니 이름과 점수를 확인하고 다시 넣어 주세요.` : ""}`;
   }
   app.redraw();

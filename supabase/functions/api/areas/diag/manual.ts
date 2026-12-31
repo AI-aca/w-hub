@@ -5,7 +5,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { fail } from "../../lib/util.ts";
 import { textIn, verIn } from "../../lib/bank_data.ts";
 import { normGrade, SECTIONS } from "../../lib/diag_calc.ts";
@@ -62,15 +62,19 @@ export default [
       const v = valsIn(body.values);
       if (body.id == null || body.id === "") {
         const p = await paperAssessment(tx, ws, body.paper_id);
-        const rs = await resendOf(tx, ws, "diagManualSave", body.client_key, me.email);
-        if (rs.had) return { ok: true, again: true, id: Number(rs.had) };
-        const [a] = await tx`insert into assess.attempts (assessment_id, taker_name, grade_at, class_name, status, source, test_date, submitted_at, grade_status, created_by, updated_by)
+        const rs = await resendOf(tx, ws, "diagManualSave", body.client_key, me.email, body.was_keys);
+        // 답을 못 받고 점수를 고쳐 보냈으면 앞서 들어간 기록을 고친다(같은 시험지의 것만). 그사이 지운 기록이면 새로 만든다
+        const [old] = rs.had ? await tx`select ver from assess.attempts where id = ${Number(rs.had)} and assessment_id = ${p.assessment_id} and deleted_at is null for update` : [];
+        if (old && !rs.fix) return { ok: true, again: true, id: Number(rs.had) };
+        if (old) sameAsSent(old.ver, rs);
+        const [a] = old ? await tx`update assess.attempts set taker_name = ${v.taker_name}, grade_at = ${v.grade || null}, class_name = ${v.class_name}, test_date = ${v.test_date}::date,
+          updated_by = ${me.email}, updated_at = now() where id = ${Number(rs.had)} returning id::int as id` : await tx`insert into assess.attempts (assessment_id, taker_name, grade_at, class_name, status, source, test_date, submitted_at, grade_status, created_by, updated_by)
           values (${p.assessment_id}, ${v.taker_name}, ${v.grade || null}, ${v.class_name}, 'submitted', 'manual', ${v.test_date}::date, now(), 'confirmed', ${me.email}, ${me.email})
           returning id::int as id`;
         await writeScores(tx, a.id as number, p, v, me.email);
-        await tx`update assess.attempts set grade_status = 'confirmed' where id = ${a.id}`;
-        await rs.keep(a.id as number);
-        await log(tx, me.email, "진단 수동 입력", { id: a.id, paper_id: p.id, mode: v.mode }, ws, DIAG);
+        const [now] = await tx`update assess.attempts set grade_status = 'confirmed' where id = ${a.id} returning ver`;
+        await rs.keep(a.id as number, now.ver as number);
+        await log(tx, me.email, old ? "진단 수동 입력 고치기" : "진단 수동 입력", { id: a.id, paper_id: p.id, mode: v.mode }, ws, DIAG);
         return { ok: true, id: a.id };
       }
       const a = await attemptOf(tx, ws, body.id, true);
