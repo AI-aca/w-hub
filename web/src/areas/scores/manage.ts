@@ -10,6 +10,7 @@ import { readXlsx } from "../../shared/core/xlsx_read";
 import { ask, busyFlag, dt, dtcell, errMsg, personName, toast } from "../../shared/ui/ui";
 import { filePick } from "../../shared/ui/file_pick";
 import { qtip } from "../../shared/ui/qtip";
+import { refused } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { calcOf, type ExamRow, loadList, M, nameIn, type Sheet, visible } from "./state";
@@ -70,6 +71,16 @@ async function addFiles(app: App, files: File[]): Promise<void> {
     if (x.p) await check(app, x);
   }
 }
+/** 답을 못 받은 가져오기가 들어갔는가: 지금 서버 것으로 미리 보기를 다시 받아 본다. true = 시험이 바뀌었고 이 파일에서 더 넣을 것이 없음 · false = 시험이 그대로 · null = 모름 */
+async function landed(x: Pend, c: Check): Promise<boolean | null> {
+  let r: Check;
+  try { r = await api<Check>("mockImportCheck", payload(x)); } catch { return null; }
+  if (r.exists === c.exists && r.ver === c.ver && r.revs?.math === c.revs?.math && r.revs?.sci === c.revs?.sci) return false;
+  return r.changes === 0 && !r.new_takers && !r.errors.length ? true : null;
+}
+/** 답을 못 받고 멈춘 까닭(다시 확인한 대로만 말한다) */
+const LOST = { none: "답을 받지 못해 다시 확인했더니 그 파일은 아직 들어간 것이 없습니다. 아래 미리 보기를 확인한 뒤 다시 실행하세요.",
+  unsure: "답을 받지 못했고, 그 파일이 들어갔는지 확인하지 못했습니다. 연결된 뒤 이 화면을 새로 고쳐 시험 목록을 먼저 보세요." };
 const ready = (x: Pend) => !!x.p && !!x.check?.ok && !x.check.errors.length && !x.done;
 
 async function run(app: App): Promise<void> {
@@ -83,17 +94,25 @@ async function run(app: App): Promise<void> {
   if (!(await ask("가져오기 실행", miss.length ? html`<p style="margin-top:0">${msg}</p><p><b>${lostSum(miss.map((m) => m.o))}</b>(이미 점수가 있는 칸은 그 점수 그대로). 점수로 넣으려면 [취소]한 뒤 엑셀을 고쳐 다시 고르세요.</p>
     <div class="note" style="max-height:200px;overflow:auto">${miss.map((m) => html`<div>${ok.length > 1 ? `${m.file} · ` : ""}${oddText(m.o)}</div>`)}</div>` : msg, miss.length ? "그래도 가져오기" : "가져오기"))) return;
   P.running = true; app.redraw();
-  let n = 0;
+  let n = 0, why = "";
   try {
     for (const x of ok) {
       const c = x.check!;
-      const r = await api<{ changed: number; exam_id: number; about?: string[] }>("mockImport", { ...payload(x), expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } });
-      x.done = `넣음: 바뀐 칸 ${r.changed}개`; x.about = r.about; n++;
+      try {
+        const r = await api<{ changed: number; exam_id: number; about?: string[] }>("mockImport", { ...payload(x), expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } });
+        x.done = `넣음: 바뀐 칸 ${r.changed}개`; x.about = r.about;
+      } catch (e) {
+        if (refused(e)) throw e;
+        const got = await landed(x, c); // 답만 끊겼을 수 있다 — 넣지 않았다고 말하기 전에 서버에서 다시 읽는다
+        if (!got) { why = got === false ? LOST.none : LOST.unsure; throw e; }
+        x.done = `넣음: 바뀐 칸 ${c.changes ?? 0}개(답이 끊겨 다시 확인함)`;
+      }
+      n++;
       app.redraw();
     }
     toast(`${n}개 파일을 가져왔습니다.`, "ok");
   } catch (e) {
-    toast(`${n}개 파일까지 넣고 멈췄습니다(그 파일은 아무것도 넣지 않음): ${errMsg(e)}`, "bad");
+    toast(why ? `${n}개 파일까지 넣고 멈췄습니다. ${why}` : `${n}개 파일까지 넣고 멈췄습니다(그 파일은 아무것도 넣지 않음): ${errMsg(e)}`, "bad");
   } finally {
     P.running = false;
     await loadList(app);

@@ -13,6 +13,7 @@ import { checkScore, R9 } from "../../lib/mock_calc.ts";
 import { bump, type Exam, examOf, examTags, MOCK_GRADES, sheetOut, takerGrades, type Subj } from "../../lib/mock_data.ts";
 import { trackList, tracksOf } from "../../lib/student_tracks.ts";
 import { setLog } from "../../lib/mock_setup.ts";
+import { wasIn } from "../../lib/mock_setcell.ts";
 import { isNamed, splitTag, squash } from "../../lib/name_find.ts";
 import { tagged } from "../../lib/same_name.ts";
 import { seenScores } from "../../lib/seen.ts";
@@ -143,7 +144,8 @@ export default [
         if (same(before, v)) continue;
         if (own && !ownArea(own, it.key, it.area)) { lock.push(`${it.no}번(${it.area || "영역 없음"})`); continue; }
         const from = x.from == null || x.from === "" ? null : Number(x.from);
-        if (!same(before, from)) { clash.push([t, `${it.no}번(지금 ${before ?? "빈칸"})`]); continue; }
+        // was = 이 화면이 앞서 보냈지만 답을 잃은 값들: 지금 값이 그것이면 다른 분이 바꾼 것이 아니다(답만 끊긴 뒤 고친 표를 다시 붙임)
+        if (!same(before, from) && !wasIn(x.was).some((w) => { const c = checkScore(w, Infinity); return c.ok && same(before, (c as { v: number | null }).v); })) { clash.push([t, `${it.no}번(지금 ${before ?? "빈칸"})`]); continue; }
         todo.push({ a: t.id, i: it.id, key: it.key, before, v });
       }
       const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? " …" : ""}`;
@@ -269,7 +271,7 @@ export default [
                             order by s.name, s.name_no limit 2000`;
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
       // 기본 목록 = 영재학교·과학고 등록(입시 관리·생기부 진단만 모두, Tracks.sci) ∪ 실전특강
-      const seen = rows.filter((r) => { const t = map.get(String(r.id)); return q !== "" || !!t?.sci || !!t?.special; });
+      const seen = rows.filter((r) => { const t = map.get(String(r.id)); return q !== "" || !!t?.sci || (!!t?.special && !t.paused); }); // 휴회만인 학생은 전처럼 이름으로 찾을 때만
       const tags = await examTags(tx, e.id, seen.map((r) => r.id as string));
       const out = seen.map((r) => ({ ...r, tag: tags[r.id as string] ?? "", tracks: trackList(map.get(String(r.id))) }))
         .filter((r) => !tag.parts || isNamed(q, r as unknown as Parameters<typeof isNamed>[1])); // 괄호까지 적었으면 그 학생만

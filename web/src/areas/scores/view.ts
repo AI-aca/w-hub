@@ -10,6 +10,8 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href, markQ, onlyHere, qChanged, replaceHash, withQ } from "../../shared/core/route";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
+import { refused } from "../../shared/ui/save_state";
 import { errMsg, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import { badNum } from "../../shared/ui/numguard";
 import { failHere } from "../../shared/ui/net";
@@ -163,7 +165,7 @@ function createDialog(app: App): void {
   const last = (y: number) => (M.list ?? []).filter((e) => e.school_year === y).sort((a, b) => b.round - a.round)[0];
   const next = (y: number) => (last(y)?.round ?? 0) + 1;
   // 같은 학년도에 앞 차수 시험이 있으면 복사 칸을 처음부터 켠다(모의고사 걷기 12-22, 총괄 결정 4) — 없으면 칸 자체가 없음
-  const f = { year, round: next(year), title: defaultTitle(app), copy: true, err: "", busy: false };
+  const f = { year, round: next(year), title: defaultTitle(app), copy: true, err: "", busy: false }, keys = lostKeys(sendKeys());
   openDialog("새 시험 만들기", (close, redraw) => { const prev = last(f.year); return html`<div class="db">
       <div class="frm">
         <label>학년도 <input class="sel" type="number" aria-label="학년도" .value=${String(year)} @input=${(e: Event) => { if (badNum(e)) return; f.year = Number((e.target as HTMLInputElement).value); f.round = next(f.year); redraw(); }}></label>
@@ -178,14 +180,15 @@ function createDialog(app: App): void {
     <div class="df"><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${f.busy} @click=${async () => {
         f.busy = true; redraw();
-        const here = onlyHere();
+        const here = onlyHere(), b = { school_year: f.year, round: f.round, title: f.title, copy_from: f.copy && prev ? prev.id : null };
         try {
-          const r = await api<{ id: number; about?: string[]; odd?: boolean }>("mockCreate", { school_year: f.year, round: f.round, title: f.title, copy_from: f.copy && prev ? prev.id : null });
+          const r = await api<{ id: number; about?: string[]; odd?: boolean }>("mockCreate", { ...b, ...keys.of(b) });
+          keys.done(b);
           close();
           const moved = here(() => { M.year = f.year; go(app.ws, "mock", String(r.id), "settings"); }); // 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
           const about = r.about?.length ? ` ${r.about.join(" ")}` : ""; // 앞 차수를 복사한 시험: 환산 만점이 몇 점인지. 200 이 아니거나 영역이 빈 문항이 있으면 닫을 때까지 둔다
           toast((moved ? `시험을 만들었습니다.${about ? "" : " 문항 구성을 입력하세요."}` : `${f.year}학년도 ${f.round}차 시험을 만들었습니다.${about ? "" : " 문항 구성은 [모의고사 설정]에서 입력하세요."}`) + about, "ok", { keep: !!r.odd });
           await loadList(app);
-        } catch (e) { f.err = errMsg(e); f.busy = false; redraw(); }
+        } catch (e) { keys.lost(b, refused(e)); f.err = errMsg(e); f.busy = false; redraw(); if (refused(e)) void loadList(app); } // 막힌 까닭(이미 있는 차수 등)이 목록에서도 보이게
       }}>만들기</button></div>`; }, { leave: savingLeave(() => f.busy), lock: () => f.busy });
 }

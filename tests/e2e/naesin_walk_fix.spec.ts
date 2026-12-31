@@ -7,12 +7,13 @@ import { execFileSync } from "node:child_process";
 import { expect as baseExpect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial", timeout: 90_000 });
 test.beforeAll(resetDb);
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const S: J = {};
 const call = (rq: APIRequestContext, ws: string, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, ws);
 const SCH = "가상갈래중", HIGH = "가상갈래고";

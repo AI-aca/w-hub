@@ -3,10 +3,11 @@ import { type Follow, followText } from "../../shell/record_follow";
 import { api } from "../../shared/core/api";
 import { myNextVer } from "../../shared/core/ver";
 import { syncGuard } from "../../shared/ui/cell_queue";
-import { toast } from "../../shared/ui/ui";
+import { ask, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { type Cell, S, type Session, type Slot, staffName, subjName, type TermData, termDirty } from "./state";
 import { conflictAsk, isCode, saveErr, saveOnce } from "./log";
+import { marksHeld } from "./tt_marks";
 
 /** 담당 선생님이 선생님이 정해지지 않은 칸(빈칸 포함)에 넣으려 할 때: 무엇이 안 되고 누가 넣는지(총괄 결정 12-29). 첫 문장은 서버 글 그대로 — 달라지면 실패 띠(net.ts)가 같은 까닭을 또 띄운다. 다른 선생님 칸은 saveErr 의 글 그대로 */
 const EMPTY_CELL = "담당하신 반·과목의 칸만 고칠 수 있습니다. 이 칸은 관리 권한이 넣습니다. 실전특강 관리 선생님께 요청하세요.";
@@ -49,7 +50,7 @@ async function sendCell(app: App, kind: "slot" | "session", row: Row, classId: n
   // 창을 연 뒤 학기를 새로 받았으면 row 는 화면에서 빠진 옛 줄이다 — 저장한 값은 지금 화면의 그 줄에 얹는다(옛 줄에 얹으면 저장됐는데 화면은 옛 값)
   const live = (): Row => (S.termId === tid ? (kind === "slot" ? S.term?.slots : S.term?.sessions)?.find((x: Row) => x.id === row.id) : undefined) ?? row;
   const apply = (r: CellResp) => { const w = live(), v = r.conflict ? w.ver : myNextVer(w.ver, r.ver, r.prev_ver); gap ||= v !== r.ver && r.ver > w.ver; w.ver = v; w.cells = withCell(w.cells, classId, r.cell); cur = r.cell; termDirty.n++; app.redraw(); if (r.records) toast(followText(r.records).trim(), "ok"); }; // 칸이 바뀌면 주간 기록의 반 · 과목 목록도 다시 받게
-  let kept = false;
+  let kept = false, stop = false;
   try {
     await saveOnce(app, "timetable", async () => {
       if (!next) {
@@ -65,10 +66,16 @@ async function sendCell(app: App, kind: "slot" | "session", row: Row, classId: n
       }
       for (const k of FIELDS) {
         const want = k === "note" ? next.note.trim() : next[k];
-        let from: unknown = cur?.[k] ?? null;
+        let from: unknown = cur?.[k] ?? null, moved = false;
         if ((from ?? "") === (want ?? "")) continue;
         for (;;) {
-          const r = await api<CellResp>(action, { ...base, field: k, value: want, from });
+          let r: CellResp;
+          try { r = await api<CellResp>(action, { ...base, field: k, value: want, from, ...(moved ? { with_records: true } : {}) }); }
+          catch (e) { // 점수가 든 칸의 과목: 서버가 준 글로 한 번 묻는다. 과목이 첫 칸이라 [취소]면 아무것도 바뀌지 않는다
+            if (moved || !isCode(e, "ask_records")) throw e;
+            if (!(await ask("점수가 든 수업의 과목", errMsg(e), "과목 바꾸기"))) { stop = true; return { conflict: true }; }
+            moved = true; continue;
+          }
           apply(r);
           if (!r.conflict) break;
           const now = r.cell?.[k] ?? null;
@@ -80,9 +87,10 @@ async function sendCell(app: App, kind: "slot" | "session", row: Row, classId: n
       return kept ? { conflict: true } : { ok: true };
     }, !next);
   } catch (e) {
-    toast(isCode(e, "not_mine") && !cur?.staff_id ? EMPTY_CELL : saveErr(e), "bad");
+    if (!marksHeld(app, e, { session_id: row.id, class_id: classId })) toast(isCode(e, "not_mine") && !cur?.staff_id ? EMPTY_CELL : saveErr(e), "bad");
     return { ok: false, gap };
   }
+  if (stop) return { ok: false, gap }; // 고치던 창은 열어 둔다
   if (kept) toast(`${label}: 다른 분 값을 그대로 두었습니다.`);
   return { ok: true, gap };
 }

@@ -2,7 +2,7 @@
 //   ① 기본(규칙 줄이 없는 과정, 아래 RULES_DEF) = 지금 쓰시는 사이트 · 구성 정리 문서(원장님 결정 12-24, 항목 186): 모의 50 · 테스트 20 · 과제 10 · 출결 5 · 교재 5 · 태도 5 · 적극성 5,
 //      모의 = 과목마다, 적극성 = 발표 1회 5점, 테스트 = 위클리테스트 평균, 노트 미흡 1회 −2.
 //      빈 테스트 · 모의(등급이면 적극성도)는 빼고 남은 비율로 셈하고(빈 과제는 B — lib/week_default.ts 가 셈 전에 채움. 그 수업에 아무 기록도 없으면 빼고 셈), 넣은 값이 하나도 없는 과목은 과목째 뺀다(발표 횟수는 비어도 0점).
-//   ② 엑셀 기록표 방식(sheetWay — 셈 방식 셋이 모두 avg · grade · review) = 원장님 기록표(화면 짜임 '실전특강' 7절, D1~D10): 빈 항목은 0점. 시험 대조 = tests/server/class_sheet_compare_test.ts.
+//   ② 엑셀 기록표 방식(sheetWay — 셈 방식 셋이 모두 avg · grade · review) = 원장님 기록표(화면 짜임 '실전특강' 7절, D1~D10): 빈 항목은 0점(테스트 · 과제는 아님, 아래). 시험 대조 = tests/server/class_sheet_compare_test.ts.
 // 학생 × 과목마다 항목 점수를 내고 비율(평가 설정에서 바꿈)로 더한다.
 //   출결 = max(0, 100 − 5×결석 수업 − 2×지각 수업) · 교재 = max(0, 100 − 5×미지참 수업) — 수업마다 셈(한 주에 같은 과목 수업이 둘이고 둘 다 결석이면 두 번. 원장님 결정 12-28) · 태도 = max(0, 100 − 3×지적 횟수)(총괄 결정 12-20 — 짜임 8-2 D3 '한 주 한 과목 1회'를 바꿈)
 //   과제 = 넣은 칸의 A5·B3·C1·D0 평균 × 20 · 적극성 = 넣은 칸의 0~5점(전에 든 A5·B3·C1) 평균 × 20(D1) · 테스트 = 그 과목 복습 테스트(class.review_scores, D2)와 수업마다 테스트 점수(records.test)를 한 번씩 같은 무게로 평균(원장님 답 12-31)
@@ -11,7 +11,8 @@
 // 과정 설정 셈 방식(총괄 결정 12-19): mock_mode subject = 과목마다 그 과목 칸(모의고사 과목 칸 이름 = 과목 이름) 원점수 ÷ 만점 × 100 의 본 회 평균,
 //   act_mode count = 발표 횟수(records.act) × 5, 최대 100, test_mode week = 수업마다 테스트 칸(records.test, 0~100) 가운데 넣은 칸 평균(빈칸 = 안 봄 — 평균에서 뺌).
 //   과제 환산은 평가 설정 hw_scale(기본 A 100 · B 60 · C 20 · D 0 = 기록표 A5 · B3 · C1 × 20).
-//   **빈 항목은 0점**(② 에서만, 과제는 석차에 드는 학생이면 B — 총괄 결정 01-01 — D6, 기록표 IFERROR(...,0)). '빼기' 표시한 회(복습 테스트 회·시험 회)는 평균에서 빼고, 남는 회가 없으면 0점(기록표 '2차만 반영' =AF 와 같음).
+//   **빈 항목은 0점**(② 에서만 — D6, 기록표 IFERROR(...,0)). 둘은 다르다: 과제는 석차에 드는 학생이면 B(총괄 결정 01-01), 테스트는 그 과목에 본 점수가 하나도 없으면 0점이 아니라 그 몫을 빼고 남은 비율로(①과 같음, 원장님 12-31 '아예 안 본 것으로', 총괄 결정 01-01 — 기록표와 일부러 다름).
+//   '빼기' 표시한 회(복습 테스트 회·시험 회)는 평균에서 뺀다. 남는 테스트가 없으면 안 본 것과 같다.
 //   비율 합이 100 이 아니면(설정에서 바꾼 경우) 넣은 비율 합으로 나눠 100점 기준으로 맞춘다.
 //   결석 5 · 지각 2 · 교재 5 · 태도 3 · 발표 5 는 기본값이고 과정 · 학기마다 바꿀 수 있다(points, 0048).
 //   노트 감점 = 설정값 × 노트 미흡 횟수(기록표에 없음 — 기본 2).
@@ -21,7 +22,7 @@
 
 import { R9, rankAmong as rankOf } from "./round1.ts";
 import { CAR_FILLED, FILLED, REV_FILLED } from "./week_has.ts";
-import { actPoint, actScore, hwScore, reviewScore, seenScore } from "./week_score.ts";
+import { actPoint, actScore, hwScore, reviewScore } from "./week_score.ts";
 
 /** 규칙 줄(class.rules)이 없는 과정의 기본값 = 구성 정리 문서(항목 186). 줄은 평가 설정에서 [저장]할 때 모든 칸을 적어 생긴다(DB 칸 기본값은 옛 값이지만 쓰이지 않음) */
 export const RULES_DEF = {
@@ -34,7 +35,7 @@ export function pointsOf(p: unknown): Points {
   return Object.fromEntries(Object.entries(RULES_DEF.points).map(([k, d]) => [k, o[k] == null || o[k] === "" ? d : Number(o[k])])) as Points;
 }
 export type Points = typeof RULES_DEF.points;
-/** 셈 방식 셋이 모두 엑셀 기록표 방식인가(빈 항목 0점). 하나라도 바꾸면 빈 항목은 빼고 셈한다 */
+/** 셈 방식 셋이 모두 엑셀 기록표 방식인가(빈 발표 · 모의 0점). 하나라도 바꾸면 빈 항목은 빼고 셈한다. 본 점수가 없는 테스트는 어느 쪽이든 뺀다 */
 export const sheetWay = (r: { mock_mode?: string; act_mode?: string; test_mode?: string }): boolean => r.mock_mode !== "subject" && r.act_mode !== "count" && r.test_mode !== "week";
 
 /** 화면 · 리포트 글의 테스트 이름 */
@@ -56,7 +57,7 @@ export interface Rec {
   /** 기록 줄이 없어 기본값(과제 B)으로만 든 줄(lib/week_default.ts) — 점수에는 들지만 기록 수(nrec) · 기록 있음(noWeek)에는 세지 않는다 */
   auto?: boolean;
 }
-/** 복습 테스트 한 칸(점수 셈은 week_score.ts reviewScore — 적은 점수만, 비었거나 전에 빼기 · 미응시로 둔 칸은 안 본 것, 셀 것이 없으면 0) */
+/** 복습 테스트 한 칸(점수 셈은 week_score.ts reviewScore — 적은 점수만, 비었거나 전에 빼기 · 미응시로 둔 칸은 안 본 것, 셀 것이 없으면 null) */
 export interface Review { student_id: string; subject_id: number; no: number; score: number | null; state: string }
 /** 시험 회차의 학생 값(lib/exam_calc.ts examOf): 'skip' = 빼기 회, null = 안 본 회 */
 export interface ExamIn { rounds: number[]; of: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number>; even?: number } | "skip" | null;
@@ -83,7 +84,7 @@ export interface Comp {
   nt: number; ded: number; total: number; actN: number; behN: number;
   /** 옮겨 온 횟수(0 이 아닐 때만). 위 점수와 behN 에 이미 더해져 있다 */
   car?: { abs: number; late: number; book: number; beh: number };
-  /** 비율에서 뺀 항목(값이 없는 항목). 엑셀 기록표 방식에서는 늘 빈 목록 */
+  /** 비율에서 뺀 항목(값이 없는 항목). 엑셀 기록표 방식에서는 본 점수가 없는 테스트와, 학기에 시험이 없을 때의 모의뿐 */
   off: string[];
 }
 /** round = 시험 회차 번호. math·sci = 그 회 수학·과학 백분율, comp = 환산(200). part = 빈 칸(미응시·빈칸) 이름 */
@@ -210,10 +211,9 @@ export function evaluate(inp: Input) {
       const book = a.bookBy.size + (car?.book ?? 0), beh = a.beh + (car?.beh ?? 0);
       const rv = rev.get(`${s.student_id}|${sb.id}`) ?? [];
       const rvs = [...[...rv].sort((x, y) => x.no - y.no).map((x) => ({ score: x.score == null ? null : Number(x.score), state: x.state })), ...a.tests.map((score) => ({ score, state: "응시" }))];
-      const rvAny = rvs.some((x) => seenScore(x) != null), rvScore = reviewScore(rvs); // 안 봄 · 없음 = 0(기록표 '2차만 반영' =AF 빈칸 = 0)
-      const testV = byWeek ? mean(a.tests) : sheet || rvAny ? rvScore : null;
+      const testV = byWeek ? mean(a.tests) : reviewScore(rvs), rvAny = !byWeek && testV != null; // 본 점수가 하나도 없으면 null = 그 몫을 뺌
       const subMock = bySubj ? mean(nums(areaBy.map((x) => x[sb.name] ?? null))) : null;
-      if (!sheet && !a.any && !(byWeek ? false : rvAny) && subMock == null) continue; // 이 과목에 넣은 값이 하나도 없음 — 과목째 뺌(옛 판과 같음)
+      if (!sheet && !a.any && !rvAny && subMock == null) continue; // 이 과목에 넣은 값이 하나도 없음 — 과목째 뺌(옛 판과 같음)
       const c: Comp = {
         attendance: Math.max(0, 100 - pt.abs * abs - pt.late * late), textbook: Math.max(0, 100 - pt.book * book), attitude: Math.max(0, 100 - pt.beh * beh) /* 태도 지적은 횟수대로(원장님 확정 12-20 — 2회면 6점) */,
         homework: sheet ? hwScore(bOnce(a.hw), rules.hw_scale) : a.hw.length ? hwScore(a.hw, rules.hw_scale) : null, activity: byCount ? Math.min(100, pt.act * a.actCnt) : sheet || a.act.length ? actScore(a.act) : null, test: testV,
@@ -237,7 +237,7 @@ export function evaluate(inp: Input) {
       const ar = sb.category === MATH ? "m" : sb.category === SCI ? "s" : null;
       if (ar === "m") r.ntM += a.nt; else if (ar === "s") r.ntS += a.nt;
       if (ar) for (const [wk, k] of a.ntBy) r.ntBy[ar][wk] = (r.ntBy[ar][wk] ?? 0) + k;
-      att.push(c.attendance); if (a.hw.length || (sheet && recN.has(s.student_id))) hw.push(c.homework!); if (byWeek ? a.tests.length > 0 : rvAny) test.push(testV ?? 0); if (sheet || c.activity != null) act.push(c.activity ?? 0);
+      att.push(c.attendance); if (a.hw.length || (sheet && recN.has(s.student_id))) hw.push(c.homework!); if (testV != null) test.push(testV); if (sheet || c.activity != null) act.push(c.activity ?? 0);
     }
     r.note = r.ntM + r.ntS;
     r.agg.att = mean(att); r.agg.hw = mean(hw); r.agg.test = mean(test); r.agg.act = mean(act) ?? 0;

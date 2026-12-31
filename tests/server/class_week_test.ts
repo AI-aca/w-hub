@@ -132,7 +132,7 @@ Deno.test({ name: "내 칸 · 고칠 수 있음: 담당 강사 · 원장 · 열�
 
 Deno.test({ name: "항목별(weekItemGrid): 학생 × 주차 · 그 주 그 반이었는가 · 휴회 · 학기 점수 = 평가 계산 · 복습 차수", ...opts, fn: async () => {
   eq((await sheet("viewer", I.A, I.w1)).modes, { act: "count", test: "week", hw_scale: { A: 100, B: 60, C: 20, D: 0 }, act_pt: 5, own: false }, "규칙 줄이 없는 과정의 기본 = 발표 횟수 · 위클리테스트(항목 186)");
-  // 아래는 등급 · 복습 테스트 칸의 시험 — 과정 설정에 엑셀 기록표 방식을 적어 둔다(빈 항목 0점)
+  // 아래는 등급 · 복습 테스트 칸의 시험 — 과정 설정에 엑셀 기록표 방식을 적어 둔다(빈 발표 · 모의 0점)
   const d0 = ok200(await W("owner", "rulesGet", { course_id: I.course })).rules;
   ok200(await W("owner", "rulesSave", { course_id: I.course, ...d0, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, note_penalty: 0, mock_mode: "avg", act_mode: "grade", test_mode: "review" }));
   const g = await grid("act_g");
@@ -450,7 +450,7 @@ Deno.test({ name: "넣었다가 모두 비운 학생 = 아무것도 안 넣은 �
   await rv(80);
   deepStrictEqual(await use(ways[0]), before[0], "week: 복습 점수만으로는 기록 없음");
   const only = await use(ways[1]);
-  deepStrictEqual([only.rank > 0, only.comp.homework, only.comp.test, Math.round(only.final * 10) / 10], [true, d0.hw_scale.B, 80, 60], "review: 전에는 46.2점 — 대수와 기록 없는 기하의 빈 과제가 0 이었음");
+  deepStrictEqual([only.rank > 0, only.comp.homework, only.comp.test, Math.round(only.final * 10) / 10], [true, d0.hw_scale.B, 80, 73.9], "review: 대수 49 ÷ 65 = 75.4 · 테스트를 안 본 기하 29 ÷ 40 = 72.5");
   ok200(await rec("owner", I.s1, I.B, side, "att", ""));
   deepStrictEqual((await me()).final, only.final, "그 반에 주간 기록이 한 수업도 없어도 과제 B 한 번으로 셈");
   ok200(await rec("owner", I.s1, I.B, side, "att", "출석"));

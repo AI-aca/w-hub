@@ -8,17 +8,19 @@ import { type Follow, followText } from "../../shell/record_follow";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { josa } from "../../shared/core/josa";
-import { sendKeys } from "../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { ask, busyFlag, errMsg, mdw, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
+import { refused } from "../../shared/ui/save_state";
 import { badNum } from "../../shared/ui/numguard";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { type Cell, classes, className, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD, badTimes } from "./state";
 import { saveCell } from "./tt_cell";
+import { marksHeld } from "./tt_marks";
 import { rowBase } from "./rowbase";
 import { clearOk, delWhat, moveOk } from "./own_ask";
 import { classCond, condRow, setupGo, termGo } from "./cond";
@@ -98,7 +100,7 @@ function editCell(app: App, title: string, cur: Cell | undefined, classId: numbe
  *  그때는 창을 닫고 새로 받은 표를 보이며 까닭을 알린다 — 창은 옛 줄을 보이고 있어 남겨 두면 못 본 채 다시 누르게 됨 */
 async function delRow(app: App, action: "slotDelete" | "sessionDelete", id: number, ver: number | undefined, run: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined>, close: () => void): Promise<void> {
   const stale = (e: unknown): boolean => {
-    if (!isCode(e, "conflict")) return false;
+    if (!isCode(e, "conflict")) return marksHeld(app, e, { session_id: id }); // 전에 둔 미응시 · 빼기 표시가 막음
     close(); toast(errMsg(e), "bad"); // 곧바로(표를 새로 받기 전에) 알린다 — 늦으면 맨 위 실패 띠(net.ts 0.3초)가 같은 글을 또 알림
     return true;
   };
@@ -110,8 +112,8 @@ const BAD_T = html`<div class="note bad nw" data-bad-time>끝 시각이 이름</
 function editSlot(app: App, s: Slot | null): void {
   const f = { weekday: s?.weekday ?? 6, start_t: s?.start_t ?? "", end_t: s?.end_t ?? "" };
   const bad = () => badTimes(f.start_t, f.end_t);
-  const sv = busyFlag(), base = rowBase(s, f, (id) => S.term?.slots.find((x) => x.id === id));
-  const told = (redraw: () => void) => (e: unknown) => { const h = base.hit(e); if (h) redraw(); return h; };
+  const sv = busyFlag(), base = rowBase(s, f, (id) => S.term?.slots.find((x) => x.id === id)), keys = lostKeys(KEYS);
+  const told = (redraw: () => void, b: unknown) => (e: unknown) => { if (!s) keys.lost(b, refused(e)); const h = base.hit(e); if (h) redraw(); return h; };
   openDialog(s ? "시간대 고치기" : "시간대 추가", (close, redraw) => html`<div class="db">${base.box((x) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`)}<div class="form">
     <label class="fld"><span>요일</span><select @change=${(e: Event) => { f.weekday = Number((e.target as HTMLSelectElement).value); }}>
       ${ORDER.map((d) => html`<option value=${String(d)} .selected=${live(d === f.weekday)}>${WD[d]}요일</option>`)}</select></label><div></div>
@@ -125,7 +127,7 @@ function editSlot(app: App, s: Slot | null): void {
       const r = base.row() ?? s, at = (x: { weekday: number; start_t: string; end_t: string }) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`;
       if (r && !await moveOk(app, at(r), at(f), r.cells)) return;
       const b = { id: s?.id, ver: base.row()?.ver, ...f, ...(s ? {} : { cells: [] }) }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠 — 칸은 따로 저장)
-      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", sent, told(redraw)))) { KEYS.done(b); close(); }
+      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, ...keys.of(b) }, "저장했습니다.", sent, told(redraw, b)))) { keys.done(b); close(); }
       else { base.settle(b.ver); redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }

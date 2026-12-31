@@ -3,6 +3,7 @@ import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -19,7 +20,7 @@ test.beforeAll(async ({ request }) => {
   resetDb();
   const { owner, me } = await seedBase(request);
   Object.assign(S, await seedNormal(request, owner, me));
-  S.year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+  S.year = calYear;
 });
 const go = async (page: Page, path: string) => {
   await page.goto(`/#/${S.wsA}/${path}`);

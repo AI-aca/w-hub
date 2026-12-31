@@ -123,6 +123,14 @@ Deno.test({ name: "준비: 가상 자료(과정 2 · 반 8 · 학생 160 · 회�
   // 12-31 기준값을 이 자료로 다시 만듦(원장님 답 12-31 — 빈 과제는 B · 결석이면 D · '미응시'는 0점이 아니라 안 본 것): 그 기본값을 자료에 글자로 넣고, 기준값은 고치기 전 코드(38d1aae36)가 이 자료에서 낸 응답으로 만들었다.
   //   통과하면 기본값 말고는 어떤 셈도 달라지지 않은 것이다. 빈칸 그대로의 셈이 글자로 넣은 것과 같은지는 weekly_eval_test · class_week_test 가 지킨다
   await sql`delete from class.review_scores where state = '미응시'`;
+  // 01-01 기준값을 이 자료로 다시 만듦(원장님 말씀 12-31 — 본 점수가 하나도 없는 테스트는 0점이 아니라 그 몫을 뺌): 학생 × 과목마다 본 복습 점수가 하나는 있게 채우고, 기준값은 고치기 전 코드(42719ab2a)가 이 자료에서 낸 응답으로 만들었다.
+  //   통과하면 테스트가 하나라도 있는 학생의 셈은 한 글자도 달라지지 않은 것이다. 하나도 없는 학생의 셈은 weekly_eval_test · class_review_test 가 지킨다
+  await sql`update class.review_scores v set score = coalesce(v.score, 55), state = '응시' from class.terms t left join class.rules u on u.course_id = t.course_id where t.id = v.term_id and coalesce(u.test_mode, 'week') = 'review'
+    and v.no = (select min(x.no) from class.review_scores x where x.term_id = v.term_id and x.subject_id = v.subject_id and x.student_id = v.student_id)
+    and not exists (select 1 from class.review_scores x where x.term_id = v.term_id and x.subject_id = v.subject_id and x.student_id = v.student_id and x.state = '응시' and x.score is not null)`;
+  await sql`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, updated_by) select t.id, b.id, e.student_id, 1, 55, '응시', e.class_id, '' from class.terms t join class.subjects b on b.course_id = t.course_id
+    join class.enrollments e on e.course_id = t.course_id left join class.rules u on u.course_id = t.course_id where coalesce(u.test_mode, 'week') = 'review'
+    and not exists (select 1 from class.review_scores x where x.term_id = t.id and x.subject_id = b.id and x.student_id = e.student_id)`;
   for (const [i, course] of w.courses.entries()) {
     const mem = await sql.begin(async (tx) => await membersOf(tx as never, course));
     const cells = await sql`select s.id::int as s, s.on_date::text as d, c.class_id::int as c from class.sessions s join class.session_cells c on c.session_id = s.id where s.term_id = ${w.terms[i]} and exists (select 1 from class.records r where r.session_id = s.id and r.class_id = c.class_id) order by 1, 3`;
@@ -219,6 +227,21 @@ Deno.test({ name: "계산 고정: 지금 화면이 쓰는 조회의 응답이 �
   eq(Object.keys(got).sort(), Object.keys(want).sort(), "고정한 조회 목록이 같음");
   const diff = Object.keys(want).filter((k) => want[k] !== got[k]);
   eq(diff, [], `응답이 달라진 조회: ${diff.join(", ")}`);
+}});
+
+Deno.test({ name: "학생 화면 [실전특강] 탭의 평가 = 평가 화면의 그 학생 줄 · '최근 모의고사 N번'의 N = 그 학생이 본 회 수(값 대조 2026-12-31)", ...opts, fn: async () => {
+  let seen = 0, fewer = 0;
+  for (const cls of w.classes[0]) {
+    const kids = (await W("owner", "evalClass", { term_id: w.terms[0], class_id: cls })).json.rows as J[];
+    for (const k of kids.slice(0, 12)) {
+      const c = ((await W("owner", "studentClass", { id: k.student_id })).json.courses as J[]).find((x) => x.class_id === cls && x.weekly?.eval);
+      if (!c) continue; // 기록이 없는 학생은 평가가 없음
+      const d = (await W("owner", "evalClass", { term_id: c.term_id, class_id: cls })).json, me = d.rows.find((x: J) => x.student_id === k.student_id), e = c.weekly.eval;
+      eq([e.final, e.rank, e.math, e.sci, e.mock_recent, e.mock_n], [me.final, me.rank, me.math, me.sci, me.mockRecent, me.trend.length], `${cls} ${k.student_id}`);
+      seen++; if (me.trend.length < d.rounds.filter((x: J) => x.has).length) fewer++;
+    }
+  }
+  ok(seen > 5 && fewer > 0, `반보다 적게 본 학생이 있어야 뜻이 있다: 본 학생 ${seen} · 적게 본 학생 ${fewer}`);
 }});
 
 Deno.test({ name: "리포트 기간(0044): 3회씩과 같은 기간을 저장해도 리포트 · 집중관리 응답이 고치기 전과 같음 · 저장본을 지우면 처음으로", ...opts, fn: async () => {
