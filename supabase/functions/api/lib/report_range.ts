@@ -6,7 +6,7 @@ import type { Tx } from "./db.ts";
 import { type MockData, mocksLoad, type TermMock } from "./class_mock.ts";
 import { type Session, weeksOf } from "./weekly_eval.ts";
 import { kstToday } from "./week_score.ts";
-import { classOn, membersOf, stay } from "./class_on.ts";
+import { classOn, keepOf, lostKid, membersOf } from "./class_on.ts";
 import { trackOf } from "./class_track.ts";
 import { fail } from "./util.ts";
 
@@ -62,12 +62,12 @@ export async function setsOf(tx: Tx, termIds: number[], gone = false): Promise<S
 /** 이 리포트를 받는 학생인가(cls = 보는 날의 반). 만들 때 정한 명단이 있으면 대상이 전체 · 반이어도 그 명단만 */
 export const inTarget = (s: RSet, sid: string, cls: number | null): boolean => cls != null && (s.class_on ? s.student_ids.includes(sid) : s.target === "all" || (s.target === "class" ? s.class_ids.includes(cls) : s.student_ids.includes(sid)));
 
-/** 리포트를 받는 학생과 그 날의 반. on = 그 날 수강 중 · 휴회인 학생 모두(만들 때 고르는 자리), of = 만든 리포트 하나의 학생(만든 뒤 그만둔 학생도 남는다) */
+/** 리포트를 받는 학생과 그 날의 반. on = 그 날 수강 중 · 휴회인 학생 모두(만들 때 고르는 자리 — 그 날 뒤에 그만둔 학생도), of = 만든 리포트 하나의 학생(만든 뒤 그만둔 학생도 남는다) */
 export async function kidsOf(tx: Tx, courseId: number) {
   const mem = await membersOf(tx, courseId), tr = trackOf(mem);
-  const on = [...mem].filter(([, m]) => m.e.status === "active" || m.e.status === "paused").map(([sid]) => sid);
+  const on = [...mem].filter(([, m]) => !lostKid(m)).map(([sid]) => sid);
   const at = (day: string) => on.map((sid) => ({ sid, cls: tr.classOn(sid, day) }));
-  const was = (sid: string, day: string) => { const m = mem.get(sid); return m ? classOn(stay(m.e), m.moves, day) : null; };
+  const was = (sid: string, day: string) => { const m = mem.get(sid); return m ? classOn(keepOf(m.e), m.moves, day) : null; };
   return { on: at, of: (s: RSet, day: string) => (s.class_on ? s.student_ids.map((sid) => ({ sid, cls: was(sid, day) })) : at(day)).filter((x) => inTarget(s, x.sid, x.cls)) };
 }
 
