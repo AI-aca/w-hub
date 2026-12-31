@@ -113,7 +113,7 @@ for (const [ws, view, g, e, name] of [["weiz", "qstats", 0, "1-중간", "A_출�
         for (const width of [1707, 1280, 390]) {
           await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(400);
           const at = `${width}${wide ? " 넓은 글꼴" : ""}`;
-          const m = await page.locator(".head .hrow").evaluate((h) => ({ btns: [...h.querySelectorAll(".pbtns .btn")].map((x) => { const r = x.getBoundingClientRect(); return { x: r.left, end: r.right, y: Math.round(r.top) }; }),
+          const m = await page.locator(".head .hrow").evaluate((h) => ({ btns: [...h.querySelectorAll("button")].filter((x) => ["보기·인쇄", "PDF로 저장", "이미지로 저장"].includes(x.textContent!.trim())).map((x) => { const r = x.getBoundingClientRect(); return { x: r.left, end: r.right, y: Math.round(r.top) }; }),
             title: h.querySelector("h1")!.getBoundingClientRect().bottom, head: document.querySelector("main.main > .content")!.getBoundingClientRect().top - h.getBoundingClientRect().top }));
           console.log(`${pr} ${at}: 머리 ${Math.round(m.head)}px`);
           expect(new Set(m.btns.map((x) => x.y)).size, `${at}: 단추가 한 줄`).toBe(1);

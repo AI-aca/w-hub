@@ -430,10 +430,11 @@ dialog .dh h2{word-break:keep-all;overflow-wrap:break-word}
   .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>.hacts{order:6;flex:1 1 0;margin-left:0}
   .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>:is(.btn.pri,:has(>.btn.pri)){order:7;margin-left:auto}
   .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>.hsave{margin-left:auto}
-  /* 종이 단추 묶음([보기·인쇄] · [PDF로 저장] · [이미지로 저장]): 휴대폰에서도 한 줄에 그 차례로. 함께 있는 보조 단추 줄이 가장 넓은 단추만큼도 못 들면 묶음이 다음 줄로 */
+  /* 종이 단추 묶음([보기·인쇄] · [PDF로 저장] · [이미지로 저장]): 휴대폰에서도 한 줄에 그 차례로 */
   .hrow>.pbtns{display:flex;flex:none;flex-wrap:wrap;justify-content:flex-end;gap:var(--sp-2);max-width:100%;margin-left:auto}
   .hrow>.pbtns>.btn.pri{margin-left:0}
-  .hrow:has(>.hctr):has(.btn.pri):has(>.hacts)>.hacts:has(~.pbtns){flex-basis:var(--hacts-min,auto)}
+  .hrow>.hacts>.btn.pri{margin-left:0}
+  .hrow>.hacts>:has(~.btn.pri){order:1} /* 단추가 많아 주 단추까지 이 줄에 둔 화면(문항 리포트): 주 단추와 그 뒤 단추가 먼저 보이게 */
   /* 보조 단추 없는 머리: 빈 칸(.sp)이 줄 사이 틈(--sp-3)을 하나 더 먹어 들어갈 단추도 다음 줄로 밀었다 — 빈 칸을 빼고 오른쪽 밀기는 margin-left:auto 로 */
   .hrow:not(:has(>.hacts))>.sp{display:none}
   .hrow:not(:has(>.hacts))>.hsave{margin-left:auto}

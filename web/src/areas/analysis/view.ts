@@ -112,8 +112,9 @@ function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult)
     // 저장 표시는 내신 성적 입력 · 모의고사와 같은 자리(머리 단추들 바로 앞 — 요구 12). 문항 입력은 표시가 없을 때도 그 자리를 비워 둔다: 표시가 뜨는 순간 단추가 밀리거나 둘째 줄로 꺾이지 않게(전에는 그 때문에 표 위 줄에 두었음 — msg_8d4680aa2bfc)
     save: tab === "settings" && adm ? settingsSave(app) : inputOk && ed && !inReview() ? html`${paperSave(app)}` : undefined,
     // 문항 입력의 주된 일 = [시험지 사진·PDF 올려 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)
-    primary: tab === "report" && isPicked ? reportPrimary(app) : tab === "stats" && A.subject ? statsActions(app) : aiOn ? aiButton(app) : undefined,
-    actions: html`${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}${inputLog}`,
+    // 문항 리포트는 단추가 넷 · 다섯이라 모두 보조 단추 줄에: 넓은 화면은 맨 뒤 셋, 휴대폰은 한 줄을 밀어서 보고 [보기·인쇄]가 맨 앞(frame.css) — 줄을 나누면 머리가 200px 를 넘음
+    primary: tab === "stats" && A.subject ? statsActions(app) : aiOn ? aiButton(app) : undefined,
+    actions: html`${tab === "report" && isPicked ? reportActions(app) : nothing}${toStats}${inputActions}${inputLog}${tab === "report" && isPicked ? reportPrimary(app) : nothing}`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${why ?? nothing}${t}</div>`;
   if (tab === "settings") return body(adm ? settingsMain(app)
