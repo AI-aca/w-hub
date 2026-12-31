@@ -48,12 +48,11 @@ function basic(app: App, s: Sheet): TemplateResult {
   const ok = !badRatios(e.conv).length, km = ok ? parseRatio(e.conv.math) : NaN, ks = ok ? parseRatio(e.conv.sci) : NaN, mk = sKey("exam", e.id, "memo"), was = SK.raw(mk, e.memo ?? ""), memo = SD.value(mk, was);
   return html`<div class="mk-cols">
     <div class="card"><div class="ch"><h3>기본 정보</h3></div><div class="cb frm">
-      ${f("school_year", "number")}${f("round", "number")}${f("title")}${f("date", "date")}${f("conv.math")}${f("conv.sci")}
+      ${f("school_year", "number")}${f("round", "number")}${f("title")}${f("date", "date")}${warnBox("year-out", [dayOut(e.school_year, e.date)])}${f("conv.math")}${f("conv.sci")}
       <label>메모${SK.why(mk)}<textarea ${grow()} class="cellta" aria-label="메모" aria-invalid=${heldInv(mk)} .value=${live(memo)} @input=${SD.input(mk)} @blur=${SD.blur(mk, was)}
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "memo", (ev.target as HTMLTextAreaElement).value, "메모")}></textarea></label>
       <div class="note">성적표 제목: [ ${e.school_year}학년도 영재학교 대비 ] ${e.title} [${e.round}차] 결과표</div>
       <div class="note">환산 만점: 수학 ${fmax(mt * km)} + 과학 ${fmax(st * ks)} = <b>${fmax(mt * km + st * ks)}</b>${mt + st ? nothing : html` <span class="chip warn">배점 없음</span>`}</div>
-      ${warnBox("year-out", [dayOut(e.school_year, e.date)])}
       ${none ? html`<div class="callout al-in" role="status" data-testid="area-none">${none}</div>` : nothing}
       ${full === FULL ? nothing : html`<div class="callout al-in" role="status" data-testid="full-odd"><span>이 시험의 환산 만점은 <b>${full}점</b>입니다. 보통은 ${FULL}점입니다(처음 값 수학 100 × 1.2 + 과학 120 × 2/3). 배점과 위의 환산 비율이 맞는지 확인하세요. 커트라인을 이미 넣은 시험은 비율을 고치면 환산 점수만 바뀌어 커트라인과 눈금이 어긋날 수 있습니다.</span></div>`}
     </div></div>

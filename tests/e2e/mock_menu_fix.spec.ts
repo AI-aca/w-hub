@@ -94,6 +94,7 @@ test("시행일의 해를 잘못 쳤다 고치면: 학년도 기간을 알리고
   await expect(out).toContainText("2028학년도는 2026년 9월 ~ 2027년 7월", LOAD);
   await expect.poll(grades, LOAD).toEqual(["2026-01-09", "중2", "중1", "중1"]);
   await expect(p.locator("#toasts > *")).toHaveCount(0, LOAD);
+  await p.setViewportSize({ width: 1280, height: 800 }); await expect(out, "1280 에서도 시행일을 고친 자리에서 바로 보임").toBeInViewport(); await p.setViewportSize({ width: 1707, height: 897 });
   await photo(p, "year_out");
   const t = (await c("mockGet", { id: S.day })).takers.find((x: J) => x.student_id === st[2]);
   await c("mockTakerSave", { id: S.day, attempt_id: t.id, ver: t.ver, grade: "초6" }); // 선생님이 고친 학년
@@ -132,8 +133,10 @@ test("같은 문항번호 · 같은 이름 커트라인 · 만점보다 큰 커�
   await expect(p.getByTestId("dup-math")).toContainText("수학 문항번호 2가 겹칩니다(2 · 3번째 줄)", LOAD);
   await expect(p.getByTestId("bad-cut")).toContainText("환산 만점 200점보다 큽니다");
   await expect(p.locator("#toasts > *")).toHaveCount(0, LOAD);
-  await photo(p, "bad_setup");
-  await p.getByRole("button", { name: /새 시험/ }).first().click();
+  for (const w of [1707, 1280] as const) { await p.setViewportSize({ width: w, height: w === 1707 ? 897 : 800 }); await p.getByTestId("bad-cut").evaluate((e) => e.scrollIntoView({ block: "center" })); await prPhoto(p, PR, `bad_setup_${w}`, w); }
+  await p.setViewportSize({ width: 1707, height: 897 });
+  await p.getByRole("link", { name: "시험 목록", exact: true }).click();
+  await p.locator(".head").getByRole("button", { name: "+ 새 시험 만들기" }).click(LOAD);
   const dlg = p.getByRole("dialog", { name: "새 시험 만들기" }), year = dlg.getByLabel("학년도", { exact: true });
   await expect(dlg).toContainText(/\d{4}학년도는 \d{4}년 9월 ~ \d{4}년 7월에 봅니다/, LOAD); await expect(dlg.getByTestId("year-out")).toHaveCount(0);
   await year.fill("2020");
