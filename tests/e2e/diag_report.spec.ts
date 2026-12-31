@@ -502,3 +502,18 @@ test("인쇄물 점검: 진단 성적표 세로 · 가로 — 잘림 · 넘침 �
     await v.getByRole("button", { name: "닫기", exact: true }).click();
   }
 });
+
+test("학급별 통계: 점수 칸 머리를 처음 누르면 높은 학급부터 · 같은 점수 · 모두 0점인 학급('-')은 어느 쪽이든 맨 아래", async ({ page, request }) => {
+  const p = await diagPaper(request, S.T.owner, "가상 학급 점수 차례", 40), q = p.q as number[];
+  for (const [name, cls, ans] of [["가상차례일", "가상가반", { [q[0]]: "2" }], ["가상차례이", "가상나반", { [q[0]]: "1" }], ["가상차례삼", "가상다반", { [q[0]]: "2", [q[1]]: "1,3", [q[2]]: "apple" }], ["가상차례사", "가상라반", { [q[0]]: "2" }]] as const) await diagTake(request, S.T.de, p.pid, name, ans, cls);
+  await openAs(page, "dr-de@test.kr", url("stats", p.pid, "students"));
+  const cls = page.getByTestId("diag-sstats-class");
+  await expect(cls.locator("tbody tr")).toHaveCount(4);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  expect(await highFirst(cls, "점수", async () => {
+    await expect(cls.locator("tbody tr").first()).toContainText("가상다반");
+    await expect(cls.locator("tbody tr").last()).toContainText("가상나반");
+    await cls.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await prShot(page, 933, "sort-class-stats");
+  })).toEqual([6, 2, 2, null]);
+});
