@@ -173,7 +173,7 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
   eq(m.classes.find((c: J) => c.id === I.A).homeroom_staff_id, I.staff, "담임 칸을 안 보내면 그대로");
   eq((await W(owner, "classSetup", { kind: "class", course_id: I.course, id: I.A, name: "A반", homeroom_staff_id: "00000000-0000-0000-0000-000000000000" })).status, 400);
   let f = (await W(tch, "focusData", { term_id: I.term })).json;
-  eq([f.k, f.wins.length, f.wins[0].label, f.me_staff], [0, 1, "지금까지", I.staff], "모의 3회 미만 → 지금까지");
+  eq([f.k, f.wins.length, f.wins[0].label, f.me_staff], [0, 1, "학기 처음 ~ 오늘", I.staff], "점수 기간은 늘 학기 처음 ~ 오늘(0061)");
   const A = f.classes.find((c: J) => c.id === I.A);
   // A반은 2명(5명 이하) → 반 평균보다 낮은 학생만(원장님 12-22 18번 — 예전에는 둘 다)
   eq([A.homeroom_staff_id, A.n, A.focus.length, A.focus[0].score < A.focus[0].avg], [I.staff, 2, 1, true], "작은 반: 평균 아래 한 명");
