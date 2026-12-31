@@ -5,6 +5,8 @@
 import type { Tx } from "./db.ts";
 import { classNameOf, enrollLog } from "./class_log.ts";
 import { addMove, ready0038 } from "./class_move.ts";
+import { ready0060 } from "./class_sci.ts";
+import { putSci } from "./class_sci_move.ts";
 import { termOf } from "./scope.ts";
 
 /** 새 학기에서 빠진 학생 → 읽는 글. 예 "2차에서 빠짐 (1차까지 수강)"(학기 이름 = 빠진 날에 시작한 학기와 그 앞 학기). studentId 를 주면 그 학생만 */
@@ -12,7 +14,7 @@ export async function dropTexts(tx: Tx, courseId: number, studentId: string | nu
   const out = new Map<string, { on: string; text: string }>();
   if (!await ready0038(tx)) return out;
   const rows = await tx`select e.student_id::text as sid, m.on_date::text as on_date from class.enrollments e
-    join lateral (select x.on_date, x.kind, x.to_class from class.class_moves x where x.course_id = e.course_id and x.student_id = e.student_id and x.kind not in ('휴회', '복귀')
+    join lateral (select x.on_date, x.kind, x.to_class from class.class_moves x where x.course_id = e.course_id and x.student_id = e.student_id and x.kind not in ('휴회', '복귀') ${await ready0060(tx) ? tx`and x.track is null` : tx``}
                   order by x.on_date desc, x.id desc limit 1) m on true
     where e.course_id = ${courseId} and (${studentId}::uuid is null or e.student_id = ${studentId}::uuid) and e.class_id is null and e.status <> 'left' and m.kind = '새학기' and m.to_class is null`;
   if (!rows.length) return out;
@@ -61,12 +63,14 @@ export async function unplannedOf(tx: Tx, ws: string, nt: NT, termId: unknown): 
 /** 빠짐 쓰기(nextApply 안에서만): 시작일 날짜로 반을 비운다 → 뺀 학생 수. 창을 연 뒤 반이 바뀌었으면 그 학생은 건너뛴다(줄을 잠그고 다시 봄) */
 export async function dropKids(tx: Tx, email: string, ws: string, nt: NT, course: string, list: Unplanned[]): Promise<number> {
   let n = 0;
+  const r60 = await ready0060(tx);
   for (const x of list) {
     if (x.what !== "drop") continue;
-    const [e] = await tx`select class_id::int as class_id, status from class.enrollments where course_id = ${nt.course_id} and student_id = ${x.student_id} for update`;
+    const [e] = await tx`select class_id::int as class_id, status${r60 ? tx`, sci_class_id::int as sci` : tx``} from class.enrollments where course_id = ${nt.course_id} and student_id = ${x.student_id} for update`;
     if (!e || e.status === "left" || (e.class_id ?? null) !== (x.class_id ?? null)) continue;
     await addMove(tx, email, { course_id: nt.course_id, student_id: x.student_id, on_date: nt.starts_on, from_class: x.class_id, to_class: null, kind: "새학기", note: "새 학기 반 예정 없음" });
     await tx`update class.enrollments set class_id = null, ver = ver + 1, updated_at = now(), updated_by = ${email} where course_id = ${nt.course_id} and student_id = ${x.student_id}`;
+    if (r60) await putSci(tx, email, { course_id: nt.course_id, student_id: x.student_id, on_date: nt.starts_on, kind: "새학기", note: "새 학기 반 예정 없음" }, e.sci ?? null, null); // 과학 반도 같이 비운다
     await enrollLog(tx, email, ws, { what: "반 이동", course_id: nt.course_id, course, student_id: x.student_id,
       changes: { ...(x.class_id == null ? {} : { 반: [await classNameOf(tx, x.class_id), ""] }), "날짜·종류": ["", `${nt.starts_on} 새학기(반 예정 없음 — 빠짐)`] } });
     n++;
