@@ -59,12 +59,12 @@ async function OLD_loadSheet(tx: Tx, examId: number, only?: number[]): Promise<S
   const cutoffs = await tx`select id::int as id, name, math::float as math, sci::float as sci, total::float as total
                            from assess.cutoffs where assessment_id = ${examId} order by sort, id` as unknown as Cutoff[];
   const takers = (await tx`
-    select a.id::int as id, a.student_id::text as student_id, a.taker_name, coalesce(s.name, '') as s_name, coalesce(s.name_no, 0) as name_no,
+    select a.id::int as id, a.student_id::text as student_id, a.taker_name, coalesce(s.name, '') as s_name, coalesce(s.name_no, 0) as name_no, coalesce(s.school_name, '') as school,
            a.center_id::int as center_id, coalesce(c.name, '') as center, coalesce(c.kind, '') as center_kind, coalesce(a.grade_at, '') as grade, a.ver
     from assess.attempts a left join people.students s on s.id = a.student_id left join org.centers c on c.id = a.center_id
     where a.assessment_id = ${examId} and (${all} or a.id = any(${ids}::bigint[])) order by a.id`).map((r) => ({
       id: r.id as number, student_id: r.student_id as string | null, taker_name: r.taker_name as string,
-      name: (r.student_id ? r.s_name : r.taker_name) as string, name_no: r.name_no as number,
+      name: (r.student_id ? r.s_name : r.taker_name) as string, name_no: r.name_no as number, school: r.school as string,
       center_id: r.center_id as number | null, center: r.center as string, center_kind: r.center_kind as string,
       grade: r.grade as string, ver: r.ver as number, keep: !r.student_id,
     }));
@@ -179,14 +179,16 @@ Deno.test({ name: "③ mockTakerAdd 한 번에 넣기: 줄 차례 · 바뀐 내�
   eq((await W("sed", "mockTakerAdd", { id, student_ids: want })).status, 403);
   eq((await sql`select count(*)::int as n from assess.attempts where assessment_id = ${id}`)[0].n, 2, "센터 밖이 섞이면 아무것도 안 넣음");
   eq((await sql`select count(*)::int as n from assess.attempt_log where assessment_id = ${id}`)[0].n, before);
-  const sh = ok200(await W("owner", "mockTakerAdd", { id, student_ids: want, grades: { [S.마]: "중2" } }));
+  // 학년 = 시행일의 학교 학년(lib/mock_grade.ts): 마 만 입학 연도가 있음
+  await sql`update people.students set entry_year = 2025 where id = ${S.마}`; await sql`update assess.assessments set date = '2026-05-01' where id = ${id}`;
+  const sh = ok200(await W("owner", "mockTakerAdd", { id, student_ids: want }));
   const added = want.filter((s) => s !== S.가);
   const rows = await sql`select id::int as id, student_id::text as sid, center_id::int as center_id, grade_at, created_by, updated_by from assess.attempts
                          where assessment_id = ${id} and student_id::text = any(${added}) order by id`;
   const fresh = rows.map((r) => r.sid as string); // 넣은 차례 = 응시 줄 번호 차례
   eq(fresh, added, "응시 줄 번호 차례 = 화면이 보낸 학생 차례(이미 있는 가 는 건너뜀)");
   eq(sh.takers.filter((x: J) => fresh.includes(x.student_id)).map((x: J) => x.student_id), fresh, "응답 성적표 줄 차례도 같음");
-  eq(rows.map((r) => r.grade_at), fresh.map((s) => (s === S.마 ? "중2" : null)), "학년 = 화면이 보낸 학년(없으면 빈칸)");
+  eq(rows.map((r) => r.grade_at), fresh.map((s) => (s === S.마 ? "중2" : null)), "학년 = 시행일의 학교 학년(입학 연도를 모르면 빈칸)");
   eq(new Set(rows.map((r) => `${r.created_by}|${r.updated_by}`)), new Set(["owner@test.kr|owner@test.kr"]));
   const logs = await sql`select attempt_id::int as attempt_id, item_id, field, before, after, email from assess.attempt_log where assessment_id = ${id} order by id offset ${before}`;
   // 예전 setLog 가 남기는 꼴(같은 함수로 한 줄 만들어 보고 되돌림)

@@ -1,6 +1,6 @@
 // 만들기 · 지우기를 누르고 기다리지 않고 다른 화면으로 옮겨 글을 쓰는 중에 그 저장이 끝날 때(틀109).
 //   있던 화면에 그대로 있고(주소 그대로) · 이어 친 글이 칸에 남고 · 그 글이 이 과정에 저장되고 · 만들었다는 알림만 뜬다.
-//   전에는 새 시험 설정 · 날짜별 회차 · 새 과정 설정으로 끌려가고 이어 친 글이 사라졌다(과정 추가는 메모가 새 과정으로 보내져 404).
+//   전에는 새 시험 설정 · 날짜별 수업 · 새 과정 설정으로 끌려가고 이어 친 글이 사라졌다(과정 추가는 메모가 새 과정으로 보내져 404).
 //   자료는 모두 지어낸 가상 자료. 사진은 SHOTS_DIR 아래 stay_after_save/.
 import { execFileSync } from "node:child_process";
 import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
@@ -96,10 +96,10 @@ test("109 시험 삭제: 답을 기다리지 않고 옮겨 쓰던 메모가 그�
   await leaveAndType(page, 1, h, /시험을 삭제했습니다/, "109_2_시험_삭제", "mockList");
 });
 
-test("109 주차 한꺼번에 만들기: 답을 기다리지 않고 옮겨 쓰던 메모가 그대로", async ({ page }) => {
+test("109 여러 주 수업 한꺼번에 만들기: 답을 기다리지 않고 옮겨 쓰던 메모가 그대로", async ({ page }) => {
   await openAs(page, OWNER, `/#/weiz/class/${S.term}/summary`, 60_000);
-  await page.getByRole("button", { name: "주차 한꺼번에 만들기", exact: true }).click();
-  const d = page.getByRole("dialog", { name: "주차 한꺼번에 만들기" });
+  await page.getByRole("button", { name: "여러 주 수업 한꺼번에 만들기", exact: true }).click();
+  const d = page.getByRole("dialog", { name: "여러 주 수업 한꺼번에 만들기" });
   await d.getByLabel("주차 이름").fill("1주차");
   await d.getByLabel("토요일 날짜").fill("2026-03-07");
   const h = await hold(page, "sessionsFromSlots");

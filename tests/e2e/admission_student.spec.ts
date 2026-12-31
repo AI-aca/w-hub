@@ -8,6 +8,7 @@ import { prShot } from "./pr_shot";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
+import { savedPdf } from "./print_audit";
 import { menuPaper, stuPaper } from "./print_engines";
 import { API, SIGN, WEB } from "./urls";
 
@@ -237,8 +238,8 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
   await page.emulateMedia({ media: "print" });
   expect(await page.locator(".adm-ev").evaluate((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.closest(".stu-main")!.getBoundingClientRect().width)])).toEqual(await page.locator(".stu-main").evaluate((m) => [Math.round(m.getBoundingClientRect().width), Math.round(m.getBoundingClientRect().width)]));
   await page.emulateMedia({ media: "screen" });
-  // [인쇄·PDF] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 제목 · 누구 것(이름 · 학교) · 만든 날 · 머리 작업공간 자리 = 센터 이름 · 로고 없음
-  const t1 = await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF", exact: true }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
+  // [인쇄] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 제목 · 누구 것(이름 · 학교) · 만든 날 · 머리 작업공간 자리 = 센터 이름 · 로고 없음
+  const t1 = await stuPaper(page, page.getByRole("button", { name: "인쇄", exact: true }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
     await expect(pp.locator(".paper-org"), "머리 작업공간 자리 = 학생 화면 자료의 센터 이름").not.toHaveText("");
     await expect(pp).toContainText("가상 탐구 글입니다.");
     await expect(pp.locator("button")).toHaveCount(0);
@@ -251,12 +252,13 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
     await page.emulateMedia({ media: "screen" });
   });
   expect(t1).toMatch(/^\[자소서\] 가상링학생\(/);
+  await savedPdf(page, page.getByRole("button", { name: "PDF로 저장", exact: true }), `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "학생_자기소개서", /^\[자소서\] 가상링학생\(.+\)\.pdf$/); // 학생 링크 화면도 바로 파일로
   // 출력물 로고(작업공간 공통)를 올리면 학생 링크 종이 머리에도 그 로고(원장님 12-24) — 지어낸 1×1 점 그림
   await db`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height) values ('weiz', 'doc', null, 'image/png', decode(${DOT}, 'base64'), 1, 1)`;
   try {
     await page.reload();
     await page.getByRole("button", { name: "보기", exact: true }).click();
-    await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF", exact: true }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
+    await stuPaper(page, page.getByRole("button", { name: "인쇄", exact: true }), "자기소개서", "가상링학생 · 가상중", async (pp) => {
       await expect(pp.locator(".paper-logo")).toHaveAttribute("src", `data:image/png;base64,${DOT}`);
     }, 1);
   } finally { await db`delete from core.brand_assets where workspace_id = 'weiz' and slot = 'doc' and center_id is null`; }
@@ -286,9 +288,9 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await sizes(page, "예상질문 연습");
   await shot(page, "08_예상질문_연습");
   expect(errs, "학생 링크 예상질문 연습: 콘솔 오류 0건").toEqual([]);
-  // [인쇄·PDF] = 공용 종이 틀: 질문(꼬리 질문) | 학생 답 — 출제 의도는 넣지 않음(원본 PDF 와 같음)
+  // [인쇄] = 공용 종이 틀: 질문(꼬리 질문) | 학생 답 — 출제 의도는 넣지 않음(원본 PDF 와 같음)
   await menuPaper(page, "자소서 예상 면접 질문"); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이(연습 화면 글은 모두 noprint 라 종이가 없으면 빈 쪽)
-  await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "자소서 예상 면접 질문", "가상링학생 · 가상중", async (pp) => {
+  await stuPaper(page, page.getByRole("button", { name: "인쇄", exact: true }), "자소서 예상 면접 질문", "가상링학생 · 가상중", async (pp) => {
     await expect(pp.locator("tbody tr")).toHaveCount(2);
     await expect(pp).toContainText("가상 학생 면접 답입니다.");
     await expect(pp).toContainText("가상 꼬리 질문 1");

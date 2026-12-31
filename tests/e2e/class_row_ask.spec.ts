@@ -15,7 +15,7 @@ const slots = async (p: Page) => ((await term(p)).slots as J[]).map((x) => `${x.
 const days = async (p: Page) => ((await term(p)).sessions as J[]).map((x) => `${x.on_date} ${x.start_t}~${x.end_t} ${x.cells.length}`).sort();
 const asked = (p: Page) => p.getByRole("dialog", { name: "다른 분 칸이 든 줄입니다" });
 const edit = (p: Page) => p.getByRole("dialog", { name: /^(시간대|회차) 고치기$/ });
-const open = async (p: Page, at: string) => { await p.getByRole("button", { name: new RegExp(`${at}.* (시간대|회차) 고치기$`) }).click(long); await expect(edit(p)).toBeVisible(); };
+const open = async (p: Page, at: string) => { await p.getByRole("button", { name: new RegExp(`${at}.* (날짜·)?시간 고치기$`) }).click(long); await expect(edit(p)).toBeVisible(); };
 const save = (p: Page) => edit(p).getByRole("button", { name: "저장", exact: true }).click();
 
 test.beforeAll(async () => {
@@ -44,7 +44,7 @@ test.beforeAll(async () => {
   await rq.dispose();
 });
 
-test("요일 틀: 다른 분 칸이 든 줄의 요일 · 시간을 바꾸면 몇 개 · 누구 칸인지 묻고, [취소]면 그대로 · [그래도 바꾸기]면 바뀜", async ({ browser }) => {
+test("요일별 시간표: 다른 분 칸이 든 줄의 요일 · 시간을 바꾸면 몇 개 · 누구 칸인지 묻고, [취소]면 그대로 · [그래도 바꾸기]면 바뀜", async ({ browser }) => {
   const p = await secondWindow(browser, TEACHER, url("summary")), n = countSent(p, "slotSave");
   await open(p, "10:00~12:00");
   await edit(p).getByLabel("요일").selectOption({ label: "일요일" }); await edit(p).getByLabel("시작").fill("11:00");
@@ -64,9 +64,9 @@ test("요일 틀: 다른 분 칸이 든 줄의 요일 · 시간을 바꾸면 몇
   await p.context().close();
 });
 
-test("날짜별 회차: 날짜 · 시간을 바꾸면 묻고, 메모만 고치면 묻지 않음", async ({ browser }) => {
+test("날짜별 수업: 날짜 · 시간을 바꾸면 묻고, 메모만 고치면 묻지 않음", async ({ browser }) => {
   const p = await secondWindow(browser, TEACHER, url("detail")), n = countSent(p, "sessionSave");
-  const row = () => p.locator("tr[data-ses]").filter({ hasText: "10:00~12:00" }).filter({ hasText: "가상강사셋" }).getByRole("button", { name: /회차 고치기$/ });
+  const row = () => p.locator("tr[data-ses]").filter({ hasText: "10:00~12:00" }).filter({ hasText: "가상강사셋" }).getByRole("button", { name: /날짜·시간 고치기$/ });
   await row().click(long); await edit(p).getByLabel("메모").fill("가상 메모"); await save(p); await expect(edit(p)).toHaveCount(0);
   expect(n.n, "메모만은 묻지 않고 저장").toBe(1);
   await row().click(long); await edit(p).getByLabel("날짜").fill("2027-01-16"); await save(p);
@@ -94,7 +94,7 @@ test("관리 계정은 바꿀 때 묻지 않음 → 선생님이 줄 · 회차�
   await expect(edit(p)).toHaveCount(0);
   expect(await slots(p)).toEqual(["6 14:00~17:00 1"]);
   await p.evaluate((h) => { location.hash = h; }, url("detail").slice(2));
-  await p.locator("tr[data-ses]").filter({ hasText: "가상강사셋" }).getByRole("button", { name: /회차 고치기$/ }).click(long);
+  await p.locator("tr[data-ses]").filter({ hasText: "가상강사셋" }).getByRole("button", { name: /날짜·시간 고치기$/ }).click(long);
   await edit(p).getByRole("button", { name: "삭제", exact: true }).click();
   await expect(d).toContainText("다른 분 칸 3개(가상강사둘 2개 · 가상강사셋 1개)가 들어 있습니다.");
   await d.getByRole("button", { name: "삭제", exact: true }).click();

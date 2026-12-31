@@ -9,6 +9,7 @@ import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
 import { audit } from "./uiux_audit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
+import { highFirst } from "./high_first";
 import { prShot } from "./pr_shot";
 import { auditPrint } from "./print_audit";
 import { failShown } from "./toast_kit";
@@ -187,7 +188,7 @@ test("성적표: 등록 학급 — 추천과 다르면 묻고, 저장하면 응�
   await ask.getByRole("button", { name: "고르기" }).click();
   await expect(v.locator(".pv-pages tbody tr").filter({ hasText: "합계" }).locator("td").last()).toHaveText("9"); // 고른 학급의 학급 평균(설정 Total)
   await v.getByTestId("diag-report-class-save").click();
-  await expect(page.locator("#toasts .toast").last()).toContainText("등록 학급을 ‘가상B반’으로 저장했습니다.");
+  await expect(page.locator("#toasts .toast").last()).toContainText("학급을 ‘가상B반’으로 저장했습니다.");
   const row = async () => (await apiCall(request, "diagAttempts", { paper_id: S.p.pid }, S.T.de, WS)).rows.find((r: J) => r.id === S.a2);
   expect((await row()).class_name).toBe("가상B반");
   await expect(page.getByTestId("diag-report-list").locator("tr", { hasText: "가상학생이" })).toContainText("가상B반");
@@ -442,6 +443,7 @@ test("통계: 문항 통계(시험지 짜임) · 학생 통계(연도 · 학급�
   // 학년마다 그 학년 응시만: 가상B반에는 중2(가상학생이)와 중3(가상학생삼)이 섞여 있어도 학년별로 1명씩
   await expect(page.locator(".dx-donut", { has: page.locator("svg[aria-label='중3 학생 수 비율']") }).locator("li")).toHaveText([/가상B반\s*1명/]);
   await expect(page.locator(".dx-donut", { has: page.locator("svg[aria-label='중2 학생 수 비율']") }).locator("li")).toHaveText([/가상A반\s*1명/, /가상B반\s*1명/]);
+  await highFirst(cls, "점수"); // 학급별 표: 점수는 높은 학급부터
   await widthsCheck(page, "통계", "stats_students", shot);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByTestId("diag-sstats-year").selectOption("2025");
@@ -499,4 +501,19 @@ test("인쇄물 점검: 진단 성적표 세로 · 가로 — 잘림 · 넘침 �
     await expect(page.locator("#paper-print")).toHaveCount(0);
     await v.getByRole("button", { name: "닫기", exact: true }).click();
   }
+});
+
+test("학급별 통계: 점수 칸 머리를 처음 누르면 높은 학급부터 · 같은 점수 · 모두 0점인 학급('-')은 어느 쪽이든 맨 아래", async ({ page, request }) => {
+  const p = await diagPaper(request, S.T.owner, "가상 학급 점수 차례", 40), q = p.q as number[];
+  for (const [name, cls, ans] of [["가상차례일", "가상가반", { [q[0]]: "2" }], ["가상차례이", "가상나반", { [q[0]]: "1" }], ["가상차례삼", "가상다반", { [q[0]]: "2", [q[1]]: "1,3", [q[2]]: "apple" }], ["가상차례사", "가상라반", { [q[0]]: "2" }]] as const) await diagTake(request, S.T.de, p.pid, name, ans, cls);
+  await openAs(page, "dr-de@test.kr", url("stats", p.pid, "students"));
+  const cls = page.getByTestId("diag-sstats-class");
+  await expect(cls.locator("tbody tr")).toHaveCount(4);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  expect(await highFirst(cls, "점수", async () => {
+    await expect(cls.locator("tbody tr").first()).toContainText("가상다반");
+    await expect(cls.locator("tbody tr").last()).toContainText("가상나반");
+    await cls.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await prShot(page, 933, "sort-class-stats");
+  })).toEqual([6, 2, 2, null]);
 });

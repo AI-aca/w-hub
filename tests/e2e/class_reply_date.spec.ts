@@ -1,4 +1,4 @@
-// 실전특강 걷기 12-22: 보고·요청 › 요청·건의 표의 '마지막 답' 날짜는 한국 날짜다
+// 실전특강 걷기 12-22: 특이사항·요청 › 요청·건의 표의 '마지막 답' 날짜는 한국 날짜다
 //   (서버 시각은 UTC 글 — 앞 10자를 자르면 한국 0~9시에 단 답이 전날로 보였다. 수업 계획서 저장 날짜(PR 350)와 같은 까닭, 같은 shared/core/kst).
 // 자료는 서버 기능으로 넣는다(가상 이름). 파일마다 DB 를 비우고(resetDb) 스스로 만든다. 1707 사진.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -48,7 +48,7 @@ test("마지막 답: 한국 12-22 06:30(= UTC 12-21 21:30)에 단 답은 '2026-1
   // 방금 단 답(고치지 않은 서버 값): 오늘의 한국 날짜
   await page.goto(`/#/weiz/class/${S.term}/requests`);
   const row = page.locator(".content table tbody tr", { hasText: TITLE });
-  await expect(row).toContainText("처리 완료", LOAD);
+  await expect(row).toContainText("끝남", LOAD);
   const cell = async () => { const hd = (await page.locator(".content table thead th").allInnerTexts()).map((t) => t.trim()); return (await row.locator("td").allInnerTexts())[hd.indexOf("마지막 답")].trim(); };
   expect(await cell()).toBe(kst(new Date()));
   // 서버가 돌려주는 답 시각만 한국 이른 아침 값으로(시험 PC 시각과 상관없이 같은 결과)
@@ -61,7 +61,7 @@ test("마지막 답: 한국 12-22 06:30(= UTC 12-21 21:30)에 단 답은 '2026-1
     return route.fulfill({ response: res, json: j });
   });
   await page.reload();
-  await expect(row).toContainText("처리 완료", LOAD);
+  await expect(row).toContainText("끝남", LOAD);
   await expect.poll(cell, LOAD).toBe("2026-12-22");
   await shot(page, "reply_date_01_마지막답_한국날짜_1707");
 });

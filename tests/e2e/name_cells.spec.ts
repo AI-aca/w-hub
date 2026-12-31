@@ -43,9 +43,9 @@ async function fits(page: Page, t: Locator): Promise<void> {
   }
 }
 
-test("학생 목록: 최근 연도는 검색 중에만, 상태는 [보관한 학생도 보기]를 켰을 때만 제 칸에", async ({ page }) => {
+test("학생 목록: 최근 연도는 검색 중에만, 상태는 [명단에서 뺀 학생도 보기]를 켰을 때만 제 칸에", async ({ page }) => {
   await open(page, "students");
-  const t = page.locator(".main table").first(), search = page.getByLabel("학생 검색"), arch = page.getByRole("checkbox", { name: "보관한 학생도 보기" });
+  const t = page.locator(".main table").first(), search = page.getByLabel("학생 검색"), arch = page.getByRole("checkbox", { name: "명단에서 뺀 학생도 보기" });
   await expect(t.locator("tbody tr")).toHaveCount(2);
   expect(await heads(t)).toEqual(["이름", "센터", "학교", "중1 입학", "구분", "마지막 수정"]);
   await search.fill("가상칸");
@@ -64,9 +64,9 @@ test("학생 목록: 최근 연도는 검색 중에만, 상태는 [보관한 학
   const Y = expect.stringMatching(/^\d{4}년$/);
   await press("최근 연도"); expect(await col(t, "최근 연도")).toEqual([Y, Y, "-"]);
   await press("최근 연도"); expect(await col(t, "최근 연도")).toEqual([Y, Y, "-"]);
-  await press("상태"); expect(await col(t, "상태")).toEqual(["보관", "재원", "재원"]);
-  await press("상태"); expect(await col(t, "상태")).toEqual(["재원", "재원", "보관"]);
-  expect((await col(t, "이름"))[2]).toBe("가상칸둘");
+  await press("상태"); expect(await col(t, "상태")).toEqual(["명단에 있음", "명단에 있음", "명단에서 뺌"]);
+  await press("상태"); expect(await col(t, "상태")).toEqual(["명단에서 뺌", "명단에 있음", "명단에 있음"]);
+  expect((await col(t, "이름"))[0]).toBe("가상칸둘");
   await search.fill("");
   await expect(t.locator("thead")).not.toContainText("최근 연도");
   await shot(page, "3_학생목록_보관보기");

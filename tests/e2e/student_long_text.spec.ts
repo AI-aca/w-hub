@@ -60,7 +60,7 @@ test("여러 명 등록: 엑셀에서 붙여넣은 긴 학교 이름 · 이름�
   await openAs(page, OWNER, "/#/weiz/students/new", 60_000);
   const reg = page.getByRole("dialog", { name: "학생 등록" }), go = reg.locator(".df").getByRole("button", { name: "등록", exact: true });
   await reg.getByRole("tab", { name: "여러 명" }).click();
-  await reg.getByLabel("기본 센터").selectOption({ label: S.c_weiz.name });
+  await reg.getByLabel("모두 이 센터로").selectOption({ label: S.c_weiz.name });
   const name1 = reg.getByLabel("1번째 줄 이름", { exact: true });
   await name1.focus();
   await page.evaluate((t) => { const dt = new DataTransfer(); dt.setData("text/plain", t); document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }, `가상긴학교\t${long(60)}\n가상보통\t가상중\n${long(45)}\t가상중`);

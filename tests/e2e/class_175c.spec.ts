@@ -1,7 +1,7 @@
 // 항목 175 묶음 C 화면 시험(가짜 자료, 실제 학생 · 선생님 아님): 옛 실전특강 사이트에서 빠졌던 수업 현황 둘
 //   5 요약의 '학기 계획'(기간 · 수업 회차 · 휴강 · 모의고사 · 과목마다 누적 시간 · 준비 현황) · '작년과 달라지는 점' 글 칸(0044 plan_diff)
 //   6 달력: 특별 일정(추가 · 그날 칸에 제목 · 고치기 · 삭제) · 모의고사 날 칩 · '모의고사 일정' 보기(회차 · 날짜 · 그날 수업 · 해설 · 남은 날)
-// 파일마다 DB 를 비우고(resetDb) 스스로 과정 · 학기 · 과목 · 반 · 강사 · 요일 틀 · 회차 · 휴강 · 학생 · 모의고사(날짜만)를 만든다.
+// 파일마다 DB 를 비우고(resetDb) 스스로 과정 · 학기 · 과목 · 반 · 강사 · 요일별 시간표 · 회차 · 휴강 · 학생 · 모의고사(날짜만)를 만든다.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
@@ -60,20 +60,20 @@ test("5 요약: 학기 계획(기간 · 수업 · 휴강 · 모의고사 · 과�
   await owner(page, "overview");
   const plan = page.getByTestId("ov-plan");
   await expect(plan).toBeVisible(LOAD);
-  const row = (k: string) => plan.locator("tr").filter({ has: page.locator("th", { hasText: k }) });
+  const row = (k: string) => plan.locator("tr").filter({ has: page.locator("th", { hasText: new RegExp(`^${k}`) }) });
   await expect(row("기간")).toContainText("2026-11-07");
   await expect(row("기간")).toContainText("2026-11-21");
   await expect(row("수업")).toContainText("6회 (토 6회)");
   await expect(row("휴강")).toContainText("1일");
   await expect(row("휴강")).toContainText("가상 휴원");
   await expect(row("모의고사")).toContainText("2회", LOAD);
-  await expect(row("과목마다 누적")).toContainText("대수 6시간");
-  await expect(row("과목마다 누적")).toContainText("기하 6시간");
+  await expect(row("과목별 수업 시간 합계")).toContainText("대수 6시간");
+  await expect(row("과목별 수업 시간 합계")).toContainText("기하 6시간");
   await expect(row("준비 현황")).toContainText("가상가반 2명", LOAD);
   await expect(row("준비 현황")).toContainText("가상나반 1명");
   await expect(row("준비 현황")).toContainText("선생님 2명");
   await expect(row("준비 현황")).toContainText("반 담임 0 / 2반");
-  await expect(row("준비 현황")).toContainText("주간 기록 칸 4개");
+  await expect(row("준비 현황")).toContainText("주간 기록 쓸 곳 4곳");
   const box = page.getByTestId("text-plan_diff").getByLabel("작년과 달라지는 점", { exact: true });
   await expect(box).toBeVisible(LOAD);
   await box.fill("가상: 모의고사 간격을 2주 이상으로");
@@ -102,15 +102,15 @@ test("6 달력: 모의고사 날 칩 · [+ 일정 추가] → 그날 칸에 제�
   await page.reload();
   await expect(cell("2026-11-15").locator('[data-kind="event"]')).toHaveText("가상 자소서특강(오후)", LOAD);
   // 모의고사 일정 보기
-  await page.locator(".head .cond").getByLabel("달력 보기", { exact: true }).selectOption("mock");
+  await page.locator(".head .cond").getByRole("tab", { name: "모의고사 일정", exact: true }).click();
   const list = page.getByTestId("ov-mocks");
   await expect(list.locator("tbody tr")).toHaveCount(2, LOAD);
-  await expect(list.locator("tbody tr").nth(0)).toContainText("1회");
+  await expect(list.locator("tbody tr").nth(0)).toContainText("모의고사 1회");
   await expect(list.locator("tbody tr").nth(0)).toContainText("2주차");
   await expect(list.locator("tbody tr").nth(0)).toContainText("2026-11-21");
   await expect(list.locator("tbody tr").nth(1)).toContainText("수업 없음");
   // 다시 달력 → 삭제
-  await page.locator(".head .cond").getByLabel("달력 보기", { exact: true }).selectOption("cal");
+  await page.goBack();
   await cell("2026-11-15").locator('[data-kind="event"]').click();
   await page.getByRole("dialog", { name: "일정 고치기" }).getByRole("button", { name: "삭제", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "삭제", exact: true }).last().click();

@@ -51,8 +51,8 @@ function statTable(list: Row[], all: { label: string; list: Row[] }[], first: st
   const mx = totalMax(list), th = redraw ? sortTh(CS, redraw) : (_k: string, l: string | TemplateResult) => html`<th>${l}</th>`;
   const rows = redraw ? sortRows(all, [{ key: "c", label: "", value: (g) => g.label }, { key: "n", label: "", value: (g) => g.list.length }, { key: "p", label: "", value: (g) => scoreOf(g.list) || null },
     ...SECTIONS.map((k) => ({ key: k as string, label: "", value: (g: { list: Row[] }) => (maxOf(g.list, k) == null ? null : avgOf(g.list, k)) }))], CS) : all;
-  return html`<div class="tbox"><table class="t ds-st" data-testid=${testid}><thead><tr>${th("c", first)}${th("n", "응시자 수")}${th("p", html`점수<br><small>${mx ? `만점 ${pt(mx)}점` : "-"}</small>`)}
-    ${SECTIONS.map((k) => { const m = maxOf(list, k); return th(k, html`${SECTION_KO[k]}<br><small>${m ? `${pt(m)}점` : "문항 없음"}</small>`); })}</tr></thead>
+  return html`<div class="tbox"><table class="t ds-st" data-testid=${testid}><thead><tr>${th("c", first)}${th("n", "응시자 수")}${th("p", html`점수<br><small>${mx ? `만점 ${pt(mx)}점` : "-"}</small>`, "", true)}
+    ${SECTIONS.map((k) => { const m = maxOf(list, k); return th(k, html`${SECTION_KO[k]}<br><small>${m ? `${pt(m)}점` : "문항 없음"}</small>`, "", true); })}</tr></thead>
     <tbody>${rows.map((g) => html`<tr><td class="l"><b>${g.label}</b></td><td>${g.list.length}명</td><td><b>${scoreOf(g.list) > 0 ? pt(scoreOf(g.list)) : "-"}</b></td>
       ${SECTIONS.map((k) => { const v = avgOf(g.list, k); return html`<td>${v == null || maxOf(g.list, k) == null ? "-" : pt(v)}</td>`; })}</tr>`)}</tbody></table></div>`;
 }
@@ -72,7 +72,7 @@ export function studentStats(app: App, tabs: Tab[]): TemplateResult {
   // 학년마다 그 학년 응시만으로 학급을 나눈다(같은 학급 이름에 학년이 다른 응시가 섞여도 학년별로 따로 센다)
   const byGrade = new Map<string, Map<string, Row[]>>();
   for (const r of list) {
-    const g = r.grade ? (/^\d+$/.test(r.grade) ? `${r.grade}학년` : r.grade) : "기타", c = r.class_name || "(미입력)";
+    const g = r.grade ? (/^\d+$/.test(r.grade) ? `${r.grade}학년` : r.grade) : "그 밖", c = r.class_name || "(미입력)";
     const m = byGrade.get(g) ?? new Map<string, Row[]>(); m.set(c, [...(m.get(c) ?? []), r]); byGrade.set(g, m);
   }
   // 응시가 없어도 칸 이름(전체 통계 · 학급별 통계 · 학급별 평균 점수)은 보인다 — 무엇이 보일 자리인지 알게(찾기 시험 B11: "반별 평균"을 찾다 빈 한 줄만 보고 지나감)

@@ -60,6 +60,8 @@ export const E = {
   sel: null as { key: string; quote: string; occurrence: number } | null,
   /** 머리 오른쪽 저장 표시(공용 saveState): 서버가 답한 뒤에만 saved · 실패하면 failed(눌러서 다시) · stMsg = 실패 까닭 */
   st: "" as SaveSt, stMsg: "",
+  /** 방금 저장한 글 · 의견(서버가 받은 그대로). 새 자료를 받아 올 때까지 저장된 글로 본다 — 그사이 칸이 저장 앞 글로 돌아가 이어 쓰면 옆 칸 글이 빠졌다 */
+  just: {} as Record<string, string>, justFb: {} as Record<string, string>,
 };
 /** 저장할 수 있는 고친 글이 있는지 */
 export const unsaved = (): boolean => !!E.data && items().some((i) => changed(i.key) || fbChanged(i.key));
@@ -93,14 +95,16 @@ function pickKind(kind: "gifted" | "sci"): void {
 }
 /** 저장된 최신 글(지원학교 문항은 꼬리표 없는 옛 글을 대신 씀 — 서버 latest) */
 export function saved(key: string): string {
+  if (E.just[key] !== undefined) return E.just[key];
   const id = E.data?.latest[key];
   return (id && E.data?.rows.find((r) => r.id === id)?.content) || "";
 }
 export const text = (key: string): string => E.texts[key] ?? saved(key);
 export const changed = (key: string): boolean => E.texts[key] !== undefined && E.texts[key] !== saved(key);
 export const fbOf = (key: string): Fb | undefined => E.data?.feedback.find((f) => k2(f.school_name, f.question_label) === key);
-export const fbText = (key: string): string => E.fbs[key] ?? fbOf(key)?.feedback ?? "";
-export const fbChanged = (key: string): boolean => E.fbs[key] !== undefined && E.fbs[key] !== (fbOf(key)?.feedback ?? "");
+const fbSaved = (key: string): string => E.justFb[key] ?? fbOf(key)?.feedback ?? "";
+export const fbText = (key: string): string => E.fbs[key] ?? fbSaved(key);
+export const fbChanged = (key: string): boolean => E.fbs[key] !== undefined && E.fbs[key] !== fbSaved(key);
 /** 세부 문항 글 나누기(칸 수만큼) */
 export function splitParts(t: string, n: number): string[] {
   const a = t.includes(SPLIT) ? t.split(SPLIT) : [t];
@@ -155,7 +159,7 @@ export async function load(app: App, tid: number, sent: Sent = { texts: [], fbs:
     if (fresh || !E.data) { E.base = d.base; E.fbVer = {}; } else keepSeen(d, sent);
     if (!fresh && schools().map((s) => s.name).join() !== schoolsOf(d).map((s) => s.name).join()) stuSlot.changed?.(d.student.id); // 탭 줄의 지원학교도 새로
     const was = !fresh && ofNow(); // 보던 문항이 지원학교 문항이었는지
-    E.tid = tid; E.data = d; E.err = ""; E.loads++; ok = true;
+    E.tid = tid; E.data = d; E.just = {}; E.justFb = {}; E.err = ""; E.loads++; ok = true;
     if (fresh && E.pref) pickKind(E.pref);
     if (E.school && !schools().some((s) => s.name === E.school)) E.school = "";
     // 지원학교가 바뀌어 보던 문항이 옛 학교 것이 됐으면 새 학교 문항으로(쓰던 글이 있는 문항은 그대로 둠)
@@ -165,7 +169,7 @@ export async function load(app: App, tid: number, sent: Sent = { texts: [], fbs:
   } catch (e) {
     if (my !== E.seq) return false;
     // 열 수 없는 학생(다른 센터 등)·시간 넘김: 그 번호로 오류를 기억해 저절로 다시 부르지 않는다(화면의 [다시 시도])
-    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { tid, data: null, texts: {}, fbs: {}, jobs: {}, key: "", school: "", sel: null, st: "", stMsg: "" }); }
+    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { tid, data: null, just: {}, justFb: {}, texts: {}, fbs: {}, jobs: {}, key: "", school: "", sel: null, st: "", stMsg: "" }); }
     E.err = errMsg(e);
   }
   E.loadingTid = 0;
@@ -189,13 +193,13 @@ export async function save(app: App): Promise<boolean> {
     empty.length ? `빈 칸으로 바꾼 문항(${empty.map(name).join(", ")})은 저장하지 않습니다.` : ""].filter(Boolean).join(" · ");
   if (!(await ask("자소서 저장", `${msg} — 저장하시겠습니까?`, "저장"))) return false;
   if (E.busy) return false;
-  let sentT = E.texts, sentF = E.fbs; // 저장 중에 더 쓴 글은 남긴다(보낸 그대로인 칸만 비움)
+  let sentT = E.texts, sentF = E.fbs, put: Record<string, string> = {}; // 저장 중에 더 쓴 글은 남긴다(보낸 그대로인 칸만 비움)
   const send = () => {
-    sentT = { ...E.texts }; sentF = { ...E.fbs };
+    sentT = { ...E.texts }; sentF = { ...E.fbs }; put = Object.fromEntries(its.map((i) => [i.key, toSave(i)]));
     E.st = "saving"; E.stMsg = ""; app.redraw();
     return api<{ ok: boolean; saved?: number; last?: number; conflict?: { at: string; writer: string; by_name: string; what: string } }>("admEssaySave", {
       track_id: d.track_id, base: E.base,
-      items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })),
+      items: its.map((i) => ({ school: i.school, label: i.label, content: put[i.key] })),
       feedback: fbs.map((i) => ({ school: i.school, label: i.label, feedback: fbText(i.key), ver: seenFbVer(i.key) })),
     });
   };
@@ -219,6 +223,7 @@ export async function save(app: App): Promise<boolean> {
       }
       r = await send();
     }
+    if (E.tid === d.track_id) { E.just = { ...E.just, ...put }; E.justFb = { ...E.justFb, ...Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])) }; } // 받아 오기가 실패한 앞 저장 것도 남게 더한다
     for (const i of [...its, ...empty]) if (E.texts[i.key] === sentT[i.key]) delete E.texts[i.key];
     for (const i of fbs) if (E.fbs[i.key] === sentF[i.key]) delete E.fbs[i.key];
     if (r.saved && r.last) E.base = r.last; // 저장하는 동안 더 쓴 글은 방금 저장한 판을 보고 쓴 것

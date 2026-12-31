@@ -1,7 +1,7 @@
 // 구글 로그인 검증 + 세션
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { Tx } from "./db.ts";
-import { fail, newToken, sha256, str } from "./util.ts";
+import { Fail, fail, newToken, sha256, str } from "./util.ts";
 import { config } from "./config.ts";
 
 const JWKS_URL = Deno.env.get("WHUB_GOOGLE_JWKS_URL") ?? "https://www.googleapis.com/oauth2/v3/certs";
@@ -37,10 +37,17 @@ export async function sessionDays(tx: Tx): Promise<number> {
 export async function createSession(tx: Tx, email: string, ua: string): Promise<string> {
   const token = newToken();
   const days = await sessionDays(tx);
-  await tx`delete from core.sessions where expires_at < now()`;
+  // 차단한 계정의 끝난 세션은 30일 남긴다 — 그 창에 '만료'가 아니라 '차단'이라고 알리려고(requireUser)
+  await tx`delete from core.sessions s where s.expires_at < now() - interval '30 days' or (s.expires_at < now() and not exists (select 1 from core.users u where u.email = s.email and u.status = 'blocked'))`;
   await tx`insert into core.sessions (token_hash, email, expires_at, user_agent)
            values (${await sha256(token)}, ${email}, now() + make_interval(days => ${days}), ${str(ua, 200)})`;
   return token;
+}
+
+/** 더 쓸 수 없게 된 계정의 세션을 끝낸다. 대기: 지운다. 차단: 기한을 지난 것으로 바꿔 끝내고(다시 승인해도 살아나지 않음) 줄은 남긴다 — 그 창에 차단이라고 알리려고(requireUser) */
+export async function endSessions(tx: Tx, email: string, blocked: boolean): Promise<void> {
+  if (blocked) await tx`update core.sessions set expires_at = now() - interval '1 second' where email = ${email} and expires_at > now()`;
+  else await tx`delete from core.sessions where email = ${email}`;
 }
 
 export interface Me { email: string; name: string; is_owner: boolean }
@@ -58,7 +65,12 @@ export async function requireUser(tx: Tx, token: unknown): Promise<Me> {
                             seen as (update core.sessions set last_seen = now()
                                      where token_hash = ${h} and last_seen < now() - interval '5 minutes' and exists (select 1 from u) returning 1)
                        select email, name, is_owner from u`;
-  if (!u) fail("로그인이 만료되었습니다. 다시 로그인해 주세요.", 401, "no_session");
+  if (!u) {
+    // 까닭 가르기: 이 세션의 주인이 차단됨. code 는 만료와 같게 둔다(이 답을 모르는 화면도 로그인을 끝내게) — 화면은 blocked(그 계정 이메일)를 보고 차단 화면을 연다
+    const [b] = await tx`select u.email from core.sessions s join core.users u on u.email = s.email where s.token_hash = ${h} and u.status = 'blocked'`;
+    if (b) throw new Fail("차단된 계정입니다. 다시 쓰려면 관리자에게 요청하세요.", 401, "no_session", { blocked: b.email });
+    fail("로그인이 만료되었습니다. 다시 로그인해 주세요.", 401, "no_session");
+  }
   return u as Me;
 }
 

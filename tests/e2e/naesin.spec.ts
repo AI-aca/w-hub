@@ -91,7 +91,7 @@ test("영역을 켜면: 내신 첫 화면(조건 줄 = 센터·학년도·과목
   await expect.poll(() => decodeURIComponent(page.url())).toMatch(/[?&]s=수학/);
   const kpis = page.locator(".kpis");
   await expect(kpis).toContainText("응시3명");
-  await expect(kpis).toContainText("통계에서 뺀 줄 1줄"); // 줄 4 · 응시 3(항목 117: '입력 n명' 대신 통계에서 뺀 줄 수 — 같은 수 두 번 없게)
+  await expect(kpis).toContainText("빼고 셈한 학생 1명"); // 줄 4 · 응시 3(항목 117: '입력 n명' 대신 통계에서 뺀 줄 수 — 같은 수 두 번 없게)
   await expect(kpis).toContainText("평균91.2"); // (100+92.5+81)/3 = 91.1666 → 원본 f1 = 91.2 (특강신청 95 는 빠짐, C-03)
   await expect(kpis).toContainText("만점1명");
   await expect(kpis).toContainText("90점 이상2명");
@@ -136,7 +136,7 @@ test("센터 범위(소라만)·내신만 있는 계정·학생 탭 '내신' 구
   await shot(page, "64_내신_소라만계정");
   await page.goto("/#/weiz/students");
   const pick = page.getByRole("combobox", { name: "구분" });
-  await expect(pick).toContainText("내신 4");
+  await expect(pick).toContainText("내신 · 4명");
   await pick.selectOption("naesin");
   await expect(page.locator(".main")).toContainText("내신가");
   await shot(page, "65_학생_구분_내신4");
