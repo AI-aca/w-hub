@@ -249,3 +249,20 @@ test("16 점수 직접 넣기: 답만 잃음(서버에는 들어감) → 점수�
   await box(page, "diag-man-name").fill("가상다음학생"); await page.getByLabel("독해 점수").fill("2"); await box(page, "diag-man-save").click(); await expect(page.getByText(/들어갔는지 답을 받지 못했습니다/)).toHaveCount(0, LOAD);
   await expect.poll(async () => (await list(S.b.pid)).filter((x) => /가상(앞|다음)학생/.test(x.taker_name)).map((x) => [x.taker_name, x.total]).sort()).toEqual([["가상다음학생", 2], ["가상앞학생", 1]]);
 });
+
+test("17 붙여 넣어 추가: 답만 잃음(서버에는 들어감) → 그대로 다시 누르면 한 번만 · 글을 고쳐 누르면 먼저 물음", async ({ page, request }) => {
+  const pid = (await diagPaper(request, S.T.owner, "가상 진단 붙임", 30)).pid; let lost = 0, sent = 0;
+  const titles = async (k: string) => (await call("bankQuestions", { paper_id: pid })).questions.map((x: J) => x.title_html as string).filter((x: string) => x.includes(k));
+  await page.route(`${API}**`, async (r) => { if ((r.request().postDataJSON?.() as J | null)?.action !== "bankQuestionBulk") return r.fallback(); sent++; if (lost) return r.fallback(); lost++; await r.fetch(); await r.abort("internetdisconnected"); });
+  const text = (k: string, m = "") => [`1. ${k} 첫째 물음?${m}`, "① 가 ② 나", "정답: ②", `2. ${k} 둘째 물음?`, "① 가 ② 나", "정답: ①"].join("\n");
+  const start = async (k: string) => { lost = 0; sent = 0; await box(page, "diag-paste-new").click(); await box(page, "diag-paste-text").fill(text(k)); await expect(box(page, "diag-paste-q")).toHaveCount(2); await box(page, "diag-paste-save").click(); await expect.poll(() => lost).toBe(1); await expect(d.locator(".diag-err")).toBeVisible(LOAD); };
+  const d = dlg(page, "붙여 넣어 한꺼번에 추가"), asked = page.getByRole("dialog", { name: "앞서 보낸 문항" });
+  await open(page, "questions", pid); await expect(box(page, "diag-paste-new")).toBeVisible(LOAD);
+  await start("가상그대로"); await box(page, "diag-paste-save").click(); await expect(d).toHaveCount(0, LOAD);
+  expect(await titles("가상그대로"), "그대로 다시 누름 — 두 문항만").toHaveLength(2);
+  await start("가상고침"); await box(page, "diag-paste-text").fill(text("가상고침", " 고친 말")); await box(page, "diag-paste-save").click();
+  await expect(asked).toContainText("앞서 보낸 2문항이 들어갔는지 답을 받지 못했습니다", LOAD); await shot(page, "17_붙여넣기_답_잃고_고쳐_누름");
+  await asked.getByRole("button", { name: "취소", exact: true }).click(); await expect(asked).toHaveCount(0); await expect(box(page, "diag-paste-text")).toHaveValue(/고친 말/);
+  expect(sent, "취소하면 보내지 않음").toBe(1); expect(await titles("가상고침")).toHaveLength(2);
+  await box(page, "diag-paste-save").click(); await asked.getByRole("button", { name: "그래도 추가" }).click(LOAD); await expect(d).toHaveCount(0, LOAD); expect(await titles("가상고침"), "알고 누르면 더 들어감").toHaveLength(4);
+});
