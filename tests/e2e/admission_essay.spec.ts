@@ -2,7 +2,7 @@
 // 자료는 모두 지어낸 가상 자료. 실제 AI 는 부르지 않는다: AI 결과는 시험 DB 에 가상 결과 한 줄을 넣어 보이는 모양만 보고, [AI 도움받기]는 지시문이 없을 때 서버가 쉬운 말로 멈추는 것까지만
 // (AI 를 부르는 흐름·두 번 막기는 서버 시험 tests/server/admission_psedit_test.ts 에서 가짜 AI 로). 입시 영역은 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR 아래 admission_essay/.
 import { execFileSync } from "node:child_process";
-import { auditPrint } from "./print_audit";
+import { auditPrint, savedPdf } from "./print_audit";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
@@ -279,17 +279,17 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await expect(page.locator(".ev-q h2")).toHaveText([`[${Q1}]`, `[${Q2}]`]);
   await expect(page.locator(".ev-q").nth(0)).toContainText(ED);
   await expect(page.locator(".ev-part b")).toHaveText(["[가상 소문항 1]", "[가상 소문항 2]"]);
-  // 머리(공용 head): 경로 = 지금 입시 메뉴(자소서) · 제목 = 학생 이름 · 주 단추 하나 [인쇄·PDF]
+  // 머리(공용 head): 경로 = 지금 입시 메뉴(자소서) · 제목 = 학생 이름 · 주 단추 하나 [인쇄]
   await expect(page.locator(".head h1")).toHaveText("가상자갑");
   await expect(page.locator(".head .crumb")).toHaveText("자소서");
-  await expect(page.locator(".head").getByRole("button", { name: "인쇄·PDF", exact: true })).toHaveClass(/pri/);
+  await expect(page.locator(".head").getByRole("button", { name: "인쇄", exact: true })).toHaveClass(/pri/);
   await expect(page.locator(".btn.pri")).toHaveCount(1);
   await clean(page, "뷰어");
   await sizes(page, "뷰어");
   await shot(page, "04_뷰어");
-  // [인쇄·PDF] = 공용 종이 틀(둘러보기 12-17 결정 3): 머리 제목 '자기소개서' · 누구 것인지 한 줄 · 글 그대로 · 학교 고르기 단추는 종이에 없음 · 인쇄 창 파일 이름 = [자소서] 이름(학교)
+  // [인쇄] = 공용 종이 틀(둘러보기 12-17 결정 3): 머리 제목 '자기소개서' · 누구 것인지 한 줄 · 글 그대로 · 학교 고르기 단추는 종이에 없음 · 인쇄 창 파일 이름 = [자소서] 이름(학교)
   await page.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
-  await page.locator(".head").getByRole("button", { name: "인쇄·PDF", exact: true }).click();
+  await page.locator(".head").getByRole("button", { name: "인쇄", exact: true }).click();
   const pp = page.locator("#paper-print .paper");
   await expect(pp).toHaveCount(1);
   await expect(pp.locator(".paper-title")).toHaveText("자기소개서");
@@ -312,11 +312,13 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await expect(page.locator(".head")).toBeHidden();
   await shot(page, "05_뷰어_인쇄");
   await page.emulateMedia({ media: "screen" });
+  await savedPdf(page, page.locator(".head").getByRole("button", { name: "PDF로 저장", exact: true }), `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "A_자소서보기_선생님", `[자소서] 가상자갑(${SCH}).pdf`); // 인쇄 창 없이 바로 파일로
+  await prPhoto(page, 852, "essay-view", 1280);
   // 쪽 여백 칸을 못 그리는 브라우저(Firefox·Safari 흉내): 흐르는 종이는 쪽 이름 · 여백 칸 꾸밈 없이 종이 안 꼬리 그대로 인쇄
   await page.addInitScript(noMarginBoxes);
   await page.reload();
   await page.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
-  await page.locator(".head").getByRole("button", { name: "인쇄·PDF", exact: true }).click();
+  await page.locator(".head").getByRole("button", { name: "인쇄", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: string[] }).__pt.length)).toBe(1);
   await expect(pp).not.toHaveClass(/\bmbox\b/);
   expect(await pp.evaluate((e) => (e as HTMLElement).style.getPropertyValue("page")), "쪽 이름 없음").toBe("");

@@ -537,6 +537,35 @@ test("설정(관리): 생기부 설정에 400점 구간 없음 · 면접 설정�
   await widths(page, "입시 설정(공통면접질문)", "13_설정_공통면접질문");
 });
 
+const guideOf = (page: Page) => {
+  const g = dlg(page, "사용 안내"), task = (name: string) => g.getByRole("group", { name: /^이 메뉴/ }).getByRole("button", { name, exact: true });
+  const show = async (menu: string) => { await page.goto(`/#/${WS}/${menu}`); await page.locator("header.top").getByRole("button", { name: "사용 안내" }).click(); await expect(g).toBeVisible(); };
+  return { g, task, show };
+};
+test("사용 안내(관리): 작업공간 B 생기부 · 자소서 · 지원·합격의 [따라 하기] 걸음(그림 없이 글)", async ({ page }) => {
+  const { g, task, show } = guideOf(page);
+  await open(page, "ys-ad@test.kr", `/#/${WS}/home`);
+  for (const [menu, name, steps, photo] of [["record", "생기부 점수 넣고 근거 보기", 4, "guide-record"], ["essay", "자소서 보고 첨삭하기", 5, "guide-essay"], ["apply", "지원학교·결과 넣고 링크·문자 보내기", 3, "guide-apply"]] as const) {
+    await show(menu);
+    await task(name).click();
+    await expect(g.locator(".gd-step"), name).toHaveCount(steps);
+    await expect(g.locator(".gd-note"), name).toHaveText("이 일은 그림 없이 글로만 안내합니다.");
+    await prShot(page, 867, photo);
+    await page.keyboard.press("Escape");
+    await expect(g).toHaveCount(0);
+  }
+});
+test("사용 안내(입력): 작업공간 B 자소서 걸음은 보이고 생기부 점수 넣기 걸음은 없음", async ({ page }) => {
+  const { g, task, show } = guideOf(page);
+  await open(page, "ys-ed@test.kr", `/#/${WS}/home`);
+  await show("essay");
+  await expect(task("자소서 보고 첨삭하기")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(g).toHaveCount(0);
+  await show("record");
+  await expect(g.getByRole("button", { name: "생기부 점수 넣고 근거 보기", exact: true }), "점수 넣기 걸음은 관리 권한만").toHaveCount(0);
+});
+
 test("공통면접질문 보기(입력): 면접 목록 머리 단추 → 보기 창", async ({ page }) => {
   await open(page, "ys-ed@test.kr", `/#/${WS}/interview`);
   await page.locator(".head").getByRole("button", { name: "공통면접질문" }).click();
@@ -841,9 +870,9 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await page.getByRole("button", { name: "답 저장" }).click();
   await expect.poll(async () => (await db`select answer from admission.assignment_answers where track_id = ${S.tF1}`).map((r) => r.answer)).toContain("가상 학생 공통과제 답");
   await widths(page, "학생 공통과제", "21_학생_공통과제");
-  // [인쇄·PDF] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 과제 | 내 답 · 누구 것 · 만든 날 · 로고 없음
+  // [인쇄] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 과제 | 내 답 · 누구 것 · 만든 날 · 로고 없음
   await menuPaper(page, "공통과제"); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이
-  await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "공통과제", "가상외가", async (pp) => {
+  await stuPaper(page, page.getByRole("button", { name: "인쇄", exact: true }), "공통과제", "가상외가", async (pp) => {
     await expect(pp.locator("tbody tr")).toHaveCount(2);
     await expect(pp).toContainText("가상 학생 공통과제 답");
   });
@@ -855,7 +884,7 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await expect(page.getByText("첨삭 1").first()).toBeVisible();
   await widths(page, "학생 생기부 기반 연습", "22_학생_첨삭");
   await menuPaper(page, "생기부 예상 면접 질문");
-  await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "생기부 예상 면접 질문", "가상외가", async (pp) => {
+  await stuPaper(page, page.getByRole("button", { name: "인쇄", exact: true }), "생기부 예상 면접 질문", "가상외가", async (pp) => {
     await expect(pp.locator("tbody tr")).toHaveCount(1);
     await expect(pp).toContainText("가상 외고 학생 답 하나");
   });

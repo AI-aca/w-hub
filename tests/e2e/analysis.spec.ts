@@ -9,7 +9,8 @@ import { conflictLook } from "./conflict_kit";
 import { expectBad, expectSaved, loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
-import { auditPrint } from "./print_audit";
+import { auditPrint, savedPdf } from "./print_audit";
+import { prPhoto } from "./pr_photo";
 import { prShot } from "./pr_shot";
 import { linesInSvg, sameLines, takeSaved, watchSaved } from "./saved_lines";
 
@@ -543,13 +544,12 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
   const bare = await linesInSvg(page, png[0].svg.replace(' lang="ko"', ""));
   expect(bare.filter((x, i) => Math.abs(x[1] - (png[0].live[i]?.[1] ?? 0)) > 1).length, "한국어 표시를 빼면 너비가 다른 줄이 생김").toBeGreaterThan(0);
   if (shots) await got[0].saveAs(`${shots}/an_png_문항리포트.png`); // 보기·인쇄 종이 사진과 나란히 보려고
-  await page.getByRole("button", { name: "PDF로 저장" }).click();
-  await expect.poll(() => got.length, { timeout: 30_000 }).toBe(2);
-  expect(got[1].suggestedFilename()).toBe(`${base0}.pdf`);
+  // [PDF로 저장]: 머리 단추도 보기 창 단추도 배경을 묻지 않고 보기 창 종이를 같은 이름으로(총괄 결정 12-30)
+  await savedPdf(page, page.getByRole("button", { name: "PDF로 저장" }), PRINT_OUT, "A_내신_문항리포트_머리단추", `${base0}.pdf`);
   const pdf = await takeSaved(page);
-  expect(pdf.length, "PDF 쪽 그림").toBeGreaterThan(0);
-  await sameLines(page, pdf, "문항 리포트 PDF");
-  expect(readFileSync((await got[1].path())!).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  expect(pdf.length, "PDF 쪽 그림").toBe(1);
+  // PDF 는 떼어 낸 사본을 찍어 화면 줄을 따로 재지 못한다 — 같은 종이인 [이미지로 저장]의 화면 줄과 견줌
+  await sameLines(page, [{ svg: pdf[0].svg, live: png[0].live }], "문항 리포트 PDF");
   // [보기·인쇄]: 종이 안 문항 표 = 화면 문항 표(칸 이름 · 차례 · 값이 같음)
   const rowsOf = (sel: string) => page.locator(sel).evaluate((t) => {
     const hs = [...t.querySelectorAll("thead th")].map((h) => (h.textContent ?? "").trim());
@@ -562,6 +562,8 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
   const pv = await paperOpen(page, page.getByRole("button", { name: "보기·인쇄" }), "문항 리포트", "an_paper_문항리포트");
   await expect(pv.locator(".paper-info")).toContainText("문항중 2학년 1학기 중간고사 · 수학");
   expect(await rowsOf("dialog.pv .paper table.rp-q")).toEqual(screen);
+  await savedPdf(page, pv.getByRole("button", { name: "PDF로 저장" }), PRINT_OUT, "A_내신_문항리포트_보기창", `${base0}.pdf`);
+  await prPhoto(page, 852, "question-report");
   // 칸 사이 세로 선은 화면 표에만(끝 칸 빼고 모두) · 종이 표에는 없음
   const lines = (sel: string) => page.locator(`${sel} tr`).evaluateAll((rs) => [...new Set(rs.map((r) => [...r.children].slice(0, -1).map((c) => getComputedStyle(c).borderRightWidth)).flat())]);
   expect([await lines(".main .rs-q"), await lines("dialog.pv .paper table.rp-q")], "세로 선: 화면 · 종이").toEqual([["1px"], ["0px"]]);
