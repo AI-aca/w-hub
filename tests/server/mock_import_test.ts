@@ -465,4 +465,49 @@ Deno.test({ name: "만든 직후 알림: 환산 만점 · 영역이 빈 문항 �
   const add = await W(T["imp-ed"], "mockItemAdd", { id: blank.id, subject: "math", items: off.math });
   eq([add.status, add.json.error], [400, bad.errors[0]], "문항 줄 더하기도 같은 글");
 }});
+Deno.test({ name: "답만 잃은 뒤 고친 엑셀(틀191): 앞 것이 들어갔다고 알리고 고르기 전에는 안 넣음 · 바꾸기 = 앞 것이 넣은 것만 되돌리고 넣음(지운 점수가 남지 않음 · 차수를 고치면 시험이 하나) · 그대로 두기 = 전처럼 · 그 뒤 바뀌었으면 못 바꿈", ...opts, fn: async () => {
+  const A = T["imp-adm"], y = 2034, k = (n: number) => `mock-import-lost-${n}`;
+  const there = (await sql`select c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${S.가온}`)[0].name;
+  const f = (rows: J[], o: J = {}) => base(rows, { school_year: y, cutoffs: [], ...o }), r = (name: string, m: unknown[], s: unknown[] = []) => ({ name, center: there, m, s });
+  const check = async (b: J) => ok200(await W(A, "mockImportCheck", b)), run = async (b: J) => W(A, "mockImport", { ...b, expect: expectOf(await check(b)) });
+  const exams = async () => (ok200(await W(A, "mockList")).rows as J[]).filter((x) => x.school_year === y).map((x) => [x.round, x.takers]);
+  const scores = async (round: number) => { const e = (ok200(await W(A, "mockList")).rows as J[]).find((x) => x.school_year === y && x.round === round)!, g = ok200(await W(A, "mockGet", { id: e.id })); return Object.fromEntries(g.takers.map((t: J) => [t.name, [t.m, t.s]])); };
+  // 새 시험: 가온 · 나래를 넣고 답을 잃음
+  const a = f([r("가온", [10, 5], [9]), r("나래", [8, 4], [7])], { client_key: k(1) }), one = ok200(await run(a));
+  const again = ok200(await W(A, "mockImport", { ...a, expect: { exists: false } }));
+  eq([again.again, again.exam_id, again.changed], [true, one.exam_id, 6], "같은 파일을 그대로 다시 = 앞서 넣은 것"); eq((await check(a)).done, { changed: 6 }, "미리 보기도 '이미 들어감'");
+  // 점수를 지우고(가온 기하) 나래를 뺀 파일: 고르기 전에는 넣지 않음
+  const b = f([r("가온", [9, ""], [9])], { client_key: k(2), was_keys: [k(1)] }), n0 = (await sql`select count(*)::int as n from assess.attempt_log`)[0].n, c0 = await check(b);
+  eq([c0.sent.file, c0.sent.round, c0.sent.changed, c0.sent.new_exam, c0.sent.touched, c0.blank_kept], ["시험.xlsx", 1, 6, true, false, 1]);
+  eq([(await run(b)).status, (await run(b)).json.code], [409, "sent_first"]);
+  // 그대로 두기의 미리 보기는 전과 같고, 바꾸기의 미리 보기는 앞 것을 되돌린 모습 — 둘 다 아무것도 남기지 않음
+  const sw = { ...b, sent_how: "swap" }, c1 = await check(sw);
+  eq([c1.exists, c1.changes, c1.blank_kept, c1.new_takers], [false, 2, 0, 1]);
+  eq([(await sql`select count(*)::int as n from assess.attempt_log`)[0].n, await exams()], [n0, [[1, 2]]], "미리 보기는 아무것도 바꾸지 않음");
+  ok200(await run(sw)); eq([await exams(), await scores(1)], [[[1, 1]], { 가온: [[9, null], [9]] }], "바꾸기: 지운 점수 · 뺀 학생이 남지 않음");
+  // 다시 답을 잃고 차수를 고침 → 시험은 하나
+  const c = f([r("가온", [9, ""], [9])], { round: 2, client_key: k(3), was_keys: [k(1), k(2)], sent_how: "swap" }); ok200(await run(c)); eq(await exams(), [[2, 1]], "차수를 고친 파일로 바꾸기");
+  // 남의 열쇠로는 앞 것을 찾지 않음
+  eq((await W(T.owner, "mockImportCheck", f([r("가온", [1, 1])], { client_key: k(9), was_keys: [k(3)] }))).json.sent, undefined);
+  // 이미 있던 시험을 덮어쓴 가져오기: 바꾸기는 그 가져오기가 바꾼 칸만 앞 값으로 · 그때 새로 들어온 학생만 뺌
+  ok200(await run(f([r("가온", [2, 3], [4]), r("나래1", [6, 1], [5])], { round: 2, client_key: k(4) })));
+  eq(await scores(2), { 가온: [[2, 3], [4]], 나래: [[6, 1], [5]] });
+  const d = f([r("가온", [7, ""], [""])], { round: 3, client_key: k(5), was_keys: [k(4)], sent_how: "swap" }); ok200(await run(d));
+  eq([await exams(), await scores(2), await scores(3)], [[[2, 1], [3, 1]], { 가온: [[9, null], [9]] }, { 가온: [[7, null], [null]] }], "2차는 덮어쓰기 앞 값으로 · 3차가 새로");
+  const e2 = (ok200(await W(A, "mockList")).rows as J[]).find((x) => x.school_year === y && x.round === 2)!.id;
+  const kinds = (ok200(await W(A, "mockLog", { id: e2, v: 2, limit: 8 })).rows as J[]).map((x) => x.kind); ok(kinds.includes("revert") && kinds.includes("taker_remove") && kinds.includes("taker_delete"), `바뀐 내역: ${kinds}`);
+  // 그대로 두기 = 따로 넣음(시험 둘)
+  ok200(await run(f([r("가온", [1, 1])], { round: 4, client_key: k(6), was_keys: [k(5)], sent_how: "keep" }))); eq(await exams(), [[2, 1], [3, 1], [4, 1]]);
+  eq((await check(f([r("가온", [1, 2])], { round: 6, client_key: k(10), was_keys: [k(5)] }))).sent.round, 3, "그대로 두고 다른 파일을 넣은 뒤에도 앞 열쇠는 앞 것(3차)을 가리킴");
+  // 들어간 뒤 누가 점수를 고쳤으면 바꾸지 못함(미리 보기 · 실행 모두)
+  const e4 = (ok200(await W(A, "mockList")).rows as J[]).find((x) => x.school_year === y && x.round === 4)!.id, g = ok200(await W(A, "mockGet", { id: e4 }));
+  ok200(await W(T["imp-ed"], "mockCell", { id: e4, attempt_id: g.takers[0].id, item_id: g.items.math[0].id, value: 5, from: 1 }));
+  const h = f([r("가온", [2, 2])], { round: 5, client_key: k(7), was_keys: [k(6)], sent_how: "swap" }), ch = await check(h);
+  eq([ch.sent.touched, ch.errors.length], [true, 1]); eq([(await W(A, "mockImport", { ...h, expect: { exists: false } })).json.code, await exams()], ["conflict", [[2, 1], [3, 1], [4, 1]]]);
+  // 앞서 올린 것이 그사이 삭제됐으면 묻지 않고 새로 넣음
+  await sql`update assess.assessments set status = 'deleted' where school_year = ${y}`;
+  ok200(await run(f([r("가온", [2, 2])], { round: 5, client_key: k(8), was_keys: [k(6)] }))); eq(await exams(), [[5, 1]]);
+  await sql`update assess.assessments set status = 'deleted' where school_year = ${y}`;
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

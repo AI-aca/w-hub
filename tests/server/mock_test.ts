@@ -694,4 +694,25 @@ Deno.test({ name: "0056 시행일 채우기: 비어 있는 2028학년도 셋만 
   await sql`delete from assess.assessments where id = any(${ids}::bigint[])`;
 } });
 
+Deno.test({ name: "답만 잃은 뒤 고친 표를 다시 붙임(틀193): 지금 값이 내가 보냈던 값(was)이면 넣음 · 다른 분이 바꾼 값이면 전처럼 통째로 거절 — 점수 표 · 설정 표", ...opts, fn: async () => {
+  const code = (r: J) => [r.status, r.json.code];
+  const id = ok200(await W(T.adm, "mockCreate", { school_year: 2032, round: 7, title: "가상 붙임" })).id as number;
+  const its = ok200(await W(T.adm, "mockItemAdd", { id, subject: "math", items: [{ no: "1", area: "대수", max: 10 }, { no: "2", area: "대수", max: 10 }] })).items.map((x: J) => x.id) as number[];
+  const a = ok200(await W(T.ed, "mockTakerAdd", { id, student_ids: [S.가] })).takers[0].id as number, m = async () => ok200(await W(T.ed, "mockGet", { id })).takers[0].m;
+  const paste = (v: [unknown, unknown[]?][], from: unknown = null) => W(T.ed, "mockPaste", { id, cells: v.map(([value, was], i) => ({ attempt_id: a, item_id: its[i], value, from, ...(was ? { was } : {}) })) });
+  ok200(await paste([["3"], ["4.25"]])); eq(await m(), [3, 4.3]);
+  eq(code(await paste([["5"], ["6"]])), [409, "cell_conflict"], "was 가 없으면 전처럼");
+  eq(code(await paste([["5", ["3"]], ["6", ["9"]]])), [409, "cell_conflict"], "하나라도 다른 분의 값이면 통째로"); eq(await m(), [3, 4.3]);
+  ok200(await paste([["5", ["1", "3"]], ["6", [4.25]]])); eq(await m(), [5, 6], "내가 보냈던 값이면(반올림해 저장된 값도) 넣음");
+  const undo = (await sql`select before::text as b, after::text as a from assess.attempt_log where assessment_id = ${id} and field = 'paste' order by id desc limit 2`).map((x) => [Number(x.b), Number(x.a)]).reverse();
+  eq(undo, [[3, 5], [4.3, 6]], "바뀐 내역의 앞 값은 정말 있던 값");
+  eq((await paste([["7", "3" as unknown as unknown[]]])).status, 409, "모양이 다른 was 는 없는 것으로");
+  // 설정 표
+  const set = (value: unknown, from: unknown, was?: unknown[]) => W(T.adm, "mockSetupPaste", { id, cells: [{ table: "item", row_id: its[0], field: "max", value, from, ...(was ? { was } : {}) }] });
+  const max = async () => ok200(await W(T.adm, "mockGet", { id })).items.math[0].max;
+  ok200(await set(20, 10)); eq(code(await set(30, 10)), [409, "cell_conflict"]); eq(code(await set(30, 10, [25])), [409, "cell_conflict"]);
+  ok200(await set(30, 10, [20])); eq(await max(), 30);
+  ok200(await W(T.adm, "mockDelete", { id, ver: ok200(await W(T.adm, "mockGet", { id })).exam.ver }));
+} });
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

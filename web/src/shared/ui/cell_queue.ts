@@ -54,8 +54,11 @@ export interface CellQueue<Q extends Held> {
   send(q: Q): Promise<Sent>;
   /** 붙여넣기처럼 여러 칸을 한 번에 넣는 저장(fn)이 도는 동안 친 칸을 세워 두었다가, 끝난 뒤에 보낸다(틀130). 같이 보내면 친 칸이 먼저 들어가
    *  서버가 붙여넣기 전체를 '다른 분이 바꾼 칸'으로 거절하거나, 붙여넣은 값을 다른 분의 값으로 본다. fn 이 되면 세워 둔 칸의 '고치기 전 값'은 방금 넣은 값이다:
-   *  mine = 넣은 칸이면 저장된 값, 넣지 않은 칸이면 undefined(그 칸은 칠 때 본 값 그대로 — 정말 다른 분이 바꿨으면 묻는다). fn 이 안 되면 모두 칠 때 본 값 그대로 */
-  hold<T>(fn: () => Promise<T>, mine: (key: string, r: T) => unknown): Promise<T>;
+   *  mine = 넣은 칸이면 저장된 값, 넣지 않은 칸이면 undefined(그 칸은 칠 때 본 값 그대로 — 정말 다른 분이 바꿨으면 묻는다). fn 이 안 되면 모두 칠 때 본 값 그대로.
+   *  sent = 칸마다 넣으려던 값(before 의 꼴): 답을 잃으면 칸 저장과 똑같이 적어 둔다 — 고쳐서 다시 붙이거나 그 칸을 쳐도 내 값을 다른 분의 값으로 보지 않게 */
+  hold<T>(fn: () => Promise<T>, mine: (key: string, r: T) => unknown, sent?: ReadonlyMap<string, unknown>): Promise<T>;
+  /** 이 칸에 보냈지만 답을 잃은 값들(새것이 앞, 없으면 빈 목록). 붙여넣기가 '고치기 전 값'과 함께 서버에 보낸다(was) */
+  tried(key: string): unknown[];
   /** 사람이 누른 [다시 보내기]: 멈춘 칸까지 모두 차례로 다시 보냄(연결이 아직 안 되면 거기서 멈춤) */
   retryNow(): Promise<void>;
   /** 5초마다 다시 보내기를 켬(이미 켜져 있으면 그대로). 멈춘 칸은 저절로 보내지 않는다 */
@@ -124,9 +127,9 @@ export function cellQueue<Q extends Held>(o: {
     if (n) toast(`${why} 보내지 못한 ${o.what} 칸 ${n}개를 버렸습니다(저장되지 않음).`, "bad");
   };
   token.onChange(() => clear("로그인이 바뀌어"));
-  const noteLost = (q: Q) => {
-    const v = o.was ? o.was(q) : q.raw, l = lost.get(q.key) ?? [], t = JSON.stringify(v);
-    if (v !== undefined && !l.some((x) => JSON.stringify(x) === t)) lost.set(q.key, [v, ...l]);
+  const noteLost = (key: string, v: unknown) => {
+    const l = lost.get(key) ?? [], t = JSON.stringify(v);
+    if (v !== undefined && !l.some((x) => JSON.stringify(x) === t)) lost.set(key, [v, ...l]);
   };
   /** 보내기. 겹쳤다는 답이면 답을 잃었던 내 값들을 '고치기 전 값'으로 하나씩 다시 물어본다. 모두 아니면(다른 분이 바꿈) 처음 겹침 그대로 던진다 */
   const put = async (q: Q): Promise<unknown> => {
@@ -157,7 +160,7 @@ export function cellQueue<Q extends Held>(o: {
     } catch (e) {
       // 로그인 만료: 보관은 로그인이 바뀔 때(token.onChange) 이미 비우고 알렸다 — 알림을 겹치지 않는다(검수 R-9)
       if (e instanceof ApiError && e.status === 401) { done(q); return (last = "fail"); }
-      if (netDown(e) || serverErr(e)) noteLost(q); else lost.delete(q.key);
+      if (netDown(e) || serverErr(e)) noteLost(q.key, o.was ? o.was(q) : q.raw); else lost.delete(q.key);
       if (latest.get(q.key) !== q) { o.skipped?.(q); return "skip"; } // 더 새 값이 줄 서 있음 → 옛 값은 다시 보관하지 않는다(검수 R-5)
       if (netDown(e) || (serverErr(e) && ++q.fails < MAX_5XX)) { m.set(q.key, q); return (last = "offline"); }
       if (serverErr(e)) {
@@ -222,14 +225,20 @@ export function cellQueue<Q extends Held>(o: {
     },
     stamp: () => ({ tok: token.get(), ws: currentWs() }),
     send: (q) => queue(q, true),
-    hold: async (fn, mine) => {
+    tried: (k) => lost.get(k) ?? [],
+    hold: async (fn, mine, sent = new Map()) => {
       while (gate) await gate;
       let open = () => {};
       gate = new Promise<void>((ok) => { open = ok; });
       try {
         const r = await fn();
         for (const q of late) { const v = mine(q.key, r); if (v !== undefined) q.before = v; }
+        for (const k of sent.keys()) lost.delete(k);
         return r;
+      } catch (e) {
+        if (netDown(e) || serverErr(e)) for (const [k, v] of sent) noteLost(k, v);
+        else if (clashed(e)) for (const k of sent.keys()) lost.delete(k); // 정말 다른 분이 바꿈 → 화면이 새로 받는다
+        throw e;
       } finally { late.clear(); gate = null; open(); }
     },
     retryNow, clear, arm,

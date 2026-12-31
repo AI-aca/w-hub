@@ -5,6 +5,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
+import { sendKeys } from "../../shared/core/resend";
 import { downloadXlsx } from "../../shared/core/xlsx";
 import { readXlsx } from "../../shared/core/xlsx_read";
 import { ask, busyFlag, dt, dtcell, errMsg, personName, toast } from "../../shared/ui/ui";
@@ -24,9 +25,23 @@ interface Check {
   centers?: { text: string; name: string; kind: string; n: number }[];
   /** 0.1 단위로 맞추면서 값이 달라진 점수(틀108) */
   rounded?: { name: string; center: string; subj: "math" | "sci"; no: string; raw: number; v: number }[];
+  /** 이 파일이 이미 들어가 있음(답만 잃음) */ done?: { changed: number };
+  /** 답을 잃은 앞 파일이 들어가 있음 — 바꿀지 그대로 둘지 고른다(틀191). touched = 그 뒤 그 시험이 바뀌어 바꿀 수 없음 */
+  sent?: { school_year: number; round: number; file: string; new_exam: boolean; changed: number; touched: boolean };
 }
-interface Pend { file: string; p?: ToolExam; /** 숫자로 읽지 못했거나 빈칸으로 본 글(tool.ts readTool) */ odd?: OddCell[]; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; done?: string; /** 넣은 뒤 알릴 글(환산 만점 · 영역이 빈 문항) */ about?: string[] }
-const P = { list: [] as Pend[], running: false };
+type How = "swap" | "keep";
+interface Pend { /** 답을 잃은 뒤에 고른 파일 */ after?: boolean; how?: How; file: string; p?: ToolExam; /** 숫자로 읽지 못했거나 빈칸으로 본 글(tool.ts readTool) */ odd?: OddCell[]; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; done?: string; /** 넣은 뒤 알릴 글(환산 만점 · 영역이 빈 문항) */ about?: string[] }
+/** 답을 받지 못한 가져오기(들어갔는지 모름) — 그 뒤에 고른 파일을 넣을 때 함께 보내 서버가 찾아 본다. keys = 보낸 차례(바꾸기로 다시 보낸 것은 이어 붙음) */
+interface Lost { year: number; round: number; keys: string[] }
+const P = { list: [] as Pend[], running: false, lost: [] as Lost[] };
+const KEYS = sendKeys();
+/** 이 파일이 고친 것일 수 있는 앞 가져오기: 같은 학년도 · 차수, 없으면 마지막 것 */
+const lostOf = (x: Pend): Lost | undefined => (x.after ? P.lost.find((l) => l.year === x.p!.year && l.round === x.p!.round) ?? P.lost.at(-1) : undefined);
+/** 열쇠를 붙인 몸통(미리 보기 · 실행이 같음) */
+function sendBody(x: Pend): Record<string, unknown> {
+  const p = payload(x), key = KEYS.of(p), was = (lostOf(x)?.keys ?? []).filter((k) => k !== key).slice(-20);
+  return { ...p, client_key: key, ...(was.length ? { was_keys: was, sent_how: x.how } : {}) };
+}
 
 /** 나눠 넣기의 센터 [맞춰 볼 글자(normCenter — 서버와 같은 규칙), 파일에 적힌 이름 그대로]. 표기만 다른 것(띄어쓰기 · 끝의 '센터')은 처음 나온 이름 하나로 */
 function centersOf(p: ToolExam): [string, string][] {
@@ -51,10 +66,12 @@ const oddText = (o: OddCell): string => o.kind === "noname" ? `${o.row}줄 이�
 /** 읽지 못한 칸 n칸 · 이름이 없어 빠지는 줄 n줄 */
 const lostSum = (a: OddCell[]): string => { const no = a.filter((o) => o.kind === "noname").length, bad = a.length - no;
   return [bad ? `읽지 못한 ${bad}칸은 빈칸으로 들어갑니다` : "", no ? `이름이 없는 ${no}줄은 넣지 않습니다` : ""].filter(Boolean).join(" · "); };
+const lateText = (n: number) => `넣음: 바뀐 칸 ${n}개(답이 끊겨 다시 확인함)`;
 async function check(app: App, x: Pend): Promise<void> {
   if (!x.p) return;
   x.checking = true; app.redraw();
-  try { x.check = await api<Check>("mockImportCheck", payload(x)); } catch (e) { x.check = { ok: false, errors: [errMsg(e)], notes: [], max_cells: 5000 }; }
+  try { x.check = await api<Check>("mockImportCheck", sendBody(x)); } catch (e) { x.check = { ok: false, errors: [errMsg(e)], notes: [], max_cells: 5000 }; }
+  if (x.check.done) { x.done = lateText(x.check.done.changed); KEYS.done(payload(x)); } // 답을 못 받아 모르던 것이 들어가 있음
   x.checking = false; app.redraw();
 }
 async function addFiles(app: App, files: File[]): Promise<void> {
@@ -62,7 +79,7 @@ async function addFiles(app: App, files: File[]): Promise<void> {
     let x: Pend;
     try {
       const { exam: p, odd } = readTool(await readXlsx(new Uint8Array(await f.arrayBuffer()), (n) => n.includes("성적입력") || n.includes("성적표 출력")), f.name);
-      x = { file: f.name, p, odd, subj: "both", center: "" };
+      x = { file: f.name, p, odd, subj: "both", center: "", after: P.lost.length > 0 };
       P.list = P.list.filter((y) => !(y.p && y.p.year === p.year && y.p.round === p.round)); // 같은 학년도·차수는 나중 파일로(원본과 같음)
     } catch (e) { x = { file: f.name, err: errMsg(e), subj: "both", center: "" }; }
     P.list.push(x);
@@ -71,26 +88,45 @@ async function addFiles(app: App, files: File[]): Promise<void> {
     if (x.p) await check(app, x);
   }
 }
-/** 답을 못 받은 가져오기가 들어갔는가: 지금 서버 것으로 미리 보기를 다시 받아 본다. true = 시험이 바뀌었고 이 파일에서 더 넣을 것이 없음 · false = 시험이 그대로 · null = 모름 */
-async function landed(x: Pend, c: Check): Promise<boolean | null> {
-  let r: Check;
-  try { r = await api<Check>("mockImportCheck", payload(x)); } catch { return null; }
-  if (r.exists === c.exists && r.ver === c.ver && r.revs?.math === c.revs?.math && r.revs?.sci === c.revs?.sci) return false;
-  return r.changes === 0 && !r.new_takers && !r.errors.length ? true : null;
+/** 답을 못 받은 가져오기가 들어갔는가: 보낸 열쇠로 서버에 묻는다. null = 모름(또 답을 못 받음) */
+async function landed(x: Pend): Promise<{ changed: number } | false | null> {
+  try { return (await api<Check>("mockImportCheck", sendBody(x))).done ?? false; } catch { return null; }
+}
+/** 답을 잃은 가져오기를 적어 둔다: 앞 것을 이 파일로 바꾸던 것이면 앞 열쇠에 이어 붙이고, 아니면 따로 */
+function noteLost(x: Pend): void {
+  const key = KEYS.of(payload(x)), old = x.how === "keep" ? undefined : lostOf(x);
+  if (P.lost.some((l) => l.keys.includes(key))) return;
+  P.lost = [...P.lost.filter((l) => l !== old), { year: x.p!.year, round: x.p!.round, keys: [...(old?.keys ?? []), key] }];
+}
+/** 앞서 올린 것을 어떻게 할지 고름. 한 앞 것은 한 파일만 대신할 수 있고, 바꾸기를 고르면 목록에 남은 앞 파일은 뺀다(함께 또 넣지 않게) */
+async function pick(app: App, x: Pend, how: How): Promise<void> {
+  x.how = how;
+  if (how === "swap") {
+    const l = lostOf(x);
+    for (const y of P.list) if (y !== x && y.how === "swap" && lostOf(y) === l) { y.how = undefined; void check(app, y); }
+    P.list = P.list.filter((y) => y === x || y.done || y.after || !y.p || !l || !l.keys.includes(KEYS.of(payload(y))));
+  }
+  await check(app, x);
 }
 /** 답을 못 받고 멈춘 까닭(다시 확인한 대로만 말한다) */
 const LOST = { none: "답을 받지 못해 다시 확인했더니 그 파일은 아직 들어간 것이 없습니다. 아래 미리 보기를 확인한 뒤 다시 실행하세요.",
   unsure: "답을 받지 못했고, 그 파일이 들어갔는지 확인하지 못했습니다. 연결된 뒤 이 화면을 새로 고쳐 시험 목록을 먼저 보세요." };
-const ready = (x: Pend) => !!x.p && !!x.check?.ok && !x.check.errors.length && !x.done;
+const ready = (x: Pend) => !!x.p && !!x.check?.ok && !x.check.errors.length && !x.done && !x.checking && !(x.check.sent && !x.how);
 
+/** 답을 받아 끝난 가져오기: 열쇠를 버린다. 앞 것을 바꿨거나 같은 학년도 · 차수였거나 더 넣을 파일이 없으면 앞 것도 더 묻지 않는다(남은 파일이 그 앞 것을 고친 것일 수 있으므로 그 전에는 남긴다) */
+function settled(x: Pend): void {
+  const l = lostOf(x), key = KEYS.of(payload(x)), over = !!l && ((x.how === "swap" && !!x.check?.sent) || (l.year === x.p!.year && l.round === x.p!.round) || !P.list.some((y) => y !== x && y.after && !y.done));
+  P.lost = P.lost.filter((y) => !(over && y === l) && !y.keys.includes(key));
+  KEYS.done(payload(x));
+}
 async function run(app: App): Promise<void> {
   const ok = P.list.filter(ready);
   if (!ok.length || P.running) return;
-  const over = ok.filter((x) => x.check!.exists);
+  const over = ok.filter((x) => x.check!.exists), swap = ok.flatMap((x) => (x.how === "swap" && x.check!.sent ? [x.check!.sent] : []));
   const miss = ok.flatMap((x) => lost(x).map((o) => ({ file: x.file, o })));
   const skip = P.list.filter((x) => x.p && !ready(x) && !x.done).length;
   const rn = ok.reduce((a, x) => a + (x.check!.rounded?.length ?? 0), 0);
-  const msg = `${ok.length}개 파일을 가져옵니다(파일마다 전부 넣거나 전부 안 넣습니다).${over.length ? ` 이미 있는 ${over.map((x) => `${x.p!.year}학년도 ${x.p!.round}차`).join(", ")}는 점수를 덮어씁니다(바뀐 칸은 [바뀐 내역]에 남아 되돌릴 수 있음).` : ""}${skip ? ` 오류가 있는 ${skip}개 파일은 넣지 않습니다.` : ""}${rn ? ` ${roundSum(rn)}가 있습니다(미리 보기에서 펼쳐 볼 수 있음).` : ""}`;
+  const msg = `${ok.length}개 파일을 가져옵니다(파일마다 전부 넣거나 전부 안 넣습니다).${swap.map((s) => ` 앞서 올린 ${s.school_year}학년도 ${s.round}차 것은 ${s.new_exam ? "그 시험을 삭제하고" : "그때 바뀐 점수를 되돌리고"} 이 파일로 바꿉니다.`).join("")}${over.length ? ` 이미 있는 ${over.map((x) => `${x.p!.year}학년도 ${x.p!.round}차`).join(", ")}는 점수를 덮어씁니다(바뀐 칸은 [바뀐 내역]에 남아 되돌릴 수 있음).` : ""}${skip ? ` 오류가 있는 ${skip}개 파일은 넣지 않습니다.` : ""}${rn ? ` ${roundSum(rn)}가 있습니다(미리 보기에서 펼쳐 볼 수 있음).` : ""}`;
   if (!(await ask("가져오기 실행", miss.length ? html`<p style="margin-top:0">${msg}</p><p><b>${lostSum(miss.map((m) => m.o))}</b>(이미 점수가 있는 칸은 그 점수 그대로). 점수로 넣으려면 [취소]한 뒤 엑셀을 고쳐 다시 고르세요.</p>
     <div class="note" style="max-height:200px;overflow:auto">${miss.map((m) => html`<div>${ok.length > 1 ? `${m.file} · ` : ""}${oddText(m.o)}</div>`)}</div>` : msg, miss.length ? "그래도 가져오기" : "가져오기"))) return;
   P.running = true; app.redraw();
@@ -99,14 +135,18 @@ async function run(app: App): Promise<void> {
     for (const x of ok) {
       const c = x.check!;
       try {
-        const r = await api<{ changed: number; exam_id: number; about?: string[] }>("mockImport", { ...payload(x), expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } });
+        const r = await api<{ changed: number; exam_id: number; about?: string[] }>("mockImport", { ...sendBody(x), expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } });
         x.done = `넣음: 바뀐 칸 ${r.changed}개`; x.about = r.about;
       } catch (e) {
         if (refused(e)) throw e;
-        const got = await landed(x, c); // 답만 끊겼을 수 있다 — 넣지 않았다고 말하기 전에 서버에서 다시 읽는다
+        noteLost(x);
+        const got = await landed(x); // 답만 끊겼을 수 있다 — 넣지 않았다고 말하기 전에 서버에서 다시 읽는다
         if (!got) { why = got === false ? LOST.none : LOST.unsure; throw e; }
-        x.done = `넣음: 바뀐 칸 ${c.changes ?? 0}개(답이 끊겨 다시 확인함)`;
+        x.done = lateText(got.changed);
+        KEYS.done(payload(x)); n++; app.redraw();
+        continue;
       }
+      settled(x);
       n++;
       app.redraw();
     }
@@ -151,13 +191,25 @@ async function del(app: App, e: ExamRow): Promise<void> {
   });
 }
 
-function statusOf(x: Pend): TemplateResult {
+/** 답을 잃은 앞 파일이 들어가 있을 때: 바꿀지 그대로 둘지 고르기(고르기 전에는 [가져오기 실행]에 들지 않는다) */
+function sentView(app: App, x: Pend): TemplateResult | typeof nothing {
+  const s = x.check?.sent;
+  if (!s) return nothing;
+  const row = (how: How, off: boolean, text: string) => html`<label class="mk-how"><input type="radio" name=${`how-${P.list.indexOf(x)}`} .checked=${live(x.how === how)} ?disabled=${off || P.running} @change=${() => void pick(app, x, how)}> ${text}</label>`;
+  return html`<div class="mk-sent" role="radiogroup" aria-label="앞서 올린 파일을 어떻게 할까요" data-testid="mock-sent"><b>앞서 올린 파일이 이미 들어가 있습니다</b>
+    <div>${s.file} · ${s.school_year}학년도 ${s.round}차 · 바뀐 칸 ${s.changed}개(답이 끊겨 알리지 못했습니다)</div>
+    ${row("swap", s.touched, s.new_exam ? "앞 것을 이 파일로 바꾸기(그 시험을 삭제하고 넣습니다)" : "앞 것을 이 파일로 바꾸기(그때 바뀐 점수를 되돌리고 넣습니다)")}
+    ${s.touched ? html`<div class="note">들어간 뒤에 그 시험이 바뀌어 바꿀 수 없습니다. 시험 목록에서 확인해 주세요.</div>` : nothing}
+    ${row("keep", false, "앞 것은 그대로 두고 이 파일도 넣기")}</div>`;
+}
+function statusOf(app: App, x: Pend): TemplateResult {
   if (x.err) return html`<div class="err">${x.err}</div>`;
   if (x.done) return html`<span class="chip ok">${x.done}</span>${(x.about ?? []).map((n) => html`<div class="ok2" data-testid="mock-about">${n}</div>`)}${roundView(x)}`;
   const c = x.check;
   if (x.checking || !c) return html`<span class="note">확인 중…</span>`;
   return html`${c.exists === undefined ? nothing : c.exists ? html`<span class="chip warn">덮어쓰기</span>` : html`<span class="chip ok">새로 추가</span>`}
     ${c.cells != null ? html`<div class="ok2">넣을 점수 ${c.cells.toLocaleString()} / ${c.max_cells.toLocaleString()}개 · 바뀌는 점수 ${c.changes}개 · 명부 학생 ${c.reg}명${c.keep ? ` · 보존용 기록 ${c.keep}줄` : ""}${c.new_takers ? ` · 새로 들어오는 학생 ${c.new_takers}명` : ""}${c.blank_kept ? ` · 빈칸이라 있던 점수 그대로 ${c.blank_kept}개` : ""}</div>` : nothing}
+    ${sentView(app, x)}
     ${c.notes.map((n) => html`<div class="ok2">${n}</div>`)}
     ${oddView(x)}
     ${roundView(x)}
@@ -212,7 +264,7 @@ export function manageMain(app: App): TemplateResult {
               ${[["both", "수학 · 과학"], ["math", "수학만"], ["sci", "과학만"]].map(([v, l]) => html`<option value=${v} .selected=${live(x.subj === v)}>${l}</option>`)}</select>
             <select class="sel" style="width:auto" aria-label="센터" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.center = (e.target as HTMLSelectElement).value; void check(app, x); }}>
               <option value="">전체 센터</option>${centersOf(x.p).map(([c, name]) => html`<option value=${c} .selected=${live(x.center === c)}>${name}</option>`)}</select></td>
-          <td>${statusOf(x)}</td></tr>` : html`<tr><td>${x.file}</td><td colspan="8">${statusOf(x)}</td></tr>`)}
+          <td>${statusOf(app, x)}</td></tr>` : html`<tr><td>${x.file}</td><td colspan="8">${statusOf(app, x)}</td></tr>`)}
       </tbody></table></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
         <button class="btn" ?disabled=${P.running} @click=${() => { P.list = []; app.redraw(); }}>목록 비우기</button>

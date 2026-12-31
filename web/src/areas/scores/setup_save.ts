@@ -375,8 +375,8 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   const hits = cells.filter((c) => (table === "cutoff" ? (c.field === "math" || c.field === "sci") && txt(c.from) !== "" : c.field === "area") && txt(c.value) !== txt(c.from)).length, n = hits ? scored() : 0;
   if (n && !(await ask("붙여넣기로 계산 값 바꾸기", `붙여넣는 칸 중 ${hits}칸(${table === "cutoff" ? "커트라인 점수" : "문항 영역"})이 바뀌어, 이 시험에 점수가 들어간 학생 ${n}명의 ${table === "cutoff" ? "커트라인의 상위 % · 커트라인 넘은 학생 수" : "영역 점수 · 영역 석차"}가 다시 계산됩니다. 붙여넣을까요?`, "붙여넣기"))) return;
   if (cells.length) {
-    const at = new Map(cells.map((c) => [`${id}:${c.table}:${c.row_id}:${c.field}`, c])), send = async () => { const x = await api<Pick<Sheet, "items" | "cutoffs"> & { changed: number }>("mockSetupPaste", { ws, id, cells }); if (M.id === id) layPasted(x); for (const k of at.keys()) SD.mine(k); return x; };
-    const r = await whole(app, () => RQ.hold(send, (k, x) => { const c = at.get(k), row = c && [...x.items.math, ...x.items.sci, ...x.cutoffs].find((y) => y.id === c.row_id && (c.table === "item") === ("no" in y)); return row && row[c!.field as keyof typeof row]; }), ""); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
+    const at = new Map(cells.map((c) => [`${id}:${c.table}:${c.row_id}:${c.field}`, c])), send = async () => { const x = await api<Pick<Sheet, "items" | "cutoffs"> & { changed: number }>("mockSetupPaste", { ws, id, cells: [...at].map(([k, c]) => ({ ...c, was: RQ.tried(k) })) }); if (M.id === id) layPasted(x); for (const k of at.keys()) SD.mine(k); return x; };
+    const r = await whole(app, () => RQ.hold(send, (k, x) => { const c = at.get(k), row = c && [...x.items.math, ...x.items.sci, ...x.cutoffs].find((y) => y.id === c.row_id && (c.table === "item") === ("no" in y)); return row && row[c!.field as keyof typeof row]; }, new Map([...at].map(([k, c]) => [k, c.value]))), ""); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
     if (!r) return;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok");
   }
