@@ -264,7 +264,7 @@ test("AI 분석 검수: 방향을 못 정한 쪽이 스무 장이어도 안내�
   const Q = JSON.stringify({ questions: [{ no: "1", form: "객관식", source: "", qtype: "계산", unit: "", difficulty: "중", variant: "", content: "가상 문항", note: "" }], comment: "", author: "" });
   sql(`with p as (select workspace_id, school_id from exam_analysis.papers where workspace_id = '${A}' order by id limit 1),
       r as (insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, draft, draft_ver, created_by)
-        select workspace_id, school_id, 2026, '수학', 3, 2, '기말', jsonb_build_object('school_id', school_id, 'school_year', 2026, 'subject', '수학', 'grade', 3, 'semester', 2, 'period', '기말'), 'review', '${Q}'::jsonb, 1, 'owner@test.kr' from p returning id),
+        select workspace_id, school_id, ${naesinYear}, '수학', 3, 2, '기말', jsonb_build_object('school_id', school_id, 'school_year', ${naesinYear}, 'subject', '수학', 'grade', 3, 'semester', 2, 'period', '기말'), 'review', '${Q}'::jsonb, 1, 'owner@test.kr' from p returning id),
       f as (insert into exam_analysis.ai_files (run_id, seq, kind, storage_bucket, storage_path, file_size) select id, 1, 'jpg', 'exam', 'zz/orient.jpg', 1000 from r returning id, run_id)
     insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, width, height, status, rotate_cw, orient_note, transcript)
       select f.run_id, f.id, g, 'f1p' || g, 'zz/t' || g, 'zz/i' || g, 1000, 1414, 'read', case when g in (3, 4) then 0 end, case when g = 7 then '글자가 옆으로 누움' else '' end, '{"kind":"문항","review":[],"shared":[],"questions":[]}'::jsonb from f, generate_series(1, 20) g`);
