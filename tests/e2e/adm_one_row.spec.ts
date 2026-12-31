@@ -39,10 +39,10 @@ const col = async (page: Page, head: string): Promise<J> => {
   expect(i, `[${head}] 칸이 있음`).toBeGreaterThanOrEqual(0);
   return Object.fromEntries(await page.locator(".content table.t tbody tr").evaluateAll((rs, i) => rs.map((r) => [(r as HTMLTableRowElement).cells[0].innerText.trim().slice(0, 5), (r as HTMLTableRowElement).cells[i].innerText.trim()]), i));
 };
-const SCI = { 가상한줄가: "불", 가상한줄나: "-", 가상한줄다: "합", 가상한줄라: "-" }; // 나 = 영재학교 합격이라 과학고 쪽은 보이지 않음
-const GIFT = { 가상한줄가: "-", 가상한줄나: "합", 가상한줄다: "불", 가상한줄라: "-" };
+const SCI = { 가상한줄가: "불합격", 가상한줄나: "", 가상한줄다: "합격", 가상한줄라: "" }; // 나 = 영재학교 합격이라 과학고 쪽은 보이지 않음
+const GIFT = { 가상한줄가: "", 가상한줄나: "합격", 가상한줄다: "불합격", 가상한줄라: "" };
 
-test("표 고르기와 학교 구분이 한 줄(1707 · 1280) · 표가 카드 안 · 연락처·담당이면 학교 구분 없음", async ({ page }) => {
+test("표 고르기와 학교 구분이 한 줄(1707 · 1280) · 표가 카드 안 · 연락처이면 학교 구분 없음", async ({ page }) => {
   await openAs(page, OWNER.email, `/#/${S.ws}/apply`);
   for (const w of [1707, 1280]) {
     await page.setViewportSize({ width: w, height: 897 });
@@ -52,9 +52,9 @@ test("표 고르기와 학교 구분이 한 줄(1707 · 1280) · 표가 카드 �
     await expect.poll(() => page.locator(".content .tbox").first().evaluate((x) => x.querySelector("table")!.getBoundingClientRect().right - x.closest(".card")!.getBoundingClientRect().right), `${w}: 표가 카드 안`).toBeLessThanOrEqual(1);
     await shot(page, `영재학교_${w}`);
   }
-  await list(page, "지원·합격 표").getByRole("tab", { name: "연락처·담당" }).click();
+  await list(page, "지원·합격 표").getByRole("tab", { name: "연락처" }).click();
   await expect(list(page, "학교 구분")).toHaveCount(0);
-  await list(page, "지원·합격 표").getByRole("tab", { name: "합격·링크" }).click();
+  await list(page, "지원·합격 표").getByRole("tab", { name: "지원 결과" }).click();
   await expect(list(page, "학교 구분")).toBeVisible();
 });
 
@@ -63,7 +63,7 @@ test("다른 구분의 최종은 따로 칸: 탭마다 값 · 최종 칸에는 �
   await page.setViewportSize({ width: 1707, height: 897 });
   await list(page, "학교 구분").getByRole("tab", { name: "영재학교" }).click();
   expect(await col(page, "과학고 최종")).toEqual(SCI);
-  expect((await col(page, "최종"))["가상한줄가"], "지원학교가 없으면 '-' 만").toBe("-");
+  expect((await col(page, "최종"))["가상한줄가"], "지원학교가 없으면 빈칸").toBe("");
   await page.locator(".content table.t thead th", { hasText: "과학고 최종" }).click();
   await expect(page.locator(".content table.t tbody tr").first()).toContainText("가상한줄가"); // 불 → 합 … 값 없음은 뒤
   await list(page, "학교 구분").getByRole("tab", { name: "과학고" }).click();
@@ -75,11 +75,11 @@ test("다른 구분의 최종은 따로 칸: 탭마다 값 · 최종 칸에는 �
   await page.getByLabel("가상한줄라 과학고 최종 합불").selectOption("합");
   expect((await r).status()).toBe(200);
   await list(page, "학교 구분").getByRole("tab", { name: "영재학교" }).click();
-  await expect.poll(() => col(page, "과학고 최종")).toEqual({ ...SCI, 가상한줄라: "합" });
+  await expect.poll(() => col(page, "과학고 최종")).toEqual({ ...SCI, 가상한줄라: "합격" });
   await page.reload();
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 20_000 });
   await list(page, "학교 구분").getByRole("tab", { name: "영재학교" }).click();
-  await expect.poll(() => col(page, "과학고 최종"), "새로 고침 뒤").toEqual({ ...SCI, 가상한줄라: "합" });
+  await expect.poll(() => col(page, "과학고 최종"), "새로 고침 뒤").toEqual({ ...SCI, 가상한줄라: "합격" });
 });
 
 test("열람 계정: 표 고르기는 없고 학교 구분과 다른 구분의 최종 칸은 보임(고르는 칸 없음)", async ({ page }) => {

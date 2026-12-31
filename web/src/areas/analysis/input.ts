@@ -2,7 +2,7 @@
 // 제목 아래 시험 이름 되풀이 없음 · 총평은 자동 높이 글 칸(grow(), 손잡이 없음) · 줄 [위로](올리기 칸) · [아래로](내리기 칸) · [삭제](삭제 칸)는 공용 .btn.sm — 칸 하나에 단추 하나(총괄 msg_7f6aa2614db5 3)(총괄 공통 규칙 2 · 결정 msg_cf40a2eaba08 2).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { type CodeKind, EN_SOURCE_ALWAYS, FIELD_LABEL, fieldsOf, PAPER_LIMIT, type QField, unitOptions } from "../../shared/core/paper_calc";
+import { type CodeKind, EN_SOURCE_ALWAYS, FIELD_LABEL, fieldsOf, PAPER_LIMIT, publicContent, type QField, unitOptions } from "../../shared/core/paper_calc";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
@@ -50,13 +50,15 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
       <option value="" .selected=${live(!val)}></option>${opts.map((o) => html`<option .selected=${live(o === val)}>${o}</option>`)}</select></td>`;
   }
   // 세부 내용: 글 칸(손잡이 없이 글 길이만큼 — 화면_기준 4-2). 칸을 떠나 있으면 한 줄만, 들어가면 글 전체(analysis.css .qin td.txt)
-  if (TEXT_F.has(f)) return html`<td class="inp l txt t-${f}"><textarea data-f=${f} ${grow()} aria-label=${lab} aria-invalid=${inv} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+  // 접힌 칸에는 [메모] 줄이 보이지 않으므로 칸 끝에 '메모' 표시(칸에 들어가면 글 전체가 보여 표시는 사라진다). 올려 두면 글 전체 — 칸에 들어갈 수 없는 열람 권한도 읽게
+  const memo = f === "content" && publicContent(val) !== val.trim();
+  if (TEXT_F.has(f)) return html`<td class="inp l txt t-${f}${memo ? " has-memo" : ""}"><textarea data-f=${f} ${grow()} aria-label=${lab} aria-invalid=${inv} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
     .value=${live(val)}
     @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (k) D.input(k)(e); else row[f] = v; }}
     @blur=${k ? D.blur(k, saved) : null}
     @change=${(e: Event) => commit((e.target as HTMLTextAreaElement).value)}
     @keydown=${move}
-    @paste=${!ro ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></textarea></td>`;
+    @paste=${!ro ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></textarea>${memo ? html`<span class="chip" title=${val} @click=${(e: Event) => ((e.currentTarget as HTMLElement).previousElementSibling as HTMLElement).focus()}>메모</span>` : nothing}</td>`;
   return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input data-f=${f} aria-label=${lab} aria-invalid=${inv} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
     .value=${live(val)}
     @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (k) D.input(k)(e); else row[f] = v; }}

@@ -41,6 +41,7 @@ for (const [scr, title, base] of [["day", "일별 보고", `일별 보고_${DAY}
     expect(Buffer.compare(inn.png, out.png), "어느 단추로 저장해도 같은 그림").toBe(0);
     await page.setViewportSize({ width: 1707, height: 3200 }); // 이어지는 종이가 창 안에 다 들게
     await page.waitForTimeout(400);
+    await page.locator("dialog.pv .pv-pages").evaluate((e: HTMLElement) => e.style.setProperty("zoom", "")); // 보기 창은 종이를 창 폭에 맞춰 키워 보인다 — 저장한 그림과는 종이(A4) 크기로 견줌
     const h = await paper.evaluate((e) => (e as HTMLElement).offsetHeight), cmp = await near(page, out.png, await paper.screenshot());
     await shot(page, scr);
     expect(cmp, `저장한 그림 = 보기 창의 종이 ${JSON.stringify(cmp)}`).toMatchObject({ w: 794 * 2, h: h * 2 });
