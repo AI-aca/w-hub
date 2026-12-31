@@ -22,7 +22,7 @@ import { f1 } from "./evaltext";
 import { saveOnce, saveView } from "./log";
 import { rankGroups } from "./rank";
 import { classes, className, dupName, S, subjects, type Term } from "./state";
-import { kidView } from "./kid_name";
+import { kidOrder, kidView } from "./kid_name";
 import { nextWaitLine } from "./next_wait";
 import { SEL_FIT } from "./syllabus";
 import { BOX_SEL } from "./week_state";
@@ -117,6 +117,9 @@ function unplannedBox(L: Unplanned[], what: TemplateResult, todo: string, id: Un
 async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
   let p: Preview;
   try { p = await api<Preview>("nextPreview", { term_id: S.termId, next_term_id: nt.id }); } catch (e) { toast(errMsg(e), "bad"); return; }
+  // 이름 차례는 여기서 정한다(가나다 → 학교 → 번호) — 서버가 준 차례는 DB 의 글자 정렬 설정을 따라 기계마다 다르다
+  const byName = kidOrder<{ student_id: string; name: string }>({ by: "name", desc: false }, (x) => ({ id: x.student_id, name: x.name }));
+  p.changes.sort(byName); p.unplanned?.sort(byName);
   const st = { busy: false }, s = p.summary, cn = (id: number | null) => className(id) || "미배정";
   const L = p.changes.filter((c) => c.action !== "그대로"), of = (w: Unplanned["what"]) => (p.unplanned ?? []).filter((x) => x.what === w);
   const curName = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "이번 학기";
