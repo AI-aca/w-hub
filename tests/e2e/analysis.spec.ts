@@ -540,9 +540,10 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
   expect(png.length, "그림 한 장").toBe(1);
   await sameLines(page, png, "문항 리포트 그림");
   expect(png[0].live.map((x) => x[0]), "표 머리 '번호' 는 한 줄").toContain("번호");
-  // 재는 셈이 흠을 잡는지: 그림 틀의 한국어 표시를 빼면 띄어쓰기가 있는 줄의 너비가 달라진다
-  const bare = await linesInSvg(page, png[0].svg.replace(' lang="ko"', ""));
-  expect(bare.filter((x, i) => Math.abs(x[1] - (png[0].live[i]?.[1] ?? 0)) > 1).length, "한국어 표시를 빼면 너비가 다른 줄이 생김").toBeGreaterThan(0);
+  // 재는 셈이 흠을 잡는지: 그림 틀의 말 표시가 한국어가 아니면 띄어쓰기가 있는 줄의 너비가 달라진다
+  //   표시를 빼기만 하면 브라우저가 컴퓨터의 말을 따른다 — 한국어 윈도우에서는 그래도 한국어라 달라지지 않는다. 그래서 영어로 바꿔 잰다
+  const bare = await linesInSvg(page, png[0].svg.replace(' lang="ko"', ' lang="en"'));
+  expect(bare.filter((x, i) => Math.abs(x[1] - (png[0].live[i]?.[1] ?? 0)) > 1).length, "말 표시가 한국어가 아니면 너비가 다른 줄이 생김").toBeGreaterThan(0);
   if (shots) await got[0].saveAs(`${shots}/an_png_문항리포트.png`); // 보기·인쇄 종이 사진과 나란히 보려고
   // [PDF로 저장]: 머리 단추도 보기 창 단추도 배경을 묻지 않고 보기 창 종이를 같은 이름으로(총괄 결정 12-30)
   await savedPdf(page, page.getByRole("button", { name: "PDF로 저장" }), PRINT_OUT, "A_내신_문항리포트_머리단추", `${base0}.pdf`);
