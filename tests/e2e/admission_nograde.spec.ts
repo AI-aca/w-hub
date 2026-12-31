@@ -41,9 +41,10 @@ async function cell(page: Page, name: string, h: string): Promise<Locator> {
   return row(page, name).locator("td").nth(hs.findIndex((x) => x.trim().startsWith(h)));
 }
 /** 두 너비에서 화면 기준 위반 0(가로 넘침 · 꺾임 포함) + PR 사진 */
-async function seen(page: Page, name: string) {
+async function seen(page: Page, name: string, at?: Locator) {
   for (const w of [1707, 1280] as const) {
     await page.setViewportSize({ width: w, height: w === 1707 ? 897 : 800 });
+    await at?.evaluate((el) => el.scrollIntoView({ block: "center" })); // 사진에 그 자리가 보이게
     await expect.poll(async () => (await audit(page)).findings.map((x) => `${x.rule} ${x.sig} ${x.sample}`), { message: `${name} ${w}`, timeout: 5_000 }).toEqual([]);
     await prPhoto(page, PR, w === 1707 ? name : `${name}-1280`, w);
   }
@@ -101,7 +102,7 @@ test("작업공간 B 점수 기록 [숨기기](관리): 확인 창이 목록 점
   await expect(hist.locator("tbody tr")).toHaveCount(2);
   await expect(now).toContainText("160");
   await expect(hid).toHaveCount(0);
-  await seen(page, "b-hide-history");
+  await seen(page, "b-hide-history", hist);
   const e21 = page.getByLabel("점수 넣기").getByLabel("영어 2학년 1학기");
   await e21.selectOption("C");
   await hist.locator("tbody tr").first().getByRole("button", { name: /이 진단 숨기기$/ }).click();
