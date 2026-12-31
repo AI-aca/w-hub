@@ -137,7 +137,7 @@ test("지난 날짜로 반 옮기기: 알림의 개수 · 새 반 장에 따라�
   const ses: number[] = []; let week = 0;
   for (const [i, d] of DAYS.entries()) {
     const t = await call(request, "sessionSave", { term_id: S.term, on_date: d, start_t: "18:00", end_t: "20:00", week_label: `${i + 5}주차`, cells: (i === 1 ? [a] : [a, b]).map((class_id) => ({ class_id, subject_id: S.sub, staff_id: null, note: "" })) });
-    ses.push((t.sessions as J[]).find((x) => x.on_date === d)!.id); if (i === 1) week = (t.weeks as J[]).find((x) => x.label === "6주차")!.id; else if (i === 0) S.wk5 = (t.weeks as J[]).find((x) => x.label === "5주차")!.id;
+    ses.push((t.sessions as J[]).find((x) => x.on_date === d)!.id); if (i === 1) week = (t.weeks as J[]).find((x) => x.label === "6주차")!.id; else S[i ? "wk7" : "wk5"] = (t.weeks as J[]).find((x) => x.label === `${i + 5}주차`)!.id;
     await call(request, "recordSave", { session_id: ses[i], class_id: a, student_id: kid, field: "test", value: 71 + i });
   }
   // 새 반의 4-10 칸에 이미 다른 값이 든 경우(다른 길로 들어간 줄)
@@ -171,8 +171,9 @@ test("지난 날짜로 반 옮기기: 알림의 개수 · 새 반 장에 따라�
   await page.goto(`/#/weiz/class/${S.term}/week/item/${a}/${S.sub}/test`);
   await expect(page.locator("main tr", { hasText: KID })).toContainText("반 옮김", long);
   await shot2("7_항목별_반옮김_줄");
-  // 바뀐 내역: 부딪혀 지워진 앞 값
-  await page.goto(`/#/weiz/class/${S.term}/week/now/${b}/${S.sub}/${S.wk5}`);
+  // 바뀐 내역: 부딪혀 지워진 앞 값 — 창은 화면에 보이는 회차의 것만 보이므로 그 회차(4-10, 7주차)의 표가 뜬 뒤에 연다
+  await page.goto(`/#/weiz/class/${S.term}/week/now/${b}/${S.sub}/${S.wk7}`);
+  await expect(page.getByLabel(`${KID} 테스트`, { exact: true })).toHaveValue("95", long);
   await page.getByRole("button", { name: "바뀐 내역", exact: true }).click(long);
   const log = page.getByRole("dialog", { name: "바뀐 내역" });
   await expect(log).toContainText("73", long);
