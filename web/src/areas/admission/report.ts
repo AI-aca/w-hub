@@ -21,7 +21,7 @@ import { GATE_BLANK, GATE_HEAD, gateOf, type Job, label, noTermList, sch, type S
 import { askNote } from "./owner"; import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
-import { swapTo } from "./bigview";
+import { fixLink, swapTo } from "./bigview";
 import { dgHead, dgStu, noPicDeep, TERM_CHECKS } from "./dgframe"; import { cameBack, newSeen } from "../../shell/fresh";
 import { missBox, overallBox } from "./dgbasis";
 
@@ -78,8 +78,7 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
     tabs: html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}
       <a role="tab" aria-selected="false" href=${o.basisHref} @click=${swapTo(o.basisHref)}>점수 근거</a></div>`,
     actions: html`${par ? html`<button class="btn sm pri" @click=${() => printIt(fname)}>인쇄</button>
-        <button class="btn sm" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>` : nothing}
-      <a class="btn sm" href=${o.editHref}>고치러 가기</a>`,
+        <button class="btn sm" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>` : nothing}${fixLink(app, o.editHref)}`,
     body: dgPaper(app, d, mode),
   };
 }

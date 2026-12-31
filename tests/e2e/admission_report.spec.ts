@@ -342,7 +342,7 @@ test("학생 화면의 진단 결과표 단추(점수 근거는 모두, 점수�
   expect((await bv.locator(".bv-h button").allInnerTexts()).filter((x) => /인쇄|PDF/.test(x)), "차례는 어디서나 [인쇄] [PDF로 저장]").toEqual(["인쇄", "PDF로 저장"]);
   await expect(bv.locator(".bv-h .btn.pri"), "주 단추는 [인쇄] 하나").toHaveText(["인쇄"]);
   await expect(bv.getByRole("button", { name: "PDF로 저장" })).toBeVisible();
-  await expect(bv.getByRole("link", { name: "고치러 가기" })).toHaveAttribute("href", new RegExp(`/record/${S.A}/report/${S.id2}/parent$`)); // 예전 결과표 화면 주소는 그대로 산다
+  await expect(bv.getByRole("link", { name: "고치러 가기" }), "볼 수만 있는 계정에는 없음(총괄 12-31)").toHaveCount(0);
   await clean(page, "학생 화면 → 진단 결과표 겹침");
   await shot(page, "05_학생화면_결과표겹침_1440");
   // 새로 고쳐도 같은 겹침

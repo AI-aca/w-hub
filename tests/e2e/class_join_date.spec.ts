@@ -1,5 +1,5 @@
 // 학기 중간에 들어온 학생의 첫 반: "언제부터 이 반입니까?"(반 옮기기 창 — shell/classmove.ts, 총괄 결정 12-31).
-//   지난 수업이 있는 학기 → 창이 뜨고 '이 날부터'면 그 날짜로 '입반' · '이 학기 처음부터'면 이력 줄 없음 · 들어오기 전 주는 한 항목씩 쓰기에서 '-', 한 주씩 쓰기 명단에 없음.
+//   지난 수업이 있는 학기 → 창이 뜨고 '이 날부터'면 그 날짜로 '입반' · '이 학기 처음부터'면 이력 줄 없음 · 들어오기 전 주는 한 항목씩 쓰기에서 '이 반 아님', 한 주씩 쓰기 명단에 없음.
 //   지난 수업이 없는 학기 → 창 없이 바로 저장. 자료는 모두 가상.
 import { expect as baseExpect, request as http, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -91,12 +91,12 @@ test("이 학기 처음부터: 날짜 칸이 없고 이력 줄도 없음 · 취�
   expect([h.class_id, h.moves]).toEqual([S.old.cls, []]);
 });
 
-test("들어오기 전 주: 한 항목씩 쓰기는 '-', 한 주씩 쓰기 명단에는 없음", async ({ page }) => {
+test("들어오기 전 주: 한 항목씩 쓰기는 '이 반 아님', 한 주씩 쓰기 명단에는 없음", async ({ page }) => {
   await open(page, "old", `week/item/${S.old.cls}/${S.old.sub}/hw`);
   const row = (kid: string) => page.locator("main table tbody tr", { hasText: kid });
   await expect(row("가상중간이").locator("select")).toHaveCount(1); // 3주차(오늘)만
   await expect(row("가상처음이").locator("select")).toHaveCount(3);
-  await expect(row("가상중간이").locator("td.c.note")).toHaveText(["-", "-"]);
+  await expect(row("가상중간이").locator("td.c.note")).toHaveText(["이 반 아님", "이 반 아님"]);
   await photo(page, "join-item");
   const wk = (await call("classTerm", { term_id: S.old.term })).weeks as J[], id = (l: string) => wk.find((w) => w.label === l && w.category === "수학")!.id;
   for (const [l, n] of [["1주차", 0], ["3주차", 1]] as const) {
