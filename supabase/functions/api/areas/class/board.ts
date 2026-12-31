@@ -7,8 +7,8 @@ import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { accessMap, requireArea } from "../../lib/perm.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
-import { dropTexts } from "../../lib/class_drop.ts";
-import { classFor, classOn, fixesOf, type Member, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { dropTexts, quitPlans } from "../../lib/class_drop.ts";
+import { classFor, classOn, fixesOf, type Member, membersOf, pausedOn, quitOf } from "../../lib/class_on.ts";
 import { splitOn } from "../../lib/class_sci.ts";
 import { sciAfter } from "../../lib/class_sci_move.ts";
 import { kstToday } from "../../lib/week_score.ts";
@@ -19,7 +19,9 @@ import { withSci } from "./moves.ts";
 
 type T = { id: number; course_id: number };
 /** 그날의 과학 반(수학 반과 같으면 빈 값) */
-const sciAt = (m: Member, on: string) => sciAfter(m.e.status === "left" ? m.e.class_id : classOn(m.e, m.moves, on), classFor(m, on, true));
+const sciAt = (m: Member, on: string) => sciAfter(offOn(m, on) ? m.e.class_id : classOn(m.e, m.moves, on), classFor(m, on, true));
+/** 그날 그만둔 학생인가(그만둔 날 전이면 아직 수강생) */
+const offOn = (m: Member, on: string) => m.e.status === "left" && !(on < (quitOf(m.moves)?.on_date ?? ""));
 type Ranked = { rank: number; final: number | null; sub: Record<number, number | null>; sci100: number | null; class_id: number };
 
 /** 학기의 합친 석차: 묶음마다(반 하나짜리 묶음 포함) groupRank 한 번 → 학생 번호 → 석차·최종·과목 종합·과학(100) */
@@ -72,8 +74,8 @@ export default [
           const x = extra.get(sid)!, sc = (x.scores ?? {}) as Record<string, unknown>, rk = R.get(sid);
           return {
             student: names.get(sid) ?? { id: sid, name: "", name_no: 0, center_id: null, school_name: "" },
-            class_id: m.e.status === "left" ? m.e.class_id : classOn(m.e, m.moves, on), ...(split ? { sci_class_id: sciAt(m, on) } : {}),
-            status: m.e.status === "left" ? "left" : pausedOn(m.e, m.moves, on) ? "paused" : "active",
+            class_id: offOn(m, on) ? m.e.class_id : classOn(m.e, m.moves, on), ...(split ? { sci_class_id: sciAt(m, on) } : {}),
+            status: offOn(m, on) ? "left" : pausedOn(m.e, m.moves, on) ? "paused" : "active",
             note: String(x.note ?? ""), rank: rk?.rank ?? null, final: rk?.final ?? null,
             entry: { alg: num(sc.alg), geo: num(sc.geo), com: num(sc.com), total: num(sc.total) },
             ver: x.ver as number, moves: (() => { const fx = new Map([...fixesOf(m.moves), ...fixesOf(m.sci ?? [])]), all = split ? withSci(m.moves, m.sci ?? []) : m.moves; return all.map(({ id, on_date, from_class, to_class, kind, note, by, at, ...x }) => ({ id, on_date, from_class, to_class, kind, note, by, at, fixes: fx.get(id) ?? null, ...("track" in x ? { track: x.track } : {}) })); })(),
@@ -110,7 +112,8 @@ export default [
           next_paused: planOf.get(sid)?.paused === true, next_note: String(planOf.get(sid)?.note ?? ""), applied: planOf.get(sid)?.applied_at != null,
           ...(split ? { now_sci_class: sciAt(m, on) } : {}), ...(nsplit ? { next_sci_class: (planOf.get(sid)?.sci_class_id as number | null | undefined) ?? null } : {}) };
       }).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.student.name.localeCompare(b.student.name, "ko"));
-      const pc = await planCounts(tx, nt.course_id, plans.map((p) => ({ class_id: p.class_id as number | null, sci_class_id: p.sci_class_id ?? null })) as never, nsplit);
+      const quits = await quitPlans(tx, nt.id); // 예정이 있지만 그만둔 학생은 넣지 않으므로 인원에도 세지 않는다
+      const pc = await planCounts(tx, nt.course_id, plans.filter((p) => !quits.has(p.sid as string)).map((p) => ({ class_id: p.class_id as number | null, sci_class_id: p.sci_class_id ?? null })) as never, nsplit);
       return { ok: true, on_date: on, from: await planPrint(tx, nt.id), target: { course_id: nt.course_id, term_id: nt.id, classes: pc.classes, ...(nsplit ? { split_sci: true } : {}) }, warnings: pc.warnings, rows };
     },
   }),

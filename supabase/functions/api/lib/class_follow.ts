@@ -55,7 +55,7 @@ export async function cellDays(tx: Tx, c: { session_id: number; class_id: number
 }
 /** 반을 옮겼지만 이 칸(회차 × cls)에 남은 기록의 학생인가: 그날 다른 반이고, 그 반에 짝이 되는 수업이 없다(있으면 그 반 장에서 넣는다 — followRecords 와 같은 짝) */
 export function stayed(m: Member | undefined, cls: number, day: string, sci: boolean, days: SubDays, session: number): boolean {
-  const k = m && m.e.status !== "left" ? classFor(m, day, sci) : null, L = days.get(day) ?? [];
+  const k = m ? classFor(m, day, sci) : null, L = days.get(day) ?? [];
   return k != null && k !== cls && !pairs(L.filter((x) => x.class_id === cls), L.filter((x) => x.class_id === k)).has(session);
 }
 

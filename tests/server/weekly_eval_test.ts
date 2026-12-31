@@ -518,6 +518,10 @@ Deno.test("주간 기록 빈칸의 기본값: 과제 빈칸 B · 결석 D(넣은
   const inn = [{ id: 1, student_id: "바", on_date: "2030-01-22", from_class: null, to_class: 1, kind: "입반", note: "" }] as unknown as MoveRow[];
   const late = withDefaults([rec(1, "가", { hw: "B" }), rec(2, "가", { hw: "B" }), rec(3, "가", { hw: "B" }), rec(4, "바", { hw: "A" })], [cell(1, "2030-01-01"), cell(2, "2030-01-08"), cell(3, "2030-01-15"), cell(4, "2030-01-22")], ["가", "바"], { classOn: (s, d) => classOn({ student_id: s, class_id: 1, status: "active" }, s === "바" ? inn : [], d), pausedOn: () => false }).filter((r) => r.student_id === "바").map((r) => r.hw);
   deepStrictEqual([late, hwScore(late as string[], { A: 100, B: 60, C: 20, D: 0 })], [["A"], 100], "들어오기 전 주는 채우지 않음");
+  // 수학 반 · 과학 반을 따로 두는 과정(0060): 과학 과목(8)의 명단은 과학 반으로 — 나는 수학 1반 · 과학 2반
+  const two = { classOn: () => 1, sciOn: (s: string) => (s === "나" ? 2 : 1), pausedOn: () => false }, on = (session_id: number, subject_id: number, class_id = 1) => ({ session_id, class_id, subject_id, on_date: "2030-01-01" });
+  const sci = withDefaults([rec(1, "가", { hw: "A" }), rec(1, "나", { hw: "A" }), rec(2, "가", { hw: "A", subject_id: 8 }), rec(3, "다", { hw: "A", subject_id: 8, class_id: 2 })], [on(1, 7), on(2, 8), on(3, 8, 2)], ["가", "나"], two, new Set([8]));
+  deepStrictEqual(sci.map((r) => [r.session_id, r.student_id, r.hw]).sort(), [[1, "가", "A"], [1, "나", "A"], [2, "가", "A"], [3, "나", "B"], [3, "다", "A"]], "과학 수업의 빈 줄은 과학 반 장에만");
   deepStrictEqual(recs.map((r) => r.hw), [null, "A", "C", "A", null, null, null], "넣은 자료는 바꾸지 않음");
   deepStrictEqual(out.filter((r) => r.auto && recs.some((x) => x.session_id === r.session_id && x.student_id === r.student_id)), [], "만든 줄에만 auto 표시");
 });

@@ -6,7 +6,8 @@ import type { Tx } from "../../lib/db.ts";
 import { classNameOf, enrollLog } from "../../lib/class_log.ts";
 import { addMove, joinFrom, type MoveKind, movesOf, moveDateOk, pausePeriods } from "../../lib/class_move.ts";
 import { followed, followRecords, memberOf } from "../../lib/class_follow.ts";
-import { fixesOf, lastTurn, type MoveRow } from "../../lib/class_on.ts";
+import { fixesOf, lastTurn, type MoveRow, quitOf } from "../../lib/class_on.ts";
+import { quitText } from "../../lib/class_quit.ts";
 import { SCI, splitOn } from "../../lib/class_sci.ts";
 import { keepSci, moveSci, NOT_SPLIT, openClass, putSci, sciAfter, sciBack, sciName } from "../../lib/class_sci_move.ts";
 import { mustOwn, mustOwnMove, mustOwnTo, ownClasses, pickedTerm, teacherScope } from "../../lib/class_change.ts";
@@ -146,7 +147,7 @@ export default [
       const [c] = await tx`select name from class.courses where id = ${cid}`;
       const classes = await tx`select id::int as id, name, active from class.classes where course_id = ${cid} order by sort nulls last, name`;
       const moves = await movesOf(tx, cid, sid), sci = split ? await movesOf(tx, cid, sid, true) : [];
-      return { ok: true, course: String(c?.name ?? ""), ver: e.ver, class_id: e.class_id, status: e.status, classes, moves: split ? withSci(moves, sci) : moves, fixes: [...fixesOf(moves), ...fixesOf(sci)], ...(split ? { split_sci: true, sci_class_id: e.sci_class_id } : {}), periods: pausePeriods(moves), join: e.class_id == null && !moves.length ? await joinFrom(tx, cid) : null, own: await ownClasses(tx, ws, me, access, cid, await pickedTerm(tx, cid, body.term_id)) };
+      return { ok: true, course: String(c?.name ?? ""), ver: e.ver, class_id: e.class_id, status: e.status, classes, moves: split ? withSci(moves, sci) : moves, fixes: [...fixesOf(moves), ...fixesOf(sci)], ...(split ? { split_sci: true, sci_class_id: e.sci_class_id } : {}), periods: pausePeriods(moves), ...(e.status === "left" && quitOf(moves) ? { left_text: quitText(quitOf(moves)!.on_date) } : {}), join: e.class_id == null && !moves.length ? await joinFrom(tx, cid) : null, own: await ownClasses(tx, ws, me, access, cid, await pickedTerm(tx, cid, body.term_id)) };
     },
   }),
 

@@ -18,6 +18,7 @@ interface List {
   classes: { id: number; name: string; active: boolean }[]; moves: Move[]; fixes: [number, number][]; periods: Period[];
   /** 담당 선생님의 맡은 반 — null 이면 묻지 않음 */ own?: number[] | null;
   /** 반도 이력도 없는 학생: 들어온 날을 물을 학기의 시작일(null 이면 묻지 않음) */ join?: string | null;
+  /** 날짜가 있는 그만둠: "그만둠 (12월 30일까지 수강)" */ left_text?: string;
 }
 interface Conflict { conflict?: boolean }
 
@@ -66,12 +67,12 @@ export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '�
     const open = l.periods.at(-1)?.end === null ? l.periods.at(-1) : undefined;
     return html`<div class="card" data-testid="move-now" style="margin-bottom:12px"><div class="cb">
       <dl class="kv" style="margin:0"><dt>과정</dt><dd>${l.course}</dd><dt>지금 반</dt><dd data-testid="move-now-class">${cname(l.class_id)}</dd>
-      <dt>상태</dt><dd data-testid="move-now-status">${l.status === "paused" ? `휴회 중${open ? ` (${open.start}부터)` : ""}` : l.status === "left" ? "그만둠" : "수강 중"}</dd></dl></div></div>`;
+      <dt>상태</dt><dd data-testid="move-now-status">${l.status === "paused" ? `휴회 중${open ? ` (${open.start}부터)` : ""}` : l.status === "left" ? l.left_text ?? "그만둠" : "수강 중"}</dd></dl></div></div>`;
   };
   const history = (l: List): TemplateResult => {
     const gone = new Set(l.fixes.flat());
     return l.moves.length ? html`<ol class="note" data-testid="move-history" style="margin:6px 0 0;padding-left:18px">${l.moves.map((m) => html`<li style=${gone.has(m.id) ? "text-decoration:line-through" : ""}>
-      ${m.on_date} ${PAUSE.has(m.kind) ? m.kind : m.kind === "입반" ? `${cname(m.to_class)} 입반` : `${cname(m.from_class)} → ${cname(m.to_class)} ${m.kind}`}${m.note ? ` (${m.note})` : ""}${m.by ? ` · ${m.by}` : ""}</li>`)}</ol>`
+      ${m.on_date} ${PAUSE.has(m.kind) ? m.kind : m.kind === "입반" ? `${cname(m.to_class)} 입반` : m.kind === "그만둠" ? `${m.from_class == null ? "" : `${cname(m.from_class)} `}그만둠` : `${cname(m.from_class)} → ${cname(m.to_class)} ${m.kind}`}${m.note ? ` (${m.note})` : ""}${m.by ? ` · ${m.by}` : ""}</li>`)}</ol>`
       : html`<p class="note" style="margin:6px 0 0">반 이동 기록이 아직 없습니다.</p>`;
   };
   /** 바로 앞 반 이동을 바로잡을 수 있는가(서버 classMove 바로잡음과 같은 조건) */

@@ -62,7 +62,7 @@ export default [
       const by = new Map<string, Mk[]>();
       for (const m of marks as unknown as Mk[]) by.set(m.student_id, [...(by.get(m.student_id) ?? []), m]);
       const ids = new Set<string>();
-      for (const [sid, m] of mem) if (m.e.status !== "left" && (cls == null || classFor(m, day, sci) === cls)) ids.add(sid);
+      for (const [sid, m] of mem) if ((m.e.status !== "left" || classFor(m, day, sci) != null) && (cls == null || classFor(m, day, sci) === cls)) ids.add(sid);
       for (const [sid, L] of by) if (cls == null || L.some((x) => x.class_id === cls)) ids.add(sid);
       const names = ids.size
         ? new Map((await tx`select id::text as id, name, name_no::int as name_no from people.students where id = any(${[...ids]}::uuid[])`).map((x) => [x.id as string, x]))

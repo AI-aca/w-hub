@@ -13,7 +13,7 @@ import { ruleKo, ruleSet, usedBy } from "../../lib/weekly_rules_used.ts";
 import { logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
 import { pointsOf, RULES_DEF } from "../../lib/weekly_eval.ts";
 import { cellDays, holdEnroll, stayed } from "../../lib/class_follow.ts";
-import { classFor, membersOf, pausedOn, stay } from "../../lib/class_on.ts";
+import { classFor, lostKid, membersOf, pausedOn, quitOf, stay } from "../../lib/class_on.ts";
 import { sciCell, sciSubjects } from "../../lib/class_sci.ts";
 import { fillRows } from "../../lib/week_fill.ts";
 import { cellVal, checkValue, clean, type Field, FIELDS, lockStudents, logRecords, mustFive, norm, putRecord, putRecords, type RecChange } from "../../lib/weekly_cell.ts";
@@ -103,14 +103,14 @@ export async function lockCell(tx: Tx, c: { session_id: number; class_id: number
   if (!ok) fail("없는 회차 칸입니다. 그사이 회차가 삭제됐거나 반 칸이 빠졌습니다. 다시 불러오세요.", 404, "not_found");
 }
 /** 그 회차 날짜에 이 반이던 학생(반 이력 lib/class_on.ts — 주간 기록 weekSheet 명단과 같음) → 그날 휴회였는가. 반을 옮겼지만 이 칸에 남은 기록이 있는 학생도(장의 '반 옮김' 줄 — lib/class_follow.ts).
- *  그만둔 학생은 그만두기 전 반으로 본다(지난 칸 고치기 — 옛 recordSave 는 과정 수강생이면 받았다). */
+ *  날짜 없이 그만둔 학생은 그만두기 전 반으로 본다(지난 칸 고치기 — 옛 recordSave 는 과정 수강생이면 받았다). */
 export async function onRoster(tx: Tx, c: { session_id: number; class_id: number; course_id: number }): Promise<Map<string, boolean>> {
   const [s] = await tx`select on_date::text as d from class.sessions where id = ${c.session_id}`;
   const out = new Map<string, boolean>(), sci = await sciCell(tx, c);
   const left = new Set((await tx`select student_id::text as sid from class.records where session_id = ${c.session_id} and class_id = ${c.class_id}
                              union select student_id::text from class.review_scores where session_id = ${c.session_id} and class_id = ${c.class_id}`).map((r) => r.sid as string)), days = await cellDays(tx, c, s.d);
   for (const [sid, m] of await membersOf(tx, c.course_id)) {
-    if (classFor({ ...m, e: stay(m.e) }, s.d, sci) === c.class_id || (left.has(sid) && stayed(m, c.class_id, s.d, sci, days, c.session_id))) out.set(sid, m.e.status !== "left" && pausedOn(m.e, m.moves, s.d));
+    if (classFor({ ...m, e: stay(m.e) }, s.d, sci) === c.class_id || (left.has(sid) && stayed(m, c.class_id, s.d, sci, days, c.session_id))) out.set(sid, !lostKid(m) && pausedOn(m.e, m.moves, s.d));
   }
   return out;
 }
@@ -122,9 +122,9 @@ async function mustBeOnRoster(tx: Tx, c: { session_id: number; class_id: number;
   const [s] = await tx`select on_date::text as d from class.sessions where id = ${c.session_id}`;
   const m = (await membersOf(tx, c.course_id)).get(sid);
   const k = m ? classFor({ ...m, e: stay(m.e) }, s.d, await sciCell(tx, c)) : null;
-  const [n] = k == null ? [] : await tx`select name from class.classes where id = ${k}`;
+  const [n] = k == null ? [] : await tx`select name from class.classes where id = ${k}`, q = m ? quitOf(m.moves) : null;
   const name = n ? String(n.name) : "";
-  throw new Fail(name ? `그날(${s.d})은 ${name} 학생입니다. 옮긴 날짜가 다르면 반편성에서 이동 날짜를 고치세요.` : `그날(${s.d})은 아직 반에 없던 학생입니다. 들어온 날짜가 다르면 반편성에서 날짜를 고치세요.`,
+  throw new Fail(name ? `그날(${s.d})은 ${name} 학생입니다. 옮긴 날짜가 다르면 반편성에서 이동 날짜를 고치세요.` : q && q.on_date <= s.d ? `${s.d} 수업 전에 그만둔 학생입니다(그만둔 날 ${q.on_date}). 날짜가 다르면 반편성에서 그만둔 날을 고치세요.` : `그날(${s.d})은 아직 반에 없던 학생입니다. 들어온 날짜가 다르면 반편성에서 날짜를 고치세요.`,
     400, "not_in_class", { class_id: k, class_name: name, on_date: s.d });
 }
 
