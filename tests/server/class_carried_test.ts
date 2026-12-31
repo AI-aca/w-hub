@@ -340,13 +340,30 @@ Deno.test({ name: "그만둔 날: 리포트: 지난 기간 리포트를 나중�
   eq((await O("reportSets", { term_id: Q.t1 })).kids.length, 2, "학생을 골라 만들 때의 목록은 학기 끝 날의 반(그 전에 그만둔 학생은 없음 — 전체 · 반으로 만들면 듦)");
 }});
 
-Deno.test({ name: "그만둔 날: 새 학기 적용: 시작 전에 그만둔 학생에게 예정이 있으면 시작일부터 '입반' · 시작한 뒤 그만둔 학생은 건너뜀 · 예정이 없으면 그대로 그만둠", ...opts, fn: async () => {
-  const s = await kid("먼저", Q.A), l = await kid("나중", Q.A); ok200(await st(s, "left", day(-10))); ok200(await st(l, "left", day(-3)));
-  const from = async () => (await O("classBoard", { term_id: Q.t1, view: "next", next_term_id: Q.t2 })).from;
-  await sql`insert into class.next_places (term_id, student_id, class_id, from_term_id) values (${Q.t2}, ${s}, ${Q.B}, ${Q.t1}), (${Q.t2}, ${l}, ${Q.B}, ${Q.t1}), (${Q.t2}, ${Q.나}, ${Q.A}, ${Q.t1}), (${Q.t2}, ${Q.다}, ${Q.A}, ${Q.t1})`; await from();
-  const r = await O("nextApply", { term_id: Q.t1, next_term_id: Q.t2 }); eq([r.made, r.dropped, r.skipped.map((x: J) => [K[x.student_id], /시작 뒤에 그만둔 학생/.test(x.why)])], [1, 0, [["나중", true]]]);
-  eq([await moves(s), (await enr(s)).status], [[[day(-10), "갑", null, "그만둠"], [day(-7), null, "을", "입반"]], "active"]); eq([(await enr(l)).status, (await enr(Q.가)).status], ["left", "left"]);
-  eq([await sheet("셋"), await sheet("넷", Q.B)], ["가 나 나중 다 먼저", "먼저"]);
+Deno.test({ name: "그만둔 날: 새 학기 적용: 예정이 있어도 그만둔 학생(시작 앞 · 뒤 · 날짜 없음 · 다른 과정)은 넣지 않고 이름을 알림 · 인원에서 뺌 · 다시 수강한 뒤 적용하면 다시 듣는 날부터 예정한 반", ...opts, fn: async () => {
+  const s = await kid("먼저", Q.A), l = await kid("나중", Q.A), o = await kid("무날", Q.A), v = await kid("물림", Q.A), next = { term_id: Q.t1, next_term_id: Q.t2 };
+  ok200(await st(s, "left", day(-10))); ok200(await st(l, "left", day(-3))); await sql`update class.enrollments set status = 'left' where student_id = ${o}`;
+  ok200(await st(v, "left", day(-3))); ok200(await undo(v)); // 잘못 눌렀다가 되돌린 학생은 그만둔 적이 없다
+  await sql`insert into class.next_places (term_id, student_id, class_id, from_term_id) values (${Q.t2}, ${s}, ${Q.B}, ${Q.t1}), (${Q.t2}, ${l}, ${Q.B}, ${Q.t1}), (${Q.t2}, ${o}, ${Q.B}, ${Q.t1}), (${Q.t2}, ${v}, ${Q.B}, ${Q.t1}), (${Q.t2}, ${Q.나}, ${Q.A}, ${Q.t1}), (${Q.t2}, ${Q.다}, ${Q.A}, ${Q.t1})`;
+  const pv = async () => O("nextPreview", next), quits = (p: J) => p.changes.filter((c: J) => c.quit).map((c: J) => [K[c.student_id], c.action, c.to_class]).sort(), cnt = (cs: J[]) => cs.find((c) => c.id === Q.B)!.count;
+  const p = await pv(); eq([quits(p), p.summary.quit, p.summary.skipped, p.summary.made, cnt(p.classes)], [[["나중", "건너뜀", Q.B], ["먼저", "건너뜀", Q.B], ["무날", "건너뜀", Q.B]], 3, 0, 0, 1]);
+  eq(cnt((await O("classBoard", { ...next, view: "next" })).target.classes), 1, "새 학기 반 칸의 인원에도 세지 않음");
+  const r = await O("nextApply", next); eq([r.made, r.moved, r.dropped, r.quit, r.skipped], [0, 1, 0, 3, []]);
+  eq([await moves(s), (await enr(s)).status, (await enr(l)).status, (await enr(o)).status, (await enr(v)).class_id], [[[day(-10), "갑", null, "그만둠"]], "left", "left", "left", Q.B]);
+  eq((await sql`select count(*)::int as n from class.next_places where term_id = ${Q.t2} and student_id in (${s}, ${l}, ${o}) and applied_at is null`)[0].n, 3, "예정 줄은 남음");
+  eq([await sheet("셋"), await sheet("넷", Q.B)], ["가 나 나중 다 먼저 물림", "물림"]);
+  // 다시 수강 → 적용: 시작한 뒤에 다시 오면 다시 듣는 날부터(그 사이는 비어 있음), 시작 전 날짜로 다시 왔으면 시작일부터
+  ok200(await st(s, "active", day(-2))); ok200(await st(l, "active")); ok200(await st(o, "active"));
+  const p2 = await pv(); eq([quits(p2), p2.changes.filter((c: J) => c.action === "반 바꿈").map((c: J) => [K[c.student_id], c.on ?? "", c.why]).sort()], [[], [["나중", day(0), `다시 듣는 날(${day(0)})부터`], ["먼저", day(-2), `다시 듣는 날(${day(-2)})부터`], ["무날", "", ""]]]);
+  const r2 = await O("nextApply", next); eq([r2.made, r2.moved, r2.quit, r2.skipped], [0, 3, 0, []]);
+  eq([await moves(s), await moves(l)], [[[day(-10), "갑", null, "그만둠"], [day(-2), null, "갑", "입반"], [day(-2), "갑", "을", "새학기"]], [[day(-3), "갑", null, "그만둠"], [day(0), null, "갑", "입반"], [day(0), "갑", "을", "새학기"]]]);
+  eq([await sheet("셋"), await sheet("넷", Q.B)], ["가 나 나중 다 먼저 무날 물림", "무날 물림"], "넷째 수업은 다시 오기 전이라 '먼저'는 없음"); eq((await O("nextApply", next)).moved, 0, "두 번째는 바뀌는 것 없음");
+  // 다른 과정으로 가는 예정: 이번 학기 과정에서 그만둔 학생도 새로 등록하지 않는다
+  await O("classSetup", { kind: "course", name: "가상 다른 과정" }); const c2 = (await O("classMeta")).courses.find((c: J) => c.name === "가상 다른 과정").id;
+  await O("classSetup", { kind: "term", course_id: c2, name: "심화", starts_on: day(-1), ends_on: day(60) }); await O("classSetup", { kind: "class", course_id: c2, name: "병반" });
+  const m = await O("classMeta"), t3 = m.terms.find((t: J) => t.course_id === c2).id, k3 = m.classes.find((c: J) => c.course_id === c2).id;
+  ok200(await st(s, "left")); await sql`insert into class.next_places (term_id, student_id, class_id, from_term_id) values (${t3}, ${s}, ${k3}, ${Q.t1}), (${t3}, ${l}, ${k3}, ${Q.t1})`;
+  const r3 = await O("nextApply", { term_id: Q.t1, next_term_id: t3 }); eq([r3.made, r3.quit, (await sql`select student_id::text as s from class.enrollments where course_id = ${c2}`).map((x) => K[x.s])], [1, 1, ["나중"]]);
 }});
 
 Deno.test({ name: "그만둔 날: 명단에서 빼며 반도 그만둠: 오늘 날짜로 한 줄 · 겹침: 두 분이 다른 날짜로 그만둠 → 한 줄만 · 그만둠과 기록 저장", ...opts, fn: async () => {

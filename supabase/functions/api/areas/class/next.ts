@@ -222,13 +222,15 @@ export default [
         } else {
           const ms: MoveRow[] = await movesOf(tx, nt.course_id, ch.student_id);
           const from = classOn({ student_id: ch.student_id, class_id: e.class_id as number | null, status: String(e.status) }, ms, on);
-          if (ch.to_class !== from) { // 반이 없던 학생도 '입반' 한 줄 — 줄이 없으면 앞 학기에도 이 반이던 것으로 보인다
+          // 수학 반을 바꾸는 예정일 때만 그날의 반과 견준다 — 과학 반만 · 휴회만 예정한 학생이 시작 뒤에 반을 옮겼으면 옮기기 전 날의 반이 새 반으로 바뀌던 것
+          const turn = ch.to_class !== (e.class_id ?? null) && ch.to_class !== from;
+          if (turn) { // 반이 없던 학생도 '입반' 한 줄 — 줄이 없으면 앞 학기에도 이 반이던 것으로 보인다
             await addMove(tx, me.email, { course_id: nt.course_id, student_id: ch.student_id, on_date: on, from_class: from, to_class: ch.to_class, kind: from == null ? "입반" : "새학기", note: "새학기 반 나누기" });
           }
           await tx`update class.enrollments set class_id = ${ch.to_class}, status = ${st}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                    where course_id = ${nt.course_id} and student_id = ${ch.student_id}`;
           const sciMoved = await putNext();
-          if (ch.to_class !== from || sciMoved) moved++;
+          if (turn || sciMoved) moved++;
           // (휴회만: 반은 그대로, 아래에서 휴회 줄)
         }
         if (ch.pause) {
