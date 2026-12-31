@@ -1,6 +1,7 @@
 // 학생 등록 · 입시 등록: 서버까지 가서 저장된 뒤 답만 끊긴 다음, 값을 고쳐 다시 넣어도 하나(lib/student_resend.ts, 2027-01-01). 여러 명은 먼저 묻는다. 자료는 모두 가상
 import { mkdirSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { gradeYear } from "../../web/src/shared/core/grade";
 import { call, OWNER, token, type J } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
@@ -68,14 +69,15 @@ test("계정 추가: 답만 끊긴 뒤 주소를 고쳐 넣으면, 앞 주소의
 });
 
 test("학생 화면 [입시 등록] · 입시 메뉴 '입시 명단에 넣기': 답만 끊긴 뒤 학년도를 고쳐 다시 넣어도 등록은 하나", async ({ page, request }) => {
+  const Y = (n: number) => String(gradeYear() + n); // 고르기에 있는 학년도는 학년 해부터 3년 뒤까지(shared/ui/admyear.ts)
   const regs = async () => ((await call(request, S.tk, "studentGet", { id: S.a }, "weiz")).tracks.sci_regs as J[]).map((r) => String(r.school_year));
   await start(page, `students/${S.a}`); const L = await loser(page), card = page.getByLabel("학생 구분"), d = page.getByRole("dialog", { name: "입시 등록" }), go = d.getByRole("button", { name: "입시 등록", exact: true }), year = d.getByRole("combobox").first();
-  await card.getByRole("button", { name: "입시 등록", exact: true }).click(); await year.selectOption("2029"); L.next("studentTrackSave"); await go.click();
-  await expect.poll(L.n).toBe(1); await expect(go).toBeEnabled(); expect(await regs()).toEqual(["2029"]);
-  await year.selectOption("2030"); await go.click(); await expect(d).toHaveCount(0); await expect(card).toContainText("입시 2030학년도"); await expect(card).not.toContainText("입시 2029학년도"); expect(await regs()).toEqual(["2030"]);
+  await card.getByRole("button", { name: "입시 등록", exact: true }).click(); await year.selectOption(Y(3)); L.next("studentTrackSave"); await go.click();
+  await expect.poll(L.n).toBe(1); await expect(go).toBeEnabled(); expect(await regs()).toEqual([Y(3)]);
+  await year.selectOption(Y(2)); await go.click(); await expect(d).toHaveCount(0); await expect(card).toContainText(`입시 ${Y(2)}학년도`); await expect(card).not.toContainText(`입시 ${Y(3)}학년도`); expect(await regs()).toEqual([Y(2)]);
   await shot(page, "03_입시등록_하나");
   await page.goto("/#/weiz/apply"); await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
   const r = page.getByRole("dialog", { name: "학생 등록" }), put = r.locator("[data-act=reg-pick-save]"); await r.getByRole("tab", { name: "입시 명단에 넣기" }).click();
-  await r.getByRole("radio", { name: /가상있던이/ }).check(); await r.getByLabel("입시 학년도").selectOption("2028"); L.next("studentBulkSave"); await put.click(); await expect.poll(L.n).toBe(2); await expect(put).toBeEnabled();
-  await r.getByLabel("입시 학년도").selectOption("2029"); await put.click(); await expect(r).toHaveCount(0); expect(await regs()).toEqual(["2030", "2029"]);
+  await r.getByRole("radio", { name: /가상있던이/ }).check(); await r.getByLabel("입시 학년도").selectOption(Y(1)); L.next("studentBulkSave"); await put.click(); await expect.poll(L.n).toBe(2); await expect(put).toBeEnabled();
+  await r.getByLabel("입시 학년도").selectOption(Y(3)); await put.click(); await expect(r).toHaveCount(0); expect(await regs()).toEqual([Y(2), Y(3)].sort().reverse());
 });
