@@ -97,7 +97,7 @@ export function manualMain(app: App): TemplateResult {
         { key: "grade", label: "학년", value: (r) => r.grade_at ?? "" },
         { key: "cls", label: "학급", value: (r) => r.class_name || "-" },
         { key: "date", label: "응시일", value: (r) => r.test_date, cell: (r) => nw(ymd(r.test_date)) || "-" },
-        { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => score(r.total, r.max) },
+        { key: "score", label: "점수", value: (r) => r.total, num: true, high: true, cell: (r) => score(r.total, r.max) },
         { key: "act", label: "고치기", value: () => null, cell: (r) => html`<button class="btn sm" @click=${() => void edit(app, r)}>고치기</button>` },
       ], TS, { redraw: app.redraw, empty: "아직 수동으로 넣은 기록이 없습니다." }) : html`<div class="loading">불러오는 중…</div>`}</div></div>
   </div>`);
