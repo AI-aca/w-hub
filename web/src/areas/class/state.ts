@@ -6,7 +6,7 @@ import { type App, can } from "../../shell/app";
 import { kstDay, kstYear } from "../../shared/core/kst";
 import { twoClass } from "../../shared/core/two_class";
 
-export interface Course { id: number; name: string; sort: number; active: boolean; /** 수학 반과 과학 반을 따로 둔다(0061). 꺼져 있으면 화면은 전과 같다 */ split_sci?: boolean }
+export interface Course { id: number; name: string; sort: number; active: boolean; /** 수학 반과 과학 반을 따로 둔다(0060). 꺼져 있으면 화면은 전과 같다 */ split_sci?: boolean }
 export interface Term { id: number; course_id: number; name: string; starts_on: string | null; ends_on: string | null; sort: number }
 export interface Subject { id: number; course_id: number; name: string; category: "수학" | "과학" | "기타"; emoji: string; sort: number; active: boolean }
 export interface Klass { id: number; course_id: number; name: string; short: string; sort: number; active: boolean; homeroom_staff_id: string | null;
@@ -29,7 +29,7 @@ export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; c
   /** 학생 번호 → 학교 이름(표의 '학교' 칸, 서버 lib/school_names.ts) */ schools?: Record<string, string>;
   /** 이 학기를 향한 새 학기 반 예정 가운데 아직 수강 등록에 옮기지 않은 학생 수 — 학기가 시작했고 1명 이상일 때만(classTerm 만 준다) */ next_wait?: number }
 export interface Enr {
-  student_id: string; class_id: number | null; /** 과학 반(0061) — 비면 지금 반을 따름 */ sci_class_id?: number | null; scores: Record<string, number | null>; note: string; status: "active" | "paused" | "left"; ver: number;
+  student_id: string; class_id: number | null; /** 과학 반(0060) — 비면 지금 반을 따름 */ sci_class_id?: number | null; scores: Record<string, number | null>; note: string; status: "active" | "paused" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
   /** 지난 반 · 담임(0044, 항목 175) */
   prev_class: string; homeroom_staff_id: string | null;
