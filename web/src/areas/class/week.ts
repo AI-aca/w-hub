@@ -23,7 +23,7 @@ import { className, S, subjName } from "./state";
 import { AREA, firstCol, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGrid, loadSheet, loadStatus, myCol, openWeek, type Pick, refresh, RQ, sheetKey, staffNames, status, type Status, statusKey, termStaff, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, weekStaff, type Wk } from "./week_state";
 import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
-import { nowView } from "./week_now";
+import { nowView, phone } from "./week_now";
 import { unsentBar } from "./week_phone";
 import { nextWaitLine } from "./next_wait";
 
@@ -96,7 +96,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   const ed = !!sh?.can_edit;
   return shell(W.err ? retryCard(W.err, () => loadSheet(app, cls, sub, wk, false, sid)) : !sh ? html`<div class="loading">불러오는 중…</div>` : nowView(app, { ...sh, rows: weekOrder(sh.rows) }, p),
     { cond,
-      actions: html`${ed && sh?.cell && sh.rows.length ? html`<button class="btn wk-xl" @click=${() => pasteDialog(app, { ...sh, rows: weekOrder(sh.rows) }, cls)}>엑셀에서 붙여넣기</button>` : nothing}${logBtn(app, sh?.cell?.session_id ?? null, cls)}` });
+      actions: html`${ed && sh?.cell && sh.rows.length && !phone() ? html`<button class="btn" @click=${() => pasteDialog(app, { ...sh, rows: weekOrder(sh.rows) }, cls)}>엑셀에서 붙여넣기</button>` : nothing}${logBtn(app, sh?.cell?.session_id ?? null, cls)}` });
 }
 
 /** 엑셀 백업(관리 권한만, 옛 입력 현황 화면에서 옮김 — 결정 4): 서버가 시트 자료를 주면 브라우저에서 .xlsx 로 만들어 내려받는다(연락처는 안 들어감). */

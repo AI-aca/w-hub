@@ -100,7 +100,7 @@ test("열다섯 명: 출결 → 과제 → 테스트를 차례로 넣음 · 넣�
   await open(page);
   await expect(list(page).locator("li")).toHaveCount(15);
   await expect(page.locator(".wkp-items button b")).toHaveText(["출결", "교재 미지참", "태도 지적(횟수)", "노트 미흡(횟수)", "과제(A~D)", /^발표/, "테스트(점수)"]);
-  await expect(page.getByRole("button", { name: "엑셀에서 붙여넣기" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "엑셀에서 붙여넣기" })).toHaveCount(0);
   await expect(count(page, "att")).toHaveText("0/15");
   await fits(page, "출결 390"); await shot(page, "01_항목줄_출결_처음");
   await btn(page, N[1], "지각").click();

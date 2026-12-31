@@ -1,7 +1,6 @@
 /* 주간 기록의 휴대폰 화면(week_phone.ts · 학생 카드 .wkp-cards). 767 아래에서만 그려진다. 넣는 칸 글자 16px 이상(더 작으면 iOS 가 칸을 누를 때 화면을 키운다) · 누르는 것 높이 44px 이상(총괄 결정 5) */
 .wkp-unsent{display:none}
 @media (max-width:767px){
-  .wk-xl{display:none}
   main:has(.wkp-by) .cond select{font-size:var(--fs-l);height:44px}
   /* 굴려도 위에 남는 것은 한 줄까지(총괄 051252 판정): 이 화면에서는 보기 탭 대신 항목 줄이 남는다. 못 보낸 칸이 있을 때만 그 알림이 한 줄 더 */
   main.main:has(.wkp)>.head>.cond>.cond-lead{position:static}

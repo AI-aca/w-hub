@@ -19,7 +19,8 @@ import { ABS_TIP, AREA, badOf, BOX_SEL, D, DEF_TIP, type Field, actLine, held, h
 
 const ATT_HINT = "넣지 않으면 출석으로 셉니다";
 export const BLANK = "흐린 글은 넣지 않은 칸의 기본값: 출석 · 교재 가져옴 · 0회 · 과제 B. 안 본 테스트는 평균에서 뺍니다 · 결석하면 과제는 D";
-const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
+/** 휴대폰 폭(표 대신 항목씩 · 학생씩 넣기) */
+export const phone = () => typeof matchMedia === "function" && matchMedia("(max-width:767px)").matches;
 
 export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const ed = sh.can_edit;
