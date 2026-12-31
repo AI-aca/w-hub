@@ -42,12 +42,15 @@ export async function keepSci(tx: Tx, email: string, at: SciAt, old: number): Pr
   return out;
 }
 
-/** 수학 반 이동을 바로잡을 때: 그 이동으로 수학 반과 같아져 비웠던 과학 반도 되살린다(비운 줄에 '바로잡음'을 붙임). 비운 적이 없으면 null.
+/** 수학 반 이동을 바로잡을 때: 그 이동을 따라 적은 과학 반 줄도 없던 것으로 한다('바로잡음'을 붙임) — 수학 반과 같아져 비운 줄이면 과학 반이 되살아나고,
+ *  옛 반에 붙들어 둔 줄이면 다시 수학 반을 따른다(오늘 날짜로 비우면 그 앞 날에 옛 반이 남아, 뒤에 새 학기 반을 넣을 때 과학 반이 어긋난다). 따라 적은 줄이 없으면 null.
  *  move = 바로잡은 수학 반 줄 · math = 되돌아온 수학 반 */
 export async function sciBack(tx: Tx, email: string, at: SciAt, move: { id: number; to_class: number | null }, math: number): Promise<MoveRow | null> {
   const last = lastTurn(await movesOf(tx, at.course_id, at.student_id, true));
-  if (!last || last.id < move.id || last.to_class != null || last.from_class == null || last.from_class !== move.to_class || last.from_class === math) return null;
-  const row = await addMove(tx, email, { ...at, kind: "바로잡음", from_class: null, to_class: last.from_class }, true);
+  if (!last || last.id < move.id || last.from_class === last.to_class) return null;
+  const freed = last.to_class == null && last.from_class === move.to_class && last.from_class !== math, held = last.from_class == null && last.to_class === math;
+  if (!freed && !held) return null;
+  const row = await addMove(tx, email, { ...at, kind: "바로잡음", from_class: last.to_class, to_class: last.from_class }, true);
   await tx`update class.enrollments set sci_class_id = ${last.from_class} where course_id = ${at.course_id} and student_id = ${at.student_id}`;
   return row;
 }
