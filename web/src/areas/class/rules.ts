@@ -35,6 +35,8 @@ interface Rules {
   /** 학기에 따로 정한 기준인가 */
   own?: boolean;
 }
+/** 마지막에 저장한 사람 이름. 이름이 없는 계정이고 내가 아니면 빈 글(서버가 남의 메일을 싣지 않음) */
+const by = (app: App, r: Rules) => personName(r.updated_by, r.updated_by_name, app.me.user);
 interface Used { terms: number; students: number }
 // rulesErr = 읽기 실패(알림만 두면 본문이 '불러오는 중…'에 남거나 '회차가 없습니다'로 보인다 — 그 자리에 까닭 + [다시 시도], #161)
 // at = 기준을 쓸 곳(0 = 과정 공통, 학기 번호 = 그 학기만) · forTerm = 이 화면을 연 학기 · ownTerms = 따로 정한 학기들(null = 배포 전 서버 — 고르는 칸을 그리지 않음)
@@ -176,7 +178,7 @@ async function saveRules(app: App): Promise<void> {
     if (R.course !== c || R.at !== at) return;
     R.rules = now;
     const fresh = await ask("다른 분이 먼저 바꿨습니다",
-      `화면을 연 뒤에 ${personName(now.updated_by, now.updated_by_name, app.me.user)} 님이 평가·경보 기준을 바꿨습니다(${ymdhm(now.updated_at ?? "")}). 바뀐 기준을 불러올까요? [취소]를 누르면 내가 고친 값이 화면에 그대로 남고, 확인한 뒤 다시 [저장]을 누르면 내 값으로 바뀝니다.`,
+      `화면을 연 뒤에 ${by(app, now) ? `${by(app, now)} 님이` : "다른 분이"} 평가·경보 기준을 바꿨습니다(${ymdhm(now.updated_at ?? "")}). 바뀐 기준을 불러올까요? [취소]를 누르면 내가 고친 값이 화면에 그대로 남고, 확인한 뒤 다시 [저장]을 누르면 내 값으로 바뀝니다.`,
       "바뀐 기준 불러오기");
     if (R.course !== c) return; // 창이 떠 있는 동안 과정을 바꿨으면 새 과정 화면을 건드리지 않음(L1)
     // 바뀐 기준으로 맞췄으면 내 저장이 없으므로 머리의 '저장 안 됨'도 지운다(4-A 검수 낮음 2)
@@ -220,7 +222,7 @@ export function rulesMain(app: App): TemplateResult {
     <div class="card"><div class="ch"><b>노트 미흡 감점</b></div><div class="cb rl"><label>1회당${n(f as unknown as Record<string, number>, "note_penalty", 20, "0.5", "note_penalty")}점</label></div></div>
     ${f.points ? html`<div class="card" data-card="points" style="grid-column:1/-1"><div class="ch"><b>감점 · 가점</b><span class="note">감점은 100점에서 뺌 · 발표는 0점에서 더함(100까지)</span></div><div class="cb rl">${PL.map(([k, , l, u]) => html`<label>${l}${k === "act" && f.act_mode === "grade" ? "(등급 평균이면 안 씀)" : ""}${n(f.points!, k, 100, "0.5", "points")}${u}</label>`)}</div></div>` : nothing}
   </div>
-  <div class="note" style="margin-top:10px">위 기준은 [저장]을 눌러야 적용됩니다 · ${R.rules?.updated_at ? html`마지막 저장 ${nw(ymdhm(R.rules.updated_at))} · ${personName(R.rules.updated_by, R.rules.updated_by_name, app.me.user)}` : "아직 저장한 적 없음(기본값)"} · 셈 규칙은 위 [사용 안내]${ad ? "" : " · 보기 전용(평가 관리 권한 없음)"}</div>
+  <div class="note" style="margin-top:10px">위 기준은 [저장]을 눌러야 적용됩니다 · ${R.rules?.updated_at ? html`마지막 저장 ${nw(ymdhm(R.rules.updated_at))}${by(app, R.rules) ? ` · ${by(app, R.rules)}` : ""}` : "아직 저장한 적 없음(기본값)"} · 셈 규칙은 위 [사용 안내]${ad ? "" : " · 보기 전용(평가 관리 권한 없음)"}</div>
   ${termMockCard(app, ad)}
 </div>`;
 }

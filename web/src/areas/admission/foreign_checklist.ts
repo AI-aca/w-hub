@@ -1,7 +1,7 @@
 // 외고·국제고(작업공간 B) 자소서 항목별 체크리스트 결과 그리기 — 원본 옛 외고 사이트(경어체 AI, 4범주 13항목 · 완료/보완/위기). 7단계 PR 7-B(54번 E-13).
 //   배제 사항은 두 형식을 다 읽는다(판정은 서버와 한 파일 fowords exclusionVerdict — 원본 대조 차이 0):
 //     새 형식 exclusions.items[] = 문장마다 level('0점 위험'·'감점 위험')·sentence·reason → 0점 위험 먼저, 감점 위험 다음으로 전부 보인다.
-//     옛 형식 exclusions.found/detail → 원본 문구(🔴 위반 감지 + 예시) 그대로. 문장이 없으면 🟢(옛 형식은 '다시 받으면 문장별로 보인다' 안내).
+//     옛 형식 exclusions.found/detail → 원본 문구(빨간 띠 위반 감지 + 예시) 그대로. 문장이 없으면 초록 띠(옛 형식은 '다시 받으면 문장별로 보인다' 안내).
 //   항목은 범주(category)마다 묶어 보인다. 항목 이름은 item·title·name 중 있는 것(원본 프롬프트 판마다 칸 이름이 조금 달랐음). JSON 이 아니면 글 모양 그대로(md).
 //   HTML 을 넣지 않고 글자로만 그린다. 선생님 자소서 화면(essayside)·학생 링크 화면(stuedit)이 checklist.ts 를 거쳐 같이 쓴다.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -17,12 +17,12 @@ function exView(data: unknown): TemplateResult | typeof nothing {
   const line = (it: ExItem) => html`<li><b>${s(it.sentence) || "(문장 없음)"}</b>${it.reason ? html` <span class="note">— ${s(it.reason)}</span>` : nothing}</li>`;
   switch (v.kind) {
     case "none": return nothing;
-    case "items": return html`<div class="ck-ex bad" role="alert"><b>🔴 [배제 사항 감지] 아래 문장을 고치거나 빼야 합니다.</b>
+    case "items": return html`<div class="ck-ex bad" role="alert"><b>[배제 사항 감지] 아래 문장을 고치거나 빼야 합니다.</b>
       ${v.zero.length ? html`<div style="margin-top:6px"><span class="chip bad">0점 위험 ${v.zero.length}</span><ul style="margin:4px 0 0;padding-left:18px">${v.zero.map(line)}</ul></div>` : nothing}
       ${v.minus.length ? html`<div style="margin-top:6px"><span class="chip warn">감점 위험 ${v.minus.length}</span><ul style="margin:4px 0 0;padding-left:18px">${v.minus.map(line)}</ul></div>` : nothing}</div>`;
-    case "legacy": return html`<div class="ck-ex bad" role="alert"><b>🔴 [위반 감지] 감점/결격 위험 문장이 발견되었습니다.</b><div class="note">예시: ${s(v.detail)}</div></div>`;
-    case "clean": return html`<div class="ck-ex ok"><b>🟢 0점 처리되는 외부 수상, 부모·친인척 지위 등의 배제 사항이 없습니다.</b></div>`;
-    default: return html`<div class="ck-ex ok"><b>🟢 0점 처리되는 외부 수상, 부모·친인척 지위 등의 배제 사항이 없습니다.</b>
+    case "legacy": return html`<div class="ck-ex bad" role="alert"><b>[위반 감지] 감점/결격 위험 문장이 발견되었습니다.</b><div class="note">예시: ${s(v.detail)}</div></div>`;
+    case "clean": return html`<div class="ck-ex ok"><b>0점 처리되는 외부 수상, 부모·친인척 지위 등의 배제 사항이 없습니다.</b></div>`;
+    default: return html`<div class="ck-ex ok"><b>0점 처리되는 외부 수상, 부모·친인척 지위 등의 배제 사항이 없습니다.</b>
       <div class="note">이 결과에는 문장별 목록이 없습니다. 빠진 것 점검을 다시 하면 위험 문장을 하나씩 보여 줍니다.</div></div>`;
   }
 }

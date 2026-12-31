@@ -53,6 +53,29 @@ Deno.test({ name: "수업: 설정(과정·학기·과목·반)은 관리 권한"
   eq((await call({ action: "classMeta", token: owner, ws: "yonsei" })).status, 403, "작업공간 B에는 수업 영역 없음");
 }});
 
+Deno.test({ name: "수업: 선생님 연락처 — 수업 화면이 받는 목록에 전화 · 비고는 없고 메일은 자기 줄에만(열람 · 입력 · 원장 모두) · 관리 › 선생님은 그대로", ...opts, fn: async () => {
+  for (const [name, email] of [["가상 연락처 하나", "vw@test.kr"], ["가상 연락처 둘", "ed@test.kr"]]) {
+    eq((await call({ action: "staffSave", token: owner, ws: "weiz", name, email, phone: "010-0000-1234", memo: "가상 비고 글", subjects: ["수학"] })).status, 200);
+  }
+  const row = (r: { json: J }, name: string) => (r.json.staff as J[]).find((x) => x.name === name)!;
+  const seen = async (r: { status: number; json: J }, mine: string | null, why: string) => {
+    eq(r.status, 200, why);
+    for (const x of r.json.staff as J[]) ok(!("phone" in x) && !("memo" in x), why + ": 전화 · 비고 칸이 없음");
+    eq((r.json.staff as J[]).filter((x) => x.email).map((x) => x.name), mine ? [mine] : [], why + ": 메일은 자기 줄에만");
+    ok(!/010-0000-1234|가상 비고 글/.test(JSON.stringify(r.json)), why + ": 답 어디에도 전화 · 비고 글이 없음");
+  };
+  await seen(await W(vw, "classMeta"), "가상 연락처 하나", "열람");
+  await seen(await W(ed, "classMeta"), "가상 연락처 둘", "입력");
+  await seen(await W(owner, "classMeta"), null, "원장");
+  // 설정을 저장한 뒤의 답도 같음(같은 목록을 다시 보냄)
+  await seen(await W(owner, "classSetup", { kind: "subject", id: ids.phy, course_id: ids.course, name: "물리", category: "과학", sort: 0 }), null, "설정 저장 뒤");
+  eq(row(await W(vw, "classMeta"), "가상 연락처 둘").subjects, ["수학"], "이름 · 과목은 그대로 보임");
+  const org = await call({ action: "orgList", token: owner, ws: "weiz" });
+  eq([row(org, "가상 연락처 둘").phone, row(org, "가상 연락처 둘").memo, row(org, "가상 연락처 둘").email], ["010-0000-1234", "가상 비고 글", "ed@test.kr"], "관리 › 선생님은 그대로");
+  eq((await call({ action: "orgList", token: vw, ws: "weiz" })).status, 403, "관리 화면 목록은 열람만으로 못 받음");
+  await sql`delete from org.staff where name in ('가상 연락처 하나', '가상 연락처 둘')`;
+}});
+
 Deno.test({ name: "수업: 시간표 요약 → 주차 일괄 생성 → 상세 수정·휴강", ...opts, fn: async () => {
   const cells = [{ class_id: ids.P, subject_id: ids.alg }, { class_id: ids.Q, subject_id: ids.phy }];
   eq((await W(vw, "slotSave", { term_id: ids.term, weekday: 6, start_t: "18:30", end_t: "21:30", cells })).status, 403, "열람은 못 고침");
