@@ -7,10 +7,11 @@ import { defineAction } from "../../lib/registry.ts";
 import { termOf, ymdDate } from "../../lib/scope.ts";
 import { same } from "../../lib/class_change.ts";
 import { fail, numIn, numOpt, str, strIn, uuidIn } from "../../lib/util.ts";
+import { sciMarkOf } from "../../lib/class_sci.ts";
 import { SCHOOL_NAMES, SCHOOLS } from "../../lib/weekly_admit.ts";
 import { badRounds, noneOf, reportsOf, spanOf, tchOf } from "../../lib/report_calc.ts";
 import { kstToday } from "../../lib/week_score.ts";
-import { type Copy, copyChanged, copyOf, type PlanRow } from "../../lib/report_copy.ts";
+import { type At, type Copy, copyChanged, copyOf, type PlanRow } from "../../lib/report_copy.ts";
 import { reportClass, setOf } from "../../lib/report_range.ts";
 import { novData } from "../class/report_more.ts";
 import { evalData, termPre } from "./dashboard.ts";
@@ -53,16 +54,17 @@ export async function reportOf(tx: Tx, ws: string, t: { id: number; course_id: n
   const follows = await followsOf(tx, t.id) as unknown as { student_id: string; on_date: string; kind: string }[];
   const saved = new Map((await tx`select student_id, body from class.reports r where term_id = ${t.id} and k = ${k}
     and not exists (select 1 from class.report_sets s where s.term_id = r.term_id and s.no = r.k and s.deleted_at is not null)`).map((x) => [x.student_id as string, x.body as string])); // 삭제한(감춘) 리포트의 글이 같은 번호의 기간에 섞이지 않게
-  const tch = await tchOf(tx, [t.id], classId, ...spanOf(kwins, w));
+  const tch = await tchOf(tx, [t.id], classId, ...spanOf(kwins, w), { W, on: d.on });
   const reports = await reportsOf(tx, ws, { t, d, W, R, k, pname, saved, tch, wins, follows });
   return {
-    ok: true, wins: kwins, k, win: w, students: d.rows.map((r) => { const has = reports.some((x) => x.student_id === r.student_id); return { student_id: r.student_id, name: r.name, has, ...noneOf(W, R, r.student_id, has) }; }),
+    ok: true, wins: kwins, k, win: w, students: d.rows.map((r) => { const has = reports.some((x) => x.student_id === r.student_id); return { student_id: r.student_id, name: r.name, ...sciMarkOf(d, r.student_id), has, ...noneOf(W, R, r.student_id, has) }; }),
     reports, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, mockCount: W.rounds.length, periods, saved: TP.saved, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, ...badRounds(W, R),
   };
 }
 
-const headOf = async (tx: Tx, t: T, classId: number) => (await tx`select c.name as course, t.name as term, k.id::int as class_id, k.name as cls from class.terms t join class.courses c on c.id = t.course_id join class.classes k on k.course_id = c.id
-  where t.id = ${t.id} and k.id = ${classId}`)[0] as unknown as { course: string; term: string; class_id: number; cls: string } | undefined;
+const headOf = async (tx: Tx, t: T, classId: number) => (await tx`select c.name as course, t.name as term, k.id::int as class_id, k.name as cls,
+    (select jsonb_object_agg(z.id, z.name) from class.classes z where z.course_id = c.id) as names from class.terms t join class.courses c on c.id = t.course_id join class.classes k on k.course_id = c.id
+  where t.id = ${t.id} and k.id = ${classId}`)[0] as unknown as At | undefined;
 const plansOf = async (tx: Tx, t: T, k: number) => (await tx`select student_id::text as student_id, line::int as line, title, academy, home, goal from class.report_plans where term_id = ${t.id} and k = ${k} order by student_id, line`) as unknown as (PlanRow & { student_id: string })[];
 
 /** 지금 이 학생의 종이. 리포트에 보이는 반의 것이고, 리포트가 없으면 null(보낸 날만 적힌다) */

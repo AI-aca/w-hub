@@ -1,12 +1,15 @@
 // 보낸 때의 리포트 종이(원장님 12-31 "보낸 때의 값을 남긴다 (지금 값도 함께 보임)", 0063 class.sends.paper): 담는 모양과 지금 것과의 비교. DB 는 areas/weekly/report_sent.ts.
 //   담는 것 = 화면이 종이를 그릴 때 읽는 것 전부(web areas/class/report.ts sheet · report_paper.ts novSheet). 다시 세지 않고 그대로 그린다.
 //   실행 계획은 손으로 적은 칸을 자동 문안 위에 덮은 결과로 담는다(화면 report_extra.ts planOf 와 같은 규칙).
+import { classText } from "./class_sci.ts";
 import { round1 } from "./round1.ts";
 
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 export interface PlanRow { line: number; title: string; academy: string; home: string; goal: string }
-export interface Copy { v: 1; class_id: number; cls: string; course: string; term: string; d: J; r: J }
+/** 종이 머리의 반 · 과정 · 학기. names = 과정의 반 이름(과학 반을 글로 적을 때) */
+export interface At { class_id: number; cls: string; course: string; term: string; names: Record<string, string> }
+export interface Copy { v: 1; class_id: number; /** 머리에 찍히는 반 글. 과학 반이 다르면 '수학 W1 · 과학 W2' 그대로(번호로 담으면 반 이름을 바꿀 때 종이도 바뀜) */ cls: string; course: string; term: string; d: J; r: J }
 
 const planOf = (auto: J[], rows: PlanRow[]): J[] => {
   const out: J[] = auto.slice(0, 3).map((x) => ({ ...x }));
@@ -17,13 +20,13 @@ const planOf = (auto: J[], rows: PlanRow[]): J[] => {
   return out.filter(Boolean);
 };
 /** 반 자료(reportData 응답)에서 한 학생의 종이. 리포트가 없는 학생이면 null */
-export function copyOf(D: J, sid: string, plans: PlanRow[], at: { class_id: number; cls: string; course: string; term: string }): Copy | null {
+export function copyOf(D: J, sid: string, plans: PlanRow[], at: At): Copy | null {
   const r = (D.reports as J[] | undefined)?.find((x) => x.student_id === sid);
   if (!r) return null;
-  const { summary, ...rest } = r, k = D.k as number;
+  const { summary, sci_class_id: sci, ...rest } = r, { names, ...head } = at, k = D.k as number;
   const d = { k, nov: !!D.nov, set: D.set ?? null, win: D.win ?? null, periods: ((D.periods ?? []) as J[]).filter((p) => p.no === k).map((p) => ({ no: p.no, name: p.name, rounds: p.rounds })),
     cut: D.cut ?? {}, act_mode: D.act_mode ?? null, test_mode: D.test_mode ?? null, names: D.names ?? null, title: D.title ?? null };
-  return JSON.parse(JSON.stringify({ v: 1, ...at, d, r: { ...rest, summary: { text: summary.text }, plan: planOf(r.plan ?? [], plans) } })) as Copy;
+  return JSON.parse(JSON.stringify({ v: 1, ...head, cls: classText(head.cls, sci == null ? null : names[sci]), d, r: { ...rest, summary: { text: summary.text }, plan: planOf(r.plan ?? [], plans) } })) as Copy;
 }
 /** 종이에 찍히는 값만, 찍히는 자릿수로(점수 한 자리 · 성적표의 원점수와 상위 %는 두 자리까지) · 칸 차례와 상관없이 같은 글로 */
 function printed(c: Copy): string {

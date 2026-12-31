@@ -647,6 +647,17 @@ Deno.test({ name: "보낸 때의 종이: 보낸 날을 적는 순간 담김 · �
   await flips("실행 계획", () => ok(W("mgr", "reportPlanSave", { term_id: Y.t2, student_id: kid(13), k: no, line: 1, field: "home", value: "가상 다른 집" })), () => ok(W("mgr", "reportPlanSave", { term_id: Y.t2, student_id: kid(13), k: no, line: 1, field: "home", value: "가상 집에서" })));
   await flips("주차 이름", () => sesY(Y.t2, ses, { week_label: "첫 주" }), () => sesY(Y.t2, ses, { week_label: "1주차" }));
   await flips("반 이름", () => sql`update class.classes set name = '가상 새 이름' where id = ${Y.가}`, () => sql`update class.classes set name = '가상 가반' where id = ${Y.가}`);
+  // 과학 반이 다르면(0060) 머리의 반 글이 달라짐. 번호가 아니라 글로 담겨 반 이름을 바꿔도 담긴 것은 그대로
+  const sci = async (on: boolean) => {
+    await sql`update class.courses set split_sci = ${on} where id = ${Y.c}`; await sql`update class.enrollments set sci_class_id = ${on ? Y.나 : null} where course_id = ${Y.c} and student_id = ${kid(13)}`;
+    if (on) await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind, track) values (${Y.c}, ${kid(13)}, '2026-10-01', ${Y.가}, ${Y.나}, '기타', '과학')`;
+    else await sql`delete from class.class_moves where course_id = ${Y.c} and student_id = ${kid(13)} and track = '과학'`;
+    await (on ? sql`insert into class.subjects (course_id, name, category) values (${Y.c}, '가상 물리', '과학')` : sql`delete from class.subjects where course_id = ${Y.c} and name = '가상 물리'`); // 과학 과목이 있어야 과학 반을 본다
+  };
+  await flips("과학 반", () => sci(true), () => sci(false));
+  await sci(true); await send("", "2026-10-05"); await send("2026-10-05", "");
+  const two = (await kept()).paper as J; eq([two.cls, "sci_class_id" in two.r, await marks()], ["수학 가상 가반 · 과학 가상 나반", false, [undefined, undefined]], "과학 반을 글로 담음");
+  await sci(false); eq(await marks(), [[kid(13)], undefined]); await send("", "2026-10-05"); await send("2026-10-05", ""); eq((await kept()).paper, p0, "처음 값으로");
   // 보낸 날의 날짜만 고치면 담긴 것 그대로, 비우면 같이 비고, 다시 적으면 그때 값으로 새로
   await hw("A"); await send("2026-10-06", "2026-10-05"); eq([(await kept()).paper, await marks()], [p0, [[kid(13)], undefined]], "날짜만 고침");
   await send("", "2026-10-06"); eq([(await W("viewer", "reportSentPaper", { term_id: Y.t2, student_id: kid(13), k: no })).status, await marks()], [404, [undefined, undefined]], "비움");

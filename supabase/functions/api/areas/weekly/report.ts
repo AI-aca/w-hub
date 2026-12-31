@@ -17,8 +17,10 @@ import reportSets from "./report_set.ts";
 import reportTrash from "./report_trash.ts";
 import reportSent, { type Paged, reportOf, sentMarks } from "./report_sent.ts";
 import { mustReport, reportClass, setOf } from "../../lib/report_range.ts";
+import { kstToday } from "../../lib/week_score.ts";
 import { cutOf, examWorld } from "./dashboard.ts";
 import { followsOf } from "./focus.ts";
+import { classTextCol, ready0060 } from "../../lib/class_sci.ts";
 import { EV } from "../../lib/class_words.ts";
 import { logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 
@@ -193,9 +195,9 @@ export default [
       const subj = new Map(W.subjects.map((s) => [s.id, s.name]));
       const who = new Map(W.enr.map((e) => [e.student_id as string, e]));
       const cname = new Map(W.classes.map((k) => [k.id as number, k.name as string]));
-      const stu = await tx`select e.student_id, s.name, s.name_no, k.name as class_name, c.name as center, s.school_name, s.entry_year, e.hope1, e.hope2, e.note, e.status
-                           from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
-                           left join org.centers c on c.id = s.center_id where e.course_id = ${t.course_id} and e.status in ('active', 'paused') order by s.name, s.name_no`;
+      const stu = await tx`select e.student_id, s.name, s.name_no, ${classTextCol(tx, await ready0060(tx))} as class_name, o.name as center, s.school_name, s.entry_year, e.hope1, e.hope2, e.note, e.status
+                           from class.enrollments e join class.courses c on c.id = e.course_id join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
+                           left join org.centers o on o.id = s.center_id where e.course_id = ${t.course_id} and e.status in ('active', 'paused') order by s.name, s.name_no`;
       const records = await tx`select s.on_date::text as on_date, s.week_label, k.name as class_name, r.student_id::text as student_id, st.name as student, c.subject_id::int as subject_id,
                                       r.att, r.book, r.beh, r.nt, r.hw, r.act_g, r.act, r.test
                                from class.records r join class.sessions s on s.id = r.session_id
@@ -205,7 +207,7 @@ export default [
       const reviews = await tx`select v.no::int as no, v.subject_id::int as subject_id, v.student_id::text as student_id, st.name as student, v.score::float as score, v.state, v.class_id::int as class_id
                                from class.review_scores v join people.students st on st.id = v.student_id
                                where v.term_id = ${t.id} order by v.subject_id, st.name, st.name_no, v.no`;
-      const num = (v: unknown) => v == null ? "" : Number(v);
+      const today = kstToday(), num = (v: unknown) => v == null ? "" : Number(v);
       const tags = await sameNames(tx, t.course_id); // 같은 이름의 구별 글은 화면 표와 같게
       const schools = await schoolNames(tx, t.course_id), schOf = (sid: unknown) => schools[String(sid)] ?? ""; // 학교는 따로 칸 — 이름에는 센터 · 번호만
       const nm = (sid: unknown, name: unknown) => tagged({ [String(sid)]: tagRest(tags[String(sid)] ?? "", schOf(sid)) }, sid, name);
@@ -229,7 +231,7 @@ export default [
           ...reviews.map((v) => [subj.get(v.subject_id as number) ?? "", v.no, v.class_id != null ? cname.get(v.class_id as number) ?? "" : "", nm(v.student_id, v.student), schOf(v.student_id), num(v.score), v.state])] },
         { name: EV, rows: [["회차", "날짜", "반", "학생", "학교", ...W.partSubjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점", "빼기"], ...mockRows] },
         { name: "조치 기록", rows: [["날짜", "반", "학생", "학교", "과목", "유형", "선생님", "내용"],
-          ...follows.map((f) => [f.on_date, who.get(f.student_id as string)?.class_name ?? "", ((n) => (n ? nm(f.student_id, n) : f.student_id))(who.get(f.student_id as string)?.name), schOf(f.student_id), f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
+          ...follows.map((f) => [f.on_date, W.sciIds.has(f.subject_id as number) ? cname.get(W.track.sciOn(f.student_id as string, today)!) ?? "" : who.get(f.student_id as string)?.class_name ?? "", ((n) => (n ? nm(f.student_id, n) : f.student_id))(who.get(f.student_id as string)?.name), schOf(f.student_id), f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
         { name: "커트라인", rows: [["회차", ...SCHOOL_NAMES], ...W.rounds.map((x) => [`${x.round}회`, ...SCHOOL_NAMES.map((_, gi) => cut[x.round]?.[gi] ?? "")])] },
         { name: `${EV} 만점`, rows: [["회차", "날짜", ...W.partSubjects.map((s) => s.name)], ...W.rounds.map((x) => [`${x.round}회`, x.date, ...W.partSubjects.map((s) => W.max(x.round)[s.id] ?? "")])] },
       ];
