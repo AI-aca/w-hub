@@ -72,7 +72,9 @@ async function preview(tx: Tx, nt: { id: number; course_id: number; starts_on: s
     const mine = mv.filter((m) => m.sid === p.student_id);
     const pause = p.paused && st !== "paused";
     const pauseLate = pause && mine.some((m) => (m.kind === "휴회" || m.kind === "복귀") && (m.on_date as string) > nt.starts_on);
-    const late = split && from_sci !== to_sci && (sciLast.get(p.student_id) ?? "") >= nt.starts_on;
+    const last = sciLast.get(p.student_id) ?? "";
+    // 과학 반은 그대로인데 수학 반이 바뀌는 학생도, 학기 시작 뒤에 과학 반을 옮겼으면 그 사이 과학 수업이 새 수학 반으로 넘어가므로 건너뛴다
+    const late = split && (from_sci !== to_sci ? last >= nt.starts_on : from_sci != null && p.class_id != null && p.class_id !== cur && last > nt.starts_on);
     if (late) return { ...base, to_class: p.class_id ?? cur, action: "건너뜀", from_class: cur, pause: false, why: "학기 시작일 또는 뒤에 과학 반을 옮긴 학생 — 반편성의 반 옮기기로 하세요" };
     if (from_sci === to_sci && (p.class_id == null || p.class_id === cur)) {
       if (pauseLate) return { ...base, to_class: cur, action: "건너뜀", from_class: cur, pause: false, why: "학기 시작 뒤 휴회·복귀를 적은 학생 — 반편성의 휴회로 하세요" };

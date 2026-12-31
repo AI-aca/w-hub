@@ -320,6 +320,37 @@ Deno.test({ name: "반 옮기기 세 가지: 수학 반만(옛 반을 과학 칸
   eq((await move(s, { what: "가", to_class: I.W1, kind: "기타" })).status, 400);
 }});
 
+Deno.test({ name: "수학 반만 지난 날짜로: 과학 반을 이미 옮긴 학생도 그 사이 과학 수업은 옛 반 · 비운 동안도 옛 반 · 바로잡으면 옛 반으로 · 바로잡음 짝 사이 날짜는 막음", ...opts, fn: async () => {
+  const where = async (s: string, sub: number, d: string) => (await Promise.all(w.classes[0].map(async (k) => ((await students(k, sub, d)).includes(s) ? k : 0)))).filter(Boolean);
+  const pick = async (i: number) => { const s = w.students[i], home = (await enr(s)).class_id as number, [x, y] = w.classes[0].filter((k) => k !== home); return { s, home, x, y }; };
+  { // 과학 반을 5-20 에 옮긴 뒤, 수학 반만 5-01 날짜로
+    const { s, home, x, y } = await pick(17);
+    ok200(await move(s, { what: "sci", to_class: x, kind: "기타", on_date: "2025-05-20" }));
+    const r = ok200(await move(s, { what: "math", to_class: y, kind: "승급", on_date: "2025-05-01" }));
+    eq([r.class_id, r.sci_class_id, r.sci_move], [y, x, null], "지금 과학 반은 그대로");
+    eq([await where(s, I.phy, "2025-04-30"), await where(s, I.phy, "2025-05-10"), await where(s, I.phy, "2025-05-20")], [[home], [home], [x]], "물리");
+    eq([await where(s, I.alg, "2025-04-30"), await where(s, I.alg, "2025-05-10")], [[home], [y]], "대수");
+    eq(await sciRows(s), [["2025-05-01", null, home, "승급"], ["2025-05-20", home, x, "기타"]]);
+    const f = ok200(await move(s, { what: "sci", kind: "바로잡음", on_date: "2025-05-21" }));
+    eq([f.sci_class_id, await where(s, I.phy, "2025-05-22")], [home, [home]], "과학 반 옮김을 바로잡으면 옛 반");
+  }
+  { // 과학 반을 옮겼다가 비우고 다시 옮긴 학생: 비운 동안도 옛 반(안 보내도 과학 반에 값이 있으면 같음)
+    const { s, home, x, y } = await pick(18);
+    for (const [to_class, on_date] of [[x, "2025-05-05"], [null, "2025-05-10"], [x, "2025-05-20"]]) ok200(await move(s, { what: "sci", to_class, kind: "기타", on_date }));
+    ok200(await move(s, { to_class: y, kind: "승급", on_date: "2025-05-01" }));
+    const got = []; for (const d of ["2025-04-30", "2025-05-02", "2025-05-06", "2025-05-12", "2025-05-21"]) got.push((await where(s, I.phy, d))[0]);
+    eq(got, [home, home, x, home, x]); eq((await enr(s)).sci, x);
+  }
+  { // 과학 반 바로잡음(5-05 옮김 · 5-10 바로잡음) 사이로는 못 끼움. 둘 앞 날짜와 그 뒤는 됨
+    const { s, home, x, y } = await pick(19);
+    ok200(await move(s, { what: "sci", to_class: x, kind: "기타", on_date: "2025-05-05" })); ok200(await move(s, { what: "sci", kind: "바로잡음", on_date: "2025-05-10" }));
+    const before = await enr(s);
+    eq(await why(move(s, { what: "math", to_class: y, kind: "승급", on_date: "2025-05-07" })), [400, "move_order"]); eq(await enr(s), before, "막히면 아무것도 안 씀");
+    const r = ok200(await move(s, { what: "math", to_class: y, kind: "승급", on_date: "2025-05-01" }));
+    eq([r.sci_class_id, r.sci_move.on_date, await where(s, I.phy, "2025-05-02"), await where(s, I.phy, "2025-05-07"), await where(s, I.phy, "2025-05-12"), await where(s, I.alg, "2025-05-12")], [home, "2025-05-01", [home], [home], [home], [y]]);
+  }
+}});
+
 Deno.test({ name: "반편성 표의 과학 반 칸: 저장 · 같은 반은 비움 · 이력 · 바뀐 내역과 되돌리기 · 수학 칸을 비우면 과학도 비움", ...opts, fn: async () => {
   const s = w.students[13], save = (field: string, value: unknown, from?: unknown) => W("owner", "rosterSave", { course_id: I.P, student_id: s, field, value, ...(from === undefined ? {} : { from }) });
   let r = ok200(await save("sci_class_id", I.W2, null)); eq(r.value, I.W2);
@@ -367,6 +398,11 @@ Deno.test({ name: "새 학기: 과학 반 예정 · 인원 · 미리 보기 · �
   eq([(await enr(p)).sci, (await enr(q)).sci], [I.W2, null]);
   eq([await sciRows(p), (await sciRows(q)).at(-1)], [[[day(-1), null, I.W2, "새학기"]], [day(-1), I.W4, null, "새학기"]]);
   eq((await O("nextApply", { next_term_id: I.t2 })).moved, 0, "두 번째는 바뀌는 것 없음");
+  // 과학 반은 그대로인데 수학 반이 바뀌는 학생: 학기 시작 뒤에 과학 반을 옮겼으면 건너뜀(그 사이 과학 수업이 새 수학 반으로 넘어가지 않게)
+  const z = w.students[20], home = (await enr(z)).class_id, [x, y] = w.classes[0].filter((k) => k !== home);
+  ok200(await move(z, { what: "sci", to_class: x, kind: "기타", on_date: today }));
+  ok200(await place([{ student_id: z, class_id: y, sci_class_id: x }]));
+  const c = (await O("nextPreview", { next_term_id: I.t2 })).changes.find((k: J) => k.student_id === z); eq([c.action, /과학 반을 옮긴/.test(c.why)], ["건너뜀", true]);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { void at; await sql.end(); await jwks.shutdown(); } });
