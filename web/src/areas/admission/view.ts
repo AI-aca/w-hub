@@ -44,7 +44,7 @@ import { IL, iqChips, iqCols, loadIqList, openSlice } from "./iqlist";
 import { Q } from "./iqstate";
 import { AL, asgChip, asgErr, classLine, foChips, foDiagCols, foIqCols, loadAsgList } from "./foreign_list";
 import { foSciCols } from "./foreign_pass";
-import { mockMain } from "./mock_iv";
+import { mockKind, mockMain } from "./mock_iv";
 import { asgMain } from "./assignments";
 import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
@@ -97,8 +97,8 @@ export function admissionView(app: App): View {
     return { side: admNav(app, sel, L.data && chipsInSide() ? sideChips(filtered(false), chipsOf(filtered(false)), setChip(app)) : undefined), main: listMain(app, listLabel(app, sel)) };
   }
   if (!sel) page0 = "";
-  // 작업공간 A 모의면접 일정의 학교 탭(?kind=)은 목록 조건이 아니라 이 화면 것 — 주소를 다시 적을 때 지우지 않는다(mock_iv.ts)
-  const pageQ: Record<string, string> = sel === "mock" && !isFo(app.ws) && app.route.q.kind ? { kind: app.route.q.kind } : {};
+  // 작업공간 A 모의면접 일정의 학교 탭(?kind=)은 목록 조건이 아니라 이 화면 것 — 주소를 다시 적을 때 지우지 않고, 없으면 지금 탭을 적는다(mock_iv.ts)
+  const pageQ: Record<string, string> = sel === "mock" && !isFo(app.ws) ? { kind: mockKind(app) } : {};
   // 주소 조건은 화면을 그리기 전에 읽는다 — 아래 화면(모의면접 일정 · 공통과제)이 앞 학년도로 그려지면 쓴 글이 다음 그림에서 버려진다(틀65)
   if (L.data) { applyQ(app, app.route.q); markQ("admission", { ...qOf(), ...pageQ }); }
   const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "exemplars" ? exemplarsMain(app) : sel === "cases" ? exCasesMain(app) : sel === "reclog" ? recLogMain(app) : sel === "mock" ? mockMain(app) : sel === "assign" ? asgMain(app) : sel === "materials" ? materialsMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;

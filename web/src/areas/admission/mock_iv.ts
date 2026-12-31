@@ -10,7 +10,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
-import { admHref, withQ } from "../../shared/core/route";
+import { admHref, parseRoute, withQ } from "../../shared/core/route";
 import { ask, errMsg, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import { guardLeave } from "../../shared/ui/dialog";
@@ -20,12 +20,13 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { deniedMain } from "../../shell/denied";
-import { label } from "./state";
+import { L, label } from "./state";
 import { dayLabel, isFo, slotTimes } from "./fowords";
 import { admYears } from "../../shared/ui/admyear";
 import { oneYear, oneYearCond, oneYearReady, yearScreen } from "./yearsel";
 import { oneYearAway } from "./emptyyear";
 import { SL, type SliceKind } from "./kindslice";
+import { isManage } from "./work";
 import { KIND_KO } from "./essayschools";
 
 interface Day { id: number; school_year: number; day_date: string; category: string; start_time: string; end_time: string; slot_minutes: number; breaks: string[]; interviewers: string[]; ver: number; times: string[] }
@@ -49,10 +50,15 @@ const yearOf = oneYear;
 /** 지금 탭(작업공간 A): 'gifted' 영재학교 · 'sci' 과학고. 작업공간 B 는 ''(탭 없음) */
 type Kind = "" | SliceKind;
 let tab: Kind = "";
-const kindOf = (app: App): Kind => {
+/** 지금 주소의 ?kind → 바로 앞 면접 목록의 탭 → 지원학교가 정해진 학생이 있는 탭(과학고 지원 학생뿐이면 과학고 — 면접 목록 autoKind 와 같은 규칙) → 영재학교.
+ *  고른 탭은 view.ts 가 주소에 적는다 — 새로 고쳐도 그 탭 그대로(적지 않아 과학고 탭에서 새로 고치면 영재학교 탭으로 바뀌었다). 작업공간 B 는 '' */
+export const mockKind = (app: App): Kind => {
   if (isFo(app.ws)) return "";
-  const q = app.route.q.kind;
-  return q === "gifted" || q === "sci" ? q : SL.iq && SL.kind ? SL.kind : "gifted";
+  const q = parseRoute().q.kind;
+  if (q === "gifted" || q === "sci") return q;
+  if (SL.iq && SL.kind) return SL.kind;
+  const on = (L.data?.rows ?? []).filter((r) => String(r.school_year) === yearOf() && r.track_status === "active" && isManage(r));
+  return !on.some((r) => (r.gifted_school ?? "").trim()) && on.some((r) => (r.target_school ?? "").trim()) ? "sci" : "gifted";
 };
 /** 서버 답의 구분과 지금 탭이 같은가(과학고 탭 = 서버 '') */
 const sameKind = (d: Resp, k: Kind) => d.kind === (k === "gifted" ? "gifted" : "");
@@ -88,7 +94,7 @@ const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.othe
 export function mockMain(app: App): TemplateResult {
   if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답으로 가기" : "생기부로 만든 질문으로 가기" } });
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, data: null, err: "", st: "" });
-  tab = kindOf(app);
+  tab = mockKind(app);
   // 왼쪽 학년도나 학교 탭을 바꾸면 앞 일정은 내리고(그 칸을 고치지 않게) 새로 부른다
   if (M.data && (String(M.data.school_year) !== yearOf() || !sameKind(M.data, tab))) M.data = null;
   if (M.err && (M.errY !== yearOf() || M.errK !== tab)) M.err = "";
