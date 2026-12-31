@@ -458,6 +458,7 @@ Deno.test({ name: "수학 반을 과학 반과 같은 반으로 잘못 옮긴 �
   const r = ok200(await fix("math")); eq([r.sci_class_id, r.sci_move.kind, (await enr(x)).sci], [I.W3, "바로잡음", I.W3]); eq([await M(day(-10)), await M(today)], [[I.W1, I.W3], [I.W1, I.W3]]);
   ok200(await fix("sci")); eq([await M(day(-10)), (await enr(x)).sci], [[I.W1, I.W1], null]);
   ok200(await move(x, { what: "math", to_class: I.W2, kind: "기타", on_date: day(-8) })); ok200(await fix("math")); eq([await M(day(-5)), await M(today), (await enr(x)).sci], [[I.W1, I.W1], [I.W1, I.W1], null]);
+  eq((await sql`select kind from class.class_moves where course_id = ${I.P} and student_id = ${x} and track is not null order by id desc limit 1`)[0].kind, "바로잡음", "붙들어 둔 줄도 없던 것으로(오늘 날짜로 비우지 않음)");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { void at; await sql.end(); await jwks.shutdown(); } });

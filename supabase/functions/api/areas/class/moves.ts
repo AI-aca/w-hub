@@ -95,7 +95,7 @@ export default [
       // 이미 따로인 학생은 옮긴 날과 과학 반 이력 사이의 날도 옛 반에 남긴다(keepSci)
       const sci0 = b.cur.sci_class_id, at = { course_id: b.cid, student_id: b.sid, on_date: b.date, kind: k2 === "입반" || k2 === "바로잡음" ? "기타" as const : k2, note: b.note };
       const old = b.split && !both && kind !== "바로잡음" && (what === "math" || sci0 != null) ? b.cur.class_id : null, kept = old != null ? await keepSci(tx, me.email, at, old) : [];
-      const now = sci0 ?? old, undone = b.split && fixes != null && sci0 == null ? await sciBack(tx, me.email, at, { id: fixes, to_class: b.cur.class_id }, to) : null, sci = undone ? undone.to_class : both ? null : sciAfter(to, now);
+      const now = sci0 ?? old, undone = b.split && fixes != null ? await sciBack(tx, me.email, at, { id: fixes, to_class: b.cur.class_id }, to) : null, sci = undone ? undone.to_class : both ? null : sciAfter(to, now);
       if (sci0 == null && now != null) await tx`update class.enrollments set sci_class_id = ${now} where course_id = ${b.cid} and student_id = ${b.sid}`;
       const sci_move = undone ?? (b.split ? await putSci(tx, me.email, at, now, sci) ?? (sci0 == null ? kept.at(-1) ?? null : null) : null);
       await enrollLog(tx, me.email, ws, { what: "반 이동", course_id: b.cid, course: b.course, student_id: b.sid,
