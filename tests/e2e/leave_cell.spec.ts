@@ -158,3 +158,28 @@ test("모의고사 틀린 점수: 뒤로 가면 떠나기 전에 한 번 물음 
   await expect(moveAsk(page)).toHaveCount(0);
   await expect(mockCell(page)).toHaveValue(was);
 });
+
+test("모의고사: 옮긴 뒤에 서버가 늦게 거절한 점수는 다른 화면에서 묻지 않고, 돌아오면 빨간 칸으로 남아 있음", async ({ page }) => {
+  await start(page);
+  await to(page, `#/${S.ws}/mock/${S.mock}/input`);
+  const c = mockCell(page), v = (await c.inputValue()) === "2" ? "3" : "2";
+  let answer!: () => void, asked = 0;
+  const gate = new Promise<void>((ok) => { answer = ok; });
+  await page.route(API, async (r) => {
+    if ((r.request().postDataJSON() as J | null)?.action !== "mockCell") return r.fallback();
+    asked++; await gate;
+    await r.fulfill({ status: 400, json: { ok: false, code: "bad_score", error: "가상학생 1번: 만점 1점을 넘었습니다. 저장하지 않았습니다." } });
+  });
+  await type(page, c, v);
+  await to(page, `#/${S.ws}/mock/${S.mock}/total`);
+  await expect.poll(() => asked, "저장이 나감").toBe(1);
+  answer();
+  await expect(page.locator("header.top").getByRole("link", { name: "학생", exact: true })).toBeVisible();
+  await page.waitForTimeout(500); // 거절이 화면에 닿을 틈
+  await page.locator("header.top").getByRole("link", { name: "학생", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`#/${S.ws}/students`));
+  await expect(moveAsk(page), "다른 화면에서 묻지 않음").toHaveCount(0);
+  await to(page, `#/${S.ws}/mock/${S.mock}/input`);
+  await expect(c, "거절된 점수가 그 칸에 남음").toHaveValue(v);
+  await expect(c).toHaveAttribute("aria-invalid", "true");
+});
