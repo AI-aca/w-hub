@@ -38,7 +38,7 @@ const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.strin
 const T: Record<string, string> = {}, C: Record<string, number> = {}, SC: Record<string, number> = {}, I: J = {};
 const NY = thisSchoolYear(), LY = NY - 1;
 
-const exam = async (c: string, year: number, period = "중간", subject = "수학") => ok200(await W("owner", "naesinExamEnsure", { center_id: C[c], school_year: year, semester: 1, period, subject })).id as number;
+const exam = async (c: string, year: number, period = "중간", subject = "수학", semester = 1) => ok200(await W("owner", "naesinExamEnsure", { center_id: C[c], school_year: year, semester, period, subject })).id as number;
 const add = (u: string, id: number, st: string, o: J = {}) => W(u, "naesinRowAdd", { id, school_id: SC["S1"], grade_at: "중2", student_id: I[st], ...o });
 /** 화면이 처음 여는 해를 고르는 데 쓰는 것(성적 화면 · 기출) */
 const filled = async (u: string, area = "scores_naesin") => ok200(await W(u, "naesinPick", { area })).filled as number[];
@@ -136,6 +136,18 @@ Deno.test({ name: "④ 명단에서 뺀 학생의 빈 점수 줄은 '점수 안 
   eq(rows.map((r) => [r.name, r.score, r.off ?? false]).sort(), [["가두리", null, true], ["가세나", 80, true], ["가하나", null, false]], "성적 화면의 줄은 그대로(명단에서 뺀 표시만)");
   await sql`update people.students set status = 'active' where id in (${I.가두리}::uuid, ${I.가세나}::uuid)`;
   eq(await blank(), was, "다시 명단에 넣으면 전과 같음");
+}});
+
+Deno.test({ name: "③ · 다시 보내기: 답만 잃은 내 줄의 학년을 고쳐 다시 넣으면 묻지 않고 한 줄 · 다른 학생으로 고쳤는데 그 학생이 다른 학년으로 있으면 묻고 앞 줄은 그대로", ...opts, fn: async () => {
+  const id = await exam("S1", NY, "기말", "수학", 2), n = async () => (ok200(await W("all", "naesinExamGet", { id })).rows as J[]).map((r) => [r.student_id === I.가하나 ? "하나" : "두리", r.grade_at, r.score]).sort();
+  const K = (i: number) => `fourkey-${i}-${NY}`, first = ok200(await add("all", id, "가하나", { score: 88, ask_grade: true, client_key: K(1) })).row.id; // 들어갔지만 답을 잃음
+  const fix = ok200(await add("all", id, "가하나", { grade_at: "중3", score: 88, ask_grade: true, client_key: K(2), was_keys: [K(1)] }));
+  eq([fix.other, fix.row.id, await n()], [undefined, first, [["하나", "중3", 88]]], "앞서 들어간 내 줄은 다른 학년 줄로 치지 않음");
+  ok200(await add("all", id, "가두리", { score: 60 }));
+  const ask = { grade_at: "중3", score: 70, client_key: K(3), was_keys: [K(1), K(2)] };
+  eq(ok200(await add("all", id, "가두리", { ...ask, ask_grade: true })).other.grade_at, "중2", "고친 학생이 다른 학년으로 있으면 물음");
+  eq(await n(), [["두리", "중2", 60], ["하나", "중3", 88]], "묻는 동안 아무것도 바뀌지 않음");
+  eq(ok200(await add("all", id, "가두리", ask)).row.id, first, "따로 넣기 = 앞서 들어간 줄을 고침"); eq(await n(), [["두리", "중2", 60], ["두리", "중3", 70]]);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

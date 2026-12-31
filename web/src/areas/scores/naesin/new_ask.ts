@@ -27,3 +27,23 @@ export async function askOther(choose: Choose, ex: Row, want: string, score: str
     [["", "취소"], ["apart", "따로 넣기"], ["fix", "그 줄 고치기", true]]);
   return a === "fix" || a === "apart" ? a : "";
 }
+
+/** 새 줄에 적은 값(f)을 이미 있는 줄(ex)로 옮긴다. mine = 사람이 고친 칸인가 */
+export async function fillRow<K extends string>(ex: Row, who: string, f: Record<K, string>, mine: (k: K) => boolean,
+  o: { ko: Record<K, string>; clean: (k: K, v: string) => string; shown: (r: Row, k: K) => string; save: (k: K, v: string) => Promise<unknown> }): Promise<void> {
+  const score = "score" as K, status = "status" as K;
+  if (f[score] !== "" && f[score] !== o.shown(ex, score)) await o.save(score, f[score]); // 합칠 때 내가 적은 점수가 다르면 점수만 다시 저장(원본)
+  // 점수 말고 내가 적은 칸: 저장된 줄이 빈칸이면 채우고, 다른 글이 있으면 덮지 않고 알린다(적은 글이 말없이 사라지지 않게).
+  // 담당 선생님 · 상태는 처음부터 채워진 값이라 사람이 고친 것만 — 고쳤으면 점수처럼 그 값으로 바꾸고, 바꾼 것을 알린다(전에는 보내기 전에 고친 것이 말없이 버려졌다)
+  const left: string[] = [], put: string[] = [], auto = (k: K) => k === "teacher_name" || k === status;
+  for (const k of (Object.keys(f) as K[]).filter((x) => x !== score && (!auto(x) || mine(x)))) {
+    const v = o.clean(k, f[k]), now = o.shown(ex, k);
+    if (!v || v === now) continue;
+    if (now && !auto(k)) { left.push(`${o.ko[k]} "${v}"`); continue; }
+    await o.save(k, v);
+    const r = N.sheet?.rows.find((x) => x.id === ex.id);
+    if (now && !(k === status && now === "정상") && r && o.shown(r, k) === v) put.push(`${o.ko[k]} ${now} → ${v}`);
+  }
+  if (put.length) toast(`${who}: 새 줄에 적은 대로 바꿨습니다 — ${put.join(" · ")}`, "ok");
+  if (left.length) toast(`${who}: 이미 적힌 글이 있어 넣지 않은 칸이 있습니다 — ${left.join(" · ")}`, "", { keep: true });
+}

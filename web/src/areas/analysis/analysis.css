@@ -159,7 +159,7 @@
 }
 .an-text{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--sp-3)}
 .an-text .full{grid-column:1 / -1}
-.an-up{font-size:var(--fs-m)} /* 엑셀로 올리기 미리보기 창 본문(upload.ts) */
+.an-up{font-size:var(--fs-m)} /* 엑셀로 넣기 미리보기 창 본문(upload.ts) */
 .an-up .err{color:var(--bad);font-weight:700}
 .an-filters{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-end;margin-bottom:var(--sp-3)}
 .an-filters label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-s);color:var(--ink2)}

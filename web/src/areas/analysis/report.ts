@@ -53,7 +53,7 @@ const PUSH_SUBJECTS = ["수학", "과학"];
 function push(): void {
   const h = head();
   openAnalysisPushModal({ center: h.center, school: h.school, grade: `${A.grade}학년`, year: A.year, semester: `${A.sem}학기`, exam: `${A.period}고사`, subject: A.subject,
-    questions: R.qs.length, comment: h.comment }, () => api<PushOutcome>("anaPushHomepage", keyArgs()));
+    questions: R.qs.length, comment: h.comment, mark: JSON.stringify([R.qs, h.comment]) }, () => api<PushOutcome>("anaPushHomepage", keyArgs()));
 }
 
 /** 종이 한 벌(paper_export): [보기·인쇄] · [이미지로 저장] · [PDF로 저장]이 모두 이것을 쓴다 */
