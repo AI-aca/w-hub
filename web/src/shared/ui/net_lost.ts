@@ -27,5 +27,23 @@ export function gotRead(id: string, at: number): boolean {
 }
 /** 지금 주소에서 아직 못 받은 읽기(먼저 못 받은 것부터) */
 export const lostReads = (): Miss[] => [...missed.values()].filter((x) => x.hash === location.hash);
+/** 저장됐는지 모르게 끝난 저장(연결 끊김 · 시간 넘김). 바로 그 저장(같은 동작 · 같은 대상 · 같은 값)이 그 뒤에 다시 성공해야 '저장됨'을 안다 — 같은 동작이라도
+ *  다른 학생 · 다른 칸 · 다른 값의 저장이 성공한 것으로는 앞 저장이 됐는지 여전히 모른다(총괄 12-31). band = 띠로 알림 · ok = 다시 성공함 */
+interface Unsure { id: string; msg: string; at: number; band: boolean; ok: boolean }
+const unsures = new Map<string, Unsure>();
+export function missSave(id: string, msg: string): Unsure {
+  const m: Unsure = { id, msg, at: performance.now(), band: false, ok: false };
+  unsures.delete(id); unsures.set(id, m);
+  return m;
+}
+/** 저장 하나가 성공함(at = 그 요청을 시작한 때). 모르던 바로 그 저장이면 뺀다. 내용을 가르지 못하는 요청(파일 올릴 자리 — 이름뿐인 id)은 빼지 않는다 */
+export function gotSave(id: string, at: number): boolean {
+  const m = unsures.get(id);
+  if (!m || !id.startsWith("[") || at <= m.at) return false;
+  m.ok = true; unsures.delete(id);
+  return true;
+}
+/** 띠로 알린, 아직 모르는 저장 가운데 가장 나중 것 */
+export const lostSave = (): Unsure | undefined => [...unsures.values()].filter((x) => x.band).at(-1);
 /** 띠를 거둠(닫기 · 주소 바뀜): 띠로 알린 표시를 모두 내린다 */
-export const unbandAll = (): void => { for (const x of missed.values()) x.band = false; };
+export const unbandAll = (): void => { for (const x of [...missed.values(), ...unsures.values()]) x.band = false; };

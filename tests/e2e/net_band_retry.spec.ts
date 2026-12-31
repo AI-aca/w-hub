@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { prShot } from "./pr_shot";
+import { failAction } from "./save_walk_kit";
 import { API } from "./urls";
 
 test.use({ viewport: { width: 1707, height: 897 } });
@@ -108,4 +109,50 @@ test("읽기 하나를 못 받은 띠는 같은 이름의 다른 읽기가 성�
   await expect(band, "아직 못 받은 것이 남음").toContainText("가상하나 받기 실패");
   await find("가상하나");
   await expect(band, "모두 받음").toHaveCount(0);
+});
+
+// 저장이 끊겨 '저장됐는지 알 수 없습니다' 띠가 뜬 뒤(총괄 12-31): 바로 그 저장(같은 동작 · 같은 대상 · 같은 값)이 다시 성공해야 거둔다.
+//   전에는 [닫기] · 주소 바뀜에만 사라져, 다시 눌러 '저장했습니다'가 떠도 띠가 남았다. 다른 칸 · 다른 반의 저장이 된 것으로는 거두지 않는다 — 앞 저장은 여전히 모른다
+test("저장이 끊긴 띠: 다른 칸 · 다른 반의 저장이 성공해도 남고, 바로 그 저장이 다시 성공하면 거둔다", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const T = await token(request, "owner@test.kr", "원장"), call = (a: string, b: J = {}) => apiCall(request, a, b, T, "weiz");
+  await call("classSetup", { kind: "course", name: "가상 띠 과정" });
+  const course = (await call("classMeta")).courses.find((c: J) => c.name === "가상 띠 과정").id;
+  await call("classSetup", { kind: "term", course_id: course, name: "가상 띠 학기", starts_on: "2026-03-01", ends_on: "2026-06-30" });
+  for (const name of ["가상하나반", "가상둘반"]) await call("classSetup", { kind: "class", course_id: course, name });
+  await openAs(page, "owner@test.kr", `/#/weiz/class/${(await call("classMeta")).terms.find((t: J) => t.name === "가상 띠 학기").id}/setup`);
+  const band = page.locator("#net .net-band"), d = page.getByRole("dialog", { name: "반 고치기", exact: true });
+  const edit = async (name: string) => { await page.getByRole("button", { name: `${name} 고치기`, exact: true }).click(); await expect(d).toBeVisible(); };
+  const save = () => d.getByRole("button", { name: "저장", exact: true }).click();
+  const stays = async (why: string) => {
+    await expect(d).toHaveCount(0, { timeout: 15_000 }); // 저장되면 창이 닫힘
+    await page.waitForTimeout(600);
+    await expect(band, why).toContainText("저장됐는지 알 수 없습니다");
+    await expect(band.getByRole("button", { name: "다시 불러오기" })).toBeVisible();
+  };
+  await edit("가상하나반");
+  await d.getByLabel("이름", { exact: true }).fill("가상끊긴반");
+  const cut = await failAction(page, "setupCell", "cut");
+  await save();
+  await expect(band).toContainText("저장됐는지 알 수 없습니다", { timeout: 15_000 });
+  cut.off();
+  // 같은 반의 다른 칸
+  await d.getByLabel("이름", { exact: true }).fill("가상하나반");
+  await d.getByLabel(/^정원/).fill("7");
+  await save();
+  await stays("같은 반의 다른 칸(정원) 저장이 됨 → 띠 남음");
+  // 다른 반의 같은 칸
+  await edit("가상둘반");
+  await d.getByLabel("이름", { exact: true }).fill("가상둘째반");
+  await save();
+  await stays("다른 반의 저장이 됨 → 띠 남음");
+  // 바로 그 저장
+  await edit("가상하나반");
+  await d.getByLabel("이름", { exact: true }).fill("가상끊긴반");
+  await save();
+  await expect(d).toHaveCount(0, { timeout: 15_000 });
+  await expect(band, "바로 그 저장이 다시 됨 → 띠 없음").toHaveCount(0);
+  await page.waitForTimeout(600);
+  await expect(band).toHaveCount(0);
+  expect((await call("classMeta")).classes.map((c: J) => c.name).sort()).toEqual(["가상끊긴반", "가상둘째반"].sort());
 });
