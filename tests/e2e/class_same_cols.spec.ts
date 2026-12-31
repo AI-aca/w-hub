@@ -199,3 +199,36 @@ test("1차 테스트 점수 = 복습 80 · 60 과 주간 90 의 평균 76.7 · �
   }
   await pair(page, "6", "학생상세");
 });
+
+test("전에 '빼기'로 둔 복습 점수: 흐리게 보이고 '평균에서 뺌' · 같은 값을 다시 넣어도 그대로 · 바꿀 때만 평균에 듦 · 칸을 비우면 안 봄", async ({ page }) => {
+  test.setTimeout(240_000);
+  await enter(page);
+  const save = (i: number, no: number, b: J) => call(page.request, "reviewSave", { term_id: S.t1, subject_id: S.sub, student_id: S.ids[i], no, ...b });
+  await save(2, 1, { state: "빼기" }); await save(1, 2, { state: "빼기" });
+  const avg = async (i: number) => one(await nums(page.request), i).agg.test;
+  expect([await avg(1), await avg(2)], "뺀 점수는 셈하지 않음").toEqual([65, 95]);
+  const rev = (i: number, no: number) => page.getByLabel(`${NAMES[i]} 복습 ${no}회 점수`, { exact: true }), td = (i: number, no: number) => page.locator("td", { has: rev(i, no) });
+  const both = async (name: string) => { for (const [w, h] of [[1280, 800], [1707, 897]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `7_${name}_${w}`); } };
+  await go(page, `${S.t1}/week/item/${S.cls}/${S.sub}/review`);
+  for (const [i, no, v, cut] of [[2, 1, "50", 1], [1, 2, "70", 1], [2, 2, "95", 0], [1, 1, "65", 0]]) { await expect(rev(i as number, no as number)).toHaveValue(v as string, LOAD); await expect(td(i as number, no as number).getByText("평균에서 뺌", { exact: true })).toHaveCount(cut as number); }
+  await expect(page.getByText(/‘평균에서 뺌’은 전에 빼기로 둔 점수입니다/)).toBeVisible();
+  await both("복습테스트_평균에서뺌");
+  // 같은 값을 다시 넣음(50 → 50.0): 풀리지 않음
+  await rev(2, 1).fill("50.0"); await rev(2, 1).press("Tab"); await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
+  await go(page, `${S.t1}/week/item/${S.cls}/${S.sub}/review`);
+  await expect(td(2, 1).getByText("평균에서 뺌", { exact: true })).toBeVisible(LOAD); expect(await avg(2)).toBe(95);
+  // 이번 주 표의 테스트 칸(6주차)도 같음 · 항목별 테스트도
+  await go(page, `${S.t1}/week/now/${S.cls}/${S.sub}/${S.aw2}`);
+  await expect(cell(page, 2, "테스트")).toHaveValue("50", LOAD); await expect(page.getByText("평균에서 뺌", { exact: true })).toHaveCount(1);
+  await both("6주차_평균에서뺌");
+  await go(page, `${S.t1}/week/item/${S.cls}/${S.sub}/test`); await expect(page.getByText("평균에서 뺌", { exact: true })).toHaveCount(2, LOAD);
+  // 다른 점수로 바꾸면 보통 점수가 되어 평균에 듦
+  await go(page, `${S.t1}/week/now/${S.cls}/${S.sub}/${S.aw2}`);
+  await put(page, 2, "테스트", "55"); await expect(page.getByText("평균에서 뺌", { exact: true })).toHaveCount(0, LOAD); expect(await avg(2), "(55 + 95) / 2").toBe(75);
+  // 칸을 비우면 안 본 것 · 같은 점수를 다시 적으면 평균에 듦
+  await go(page, `${S.t1}/week/item/${S.cls}/${S.sub}/review`);
+  await rev(1, 2).fill(""); await rev(1, 2).press("Tab"); await expect(td(1, 2).getByText("평균에서 뺌", { exact: true })).toHaveCount(0, LOAD); await expect.poll(() => avg(1), LOAD).toBe(65);
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
+  await rev(1, 2).fill("70"); await rev(1, 2).press("Tab"); await expect.poll(() => avg(1), LOAD).toBe(67.5);
+  await expect(td(1, 2).getByText("평균에서 뺌", { exact: true })).toHaveCount(0);
+});

@@ -81,8 +81,8 @@ const HEAD_OLD: Record<string, string> = { "입학 연도": "입학연도", "발
 const oldHead = (rows: unknown[][]) => rows.map((r, i) => (i ? r : r.map((v) => HEAD_OLD[v as string] ?? v)));
 /** 관리 대상의 까닭 글: '복습 테스트' → '테스트'(칸 하나로, 12-31)도 옛 이름으로 */
 const oldTest = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/(?<!복습 |위클리)테스트/g, "복습 테스트"));
-/** 복습 테스트 시트의 '빼기' 줄: 이제 점수 칸을 비우고 '안 봄'으로 적는다(저장된 값은 그대로) — 두 꼴을 같은 것으로 본다 */
-const unseen = (r: unknown[]) => { const i = r.findIndex((v) => v === "빼기" || v === "안 봄"); return i > 0 ? r.map((v, k) => (k === i ? "안 봄" : k === i - 1 ? "" : v)) : r; };
+/** 복습 테스트 시트의 '빼기' 줄: 기준값은 점수를 비우고 '안 봄'으로 적은 꼴로 만들었다 — 지금은 점수를 남기고 '평균에서 뺌'으로 적으므로 그 꼴로 바꿔 견준다(점수가 남는지는 weekly_report_test 가 봄) */
+const unseen = (r: unknown[]) => { const i = r.findIndex((v) => v === "빼기" || v === "평균에서 뺌" || v === "안 봄"); return i > 0 ? r.map((v, k) => (k === i ? "안 봄" : k === i - 1 ? "" : v)) : r; };
 const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head")), name: s.name === "조치 기록" ? "사후관리" : s.name,
   rows: oldHead(s.name === "성적기록" ? noSchool(s).map((r) => r.slice(0, 11).map((v, i) => (i === 10 ? ({ 5: "A", 3: "B", 1: "C" } as J)[v as number] ?? v : v))) : noSchool(s).map(unseen)) })) });
 // 12-26: weeklyStatus · homeData 기준값 넷을 새로 씀 — '성적 미입력'의 셈을 입력 현황과 하나로(lib/week_fill.ts: 그 수업 날 학생에서 휴회 뺌 · 복습 테스트도 입력).

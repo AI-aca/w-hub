@@ -17,6 +17,7 @@ import { track } from "./busy";
 import { saveErr } from "./log";
 import { className, classes, S, subjName } from "./state";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
+import { CUT_HELP, CUT_STYLE, cutNote, cutOn } from "./week_cut";
 import { five, type PRead, range, readPaste } from "./week_paste";
 import { ABS_TIP, AREA, BLOCKED, actLine, BOX_SEL, D, DEF_TIP, fresh, type Field, type Grid, type GRow, held, hwLine, hwOf, itemScore, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk, myCol, staffNames, termStaff, weekStaff } from "./week_state";
 
@@ -39,26 +40,26 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}${ns.map((n) => html`<th>${n}회 점수</th>`)}<th>${itemScore("review")}</th></tr>`,
       body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${ns.map((no, j) => {
         if (!r.member[j]) return off;
-        // 점수 칸 하나(원장님 답 12-31): 적으면 셈하고 비우면 안 본 것. 전에 '빼기'로 둔 칸은 서버가 빈 값으로 준다(저장된 점수는 그대로)
+        // 점수 칸 하나(원장님 답 12-31): 적으면 셈하고 비우면 안 본 것. 전에 '빼기'로 둔 점수는 흐리게 보이고 '평균에서 뺌'이라고 적는다(값을 바꿔야 평균에 듦 — 서버 review.ts)
         const v = r.values[j] as number | null, before = { score: v };
         const ks = qKey("rev", revAt(p.sub, no), p.cls, r.student.id, "score"), saved = savedVal(ks, v == null ? "" : String(v));
-        const dis = !ed || r.paused[j];
-        return html`<td class="c"><input class="cin" type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="안 봄" style=${numStyle(ks, dis)} ?disabled=${dis}
-            .value=${live(held(ks) ? RQ.get(ks)!.raw : D.value(ks, saved))} @input=${D.input(ks)} @blur=${D.blur(ks, saved)} aria-label=${`${who(r.student)} 복습 ${no}회 점수`}
+        const dis = !ed || r.paused[j], seen = held(ks) ? RQ.get(ks)!.raw : D.value(ks, saved), cut = cutOn((r.states?.[j] ?? "응시") !== "응시", v, seen);
+        return html`<td class="c"><input class="cin" type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="안 봄" style=${numStyle(ks, dis) || (cut ? CUT_STYLE : "")} title=${cut ? CUT_HELP : ""} ?disabled=${dis}
+            .value=${live(seen)} @input=${D.input(ks)} @blur=${D.blur(ks, saved)} aria-label=${`${who(r.student)} 복습 ${no}회 점수`}
             data-k=${ks} data-gr=${ri} data-gc=${j} @keydown=${(e: KeyboardEvent) => gridMove(e, ri, j)}
             @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim();
               if (x !== "" && !(Number(x) >= 0 && Number(x) <= 100)) { D.drop(ks); (e.target as HTMLInputElement).value = saved; toast(`${who(r.student)} 복습 ${no}회: 0~100 점입니다. 저장하지 않았습니다.`, "bad"); return; }
-              void send(app, { t: "rev", sid: r.sessions?.[j] ?? 0, cid: p.cls, sub: p.sub, st: r.student.id, f: "score", no, raw: x, label: `${who(r.student)} 복습 ${no}회`, before }); }}></td>`;
+              void send(app, { t: "rev", sid: r.sessions?.[j] ?? 0, cid: p.cls, sub: p.sub, st: r.student.id, f: "score", no, raw: x, label: `${who(r.student)} 복습 ${no}회`, before }); }}>${cutNote(cut)}</td>`;
       })}${scoreTd(r)}</tr>`)}`,
       viewOnly: ed ? undefined : "점수는",
-      note: "점수를 적은 회만 평균합니다. 비워 두면 안 본 것이고, 0 을 적으면 0점입니다. 맨 오른쪽 점수는 주마다 넣은 테스트 점수도 함께 평균한 값이고 결과 화면과 같은 계산입니다(읽기만).",
+      note: "점수를 적은 회만 평균합니다. 비워 두면 안 본 것이고, 0 을 적으면 0점입니다. 맨 오른쪽 점수는 주마다 넣은 테스트 점수도 함께 평균한 값이고 결과 화면과 같은 계산입니다(읽기만)." + (g.rows.some((r) => r.values.some((v, j) => v != null && (r.states?.[j] ?? "응시") !== "응시")) ? ` ${CUT_HELP}` : ""),
     });
   }
   const f = g.item as Field;
   // 한 주에 이 반 · 과목 수업이 둘 이상이면 그 주 칸 안에 회차마다 값을 따로 둔다(열을 나누면 표가 넓어짐 — 총괄 결정 12-22). 화살표 이동 열 번호는 회차마다 하나
   const base: number[] = [];
   g.weeks.reduce((n, w) => { base.push(n); return n + Math.max(1, w.sessions?.length ?? 1); }, 0);
-  const ctl = (r: GRow, ri: number, gc: number, sid: number, wk: Wk, v: string | number | boolean | null, dis: boolean, day: string, absent = false): TemplateResult => {
+  const ctl = (r: GRow, ri: number, gc: number, sid: number, wk: Wk, v: string | number | boolean | null, dis: boolean, day: string, absent = false, left = false): TemplateResult => {
     const key = qKey("rec", sid, p.cls, r.student.id, f);
     const lab = `${who(r.student)} ${wk.label}${day ? ` ${day}` : ""} ${KO[f]}`;
     const go1 = (raw: string) => void send(app, { t: "rec", sid, cid: p.cls, sub: p.sub, st: r.student.id, f, no: 0, wk: wk.id, raw, label: lab, before: v });
@@ -69,12 +70,12 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     }
     if (f === "test" || f === "beh" || f === "nt" || f === "act") {
       // 숫자 칸(주간 입력과 같은 모양 — 총괄 판정 12-20): 범위 · 흐린 글은 week_state.ts range
-      const { int, max, say, hint } = range(f, g.modes), saved = savedVal(key, v == null ? "" : String(v));
-      return html`<input class="cin" type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder=${hint} style=${numStyle(key, dis)} ?disabled=${dis}
-        .value=${live(held(key) ? RQ.get(key)!.raw : D.value(key, saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
+      const { int, max, say, hint } = range(f, g.modes), saved = savedVal(key, v == null ? "" : String(v)), seen = held(key) ? RQ.get(key)!.raw : D.value(key, saved), cut = cutOn(left, v, seen);
+      return html`<input class="cin" type="number" min="0" max=${max} step=${int ? "1" : "0.1"} inputmode=${int ? "numeric" : "decimal"} placeholder=${hint} style=${numStyle(key, dis) || (cut ? CUT_STYLE : "")} title=${cut ? CUT_HELP : ""} ?disabled=${dis}
+        .value=${live(seen)} @input=${D.input(key)} @blur=${D.blur(key, saved)} aria-label=${lab} data-k=${key} data-f=${f} data-gr=${ri} data-gc=${gc}
         @keydown=${(e: KeyboardEvent) => gridMove(e, ri, gc)} @change=${(e: Event) => { const x = (e.target as HTMLInputElement).value.trim(), n = Number(x);
           if (x !== "" && !(n >= 0 && n <= max && (!int || Number.isInteger(n)))) { D.drop(key); (e.target as HTMLInputElement).value = saved; toast(`${lab}: ${say}입니다. 저장하지 않았습니다.`, "bad"); return; }
-          go1(x); }}>`;
+          go1(x); }}>${cutNote(cut)}`;
     }
     // 넣지 않은 칸은 셈하는 기본값을 흐리게(출석 · B), 결석한 수업의 과제는 D 로 굳어 보임(주간 입력과 같음)
     const abs = f === "hw" && absent, opts = f === "att" ? ["출석", "지각", "결석"] : ["A", "B", "C", "D"];
@@ -89,12 +90,12 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       // 회차마다 한 줄: 요일 · 값(그 회차에 이 반이 아니던 학생은 '이 반 아님')
       return html`<td class="c"><div style="display:flex;flex-direction:column;gap:var(--sp-1);align-items:center">${parts.map((c, k) => {
         const day = mdw(ss[k].on_date).slice(-3);
-        return html`<div style="display:flex;align-items:center;gap:var(--sp-1)"><span class="note">${day}</span>${c.member ? ctl(r, ri, base[j] + k, c.session_id, w.week, c.v, !ed || c.paused, day, c.abs) : html`<span class="note">이 반 아님</span>`}</div>`;
+        return html`<div style="display:flex;align-items:center;gap:var(--sp-1)"><span class="note">${day}</span>${c.member ? ctl(r, ri, base[j] + k, c.session_id, w.week, c.v, !ed || c.paused, day, c.abs, c.cut) : html`<span class="note">이 반 아님</span>`}</div>`;
       })}</div></td>`;
     }
     if (!w.session_id) return noClass;
     if (!r.member[j]) return off;
-    return html`<td class="c">${ctl(r, ri, base[j], w.session_id, w.week, r.values[j], !ed || r.paused[j], "", parts?.[0]?.abs)}</td>`;
+    return html`<td class="c">${ctl(r, ri, base[j], w.session_id, w.week, r.values[j], !ed || r.paused[j], "", parts?.[0]?.abs, parts?.[0]?.cut)}</td>`;
   };
   return inputGrid({
     label: `${className(p.cls)} ${subjName(p.sub)} ${KO[f]} 표`, cls: "wk full",
