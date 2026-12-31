@@ -38,6 +38,7 @@ async function open(page: Page, path: string, seen: string): Promise<void> {
 }
 
 test("새 학기 반 예정 알림: 시작일 전 안 보임 · 시작한 뒤 적용 전 두 자리에 보임 · 적용하면 사라짐", async ({ page, request }) => {
+  test.setTimeout(90_000); // 두 사람 로그인 · 여섯 화면을 차례로 연다(이 PC 에서 30초를 넘김)
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly', 'students')`);
   const cred = async (email: string) => await (await request.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
   S.owner = (await (await request.post(API, { headers: { origin: WEB }, data: { action: "login", credential: await cred("owner@test.kr") } })).json()).token;
@@ -79,10 +80,10 @@ test("새 학기 반 예정 알림: 시작일 전 안 보임 · 시작한 뒤 �
   sql(`update class.terms set starts_on = '${plus(-2)}' where id = ${Number(t2)}`);
   sql(`update class.sessions set on_date = '${plus(-1)}' where term_id = ${Number(t2)}`);
   await open(page, roster, "이번 학기보다 뒤에 시작하는 학기가 없습니다");
-  await expect(line(page)).toContainText("이 학기의 반 예정 2명이 아직 적용 전입니다");
+  await expect(line(page)).toContainText("이 학기의 반 예정이 아직 적용 전입니다(바뀌는 학생 2명)");
   await shots(page, "1_새학기반나누기");
   await open(page, week, "가상학생다");
-  await expect(line(page)).toContainText("새 학기 반 예정 2명이 아직 적용 전입니다. 적용 전에 넣은 기록은 반이 바뀌는 학생이면 적용 뒤 이 표에서 보이지 않습니다.");
+  await expect(line(page)).toContainText("새 학기 반 예정이 아직 적용 전입니다(바뀌는 학생 2명). 적용 전에 넣은 기록은 반이 바뀌는 학생이면 적용 뒤 이 표에서 보이지 않습니다.");
   await shots(page, "2_주간기록");
 
   // 관리 권한이 없으면 단추 대신 안내

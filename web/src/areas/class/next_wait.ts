@@ -17,7 +17,7 @@ function prevTerm(): Term | undefined {
 export function nextWaitLine(app: App, at: "roster" | "week"): TemplateResult | typeof nothing {
   const n = S.term?.next_wait ?? 0, p = prevTerm();
   if (!n) return nothing;
-  return html`<div class="callout al-in" role="status" data-testid="next-wait-line" style="margin-bottom:var(--sp-3)">${at === "roster" ? `이 학기의 반 예정 ${n}명이 아직 적용 전입니다.`
-    : `새 학기 반 예정 ${n}명이 아직 적용 전입니다. 적용 전에 넣은 기록은 반이 바뀌는 학생이면 적용 뒤 이 표에서 보이지 않습니다.`}
+  return html`<div class="callout al-in" role="status" data-testid="next-wait-line" style="margin-bottom:var(--sp-3)">${at === "roster" ? `이 학기의 반 예정이 아직 적용 전입니다(바뀌는 학생 ${n}명).`
+    : `새 학기 반 예정이 아직 적용 전입니다(바뀌는 학생 ${n}명). 적용 전에 넣은 기록은 반이 바뀌는 학생이면 적용 뒤 이 표에서 보이지 않습니다.`}
     ${!can(app, "class", "admin") ? "관리 권한이 있는 분께 알려 주세요." : p ? html`<a class="btn" href=${href(app.ws, "class", String(p.id), "roster", "next", String(S.termId))}>적용하러 가기</a>` : nothing}</div>`;
 }
