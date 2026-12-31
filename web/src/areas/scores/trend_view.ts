@@ -6,6 +6,7 @@
 import { html, svg, type TemplateResult } from "lit-html";
 import { chartColor, chartMark, chartYAxis } from "../../shared/ui/chart";
 import { type Avgs, calc, type Calc, f1, fp, isNum, type MockExam, type Num, scoredN } from "../../shared/core/mock_calc";
+import { round1 } from "../../shared/core/round1";
 import { convNa } from "./conv_bad";
 
 export interface TExam { id: number; round: number; title: string; ex: MockExam; k: Calc; idx: Map<string, number> }
@@ -29,7 +30,7 @@ export function trendTable(rows: TRow[]): TemplateResult {
 /** 그래프 값(원본 L1535~L1537·L1541): 점수 = 점수(0~만점), 석차 = 석차(1~그 값이 있는 학생이 가장 많은 차수의 인원, 위가 1등), 백분위 = ×100 소수 1자리(0~100, 위가 상위) */
 export function trendChart(rows: TRow[], g: string, t: string): { raw: Num[]; maxY: number; fmt: (y: number) => string } {
   const gi = TG.find((x) => x[0] === g)!;
-  const raw = rows.map((r) => { const c = r.k.cols[g]; return t === "점수" ? c.v[r.i] : t === "석차" ? c.rk[r.i] : (isNum(c.pct[r.i]) ? Math.round(c.pct[r.i]! * 1000) / 10 : null); });
+  const raw = rows.map((r) => { const c = r.k.cols[g]; return t === "점수" ? c.v[r.i] : t === "석차" ? c.rk[r.i] : (isNum(c.pct[r.i]) ? round1(c.pct[r.i]! * 100) : null); });
   const maxY = t === "점수" ? Math.max(...rows.map((r) => gi[2](r.k))) : t === "석차" ? Math.max(1, ...rows.map((r) => r.k.cols[g].n)) : 100;
   const fmt = (y: number) => (t === "점수" ? f1(y) : t === "석차" ? y + "등" : y.toFixed(1) + "%");
   return { raw, maxY, fmt };

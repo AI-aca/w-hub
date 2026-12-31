@@ -96,7 +96,7 @@ export function reportScreen(v: ReportView, qs: Question[], h: PaperHead, blank?
       <aside class="rs-left">
         <div class="rs-card rs-sum">
           <div class="big"><b>${v.n}<em>문항</em></b><span>총 문항 수</span></div>
-          <dl><div><dt>문항 형태</dt><dd>${v.formTxt}</dd></div>
+          <dl><div><dt>문항 형태</dt><dd>${v.formTxt.split(" · ").map((x, i, a) => html`${i ? " " : ""}<span>${x}${i < a.length - 1 ? " ·" : ""}</span>`)}</dd></div>
             <div><dt>${v.hardLabel}</dt><dd>${v.pct}% <small>(${v.hard}문항)</small></dd></div>
             <div><dt>${v.kindsLabel}</dt><dd>${v.kinds}개</dd></div></dl>
         </div>
