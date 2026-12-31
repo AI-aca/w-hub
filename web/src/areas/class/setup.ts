@@ -68,6 +68,7 @@ function patchMeta(kind: Kind, row: Record<string, unknown>, term = 0, field = "
     if (field === "homeroom_staff_id") S.meta.homerooms = [...(S.meta.homerooms ?? []).filter((x) => x.term_id !== term || x.class_id !== row.id), { term_id: term, class_id: Number(row.id), staff_id: (h ?? null) as string | null }];
     row = rest;
   }
+  if (kind === "course") row = { ...row, split_sci: row.split_sci === true }; // 끄면 응답에 칸이 없다 — 켠 값이 화면에 남지 않게
   const list = S.meta?.[ARR[kind]] as unknown as Record<string, unknown>[] | undefined;
   const x = list?.find((y) => y.id === row.id);
   if (x) { Object.assign(x, row); metaDirty.n++; }
@@ -84,7 +85,7 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
     await saveOnce(app, "setup", async () => {
       for (const k of changed) {
         const value = norm(k, f[k]);
-        let from: unknown = cur[k] ?? null;
+        let from: unknown = k === "split_sci" ? norm(k, cur[k]) : cur[k] ?? null; // 켜는 칸은 꺼져 있으면 서버가 값을 싣지 않는다 = 꺼짐
         for (;;) {
           const r = await api<{ ok: boolean; conflict?: boolean; row: Record<string, unknown>; value: unknown }>("setupCell", { kind, id: cur.id, field: k, value, from, ...(kind === "class" && term ? { term_id: term } : {}) });
           patchMeta(kind, r.row, term, k);

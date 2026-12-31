@@ -185,3 +185,17 @@ test("새 학기 반 나누기: 과학 반 칸을 골라 저장하면 예정에 
   const r = ((await call(request, "classBoard", { course_id: S.course, term_id: S.term, view: "next", next_term_id: S.nextTerm })).rows as J[]).find((x) => x.student.id === S.stu[0])!;
   expect([r.next_class, r.next_sci_class]).toEqual([S.w1, S.w2]);
 });
+
+test("과학 반을 모두 비우면 끌 수 있고, 끄면 표가 전과 같아짐", async ({ page, request }) => {
+  const r = await row(request, 1);
+  await call(request, "classMove", { course_id: S.course, student_id: S.stu[1], what: "sci", to_class: null, on_date: today, kind: "기타", note: "", from_ver: r.ver });
+  await open(page, `${S.term}/setup`);
+  await page.getByRole("button", { name: `${COURSE} 고치기` }).click();
+  const d = page.getByRole("dialog", { name: "과정 고치기" });
+  await d.getByLabel("수학 반과 과학 반을 따로 둔다").uncheck();
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(d).toHaveCount(0);
+  await page.getByRole("navigation").getByRole("link", { name: "학생·반편성" }).click(); // 새로 고치지 않고 가도 옛 값이 남지 않음
+  await expect(table(page).locator("tbody tr")).toHaveCount(4);
+  expect((await heads(table(page))).slice(4, 6)).toEqual(["반", "지난반"]);
+});
