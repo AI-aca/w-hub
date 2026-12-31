@@ -77,11 +77,12 @@ test("예상질문 답 첨삭 달기: 답을 잃고 메모를 고쳐 다시 저�
   await d.getByLabel(/^메모/).fill("가상 고친 메모"); await d.getByRole("button", { name: "저장" }).click(); await expect(d).toHaveCount(0);
   expect(await rows()).toEqual([{ color: "red", memo: "가상 고친 메모" }]);
   await expect(page.getByLabel("첨삭 메모").locator(".ps-alist li")).toHaveCount(1);
-  await pick(ta, "가상 학생"); await loseOnce(page, "admIqAnnotSave");
-  await d.getByLabel(/^메모/).fill("가상 둘째"); await d.getByRole("button", { name: "저장" }).click(); await expect(d.getByRole("alert")).toBeVisible();
-  await db`update admission.interview_annotations set memo = '가상 다른 분', ver = ver + 1, updated_at = now() where track_id = ${S.t} and memo = '가상 둘째'`;
+  await pick(ta, "가상 학생"); const st = await loseOnce(page, "admIqAnnotSave");
+  await d.getByLabel(/^메모/).fill("가상 둘째"); await d.getByRole("button", { name: "저장" }).click();
+  await expect.poll(async () => [st.lost, (await rows()).length], { message: "서버에는 들어감(앞 저장의 붉은 줄이 남아 있어 줄 수로 봄)" }).toEqual([1, 2]); await expect(d.getByRole("button", { name: "저장" }), "창은 열린 채").toBeEnabled();
+  expect((await db`update admission.interview_annotations set memo = '가상 다른 분', ver = ver + 1, updated_at = now() where track_id = ${S.t} and memo = '가상 둘째'`).count).toBe(1);
   await d.getByLabel(/^메모/).fill("가상 둘째 고침"); await d.getByRole("button", { name: "저장" }).click();
-  await expect(d.getByRole("alert")).toContainText("그 뒤에 다른 곳에서 바뀌었습니다");
+  await expect(d.getByRole("alert").filter({ hasText: "그 뒤에 다른 곳에서 바뀌었습니다" })).toBeVisible();
   for (const w of [1707, 1280] as const) await prPhoto(page, 0, `annot-changed-${w}`, w);
   await d.getByRole("alert").filter({ hasText: "그 뒤에 다른 곳에서 바뀌었습니다" }).getByRole("button", { name: "다시 불러오기" }).click();
   expect((await rows()).map((r) => r.memo)).toEqual(["가상 고친 메모", "가상 다른 분"]);
