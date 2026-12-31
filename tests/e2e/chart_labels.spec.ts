@@ -132,6 +132,7 @@ test("시험에 없는 과목은 세 칸 모두 '-', 안 본 과목은 '미응�
   const o = await paperRow(S.only, "가상학생11");
   for (const n of ["물리", "화학", "생명과학", "지구과학", "과학 계"]) expect.soft(o[n], `성적표 ${n}(시험에 없음)`).toBe("-");
   expect.soft(o["수학 계"], "성적표 수학 계(봄)").toMatch(/^\d/);
+  await page.locator("dialog.pv .mrp").first().locator("table").first().evaluate((e) => e.scrollIntoView({ block: "center" })); // 표가 보이게
   await prPhoto(page, 0, "mock-report-none-subject");
   const m = await paperRow(S.mock, "가상학생12");
   for (const n of ["물리", "과학 계"]) expect.soft(m[n], `성적표 ${n}(안 봄)`).toBe("미응시");

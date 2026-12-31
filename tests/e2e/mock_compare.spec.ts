@@ -13,7 +13,7 @@ import { type TExam, trendChart, trendRows, trendTable } from "../../web/src/are
 import { parseTool, toolSheets } from "../../web/src/areas/scores/tool";
 import { readXlsx, XLSX_LIMIT } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
-import { orgFree, perSubject, ser, tableTokens, tokens } from "./mock_tokens";
+import { orgFree, perSubject, reportOff, SEEN, ser, tableTokens, tokens, trendOff } from "./mock_tokens";
 
 // deno-lint-ignore no-explicit-any
 const O: any = O0;
@@ -71,7 +71,7 @@ for (const seed of SEEDS) {
           O.S.avgMode = mode === "default" ? "default" : "custom"; O.S.avgSel = sel; O.S.stu = i;
           const AVS = W.avgList(ex as W.MockExam, k, i, mode as "default" | "pick", sel);
           const who = { year: ex.year, round: ex.round, title: ex.config.title, name: k.rows[i].name, center: k.rows[i].center, logo: "LOGO", org: "가상 작업공간" };
-          const want = orgFree(tokens(O.reportHtml(exS, ko, i), true)), got = orgFree(tokens(ser(reportPages(ex as W.MockExam, k, i, AVS, who))));
+          const want = reportOff(orgFree(tokens(O.reportHtml(exS, ko, i), true)), ex.config), got = orgFree(tokens(ser(reportPages(ex as W.MockExam, k, i, AVS, who))));
           expect(got, `씨앗 ${seed} ${n} 학생 ${i} ${mode} 성적표`).toEqual(want);
           O.drawChart({ querySelector: () => ({ parentElement: { clientHeight: 0 } }) }, ko, i, exS);
           const cd = chartData(k, i, AVS);
@@ -89,6 +89,7 @@ for (const seed of SEEDS) {
       }
     }
     expect(compared).toBeGreaterThan(CASES);
+    expect(Math.min(SEEN.off, SEEN.kept), "문항이 없는 과목의 '-' 와 안 본 과목의 '미응시'를 둘 다 견줌").toBeGreaterThan(0);
   });
 
   test(`학생별 성적 추이 표·그래프 값이 원본과 같음 (씨앗 ${seed})`, () => {
@@ -104,7 +105,7 @@ for (const seed of SEEDS) {
       });
       for (const p of people) {
         const o = O.trendOrig(orig, `${p.name}\u0001${p.center}`), rows = trendRows(mine, `${p.name}|${p.center}`);
-        expect(tableTokens(ser(trendTable(rows))), `씨앗 ${seed} ${n} ${p.name} 추이 표`).toEqual(tableTokens(o.table));
+        expect(tableTokens(ser(trendTable(rows))), `씨앗 ${seed} ${n} ${p.name} 추이 표`).toEqual(trendOff(tableTokens(o.table), exams.filter((ex) => ex.students.some((s) => s.name === p.name && s.center === p.center)).map((ex) => ex.config)));
         if (!rows.length) continue;
         for (const [g] of o.G) for (const t of ["점수", "석차", "백분위"]) {
           const a = o.chart(g, t), b = trendChart(rows, g, t);
