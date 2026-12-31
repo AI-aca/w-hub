@@ -35,6 +35,7 @@
   .roster .ro-out{right:0;width:56px;min-width:56px;max-width:56px}
   .roster :is(.ro-mv,.ro-out) .btn.sm{padding:0 var(--sp-1)}
   .roster :is(.ro-mv,.ro-out) .btn.sm{height:auto;min-height:30px;white-space:normal;line-height:1.25;max-width:100%;word-break:keep-all} /* [다시 수강]은 두 줄로 */
-  .roster .ro-mv .btn.sm{width:54px;padding:0 var(--sp-hair);word-break:normal} /* 글 자리 48px = '옮기기·'까지만 들어가 가운뎃점 뒤에서 두 줄로 — 한 줄이면 칸이 88px 라 1280 에서 메모 칸이 붙은 '상태' 칸 밑으로 들어갔다(총괄 12-31) */
+  .roster .ro-mv .btn.sm{width:60px;padding:0 var(--sp-hair)} /* 그만둔 줄의 [날짜 고치기]는 띄어쓰기에서만 갈린다 */
+  .roster .ro-mv .ro-dot{word-break:normal} /* 글 자리 54px = '옮기기·'까지만 들어가 가운뎃점 뒤에서 두 줄로 — 한 줄이면 칸이 88px 라 1280 에서 메모 칸이 붙은 '상태' 칸 밑으로 들어갔다(총괄 12-31) */
   .gridwrap:has(>.roster)[data-more*="r"]::after{display:none}
 }

@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial", timeout: 240_000 });
@@ -106,6 +107,15 @@ test("그만둔 학생의 [다시 수강]: 1280 에서도 단추가 칸을 넘�
     await shot(page, `그만둔날_${w}`);
     const m = await row.evaluate((el) => { const wrap = el.closest(".gridwrap")!, r = (q: string) => el.querySelector(q)!.getBoundingClientRect(), st = r(".ro-st"), nt = r("[data-left]"); return { over: wrap.scrollWidth - wrap.clientWidth, memo: Math.round(st.left - r('input[aria-label$="메모"]').right), text: nt.left >= st.left - 1 && nt.right <= st.right + 1 }; });
     console.log("그만둔 날", w, JSON.stringify(m));
+    // 두 단추의 글은 낱말 사이에서만 갈린다: 1599 아래는 두 줄, 1707 은 한 줄(총괄 12-31)
+    const lines = (name: string) => page.getByRole("button", { name, exact: true }).evaluate((el) => {
+      const g = document.createRange(), n = [...el.childNodes].find((x) => x.textContent!.trim())!, out: [number, string][] = [];
+      [...n.textContent!].forEach((ch, i) => { if (!ch.trim()) return; g.setStart(n, i); g.setEnd(n, i + 1); const y = Math.round(g.getBoundingClientRect().top); if (out.at(-1)?.[0] === y) out.at(-1)![1] += ch; else out.push([y, ch]); });
+      return out.map((x) => x[1]);
+    });
+    expect.soft(await lines("가상폭02 그만둔 날 고치기"), `${w}: [날짜 고치기]`).toEqual(px < 1600 ? ["날짜", "고치기"] : ["날짜고치기"]);
+    expect.soft(await lines("반 옮기기·쉬기: 가상폭03"), `${w}: [옮기기·쉬기]`).toEqual(px < 1600 ? ["옮기기·", "쉬기"] : ["옮기기·쉬기"]);
+    if (!wide && px !== 1366 && px !== 1440) await prPhoto(page, 0, `quit-row-${px}`, px as 1280 | 1707);
     expect.soft(m.over, `${w}: 표가 상자를 넘은 폭`).toBeLessThanOrEqual(1);
     expect.soft(m.memo, `${w}: 메모 칸과 상태 칸 사이`).toBeGreaterThanOrEqual(0);
     expect.soft(m.text, `${w}: 글이 상태 칸 안`).toBe(true);
