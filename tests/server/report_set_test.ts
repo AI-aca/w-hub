@@ -75,7 +75,7 @@ Deno.test({ name: "준비: 가상 자료 · 계정", ...opts, fn: async () => {
   await sql`insert into class.carried_counts (term_id, student_id, subject_id, abs, late, book, beh, updated_by) values (${I.t1}, ${kid(1)}, ${I.ma}, 3, 0, 0, 0, '')`;
   for (const n of [1, 2]) I[`m${n}`] = await one(sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config) values ('weiz', 'mock', 2077, ${n}, ${`가상 회차 ${n}`}, ${n === 1 ? "2026-09-12" : "2026-10-10"},
     ${sql.json({ conv: { math: "1.2", sci: "2/3" }, areas: { math: ["대수"], sci: ["물리"] } })}) returning id::int as id` as unknown as Promise<J[]>);
-  // 과정 학생 한 명(B반)이 두 회를 봄 — 과정 학생의 점수가 있어야 리포트에 고를 수 있음(0061). A반 학생은 안 봄
+  // 과정 학생 한 명(B반)이 두 회를 봄 — 과정 학생의 점수가 있어야 리포트에 고를 수 있음(0064). A반 학생은 안 봄
   for (const n of [1, 2]) {
     const sec = await one(sql`insert into assess.sections (assessment_id, key, name, sort) values (${I[`m${n}`]}, 'math', '수학', 0) returning id::int as id` as unknown as Promise<J[]>);
     const item = await one(sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${I[`m${n}`]}, ${sec}, '1', '대수', 100, 0) returning id::int as id` as unknown as Promise<J[]>);
