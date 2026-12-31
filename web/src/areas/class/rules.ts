@@ -244,6 +244,6 @@ function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
 function termMockCard(app: App, ad: boolean): TemplateResult {
   return html`<div class="card" style="margin-top:12px"><div class="ch"><b>평가 · 리포트에 넣는 모의고사</b>
     <span class="note">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""} · ${ad ? "체크하면 바로 바뀜" : "보기 전용(관리 권한이 바꿈)"}</span></div>
-    <div class="cb">${mockPick(app, true)}
+    <div class="cb">${mockPick(app)}
     <div class="note" style="margin-top:8px">시험 날(시행일)·점수·만점·커트라인은 <a href=${href(app.ws, "mock")}>모의고사</a>에서 넣습니다.</div></div></div>`;
 }
