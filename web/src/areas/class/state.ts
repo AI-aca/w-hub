@@ -31,13 +31,14 @@ export interface Enr {
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
   /** 지난 반 · 담임(0044, 항목 175) */
   prev_class: string; homeroom_staff_id: string | null;
+  /** 반 이력이 한 줄이라도 있는가 — 없는 학생의 첫 반은 들어온 날을 묻는다(S.join) */ moved?: boolean;
 }
 
 export const WD = ["일", "월", "화", "수", "목", "금", "토"];
 
 export const S = {
   ws: "", meta: null as Meta | null, metaErr: "", courseId: 0, termId: 0,
-  term: null as TermData | null, termLoading: 0, roster: null as Enr[] | null, rosterCourse: 0, /** 명단을 받을 때의 학기(own 이 학기마다 다름) */ rosterTerm: 0, /** 담당 선생님의 맡은 반(고른 학기, 서버가 줌) — null 이면 맡지 않은 반을 묻지 않음 */ own: null as number[] | null,
+  term: null as TermData | null, termLoading: 0, roster: null as Enr[] | null, rosterCourse: 0, /** 명단을 받을 때의 학기(own 이 학기마다 다름) */ rosterTerm: 0, /** 담당 선생님의 맡은 반(고른 학기, 서버가 줌) — null 이면 맡지 않은 반을 묻지 않음 */ own: null as number[] | null, /** 이력 없는 학생의 첫 반에 들어온 날을 물을 학기의 시작일(null 이면 묻지 않음) */ join: null as string | null,
   // 읽기 실패: 알림만 띄우면 본문이 '불러오는 중…'에 남는다 — 그 자리에 까닭 + [다시 시도](failHere)를 그리도록 남긴다(#161, 누름 점검 중간 결과)
   termErr: "", rosterErr: "",
   /** 같은 이름 구별 글(TermData.same — 명부를 받을 때도 새로) */
@@ -59,7 +60,7 @@ export const atName = (at: At): string => {
 };
 
 export function reset(ws: string): void {
-  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, rosterTerm: 0, own: null, termErr: "", rosterErr: "", same: {}, schools: {} });
+  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, rosterTerm: 0, own: null, join: null, termErr: "", rosterErr: "", same: {}, schools: {} });
 }
 
 export async function loadMeta(app: App): Promise<void> {
@@ -101,8 +102,8 @@ export const dupTag = (id: string): string => S.same[id] ?? "";
 /** 같은 이름의 학생을 가를 수 있게 한 이름. 실전특강 화면의 학생 이름은 이것으로 쓴다(학부모께 가는 종이는 이름만) */
 export const dupName = (x: { student_id: string; name: string }): string => tagName(S.same, x.student_id, x.name);
 
-export interface Rosters { rows: Enr[]; same?: Record<string, string>; schools?: Record<string, string>; own?: number[] | null }
-export function setRoster(d: Rosters): void { S.roster = d.rows; if (d.own !== undefined) S.own = d.own; if (d.same) S.same = d.same; if (d.schools) S.schools = d.schools; }
+export interface Rosters { rows: Enr[]; same?: Record<string, string>; schools?: Record<string, string>; own?: number[] | null; join?: string | null }
+export function setRoster(d: Rosters): void { S.roster = d.rows; S.join = d.join ?? null; if (d.own !== undefined) S.own = d.own; if (d.same) S.same = d.same; if (d.schools) S.schools = d.schools; }
 /** 볼 권한이 있고 그 영역이 이 작업공간에서 열려 있는가(관리 › 영역 열기·닫기 — 내신 shell/naesin.ts · 위 메뉴 shell/layout.ts 와 같게, 원장도) */
 export const areaOn = (app: App, area: string, need: "viewer" | "editor" | "admin" = "viewer"): boolean =>
   can(app, area, need) && app.me.areas.some((a) => a.workspace_id === app.ws && a.area === area && a.ready);
