@@ -1,6 +1,6 @@
 // 실전특강의 시험 = 모의고사(원장님 확정 2026-12-19). 점수는 성적 › 모의고사 한 곳에서만 넣는다 — 여기에는 점수 넣기가 없다.
 // 여기서 하는 일: 평가 · 리포트에 넣을 모의고사 고르기(class.course_mocks — 과정마다, 관리 권한) · 빼기 표시(class.course_mock_skips, 입력 권한) · 회차 목록 · 회차 표 · 결과 보기(열람).
-//   학기의 회차 = 그 학년도 시험 가운데 넣기로 둔 것 · 그 학기가 끝나는 날까지(보기 class.term_rounds, 0052). 줄이 없는 시험은 넣은 것으로 본다.
+//   학기의 회차 = 그 학년도 시험 가운데 넣기로 둔 것 · 그 학기 기간 안에 본 것(보기 class.term_rounds, 0059). 줄이 없는 시험은 넣은 것으로 본다.
 // 계산은 lib/exam_calc.ts(회차) · lib/weekly_eval.ts(평가), 읽기는 dashboard.ts examWorld·evalData 한 곳(모의고사 점수는 lib/class_mock.ts 로 읽기만).
 // 같이 쓰기: 시험 넣기 · 빼기는 과정마다 차례로(advisory), 학생 빼기 저장은 그 잠금을 나눠 쥔다(시험 빼기와 학생 빼기가 겹쳐도 차례로).
 import type { Tx } from "../../lib/db.ts";
@@ -14,7 +14,7 @@ import { evalData, examWorld, groupRank, termPre, type World } from "./dashboard
 import { alertsCalc, focusTop } from "./focus.ts";
 import { isOpen } from "../../lib/weekly_alerts.ts";
 import { SKIP_ACTION, SKIP_WHY_MAX } from "../../lib/class_mock.ts";
-import { courseYear, lateMocks, yearMocks } from "../../lib/class_year.ts";
+import { courseYear, outMocks, yearMocks } from "../../lib/class_year.ts";
 
 const BASIS = ["course", "all"];
 
@@ -96,8 +96,8 @@ export default [
       const skipN = new Map(ks.map((x) => [x.aid as number, x.n as number]));
       const rounds = roundList(W).map((r) => ({ ...r, skips: skipN.get(r.assessment_id as number) ?? 0 }));
       const year = await courseYear(tx, t.course_id);
-      const list = await yearMocks(tx, ws, t, year, rounds), late = await lateMocks(tx, t.id, list.map((x) => x.assessment_id));
-      return { ok: true, rounds, mocks: await mockOptions(tx, ws), next: { no: (rounds.at(-1)?.no ?? 0) + 1 }, year, year_mocks: list.map((x) => ({ ...x, late: late.get(x.assessment_id) ?? null })) };
+      const list = await yearMocks(tx, ws, t, year, rounds), out = await outMocks(tx, t.id, list.map((x) => x.assessment_id));
+      return { ok: true, rounds, mocks: await mockOptions(tx, ws), next: { no: (rounds.at(-1)?.no ?? 0) + 1 }, year, year_mocks: list.map((x) => ({ ...x, ...(out.get(x.assessment_id) ?? { late: null, early: null }) })) };
     },
   }),
 
@@ -114,7 +114,7 @@ export default [
   }),
 
   /** 모의고사를 이 과정의 평가 · 리포트에 넣기 · 고치기(관리 권한). 보냄 { term_id, assessment_id, id?(고치기) · ver?(본 것), no?, on_date?, rank_basis?, review_on? }.
-   *  과정마다 한 줄(class.course_mocks) — 그 학년도의 어느 학기에서 해도 같다. 학기마다 들어가는 회차는 그 학기가 끝나는 날까지 본 시험(class.term_rounds).
+   *  과정마다 한 줄(class.course_mocks) — 그 학년도의 어느 학기에서 해도 같다. 학기마다 들어가는 회차는 그 학기 기간 안에 본 시험(class.term_rounds).
    *  on_date: 모의고사 날짜가 비었을 때 쓰는 날짜(시험 날의 반을 찾는 데 씀) — 모의고사 날짜도 이 칸도 비면 거절.
    *  보내지 않은 칸은 지금 값 그대로. review_on: 손으로 정한 해설 날 — 빈 값이면 지움(다음 수업 날로 보임). 모의고사 날보다 앞이면 거절. 점수는 모의고사 영역에 그대로 있다.
    *  체크칸을 건드리지 않은 시험(included 빈 값 · 줄 없음)의 번호 · 석차 기준 · 해설 날만 고치면 넣기 값은 빈 채로 둔다 — 그 뒤에도 모의고사 설정의 종합 반영을 따른다(0055) */
@@ -153,7 +153,7 @@ export default [
           values (${t.course_id}, ${aid}, ${inc}, ${no}, ${on}, ${review}, ${basis}, ${me.email})
         on conflict (course_id, assessment_id) do update set included = excluded.included, no = excluded.no, on_date = excluded.on_date, review_on = excluded.review_on, rank_basis = excluded.rank_basis,
           ver = class.course_mocks.ver + 1, updated_at = now(), updated_by = excluded.updated_by returning ver::int as ver`;
-      const [now] = await tx`select id::int as id, no::int as no from class.term_rounds where term_id = ${t.id} and assessment_id = ${aid}`; // 이 학기가 끝난 뒤에 본 시험이면 없음(뒤 학기에 들어감)
+      const [now] = await tx`select id::int as id, no::int as no from class.term_rounds where term_id = ${t.id} and assessment_id = ${aid}`; // 이 학기 기간 밖에 본 시험이면 없음(그날이 든 학기에 들어감)
       await log(tx, me.email, R ? `${EV} 회차 고치기` : `${EV} 회차 잇기`, { term: t.id, no: now?.no ?? null, assessment: aid, ...(R && R.no !== now?.no ? { was: R.no } : {}), ...(review !== was ? { review_on: review, review_was: was } : {}) }, ws, "scores_weekly");
       return { ok: true, id: now?.id ?? null, no: now?.no ?? null, ver: r.ver };
     },

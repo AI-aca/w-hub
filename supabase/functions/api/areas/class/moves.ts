@@ -4,7 +4,7 @@
 // 바뀐 내역: 학생 화면·rosterHistory 가 읽는 기록(lib/class_log.ts)에도 한 줄(되돌리기 대상은 아님 — 고칠 때는 다시 옮긴다).
 import type { Tx } from "../../lib/db.ts";
 import { classNameOf, enrollLog } from "../../lib/class_log.ts";
-import { addMove, type MoveKind, movesOf, moveDateOk, pausePeriods } from "../../lib/class_move.ts";
+import { addMove, joinFrom, type MoveKind, movesOf, moveDateOk, pausePeriods } from "../../lib/class_move.ts";
 import { fixesOf } from "../../lib/class_on.ts";
 import { mustOwn, mustOwnMove, mustOwnTo, ownClasses, pickedTerm, teacherScope } from "../../lib/class_change.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -98,7 +98,8 @@ export default [
   }),
 
   /** 반 옮기기 · 휴회 창(화면 shared 창 하나 — 학생·반편성 · 학생 한 명 실전특강 탭)이 여는 때 읽기: { course_id, student_id } →
-   *  { ok, course, ver, class_id, status, classes(이 과정 반 — 숨긴 반은 active false), moves(반 이력 전부, 날짜 차례), fixes([바로잡음 줄, 바로잡은 줄]), periods(휴회 기간), own(담당 강사의 맡은 반 번호 | null — rosterList 와 같음) } */
+   *  { ok, course, ver, class_id, status, classes(이 과정 반 — 숨긴 반은 active false), moves(반 이력 전부, 날짜 차례), fixes([바로잡음 줄, 바로잡은 줄]), periods(휴회 기간), own(담당 강사의 맡은 반 번호 | null — rosterList 와 같음),
+   *    join(반도 이력도 없는 학생의 들어온 날을 물을 학기의 시작일 | null — 묻지 않음) } */
   defineAction({
     name: "classHistory", who: { area: "class", need: "viewer" },
     run: async ({ tx, ws, body, me, access }) => {
@@ -109,7 +110,7 @@ export default [
       const [c] = await tx`select name from class.courses where id = ${cid}`;
       const classes = await tx`select id::int as id, name, active from class.classes where course_id = ${cid} order by sort nulls last, name`;
       const moves = await movesOf(tx, cid, sid);
-      return { ok: true, course: String(c?.name ?? ""), ver: e.ver, class_id: e.class_id, status: e.status, classes, moves, fixes: [...fixesOf(moves)], periods: pausePeriods(moves), own: await ownClasses(tx, ws, me, access, cid, await pickedTerm(tx, cid, body.term_id)) };
+      return { ok: true, course: String(c?.name ?? ""), ver: e.ver, class_id: e.class_id, status: e.status, classes, moves, fixes: [...fixesOf(moves)], periods: pausePeriods(moves), join: e.class_id == null && !moves.length ? await joinFrom(tx, cid) : null, own: await ownClasses(tx, ws, me, access, cid, await pickedTerm(tx, cid, body.term_id)) };
     },
   }),
 

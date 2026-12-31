@@ -31,7 +31,7 @@ import { UNASSIGNED } from "./fowords";
 import { asgAgain, asgTeacherCard } from "./assignments";
 import { admCrumb } from "./crumb";
 import { type AiBlock, aiWhy } from "./ailock";
-import { noPic, tailText } from "./nopic";
+import { noPic, noPicText, tailText } from "./nopic";
 
 /** 다른 주소로 떠났다가 같은 학생 예상질문으로 다시 들어오면 새로 불러온다 — 그사이 3-1 생기부를 올렸거나(과학고용 만들기 잠금이 풀림)
  *  학생이 링크로 답을 썼으면(다시 만들기는 원장만) 앞 내용이 그대로 남아 있었다(입시 걷기 12-22). 불러오는 동안은 앞 내용을 그대로 보인다(load 는 같은 학생이면 고른 종류·기준을 지킴) */
@@ -167,9 +167,9 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
   const a = answerOf(k, q.title);
   return html`<div class="card iq-detail" aria-label="고른 질문"><div class="cb">
     <h3 class="iq-h">${noPic(q.title)}</h3>
-    <div class="iq-sec"><b class="iq-n">${IQ_KO[k]} 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
-    <div class="iq-sec"><b>출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
-    ${q.tailQuestions.length ? html`<div class="iq-sec"><b>꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${tailText(t)}</li>`)}</ul></div>` : nothing}
+    <div class="iq-sec"><b class="iq-n">${IQ_KO[k]} 질문</b><div class="iq-txt">${noPicText(q.mainQuestion) || "내용 없음"}</div></div>
+    <div class="iq-sec"><b>출제 의도</b><div class="iq-txt">${noPicText(q.intention) || "내용 없음"}</div></div>
+    ${q.tailQuestions.length ? html`<div class="iq-sec"><b>꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${tailText(noPicText(t))}</li>`)}</ul></div>` : nothing}
     <div class="iq-sec iq-ans"><b class="iq-n">학생 답</b>${a?.answer.trim() ? html`<span class="note"> ${dt(ymdhm(a.updated_at))} 저장</span>${answerBox(app, k, q.title, a.answer)}`
       : html`<div class="note">학생이 아직 답을 쓰지 않았습니다.</div>`}</div>
   </div></div>`;
@@ -182,7 +182,7 @@ function iqJob(app: App, k: IqKind, qs: IqQ[]): PaperJob & { name: string } {
   const info = html`<b>${label(d.student)}</b>${["", sch(d.student.school_name), `지원학교 ${target}`].filter((x, i) => !i || x).join(" · ")}`;
   return { t: () => paperSheet({ ws: app.ws, org: wsName(app), title: `${setKo(k)} 예상 면접 질문`, info, center: d.student.center_id },
     html`<div class="tbox"><table class="sp-t"><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
-      ${qs.map((q) => html`<tr><td><b>${noPic(q.title)}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${tailText(t)}</li>`)}</ul>` : nothing}</td>
+      ${qs.map((q) => html`<tr><td><b>${noPic(q.title)}</b><div>${noPicText(q.mainQuestion)}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${tailText(noPicText(t))}</li>`)}</ul>` : nothing}</td>
         <td>${answerOf(k, q.title)?.answer || ""}</td></tr>`)}
     </tbody></table></div>`, { page: 1, pages: 1, cls: "flow" }), name: iqFileName(setKo(k), label(d.student), sch(d.student.school_name)) };
 }

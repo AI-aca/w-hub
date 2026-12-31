@@ -1,5 +1,5 @@
 // 실전특강 낱말 · 표시 고침: 설정 › 과정·반 묶음(총괄 결정 2026-12-29). 자료는 모두 가상.
-//   짧은 이름 · 과목 앞 그림 글자 한 말로 · + 무엇 추가 · 딸린 기록 칸 단위 · 위로 · 아래로 · 보고 있는 과정 · 목록에서 숨기면 어떻게 되는지 한 줄
+//   짧은 이름 한 말로 · + 무엇 추가 · 딸린 기록 칸 단위 · 위로 · 아래로 · 보고 있는 과정 · 목록에서 숨기면 어떻게 되는지 한 줄
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -44,7 +44,7 @@ test("과정·반: 추가 단추 이름 · 보고 있는 과정 · 딸린 기록
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll(".main .tbox")].map((b) => b.scrollWidth - b.clientWidth).filter((x) => x > 0))).toEqual([]);
 });
 
-test("창: 짧은 이름 · 과목 앞 그림 글자 · 숨기면 기록은 남는다는 한 줄", async ({ page }) => {
+test("창: 짧은 이름 · 숨기면 기록은 남는다는 한 줄", async ({ page }) => {
   await open(page, 1280, 800);
   await shot(page, "2_과정반_1280");
   await page.getByRole("button", { name: "가1반 고치기" }).click();
@@ -53,7 +53,7 @@ test("창: 짧은 이름 · 과목 앞 그림 글자 · 숨기면 기록은 남�
   await expect(dlg(page)).toContainText("끄면 고르기 목록에서만 안 보이고 기록은 남습니다.");
   await dlg(page).getByRole("button", { name: "취소" }).click();
   await page.getByRole("button", { name: "대수 고치기" }).click();
-  await expect(dlg(page).getByLabel(/^과목 앞 그림 글자/)).toBeVisible();
-  await expect(dlg(page)).not.toContainText("이모지");
+  await expect(dlg(page).getByLabel("이름")).toBeVisible(); // 과목 앞 그림 글자 칸은 화면에서 뺌(920)
+  await expect(dlg(page)).not.toContainText(/이모지|그림 글자/);
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll(".main .tbox")].map((b) => b.scrollWidth - b.clientWidth).filter((x) => x > 0))).toEqual([]);
 });

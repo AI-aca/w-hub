@@ -13,7 +13,7 @@ import { hereAt, S, subjName, today } from "./state";
 
 export interface Fu {
   id: number; student_id: string; class_id: number | null; subject_id: number | null; staff_id: string | null; staff_name: string;
-  on_date: string; kind: string; body: string; alert_key: string | null; created_by: string;
+  on_date: string; kind: string; body: string; alert_key: string | null; /** 내가 쓴 기록이면 내 메일, 남의 것이면 빈 글(서버가 남의 메일을 싣지 않음) */ created_by: string;
 }
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
 /** 조치 기록이 바뀔 때마다 늘어남(집중관리·과목 경보가 다시 불러오는 표시) */
@@ -72,7 +72,7 @@ function openLogs(app: App, key: string, name: string, L: Fu[], after: () => voi
       { key: "body", label: "내용", wrap: true, mid: true, value: (f) => f.body },
       { key: "by", label: "쓴 사람", fit: true, value: (f) => f.staff_name || "-" },
       ...(act ? [{ key: "del", label: "삭제", act: true, value: () => "", cell: (f: Fu) => mine(f)
-        ? html`<button class="btn sm" aria-label=${`${md(f.on_date)} ${f.kind} 기록 삭제`} ?disabled=${DEL.busy} @click=${() => del(f, redraw)}>삭제</button>` : "-" }] : []),
+        ? html`<button class="btn sm bad" aria-label=${`${md(f.on_date)} ${f.kind} 기록 삭제`} ?disabled=${DEL.busy} @click=${() => del(f, redraw)}>삭제</button>` : "-" }] : []),
     ];
     return html`<div class="db">${table(rows, cols, st, { redraw, label: "조치 기록", narrow: ["date", "body"], empty: "기록 없음" })}</div>`;
   }, { size: "l", leave: savingLeave(() => DEL.busy), onClose: () => {
