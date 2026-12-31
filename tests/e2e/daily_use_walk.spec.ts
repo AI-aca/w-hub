@@ -148,11 +148,17 @@ test("7 전에 적은 같은 이름 둘: 후보가 갈리고, 이름만 쳤을 �
   const r = (await rows(D))[0]; console.log("7 채운 값", r.school_name, r.grade, r.class_name); await shot(page, "7_같은이름");
   expect.soft([r.school_name, r.grade, r.class_name], "누구인지 모르면 비워 둠").toEqual(["", null, ""]);
   // 후보로 고르면 그 학생 것이, 다른 후보로 바꿔 고르면 새 학생 것이 들어감 · 손으로 쓴 글은 그대로
-  const pick = async (sch: string) => { await cell(page, 1, "학생").fill(""); await cell(page, 1, "학생").pressSequentially("가상두얼굴"); await expect.poll(async () => (await opts()).length, LOAD).toBe(2); await type(page, 1, "학생", (await opts()).find((x) => x[0]!.includes(sch))![0]!); };
+  const pick = async (sch: string) => { await cell(page, 1, "학생").fill(""); await cell(page, 1, "학생").pressSequentially("가상두얼굴"); let label = ""; await expect.poll(async () => (label = (await opts()).find((x) => x[0]!.startsWith("가상두얼굴") && x[0]!.includes(sch))?.[0] ?? ""), LOAD).not.toBe(""); await type(page, 1, "학생", label); };
   const now = async () => { const x = (await rows(D))[0]; return [x.student_name, x.school_name, x.grade, x.class_name]; };
   await pick("갑중"); await expect.poll(now, LOAD).toEqual(["가상두얼굴", "가상갑중", 2, "가상A반"]);
   await pick("을중"); await expect.poll(now, LOAD).toEqual(["가상두얼굴", "가상을중", 3, "가상B반"]);
-  await saved(page); await type(page, 1, "학급", "손으로 쓴 반"); await pick("갑중"); await expect.poll(now, LOAD).toEqual(["가상두얼굴", "가상갑중", 2, "손으로 쓴 반"]);
+  await saved(page); await type(page, 1, "학급", "손으로 쓴 반"); await pick("갑중"); await expect.poll(now, LOAD).toEqual(["가상두얼굴", "가상갑중", 2, "손으로 쓴 반"]); await saved(page);
+  // 지우던 글자의 답이 후보를 고른 뒤에 와도(목록이 갈려도) 고른 글 전체가 이름으로 저장되지 않아야
+  const late = (await opts()).find((x) => x[0]!.includes("을중"))![0]!; let came = false;
+  const slow = async (r: import("@playwright/test").Route) => { const b = r.request().postDataJSON() as J; if (b?.action !== "dailyHelp" || b.q !== "가상두얼") return r.fallback(); await new Promise((ok) => setTimeout(ok, 1500)); await r.fulfill({ json: { ok: true, students: [], past: [], classes: [], amounts: [] } }); came = true; };
+  await page.route(`${API}**`, slow); await cell(page, 1, "학생").fill("가상두얼"); await cell(page, 1, "학생").fill(late);
+  await expect.poll(() => came, LOAD).toBe(true); await page.waitForTimeout(300); await cell(page, 1, "학생").press("Tab");
+  await expect.poll(now, LOAD).toEqual(["가상두얼굴", "가상을중", 3, "손으로 쓴 반"]); await page.unroute(`${API}**`, slow);
 });
 
 test("8 명부 학생을 잘못 고른 뒤 다른 학생으로 바꿔 고름: 학교도 새 학생 것", async ({ page }) => {

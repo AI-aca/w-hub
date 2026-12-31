@@ -18,7 +18,7 @@ import { can } from "../../shell/app";
 import { chainWhy, sideOf } from "./period";
 import { editEntry, editExpense, deleteEntry, deleteExpense, heldRow, onceBusy, seeing, sendingRow, unseeing } from "./save";
 import {
-  clientKey, COURSE_OPTS, type Course, curE, curX, D, EMPTY, entryMissing, type EntryVals, type ERow, expMissing, feeMissing, type Help, loadHelp, newKey, overOf, rosterLabel,
+  clientKey, COURSE_OPTS, type Course, curE, curX, D, EMPTY, entryMissing, type EntryVals, type ERow, expMissing, feeMissing, type Help, holdHelp, loadHelp, newKey, overOf, rosterLabel,
   type Type, TYPE_KO, TYPE_OPTS, waitingE, waitingX, waitWhy, waitWhyX, type XRow,
 } from "./state";
 
@@ -123,7 +123,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
         ${COURSE_OPTS.map(([c, l]) => html`<option value=${c} .selected=${live(v.course === c)}>${l}</option>`)}</select>`}</td>
     <td class=${cellCls(`inp l ${miss === "student_name" ? "need" : ""}`, r, "e")}><div class="name-wrap"><div>
       <input aria-label=${lab("학생")} aria-invalid=${inv("student_name")} ?disabled=${!ed} data-gr=${i} data-gc=${3} list="daily-stu" placeholder=${miss === "student_name" ? "학생 이름" : ""} .value=${ds.v} @blur=${ds.blur}
-        @keydown=${mv(3)} @input=${(e: Event) => { ds.input(e); const q = (e.target as HTMLInputElement).value.trim(); if (ed && q && !q.includes("·")) void loadHelp(q, app.redraw); }}
+        @keydown=${mv(3)} @input=${(e: Event) => { ds.input(e); const q = (e.target as HTMLInputElement).value.trim(); if (!ed || !q) return; if (q.includes("·")) holdHelp(); else void loadHelp(q, app.redraw); }}
         @change=${(e: Event) => editEntry(app, r, studentPatch(r, v, (e.target as HTMLInputElement).value))}></div>
       ${v.student_id && toStu ? html`<a class="lnk" data-name=${v.student_name} href=${href(app.ws, "students", v.student_id)} data-sheet=${v.student_id} title="명부에서 고른 학생 — 학생 요약 보기" aria-label=${`${v.student_name} 학생 요약`}>요약</a>` : nothing}</div></td>
     ${txt("school_name", 4, "학교")}

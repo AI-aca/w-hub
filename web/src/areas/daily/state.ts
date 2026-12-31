@@ -220,5 +220,7 @@ export async function loadHelp(q: string, redraw?: () => void): Promise<void> {
     redraw?.();
   } catch { /* 후보가 없어도 입력은 된다 */ }
 }
+/** 후보를 고른 순간 부름: 고르기 전에 물어본 답이 뒤늦게 와 목록이 갈리면 고른 글이 어느 후보인지 못 찾아 그 글 전체가 이름으로 저장된다 — 그 답은 버림 */
+export const holdHelp = (): void => { helpSeq++; };
 /** 명부 후보를 고른 글자: '이름 · 명부 · 학교' — 고르는 목록에만 새 이름 글(센터 · 번호. 학교는 뒤에 보임). 저장되는 글은 rows.ts studentPatch 의 옛 꼴 그대로 */
 export const rosterLabel = (s: Help["students"][number]): string => `${shownIn(s, { school: s.school_name })} · 명부 · ${s.school_name || "학교 없음"}`;
