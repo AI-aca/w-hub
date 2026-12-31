@@ -171,7 +171,7 @@ function todoGroup(app: App, t: Todo): TemplateResult {
   // data-more = 그 묶음 전체 목록 주소('모두 보기'가 가는 곳 — 링크는 다 못 보인 줄이 있을 때만 보이므로 시험이 늘 같은 표시로 찾게, 총괄 공통 규칙 12-20 (3))
   return html`<section class="ht-g" data-u=${tone} data-key=${t.key} data-more=${goHref(app.ws, t.more, H.center)} aria-label=${t.title}>
     <div class="ht-h"><span class="ht-u">${word}</span><h4>${t.title}</h4><span class="ht-n"><b>${t.total.toLocaleString()}</b>${unit}</span></div>
-    <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span title=${i.sub}>${dt(i.sub)}</span><em class="ht-go lnk">가기</em></a></li>`)}</ul>
+    <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><div class="ht-tx"><b>${i.text}</b><span>${dt(i.sub)}</span></div><em class="ht-go lnk">가기</em></a></li>`)}</ul>
     ${here ? aiMore(app, id, opened, t.items.length - shown, t.total - t.items.length) : rest > 0 ? html`<a class="ht-more lnk" href=${goHref(app.ws, t.more, H.center)}>모두 보기 (${rest.toLocaleString()}${unit} 더)</a>` : nothing}
   </section>`;
 }

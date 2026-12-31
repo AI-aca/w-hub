@@ -16,7 +16,7 @@
 .ht-g{min-width:0;display:flex;flex-direction:column}
 .ht-h{display:flex;align-items:center;gap:var(--sp-2);padding-bottom:var(--sp-2);border-bottom:1px solid var(--line)}
 .ht-h h4{margin:0;font-size:var(--fs-m);font-weight:700;color:var(--head);word-break:keep-all}
-.ht-n{margin-left:auto;font-size:var(--fs-m);font-weight:700;color:var(--head);font-variant-numeric:tabular-nums}
+.ht-n{flex:none;margin-left:auto;font-size:var(--fs-m);font-weight:700;color:var(--head);font-variant-numeric:tabular-nums}
 .ht-list{list-style:none;margin:0;padding:0}
 .ht-list li+li{border-top:1px solid var(--line2)}
 .ht-list a,.hr-list a{display:flex;flex-wrap:wrap;align-items:center;column-gap:var(--sp-3);row-gap:var(--sp-hair);padding:var(--sp-dense) 0;min-height:36px;box-sizing:border-box;color:inherit;text-decoration:none;word-break:keep-all}
@@ -121,14 +121,11 @@ a.pg{text-decoration:none} a.pg:hover{background:var(--tr-hover)} /* 수 하나 
 .pg.roster .pg-v b{color:var(--on-brand)}
 /* 센터별 수 = '센터 이름 · n명' 글 줄(막대 없음 — 총괄 051252 결정 2). 이름이 길면 꺾음(말줄임 없음) */
 .pg.roster .pg-ctr{display:flex;flex-direction:column;white-space:normal;overflow:visible;word-break:keep-all}
-/* M4 할 일 줄은 한 줄: 이름 · 덧글 · 할 일 글. 자리가 모자라면 덧글만 말줄임(할 일 글이 다음 줄로 내려가지 않게 — 390 지원·합격) */
+/* 할 일 줄 = 글(이름 · 덧글) + 가기. 자리가 모자라면 덧글만 다음 줄로 넘어가고 말줄임은 없다(총괄 12-31: 며칠 지남은 늘 보이게). '가기'는 늘 글 옆(M4 — 390 에서 혼자 내려가지 않게) */
 .ht-list a{flex-wrap:nowrap}
-.ht-list a>b{flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ht-list a>span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ht-tx{display:flex;flex-wrap:wrap;align-items:center;column-gap:var(--sp-3);row-gap:var(--sp-hair);min-width:0}
+.ht-tx>:is(b,span){min-width:0;overflow-wrap:anywhere}
 .ht-list a>.ht-go{flex:none}
-/* 결석 · 숙제 경보 줄: 덧글 맨 앞의 '105일 지남'은 늘 보인다 — 자리가 모자라면 반 이름이 먼저, 그다음 이름이 줄어든다 */
-.ht-g[data-key=weekly_alerts] .ht-list a>b{flex-shrink:1}
-.ht-g[data-key=weekly_alerts] .ht-list a>span{flex-shrink:1000;min-width:88px}
 /* 이어서 하기 줄(좁은 칸): 고친 것 이름 + 열기 한 줄 → 한 일·때 한 줄(칸 폭을 다 씀 — 전에는 열기와 폭을 나눠 긴 줄만 석 줄로 꺾여 줄 높이가 달랐다, 총괄 결정 12-24). 말줄임 없음(잘림은 즉시 불합격).
    그래도 꺾이는 줄이 있으면 모든 줄을 그 높이로(1fr) — 줄 높이는 늘 같다 */
 .hr-list{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr}
@@ -170,6 +167,5 @@ a.pg{text-decoration:none} a.pg:hover{background:var(--tr-hover)} /* 수 하나 
 }
 /* 실패한 AI 작업: 까닭까지 다 읽혀야 하므로 두 줄 꼴 — 첫 줄 무엇 · 누구, 둘째 줄 언제 · 까닭(말줄임 없음) */
 .ht-g[data-key=ai_fail] .ht-list a{display:grid;grid-template-columns:minmax(0,1fr) auto}
-.ht-g[data-key=ai_fail] .ht-list a>b,.ht-g[data-key=ai_fail] .ht-list a>span{grid-column:1;max-width:none;white-space:normal;overflow-wrap:anywhere}
-.ht-g[data-key=ai_fail] .ht-list a>.ht-go{grid-area:1/2/span 2}
+.ht-g[data-key=ai_fail] .ht-tx{display:grid}
 .home .ht-g button.ht-more{padding-left:0;text-align:left}
