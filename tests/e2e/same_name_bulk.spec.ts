@@ -33,13 +33,13 @@ test("동명이인으로 새로 넣은 두 학생: 주간 기록 · 평가 · �
   // 1. 학생 여럿 등록: 같은 줄 둘 → 둘째는 '동명이인으로 새로'
   await page.goto(`/#/${S.wsA}/students/new/many`);
   const form = page.getByLabel("여러 명 등록"), reg = page.getByRole("dialog", { name: "학생 등록" }).locator(".df").getByRole("button", { name: "등록", exact: true });
-  await form.getByLabel("기본 센터").selectOption({ index: 2 });
+  await form.getByLabel("모두 이 센터로").selectOption({ index: 2 });
   for (const i of [1, 2]) {
     await form.getByLabel(`${i}번째 줄 이름`, { exact: true }).fill(NAME);
     await form.getByLabel(`${i}번째 줄 학교`, { exact: true }).fill("가상쌍둥중학교");
   }
   await reg.click();
-  await form.getByLabel(/^동명이인으로 새로/).check();
+  await form.getByLabel(/^이름이 같은 다른 학생으로 새로/).check();
   await reg.click();
   await expect(page.locator("#toasts")).toContainText("1명을 등록했습니다.");
   const two = ((await c(page, "studentList")).rows as J[]).filter((r) => r.name === NAME).sort((a, b) => a.name_no - b.name_no);
@@ -100,8 +100,8 @@ test("동명이인으로 새로 넣은 두 학생: 주간 기록 · 평가 · �
   const homeOf = async (no: number) => await main.locator("tr", { hasText: `${NAME} (${no})` }).locator("a.stu-name").getAttribute("data-sheet");
   const before = [await homeOf(1), await homeOf(2)];
   expect.soft(before, "번호는 명부에 넣은 차례").toEqual(two.map((x) => x.id));
-  await main.locator("th.sort", { hasText: "학생" }).click();
-  await main.locator("th.sort", { hasText: "학생" }).click();
+  await main.locator("th.sort", { hasText: /^학생\s*[▲▼]?$/ }).click();
+  await main.locator("th.sort", { hasText: /^학생\s*[▲▼]?$/ }).click();
   expect.soft([await homeOf(1), await homeOf(2)], "정렬을 바꾼 뒤").toEqual(before);
   Object.assign(S, { two, course, base });
 });

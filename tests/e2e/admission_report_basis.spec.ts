@@ -11,6 +11,7 @@ import { gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admi
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
+const PR = 932; // 이 시험의 [고치러 가기] 사진
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/report_basis`;
 const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png` }); };
 const db = testDb();
@@ -223,10 +224,16 @@ for (const [ko, email] of [["관리", AD], ["열람", VW]] as const) {
     await open(page, email, "/#/weiz/record");
     const link = (k: string) => page.locator(".content table.t tbody tr", { hasText: S[k].name }).locator("a.lnk", { hasText: /보기$/ }).first();
     const big = (name: string) => page.getByRole("dialog", { name });
+    // [고치러 가기]는 입력 권한이 있을 때만(총괄 12-31)
+    const fix = async (name: string, to: string) => {
+      const a = big(name).getByRole("link", { name: "고치러 가기" });
+      if (email === AD) await expect(a).toHaveAttribute("href", new RegExp(`${to}$`)); else await expect(a, "볼 수만 있는 계정").toHaveCount(0);
+    };
     const good = async () => {
       await expect(big("점수 근거").locator(".bs-card")).toHaveCount(30);
       await expect(big("점수 근거").getByRole("tab"), "결과표가 없으므로 탭은 점수 근거 하나").toHaveText(["점수 근거"]);
       await expect(page.getByText("옛 과학고 채점 결과는 아직")).toHaveCount(0);
+      await fix("점수 근거", `/record/${S.sci.sid}/basis/${S.sci.did}`);
       await expect(big("점수 근거").locator(".bs-desc"), "점수 · 배점 설명은 관리 권한만").toHaveCount(email === AD ? 30 : 0);
     };
     await link("sci").click();
@@ -241,5 +248,10 @@ for (const [ko, email] of [["관리", AD], ["열람", VW]] as const) {
     await link("rec").click();
     await expect(big("진단 결과표").locator(".dg .dg-page").first()).toBeVisible();
     await expect(big("진단 결과표").getByRole("tab")).toHaveText(["학부모용", "선생님용", "점수 근거"]);
+    await fix("진단 결과표", `/record/${S.rec.sid}`);
+    await prShot(page, PR, `report-window-${email === AD ? "admin" : "viewer"}`);
+    await page.goto(`/#/weiz/record?v=f.${S.rec.sid}`);
+    await expect(big("생기부 보기").locator(".bv-t")).toContainText(S.rec.name);
+    await fix("생기부 보기", `/record/${S.rec.sid}`);
   });
 }

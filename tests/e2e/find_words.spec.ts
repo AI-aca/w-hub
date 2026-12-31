@@ -125,10 +125,10 @@ test("실전특강 [평가] 숫자 = 관리 대상 화면이 고른 묶음의 �
   if (BEFORE) return;
   const seen: string[] = [];
   for (const by of ["teacher", "class"]) {
-    await page.getByRole("combobox", { name: "묶음", exact: true }).selectOption(by);
+    await page.getByRole("combobox", { name: "모아 보기", exact: true }).selectOption(by);
     await expect(page).toHaveURL(new RegExp(`/care/${by}/all`));
     const n = (await opt.innerText()).replace(/\D/g, "");
-    await expect(badge).toHaveText(n === "0" ? "평가" : new RegExp(`평가\\s*${n}$`));
+    await expect(badge).toHaveText(n === "0" ? "평가" : new RegExp(`평가\\s*할 일 ${n}$`));
     seen.push(n);
   }
   expect(new Set(seen).size, `두 묶음의 수가 달라야 이 시험에 뜻이 있음: ${seen}`).toBe(2);

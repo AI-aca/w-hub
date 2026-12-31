@@ -1,5 +1,5 @@
 // 실전특강 걷기 12-22(총괄 결정): 주간 입력 표에 복습 테스트 '다음 차수' 빈 칸 하나 · 복습만 넣은 학생도 아래 글 'n/m명 입력'에 셈.
-//   넣으면 [항목별] › 복습 테스트와 같은 자료로 저장되고, 점수가 들어가면 그다음 차수 빈 칸이 생긴다(한도 = 평가 설정 복습 차수, 기본 2).
+//   넣으면 [한 항목씩 쓰기] › 복습 테스트와 같은 자료로 저장되고, 점수가 들어가면 그다음 차수 빈 칸이 생긴다(한도 = 평가 설정 복습 차수, 기본 2).
 // 자료는 서버 기능으로 넣는다(가상 이름). 파일마다 DB 를 비우고(resetDb) 스스로 만든다. 1707 사진.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -103,7 +103,7 @@ test("주간 입력: 복습 1차 빈 칸 → 넣으면 저장 · 2주차에 2차
   await expect(page.getByTestId("week-way")).toBeVisible();
   await shot(page, "review_next_05_3주차_복습칸없음_1280");
   await page.setViewportSize({ width: 1707, height: 960 });
-  // [항목별] › 복습 테스트: 같은 자료
+  // [한 항목씩 쓰기] › 복습 테스트: 같은 자료
   await page.goto(`/#/weiz/class/${S.term}/week/item/${S.A}/${S.alg}/review`);
   await expect(page.getByLabel(`${NAMES[0]} 복습 1차 점수`, { exact: true })).toHaveValue("85", LOAD);
   await expect(page.getByLabel(`${NAMES[0]} 복습 2차 점수`, { exact: true })).toHaveValue("90");

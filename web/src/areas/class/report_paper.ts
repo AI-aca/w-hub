@@ -62,10 +62,13 @@ export const NOV: KP = "nov";
 export const kSeg = (k: KP) => k === NOV ? ["nov"] : k ? [String(k)] : [];
 /** 지금 보는 리포트가 기간을 가졌는지(11월 진단 또는 1차 이상) */
 export const hasK = (d: Resp) => !!d.nov || d.k > 0;
-/** 기간 이름: 11월 진단 · 만들 때 넣은 이름 */
 /** 종이 · 화면에 쓰는 리포트 이름: '3번째 리포트'처럼 이미 들어 있으면 '리포트'를 겹쳐 쓰지 않는다(서버 weekly_report.ts 와 같음) */
 export const repName = (n: string) => (n.includes("리포트") ? n : `리포트 ${n}`);
+/** 기간 이름: 11월 진단 · 만들 때 넣은 이름 */
 export const kName = (d: Resp) => d.periods?.find((p) => p.no === d.k)?.name ?? (d.nov ? "11월 진단" : `${d.k}차`);
+/** 화면에서 부르는 이름: 11월 모의고사로 내는 리포트는 온라인 진단으로 읽히지 않게(저장된 이름 · 종이의 글은 그대로) */
+export const novWord = (name: string): string => (name === "11월 진단" ? `11월 ${EV} 리포트` : name);
+export const kTitle = (d: Resp): string => (d.nov ? novWord(kName(d)) : repName(kName(d)));
 /** 회차 글: 이어지면 'a~b', 아니면 'a·b·c'(서버 roundsLabel 과 같음) */
 export const rlOf = (R: number[]) => { const s = [...R].sort((a, b) => a - b); return s.length > 1 && s.every((v, i) => !i || v === s[i - 1] + 1) ? `${s[0]}~${s[s.length - 1]}` : s.join("·"); };
 export const kRounds = (d: Resp, k = d.k) => rlOf(d.periods?.find((p) => p.no === k)?.rounds ?? []); // 회차는 서버가 보낸 기간 목록에서만(기간이 없으면 회차 글도 없음)
@@ -79,7 +82,7 @@ export const kpiCls = (v: number | null, c: number | null) => v == null || c == 
 /** 기록이 없을 때 글(학부모께 가는 종이 — '- -점 · 반 -' 처럼 기호만 겹치지 않게, 총괄 12-29) */
 const NO_REC = "기록 없음";
 /** 숫자 칸(첫 쪽): 값 · 반 평균과의 차이 · 반 평균. avgName = 반 평균 이름 */
-export const kpiBox = (x: Rep["kpi"][number], avgName: string): TemplateResult => html`<span>${x.l}${partTag(x.part)}</span><b class=${x.v == null ? "none" : ""}>${x.v == null ? NO_REC : f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${avgName} ${x.c == null ? "없음" : f1(x.c)}</small>`;
+export const kpiBox = (x: Rep["kpi"][number], avgName: string): TemplateResult => html`<span>${x.l}${partTag(x.part, undefined, "일부 과목")}</span><b class=${x.v == null ? "none" : ""}>${x.v == null ? NO_REC : f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>${avgName} ${x.c == null ? "없음" : f1(x.c)}</small>`;
 /** '학습 태도 · 과제' 표의 칸: 값(글) + '반 n'. 기록이 없으면 '기록 없음', 반 평균이 없으면 반은 빼고 */
 const habitTd = (v: string | null, avg: number | null, o: { more?: string; unit?: string } = {}): TemplateResult => {
   const cls = avg == null ? "" : `반 ${f1(avg)}${o.unit ?? ""}`;
@@ -184,7 +187,7 @@ export function admTable(r: Rep, noCut = false): TemplateResult {
   if (noCut) return noCutLine(`이 기간의 ${EV}`);
   if (!r.rec) return noSchoolLine(`이 기간의 ${EV}`);
   return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>영재학교</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
-    <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part)}</td>
+    <tbody>${rows.map((a) => html`<tr><td><b>${schoolLabel(a.gname)}</b></td>${a.cut == null ? cutNone : html`<td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part, undefined, "일부 과목")}</td>
       <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--p-me);font-weight:800" : "color:var(--p-yellow-1);font-weight:800"}>${lineGap(a.m)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>`}
       <td style="white-space:nowrap">${r.hopeG[0] === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${r.hopeG[1] === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;

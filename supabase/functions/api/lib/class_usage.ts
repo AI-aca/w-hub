@@ -7,10 +7,10 @@ import { ready0060 } from "./class_sci.ts";
 import { hiddenKs, purgedKs } from "./report_trash.ts";
 
 /** 학기에 묶인 것(이름, 수) — 학기를 지우면 함께 사라지는 줄 */
-const TERM_KO: [string, string][] = [["slots", "시간표 시간대"], ["sessions", "시간표 회차"], ["weeks", "진도 주차"], ["mocks", "평가에 넣은 모의고사"], ["review", "복습 점수"], ["carried", "옮겨 온 횟수"], ["periods", "리포트에 넣는 모의고사"], ["sets", "만든 리포트"],
-  ["reports", "리포트 총평"], ["plans", "실행 계획"], ["followups", "조치 기록"], ["cutlines", "커트라인"], ["next", "다음 학기 자리"], ["sends", "발송 기록"], ["sends_gone", "삭제한 리포트의 보낸 기록"], ["syllabus", "수업 계획서"], ["rules", "이 학기 평가 기준"], ["guides", "이 학기 안내 문구 틀"], ["homes", "이 학기 담임"]];
+const TERM_KO: [string, string][] = [["slots", "시간표 시간대"], ["sessions", "시간표 회차"], ["weeks", "진도 주차"], ["mocks", "평가에 넣은 모의고사"], ["review", "복습 점수"], ["carried", "날짜 모르는 지난 기록"], ["periods", "리포트에 넣는 모의고사"], ["sets", "만든 리포트"],
+  ["reports", "리포트 총평"], ["plans", "실행 계획"], ["followups", "조치 기록"], ["cutlines", "커트라인"], ["next", "다음 학기 자리"], ["sends", "보낸 날 기록"], ["sends_gone", "삭제한 리포트의 보낸 날 기록"], ["syllabus", "수업 계획서"], ["rules", "이 학기 평가 기준"], ["guides", "이 학기 안내 문구 틀"], ["homes", "이 학기 담임"]];
 /** 과목에 묶인 것 — 과목을 지우면 함께 사라지는 줄(복습 점수 · 수업 계획서 · 회차별 만점) + 칸 · 진도 · 조치 */
-const SUBJ_KO: [string, string][] = [["curriculum", "진도"], ["cells", "시간표 칸"], ["followups", "조치 기록"], ["review", "복습 점수"], ["carried", "옮겨 온 횟수"], ["syllabus", "수업 계획서"], ["mock_max", "회차별 만점"]];
+const SUBJ_KO: [string, string][] = [["curriculum", "진도"], ["cells", "시간표 칸"], ["followups", "조치 기록"], ["review", "복습 점수"], ["carried", "날짜 모르는 지난 기록"], ["syllabus", "수업 계획서"], ["mock_max", "회차별 만점"]];
 
 export type Usage = { id: number; n: number; text: string };
 const pack = (r: Record<string, unknown>, ko: [string, string][]): Usage => {

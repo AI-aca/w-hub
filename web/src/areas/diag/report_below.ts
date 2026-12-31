@@ -58,7 +58,7 @@ export function below(app: App, key: string): TemplateResult {
     try {
       const x = await api<{ conflict?: boolean }>("diagAttemptSave", { id: a.id, ver: a.ver, values: { class_name: picked } });
       if (x.conflict) toast("그사이 다른 분이 이 응시 기록을 고쳤습니다. 다시 불러온 뒤 고르세요.", "bad");
-      else { toast(`등록 학급을 ${josa(`‘${picked || "없음"}’`, "으로")} 저장했습니다.`, "ok"); hooks.classSaved(a.id, picked, a.ver + 1); }
+      else { toast(`학급을 ${josa(`‘${picked || "없음"}’`, "으로")} 저장했습니다.`, "ok"); hooks.classSaved(a.id, picked, a.ver + 1); }
       if ((R.cls.get(key) ?? picked) === picked) R.cls.delete(key); // 저장하는 동안 다른 학급을 골랐으면 그대로
       reloadViewer();
     } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; redrawViewer(); }
@@ -72,11 +72,11 @@ export function below(app: App, key: string): TemplateResult {
       <div class="seg" role="group" aria-label="인쇄 방향">${[{ k: false, label: "세로" }, { k: true, label: "가로" }].map((o) => html`<button class=${V.land === o.k ? "on" : ""}
         aria-pressed=${V.land === o.k ? "true" : "false"} @click=${() => { V.land = o.k; reloadViewer(); }}>${o.label}</button>`)}</div>
       <label class="diag-inline"><input type="checkbox" data-testid="diag-report-qtable" .checked=${live(V.qtable)} @change=${(e: Event) => { V.qtable = (e.target as HTMLInputElement).checked; reloadViewer(); }}>문항별 정답표 넣기</label>${r.items.length ? nothing : html`<span class="note">영역별 점수만 넣은 기록이라 문항별 정답표가 없습니다.</span>`}</div>
-    <div class="diag-row"><label class="diag-inline"><span class="cf-l">${ed ? "등록 학급" : "비교 학급"}</span>
-      <select class="sel" aria-label=${ed ? "등록 학급" : "비교 학급"} data-testid="diag-report-class" .value=${live(picked)} @change=${(e: Event) => void pick((e.target as HTMLSelectElement).value)}>
+    <div class="diag-row"><label class="diag-inline"><span class="cf-l">학급</span>
+      <select class="sel" aria-label="학급" data-testid="diag-report-class" .value=${live(picked)} @change=${(e: Event) => void pick((e.target as HTMLSelectElement).value)}>
         <option value="">(없음)</option>${opts.map((c) => html`<option value=${c} ?selected=${c === picked}>${c}${c === r.recommend ? " (추천)" : ""}</option>`)}</select></label>
       <span class="note">지금 등록: ${a.class_name || "없음"}${r.recommend ? ` · 추천: ${r.recommend}` : ""}</span>
-      ${ed ? html`<button class="btn sm" data-testid="diag-report-class-save" ?disabled=${R.busy || picked === a.class_name} @click=${() => void saveClass()}>등록 학급 저장</button>` : nothing}</div>
+      ${ed ? html`<button class="btn sm" data-testid="diag-report-class-save" ?disabled=${R.busy || picked === a.class_name} @click=${() => void saveClass()}>학급 저장</button>` : nothing}</div>
     ${ed ? comments(app, key, r) : nothing}
   </div>`;
 }
@@ -115,7 +115,7 @@ function comments(app: App, key: string, r: Rep): TemplateResult {
     if (R.busy) return;
     const want = only ? [only === "overall" ? k("overall", "") : k("section", only)] : [k("overall", ""), ...SECTIONS.map((s) => k("section", s))];
     const cls = R.cls.get(key) ?? r.chosen;
-    if (!(await ask("AI 코멘트 만들기", `${cls ? `‘${cls}’ 학급을 기준으로` : "비교 학급 없이"} 코멘트를 만듭니다. 빈 칸·AI 가 쓴 칸은 새 글로 바꾸고(바꾸기 전 글은 [바뀐 내역]에 남음), 선생님이 쓴 칸은 바꾸지 않고 제안으로 보여 줍니다. 만들까요?`, "만들기"))) return;
+    if (!(await ask("AI 코멘트 만들기", `${cls ? `‘${cls}’ 학급을 기준으로` : "학급을 고르지 않고"} 코멘트를 만듭니다. 빈 칸·AI 가 쓴 칸은 새 글로 바꾸고(바꾸기 전 글은 [바뀐 내역]에 남음), 선생님이 쓴 칸은 바꾸지 않고 제안으로 보여 줍니다. 만들까요?`, "만들기"))) return;
     if (R.busy) return;
     // 실패·일부만 만듦 까닭은 그 칸 아래(한 칸) 또는 [모두 만들기] 옆(모두)에 — 빨강 알림·맨 위 띠 없음(saveOne 과 같은 까닭).
     //   조용히 보내므로 8초 '오래 걸림' 안내가 없다 — 누른 단추가 '만드는 중…'으로 기다림을 보인다

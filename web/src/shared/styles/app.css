@@ -682,7 +682,7 @@ a.ov-go{display:block;color:inherit;text-decoration:none;border-radius:var(--r-s
 a.ov-go:hover{background:var(--tr-hover)} a.ov-go:hover .sj{text-decoration:underline}
 a.ov-go:focus-visible{outline:2px solid var(--edit-line);outline-offset:1px}
 table.t tbody tr.click:hover td:not(:where(:first-child:not([colspan],.inp))){background:var(--tr-hover)}
-/* 다른 화면(홈 할 일)에서 가리켜 연 줄(실전특강 보고·요청 특이사항) */
+/* 다른 화면(홈 할 일)에서 가리켜 연 줄(실전특강 특이사항·요청 특이사항) */
 table.t tbody tr.here td{background:var(--tr-hover)}
 table:is(.t,.g) th .sort-ar{color:var(--brand)}
 table.t:not(.fit-tight) th .sort-ar{display:inline-block;width:0;white-space:pre;word-spacing:-3px;transform:scale(.75);transform-origin:left center} /* 정렬 표시는 폭을 차지하지 않는다 — 누른 머리의 칸만 넓어져 다른 칸이 밀리지 않게(원장님 12-29). 칸 여백이 가장 좁은 표(12px)에서도 칸 안에 들게 조금 작게 그린다 */
@@ -700,7 +700,7 @@ table.t:not(.fit-tight) th .sort-ar{display:inline-block;width:0;white-space:pre
 .loading{padding:var(--sp-6);text-align:center;color:var(--mute)}
 .btn{text-decoration:none}
 /* 수업(주말반) */
-table.g td.click,table.g th.click{cursor:pointer}
+table.g td.click,table:is(.t,.g) th.click{cursor:pointer;user-select:none}
 table.g td.click:hover{background:var(--edit-bg)}
 table.tt td{height:auto;padding:var(--sp-dense) var(--sp-2);vertical-align:top}
 .ttc{display:flex;flex-direction:column;gap:var(--sp-hair);line-height:1.25}

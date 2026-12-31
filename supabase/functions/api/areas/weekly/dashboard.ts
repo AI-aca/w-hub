@@ -251,7 +251,7 @@ export type EvalD = Awaited<ReturnType<typeof evalData>>;
 export async function groupRank(tx: Tx, t: { id: number; course_id: number }, grp: { rank_grp?: string; class_id?: number }, on: string | undefined, pre?: TermPre) {
   const P = pre ?? await termPre(tx, t);
   const cls = grp.rank_grp ? P.world.classes.filter((k) => k.rank_grp === grp.rank_grp) : P.world.classes.filter((k) => k.id === grp.class_id);
-  if (!cls.length) fail("석차 묶음을 고르세요.");
+  if (!cls.length) fail("같이 석차 낼 반을 고르세요.");
   const ds: EvalD[] = [];
   for (const k of cls) ds.push(await evalData(tx, t.id, t.course_id, k.id as number, { on, pre: P }));
   const list = ds.flatMap((d) => d.list);

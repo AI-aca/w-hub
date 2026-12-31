@@ -1,5 +1,5 @@
 // 실전특강 걷기 12-22: (1) 수업 계획서 카드의 '저장 날짜'는 한국 날짜다(서버 시각은 UTC 글 — 앞 10자를 자르면 한국 0~9시 저장이 전날로 보였다).
-//   (2) 설정 › 과정·반의 학부모 안내장 글 · 시간표 › 요일 틀의 운영 원칙을 저장하면 그 화면 머리에 '저장됨'이 뜬다(전에는 진도·계획 몫으로 남아 '쓰면 바로 저장'에 머묾).
+//   (2) 설정 › 과정·반의 학부모 안내장 글 · 시간표 › 요일별 시간표의 운영 원칙을 저장하면 그 화면 머리에 '저장됨'이 뜬다(전에는 진도·계획 몫으로 남아 '쓰면 바로 저장'에 머묾).
 // 자료는 서버 기능으로 넣는다(가상 이름). 파일마다 DB 를 비우고(resetDb) 스스로 만든다. 1707 사진.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -33,7 +33,7 @@ async function owner(page: Page, path: string) {
   await page.goto(`/#/weiz/class/${S.term}/${path}`);
 }
 
-test("준비: 가상 과정 · 학기 · 과목 · 반 · 요일 틀", async ({ request }) => {
+test("준비: 가상 과정 · 학기 · 과목 · 반 · 요일별 시간표", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
   await call(request, "classSetup", { kind: "course", name: "가상 날짜과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;
@@ -68,7 +68,7 @@ test("설정 › 학부모 안내장 글 · 시간표 › 운영 원칙: 저장�
   await owner(page, "setup");
   const box = page.getByLabel("운영 개요", { exact: true });
   await expect(box).toBeVisible(LOAD);
-  await expect(page.locator(".hsave .savest")).toHaveText("쓰면 바로 저장");
+  await expect(page.locator(".hsave .savest")).toHaveText("쓰는 대로 저장됩니다");
   await box.fill("가상 운영 개요: 토요일 한 교시");
   await box.press("Tab");
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);

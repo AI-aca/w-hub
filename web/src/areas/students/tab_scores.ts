@@ -5,7 +5,7 @@
 // 줄 누르기는 학생 목록에만 둔다(총괄 msg_cf40a2eaba08 1 — 학생 한 명 화면의 두 탭도 시험 칸을 글 링크로).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { examOrder, examShort, f1, stat } from "../../shared/core/naesin_calc";
-import { f1 as mf1, fp } from "../../shared/core/mock_calc"; // 모의고사 점수·백분위는 순위별 정리와 같은 함수(점수 소수 한 자리 · 백분위 = 석차 ÷ 응시자 수 %)
+import { convGap, f1 as mf1, fp } from "../../shared/core/mock_calc"; // 모의고사 점수·백분위는 순위별 정리와 같은 함수(점수 소수 한 자리 · 백분위 = 석차 ÷ 응시자 수 %)
 import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { type Col, table, type TableState } from "../../shared/ui/table";
@@ -21,13 +21,13 @@ function mockCard(app: App, m: NonNullable<Scores["mock"]>): TemplateResult {
   const lines: MockLine[] = m.exams.map((ex) => ({ ex, r: m.rows.find((r) => r.exam_id === ex.id) }));
   const cols: Col<MockLine>[] = [
     { key: "date", label: "시행일", value: (l) => l.ex.date, cell: (l) => nw(ymd(l.ex.date)) },
-    { key: "exam", label: "시험", left: true, value: (l) => l.ex.school_year * 100 + l.ex.round, cell: (l) => html`<a class="lnk" href=${href(app.ws, "mock", String(l.ex.id), "input")}><span class="nw">${l.ex.school_year}학년도 ${l.ex.round}차</span> ${l.ex.title}</a>${l.ex.in_mock_total ? nothing : html` <span class="chip">모의 종합 반영 안 함</span>`}` },
+    { key: "exam", label: "시험", left: true, value: (l) => l.ex.school_year * 100 + l.ex.round, cell: (l) => html`<a class="lnk" href=${href(app.ws, "mock", String(l.ex.id), "input")}><span class="nw">${l.ex.school_year}학년도 ${l.ex.round}차</span> ${l.ex.title}</a>${l.ex.in_mock_total ? nothing : html` <span class="chip">모의 평균에서 뺀 시험</span>`}` },
     { key: "mt", label: "수학", num: true, high: true, value: (l) => l.r?.mt ?? null, cell: (l) => mf1(l.r?.mt) },
     { key: "st", label: "과학", num: true, high: true, value: (l) => l.r?.st ?? null, cell: (l) => mf1(l.r?.st) },
     { key: "tot", label: "총점", num: true, high: true, value: (l) => l.r?.tot ?? null, cell: (l) => mf1(l.r?.tot) },
-    { key: "conv", label: "환산 점수", num: true, high: true, value: (l) => l.r?.conv ?? null, cell: (l) => mf1(l.r?.conv) },
-    { key: "rank", label: "석차", num: true, value: (l) => l.r?.rank ?? null, cell: (l) => (l.r?.rank == null ? "-" : nw(`${l.r.rank} / ${l.ex.n}`)) },
-    { key: "pct", label: "백분위", num: true, value: (l) => l.r?.pct ?? null, cell: (l) => fp(l.r?.pct) },
+    { key: "conv", label: "환산 총점", num: true, high: true, value: (l) => l.r?.conv ?? null, cell: (l) => mf1(l.r?.conv) },
+    { key: "rank", label: "환산 석차", num: true, value: (l) => l.r?.rank ?? null, cell: (l) => (l.r?.rank == null ? convGap(l.r, "-") : nw(`${l.r.rank} / ${l.ex.n}`)) },
+    { key: "pct", label: "상위 %", num: true, value: (l) => l.r?.pct ?? null, cell: (l) => fp(l.r?.pct, convGap(l.r, "-")) },
   ];
   return html`<div class="card" data-testid="stu-mock"><div class="ch"><h3>모의고사</h3></div><div class="cb">
     ${table(lines, cols, T.mock, { redraw: app.redraw, empty: "아직 모의고사 기록이 없습니다." })}
@@ -66,7 +66,7 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
     const st = stat(mine);
     return html`<li><b>${sj}</b> <span class="note">평균 ${num(st.avg)} · ${scored(mine)}회</span><br>
       ${mine.map((r, i) => html`${i ? " → " : ""}<span class="nw">${examShort(r.school_year, r.semester, r.period)}${r.detail_subject ? ` ${r.detail_subject}` : ""} ${scoreText(r)}</span>`)}
-      <a class="lnk stu-trend" href=${toTrend(app, mine[mine.length - 1])}>학생별 추이</a></li>`;
+      <a class="lnk stu-trend" href=${toTrend(app, mine[mine.length - 1])}>학생별 점수 변화</a></li>`;
   });
   const cols: Col<NaesinRow>[] = [
     { key: "exam", label: "시험", left: true, value: ord, cell: (r) => html`<a class="lnk" href=${toInput(app, r)}>${nw(examShort(r.school_year, r.semester, r.period))}</a>` },
@@ -76,14 +76,15 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
     { key: "school", label: "학교", left: true, value: (r) => r.school_name, cell: (r) => nw(r.school_name) },
     { key: "grade", label: "학년", value: (r) => `${r.level}${r.grade}`, cell: (r) => nw(`${r.level}${r.grade}`) },
     { key: "score", label: "점수", num: true, high: true, value: (r) => r.score, cell: scoreText },
-    { key: "ach", label: "성취도·등급", value: (r) => [r.achievement, r.rank_grade].filter(Boolean).join(" · ") },
-    { key: "teacher", label: "담당", value: (r) => r.teacher_name },
+    { key: "ach", label: "성취도", value: (r) => r.achievement || null, cell: (r) => r.achievement || "-" },
+    { key: "rg", label: "등급", value: (r) => r.rank_grade || null, cell: (r) => r.rank_grade || "-" },
+    { key: "teacher", label: "담당 선생님", value: (r) => r.teacher_name },
   ];
   return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3></div><div class="cb">
     ${kpiGrid([
-      { k: "기록한 시험", v: `${exams(rows)}회`, s: all.n !== all.all ? `점수 있는 시험 ${scored(rows)}회` : undefined },
-      { k: "평균 점수", v: num(all.avg) },
-      { k: "최고 점수", v: num(all.max) },
+      { k: "본 시험", v: `${exams(rows)}번`, s: all.n !== all.all ? `점수 넣은 시험 ${scored(rows)}번` : undefined },
+      { k: "모든 과목 평균", v: num(all.avg) },
+      { k: "가장 높은 점수", v: num(all.max) },
       { k: "최근 시험", v: scoreText(last), s: dt(`${examShort(last.school_year, last.semester, last.period)} · ${last.subject}${last.detail_subject ? ` ${last.detail_subject}` : ""}`) },
     ])}
     <ul class="stu-trends">${trend}</ul>

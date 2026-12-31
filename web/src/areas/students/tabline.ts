@@ -10,7 +10,7 @@ export type TabKey = "info" | "mock" | "naesin" | "diag" | "class" | "record" | 
 export const ADM: readonly TabKey[] = ["record", "essay", "interview", "apply"];
 const UNSET = "지원학교 미정";
 
-/** 탭 한 칸의 한 줄: dim = 흐리게(기록 없음·대상 아님), line = 보일 글(없으면 "") */
+/** 탭 한 칸의 한 줄: dim = 흐리게(기록 없음 · 생기부 진단만 · 참고용 학생), line = 보일 글(없으면 "") */
 export interface TabLine { hidden: boolean; dim: boolean; line: string }
 
 /** 저장 시각(서버는 UTC 시각 글) → 한국 날짜 "월.일". 글을 앞에서 자르면 한국 아침 9시 전에 한 일이 전날로 보였다(작업공간 B 걷기에서 찾음 — 화면 다른 곳은 12-22, 탭은 12.21) */
@@ -51,7 +51,7 @@ export function tabLine(app: App, sum: TabSummary | undefined, key: TabKey): Tab
   }
   const a = sum.admission;
   if (!a) return { hidden: true, dim: false, line: "" };
-  if (!a.registered || !a.tracks.length) return none("대상 아님");
+  if (!a.registered || !a.tracks.length) return none("입시 명단에 없음");
   const ts = a.tracks; // 입시 학년도 늦은 차례(서버)
   if (key === "record") {
     const t = ts.find((x) => x.diag_at || x.files > 0);
@@ -59,7 +59,7 @@ export function tabLine(app: App, sum: TabSummary | undefined, key: TabKey): Tab
     return ok(t.diag_at ? `진단 ${md(t.diag_at)}` : `파일 ${t.files}개 · 진단 전`);
   }
   const mine = ts.filter((t) => !recOnly(app, t, key));
-  if (!mine.length) return none("대상 아님");
+  if (!mine.length) return none(ts.some((t) => app.ws !== "yonsei" && t.work_manage === false) ? "생기부 진단만" : "참고용 학생");
   if (key === "essay") {
     const t = mine.find(hasEssay);
     if (!t) return none("기록 없음");

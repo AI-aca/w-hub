@@ -38,7 +38,7 @@ async function saveWork(tx: Tx, ws: string, t: TrackRow, by: string, b: Record<s
   onlyWeizAdm(ws);
   if (typeof b.work_manage !== "boolean") fail("입시 관리를 켤지 끌지 고르세요.");
   const on = b.work_manage as boolean;
-  if (t.status !== "active" || t.student_status !== "active") fail("입시를 끝낸(또는 보관한) 학생은 구분을 바꿀 수 없습니다. 다시 관리한 뒤 바꾸세요.", 409, "done");
+  if (t.status !== "active" || t.student_status !== "active") fail("입시를 끝냈거나 명단에서 뺀 학생은 구분을 바꿀 수 없습니다. 다시 관리한 뒤 바꾸세요.", 409, "done");
   const [cur] = await tx`select work_manage, ver from admission.profiles where track_id = ${t.id} for update`;
   const was = cur ? cur.work_manage as boolean : true;
   if (was === on) { sameVer(cur?.ver ?? 0, b.ver); return { ok: true, unchanged: true, ver: Number(cur?.ver ?? 0), work_manage: on }; }
@@ -137,7 +137,7 @@ export default [
       const t = await trackOf(tx, ws, access!, b.track_id);
       sameVer(t.ver, b.track_ver);
       const hide = b.hidden === true, status = hide ? "done" : "active";
-      if (!hide && t.student_status !== "active") fail("[학생]에서 보관한 학생입니다. 학생 화면에서 먼저 되살려 주세요.");
+      if (!hide && t.student_status !== "active") fail("명단에서 뺀 학생입니다. 학생 화면에서 먼저 [명단에 다시 넣기]를 누르세요.");
       if (t.status === status) return { ok: true, track_ver: t.ver, links_closed: 0 };
       const [r] = await tx`update people.student_tracks set status = ${status}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${t.id} returning ver`;
       // 링크는 학생 단위 — 학생 잠금을 잡은 뒤 다른 active 학년도를 확인해 복수 트랙 동시 끝냄 Write Skew 를 막는다

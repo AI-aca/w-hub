@@ -6,7 +6,6 @@
 //   같은 메뉴끼리는 서버가 준 차례 그대로.
 // 내 권한 목록은 오른쪽 위 내 계정 메뉴로 옮겼다(myperm.ts, 화면_기준 1-9).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { REC_ACT } from "../../shared/core/rec_words";
 import { api, saveCount } from "../../shared/core/api";
 import { menuRank } from "../../shared/core/menu";
 import { dt, hm, mdw, ymd } from "../../shared/ui/ui";
@@ -149,18 +148,16 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
 }
 
 /** 할 일 묶음의 세는 말 = 같은 것을 센 위 카드와 같게(승인 대기 계정 n개 · 집중관리·진단 전 학생 n명, 나머지 건) */
-const TODO_UNIT: Record<string, string> = { pending: "개", weekly_focus: "명", admission: "명", class_todo: "개" };
-/** 할 일 줄 끝 글자(누르면 하는 일 — 줄 전체가 그 화면으로 가는 링크, 항목 117 15번) */
-const DO: Record<string, string> = { pending: "승인", weekly_missing: "입력", weekly_alerts: "대응", weekly_focus: "조치", admission: REC_ACT.diag, adm_essay: "첨삭", adm_iq: "확인", adm_pass: "입력", board: "답하기", ai_fail: "다시 하기", class_todo: "정하기" };
+const TODO_UNIT: Record<string, string> = { pending: "개", weekly_missing: "개", weekly_focus: "명", adm_essay: "명", adm_iq: "명", adm_pass: "명", admission: "명", class_todo: "개" };
 
 /** 입시 묶음 줄의 덧글: 묶음 이름이 이미 입시 메뉴 이름이라 앞의 '입시'를 되풀이하지 않는다 — 뒤의 상태('최종 합불 미입력')가 말줄임으로 잘리지 않게(본문 폭을 맞춘 뒤, 요구 1) */
 const subOf = (key: string, sub: string): string => (key.startsWith("adm") ? sub.replace(/^입시 (?=\d{4}학년도)/, "") : sub);
-/** 급한 정도(원장님 12-19 '현대적이고 깔끔한 대시보드' — 묶음마다 건수·급한 정도가 한눈에): 학생·계정이 기다리는 일 = 급함, 이번 주 기록 = 이번 주, 나머지 = 차례대로 */
-const URG: Record<string, [number, string, string]> = { weekly_alerts: [0, "bad", "급함"], weekly_focus: [0, "bad", "급함"], pending: [0, "bad", "급함"], weekly_missing: [1, "warn", "이번 주"], ai_fail: [1, "warn", "실패"] };
-/** 그 자리에서 펼친 묶음(실패한 AI 작업 — 여러 화면의 것이라 '모두 보기'로 갈 목록이 없음). 홈에 다시 들어오면 접힌 채 */
+/** 급한 정도(원장님 12-19 '현대적이고 깔끔한 대시보드' — 묶음마다 건수·급한 정도가 한눈에): 학생·계정이 기다리는 일 = 급함, 이번 주 기록 = 이번 주, 나머지 = 천천히 */
+const URG: Record<string, [number, string, string]> = { weekly_alerts: [0, "bad", "급함"], weekly_focus: [0, "bad", "급함"], pending: [0, "bad", "급함"], weekly_missing: [1, "warn", "이번 주"], ai_fail: [1, "warn", "이번 주"] };
+/** 그 자리에서 펼친 묶음(AI가 못 끝낸 일 — 여러 화면의 것이라 '모두 보기'로 갈 목록이 없음). 홈에 다시 들어오면 접힌 채 */
 const AI_OPEN = new Set<string>();
-const urg = (t: Todo): [number, string, string] => { const [n, tone, w] = URG[t.key] ?? [2, "info", "차례대로"]; return [n, tone, t.word ?? w]; };
-/** 실패한 AI 작업의 [더 보기]·[접기](그 자리에서 펼침). over = 서버가 준 줄보다 더 있는 수 */
+const urg = (t: Todo): [number, string, string] => { const [n, tone, w] = URG[t.key] ?? [2, "info", "천천히"]; return [n, tone, t.word ?? w]; };
+/** AI가 못 끝낸 일의 [더 보기]·[접기](그 자리에서 펼침). over = 서버가 준 줄보다 더 있는 수 */
 function aiMore(app: App, id: string, opened: boolean, hid: number, over: number): TemplateResult | typeof nothing {
   const set = (on: boolean) => { if (on) AI_OPEN.add(id); else AI_OPEN.delete(id); app.redraw(); };
   if (hid > 0) return html`<button class="ht-more lnk" aria-expanded="false" @click=${() => set(true)}>더 보기 (${(hid + over).toLocaleString()}건)</button>`;
@@ -176,12 +173,12 @@ function todoGroup(app: App, t: Todo): TemplateResult {
   // data-more = 그 묶음 전체 목록 주소('모두 보기'가 가는 곳 — 링크는 다 못 보인 줄이 있을 때만 보이므로 시험이 늘 같은 표시로 찾게, 총괄 공통 규칙 12-20 (3))
   return html`<section class="ht-g" data-u=${tone} data-key=${t.key} data-more=${goHref(app.ws, t.more, H.center)} aria-label=${t.title}>
     <div class="ht-h"><span class="ht-u">${word}</span><h4>${t.title}</h4><span class="ht-n"><b>${t.total.toLocaleString()}</b>${unit}</span></div>
-    <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span title=${i.sub}>${dt(subOf(t.key, i.sub))}</span><em class="ht-go lnk">${t.view ? "보기" : DO[t.key] ?? "열기"}</em></a></li>`)}</ul>
+    <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span title=${i.sub}>${dt(subOf(t.key, i.sub))}</span><em class="ht-go lnk">가기</em></a></li>`)}</ul>
     ${here ? aiMore(app, id, opened, t.items.length - shown, t.total - t.items.length) : rest > 0 ? html`<a class="ht-more lnk" href=${goHref(app.ws, t.more, H.center)}>모두 보기 (${rest.toLocaleString()}${unit} 더)</a>` : nothing}
   </section>`;
 }
 
-/** 할 일 = 이 계정이 실제로 할 수 있는 일만. 보기 권한뿐인 묶음(view)은 아래 '현황(보기만)'으로 내린다 — 숫자·갈 곳은 그대로(H3 총괄 결정) */
+/** 할 일 = 이 계정이 실제로 할 수 있는 일만. 보기 권한뿐인 묶음(view)은 아래 '다른 분이 할 일(보기만)'로 내린다 — 숫자·갈 곳은 그대로(H3 총괄 결정) */
 function todosPart(app: App, todos: Todo[]): TemplateResult {
   const doing = todos.filter((t) => !t.view), seeing = todos.filter((t) => t.view);
   // 묶음을 단(묶음 수, 많아야 3)에 나눠 담는다: 급한 것·큰 묶음부터 지금 가장 낮은 단에(줄 수로 높이를 셈) — 단 높이가 고르게(항목 117 14번)
@@ -200,11 +197,11 @@ function todosPart(app: App, todos: Todo[]): TemplateResult {
   };
   const n = doing.reduce((a, t) => a + t.total, 0);
   // 머리(지금 바로 할 일)는 칸 밖 따로 — 두 칸 짜임에서 오른쪽 이어서 하기 칸 위 끝이 묶음 상자 위 끝과 맞게(총괄 12-19 H2)
-  return html`<div class="ht-head"><h3>지금 바로 할 일</h3>${doing.length ? html`<span class="ht-sum">${doing.length}묶음 · ${n.toLocaleString()}건</span>` : nothing}</div>
+  return html`<div class="ht-head"><h3>지금 바로 할 일</h3>${doing.length ? html`<span class="ht-sum">모두 ${n.toLocaleString()}건</span>` : nothing}</div>
   <div class="home-todo">
     ${doing.length ? grid(doing, "지금 바로 할 일") : html`<div class="cb home-none">지금 할 일이 없습니다.</div>`}
-    ${seeing.length ? html`<div class="ch ht-view"><h3>현황(보기만)</h3><span class="note">열람 권한 — 눌러서 봅니다</span></div>
-      ${grid(seeing, "현황(보기만)")}` : nothing}
+    ${seeing.length ? html`<div class="ch ht-view"><h3>다른 분이 할 일(보기만)</h3></div>
+      ${grid(seeing, "다른 분이 할 일(보기만)")}` : nothing}
   </div>`;
 }
 

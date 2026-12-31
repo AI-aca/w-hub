@@ -164,7 +164,7 @@ test.describe("화면", () => {
     await expect(page.getByRole("table", { name: "문항 입력 표" })).toBeVisible();
     const box = page.getByRole("dialog", { name: "엑셀로 올리기" }), chip = page.locator(".main .head .chip").filter({ hasText: "문항" }), ask = page.getByRole("dialog", { name: "빠지는 줄이 있습니다" });
     const up = async (rows: string[][]) => {
-      const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".head").getByRole("button", { name: "엑셀 올리기" }).click()]);
+      const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".head").getByRole("button", { name: "엑셀로 넣기" }).click()]);
       await fc.setFiles({ name: "가상문항.xlsx", mimeType: XLSX, buffer: Buffer.from(xlsxBytes([{ name: "문항", rows }])) });
       await expect(box).toContainText("총평");
       await page.waitForTimeout(400);
