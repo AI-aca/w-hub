@@ -275,8 +275,15 @@ Deno.test({ name: "칸 기록과 되돌리기(입력부터 · 보존용 기록�
 Deno.test({ name: "학년·응시자 빼기, 시험 종류는 응시 줄이 있으면 못 바꿈(트리거)", ...opts, fn: async () => {
   const g = ok200(await W(T.ed, "mockGet", { id: I.e })), 라 = taker(g, "라");
   eq(ok200(await W(T.ed, "mockTakerSave", { id: I.e, attempt_id: 라.id, ver: 라.ver, grade: "중1" })).grade, "중1");
+  eq(ok200(await W(T.ed, "mockTakerSave", { id: I.e, attempt_id: 라.id, ver: 라.ver + 1, grade: "중3" })).grade, "중3");
+  // 바뀐 내역의 앞 학년: 새 기록은 적힌 값 · 앞 학년이 없는 옛 기록은 바로 앞 기록에서
+  const hist = async () => ok200(await W(T.ed, "mockLog", { id: I.e, v: 2, kind: "taker", attempt_id: 라.id })).rows.filter((x: J) => x.kind === "grade").slice(0, 2).map((x: J) => [x.before, x.after]);
+  const want = [["중1", "중3"], [라.grade || null, "중1"]];
+  eq(await hist(), want);
+  await sql`update assess.attempt_log set before = null where assessment_id = ${I.e} and attempt_id = ${라.id} and field = 'grade'`;
+  eq((await hist())[0], want[0], "옛 기록");
   eq((await W(T.ed, "mockTakerSave", { id: I.e, attempt_id: 라.id, ver: 라.ver, grade: "중2" })).status, 409);
-  eq((await W(T.ed, "mockTakerSave", { id: I.e, attempt_id: 라.id, ver: 라.ver + 1, grade: "고1" })).status, 400);
+  eq((await W(T.ed, "mockTakerSave", { id: I.e, attempt_id: 라.id, ver: 라.ver + 2, grade: "고1" })).status, 400);
   eq((await W(T.ed, "mockTakerDelete", { id: I.e, attempt_id: I.keep })).status, 403, "보존용 기록 빼기는 관리만");
   eq(ok200(await W(T.ed, "mockTakerDelete", { id: I.e, attempt_id: 라.id })).takers.length, 4);
   await rejects(sql`update assess.assessments set kind = 'naesin' where id = ${I.e}`, /종류를 바꿀 수 없습니다/);

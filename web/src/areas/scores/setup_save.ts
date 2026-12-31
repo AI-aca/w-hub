@@ -142,8 +142,8 @@ export async function saveSetup(app: App, kind: Kind, row: number, field: string
   if (!M.sheet) return;
   const key = sKey(kind, row, field), before = cur(kind, row, field), kept = SK.take(key), seen = SD.from(key); // seen = 쓰기 시작할 때 보이던 글
   const from = kept ? kept.before : seen === undefined || seen === txt(before) ? before : toValue(kind, field, seen);
-  CARRY.drop(key);
-  const bad = kind === "item" && field === "no" && !ITEM_NO.test(raw.trim()) ? "문항번호는 1 또는 1-1 꼴입니다"
+  CARRY.drop(key); const it = kind === "item" && field === "max" && raw.trim() === "" ? itemOf(row) : null; // 빈 배점은 서버가 0점으로 읽는다 — 든 점수가 모두 0점으로 깎이는 물음이 뜨지 않게 보내지 않는다
+  const bad = it && scored(it.sb, it.i) ? "이미 점수가 들어간 문항이라 배점을 비울 수 없습니다. 배점을 숫자로 넣어 주세요" : kind === "item" && field === "no" && !ITEM_NO.test(raw.trim()) ? "문항번호는 1 또는 1-1 꼴입니다"
     : (field === "max" || field === "math" || field === "sci" || field === "school_year" || field === "round") && raw.trim() !== "" && !Number.isFinite(Number(raw)) ? "숫자가 아닙니다"
     : kind === "exam" && field.startsWith("conv.") && !ratioOk(raw) ? "환산 비율은 1.2 나 2/3 처럼 0 보다 큰 수로 입력하세요(0 으로 나누기 · 0 · 음수 · 글자는 안 됨)" : "";
   if (bad) { SD.drop(key); toast(`${label}: ${bad}. 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
@@ -200,7 +200,7 @@ export const labelOfCell = (kind: Kind, field: string, rowLabel = ""): string =>
 /** 줄인 배점보다 큰 점수가 있을 때(옛 화면과 같은 물음): 누구의 몇 점인지 보이고 [만점으로 맞추고 저장] · [취소]. 본 목록(cap)을 같이 보내 그사이 달라졌으면 서버가 새 목록을 다시 준다 */
 async function overAsk(q: Q, over: Over[]): Promise<void> {
   const list = over.slice(0, 12).map((o) => `${o.who} ${o.score}점`).join(", ") + (over.length > 12 ? ` … 외 ${over.length - 12}명` : "");
-  const yes = await ask("배점보다 큰 점수", `${q.label}을 ${q.raw.trim()}점으로 줄이면 이미 넣은 점수 ${over.length}개가 배점을 넘습니다: ${list}. 이 점수를 만점(${q.raw.trim()}점)으로 맞추고 저장할까요? 맞춘 점수는 [바뀐 내역]에 남습니다.`, "만점으로 맞추고 저장");
+  const yes = await ask("배점보다 큰 점수", `${q.label}을 ${q.raw.trim() || 0}점으로 줄이면 이미 넣은 점수 ${over.length}개가 배점을 넘습니다: ${list}. 이 점수를 만점(${q.raw.trim() || 0}점)으로 맞추고 저장할까요? 맞춘 점수는 [바뀐 내역]에 남습니다.`, "만점으로 맞추고 저장");
   if (yes && M.id === q.exam) { await sendSetup({ ...q, cap: over, fails: 0 }); if (!RQ.has(q.key) && cur("item", q.row, "max") === Number(q.raw)) { toast(`점수 ${over.length}개를 만점으로 맞추고 저장했습니다.`, "ok"); await syncSheet(q.app, M.id); } }
 }
 

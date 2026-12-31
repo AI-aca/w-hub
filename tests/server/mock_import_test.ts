@@ -457,6 +457,11 @@ Deno.test({ name: "만든 직후 알림: 환산 만점 · 영역이 빈 문항 �
   const off = { math: [{ no: "1", area: "확률", max: 10 }, { no: "2", area: "확률", max: 10 }, { no: "3", area: "대수", max: 10 }], sci: items.sci };
   const bad = ok200(await W(T["imp-adm"], "mockImportCheck", { ...b, round: 4, items: off }));
   eq(bad.errors, ["수학 문항 2개의 영역이 영역 목록에 없습니다: 1번 '확률', 2번 '확률'."]);
+  // W-HUB 에서 내보낸 엑셀은 그 시험의 영역 목록을 같이 보낸다(tool.ts) → 새 시험도 그 영역으로
+  const own = { ...b, round: 5, items: off, areas: { math: ["확률", "대수"], sci: ["물리"] } }, oc = ok200(await W(T["imp-adm"], "mockImportCheck", own));
+  eq(oc.errors, []);
+  const og = ok200(await W(T.owner, "mockGet", { id: ok200(await W(T["imp-adm"], "mockImport", { ...own, expect: expectOf(oc) })).exam_id }));
+  eq([og.exam.areas, og.items.math.map((x: J) => x.area)], [{ math: ["확률", "대수"], sci: ["물리"] }, ["확률", "확률", "대수"]]);
   const add = await W(T["imp-ed"], "mockItemAdd", { id: blank.id, subject: "math", items: off.math });
   eq([add.status, add.json.error], [400, bad.errors[0]], "문항 줄 더하기도 같은 글");
 }});

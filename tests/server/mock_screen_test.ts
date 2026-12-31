@@ -717,6 +717,25 @@ Deno.test({ name: "검수 K5wP 낮음-2: 홈 '이어서 하기' — 시험 만�
   eq(await top(), { did: "성적 입력", id }, "점수 칸은 지금처럼 '성적 입력'");
 }});
 
+Deno.test({ name: "과목 되돌리기: 손으로 친 바로 뒤에 붙여넣거나 되돌려도 그 바로 앞으로 갈 수 있음(한 번이 한 줄)", ...opts, fn: async () => {
+  const e = ok200(await W(T.adm, "mockCreate", { school_year: 2047, round: 1, title: "바로 앞으로" })).id as number;
+  const m = (ok200(await W(T.adm, "mockItemAdd", { id: e, subject: "math", items: [1, 2].map((n) => ({ no: String(n), area: "대수", max: 10 })) })).items as J[]).map((x) => x.id as number);
+  ok200(await W(T.ed, "mockTakerAdd", { id: e, student_ids: [S.가] }));
+  const a = taker(await get("adm", e), "가").id as number, now = async () => taker(await get("adm", e), "가").m;
+  for (const [i, v] of [[0, 3], [1, 4]]) ok200(await W(T.ed, "mockCell", { id: e, attempt_id: a, item_id: m[i], value: v, from: null }));
+  ok200(await W(T.ed, "mockPaste", { id: e, cells: [{ attempt_id: a, item_id: m[0], value: "8", from: 3 }, { attempt_id: a, item_id: m[1], value: "9", from: 4 }] }));
+  const points = async () => ok200(await W(T.ed, "mockLog", { id: e, restore: "points", subj: "math" })).rows as J[];
+  const go = async (log_id: unknown) => { const sig = ok200(await W(T.ed, "mockLog", { id: e, restore: "preview", subj: "math", log_id })).sig; ok200(await W(T.ed, "mockRevert", { id: e, subj: "math", log_id, sig })); };
+  const p = await points();
+  eq(p.map((r) => [r.by, r.cells]), [["paste", 2], ["", 2]], "붙여넣기는 따로 한 줄");
+  await go(p[1].id); eq(await now(), [3, 4], "잘못 붙여넣기 바로 앞으로");
+  const q = await points();
+  eq(q.map((r) => [r.by, r.cells]), [["revert", 2], ["paste", 2], ["", 2]]);
+  await go(q[1].id); eq(await now(), [8, 9], "되돌린 것을 바로 다시 되돌림");
+  ok200(await W(T.ed, "mockCell", { id: e, attempt_id: a, item_id: m[0], value: 1, from: 8 })); ok200(await W(T.ed, "mockCell", { id: e, attempt_id: a, item_id: m[1], value: 2, from: 9 }));
+  eq((await points()).map((r) => [r.by, r.cells]), [["", 2], ["revert", 2], ["revert", 2], ["paste", 2], ["", 2]], "이어 친 둘은 한 줄");
+}});
+
 // 한 과목을 고른 시점으로 되돌리기(옛 '저장 기록' 되돌리기): 시점 목록 → 미리 보기 → 되돌리기. 다른 과목은 그대로, 삭제한 응시자는 점수와 함께, 다시 되돌리기도 됨.
 Deno.test({ name: "과목 되돌리기: 시점 목록·미리 보기·다른 분 칸·삭제한 응시자·배점보다 큰 점수·그사이 바뀜·권한·동시", ...opts, fn: async () => {
   const e = ok200(await W(T.adm, "mockCreate", { school_year: 2048, round: 1, title: "과목 되돌리기" })).id as number;

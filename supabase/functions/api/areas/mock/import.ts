@@ -13,7 +13,7 @@ import { Fail, fail, str, strIn } from "../../lib/util.ts";
 import { checkScore, type Num, R9 } from "../../lib/mock_calc.ts";
 import { areasOf, bump, convOf, DEF_AREAS, examOf, type Item, loadSheet, SUBJ, type Subj, SUBJ_KO, defaultTitle, takerGrades } from "../../lib/mock_data.ts";
 import { dupRound, ensureSections, type ItemIn, itemsIn, lockRound, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
-import { setLog } from "../../lib/mock_setup.ts";
+import { areasIn, setLog } from "../../lib/mock_setup.ts";
 import { tell, tellLines } from "../../lib/mock_tell.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { type Findable, isNamed, splitTag } from "../../lib/name_find.ts";
@@ -56,7 +56,7 @@ interface CenterHit { text: string; id: number; name: string; kind: string; n: n
 interface Target { row: Row; center_id: number; student_id: string | null; taker: string }
 interface Plan {
   year: number; round: number; title: string; exists: boolean; examId: number; ver: number; revs: Record<Subj, number>;
-  items: Record<Subj, ItemIn[]>; setItems: Subj[]; cutoffs: { name: string; math: Num; sci: Num }[]; subj: Subj[]; center: string;
+  areas: Record<Subj, string[]>; items: Record<Subj, ItemIn[]>; setItems: Subj[]; cutoffs: { name: string; math: Num; sci: Num }[]; subj: Subj[]; center: string;
   targets: Target[]; centers: CenterHit[]; cells: number; changes: { t: Target; s: Subj; i: number; before: Num; after: Num }[];
   keepN: number; regN: number; newTakers: number; untouched: number; blankKept: number; errors: string[]; notes: string[]; /** 넣은 뒤에도 알릴 글(환산 만점 · 영역이 빈 문항) */ about: string[]; rounded: Rounded[];
 }
@@ -71,7 +71,8 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   const [ex] = await tx`select id::int as id from assess.assessments where workspace_id = ${ws} and kind = 'mock' and status = 'active' and school_year = ${year} and round = ${round}`;
   const e = ex ? await examOf(tx, ws, ex.id, lock) : null;
   const its = (body.items ?? {}) as Record<string, unknown>;
-  const areas = { math: e ? areasOf(e, "math") : DEF_AREAS.math, sci: e ? areasOf(e, "sci") : DEF_AREAS.sci };
+  const own = (body.areas ?? {}) as Record<string, unknown>; // 새 시험의 영역 목록: W-HUB 에서 내보낸 엑셀이면 그 시험의 영역 이름(tool.ts), 없으면 처음 값
+  const areas = { math: e ? areasOf(e, "math") : own.math ? areasIn(own.math, "math") : DEF_AREAS.math, sci: e ? areasOf(e, "sci") : own.sci ? areasIn(own.sci, "sci") : DEF_AREAS.sci };
   const items = { math: itemsIn(its.math, areas.math, "math"), sci: itemsIn(its.sci, areas.sci, "sci") };
   const cutsRaw = (Array.isArray(body.cutoffs) ? body.cutoffs : []) as Record<string, unknown>[];
   const cutoffs = cutsRaw.map((c) => ({ name: strIn(c?.name, 60, "커트라인 이름은"), math: numOrNull(c?.math, "커트라인 수학"), sci: numOrNull(c?.sci, "커트라인 과학") })).filter((c) => c.name);
@@ -211,7 +212,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   if (blankKept) notes.push(`파일의 빈칸 ${blankKept}칸은 이미 있는 점수를 비우지 않고 그대로 둡니다(비우려면 성적 입력 화면에서).`);
   const keepN = targets.filter((t) => !t.student_id).length;
   if (keepN) notes.push(`과거 자료용 센터 줄 ${keepN}줄은 성적 보존용 기록으로 넣습니다(학생 명부·구분에는 넣지 않음).`);
-  return { year, round, title, exists: !!e, examId, ver, revs, items, setItems, cutoffs, subj, center, targets, centers, cells, changes,
+  return { year, round, title, exists: !!e, examId, ver, revs, areas, items, setItems, cutoffs, subj, center, targets, centers, cells, changes,
     keepN, regN: targets.length - keepN, newTakers, untouched, blankKept, errors, notes, about,
     rounded: near.filter((x) => subj.includes(x.subj) && (!center || x.center === center)) };
 }
@@ -251,7 +252,7 @@ export default [
       let examId = p.examId;
       if (!p.exists) {
         await dupRound(tx, ws, p.year, p.round);
-        const config = { conv: NEW_CONV, memo: "", areas: DEF_AREAS };
+        const config = { conv: NEW_CONV, memo: "", areas: p.areas };
         const [e] = await tx`insert into assess.assessments (workspace_id, kind, school_year, round, title, config, created_by, updated_by)
                              values (${ws}, 'mock', ${p.year}, ${p.round}, ${p.title}, ${tx.json(config as never)}, ${me.email}, ${me.email})
                              on conflict do nothing returning id::int as id`;

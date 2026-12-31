@@ -21,6 +21,8 @@ import { bumpExam, MAX_ITEMS, sameNum } from "./mock_setup.ts";
 
 /** 한 번에 보여 주는 시점 수 · 확인 창에 적어 주는 칸 수 */
 const POINTS = 30, SHOW = 300;
+/** 한 번에 여러 칸을 바꾸는 기록 */
+const BULK = ["paste", "import", "revert"];
 const subjOf = (v: unknown): Subj => (v === "math" || v === "sci" ? v : fail("과목(수학·과학)을 고르세요."));
 
 interface Cell { a: number; i: number; who: string; no: string; now: number | null; to: number | null; by_name: string; email: string; other: boolean }
@@ -118,19 +120,22 @@ async function planOf(tx: Tx, ws: string, e: Exam, key: Subj, pivot: number, me:
 }
 
 type J = Record<string, unknown>;
-/** 되돌아갈 수 있는 시점: 같은 사람이 10분 안에 이어 넣은 것은 하나로 묶는다(옛 저장 기록과 같은 묶음). 새것부터.
+/** 되돌아갈 수 있는 시점: 같은 사람이 10분 안에 이어 **친** 것은 하나로 묶는다(옛 저장 기록과 같은 묶음). 새것부터.
+ *  붙여넣기 · 엑셀 가져오기 · 되돌리기는 한 번이 한 줄(by) — 손으로 친 것과 묶으면 방금 잘못한 붙여넣기 · 되돌리기 바로 앞으로 갈 수 없다(12-31).
  *  문항 삭제는 점수 입력과 묶지 않는다(잘못 삭제하기 바로 앞으로 돌아갈 수 있게) */
 export async function restorePoints(tx: Tx, ws: string, body: J) {
   const e = await examOf(tx, ws, body.id), key = subjOf(body.subj);
   const rows = await tx`
     with dead as (select jsonb_array_elements_text(before -> 'logs')::bigint as id from assess.attempt_log where assessment_id = ${e.id} and field = 'item_delete' and before ->> 's' = ${key}),
-         l as (select l.id, l.at, l.email, l.field, lag(l.email) over w as pe, lag(l.at) over w as pa, lag(l.field = 'item_delete') over w as pd
+         l as (select l.id, l.at, l.email, l.field, lag(l.email) over w as pe, lag(l.at) over w as pa, lag(l.field = 'item_delete') over w as pd,
+                      b.k, lag(b.k) over w as pk
                from assess.attempt_log l left join assess.items i on i.id = l.item_id left join assess.sections s on s.id = i.section_id
+                 cross join lateral (select case when l.field = 'item_add' then 'revert' when l.field = any(${BULK}) then l.field else '' end as k) b
                where l.assessment_id = ${e.id} and ((l.field = any(${UNDO_FIELDS}) and (s.key = ${key} or (l.item_id is null and l.id in (select id from dead))) and l.attempt_id is not null) or l.field = 'taker_remove'
                  or (l.field = 'item_delete' and l.before ->> 's' = ${key}) or (l.field = 'item_add' and l.after ->> 's' = ${key} and l.after ->> 'back' is not null))
                window w as (order by l.id)),
-         g as (select *, sum(case when pe = email and at - pa <= interval '10 minutes' and pd = (field = 'item_delete') then 0 else 1 end) over (order by id) as n from l)
-    select max(g.id)::int as id, max(g.at) as at, g.email, coalesce(u.name, '') as by_name,
+         g as (select *, sum(case when pe = email and (at = pa or (k = '' and pk = '' and at - pa <= interval '10 minutes')) and pd = (field = 'item_delete') then 0 else 1 end) over (order by id) as n from l)
+    select max(g.id)::int as id, max(g.at) as at, max(g.k) as by, g.email, coalesce(u.name, '') as by_name,
            count(*) filter (where g.field = any(${UNDO_FIELDS}))::int as cells, count(*) filter (where g.field = 'item_delete')::int as items, count(*) filter (where g.field = 'item_add')::int as revived, count(*) filter (where g.field = 'taker_remove')::int as removed
     from g left join core.users u on u.email = g.email group by g.n, g.email, u.name order by max(g.id) desc limit ${POINTS + 1}`;
   return { ok: true, rows: rows.slice(0, POINTS), more: rows.length > POINTS };

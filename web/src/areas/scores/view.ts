@@ -76,11 +76,11 @@ export function mockView(app: App): View {
   const missing = unknownScreen("모의고사", want0, [...TABS.map((t) => t.key), ...OLD_KEYS], back)
     ?? (idPart && !/^\d+$/.test(idPart) ? unknownScreen("모의고사", idPart, [], back) : null);
   if (missing) return { side: nav(app, "", id), main: missing };
-  // 권한이 없는 화면 주소: 까닭과 갈 곳(성적 입력)
+  // 권한이 없는 화면 주소: 까닭과 갈 곳(열람의 메뉴 첫 화면 = 종합성적 — 막히는 것은 열람뿐)
   const def = want0 === "log" ? { label: "바뀐 내역", need: "editor" as Need } : TABS.find((t) => t.key === want0);
   if (def && !can(app, AREA, def.need)) {
     return { side: nav(app, "", id), main: deniedMain({ kind: "perm", msg: `‘${def.label}’ 화면은 입력 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`,
-      go: { href: mockHref(app, id, "input"), label: "‘성적 입력’ 화면으로 가기" } }) };
+      go: { href: mockHref(app, id, "total"), label: "‘종합성적’ 화면으로 가기" } }) };
   }
   // 메뉴 첫 화면: 입력 권한이면 성적 입력, 아니면(열람) 보는 화면 종합성적 — 주소에 화면이 있으면 그대로
   const home = can(app, AREA, "editor") ? "input" : "total";

@@ -39,7 +39,7 @@ function payload(x: Pend): Record<string, unknown> {
   const rows = p.students.filter((s) => !x.center || normCenter(s.center) === x.center)
     .map((s) => ({ name: s.name, center: s.center, ...(s.sid ? { sid: s.sid } : {}), m: x.subj === "sci" ? [] : s.m, s: x.subj === "math" ? [] : s.s }));
   return { file: x.file, school_year: p.year, round: p.round, title: p.config.title, items: { math: p.config.math.items, sci: p.config.sci.items },
-    cutoffs: p.config.cutoffs, rows, subj: x.subj, center: x.center };
+    areas: { math: p.config.math.areas, sci: p.config.sci.areas }, cutoffs: p.config.cutoffs, rows, subj: x.subj, center: x.center };
 }
 /** 고른 과목 · 센터에 드는 '빈칸이 된 글'. 이미 있는 시험은 커트라인을 넣지 않으므로 뺀다 */
 const oddOf = (x: Pend, kinds: OddCell["kind"][]): OddCell[] => (x.odd ?? []).filter((o) => kinds.includes(o.kind) && (x.subj === "both" || !o.subj || o.subj === x.subj)

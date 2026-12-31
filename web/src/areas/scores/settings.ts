@@ -13,7 +13,7 @@ import { gridMove } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { type App, can } from "../../shell/app";
 import { badNum } from "../../shared/ui/numguard";
 import { addItems, carryCut, carryCutLeave, commitCutoff, cur, delCutoff, delItem, heldInv, type Kind, labelOfCell, moveRow, type NewCut, pasteSetup, saveSetup, SD, SET_DEL, SK, sKey, SSAVING, txt } from "./setup_save";
 import { loadList, M, type Sheet, type Subj, SUBJ_KO } from "./state";
@@ -111,8 +111,8 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
     <div class="mk-cols" style="margin-top:12px">${itemTable(app, s, "math")}${itemTable(app, s, "sci")}</div>
     ${cutTable(app, s)}
     <p class="note" style="margin-top:12px">다음 할 일: 문항·배점을 다 넣었으면 <a href=${href(app.ws, "mock", String(e.id), "input")}>성적 입력</a>에서 [+ 학생 넣기]로 응시 학생을 넣고 점수를 넣습니다.</p>
-    <!-- [시험 삭제]는 내신 문항 입력과 같은 자리 — 본문 맨 아래 오른쪽(항목 117 총괄 판정 msg_d25bb3d6a1a7) -->
-    <div class="mk-danger"><button class="btn bad" ?disabled=${SET_DEL.busy} @click=${async () => {
+    <!-- [시험 삭제]는 내신 문항 입력과 같은 자리 — 본문 맨 아래 오른쪽(항목 117 총괄 판정 msg_d25bb3d6a1a7). 삭제는 관리 권한만(서버 mockDelete · 시험 목록과 같게) -->
+    ${!can(app, "scores_mock", "admin") ? nothing : html`<div class="mk-danger"><button class="btn bad" ?disabled=${SET_DEL.busy} @click=${async () => {
       if (SET_DEL.busy || !(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험을 목록에서 삭제합니다. 모든 화면에서 사라지고 실전특강 연결도 풀립니다. 응시자·점수 기록은 남지만, 화면에서 되살리는 기능은 없습니다. 삭제할까요?`, "삭제"))) return;
       const here = onlyHere();
       await SET_DEL.run(() => app.redraw(), async () => {
@@ -124,6 +124,6 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
           await loadList(app);
         } catch (err) { toast(errMsg(err), "bad"); }
       });
-    }}>시험 삭제</button></div>
+    }}>시험 삭제</button></div>`}
   </div>`;
 }
