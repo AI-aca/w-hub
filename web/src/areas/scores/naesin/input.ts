@@ -23,7 +23,7 @@ import { stuName } from "../../../shared/ui/stuname";
 import { josa } from "../../../shared/core/josa";
 
 const AREA = "scores_naesin";
-/** 학교 칸 폭(px): 창이 좁아 표가 줄 때도 이만큼은 지킴 — 1280 에서 81px 로 줄어 네 글자 학교 이름이 잘렸다 */
+/** 학교 칸 폭(px): 창이 좁아 표가 줄 때도 이만큼은 지킴 — 1280 에서 81px 로 줄어 네 글자 학교 이름이 잘렸다. 그만큼 이름 · 비고 칸의 가장 좁은 폭을 줄여 [삭제]까지 1280 에 들어오게 한다 */
 const SCH_W = 116;
 const md = (v: unknown) => mdw(v).split(" ")[0]; // 입력일 칸('12-19') — 입력자와 칸을 나눔(한 칸 한 정보, 117 총괄 12-19)
 const schoolOrder = (id: number) => { const s = N.boot?.schools ?? []; const i = s.findIndex((x) => x.id === id); return i < 0 ? 9999 : i; };
@@ -217,10 +217,10 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       for (const n of b.news) put(`n${n.lk}`, newT(n, b.hi));
     }
     const cols = html`<colgroup>
-      ${nf ? html`<col style="width:170px"><col style="width:60px">` : nothing}<col style="width:44px"><col style=${`width:${SCH_W}px`}><col style="width:88px">${nf ? nothing : html`<col style=${split ? "width:170px" : "min-width:170px"}><col style="width:60px">`}
+      ${nf ? html`<col style="width:170px"><col style="width:60px">` : nothing}<col style="width:44px"><col style=${`width:${SCH_W}px`}><col style="width:88px">${nf ? nothing : html`<col style=${split ? "width:170px" : "min-width:140px"}><col style="width:60px">`}
       <col style="width:96px"><col style="width:82px"><col style="width:80px">
       ${b.hi ? html`<col style="width:92px"><col style="width:56px"><col style="width:52px">` : nothing}
-      <col style="min-width:120px"><col style="width:96px"><col style="width:72px"><col style="width:84px"><col style="width:64px">
+      <col style="min-width:80px"><col style="width:96px"><col style="width:72px"><col style="width:84px"><col style="width:64px">
     </colgroup>`;
     const nameTh = html`<th class="stk">이름</th>`;
     const head = html`<tr>${nf ? html`${nameTh}<th>점수</th>` : nothing}<th>번호</th><th>학교</th><th>학년</th>${nf ? nothing : html`${nameTh}<th>점수</th>`}<th>점수 범위</th><th>상태</th><th>담당 선생님</th>${b.hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th class="l">비고</th><th>입력자</th><th>입력일</th><th>학생 요약</th><th>삭제</th></tr>`;

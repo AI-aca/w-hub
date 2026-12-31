@@ -52,6 +52,12 @@ test("성적 입력 표: 첫째도 (1), 학교가 다르면 학교 · 바뀐 내
   const was = page.viewportSize()!; // 학교는 학교 칸에만 있으므로 좁은 창에서도 그 칸이 줄어 이름이 잘리지 않아야 한다
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect.poll(async () => (await page.locator(".main td", { has: page.locator('select[aria-label$=" 학교"]') }).first().boundingBox())!.width, { message: "1280 의 학교 칸 폭" }).toBeGreaterThanOrEqual(115);
+  // 학교 칸을 지키느라 표가 상자를 넘으면 [삭제]가 화면 밖으로 나간다(891 검수: 58px 넘침)
+  const fit = await page.getByRole("table", { name: /^내신 성적/ }).evaluate((t) => {
+    const b = t.closest(".gridwrap")!, B = b.getBoundingClientRect(), del = [...t.querySelectorAll("tbody tr:first-child button")].find((x) => x.textContent!.trim() === "삭제")!;
+    return { over: b.scrollWidth - b.clientWidth, del: del.getBoundingClientRect().right <= B.right, cut: [...t.querySelectorAll<HTMLInputElement>('input[aria-label$=" 이름"]')].filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.value) };
+  });
+  expect(fit, "1280 에서 표가 상자에 딱 맞고 이름이 잘리지 않음").toEqual({ over: 0, del: true, cut: [] });
   await page.setViewportSize(was);
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   const d = page.getByRole("dialog"); for (const n of shown) await expect(d).toContainText(`가상가중 중2 ${n}`);
