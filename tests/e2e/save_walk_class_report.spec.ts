@@ -124,6 +124,7 @@ test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 
   const recs = (p: Page) => p.getByRole("dialog", { name: /^조치 기록 보기/ });
   const del = async (p: Page) => {
     if (!await recs(p).count()) await low(p).first().getByRole("button", { name: /기록 \d+건 보기$/ }).click();
+    await expect(recs(p).locator("thead th.act"), "[삭제] 칸 머리는 정렬하지 않음").not.toHaveClass(/sort/);
     await recs(p).getByRole("button", { name: /기록 삭제$/ }).click();
     await dlg(p, "기록 삭제").getByRole("button", { name: "삭제" }).click();
   };
@@ -362,10 +363,11 @@ test("칸 머리 정렬: 발송 기록(적는 동안 줄이 옮겨 다니지 않
   expect(await names(page, "table.t"), "적어도 줄은 그 자리").toEqual([B, A]);
   await sent1.click(); await expect(sent1).toContainText("▼"); expect(await names(page, "table.t"), "다시 누르면 새 값으로").toEqual([B, A]);
   await sent1.click(); await expect(sent1).toHaveText("보낸 날"); expect(await names(page, "table.t")).toEqual(first);
-  // 리포트 목록: 모의 평균 낮은 것부터 = 이 → 일, 높은 것부터 = 일 → 이. 보기 창의 다음 학생도 그 차례
+  // 리포트 목록: 모의 평균은 처음 누르면 높은 것부터 = 일 → 이, 다시 누르면 이 → 일. 보기 창의 다음 학생도 그 차례
   await page.goto(url(`report/${S.cls}/1`));
   const avg = th(".rp-list", "모의 평균");
   await expect(avg).toBeVisible({ timeout: 30_000 });
+  await avg.click(); await expect(avg).toContainText("▼"); expect(await names(page, ".rp-list"), "점수는 높은 것부터").toEqual([A, B]);
   await avg.click(); await expect(avg).toContainText("▲"); expect(await names(page, ".rp-list")).toEqual([B, A]);
   // 고른 학생 인쇄 · 반 전체 인쇄도 보이는 차례
   await page.evaluate(() => { window.print = () => {}; });
