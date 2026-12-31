@@ -205,7 +205,7 @@ test("학부모용: 인쇄(묻지 않고 바로, 문서 제목 = 파일 이름) 
   await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
   expect((await page.locator("button").allInnerTexts()).map((x) => x.trim()).filter((x) => x === "인쇄" || x === "PDF로 저장"), "차례는 어디서나 [인쇄] [PDF로 저장]").toEqual(["인쇄", "PDF로 저장"]);
   await expect(page.locator(".btn.pri"), "주 단추는 [인쇄] 하나").toHaveText(["인쇄"]);
-  await prPhoto(page, 0, "report-view"); await prPhoto(page, 0, "report-view-1280", 1280);
+  await prPhoto(page, 942, "report-view"); await prPhoto(page, 942, "report-view-1280", 1280);
   await page.evaluate(() => { const w = window as unknown as J; w.__printed = []; window.print = () => { w.__printed.push(document.title); }; });
   await page.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed)).toEqual(["[진단 결과표] 가상가 가상중 2학년 1학기까지"]);
@@ -347,7 +347,7 @@ test("학생 화면의 진단 결과표 단추(점수 근거는 모두, 점수�
   await expect(bv.locator(".bv-h .btn.pri"), "주 단추는 [인쇄] 하나").toHaveText(["인쇄"]);
   await expect(bv.getByRole("button", { name: "PDF로 저장" })).toBeVisible();
   await expect(bv.getByRole("link", { name: "고치러 가기" }), "볼 수만 있는 계정에는 없음(총괄 12-31)").toHaveCount(0);
-  await prPhoto(page, 0, "report-big"); await prPhoto(page, 0, "report-big-1280", 1280);
+  await prPhoto(page, 942, "report-big"); await prPhoto(page, 942, "report-big-1280", 1280);
   await clean(page, "학생 화면 → 진단 결과표 겹침");
   await shot(page, "05_학생화면_결과표겹침_1440");
   // 새로 고쳐도 같은 겹침
