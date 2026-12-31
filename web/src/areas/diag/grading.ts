@@ -64,7 +64,7 @@ export function gradingMain(app: App): TemplateResult {
     ...(S.pid ? [] : [{ key: "paper", label: "시험지", value: (r: Row) => r.paper_title, left: true }]),
     { key: "sub", label: "제출", value: (r) => r.submitted_at, cell: (r) => ymdhm(r.submitted_at) || "-" },
     { key: "ot", label: "시간 넘김", value: (r) => (r.is_overtime ? 1 : null), cell: (r) => (r.is_overtime ? html`<span class="chip warn">넘김</span>` : "") },
-    { key: "score", label: "점수", value: (r) => r.total, num: true, cell: (r) => nw(score(r.total, r.max)) },
+    { key: "score", label: "점수", value: (r) => r.total, num: true, high: true, cell: (r) => nw(score(r.total, r.max)) },
     { key: "pending", label: "빈 점수", value: (r) => r.pending, num: true, cell: (r) => (r.pending ? html`<b>${r.pending}</b>` : "0") },
     { key: "aif", label: "AI 실패", value: (r) => r.ai_failed, num: true, cell: (r) => (r.ai_failed ? html`<span class="chip bad">${r.ai_failed}</span>` : "0") },
     { key: "gs", label: "상태", value: (r) => r.grade_status, cell: (r) => gradeChip(r.grade_status) },

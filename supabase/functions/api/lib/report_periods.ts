@@ -1,4 +1,4 @@
-// 리포트 기간(0044 class.report_periods — 총괄 승인 12-21). 줄이 없으면 지금처럼 3회씩(windowsOf · 3k-2~3k 그대로 — 바꾸기 전과 같은 값).
+// 리포트 기간(0044 class.report_periods — 총괄 승인 12-21). 줄이 없으면 3회씩: 그 학기 시험의 회차 '차례'로 끊는다(회차 번호가 4부터 시작하는 뒤 학기도 첫 세 시험이 1차).
 //   기간 = 이름 + 고른 모의고사(시험 번호 assess.assessments.id). 1~9 = n차(학기에 이은 시험에서 고름), 0 = 11월 진단(학기에 잇지 않은 모의고사 — 학기 평가에 넣지 않음).
 //   0044 전 DB(표 없음)에서도 화면이 멈추지 않게 표가 있는지 먼저 본다(naesinReady 와 같은 방식).
 import type { Tx } from "./db.ts";
@@ -29,7 +29,7 @@ export interface TermPeriods {
   list: Period[];
   /** 기간 목록(windowsOf 꼴). 저장본이 없으면 windowsOf 그대로 */
   wins: Win[];
-  /** k차의 회차 번호(저장본이 없으면 3k-2~3k — 지금 리포트 셈 그대로) */
+  /** k차에 넣는 회차 번호 = list 의 그 기간 rounds(저장본이 있든 없든 한 기준). 없는 기간은 빈 목록 */
   roundsOf: (k: number) => number[];
 }
 
@@ -38,16 +38,15 @@ export async function termPeriods(tx: Tx, termId: number, rounds: { round: numbe
   const rows = await periodsReady(tx)
     ? await tx`select no::int as no, name, mock_ids::bigint[] as ids, ver::int as ver from class.report_periods where term_id = ${termId} order by no`
     : [];
-  if (!rows.length) {
-    return { saved: false, list: defaultPeriods(rounds), wins: windowsOf(rounds, termEnd), roundsOf: (k) => [3 * k - 2, 3 * k - 1, 3 * k] };
-  }
+  const of = (list: Period[]) => (k: number) => list.find((p) => p.no === k)?.rounds ?? [];
+  if (!rows.length) { const list = defaultPeriods(rounds); return { saved: false, list, wins: windowsOf(rounds, termEnd), roundsOf: of(list) }; }
   const byId = new Map(rounds.map((x) => [Number(x.assessment_id), x.round]));
   const list: Period[] = rows.map((x) => {
     const ids = ((x.ids ?? []) as (string | number)[]).map(Number);
     const rs = x.no === 0 ? [] : ids.map((id) => byId.get(id)).filter((v): v is number => v != null).sort((a, b) => a - b);
     return { no: x.no as number, name: x.name as string, ids, rounds: rs, ver: x.ver as number };
   });
-  return { saved: true, list, wins: windowsFrom(list, rounds, termEnd), roundsOf: (k) => list.find((p) => p.no === k)?.rounds ?? [] };
+  return { saved: true, list, wins: windowsFrom(list, rounds, termEnd), roundsOf: of(list) };
 }
 
 /** 처음 보일 기간 = 마지막 회의 점수가 들어온 가장 최근 기간, 하나도 없으면 첫 기간. 관리 대상(focus.ts)과 학생 리포트(report.ts)가 같이 쓴다 —

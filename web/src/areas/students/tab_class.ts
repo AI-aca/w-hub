@@ -3,7 +3,7 @@
 // 값(최종·등수·평균·약한 과목·집중관리)은 서버가 평가 대시보드·집중관리 화면과 같은 함수로 낸 것 그대로(화면에서 다시 계산하지 않음).
 // 건너가기: 과정 → 실전특강 › 학생·반편성(수업 권한이 없으면 평가 대시보드), 리포트 차수 → 학생 리포트(학기·반·차수), 집중관리 → 집중관리.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { MOCK_MEAN } from "../../shared/core/mock_mean";
+import { mockMean } from "../../shared/core/mock_mean";
 import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { dt, ymd } from "../../shared/ui/ui";
@@ -20,7 +20,7 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
   const report = (k: number, termId = t, cid = c.class_id) => (termId && cid ? withQ(href(app.ws, "class", termId, "report", String(cid), k ? String(k) : "nov"), { o: SS.tabs.id }) : ""); // o = 그 학생 리포트를 연 채
   return html`
     ${ev ? kpiGrid([
-      { k: "최종 점수", v: n1(ev.final), s: `수학 ${n1(ev.math)} · 과학 ${n1(ev.sci)} · ${MOCK_MEAN} ${n1(ev.mock_recent)}` },
+      { k: "최종 점수", v: n1(ev.final), s: `수학 ${n1(ev.math)} · 과학 ${n1(ev.sci)} · ${mockMean(ev.mock_n)} ${n1(ev.mock_recent)}` },
       { k: "반 석차", v: ev.rank == null ? "-" : `${ev.rank} / ${ev.n}`, s: `평가 학생 ${ev.n}명` },
       { k: "반 평균", v: n1(ev.avg) },
       { k: "약한 과목", v: ev.weak_name || "-", bad: !!ev.weak_name },
