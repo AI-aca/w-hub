@@ -195,7 +195,8 @@ export default [
   }),
 
   defineAction({
-    // 문항 줄 삭제: body id · item_id · confirm. 점수가 있는 문항은 confirm: true 가 아니면 409 has_scores(지워질 점수 수를 글에 — 화면이 확인 창으로 묻고 다시 보냄).
+    // 문항 줄 삭제: body id · item_id · confirm · scores?. 점수가 있는 문항은 confirm: true 가 아니면 409 has_scores(지워질 점수 수를 글에 — 화면이 확인 창으로 묻고 다시 보냄).
+    //   scores = 확인 창이 말한 점수 수(보낸 때만 견줌). 묻는 사이 다른 분이 점수를 더 넣었으면 지우지 않고 409 has_scores 로 다시 묻게 한다.
     //   과목 선생님은 점수가 있는 남의 과목 문항을 삭제하지 못한다(403 not_mine — 묻기 전에).
     //   지우기 전에 바뀐 내역에 번호·영역·배점·자리와 지워지는 점수(응시 줄 번호·점수)를 남긴다. 이미 없으면 그대로 성공. 돌려줌: { order, deleted_scores, ver }.
     name: "mockItemDelete", who: { area: AREA, need: "editor" },
@@ -208,7 +209,8 @@ export default [
       const rows = await itemRows(tx, e.id, s), i = rows.findIndex((x) => x.id === iid), it = rows[i];
       await guardItems(tx, ws, e.id, me, access!, [{ ...it, s }]);
       const sc = await tx`select attempt_id::int as a, score::float as v from assess.item_scores where item_id = ${iid} and score is not null order by attempt_id`;
-      if (sc.length && b.confirm !== true) {
+      const told = b.scores == null ? null : numIn(b.scores, "점수 수", 0);
+      if (sc.length && (b.confirm !== true || (told != null && sc.length > told))) {
         fail(`${SUBJ_KO[s]} ${it.no}번 문항에 이미 넣은 점수가 ${sc.length}개 있습니다. 삭제하면 이 점수도 함께 삭제됩니다(바뀐 내역에 남습니다).`, 409, "has_scores");
       }
       // logs = 이 문항의 기록 번호(지우면 기록의 문항 번호가 비므로 따로 적어 둠) — [점수 되돌리기]가 이 문항을 고른 시점의 점수로 되살리는 데 쓴다
