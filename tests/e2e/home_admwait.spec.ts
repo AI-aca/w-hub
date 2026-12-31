@@ -11,6 +11,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 import { fakePdf } from "./fake_pdf";
+import { gradeYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -219,7 +220,7 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·지원 결과 
 });
 
 /** 올해 입시 학년도(3월 기준, 한국 시간) — 공용 고르기 범위의 처음 */
-const GY = (() => { const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date()); const y = Number(p.find((x) => x.type === "year")!.value); return Number(p.find((x) => x.type === "month")!.value) >= 3 ? y : y - 1; })();
+const GY = gradeYear;
 // 항목 117 E5 · 총괄 msg_4e09e65cf885 4: 작업공간 B 면접 › 모의면접 일정·공통과제는 목록 화면과 같은 자리(조건 줄)의 입시 학년도 하나를 따른다. 왼쪽 목록에는 학년도 칸이 없다
 test("작업공간 B 모의면접 일정·공통과제: 조건 줄 입시 학년도를 따름 · '관리 중 전체'면 가장 최근 학년도 글 · 고친 공통과제가 있으면 바꾸기 전에 물음", async ({ page }) => {
   await prepare(page);

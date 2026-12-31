@@ -7,6 +7,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { homepageOn } from "./homepage_on";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -16,7 +17,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();

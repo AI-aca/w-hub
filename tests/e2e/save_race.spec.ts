@@ -12,11 +12,12 @@ import { apiCall, type J, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { testDb } from "./test_db";
 import { API } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ mode: "serial" });
 test.use({ actionTimeout: 15_000, viewport: { width: 1707, height: 960 } });
-const WS = "yonsei", YR = new Date().getFullYear() + 2;
+const WS = "yonsei", YR = calYear + 2;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const db = testDb({ max: 1 });
 const S: J = {};
