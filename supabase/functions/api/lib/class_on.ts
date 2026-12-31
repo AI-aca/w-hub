@@ -14,16 +14,20 @@ export const MOVE_KINDS = ["입반", "승급", "하락", "기타", "휴회", "�
 const PAUSE = new Set(["휴회", "복귀"]);
 const byDate = (a: MoveRow, b: MoveRow) => a.on_date.localeCompare(b.on_date) || a.id - b.id;
 
-/** 바로잡음 줄 번호 → 그 줄이 바로잡은(바로 앞 반 바뀜) 줄 번호 */
+/** 바로잡음 줄 번호 → 그 줄이 바로잡은(바로 앞 반 바뀜) 줄 번호. 바로 앞 = 바로잡음을 적던 때에 살아 있던 마지막 줄(번호가 작고 아직 바로잡지 않은 줄 가운데 날짜 차례 끝) —
+ *  바로잡은 뒤 그보다 앞 날짜로 다시 옮긴 줄이 사이에 끼어도 짝이 바뀌지 않고, 그 줄도 다시 바로잡을 수 있게(짝이 바뀌면 잘못 옮겼던 반이 되살아남) */
 export function fixesOf(moves: MoveRow[]): Map<number, number> {
   const out = new Map<number, number>();
-  let prev: MoveRow | null = null;
-  for (const m of moves.filter((x) => !PAUSE.has(x.kind)).sort(byDate)) {
-    if (m.kind === "바로잡음" && prev) out.set(m.id, prev.id);
-    prev = m;
+  const cm = moves.filter((x) => !PAUSE.has(x.kind)).sort(byDate);
+  const gone = new Set<number>();
+  for (const m of cm.filter((x) => x.kind === "바로잡음").sort((a, b) => a.id - b.id)) {
+    const prev = cm.filter((x) => x.id < m.id && x.kind !== "바로잡음" && !gone.has(x.id)).at(-1);
+    if (prev) { out.set(m.id, prev.id); gone.add(prev.id); }
   }
   return out;
 }
+/** 지금 [바로잡기]로 되돌릴 줄: 살아 있는 반 바뀜 줄 가운데 마지막(화면이 단추를 보이는 줄과 같음 — 하나를 바로잡은 뒤 그 앞 줄도 이어서 바로잡을 수 있음) */
+export const lastTurn = (moves: MoveRow[]): MoveRow | null => liveMoves(moves).filter((m) => !PAUSE.has(m.kind)).sort(byDate).at(-1) ?? null;
 /** 바로잡음 줄과 그 줄이 바로잡은 줄을 뺀 이력(날짜별 반·옮겨 온 표시·지나간 반 셈에 씀) */
 export function liveMoves(moves: MoveRow[]): MoveRow[] {
   const f = fixesOf(moves), gone = new Set([...f.keys(), ...f.values()]);
