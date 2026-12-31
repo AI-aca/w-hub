@@ -126,7 +126,10 @@ function sideOne(app: App, sel: string, own: StuItem[], grp: string, empty: stri
   //   명단 머리는 수만(고르기와 같은 말을 두 번 쓰지 않게, 총괄 msg_13ddb8dc9814 1)
   const meta = fromList && o.list?.all ? o.list : null;
   if (roster.hash !== (o?.hash ?? "")) Object.assign(roster, { hash: o?.hash ?? "", tag: "" });
-  const items = !meta ? (fromList && o.list ? o.list : own) : roster.tag === "" ? meta : roster.tag === "*" ? meta.all! : meta.all!.filter((r) => r.tags?.includes(roster.tag));
+  const items0 = !meta ? (fromList && o.list ? o.list : own) : roster.tag === "" ? meta : roster.tag === "*" ? meta.all! : meta.all!.filter((r) => r.tags?.includes(roster.tag));
+  // 다른 메뉴의 목록이 이름만 넘겼는데 같은 이름이 둘 이상이면 학생 목록의 구별 글(학교 · 센터 · 번호)을 붙인다 — 다른 학생을 고르지 않게
+  const twins = new Set(items0.map((r) => r.name).filter((n, i, l) => l.indexOf(n) !== i));
+  const items = !twins.size ? items0 : items0.map((r) => { const s = twins.has(r.name) ? S.rows.find((x) => x.id === r.id) : undefined; return s ? { ...r, name: label(s) } : r; });
   const grpLine = !meta ? (fromList && o.list ? `${name} 명단 ${items.length}명` : grp) : `명단 ${items.length}명`;
   const metaBar = meta ? html`<div class="s1 stu-flt">
       <select class="sel" data-roster aria-label="명단 상태" .value=${live(roster.tag)} @change=${(e: Event) => { roster.tag = (e.target as HTMLSelectElement).value; app.redraw(); }}>

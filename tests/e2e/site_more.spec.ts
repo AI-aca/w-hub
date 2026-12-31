@@ -8,6 +8,7 @@ import { mkdirSync } from "node:fs";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { tableBoxLayer } from "./more_layer";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -15,7 +16,7 @@ test.beforeAll(resetDb);
 type J = Record<string, any>;
 const WS = "weiz";
 const I: J = {};
-const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const Y = calYear;
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/site_more`;
 const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/${name}.png` }); };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });

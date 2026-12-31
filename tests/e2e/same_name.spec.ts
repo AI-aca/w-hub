@@ -299,3 +299,23 @@ test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 �
   await expect(main.locator("tr", { hasText: "가상한이름" })).toContainText("가상을중");
   if (!process.env.BEFORE) await expect(main.locator("[data-name-tag]", { hasText: "가상" }), "이름 칸에 학교가 없음").toHaveCount(0);
 });
+
+test("학생 화면 왼쪽 명단: 실전특강에서 학생을 열면 이름이 같은 학생이 학교나 번호로 갈리고, 누른 학생이 열림", async ({ page }) => {
+  const w = (await c(page, "classTerm", { term_id: S.term })).weeks.find((x: J) => x.label === "1주" && x.category === "수학");
+  const rail = page.getByRole("navigation", { name: "학생 명단", exact: true }).locator("a.item.stu");
+  await open(page, `class/${S.term}/week/now/${S.c1}/${S.alg}/${w.id}`);
+  for (const [n, from] of [["주간기록", `class/${S.term}/week/now/${S.c1}/${S.alg}/${w.id}`], ["반편성", `class/${S.term}/roster`], ["관리대상", `class/${S.term}/care/class/${S.c1}`]]) {
+    await page.goto(`/#/${S.wsA}/${from}`);
+    await expect(page.locator("main tr", { hasText: "가상한이름" })).toHaveCount(2);
+    await page.evaluate((h) => { location.hash = h; }, `#/${S.wsA}/class/${S.twin[0]}`);
+    await expect(rail.filter({ hasText: "가상한이름" })).toHaveCount(2);
+    await shot(page, `8_왼쪽명단_${n}`);
+    const got = (await rail.allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
+    for (const x of WANT) expect.soft(got.filter((g) => g === x), `${n}: ${x} — ${got.join(" / ")}`).toHaveLength(1);
+    expect.soft(got.filter((g, i) => got.indexOf(g) !== i), `${n}: 글이 같은 줄이 없음`).toEqual([]);
+  }
+  // 누른 학생이 그 학생 — 학교가 을인 쪽
+  await rail.filter({ hasText: "가상을중" }).click();
+  await expect(page).toHaveURL(new RegExp(S.twin[3]));
+  await expect(rail.filter({ hasText: "가상을중" })).toHaveAttribute("aria-current", "page");
+});

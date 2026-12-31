@@ -67,10 +67,10 @@ export async function tabSummary(tx: Tx, me: Me, ws: string, sid: string, center
 
   let cls: TabSummary["class"] = null;
   if (seeClass || seeEval) {
-    // 보이는 줄: 수업 열람이면 전부, 아니면 반에 수강 중인 줄만(studentClass 와 같음). 지금 = 쓰는 과정에 수강 중인 첫 줄(탭의 차례)
-    const [r] = await tx`select count(*) filter (where ${seeClass} or (e.status = 'active' and e.class_id is not null))::int as n,
-        coalesce((array_agg(c.name || coalesce(' · ' || nullif(${classTextCol(tx, await ready0060(tx))}, ''), '') order by c.sort, c.name)
-          filter (where e.status = 'active' and c.active and (${seeClass} or e.class_id is not null)))[1], '') as now
+    // 보이는 줄: 수업 열람이면 전부, 아니면 반에 든 줄만(studentClass 와 같음). 지금 = 쓰는 과정에 든 첫 줄(수강 중 먼저 — 탭의 차례). 휴회도 든 것
+    const [r] = await tx`select count(*) filter (where ${seeClass} or (e.status <> 'left' and e.class_id is not null))::int as n,
+        coalesce((array_agg(c.name || coalesce(' · ' || nullif(${classTextCol(tx, await ready0060(tx))}, ''), '') order by (e.status = 'active') desc, c.sort, c.name)
+          filter (where e.status <> 'left' and c.active and (${seeClass} or e.class_id is not null)))[1], '') as now
       from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws} left join class.classes k on k.id = e.class_id
       where e.student_id = ${sid}`;
     cls = { n: r.n as number, now: r.now as string };

@@ -5,6 +5,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { type J, call as rawCall, sql, token } from "./click_audit_seed";
 import { shot, shotNames } from "./save_walk_kit";
 import { testDb } from "./test_db";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const db = testDb();
@@ -59,7 +60,7 @@ test("준비: 예상질문 · 생기부 진단 · 시험지 총평이 진짜로 
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${cid}, '가상다시중', '중')`);
   for (const [kind, names] of [["form", ["객관식"]], ["qtype", ["계산"]], ["difficulty", ["중"]], ["unit", ["[중2] 수와 식 (22개정)"]]] as [string, string[]][]) await call(request, "anaCodesSave", { kind, subject: "수학", level: "중", names });
   const school = ((await call(request, "naesinPick", { area: "analysis" })).schools as J[]).find((s) => s.name === "가상다시중")!.id;
-  S.y = Number(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 4));
+  S.y = calYear;
   await call(request, "anaSave", { school_id: school, school_year: S.y, subject: "수학", grade: 2, semester: 1, period: "중간", comment: "", questions: [{ no: "1", form: "객관식", qtype: "계산", unit: "[중2] 수와 식", difficulty: "중", content: "가상 문항" }] });
   for (const k of ["common", "orient", "read", "analyze_basic", "summary"]) setPrompt("exam_analysis", k, "가상 시험지 지시문(표지 없음)");
   const [run] = await db`insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, paper_id)
