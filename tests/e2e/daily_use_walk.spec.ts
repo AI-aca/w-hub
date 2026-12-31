@@ -259,6 +259,27 @@ test("15 오늘(해가 막 바뀐 때 포함): 처음 열면 오늘 · 이번 �
   await page.goto(`/#/${WS}`); await expect(page.locator("main")).toContainText(`${Number(t.slice(5, 7))}월 마감 전`, LOAD); await shot(page, "15_홈");
 });
 
+test("17 [오지 않음] 뒤 그 가등록 줄의 기록을 고치고 [되돌리기]: 내가 고친 것을 다른 분이 바꿨다고 막지 않아야 · 고친 기록도 남아야", async ({ page }) => {
+  const D = "2026-03-07"; await put(D, { type: "pre", student_name: "가상가등둘", amount: null });
+  await openAs(page, ED, url(D), 45_000); await expect(cell(page, 1, "학생")).toHaveValue("가상가등둘", LOAD); await said(page);
+  await page.getByRole("button", { name: "가상가등둘 오지 않음" }).click(); await yes(page, "오지 않음", "오지 않음");
+  const undo = page.locator(".daily-undo").getByRole("button", { name: "되돌리기" }); await expect(undo).toBeVisible(LOAD); await shot(page, "17_오지않음_뒤");
+  await expect(cell(page, 1, "기록")).toBeEnabled(LOAD); await type(page, 1, "기록", "가상 전화함"); await saved(page); await undo.click();
+  await expect(page.getByRole("button", { name: "가상가등둘 오지 않음" })).toBeVisible(LOAD);
+  expect((await heard(page)).join(" | ")).not.toContain("다른 분"); expect((await rows(D)).map((x) => [x.type, x.memo])).toEqual([["pre", "가상 전화함"]]);
+});
+
+test("18 붙여넣기 답만 잃음(서버에는 들어감) → 글을 고쳐 다시 [넣기]: 말없이 두 번 들어가지 않아야", async ({ page }) => {
+  const D = "2026-03-08"; await openAs(page, ED, url(D), 45_000);
+  let lost = 0; const h = async (r: import("@playwright/test").Route) => { if ((r.request().postDataJSON?.() as J | null)?.action !== "dailyEntryPaste" || lost) return r.fallback(); lost++; await r.fetch(); await r.abort("internetdisconnected"); };
+  await page.route(`${API}**`, h); await page.getByRole("button", { name: /붙여넣기/ }).first().click(); const d = page.getByRole("dialog", { name: "엑셀에서 붙여넣기" }), go = d.getByRole("button", { name: "넣기", exact: true });
+  const line = (n: string, w: string) => ["신규", "정규", n, "", "2", "", w, ""].join("\t"), box = d.getByRole("textbox", { name: "붙여 넣을 줄" });
+  await box.fill([line("가상붙임하나", "300000"), line("가상붙임둘", "310000")].join("\n")); await go.click(); await expect.poll(() => lost).toBe(1); await expect(go).toBeEnabled(LOAD);
+  await box.fill([line("가상붙임하나", "300000"), line("가상붙임둘", "320000")].join("\n")); await go.click(); await page.waitForTimeout(3000); await shot(page, "18_다시_넣기");
+  const r = (await rows(D)).map((x) => [x.student_name, x.amount]); console.log("18 DB", r); expect(r, "묻기 전에는 앞서 들어간 두 줄뿐").toEqual([["가상붙임하나", 300000], ["가상붙임둘", 310000]]);
+  await expect(page.getByRole("dialog", { name: "앞서 보낸 줄" })).toBeVisible();
+});
+
 test("16 켜 둔 채 자정을 넘김: 화면이 오늘을 어제로 알지 않음 · 어제 장부에 이어 치기 전에 알림 · [오늘로 가기]", async ({ page }) => {
   const t = (await call("dailyDay")).today as string, y = new Date(Date.parse(`${t}T00:00:00Z`) - 86400_000).toISOString().slice(0, 10);
   // 어제 저녁에 연 화면: PC 시계도, 서버가 준 오늘도 어제
