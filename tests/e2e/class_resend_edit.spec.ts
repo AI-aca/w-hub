@@ -116,6 +116,7 @@ test("업무 일정: 답을 잃고 고쳐 다시 넣으면 한 줄 · 그사이 
   await call(request, "eventSave", { term_id: S.term, id: e.id, ver: e.ver, on_date: "2026-04-21", title: "가상 상담(다른 분)" });
   await d.getByLabel("일정 제목", { exact: true }).fill("가상 상담(나)"); await d.getByRole("button", { name: "저장", exact: true }).click();
   await expect(failShown(page).filter({ hasText: "앞서 보낸 것이 이미 들어갔고, 그 뒤에 다른 곳에서 바뀌었습니다" }).first()).toBeVisible(long);
+  await page.waitForTimeout(600); await expect(page.locator("#net .net-band"), "답이 왔으면 붉은 줄은 거둠").toHaveCount(0);
   await expect(d.getByLabel("일정 제목", { exact: true }), "쓴 글은 창에 그대로").toHaveValue("가상 상담(나)");
   expect((await events()).sort()).toEqual(["2026-04-16 가상 캠프(이틀)", "2026-04-21 가상 상담(다른 분)"]);
   await expect(page.locator('.cal-day[data-date="2026-04-21"] [data-kind="event"]'), "창 뒤 달력은 지금 값으로").toHaveText("가상 상담(다른 분)", long);

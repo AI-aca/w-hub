@@ -38,7 +38,7 @@ export function missSave(id: string, msg: string): Unsure {
 }
 /** 요청 하나(id)가 보낸 다시 보내기 열쇠: own = 이번 것(client_key) · was = 답을 못 받은 앞 것(was_keys — shared/core/resend.ts lostKeys). 글 칸에 쓴 같은 글자는 따옴표가 \" 로 적혀 걸리지 않는다 */
 const keysOf = (id: string) => ({ own: [...id.matchAll(/"client_key":"([^"\\]+)"/g)].map((x) => x[1]!), was: [...id.matchAll(/"was_keys":\[([^\]]*)\]/g)].flatMap((x) => [...x[1]!.matchAll(/"([^"\\]+)"/g)].map((y) => y[1]!)) });
-/** 저장 하나가 성공함(at = 그 요청을 시작한 때). 풀린(뺀) 것들의 id 를 돌려준다. 내용을 가르지 못하는 요청(파일 올릴 자리 — 이름뿐인 id)은 빼지 않는다.
+/** 저장 하나가 성공함 · 또는 앞 것이 어떻게 됐는지 아는 답이 옴(at = 그 요청을 시작한 때). 풀린(뺀) 것들의 id 를 돌려준다. 내용을 가르지 못하는 요청(파일 올릴 자리 — 이름뿐인 id)은 빼지 않는다.
  *  푸는 것: ① 모르던 바로 그 저장 ② 값을 고쳐 다시 보내며 '답을 못 받은 앞 것'이라고 열쇠를 함께 보낸 앞 저장(총괄 2027-01-01) — 서버가 앞에 들어간 줄을 찾아 이번 값으로 고쳤거나
  *  안 들어간 것을 확인했으므로 이제 안다. 앞 저장이 여러 줄이었으면 그 줄 열쇠가 모두 들어 있을 때만 */
 export function gotSave(id: string, at: number): string[] {
@@ -51,6 +51,9 @@ export function gotSave(id: string, at: number): string[] {
   }
   return out;
 }
+/** 저장이 거절됨: 새로 넣는 저장(열쇠를 보냄)에 '앞서 보낸 것이 이미 들어갔고 그 뒤에 바뀌었다'(409 conflict — 서버 lib/resend.ts)로 답했으면 앞 저장이 됐는지는 이제 안다 → 푼다(총괄 2027-01-01).
+ *  400 같은 다른 거절은 서버가 앞 것을 찾아보기 전의 답이라 풀지 않는다 */
+export const gotTold = (id: string, at: number, status: number, code: string): string[] => (status === 409 && code === "conflict" && keysOf(id).own.length ? gotSave(id, at) : []);
 /** 띠로 알린, 아직 모르는 저장 가운데 가장 나중 것 */
 export const lostSave = (): Unsure | undefined => [...unsures.values()].filter((x) => x.band).at(-1);
 /** 띠를 거둠(닫기 · 주소 바뀜): 띠로 알린 표시를 모두 내린다 */

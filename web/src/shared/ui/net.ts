@@ -22,7 +22,7 @@
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { saidCount, shownSomewhere } from "./dlgerr";
-import { type Band, gotRead, gotSave, lostReads, lostSave, missRead, missSave, readAgain, readHandled, unbandAll } from "./net_lost";
+import { type Band, gotRead, gotSave, gotTold, lostReads, lostSave, missRead, missSave, readAgain, readHandled, unbandAll } from "./net_lost";
 import { onHere } from "./net_here";
 import { after, bandSaid, inLoop, toast } from "./ui";
 
@@ -179,13 +179,13 @@ export function whenQuiet(fn: () => void): void {
 
 /** 저장이 도는 중인가 — 화면을 다시 불러오기 전에(main.ts dropStale). 읽기는 끊겨도 잃는 것이 없다 */
 export const savesLive = (): boolean => [...live].some(saving);
-/** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) */
-export function done(r: Req | null, unsaved = false): void {
+/** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) · known = 앞서 답을 못 받은 저장이 어떻게 됐는지까지 아는 답(api.ts lookedUp) */
+export function done(r: Req | null, unsaved = false, known = !unsaved): void {
   if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
   // 같은 저장이 다시 성공했거나, 못 받은 그 읽기(같은 동작 · 같은 내용)를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다. 다른 저장 · 다른 반이나 학생을 부른 같은 이름의 읽기의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다(총괄 12-31). 못 받은 읽기가 더 있으면 띠는 남는다(settle)
   if (r.read) { if (gotRead(r.id ?? "", r.at) && bandWhy) settle(); }
-  else if (!unsaved && (gotSave(r.id ?? "", r.at).includes(bandId) || ui.band && r.kind !== "quiet" && bandOf === r.action)) settle();
+  else if (known && gotSave(r.id ?? "", r.at).includes(bandId) || !unsaved && ui.band && r.kind !== "quiet" && bandOf === r.action) settle();
   // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다. 읽기가 아직 돌면 안내를 읽기 글([그만두기] [다시 시도])로 바꾼다(그 밖 1)
   if (saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) {
     if (!unsaved) toast("기다리던 저장이 끝났습니다.", "ok");
@@ -197,7 +197,7 @@ export function done(r: Req | null, unsaved = false): void {
  *  code = api.ts 의 오류 종류(cancel 그만두기 · timeout 60초 · network 연결 · 그 밖 서버 답). 누름이 저장됐는지 모르게 끝났으면 화면이 알렸어도 띠([다시 불러오기]) */
 export function fail(r: Req | null, msg: string, code = "", status = 0): void {
   if (r === null) { if (++bgFails === BG_FAILS) showConn(); return; }
-  release(r);
+  release(r); if (gotTold(r.id ?? "", r.at, status, code).includes(bandId)) settle(); // 앞 저장이 됐는지 아는 거절이면 그 띠를 거두고 그 답만 보인다
   if (code === "cancel" || r.kind === "quiet") return;
   if (r.held && (code === "timeout" || code === "network" || status >= 500)) return; // 칸 저장이 보관하고 스스로 알린다(heldSave)
   const hash = location.hash, kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
