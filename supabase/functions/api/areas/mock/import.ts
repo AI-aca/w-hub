@@ -14,6 +14,8 @@ import { checkScore, type Num, R9 } from "../../lib/mock_calc.ts";
 import { areasOf, bump, convOf, DEF_AREAS, examOf, type Item, loadSheet, SUBJ, type Subj, SUBJ_KO, defaultTitle, takerGrades } from "../../lib/mock_data.ts";
 import { dupRound, ensureSections, type ItemIn, itemsIn, lockRound, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
 import { setLog } from "../../lib/mock_setup.ts";
+import { holdSent, sentImport, type SentImport, undoImport } from "../../lib/mock_import_undo.ts";
+import { type Resend, resendOf } from "../../lib/resend.ts";
 import { tell, tellLines } from "../../lib/mock_tell.ts";
 import { liveStudents } from "../../lib/student_live.ts";
 import { type Findable, isNamed, splitTag } from "../../lib/name_find.ts";
@@ -223,13 +225,29 @@ const summary = (p: Plan) => ({
   errors: p.errors, notes: p.notes, about: p.about, rounded: p.rounded, max_cells: MAX_CELLS,
 });
 
+/** 답만 잃은 앞 가져오기(client_key · was_keys, lib/resend.ts): done = 바로 이 파일이 이미 들어가 있음 · sent = 고치기 전 파일이 들어가 있음(바꿀지 그대로 둘지 사람이 고른다) */
+async function earlier(tx: Tx, ws: string, rs: Resend): Promise<{ done: SentImport | null; sent: SentImport | null }> {
+  const s = rs.had ? await sentImport(tx, ws, Number(rs.had)) : null;
+  return rs.fix ? { done: null, sent: s } : { done: s, sent: null };
+}
+const MOVED = "앞서 올린 것이 들어간 뒤에 그 시험이 바뀌어, 이 파일로 바꿀 수 없습니다. 앞 것은 그대로 두고 넣거나, 시험 목록에서 그 시험을 확인해 주세요.";
+/** 미리 보기만 하고 되돌리려고 던지는 것(savepoint) */
+class Peek extends Error { constructor(public p: Plan) { super("peek"); } }
+
 export default [
-  /** 가져오기 미리보기(관리): 아무것도 쓰지 않고 넣을 내용·오류 목록·충돌 확인용 번호(ver·revs)를 돌려준다 */
+  /** 가져오기 미리보기(관리): 아무것도 쓰지 않고 넣을 내용·오류 목록·충돌 확인용 번호(ver·revs)를 돌려준다.
+   *  답만 잃은 앞 가져오기가 들어가 있으면 done(이 파일) · sent(고치기 전 파일)로 알린다. sent_how 'swap' 이면 앞 것을 되돌린 뒤의 모습으로 미리 보인다(되돌려 본 것은 남기지 않는다) */
   defineAction({
     name: "mockImportCheck", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, body, access }) => {
-      try { return summary(await plan(tx, ws, access!, body, false)); } catch (e) {
-        if (e instanceof Fail && e.status === 400) return { ok: true, errors: [e.message], notes: [], max_cells: MAX_CELLS };
+    run: async ({ tx, ws, body, me, access }) => {
+      const { done, sent } = await earlier(tx, ws, await resendOf(tx, ws, "mockImport", body.client_key, me.email, body.was_keys)), more = { ...(done ? { done: { changed: done.changed } } : {}), ...(sent ? { sent } : {}) };
+      try {
+        if (!sent || body.sent_how !== "swap") return { ...summary(await plan(tx, ws, access!, body, false)), ...more };
+        if (sent.touched) fail(MOVED);
+        await tx.savepoint(async (sp) => { const t = sp as unknown as Tx; await undoImport(t, ws, sent, me); throw new Peek(await plan(t, ws, access!, body, false)); });
+      } catch (e) {
+        if (e instanceof Peek) return { ...summary(e.p), ...more };
+        if (e instanceof Fail && e.status === 400) return { ok: true, errors: [e.message], notes: [], max_cells: MAX_CELLS, ...more };
         throw e;
       }
     },
@@ -240,7 +258,14 @@ export default [
     name: "mockImport", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me, access }) => {
       // 같은 학년도·차수를 두 창에서 동시에 가져오거나 시험 만들기와 겹치면 차례로 처리(뒤 요청은 앞 요청이 만든 시험을 보고 409, 검수 L-1·4-D)
-      await lockRound(tx, ws, yearOf(body.school_year), roundOf(body.round));
+      const rs = await resendOf(tx, ws, "mockImport", body.client_key, me.email, body.was_keys), { done, sent } = await earlier(tx, ws, rs);
+      if (done) return { ok: true, again: true, exam_id: done.exam_id, changed: done.changed }; // 답만 잃고 같은 파일을 다시 보냄
+      if (sent && body.sent_how !== "swap" && body.sent_how !== "keep") {
+        fail(`앞서 올린 파일(${sent.school_year}학년도 ${sent.round}차)이 이미 들어가 있어 아무것도 넣지 않았습니다. 앞 것을 이 파일로 바꿀지, 그대로 둘지 고른 뒤 다시 실행하세요.`, 409, "sent_first");
+      }
+      const swap = sent && body.sent_how === "swap" ? sent : null, y = yearOf(body.school_year), r = roundOf(body.round);
+      for (const [a, b] of [[y, r], ...(swap && (swap.school_year !== y || swap.round !== r) ? [[swap.school_year, swap.round]] : [])].sort((a, b) => a[0] - b[0] || a[1] - b[1])) await lockRound(tx, ws, a, b);
+      if (swap) await undoImport(tx, ws, (await holdSent(tx, ws, swap)) ?? fail(MOVED, 409, "conflict"), me);
       const p = await plan(tx, ws, access!, body, true);
       if (p.errors.length) fail(`아무것도 넣지 않았습니다. ${p.errors.join(" / ")}`, 400, "import_invalid");
       const exp = (body.expect ?? {}) as Record<string, unknown>;
@@ -308,7 +333,9 @@ export default [
       for (const s of touched) await bump(tx, examId, s, me.email);
       // 바뀐 내역(서버 바탕 4 — S2): 가져오기 한 번 = 그 시험 기록 한 줄(칸마다의 'import' 기록은 위에 그대로)
       await setLog(tx, examId, "exam_import", null, { new_exam: !p.exists, file: str(body.file, 120), subj: p.subj, center: p.center, rows: p.targets.length,
-        new_takers: p.newTakers, cells: p.cells, changed: todo.length }, me.email);
+        new_takers: p.newTakers, cells: p.cells, changed: todo.length, ...(p.setItems.length ? { set_items: p.setItems } : {}) }, me.email);
+      const [mark] = await tx`select max(id)::int as id from assess.attempt_log where assessment_id = ${examId} and field = 'exam_import'`;
+      await (swap ? rs : await resendOf(tx, ws, "mockImport", body.client_key, me.email)).keep(mark.id); // 앞 열쇠는 앞 것을 바꾼 때만 이것으로 옮긴다(그대로 두면 그 열쇠는 앞 것 그대로 — 다른 파일이 그것을 고칠 수 있음)
       await log(tx, me.email, "모의 가져오기", { id: examId, school_year: p.year, round: p.round, new_exam: !p.exists, file: str(body.file, 120), subj: p.subj, center: p.center,
         rows: p.targets.length, keep: p.keepN, new_takers: p.newTakers, cells: p.cells, changed: todo.length }, ws, AREA);
       return { ...summary(p), exam_id: examId, changed: todo.length };
