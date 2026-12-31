@@ -20,6 +20,7 @@
 // 주(주차) = 같은 주차 이름의 수업들(비면 날짜) — 노트 미흡의 주별 합과 경보(lib/weekly_alerts.ts)의 주에 쓴다. 출결·교재·태도는 주가 아니라 수업마다 센다.
 
 import { R9, rankAmong as rankOf } from "./round1.ts";
+import { FILLED } from "./week_fill.ts";
 import { actPoint, actScore, hwScore, reviewScore, seenScore } from "./week_score.ts";
 
 /** 규칙 줄(class.rules)이 없는 과정의 기본값 = 구성 정리 문서(항목 186). 줄은 평가 설정에서 [저장]할 때 모든 칸을 적어 생긴다(DB 칸 기본값은 옛 값이지만 쓰이지 않음) */
@@ -149,7 +150,7 @@ export function evaluate(inp: Input) {
   const recN = new Map<string, number>();
   for (const r of inp.records) {
     if (!ids.has(r.student_id) || r.subject_id == null || !subj.has(r.subject_id) || !weekOf.has(r.session_id)) continue;
-    if (!r.auto) recN.set(r.student_id, (recN.get(r.student_id) ?? 0) + 1);
+    if (!r.auto && FILLED(r as unknown as Record<string, unknown>)) recN.set(r.student_id, (recN.get(r.student_id) ?? 0) + 1);
     const n = weekOf.get(r.session_id)!, a = take(r.student_id, r.subject_id);
     if (r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act_g != null || r.act != null || r.test != null) { a.any = true; if (!r.auto) a.typed = true; }
     if (r.att != null) a.attBy.set(r.session_id, Math.max(a.attBy.get(r.session_id) ?? 0, r.att === "결석" ? 2 : r.att === "지각" ? 1 : 0));

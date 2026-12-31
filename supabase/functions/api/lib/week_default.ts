@@ -1,7 +1,7 @@
 // 주간 기록의 빈 과제 칸을 기본값으로 읽는다(원장님 답 12-31 "아무 내용도 없는 거는 기본값으로" · "기본이 B입니다" · "결석했으면 과제도 D입니다. 안한겁니다").
 //   저장하지 않고 셈과 화면에서만 친다 — 결석을 넣고 풀면 저절로 D 와 넣은 값(없으면 B)으로 바뀌고, 저장된 과제는 그대로 남는다.
 //   한 수업 칸(회차 × 반)에 기록이 하나라도 있을 때만: 그날 그 반이던 학생(휴회 빼고) 모두. 아무것도 넣지 않은 수업은 세지 않는다.
-//   이 학기에 기록이 하나도 없는 학생은 채우지 않는다 — '기록 없음'(석차에서 뺌) 그대로.
+//   이 학기에 기록이 하나도 없는 학생(넣었다가 모두 비워 빈 줄만 남은 학생 포함)은 채우지 않는다 — '기록 없음'(석차에서 뺌) 그대로.
 //   출결 · 교재 · 태도 · 노트의 빈칸은 셈이 이미 출석 · 가져옴 · 0회로 읽고, 테스트 빈칸은 안 본 것이라 여기서 채우지 않는다.
 import { FILLED } from "./week_fill.ts";
 
@@ -19,7 +19,7 @@ export function withDefaults<R extends Rec>(records: R[], cells: readonly { sess
   const at = new Map(cells.map((c) => [c.session_id, c.on_date]));
   const out = records.map((r) => {
     const s = on.get(key(r.session_id, r.class_id));
-    if (!s) return r;
+    if (!s || !has.has(r.student_id)) return r;
     s.add(r.student_id);
     return day.pausedOn(r.student_id, at.get(r.session_id) ?? "") ? r : { ...r, hw: hwOf(r.hw, r.att) };
   });
