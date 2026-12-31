@@ -7,6 +7,7 @@ import { API } from "./urls";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { shooter } from "./daily_kit";
 import { linkMock } from "./term_mock_seed";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const shot = shooter("net_state");
@@ -440,7 +441,7 @@ test("내용이 다른 두 저장(칸 둘)은 합치지 않고 따로 나감", a
 /** 가상 입시 학생 하나의 학생 링크를 열고 [예상질문 연습]까지 — 학생 링크 시험 둘이 같이 씀 */
 async function stuOpen(page: Page, request: Parameters<typeof call>[0]): Promise<Hand> {
   let rows: J[] = [];
-  for (const y of [undefined, ...[0, 1, 2, 3].map((d) => new Date().getFullYear() + d)]) {
+  for (const y of [undefined, ...[0, 1, 2, 3].map((d) => calYear + d)]) {
     rows = (await call(request, OWN, "admList", y ? { school_year: y } : {}, N.wsA)).rows as J[];
     if (rows.length) break;
   }

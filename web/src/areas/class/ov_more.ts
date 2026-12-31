@@ -5,9 +5,10 @@
 //     '모의고사 일정' 보기(회차 · 날짜 · 그날 수업 · 해설 회차 · 남은 날). 응시 대상 학년 표는 모의고사 자료에 학년 칸이 없어 넣지 않았다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { sendKeys } from "../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { EV } from "../../shared/core/class_words";
 import { ask, busyFlag, openDialog, savingLeave } from "../../shared/ui/ui";
+import { refused } from "../../shared/ui/save_state";
 import { longCells } from "../../shared/ui/long_cells";
 import { type App, can } from "../../shell/app";
 import { termGo } from "./cond";
@@ -68,7 +69,7 @@ export function dayMarks(app: App, date: string, days: MockDay[]): TemplateResul
 const KEYS = sendKeys();
 export function editEvent(app: App, e: Ev | null, date = ""): void {
   const f = { on_date: e?.on_date ?? date, title: e?.title ?? "", note: e?.note ?? "", important: e?.important ?? false };
-  const sv = busyFlag(), L = longCells("event", { title: ["일정 제목은", 60], note: ["일정 메모는", 300] });
+  const sv = busyFlag(), keys = lostKeys(KEYS), L = longCells("event", { title: ["일정 제목은", 60], note: ["일정 메모는", 300] });
   openDialog(e ? "일정 고치기" : "일정 추가", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld"><span>날짜</span><input type="date" aria-label="일정 날짜" .value=${live(f.on_date)} @input=${(ev: Event) => { f.on_date = (ev.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>제목</span><input aria-invalid=${L.bad("title")} aria-label="일정 제목" placeholder="예: 자소서특강 · 캠프 · 휴원" .value=${live(f.title)} @input=${(ev: Event) => { f.title = (ev.target as HTMLInputElement).value; L.input("title", f.title, redraw); }}>${L.why("title")}</label>
@@ -81,7 +82,7 @@ export function editEvent(app: App, e: Ev | null, date = ""): void {
       if (!f.on_date || !f.title.trim()) { redraw(); return; }
       if (L.stop()) return;
       const b = { id: e?.id, ver: e?.ver, ...f, title: f.title.trim(), status: e?.status ?? "todo" };
-      if (await sv.run(redraw, (sent) => termCall(app, "eventSave", e ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.", undefined, sent))) { if (!e) KEYS.done(b); close(); }
+      if (await sv.run(redraw, (sent) => termCall(app, "eventSave", e ? b : { ...b, ...keys.of(b) }, "저장했습니다.", undefined, sent, (er) => { if (!e) keys.lost(b, refused(er)); return false; }))) { if (!e) keys.done(b); close(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 

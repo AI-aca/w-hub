@@ -1,9 +1,10 @@
 // 수업: 학기 자료 한 번에 읽기 + 시간표(요약 = 요일 틀, 상세 = 날짜별 회차)
 import { followDays, followed, holdCourse } from "../../lib/class_follow.ts";
 import { weekNoFor } from "../../lib/week_no.ts";
+import { scoredIn } from "../../lib/week_fill.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { hhmm, refsOf, sameVer, termOf, timesIn, ymdDate } from "../../lib/scope.ts";
 import { sameNames } from "../../lib/same_name.ts";
@@ -208,27 +209,27 @@ export default [
       const v = { weekday: wd, start_t: hhmm(body.start_t), end_t: hhmm(body.end_t) };
       timesIn(v.start_t, v.end_t);
       let id = rowId(body.id, "시간대");
-      const given = !id || body.cells !== undefined;
-      const cells = given ? await cellsOf(tx, ws, t.course_id, body.cells) : [];
+      // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 시간대가 있으면 또 만들지 않는다(lib/resend.ts). 답을 못 받고 값을 고쳐 보냈으면 그 줄을 고친다(rs.fix). 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
+      const rs = id ? null : await resendOf(tx, ws, "slotSave", body.client_key, me.email, body.was_keys);
+      const [old] = rs?.had ? await tx`select ver from class.slots where id = ${Number(rs.had)} and term_id = ${t.id} for update` : [];
+      if (old && !rs!.fix) return { ...(await termData(tx, t.id)), again: true };
+      if (old) { sameAsSent(old.ver, rs!); id = Number(rs!.had); }
+      const given = !id || body.cells !== undefined, cells = given ? await cellsOf(tx, ws, t.course_id, body.cells) : [];
       const sc = given ? await teacherScope(tx, ws, me, access, { term_id: t.id }) : null;
       let was: Record<string, unknown> | null = null, wasCells = new Map();
       if (id) {
         const [s] = await tx`select ver from class.slots where id = ${id} and term_id = ${t.id} for update`;
         if (!s) fail("없는 시간대입니다.", 404, "not_found");
-        sameVer(s.ver, body.ver);
+        if (!old) sameVer(s.ver, body.ver);
         was = await slotRow(tx, id); wasCells = await cellsSnap(tx, "slot", id);
         if (sc) mustOwnCells(sc.staff, wasCells, cells);
         await tx`update class.slots set ${tx(v)}, ver = ver + 1 where id = ${id}`;
         if (given) await tx`delete from class.slot_cells where slot_id = ${id}`;
       } else {
         if (sc) mustOwnCells(sc.staff, new Map(), cells);
-        // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 시간대가 있으면 또 만들지 않는다(lib/resend.ts)
-        const rs = await resendOf(tx, ws, "slotSave", body.client_key, me.email);
-        // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
-        if (rs.had && (await tx`select 1 from class.slots where id = ${Number(rs.had)} and term_id = ${t.id}`).length) return { ...(await termData(tx, t.id)), again: true };
         [{ id }] = await tx`insert into class.slots ${tx({ ...v, term_id: t.id })} returning id::int as id`;
-        await rs.keep(id!);
       }
+      await rs?.keep(id!, old ? old.ver + 1 : 1);
       for (const c of cells) await tx`insert into class.slot_cells ${tx({ ...c, slot_id: id })}`;
       await log(tx, me.email, "시간표 요약 저장", { term_id: t.id, slot_id: id }, ws, "class");
       // 바뀐 내역(0020): 줄(요일·시각)과 반 칸마다(보기만 — 시간표 기록은 되돌리기 없음)
@@ -303,8 +304,7 @@ export default [
         }
         // 성적이 입력된 반의 칸은 지우지 않는다(칸을 지우면 그 칸의 성적도 지워지므로 막는다).
         const keep = cells.map((c) => c.class_id);
-        const [hit] = !given ? [] : await tx`select k.name from class.records r join class.classes k on k.id = r.class_id
-                               where r.session_id = ${id} and not (r.class_id = any(${keep})) limit 1`;
+        const hit = given ? await scoredIn(tx, id, { except: keep }) : null;
         if (hit) fail(`${hit.name} 칸에 입력된 성적이 있어 비우거나 휴강으로 바꿀 수 없습니다.`);
         await tx`update class.sessions set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${id}`;
         if (given) await tx`delete from class.session_cells where session_id = ${id} and not (class_id = any(${keep}))`;
@@ -346,7 +346,7 @@ export default [
       // 회차 줄을 먼저 잠근다: 성적 칸 저장(recordSave·recordsPaste)도 이 줄을 잠그므로, 성적 확인과 지우기 사이에 성적이 들어와 함께 지워지지 않는다(D1).
       const [s] = await tx`select id, ver from class.sessions where id = ${numIn(body.id, "회차")} and term_id = ${t.id} for update`;
       if (!s) fail("없는 회차입니다.", 404, "not_found");
-      if ((await tx`select 1 from class.records where session_id = ${s.id} limit 1`).length) fail("성적이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요.");
+      if (await scoredIn(tx, Number(s.id))) fail("성적(복습 테스트 포함)이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요.");
       seenVer(s.ver, body.ver, DEL_STALE);
       const was = await sessionRow(tx, s.id as number), wasCells = await cellsSnap(tx, "session", s.id as number);
       const [r] = await tx`delete from class.sessions where id = ${s.id} returning id, on_date::text as on_date`;

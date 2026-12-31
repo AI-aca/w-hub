@@ -11,6 +11,7 @@ import { SIGN } from "./urls";
 import { DEFAULT_SCORING, gateByStage, missingTermsOf, scoreByStage, type Stage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
 import { HAND } from "../server/wadmission/stage_hand";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const shot = shooter("record_matrix");
@@ -60,7 +61,7 @@ test("준비: 권한 셋(관리 · 편집 · 보기) · 학생 다섯 종류 —
   const cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === "weiz")!.id;
   for (const x of KIDS) {
     S.sid[x.k] = (await call(request, "studentSave", { name: x.name, center_id: cid, school_name: "가상표중학교" })).id;
-    if (!x.late) await call(request, "studentTrackSave", { student_id: S.sid[x.k], school_year: new Date().getFullYear() + 1 });
+    if (!x.late) await call(request, "studentTrackSave", { student_id: S.sid[x.k], school_year: calYear + 1 });
   }
   const late = KIDS.find((x) => x.late)!;
   await openAs(page, OW, "/#/weiz/apply", SLOW);

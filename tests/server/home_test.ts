@@ -1097,6 +1097,11 @@ Deno.test({ name: "진행 판(항목 117): 권한 있는 것만 · 재원 학생
     where c.workspace_id = 'weiz' group by c.id, c.name, c.sort order by c.sort, c.id`;
   eq(ho.roster.parts, act.map((r) => ({ name: r.name, n: r.n })), "재원 학생 센터별 = 학생 표(재원)");
   eq(ho.roster.n, act.reduce((a, r) => a + r.n, 0));
+  // 센터를 정하지 않은 학생: 전체 센터를 보는 계정이면 '센터 없음' 한 줄로 더함(= 학생 명단 수). 센터를 고르면 · 센터만 맡은 계정이면 안 셈
+  const nid = ok200(await W(T.owner, "studentSave", { name: "가상센터없음" })).id, hn = await home("owner"), list = (ok200(await W(T.owner, "studentList")).rows as J[]).filter((r) => r.status === "active").length;
+  eq([hn.roster.n, hn.roster.parts.at(-1)], [list, { name: "센터 없음", n: 1 }]);
+  eq([(await home("owner", "weiz", I.SD)).roster.parts.length, ((await home("cadm")).roster.parts as J[]).some((p) => p.name === "센터 없음")], [1, false]);
+  await sql`delete from people.students where id = ${nid}`;
   const wk = prog(ho, "weekly")!;
   ok(wk.done >= 0 && wk.done <= wk.total, "실전특강 이번 주: 입력한 칸 ≤ 전체 칸");
   eq(wk.go.screen, "status", "실전특강 진행 → 입력 현황");

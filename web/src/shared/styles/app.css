@@ -985,7 +985,7 @@ table.g.st .stc{min-height:24px}
 .chk{display:inline-flex;gap:var(--sp-dense);align-items:center;font-size:var(--fs-s);color:var(--ink2);white-space:nowrap}
 .seg .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:var(--sp-1);vertical-align:2px}
 @media (max-width:767px){
-  .cond-sum{display:flex;width:100%;align-items:center;gap:var(--sp-2);height:var(--ctl);padding:0 var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);color:var(--ink);font-size:var(--fs-m);text-align:left}
+  .cond-sum{display:flex;width:100%;align-items:center;gap:var(--sp-2);min-height:var(--ctl);padding:0 var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);color:var(--ink);font-size:var(--fs-m);text-align:left}
   .cond-sum .cond-v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cond-sum b{flex:none;color:var(--info);font-weight:600;font-size:var(--fs-s)} /* "바꾸기" = 누르는 글자 한 꼴(.lnk 색, 총괄 061139 D) */
   .cond:not(.open) .cond-f{display:none}

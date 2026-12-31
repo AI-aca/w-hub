@@ -12,6 +12,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { prShot } from "./pr_shot";
 import { API, SIGN, WEB } from "./urls";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.use({ actionTimeout: 15_000 });
@@ -19,7 +20,7 @@ const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-resul
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 type J = Record<string, any>; // deno-lint-ignore no-explicit-any
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const SCH = "가상걷기중";
 const C1 = "달빛(지역)"; // 시험 DB 의 가명 센터(tests/local/test_centers.sql)
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");

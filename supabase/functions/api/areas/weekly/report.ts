@@ -132,7 +132,7 @@ export default [
       if (!en) fail("이 과정의 학생이 아닙니다.");
       const cur = String(en[f] ?? "");
       const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
-      if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id));
+      if (sc) { const c = await reportClass(tx, t, 0, sid, en.class_id as number | null); mustOwn(c != null && sc.classes.has(c)); } // 새 학기에서 빠진 학생은 이 학기 끝 날짜의 반
       if ("from" in body) {
         if (cur === v) return { ok: true, value: cur };
         if (cur !== str(body.from, 40)) return { ok: true, conflict: true, value: cur };

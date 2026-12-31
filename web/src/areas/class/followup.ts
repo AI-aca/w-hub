@@ -2,8 +2,9 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { sendKeys } from "../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, errMsg, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { refused } from "../../shared/ui/save_state";
 import { longCells } from "../../shared/ui/long_cells";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type App, can } from "../../shell/app";
@@ -104,7 +105,7 @@ export function openFu(app: App, o: FormOpt, done: () => void): void {
   if (F.key !== key) { const t = today(); Object.assign(F, { key, on_date: o.from && t < o.from ? o.from : t, kind: KINDS[0], staff_id: o.staff_id ?? "", body: "" }); }
   const f = F;
   const staff = (S.meta?.staff ?? []).filter((s) => s.active || s.id === o.staff_id);
-  const st = { busy: false };
+  const st = { busy: false }, keys = lostKeys(KEYS);
   const L = longCells("followup", { body: ["내용은", 500] });
   L.input("body", f.body, () => {}); // 앞서 쓰다 남긴 글
   const b0 = { ...F }; // 연 때의 값 — 이것과 달라야 고친 것
@@ -116,12 +117,14 @@ export function openFu(app: App, o: FormOpt, done: () => void): void {
     const at = hereAt(), ok = otherOk(app, "scores_weekly", o.class_id);
     if (ok !== true && (!await ok || st.busy)) return; // 묻는 사이 한 번 더 누른 저장은 하나로
     st.busy = true; redraw();
+    let sent: unknown = null;
     try {
       const body = { term_id: at.term, student_id: o.student_id, subject_id: o.subject_id, staff_id: f.staff_id || null,
         on_date: f.on_date, kind: f.kind, body: f.body.trim(), alert_key: o.alert_key ?? null };
-      const r = await track(api<{ id: number }>("followupSave", { ...body, client_key: KEYS.of(body) }));
+      sent = body;
+      const r = await track(api<{ id: number }>("followupSave", { ...body, ...keys.of(body) }));
       fresh = Number(r.id) || 0;
-      KEYS.done(body);
+      keys.done(body);
       fuDirty.n++;
       toast("기록했습니다.", "ok");
       F.key = "";
@@ -130,7 +133,7 @@ export function openFu(app: App, o: FormOpt, done: () => void): void {
       close();
       done();
       return;
-    } catch (e) { toast(errMsg(e), "bad"); }
+    } catch (e) { if (sent) keys.lost(sent, refused(e)); toast(errMsg(e), "bad"); }
     st.busy = false; redraw();
   };
   openDialog(`조치 기록 — ${o.name}`, (close, redraw, cancel) => { const out = outText(o.win, f.on_date); return html`<div class="db"><div class="form">

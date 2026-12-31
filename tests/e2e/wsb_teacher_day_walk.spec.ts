@@ -10,6 +10,7 @@ import { expect as baseExpect, test, type Locator, type Page } from "@playwright
 import { apiCall, type J, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial" });
@@ -22,7 +23,7 @@ const T = { email: "wt-day@test.kr", name: "가상하루쌤" };
 const SCH = "가상하루중학교", C2 = "가상센터둘";
 const MINE = ["가상하루갑", "가상하루을", "가상하루병"], OTHER = "가상하루정"; // 앞 셋 = 선생님 센터 · 정 = 둘째 센터
 const DAY = "2026-12-21";
-const year = new Date().getFullYear();
+const year = calYear;
 const call = (rq: Parameters<typeof token>[0], action: string, body: J = {}) => apiCall(rq, action, body, S.owner, WS);
 
 // ---- 걸음 기록 ----

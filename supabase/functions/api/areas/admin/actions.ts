@@ -10,12 +10,13 @@ import { boolOpt, centerStamp, escLike, optPosInt, posInt, schoolStamp, sortInt,
 import { endSessions } from "../../lib/auth.ts";
 import { phoneIn } from "../../lib/contact.ts";
 import { idsNamed, namesIn } from "../../lib/log_names.ts";
+import { renameKids } from "../../lib/school_rename.ts";
+import { orgAdd } from "../../lib/org_add.ts";
 import adminAreas from "./areas.ts"; // 영역 열기·닫기(handler.ts 는 이 묶음 하나로 받는다)
 
 type B = Record<string, unknown>;
 const STATUS = ["approved", "pending", "blocked"] as const, ROLES = ["admin", "editor", "viewer"] as const;
-const STATUS_KO: Record<string, string> = { approved: "승인", pending: "승인 대기", blocked: "차단" };
-const ROLE_KO: Record<string, string> = { admin: "관리", editor: "입력", viewer: "열람" };
+const STATUS_KO: Record<string, string> = { approved: "승인", pending: "승인 대기", blocked: "차단" }, ROLE_KO: Record<string, string> = { admin: "관리", editor: "입력", viewer: "열람" };
 
 async function needWs(tx: Tx, raw: unknown): Promise<string> {
   if (typeof raw !== "string") fail("작업공간 형식이 올바르지 않습니다.");
@@ -207,7 +208,7 @@ export default [
     name: "centerSave", who: "owner",
     run: async ({ tx, body: b, me }) => {
       const ws = await needWs(tx, b.ws);
-      const id = b.id === undefined || b.id === null ? null : posInt(b.id, "센터 번호");
+      const add = await orgAdd(tx, ws, "center", b, me.email), id = add.id === undefined || add.id === null ? null : posInt(add.id, "센터 번호"); if (add.again) return { ok: true, again: true };
       const rawName = strOpt(b.name, "센터 이름");
       const sort = sortInt(b.sort);
       const active = boolOpt(b.active, true, "사용 여부");
@@ -227,9 +228,9 @@ export default [
         if (id != null) {
           const [r] = await tx`update org.centers set name = ${name}, sort = ${sort}, active = ${active}
                                where id = ${id} and workspace_id = ${ws} returning id`;
-          if (!r) fail("없는 센터입니다.", 404, "not_found");
+          if (!r) fail("없는 센터입니다.", 404, "not_found"); await add.keep(id);
         } else {
-          await tx`insert into org.centers (workspace_id, name, sort, active) values (${ws}, ${name}, ${sort}, ${active})`;
+          const [r] = await tx`insert into org.centers (workspace_id, name, sort, active) values (${ws}, ${name}, ${sort}, ${active}) returning id`; await add.keep(r.id);
         }
       } catch (e) {
         // 0021: 이름·옛 이름(aliases)이 다른 센터와 겹치면 centers_alias_clash, 옛 이름이 30개를 넘으면 centers_aliases_check
@@ -247,7 +248,7 @@ export default [
     name: "schoolSave", who: "owner",
     run: async ({ tx, body: b, me }) => {
       const ws = await needWs(tx, b.ws);
-      const id = b.id === undefined || b.id === null ? null : posInt(b.id, "학교 번호");
+      const add = await orgAdd(tx, ws, "school", b, me.email), id = add.id === undefined || add.id === null ? null : posInt(add.id, "학교 번호"); if (add.again) return { ok: true, again: true };
       if (typeof b.level !== "string" || !["초", "중", "고"].includes(b.level)) return fail("학교급은 초·중·고 중 하나입니다.");
       const level: string = b.level;
       const centerId = optPosInt(b.center_id, "센터 번호");
@@ -277,13 +278,13 @@ export default [
         if (id != null) {
           const [r] = await tx`update org.schools set name = ${name}, level = ${level}, center_id = ${centerId}, sort = ${sort}, active = ${active}
                                where id = ${id} and workspace_id = ${ws} returning id`;
-          if (!r) fail("없는 학교입니다.", 404, "not_found");
+          if (!r) fail("없는 학교입니다.", 404, "not_found"); await add.keep(id);
         } else {
-          await tx`insert into org.schools (workspace_id, center_id, name, level, sort, active)
-                   values (${ws}, ${centerId}, ${name}, ${level}, ${sort}, ${active})`;
+          const [r] = await tx`insert into org.schools (workspace_id, center_id, name, level, sort, active)
+                   values (${ws}, ${centerId}, ${name}, ${level}, ${sort}, ${active}) returning id`; await add.keep(r.id);
         }
       } catch (e) { dup(e, "같은 센터에 같은 이름의 학교가 이미 있습니다."); }
-      await log(tx, me.email, "학교 변경", { name, level, active }, ws);
+      await log(tx, me.email, "학교 변경", { name, level, active, ...(await renameKids(tx, ws, me.email, b.id == null ? undefined : old as never, name, b)) }, ws); // 이름을 바꾸면 그 이름으로 적힌 학생도(한 번 묻고)
       return { ok: true };
     },
   }),
@@ -292,7 +293,7 @@ export default [
     name: "staffSave", who: "owner",
     run: async ({ tx, body: b, me }) => {
       const ws = await needWs(tx, b.ws);
-      const id = b.id === undefined || b.id === null ? null : uuidIn(b.id, "선생님 번호");
+      const add = await orgAdd(tx, ws, "staff", b, me.email), id = add.id === undefined || add.id === null ? null : uuidIn(add.id, "선생님 번호"); if (add.again) return { ok: true, again: true };
       const rawName = strOpt(b.name, "선생님 이름");
       const rawEm = strOpt(b.email, "이메일");
       const rawPhone = strOpt(b.phone, "연락처");
@@ -339,15 +340,10 @@ export default [
           const [r] = await tx`update org.staff set name = ${name}, email = ${em}, phone = ${phone}, subjects = ${subjects},
                                  memo = ${memo}, ${t44 ? tx`title = ${title},` : tx``} active = ${active}, center_id = ${centerId}, updated_at = now()
                                where id = ${id} and workspace_id = ${ws} returning id`;
-          if (!r) fail("없는 선생님입니다.", 404, "not_found");
+          if (!r) fail("없는 선생님입니다.", 404, "not_found"); await add.keep(id);
         } else {
-          if (t44) {
-            await tx`insert into org.staff (workspace_id, name, email, phone, subjects, memo, title, active, center_id)
-                     values (${ws}, ${name}, ${em}, ${phone}, ${subjects}, ${memo}, ${title}, ${active}, ${centerId})`;
-          } else {
-            await tx`insert into org.staff (workspace_id, name, email, phone, subjects, memo, active, center_id)
-                     values (${ws}, ${name}, ${em}, ${phone}, ${subjects}, ${memo}, ${active}, ${centerId})`;
-          }
+          const [r] = await tx`insert into org.staff (workspace_id, name, email, phone, subjects, memo, ${t44 ? tx`title,` : tx``} active, center_id)
+                     values (${ws}, ${name}, ${em}, ${phone}, ${subjects}, ${memo}, ${t44 ? tx`${title},` : tx``} ${active}, ${centerId}) returning id`; await add.keep(r.id);
         }
       } catch (e) {
         // 0028: 한 계정은 한 강사에만(위에서 먼저 찾지만, 두 분이 같은 순간에 같은 계정을 연결하면 DB 가 막는다)

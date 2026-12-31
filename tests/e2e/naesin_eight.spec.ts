@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { testDb } from "./test_db";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -17,7 +18,7 @@ const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: t
 type J = Record<string, any>;
 const SPACES = [["weiz", "A"], ["yonsei", "B"]] as const;
 const SCHOOLS = ["가람고", "나래고", "다솜고", "라온고", "마루고", "바다고", "사랑고", "아름고"];
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const center: Record<string, number> = {};
 
 async function owner(rq: APIRequestContext): Promise<(ws: string, action: string, body?: J) => Promise<J>> {

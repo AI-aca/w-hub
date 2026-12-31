@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial" });
@@ -18,7 +19,7 @@ type J = Record<string, any>; // deno-lint-ignore no-explicit-any
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/stu_walk`;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const S: J = {};
-const YEAR = Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const YEAR = calYear;
 /** 학년이 걸린 해(3월에 오름 — web/src/shared/core/grade.ts gradeYear 와 같은 셈). 중1 입학 연도 = 학년 해 − 학년 + 1 */
 const GY = Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", month: "numeric" }).format(new Date())) >= 3 ? YEAR : YEAR - 1;
 const COURSE = "가상 걷기과정", TERM = "가상 걷기학기", CLS = ["가상걷기1반", "가상걷기2반"];

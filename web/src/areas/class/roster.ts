@@ -53,7 +53,7 @@ const qk = (r: Enr, f: F) => `roster:${S.courseId}:${r.student_id}:${f}`;
 const valOf = (r: Enr, f: F): unknown => f === "class_id" ? r.class_id : f === "sci_class_id" ? r.sci_class_id ?? null : f === "status" ? r.status : f === "note" ? r.note
   : f === "prev_class" ? r.prev_class ?? "" : f === "homeroom_staff_id" ? r.homeroom_staff_id ?? null : r.scores[f] ?? null;
 const setVal = (r: Enr, f: F, v: unknown) => {
-  if (f === "class_id") { r.class_id = v == null || v === "" ? null : Number(v); delete r.dropped; } // 반을 다시 넣으면 새 학기에서 빠진 학생이 아니다
+  if (f === "class_id") { r.class_id = v == null || v === "" ? null : Number(v); delete r.dropped; delete r.drop_here; } // 반을 다시 넣으면 새 학기에서 빠진 학생이 아니다
   else if (f === "sci_class_id") r.sci_class_id = v == null || v === "" ? null : Number(v);
   else if (f === "status") r.status = v === "left" ? "left" : v === "paused" ? "paused" : "active";
   else if (f === "note") r.note = String(v ?? "");

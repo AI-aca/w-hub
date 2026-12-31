@@ -5,12 +5,13 @@ import { expect as base, request as rqNew, test, type Page } from "@playwright/t
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 25_000 });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 20_000 });
 const S: J = {}, shot = shooter("naesin_same_name"), OWNER = "owner@test.kr";
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const call = (a: string, b: J = {}): Promise<J> => apiCall(S.rq, a, b, S.owner, "weiz");
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const shown = ["쌍둥이 (1)", "쌍둥이 (2)", "쌍둥이 (3)", "학교쌍 (가상가중)", "학교쌍 (가상나중)", "홀로가상"];

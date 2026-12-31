@@ -56,6 +56,32 @@ test("준비: 학기 하나(세 주) · 반 둘 · 학생 넷 · 모의고사 �
   await call(request, "userSave", { email: "seer@test.kr", status: "approved", memberships: ["class", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "viewer" })) });
 });
 
+/** 폭 1280 에서 '보낸 뒤' 두 칸이 생겨도 표가 상자 안에 들고, 짧은 칸은 낱말 사이에서만 갈린다(넓은 글꼴 흉내 · 네 글자 학교 이름까지 — GitHub 의 글꼴에서 '자동 글'이 글자마다 세 줄이었음) */
+async function narrow(page: Page): Promise<void> {
+  const thin = await page.evaluate(() => { const g = document.createElement("canvas").getContext("2d")!; g.font = `100px ${getComputedStyle(document.body).fontFamily}`; return g.measureText("가").width < 97; }); // 이미 넓은 글꼴이면 흉내 내지 않는다
+  for (const wide of thin ? [false, true] : [false]) {
+    await page.setViewportSize({ width: 1707, height: 897 });
+    await kids(page).evaluate((t, on) => { t.querySelectorAll<HTMLElement>("*").forEach((x) => { x.style.letterSpacing = on ? ".09em" : ""; }); if (on) t.querySelectorAll<HTMLElement>("td[data-school] span").forEach((x) => { x.textContent = "가상중학"; x.style.minWidth = "4.28em"; }); }, wide);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(page.locator(".tbox").filter({ has: kids(page) })).toHaveAttribute("data-fit-w", /^9\d\d$/, LOAD);
+    const got = await kids(page).evaluate((t: HTMLTableElement) => {
+      const lines = (c: Element) => { // 글자가 놓인 줄 수(단추 상자는 세지 않음)
+        const tops = new Set<number>(), w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent!.trim()) { const r = document.createRange(); r.selectNodeContents(n); for (const q of r.getClientRects()) if (q.width > 1) tops.add(Math.round(q.top / 6)); }
+        return tops.size;
+      };
+      const box = t.closest<HTMLElement>(".tbox")!, at = [...t.tHead!.rows[0].cells].map((c) => c.textContent!.trim().replace(/[▲▼]/g, "").trim()), i = (w: string) => at.findIndex((x) => x.startsWith(w));
+      const most = (w: string) => Math.max(...[...t.tBodies[0].rows].map((r) => lines(r.cells[i(w)])));
+      return { over: Math.round(t.getBoundingClientRect().width - box.clientWidth), roll: box.classList.contains("fit-roll"), 이름: most("학생"), 총평: most("총평"), 계획: most("실행 계획"), 날: most("보낸 날"), 표시: most("보낸 뒤"), 그때: most("보낸 때 것"), 쓰기: most("총평·계획 쓰기"), cls: t.className, w: [...t.tHead!.rows[0].cells].map((c) => Math.round(c.getBoundingClientRect().width)).join(" ") };
+    });
+    console.log("목록 1280", wide ? "넓은 글꼴" : "이 글꼴", JSON.stringify(got));
+    await page.screenshot({ path: test.info().outputPath(`목록_1280_${wide ? "넓은글꼴" : "그대로"}.png`) });
+    expect({ over: Math.max(0, got.over), 이름: got.이름, 총평: got.총평, 날: got.날, 계획: Math.max(2, got.계획), 단추: Math.max(2, got.표시, got.그때, got.쓰기) }, wide ? "넓은 글꼴 흉내" : "이 PC 글꼴").toEqual({ over: 0, 이름: 1, 총평: 1, 날: 1, 계획: 2, 단추: 2 });
+  }
+  await page.reload();
+  await expect(kids(page)).toContainText(MARK, LOAD);
+}
+
 test("보낸 날을 적음 → 표시 없음 → 과제 D 를 A 로 고침 → 지금 종이는 A · 목록과 종이에 표시 · 보낸 때 것은 D 그대로 · 인쇄 · PDF · 뒤로 가기 · 새로 고침", async ({ page, request }) => {
   test.setTimeout(240_000);
   await open(page, url(S.a, "", "reportsend"));
@@ -80,6 +106,7 @@ test("보낸 날을 적음 → 표시 없음 → 과제 D 를 A 로 고침 → �
   await expect(row(page, 1), "보내지 않은 학생은 표시 없음").not.toContainText(MARK);
   await expect(row(page, 1).getByRole("button", { name: "보낸 때 것 보기" })).toHaveCount(0);
   for (const w of [1707, 1280] as const) await prPhoto(page, PR, `report-sent-changed-${w}`, w);
+  await narrow(page);
   await shot(page, "1_표시가_뜬_목록");
 
   // 지금 종이: 새 값 + 띠 → [보낸 때 것 보기]

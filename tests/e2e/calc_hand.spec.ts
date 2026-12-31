@@ -10,6 +10,7 @@ import { SHEET_RULES } from "./sheet_rules";
 import { seedTermMock } from "./term_mock_seed";
 import { seedReport } from "./report_seed";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ mode: "serial" });
@@ -19,7 +20,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 type J = Record<string, any>;
 const S: J = {};
 const CTR = "달빛(지역)"; // 가명 센터
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 
 async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
   const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: "weiz", ...body } })).json();

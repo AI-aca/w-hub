@@ -6,13 +6,14 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { expectBad, resetDb } from "./fixtures";
 import { countSent, failAction, lostReply, shot, shotNames } from "./save_walk_kit";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ timeout: 90_000 });
 test.use({ actionTimeout: 15_000 });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const S: J = {};
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const NAME = "가상알림일", DAY = "2026-03-10";
 const band = (page: Page) => page.locator("#net .net-band");
 /** 화면이 알리는 자리: 오른쪽 아래 알림, 창이 열려 있으면 창 머리 아래 빨간 줄(ui.ts toast) */

@@ -4,6 +4,7 @@
 // 건너가기: 과정 → 실전특강 › 학생·반편성(수업 권한이 없으면 평가 대시보드), 리포트 차수 → 학생 리포트(학기·반·차수), 집중관리 → 집중관리.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { mockMean } from "../../shared/core/mock_mean";
+import { fix1 } from "../../shared/core/round1";
 import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { dt, ymd } from "../../shared/ui/ui";
@@ -12,7 +13,7 @@ import { can } from "../../shell/app";
 import { retryTab, S as SS, type ClassResp, type Course, type Weekly } from "./state";
 import { openMoveDialog } from "../../shell/classmove";
 
-const n1 = (v: number | null | undefined) => (v == null ? "-" : (Math.round(v * 10) / 10).toFixed(1)); // 평가 기록 대시보드 · 리포트와 같은 꼴('58.0')
+const n1 = fix1; // 평가 화면과 같은 글자(소수 한 자리)
 
 function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
   const ev = w.eval;

@@ -39,7 +39,7 @@ import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
 import { E, extraAgain, extraLate, extraOk, extraReady, linesOf, loadExtra, PLAN_F, type PlanF, planOf } from "./report_extra";
-import { changedCells, goneRows, openWas, type Was, wasBand, wasHead, wasKey, wasSpec } from "./report_sent";
+import { changedCells, goneRows, openWas, twoWords, type Was, wasBand, wasHead, wasKey, wasSpec } from "./report_sent";
 
 const R = { key: "", dirty: -1, data: null as Resp | null, err: "", sid: "", all: false, seq: 0 };
 
@@ -196,12 +196,12 @@ function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
       const got = extraOk(d.k), n = linesOf(s.student_id).length, sent = E.sends.find((x) => x.student_id === s.student_id)?.sent_on;
       return html`<tr data-stu=${s.student_id} class=${s.student_id === R.sid ? "pick" : ""}>
         <td class="c">${r ? html`<input type="checkbox" aria-label=${`${s.name} 고르기`} .checked=${V.pick.has(s.student_id)} @change=${(e: Event) => toggle(s.student_id, (e.target as HTMLInputElement).checked)}>` : "-"}</td>
-        <td>${kidCol(s, stuOk ? stuHref(app.ws, "class", s.student_id) : null)}</td>${schoolTd(s.student_id)}<td class="det">${r ? html`<button class="lnk pv-open" aria-label=${`${s.name} 리포트 보기`} @click=${() => open(s.student_id)}>리포트 보기</button>` : "-"}</td>
+        <td class="nw">${kidCol(s, stuOk ? stuHref(app.ws, "class", s.student_id) : null)}</td>${schoolTd(s.student_id)}<td class="det">${r ? html`<button class="lnk pv-open" aria-label=${`${s.name} 리포트 보기`} @click=${() => open(s.student_id)}>리포트 보기</button>` : "-"}</td>
         <td class="num">${r ? f1(r.kpi[0]?.v ?? null) : s.none === "ratio" ? "환산 점수 없음" : s.none === "absent" ? `${EV} 안 봄` : d.nov && !d.set ? `11월 ${EV} 안 봄` : d.set && !d.mockCount ? "수업 기록 없음" : `${EV} 점수 없음`}</td>
-        <td>${r ? (r.summary.saved ? "직접 씀" : "자동 글") : "-"}</td>
-        <td>${!r ? "-" : got ? `3줄 가운데 ${n}줄 씀` : "…"}</td>
+        <td>${r ? nw(r.summary.saved ? "직접 씀" : "자동 글") : "-"}</td>
+        <td>${!r ? "-" : got ? html`${nw("3줄 가운데")} ${nw(`${n}줄 씀`)}` : "…"}</td>
         <td>${sent ? nw(sent) : !r ? "-" : got ? "안 보냄" : "…"}</td>${changedCells(V, app, d, s)}
-        ${ed ? html`<td>${r ? html`<button class="btn sm" aria-label=${`${s.name} ${WRITE}`} @click=${() => summaryEditor(app, r, k, kn)}>${WRITE}</button>` : "-"}</td>` : nothing}</tr>`; })}
+        ${ed ? html`<td>${r ? html`<button class="btn sm" aria-label=${`${s.name} ${WRITE}`} @click=${() => summaryEditor(app, r, k, kn)}>${twoWords("총평·계획", "쓰기")}</button>` : "-"}</td>` : nothing}</tr>`; })}
       ${goneRows(V, app, d, ed)}</tbody>
   </table></div>
     <p class="note" style="margin:0;padding:var(--sp-2) var(--sp-3)" data-testid="rep-mean">${mean}: 수학과 과학 점수를 그 시험의 환산 비율(처음 값 수학 60% + 과학 40%)로 바꾼 점수의 평균입니다.</p></div>`;
@@ -339,13 +339,13 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   const to = (cid: number, k: KP = 0) => go(app.ws, "class", String(S.termId), "reportsend", String(cid), ...kSeg(k));
   if (d && hasK(d) && E.key !== `${S.termId}:${d.k}`) void loadExtra(app, d.k);
   if (d) extraLate(app, d.k);
-  const body = condRow(html`${clsSelect(cls, c.id, (id) => to(id, kq))}${setSelect(L, kq, (k) => to(c.id, k))}${E.sends && d && hasK(d) ? sentNote(d.students.length) : nothing}`);
+  const body = condRow(html`${clsSelect(cls, c.id, (id) => to(id, kq))}${setSelect(L, kq, (k) => to(c.id, k))}${E.sends && d && hasK(d) ? sentNote(d) : nothing}`);
   const hd = hd0(body, [c.name, d && hasK(d) ? kTitle(d) : ""].filter(Boolean).join(" · "));
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}</div>`;
   if (d && hasK(d) && E.err) return html`${hd}<div class="content">${failHere(E.err, () => { void loadExtra(app, d.k); app.redraw(); })}</div>`;
   if (!d || (hasK(d) && !extraOk(d.k))) return html`${hd}<div class="loading">불러오는 중…</div>`;
   if (!real(d)) return html`${hd}<div class="content">${goneCard(app)}</div>`;
-  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends, kids: d.students, guide: { tpl: E.guide, 리포트: kName(d), 범위: d.set ? rangeText(d.set) : d.nov ? kName(d) : `모의 ${kRounds(d)}회` } })}</div>`;
+  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends, kids: d.students, none: (sid) => !d.reports.some((r) => r.student_id === sid), guide: { tpl: E.guide, 리포트: kName(d), 범위: d.set ? rangeText(d.set) : d.nov ? kName(d) : `모의 ${kRounds(d)}회` } })}</div>`;
 }
 
 /** 고치기 옆 창의 실행 계획(3줄 × 제목 · 학원 · 가정 · 목표). 칸을 옮기면 그 칸만 저장. 빈 칸은 종이에 자동 문안이 그대로 나간다 */
@@ -393,7 +393,7 @@ function clsSelect(list: ReturnType<typeof classes>, cur: number, on: (id: numbe
 }
 
 /** 조건 줄 끝 작은 글: 보낸 학생 수(이 반 · 이 차수) */
-function sentNote(n: number): TemplateResult {
-  const sent = E.sends.filter((x) => x.sent_on && R.data?.students.some((s) => s.student_id === x.student_id)).length;
+function sentNote(d: Resp): TemplateResult {
+  const on = new Set(E.sends.filter((x) => x.sent_on).map((x) => x.student_id)), sent = d.students.filter((s) => on.has(s.student_id)).length, n = d.students.filter((s) => on.has(s.student_id) || d.reports.some((r) => r.student_id === s.student_id)).length; // 리포트가 없는 학생은 세지 않음
   return html`<span class="note" style="margin-left:auto">${`보낸 학생 ${sent} / ${n}명`}</span>`;
 }
