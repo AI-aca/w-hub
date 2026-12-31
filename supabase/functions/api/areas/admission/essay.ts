@@ -199,7 +199,7 @@ export default [
       if (sent && !rs.fix) return { ok: true, id: Number(rs.had), again: true };
       if (sent) sameAsSent(sent.at, rs);
       const [r] = sent
-        ? await tx`update admission.annotations set school_name = ${k.school}, question_label = ${k.label}, quote = ${quote}, occurrence = ${occ}, color = ${color}, memo = ${memo}, updated_at = now()
+        ? await tx`update admission.annotations set school_name = ${k.school}, question_label = ${k.label}, quote = ${quote}, occurrence = ${occ}, color = ${color}, memo = ${memo}, updated_at = greatest(now(), updated_at + interval '1 microsecond')
             where id = ${Number(rs.had)} returning id::int as id, ${at}`
         : await tx`insert into admission.annotations (track_id, school_name, question_label, quote, occurrence, color, memo, created_by_role, created_by)
             values (${c.track_id}, ${k.school}, ${k.label}, ${quote}, ${occ}, ${color}, ${memo}, '선생님', ${me.email}) returning id::int as id, ${at}`;
