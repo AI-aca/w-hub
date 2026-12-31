@@ -314,7 +314,7 @@ Deno.test({ name: "학년도 자동 목록(원장님 12-29 · 12-31): 과정의 
   eq((await at(t2)).rounds, [[52, m2]], "2차 = 2차 기간에 본 시험만(1차에 본 1회는 안 들어감)");
   const early = async (term_id: number) => (await at(term_id)).raw.map((r) => r.early);
   eq([await early(t1), await early(t2)], [[null, null, null], [{ starts_on: "2030-07-01", next: "1차" }, null, null]], "시작 전에 본 시험은 어느 학기 것인지");
-  // 이 학기가 끝난 뒤 시험(late): 1차에서 2회 = 2차에 들어감 · 2차에서는 없음. 어느 학기보다 뒤면 들어갈 학기가 없음(null). 손으로 넣어 둔 시험은 뒤에 봤어도 late 가 아님
+  // 이 학기가 끝난 뒤 시험(late): 1차에서 2회 = 2차에 들어감 · 2차에서는 없음. 어느 학기보다 뒤면 들어갈 학기가 없음(null). 손으로 이은 시험도 같음
   const late = async (term_id: number) => (await at(term_id)).raw.map((r) => [r.assessment_id, r.late]), E1 = "2030-06-30", E2 = "2030-12-31";
   eq([await late(t1), await late(t2)], [[[m1, null], [m2, { ends_on: E1, next: "2차" }], [m3, null]], [[m1, null], [m2, null], [m3, null]]], "들어갈 학기");
   await sql`update assess.assessments set date = '2031-01-04' where id = ${m2}`;
@@ -330,22 +330,22 @@ Deno.test({ name: "학년도 자동 목록(원장님 12-29 · 12-31): 과정의 
   eq((await at(t2)).rounds, [[51, m1], [52, m2]], "시작 날이 없는 학기");
   await sql`update class.terms set starts_on = '2030-07-01' where id = ${t2}`;
   await sql`insert into class.term_mocks (term_id, assessment_id, no) values (${t1}, ${m2}, 52)`;
-  eq([(await late(t1))[1][1], (await at(t1)).list[1][2]], [null, 52], "손으로 넣어 둔 시험은 이 학기에 들어감");
+  eq([(await late(t1))[1][1], (await at(t1)).list[1][2]], [{ ends_on: E1, next: "2차" }, null], "손으로 이은 시험도 기간 밖이면 이 학기에 안 들어감");
   await sql`delete from class.term_mocks where term_id = ${t1} and assessment_id = ${m2}`;
   await sql`update assess.assessments set date = '2030-08-03' where id = ${m2}`;
   const mock100 = async (term_id: number) => ok200(await W("viewer", "evalClass", { term_id, class_id: cls })).rows[0]?.mock100;
   const was = [await mock100(t1), await mock100(t2)];
   near(was[0], 100, "1차 = 만점 한 회"); near(was[1], 100, "2차 = 만점 두 회");
   // 학생 빼기는 과정 것: 2차에서 빼면 1차의 같은 시험에서도 빠지고, 시험을 뺐다 다시 넣어도 남는다
-  //   (두 학기에 같은 시험이 있게 1회를 2차에 손으로 이어 둔다 — 손으로 이은 시험은 기간 밖이어도 그 학기에 들어감)
-  await sql`insert into class.term_mocks (term_id, assessment_id, no) values (${t2}, ${m1}, 51)`;
-  eq([(await at(t2)).rounds, (await early(t2))[0]], [[[51, m1], [52, m2]], null], "손으로 이은 앞 학기 시험은 그대로");
+  //   (두 학기에 같은 시험이 있게 2차의 시작 날을 비운다)
+  await sql`update class.terms set starts_on = null where id = ${t2}`;
+  eq([(await at(t2)).rounds, (await early(t2))[0]], [[[51, m1], [52, m2]], null], "두 학기에 같은 시험");
   const idIn = async (term_id: number) => (ok200(await W("viewer", "evalRounds", { term_id })).rounds as J[]).find((r) => r.assessment_id === m1)!.id;
   const id1 = await idIn(t2);
   ok200(await W("tch", "mockSkipSave", { term_id: t2, mock_id: id1, student_id: I.가, skip: true, reason: "가상 까닭" }));
   const sk = ok200(await W("viewer", "evalClass", { term_id: t1, class_id: cls })).skips as J[];
   eq(sk.map((x) => [x.student_id, x.reason]), [[I.가, "가상 까닭"]], "1차 화면에도 까닭과 함께");
-  await sql`delete from class.term_mocks where term_id = ${t2} and assessment_id = ${m1}`;
+  await sql`update class.terms set starts_on = '2030-07-01' where id = ${t2}`;
   ok200(await W("tch", "mockSkipSave", { term_id: t1, mock_id: await idIn(t1), student_id: I.가, skip: false }));
   eq([await mock100(t1), await mock100(t2)], was, "학생 빼기를 되돌리면 값도 그대로");
   // 뒤에 새로 생긴 시험: 2차에만 들어가고, 끝난 1차 값은 그대로
@@ -405,6 +405,55 @@ Deno.test({ name: "학년도 자동 목록(원장님 12-29 · 12-31): 과정의 
     ok200(await W("owner", "setupCell", { kind: "course", id: c, field: "name", value: name }));
     eq((await at(t1)).year, year, name);
   }
+}});
+
+Deno.test({ name: "손으로 이은 시험(원장님 12-31 '해당하는 차시 기간내의 모의고사'): 시험 날짜나 학기 기간을 나중에 고쳐 기간 밖이 되면 그 학기 평가 · 설정 · 시간표에서 빠지고, 고쳐 돌아오면 다시 듦 · 이은 줄은 그대로 · 날짜 없는 시험을 이은 줄은 늘 듦", ...opts, fn: async () => {
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 이음 과정", school_year: 2032 }));
+  const c = ok200(await W("owner", "classMeta")).courses.find((x: J) => x.name === "가상 이음 과정").id as number;
+  for (const [name, a, b] of [["1차", "2032-03-01", "2032-06-30"], ["2차", "2032-07-01", "2032-12-31"]]) ok200(await W("owner", "classSetup", { kind: "term", course_id: c, name, starts_on: a, ends_on: b }));
+  const [t1, t2] = ok200(await W("owner", "classMeta")).terms.filter((x: J) => x.course_id === c).map((x: J) => x.id) as number[];
+  ok200(await W("owner", "classSetup", { kind: "subject", course_id: c, name: "대수", category: "수학" }));
+  ok200(await W("owner", "classSetup", { kind: "class", course_id: c, name: "가상반" }));
+  const cls = ok200(await W("owner", "classMeta")).classes.find((x: J) => x.course_id === c).id as number;
+  await sql`insert into class.enrollments (course_id, student_id, class_id, status) values (${c}, ${I.가}, ${cls}, 'active')`;
+  // e1 = 만점(학년도가 과정과 달라 이음으로만 듦) · e2 = 절반, 날짜 없음. 둘 다 1차에 손으로 이음
+  const e1 = await mkMock(71, "2032-04-10", { [I.가]: [20, 20, 30, 30, 30, 30] }), e2 = await mkMock(72, null, { [I.가]: [10, 10, 15, 15, 15, 15] });
+  await sql`insert into class.term_mocks (term_id, assessment_id, no) values (${t1}, ${e1}, 1), (${t1}, ${e2}, 2)`;
+  const see = async () => {
+    const one = async (term_id: number) => {
+      const r = ok200(await W("viewer", "evalRounds", { term_id })), y = (r.year_mocks as J[]).find((x) => x.assessment_id === e1)!;
+      const days = (ok200(await W("viewer", "termMockDays", { term_id })).days as J[]).map((d) => d.assessment_id), v = ok200(await W("viewer", "evalClass", { term_id, class_id: cls })).rows[0].mock100;
+      return { in: (r.rounds as J[]).map((x) => x.assessment_id), days, v, out: y.late ?? y.early };
+    };
+    return [await one(t1), await one(t2)];
+  };
+  const links = async () => (await sql`select term_id::int as t, assessment_id::int as a from class.term_mocks where assessment_id = any(${[e1, e2]}::bigint[]) order by a`).map((x) => [x.t, x.a]);
+  const start = await see();
+  eq(start, [{ in: [e1, e2], days: [e1], v: 75, out: null }, { in: [], days: [], v: 0, out: { starts_on: "2032-07-01", next: "1차" } }], "처음");
+  const day = async (date: string) => { // 모의고사 설정에서 시험 날짜를 고침
+    const g = ok200(await W("owner", "mockGet", { id: e1 })), x = g.exam;
+    ok200(await W("owner", "mockConfigSave", { id: e1, ver: x.ver, revs: x.revs, school_year: x.school_year, round: x.round, title: x.title, date, conv: { math: "1.2", sci: "4/3" }, memo: "", areas: x.areas, in_mock_total: true, class_session_id: null, items: g.items, cutoffs: [] }));
+  };
+  // 1) 시험 날짜를 2차로 고침: 1차에서 빠지고 2차에만 든다(양쪽에 들지 않음)
+  await day("2032-08-07");
+  eq(await see(), [{ in: [e2], days: [], v: 50, out: { ends_on: "2032-06-30", next: "2차" } }, { in: [e1], days: [e1], v: 100, out: null }], "날짜를 뒤로");
+  await day("2033-02-05");
+  eq(await see(), [{ in: [e2], days: [], v: 50, out: { ends_on: "2032-06-30", next: null } }, { in: [], days: [], v: 0, out: { ends_on: "2032-12-31", next: null } }], "어느 학기도 아닌 날");
+  await day("2032-04-10");
+  eq(await see(), start, "날짜를 되돌림");
+  // 2) 학기 기간을 고침: 끝나는 날을 앞당기거나 시작 날을 늦춤. 그날 당일은 든다
+  const term = async (field: string, value: string, from: string) => ok200(await W("owner", "setupCell", { kind: "term", id: t1, field, value, from }));
+  await term("ends_on", "2032-04-09", "2032-06-30");
+  eq((await see())[0], { in: [e2], days: [], v: 50, out: { ends_on: "2032-04-09", next: null } }, "끝나는 날을 앞당김");
+  await term("ends_on", "2032-04-10", "2032-04-09");
+  eq((await see())[0], start[0], "끝나는 날 당일");
+  await term("ends_on", "2032-06-30", "2032-04-10");
+  await term("starts_on", "2032-04-11", "2032-03-01");
+  eq((await see())[0], { in: [e2], days: [], v: 50, out: { starts_on: "2032-04-11", next: null } }, "시작 날을 늦춤");
+  await term("starts_on", "2032-04-10", "2032-04-11");
+  eq((await see())[0], start[0], "시작 날 당일");
+  await term("starts_on", "2032-03-01", "2032-04-10");
+  eq([await see(), await links()], [start, [[t1, e1], [t1, e2]]], "되돌리면 처음과 같고, 이은 줄은 그대로");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

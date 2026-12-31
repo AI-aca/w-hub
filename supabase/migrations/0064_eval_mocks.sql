@@ -1,5 +1,6 @@
 -- 실전특강 평가 · 리포트에 드는 모의고사를 사람이 체크하지 않고 셈으로 정한다(원장님 결정 12-31, 0059 다음 · 서버 함수보다 먼저).
---   평가에 드는 시험 = 그 학기의 모의고사(0059: 과정 학년도의 시험 가운데 그 학기 기간 안에 본 것 · 전에 학기에 손으로 이은 것)이면서, 그 과정에 등록한 학생 가운데 한 명이라도 점수가 있는 시험.
+--   평가에 드는 시험 = 그 학기의 모의고사(과정 학년도의 시험이거나 전에 그 과정의 학기에 손으로 이은 시험 가운데, 그 학기 기간 안에 본 것)이면서, 그 과정에 등록한 학생 가운데 한 명이라도 점수가 있는 시험.
+--   손으로 이은 시험(class.term_mocks)도 시험 날짜가 그 학기 기간 밖이면 들지 않는다(0059 에서는 날짜와 상관없이 들었다). 이은 줄은 지우지 않으므로 날짜나 학기 기간을 고쳐 다시 안에 들어오면 저절로 든다. 날짜가 없는 시험을 이은 줄은 전과 같이 든다.
 --   모의고사 설정에서 모의 종합 반영을 끈 시험(in_mock_total = false)은 전과 같이 뺀다. 시험마다 체크하던 값(class.course_mocks.included)은 읽지 않는다 — 칸과 값은 그대로 남겨 둔다.
 --   보기 둘:
 --     class.term_mock_plan(새로) = 시간표 · 해설 날 · 설정이 보는 그 학기 모의고사. 아직 아무도 점수가 없는 시험(앞으로 볼 시험)도 든다. 과정 밖 학생만 본 시험은 없다. taken = 과정 학생의 점수가 있음.
@@ -19,7 +20,7 @@ with cand as (
     left join class.course_mocks cm on cm.course_id = c.id and cm.assessment_id = a.id
     left join class.term_mocks l on l.term_id = t.id and l.assessment_id = a.id
    where a.in_mock_total
-     and (l.id is not null or ((a.school_year = (select class.course_year(t.course_id))
+     and ((l.id is not null and a.date is null) or ((a.school_year = (select class.course_year(t.course_id))
             or exists (select 1 from class.term_mocks m2 join class.terms t2 on t2.id = m2.term_id where t2.course_id = c.id and m2.assessment_id = a.id))
           and coalesce(a.date, cm.on_date) between coalesce(t.starts_on, '-infinity'::date) and coalesce(t.ends_on, 'infinity'::date)))
 ), seen as (
