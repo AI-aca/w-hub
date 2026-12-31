@@ -41,9 +41,9 @@ const IDX: Record<string, number> = { conv: 0, tot: 2, mt: 3, st: 5 };
 /** 꺾은선 그래프(SVG). reverse = 위가 작은 값(석차·백분위). 값이 없는 차수는 선을 끊는다(원본 spanGaps false). i = 갈래 번호(lineIdx) */
 export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, reverse: boolean, fmt: (y: number) => string, i: number): TemplateResult {
   const color = chartColor(i);
-  const W = 320, H = 190, L = 34, R = 26, T = 24, B = 22;
+  const W = 320, H = 190, L = 34, R = 26, T = 24, B = 22, IN = 22; // IN = 첫 점을 눈금 줄 안쪽으로 띄우는 폭 — 첫 회차의 값 글자(100.0%)와 회차 이름이 왼쪽 눈금 숫자와 겹치지 않게
   const span = hi - lo || 1;
-  const x = (j: number) => L + (labels.length <= 1 ? (W - L - R) / 2 : ((W - L - R) * j) / (labels.length - 1));
+  const x = (j: number) => L + IN + (labels.length <= 1 ? (W - L - IN - R) / 2 : ((W - L - IN - R) * j) / (labels.length - 1));
   const y = (v: number) => { const f = (v - lo) / span; return T + (H - T - B) * (reverse ? f : 1 - f); };
   const segs: string[] = [];
   let cur = "";

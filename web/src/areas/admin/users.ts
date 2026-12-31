@@ -7,6 +7,7 @@ import { areaKo, areaRank, MENUS } from "../../shared/core/menu";
 import { href } from "../../shared/core/route";
 import type { AreaDef, Center, Role, Workspace } from "../../shared/core/types";
 import { ROLE_KO } from "../../shared/core/types";
+import { refused } from "../../shared/ui/save_state";
 import { ask, dtcell, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
@@ -148,6 +149,8 @@ function editUser(app: App, u: User | null): void {
         ${cens.map((c) => html`<button type="button" class=${m.center_ids?.includes(c.id) ? "on" : ""} @click=${() => togC(c.id)}>${c.name}</button>`)}` : nothing}</div>
     </div>`;
   };
+  // 계정 추가의 답만 끊긴 이메일들: 들어갔을 수 있다. 주소를 고쳐 다시 넣으면 앞 주소의 계정이 권한을 가진 채 남으므로 알린다(지우는 것은 사람이)
+  const sent = new Set<string>(), mail = () => f.email.trim().toLowerCase();
   const save = async (close: () => void, redraw: () => void) => {
     busy = true; err = null; redraw();
     try {
@@ -155,9 +158,12 @@ function editUser(app: App, u: User | null): void {
       toast("저장했습니다. 바뀐 권한은 바로 적용됩니다(그 선생님 화면의 메뉴도 창으로 돌아오면 따라 바뀝니다).", "ok"); // 서버는 부를 때마다 권한을 새로 읽는다(perm.ts accessMap) — 다시 로그인할 필요 없음(관리 걷기 2)
       close();
       await loadUsers(app);
+      const left = [...sent].filter((x) => x !== mail() && S.users?.users.some((y) => y.email === x));
+      if (left.length) toast(`앞서 보낸 ${left.join(", ")} 계정도 이미 들어가 있습니다. 잘못 쓴 주소면 그 줄의 [고치기]에서 삭제해 주세요.`, "bad", { keep: true, away: true });
       if (f.email === app.me.user.email) await app.reloadMe();
     } catch (e) {
       busy = false;
+      if (!u && !refused(e)) sent.add(mail());
       fail(e, redraw);
     }
   };
