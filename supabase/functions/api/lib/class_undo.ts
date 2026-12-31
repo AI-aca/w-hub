@@ -10,6 +10,7 @@ import type { Tx } from "./db.ts";
 import type { Me } from "./auth.ts";
 import { areaOpen } from "./area_open.ts";
 import { EV } from "./class_words.ts";
+import { seenScore } from "./week_score.ts";
 import { ownKid, same, type Target, teacherScope, type TeacherScope } from "./class_change.ts";
 
 export const UNDO: Target[] = ["record", "roster", "curr"];
@@ -41,8 +42,8 @@ const MINE = W(403, "not_mine", "담당하신 반·과목의 칸만 고칠 수 �
 const REC_F = ["att", "book", "beh", "nt", "hw", "act", "test", "mock", "act_g"];
 const recVal = (f: string, v: unknown) => (v == null ? null : f === "test" || f === "mock" ? Number(v) : v);
 
-/** 기록마다 되돌릴 수 없는 까닭(없으면 null). me 의 지금 권한·담당 범위로 본다. */
-export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise<Map<number, Why | null>> {
+/** 기록마다 되돌릴 수 없는 까닭(없으면 null). me 의 지금 권한·담당 범위로 본다. revOf = 날짜 붙은 복습 점수를 '테스트' 칸으로 보는 학기인가(lib/week_test.ts) */
+export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[], revOf: (course: number, term: number) => Promise<boolean>): Promise<Map<number, Why | null>> {
   const out = new Map<number, Why | null>();
   const sw = await areaOpen(tx, me, ws, "scores_weekly", "editor"), cls = await areaOpen(tx, me, ws, "class", "editor");
   // 담당 강사 범위: 성적·진도는 그 학기, 반편성은 그 과정(쓰기 함수 recordSave·currWrite·rosterWrite 와 같은 단위)
@@ -65,6 +66,15 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
         r.test::float as test, r.mock::float as mock from class.records r
       join unnest(${ss}::bigint[], ${ks}::bigint[], ${st}::uuid[]) as u(s, k, st) on r.session_id = u.s and r.class_id = u.k and r.student_id = u.st` : [])
     .map((r) => [`${r.s}:${r.k}:${r.st}`, r]));
+  // '테스트' 칸에 보이는 날짜 붙은 복습 점수(한 수업에 둘이면 앞 차수 — week_test.ts marksOn 과 같음): 있으면 그것이 지금 값
+  const tl = rec.filter((l) => l.field === "test"), rev = new Set<number>();
+  for (const [t, c] of new Map(tl.filter((l) => l.term_id != null).map((l) => [Number(l.term_id), l.course_id]))) if (await revOf(c, t)) rev.add(t);
+  const ml = tl.filter((l) => rev.has(Number(l.term_id)));
+  const mark = new Map((ml.length ? await tx`select distinct on (u.s, u.k, v.student_id) u.s::int as s, u.k::int as k, v.student_id::text as st, v.score::float as score, v.state
+      from unnest(${ml.map((l) => Number(l.session_id))}::bigint[], ${ml.map((l) => Number(l.class_id))}::bigint[], ${ml.map((l) => String(l.student_id))}::uuid[]) as u(s, k, st)
+      join class.session_cells sc on sc.session_id = u.s and sc.class_id = u.k
+      join class.review_scores v on v.session_id = u.s and v.student_id = u.st and v.subject_id = sc.subject_id order by u.s, u.k, v.student_id, v.no` : [])
+    .map((r) => [`${r.s}:${r.k}:${r.st}`, seenScore(r as unknown as { score: number | null; state: string })]));
   // 반편성: 지금 수강 줄 · 돌아갈 반
   const rc = ros.map((l) => l.course_id), rs = ros.map((l) => String(l.student_id));
   const enr = new Map((ros.length ? await tx`select e.course_id::int as c, e.student_id::text as st, e.class_id::int as class_id, e.status, e.scores, e.note,
@@ -106,8 +116,8 @@ export async function undoWhy(tx: Tx, ws: string, me: Me, logs: ULog[]): Promise
       const sc = await scope("sw", { term_id: c.term_id });
       if (sc && c.staff !== sc.staff) return MINE;
       if (l.later) return NOT_LATEST;
-      const r = recNow.get(`${l.session_id}:${l.class_id}:${l.student_id}`);
-      if (!same(recVal(f, r?.[f]), l.after)) return CONFLICT;
+      const at = `${l.session_id}:${l.class_id}:${l.student_id}`, r = recNow.get(at);
+      if (!same(f === "test" && rev.has(Number(l.term_id)) && mark.has(at) ? mark.get(at) : recVal(f, r?.[f]), l.after)) return CONFLICT;
       if (f === "mock" && l.before != null) {
         if (!c.mock) return W(400, "bad_request", `${EV} 회차가 아닙니다.`);
         if (c.mx != null && Number(l.before) > Number(c.mx)) return W(400, "bad_request", `만점(${c.mx})을 넘을 수 없습니다.`);

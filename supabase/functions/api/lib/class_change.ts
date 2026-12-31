@@ -137,7 +137,8 @@ export const KIND_KO: Record<Kind, string> = { edit: "고침", paste: "붙여넣
 const CELL_F = { subject_id: "과목", staff_id: "선생님", note: "메모", "": "칸" };
 const PLAN_KO = Object.fromEntries([1, 2, 3].flatMap((n) => [["title", "제목"], ["academy", "학원에서 할 일"], ["home", "가정에서 할 일"], ["goal", "목표"]].map(([f, l]) => [`p${n}_${f}`, `실행 계획 ${n} ${l}`])));
 export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
-  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "발표" },
+  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "발표",
+    ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`rv${i + 1}`, `복습 ${i + 1}회`])) }, // 복습 점수(한 항목씩 쓰기의 복습 표) — 보기만
   slot: { weekday: "요일", start_t: "시작", end_t: "끝", "": "시간대" },
   slot_cell: CELL_F, session_cell: CELL_F,
   session: { on_date: "날짜", start_t: "시작", end_t: "끝", kind: "구분", week_label: "주차 이름", note: "메모", important: "중요", mock: `${EV} 회차`, "": "회차" },

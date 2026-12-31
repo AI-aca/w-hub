@@ -175,7 +175,10 @@ export default [
           fail(`이 칸을 그사이 다른 분이 ${josa(String(shown), "으로")} 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
         }
       }
-      if (mk) { const v = clean(f, body.value) as number | null; return { ok: true, ver: await putMark(tx, ws, me.email, c, mk, v), value: v }; }
+      if (mk) { // 날짜 붙은 복습 점수: 그 줄을 고치고, 바뀐 내역에는 보이는 칸 그대로 테스트로
+        const v = clean(f, body.value) as number | null, ver = await putMark(tx, ws, me.email, c, mk, v);
+        if (!same(now, v)) await logRecords(tx, ws, me.email, c, "edit", [{ student_id: sid, field: f, before: now, after: v, row_new: false }]);
+        return { ok: true, ver, value: v }; }
       const r = await putRecord(tx, c, sid, f, body.value, me.email, await mockInfo(tx, c), way.five);
       // 바뀐 내역(0020): 값이 바뀌었거나 이 저장이 기록 줄을 처음 만들었으면 한 줄(응답은 그대로)
       if (!cur || !same(now, r.value)) await logRecords(tx, ws, me.email, c, "edit", [{ student_id: sid, field: f, before: now, after: r.value, row_new: !cur }]);
@@ -226,7 +229,7 @@ export default [
         const sid = r.student_id, value = r.value, had = prev.has(sid), was = had ? prev.get(sid) : null;
         if (blocked.has(sid) || ("from" in r && same(was, value))) continue;
         const mk = marks.get(sid);
-        if (mk) { await putMark(tx, ws, me.email, c, mk, value as number | null); prev.set(sid, value); continue; } // 날짜 붙은 복습 점수는 그 줄을 고친다
+        if (mk) { await putMark(tx, ws, me.email, c, mk, value as number | null); if (!same(was, value)) changes.push({ student_id: sid, field: f, before: was ?? null, after: value, row_new: false }); prev.set(sid, value); continue; } // 날짜 붙은 복습 점수는 그 줄을 고친다
         vals.push({ student_id: sid, value });
         if (!had || !same(was, value)) changes.push({ student_id: sid, field: f, before: was ?? null, after: value, row_new: !had });
         prev.set(sid, value); // 같은 학생이 두 번 오면 두 번째는 첫 번째 값에서

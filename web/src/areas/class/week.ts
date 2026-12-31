@@ -17,6 +17,7 @@ import { errMsg, mdw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
+import { cameBack, newSeen } from "../../shell/fresh";
 import { classCond, condRow } from "./cond";
 import { classLogButton } from "./log";
 import { className, S, subjName } from "./state";
@@ -28,11 +29,15 @@ import { nextWaitLine } from "./next_wait";
 
 export { clearWeekQueue } from "./week_state";
 
+const SEEN = newSeen();
 export function weekMain(app: App, parts: string[]): TemplateResult {
+  // 떠났다가 다시 열거나 보기를 바꾸면 새로 받는다: 한 항목씩에서 고친 값 · 되돌린 값 · 다른 화면에서 옮긴 반이 한 주씩에 옛 표로 남아 있고, 그 칸을 고치면 '다른 분이 바꿨다'고 묻던 것(전수조사 26번)
+  const back = cameBack(SEEN, parts[0] ?? "now");
+  if (back) { W.key = ""; W.gkey = ""; }
   if (W.skey !== statusKey(S.termId)) void loadStatus(app, S.termId);
   // 입력 현황은 칸 수(n/m)를 보이므로, 받은 뒤 칸을 저장했으면(weeklyDirty — 다른 보기 · 다른 창에서 넣은 것 포함) 들어올 때 새로 받는다(보이는 표는 둔 채).
   //   다른 보기(주간 입력 · 항목별)는 주차 목록만 쓰므로 저장마다 다시 받지 않는다(걷기 12-23 — 출석을 넣고 입력 현황에 와도 0/3 그대로였다)
-  else if (parts[0] === "fill" && W.st && W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId, true);
+  else if (parts[0] === "fill" && W.st && (back || W.sdirty !== weeklyDirty.n)) void loadStatus(app, S.termId, true);
   // 주소에 주가 없으면(왼쪽 메뉴로 들어옴) 기록이 있는 주를 보고 열 주를 정하므로, 그사이 저장한 것이 있으면 먼저 새로 받는다
   else if ((parts[0] ?? "now") === "now" && !parts[3] && W.st && W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId);
   const st = W.st;
