@@ -71,16 +71,16 @@ export async function kidsOf(tx: Tx, courseId: number) {
   return { on: at, of: (s: RSet, day: string) => (s.class_on ? s.student_ids.map((sid) => ({ sid, cls: was(sid, day) })) : at(day)).filter((x) => inTarget(s, x.sid, x.cls)) };
 }
 
-/** 고른 모의고사의 칸 · 점수 · 빼기. 회차 번호 = 끝 학기 평가의 번호 → 학년도 회차 번호(겹치면 뒤 번호로) */
+/** 고른 모의고사의 칸 · 점수 · 빼기. 회차 번호 = 끝 학기 평가의 번호 → 과정에서 정한 번호 → 학년도 회차 번호(겹치면 뒤 번호로) */
 export async function pickedMocks(tx: Tx, ws: string, t: { id: number; course_id: number }, ids: number[]): Promise<MockData> {
   const rows = ids.length ? await tx`select a.id::int as aid, a.title, a.school_year::int as school_year, a.round::int as round, coalesce(a.date, m.on_date, cm.on_date)::text as date, a.date::text as mock_date,
-        coalesce(m.on_date, cm.on_date)::text as on_date, m.id::int as id, m.no::int as no, coalesce(m.rank_basis, cm.rank_basis, 'course') as rank_basis, coalesce(m.ver, cm.ver, 0)::int as ver
+        coalesce(m.on_date, cm.on_date)::text as on_date, m.id::int as id, m.no::int as no, cm.no::int as own_no, coalesce(m.rank_basis, cm.rank_basis, 'course') as rank_basis, coalesce(m.ver, cm.ver, 0)::int as ver
       from assess.assessments a left join class.term_rounds m on m.term_id = ${t.id} and m.assessment_id = a.id left join class.course_mocks cm on cm.course_id = ${t.course_id} and cm.assessment_id = a.id
       where a.id = any(${ids}::bigint[]) and a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active' order by m.no nulls last, a.round, a.id` : [];
   const used = new Set(rows.filter((r) => r.no != null).map((r) => r.no as number)), list: TermMock[] = [];
   for (const r of rows) {
     let no = r.no as number | null;
-    if (no == null) { no = r.round as number; while (used.has(no)) no++; used.add(no); }
+    if (no == null) { no = (r.own_no ?? r.round) as number; while (used.has(no)) no++; used.add(no); }
     list.push({ id: (r.id as number | null) ?? 10_000_000 + (r.aid as number), no, assessment_id: r.aid as number, title: r.title as string, school_year: r.school_year as number, round: r.round as number,
       date: r.date as string | null, mock_date: r.mock_date as string | null, on_date: r.on_date as string | null, rank_basis: r.rank_basis as string, ver: r.ver as number });
   }

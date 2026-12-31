@@ -72,7 +72,7 @@ function openLogs(app: App, key: string, name: string, L: Fu[], after: () => voi
       { key: "body", label: "내용", wrap: true, mid: true, value: (f) => f.body },
       { key: "by", label: "쓴 사람", fit: true, value: (f) => f.staff_name || "-" },
       ...(act ? [{ key: "del", label: "삭제", act: true, value: () => "", cell: (f: Fu) => mine(f)
-        ? html`<button class="btn sm" aria-label=${`${md(f.on_date)} ${f.kind} 기록 삭제`} ?disabled=${DEL.busy} @click=${() => del(f, redraw)}>삭제</button>` : "-" }] : []),
+        ? html`<button class="btn sm bad" aria-label=${`${md(f.on_date)} ${f.kind} 기록 삭제`} ?disabled=${DEL.busy} @click=${() => del(f, redraw)}>삭제</button>` : "-" }] : []),
     ];
     return html`<div class="db">${table(rows, cols, st, { redraw, label: "조치 기록", narrow: ["date", "body"], empty: "기록 없음" })}</div>`;
   }, { size: "l", leave: savingLeave(() => DEL.busy), onClose: () => {

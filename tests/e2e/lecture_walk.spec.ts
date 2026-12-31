@@ -570,7 +570,7 @@ test("③ 주간 기록 ~ 특이사항 · 요청(1707)", async ({ page, request 
         cmp.push(`${n}: 기록 없음`);
         continue;
       }
-      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("총점")]), mock: td[at("최근 모의고사 평균(200점)")].trim() === "-" ? 0 : Number(td[at("최근 모의고사 평균(200점)")]) }; // 응시 안 함 = '-'(모의 몫 0)
+      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("총점")]), mock: td[hd.findIndex((h) => h.startsWith("최근 모의고사"))].trim() === "-" ? 0 : Number(td[hd.findIndex((h) => h.startsWith("최근 모의고사"))]) }; // 응시 안 함 = '-'(모의 몫 0)
       const want = { alg: H[n].alg, phy: H[n].phy, final: H[n].final, mock: H[n].mock * 2 };
       cmp.push(`${n}: 대수 ${got.alg}/${want.alg.toFixed(3)} · 물리 ${got.phy}/${want.phy.toFixed(3)} · 최종 ${got.final}/${want.final.toFixed(3)} · 환산 ${got.mock}/${want.mock.toFixed(3)}`);
       expect([near(got.alg, want.alg), near(got.phy, want.phy), near(got.final, want.final), near(got.mock, want.mock)], cmp[cmp.length - 1]).toEqual([true, true, true, true]);

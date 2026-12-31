@@ -137,9 +137,8 @@ export const vsCut = (h1: Adm | null, hope1: string): string => h1 == null || h1
   : ` 1지망 ${hope1}의 합격 안전선(합격률 80% 이상)${none0(h1.m) ? (R9(h1.m) === 0 ? "과 같습니다." : h1.m > 0 ? " 바로 위입니다." : " 바로 아래입니다.") : `과의 차이는 ${lineGap(h1.m)}점입니다.`}`;
 
 /* ───────── 총평 자동 문안 (원본 summaryText) ───────── */
-/** R: 이 기간의 회차(리포트 기간 설정 — 없으면 3k-2~3k, 바꾸기 전과 같음) */
-export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: Subject[], hope1: string, R?: number[], name?: string, tw?: string, byCount?: boolean, full: (m: number) => number = () => FULL): string {
-  const a = 3 * k - 2, b = 3 * k, RR = R ?? [a, a + 1, b];
+/** RR: 이 기간에 넣은 회차 번호(lib/report_periods.ts roundsOf · 만든 리포트의 고른 시험) — 부르는 곳이 꼭 넘긴다 */
+export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: Subject[], hope1: string, RR: number[], name?: string, tw?: string, byCount?: boolean, full: (m: number) => number = () => FULL): string {
   const rs = r.trend.filter((t) => RR.includes(t.round));
   const x = mean(rs.map((t) => t.comp)), y = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
   const sw = strengths(r, st, subjects, undefined, tw, byCount, undefined, full);
@@ -378,8 +377,7 @@ export function hwLetter(v: number | null, scale?: Record<string, number>): stri
 }
 
 /** 차트 아래 설명 문장(원본 chartNote) */
-export function chartNote(r: Row, st: Stats, k: number, h1: Adm | null, hope1: string, R?: number[]): string {
-  const a = 3 * k - 2, b = 3 * k, RR = R ?? [a, a + 1, b];
+export function chartNote(r: Row, st: Stats, h1: Adm | null, hope1: string, RR: number[]): string {
   const rs = r.trend.filter((t) => RR.includes(t.round));
   const pm = mean(rs.map((t) => t.comp)), cAvg = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
   if (!rs.length) return RR.length ? `이 기간의 ${EV}(${roundsLabel(RR)}회) 점수가 없습니다.` : `이 리포트에는 ${EV}를 넣지 않았습니다.`;
