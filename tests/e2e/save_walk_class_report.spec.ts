@@ -96,7 +96,7 @@ test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 
   const follows = async () => ((await call(request, "focusData", { term_id: S.term, k: null })).follows as J[]).map((f) => f.body);
   await openAs(page, "owner@test.kr", care);
   const low = (p: Page) => p.locator('table.fu tbody tr[data-kind="low5"]');
-  await low(page).first().getByRole("button", { name: "기록 남기기" }).click();
+  await low(page).first().getByRole("button", { name: "조치 기록 쓰기" }).click();
   const d = page.getByRole("dialog", { name: /^조치 기록/ }), save = d.getByRole("button", { name: "저장", exact: true });
   await d.getByLabel("날짜").fill("2026-04-01"); // 이 차수 기간 안(기간 밖 날짜는 이 목록에 안 나옴)
   await d.getByLabel("내용").fill("가상 전화 상담");
@@ -151,9 +151,9 @@ test("조치 기록 날짜가 고른 기간 밖: 저장 전에 그 자리에 한
   shotNames();
   await openAs(page, "owner@test.kr", `${url("care")}?f=all`);
   const row = page.locator('table.fu tbody tr[data-kind="low5"]').first();
-  await row.getByRole("button", { name: "기록 남기기" }).click();
+  await row.getByRole("button", { name: "조치 기록 쓰기" }).click();
   const d = page.getByRole("dialog", { name: /^조치 기록/ }), day = d.getByLabel("날짜"), note = d.locator("#fu-out");
-  const OUT = "이 기록은 고른 기간(03-21 (토) ~ 06-30 (화)) 밖이라 이 목록에는 안 보이고 미조치로 남습니다.";
+  const OUT = "이 기록은 고른 기간(03-21 (토) ~ 06-30 (화)) 밖이라 이 목록에는 안 보이고 ‘조치 전’으로 남습니다.";
   await day.fill("2026-04-01");
   await expect(note, "기간 안이면 없음").toHaveCount(0);
   for (const [v, out] of [["2026-03-20", true], ["2026-03-21", false], ["2026-06-30", false], ["2026-07-01", true]] as const) {
@@ -171,7 +171,7 @@ test("조치 기록 날짜가 고른 기간 밖: 저장 전에 그 자리에 한
 });
 
 const editRep = async (page: Page, n: string): Promise<ReturnType<Page["locator"]>> => {
-  await page.locator(".rp-list tbody tr", { hasText: n }).getByRole("button", { name: /리포트 고치기$/ }).click({ timeout: 45_000 });
+  await page.locator(".rp-list tbody tr", { hasText: n }).getByRole("button", { name: /총평·계획 쓰기$/ }).click({ timeout: 45_000 });
   return page.locator("dialog.sheet");
 };
 
@@ -279,22 +279,22 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const path = url(`reportsend/${S.cls}/1`), clip = () => page.evaluate(() => navigator.clipboard.readText()), row = (p: Page, n: string) => p.locator("table.t tbody tr", { hasText: n });
   await openAs(page, "owner@test.kr", path);
-  await expect(page.locator("table.t thead th")).toHaveText(["학생", "학교", "반", "학부모 연락처", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
+  await expect(page.locator("table.t thead th")).toHaveText(["학생", "학교", "반", "학부모 연락처", "보낸 날", "보낸 사람", "메모", "안내 문구", "글 복사"], { timeout: 30_000 });
   await expect(row(page, "가상걷기일").locator("td").nth(3)).toContainText("010-0000-1234", { timeout: 30_000 });
   await expect(row(page, "가상걷기이").locator("td").nth(3)).toHaveText("-");
-  await page.getByRole("button", { name: "가상걷기일 학부모 연락처 복사" }).click();
+  await page.getByRole("button", { name: "가상걷기일 학부모 연락처 번호 복사" }).click();
   await expect.poll(clip).toBe("010-0000-1234");
   const g = page.getByLabel("가상걷기일 안내 문구", { exact: true }), text = "가상 안내 첫 줄\n둘째 줄";
   await expect(g, "학생에 맞춰 저절로 채워짐").toHaveValue(/가상걷기일 학생 학부모님[\s\S]*1차 학습 리포트[\s\S]*가상 2주/);
-  const auto = await g.inputValue(), back = page.getByRole("button", { name: "가상걷기일 자동 문구로 되돌리기" });
+  const auto = await g.inputValue(), back = page.getByRole("button", { name: "가상걷기일 처음 글로 되돌리기" });
   expect(auto, "자리가 남지 않음").not.toMatch(/[{}]/);
   await expect(back, "자동인 줄에는 되돌리기가 없음").toHaveCount(0);
   await g.fill(text); await sent(page, "sendSave", () => g.blur());
-  await page.getByRole("button", { name: "가상걷기일 안내 문구 복사" }).click();
+  await page.getByRole("button", { name: "가상걷기일 안내 문구 글 복사" }).click();
   await expect.poll(async () => (await clip()).replace(/\r/g, "")).toBe(text);
   await page.reload();
   await expect(g, "새로 고쳐도 그대로").toHaveValue(text, { timeout: 45_000 });
-  await expect(row(page, "가상걷기일")).toContainText("직접 고침");
+  await expect(row(page, "가상걷기일")).toContainText("고친 글");
   // 저장이 끝나기 전에 이어 친 글도 남음
   await page.route((u) => u.pathname.endsWith("/api"), async (r) => { if (r.request().postData()?.includes("sendSave")) await page.waitForTimeout(700); await r.fallback(); });
   await g.fill("가상 첫 글"); await g.blur(); await g.fill("가상 이어 친 글"); await sent(page, "sendSave", () => g.blur());
@@ -309,7 +309,7 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   await call(request, "guideTextSave", { course_id: S.course, term_id: S.term, value: "", from: "가상 새 틀 {이름}" });
   // 빈 글도 직접 고친 글 · 되돌리면 다시 자동
   await sent(page, "sendSave", async () => { await g.fill(""); await g.blur(); });
-  await expect(page.getByRole("button", { name: "가상걷기일 안내 문구 복사" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "가상걷기일 안내 문구 글 복사" })).toBeDisabled();
   await page.reload();
   await expect(g, "비운 글이 자동으로 돌아오지 않음").toHaveValue("", { timeout: 45_000 });
   await page.screenshot({ path: "test-results/shots/reportsend_guide_own.png" });
@@ -323,7 +323,7 @@ test("리포트 발송 기록: 학부모 연락처는 학생 메뉴의 것(없�
   // 학생 영역이 없는 분: 연락처 칸이 없고 부르지도 않음
   await call(request, "userSave", { email: "nophone@test.kr", name: "가상연락처없음", status: "approved", memberships: ["class", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "editor" })) });
   const b = await secondWindow(browser, "nophone@test.kr", path);
-  await expect(b.locator("table.t thead th")).toHaveText(["학생", "학교", "반", "보낸 날", "보낸 사람", "메모", "안내 문구", "문구 복사"], { timeout: 30_000 });
+  await expect(b.locator("table.t thead th")).toHaveText(["학생", "학교", "반", "보낸 날", "보낸 사람", "메모", "안내 문구", "글 복사"], { timeout: 30_000 });
   await expect(b.locator("body")).not.toContainText("010-0000-1234");
   await b.context().close();
 });
@@ -365,7 +365,7 @@ test("칸 머리 정렬: 발송 기록(적는 동안 줄이 옮겨 다니지 않
   await sent1.click(); await expect(sent1).toHaveText("보낸 날"); expect(await names(page, "table.t")).toEqual(first);
   // 리포트 목록: 모의 평균은 처음 누르면 높은 것부터 = 일 → 이, 다시 누르면 이 → 일. 보기 창의 다음 학생도 그 차례
   await page.goto(url(`report/${S.cls}/1`));
-  const avg = th(".rp-list", "모의 평균");
+  const avg = th(".rp-list", "넣은 .*평균");
   await expect(avg).toBeVisible({ timeout: 30_000 });
   await avg.click(); await expect(avg).toContainText("▼"); expect(await names(page, ".rp-list"), "점수는 높은 것부터").toEqual([A, B]);
   await avg.click(); await expect(avg).toContainText("▲"); expect(await names(page, ".rp-list")).toEqual([B, A]);

@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import * as O0 from "../server/wmock/report_original.js";
-import { calc, f1, pairCalc } from "../../web/src/shared/core/mock_calc";
+import { calc, cutGap, f1, pairCalc, upDown } from "../../web/src/shared/core/mock_calc";
 import { parseTool, toolSheets } from "../../web/src/areas/scores/tool";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
@@ -202,7 +202,7 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   await closeRp(page);
   // 일괄 PDF: 다래 8명 → ZIP 안 PDF 8개
   await page.getByLabel("센터", { exact: true }).selectOption("청라");
-  await page.getByRole("button", { name: "일괄 PDF (ZIP)" }).click();
+  await page.getByRole("button", { name: "모두 PDF로 받기" }).click();
   await expect(page.locator("dialog")).toContainText("청라 학생 8명의 성적표 PDF");
   const [zd] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.locator("dialog").getByRole("button", { name: "만들기" }).click()]);
   expect(zd.suggestedFilename()).toBe("2028학년도 1차 성적표_청라_8명.zip");
@@ -214,7 +214,7 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   await expect(page.locator("#toasts")).toContainText("8명 성적표를 내려받았습니다");
   // 만드는 중에 닫으면 '만들기를 멈출까요?'(항목 117 leave 꼭 받기 — 총괄 결정): [계속 만들기]면 그대로 · [멈추고 닫기]면 멈추고 내려받지 않음
   await page.getByLabel("센터", { exact: true }).selectOption("");
-  await page.getByRole("button", { name: "일괄 PDF (ZIP)" }).click();
+  await page.getByRole("button", { name: "모두 PDF로 받기" }).click();
   let got = 0;
   page.on("download", () => { got++; });
   await page.locator("dialog").getByRole("button", { name: "만들기" }).click();
@@ -345,7 +345,7 @@ test("종합성적 › 두 시험 합산 · 비교: 1차 + 2차 합계 석차 ·
   await expect(page).toHaveURL(/[?&]w=sum/);
   const tb = page.locator("table[aria-label=\"두 시험 합산 · 비교\"]");
   await expect(tb).toBeVisible();
-  await expect(page.getByLabel("견줄 시험", { exact: true })).toHaveValue(String(S.e1)); // 바로 앞 차수
+  await expect(page.getByLabel("함께 볼 시험", { exact: true })).toHaveValue(String(S.e1)); // 바로 앞 차수
   const tr = await call(request, S.owner, "mockTrend", { school_year: 2028 });
   const [a, b] = [S.e1, S.e2].map((id: number) => tr.exams.find((g: J) => g.exam.id === id));
   const k = pairCalc(calc(toCalc(a)), calc(toCalc(b)), a.takers.map((t: J) => t.student_id), b.takers.map((t: J) => t.student_id));
@@ -354,19 +354,18 @@ test("종합성적 › 두 시험 합산 · 비교: 1차 + 2차 합계 석차 ·
   await expect(tb.locator("thead")).toContainText("1차 (앞)");
   await expect(tb.locator("thead")).toContainText("2차 (뒤)");
   await expect(tb.locator("thead tr.mx th").first()).toHaveText("만점");
-  await expect(tb.locator("thead tr.mx th").nth(10), "합계 칸 아래 만점").toHaveText(String(Math.round(k.max * 10) / 10));
+  await expect(tb.locator("thead tr.mx th").nth(11), "합계 칸 아래 만점").toHaveText(String(Math.round(k.max * 10) / 10));
   expect(k.cuts.map((c) => c.name), "두 시험에 다 값이 있는 컷 둘").toEqual(["서울, 경기, KSA", "인천, 대구, 대전"]);
-  const sgn = (v: number) => (v > 0 ? "+" : "") + f1(v);
   for (const [n, r] of k.rows.slice(0, 5).entries()) {
     const cells = tb.locator("tbody tr").nth(n).locator("td");
     const t = b.takers[r.ib];
     await expect(cells.nth(0)).toHaveText(String(r.rk));
     await expect(cells.nth(1)).toHaveText(labelOf(t));
-    await expect(cells.nth(6)).toHaveText(f1(r.a));
-    await expect(cells.nth(9)).toHaveText(f1(r.b));
-    await expect(cells.nth(10)).toHaveText(f1(r.sum));
-    await expect(cells.nth(11)).toHaveText(sgn(r.diff));
-    await expect(cells.nth(12)).toHaveText(sgn(r.avg - k.cuts[0].tot));
+    await expect(cells.nth(7)).toHaveText(f1(r.a));
+    await expect(cells.nth(10)).toHaveText(f1(r.b));
+    await expect(cells.nth(11)).toHaveText(f1(r.sum));
+    await expect(cells.nth(12)).toHaveText(upDown(r.diff));
+    await expect(cells.nth(13)).toHaveText(cutGap(r.avg - k.cuts[0].tot));
   }
   await expect(page.locator(".kpis")).toContainText(`${k.N}명`);
   await expect(page.locator(".kpis .kpi").filter({ hasText: "오른 학생" })).toContainText(`${k.up}명`);
@@ -395,7 +394,7 @@ test("종합성적 › 두 시험 합산 · 비교: 원장 1707 · 1440 · 390 �
     await page.setViewportSize({ width: w, height: w < 768 ? 844 : 1000 });
     await page.goto(`/#/weiz/mock/${S.e2}/total?w=sum`);
     await expect(page.locator("table[aria-label=\"두 시험 합산 · 비교\"]")).toBeVisible();
-    await expect(page.locator(".head .tabend").getByLabel("견줄 시험", { exact: true })).toBeVisible();
+    await expect(page.locator(".head .tabend").getByLabel("함께 볼 시험", { exact: true })).toBeVisible();
     if (w >= 768) for (const v of await page.locator(".kpis .kpi .v").all()) expect((await v.boundingBox())!.height, `숫자 카드 값 한 줄(${w})`).toBeLessThan(60);
     await shot(page, `56b_모의_시험둘합계_원장_${w}`);
   }
@@ -409,7 +408,7 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto(`/#/weiz/mock/${S.e1}/manage`);
   const row = page.locator("tr", { hasText: "가상 11.07 모의고사" });
-  const [dl] = await Promise.all([page.waitForEvent("download"), row.getByRole("button", { name: "입력 양식 내보내기" }).click()]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), row.getByRole("button", { name: "점수 엑셀 받기" }).click()]);
   expect(dl.suggestedFilename()).toBe("2028학년도 1차 가상 11.07 모의고사.xlsx");
   const p = parseTool(await readXlsx(new Uint8Array(readFileSync((await dl.path())!))), dl.suggestedFilename());
   const g1 = await call(request, S.owner, "mockGet", { id: S.e1 });
@@ -438,12 +437,12 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   const g3 = await call(request, S.owner, "mockGet", { id: e3.id });
   expect([e3.title, g3.takers.length, g3.items.math.length]).toEqual(["가상 12.05 모의고사", 24, 6]);
   expect(g3.takers.find((t: J) => labelOf(t) === NAMES[7]).s).toEqual(g1.takers.find((t: J) => labelOf(t) === NAMES[7]).s);
-  // 덮어쓰기: 한 칸만 바꾼 파일 → 바뀌는 칸 1
+  // 덮어쓰기: 한 칸만 바꾼 파일 → 바뀌는 점수 1
   await page.getByRole("button", { name: "목록 비우기" }).click();
   await input.setInputFiles(file("3차 고침.xlsx", 3, (rows) => { rows.find((r) => r.name === NAMES[2])!.m[0] = rows.find((r) => r.name === NAMES[2])!.m[0] === 3 ? 4 : 3; }));
   const imp2 = page.locator(".mk-imp tbody tr", { hasText: "3차 고침.xlsx" });
   await expect(imp2).toContainText("덮어쓰기");
-  await expect(imp2).toContainText("바뀌는 칸 1");
+  await expect(imp2).toContainText("바뀌는 점수 1");
   await page.getByRole("button", { name: "가져오기 실행" }).click();
   await page.locator("dialog").getByRole("button", { name: "가져오기" }).click();
   await expect(imp2).toContainText("넣음: 바뀐 칸 1개");
@@ -471,7 +470,7 @@ test("입력 계정: 시험 목록·내보내기는 보이고 가져오기·삭�
   await loginAs(page, "rp-ed@test.kr", "입력선생");
   await page.goto(`/#/weiz/mock/${S.e1}/manage`);
   await expect(page.locator(".main")).toContainText("시험 목록");
-  await expect(page.getByRole("button", { name: "입력 양식 내보내기" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "점수 엑셀 받기" }).first()).toBeVisible();
   await expect(page.getByLabel("가져올 엑셀 파일")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "삭제" })).toHaveCount(0);
 });
@@ -755,7 +754,7 @@ test("결과 엑셀(종합성적 · 순위): 점수는 화면처럼 소수 한 �
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  for (const [tab, sheet, scoreCol] of [["total", "종합성적", 5], ["rank", "석차", 5]] as const) {
+  for (const [tab, sheet, scoreCol] of [["total", "종합성적", 6], ["rank", "석차", 6]] as const) {
     await page.goto(`/#/weiz/mock/${S.e1}/${tab}`);
     const b = page.getByRole("button", { name: "엑셀로 내보내기" });
     const [dl] = await Promise.all([page.waitForEvent("download"), b.click()]);

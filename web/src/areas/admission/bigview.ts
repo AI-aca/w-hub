@@ -1,9 +1,10 @@
 // 입시 목록 위에 뜨는 큰 창(뼈대 확정 12절 — 출력물·원본을 '확인'하는 창): 진단 결과표 · 점수 근거 · 자소서 보기 · 생기부 보기.
 //   창에도 주소가 있다: 목록 주소 + ?v=<종류>.<학생>.<번호>… — 뒤로 가기는 창을 닫고, 새로 고쳐도 같은 창이 뜨고, 주소를 주면 같은 것이 열린다.
 //   [◀ 앞 학생]·[뒤 학생 ▶]는 목록의 지금 차례·거름 그대로(같은 창 종류를 열 수 있는 학생만). 앞·뒤로 옮길 때는 주소를 바꿔 적어(replace) 뒤로 가기 한 번에 목록으로 돌아온다.
-//   창에서는 읽고 뽑기만 한다. 고치는 일은 그 화면에서([고치러 가기]). 공용 창(#156)이 합쳐지면 크기·움직임을 그 부품에 맞춘다.
+//   창에서는 읽고 뽑기만 한다. 고치는 일은 그 화면에서([고치러 가기] — 입력 권한이 있을 때만, fixLink). 공용 창(#156)이 합쳐지면 크기·움직임을 그 부품에 맞춘다.
 //   인쇄: 창이 떠 있는 동안 인쇄하면 뒤 목록은 빼고 창 안의 종이만 찍힌다(bigview.css @media print).
 import { replaceHash } from "../../shared/core/route";
+import { type App, can } from "../../shell/app";
 import "./bigview.css";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
@@ -18,6 +19,9 @@ export function closeTo(listHref: string): void {
 }
 /** 앞·뒤 학생: 주소를 바꿔 적는다(뒤로 가기 기록을 늘리지 않음) */
 export const swapTo = (h: string) => (e: Event): void => { e.preventDefault(); replaceHash(h); };
+
+/** 창 머리의 [고치러 가기]. 볼 수만 있는 계정은 가도 고칠 것이 없으므로 보이지 않는다(총괄 12-31) */
+export const fixLink = (app: App, to: string): TemplateResult => can(app, "admission", "editor") ? html`<a class="btn sm" href=${to}>고치러 가기</a>` : html``;
 
 /** 창을 연 단추. 창이 문서에서 빠지면(닫기·Esc·뒤로 가기 — 주소에서 ?v= 가 빠져 다시 그림) 그 단추로 커서를 돌려준다 */
 let opener: HTMLElement | null = null;

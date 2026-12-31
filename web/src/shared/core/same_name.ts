@@ -1,5 +1,5 @@
 // 이름이 같은 학생을 가른 이름 글: '이름 (학교)' · '이름 (1)'. 구별 글(tags: 학생 번호 → 글)은 서버 lib/same_name.ts 한 곳이 만든다 — 화면은 번호를 세지 않는다.
-import { isNamed } from "./name_find";
+import { isNamed } from "./name_find.ts"; // .ts = 서버 시험(name_find_test.ts)도 이 파일을 부름
 
 /** 줄에 실려 온 구별 글(same_tag)로 이름을 만든다. 칸이 없으면 옛 서버의 답 — 저장된 번호를 붙이던 옛 꼴 그대로 */
 export const shownName = (r: { name: string; name_no?: number | null; same_tag?: string }): string =>

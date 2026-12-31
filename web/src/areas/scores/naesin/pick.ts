@@ -11,7 +11,7 @@ import { examId, N } from "./state";
 
 export interface Cand { id: string; name: string; name_no: number; /** 같은 이름 구별 글 */ tag: string; center: string; center_id: number | null; school_name: string; entry_year: number | null; in_exam: string }
 /** 고른 학생. school_name 은 명부의 학교(새로 만든 학생은 없음 — 줄의 학교로 만든다) */
-export interface Picked { id: string; label: string; entry_year: number | null; school_name?: string }
+export interface Picked { id: string; label: string; name: string; tag?: string; entry_year: number | null; school_name?: string }
 const PK = { target: "", q: "", rows: [] as Cand[], idx: 0, seq: 0, wait: false, got: "", go: null as null | (() => void), x: 0, y: 0, up: false, h: 300 };
 /** 쓰고 고르지 않은 채 떠난 이름 칸(칸 → 쓴 글). 글을 지우지 않고 남겨 "목록에서 골라 주세요"를 보인다(찾기 시험 A06 — 전엔 말없이 지워짐) */
 const LEFT = new Map<string, string>();
@@ -34,8 +34,8 @@ function sure(): Cand | null {
   const q = PK.q.trim(), hit = PK.got && q.startsWith(PK.got) && PK.rows.length < 30 && !/[\d()]/.test(q) ? PK.rows.filter((c) => c.name.startsWith(q)) : [];
   return hit.length === 1 ? hit[0] : null;
 }
-async function search(app: App, school: number): Promise<void> {
-  const seq = ++PK.seq, q = PK.q.trim();
+async function search(app: App, school: number, find?: string): Promise<void> {
+  const seq = ++PK.seq, q = (find ?? PK.q).trim();
   PK.go = null;
   if (!q) { PK.rows = []; PK.wait = false; app.redraw(); return; }
   PK.wait = true;
@@ -48,11 +48,11 @@ async function search(app: App, school: number): Promise<void> {
   app.redraw();
 }
 
-/** 이름 칸 하나. k = 칸 이름(줄마다 다름), now = 지금 이름 글자, school = 그 줄의 학교(같은 학교 먼저), onPick = 고른 학생 */
-export function nameCell(app: App, o: { k: string; now: string; school: number; grade: string; disabled: boolean; label: string; r?: number; c?: number; onKey?: (e: KeyboardEvent) => void; onPick: (p: Picked) => void }): TemplateResult {
+/** 이름 칸 하나. k = 칸 이름(줄마다 다름), now = 지금 보이는 이름 글자, find = 그대로 두고 찾을 때의 글(학교까지 — 이름이 같은 학생이 여럿이어도 지금 학생 한 명), school = 그 줄의 학교(같은 학교 먼저), onPick = 고른 학생 */
+export function nameCell(app: App, o: { k: string; now: string; find?: string; school: number; grade: string; disabled: boolean; label: string; r?: number; c?: number; onKey?: (e: KeyboardEvent) => void; onPick: (p: Picked) => void }): TemplateResult {
   const open = PK.target === o.k;
   const left = LEFT.get(o.k);
-  const pick = (c: Cand) => { PK.target = ""; LEFT.delete(o.k); o.onPick({ id: c.id, label: lab(c), entry_year: c.entry_year, school_name: c.school_name }); };
+  const pick = (c: Cand) => { PK.target = ""; LEFT.delete(o.k); o.onPick({ id: c.id, label: lab(c), name: c.name, tag: c.tag, entry_year: c.entry_year, school_name: c.school_name }); };
   const items = PK.rows.length + (PK.q.trim() ? 1 : 0);
   const key = (e: KeyboardEvent) => {
     if (!open || !PK.q.trim()) { o.onKey?.(e); return; }
@@ -64,7 +64,7 @@ export function nameCell(app: App, o: { k: string; now: string; school: number; 
   return html`<div>
     <input aria-label=${o.label} autocomplete="off" placeholder="이름(명부에서 고르기)" ?disabled=${o.disabled} data-gr=${o.r ?? nothing} data-gc=${o.c ?? nothing} .value=${open ? PK.q : left ?? o.now}
       aria-invalid=${!open && left !== undefined ? "true" : "false"}
-      @focus=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = LEFT.get(o.k) ?? o.now; PK.rows = []; (e.target as HTMLInputElement).select(); app.redraw(); if (PK.q) void search(app, o.school); }}
+      @focus=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = LEFT.get(o.k) ?? o.now; PK.rows = []; (e.target as HTMLInputElement).select(); app.redraw(); if (PK.q) void search(app, o.school, PK.q === o.now ? o.find : undefined); }}
       @input=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = (e.target as HTMLInputElement).value.replace(/\s+/g, ""); void search(app, o.school); }}
       @blur=${() => { if (PK.target === o.k) { const q = PK.q.trim(); if (q && q !== o.now) LEFT.set(o.k, q); else LEFT.delete(o.k); PK.target = ""; app.redraw(); } }} @keydown=${key}>
     ${open && PK.q.trim() ? html`<div role="listbox" aria-label="명부 학생" style=${`position:fixed;left:${PK.x}px;${PK.up ? "bottom" : "top"}:${PK.y}px;z-index:50;min-width:280px;max-height:${PK.h}px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 15%,transparent);padding:4px 0;text-align:left;white-space:normal`}>
@@ -97,7 +97,7 @@ function newStudent(app: App, o: { school: number; grade: string; onPick: (p: Pi
         f.busy = true; f.err = ""; redraw();
         try {
           const r = await api<{ student: { id: string; name: string; name_no: number; tag: string } }>("naesinStudentAdd", { ...unit(), name: f.name, school_id: o.school, grade_at: o.grade });
-          close(); o.onPick({ id: r.student.id, label: lab(r.student), entry_year: null });
+          close(); o.onPick({ id: r.student.id, label: lab(r.student), name: r.student.name, tag: r.student.tag, entry_year: null });
         } catch (e) { f.err = e instanceof ApiError ? e.message : errMsg(e); f.busy = false; redraw(); }
       }}>만들고 고르기</button></div>`, { leave: savingLeave(() => f.busy), lock: () => f.busy });
 }

@@ -4,6 +4,7 @@ import { expect as baseExpect, test, type Locator, type Page } from "@playwright
 import { SCHOOL_NAMES } from "../../supabase/functions/api/lib/weekly_admit";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { savedPdf } from "./print_audit";
 import { seedPaper, sheets } from "./report_page_kit";
 import { seedReport } from "./report_seed";
 
@@ -42,7 +43,7 @@ async function pdfShots(page: Page, name: string): Promise<number> {
 }
 async function look(page: Page, path: string, name: string, tag: string, pages: number, more?: (print: Locator) => Promise<void>, first?: (view: Locator) => Promise<void>) {
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S.cls}/${path}`, 60_000);
-  await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name, exact: true }).click();
+  await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: `${name} 리포트 보기`, exact: true }).click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });
   await expect(v.locator(".rp-kpi")).toBeVisible();
   await page.waitForTimeout(500);
@@ -77,7 +78,7 @@ for (const [who, name] of Object.entries(KID)) {
       const g = await p2.locator(".rp-card.fill svg").evaluate((e) => e.getBoundingClientRect().height);
       console.log("과목별 성취 그림 높이", Math.round(g));
       expect.soft(g, "과목별 성취 그림이 읽힐 높이").toBeGreaterThanOrEqual(120);
-    });
+    }, (v) => savedPdf(page, v.getByRole("button", { name: "PDF로 저장" }), OUT, name, `[학습 성취 분석 리포트] ${name}(가상쪽반).pdf`, { minPages: 3, maxPages: 3 })); // 인쇄 창 없이 바로 파일로
   });
 }
 test("11월 진단 두 쪽도 저마다 한 쪽에 들어감", async ({ page, request }) => {

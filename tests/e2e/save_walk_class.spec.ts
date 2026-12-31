@@ -30,7 +30,7 @@ test("반 고치기: 서버 오류·끊김이면 실패 알림 · 창이 열린 
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/setup`);
   await card(page).getByRole("button", { name: "가상걷기반 고치기" }).click();
   const d = page.locator("dialog[open]");
-  const sh = d.getByLabel(/약어/);
+  const sh = d.getByLabel(/^짧은 이름/);
   await sh.fill("걷1");
   for (const how of ["500", "cut"] as const) {
     const f = await failAction(page, "setupCell", how);
@@ -57,10 +57,10 @@ test("반 고치기: 두 창 — 늦게 저장한 창은 '다른 분이 먼저 �
   await card(page).getByRole("button", { name: "가상걷기반 고치기" }).click();
   await card(b).getByRole("button", { name: "가상걷기반 고치기" }).click();
   const da = page.locator("dialog[open]"), db = b.locator("dialog[open]");
-  await da.getByLabel(/약어/).fill("먼저");
+  await da.getByLabel(/^짧은 이름/).fill("먼저");
   await da.getByRole("button", { name: "저장" }).click();
   await expect(da).toHaveCount(0);
-  await db.getByLabel(/약어/).fill("늦게");
+  await db.getByLabel(/^짧은 이름/).fill("늦게");
   await db.getByRole("button", { name: "저장" }).click();
   const ask = b.locator("dialog[open]", { has: b.getByTestId("class-conflict") });
   await expect(ask, "늦은 창은 덮지 않고 묻는다").toContainText("다른 분이 넣은 값: 먼저");

@@ -1,4 +1,4 @@
-// 온라인 진단 › 수동 입력(성적·온라인 진단 편집): 종이 시험·밖에서 본 응시의 점수를 선생님이 넣는다. 원본 saveStudentScore(대조표 C-13).
+// 온라인 진단 › 점수 직접 넣기(성적·온라인 진단 편집): 종이 시험·밖에서 본 응시의 점수를 선생님이 넣는다. 원본 saveStudentScore(대조표 C-13).
 //   두 꼴: 문항별(mode 'items' — 문항마다 점수, 영역·난이도는 문항 정보로 합계) · 영역별(mode 'sections' — 영역 5칸, 난이도 점수 없음).
 //   영역 만점 = 그 시험지 문항 배점 합(원본 calcMax). 만점을 넘는 점수는 거절(원본 clampQScore 는 화면에서 막음).
 //   새로 만들기 = 응시 줄 하나(출처 manual, 제출함·확정) · 고치기 = 같은 줄의 점수를 바꿈(ver 확인).
@@ -76,7 +76,7 @@ export default [
       const a = await attemptOf(tx, ws, body.id, true);
       if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, id: a.id };
       if (a.status !== "submitted" || !a.paper_id) fail("제출한 응시만 고칠 수 있습니다.", 409, "not_submitted");
-      if (a.source !== "manual") fail("수동 입력으로 넣은 기록만 여기서 고칠 수 있습니다. 온라인 응시·옮겨 온 기록의 점수는 채점 관리에서 고치세요.", 409, "not_manual");
+      if (a.source !== "manual") fail("[점수 직접 넣기]로 넣은 기록만 여기서 고칠 수 있습니다. 온라인 응시·옮겨 온 기록의 점수는 채점 관리에서 고치세요.", 409, "not_manual");
       const p = await paperAssessment(tx, ws, a.paper_id);
       await tx`update assess.attempts set taker_name = ${v.taker_name}, grade_at = ${v.grade || null}, class_name = ${v.class_name}, test_date = ${v.test_date}::date,
                updated_by = ${me.email}, updated_at = now() where id = ${a.id}`;

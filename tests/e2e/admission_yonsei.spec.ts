@@ -230,12 +230,12 @@ test("작업공간 B 문자 복사 · 자소서 체크리스트 탭(입력)", as
     await page.getByRole("tab", { name: "빠진 것 점검" }).click();
     const side = page.locator(".ps-side");
     const ex = side.locator(".ck-ex");
-    await expect(ex).toContainText("[배제 사항 감지] 아래 문장을 고치거나 빼야 합니다.");
+    await expect(ex).toContainText("쓰면 안 되는 내용이 있습니다. 아래 문장을 고치거나 빼세요.");
     await expect(ex, "그림 글자 없음(원장님 12-18)").not.toContainText(/\p{Extended_Pictographic}/u);
     await expect(ex.locator(".chip")).toHaveText(["0점 위험 1", "감점 위험 1"]);
     await expect(ex.locator("li")).toHaveText(["가상 영점 문장 — 가상 까닭 하나", "가상 감점 문장 — 가상 까닭 둘"]);
-    await expect(side.getByRole("table", { name: "가상 범주 하나 점검" }).locator(".ck-st")).toHaveText(["완료", "보완"]);
-    await expect(side.getByRole("table", { name: "가상 범주 둘 점검" }).locator(".ck-st")).toHaveText(["위기"]);
+    await expect(side.getByRole("table", { name: "가상 범주 하나 점검" }).locator(".ck-st")).toHaveText(["완료", "더 다듬을 것"]);
+    await expect(side.getByRole("table", { name: "가상 범주 둘 점검" }).locator(".ck-st")).toHaveText(["꼭 고칠 것"]);
     await expect(side).toContainText("총평 가상 총평");
     await shot(page, "20_B_체크리스트");
     await prShot(page, 920, "check-strip");
@@ -535,6 +535,35 @@ test("설정(관리): 생기부 설정에 400점 구간 없음 · 면접 설정�
   await ciq.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.locator("#toasts")).toContainText("공통면접질문을 저장했습니다");
   await widths(page, "입시 설정(공통면접질문)", "13_설정_공통면접질문");
+});
+
+const guideOf = (page: Page) => {
+  const g = dlg(page, "사용 안내"), task = (name: string) => g.getByRole("group", { name: /^이 메뉴/ }).getByRole("button", { name, exact: true });
+  const show = async (menu: string) => { await page.goto(`/#/${WS}/${menu}`); await page.locator("header.top").getByRole("button", { name: "사용 안내" }).click(); await expect(g).toBeVisible(); };
+  return { g, task, show };
+};
+test("사용 안내(관리): 작업공간 B 생기부 · 자소서 · 지원·합격의 [따라 하기] 걸음(그림 없이 글)", async ({ page }) => {
+  const { g, task, show } = guideOf(page);
+  await open(page, "ys-ad@test.kr", `/#/${WS}/home`);
+  for (const [menu, name, steps, photo] of [["record", "생기부 점수 넣고 근거 보기", 4, "guide-record"], ["essay", "자소서 보고 첨삭하기", 5, "guide-essay"], ["apply", "지원학교·결과 넣고 링크·문자 보내기", 3, "guide-apply"]] as const) {
+    await show(menu);
+    await task(name).click();
+    await expect(g.locator(".gd-step"), name).toHaveCount(steps);
+    await expect(g.locator(".gd-note"), name).toHaveText("이 일은 그림 없이 글로만 안내합니다.");
+    await prShot(page, 867, photo);
+    await page.keyboard.press("Escape");
+    await expect(g).toHaveCount(0);
+  }
+});
+test("사용 안내(입력): 작업공간 B 자소서 걸음은 보이고 생기부 점수 넣기 걸음은 없음", async ({ page }) => {
+  const { g, task, show } = guideOf(page);
+  await open(page, "ys-ed@test.kr", `/#/${WS}/home`);
+  await show("essay");
+  await expect(task("자소서 보고 첨삭하기")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(g).toHaveCount(0);
+  await show("record");
+  await expect(g.getByRole("button", { name: "생기부 점수 넣고 근거 보기", exact: true }), "점수 넣기 걸음은 관리 권한만").toHaveCount(0);
 });
 
 test("공통면접질문 보기(입력): 면접 목록 머리 단추 → 보기 창", async ({ page }) => {
@@ -841,9 +870,9 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await page.getByRole("button", { name: "답 저장" }).click();
   await expect.poll(async () => (await db`select answer from admission.assignment_answers where track_id = ${S.tF1}`).map((r) => r.answer)).toContain("가상 학생 공통과제 답");
   await widths(page, "학생 공통과제", "21_학생_공통과제");
-  // [인쇄·PDF] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 과제 | 내 답 · 누구 것 · 만든 날 · 로고 없음
+  // [인쇄] = 공용 종이 틀(출력물 둘러보기 12-17 결정 (가)): 과제 | 내 답 · 누구 것 · 만든 날 · 로고 없음
   await menuPaper(page, "공통과제"); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이
-  await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "공통과제", "가상외가", async (pp) => {
+  await stuPaper(page, page.getByRole("button", { name: "인쇄", exact: true }), "공통과제", "가상외가", async (pp) => {
     await expect(pp.locator("tbody tr")).toHaveCount(2);
     await expect(pp).toContainText("가상 학생 공통과제 답");
   });
@@ -855,7 +884,7 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await expect(page.getByText("첨삭 1").first()).toBeVisible();
   await widths(page, "학생 생기부 기반 연습", "22_학생_첨삭");
   await menuPaper(page, "생기부 예상 면접 질문");
-  await stuPaper(page, page.getByRole("button", { name: "인쇄·PDF" }), "생기부 예상 면접 질문", "가상외가", async (pp) => {
+  await stuPaper(page, page.getByRole("button", { name: "인쇄", exact: true }), "생기부 예상 면접 질문", "가상외가", async (pp) => {
     await expect(pp.locator("tbody tr")).toHaveCount(1);
     await expect(pp).toContainText("가상 외고 학생 답 하나");
   });

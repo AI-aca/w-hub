@@ -155,7 +155,7 @@ Deno.test("내신 손셈: 평균 .x5 는 올림(정수 셈과 견줌) · 빈 점
   const v = W.statsView(rows, f);
   // 331.8 ÷ 4 = 82.95 → 83 · 가상중 141.9 ÷ 2 = 70.95 → 71 · 가상고 189.9 ÷ 2 = 94.95 → 95(빈 점수 · 특강신청은 뺌)
   deepStrictEqual(v.kpi.map((x) => x[0]), ["4", "83", "1", "1", "100 / 68.6"]);
-  deepStrictEqual(v.bySchool, [["가상고", "1", "2", "95", "1", "1 (50%)"], ["가상중", "2", "2", "71", "0", "0 (0%)"]]);
+  deepStrictEqual(v.bySchool, [["가상고", "1", "2", "95", "1", "1", "50%"], ["가상중", "2", "2", "71", "0", "0", "0%"]]);
   const none = W.stat(W.qFilter(rows, { ...f, grade: 3 })), one = W.stat([q(1, 68.6)]);
   deepStrictEqual([none.n, W.f1(none.avg), W.pc(none.p90, none.n)], [0, "-", "-"], "0명");
   deepStrictEqual([one.n, W.f1(one.avg)], [1, "68.6"], "1명");

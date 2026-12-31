@@ -91,9 +91,9 @@ function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult)
   })} title="이 시험의 성적 통계 화면으로 갑니다">성적 통계</a>` : nothing; // 문항 리포트 머리 단추 이름을 줄임(뜻은 title — 항목 117 총괄 msg_55b547242b48)
 
   const inputOk = tab === "input" && isPicked && !E.loading && !E.err;
-  // [엑셀 올리기] · [한글 내려받기]는 짝으로 줄인 이름(긴 이름은 title): 1366 머리 한 줄에 들게 — CI 리눅스 글꼴에서 꺾여 조건 줄이 48px 내려갔다(항목 117 총괄 msg_a953abe0f29f)
+  // [엑셀로 넣기] · [한글 내려받기]는 짝으로 줄인 이름(긴 이름은 title): 1366 머리 한 줄에 들게 — CI 리눅스 글꼴에서 꺾여 조건 줄이 48px 내려갔다(항목 117 총괄 msg_a953abe0f29f)
   const inputActions = inputOk ? html`
-    ${ed ? uploadButton(app, "엑셀 올리기", E.busy, "엑셀 올리기 — 엑셀 파일의 문항을 이 시험에 올립니다") : nothing}
+    ${ed ? uploadButton(app, "엑셀로 넣기", E.busy, "엑셀로 문항 모두 바꾸기 — 이 시험에 있던 문항이 엑셀 파일의 문항으로 모두 바뀝니다(미리 보기에서 확인한 뒤)") : nothing}
     ${savedCount ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void downloadHwpx(app)} title="한글 내려받기 — 시험지 한글 파일(.hwpx)을 만들어 내려받습니다">한글 내려받기</button>` : nothing}` : nothing;
   // [시험 삭제]는 자주 쓰는 단추와 떨어뜨려 문항 표 아래 따로(둘러보기 Wk150 — 권한·지우기 전 확인은 그대로)
   const delBtn = tab === "input" && isPicked && !E.loading && !E.err && adm && E.paper
@@ -108,7 +108,7 @@ function main(app: App, tab: string, cond: TemplateResult, why?: TemplateResult)
     cond,
     chips: tab === "input" && isPicked && !E.loading && !E.err ? html`<span class="chip">${savedCount}문항</span>`
       // 내신 설정: 어느 센터에 들어가는지 안내는 본문 위가 아니라 제목 옆 [설명](항목 117 총괄 판정 msg_d25bb3d6a1a7)
-      : tab === "settings" && adm && A.boot!.centers.length > 1 && app.ws !== "yonsei" ? qtip(`과목·가져오기·학원 표시 이름은 제목 옆에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.`) : undefined,
+      : tab === "settings" && adm && A.boot!.centers.length > 1 && app.ws !== "yonsei" ? qtip(`과목·가져오기·학원 표시 이름은 제목 옆에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 전체 센터 공통입니다.`) : undefined,
     // 저장 표시는 내신 성적 입력 · 모의고사와 같은 자리(머리 단추들 바로 앞 — 요구 12). 문항 입력은 표시가 없을 때도 그 자리를 비워 둔다: 표시가 뜨는 순간 단추가 밀리거나 둘째 줄로 꺾이지 않게(전에는 그 때문에 표 위 줄에 두었음 — msg_8d4680aa2bfc)
     save: tab === "settings" && adm ? settingsSave(app) : inputOk && ed && !inReview() ? html`${paperSave(app)}` : undefined,
     // 문항 입력의 주된 일 = [시험지 사진·PDF 올려 분석](짜임 글 Zj4Wq8Rt2Kp6Ym3 4 — 승인 msg_cf40a2eaba08)

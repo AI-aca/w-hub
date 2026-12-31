@@ -99,7 +99,7 @@ test("새 학기 반 예정 알림: 시작일 전 안 보임 · 시작한 뒤 �
   // 3) 알림에서 앞 학기로 가 적용 → 두 자리 모두 사라짐
   await line(page).getByRole("link", { name: "적용하러 가기" }).click();
   await expect.poll(() => page.evaluate(() => location.hash), LOAD).toBe(`#/weiz/class/${t1}/roster/next/${t2}`);
-  await page.getByRole("button", { name: "적용하기" }).click();
+  await page.getByRole("button", { name: "새 학기에 넣기" }).click();
   await page.locator("dialog[open]").last().getByRole("button", { name: "적용", exact: true }).click(LOAD);
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   await page.goto(`/#/weiz/${week}`);

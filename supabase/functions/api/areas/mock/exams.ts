@@ -10,7 +10,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { sameVer, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, str, strIn } from "../../lib/util.ts";
 import { ITEM_NO, R9 } from "../../lib/mock_calc.ts";
-import { clearOldLink, DEF_AREAS, DEF_CUTS, examOf, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
+import { clearOldLink, DEF_AREAS, DEF_CUTS, examOf, fillBlankGrades, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
 import { areasIn, convIn, dupRound, ensureSections, lockRound, MAX_CUTS, MAX_ITEMS, numOrNull, roundOf, setLog, yearOf } from "../../lib/mock_setup.ts";
 import { ownPart } from "../../lib/mock_own.ts";
 import setupActions from "./setup.ts";
@@ -190,6 +190,8 @@ export default [
       await tx`update assess.assessments set school_year = ${year}, round = ${round}, title = ${strIn(body.title, 100, "시험 이름은", e.title)}, date = ${date},
                config = ${tx.json(config as never)}, in_mock_total = ${inTotal},
                ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${e.id}`;
+      // 시행일을 넣거나 고쳤으면 학년이 빈칸인 줄만 그날의 학교 학년으로(칸 저장 setup.ts 와 같음)
+      if (date && date !== e.date && await fillBlankGrades(tx, e.id, me.email)) await tx`update assess.sections set rev = rev + 1 where assessment_id = ${e.id} and key = 'math'`;
       await log(tx, me.email, "모의 시험 설정", { id: e.id, school_year: year, round, changed, items: { math: items.math.length, sci: items.sci.length } }, ws, AREA);
       return await sheetOut(tx, await examOf(tx, ws, e.id), true);
     },
