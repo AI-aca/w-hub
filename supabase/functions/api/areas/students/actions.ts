@@ -15,12 +15,14 @@ import { admInfoAllowed, admInfoForNew, admInfoOf } from "../../lib/admission_in
 import { type BulkResult, NEW_AREAS, newStudentAccess } from "../../lib/new_student.ts";
 import { admRegScope, mustRegCenter, newRegScope, regPickRows } from "../../lib/student_adm_reg.ts";
 import { enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
+import { quitMove } from "../../lib/class_quit.ts";
 import { expireLinks, lockLink } from "../../lib/admission_link.ts";
 import { loadOne } from "../../lib/student_one.ts";
 import records from "./records.ts";
 import { studentHistory } from "../../lib/student_history.ts";
 import { tabSummary } from "../../lib/student_summary.ts";
 import { withNumber, withSame } from "../../lib/same_tag.ts";
+import { classTextCol, ready0060 } from "../../lib/class_sci.ts";
 
 const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
 const KO: Record<string, string> = {
@@ -206,9 +208,8 @@ export default [
         : [];
       const active_classes = seeClass || ROLE_RANK[access!.role] >= ROLE_RANK.admin
         ? await tx`select e.course_id::int as course_id, c.name as course, c.active as course_active,
-                          e.class_id::int as class_id, coalesce(k.name, '') as class_name
-                   from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}
-                   left join class.classes k on k.id = e.class_id
+                          e.class_id::int as class_id, ${classTextCol(tx, await ready0060(tx))} as class_name
+                   from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws} left join class.classes k on k.id = e.class_id
                    where e.student_id = ${s.id} and e.status = 'active'
                    order by c.active desc, c.sort, c.name`
         : [];
@@ -370,7 +371,7 @@ export default [
       let leftClasses = 0;
       if (archived && leaveClasses) {
         const activeEnrolls = await tx`
-          select e.course_id::int as course_id, c.name as course
+          select e.course_id::int as course_id, c.name as course, e.class_id::int as class_id
           from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}
           where e.student_id = ${s.id} and e.status = 'active'
           order by e.course_id
@@ -381,10 +382,8 @@ export default [
             where student_id = ${s.id} and status = 'active'
               and course_id = any(${activeEnrolls.map((e) => e.course_id)}::bigint[])`;
           for (const e of activeEnrolls) {
-            await enrollLog(tx, me.email, ws, {
-              what: "수강 빼기", course_id: e.course_id as number, course: String(e.course), student_id: String(s.id),
-              changes: { "수강 상태": [STATUS_KO.active, STATUS_KO.left] },
-            });
+            const at = { course_id: e.course_id as number, student_id: String(s.id) }, day = await quitMove(tx, me.email, at, { left: true, cls: e.class_id as number | null, day: null, note: "명단에서 뺌" });
+            await enrollLog(tx, me.email, ws, { what: "수강 빼기", ...at, course: String(e.course), changes: { "수강 상태": [STATUS_KO.active, STATUS_KO.left], ...(day ? { "그만둔 날": ["", day] } : {}) } });
           }
           leftClasses = activeEnrolls.length;
         }

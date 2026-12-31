@@ -73,7 +73,7 @@ Deno.test({ name: "준비: 과정·반 셋(C반 숨김)·과목·학생 다섯(�
     if (cls) ok200(await W("owner", "rosterSave", { course_id: I.course, student_id: s.id, field: "class_id", value: cls }));
     I[n] = s.id; I.name[s.id] = n;
   }
-  ok200(await W("owner", "rosterSave", { course_id: I.course, student_id: I.라, field: "status", value: "left" }));
+  await sql`update class.enrollments set status = 'left' where course_id = ${I.course} and student_id = ${I.라}`; // 날짜 없이 그만둔 학생(0061 앞의 자료) — 어느 날 명단에도 없음. 날짜가 있는 그만둠은 class_carried_test.ts
   eq((await sql`select count(*)::int as n from class.class_moves`)[0].n, 0, "첫 반 정하기(빈 반 → 반)는 이력 줄을 남기지 않음");
 }});
 
@@ -627,7 +627,7 @@ Deno.test({ name: "같이 쓰기: 담임 돌려 맡기 적용 둘이 같은 순�
   await sql`delete from class.term_student_homerooms where term_id = ${H.term}`;
 }});
 
-Deno.test({ name: "휴회 → 그만둠 → 다시 수강: 열린 휴회가 오늘 복귀로 닫혀 날짜로 보는 화면도 수강 중(휴회가 없던 학생은 줄을 남기지 않음)", ...opts, fn: async () => {
+Deno.test({ name: "휴회 → 그만둠 → 다시 수강: 열린 휴회가 오늘 복귀로 닫혀 날짜로 보는 화면도 수강 중(휴회가 없던 학생은 그만둠 줄만)", ...opts, fn: async () => {
   const st = async (name: string) => { const id = ok200(await W("owner", "studentSave", { name })).id as string; ok200(await W("owner", "rosterAdd", { course_id: I.course, student_ids: [id] })); return id; };
   const put = async (sid: string, value: string) => ok200(await W("owner", "rosterSave", { course_id: I.course, student_id: sid, field: "status", value }));
   const a = await st("가상다시"), b = await st("가상그냥");
@@ -635,13 +635,13 @@ Deno.test({ name: "휴회 → 그만둠 → 다시 수강: 열린 휴회가 오�
   eq((await enr(a)).status, "paused");
   for (const s of [a, b]) { await put(s, "left"); await put(s, "active"); }
   eq((await enr(a)).status, "active");
-  eq((await moves(a)).map((m) => [m[0], m[3]]), [[today, "휴회"], [today, "복귀"]]);
-  eq(await moves(b), []);
+  eq((await moves(a)).map((m) => [m[0], m[3]]), [[today, "휴회"], [today, "그만둠"], [today, "복귀"]]);
+  eq((await moves(b)).map((m) => [m[0], m[3]]), [[today, "그만둠"]], "반이 없던 학생");
   const h = ok200(await W("owner", "classHistory", { course_id: I.course, student_id: a }));
   eq([h.status, h.periods.map((p: J) => p.end)], ["active", [today]]);
-  // 한 번 더 그만두고 다시 수강해도 줄이 더 쌓이지 않음
+  // 한 번 더 그만두고 다시 수강하면 그만둠 줄만 하나 더(복귀는 더 쌓이지 않음)
   await put(a, "left"); await put(a, "active");
-  eq((await moves(a)).length, 2);
+  eq((await moves(a)).map((m) => m[3]), ["휴회", "그만둠", "복귀", "그만둠"]);
 }});
 
 Deno.test({ name: "들어온 날(총괄 12-31): 앞선 수업 날이 있는 학기의 첫 반 — 날짜를 보내면 그 날짜로 '입반' · 안 보내면 줄 없음 · 날짜 검사 · 앞선 수업 날이 없으면 묻지 않음", ...opts, fn: async () => {

@@ -3,6 +3,7 @@
 import type { Tx } from "./db.ts";
 import { fail } from "./util.ts";
 import { type Change, diffs, refName, same } from "./class_change.ts";
+import { splitOn } from "./class_sci.ts";
 
 export type Ref = { id: number | string; name: string } | null;
 export interface CellSnap { class_id: number; cls: string; subject_id: Ref; staff_id: Ref; note: string }
@@ -56,15 +57,16 @@ export const slotLabel = (s: Record<string, unknown> | null) => (s ? `${WD[Numbe
 // ---- 설정(과정·학기·과목·반) 한 항목 — classMeta 와 같은 모양 ----
 export type SetupKind = "course" | "term" | "subject" | "class";
 export const SETUP_FIELDS: Record<SetupKind, string[]> = {
-  course: ["name", "school_year", "sort", "active"], term: ["name", "starts_on", "ends_on", "sort"],
+  course: ["name", "school_year", "split_sci", "sort", "active"], term: ["name", "starts_on", "ends_on", "sort"],
   subject: ["name", "category", "emoji", "sort", "active"], class: ["name", "short", "sort", "active", "homeroom_staff_id", "cap", "rank_grp"],
 };
 export async function setupRow(tx: Tx, kind: SetupKind, id: number): Promise<Record<string, unknown> | null> {
+  const split = kind === "course" && await splitOn(tx, id); // 켠 과정에만 싣는다(꺼진 과정의 줄은 0060 전과 같게)
   const [r] = kind === "course" ? await tx`select id::int as id, name, (to_jsonb(c) ->> 'school_year')::int as school_year, sort, active from class.courses c where id = ${id}`
     : kind === "term" ? await tx`select id::int as id, course_id::int as course_id, name, starts_on::text as starts_on, ends_on::text as ends_on, sort from class.terms where id = ${id}`
     : kind === "subject" ? await tx`select id::int as id, course_id::int as course_id, name, category, emoji, sort, active from class.subjects where id = ${id}`
     : await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id, cap::int as cap, rank_grp from class.classes where id = ${id}`;
-  return r ?? null;
+  return r ? { ...r, ...(split ? { split_sci: true } : {}) } : null;
 }
 /** 바뀐 내역용: 담임은 {id, name}(그때 이름) */
 export async function setupSnap(tx: Tx, kind: SetupKind, id: number): Promise<Record<string, unknown> | null> {
@@ -74,7 +76,14 @@ export async function setupSnap(tx: Tx, kind: SetupKind, id: number): Promise<Re
 }
 /** 수강 중(휴회 포함 — 휴회 학생도 그 반 명단에 남는다) 학생이 있는 반은 숨기지도 지우지도 않는다(학생이 보이지 않는 반에 남지 않게). 먼저 반편성에서 옮긴다. */
 export async function noActiveStudents(tx: Tx, id: number): Promise<void> {
-  const [r] = await tx`select count(*)::int as n from class.enrollments where class_id = ${id} and status in ('active', 'paused')`;
+  // 과학 반이 이 반인 학생도 센다(0060 — 켠 과정에서만)
+  const [k] = await tx`select course_id::int as c from class.classes where id = ${id}`, split = !!k && await splitOn(tx, k.c);
+  const [r] = await tx`select count(*)::int as n from class.enrollments where (class_id = ${id}${split ? tx` or sci_class_id = ${id}` : tx``}) and status in ('active', 'paused')`;
   if (r.n > 0) fail(`이 반에 수강 중인 학생 ${r.n}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, 400, "class_has_students");
+}
+/** 과학 반이 다른 학생이 있으면 '따로 둔다'를 끄지 못한다(값이 보이지 않은 채 남지 않게 — 총괄 결정 12-31) */
+export async function noSciStudents(tx: Tx, courseId: number): Promise<void> {
+  const [r] = await tx`select count(*)::int as n from class.enrollments where course_id = ${courseId} and sci_class_id is not null and status in ('active', 'paused')`;
+  if (r.n > 0) fail(`과학 반이 다른 학생 ${r.n}명이 있어 끌 수 없습니다. 학생·반편성에서 과학 반을 먼저 비우세요.`, 400, "sci_students");
 }
 export { same };
