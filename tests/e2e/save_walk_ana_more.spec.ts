@@ -10,6 +10,7 @@ import { prPhoto } from "./pr_photo";
 import { between, failAction, lastToast, noFalseSaved } from "./save_walk_kit";
 import { testDb } from "./test_db";
 import { API } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
@@ -17,7 +18,7 @@ const db = testDb();
 test.afterAll(() => db.end());
 const S: J = {};
 const OWNER = "owner@test.kr", SCH = "가상더걷기중";
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const key = (period: string) => ({ school_id: S.school, school_year: year, subject: "수학", grade: 2, semester: 1, period });
 const input = (period: string) => `/#/weiz/naesin/qinput?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${S.school}&g=2&e=${encodeURIComponent(`1-${period}`)}`;

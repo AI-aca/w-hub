@@ -15,6 +15,7 @@ import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/funct
 import { adviceOf, advicePrep } from "../../supabase/functions/api/lib/admission_advice";
 import { makeExtract, rng } from "../server/wadmission/gen";
 import { addPromptsSql, PROMPTS_A, PROMPTS_B } from "./ai_prompts";
+import { calYear } from "./naesin_year";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -795,7 +796,7 @@ export const TASKS: Task[] = [
       await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
     "c-rep-4": async (p) => {
-      await click(p, p.locator(".main table.rp-list").getByText(ui("c-rep-4"), { exact: true }).and(p.locator("button")).first());
+      await click(p, p.locator(".main table.rp-list").getByRole("button", { name: ui("c-rep-4") }).first()); // 단추 글이 두 토막(좁으면 두 줄)이라 글이 아니라 이름으로 찾는다
       await expect(dlg(p)).toBeVisible(LOAD); await rest(p, 900);
       await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 500);
     },
@@ -1928,7 +1929,7 @@ export const TASKS: Task[] = [
   { id: "d-records", prep: (p) => go(p, dgUrl("manual")), steps: {
     "dg-rec-1": async (p) => {
       await click(p, side(p, ui("dg-rec-1", 0)));
-      const year = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date());
+      const year = String(calYear);
       await chooseLabel(p, mfld(p, ui("dg-rec-1", 1)), `${year}년`);
       await chooseLabel(p, mfld(p, ui("dg-rec-1", 2)), "중2");
     },

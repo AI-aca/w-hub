@@ -6,6 +6,18 @@ import type { Tx } from "./db.ts";
 import { classFor, type Enr, type Member, type MoveRow, pausedOn } from "./class_on.ts";
 import { ready0060, SCI } from "./class_sci.ts";
 
+/** 이 회차에 넣은 점수가 있는 반(없으면 null) — 회차 삭제 · 휴강으로 바꾸기 · 반 칸 비우기를 막을지 정한다. lib/week_has.ts FILLED · REV_FILLED 와 같은 조건.
+ *  값을 모두 비운 기록 줄은 점수가 아니다(전에는 줄만 남아도 '성적을 먼저 비우세요'로 계속 막혔다). 이 수업에서 본 복습 테스트는 점수다(전에는 그냥 지워져 본 날이 사라졌다).
+ *  pick: only = 그 반만, except = 그 반들은 빼고. 회차 줄을 잠근 뒤에 부른다 */
+export async function scoredIn(tx: Tx, sessionId: number, pick: { only?: number; except?: number[] } = {}): Promise<{ name: string } | null> {
+  const [r] = await tx`select coalesce(k.name, '') as name from (
+      select r.class_id from class.records r where r.session_id = ${sessionId} and num_nonnulls(r.att, r.book, r.beh, r.nt, r.hw, r.act, r.act_g, r.test, r.mock) > 0
+      union select v.class_id from class.review_scores v where v.session_id = ${sessionId} and (v.score is not null or v.state <> '응시')) x
+    left join class.classes k on k.id = x.class_id
+    where true ${pick.only != null ? tx`and x.class_id = ${pick.only}` : tx``} ${pick.except ? tx`and not (coalesce(x.class_id, 0) = any(${pick.except}))` : tx``} order by k.sort, k.id limit 1`;
+  return r ? { name: String(r.name) } : null;
+}
+
 export interface FillRow {
   session_id: number; on_date: string; start_t: string; week_label: string; week_id: number | null;
   class_id: number; subject_id: number | null; staff_id: string | null; active: boolean; total: number; filled: number;

@@ -659,6 +659,14 @@
    ]
   },
   {
+   "action": "reportSentPaper",
+   "area": "scores_weekly",
+   "does": "보낸 때의 리포트 종이 보기(보낸 날을 적은 순간의 값, 보기만)(0063)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "reportTrash",
    "area": "scores_weekly",
    "does": "삭제한 리포트 목록(관리)(0058)",
@@ -2350,7 +2358,7 @@
   {
    "action": "sessionCellSave",
    "area": "class",
-   "does": "시간표 상세 칸 하나 저장(과목·강사·메모·비우기, from → 200 conflict, 응답은 칸만). 성적 있는 칸 비우기 400 has_records, 휴강 400 holiday, 평가 회차 표시·날짜·주차 이름은 줄 저장으로만. 줄 ver 올림. 문서 docs/실전특강화면_서버.md",
+   "does": "시간표 상세 칸 하나 저장(과목·강사·메모·비우기, from → 200 conflict, 응답은 칸만). 성적 있는 칸 비우기 400 has_records, 성적 있는 칸의 과목 바꾸기 409 ask_records(한 번 묻고 with_records), 휴강 400 holiday, 평가 회차 표시·날짜·주차 이름은 줄 저장으로만. 줄 ver 올림. 문서 docs/실전특강화면_서버.md",
    "from": [
     "새 기능"
    ]
@@ -2358,7 +2366,7 @@
   {
    "action": "setupCell",
    "area": "class",
-   "does": "설정 칸 하나 저장(과정·학기·과목·반의 이름·약어·순서·담임·구분·날짜·보이기, from → 200 conflict, 같은 이름 400 duplicate, 수강생 있는 반 숨기기 막음, 관리 권한). 문서 docs/실전특강화면_서버.md",
+   "does": "설정 칸 하나 저장(과정·학기·과목·반의 이름·약어·순서·담임·구분·날짜·보이기, from → 200 conflict, 같은 이름 400 duplicate, 수강생 있는 반 숨기기 막음, 성적 있는 과목의 구분 바꾸기 409 ask_records(한 번 묻고 with_records), 관리 권한). 문서 docs/실전특강화면_서버.md",
    "from": [
     "새 기능"
    ]

@@ -3,8 +3,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { OWNER, seedBase, sql, type J } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
-const S: J = {}, YEAR = new Date().getFullYear();
+const S: J = {}, YEAR = calYear;
 test.beforeAll(async ({ request }) => {
   test.setTimeout(120_000);
   resetDb();
