@@ -3,7 +3,7 @@
 // (AI 를 부르는 흐름·두 번 막기는 서버 시험 tests/server/admission_iq_test.ts 에서 가짜 AI 로). 진행 보기는 시험 DB 에 '만드는 중' 작업 한 줄을 넣고 실패로 바꿔 본다.
 // 입시 영역은 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR 아래 admission_iq/.
 import { execFileSync } from "node:child_process";
-import { auditPrint } from "./print_audit";
+import { auditPrint, savedPdf } from "./print_audit";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -12,6 +12,7 @@ import { prShot } from "./pr_shot";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { menuPaper } from "./print_engines";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -259,10 +260,10 @@ test("만들기: 학생 답이 있는 묶음은 원장만 [다시 만들기](관
   await open(page, "owner@test.kr", iqUrl());
   const again = page.getByRole("button", { name: "다시 만들기" });
   await expect(again).toBeEnabled();
-  // 주 단추 [다시 만들기]는 머리 오른쪽(34px .btn.pri 하나) · 보조 [인쇄·PDF] · 지우기는 머리가 아니라 맨 아래 만든 날 줄 옆(항목 170)
+  // 주 단추 [다시 만들기]는 머리 오른쪽(34px .btn.pri 하나) · 보조 [인쇄] · 지우기는 머리가 아니라 맨 아래 만든 날 줄 옆(항목 170)
   await expect(page.locator(".head .btn.pri")).toHaveText("다시 만들기");
   await expect(page.locator(".btn.pri")).toHaveCount(1);
-  await expect(page.locator(".head").getByRole("button", { name: "인쇄·PDF" })).toBeVisible();
+  await expect(page.locator(".head").getByRole("button", { name: "인쇄", exact: true })).toBeVisible();
   await expect(page.locator(".head .btn.bad")).toHaveCount(0);
   await expect(page.locator(".iq-made [data-act=iq-reset]")).toHaveText("자소서 질문과 답 삭제");
   await expect(page.getByTestId("iq-made")).toContainText("만듦");
@@ -332,14 +333,14 @@ test("질문과 답 삭제: 답이 있으면 관리는 까닭만(원장만 — �
   await expect(row(page, "가상질갑").locator('[data-act="iq-make"]')).toBeVisible() // 관리: 질문이 없으면 [질문 만들기](만든 뒤에는 [다시 만들기], 총괄 msg_224bb1dc4d1b);
 });
 
-test("인쇄: [인쇄·PDF] = 공용 종이 틀(로고 · 작업공간 · 만든 날 · 누구 것) · 질문·꼬리 질문 | 학생 답 표 · 파일 이름(학교가 비면 \"학교 미입력\")", async ({ page }) => {
+test("인쇄: [인쇄] = 공용 종이 틀(로고 · 작업공간 · 만든 날 · 누구 것) · 질문·꼬리 질문 | 학생 답 표 · 파일 이름(학교가 비면 \"학교 미입력\")", async ({ page }) => {
   await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tA}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'owner@test.kr')`;
   await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T1}, ${ANS})`;
   await open(page, "iq-vw@test.kr", iqUrl());
   await menuPaper(page, "자소서 예상 면접 질문"); // 브라우저 메뉴 인쇄(Ctrl+P)도 같은 종이(위 띠 · 목록 · 단추가 찍히지 않게)
   const printOnce = async () => {
     await page.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
-    await page.locator(".head").getByRole("button", { name: "인쇄·PDF" }).click();
+    await page.locator(".head").getByRole("button", { name: "인쇄", exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __pt: string[] }).__pt.length)).toBe(1);
     return page.evaluate(() => (window as unknown as { __pt: string[] }).__pt[0]);
   };
@@ -364,6 +365,8 @@ test("인쇄: [인쇄·PDF] = 공용 종이 틀(로고 · 작업공간 · 만든
   await auditPrint(page, `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "A_예상질문_선생님"); // 인쇄물 점검(A4 미리보기)
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await expect(page.locator("#paper-print")).toHaveCount(0);
+  await savedPdf(page, page.locator(".head").getByRole("button", { name: "PDF로 저장", exact: true }), `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, "A_예상질문_선생님", /^\[자소서_예상질문\] 가상질갑\(.+\)\.pdf$/); // 인쇄 창 없이 바로 파일로
+  await prPhoto(page, 852, "question-list", 1280);
   // 학교가 비어 있으면 파일 이름 = (학교 미입력) — 예전 소속미상(출력물 둘러보기 12-17 결정 7)
   const sch0 = (await db`select school_name from people.students where id = ${S.A}`)[0].school_name;
   await db`update people.students set school_name = '' where id = ${S.A}`;
