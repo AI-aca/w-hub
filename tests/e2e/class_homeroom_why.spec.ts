@@ -63,7 +63,7 @@ test("모의고사 시험이 하나뿐: 단추는 보이되 잠김 + 까닭 한 
   await page.getByRole("tab", { name: "반편성" }).click();
   const row = page.getByRole("table", { name: "학생·반편성 표" }).locator("tbody tr", { hasText: "가상까닭일" });
   await row.getByLabel("가상까닭일 담임").selectOption({ label: "가상까닭을" });
-  await expect.poll(async () => (await call(request, "rosterList", { course_id: S.course })).rows.find((r: J) => r.name === "가상까닭일")?.homeroom_staff_id, LOAD)
+  await expect.poll(async () => (await call(request, "rosterList", { course_id: S.course, term_id: S.term })).rows.find((r: J) => r.name === "가상까닭일")?.homeroom_staff_id, LOAD)
     .toBe((await call(request, "classMeta")).staff.find((x: J) => x.name === "가상까닭을").id);
   // 시험이 둘 → 단추 풀림 · 까닭 줄 없음
   await call(request, "mockCreate", { school_year: 2096, round: 2, title: "가상 까닭 모의 2" });
@@ -72,4 +72,16 @@ test("모의고사 시험이 하나뿐: 단추는 보이되 잠김 + 까닭 한 
   await expect(page.getByRole("button", { name: "담임 돌려 맡기" })).toBeEnabled(LOAD);
   await expect(page.getByTestId("hr-rotate-why")).toHaveCount(0);
   await shot(page, "hr_why_02_시험둘_풀림_1707");
+  // 만점이 같은 두 시험이면 알림 없음. 종합 반영을 끈 시험은 처음에 고르지 않음 → 직접 고르라는 까닭, 고르면 풀림
+  await expect(page.getByTestId("hr-full-diff")).toHaveCount(0);
+  const ex = (await call(request, "homeroomList", { course_id: S.course })).mock.exams as J[];
+  const off = ex.find((x) => x.round === 2)!;
+  await call(request, "mockExamCell", { id: off.id, field: "in_mock_total", value: false, from: true });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "담임 돌려 맡기" })).toBeDisabled(LOAD);
+  await expect(page.getByTestId("hr-rotate-why")).toContainText("1차 · 2차 시험을 직접 고르면");
+  await page.getByLabel("1차 시험").selectOption(String(ex.find((x) => x.round === 1)!.id));
+  await page.getByLabel("2차 시험").selectOption(String(off.id));
+  await expect(page.getByRole("button", { name: "담임 돌려 맡기" })).toBeEnabled(LOAD);
+  await shot(page, "hr_why_03_직접고름_1707");
 });

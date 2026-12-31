@@ -1,11 +1,14 @@
 // 일일보고 › 카드: 학생수(보고 표 세 덩어리 — 일별·주별·월별이 같이 씀) · 등록 대기(가등록) · 삭제한 줄 · 엑셀에서 붙여넣기 창 · 사용법 · 이미지로 저장.
 // 보고 표는 공용 모양 하나(app.css table.t.rep — 머리·칸 모두 가운데 정렬, 화면_기준 4-3)를 쓴다. 숫자는 서버가 준 그대로(화면에서 셈하지 않음).
-import { html, nothing, type TemplateResult } from "lit-html";
+import { html, nothing, render, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import { api } from "../../shared/core/api";
 import { href, withQ } from "../../shared/core/route";
+import { brandSettled } from "../../shared/core/brand";
 import { krFontCss } from "../../shared/core/font_kr";
 import APP_CSS from "../../shared/styles/app.css?inline";
+import FRAME_CSS from "../../shared/styles/frame.css?inline";
+import PAPER_CSS from "../../shared/styles/paper.css?inline";
 import DAILY_CSS from "./daily.css?inline";
 import { downloadUrl, imageName, pngOf } from "../../shared/ui/image_save";
 import { paperSheet } from "../../shared/ui/paper";
@@ -178,44 +181,46 @@ export function pasteDialog(app: App, first = ""): void {
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${st.busy || !st.text.trim() || chainBad()} @click=${() => void go(close, redraw)}>넣기</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
 }
 
-/** 화면 한 부분을 PNG 로 저장(공용 이미지 저장 부품, 흰 배경). 일별 = 학생수 카드, 주별·월별 = 보고 카드 묶음.
- *  그림만 받아 보는 사람도 무슨 보고인지·언제 것인지 알게 맨 위에 제목 줄(head)을 붙인 사본을 화면 밖에 그려 저장한다.
- *  모양은 app.css + daily.css(세 표 나란히 — app.css 만 넣으면 표가 세로로 쌓여 그림 아래가 잘렸다) · 화면에서 누르는 안내(.noprint)는 뺀다(출력물 둘러보기 12-17) */
-export async function saveImage(id: string, base: string, headText: string): Promise<void> {
-  const el = document.getElementById(id);
-  if (!el) return;
-  const box = document.createElement("div");
-  box.className = "daily daily-img";
-  box.style.width = `${el.offsetWidth}px`;
-  const h = document.createElement("div");
-  h.className = "daily-img-h";
-  h.textContent = headText;
-  const c = el.cloneNode(true) as HTMLElement;
-  c.removeAttribute("id");
-  c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
-  box.append(h, c);
-  const hold = document.createElement("div"); // 화면 밖 자리(그림에는 box 만 들어간다)
-  hold.className = "daily-img-hold";
-  hold.append(box);
-  document.body.append(hold);
-  try {
-    const css = APP_CSS + DAILY_CSS + (await krFontCss());
-    downloadUrl(await pngOf(box, css, "light"), imageName(base, "light"));
-  } catch (e) { toast(errMsg(e), "bad"); } finally { hold.remove(); }
-}
-export const saveCountImage = (): Promise<void> => saveImage("daily-count", `일별 보고_${D.day}`, `일별 보고 · ${D.day} · 학생수`);
-
-/** 보고 카드를 공용 보기 창(종이 · 인쇄)으로 — 그림 저장(saveImage)은 그대로 두고 나란히(총괄 결정). 종이 안은 화면 카드를 그대로 옮겨 담는다(값·칸이 화면과 같음).
- *  id = 화면 카드(묶음이면 안의 카드 모두, 이어지는 종이 한 장), base = 그림 파일 이름 */
-export function openDailyPaper(app: App, o: { title: string; info: string; id: string; base: string }): void {
+/** 보고 하나의 종이: id = 화면 카드(묶음이면 안의 카드 모두, 이어지는 종이 한 장), base = 그림 파일 이름 */
+export interface DailyPaper { title: string; info: string; id: string; base: string }
+/** 보고 카드를 담은 공용 종이. [보기·인쇄]와 [이미지로 저장]이 같은 것을 쓴다(원장님 12-29 "다 따로 노네요" — 전에는 그림만 화면 카드에 제목 줄을 붙여 따로 그렸다).
+ *  종이 안은 화면 카드를 그대로 옮겨 담는다(값·칸이 화면과 같음) */
+function dailySheet(app: App, o: DailyPaper): (() => TemplateResult) | null {
   const src = document.getElementById(o.id);
-  if (!src) return;
+  if (!src) return null;
   const kids = src.classList.contains("card") ? [src] : [...src.children]; // 카드 하나(일별 학생수)면 그 카드, 묶음(주별·월별)이면 그 안 카드들
   const meta = { ws: app.ws, org: wsName(app), title: o.title, info: o.info };
   // 옮겨 담을 때 id 는 뺀다(화면에 같은 id 가 둘이 되지 않게). 단추·링크(요일로 가기 등)는 종이에서 눌러도 아무 일이 없으므로
   // 묶음 전체를 inert(누를 수도 초점이 갈 수도 없음)로 두고 모양은 글자로(daily.css .daily-paper)
   const fill = (el: Element | undefined) => { if (!el) return; el.replaceChildren(...kids.map((k) => { const c = k.cloneNode(true) as Element; c.removeAttribute("id"); c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id")); return c; })); };
   // 이어지는 종이 한 장(.paper.flow): 주별·월별은 카드 수·날짜 줄 수가 달라 쪽 높이를 정해 두면 잘린다. 인쇄는 카드 단위로 쪽이 넘어간다(paper.css)
-  const pages = () => paperSheet(meta, html`<div class="daily daily-paper" inert ${ref((el) => fill(el))}></div>`, { page: 1, pages: 1, cls: "daily-sheet flow" });
-  openPaperOne({ title: o.title, label: o.info, pages, more: () => html`<button class="btn" @click=${() => void saveImage(o.id, o.base, `${o.title} · ${o.info}`)}>이미지로 저장</button>` });
+  return () => paperSheet(meta, html`<div class="daily daily-paper" inert ${ref((el) => fill(el))}></div>`, { page: 1, pages: 1, cls: "daily-sheet flow" });
+}
+/** 이미지로 저장: 그 종이를 화면 밖에 그려 PNG 하나로(공용 이미지 저장 부품) */
+export async function saveDailyImage(app: App, o: DailyPaper): Promise<void> {
+  const sheet = dailySheet(app, o);
+  if (!sheet) return;
+  const hold = document.createElement("div"); // 화면 밖 자리(그림에는 종이만 들어간다)
+  hold.className = "daily-img-hold";
+  try {
+    await brandSettled(); // 로고를 다 받은 뒤 — 보기 창과 같은 머리
+    const css = APP_CSS + FRAME_CSS + PAPER_CSS + DAILY_CSS + (await krFontCss());
+    document.body.append(hold);
+    render(sheet(), hold);
+    await Promise.all([...hold.querySelectorAll("img")].map((i) => i.decode().catch(() => undefined)));
+    const p = hold.querySelector<HTMLElement>(".paper")!;
+    p.classList.add("shot"); // 화면에서 종이를 띄워 보이는 테두리만 뺌(인쇄와 같게)
+    downloadUrl(await pngOf(p, css), imageName(o.base));
+  } catch (e) { toast(errMsg(e), "bad"); } finally { render(nothing, hold); hold.remove(); }
+}
+/** 공용 보기 창(종이 · 인쇄) */
+export function openDailyPaper(app: App, o: DailyPaper): void {
+  const pages = dailySheet(app, o);
+  void krFontCss().catch(() => undefined); // 저장 그림과 같은 글꼴을 화면에도(다 받으면 종이가 그 글꼴로 바뀜, 못 받으면 컴퓨터 글꼴)
+  if (pages) openPaperOne({ title: o.title, label: o.info, pages, more: () => html`<button class="btn" @click=${() => void saveDailyImage(app, o)}>이미지로 저장</button>` });
+}
+/** 머리의 [이미지로 저장] · [보기·인쇄](일별 · 주별 · 월별이 같은 부품). what = 종이에 담기는 것 */
+export function dailyPaperBtns(app: App, o: DailyPaper | null, what: string): TemplateResult {
+  return html`<button class="btn" ?disabled=${!o} @click=${() => o && void saveDailyImage(app, o)}>이미지로 저장</button>
+      <button class="btn" ?disabled=${!o} title=${`${what} 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)`} @click=${() => o && openDailyPaper(app, o)}>보기·인쇄</button>`;
 }

@@ -7,6 +7,8 @@ import { apiCall, type J, openAs, shooter } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { okIfAsked } from "./ask_ok";
 import { expectBad, resetDb } from "./fixtures";
+import { testDb } from "./test_db";
+import { prShot } from "./pr_shot";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -233,10 +235,13 @@ test("채점 관리: 최근 1개월(기본 켬)·응시 연도 거르기 · 끝�
   await expect(list.locator("tbody tr")).toHaveCount(1);
   await page.getByTestId("diag-grade-year").selectOption("");
   await shot(page, "grading_filter");
+  const db = testDb(); // AI 가 쓴 의견(가상)에 든 그림 글자는 보여 줄 때만 뗌
+  try { await db`update assess.item_scores set feedback = '✅ 가상 채점 의견' where attempt_id = ${S.a3} and item_id in (select id from assess.items where bank_question_id = ${S.p.q[3]})`; } finally { await db.end(); }
   // 빈 점수가 남는 응시(서술형 — AI 키 없음): 확정하지 않음
   await list.locator("tr", { hasText: "가상기록다" }).getByRole("button", { name: "채점하기" }).click();
   const sheet = page.getByTestId("diag-grade-dlg");
   await expect(sheet).toBeVisible();
+  await expect(sheet.locator(".note", { hasText: "가상 채점 의견" })).toHaveText("가상 채점 의견");
   await page.getByTestId("diag-grade-auto").check();
   await page.getByRole("button", { name: "AI 채점 다시 하기" }).click();
   await expect(toast(page)).toContainText("빈 점수가 1문항 남아 확정하지 않았습니다.");
@@ -276,10 +281,22 @@ test("학급 평균: 칸 위 회색 '실제' · 영역을 고치면 Total 을 �
   await page.getByTestId("diag-avg-sort-total").click(); // 처음 = 큰 값부터
   expect(await order()).toEqual(["가상A반", "가상B반", "가상미달반"]);
   await page.getByTestId("diag-avg-sort-total").click();
-  expect(await order()).toEqual(["가상미달반", "가상B반", "가상A반"]);
+  expect(await order(), "Total 이 빈 학급은 어느 쪽이든 맨 아래").toEqual(["가상B반", "가상A반", "가상미달반"]);
+  await expect(page.getByTestId("diag-avg-max"), "응시한 시험지의 만점 한 줄").toHaveText(/^이 학년 시험지의 만점\(지금 [1-9][\d.]*점\) 기준으로 넣습니다\.$/);
   await shot(page, "avg_sort_real");
+  await prShot(page, 863, "class-avg");
   await page.getByRole("button", { name: "고친 것 버리기" }).click();
   await expect(page.getByLabel("가상B반 Total")).toHaveValue("3");
+  // 만점이 다른 시험지가 섞인 학년: 학급 추천이 맞지 않을 수 있다고 알림 · 응시가 없으면 줄 없음(응답만 바꿔 봄)
+  for (const [ms, text] of [[[270, 400], "이 학년은 시험지마다 만점이 다릅니다(270점 · 400점). 학급 추천과 학급 평균 비교가 맞지 않을 수 있습니다."], [[], ""]] as const) {
+    await page.route(API, async (r) => {
+      if ((r.request().postDataJSON() as J | null)?.action !== "diagClassAvg") { await r.fallback(); return; }
+      const res = await r.fetch(); await r.fulfill({ response: res, json: { ...await res.json(), maxes: { 중2: ms } } });
+    });
+    await page.reload();
+    await expect(page.getByTestId("diag-avg")).toBeVisible();
+    if (text) await expect(page.getByTestId("diag-avg-max")).toHaveText(text); else await expect(page.getByTestId("diag-avg-max")).toHaveCount(0);
+  }
 });
 
 test("학급 평균·학급 목록: 저장하지 않은 것이 있으면 다른 탭·화면으로 옮기기 전·새로 고침 때 묻기 · 저장 뒤에는 묻지 않음", async ({ page }) => {

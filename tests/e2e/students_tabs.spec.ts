@@ -282,8 +282,8 @@ test("실전특강 평가 요약(최종·등수·평균·약한 과목·집중�
       j.courses[0].hope1 = "가상과학고"; j.courses[0].hope2 = "";
       j.courses[0].weekly = {
         eval: { final: 82.4, rank: 3, n: 12, avg: 75.1, math: 80, sci: 85, mock_recent: 70, weak: 2, weak_name: "기하" },
-        focus: { k: 2, label: "2차", in_focus: true }, report_ks: [{ k: 1, label: "1차" }, { k: 2, label: "2차" }],
-        reports: [{ term_id: I.term, term: "올해 학기", k: 1, updated_at: `${Y}-03-02T09:00:00Z` }],
+        focus: { k: 2, label: "2차", in_focus: true }, report_ks: [{ term_id: I.term, class_id: 7, k: 2, label: "2차 · 1주 ~ 6주" }, { term_id: I.term, class_id: 7, k: 1, label: "1차 · 1주 ~ 3주" }],
+        reports: [{ term_id: I.term, term: "올해 학기", k: 1, name: "1차", updated_at: `${Y}-03-02T09:00:00Z` }],
       };
     }
     await r.fulfill({ response: res, json: j });
@@ -298,8 +298,8 @@ test("실전특강 평가 요약(최종·등수·평균·약한 과목·집중�
   await expect(c.locator(".kpi", { hasText: "약한 과목" })).toContainText("기하");
   await expect(page.getByTestId("stu-focus")).toHaveText("2차 관리 대상");
   await expect(c).toContainText("1지망 가상과학고");
-  await expect(c.getByRole("link", { name: "2차" })).toHaveAttribute("href", new RegExp(`#/${WS}/class/${I.term}/report/\\d+/2\\?o=[0-9a-f-]{36}$`));
-  await expect(c.getByRole("link", { name: "올해 학기 리포트 1차" })).toBeVisible(); // 저장한 총평 = '리포트 n차'(학기 단추 [1차]와 헷갈리지 않게, 둘러보기 D2)
+  await expect(c.getByRole("link", { name: "2차 · 1주 ~ 6주" })).toHaveAttribute("href", new RegExp(`#/${WS}/class/${I.term}/report/7/2\\?o=[0-9a-f-]{36}$`));
+  await expect(c.getByRole("link", { name: "올해 학기 1차" })).toBeVisible(); // 저장한 총평 = 학기 + 리포트 이름
   await shot(page, "5a_07_실전특강_평가요약_1440");
 });
 

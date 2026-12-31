@@ -1,7 +1,7 @@
 // 입시 › 학생 한 명 › [생기부 진단] 탭(원본 생기부분석 viewStudent). 6-3.
 //   학생 정보 = [학생] 것을 읽기만(고치기는 [학생]에서, 두 곳에서 따로 고치지 않게) · 지금 반영 학기·점수 + 생기부 올리기 · 진행 중인 작업
 //   · 올린 생기부(표는 recfiles.ts — A·B 같은 꼴) · 진단 이력(직전 대비 변화) · 고른 진단의 결과 요약.
-//   진단 이력 '결과표' 칸 = 글 링크 하나(목록과 같음 — 학부모용·선생님용·점수 근거(관리 권한만)는 결과표 창 맨 위 탭, 항목 170 · 총괄 msg_6193d5f6fc2e).
+//   진단 이력 '결과표' 칸 = 글 링크 하나(목록과 같음 — 학부모용·선생님용·점수 근거는 결과표 창 맨 위 탭, 항목 170 · 총괄 msg_6193d5f6fc2e).
 //   진단일 = 아래 결과 요약 열기 글 링크(예전의 줄 누르기). 표 칸은 한 칸 한 종류, 긴 안내 문장 없음.
 //   품질 1차: 원본의 진단 삭제·원본 PDF 삭제·목록에서 삭제 = 지우지 않는 [숨기기](관리만) + '숨긴 생기부·진단' 카드의 [다시 보이기](서버 hide.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -10,7 +10,7 @@ import { dtcell, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { canBasis, seesBasis, D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, label, loadDiag, loadStudent, noTermText, openStudent, sch, TERM_UP } from "./state";
+import { D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, label, loadDiag, loadStudent, noTermText, openStudent, sch, TERM_UP } from "./state";
 import { workCtl, workSave } from "./work";
 import { jobCard, openUploadDialog, ownFile, startDiag, watchJob } from "./upload";
 import { summaryCard } from "./summary";
@@ -40,7 +40,7 @@ export function studentTabs(app: App, id: string) {
   if (reg) return essayTabs(app, id, reg.id);
   // 작업공간 B(외고·국제고)는 [생기부 진단] 하나(옛 과학고 점수 근거 탭 없음)
   return app.ws === "yonsei" ? [{ key: "record", label: "생기부 진단", href: admHref(app.ws, id) }]
-    : [{ key: "record", label: "생기부 진단", href: admHref(app.ws, id) }, ...(canBasis(app) ? [{ key: "basis", label: "점수 근거", href: admHref(app.ws, id, "basis") }] : [])];
+    : [{ key: "record", label: "생기부 진단", href: admHref(app.ws, id) }, { key: "basis", label: "점수 근거", href: admHref(app.ws, id, "basis") }];
 }
 
 export function studentMain(app: App, id: string): TemplateResult {
@@ -128,11 +128,11 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
       diagOff: !!blockOf(rd && [rd.diag], ai), upOff: !!blockOf(rd && [rd.parse], ai) })}</div>`;
 }
 
-/** 진단 결과표 열기 단추(학부모용·선생님용) + 관리 권한은 [점수 근거](30개 항목 카드 — 새 진단·옮겨 온 결과도, 항목 116 고칠 것 2).
- *  옛 과학고 채점 결과는 진단 결과표 대신 [점수 근거]만(6-10, 52번 P-3) — 관리가 아니어도 열고, 점수 · 배점만 빠진다(원장님 12-29) */
+/** 진단 결과표 열기 단추(학부모용·선생님용) + [점수 근거](30개 항목 카드 — 새 진단·옮겨 온 결과도, 항목 116 고칠 것 2). 관리가 아니어도 열고, 점수 · 배점만 서버가 뺀다(원장님 12-29).
+ *  옛 과학고 채점 결과는 진단 결과표 대신 [점수 근거]만(6-10, 52번 P-3) */
 export function reportLinks(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
   // 화면을 옮기지 않고 큰 겹침으로 연다(입시 목록과 같은 bigView — stubig.ts). 새 탭으로 열면 같은 겹침이 뜬 학생 화면
-  const basis = !seesBasis(app, a.engine) ? nothing : html`<a class="btn sm" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거</a>`;
+  const basis = html`<a class="btn sm" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거</a>`;
   if (a.engine === "sci") return html`${basis}`;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
   const go = (m: string, t: string) => html`<a class="btn sm" href=${bigHref(app, "r", sid, a.id, m)} @click=${openBig}>${t}</a>`;
@@ -140,7 +140,7 @@ export function reportLinks(app: App, sid: string, a: { id: number; engine: stri
 }
 
 /** 진단 이력 '결과표' 칸: 글 링크 하나(목록과 같음 · 처음 보는 선생님이 점수 근거도 여기 있음을 알게 둘을 적음, 단추를 늘리지 않음 — 학부모용 · 선생님용 · 점수 근거는 결과표 창 맨 위 탭에서 고름).
- *  옛 과학고 채점 결과(sci)는 결과표가 없어 점수 근거 창으로. 결과표가 있는 진단의 점수 근거는 관리 권한만이라 그 밖은 결과표만 */
+ *  옛 과학고 채점 결과(sci)는 결과표가 없어 점수 근거 창으로 */
 function reportLink(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
   if (a.engine === "sci") return html`<a class="lnk" data-act="diag-report" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거 보기</a>`;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
@@ -155,7 +155,7 @@ function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
   const rows = sortRows(list, [{ key: "at", label: "", value: (a) => a.created_at }, { key: "st", label: "", value: (a) => ["A", "B", "C", "ALL"].indexOf(a.stage) }, { key: "p", label: "", value: (a) => a.total ?? null },
     { key: "dv", label: "", value: (a) => diff.get(a.id) ?? null }, { key: "g", label: "", value: (a) => (a.gate ? { blank: -1, fail: 0, warn: 1, pass: 2 }[a.gate] : null) }, { key: "by", label: "", value: (a) => a.by_name || null }], HS);
   return html`<div class="card" style="margin-bottom:12px" aria-label="진단 기록"><div class="ch"><h3>진단 기록</h3></div>
-    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr>${th("at", "진단일")}${th("st", "반영 학기")}${th("p", "점수")}<th>확인</th>${th("dv", "앞 진단과 점수 차")}${th("g", "내신으로 지원")}<th>조언</th>${th("by", "진단한 사람")}<th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
+    <div class="tbox rec-t"><table class=${admin ? "t many" : "t"}><thead><tr>${th("at", "진단일")}${th("st", "반영 학기")}${th("p", "점수")}<th>생기부 확인</th>${th("dv", "앞 진단과 점수 차")}${th("g", "내신으로 지원")}<th>조언</th>${th("by", "진단한 사람")}<th>결과표</th>${admin ? html`<th>숨기기</th>` : nothing}</tr></thead><tbody>
     ${rows.length ? rows.map((a) => {
       const dv = diff.get(a.id) ?? null;
       // 진단일 = 아래 결과 요약 열기(글 링크 — 예전의 '줄 누르기'를 드러냄). 고른 줄은 칠해 둔다

@@ -3,6 +3,7 @@
 // 건너가기: 줄마다 위 띠 입시 메뉴 이름 그대로 — [생기부 보기](#/<ws>/record/<학생>) · [지원·합격 보기](#/<ws>/apply/<학생>) ·
 //   [자소서 보기]·[면접 보기](그 등록의 화면). 줄 이름도 위 띠 이름(생기부 진단 · 지원·합격 · 자소서 · 면접, 항목 117).
 // 진단 단계·판정 글자는 입시 화면과 같은 말(영역끼리 코드를 나눠 쓰지 않아 여기 짧게 둔다 — 입시 state.ts STAGE_KO·GATE_KO).
+import { REF_MSG } from "../../shared/ui/ref_student";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { essayLink } from "../../../../supabase/functions/api/lib/admission_sci";
 import { api } from "../../shared/core/api";
@@ -69,13 +70,16 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
   const line = (k: string, v: TemplateResult) => html`<li><div class="d">${k}</div><div class="t">${v}</div></li>`;
   let rows: TemplateResult;
   if (part === "record") {
+    const before = `진단 전 · 생기부 파일 ${t.files}개`;
     rows = fo
       ? line("생기부 진단", d && d.engine === "foreign" && d.total != null
         ? html`${foScore(d.total, t.tb_string ?? "")}${t.alert === true ? html` <span class="chip bad" title="영어 B 이하 또는 국어·사회 B 이하">주의</span>` : nothing} <span class="note">${dt(ymd(d.created_at))} 진단</span>${recBtn}`
-        : html`<span class="note">진단 전</span>${recBtn}`)
+        : html`<span class="note">${before}</span>${recBtn}`)
       : line("생기부 진단", d
-        ? html`${STAGE_KO[d.stage] ?? d.stage} · 총점 ${d.total ?? "-"} ${g ? html`<span class="chip ${g[1]}">${g[0]}</span>` : nothing} <span class="note">${dt(ymd(d.created_at))}</span>${recBtn}`
-        : html`<span class="note">진단 전 · 생기부 파일 ${t.files}개</span>${recBtn}`);
+        ? html`${STAGE_KO[d.stage] ?? d.stage} · <b>${d.total ?? "-"}점</b> ${g ? html`<span class="chip ${g[1]}">${g[0]}</span>` : nothing} <span class="note">${dt(ymd(d.created_at))} 진단</span>${recBtn}`
+        : html`<span class="note">${before}</span>${recBtn}`);
+  } else if (t.is_reference && !rec && (fo || part !== "apply")) {
+    rows = line("대상 아님", html`<span class="note">${REF_MSG}. 이미 있는 자료는 그대로 있습니다.</span>`);
   } else if (rec) {
     // 체크칸 켜기 안내는 그 칸을 바꿀 수 있는 입시 입력 권한일 때만(열람은 사실만)
     rows = line("대상 아님", html`<span class="note">${ed

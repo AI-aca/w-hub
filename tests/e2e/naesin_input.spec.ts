@@ -289,10 +289,10 @@ test("검수 F·확인 검수 1: 연결이 끊겨도 보관했다가 다시 보�
   await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /저장 실패 1칸/);
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();
-  const ask = page.getByRole("dialog", { name: "화면을 옮길까요?" }); // 버리기 전에 묻는다(틀120)
+  const ask = page.getByRole("dialog", { name: "로그아웃할까요?" }); // 버리기 전에 묻는다(틀120)
   await expect(ask).toContainText(/보내지 못한 내신 성적 칸이 1개 있습니다: .*입력가.*72/);
   // 로그아웃은 화면을 새로 부른다 — 그 전에 로그인 단추를 누르면 누름이 끊겨 흔들린다
-  await Promise.all([page.waitForEvent("load"), ask.getByRole("button", { name: "버리고 옮기기" }).click()]);
+  await Promise.all([page.waitForEvent("load"), ask.getByRole("button", { name: "버리고 로그아웃" }).click()]);
   down = false;
   await loginAs(page, "owner@test.kr", "원장");
   await page.waitForTimeout(7000);
@@ -316,6 +316,51 @@ test("붙여넣기: 여러 줄 점수, 틀린 칸이 하나라도 있으면 아�
   await pasteAt("소라중 중2 입력가 점수", "50\n101\n");
   await expect(page.locator("#toasts")).toContainText("틀린 칸이 1개");
   expect([await scoreOf(request, "입력가"), await scoreOf(request, "입력나")]).toEqual([81, 82]);
+});
+
+test("작업공간을 옮기는 순간: 앞 시험의 신호가 새 작업공간으로 가지 않고(404 없음), 답을 기다리던 붙여넣기도 제 시험에 저장됨", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  await prepare(page);
+  const bad: string[] = [];
+  page.on("response", (r) => { const a = r.url().endsWith("/api") ? (r.request().postDataJSON() as J | null)?.action as string | undefined : ""; if (a?.startsWith("naesin") && r.status() >= 400) bad.push(`${a} ${r.status()}`); });
+  await open(page, "owner@test.kr", "원장");
+  const cell = page.getByLabel("소라중 중2 입력가 점수");
+  await expect(cell).toHaveValue("81");
+  let slow = "naesinExamGet";
+  await page.route((u) => u.href.endsWith("/api"), async (route) => {
+    if (!isAction(slow)(route.request())) return route.fallback();
+    const res = await route.fetch(); // 요청은 바로 보내고 답만 늦춤
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return route.fulfill({ response: res });
+  });
+  // 1) 시험을 다시 받는 사이 옮김: 늦게 온 답이 '함께 보는 중' 신호를 새 작업공간으로 보내던 것
+  await page.goto("/#/weiz/home");
+  await page.waitForTimeout(6000); // 5초 확인이 멈춰, 돌아오면 시험을 다시 받는다
+  const again = page.waitForRequest((r) => isAction("naesinExamGet")(r));
+  await page.goto("/#/weiz/naesin");
+  await again;
+  await page.goto("/#/yonsei/home");
+  await page.waitForTimeout(2500);
+  expect(bad).toEqual([]);
+  // 2) 칸 저장의 답을 기다리는 붙여넣기: 그사이 옮겨도 붙여넣은 때의 작업공간으로 저장
+  slow = "naesinCell";
+  await page.goto("/#/weiz/naesin");
+  await expect(cell).toHaveValue("81");
+  const sent = page.waitForRequest((r) => isAction("naesinCell")(r));
+  await cell.fill("83");
+  await cell.blur();
+  await sent;
+  await cell.focus();
+  await page.evaluate(() => {
+    const dt = new DataTransfer(); dt.setData("text/plain", "84\n85\n");
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await page.goto("/#/yonsei/home");
+  await okIfAsked(page, "이미 값이 있는 칸을 바꿉니다", "계속", 5000);
+  await expect.poll(async () => [await scoreOf(request, "입력가"), await scoreOf(request, "입력나")]).toEqual([84, 85]);
+  expect(bad).toEqual([]);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  for (const [n, v] of [["입력가", 81], ["입력나", 82]] as const) { const r = await rowOf(request, n); await call(request, S.owner, "naesinCell", { id: S.exam, attempt_id: r.id, field: "score", value: String(v), from: r.score }); } // 뒤 시험이 쓰는 값으로
 });
 
 test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생은 새로 만들어 고름", async ({ page, request }) => {

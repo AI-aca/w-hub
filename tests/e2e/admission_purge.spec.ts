@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { API, SIGN, STORE, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -93,7 +94,7 @@ test.beforeAll(async ({ request }) => {
 });
 test.afterAll(() => sql(`update core.workspace_areas set ready = false where area = 'admission'`));
 
-for (const [n, ws, card, no] of [[A, "weiz", "올린 생기부", "1"], [B, "yonsei", "생기부 PDF", "4"]] as const) {
+for (const [n, ws, card, no] of [[A, "weiz", "올린 생기부", "1"], [B, "yonsei", "올린 생기부", "4"]] as const) {
   test(`생기부 원본(${ws === "weiz" ? "작업공간 A" : "작업공간 B"}): 확인 창 → 진단 없는 파일은 줄까지 · 새로 고쳐도 없음`, async ({ page }) => {
     await open(page, `/#/${ws}/record/${S[n]}`);
     const box = page.getByLabel(card, { exact: true }).first(), row = box.locator("tbody tr").filter({ hasText: "잘못 올린 파일.pdf" });
@@ -196,7 +197,11 @@ test("입력 권한: [완전히 삭제]가 꺼져 있고 까닭이 보임", asyn
   test.skip(BEFORE);
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at) values ('${S[A]}', 'B', '${S[A]}/ed.pdf', '입력이 보는 파일.pdf', 1000, '${TEXT(A)}', now())`);
   await open(page, `/#/weiz/record/${S[A]}`, [ED, "가상입력"]);
-  await page.locator("tr").filter({ hasText: "입력이 보는 파일.pdf" }).locator('[data-act="record-file-manage"]').click();
+  const row = page.locator("tr").filter({ hasText: "입력이 보는 파일.pdf" }), mng = row.getByRole("button", { name: "입력이 보는 파일.pdf 파일 관리" });
+  await expect(mng, "창의 첫 일은 다시 읽기라 단추 이름은 '삭제'가 아님").toHaveText("관리");
+  await expect(row.locator("td").nth(5), "진단할 수 없으면 빈칸").toHaveText("");
+  await prShot(page, 920, "record-files");
+  await mng.click();
   await expect(dlg(page, "파일 관리").locator('[data-act="record-purge"]')).toBeDisabled();
   await expect(dlg(page, "파일 관리")).toContainText("관리 권한만 삭제할 수 있습니다");
   await shot(page, "51_입력권한");

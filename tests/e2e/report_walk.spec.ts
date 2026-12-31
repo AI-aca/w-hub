@@ -1,7 +1,7 @@
 // 실전특강 › 학생 리포트를 선생님 일 차례로 끝까지(PC 1707) — 앞 걷기(lecture_walk 23: 목록 · 보기 창 한 번)가 안 걸은 곳만:
 //   반 · 리포트 기간(기간) 고르기 → 목록(모의 평균) → 학생 보기 창(첫 쪽 숫자 넷 · 반 평균) →
 //   모의고사 흐름 그래프(학생 · 반 평균 · 1지망 안전선 점 값) → [뒤 학생 ▶] → [인쇄] 미리 보기(종이 3쪽 · PDF 쪽 수) →
-//   차수 2차(기간 글 · 이번 기간 칸) → 두 학생 체크 [고른 학생 인쇄](6쪽).
+//   차수 2차(기간 글 · 이번 기간 칸) → 두 학생 체크 [고른 학생 인쇄](8쪽).
 // 총괄 결정 12-23: 1) 기간 끝 회에 결시해도 리포트가 나오고(그 회는 '결시'로 적음, 숫자는 본 회만) 2) 반 평균 두 가지에 이름(숫자 칸 '본 회차 반 평균' ·
 //   강점 · 보완할 점 '반 평균' — 값은 그대로) 3) 흐름 그래프에서 결시 회는 학생 선을 끊고 그 자리에 '결시'. 보기 창 · 인쇄 종이 모두.
 // 준비(다른 메뉴의 일)는 서버 기능으로: 과정 · 학기 · 과목 둘 · 반 · 수업 두 칸 · 학생 셋 · 모의고사 여섯 회(학기에 이음) · 1지망 · 커트라인.
@@ -12,6 +12,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { API, SIGN, WEB } from "./urls";
 import { SHEET_RULES } from "./sheet_rules";
 
@@ -33,12 +34,12 @@ const STU: [string, Sc[]][] = [
 ];
 const HOPE = "경기과학고", CUT = [150, 150, 160, 160, 170, 170]; // 갑의 1지망 · 회차별 모의고사 커트라인 줄 '경기'(환산 눈금, 수학 칸에 합계)
 
-// ---- 손 계산(차수 k = 3k-2 ~ 3k 회, 그 기간 끝 회 날짜까지의 기록으로 셈) ----
+// ---- 손 계산(1차 리포트 = 1~3회 · 2차 리포트 = 1~6회를 넣음) ----
 const comp = ([m, s]: [number, number]) => m * 3 + s * 8 / 3;
 const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 const f1 = (x: number | null) => (x == null ? "-" : (Math.round(x * 10 + 1e-9) / 10).toFixed(1));
 function hand(k: number) {
-  const R = [3 * k - 2, 3 * k - 1, 3 * k], upto = 3 * k; // 회 번호(1부터)
+  const upto = 3 * k, R = Array.from({ length: upto }, (_, j) => j + 1); // 회 번호(1부터)
   const took = (sc: Sc[], m: number) => sc[m - 1];
   const rAvg = (m: number, f: (x: [number, number]) => number) => mean(STU.map(([, sc]) => took(sc, m)).filter((x): x is [number, number] => !!x).map(f));
   const finalOf = (sc: Sc[]) => { const c = sc.slice(0, upto).filter((x): x is [number, number] => !!x).map(comp); const mk = c.length ? mean(c)! / 2 : 0; return 20 + 0.35 * mk; };
@@ -161,6 +162,8 @@ test("준비(다른 메뉴의 일): 과정 · 학기 · 과목 둘 · 반 · 수
     await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2026, round: k + 1, date: d, mathMax: 40, sciMax: 30, rows, title: `가상 리포모의 ${k + 1}회`,
       cutoffs: [{ name: "경기", math: CUT[k], sci: null }] });
   }
+  await seedReport((a, b) => call(request, a, b), S.term);
+  await seedReport((a, b) => call(request, a, b), S.term, { name: "2차", rounds: [1, 2, 3, 4, 5, 6] });
   await call(request, "hopeSave", { term_id: S.term, student_id: S.stu["가상리포갑"], field: "hope1", value: HOPE, from: "" });
 });
 
@@ -176,14 +179,14 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   // 1. 학생 리포트 → 반 · 차수(1차 = 1~3회, 기간 = 3회 날 ~ 6회 날)
   await press(side(page, "학생 리포트"));
   await idle(page);
-  await expect(page.getByLabel("반", { exact: true })).toHaveValue(String(S.cls));
-  const ks = page.getByLabel("몇 차 리포트");
-  await expect(ks.locator("option")).toHaveText([/1차 · 1~3회/, /2차 · 4~6회/]);
-  // 고르지 않고 열면 점수가 들어온 가장 최근 기간(12-26) → 1차는 골라서 본다
-  await expect(ks).toHaveValue("2");
-  await ks.selectOption({ label: "리포트 1차 · 1~3회" }); clicks++;
+  // 만든 리포트 목록이 먼저(나중에 만든 것이 위) → 1차를 누름
+  const made = page.getByRole("table", { name: "만든 리포트 목록" });
+  await expect(made.locator("tbody tr")).toHaveCount(2);
+  await expect(made.locator("tbody tr").first()).toContainText("2차");
+  await press(made.getByRole("link", { name: "1차", exact: true }));
   await idle(page);
-  await expect(page.locator(".hfacts")).toContainText("03-21");
+  await expect(page.getByLabel("반", { exact: true })).toHaveValue(String(S.cls));
+  await expect(page.locator(".hfacts")).toContainText("리포트 1차");
   const H1 = hand(1);
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
   const row = (nm: string) => list.locator("tbody tr").filter({ hasText: nm });
@@ -200,7 +203,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   const want = (h: (typeof H1)[string]) => h.kpi.map(([a, b]) => [f1(a), f1(b)]);
   expect(await kpis(v), "갑 1차 숫자 넷 · 반 평균").toEqual(want(H1["가상리포갑"]));
   // 반 평균 이름: 모의고사 숫자 셋 = '본 회차 반 평균', 최종 = '반 평균', 아래 한 줄 풀이
-  await expect(v.getByTestId("rp-upto"), "최종 종합 아래: 어느 날까지 셈했는지 한 줄").toHaveText(/^\d\d-\d\d 까지$/);
+  await expect(v.getByTestId("rp-upto"), "최종 종합 아래: 어느 날까지 셈했는지 한 줄").toHaveText("1주 기록으로 계산");
   expect((await v.locator(".rp-kpi > div > small:not([data-testid])").allInnerTexts()).map((t) => t.replace(/ [\d.-]+$/, "")), "숫자 칸 반 평균 이름").toEqual(["본 회차 반 평균", "본 회차 반 평균", "본 회차 반 평균", "반 평균"]);
   await expect(v.locator(".rp-avg")).toContainText("본 회차 반 평균(위 숫자 칸) = 이번 기간에 이 학생이 본 회차마다의 반 평균을 다시 평균한 값");
   const mk = await marks(v);
@@ -260,10 +263,12 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   await expect(viewer(page)).toHaveCount(0);
   done("4-2. [뒤 학생 ▶] → 을(끝 회 결시) · 인쇄", "-", `을 1차 환산 ${f1(he.kpi[0][0])}(반 ${f1(he.kpi[0][1])}) · 최종 ${f1(he.kpi[3][0])} · 3회 결시 · 종이 ${p1e.pages}쪽 · PDF ${p1e.pdf}쪽`);
 
-  // 5. 차수 2차(4~6회, 기간 = 6회 날 ~ 학기 끝): 세 명 모두 리포트, 숫자 · 그래프(1~6회, 이번 기간 칸)
-  await ks.selectOption({ label: "리포트 2차 · 4~6회" }); clicks++;
+  // 5. 2차 리포트(1~6회를 넣음): 세 명 모두 리포트, 숫자 · 그래프(1~6회)
+  await press(page.getByRole("link", { name: "만든 리포트 목록", exact: true }));
   await idle(page);
-  await expect(page.locator(".hfacts")).toContainText("04-11");
+  await press(made.getByRole("link", { name: "2차", exact: true }));
+  await idle(page);
+  await expect(page.locator(".hfacts")).toContainText("리포트 2차");
   const H2 = hand(2);
   for (const [nm, h] of Object.entries(H2)) await expect(row(nm).locator("td").nth(4), `${nm} 2차 모의 평균`).toHaveText(f1(h.kpi[0][0]));
   await press(row("가상리포을").locator(".pv-open"));
@@ -275,12 +280,12 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
   expect(mk2.some((t) => t.startsWith("가상리포을 3회")), "을은 3회를 안 봐 점 없음").toBe(false);
   await gapIs(trend(v), H2["가상리포을"].gap);
   expect(await stuRuns(trend(v)), "학생 선이 3회에서 끊김(1~2회 · 4~6회 두 조각)").toBe(2);
-  await expect(v.getByRole("img", { name: "모의고사 종합 추이(200점)" }).locator("rect").first(), "이번 기간(4~6회) 칸").toBeVisible();
+  await expect(v.getByRole("img", { name: "모의고사 종합 추이(200점)" }).locator("rect").first(), "넣은 회차 칸").toBeVisible();
   await shot(page, "보기창_을_2차_흐름그래프");
   await page.keyboard.press("Escape");
   done("5. 차수 2차 · 을 보기 창", "-", `을 2차 환산 ${f1(H2["가상리포을"].kpi[0][0])} · 최종 ${f1(H2["가상리포을"].kpi[3][0])}`);
 
-  // 6. 두 학생 체크 → [고른 학생 인쇄 (2명)] → 종이 6쪽 · PDF 6쪽
+  // 6. 두 학생 체크 → [고른 학생 인쇄 (2명)] → 종이 8쪽 · PDF 8쪽(여섯 회라 성적표가 다음 쪽으로 이어져 한 명 4쪽)
   await press(row("가상리포갑").getByRole("checkbox"));
   await press(row("가상리포병").getByRole("checkbox"));
   const pb = page.getByRole("button", { name: "고른 학생 인쇄 (2명)" });
@@ -293,7 +298,7 @@ test("학생 리포트: 반 · 차수 → 목록 → 보기 창(숫자 · 흐름
     expect([await stuRuns(ch.nth(0)), await stuRuns(ch.nth(1))], "학생 선 조각: 갑 1 · 병 2").toEqual([1, 2]);
     await expect(root.locator(".rp-gap")).toHaveCount(1);
   });
-  expect([p2.pages, p2.pdf], "두 학생 = 6쪽").toEqual([6, 6]);
+  expect([p2.pages, p2.pdf], "두 학생 = 8쪽").toEqual([8, 8]);
   expect(p2.title).toContain("가상리포반 2명");
   await shot(page, "목록_2차_고른학생");
   done("6. 두 학생 체크 · [고른 학생 인쇄]", "-", `종이 ${p2.pages}쪽 · PDF ${p2.pdf}쪽`);

@@ -44,7 +44,7 @@ export const STEP_KO = {
   ex_parse: "PDF 읽는 중", ex_extract: "① 예시 문장·이름을 찾는 중", ex_save: "② 걸러서 저장하는 중",
   fo_score: "AI가 성적·출결을 뽑고 160점을 계산하는 중",
 } as const;
-const STEP_SHORT = { parse: "① PDF 읽기", extract: "② 근거 뽑기·채점", advice: "③ 조언", ex_parse: "PDF 읽기", ex_extract: "① 문장 찾기", ex_save: "② 저장", fo_score: "AI 자동 채점" } as const;
+const STEP_SHORT = { parse: "① PDF 읽기", extract: "② 근거 뽑기·채점", advice: "③ 조언", ex_parse: "PDF 읽기", ex_extract: "① 문장 찾기", ex_save: "② 저장", fo_score: "근거 뽑기·채점" } as const;
 export type Step = keyof typeof STEP_KO;
 /** 작업공간 B(외고·국제고)의 진단 = AI 자동 채점 한 단계(fo_score) */
 const stepsOf = (t: Pick<JobTarget, "diagnose">, hasText: boolean, fo = false): Step[] =>
@@ -79,7 +79,7 @@ const stop = (b: AiBlock | null) => { if (b) fail(b.msg, 409, b.code); };
 export function jobBlock(tx: Tx, ws: string, diagnose: boolean, hasText: boolean): Promise<AiBlock | null> {
   const fo = isForeign(ws), steps = stepsOf({ diagnose }, hasText, fo);
   const need: PromptKey[] = [...(steps.includes("parse") ? ["pdf" as PromptKey] : []), ...(diagnose ? (fo ? FO_KEYS : EXTRACT_KEYS) : [])];
-  return aiBlock(tx, ws, need, fo ? FO_PROMPT_WHERE : "원장님이 지시문을 넣은 뒤 다시 해 주세요.");
+  return aiBlock(tx, ws, need, FO_PROMPT_WHERE);
 }
 /** 화면 응답에 싣는 생기부 작업 판정: parse = PDF 읽기(올리기 포함) · diag = 글자가 있는 파일의 진단(B: 자동 채점) */
 export async function recordReady(tx: Tx, ws: string): Promise<{ parse: AiBlock | null; diag: AiBlock | null }> {
@@ -109,8 +109,7 @@ export async function newJob(tx: Tx, ws: string, by: string, t: JobTarget, hasTe
   if (open && t.diagnose && open.kind === diagKind && Number(open.rf) === t.record_file_id) return { id: open.id as string, claim: null, running: true };
   if (open) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
   if (t.diagnose && !redo && (await tx`select 1 from admission.diagnoses where record_file_id = ${t.record_file_id} and status = 'active' limit 1`).length) {
-    fail(isForeign(ws) ? "이 생기부 파일은 이미 채점했습니다. 같은 파일을 다시 채점하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단하기]에서 확인한 뒤 진행해 주세요."
-      : "이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단하기]에서 확인한 뒤 진행해 주세요.", 409, "already_diagnosed");
+    fail("이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단하기]에서 확인한 뒤 진행해 주세요.", 409, "already_diagnosed");
   }
   if (t.diagnose && hasText) await mustOwn(tx, t.record_file_id); // 다른 학생의 생기부일 수 있는 파일은 [맞음, 그대로 사용] 전에는 진단하지 않는다
   const plan = await jobReady(tx, ws, t.diagnose, hasText);
@@ -224,7 +223,7 @@ async function runStep(c: Claim | null, end?: number): Promise<void> {
       const msg = job.kind === "ex_parse" ? "PDF 읽기를 마쳤습니다."
         : job.kind === "ex_extract" ? `문장 모으기를 마쳤습니다: ${Number(result.added ?? 0)}개 저장${Number(result.skipped ?? 0) ? ` · ${Number(result.skipped)}개는 이미 있는 문장과 겹쳐 건너뜀` : ""}`
         : !t.diagnose ? "PDF 읽기를 마쳤습니다."
-        : job.kind === "record_fo" ? `AI 자동 채점을 마쳤습니다: ${String(result.text ?? "")}${result.report_note ? ` (${String(result.report_note)})` : ""}`
+        : job.kind === "record_fo" ? `진단을 마쳤습니다: ${String(result.text ?? "")}${result.report_note ? ` (${String(result.report_note)})` : ""}`
         : ["진단을 마쳤습니다.", result.advice === "done" ? "" : result.advice_note, result.report_note].filter(Boolean).join(" ");
       await save((tx) => tx`update core.jobs set status = 'done', step = steps, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
     }

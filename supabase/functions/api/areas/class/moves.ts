@@ -4,9 +4,9 @@
 // 바뀐 내역: 학생 화면·rosterHistory 가 읽는 기록(lib/class_log.ts)에도 한 줄(되돌리기 대상은 아님 — 고칠 때는 다시 옮긴다).
 import type { Tx } from "../../lib/db.ts";
 import { classNameOf, enrollLog } from "../../lib/class_log.ts";
-import { addMove, type MoveKind, movesOf, moveDateOk, pausePeriods } from "../../lib/class_move.ts";
+import { addMove, joinFrom, type MoveKind, movesOf, moveDateOk, pausePeriods } from "../../lib/class_move.ts";
 import { fixesOf } from "../../lib/class_on.ts";
-import { mustOwn, mustOwnMove, mustOwnTo, ownClasses, teacherScope } from "../../lib/class_change.ts";
+import { mustOwn, mustOwnMove, mustOwnTo, ownClasses, pickedTerm, teacherScope } from "../../lib/class_change.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, ymdDate } from "../../lib/scope.ts";
 import { kstToday } from "../../lib/week_score.ts";
@@ -25,7 +25,7 @@ async function begin(tx: Tx, ws: string, body: Record<string, unknown>) {
   if (!e) fail("이 과정의 수강생이 아닙니다.", 404, "not_found");
   if (e.status === "left") fail("수강을 뺀 학생입니다. 반편성 표에서 다시 수강으로 바꾼 뒤 하세요.");
   const cur = { ver: e.ver as number, class_id: e.class_id as number | null, status: String(e.status) };
-  return { cid, sid, date, note, fromVer, cur, course: (await tx`select name from class.courses where id = ${cid}`)[0]?.name as string ?? "" };
+  return { cid, sid, date, note, fromVer, cur, term: await pickedTerm(tx, cid, body.term_id), course: (await tx`select name from class.courses where id = ${cid}`)[0]?.name as string ?? "" };
 }
 
 export default [
@@ -54,7 +54,7 @@ export default [
       if (kind !== "바로잡음" && (body.to_class == null || body.to_class === "")) fail("옮길 반을 고르세요.");
       const to = fixes != null ? moves.find((m) => m.id === fixes)!.from_class as number : (await refsOf(tx, ws, b.cid, { class_id: body.to_class })).class_id as number;
       if (to === b.cur.class_id) fail("이미 그 반입니다.");
-      const sc = await teacherScope(tx, ws, me, access, { course_id: b.cid });
+      const sc = await teacherScope(tx, ws, me, access, { course_id: b.cid, term_id: b.term });
       if (sc) { // 표의 반 칸(rosterSave)과 같은 규칙 + 자기가 다른 반으로 잘못 옮긴 것은 스스로 바로잡는다
         const mine = fixes != null && (await tx`select 1 from class.class_moves where id = ${fixes} and updated_by = ${me.email}`).length > 0;
         if (!mine) await mustOwnMove(tx, sc, b.cur.class_id);
@@ -84,7 +84,7 @@ export default [
       const kind: MoveKind = body.paused ? "휴회" : "복귀";
       if (body.paused && b.cur.status === "paused") fail("이미 휴회 중입니다.");
       if (!body.paused && b.cur.status !== "paused") fail("휴회 중인 학생이 아닙니다.");
-      const sc = await teacherScope(tx, ws, me, access, { course_id: b.cid });
+      const sc = await teacherScope(tx, ws, me, access, { course_id: b.cid, term_id: b.term });
       if (sc) mustOwn(b.cur.class_id != null && sc.classes.has(b.cur.class_id));
       moveDateOk(await movesOf(tx, b.cid, b.sid), kind, b.date);
       const move = await addMove(tx, me.email, { course_id: b.cid, student_id: b.sid, on_date: b.date, from_class: b.cur.class_id, to_class: b.cur.class_id, kind, note: b.note });
@@ -98,7 +98,8 @@ export default [
   }),
 
   /** 반 옮기기 · 휴회 창(화면 shared 창 하나 — 학생·반편성 · 학생 한 명 실전특강 탭)이 여는 때 읽기: { course_id, student_id } →
-   *  { ok, course, ver, class_id, status, classes(이 과정 반 — 숨긴 반은 active false), moves(반 이력 전부, 날짜 차례), fixes([바로잡음 줄, 바로잡은 줄]), periods(휴회 기간), own(담당 강사의 맡은 반 번호 | null — rosterList 와 같음) } */
+   *  { ok, course, ver, class_id, status, classes(이 과정 반 — 숨긴 반은 active false), moves(반 이력 전부, 날짜 차례), fixes([바로잡음 줄, 바로잡은 줄]), periods(휴회 기간), own(담당 강사의 맡은 반 번호 | null — rosterList 와 같음),
+   *    join(반도 이력도 없는 학생의 들어온 날을 물을 학기의 시작일 | null — 묻지 않음) } */
   defineAction({
     name: "classHistory", who: { area: "class", need: "viewer" },
     run: async ({ tx, ws, body, me, access }) => {
@@ -109,7 +110,7 @@ export default [
       const [c] = await tx`select name from class.courses where id = ${cid}`;
       const classes = await tx`select id::int as id, name, active from class.classes where course_id = ${cid} order by sort nulls last, name`;
       const moves = await movesOf(tx, cid, sid);
-      return { ok: true, course: String(c?.name ?? ""), ver: e.ver, class_id: e.class_id, status: e.status, classes, moves, fixes: [...fixesOf(moves)], periods: pausePeriods(moves), own: await ownClasses(tx, ws, me, access, cid) };
+      return { ok: true, course: String(c?.name ?? ""), ver: e.ver, class_id: e.class_id, status: e.status, classes, moves, fixes: [...fixesOf(moves)], periods: pausePeriods(moves), join: e.class_id == null && !moves.length ? await joinFrom(tx, cid) : null, own: await ownClasses(tx, ws, me, access, cid, await pickedTerm(tx, cid, body.term_id)) };
     },
   }),
 
@@ -123,7 +124,7 @@ export default [
     run: async ({ tx, ws, body, me, access }) => {
       const b = await begin(tx, ws, body);
       if (b.fromVer !== b.cur.ver) return { ok: true, conflict: true, ver: b.cur.ver, class_id: b.cur.class_id, status: b.cur.status };
-      const sc = await teacherScope(tx, ws, me, access, { course_id: b.cid });
+      const sc = await teacherScope(tx, ws, me, access, { course_id: b.cid, term_id: b.term });
       if (sc) mustOwn(b.cur.class_id != null && sc.classes.has(b.cur.class_id));
       const periods = pausePeriods(await movesOf(tx, b.cid, b.sid));
       const id = body.id == null || body.id === "" ? null : numIn(body.id, "휴회", 1);

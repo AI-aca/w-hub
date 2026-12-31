@@ -4,6 +4,7 @@
 // 실제 AI·저장소는 부르지 않는다: 올리기 주소·저장소 PUT·등록·작업 진행은 page.route 로 가짜 응답을 준다(서버 쪽 흐름은 tests/server/admission_api_test.ts).
 // 입시 영역은 운영에서 꺼져 있고(ready=false) 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission/.
 import { execFileSync } from "node:child_process";
+import { prPhoto } from "./pr_photo";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb, rosterOneLine } from "./fixtures";
@@ -83,7 +84,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
               ('${S.A}', 'B', '${S.A}/2_B_bbbb.pdf', '[생기부] 가상가 가상중 2학년 1학기까지.pdf', 1534567, '가상 생기부 글자 가상가 가상중', now() - interval '2 days', 'adm-ad@test.kr', now() - interval '2 days')`);
   sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, extracted_json, scores_json, advice_json, model, created_by, created_by_role, created_at)
        select '${S.A}', f.id, f.stage, (${q({ A: a, B: b })}->f.stage->>'currentTotal')::numeric, ${q({ A: a.gate.status, B: b.gate.status })}->>f.stage,
-              '{}'::jsonb, ${q({ A: a, B: b })}->f.stage, case when f.stage = 'B' then '{"summary":"가상 종합 의견입니다."}'::jsonb end, 'test-model', 'adm-ad@test.kr', 'admin', f.uploaded_at + interval '5 minutes'
+              '{}'::jsonb, ${q({ A: a, B: b })}->f.stage, case when f.stage = 'B' then '{"summary":"🎯 가상 종합 의견입니다."}'::jsonb end, 'test-model', 'adm-ad@test.kr', 'admin', f.uploaded_at + interval '5 minutes'
        from admission.record_files f where f.student_id = '${S.A}'`);
 });
 
@@ -213,14 +214,15 @@ test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 �
   await expect(hist.first()).toContainText(`${dv >= 0 ? "+" : ""}${dv}점`);
   const sum = page.getByLabel("결과 요약");
   await expect(sum).toContainText(`${S.totalB} / 400점`);
-  await expect(sum).toContainText("가상 종합 의견입니다.");
+  await expect(sum.getByText("가상 종합 의견입니다."), "AI 가 쓴 총평의 그림 글자는 보여 줄 때 뗌(원장님 12-18)").toHaveText("가상 종합 의견입니다.");
   await expect(sum).toContainText("아슬아슬 (B 2개)");
   await expect(sum).toContainText("반영 과목 6개");
   await expect(page.getByRole("button", { name: "다시 진단" }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "읽은 글 보기" }).first()).toBeVisible();
   // 표 칸 이름(항목 170): 칸마다 한 종류 · 이름 없는 칸 없음
   await expect(page.getByLabel("올린 생기부").locator("thead th")).toHaveText(["올린 날", "반영 학기", "파일", "올린 사람", "읽은 글", "진단", "파일 관리"]);
-  await expect(page.getByLabel("진단 기록").locator("thead th")).toHaveText(["진단일", "반영 학기", "점수", "확인", "앞 진단과 점수 차", "내신으로 지원", "조언", "진단한 사람", "결과표", "숨기기"]);
+  await expect(page.getByLabel("진단 기록").locator("thead th")).toHaveText(["진단일", "반영 학기", "점수", "생기부 확인", "앞 진단과 점수 차", "내신으로 지원", "조언", "진단한 사람", "결과표", "숨기기"]);
+  await prPhoto(page, 898, "diag-history-a");
   await expect(page.getByLabel("진단 기록").getByRole("link", { name: "결과표 보기" })).toHaveCount(2);
   await expect(page.getByLabel("올린 생기부")).toContainText("입시관리");
   await expect(page.getByLabel("진단 기록")).toContainText("입시관리");
@@ -415,7 +417,7 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   await expect(hist.locator("tbody tr")).toHaveCount(nD);
   // 원본 PDF 숨기기 → 목록에서 빠지고 진단은 남음
   // 드문 일(PDF 다시 읽기 · 숨기기)은 [관리] 창 안(항목 170)
-  await files.locator("tbody tr").first().getByRole("button", { name: /숨기기 · 삭제$/ }).click();
+  await files.locator("tbody tr").first().getByRole("button", { name: /파일 관리$/ }).click();
   const fm = page.getByRole("dialog", { name: "파일 관리" });
   await expect(fm.getByRole("button", { name: "PDF 다시 읽기" }), "이미 읽은 PDF").toBeDisabled();
   await expect(fm).toContainText("이미 읽은 PDF입니다.");

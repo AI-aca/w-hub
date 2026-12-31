@@ -7,6 +7,7 @@ import { resetDb } from "./fixtures";
 import { countSent, secondWindow } from "./save_walk_kit";
 import { SHEET_RULES } from "./sheet_rules";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { failShown } from "./toast_kit";
 
 test.describe.configure({ mode: "serial", timeout: 180_000 });
@@ -51,6 +52,7 @@ test("준비: 반 둘(가반 = 가상강사하나 · 나반 = 가상강사둘) �
   }
   for (const [i, d] of ["2026-03-07", "2026-03-14", "2026-03-21"].entries()) await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2098, round: i + 1, date: d, mathMax: 40, sciMax: 30,
     rows: Object.entries(kids).map(([n, x]) => ({ student_id: x as string, ...(n === "가상학생셋" ? { m: 40, s: 30 } : { m: 10, s: 5 }) })) });
+  await seedReport((a, b) => call(request, a, b), S.term);
 });
 
 test("복습 점수: 맡은 반은 묻지 않음 → 맡지 않은 반은 물음 · [취소]면 안 넣음 · [그래도 넣기]면 저장하고 같은 반은 다시 안 물음 · 맡은 반을 거치면 다시 물음", async ({ browser, request }) => {
@@ -100,8 +102,10 @@ test("조치 기록 · 이 회차 빼기: 맡지 않은 반이면 물음 · [취
   await save.click();
   await asked(p).getByRole("button", { name: "그래도 넣기" }).click(long);
   await expect(d).toHaveCount(0, long);
-  const f = (await call(request, "focusData", { term_id: S.term, k: null })).follows as J[];
-  expect(f.map((x) => [x.body, x.created_by]), "누가 넣었는지 그대로 남음").toEqual([["가상 전화 상담", TEACHER]]);
+  // 누가 넣었는지는 그대로 남는다. 메일은 쓴 사람 자기 답에만 실리고(자기 기록의 [삭제]에 씀) 다른 분께는 빈 글
+  const logs = async (tk: string) => ((await apiCall(request, "focusData", { term_id: S.term, k: null }, tk, "weiz")).follows as J[]).map((x) => [x.body, x.created_by]);
+  expect(await logs(await token(request, TEACHER, "가상강사하나")), "누가 넣었는지 그대로 남음").toEqual([["가상 전화 상담", TEACHER]]);
+  expect(await logs(S.owner), "남의 메일은 싣지 않음").toEqual([["가상 전화 상담", ""]]);
   await p.reload();
   await goto(p, `dash/${S.na}`);
   await p.getByRole("link", { name: "가상학생둘 평가 상세 보기" }).click(long);

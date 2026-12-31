@@ -8,6 +8,7 @@ import { expect as baseExpect, test, type APIRequestContext, type Locator, type 
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { SHEET_RULES } from "./sheet_rules";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { API, SIGN, WEB } from "./urls";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
@@ -198,7 +199,7 @@ test("내신: 성적 통계 · 학교별 추이 · 우수자 명단 — 평균 .
   for (const [c, n] of [["89.9", "2"], ["70", "3"], ["0", "4"]]) { await cut.fill(c); await cut.press("Tab"); await expect(foot, `기준 ${c}`).toHaveText(n); }
 });
 
-test("실전특강: 평가 표 · 학생 상세 · 학생 리포트 — 태도 = 100 − 지적 2회 × 3, 빈 칸 100, 동점 석차, 0점, 기록 없음", async ({ page }) => {
+test("실전특강: 평가 표 · 학생 상세 · 학생 리포트 — 태도 = 100 − 지적 2회 × 3, 빈 칸 100, 동점 석차, 0점, 기록 없음", async ({ page, request }) => {
   test.setTimeout(150_000);
   await login(page);
   await page.setViewportSize({ width: 1707, height: 960 });
@@ -225,7 +226,8 @@ test("실전특강: 평가 표 · 학생 상세 · 학생 리포트 — 태도 =
   await expect(d).toHaveCount(0);
 
   // 학생 리포트 첫 쪽: 환산 · 수학 · 과학 · 최종(값, 반 평균). 환산 반 평균 (150 + 150 + 150 + 0) ÷ 4 = 112.5
-  await page.goto(`/#/weiz/class/${S.term}/report`);
+  const no = await seedReport((a, b) => call(request, a, b), S.term);
+  await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}/${no}`);
   const list = page.getByRole("table", { name: "학생 리포트 목록" });
   await list.locator("tbody tr").filter({ hasText: "손셈다" }).locator(".pv-open").click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });

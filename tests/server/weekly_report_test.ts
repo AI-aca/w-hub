@@ -9,6 +9,7 @@ import postgres from "postgres";
 import { SCHOOL_NAMES } from "../../supabase/functions/api/lib/weekly_admit.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { asReport } from "./as_report.ts";
 
 import { testPort } from "../local/ports.mjs";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8094);
@@ -201,7 +202,7 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
   near(ga.bars[0].v, tot(100), "가 대수 종합"); near(ga.bars[0].avg, (tot(100) + tot(50) + tot(75)) / 3, "대수 반 평균");
   near(ga.bars[1].avg, (tot(100) + tot(50) + tot(80)) / 3, "물리 반 평균(모의 몫은 과목마다)");
   // 총평: 입력 권한만 저장, 빈 문안이면 자동 문안으로
-  const save = (token: string, body: string) => W(token, "reportTextSave", { term_id: I.term, student_id: I["가학생"], k: 1, body });
+  const save = (token: string, body: string) => asReport(sql, I.term, [1], () => W(token, "reportTextSave", { term_id: I.term, student_id: I["가학생"], k: 1, body }));
   eq((await save(viewer, "고친 총평")).status, 403);
   eq((await save(tch, "고친 총평")).json.saved, true);
   const g2 = (await W(viewer, "reportData", { term_id: I.term, class_id: I.A, k: 1 })).json.reports.find((x: J) => x.student_id === I["가학생"]);
@@ -213,7 +214,7 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원
   eq((await save(tch, "가".repeat(3000))).json.saved, true);
   eq((await save(tch, "")).json.saved, false);
   eq((await W(viewer, "reportData", { term_id: I.term, class_id: I.A, k: 1 })).json.reports.find((x: J) => x.student_id === I["가학생"]).summary.saved, false, "자동 문안으로 돌아감");
-  eq((await W(tch, "reportTextSave", { term_id: I.term, student_id: I["가학생"], k: 10, body: "x" })).status, 400);
+  eq((await W(tch, "reportTextSave", { term_id: I.term, student_id: I["가학생"], k: 10000, body: "x" })).status, 400);
   eq((await W(tch, "reportData", { term_id: I.term, class_id: 999999, k: 1 })).status, 400);
 }});
 

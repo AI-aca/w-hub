@@ -15,7 +15,9 @@
 //     문항은 순서(seq) 그대로·번호 겹침 그대로(Q-15)·칸 값 그대로(목록 밖 난이도도 보존). 다만 번호 칸이 한도(20자)를 넘으면
 //     그 문항의 차례(seq)를 번호로 넣고 원래 글은 비고 앞에 옮긴다(원본에서 읽을 때 — 대조도 같은 값). 몇 줄인지 warnings·결과(long_no)에 적는다.
 //  5) 직전 저장본 25: 시험 열쇠당 하나. W-HUB 에서 새로 생긴 저장본(옮기기가 넣은 것이 아님)은 덮지 않는다.
-//  6) 다시 돌려도 같은 결과: 시험 내용이 같으면 건너뜀(same), 바뀌었고 W-HUB 에서 아무도 안 고쳤으면(ver 1·옮기기가 마지막 저장) 새로 채움(refresh),
+//  6) 다시 돌려도 같은 결과: 시험 내용이 같으면 건너뜀(same), 바뀌었고 W-HUB 에서 아무도 안 고쳤으면(마지막으로 고친 사람이 옮기기) 새로 채움(refresh),
+//     ver 는 보지 않는다: 0054(비고를 세부 내용 아래로)가 사람 손 없이 ver 를 올린다. 화면에서 고치면 고친 사람이 늘 바뀐다.
+//     새로 채운 시험의 비고는 비고 칸에만 있다 → 넣은 뒤 0054 를 한 번 더 돌린다(두 번 돌려도 두 번 붙지 않음).
 //     W-HUB 에서 고친 시험은 덮지 않음(kept). 같은 열쇠의 W-HUB 시험(옮긴 것이 아님)이 있으면 막음(conflict).
 //     잠금 순서는 서버와 같다: 선택 목록(paper-codes) → 과목(naesin-subjects) → 시험 열쇠(paper|…) → 시험 줄.
 //  7) 넣은 것의 번호(새 학교·과목·선택 목록 줄·표시 이름)는 실행 기록(core.migration_runs.detail.report)에 남겨 되돌리기가 그것만 지운다.
@@ -70,11 +72,16 @@ const Q_NOTE = `case when length(q.no) > ${NO_LIMIT} then q.no || case when q.no
 /** 시험 한 줄의 대조 지문(원본 rows 의 j 와 W-HUB 에서 다시 만든 j 가 같은 식) */
 const LINE = (j: string) => String.raw`((${j}->>'ref') || ':' || md5(jsonb_build_array(${j}->'region', ${j}->'sname', ${j}->'year', ${j}->'subject', ${j}->'grade',
   ${j}->'semester', ${j}->'term', ${j}->'author', ${j}->'comment', ${j}->'memo', ${j}->'by', ${j}->'q')::text))`;
+/** 0054 가 세부 내용 아래에 붙인 '[메모] 비고' 줄을 뗀 세부 내용(q = 문항 줄, p = 시험 줄). 비고 칸은 그대로 있어 뗀 글이 곧 옮길 때의 글이다.
+ *  0054 는 시험의 ver 만 올리고 고친 사람은 그대로 둔다 → ver 가 1 인 시험(붙인 적 없음)은 손대지 않는다. 0054 가 아직 없어도 같은 결과 */
+export const UNMEMO = (q: string, p: string) => String.raw`case when ${p}.ver > 1 and ${q}.note ~ '\S' and ${q}.content = '[메모] ' || ${q}.note then ''
+  when ${p}.ver > 1 and ${q}.note ~ '\S' and right(${q}.content, length('[메모] ' || ${q}.note) + 1) = E'\n[메모] ' || ${q}.note
+    then left(${q}.content, length(${q}.content) - length('[메모] ' || ${q}.note) - 1) else ${q}.content end`;
 /** W-HUB 시험 줄(p) → 원본 j 와 같은 모양(학교 이름은 이어진 옛 학교의 이름 — W-HUB 에서 이름을 바꿨어도 같은 학교면 같음) */
 const WJ = (p: string, region: string, sname: string) => String.raw`jsonb_build_object('ref', ${p}.legacy_ref, 'region', ${region},
   'sname', ${sname}, 'year', ${p}.school_year, 'subject', ${p}.subject, 'grade', ${p}.grade,
   'semester', ${p}.semester, 'term', ${p}.period, 'author', ${p}.author, 'comment', ${p}.comment, 'memo', ${p}.memo, 'by', ${p}.legacy_by,
-  'q', coalesce((select jsonb_agg(jsonb_build_array(q.seq, q.no, q.form, q.source, q.qtype, q.unit, q.difficulty, q.variant, q.content, q.note) order by q.seq)
+  'q', coalesce((select jsonb_agg(jsonb_build_array(q.seq, q.no, q.form, q.source, q.qtype, q.unit, q.difficulty, q.variant, ${UNMEMO("q", p)}, q.note) order by q.seq)
                  from exam_analysis.paper_questions q where q.paper_id = ${p}.id), '[]'::jsonb))`;
 const BK_LINE = (j: string) => String.raw`(concat_ws('|', ${j}->>'region', ${j}->>'sname', ${j}->>'year', ${j}->>'subject', ${j}->>'grade', ${j}->>'semester', ${j}->>'term')
   || ':' || md5((${j}->'data')::text))`;
@@ -134,7 +141,7 @@ ${SCHOOL_MAP_CTE},
 so as (select (x->>'id')::bigint as oid, x->>'region' as region, x->>'name' as name, x->>'level' as level, (x->>'active')::boolean as active, (x->>'sort')::int as sort
        from xs where x->>'t' = 'school'),
 pev as materialized (
-  select distinct (x->>'school')::bigint as oid, p.school_id as sid from xs join exam_analysis.papers p on p.legacy_ref = x->>'ref' and p.ver = 1 and p.updated_by = '${BY}' where x->>'t' = 'exam'
+  select distinct (x->>'school')::bigint as oid, p.school_id as sid from xs join exam_analysis.papers p on p.legacy_ref = x->>'ref' and p.updated_by = '${BY}' where x->>'t' = 'exam'
 ),
 sm as (
   select so.*, cm.ws, cm.center_id, s.id as sid, s.level as wlevel, s.name as wname, s.how
@@ -166,7 +173,7 @@ xe as (
     case when p.id is null then
            case when exists (select 1 from exam_analysis.papers o where o.school_id = sm.sid and o.school_year = ex.year and o.subject = ex.subject
                              and o.grade = ex.grade and o.semester = ex.semester and o.period = ex.term) then 'conflict' else 'new' end
-         when p.ver = 1 and p.updated_by = '${BY}' then
+         when p.updated_by = '${BY}' then
            case when p.school_id = sm.sid and ${LINE(WJ("p", "ex.region", "ex.j->>'sname'"))} = ${LINE("ex.j")} then 'same' else 'refresh' end
          else 'kept' end as action
   from ex join sm on sm.oid = ex.oid
@@ -392,7 +399,7 @@ export const UNDO = String.raw`
 create temp table _ur on commit drop as
   select r.detail->'report' as rp from core.migration_runs r where r.result = 'ok' and r.detail->>'job' = 'naesin_papers';
 create temp table _up on commit drop as
-  select p.id, (p.ver = 1 and p.updated_by = '${BY}') as clean from exam_analysis.papers p
+  select p.id, (p.updated_by = '${BY}') as clean from exam_analysis.papers p
   where p.workspace_id in ('weiz', 'yonsei') and p.legacy_ref like 'naesin.exams:%';
 perform 1 from exam_analysis.papers where id in (select id from _up) order by id for update;
 delete from exam_analysis.papers where id in (select id from _up where clean);

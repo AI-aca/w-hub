@@ -6,6 +6,7 @@ import { testDb } from "./test_db";
 import { closeChecks, type DlgCase, noOverflow, saveChecks } from "./dlg_checks";
 import { seedTermMock } from "./term_mock_seed";
 import { okIfAsked } from "./ask_ok";
+import { prShot } from "./pr_shot";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -41,10 +42,25 @@ test("원장: 수업 설정 — 과정·학기·과목·반", async ({ page }) =
   await add(page, "학기", { "이름": "[1차] 26년 8~12월" });
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
   await side(page).getByRole("link", { name: "실전특강 설정", exact: true }).click();
-  await add(page, "과목", { "이름": "대수", "이모지(선택)": "🧮" }, "수학");
-  await add(page, "과목", { "이름": "물리", "이모지(선택)": "🍎" }, "과학");
+  await add(page, "과목", { "이름": "대수학" }, "수학");
+  await add(page, "과목", { "이름": "물리" }, "과학");
   await add(page, "반", { "이름": "P반(Photon)" });
   await add(page, "반", { "이름": "Q반(Quantum)" });
+  // 전에 넣어 둔 그림 글자(원장님 12-18): 고치는 칸도 보이는 곳도 없고, 과목을 고쳐 저장해도 저장된 값은 그대로
+  const db = testDb();
+  try {
+    await db`update class.subjects set emoji = '🧮' where name = '대수학'`;
+    await page.reload();
+    const sub = page.getByRole("table", { name: "과목 목록" });
+    await sub.getByRole("button", { name: "대수학 고치기" }).click();
+    await expect(dlg(page).getByText("이모지")).toHaveCount(0);
+    await dlg(page).getByLabel("이름").fill("대수");
+    await dlg(page).getByRole("button", { name: "저장" }).click();
+    await expect(sub).toContainText("대수");
+    await expect(dlg(page)).toHaveCount(0);
+    await expect(sub).not.toContainText("🧮");
+    expect((await db`select emoji from class.subjects where name = '대수'`)[0].emoji, "이미 든 값은 지워지지 않음").toBe("🧮");
+  } finally { await db.end(); }
   await shot(page, "11_수업_설정");
 });
 
@@ -59,7 +75,7 @@ test("시간표 요약 → 주차 한꺼번에 만들기 → 상세", async ({ p
   const slotBtn = () => page.getByRole("button", { name: "+ 시간대 추가" });
   await saveChecks(page, { name: "시간대 추가", open: () => slotBtn().click(), opener: slotBtn, save: () => dlg(page).getByRole("button", { name: "저장" }), action: "slotSave" });
   await page.locator("table.tt tbody tr").first().locator("td").nth(1).click();
-  await dlg(page).getByLabel("과목").selectOption({ label: "🧮 대수" });
+  await dlg(page).getByLabel("과목").selectOption({ label: "대수" });
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("table.tt tbody")).toContainText("대수");
   await shot(page, "12_시간표_요약");
@@ -69,6 +85,8 @@ test("시간표 요약 → 주차 한꺼번에 만들기 → 상세", async ({ p
   await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
   await expect(page.locator("table.tt tbody tr")).toHaveCount(1);
   await expect(page.locator("table.tt tbody")).toContainText("2026-08-22 (토)");
+  await expect(page.locator("table.tt tbody"), "과목 앞 그림 글자 없음").not.toContainText("🧮");
+  await prShot(page, 920, "timetable");
   await page.getByRole("button", { name: "+ 휴강 추가" }).click();
   await dlg(page).getByLabel("날짜").fill("2026-09-26");
   await dlg(page).getByLabel("휴강 사유").fill("추석연휴 휴강");
@@ -571,7 +589,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await cond.getByRole("tab", { name: "관리 대상" }).click();
   await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
   await expect(cond.getByLabel("묶음", { exact: true })).toHaveValue("class"); // 강사로 연결되지 않은 원장 = 반별
-  await expect(cond.getByLabel("몇 차 리포트", { exact: true }).locator("option:checked")).toHaveText("지금까지");
+  await expect(cond.getByLabel("볼 때", { exact: true }).locator("option:checked")).toHaveText("지금까지");
   await cond.getByLabel("반", { exact: true }).selectOption({ label: "P반(Photon)" });
   await cond.getByLabel("상태", { exact: true }).selectOption("all"); // 조치한 줄도 보이게(처리할 것만 보면 기록한 줄은 빠짐)
   const low = page.locator('table.fu tbody tr[data-kind="low5"]');

@@ -1,98 +1,122 @@
-// 문항 리포트·출제 통계 저장(원본 savePaperImage·savePaperPdf L1569~L1635, C-22): 화면 밖에 흰/검은 배경으로 다시 그려 PNG(2배) 또는 A4 PDF.
-// PNG·배경 묻기·파일 이름은 5-C 이미지 저장 부품(shared/ui/image_save)을, PDF 묶기는 shared/core/pdf 를 그대로 쓴다. 글꼴 = 저장소 안 Noto Sans KR.
-// PDF: 210mm 폭(794px)에 맞춰 긴 리포트를 '표 줄·큰 덩어리 시작' 사이에서 끊어 여러 쪽(쪽마다 30% 넘게 채움), 2쪽부터 위 여백 12mm(45px), 오른쪽 아래 쪽 번호.
-//   쪽마다 그 부분만 따로 그린다(한 장으로 다 그리면 긴 리포트가 브라우저 캔버스 한도를 넘음, 5-C 검수 L-2).
-import { render, type TemplateResult } from "lit-html";
+// 문항 리포트 · 출제 통계의 종이 한 벌: 장으로 나눈 공용 종이(paperSheet)를 만들어 [보기·인쇄] · [이미지로 저장](PNG 2배) · [PDF로 저장](A4)이 같은 것을 쓴다(원장님 12-29 — 전에는 저장 그림을 다른 모양으로 따로 그렸다).
+//   장 나누기: 화면 밖에 한 장으로 그려 높이를 잰 뒤 '그 외' 목록의 줄 사이 · 문항 줄 사이 · 총평 줄 사이에서 나눈다. 장마다 같은 머리 · 꼬리(쪽 번호) · 표 머리.
+import { html, nothing, render, type TemplateResult } from "lit-html";
+import { brandSettled } from "../../shared/core/brand";
 import { krFontCss } from "../../shared/core/font_kr";
-import { download, jpegOf, pdfOfJpegs, safeName } from "../../shared/core/pdf";
-import { CANVAS_MAX, canvasFits, downloadUrl, imageName, pngOf, type Theme, THEME_BG, THEME_NAME } from "../../shared/ui/image_save";
+import { noPicText } from "../../shared/core/nopic";
+import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
+import { type PaperMeta, paperSheet } from "../../shared/ui/paper";
+import { openPaperOne } from "../../shared/ui/paper_one";
+import { errMsg, every, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import APP_CSS from "../../shared/styles/app.css?inline";
+import PAPER_CSS from "../../shared/styles/paper.css?inline";
 import ANA_CSS from "./analysis.css?inline";
+import type { PaperPart } from "./paper_view";
 
-const PAGE_W = 794, PAGE_H = Math.round(794 * 297 / 210), TOP_PAD = Math.round(794 * 12 / 210), SCALE = 2;
-const CUTS = ".rp-q tr, .rp-panels, .rp-kpis, .rp-body, .rp-comment, .rp-comment p, .rp-foot";
+const PAGE_W = 794, PAGE_H = 1123, SCALE = 2;
+const sheet = (m: PaperMeta, body: TemplateResult, page: number, pages: number) => paperSheet(m, body, { page, pages, cls: "ana-paper" });
 
-/** 화면 밖 무대에 저장용 조각을 그려 fn 을 부른 뒤 치운다 */
-async function onStage<T>(t: TemplateResult, theme: Theme, fn: (el: HTMLElement, css: string) => Promise<T>): Promise<T> {
-  const stage = document.createElement("div");
+/** 화면 밖 자리에 그려 fn 을 부른 뒤 치운다(로고 · 글꼴을 다 받은 뒤 — 보기 창과 저장 그림이 같은 글꼴) */
+async function onStage<T>(t: TemplateResult | TemplateResult[], fn: (el: HTMLElement, font: string) => T | Promise<T>): Promise<T> {
+  await brandSettled();
+  const font = await krFontCss(), stage = document.createElement("div");
   stage.className = "an-stage";
   document.body.appendChild(stage);
   try {
-    const css = ANA_CSS + (await krFontCss());
     render(t, stage);
-    const el = stage.firstElementChild as HTMLElement;
-    el.classList.toggle("light", theme === "light");
-    await document.fonts?.ready;
-    return await fn(el, css);
+    await Promise.all([...stage.querySelectorAll("img")].map((i) => i.decode().catch(() => undefined)));
+    return await fn(stage, font);
   } finally { render("", stage); stage.remove(); }
 }
 
-/** 끊어도 되는 곳(표 줄·큰 덩어리 시작)의 세로 위치 */
-const cutsOf = (el: HTMLElement): number[] => {
-  const top = el.getBoundingClientRect().top;
-  return [...el.querySelectorAll(CUTS)].map((e) => Math.round(e.getBoundingClientRect().top - top)).filter((y) => y > 0).sort((a, b) => a - b);
-};
-/** el 의 [y0, y1] 부분만 잘라 보이는 상자(쪽마다 따로 그리려고) */
-async function clipped<T>(el: HTMLElement, y0: number, y1: number, bg: string, fn: (box: HTMLElement) => Promise<T>): Promise<T> {
-  const box = document.createElement("div");
-  box.style.cssText = `width:${el.offsetWidth}px;height:${y1 - y0}px;overflow:hidden;background:${bg}`;
-  const inner = el.cloneNode(true) as HTMLElement;
-  inner.style.marginTop = `${-y0}px`;
-  box.appendChild(inner); el.parentElement!.appendChild(box);
-  try { return await fn(box); } finally { box.remove(); }
-}
-
-/** 이미지로 저장(PNG 2배). base = 확장자·배경 뺀 파일 이름. 돌려줌 = 장 수.
- *  아주 긴 리포트(문항 200·긴 내용)가 브라우저 캔버스 한도(5-C 공통 canvasFits)를 넘으면 표 줄 사이에서 끊어 여러 장(`…_1쪽_흰배경.png`)으로 (검수 L-5) */
-export async function savePaperPng(t: TemplateResult, theme: Theme, base: string): Promise<number> {
-  return await onStage(t, theme, async (el, css) => {
-    const W = el.offsetWidth, H = el.offsetHeight;
-    if (canvasFits(W, H, SCALE)) { downloadUrl(await pngOf(el, css, theme, SCALE), imageName(base, theme)); return 1; }
-    const maxH = Math.floor(Math.min(CANVAS_MAX.side / SCALE, CANVAS_MAX.area / (W * SCALE * SCALE))) - 4;
-    const pages = pageCuts(H, cutsOf(el), maxH, 0);
-    for (const [i, [y0, y1]] of pages.entries()) {
-      const url = await clipped(el, y0, y1, THEME_BG[theme], (box) => pngOf(box, css, theme, SCALE));
-      downloadUrl(url, imageName(`${base}_${i + 1}쪽`, theme));
-    }
-    return pages.length;
-  });
-}
-
-/** 쪽 나누기(원본 그대로): 끊어도 되는 곳 중 쪽 높이 안에서 가장 아래, 단 쪽의 30% 넘게 채운 곳. 없으면 쪽 높이에서 자름 */
-export function pageCuts(H: number, cuts: number[], pageH = PAGE_H, topPad = TOP_PAD): [number, number][] {
-  const pages: [number, number][] = [];
-  let start = 0;
-  while (start < H - 2) {
-    const room = pages.length ? pageH - topPad : pageH;
-    if (H - start <= room) { pages.push([start, H]); break; }
-    const ok = cuts.filter((y) => y > start + room * 0.3 && y <= start + room);
-    const end = ok.length ? ok[ok.length - 1] : start + room;
-    pages.push([start, end]); start = end;
+/** 글 칸(줄바꿈 그대로 보이는 p)의 보이는 줄마다 첫 글자 자리 */
+function lineStarts(p: HTMLElement): { at: number[]; h: number } {
+  const node = [...p.childNodes].find((n) => n.nodeType === 3 && n.textContent), h = parseFloat(getComputedStyle(p).lineHeight), top = p.getBoundingClientRect().top;
+  const at: number[] = Array.from({ length: Math.round(p.offsetHeight / h) }), r = document.createRange(), n = node?.textContent?.length ?? 0;
+  for (let i = 0; i < n; i++) {
+    r.setStart(node!, i); r.setEnd(node!, i + 1);
+    const b = r.getBoundingClientRect(), k = Math.floor((b.top + b.height / 2 - top) / h);
+    if (b.height && k < at.length) at[k] ??= i;
   }
-  return pages;
+  for (let k = at.length - 1; k >= 0; k--) at[k] ??= at[k + 1] ?? n;
+  return { at, h };
 }
 
-const loadImg = async (url: string): Promise<HTMLImageElement> => { const img = new Image(); img.src = url; await img.decode(); return img; };
-
-/** PDF로 저장(A4 여러 쪽). 돌려줌 = 쪽 수 */
-export async function savePaperPdf(t: TemplateResult, theme: Theme, base: string): Promise<number> {
-  return await onStage(t, theme, async (el, css) => {
-    const pages = pageCuts(el.offsetHeight, cutsOf(el));
-    const bg = THEME_BG[theme], jpgs: Uint8Array[] = [];
-    for (const [i, [y0, y1]] of pages.entries()) {
-      await clipped(el, y0, y1, bg, async (box) => {
-        const img = await loadImg(await pngOf(box, css, theme, SCALE));
-        const cv = document.createElement("canvas");
-        cv.width = PAGE_W * SCALE; cv.height = PAGE_H * SCALE;
-        const g = cv.getContext("2d")!;
-        g.fillStyle = bg; g.fillRect(0, 0, cv.width, cv.height);
-        g.drawImage(img, 0, (i ? TOP_PAD : 0) * SCALE);
-        g.fillStyle = theme === "dark" ? "rgb(140,140,140)" : "rgb(150,150,150)";
-        g.font = `${Math.round(10.7 * SCALE)}px sans-serif`; g.textAlign = "right";
-        g.fillText(`${i + 1} / ${pages.length}`, Math.round(PAGE_W * 200 / 210) * SCALE, Math.round(PAGE_H * 291 / 297) * SCALE);
-        jpgs.push(await jpegOf(cv));
-      });
-    }
-    download(pdfOfJpegs(jpgs), safeName(`${base}_${THEME_NAME[theme]}.pdf`), "application/pdf");
-    return pages.length;
+/** 한 장으로 그린 종이를 재어 장마다의 몫으로 나눈다. 문항 줄은 쪼개지 않고, 총평은 남은 자리에 다 못 들면 다음 장으로(한 장보다 길면 줄 사이에서 이어짐) */
+function split(root: HTMLElement, comment: string): PaperPart[] {
+  const box = root.querySelector<HTMLElement>(".paper-b")!, room = box.clientHeight - 2, y0 = box.getBoundingClientRect().top;
+  const y = (e: Element | null, side: "top" | "bottom") => (e ? e.getBoundingClientRect()[side] - y0 : 0);
+  const trs = [...box.querySelectorAll(".rp-q tbody tr")], body = box.querySelector(".rp-body"), cm = box.querySelector(".rp-comment"), p = cm?.querySelector<HTMLElement>("p");
+  const out: PaperPart[] = [], head = y(trs[0] ?? null, "top") - y(body, "top"), lines = [...box.querySelectorAll(".rp-rest .rl")];
+  let used = 0, end = 0, from = 0, restFrom = 0, restTo = 0;
+  const push = (to: number, text = "", more = false) => { out.push({ first: !out.length, rest: [restFrom, restTo], rows: [from, to], comment: text, more }); from = to; restFrom = restTo; };
+  for (const l of lines) { // '그 외' 목록: end = 앞 줄의 아래(앞 줄과의 틈에는 다음 목록의 제목도 든다)
+    const h = y(l, "bottom") - y(l, "top"), gap = y(l, "top") - end;
+    if (used + gap + h > room) { push(0); used = y(l, "top") - y(l.closest(".rp-rest"), "top") + h; } else used += gap + h;
+    end = y(l, "bottom"); restTo++;
+  }
+  used += y(trs[0] ?? null, "top") - end;
+  trs.forEach((tr, i) => {
+    const h = tr.getBoundingClientRect().height;
+    if (used + h > room && (i > from || !i)) { push(i); used = head; }
+    used += h;
   });
+  if (!cm || !p) { push(trs.length); return out; }
+  const { at, h } = lineStarts(p), frame = cm.getBoundingClientRect().bottom - y0 - y(body, "bottom") - p.offsetHeight; // 총평 상자의 여백 · 제목
+  const fit = () => Math.floor((room - used - frame) / h);
+  let k = 0;
+  if (fit() < at.length && (fit() < 5 || frame + at.length * h <= room)) { push(trs.length); used = 0; }
+  while (k < at.length) {
+    const to = k + Math.max(1, fit());
+    push(trs.length, comment.slice(at[k], at[to]), k > 0);
+    k = to; used = 0;
+  }
+  return out;
+}
+
+/** 종이 한 벌(장마다 하나). body = 그 몫의 본문. 문항 표 · 총평이 없는 종이(출제 통계)는 '그 외' 목록만 나뉜다 */
+export async function paperSet(m: PaperMeta, body: (part?: PaperPart) => TemplateResult, comment = ""): Promise<TemplateResult[]> {
+  const parts = await onStage(sheet(m, body(), 1, 1), (el) => split(el, noPicText(comment).trim()));
+  return parts.map((x, i) => sheet(m, body(x), i + 1, parts.length));
+}
+
+const shots = <T>(sheets: TemplateResult[], one: (cv: HTMLCanvasElement) => Promise<T>): Promise<T[]> => onStage(sheets, async (el, font) => {
+  const css = APP_CSS + PAPER_CSS + ANA_CSS + font, out: T[] = [];
+  for (const p of el.querySelectorAll<HTMLElement>(".paper")) {
+    p.classList.add("shot"); // 화면에서 종이를 띄워 보이는 테두리만 뺌(인쇄와 같게)
+    out.push(await one(await pageImage(p, css, PAGE_W, PAGE_H, SCALE)));
+  }
+  return out;
+});
+const pause = (ms: number) => new Promise<void>((res) => { every(ms, () => { res(); return false; }); });
+
+/** 이미지로 저장: 장마다 PNG 하나(여러 장이면 이름 끝에 _1쪽 …). 돌려줌 = 장 수 */
+export async function savePaperPng(sheets: TemplateResult[], base: string): Promise<number> {
+  const png = await shots(sheets, async (cv) => {
+    const b = await new Promise<Blob | null>((res) => cv.toBlob(res, "image/png"));
+    if (!b) throw new Error("그림을 만들지 못했습니다.");
+    return new Uint8Array(await b.arrayBuffer());
+  });
+  for (const [i, b] of png.entries()) { if (i) await pause(400); download(b, safeName(`${base}${png.length > 1 ? `_${i + 1}쪽` : ""}.png`), "image/png"); }
+  return png.length;
+}
+/** PDF로 저장(A4). 돌려줌 = 쪽 수 */
+export async function savePaperPdf(sheets: TemplateResult[], base: string): Promise<number> {
+  const jpg = await shots(sheets, (cv) => jpegOf(cv));
+  download(pdfOfJpegs(jpg), safeName(`${base}.pdf`), "application/pdf");
+  return jpg.length;
+}
+
+export interface PaperJob { title: string; info: string; base: string; sheets: () => Promise<TemplateResult[]> }
+/** 머리의 [보기·인쇄] · [이미지로 저장](문항 리포트 · 출제 통계가 같은 부품 — 같은 차례, 보통 단추). why = 꺼진 까닭(본문 whyId 에 글로도), st.busy = 만드는 중 */
+export function paperBtns(app: App, st: { busy: boolean }, job: () => PaperJob, why: string, whyId: string, off = !!why): TemplateResult {
+  const run = async (f: (p: PaperJob, sheets: TemplateResult[]) => unknown) => {
+    if (st.busy) return;
+    st.busy = true; app.redraw();
+    try { const p = job(); await f(p, await p.sheets()); } catch (e) { toast(errMsg(e), "bad"); } finally { st.busy = false; app.redraw(); }
+  };
+  const btn = (label: string, f: (p: PaperJob, sheets: TemplateResult[]) => unknown) => html`<button class="btn" ?disabled=${st.busy || off} title=${why || nothing} aria-describedby=${why ? whyId : nothing} @click=${() => void run(f)}>${label}</button>`;
+  return html`${btn("보기·인쇄", (p, sheets) => openPaperOne({ title: p.title, label: p.info, pages: () => html`${sheets}` }))}
+    ${btn("이미지로 저장", async (p, sheets) => { const n = await savePaperPng(sheets, p.base); toast(n > 1 ? `이미지 ${n}장을 저장했습니다.` : "이미지를 저장했습니다.", "ok"); })}`;
 }

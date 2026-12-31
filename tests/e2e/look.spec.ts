@@ -2,9 +2,10 @@
 // 포인트 색 안은 E2E_ACCENT=a|b 로 고른다(아래 시험이 html data-accent 를 바꾼다. 없으면 index.html 기본값). 캡처 폴더는 SHOTS_DIR.
 // 날짜는 오늘 기준으로 만든다(대시보드의 '다가오는 수업'·'남은 휴강'이 비지 않게). 자료는 정해진 가짜 자료, 실제 학생 아님.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { loginAs, prepare, resetDb, showPast } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -81,7 +82,8 @@ test("준비: 오늘 기준 학기·시간표·성적·업무를 서버 기능�
   }
   for (const [d, title, status, important] of [[0, "2차 학부모 상담 일정 안내", "todo", true], [3, "모의고사 4회 문제 검토", "todo", false], [-7, "3회 성적표 발송", "done", false]] as [number, string, string, boolean][])
     await call(request, "eventSave", { term_id: term, on_date: ymd(plus(sat(0), d)), title, status, important });
-  S.term = term;
+  S.term = term; S.cls = cls[0];
+  S.rep = await seedReport((a, b) => call(request, a, b), term);
 });
 
 const at = async (page: Page, path: string, heading: string) => {
@@ -107,6 +109,7 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
   await shot(page, "02_수업_대시보드");
   await at(page, `${T}/summary`, "시간표"); await shot(page, "03_시간표_요약");
   await at(page, `${T}/detail`, "시간표"); await shot(page, "04_시간표_상세");
+  await showPast(page);
   // 과목 칩(B)이 줄 높이를 늘리지 않음: 같은 화면을 A(칩 없음)로 바꿔 줄 높이를 비교
   const rowH = () => page.locator("table.tt tbody tr").evaluateAll((rs) => rs.map((r) => Math.round(r.getBoundingClientRect().height)));
   const hB = await rowH();
@@ -160,7 +163,7 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
   await expect(page.locator(".loading")).toHaveCount(0);
   await shot(page, "14_작업공간 B_학생");
   // 학생 리포트: 목록 → 보기 창 1장 + 창의 [인쇄]와 같은 인쇄(#paper-print) PDF — 인쇄 모양 비교용
-  await at(page, `${T}/report`, "학생 리포트");
+  await at(page, `${T}/report/${S.cls}/${S.rep}`, "학생 리포트");
   await page.locator(".rp-list button.pv-open").first().click();
   await expect(page.locator("dialog.pv .rp-page")).toHaveCount(3);
   await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);

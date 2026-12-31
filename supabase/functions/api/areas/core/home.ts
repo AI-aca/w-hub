@@ -16,7 +16,7 @@ import { fail, str } from "../../lib/util.ts";
 import { naesinCenters } from "../../lib/naesin_scope.ts";
 import { thisSchoolYear } from "../../lib/naesin_calc.ts";
 import { type NaesinCount, naesinCount } from "../../lib/naesin_blank.ts";
-import { pickYear } from "../../lib/year_pick.ts";
+import { mockSchoolYear, pickYear } from "../../lib/year_pick.ts";
 import { type Go, recent } from "../../lib/home_recent.ts";
 import { board, classTodo, type Term, weeklyTerm } from "../../lib/home_board.ts";
 import { aiFails } from "../../lib/home_aifail.ts";
@@ -101,7 +101,7 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
   const part = rows.filter((r) => r.filled > 0 && r.filled < r.total).length;
   // ② 과목 경보: 처리할 경보(대응 대기·기한 경과). 순서는 전체 현황 화면과 같게(기한 경과 먼저, 기한 빠른 것 먼저)
-  const al = (await alertsCalc(tx, t, pre, { follows })).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
+  const al = (await alertsCalc(tx, t, pre, { assign, follows })).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
     .sort((a, b) => (a.st === "over" ? 0 : 1) - (b.st === "over" ? 0 : 1) || a.due.localeCompare(b.due));
   // ③ 집중관리(가장 최근 리포트 구간): 내 담당이면 교사별(맡은 반·과목의 과목 하위 3명), 아니면 반별(반마다 최종 하위 5명). 조치 기록이 없으면 미조치
   const f = await focusLight(tx, t, pre, { assign, follows }); // 홈은 가벼운 길(반마다 지원 가능 판단까지 세지 않음 — 고르는 학생은 focusCalc 와 같음)
@@ -160,10 +160,10 @@ function weeklyTodos(W: WeeklyW, canEdit: boolean): Todo[] {
 
 /** 센터로 나뉘지 않는 수(센터를 골라도 · 센터 하나만 맡아도 그대로)라는 덧글 — 고른 센터의 수로 읽히지 않게(총괄 결정 12-25) */
 const ALL_CENTERS = "전 센터";
-/** 모의고사: 화면이 처음 여는 시험 — web scores/view.ts 와 같은 규칙(학년도 = lib/year_pick.ts: 올해 시험이 있으면 올해, 없으면 가장 최근 해 · 그 학년도의 가장 큰 차수). 숫자 = 시험 목록의 응시 인원 */
+/** 모의고사: 화면이 처음 여는 시험 — web scores/view.ts 와 같은 규칙(학년도 = lib/year_pick.ts: 지금 모의고사 학년도에 시험이 있으면 그것, 없으면 그보다 앞의 가장 가까운 학년도 · 그 학년도의 가장 큰 차수). 숫자 = 시험 목록의 응시 인원 */
 async function mockCard(tx: Tx, ws: string): Promise<Card> {
   const rows = await mockRows(tx, ws);
-  const year = pickYear(thisSchoolYear(), rows.map((e) => Number(e.school_year)));
+  const year = pickYear(mockSchoolYear(), rows.map((e) => Number(e.school_year)));
   const ex = rows.filter((e) => Number(e.school_year) === year).sort((a, b) => b.round - a.round)[0];
   return { key: "mock", label: "최근 모의고사 응시", value: ex ? Number(ex.takers) : 0, unit: "명",
     basis: ALL_CENTERS, note: `${ALL_CENTERS} · ${year}학년도 ${ex ? `${ex.round}차 · ${ex.title}` : "시험 없음"}`,
@@ -247,6 +247,7 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const group = (rs: AdmRow[], what: string, go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, what, go(r))) });
   const tgt = (r: AdmRow) => (r.target === UNASSIGNED ? "" : String(r.target));
   // 최종 결과가 정해진 학생은 할 일이 아님(총괄 결정 12-25 — 목록 칩도 같은 resultDone). 끝낸 등록은 admRows 가 이미 뺌
+  const refOff = (r: AdmRow) => !!r.is_reference; // 참고용 학생이 쓰지 않는 일은 할 일이 아님(web admission/work.ts refOff)
   const over = (r: AdmRow) => resultDone(r as PassRow, tgt(r), fo), live = work.filter((r) => !over(r));
   const tids = live.map((r) => r.track_id as number);
   // 자소서 상태: admEssayList 와 같은 칸·같은 학교 규칙(lib essaySchools → overallStatus)
@@ -267,10 +268,10 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const rest = diag.filter((r) => !r.diag_id), none = rest.filter((r) => !over(r) && (fo || r.files > 0));
   const out = {
     n: none.length, noFile: !fo && rest.some((r) => !r.files), over: rest.some(over), all: diag.length, done: diag.filter((r) => !!r.diag_id).length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
-    // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기·합불 미입력·진단 전은 목록 칩도 참고용을 세므로 그대로
+    // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기도 뺌 · 합불 미입력은 작업공간 B 만 뺌(A 는 합불을 적음) · 진단 전은 그대로
     essay: group(live.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
-    iq: group(live.filter((r) => ans.has(r.track_id)), "면접 내가 볼 답이 있는 학생", stu("interview")),
-    pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 결과 안 넣은 학생", stu("apply")),
+    iq: group(live.filter((r) => !refOff(r) && ans.has(r.track_id)), "면접 내가 볼 답이 있는 학생", stu("interview")),
+    pass: group(work.filter((r) => !(fo && refOff(r)) && passOpen(r, tgt(r), fo)), "최종 결과 안 넣은 학생", stu("apply")),
   };
   await nameShown(tx, named, all); // 입시 목록과 같은 명단에서 가른 글
   return out;

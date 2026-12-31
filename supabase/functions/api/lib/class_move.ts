@@ -29,6 +29,27 @@ export function moveDateOk(moves: MoveRow[], kind: MoveKind, date: string, today
   }
 }
 
+let has0038 = false;
+/** 반 이력 표(0038)가 있는 DB 인가 — 배포 순서가 어긋나 표가 아직 없어도 명단이 돌게. 있다고 본 뒤에는 다시 묻지 않는다 */
+export async function ready0038(tx: Tx): Promise<boolean> {
+  if (!has0038) has0038 = (await tx`select to_regclass('class.class_moves') is not null as ok`)[0].ok === true;
+  return has0038;
+}
+
+/** 들어온 날을 물을 학기의 시작일(총괄 결정 12-31): 오늘이 든 학기에 오늘보다 앞선 수업 날이 하나라도 있으면 그 학기 시작일, 없으면 null(학기 전 · 첫 수업 전 · 학기 없음 — 묻지 않음).
+ *  학기 중에 들어온 학생을 학기 처음부터 그 반이던 것으로 보면 들어오기 전 주까지 셈에 든다 */
+export async function joinFrom(tx: Tx, courseId: number, today = kstToday()): Promise<string | null> {
+  if (!await ready0038(tx)) return null; // 적을 표가 없으면 묻지 않는다
+  const [t] = await tx`select t.starts_on::text as d from class.terms t where t.course_id = ${courseId} and t.starts_on <= ${today}::date and (t.ends_on is null or t.ends_on >= ${today}::date)
+    and exists (select 1 from class.sessions s where s.term_id = t.id and s.kind = 'class' and s.on_date < ${today}::date) order by t.starts_on desc, t.id desc limit 1`;
+  return (t?.d ?? null) as string | null;
+}
+/** 들어온 날 검사: 그 학기 시작일보다 앞설 수 없다(오늘 뒤 · 마지막 반 이동 앞은 moveDateOk) */
+export function joinDateOk(from: string | null, moves: MoveRow[], date: string): void {
+  if (from && date < from) fail(`들어온 날은 이 학기 시작일(${from})보다 앞설 수 없습니다.`);
+  moveDateOk(moves, "입반", date);
+}
+
 /** 이력 한 줄 넣기 → 넣은 줄(화면에 그대로 보냄) */
 export async function addMove(tx: Tx, email: string, m: { course_id: number; student_id: string; on_date: string; from_class: number | null; to_class: number | null; kind: MoveKind; note: string }): Promise<MoveRow> {
   const [r] = await tx`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind, note, updated_by)

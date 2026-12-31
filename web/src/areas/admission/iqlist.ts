@@ -14,6 +14,7 @@ import type { QChip } from "../../shared/ui/qchips";
 import { accessOf, can } from "../../shell/app";
 import { admSchoolCell, admSchoolText } from "../../shared/ui/adm_school";
 import { SL, sliceSchool, sliceSchoolCell } from "./kindslice";
+import { refBlank, refOff } from "./work";
 
 /** 묶음 열쇠(서버 admIqList): 'ps' · 'record'(작업공간 A 과학고용 · 작업공간 B) · 'record_gifted'(작업공간 A 영재학교용, 항목 116 (나)) */
 interface IqRowL { track_id: number; sets: Partial<Record<string, { count: number; at: string }>> | null; answered: Partial<Record<string, number>> | null; running: string[] | null; review_wait?: boolean }
@@ -38,6 +39,7 @@ const keysOf = (k: IqKind): { key: string; b: IqBasis }[] => [{ key: `${k}_gifte
 /** 영재학교·과학고 자소서를 둘 다 쓰는 학생(작업공간 A) — 자소서 기반이 학교마다 나뉨 */
 const twoSchools = (app: App, r: Row): boolean => app.ws !== "yonsei" && !!r.gifted_school.trim() && !!r.target_school && r.gifted_school.trim() !== r.target_school;
 const has = (r: Row, k: IqKind) => keysOf(k).some((x) => !!of(r)?.sets?.[x.key]);
+const ansOf = (r: Row, k: IqKind) => keysOf(k).reduce((n, x) => n + (of(r)?.sets?.[x.key] ? of(r)?.answered?.[x.key] ?? 0 : 0), 0);
 const countOf = (r: Row, k: IqKind) => keysOf(k).reduce((n, x) => n + (of(r)?.sets?.[x.key]?.count ?? 0), 0);
 
 /** 작업공간 A 면접 목록(항목 170 — 왼쪽 종류 SL.iq × 위 탭 학교 SL.kind)의 묶음 열쇠·기준.
@@ -105,9 +107,9 @@ async function redo(app: App, r: Row): Promise<void> {
 }
 const DASH = html``; // 해당 없는 칸은 빈칸(12-30)
 
-/** 종류 하나(생기부 기반 · 자소서 기반)를 두 칸으로(작업공간 B 목록 — 한 칸에 한 종류 단추, 총괄 msg_4dddd61655c8): part "q" = 'N문항 · 답 M' 글(없으면 빈칸, 만드는 중이면 그 표시) ·
- *  part "a" = [답 확인](없으면 빈칸). 기준(영재학교용·과학고용)이 둘이면 기준마다 한 줄(한 번에 한 묶음씩 연다). 목록에서 만들지 않음(그 학생 면접 화면 한 곳) */
-function cell(app: App, r: Row, k: IqKind, part: "q" | "a"): TemplateResult {
+/** 종류 하나(생기부 기반 · 자소서 기반)를 세 칸으로(작업공간 B 목록 — 한 칸에 한 종류 단추, 총괄 msg_4dddd61655c8): part "q" = 질문 수(없으면 빈칸, 만드는 중이면 그 표시) ·
+ *  part "n" = 답 수(없으면 빈칸) · part "a" = [답 확인](없으면 빈칸). 기준(영재학교용·과학고용)이 둘이면 기준마다 한 줄(한 번에 한 묶음씩 연다). 목록에서 만들지 않음(그 학생 면접 화면 한 곳) */
+function cell(app: App, r: Row, k: IqKind, part: "q" | "n" | "a"): TemplateResult {
   // 칸 자료를 받기 전·받지 못했을 때 모든 줄이 '미생성'으로 보이지 않게(#161)
   if (!IL.data) return html`<span class="note">${IL.err ? "?" : "…"}</span>`;
   const x = of(r), run = keysOf(k).some((y) => x?.running?.includes(`iq_${y.key}`));
@@ -117,7 +119,7 @@ function cell(app: App, r: Row, k: IqKind, part: "q" | "a"): TemplateResult {
   if (!sets.length) return part === "q" && run ? html`<span class="chip info">만드는 중</span>` : DASH;
   return html`<span style="display:inline-flex;flex-direction:column;gap:4px;white-space:nowrap">${sets.map((y) => (part === "a"
     ? html`<a class="btn sm" data-act="iq-answers" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, split ? y.b : null); }}>${x?.answered?.[y.key] ? "답 확인" : "질문 보기"}</a>`
-    : html`<span>${split ? `${BASIS_KO[y.b]} ` : ""}질문 ${x!.sets![y.key]!.count}개 중 답 ${x?.answered?.[y.key] ?? 0}개</span>`))}</span>`;
+    : html`<span>${split ? `${BASIS_KO[y.b]} ` : ""}${part === "n" ? x?.answered?.[y.key] ?? 0 : x!.sets![y.key]!.count}개</span>`))}</span>`;
 }
 
 export function iqCols(app: App): Col<Row>[] {
@@ -136,14 +138,16 @@ export function iqCols(app: App): Col<Row>[] {
     { key: "m2", label: "과학 선생님", value: (r) => r.science_teacher || null, cell: (r) => r.science_teacher || html`<span class="note">미정</span>` },
     // 칸 이름에 종류를 붙이고 종류마다 색 하나(원장님 12-24 — 두 목록이 같은 학생이라 헷갈림). 색은 iq.css 가 칸 자리로 칠하므로 이 칸들은 늘 표의 맨 뒤에 둔다
     // 작업공간 A(항목 170): 왼쪽에서 고른 종류 · 위 탭 학교의 묶음 한 칸. 작업공간 B 는 두 종류 칸 그대로
-    ...(SL.iq ? [{ key: "q", label: `${IQ_KO[SL.iq]} 질문`, value: (r: Row) => sliceSet(r)?.count ?? -1, cell: (r: Row) => sliceCell(app, r, "q") },
+    ...((SL.iq ? [{ key: "q", label: `${IQ_KO[SL.iq]} 질문`, value: (r: Row) => sliceSet(r)?.count ?? null, cell: (r: Row) => sliceCell(app, r, "q") },
       { key: "qn", label: "질문 수", value: (r: Row) => sliceSet(r)?.count ?? null, cell: (r: Row) => sliceCell(app, r, "n") },
       { key: "an", label: "답 수", value: (r: Row) => (sliceSet(r) ? of(r)?.answered?.[sliceKey(r).key] ?? 0 : null), cell: (r: Row) => sliceCell(app, r, "an") },
       { key: "qa", label: "학생 답", act: true, value: (r: Row) => (sliceSet(r) ? 1 : 0), cell: (r: Row) => sliceCell(app, r, "a") }] : [
-      { key: "rec", label: "생기부 질문", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : -1), cell: (r: Row) => cell(app, r, "record", "q") },
+      { key: "rec", label: "생기부 질문", value: (r: Row) => (has(r, "record") ? countOf(r, "record") : null), cell: (r: Row) => cell(app, r, "record", "q") },
+      { key: "recn", label: "생기부 답 수", value: (r: Row) => (has(r, "record") ? ansOf(r, "record") : null), cell: (r: Row) => cell(app, r, "record", "n") },
       { key: "reca", label: "생기부 답", act: true, value: (r: Row) => (has(r, "record") ? 1 : 0), cell: (r: Row) => cell(app, r, "record", "a") },
-      { key: "ps", label: "자소서 질문", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : -1), cell: (r: Row) => cell(app, r, "ps", "q") },
-      { key: "psa", label: "학생 답", act: true, value: (r: Row) => (has(r, "ps") ? 1 : 0), cell: (r: Row) => cell(app, r, "ps", "a") }]),
+      { key: "ps", label: "자소서 질문", value: (r: Row) => (has(r, "ps") ? countOf(r, "ps") : null), cell: (r: Row) => cell(app, r, "ps", "q") },
+      { key: "psn", label: "자소서 답 수", value: (r: Row) => (has(r, "ps") ? ansOf(r, "ps") : null), cell: (r: Row) => cell(app, r, "ps", "n") },
+      { key: "psa", label: "자소서 답", act: true, value: (r: Row) => (has(r, "ps") ? 1 : 0), cell: (r: Row) => cell(app, r, "ps", "a") }]) as Col<Row>[]).map(refBlank),
   ];
 }
 
@@ -151,14 +155,14 @@ export function iqCols(app: App): Col<Row>[] {
  *  답 확인 대기 = 서버 admIqList 의 review_wait(답 있음 + 마지막 답 뒤 선생님 첨삭 없음) — 홈 할 일 '면접 · 답 확인 대기'와 같은 판정(주소 f=rw) */
 export const iqChips = (): QChip<Row>[] => (SL.iq ? [
   // 작업공간 A(항목 170): 지금 칸(종류·학교)의 묶음 하나로 센다. 답 확인 대기는 서버가 학생 단위로만 알려 줌(그 학생의 어느 묶음이든)
-  { key: "none", label: "아직 없음", test: (r) => !sliceSet(r) },
-  { key: "made", label: "만듦", test: (r) => !!sliceSet(r) },
-  { key: "ans", label: "답 있음", test: (r) => (of(r)?.answered?.[sliceKey(r).key] ?? 0) > 0 },
-  { key: "rw", label: "내가 볼 답이 있는 학생", test: (r) => !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(이 학교·종류만이 아니라 그 학생의 모든 답 기준, 최종 결과가 정해진 학생은 뺌)" },
+  { key: "none", label: "아직 없음", test: (r) => !refOff(r) && !sliceSet(r) },
+  { key: "made", label: "만듦", test: (r) => !refOff(r) && !!sliceSet(r) },
+  { key: "ans", label: "답 있음", test: (r) => !refOff(r) && (of(r)?.answered?.[sliceKey(r).key] ?? 0) > 0 },
+  { key: "rw", label: "내가 볼 답이 있는 학생", test: (r) => !refOff(r) && !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(이 학교·종류만이 아니라 그 학생의 모든 답 기준, 최종 결과가 정해진 학생은 뺌)" },
 ] : [
-  { key: "none", label: "아직 없음", test: (r) => !has(r, "record") && !has(r, "ps") },
-  { key: "made", label: "만듦", test: (r) => has(r, "record") || has(r, "ps") },
-  { key: "ans", label: "답 있음", test: (r) => Object.values(of(r)?.answered ?? {}).some((n) => (n ?? 0) > 0) },
-  { key: "rw", label: "내가 볼 답이 있는 학생", test: (r) => !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(최종 결과가 정해진 학생은 뺌)" },
+  { key: "none", label: "아직 없음", test: (r) => !refOff(r) && !has(r, "record") && !has(r, "ps") },
+  { key: "made", label: "만듦", test: (r) => !refOff(r) && (has(r, "record") || has(r, "ps")) },
+  { key: "ans", label: "답 있음", test: (r) => !refOff(r) && Object.values(of(r)?.answered ?? {}).some((n) => (n ?? 0) > 0) },
+  { key: "rw", label: "내가 볼 답이 있는 학생", test: (r) => !refOff(r) && !!of(r)?.review_wait, title: "학생이 마지막으로 답한 뒤 선생님 첨삭이 없는 학생(최종 결과가 정해진 학생은 뺌)" },
 ]);
 

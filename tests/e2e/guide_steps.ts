@@ -7,6 +7,7 @@ import { expect, type APIRequestContext, type Locator, type Page } from "@playwr
 import { deflateSync } from "node:zlib";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { loginAs } from "./fixtures";
 import { LOAD, settled } from "./guide_look";
 import { clipTasks, uiNames } from "../../web/src/shell/guide/content";
@@ -72,10 +73,10 @@ export async function seed(rq: APIRequestContext): Promise<void> {
     if (round === 1) S.e1 = id; else S.e2 = id;
     let g = await call(rq, tk, "mockGet", { id });
     const it = (a: [string, string, number][]) => a.map(([no, area, max]) => ({ id: null, no, area, max }));
-    await call(rq, tk, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round, title: g.exam.title, date: `2028-0${round + 2}-14`, conv: g.exam.conv, memo: "",
+    await call(rq, tk, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round, title: g.exam.title, date: `2028-0${round + 2}-14`, conv: { math: "120/40", sci: "80/30" }, memo: "",
       areas: g.exam.areas, in_mock_total: true, class_session_id: null,
       items: { math: it([["1", "대수", 10], ["2", "기하", 10], ["3", "조합", 10], ["4", "대수", 10]]), sci: it([["1", "물리", 10], ["2", "화학", 10], ["3", "물리", 10]]) },
-      cutoffs: [{ name: "가상 과학고", math: 30, sci: 20, grp: null }] });
+      cutoffs: [{ name: "가상 과학고", math: 75, sci: 80, grp: null }] }); // 만점 40 · 30 을 120 · 80 눈금으로(환산 만점 200)
     g = await call(rq, tk, "mockTakerAdd", { id, student_ids: ids.slice(0, 4) });
     for (const [k, t] of g.takers.entries()) await call(rq, tk, "mockTakerSave", { id, attempt_id: t.id, ver: t.ver, grade: k % 2 ? "중1" : "중2" });
     const cells = g.takers.flatMap((t: J) => { const k = ids.indexOf(t.student_id); return [...g.items.math, ...g.items.sci].map((x: J, j: number) => ({ attempt_id: t.id, item_id: x.id, value: Math.min(10, Math.max(0, 9 - k - (j % 3) + round)), from: null })); });
@@ -242,6 +243,7 @@ async function seedClass(rq: APIRequestContext, tk: string, stu: string[]): Prom
     await seedTermMock((a, b) => call(rq, tk, a, b), { term_id: S.tA2, school_year: 2096, round: w + 1, date: d, mathMax: 100, sciMax: 120,
       rows: stu.map((student_id, g) => ({ student_id, m: (40 - 4 * g - w) * 2.5, s: (30 - 4 * g - w) * 4 })) });
   }
+  await seedReport((a, b) => call(rq, tk, a, b), S.tA2);
 }
 
 /** 보이는 마우스(영상에 찍히게): 화살표가 마우스를 따라다니고 누르면 동그라미가 퍼진다. 창(맨 위 층)이 열려도 그 위에 보이게 popover 로 다시 올린다 */
@@ -429,7 +431,7 @@ const EXAM_PDF = (() => {
   out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(out, "latin1");
 })();
-/** 시험지로 AI 분석 준비(n-ai, 시험 DB 만): 가짜 키·가짜 AI 표지 지시문(작업공간 A 시험지 분석 — tests/local/fake_ai.ts) · 난이도·형태 선택 목록은 seedNaesin 의 것
+/** 시험지 사진·PDF 올려 분석 준비(n-ai, 시험 DB 만): 가짜 키·가짜 AI 표지 지시문(작업공간 A 시험지 분석 — tests/local/fake_ai.ts) · 난이도·형태 선택 목록은 seedNaesin 의 것
  *  (가짜 AI 셋째 문항 난이도 '특상'만 목록 밖). 시험지 정보는 가상여중 2025 2학년 1학기 중간 수학 · 둘째 쪽 180° · 쪽마다 가상 원문.
  *  가짜 저장소는 시험 서버가 켜진 동안 파일을 기억한다(DB 를 되돌려도) — 분석 번호를 띄워 앞 실행의 파일 위치와 겹치지 않게(naesin_ai.spec 과 같음) */
 function aiPrep(): void {
@@ -757,9 +759,12 @@ export const TASKS: Task[] = [
   { id: "c-report", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
     "c-rep-1": async (p) => {
       await click(p, side(p, ui("c-rep-1", 0)));
+      const made = p.getByRole("table", { name: "만든 리포트 목록" }).getByRole("link").first();
+      await expect(made).toBeVisible(LOAD);
+      await point(p, p.locator(".head").getByRole("button", { name: ui("c-rep-1", 1), exact: true }));
+      await click(p, made);
       await expect(p.locator(".main button.pv-open").first()).toBeVisible(LOAD); // 계산이 끝난 뒤(계산 중에는 머리가 다시 그려짐)
       await chooseLabel(p, hcond(p).getByLabel("반", { exact: true }), K.k1); await idle(p);
-      await point(p, p.locator(".head").getByLabel(ui("c-rep-1", 1), { exact: true }).first());
     },
     "c-rep-2": async (p) => {
       await click(p, p.locator(".main button.pv-open").first());
@@ -860,14 +865,14 @@ export const TASKS: Task[] = [
       await choose(p, hcond(p).getByLabel(ui("n-paper-2", 0), { exact: true }), String(S.sc[NS.m1]));
       await chooseLabel(p, hcond(p).getByLabel(ui("n-paper-2", 1), { exact: true }), "2학년"); // 학년은 고르기 칸(항목 117)
       await click(p, hcond(p).getByRole("group", { name: ui("n-paper-2", 2), exact: true }).getByRole("button", { name: "1학기 중간" }));
-      await expect(p.getByLabel("2번째 줄 문항 내용", { exact: true })).toHaveValue("가상 문항 2", LOAD);
+      await expect(p.getByLabel("2번째 줄 세부 내용", { exact: true })).toHaveValue("가상 문항 2", LOAD);
     },
     "n-paper-3": async (p) => {
       await click(p, p.getByRole("button", { name: ui("n-paper-3"), exact: true }));
       const no = p.getByLabel("3번째 줄 번호", { exact: true }); // 새 줄은 다음 번호가 저절로 들어 있다(또 치면 33)
       await expect(no).toHaveValue("3"); await point(p, no); await rest(p, 500);
       await choose(p, p.getByLabel("3번째 줄 형태", { exact: true }), "서술형");
-      await type(p, p.getByLabel("3번째 줄 문항 내용", { exact: true }), "가상 문항 3"); await p.keyboard.press("Tab"); await rest(p, 900);
+      await type(p, p.getByLabel("3번째 줄 세부 내용", { exact: true }), "가상 문항 3"); await p.keyboard.press("Tab"); await rest(p, 900);
       await expect(p.locator(".main .savest")).toHaveText("저장됨", LOAD);
     },
     "n-paper-4": async (p) => {
@@ -913,7 +918,7 @@ export const TASKS: Task[] = [
     "n-stat-3": async (p) => { await click(p, hcond(p).getByRole("button", { name: ui("n-stat-3") })); await idle(p); }, // 단추에 응시 인원이 붙는다("1학기 중간 · N명")
   } },
   { id: "n-qstats", prep: (p) => go(p, naesinUrl("input", "1-중간")), steps: {
-    "n-qst-1": async (p) => { await click(p, side(p, ui("n-qst-1"))); await expect(p.getByText("형태 비율", { exact: true })).toBeVisible(LOAD); },
+    "n-qst-1": async (p) => { await click(p, side(p, ui("n-qst-1"))); await expect(p.getByText("문항 형태", { exact: true })).toBeVisible(LOAD); },
     "n-qst-2": async (p) => {
       await chooseLabel(p, hcond(p).getByLabel(ui("n-qst-2", 0), { exact: true }), "2학년"); await idle(p); // 학년은 고르기 칸(항목 117)
       await point(p, p.locator(".head").getByRole("button", { name: ui("n-qst-2", 1), exact: true })); await point(p, p.locator(".head").getByRole("button", { name: ui("n-qst-2", 2), exact: true }));
@@ -939,7 +944,7 @@ export const TASKS: Task[] = [
       await click(p, t); await p.keyboard.press("Control+End"); await t.pressSequentially("\n증명", { delay: pace ? 130 : 0 }); await p.keyboard.press("Tab"); await rest(p, 900);
     },
   } },
-  // 시험지로 AI 분석(항목 150, 가짜 AI tests/local/fake_ai.ts · 가짜 저장소): 가상중 2학년 1학기 중간(seedNaesin·n-paper 가 문항을 넣은 시험 → 중복 경고)을 고르고
+  // 시험지 사진·PDF 올려 분석(항목 150, 가짜 AI tests/local/fake_ai.ts · 가짜 저장소): 가상중 2학년 1학기 중간(seedNaesin·n-paper 가 문항을 넣은 시험 → 중복 경고)을 고르고
   //   가상 스캔 PDF 두 쪽(둘째 쪽 거꾸로 → 쪽 방향 확인). 시험지 정보는 가상여중(→ 미스매칭 → 시험지 정보로 바꾸기) — 확정은 가상여중 시험에 들어간다(앞 일의 그림과 겹치지 않음).
   //   키·지시문을 넣은 뒤 다시 읽는다(앞 내신 일이 키 없을 때 받은 AI 준비 상태가 남지 않게)
   { id: "n-ai", prep: async (p) => { aiPrep(); await go(p, `${naesinUrl("qinput", "1-중간")}&l=${encodeURIComponent("중")}&sc=${S.sc[NS.m1]}&g=2`, true); }, steps: {
@@ -1633,7 +1638,8 @@ export const TASKS: Task[] = [
       await noClipboard(p);
       await click(p, p.getByRole("button", { name: `${NAMES[1]} ${ui("p-ps-4", 0)}`, exact: true }));
       await expect(p.locator("#toasts")).toContainText("링크", LOAD);
-      await click(p, p.getByRole("button", { name: `${NAMES[1]} ${ui("p-ps-4", 1)}`, exact: true }));
+      await point(p, p.getByRole("columnheader", { name: ui("p-ps-4", 1) }));
+      await click(p, p.getByRole("button", { name: `${NAMES[1]} 문자에 붙일 글 복사`, exact: true }));
       await rest(p, 900);
       sql(`update core.workspace_areas set ready = false where workspace_id in ('${WS}', '${WSB}') and area = 'admission'`);
     },

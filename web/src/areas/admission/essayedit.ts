@@ -81,7 +81,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); app.redraw(); })}
     ${it ? html`<div class="ps-grid">${editPane(app, it, ed && open)}${sidePane(app, it, ed && open, admin)}</div>`
       : html`<div class="card"><div class="empty">${curSchool() ? html`${curSchool()!.name}의 자소서 문항이 아직 없습니다. ${qSetupGo(app)}`
-        : app.ws === "yonsei" ? "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 지원 결과 표에서 지원학교를 먼저 고르세요."
+        : app.ws === "yonsei" ? "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 지원 결과 표의 [고치기]에서 지원학교를 먼저 정하세요."
           : "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 지원 결과 표의 [고치기]에서 과학고 또는 영재학교 지원학교를 먼저 정하세요."}</div></div>`}
   </div>`;
 }

@@ -8,6 +8,7 @@ import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { asReport } from "./as_report.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
@@ -194,7 +195,7 @@ Deno.test({ name: "탭 조회 [실전특강]: 과정·반·평가 요약(evalCla
     .find((x) => x.on_date === today)!.id;
   const cell = { session_id: nowS, class_id: I.W3 };
   for (const [field, value] of [["att", "출석"], ["hw", "A"], ["test", 80]] as [string, unknown][]) ok200(await W(T.owner, "recordSave", { ...cell, student_id: S.기록가, field, value }));
-  ok200(await W(T.owner, "reportTextSave", { term_id: I.term, student_id: S.기록가, k: 1, body: "가상 총평" }));
+  ok200(await asReport(sql, I.term, [1], () => W(T.owner, "reportTextSave", { term_id: I.term, student_id: S.기록가, k: 1, body: "가상 총평" })));
   const own = ok200(await W(T.owner, "studentClass", { id: S.기록가 }));
   eq(own.courses.length, 1);
   const c = own.courses[0];

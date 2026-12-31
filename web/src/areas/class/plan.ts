@@ -11,13 +11,15 @@ import { gridMove, inputGrid } from "../../shared/ui/grid";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { classes, type Curr, loadTerm, myCells, S, subjects, teachersOf, termCall, type Week } from "./state";
+import { classes, type Curr, loadTerm, myCells, S, subjects, teachersOf, termCall, today, type Week } from "./state";
 import { classCond, setupGo } from "./cond";
 import { drafts } from "../../shared/ui/drafts";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
 import { SEL_FIT, SEL_W } from "./syllabus";
 import { href } from "../../shared/core/route";
+import { nowWeek, weekWord } from "./week_state";
+import { weekSpans } from "./open_at";
 import { cellSave, classLogButton, heldInv, heldRaw, keptNote, saveOnce, saveView, sendingCell } from "./log";
 
 type Cat = "수학" | "과학";
@@ -34,7 +36,7 @@ function put(w: number, s: number, c: number, patch: Partial<Curr>): void {
   if (!S.term?.weeks.some((x) => x.id === w)) return; // 다른 학기로 옮긴 뒤 끝난 저장(자료를 아직 받는 중일 수도 있음)
   const cur = find(w, s, c);
   if (cur) Object.assign(cur, patch);
-  else S.term.curriculum.push({ week_id: w, subject_id: s, class_id: c, content: "", important: false, ver: 0, updated_at: "", updated_by: "", ...patch });
+  else S.term.curriculum.push({ week_id: w, subject_id: s, class_id: c, content: "", important: false, ver: 0, updated_at: "", ...patch });
 }
 
 /** 칸 하나 저장(진도 글). before = 그 칸을 고치기 전에 본 값. 중요 표시(important)는 화면에서 뺐다(원장님 12-27 항목 208) — DB 의 값은 그대로 둔다 */
@@ -81,15 +83,26 @@ function move(e: KeyboardEvent, r: number, c: number): void {
   gridMove(e, r, c, { onEndEnter: () => t.blur() });
 }
 
+/** 진도를 처음 열거나 학기 · 분야를 바꾸면 지금 주가 보이는 자리로 한 번만 내려간다(적는 동안 다시 그릴 때는 그대로) */
+let rolled = "";
+function rollTo(key: string): void {
+  if (rolled === key && document.querySelector("main table.plan")) return;
+  rolled = key;
+  requestAnimationFrame(() => document.querySelector("main table.plan tr[data-now]")?.scrollIntoView({ block: "center" }));
+}
+
 export function planMain(app: App, cat: Cat): TemplateResult {
   const ed = can(app, "class", "editor");
   const v = V[cat];
   const subs = subjects(cat).filter((s) => s.active);
   const cls = classes();
-  const opts = v.mode === "subject" ? subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() })) : cls.map((c) => ({ id: c.id, name: c.name }));
+  const opts = v.mode === "subject" ? subs.map((s) => ({ id: s.id, name: s.name })) : cls.map((c) => ({ id: c.id, name: c.name }));
   if (!opts.some((o) => o.id === v.pick)) v.pick = opts[0]?.id ?? 0;
-  const cols = v.mode === "subject" ? cls.map((c) => ({ id: c.id, name: c.name })) : subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() }));
+  const cols = v.mode === "subject" ? cls.map((c) => ({ id: c.id, name: c.name })) : subs.map((s) => ({ id: s.id, name: s.name }));
   const weeks = S.term!.weeks.filter((w) => w.category === cat);
+  // 지금 주: 수업 날로 찾는다(입력 현황과 같은 셈). 끝난 학기는 마지막 수업 주에 표시만 하고 내려가지는 않는다
+  const catIds = new Set(subjects(cat).map((s) => s.id)), spans = weekSpans(weeks, S.term!.sessions, (id) => catIds.has(id)), now = nowWeek(spans), nowWord = now ? weekWord(now) : "";
+  if (nowWord && S.term!.sessions.some((s) => s.on_date >= today())) rollTo(`${S.termId}:${cat}`);
   const sc = (colId: number) => (v.mode === "subject" ? [v.pick, colId] : [colId, v.pick]) as [number, number];
   const pickName = opts.find((o) => o.id === v.pick)?.name ?? "";
   const unit = v.mode === "subject" ? "과목" : "반";
@@ -124,7 +137,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
       label: `${cat} 진도 표`, cls: "plan", style: "width:100%",
       // 머리 한 줄: 반(과목) 이름마다 진도 글 칸 하나([중요] 칸은 뺌 — 원장님 12-27 항목 208). 주차 이름 바꾸기 · 삭제는 맨 왼쪽 주차 이름을 눌러서(맨 오른쪽 [고치기] 칸은 없앰 — 원장님 12-29)
       head: html`<tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:160px">${c.name}${mine ? html`<div class="note">담당 ${who(c.id)}</div>` : nothing}</th>`)}</tr>`,
-      body: html`${weeks.map((w, r) => html`<tr><td class="fx" style="left:0;text-align:center">${ed ? html`<button class="lnk" style="white-space:normal" title="이름 바꾸기 · 삭제" aria-label=${`${w.label} 이름 바꾸기 · 삭제`} @click=${() => editWeek(app, cat, w)}>${w.label}</button>` : html`<b>${w.label}</b>`}</td>
+      body: html`${weeks.map((w, r) => html`<tr ?data-now=${!!nowWord && w.id === now!.id}><td class="fx" style="left:0;text-align:center">${ed ? html`<button class="lnk" style="white-space:normal" title="이름 바꾸기 · 삭제" aria-label=${`${w.label} 이름 바꾸기 · 삭제`} @click=${() => editWeek(app, cat, w)}>${w.label}</button>` : html`<b>${w.label}</b>`}${nowWord && w.id === now!.id ? html`<div><span class="chip info">${nowWord}</span></div>` : nothing}</td>
         ${cols.map((c, ci) => cell(w, r, ci, c))}</tr>`)}`,
     });
   return html`${head({ cond, title: "진도·계획",

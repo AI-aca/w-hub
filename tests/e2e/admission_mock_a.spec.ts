@@ -8,6 +8,8 @@ import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { leavesQuietly, moveAsk, reloadAsks } from "./leave_kit";
+import { prPhoto } from "./pr_photo";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 
@@ -101,6 +103,41 @@ test("영재학교 탭: 왼쪽 한 줄 · 처음은 영재학교 · 빈 상태 �
   await shot(page, "02_영재학교_탭_1707");
 });
 
+test("한 명에 몇 분 · 시작을 바꿔 정해 둔 쉬는 시간이 빠지면 무엇이 빠지는지 먼저 묻는다([취소] = 그대로)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, "owner@test.kr");
+  await page.getByRole("button", { name: "+ 날짜 추가" }).click();
+  const dlg = page.getByRole("dialog", { name: "영재학교 모의면접 날짜 추가" }), q = page.getByRole("dialog", { name: "쉬는 시간이 빠집니다" });
+  const min = dlg.getByLabel("한 명에 몇 분"), rest = (t: string) => dlg.getByRole("checkbox", { name: t, exact: true });
+  await rest("10:00").check();
+  await rest("10:30").check();
+  // 30분 → 20분: 10:30 만 빠짐(10:00 은 20분 칸에도 있음)
+  await min.selectOption("20");
+  await expect(q).toContainText("10:30");
+  await expect(q).not.toContainText("10:00");
+  await shot(page, "05_쉬는시간_빠짐_물음_1707");
+  await q.getByRole("button", { name: "취소" }).click();
+  await expect(min, "[취소]는 30분 그대로").toHaveValue("30");
+  await expect(rest("10:30")).toBeChecked();
+  await min.selectOption("20");
+  await q.getByRole("button", { name: "바꾸기" }).click();
+  await expect(min).toHaveValue("20");
+  await expect(rest("10:00"), "그대로 있는 쉬는 시간은 남음").toBeChecked();
+  await expect(rest("10:30")).toHaveCount(0);
+  // 빠지는 것이 없으면 묻지 않음
+  await min.selectOption("30");
+  await expect(min).toHaveValue("30");
+  await expect(q).toHaveCount(0);
+  await expect(rest("10:30"), "빠진 쉬는 시간이 말없이 돌아오지 않음").not.toBeChecked();
+  // 시작을 늦춰 10:00 이 빠지면 저장할 때 묻는다
+  await dlg.getByLabel("시작", { exact: true }).fill("10:30");
+  await dlg.getByRole("button", { name: "저장" }).click();
+  await expect(q).toContainText("10:00");
+  await q.getByRole("button", { name: "취소" }).click();
+  await expect(dlg, "[취소]면 저장하지 않고 창 그대로").toBeVisible();
+  await dlg.getByRole("button", { name: "닫기" }).last().click();
+});
+
 test("과학고 탭: 주소 ?kind=sci · 영재학교 날짜는 안 보임 · 과학고 날짜의 둘다 학생은 1차(영재학교 칸은 세지 않음) · 실제 면접일 확인 필요는 이 탭만 · 다시 영재학교 탭 그대로", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, "owner@test.kr");
@@ -139,6 +176,30 @@ test("과학고 탭: 주소 ?kind=sci · 영재학교 날짜는 안 보임 · �
   await page.reload(); await ready(page);
   await expect(tabs(page).getByRole("tab", { name: "영재학교" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(2);
+});
+
+test("실제 면접일: 날짜를 고르고 옮기거나 창을 닫으면 물음 → 머무르면 고른 날짜 그대로(저장되지 않음) · [저장]한 뒤에는 묻지 않음", async ({ page }) => {
+  await open(page, "owner@test.kr", `/#/${WS}/interview/mock?kind=sci`);
+  const iv = page.getByLabel("가상과고 실제 면접일"), save = page.getByRole("button", { name: "가상과고 면접일 저장" });
+  const saved = async () => (await db`select actual_date from admission.mock_interview_schools where workspace_id = ${WS} and school_name = '가상과고'`)[0].actual_date;
+  await expect(iv).toHaveValue("2027-10-05");
+  const before = await saved();
+  await iv.click(); await iv.fill("2027-10-06");
+  await expect(save).toBeVisible();
+  expect(await reloadAsks(page)).toEqual(["beforeunload"]);
+  await expect(iv, "창 닫기에서 머무르면 그대로").toHaveValue("2027-10-06");
+  await page.evaluate((h) => { location.hash = h; }, `/${WS}/essay`);
+  await expect(moveAsk(page)).toContainText("저장하지 않은 실제 면접일이 있습니다: 가상과고");
+  await prPhoto(page, 885, "move-interview-date");
+  await moveAsk(page).getByRole("button", { name: "머무르기" }).click();
+  await expect(moveAsk(page)).toHaveCount(0);
+  await expect(iv, "옮기기에서 머무르면 그대로").toHaveValue("2027-10-06");
+  expect(await saved(), "아직 저장되지 않음").toBe(before);
+  await save.click();
+  await expect.poll(saved).not.toBe(before);
+  await expect(save).toHaveCount(0);
+  await expect(iv).toBeEnabled();
+  await leavesQuietly(page, `#/${WS}/essay`);
 });
 
 test("열람 계정: 권한 안내", async ({ page }) => {

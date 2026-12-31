@@ -8,6 +8,7 @@ import { mkdirSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { API, SIGN, WEB } from "./urls";
 import { failShown } from "./toast_kit";
 import { SHEET_RULES } from "./sheet_rules";
@@ -102,10 +103,8 @@ async function checkEval(page: Page, ps: Per[], tag: string) {
   await tbl.scrollIntoViewIfNeeded();
   await shot(page, `${tag}_평가_정_회차표`);
   await page.keyboard.press("Escape");
-  // 학생 리포트 2차(4~6회): 빈 회 글 = 손 계산
-  await page.goto(`/#/weiz/class/${S.term}/report/${S.cls[0]}`);
-  await idle(page);
-  await page.getByLabel("몇 차 리포트").selectOption({ label: "리포트 2차 · 4~6회" });
+  // 학생 리포트 2차(1~6회): 빈 회 글 = 손 계산
+  await page.goto(`/#/weiz/class/${S.term}/report/${S.cls[0]}/2`);
   await idle(page);
   await page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr").filter({ hasText: JEONG }).locator(".pv-open").click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });
@@ -154,6 +153,8 @@ test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 학생 둘(1반) · �
     const rows = STU.filter(([, sc]) => sc[k]).map(([nm, sc]) => ({ student_id: S.stu[nm], m: sc[k]![0], s: sc[k]![1] }));
     await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2026, round: k + 1, date: d, mathMax: 40, sciMax: 30, rows, title: `가상 옮김모의 ${k + 1}회` });
   }
+  await seedReport((a, b) => call(request, a, b), S.term);
+  await seedReport((a, b) => call(request, a, b), S.term, { name: "2차", rounds: [1, 2, 3, 4, 5, 6] });
 });
 
 test("휴회 없음: 정 4 · 5회 = 결시(손 계산)", async ({ page }) => {

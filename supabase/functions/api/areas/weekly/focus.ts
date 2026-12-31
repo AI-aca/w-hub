@@ -7,10 +7,12 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { refsOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, uuidIn, strIn } from "../../lib/util.ts";
-import { type ACell, type AFollow, type ARec, type AReview, computeAlerts } from "../../lib/weekly_alerts.ts";
+import { type ACell, type AFollow, type ARec, type AReview, computeAlerts, examIn } from "../../lib/weekly_alerts.ts";
 import { type Session, testWord, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin } from "../../lib/weekly_focus.ts";
 import { focusPick, lowPick } from "../../lib/class_focus.ts";
+import { classHomeCol, ready0057 } from "../../lib/class_term_home.ts";
+import { type Assign, isNow, toNow } from "../../lib/class_teacher.ts";
 import { latestWin, termPeriods } from "../../lib/report_periods.ts";
 import { evalData, evalOf, termPre, type TermPre } from "./dashboard.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
@@ -21,11 +23,14 @@ export async function sessionsOf(tx: Tx, termId: number): Promise<Session[]> {
   return await tx`select id::int as id, on_date::text as on_date, start_t, week_label from class.sessions
                   where term_id = ${termId} and kind = 'class' order by on_date, start_t, id` as unknown as Session[]; // 시간표와 같은 순서(순서 없는 읽기로 시험이 흔들림)
 }
-/** 그 학기에 반·과목을 맡은 강사(시간표 상세 칸) */
-export async function assignOf(tx: Tx, termId: number) {
-  return await tx`select distinct c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id
+/** 그 학기에 반·과목을 맡은 강사(시간표 상세 칸). 학기 도중 바뀐 앞 선생님도 now = false 로 들어 있다('내 담당' 계정인지 · 교사 고르기 목록은 학기 전체로 본다) */
+export async function assignOf(tx: Tx, termId: number): Promise<Assign[]> {
+  const rows = await tx`select c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id, max(s.on_date)::text as last,
+                    (max(max(s.on_date) filter (where s.on_date <= ${todayKST()}::date)) over (partition by c.class_id, c.subject_id))::text as held
                   from class.session_cells c join class.sessions s on s.id = c.session_id
-                  where s.term_id = ${termId} and s.kind = 'class' and c.subject_id is not null and c.staff_id is not null`;
+                  where s.term_id = ${termId} and s.kind = 'class' and c.subject_id is not null and c.staff_id is not null
+                  group by c.class_id, c.subject_id, c.staff_id order by 1, 2, 3`; // 차례를 못 박는다(없으면 같은 화면을 다시 열 때 과목 차례가 바뀔 수 있음)
+  return rows.map((r) => ({ class_id: r.class_id, subject_id: r.subject_id, staff_id: r.staff_id, now: isNow(r.last, r.held) }));
 }
 /** 집중관리 차수(리포트 구간): k 를 주면 그 차수, 아니면 점수가 들어온 가장 최근 리포트(3k회 시험에 점수가 있는 차수, 원본 latestK).
  *  학생 한 명 화면 [실전특강] 탭도 이것을 쓴다. 차수 = 시험 회차(학기에 이은 모의고사 class.term_mocks) 3회씩. pre(첫 화면만): 이미 읽은 회차를 쓴다. */
@@ -46,9 +51,10 @@ export const focusTop = <T extends { final: number | null }>(list: T[]): T[] => 
 
 /** 같은 요청에서 이미 읽은 맡은 칸 · 조치 기록(focusLight · alertsCalc 가 다시 읽지 않게) */
 export interface Got { assign?: Awaited<ReturnType<typeof assignOf>>; follows?: Awaited<ReturnType<typeof followsOf>> }
-export async function followsOf(tx: Tx, termId: number) {
+/** 학기의 조치 기록. created_by(쓴 사람 메일)는 본 사람(mail) 자기 기록에만 싣고 남의 것은 빈 글 — 화면이 자기 기록에만 [삭제]를 보이는 데 씀 */
+export async function followsOf(tx: Tx, termId: number, mail = "") {
   return await tx`select f.id::int as id, f.student_id, f.class_id::int as class_id, f.subject_id::int as subject_id, f.staff_id,
-                         coalesce(st.name, '') as staff_name, f.on_date::text as on_date, f.kind, f.body, f.alert_key, f.created_by
+                         coalesce(st.name, '') as staff_name, f.on_date::text as on_date, f.kind, f.body, f.alert_key, case when f.created_by = ${mail} then f.created_by else '' end as created_by
                   from class.followups f left join org.staff st on st.id = f.staff_id where f.term_id = ${termId} order by f.on_date, f.id`;
 }
 export async function meStaff(tx: Tx, ws: string, email: string) {
@@ -57,18 +63,24 @@ export async function meStaff(tx: Tx, ws: string, email: string) {
 }
 /** '내 담당만' 보는 강사: 로그인한 계정이 강사로 연결되어 있고 그 학기에 맡은 칸이 있으면 그 강사 id, 아니면 null(= 전체).
  *  화면 과목 경보 왼쪽 메뉴 숫자(web class/alerts.ts mine)와 같은 규칙. 첫 화면(areas/core/home.ts)도 이것을 쓴다. */
-export const mineOf = (assign: readonly Record<string, unknown>[], me: string | null): string | null =>
+export const mineOf = (assign: readonly { staff_id?: unknown }[], me: string | null): string | null =>
   me && assign.some((x) => x.staff_id === me) ? me : null;
+
+/** 이 과정의 보이는 반과 그 학기 반 담임(0057, 없으면 과정의 반 담임) */
+async function termClasses(tx: Tx, t: { id: number; course_id: number }) {
+  const h57 = await ready0057(tx);
+  return await tx`select k.id::int as id, k.name, ${classHomeCol(tx, h57, t.id)} as homeroom_staff_id from class.classes k where k.course_id = ${t.course_id} and k.active order by k.sort, k.id`;
+}
 
 /** 집중관리 계산(focusData 화면과 첫 화면이 같이 쓴다): 차수 구간·반마다 최종 하위 5명·맡은 반·과목마다 과목 하위 3명·그 구간 조치 기록.
  *  pre 는 첫 화면만 넘긴다(dashboard.ts termPre — 반마다 같은 표를 다시 읽지 않게, 계산은 같음). */
-export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k: unknown, pre?: TermPre) {
+export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k: unknown, pre?: TermPre, mail = "") {
   // 서로 기대지 않는 읽기는 한꺼번에(같은 연결에 차례로 쌓임 — 결과 같음)
   const [{ wins, w }, assign, classes, P, follows0] = await Promise.all([
     focusWin(tx, t.id, k, pre), assignOf(tx, t.id),
-    tx`select id::int as id, name, homeroom_staff_id from class.classes where course_id = ${t.course_id} and active order by sort, id`,
+    termClasses(tx, t),
     pre ?? termPre(tx, t), // 반마다 같은 학기 자료를 다시 읽지 않게 한 번만(결과 같음)
-    followsOf(tx, t.id),
+    followsOf(tx, t.id, mail),
   ]);
   const out = [];
   for (const c of classes) {
@@ -79,7 +91,7 @@ export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k:
         return { student_id: r.student_id, name: r.name, score: r.final, avg: d.st.final, weak: r.weak, weakScore: r.weak != null ? r.sub[r.weak] : null,
           hope1: r.hope1, h1pv: h1?.pv ?? null, h1m: h1?.m ?? null, h1part: h1?.part ?? null };
       });
-    const subjects = assign.filter((a) => a.class_id === c.id).map((a) => ({
+    const subjects = assign.filter((a) => a.class_id === c.id && a.now).map((a) => ({
       subject_id: a.subject_id as number, staff_id: a.staff_id as string,
       items: lowPick(d.list, (r) => r.sub[a.subject_id])
         .map((r) => ({ student_id: r.student_id, name: r.name, score: r.sub[a.subject_id], avg: d.st.sub[a.subject_id] ?? null, cause: cause(r.comp[a.subject_id], testWord(P.world.rules)) })),
@@ -109,7 +121,7 @@ export async function focusLight(tx: Tx, t: { id: number; course_id: number }, p
     return {
       id: c.id as number, name: c.name as string,
       focus: focusTop(list).map((r) => ({ student_id: r.student_id, name: r.name })),
-      subjects: assign.filter((a) => a.class_id === c.id).map((a) => ({
+      subjects: assign.filter((a) => a.class_id === c.id && a.now).map((a) => ({
         subject_id: a.subject_id as number, staff_id: a.staff_id as string,
         items: lowPick(list, (r) => r.sub[a.subject_id]).map((r) => ({ student_id: r.student_id, name: r.name })),
       })),
@@ -146,27 +158,14 @@ export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, p
   //   아니면 복습 테스트(review_scores 회 번호 차례)
   const byWeek = r.test_mode === "week";
   const reviews = byWeek ? weekTests(P) : P.reviews.map((x) => ({ ...x, date: (x.on_date ?? x.upd) as string })) as unknown as AReview[];
-  // 시험: 그 회 학생 값 = 환산 ÷ 2(100점), 반 = 점수 칸의 반. 반 평균 = 그 회 같은 반 학생 값 평균
-  const avgCache = new Map<string, number | null>();
-  const exam = {
-    rounds: W.rounds.map((x) => ({ round: x.round, date: x.date })),
-    of: (no: number, sid: string) => { const S = W.statsOf(no), o = S.by[sid]; return o && o.conv != null && !S.skip.has(sid) ? { v: o.conv / 2, cls: S.cls[sid] ?? null } : null; },
-    avg: (no: number, cls: number | null) => {
-      const key = `${no}|${cls}`;
-      if (!avgCache.has(key)) {
-        const S = W.statsOf(no), v = Object.entries(S.by).filter(([sid, o]) => o.conv != null && !S.skip.has(sid) && (S.cls[sid] ?? null) === cls).map(([, o]) => o.conv! / 2);
-        avgCache.set(key, v.length ? v.reduce((x, y) => x + y, 0) / v.length : null);
-      }
-      return avgCache.get(key)!;
-    },
-  };
-  const follows = got.follows ?? await followsOf(tx, t.id);
+  const exam = examIn(W.rounds, W.statsOf); // 시험: 그 회 학생 값(100점) · 반 평균
+  const follows = got.follows ?? await followsOf(tx, t.id), assign = got.assign ?? await assignOf(tx, t.id);
   const today = todayKST();
-  const alerts = computeAlerts({
+  const alerts = toNow(computeAlerts({
     cfg, subjects: P.subjects as unknown as { id: number; name: string; category: string }[], sessions: P.sessions, cells,
     students, records: P.records as unknown as ARec[], reviews, exam, follows: follows as unknown as AFollow[], today, testWord: byWeek ? "테스트" : undefined,
-  });
-  return { alerts, cfg, today, sessions: P.sessions, cells };
+  }), assign);
+  return { alerts, assign, cfg, today, sessions: P.sessions, cells };
 }
 
 export default [
@@ -174,7 +173,7 @@ export default [
     name: "focusData", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const { wins, w, classes, follows } = await focusCalc(tx, t, numOpt(body.k, "차수", 0));
+      const { wins, w, classes, follows } = await focusCalc(tx, t, numOpt(body.k, "차수", 0), undefined, me.email);
       return { ok: true, wins, k: w.k, win: w, classes, follows, me_staff: await meStaff(tx, ws, me.email), kinds: KINDS, today: todayKST() };
     },
   }),
@@ -183,7 +182,7 @@ export default [
     name: "alertsTerm", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const calc = await alertsCalc(tx, t);
+      const calc = await alertsCalc(tx, t, undefined, { follows: await followsOf(tx, t.id, me.email) }); // 경보마다 딸린 조치 기록(logs)에도 남의 메일이 없게
       const { cfg, today, sessions, cells } = calc;
       let alerts = calc.alerts;
       const qs = numOpt(body.session_id, "회차"), qc = numOpt(body.class_id, "반");
@@ -192,7 +191,7 @@ export default [
         const wk = weeksOf(sessions).weekOf.get(qs);
         alerts = c ? alerts.filter((a) => a.class_id === c.class_id && a.subject_id === c.subject_id && a.week === wk) : [];
       }
-      return { ok: true, alerts, cfg, today, assign: await assignOf(tx, t.id), me_staff: await meStaff(tx, ws, me.email), kinds: KINDS };
+      return { ok: true, alerts, cfg, today, assign: calc.assign.map(({ class_id, subject_id, staff_id }) => ({ class_id, subject_id, staff_id })), me_staff: await meStaff(tx, ws, me.email), kinds: KINDS };
     },
   }),
 

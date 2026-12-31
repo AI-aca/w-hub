@@ -31,7 +31,7 @@ export interface Detail {
 }
 /** 입시 등록 줄 하나의 요약(입시 학년도 늦은 차례) */
 export interface AdmSum {
-  school_year: number; work_manage: boolean; files: number; diag_at: string | null; essay_status: string; essay_at: string | null; iq_sets: number; iq: number; target: string;
+  school_year: number; work_manage: boolean; is_reference?: boolean; files: number; diag_at: string | null; essay_status: string; essay_at: string | null; iq_sets: number; iq: number; target: string;
   result_1st: string; result_2nd: string; result_final: string; gifted_school: string; gifted_1st: string; gifted_2nd: string; gifted_final: string;
 }
 export interface TabSummary {
@@ -83,8 +83,8 @@ export interface Scores { mock: { exams: MockExam[]; rows: MockRow[] } | null; n
 export interface Weekly {
   eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; weak: number | null; weak_name: string } | null;
   focus: { k: number; label: string; in_focus: boolean } | null;
-  report_ks: { k: number; label: string }[];
-  reports: { term_id: number; term: string; k: number; updated_at: string }[];
+  report_ks: { term_id: number; class_id: number; k: number; label: string }[];
+  reports: { term_id: number; term: string; k: number; name: string; updated_at: string }[];
 }
 export interface Course {
   course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string; status: "active" | "paused" | "left"; now: boolean;

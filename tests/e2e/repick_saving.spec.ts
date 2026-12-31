@@ -6,6 +6,7 @@ import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { retype, slow, SPEEDS } from "./retype_kit";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { testDb } from "./test_db";
 
 const expect = base.configure({ timeout: 25_000 }), OPEN = { timeout: 60_000 };
@@ -44,13 +45,14 @@ test.beforeAll(async () => {
     await call("rosterSave", { course_id: S.course, student_id: s, field: "class_id", value: S.ga });
     await call("rosterSave", { course_id: S.course, student_id: s, field: "homeroom_staff_id", value: S.t["가상강사갑"] });
   }
-  // 리포트 1차 기간이 생기도록 모의고사 세 회
+  // 1차 리포트에 넣을 모의고사 세 회
   const rows = ["가상수강갑", "가상수강을"].map((n) => ({ student_id: S[n], m: 30, s: 20 }));
   for (const [i, date] of ["2026-03-07", "2026-03-14", "2026-03-21"].entries()) await seedTermMock((a, b) => call(a, b), { term_id: S.term, school_year: 2098, round: i + 1, date, mathMax: 40, sciMax: 30, rows });
+  await seedReport((a, b) => call(a, b), S.term);
 });
 test.afterAll(async () => { await S.rq?.dispose(); await db.end(); });
 const again = async (page: Page) => { await page.unrouteAll({ behavior: "wait" }); await page.reload(); };
-const kid = async (n: string) => ((await call("rosterList", { course_id: S.course })).rows as J[]).find((r) => r.name === n)!;
+const kid = async (n: string) => ((await call("rosterList", { course_id: S.course, term_id: S.term })).rows as J[]).find((r) => r.name === n)!;
 
 for (const [ms, how] of SPEEDS) {
   const end = ms ? "갑" : "을";

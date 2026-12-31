@@ -13,6 +13,7 @@ import { STATUS_CLS } from "./essayedit";
 import { foTarget, isFo } from "./fowords";
 import { KIND_KO, statusKo } from "./essayschools";
 import { classCell, targetCell } from "./foreign_list";
+import { refBlank } from "./work";
 import type { QChip } from "../../shared/ui/qchips";
 import { markOpen } from "./bigview";
 import { admSchoolCell } from "../../shared/ui/adm_school";
@@ -58,12 +59,14 @@ export const essayChips = (): QChip<Row>[] => [
   { key: "lock", label: "학생이 못 고침", test: (r: Row) => !!of(r)?.locked },
 ];
 
+/** 자소서 일을 보이는 칸(학생 정보 칸이 아닌 것) */
+const WORK_COLS = new Set(["st", "pr", "pg", "te", "la", "todo", "go"]);
 /** viewHref = [보기]를 목록 위 큰 창(bigview.ts)으로 열 주소(작업공간 A 목록, 항목 117). 없으면 뷰어 화면으로 */
 export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
   // 작업공간 B(외고·국제고, 7단계): 센터 칸 없음(센터 1곳) · 학급 칸 · 지원학교 미정은 빨간 '미지정'(자소서는 '지원학교 미정' 기본 문항으로 씀)
   const fo = isFo(app.ws);
-  return [
+  const cols: Col<Row>[] = [
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${shownIn(r, { school: r.school_name, center: fo ? undefined : cn(r.center_id) })}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
     ...(fo ? [{ key: "cg", label: "학급", value: (r: Row) => r.class_group || "~", cell: classCell }] : []),
     // 센터는 학생 이름 바로 뒤(사이트 전체 기준 — 총괄 msg_880f9b7b7a47, 실제 차례는 view.ts lean())
@@ -75,13 +78,13 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
       // 작업공간 A: 과학고 지원학교 + 영재학교 지원학교(항목 116 — 영재학교만 지원해도 자소서를 쓴다). 둘 다 없으면 미정
       : { key: "t", label: "지원학교", value: (r) => [r.target_school, r.gifted_school].filter(Boolean).join(" "),
         cell: (r) => admSchoolCell(r.target_school, r.gifted_school) }, // 규칙은 shared/ui/adm_school.ts 한 곳(점수 근거·면접 목록·학생 화면과 같음)
-    { key: "st", label: "자소서 상태", value: (r) => ({ 작성전: 0, 작성중: 1, 최종제출: 2 } as Record<string, number>)[of(r) ? stOf(of(r)!) : ""] ?? -1,
+    { key: "st", label: "자소서 상태", value: (r) => ({ 작성전: 0, 작성중: 1, 최종제출: 2 } as Record<string, number>)[of(r) ? stOf(of(r)!) : ""] ?? null,
       // 선생님 잠금 = 상태 칩 뒤 '잠금' 칩(그림 글자 없이 · 학생 칸은 이름만, 항목 170)
       cell: (r) => (!of(r) ? dash : html`${SL.kind ? html`<span class=${STATUS_CLS[stOf(of(r)!)] ?? "chip"}>${statusKo(stOf(of(r)!))}</span>` : perSchool(of(r)!, (s) => html`<span class=${STATUS_CLS[s.status] ?? "chip"}>${statusKo(s.status)}</span>`,
         html`<span class=${STATUS_CLS[of(r)!.essay_status] ?? "chip"}>${statusKo(of(r)!.essay_status)}</span>`)}${of(r)!.locked ? html` <span class="chip warn" title=${of(r)!.lock_note || "학생이 못 고치게 해 두었습니다"}>학생이 못 고침</span>` : nothing}`) },
     { key: "pr", label: "쓴 비율", value: (r) => (of(r) ? pgOf(of(r)!).progress?.percent ?? null : null), cell: (r) => (!of(r) ? ratio(undefined) : SL.kind ? ratio(pgOf(of(r)!)) : perSchool(of(r)!, (s) => ratio({ ...of(r)!, progress: s.progress, target: s.name }), ratio(of(r)))) },
     { key: "pg", label: "쓴 글자 수(모든 문항)", value: (r) => (of(r) ? pgOf(of(r)!).progress?.written ?? null : null), cell: (r) => (!of(r) ? progress(undefined) : SL.kind ? progress(pgOf(of(r)!)) : perSchool(of(r)!, (s) => progress({ ...of(r)!, progress: s.progress, target: s.name }), progress(of(r)))) },
-    { key: "te", label: "선생님이 고친 횟수", num: true, value: (r) => of(r)?.teacher_edits ?? 0, cell: (r) => (of(r)?.teacher_edits ? `${of(r)!.teacher_edits}회` : dash) },
+    { key: "te", label: "선생님이 고친 횟수", num: true, value: (r) => of(r)?.teacher_edits || null, cell: (r) => (of(r)?.teacher_edits ? `${of(r)!.teacher_edits}회` : dash) },
     { key: "la", label: "마지막 저장", value: (r) => of(r)?.last_at ?? "", cell: (r) => (of(r)?.last_at ? html`<span class="note" style="white-space:nowrap">${ymdhm(of(r)!.last_at)}</span>` : dash) },
     // 하는 일 칸 먼저 · 보는 일 칸 뒤(생기부 목록과 같은 차례): [첨삭] = 단추 [첨삭하기](입력 이상) · [자소서 보기] = 글 링크 '보기'(원장님 의견, 총괄 msg_26c80c9147f9)
     { key: "todo", label: "첨삭", act: true, value: () => "", cell: (r) => (blank(r) || !can(app, "admission", "editor") ? dash
@@ -90,6 +93,7 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
       ? html`<a class="lnk" data-act="essay-view" href=${viewHref(r)} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); markOpen(); }}>보기</a>`
       : html`<a class="lnk" data-act="essay-view" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => { e.stopPropagation(); preferKind(r.track_id, SL.kind); }}>보기</a>`) },
   ];
+  return cols.map((c) => (WORK_COLS.has(c.key) ? refBlank(c) : c)); // 참고용 학생의 '-' 에는 까닭도
 }
 
 /** 학교가 둘이면 학교마다 한 줄('과학고'·'영재' 표시 — 지원학교 칸과 같은 차례), 하나면 지금처럼 한 칸 */

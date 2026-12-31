@@ -5,7 +5,7 @@
 //   그래서 창을 닫으면 지금 단계까지만 하고 쉬며, 이 학생 화면을 다시 열면(누구든) 그 단계부터 이어진다.
 //   멈추면(실패) [다시 시작]으로 바로 다시 한다(이미 끝난 단계는 다시 하지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { REC_ACT } from "../../shared/core/rec_words";
+import { diagStarted, REC_ACT } from "../../shared/core/rec_words";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
@@ -117,7 +117,7 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
     const r = await api<{ job_id: string | null; again?: boolean }>("admRecordAdd", { student_id: sid, stage, path: sent.path, diagnose, src_name: file.name });
     sent = null;
     Object.assign(u, { open: false, stage: "", file: null, busy: "" });
-    toast(r.again ? "이미 올라간 파일입니다(앞서 보낸 것이 들어가 있었습니다). 이어서 진행합니다." : diagnose ? "올렸습니다. 진단을 시작했습니다." : "올렸습니다. PDF 읽기를 시작했습니다.", "ok");
+    toast(r.again ? "이미 올라간 파일입니다(앞서 보낸 것이 들어가 있었습니다). 이어서 진행합니다." : diagnose ? `올렸습니다. ${diagStarted(app.ws === "yonsei")}` : "올렸습니다. PDF 읽기를 시작했습니다.", "ok");
     if (r.job_id) watchJob(app, r.job_id);
     await loadStudent(app, sid);
   } catch (e) {
@@ -162,7 +162,7 @@ export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void
       const body = { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) };
       const r = diagnose && D.data ? await startChecked(app, D.id, label(D.data.student), body) : await api<{ job_id: string; running?: boolean }>("admDiagStart", body);
       if (!r) return;
-      toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? "진단을 시작했습니다." : "PDF 읽기를 시작했습니다.", "ok");
+      toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? diagStarted(app.ws === "yonsei") : "PDF 읽기를 시작했습니다.", "ok");
       watchJob(app, r.job_id);
       app.redraw();
     } catch (e) {
@@ -222,7 +222,7 @@ export function diagLatest(app: App, sid: string): Promise<void> {
       else if (f) {
         const r = await startChecked(app, sid, label(d.student), { record_file_id: f.id, diagnose: true });
         if (!r) return;
-        toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : app.ws === "yonsei" ? "진단을 시작했습니다. 1~3분 걸립니다." : "진단을 시작했습니다.", "ok");
+        toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagStarted(app.ws === "yonsei"), "ok");
       } else toast(`진단할 수 있는 파일이 없습니다(읽지 못한 PDF). 학생 화면에서 확인해 주세요.`, "bad");
       here(() => {
         D.id = ""; // 학생 화면을 새로 읽게(진행 중 작업을 이어 보임)

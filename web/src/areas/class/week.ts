@@ -19,11 +19,12 @@ import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { classCond, condRow } from "./cond";
 import { classLogButton } from "./log";
-import { className, S, staffName, subjName } from "./state";
-import { AREA, firstCol, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGrid, loadSheet, loadStatus, openWeek, type Pick, refresh, RQ, sheetKey, status, type Status, statusKey, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, type Wk } from "./week_state";
+import { className, S, subjName } from "./state";
+import { AREA, firstCol, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGrid, loadSheet, loadStatus, myCol, openWeek, type Pick, refresh, RQ, sheetKey, staffNames, status, type Status, statusKey, termStaff, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, weekStaff, type Wk } from "./week_state";
 import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
 import { nowView } from "./week_now";
+import { nextWaitLine } from "./next_wait";
 
 export { clearWeekQueue } from "./week_state";
 
@@ -39,7 +40,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   const shell = (body: TemplateResult, o: { cond?: TemplateResult; actions?: TemplateResult } = {}) =>
     html`${head({ title: "주간 기록", cond: o.cond ?? classCond(app), actions: o.actions,
       save: saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "", { detail: UI.pend ? "" : W.saved, retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined, auto: can(app, "scores_weekly", "editor") }) })}
-    <div class="content">${noWeek(app, st)}${body}</div>`;
+    <div class="content">${noWeek(app, st)}${nextWaitLine(app, "week")}${body}</div>`;
   if (W.serr) return shell(html`<div class="card"><div class="empty">${W.serr}<br><button class="btn" style="margin-top:var(--sp-3)" @click=${() => loadStatus(app, S.termId)}>다시 불러오기</button></div></div>`);
   if (!st) return shell(html`<div class="loading">불러오는 중…</div>`);
   if (!st.weeks.length) {
@@ -67,7 +68,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
     if (sid && firstSid(w, cls, sub) === sid) sid = 0;
     x = sid ? `${w.id}.${sid}` : String(w.id);
   } else if (view === "item") x = itemsOf(st.modes).some(([k]) => k === x) ? x : "att";
-  else x = x === "all" || x === "mine" ? x : st.me_staff && st.cols.some((c) => c.staff_id === st.me_staff) ? "mine" : "all";
+  else x = x === "all" || x === "mine" ? x : st.cols.some((c) => myCol(st, c)) ? "mine" : "all";
   const p: Pick = { view, cls, sub, x };
   if (v0 !== view || Number(c0) !== cls || Number(s0) !== sub || x0 !== x) { replaceHash(toHref(app, p)); return html`<div class="loading">불러오는 중…</div>`; }
 
@@ -107,9 +108,9 @@ async function backup(app: App): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
 }
-/** 그 주(날짜 범위) 그 반 · 과목의 첫 수업 회차 id(없으면 0) — 서버 weekSheet 의 첫 칸과 같은 차례(날짜 · 시작 · 번호) */
+/** 그 주(주차 이름) 그 반 · 과목의 첫 수업 회차 id(없으면 0) — 서버 weekSheet 의 첫 칸과 같은 차례(날짜 · 시작 · 번호) */
 function firstSid(w: Wk, cls: number, sub: number): number {
-  const ss = (S.term?.sessions ?? []).filter((s) => s.kind === "class" && w.from && s.on_date >= w.from && s.on_date <= w.to && s.cells.some((c) => c.class_id === cls && c.subject_id === sub))
+  const ss = (S.term?.sessions ?? []).filter((s) => s.kind === "class" && s.week_label === w.label && s.cells.some((c) => c.class_id === cls && c.subject_id === sub))
     .sort((a, b) => a.on_date.localeCompare(b.on_date) || a.start_t.localeCompare(b.start_t) || a.id - b.id);
   return ss[0]?.id ?? 0;
 }
@@ -164,7 +165,9 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
       ${itemsOf(st.modes).map(([k, l]) => html`<option value=${k} .selected=${live(k === p.x)}>${l}</option>`)}</select>`, "항목");
     sum = `${itemsOf(st.modes).find(([k]) => k === p.x)?.[1] ?? ""} · ${className(p.cls)} · ${subjName(p.sub)}`;
   }
+  // 선생님 이름 = 보고 있는 주에 맡은 분(학기 도중 바뀌어도 전 주에는 그때 선생님). 여러 주를 보는 항목별은 맡은 차례로 모두
+  const tchOf = (s: number) => staffNames(p.view === "now" ? weekStaff(st, st.weeks.find((k) => k.id === weekSid(p.x)[0]), p.cls, s) : termStaff(st, p.cls, s));
   return classCond(app, { summary: sum, short, lead: vt, body: condRow(html`${first}
     ${pickOne("반", clsIds.map((c) => [c, className(c)]), p.cls, toCls)}
-    ${pickOne("과목", subs.map((c) => [c.subject_id, `${subjName(c.subject_id)}${staffName(c.staff_id) ? ` · ${staffName(c.staff_id)}` : ""}`]), p.sub, (s) => to({ sub: s }))}`) }); // 고르기를 왼쪽에 붙임(총괄 12-20)
+    ${pickOne("과목", subs.map((c) => [c.subject_id, `${subjName(c.subject_id)}${tchOf(c.subject_id) ? ` · ${tchOf(c.subject_id)}` : ""}`]), p.sub, (s) => to({ sub: s }))}`) }); // 고르기를 왼쪽에 붙임(총괄 12-20)
 }

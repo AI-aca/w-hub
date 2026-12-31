@@ -203,7 +203,7 @@ async function upOne(it: UpItem): Promise<void> {
     tEnd(it);
     // 막는 것은 학생 이름이나 등록한 학교가 글에 없을 때(서버와 같은 규칙, 원본 756~758줄)
     it.own = { read_name: ck.read_name, check_why: [...(ck.name_ok ? [] : ["name"]), ...(ck.school_ok ? [] : ["school"])].join(",") };
-    if (it.own.check_why) { it.state = "mis"; it.msg = whyText(it.own, s0.name, s0.school); addLog(B.logs, `${s.name} 확인 필요(파일은 보관됨): ${it.msg}`, "w"); return; }
+    if (it.own.check_why) { it.state = "mis"; it.msg = whyText(it.own, s0.name, s0.school); addLog(B.logs, `${s.name} 다시 해야 함 — 이 학생 것인지 확인(파일은 보관됨): ${it.msg}`, "w"); return; }
     it.state = "done"; it.msg = DIAG_WAIT; addLog(B.logs, `${s.name} 올리기·PDF 읽기 완료`, "o");
   } catch (e) { it.state = "fail"; it.msg = errMsg(e); tEnd(it); addLog(B.logs, `${s.name} 실패: ${it.msg}`, "x"); }
 }
@@ -245,26 +245,31 @@ async function upStart(app: App, onlyFailed: boolean): Promise<void> {
   await pool(list, 2, upOne, () => B.stop, upSkip);
   B.phase = "end"; B.stopping = false;
   const c = (s: UpState) => B.items.filter((i) => i.state === s).length, skN = B.items.filter((i) => i.stopped).length, okN = c("done"), bad = c("fail") + c("mis");
-  addLog(B.logs, `전체 종료 — 올리기 완료 ${okN} · 실패 ${c("fail")} · 확인 필요 ${c("mis")}`, bad ? "w" : "o");
+  addLog(B.logs, `전체 종료 — 끝남 ${okN} · 다시 해야 함 ${bad}`, bad ? "w" : "o");
   G.loaded = false; // ② 목록 새로 읽기(변환이 끝난 파일이 나타남)
   L.data = null; // 생기부 목록(받아 둔 것)도 다음에 열 때 새로 읽게 — 올린 생기부가 바로 보이도록(항목 116 묶음 5)
   flow.redraw();
-  if (B.stop) await notice("올리기 중지", `올리기를 중지했습니다. 완료 ${okN}건 · ${skN}건 중지됨 · 실패 ${c("fail")}건 · 확인 필요 ${c("mis")}건. 목록은 그대로 남아 있습니다. "실패·중지된 것 다시 올리기"로 이어서 진행할 수 있습니다.`);
+  if (B.stop) await notice("올리기 중지", `올리기를 중지했습니다. 끝남 ${okN}건 · 다시 해야 함 ${bad}건 · 중지됨 ${skN}건. 목록은 그대로 남아 있습니다. "실패·중지된 것 다시 올리기"로 이어서 진행할 수 있습니다.`);
   else if (!bad) {
-    await notice("올리기 끝", `올리기가 모두 끝났습니다. (${okN}건 완료) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다. 올린 생기부는 ${can(app, "admission", "admin") ? "아래 [② 진단하기]에서 골라 진단하세요." : "관리 권한이 있는 선생님이 진단합니다."}`);
+    await notice("올리기 끝", `올리기가 모두 끝났습니다. (끝남 ${okN}건) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다. 올린 생기부는 ${can(app, "admission", "admin") ? "아래 [② 진단하기]에서 골라 진단하세요." : "관리 권한이 있는 선생님이 진단합니다."}`);
     Object.assign(B, { items: [], logs: [], phase: "idle", stage: "", loaded: false });
-  } else await notice("올리기 끝", `올리기가 끝났습니다. 완료 ${okN}건 · 실패 ${c("fail")}건 · 확인 필요 ${c("mis")}건. 실패·확인 필요 건이 목록에 남아 있습니다. "실패·중지된 것 다시 올리기" 또는 "이 학생 것이 맞음"으로 처리해 주세요.`);
+  } else await notice("올리기 끝", `올리기가 끝났습니다. 끝남 ${okN}건 · 다시 해야 함 ${bad}건. 다시 해야 할 건은 목록에 남아 있습니다. "실패·중지된 것 다시 올리기" 또는 "이 학생 것이 맞음"으로 처리해 주세요.`);
   flow.redraw();
 }
 
 // ── ② 진단 화면 ─────────────────────────────────────────────
 function rows(): Pend[] { return G.items.filter((i) => !G.stage || i.stage === G.stage); }
+/** 표에 보이는 줄의 상태 수(차례를 기다리는 줄도 표에서 '하는 중') — 아래 글 · 끝난 창 · 기록이 모두 이 수를 쓴다. off = 고른 학기 밖이라 표에 보이지 않는 '다시 해야 함' */
+function tally() {
+  const x = rows().map((i) => G.st[i.record_file_id]?.state), n = (...s: DgState[]) => x.filter((v) => !!v && s.includes(v)).length, fail = n("fail");
+  return { done: n("done"), fail, busy: n("run", "wait"), skip: n("skip"), off: Object.values(G.st).filter((v) => v.state === "fail").length - fail };
+}
 function diagCard(app: App): TemplateResult {
   if (G.err) return failHere(G.err, () => { G.err = ""; app.redraw(); });
   // 위 1. 올리기 카드가 학생 목록을 받으면 커지며 이 카드를 밀어 내린다 — 그 전에 체크 칸 · 단추를 보이면 누르는 사이 밀려 빗나가므로 둘 다 받은 뒤 그린다
   if (!G.loaded || (!B.loaded && !B.loadErr)) return html`<div class="card"><div class="cb">불러오는 중…</div></div>`;
   const list = rows(), run = G.phase === "run";
-  const c = (s: DgState) => Object.values(G.st).filter((x) => x.state === s).length;
+  const c = tally();
   const selN = list.filter((i) => i.check !== "ask" && G.sel.has(i.record_file_id)).length;
   // 머리 체크 = 고를 수 있는 줄 모두(진행 중·완료 줄은 줄 체크도 꺼져 있어 뺌 — 모의고사 성적표와 같은 꼴)
   const pickable = list.filter((i) => { const x = G.st[i.record_file_id]?.state; return i.check !== "ask" && x !== "run" && x !== "done"; });
@@ -290,7 +295,7 @@ function diagCard(app: App): TemplateResult {
       <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run || !!diagBlock()} @click=${async () => { if (await ask("일괄 진단", `고른 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>고른 ${selN}명 진단</button>
       <button class="btn" ?disabled=${run || !Object.values(G.st).some((x) => x.state === "fail" || x.stopped) || !!diagBlock()} @click=${() => { Object.entries(G.st).forEach(([id, x]) => { if (x.state === "fail" || x.stopped) G.sel.add(Number(id)); }); void diagStart(); }}>실패·중지된 것 다시 진단</button>
       ${run ? html`<button class="btn" ?disabled=${G.stopping} @click=${() => stopFlow("일괄 진단", diagInfo(), () => { G.stop = true; G.stopping = true; }, G.logs)}>${G.stopping ? "중지 중…" : "중지"}</button>` : nothing}
-      <span class="note" role="status">${G.phase === "idle" && !G.watching.size ? `표시 ${list.length}건` : `진단 완료 ${c("done")} · 실패 ${c("fail")} · 진행 중 ${c("run")}`}</span>
+      <span class="note" role="status">${G.phase === "idle" && !G.watching.size ? `표시 ${list.length}건` : `끝남 ${c.done} · 다시 해야 함 ${c.fail} · 하는 중 ${c.busy} · 안 함 ${c.skip}`}</span>
     </div>
     ${G.watching.size && !run ? html`<div class="callout al-in" role="status" style="margin-top:10px">창이 닫혀 쉬고 있던 진단 ${G.watching.size}건을 이어서 돌리고 있습니다.</div>` : nothing}
     ${G.logs.length ? logBox(G.logs, "진단 진행 로그") : nothing}
@@ -364,15 +369,15 @@ async function diagStart(): Promise<void> {
     else for (const { i } of wait) { G.st[i.record_file_id] = { state: "skip", stopped: true, msg: "반영 학기 확인 — 시작하지 않음" }; addLog(G.logs, `${label(i)} 시작하지 않음(반영 학기 확인 — 학생 화면에서 다시 올릴 수 있습니다)`, "w"); }
   }
   G.phase = "end"; G.stopping = false;
-  const c = (s: DgState) => Object.values(G.st).filter((x) => x.state === s).length, skN = c("skip");
-  addLog(G.logs, `전체 종료 — 완료 ${c("done")} · 실패 ${c("fail")}`, c("fail") ? "w" : "o");
+  const c = tally(), off = c.off ? ` 다른 학기에도 다시 해야 할 학생이 ${c.off}명 있습니다.` : "";
+  addLog(G.logs, `전체 종료 — 끝남 ${c.done} · 다시 해야 함 ${c.fail}`, c.fail ? "w" : "o");
   L.data = null; // 생기부 목록(받아 둔 것)을 다음에 열 때 새로 읽게 — 새 점수가 '진단 전'으로 남지 않도록(항목 116 묶음 5)
   flow.redraw();
-  if (G.stop) await notice("진단 중지", `진단을 중지했습니다. 완료 ${c("done")}명 · ${skN}명 중지됨 · 실패 ${c("fail")}명. 목록은 그대로 남아 있습니다. 중지된 건은 다시 고르거나 "실패·중지된 것 다시 진단"으로 이어서 진행할 수 있습니다.`);
-  else if (!c("fail")) {
-    await notice("진단 끝", `진단이 모두 끝났습니다. (${c("done")}명 완료) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다. 결과는 학생 화면 또는 학생 목록에서 볼 수 있습니다.`);
+  if (G.stop) await notice("진단 중지", `진단을 중지했습니다. 끝남 ${c.done}명 · 다시 해야 함 ${c.fail}명 · 중지됨 ${c.skip}명.${off} 목록은 그대로 남아 있습니다. 중지된 건은 다시 고르거나 "실패·중지된 것 다시 진단"으로 이어서 진행할 수 있습니다.`);
+  else if (!c.fail && !c.off) {
+    await notice("진단 끝", `진단이 모두 끝났습니다. (끝남 ${c.done}명) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다. 결과는 학생 화면 또는 학생 목록에서 볼 수 있습니다.`);
     Object.assign(G, { st: {}, logs: [], phase: "idle", loaded: false }); G.sel.clear();
-  } else await notice("진단 끝", `진단이 끝났습니다. 완료 ${c("done")}명 · 실패 ${c("fail")}명. 실패한 건이 목록에 남아 있습니다. "실패·중지된 것 다시 진단"을 눌러 주세요.`);
+  } else await notice("진단 끝", `진단이 끝났습니다. 끝남 ${c.done}명 · 다시 해야 함 ${c.fail}명.${off} 다시 해야 할 학생은 목록에 남아 있습니다. "실패·중지된 것 다시 진단"을 눌러 주세요.`);
   flow.redraw();
 }
 

@@ -85,7 +85,7 @@ export default [
         where l.workspace_id = ${ws} and l.course_id = ${cid} and l.target = any(${targets})
           and (${termId}::bigint is null or l.term_id = ${termId} or l.term_id is null)
           and (${S}::bigint is null or l.session_id = ${S}) and (${K}::bigint is null or l.class_id = ${K}) and (${st}::uuid is null or l.student_id = ${st}::uuid)
-          ${curAt ? tx`and (l.at, l.id) < (${curAt}::timestamptz, ${curId}::bigint)` : tx``}
+          ${curAt ? tx`and (l.at, l.id) < (${curAt}::text::timestamptz, ${curId}::bigint)` : tx``}
         order by l.at desc, l.id desc limit ${limit + 1}` : [];
       // 반 이동 내역(core.audit_log): 반편성 기록을 보는 경우만(회차·반을 고른 조회에는 없음)
       const audits: Record<string, unknown>[] = targets.includes("roster") && S == null && K == null ? await tx`
@@ -97,7 +97,7 @@ export default [
           and jsonb_typeof(a.detail->'changes') = 'object' and a.detail->'changes' <> '{}'::jsonb and a.detail->>'course_id' = ${String(cid)}
           and (${st}::text is null or a.detail->>'student_id' = ${st}::text)
           ${ready ? tx`and not exists (select 1 from class.change_log c where c.target = 'roster' and c.course_id = ${cid} and c.student_id::text = a.detail->>'student_id' and c.at = a.at)` : tx``}
-          ${curAt ? tx`and (a.at, -a.id) < (${curAt}::timestamptz, ${curId}::bigint)` : tx``}
+          ${curAt ? tx`and (a.at, -a.id) < (${curAt}::text::timestamptz, ${curId}::bigint)` : tx``}
         order by a.at desc, a.id asc limit ${limit + 1}` : []; // JS 정렬(번호 -a.id 큰 것 먼저)·넘김 기준 (a.at, -a.id) 와 같은 방향(검수 중간-4)
       // 모의고사 빼기 · 다시 넣기(평가 학생 상세에서 누름): 성적·실전특강 열람이 있을 때. 옛 기록(학생 · 까닭 없음)은 학생 이름 · 까닭 없이 보인다
       const skips: Record<string, unknown>[] = sw && S == null && K == null && (screen == null || SKIP_SCREENS.includes(screen)) ? await tx`
@@ -108,7 +108,7 @@ export default [
         where a.workspace_id = ${ws} and a.area = 'scores_weekly' and a.action = ${SKIP_ACTION} and jsonb_typeof(a.detail) = 'object'
           and a.detail->>'term' in (select id::text from class.terms where course_id = ${cid} and (${termId}::bigint is null or id = ${termId}))
           and (${st}::text is null or a.detail->>'student_id' = ${st}::text)
-          ${curAt ? tx`and (a.at, -a.id) < (${curAt}::timestamptz, ${curId}::bigint)` : tx``}
+          ${curAt ? tx`and (a.at, -a.id) < (${curAt}::text::timestamptz, ${curId}::bigint)` : tx``}
         order by a.at desc, a.id asc limit ${limit + 1}` : [];
       const events: Record<string, unknown>[] = [...rows.map((r): Record<string, unknown> => ({ ...r, src: "c" })), ...audits.map((a): Record<string, unknown> => ({ ...a, id: -Number(a.id), src: "a" })),
         ...skips.map((a): Record<string, unknown> => ({ ...a, id: -Number(a.id), src: "k" }))]
@@ -190,7 +190,7 @@ export default [
       if (L.target === "roster") {
         const acc = await areaOpen(tx, me, ws, "class", "editor");
         const val = f === "class_id" || f === "homeroom_staff_id" ? ((L.before as { id?: unknown } | null)?.id ?? null) : L.before;
-        const r = await rosterWrite(tx, ws, me, acc, { course_id: L.course_id, student_id: L.student_id, field: f, value: val }, "undo") as Record<string, unknown>;
+        const r = await rosterWrite(tx, ws, me, acc, { course_id: L.course_id, term_id: L.term_id, student_id: L.student_id, field: f, value: val }, "undo") as Record<string, unknown>;
         const [lid] = await tx`select max(id)::int as id from class.change_log where course_id = ${L.course_id} and student_id = ${L.student_id} and target = 'roster' and kind = 'undo'`;
         return { ok: true, target: "roster", field: f, value: r.value ?? null, ver: r.ver, scores: r.scores, log_id: lid?.id ?? null };
       }

@@ -16,6 +16,7 @@ interface List {
   course: string; ver: number; class_id: number | null; status: string;
   classes: { id: number; name: string; active: boolean }[]; moves: Move[]; fixes: [number, number][]; periods: Period[];
   /** 담당 선생님의 맡은 반 — null 이면 묻지 않음 */ own?: number[] | null;
+  /** 반도 이력도 없는 학생: 들어온 날을 물을 학기의 시작일(null 이면 묻지 않음) */ join?: string | null;
 }
 interface Conflict { conflict?: boolean }
 
@@ -32,10 +33,10 @@ export function classOk(own: number[] | null | undefined, id: number, name: stri
 }
 
 /** 창을 연다. to = 옮길 반을 미리 고름(반편성 표의 반 고르기). onDone = 저장한 뒤 바깥 화면 다시 읽기 */
-export function openMoveDialog(o: { course_id: number; student_id: string; name: string; to?: number | null; tab?: "move" | "pause"; onDone: () => void }): void {
+export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '자기 반'을 이 학기 것으로 본다 */ term_id?: number | null; student_id: string; name: string; to?: number | null; tab?: "move" | "pause"; onDone: () => void }): void {
   let L: List | null = null, err = "", busy = false;
   let tab: "move" | "pause" = o.tab ?? "move";
-  const mv = { to: o.to == null ? "" : String(o.to), date: today(), kind: "", note: "" };
+  const mv = { to: o.to == null ? "" : String(o.to), date: today(), kind: "", note: "", /** 첫 반: 이 학기 처음부터 */ start: false };
   const np = { start: today(), end: "", note: "" };
   /** 고치는 중인 휴회(줄 번호 → 칸) */
   let ed: { id: number; start: string; end: string; note: string } | null = null;
@@ -46,7 +47,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
   let redrawRef = () => {};
   const cname = (id: number | null) => (id == null ? "반 없음" : L?.classes.find((c) => c.id === id)?.name ?? "(삭제한 반)");
   const load = async () => {
-    try { L = await api<List>("classHistory", { course_id: o.course_id, student_id: o.student_id }); err = ""; } catch (e) { err = errMsg(e); }
+    try { L = await api<List>("classHistory", { course_id: o.course_id, term_id: o.term_id || undefined, student_id: o.student_id }); err = ""; } catch (e) { err = errMsg(e); }
     redrawRef();
   };
   /** 저장 하나: 충돌이면 새로 읽고 알림, 성공이면 새로 읽고 바깥도 */
@@ -54,7 +55,7 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     if (!L || busy) return false;
     busy = true; redrawRef();
     try {
-      const r = await api<T>(action, { course_id: o.course_id, student_id: o.student_id, from_ver: L.ver, ...body });
+      const r = await api<T>(action, { course_id: o.course_id, term_id: o.term_id || undefined, student_id: o.student_id, from_ver: L.ver, ...body });
       if (r.conflict) { toast("그사이 다른 분이 이 학생의 반 · 휴회를 바꿨습니다. 다시 불러왔으니 확인한 뒤 다시 하세요.", "bad"); await load(); return false; }
       toast(okMsg, "ok"); o.onDone(); await load(); return true;
     } catch (e) { toast(errMsg(e), "bad"); return false; } finally { busy = false; redrawRef(); }
@@ -84,6 +85,15 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     const first = l.class_id == null;
     const opts = l.classes.filter((c) => c.active && c.id !== l.class_id);
     const fx = fixable(l);
+    if (first && l.join) return html`<div class="form" data-testid="move-form">
+      <label class="fld full"><span>넣을 반</span><select aria-label="넣을 반" .value=${live(mv.to)} @change=${(e: Event) => { mv.to = (e.target as HTMLSelectElement).value; redrawRef(); }}>
+        <option value="" ?selected=${!mv.to}>고르세요</option>${opts.map((c) => html`<option value=${String(c.id)} ?selected=${mv.to === String(c.id)}>${c.name}</option>`)}</select></label>
+      <div class="fld full" role="radiogroup" aria-label="언제부터 이 반입니까?"><span>언제부터 이 반입니까?</span>
+        <label class="chk"><input type="radio" name="join-from" .checked=${live(mv.start)} @change=${() => { mv.start = true; redrawRef(); }}>이 학기 처음부터</label>
+        <label class="chk"><input type="radio" name="join-from" .checked=${live(!mv.start)} @change=${() => { mv.start = false; redrawRef(); }}>이 날부터</label></div>
+      ${mv.start ? nothing : html`<label class="fld"><span>들어온 날</span><input type="date" aria-label="들어온 날" min=${l.join} max=${today()} .value=${live(mv.date)} @input=${(e: Event) => { mv.date = (e.target as HTMLInputElement).value; }}></label>
+      <label class="fld"><span>메모(선택)</span><input aria-label="들어온 날 메모" aria-invalid=${LG.bad("move")} .value=${live(mv.note)} @input=${(e: Event) => { mv.note = (e.target as HTMLInputElement).value; LG.input("move", mv.note, redrawRef); }}>${LG.why("move")}</label>`}
+      <p class="note full">${mv.start ? "이 학기의 지난 수업도 이 반에서 들은 것으로 셉니다." : "들어온 날 전의 수업은 이 학생의 점수에 넣지 않습니다."}</p></div>`;
     return html`<div class="form" data-testid="move-form">
       <label class="fld"><span>옮길 반</span><select aria-label="옮길 반" .value=${live(mv.to)} @change=${(e: Event) => { mv.to = (e.target as HTMLSelectElement).value; redrawRef(); }}>
         <option value="" ?selected=${!mv.to}>고르세요</option>${opts.map((c) => html`<option value=${String(c.id)} ?selected=${mv.to === String(c.id)}>${c.name}</option>`)}</select></label>
@@ -102,12 +112,18 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
   };
   const doMove = async (close: () => void) => {
     if (!L) return;
-    if (!mv.to) return void toast("옮길 반을 고르세요.", "bad");
-    if (!mv.date) return void toast("옮긴 날을 넣으세요.", "bad");
+    const join = L.class_id == null && !!L.join, start = join && mv.start;
+    if (!mv.to) return void toast(join ? "넣을 반을 고르세요." : "옮길 반을 고르세요.", "bad");
+    if (join && !start && !mv.date) return void toast("들어온 날을 넣으세요.", "bad");
+    if (!start && !mv.date) return void toast("옮긴 날을 넣으세요.", "bad");
     if (L.class_id != null && !mv.kind) return void toast("까닭(승급 · 하락 · 기타)을 고르세요.", "bad");
-    if (LG.stop("move")) return;
+    if (!start && LG.stop("move")) return;
     // 맡지 않은 반이면 먼저 묻는다(취소하면 창은 쓴 채로 남음). 다른 선생님 반의 학생은 어차피 서버가 막으므로 묻지 않는다
     if (!notMine(L.own, L.class_id, "") && !(await classOk(L.own, Number(mv.to), cname(Number(mv.to)), o.name))) return;
+    if (join) { // 첫 반: 반편성 표의 칸 저장과 같은 길. 처음부터면 날짜를 보내지 않는다(이력 줄 없음)
+      if (await send("rosterSave", { field: "class_id", value: Number(mv.to), from: null, ...(start ? {} : { joined_on: mv.date, note: mv.note.trim() }) }, `${cname(Number(mv.to))}에 넣었습니다.`)) close();
+      return;
+    }
     if (await send("classMove", { to_class: Number(mv.to), on_date: mv.date, kind: mv.kind || "기타", note: mv.note.trim() }, `${josa(cname(Number(mv.to)), "으로")} 옮겼습니다.`)) close();
   };
 
@@ -162,10 +178,10 @@ export function openMoveDialog(o: { course_id: number; student_id: string; name:
     const open = l.periods.at(-1)?.end === null;
     return html`<div class="db" data-testid="move-dlg"><p style="margin:0 0 8px"><b>${o.name}</b></p>${card(l)}
       <div class="seg" role="tablist" aria-label="반 · 휴회" style="margin-bottom:10px;max-width:320px">${t("move", "반 옮기기")}${t("pause", "휴회 · 복귀")}</div>
-      ${tab === "move" ? (left ? html`<p class="note">그만둔 학생입니다. 반편성 표에서 다시 수강으로 바꾼 뒤 옮기세요.</p>` : moveTab(l)) : pauseTab(l)}
+      ${tab === "move" ? (left && !(l.class_id == null && l.join) ? html`<p class="note">그만둔 학생입니다. 반편성 표에서 다시 수강으로 바꾼 뒤 옮기세요.</p>` : moveTab(l)) : pauseTab(l)}
       <details style="margin-top:12px"><summary>반 이동 기록 ${l.moves.length}줄</summary>${history(l)}</details></div>
       <div class="df"><div class="sp"></div><button class="btn" @click=${cancel}>닫기</button>
-        ${left ? nothing : tab === "move" ? html`<button class="btn pri" ?disabled=${busy} @click=${() => doMove(close)}>${busy ? "저장 중…" : "옮기기"}</button>`
+        ${left && !(tab === "move" && l.class_id == null && l.join) ? nothing : tab === "move" ? html`<button class="btn pri" ?disabled=${busy} @click=${() => doMove(close)}>${busy ? "저장 중…" : l.class_id == null && l.join ? "넣기" : "옮기기"}</button>`
           : open ? nothing : html`<button class="btn pri" ?disabled=${busy} @click=${doPause}>${busy ? "넣는 중…" : "휴회 넣기"}</button>`}</div>`;
   }, { size: "m", dirty, leave: savingLeave(() => busy), lock: () => busy, onClose: LG.clear });
   void load();

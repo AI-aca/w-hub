@@ -11,20 +11,25 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
-import { mustOwn, same, teacherScope } from "../../lib/class_change.ts";
+import { logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 import { fail, numIn, str, strIn, uuidIn } from "../../lib/util.ts";
 import { guideTexts } from "../../lib/send_guide.ts";
 import { sendsOf } from "./syllabus.ts";
 import type { Tx } from "../../lib/db.ts";
 import { type MockData, mocksLoad, type TermMock, termMocks } from "../../lib/class_mock.ts";
-import { periodsReady, termPeriods } from "../../lib/report_periods.ts";
+import { K_MAX, periodsReady, termPeriods } from "../../lib/report_periods.ts";
 import { termUsed } from "../../lib/weekly_rules_used.ts";
 import { type Adm, admission, type Cut, cutBySchool, gapOf, pvOf, SCHOOL_NAMES, SCHOOLS, schoolInRow, schoolOf } from "../../lib/weekly_admit.ts";
 import { mean, type Row, type Trend } from "../../lib/weekly_eval.ts";
 import { actionPlan, f1, mockTable, type Stats, strengths, vsAvg, vsCut } from "../../lib/weekly_report.ts";
+import { round1 } from "../../lib/round1.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { EV } from "../../lib/class_words.ts";
 import { examWorld } from "../weekly/dashboard.ts";
+import { badTook } from "../../lib/exam_calc.ts";
+import { badRounds, chartFull, fullIn, noneOf } from "../../lib/report_calc.ts";
+import { fullShort, fullWord } from "../../lib/mock_full.ts";
+import { mustReport, setOf } from "../../lib/report_range.ts";
 
 /** 리포트 기간 설정 화면 자료: 기간(저장본, 없으면 3회씩 기본 — saved false) · 학기 회차 · 11월 진단에 고를 수 있는 시험 */
 async function periodsView(tx: Tx, ws: string, termId: number) {
@@ -57,6 +62,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       if (!(await periodsReady(tx))) fail("리포트에 넣는 모의고사를 저장할 곳이 아직 준비되지 않았습니다.");
       if (!Array.isArray(body.periods) || body.periods.length > 10) fail("리포트 목록이 올바르지 않습니다.");
+      await tx`select pg_advisory_xact_lock(hashtext(${`report-sets|${t.course_id}`}))`; // 새 리포트 번호와 부딪치지 않게(weekly/report_set.ts 와 같은 자물쇠)
       await tx`select pg_advisory_xact_lock(hashtext(${`report-periods|${t.id}`}))`;
       const cur = await tx`select no::int as no, name, mock_ids::bigint[] as ids, ver::int as ver from class.report_periods where term_id = ${t.id} order by no`;
       const key = (a: { no: unknown; ver: unknown }[]) => a.map((x) => `${Number(x.no)}:${Number(x.ver)}`).sort().join(",");
@@ -82,6 +88,9 @@ export default [
         return { no, name, ids: ids.sort((a, b) => a - b) };
       });
       const had = new Map(cur.map((x) => [x.no as number, x]));
+      // 옛 화면이 새로 넣는 번호가 [리포트 만들기]에서 이미 내준 번호면 새 리포트에 가려진다 — 쓰지 않고 알린다
+      const [{ last }] = await tx`select report_last_no::int as last from class.terms where id = ${t.id}`;
+      if (next.some((p) => p.no > 0 && p.no <= last && !had.has(p.no))) fail("리포트는 이제 학생 리포트의 [리포트 만들기]에서 만듭니다. 화면을 새로 고친 뒤 다시 해 주세요.");
       for (const x of cur) if (!next.some((p) => p.no === x.no)) await tx`delete from class.report_periods where term_id = ${t.id} and no = ${x.no}`;
       for (const p of next) {
         const h = had.get(p.no);
@@ -102,8 +111,8 @@ export default [
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
       const k = numIn(body.k, "차수", 0);
-      const plans = await tx`select student_id::text as student_id, line, title, academy, home, goal, ver from class.report_plans
-                             where term_id = ${t.id} and k = ${k} order by student_id, line`;
+      const plans = await tx`select student_id::text as student_id, line, title, academy, home, goal, ver from class.report_plans p
+                             where term_id = ${t.id} and k = ${k} and not exists (select 1 from class.report_sets s where s.term_id = p.term_id and s.no = p.k and s.deleted_at is not null) order by student_id, line`;
       const g = await guideTexts(tx, t.course_id, t.id);
       return { ok: true, plans, guide: g.term || g.course, sends: (await sendsOf(tx, t.id, "report")).filter((s) => Number(s.k) === k) };
     },
@@ -117,7 +126,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       const sid = uuidIn(body.student_id, "학생");
       const k = numIn(body.k, "차수", 0), line = numIn(body.line, "줄");
-      if (k < 0 || k > 9) fail("차수가 올바르지 않습니다.");
+      if (k < 0 || k > K_MAX) fail("리포트 번호가 올바르지 않습니다.");
       if (line < 1 || line > 3) fail("실행 계획은 3줄까지입니다.");
       const [e] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!e) fail("이 과정의 학생이 아닙니다.");
@@ -125,6 +134,7 @@ export default [
       if (sc) mustOwn(e.class_id != null && sc.classes.has(e.class_id));
       const f = String(body.field ?? "") as PlanField;
       if (!(f in PLAN_FIELDS)) fail("제목 · 학원 · 가정 · 목표 칸만 고칠 수 있습니다.");
+      await mustReport(tx, t.id, k);
       await tx`select pg_advisory_xact_lock(hashtext(${`class-plan|${t.id}|${sid}|${k}|${line}`}))`;
       const [cur] = await tx`select title, academy, home, goal, ver from class.report_plans where term_id = ${t.id} and student_id = ${sid} and k = ${k} and line = ${line}`;
       const now = cur ? String(cur[f]) : "";
@@ -142,6 +152,7 @@ export default [
         await tx`insert into class.report_plans ${tx({ term_id: t.id, student_id: sid, k, line, [f]: val, updated_by: me.email })}`;
         ver = 1;
       }
+      await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "report", kind: "edit", field: `p${line}_${f}`, student_id: sid, ref_id: k, before: now, after: val, label: (await setOf(tx, t.id, k))?.name ?? `리포트 ${k}차` }]);
       await log(tx, me.email, "리포트 실행 계획 저장", { term_id: t.id, k, line, field: f }, ws, "scores_weekly");
       return { ok: true, ver, value: val };
     },
@@ -180,14 +191,13 @@ const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
 /** 11월 진단 리포트 자료(반 하나). ids = 기간 0 의 시험 번호 */
 export async function novData(tx: Tx, ws: string, t: { id: number; course_id: number }, classId: number, ids: number[],
-  tch: (sub: number) => string, saved: Map<string, string>) {
+  tch: (sub: number) => string, saved: Map<string, string>, o?: { /** 반을 보는 날 */ on: string; /** 시험 번호 → 이 회차를 뺀 학생 */ skip: Map<number, Set<string>>; /** 만들 때 정한 명단 */ keep?: Set<string> }) {
   const [term] = await tx`select starts_on::text as starts_on from class.terms where id = ${t.id}`;
-  const on = (term?.starts_on as string | null) ?? kstToday();
+  const on = o?.on ?? (term?.starts_on as string | null) ?? kstToday();
   const rows = ids.length
     ? await tx`select a.id::int as id, a.title, a.date::text as date, a.school_year::int as school_year, a.round::int as round, a.ver::int as ver
                from assess.assessments a
                where a.id = any(${ids}::bigint[]) and a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
-                 and not exists (select 1 from class.term_rounds m where m.term_id = ${t.id} and m.assessment_id = a.id)
                order by a.date nulls last, a.id`
     : [];
   const names = novNames(rows as unknown as { date: string | null; title: string }[]);
@@ -196,8 +206,8 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     id: 900000 + i, no: i + 1, assessment_id: x.id as number, title: x.title as string, school_year: x.school_year as number, round: x.round as number,
     date: (x.date as string | null) ?? null, mock_date: (x.date as string | null) ?? null, on_date: null, rank_basis: "course", ver: x.ver as number,
   }));
-  const mocks: MockData = (await mocksLoad(tx, list)).map((x) => ({ ...x, skip: new Set<string>() }));
-  const W = await examWorld(tx, t, mocks);
+  const mocks: MockData = (await mocksLoad(tx, list)).map((x) => ({ ...x, skip: o?.skip.get(x.m.assessment_id) ?? new Set<string>() }));
+  const W = await examWorld(tx, t, mocks, o?.keep);
   const R = list.map((x) => x.no), nameOf = (m: number) => names[m - 1] ?? `${m}회`;
   const head = { names: Object.fromEntries(R.map((m) => [m, nameOf(m)])), rounds: R, title: novTitle(names) };
   if (!R.length) return { ...head, reports: [], students: [], cut: {}, noCut: true, on };
@@ -237,6 +247,7 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const r = blank(s);
     for (const no of R) {
       const o = W.ofEval(no, r.student_id);
+      if (!o && badTook(W.statsOf(no), r.student_id)) r.raw[no] = {}; // 비율 오류: 성적표에 원점수만
       if (!o || o === "skip") continue;
       r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}) });
       r.raw[no] = {};
@@ -256,34 +267,36 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
     const v = took.map((r) => r.trend.find((x) => x.round === no)).filter((x): x is Trend => !!x);
     if (v.length) st.round[no] = { comp: mean(v.map((x) => x.comp))!, math: mean(nums(v.map((x) => x.math))), sci: mean(nums(v.map((x) => x.sci))) };
   }
-  const shorts = names.map((n) => n.replace(/^\d+월 /, "")), sumLabel = `${shorts.join("·").replace(/차·/g, "·")} 합계 (${200 * R.length})`;
+  const full = fullIn(W);
+  const shorts = names.map((n) => n.replace(/^\d+월 /, "")), sumLabel = `${shorts.join("·").replace(/차·/g, "·")} 합계 (${round1(R.reduce((p, m) => p + full(m), 0))})`;
   const clsSum = R.every((m) => st.round[m]) ? R.reduce((p, m) => p + st.round[m].comp, 0) : null;
   const dateOf = (m: number) => { const d = list[m - 1]?.date; return d ? md(d) : ""; };
   const reports: Record<string, unknown>[] = [];
   for (const r of took) {
     const pm = (f: "comp" | "math" | "sci") => mean(nums(r.trend.map((x) => x[f])));
     const pc = (f: "comp" | "math" | "sci") => mean(nums(r.trend.map((x) => st.round[x.round] ? st.round[x.round][f] : null)));
-    const miss = R.filter((m) => !r.trend.some((x) => x.round === m)).map(nameOf);
+    const none = R.filter((m) => !r.trend.some((x) => x.round === m)), off = none.filter((m) => mocks[m - 1].skip.has(r.student_id)).map(nameOf), err = none.filter((m) => badTook(W.statsOf(m), r.student_id)).map(nameOf), un = none.map(nameOf).filter((x) => !off.includes(x) && !err.includes(x)), miss = none.map(nameOf);
     const part = r.trend.filter((x) => x.part).map((x) => x.round);
     const sum = miss.length ? null : r.trend.reduce((p, x) => p + x.comp, 0);
     const g1 = schoolOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null;
     const grp = grpOfRow(r), rec = grp.find((g) => g.m != null && g.m >= 0) ?? [...grp].filter((g) => g.m != null).sort((a, b) => b.m! - a.m!)[0];
-    const sw = strengths(r, st, [], nameOf);
+    const sw = strengths(r, st, [], nameOf, undefined, undefined, undefined, full);
     const x = pm("comp"), y = pc("comp");
-    const plan = actionPlan(r, st, r.adm, [], r.hope1, tch, { rn: nameOf, keep: `${EV} 종합 ${f1(x)}점 이상 유지` });
-    const auto = novSummary(r.name, head.title, x, y, sw);
+    const plan = actionPlan(r, st, r.adm, [], r.hope1, tch, { rn: nameOf, full, keep: `${EV} 종합 ${f1(x)}점 이상 유지` });
+    const auto = novSummary(r.name, head.title, x, y, sw, fullWord(r.trend.map((t) => t.round), full, nameOf), !!o);
     reports.push({
       student_id: r.student_id, name: r.name, n: took.length, hope1: r.hope1, hope2: r.hope2,
       summary: { text: saved.get(r.student_id) ?? auto, auto, saved: saved.has(r.student_id) },
       kpi: [
-        { l: `${EV} 환산 총점 (200)`, v: x, c: y, part }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part },
+        { l: `${EV} 환산 총점 (${fullShort(r.trend.map((t) => t.round), full)})`, v: x, c: y, part }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part },
         { l: `${EV} 과학 (100 환산)`, v: pm("sci"), c: pc("sci"), part }, { l: sumLabel, v: sum, c: clsSum, sum: true },
       ],
-      miss, missNote: miss.length ? `${miss.join(" · ")} ${EV}를 보지 않아 평균은 본 회차만으로 냈고, 합계는 비워 두었습니다.` : "",
+      miss, missNote: miss.length ? `${[un.length ? `${un.join(" · ")} ${EV}를 보지 않아` : "", off.length ? `${off.join(" · ")} ${EV}는 이 학생 셈에서 빼 두어` : "", err.length ? `${err.join(" · ")} ${EV}는 환산 비율이 잘못돼(비율 오류) 환산 점수를 내지 않아` : ""].filter(Boolean).join(", ")} 평균은 본 회차만으로 냈고, 합계는 비워 두었습니다.` : "",
       chart: {
         rounds: R, from: R[0], to: R[R.length - 1], me: r.trend.map((t) => ({ round: t.round, comp: t.comp })),
         avg: R.filter((m) => st.round[m]).map((m) => ({ round: m, comp: st.round[m].comp })),
         cut: g1 != null ? R.filter((m) => cut[m] && cut[m][g1] != null).map((m) => ({ round: m, value: cut[m][g1] as number })) : [],
+        ...chartFull(W, R),
       },
       chartNote: novChartNote(r.trend, st, nameOf, h1, r.hope1),
       good: sw.good.map((s) => s.t), bad: sw.bad.map((s) => s.t),
@@ -294,16 +307,16 @@ export async function novData(tx: Tx, ws: string, t: { id: number; course_id: nu
   }
   return {
     ...head, on, cut, noCut, groups: SCHOOL_NAMES, schools: SCHOOLS, st: { round: st.round, sum: clsSum },
-    students: rs.map((r) => ({ student_id: r.student_id, name: r.name, has: r.trend.length > 0 })), reports,
+    students: rs.map((r) => ({ student_id: r.student_id, name: r.name, has: r.trend.length > 0, ...noneOf(W, R, r.student_id, r.trend.length > 0) })), reports, ...badRounds(W, R, nameOf),
   };
 }
 
 /** 총평 자동 문안(사이트 11월 진단 글 꼴) */
-function novSummary(name: string, title: string, x: number | null, y: number | null, sw: { good: { s: string }[]; bad: { s: string; g?: string }[] }) {
-  let s = `${name} 학생은 새학기 전 ${title} ${EV}에서 ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 ${vsAvg(x, y)}. `;
+function novSummary(name: string, title: string, x: number | null, y: number | null, sw: { good: { s: string }[]; bad: { s: string; g?: string }[] }, full: string, made = false) {
+  let s = `${name} 학생은 ${made ? "" : "새학기 전 "}${title} ${EV}에서 ${EV} 종합 평균 ${f1(x)}점(${full})으로 ${vsAvg(x, y)}. `;
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
-  s += `새학기 첫 리포트까지 ${sw.bad[0]?.g ?? "지금의 흐름을 유지하는 것"}이 목표입니다.`;
+  s += `${made ? "다음" : "새학기 첫"} 리포트까지 ${sw.bad[0]?.g ?? "지금의 흐름을 유지하는 것"}이 목표입니다.`;
   return s;
 }
 

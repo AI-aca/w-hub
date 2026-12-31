@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { asksBeforeLeave, leavesQuietly, moveAsk } from "./leave_kit";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 
@@ -163,7 +164,6 @@ test("권한이 빠진 뒤 저장(403): 거절된 값이 칸에 남지 않고 �
 // #163 검수 M1·L3 · 항목 170(총괄 msg_a4987f725cdb): AI 지시문은 표의 [고치기]로 여는 창에서 고친다. 창이 열려 있는 동안 주소가 바뀌면 먼저 묻는다
 //   ([머무르기] = 글 그대로 · [버리고 옮기기] = 그 화면으로). 창을 닫을 때도 묻는다. 지시문 받기가 늦게 오는 동안 다른 설정으로 옮기면 늦은 앞 응답은 버린다
 const firstEdit = (page: Page) => page.getByRole("table", { name: "AI 지시문 목록" }).getByRole("button").first();
-const moveAsk = (page: Page) => page.getByRole("dialog", { name: "화면을 옮길까요?" });
 test("고친 지시문을 두고 주소를 바꾸면 먼저 물음 · 창을 닫을 때도 물음 · 늦게 온 앞 지시문은 버림", async ({ page }) => {
   await open(page, "st-ad@test.kr");
   await firstEdit(page).click();
@@ -279,6 +279,41 @@ test("바꿔 적은 기록 칸을 건너 두 칸 뒤로 가도 물음 · 머무�
   await expect(page).toHaveURL(/#\/weiz\/essay(\?.*)?$/);
   await page.goForward();
   await expect(page).toHaveURL(/#\/weiz\/home(\?.*)?$/);
+});
+
+test("목표 점수 · 구간 기준: 고친 값을 두고 옮김 · 로그아웃 · 새로 고침은 먼저 물음 · 버리면 처음 값 · 저장한 뒤에는 묻지 않음", async ({ page }) => {
+  await open(page, "st-ad@test.kr");
+  const sc = scCard(page), goal = sc.getByLabel("목표 점수"), was = await goal.inputValue();
+  await goal.fill("321");
+  await asksBeforeLeave(page, { msg: "저장하지 않은 목표 점수 · 구간 기준이 있습니다.", away: "#/weiz/essay", kept: () => expect(goal).toHaveValue("321") });
+  await page.evaluate(() => { location.hash = "#/weiz/essay"; });
+  await moveAsk(page).getByRole("button", { name: "버리고 옮기기" }).click();
+  await expect(page).toHaveURL(/#\/weiz\/essay(\?.*)?$/);
+  await page.goBack();
+  await expect(goal).toHaveValue(was);
+  await sc.getByLabel("1번째 구간 문구").fill("가상 새 문구");
+  await sc.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
+  await leavesQuietly(page, "#/weiz/essay");
+});
+
+test("학생에게 보낼 문자 글: 고친 글을 두고 옮김 · 로그아웃 · 새로 고침은 먼저 물음 · 저장을 보낸 직후 옮기면 답을 기다려 옮기고 묻지 않음", async ({ page }) => {
+  await open(page, "st-ad@test.kr", "/#/weiz/apply/settings");
+  const c = smsCard(page), ta = page.getByRole("textbox", { name: "학생에게 보낼 문자 글" });
+  await ta.fill("가상 저장 전 안내");
+  await asksBeforeLeave(page, { msg: "저장하지 않은 학생에게 보낼 문자 글이 있습니다.", away: "#/weiz/essay", kept: () => expect(ta).toHaveValue("가상 저장 전 안내") });
+  await page.route("**/api", async (r) => {
+    if ((r.request().postDataJSON() as J | null)?.action === "admSmsNoticeSave") await new Promise((x) => setTimeout(x, 1500));
+    await r.continue();
+  });
+  await c.getByRole("button", { name: "저장", exact: true }).click();
+  await page.evaluate(() => { location.hash = "#/weiz/essay"; });
+  await expect(page.getByRole("dialog", { name: "저장하는 중입니다…" })).toBeVisible();
+  await expect(page).toHaveURL(/#\/weiz\/essay(\?.*)?$/);
+  await expect(moveAsk(page)).toHaveCount(0);
+  await page.unroute("**/api");
+  expect((await db`select value from core.settings where key = 'admission_sms_notice'`)[0].value).toBe("가상 저장 전 안내");
+  await leavesQuietly(page, "#/weiz/apply/settings");
 });
 
 test("넓은(1440px)·좁은(390px) 화면: 설정 넷(생기부·자소서·면접·지원·합격)이 기준 위반 0건 · 가로로 넘치지 않음", async ({ page }) => {

@@ -12,7 +12,7 @@ import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { L, label, type Row, sch, shownIn } from "./state";
-import { waiting } from "./work";
+import { refBlank, refOff, waiting } from "./work";
 import { classCounts, compareForeign, foPt, foTarget, foTie, TIE, tieTitle } from "./fowords";
 import { passOpen } from "./sciwords";
 import { iqCols } from "./iqlist";
@@ -75,11 +75,11 @@ export function foChips(view: "diag" | "sci"): QChip<Row>[] {
     { key: "alert", label: "주의", test: (r) => scored(r) && r.alert === true, tone: "bad", title: "영어 B 이하 또는 국어·사회 B 이하" }, // 설명은 알약 줄 밖(올렸을 때) — 총괄 msg_6c7ae424412a 마
     nt,
   ] : [
-    { key: "p1", label: "서류 전형 합격", test: (r) => r.result_1st === "합", tone: "ok" },
-    { key: "pf", label: "최종 합격", test: (r) => r.result_final === "합", tone: "ok" },
-    { key: "fail", label: "불합격", test: (r) => r.result_1st === "불" || r.result_2nd === "불" || r.result_final === "불", tone: "bad", title: "서류 전형·최종 합격 중 하나가 불(옮겨 온 자료의 2차 불 포함 — 그때 최종 칸은 잠김)" },
+    { key: "p1", label: "서류 전형 합격", test: (r) => !refOff(r) && r.result_1st === "합", tone: "ok" },
+    { key: "pf", label: "최종 합격", test: (r) => !refOff(r) && r.result_final === "합", tone: "ok" },
+    { key: "fail", label: "불합격", test: (r) => !refOff(r) && (r.result_1st === "불" || r.result_2nd === "불" || r.result_final === "불"), tone: "bad", title: "서류 전형·최종 합격 중 하나가 불(옮겨 온 자료의 2차 불 포함 — 그때 최종 칸은 잠김)" },
     // 홈 할 일 '지원·합격 · 합불 미입력'과 같은 판정(lib admission_sci passOpen, 주소 f=nr)
-    { key: "nr", label: "결과 안 넣은 학생", test: (r) => passOpen(r, foTarget(r.target_school), true), tone: "warn", title: "지원학교가 있는데 최종 결과가 아직 없는 학생('발표 전' 포함)" },
+    { key: "nr", label: "결과 안 넣은 학생", test: (r) => !refOff(r) && passOpen(r, foTarget(r.target_school), true), tone: "warn", title: "지원학교가 있는데 최종 결과가 아직 없는 학생('발표 전' 포함)" },
     nt,
   ];
 }
@@ -126,10 +126,10 @@ export function foIqCols(app: App): Col<Row>[] {
   return [...base.slice(0, at),
     { key: "cg", label: "학급", value: (r) => r.class_group || "~", cell: classCell },
     { key: "tn", label: "담당 선생님", value: (r) => r.teacher_name ?? "", cell: (r) => one(r.teacher_name || html`<span class="note">미정</span>`) },
-    { key: "asg", label: "공통과제 답", value: (r) => (asgOf(r)?.generated ? asgOf(r)!.answered : -1), cell: (r) => asgCell(app, r, "n") },
-    { key: "asgo", label: "공통과제 보기", act: true, value: (r) => (asgOf(r)?.generated ? 1 : 0), cell: (r) => asgCell(app, r, "go") },
+    refBlank({ key: "asg", label: "공통과제 답", value: (r) => (asgOf(r)?.generated ? asgOf(r)!.answered : null), cell: (r) => asgCell(app, r, "n") }),
+    refBlank({ key: "asgo", label: "공통과제 보기", act: true, value: (r) => (asgOf(r)?.generated ? 1 : 0), cell: (r) => asgCell(app, r, "go") }),
     ...base.slice(at)];
 }
 /** [면접] 빠른 거름 칩에 더하는 공통과제 칩(답을 쓴 학생) */
-export const asgChip: QChip<Row> = { key: "asg", label: "공통과제 답 있음", test: (r) => (asgOf(r)?.answered ?? 0) > 0 };
+export const asgChip: QChip<Row> = { key: "asg", label: "공통과제 답 있음", test: (r) => !refOff(r) && (asgOf(r)?.answered ?? 0) > 0 };
 

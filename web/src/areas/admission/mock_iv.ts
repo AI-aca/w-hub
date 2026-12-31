@@ -13,6 +13,8 @@ import { sendKeys } from "../../shared/core/resend";
 import { admHref, withQ } from "../../shared/core/route";
 import { ask, errMsg, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { moreNote, typedMore } from "../../shared/ui/typed_more";
+import { guardLeave } from "../../shared/ui/dialog";
+import { saveWait } from "../../shared/ui/leave_wait";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -28,7 +30,7 @@ import { KIND_KO } from "./essayschools";
 
 interface Day { id: number; school_year: number; day_date: string; category: string; start_time: string; end_time: string; slot_minutes: number; breaks: string[]; interviewers: string[]; ver: number; times: string[] }
 interface Slot { id: number; day_id: number; slot_time: string; interviewer: string; student_id: string; round: number; ver: number }
-interface Stu { id: string; name: string; name_no: number; same_tag?: string; hidden: boolean; target_school: string; /** 옛 서버의 답(same_tag 가 없을 때)에서만 쓴다: 이름 · 번호가 같은 학생이 또 있을 때 현재 학교 · 센터 */ who?: string; other_center?: boolean; /** 작업공간 A: 영재학교 · 과학고 지원학교가 둘 다 없음(두 탭 모두에 나옴) */ undecided?: boolean }
+interface Stu { id: string; name: string; name_no: number; same_tag?: string; hidden: boolean; target_school: string; /** 참고용 학생(작업공간 B) — 새로 넣지 않음, 이미 든 칸은 그대로 보임 */ ref?: boolean; /** 옛 서버의 답(same_tag 가 없을 때)에서만 쓴다: 이름 · 번호가 같은 학생이 또 있을 때 현재 학교 · 센터 */ who?: string; other_center?: boolean; /** 작업공간 A: 영재학교 · 과학고 지원학교가 둘 다 없음(두 탭 모두에 나옴) */ undecided?: boolean }
 interface Resp { school_year: number; /** 서버가 돌려준 구분: 'gifted' 영재학교 · '' 과학고(작업공간 B 는 늘 '') */ kind: "" | "gifted"; days: Day[]; slots: Slot[]; students: Stu[]; schools: { school_name: string; actual_date: string; ver: number }[]; school_names: string[]; warnings: string[]; warn_cells: number[] }
 
 // loadingYear = 불러오는 중인 학년도("" = 없음) · seq = 요청 번호(학년도를 바꾸면 앞 요청을 기다리지 않고, 늦게 온 앞 응답은 버림 — 검수 Es150 과 같은 꼴)
@@ -36,6 +38,10 @@ interface Resp { school_year: number; /** 서버가 돌려준 구분: 'gifted' �
 const M = { ws: "", errY: "", errK: "" as Kind, loadingKind: "" as Kind, data: null as Resp | null, err: "", loadingYear: "", seq: 0, st: "" as SaveSt, msg: "", busy: false };
 /** 실제 면접일 칸에 친(고른) 값이 저장된 값과 다른 동안: '학년도|학교' → 칸 값. 이 동안 칸 옆에 [저장](#216 확인 — 달력에서 고르면 칸을 떠나기 전까지 저장되지 않으므로) */
 const ivEdit = new Map<string, string>();
+/** 고르고 아직 저장하지 않은 면접일이 있거나 칸을 보내는 중이면, 옮기거나 창을 닫거나 로그아웃할 때 공용 물음(보내는 중이면 답을 기다린다) */
+const SW = saveWait();
+guardLeave({ dirty: () => ivEdit.size > 0, leaves: (old, now) => old.split("?")[0] !== now.split("?")[0], discard: () => { ivEdit.clear(); SW.drop(); }, saving: SW.now,
+  msg: () => `저장하지 않은 실제 면접일이 있습니다: ${[...ivEdit.keys()].map((k) => k.slice(k.indexOf("|") + 1)).join(" · ")}. 옮기면 고른 날짜가 없어집니다.` });
 /** 다시 보내기 열쇠(항목 128, shared/core/resend) */
 const KEYS = sendKeys();
 /** 학년도 = 왼쪽 '입시 학년도'(화면 안 고르기 없음, 항목 117 E5) */
@@ -66,7 +72,9 @@ async function load(app: App): Promise<void> {
 const SENT = { at: "", v: "" };
 async function run(app: App, fn: () => Promise<unknown>, ok: string, del = false): Promise<boolean> {
   M.busy = true; M.st = "saving"; M.msg = ""; app.redraw();
-  try { await fn(); M.st = "saved"; M.msg = ok; return true; } catch (e) {
+  const done = SW.start();
+  try { await fn(); done(true); M.st = "saved"; M.msg = ok; return true; } catch (e) {
+    done(false);
     M.st = del && refused(e) ? "" : "failed"; M.msg = errMsg(e);
     toast(e instanceof ApiError && e.status === 409 ? `${M.msg} 최신 일정을 다시 불러왔습니다.` : M.msg, "bad");
     return false;
@@ -75,7 +83,7 @@ async function run(app: App, fn: () => Promise<unknown>, ok: string, del = false
 
 /** 센터가 정해진 계정은 다른 센터 학생이 든 칸을 비우거나 바꾸거나 함께 지울 수 없다(서버 mock_iv.ts 와 같은 글) */
 const OTHER_CENTER = "다른 센터 학생이 든 칸은 그 센터 담당 선생님만 바꿀 수 있습니다.";
-const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.who && s.same_tag === undefined ? ` (${s.who})` : ""}${s.hidden ? " (숨김)" : ""}`);
+const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.who && s.same_tag === undefined ? ` (${s.who})` : ""}${s.ref ? " (참고용)" : ""}${s.hidden ? " (숨김)" : ""}`);
 
 export function mockMain(app: App): TemplateResult {
   if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.", go: { href: admHref(app.ws, "interviews"), label: isFo(app.ws) ? "예상질문·답으로 가기" : "생기부로 만든 질문으로 가기" } });
@@ -139,7 +147,7 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
         return html`<tr><td class="l">${nw(n)}</td>
         <td style="text-align:left"><input class="sel" type="date" style="max-width:220px" aria-label=${`${n} 실제 면접일`} .value=${iso} ?disabled=${M.busy}
           @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); commit(e.target as HTMLInputElement); } }}
-          @blur=${(e: Event) => commit(e.target as HTMLInputElement)}
+          @blur=${(e: Event) => { if (ivEdit.has(key) && !document.querySelector("dialog[open]")) commit(e.target as HTMLInputElement); /* 떠날 때 묻는 창이 떠서 칸을 벗어난 것 · [버리고 옮기기]로 버린 날짜는 저장하지 않는다 */ }}
           @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (v === iso) ivEdit.delete(key); else ivEdit.set(key, v); app.redraw(); }}>
           ${edit !== undefined && edit !== iso ? html`<button class="btn sm pri" style="margin-left:6px" aria-label=${`${n} 면접일 저장`} ?disabled=${M.busy}
             @mousedown=${(e: Event) => e.preventDefault()} @click=${(e: Event) => { const el = (e.currentTarget as HTMLElement).closest("td")?.querySelector("input"); if (el) commit(el); }}>저장</button>` : nothing}
@@ -151,7 +159,7 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
 function dayCard(app: App, d: Resp, x: Day): TemplateResult {
   const slotAt = (t: string, who: string) => d.slots.find((s) => s.day_id === x.id && s.slot_time === t && s.interviewer === who);
   const warn = new Set(d.warn_cells), byId = new Map(d.students.map((s) => [s.id, s]));
-  const pick = d.students.filter((s) => !s.hidden && !s.other_center);
+  const pick = d.students.filter((s) => !s.hidden && !s.other_center && !s.ref);
   const cell = (t: string, who: string) => {
     if (x.breaks.includes(t)) return html`<td><span class="chip">쉬는 시간</span></td>`;
     const s = slotAt(t, who), cur = s ? byId.get(s.student_id) : undefined;
@@ -210,6 +218,18 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
     breaks: new Set(x?.breaks ?? []), who: (x?.interviewers ?? ["면접관 1"]).join(", "), err: "", busy: false, kept: false };
   let at = x ? { id: x.id, ver: x.ver } : null; // 이어 저장할 판
   const times = () => slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: Number(f.min) });
+  /** 정해 둔 쉬는 시간 가운데 칸 길이가 min 이면 칸 시각에 없어 빠지는 것 */
+  const lost = (min = f.min) => { const t = slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: Number(min) }); return [...f.breaks].filter((b) => !t.includes(b)).sort(); };
+  /** 한 명에 몇 분을 바꿈: 빠지는 쉬는 시간이 있으면 먼저 알리고 묻는다(말없이 빠지던 것). [취소] = 앞 값 그대로 */
+  const setMin = async (sel: HTMLSelectElement, redraw: () => void) => {
+    const to = sel.value, out = lost(to);
+    if (out.length) {
+      sel.value = f.min;
+      if (!await ask("쉬는 시간이 빠집니다", `${to}분으로 바꾸면 정해 둔 쉬는 시간 ${out.join(" · ")} 이 빠집니다. 바꾼 뒤 쉬는 시간을 다시 골라 주세요. 바꿀까요?`, "바꾸기")) return;
+      for (const b of out) f.breaks.delete(b);
+    }
+    f.min = to; redraw();
+  };
   const inp = (lab: string, type: string, v: string, set: (s: string) => void) => html`<label class="fld"><span>${lab}</span>
     <input type=${type} aria-label=${lab} .value=${v} @input=${(e: Event) => set((e.target as HTMLInputElement).value)}></label>`;
   const y = x?.school_year ?? Number(yearOf()); // 창을 연 때 보던 학년도(저장할 때 다시 읽지 않음)
@@ -218,7 +238,7 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:8px">
       ${inp("날짜", "date", f.date, (s) => { f.date = s; })}${inp("구분(선택)", "text", f.cat, (s) => { f.cat = s; })}
       ${inp("시작", "time", f.start, (s) => { f.start = s; redraw(); })}${inp("끝", "time", f.end, (s) => { f.end = s; redraw(); })}
-      <label class="fld"><span>한 명에 몇 분</span><select class="sel" aria-label="한 명에 몇 분" .value=${f.min} @change=${(e: Event) => { f.min = (e.target as HTMLSelectElement).value; redraw(); }}>
+      <label class="fld"><span>한 명에 몇 분</span><select class="sel" aria-label="한 명에 몇 분" .value=${f.min} @change=${(e: Event) => void setMin(e.target as HTMLSelectElement, redraw)}>
         <option value="20" ?selected=${f.min === "20"}>20분</option><option value="30" ?selected=${f.min === "30"}>30분</option></select></label></div>
     <div class="fld"><span>쉬는 시간(누르면 쉼)</span><div style="display:flex;flex-wrap:wrap;gap:6px">${times().length ? times().map((t) => html`<label class="chk"><input type="checkbox" .checked=${live(f.breaks.has(t))}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) f.breaks.add(t); else f.breaks.delete(t); }}>${t}</label>`) : html`<span class="note">시작·끝 사이에 칸이 없습니다.</span>`}</div></div>
@@ -226,6 +246,10 @@ function dayDialog(app: App, x: Day | null, d?: Resp): void {
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}${moreNote(f.kept)}
     ${x && otherN ? html`<div class="note">이 날짜에 다른 센터 학생이 든 칸이 ${otherN}개 있어 날짜를 삭제할 수 없습니다. ${OTHER_CENTER}</div>` : nothing}</div>
     <div class="df">${x && d ? html`<button class="btn bad" data-act="mock-day-delete" ?disabled=${f.busy || M.busy || otherN > 0} @click=${() => { close(); void delDay(app, d, x); }}>날짜 삭제</button><div class="sp"></div>` : nothing}<button class="btn" @click=${cancel}>닫기</button><button class="btn pri" ?disabled=${f.busy} @click=${async () => {
+      // 시작 · 끝을 바꿔 빠지는 쉬는 시간은 저장할 때 묻는다(시각을 치는 중에는 묻지 않음)
+      const out = lost();
+      if (out.length && !await ask("쉬는 시간이 빠집니다", `시작 · 끝을 바꿔 정해 둔 쉬는 시간 ${out.join(" · ")} 이 빠집니다. 저장할까요?`, "저장")) return;
+      for (const b of out) f.breaks.delete(b);
       const more = typedMore(() => [f.date, f.cat, f.start, f.end, f.min, [...f.breaks].sort(), f.who]);
       f.busy = true; f.err = ""; f.kept = false; redraw();
       try {

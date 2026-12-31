@@ -118,7 +118,7 @@ export function classView(app: App): View {
   if (S.termId !== term.id) { if (S.courseId !== term.course_id) EVC.cls = 0; S.termId = term.id; S.courseId = term.course_id; S.term = null; S.termErr = ""; moves.n++; } // 반은 과정마다 달라 과정이 바뀌면 고른 반을 비움
   // 실패한 뒤에는 다시 부르지 않는다(그리기마다 요청·알림이 되풀이되던 것) — [다시 시도]가 termErr 를 비우면 다시 부른다
   if (!S.term && S.termLoading !== term.id && !S.termErr) void loadTerm(app, term.id);
-  if (screen === "roster" && S.rosterCourse !== S.courseId) { S.roster = null; S.rosterErr = ""; void loadRoster(app, S.courseId); }
+  if (screen === "roster" && (S.rosterCourse !== S.courseId || S.rosterTerm !== S.termId)) { S.roster = null; S.rosterErr = ""; void loadRoster(app, S.courseId); }
 
   let main: TemplateResult;
   if (deny) {
@@ -170,7 +170,7 @@ export function classView(app: App): View {
 }
 
 /** 평가 화면 주소에 고른 반을 붙인다(화면을 옮겨도 반이 이어지고 주소에 남음, 미리 훑기 ⑥). 성적표는 <회차>/<반>(0 = 마지막 회차) */
-const evPart = (key: string): string[] => !EVC.cls ? [] : key === "dash" || key === "report" ? [String(EVC.cls)] : [];
+const evPart = (key: string): string[] => !EVC.cls ? [] : key === "dash" ? [String(EVC.cls)] : []; // 학생 리포트는 만든 리포트 목록부터
 
 /** 왼쪽 = 위 칸 과정·학기(cond.ts classTop) + 화면 목록(묶음 [수업]·[성적 입력]·[성적 보기·보내기] + 아래 칸 '실전특강 설정').
  *  과정·학기를 받기 전에는 주소의 학기 번호로 길을 만든다(그 사이 눌러도 같은 학기로) */

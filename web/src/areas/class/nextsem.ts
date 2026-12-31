@@ -9,6 +9,7 @@ import { api } from "../../shared/core/api";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { guardLeave } from "../../shared/ui/dialog";
+import { saveWait } from "../../shared/ui/leave_wait";
 import { failHere } from "../../shared/ui/net";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -22,6 +23,7 @@ import { saveOnce, saveView } from "./log";
 import { rankGroups } from "./rank";
 import { classes, className, dupName, S, subjects, type Term } from "./state";
 import { kidView } from "./kid_name";
+import { nextWaitLine } from "./next_wait";
 import { SEL_FIT } from "./syllabus";
 import { BOX_SEL } from "./week_state";
 
@@ -35,9 +37,10 @@ interface Preview { starts_on: string; can_apply: boolean; changes: Change[]; su
 
 /** edit = 저장하지 않은 고침(학생 → 배정 반 · 휴회). late = 저장하는 사이 다른 분이 바꾼 학생 이름 */
 const N = { key: "", data: null as Board | null, err: "", seq: 0, edit: new Map<string, Plan>(), busy: false, late: "", over: null as number | null };
+const SW = saveWait();
 const isNext = (h: string) => /\/roster\/next(\/|\?|$)/.test(h);
 guardLeave({
-  dirty: () => N.edit.size > 0, leaves: (old, now) => isNext(old) && old.split("?")[0] !== now.split("?")[0], discard: () => N.edit.clear(),
+  dirty: () => N.edit.size > 0, leaves: (old, now) => isNext(old) && old.split("?")[0] !== now.split("?")[0], discard: () => { N.edit.clear(); SW.drop(); }, saving: SW.now,
   msg: "저장하지 않은 새 학기 반 배정이 있습니다. 옮기면 고친 내용이 없어집니다.",
 });
 
@@ -83,18 +86,22 @@ async function save(app: App, key: string, next: number): Promise<void> {
   if (!d || !N.edit.size || N.busy) return;
   const mine = new Map(N.edit), old = new Map(d.rows.map((r) => [r.student.id, saved(r)]));
   N.busy = true; N.late = "";
+  const done = SW.start(), wait = SW.now();
   try {
     const x = await saveOnce(app, "roster", () => api<{ conflict?: boolean; warnings?: unknown[] }>("nextPlace", { term_id: S.termId, next_term_id: next, from: d.from,
       rows: d.rows.filter((r) => mine.has(r.student.id)).map((r) => ({ student_id: r.student.id, class_id: mine.get(r.student.id)!.cls, paused: mine.get(r.student.id)!.paused, note: r.next_note })) }), true);
     if (!x.conflict) for (const [id, p] of mine) if (N.edit.get(id) === p) N.edit.delete(id);
+    const left = SW.now() !== wait; // 답을 기다리지 않고 [그래도 옮기기]로 떠남 — 고친 것은 그때 버렸다
+    done(!x.conflict);
     await load(app, key, next);
-    if (x.conflict) {
+    if (x.conflict && left) toast("다른 분이 먼저 저장해 새 학기 반 배정이 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 배정해 주세요.", "bad", { away: true });
+    else if (x.conflict) {
       // 다른 분이 먼저 저장함: 새로 받은 배정 위에 내가 고친 것은 그대로 두고, 둘이 같이 고친 학생을 알린다. 한 번 더 [저장]하면 내 것으로
       const both = (N.data?.rows ?? []).filter((r) => mine.has(r.student.id) && (old.get(r.student.id)?.cls !== r.next_class || old.get(r.student.id)?.paused !== r.next_paused));
       N.late = `다른 분이 먼저 저장해 다시 불러왔습니다. 고친 것은 아직 저장되지 않았습니다.${both.length ? ` 두 분이 같이 고친 학생: ${both.map((r) => `${nameOf(r)}(다른 분: ${r.next_class ? className(r.next_class) : "미배정"})`).join(" · ")}.` : ""} 확인하고 [저장]을 다시 눌러 주세요.`;
     } else toast(x.warnings?.length ? "저장했습니다. 정원을 넘은 반이 있습니다." : "저장했습니다.", "ok");
-  } catch (e) { toast(errMsg(e), "bad"); }
-  N.busy = false; app.redraw();
+  } catch (e) { toast(errMsg(e), "bad", { away: true }); }
+  done(false); N.busy = false; app.redraw();
 }
 
 /** [적용하기] 창: 무엇이 바뀌는지 → [적용]. 시작일 전이면 [적용]을 잠그고 까닭을 적는다 */
@@ -145,7 +152,7 @@ export function nextMain(app: App, tabs: Tab[], part?: string): TemplateResult {
   const okTerm = !!nt && isLater(nt, cur), admin = can(app, "class", "admin");
   if (!nt) {
     return html`${head({ cond: classCond(app, { summary: "다음 학기 없음", lead, body: list.length ? termSel : undefined }), title: "학생·반편성", tabs, tab: "roster",
-      primary: admin ? html`<button class="btn" disabled>적용하기</button>` : undefined })}<div class="content"><div class="card"><div class="empty" data-testid="next-none">이번 학기보다 뒤에 시작하는 학기가 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div></div></div>`;
+      primary: admin ? html`<button class="btn" disabled>적용하기</button>` : undefined })}<div class="content">${nextWaitLine(app, "roster")}<div class="card"><div class="empty" data-testid="next-none">이번 학기보다 뒤에 시작하는 학기가 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div></div></div>`;
   }
   const key = `${cur.id}:${nt.id}`;
   if (N.key !== key) void load(app, key, nt.id);
@@ -159,7 +166,7 @@ export function nextMain(app: App, tabs: Tab[], part?: string): TemplateResult {
   if (N.err && !d) return html`${hd}<div class="content">${failHere(N.err, () => { N.key = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const ks = d.target.classes;
-  return html`${hd}<div class="content">
+  return html`${hd}<div class="content">${nextWaitLine(app, "roster")}
     ${okTerm ? nothing : html`<div class="callout al-in" role="alert" data-testid="next-past" style="margin-bottom:var(--sp-3)">${nt.starts_on ? `이 학기는 ${nt.starts_on}에 시작해 이번 학기보다 뒤가 아닙니다.` : "이 학기는 시작일이 없습니다."} 반 배정을 저장하거나 적용할 수 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div>`}
     ${N.late ? html`<div class="callout al-in" role="alert" data-testid="next-late" style="margin-bottom:var(--sp-3)">${N.late}</div>` : nothing}
     ${!ks.length ? html`<div class="callout" role="status" style="margin-bottom:var(--sp-3)">다음 학기 과정에 반이 없습니다.${setupGo(app, "반")}</div>` : nothing}

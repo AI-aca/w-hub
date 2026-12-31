@@ -8,6 +8,7 @@ import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { prShot } from "./pr_shot";
@@ -134,6 +135,12 @@ test("지원 결과(입력): 원본 칸 · 학교 구분(영재학교·과학고
   await page.goto("/#/weiz/apply");
   await kind(page, "영재학교");
   await expect(a.getByLabel("가상과갑 영재학교 1차 합불"), "과학고 1차 '불'이어도 영재학교는 따로").toBeEnabled();
+  // 1280: 합불을 고르는 칸이 있어도 표가 옆으로 넘치지 않아 끝의 [고치기]까지 다 보임
+  const was = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => page.locator(".content table.t").evaluate((t) => { let e = t.parentElement; while (e && !/auto|scroll/.test(getComputedStyle(e).overflowX)) e = e.parentElement; return e ? e.scrollWidth - e.clientWidth : -1; }), { message: "1280 에서 표가 넘친 폭(px)" }).toBeLessThanOrEqual(1);
+  await prShot(page, 862, "apply-list-pick-1280", 1280);
+  await page.setViewportSize(was);
   await a.getByLabel("가상과갑 영재학교 1차 합불").selectOption("합");
   await expect(a.getByLabel("가상과갑 영재학교 2차 합불")).toHaveValue("대기");
   await expect.poll(async () => (await db`select gifted_1st from admission.profiles where track_id = ${S.tA}`)[0].gifted_1st, "1차 저장 뒤 최종 고르기(입시 칸 ver)").toBe("합");
@@ -236,12 +243,24 @@ test("넓은 화면·좁은 화면: 구분을 바꿔도 칸 너비가 같음 · 
     })));
     const sci = await widths();
     expect(await oneLine(), "센터·학생 한 줄").toBe(true);
+    const cut = () => page.locator(".content table.t select.pass").evaluateAll((els) => els.map((e) => { // 고른 글(가장 긴 '발표 전')이 칸 안에 다 보이는지: 글 폭과 칸 안쪽 폭을 견줌
+      const s = e as HTMLSelectElement, c = getComputedStyle(s), g = document.createElement("canvas").getContext("2d")!; g.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`;
+      return Math.max(...[...s.options].map((x) => g.measureText(x.text).width)) - (s.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight));
+    }).filter((n) => n > 0));
+    expect(await cut(), "고르기 칸의 글이 잘리지 않음").toEqual([]);
     await shot(page, "09_넓은화면_과학고");
     await kind(page, "영재학교");
     expect(await widths(), "구분을 바꿔도 칸 너비 같음").toEqual(sci);
     expect(await oneLine()).toBe(true);
     await expect(await otherFin(page, b), "영재학교 합격 학생은 과학고 최종을 보이지 않음").toHaveText("");
     await shot(page, "10_넓은화면_영재학교");
+    // 1280 도 같음(앞의 1280 시험은 표가 넘치지 않는 것만 봄)
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(400); // 폭 맞춤(table_fit.ts)이 끝난 뒤
+    const low = await widths();
+    await kind(page, "과학고");
+    await expect.poll(widths, { message: "1280 에서 구분을 바꿔도 칸 너비 같음" }).toEqual(low);
+    await kind(page, "영재학교");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator(".content table.t").scrollIntoViewIfNeeded();
     await page.locator(".content table.t").evaluate((t) => { t.closest(".card")!.scrollLeft = 330; }); // 표는 카드 안에서 옆으로 밀림 — 합불 칸이 보이게
@@ -320,10 +339,14 @@ test("입학요강·지난 입학시험(관리): 업로드(학교는 파일 이�
   const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 " + name) });
   await card.getByLabel("입학요강 PDF 고르기").setInputFiles([pdf("2027 인천진산과학고 입학요강.pdf"), pdf("2026 가상 요강.pdf")]);
   await expect(card.getByLabel("1번째 파일 학교")).toHaveValue("인천진산과고");
+  await expect(card.locator("thead th"), "파일 이름과 크기는 한 칸씩").toHaveText(["파일", "크기", "학교", "상태", "다시 보내기", "빼기"]);
+  await expect(card.locator("tbody tr").first().locator("td").first()).toHaveText("2027 인천진산과학고 입학요강.pdf");
+  await expect(card.locator("tbody tr").first().locator("td").nth(1)).toHaveText("0.0MB");
   await expect(card.getByLabel("2번째 파일 학교")).toHaveValue("");
   await card.getByLabel("2번째 파일 학교").selectOption("서울과고");
   await clean(page, "입학요강 올리기");
   await shot(page, "04_입학요강_업로드");
+  for (const w of [1707, 1280] as const) await prPhoto(page, 922, `upload-list-${w}`, w);
   await card.getByRole("button", { name: "2개 올리기" }).click();
   await expect(card.locator("tbody tr .chip.ok")).toHaveCount(2);
   const list = page.getByLabel("입학요강 목록");

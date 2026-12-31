@@ -7,11 +7,11 @@ import {
   assertNoPii, buildAnalysisPayload, buildHonorsListPayload, type HomepageConfig, loadHomepageConfig, postToHomepage, PushFail,
   resolveCenterCode, round2, safeHttpUrl, signHomepageRequest, writePushAudit,
 } from "../../supabase/functions/api/lib/homepage_push.ts";
-import { publicNote } from "../../supabase/functions/api/lib/homepage_detail.ts";
+import { detailOf } from "../../supabase/functions/api/lib/homepage_detail.ts";
 import { type HonorGroup, honorGroups, honorListPreview, honorListRows, maskName } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
-import { blankQ, type Question } from "../../supabase/functions/api/lib/paper_calc.ts";
+import { foldNote, memoLines, publicContent, withNote, blankQ, type Question } from "../../supabase/functions/api/lib/paper_calc.ts";
 import { serveHomepage } from "./fake_homepage.ts";
 
 import { testPort } from "../local/ports.mjs";
@@ -75,7 +75,7 @@ Deno.test("문항별 표 · 유형 분포: 꺼짐이 기본이고 그때 보내�
   assertEquals(cfg("on").detail, true);
   const off = await buildAnalysisPayload(analysisIn());
   assertEquals(JSON.stringify(off), OFF);
-  const on = await buildAnalysisPayload({ ...analysisIn(), questions: [q({ ...QS[0], qtype: "일반/교과", content: "가상 세부 내용\n내부 비고 A" }), q({ ...QS[1], qtype: "융합", content: "내부 비고 B" }), q({ ...QS[2], qtype: "일반/교과" }), QS[3]], detail: { names: [] } });
+  const on = await buildAnalysisPayload({ ...analysisIn(), questions: [q({ ...QS[0], qtype: "일반/교과", content: "가상 세부 내용\n[메모] 내부 비고 A" }), q({ ...QS[1], qtype: "융합", content: "[메모] 내부 비고 B" }), q({ ...QS[2], qtype: "일반/교과" }), QS[3]], detail: { names: [] } });
   const { type_dist, questions, ...rest } = on.analysis;
   assertEquals(rest, off.analysis, "다른 칸은 그대로");
   assertEquals(type_dist, [{ label: "일반/교과", count: 2, ratio: 50 }, { label: "융합", count: 1, ratio: 25 }]);
@@ -85,7 +85,7 @@ Deno.test("문항별 표 · 유형 분포: 꺼짐이 기본이고 그때 보내�
   assert(!JSON.stringify(on).includes("내부 비고"), "비고는 나가지 않음");
 });
 Deno.test("문항별 표: 비고를 뗀 세부 내용 · 학생 이름이 있으면 보내지 않음(이름은 안내에 적지 않음)", async () => {
-  for (const [c, n, w] of [["가상 글", "", "가상 글"], ["가상 글\n메모", "메모", "가상 글"], ["메모", "메모", ""], ["가상 글", "메모", "가상 글"], ["가상 글 메모", "메모", "가상 글 메모"]]) assertEquals(publicNote({ content: c, note: n }), w);
+  for (const [c, w] of [["가상 글", "가상 글"], ["가상 글\n[메모] 메모", "가상 글"], ["[메모] 메모", ""], ["가상 글\n[메모] 첫 줄\n둘째 줄", "가상 글"], ["가상 글 [메모] 는 글 가운데의 말", "가상 글 [메모] 는 글 가운데의 말"], ["가상 글\n앞줄 [메모] 가운데\n  [메모] 진짜 메모", "가상 글\n앞줄 [메모] 가운데"], ["\n[메모] 앞이 빈 줄", ""], ["가상 글\n［ 메모 ］ 메모", "가상 글"], ["가상 글\n표시를 지운 메모", "가상 글\n표시를 지운 메모"]]) assertEquals(publicContent(c), w, c);
   const send = (content: string, names: string[]) => buildAnalysisPayload({ ...analysisIn(), questions: [q({ no: "7", content })], detail: { names } });
   for (const [t, name] of [["가람솔 학생이 틀린 문항", "가람솔"], ["가람 솔 이 틀림", "가람솔"], ["(가온)이 물어봄", "가온"]]) {
     const e = await failOfAsync(send(t, [name]));
@@ -93,6 +93,23 @@ Deno.test("문항별 표: 비고를 뗀 세부 내용 · 학생 이름이 있으
   }
   for (const [t, name] of [["평가온도 계산", "가온"], ["가상 글", "가람솔"], ["가 나", "가"]]) assertEquals((await send(t, [name])).analysis.questions!.length, 1);
   assertEquals((await failOfAsync(send("문의 010-1111-2222", []))).code, "pii_detected");
+});
+
+Deno.test("여러 칸 붙여넣기의 세부 내용: 줄바꿈은 빈칸으로, '[메모]' 줄 앞만 남아 메모가 나가지 않음", () => {
+  for (const [v, w, out] of [["가\n나", "가 나", "가 나"], ["가\n나\n[메모] 다\n라", "가 나\n[메모] 다 라", "가 나"], ["가\n\n ［ 메모 ］ 다", "가\n\n ［ 메모 ］ 다", "가"], ["[메모] 다", "[메모] 다", ""]]) assertEquals([memoLines(v), publicContent(memoLines(v))], [w, out], v);
+});
+Deno.test("비고 → 세부 내용: '[메모]' 줄로 붙임 · 두 번 붙지 않음 · 배점뿐인 비고는 버림 · 붙인 글은 나가지 않음", () => {
+  for (const [c, n, w] of [["세부", "비고", "세부\n[메모] 비고"], ["", "비고", "[메모] 비고"], ["비고", "비고", "비고\n[메모] 비고"], ["세부\n[메모] 비고", "비고", "세부\n[메모] 비고"], ["세부", " ", "세부"], ["세부", "3점 · 가상 단원", "세부\n[메모] 3점 · 가상 단원"]]) {
+    assertEquals(withNote(c, n), w); assertEquals(publicContent(withNote(c, n)), publicContent(c));
+  }
+  for (const n of ["3", "3점", " 4.5 점 ", "(3점)", "[4.5점]", "( 3 )"]) assertEquals([withNote("세부", n), withNote("", n), foldNote({ content: "세부", note: n })], ["세부", "", { content: "세부", note: "" }], n);
+});
+Deno.test("유형 분포는 문항별 표에서 센 것과 같음(유형을 안 적은 문항은 뺌)", async () => {
+  const qs = ["일반/교과", "융합", "", "일반/교과", "신경향", "융합", "일반/교과"].map((qtype, i) => q({ no: String(i + 1), qtype }));
+  const { type_dist, questions } = (await buildAnalysisPayload({ ...analysisIn(), questions: qs, detail: { names: [] } })).analysis;
+  const n: Record<string, number> = {};
+  for (const x of questions!) if (x.type) n[x.type] = (n[x.type] ?? 0) + 1;
+  assertEquals(Object.fromEntries(type_dist!.map((x) => [x.label, x.count])), n);
 });
 
 Deno.test("② 센터 코드: 번호 · 이름 · 옛 이름 · 괄호 꼴 · 못 찾으면 400", () => {
@@ -141,10 +158,19 @@ Deno.test("⑤ 설정 없음·모양 틀림은 503 not_configured, 글에 주소
   assertThrows(() => loadHomepageConfig(() => undefined), (e: unknown) => e instanceof Fail);
 });
 
+/** 본문을 받다 시간이 넘는 것: 받는 쪽의 머리가 온 것을 본 다음에 시간 초과를 일으킨다. 실제 시계로 재면 느린 PC 에서 머리가 오기 전에 끊겨 다른 것을 시험하게 된다. 돌려주는 값 = 보내는 코드가 준 제한 시간 */
+async function timeoutAfterHead(go: () => Promise<unknown>): Promise<{ err: Fail; asked: number }> {
+  const realTimeout = AbortSignal.timeout, realFetch = globalThis.fetch, ac = new AbortController();
+  let asked = 0;
+  AbortSignal.timeout = (ms: number) => { asked = ms; return ac.signal; };
+  globalThis.fetch = async (...a: Parameters<typeof fetch>) => { const r = await realFetch(...a); queueMicrotask(() => ac.abort(new DOMException("시간 초과", "TimeoutError"))); return r; };
+  try { return { err: await failOfAsync(go()), asked }; } finally { AbortSignal.timeout = realTimeout; globalThis.fetch = realFetch; }
+}
+
 Deno.test("⑥ 502 실패 뒤 같은 멱등 키로 다시 보내면 성공 · 지연은 504 · 기록 칸", async () => {
   const fake = serveHomepage(PORT, SECRET);
   try {
-    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {}, timeoutMs: 300 };
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} }; // 짧은 제한은 아래 지연 시험에만(느린 PC 에서 실패 · 재전송이 504 로 바뀌지 않게)
     const p = await buildAnalysisPayload(analysisIn());
     fake.nextFail = { status: 500, code: "server_error" };
     const f = await failOfAsync(postToHomepage(cfg, p));
@@ -156,8 +182,8 @@ Deno.test("⑥ 502 실패 뒤 같은 멱등 키로 다시 보내면 성공 · �
     const ok = await postToHomepage(cfg, again);
     assertEquals([ok.ok, ok.deduplicated], [true, false]);
     assertEquals(fake.received.filter((r) => r.key === p.idempotency_key).length, 2);
-    fake.nextFail = { delayMs: 2000 };
-    const t = await failOfAsync(postToHomepage(cfg, p));
+    fake.nextFail = { delayMs: 600_000 }; // 답하지 않음(시험이 끝나 닫을 때 풀림)
+    const t = await failOfAsync(postToHomepage({ ...cfg, timeoutMs: 300 }, p));
     assertEquals([t.status, t.code], [504, "homepage_timeout"]);
     // 기록: 비밀값·설명·주소가 들어가지 않음
     const rows: unknown[][] = [];
@@ -220,15 +246,15 @@ Deno.test("L-1 총평 첫 줄은 CRLF 도 끊고, L-4 과목 거절 글은 공�
 Deno.test("L-2 되돌려 보내기(307)는 따라가지 않음 · L-3 본문을 받다 시간이 넘어도 504", async () => {
   const fake = serveHomepage(PORT, SECRET);
   try {
-    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {}, timeoutMs: 300 };
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} };
     const p = await buildAnalysisPayload(analysisIn());
     fake.nextFail = { redirect: true };
     const f = await failOfAsync(postToHomepage(cfg, p));
     assertEquals([f.status, f.code], [502, "homepage_unreachable"]);
     assertEquals(fake.received.length, 1, "다시 보내지 않음");
-    fake.nextFail = { bodyDelayMs: 2000 };
-    const t = await failOfAsync(postToHomepage(cfg, p));
-    assertEquals([t.status, t.code], [504, "homepage_timeout"]);
+    fake.nextFail = { bodyDelayMs: 600_000 };
+    const { err: t, asked } = await timeoutAfterHead(() => postToHomepage({ ...cfg, timeoutMs: 1234 }, p));
+    assertEquals([t.status, t.code, asked], [504, "homepage_timeout", 1234]);
     assert(t instanceof PushFail && t.httpStatus === 200);
   } finally { await fake.close(); }
 });
@@ -567,4 +593,14 @@ Deno.test("명단 ⑦ 미리 보기 줄·순서 = 보내는 줄·순서(검수 R
     }
     assertEquals(honorListPreview(honorGroups(rows, 2, "중간", 90, ALL)), await sentGroups(rows), `시행 ${t}`);
   }
+});
+
+Deno.test("문항 번호: 받는 쪽 규칙과 같게 — 숫자 뒤 마침표는 떼고, 같은 번호 · 받지 않는 글자는 보내기 전에 어느 줄인지 알리고 막음", () => {
+  const send = (...nos: string[]) => detailOf(nos.map((no) => ({ no, difficulty: "", form: "", qtype: "", unit: "", content: "", note: "" }) as unknown as Parameters<typeof detailOf>[0][number]), []).questions.map((q) => q.no);
+  const no = (code: string, line: string, ...nos: string[]) => { try { send(...nos); } catch (e) { const x = e as { code: string; message: string }; assertEquals(x.code, code, nos.join("|")); assert(x.message.includes(line), x.message); return; } throw new Error("막지 않음: " + nos.join("|")); };
+  assertEquals(send("1", "2.", "13 .", "4번", "서술형  1", "서술형1", "5-(1)", "6·7", "서답형 가상 1-2가"), ["1", "2", "13", "4번", "서술형 1", "서술형1", "5-(1)", "6·7", "서답형 가상 1-2가"]);
+  for (const [a, z] of [["1", "01"], ["13", "13 번"], ["13", "13."], ["서술형 1", "서술형  1"]]) no("question_no_twice", "1 · 3번째 줄", a, "가상 99", z);
+  no("question_no_twice", "서술형은 '서술형 1' 처럼", "1", "1");
+  for (const z of ["①", "3*", "2/3", "(1)", "-1", "1번!"]) no("question_no_char", "(2번째 줄)", "가상 1", z);
+  no("question_no_long", "(2번째 줄)", "1", "가".repeat(13)); no("question_no_blank", "(1번째 줄)", "  ", "1");
 });

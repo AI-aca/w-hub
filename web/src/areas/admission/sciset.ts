@@ -9,7 +9,8 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
-import type { DialogHandle } from "../../shared/ui/dialog";
+import { type DialogHandle, guardLeave } from "../../shared/ui/dialog";
+import { saveWait } from "../../shared/ui/leave_wait";
 import { ask, dtcell, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { MORE, moreNote, typedMore } from "../../shared/ui/typed_more";
@@ -38,6 +39,10 @@ export function qSetupGo(app: App): TemplateResult {
     : html`자소서 설정 권한이 있는 분이 '${card}'에 넣으면 씁니다.`;
 }
 const Q = { ws: "", head: "", data: null as Resp | null, err: "", loading: false, year: "all", edit: null as Edit | null, busy: false, more: false, msg: "", notice: "", nBusy: false, nMsg: "", nBad: false };
+// 고친 학생에게 보낼 문자 글(앞글 포함)을 두고 다른 화면 · 다른 작업공간 · 로그아웃 · 새로 고침: 공용 떠날 때 묻기. 보내는 중이면 답을 기다린다
+const SW = saveWait();
+guardLeave({ dirty: () => !!Q.data && (Q.notice !== Q.data.sms_notice || Q.head !== (Q.data.sms_head ?? "")), leaves: (old, now) => old.split("?")[0] !== now.split("?")[0],
+  discard: () => { Q.notice = Q.data?.sms_notice ?? ""; Q.head = Q.data?.sms_head ?? ""; SW.drop(); }, saving: SW.now, msg: "저장하지 않은 학생에게 보낼 문자 글이 있습니다. 옮기면 고친 내용이 없어집니다." });
 /** 설정 화면 저장 표시(머리 오른쪽 끝, 화면_기준 4-5): 마지막으로 누른 저장의 결과 */
 export const SV = { st: "" as SaveSt, msg: "" };
 export const setSaveState = () => saveState(SV.st, { detail: SV.msg });
@@ -192,12 +197,14 @@ function smsCard(app: App): TemplateResult {
 async function saveNotice(app: App): Promise<void> {
   const more = typedMore(() => [Q.notice, Q.head]), head = Q.head;
   Q.nBusy = true; Q.nMsg = ""; Q.nBad = false; svSet("saving"); app.redraw();
+  const done = SW.start();
   try {
     const r = await api<{ notice: string; updated_at: string }>("admSmsNoticeSave", { notice: Q.notice, base_at: Q.data!.updated_at ?? "", ...(Q.data!.sms_head_max !== undefined ? { head: Q.head } : {}) });
     const kept = more(); // 저장하는 동안 더 쓴 글은 칸에 그대로 둔다
     if (!kept) Q.notice = r.notice;
-    Q.data!.sms_notice = r.notice; if (Q.data!.sms_head_max !== undefined) Q.data!.sms_head = head; Q.data!.updated_at = r.updated_at; Q.nMsg = kept ? MORE : "저장했습니다."; svSet(kept ? "" : "saved", "학생에게 보낼 문자 글을 저장했습니다.");
+    Q.data!.sms_notice = r.notice; if (Q.data!.sms_head_max !== undefined) Q.data!.sms_head = head; Q.data!.updated_at = r.updated_at; Q.nMsg = kept ? MORE : "저장했습니다."; svSet(kept ? "" : "saved", "학생에게 보낼 문자 글을 저장했습니다."); done(true);
   } catch (e) {
+    done(false);
     svSet("failed", errMsg(e)); Q.nBad = true;
     if (rejected(e)) {
       Q.notice = Q.data!.sms_notice; Q.head = Q.data!.sms_head ?? ""; // 먼저 마지막으로 받은 서버 글로(다시 읽기도 막혀도 거절된 글이 칸에 남지 않게)

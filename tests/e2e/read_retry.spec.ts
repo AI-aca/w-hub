@@ -19,6 +19,7 @@ test.beforeAll(async ({ request }) => {
   resetDb();
   const { owner, me } = await seedBase(request);
   N = await seedNormal(request, owner, me);
+  N.c1 = (await call(request, owner, "classMeta", {}, N.wsA)).classes[0].id;
   // 입시 학생 한 명(작업공간 A)에 가상 생기부 두 건 + 진단 한 번, 둘째 생기부는 숨김(숨긴 것 보기 카드가 보이게)
   const sid = N.ids[0] as string, ex = makeExtract(rng(117), true), sc = { ...scoreByStage(ex, "B", DEFAULT_SCORING), gate: gateByStage(ex, "B") };
   sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
@@ -57,7 +58,7 @@ const CASES = () => [
   { key: "care_focus", hash: `#/${N.wsA}/class/${N.term}/care`, action: "focusData", where: "main" }, // 평가 › 관리 대상(옛 집중관리 · 과목 경보 자료 둘)
   { key: "setup", hash: `#/${N.wsA}/class/${N.term}/setup`, action: "classUsage", where: "main .card" },
   { key: "care_alerts", hash: `#/${N.wsA}/class/${N.term}/care`, action: "alertsTerm", where: "main" },
-  { key: "report", hash: `#/${N.wsA}/class/${N.term}/report`, action: "reportData", where: "main" },
+  { key: "report", hash: `#/${N.wsA}/class/${N.term}/report/${N.c1}/1`, action: "reportData", where: "main" },
   // 설정의 학기 모의고사 칸(실전특강 시험 = 모의고사 — 옛 커트라인 칸 대신)
   { key: "rules_mock", hash: `#/${N.wsA}/class/${N.term}/rules`, action: "evalRounds", where: "main .card" },
   // 내신 실행에서 같은 꼴: 기출 분석 시작 자료(naesinPick — 글만 보이고 다시 받을 길이 없었다) · 출제 통계

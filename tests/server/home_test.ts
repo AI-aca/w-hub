@@ -10,7 +10,8 @@ const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
 import { studentYearCounts } from "./year_counts.ts";
-import { pickYear } from "../../supabase/functions/api/lib/year_pick.ts";
+import { thisSchoolYear } from "../../supabase/functions/api/lib/naesin_calc.ts";
+import { mockSchoolYear, pickYear } from "../../supabase/functions/api/lib/year_pick.ts";
 const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8099);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
@@ -41,6 +42,8 @@ const m = (area: string, role: string, cids: number[] | null = null, ws = "weiz"
 const ready = async (area: string, on: boolean, ws = "weiz") => { await sql`update core.workspace_areas set ready = ${on} where workspace_id = ${ws} and area = ${area}`; };
 const kst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 const Y = Number(kst().slice(0, 4));
+/** 내신 · 기출 자료의 해 = 학교 학년도(3월에 넘어감). 1 · 2월에는 Y − 1 */
+const NY = thisSchoolYear();
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const card = (h: J, key: string): J => (h.cards as J[]).find((c) => c.key === key) ?? { value: "(카드 없음)", note: "", go: null, key: "" };
 const todoOf = (h: J, key: string): J => (h.todos as J[]).find((x) => x.key === key) ?? { total: -1, items: [] };
@@ -121,7 +124,7 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   ok200(await W(T.owner, "naesinSubjectSave", { center_id: SD, name: "과학", layout: "basic" }));
   const [sc] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${SD}, '가상중', '중', 1) returning id::int as id`;
   const [sc2] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${CN}, '다래가상중', '중', 1) returning id::int as id`;
-  const ex = async (c: number, sem: number, per: string, subject = "수학") => ok200(await W(T.owner, "naesinExamEnsure", { center_id: c, school_year: Y, semester: sem, period: per, subject })).id as number;
+  const ex = async (c: number, sem: number, per: string, subject = "수학") => ok200(await W(T.owner, "naesinExamEnsure", { center_id: c, school_year: NY, semester: sem, period: per, subject })).id as number;
   const n1 = await ex(SD, 1, "중간"), n2 = await ex(SD, 2, "기말", "과학"), n3 = await ex(CN, 1, "중간");
   const all = (await sql`select id::text as id, center_id::int as c from people.students where workspace_id = 'weiz' order by name`) as unknown as { id: string; c: number }[];
   const sdS = all.filter((x) => x.c === SD), cnS = all.filter((x) => x.c === CN);
@@ -132,8 +135,8 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
             select ${n1}, x::uuid, ${SD}, ${sc.id}, '중2', 1, '정상', now(), 'owner@test.kr' from unnest(${sdS.slice(400, 405).map((s) => s.id)}::text[]) x`;
   const paper = (school: number, year: number, subject: string, grade: number, sem: number, per: string) =>
     sql`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period) values ('weiz', ${school}, ${year}, ${subject}, ${grade}, ${sem}, ${per})`;
-  await paper(sc.id, Y, "수학", 1, 1, "중간"); await paper(sc.id, Y, "수학", 2, 1, "중간"); await paper(sc.id, Y, "과학", 1, 2, "기말");
-  await paper(sc2.id, Y, "수학", 1, 1, "중간"); await paper(sc2.id, Y, "수학", 3, 1, "기말"); await paper(sc.id, Y - 1, "수학", 1, 1, "중간");
+  await paper(sc.id, NY, "수학", 1, 1, "중간"); await paper(sc.id, NY, "수학", 2, 1, "중간"); await paper(sc.id, NY, "과학", 1, 2, "기말");
+  await paper(sc2.id, NY, "수학", 1, 1, "중간"); await paper(sc2.id, NY, "수학", 3, 1, "기말"); await paper(sc.id, NY - 1, "수학", 1, 1, "중간");
 
   // 입시(영재학교·과학고): 소라 20명 등록(그중 6명 진단 완료 · 18명 생기부 파일 있음 → 진단 전 12, 생기부 없음 2) + 다래 5명(파일 있음)
   for (const s of [...sdS.slice(1000, 1020), ...cnS.slice(200, 205)]) await sql`insert into people.student_tracks (student_id, track, school_year) values (${s.id}::uuid, 'sci', ${Y + 2})`;
@@ -143,11 +146,11 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   // 작업공간 B: 내신 과목·시험 줄 10, 기출 1
   ok200(await W(T.owner, "naesinSubjectSave", { center_id: YS, name: "영어", layout: "basic" }, "yonsei"));
   const [ysc] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('yonsei', ${YS}, 'B가상중', '중', 1) returning id::int as id`;
-  const ye = ok200(await W(T.owner, "naesinExamEnsure", { center_id: YS, school_year: Y, semester: 1, period: "중간", subject: "영어" }, "yonsei")).id;
+  const ye = ok200(await W(T.owner, "naesinExamEnsure", { center_id: YS, school_year: NY, semester: 1, period: "중간", subject: "영어" }, "yonsei")).id;
   const yst = (await sql`select id::text as id from people.students where workspace_id = 'yonsei' limit 10`).map((r) => r.id as string);
   await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status) select ${ye}, x::uuid, ${YS}, ${ysc.id}, '중2', 90, '정상' from unnest(${yst}::text[]) x`;
-  await sql`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period) values ('yonsei', ${ysc.id}, ${Y}, '영어', 1, 1, '중간')`;
-  I.SD = SD; I.CN = CN; I.YS = YS; I.sdS = sdS; I.cnS = cnS; I.n1 = n1; N1 = { exam_id: n1, center_id: SD, school_year: Y, subject: "수학", exam: "1-중간" }; I.n2 = n2; I.sc = sc.id; I.sc2 = sc2.id; I.oth = oth;
+  await sql`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period) values ('yonsei', ${ysc.id}, ${NY}, '영어', 1, 1, '중간')`;
+  I.SD = SD; I.CN = CN; I.YS = YS; I.sdS = sdS; I.cnS = cnS; I.n1 = n1; N1 = { exam_id: n1, center_id: SD, school_year: NY, subject: "수학", exam: "1-중간" }; I.n2 = n2; I.sc = sc.id; I.sc2 = sc2.id; I.oth = oth;
 }});
 
 // ---- 화면 규칙으로 센 값(시험 안에서): 화면(web)이 액션 결과에서 숫자를 고르는 방법을 그대로 따라 한다 ----
@@ -177,15 +180,15 @@ async function screenWeekly(u: string) {
   }
   return { none, part, open, fn, fp, mine: !!me, badge: !!badge };
 }
-async function screenMock(u: string) { // scores/view.ts: 학년도 = pickYear(올해, 시험 학년도), 그 학년도의 가장 큰 차수, 왼쪽 목록의 'n명'
+async function screenMock(u: string) { // scores/view.ts: 학년도 = pickYear(지금 모의고사 학년도, 시험 학년도), 그 학년도의 가장 큰 차수, 왼쪽 목록의 'n명'
   const list = ok200(await W(T[u], "mockList")).rows as J[];
-  const year = pickYear(Y, list.map((e) => e.school_year));
+  const year = pickYear(mockSchoolYear(), list.map((e) => e.school_year));
   const ex = list.filter((e) => e.school_year === year).sort((a, b) => b.round - a.round)[0];
   return { id: ex?.id, takers: ex?.takers ?? 0 };
 }
 async function screenNaesin(u: string, ws = "weiz") { // scores/naesin/view.ts: 학년도 = pickYear(올해, boot.years), 센터마다 시험 목록의 rows 합 — 고를 수 있는(사용 중) 과목만(state.ts subjectsOf)
   const b = ok200(await W(T[u], "naesinBoot", { area: "scores_naesin" }, ws));
-  const year = pickYear(Y, b.years as number[]);
+  const year = pickYear(NY, b.years as number[]);
   let n = 0;
   for (const c of b.centers as J[]) {
     const subs = (b.subjects as J[]).filter((x) => x.center_id === c.id && x.active).map((x) => x.name);
@@ -195,7 +198,7 @@ async function screenNaesin(u: string, ws = "weiz") { // scores/naesin/view.ts: 
 }
 async function screenAnalysis(u: string, ws = "weiz") { // analysis/view.ts: 학년도 = pickYear(올해, boot.years), 센터 × 사용 중 과목(activeSubjects)마다 anaList 합
   const b = ok200(await W(T[u], "naesinBoot", { area: "analysis" }, ws));
-  const year = pickYear(Y, b.years as number[]);
+  const year = pickYear(NY, b.years as number[]);
   let n = 0;
   for (const c of b.centers as J[]) for (const s of (b.subjects as J[]).filter((x) => x.center_id === c.id && x.active))
     n += (ok200(await W(T[u], "anaList", { center_id: c.id, subject: s.name, school_year: year }, ws)).papers as J[]).length;
@@ -209,6 +212,14 @@ async function screenAdmission(u: string) { // admission/view.ts: 관리 중 전
   const seen = new Set<string>(), base = rows.filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id));
   return base.filter((r) => !r.last && r.files > 0).length;
 }
+
+Deno.test({ name: "모의고사 카드: 지난 학년도와 지금 모의고사 학년도 시험이 다 있으면 지금 학년도(8월에 넘어감)", ...opts, fn: async () => {
+  const now = mockSchoolYear(), ids: number[] = [];
+  for (const y of [now - 1, now, now + 1]) ids.push((await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title) values ('weiz', 'mock', ${y}, 77, ${`가상 ${y}`}) returning id::int as id`)[0].id);
+  const c = card(await home("mk"), "mock");
+  eq([c.go.params.id, c.note], [ids[1], `전 센터 · ${now}학년도 77차 · 가상 ${now}`]);
+  await sql`delete from assess.assessments where id = any(${ids}::bigint[])`;
+}});
 
 Deno.test({ name: "사람마다 카드 4개(정해진 차례에서 볼 수 있는 앞 4개) — 원장·센터 관리자·담당 강사·내신만·모의만·작업공간 B·권한 없음", ...opts, fn: async () => {
   const keys = async (u: string, ws = "weiz") => ((await home(u, ws)).cards as J[]).map((c) => c.key);
@@ -309,7 +320,7 @@ Deno.test({ name: "이어서 하기: 내가 최근 고친 것 3건, 그 영역�
   const ver = ok200(await W(T.cadm, "studentGet", { id: s[0].id })).student.ver;
   ok200(await W(T.cadm, "studentSave", { id: s[0].id, ver, name: "가상0001", center_id: I.SD, memo: "가상 메모" }));
   ok200(await W(T.cadm, "naesinSubjectSave", { center_id: I.SD, name: "국어", layout: "basic" })); // 대상 없는 기록(건너뜀)
-  const sh = ok200(await W(T.cadm, "naesinExamGet", { center_id: I.SD, school_year: Y, semester: 1, period: "중간", subject: "수학" }));
+  const sh = ok200(await W(T.cadm, "naesinExamGet", { center_id: I.SD, school_year: NY, semester: 1, period: "중간", subject: "수학" }));
   ok200(await W(T.cadm, "naesinCell", { id: sh.exam.id, attempt_id: sh.rows[0].id, field: "score", value: 50, from: sh.rows[0].score }));
   const r = (await home("cadm")).recent as J[];
   eq(r.map((x) => x.go.menu), ["naesin", "students"], "최근 것부터: 내신 성적 입력 → 학생");
@@ -358,7 +369,7 @@ Deno.test({ name: "높음-1: 다른 표의 번호(내신 과목 번호)가 모�
 Deno.test({ name: "높음-2: 기출 분석 — 센터 범위가 줄면 다른 센터 시험·지운 시험·대상 없는 설정 기록은 안 나옴, 번호 없는 옛 기록은 글자로 찾음", ...opts, fn: async () => {
   await addUser("ana", "기출관리", [m("analysis", "admin", [I.SD, I.CN])]);
   const q = [{ no: "1", content: "가상 문항" }];
-  const key = (school: number, grade: number, sem: number, period: string) => ({ school_id: school, school_year: Y, grade, semester: sem, period, subject: "수학" });
+  const key = (school: number, grade: number, sem: number, period: string) => ({ school_id: school, school_year: NY, grade, semester: sem, period, subject: "수학" });
   ok200(await W(T.ana, "anaSave", { ...key(I.sc2, 2, 2, "중간"), questions: q })); // ① 다래 학교 기출 저장
   ok200(await W(T.ana, "anaSave", { ...key(I.sc, 3, 1, "중간"), questions: q })); // ② 소라 저장 후 삭제
   ok200(await W(T.ana, "anaDelete", key(I.sc, 3, 1, "중간")));
@@ -366,21 +377,21 @@ Deno.test({ name: "높음-2: 기출 분석 — 센터 범위가 줄면 다른 �
   await logAs("ana", "analysis", "문항 분석 선택 목록 저장", { kind: "unit", subject: "수학", level: "중", n: 1 }); // 대상 없는 설정(원장·전체 관리만 저장 가능해 기록만)
   await logAs("ana", "analysis", "존칭·오타 분석", { items: 1, chars: 10 }); // 고치지 않은 기록
   let r = await recentOf("ana");
-  eq(r.map((x) => [x.did, x.what]), [["문항 분석 저장", `${Y}학년도 다래가상중 2학년 2학기 중간 수학`]], "지운 시험·대상 없는 기록은 건너뛰고, 있는 시험만");
-  eq([r[0].head, r[0].sub], ["다래가상중 2학년 수학", `${Y} 2학기 중간`], "기출: 화면 첫 줄 = 학교·학년·과목, 둘째 줄 앞 = 학년도·학기·시험(항목 117 총괄 061139 A — what 은 그대로)");
+  eq(r.map((x) => [x.did, x.what]), [["문항 분석 저장", `${NY}학년도 다래가상중 2학년 2학기 중간 수학`]], "지운 시험·대상 없는 기록은 건너뛰고, 있는 시험만");
+  eq([r[0].head, r[0].sub], ["다래가상중 2학년 수학", `${NY} 2학기 중간`], "기출: 화면 첫 줄 = 학교·학년·과목, 둘째 줄 앞 = 학년도·학기·시험(항목 117 총괄 061139 A — what 은 그대로)");
   await setMs("ana", [m("analysis", "admin", [I.SD])]); // 원장이 범위를 소라만으로 줄임
   eq(await recentOf("ana"), [], "범위 밖 다래 시험은 안 나옴(학교 이름도)");
   // 번호(paper_id)가 없는 옛 기록: 그때 적은 글자로 지금 있는 시험을 찾고, 못 찾으면 건너뜀
-  await logAs("ana", "analysis", "문항 분석 저장", { key: `${Y}학년도 가상중 1학년 1학기 중간 수학`, n: 1 }, "1 minute");
-  await logAs("ana", "analysis", "문항 분석 저장", { key: `${Y}학년도 가상중 3학년 1학기 중간 수학`, n: 1 }); // 지운 시험
+  await logAs("ana", "analysis", "문항 분석 저장", { key: `${NY}학년도 가상중 1학년 1학기 중간 수학`, n: 1 }, "1 minute");
+  await logAs("ana", "analysis", "문항 분석 저장", { key: `${NY}학년도 가상중 3학년 1학기 중간 수학`, n: 1 }); // 지운 시험
   r = await recentOf("ana");
-  eq(r.map((x) => x.what), [`${Y}학년도 가상중 1학년 1학기 중간 수학`], "옛 기록: 있는 시험만");
+  eq(r.map((x) => x.what), [`${NY}학년도 가상중 1학년 1학기 중간 수학`], "옛 기록: 있는 시험만");
 }});
 
 Deno.test({ name: "중간-1: 볼 수 없는 시험 칸 기록·변경 기록이 많아도 볼 수 있는 것이 밀려나지 않음(거른 뒤 자름)", ...opts, fn: async () => {
   await clearLogs("cadm");
   const cn: number[] = [];
-  for (let i = 0; i < 11; i++) cn.push(ok200(await W(T.owner, "naesinExamEnsure", { center_id: I.CN, school_year: Y - (i >> 1), semester: 1 + (i % 2), period: "기말", subject: "수학" })).id);
+  for (let i = 0; i < 11; i++) cn.push(ok200(await W(T.owner, "naesinExamEnsure", { center_id: I.CN, school_year: NY - (i >> 1), semester: 1 + (i % 2), period: "기말", subject: "수학" })).id);
   await sql`insert into assess.attempt_log (assessment_id, field, at, email) values (${I.n1}, 'score', now() - interval '2 hours', 'cadm@test.kr')`;
   for (const [i, id] of cn.entries()) await sql`insert into assess.attempt_log (assessment_id, field, at, email) values (${id}, 'score', now() - ${`${i + 1} minutes`}::interval, 'cadm@test.kr')`;
   eq((await recentOf("cadm")).map((x) => x.go), [{ menu: "naesin", screen: "input", params: N1 }], "다래 11개에 밀리지 않고 소라 시험이 나옴");
@@ -452,9 +463,9 @@ Deno.test({ name: "이어서 하기: 영역마다 권한이 줄면·영역이 �
   cases.push({ area: "scores_mock", menu: "mock", make: async () => { mid = ok200(await W(T.rx, "mockCreate", { school_year: Y - 3, round: 1, title: "가상 이어서" })).id; },
     del: () => sql`update assess.assessments set status = 'deleted' where id = ${mid}` });
   cases.push({ area: "scores_naesin", menu: "naesin", make: async () => {
-    nid = ok200(await W(T.rx, "naesinExamEnsure", { center_id: I.SD, school_year: Y - 4, semester: 2, period: "기말", subject: "수학" })).id;
+    nid = ok200(await W(T.rx, "naesinExamEnsure", { center_id: I.SD, school_year: NY - 4, semester: 2, period: "기말", subject: "수학" })).id;
   }, del: () => sql`update assess.assessments set status = 'deleted' where id = ${nid}` });
-  const pk = { school_id: I.sc, school_year: Y, grade: 3, semester: 2, period: "기말", subject: "수학" };
+  const pk = { school_id: I.sc, school_year: NY, grade: 3, semester: 2, period: "기말", subject: "수학" };
   cases.push({ area: "analysis", menu: "naesin", make: () => W(T.rx, "anaSave", { ...pk, questions: [{ no: "1", content: "가상" }] }).then(ok200),
     del: () => W(T.rx, "anaDelete", pk).then(ok200) });
   cases.push({ area: "scores_weekly", menu: "class", make: async () => {
@@ -541,8 +552,8 @@ Deno.test({ name: "V3nP 낮음-1: 옛 기출 기록(번호 없음)은 내 기출
   // 다래·소라에 같은 이름 학교·같은 시험(다래 것을 먼저 넣어 순서 없는 'limit 1' 이 다래를 먼저 집던 경우를 되살림)
   const [cn] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${I.CN}, '동명가상중', '중', 9) returning id::int as id`;
   const [sd] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${I.SD}, '동명가상중', '중', 9) returning id::int as id`;
-  for (const s of [cn.id, sd.id]) await sql`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period) values ('weiz', ${s}, ${Y}, '수학', 1, 1, '중간')`;
-  const key = `${Y}학년도 동명가상중 1학년 1학기 중간 수학`;
+  for (const s of [cn.id, sd.id]) await sql`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period) values ('weiz', ${s}, ${NY}, '수학', 1, 1, '중간')`;
+  const key = `${NY}학년도 동명가상중 1학년 1학기 중간 수학`;
   await addUser("ana2", "기출소라", [m("analysis", "admin", [I.SD])]);
   await logAs("ana2", "analysis", "문항 분석 저장", { key, n: 1 });
   const r = await recentOf("ana2");
@@ -795,15 +806,15 @@ async function screenAdmTodo(u: string, ws = "weiz") {
   const seen = new Set<string>(), base = rows.filter((r) => r.work_manage !== false).filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id));
   const open = (a: string, b: string, c: string) => !["합", "불"].includes(c) && a !== "불" && b !== "불"; // '대기'는 아직 안 정함(총괄 결정 12-24)
   const tgt = (r: J) => (fo && r.target_school === "지원학교 미정" ? "" : String(r.target_school ?? ""));
-  const pass = (r: J) => fo ? !!tgt(r) && open(r.result_1st, r.result_2nd, r.result_final)
+  const pass = (r: J) => fo ? !r.is_reference && !!tgt(r) && open(r.result_1st, r.result_2nd, r.result_final)
     : (!!r.gifted_school && open(r.gifted_1st, r.gifted_2nd, r.gifted_final)) || (r.gifted_final !== "합" && !!tgt(r) && open(r.result_1st, r.result_2nd, r.result_final));
   // 목록 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로, 같은 자리는 admList 차례)
   const names = (f: (r: J) => boolean) => base.filter(f).sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference)).map((r) => String(r.name));
   return {
     // 칩 '첨삭 대기'·'답 확인 대기' = 목록 동작이 주는 review_wait(최종제출·답 있음이 아니면 늘 false 인지도 함께 본다)
-    // 자소서 칩은 참고용 학생을 세지 않음(web admission/essaylist.ts of — PR #195 검수 2)
+    // 자소서 · 면접 칩은 참고용 학생을 세지 않음(web admission/work.ts refOff). 합불은 작업공간 B 만 세지 않음
     adm_essay: names((r) => { if (r.is_reference) return false; const e = es.get(r.track_id); ok(!e?.review_wait || e.essay_status === "최종제출"); return !!e?.review_wait; }),
-    adm_iq: names((r) => { const q = iq.get(r.track_id); ok(!q?.review_wait || Object.values((q.answered ?? {}) as Record<string, number>).some((n) => (n ?? 0) > 0)); return !!q?.review_wait; }),
+    adm_iq: names((r) => { if (r.is_reference) return false; const q = iq.get(r.track_id); ok(!q?.review_wait || Object.values((q.answered ?? {}) as Record<string, number>).some((n) => (n ?? 0) > 0)); return !!q?.review_wait; }),
     adm_pass: names(pass),
   };
 }
