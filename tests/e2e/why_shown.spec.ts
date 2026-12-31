@@ -6,13 +6,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial", timeout: 90_000 });
 test.beforeAll(resetDb);
 const OWNER = "owner@test.kr", A = "weiz", LOAD = { timeout: 15_000 };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const shoot = shooter("why_shown");
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const S: J = {};
 /** 두 너비 사진(작업공간 · 센터 이름은 화면에서만 가림) */
 async function shots(page: Page, name: string): Promise<void> {

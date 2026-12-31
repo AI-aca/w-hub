@@ -30,6 +30,7 @@ export function trendChart(r: EvRow, st: EvStats, o: TrendOpts = {}): TemplateRe
 /** rn: 가로축 회차 이름(11월 진단 '11월 1차' — 없으면 'n회') */
 /** gap: 이 학생이 빈 회(결시 · 휴회 · 뺌) — 그 자리에 글자로 적는다 */
 export function trendFromSeries(name: string, c: { rounds: number[]; from: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[]; gap?: { round: number; t: string }[]; full?: Record<number, number> }, rn?: (m: number) => string): TemplateResult {
+  if (!c.rounds.length) return html`<div class="empty">${EV} 기록이 없습니다.</div>`; // 학부모께 가는 종이라 입력 방법은 적지 않는다
   return drawTrend(name, c.rounds, c.me.map((t) => ({ m: t.round, v: t.comp })), c.avg.map((t) => ({ m: t.round, v: t.comp })), c.cut.map((t) => ({ m: t.round, v: t.value })), c.from, rn, c.gap, undefined, (m) => c.full?.[m] ?? FULL);
 }
 

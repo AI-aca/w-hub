@@ -32,6 +32,7 @@ export interface PaperActions {
   askSubmit: () => void; cancelSubmit: () => void; submit: () => void;
   /** 쪽 모양 바꾸기 */ layout: (l: Layout) => void;
   /** 답을 파일로 내려받기 */ download: () => void;
+  /** 그림이 나오지 않을 때 */ imageFailed: () => void;
   askQuit: () => void; cancelQuit: () => void; quit: () => void;
 }
 const NUM = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
@@ -64,7 +65,7 @@ function left(q: ExamQuestion, s: PaperState, on: PaperActions): TemplateResult 
   const range = b ? bundleRange(s.paper.questions, b.id) : "";
   return html`<div class="dx-pass">
     ${b ? html`${range || b.title ? html`<h2 class="dx-sub">${range ? html`<span class="dx-range" data-testid="diag-exam-range">${range}</span>` : nothing}${b.title ? rich(b.title) : nothing}</h2>` : nothing}${b.audio ? listen(b, s, on) : nothing}
-      ${b.body ? html`<div class="dx-text">${rich(b.body)}</div>` : nothing}${b.image ? html`<img class="dx-img" src=${b.image} alt="묶음 그림">` : nothing}` : nothing}
+      ${b.body ? html`<div class="dx-text">${rich(b.body)}</div>` : nothing}${b.image ? html`<img class="dx-img" src=${b.image} alt="묶음 그림" @error=${on.imageFailed}>` : nothing}` : nothing}
     ${q.passage ? html`<div class="dx-text">${rich(q.passage)}</div>` : nothing}
   </div>`;
 }
@@ -119,7 +120,7 @@ function qCard(q: ExamQuestion, s: PaperState, on: PaperActions, own: boolean): 
     <h2 class="dx-sub">${q.no}번 <span class="note">${q.section}</span></h2>
     ${own && q.passage ? html`<div class="dx-text dx-own">${rich(q.passage)}</div>` : nothing}
     <p class="dx-ask">${rich(q.title)}</p>
-    ${q.image ? html`<img class="dx-img" src=${q.image} alt=${`${q.no}번 그림`}>` : nothing}
+    ${q.image ? html`<img class="dx-img" src=${q.image} alt=${`${q.no}번 그림`} @error=${on.imageFailed}>` : nothing}
     ${input(q, s, on)}
   </div>`;
 }

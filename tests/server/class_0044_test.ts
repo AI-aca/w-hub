@@ -108,6 +108,33 @@ Deno.test({ name: "특이사항 고치기는 쓴 사람만 · ver 확인 · 확�
   await put({ kind: "기타", body: "가상 확인 전 고침", level: "urgent" }); eq((await logs()).uncheck, undefined, "확인 전 글은 풀 것이 없음");
 }});
 
+Deno.test({ name: "특이사항 고치기: 그 뒤 학생이 반을 옮기거나 그만둬도 글을 고칠 수 있음(적힌 반 · 학생 그대로) · 다른 학생이나 반으로 바꾸면 지금 반으로 봄 · 과학 반 학생도 됨", ...opts, fn: async () => {
+  const f = { course_id: I.c, on_date: today, kind: "기타", level: "normal", class_id: I.P, student_id: I.가, body: "가상 옮기기 전 글" };
+  const a = ok200(await W("ne", "incidentSave", f));
+  const back = await sql`select class_id, status from class.enrollments where course_id = ${I.c} and student_id = ${I.가}`, [mv] = await sql`select coalesce(max(id), 0)::int as n from class.class_moves`;
+  try {
+    ok200(await W("owner", "rosterSave", { course_id: I.c, student_id: I.가, field: "class_id", value: I.Q }));
+    const b = ok200(await W("ne", "incidentSave", { ...f, id: a.id, ver: a.ver, body: "가상 옮긴 뒤 글" }));
+    const row = async () => { const x = ok200(await W("ne", "notesList", { course_id: I.c })).incidents.find((i: J) => i.id === a.id); return [x.class_id, x.student_id, x.body]; };
+    eq(await row(), [I.P, I.가, "가상 옮긴 뒤 글"], "적힌 반과 학생은 그대로");
+    eq((await W("ne", "incidentSave", { ...f, id: a.id, ver: b.ver, student_id: I.나 })).status, 400, "다른 학생으로 바꾸면 그 반 학생이어야 함");
+    eq((await W("ne", "incidentSave", f)).status, 400, "새로 쓸 때는 지금 반 학생만");
+    ok200(await W("owner", "rosterSave", { course_id: I.c, student_id: I.가, field: "status", value: "left" }));
+    ok200(await W("ne", "incidentSave", { ...f, id: a.id, ver: b.ver, body: "가상 그만둔 뒤 글" }));
+    eq(await row(), [I.P, I.가, "가상 그만둔 뒤 글"]);
+    // 과학 반: 켠 과정에서는 과학 반 학생도 그 반 학생(꺼져 있으면 아님)
+    await sql`update class.enrollments set status = 'active', class_id = ${I.Q}, sci_class_id = ${I.P} where course_id = ${I.c} and student_id = ${I.가}`;
+    eq((await W("ne", "incidentSave", f)).status, 400, "꺼진 과정은 지금 반만");
+    await sql`update class.courses set split_sci = true where id = ${I.c}`;
+    const d = ok200(await W("ne", "incidentSave", f));
+    await sql`delete from class.incidents where id in (${a.id}, ${d.id})`;
+  } finally {
+    await sql`update class.courses set split_sci = false where id = ${I.c}`;
+    await sql`update class.enrollments set class_id = ${back[0].class_id}, status = ${back[0].status}, sci_class_id = null where course_id = ${I.c} and student_id = ${I.가}`;
+    await sql`delete from class.class_moves where course_id = ${I.c} and student_id = ${I.가} and id > ${mv.n}`; // 뒤 시험이 반 이력을 그대로 보게
+  }
+}});
+
 Deno.test({ name: "요청: 쓰기 · 상태(open → review → done) · 답글은 admin 만 · 처리 완료 뒤 고치기 막힘", ...opts, fn: async () => {
   eq((await W("ne", "requestSave", { course_id: I.c, on_date: today, kind: "간식", title: "가상" })).status, 400, "없는 분류");
   const q = ok200(await W("ne", "requestSave", { course_id: I.c, on_date: today, kind: "물품", title: "가상 화이트보드 펜", body: "가상 내용" }));

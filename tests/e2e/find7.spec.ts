@@ -4,14 +4,13 @@ import { type APIRequestContext, expect as baseExpect, test, type Page } from "@
 import { call, type J, OWNER, seedBase, seedNormal, sql, token } from "./click_audit_seed";
 import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear, gradeYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 20_000 }); // 첫 불러오기가 느린 컴퓨터
 const S: J = {};
-const now = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date());
-const part = (t: string) => Number(now.find((x) => x.type === t)!.value);
-const YEAR = part("year");
+const YEAR = calYear;
 /** 학년이 걸린 해(3월에 오름) — 중2 의 입시 학년도 = GY + 2 */
-const GY = part("month") >= 3 ? YEAR : YEAR - 1;
+const GY = gradeYear;
 const SIZES = [1707, 1280];
 
 async function stu(rq: APIRequestContext, tk: string, ws: string, cid: number, name: string, entry: number, year: number): Promise<string> {

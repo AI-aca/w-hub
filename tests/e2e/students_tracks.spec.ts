@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -22,7 +23,7 @@ const row = (page: Page, name: string) => page.locator(".main table tbody tr", {
 const pick = (page: Page) => page.getByRole("combobox", { name: "구분", exact: true });
 const yearSel = (page: Page) => page.getByRole("combobox", { name: "연도" });
 /** 올해(한국 시간 1월 기준). 시험 자료의 입시 학년도는 이것에 맞춰 정한다(날짜가 바뀌어도 같은 결과) */
-const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const Y = calYear;
 
 /** 실전특강 과정 하나에 n명(이름 '실전001'…)을 수강 등록. 센터는 우리 센터 다섯 곳에 돌려 가며. */
 function seedSpecial(from: number, n: number): void {

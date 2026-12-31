@@ -227,6 +227,31 @@ Deno.test({ name: "SV2: orgList stamp 및 centerSave·schoolSave·staffSave 동�
   eq([stStaleCenter.status, stStaleCenter.json.code], [409, "conflict"], "staffSave 옛 stamp > usableCenter 400");
 }});
 
+Deno.test({ name: "학교 이름 바꾸기: 그 이름으로 적힌 학생이 있으면 한 번 묻고 함께 · 센터마다 따로 있는 같은 이름 학교는 그 센터 학생만 · 겹치면 막음 · 바뀐 내역", ...opts, fn: async () => {
+  const [c1, c2] = Object.entries(C).filter(([k]) => k.startsWith("weiz:")).map(([, v]) => v), W = (action: string, b: J = {}) => call({ action, token: owner, ws: "weiz", ...b });
+  const save = (b: J) => W("schoolSave", { level: "중", active: true, ...b }), one = async (name: string, c: number | null) => ((await W("orgList")).json.schools as J[]).find((x) => x.name === name && x.center_id === c)!;
+  const kid = async (name: string, center_id: number, school_name: string, x: J = {}) => { const r = await W("studentSave", { name, center_id, school_name, ...x }); eq(r.status, 200, JSON.stringify(r.json)); return r.json.id as string; };
+  const at = async (id: string) => (await W("studentGet", { id })).json.student as J;
+  for (const c of [c1, c2]) eq((await save({ name: "가상따라중", center_id: c })).status, 200);
+  const a = await kid("가상따라하나", c1, "가상따라중"), b = await kid("가상따라둘", c1, "가상따라중학교"), o = await kid("가상따라셋", c2, "가상따라중"), z = await kid("가상따라넷", c1, "가상따라중");
+  eq((await W("studentArchive", { id: z, archived: true })).status, 200);
+  const s1 = await one("가상따라중", c1), body = { id: s1.id, name: "가상새길중", center_id: c1, stamp: s1.stamp };
+  const q = await save(body); eq([q.status, q.json.code], [409, "ask_records"]); eq(q.json.error, "학교가 '가상따라중'으로 적힌 학생이 3명 있습니다(명단에서 뺀 학생 1명 포함). 학교 이름을 바꾸면 이 학생들의 학교도 '가상새길중'으로 바뀝니다.");
+  eq([(await one("가상따라중", c1)).id, (await at(a)).school_name], [s1.id, "가상따라중"], "묻는 동안은 아무것도 바뀌지 않음");
+  const v0 = Number((await at(a)).ver); eq((await save({ ...body, with_records: true })).status, 200);
+  eq([await one("가상따라중", c1), (await at(a)).school_name, (await at(b)).school_name, (await at(z)).school_name, (await at(o)).school_name], [undefined, "가상새길중", "가상새길중", "가상새길중", "가상따라중"]);
+  eq((await at(a)).ver, v0 + 1, "열어 둔 고치기 창은 409 를 받음");
+  const h = ((await W("studentGet", { id: a })).json.history as J[])[0]; eq([h.action, (h.detail as J).changes], ["학교 이름 함께 바꾸기", { 학교: ["가상따라중", "가상새길중"] }]);
+  const l = ((await W("logList", { filter_action: "학교 저장", q: "가상새길중" })).json.rows as J[])[0]; eq([(l.detail as J).was, (l.detail as J).students], ["가상따라중", 3]);
+  // 묻지 않는 것: 이름이 그대로 · 적힌 학생이 없음
+  const s2 = await one("가상새길중", c1); eq((await save({ id: s2.id, name: "가상새길중", center_id: c1, sort: 5 })).status, 200);
+  eq((await save({ name: "가상빈길중", center_id: c1 })).status, 200); eq((await save({ id: (await one("가상빈길중", c1)).id, name: "가상빈새중", center_id: c1 })).status, 200);
+  // 바꾸면 이름 · 센터 · 학교가 같은 학생이 둘이 될 때는 막고 아무것도 바꾸지 않음
+  const w = await kid("가상따라하나", c1, "가상저쪽중"); const no = await save({ id: s2.id, name: "가상저쪽중", center_id: c1, with_records: true }); eq([no.status, no.json.code, /가상따라하나/.test(no.json.error)], [409, "same_student", true]);
+  eq([(await one("가상새길중", c1)).id, (await at(a)).school_name], [s2.id, "가상새길중"]);
+  for (const id of [a, b, o, w]) await W("studentArchive", { id, archived: true });
+}});
+
 Deno.test({ name: "SV2-2: 센터를 정하지 않은 학교끼리도 같은 이름은 하나만(틀60) · 센터가 있으면 전처럼 · 있던 겹친 줄은 정리할 수 있음", ...opts, fn: async () => {
   const postgres = (await import("postgres")).default;
   const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });

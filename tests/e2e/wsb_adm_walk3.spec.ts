@@ -11,6 +11,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
 import { testDb } from "./test_db";
 import { API, SIGN, WEB } from "./urls";
+import { gradeYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial" });
@@ -106,9 +107,7 @@ test("준비: 입시 관리 계정 · 지원학교 문항 하나 · 지원학교
     { workspace_id: WS, area: "admission", role: "admin", center_ids: null }, { workspace_id: WS, area: "students", role: "admin", center_ids: null }] });
   await call(request, "admEssaySchoolSave", { school_name: SCH, school_year: null, include_spaces: true, questions: [{ label: Q1, content: "가상 지원 동기 문항입니다.", limit_chars: 800, details: [] }] });
   const cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === WS)!.id;
-  const y = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date());
-  const yr = Number(y.find((x) => x.type === "year")!.value), mo = Number(y.find((x) => x.type === "month")!.value);
-  S.ay = (mo >= 3 ? yr : yr - 1) + 2;
+  S.ay = gradeYear + 2;
   const b = await call(request, "studentBulkSave", { sci: true, school_year: S.ay, adm_work: "manage", rows: [{ key: "1", name: NAME, school_name: "가상걷셋중", center_id: cid, adm: { target_school: SCH } }] });
   expect((b.results as J[])[0].result).toBe("saved");
   const [t] = await db`select t.id::text as tid, s.id::text as sid from people.student_tracks t join people.students s on s.id = t.student_id where s.name = ${NAME}`;
