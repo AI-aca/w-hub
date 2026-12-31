@@ -4,7 +4,7 @@
 //                   화면 구분은 그 등록 줄의 입시 관리 표시(admission.profiles.work_manage, 0025 · 항목 116)로 둘로 나눠 보인다:
 //                   입시 관리(켬 — 생기부 + 자소서·면접·합불·링크) · 생기부 진단만(끔). 생기부는 입시 등록 학생 모두의 것(lib/admission_work.ts).
 //                   등록 줄이 여러 해면 해마다 따로(한 학생이 해에 따라 다른 구분일 수 있음). sci(등록 여부)는 모의고사 응시자 고르기가 그대로 쓴다.
-//   실전특강      = 수업 반 등록(class.enrollments). '지금' 구분은 쓰는 중인 과정에 수강 중, 연도별 구분은 그 해에 다닌 반 등록
+//   실전특강      = 수업 반 등록(class.enrollments). '지금' 구분은 쓰는 중인 과정에 수강 중 · 휴회(원장님 01-01), 연도별 구분은 그 해에 다닌 반 등록
 //                   — 조건은 아래 specialFrom·specialNow·specialYear 한 곳에만 적는다(검수 L-a)
 //   내신          = 성적 화면이 처음 여는 학년도(올해 성적 줄이 있으면 올해, 없으면 줄이 있는 가장 최근 해 — lib/naesin_year.ts, 총괄 결정 01-01)에 내신 성적(assess kind 'naesin' 응시 줄, 삭제 표시 줄 빼고)이 있음 — 5단계 자료 전에는 0명
 //                   삭제 표시 칸(deleted_at)은 0014 가 만든다. 서버가 0014 보다 먼저 나가도 학생 탭이 멈추지 않게 칸이 있을 때만 그 조건을 붙인다(5-A 검수 M-1, 5-B).
@@ -29,6 +29,8 @@ export const SCI_KO = "영재학교·과학고";
 export interface Tracks {
   /** sci = 관리 중 영재학교·과학고 등록이 있음(모의고사 응시자 고르기). manage·record = 화면 구분(그 등록 줄의 입시 관리 켬/끔) */
   sci: boolean; manage: boolean; record: boolean; special: boolean; naesin: boolean;
+  /** 실전특강이 모두 휴회(지금 수강 중인 과정이 하나도 없음) — special 도 참 */
+  paused: boolean;
   /** 영재학교·과학고 등록 학년도: 관리 중 / 끝냄 */
   sci_years: number[]; done_years: number[];
 }
@@ -41,17 +43,17 @@ export const isTrack = (v: unknown): v is Track => (TRACKS as readonly string[])
  * 실전특강 = 수업 반 등록(class.enrollments e × class.courses c). 이 조건은 아래 세 가지로 이 한 곳에만 적는다(PR #32 검수 M-3) —
  * 지금 구분(tracksOf)·학년도(yearsOf)·학생 상세(trackDetailOf)가 모두 이것을 쓴다. 반이 비어 있어도 포함.
  *   specialFrom: 이 작업공간의 반 등록 줄(수강 중·빠짐, 닫은 과정 모두)
- *   specialNow : 그중 '지금' = 쓰는 중인 과정에 수강 중
+ *   specialNow : 그중 '지금' = 쓰는 중인 과정에 수강 중 · 휴회(그만둔 학생은 아님 — 실전특강의 반 명단과 같은 줄, 원장님 01-01)
  *   specialYear: 반 등록 한 줄이 들어가는 해(M-1). 반 등록 줄에는 날짜가 없으므로(0004) 실제로 다닌 근거로 정한다:
  *                ① 그 과정에서 그 학생의 수업 기록(class.records: 출석·과제 등, 결석만 있어도)이 있는 회차 날짜의 해
- *                ② 지금 수강 중이면 '처음 알려진 해'부터 올해(한국 시간)까지 모든 해(확인 검수 N-1: 새해가 되어도 지난해에 남음)
+ *                ② 지금(수강 중 · 휴회)이면 '처음 알려진 해'부터 올해(한국 시간)까지 모든 해(확인 검수 N-1: 새해가 되어도 지난해에 남음)
  *                ③ ①이 없고 지금도 아니면(기록 없이 빠짐·닫은 과정) '처음 알려진 해' 하나
  *                '처음 알려진 해' = 등록 줄을 마지막으로 바꾼 때(updated_at)와 반 화면 '수강생 저장' 변경 기록(core.audit_log)의
  *                가장 이른 때 중 이른 쪽의 해(N-2: 나중에 줄을 고쳐도 해가 뒤로 옮겨 가는 것을 줄임). 남는 틀림은 설계 60번 2절.
  *                과정 전체 기간(학기 날짜)은 쓰지 않는다: 과정을 여러 해 다시 쓰면 빠진 학생이 해마다 들어가기 때문.
  */
 const specialFrom = (tx: Tx, ws: string) => tx`class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}`;
-const specialNow = (tx: Tx) => tx`(e.status = 'active' and c.active)`;
+const specialNow = (tx: Tx) => tx`(e.status <> 'left' and c.active)`;
 const specialYear = (tx: Tx, ws: string) => tx`
   left join (select a.detail->>'course_id' as cid, a.detail->>'student_id' as sid, min(a.at) as at from core.audit_log a
               where a.workspace_id = ${ws} and a.area = 'class' and a.action = '수강생 저장' group by 1, 2) au
@@ -81,6 +83,7 @@ export async function tracksOf(tx: Tx, ws: string, ids: string[] | null, centers
       exists (select 1 from people.student_tracks t join admission.profiles p on p.track_id = t.id
               where t.student_id = s.id and t.track = 'sci' and t.status = 'active' and not p.work_manage) as record,
       exists (select 1 from ${specialFrom(tx, ws)} where e.student_id = s.id and ${specialNow(tx)}) as special,
+      exists (select 1 from ${specialFrom(tx, ws)} where e.student_id = s.id and ${specialNow(tx)} and e.status = 'active') as studying,
       exists (select 1 from assess.attempts a join assess.assessments x on x.id = a.assessment_id
               where a.student_id = s.id and x.kind = 'naesin' and x.status = 'active' and x.workspace_id = ${ws}
                 and x.school_year = ${naeYear} ${live}) as naesin
@@ -88,7 +91,7 @@ export async function tracksOf(tx: Tx, ws: string, ids: string[] | null, centers
     where s.workspace_id = ${ws} and (${ids === null} or s.id = any(${ids ?? []}::uuid[]))`;
   for (const r of rows) {
     const sci = (r.sci_years as number[]).map(Number), done = (r.done_years as number[]).map(Number);
-    out.set(r.id, { sci: sci.length > 0, manage: r.manage === true, record: r.record === true, special: r.special === true, naesin: r.naesin === true, sci_years: sci, done_years: done });
+    out.set(r.id, { sci: sci.length > 0, manage: r.manage === true, record: r.record === true, special: r.special === true, paused: r.special === true && r.studying !== true, naesin: r.naesin === true, sci_years: sci, done_years: done });
   }
   return out;
 }
@@ -124,7 +127,7 @@ export async function trackDetailOf(tx: Tx, ws: string, id: string, centers: num
                                    group by c.id, c.name, c.sort, c.active, k.name, e.status${r60 ? tx`, c.split_sci, e.class_id, e.sci_class_id` : tx``}
                                    order by ${specialNow(tx)} desc, c.sort, c.name`;
   const years = (await yearsOf(tx, ws, [id])).get(id) ?? {};
-  return { list: trackList(t), sci_regs, special_courses, naesin: t?.naesin ?? false, years };
+  return { list: trackList(t), ...(t?.paused ? { paused: true } : {}), sci_regs, special_courses, naesin: t?.naesin ?? false, years };
 }
 
 /** 입시 등록 줄(그 작업공간 입시 구분 — A 'sci', B 'foreign'). 학생 상세의 입시 등록 칸. 입시가 없는 작업공간이면 null */
@@ -145,7 +148,7 @@ export const admTrackKo = (ws: string): string => (trackOfWs(ws) === "foreign" ?
  *   화면에서는 'N년'으로 쓰고, '학년도'는 입시 학년도(예: 입시 2028학년도)에만 쓴다(검수 M-2).
  *   영재학교·과학고 등록(입시 학년도 S, 관리 중·끝냄 모두) → S−2·S−1 년(입시를 준비하고 치르는 두 해), 구분 = 그 등록 줄의 입시 관리 켬 → manage, 끔 → record(0025)
  *     작업공간 B 의 외고·국제고 등록(track 'foreign')도 같은 두 해로 센다(구분은 붙지 않음, 검수 M-1)
- *   실전특강 반 등록(수강 중·빠짐 모두, 닫은 과정도) → specialYear(실제 수업 기록의 해 · 지금 수강 중이면 처음 알려진 해~올해 · 둘 다 없으면 처음 알려진 해), 구분 special
+ *   실전특강 반 등록(수강 중·빠짐 모두, 닫은 과정도) → specialYear(실제 수업 기록의 해 · 지금 수강 중 · 휴회면 처음 알려진 해~올해 · 둘 다 없으면 처음 알려진 해), 구분 special
  *   내신 성적(삭제 표시 줄 빼고) → 그 학년도(학교 학년도 N = N년 3월 ~ 다음 해 2월), 구분 naesin
  *   모의고사 → 입시 학년도 S 의 시험은 S−2년 9월 ~ S−1년 7월에 본다(원장님 12-30, 8월은 새 학년도 쪽 — 총괄 12-30). 시행일이 8~12월(lib/year_pick.ts MOCK_YEAR_MONTH 부터)이면 그 해와 다음 해, 1~7월이면 그 해, 시행일이 없으면 S−2·S−1 년. 구분은 붙지 않음(57번 3절)
  *   그 밖의 시험 → 시행일이 있으면 그 해, 없으면 학년도 그대로. 구분은 붙지 않음

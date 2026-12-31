@@ -23,12 +23,14 @@ import { applyQ, ensureWatch, isPast, listSync, loadList, loadSheet, M, qOf, res
 import { classPick, ensureClasses } from "./class_pick";
 import { carryExam, examYears, firstExam, mockCond, mockHref } from "./cond";
 import { mockSchoolYear, pickYear } from "../../shared/core/year_pick";
+import { newOut, yearSpan } from "../../shared/core/mock_year";
 import { inputMain, inputTabs } from "./input";
 import { clearQueue, mockSave } from "./input_save";
 import { rankMain, totalMain } from "./results";
 import { settingsMain } from "./settings";
 import { clearSetupQueue, setupSave } from "./setup_save";
 import { openMockLog } from "./log";
+import { yearText } from "./year_text";
 import { openRestore } from "./restore";
 import { clearXls, xlsBtn } from "./xls_btn";
 import { reportActions, reportCond, reportMain, reportPrimary } from "./report";
@@ -78,11 +80,11 @@ export function mockView(app: App): View {
   const missing = unknownScreen("모의고사", want0, [...TABS.map((t) => t.key), ...OLD_KEYS], back)
     ?? (idPart && !/^\d+$/.test(idPart) ? unknownScreen("모의고사", idPart, [], back) : null);
   if (missing) return { side: nav(app, "", id), main: missing };
-  // 권한이 없는 화면 주소: 까닭과 갈 곳(성적 입력)
+  // 권한이 없는 화면 주소: 까닭과 갈 곳(열람의 메뉴 첫 화면 = 종합성적 — 막히는 것은 열람뿐)
   const def = want0 === "log" ? { label: "바뀐 내역", need: "editor" as Need } : TABS.find((t) => t.key === want0);
   if (def && !can(app, AREA, def.need)) {
     return { side: nav(app, "", id), main: deniedMain({ kind: "perm", msg: `‘${def.label}’ 화면은 입력 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`,
-      go: { href: mockHref(app, id, "input"), label: "‘성적 입력’ 화면으로 가기" } }) };
+      go: { href: mockHref(app, id, "total"), label: "‘종합성적’ 화면으로 가기" } }) };
   }
   // 메뉴 첫 화면: 입력 권한이면 성적 입력, 아니면(열람) 보는 화면 종합성적 — 주소에 화면이 있으면 그대로
   const home = can(app, AREA, "editor") ? "input" : "total";
@@ -172,6 +174,8 @@ function createDialog(app: App): void {
         <label>차수 <input class="sel" type="number" aria-label="차수" .value=${live(String(f.round))} @input=${(e: Event) => { if (badNum(e)) return; f.round = Number((e.target as HTMLInputElement).value); }}></label>
         <label>시험 이름 <input class="sel" aria-label="시험 이름" .value=${f.title} @input=${(e: Event) => { f.title = (e.target as HTMLInputElement).value; }}></label>
       </div>
+      <p class="note">${Number.isInteger(f.year) && f.year > 2000 ? yearText(`${yearSpan(f.year)}에 봅니다.`) : ""}</p>
+      ${f.year > 2000 && newOut(f.year) ? html`<div class="callout al-in" role="status" data-testid="year-out"><span>${yearText(newOut(f.year))}</span></div>` : nothing}
       ${prev ? html`<label style="display:flex;gap:6px;align-items:center;margin-top:12px"><input type="checkbox" .checked=${f.copy} @change=${(e: Event) => { f.copy = (e.target as HTMLInputElement).checked; }}>
         ${prev.round}차 시험의 문항 구성·영역·배점·환산 비율 복사(커트라인 값·시행일은 비움)</label>` : nothing}
       <p class="note">문항 구성·배점·커트라인은 만든 뒤 [모의고사 설정]에서 입력합니다(칸마다 바로 저장).</p>

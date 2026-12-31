@@ -95,7 +95,7 @@ export function inputMain(app: App): TemplateResult {
   </tr>${whyRow(row, i, cols.length + (ro ? 1 : 4))}`)}`;
   // 긴 입력 방법은 [설명] 풍선으로(짜임 글 4)
   const note = ed
-    ? html`칸을 벗어나면 바로 저장됩니다 ${qtip("Enter·화살표로 칸 이동 · 엑셀에서 복사해 붙여넣기 · 번호만 있는 빈 줄은 저장되지 않습니다")} 세부 내용과 총평의 [메모] 로 시작하는 줄부터는 홈페이지 · 리포트로 나가지 않습니다.`
+    ? html`칸을 벗어나면 바로 저장됩니다 ${qtip("Enter·화살표로 칸 이동 · 엑셀에서 복사해 붙여넣기 · 번호만 있는 빈 줄은 저장되지 않습니다")} 세부 내용과 총평의 [메모] 로 시작하는 줄부터는 ${app.ws === "weiz" ? "홈페이지 · " : ""}리포트로 나가지 않습니다.`
     : "";
   const ak = cKey(0, "author"), mk = cKey(0, "memo"), ck = cKey(0, "comment");
   const author = QK.raw(ak, E.author), memo = QK.raw(mk, E.memo), comment = QK.raw(ck, E.comment); // 저장되지 않아 남긴 글이 있으면 그 글

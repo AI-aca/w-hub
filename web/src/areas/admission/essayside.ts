@@ -4,7 +4,7 @@
 //   첨삭 색은 왼쪽 쓰는 칸 안에 바로 칠해지고(항목 116, annot_field.ts — 원본 annot.js 와 같게), [첨삭] 탭에는 색칠 미리 보기와 목록(누르면 쓰는 칸의 그 문장으로)·수정·삭제.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { sendKeys } from "../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, dt, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, save, startAi, SPLIT, toSave } from "./essaystate";
@@ -14,6 +14,7 @@ import { checklistView } from "./checklist";
 import { UNASSIGNED } from "./fowords";
 import { grow } from "../../shared/ui/textbox";
 import { moreNote, typedMore } from "../../shared/ui/typed_more";
+import { refused } from "../../shared/ui/save_state";
 import { fitDown } from "../../shared/ui/fit";
 import { aiWhy, blockOf } from "./ailock";
 import { live } from "lit-html/directives/live.js";
@@ -120,6 +121,7 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
   }
   let color: Annot["color"] = a?.color ?? "red", memo = a?.memo ?? "";
   const quote = a?.quote ?? sel!.quote;
+  const keys = lostKeys(KEYS); // 답을 못 받고 색 · 메모를 고쳐 다시 달아도 첨삭이 둘이 되지 않게
   const sv = { busy: false }; // 저장 응답을 기다리는 동안(닫거나 옮기면 '저장은 끝까지 됩니다' — leave) 저장 단추를 막음
   // 그사이 다른 선생님이 고쳤거나 지웠으면(409·404) 창 안에 까닭 + [새로 불러오기], 쓴 메모는 그대로(예상질문 답 첨삭 iqannot.ts 와 같은 알림)
   let err = "", stale = false, kept = false;
@@ -134,22 +136,23 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${sv.busy || stale} @click=${async () => {
       const more = typedMore(() => [color, memo]);
       sv.busy = true; err = ""; kept = false; redraw();
+      const nb = a ? null : { track_id: E.tid, school: it.school, label: it.label, quote, occurrence: sel!.occurrence, color, memo };
       try {
         let id = a?.id;
         // 고치기는 색·메모만 보낸다. 새 첨삭 몸통(고른 문장 자리 sel)은 달기일 때만 만든다 — 문장을 고르지 않은 채 [수정]을 누르면 sel 이 없다(걸음 시험에서 찾은 오류)
         if (a) await api("admAnnotSave", { track_id: E.tid, id: a.id, base_at: a.base_at, color, memo });
         else {
-          const nb = { track_id: E.tid, school: it.school, label: it.label, quote, occurrence: sel!.occurrence, color, memo };
-          id = (await api<{ id: number }>("admAnnotSave", { ...nb, client_key: KEYS.of(nb) })).id; // 새 첨삭은 다시 보내기 열쇠(항목 128)
-          KEYS.done(nb);
+          id = (await api<{ id: number }>("admAnnotSave", { ...nb, ...keys.of(nb) })).id; // 새 첨삭은 다시 보내기 열쇠(항목 128)
+          keys.done(nb);
         }
         kept = more();
         if (!kept) close();
         toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok"); E.sel = null; await load(app, E.tid);
         if (kept) a = E.data?.annotations.find((x) => x.id === id) ?? a; // 더 쓴 메모는 방금 저장한 첨삭을 고치는 것으로 이어 저장
       } catch (e) {
+        if (nb) keys.lost(nb, refused(e));
         const st = (e as { status?: number }).status;
-        if (a && (st === 409 || st === 404)) { err = errMsg(e); stale = true; } else toast(errMsg(e), "bad");
+        if (st === 409 || st === 404) { err = errMsg(e); stale = true; } else toast(errMsg(e), "bad");
       } finally { sv.busy = false; redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }

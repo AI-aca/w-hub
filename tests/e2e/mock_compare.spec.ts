@@ -77,7 +77,11 @@ for (const seed of SEEDS) {
           const cd = chartData(k, i, AVS);
           expect(cd.labels).toEqual(O.CAP.chart.data.labels);
           // 일부러 다름(총괄 결정 12-25): 원본은 점수 없음을 0 으로, W-HUB 는 null('-', 막대 없음) — 나머지 값은 같음
-          expect(cd.sets.map((d) => ({ label: d.label, data: d.data.map((v) => v ?? 0) }))).toEqual(O.CAP.chart.data.datasets.map((d: J) => ({ label: d.label, data: d.data })));
+          // 일부러 다름(12-31): 반올림은 표와 같은 것(f1) — 원본 그래프는 따로 반올림해 40.45 같은 평균이 표보다 0.1 낮다. 원본 값 = 그 셈 값을 그대로 반올림한 것인지도 함께 본다
+          const src = [[k.max.cm, k.max.cs, k.max.ct], ...AVS.map((x) => [x.A.cm, x.A.cs, x.A.ct]), [k.rows[i].cm, k.rows[i].cs, k.rows[i].conv]];
+          expect(cd.sets.map((d) => d.label)).toEqual(O.CAP.chart.data.datasets.map((d: J) => d.label));
+          expect(src.map((l) => l.map((v) => Math.round((v ?? 0) * 10) / 10))).toEqual(O.CAP.chart.data.datasets.map((d: J) => d.data));
+          expect(cd.sets.map((d) => d.data.map((v) => (v == null ? "-" : v.toFixed(1)))), "그래프 = 표에 적는 글자").toEqual(src.map((l) => l.map(W.f1)));
           expect(cd.sets.at(-1)!.data.map((v) => v == null)).toEqual([k.rows[i].cm, k.rows[i].cs, k.rows[i].conv].map((v) => v == null));
           expect(tokens(ser(avgBar(ex as W.MockExam, k, i, { mode: mode as "default" | "pick", sel }, () => {}))), `씨앗 ${seed} ${n} 평균 칩`).toEqual(tokens(O.avgBarOrig(exS, ko)));
           compared++;
@@ -161,6 +165,15 @@ test("내보내기 → 엑셀 파일 → 읽기 → 해석: 원래 시험과 같
     expect(p.config.cutoffs).toEqual(src.cutoffs);
     expect(p.students.map((s) => ({ name: s.name, center: s.center, m: s.m, s: s.s }))).toEqual(src.rows.filter((x) => x.name));
   }
+});
+
+test("내보내기 → 다시 읽기: 영역 이름을 바꾼 시험도 그 이름 그대로 · 옛 양식(학생 번호 칸 없음)은 전처럼 첫 글자로", async () => {
+  const src = { year: 2077, round: 1, title: "가상", items: { math: [{ no: "1", area: "대수와 함수", max: 10 }, { no: "2", area: "기본 도형", max: 10 }, { no: "3", area: "", max: 5 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [], rows: [{ name: "가상학생", center: "가상", m: [1, 2, null], s: [3] }] };
+  const sheets = await readXlsx(xlsxBytes(toolSheets(src))), p = parseTool(sheets, "가상.xlsx").config;
+  expect([p.math.items, p.math.areas, p.sci.areas]).toEqual([src.items.math, ["대수와 함수", "기본 도형"], ["물리", "화학", "생명과학", "지구과학"]]);
+  for (const r of sheets[0].rows) r.forEach((x, i) => { if (String(x).startsWith("학생 번호")) r[i] = ""; });
+  const q = parseTool(sheets, "가상.xlsx").config;
+  expect([q.math.items.map((x) => x.area), q.math.areas]).toEqual([["대수", "기하", ""], ["기하", "조합", "대수"]]);
 });
 
 test("엑셀 읽기: 압축(deflate)·공유 글자·서식 글자·참거짓·수식 결과 글자·빈 줄", async () => {

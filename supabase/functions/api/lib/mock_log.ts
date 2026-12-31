@@ -120,7 +120,7 @@ export function logOpts(b: J): LogOpts {
 export async function logPage(tx: Tx, examId: number, a: AreaAccess, o: LogOpts, own: OwnSubj[] | null) {
   const fields = o.group === "score" ? SCORE : o.group === "taker" ? TAKER : null;
   const rows = await tx`
-    select l.id::int as id, l.attempt_id::int as attempt_id, l.item_id::int as item_id, l.field, l.before, l.after, l.at, l.email, coalesce(u.name, '') as by_name,
+    select l.id::int as id, l.attempt_id::int as attempt_id, l.item_id::int as item_id, l.field, coalesce(l.before, pg.g) as before, l.after, l.at, l.email, coalesce(u.name, '') as by_name,
            (t.id is not null) as live, case when t.id is null then null else t.student_id is null end as keep, t.center_id::int as center_id,
            st.name as s_name, k.sid::text as sid,
            i.no as i_no, sec.key as i_key, i.area as i_area, i.max::float as i_max, sc.score::float as now_v, g.before as gone, cn.name as center_now
@@ -129,6 +129,9 @@ export async function logPage(tx: Tx, examId: number, a: AreaAccess, o: LogOpts,
       left join assess.attempts t on t.id = l.attempt_id
       left join lateral (select r.before from assess.attempt_log r where l.field = 'taker_delete' and l.attempt_id is null and r.assessment_id = l.assessment_id
                          and r.field = 'taker_remove' and r.at = l.at and r.email = l.email order by r.id limit 1) g on true
+      -- 학년을 바꾼 옛 기록에는 앞 학년이 없다(12-31 까지) → 같은 응시 줄의 바로 앞 기록(고치기 · 시행일로 채우기 · 응시자 넣기)에서 읽는다
+      left join lateral (select case when r.field = 'grade' then r.after else r.after -> 'grade' end as g from assess.attempt_log r where l.field = 'grade' and l.before is null
+                         and r.assessment_id = l.assessment_id and r.attempt_id = l.attempt_id and r.id < l.id and r.field in ('grade', 'taker_add') order by r.id desc limit 1) pg on true
       left join lateral (select coalesce(t.student_id, nullif(coalesce(case when l.field in ('taker_add', 'taker_remove') then coalesce(l.after, l.before) ->> 'student_id' end,
                                 g.before ->> 'student_id'), '')::uuid) as sid) k on true
       left join people.students st on st.id = k.sid
