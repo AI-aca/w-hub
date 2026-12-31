@@ -36,7 +36,7 @@ function put(w: number, s: number, c: number, patch: Partial<Curr>): void {
   if (!S.term?.weeks.some((x) => x.id === w)) return; // 다른 학기로 옮긴 뒤 끝난 저장(자료를 아직 받는 중일 수도 있음)
   const cur = find(w, s, c);
   if (cur) Object.assign(cur, patch);
-  else S.term.curriculum.push({ week_id: w, subject_id: s, class_id: c, content: "", important: false, ver: 0, updated_at: "", updated_by: "", ...patch });
+  else S.term.curriculum.push({ week_id: w, subject_id: s, class_id: c, content: "", important: false, ver: 0, updated_at: "", ...patch });
 }
 
 /** 칸 하나 저장(진도 글). before = 그 칸을 고치기 전에 본 값. 중요 표시(important)는 화면에서 뺐다(원장님 12-27 항목 208) — DB 의 값은 그대로 둔다 */
@@ -96,9 +96,9 @@ export function planMain(app: App, cat: Cat): TemplateResult {
   const v = V[cat];
   const subs = subjects(cat).filter((s) => s.active);
   const cls = classes();
-  const opts = v.mode === "subject" ? subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() })) : cls.map((c) => ({ id: c.id, name: c.name }));
+  const opts = v.mode === "subject" ? subs.map((s) => ({ id: s.id, name: s.name })) : cls.map((c) => ({ id: c.id, name: c.name }));
   if (!opts.some((o) => o.id === v.pick)) v.pick = opts[0]?.id ?? 0;
-  const cols = v.mode === "subject" ? cls.map((c) => ({ id: c.id, name: c.name })) : subs.map((s) => ({ id: s.id, name: `${s.emoji} ${s.name}`.trim() }));
+  const cols = v.mode === "subject" ? cls.map((c) => ({ id: c.id, name: c.name })) : subs.map((s) => ({ id: s.id, name: s.name }));
   const weeks = S.term!.weeks.filter((w) => w.category === cat);
   // 지금 주: 수업 날로 찾는다(입력 현황과 같은 셈). 끝난 학기는 마지막 수업 주에 표시만 하고 내려가지는 않는다
   const catIds = new Set(subjects(cat).map((s) => s.id)), spans = weekSpans(weeks, S.term!.sessions, (id) => catIds.has(id)), now = nowWeek(spans), nowWord = now ? weekWord(now) : "";

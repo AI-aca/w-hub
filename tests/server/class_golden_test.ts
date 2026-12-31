@@ -83,7 +83,7 @@ const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
 
 /** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.
  *  alertsTerm 의 alert.left 는 (due - today) 로 날짜가 지나면 하루씩 바뀌므로, 기준값(class_golden.json)을 만든 2026-12-11 기준으로 보정한다(계산 자체는 그대로 검증). */
-const DROP = new Set(["at", "updated_at", "today", "created_at"]);
+const DROP = new Set(["at", "updated_at", "today", "created_at", "updated_by", "created_by", "staff_email"]); // 뒤 셋 = 메일 칸: 남의 메일을 싣지 않게 바꿈(12-31) — 기준값은 바꾸기 전 서버 코드로 이 칸만 빼고 다시 만듦
 const GOLD_DAY = Date.parse("2026-12-11T00:00:00Z");
 function norm(v: unknown, dayShift = 0): unknown {
   if (Array.isArray(v)) return v.map((x) => norm(x, dayShift));
@@ -129,14 +129,15 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
   const [tP, tQ] = w.terms, [cP, cQ] = w.courses;
   const out: [string, string, string, J, ((j: J) => unknown)?][] = [
     // 반 줄에 정원 cap · 석차 묶음 rank_grp 를 더함(0040·실전특강 반편성) — 옛 칸만 비교
-    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, homerooms: undefined, courses: j.courses.map(({ school_year: _y, ...c }: J) => c), classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, ...x }: J) => x) })], // 강사 직함(0044, 항목 175)은 더한 칸 · homerooms(0057, 학기마다 반 담임)는 더한 목록
+    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, homerooms: undefined, courses: j.courses.map(({ school_year: _y, ...c }: J) => c), classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, email: _e, phone: _h, memo: _o, ...x }: J) => x) })], // 메일 · 전화 · 비고는 12-31 에 뺌(남의 연락처 — class_test 가 지킴)
+    // 강사 직함(0044, 항목 175)은 더한 칸 · homerooms(0057, 학기마다 반 담임)는 더한 목록
     ["classTerm P", "owner", "classTerm", { term_id: tP }, noSame(cP)],
     ["classTerm Q", "owner", "classTerm", { term_id: tQ }, noSame(cQ)],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
     ["weeklyStatus Q", "t1", "weeklyStatus", { term_id: tQ }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
     ["rulesGet P", "owner", "rulesGet", { course_id: cP }, ({ used: _u, own_terms: _o, ...j }: J) => { const { own: _w, points: _p, ...rules } = j.rules; return { ...j, rules }; }], // 걸리는 학기 · 학생 수 used(바꾸기 확인 창) · 학기마다 따로 정했는지 own · own_terms(0047) · 감점 가점 points(0048)는 더한 칸
     ["mockMaxList P", "owner", "mockMaxList", { term_id: tP }],
-    ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => { const { own, ...x } = noSame(cP)(j) as J; eq(own, null); return { ...x, rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, ...r }: J) => r) }; }], // 지난 반 · 담임(0044, 항목 175) · 맡은 반(own, 원장은 null)은 더한 칸
+    ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => { const { own, join: _j, ...x } = noSame(cP)(j) as J; eq(own, null); return { ...x, rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, moved: _m, ...r }: J) => r) }; }], // 지난 반 · 담임(0044, 항목 175) · 맡은 반(own, 원장은 null) · 들어온 날을 묻는 데 쓰는 join · moved 는 더한 칸
     ["alertsTerm P 원장", "owner", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 강사", "t2", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 칸", "t1", "alertsTerm", { term_id: tP, session_id: w.sessions[0][6], class_id: w.classes[0][1] }],

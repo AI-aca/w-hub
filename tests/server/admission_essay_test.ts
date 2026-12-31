@@ -14,7 +14,7 @@ import * as M0 from "./wadmission/sci_more_original.js";
 import * as E from "../../supabase/functions/api/lib/admission_essay.ts";
 import { rng, shuffleBy } from "./wadmission/gen.ts";
 import { parseChecklist } from "../../supabase/functions/api/lib/admission_foreign.ts";
-import { noPicText } from "../../web/src/areas/admission/nopic.ts";
+import { noPicText } from "../../web/src/shared/core/nopic.ts";
 // deno-lint-ignore no-explicit-any
 const S: any = S0;
 // deno-lint-ignore no-explicit-any

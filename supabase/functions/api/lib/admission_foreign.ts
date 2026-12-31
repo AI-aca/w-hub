@@ -163,6 +163,14 @@ export function tieBlank(cards: ScoreCard[], seq: TbItem[]): ScoreCard[] {
   return cards.map((c) => (c.key === "tie_breaker" ? { ...c, title: "3. 동점자 사정 우선순위 [성적 없음]", desc: "국어·사회 성적이 없어 동점자 순서를 판단할 수 없습니다. 생기부에 성적이 있는지 확인해 주세요." } : c));
 }
 
+/** 동점자 카드의 '컷오프' 를 쉬운 말로(글만 — 점수 · 차례 · 경고가 붙는 까닭은 그대로). 위 generateScoreCardsData 는 원본과 견주는 함수라 글도 그대로 두고 여기서 바꾼다 */
+export function plainTie(cards: ScoreCard[]): ScoreCard[] {
+  const say = (t: string) => t.replace("[컷오프 위험]", "[동점이면 밀릴 수 있음]").replace("(컷오프 감점 요인)", "(동점일 때 불리한 요인)")
+    .replace(/^점수 경합 시 컷오프 위험이 존재합니다\. \(발목 잡는 1순위: (\d+)순위\)$/, "점수가 같은 학생이 있으면 밀릴 수 있습니다. (가장 먼저 불리해지는 순서: $1순위)")
+    .replace("점수 경합 시 아래 순서대로 컷오프 처리됩니다. (전 과목 A로 동점자 경합 시 최상위권 유리)", "점수가 같으면 아래 순서대로 견줍니다. (전 과목 A 라 점수가 같은 학생 가운데 유리함)");
+  return cards.map((c) => (c.key === "tie_breaker" ? { ...c, title: say(c.title), desc: say(c.desc), quote: c.quote.map(say) } : c));
+}
+
 // ── 목록 정렬(생기부 점수) ──────────────────────────────────────────────────
 /** 동점자 비교 글자: 앞 4칸, '미정'은 짝 학기(3-2↔3-1 같은 과목) 값, 둘 다 미정이면 0. A5·B4·C3·D2·E1 */
 function tbKey(four: string): string {
