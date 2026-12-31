@@ -80,8 +80,13 @@ export async function quitMove(tx: Tx, email: string, at: At, o: { left: boolean
 export async function quitDay(tx: Tx, email: string, at: At, cls: number | null, day: string): Promise<string | null> {
   const ms = await movesOf(tx, at.course_id, at.student_id), q = quitOf(ms);
   moveDateOk(ms.filter((m) => m.id !== q?.id), QUIT, day);
-  if (q) await tx`update class.class_moves set on_date = ${day}, ver = ver + 1, updated_at = now(), updated_by = ${email} where id = ${q.id}`;
-  else await addMove(tx, email, { ...at, on_date: day, from_class: cls, to_class: null, kind: QUIT, note: "" });
+  // 날짜만 바꾸면 뒤에 적은 '바로잡음'의 짝이 어긋날 때(다시 수강을 되돌린 학생의 그만둔 날을 뒤로 고침)는 그 줄을 없던 것으로 하고 새 날짜로 한 줄을 적는다
+  const pairs = (l: MoveRow[]) => JSON.stringify([...fixesOf(l)].sort((a, b) => a[0] - b[0]));
+  if (q && pairs(ms) === pairs(ms.map((m) => (m.id === q.id ? { ...m, on_date: day } : m)))) await tx`update class.class_moves set on_date = ${day}, ver = ver + 1, updated_at = now(), updated_by = ${email} where id = ${q.id}`;
+  else if (q) {
+    await addMove(tx, email, { ...at, on_date: q.on_date, from_class: null, to_class: q.from_class, kind: "바로잡음", note: "그만둔 날을 고침" });
+    await addMove(tx, email, { ...at, on_date: day, from_class: q.from_class, to_class: null, kind: QUIT, note: "" });
+  } else await addMove(tx, email, { ...at, on_date: day, from_class: cls, to_class: null, kind: QUIT, note: "" });
   return q?.on_date ?? null;
 }
 

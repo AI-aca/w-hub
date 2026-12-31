@@ -339,6 +339,12 @@ Deno.test({ name: "그만둔 날: 되돌리기: 휴회한 채 그만둔 것을 �
   await sql`delete from class.enrollments where student_id = ${p}`; await sql`delete from class.class_moves where student_id = ${p}`;
 }});
 
+Deno.test({ name: "그만둔 날: 다시 수강을 되돌린 뒤 그만둔 날을 뒤로 고쳐도 그 전 날의 반이 그대로", ...opts, fn: async () => {
+  const s = await kid("뒤날", Q.A), at = async () => [await sheet("둘"), await sheet("셋")].map((x) => x.includes("뒤날"));
+  ok200(await st(s, "left", day(-25))); ok200(await st(s, "active", day(-25))); ok200(await undo(s)); eq(await at(), [true, false]);
+  eq([ok200(await st(s, "left", day(-6))).left_on, await at()], [day(-6), [true, true]]); eq([ok200(await st(s, "left", day(-25))).left_on, await at()], [day(-25), [true, false]]); await sql`delete from class.enrollments where student_id = ${s}`; await sql`delete from class.class_moves where student_id = ${s}`;
+}});
+
 Deno.test({ name: "그만둔 날: 리포트: 지난 기간 리포트를 나중에 만들어도 그 학생이 듦 · 만든 리포트는 뒤에 그만둔 날을 앞으로 적어도 사람과 등수가 그대로", ...opts, fn: async () => {
   await sql`delete from class.class_moves where student_id = ${Q.가}`; await sql`update class.enrollments set class_id = ${Q.A} where student_id = ${Q.가}`;
   const make = async (name: string) => { const w = (await O("reportSets", { term_id: Q.t1 })).terms.find((x: J) => x.id === Q.t1).weeks; return (await O("reportSetSave", { term_id: Q.t1, name, mocks_only: false, from: { term_id: Q.t1, on: w[0].from }, to: { term_id: Q.t1, on: w.at(-1).to }, mock_ids: [], target: "all" })).made.no as number; };
