@@ -703,10 +703,10 @@ test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
   await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   const d = page.getByTestId("stu-archive");
-  await expect(d).toContainText("실전특강 반 1곳에 수강 중입니다");
+  await expect(d).toContainText("실전특강 반 1곳에 들어 있습니다");
   await expect(d).toContainText("가상 실전특강반 · A2반");
   await expect(d).toContainText("열려 있는 학생 자소서 링크는 닫힙니다"); // 작업공간 A·B 모두(B 는 위 시험)
-  const chk = page.getByLabel("수강 중인 실전특강 반에서도 함께 빼기");
+  const chk = page.getByLabel("실전특강 반에서도 함께 빼기");
   await expect(chk).not.toBeChecked();
   await chk.check();
   for (const [w, h] of [[1440, 900], [1280, 800], [390, 844]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `5a_09_보관창_${w}`); }
@@ -733,9 +733,19 @@ test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'
   await page.goto(one(I.탭나));
   await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   await expect(page.getByTestId("stu-archive")).not.toContainText("실전특강 반");
-  await expect(page.getByLabel("수강 중인 실전특강 반에서도 함께 빼기")).toHaveCount(0);
+  await expect(page.getByLabel("실전특강 반에서도 함께 빼기")).toHaveCount(0);
   await page.getByRole("dialog").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
   await expect(page.locator(".head")).toContainText("명단에서 뺌");
+  // 휴회 중인 반도 들어 있는 반으로 알려 줌
+  const rest = async (paused: boolean) => call(request, "classPause", { course_id: I.course, student_id: I.탭다, paused, from_ver: (await call(request, "rosterList", { course_id: I.course })).rows.find((r: J) => r.student_id === I.탭다).ver });
+  await rest(true);
+  await page.goto(one(I.탭다));
+  await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();
+  await expect(d.locator("li")).toContainText("휴회");
+  for (const [w, h] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `5a_09_보관창_휴회_${w}`); }
+  await page.setViewportSize({ width: 1360, height: 860 });
+  await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
+  await rest(false);
   // 반에 있지만 함께 빼기를 고르지 않음 → 반에 그대로
   await page.goto(one(I.탭다));
   await page.locator(".head").getByRole("button", { name: "명단에서 빼기", exact: true }).click();

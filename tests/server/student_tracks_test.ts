@@ -755,4 +755,26 @@ Deno.test({ name: "학생 SV3: studentGet 수강 중 반(active_classes) · stud
   eq(arLog.detail.left_classes, 1, "학생 보관 감사 로그에 left_classes 기록");
 }});
 
+Deno.test({ name: "휴회한 학생: 명단에서 뺄 때 반을 알려 주고 함께 빼면 그만둠 · 탭 한 줄 = 탭 내용 · 설정의 딸린 학생 수(그만둔 학생이 아님)", ...opts, fn: async () => {
+  const s = (await W(T.owner, "studentSave", { name: "가상휴회보관", center_id: C[Object.keys(C).find((k) => k.startsWith("weiz:"))!] })).json.id as string, meta = (await W(T.owner, "classMeta")).json;
+  const cid = (meta.courses as J[]).find((c) => c.name === "2028 영재학교반")!.id as number, cls = (meta.classes as J[]).find((k) => k.name === "SV3반")!.id as number;
+  const kid = async () => ((await W(T.owner, "rosterList", { course_id: cid })).json.rows as J[]).find((x) => x.student_id === s)!;
+  const used = async () => { const u = ((await W(T.owner, "classUsage", { course_id: cid })).json.usage as J[]).find((x) => x.id === cls)!; return [u.students, u.left]; };
+  const [n0, l0] = await used();
+  eq((await W(T.owner, "rosterAdd", { course_id: cid, student_ids: [s] })).status, 200);
+  eq((await W(T.owner, "rosterSave", { course_id: cid, student_id: s, field: "class_id", value: cls })).status, 200);
+  const p = await W(T.owner, "classPause", { course_id: cid, student_id: s, paused: true, from_ver: (await kid()).ver }); eq([p.status, (await kid()).status], [200, "paused"], JSON.stringify(p.json));
+  eq(await used(), [n0 + 1, l0], "휴회는 학생 칸에, 그만둔 학생 칸이 아님");
+  const g = (await W(T.owner, "studentGet", { id: s })).json;
+  eq(g.active_classes, [{ course_id: cid, course: "2028 영재학교반", course_active: true, class_id: cls, class_name: "SV3반", paused: true }]);
+  eq([g.summary.class.n, g.summary.class.now], [1, "2028 영재학교반 · SV3반"], "탭 한 줄의 지금 반");
+  // 성적만 보는 분: 탭 한 줄의 수 = 탭의 줄 수
+  await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'scores_weekly'`;
+  await login("pausev@test.kr"); eq((await call({ action: "userSave", token: T.owner, email: "pausev@test.kr", status: "approved", memberships: ["students", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "viewer" })) })).status, 200);
+  const v = await login("pausev@test.kr"); eq([(await W(v, "studentGet", { id: s })).json.summary.class.n, (await W(v, "studentClass", { id: s })).json.courses.length], [1, 1]);
+  const ar = await W(T.adm, "studentArchive", { id: s, archived: true, leave_classes: true }); eq([ar.status, ar.json.left_classes, (await kid()).status], [200, 1, "left"]);
+  eq(await used(), [n0, l0 + 1]);
+  const h = ((await W(T.owner, "studentGet", { id: s })).json.history as J[]).find((x) => x.action === "수강 빼기")!; eq(h.detail.changes["수강 상태"], ["휴회", "그만둠"]);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
