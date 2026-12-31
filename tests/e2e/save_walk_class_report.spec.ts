@@ -147,21 +147,22 @@ test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 
   await b.context().close();
 });
 
-test("조치 기록 날짜가 고른 기간 밖: 저장 전에 그 자리에 한 줄로 알림(막지 않음) · 기간 안으로 고치면 사라짐 · 끝날과 다음 날 · 그대로 저장하면 목록에 없고 미조치", async ({ page, request }) => {
+test("조치 기록 날짜가 학기 처음 ~ 오늘 밖: 저장 전에 그 자리에 한 줄로 알림(막지 않음) · 기간 안으로 고치면 사라짐 · 끝날과 다음 날 · 그대로 저장하면 목록에 없고 미조치", async ({ page, request }) => {
   shotNames();
   await openAs(page, "owner@test.kr", `${url("care")}?f=all`);
   const row = page.locator('table.fu tbody tr[data-kind="low5"]').first();
   await row.getByRole("button", { name: "기록 남기기" }).click();
   const d = page.getByRole("dialog", { name: /^조치 기록/ }), day = d.getByLabel("날짜"), note = d.locator("#fu-out");
-  const OUT = "이 기록은 고른 기간(03-21 (토) ~ 06-30 (화)) 밖이라 이 목록에는 안 보이고 미조치로 남습니다.";
+  const OUT = "이 기록은 학기 처음(03-01 (일)) ~ 오늘까지의 기록이 아니라 이 목록에는 안 보이고 미조치로 남습니다.";
   await day.fill("2026-04-01");
   await expect(note, "기간 안이면 없음").toHaveCount(0);
-  for (const [v, out] of [["2026-03-20", true], ["2026-03-21", false], ["2026-06-30", false], ["2026-07-01", true]] as const) {
+  const kst = (add: number) => new Date(Date.now() + 9 * 36e5 + add * 864e5).toISOString().slice(0, 10);
+  for (const [v, out] of [[kst(0), false], [kst(1), true], ["2026-03-01", false], ["2026-02-28", true]] as const) {
     await day.fill(v);
     if (out) await expect(note, v).toHaveText(OUT); else await expect(note, v).toHaveCount(0);
   }
   await d.getByLabel("내용").fill("가상 기간 밖 상담");
-  await expect(day, "다시 그려도 고른 날짜 그대로").toHaveValue("2026-07-01");
+  await expect(day, "다시 그려도 고른 날짜 그대로").toHaveValue("2026-02-28");
   await shot(page, "care_period_note");
   await sent(page, "followupSave", () => d.getByRole("button", { name: "저장", exact: true }).click());
   await expect(d).toHaveCount(0);

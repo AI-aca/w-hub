@@ -131,7 +131,7 @@ for (const n of [3, 5]) {
     await shot(page, `62_반${n}개_입력현황`);
     await ownerAt(page, T, `dash/${S[n].cls[n - 1]}`); await heading("평가 기록 대시보드");
     const clsPick = page.locator(".head .cond").getByLabel("반", { exact: true });
-    await expect(clsPick.locator("option")).toHaveCount(n); // 평가의 반 고르기는 고르기 칸(보기 탭과 모양을 나눔)
+    await expect(clsPick.locator("option")).toHaveText(["전체", ...Array.from({ length: n }, (_, i) => `W${i + 1}반`)]); // 맨 앞은 "전체"(원장님 12-31). 평가의 반 고르기는 고르기 칸(보기 탭과 모양을 나눔)
     await expect(clsPick).toHaveValue(String(S[n].cls[n - 1]));
     await expect(page.locator("table.ev tbody tr")).toHaveCount(2);
     await shot(page, `63_반${n}개_평가_반명단`);
