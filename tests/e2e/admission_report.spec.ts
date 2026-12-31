@@ -339,7 +339,8 @@ test("학생 화면의 진단 결과표 단추(점수 근거는 모두, 점수�
   await expect(bv.getByRole("tab"), "열람도 세 탭").toHaveText(["학부모용", "선생님용", "점수 근거"]);
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}\\?(.*&)?v=r\\.${S.A}\\.${S.id2}\\.parent(&|$)`));
   await expect(hist).toBeVisible(); // 뒤 학생 화면 그대로
-  await expect(bv.getByRole("button", { name: "인쇄" })).toBeVisible();
+  expect((await bv.locator(".bv-h button").allInnerTexts()).filter((x) => /인쇄|PDF/.test(x)), "차례는 어디서나 [인쇄] [PDF로 저장]").toEqual(["인쇄", "PDF로 저장"]);
+  await expect(bv.locator(".bv-h .btn.pri"), "주 단추는 [인쇄] 하나").toHaveText(["인쇄"]);
   await expect(bv.getByRole("button", { name: "PDF로 저장" })).toBeVisible();
   await expect(bv.getByRole("link", { name: "고치러 가기" })).toHaveAttribute("href", new RegExp(`/record/${S.A}/report/${S.id2}/parent$`)); // 예전 결과표 화면 주소는 그대로 산다
   await clean(page, "학생 화면 → 진단 결과표 겹침");

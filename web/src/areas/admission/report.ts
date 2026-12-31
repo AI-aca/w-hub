@@ -77,7 +77,7 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
     title: html`${name} 진단 결과표 <span class="chip">반영 학기 ${TERM_PAPER[a.stage]}</span>`,
     tabs: html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}
       <a role="tab" aria-selected="false" href=${o.basisHref} @click=${swapTo(o.basisHref)}>점수 근거</a></div>`,
-    actions: html`${par ? html`<button class="btn sm" @click=${() => printIt(fname)}>인쇄</button>
+    actions: html`${par ? html`<button class="btn sm pri" @click=${() => printIt(fname)}>인쇄</button>
         <button class="btn sm" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>` : nothing}
       <a class="btn sm" href=${o.editHref}>고치러 가기</a>`,
     body: dgPaper(app, d, mode),
@@ -119,8 +119,8 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}
       ${a.has_advice && isAdmin ? html`<button class="btn" ?disabled=${!!R.busy} @click=${() => void redo(app, a.id)}>${R.busy || "조언 다시 만들기"}</button>` : nothing}
-      ${par ? html`<button class="btn pri" id="pdfdl" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>
-        <button class="btn" @click=${() => printIt(fname)}>인쇄</button>` : nothing}
+      ${par ? html`<button class="btn pri" @click=${() => printIt(fname)}>인쇄</button>
+        <button class="btn" id="pdfdl" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>` : nothing}
     </div>
     <div class="dg-tabs noprint" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}</div>
     ${dgPaper(app, d, mode)}

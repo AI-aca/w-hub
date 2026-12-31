@@ -36,13 +36,13 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
   // 영재학교·과학고 둘 다 지원한 학생: 위 학교 고르기에서 고른 학교의 자소서(편집창과 같은 고름, 항목 116)
   const name = label(d.student);
   const sh = stuHead(app, sid, d.student.school_name);
-  // 머리(화면_기준 3장 3번): 경로 = 자소서 · 제목 = 학생 이름 · 탭(자소서 = 첨삭으로) · 주 단추 하나 [인쇄] · 옆에 [PDF로 저장](단추 이름은 사이트 어디서나 같게 — 총괄 12-30). 인쇄 때 머리는 숨는다(essay.css)
+  // 머리(화면_기준 3장 3번): 경로 = 자소서 · 제목 = 학생 이름 · 탭(자소서 = 첨삭으로) · 주 단추 하나 [인쇄] · 바로 뒤에 [PDF로 저장](단추 이름 · 차례는 사이트 어디서나 같게 — 총괄 12-30 · 12-31). 인쇄 때 머리는 숨는다(essay.css)
   return html`${head({
     crumb: admCrumb(app), title: name,
     chips: html`${sh.facts}<span class="chip info">${d.school_year}학년도 입시</span><span class="chip">보기</span>`, // 머리 = 학생 한 명 화면 꼴(항목 117 E9)
     tabs: essayTabs(app, sid, tid), tab: "essay",
-    primary: html`<button class="btn pri" @click=${() => void outEssay(app, printJob)}>인쇄</button>`,
-    actions: html`${sh.back}<button class="btn" @click=${() => void outEssay(app, savePdf)}>PDF로 저장</button><a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭하기</a>`,
+    primary: html`<button class="btn pri" @click=${() => void outEssay(app, printJob)}>인쇄</button><button class="btn" @click=${() => void outEssay(app, savePdf)}>PDF로 저장</button>`,
+    actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭하기</a>`,
   })}<div class="content adm-ev">
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 보기에 나오지 않습니다. 첨삭 화면으로 돌아가 저장하세요.</div>` : nothing}
     ${paper(app)}
@@ -64,7 +64,7 @@ export function essayDialog(app: App, sid: string, tid: number, editHref: string
   const name = label(d.student);
   return {
     title: html`${name} 자소서 <span class="chip">${d.school_year}학년도 입시</span>`,
-    actions: html`<button class="btn sm" @click=${() => void outEssay(app, printJob)}>인쇄</button><button class="btn sm" @click=${() => void outEssay(app, savePdf)}>PDF로 저장</button>
+    actions: html`<button class="btn sm pri" @click=${() => void outEssay(app, printJob)}>인쇄</button><button class="btn sm" @click=${() => void outEssay(app, savePdf)}>PDF로 저장</button>
       <a class="btn sm" href=${editHref}>첨삭하기</a>`,
     body: html`<div class="adm-ev">${paper(app)}</div>`,
   };

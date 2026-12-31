@@ -283,6 +283,7 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await expect(page.locator(".head h1")).toHaveText("가상자갑");
   await expect(page.locator(".head .crumb")).toHaveText("자소서");
   await expect(page.locator(".head").getByRole("button", { name: "인쇄", exact: true })).toHaveClass(/pri/);
+  expect((await page.locator(".head .hrow button").allInnerTexts()).slice(-2), "차례는 어디서나 [인쇄] [PDF로 저장]").toEqual(["인쇄", "PDF로 저장"]);
   await expect(page.locator(".btn.pri")).toHaveCount(1);
   await clean(page, "뷰어");
   await sizes(page, "뷰어");
