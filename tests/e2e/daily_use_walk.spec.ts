@@ -2,7 +2,7 @@
 //   넣기 · 고치기 · 마감 · 역할 · 내보내기 · 그림의 보통 길은 daily_day · daily_range · daily_setup · daily_walk_b · daily_image 가 본다. 자료는 모두 지어낸 가상 자료.
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
+import { digits, apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { API, WEB } from "./urls";
 
@@ -207,8 +207,8 @@ test("10 두 사람: 내가 기록을 쓰는 사이 다른 분이 그 줄을 삭
 
 test("11 날짜 칸을 글자판으로 침 · 새로 고침 · 뒤로 가기", async ({ page }) => {
   await openAs(page, ED, url("2026-03-19"), 45_000);
-  const d = page.getByLabel("날짜", { exact: true }).first(); await d.click({ position: { x: 12, y: 10 } });
-  await page.keyboard.type("20260311", { delay: 120 }); await page.waitForTimeout(2500);
+  const keys = await digits(page, "2026", "0311"), d = page.getByLabel("날짜", { exact: true }).first(); await d.click({ position: { x: 12, y: 10 } });
+  await page.keyboard.type(keys, { delay: 120 }); await page.waitForTimeout(2500);
   console.log("11 친 날짜", await d.inputValue(), page.url().split("#")[1]); await shot(page, "11_날짜");
   await expect.soft(d).toHaveValue("2026-03-11"); await expect.soft(cell(page, 1, "학생")).toHaveValue("가상두얼굴", LOAD);
   await page.reload(); await expect.soft(page.getByLabel("날짜", { exact: true }).first()).toHaveValue("2026-03-11", LOAD);
