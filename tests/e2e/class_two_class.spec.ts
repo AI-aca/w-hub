@@ -14,7 +14,7 @@ const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ mode: "serial", timeout: 240_000 });
 test.use({ actionTimeout: 20_000 });
 test.beforeAll(resetDb);
-const S: J = {}, PR = 0, OWNER = "owner@test.kr", COURSE = "가상 두반과정", W1 = "가상W1", W2 = "가상W2", KIDS = ["가상두반일", "가상두반이", "가상두반삼", "가상두반사"]; // 앞의 셋 = W1, 끝 = W2
+const S: J = {}, PR = 930, OWNER = "owner@test.kr", COURSE = "가상 두반과정", W1 = "가상W1", W2 = "가상W2", KIDS = ["가상두반일", "가상두반이", "가상두반삼", "가상두반사"]; // 앞의 셋 = W1, 끝 = W2
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date());
 const plus = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const call = (rq: APIRequestContext, a: string, b: J = {}) => apiCall(rq, a, b, S.owner, "weiz");
