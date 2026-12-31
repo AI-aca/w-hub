@@ -7,6 +7,7 @@ import { apiCall, type J, openAs, shooter } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { okIfAsked } from "./ask_ok";
 import { expectBad, resetDb } from "./fixtures";
+import { testDb } from "./test_db";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -233,10 +234,13 @@ test("채점 관리: 최근 1개월(기본 켬)·응시 연도 거르기 · 끝�
   await expect(list.locator("tbody tr")).toHaveCount(1);
   await page.getByTestId("diag-grade-year").selectOption("");
   await shot(page, "grading_filter");
+  const db = testDb(); // AI 가 쓴 의견(가상)에 든 그림 글자는 보여 줄 때만 뗌
+  try { await db`update assess.item_scores set feedback = '✅ 가상 채점 의견' where attempt_id = ${S.a3} and item_id in (select id from assess.items where bank_question_id = ${S.p.q[3]})`; } finally { await db.end(); }
   // 빈 점수가 남는 응시(서술형 — AI 키 없음): 확정하지 않음
   await list.locator("tr", { hasText: "가상기록다" }).getByRole("button", { name: "채점하기" }).click();
   const sheet = page.getByTestId("diag-grade-dlg");
   await expect(sheet).toBeVisible();
+  await expect(sheet.locator(".note", { hasText: "가상 채점 의견" })).toHaveText("가상 채점 의견");
   await page.getByTestId("diag-grade-auto").check();
   await page.getByRole("button", { name: "AI 채점 다시 하기" }).click();
   await expect(toast(page)).toContainText("빈 점수가 1문항 남아 확정하지 않았습니다.");
@@ -276,7 +280,7 @@ test("학급 평균: 칸 위 회색 '실제' · 영역을 고치면 Total 을 �
   await page.getByTestId("diag-avg-sort-total").click(); // 처음 = 큰 값부터
   expect(await order()).toEqual(["가상A반", "가상B반", "가상미달반"]);
   await page.getByTestId("diag-avg-sort-total").click();
-  expect(await order()).toEqual(["가상미달반", "가상B반", "가상A반"]);
+  expect(await order(), "Total 이 빈 학급은 어느 쪽이든 맨 아래").toEqual(["가상B반", "가상A반", "가상미달반"]);
   await shot(page, "avg_sort_real");
   await page.getByRole("button", { name: "고친 것 버리기" }).click();
   await expect(page.getByLabel("가상B반 Total")).toHaveValue("3");

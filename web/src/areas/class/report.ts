@@ -1,17 +1,17 @@
-// 수업 › 평가 › 학생 리포트: 차수(실전특강 평가 3회마다)별 3쪽 리포트. 총평(고칠 수 있음)·평가 흐름·강점/보완·실전특강 평가 성적표·지원 가능 학교·과목별 성취·학습 태도·사후관리 한 줄·실행 계획.
+// 수업 › 평가 › 학생 리포트: 만든 리포트(고른 범위 · 고른 모의고사)마다 3쪽 리포트. 총평(고칠 수 있음)·평가 흐름·강점/보완·실전특강 평가 성적표·지원 가능 학교·과목별 성취·학습 태도·사후관리 한 줄·실행 계획.
 // 참고사이트 '학생 리포트'와 같은 구성·문안(서버 lib/weekly_report.ts 가 계산, '모의고사' 말만 EV 로 — 문서 61). 인쇄(PDF 로 저장)는 브라우저 인쇄 창을 쓴다.
-// 화면 = 학생 목록(반·차수 = 조건 줄, 화면_기준 3-0). 이름을 누르면 출력물 보기 창(shared/ui/paper_viewer.ts, 화면_기준 4-8)에서 읽고 인쇄한다
+// 화면 = 학생 목록(반·리포트 = 조건 줄, 화면_기준 3-0). 이름을 누르면 출력물 보기 창(shared/ui/paper_viewer.ts, 화면_기준 4-8)에서 읽고 인쇄한다
 //   (앞·뒤 학생 ← →, 인쇄, PDF로 저장 = 인쇄 창, 고치러 가기 = 총평 옆 창). 창 아래(인쇄 안 됨)에 그 학생의 작업공간 A 모의고사 성적(mockread.ts, 읽기만).
 // 머리 주 단추 [고른 학생 인쇄](체크한 학생, 학생마다 새 쪽) · 보조 [반 전체 인쇄·PDF]. 총평은 줄의 [총평 고치기] 옆 창(공용 칸 저장 줄 log.ts cellSave — from · 충돌 창 · 담당 강사 403 안내 · 저장 표시).
 // 종이 머리·꼬리 = 출력물 공용 틀(paper.ts). 학원 이름은 코드에 적지 않고 서버가 준 작업공간 이름(wsName — 공개 저장소 규칙).
-// 주소: #/weiz/class/<학기>/report/<반 id>/<차수 | nov>[?o=<학생> — 보기 창, 뒤로 가기 = 닫기, 새로 고침·공유 = 같은 창]
-// 리포트 기간(0044): 차수 = 실전특강 설정 › 평가·경보 기준의 리포트 기간(이름 · 묶는 회차, 저장본이 없으면 3회씩). nov = 11월 진단(새학기 전 11월 모의고사로 두 쪽 —
-//   모의고사 흐름 · 성적표 · 지원 가능 영재학교 · 새학기 실행 계획. 최종 종합점수 · 과목 막대 · 습관 · 조치 요약은 없음).
+// 주소: #/weiz/class/<학기>/report/<반 id>/<리포트 번호 | nov>[?o=<학생> — 보기 창, 뒤로 가기 = 닫기, 새로 고침·공유 = 같은 창]
+// 리포트 = [리포트 만들기]로 고른 범위(0052 report_sets — 목록 · 만들기 창은 report_make.ts). 번호가 없는 주소는 목록이다. nov = 전에 저장한 11월 진단, 모의고사만으로 만든 리포트도 같은 두 쪽 종이를 쓴다
+//   (모의고사 흐름 · 성적표 · 지원 가능 영재학교 · 실행 계획. 최종 종합점수 · 과목 막대 · 습관 · 조치 요약은 없음).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { live } from "lit-html/directives/live.js";
 import { go, href, markQ, qChanged, withQ } from "../../shared/core/route";
-import { ask, errMsg, openSheet, toast } from "../../shared/ui/ui";
+import { errMsg, openSheet, toast } from "../../shared/ui/ui";
 import { kstDay } from "../../shared/core/kst";
 import { failHere } from "../../shared/ui/net";
 import { backToRow, closeViewer, openViewer, viewerKey, type ViewerSpec } from "../../shared/ui/paper_viewer";
@@ -23,14 +23,17 @@ import { frameBars, trendFromSeries } from "./charts";
 import { actWord, carText, f1, testWord } from "./evaltext";
 import { cellSave, classLogButton, heldInv, dropKept, keptIn, keptNote, liveRaw, saveView } from "./log";
 import { classes, dupName, mdText, S } from "./state";
-import { kidCol, type KidSort, kidOrder, kidTh, schoolTd } from "./kid_name";
-import { classCond, condRow, EVC, setupGo, termGo } from "./cond";
+import { kidCol, schoolTd } from "./kid_name";
+import { type ColSort, colSorted, colTh } from "./col_sort";
+import { classCond, condRow, EVC, setupGo } from "./cond";
 import { weeklyDirty } from "./week_state";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
+import { ratioBanner } from "./ratio_bad";
 import { grow } from "../../shared/ui/textbox";
 import { viewTabs } from "./inner";
-import { admTable, barsOf, goodNone, habitRow, hasK, kName, kpiBox, type KP, kRounds, kSeg, mockTable, noCutOf, NOV, novSheet, ourPick, type Rep, type Resp } from "./report_paper";
+import { admTable, barsOf, goodNone, habitRow, hasK, kName, kpiBox, type KP, kRounds, kSeg, mockPages, noCutOf, NOV, novSheet, ourPick, type Rep, repName, type Resp } from "./report_paper";
+import { rangeText, reportListMain, type RSet, setAt, setsErr, setsOf } from "./report_make";
 import { SEL_FIT, sendsEdit, sendsTable } from "./syllabus";
 import { stuHref } from "../../shared/core/sturoute";
 import { cameBack, newSeen } from "../../shell/fresh";
@@ -54,7 +57,17 @@ async function load(app: App, key: string, classId: number, k: KP): Promise<void
 let OPEN: { key: string; r: Rep; fresh: () => void } | null = null;
 
 /** 보기 창 ↔ 주소(?o=<학생>): 연 학생 · 이 화면에서 열었는지(닫을 때 뒤로 가기) · 닫은 뒤 돌아갈 줄 · 인쇄용으로 고른 학생 */
-const V = { open: "", pushed: false, after: "", pick: new Set<string>(), pickKey: "", sort: { by: "name", desc: false } as KidSort };
+const V = { open: "", pushed: false, after: "", pick: new Set<string>(), pickKey: "", sort: { by: "name", desc: false } as ColSort };
+/** 목록의 줄 차례(보기 창의 앞 · 다음 학생도 같은 차례). 리포트가 없는 학생은 늘 아래 */
+function rowsOf(d: Resp): Resp["students"] {
+  const rep = new Map(d.reports.map((r) => [r.student_id, r]));
+  const val = (s: Resp["students"][number], by: string): string | number | null | undefined => { const r = rep.get(s.student_id);
+    return by === "sent" ? E.sends.find((x) => x.student_id === s.student_id)?.sent_on : !r ? null : by === "avg" ? r.kpi[0]?.v : by === "sum" ? (r.summary.saved ? "고침" : "자동") : linesOf(s.student_id).length; };
+  const L = colSorted(V.sort, d.students, val);
+  return [...L.filter((s) => rep.has(s.student_id)), ...L.filter((s) => !rep.has(s.student_id))];
+}
+/** 인쇄할 리포트: 목록에 보이는 차례대로 */
+const repsIn = (d: Resp): Rep[] => rowsOf(d).flatMap((s) => d.reports.find((r) => r.student_id === s.student_id) ?? []);
 const reportHref = (app: App, cid: number, k: KP, o = "") => withQ(href(app.ws, "class", String(S.termId), "report", String(cid), ...kSeg(k)), { o });
 
 /** 리포트 종이(한 학생 3쪽)들만 인쇄 창으로. PDF 는 인쇄 창의 'PDF로 저장'(기존 방법) */
@@ -65,11 +78,12 @@ const printReps = async (app: App, d: Resp, cname: string, reps: Rep[]): Promise
 };
 
 export function reportMain(app: App, cPart?: string, kPart?: string): TemplateResult {
-  const cls = classes();
+  if (!kPart) return reportListMain(app);
+  const kq: KP = kPart === "nov" ? NOV : Number(kPart) || 0;
+  const cls = clsOf(app, kq), made = typeof kq === "number" ? setAt(app, kq) : undefined;
   const c = cls.find((x) => x.id === Number(cPart)) ?? cls.find((x) => x.id === EVC.cls) ?? cls[0];
   if (!c) return html`${head({ cond: classCond(app), title: "학생 리포트" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   EVC.cls = c.id;
-  const kq: KP = kPart === "nov" ? NOV : Number(kPart) || 0;
   const key = `${S.termId}:${c.id}:${kq}`;
   if (cameBack(SEEN, "report")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
   if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
@@ -83,17 +97,34 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   // 반이 바뀌어 없는 학생일 때만 첫 학생으로(목록에서 마지막에 본 줄 표시용)
   if (d && !d.students.some((s) => s.student_id === R.sid)) R.sid = d.reports[0]?.student_id ?? d.students[0]?.student_id ?? "";
   // 반 · 차수 = 무엇을 볼지(조건 줄). 학생은 목록에서 고른다(줄을 누르면 보기 창)
-  const more = d ? kSelect(d, (k) => to(c.id, k)) : nothing;
-  const summary = [c.name, d && hasK(d) ? `리포트 ${kName(d)}` : ""].filter(Boolean).join(" · ");
+  const more = cf(html`<a class="btn sm" href=${href(app.ws, "class", String(S.termId), "report")}>만든 리포트 목록</a>`);
+  const summary = [c.name, d && hasK(d) ? repName(kName(d)) : ""].filter(Boolean).join(" · ");
   const reload = () => { R.dirty = -1; app.redraw(); };
-  const picked = d ? d.reports.filter((r) => V.pick.has(r.student_id)) : [];
+  const picked = d ? repsIn(d).filter((r) => V.pick.has(r.student_id)) : [];
   if (d) syncViewer(app, d, c.name);
-  return html`${head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "report"), body: condRow(html`${clsSelect(c.id, (id) => to(id, kq))}${more}`) }), title: "학생 리포트", save: saveView(app, "report"), chips: d?.nov ? html`<span class="hfacts">${`새학기 전 ${d.title ?? ""} ${EV}`}</span>` : d?.win ? html`<span class="hfacts">${`기간 ${mdText(d.win.label)}`}</span>` : undefined,
+  return html`${head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "report"), body: condRow(html`${clsSelect(cls, c.id, (id) => to(id, kq))}${more}`) }), title: "학생 리포트", save: saveView(app, "report"), chips: d?.set ? html`<span class="hfacts">${`${repName(d.set.name)} · ${rangeText(d.set)}`}</span>` : d?.nov ? html`<span class="hfacts">${`새학기 전 ${d.title ?? ""} ${EV}`}</span>` : undefined,
     primary: d?.reports.length ? html`<button class="btn pri" ?disabled=${!picked.length} title="체크한 학생 리포트를 한 번에 인쇄(학생마다 새 쪽, 인쇄 창에서 PDF로 저장도 됨)"
       @click=${() => d && printReps(app, d, c.name, picked)}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>` : undefined,
-    actions: html`${d?.reports.length ? html`<button class="btn" @click=${() => d && printReps(app, d, c.name, d.reports)}>반 전체 인쇄</button>` : nothing}${classLogButton(app, "report", reload, { extra: c.name })}` })}
+    actions: html`${d?.reports.length ? html`<button class="btn" @click=${() => d && printReps(app, d, c.name, repsIn(d))}>반 전체 인쇄</button>` : nothing}${made && made.classes.length > 1 ? html`<button class="btn" ?disabled=${ALL.busy} @click=${() => void printAll(app, made)}>${ALL.busy ? "모으는 중…" : `리포트 전체 인쇄 (${made.n}명)`}</button>` : nothing}${classLogButton(app, "report", reload, { extra: c.name })}` })}
   <div class="content">${R.err ? failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); }) : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, c.id, kq)}</div>`;
 }
+
+/** 이 리포트의 모든 반을 한 번에 인쇄(반 차례대로, 학생마다 새 쪽) */
+const ALL = { busy: false };
+async function printAll(app: App, s: RSet): Promise<void> {
+  if (ALL.busy) return;
+  ALL.busy = true; app.redraw();
+  try {
+    const ds: [Resp, string][] = [];
+    for (const c of s.classes) ds.push([await api<Resp>("reportData", { term_id: s.term_id, class_id: c.id, k: s.no }), c.name]);
+    if (!(await extraReady(app, s.no))) { toast(`적어 둔 실행 계획을 받지 못해 인쇄하지 않았습니다. 다시 눌러 주세요. ${E.err}`, "bad"); return; }
+    const n = ds.reduce((a, [d]) => a + d.reports.length, 0);
+    if (!n) { toast("인쇄할 리포트가 없습니다.", "bad"); return; }
+    await printPapers(() => html`${ds.map(([d, cn]) => d.reports.map((r) => (d.nov ? novSheet(app, r, cn, d, planOf(r)) : sheet(app, r, cn, d))))}`, undefined, `[학습 성취 분석 리포트] ${s.name} ${n}명`);
+  } catch (e) { toast(errMsg(e), "bad"); } finally { ALL.busy = false; app.redraw(); }
+}
+/** 고를 수 있는 반: 만든 리포트면 그 리포트를 받는 학생이 있는 반만 */
+const clsOf = (app: App, k: KP) => { const s = typeof k === "number" ? setAt(app, k) : undefined, all = classes(); return s?.classes.length ? all.filter((c) => s.classes.some((x) => x.id === c.id)) : all; };
 
 /** 보기 창 열고 닫기(주소 o 와 맞춤). 그리는 중에는 창을 열지 않게 다음 틈에 */
 function syncViewer(app: App, d: Resp, cname: string): void {
@@ -111,7 +142,7 @@ function viewerSpec(app: App, d: Resp, cname: string): ViewerSpec {
   const ed = can(app, "scores_weekly", "editor");
   return {
     title: "학생 리포트", ver: verOf(d),
-    list: () => d.students.filter((s) => repOf(s.student_id)).map((s) => ({ key: s.student_id, label: s.name })),
+    list: () => rowsOf(d).filter((s) => repOf(s.student_id)).map((s) => ({ key: s.student_id, label: s.name })),
     load: (sid) => { const r = repOf(sid); if (!r) throw new Error(`${EV} 성적이 없어 리포트가 없습니다.`); return d.nov ? novSheet(app, r, cname, d, planOf(r)) : sheet(app, r, cname, d); },
     print: (sid) => { const r = repOf(sid); return r ? printReps(app, d, cname, [r]) : undefined; },
     pdf: (sid) => { const r = repOf(sid); if (!r) return; toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요."); return printReps(app, d, cname, [r]); },
@@ -138,52 +169,29 @@ function viewerSpec(app: App, d: Resp, cname: string): ViewerSpec {
 /** 리포트가 셈한 마지막 날('11-14') = 그 기간 마지막 시험 날, 아직 안 온 날이면 오늘(서버 evalData 의 기준일과 같음). 평가 화면은 오늘까지라 같은 학생 점수가 다를 수 있음 */
 const countDay = (upto: string): string => { const t = kstDay(new Date()); return (upto && upto < t ? upto : t).slice(5); };
 
-/** 시험을 1 · 2회만 본 학기: 지금까지 본 시험으로 '1차' 기간을 저장해 리포트를 연다(관리 권한 — reportPeriodSave). 저장하면 3회씩 저절로 묶기가 멈추므로 먼저 묻는다 */
-const MK = { busy: false };
-async function makeNow(app: App): Promise<void> {
-  if (MK.busy) return;
-  MK.busy = true; app.redraw();
-  try {
-    const t = S.termId, p = await api<{ ready: boolean; saved: boolean; periods: { no: number; ver: number }[]; rounds: { round: number; date: string; assessment_id: number }[] }>("reportPeriods", { term_id: t });
-    const day = kstDay(new Date()), rs = p.rounds.filter((r) => r.date && r.date <= day);
-    if (!p.ready) { toast("리포트를 저장할 곳이 아직 준비되지 않았습니다.", "bad"); return; }
-    if (p.saved || p.periods.length) { R.dirty = -1; toast("그사이 리포트가 만들어져 다시 불러왔습니다."); return; }
-    if (!rs.length) { toast(`시험 날이 지난 ${EV}가 아직 없습니다. 시험을 본 뒤 다시 눌러 주세요.`, "bad"); return; }
-    if (!(await ask("지금까지로 리포트 만들기", `이 학기 모든 반 학생의 1차 리포트를 지금까지 본 모의고사 ${rs.map((r) => `${r.round}회(${r.date.slice(5)})`).join(" · ")}로 만듭니다. 한 번만 누르면 되고, 학부모에게 나가는 것은 없습니다. 만든 뒤에는 3회마다 자동으로 만들어지지 않습니다. 시험을 더 보면 실전특강 설정 › 평가·경보 기준의 '리포트에 넣는 모의고사'에서 그 회차를 넣거나 [3회씩으로 되돌리기]를 누르세요.`, "만들기"))) return;
-    const x = await api<{ conflict?: boolean }>("reportPeriodSave", { term_id: t, from: [], periods: [{ no: 1, name: "1차", ids: rs.map((r) => r.assessment_id) }] });
-    weeklyDirty.n++;
-    toast(x.conflict ? "그사이 다른 분이 리포트를 만들어 다시 불러왔습니다." : "모든 반의 1차 리포트를 만들었습니다.", x.conflict ? "bad" : "ok");
-  } catch (e) { toast(errMsg(e), "bad"); } finally { MK.busy = false; app.redraw(); }
-}
-/** 아직 리포트가 없을 때의 빈 자리: 지금 몇 회인지 · 언제 저절로 만들어지는지 · 먼저 만들려면 무엇을 누르고 무슨 일이 생기는지(원장님 12-29) */
-function noPeriod(app: App, d: Resp): TemplateResult {
-  const ad = can(app, "scores_weekly", "admin");
-  const go = can(app, "class", "admin") ? html` ${termGo(app, "rules", "평가·경보 기준")}에서 이 학기 평가에 넣을 ${EV}를 고릅니다.` : nothing;
-  return html`<div class="card"><div class="empty" data-testid="rp-none"><b>아직 리포트가 없습니다.</b>
-    <p>${d.mockCount ? html`이 학기 평가에 넣은 ${EV}는 지금 <b>${d.mockCount}회</b>입니다.` : html`이 학기 평가에 넣은 ${EV}가 아직 없습니다.${go}`} 학생 리포트는 ${EV} 3회마다 한 번 자동으로 만들어집니다(1차 리포트 = 1~3회).</p>
-    ${!d.mockCount ? nothing : ad ? html`<p>3회가 되기 전에 필요하면 아래 단추를 누르세요. 학생마다 누르지 않고 <b>한 학기에 한 번만</b> 누르면, 이 학기 모든 반 학생의 1차 리포트가 지금까지 본 ${EV}로 만들어집니다. 눌러도 학부모에게 나가는 것은 없습니다.</p>
-      <div style="margin-top:var(--sp-3)"><button class="btn pri" ?disabled=${MK.busy} @click=${() => void makeNow(app)}>지금까지로 리포트 만들기</button></div>`
-      : html`<p>3회가 되기 전에 리포트가 필요하면 관리자에게 요청하세요.</p>`}</div></div>`;
-}
+/** 그 번호의 리포트가 없음(삭제했거나 옛 주소) */
+const goneCard = (app: App): TemplateResult => html`<div class="card"><div class="empty" data-testid="rp-gone">이 리포트는 없습니다. 삭제됐거나 주소가 바뀌었습니다. <a href=${href(app.ws, "class", String(S.termId), "report")}>만든 리포트 목록</a>에서 다시 고르세요.</div></div>`;
+const real = (d: Resp): boolean => hasK(d) && (!!d.set || !!d.saved);
 
 function body(app: App, d: Resp, cid: number, kq: KP): TemplateResult {
-  if (!hasK(d)) return noPeriod(app, d);
+  if (!real(d)) return goneCard(app);
   const k = d.k, kn = kName(d);
   const ed = can(app, "scores_weekly", "editor"), stuOk = can(app, "students", "viewer");
   if (!d.students.length) return html`<div class="card"><div class="empty">이 반에 수강생이 없습니다.${can(app, "class", "editor") ? html` <a href=${href(app.ws, "class", String(S.termId), "roster")}>학생·반편성</a>에서 반에 넣습니다.` : nothing}</div></div>`;
   const open = (sid: string) => { V.open = sid; V.pushed = true; location.hash = reportHref(app, cid, kq, sid); };
   const toggle = (sid: string, on: boolean) => { if (on) V.pick.add(sid); else V.pick.delete(sid); app.redraw(); };
   const allOn = d.reports.length > 0 && d.reports.every((r) => V.pick.has(r.student_id));
-  return html`  <div class="card"><div class="tbox"><table class="t rp-list" aria-label="학생 리포트 목록">
+  const th = (by: string, label: string) => colTh(V.sort, by, label, app.redraw);
+  return html`${ratioBanner(d.bad_rounds)}  <div class="card"><div class="tbox"><table class="t rp-list" aria-label="학생 리포트 목록">
     <thead><tr><th class="c" style="width:64px;text-align:center"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} ?disabled=${!d.reports.length}
         @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const r of d.reports) toggle(r.student_id, on); }}></th>
-      ${kidTh(V.sort, "name", app.redraw)}${kidTh(V.sort, "school", app.redraw)}${stuOk ? html`<th>상세</th>` : nothing}<th>모의 평균</th><th>총평</th><th>실행 계획</th><th>보낸 날</th>${ed ? html`<th>고치기</th>` : nothing}</tr></thead>
-    <tbody>${[...d.students].sort((a, b) => Number(!d.reports.some((x) => x.student_id === a.student_id)) - Number(!d.reports.some((x) => x.student_id === b.student_id)) || kidOrder(V.sort, (s: Resp["students"][number]) => ({ id: s.student_id, name: s.name }))(a, b)).map((s) => { const r = d.reports.find((x) => x.student_id === s.student_id);
+      ${th("name", "학생")}${th("school", "학교")}${stuOk ? html`<th>상세</th>` : nothing}${th("avg", "모의 평균")}${th("sum", "총평")}${th("plan", "실행 계획")}${th("sent", "보낸 날")}${ed ? html`<th>고치기</th>` : nothing}</tr></thead>
+    <tbody>${rowsOf(d).map((s) => { const r = d.reports.find((x) => x.student_id === s.student_id);
       const n = linesOf(s.student_id).length, sent = E.sends.find((x) => x.student_id === s.student_id)?.sent_on;
       return html`<tr data-stu=${s.student_id} class=${s.student_id === R.sid ? "pick" : ""}>
         <td class="c">${r ? html`<input type="checkbox" aria-label=${`${s.name} 고르기`} .checked=${V.pick.has(s.student_id)} @change=${(e: Event) => toggle(s.student_id, (e.target as HTMLInputElement).checked)}>` : "-"}</td>
         <td>${r ? html`<button class="pv-open" aria-label=${s.name} @click=${() => open(s.student_id)}>${kidCol(s)}</button>` : kidCol(s)}</td>${schoolTd(s.student_id)}${stuOk ? html`<td class="det"><a class="lnk" data-name=${s.name} href=${stuHref(app.ws, "class", s.student_id)} data-sheet=${s.student_id} title="학생 요약 보기" aria-label=${`${s.name} 상세`}>상세</a></td>` : nothing}
-        <td class="num">${r ? f1(r.kpi[0]?.v ?? null) : d.nov ? `11월 ${EV} 안 봄` : `${EV} 점수 없음`}</td>
+        <td class="num">${r ? f1(r.kpi[0]?.v ?? null) : s.none === "ratio" ? "환산 점수 없음" : s.none === "absent" ? `${EV} 안 봄` : d.nov && !d.set ? `11월 ${EV} 안 봄` : d.set && !d.mockCount ? "수업 기록 없음" : `${EV} 점수 없음`}</td>
         <td>${r ? (r.summary.saved ? "고침" : "자동") : "-"}</td>
         <td>${r ? `${n} / 3` : "-"}</td>
         <td>${sent ?? "-"}</td>
@@ -220,7 +228,7 @@ function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
     const redraw = () => E.sheet?.();
     const body = reset ? "" : text;
     void cellSave({
-      app, screen: "report", key, label: `${r.name} 리포트 ${kn} 총평`, raw: body, before: r.summary.saved ? r.summary.text : "",
+      app, screen: "report", key, label: `${r.name} ${repName(kn)} 총평`, raw: body, before: r.summary.saved ? r.summary.text : "",
       put: async (from, at) => {
         const x = await api<{ saved: boolean; body?: string; conflict?: boolean }>("reportTextSave", { term_id: at.term, student_id: r.student_id, k, body, from: from ?? "" });
         if (x.conflict) return { conflict: x.body ?? "" };
@@ -234,18 +242,18 @@ function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
       ok: () => { T.done(key, body); redraw(); },
       // 3000자 넘으면 보내지 않고 알림. 칸의 글은 그대로 두어 줄여서 다시 저장할 수 있게(서버도 거절) — 줄여 저장하면 그 알림도 접힌다(log.ts cellSave)
       check: (v) => (v.trim().length > 3000 ? `총평은 3000자까지 쓸 수 있습니다. 지금 ${v.trim().length}자입니다. 줄여 주세요.` : ""),
-      keep: !reset, drop: () => { T.done(key, body); weeklyDirty.n++; app.redraw(); redraw(); }, // 서버가 막음(담당 강사의 남의 반 학생 등) → 서버 값으로 다시 읽음. 쓴 글은 칸에 남긴다(log.ts keep)
+      keep: !reset, noted: () => OPEN?.key === key, drop: () => { T.done(key, body); weeklyDirty.n++; app.redraw(); redraw(); }, // 서버가 막음(담당 강사의 남의 반 학생 등) → 서버 값으로 다시 읽음. 쓴 글은 칸에 남긴다(log.ts keep)
     }).then(redraw); // 보관 중이면 창의 칸에도 빨간 바깥선(옆 창은 app.redraw 로 다시 그려지지 않음)
   };
   const who = R.data?.students.find((s) => s.student_id === r.student_id)?.name ?? r.name; // 창 제목은 같은 이름을 가른 이름으로(종이의 이름은 그대로)
-  const h = openSheet(`${who} 리포트 ${kn} 고치기`, (_close, redraw) => html`<div class="db"><div class="rp-sum">
+  const h = openSheet(`${who} ${repName(kn)} 고치기`, (_close, redraw) => html`<div class="db"><div class="rp-sum">
       <textarea ${grow()} aria-label="총평" aria-invalid=${heldInv(key)} .value=${live(T.value(key, r.summary.text, r.summary.auto))} @input=${T.input(key, r.summary.text)} @blur=${T.blur(key, r.summary.text)}
         @change=${(e: Event) => { save((e.target as HTMLTextAreaElement).value); T.sent(key); }}></textarea>${keptNote(key)}
       <div class="rp-tools"><span class="note">${r.summary.saved ? "저장된 총평 · 고치면 바로 저장" : "자동 문안 · 고치면 바로 저장"}</span>
         <button class="btn sm" @click=${() => { T.forget(key); save("", true); }}>자동 문안 다시 넣기</button></div></div>
       <p class="note">리포트 1쪽 맨 위 총평 칸에 들어갑니다. 비우고 저장하면 자동 문안으로 돌아갑니다.</p>
       ${planEditor(app, r, k, T, redraw)}</div>`,
-    { subtitle: () => `${who} · 리포트 ${kn}`, dirty: () => T.dirty() || keptIn(...mine), onClose: () => { dropKept(...mine); app.redraw(); }, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
+    { subtitle: () => `${who} · ${repName(kn)}`, dirty: () => T.dirty() || keptIn(...mine), onClose: () => { dropKept(...mine); if (OPEN?.r === r) OPEN = null; app.redraw(); }, leave: null }); // 칸 저장 실패는 창 없이도 알림·저장 표시로 보임(dialog.ts leave 주석) — 학생 상세(dash)와 같게
   E.sheet = h.redraw;
   OPEN = { key, r, fresh: () => {
     const n = R.data?.k === k && key === `report:${S.termId}:${r.student_id}:${k}` ? R.data.reports.find((x) => x.student_id === r.student_id) : undefined;
@@ -256,41 +264,43 @@ function summaryEditor(app: App, r: Rep, k: number, kn: string): void {
 
 
 function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
-  const rl = kRounds(d), kn = kName(d);
+  const rl = kRounds(d), kn = repName(kName(d)), at = d.set?.label ?? "", what = [at && mdText(at), rl ? `${EV} ${rl}회` : ""].filter(Boolean).join(" · ");
   const term = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
   const course = S.meta?.courses.find((x) => x.id === S.courseId)?.name ?? "";
   const org = wsName(app); // 학원 이름은 서버가 준 작업공간 이름(코드에 적지 않음)
   // 머리·꼬리 = 출력물 공용 틀(shared/ui/paper.ts): 출력물 로고 · 기관 이름 · 제목 · 한 줄 정보 / 만든 날 · 쪽 · 작업공간 이름
-  const meta: PaperMeta = { ws: app.ws, org, title: "학습 성취 분석 리포트", info: `${course} · ${term} · 리포트 ${kn} (${EV} ${rl}회) · ${r.name}` };
-  const page = (n: number, inner: TemplateResult) => paperSheet(meta, inner, { page: n, pages: 3, cls: "rp-page" });
+  const meta: PaperMeta = { ws: app.ws, org, title: "학습 성취 분석 리포트", info: `${course}${at ? "" : ` · ${term}`} · ${kn} (${what}) · ${r.name}` };
+  const MT = mockPages(r.mock, undefined, r.mockGap), page = (n: number, inner: TemplateResult) => paperSheet(meta, inner, { page: n, pages: 3 + MT.more.length, cls: "rp-page" });
   const h = r.habit!, noCut = noCutOf(r, d.cut);
   return html`<div class="rp-sheet">
   ${page(1, html`
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
-      <span class="pill">${term} · <span class="nw">리포트 ${kn}</span> <span class="nw">(${EV} ${rl}회)</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
+      <span class="pill">${at ? nothing : `${term} · `}<span class="nw">${kn}</span> <span class="nw">(${what})</span></span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum"><p>${r.summary.text}</p>
-      <div class="rp-kpi">${r.kpi.map((x) => html`<div>${kpiBox(x, x.l.startsWith(EV) ? "본 회차 반 평균" : "반 평균")}${x.l === "최종 종합점수" && d.win ? html`<small data-testid="rp-upto">${countDay(d.win.upto)} 까지</small>` : nothing}</div>`)}</div></div>
-    <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선 · 연한 칸이 이번 기간</small></h3>
+      <div class="rp-kpi">${r.kpi.map((x) => html`<div>${kpiBox(x, x.l.startsWith(EV) ? "본 회차 반 평균" : "반 평균")}${x.l === "최종 종합점수" && d.win ? html`<small data-testid="rp-upto">${at ? `${mdText(at)} 기록으로 계산` : `${countDay(d.win.upto)} 까지`}</small>` : nothing}</div>`)}</div></div>
+    <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선${at ? "" : " · 연한 칸이 이번 기간"}</small></h3>
     <div class="rp-card">${trendFromSeries(r.name, r.chart)}</div>
     <div class="rp-call"><b>이 차트에서 보이는 것</b>${r.chartNote}</div>
     <div class="two rp-two"><div class="rp-box g"><b>이번 기간 강점</b><ul>${r.good.length ? r.good.map((x) => html`<li>${x}</li>`) : html`<li>${goodNone(r)}</li>`}</ul></div>
       <div class="rp-box b"><b>보완할 점</b><ul>${r.bad.length ? r.bad.map((x) => html`<li>${x}</li>`) : html`<li>반 평균보다 크게 낮은 항목 없음</li>`}</ul></div></div>
-    <p class="note rp-avg"><b>본 회차 반 평균</b>(위 숫자 칸) = 이번 기간에 이 학생이 본 회차마다의 반 평균을 다시 평균한 값 · 강점 · 보완할 점의 <b>반 평균</b> = 학기 첫 회부터 이 기간 끝 회까지 학생마다 낸 평균을 반 학생들끼리 평균한 값</p>
+    <p class="note rp-avg"><b>본 회차 반 평균</b>(위 숫자 칸) = 이번 기간에 이 학생이 본 회차마다의 반 평균을 다시 평균한 값 · 강점 · 보완할 점의 <b>반 평균</b> = ${at ? "이 범위의 기록과 넣은 회차로" : "학기 첫 회차부터 이 기간 끝 회차까지"} 학생마다 낸 평균을 반 학생들끼리 평균한 값</p>
   `)}
   ${page(2, html`
-    <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${rl}회 · 과목별 원점수 · 평균 · 상위 %</small></h3>
-    ${mockTable(r.mock, undefined, r.mockGap)}
+    <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${rl ? `${rl}회 · ` : ""}과목별 원점수 · 평균 · 상위 %${MT.next}</small></h3>
+    ${MT.first}
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3개 회차${ourPick(r, noCut)}</small></h3>
     ${admTable(r, noCut)}
     ${r.rec ? html`<p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>` : nothing}
     <h3 class="rp-h"><span class="dot">4</span>과목별 성취 <small>과목 종합점수 · 학생 / 반 평균</small></h3>
     <div class="rp-card fill">${frameBars(barsOf(r))}</div>
   `)}
-  ${page(3, html`
+  ${MT.more.map((x, i) => page(3 + i, x))}
+  ${page(3 + MT.more.length, html`
     <h3 class="rp-h"><span class="dot">5</span>학습 태도 · 과제</h3>
     <div class="tbox"><table class="t rp-t"><thead><tr><th>출결 점수</th><th>과제 평균</th><th>${actWord(d)}</th><th>${testWord(d)}</th><th>오답노트 미흡</th><th>이론노트 미흡</th></tr></thead>
       <tbody>${habitRow(h)}</tbody></table></div>
     ${r.carried?.length ? html`<p class="note" data-testid="rp-carried"><b>옮겨 온 횟수</b>(날짜 없이 횟수만 옮긴 지난 기록 · 점수에 들어 있음): ${r.carried.map((c) => `${c.name} ${carText(c)}`).join(" / ")}</p>` : nothing}
+    ${r.notes?.length ? html`<p class="note" data-testid="rp-notes">${r.notes.join(" ")}</p>` : nothing}
     ${r.care ? html`<div class="rp-care"><b>학원 사후관리</b><span>${mdText(r.care)}</span></div>` : nothing}
     <h3 class="rp-h"><span class="dot">6</span>다음 리포트까지 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
     <div class="rp-plan">${planOf(r).map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
@@ -298,24 +308,24 @@ function sheet(app: App, r: Rep, cname: string, d: Resp): TemplateResult {
   `)}</div>`;
 }
 
-/** 몇 차 리포트를 볼지 고르기(조건 줄): 11월 진단(있으면 맨 앞) · 이름 · 회차 */
-function kSelect(d: Resp, on: (k: KP) => void): TemplateResult | typeof nothing {
-  const nov = d.periods?.find((p) => p.no === 0);
-  if (!d.wins.length && !nov) return nothing;
-  const cur = d.nov ? "nov" : String(d.k);
-  return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="몇 차 리포트" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
-    ${nov ? html`<option value="nov" .selected=${live(cur === "nov")}>${nov.name}</option>` : nothing}
-    ${d.wins.map((x) => html`<option value=${String(x.k)} .selected=${live(String(x.k) === cur)}>${`리포트 ${d.periods?.find((p) => p.no === x.k)?.name ?? `${x.k}차`} · ${kRounds(d, x.k)}회`}</option>`)}</select>`);
+/** 발송 기록에서 볼 리포트 고르기(이 학기에 저장된 것 · 전에 저장한 기간) */
+function setSelect(L: NonNullable<ReturnType<typeof setsOf>>, k: KP, on: (k: KP) => void): TemplateResult {
+  const xs: [string, string][] = [...L.sets.filter((s) => s.term_id === S.termId).map((s): [string, string] => [String(s.no), `${s.name} · ${rangeText(s)}`]), ...L.old.map((o): [string, string] => [o.no ? String(o.no) : "nov", o.name])];
+  return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="리포트" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; on(v === "nov" ? NOV : Number(v)); }}>
+    ${xs.map(([v, t]) => html`<option value=${v} .selected=${live(v === String(k))}>${t}</option>`)}</select>`);
 }
 
 /** 학생 리포트 › 발송 기록(보기 탭): 반 · 차수마다 학생별 보낸 날 · 보낸 사람 · 메모(칸 하나씩 저장 — 안내장 발송 기록과 같은 표) */
 export function reportSendMain(app: App, cPart?: string, kPart?: string): TemplateResult {
-  const cls = classes();
+  const L = setsOf(app), kq: KP = kPart === "nov" ? NOV : Number(kPart) || (L?.sets.find((s) => s.term_id === S.termId)?.no ?? 0);
+  const cls = clsOf(app, kq);
   const c = cls.find((x) => x.id === Number(cPart)) ?? cls.find((x) => x.id === EVC.cls) ?? cls[0];
   const hd0 = (body?: TemplateResult, summary = "") => head({ cond: classCond(app, { summary, lead: viewTabs(app, "report", "reportsend"), body }), title: "학생 리포트", save: saveView(app, "plan", sendsEdit(app)) }); // 발송 기록 칸 저장 권한(sendsTable 과 같게)
   if (!c) return html`${hd0()}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
+  const lerr = setsErr(app);
+  if (lerr || !L) return html`${hd0()}<div class="content">${lerr ?? html`<div class="loading">불러오는 중…</div>`}</div>`;
+  if (!kq) return html`${hd0()}<div class="content"><div class="card"><div class="empty" data-testid="rp-none">이 학기에 만든 리포트가 없습니다. <a href=${href(app.ws, "class", String(S.termId), "report")}>학생 리포트</a>에서 리포트를 만들면 보낸 날을 적을 수 있습니다.</div></div></div>`;
   EVC.cls = c.id;
-  const kq: KP = kPart === "nov" ? NOV : Number(kPart) || 0;
   const key = `${S.termId}:${c.id}:${kq}`;
   if (cameBack(SEEN, "send")) R.dirty = -1, E.key = ""; // 다시 열면 새로 받음(실행 계획 · 보낸 날도)
   if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
@@ -323,19 +333,20 @@ export function reportSendMain(app: App, cPart?: string, kPart?: string): Templa
   const to = (cid: number, k: KP = 0) => go(app.ws, "class", String(S.termId), "reportsend", String(cid), ...kSeg(k));
   if (d && hasK(d) && E.key !== `${S.termId}:${d.k}`) void loadExtra(app, d.k);
   if (d) extraLate(app, d.k);
-  const body = condRow(html`${clsSelect(c.id, (id) => to(id, kq))}${d ? kSelect(d, (k) => to(c.id, k)) : nothing}${E.sends && d && hasK(d) ? sentNote(d.students.length) : nothing}`);
-  const hd = hd0(body, [c.name, d && hasK(d) ? `리포트 ${kName(d)}` : ""].filter(Boolean).join(" · "));
+  const body = condRow(html`${clsSelect(cls, c.id, (id) => to(id, kq))}${setSelect(L, kq, (k) => to(c.id, k))}${E.sends && d && hasK(d) ? sentNote(d.students.length) : nothing}`);
+  const hd = hd0(body, [c.name, d && hasK(d) ? repName(kName(d)) : ""].filter(Boolean).join(" · "));
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}</div>`;
   if (d && hasK(d) && E.err) return html`${hd}<div class="content">${failHere(E.err, () => { void loadExtra(app, d.k); app.redraw(); })}</div>`;
   if (!d || (hasK(d) && !extraOk(d.k))) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  if (!hasK(d)) return html`${hd}<div class="content">${noPeriod(app, d)}</div>`;
-  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends, kids: d.students, guide: { tpl: E.guide, 리포트: kName(d), 범위: d.nov ? kName(d) : `모의 ${kRounds(d)}회` } })}</div>`;
+  if (!real(d)) return html`${hd}<div class="content">${goneCard(app)}</div>`;
+  return html`${hd}<div class="content">${sendsTable(app, { kind: "report", k: d.k, cls: c.id, sends: E.sends, kids: d.students, guide: { tpl: E.guide, 리포트: kName(d), 범위: d.set ? rangeText(d.set) : d.nov ? kName(d) : `모의 ${kRounds(d)}회` } })}</div>`;
 }
 
 /** 고치기 옆 창의 실행 계획(3줄 × 제목 · 학원 · 가정 · 목표). 칸을 옮기면 그 칸만 저장. 빈 칸은 종이에 자동 문안이 그대로 나간다 */
 function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, redraw: () => void): TemplateResult {
   const auto = r.plan;
   const val = (line: number, f: PlanF) => E.plans.find((p) => p.student_id === r.student_id && p.line === line)?.[f] ?? "";
+  const sheetKey = `report:${S.termId}:${r.student_id}:${k}`; // 이 칸들이 놓인 고치기 창
   const mine = `${S.termId}:${k}`; // 이 창을 연 학기 · 차수
   const put = (line: number, f: PlanF, v: string) => {
     if (E.key !== mine) return; // 다른 학기 · 차수로 옮긴 뒤 끝난 저장이 그쪽 계획에 섞이지 않게
@@ -356,7 +367,7 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
     show: (x) => String(x ?? "") || "(빈칸)",
     set: (x) => put(line, f, String(x ?? "")),
     ok: () => { T.done(keyOf(line, f), v); E.sheet?.(); },
-    keep: true, drop: () => { T.done(keyOf(line, f), v); E.sheet?.(); }, again: (at) => extraAgain(app, at.term),
+    keep: true, noted: () => OPEN?.key === sheetKey, drop: () => { T.done(keyOf(line, f), v); E.sheet?.(); }, again: (at) => extraAgain(app, at.term),
   }).then(() => E.sheet?.()); // 닫은 창의 저장이어도 지금 열린 창을 다시 그림
   const hd = html`<h3 style="margin:var(--sp-5) 0 var(--sp-2)">실행 계획</h3>`;
   if (!extraOk(k)) return html`${hd}${E.err ? failHere(E.err, () => { void extraReady(app, k).then(redraw); redraw(); }) : html`<div class="loading">불러오는 중…</div>`}`;
@@ -370,9 +381,9 @@ function planEditor(app: App, r: Rep, k: number, T: ReturnType<typeof typing>, r
 }
 
 /** 반 고르기(조건 줄 — 보기 탭과 모양이 겹치지 않게 고르기) */
-function clsSelect(cur: number, on: (id: number) => void): TemplateResult {
+function clsSelect(list: ReturnType<typeof classes>, cur: number, on: (id: number) => void): TemplateResult {
   return cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => on(Number((e.target as HTMLSelectElement).value))}>
-    ${classes().map((c) => html`<option value=${String(c.id)} .selected=${live(c.id === cur)}>${c.name}</option>`)}</select>`);
+    ${list.map((c) => html`<option value=${String(c.id)} .selected=${live(c.id === cur)}>${c.name}</option>`)}</select>`);
 }
 
 /** 조건 줄 끝 작은 글: 보낸 학생 수(이 반 · 이 차수) */

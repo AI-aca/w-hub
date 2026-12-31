@@ -4,7 +4,7 @@ import { type Adm, schoolOf } from "./weekly_admit.ts";
 import { mean, type Row, RULES_DEF, type Subject, type Trend } from "./weekly_eval.ts";
 import { roundsLabel, type Win } from "./weekly_focus.ts";
 import { EV } from "./class_words.ts";
-import { fix1 as f1, sign1 as sg } from "./round1.ts";
+import { fix1 as f1, lineGap, R9, sign1 as sg } from "./round1.ts";
 // '모의'(mock) 이름의 칸·함수는 모두 [수업]의 실전특강 평가(EV)다. 작업공간 A 모의고사(성적 › 모의고사)와는 다른 시험(문서 61).
 
 export interface Stats {
@@ -111,7 +111,7 @@ export function actionPlan(r: Row, st: Stats, adm: Adm[], subjects: Subject[], h
   }
   const g1 = schoolOf(hope1), h1 = g1 != null ? adm[g1] : null;
   if (out.length < 3 && h1 && h1.m != null && h1.m < 0) {
-    out.push({ t: `1지망 ${hope1} 안전선`, tag: "학원", a: `${EV} 과목별로 반 평균과 차이가 가장 큰 과목부터 보강하고, 매 회 오답노트 정리로 같은 유형을 두 번 틀리지 않도록 합니다.`, h: `${EV}가 끝날 때마다 안전선과의 차이를 함께 확인해 주세요.`, goal: `${EV} 종합 ${f1(h1.stu)} → 안전선 ${f1(h1.cut)} 이상${none0(h1.m) ? "" : ` (차이 ${sg(h1.m)})`}` });
+    out.push({ t: `1지망 ${hope1} 안전선`, tag: "학원", a: `${EV} 과목별로 반 평균과 차이가 가장 큰 과목부터 보강하고, 매 회 오답노트 정리로 같은 유형을 두 번 틀리지 않도록 합니다.`, h: `${EV}가 끝날 때마다 안전선과의 차이를 함께 확인해 주세요.`, goal: `${EV} 종합 ${f1(h1.stu)} → 안전선 ${f1(h1.cut)} 이상${none0(h1.m) ? "" : ` (차이 ${lineGap(h1.m)})`}` });
   }
   if (!out.length) {
     const g = sw.good[0];
@@ -130,7 +130,7 @@ export function vsAvg(x: number | null, y: number | null): string {
 }
 /** 차트 아래 글 끝의 1지망 안전선 한 줄(견줄 것이 없으면 빈 글) */
 export const vsCut = (h1: Adm | null, hope1: string): string => h1 == null || h1.m == null ? ""
-  : ` 1지망 ${hope1}의 합격 안전선(합격률 80% 이상)${none0(h1.m) ? (h1.m >= 0 ? "과 같습니다." : " 바로 아래입니다.") : `과의 차이는 ${sg(h1.m)}점입니다.`}`;
+  : ` 1지망 ${hope1}의 합격 안전선(합격률 80% 이상)${none0(h1.m) ? (R9(h1.m) === 0 ? "과 같습니다." : h1.m > 0 ? " 바로 위입니다." : " 바로 아래입니다.") : `과의 차이는 ${lineGap(h1.m)}점입니다.`}`;
 
 /* ───────── 총평 자동 문안 (원본 summaryText) ───────── */
 /** R: 이 기간의 회차(리포트 기간 설정 — 없으면 3k-2~3k, 바꾸기 전과 같음) */
@@ -139,11 +139,13 @@ export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: 
   const rs = r.trend.filter((t) => RR.includes(t.round));
   const x = mean(rs.map((t) => t.comp)), y = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
   const sw = strengths(r, st, subjects, undefined, tw, byCount);
-  let s = `${r.name} 학생은 리포트 ${name ?? `${k}차`} 기간(${EV} ${roundsLabel(RR)}회) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 ${vsAvg(x, y)}. `;
+  const nm = name ?? `${k}차`, lead = nm.includes("리포트") ? nm : `리포트 ${nm}`; // '3번째 리포트'처럼 이름에 이미 있으면 겹쳐 쓰지 않는다
+  let s = rs.length ? `${r.name} 학생은 ${lead} 기간(${EV} ${roundsLabel(RR)}회) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 ${vsAvg(x, y)}. `
+    : `${r.name} 학생은 ${lead} 기간 최종 종합점수 ${f1(r.final)}점(100점 만점)으로 ${vsAvg(r.final, st.final)}. `; // 이 기간에 넣은 모의고사가 없거나 안 봄(고른 범위의 리포트)
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
   const h = hope1 && schoolOf(hope1) != null ? adm[schoolOf(hope1)!] : null;
-  if (h && h.m != null) s += none0(h.m) ? `1지망(${hope1})은 합격 안전선${h.m >= 0 ? "과 같아 '안전'" : ` 바로 아래로 '${h.pv}'`} 구간입니다. ` : h.m >= 0 ? `1지망(${hope1})은 합격 안전선보다 ${f1(Math.abs(h.m))}점 높아 '안전' 구간입니다. ` : `1지망(${hope1})은 합격 안전선까지 ${f1(Math.abs(h.m))}점 남아 '${h.pv}' 구간입니다. `;
+  if (h && h.m != null) s += none0(h.m) ? `1지망(${hope1})은 합격 안전선${R9(h.m) === 0 ? "과 같아 '안전'" : h.m > 0 ? " 바로 위로 '안전'" : ` 바로 아래로 '${h.pv}'`} 구간입니다. ` : h.m >= 0 ? `1지망(${hope1})은 합격 안전선보다 ${f1(Math.abs(h.m))}점 높아 '안전' 구간입니다. ` : `1지망(${hope1})은 합격 안전선까지 ${lineGap(h.m).slice(1)}점 남아 '${h.pv}' 구간입니다. `;
   s += `다음 리포트까지 ${sw.bad[0] ? sw.bad[0].g : "지금의 흐름을 유지하는 것"}이 목표입니다.`;
   return s;
 }
@@ -176,7 +178,7 @@ export const markOf = (o: MockSum, key: number): number | undefined => o[key] ??
 export interface MockStat { avg: number | null; vals: number[] }
 export interface MockS {
   max: Record<number, number | null>; mx: number | null; sx: number | null; by: Record<string, MockSum>;
-  sub: Record<number, MockStat>; ms: MockStat; ss: MockStat; tot: MockStat; conv: MockStat; cm: MockStat; cs: MockStat; cnt: number; rank: (v: number) => number;
+  sub: Record<number, MockStat>; ms: MockStat; ss: MockStat; tot: MockStat; conv: MockStat; cm: MockStat; cs: MockStat; cnt: number; /** 환산 비율이 잘못 저장된 회(비율 오류) */ bad?: boolean; rank: (v: number) => number;
   /** 이 회차에 누군가 본 과목 번호(모든 반의 합) — 성적표 열·리포트 줄도 이것을 쓴다 */
   used: number[];
   /** 학생 한 명의 합계 과목 번호(그 학생의 반이 본 과목, roundSubjects) — 리포트 줄은 이것을 쓴다 */
@@ -320,7 +322,7 @@ export function mockStats(p: {
 
 export interface MockCell { v: number | null; max: number | null; avg: number | null; pct: number | null }
 /** miss: 그 회차에 이 학생이 안 본 과목 이름(반이 본 과목 중) — 있으면 화면이 '일부 과목'으로 알린다 */
-export interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss: string[] | null }
+export interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss: string[] | null; /** 환산 비율이 잘못돼 환산을 내지 않은 회 */ bad?: boolean }
 /** 리포트용 학생 한 명의 모의고사 성적표(원본 mockReportTable): 원점수가 있는 회차만 */
 /** a · b: 기간 첫 · 끝 회차, R: 기간 회차 목록(리포트 기간 설정 — 주면 a · b 대신, 이어지지 않아도 됨) */
 export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byRound: (m: number) => MockS, dateOf: (m: number) => string, R?: number[]): MockTable[] {
@@ -344,7 +346,7 @@ export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byR
       { label: "총점", sum: true, c: sumCell("tot", o.tx != null ? o.tx : (o.mx ?? S.mx) != null && (o.sx ?? S.sx) != null ? (o.mx ?? S.mx)! + (o.sx ?? S.sx)! : null, S.tot) },
     ];
     const miss = o.miss ? o.miss.map((id) => subjects.find((s) => s.id === id)?.name ?? "") : null;
-    out.push({ round: m, date: dateOf(m), rows, conv: o.conv != null ? { v: o.conv, max: 200, avg: S.conv.avg, pct: pctOf(S.conv.vals, o.conv) } : { v: null, max: 200, avg: null, pct: null }, miss });
+    out.push({ round: m, date: dateOf(m), rows, conv: o.conv != null ? { v: o.conv, max: 200, avg: S.conv.avg, pct: pctOf(S.conv.vals, o.conv) } : { v: null, max: 200, avg: null, pct: null }, miss, ...(S.bad ? { bad: true } : {}) });
   }
   return out;
 }
@@ -371,5 +373,6 @@ export function chartNote(r: Row, st: Stats, k: number, h1: Adm | null, hope1: s
   const a = 3 * k - 2, b = 3 * k, RR = R ?? [a, a + 1, b];
   const rs = r.trend.filter((t) => RR.includes(t.round));
   const pm = mean(rs.map((t) => t.comp)), cAvg = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
+  if (!rs.length) return RR.length ? `이 기간의 ${EV}(${roundsLabel(RR)}회) 점수가 없습니다.` : `이 리포트에는 ${EV}를 넣지 않았습니다.`;
   return `${roundsLabel(RR)}회 ${EV} 환산 총점은 ${rs.map((t) => f1(t.comp)).join(" → ")}점이고, 기간 평균 ${f1(pm)}점은 ${vsAvg(pm, cAvg)}.${vsCut(h1, hope1)}`;
 }

@@ -82,7 +82,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
               ('${S.A}', 'B', '${S.A}/2_B_bbbb.pdf', '[생기부] 가상가 가상중 2학년 1학기까지.pdf', 1534567, '가상 생기부 글자 가상가 가상중', now() - interval '2 days', 'adm-ad@test.kr', now() - interval '2 days')`);
   sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, extracted_json, scores_json, advice_json, model, created_by, created_by_role, created_at)
        select '${S.A}', f.id, f.stage, (${q({ A: a, B: b })}->f.stage->>'currentTotal')::numeric, ${q({ A: a.gate.status, B: b.gate.status })}->>f.stage,
-              '{}'::jsonb, ${q({ A: a, B: b })}->f.stage, case when f.stage = 'B' then '{"summary":"가상 종합 의견입니다."}'::jsonb end, 'test-model', 'adm-ad@test.kr', 'admin', f.uploaded_at + interval '5 minutes'
+              '{}'::jsonb, ${q({ A: a, B: b })}->f.stage, case when f.stage = 'B' then '{"summary":"🎯 가상 종합 의견입니다."}'::jsonb end, 'test-model', 'adm-ad@test.kr', 'admin', f.uploaded_at + interval '5 minutes'
        from admission.record_files f where f.student_id = '${S.A}'`);
 });
 
@@ -210,7 +210,7 @@ test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 �
   await expect(hist.first()).toContainText(`${dv >= 0 ? "+" : ""}${dv}점`);
   const sum = page.getByLabel("결과 요약");
   await expect(sum).toContainText(`${S.totalB} / 400점`);
-  await expect(sum).toContainText("가상 종합 의견입니다.");
+  await expect(sum.getByText("가상 종합 의견입니다."), "AI 가 쓴 총평의 그림 글자는 보여 줄 때 뗌(원장님 12-18)").toHaveText("가상 종합 의견입니다.");
   await expect(sum).toContainText("주의 (B 2개)");
   await expect(sum).toContainText("반영 과목 6개");
   await expect(page.getByRole("button", { name: "다시 진단" }).first()).toBeVisible();

@@ -2,7 +2,7 @@
 // 제목 아래 시험 이름 되풀이 없음 · 총평은 자동 높이 글 칸(grow(), 손잡이 없음) · 줄 [위로](올리기 칸) · [아래로](내리기 칸) · [삭제](삭제 칸)는 공용 .btn.sm — 칸 하나에 단추 하나(총괄 msg_7f6aa2614db5 3)(총괄 공통 규칙 2 · 결정 msg_cf40a2eaba08 2).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { type CodeKind, EN_SOURCE_ALWAYS, FIELD_LABEL, fieldsOf, PAPER_LIMIT, type QField, unitOptions } from "../../shared/core/paper_calc";
+import { type CodeKind, EN_SOURCE_ALWAYS, FIELD_LABEL, fieldsOf, PAPER_LIMIT, publicContent, type QField, unitOptions } from "../../shared/core/paper_calc";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
@@ -14,13 +14,13 @@ import { pasteCells } from "./paste_cells";
 import { moveRowUp } from "./row_move";
 
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
-// 칸 폭(항목 150 뒤속 12-22): 번호·형태·난이도와 올리기·내리기·삭제는 글에 맞게 줄이고, 남는 폭은 폭을 적지 않은 단원·문항 내용·비고가 나눠 갖는다.
-//   단원은 고른 이름 길이만큼 늘고(analysis.css .qin td.unit), 문항 내용·비고는 글 칸(grow)이라 칸에 들어가면 글 전체가 펼쳐진다.
+// 칸 폭(항목 150 뒤속 12-22): 번호·형태·난이도와 올리기·내리기·삭제는 글에 맞게 줄이고, 남는 폭은 모두 세부 내용이 갖는다.
+//   단원은 고른 이름 길이만큼 늘고(analysis.css .qin td.unit), 세부 내용은 글 칸(grow)이라 칸에 들어가면 글 전체가 펼쳐진다.
 const COL_W: Record<QField, string> = {
   no: "width:92px", form: "width:92px", source: "width:118px", qtype: "width:118px",
-  unit: "", difficulty: "width:72px", variant: "width:96px", content: "", note: "", // 단원·문항 내용·비고의 가장 작은 폭은 analysis.css(col 의 min-width 는 브라우저가 쓰지 않음)
+  unit: "", difficulty: "width:72px", variant: "width:96px", content: "", note: "", // 단원·세부 내용의 가장 작은 폭은 analysis.css(col 의 min-width 는 브라우저가 쓰지 않음)
 };
-const TEXT_F: ReadonlySet<QField> = new Set<QField>(["content", "note"]);
+const TEXT_F: ReadonlySet<QField> = new Set<QField>(["content"]);
 
 function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], ro: boolean, onEnd: () => void, off: Set<string>): TemplateResult {
   const row = E.rows[rIdx];
@@ -28,7 +28,7 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
   const saved = QK.raw(k, String(row[f] ?? ""));
   const val = k ? D.value(k, saved) : saved;
   const lab = `${rIdx + 1}번째 줄 ${FIELD_LABEL[f]}`;
-  const inv = k ? heldInv(k) : rowWhy.get(row)?.startsWith(FIELD_LABEL[f]) ? "true" : nothing; // 새 줄은 까닭 글이 말하는 칸("문항 내용은 2,000자까지 …")을 빨갛게 — 이미 있는 줄과 같게
+  const inv = k ? heldInv(k) : rowWhy.get(row)?.startsWith(FIELD_LABEL[f]) ? "true" : nothing; // 새 줄은 까닭 글이 말하는 칸("세부 내용은 2,000자까지 …")을 빨갛게 — 이미 있는 줄과 같게
   const move = (e: KeyboardEvent) => gridMove(e, rIdx, cIdx, { onEndEnter: onEnd });
   const commit = (v: string) => {
     if (row.id) void saveQCell(app, row.id, f, v);
@@ -49,14 +49,16 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
       @keydown=${move} @input=${k ? D.input(k) : null} @change=${(e: Event) => commit((e.target as HTMLSelectElement).value)}>
       <option value="" .selected=${live(!val)}></option>${opts.map((o) => html`<option .selected=${live(o === val)}>${o}</option>`)}</select></td>`;
   }
-  // 문항 내용·비고: 글 칸(손잡이 없이 글 길이만큼 — 화면_기준 4-2). 칸을 떠나 있으면 한 줄만, 들어가면 글 전체(analysis.css .qin td.txt)
-  if (TEXT_F.has(f)) return html`<td class="inp l txt t-${f}"><textarea data-f=${f} ${grow()} aria-label=${lab} aria-invalid=${inv} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
+  // 세부 내용: 글 칸(손잡이 없이 글 길이만큼 — 화면_기준 4-2). 칸을 떠나 있으면 한 줄만, 들어가면 글 전체(analysis.css .qin td.txt)
+  // 접힌 칸에는 [메모] 줄이 보이지 않으므로 칸 끝에 '메모' 표시(칸에 들어가면 글 전체가 보여 표시는 사라진다). 올려 두면 글 전체 — 칸에 들어갈 수 없는 열람 권한도 읽게
+  const memo = f === "content" && publicContent(val) !== val.trim();
+  if (TEXT_F.has(f)) return html`<td class="inp l txt t-${f}${memo ? " has-memo" : ""}"><textarea data-f=${f} ${grow()} aria-label=${lab} aria-invalid=${inv} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
     .value=${live(val)}
     @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (k) D.input(k)(e); else row[f] = v; }}
     @blur=${k ? D.blur(k, saved) : null}
     @change=${(e: Event) => commit((e.target as HTMLTextAreaElement).value)}
     @keydown=${move}
-    @paste=${!ro ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></textarea></td>`;
+    @paste=${!ro ? (e: ClipboardEvent) => pasteCells(app, e, rIdx, cols, cIdx) : null}></textarea>${memo ? html`<span class="chip" title=${val} @click=${(e: Event) => ((e.currentTarget as HTMLElement).previousElementSibling as HTMLElement).focus()}>메모</span>` : nothing}</td>`;
   return html`<td class="inp ${f === "no" ? "q-no" : "l"}"><input data-f=${f} aria-label=${lab} aria-invalid=${inv} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
     .value=${live(val)}
     @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (k) D.input(k)(e); else row[f] = v; }}
@@ -68,9 +70,9 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
 
 /** 저장하지 않은 글이 있는 줄 아래에 까닭 한 줄(칸이 좁아 칸 안에는 못 적음). 새 줄은 줄째로 넣지 못한 까닭 */
 function whyRow(row: SheetQ, i: number, span: number): TemplateResult | typeof nothing {
-  const bad = row.id ? (["no", "content", "note"] as QField[]).filter((f) => QK.get(cKey(row.id, f))) : [], lost = row.id ? undefined : rowWhy.get(row);
+  const bad = row.id ? (["no", "content"] as QField[]).filter((f) => QK.get(cKey(row.id, f))) : [], lost = row.id ? undefined : rowWhy.get(row);
   if (!bad.length && !lost) return nothing;
-  const why = lost || bad.map((f) => QK.get(cKey(row.id, f))!.why).join(" "); // 어느 칸인지는 까닭 글에 있다("문항 내용은 2,000자까지 …")
+  const why = lost || bad.map((f) => QK.get(cKey(row.id, f))!.why).join(" "); // 어느 칸인지는 까닭 글에 있다("세부 내용은 2,000자까지 …")
   return html`<tr class="row-note bad"><td colspan=${span}><span role="alert" data-testid="kept-why">${i + 1}번째 줄: <b>저장 안 됨</b> · ${why} 쓴 글은 ${lost ? "줄" : "칸"}에 그대로 있습니다.</span></td></tr>`;
 }
 
@@ -83,7 +85,7 @@ export function inputMain(app: App): TemplateResult {
   const off = offKeys(E.layout, E.level, E.rows);
   const onEnd = () => { if (!ed) return; addBlankRows(1); app.redraw(); };
   const colgroup = html`<colgroup><col style="width:44px">${cols.map((c) => html`<col style=${COL_W[c]}>`)}${ro ? nothing : html`<col style="width:60px"><col style="width:68px"><col style="width:56px">`}</colgroup>`;
-  const head = html`<tr><th>순서</th>${cols.map((c) => html`<th class=${c === "content" || c === "note" ? "l" : ""}>${FIELD_LABEL[c]}</th>`)}${ro ? nothing : html`<th class="acth">올리기</th><th class="acth">내리기</th><th class="acth">삭제</th>`}</tr>`;
+  const head = html`<tr><th>순서</th>${cols.map((c) => html`<th class=${c === "content" ? "l" : ""}>${FIELD_LABEL[c]}</th>`)}${ro ? nothing : html`<th class="acth">올리기</th><th class="acth">내리기</th><th class="acth">삭제</th>`}</tr>`;
   const body = html`${E.rows.map((row, i) => html`<tr class=${row.id ? "" : "past"} data-qid=${row.id || ""}>
     <td class="c note">${i + 1}</td>
     ${cols.map((c, ci) => cell(app, i, ci, c, cols, ro, onEnd, off))}
@@ -93,7 +95,7 @@ export function inputMain(app: App): TemplateResult {
   </tr>${whyRow(row, i, cols.length + (ro ? 1 : 4))}`)}`;
   // 긴 입력 방법은 [설명] 풍선으로(짜임 글 4)
   const note = ed
-    ? html`칸을 벗어나면 바로 저장됩니다 ${qtip("Enter·화살표로 칸 이동 · 엑셀에서 복사해 붙여넣기 · 번호만 있는 빈 줄은 저장되지 않습니다")}`
+    ? html`칸을 벗어나면 바로 저장됩니다 ${qtip("Enter·화살표로 칸 이동 · 엑셀에서 복사해 붙여넣기 · 번호만 있는 빈 줄은 저장되지 않습니다")} 세부 내용의 [메모] 로 시작하는 줄부터는 홈페이지 · 리포트로 나가지 않습니다.`
     : "";
   const ak = cKey(0, "author"), mk = cKey(0, "memo"), ck = cKey(0, "comment");
   const author = QK.raw(ak, E.author), memo = QK.raw(mk, E.memo), comment = QK.raw(ck, E.comment); // 저장되지 않아 남긴 글이 있으면 그 글

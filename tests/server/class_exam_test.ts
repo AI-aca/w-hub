@@ -132,6 +132,42 @@ Deno.test({ name: "회차 표 · 셈: 안 본 과목 = 0점(수학도 — 원장
   near(m100(I.가), 59, "가 모의 몫"); near(m100(I.라), 57, "라 모의 몫"); near(m100(I.나), 58, "나 모의 몫"); near(m100(I.다), 20, "다 = 40 / 2, 안 본 2회는 뺌");
 }});
 
+Deno.test({ name: "환산 비율이 잘못 저장된 시험(0 · 글): 원점수는 그대로, 평가 · 결과 · 리포트가 환산 · 석차를 내지 않고 까닭을 보냄 · 비율을 고치면 되돌아옴", ...opts, fn: async () => {
+  const ev = async () => ok200(await W("viewer", "evalClass", { term_id: I.term, class_id: I.A })), rep = async () => ok200(await W("viewer", "reportData", { term_id: I.term, class_id: I.A, k: 1 }));
+  const conv = async (math: string) => await sql`update assess.assessments set config = jsonb_set(config, '{conv,math}', to_jsonb(${math}::text)) where id = ${I.m2}`;
+  await sql`insert into class.report_periods (term_id, no, name, mock_ids) values (${I.term}, 1, ${"가상 기간"}, ${[I.m1, I.m2]})`; // 회차가 셋보다 적으면 기간을 정해야 리포트가 나온다
+  const ev0 = await ev(), rep0 = await rep();
+  ok(rep0.reports.length, "리포트가 있음");
+  eq([ev0.rounds.some((x: J) => "bad" in x), "bad_rounds" in rep0], [false, false], "바른 비율이면 칸이 없음(응답이 전과 같음)");
+  for (const math of ["0", "글"]) {
+    await conv(math);
+    const why = [`수학 "${math}"`], s2 = await sheet(2);
+    eq([rowOf(s2, I.가).math_sum, rowOf(s2, I.가).conv, rowOf(s2, I.가).rank, s2.avg_conv, s2.cnt], [100, null, null, null, 0], "회차 표: 합계는 있고 환산 · 석차는 없음");
+    const rs = await rounds();
+    eq([rs[1].taken, rs[1].avg_conv, rs[1].bad, rs[0].bad], [2, null, why, undefined], "본 학생 수는 그대로");
+    const e = await ev(), of = (sid: string) => e.rows.find((r: J) => r.student_id === sid);
+    eq(e.rounds.map((x: J) => x.bad), [undefined, why]);
+    near(of(I.가).mock100, 58, "가 = 바른 1회만 116 / 2"); near(of(I.라).mock100, 70, "라 = 140 / 2");
+    eq([of(I.가).trend.map((t: J) => t.round), 2 in of(I.가).raw, 2 in of(I.나).raw], [[1], true, false], "추이에 없음 · 본 학생만 성적표 칸");
+    const p = await rep(), r = p.reports.find((x: J) => x.student_id === I.가), n = p.reports.find((x: J) => x.student_id === I.나);
+    eq(p.bad_rounds, [{ name: "2회", bad: why }]);
+    near(r.kpi[0].v, 116, "환산 평균 = 1회만");
+    eq([r.mock[1].round, r.mock[1].bad, r.mock[1].conv.v, r.mock[1].rows.at(-1).c.v], [2, true, null, 100], "성적표: 원점수는 있고 환산은 비움");
+    eq([r.chart.gap, n.chart.gap], [[{ round: 2, t: "비율 오류" }], [{ round: 2, t: "미응시" }]], "본 학생은 비율 오류, 안 본 학생은 미응시");
+    ok(r.chartNote.includes("2회는 환산 비율이 잘못돼(비율 오류)"), r.chartNote);
+    const mk = ok200(await W("viewer", "evalResult", { term_id: I.term, view: "mock", on_date: "2026-12-01" }));
+    eq([mk.rounds[1].bad, mk.rows.find((x: J) => x.student.student_id === I.가).by[2]], [why, { conv: null, rank: null }]);
+  }
+  // 그 회만 넣은 리포트: 본 학생은 비율 때문에, 안 본 학생은 안 봐서 리포트가 없다
+  await sql`update class.report_periods set mock_ids = ${[I.m2]} where term_id = ${I.term}`;
+  const lone = (await rep()).students as J[];
+  eq([I.가, I.나].map((id) => { const x = lone.find((s) => s.student_id === id)!; return [x.has, x.none]; }), [[false, "ratio"], [false, "absent"]]);
+  await sql`update class.report_periods set mock_ids = ${[I.m1, I.m2]} where term_id = ${I.term}`;
+  await conv("1.2");
+  eq([await ev(), await rep()], [ev0, rep0], "고치면 전과 같은 값");
+  await sql`delete from class.report_periods where term_id = ${I.term}`;
+}});
+
 Deno.test({ name: "빼기: 입력 권한 · 수강생만 · 그 회를 그 학생 셈에서 뺌 · 끄면 되돌아옴 · 모의고사 영역은 그대로", ...opts, fn: async () => {
   const before = await mockPrint();
   eq((await W("viewer", "mockSkipSave", { term_id: I.term, mock_id: I.r1, student_id: I.가, skip: true })).status, 403, "열람 권한");

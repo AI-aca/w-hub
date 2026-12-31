@@ -14,6 +14,7 @@ import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
+import { prPhoto } from "./pr_photo";
 import { orgFree, tableTokens, tokens, perSubject } from "./mock_tokens";
 import { API, SIGN, WEB } from "./urls";
 import { whubTmp } from "../../tools/tmp.mjs";
@@ -443,8 +444,12 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   const imp3 = page.locator(".mk-imp tbody tr", { hasText: "4차 넘침.xlsx" });
   await expect(imp3).toContainText("틀린 점수 칸 1개");
   await expect(imp3).toContainText("만점(10) 초과");
+  await expect(imp3.locator(".chip.bad")).toHaveText("가져올 수 없음"); // 그림 글자(✕) 대신 글(원장님 12-18)
+  await expect(imp3).not.toContainText("✕");
   await expect(page.getByRole("button", { name: "가져오기 실행" })).toBeDisabled();
   await shot(page, "61_모의_가져오기_만점초과");
+  await imp3.scrollIntoViewIfNeeded();
+  await prPhoto(page, 907, "mock-import-blocked", 1280);
   expect((await call(request, S.owner, "mockList")).rows.some((e: J) => e.round === 4)).toBeFalsy();
 });
 

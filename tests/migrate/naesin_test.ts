@@ -197,6 +197,37 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     await load(papers, URL, pd, { apply: true, runBy: "test" });
   });
 
+  await t.step("0054 가 비고를 세부 내용 아래에 붙인 시험(ver 만 오름)도 사람이 고친 것이 아님: 같으면 same · 옛에서 바뀌면 refresh · 대조 차이 없음", async () => {
+    // 0054(비고 옮기기)와 같은 갱신: 붙지 않은 비고만 붙이고 그 시험의 ver 를 올림(고친 사람은 그대로)
+    const memo = () => sql`with q as (update exam_analysis.paper_questions q set content = case when btrim(q.content) = '' then '[메모] ' || q.note else q.content || chr(10) || '[메모] ' || q.note end
+        where btrim(q.note) <> '' and q.content not like '%[메모] ' || q.note returning q.paper_id)
+      update exam_analysis.papers p set ver = ver + 1 where p.id in (select paper_id from q)`;
+    const content = async () => (await sql`select q.content from exam_analysis.paper_questions q join exam_analysis.papers p on p.id = q.paper_id where p.legacy_ref = 'naesin.exams:102' and q.seq = 2`)[0].content;
+    const same = async (d: J, what: string) => {
+      eq((await load(papers, URL, d, { apply: true, runBy: "test" }) as J).report.exam_actions, { same: 4 }, what);
+      const cmp = await compareAll(sql, d, rd);
+      eq([cmp.exams, cmp.diffs["문항 칸"], cmp.diffs["문항 지문"]], [4, undefined, undefined], what);
+    };
+    await memo();
+    eq(await content(), "[메모] 번호 겹침");
+    await same(pd, "세부 내용이 비었던 문항");
+    eq(await content(), "[메모] 번호 겹침", "same 은 붙은 메모를 그대로 둠");
+    await sql`update naesin.questions set content = '고친 내용' where exam_id = 102 and seq = 2`;
+    const px = await extract(papers, URL);
+    eq((await load(papers, URL, px, { apply: true, runBy: "test" }) as J).report.exam_actions, { same: 3, refresh: 1 });
+    eq(await content(), "고친 내용", "새로 채운 뒤에는 0054 를 한 번 더 돌린다");
+    await memo();
+    eq(await content(), "고친 내용\n[메모] 번호 겹침");
+    await same(px, "세부 내용 아래에 붙은 문항");
+    // 메모가 붙은 뒤 세부 내용이 정말 달라졌으면 대조가 잡는다
+    await sql`update exam_analysis.paper_questions set content = '다른 ' || content where content like '고친 내용%'`;
+    eq((await compareAll(sql, px, rd)).diffs["문항 칸"], 1);
+    await sql`update naesin.questions set content = '' where exam_id = 102 and seq = 2`;
+    eq((await load(papers, URL, pd, { apply: true, runBy: "test" }) as J).report.exam_actions, { same: 3, refresh: 1 });
+    // 101 의 메모는 붙은 채로 둔다 → 아래 단계의 전수 대조 · 되돌리기(시험 4개 모두 지움)가 그대로 맞아야 함
+    eq((await sql`select count(*)::int as n from exam_analysis.paper_questions where content like '[메모]%'`)[0].n, 1);
+  });
+
   let rp: J;
   await t.step("성적 미리 보기(--new-students=none: 새 학생 만들지 않음): 쓰지 않음 · 이름 없음 · A-1·A-2·A-3·명부 잇기·보존용", async () => {
     const before = await C();

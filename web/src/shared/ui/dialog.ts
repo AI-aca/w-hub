@@ -8,8 +8,9 @@
 import { watchBelow } from "./dialog_below";
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { logo } from "../core/brand";
-import { parseRoute, replaceHash } from "../core/route";
+import { onlyHere, parseRoute, replaceHash } from "../core/route";
 import { type ErrRow, errRow } from "./dlgerr";
+import { leaveOk, wordsFor } from "./leave_wait";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
@@ -133,34 +134,33 @@ const hashOf = (url: string) => { const i = url.indexOf("#"); return i < 0 ? "" 
 /** 주소가 old → now 로 바뀔 때 닫히는 창: 가운데 창은 화면(경로)이 바뀔 때, 옆 창은 주소가 바뀌면 늘(그 옆 창이 keep 으로 '이 주소면 그대로'라 한 주소는 빼고) */
 const closing = (old: string, now: string) => OPEN.filter((x) => (x.sheet ? old !== now && !x.keep?.(now) : x.plain && pathOf(old) !== pathOf(now)));
 /** 화면 본문의 '고친 것'(창이 아닌 칸 — 예: 입시 설정의 AI 지시문). leaves(old, now) = 이 주소 바뀜에서 고친 것이 사라지는가 · discard = [버리고 옮기기] 때 상태를 버림 · msg = 물음 글.
+ *  saving = [저장]을 보내고 답을 기다리는 중이면 그 약속(leave_wait.ts saveWait — discard 뒤에는 null). 주면 묻지 않고 답을 기다린다.
  *  discard · msg 의 now = 옮겨 갈 주소(로그아웃이면 없음 — 모두 사라짐): 그 옮김에서 사라지는 것만 적고 버린다 */
-export interface LeaveGuard { dirty: () => boolean; leaves: (old: string, now: string) => boolean; discard: (now?: string) => void; msg: string | ((now?: string) => string) }
+export interface LeaveGuard { dirty: () => boolean; leaves: (old: string, now: string) => boolean; discard: (now?: string) => void; msg: string | ((now?: string) => string); saving?: () => Promise<boolean> | null }
 const GUARDS: LeaveGuard[] = [];
-const guardMsg = (gs: LeaveGuard[], now?: string): string | undefined => gs.map((g) => (typeof g.msg === "string" ? g.msg : g.msg(now))).join(" ") || undefined;
+const held = (g: LeaveGuard): boolean => g.dirty() || !!g.saving?.();
+const guardMsg = (gs: LeaveGuard[], now?: string): string | undefined => gs.map((g) => wordsFor(now, typeof g.msg === "string" ? g.msg : g.msg(now))).join(" ") || undefined;
 /** 화면이 '떠날 때 묻기'를 한 곳(여기)에 맡긴다(#163 확인 검수 N4 — 화면마다 같은 hashchange 를 베끼지 않게) */
 export function guardLeave(g: LeaveGuard): void { GUARDS.push(g); }
 const DLG_MSG = "창에서 고친 내용이 저장되지 않았습니다. 옮기면 고친 내용이 없어집니다.";
 /** 고친 것이 있는가(열린 창 + 화면 본문) — 새로 고침·탭 닫기·로그아웃 */
-export const leaveDirty = (): boolean => dialogDirty() || GUARDS.some((g) => g.dirty()) || !!leaveAsk(OPEN);
+export const leaveDirty = (): boolean => dialogDirty() || GUARDS.some(held) || !!leaveAsk(OPEN);
 /** 열린 창 가운데 스스로 물을 글이 있는 첫 창의 글 */
 const leaveAsk = (xs: Live[]): LeaveAsk | null => xs.map((x) => x.leave?.("move") ?? null).find(Boolean) ?? null;
-/** 이 사이트를 떠날 때(로그아웃): 고친 것이 있으면 같은 물음. [버리고 옮기기]면 고친 것을 버리고 true */
+/** 이 사이트를 떠날 때(로그아웃): 고친 것이 있으면 '로그아웃할까요?'. [버리고 로그아웃]이면 고친 것을 버리고 true */
 export async function askLeave(): Promise<boolean> {
   if (!leaveDirty()) return true;
-  const gs = GUARDS.filter((x) => x.dirty()), la = leaveAsk(OPEN);
-  if (!await ask("화면을 옮길까요?", la?.msg ?? guardMsg(gs) ?? DLG_MSG, la?.go ?? "버리고 옮기기", la?.stay ?? "머무르기")) return false;
-  for (const g of gs) g.discard();
-  return true;
+  const gs = () => GUARDS.filter(held);
+  return leaveOk(openChoice, gs, leaveDirty, () => askMove(gs(), leaveAsk(OPEN)));
 }
 /** 주소를 바꾸지 않고(조건만 바꿔 적는 keepQ 등) 화면 안에서 old → now 로 옮기려 할 때: 그 바뀜으로 사라질 고친 것(guardLeave)이 있으면 같은 물음.
  *  [버리고 옮기기]면 그 고친 것을 버리고 true, [머무르기]면 false(부른 쪽이 고르기를 되돌린다). hashchange 를 거치지 않는 고르기(예: 온라인 진단 시험지 칸)용 */
 export async function askLeaveFor(old: string, now: string, title = "화면을 옮길까요?"): Promise<boolean> {
-  const gs = GUARDS.filter((g) => g.dirty() && g.leaves(old, now));
-  if (!gs.length) return true;
-  if (!await ask(title, guardMsg(gs, now)!, "버리고 옮기기", "머무르기")) return false;
-  for (const g of gs) g.discard(now);
-  return true;
+  const gs = () => GUARDS.filter((g) => held(g) && g.leaves(old, now));
+  return !gs().length || leaveOk(openChoice, gs, () => gs().length > 0, () => ask(title, guardMsg(gs(), now)!, "버리고 옮기기", "머무르기"), now);
 }
+const askMove = (gs: LeaveGuard[], la: LeaveAsk | null, now?: string): Promise<boolean> =>
+  ask(now === undefined ? "로그아웃할까요?" : "화면을 옮길까요?", la ? wordsFor(now, la.msg) : guardMsg(gs, now) ?? wordsFor(now, DLG_MSG), wordsFor(now, la?.go ?? "버리고 옮기기"), la?.stay ?? "머무르기");
 let leaving = false;
 // 기록 칸 번호(history.state.wIdx): 화면을 못 옮기게 되돌릴 때 링크 이동이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로 — 기록이 꼬이지 않게(#163 확인 검수 N2)
 //   주소를 바꿔 적는 곳은 route.ts replaceHash 로(번호를 지우지 않음 — 검수 L1). 되돌리는 중 표시(reverting)는 되돌아갈 주소이고, 그 주소로 온 이동만 되돌림으로 친다(되돌림이 안 일어나도 표시가 남아 다음 이동을 묻지 않고 넘기지 않게)
@@ -175,30 +175,32 @@ if (typeof window !== "undefined") {
   // 화면(경로)을 옮기면 창을 닫는다(주소의 ? 뒤만 바뀌는 것은 같은 화면, 옆 창은 주소가 바뀌면 늘). 이 듣기는 화면(main.ts)보다 먼저 걸려 있다(모듈을 먼저 읽음).
   //   닫힐 창이나 화면 본문(guardLeave)에 고친 것이 있으면(뒤로 가기·주소 이동·링크) 화면을 옮기지 않고 기록을 되돌린 뒤 묻는다 — [머무르기]면 창과 고친 글이 그대로,
   //   [버리고 옮기기]면 고친 것을 버리고 그 주소로 간다. 새로 고침·탭 닫기는 브라우저 기본 물음(ui.ts 의 beforeunload 가 leaveDirty 를 본다)
+  let here = onlyHere(); // 되돌려 머무른 화면. 답을 기다리는 사이 묻지 않는 다른 화면으로 옮겼으면 끌고 가지 않는다
   addEventListener("hashchange", (e) => {
     // 되돌린 이동: 화면은 그대로 다시 그린다(main.ts — 그새 다른 화면이 먼저 그려졌어도 원래 화면으로, N3)
     if (reverting !== null) {
       const back = location.hash === reverting;
       reverting = null;
-      if (back) { cur = idxOf() ?? cur; return; }
+      if (back) { cur = idxOf() ?? cur; here = onlyHere(); return; }
     }
     const old = hashOf(e.oldURL), now = location.hash, at = idxOf();
     for (const x of OPEN) if (x.sheet && old !== now && x.keep?.(now) && (x.dirty() || x.leave?.("move"))) console.error("keep 으로 남는 옆 창에 고친 것·저장 중이 있습니다 — keep 은 고친 칸이 남지 않는 옆 창에만 씁니다");
-    const shut = closing(old, now), gs = GUARDS.filter((g) => g.dirty() && g.leaves(old, now)), la = leaveAsk(shut);
-    if (!shut.some((x) => x.dirty()) && !gs.length && !la) { if (at == null) stamp(cur + 1); else cur = at; for (const x of shut.reverse()) x.close(); return; }
+    const shut = closing(old, now), gs = () => GUARDS.filter((g) => held(g) && g.leaves(old, now));
+    const left = () => closing(old, now).some((x) => x.dirty()) || !!gs().length || !!leaveAsk(closing(old, now));
+    if (!left()) { if (at == null) stamp(cur + 1); else cur = at; for (const x of shut.reverse()) x.close(); return; }
     e.stopImmediatePropagation();
     // 되돌리는 걸음: 링크로 새로 쌓인 칸이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로, 같은 칸을 바꿔 적었으면(replaceHash) 그 칸의 주소만 되돌림
     const r = at == null ? -1 : cur - at;
-    if (r === 0) history.replaceState(history.state, "", old);
+    if (r === 0) { history.replaceState(history.state, "", old); here = onlyHere(); }
     else { reverting = old; history.go(r); }
     if (leaving) return;
     leaving = true;
-    void ask("화면을 옮길까요?", la?.msg ?? guardMsg(gs, now) ?? DLG_MSG, la?.go ?? "버리고 옮기기", la?.stay ?? "머무르기").then((go) => {
+    void leaveOk(openChoice, gs, left, () => askMove(gs(), leaveAsk(closing(old, now)), now), now).then((go) => {
       leaving = false;
-      if (!go) return;
-      for (const g of gs) g.discard(now);
-      for (const x of closing(old, now).reverse()) x.close();
-      if (at == null) location.hash = now; else if (r === 0) replaceHash(now); else history.go(-r);
+      if (go) here(() => {
+        for (const x of closing(old, now).reverse()) x.close();
+        if (at == null) location.hash = now; else if (r === 0) replaceHash(now); else history.go(-r);
+      });
     });
   });
 }

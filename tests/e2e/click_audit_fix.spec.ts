@@ -306,7 +306,7 @@ test("5. 실전특강 평가 › 관리 대상: 조건 줄 리포트 기간을 �
     await seedTermMock(c, { term_id: term.id, school_year: 2094, round: w, date: ymd(sat(w)), mathMax: 100, sciMax: 120, rows: [] });
   }
   await classOpen(page, "care");
-  const sel = page.locator(".head .cond").getByLabel("몇 차 리포트", { exact: true });
+  const sel = page.locator(".head .cond").getByLabel("볼 때", { exact: true });
   await expect(sel.locator("option")).toHaveCount(3, { timeout: 20_000 });
   const opts = await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
   const cur = await sel.inputValue();
@@ -315,7 +315,7 @@ test("5. 실전특강 평가 › 관리 대상: 조건 줄 리포트 기간을 �
   await sel.selectOption(v1);
   await page.waitForTimeout(300);
   w.close();
-  await page.locator(".head .cond").getByLabel("몇 차 리포트", { exact: true }).selectOption(v2);
+  await page.locator(".head .cond").getByLabel("볼 때", { exact: true }).selectOption(v2);
   await page.waitForTimeout(4500);
   console.log("[5] 요청", JSON.stringify(w.log));
   await expect(sel).toHaveValue(v2);

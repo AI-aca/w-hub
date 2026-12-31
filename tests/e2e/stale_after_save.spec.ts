@@ -72,7 +72,7 @@ test("문항 입력 → 출제 통계: 저장이 늦게 끝나도 새 난이도�
   await page.getByLabel("1번째 줄 난이도").selectOption("상");
   await page.getByLabel("1번째 줄 난이도").press("Tab");
   await goto(page, `#/weiz/naesin/qstats?${qs()}`);
-  const chart = page.locator("main.main .an-chart", { hasText: "난이도" }).first();
+  const chart = page.locator("main.main .rp-panel", { hasText: "난이도" }).first();
   await expect(chart).toContainText("100");
   go();
   await page.waitForTimeout(2_500);

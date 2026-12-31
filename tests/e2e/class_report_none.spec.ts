@@ -3,6 +3,7 @@ import { expect as baseExpect, test, type APIRequestContext, type Locator } from
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 test.describe.configure({ mode: "serial", timeout: 240_000 });
@@ -35,6 +36,7 @@ test("준비: 반 둘 · 학생 넷 · 모의고사 세 회", async ({ request }
   const t = await call(request, "sessionSave", { term_id: S.term, on_date: "2026-03-04", start_t: "18:00", end_t: "20:00", week_label: "1주차", cells: [S.a, S.b].map((class_id) => ({ class_id, subject_id: sub, staff_id: null, note: "" })) });
   const put = (student_id: string, field: string, value: unknown) => call(request, "recordSave", { session_id: t.sessions[0].id, class_id: S.a, student_id, field, value });
   await put(id.full, "att", "출석"); await put(id.full, "hw", "B"); await put(id.noHw, "att", "지각");
+  await seedReport((a, b) => call(request, a, b), S.term);
 });
 
 const heads = ["출결 점수", "과제 평균"];

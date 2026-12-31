@@ -13,6 +13,8 @@ import * as S0 from "./wadmission/sci_original.js";
 import * as M0 from "./wadmission/sci_more_original.js";
 import * as E from "../../supabase/functions/api/lib/admission_essay.ts";
 import { rng, shuffleBy } from "./wadmission/gen.ts";
+import { parseChecklist } from "../../supabase/functions/api/lib/admission_foreign.ts";
+import { noPicText } from "../../web/src/shared/core/nopic.ts";
 // deno-lint-ignore no-explicit-any
 const S: any = S0;
 // deno-lint-ignore no-explicit-any
@@ -201,6 +203,21 @@ Deno.test({ name: "시험이 잡는가: 10초 묶음·제한 깎기·꼬리표 �
   ok(te > 0, "10초 묶음 차이를 잡지 못함");
   ok(pr > 0, "제한 깎기 차이를 잡지 못함");
 }});
+
+// 원장님 12-18: 그림 글자는 화면에 안 보임. AI 자소서 결과·진단 총평을 그릴 때 떼는 함수(저장된 글은 그대로)
+Deno.test("그림 글자 떼기(noPicText): 그림만 빠지고 글 · 줄바꿈 · 표시 기호는 그대로", () => {
+  const want: [string, string][] = [
+    ["### 🎯 가상 제목\n- 💡 **가상 조언**\n  - ⚠️ 가상 주의\n\n---\n🏁 끝", "### 가상 제목\n- **가상 조언**\n  - 가상 주의\n\n---\n끝"],
+    ["✅ 완료", "완료"], ["1️⃣ 첫째\n2️⃣ 둘째", "1 첫째\n2 둘째"], ["👍🏻 좋음", "좋음"], ["👨‍👩‍👧 가족", "가족"],
+    ["A ↔ B · A ↔️ B", "A ↔ B · A ↔ B"], ["가상™ ① → ▲ 3·4", "가상™ ① → ▲ 3·4"], ["그림 없는 글  두 칸\t탭", "그림 없는 글  두 칸\t탭"], ["", ""],
+  ];
+  for (const [a, b] of want) deepStrictEqual(noPicText(a), b, a);
+});
+Deno.test("체크리스트 결과(JSON 글)에서 먼저 떼어도 모양이 깨지지 않고, 상태 글이 '완료'로 읽힘", () => {
+  const data = { exclusions: { found: true, detail: "🚨 가상 \"따옴표\" 문장" }, checklist: [{ category: "📌 가상 항목", status: "✅ 완료", feedback: "👍 가상 첫 줄\n가상 둘째 줄" }] };
+  const clean = { exclusions: { found: true, detail: "가상 \"따옴표\" 문장" }, checklist: [{ category: "가상 항목", status: "완료", feedback: "가상 첫 줄\n가상 둘째 줄" }] };
+  for (const body of [JSON.stringify(data), JSON.stringify(data, null, 2), "```json\n" + JSON.stringify(data) + "\n```"]) deepStrictEqual(parseChecklist(noPicText(body)), clean);
+});
 
 function report(k: string) {
   const c = COUNT[k];

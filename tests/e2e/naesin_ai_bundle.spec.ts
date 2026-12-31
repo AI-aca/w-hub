@@ -104,7 +104,7 @@ test("준비: 영역·과목·가상 학교·선택 목록·AI 키·지시문(�
 /** 시작 창: 한글 변환만 → 파일 고르기 → 다음 → 올리기. 시작 요청 본문을 돌려줌 */
 async function startHwpx(page: Page, files: { name: string; mimeType: string; buffer: Buffer }[], shotName = ""): Promise<J> {
   await page.goto(qinput());
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   await dlg.getByRole("radio", { name: "한글 변환만(글자 읽기까지)" }).check();
   await dlg.getByLabel("시험지 그림 파일").setInputFiles(files);

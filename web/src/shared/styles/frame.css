@@ -188,6 +188,7 @@ table.t td{height:46px;padding:var(--sp-dense) var(--sp-4);border-bottom:1px sol
 /* 칸 사이 세로 선: 모든 표(보기 표 · 입력 표)가 같은 옅은 선 하나(총괄 결정 12-19 — 원장님 '어디는 열 구분선이 있고 어디는 없고') */
 main table.t:not(.rp-t):not(.rp-page table) :is(th,td):not(:last-child){border-right:1px solid var(--line2)}
 dialog table.t:not(.rp-t):not(:is(.rp-page,.paper) table) :is(th,td):not(:last-child){border-right:1px solid var(--line2)} /* 창 · 옆 창은 main 밖(body)에 뜬다. 종이 미리 보기는 그대로 */
+main table.t.hd2 thead tr+tr th:last-child,.thfloat table.t :is(th,td):not(:last-child){border-right:1px solid var(--line2)} /* 두 줄 머리의 둘째 줄 끝(옆에 두 줄짜리 칸이 이어짐) · 좁은 화면에서 떠 있는 표 머리(body 바로 아래, stickhead.ts) */
 table.t :is(th,td).l{text-align:center}
 /* 맞춤 규칙 한 곳: 머리는 모두 가운데. 긴 글 칸(공용 표 wrap · 비고 · 메모)은 칸 내용만 왼쪽(요구 30 "어떤 건 중앙정렬 어떤 건 좌측정렬", 총괄 task_b489edf234f1 — 앞의 msg_3b47c89607e6 "머리도 왼쪽"을 바꿈) */
 table.t td[data-wrap]{text-align:left}
@@ -256,7 +257,7 @@ table:is(.t,.g):where(:not(.rp-t):not(.paper table):not(.rp-page table)) :is(th,
 .card>:is(.tbox,.cb.flush):first-child table:is(.t,.g) thead tr:first-child th:first-child{border-top-left-radius:var(--r-l)}
 .card>:is(.tbox,.cb.flush):first-child table:is(.t,.g) thead tr:first-child :is(th:last-child){border-top-right-radius:var(--r-l)}
 .card>:is(.tbox,.cb.flush):last-child table:is(.t,.g):not(.nr-band) tbody:last-child tr:last-child>:first-child{border-bottom-left-radius:var(--r-l)}
-/* 입력 표 맞춤(D — 머리와 칸 같게, 기본 가운데): 칸 안 입력 글자도 가운데. 긴 글 칸(비고 · 문항 내용 — td 에 .l)만 내용 왼쪽, 머리는 가운데(요구 30)(입력 글자는 text-align-last 까지 왼쪽 — 위 줄의 가운데를 이겨야 함, 총괄 msg_4d54a2e12db3 (30)) */
+/* 입력 표 맞춤(D — 머리와 칸 같게, 기본 가운데): 칸 안 입력 글자도 가운데. 긴 글 칸(세부 내용 — td 에 .l)만 내용 왼쪽, 머리는 가운데(요구 30)(입력 글자는 text-align-last 까지 왼쪽 — 위 줄의 가운데를 이겨야 함, 총괄 msg_4d54a2e12db3 (30)) */
 table.g td.inp :is(input,select){text-align:center;text-align-last:center}
 table.g td.l input{text-align:left;text-align-last:left;padding-left:var(--sp-3)}
 table.g td.who1{white-space:nowrap;text-align:center}
@@ -343,7 +344,7 @@ table.g td.act{text-align:center}
    면의 층(12): 일하는 곳 바탕을 한 단 짙게(--bg-main) — 흰 조건 줄 · 카드 · 표가 그 위에 놓여 구역이 갈린다. 반짝임·그림자 없이 바탕 차이만 */
 .main{background:var(--bg-main)}
 /* 화면 바탕 위에 바로 놓인 것이 붙어 보이지 않게(바탕을 밝힌 12-24): 리포트 상자의 테두리 · 회색 칩의 선 */
-.main :is(.dg-page,.rs-card,.an-chart){border-color:var(--box-edge)}
+.main :is(.dg-page,.rs-card,.rp-panel){border-color:var(--box-edge)}
 .card .gridwrap{border-color:var(--line)} /* 상자 안의 표 상자는 옅은 선 그대로(선이 두 겹으로 진해지지 않게) */
 .head .chip:not(.ok,.warn,.bad,.info){box-shadow:inset 0 0 0 1px var(--box-edge)}
 /* 390 위 띠(원장님 12-19 '입시 안눌렀으면'): 묶음 이름표 한 칸으로 접지 않고, 넓은 화면처럼 연남색 상자 안에 네 메뉴를 그대로(메뉴 줄은 옆으로 밀어 봄) */

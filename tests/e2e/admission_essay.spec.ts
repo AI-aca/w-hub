@@ -7,6 +7,8 @@ import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { pressLogout } from "./leave_kit";
+import { prPhoto } from "./pr_photo";
 import { noMarginBoxes } from "./print_engines";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
@@ -84,7 +86,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리
   await db`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${S.tA}, ${SCH}, ${Q1}, ${"가상 학생 첫 글입니다."}, '학생', now() - interval '1 day')`;
   const g = await call(request, "admEssayGet", { track_id: S.tA });
   await call(request, "admEssaySave", { track_id: S.tA, base: g.base, items: [{ school: SCH, label: Q1, content: TXT }] });
-  await db`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${S.tA}, 'help', ${SCH}, ${Q1}, ${"### 가상 AI 결과\n- **가상 굵은 조언** 입니다\n---\n- 가상 둘째 조언"}, 'test-model')`;
+  await db`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${S.tA}, 'help', ${SCH}, ${Q1}, ${"### 🎯 가상 AI 결과\n- 💡 **가상 굵은 조언** 입니다\n---\n- 가상 둘째 조언"}, 'test-model')`;
   await call(request, "admAnnotSave", { track_id: S.tA, school: SCH, label: Q1, quote: "탐구를 좋아해서", occurrence: 0, color: "blue", memo: "가상 첨삭 메모" });
 });
 
@@ -211,6 +213,8 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await expect(res.locator("li b")).toHaveText("가상 굵은 조언");
   await expect(res, "나눔줄(---)은 글자로 보이지 않음").not.toContainText("---");
   await expect(res).toContainText("가상 둘째 조언");
+  await expect(res, "그림 글자는 보일 때 뗌(원장님 12-18)").not.toContainText(/\p{Extended_Pictographic}/u);
+  await prPhoto(page, 910, "essay-ai-help");
   // 지시문이 없으면 단추를 잠그고 까닭 한 줄(공용 ailock.ts — 서버가 응답 ready 에 시작할 때와 같은 판정을 실음). 입력 권한은 설정 링크 없음(설정은 관리 화면)
   await expect(page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" })).toBeDisabled();
   const why = page.locator(".ps-side [data-ai-block=prompt_missing]");
@@ -254,6 +258,16 @@ test("고친 글을 두고 다른 화면에 갔다 오면 이어서 · 목록에
   await expect(row(page, "가상자갑").locator(".chip.warn", { hasText: /^잠금$/ })).toBeVisible(); // 잠금 칩 글 자체를 보는 시험 // 잠금 칩은 상태 칸 끝(그림 글자 없이, 항목 170)
   await row(page, "가상자갑").locator("td").first().click(); // 줄을 누르면 편집창(작성전 줄도 — [첨삭] · [자소서 보기] 칸은 '-', 총괄 msg_26c80c9147f9)
   await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveValue("가상 저장 안 한 글");
+  // 로그아웃도 먼저 묻는다(창 닫기 경고만 거는 화면): [머무르기]면 글 그대로 · [버리고 로그아웃]이면 로그인 화면
+  const out = page.getByRole("dialog", { name: "로그아웃할까요?" });
+  await pressLogout(page);
+  await expect(out).toContainText("저장하지 않은 내용이 있거나 저장하는 중입니다.");
+  await prPhoto(page, 885, "logout-essay");
+  await out.getByRole("button", { name: "머무르기" }).click();
+  await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveValue("가상 저장 안 한 글");
+  await pressLogout(page);
+  await out.getByRole("button", { name: "버리고 로그아웃" }).click();
+  await expect(page.getByRole("button", { name: "Google 계정으로 로그인" })).toBeVisible();
 });
 
 test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 제목) · 인쇄 때 위·왼쪽 칸 숨김", async ({ page }) => {

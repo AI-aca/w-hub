@@ -142,7 +142,7 @@ function statusOf(x: Pend): TemplateResult {
     ${c.notes.map((n) => html`<div class="ok2">${n}</div>`)}
     ${oddView(x)}
     ${roundView(x)}
-    ${c.errors.map((n) => html`<div class="err">✕ ${n}</div>`)}`;
+    ${c.errors.length ? html`<span class="chip bad">가져올 수 없음</span>` : nothing}${c.errors.map((n) => html`<div class="err">${n}</div>`)}`;
 }
 
 /** 반올림한 점수: 수를 적고, 누르면 어느 학생 · 과목 · 문항인지(가져오기는 막지 않는다 — 말없이 바꾸지 않기) */

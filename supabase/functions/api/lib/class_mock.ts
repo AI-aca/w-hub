@@ -7,9 +7,9 @@
 //   빼기(그 회를 그 학생 셈에서 뺌) = class.course_mock_skips(과정 × 시험 × 학생). 모의고사 영역의 응시 줄(attempts.status)은 쓰지 않는다.
 //   보존용 기록(명부 학생이 아닌 응시 줄)은 학생 번호가 없어 실전특강 셈·석차에 넣지 않는다.
 import type { Tx } from "./db.ts";
-import { calc, type MockExam } from "./mock_calc.ts";
 import { loadSheets, toCalc } from "./mock_data.ts";
-import type { EPart, EScore } from "./exam_calc.ts";
+import { mockParts } from "./mock_parts.ts";
+export { mockParts };
 import { EV } from "./class_words.ts";
 
 /** 학기의 n회 = 모의고사 하나 */
@@ -17,31 +17,6 @@ export interface TermMock {
   id: number; no: number; assessment_id: number; title: string; school_year: number; round: number;
   /** 모의고사 날짜(비면 이 학기 칸 on_date) — 시험 날의 반을 찾는 날 */
   date: string | null; mock_date: string | null; on_date: string | null; rank_basis: string; ver: number;
-}
-
-/** 모의고사 한 회(계산 파일 입력 모양)를 칸·점수로. idBase: 칸 번호 시작(회차마다 겹치지 않게). sids: 응시 줄 차례의 학생 번호(보존용 기록 = null) */
-export function mockParts(me: MockExam, sids: (string | null)[], idBase: number) {
-  const k = calc({ ...me, students: me.students.map((s, i) => ({ ...s, name: s.name || `#${i}` })) });
-  const parts: EPart[] = [];
-  const at: { cat: "m" | "s"; i: number; id: number }[] = [];
-  const add = (cat: "m" | "s", areas: string[], max: number[]) => areas.forEach((label, i) => {
-    if (!(max[i] > 0)) return; // 문항이 없는 칸은 셈에 넣지 않는다(만점 0)
-    const id = idBase + parts.length + 1;
-    parts.push({ id, key: 0, label, category: cat === "m" ? "수학" : "과학", max: max[i], sort: parts.length });
-    at.push({ cat, i, id });
-  });
-  add("m", k.mA, k.max.m);
-  add("s", k.sA, k.max.s);
-  const scores: EScore[] = [];
-  k.rows.forEach((r, j) => {
-    const sid = sids[j];
-    if (!sid) return;
-    for (const a of at) {
-      const v = a.cat === "m" ? r.m[a.i] : r.s[a.i];
-      if (v != null) scores.push({ part_id: a.id, student_id: sid, score: v, state: "응시", class_id: null });
-    }
-  });
-  return { parts, scores, conv: { km: k.km, ks: k.ks } };
 }
 
 /** 학기 평가에 들어가는 모의고사 회차: 그 학년도 시험 가운데 넣기로 둔 것 · 그 학기가 끝나는 날까지(지운 모의고사는 빠짐) */

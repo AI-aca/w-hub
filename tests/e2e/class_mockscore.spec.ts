@@ -124,7 +124,7 @@ test("그 학년도 시험 전부 · 체크칸(넣기 · 빼기) · 학기가 �
   await expect(three).toBeEnabled(LOAD); await expect(three).toBeChecked();
   await three.click();
   await expect(three).toBeEnabled(LOAD); await expect(three).not.toBeChecked();
-  await expect(page.locator("[data-card=report-periods]")).toContainText("아직 리포트가 없습니다", LOAD);
+  await expect(page.locator("[data-card=report-periods]"), "리포트 묶음을 정하던 카드는 없음").toHaveCount(0);
   await expect(page.locator(".content")).not.toContainText(/이은|이을|잇기|풀기|리포트 기간/);
   await card.scrollIntoViewIfNeeded();
   await shot(page, 5, "평가경보_기준_모의고사_카드");

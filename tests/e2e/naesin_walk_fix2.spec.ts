@@ -48,7 +48,7 @@ for (const [w, h] of [[1280, 720], [1707, 897]]) {
     await page.setViewportSize({ width: w, height: h });
     await openAs(page, "owner@test.kr", url("weiz", "qinput", S.a, "수학", "중", S.sm, 3, "1-중간"));
     const box = page.locator(".gridwrap", { has: page.getByRole("table", { name: "문항 입력 표" }) });
-    await expect(page.getByLabel("6번째 줄 문항 내용", { exact: true })).toHaveValue("가상 문항 6");
+    await expect(page.getByLabel("6번째 줄 세부 내용", { exact: true })).toHaveValue("가상 문항 6");
     await page.evaluate(() => document.fonts.ready);
     await shot(page, `1_문항입력_${w}`);
     const look = async () => await box.evaluate((b) => {
@@ -62,26 +62,26 @@ for (const [w, h] of [[1280, 720], [1707, 897]]) {
     });
     const a = await look();
     expect(a, JSON.stringify(a)).toMatchObject({ n: 3, inside: true, order: true, line: true, fit: true, top: [true, true, true] });
-    // 머리 글: 붙은 세 칸의 올리기 · 내리기 · 삭제가 맨 위에 보이고, 문항 내용 머리는 붙은 칸에 가리지 않음
+    // 머리 글: 붙은 세 칸의 올리기 · 내리기 · 삭제가 맨 위에 보이고, 세부 내용 머리는 붙은 칸에 가리지 않음
     const heads = await box.evaluate((b) => {
       const word = (e: Element) => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); };
       const acts = [...b.querySelectorAll("th.acth")], seen = (e: Element) => { const q = word(e); return e.contains(document.elementFromPoint((q.left + q.right) / 2, (q.top + q.bottom) / 2)); };
-      const text = [...b.querySelectorAll("thead th.l")].find((e) => e.textContent === "문항 내용")!;
+      const text = [...b.querySelectorAll("thead th.l")].find((e) => e.textContent === "세부 내용")!;
       return { acts: acts.map((e) => e.textContent), seen: acts.map(seen), text: seen(text) && word(text).right <= acts[0].getBoundingClientRect().left };
     });
     expect(heads).toEqual({ acts: ["올리기", "내리기", "삭제"], seen: [true, true, true], text: true });
     await page.addStyleTag({ content: "table.qin td.act .btn.sm{letter-spacing:2px}" }); // CI 처럼 글이 넓을 때
     expect((await look()).fit, "글꼴이 넓어도 단추가 칸 안").toBe(true);
     if (w === 1280) {
-      await box.evaluate((b) => { b.scrollLeft = 9999; }); // 끝까지 밀어도 비고 칸을 덮지 않음
+      await box.evaluate((b) => { b.scrollLeft = 9999; }); // 끝까지 밀어도 세부 내용 칸을 덮지 않음
       expect(await look()).toMatchObject({ inside: true, order: true });
-      const gap = await box.evaluate((b) => { const q = (s: string) => b.querySelector(`tbody tr:nth-child(2) ${s}`)!.getBoundingClientRect(); return q("td.act").left - q("td.t-note").right; });
+      const gap = await box.evaluate((b) => { const q = (s: string) => b.querySelector(`tbody tr:nth-child(2) ${s}`)!.getBoundingClientRect(); return q("td.act").left - q("td.t-content").right; });
       expect(gap).toBeGreaterThanOrEqual(-1);
       await box.evaluate((b) => { b.scrollLeft = 0; });
       await page.getByRole("button", { name: "2번째 줄 위로", exact: true }).click();
-      await expect(page.getByLabel("1번째 줄 문항 내용", { exact: true })).toHaveValue("가상 문항 2");
+      await expect(page.getByLabel("1번째 줄 세부 내용", { exact: true })).toHaveValue("가상 문항 2");
       await page.getByRole("button", { name: "1번째 줄 아래로", exact: true }).click();
-      await expect(page.getByLabel("1번째 줄 문항 내용", { exact: true })).toHaveValue("가상 문항 1");
+      await expect(page.getByLabel("1번째 줄 세부 내용", { exact: true })).toHaveValue("가상 문항 1");
     } else expect(a.over).toBeLessThanOrEqual(1);
   });
 }

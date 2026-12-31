@@ -284,6 +284,7 @@ test("일일보고: 긴 표를 아래로 굴려 고쳐도 못 보낸 줄 안내�
     await page.setViewportSize({ width: w, height: h });
     await sel.scrollIntoViewIfNeeded();
     const th = page.locator(head).first();
+    await expect(th, `${w}: 머리 칸 사이 세로 선`).toHaveCSS("border-right-width", "1px");
     await expect(line).toBeInViewport({ ratio: 1 });
     await expect(th, `${w}: 표 머리도 보임`).toBeInViewport({ ratio: 0.9 });
     const [a, b] = [(await line.boundingBox())!, (await th.boundingBox())!];

@@ -6,6 +6,7 @@ import { inflateRawSync } from "node:zlib";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { seedTermMock } from "./term_mock_seed";
+import { seedReport } from "./report_seed";
 import { SHEET_MODES } from "./sheet_rules";
 import { type EvRow, type EvStats, strengths } from "../../web/src/areas/class/evaltext";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
@@ -95,7 +96,9 @@ test("준비: 과정·모의 6주·학생 6명·성적·조치 기록을 서버 
       rows: names.map((n) => ({ student_id: S.stu[n], m: Math.round(40 * PCT[n][w] / 100 * 2) / 2, s: Math.round(30 * PCT[n][w] / 100 * 2) / 2 })),
       cutoffs: [{ name: "서울, 경기, KSA", math: CUT[w] - 60, sci: 60 }, ...(w === 5 ? [{ name: "인천, 대구", math: 80, sci: 60 }] : [])] });
   }
-  // 사후관리 기록: 2차 리포트의 '지난 기간(3회째 3/21 ~ 6회째 4/11 전)' 한 줄용
+  // 만든 리포트 둘: 1차 = 1~3회, 2차 = 1~6회
+  for (const [name, n] of [["1차", 3], ["2차", 6]] as const) await seedReport((a, b) => call(request, o, a, b), term.id, { name, rounds: [1, 2, 3, 4, 5, 6].slice(0, n) });
+  // 조치 기록: 2차 리포트의 '이 기간에 진행한 것' 한 줄용
   for (const [n, d, k, b] of [["박서연", "2026-03-25", "보충수업", "오답 보충 40분"], ["박서연", "2026-04-01", "학부모 상담", "전화 15분"], ["최민서", "2026-03-30", "보충수업", "개념 보충"]]) {
     await call(request, o, "followupSave", { term_id: term.id, student_id: S.stu[n], subject_id: S.math, staff_id: stf("김수학"), on_date: d, kind: k, body: b });
   }
@@ -155,6 +158,16 @@ test("커트라인·1지망: 모의고사 커트라인 줄을 학교마다 읽�
   await page.keyboard.press("Escape");
   await page.locator("table.ev tbody tr").filter({ hasText: "이준호" }).locator('[data-act="detail"]').click();
   await expect(page.getByLabel("1지망")).toHaveValue("서울과학고");
+  // 칸 머리 정렬: 1지망이 빈 학생은 큰 것부터 · 작은 것부터 어느 쪽이든 맨 아래
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  const h1 = page.locator("table.ev thead th", { hasText: "1지망 판단" });
+  for (const mark of ["▼", "▲"]) {
+    await h1.click();
+    await expect(h1.locator(".sort-ar")).toHaveText(mark);
+    const on = await rows.evaluateAll((L) => L.map((r) => Number(!!r.querySelector("td:last-child .chip"))));
+    expect(on, `${mark}: 판단이 있는 학생이 먼저`).toEqual([1, 1, 0, 0, 0, 0]);
+  }
 });
 
 // 옛 집중관리 반별 표의 1지망 판단 칸은 평가 › 반 명단에만 둔다(관리 대상 표는 까닭 · 상태 · 기록 — 짜임 승인 12-20, 일부러 다름)
@@ -246,16 +259,17 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.keyboard.press("Escape"); // 저장 못 한 글이 칸에 남아 있으니 닫기 전에 묻는다(창 부품 4-6)
   await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
   await expect(page.locator("dialog.sheet")).toHaveCount(0);
-  // 2차: 지난 기간 사후관리 한 줄(박서연 = 보충수업 1회, 학부모 상담 1회)
-  await page.locator(".head .cond").getByLabel("몇 차 리포트", { exact: true }).selectOption({ index: 1 }); // 2차(0044 — 차수는 조건 줄 고르기)
+  // 2차: 이 기간 조치 한 줄(박서연 = 보충수업 1회, 학부모 상담 1회)
+  await page.goto(`/#/weiz/class/${S.term}/report/${S.cls}/2`);
+  await expect(page.locator(".hfacts")).toContainText("리포트 2차");
   await openStu("박서연");
-  await expect(dlg.locator(".rp-care")).toContainText("지난 리포트 이후(03-21 (토) ~ 04-11 (토)) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
+  await expect(dlg.locator(".rp-care")).toContainText("이 기간(1주 ~ 6주)에 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
   await expect(dlg.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();
   await shot(page, "38_리포트_2차_사후관리");
   // 이 과정은 복습 테스트로 센다 → 표 머리도 복습 테스트
-  await expect(dlg.locator(".rp-page").nth(2).locator("th", { hasText: "테스트" })).toHaveText("복습 테스트");
-  await expect(dlg.locator(".rp-page").nth(2).locator("th", { hasText: "점수" })).toHaveText(["출결 점수", "수업 참여 점수"]); // 등급으로 세는 과정
-  await dlg.locator(".rp-page").nth(2).screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
+  await expect(dlg.locator(".rp-page").last().locator("th", { hasText: "테스트" })).toHaveText("복습 테스트");
+  await expect(dlg.locator(".rp-page").last().locator("th", { hasText: "점수" })).toHaveText(["출결 점수", "수업 참여 점수"]); // 등급으로 세는 과정
+  await dlg.locator(".rp-page").last().screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
   await dlg.locator(".rp-page").nth(1).screenshot({ path: shots ? `${shots}/39_리포트_2차_2쪽.png` : undefined });
 });
 
