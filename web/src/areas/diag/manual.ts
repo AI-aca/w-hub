@@ -61,7 +61,7 @@ async function loadRows(app: App): Promise<void> {
 export function manualMain(app: App): TemplateResult {
   if (C.ws !== app.ws) { Object.assign(C, { ws: app.ws, pid: -1, err: "", rows: null, all: [] }); setF(blank()); }
   void loadClasses(app.ws, app.redraw);
-  if (!S.pid) return withHead(head({ title: "점수 직접 넣기" }), pickFirst("점수 직접 넣기", app.ws));
+  if (!S.pid) return withHead(head({ title: "점수 직접 넣기" }), pickFirst("점수 직접 넣기", app));
   if (C.pid !== S.pid) { C.pid = S.pid; setF(blank()); C.rows = null; C.err = ""; void loadRows(app); } else if (C.at !== enterNo()) void loadRows(app);
   const f = C.f, qs = S.parts?.questions ?? null, itemsOk = can(app, "bank", "viewer");
   if (!itemsOk && f.mode === "items" && !f.keep) f.mode = "sections";

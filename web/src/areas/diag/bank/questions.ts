@@ -11,7 +11,7 @@ import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
 import { paperLinks } from "./picks";
-import { type Bundle, loadParts, paperOf, type Parts, plain, pts, type Question, S, setParts } from "./state";
+import { type Bundle, loadParts, paperOf, type Parts, plain, pts, type Question, retryPapers, S, setParts } from "./state";
 import { bundleDialog } from "./bundle";
 import { questionDialog } from "./qedit";
 import { pasteDialog } from "./paste";
@@ -66,7 +66,7 @@ export function questionsMain(app: App): TemplateResult {
       <button class="btn" @click=${() => { S.parts = null; void loadParts(app); app.redraw(); }}>다시 불러오기</button>` : undefined,
   });
   if (!S.pid || (S.papers && !p)) return withHead(hd, html`<div class="content diag"><div class="card"><div class="cb">
-    <p class="diag-lead">문항을 고칠 시험지를 고르세요.</p>${pickInline(app)}</div></div></div>`);
+    ${S.papers || !S.err ? html`<p class="diag-lead">문항을 고칠 시험지를 고르세요.</p>` : nothing}${pickInline(app)}</div></div></div>`);
   if (!parts) return withHead(hd, html`<div class="content">${S.partsErr ? html`<div class="card"><div class="empty" role="alert">${S.partsErr}
     <div class="diag-gap"><button class="btn" @click=${() => void loadParts(app)}>다시 불러오기</button></div></div></div>` : html`<div class="loading">불러오는 중…</div>`}</div>`);
   const last = qs.length;
@@ -113,5 +113,5 @@ function bundleCard(app: App, rows: Bundle[]): TemplateResult {
 function pickInline(app: App): TemplateResult {
   const rows = S.papers ?? [];
   if (S.papers && !rows.length) return html`<p class="note">아직 시험지가 없습니다. 먼저 시험지를 만드세요. <a class="btn sm" href=${href(app.ws, "diag", "papers")}>시험지 관리로 가기</a></p>`;
-  return S.papers ? paperLinks() : html`<div class="loading">불러오는 중…</div>`;
+  return S.papers ? paperLinks() : S.err ? html`<div class="empty" role="alert">${S.err}<div class="diag-gap"><button class="btn" @click=${() => retryPapers(app)}>다시 불러오기</button></div></div>` : html`<div class="loading">불러오는 중…</div>`;
 }
