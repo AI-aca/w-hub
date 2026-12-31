@@ -9,6 +9,7 @@
 //   총평(메모 report_md)은 점수 근거 카드 아래 읽기 칸으로 열람 이상 모두에게 보인다(원본 점수 근거 창 'AI 종합 평가 리포트', 검수 M-2). 없으면 칸이 없다.
 //   성적 누락 안내(원본 backend_logic.js 642~651 보고서 머리 경고): AI 채점이 2-1·2-2·3-1 성적 칸을 못 찾았으면(missing_terms) 점수 카드 아래 안내 · 점수 기록의 '빠진 학기' 칸에 '있음'.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { NO_PT } from "../../shared/core/adm_pt";
 import type { StuPart } from "../../shell/stuslot";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -25,7 +26,7 @@ import { cameBack, newSeen } from "../../shell/fresh";
 import { grow } from "../../shared/ui/textbox";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import { D, L, label, loadList, sch } from "./state";
-import { foPt, foTie, NO_PT, scoreSay, SEMS, TIE, tieTitle } from "./fowords";
+import { foPt, foTie, scoreSay, SEMS, TIE, tieTitle } from "./fowords";
 import { foRecordCard } from "./foreign_record";
 import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";

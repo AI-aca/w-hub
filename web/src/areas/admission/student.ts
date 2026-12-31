@@ -5,12 +5,13 @@
 //   진단일 = 아래 결과 요약 열기 글 링크(예전의 줄 누르기). 표 칸은 한 칸 한 종류, 긴 안내 문장 없음.
 //   품질 1차: 원본의 진단 삭제·원본 PDF 삭제·목록에서 삭제 = 지우지 않는 [숨기기](관리만) + '숨긴 생기부·진단' 카드의 [다시 보이기](서버 hide.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { ptText } from "../../shared/core/adm_pt";
 import { admHref, href } from "../../shared/core/route";
 import { dtcell, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, label, loadDiag, loadStudent, noTermText, openStudent, ptText, sch, TERM_UP } from "./state";
+import { D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, label, loadDiag, loadStudent, noTermText, openStudent, sch, TERM_UP } from "./state";
 import { workCtl, workSave } from "./work";
 import { jobCard, openUploadDialog, ownFile, startDiag, watchJob } from "./upload";
 import { summaryCard } from "./summary";

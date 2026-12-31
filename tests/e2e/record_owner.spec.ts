@@ -280,6 +280,32 @@ test("학생 화면 점수 기록: 점수 칸에는 점수만 · 표시는 '생�
   await expect(page.getByLabel("점수 근거 카드", { exact: true })).toHaveCount(1);
 });
 
+test("점수가 빈 기록(옮겨 온 것)은 어디서나 '점수 없음' — '0점' · '-점' · '진단 전'이 아님: 결과 요약 · 점수 근거(작업공간 A) · 목록(작업공간 B)", async ({ page }) => {
+  test.setTimeout(180_000);
+  const add = (who: string, engine: string) => sql(`insert into admission.diagnoses (student_id, engine, stage, total, report_md, created_at) values ('${S[who]}', '${engine}', 'ALL', null, '가상 옛 총평입니다.', now() + interval '2 seconds')`);
+  add(OLD, "sci"); add(FO, "foreign");
+  const none = async (l: Locator) => { await expect(l).toContainText("점수 없음", { timeout: 30_000 }); await expect(l).not.toContainText(/(^|[^\d.])0점|-점|\/ 400점/); };
+  await open(page, `/#/weiz/record/${S[OLD]}`);
+  await none(page.getByRole("heading", { name: /^현재 반영 학기/ }));
+  const sum = page.getByLabel("결과 요약", { exact: true });
+  await none(sum.locator(".kpi", { hasText: "현재 점수" }));
+  await expect(sum.getByLabel("전체 합계", { exact: true }), "없는 점수로 막대를 그리지 않음").toHaveCount(0);
+  await sum.scrollIntoViewIfNeeded();
+  await prShot(page, 936, "blank-summary-a");
+  await page.goto(`/#/weiz/record/${S[OLD]}/basis`);
+  const top = page.getByLabel("진단 요약", { exact: true });
+  await none(top.locator("b").last());
+  await expect(top.getByLabel("채점 결과 고르기").locator("option").first()).toContainText("옮겨 온 채점 결과 · 점수 없음");
+  await prShot(page, 936, "blank-basis-a");
+  await page.goto("/#/yonsei/record");
+  const row = page.locator("tbody tr", { hasText: FO });
+  await none(row);
+  await expect(row).not.toContainText("진단 전");
+  await expect(page.locator("tbody tr", { hasText: TWB }), "기록이 아예 없으면 그대로 '진단 전'").toContainText("진단 전");
+  await prShot(page, 936, "blank-list-b");
+  sql(`delete from admission.diagnoses where total is null and report_md = '가상 옛 총평입니다.' and student_id in ('${S[OLD]}', '${S[FO]}')`);
+});
+
 test("학교만 다름(이름이 같은 다른 학생): 일괄 올리기에서도 멈춤 → 등록한 학교 이름이 보임 → 맞음 한 번에 풀림", async ({ page, request }) => {
   test.setTimeout(240_000);
   await open(page, "/#/weiz/record/bulk");

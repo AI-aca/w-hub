@@ -1,12 +1,13 @@
 // 입시 › 학생 한 명 › 숨기기 · 숨긴 생기부·진단 카드(두 작업공간 같은 것). 관리만. 완전히 삭제 창은 purge.ts
 import { html, nothing, type TemplateResult } from "lit-html";
+import { ptText } from "../../shared/core/adm_pt";
 import { api } from "../../shared/core/api";
 import { ask, dtcell, errMsg, nw, toast, ymdhm } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { purgeRecord } from "./purge";
-import { D, type DiagRow, type FileRow, L, loadList, loadStudent, ptText, STAGE_KO, TERM_UP } from "./state";
+import { D, type DiagRow, type FileRow, L, loadList, loadStudent, STAGE_KO, TERM_UP } from "./state";
 import { josa } from "../../shared/core/josa";
 
 // ── 숨기기(원본 삭제 대신, 관리만). 숨긴 것은 '숨긴 생기부·진단' 카드에서 다시 보이게 할 수 있다 ──
