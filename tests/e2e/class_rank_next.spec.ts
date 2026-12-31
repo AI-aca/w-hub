@@ -297,6 +297,8 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await expect(tr("가상휴회중").locator(".ro-st")).toContainText("휴회"); await expect(tr("가상휴회중").locator("[data-dropped]")).toHaveCount(1);
   await expect(page.locator('.kpi[data-cls="none"] .v')).toHaveText("0명");
   await shot(page, 15, "반편성표_표시"); await shot(page, 15, "반편성표_표시", 1280);
+  await page.setViewportSize({ width: 1280, height: 897 }); await page.waitForTimeout(500); // 좁은 화면: 빠짐 글이 메모 칸을 가리거나 표를 넘치게 하지 않는다
+  expect(await page.locator("main tbody tr", { has: page.locator("[data-dropped]") }).evaluateAll((L) => L.map((el) => { const w = el.closest(".gridwrap")!, r = (q: string) => el.querySelector(q)!.getBoundingClientRect(); return [w.scrollWidth - w.clientWidth <= 1, r('input[aria-label$="메모"]').right <= r(".ro-st").left + 1, r("[data-dropped]").right <= r(".ro-st").right + 1]; }).filter((x) => x.includes(false)))).toEqual([]);
   // 학생 화면
   await page.goto(`/#/weiz/students/${K.가상빠짐}/class`);
   const card = page.getByTestId("stu-course").filter({ hasText: "가상 이어듣기" });
