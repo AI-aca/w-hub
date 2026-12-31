@@ -411,7 +411,10 @@ Deno.test({ name: "넣었다가 모두 비운 학생 = 아무것도 안 넣은 �
   await rv(80);
   deepStrictEqual(await use(ways[0]), before[0], "week: 복습 점수만으로는 기록 없음");
   const only = await use(ways[1]);
-  deepStrictEqual([only.rank > 0, only.comp.homework, only.comp.test, Math.round(only.final * 10) / 10], [true, d0.hw_scale.B, 80, 53.1], "review: 전에는 과제 0 으로 46.2점");
+  deepStrictEqual([only.rank > 0, only.comp.homework, only.comp.test, Math.round(only.final * 10) / 10], [true, d0.hw_scale.B, 80, 60], "review: 전에는 46.2점 — 대수와 기록 없는 기하의 빈 과제가 0 이었음");
+  ok200(await rec("owner", I.s1, I.B, side, "att", ""));
+  deepStrictEqual((await me()).final, only.final, "그 반에 주간 기록이 한 수업도 없어도 과제 B 한 번으로 셈");
+  ok200(await rec("owner", I.s1, I.B, side, "att", "출석"));
   await put("att", "출석");
   deepStrictEqual((await me()).final, only.final, "출석 하나를 더 넣어도 같은 점수(빈 출결은 이미 출석)");
   await rv(null); await put("att", "");
