@@ -722,7 +722,9 @@ test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'
   expect(e.status).toBe("left");
   // 바뀐 내역: 학생 보관 + 실전특강 수강 빼기
   await page.goto(one(I.탭가, "history"));
-  await expect(hist(page).locator("tbody tr", { hasText: "수강 빼기" })).toContainText("실전특강 · 가상 실전특강반");
+  const quit = hist(page).locator("tbody tr", { hasText: "수강 빼기" }); // 상태와 그만둔 날, 두 줄
+  await expect(quit).toHaveCount(2);
+  for (const t of [/수강 상태\s*수강 중\s*→\s*그만둠/, /그만둔 날\s*빈칸\s*→\s*\d{4}-\d\d-\d\d/]) await expect(quit.filter({ hasText: t })).toContainText("실전특강 · 가상 실전특강반");
   await expect(hist(page).locator("tbody tr", { hasText: "학생을 명단에서 빼기" })).toBeVisible();
   // 반이 없는 학생: 함께 빼기 고르기 없음, 반은 건드리지 않음(빼지 않음을 고른 것과 같음)
   await page.goto(one(I.탭나));
