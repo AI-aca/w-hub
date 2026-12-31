@@ -133,6 +133,7 @@ test.describe(() => {
           expect.soft({ 없던_글: d.fresh.map((x) => pnMask(x)), 없어진_줄: d.gone }, `${clip}: 화면의 글이 그림을 찍을 때와 다름 — 다시 찍어야 함`).toEqual({ 없던_글: [], 없어진_줄: 0 });
           for (const x of atDiff(l, looks[clip])) moved.push({ task: t.id, line: `${clip}: ${x}` });
         }
+        await t.done?.(page);
         shot.push(...part); // 끝까지 찍은 일만
       }
     // 도중에 멈춰도 끝까지 찍은 일은 남긴다(20분 찍은 것을 버리지 않게) — 시험은 그대로 실패하고, 남은 일만 GUIDE_ONLY 로 이어 찍는다
