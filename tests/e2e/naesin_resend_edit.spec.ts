@@ -38,7 +38,7 @@ async function open(page: Page, to = "input"): Promise<void> {
 }
 async function sheet(page: Page): Promise<void> {
   sql(`delete from assess.attempt_log; delete from assess.attempts`); await open(page); await expect(page.getByRole("table", { name: "내신 성적" })).toBeVisible(long);
-  if (await page.getByLabel("학교", { exact: true }).inputValue() === "") await page.getByLabel("학교", { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel("학교", { exact: true }).selectOption({ index: 1 });
   await page.getByLabel("학년", { exact: true }).selectOption("2"); await expect(page.getByLabel("새 줄 점수").first()).toBeVisible();
 }
 const news = (page: Page) => page.locator("tr[data-new]"), first = (page: Page) => news(page).first();
@@ -53,6 +53,9 @@ async function lostLine(page: Page, name: string, score: string): Promise<void> 
   await expect.poll(() => s.lost, long).toBe(1); await expect(first(page)).toContainText("저장 안 됨", long);
 }
 
+/** 답을 못 받은 뒤 표를 새로 받아 앞서 들어간 줄이 보임(보이기 전에 다른 학생을 고르면 묻지 않고 그 줄을 고친다) */
+const shows = (page: Page, name: string) => expect(page.getByLabel(new RegExp(`${name} 점수$`))).toBeVisible(long);
+
 test("준비", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where area in ('scores_naesin', 'analysis')`);
   S.owner = await login(request, "owner@test.kr");
@@ -62,7 +65,7 @@ test("준비", async ({ request }) => {
   for (const n of ["다시가", "다시나", "다시다"]) S[n] = (await call(request, "studentSave", { name: n, center_id: S.c, school_name: "소라중", entry_year: year - 1 })).id;
   S.sc = ((await call(request, "naesinPick", {})).schools as J[]).find((x) => x.name === "소라중")!.id;
   S.e = (await call(request, "naesinExamEnsure", { center_id: S.c, school_year: year, semester: 1, period: "중간", subject: "수학" })).id;
-  await login(request, "two@test.kr");
+  await login(request, "two@test.kr").catch(() => {}); // 첫 로그인은 승인 전이라 막힌다(계정만 생김)
   await call(request, "userSave", { email: "two@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_naesin", role: "admin" }] }); S.two = await login(request, "two@test.kr");
 });
 
@@ -75,12 +78,12 @@ test("새 줄: 답만 잃은 뒤 학년을 고치면 앞 줄이 고쳐져 한 �
 });
 
 test("새 줄: 답만 잃은 뒤 다른 학생을 고르면 묻는다 — [그 줄을 고치기]는 한 줄, [새 줄로 넣기]는 두 줄, 닫으면 그대로", async ({ page, request }) => {
-  await sheet(page); await lostLine(page, "다시가", "90"); await expect(page.locator("tr[data-row]").filter({ hasText: "90" }).or(page.getByLabel(/다시가 점수/))).not.toHaveCount(0, long);
+  await sheet(page); await lostLine(page, "다시가", "90"); await shows(page, "다시가");
   await pick(page, "다시나"); await expect(dlg(page)).toContainText("앞서 보낸 줄이 들어가 있습니다", long);
   await prPhoto(page, 0, "resend-ask-line", 1707); await prPhoto(page, 0, "resend-ask-line-1280", 1280); await page.setViewportSize({ width: 1707, height: 897 });
   await page.keyboard.press("Escape"); await expect(page.locator("dialog[open]")).toHaveCount(0); expect(await saved(request)).toEqual(["다시가 중2 90 정상"]);
   await first(page).getByRole("button", { name: "다시", exact: true }).click(); await press(page, "그 줄을 고치기"); await expect.poll(() => saved(request), long).toEqual(["다시나 중2 90 정상"]);
-  await page.unrouteAll({ behavior: "wait" }); await lostLine(page, "다시가", "70"); await pick(page, "다시다"); await press(page, "새 줄로 넣기");
+  await page.unrouteAll({ behavior: "wait" }); await lostLine(page, "다시가", "70"); await shows(page, "다시가"); await pick(page, "다시다"); await press(page, "새 줄로 넣기");
   await expect.poll(() => saved(request), long).toEqual(["다시가 중2 70 정상", "다시나 중2 90 정상", "다시다 중2 70 정상"]);
 });
 
@@ -123,7 +126,7 @@ test("홈페이지로 명단 보내기: 답을 못 받은 뒤 설명을 고쳐 �
   await homepageOn(page); await open(page, "honor"); const btn = page.locator(".head").getByRole("button", { name: "홈페이지에 명단 보내기" }), send = () => press(page, "보내기"), agree = async (t: string) => { await dlg(page).getByRole("textbox").fill(t); await dlg(page).getByRole("checkbox").check(); };
   await btn.click(long); await agree("가상 설명"); await send(); await expect.poll(() => sent, long).toEqual(["가상 설명"]); await expect(dlg(page).getByRole("alert")).toBeVisible(long);
   await send(); await expect.poll(() => sent.length, long).toBe(2); await expect(dlg(page).getByRole("alert")).toBeVisible(long);
-  await press(page, "취소"); await expect(page.locator("dialog[open]")).toHaveCount(0); await btn.click(); await agree("고친 설명"); await send();
+  await press(page, "취소"); await press(page, "버리고 닫기"); await expect(page.locator("dialog[open]")).toHaveCount(0); await btn.click(); await agree("고친 설명"); await send();
   await expect(dlg(page)).toContainText("앞서 보낸 것이 들어갔을 수 있습니다", long); await prPhoto(page, 0, "resend-ask-push", 1707); await prPhoto(page, 0, "resend-ask-push-1280", 1280); await page.setViewportSize({ width: 1707, height: 897 });
   await press(page, "취소"); expect(sent.length).toBe(2); await expect(dlg(page).getByRole("button", { name: "보내기", exact: true })).toBeEnabled(long);
   live = true; await send(); await press(page, "그래도 보내기"); await expect(dlg(page)).toContainText("홈페이지 검토 대기로 보냈습니다", long); expect(sent.at(-1)).toBe("고친 설명");

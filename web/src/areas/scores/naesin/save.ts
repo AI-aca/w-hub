@@ -238,6 +238,7 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
   // 앞서 보낸 줄이 표에 이미 보이는데 다른 학생으로 바꿔 넣으면, 이름을 바로잡은 것인지 한 명 더 넣는 것인지 알 수 없다 — 묻는다(그냥 고치면 앞 학생 줄이 말없이 사라진다)
   const was = nr.lost, seen = was && was.student_id !== nr.student.id && N.sheet?.rows.find((r) => r.student_id === was.student_id && r.school_id === was.school_id && r.grade_at === was.grade_at && r.detail_subject === was.detail_subject && r.updated_by === app.me.user.email);
   if (seen) {
+    if (nr.err) clearToast(nr.err); // 앞 실패 알림이 묻는 글을 가리지 않게
     const a = await choose("앞서 보낸 줄이 들어가 있습니다", `답을 받지 못한 ${label(seen)} 학생 줄이 표에 들어가 있습니다.\n${nr.student.label} 학생을 한 명 더 넣는 것이면 [새 줄로 넣기], 이름을 잘못 고른 것이면 [그 줄을 고치기]를 누르세요.`,
       [["fix", "그 줄을 고치기"], ["new", "새 줄로 넣기", true]]);
     if (!a || nr.busy || keyOf() !== at) return;
