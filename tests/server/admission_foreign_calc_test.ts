@@ -86,6 +86,7 @@ Deno.test("경계: 빈 학기 채우기 규칙 · 출결 감점 4점 상한 · �
   const s = W.scoreForeign({ englishGrades: { "2-1": "A", "2-2": "B" }, attendance: { unexcusedAbsences: 9, unexcusedLates: 5 } });
   eq([s.englishScore, s.deduction, s.alert], [152, 4, true]);
   eq(W.foreignColumns(s), { total: 148, tb_string: "미정-미정-미정-미정-미정-미정-미정-미정", alert: true });
+  eq([W.scoreText(null, "", false), W.foPt(null), W.foPt(0), W.scoreSay(null, "", false)], ["점수 없음", "점수 없음", "0점", "생기부 점수 없음"], "점수가 빈 기록(옮겨 온 것)의 글 — 0점과 다름");
   eq(W.scoreText(148, "미정-미정-미정-미정-미정-미정-미정-미정", true), O.calculateRecordScore({ englishGrades: { "2-1": "A", "2-2": "B" }, attendance: { unexcusedAbsences: 9, unexcusedLates: 5 } }).totalScore);
   let skipped = 0;
   for (const seed of SEEDS) {
