@@ -108,6 +108,7 @@ test("학생 링크: 저장 뒤 새 글을 못 받아 온 채 다른 문항을 �
   await pick.selectOption({ label: Q });
   await expect(part(p, 1), "앞 문항 첫 칸").toHaveValue(a);
   await expect(part(p, 2), "앞 문항 둘째 칸").toHaveValue(b);
+  await prPhoto(p, 937, "student-other-item", 1280);
   h.free();
   await expect(saveBtn).toBeEnabled();
   await expect(part(p, 1), "받아 온 뒤에도").toHaveValue(a);
