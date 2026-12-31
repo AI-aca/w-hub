@@ -35,7 +35,9 @@ async function open(page: Page, email: string, path: string) {
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
 /** 그 학생 줄에서 이름이 h 로 시작하는 칸 */
 async function cell(page: Page, name: string, h: string): Promise<Locator> {
-  const hs = await page.locator(".content table.t").first().locator("thead th").allInnerTexts();
+  const th = page.locator(".content table.t").first().locator("thead th");
+  await expect(th.filter({ hasText: h }).first()).toBeVisible(); // 표가 그려지기 전에 세면 칸 번호가 어긋남
+  const hs = await th.allInnerTexts();
   return row(page, name).locator("td").nth(hs.findIndex((x) => x.trim().startsWith(h)));
 }
 /** 두 너비에서 화면 기준 위반 0(가로 넘침 · 꺾임 포함) + PR 사진 */
