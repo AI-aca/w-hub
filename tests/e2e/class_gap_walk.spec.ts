@@ -243,3 +243,32 @@ test("298 설정: 과정 이름 고치기 · 둘째 과정 숨기기 · 빈 과�
   const m = await meta();
   expect([(m.subjects as J[]).filter((x) => x.course_id === S.course).map((x) => [x.name, x.active]).sort(), (m.classes as J[]).filter((x) => x.course_id === S.course).map((x) => x.name).sort()]).toEqual([[["대수", false], ["물리", true]], ["가상이반", "가상일반"]]);
 });
+
+test("259 회차 삭제: 점수를 모두 비운 회차는 지워짐 · 복습 테스트 점수만 든 회차는 까닭을 보이고 그대로", async ({ page }) => {
+  const add = async (n: number, week: string) => {
+    await call("sessionSave", { term_id: S.term, on_date: day(n), start_t: "15:00", end_t: "16:00", week_label: week, cells: [{ class_id: S.k1, subject_id: S.alg, staff_id: S.gap }] });
+    return ((await call("classTerm", { term_id: S.term })).sessions as J[]).find((x) => x.week_label === week)!.id as number;
+  };
+  const empty = await add(-3, "가상비운주"), review = await add(-2, "가상복습주");
+  for (const value of ["A", ""]) await call("recordSave", { session_id: empty, class_id: S.k1, student_id: S.stu.가상하나, field: "hw", value });
+  await call("reviewSave", { term_id: S.term, subject_id: S.alg, student_id: S.stu.가상하나, no: 1, score: 80, state: "응시", session_id: review });
+  await openAs(page, OWNER, url("detail"));
+  const past = () => page.getByLabel("지난 회차 숨기기").uncheck(); // 지난 회차는 처음에 숨어 있음
+  await past();
+  const line = (w: string) => page.locator("table.tt tbody tr").filter({ hasText: w }), edit = dlg(page, "회차 고치기"), ask = dlg(page, "회차 삭제");
+  const del = async (w: string) => {
+    await line(w).getByRole("button", { name: /날짜·시간 고치기$/ }).click();
+    await edit.getByRole("button", { name: "삭제", exact: true }).click();
+    await ask.getByRole("button", { name: "삭제", exact: true }).click();
+  };
+  await del("가상비운주");
+  await expect(edit).toHaveCount(0);
+  await expect(line("가상비운주")).toHaveCount(0);
+  await del("가상복습주");
+  await expect(page.locator("body")).toContainText("성적(복습 테스트 포함)이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요.");
+  await shot(page, "259_복습점수_막힘");
+  await page.reload();
+  await past();
+  await expect(line("가상복습주")).toHaveCount(1);
+  await expect(line("가상비운주")).toHaveCount(0);
+});
