@@ -66,7 +66,7 @@ async function sheets(p: Page, cls: number, { who = "", all = false, far = [] as
   await to(p, `${S.term}/letter/letter/${cls}`);
   await p.getByLabel("받는 분").selectOption(who ? { label: who } : { index: 0 }); // 맨 앞 = 공용(앞에서 고른 분이 남아 있음)
   await p.evaluate(() => { const w = window as unknown as { __pp: string[]; print: () => void }; w.__pp = []; w.print = () => { w.__pp = [...document.querySelectorAll<HTMLElement>("#paper-print section.paper")].map((x) => x.innerText); }; });
-  await p.getByRole("button", { name: all ? /^모든 학생 인쇄/ : /^인쇄·PDF$/ }).click();
+  await p.getByRole("button", { name: all ? /^(반 전체|모든 학생) 인쇄/ : /^인쇄·PDF$/ }).click();
   const ask = p.getByRole("dialog", { name: "과학 반이 다른 학생" });
   if (far.length) {
     for (const x of far) await expect(ask).toContainText(x);
