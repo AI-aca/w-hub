@@ -71,7 +71,7 @@ function loadedAt(at: number): void {
   LOCAL.at = at;
   for (const [k, x] of LOCAL.v) if (x.seq <= at) LOCAL.v.delete(k);
 }
-const keep = (key: string, raw: string) => { LOCAL.v.set(key, { raw, seq: ++LOCAL.seq }); };
+export const keep = (key: string, raw: string) => { LOCAL.v.set(key, { raw, seq: ++LOCAL.seq }); };
 /** 저장이 끝났고 지금 표보다 새 값(없으면 undefined) */
 export const fresh = (key: string): string | undefined => { const x = LOCAL.v.get(key); return x && x.seq > LOCAL.at ? x.raw : undefined; };
 /** 숫자 칸의 '저장된 값': 지금 표보다 새로 저장한 값이 있으면 그것 */

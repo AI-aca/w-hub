@@ -1,7 +1,7 @@
 // 실전특강 › 주간 기록 › 보기 '주간 입력'(짜임 1절 · 부록 A1): 반 × 과목 × 주 한 장 — 줄 = 그 주 그 반 학생, 칸 = 출결 · 교재 미지참 · 태도 지적(횟수) · 노트 미흡(횟수) · 과제(A~D) · 발표 · 테스트(짜임 글 4-1).
 //   어느 학기나 같은 칸 · 같은 차례(원장님 답 12-31). 발표에 넣는 값만 학기 기준을 따라 횟수 또는 0~5점. 날짜가 붙은 복습 테스트 점수도 그 수업의 테스트 칸에 보이고 거기서 고친다(서버 lib/week_test.ts).
 //   넣지 않은 칸에는 셈하는 기본값을 흐리게(원장님 답 12-31): 출결 출석 · 횟수 0 · 과제 B · 테스트 '안 봄'(평균에서 뺌). 결석이면 과제는 D 로 굳어 보인다(저장된 값은 그대로).
-//   넓은 화면 = 표(Enter·화살표로 칸 옮김), 좁은 화면(767 아래) = 학생 한 명씩 카드에 여섯 칸을 세로로(총괄 판정 Jg120747 라-다 — 표는 한 번에 두 칸만 보여 여러 번 밀어야 했음).
+//   넓은 화면 = 표(Enter·화살표로 칸 옮김), 좁은 화면(767 아래) = 항목 하나씩 반 전체(week_phone.ts — 처음 보기, 항목 218) 또는 학생 한 명씩 카드에 일곱 칸을 세로로(총괄 판정 Jg120747 라-다 — 표는 한 번에 두 칸만 보여 여러 번 밀어야 했음).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { href } from "../../shared/core/route";
@@ -14,6 +14,7 @@ import { NOT_MINE } from "./log";
 import { className, S, staffName, subjName } from "./state";
 import { kidCol, kidTh, schoolOf, schoolTd, WEEK_SORT } from "./kid_name";
 import { five, range } from "./week_paste";
+import { fillPresent, mind, PH, phoneModes, phoneView } from "./week_phone";
 import { ABS_TIP, AREA, badOf, BOX_SEL, D, DEF_TIP, type Field, actLine, held, hwLine, hwOf, KO, mark, numStyle, type Pick, qKey, type Row, RQ, savedVal, send, type Sheet, shown, tipOf, toHref, W, wayLine, who } from "./week_state";
 
 const ATT_HINT = "넣지 않으면 출석으로 셉니다";
@@ -35,7 +36,8 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const toStudent = can(app, "students", "viewer");
   const card = phone();
   const k = (st: string, f: Field) => qKey("rec", sid, cls, st, f);
-  const save = (r: Row, f: Field, raw: string) => void send(app, { t: "rec", sid, cid: cls, sub: p.sub, st: r.student.id, f, no: 0, wk: sh.week.id, raw, label: `${who(r.student)} ${KO[f]}`, before: r[f] });
+  const put = (r: Row, f: Field, raw: string) => mind(app, k(r.student.id, f), send(app, { t: "rec", sid, cid: cls, sub: p.sub, st: r.student.id, f, no: 0, wk: sh.week.id, raw, label: `${who(r.student)} ${KO[f]}`, before: r[f] }));
+  const save = (r: Row, f: Field, raw: string) => void put(r, f, raw);
   const mv = (ri: number, ci: number) => (e: KeyboardEvent) => {
     const t = e.target;
     if (t instanceof HTMLInputElement && t.type === "checkbox" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
@@ -95,8 +97,15 @@ export function nowView(app: App, sh: Sheet, p: Pick): TemplateResult {
   const top = html`${lock ? html`<div class="callout warn" style="margin-bottom:var(--sp-3)">${lock}</div>` : nothing}${md ? html`<p class="note" style="margin:0 0 var(--sp-2)" data-testid="week-way">${wayLine(md)}</p>` : nothing}`;
   // 카드의 칸 이름은 글(span)만 — 고르기 · 넣는 칸은 저마다 aria-label 이 있다. <label> 로 감싸면 고르기의 A~D 글이 칸 이름에 붙어 읽힘(uiux 영어_낱말 ABCD)
   if (card) {
-    return html`${top}${ed ? nothing : html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 var(--sp-2)"><b>보기 전용입니다.</b> 기록은 입력 권한이 있는 분이 넣습니다.</div>`}
-      <div role="list" aria-label=${`${className(cls)} ${subjName(p.sub)} 주간 기록`}>${sh.rows.map((r, ri) => html`<div class="card" role="listitem" style="margin-bottom:var(--sp-3)">
+    const lead = html`${phoneModes(app)}${top}${ed ? nothing : html`<div class="note" role="note" data-testid="view-only" style="margin:0 0 var(--sp-2)"><b>보기 전용입니다.</b> 기록은 입력 권한이 있는 분이 넣습니다.</div>`}`;
+    if (PH.by === "item") {
+      const fs: Field[] = ["att", "book", "beh", "nt", "hw", "act", "test"], heads = cells(sh.rows[0], 0).map(([l]) => l); // 이름 · 차례는 PC 표의 머리 그대로
+      const hint: Record<Field, string> = { att: `${ATT_HINT} · 결석하면 과제는 D`, book: "안 가져온 학생만 누릅니다", beh: "지적한 횟수", nt: "미흡한 횟수", hw: `넣지 않으면 B, 결석하면 D 로 셉니다 · ${hwLine(md)}`, act: actLine(md), test: "안 본 학생은 비워 둡니다(평균에서 뺌)" };
+      return html`${lead}${phoneView(app, { rows: sh.rows, items: fs.map((f, i) => [f, heads[i]]), ed, name: (r) => nameOf(r, true), key: k, num: (r, ri, f) => num(r, ri, 0, f), put,
+        max: (f) => range(f, md).max, hint: (f) => hint[f], present: () => void fillPresent(app, { sid, cls }, sh.rows, k) })}`;
+    }
+    return html`${lead}
+      <div class="wkp-cards" role="list" aria-label=${`${className(cls)} ${subjName(p.sub)} 주간 기록`}>${sh.rows.map((r, ri) => html`<div class="card" role="listitem" style="margin-bottom:var(--sp-3)">
         <div class="ch">${nameOf(r, true)}</div>
         ${html`<div class="cb form">${cells(r, ri).map(([l, ctl]) =>
           html`<div class="cf" title=${l === "출결" ? ATT_HINT : ""}><span class="cf-l">${l}</span>${ctl}</div>`)}</div>`}</div>`)}</div>${count}`;
