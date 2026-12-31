@@ -11,10 +11,33 @@ import { moveAsk } from "./leave_kit";
 import { naesinYear } from "./naesin_year";
 import { prPhoto } from "./pr_photo";
 import { API } from "./urls";
+import { drafts, typing } from "../../web/src/shared/ui/drafts";
 
 const expect = expect0.configure({ timeout: 20_000 }), S: J = {}, Y = naesinYear - 1;
 test.describe.configure({ mode: "serial" });
 test.use({ viewport: { width: 1707, height: 897 } });
+
+/** 칸 하나인 척하는 것(브라우저 없이 drafts.ts 만 본다) */
+const box = (value: string) => ({ value, isConnected: true }) as unknown as HTMLInputElement;
+test("치던 글 가름(브라우저 없이): 들어가기만 · 같은 값 · 앞뒤 빈칸은 아님, 다른 값만 · 칸을 떠나거나 저장이 끝나면 아님", () => {
+  const g = globalThis as unknown as { document?: unknown }, had = g.document, doc = { activeElement: null as unknown };
+  g.document = doc;
+  try {
+    const d = drafts(), a = box("51"), put = (el: HTMLInputElement, k: string, v: string) => { el.value = v; d.input(k)({ target: el } as unknown as Event); };
+    d.value("a", "51"); doc.activeElement = a;
+    expect0(typing(), "들어가기만 한 칸").toBe(false);
+    put(a, "a", "51 "); expect0(typing(), "저장된 값과 같은 글").toBe(false);
+    put(a, "a", "64"); expect0(typing(), "다른 글").toBe(true);
+    d.value("a", "51"); expect0(typing(), "다시 그려도 그대로").toBe(true);
+    put(a, "a", "51"); expect0(typing(), "되돌려 침").toBe(false);
+    put(a, "a", ""); expect0(typing(), "값을 지운 것도 고친 것").toBe(true);
+    doc.activeElement = null; expect0(typing(), "칸을 떠남(저장은 칸 저장 줄이 묻는다)").toBe(false);
+    doc.activeElement = a; put(a, "a", "64"); d.sending("a"); d.saved("a", "64"); d.value("a", "64");
+    expect0(typing(), "저장이 끝남").toBe(false);
+    const n = box("7"); doc.activeElement = n; put(n, "new", "7"); expect0(typing(), "저장된 값이 없는 새 칸").toBe(true);
+    Object.assign(n, { isConnected: false }); expect0(typing(), "화면에서 사라진 칸").toBe(false);
+  } finally { g.document = had; }
+});
 
 test.beforeAll(resetDb);
 test("준비: 모의고사 · 실전특강 · 내신 두 시험 · 진단 시험지", async ({ request }) => {
