@@ -329,7 +329,7 @@ test("질문과 답 삭제: 답이 있으면 관리는 까닭만(원장만 — �
   await expect(d).toContainText("그사이 학생이 답을 더 써 0개에서 1개가 되었습니다. 질문 3개 · 학생 답 1개가 삭제됩니다");
   for (const w of [1707, 1280] as const) await prPhoto(page, 0, `iq-reset-again-${w}`, w);
   await d.getByRole("button", { name: "취소" }).click();
-  await expect(page.getByText(ANS).first(), "취소하면 그사이 쓴 답이 보임").toBeVisible();
+  await expect(page.getByRole("textbox", { name: "학생 답(읽기만)" }), "취소하면 그사이 쓴 답이 보임").toHaveValue(ANS);
   expect(await count()).toEqual({ q: 1, a: 1 });
   await page.getByRole("button", { name: "자소서 질문과 답 삭제" }).click();
   await expect(d).toContainText("질문 3개 · 학생 답 1개가 삭제됩니다");
