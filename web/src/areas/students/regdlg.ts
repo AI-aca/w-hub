@@ -39,7 +39,7 @@ function openRegDialog(app: App, r: StudentRegOpt): void {
       <div class="seg" role="tablist" aria-label="등록 방법" style=${`max-width:${pk ? 360 : 240}px;margin-bottom:12px`}>
         <button role="tab" aria-selected=${tab === "one" ? "true" : "false"} class=${tab === "one" ? "on" : ""} @click=${pick("one")}>한 명</button>
         <button role="tab" aria-selected=${tab === "many" ? "true" : "false"} class=${tab === "many" ? "on" : ""} @click=${pick("many")}>여러 명</button>
-        ${pk ? html`<button role="tab" aria-selected=${tab === "pick" ? "true" : "false"} class=${tab === "pick" ? "on" : ""} @click=${pick("pick")}>이미 있는 학생</button>` : nothing}</div>
+        ${pk ? html`<button role="tab" aria-selected=${tab === "pick" ? "true" : "false"} class=${tab === "pick" ? "on" : ""} @click=${pick("pick")}>입시 명단에 넣기</button>` : nothing}</div>
       ${f.body}</div>
       <div class="df">${f.foot}</div>`;
   }, {

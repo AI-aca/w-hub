@@ -3,9 +3,9 @@
 //   2 기출 시험 목록: 학교를 고르기 전에는 목록이 센터 전체 → 범위 칸도 '센터 전체 학교'(앞 둘은 고를 수 없음), 학교를 고르면 '고른 학교·학년'
 //   3·4 학생·반편성의 반 칸(1440·390) · 주간 기록의 출결 칸(390)이 글자를 자르지 않을 만큼 넓음
 //   5 (D1) 열람 계정은 모의고사·내신 첫 화면이 보는 화면(종합성적·성적 통계), 입력 화면을 열면 입력 방법 대신 '보기 전용' 한 줄. 입력 계정은 그대로
-//   6 (D3) 요일 틀이 비어 있으면 [주차 한꺼번에 만들기]가 잠기고 까닭 한 줄(날짜별 회차에서는 요일 틀로 가는 링크) — 12-17 결정 Q2 로 머리 단추 줄 밖 본문 맨 위
+//   6 (D3) 요일별 시간표가 비어 있으면 [여러 주 수업 한꺼번에 만들기]가 잠기고 까닭 한 줄(날짜별 수업에서는 요일별 시간표로 가는 링크) — 12-17 결정 Q2 로 머리 단추 줄 밖 본문 맨 위
 //   7 (D2) 리포트 기간은 '리포트 n차'(고르기 이름 '리포트 기간' — 0044 부터 조건 줄 고르기)(실전특강 성적표는 모의고사로 옮김)
-//   8 (독립 둘러보기 12-17) 열람에게 고치는 방법 글을 보이지 않음(시간표 · 날짜별 회차 · 수업 현황 · 출제 통계), 출제 통계 기록 없음은 한 번
+//   8 (독립 둘러보기 12-17) 열람에게 고치는 방법 글을 보이지 않음(시간표 · 날짜별 수업 · 수업 현황 · 출제 통계), 출제 통계 기록 없음은 한 번
 //   9 (12-17 결정 Q2~Q5, Q1 만점·평균 줄 이름은 사용 안내 영상을 다시 찍어야 해 #243 뒤 따로) 시간표 잠금 까닭은 본문 맨 위 · 출제 통계 첫 시험 = 기록 있는 마지막 시험 ·
 //     표 위 안내는 390 에서 세 줄 이하(옮긴 글은 사용 안내의 실전특강 사용법 글에) · 390 모의 접힌 요약에 시험 이름 없음
 //   10 (12-17 결정 Q1) 모의 성적 입력 표 머리의 만점 · 평균 줄 첫 칸에 이름(사용 안내 영상 지문도 다시 찍음)
@@ -79,7 +79,7 @@ test("3·4 학생·반편성 반 칸(1440·390) · 주간 기록 출결 칸(390)
   const att = page.locator("main select[aria-label$=' 출결']").first();
   await expect(att).toBeVisible();
   const b = await fits(att);
-  expect(["-", "출석", "지각", "결석"]).toContain(b.text);
+  expect(["-", "출석(안 넣음)", "출석", "지각", "결석"]).toContain(b.text);
   expect(b.need, `출결 칸 '${b.text}'`).toBeLessThanOrEqual(b.have);
 });
 
@@ -111,15 +111,15 @@ test("5 (D1) 입력 계정: 모의고사·내신 첫 화면은 그대로 성적 
   await expect(page.getByTestId("view-only")).toHaveCount(0);
 });
 
-test("6 (D3) 요일 틀이 비면 [주차 한꺼번에 만들기] 잠김 + 까닭 한 줄", async ({ page }) => {
+test("6 (D3) 요일별 시간표가 비면 [여러 주 수업 한꺼번에 만들기] 잠김 + 까닭 한 줄", async ({ page }) => {
   await open(page, `/#/${WS}/class/${S.tA2}/summary`);
   await calm(page);
   await expect(page.locator("main h1")).toHaveText("시간표");
-  await expect(page.getByRole("button", { name: "주차 한꺼번에 만들기" })).toBeDisabled();
-  await expect(page.getByTestId("batch-why")).toHaveText("[주차 한꺼번에 만들기]가 잠겨 있습니다: 요일 틀에 시간대를 먼저 넣으세요 → [+ 시간대 추가]");
+  await expect(page.getByRole("button", { name: "여러 주 수업 한꺼번에 만들기" })).toBeDisabled();
+  await expect(page.getByTestId("batch-why")).toHaveText("[여러 주 수업 한꺼번에 만들기]가 잠겨 있습니다: 요일별 시간표에 시간대를 먼저 넣으세요 → [+ 시간대 추가]");
   await page.goto(`/#/${WS}/class/${S.tA2}/detail`); await calm(page);
-  await expect(page.getByRole("button", { name: "주차 한꺼번에 만들기" })).toBeDisabled();
-  await page.getByTestId("batch-why").getByRole("link", { name: "요일 틀" }).click();
+  await expect(page.getByRole("button", { name: "여러 주 수업 한꺼번에 만들기" })).toBeDisabled();
+  await page.getByTestId("batch-why").getByRole("link", { name: "요일별 시간표" }).click();
   await expect(page).toHaveURL(new RegExp(`/class/${S.tA2}/summary$`));
 });
 
@@ -137,7 +137,7 @@ test("8 (독립 둘러보기 12-17) 열람: 고치는 방법 글은 고칠 수 �
   await page.goto(`/#/${WS}/class/${S.tA2}/detail`); await calm(page);
   await expect(page.locator("main .content")).not.toContainText("회차를 고치거나 지웁니다");
   await page.goto(`/#/${WS}/class/${S.tA2}/overview`); await calm(page);
-  await expect(page.locator("main .content")).not.toContainText("[날짜별 회차]에서 넣습니다");
+  await expect(page.locator("main .content")).not.toContainText("[날짜별 수업]에서 넣습니다");
   await page.goto(`/#/${WS}/naesin/qstats`); await calm(page);
   await expect(page.locator("main h1")).toHaveText("출제 통계");
   await expect(page.locator("main .empty")).toHaveCount(1); // 그림 칸마다 되풀이하지 않음
@@ -185,7 +185,7 @@ test("9 (12-17 결정) Q2 시간표 잠금 까닭은 머리 밖 본문 맨 위 �
   await expect(page.locator("main .head [data-testid=batch-why]")).toHaveCount(0);
   const b = (await why.boundingBox())!;
   expect(b.x >= 0 && b.x + b.width <= 390, "가로로 밀지 않아도 끝까지").toBe(true);
-  await expect(page.getByRole("button", { name: "주차 한꺼번에 만들기" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "여러 주 수업 한꺼번에 만들기" })).toBeDisabled();
 });
 
 test("9 (12-17 결정) Q3 출제 통계 첫 시험 = 기록 있는 마지막 시험, 사람이 고르면 그대로", async ({ page }) => {
@@ -211,7 +211,7 @@ test("9 (12-17 결정) Q4 표 위 안내는 390 에서 세 줄 이하 · 옮긴 
   // 옛 성적 입력 주소는 주간 기록으로(319). 표 위 안내는 입력 수 · 빈 출결 · 과제 한 줄(만점은 모의고사에서 넣어 칩 없음 — 0044)
   await expect(page.locator("main h1")).toHaveText("주간 기록");
   const note = page.getByTestId("week-note");
-  await expect(note).toContainText("명 입력 · 빈 출결(-)은 출석으로 셉니다");
+  await expect(note).toContainText("명 입력 · ‘출석(안 넣음)’은 아직 넣지 않은 칸이고 출석으로 셉니다");
   await expect(page.locator("main .content")).not.toContainText("원점수 ÷ 만점");
   expect(await linesAbove(page), "주간 기록").toBeLessThanOrEqual(3);
   for (const k of ["focus", "alerts"]) {
@@ -231,7 +231,7 @@ test("9 (12-17 결정) Q4 표 위 안내는 390 에서 세 줄 이하 · 옮긴 
   await page.getByRole("button", { name: "사용 안내" }).first().click();
   await page.getByRole("tab", { name: "규칙 · 셈 설명" }).click();
   const old = page.getByRole("region", { name: "실전특강 규칙 · 셈 설명" });
-  for (const t of ["원점수 ÷ 만점 × 100", "모의고사 점수는 여기가 아니라 모의고사 › 성적 입력에서 넣습니다", "모의고사 › 성적 입력에서 점수 칸을 비워 둡니다", "조치 기록을 한곳에서 확인합니다", "기한 경과로 바뀝니다"]) await expect(old).toContainText(t);
+  for (const t of ["원점수 ÷ 만점 × 100", "모의고사 점수는 여기가 아니라 모의고사 › 성적 입력에서 넣습니다", "모의고사 › 성적 입력에서 점수 칸을 비워 둡니다", "조치 기록을 한곳에서 확인합니다", "‘조치 전 · 2일 지남’처럼 바뀝니다"]) await expect(old).toContainText(t);
 });
 
 test("10 (12-17 결정) Q1 모의 성적 입력 표: 만점 · 평균 줄 첫 칸에 이름", async ({ page }) => {

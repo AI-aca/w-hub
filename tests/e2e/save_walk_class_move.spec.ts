@@ -19,8 +19,8 @@ const CLS = ["가상걷기1반", "가상걷기2반"], NM = "가상걷기옮김";
 const dlg = (page: Page) => page.getByRole("dialog", { name: "반 옮기기 · 휴회" });
 const hist = async (rq: APIRequestContext) => await call(rq, "classHistory", { course_id: S.course, student_id: S.stu });
 async function openDlg(page: Page, tab: "move" | "pause"): Promise<void> {
-  await expect(page.getByRole("button", { name: `반 · 휴회: ${NM}` })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: `반 · 휴회: ${NM}` }).click();
+  await expect(page.getByRole("button", { name: `반 옮기기·쉬기: ${NM}` })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: `반 옮기기·쉬기: ${NM}` }).click();
   await expect(dlg(page).getByTestId("move-now")).toBeVisible({ timeout: 45_000 });
   if (tab === "pause") await dlg(page).getByRole("tab", { name: "휴회 · 복귀" }).click();
 }
@@ -98,7 +98,7 @@ test("반 옮기기: 서버 오류·끊김이면 창 남음 · 거짓 성공 없
   expect(n.n, "보냄 한 번").toBe(1);
   expect((await hist(request)).class_id).toBe(S.cls[1]);
   await page.reload();
-  await expect(page.getByRole("button", { name: `반 · 휴회: ${NM}` })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: `반 옮기기·쉬기: ${NM}` })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("combobox", { name: `${NM} 반` }), "새로 고쳐도 2반").toHaveValue(String(S.cls[1]), { timeout: 20_000 });
 });
 

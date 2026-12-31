@@ -6,7 +6,7 @@
 import type { Tx } from "./db.ts";
 import { fail } from "./util.ts";
 
-export const ARCHIVED = "보관한 학생입니다. 학생 화면에서 보관을 푼 뒤 하세요.";
+export const ARCHIVED = "명단에서 뺀 학생입니다. 학생 화면에서 [명단에 다시 넣기]를 누른 뒤 하세요.";
 
 /** ids 가 모두 이 작업공간의 보관 안 한 학생인지(아니면 실패). 그 줄들을 FOR SHARE 로 잠근다 */
 export async function liveStudents(tx: Tx, ws: string, ids: string[]): Promise<void> {

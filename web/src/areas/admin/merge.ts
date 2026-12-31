@@ -127,7 +127,7 @@ async function confirmGrp(app: App, grp: MGrp, rows: MItem[]): Promise<void> {
 }
 /** 한 번에 확정한 묶음 모두 되돌리기. 막힌 건은 고른 것에 남고 까닭을 보인다 */
 async function undoBatch(app: App, batch: string): Promise<void> {
-  if (S.busy || !await ask("한 번에 정한 것 되돌리기", "한 번에 정한 것을 모두 되돌립니다. 그때 새로 만든 학생은 보관됩니다.", "되돌리기")) return;
+  if (S.busy || !await ask("한 번에 정한 것 되돌리기", "한 번에 정한 것을 모두 되돌립니다. 그때 새로 만든 학생은 명단에서 빠집니다.", "되돌리기")) return;
   const at = onlyHere(true);
   S.busy = true; S.msg = null; app.redraw();
   let undone = 0, before: number | null = null, err = "";

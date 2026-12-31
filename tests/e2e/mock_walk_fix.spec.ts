@@ -1,6 +1,6 @@
 // 모의고사 걷기(12-22)에서 나온 고침 넷(총괄 결정 1·2·4·5)을 화면에서 확인(PC 1707). 자료는 모두 가상.
 //   4: 새 시험 창의 '앞 차수 복사' — 같은 학년도에 앞 차수가 없으면 칸이 없고, 있으면 처음부터 켜짐
-//   2: 학생 넣기 때 학년 채우기 — 같은 학년도 앞 차수 시험에 적힌 학년 → 없으면 명부 입학 연도로 공용 학년 셈(grade.ts) → 없으면 빈칸. 넣은 뒤 손으로 바꿈
+//   2: 학생 넣기 때 학년 채우기 — 시험 본 날의 학교 학년(명부 입학 연도 · 3월에 오름). 시행일이 없거나 입학 연도를 모르면 빈칸. 넣은 뒤 손으로 바꿈
 //   1: 붙여넣기가 이미 값이 든 칸을 바꾸면 저장 전 확인 창(칸 수 · 학생 이름). [취소]는 아무것도 넣지 않음, 빈 칸만 채우면 창 없이 저장. [바뀐 내역]에서 붙여넣은 칸 되돌리기
 //   5: 값이 하나도 없는 커트라인 줄은 성적표에 싣지 않음(설정 화면에는 그대로)
 // 사진은 SHOTS_DIR 아래 mock_walk_fix/.
@@ -9,7 +9,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
-import { gradeOf, gradeYear } from "../../web/src/shared/core/grade";
+import { gradeYear } from "../../web/src/shared/core/grade";
 
 test.describe.configure({ mode: "serial" });
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/mock_walk_fix`;
@@ -117,21 +117,28 @@ test("4 · 5 · 2 · 1: 복사 칸 기본 · 빈 컷 줄 숨김 · 학년 채우
   S.e2 = Number(page.url().match(/mock\/(\d+)\//)![1]);
   await expect(page.getByLabel("수학 2번 배점"), "1차 문항 복사됨").toHaveValue("10");
 
-  // 2. 학생 넣기: 갑 = 1차 학년(중3) · 을 = 입학 연도로 셈한 학년 · 병 = 빈칸
+  // 2. 학생 넣기: 을 = 시험 본 날의 학교 학년 · 갑(1차에 손으로 적은 중3) · 병 = 입학 연도를 몰라 빈칸
   await side(page, "성적 입력").click();
   await idle(page);
   await page.getByRole("button", { name: "+ 학생 넣기" }).first().click();
   const ad = page.getByRole("dialog", { name: "학생 넣기" });
+  // 시행일이 없으면 학년이 빈칸으로 들어간다고 알림 → 시행일을 넣고 다시 열면 알림이 없음
+  await expect(ad.getByTestId("no-day")).toContainText("시행일이 없어 학년은 빈칸으로 들어갑니다");
+  await shot(page, "03_학생넣기_시행일없음");
+  sql(`update assess.assessments set date = '${EUL_ENTRY + 1}-02-28' where id = ${S.e2}`);
+  await page.reload(); await idle(page);
+  await page.getByRole("button", { name: "+ 학생 넣기" }).first().click();
+  await expect(ad.getByRole("button", { name: "검색" })).toBeVisible();
+  await expect(ad.getByTestId("no-day")).toHaveCount(0);
   await ad.getByLabel("이름 검색").fill("가상고침");
   await ad.getByRole("button", { name: "검색" }).click();
   await expect(ad.locator("label.item")).toHaveCount(3);
   await ad.getByText("모두 고르기").click();
   await ad.getByRole("button", { name: "3명 넣기" }).click();
   await expect(page.locator("table.mki tbody tr")).toHaveCount(3);
-  const eulWant = gradeOf(EUL_ENTRY, gradeYear());
-  expect(eulWant, "을의 셈한 학년은 모의고사 학년 칸에 있는 값").toBe("중1");
-  await expect(page.getByLabel(`${GAP} 학년`), "갑 = 1차에 적은 학년").toHaveValue("중3");
-  await expect(page.getByLabel(`${EUL} 학년`), "을 = 명부 입학 연도로 셈").toHaveValue(eulWant);
+  const eulWant = "중1"; // 입학한 다음 해 2월 28일 = 아직 중1
+  await expect(page.getByLabel(`${GAP} 학년`), "갑 = 입학 연도 모름 → 빈칸(1차 학년을 가져오지 않음)").toHaveValue("");
+  await expect(page.getByLabel(`${EUL} 학년`), "을 = 시험 본 날의 학교 학년").toHaveValue(eulWant);
   await expect(page.getByLabel(`${BYEONG} 학년`), "병 = 빈칸").toHaveValue("");
   await shot(page, "03_학생넣기_학년채움");
   // 채운 학년은 손으로 바꿀 수 있음 → 새로 고쳐도 남음
