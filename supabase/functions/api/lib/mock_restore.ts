@@ -171,7 +171,7 @@ export async function restoreTo(tx: Tx, ws: string, body: J, me: Me, access: Are
     const [t] = await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by)
                          values (${e.id}, ${b.center_id}, ${b.sid}::uuid, ${b.grade}, ${me.email}, ${me.email}) returning id::int as id`;
     await tx`insert into assess.attempt_log (assessment_id, attempt_id, field, after, email)
-             values (${e.id}, ${t.id}, 'taker_add', ${tx.json({ student_id: b.sid, center: b.center, ...(b.grade ? { grade: b.grade } : {}) } as never)}, ${me.email})`;
+             values (${e.id}, ${t.id}, 'taker_add', ${tx.json({ student_id: b.sid, center: b.center, back: 1, ...(b.grade ? { grade: b.grade } : {}) } as never)}, ${me.email})`;
     for (const s of b.scores) back.push({ a: t.id, i: idOf(s.i), v: s.v });
   }
   const all = [...p.cells.map((c) => ({ a: c.a, i: idOf(c.i), b: c.now, v: c.to })), ...back.map((x) => ({ ...x, b: null as number | null }))];

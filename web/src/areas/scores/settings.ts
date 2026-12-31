@@ -6,8 +6,10 @@ import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
 import { badRatios, fmax, parseRatio } from "../../shared/core/mock_calc";
+import { cutLimit, dupCuts, dupNos, overCuts, type SetBad } from "../../shared/core/mock_dup";
 import { FULL } from "../../shared/core/mock_full";
 import { noneText, tell } from "../../shared/core/mock_tell";
+import { dayOut } from "../../shared/core/mock_year";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { gridMove } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
@@ -35,6 +37,11 @@ function cell(app: App, kind: Kind, row: number, field: string, label: string, o
 }
 const tdCls = (kind: Kind, row: number, field: string) => `inp${SSAVING.has(sKey(kind, row, field)) ? " saving" : ""}`;
 
+/** 막지 않고 알리기만 하는 줄(없으면 그리지 않음) */
+const warnBox = (id: string, l: string[]) => (l.some(Boolean) ? html`<div class="callout al-in" role="status" data-testid=${id}><span>${l.filter(Boolean).join(". ")}</span></div>` : nothing);
+/** 전에 저장된 시험에 같은 문항번호 · 같은 이름 커트라인 · 만점보다 큰 커트라인이 있으면 알린다(새로 저장하는 것은 서버가 막음 — mock_dup.ts) */
+const badBox = (id: string, l: SetBad[]) => warnBox(id, l.length ? [...l.map((x) => x.text), "고쳐 주세요"] : []);
+
 function basic(app: App, s: Sheet): TemplateResult {
   const e = s.exam, f = (field: string, type = "text") => html`<label>${labelOfCell("exam", field)}${cell(app, "exam", e.id, field, labelOfCell("exam", field), { type })}${SK.why(sKey("exam", e.id, field))}</label>`;
   const t = tell(s.items, e.areas, e.conv), mt = t.max.math, st = t.max.sci, full = t.full ?? FULL, none = noneText(t.none); // 점수에 드는 문항만(영역이 빈 문항은 결과 · 실전특강에서도 빠진다)
@@ -46,6 +53,7 @@ function basic(app: App, s: Sheet): TemplateResult {
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "memo", (ev.target as HTMLTextAreaElement).value, "메모")}></textarea></label>
       <div class="note">성적표 제목: [ ${e.school_year}학년도 영재학교 대비 ] ${e.title} [${e.round}차] 결과표</div>
       <div class="note">환산 만점: 수학 ${fmax(mt * km)} + 과학 ${fmax(st * ks)} = <b>${fmax(mt * km + st * ks)}</b>${mt + st ? nothing : html` <span class="chip warn">배점 없음</span>`}</div>
+      ${warnBox("year-out", [dayOut(e.school_year, e.date)])}
       ${none ? html`<div class="callout al-in" role="status" data-testid="area-none">${none}</div>` : nothing}
       ${full === FULL ? nothing : html`<div class="callout al-in" role="status" data-testid="full-odd"><span>이 시험의 환산 만점은 <b>${full}점</b>입니다. 보통은 ${FULL}점입니다(처음 값 수학 100 × 1.2 + 과학 120 × 2/3). 배점과 위의 환산 비율이 맞는지 확인하세요. 커트라인을 이미 넣은 시험은 비율을 고치면 환산 점수만 바뀌어 커트라인과 눈금이 어긋날 수 있습니다.</span></div>`}
     </div></div>
@@ -79,7 +87,7 @@ function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
         <td class=${tdCls("item", id, "area")}>${area(id, x.area, i)}</td>
         <td class=${tdCls("item", id, "max")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "item", sb, i, 2, e)}>${cell(app, "item", id, "max", `${rl} 배점`, { type: "number", gr: i, gc: base + 2, cls: "" })}</td>
         <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "item", id, "up", its[i - 1].id!)}>위로</button></td><td class="mk-act"><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === its.length - 1} @click=${() => void moveRow(app, "item", id, "down", its[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 문항 삭제`} @click=${() => void delItem(app, x, sb)}>삭제</button></td></tr>`; })}
-    </tbody></table></div>${its.length ? html`<div class="note" style="margin-top:6px">엑셀에서 번호·영역·배점을 복사해 번호 칸에 붙여넣으면 한 번에 들어갑니다(넘친 줄은 새 문항으로).</div>` : html`<div class="empty">문항이 없습니다. [+ 문항]·[+ 10문항]으로 문항을 추가하세요.</div>`}</div></div>`;
+    </tbody></table></div>${badBox(`dup-${sb}`, dupNos(its, SUBJ_KO[sb]))}${its.length ? html`<div class="note" style="margin-top:6px">엑셀에서 번호·영역·배점을 복사해 번호 칸에 붙여넣으면 한 번에 들어갑니다(넘친 줄은 새 문항으로).</div>` : html`<div class="empty">문항이 없습니다. [+ 문항]·[+ 10문항]으로 문항을 추가하세요.</div>`}</div></div>`;
 }
 
 function cutTable(app: App, s: Sheet): TemplateResult {
@@ -100,7 +108,7 @@ function cutTable(app: App, s: Sheet): TemplateResult {
           @input=${(e: Event) => { n[k] = (e.target as HTMLInputElement).value; }} @change=${() => void make(n)}>`;
         return html`<tr class="mk-new" data-newcut=${n.k}><td class="inp">${inp("name", "이름")}</td><td class="inp">${inp("math", "수학", "number")}</td><td class="inp">${inp("sci", "과학", "number")}</td><td class="note">${n.busy ? "저장 중…" : "이름을 넣으면 저장"}</td><td class="mk-act">-</td><td class="mk-act">-</td>
           <td class="mk-act"><button class="btn sm bad" ?disabled=${!!n.busy} @click=${() => { NEW.splice(NEW.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`; })}
-    </tbody></table></div>${cs.length || NEW.length ? nothing : html`<div class="empty">커트라인 줄이 없습니다. [+ 커트라인]을 누르고 학교 이름을 넣으세요.</div>`}</div></div>`;
+    </tbody></table></div>${badBox("bad-cut", [...dupCuts(cs), ...overCuts(cs, cutLimit(s.items, s.exam.areas, s.exam.conv))])}${cs.length || NEW.length ? nothing : html`<div class="empty">커트라인 줄이 없습니다. [+ 커트라인]을 누르고 학교 이름을 넣으세요.</div>`}</div></div>`;
 }
 
 export function settingsMain(app: App, s: Sheet): TemplateResult {

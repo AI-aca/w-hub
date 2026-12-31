@@ -21,6 +21,7 @@ import { applyQ, ensureWatch, isPast, listSync, loadList, loadSheet, M, qOf, res
 import { classPick, ensureClasses } from "./class_pick";
 import { carryExam, examYears, firstExam, mockCond, mockHref } from "./cond";
 import { mockSchoolYear, pickYear } from "../../shared/core/year_pick";
+import { newOut, yearSpan } from "../../shared/core/mock_year";
 import { inputMain, inputTabs } from "./input";
 import { clearQueue, mockSave } from "./input_save";
 import { rankMain, totalMain } from "./results";
@@ -170,6 +171,8 @@ function createDialog(app: App): void {
         <label>차수 <input class="sel" type="number" aria-label="차수" .value=${live(String(f.round))} @input=${(e: Event) => { if (badNum(e)) return; f.round = Number((e.target as HTMLInputElement).value); }}></label>
         <label>시험 이름 <input class="sel" aria-label="시험 이름" .value=${f.title} @input=${(e: Event) => { f.title = (e.target as HTMLInputElement).value; }}></label>
       </div>
+      <p class="note">${Number.isInteger(f.year) && f.year > 2000 ? `${yearSpan(f.year)}에 봅니다.` : ""}</p>
+      ${f.year > 2000 && newOut(f.year) ? html`<div class="callout al-in" role="status" data-testid="year-out"><span>${newOut(f.year)}</span></div>` : nothing}
       ${prev ? html`<label style="display:flex;gap:6px;align-items:center;margin-top:12px"><input type="checkbox" .checked=${f.copy} @change=${(e: Event) => { f.copy = (e.target as HTMLInputElement).checked; }}>
         ${prev.round}차 시험의 문항 구성·영역·배점·환산 비율 복사(커트라인 값·시행일은 비움)</label>` : nothing}
       <p class="note">문항 구성·배점·커트라인은 만든 뒤 [모의고사 설정]에서 입력합니다(칸마다 바로 저장).</p>
