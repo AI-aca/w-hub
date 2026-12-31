@@ -1,4 +1,4 @@
-// 첫 화면(homeData, areas/core/home.ts)의 '답하지 않은 보고·요청' 할 일과 과정의 기본 학기 — home.ts 가 400줄을 넘지 않게 따로 둔다(같은 규칙 그대로 옮김).
+// 첫 화면(homeData, areas/core/home.ts)의 '답하지 않은 특이사항·요청' 할 일과 과정의 기본 학기 — home.ts 가 400줄을 넘지 않게 따로 둔다(같은 규칙 그대로 옮김).
 import type { Tx } from "./db.ts";
 import type { Go } from "./home_recent.ts";
 import { pendingSessions } from "./week_fill.ts";
@@ -40,9 +40,9 @@ export async function classTodo(tx: Tx, t: Term) {
   };
 }
 
-/** 실전특강 › 운영 › 보고·요청: 답할 권한(원장 · 실전특강 관리 — areas/class/board_notes.ts isAdmin)이 있는 계정의 '답하지 않은 보고·요청'.
- *  = 확인 전 특이사항 + 처리 전(접수 · 검토 중) 요청 — 그 화면 위 '확인 전' · '처리 전' 숫자와 같은 줄(작업공간의 모든 과정).
- *  확인([확인])하거나 처리 완료로 바꾸면 빠진다. 줄 = 그 글(요청은 옆 창이 열린 채, 특이사항은 '확인 전'으로 거른 표에서 그 줄). 최근 날짜부터 */
+/** 실전특강 › 운영 › 특이사항·요청: 답할 권한(원장 · 실전특강 관리 — areas/class/board_notes.ts isAdmin)이 있는 계정의 '답하지 않은 특이사항·요청'.
+ *  = 확인 전 특이사항 + 끝나지 않은(답 기다림 · 보는 중) 요청 — 그 화면 위 '확인 전' · '끝나지 않음' 숫자와 같은 줄(작업공간의 모든 과정).
+ *  확인([확인])하거나 끝남으로 바꾸면 빠진다. 줄 = 그 글(요청은 옆 창이 열린 채, 특이사항은 '확인 전'으로 거른 표에서 그 줄). 최근 날짜부터 */
 export async function board(tx: Tx, ws: string, today: string) {
   const [inc, req] = await Promise.all([
     tx`select i.id::int as id, i.course_id::int as course_id, i.on_date::text as on_date, i.kind, i.level
@@ -56,7 +56,7 @@ export async function board(tx: Tx, ws: string, today: string) {
   const cs = await tx`select id::int as id, name, sort from class.courses where id = any(${ids}::bigint[]) order by sort, id`;
   const term = new Map<number, Awaited<ReturnType<typeof courseTerm>>>();
   for (const c of cs) term.set(c.id as number, await courseTerm(tx, c as { id: number; name: string }, today));
-  const ST: Record<string, string> = { open: "접수", review: "검토 중" }; // web class/notes.ts STATUS_KO
+  const ST: Record<string, string> = { open: "답 기다림", review: "보는 중" }; // web class/notes.ts STATUS_KO
   const rows = [
     ...inc.map((i) => ({ at: `${i.on_date}|${String(i.id).padStart(12, "0")}`, cid: i.course_id as number, screen: "incidents", id: i.id as number,
       text: `특이사항 · ${i.kind}${i.level === "urgent" ? " · 긴급" : ""}`, what: "확인 전", on: String(i.on_date) })),
@@ -64,7 +64,7 @@ export async function board(tx: Tx, ws: string, today: string) {
       text: String(q.title), what: `요청 · ${ST[String(q.status)] ?? String(q.status)}`, on: String(q.on_date) })),
   ].filter((r) => term.get(r.cid)).sort((a, b) => b.at.localeCompare(a.at));
   const go = (screen: string, cid: number, extra: Record<string, string | number>): Go => ({ menu: "class", screen, params: { term_id: term.get(cid)!.id, ...extra } });
-  // 모두 보기 = 가장 최근 줄의 과정 · 그 화면(처리 전 · 확인 전으로 거른 채)
+  // 모두 보기 = 가장 최근 줄의 과정 · 그 화면(끝나지 않은 요청 · 확인 전으로 거른 채)
   const top = rows[0];
   return {
     n: rows.length,

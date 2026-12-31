@@ -1,9 +1,9 @@
 // 선생님 일 차례 걷기(PC 1707, 총괄 지시 12-23) — 앞 걷기(lecture_walk · click_audit_fix 10 · home_admtodo · home_admwait)가 안 걸은 곳만:
 //   1 홈: 할 일 수 = 닿은 목록 수(작업공간 A · B, 원장 · 센터 하나만 맡은 선생님), 줄을 누르면 그 자리, 일을 끝내면 수가 줄어듦
 //     (실전특강 미입력 → 출결 넣기 · 과목 경보 → 조치 기록 · 합불 미입력 → 최종 합불 넣기)
-//   2 실전특강 › 시간표(요일 틀 · 날짜별 회차) · 진도·계획 · 수업 현황 달력: 넣기 → 고치기 → 지우기, 새로 고친 뒤 그대로, 학기 · 과정을 바꿨을 때
+//   2 실전특강 › 시간표(요일별 시간표 · 날짜별 수업) · 진도·계획 · 수업 현황 달력: 넣기 → 고치기 → 지우기, 새로 고친 뒤 그대로, 학기 · 과정을 바꿨을 때
 //   3 주간 기록: 출결 · 과제 · 태도(100 − 지적 × 3) · 발표(횟수 × 5) · 테스트(넣은 칸 평균)를 넣고 평가 › 학생 상세 항목별 점수 = 손 계산
-//   4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → 선생님 화면에 답 · 상태, 홈 할 일과 맞는지
+//   4 특이사항·요청: 선생님이 올림 → 원장이 답하고 끝냄 → 선생님 화면에 답 · 상태, 홈 할 일과 맞는지
 // 준비(다른 메뉴의 일)는 서버 기능으로: 누름 점검 보통 자료(click_audit_seed) + 셈 방식이 다른 걷기 과정 하나 + 센터 하나만 맡은 선생님.
 // 자료는 모두 가상(가명). 사진은 SHOTS_DIR 아래 teacher_walk/ — 작업공간 · 씨앗 센터 이름은 칠해서 가림.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -129,7 +129,7 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
   await page.goto(`/${m0.href}`);
   // 입력 현황(원장 = 모든 칸): 시작한 수업(홈과 같게 오늘 수업은 시작 시각이 지난 것만 — 총괄 결정 12-26) 칸 중 아무도 넣지 않은 칸(칸 글 '0/n'). 화면에는 합계가 없어 칸을 하나씩 센다.
   //   날짜는 칸마다 그 수업 날로 가린다 — 줄(주)의 첫날로 가르면 수업이 있는 토요일에 오늘 칸이 빠져 홈보다 적게 셌다(토요일에만 떨어지던 것, PR 593 CI 12-26)
-  const stTable = page.getByRole("table", { name: "주간 기록 입력 현황" });
+  const stTable = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });
   const missCount = async () => {
     await expect(stTable.locator("tbody a").first()).toBeVisible(LOAD);
     await idle(page);
@@ -165,7 +165,7 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
   const stN1 = await missCount();
   done("1a. 홈 실전특강 미입력 → 그 칸(주 글 같음) → 출석만 넣기 → 홈 · 입력 현황 줄어듦", "-", `홈 ${m0.n} = 입력 현황 ${stN} · 누른 줄 '${firstText}' · 주 고르기 '${wkPick}' · ${nAtt}명 출석 · 뒤 홈 ${m1.n} · 입력 현황 ${stN1}`);
 
-  // 1b. 처리할 과목 경보: 홈 수 = 관리 대상 처리할 줄 → 줄의 [기록 남기기] → 저장 → 홈 하나 줄어듦
+  // 1b. 처리할 과목 경보: 홈 수 = 관리 대상 처리할 줄 → 줄의 [조치 기록 쓰기] → 저장 → 홈 하나 줄어듦
   const a0 = await todo(page, A, "weekly_alerts");
   if (!a0.n) STALL.push("보통 자료에 처리할 과목 경보가 없어 1b 를 걷지 못함");
   else {
@@ -173,7 +173,7 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
     const open = page.locator('main table.fu > tbody > tr[data-kind="alert"]:is([data-st="over"],[data-st="wait"],[data-st="pend"])');
     await expect(page.locator("main table.fu").first()).toBeVisible(LOAD);
     await expect(open).toHaveCount(a0.n);
-    await press(open.first().getByRole("button", { name: "기록 남기기" }));
+    await press(open.first().getByRole("button", { name: "조치 기록 쓰기" }));
     const fu = dlg(page);
     await pick(fu.locator("select").nth(1), { label: "가상수학" });
     await type(fu.locator("input.fu-body"), "가상: 오답 보충 30분");
@@ -182,7 +182,7 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
     await expect(open).toHaveCount(a0.n - 1, LOAD);
     const a1 = await todo(page, A, "weekly_alerts");
     expect(a1.n, "조치 기록 뒤 경보").toBe(a0.n - 1);
-    done("1b. 홈 과목 경보 → 관리 대상 → 기록 남기기 → 홈 수 줄어듦", "-", `${a0.n} → ${a1.n}`);
+    done("1b. 홈 과목 경보 → 관리 대상 → 조치 기록 쓰기 → 홈 수 줄어듦", "-", `${a0.n} → ${a1.n}`);
   }
 
   // 1c. 합불 미입력(입시): 원장(모든 센터) · 센터 하나만 맡은 선생님 — 홈 수 = 지원·합격 목록 '합불 미입력' 줄
@@ -247,9 +247,9 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await login(page, OWNER);
   await page.goto(`/#/${S.wsA}/class`);
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible(LOAD);
-  // 2a. 요일 틀: 수요일 19:00~21:00 시간대 넣기 → 가1반 칸 대수 · 가상수학 → 새로 고침 → 시간대 끝 21:30 으로 고치기 → 새로 고침 → 지우기
+  // 2a. 요일별 시간표: 수요일 19:00~21:00 시간대 넣기 → 가1반 칸 대수 · 가상수학 → 새로 고침 → 시간대 끝 21:30 으로 고치기 → 새로 고침 → 지우기
   await press(side(page, "시간표"));
-  await press(tab(page, "요일 틀"));
+  await press(tab(page, "요일별 시간표"));
   await press(page.getByRole("button", { name: "+ 시간대 추가" }));
   await pick(dlg(page).getByLabel("요일"), { label: "수요일" });
   await type(dlg(page).getByLabel("시작"), "19:00");
@@ -264,7 +264,7 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await page.reload();
   const wed = page.locator("table.tt tbody tr").filter({ hasText: "19:00" });
   await expect(wed).toContainText("대수", LOAD);
-  await press(page.getByRole("button", { name: /수 19:00.* 시간대 고치기|19:00.*시간대 고치기/ }).first());
+  await press(page.getByRole("button", { name: /수 19:00.* 시간 고치기|19:00.*시간 고치기/ }).first());
   await type(dlg(page).getByLabel("끝"), "21:30");
   await press(dlg(page).getByRole("button", { name: "저장" }));
   await noDlg(page);
@@ -272,17 +272,17 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await expect(page.locator("table.tt tbody tr").filter({ hasText: "19:00~21:30" })).toHaveCount(1, LOAD);
   await expect(page.locator("table.tt tbody tr").filter({ hasText: "19:00~21:30" })).toContainText("대수");
   await shot(page, "06_요일틀_수요일_고침");
-  await press(page.getByRole("button", { name: /19:00.*시간대 고치기/ }).first());
+  await press(page.getByRole("button", { name: /19:00.*시간 고치기/ }).first());
   await press(dlg(page).getByRole("button", { name: "삭제", exact: true }));
   await confirmDel(page);
   await noDlg(page);
   await page.reload();
   await expect(page.locator("table.tt tbody tr").filter({ hasText: "19:00" })).toHaveCount(0, LOAD);
-  done("2a. 요일 틀: 시간대 넣기 → 칸 고치기 → 시간 고치기 → 지우기(새로 고침마다)", "넣은 값 · 고친 값 남음 · 지운 줄 없음");
+  done("2a. 요일별 시간표: 시간대 넣기 → 칸 고치기 → 시간 고치기 → 지우기(새로 고침마다)", "넣은 값 · 고친 값 남음 · 지운 줄 없음");
 
-  // 2b. 날짜별 회차: 사흘 뒤 19:00~21:00 회차 넣기 → 18:00 으로 고치기 → 새로 고침 → 지우기
+  // 2b. 날짜별 수업: 사흘 뒤 19:00~21:00 회차 넣기 → 18:00 으로 고치기 → 새로 고침 → 지우기
   const d3 = addDays(kstDay(), 3), md = d3.slice(5);
-  await press(tab(page, "날짜별 회차"));
+  await press(tab(page, "날짜별 수업"));
   await press(page.getByRole("button", { name: "+ 회차 추가" }));
   await type(dlg(page).getByLabel("날짜"), d3);
   await type(dlg(page).getByLabel("주차"), "가상 보강주");
@@ -292,20 +292,20 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await noDlg(page);
   const rowD = () => page.locator("table.tt tbody tr").filter({ hasText: md }).filter({ hasText: "가상 보강주" });
   await expect(rowD()).toHaveCount(1, LOAD);
-  await press(rowD().getByRole("button", { name: /회차 고치기$/ }));
+  await press(rowD().getByRole("button", { name: /날짜·시간 고치기$/ }));
   await type(dlg(page).getByLabel("시작"), "18:00");
   await press(dlg(page).getByRole("button", { name: "저장" }));
   await noDlg(page);
   await page.reload();
   await expect(rowD()).toContainText("18:00", LOAD);
   await shot(page, "07_날짜별회차_보강_고침");
-  await press(rowD().getByRole("button", { name: /회차 고치기$/ }));
+  await press(rowD().getByRole("button", { name: /날짜·시간 고치기$/ }));
   await press(dlg(page).getByRole("button", { name: "삭제", exact: true }));
   await confirmDel(page);
   await noDlg(page);
   await page.reload();
   await expect(page.locator("table.tt tbody tr").filter({ hasText: "가상 보강주" })).toHaveCount(0, LOAD);
-  done("2b. 날짜별 회차: 넣기 → 시작 고치기 → 지우기(새로 고침마다)", "고친 시작 남음 · 지운 줄 없음");
+  done("2b. 날짜별 수업: 넣기 → 시작 고치기 → 지우기(새로 고침마다)", "고친 시작 남음 · 지운 줄 없음");
 
   // 2c. 진도·계획: 주차 넣기 → 가1반 진도 글 → 새로 고침 → 글 고치기 → 주차 이름 바꾸기 → 주차 지우기
   await press(side(page, "진도·계획"));
@@ -368,10 +368,10 @@ test("2 실전특강 › 시간표 · 진도·계획 · 수업 현황: 넣기 �
   await expect(ev()).toHaveCount(0, LOAD);
   done("2d. 수업 현황 달력: 일정 넣기 → 제목 고치기 → 지우기(새로 고침마다)", "고친 제목 남음 · 지운 일정 없음");
 
-  // 2e. 학기 · 과정 바꾸기: 지난 학기로 → 날짜별 회차가 그 학기 것 → 과정을 셈과정으로 → 그 과정 학기 · 반 → 다시 처음 과정
+  // 2e. 학기 · 과정 바꾸기: 지난 학기로 → 날짜별 수업가 그 학기 것 → 과정을 셈과정으로 → 그 과정 학기 · 반 → 다시 처음 과정
   const pickC = page.getByRole("group", { name: "실전특강 고르기" });
   await press(side(page, "시간표"));
-  await press(tab(page, "날짜별 회차"));
+  await press(tab(page, "날짜별 수업"));
   await expect(page.locator("table.tt tbody tr").filter({ hasText: "5주" }).first()).toBeVisible(LOAD); // 이번 학기 표가 다 그려진 뒤 센다
   await idle(page);
   const nowRows = await page.locator("table.tt tbody tr").count();
@@ -460,14 +460,14 @@ test("3 주간 기록 → 평가 학생 상세 항목별 점수 = 손 계산(출
   const near = (a: number, b: number) => Math.abs(a - b) <= 0.05 + 1e-9;
   for (const nm of Object.keys(REC)) {
     const H = hand(nm, S.rules);
-    await press(page.getByRole("link", { name: `${nm} 평가 상세 보기` }));
+    await press(page.getByRole("link", { name: `${nm} 성적 자세히` }));
     const sh = page.locator(".sheet, [role=dialog]").filter({ hasText: "항목별 점수" }).last();
     await expect(sh).toBeVisible(LOAD);
-    const t = sh.locator("table", { has: page.locator("th", { hasText: "과목 종합" }) });
+    const t = sh.locator("table", { has: page.locator("th", { hasText: "과목 점수" }) });
     const hd = (await t.locator("thead th").allInnerTexts()).map((x) => x.trim());
     const td = (await t.locator("tbody tr").filter({ hasText: "가상대수" }).locator("td").allInnerTexts()).map((x) => x.trim());
     const col = (p: string) => { const i = hd.findIndex((h) => h.startsWith(p)); return i < 0 ? NaN : Number(td[i].replace(/[^0-9.\-]/g, "")); };
-    const got = { att: col("출결"), beh: col("태도"), hw: col("과제"), act: col("발표") || col("적극성"), test: col("테스트"), total: col("과목 종합") };
+    const got = { att: col("출결"), beh: col("태도"), hw: col("과제"), act: col("발표") || col("적극성"), test: col("테스트"), total: col("과목 점수") };
     out.push(`${nm} 출결 ${got.att}/${H.att} · 태도 ${got.beh}/${H.beh} · 과제 ${got.hw}/${H.hw} · 발표 ${got.act}/${H.act} · 테스트 ${got.test}/${H.test} · 종합 ${got.total}/${H.total.toFixed(1)}`);
     if (nm === "가상셈가") await shot(page, "12_평가_학생상세_가상셈가");
     expect.soft([near(got.att, H.att), near(got.beh, H.beh), near(got.hw, H.hw), near(got.act, H.act), near(got.test, H.test), near(got.total, H.total)], out.at(-1)).toEqual([true, true, true, true, true, true]);
@@ -477,7 +477,7 @@ test("3 주간 기록 → 평가 학생 상세 항목별 점수 = 손 계산(출
   done("3b. 평가 학생 상세 항목별 점수 = 손 계산", "-", out.join(" | "));
 });
 
-test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → 선생님 화면 · 홈 할 일", async ({ page, browser }) => {
+test("4 특이사항·요청: 선생님이 올림 → 원장이 답하고 끝냄 → 선생님 화면 · 홈 할 일", async ({ page, browser }) => {
   test.setTimeout(400_000);
   const A = S.wsA;
   // 4a. 선생님(입력 권한): 요청·건의 쓰기
@@ -486,7 +486,7 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
   try {
     await login(tp, ED);
     await tp.goto(`/#/${A}/class`);
-    await press(side(tp, "보고·요청"));
+    await press(side(tp, "특이사항·요청"));
     await press(tab(tp, "요청·건의"));
     await press(tp.getByRole("button", { name: "+ 요청 쓰기" }));
     const rqd = tp.getByRole("dialog", { name: "요청·건의 쓰기" });
@@ -499,7 +499,7 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
     const st0 = (await trow(tp).innerText()).replace(/\s+/g, " ");
     done("4a. 선생님: 요청·건의 쓰기", "-", st0);
 
-    // 4b. 원장 홈(총괄 판단 1): '답하지 않은 보고·요청' 수 = 보고·요청 화면의 처리 전 요청 + 확인 전 특이사항. 선생님(편집) 홈에는 없음
+    // 4b. 원장 홈(총괄 판단 1): '답하지 않은 특이사항·요청' 수 = 특이사항·요청 화면의 처리 전 요청 + 확인 전 특이사항. 선생님(편집) 홈에는 없음
     await login(page, OWNER);
     const b0 = await todo(page, A, "board");
     expect(b0.n, "새 요청이 원장 홈 할 일에").toBeGreaterThan(0);
@@ -511,10 +511,10 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
       return Number((await v.innerText()).replace(/[^0-9]/g, ""));
     };
     await page.goto(`/${b0.href}`);
-    const listN = (await kpi("요청·건의", "처리 전")) + (await kpi("특이사항", "확인 전"));
+    const listN = (await kpi("요청·건의", "끝나지 않음")) + (await kpi("특이사항", "확인 전"));
     expect(listN, "홈 수 = 처리 전 요청 + 확인 전 특이사항").toBe(b0.n);
     expect((await todo(tp, A, "board")).n, "올린 선생님(편집) 홈에는 '답하지 않은' 묶음 없음").toBe(0);
-    done("4b. 원장 홈 '답하지 않은 보고·요청' 수 = 화면 처리 전 + 확인 전 · 선생님 홈엔 없음", "-", `홈 ${b0.n} = 화면 ${listN}`);
+    done("4b. 원장 홈 '답하지 않은 특이사항·요청' 수 = 화면 처리 전 + 확인 전 · 선생님 홈엔 없음", "-", `홈 ${b0.n} = 화면 ${listN}`);
 
     // 4c. 원장: 홈 줄을 누르면 그 요청 옆 창 → 답글 → 처리 완료(끝내기) → 홈 하나 줄어듦
     await page.goto(`/#/${A}/home`);
@@ -530,20 +530,20 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
     await expect(dlg(page)).toContainText("가상 답: 302호를 씁니다", LOAD);
     await pick(dlg(page).getByRole("combobox", { name: "상태", exact: true }), "done");
     await press(dlg(page).getByRole("button", { name: "저장", exact: true }));
-    await expect(dlg(page).locator(".note .chip")).toHaveText("처리 완료", LOAD); // 저장 뒤 창 머리 상태
-    await expect(trow(page).filter({ hasNotText: "처리 완료" })).toHaveCount(0, LOAD); // 뒤 목록도 새로 고치지 않고 바뀜(처리 전으로 거른 채면 줄이 빠지고, 아니면 처리 완료)
+    await expect(dlg(page).locator(".note .chip")).toHaveText("끝남", LOAD); // 저장 뒤 창 머리 상태
+    await expect(trow(page).filter({ hasNotText: "끝남" })).toHaveCount(0, LOAD); // 뒤 목록도 새로 고치지 않고 바뀜(처리 전으로 거른 채면 줄이 빠지고, 아니면 처리 완료)
     await shot(page, "14_원장_요청_답글_처리완료");
     await page.keyboard.press("Escape");
     await page.reload();
-    await expect(trow(page)).toContainText("처리 완료", LOAD);
+    await expect(trow(page)).toContainText("끝남", LOAD);
     await expect(dlg(page)).toHaveCount(0); // 새로 고쳐도 창이 다시 열리지 않음(주소의 id 는 읽은 뒤 뺌)
     const b1 = await todo(page, A, "board");
     expect(b1.n, `처리 완료 뒤 홈 ${b0.n} → ${b0.n - 1}`).toBe(b0.n - 1);
     done("4c. 원장: 홈 줄 → 그 요청 → 답글 → 처리 완료 → 홈 줄어듦", "남음", `상태 고르기: ${opts.join(" · ")} · 홈 ${b0.n} → ${b1.n}`);
 
     // 4d. 선생님: 새로 고치면 처리 완료 · 답글이 보임
-    await tp.goto(`/#/${A}/class`); await press(side(tp, "보고·요청")); await press(tab(tp, "요청·건의")); // 선생님 화면을 다시 엶(위에서 홈을 봄)
-    await expect(trow(tp)).toContainText("처리 완료", LOAD);
+    await tp.goto(`/#/${A}/class`); await press(side(tp, "특이사항·요청")); await press(tab(tp, "요청·건의")); // 선생님 화면을 다시 엶(위에서 홈을 봄)
+    await expect(trow(tp)).toContainText("끝남", LOAD);
     await press(tp.getByRole("link", { name: "가상 요청: 3주차 보강 교실" }));
     await expect(dlg(tp)).toContainText("가상 답: 302호를 씁니다", LOAD);
     await shot(tp, "15_선생님_요청_답_보임");
@@ -551,7 +551,7 @@ test("4 보고·요청: 선생님이 올림 → 원장이 답하고 끝냄 → �
   } finally { await ctx.close(); }
 });
 
-test("5 홈 '답하지 않은 보고·요청'의 특이사항 줄: 누르면 확인 전으로 거른 표에서 그 줄 표시 → [확인] → 홈 줄어듦", async ({ page, request }) => {
+test("5 홈 '답하지 않은 특이사항·요청'의 특이사항 줄: 누르면 확인 전으로 거른 표에서 그 줄 표시 → [확인] → 홈 줄어듦", async ({ page, request }) => {
   test.setTimeout(300_000);
   const A = S.wsA;
   // 선생님(입력 권한)이 특이사항 하나를 남김(다른 메뉴의 일 — 서버 기능으로). 긴급 · 가1반

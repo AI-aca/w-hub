@@ -420,11 +420,11 @@ Deno.test({ name: "되살릴 때 이름 · 범위가 같은 새 리포트와 학
   const use = async () => (await ok(W("owner", "classUsage", { course_id: I.x }))).terms.find((x: J) => x.id === tz).text;
   await sql`insert into class.report_sets (term_id, no, name, mocks_only, target, student_ids, deleted_at, deleted_by) values (${tz}, 2, '가상 보낸 것', true, 'student', ${[kid(1)]}::uuid[], now(), '')`;
   await sql`insert into class.sends (term_id, student_id, kind, k, note, updated_by) values (${tz}, ${kid(1)}, 'report', 2, '가상', ''), (${tz}, ${kid(1)}, 'letter', 0, '가상', '')`;
-  eq(await use(), "발송 기록 1 · 삭제한 리포트의 보낸 기록 1");
+  eq(await use(), "보낸 날 기록 1 · 삭제한 리포트의 보낸 날 기록 1");
   await purge(tz, 2, 1);
-  eq(await use(), "발송 기록 1 · 삭제한 리포트의 보낸 기록 1", "정말 삭제한 뒤에도 같은 이름");
+  eq(await use(), "보낸 날 기록 1 · 삭제한 리포트의 보낸 날 기록 1", "정말 삭제한 뒤에도 같은 이름");
   const no1 = await W("owner", "classSetup", { kind: "term", course_id: I.x, id: tz, remove: true });
-  eq([no1.status, String(no1.json.error).includes("삭제한 리포트의 보낸 기록 1")], [400, true]);
+  eq([no1.status, String(no1.json.error).includes("삭제한 리포트의 보낸 날 기록 1")], [400, true]);
   await sql`delete from class.sends where term_id = ${tz}`;
   const del = await W("owner", "classSetup", { kind: "term", course_id: I.x, id: tz, remove: true });
   eq(del.status, 200, JSON.stringify(del.json).slice(0, 200));

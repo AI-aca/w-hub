@@ -230,7 +230,7 @@ test("환산 만점이 200 이 아닌 시험: 리포트 만들기 · 리포트 �
   await ratio(was);
 });
 
-test("환산 비율이 잘못된 시험이 든 리포트: 인쇄 · PDF 저장 전에 한 번 알림 → 취소하면 인쇄하지 않고, 그대로 인쇄하면 인쇄됨 · 비율이 맞으면 묻지 않음", async ({ page, request }) => {
+test("환산 비율이 잘못된 시험이 든 리포트: 인쇄 · PDF 저장 전에 한 번 알림 → 취소하면 인쇄 · 저장하지 않고, 그대로 하면 인쇄 · 저장됨 · 비율이 맞으면 묻지 않음", async ({ page, request }) => {
   test.setTimeout(300_000);
   const [s] = await sets(request), id = Number(s.mock_ids[0]);
   const conv = (v: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", `update assess.assessments set config = jsonb_set(config, '{conv,math}', '"${v}"') where id = ${id}`], { stdio: "inherit" });
@@ -247,17 +247,28 @@ test("환산 비율이 잘못된 시험이 든 리포트: 인쇄 · PDF 저장 �
       await expect(q).toHaveCount(0); await expect(paper, "취소하면 인쇄하지 않음").toHaveCount(0);
     }
     await expect(all).toBeEnabled(LOAD);
-    await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: KIDS[0], exact: true }).click();
+    await page.getByRole("table", { name: "학생 리포트 목록" }).getByRole("button", { name: `${KIDS[0]} 리포트 보기`, exact: true }).click();
     const v = page.getByRole("dialog", { name: "학생 리포트" });
-    for (const name of ["인쇄", "PDF로 저장"]) {
-      await v.getByRole("button", { name, exact: true }).click(LOAD);
-      await expect(q).toContainText("학생 1명의 리포트", LOAD);
-      if (name === "인쇄") await shot(page, "9_비율오류_인쇄전_알림");
-      await q.getByRole("button", { name: "그대로 인쇄" }).click();
-      await expect(paper.locator(".rp-page").first(), `${name}: 막지 않음`).toBeAttached(LOAD);
-      await expect(paper).toContainText("비율 오류");
-      await done();
-    }
+    await v.getByRole("button", { name: "인쇄", exact: true }).click(LOAD);
+    await expect(q).toContainText("학생 1명의 리포트", LOAD);
+    await shot(page, "9_비율오류_인쇄전_알림");
+    await q.getByRole("button", { name: "그대로 인쇄" }).click();
+    await expect(paper.locator(".rp-page").first(), "인쇄: 막지 않음").toBeAttached(LOAD);
+    await expect(paper).toContainText("비율 오류");
+    await done();
+    // [PDF로 저장]은 인쇄 창 없이 파일로: 같은 알림을 '저장'으로 묻고, 취소하면 파일이 없고 그대로 저장하면 한 개
+    const pdf = v.getByRole("button", { name: "PDF로 저장", exact: true }), qs = page.getByRole("dialog", { name: "그대로 저장할까요?" }), files: string[] = [];
+    page.on("download", (d) => files.push(d.suggestedFilename()));
+    await pdf.click(LOAD);
+    await expect(qs).toContainText("비율을 고친 뒤 저장하면 점수가 나옵니다", LOAD);
+    await qs.getByRole("button", { name: "취소" }).click();
+    await expect(qs).toHaveCount(0);
+    await pdf.click(LOAD);
+    await qs.getByRole("button", { name: "그대로 저장" }).click(LOAD);
+    await expect.poll(() => files.length, { message: "그대로 저장하면 파일 한 개(취소한 것은 없음)", timeout: 60_000 }).toBe(1);
+    expect(files[0]).toContain(KIDS[0]);
+    expect(files[0]).toMatch(/\.pdf$/);
+    await expect(paper, "저장은 인쇄 창을 열지 않음").toHaveCount(0);
   } finally { conv(was); }
   await page.reload(); await noPrint();
   await page.getByRole("dialog", { name: "학생 리포트" }).getByRole("button", { name: "인쇄", exact: true }).click(LOAD);
@@ -270,8 +281,8 @@ test("총평을 쓰는 사이 그 리포트가 삭제되면: 저장하지 않고
   test.setTimeout(240_000);
   const [s] = await sets(request);
   await open(page, `${s.term_id}/report/${S.a}/${s.no}`);
-  await page.getByRole("button", { name: `${KIDS[0]} 리포트 고치기`, exact: true }).click(LOAD);
-  const sheet = page.getByRole("dialog", { name: `${KIDS[0]} ${s.name} 고치기` }), body = sheet.getByLabel("총평", { exact: true }), goal = sheet.getByLabel("실행 계획 1 목표", { exact: true });
+  await page.getByRole("button", { name: `${KIDS[0]} 총평·계획 쓰기`, exact: true }).click(LOAD);
+  const sheet = page.getByRole("dialog", { name: `${KIDS[0]} ${s.name} 총평·계획 쓰기` }), body = sheet.getByLabel("총평", { exact: true }), goal = sheet.getByLabel("실행 계획 1 목표", { exact: true });
   await expect(body).toBeVisible(LOAD);
   await call(request, "reportSetDelete", { term_id: s.term_id, no: s.no, ver: s.ver, sure: true });
   for (const [box, text] of [[body, "가상으로 길게 쓴 총평"], [goal, "가상 목표"]] as const) {
@@ -307,6 +318,6 @@ test("합칠 때 한 학생의 글이 두 리포트에 따로 있으면 몇 명�
   await expect(kids(page)).toHaveCount(2, LOAD);
   expect((await sets(request)).filter((s) => s.name === base.name).map((s) => [s.no, s.n])).toEqual([[one, 4]]);
   await page.goto(`/#/weiz/class/${S.t1}/report/${S.b}/${one}`);
-  await page.getByRole("button", { name: `${KIDS[2]} 리포트 고치기`, exact: true }).click(LOAD);
+  await page.getByRole("button", { name: `${KIDS[2]} 총평·계획 쓰기`, exact: true }).click(LOAD);
   await expect(page.getByLabel("총평", { exact: true })).toHaveValue("가상 나중 쓴 글", LOAD);
 });

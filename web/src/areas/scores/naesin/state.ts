@@ -5,7 +5,7 @@
 import { api, ApiError, token } from "../../../shared/core/api";
 import { thisSchoolYear } from "../../../shared/core/naesin_calc";
 import type { NaesinMarks, NaesinPickRes, PickCenter, PickSchool, PickSubject } from "../../../shared/core/naesin_pick";
-import { withTag } from "../../../shared/core/same_name";
+import { shownIn, withTag } from "../../../shared/core/same_name";
 import { errMsg, every, inBackground } from "../../../shared/ui/ui";
 import { syncGuard } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
@@ -170,6 +170,9 @@ export function putRow(r: Row): void {
 export function putSame(same: Same | undefined): void { if (same && N.sheet) N.sheet.same = same; }
 /** 줄의 이름: 명부 학생은 이름 + 구별 글, 명부 밖 보존용 줄은 옛 이름 글자(이름 + 번호). same = 지금 보는 시험이 아닌 답의 줄이면 그 답의 것 */
 export const nameOf = (r: Pick<Row, "student_id" | "name" | "name_no">, same = N.sheet?.same): string => (r.student_id ? withTag(r.name, same?.[r.student_id]) : `${r.name}${r.name_no || ""}`);
+/** '학교' 칸이 따로 있는 표의 이름: 옆 칸에 보이는 그 학교는 이름에 다시 붙이지 않는다(센터 · 번호만). 줄의 학교와 지금 명부의 학교가 다르면 남긴다 — 빼면 두 줄이 갈리지 않는다 */
+export const nameBy = (r: { name: string; tag?: string }, school: string): string => shownIn({ name: r.name, same_tag: r.tag ?? "" }, { school });
+export const nameIn = (r: Row): string => (r.student_id ? nameBy({ name: r.name, tag: N.sheet?.same?.[r.student_id] }, r.school_name) : nameOf(r));
 export function dropRow(id: number): void { const s = N.sheet; if (s) s.rows = s.rows.filter((x) => x.id !== id); }
 
 /** 화면에 들어올 때마다: 이 시험의 5초 확인이 멈춰 있으면(다른 메뉴에 다녀옴, 4-B 검수 D) 새로 받고 다시 켠다 */

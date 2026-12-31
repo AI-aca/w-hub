@@ -340,7 +340,7 @@ export default [
       const wsum = Math.round(Object.values(weights).reduce((a, b) => a + b, 0) * 1000) / 1000;
       const kept = Object.keys(DEF.weights).every((k) => Number((was.weights as Record<string, unknown>)[k] ?? NaN) === weights[k]);
       if (wsum !== 100 && !kept) fail(`항목 가중치 합이 100 이어야 합니다(지금 ${wsum}). 합을 100 으로 맞춘 뒤 저장해 주세요.`, 400, "weights_sum");
-      const cw = pick(body.cat_weights ?? DEF.cat_weights, ["수학", "과학"], 100, "최종 점수 비율");
+      const cw = pick(body.cat_weights ?? DEF.cat_weights, ["수학", "과학"], 100, "총점 비율");
       if (cw["수학"] + cw["과학"] <= 0) fail("수학·과학 비율 합이 0 입니다.");
       // 셈 방식 셋 · 복습 차수(review_n): 보내지 않으면 지금 값 그대로(옛 화면이 보내지 않아도 바뀌지 않게)
       const mode = (k: "mock_mode" | "act_mode" | "test_mode", ok: string[]) => {

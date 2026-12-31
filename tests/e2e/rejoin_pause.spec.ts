@@ -43,7 +43,7 @@ test("20 휴회 → 그만둠 → 다시 수강: 반편성 · 주간 기록 · �
   const N = "가상학생13";
   await open(page, `class/${S.term}/roster`);
   // 휴회 넣기(오늘부터, 복귀 날 없음)
-  await page.getByRole("button", { name: `반 · 휴회: ${N}` }).click();
+  await page.getByRole("button", { name: `반 옮기기·쉬기: ${N}` }).click();
   await dlg(page).getByRole("tab", { name: /휴회/ }).click();
   await dlg(page).getByLabel("휴회 시작 날").fill(today);
   await dlg(page).getByRole("button", { name: "휴회 넣기" }).click();

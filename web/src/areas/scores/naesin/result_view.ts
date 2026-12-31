@@ -7,8 +7,15 @@ import { type Series, type StatsView, type TableLine } from "../../../shared/cor
 import { duo } from "../../../shared/ui/duo";
 import { pc, type Stat } from "../../../shared/core/naesin_calc";
 import { narrowIdx } from "../../../shared/ui/table";
+import { type SortBox, sortBack, sortBy, sortTh } from "../../../shared/ui/sort_rows";
 import { scoreSummary } from "./summary";
 
+/** 표마다 고른 정렬(다른 화면에 갔다 와도 그대로, 새로 고치면 처음 차례) */
+const ST = { school: { sort: null } as SortBox, teacher: { sort: null } as SortBox, stu: { sort: null } as SortBox };
+/** 정렬에 쓸 값: 숫자로 시작하는 칸은 수(`3 (75%)` → 3), 없는 값('-' · 빈칸 · (미입력))은 빈 값, 나머지는 글 */
+const cellVal = (t: string): string | number | null => { const m = /^-?\d+(\.\d+)?/.exec(t); return m ? Number(m[0]) : t === "-" || t === "" || t === "(미입력)" ? null : t; };
+/** 처음 누르면 작은 것부터인 칸(나머지 수는 큰 것부터) */
+const SMALL = new Set(["학교", "학년", "담당 선생님", "이름"]);
 const tone = (t: string) => (t === "full" ? "nr-s100" : t === "p90" ? "nr-s90" : "");
 
 /** 점수 범위 색(만점 · 90점대 · 80점대 · 70점대 · 70점 미만): 남색 한 계열, 점수가 높을수록 진하고 70점 미만만 옅은 회색 — 그래프 조각 · 표 왼쪽 띠 · 막대가 같은 색(총괄 msg_5a3b30ffffed) */
@@ -17,11 +24,11 @@ const bandColor = (i: number) => BAND_C[Math.min(i, BAND_C.length - 1)];
 
 /** 원형 그래프(점수 범위 5구간 — 무늬 없음) · 가운데 응시 인원. 범위 · 인원은 아래 표(bandTable) */
 export function donut(bands: [string, number][], n: number): TemplateResult {
-  return html`<div class="nr-donut"><svg viewBox="0 0 42 42" width="190" height="190" role="img" aria-label=${`점수 범위 분포(응시 ${n}명): ${bands.map(([b, c]) => `${b} ${c}명`).join(", ")}`}>${donutSegs(bands.map(([, c]) => c), { color: bandColor })}</svg><div class="nr-donut-mid" aria-hidden="true"><span>응시</span><b>${n}명</b></div></div>`;
+  return html`<div class="nr-donut"><svg viewBox="0 0 42 42" width="190" height="190" role="img" aria-label=${`점수대별 학생 수(응시 ${n}명): ${bands.map(([b, c]) => `${b} ${c}명`).join(", ")}`}>${donutSegs(bands.map(([, c]) => c), { color: bandColor })}</svg><div class="nr-donut-mid" aria-hidden="true"><span>응시</span><b>${n}명</b></div></div>`;
 }
 
 /** 꺾은선 그래프(여러 선). y 는 0~100 점수 눈금 */
-/** fill = 카드 한 장 폭을 혼자 쓰는 그래프(학생별 추이): 넓은 화면(1400 이상)에서는 그림 폭을 넓혀 카드 폭을 채우고 높이는 그대로(총괄 판정 msg_3b47c89607e6) */
+/** fill = 카드 한 장 폭을 혼자 쓰는 그래프(학생별 점수 변화): 넓은 화면(1400 이상)에서는 그림 폭을 넓혀 카드 폭을 채우고 높이는 그대로(총괄 판정 msg_3b47c89607e6) */
 export function lines(labels: string[], sets: Series[], unit = "", fill = false): TemplateResult {
   const wide = fill && window.innerWidth >= 1400;
   const W = wide ? 1300 : 760, H = 270, L = 52, R = 40, T = 14, B = 28; // 왼쪽 · 오른쪽 여백: 눈금 · 회차 글(14.5px — result.css)이 잘리지 않게
@@ -33,7 +40,7 @@ export function lines(labels: string[], sets: Series[], unit = "", fill = false)
   let ci = 0;
   const look = sets.map((s) => (s.center ? CENTER_LINE : chartLine(ci++))); // 학교 8곳까지 선 모양 · 점 모양이 모두 다르다. 센터 전체는 따로 정한 짝
   const path = (d: (number | null)[]) => { let p = "", on = false; d.forEach((v, j) => { if (v === null) return; p += `${on ? "L" : "M"}${x(j).toFixed(1)} ${y(v).toFixed(1)} `; on = true; }); return p; };
-  return html`<div class="nr-line"><svg viewBox="0 0 ${W} ${H}" width="100%" height=${wide ? H : nothing} preserveAspectRatio="xMidYMid meet" role="img" aria-label="추이 그래프">
+  return html`<div class="nr-line"><svg viewBox="0 0 ${W} ${H}" width="100%" height=${wide ? H : nothing} preserveAspectRatio="xMidYMid meet" role="img" aria-label="점수 변화 그래프">
       ${chartYAxis(ticks, y, L, W - R, (t) => `${t}${unit}`)}
       ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 8} text-anchor="middle" font-size="11" style="fill:var(--chart-text)">${l}</text>`)}
       ${sets.map((s, i) => svg`<path d=${path(s.data)} fill="none" style=${`stroke:${look[i].color}`} stroke-width="2" stroke-dasharray=${look[i].dash || "none"}/>
@@ -46,34 +53,40 @@ export function lines(labels: string[], sets: Series[], unit = "", fill = false)
  *  오른쪽 점수 범위 — 그래프 + 범위 · 인원 · 비율 표). 표는 상자 폭 그대로, 머리 줄이 상자 제목 바로 아래(.cb.flush) — 항목 117 총괄 결정 msg_2f64bae6bc24 */
 export function statsBody(v: StatsView, st: Stat, admin: boolean, redraw: () => void = () => {}, go: TemplateResult | typeof nothing = nothing): TemplateResult {
   // none = 줄이 없을 때 표 아래 글(담당자별 — 머리 줄만 남아 잘린 표처럼 보이던 것. 표 안 줄은 원본 대조라 그대로)
-  const card = (title: string, body: TemplateResult, none: TemplateResult | typeof nothing = nothing) => html`<div class="card"><div class="ch"><h3>${title}</h3></div><div class="cb flush">${body}${none}</div></div>`;
+  const card = (title: string, body: TemplateResult, none: TemplateResult | typeof nothing, box: SortBox) => html`<div class="card"><div class="ch"><h3>${title}</h3><span class="sp"></span>${sortBack({ redraw }, box)}</div><div class="cb flush">${body}${none}</div></div>`;
   return html`
     ${scoreSummary(st)}
     ${duo([
-      card("학교·학년별", table(["학교", "학년", "응시", "평균", "만점", "90점 이상"], v.bySchool, "기록이 없습니다", { keys: ["학교", "응시", "평균"], redraw })),
-      ...(admin ? [card("담당자별", table(["담당자", "응시", "평균", "만점", "90점 이상"], v.byTeacher, "", { keys: ["담당자", "응시", "평균"], redraw }), v.byTeacher.length ? nothing : html`<div class="note nr-none">기록이 없습니다</div>`)] : []),
-    ], html`<div class="card" data-chart-box><div class="ch"><h3>점수 범위 분포</h3></div>${st.n ? html`<div class="cb nr-donut-c">${donut(v.bands, st.n)}</div><div class="cb flush">${bandTable(v.bands, st.n)}</div>` : html`<div class="empty blank"><p>응시 인원이 없습니다</p>${go}</div>`}</div>`, "6+6")}`;
+      card("학교·학년별", table(["학교", "학년", "응시(명)", "평균", "만점(명)", "90점 이상(명)", "90점 이상 비율"], v.bySchool, "기록이 없습니다", { keys: ["학교", "응시(명)", "평균"], redraw }, { box: ST.school, redraw }), nothing, ST.school),
+      ...(admin ? [card("담당 선생님별", table(["담당 선생님", "응시(명)", "평균", "만점(명)", "90점 이상(명)", "90점 이상 비율"], v.byTeacher, "", { keys: ["담당 선생님", "응시(명)", "평균"], redraw }, { box: ST.teacher, redraw }), v.byTeacher.length ? nothing : html`<div class="note nr-none">기록이 없습니다</div>`, ST.teacher)] : []),
+    ], html`<div class="card" data-chart-box><div class="ch"><h3>점수대별 학생 수</h3></div>${st.n ? html`<div class="cb nr-donut-c">${donut(v.bands, st.n)}</div><div class="cb flush">${bandTable(v.bands, st.n)}</div>` : html`<div class="empty blank"><p>응시 인원이 없습니다</p>${go}</div>`}</div>`, "6+6")}`;
 }
 
 /** 점수 범위 표: 범위(칸 왼쪽 띠 = 그래프 조각과 같은 색, 무늬 없음) · 인원 · 비율(한 칸에 % 와 가로 막대 — 막대 이름에 같은 값, 총괄 결정 msg_d8f5e1eff423) */
 function bandTable(bands: [string, number][], n: number): TemplateResult {
-  return html`<div class="tbox"><table class="t wide nr-tbl nr-band"><thead><tr><th>범위</th><th>인원</th><th>비율</th></tr></thead>
+  return html`<div class="tbox"><table class="t wide nr-tbl nr-band"><thead><tr><th>점수대</th><th>학생 수</th><th>비율</th></tr></thead>
     <tbody>${bands.map(([b, c], i) => html`<tr><td class="l c nr-sw" style=${`--sw:${bandColor(i)}`}>${b}</td><td class="c">${c}</td>
       <td class="c"><div class="nr-rate"><span>${pc(c, n)}</span><svg viewBox="0 0 160 8" width="160" height="8" preserveAspectRatio="none" role="img" aria-label=${`비율 ${pc(c, n)}`}><rect width="160" height="8" rx="4" style="fill:var(--line2)"></rect><rect width=${n ? Math.round((c / n) * 160) : 0} height="8" rx="4" style=${`fill:${bandColor(i)}`}></rect></svg></div></td></tr>`)}</tbody></table></div>`;
 }
 
-/** 표 하나(첫 칸 왼쪽 맞춤). 줄이 없으면 empty 글(빈 글이면 빈 표) */
-export function table(head: string[], rows: string[][], empty: string, narrow?: { keys: string[]; redraw: () => void }): TemplateResult {
+/** 표 하나(첫 칸 왼쪽 맞춤). 줄이 없으면 empty 글(빈 글이면 빈 표). sort = 칸 머리를 눌러 정렬(정렬 열쇠 = 칸 머리 글자) */
+export function table(head: string[], rows: string[][], empty: string, narrow?: { keys: string[]; redraw: () => void }, sort?: { box: SortBox; redraw: () => void }): TemplateResult {
   // narrow = 좁은 화면(767 아래)에서 앞에 둘 칸(머리 글자) — 그리는 차례 자체를 바꿈(공용 표 table.ts 와 같은 규칙 · Tab 차례도 같게)
   const ix = narrow ? narrowIdx(head, narrow.keys, narrow.redraw) : head.map((_, i) => i);
-  return html`<div class="tbox"><table class="t nr-tbl" ?data-narrow=${!!narrow}><thead><tr>${ix.map((i) => html`<th>${head[i]}</th>`)}</tr></thead>
-    <tbody>${rows.length ? rows.map((r) => html`<tr>${ix.map((i) => html`<td class=${i ? "c" : "l"}>${r[i]}</td>`)}</tr>`) : empty ? html`<tr><td colspan=${head.length} class="note c">${empty}</td></tr>` : nothing}</tbody></table></div>`;
+  const at = sort?.box.sort ? head.indexOf(sort.box.sort.key) : -1, seen = at < 0 ? rows : sortBy(rows, (r) => cellVal(r[at]), sort!.box.sort!.asc);
+  return html`<div class="tbox"><table class="t nr-tbl" ?data-narrow=${!!narrow}><thead><tr>${ix.map((i) => sort ? sortTh(sort, sort.box, head[i], head[i], { big: !SMALL.has(head[i]) }) : html`<th>${head[i]}</th>`)}</tr></thead>
+    <tbody>${seen.length ? seen.map((r) => html`<tr>${ix.map((i) => html`<td class=${i ? "c" : "l"}>${r[i]}</td>`)}</tr>`) : empty ? html`<tr><td colspan=${head.length} class="note c">${empty}</td></tr>` : nothing}</tbody></table></div>`;
 }
 
 /** 학생 × 회차 표(원본 L2694~L2703). 이름을 누르면 개인 추이(학생 요약은 개인 추이 머리의 이름 — 이름 링크 하나, 틀 기준 msg_29167e16f833) */
-export function studentTable(labels: string[], ls: TableLine[], pick: (key: string) => void): TemplateResult {
-  return html`<div class="tbox"><table class="t nr-tbl nr-st"><thead><tr><th>이름</th><th>학년</th>${labels.map((l) => html`<th>${l}</th>`)}<th>추이</th><th>직전 대비</th></tr></thead>
-    <tbody>${ls.map((p) => {
+export function studentTable(labels: string[], ls: TableLine[], pick: (key: string) => void, redraw: () => void): TemplateResult {
+  const app = { redraw }, by = ST.stu.sort, j = by ? labels.indexOf(by.key) : -1;
+  // 고른 시험이 이 표에 없으면(다른 학교로 바꿈) 처음 차례
+  const val: ((p: TableLine) => string | number | null) | null = !by ? null : j >= 0 ? (p) => cellVal(p.cells[j].text) : by.key === "이름" ? (p) => p.name : by.key === "학년" ? (p) => cellVal(p.grade)
+    : by.key === "앞 시험보다" ? (p) => (p.diff.text === "-" ? null : p.diff.dir * Number(p.diff.text.slice(1) || 0)) : null;
+  const seen = val ? sortBy(ls, val, by!.asc) : ls;
+  return html`<div class="tbox"><table class="t nr-tbl nr-st"><thead><tr>${sortTh(app, ST.stu, "이름", "이름")}${sortTh(app, ST.stu, "학년", "학년")}${labels.map((l) => sortTh(app, ST.stu, l, l, { big: true }))}<th>점수 변화</th>${sortTh(app, ST.stu, "앞 시험보다", "앞 시험보다", { big: true })}</tr></thead>
+    <tbody>${seen.map((p) => {
       return html`<tr><td class="l"><a class="stu-name" href="#" @click=${(e: Event) => { e.preventDefault(); pick(p.key); }}>${p.name}</a>${p.sub ? html` <span class="note">${p.sub}</span>` : nothing}</td><td class="c">${p.grade}</td>
         ${p.cells.map((c) => html`<td class="c ${tone(c.tone)}">${c.text}</td>`)}
         <td class="c">${p.spark ? html`<svg width="70" height="20" aria-hidden="true"><polyline fill="none" style="stroke:var(--chart-1)" stroke-width="1.6" points=${p.spark}/></svg>` : nothing}</td>
@@ -81,9 +94,12 @@ export function studentTable(labels: string[], ls: TableLine[], pick: (key: stri
     })}</tbody></table></div>`;
 }
 
+/** 학생별 점수 표를 정렬했을 때의 [처음 차례로](표가 든 상자의 머리) */
+export const studentBack = (redraw: () => void): TemplateResult | typeof nothing => sortBack({ redraw }, ST.stu);
+
 /** 한 학생 회차표(원본 L2709~L2710) */
 export function personTable(cells: string[][], tones: string[]): TemplateResult {
-  const head = ["회차", "학년", "점수", "점수 범위", "같은 학교·학년 평균", "성취도", "등급", "상태", "담당자", "비고"];
+  const head = ["시험", "학년", "점수", "점수 범위", "같은 학교·학년 평균", "성취도", "등급", "상태", "담당 선생님", "비고"];
   return html`<div class="tbox"><table class="t many nr-tbl"><thead><tr>${head.map((h) => html`<th>${h}</th>`)}</tr></thead>
     <tbody>${cells.map((r, i) => html`<tr>${r.map((c, j) => html`<td class="${j === 9 ? "l" : "c"} ${j === 2 ? tone(tones[i]) : ""}" data-wrap=${j === 9 ? "" : nothing}>${c}</td>`)}</tr>`)}</tbody></table></div>`;
 }

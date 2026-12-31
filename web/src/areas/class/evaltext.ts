@@ -9,7 +9,9 @@ export interface Comp { attendance: number; textbook: number; attitude: number; 
 export interface Car { abs: number; late: number; book: number; beh: number }
 export const CAR_KO: [keyof Car, string][] = [["abs", "결석"], ["late", "지각"], ["book", "교재 미지참"], ["beh", "태도 지적"]];
 /** '결석 2 · 지각 1'(0 은 뺌) */
-export const carText = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}`).join(" · ");
+export const carText = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}번`).join(" · ");
+/** 학부모께 나가는 리포트 종이의 글(그대로 둔다): 결석 3 · 지각 1 */
+export const carPaper = (c: Partial<Car>): string => CAR_KO.filter(([k]) => (c[k] ?? 0) > 0).map(([k, l]) => `${l} ${c[k]}`).join(" · ");
 /** part: 그 회차에 안 본 과목 이름(0점으로 센 값 — '일부 과목') */
 export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
 /** 커트라인 판단(그룹마다): 학생 최근 실전특강 평가 3회 평균 − 그룹 안전선 평균 */
@@ -76,11 +78,11 @@ export const testWord = (r: { test_mode?: string }): string => r.test_mode === "
 /** 발표 항목 이름(넣는 값이 횟수든 0~5점이든 하나) */
 export const ACT_WORD = "발표 점수";
 
-/** '일부 과목' 표(검수 M-2): 그 값에 안 본 과목을 0점으로 센 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
-export function partTag(rounds: number[] | null | undefined, trend?: Trend[]): TemplateResult | typeof nothing {
+/** '안 본 과목 있음' 표(검수 M-2. 학부모께 나가는 종이는 word 로 옛 이름 '일부 과목' 그대로): 그 값에 안 본 과목을 0점으로 센 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
+export function partTag(rounds: number[] | null | undefined, trend?: Trend[], word = "안 본 과목 있음"): TemplateResult | typeof nothing {
   if (!rounds || !rounds.length) return nothing;
   const t = rounds.map((m) => { const x = trend?.find((y) => y.round === m); return `${m}회${x?.part ? `(${x.part.join("·")} 안 봄)` : ""}`; }).join(", ");
-  return html` <span class="chip warn" title=${`${t} — 안 본 과목을 0점으로 계산한 회차가 들어 있습니다`}>일부 과목</span>`;
+  return html` <span class="chip warn" title=${`${t} — 안 본 과목을 0점으로 계산한 회차가 들어 있습니다`}>${word}</span>`;
 }
 
 /** 판단 글자(안전·근접·소신·도전) → 칩 색 */
@@ -98,7 +100,7 @@ export function strengths(r: EvRow, st: EvStats, subjects: EvSubject[], m: { act
     const v = r.sub[sb.id], a = st.sub[sb.id];
     if (v == null || a == null) continue;
     const d = v - a;
-    push(d, `${sb.name} 종합 ${f1(v)}점, 반 평균 ${f1(a)}보다 ${sg(d)}`, `${sb.name}(반 평균 ${sg(d)})`);
+    push(d, `${sb.name} 과목 점수 ${f1(v)}점, 반 평균 ${f1(a)}보다 ${sg(d)}`, `${sb.name}(반 평균 ${sg(d)})`);
   }
   if (r.mockMath != null && st.mockMath != null) { const d = r.mockMath - st.mockMath; push(d, `${EV} 수학 평균 ${f1(r.mockMath)}점, 반 평균 ${f1(st.mockMath)}보다 ${sg(d)}`, `${EV} 수학(${sg(d)})`); }
   if (r.mockSci != null && st.mockSci != null) { const d = r.mockSci - st.mockSci; push(d, `${EV} 과학 평균 ${f1(r.mockSci)}점, 반 평균 ${f1(st.mockSci)}보다 ${sg(d)}`, `${EV} 과학(${sg(d)})`); }

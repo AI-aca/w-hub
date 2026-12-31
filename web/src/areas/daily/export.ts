@@ -66,7 +66,7 @@ export function weekSheets(w: WeekResp): Sheet[] {
   const by = (group: string, pick: (d: DayRow | null) => Counts) => K.map(([k, l]) => [group, l, ...days.map((d) => pick(d)[k]), pick(null)[k]]);
   const one = (label: string, v: (d: DayRow | null) => number) => ["그 밖", label, ...days.map((d) => v(d)), v(null)];
   const byDay: Sheet["rows"] = [
-    ["묶음", "구분", ...days.map((d) => `${d.day} (${d.weekday_ko})`), "계"],
+    ["갈래", "구분", ...days.map((d) => `${d.day} (${d.weekday_ko})`), "계"],
     ...by("신규 및 재등록", (d) => (d ? d.inc : r.inc)),
     ...by("퇴원 및 휴원", (d) => (d ? d.dec : r.dec)),
     one("진단(건)", (d) => (d ? d.diag : r.diag)),

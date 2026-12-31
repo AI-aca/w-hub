@@ -1,7 +1,7 @@
 // 모의고사 성적표 그림(SVG): 한 줄 판정 글 · 성취도 그래프(환산 점수). 값은 모두 계산 파일(mock_calc)에서 받은 것을 그대로 쓴다.
 //   그림은 원본 글자·표 대조(tests/e2e/mock_tokens.ts)에 들어가지 않는다. 색은 결과지 색 한 벌(print.css)만, 무늬 없음.
 import { nothing, svg, type SVGTemplateResult, type TemplateResult } from "lit-html";
-import { type AvgLine, type Calc, isNum, type Num } from "../../shared/core/mock_calc";
+import { type AvgLine, type Calc, cutsPassed, isNum, type Num } from "../../shared/core/mock_calc";
 
 const R1 = (v: number) => Math.round(v * 10) / 10;
 const wide = (s: string, fs = 11) => [...s].reduce((a, c) => a + (c > "~" ? fs : c === " " ? fs * 0.3 : fs * 0.58), 0);
@@ -9,17 +9,17 @@ const FRAME = "fill:var(--rp-max)";
 /** 평균 갈래 색: 전체 평균 = 중간 녹색, 학년 평균 = 차례 색 */
 const avgCol = (labels: string[], label: string) => label === "전체 평균" ? "var(--rp-all)" : `var(--rp-a${1 + (labels.filter((x) => x !== "전체 평균").indexOf(label) % 4)})`;
 
-/** 한 줄 판정: 첫 평균과의 차이 · 넘은 합격 안전선 수(환산 총점과 수학 환산이 둘 다 넘어야 넘은 것 — 커트라인 표 안내 글과 같은 뜻) */
+/** 한 줄 판정: 첫 평균과의 차이 · 넘은 합격 안전선 수(환산 총점과 수학 환산이 둘 다 넘어야 넘은 것 — 커트라인 표 안내 글과 같은 뜻). 넘었는지는 원래 값으로 견주고(cutsPassed), 한 자리로는 넘은 것처럼 보이는 곳은 '0.1점 미만 모자랍니다'로 알린다 */
 export function verdict(k: Calc, i: number, AVS: AvgLine[]): string {
   const r = k.rows[i];
   if (!isNum(r.conv)) return "";
-  const me = R1(r.conv), av = AVS.find((a) => isNum(a.A.ct)), cuts = k.cuts.filter((c) => isNum(c.tot));
-  const over = cuts.filter((c) => me >= R1(c.tot as number) && (!isNum(c.math) || (isNum(r.cm) && R1(r.cm) >= R1(c.math)))).length;
+  const me = R1(r.conv), av = AVS.find((a) => isNum(a.A.ct)), { all, over, near } = cutsPassed(k, i);
   const d = av ? R1(me - R1(av.A.ct as number)) : 0;
   return [av ? (d === 0 ? `환산 총점이 ${av.label}과 같습니다` : `환산 총점이 ${av.label}보다 ${Math.abs(d).toFixed(1)}점 ${d > 0 ? "높습니다" : "낮습니다"}`) : "",
-    cuts.length ? `합격 안전선 ${cuts.length}곳 가운데 ${over}곳을 넘었습니다` : ""].filter(Boolean).join("  ·  ");
+    all ? `합격 안전선 ${all}곳 가운데 ${over}곳을 ${near ? `넘었고 ${near}곳은 0.1점 미만 모자랍니다` : "넘었습니다"}` : ""].filter(Boolean).join("  ·  ");
 }
-export const verdictPic = (say: string): SVGTemplateResult | typeof nothing => say ? svg`<svg class="say" viewBox="0 0 676 16" width="100%" role="img" aria-label=${say}><text x="0" y="12.5" font-size="13" font-weight="700" style="fill:var(--rp-head)">${say}</text></svg>` : nothing;
+/** 긴 판정 글은 칸(676) 안에 들게 글자를 줄인다(굵은 글자 몫 5%) */
+export const verdictPic = (say: string): SVGTemplateResult | typeof nothing => say ? svg`<svg class="say" viewBox="0 0 676 16" width="100%" role="img" aria-label=${say}><text x="0" y="12.5" font-size=${Math.min(13, Math.floor((13 * 676) / (wide(say, 13) * 1.05) * 10) / 10)} font-weight="700" style="fill:var(--rp-head)">${say}</text></svg>` : nothing;
 
 /** 성취도 그래프: 과목마다 그 과목 만점 높이의 틀 안에 개인 · 평균 막대(틀 꼭대기 = 만점, 점수가 없으면 막대 없이 '-') — 만점이 다른 세 칸을 같은 눈높이로 견준다 */
 export function scorePic(d: { labels: string[]; sets: { label: string; data: Num[] }[] }): TemplateResult {

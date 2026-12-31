@@ -235,7 +235,7 @@ test("학교 칸: 관리 대상 · 반 명단 · 담임 목록 · 특이사항 �
   expect(xl.slice(1).filter((x) => x[1] === "가상한이름").map((x) => x[2]).sort()).toEqual(["가상갑중", LONG].sort());
   // 읽어 주는 이름(기록 창 제목)은 학교까지
   await page.goto(`/#/${S.wsA}/class/${S.term}/${T[0][1]}`);
-  await main.locator(`tr[data-sid="${S.twin[3]}"]`).first().getByRole("button", { name: "기록 남기기" }).click();
+  await main.locator(`tr[data-sid="${S.twin[3]}"]`).first().getByRole("button", { name: "조치 기록 쓰기" }).click();
   await expect(dlg(page)).toHaveAttribute("aria-label", `조치 기록 — 가상한이름 (${LONG})`);
   await dlg(page).getByRole("button", { name: "취소" }).click();
   // 좁은 화면 카드(관리 대상 · 반 명단): 이름 옆에 학교
@@ -251,7 +251,7 @@ test("학교 칸: 관리 대상 · 반 명단 · 담임 목록 · 특이사항 �
   }
 });
 
-test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 대상 · 리포트 목록 · 발송 기록 · 보고 쓰기에서 학교나 번호로 갈림", async ({ page }) => {
+test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 대상 · 리포트 목록 · 발송 기록 · 특이사항 쓰기에서 학교나 번호로 갈림", async ({ page }) => {
   const main = page.locator("main");
   let LOOK = "";
   /** col = '학교' 칸이 따로 있는 표(구별 글에는 학교를 빼고 번호 · 센터만) */
@@ -290,14 +290,14 @@ test("24 같은 이름: 주간 기록 · 합친 석차 · 반 명단 · 관리 �
   await expect.soft(main.locator(".snd-guide textarea").first()).toHaveValue(/가상/, SOFT);
   for (const t of await main.locator(".snd-guide textarea").evaluateAll((l) => l.map((e) => (e as HTMLTextAreaElement).value))) expect.soft(t, "안내 문구에는 구별 글이 없음").not.toMatch(/가상동명 \(|가상한이름 \(/);
   await page.goto(`/#/${S.wsA}/class/${S.term}/incidents`);
-  await page.getByRole("button", { name: /보고 쓰기/ }).first().click();
+  await page.getByRole("button", { name: /특이사항 쓰기/ }).first().click();
   const pick = dlg(page).locator("label.fld").filter({ has: page.getByText("학생", { exact: true }) }).locator("select");
   await expect(pick.locator("option", { hasText: "가상한이름" })).toHaveCount(2);
   for (const x of WANT) await expect.soft(pick.locator("option", { hasText: x })).toHaveCount(1, SOFT);
   await pick.selectOption(S.twin[3]);
   await dlg(page).getByLabel("내용", { exact: true }).fill("가상 특이사항");
   await shot(page, "6_보고쓰기");
-  await dlg(page).getByRole("button", { name: "보고 쓰기", exact: true }).click();
+  await dlg(page).getByRole("button", { name: "특이사항 쓰기", exact: true }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.reload();
   await expect(main.locator("tr", { hasText: "가상한이름" })).toBeVisible();

@@ -99,7 +99,7 @@ test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 주 둘 · 학생 열
 test("열다섯 명: 출결 → 과제 → 테스트를 차례로 넣음 · 넣은 수 · PC 표와 새로 고침 뒤 같은 값 · 평가에도 같은 값", async ({ page }) => {
   await open(page);
   await expect(list(page).locator("li")).toHaveCount(15);
-  await expect(page.locator(".wkp-items button b")).toHaveText(["출결", "교재 미지참", "태도 지적(횟수)", "노트 미흡(횟수)", "과제(A~D)", /^발표/, "테스트(점수)"]);
+  await expect(page.locator(".wkp-items button b")).toHaveText(["출결", "교재 미지참", "태도 지적한 번수", "오답노트 미흡 번수", "과제(A~D)", /^발표/, "테스트(점수)"]);
   await expect(page.getByRole("button", { name: "엑셀에서 붙여넣기" })).toHaveCount(0);
   await expect(count(page, "att")).toHaveText("0/15");
   await fits(page, "출결 390"); await shot(page, "01_항목줄_출결_처음");
@@ -185,14 +185,14 @@ test("숫자 칸: 숫자가 아닌 글 · 만점 넘는 점수는 저장하지 �
   await fits(page, "테스트 360");
   await item(page, "beh").click();
   await fits(page, "태도 360");
-  const up = page.getByRole("button", { name: `${N[0]} 태도 지적(횟수) 한 번 늘리기` }), down = page.getByRole("button", { name: `${N[0]} 태도 지적(횟수) 한 번 줄이기` });
+  const up = page.getByRole("button", { name: `${N[0]} 태도 지적한 번수 한 번 늘리기` }), down = page.getByRole("button", { name: `${N[0]} 태도 지적한 번수 한 번 줄이기` });
   await expect(down).toBeDisabled();
   await up.click(); await up.click(); await up.click(); await down.click(); // 저장을 기다리지 않고 잇달아
   await expect(num(page, N[0], "태도 지적")).toHaveValue("2");
   await expect.poll(field(N[0], "beh"), LOAD).toBe(2);
   // 치던 숫자를 떠나지 않고 늘리기를 누름: 친 값에서 하나 더
   await num(page, N[1], "태도 지적").fill("4");
-  await page.getByRole("button", { name: `${N[1]} 태도 지적(횟수) 한 번 늘리기` }).click();
+  await page.getByRole("button", { name: `${N[1]} 태도 지적한 번수 한 번 늘리기` }).click();
   await expect.poll(field(N[1], "beh"), LOAD).toBe(5);
 });
 
@@ -285,13 +285,13 @@ test("인터넷이 끊긴 채 셋을 넣음: 안 보낸 칸 수가 굴려도 보
 test("담당이 아닌 반은 못 넣음(단추가 꺼짐 · 서버도 거절) · 제 반은 넣음", async ({ page, request }) => {
   await wipe();
   await open(page, { email: T1 });
-  await expect(page.locator(".content")).toContainText("담당은");
+  await expect(page.locator(".content")).toContainText("담당 선생님을 아직 정하지 않았습니다");
   await expect(btn(page, N[0], "출석")).toBeDisabled();
   await expect(page.getByRole("button", { name: /남은 학생 모두 출석/ })).toHaveCount(0);
   await item(page, "test").click();
   await expect(num(page, N[0], "테스트")).toBeDisabled();
   await item(page, "beh").click();
-  await expect(page.getByRole("button", { name: `${N[0]} 태도 지적(횟수) 한 번 늘리기` })).toBeDisabled();
+  await expect(page.getByRole("button", { name: `${N[0]} 태도 지적한 번수 한 번 늘리기` })).toBeDisabled();
   const tk = await token(request, T1);
   await expect(apiCall(request, "recordsPaste", { session_id: S.s1, class_id: S.A, field: "att", rows: [{ student_id: S.kid[N[0]], value: "출석", from: null }] }, tk, "weiz")).rejects.toThrow(/담당/);
   // 제 반은 넣을 수 있음

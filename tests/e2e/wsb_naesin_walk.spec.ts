@@ -117,7 +117,7 @@ test("작업공간 B 내신(영어): 성적 입력 → 새로 고침 → 성적 
   const body = (await page.locator(".main").innerText()).replace(/\s+/g, " ");
   console.log("통계 본문:", body.slice(0, 1200));
   const avg = (95 + 88.5 + 100) / 3; // 94.5
-  for (const t of ["최고100·최저88.5", "만점1명33.3%", "90점이상2명66.7%", "가상내신중2394.512(66.7%)"]) expect(await flat(), t).toContain(t);
+  for (const t of ["최고100·최저88.5", "만점1명응시한학생의33.3%", "90점이상2명응시한학생의66.7%", "가상내신중2394.51266.7%"]) expect(await flat(), t).toContain(t);
   await shot(page, "성적통계");
   done("성적 통계(왼쪽 [성적 통계])", "-", `손 계산 평균 ${avg} · 최고 100 · 최저 88.5`);
 

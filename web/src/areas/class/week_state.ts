@@ -42,20 +42,24 @@ export interface Status { weeks: Wk[]; cols: { class_id: number; subject_id: num
 /** 칸 이름(화면에 보이는 말) */
 export const KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트" };
 /** 항목별 보기의 항목: 어느 학기나 같은 칸, 복습 테스트로도 세는 학기는 회마다 점수를 고치는 보기를 더함 */
-export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["hw", "과제"],
+export const itemsOf = (m: Modes | undefined): [Item, string][] => [["att", "출결"], ["book", "교재 미지참"], ["beh", "태도 지적"], ["hw", "과제"],
   ["act", "발표"], ["test", "테스트"], ...(m?.test === "review" ? [["review", "복습 테스트"] as [Item, string]] : [])];
 /** 과제 등급의 점수를 5점 만점으로(원장님 답 12-31 "그냥 5, 3, 1, 0점으로"). 저장 · 셈은 100점 기준 그대로(÷ 20 이라 결과가 같음) */
 export const hwFive = (v: unknown): string => (v == null ? "-" : String(Math.round(Number(v) / 20 * 100) / 100));
-/** 과제 한 줄(이 학기가 쓰는 기준의 hw_scale — own = 학기에 따로 정함) */
-export const hwLine = (m: Modes | undefined) => `과제 ${["A", "B", "C", "D"].map((g) => `${g} ${hwFive(m?.hw_scale?.[g])}`).join(" · ")}(5점 만점 · ${m?.own ? "이 학기 기준" : "과정 설정"})`;
+/** 과제 점수 한 줄(이 학기가 쓰는 기준의 hw_scale — own = 학기에 따로 정함) */
+export const hwLine = (m: Modes | undefined) => `과제 점수: ${["A", "B", "C", "D"].map((g) => { const v = hwFive(m?.hw_scale?.[g]); return `${g} ${v === "-" ? v : `${v}점`}`; }).join(" · ")}(5점 만점)`;
 /** 화면에 보이고 셈에 드는 과제(서버 lib/week_default.ts hwOf 와 같은 규칙): 결석이면 D, 비었으면 B */
 export const hwOf = (hw: string, att: string): string => (att === "결석" ? "D" : hw || "B");
 export const DEF_TIP = "넣지 않은 칸 — 기본값으로 셉니다";
 export const ABS_TIP = "결석이라 과제는 D 로 셉니다. 넣은 과제는 그대로 남아 있고, 결석을 풀면 다시 셉니다";
 /** 표 바로 위 한 줄: 학기마다 다른 것은 발표에 넣는 값뿐이라 그것과 셈만 적는다(총괄 결정 12-30 · 12-31) */
 export const wayLine = (m: Modes) => `이 학기는 발표를 ${five(m) ? "0~5점으로" : "횟수로"}, 테스트를 점수로 넣습니다.`;
-export const actLine = (m: Modes | undefined) => (five(m) ? "발표 점수 = 넣은 값의 평균 × 20" : `발표 점수 = 횟수 × ${m?.act_pt ?? 5}(100까지)`) + ` · ${m?.own ? "이 학기 기준" : "과정 설정"}`;
-export const VIEWS = [["now", "주간 입력"], ["item", "항목별"], ["fill", "입력 현황"]] as const;
+export const actLine = (m: Modes | undefined) => (five(m) ? "발표 점수 = 넣은 값의 평균 × 20" : `발표 점수 = 횟수 × ${m?.act_pt ?? 5}(100까지)`);
+/** 노트 미흡 칸 이름은 과목에 따라(평가의 칸 이름과 같게): 수학 = 오답노트, 과학 = 이론노트 */
+export const ntWord = (sub: number): string => { const c = S.meta?.subjects.find((x) => x.id === sub)?.category; return c === "수학" ? "오답노트 미흡" : c === "과학" ? "이론노트 미흡" : KO.nt; };
+/** 항목 하나의 학기 점수 칸 머리: 출결 점수(이번 학기) */
+export const itemScore = (i: Item): string => `${{ att: "출결", book: "교재", beh: "태도", hw: "과제", act: "발표", test: "테스트", review: "복습", nt: "노트" }[i]} 점수(이번 학기)`;
+export const VIEWS = [["now", "한 주씩 쓰기"], ["item", "한 항목씩 쓰기"], ["fill", "안 쓴 곳 보기"]] as const;
 export type View = typeof VIEWS[number][0];
 
 export const W = { skey: "", sdirty: -1, st: null as Status | null, serr: "", key: "", ksid: 0, sheet: null as Sheet | null, err: "", gkey: "", grid: null as Grid | null, gerr: "", saved: "", pf: "hw" as Field, pt: "", pmsg: "" };

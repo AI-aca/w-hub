@@ -79,7 +79,7 @@ test("긴 자료: 휴강 14일(사유) · 이름이 긴 모의고사 둘", async
 test("학기 계획 표: 값이 상자 안에서 줄바꿈 · 왼쪽 맞춤", async ({ page }) => {
   await page.setViewportSize(W);
   await owner(page, "overview");
-  const card = page.getByTestId("ov-plan"), t = card.getByRole("table", { name: "학기 계획" });
+  const card = page.getByTestId("ov-plan"), t = card.getByRole("table", { name: "이번 학기 한눈에" });
   await expect(t.getByRole("row", { name: /^휴강/ })).toContainText("14일", LOAD);
   await expect(t.getByRole("row", { name: /^기간/ })).toContainText("2026-11-07");
   const m = await card.evaluate((c) => {
@@ -109,7 +109,7 @@ test("고르기 칸: 실전특강 · 모의고사에서 가장 긴 선택지도 
   test.setTimeout(90_000);
   await page.setViewportSize(W);
   await owner(page, "roster/homeroom");
-  await expect(page.getByLabel("1차 시험")).toBeVisible(LOAD);
+  await expect(page.getByLabel("앞 시험")).toBeVisible(LOAD);
   expect(await cut(page), "학생별 담임").toEqual([]);
   for (const k of ["overview", "calendar", "detail", "byteacher", "math", "letter", "week", "dash", "care", "report", "roster", "incidents", "requests"]) {
     await page.goto(`/#/weiz/class/${S.term}/${k}`);

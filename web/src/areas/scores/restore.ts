@@ -9,7 +9,7 @@ import { failHere } from "../../shared/ui/net";
 import { dtcell, errMsg, openDialog, personName, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { loadList, M, saving, type Subj, SUBJ_KO, syncSheet } from "./state";
+import { loadList, M, nameIn, saving, type Subj, SUBJ_KO, syncSheet } from "./state";
 
 interface Point { id: number; at: string; email: string; by_name: string; cells: number; removed: number; items: number; revived: number }
 interface Cell { a: number; i: number; who: string; no: string; now: number | null; to: number | null; email: string; by_name: string; other: boolean }
@@ -57,26 +57,26 @@ export function openRestore(app: App): void {
     <p class="note" style="margin:0 0 8px">고른 줄까지 넣은 점수는 그대로 두고, 그 뒤에 바뀐 ${SUBJ_KO[st.subj]} 점수를 그때 값으로 되돌립니다. 그 뒤에 삭제한 문항도 다시 넣습니다. ${SUBJ_KO[st.subj === "math" ? "sci" : "math"]} 점수는 그대로입니다. 누르면 바뀌는 칸을 먼저 보여 줍니다.</p>
     ${st.err ? failHere(st.err, () => void load()) : !st.rows ? html`<div class="loading">불러오는 중…</div>`
       : !st.rows.length ? html`<div class="empty">되돌릴 ${SUBJ_KO[st.subj]} 점수 기록이 없습니다.</div>` : html`
-      <div class="tbox" style="max-height:420px;overflow:auto"><table class="t" aria-label="되돌아갈 시점">
+      <div class="tbox" style="max-height:420px;overflow:auto"><table class="t" aria-label="되돌아갈 때">
         <thead><tr><th>언제</th><th>누가</th><th>한 일</th><th>되돌리기</th></tr></thead>
         <tbody>${st.rows.map((p, n) => html`<tr><td>${dtcell(p.at)}</td><td>${personName(p.email, p.by_name, app.me.user)}</td>
           <td>${[p.cells ? `점수 ${p.cells}칸` : "", p.items ? `문항 ${p.items}개 삭제` : "", p.revived ? `문항 ${p.revived}개 되살림` : "", p.removed ? `응시자 ${p.removed}명 삭제` : ""].filter(Boolean).join(" · ")}</td>
-          <td>${n === 0 ? html`<span class="note">지금 상태</span>` : html`<button class="btn sm" @click=${() => void look({ id: p.id, at: p.at })}>이때로</button>`}</td></tr>`)}
-          ${st.more ? nothing : html`<tr><td colspan="3">맨 처음(위 기록들이 있기 전)</td><td><button class="btn sm" @click=${() => void look({ id: 0, at: null })}>이때로</button></td></tr>`}</tbody></table></div>
+          <td>${n === 0 ? html`<span class="note">지금 상태</span>` : html`<button class="btn sm" @click=${() => void look({ id: p.id, at: p.at })}>이때 점수로 되돌리기</button>`}</td></tr>`)}
+          ${st.more ? nothing : html`<tr><td colspan="3">맨 처음(위 기록들이 있기 전)</td><td><button class="btn sm" @click=${() => void look({ id: 0, at: null })}>이때 점수로 되돌리기</button></td></tr>`}</tbody></table></div>
       ${st.more ? html`<p class="note" style="margin:8px 0 0">최근 ${st.rows.length}번까지 보입니다. 더 앞의 칸은 [바뀐 내역]에서 하나씩 되돌릴 수 있습니다.</p>` : nothing}`}`;
   const plan = (p: Plan): TemplateResult => html`
     <p style="margin:0 0 8px"><b>${SUBJ_KO[st.subj]} 점수 ${p.total}칸이 바뀝니다.</b>${p.back.length ? html` 그 뒤에 삭제한 응시자 ${p.back.length}명(${p.back.map((b) => b.name).join(", ")})을 삭제할 때의 두 과목 점수와 함께 다시 넣습니다.` : nothing}</p>
     ${p.items.length ? html`<div data-testid="restore-items" style="margin:0 0 8px"><p style="margin:0 0 4px"><b>그 뒤 삭제한 문항 ${p.items.length}개를 점수와 함께 다시 넣습니다.</b>${p.full[0] !== p.full[1] ? ` ${SUBJ_KO[st.subj]} 만점은 ${p.full[0]}점에서 ${p.full[1]}점이 됩니다.` : nothing}</p>
       <div class="tbox" style="max-height:200px;overflow:auto"><table class="t" aria-label="다시 넣는 문항"><thead><tr><th>문항</th><th>영역</th><th>배점</th><th>들어가는 자리</th><th>점수</th></tr></thead>
         <tbody>${p.items.map((x) => html`<tr><td>${x.no}번${x.dup ? html` <span class="chip warn">번호 겹침</span>` : nothing}</td><td>${x.area || "없음"}</td><td>${x.max}점</td><td>${x.after ? `${x.after}번 다음` : "맨 앞"}</td>
-          <td>${x.scores}칸 · ${x.exact ? "고른 시점의 점수" : "삭제할 때의 점수"}</td></tr>`)}</tbody></table></div>
+          <td>${x.scores}칸 · ${x.exact ? "고른 때의 점수" : "삭제할 때의 점수"}</td></tr>`)}</tbody></table></div>
       ${p.items.some((x) => x.dup) ? html`<p class="note" style="margin:4px 0 0">지금 문항에 같은 번호가 있어 그 번호가 둘이 됩니다. 되돌린 뒤 [모의고사 설정]에서 번호를 고쳐 주세요.</p>` : nothing}</div>` : nothing}
     ${p.changes.length ? html`<div data-testid="restore-setup" style="margin:0 0 8px"><label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" .checked=${live(st.setup)} ?disabled=${st.busy} @change=${(e: Event) => { st.setup = (e.target as HTMLInputElement).checked; void look(st.pick!); }}><b>그 뒤 바뀐 문항 설정 ${p.changes.length}칸도 되돌리기</b></label>
       <p class="note" style="margin:4px 0 0">${p.changes.slice(0, 20).map((c) => `${c.no ? `${c.no}번 ` : ""}${c.what} ${c.now === "" ? "빈칸" : c.now} → ${c.to === "" ? "빈칸" : c.to}`).join(" / ")}${p.changes.length > 20 ? " …" : ""}${st.setup ? "" : " (고르지 않으면 지금 설정 그대로 둡니다)"}</p></div>` : nothing}
     ${p.others ? html`<div class="callout al-in" role="note" data-testid="restore-others" style="margin:0 0 8px"><span><b>다른 분이 그 뒤에 넣은 ${p.others}칸이 덮입니다.</b> 아래 표 맨 위에 있습니다.</span></div>` : nothing}
     ${p.cells.length ? html`<div class="tbox" style="max-height:340px;overflow:auto"><table class="t" aria-label="바뀌는 칸">
-      <thead><tr><th>학생</th><th>문항</th><th>지금 → 되돌린 뒤</th><th>지금 값을 넣은 분</th></tr></thead>
-      <tbody>${p.cells.map((c) => html`<tr><td>${c.who}</td><td>${c.no}번</td><td>${v(c.now)} → <b>${v(c.to)}</b></td><td>${personName(c.email, c.by_name, app.me.user)}${c.other ? html` <span class="chip warn">다른 분</span>` : nothing}</td></tr>`)}</tbody></table></div>` : nothing}
+      <thead><tr><th>학생</th><th>학교</th><th>문항</th><th>지금 → 되돌린 뒤</th><th>지금 값을 넣은 분</th></tr></thead>
+      <tbody>${p.cells.map((c) => { const t = M.sheet?.exam.id === id ? M.sheet.takers.find((x) => x.id === c.a) : undefined; return html`<tr><td>${t ? nameIn(t) : c.who}</td><td>${t?.school || "-"}</td><td>${c.no}번</td><td>${v(c.now)} → <b>${v(c.to)}</b></td><td>${personName(c.email, c.by_name, app.me.user)}${c.other ? html` <span class="chip warn">다른 분</span>` : nothing}</td></tr>`; })}</tbody></table></div>` : nothing}
     ${p.total > p.cells.length ? html`<p class="note" style="margin:8px 0 0">${p.cells.length}칸까지 적었습니다. 나머지 ${p.total - p.cells.length}칸도 함께 바뀝니다.</p>` : nothing}
     ${p.over.length ? html`<p class="note" style="margin:8px 0 0">그때 점수가 지금 배점보다 커서 그대로 두는 칸 ${p.over.length}개: ${p.over.slice(0, 20).join(", ")}${p.over.length > 20 ? " …" : ""}</p>` : nothing}
     ${p.kept.length ? html`<p class="note" style="margin:8px 0 0">그때 배점보다 큰 점수가 남아 배점을 그대로 두는 문항: ${p.kept.join(", ")}</p>` : nothing}
@@ -86,13 +86,13 @@ export function openRestore(app: App): void {
     ${p.locked ? html`<p class="note" style="margin:8px 0 0">고칠 권한이 없는 칸 · 응시자 · 문항 ${p.locked}개는 그대로 둡니다.</p>` : nothing}
     ${p.gone ? html`<p class="note" style="margin:8px 0 0">그 뒤에 삭제한 응시자 가운데 명부에 없는 ${p.gone}명은 다시 넣지 못합니다.</p>` : nothing}
     <p class="note" style="margin:8px 0 0">지금 점수도 기록에 남아, 이 창에서 다시 되돌릴 수 있습니다.</p>`;
-  const d = openDialog("점수 되돌리기", (close, _redraw, cancel) => html`<div class="db">
+  const d = openDialog("점수 한꺼번에 되돌리기", (close, _redraw, cancel) => html`<div class="db">
       <p class="note" style="margin:0 0 8px">${ex.school_year}학년도 ${ex.round}차 · ${ex.title}</p>
       ${!st.pick ? list() : html`<p style="margin:0 0 8px">되돌아갈 때: <b>${st.pick.at ? dtcell(st.pick.at) : "맨 처음"}</b></p>
         ${st.note ? html`<div class="note" role="alert" style="color:var(--bad);margin:0 0 8px"><b>${st.note}</b></div>` : nothing}
         ${st.perr ? failHere(st.perr, () => void look(st.pick!)) : st.plan ? plan(st.plan) : html`<div class="loading">바뀌는 칸을 찾는 중…</div>`}`}
     </div>
-    <div class="df">${st.pick ? html`<button class="btn" ?disabled=${st.busy} @click=${() => void load()}>시점 다시 고르기</button>` : nothing}
+    <div class="df">${st.pick ? html`<button class="btn" ?disabled=${st.busy} @click=${() => void load()}>다른 때 고르기</button>` : nothing}
       <button class="btn" @click=${cancel}>닫기</button>
       ${st.pick ? html`<button class="btn pri" ?disabled=${st.busy || !st.plan || !(st.plan.total + st.plan.back.length + st.plan.items.length + (st.setup ? st.plan.changes.length : 0))} @click=${() => void go(close)}>${st.busy ? "되돌리는 중…" : "되돌리기"}</button>` : nothing}</div>`,
   { size: "l", leave: savingLeave(() => st.busy), dirty: () => false });

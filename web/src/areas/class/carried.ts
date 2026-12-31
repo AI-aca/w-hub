@@ -23,7 +23,7 @@ const NOW = new Map<string, { d: EvResp; v: number }>();
 const OPEN = new Map<string, boolean>();
 
 function save(app: App, d: EvResp, r: EvRow, s: EvSubject, f: keyof Car, ko: string, key: string, el: HTMLInputElement, saved: string): void {
-  const raw = el.value.trim(), n = Number(raw), label = `${r.name} ${s.name} 옮겨 온 ${ko}`;
+  const raw = el.value.trim(), n = Number(raw), label = `${r.name} ${s.name} 날짜 모르는 지난 ${ko}`;
   if (raw !== "" && !(Number.isInteger(n) && n >= 0 && n <= MAX)) {
     D.drop(key); el.value = saved;
     toast(`${label}: 0~${MAX} 회(정수)입니다. 저장하지 않았습니다.`, "bad");
@@ -52,12 +52,12 @@ export function carriedTable(app: App, d: EvResp, r: EvRow): TemplateResult | ty
     const n = car(s)?.[f] ?? 0;
     if (!ed) return html`<td class="num">${n || html`<span class="note">0</span>`}</td>`;
     const key = `dash:car:${S.termId}:${r.student_id}:${s.id}:${f}`, one = NOW.get(key), m = one?.d === d ? one.v : n, saved = m ? String(m) : "";
-    return html`<td class="num"><input class="cin" type="number" min="0" max=${MAX} step="1" inputmode="numeric" placeholder="0" aria-label=${`${r.name} ${s.name} 옮겨 온 ${ko}`} aria-invalid=${heldInv(key)}
+    return html`<td class="num"><input class="cin" type="number" min="0" max=${MAX} step="1" inputmode="numeric" placeholder="0" aria-label=${`${r.name} ${s.name} 날짜 모르는 지난 ${ko}`} aria-invalid=${heldInv(key)}
       .value=${live(D.value(key, heldRaw(key) ?? saved))} @input=${D.input(key)} @blur=${D.blur(key, saved)} @change=${(e: Event) => save(app, d, r, s, f, ko, key, e.target as HTMLInputElement, saved)}></td>`;
   };
   const ok = `${S.termId}|${r.student_id}`, open = OPEN.get(ok) ?? has.length > 0;
-  return html`<h4>옮겨 온 횟수 <span class="note" style="font-weight:400">날짜 없이 횟수만 옮긴 지난 기록 · 위 출결 · 교재 · 태도 점수에 들어 있습니다(주간 기록 · 경보에는 없음)</span></h4>
+  return html`<h4>날짜 모르는 지난 기록 <span class="note" style="font-weight:400">날짜 없이 횟수만 있음 · 위 출결 · 교재 · 태도 점수에 들어 있습니다(주간 기록 · 경보에는 없음)</span></h4>
     ${ed ? html`<details data-testid="carried" .open=${live(open)} @toggle=${(e: Event) => { const now = (e.target as HTMLDetailsElement).open; if (now !== open) { OPEN.set(ok, now); app.redraw(); } }}><summary>${has.length ? has.map((s) => `${s.name} ${carText(car(s)!)}`).join(" / ") : "없음 — 넣기"}</summary>${open ? table(d.subjects, cell) : nothing}</details>` : table(has, cell)}`;
 }
-const table = (subs: EvSubject[], cell: (s: EvSubject, f: keyof Car, ko: string) => TemplateResult): TemplateResult => html`<div class="tbox" style="overflow:auto"><table class="t" aria-label="옮겨 온 횟수"><thead><tr><th>과목</th>${CAR_KO.map(([, l]) => html`<th class="num">${l}</th>`)}</tr></thead>
+const table = (subs: EvSubject[], cell: (s: EvSubject, f: keyof Car, ko: string) => TemplateResult): TemplateResult => html`<div class="tbox" style="overflow:auto"><table class="t" aria-label="날짜 모르는 지난 기록"><thead><tr><th>과목</th>${CAR_KO.map(([, l]) => html`<th class="num">${l}</th>`)}</tr></thead>
   <tbody>${subs.map((s) => html`<tr><td class="l">${s.name}</td>${CAR_KO.map(([f, l]) => cell(s, f, l))}</tr>`)}</tbody></table></div>`;
