@@ -219,8 +219,8 @@ test("답글 · 상태: 서버 오류·끊김이면 쓴 답글이 남음 → 답
 });
 
 test("답글: 저장하는 동안 띄운 '닫을까요?'는 저장이 되면 거두고(창은 그대로) · 서버 오류면 쓴 글과 함께 남음", async ({ page }) => {
-  await openAs(page, "owner@test.kr", url("incidents"));
-  await page.getByRole("link", { name: "가상 요청 하나" }).click();
+  await openAs(page, "owner@test.kr", url("requests"));
+  await page.getByRole("link", { name: "늦게 고친 제목" }).click();
   const s = dlg(page, "요청·건의"), q = dlg(page, "닫을까요?"), save = s.getByRole("button", { name: "저장", exact: true });
   for (const ok of [false, true]) {
     let n = 0, release: () => void = () => {};
