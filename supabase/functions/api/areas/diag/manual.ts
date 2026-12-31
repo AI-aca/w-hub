@@ -11,6 +11,7 @@ import { textIn, verIn } from "../../lib/bank_data.ts";
 import { normGrade, SECTIONS } from "../../lib/diag_calc.ts";
 import { resum, syncItems } from "../../lib/diag_grade.ts";
 import { attemptOf, DIAG, paperAssessment, scoreIn } from "../../lib/diag_data.ts";
+import { yearOk } from "../../lib/scope.ts";
 
 interface Vals { taker_name: string; grade: string; class_name: string; test_date: string | null; mode: "items" | "sections"; items: Record<string, unknown>; sections: Record<string, unknown> }
 function valsIn(v: unknown): Vals {
@@ -20,6 +21,7 @@ function valsIn(v: unknown): Vals {
   if (!name) fail("이름을 넣으세요.");
   const d = o.test_date == null || o.test_date === "" ? null : String(o.test_date);
   if (d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(Date.parse(d)))) fail("응시일은 2026-12-17 꼴로 넣으세요.");
+  if (d) yearOk(d);
   const mode = o.mode === "sections" ? "sections" : "items";
   const obj = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {});
   return { taker_name: name, grade: normGrade(textIn(o.grade ?? "", 10, "학년", true)), class_name: textIn(o.class_name ?? "", 40, "학급", true).trim(),

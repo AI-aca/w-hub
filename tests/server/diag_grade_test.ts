@@ -188,6 +188,7 @@ Deno.test({ name: "⑥ 점수 직접 넣기: 문항별 새로(다시 보내기 �
   eq(ok200(await W("de", "diagManualSave", { client_key: ck, paper_id: P.pid, values: vals })).id, a.id, "같은 열쇠");
   eq(await att(a.id).then((x) => [x.total, x.max, x.grade_status]), [7.5, 10, "confirmed"]);
   no(await W("de", "diagManualSave", { client_key: key(), paper_id: P.pid, values: { ...vals, items: { [P.q[0]]: 5 } } }), 400, "만점 넘김");
+  for (const test_date of ["0027-01-09", "1999-12-31", "2101-01-01"]) no(await W("de", "diagManualSave", { client_key: key(), paper_id: P.pid, values: { ...vals, test_date } }), 400, `응시일 ${test_date} 는 2000 ~ 2100년 밖`);
   const sec = ok200(await W("de", "diagManualSave", { client_key: key(), paper_id: P.pid, values: { ...vals, taker_name: "가상영역", mode: "sections", sections: { Listening: 1, Reading: 3, Writing: 4 } } }));
   const [sb] = await sql`select total_score::float8 as t, max_score::float8 as m, score_breakdown from assess.attempts where id = ${sec.id}`;
   eq([sb.t, sb.m, sb.score_breakdown.mode, sb.score_breakdown.sections.Grammar], [8, 10, "sections", { s: 0, m: 1 }]);
@@ -343,6 +344,7 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   // 응시 기록
   const rows = ok200(await W("dv", "diagAttempts", { paper_id: P.pid })).rows as J[];
   const me = rows.find((x) => x.id === P.manual)!;
+  no(await W("de", "diagAttemptSave", { id: P.manual, ver: me.ver, values: { test_date: "0027-01-09" } }), 400, "응시일 0027년");
   const s1 = ok200(await W("de", "diagAttemptSave", { id: P.manual, ver: me.ver, values: { class_name: "가상B반" } }));
   eq(s1.rows.find((x: J) => x.id === P.manual).class_name, "가상B반");
   eq(ok200(await W("de", "diagAttemptSave", { id: P.manual, ver: me.ver, values: { class_name: "가상A반" } })).conflict, true);

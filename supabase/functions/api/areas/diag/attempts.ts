@@ -10,6 +10,7 @@ import { requireArea } from "../../lib/perm.ts";
 import { textIn, verIn } from "../../lib/bank_data.ts";
 import { normGrade } from "../../lib/diag_calc.ts";
 import { attemptOf, DIAG } from "../../lib/diag_data.ts";
+import { yearOk } from "../../lib/scope.ts";
 import { batchKind, batchList, deleteAttempts, hiddenSessions, inRecordsBatch, lockDeletes, recordsAdmin, restoreAttempts, restoreBatch } from "../../lib/diag_delete.ts";
 import { lockSessions } from "../../lib/diag_locks.ts";
 import { RECORDS_NEED } from "../../lib/bank_data.ts";
@@ -33,7 +34,7 @@ async function listOut(tx: Tx, ws: string, paperId: number | null, deleted: bool
 const dateIn = (v: unknown): string | null => {
   if (v == null || v === "") return null;
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v))) fail("응시일은 2026-12-17 꼴로 넣으세요.");
-  return v as string;
+  return yearOk(v as string);
 };
 
 export default [
