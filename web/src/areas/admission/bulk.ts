@@ -7,6 +7,7 @@
 //   - 이름·학교 확인(원본 '확인 필요')은 서버가 읽은 글 전체와 비교해 알려 준다(admRecordCheck — 글은 오지 않고 읽은 이름만). 이름이나 등록한 학교가 없으면 멈춤.
 // 권한: ① 올리기 = 입력(한 명 올리기와 같음, 52번 4-4 D-2) · ② 진단 = 관리. 원본은 둘 다 관리자.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { ptText } from "../../shared/core/adm_pt";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
@@ -319,7 +320,7 @@ async function follow(i: Pend, jobId: string): Promise<void> {
   if (j.result?.advice && j.result.advice !== "done") addLog(G.logs, `${label(i)} ${String(j.result.advice_note ?? "조언을 만들지 못했습니다(점수는 저장됨).")}`, "w");
   G.sel.delete(i.record_file_id);
   S({ state: "done", did, step: "" });
-  addLog(G.logs, `${label(i)} 완료 (${j.result?.total ?? ""}점)`, "o");
+  addLog(G.logs, `${label(i)} 완료 (${ptText(j.result?.total as number | null | undefined)})`, "o");
 }
 /** 고른 반영 학기보다 글의 학기가 모자라 시작하지 않고 기다리는 학생(물어본 뒤 diagSure 로 시작) */
 const held: { i: Pend; terms: string[] }[] = [];

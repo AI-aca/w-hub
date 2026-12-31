@@ -38,13 +38,14 @@ export function sameNameTags(all: Named[]): Record<string, string> {
   return out;
 }
 
-/** 이 학생들과 이름이 같은 명부의 모든 학생(보관한 학생도, 합쳐져 보관된 줄은 뺌). listed = 이 학생들인가 */
+/** 이 학생들과 이름이 같은 명부의 모든 학생(보관한 학생도, 합쳐져 보관된 줄은 뺌). listed = 이 학생들인가.
+ *  이름은 s.name || '' 로 맞댄다 — 그냥 s.name 이면 DB 가 이름마다 students_ws_idx(작업공간 · 상태 · 이름)를 처음부터 훑어 학생 300명에 0.2초가 걸렸다. 이렇게 하면 명부를 한 번만 읽는다(약 0.01초) */
 async function namesakes(tx: Tx, ids: string[]): Promise<Named[]> {
   if (!ids.length) return [];
   return await tx`
     with mine as (select id, name, workspace_id from people.students where id = any(${ids}::uuid[])),
     got as (select s.id, s.name, s.name_no, s.school_name, s.center_id, s.created_at, count(*) over (partition by s.name) as n
-            from people.students s where s.workspace_id = (select workspace_id from mine limit 1) and s.name in (select name from mine)
+            from (select distinct name from mine) k join people.students s on (s.name || '') = k.name where s.workspace_id = (select workspace_id from mine limit 1)
               and (s.status = 'active' or s.id in (select id from mine)
                    or s.id::text not in (select q.payload->'decision'->>'archived' from people.merge_queue q
                                          where q.workspace_id = s.workspace_id and q.status = 'done' and q.payload->'decision'->>'archived' is not null)))
