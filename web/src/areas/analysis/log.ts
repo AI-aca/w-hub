@@ -35,7 +35,7 @@ function fmtVal(v: unknown, kind: string): string {
 }
 function fmtDiff(l: AnaLogRow): string {
   if (l.before == null && l.after == null) return "";
-  if (l.kind === "move") return "줄 순서 이동";
+  if (l.kind === "move" || l.field === "#order") return "줄 순서 이동"; // 되돌린 기록(kind undo)도: 값은 위 줄의 안 번호라 보이지 않는다
   return `${fmtVal(l.before, l.kind)} → ${fmtVal(l.after, l.kind)}`;
 }
 

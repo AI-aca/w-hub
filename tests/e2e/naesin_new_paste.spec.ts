@@ -144,3 +144,24 @@ test("저장이 끝나기 전에 결과 화면으로 옮겨도 고친 점수로 
   }
   slow = false;
 });
+
+test("문항 순서를 되돌린 기록도 '줄 순서 이동'으로 보인다(안 번호를 보이지 않음)", async ({ page, request }) => {
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'analysis'`);
+  const sc = ((await call(request, "naesinPick", { area: "analysis" })).schools as J[]).find((s) => s.name === "소라중")!.id;
+  const id = (await call(request, "anaEnsure", { school_id: sc, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" })).id;
+  for (const n of ["1", "2"]) await call(request, "anaRowAdd", { id, values: { no: n, content: `가상 문항 ${n}` }, client_key: `order-log-${n}` });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto(`/#/weiz/naesin/qinput?c=${S.c}&y=${year}&s=${encodeURIComponent("수학")}&e=1-중간&l=중&sc=${sc}&g=2`);
+  await page.getByRole("button", { name: "2번째 줄 위로" }).click();
+  await expect(page.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 문항 2");
+  await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click();
+  const top = page.getByRole("dialog").getByRole("table", { name: "바뀐 내역" }).locator("tbody tr").first();
+  await expect(top).toContainText("줄 순서 이동");
+  await top.getByRole("button", { name: "되돌리기" }).click();
+  await page.getByRole("dialog").last().getByRole("button", { name: "되돌리기", exact: true }).last().click();
+  await expect(said(page)).toContainText("되돌렸습니다");
+  await expect(top.locator("td, th").nth(2)).toHaveText("되돌리기");
+  await expect(top).toContainText("줄 순서 이동");
+});
