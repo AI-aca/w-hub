@@ -2,6 +2,7 @@
 import { html, nothing } from "lit-html";
 import { api } from "../../shared/core/api";
 import { failHere } from "../../shared/ui/net";
+import { saidAs } from "../../shared/ui/net_lost";
 import { ask, errMsg, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { rangeText, setsAgain } from "./report_make";
@@ -27,7 +28,7 @@ export function trashDialog(app: App): void {
         const x = await api<Resp>(act, { term_id: s.term_id, no: s.no, ver: s.ver, ...more });
         if (x.dup || x.ask) return x;
         L = x.trash ?? L; setsAgain(); app.redraw();
-        toast(x.conflict ? "그사이 다른 분이 이 리포트를 바꿨습니다. 다시 확인해 주세요." : x.gone ? "이미 되살렸거나 정말 삭제한 리포트입니다." : done(x), x.conflict || x.gone ? "bad" : "ok");
+        toast(x.conflict ? saidAs("그사이 다른 분이 이 리포트를 바꿨습니다. 다시 확인해 주세요.", { of: ["term_id", "no"] }) : x.gone ? "이미 되살렸거나 정말 삭제한 리포트입니다." : done(x), x.conflict || x.gone ? "bad" : "ok");
       } catch (e) { toast(errMsg(e), "bad"); } finally { busy = false; redraw(); }
       return null;
     };

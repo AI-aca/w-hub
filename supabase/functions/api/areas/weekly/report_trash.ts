@@ -41,7 +41,7 @@ export default [
       const near = (await setsOf(tx, [t.id], false, terms)).filter((s) => s.mocks_only === cur.mocks_only && s.from_on === cur.from_on && s.to_on === cur.to_on && s.from_term_id === cur.from_term_id)
         .map((s) => ({ name: s.name, both: kids(s).filter((k) => mine.has(k)) })).filter((x) => x.both.length);
       const name = backName(cur.name, (n) => near.some((x) => x.name === n));
-      if (name !== cur.name && body.name !== name) return { ok: true, dup: { name, n: new Set(near.filter((x) => x.name === cur.name).flatMap((x) => x.both)).size } };
+      if (name !== cur.name && body.name !== name) return { ok: true, need_ack: true, dup: { name, n: new Set(near.filter((x) => x.name === cur.name).flatMap((x) => x.both)).size } };
       await tx`update class.report_sets set deleted_at = null, deleted_by = '', name = ${name}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where term_id = ${t.id} and no = ${no}`;
       await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "report", kind: "add", field: "back", ref_id: no, before: null, after: name, label: name }]);
       await log(tx, me.email, "학생 리포트 되살림", { term_id: t.id, no, name }, ws, "scores_weekly");
@@ -60,7 +60,7 @@ export default [
       if (!cur) return { ok: true, gone: true, ...(await trashOf(tx, t)) };
       if (cur.ver !== Number(body.ver)) return { ok: true, conflict: true, ...(await trashOf(tx, t)) };
       const x = await goneAll(tx, ws, t.id, no), n = x.gone.length, texts = x.gone.reduce((a, g) => a + g.texts, 0), plans = x.gone.reduce((a, g) => a + g.plans, 0);
-      if (body.seen !== `${n}|${texts}|${plans}`) return { ok: true, ask: { n, texts, plans } };
+      if (body.seen !== `${n}|${texts}|${plans}`) return { ok: true, need_ack: true, ask: { n, texts, plans } };
       await purgeSet(tx, ws, me.email, t, cur, x);
       await log(tx, me.email, "학생 리포트 정말 삭제", { term_id: t.id, no, name: cur.name, edited: n, ...(n ? { texts, plans } : {}) }, ws, "scores_weekly");
       return { ok: true, ...(await trashOf(tx, t)) };
