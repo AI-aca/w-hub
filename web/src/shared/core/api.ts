@@ -1,7 +1,7 @@
 // 서버 함수 호출. 토큰은 이 브라우저에만 보관한다.
 import { currentWs } from "./ws";
 import { timeoutSignal } from "../ui/ui";
-import { begin, done, fail, loopSaved, isReadAction } from "../ui/net";
+import { begin, done, fail, isReadAction } from "../ui/net";
 const API_URL = import.meta.env.VITE_API_URL;
 const PUB_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "";
 const TOKEN_KEY = "whub_token";
@@ -69,8 +69,7 @@ async function send<T>(action: string, body: Record<string, unknown>, key: strin
   const net = begin(() => stop.abort(), action, false, key), at = performance.now();
   try {
     const r = await call<T>(action, body, stop);
-    done(net, notSaved(r as Record<string, unknown>), lookedUp(r as Record<string, unknown>));
-    if (!net && lookedUp(r as Record<string, unknown>)) loopSaved(key, at);
+    done(net, notSaved(r as Record<string, unknown>), lookedUp(r as Record<string, unknown>), { id: key, at });
     return r;
   } catch (e) {
     fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "", e instanceof ApiError ? e.status : 0, e instanceof ApiError && e.sent);

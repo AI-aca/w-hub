@@ -179,12 +179,9 @@ export function whenQuiet(fn: () => void): void {
 
 /** 저장이 도는 중인가 — 화면을 다시 불러오기 전에(main.ts dropStale). 읽기는 끊겨도 잃는 것이 없다 */
 export const savesLive = (): boolean => [...live].some(saving);
-/** 화면 안 반복(ui.ts every)이 저절로 다시 보낸 저장이 성공함(begin 이 null 을 준 요청 — 띠 · 8초 안내를 켜지 않는다). 그래도 '저장됐는지 알 수 없습니다' 띠는 거둔다:
- *  온라인 진단에서 [제출]의 답을 잃고 시간이 끝나 저절로 다시 제출된 뒤에도 붉은 줄이 남던 것(2027-01-01) */
-export const loopSaved = (id: string, at: number): void => { if (gotSave(id, at).includes(bandId)) settle(); };
-/** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) · known = 앞서 답을 못 받은 저장이 어떻게 됐는지까지 아는 답(api.ts lookedUp) */
-export function done(r: Req | null, unsaved = false, known = !unsaved): void {
-  if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
+/** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) · known = 앞서 답을 못 받은 저장이 어떻게 됐는지까지 아는 답(api.ts lookedUp) · loop = 화면 안 반복(ui.ts every)이 저절로 보낸 요청(r 이 null)의 열쇠와 시작한 때 — 띠는 켜지 않지만, 앞서 답을 못 받은 저장이 풀렸으면 그 띠는 거둔다(진단 응시: 시간이 끝나 저절로 다시 제출된 뒤에도 붉은 줄이 남던 것) */
+export function done(r: Req | null, unsaved = false, known = !unsaved, loop?: { id: string; at: number }): void {
+  if (r === null) { if (loop && known && gotSave(loop.id, loop.at).includes(bandId)) settle(); if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
   // 같은 저장이 다시 성공했거나, 못 받은 그 읽기(같은 동작 · 같은 내용)를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다. 다른 저장 · 다른 반이나 학생을 부른 같은 이름의 읽기의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다(총괄 12-31). 못 받은 읽기가 더 있으면 띠는 남는다(settle)
   if (r.read) { if (gotRead(r.id ?? "", r.at) && bandWhy) settle(); }
