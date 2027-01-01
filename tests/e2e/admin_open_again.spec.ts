@@ -4,6 +4,7 @@ import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { call, type J, OWNER, ROLES, seedBase } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { hold } from "./late_kit";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 10_000 });
 test.describe.configure({ mode: "default", timeout: 90_000 });
@@ -31,7 +32,7 @@ async function open(page: Page, path: string, w: number): Promise<void> {
 }
 const go = (page: Page, i: number, path: string) => page.evaluate((h) => { location.hash = h; }, `#/${S.ws[i]}/admin/${path}`);
 
-for (const w of [1707, 1280]) test.describe(`너비 ${w}`, () => {
+for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
   test("계정: 저장한 바로 뒤 같은 계정을 다시 고쳐도 거절되지 않고, 방금 저장한 이름이 보임", async ({ page }) => {
     await open(page, "users", w);
     const e = ROLES[0].email, d = page.locator("dialog[open]"), name = d.locator("input[data-f=name]"), btn = page.locator(".main tbody tr").filter({ hasText: e }).getByRole("button", { name: / 고치기$/ });
@@ -40,6 +41,7 @@ for (const w of [1707, 1280]) test.describe(`너비 ${w}`, () => {
     await h.ready;
     await btn.click();
     await page.waitForTimeout(400);
+    await prPhoto(page, 0, `계정_여는중_${w}`, w);
     await h.late();
     await expect(name, "방금 저장한 이름").toHaveValue("가상첫이름");
     await name.fill("가상둘째이름"); await save();
