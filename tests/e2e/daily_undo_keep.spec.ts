@@ -105,6 +105,16 @@ test("[오지 않음] 뒤 다른 분이 그 줄의 기록을 고침: 되돌리�
   expect(await row()).toMatchObject({ memo, pre_closed: false }); await shot(page, "04_다시_눌러_되돌림");
 });
 
+test("[오지 않음]을 누른 답만 잃음(서버에는 됨): 등록 대기에서 빠지고, '오지 않음으로 둔 학생' 목록에서 바로 되돌림", async ({ page }) => {
+  const D = "2026-03-16", N = "가상되돌여덟"; await pre(D, N);
+  await openAs(page, ED, url(D), 45_000); const c = await cut(page, "dailyPreClose", "after", "", true);
+  await out(page, N).click(); await page.getByRole("dialog", { name: "오지 않음" }).getByRole("button", { name: "오지 않음", exact: true }).click();
+  await expect.poll(() => c.hit.length).toBe(1); await expect(out(page, N), "새로 고치지 않아도 대기에서 빠짐").toHaveCount(0, LOAD); await c.off(); expect(await waiting(D)).not.toContain(N);
+  const box = page.getByTestId("daily-pre-closed"); await expect(box).toBeVisible(LOAD); await box.getByRole("button", { name: "펼치기" }).click();
+  const one = page.getByRole("button", { name: `${N} 되돌리기` }); await expect(one).toBeEnabled(LOAD); await one.scrollIntoViewIfNeeded(); await shot(page, "05_오지않음_답만_잃은뒤");
+  await one.click(); await expect(out(page, N)).toBeVisible(LOAD); expect(await waiting(D)).toContain(N);
+});
+
 test("[등록으로 바꾸기] 되돌리기도 같음: 못 보내면 단추가 남음 · 답만 잃고 다시 눌러도 틀림으로 알리지 않음", async ({ page }) => {
   const D = "2026-03-14", N = "가상되돌여섯"; await pre(D, N);
   const go = page.getByRole("button", { name: `${N} 등록으로 바꾸기` }), made = async () => (await call("dailyDay", { day: D })).rows.filter((x: J) => x.type === "new").length;
