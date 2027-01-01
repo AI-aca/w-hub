@@ -397,7 +397,9 @@ Deno.test({ name: "⑥ 확정 충돌: 시작 뒤 다른 저장 → conflict, for
   AI.unit = "목록밖 단원";
   const b = await toReview(key("다온중", { semester: 2, period: "기말" }), four(META({ school: { text: "다온중" }, semester: { value: 2 }, period: { value: "기말" } })), "owner");
   AI.unit = "";
-  code(await W("owner", "anaAiConfirm", { run_id: b.id, draft_ver: b.g.run.draft_ver }), 400, "bad_value");
+  const no = await W("owner", "anaAiConfirm", { run_id: b.id, draft_ver: b.g.run.draft_ver });
+  code(no, 400, "bad_value");
+  ok(/번째 줄 (형태|단원|난이도) '/.test(no.json.error) && !/[a-z]{3,}/.test(no.json.error.replace(/'[^']*'/g, "")), `칸 이름은 우리말로: ${no.json.error}`);
   ok200(await W("owner", "anaAiCancel", { run_id: b.id }));
 }});
 

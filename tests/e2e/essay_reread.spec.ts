@@ -30,6 +30,7 @@ async function targetByHand(p: Page, school: string): Promise<void> {
   const d = p.getByRole("dialog", { name: "지원학교 · 담당" });
   await d.getByLabel("과학고 지원학교").fill(school);
   await d.getByRole("button", { name: "저장", exact: true }).click();
+  await p.getByRole("dialog", { name: "지원학교 바꾸기" }).getByRole("button", { name: "바꾸기", exact: true }).click();
   await expect(d).toHaveCount(0);
 }
 async function save(p: Page): Promise<void> {
@@ -228,7 +229,7 @@ for (const [ws, ko] of [["weiz", "A"], ["yonsei", "B"]] as const) {
       const d = x.getByRole("dialog", { name: "지원학교 · 담당" }), f = d.getByLabel(ws === "weiz" ? "과학고 지원학교" : "지원학교", { exact: true });
       if (ws === "weiz") await f.fill(s); else await f.selectOption(s);
       await d.getByRole("button", { name: "저장", exact: true }).click();
-      if (ws !== "weiz") await x.getByRole("dialog").last().getByRole("button", { name: "바꾸기", exact: true }).click(); // 작업공간 B 는 바꾸기 전에 한 번 더 묻는다
+      await x.getByRole("dialog", { name: "지원학교 바꾸기" }).getByRole("button", { name: "바꾸기", exact: true }).click(); // 정해 둔 학교를 바꾸기 전에 한 번 더 묻는다(두 작업공간)
     };
     await set(A);
     await openAs(p, OW, `/${essay}`, 60_000);

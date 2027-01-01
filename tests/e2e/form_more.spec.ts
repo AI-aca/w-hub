@@ -129,7 +129,7 @@ test("합격 사례 글 · 원본 이름 · 입학요강 파일 이름 · 모의
   box = dlg(page, "파일 고치기");
   await walk(page, { action: "admMatSave", open: () => page.getByRole("button", { name: /^가상 .*고치기$/ }).click(), box, field: box.getByLabel("파일 이름"), save: box.getByRole("button", { name: "저장" }),
     stored: () => one(db`select file_name as v from admission.materials where workspace_id = 'weiz'`), v: ["가상 요강 하나.pdf", "가상 요강 둘.pdf", "가상 요강 둘 고침.pdf"] });
-  await page.goto("/#/weiz/interview/mock");
+  await page.goto("/#/weiz/interview/mock?kind=gifted");
   box = dlg(page, "날짜 고치기");
   await walk(page, { action: "admMockDaySave", open: () => page.locator('[data-act="mock-day-edit"]').click(), box, field: box.getByLabel("면접관", { exact: true }), save: box.getByRole("button", { name: "저장" }),
     stored: () => one(db`select array_to_string(interviewers, ', ') as v from admission.mock_interview_days where workspace_id = 'weiz'`), v: ["가상 면접관 갑", "가상 면접관 을", "가상 면접관 을, 가상 면접관 병"] });
