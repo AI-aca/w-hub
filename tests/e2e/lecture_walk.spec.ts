@@ -358,7 +358,7 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
   await pick(to, { label: STU[0][0] });
   await expect(page.getByTestId("letter-to")).toHaveText(`${STU[0][0]} 학생 학부모님께 — ${CLS[0]}에 배정되었습니다.`);
   await shot(page, "14_안내장_받는분", true);
-  await press(page.getByRole("button", { name: "인쇄·PDF", exact: true }));
+  await press(page.getByRole("button", { name: "인쇄", exact: true }));
   // 대수만 요약을 썼다 → 나머지 과목 요약이 비었다고 묻고, 그대로 인쇄하면 그 칸은 종이에 없음
   await press(page.getByRole("dialog", { name: "빈 칸이 있는 안내장" }).getByRole("button", { name: "그대로 인쇄" }));
   await expect.poll(async () => (await printed()).length, LOAD).toBe(1);

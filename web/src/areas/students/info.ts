@@ -17,7 +17,7 @@ import { parseRoute } from "../../shared/core/route";
 import { stuTabOf } from "../../shared/core/sturoute";
 import { gradeYear } from "../../shared/core/grade";
 import { entryOf, GRADES } from "./bulkadd";
-import { changed, COL_KO, COLS, type Detail, loadList, S, type Student, toOne } from "./state";
+import { changed, COL_KO, COLS, type Detail, loadList, S, shownIn, type Student, toOne } from "./state";
 
 /** 고친 사람 이름. 옛 자료를 옮긴 시스템 계정(migrate:…)은 안쪽 글자 대신 '처음 옮겨 온 자료'(뼈대 확정 3절) */
 export function who(app: App, email: string | null | undefined, name?: string | null): string {
@@ -27,6 +27,10 @@ export function who(app: App, email: string | null | undefined, name?: string | 
 const show = (v: unknown) => (String(v ?? "").trim() ? String(v) : "빈칸");
 const cnOf = (app: App) => (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "빈칸";
 
+/** 이름 뒤 구별 번호: 명단 · 제목에 보이는 그 번호(저장된 동명 번호는 0 · 1 이라 하나씩 어긋난다). 이름 · 학교 · 센터가 모두 같은 학생이 없으면 빈 글 */
+const sameNo = (app: App, s: Student): string =>
+  /(?:\(| · )(\d+)\)$/.exec(shownIn(s, { school: s.school_name, center: centersOf(app).find((c) => c.id === s.center_id)?.name ?? "" }))?.[1] ?? "";
+
 /** [학생 정보] 탭의 정보 카드(읽는 모양) + [정보 고치기](입력 권한) */
 export function infoCard(app: App, s: Student): TemplateResult {
   if (reopenFor?.id === s.id && !editing) { const f = reopenFor.form; reopenFor = null; queueMicrotask(() => openEdit(app, f)); }
@@ -34,7 +38,7 @@ export function infoCard(app: App, s: Student): TemplateResult {
   const v = (x: unknown) => (String(x ?? "").trim() ? String(x) : html`<span class="note">-</span>`);
   return html`<div class="card stu-card" data-testid="stu-info"><div class="ch"><h3>학생 정보</h3></div>
     <div class="cb"><dl class="kv">
-      <dt>이름</dt><dd>${s.name}${s.name_no ? html` <span class="note">(같은 이름 구별 번호 ${s.name_no})</span>` : nothing}</dd>
+      <dt>이름</dt><dd>${s.name}${sameNo(app, s) ? html` <span class="note">(같은 이름 구별 번호 ${sameNo(app, s)})</span>` : nothing}</dd>
       <dt>센터</dt><dd>${cn(s.center_id ?? null)}</dd>
       <dt>학교</dt><dd>${v(s.school_name)}</dd>
       <dt>중1 입학 연도</dt><dd>${v(s.entry_year)}</dd>
@@ -256,7 +260,7 @@ function fields(app: App, f: Partial<Student>, o: FieldOpt): TemplateResult {
       ${gk === "x" ? html`<label class="fld"><span>중1 입학 연도</span><input name="entry_year" type="number" min="2000" max="2100" .value=${live(f.entry_year == null ? "" : String(f.entry_year))} ?disabled=${ro} ?readonly=${busy} @input=${set("entry_year")}></label>` : nothing}`;
   return html`<form class="form" @keydown=${enter} @submit=${(e: Event) => { e.preventDefault(); o.submit?.(); }}>
       <label class="fld"><span>이름</span><input name="name" required data-max="40" .value=${live(String(f.name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("name")}></label>
-      <label class="fld"><span>같은 이름 구별 번호 <small class="note">이름 뒤에 붙음</small></span><input name="name_no" type="number" min="0" max="99" .value=${live(String(f.name_no ?? 0))} ?disabled=${ro} ?readonly=${busy} @input=${set("name_no")}></label>
+      <label class="fld"><span>같은 이름 구별 번호 <small class="note">작은 수부터 (1) · (2)로 보임</small></span><input name="name_no" type="number" min="0" max="99" .value=${live(String(f.name_no ?? 0))} ?disabled=${ro} ?readonly=${busy} @input=${set("name_no")}></label>
       ${center}
       <label class="fld"><span>학교</span><input name="school_name" data-max="40" .value=${live(String(f.school_name ?? ""))} ?disabled=${ro} ?readonly=${busy} @input=${set("school_name")}></label>
       ${grade}

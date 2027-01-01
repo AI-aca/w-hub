@@ -20,7 +20,7 @@ import { getFile } from "../../../shared/core/api";
 import { heldSave, unbound } from "../../../shared/ui/net";
 import { ANSWERS_KEY, type DiagExamClient, type ExamPaper, LATE_KEY, SESSION_KEY, START_KEY } from "./types";
 import { entryInit, type EntryState, entryView } from "./entry";
-import { type PaperState, paperView } from "./paper";
+import { isDone, type PaperState, paperView } from "./paper";
 import { type DoneState, doneView } from "./done";
 import { playScale } from "./sound";
 import { ANSWER_MAX, downloadAnswers, overAnswers, sendAnswers, shownAnswer } from "./answers";
@@ -57,6 +57,8 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
   const sounds = new Map<string, string>();
   let dropPics = () => {};
   const dropSounds = () => { for (const u of sounds.values()) URL.revokeObjectURL(u); sounds.clear(); dropPics(); };
+  /** 쪽을 옮기면 듣던 소리가 끊김 */
+  const CUT = "듣기가 나오는 중입니다. 옮기면 소리가 끊기고, 쓴 듣기 횟수는 돌아오지 않습니다.";
   const NO_PIC = "그림을 불러오지 못했습니다. 손을 들어 선생님께 알려 주세요.";
   function preload(p: ExamPaper, forSession: string): void {
     for (const [bid, url] of Object.entries(p.audio_urls ?? {})) {
@@ -86,7 +88,7 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     if (paperS() !== s || s.closed || s.quitting) return true;
     if (s.quitTried && codeOf(e) !== "submitted") { s.quitTried = false; void quitNow(s, "그만둔 시험입니다. 다시 보려면 선생님께 이어하기 코드를 받으세요."); return true; }
     stopTimer?.(); stopTimer = null; dirty = false;
-    Object.assign(s, { closed: codeOf(e) === "submitted" ? "submitted" : "closed", confirm: false, quit: false, submitting: false, audio: null, saveNote: "", err: "" });
+    Object.assign(s, { closed: codeOf(e) === "submitted" ? "submitted" : "closed", confirm: false, quit: false, ask: null, submitting: false, audio: null, saveNote: "", err: "" });
     draw();
     return true;
   }
@@ -192,7 +194,7 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     const limited = p.remaining_sec != null;
     deadline = Date.now() + Math.max(0, p.remaining_sec ?? 0) * 1000;
     if (!who) who = p.name;
-    ph = { at: "paper", s: { paper: p, idx: 0, answers: { ...p.answers, ...local }, remaining: p.remaining_sec ?? 0, limited, audio: null, audioBusy: false, confirm: false, submitting: false, saveNote: "", err: "",
+    ph = { at: "paper", s: { paper: p, idx: 0, answers: { ...p.answers, ...local }, remaining: p.remaining_sec ?? 0, limited, ask: null, audio: null, audioBusy: false, confirm: false, submitting: false, saveNote: "", err: "",
       layout: loadLayout(), failed: 0, quit: false, quitting: false, quitTried: false, closed: "" } };
     preload(p, session);
     dropPics();
@@ -235,7 +237,7 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     const over = overAnswers(s.paper, s.answers);
     const timeUp = s.limited && Date.now() >= deadline; // 시간이 끝난 뒤 [제출]을 다시 누른 것도 줄일 시간이 없으니 막지 않는다
     if (over.length && !auto && !timeUp) { s.err = `제출 안 됨 · ${overText(over)} 쓴 글은 그대로 있습니다. 줄인 뒤 다시 제출하세요.`; s.confirm = true; draw(); return; }
-    s.submitting = true; s.err = ""; draw();
+    s.submitting = true; s.err = ""; s.ask = null; draw();
     const body = sendAnswers(s.answers);
     try {
       const r = await client.submit(session, body), lost = new Set(r.late); // 시간이 끝난 제출은 막을 수 없어 넘긴 답은 앞 10,000자까지 내고 끝 화면에서 알린다(총괄 결정 12-28)
@@ -270,19 +272,44 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     dropTab(); toEntry(note);
   }
 
+  // 같은 묶음 안에서 옮기면 듣던 소리를 그대로 둔다(끊기면 들은 횟수만 줄어든다). 다른 묶음·묶음 없는 문항만 있는 쪽으로 가면 멈춤
+  const cuts = (s: PaperState, i: number, l: Layout): boolean => {
+    const pg = pageOf(i, s.paper.questions.length, l.size);
+    return !!s.audio && !s.paper.questions.slice(pg.from, pg.to).some((q) => q.bundle_id === s.audio!.bundle);
+  };
+  /** 물을 것이 있으면 묻고, 없으면 바로 한다. 머무르면 듣던 소리도 이어진다 */
+  const askFirst = (s: PaperState, lines: string[], run: () => void): void => { if (!lines.length) { run(); return; } s.ask = { title: "쪽을 옮길까요?", lines, no: "머무르기", yes: "옮기기", run }; draw(); };
+  function move(s: PaperState, i: number): void {
+    if (cuts(s, i, s.layout)) s.audio = null;
+    s.idx = i; draw();
+    // 여러 문항 쪽이면 누른 문항으로 내려간다
+    const pg = pageOf(i, s.paper.questions.length, s.layout.size);
+    if (pg.to - pg.from > 1) document.getElementById(`dx-q-${s.paper.questions[i].id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+  /** 듣기: 서버가 횟수를 세고 소리를 튼다 */
+  async function listen(bid: string): Promise<void> {
+    const s = paperS(), b = s?.paper.bundles.find((x) => x.id === bid);
+    if (!s || !b || s.audioBusy || s.closed || b.played >= b.max_play) return;
+    s.audioBusy = true; s.err = ""; draw();
+    try {
+      const r = await client.playAudio(session, bid, b.played);
+      b.played = Math.max(0, b.max_play - r.left);
+      const url = sounds.get(bid) ?? r.url;
+      s.audio = url ? { bundle: bid, url } : null;
+    } catch (e) { if (!leave(s, e)) s.err = `${errMsg(e)}${lost(e) ? " 소리를 받지 못한 이번 누름은 듣기 횟수에서 빠지지 않습니다. 다시 [듣기]를 누르세요." : ""}`; } finally { s.audioBusy = false; draw(); }
+  }
   const paperOn = {
-    // 같은 묶음 안에서 옮기면 듣던 소리를 그대로 둔다(끊기면 들은 횟수만 줄어든다). 다른 묶음·묶음 없는 문항으로 가면 멈춤
+    // 쪽을 옮기기 전에 묻는다(원본 updatePage 7143 ~ 7162): 듣던 소리가 끊김 · 이 쪽에 답하지 않은 문항이 있음. 같은 쪽 안의 번호를 누르면 묻지 않고 그 문항으로 내려간다
     go: (i: number) => {
       const s = paperS();
-      if (!s || i < 0 || i >= s.paper.questions.length) return;
-      s.idx = i;
-      const pg = pageOf(i, s.paper.questions.length, s.layout.size);
-      if (s.audio && !s.paper.questions.slice(pg.from, pg.to).some((q) => q.bundle_id === s.audio!.bundle)) s.audio = null;
-      draw();
-      // 여러 문항 쪽이면 누른 문항으로 내려간다
-      if (pg.to - pg.from > 1) document.getElementById(`dx-q-${s.paper.questions[i].id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+      if (!s || s.ask || i < 0 || i >= s.paper.questions.length) return;
+      const qs = s.paper.questions, now = pageOf(s.idx, qs.length, s.layout.size), to = pageOf(i, qs.length, s.layout.size);
+      const blank = now.page === to.page ? [] : qs.slice(now.from, now.to).filter((q) => !isDone(q, s.answers[q.id])).map((q) => `${q.no}번`);
+      askFirst(s, [...(cuts(s, i, s.layout) ? [CUT] : []), ...(blank.length ? [`이 쪽에 아직 답하지 않은 문항이 있습니다(${blank.join(" · ")}).`] : [])], () => move(s, i));
     },
-    layout: (l: Layout) => { const s = paperS(); if (!s) return; s.layout = l; saveLayout(l); paperOn.go(s.idx); },
+    answerAsk: (yes: boolean) => { const s = paperS(), a = s?.ask; if (!s || !a) return; s.ask = null; if (yes && !s.submitting && !s.closed) a.run(); draw(); },
+    // 쪽 모양을 바꿔 듣던 묶음이 안 보이게 될 때도 소리가 끊기므로 묻는다
+    layout: (l: Layout) => { const s = paperS(); if (s && !s.ask) askFirst(s, cuts(s, s.idx, l) ? [CUT] : [], () => { s.layout = l; saveLayout(l); move(s, s.idx); }); },
     download: () => { const s = paperS(); if (s) downloadAnswers(who, s.paper, s.answers); },
     answer: (qid: string, v: string) => {
       const s = paperS();
@@ -293,16 +320,13 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
       if (s.paper.questions.find((q) => q.id === qid)?.kind === "choice") void unbound(flush);
       draw();
     },
-    play: async (bid: string) => {
+    // 틀기 전에 묻는다(원본 playBundleAudio 12659): 확인해야 횟수를 쓴다
+    play: (bid: string) => {
       const s = paperS(), b = s?.paper.bundles.find((x) => x.id === bid);
-      if (!s || !b || s.audioBusy || s.closed || b.played >= b.max_play) return;
-      s.audioBusy = true; s.err = ""; draw();
-      try {
-        const r = await client.playAudio(session, bid, b.played);
-        b.played = Math.max(0, b.max_play - r.left);
-        const url = sounds.get(bid) ?? r.url;
-        s.audio = url ? { bundle: bid, url } : null;
-      } catch (e) { if (!leave(s, e)) s.err = `${errMsg(e)}${lost(e) ? " 소리를 받지 못한 이번 누름은 듣기 횟수에서 빠지지 않습니다. 다시 [듣기]를 누르세요." : ""}`; } finally { s.audioBusy = false; draw(); }
+      if (!s || !b || s.ask || s.audioBusy || s.submitting || s.closed || b.played >= b.max_play) return;
+      s.ask = { title: "지금 들을까요?", no: "돌아가기", yes: "듣기 시작", run: () => void listen(bid),
+        lines: ["먼저 문항의 내용을 확인한 뒤 들으세요.", `남은 듣기는 ${b.max_play - b.played}번입니다. 한 번 시작하면 멈추거나 되돌릴 수 없습니다.`, ...(s.audio ? ["지금 나오는 다른 듣기는 끊깁니다."] : [])] };
+      draw();
     },
     /** 소리가 끝났을 때 — 다시 [듣기]를 누를 수 있게 */
     ended: () => { const s = paperS(); if (s && s.audio) { s.audio = null; draw(); } },
