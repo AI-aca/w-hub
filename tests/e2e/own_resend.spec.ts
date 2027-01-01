@@ -12,7 +12,7 @@ import { prPhoto } from "./pr_photo";
 import { SHEET_RULES } from "./sheet_rules";
 import { API } from "./urls";
 
-const PR = 979, LOAD = { timeout: 30_000 }, S: J = {}, ME = "or-me@test.kr";
+const PR = 0, LOAD = { timeout: 30_000 }, S: J = {}, ME = "or-me@test.kr";
 test.use({ viewport: { width: 1707, height: 897 } });
 test.describe.configure({ timeout: 120_000 });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -201,6 +201,8 @@ test("엑셀 가져오기: 답만 잃으면 들어간 대로 말하고, 정말 �
   await p.route((u) => u.href === API, (r) => (cut && (r.request().postDataJSON() as J | null)?.action === "mockImport" ? r.abort("internetdisconnected") : r.fallback()));
   await run();
   await expect(p.locator("#toasts")).toContainText("그 파일은 아직 들어간 것이 없습니다", LOAD); expect(await list()).toEqual(["1차 응시 2"]);
+  await expect(p.locator("#toasts"), "하나도 못 넣은 때는 끊긴 말부터").not.toContainText("0개 파일"); await expect(p.locator("#toasts").getByText(/^답을 받지 못해 다시 확인했더니/)).toBeVisible();
+  await prPhoto(p, PR, "import-none"); await prPhoto(p, PR, "import-none-1280", 1280);
   cut = false; await run();
   await expect(p.locator("#toasts")).toContainText("1개 파일을 가져왔습니다", LOAD); expect((await list()).sort()).toEqual(["1차 응시 2", "2차 응시 2"]);
 });
@@ -261,7 +263,7 @@ test("엑셀 가져오기(틀191): 답을 잃은 뒤 고친 엑셀을 올리면 
   await expect(box).toContainText("넣을 점수 4 /", LOAD);
   const a = await lose(p, "mockImport"), b = await lose(p, "mockImportCheck");
   await run(); await expect.poll(() => a.n, LOAD).toBe(1);
-  await expect(p.locator("#toasts")).toContainText("들어갔는지 확인하지 못했습니다", LOAD); expect(await list()).toEqual(["1차 응시 2"]);
+  await expect(p.locator("#toasts")).toContainText("들어갔는지 확인하지 못했습니다", LOAD); await expect(p.locator("#toasts")).not.toContainText("0개 파일"); expect(await list()).toEqual(["1차 응시 2"]);
   await expect(p.locator("#net .net-band"), "모르면 그대로 남음").toContainText("저장됐는지 알 수 없습니다", LOAD);
   a.stop(); b.stop();
   // 점수 하나를 지우고 차수를 고쳐 다시 올림

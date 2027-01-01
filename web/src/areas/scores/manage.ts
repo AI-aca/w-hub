@@ -163,7 +163,8 @@ async function run(app: App): Promise<void> {
     }
     toast(`${n}개 파일을 가져왔습니다.`, "ok");
   } catch (e) {
-    toast(why ? `${n}개 파일까지 넣고 멈췄습니다. ${why}` : `${n}개 파일까지 넣고 멈췄습니다(그 파일은 아무것도 넣지 않음): ${errMsg(e)}`, "bad");
+    // 하나도 못 넣었으면 '0개 파일까지 넣고'라고 말하지 않는다
+    toast(why ? `${n ? `${n}개 파일까지 넣고 멈췄습니다. ` : ""}${why}` : `${n ? `${n}개 파일까지 넣고 멈췄습니다(그 파일은 아무것도 넣지 않음)` : "가져오지 못했습니다(아무것도 넣지 않음)"}: ${errMsg(e)}`, "bad");
   } finally {
     P.running = false;
     await loadList(app);
