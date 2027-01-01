@@ -20,7 +20,9 @@ import { type NewCol, pasteNew } from "./paste_new";
 import { scoreSummary } from "./summary";
 import { blankBar, blankOnly, noScore } from "./blank";
 import { hold, leaveRow, placeOf } from "./pin";
-import { addRows, badScore, carryInput, carryLeave, cellKey, commitNew, D, type Field, FIELD_KO, heldInv, label, newRows, type NewRow, NK, paste, removeRow, ROSTER, saveCell, shown, TEXT_F } from "./save";
+import { holdCell } from "./hold_cell";
+import { removeRow } from "./remove_row";
+import { addRows, badScore, carryInput, carryLeave, cellKey, commitNew, D, type Field, FIELD_KO, heldInv, label, newRows, type NewRow, NK, paste, ROSTER, saveCell, shown, TEXT_F } from "./save";
 import { inView, tellHidden } from "./hidden";
 import { tellPast } from "./new_ask";
 import { stuSees } from "../../../shell/studentreg";
@@ -105,6 +107,7 @@ const addLines = (n: number) => addRows(n, lastOf());
 export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const ed = can(app, AREA, "editor"), nf = !!nameMq?.matches;
   lastApp = app;
+  holdCell((id, f) => D.from(cellKey(id, f as Field)) !== undefined, (id) => !!N.sheet?.rows.some((r) => r.id === id));
   const seen = visibleRows(rowsAll), rows = hold(blankOnly(seen), rowsAll), news = ed ? newRows() : [];
   const schools = schoolsOf(N.center).filter((s) => !N.level || s.level === N.level);
   const schOf = (n: NewRow) => schoolsOf(N.center).find((s) => s.id === n.school_id), lvOf = (n: NewRow) => schOf(n)?.level ?? ""; // 거르기 전 목록에서: 학교급을 바꿔도 쓰던 새 줄의 학교는 그대로

@@ -173,6 +173,8 @@ export default [
       const e = await naesinExamOf(tx, ws, access!, b.id, true);
       const r = await lockRow(tx, e.id, b.attempt_id);
       if (r.deleted) return { ok: true };
+      // ver = 지우는 분이 본 줄의 판(옛 화면은 보내지 않음): 묻는 사이 다른 분이 고쳤으면 지우지 않고 지금 줄을 돌려준다
+      if (b.ver !== undefined && Number(b.ver) !== Number(r.ver)) return { ok: true, conflict: true, row: r, same: await tagsOf(tx, e.id) };
       await dropRow(tx, e.id, r.id, me.email);
       return { ok: true, rev: await bump(tx, e.id, me.email), same: await tagsOf(tx, e.id) };
     },
