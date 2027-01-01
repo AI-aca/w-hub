@@ -11,6 +11,7 @@ import { stuHref } from "../../shared/core/sturoute";
 import { qChanged } from "../../shared/core/route";
 import { gradeOf } from "../../shared/core/grade";
 import { addCut } from "./add_cut";
+import { pickedFirst } from "./picked_first";
 import { classHomeroomLine, homeroomMain, INH, inhOption } from "./homeroom";
 import { nextMain, rosterViews } from "./nextsem";
 import { live } from "lit-html/directives/live.js";
@@ -176,10 +177,10 @@ export function pasteNames(text: string): { name: string; no: number | null }[] 
  *  서버는 그대로(rosterCandidates 를 이름마다 하나씩 차례로 — 한꺼번에 쏟지 않음, 총괄 12-23). 명부에 없는 학생은 [학생 등록] 창으로 만들고, 만든 학생은 골라진 채 목록에 보인다 */
 function addDialog(app: App): void {
   const st = { q: "", rows: [] as Cand[], pick: new Set<string>(), busy: false,
-    paste: "", finding: false, done: 0, total: 0, miss: [] as string[], dup: [] as { name: string; n: number }[], dupIds: new Set<string>(), found: 0, left: "", cut: "" };
+    paste: "", finding: false, done: 0, total: 0, miss: [] as string[], dup: [] as { name: string; n: number }[], dupIds: new Set<string>(), found: 0, left: "", cut: "", none: false };
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
   const search = async (redraw: () => void) => {
-    try { const r = await api<{ rows: Cand[]; total?: number }>("rosterCandidates", { course_id: S.courseId, q: st.q }); st.rows = r.rows; st.cut = addCut(r.total, r.rows.length); } catch (e) { toast(errMsg(e), "bad"); }
+    try { const r = await api<{ rows: Cand[]; total?: number }>("rosterCandidates", { course_id: S.courseId, q: st.q }); st.rows = pickedFirst(st.rows, r.rows, (x) => st.pick.has(x.id)); st.none = !r.rows.length; st.cut = addCut(r.total, r.rows.length); } catch (e) { toast(errMsg(e), "bad"); }
     redraw();
   };
   const findPasted = async (redraw: () => void) => {
@@ -200,7 +201,7 @@ function addDialog(app: App): void {
         for (const r of rows) got.set(r.id, r);
         st.done++; redraw();
       }
-      st.cut = ""; st.rows = [...got.values(), ...st.rows.filter((r) => st.pick.has(r.id) && !got.has(r.id))]; // 앞서 찾기로 고른 학생도 목록에 남김
+      st.cut = ""; st.none = false; st.rows = [...got.values(), ...st.rows.filter((r) => st.pick.has(r.id) && !got.has(r.id))]; // 앞서 찾기로 고른 학생도 목록에 남김
     } catch (e) { toast(errMsg(e), "bad"); }
     st.finding = false; redraw();
   };
@@ -222,7 +223,7 @@ function addDialog(app: App): void {
     ${st.cut ? html`<p class="note" role="status" data-testid="add-cut" style="margin:4px 0">${st.cut}</p>` : nothing}
     <div style="max-height:320px;overflow:auto">${st.rows.length ? st.rows.map((r) => html`<label class="item"><input type="checkbox" .checked=${st.pick.has(r.id)}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) st.pick.add(r.id); else st.pick.delete(r.id); redraw(); }}>
-      ${withTag(r.name, candTag(r))}${st.dupIds.has(r.id) ? html` <span class="chip warn">같은 이름</span>` : nothing}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 위 [명부에 새 학생 등록]으로 넣으세요.</div>`}</div>
+      ${withTag(r.name, candTag(r))}${st.dupIds.has(r.id) ? html` <span class="chip warn">같은 이름</span>` : nothing}<small>${r.school_name} ${cn(r.center_id)}</small></label>`) : html`<div class="note">학생 명부에서 찾습니다. 명부에 없으면 위 [명부에 새 학생 등록]으로 넣으세요.</div>`}${st.none && st.rows.length ? html`<div class="note" data-testid="add-none">찾는 학생이 없습니다. 위는 이미 고른 학생입니다.</div>` : nothing}</div>
   </div>${st.left ? html`<p class="note bad ro-addleft" role="status" data-testid="add-left">${st.left}</p>` : nothing}
   <div class="df"><span class="note" style="white-space:nowrap">${st.pick.size}명 고름</span><div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${!st.pick.size || st.busy || st.finding} @click=${async () => {

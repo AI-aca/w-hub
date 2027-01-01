@@ -4,6 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { areaKo, MENUS } from "../../shared/core/menu";
+import { saidAs } from "../../shared/ui/net_lost";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
@@ -70,7 +71,7 @@ async function toggle(app: App, a: Area, ws: string): Promise<void> {
     await api("areaReadySet", { workspace_id: a.workspace_id, area: a.area, ready: to, from: a.ready });
     toast(to ? `${areaKo(a.area, a.name)} 메뉴를 켰습니다.` : `${areaKo(a.area, a.name)} 메뉴를 껐습니다. [이 메뉴 켜기]로 되돌릴 수 있습니다.`);
   } catch (e) {
-    toast(e instanceof ApiError && e.code === "area_changed" ? "다른 창에서 먼저 바꿨습니다. 목록을 다시 불러왔습니다." : errMsg(e), "bad");
+    toast(e instanceof ApiError && e.code === "area_changed" ? saidAs("다른 창에서 먼저 바꿨습니다. 목록을 다시 불러왔습니다.", { why: errMsg(e), of: ["workspace_id", "area"] }) : errMsg(e), "bad"); // 켜짐 하나가 그 메뉴의 전부
   }
   S.busy = ""; S.areas = null;
   await load(app);
