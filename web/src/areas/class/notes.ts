@@ -60,14 +60,16 @@ function readQ(key: "incidents" | "requests"): number {
 const IST: TableState = { sort: "", desc: false };
 const RST: TableState = { sort: "", desc: false };
 
+/** 마지막으로 보낸 요청의 번호. 늦게 온 앞 답은 버린다 — 새로 받는 사이 [확인]하거나 새 글을 쓰면 그 뒤에 받은 목록이 옛것으로 되돌아갔다(걷기 01-02) */
+let asked = 0;
 async function load(app: App): Promise<void> {
-  const cid = S.courseId;
+  const cid = S.courseId, n = ++asked;
   N.loading = cid;
   try {
     const r = await api<Resp>("notesList", { course_id: cid });
-    if (S.courseId === cid) { N.data = r; N.err = ""; N.course = cid; }
-  } catch (e) { if (S.courseId === cid) { N.err = errMsg(e); N.course = cid; } }
-  finally { N.loading = 0; app.redraw(); }
+    if (n === asked) { N.data = r; N.err = ""; N.course = cid; }
+  } catch (e) { if (n === asked) { N.err = errMsg(e); N.course = cid; } }
+  finally { if (n === asked) { N.loading = 0; app.redraw(); } }
 }
 /** 창을 연 채 409 를 만났을 때: 목록만 새로 받는다(못 받으면 그대로 — 다시 [저장]하면 서버가 또 막음) */
 const fresh = async (app: App, e: unknown): Promise<void> => { if (e instanceof ApiError && e.code === "conflict") await load(app); };
@@ -84,7 +86,7 @@ export function notesBadge(): string {
 }
 
 function ready(app: App, hd: TemplateResult): TemplateResult | null {
-  if (N.course !== S.courseId && N.loading !== S.courseId) { N.data = null; away = false; void load(app); }
+  if (N.course !== S.courseId && N.loading !== S.courseId) { N.data = null; N.course = 0; away = false; void load(app); } // 받은 것 표시도 비운다 — 답이 오기 전에 보던 과정으로 돌아오면 '불러오는 중'에 멈췄다
   else if (away && N.data && N.course === S.courseId && !N.loading) { away = false; void load(app); } // 다시 들어옴: 보이는 목록은 둔 채
   if (N.err && N.course === S.courseId) return html`${hd}<div class="content">${failHere(N.err, () => { void reload(app); })}</div>`;
   if (!N.data || N.course !== S.courseId) return html`${hd}<div class="loading">불러오는 중…</div>`;
@@ -128,7 +130,7 @@ export function incidentsMain(app: App): TemplateResult {
     { key: "st", label: "상태", fit: true, value: (i) => (i.checked_at ? "확인함" : "확인 전"),
       cell: (i) => html`<span class=${i.checked_at ? "chip ok" : "chip warn"} title=${i.checked_at ? `확인: ${i.checked_name || "-"}` : ""}>${i.checked_at ? "확인함" : "확인 전"}</span>` },
     { key: "check", label: "확인", act: true, value: () => "", cell: (i) => d.admin && !i.checked_at
-      ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 확인`} @click=${() => check(app, i)}>확인</button>` : "" },
+      ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 확인`} ?disabled=${CHK.busy} @click=${() => check(app, i)}>확인</button>` : "" },
     { key: "edit", label: "고치기", act: true, value: () => "", cell: (i) => i.mine && ed
       ? html`<button class="btn sm" aria-label=${`${i.on_date} ${i.kind} 고치기`} @click=${() => editIncident(app, i)}>고치기</button>` : "" },
   ];
@@ -140,10 +142,12 @@ export function incidentsMain(app: App): TemplateResult {
   </div>`;
 }
 
-async function check(app: App, i: Inc): Promise<void> {
+/** [확인]을 보내고 목록을 다시 받을 때까지 표의 [확인]을 모두 막는다 — '확인 전'만 보는 표는 답이 오면 그 줄이 빠지고 같은 자리에 다음 글이 온다 */
+const CHK = busyFlag();
+const check = (app: App, i: Inc): Promise<void> => CHK.run(() => app.redraw(), async () => {
   try { await api("incidentCheck", { id: i.id, ver: i.ver }); toast("확인했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
   await reload(app);
-}
+});
 
 /** 확인한 글의 내용이나 중요도를 고쳤나 — 저장하면 확인이 풀린다(서버 board_notes.ts unchecks 와 같은 셈) */
 const unchecks = (r: Inc | null, f: { body: string; level: string }): boolean => !!r?.checked_at && (r.body !== f.body.trim() || r.level !== f.level);
