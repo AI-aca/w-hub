@@ -242,8 +242,8 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   for (const t of ["1교시", "10:00~12:00", "2교시", "13:00~15:00", "수업 합계", "240"]) await expect(per).toContainText(t, LOAD);
   // 손 계산: A반 대수 = 갑 3회(10시 × 3주) · 물리 = 을 3회
   const tea = page.getByTestId("tt-teachers");
-  await expect(tea.locator("tr").filter({ hasText: CLS[0] })).toContainText(`${T1} · 수업 3번`);
-  await expect(tea.locator("tr").filter({ hasText: CLS[0] })).toContainText(`${T2} · 수업 3번`);
+  await expect(tea.locator("tr").filter({ hasText: CLS[0] }).filter({ hasText: T1 }).locator("td").last()).toHaveText("3번");
+  await expect(tea.locator("tr").filter({ hasText: CLS[0] }).filter({ hasText: T2 }).locator("td").last()).toHaveText("3번");
   const wk = page.getByTestId("tt-weekkinds");
   await expect(wk).toContainText("보통 주 시간표 1주차 · 3주차");
   await expect(wk).toContainText("모의고사 보는 주 시간표 2주차");

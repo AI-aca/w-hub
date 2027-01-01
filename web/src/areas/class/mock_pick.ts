@@ -14,8 +14,8 @@ import { can } from "../../shell/app";
 import { dlabel, S } from "./state";
 import { weeklyDirty } from "./week_state";
 
-/** has = 이 과정 학생의 점수가 있음 · no = 이 학기 평가의 회차 번호(이 학기 평가에 안 들어가면 null) · own_date = 모의고사에 날짜가 없을 때 쓰던 날 · total_off = 모의고사 설정에서 '모의 종합 반영'을 끈 시험(평가에 안 듦) · late = 이 학기가 끝난 뒤 시험(이 학기 끝 날 · 들어갈 학기 이름, 아직 없으면 null) · early = 이 학기가 시작하기 전 시험(이 학기 시작 날 · 들어가는 학기 이름) */
-interface Mock { assessment_id: number; name: string; school_year: number; mock_round: number; on_date: string | null; mock_date: string | null; own_date: string | null; takers: number; has: boolean; no: number | null; total_off?: boolean; ver: number; rank_basis: string; late: { ends_on: string; next: string | null } | null; early?: { starts_on: string; next: string | null } | null }
+/** of = 지금 수강생 · took = 그 가운데 응시한 학생 · scored = 그 가운데 점수가 들어온 학생(서버가 아직 안 보내면 없음) · takers = 특강 밖까지 모든 응시자 · has = 이 과정 학생의 점수가 있음 · no = 이 학기 평가의 회차 번호(이 학기 평가에 안 들어가면 null) · own_date = 모의고사에 날짜가 없을 때 쓰던 날 · total_off = 모의고사 설정에서 '모의 종합 반영'을 끈 시험(평가에 안 듦) · late = 이 학기가 끝난 뒤 시험(이 학기 끝 날 · 들어갈 학기 이름, 아직 없으면 null) · early = 이 학기가 시작하기 전 시험(이 학기 시작 날 · 들어가는 학기 이름) */
+interface Mock { assessment_id: number; name: string; school_year: number; mock_round: number; on_date: string | null; mock_date: string | null; own_date: string | null; takers: number; of?: number; took?: number; scored?: number; has: boolean; no: number | null; total_off?: boolean; ver: number; rank_basis: string; late: { ends_on: string; next: string | null } | null; early?: { starts_on: string; next: string | null } | null }
 const M = { term: 0, at: 0, busy: false, saving: false, year: null as number | null, list: null as Mock[] | null, err: "" };
 const FRESH_MS = 10_000; // 모의고사에서 점수를 넣고 돌아오면 다시 읽는다
 
@@ -64,6 +64,11 @@ function inTerm(app: App, r: Mock): TemplateResult {
   return note(r.has ? "-" : "점수를 넣으면 들어갑니다");
 }
 
+/** 응시 칸: 수강생 몇 명 가운데 몇 명이 봤는지. 수강생이 없는 과정은 모든 응시자 */
+const tookText = (r: Mock): string => (r.of ? `${r.of}명 중 ${r.took}명` : `${r.takers}명`);
+/** 점수 칸: 본 수강생 몇 명 가운데 몇 명의 점수가 들어왔는지 */
+const scoredText = (r: Mock): string | TemplateResult => (r.of ? r.scored : r.has) ? (r.of ? `${r.took}명 중 ${r.scored}명` : "있음") : html`<span class="note">아직 없음</span>`;
+
 /** 학년도 모의고사 표 */
 export function mockPick(app: App): TemplateResult {
   if (M.term !== S.termId || (!M.busy && !M.saving && Date.now() - M.at > FRESH_MS)) void load(app);
@@ -73,9 +78,9 @@ export function mockPick(app: App): TemplateResult {
   const see = open && can(app, "scores_mock", "viewer"), ad = can(app, "scores_weekly", "admin");
   if (!M.list.length) return html`<div class="empty">${M.year != null ? `${M.year}학년도 ${EV} 가운데 이 과정 학생이 본 시험이 아직 없습니다. 모의고사 메뉴에서 시험을 만들면 여기에 보입니다.`
     : `이 과정이 몇 학년도인지 알 수 없어 ${EV}를 찾지 못했습니다. 실전특강 설정에서 과정의 학년도를 고르면 그 학년도의 ${EV}가 보입니다.`}</div>`;
-  return html`<div class="tbox" style="overflow:auto"><table class="t" aria-label="평가에 드는 모의고사 표"><thead><tr><th>모의고사 회차</th><th>시험 이름</th><th>시험 날</th><th>응시</th><th>점수</th><th>이 학기 평가</th><th>석차 기준</th></tr></thead>
+  return html`<div class="tbox" style="overflow:auto"><table class="t" aria-label="평가에 드는 모의고사 표"><thead><tr><th>모의고사 회차</th><th>시험 이름</th><th>시험 날</th><th title="수강생 가운데 이 시험을 본 학생">응시</th><th title="시험을 본 수강생 가운데 점수가 들어온 학생">점수 들어옴</th><th>이 학기 평가</th><th>석차 기준</th></tr></thead>
     <tbody>${M.list.map((r) => html`<tr><td class="nw">${no(r)}</td><td>${see ? html`<a href=${href(app.ws, "mock", String(r.assessment_id), "total")} title="모의고사 종합성적으로 갑니다">${r.name}</a>` : r.name}</td>
-      <td class="nw">${r.on_date ? nw(dlabel(r.on_date)) : "-"}</td><td>${r.takers}명</td><td>${r.has ? "있음" : html`<span class="note">아직 없음</span>`}</td><td>${inTerm(app, r)}</td>
+      <td class="nw">${r.on_date ? nw(dlabel(r.on_date)) : "-"}</td><td class="nw">${tookText(r)}</td><td class="nw">${scoredText(r)}</td><td>${inTerm(app, r)}</td>
       <td>${r.total_off ? html`<span class="note">-</span>` : ad ? html`<select class="sel" style="min-width:120px;text-align:center;text-align-last:center" aria-label=${`${no(r)} 석차 기준`} ?disabled=${M.saving} @change=${(e: Event) => void basis(app, r, e.target as HTMLSelectElement)}>
         <option value="course" .selected=${live(r.rank_basis === "course")}>특강 수강생</option><option value="all" .selected=${live(r.rank_basis === "all")}>응시자 전체</option></select>` : r.rank_basis === "all" ? "응시자 전체" : "특강 수강생"}</td></tr>`)}</tbody></table></div>
     <p class="note">${M.year != null ? `${M.year}학년도 ${EV} 가운데 이 과정 학생이 본 시험과 아직 아무도 점수가 없는 시험입니다. ` : ""}이 학기 기간에 봤고 이 과정 학생의 점수가 한 명이라도 있으면 평가 · 학생 리포트에 저절로 들어갑니다. 모의고사 설정에서 모의 종합 반영을 끈 시험은 평가에 들어가지 않습니다.</p>`;
