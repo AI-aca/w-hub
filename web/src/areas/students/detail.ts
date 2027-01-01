@@ -84,15 +84,15 @@ export function detailMain(app: App): TemplateResult {
       ? trackCard(d.tracks, years, yr, {
         studentId: s.id, admin: can(app, "students", "admin"), reg: admRegOk(app, s.center_id), busy: S.trackBusy, me: app.me.user,
         setBusy: (b) => { S.trackBusy = b; app.redraw(); },
-        done: (t) => { d.tracks = t; void loadList(app); void loadDetail(app, s.id); },
+        done: (t) => { d.tracks = t; void loadList(app); void again(app, s.id); },
         // 입시 관리 켜고 끄기(admProfileSave): 입시 입력 권한 + 입시 영역 열림 + 이 학생 센터가 내 입시 센터 범위(서버 areaOpen·inCenters, 3차 점검 A-1)
-        admEdit: admOpen(app) && admInfoOk(app, s), reload: () => { void loadList(app); void loadDetail(app, s.id); },
+        admEdit: admOpen(app) && admInfoOk(app, s), reload: () => { void loadList(app); void again(app, s.id); },
         work: S.pick === "record" || app.route.q.w === "record" ? "record" : "manage",
         entryYear: s.entry_year,
         classGo: menus.has("class") && can(app, "class", "editor") ? href(app.ws, "class", "0", "roster") : undefined,
         archived: s.status === "archived",
       })
-      : html`${d.adm_regs ? foreignRegCard(app, s, d.adm_regs, { busy: S.trackBusy, setBusy: (b) => { S.trackBusy = b; app.redraw(); }, reload: () => { void loadList(app); void loadDetail(app, s.id); } }) : nothing}${yearsCard(years)}`;
+      : html`${d.adm_regs ? foreignRegCard(app, s, d.adm_regs, { busy: S.trackBusy, setBusy: (b) => { S.trackBusy = b; app.redraw(); }, reload: () => { void loadList(app); void again(app, s.id); } }) : nothing}${yearsCard(years)}`;
     // 넓은 화면은 학생 정보 | 구분 두 칸(총괄 판정 msg_b45fa9211ba9 — 오른쪽 절반이 비던 것), 1099 아래는 학생 정보가 먼저 위(390 첫 화면 — 둘러보기 S5)
     body = html`<div class="duo"><div class="duo-col s6">${infoCard(app, s)}</div><div class="duo-col s6">${tracks}</div></div>`;
   }
@@ -170,6 +170,8 @@ async function archive(app: App, s: Student, archived: boolean): Promise<void> {
       <button class="btn pri" ?disabled=${busy} @click=${async () => { busy = true; redraw(); const ok = await runArchive(app, s, true, act.length > 0 && leave, () => { busy = false; }); busy = false; if (ok) close(); else redraw(); }}>${busy ? "빼는 중…" : "명단에서 빼기"}</button></div>`, { leave: savingLeave(() => busy), lock: () => busy });
 }
 
+/** 저장 답이 온 뒤 그 학생을 다시 읽는다. 기다리는 사이 다른 학생으로 옮겼으면 읽지 않는다 — 읽으면 지금 학생의 화면과 [정보 고치기]에 쓰던 글이 바뀐다(다시 열 때 새로 받음) */
+const again = async (app: App, id: string): Promise<void> => { if (S.detailId === id) await loadDetail(app, id); };
 /** sent = 서버 응답을 받은 때 — 창의 바쁨을 끈다(뒤의 목록·상세 다시 읽기는 저장 중이 아님) */
 async function runArchive(app: App, s: Student, archived: boolean, leave: boolean, sent?: () => void): Promise<boolean> {
   try {
@@ -178,7 +180,7 @@ async function runArchive(app: App, s: Student, archived: boolean, leave: boolea
     const more = [r.links_closed ? `학생 자소서 링크 ${r.links_closed}개를 닫았습니다.` : "", r.left_classes ? `실전특강 반 ${r.left_classes}곳에서 뺐습니다.` : ""].filter(Boolean).join(" ");
     toast(`${archived ? "명단에서 뺐습니다." : "명단에 다시 넣었습니다."}${more ? ` ${more}` : ""}`, "ok");
     await loadList(app);
-    await loadDetail(app, s.id);
+    await again(app, s.id);
     return true;
   } catch (e) { sent?.(); toast(errMsg(e), "bad"); return false; }
 }

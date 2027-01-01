@@ -33,7 +33,7 @@ const sameNo = (app: App, s: Student): string =>
 
 /** [학생 정보] 탭의 정보 카드(읽는 모양) + [정보 고치기](입력 권한) */
 export function infoCard(app: App, s: Student): TemplateResult {
-  if (reopenFor?.id === s.id && !editing) { const f = reopenFor.form; reopenFor = null; queueMicrotask(() => openEdit(app, f)); }
+  if (reopenFor?.id === s.id && !S.editing) { const f = reopenFor.form; reopenFor = null; queueMicrotask(() => openEdit(app, f)); }
   const cn = cnOf(app);
   const v = (x: unknown) => (String(x ?? "").trim() ? String(x) : html`<span class="note">-</span>`);
   return html`<div class="card stu-card" data-testid="stu-info"><div class="ch"><h3>학생 정보</h3></div>
@@ -49,8 +49,6 @@ export function infoCard(app: App, s: Student): TemplateResult {
     <div class="note" style="margin-top:var(--sp-3)" data-testid="stu-last">마지막 수정 ${dt(ymdhm(s.updated_at))} · ${who(app, s.updated_by, s.updated_by_name)}</div></div></div>`;
 }
 
-/** 지금 [정보 고치기] 창이 열린 학생(닫히면 ""). 저장 응답이 왔을 때 그 창이 아직 열려 있는지로 알림 자리를 가른다(#185·#186 검수 M1) */
-let editing = "";
 /** 늦게 실패한 저장의 [다시 열기]: 그 학생 화면을 열면 [정보 고치기] 창을 보낸 칸 그대로 다시 연다(쓴 글을 잃지 않게) */
 let reopenFor: { id: string; form: Partial<Student> } | null = null;
 
@@ -70,7 +68,7 @@ const pathNow = () => { const r = parseRoute(); return `${r.ws}/${r.menu}/${r.pa
 /** 학생 화면을 열지 않고 창만(shell/studentreg.ts studentEdit): 그 학생의 지금 값을 받아 연다.
  *  고치기 창은 한 번에 하나. 받는 동안 경로가 바뀌었거나 다시 눌렀으면 받은 값을 버린다(새 화면·다른 창 위에 뜨지 않게, 검수 3) */
 async function editStudent(app: App, id: string, start: Partial<Student> = {}, o: StudentEditOpt = {}): Promise<boolean> {
-  if (editing) return false;
+  if (S.editing) return false;
   const my = ++asking, at = pathNow();
   // 학생 화면이 지금 그 학생을 보이고 있을 때만 받아 둔 값을 쓴다(다른 메뉴로 옮긴 뒤 남은 S.detail 은 옛 값일 수 있어 새로 받음 — #199 검수 '확인 못 한 것')
   const r = parseRoute(), shown = !!stuTabOf(r) && r.parts[0] === id;
@@ -82,7 +80,7 @@ async function editStudent(app: App, id: string, start: Partial<Student> = {}, o
       if (my === asking) { if (o.fail) o.fail(errMsg(e)); else toast(`학생 정보를 받지 못했습니다: ${errMsg(e)}`, "bad"); }
       return false;
     }
-    if (my !== asking || pathNow() !== at || editing) return false;
+    if (my !== asking || pathNow() !== at || S.editing) return false;
   }
   if (o.ready && !o.ready()) return false;
   openEditOf(app, d, start, !here, o.closed);
@@ -95,12 +93,12 @@ function openEditOf(app: App, d: Detail, start: Partial<Student>, out: boolean, 
   const id = d.student.id;
   cur = d; alone = out;
   Object.assign(S, { form: { ...d.student, ...start }, conflict: null, saveBusy: false });
-  editing = id;
+  S.editing = id;
   const dirty = () => cur?.student.id === id && changed(S.form, cur.student).length > 0;
   // 저장 응답을 기다리는 동안 닫거나 옮기면: 저장은 끝까지 가고, 결과는 학생 이름을 넣은 알림으로만(M1)
   //   409 로 거절된 뒤 최신 학생을 받는 동안(conflictWait)은 저장 중이 아니다 — 닫으면 고친 것이 없어지므로 '고친 내용이 저장되지 않았습니다'로 묻는다
   const saving = () => S.saveBusy && conflictWait !== id;
-  const leave = (how: "close" | "move") => (saving() && editing === id
+  const leave = (how: "close" | "move") => (saving() && S.editing === id
     ? { msg: `저장하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 저장은 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null);
   openDialog("학생 정보 고치기", (close, redraw, cancel) => {
     const go = async () => { if (await saveEdit(app, redraw)) close(); };
@@ -109,7 +107,7 @@ function openEditOf(app: App, d: Detail, start: Partial<Student>, out: boolean, 
       <div class="df"><button class="btn" ?disabled=${saving()} @click=${cancel}>취소</button>
         <button class="btn pri" ?disabled=${S.saveBusy || !!S.conflict} @click=${() => void go()}>${saving() ? "저장 중…" : "저장"}</button></div>`;
   }, { dirty, leave, onClose: () => {
-    if (editing === id) editing = "";
+    if (S.editing === id) S.editing = "";
     if (cur?.student.id === id) Object.assign(S, { form: { ...cur.student }, conflict: null });
     closed?.();
   } });
@@ -123,7 +121,7 @@ async function saveEdit(app: App, redraw: () => void): Promise<boolean> {
   const base = d.student, id = base.id, name = base.name, sent = { ...S.form };
   const mine = changed(sent, base);
   if (!mine.length) return true; // 고친 칸이 없으면 보내지 않고 닫음
-  const here = () => editing === id;
+  const here = () => S.editing === id;
   S.saveBusy = true; redraw();
   try {
     const r = await api<{ id: string; ver: number }>("studentSave", { ...sent, id, ver: base.ver });
@@ -144,7 +142,7 @@ async function saveEdit(app: App, redraw: () => void): Promise<boolean> {
     else toast(`저장하지 못했습니다: ${errMsg(e)}`, "bad"); // 창 안 오류 줄에도 나옴(dialogError). 고친 칸은 그대로
     return false;
   } finally {
-    if (here() || !editing) S.saveBusy = false; // 다른 학생 창이 열려 저장 중이면 그 창의 표시는 건드리지 않음
+    if (here() || !S.editing) S.saveBusy = false; // 다른 학생 창이 열려 저장 중이면 그 창의 표시는 건드리지 않음
     redraw(); app.redraw();
   }
 }
@@ -177,7 +175,7 @@ async function openConflict(id: string, msg: string, redraw: () => void): Promis
   conflictMsg = msg; conflictWait = id; redraw();
   try {
     const d = await api<Detail>("studentGet", { id });
-    if (cur?.student.id !== id || editing !== id) return; // 받는 사이 창을 닫았음
+    if (cur?.student.id !== id || S.editing !== id) return; // 받는 사이 창을 닫았음
     S.conflict = d.student;
   } catch (e) { toast(errMsg(e), "bad"); } finally { conflictWait = ""; }
 }
