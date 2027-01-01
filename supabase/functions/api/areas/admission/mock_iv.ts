@@ -16,7 +16,7 @@
 //   - 날짜·칸 동시 수정은 ver(다르면 409). 확인 필요 5가지·숨긴 학생 '이름 + 숨김'(E-18)은 보기에서 서버가 만들어 보낸다.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
@@ -163,23 +163,21 @@ export default [
     run: async ({ tx, ws, me, body: b }) => {
       trackOfWs(ws);
       const v = dayIn(b);
-      if (b.id == null || b.id === "") {
-        // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 날짜가 있으면 또 만들지 않고 그 날짜를 알려 준다
-        const rs = await resendOf(tx, ws, "admMockDaySave", b.client_key, me.email);
-        if (rs.had) {
-          const [o] = await tx`select id::int as id, ver from admission.mock_interview_days where id = ${Number(rs.had)} and workspace_id = ${ws}`;
-          if (o) return { ok: true, id: o.id, ver: o.ver, again: true };
-          // 그사이 지워졌으면 404 로 막지 않고 새로 만든다 — keep 이 열쇠를 새 번호로 덮는다(#168 확인 검수 N5)
-        }
+      // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 날짜가 있으면 또 만들지 않고 그 날짜를 알려 준다. 답을 못 받고 값을 고쳐 보냈으면(fix) 그 날짜를 아래 고치기 길로 고친다
+      const rs = b.id == null || b.id === "" ? await resendOf(tx, ws, "admMockDaySave", b.client_key, me.email, b.was_keys) : null;
+      const [sent] = rs?.had ? await tx`select id::int as id, ver from admission.mock_interview_days where id = ${Number(rs.had)} and workspace_id = ${ws} for update` : [];
+      if (rs && sent && !rs.fix) return { ok: true, id: sent.id, ver: sent.ver, again: true };
+      if (rs && sent) sameAsSent(sent.ver, rs);
+      if (rs && !sent) { // 앞서 만든 날짜가 그사이 지워졌으면 404 로 막지 않고 새로 만든다 — keep 이 열쇠를 새 번호로 덮는다(#168 확인 검수 N5)
         const [r] = await tx`insert into admission.mock_interview_days (workspace_id, school_year, kind, day_date, category, start_time, end_time, slot_minutes, breaks, interviewers, created_by, updated_by)
           values (${ws}, ${v.school_year}, ${kindIn(ws, b.kind)}, ${v.day_date}, ${v.category}, ${v.start_time}, ${v.end_time}, ${v.slot_minutes}, ${v.breaks}, ${v.interviewers}, ${me.email}, ${me.email})
           returning id::int as id, ver`;
-        await rs.keep(r.id as number);
+        await rs.keep(r.id as number, r.ver as number);
         await log(tx, me.email, "모의면접 날짜 만들기", { id: r.id, school_year: v.school_year, kind: kindIn(ws, b.kind), day_date: v.day_date }, ws, AREA);
         return { ok: true, id: r.id, ver: r.ver };
       }
-      const d = await dayOf(tx, ws, b.id, "update");
-      sameVer(d.ver, b.ver);
+      const d = await dayOf(tx, ws, sent ? sent.id : b.id, "update");
+      if (!sent) sameVer(d.ver, b.ver);
       if (d.school_year !== v.school_year) fail("날짜의 입시 학년도는 바꿀 수 없습니다. 새 날짜를 만드세요.");
       if ("kind" in b && kindIn(ws, b.kind) !== d.kind) fail("날짜의 구분(영재학교·과학고)은 바꿀 수 없습니다. 새 날짜를 만드세요.");
       const times = new Set(slotTimes(v)), brk = new Set(v.breaks), who = new Set(v.interviewers);
@@ -189,6 +187,7 @@ export default [
       const [r] = await tx`update admission.mock_interview_days set day_date = ${v.day_date}, category = ${v.category}, start_time = ${v.start_time}, end_time = ${v.end_time},
           slot_minutes = ${v.slot_minutes}, breaks = ${v.breaks}, interviewers = ${v.interviewers}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
         where id = ${d.id} returning ver`;
+      await rs?.keep(d.id as number, r.ver as number);
       await log(tx, me.email, "모의면접 날짜 고치기", { id: d.id, day_date: v.day_date }, ws, AREA);
       return { ok: true, id: d.id, ver: r.ver };
     },
