@@ -178,3 +178,11 @@ test("함께 보는 분의 이름은 시험을 바꾸면 곧바로 사라지고,
   const h = await late(p, "mockRev"); await h.got; await p.getByLabel("시험", { exact: true }).selectOption(String(S.e2)); await expect(cell(p, "가상나")).toBeVisible(LOAD);
   await expect.soft(chip).toHaveCount(0, { timeout: 500 }); h.open(); await h.done; await p.waitForTimeout(500); await expect(chip).toHaveCount(0, { timeout: 500 });
 });
+
+test("성적 추이: 10초 확인의 답이 학년도를 바꾼 뒤에 와도 고른 학년도 그대로이고, '바뀌었다'고 하지 않음", async ({ page: p, request: rq }) => {
+  await call(rq, "mockCreate", { school_year: 2045, round: 1, title: "가상 앞 학년도" });
+  await openAs(p, ME, `/#/weiz/mock/${S.e}/trend`, 60_000); const y = p.getByLabel("학년도", { exact: true }); await expect(y).toHaveValue("2046", LOAD);
+  const h = await late(p, "mockList"); await h.got; await y.selectOption("2045"); await p.waitForTimeout(1000);
+  const asked: number[] = []; p.on("request", (r) => { const b = r.url() === API ? r.postDataJSON() as J | null : null; if (b?.action === "mockTrend") asked.push(Number(b.school_year)); });
+  h.open(); await h.done; await p.waitForTimeout(1000); expect.soft(asked, "앞 학년도를 다시 부르지 않음").toEqual([]); await expect(y).toHaveValue("2045"); await expect(p.getByRole("button", { name: /다시 불러오기/ })).toHaveCount(0);
+});
