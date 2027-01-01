@@ -202,7 +202,7 @@ async function printLetters(app: App, who0: (Enr | null)[]): Promise<void> {
   if (miss.length && !await ask("빈 칸이 있는 안내장", `아직 넣지 않은 칸이 있습니다: ${miss.join(", ")}. 그대로 인쇄하면 이 칸은 종이에 나오지 않습니다.`, "그대로 인쇄")) return;
   const course = S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? "";
   const meta = (r: Enr | null): PaperMeta => ({ ws: app.ws, org: wsName(app), title: `${course} 안내`, info: r ? `${r.name} 학생 학부모님께 · ${r.class_id ? classText(r) : ""}` : `${L.cls ? className(L.cls) : "모든 반"} 공용`, center: r?.center_id ?? undefined });
-  if (who.length > 1) toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르면 학생마다 한 쪽씩 이어서 저장됩니다.");
+  if (who.length > 1) toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르면 학생마다 새 쪽에서 시작해 한 파일로 저장됩니다.");
   void printPapers(() => html`${who.map((r) => paperSheet(meta(r), letterBody(app, r, true), { page: 1, pages: 1, cls: "flow lt-page" }))}`, undefined, `${course} ${L.cls ? className(L.cls) : "통합"} 안내장`);
 }
 
