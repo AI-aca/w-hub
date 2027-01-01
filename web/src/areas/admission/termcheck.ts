@@ -2,15 +2,16 @@
 // 가리는 식은 서버와 한 파일(supabase/functions/api/lib/admission_terms.ts). 이미 올린 파일은 서버가(admDiagStart check), 올리려는 PDF 는 여기서 글자를 읽어 가린다.
 import { html } from "lit-html";
 import { shortTerms } from "../../../../supabase/functions/api/lib/admission_terms";
+import { Tables } from "../../shared/ui/pdf_view";
 import { openChoice } from "../../shared/ui/ui";
 import { type Stage, TERM_UP } from "./state";
 
 /** 올리려는 PDF 의 글자. 스캔본·깨진 파일은 ""(알 수 없음 → 알리지 않고 그대로 진행) */
 async function pdfText(file: File): Promise<string> {
   try {
-    const [pdfjs, worker] = await Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
+    const [pdfjs, worker] = await Promise.all([import("pdfjs-dist/legacy/build/pdf.mjs"), import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url")]);
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-    const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+    const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), BinaryDataFactory: Tables });
     try {
       const doc = await task.promise, out: string[] = [];
       for (let i = 1; i <= doc.numPages; i++) out.push((await (await doc.getPage(i)).getTextContent()).items.map((x) => ("str" in x ? x.str : "")).join(" "));

@@ -6,8 +6,9 @@
 //   부르는 쪽(ai_hwpx.ts)은 같은 쪽 그림을 모아 자른 뒤 release() 한다. pdf.js(Apache-2.0) 고지: web/public/third-party-licenses.txt.
 //   renderPdf(총괄 결정 2): 시작 창(ai_start.ts)이 고른 PDF 를 쪽마다 그려 쪽 그림(JPEG)으로 만든다 — 그 뒤는 사진과 같은 길(① 방향 · 회전 보정 · ② 쪽마다 읽기 · 실패한 쪽만 다시).
 //     한 쪽씩 그리고 JPEG 로 바꾼 뒤 Canvas 를 바로 놓아준다(60쪽이어도 Canvas 는 한 장).
-import * as pdfjs from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import { Tables } from "../../shared/ui/pdf_view";
 import { type Cropped, cropFrom, MAIN_PX, PAGE_PX, type PageImages, pageImages } from "./ai_image";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -20,7 +21,7 @@ export function pdfCropper() {
   const docs = new Map<string, Doc>();
   let cur: { k: string; c: Promise<HTMLCanvasElement>; page: Page | null } | null = null;
   const docOf = (url: string) => {
-    if (!docs.has(url)) docs.set(url, pdfjs.getDocument({ url }));
+    if (!docs.has(url)) docs.set(url, pdfjs.getDocument({ url, BinaryDataFactory: Tables }));
     return docs.get(url)!.promise;
   };
   /** 지금 쪽을 놓아줌(Canvas 크기 0 → 브라우저가 메모리를 바로 돌려받음, pdf.js 쪽 자원 정리) */
@@ -81,7 +82,7 @@ async function drawPage(doc: Awaited<Doc["promise"]>, no: number): Promise<PageI
  *  한 쪽을 그리지 못하면 그 쪽만 건너뛰고 onFail(쪽 번호)로 알린 뒤 다음 쪽을 그린다(검수 Rv286 2차 4 — 앞 쪽만 남고 어느 쪽이 빠졌는지 모르던 것) */
 export async function renderPdf(data: ArrayBuffer, onCount: (n: number) => void, onPage: (no: number, img: PageImages) => boolean | Promise<boolean>,
   onFail: (no: number) => void = () => {}): Promise<void> {
-  const task = pdfjs.getDocument({ data });
+  const task = pdfjs.getDocument({ data, BinaryDataFactory: Tables });
   let doc: Awaited<Doc["promise"]>;
   try { doc = await task.promise; } catch {
     void task.destroy();
