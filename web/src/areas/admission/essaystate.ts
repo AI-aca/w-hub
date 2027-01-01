@@ -273,6 +273,7 @@ function watch(app: App, kind: AiKind, key: string, id: string): void {
     if (E.jobs[jk]) E.jobs[jk].msg = j.message;
     if (["queued", "running"].includes(j.status)) { app.redraw(); return true; }
     delete E.jobs[jk];
+    if (E.loadingTid && E.loadingTid !== tid) return false; // 다른 학생을 불러오는 중: 여기서 부르면 그 학생의 답이 버려진다
     if (j.status === "done") { toast("AI 결과를 받았습니다.", "ok"); await load(app, tid); } else { toast(j.error || "AI 결과를 받지 못했습니다.", "bad"); app.redraw(); }
     return false;
   });
