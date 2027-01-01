@@ -95,8 +95,8 @@ test("화면이 까닭 대신 제 글로 알린 것(saidAs): 그 저장이 되�
   await tell(up(false), "이미 등록된 시험입니다."); await k.ok(up(true)); expect(k.left(), "확인하고 다시 올림").toEqual([]);
   // 같은 까닭으로 둘이 함께 안 됐으면 어느 것의 글인지 모른다: 둘 다 되어야 거둔다
   n.refuseSave(move(7, "up", 6), NO, false); await tell(move(8, "up", 7), MOVED);
-  await k.ok(move(7, "up", 6)); expect(k.left()).toEqual([MOVED]);
-  await k.ok(move(8, "up", 7)); expect(k.left()).toEqual([]);
+  await k.ok(move(8, "up", 7)); expect(k.left()).toEqual([MOVED]);
+  await k.ok(move(7, "up", 6)); expect(k.left()).toEqual([]);
 });
 test("단추가 달린 알림 · 꼭 볼 알림 · 커서가 든 알림은 저장이 되어도 둠", async () => {
   const k = kit();
