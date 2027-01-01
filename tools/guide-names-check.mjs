@@ -21,6 +21,7 @@ const LEFT = /^web\/src\/(?:areas\/\w+\/view|areas\/admission\/tabs|areas\/score
 /** 코드가 이어 붙여 만드는 이름: 이름 → [만드는 파일, 그 파일에 있어야 하는 글자] */
 const MADE = {
   "← 모의고사 목록": ["web/src/areas/students/stutabs.ts", '← ${name} 목록`'],
+  "← 내신 목록": ["web/src/areas/students/stutabs.ts", '← ${name} 목록`'],
   "생기부로 만든 질문": ["web/src/areas/admission/iqview.ts", "${josa(IQ_KO[x], \"으로\")} 만든 질문"],
   "자소서로 만든 질문": ["web/src/areas/admission/iqview.ts", "${josa(IQ_KO[x], \"으로\")} 만든 질문"],
   "1학기 중간": ["web/src/shell/naesin.ts", "${s}학기 ${p}"],

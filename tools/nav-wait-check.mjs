@@ -21,8 +21,6 @@ const LEAVE = {
   "main.ts dropStale": "권한이 바뀌어 받아 둔 자료를 버리는 일: 쓰던 글 · 보내는 저장이 없을 때까지 기다린 뒤에만 한다",
   "main.ts logout": "로그아웃: 어느 화면에서든 끝내야 한다",
   "areas/diag/sessions.ts thisPc": "로그아웃하고 응시 화면으로 바꾸는 단추: 로그인이 이미 끝나 어느 화면에도 남을 수 없다",
-  "areas/admission/materials.ts open": "파일 받기 · 새 창이 막혔을 때의 파일 열기: 사이트 안의 화면 옮김이 아니다",
-  "areas/admission/stumore.ts view": "새 창이 막혔을 때의 파일 열기: 사이트 안의 화면 옮김이 아니다",
 };
 /** 사람이 답한 물음: 그 답(단추)을 누른 직후라 다른 화면에 있을 수 없다 */
 const ASKED = /^(ask|choose|conflictAsk)\(/;
