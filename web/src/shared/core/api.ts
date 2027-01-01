@@ -66,10 +66,10 @@ export function api<T = Record<string, unknown>>(action: string, body: Record<st
 async function send<T>(action: string, body: Record<string, unknown>, key: string): Promise<T> {
   // 그만두기([그만두기], net.ts) 또는 60초 시간 넘김으로 끊는다
   const stop = new AbortController();
-  const net = begin(() => stop.abort(), action, false, key);
+  const net = begin(() => stop.abort(), action, false, key), at = performance.now();
   try {
     const r = await call<T>(action, body, stop);
-    done(net, notSaved(r as Record<string, unknown>), lookedUp(r as Record<string, unknown>));
+    done(net, notSaved(r as Record<string, unknown>), lookedUp(r as Record<string, unknown>), { id: key, at });
     return r;
   } catch (e) {
     fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "", e instanceof ApiError ? e.status : 0, e instanceof ApiError && e.sent);

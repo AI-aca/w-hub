@@ -202,6 +202,8 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_manual_resend_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q diag_create_resend_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_prompt_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_papers_test.ts)

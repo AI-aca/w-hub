@@ -1,21 +1,22 @@
 // 온라인 진단 › 시험지 복사 창(대조서 S-17 — 원본 COPY EXAM 의 새 이름·구분·학년·시간 + '문항 복사'·'학생 기록 복사').
 //   구분(A/B)은 만든 뒤 바꿀 수 없어(S-16) 다른 구분이 필요하면 여기서 고른다. 학생 기록 복사는 관리 권한만 보인다.
-// 서버: bankPaperCopy(다시 보내기 열쇠 — 같은 칸으로 두 번 눌러도 한 번만 만든다).
+// 서버: bankPaperCopy(다시 보내기 열쇠 — 같은 칸으로 두 번 눌러도 한 번만 만든다. 답을 못 받은 뒤 이름·구분·학년·시간을 고쳐 보내면 앞서 만든 복사본을 고친다).
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api } from "../../../shared/core/api";
-import { sendKeys } from "../../../shared/core/resend";
+import { api, ApiError } from "../../../shared/core/api";
+import { lostKeys, sendKeys } from "../../../shared/core/resend";
 import { busyFlag, errMsg, openDialog, savingLeave, toast } from "../../../shared/ui/ui";
+import { refused } from "../../../shared/ui/save_state";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
-import { NO_TIME, type Paper, pickPaper, setPapers } from "./state";
+import { loadPapers, NO_TIME, type Paper, pickPaper, setPapers } from "./state";
 
 const KEYS = sendKeys();
 
 export function copyDialog(app: App, p: Paper, onDone: () => void = () => {}): void {
   const admin = can(app, "bank", "admin") && can(app, "scores_diag", "admin"); // 학생 기록 복사 = 문제은행 관리 + 성적·온라인 진단 관리(서버 bankPaperCopy 와 같음)
   const f = { name: `${p.name} (복사본)`.slice(0, 80), classification: p.classification, target_grade: p.target_grade, time_limit_min: String(p.time_limit_min), questions: true, records: false };
-  const sv = busyFlag();
+  const sv = busyFlag(), keys = lostKeys(KEYS);
   let err = "";
   openDialog("시험지 복사", (close, redraw) => {
     const go = async () => {
@@ -24,15 +25,15 @@ export function copyDialog(app: App, p: Paper, onDone: () => void = () => {}): v
       const body = { values: { name: f.name.trim(), classification: f.classification, target_grade: f.target_grade.trim(), time_limit_min: Number(f.time_limit_min) }, questions: f.questions, records: f.records };
       const k = ["copy", p.id, p.ver, body];
       try {
-        const r = await sv.run(redraw, async () => api<{ id: number; rows: Paper[]; records?: number }>("bankPaperCopy", { id: p.id, client_key: KEYS.of(k), ...body }));
+        const r = await sv.run(redraw, async () => api<{ id: number; rows: Paper[]; records?: number }>("bankPaperCopy", { id: p.id, ...keys.of(k), ...body }));
         if (!r) return;
-        KEYS.done(k);
+        keys.done(k);
         setPapers(r.rows);
         toast(`복사본을 만들었습니다.${f.records ? ` 응시 기록 ${r.records ?? 0}건도 복사했습니다.` : ""}`, "ok");
         pickPaper(app, r.id);
         close();
         onDone();
-      } catch (e) { err = errMsg(e); redraw(); }
+      } catch (e) { err = errMsg(e); keys.lost(k, refused(e)); if (e instanceof ApiError && e.sent) void loadPapers(app); redraw(); } // 앞서 만든 복사본이 있어 막혔으면 창 뒤 목록도 새로
     };
     return html`<div class="db"><div class="form" data-testid="diag-copy">
       <label class="fld full"><span>새 시험지 이름</span><input data-testid="diag-copy-name" data-max="80" .value=${live(f.name)}
