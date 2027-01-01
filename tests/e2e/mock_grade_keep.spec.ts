@@ -104,6 +104,6 @@ test("다른 분이 바꾼 학년을 본 뒤에 펼쳐 고르거나, 내가 막 
   await call(rq, "mockTakerAdd", { id: S.e, student_ids: NAMES.map((n) => S.ids[n]) });
   await openAs(p, ME, `/#/weiz/mock/${S.e}/input`, 60_000); const c = gr(p, "가상나"), d = p.locator("dialog[open]"); await expect(c).toBeVisible(LOAD);
   await c.focus(); await c.dispatchEvent("mousedown"); await theirs(p, rq, "가상나", "중2"); await c.dispatchEvent("mousedown"); await c.selectOption("중3"); await expect.poll(async () => (await grades(rq)).가상나, LOAD).toBe("중3");
-  const h = await hold(p); await c.dispatchEvent("mousedown"); await c.selectOption("중1"); await h.got; await c.dispatchEvent("mousedown"); h.open(); await p.waitForTimeout(1500); await c.selectOption("초6"); // 답이 오기 전에 다시 펼침
+  const h = await hold(p); await c.dispatchEvent("mousedown"); await c.selectOption("중1"); await h.got; await expect(c).toHaveValue("중1"); await c.dispatchEvent("mousedown"); h.open(); await p.waitForTimeout(1500); await c.selectOption("초6"); // 답이 오기 전에 다시 펼침
   await expect.poll(async () => (await grades(rq)).가상나, LOAD).toBe("초6"); await expect(d).toHaveCount(0); await expect(c).toHaveValue("초6");
 });

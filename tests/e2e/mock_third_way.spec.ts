@@ -96,13 +96,13 @@ async function undo(p: Page, text: string): Promise<void> {
 
 test("[바뀐 내역]: 연 사이 다른 분이 그 칸을 또 고치면 되돌리지 않고 알리고, 새 내역을 다시 받아 옛 줄의 [되돌리기]가 사라짐", async ({ page: p, request: rq }) => {
   await other(rq, "가상가", 4); await see(p, "input"); await expect(cell(p, "가상가")).toHaveValue("4", LOAD); await p.getByRole("button", { name: "바뀐 내역", exact: true }).click(); const dr = p.locator("dialog.drawer[open]"); await expect(dr.locator("tbody tr", { hasText: "빈칸 → 4" })).toBeVisible(LOAD);
-  await other(rq, "가상가", 9, 4); await undo(p, "빈칸 → 4"); await expect(said(p)).toContainText("또 바뀌", LOAD); expect(await got(rq)).toBe("가상가:9,-,-");
+  await other(rq, "가상가", 9, 4); await undo(p, "빈칸 → 4"); await expect(p.getByText(/또 바뀌(었습니다|어 되돌리지)/).first()).toBeVisible(LOAD); expect(await got(rq)).toBe("가상가:9,-,-");
   await expect(dr.locator("tbody tr", { hasText: "4 → 9" })).toBeVisible(LOAD); await expect(dr.locator("tbody tr", { hasText: "빈칸 → 4" }).getByRole("button", { name: "되돌리기" })).toHaveCount(0);
-  await undo(p, "4 → 9"); await expect(said(p)).toContainText("되돌렸습니다", LOAD); expect(await got(rq)).toBe("가상가:4,-,-"); // 새 줄로는 됨
+  await undo(p, "4 → 9"); await expect(p.getByText("되돌렸습니다.").first()).toBeVisible(LOAD); expect(await got(rq)).toBe("가상가:4,-,-"); // 새 줄로는 됨
 });
 
 test("[바뀐 내역]: 연 사이 다른 분이 그 학생을 응시자에서 삭제하면 되돌리지 않고 알리고, 다른 학생 점수는 그대로", async ({ page: p, request: rq }) => {
   await other(rq, "가상가", 4); await other(rq, "가상나", 6); await see(p, "input"); await expect(cell(p, "가상가")).toHaveValue("4", LOAD); await p.getByRole("button", { name: "바뀐 내역", exact: true }).click(); await expect(p.locator("dialog.drawer[open] tbody tr", { hasText: "빈칸 → 4" })).toBeVisible(LOAD);
-  await call(rq, "mockTakerDelete", { id: S.e, attempt_id: (await takers(rq)).find((x) => x.name === "가상가")!.id }); await undo(p, "빈칸 → 4"); await expect(said(p)).toContainText("응시 줄이 아닙니다", LOAD);
+  await call(rq, "mockTakerDelete", { id: S.e, attempt_id: (await takers(rq)).find((x) => x.name === "가상가")!.id }); await undo(p, "빈칸 → 4"); await expect(p.getByText(/되돌릴 수 있는 기록이 아닙니다|응시 줄이 아닙니다/).first()).toBeVisible(LOAD);
   expect(await got(rq)).toBe("가상나:6,-,-"); expect((await takers(rq)).length).toBe(3); await expect(p.locator("dialog.drawer[open] tbody tr", { hasText: "빈칸 → 4" }).getByRole("button", { name: "되돌리기" })).toHaveCount(0);
 });

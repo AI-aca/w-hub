@@ -194,9 +194,10 @@ export async function saveCell(app: App, aid: number, subj: Subj, idx: number, r
 async function sendQ(q: Q): Promise<void> {
   const { key, app, aid } = q;
   if (!RQ.has(key)) D.sending(key); // 보관 중인 칸을 다시 고치면 보관 글만 바꿔 보낸다(보관은 저장 끝까지 유지)
-  UI.pend++; SAVING.add(key); app.redraw();
+  UI.pend++; SAVING.add(key);
   try {
-    const r = await RQ.send(q);
+    const going = RQ.send(q); app.redraw(); // 줄에 세운 뒤에 그린다: 먼저 그리면 답이 올 때까지 학년 칸에 고르기 전 학년이 보인다
+    const r = await going;
     if (r === "ok") { UI.saved = `자동 저장됨 ${hm()}`; UI.failed = false; }
     if (r === "offline") { sayHeld(); RQ.arm(() => { status(); app.redraw(); }); }
   } finally { UI.pend--; SAVING.delete(key); touch(aid); status(); app.redraw(); }
