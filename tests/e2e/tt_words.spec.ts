@@ -1,13 +1,11 @@
 // 실전특강 › 시간표의 낱말 · 표시(총괄 결정 2026-12-29): 요일별 시간표 · 날짜별 수업 · 모의고사 칸과 해설 칸 · 보통 주 · 수업 시각 · 선생님별 시간과 날짜.
 //   자료는 모두 가상. 사진은 확인 앞에서 찍는다 — 같은 시험을 고치기 전 코드로 돌리면 고치기 전 모습이 남는다.
-import { execFileSync } from "node:child_process";
 import { expect as baseExpect, test, type Page } from "@playwright/test";
-import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
+import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
-const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 test.beforeEach(({ page }) => { test.setTimeout(300_000); page.setDefaultTimeout(45_000); });
 test.beforeAll(async ({ request }) => {
   test.setTimeout(240_000);
