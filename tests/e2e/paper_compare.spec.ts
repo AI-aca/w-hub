@@ -30,9 +30,18 @@ function rng(seed: number) { // mulberry32
 const SUBJECTS = [{ name: "수학", layout: "basic" }, { name: "과학", layout: "basic" }, { name: "영어", layout: "english" }];
 const SCHOOLS = ["다래중", "가람중", "해송중학교", "다래고", "푸른고등학교", "A&B중"];
 const WORDS = ["함수", "다항식", "방정식", "확률과 통계", "빈칸 추론", "어법", "<b>굵게</b>", "\"따옴표\"", "a & b", "긴 단원 이름이 아주 길게 이어지는 경우 (부록)", "ㄱ·ㄴ"];
-// 단원 이름 — 일부러 다름(걷기 (다) 총괄 msg_2e9e8eb39a46): 원본은 리포트·통계 그림의 단원을 줄여(cleanUnit — 학년 머리·개정 뗌) 보였고 W-HUB 는 출제 통계 화면과 같은 꼴 그대로.
-//   두 쪽 글자를 같은 cleanUnit 으로 줄인 뒤 비교한다(그 밖의 글자는 그대로 차이 0)
-const utk = (h: string) => tokens(h).map((t) => W.cleanUnit(t));
+// 단원 이름은 원본처럼 줄여 보인다(cleanUnit — 학년 머리 · 개정 뗌, 27번 ①). 일부러 다름 하나: 줄이면 이름이 같아지는 단원은 저장된 이름 그대로(원본은 같은 이름이 나란히 나와 가를 수 없음).
+//   그래서 그런 단원(SAME)만 줄인 뒤 견주고, 나머지는 글자 그대로 견준다 — 줄이지 않은 이름이 하나라도 남으면 진다
+let SAME = new Set<string>();
+const html1 = (k: string) => k.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+/** 이 그림 · 표에 나오는 단원들 → 줄이면 겹치는 것(화면의 셈과 따로 셈) */
+function same(units: string[]): void {
+  const all = [...new Set(units.filter((k) => k && k !== "(미입력)"))];
+  SAME = new Set(all.filter((k) => all.some((x) => x !== k && W.cleanUnit(x) === W.cleanUnit(k))).flatMap((k) => [k, html1(k)]));
+}
+const utk = (h: string) => tokens(h).map((t) => (SAME.has(t) ? W.cleanUnit(t) : t));
+/** 그래프 상자의 '그 외' 항목을 보이는 이름으로 */
+const restIn = (ps: W.Panel[]): W.Entry[] => ps.flatMap((p) => p.rest.map(([k, n]): W.Entry => [p.clean && !SAME.has(k) ? W.cleanUnit(k) : k, n]));
 const svgs = (h: string) => [...h.matchAll(/<svg\b[\s\S]*?<\/svg>/g)].map((m) => m[0].replace(/\s+/g, " ").replace(/\s*\/>/g, "/>").trim());
 /** 도넛에서 색만 뺌(조각 길이 · 자리 · 가운데 숫자는 그대로) */
 const arcs = (h: string) => svgs(h).map((x) => x.replace(/ style="stroke:[^"]*"/g, ""));
@@ -92,6 +101,7 @@ function world(r: () => number) {
 for (const seed of SEEDS) {
   test(`원본 문항 분석(리포트·출제 통계·업로드·가져오기·입력)과 차이 0 (씨앗 ${seed}, ${CASES}건)`, async () => {
     const r = rng(seed);
+    let sames = 0, plain = 0; // 줄이면 겹치는 단원 · 줄인 이름으로 보이는 단원
     for (let c = 0; c < CASES; c++) {
       const w = world(r), at = `씨앗 ${seed} #${c}`;
       const codes = (k: W.CodeKind) => w.codesOf(k);
@@ -100,6 +110,7 @@ for (const seed of SEEDS) {
       O.OUT.el = {};
       O.renderReport(exam, w.qs);
       const oScreen = O.OUT.el.reportPaper.innerHTML, oExport = O.S.rpExport;
+      same(w.qs.map((q: J) => q.unit)); sames += SAME.size; plain += w.qs.filter((q: J) => q.unit && !SAME.has(q.unit) && W.cleanUnit(q.unit) !== q.unit).length;
       const v = W.reportView(w.qs, w.subj.layout, w.level, w.year, w.grade, codes);
       const h = { school: w.school.name, grade: w.grade, sem: w.sem, period: w.term, year: w.year, subject: w.subj.name, center: O.centerName(), comment: exam?.comment ?? "", author: exam?.author ?? "" };
       const myScreen = ser(reportScreen(v, w.qs, h)), myPaper = ser(reportPaper(v, w.qs, h));
@@ -109,7 +120,7 @@ for (const seed of SEEDS) {
         const f = p.label === "단원 구성" ? "unit" : p.label === "유형" ? "qtype" : p.label === "출처" ? "source" : v.dkey, all = W.countBy(w.qs, f).filter(([k]) => k !== "(미입력)");
         expect([...p.entries.slice(0, p.rest.length ? -1 : undefined), ...p.rest].sort(), `${at} 리포트 ${p.label} 빠짐없음`).toEqual(all.sort());
       }
-      if (w.qs.length) for (const h2 of [myScreen, myPaper]) expect(restOf(h2), `${at} 리포트 '그 외' 목록`).toEqual(esc(v.panels.flatMap((p) => p.rest)));
+      if (w.qs.length) for (const h2 of [myScreen, myPaper]) expect(restOf(h2), `${at} 리포트 '그 외' 목록`).toEqual(esc(restIn(v.panels)));
       expect(sumOf(myScreen), `${at} 리포트 화면 요약`).toEqual(sumOf(oScreen));
       if (w.qs.length) { // 문항이 없으면 단추가 꺼져 종이를 만들지 않는다
         expect(paperOf(myPaper), `${at} 리포트 종이`).toEqual(paperOf(oExport));
@@ -130,10 +141,11 @@ for (const seed of SEEDS) {
       const sc = args.school_id ? w.school.name : "";
       const view = (max?: number) => W.statsImageView(rs, args, w.subj.layout, w.subj.name, sc, O.centerName(), (k) => w.codesOf(k, statLevel), max);
       // 원본 그림은 항목 여섯까지(상위 5 + 그 외), W-HUB 는 열까지(일부러 다름) → 여섯으로 묶은 것을 원본과, 열로 묶은 것은 서버 집계 값과 견줌
+      same((rs.by as J).unit.map((x: J) => x.name));
       const sv = view(6), oImg = O.statsImageHtml(), myImg = ser(statsPaper(sv, rs, w.year, w.subj.name));
       expect(paperOf(myImg), `${at} 통계 종이`).toEqual(paperOf(oImg));
       expect(arcs(myImg), `${at} 통계 종이 도넛`).toEqual(arcs(oImg));
-      expect(restOf(myImg), `${at} 통계 종이 '그 외' 목록`).toEqual(esc(sv.panels.flatMap((p) => p.rest)));
+      expect(restOf(myImg), `${at} 통계 종이 '그 외' 목록`).toEqual(esc(restIn(sv.panels)));
       const byKind: Record<string, string> = { "문항 형태": "form", 출처: "source", "단원 구성": "unit", 유형: "qtype" };
       for (const p of view().panels) {
         const raw = (rs.by as J)[byKind[p.label] ?? sv.dkey].filter((x: J) => x.name !== "(미입력)"), wrote = raw.reduce((t: number, x: J) => t + x.n, 0);
@@ -192,6 +204,7 @@ for (const seed of SEEDS) {
         expect(k.found ? `${k.more0 ? "…" : ""}${e(k.pre)}<del>${e(wrong)}</del> → <ins>${e("고침")}</ins>${e(k.post)}${k.more1 ? "…" : ""}` : e(wrong), `${at} 앞뒤 글자`).toBe(O.spCtx(tx, wrong, "고침"));
       }
     }
+    expect(sames, "겹치는 단원이 나온 시험이 있음").toBeGreaterThan(0); expect(plain, "겹치지 않는 단원이 나온 시험이 있음").toBeGreaterThan(0);
   });
 }
 
