@@ -82,7 +82,9 @@ test("새로 고친 뒤 · 다른 날에서도 '오지 않음으로 둔 학생' 
   await expect(box).toContainText("오지 않음으로 둔 학생", LOAD); await expect(undo(page)).toHaveCount(0);
   await fold.click(); const t = page.getByRole("table", { name: "오지 않음으로 둔 학생" });
   await expect(t.locator("tbody tr td:nth-child(1)"), "나중에 둔 학생이 먼저").toHaveText([B, A]);
-  await shot(page, "03_목록"); await prPhoto(page, 246, "daily-pre-closed"); await prPhoto(page, 246, "daily-pre-closed-1280", 1280);
+  for (const [w, h] of [[1280, 800], [1707, 897]] as const) { // 목록까지 보이게 내린 뒤 찍음
+    await page.setViewportSize({ width: w, height: h }); await box.evaluate((el) => el.scrollIntoView({ block: "center" })); await prPhoto(page, 246, `daily-pre-closed-${w}`, w);
+  }
   const c = await cut(page, "dailyPreReopen", "before"); const one = page.getByRole("button", { name: `${A} 되돌리기` });
   await one.click(); await expect.poll(() => c.hit.length).toBe(1); await expect(one, "못 했으면 그 줄이 남음").toBeEnabled(LOAD); await c.off();
   await one.click(); await expect(out(page, A)).toBeVisible(LOAD); await expect(t.locator("tbody tr")).toHaveCount(1); expect(await waiting(D)).toContain(A);
