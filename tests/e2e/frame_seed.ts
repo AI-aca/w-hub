@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import type { APIRequestContext } from "@playwright/test";
 import { resetDb } from "./fixtures";
 import { call, type J, OWNER, seedBase, seedNormal, sql, token } from "./click_audit_seed";
+import { calYear } from "./naesin_year";
 
 /** 생기부 목록(FRAME_ADM=1): 작업공간 A 첫 센터에 가상 학생 24명(입시 등록) · 23명 생기부 · 20명 진단(점수·내신 관문 여러 가지). 한 번만 넣는다 */
 export function seedRecordList(wsA: string): void {
@@ -34,7 +35,7 @@ export function seedRecordList(wsA: string): void {
     if exists (select 1 from people.students where name like '가상내신%') then return; end if;
     select a.assessment_id, a.center_id into e, c from assess.attempts a join people.students s on s.id = a.student_id where s.workspace_id = '${wsA}' and a.score = 85 and a.grade_at = '중2' limit 1;
     insert into people.students (workspace_id, name, center_id, school_name, entry_year)
-      select '${wsA}', '가상내신' || lpad(g::text, 2, '0'), c, (array['가상중', '가상고'])[1 + g % 2], extract(year from now())::int - 1 from generate_series(1, 25) g;
+      select '${wsA}', '가상내신' || lpad(g::text, 2, '0'), c, (array['가상중', '가상고'])[1 + g % 2], ${calYear} - 1 from generate_series(1, 25) g;
     insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name, updated_by, detail_subject, achievement, rank_grade)
       select e, s.id, c, (select id from org.schools o where o.name = s.school_name and o.workspace_id = '${wsA}'), case when s.school_name = '가상중' then '중2' else '고1' end,
         58 + (right(s.name, 2)::int * 13) % 43, '정상', (array['담당A', '담당B'])[1 + right(s.name, 2)::int % 2], 'owner@test.kr',
@@ -80,7 +81,7 @@ function seedBNums(wsB: string): void {
     if exists (select 1 from people.students where name like '가상B더함%') then return; end if;
     select min(id) into c from org.centers where workspace_id = '${wsB}';
     insert into people.students (workspace_id, name, center_id, school_name, entry_year)
-      select '${wsB}', '가상B더함' || n, c, '가상중학교', extract(year from now())::int - 1 from generate_series(1, 2) n;
+      select '${wsB}', '가상B더함' || n, c, '가상중학교', ${calYear} - 1 from generate_series(1, 2) n;
     select a.assessment_id, a.school_id, a.grade_at into e, sc, g from assess.attempts a join people.students s on s.id = a.student_id where s.workspace_id = '${wsB}' limit 1;
     insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name, updated_by)
       select e, s.id, c, sc, g, 77, '정상', '담당B', 'owner@test.kr' from people.students s where s.name = '가상B더함1';

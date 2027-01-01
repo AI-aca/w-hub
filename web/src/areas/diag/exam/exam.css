@@ -9,6 +9,9 @@
 .dx-range{margin-right:var(--sp-2);color:var(--diag);white-space:nowrap}
 .dx-warn{margin:var(--sp-3) 0 0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--bad-line);background:var(--bad-soft);color:var(--bad);border-radius:var(--r-m)}
 .dx-bad{color:var(--bad)}
+.dx-late{margin:var(--sp-3) 0 0;max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-3)}
+.dx-late dt{font-weight:700}
+.dx-late dd{margin:0 0 var(--sp-3);white-space:pre-wrap;overflow-wrap:anywhere}
 .dx-btns{display:flex;gap:var(--sp-2);justify-content:flex-end;flex-wrap:wrap;margin-top:var(--sp-4)}
 .dx-code{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-4)}
 .dx-codein{flex:1 1 100%;min-width:0;height:48px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-3);font-size:var(--fs-xl);letter-spacing:4px;text-align:center;background:var(--panel)}

@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { calYear, gradeYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -20,12 +21,10 @@ test.beforeAll(resetDb);
 type J = Record<string, any>;
 const WS = "weiz";
 const I: J = {};
-const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const Y = calYear;
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/students_walk`;
 const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/${name}.png` }); };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-/** 지금 학년이 걸린 해(3월 기준, 한국 시간 — web/src/shared/core/grade.ts 와 같은 셈) */
-const gradeYear = () => { const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date()); const y = Number(p.find((x) => x.type === "year")!.value); return Number(p.find((x) => x.type === "month")!.value) >= 3 ? y : y - 1; };
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -97,11 +96,11 @@ test("3 고치기 창: 학년 고르기(저장 = 입학 연도) · 고르기 밖
   await shot(page, "04_고치기창_학년");
   await d.getByRole("button", { name: "저장", exact: true }).click();
   await expect(d).toHaveCount(0);
-  expect((await call(request, "studentGet", { id: I.다 })).student.entry_year).toBe(gradeYear() - 1);
+  expect((await call(request, "studentGet", { id: I.다 })).student.entry_year).toBe(gradeYear - 1);
   await page.locator("main .head").getByRole("button", { name: "정보 고치기" }).click();
   await expect(d.getByLabel("학년", { exact: true })).toHaveValue("m2");
   await d.getByLabel("학년", { exact: true }).selectOption("x");
-  await expect(d.locator('input[name="entry_year"]')).toHaveValue(String(gradeYear() - 1));
+  await expect(d.locator('input[name="entry_year"]')).toHaveValue(String(gradeYear - 1));
 });
 
 test("4 구분 카드: 관리 중이면 [다른 학년도 입시 등록] · 체크칸·[끝냄] 옆에 무엇이 바뀌는지", async ({ page }) => {

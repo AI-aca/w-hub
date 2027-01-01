@@ -8,11 +8,12 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { kstDay, kstHm } from "../../shared/core/kst";
-import { clientKey, sendKeys } from "../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { markQ, parseRoute, qChanged } from "../../shared/core/route";
 import { busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { ApiError } from "../../shared/core/api";
+import { refused } from "../../shared/ui/save_state";
 import { rowBase } from "./rowbase";
 import { failHere } from "../../shared/ui/net";
 import { grow } from "../../shared/ui/textbox";
@@ -95,6 +96,7 @@ export function incidentsMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const f = N.inc;
   const pin = readQ("incidents");
+  if (f.cls && !classes().some((c) => c.id === f.cls)) f.cls = 0; // 다른 과정으로 옮기면 앞 과정의 반 거름을 푼다(고르기는 '모든 반'인데 줄이 비던 것)
   if (pin) { N.here = pin; N.roll = true; f.st = "open"; f.lv = "all"; f.cls = 0; } // 가리킨 글이 보이게(확인 전 · 거름 없음)
   const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel fit" style=${SEL_FIT} aria-label=${label}
     @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} .selected=${live(v === cur)}>${l}</option>`)}</select>`;
@@ -140,23 +142,29 @@ async function check(app: App, i: Inc): Promise<void> {
   await reload(app);
 }
 
+/** 새 글의 다시 보내기 열쇠. 답을 못 받은 뒤 글을 고쳐 다시 올리면 앞 열쇠를 같이 보내 서버가 앞서 들어간 글을 고친다(전에는 창마다 열쇠가 하나라 고친 글이 버려지고도 '올렸습니다'라 했다) */
+const NEW = sendKeys();
 function editIncident(app: App, i: Inc | null): void {
   const need = S.rosterCourse !== S.courseId || !S.roster; // 학생 고르기(반 학생) — 아직 명부가 없으면 받아 창을 다시 그린다(아래)
   const f = { on_date: i?.on_date ?? today(), kind: i?.kind ?? INCIDENT_KINDS[0], level: i?.level ?? "normal", class_id: i?.class_id ?? 0, student_id: i?.student_id ?? "", body: i?.body ?? "" };
-  const key = clientKey();
+  const keys = lostKeys(NEW), splitSci = (S.meta?.courses.find((c) => c.id === S.courseId) as { split_sci?: boolean } | undefined)?.split_sci === true; // 과학 반을 따로 두는 과정(0060)
   const sv = busyFlag();
   const base = rowBase(i, f, (id) => { const x = N.data?.incidents.find((y) => y.id === id); return x && ({ ...x, class_id: x.class_id ?? 0, student_id: x.student_id ?? "" } as Inc); });
   const L = longCells("incident", { body: ["내용은", 2000] });
   const nowText = (x: Inc) => [x.on_date, x.kind, LEVEL_KO[x.level] ?? x.level, x.class_id ? className(x.class_id) : "", incWho(x), x.body, x.checked_at ? "(확인함)" : ""].filter(Boolean).join(" · ");
   const h = openDialog(i ? "특이사항 고치기" : "특이사항 쓰기", (close, redraw) => {
-    const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id));
+    const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id || (splitSci && (r as { sci_class_id?: number | null }).sci_class_id === f.class_id)))
+      .map((r) => ({ student_id: r.student_id, name: r.name }));
+    // 고칠 때 적힌 학생이 그 뒤 반을 옮기거나 그만뒀어도(또는 적힌 반을 숨겼어도) 적힌 그대로 보인다 — 빈칸으로 보여 학생이 지워진 줄 알지 않게
+    if (i?.student_id && f.class_id === (i.class_id ?? 0) && !studs.some((r) => r.student_id === i.student_id)) studs.unshift({ student_id: i.student_id, name: i.student_name });
+    const cls = classes(true).filter((c) => c.active || c.id === i?.class_id);
     const opt = (v: string, l: string, cur: string) => html`<option value=${v} ?selected=${v === cur}>${l}</option>`;
     return html`<div class="db">${base.box(nowText)}<div class="form">
       <label class="fld"><span>날짜</span><input type="date" .value=${live(f.on_date)} @input=${(e: Event) => { f.on_date = (e.target as HTMLInputElement).value; }}></label>
       <label class="fld"><span>분류</span><select .value=${live(f.kind)} @change=${(e: Event) => { f.kind = (e.target as HTMLSelectElement).value; }}>${INCIDENT_KINDS.map((k) => opt(k, k, f.kind))}</select></label>
       <label class="fld"><span>중요도</span><select .value=${live(f.level)} @change=${(e: Event) => { f.level = (e.target as HTMLSelectElement).value; }}>${Object.entries(LEVEL_KO).map(([v, l]) => opt(v, l, f.level))}</select></label>
       <label class="fld"><span>반</span><select .value=${live(String(f.class_id))} @change=${(e: Event) => { f.class_id = Number((e.target as HTMLSelectElement).value); f.student_id = ""; redraw(); }}>
-        ${opt("0", "반을 정하지 않음", String(f.class_id))}${classes().map((c) => opt(String(c.id), c.name, String(f.class_id)))}</select></label>
+        ${opt("0", "반을 정하지 않음", String(f.class_id))}${cls.map((c) => opt(String(c.id), c.name, String(f.class_id)))}</select></label>
       <label class="fld"><span>학생</span><select .value=${live(f.student_id)} @change=${(e: Event) => { f.student_id = (e.target as HTMLSelectElement).value; }}>
         ${opt("", "해당 학생 없음", f.student_id)}${studs.map((r) => opt(r.student_id, dupName(r), f.student_id))}</select></label>
       <label class="fld full"><span>내용</span><textarea ${grow()} aria-invalid=${L.bad("body")} .value=${live(f.body)} @input=${(e: Event) => { f.body = (e.target as HTMLTextAreaElement).value; L.input("body", f.body, redraw); }}></textarea>${L.why("body")}</label>
@@ -165,11 +173,12 @@ function editIncident(app: App, i: Inc | null): void {
         if (!f.body.trim()) { toast("내용을 입력하세요.", "bad"); return; }
         if (L.stop()) return;
         const ver = base.row()?.ver; let err: unknown, told = false;
+        const b = { ...(i ? { id: i.id } : { course_id: S.courseId }), ...f, class_id: f.class_id || "", student_id: f.student_id || "" };
         const ok = await sv.run(redraw, async () => {
           try {
-            await api("incidentSave", { ...(i ? { id: i.id, ver } : { course_id: S.courseId, client_key: key }), ...f, class_id: f.class_id || "", student_id: f.student_id || "" });
+            await api("incidentSave", { ...b, ...(i ? { ver } : keys.of(b)) }); keys.done(b);
             return true;
-          } catch (e) { err = e; told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
+          } catch (e) { err = e; if (!i) keys.lost(b, refused(e)); told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
         }) || (base.settle(ver) && base.same()); // 답만 끊긴 내 저장이 이미 들어가 있으면 저장된 것
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
         if (ok) { close(); toast(i ? "고쳤습니다." : "특이사항을 올렸습니다.", "ok"); await reload(app); }
@@ -215,7 +224,7 @@ export function requestsMain(app: App): TemplateResult {
 
 function editRequest(app: App, q: Req | null, after?: () => void): void {
   const f = { on_date: q?.on_date ?? today(), kind: q?.kind ?? REQUEST_KINDS[0], title: q?.title ?? "", body: q?.body ?? "" };
-  const key = clientKey();
+  const keys = lostKeys(NEW);
   const sv = busyFlag();
   const base = rowBase(q, f, (id) => N.data?.requests.find((x) => x.id === id));
   const L = longCells("request", { title: ["제목은", 80], body: ["내용은", 2000] });
@@ -231,9 +240,10 @@ function editRequest(app: App, q: Req | null, after?: () => void): void {
         if (!f.title.trim()) { toast("제목을 입력하세요.", "bad"); return; }
         if (L.stop()) return;
         const ver = base.row()?.ver; let err: unknown, told = false;
+        const b = { ...(q ? { id: q.id } : { course_id: S.courseId }), ...f };
         const ok = await sv.run(redraw, async () => {
-          try { await api("requestSave", { ...(q ? { id: q.id, ver } : { course_id: S.courseId, client_key: key }), ...f }); return true; }
-          catch (e) { err = e; told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
+          try { await api("requestSave", { ...b, ...(q ? { ver } : keys.of(b)) }); keys.done(b); return true; }
+          catch (e) { err = e; if (!q) keys.lost(b, refused(e)); told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
         }) || (base.settle(ver) && base.same());
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
         if (ok) { close(); toast(q ? "고쳤습니다." : "등록했습니다.", "ok"); await reload(app); after?.(); }

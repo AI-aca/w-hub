@@ -27,7 +27,7 @@ export async function takerGrades(tx: Tx, examId: number, ids: string[]): Promis
                            where x.id = ${examId} and s.id::text = any(${ids})`) { const g = gradeOnDay(r.entry as number | null, r.day as string | null); if (g) out.set(String(r.sid), g); }
   return out;
 }
-/** 시행일을 넣거나 고쳐 저장한 뒤: 이 시험에서 학년이 빈칸인 명부 학생 줄만 시행일의 학교 학년으로 채운다(원장님 결정 12-30). 값이 있는 줄은 그대로. 채운 줄마다 바뀐 내역 '학년' 한 줄. 돌려줌: 채운 줄 수
+/** 시행일을 넣거나 고쳐 저장한 뒤: 이 시험에서 학년이 빈칸인 명부 학생 줄만 시행일의 학교 학년으로 채운다(원장님 결정 12-30). 값이 있는 줄은 여기서 그대로 두고, 저절로 채워졌던 줄을 새 시행일에 맞추는 것은 lib/mock_regrade.ts(물어 본 뒤). 채운 줄마다 바뀐 내역 '학년' 한 줄. 돌려줌: 채운 줄 수
  *  과목 변경 번호(rev)는 부른 쪽이 올린다. 시험 줄을 잠근 뒤에 부른다 */
 export async function fillBlankGrades(tx: Tx, examId: number, by: string): Promise<number> {
   const blank = await tx`select id::int as id, student_id::text as sid from assess.attempts where assessment_id = ${examId} and student_id is not null and coalesce(grade_at, '') = '' order by id for update`;
@@ -36,8 +36,8 @@ export async function fillBlankGrades(tx: Tx, examId: number, by: string): Promi
   if (!fill.length) return 0;
   const ids = fill.map((r) => r.id as number), gs = fill.map((r) => grades.get(String(r.sid))!);
   await tx`update assess.attempts a set grade_at = x.g, ver = a.ver + 1, updated_at = now(), updated_by = ${by} from unnest(${ids}::bigint[], ${gs}::text[]) as x(id, g) where a.id = x.id`;
-  await tx`insert into assess.attempt_log (assessment_id, attempt_id, field, after, email)
-           select ${examId}, x.id, 'grade', to_jsonb(x.g), ${by} from unnest(${ids}::bigint[], ${gs}::text[]) with ordinality as x(id, g, ord) order by x.ord`;
+  await tx`insert into assess.attempt_log (assessment_id, attempt_id, field, action, after, email)
+           select ${examId}, x.id, 'grade', 'auto', to_jsonb(x.g), ${by} from unnest(${ids}::bigint[], ${gs}::text[]) with ordinality as x(id, g, ord) order by x.ord`;
   return fill.length;
 }
 

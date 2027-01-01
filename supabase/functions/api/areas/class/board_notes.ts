@@ -5,12 +5,13 @@
 import type { Tx } from "../../lib/db.ts";
 import type { Me } from "../../lib/auth.ts";
 import { log } from "../../lib/audit.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { type Resend, resendOf, sameAsSent } from "../../lib/resend.ts";
 import { type AreaAccess, ROLE_RANK } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, str, uuidIn, strIn } from "../../lib/util.ts";
 import { seenVer } from "../../lib/seen.ts";
+import { splitOn } from "../../lib/class_sci.ts";
 
 export const INCIDENT_KINDS = ["학생 생활", "건강·안전", "수업 운영", "학부모 연락", "기타"] as const;
 export const REQUEST_KINDS = ["수업 자료", "운영", "물품", "기타"] as const;
@@ -24,12 +25,20 @@ const pick = <T extends string>(v: unknown, list: readonly T[], msg: string): T 
   return s as T;
 };
 
-/** 학생이 이 과정 수강생인지(반을 함께 주면 그 반 학생인지) */
+/** 앞서 들어간 글과 이번 글이 다른데 고치기도 아니면(한 창에 열쇠가 하나이던 옛 화면, 그 뒤에 고친 글) '올렸다'고 답하지 않는다 — 쓴 글이 말없이 버려졌다 */
+const sameText = (old: Record<string, unknown>, now: Record<string, unknown>): void => {
+  if (Object.entries(now).some(([k, v]) => String(old[k] ?? "") !== String(v ?? ""))) fail("앞서 보낸 글이 이미 들어가 있어, 지금 쓴 글은 저장하지 않았습니다. 목록에서 그 글을 열어 고쳐 주세요.", 409, "conflict");
+};
+/** 답을 못 받은 앞 저장으로 들어간 줄(없거나 지워졌으면 undefined). 이번 글로 고칠 때(rs.fix)는 그사이 바뀌지 않은 줄만 */
+const sentRow = (old: Record<string, unknown> | undefined, rs: Resend, now: Record<string, unknown>) => { if (old) { if (rs.fix) sameAsSent(old.ver, rs); else sameText(old, now); } return old; };
+
+/** 학생이 이 과정 수강생인지(반을 함께 주면 그 반 학생인지 — 과학 반을 따로 두는 과정은 과학 반이 그 반인 학생도) */
 async function studentIn(tx: Tx, courseId: number, sid: string | null, classId: number | null): Promise<void> {
   if (!sid) return;
-  const [e] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${courseId} and student_id = ${sid}`;
+  const sci = await splitOn(tx, courseId);
+  const [e] = await tx`select class_id::int as class_id${sci ? tx`, sci_class_id::int as sci_class_id` : tx``} from class.enrollments where course_id = ${courseId} and student_id = ${sid}`;
   if (!e) fail("이 과정의 학생이 아닙니다.");
-  if (classId != null && e.class_id !== classId) fail("고른 반의 학생이 아닙니다.");
+  if (classId != null && e.class_id !== classId && (e.sci_class_id ?? null) !== classId) fail("고른 반의 학생이 아닙니다.");
 }
 
 async function incidentOf(tx: Tx, ws: string, id: unknown) {
@@ -83,7 +92,8 @@ export default [
         if (r.created_by !== me.email) fail("직접 쓴 기록만 고칠 수 있습니다.", 403, "forbidden");
         sameVer(r.ver, body.ver);
         const ref = await refsOf(tx, ws, r.course_id, { class_id: body.class_id });
-        await studentIn(tx, r.course_id, sid, ref.class_id);
+        // 적힌 반과 학생을 그대로 두고 글만 고치면 지금 반을 보지 않는다 — 그 뒤 반을 옮기거나 그만둔 학생의 옛 글을 못 고치던 것
+        if (sid !== r.student_id || ref.class_id !== (r.class_id == null ? null : Number(r.class_id))) await studentIn(tx, r.course_id, sid, ref.class_id);
         const [x] = await tx`update class.incidents set on_date = ${on}, kind = ${kind}, level = ${level}, class_id = ${ref.class_id}, student_id = ${sid}, body = ${text},
                                ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${r.id} returning ver`;
         await log(tx, me.email, "특이사항 고침", { id: r.id }, ws, "class");
@@ -92,12 +102,15 @@ export default [
       const cid = await courseOf(tx, ws, body.course_id);
       const ref = await refsOf(tx, ws, cid, { class_id: body.class_id });
       await studentIn(tx, cid, sid, ref.class_id);
-      const rs = await resendOf(tx, ws, "incidentSave", body.client_key, me.email); // 다시 보내기: 같은 열쇠면 또 남기지 않음
-      if (rs.had && (await tx`select 1 from class.incidents where id = ${Number(rs.had)}`).length) return { ok: true, id: Number(rs.had), again: true };
-      const [row] = await tx`insert into class.incidents (course_id, on_date, kind, level, class_id, student_id, body, created_by, updated_by)
+      const rs = await resendOf(tx, ws, "incidentSave", body.client_key, me.email, body.was_keys); // 다시 보내기: 같은 열쇠면 또 남기지 않음. 답을 못 받고 글을 고쳐 보냈으면 앞서 들어간 글을 고친다
+      const v = { on_date: on, kind, level, class_id: ref.class_id, student_id: sid, body: text };
+      const old = sentRow(rs.had ? (await tx`select on_date::text as on_date, kind, level, class_id, student_id, body, ver from class.incidents where id = ${Number(rs.had)} and course_id = ${cid} for update`)[0] : undefined, rs, v);
+      if (old && !rs.fix) return { ok: true, id: Number(rs.had), again: true };
+      const [row] = old ? await tx`update class.incidents set ${tx(v)}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${Number(rs.had)} returning id::int as id, ver`
+                          : await tx`insert into class.incidents (course_id, on_date, kind, level, class_id, student_id, body, created_by, updated_by)
                              values (${cid}, ${on}, ${kind}, ${level}, ${ref.class_id}, ${sid}, ${text}, ${me.email}, ${me.email}) returning id::int as id, ver`;
-      await rs.keep(row.id as number);
-      await log(tx, me.email, "특이사항 씀", { id: row.id, course: cid, level }, ws, "class");
+      await rs.keep(row.id as number, row.ver as number);
+      await log(tx, me.email, old ? "특이사항 고침" : "특이사항 씀", { id: row.id, course: cid, level }, ws, "class");
       return { ok: true, id: row.id, ver: row.ver };
     },
   }),
@@ -137,12 +150,14 @@ export default [
         return { ok: true, id: Number(r.id), ver: x.ver };
       }
       const cid = await courseOf(tx, ws, body.course_id);
-      const rs = await resendOf(tx, ws, "requestSave", body.client_key, me.email);
-      if (rs.had && (await tx`select 1 from class.requests where id = ${Number(rs.had)}`).length) return { ok: true, id: Number(rs.had), again: true };
-      const [row] = await tx`insert into class.requests (course_id, on_date, kind, title, body, created_by, updated_by)
+      const rs = await resendOf(tx, ws, "requestSave", body.client_key, me.email, body.was_keys), v = { on_date: on, kind, title, body: text }; // 특이사항 쓰기와 같음
+      const old = sentRow(rs.had ? (await tx`select on_date::text as on_date, kind, title, body, ver from class.requests where id = ${Number(rs.had)} and course_id = ${cid} for update`)[0] : undefined, rs, v);
+      if (old && !rs.fix) return { ok: true, id: Number(rs.had), again: true };
+      const [row] = old ? await tx`update class.requests set ${tx(v)}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${Number(rs.had)} returning id::int as id, ver`
+                          : await tx`insert into class.requests (course_id, on_date, kind, title, body, created_by, updated_by)
                              values (${cid}, ${on}, ${kind}, ${title}, ${text}, ${me.email}, ${me.email}) returning id::int as id, ver`;
-      await rs.keep(row.id as number);
-      await log(tx, me.email, "요청 씀", { id: row.id, course: cid }, ws, "class");
+      await rs.keep(row.id as number, row.ver as number);
+      await log(tx, me.email, old ? "요청 고침" : "요청 씀", { id: row.id, course: cid }, ws, "class");
       return { ok: true, id: row.id, ver: row.ver };
     },
   }),

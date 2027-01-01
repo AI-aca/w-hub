@@ -27,7 +27,7 @@ test("준비: 영역 켜기 · 가상 학생 둘 · 시험 하나(수학 2문항
   const g = await get(request);
   const it = (a: [string, string, number][]) => a.map(([no, area, max]) => ({ id: null, no, area, max }));
   await call(request, "mockConfigSave", { id: S.id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round: 1, title: g.exam.title, date: "2026-11-07", conv: g.exam.conv, memo: "",
-    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: it([["1", "대수", 10], ["2", "기하", 10]]), sci: it([["1", "물리", 10]]) },
+    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: it([["1", "대수", 20], ["2", "기하", 20]]), sci: it([["1", "물리", 30]]) },
     cutoffs: ["하나", "둘", "셋"].map((n, i) => ({ name: `가상학교${n}`, math: 10 + i, sci: 5 + i, grp: null })) });
   await call(request, "mockTakerAdd", { id: S.id, student_ids: ids });
   const s = await get(request);

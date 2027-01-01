@@ -6,12 +6,13 @@ import { expect as base, test, type APIRequestContext, type Locator, type Page }
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { API } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 30_000 }), OPEN = { timeout: 60_000 }, shot = shooter("paste_type_more");
 test.describe.configure({ timeout: 180_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 20_000 });
 const S: J = {}, OWNER = "owner@test.kr", SUBJ = "수학";
-const YEAR = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const YEAR = calYear;
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const paste = async (page: Page, c: Locator, text: string) => {
   await c.focus();

@@ -6,9 +6,11 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, numOpt } from "../../lib/util.ts";
 import { verIn } from "../../lib/bank_data.ts";
-import { resum } from "../../lib/diag_grade.ts";
+import { resum, resumMany } from "../../lib/diag_grade.ts";
+import { lockAttempts, lockPaper } from "../../lib/diag_locks.ts";
+import { regradePlan, regradeWrite } from "../../lib/diag_regrade.ts";
 import { afterAi, aiGradeAttempt, diagAiOff } from "../../lib/diag_ai.ts";
-import { attemptOf, DIAG, scoreIn } from "../../lib/diag_data.ts";
+import { attemptOf, DIAG, paperAssessment, scoreIn } from "../../lib/diag_data.ts";
 
 const plain = (h: unknown) => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
@@ -78,6 +80,33 @@ export default [
       }
       await log(tx, me.email, body.confirm === true ? "진단 채점 확정" : "진단 채점 고치기", { id: a.id, changed: n }, ws, DIAG);
       return { ok: true, attempt: await attemptOf(tx, ws, a.id), items: await detail(tx, a.id) };
+    },
+  }),
+
+  /** [다시 채점]: { paper_id } → 바뀌는 응시와 점수(앞 → 뒤)만 보임 · { paper_id, sig } → 보인 것과 같으면 그대로 바꿈 { done } · 그사이 달라졌으면 바꾸지 않고 새로 보임 { conflict }.
+   *  객관식만, 손으로 고친 점수는 그대로(lib/diag_regrade.ts). 잠금 차례: 시험지(정답 고치기와 차례를 정함) → 응시 줄 */
+  defineAction({
+    name: "diagRegrade", who: { area: DIAG, need: "editor" },
+    run: async ({ tx, ws, me, body }) => {
+      const p = await paperAssessment(tx, ws, body.paper_id), go = typeof body.sig === "string" && body.sig !== "";
+      if (go) await lockPaper(tx, p.id);
+      let plan = await regradePlan(tx, p.assessment_id, p.id);
+      if (go) {
+        const locked = plan.rows.map((r) => r.id);
+        await lockAttempts(tx, locked);
+        plan = await regradePlan(tx, p.assessment_id, p.id); // 잠그는 사이에 고친 점수까지 다시 본다
+        if (plan.rows.some((r) => !locked.includes(r.id))) plan.sig = ""; // 잠그지 못한 응시가 끼면 바꾸지 않고 새로 보인다
+      }
+      const out = { ok: true, paper: { id: p.id, name: p.name }, ...plan };
+      if (!go) return out;
+      if (plan.sig !== body.sig) return { ...out, sig: (await regradePlan(tx, p.assessment_id, p.id)).sig, conflict: true };
+      if (!plan.rows.length) return { ...out, done: 0 };
+      await regradeWrite(tx, plan);
+      const ids = plan.rows.map((r) => r.id);
+      await resumMany(tx, ids);
+      await tx`update assess.attempts set updated_by = ${me.email} where id = any(${ids}::bigint[])`;
+      await log(tx, me.email, "진단 다시 채점", { paper_id: p.id, attempts: ids.length, questions: plan.questions.map((q) => q.no), changed: plan.rows.map((r) => ({ id: r.id, from: r.from, to: r.to })) }, ws, DIAG);
+      return { ...out, done: ids.length };
     },
   }),
 

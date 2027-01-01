@@ -73,11 +73,13 @@ jobs:
         run: |
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A api_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admin_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A org_resend_edit_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A merge_review_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A merge_diag_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A merge_bulk_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A config_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_resend_edit_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_golden_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_screen_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_exam_test.ts)
@@ -86,13 +88,18 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_carried_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_term_rules_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_moves_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_subject_ask_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_next_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_sci_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_0044_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_scored_session_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_week_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_notes_resend_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_plan_tt_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A weekly_test.ts weekly_eval_test.ts class_sheet_compare_test.ts weekly_alerts_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A weekly_report_test.ts weekly_admit_test.ts eval_ratio_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A student_tracks_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A student_resend_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A student_records_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A new_student_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A area_multi_test.ts)
@@ -113,6 +120,7 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A exam_ai_more_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_exauto_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts admission_work_test.ts admission_iqbasis_test.ts admission_left_test.ts admission_purge_test.ts admission_reginfo_test.ts admission_wide_test.ts admission_access_test.ts admission_stagecalc_test.ts admission_badinput_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admission_yonsei_test.ts admission_yonsei_ops_test.ts admission_yonsei_ai_test.ts admission_mock_gifted_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admission_resend_edit_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A ai_fallback_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A daily_schema_test.ts daily_calc_test.ts josa_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A daily_test.ts)
@@ -126,6 +134,7 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A bank_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A diag_exam_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A diag_grade_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A diag_manual_resend_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A diag_prompt_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A diag_papers_test.ts)
           bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A diag_locks_test.ts)
@@ -247,11 +256,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      # 묶음 하나만 다시 돌리면(Re-run failed jobs) 나머지 묶음의 결과는 앞 판(a1)에 있다 — 모든 판을 받아 묶음마다 가장 늦은 판의 것을 쓴다(총괄 결정 12-31)
       - uses: actions/download-artifact@v4
         with:
-          pattern: e2e-part-${{ github.event.pull_request.head.sha || github.sha }}-a${{ github.run_attempt }}-s*
-          path: test-results
-          merge-multiple: true
+          pattern: e2e-part-${{ github.event.pull_request.head.sha || github.sha }}-a*-s*
+          path: ${{ runner.temp }}/e2e-parts
+      - name: 묶음마다 가장 늦은 판 고르기
+        run: |
+          mkdir -p test-results
+          for s in 1 2 3 4; do
+            d=$(ls -d "$RUNNER_TEMP"/e2e-parts/e2e-part-*-s$s 2>/dev/null | sort -V | tail -1)
+            if [ -n "$d" ]; then echo "묶음 $s: $(basename "$d")"; cp -r "$d"/. test-results/; else echo "묶음 $s: 결과 없음"; fi
+          done
       # 실패했다가 다시 해서 통과한 시험(흔들림)을 따로 남긴다. 진짜 실패는 e2e 묶음이 빨강.
       - name: 흔들림 집계 · 시험 수 대조
         env: { HEAD_SHA: "${{ github.event.pull_request.head.sha || github.sha }}" }

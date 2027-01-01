@@ -8,17 +8,20 @@
 //   시작 뒤 시험지를 못 받으면(연결 끊김) 세션을 지우지 않고 [다시 불러오기] 화면 — 같은 PC 에서만 이어 들어가고, 입장 칸은 없다(새 코드·다른 사람으로 못 들어감).
 //   시험 중에는 창 닫기·새로 고침 때 브라우저가 한 번 묻는다(원본 handleBeforeUnload). 제출이 끝나면 묻지 않는다.
 //   듣기 소리는 시험지를 받자마자 뒤에서 미리 받아 둔다(원본 preloadBundleAudios). [듣기]를 누르면 서버가 횟수를 센 뒤에 받아 둔 소리를 튼다.
+//   그림도 시험지를 받자마자 뒤에서 모두 받아 둔다(pics.ts — 서버가 준 주소는 10분만 열림).
+//   끊긴 채 시간이 끝나 서버가 받지 않은 답은 끝 화면이 문항 번호와 쓴 답을 그대로 보이고, 이 탭에도 남겨 둔다(LATE_KEY).
 //   제출이 안 되면 확인 창에 [답 파일 내려받기](answers.ts — 원본 _downloadAnswerTxt).
 import { html, render, type TemplateResult } from "lit-html";
 import { errMsg, every } from "../../../shared/ui/ui";
 import { getFile } from "../../../shared/core/api";
 import { unbound } from "../../../shared/ui/net";
-import { ANSWERS_KEY, type DiagExamClient, type ExamPaper, SESSION_KEY } from "./types";
+import { ANSWERS_KEY, type DiagExamClient, type ExamPaper, LATE_KEY, SESSION_KEY } from "./types";
 import { entryInit, type EntryState, entryView } from "./entry";
 import { type PaperState, paperView } from "./paper";
 import { type DoneState, doneView } from "./done";
 import { playScale } from "./sound";
-import { ANSWER_MAX, downloadAnswers, overAnswers, sendAnswers } from "./answers";
+import { ANSWER_MAX, downloadAnswers, overAnswers, sendAnswers, shownAnswer } from "./answers";
+import { keepPics } from "./pics";
 import { type Layout, loadLayout, pageOf, saveLayout } from "./layout";
 import "./exam.css";
 
@@ -41,7 +44,9 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
   const overText = (o: { no: number | string; n: number }[]) => o.map((x) => `${x.no}번 답은 ${ANSWER_MAX.toLocaleString()}자까지입니다(지금 ${x.n.toLocaleString()}자).`).join(" ");
   /** 미리 받은 듣기 소리(묶음 id → 이 화면 안 주소). 세션이 바뀌면 비운다 */
   const sounds = new Map<string, string>();
-  const dropSounds = () => { for (const u of sounds.values()) URL.revokeObjectURL(u); sounds.clear(); };
+  let dropPics = () => {};
+  const dropSounds = () => { for (const u of sounds.values()) URL.revokeObjectURL(u); sounds.clear(); dropPics(); };
+  const NO_PIC = "그림을 불러오지 못했습니다. 손을 들어 선생님께 알려 주세요.";
   function preload(p: ExamPaper, forSession: string): void {
     for (const [bid, url] of Object.entries(p.audio_urls ?? {})) {
       if (sounds.has(bid)) continue;
@@ -50,8 +55,8 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
       }).catch(() => undefined); // 못 받으면 [듣기] 때 서버 주소로 튼다
     }
   }
-  /** 시험 중 창 닫기 경고 */
-  const warn = (e: BeforeUnloadEvent) => { if (ph.at === "paper" && !ph.s.submitting) { e.preventDefault(); e.returnValue = ""; } };
+  /** 시험 중 · 받지 않은 답을 보이는 동안 창 닫기 경고 */
+  const warn = (e: BeforeUnloadEvent) => { if (ph.at === "paper" && !ph.s.submitting || ph.at === "done" && ph.s.late?.length) { e.preventDefault(); e.returnValue = ""; } };
   globalThis.addEventListener?.("beforeunload", warn);
 
   const draw = () => render(frame(), root);
@@ -70,6 +75,12 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
   /** 못 보낸 답 적어 두기 · 지우기 · 읽기(이 세션 것만) */
   const keepLocal = (answers: Record<string, string>) => { try { store.setItem(ANSWERS_KEY, JSON.stringify({ session, answers })); } catch { /* 저장소가 가득 참 등 — 화면 메모리에는 남음 */ } };
   const dropLocal = () => { try { store.removeItem(ANSWERS_KEY); } catch { /* 무시 */ } };
+  const keepLate = (name: string, title: string, answers: Record<string, string>) => {
+    try {
+      const was: unknown = JSON.parse(store.getItem(LATE_KEY) ?? "[]");
+      store.setItem(LATE_KEY, JSON.stringify([...(Array.isArray(was) ? was : []), { name, title, answers }]));
+    } catch { /* 저장소가 가득 참 등 — 끝 화면에는 보임 */ }
+  };
   function readLocal(): Record<string, string> | null {
     try {
       const v = JSON.parse(store.getItem(ANSWERS_KEY) ?? "null") as { session?: unknown; answers?: unknown } | null;
@@ -148,6 +159,8 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     ph = { at: "paper", s: { paper: p, idx: 0, answers: { ...p.answers, ...local }, remaining: p.remaining_sec ?? 0, limited, audio: null, audioBusy: false, confirm: false, submitting: false, saveNote: "", err: "",
       layout: loadLayout(), failed: 0, quit: false, quitting: false } };
     preload(p, session);
+    dropPics();
+    dropPics = keepPics(p, () => paperS()?.paper === p, () => { const s = paperS(); if (s?.err === NO_PIC) s.err = ""; draw(); });
     dirty = Object.keys(local).length > 0; // 끊긴 동안 쓴 답은 다음 차례에 서버로
     stopTimer?.();
     stopTimer = every(1000, tick);
@@ -184,12 +197,14 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     if (over.length && !auto && !timeUp) { s.err = `제출 안 됨 · ${overText(over)} 쓴 글은 그대로 있습니다. 줄인 뒤 다시 제출하세요.`; s.confirm = true; draw(); return; }
     s.submitting = true; s.err = ""; draw();
     try {
-      await client.submit(session, sendAnswers(s.answers)); // 시간이 끝난 제출은 막을 수 없어 넘긴 답은 앞 10,000자까지 내고 끝 화면에서 알린다(총괄 결정 12-28)
+      const lost = new Set(await client.submit(session, sendAnswers(s.answers))); // 시간이 끝난 제출은 막을 수 없어 넘긴 답은 앞 10,000자까지 내고 끝 화면에서 알린다(총괄 결정 12-28)
       const name = who, paper = s.paper, all = { ...s.answers };
       full = over.length ? () => downloadAnswers(name, paper, all, true) : null;
+      const late = paper.questions.filter((q) => lost.has(q.id)).map((q) => ({ no: q.no, answer: shownAnswer(q, all[q.id]) }));
+      if (late.length) keepLate(name, paper.title, Object.fromEntries(late.map((x) => [x.no, x.answer])));
       stopTimer?.(); stopTimer = null; dirty = false;
       store.removeItem(SESSION_KEY); dropLocal(); dropSounds();
-      ph = { at: "done", s: { name: who, title: s.paper.title, auto, cut: over.map((x) => x.no) } };
+      ph = { at: "done", s: { name: who, title: s.paper.title, auto, cut: over.filter((x) => !late.some((l) => l.no === String(x.no))).map((x) => x.no), late } };
       draw();
     } catch (e) { s.err = `제출하지 못했습니다: ${errMsg(e)}`; s.failed++; s.submitting = false; s.confirm = true; draw(); }
   }
@@ -232,6 +247,7 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     ended: () => { const s = paperS(); if (s && s.audio) { s.audio = null; draw(); } },
     // 소리를 못 틀면 말없이 넘어가지 않는다(서버는 이미 한 번 들은 것으로 셈 — 선생님이 보고 이어하기 등으로 정함)
     audioFailed: () => { const s = paperS(); if (s && s.audio) { s.audio = null; s.err = "듣기 소리를 틀지 못했습니다. 손을 들어 선생님께 알려 주세요."; draw(); } },
+    imageFailed: () => { const s = paperS(); if (s && !s.err) { s.err = NO_PIC; draw(); } },
     askSubmit: () => { const s = paperS(); if (s) { s.confirm = true; s.err = ""; draw(); } },
     cancelSubmit: () => { const s = paperS(); if (s && !s.submitting) { s.confirm = false; s.err = ""; draw(); } },
     submit: () => void submit(false),
