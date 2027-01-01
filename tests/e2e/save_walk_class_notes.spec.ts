@@ -123,7 +123,7 @@ test("확인한 특이사항을 고치기: 글이나 중요도가 바뀌면 저�
 });
 
 test("특이사항을 거르면 모두 몇 건 가운데 몇 건인지 적힘 · 거르지 않으면 없음", async ({ page, request }) => {
-  await call(request, "incidentSave", { course_id: S.course, kind: "기타", level: "normal", body: "가상 거름용 특이사항" });
+  await call(request, "incidentSave", { on_date: "2026-04-10", course_id: S.course, kind: "기타", level: "normal", body: "가상 거름용 특이사항" });
   const one = ((await notes(request)).incidents as J[]).find((x) => !x.checked_at)!;
   await call(request, "incidentCheck", { id: one.id, ver: one.ver });
   const L = (await notes(request)).incidents as J[], open = L.filter((x) => !x.checked_at).length;

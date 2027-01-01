@@ -59,6 +59,7 @@ test("날짜별 수업: 모의고사 칸과 해설 칸 · 시험 안 정함 · �
   await expect(page.locator(`tr[data-ses="${x.id}"]`)).toContainText("모의고사(시험 안 정함)");
   sql(`update class.sessions set important = true where id = ${x.id}`);
   await page.reload();
+  await page.getByLabel(/^지난 .* 숨기기$/).uncheck();
   await expect(page.locator("table.tt thead th").nth(-2)).toHaveText("구분");
   await expect(page.locator(`tr[data-ses="${x.id}"] td`).nth(-2)).toHaveText("중요");
   await expect(page.locator(".head button").filter({ hasText: /바뀐 내역|한꺼번에|휴강 추가|회차 추가/ }).first()).toHaveText("바뀐 내역");

@@ -159,7 +159,7 @@ test("학생 상세 회차 표: 이 회차 빼기(까닭) → 모의 몫 · 최�
   await expect(row(1)).toHaveAttribute("data-skip", "1");
   await expect(row(1).locator("td").nth(5), "뺀 까닭").toHaveText(WHY);
   await expect(row(1).locator("td").nth(6), "뺀 사람").toContainText("원장");
-  await expect(row(1).locator("td").nth(7), "뺀 날").toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(row(1).locator("td").nth(7), "뺀 날").toHaveText(/^\d{4}-\d{2}-\d{2} \(.\)$/);
   await expect(row(1).locator("td").nth(3)).toHaveText("-");
   await expect(row(1).getByRole("button", { name: "1회 다시 넣기" })).toBeVisible();
   await expect(sh.locator(".mini4")).toContainText(H1["가상회차병"].final.toFixed(1));
