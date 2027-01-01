@@ -4,7 +4,7 @@
 //   오른쪽(essayside.ts): 학생 메모(읽기만) · [피드백 | AI 도움받기 | 체크리스트 | 첨삭]
 //   주소: #/<작업공간>/admission/<학생 id>/essay/<등록 줄 번호>  (뷰어 = 뒤에 /view)
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { admHref, href } from "../../shared/core/route";
 import { tabOfMenu } from "../../shared/core/sturoute";
 import { stuSlot } from "../../shell/stuslot";
@@ -210,7 +210,10 @@ async function unlockFinal(app: App): Promise<void> {
   const school = curSchool()?.name ?? "", which = schools().length > 1 ? `${school} 자소서의 ` : "";
   if (!(await ask("다시 고치게 돌려주기", `학생에게 ${which}글을 돌려줄까요? 상태가 '작성중'으로 바뀌고 학생이 다시 고칠 수 있습니다.${which ? " 다른 학교 자소서는 그대로입니다." : ""}`, "돌려주기"))) return;
   E.busy = "unlock"; app.redraw();
-  try { await api("admEssayUnlock", { track_id: E.tid, school }); toast("학생이 다시 고칠 수 있게 돌려주었습니다.", "ok"); await load(app, E.tid); } catch (e) { toast(errMsg(e), "bad"); } finally { E.busy = ""; app.redraw(); }
+  try { await api("admEssayUnlock", { track_id: E.tid, school }); toast("학생이 다시 고칠 수 있게 돌려주었습니다.", "ok"); await load(app, E.tid); } catch (e) {
+    toast(errMsg(e), "bad");
+    if (e instanceof ApiError && e.status === 409) await load(app, E.tid); // 이미 돌려준 글이면 지금 상태를 새로 보인다
+  } finally { E.busy = ""; app.redraw(); }
 }
 
 /** 다른 학생 자소서를 고치다 저장하지 않은 채 이 학생을 열 때 */
