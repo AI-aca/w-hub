@@ -109,8 +109,8 @@ test("출제 통계: 수학의 답이 늦은 채 과학으로 바꾸면 늦게 �
   const h = await hold(page, "anaStats");
   await hash(page, url("qstats", "")); await held(h);
   await page.getByLabel("과목", { exact: true }).selectOption("과학"); await idle(page);
-  await expect(main(page)).toContainText("9문항"); const want = await main(page).innerText();
-  h.go(); await page.waitForTimeout(800); expect(await main(page).innerText()).toBe(want);
+  await expect(main(page)).toContainText("9문항"); const want = await main(page).textContent();
+  h.go(); await page.waitForTimeout(800); expect(await main(page).textContent()).toBe(want);
 });
 
 test("기출 시험 목록: 수학의 답이 늦은 채 과학으로 바꾸면 늦게 온 수학 목록이 덮지 않는다", async ({ page }) => {
@@ -127,7 +127,7 @@ test("처음 목록의 답이 늦은 채 작업공간을 바꾸면 늦게 온 �
   const h = await hold(page, "naesinPick", (b) => b.ws === "weiz" && b.area === "analysis");
   await hash(page, "/#/weiz/naesin/qlist"); await held(h);
   await hash(page, "/#/yonsei/naesin/qlist"); await idle(page);
-  const all = () => page.locator("main").innerText(), want = await all();
+  const all = () => page.locator("main").textContent(), want = await all();
   h.go(); await page.waitForTimeout(1200);
   await expect(page.locator("main")).not.toContainText("가상갈중");
   expect(await all(), "늦게 온 답 뒤에도 그대로").toBe(want);
