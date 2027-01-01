@@ -15,6 +15,7 @@ import type { App } from "../../shell/app";
 import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, onHeld, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
 import { askCell } from "../../shared/ui/conflict";
 import { OTHER, saidOther } from "./said_other";
+import { seenGrade } from "./grade_seen";
 
 export const D = drafts();
 export const UI = { pend: 0, saved: "", failed: false };
@@ -194,10 +195,10 @@ async function sendQ(q: Q): Promise<void> {
 export async function grade(app: App, aid: number, g: string): Promise<void> {
   const t = M.sheet?.takers.find((x) => x.id === aid);
   if (!t) return;
-  const key = gradeKey(t), cur = RQ.current(key);
+  const key = gradeKey(t), cur = RQ.current(key), seen = seenGrade(key); // seen = 칸을 펼칠 때 본 학년(펼쳐 둔 사이 다른 분이 바꿨으면 덮지 않고 묻게)
   touch(aid);
   if (g === t.grade && !cur) { app.redraw(); return; }
-  await sendQ({ key, app, aid, iid: 0, label: `${labelOf(t)} 학년`, raw: g, before: cur ? cur.before : t.grade, ...RQ.stamp(), exam: M.id, fails: 0, ver: cur?.ver ?? t.ver, tried: cur?.tried ?? [] });
+  await sendQ({ key, app, aid, iid: 0, label: `${labelOf(t)} 학년`, raw: g, before: cur ? cur.before : seen?.grade ?? t.grade, ...RQ.stamp(), exam: M.id, fails: 0, ver: cur?.ver ?? seen?.ver ?? t.ver, tried: cur?.tried ?? [] });
 }
 
 /** 충돌 창(내신과 같은 모양): 다른 분이 그 칸을 먼저 바꿈 → [내 값으로 바꾸기][그대로 두기] */

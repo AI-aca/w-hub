@@ -86,3 +86,24 @@ test("학생 넣기 창: 앞서 찾아 고른 학생이 안 보이면 몇 명인
   await go.click(); await expect(d).toHaveCount(0, LOAD);
   expect((await takers(rq)).map((t) => t.name).sort()).toEqual(["가상가", "가상마"]);
 });
+
+/** 다른 분이 고친 학년이 5초 확인으로 화면에 들어올 때까지 */
+async function theirs(p: Page, rq: APIRequestContext, n: string, g: string): Promise<void> {
+  const t = (await takers(rq)).find((x) => x.name === n)!; await call(rq, "mockTakerSave", { id: S.e, attempt_id: t.id, ver: t.ver, grade: g }); await expect(gr(p, n)).toHaveValue(g, LOAD);
+}
+
+test("학년 칸을 펼쳐 둔 사이 다른 분이 그 학생의 학년을 바꾸면, 고른 학년으로 덮지 않고 묻는다", async ({ page: p, request: rq }) => {
+  await call(rq, "mockTakerAdd", { id: S.e, student_ids: NAMES.map((n) => S.ids[n]) });
+  await openAs(p, ME, `/#/weiz/mock/${S.e}/input`, 60_000); const c = gr(p, "가상나"), d = p.locator("dialog[open]"); await expect(c).toBeVisible(LOAD);
+  await c.focus(); await c.dispatchEvent("mousedown"); await theirs(p, rq, "가상나", "중2"); await c.selectOption("중3");
+  await expect(d).toContainText("가상나", LOAD); await expect(d).toContainText("중2"); await expect(d).toContainText("중3"); expect((await grades(rq)).가상나).toBe("중2");
+  await d.getByRole("button", { name: "그대로 두기" }).click(); await expect(c).toHaveValue("중2"); expect((await grades(rq)).가상나).toBe("중2");
+});
+
+test("다른 분이 바꾼 학년을 본 뒤에 펼쳐 고르거나, 내가 막 고른 학년을 이어서 고치면 묻지 않고 저장", async ({ page: p, request: rq }) => {
+  await call(rq, "mockTakerAdd", { id: S.e, student_ids: NAMES.map((n) => S.ids[n]) });
+  await openAs(p, ME, `/#/weiz/mock/${S.e}/input`, 60_000); const c = gr(p, "가상나"), d = p.locator("dialog[open]"); await expect(c).toBeVisible(LOAD);
+  await c.focus(); await c.dispatchEvent("mousedown"); await theirs(p, rq, "가상나", "중2"); await c.dispatchEvent("mousedown"); await c.selectOption("중3"); await expect.poll(async () => (await grades(rq)).가상나, LOAD).toBe("중3");
+  const h = await hold(p); await c.dispatchEvent("mousedown"); await c.selectOption("중1"); await h.got; await c.dispatchEvent("mousedown"); h.open(); await p.waitForTimeout(1500); await c.selectOption("초6"); // 답이 오기 전에 다시 펼침
+  await expect.poll(async () => (await grades(rq)).가상나, LOAD).toBe("초6"); await expect(d).toHaveCount(0); await expect(c).toHaveValue("초6");
+});
