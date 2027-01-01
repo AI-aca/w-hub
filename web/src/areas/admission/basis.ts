@@ -81,7 +81,7 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
         @change=${(e: Event) => pick((e.target as HTMLSelectElement).value)}>
         ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${optLabel(x)}</option>`)}</select>` : nothing;
   // 옛 화면 머리의 '연락처:' 줄. 화면에만(종이 · 저장한 PDF 는 학부모께 갈 수 있어 빼 둔다)
-  const tel = d.student_phone === undefined ? nothing : html`<span class="note noprint" data-act="basis-tel">연락처: ${d.student_phone || "없음"}</span>`;
+  const tel = d.student_phone === undefined ? nothing : html`<span class="note bs-tel" data-act="basis-tel">연락처: ${d.student_phone || "없음"}</span>`;
   const cn = paper ? centersOf(app).find((c) => c.id === s?.center_id)?.name ?? "" : "";
   const sum = paper ? html`<section class="dg-page" aria-label="진단 요약">${dgHead(app, "점수 근거", s?.center_id ?? null, cn)}
       <div class="bs-sum">${dgStu(s ? label(s) : "", [[s ? sch(s.school_name) || "학교 미입력" : ""], ...(cn ? [[cn] as [string]] : []), [`지원: ${target || "미정"}`],
