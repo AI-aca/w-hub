@@ -41,7 +41,7 @@ interface Hist { version: number; created_at: string; note: string; chars: numbe
 interface PromptResp { key: string; name: string; version: number; current: number; content: string; history: Hist[] }
 
 const S = {
-  ws: "", data: null as SettingsResp | null, err: "", loading: false,
+  ws: "", data: null as SettingsResp | null, err: "", loading: false, seq: 0,
   target: "", cuts: [] as { min: string; label: string }[], sMsg: "", sOk: false, sBusy: false,
   /** 작업공간 B 면접 설정 갈래: 예상질문 지시문 · 공통면접질문(공통과제는 면접 왼쪽 '공통과제' 줄로 옮김 — #163 검수 D1) */
   tab: "base" as "base" | "ciq",
@@ -62,16 +62,21 @@ const SW = saveWait();
 guardLeave({ dirty: () => !!S.data?.scoring && JSON.stringify([S.target, S.cuts]) !== JSON.stringify(cellsOf(S.data.scoring)), leaves: (old, now) => pathOf(old) !== pathOf(now),
   discard: () => { if (S.data?.scoring) putScoring(S.data.scoring); SW.drop(); }, saving: SW.now, msg: "저장하지 않은 목표 점수 · 구간 기준이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
+/** 늦게 온 답은 버린다: 기다리는 사이 작업공간을 바꿔 다른 요청이 나갔으면 번호가 다르다(입시 목록 state.ts loadList 와 같은 꼴) */
 async function load(app: App): Promise<void> {
+  const my = ++S.seq;
   S.loading = true;
   try {
     const d = await api<SettingsResp>("admSettings");
+    if (my !== S.seq) return;
+    if (S.ws !== app.ws) { S.loading = false; return; } // 작업공간만 바꾸고 설정은 아직 안 연 때: 이어 부를 지시문이 새 작업공간 것이 되므로 싣지 않는다(돌아오면 새로 부름)
     S.data = d; S.err = "";
     if (d.scoring) putScoring(d.scoring);
     // 이 갈래의 지시문만(지금 고른 것이 다른 갈래 것이면 첫 것)
     const mine = myPrompts();
     if (mine.length) await loadPrompt(app, mine.some((x) => x.key === S.key) ? S.key : mine[0].key);
-  } catch (e) { S.err = errMsg(e); }
+  } catch (e) { if (my === S.seq) S.err = errMsg(e); }
+  if (my !== S.seq) return;
   S.loading = false;
   app.redraw();
 }
@@ -162,7 +167,7 @@ export function settingsMain(app: App): TemplateResult {
   // 주소가 바뀐 뒤 hashchange 보다 먼저 다른 일이 다시 그려도, 고친 지시문이 있으면 그 갈래를 버리지 않는다(물음은 dialog.ts 가 — #163 확인 검수 N3)
   const part: SetPart = S.part && S.part !== want && dirty() ? S.part : want, title = SET_TITLE[part];
   if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: `‘${title}’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`, go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
-  if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null, part: "" }); B.split = null; svSet(""); }
+  if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null, part: "", loading: false }); S.seq++; pSeq++; B.split = null; svSet(""); }
   // 다른 갈래로 옮기면 그 갈래의 첫 지시문을 연다(고치던 글이 있으면 옮기기 전에 위 hashchange 가 묻는다)
   if (S.part !== part) {
     // 작업공간 B 면접 설정은 공통면접질문 갈래를 먼저(찾기 시험 390 '모두에게 묻는 면접 질문 고치기' 4번 → 3번, 총괄 결정 12-17). 예상질문 지시문은 옆 갈래
