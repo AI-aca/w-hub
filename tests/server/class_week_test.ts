@@ -466,4 +466,12 @@ Deno.test({ name: "넣었다가 모두 비운 학생 = 아무것도 안 넣은 �
   for (const [k, way] of ways.entries()) deepStrictEqual(await use(way), before[k], way.test_mode + ": 모두 비우면 넣기 전과 같음");
 }});
 
+Deno.test({ name: "주차 삭제: 그 주의 수업과 점수는 지워지지 않고 '주차 없음'으로 남음(묻는 창의 글 그대로)", ...opts, fn: async () => {
+  const s = ok200(await W("owner", "sessionSave", { term_id: I.term, on_date: "2026-12-05", start_t: "18:00", end_t: "21:00", week_label: "가상 지울주", mock: false, cells: [{ class_id: I.A, subject_id: I.alg, staff_id: I.staff }] })).sessions.find((x: J) => x.on_date === "2026-12-05").id as number;
+  const wk = (await sql`select id::int as id from class.weeks where term_id = ${I.term} and category = '수학' and label = '가상 지울주'`)[0].id as number;
+  for (const k of [I.가, I.라]) ok200(await rec("owner", s, I.A, k, "beh", 1));
+  ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학", id: wk, remove: true }));
+  eq([(await sql`select week_id from class.sessions where id = ${s}`)[0].week_id, (await sql`select count(*)::int as n from class.records where session_id = ${s} and beh = 1`)[0].n], [null, 2]);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

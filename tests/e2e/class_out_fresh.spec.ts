@@ -1,4 +1,4 @@
-// 실전특강에서 밖으로 나가는 종이 · 파일에 방금 친 값이 들어 있는지: 평가 기록 대시보드 · 여러 반 석차 · 학기 기록 전체의 엑셀, 학생 리포트의 인쇄(반 전체 · 리포트 전체) · PDF, 관리 대상의 요약 복사.
+// 실전특강에서 밖으로 나가는 종이 · 파일에 방금 친 값이 들어 있는지: 평가 기록 대시보드 · 여러 반 석차 · 학기 기록 전체의 엑셀, 학생 리포트의 인쇄(반 전체 · 리포트 전체) · PDF, 관리 대상의 처리할 것 복사.
 //   값을 친 뒤 답이 오기 전에 · 저장은 됐는데 새 자료를 받는 중에 · 보내지 못해 보관 중에 · 기다리는 사이 다른 반으로 옮겨서 · 새 자료를 받지 못한 채로 누른다. 자료는 모두 가상.
 import { readFileSync } from "node:fs";
 import { expect as base, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -21,7 +21,7 @@ const OUT: Record<Kind, { name: string; at: (c: number) => string; btn: string |
   backup: { name: "학기 기록 전체 엑셀", at: (c) => `#/weiz/class/${S.t}/week/fill/${S.cls[c]}/${S.sub}`, btn: "학기 기록 전체 엑셀로 내보내기", read: "weeklyBackup", said: "내보내" },
   class: { name: "학생 리포트 반 전체 인쇄", at: (c) => `#/weiz/class/${S.t}/report/${S.cls[c]}/1`, btn: /^반 전체 인쇄/, read: "reportData", said: "인쇄" },
   all: { name: "학생 리포트 전체 인쇄", at: (c) => `#/weiz/class/${S.t}/report/${S.cls[c]}/1`, btn: /^리포트 전체 인쇄/, read: "reportData", said: "인쇄" },
-  care: { name: "관리 대상 요약 복사", at: (c) => `#/weiz/class/${S.t}/care/class/${S.cls[c]}`, btn: "요약 복사", read: "alertsTerm", said: "복사" },
+  care: { name: "관리 대상 처리할 것 복사", at: (c) => `#/weiz/class/${S.t}/care/class/${S.cls[c]}`, btn: "처리할 것 복사", read: "alertsTerm", said: "복사" },
 };
 const KINDS = ["dash", "rank", "backup", "class", "all"] as const, SEEN = ["dash", "rank", "class"] as const; // SEEN = 화면이 받아 둔 자료로 만드는 것(나머지 둘은 누를 때 받음)
 
@@ -127,4 +127,16 @@ test.describe("관리 대상", () => {
     await call(S.rq, "recordsPaste", { session_id: (x.sessions as J[]).find((y) => y.on_date === on)!.id, class_id: S.cls[0], field: "hw", rows: [{ student_id: S.stu[0], value: "D" }] });
   });
   both("care"); seen("care");
+  const counts = (p: Page): string[] => { // 나간 엑셀마다 갑의 '경보 건수'
+    const L: string[] = []; p.on("download", async (d) => { const b = await readXlsx(new Uint8Array(readFileSync((await d.path())!))) as unknown as { rows: unknown[][] }[], [h, ...rows] = b[0].rows.map((r) => r.map((c) => String(c ?? ""))); L.push(rows.find((r) => r.includes(KIDS[0]))![h.indexOf("경보 건수")]); }); return L;
+  };
+  test("경보 건수 칸(반별 성적 엑셀): 총점은 받았고 경보를 다시 세는 중에 눌러도 친 값으로 센 수가 나감", async ({ page: p }) => {
+    const s = await hold(p, "recordSave"); await typed(p, "dash"); const L = counts(p); await expect.poll(s.sent).toBe(1); await back(p, "dash"); await wait(p);
+    const h = await hold(p, "alertsTerm"); s.free(); await expect.poll(h.sent).toBeGreaterThan(0); await wait(p); await btn(p, "dash").click(); await wait(p); const first = [...L]; await shot(p, "6_경보건수_기다림"); h.free();
+    await expect.poll(() => L.length).toBe(1); await wait(p); expect([first, L], "다시 세기 전 · 센 뒤에 나간 건수").toEqual([[], ["0"]]);
+  });
+  test("경보 건수 칸(반별 성적 엑셀): 경보를 다시 세지 못하면 앞 수를 적지 않고 '확인 못 함'", async ({ page: p }) => {
+    const s = await hold(p, "recordSave"); await typed(p, "dash"); const L = counts(p); await expect.poll(s.sent).toBe(1); await back(p, "dash"); await wait(p);
+    const h = await hold(p, "alertsTerm", { status: 500, json: { ok: false, error: "가상 서버 오류" } }); s.free(); await expect.poll(h.sent).toBeGreaterThan(0); h.free(); await wait(p); await btn(p, "dash").click(); await expect.poll(() => L).toEqual(["확인 못 함"]);
+  });
 });
