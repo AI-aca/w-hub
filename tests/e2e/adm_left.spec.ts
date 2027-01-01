@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -176,6 +177,7 @@ test("71 학생 화면 [생기부] 탭 머리 보조 단추: [생기부 목록�
   await hideB.click();
   const d = page.getByRole("dialog", { name: "생기부 목록에서 숨기기" });
   await expect(d).toContainText("자소서·면접·지원·합격과 학생 링크, 진단 기록은 그대로입니다");
+  await prPhoto(page, 965, "words-hide"); await prPhoto(page, 965, "words-hide-1280", 1280);
   await d.getByRole("button", { name: "숨기기" }).click();
   await expect(page.locator("#toasts")).toContainText("생기부 목록에서 숨겼습니다.");
   const showB = page.getByRole("button", { name: "생기부 목록에 다시 보이기" });
