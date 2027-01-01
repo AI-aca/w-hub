@@ -151,4 +151,23 @@ Deno.test({ name: "⑥ 공용 열쇠 표(core.resends, 0028): 보안 규칙 켜�
   await sql`delete from core.resends where client_key = ${ck}`;
 }});
 
+
+Deno.test({ name: "⑥ 답을 못 받은 새 줄을 삭제(보낸 열쇠로): 들어와 있으면 지우고 · 없으면 아무 일 없음 · 다른 분이 고쳤으면 묻게 · 비용 줄도 같음", ...opts, fn: async () => {
+  for (const [save, del, vals, more, n] of [["dailyEntrySave", "dailyEntryDelete", row("new", "regular", "가상열쇠삭제"), { memo: "다른 분 고침" }, nEntries], ["dailyExpenseSave", "dailyExpenseDelete", { method: "법인카드", amount: 5000, note: "" }, { note: "다른 분 고침" }, nExps]] as const) {
+    const day = fresh(), ck = key("d");
+    const none = ok200(await W("ed", del, { client_key: ck }), "아직 안 들어옴");
+    deepStrictEqual([none.same, none.row, await n(ck)], [true, null, 0]);
+    const a = ok200(await W("ed", save, { day, values: vals, client_key: ck })).row;
+    const gone = ok200(await W("ed", del, { client_key: ck }), "들어온 줄");
+    deepStrictEqual([gone.row.id, gone.row.deleted], [a.id, true]);
+    deepStrictEqual(ok200(await W("ed", del, { client_key: ck }), "두 번").same, true);
+    const ck2 = key("d2"), b = ok200(await W("ed", save, { day, values: vals, client_key: ck2 })).row;
+    ok200(await W("ed", save, { id: b.id, ver: b.ver, values: more }));
+    const c = ok200(await W("ed", del, { client_key: ck2 }), "다른 분이 고친 줄");
+    deepStrictEqual([c.conflict, c.row.deleted], [true, false]);
+    no(await W("vw", del, { client_key: ck2 }), 403, "열람 권한");
+    no(await W("ed", del, {}), 400, "번호도 열쇠도 없음");
+  }
+}});
+
 Deno.test({ name: "닫기", ...opts, fn: closeAll });
