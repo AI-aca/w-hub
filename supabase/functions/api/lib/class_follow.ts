@@ -10,7 +10,9 @@ import { type Change, changeLogReady, logChanges, same } from "./class_change.ts
 import { movesOf } from "./class_move.ts";
 import { classFor, type Enr, type Member, membersOf, stay } from "./class_on.ts";
 import { sciSubjects, splitOn } from "./class_sci.ts";
-import { FIELDS, recVal } from "./weekly_cell.ts";
+import { RULES_DEF } from "./weekly_eval.ts";
+import { type Field, FIELDS, recVal } from "./weekly_cell.ts";
+import { actPoint } from "./week_score.ts";
 
 /** moved = 새 반으로 따라간 기록 · kept = 새 반에 그날 그 과목 수업이 없어 옛 반에 둔 기록 · clash = 값이 부딪혀 새 반 것을 남긴 칸 */
 export interface Follow { moved: number; kept: number; clash: number }
@@ -112,6 +114,10 @@ async function carry(tx: Tx, ws: string, email: string, course: number, only: { 
   const { recs, revs } = await read();
   const at = (cls: number, x: Record<string, unknown>) => cells.filter((c) => c.class_id === cls && c.subject_id != null && c.subject_id === x.subject_id && c.on_date === x.on_date && c.term_id === x.term_id);
   const logs: Change[] = [], logOn = await changeLogReady(tx);
+  // 발표를 0~5점으로 넣는 학기는 숫자(act)와 전에 든 글자(act_g)가 칸 하나다(weekly_cell.ts twin) — 새 반에 점수가 있으면 옛 반의 글자가 그 점수를 덮지 않게 한 칸으로 견준다
+  const fives = new Set((await tx`select t.id::int as id from class.terms t left join class.term_rules o on o.term_id = t.id left join class.rules c on c.course_id = t.course_id
+                                  where t.course_id = ${course} and coalesce(o.act_mode, c.act_mode, ${RULES_DEF.act_mode}) <> 'count'`).map((x) => x.id as number));
+  const one = (x: Record<string, unknown>, five: boolean): Record<string, unknown> => (five ? { ...x, act: actPoint(x.act_g, x.act), act_g: null } : x);
   for (const r of recs) {
     const t = go(r), sid = r.student_id as string;
     if (t == null) continue;
@@ -121,13 +127,14 @@ async function carry(tx: Tx, ws: string, email: string, course: number, only: { 
     const [cur] = await tx`select att, book, beh, nt, hw, act, act_g, test::float as test, mock::float as mock from class.records where session_id = ${to.session_id} and class_id = ${to.class_id} and student_id = ${sid} for update`;
     if (!cur) await tx`update class.records set session_id = ${to.session_id}, class_id = ${to.class_id}, ver = ver + 1 where session_id = ${old.session_id} and class_id = ${old.class_id} and student_id = ${sid}`;
     else {
-      const has = FIELDS.filter((k) => r[k] != null), fill = has.filter((k) => cur[k] == null), hit = has.filter((k) => cur[k] != null && !same(recVal(k, r[k]), recVal(k, cur[k])));
+      const five = fives.has(to.term_id), a = one(r, five), b = one(cur, five), has = FIELDS.filter((k) => a[k] != null), hit = has.filter((k) => b[k] != null && !same(recVal(k, a[k]), recVal(k, b[k])));
+      const fill = has.filter((k) => b[k] == null).flatMap((k): Field[] => (five && k === "act" ? ["act", "act_g"] : [k])); // 칸 하나면 숫자 · 글자를 든 그대로 함께
       if (fill.length) await tx`update class.records set ${tx(Object.fromEntries(fill.map((k) => [k, r[k]])))}, ver = ver + 1 where session_id = ${to.session_id} and class_id = ${to.class_id} and student_id = ${sid}`;
       await tx`delete from class.records where session_id = ${old.session_id} and class_id = ${old.class_id} and student_id = ${sid}`;
       f.clash += hit.length;
       const from = cells.find((c) => c.session_id === old.session_id && c.class_id === old.class_id)!;
       for (const k of hit) logs.push({ course_id: course, term_id: to.term_id, target: "record", kind: "edit", field: k, session_id: to.session_id, class_id: to.class_id, subject_id: to.subject_id, student_id: sid,
-        before: recVal(k, r[k]), after: recVal(k, cur[k]), row_new: false, label: `${to.cls} ${to.on_date} ${to.sub} (${from.cls}에서 옮긴 값과 다름)` });
+        before: recVal(k, a[k]), after: recVal(k, b[k]), row_new: false, label: `${to.cls} ${to.on_date} ${to.sub} (${from.cls}에서 옮긴 값과 다름)` });
     }
     // 바뀐 내역의 줄도 새 칸을 가리키게(되돌리기가 옮겨 간 줄을 찾는다). 적힌 때의 반 이름(label)은 그대로
     if (logOn) await tx`update class.change_log set session_id = ${to.session_id}, class_id = ${to.class_id} where target = 'record' and student_id = ${sid} and session_id = ${old.session_id} and class_id = ${old.class_id}`;

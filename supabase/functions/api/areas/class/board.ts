@@ -6,7 +6,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { accessMap, requireArea } from "../../lib/perm.ts";
-import { termOf, ymdDate } from "../../lib/scope.ts";
+import { termOf, ymdRead } from "../../lib/scope.ts";
 import { dropTexts, quitPlans } from "../../lib/class_drop.ts";
 import { classFor, classOn, fixesOf, type Member, membersOf, pausedOn, quitOf } from "../../lib/class_on.ts";
 import { splitOn } from "../../lib/class_sci.ts";
@@ -57,7 +57,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       if (body.course_id != null && body.course_id !== "" && Number(body.course_id) !== t.course_id) fail("이 과정의 학기가 아닙니다.");
       const view = str(body.view, 8) || "now";
-      let on = body.on_date == null || body.on_date === "" ? kstToday() : ymdDate(body.on_date);
+      let on = body.on_date == null || body.on_date === "" ? kstToday() : ymdRead(body.on_date);
       if (view === "now") {
         const split = await splitOn(tx, t.course_id);
         const scores = !!(await accessMap(tx, me))[ws]?.scores_weekly;

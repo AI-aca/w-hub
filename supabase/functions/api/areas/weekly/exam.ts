@@ -6,7 +6,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { sameVer, termOf, ymdDate } from "../../lib/scope.ts";
+import { sameVer, termOf, ymdDate, ymdRead } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, uuidIn, strIn } from "../../lib/util.ts";
 import { pctOf } from "../../lib/weekly_report.ts";
 import { EV } from "../../lib/class_words.ts";
@@ -209,7 +209,7 @@ export default [
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
       const view = str(body.view, 8) || "class";
-      const on = body.on_date == null || body.on_date === "" ? undefined : ymdDate(body.on_date);
+      const on = body.on_date == null || body.on_date === "" ? undefined : ymdRead(body.on_date);
       const P = await termPre(tx, t), W = P.world;
       const stu = (sid: string) => { const n = W.names.get(sid); return { student_id: sid, name: n?.name ?? "", name_no: n?.name_no ?? 0 }; };
       if (view === "class") {
