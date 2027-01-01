@@ -6,6 +6,8 @@ import { ask, errMsg, every, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import type { AnnotView } from "./annot_layout";
 import { label } from "./state";
+import type { AiBlock } from "./ailock";
+import { UNASSIGNED } from "./fowords";
 import { stuSlot } from "../../shell/stuslot";
 
 export type IqKind = "ps" | "record";
@@ -31,7 +33,7 @@ export interface IqResp {
   /** ps_split = 자소서 기반도 같은 기준으로 나뉨(영재학교·과학고 자소서를 둘 다 쓰는 학생) */
   bases?: { list: IqBaseOpt[]; default: IqBasis; ps_split?: boolean } | null;
 }
-interface IqJob { id: string; status: string; message: string; error: string | null; kind: IqKind; basis: IqBasis; count: number | null }
+export interface IqJob { id: string; status: string; message: string; error: string | null; kind: IqKind; basis: IqBasis; count: number | null }
 
 export const Q = {
   tid: 0, data: null as IqResp | null, err: "", busy: "",
@@ -59,10 +61,31 @@ export const answerOf = (k: IqKind, title: string): IqAns | undefined => Q.data?
 /** 이 질문 학생 답에 단 첨삭(6-14 — 없으면 빈 목록) */
 export const annotsOf = (k: IqKind, title: string): IqAnnot[] => (Q.data?.annotations ?? []).filter((a) => a.kind === k && (a.basis ?? "") === bOf(k) && a.question_title === title);
 /** 지금 묶음을 만들 수 없는 까닭(나뉘면 기준마다 — 생기부 기반은 그 학기 생기부, 자소서 기반은 그 학교 자소서 최종 제출) */
-export const readyWhy = (k: IqKind): string => {
-  const o = split(k) ? Q.data?.bases?.list.find((x) => x.basis === Q.basis) : undefined;
-  return o ? (k === "record" ? o.why : o.ps_why ?? "") : Q.data?.ready[k] ?? "";
+export const readyWhy = (k: IqKind): string => whyOf(Q.data, k, split(k) ? Q.basis : null);
+/** b = 기준(나뉘지 않는 묶음은 null) — 목록 [질문 만들기](iqlist.ts)도 같은 까닭을 쓴다 */
+export function whyOf(d: IqResp | null, k: IqKind, b: IqBasis | null): string {
+  const o = b === null ? undefined : d?.bases?.list.find((x) => x.basis === b);
+  return o ? (k === "record" ? o.why : o.ps_why ?? "") : d?.ready[k] ?? "";
+}
+/** AI 키 없음 · 이 종류의 지시문 없음(서버 응답 ai_ready · missing) */
+export function iqBlock(d: IqResp, k: IqKind): AiBlock | null {
+  const miss = d.missing.filter((n) => n.includes(`${IQ_KO[k]} 기반`));
+  if (!d.ai_ready) return { code: "ai_off", msg: "" };
+  return miss.length ? { code: "prompt_missing", msg: `AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 면접 › 면접 설정 › AI 지시문에서 넣으면 만들 수 있습니다.`, keys: ["iq_ps"] } : null;
+}
+export const AI_OFF = "AI 키가 아직 없어 만들 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.";
+/** 지금 이 묶음을 만들 수 없는 까닭 한 줄("" = 만들 수 있음) — 우선순위는 학생 화면 안내 줄과 같다 */
+export const blockedBy = (d: IqResp, k: IqKind, b: IqBasis | null): string => {
+  const ai = iqBlock(d, k);
+  return !openOf(d) ? CLOSED : k === "ps" && d.target === UNASSIGNED ? NO_TARGET : whyOf(d, k, b) || (ai ? ai.msg || AI_OFF : "");
 };
+export const CLOSED = "입시를 끝냈거나 명단에서 뺀 학생이라 볼 수만 있습니다.", NO_TARGET = "지원학교가 미정입니다. 지원·합격 › 지원 결과 표의 [고치기]에서 정해 주세요.";
+/** 처음 만들기 확인 글(학생 화면 · 목록이 같은 글). b = 기준(나뉘지 않으면 null) */
+export function makeAsk(d: IqResp, k: IqKind, b: IqBasis | null): string {
+  const o = b === null ? undefined : d.bases?.list.find((x) => x.basis === b);
+  const src = !o ? `${IQ_KO[k]} 내용으로` : k === "ps" ? `${o.school || BASIS_KO[o.basis]} 자소서로` : `${o.stage_ko} 생기부로`;
+  return `${src} AI 예상질문을 만듭니다(AI 요금이 듭니다).${o ? ` 다른 기준(${BASIS_KO[o.basis ? "" : "gifted"]}) 예상질문은 바뀌지 않습니다.` : ""} 실행하시겠습니까?`;
+}
 /** 처음 볼 기준: 생기부 기반 묶음이 하나뿐이면 그것, 아니면 서버가 정한 기본(영재학교만 지원 = 영재학교용) */
 function firstBasis(d: IqResp): IqBasis {
   const rec = d.sets.filter((s) => s.kind === "record");
@@ -86,7 +109,8 @@ export function openKind(tid: number, k: IqKind, b: IqBasis | null = null): void
   else Object.assign(Q, { want: k, wantBasis: b, wantTid: tid });
 }
 const dropWant = (): void => { Object.assign(Q, { want: "", wantBasis: null, wantTid: 0 }); };
-export const open = (): boolean => Q.data?.track_status === "active" && Q.data?.student_status === "active";
+const openOf = (d: IqResp | null): boolean => d?.track_status === "active" && d?.student_status === "active";
+export const open = (): boolean => openOf(Q.data);
 
 export async function load(app: App, tid: number): Promise<void> {
   const my = ++Q.seq;
@@ -121,11 +145,9 @@ const openIs = (tid: number): boolean => Q.tid === tid && (!Q.loadingTid || Q.lo
 export async function start(app: App, kind: IqKind): Promise<void> {
   if (Q.busy) return; // 만들기·초기화 응답을 기다리는 중에는 새로 보내지 않는다(두 번 누름 막기)
   const d = Q.data!, b = bOf(kind), has = setOf(kind, b), ko = setKo(kind, b);
-  const opt = split(kind) ? d.bases?.list.find((x) => x.basis === b) : undefined;
-  const src = !opt ? `${IQ_KO[kind]} 내용으로` : kind === "ps" ? `${opt.school || BASIS_KO[b]} 자소서로` : `${opt.stage_ko} 생기부로`;
   const ok = has
     ? await ask(`${ko} 예상질문 다시 만들기`, `${answered(kind) ? `학생 답 ${answered(kind)}개가 있습니다. ` : ""}이 학생은 이미 ${ko} 예상질문이 ${has.questions.length}개 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다. AI 요금도 한 번 더 듭니다. 학생이 쓴 답은 삭제하지 않지만, 질문 제목이 바뀌면 새 질문 옆에는 나오지 않습니다. 그래도 다시 만드시겠습니까?`, "다시 만들기")
-    : await ask(`${ko} 예상질문 만들기`, `${src} AI 예상질문을 만듭니다(AI 요금이 듭니다).${opt ? ` 다른 기준(${BASIS_KO[b ? "" : "gifted"]}) 예상질문은 바뀌지 않습니다.` : ""} 실행하시겠습니까?`, "만들기");
+    : await ask(`${ko} 예상질문 만들기`, makeAsk(d, kind, split(kind) ? b : null), "만들기");
   if (!ok || Q.busy) return;
   Q.busy = jobKey(kind, b); app.redraw();
   try {

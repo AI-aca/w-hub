@@ -1687,7 +1687,7 @@ export const TASKS: Task[] = [
     },
     "i-q-2": async (p) => {
       await click(p, chip(p, "전체"));
-      await point(p, stuRow(p, NAMES[1]).getByRole("link", { name: ui("i-q-2", 1), exact: true }).first());
+      await point(p, stuRow(p, NAMES[1]).getByRole("button", { name: ui("i-q-2", 1), exact: true }).first());
       await click(p, stuRow(p, NAMES[0]).getByRole("link", { name: ui("i-q-2", 0), exact: true }));
       await expect(p.getByRole("textbox", { name: "학생 답(읽기만)" })).toBeVisible(LOAD);
       await point(p, kindBtn(p, ui("i-q-2", 3)));

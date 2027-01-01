@@ -452,6 +452,20 @@ Deno.test({ name: "채점 근거: 점수도 근거도 빈 옮겨 온 기록은 �
   } finally { await sql`delete from admission.diagnoses where id = any(${ids}::int[])`; }
 }});
 
+Deno.test({ name: "점수 근거 머리의 학생 연락처: 입력 이상(= [연락처] 표를 볼 수 있는 권한)에게만 · 맡지 않은 센터는 404 · 열람 응답에는 칸도 번호도 없음", ...opts, fn: async () => {
+  const [was] = await sql`select student_phone, parent_phone from people.students where id = ${S.A}`;
+  await sql`update people.students set student_phone = '010-0000-7777', parent_phone = '010-0000-8888' where id = ${S.A}`;
+  try {
+    for (const t of [T.vw, T.ed, T.sed, T.ad, T.owner]) {
+      const sees = (await W(t, "admContacts")).status === 200, r = ok200(await W(t, "admSciBasis", { student_id: S.A })), raw = JSON.stringify(r);
+      eq(["student_phone" in r, r.student_phone ?? "", raw.includes("010-0000-8888")], [sees, sees ? "010-0000-7777" : "", false], "표와 같은 판정 · 학부모 연락처는 보내지 않음");
+      if (!sees) ok(!raw.includes("010-0000"), "열람 응답에 번호 없음");
+    }
+    eq([(await W(T.vw, "admContacts")).status, (await W(T.ed, "admContacts")).status], [403, 200], "두 쪽을 다 봄");
+    eq((await W(T.sed, "admSciBasis", { student_id: S.B })).status, 404, "맡지 않은 센터");
+  } finally { await sql`update people.students set student_phone = ${was.student_phone}, parent_phone = ${was.parent_phone} where id = ${S.A}`; }
+}});
+
 Deno.test({ name: "채점 근거(P-3): 옛 과학고 결과를 원본 화면처럼 · 관리 = 점수·설명·소계 · 그 밖 = 점수 · 배점을 뺀 카드(새 진단도 같음) · 보고서 다듬기 · 없으면 빈 화면", ...opts, fn: async () => {
   const a = ok200(await W(T.ad, "admSciBasis", { student_id: S.A }));
   const [rec] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, extracted_json, scores_json) values (${S.A}, 'record', 'ALL', 222, '{}', '{}') returning id::int as id`;

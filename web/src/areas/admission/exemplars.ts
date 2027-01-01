@@ -5,7 +5,7 @@
 // 서버 동작(areas/admission/exemplars.ts): admExParseStart(옛 손 올림 파일을 PDF 다시 읽기) · admExExtractStart(뽑기 → 걸러서 바로 저장) · admExJobGet(진행 확인).
 //   - 원본처럼 추출한 문장은 사람이 고르지 않고 바로 저장된다. 원본 안내('저장 전에 꼭 확인')는 실제 동작에 맞게 '저장된 뒤 ②에서 확인'으로 고쳤다(X-1).
 //   - 학교 이름은 서버가 읽은 글에서 찾아 넣고, 못 찾으면 원본처럼 그 자리에서 묻지 않고 ③의 [이름·학교 고치기]로 넣는다(X-3).
-//   - 합격자 이름은 목록(DB 칸)에만 보인다. 저장소 파일 이름·원본 보기 주소에는 들어가지 않는다.
+//   - 합격자 이름은 목록(DB 칸)에만 보인다. 저장소 파일 이름·원본 보기 주소에는 들어가지 않는다([내려받기]한 파일 이름에만 옛 사이트처럼 들어감 — exorig.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
@@ -17,7 +17,7 @@ import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
-import { type ExRow, openExEdit } from "./exedit"; import { purgeCase } from "./purge";
+import { type ExRow, openExEdit } from "./exedit"; import { purgeCase } from "./purge"; import { openOrig } from "./exorig";
 import { admWide, wideNote } from "./wide"; import { takeNew } from "./seen_fields";
 import { sortTh } from "../../shared/ui/sort_th";
 import { sortRows, type TableState } from "../../shared/ui/table";
@@ -251,7 +251,7 @@ function filesCard(wide: boolean): TemplateResult {
       <tbody>${list.length ? list.map((f) => html`<tr>
         <td class="l" data-wrap style="font-size:var(--fs-s);min-width:150px;overflow-wrap:anywhere">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
         <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}개</td>
-        <td class="fit">${f.purged ? html`<span class="note">원본 삭제됨</span>` : html`<button class="btn sm" aria-label=${`${nameOf(f)} 생기부 보기`} @click=${() => openPdf(f)}>보기</button>`}</td>
+        <td class="fit">${f.purged ? html`<span class="note">원본 삭제됨</span>` : html`<button class="btn sm" aria-label=${`${nameOf(f)} 생기부 보기`} @click=${() => void openOrig(f, null)}>보기</button>`}</td>
         ${act ? html`<td class="fit">${!f.purged && canPick(f) ? html`<button class="btn sm" aria-label=${`${nameOf(f)} 다시 모으기`} ?disabled=${X.xPhase === "run" || !!f.job_id || !!extractOff()} @click=${() => reextract(f)}>다시 모으기</button>`
           : !f.purged && parseBad(f) ? html`<button class="btn sm" aria-label=${`${nameOf(f)} PDF 다시 읽기`} ?disabled=${!!f.job_id || !!parseOff() || ROW.busy} @click=${() => reparse(f)}>다시 읽기</button>` : NO}</td>
           <td class="fit">${f.purged ? NO : html`<button class="btn sm" aria-label=${`${nameOf(f)} 이름·학교 고치기`} @click=${() => rename(f)}>고치기</button>`}</td>` : nothing}
@@ -259,14 +259,6 @@ function filesCard(wide: boolean): TemplateResult {
           <td class="fit">${f.purged || f.shared ? NO : html`<button class="btn sm bad" ?disabled=${ROW.busy || !!f.job_id} aria-label=${`${nameOf(f)} 완전히 삭제`} @click=${() => purgeCase(f, nameOf(f), loadFiles, "목록 줄은 [숨긴 파일 보기]에")}>완전히 삭제</button>`}</td>` : nothing}</tr>`) : html`<tr><td colspan=${6 + (act ? 2 : 0) + (wide ? 2 : 0)} class="note">${!X.loaded ? (X.loadErr ? "파일 목록을 받지 못했습니다(위 ①의 [다시 시도])" : "불러오는 중…") : X.showHidden ? "숨긴 파일이 없습니다." : "보관 중인 파일이 없습니다."}</td></tr>`}</tbody></table></div>
     <p class="note" style="margin:8px 0 0">[숨기기]는 원본 PDF와 읽은 글을 삭제하지 않고 목록에서만 뺍니다. 이 파일에서 저장한 문장은 그대로 남아 계속 쓰입니다.</p>
   </div></div>`;
-}
-/** 원본 PDF: 서버가 10분짜리 주소를 만들면 새 창으로(창은 누르는 순간 먼저 열어 막힘을 피한다) */
-async function openPdf(f: ExFile): Promise<void> {
-  const w = window.open("", "_blank");
-  try {
-    const r = await api<{ url: string }>("admExFileUrl", { file_id: f.id });
-    if (w) { w.opener = null; w.location.href = r.url; } else toast("새 창이 막혀 있습니다. 브라우저의 팝업 허용을 켜 주세요.", "bad");
-  } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
 }
 async function reextract(f: ExFile): Promise<void> {
   if (didExtract(f) && !await ask("다시 모으기", `이 파일은 이미 문장을 모았습니다(저장된 문장 ${f.cases}개). 다시 모으면 AI 요금이 한 번 더 들고, 이미 있는 문장과 겹치는 문장은 저장하지 않습니다. 다시 모을까요?`, "다시 모으기")) return;
