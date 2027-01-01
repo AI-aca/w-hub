@@ -5,9 +5,11 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { EV } from "../../shared/core/class_words";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { longCells } from "../../shared/ui/long_cells";
 import { failHere } from "../../shared/ui/net";
+import { refused } from "../../shared/ui/save_state";
 import { ask, errMsg, nw, openChoice, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -115,6 +117,12 @@ function askDup(name: string, x: Dup): Promise<How | null> {
   });
 }
 
+const KEYS = sendKeys();
+/** [범위 고치기]로 보낸 것과 목록의 줄이 같은가 — 답만 잃은 내 앞 저장을 알아본다(학생은 그날 반이 있는 학생만 줄에 남는다) */
+type Ask = { name: string; mocks_only: boolean; from: { term_id: number; week: string } | null; to: { term_id: number; week: string } | null; mock_ids: number[]; target: Target; class_ids: number[]; student_ids: string[] };
+const eqSet = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((v) => b.includes(v));
+const isAsk = (z: RSet, a: Ask): boolean => z.name === a.name.trim() && z.mocks_only === a.mocks_only && (a.mocks_only || (z.from_term_id === a.from?.term_id && z.from_week === a.from?.week && z.term_id === a.to?.term_id && z.to_week === a.to?.week))
+  && eqSet(z.mock_ids, a.mock_ids) && z.target === a.target && (a.target === "class" ? eqSet(z.class_ids, a.class_ids) : a.target === "all" || z.student_ids.every((id) => a.student_ids.includes(id)));
 const NAME = longCells("repset", { name: ["리포트 이름은", 30] });
 /** [리포트 만들기] · [범위 고치기] 창 */
 export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
@@ -128,8 +136,9 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
   };
   const mocks = d.mocks.filter((m) => !m.other || s?.mock_ids.includes(m.id)), gone = goneIds(d, s?.mock_ids ?? []), lost = s && !s.mocks_only ? [s.from_gone && ["시작 주", s.from_week], s.to_gone && ["끝 주", s.to_week]].filter(Boolean) as [string, string | null][] : [];
   const a0 = f.a, b0 = f.b, named = new Map([...d.roll.map((r) => [r.id, r.name] as const), ...(s?.target === "student" ? s.student_ids.map((id, i) => [id, s.who[i] ?? ""] as const) : [])]);
-  let busy = false, err = "";
-  // 처음 고른 모의고사 = 범위 안에 본 시험 가운데 평가에 넣은 것. 손으로 바꾼 뒤에는 범위를 옮겨도 그대로 둔다
+  let busy = false, err = "", base = s; // base = 고칠 줄(답만 잃은 내 앞 저장이 들어갔으면 그 줄로 — 끝 주의 학기를 바꿨으면 번호도 달라진다)
+  const keys = lostKeys(KEYS), tried: Ask[] = []; // 보냈지만 답을 못 받은 것
+  // 처음 고른 모의고사 = 범위 안에 본 시험 (모의 종합 반영을 끈 시험은 빼고 — 목록에는 있어 직접 고를 수 있음). 손으로 바꾼 뒤에는 범위를 옮겨도 그대로 둔다
   const auto = () => { if (f.touched) return; const lo = W[f.a]?.from ?? "", hi = W[f.b + 1]?.from ?? "9999"; f.mocks = new Set(d.mocks.filter((m) => m.on && (f.only ? m.has : m.date && m.date >= lo && m.date < hi)).map((m) => m.id)); };
   auto();
   openDialog(s ? "리포트 범위 고치기" : "리포트 만들기", (close, redraw) => {
@@ -137,11 +146,16 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
       if (busy || NAME.stop()) return;
       busy = true; err = ""; redraw();
       const here = onlyHere();
+      const b = { name: f.name, mocks_only: f.only, from: W[f.a] ? { term_id: W[f.a].term_id, on: W[f.a].from, week: W[f.a].label } : null, to: W[f.b] ? { term_id: W[f.b].term_id, on: W[f.b].to, week: W[f.b].label } : null,
+        mock_ids: [...f.mocks], target: f.target, class_ids: [...f.cls], student_ids: [...f.kids] };
+      // 열쇠는 범위 고치기에만: 서버는 판(ver)으로 가르고, 화면의 '저장됐는지 알 수 없습니다' 줄이 이 열쇠로 앞 저장이 풀렸음을 안다
+      const q = { term_id: base?.term_id ?? S.termId, ...(base ? { no: base.no, ver: base.ver } : {}), ...b, ...again };
       try {
-        const x = await api<{ dup?: Dup; conflict?: boolean; gone?: boolean; made?: { term_id: number; no: number }; sets?: RSet[] }>("reportSetSave", {
-          term_id: s?.term_id ?? S.termId, ...(s ? { no: s.no, ver: s.ver } : {}), name: f.name, mocks_only: f.only, from: W[f.a] ? { term_id: W[f.a].term_id, on: W[f.a].from, week: W[f.a].label } : null, to: W[f.b] ? { term_id: W[f.b].term_id, on: W[f.b].to, week: W[f.b].label } : null,
-          mock_ids: [...f.mocks], target: f.target, class_ids: [...f.cls], student_ids: [...f.kids], ...again });
+        const x = await api<{ dup?: Dup; conflict?: boolean; gone?: boolean; made?: { term_id: number; no: number }; sets?: RSet[] }>("reportSetSave", s ? { ...q, ...keys.of(q) } : q);
         busy = false;
+        // 답만 잃은 내 앞 저장이 들어가 판이 오른 것: '다른 분이 고쳤다'고 하지 않고 그 줄 위에 다시 보낸다(고친 것이 없어도 — 저장됐다는 답을 받아야 '저장됐는지 알 수 없습니다' 줄이 걷힌다)
+        const mine = (x.conflict || x.gone) && tried.length ? x.sets?.find((z) => ((z.term_id === base?.term_id && z.no === base.no) || !d.sets.some((o) => o.term_id === z.term_id && o.no === z.no)) && tried.some((a) => isAsk(z, a))) : undefined;
+        if (mine) { base = mine; return await save(again); }
         if (x.dup) {
           redraw();
           const how = await askDup(f.name.trim(), x.dup);
@@ -153,7 +167,7 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
         toast(s ? "리포트 범위를 고쳤습니다." : "리포트를 만들었습니다.", "ok");
         const m = x.sets?.find((z) => z.term_id === x.made?.term_id && z.no === x.made?.no);
         if (!m?.classes.length || s || !here(() => go(app.ws, "class", String(m.term_id), "report", String(m.classes[0].id), String(m.no)))) app.redraw();
-      } catch (e) { busy = false; err = errMsg(e); redraw(); }
+      } catch (e) { if (s) { keys.lost(q, refused(e)); if (!refused(e)) tried.push(b); } busy = false; err = errMsg(e); redraw(); }
     };
     const pick = (label: string, cur: number, on: (i: number) => void) => html`<select class="sel fit" aria-label=${label} @change=${(e: Event) => { on(Number((e.target as HTMLSelectElement).value)); auto(); redraw(); }}>${cur < 0 ? html`<option value="-1" disabled .selected=${live(true)}>주를 고르세요</option>` : nothing}
       ${d.terms.filter((t) => t.weeks.length).map((t) => html`<optgroup label=${t.name}>${W.map((w, i) => (w.term_id === t.id ? html`<option value=${String(i)} .selected=${live(i === cur)}>${`${t.name} ${w.label} (${dlabel(w.from)}${w.from === w.to ? "" : ` ~ ${dlabel(w.to)}`})`}</option>` : nothing))}</optgroup>`)}</select>`;

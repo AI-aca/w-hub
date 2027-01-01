@@ -8,7 +8,8 @@ import { defineAction } from "../../lib/registry.ts";
 import { cellOf, courseOf, termOf } from "../../lib/scope.ts";
 import { Fail, fail, numVal, str, uuidIn } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
-import { ruleKo, ruleSet, usedBy } from "../../lib/weekly_rules_used.ts";
+import { EV } from "../../lib/class_words.ts";
+import { ruleKo, ruleSet, rulesSent, usedBy } from "../../lib/weekly_rules_used.ts";
 import { logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
 import { pointsOf, RULES_DEF } from "../../lib/weekly_eval.ts";
 import { cellDays, holdEnroll, stayed } from "../../lib/class_follow.ts";
@@ -271,13 +272,14 @@ export default [
     name: "rulesSave", who: { area: "scores_weekly", need: "admin" },
     // term_id 를 주면 그 학기에 따로 둔다(0047 — 처음 저장할 때 그 학기 줄이 생김). 없으면 과정 기준
     run: async ({ tx, ws, body, me }) => {
-      const { cid, tid } = await rulesAt(tx, ws, body);
+      const { cid, tid } = await rulesAt(tx, ws, body), rs = await rulesSent(tx, ws, me.email, body, cid, tid);
       // 옛 화면이 연 기준(from)에는 감점 · 가점(points)이 없다 — 그 칸은 견주지 않는다
       const seen = (f: unknown, now: ReturnType<typeof ruleSet>) => JSON.stringify(ruleSet({ points: now.points, ...(f as Record<string, unknown>) }));
       // 평가·경보 기준은 한 번에 적용하는 묶음(총괄 결정 2). 같은 과정 저장은 차례로, from(화면이 연 기준)을 보내면 그사이 바뀌었는지 본다 → 409 conflict
       await tx`select pg_advisory_xact_lock(hashtext(${`weekly-rules|${cid}`}))`;
-      const was = ruleSet(await rules(tx, cid, tid));
-      if (body.from != null && seen(body.from, was) !== JSON.stringify(was)) {
+      const was = ruleSet(await rules(tx, cid, tid)), mine = await rs.mine(was);
+      if (rs.ended && mine) return { ok: true, again: true, rules: rulesOut(await rules(tx, cid, tid), me.email), own_terms: await ownTerms(tx, cid) };
+      if (rs.ended || (body.from != null && seen(body.from, was) !== JSON.stringify(was) && !mine)) {
         fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 다시 불러온 뒤 적용해 주세요.", 409, "conflict");
       }
       // 틀린 칸은 이름으로 알린다(실전특강 걷기 12-23: 어느 칸인지 말하지 않던 것)
@@ -322,7 +324,7 @@ export default [
       await log(tx, me.email, "평가 규칙 저장", { course_id: cid, ...(tid != null ? { term_id: tid } : {}), weights }, ws, "scores_weekly");
       const now = await rules(tx, cid, tid), after = ruleSet(now);
       if (JSON.stringify(after) !== JSON.stringify(was)) await logChanges(tx, ws, me.email, [{ course_id: cid, term_id: tid, target: "rules", kind: "edit", field: "*", before: was, after, label: tid != null ? TERM_LABEL : "" }]);
-      return { ok: true, rules: rulesOut(now, me.email), own_terms: await ownTerms(tx, cid) };
+      return { ok: true, rules: await rs.keep(after, rulesOut(now, me.email)), own_terms: await ownTerms(tx, cid) };
     },
   }),
 

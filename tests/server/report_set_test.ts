@@ -75,6 +75,13 @@ Deno.test({ name: "준비: 가상 자료 · 계정", ...opts, fn: async () => {
   await sql`insert into class.carried_counts (term_id, student_id, subject_id, abs, late, book, beh, updated_by) values (${I.t1}, ${kid(1)}, ${I.ma}, 3, 0, 0, 0, '')`;
   for (const n of [1, 2]) I[`m${n}`] = await one(sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config) values ('weiz', 'mock', 2077, ${n}, ${`가상 회차 ${n}`}, ${n === 1 ? "2026-09-12" : "2026-10-10"},
     ${sql.json({ conv: { math: "1.2", sci: "2/3" }, areas: { math: ["대수"], sci: ["물리"] } })}) returning id::int as id` as unknown as Promise<J[]>);
+  // 과정 학생 한 명(B반)이 두 회를 봄 — 과정 학생의 점수가 있어야 리포트에 고를 수 있음(0064). A반 학생은 안 봄
+  for (const n of [1, 2]) {
+    const sec = await one(sql`insert into assess.sections (assessment_id, key, name, sort) values (${I[`m${n}`]}, 'math', '수학', 0) returning id::int as id` as unknown as Promise<J[]>);
+    const item = await one(sql`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${I[`m${n}`]}, ${sec}, '1', '대수', 100, 0) returning id::int as id` as unknown as Promise<J[]>);
+    const at = await one(sql`insert into assess.attempts (assessment_id, center_id, student_id) values (${I[`m${n}`]}, ${center}, ${kid(3)}) returning id::int as id` as unknown as Promise<J[]>);
+    await sql`insert into assess.item_scores (attempt_id, item_id, score, updated_by) values (${at}, ${item}, 70, '')`;
+  }
 }});
 
 Deno.test({ name: "두 학기 모의고사의 회차 번호: 학기마다 1회부터 세어 겹치면 학년도 회차 번호로, 그것도 겹치면 시험 날 차례로(종이의 흐름 글이 시험 본 차례대로)", ...opts, fn: async () => {
@@ -594,6 +601,11 @@ Deno.test({ name: "주차 이름을 바꾸면 리포트도 새 이름을 따라�
 
 Deno.test({ name: "지운 시험이 든 리포트: 이름을 고칠 수 있고 지운 시험을 그대로 두거나 뺄 수 있음 · 다른 리포트에 새로 넣는 것은 막힘 · 학년도를 고친 시험은 이름이 보임", ...opts, fn: async () => {
   const wk = { from: ptY("t2", "2026-10-03", "1주차"), to: ptY("t2", "2026-10-03", "1주차") };
+  // 과정 학생의 점수가 있어야 새로 고를 수 있음(0064)
+  for (const m of [Y.m1, Y.m2]) await sql`with sec as (insert into assess.sections (assessment_id, key, name, sort) values (${m}, 'math', '수학', 0) returning id),
+      item as (insert into assess.items (assessment_id, section_id, no, area, max, sort) select ${m}, id, '1', '대수', 100, 0 from sec returning id),
+      att as (insert into assess.attempts (assessment_id, center_id, student_id) select ${m}, center_id, id from people.students where id = ${kid(11)} returning id)
+    insert into assess.item_scores (attempt_id, item_id, score, updated_by) select att.id, item.id, 70, '' from att, item`;
   await ok(mkY({ name: "가상 지운 시험", ...wk, mock_ids: [Y.m1, Y.m2] }));
   await sql`update assess.assessments set status = 'deleted' where id = ${Y.m1}`; await sql`update assess.assessments set school_year = 2050 where id = ${Y.m2}`;
   const L = await ok(W("viewer", "reportSets", { term_id: Y.t1 })), s = (L.sets as J[]).find((x) => x.name === "가상 지운 시험")!;
@@ -630,8 +642,8 @@ Deno.test({ name: "총평 · 실행 계획은 리포트에 보이는 반의 선�
 
 Deno.test({ name: "모의고사를 하나도 넣지 않은 리포트: 평가 화면과 같은 점수(모의고사 몫을 빼고 셈, 총괄 결정 12-31) · 넣으면 전과 같이 안 본 학생 0점", ...opts, fn: async () => {
   const wk = (await ok(W("viewer", "reportSets", { term_id: I.t1 }))).terms.find((x: J) => x.id === I.t1).weeks as J[];
-  // 이 과정 평가에 드는 모의고사를 모두 뺌 — 1차에 본 모의고사가 없는 학기
-  await sql`insert into class.course_mocks (course_id, assessment_id, included) select distinct ${I.x}::bigint, assessment_id, false from class.term_rounds where term_id = ${I.t1} on conflict (course_id, assessment_id) do update set included = false`;
+  // 이 학기 평가에 드는 모의고사를 모두 뺌(모의 종합 반영을 끔) — 1차에 본 모의고사가 없는 학기
+  await sql`update assess.assessments set in_mock_total = false where id in (select assessment_id from class.term_rounds where term_id = ${I.t1})`;
   await ok(W("owner", "rulesSave", { course_id: I.x, term_id: I.t1, weights: { att: 5, book: 5, beh: 10, hw: 15, act: 5, test: 25, mock: 35 }, cat_weights: { 수학: 60, 과학: 40 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 0,
     alert: { drop: 15, gap: 20, rep: 2, days: 7 }, mock_default: {}, mock_mode: "avg", act_mode: "grade", test_mode: "review" }));
   const mk = async (name: string, mock_ids: number[]) => (await ok(W("mgr", "reportSetSave", { term_id: I.t1, name, mocks_only: false, from: { term_id: I.t1, on: wk[0].from }, to: { term_id: I.t1, on: wk[wk.length - 1].to }, mock_ids, ...all }))).made.no as number;

@@ -125,9 +125,8 @@ export default [
               ev = { final: me1.final, rank: me1.rank, n: d.st.n, avg: d.st.final, math: me1.math, sci: me1.sci, mock_recent: me1.mockRecent, mock_n: me1.trend.length,
                 weak: me1.weak, weak_name: me1.weak != null ? (d.subjects.find((x) => x.id === me1.weak)?.name ?? "") : "" };
             }
-            const { w } = await focusWin(tx, term, undefined, pre);
-            // 집중관리 차수(그 날짜까지)를 집중관리 화면과 같은 반으로 계산(반 = 차수 끝 날의 반)
-            const d2 = await evalData(tx, term, e.course_id as number, e.class_id as number, { upto: w.upto, pre });
+            const { w, on } = await focusWin(tx, term); // 관리 대상 화면과 같은 기준일(끝난 학기는 끝 날의 반)
+            const d2 = on === d.on ? d : await evalData(tx, term, e.course_id as number, e.class_id as number, { on, pre });
             focus = { k: w.k, label: w.label, in_focus: focusTop(d2.list).some((x) => x.student_id === sid) };
             }
           // 이 학생이 든 리포트(과정의 모든 학기 · 나중에 만든 것 먼저)와 그때의 반
