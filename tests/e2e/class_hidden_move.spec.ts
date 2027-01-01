@@ -49,7 +49,7 @@ for (const w of [1707, 1280] as const) {
     await prepare(page);
     await page.goto("/");
     await loginAs(page, OWNER.email, OWNER.email);
-    await page.goto(`/#/${S.wsA}/class/${S.term}/timetable/detail`);
+    await page.goto(`/#/${S.wsA}/class/${S.term}/detail`);
     await filter(page).selectOption({ label: "가상가반" });
 
     let d = await open(three);
