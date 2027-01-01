@@ -204,6 +204,20 @@ Deno.test({ name: "같은 파일 두 번 추출 막기: 이미 사례가 있으�
   eq((await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.a, redo: true })).job_id)).result.added, 5);
 }});
 
+Deno.test({ name: "진단지 합격자 근거 창: 한 분류에 사례가 많아도 최근 것만이 아니라 전체에서 무작위로 500개(응답 크기는 그대로)", ...opts, fn: async () => {
+  // 가상 문장 5,200개 — 먼저 넣은 200개('가상 오래된')는 최근 500개 · 최근 5,000개 어느 쪽에도 들지 않는다. 같은 문장이 여러 번 저장된 것('가상 겹침' 300줄)은 한 번만
+  await sql`insert into admission.exemplars (workspace_id, category, kind, content, created_at)
+    select 'weiz', 'sci_awards', 'name', case when g <= 200 then '가상 오래된 ' || g when g <= 500 then '가상 겹침' else '가상 새 ' || g end, now() - interval '30 days' + g * interval '1 second' from generate_series(1, 5500) g`;
+  try {
+    const no = 6; // 항목 6 = 과학 대회(sci_awards, lib/admission_plan.ts ITEM_CATS)
+    const draw = async () => ok200(await W(T.vw, "admExemplars", { no })).items as string[];
+    const [a, b] = [await draw(), await draw()];
+    eq([a.length, new Set(a).size], [500, 500], "겹침 없이 500개");
+    eq(a.some((x) => x.startsWith("가상 오래된")) && b.some((x) => x.startsWith("가상 오래된")), true, "가장 오래된 문장도 뽑힌다");
+    eq([...a].sort().join() === [...b].sort().join(), false, "열 때마다 다시 뽑는다");
+  } finally { await sql`delete from admission.exemplars where category = 'sci_awards' and content like '가상 %'`; }
+}});
+
 Deno.test({ name: "저장된 사례: 보기(분류·구분·검색·개수)·고치기(2~800자·겹침 막음)·삭제 · 진단지 합격자 근거 창이 이 사례를 씀", ...opts, fn: async () => {
   const l = ok200(await W(T.ad, "admExList", { category: "sci_research" }));
   eq([l.total, l.rows.length, l.counts, l.rows[0].file_name, l.rows[0].school_name], [1, 1, { sci_research: 1, math_research: 1, seteuk_math: 1, behavior_gifted: 1, clubs: 1 }, "[생기부] 가상합격", "가상중"]);
