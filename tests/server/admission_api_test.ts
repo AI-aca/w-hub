@@ -141,6 +141,7 @@ Deno.test({ name: "올리기 전 확인: 권한·크기·AI 키·지시문이 �
   eq((await W(T.ed, "admUploadUrl", { student_id: S.A, stage: "B", size: 10, diagnose: true })).status, 403, "입력은 진단 못 함");
   eq((await W(T.ed, "admUploadUrl", { student_id: S.A, stage: "Z", size: 10 })).status, 400);
   eq((await W(T.ed, "admUploadUrl", { student_id: S.A, stage: "B", size: 20 * 1024 * 1024 + 1 })).json.error, "파일이 20MB를 넘습니다(지금 20.1MB). 용량을 줄여 주세요.");
+  eq((await W(T.ed, "admUploadUrl", { student_id: S.A, stage: "B", size: 20 * 1024 * 1024 })).json.code, "ai_off", "딱 20MB 는 크기로 막지 않음(다음 확인으로 넘어감)");
   eq((await W(T.ed, "admUploadUrl", { student_id: S.C, stage: "B", size: 10 })).status, 404, "등록 안 된 학생");
   eq((await W(T.ed, "admUploadUrl", { student_id: S.A, stage: "B", size: 10 })).json.code, "ai_off");
   await sql`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`;
