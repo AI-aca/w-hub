@@ -186,6 +186,7 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q ai_fallback_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q daily_schema_test.ts daily_calc_test.ts josa_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q b64_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q daily_test.ts)
 bash tests/local/db_reset.sh
