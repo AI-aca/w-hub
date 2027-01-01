@@ -49,7 +49,7 @@ const see = async (p: Page, tab: string, id = S.e): Promise<void> => { const u =
 const pick = async (p: Page, id: number) => { const s = p.getByLabel("시험", { exact: true }); await s.selectOption(String(id)); await expect(s).toHaveValue(String(id)); };
 const exam = (rq: APIRequestContext, id: number): Promise<J> => call(rq, "mockGet", { id });
 const nos = async (rq: APIRequestContext, id: number) => (await exam(rq, id)).items.math.map((x: J) => x.no).join();
-const cuts = async (rq: APIRequestContext, id: number) => (await exam(rq, id)).cutoffs.map((x: J) => x.name).join();
+const cuts = async (rq: APIRequestContext, id: number) => (await exam(rq, id)).cutoffs.map((x: J) => x.name) as string[];
 const others = (p: Page) => expect.soft(p.getByText(/다른 분/)).toHaveCount(0);
 /** 둘째 시험의 설정이 보임(첫 시험의 늦은 답이 와도 그대로인지까지) */
 async function second(p: Page, h: { open: () => void; done: Promise<void> }): Promise<void> {
@@ -68,9 +68,9 @@ test("모의고사 설정 문항 [삭제]: 답을 기다리는 사이 다른 시
 });
 
 test("모의고사 설정 커트라인 새 줄: 이름의 답을 기다리는 사이 점수까지 치고 옮겨도 앞 시험에 모두 들어가고 새 시험에는 줄이 없음", async ({ page: p, request: rq }) => {
-  await see(p, "settings"); await p.getByRole("button", { name: "+ 커트라인" }).click(LOAD); const h = await late(p, "mockCutoffAdd");
+  const was = await cuts(rq, S.e2); await see(p, "settings"); await p.getByRole("button", { name: "+ 커트라인" }).click(LOAD); const h = await late(p, "mockCutoffAdd");
   await p.getByLabel("새 커트라인 줄 이름").fill("가상고"); await p.keyboard.press("Tab"); await h.got; await p.getByLabel("새 커트라인 줄 수학").fill("8"); await p.keyboard.press("Tab"); await pick(p, S.e2);
-  await second(p, h); await expect(p.getByLabel("새 커트라인 줄 이름")).toHaveCount(0); expect(await cuts(rq, S.e2)).toBe(""); expect(await cuts(rq, S.e)).toBe("가상고"); await expect.poll(async () => (await exam(rq, S.e)).cutoffs[0].math, LOAD).toBe(8);
+  await second(p, h); await expect(p.getByLabel("새 커트라인 줄 이름")).toHaveCount(0); expect(await cuts(rq, S.e2)).toEqual(was); expect(await cuts(rq, S.e)).toEqual([...was, "가상고"]); await expect.poll(async () => (await exam(rq, S.e)).cutoffs.at(-1).math, LOAD).toBe(8);
 });
 
 test("모의고사 설정 차례 바꾸기: 답을 기다리는 사이 그 줄의 배점을 고쳐도 그 문항에", async ({ page: p, request: rq }) => {

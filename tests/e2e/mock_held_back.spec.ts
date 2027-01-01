@@ -51,7 +51,7 @@ test.beforeEach(async ({ request: rq }) => {
 const see = async (p: Page, tab: string, id = S.e): Promise<void> => { const u = `#/weiz/mock/${id}/${tab}`; if (p.url().includes("#/")) await p.evaluate((x) => { location.hash = x; }, u); else await openAs(p, ME, `/${u}`, 60_000); };
 const pick = async (p: Page, id: number) => { const s = p.getByLabel("시험", { exact: true }); await s.selectOption(String(id)); await expect(s).toHaveValue(String(id)); };
 const exam = (rq: APIRequestContext, id: number): Promise<J> => call(rq, "mockGet", { id });
-const cuts = async (rq: APIRequestContext, id: number) => (await exam(rq, id)).cutoffs.map((x: J) => `${x.name}:${x.math ?? "-"}`).join();
+const cuts = async (rq: APIRequestContext, id: number) => (await exam(rq, id)).cutoffs.map((x: J) => `${x.name}:${x.math ?? "-"}`) as string[];
 const others = (p: Page) => expect.soft(p.getByText(/다른 분/)).toHaveCount(0);
 /** 둘째 시험의 설정이 보임(첫 시험의 늦은 답이 와도 그대로인지까지) */
 async function second(p: Page, h: { open: () => void; done: Promise<void> }): Promise<void> {
@@ -63,17 +63,17 @@ async function second(p: Page, h: { open: () => void; done: Promise<void> }): Pr
 const mine = async (p: Page) => { await p.waitForTimeout(7000); await expect.soft(p.getByText("다른 분이 입력한 내용을 반영했습니다")).toHaveCount(0); };
 
 test("모의고사 설정 커트라인 [삭제]: 답을 기다리는 사이 다른 시험으로 옮겨도 누른 시험의 줄만 삭제", async ({ page: p, request: rq }) => {
-  for (const id of [S.e, S.e2]) for (const name of ["가상고", "가상외고"]) await call(rq, "mockCutoffAdd", { id, name });
+  const was = await cuts(rq, S.e2), [one, two, three] = was; // 새 시험에는 커트라인 줄이 셋
   await see(p, "settings"); const b = p.locator("table.mk-cut").getByRole("button", { name: "삭제" }).first(); await expect(b).toBeVisible(LOAD); const h = await late(p, "mockCutoffDelete"); await b.click();
   await p.getByRole("dialog", { name: "커트라인 삭제" }).getByRole("button", { name: "삭제", exact: true }).click(LOAD); await h.got; await pick(p, S.e2);
-  await second(p, h); await expect(p.locator("table.mk-cut").getByRole("button", { name: "삭제" })).toHaveCount(2); expect([await cuts(rq, S.e), await cuts(rq, S.e2)]).toEqual(["가상외고:-", "가상고:-,가상외고:-"]);
+  await second(p, h); await expect(p.locator("table.mk-cut").getByRole("button", { name: "삭제" })).toHaveCount(3); expect([await cuts(rq, S.e), await cuts(rq, S.e2)]).toEqual([[two, three], [one, two, three]]);
 });
 
 test("모의고사 설정 커트라인 점수: 답을 기다리는 사이 다른 시험의 같은 줄을 고쳐도 저마다 제 시험에", async ({ page: p, request: rq }) => {
-  for (const id of [S.e, S.e2]) await call(rq, "mockCutoffAdd", { id, name: "가상고" });
+  const was = await cuts(rq, S.e), now = (v: number) => [was[0].replace(/-$/, String(v)), ...was.slice(1)];
   await see(p, "settings"); const c = p.locator("table.mk-cut input[data-f=math]").first(); await expect(c).toBeVisible(LOAD); const h = await late(p, "mockCutoffCell"); await c.fill("7"); await p.keyboard.press("Tab"); await h.got; await pick(p, S.e2);
   await expect(p.getByTestId("setup-exam")).toContainText("둘", LOAD); await expect(c).toHaveValue("", LOAD); await c.fill("9"); await p.keyboard.press("Tab"); await second(p, h);
-  await expect(c).toHaveValue("9"); await expect.poll(async () => [await cuts(rq, S.e), await cuts(rq, S.e2)], LOAD).toEqual(["가상고:7", "가상고:9"]);
+  await expect(c).toHaveValue("9"); await expect.poll(async () => [await cuts(rq, S.e), await cuts(rq, S.e2)], LOAD).toEqual([now(7), now(9)]);
 });
 
 test("[바뀐 내역]의 되돌리기: 답이 늦어도 내가 되돌린 것을 다른 분 것으로 알리지 않고, 화면의 점수도 되돌아감", async ({ page: p, request: rq }) => {
