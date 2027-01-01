@@ -73,6 +73,12 @@ test("https 가 아니면 저장 안 되고 쓴 글이 남음 · 다른 분이 �
   await expect(page.getByTestId("links-card").getByTestId("kept-why")).toContainText("https:// 로 시작하는 주소만", LOAD);
   await expect(f).toHaveValue("http://chat.example.test/x");
   expect((await links()).chat).toBe(A);
+  // 500자를 넘으면 잘라 저장하지 않고 쓴 글이 다 남음
+  const long = `${A}?${"x".repeat(520)}`;
+  await f.fill(long); await f.press("Tab");
+  await expect(page.getByTestId("links-card").getByTestId("kept-why")).toContainText("500자까지", LOAD);
+  await expect(f).toHaveValue(long);
+  expect((await links()).chat).toBe(A);
   await f.fill(A); await f.press("Tab");
   await expect(page.getByTestId("kept-why")).toHaveCount(0, LOAD);
   await call("classLinkSave", { link: "chat", value: `${A}-other`, from: A }); // 다른 분

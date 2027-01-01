@@ -11,7 +11,7 @@ import { hereAt, loadMeta, S } from "./state";
 
 const LINKS = [["chat", "구글 채팅", "list"], ["files", "자료 공유", "grid"]] as const; // 그림은 이 목록의 다른 줄과 겹치지 않게(접으면 그림만 남음)
 type Key = typeof LINKS[number][0];
-const D = drafts();
+const D = drafts(), MAX = 500; // 서버 LINK_MAX
 /** 서버 goodLink 와 같은 규칙: https 로 시작하고 빈칸이 없음 */
 const good = (v: string): boolean => /^https:\/\/[^\s]+$/i.test(v);
 
@@ -34,7 +34,7 @@ function save(app: App, k: Key, label: string, before: string, raw: string): voi
       return { value: r.value };
     },
     show: (v) => String(v ?? "") || "(빈칸)", set, ok: () => D.saved(key, raw), drop: () => D.drop(key, raw), keep: true,
-    check: (v) => (!v || good(String(v)) ? "" : "https:// 로 시작하는 주소만 넣을 수 있습니다."), again: () => void loadMeta(app) });
+    check: (v) => ([...String(v ?? "")].length > MAX ? `주소는 ${MAX}자까지입니다.` : !v || good(String(v)) ? "" : "https:// 로 시작하는 주소만 넣을 수 있습니다."), again: () => void loadMeta(app) });
 }
 
 /** 실전특강 설정 › 과정·반 맨 아래 카드. 옛 서버(주소를 안 보냄)면 없음 */
@@ -43,7 +43,7 @@ export function linksCard(app: App): TemplateResult | typeof nothing {
   if (!L) return nothing;
   return html`<section class="card" data-testid="links-card"><div class="ch"><h3>바로가기 주소</h3><span class="note">왼쪽 목록 아래에 새 창으로 여는 줄이 생깁니다 · 모든 과정에 같이 쓰임</span></div><div class="cb"><div class="form">
     ${LINKS.map(([k, l]) => { const key = `link:${app.ws}:${k}`, saved = L[k]; return html`<label class="fld full ${sendingCell(key) ? "saving" : ""}"><span>${l}</span>
-      <input type="url" maxlength="500" placeholder="https://" autocomplete="off" aria-label=${`${l} 주소`} aria-invalid=${heldInv(key)} ?readonly=${!edit} .value=${live(D.value(key, heldRaw(key) ?? saved))}
+      <input type="url" data-max=${MAX} placeholder="https://" autocomplete="off" aria-label=${`${l} 주소`} aria-invalid=${heldInv(key)} ?readonly=${!edit} .value=${live(D.value(key, heldRaw(key) ?? saved))}
         @input=${D.input(key)} @blur=${D.blur(key, saved)} @change=${(e: Event) => save(app, k, l, saved, (e.target as HTMLInputElement).value)}>${keptNote(key)}</label>`; })}
     </div><p class="note">주소를 비우면 그 줄이 왼쪽 목록에서 없어집니다.</p></div></section>`;
 }
