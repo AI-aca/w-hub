@@ -64,10 +64,12 @@ async function load(app: App): Promise<void> {
     const r = await api<Resp>("syllabusList", { term_id: tid });
     if (S.termId === tid) { Y.data = r; Y.err = ""; Y.term = tid; }
   } catch (e) { if (S.termId === tid) { Y.err = errMsg(e); Y.term = tid; } }
-  finally { Y.loading = 0; app.redraw(); }
+  finally { if (Y.loading === tid) Y.loading = 0; app.redraw(); }
 }
+/** 지금 학기의 것이 없으면 받는다. 비울 때 학기도 함께 비운다 — 답이 오기 전에 처음 학기로 돌아오면 '이미 받음'으로 읽혀 불러오는 중에 멈췄다 */
+function need(app: App): void { if (Y.term !== S.termId && Y.loading !== S.termId) { Y.data = null; Y.term = 0; void load(app); } }
 function ready(app: App, hd: TemplateResult): TemplateResult | null {
-  if (Y.term !== S.termId && Y.loading !== S.termId) { Y.data = null; void load(app); }
+  need(app);
   if (Y.err && Y.term === S.termId) return html`${hd}<div class="content">${failHere(Y.err, () => { Y.term = 0; Y.err = ""; void load(app); })}</div>`;
   if (!Y.data || Y.term !== S.termId) return html`${hd}<div class="loading">불러오는 중…</div>`;
   return null;
@@ -336,7 +338,7 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
  *  안내장 손글과 같은 자료(syllabusList) · 같은 저장 길(letterTextSave — from · 충돌 창 · 머리 저장 표시) */
 export function courseTextCard(app: App, p: CoursePart, title: string, hint: string, screen?: "timetable" | "overview"): TemplateResult | typeof nothing {
   if (!S.termId) return nothing;
-  if (Y.term !== S.termId && Y.loading !== S.termId) { Y.data = null; void load(app); }
+  need(app);
   const d = Y.term === S.termId ? Y.data : null;
   if (!d) return nothing; // 받는 중 · 실패는 조용히(시간표 · 현황 본문은 그대로)
   const body = d.texts[p]?.body ?? "";
@@ -352,7 +354,7 @@ export function courseTextCard(app: App, p: CoursePart, title: string, hint: str
 /** 실전특강 설정 › 과정·반 아래 카드: 학부모 안내장의 손글 셋(운영 개요 · 학생 관리 원칙 · 안내 사항). 과정마다, 처음 값 비움. 칸을 옮기면 저장(알림은 머리 오른쪽 저장 표시) */
 export function letterTextsCard(app: App): TemplateResult {
   if (!S.termId) return html``;
-  if (Y.term !== S.termId && Y.loading !== S.termId) { Y.data = null; void load(app); }
+  need(app);
   const d = Y.term === S.termId ? Y.data : null;
   return html`<div class="card"><div class="ch"><h3>학부모 안내장 글</h3></div><div class="cb">
     ${!d ? (Y.err ? failHere(Y.err, () => { Y.term = 0; Y.err = ""; void load(app); }) : html`<div class="loading">불러오는 중…</div>`) : html`<div class="form">
