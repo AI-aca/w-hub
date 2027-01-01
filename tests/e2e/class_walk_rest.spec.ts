@@ -362,6 +362,21 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     expect(((await S.c("rulesGet", { course_id: S.course })).rules as J).alert[key]).toBe(Number(was) + 1);
   });
 
+  test("기준 되돌리기: 답이 오기 전에 다음 학기로 옮기면, 앞 학기가 아니라 다음 학기가 쓰는 기준이 열림", async ({ page }) => {
+    const r = (await S.c("rulesGet", { course_id: S.course })).rules as J;
+    await S.c("rulesSave", { course_id: S.course, term_id: S.term, ...r, alert: { ...r.alert, days: 9 }, from: r });
+    await open(page, "rules");
+    const at = page.getByLabel("기준을 쓸 곳", { exact: true });
+    await expect(at).toHaveValue(String(S.term));
+    const h = await hold(page, "rulesTermClear");
+    await page.getByRole("button", { name: "과정 공통으로 되돌리기" }).click();
+    await dlg(page, "과정 공통 기준으로 되돌리기").locator(".df .btn").last().click(); await h.ready;
+    await go(page, S.t2, "rules"); await expect(page).toHaveURL(new RegExp(`/${S.t2}/rules`));
+    await h.late();
+    await expect(at).toBeEnabled();
+    await expect(at, "앞 학기의 기준이 열려 있지 않음").toHaveValue("0");
+  });
+
   // ── ③ 거른 채로 함 ──
   test("담임 거름: 한 선생님만 보는 채 차례로 나누면 전체를 나눈다고 적혀 있고, 끝난 뒤 그 선생님의 학생이 맞게 보임", async ({ page }) => {
     await mocks(2);
@@ -384,7 +399,26 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     for (const n of mine) await expect(list.filter({ hasText: n })).toHaveCount(1);
     await expect(page.getByLabel("담임 고르기", { exact: true }).locator("option:checked")).toContainText(`${STAFF[0]} · 학생 ${mine.length}명`);
   });
-  test("요청 거름: '끝남'만 보는 채 새 요청을 쓰면, 몇 건 중 몇 건만 보이는지 표 위에 적힘", async ({ page }) => {
+  test("특이사항 거름: '긴급'과 한 반만 보는 채 쓴 글이 표에 없으면 무엇만 보고 있는지 알리고, 보이면 덧붙이지 않음", async ({ page }) => {
+    await S.c("incidentSave", { course_id: S.course, on_date: today, kind: "기타", level: "urgent", class_id: S.k[0], student_id: "", body: "급한 일" });
+    await open(page, "incidents");
+    await page.getByLabel("중요도", { exact: true }).selectOption({ label: "긴급만" });
+    await page.getByLabel("반", { exact: true }).selectOption({ label: CLS[0] });
+    const d = dlg(page, "특이사항 쓰기"), toast = (t: string) => page.locator("#toasts .toast > span").filter({ hasText: t }).last();
+    const write = async (body: string, level: string, cls: string) => {
+      await page.getByRole("button", { name: "+ 특이사항 쓰기" }).click();
+      await d.locator("select").nth(1).selectOption({ label: level }); await d.locator("select").nth(2).selectOption({ label: cls });
+      await d.getByLabel("내용").fill(body); await save(d, "특이사항 쓰기"); await expect(d).toHaveCount(0);
+    };
+    await write("둘째 급한 일", "긴급", CLS[0]);
+    await expect(page.locator(".main tbody")).toContainText("둘째 급한 일");
+    await expect(toast("특이사항을 올렸습니다.")).toHaveText("특이사항을 올렸습니다.");
+    await write("보통 일", "일반", CLS[1]);
+    await expect(toast("표에 없습니다")).toHaveText(`특이사항을 올렸습니다. 지금은 긴급 · ${CLS[0]}만 보고 있어 표에 없습니다.`);
+    await prPhoto(page, 0, `특이사항_긴급만_새글_${w}`, w);
+    await expect(page.locator(".main tbody")).not.toContainText("보통 일");
+  });
+  test("요청 거름: '끝남'만 보는 채 새 요청을 쓰면, 무엇만 보고 있는지 알리고 몇 건 중 몇 건만 보이는지 표 위에 적힘", async ({ page }) => {
     await S.c("requestSave", { course_id: S.course, on_date: today, kind: "기타", title: "끝난 요청", body: "" });
     const q = ((await S.c("notesList", { course_id: S.course })).requests as J[])[0];
     await S.c("requestAnswer", { id: q.id, ver: q.ver, status: "done", reply: "", client_key: crypto.randomUUID() });
@@ -394,6 +428,7 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     const d = dlg(page, "요청·건의 쓰기");
     await d.getByLabel("제목").fill("새 요청"); await save(d, "요청 쓰기"); await expect(d).toHaveCount(0);
     await expect(page.getByTestId("notes-shown")).toContainText("모두 2건 중 고른 조건에 맞는 1건만 보입니다");
+    await expect(said(page)).toContainText("등록했습니다. 지금은 끝남만 보고 있어 표에 없습니다.");
     await prPhoto(page, 0, `요청_끝남만_새요청_${w}`, w);
     await page.getByLabel("상태", { exact: true }).selectOption({ label: "모든 상태" });
     await expect(page.getByRole("link", { name: "새 요청" })).toBeVisible();
