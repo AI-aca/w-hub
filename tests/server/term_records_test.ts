@@ -1,5 +1,6 @@
 // 학기 기록 읽기(weekly/dashboard.ts termRows, lib/term_records.ts)가 과목 잇기와 차례 맞추기를 서버 코드로 옮긴 뒤에도 값이 같은지 본다. 모두 가상 자료.
 //   앞 꼴(DB 가 수업 칸을 잇고 줄을 세우던 질의)을 여기 그대로 두고 ① 기록 줄을 차례까지 ② 그 기록으로 센 반 평가 · 석차, 경보, 관리 대상을 ③ 홈의 세 숫자를 견준다.
+//   학기 기록 엑셀(lib/term_export.ts)도 같은 식으로 앞 꼴 질의와 줄마다 견준다.
 //   일부러 넣는 경우: 휴강에 남은 기록 · 과목을 정하지 않은 칸 · 나중에 넣은 앞 날짜 수업(번호 차례와 날짜 차례가 다름) · 같은 날 수업 둘(시각 없음 · 있음).
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
@@ -21,6 +22,7 @@ const jwks = serveJwks(JWKS_PORT);
 const { handle } = await import("../../supabase/functions/api/handler.ts");
 const { db } = await import("../../supabase/functions/api/lib/db.ts");
 const { defaulted, evalData, termPre, termRows } = await import("../../supabase/functions/api/areas/weekly/dashboard.ts");
+const { exportRecords } = await import("../../supabase/functions/api/lib/term_export.ts");
 const { alertsCalc, focusCalc, focusLight } = await import("../../supabase/functions/api/areas/weekly/focus.ts");
 type Tx = Parameters<Parameters<typeof db>[0]>[0];
 type Rows = Awaited<ReturnType<typeof termRows>>;
@@ -90,6 +92,26 @@ Deno.test({ name: "그 기록으로 센 값: 반마다 평가 · 석차, 경보,
   });
   console.log(`  석차가 있는 학생 ${rows}명 · 경보 ${alerts}건 · 관리 대상 ${kids}명`);
   ok(rows > 100 && alerts > 10 && kids > 10, "견줄 값이 있음");
+} });
+
+Deno.test({ name: "학기 기록 엑셀: 앞 꼴 질의와 값 · 차례가 모두 같음(같은 이름 학생 · 과목 없는 칸 · 휴강 · 같은 시각 두 반)", ...opts, fn: async () => {
+  // 같은 이름 셋: 번호 2 · 1 · 0(기본값) — 번호 차례
+  const same = (await sql`select e.student_id as id from class.enrollments e where e.class_id = ${w.classes[0][0]} order by e.student_id limit 3`).map((x) => x.id as string);
+  for (const [i, id] of same.entries()) await sql`update people.students set name = '가상같은이름', name_no = ${2 - i} where id = ${id}`;
+  for (const t of terms()) await db(async (tx) => {
+    // 앞 꼴 질의 그대로. 앞 꼴이 차례를 정하지 않은 줄(같은 시각 · 같은 반 차례 · 같은 이름)만 번호로 마저 정해 견준다
+    const old = (await tx`select s.on_date::text as on_date, s.week_label, k.name as class_name, r.student_id::text as student_id, st.name as student, c.subject_id::int as subject_id, r.att, r.book, r.beh, r.nt, r.hw, r.act_g, r.act, r.test
+      from class.records r join class.sessions s on s.id = r.session_id join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
+      join class.classes k on k.id = r.class_id join people.students st on st.id = r.student_id
+      where s.term_id = ${t.id} order by s.on_date, s.start_t, k.sort, st.name, st.name_no, c.subject_id, r.session_id, r.class_id, r.student_id`).map((x) => ({ ...x }));
+    const now = await exportRecords(tx, t.id);
+    ok(old.length > 300, `기록 ${old.length}줄`);
+    eq(now, old);
+    if (t.id !== w.terms[0]) return;
+    const first = now.filter((x) => x.student === "가상같은이름" && x.on_date === now.find((y) => y.student === "가상같은이름")!.on_date).map((x) => x.student_id);
+    eq([...new Set(first)], [same[2], same[1], same[0]], "같은 이름은 번호 차례");
+    ok(now.some((x) => x.subject_id === null) && now.some((x) => x.test === "51.5"), "과목 없는 칸 · 테스트 점수");
+  });
 } });
 
 Deno.test({ name: "홈: 처리할 경보 · 관리 대상 숫자가 앞 꼴 기록으로 센 값과 같음", ...opts, fn: async () => {
