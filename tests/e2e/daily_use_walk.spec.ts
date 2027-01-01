@@ -172,7 +172,7 @@ test("8 명부 학생을 잘못 고른 뒤 다른 학생으로 바꿔 고름: �
   expect((await rows(D))[0].student_id).toBe(S.k1);
   await cell(page, 1, "학생").fill(""); await cell(page, 1, "학생").pressSequentially("가상한쌍둥"); await expect.poll(async () => (await opts()).length, LOAD).toBe(2);
   await type(page, 1, "학생", b); await expect.poll(async () => (await rows(D))[0]?.student_id, LOAD).toBe(S.k2); await saved(page);
-  const r = (await rows(D))[0]; console.log("8 바꾼 뒤", r.student_name, r.school_name); await shot(page, "8_바꿔고름");
+  const r = (await rows(D))[0]; console.log("8 바꾼 뒤", r.student_name, r.school_name); await shot(page, "8_바꿔고름"); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, "8_바꿔고름_1280"); await page.setViewportSize({ width: 1707, height: 897 });
   expect.soft(r.school_name, "이은 학생의 학교").toBe("가상을중");
 });
 
@@ -183,7 +183,7 @@ test("9 붙여넣기: 빈 줄 · 빈 칸 · 셀 안 줄바꿈 · 넘치는 칸 �
   await open("신규\t정규\t가상붙임하나\t\t\t\t300,000\t\r\n\r\n퇴원\t특강\t가상붙임두리\t가상중\t2학년\t\t\t그만둠\r\n");
   await expect.poll(async () => (await rows(D)).map((r) => [r.student_name, r.school_name, r.grade, r.amount]), LOAD).toEqual([["가상붙임하나", "", null, 300000], ["가상붙임두리", "가상중", 2, null]]);
   await open("신규\t정규\t가상붙임세찬\t가상중\t1\t가상반\t1000\t\"첫 줄\n둘째 줄\"\n신규\t별도\t가상붙임네모\t\t\t\t0\t");
-  console.log("9 셀 안 줄바꿈", await dlg.locator(".daily-errs").allInnerTexts(), (await rows(D)).map((r) => [r.student_name, r.memo])); await shot(page, "9_줄바꿈");
+  console.log("9 셀 안 줄바꿈", await dlg.locator(".daily-errs").allInnerTexts(), (await rows(D)).map((r) => [r.student_name, r.memo])); await shot(page, "9_줄바꿈"); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, "9_줄바꿈_1280"); await page.setViewportSize({ width: 1707, height: 897 });
   expect.soft((await rows(D)).length, "셀 안 줄바꿈이 있어도 들어감").toBe(4);
   const shut = async () => { if (!(await dlg.count())) return; await dlg.getByRole("button", { name: "취소" }).click(); const q = page.getByRole("dialog", { name: "닫을까요?" }); await expect(q.or(page.locator("body:not(:has(dialog[open]))"))).toBeVisible(); if (await q.count()) await q.locator("button.pri, button.bad").last().click(); await expect(dlg).toHaveCount(0); };
   await shut();
@@ -200,7 +200,7 @@ test("10 두 사람: 내가 기록을 쓰는 사이 다른 분이 그 줄을 삭
   const D = "2026-03-18"; const r0 = await put(D, { student_name: "가상둘이하나" });
   await openAs(page, ED, url(D), 45_000); await expect(cell(page, 1, "학생")).toHaveValue("가상둘이하나", LOAD); await said(page);
   await cell(page, 1, "기록").fill("가상으로 길게 쓴 상담 기록입니다"); await call("dailyEntryDelete", { id: r0.id, ver: r0.ver });
-  await cell(page, 1, "기록").press("Tab"); await page.waitForTimeout(4000); await shot(page, "10_지워진뒤");
+  await cell(page, 1, "기록").press("Tab"); await page.waitForTimeout(4000); await shot(page, "10_지워진뒤"); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, "10_지워진뒤_1280"); await page.setViewportSize({ width: 1707, height: 897 });
   const h = (await heard(page)).join(" | "), seen = await page.evaluate(() => document.body.innerText.includes("가상으로 길게 쓴 상담 기록입니다") || [...document.querySelectorAll("input,textarea")].some((x) => (x as HTMLInputElement).value.includes("가상으로 길게"))) ;
   console.log("10 알림", h, "글이 보이나", seen); expect.soft(seen || h.includes("가상으로 길게"), "쓴 글을 다시 볼 수 있음").toBe(true);
 });
@@ -230,7 +230,7 @@ test("13 쓰는 사이 그 달이 마감됨: 까닭과 함께 쓴 글을 알림�
   await openAs(page, ED, url(D), 45_000); await expect(cell(page, 1, "학생")).toHaveValue("가상마감하나", LOAD);
   await cell(page, 1, "기록").fill("가상 마감 사이에 쓴 글"); await call("dailyMonthClose", { month: "2026-02" });
   await cell(page, 1, "기록").press("Tab"); const t = page.locator("#toasts .toast").filter({ hasText: "마감한 달" });
-  await expect.soft(t).toContainText("가상 마감 사이에 쓴 글", LOAD); await shot(page, "13_마감"); expect((await rows(D))[0].memo).toBe("");
+  await expect.soft(t).toContainText("가상 마감 사이에 쓴 글", LOAD); await shot(page, "13_마감"); await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, "13_마감_1280"); await page.setViewportSize({ width: 1707, height: 897 }); expect((await rows(D))[0].memo).toBe("");
   await call("dailyMonthOpen", { month: "2026-02" });
 });
 
