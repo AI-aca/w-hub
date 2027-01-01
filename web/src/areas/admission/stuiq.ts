@@ -13,7 +13,7 @@ import { ask, errMsg, leavingPage, toast } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { type Home, isFoHome, redraw, rowCard, sapi, ST } from "./studentpage";
 import { homeSchools } from "./stuessay";
-import { retryable, stuFail } from "./stufail";
+import { retryable, saveDone, saveFailed, stuFail } from "./stufail";
 import { stuAsgOpen } from "./assignments";
 import { iqFileName } from "./print";
 import { stuButtons, type StuJob, stuJob, stuWho } from "./stupaper";
@@ -195,15 +195,15 @@ async function save(): Promise<void> {
       if (now === it.answer) delete Q.drafts[it.title]; else Q.drafts[it.title] = now; // 저장하는 동안 더 쓴 답은 남긴다
     }
     if (r.answers_updated_at !== undefined) d.answers_updated_at = { ...d.answers_updated_at, [key]: r.answers_updated_at };
-    Q.st = "saved";
+    Q.st = "saved"; saveDone("iq");
     toast(items.some((it) => Q.drafts[it.title] !== undefined) ? "저장했습니다. 저장하는 동안 더 쓴 답은 아직 저장 전입니다." : "작성하신 모든 답을 저장했습니다.", items.some((it) => Q.drafts[it.title] !== undefined) ? "warn" : "ok");
   } catch (e) {
     const x = e as { status?: number; code?: string };
     if (retryable(e)) Q.lost[key] = [...(Q.lost[key] ?? []), ...items].slice(-20);
     Q.st = "failed";
     if (x.status === 409 && x.code === "conflict") { Q.conflict = true; Q.stMsg = "다른 창이나 선생님이 먼저 저장했습니다."; }
-    else if (x.status === 409 && x.code === "questions_changed") { Q.qchg = true; Q.stMsg = "질문이 바뀌어 저장하지 못했습니다."; toast(QCHG, "bad"); }
-    else { Q.stMsg = errMsg(e); toast(`답 저장 실패: ${Q.stMsg}`, "bad"); }
+    else if (x.status === 409 && x.code === "questions_changed") { Q.qchg = true; Q.stMsg = "질문이 바뀌어 저장하지 못했습니다."; saveFailed("iq", QCHG); }
+    else { Q.stMsg = errMsg(e); saveFailed("iq", `답 저장 실패: ${Q.stMsg}`); }
   } finally { Q.busy = false; redraw(); }
 }
 

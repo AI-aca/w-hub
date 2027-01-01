@@ -1,6 +1,7 @@
 // 온라인 진단에서 누르는 시험이 없던 다섯 걸음. 자료는 모두 지어낸 가상 자료, AI 는 가짜 응답(tests/local/fake_ai.ts)만 쓴다.
 // 차례: 준비(AI 키 없이 제출한 응시 셋 · 문항 셋짜리 시험지 하나) → 응시 화면 [주소 복사] → AI 키가 생긴 뒤 [AI 채점 다시 하기]가 빈 점수를 채움
 //       → 진단 성적표 [다음 학생 ▶](끝 학생에서는 못 누름) → 문항 [아래로](맨 아래 문항은 못 누름) → 지문 다듬기 · 모범답안을 넣고 [저장]까지.
+// 저장하는 걸음 셋은 저장한 뒤 새로 고쳐 화면에도 그대로인지 본다.
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
@@ -72,6 +73,11 @@ test("채점 관리: AI 키가 생긴 뒤 [AI 채점 다시 하기] → 빈 서�
   expect((after.items as J[])[3].ai_graded).toBe(true);
   expect(after.attempt.grade_status).not.toBe("confirmed"); // '끝나면 바로 확정'을 켜지 않음
   expect(q).toHaveLength(4);
+  await page.reload(); // 새로 고쳐 다시 열어도 그 점수
+  await page.getByTestId("diag-grading").locator("tr", { hasText: "가상걸음다" }).getByRole("button", { name: "채점하기" }).click();
+  await expect(page.getByTestId("diag-score-4")).toHaveValue("3");
+  await expect(sheet).toContainText("합계 5 / 10");
+  await expect(sheet).not.toContainText("빈 점수");
 });
 
 test("진단 성적표: [다음 학생 ▶]은 목록 차례대로 아래 학생 · 끝 학생에서는 못 누름", async ({ page }) => {
@@ -105,6 +111,9 @@ test("문항 관리: [아래로]를 누르면 그 문항이 한 칸 내려가고
   await expect(page.getByRole("button", { name: "2번 아래로" })).toBeEnabled();
   const saved = (await apiCall(request, "bankQuestions", { paper_id: S.p2 }, S.T.owner, WS)).questions as J[];
   expect(saved.map((x) => [Number(x.no), x.title_html])).toEqual([[1, "가상 둘째 질문"], [2, "가상 첫째 질문"], [3, "가상 셋째 질문"]]);
+  await page.reload(); // 새로 고쳐도 바꾼 차례
+  await expect(rows).toHaveCount(3);
+  for (const [i, t] of ["가상 둘째 질문", "가상 첫째 질문", "가상 셋째 질문"].entries()) await expect(rows.nth(i)).toContainText(t);
 });
 
 test("문항 창: 지문 다듬기 · 모범답안 제안을 넣고 [저장]하면 저장되고, 넣기만 하고 닫으면 그대로", async ({ page, request }) => {
@@ -131,6 +140,10 @@ test("문항 창: 지문 다듬기 · 모범답안 제안을 넣고 [저장]하�
   expect(now.passage_html).toBe("가상 AI 다듬은 지문");
   expect(now.model_answer).toBe("가상 AI 모범답안");
   expect([now.title_html, now.score, now.difficulty, now.no]).toEqual([was.title_html, was.score, was.difficulty, was.no]);
+  await page.reload(); // 새로 고쳐 다시 열어도 저장한 글
+  await page.getByRole("button", { name: "3번 고치기" }).click();
+  await expect(q.getByTestId("diag-q-passage")).toContainText("가상 AI 다듬은 지문");
+  await expect(q.getByLabel("모범답안", { exact: true })).toHaveValue("가상 AI 모범답안");
   const other = await one("가상 첫째 질문"); // 다른 문항은 그대로
   expect([other.passage_html, other.model_answer]).toEqual(["가상 지문 1", "가상 옛 모범답안 1"]);
 });
