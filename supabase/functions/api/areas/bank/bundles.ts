@@ -58,7 +58,8 @@ export default [
         if (rs.had) [old] = await tx`select id::int as id, ver from bank.bundles where id = ${Number(rs.had)} and paper_id = ${paperId}` as unknown as [typeof old];
         if (old) sameAsSent(old.ver, rs);
       }
-      if (isNew && !old) {
+      const made = isNew && !old;
+      if (made) {
         const [s] = await tx`select coalesce(max(sort), -1)::int + 1 as n from bank.bundles where paper_id = ${paperId}`;
         const [b] = await tx`insert into bank.bundles (paper_id, title, body_html, image_media_id, audio_media_id, audio_max_play, sort, created_by, updated_by)
           values (${paperId}, ${vals.title}, ${vals.body_html}, ${image}, ${audio}, ${maxPlay}, ${s.n}, ${me.email}, ${me.email}) returning id::int as id`;
@@ -88,7 +89,7 @@ export default [
                  where paper_id = ${paperId} and id = any(${qids}::bigint[]) and bundle_id is distinct from ${id}`;
       }
       await relink(tx, paperId);
-      await log(tx, me.email, isNew && !rs?.fix ? "묶음 만들기" : "묶음 고치기", { paper_id: paperId, id, ...(some ? { add: add.length, remove: off.length } : { questions: qids.length }) }, ws, BANK);
+      await log(tx, me.email, made ? "묶음 만들기" : "묶음 고치기", { paper_id: paperId, id, ...(some ? { add: add.length, remove: off.length } : { questions: qids.length }) }, ws, BANK);
       return await out(tx, ws, paperId, { id });
     },
   }),
