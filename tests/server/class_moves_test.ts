@@ -397,17 +397,17 @@ Deno.test({ name: "homeroomRotate: 권한 · 값 검사 · 미리보기(쓰지 �
   }
   const before = await hrOf();
   const p = ok200(await W("hm", "homeroomRotate", b));
-  eq(await hrOf(), before, "미리보기는 쓰지 않음");
+  eq(await hrOf(), before, "미리보기는 쓰지 않음"); eq(p.need_ack, true, "쓰지 않은 답(화면 공용 notSaved)");
   const want = [[3, "나"], [1, "가"], [2, "나"], [4, "가"], [7, "나"], [5, "가"], [6, "나"]];
   eq(p.rows.map((r: J) => [r.student_id, r.staff_id, r.order]), want.map(([i, t], k) => [H[`s${i}`], H[`t${t}`], k + 1]), "합계 → 2차 → 이름, 점수 빠진 학생은 맨 뒤 이름순, 선생님 차례대로 한 명씩");
   eq([p.changed, p.overwrite], [7, 1], "담1 은 이미 담임(다)이 있어 덮어씀");
   const n0 = (await sql`select count(*)::int as n from class.change_log where field = 'homeroom_staff_id'`)[0].n;
   const a = ok200(await W("hm", "homeroomRotate", { ...b, apply: true }));
-  eq(a.changed, 7);
+  eq([a.changed, "need_ack" in a], [7, false], "쓴 답에는 need_ack 가 없음");
   const now = await hrOf();
   for (const [i, t] of want) eq(now[H[`s${i}`]], H[`t${t}`], `담${i}`);
   eq((await sql`select count(*)::int as n from class.change_log where field = 'homeroom_staff_id'`)[0].n, n0 + 7, "학생마다 바뀐 내역 한 줄");
-  eq(ok200(await W("hm", "homeroomRotate", { ...b, apply: true })).changed, 0, "같은 조건 다시 적용 → 바뀌는 학생 없음");
+  const again = ok200(await W("hm", "homeroomRotate", { ...b, apply: true })); eq([again.changed, "need_ack" in again], [0, false], "같은 조건 다시 적용 → 바뀌는 학생 없음");
   // 적용 뒤에도 한 명씩 손으로 바꿀 수 있음
   eq(ok200(await W("hm", "rosterSave", { course_id: H.course, student_id: H.s6, field: "homeroom_staff_id", value: H.t다, from: H.t나 })).value, H.t다);
 }});
@@ -573,8 +573,8 @@ Deno.test({ name: "그 학기에서 고른 담임은 이어받던 분과 같아�
   // 미리 본 사이 다른 분이 다른 차례로 적용 → 알리고 쓰지 않음 → 새 미리 보기로 다시 적용
   const other = { ...rot, staff_ids: [H.t나, H.t다] };
   ok200(await W("owner", "homeroomRotate", { ...other, apply: true })); const was = await own(); eq(was.length, 7);
-  const st = ok200(await W("hm", "homeroomRotate", { ...rot, apply: true, seen: seen(pre) })); eq([st.stale, await own()], [true, was], "앞 사람 것이 그대로");
-  const done = ok200(await W("hm", "homeroomRotate", { ...rot, apply: true, seen: seen(st) })), now = await own(); eq([done.stale, now.length], [undefined, 7]);
+  const st = ok200(await W("hm", "homeroomRotate", { ...rot, apply: true, seen: seen(pre) })); eq([st.stale, st.need_ack, await own()], [true, true, was], "앞 사람 것이 그대로 · 쓰지 않은 답");
+  const done = ok200(await W("hm", "homeroomRotate", { ...rot, apply: true, seen: seen(st) })), now = await own(); eq([done.stale, done.need_ack, now.length], [undefined, undefined, 7]);
   eq(now, (done.rows as J[]).map((x) => [x.student_id, x.staff_id]).sort());
   await sql`delete from class.term_student_homerooms where term_id = ${t2}`; ok200(await W("hm", "homeroomRotate", { ...rot, apply: true })); // 옛 화면(seen 없음)도 그대로 됨
   for (const [sid] of now) await sql`insert into class.term_student_homerooms (term_id, student_id, staff_id) values (${H.term}, ${sid}, ${H.t다}) on conflict (term_id, student_id) do update set staff_id = excluded.staff_id`;
