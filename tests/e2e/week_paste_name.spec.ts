@@ -20,5 +20,10 @@ test("주간 기록 엑셀 붙여넣기: 번호 · 학교가 붙은 이름은 �
   // 이름이 같은 다른 학생이 휴회 중이면 이름만으로는 넣지 않고, 화면 이름이면 제 학생에게
   const rest = [{ id: "a", name: "가상쌍둥", shown: "가상쌍둥 (1)" }];
   expect(["가상쌍둥\t85", "가상쌍둥 (1)\t85", "가상쌍둥 (2)\t85"].map((t) => readPaste(t, one, "test", rest).lines[0].stu?.id ?? null), "휴회 학생").toEqual([null, null, "b"]);
+  // 표에서 이름 · 학교 · 값을 함께 복사: 이름이 같으면 옆 칸 학교로 가름 · 학교로도 못 가르면 막음 · 휴회 학생이면 막음
+  const two = [{ id: "g", name: "가상둘", shown: "가상둘 (가상갑중)" }, { id: "h", name: "가상둘", shown: "가상둘 (가상을중)" }, { id: "c", name: "가상하나" }];
+  expect(readPaste("가상둘\t가상을중\t70\n가상하나\t가상갑중\t80\n가상둘\t가상갑중\t90", two, "test").lines.map((l) => [l.stu?.id, l.value, l.bad]), "학교 칸").toEqual([["h", "70", ""], ["c", "80", ""], ["g", "90", ""]]);
+  expect(["가상둘\t가상병중\t70", "가상둘\t70", "가상둘 70 80"].map((t) => readPaste(t, two, "test").lines[0].stu?.id ?? null), "가르지 못하면 막음").toEqual([null, null, null]);
+  expect(readPaste("가상둘\t가상을중\t70", [two[0], two[2]], "test", [two[1]]).lines[0].stu, "휴회 학생").toBe(null);
   expect(readPaste("85\n90", one, "test").lines.map((l) => [l.stu?.id, l.value]), "값만이면 차례대로").toEqual([["b", "85"], ["c", "90"]]);
 });
