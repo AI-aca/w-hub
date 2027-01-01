@@ -112,6 +112,12 @@ test("표 아래 세 묶음 · 고르기 글의 잡힌 일정 · 같은 시간 �
   await find.fill("가상요");
   await clean(page, "작업공간 B 모의면접 일정");
   await shot(page, "작업공간B_모의면접");
+  for (const [width, height] of [[1707, 897], [1280, 800]]) { // 표 아래 세 칸이 다 보이게 내려서
+    await page.setViewportSize({ width, height }); await page.waitForTimeout(600);
+    await page.getByTestId("mock-sum").evaluate((e) => e.scrollIntoView({ block: "end" }));
+    await page.screenshot({ path: `${OUT}/작업공간B_모의면접_요약_${width}.png` });
+  }
+  await page.setViewportSize({ width: 1707, height: 897 });
   // 빼기는 묻지 않음
   await cell(page, d1, "09:30", I2).selectOption("");
   await expect.poll(() => slots("B")).toEqual([]);
