@@ -129,17 +129,7 @@ function fit(box: HTMLElement): void {
   }
 }
 
-/** 바뀐 것이 든 표 상자와 새로 들어온 표 상자(layout.ts watchMore): 이 상자만 칸 폭을 다시 맞춘다.
- *  전에는 어디서든 글 한 자리가 바뀌면 보이는 표를 모두 맞춰, 학생 500명 표 위에 옆 창을 여는 동안 화면이 3초 넘게 멎었다. 글이 바뀌며 상자의 폭이 달라진 표는 크기 알림(fitAgain)이 맡는다 */
-export function changedBoxes(rs: MutationRecord[]): Set<Element> {
-  const out = new Set<Element>();
-  for (const r of rs) {
-    const at = r.target instanceof Element ? r.target : r.target.parentElement;
-    for (let b = at?.closest(".tbox"); b && !out.has(b); b = b.parentElement?.closest(".tbox")) out.add(b);
-    for (const n of r.addedNodes) if (n instanceof Element) for (const b of [n, ...n.querySelectorAll(".tbox")]) out.add(b);
-  }
-  return out;
-}
+export { changedBoxes } from "./changed_boxes"; // 어느 표를 다시 맞출지(layout.ts watchMore)
 
 /** 크기가 바뀌었다는 알림에 표를 다시 맞출지. 맞추면 표의 높이(때로는 상자의 폭)가 바뀌어 같은 알림이 또 오므로, 그대로 두면 '재고 → 맞추고 → 알림'이 끝없이 돌 수 있다(총괄 12-25 표 떨림).
  *  ① 맞춘 뒤로 상자 폭이 그대로면 맞추지 않는다(글이 바뀌면 watchMore 가 따로 부른다)

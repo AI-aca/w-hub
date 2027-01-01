@@ -1,4 +1,4 @@
-// 표 칸 폭 다시 맞춤(shell/layout.ts watchMore · table_fit.ts changedBoxes): 글이 바뀐 표와 새로 생긴 표만 맞춘다.
+// 표 칸 폭 다시 맞춤(shell/layout.ts watchMore · changed_boxes.ts): 글이 바뀐 표와 새로 생긴 표만 맞춘다.
 //   전에는 알림 글 하나만 바뀌어도 보이는 표를 모두 맞춰, 학생이 많은 표 위에 옆 창을 여는 동안 화면이 멎었다. 자료는 모두 가상.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
