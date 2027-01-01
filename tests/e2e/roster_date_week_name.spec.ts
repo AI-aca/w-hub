@@ -89,7 +89,7 @@ test("진도 표: [고치기] 칸 없음 · 주차 이름을 눌러 이름 바�
   // 수업이 붙은 주차: 삭제를 묻는 글에 '주차 없음'으로 남는 수업 회차 수
   const n = ((await c(page, "classTerm", { term_id: S.term })).sessions as J[]).filter((x) => x.kind === "class" && x.week_label === "가상 바꾼주").length, del = page.getByRole("dialog", { name: "주차 삭제" });
   expect(n).toBeGreaterThan(0); await nameBtn(page, "가상 바꾼주").click(); await dlg(page).getByRole("button", { name: "삭제", exact: true }).click();
-  await expect(del).toContainText(`이 주의 수업 ${n}회는 삭제되지 않고 '주차 없음'으로 남습니다.`); for (const w of [1280, 1707]) { await page.setViewportSize({ width: w, height: w === 1707 ? 897 : 800 }); await shot(page, `7_주차삭제_묻는창_${w}`); }
+  await expect(del).toContainText(`이 주의 수업 ${n}회와 거기에 적힌 점수는 삭제되지 않고 '주차 없음'으로 남습니다.`); for (const w of [1280, 1707]) { await page.setViewportSize({ width: w, height: w === 1707 ? 897 : 800 }); await shot(page, `7_주차삭제_묻는창_${w}`); }
   await del.getByRole("button", { name: "취소", exact: true }).click(); await dlg(page).getByRole("button", { name: "취소", exact: true }).click(); await expect(nameBtn(page, "가상 바꾼주")).toBeVisible();
   // 삭제
   await nameBtn(page, "가상 지울주").click();

@@ -7,7 +7,9 @@ import { api, ApiError } from "../../shared/core/api";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, dt, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
-import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, save, startAi, SPLIT, toSave } from "./essaystate";
+import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, openIs, save, startAi, SPLIT, toSave } from "./essaystate";
+import { label } from "./state";
+import { parseRoute } from "../../shared/core/route";
 import { md } from "./mdview";
 import { noPicText } from "./nopic";
 import { checklistView } from "./checklist";
@@ -113,10 +115,13 @@ function annotPane(app: App, it: Item, canEdit: boolean): TemplateResult {
 
 /** 색·메모 창(새로 달기 a = null, 고치기 a = 그 첨삭). 고친 글을 저장하지 않았으면 먼저 함께 저장할지 묻는다(원본과 같음) */
 async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
-  const sel = E.sel;
+  const sel = E.sel, tid = E.tid, { id: sid } = E.data!.student, who = label(E.data!.student);
   if (!a && !sel) return;
   if (!a && changed(it.key) && await ask("고친 자소서도 함께 저장할까요?", "[저장] 고친 글을 먼저 저장한 뒤 색을 답니다. [취소] 색만 답니다(고친 부분의 색은 글을 저장해야 학생에게 보입니다).", "저장")) {
     await save(app);
+    // 저장을 기다리는 사이 다른 학생 · 다른 화면으로 옮김: 여기서 창을 열면 이 학생의 문장이 옮긴 학생에게 달린다(틀303)
+    const at = parseRoute().parts;
+    if (!openIs(tid) || !at.includes(sid) || !at.includes(String(tid))) { toast(`${who} 학생의 첨삭은 달지 않았습니다. 그 학생의 자소서를 열어 다시 달아 주세요.`, "warn", { away: true }); return; }
     if (changed(it.key)) return;
   }
   let color: Annot["color"] = a?.color ?? "red", memo = a?.memo ?? "";
@@ -136,18 +141,20 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${sv.busy || stale} @click=${async () => {
       const more = typedMore(() => [color, memo]);
       sv.busy = true; err = ""; kept = false; redraw();
-      const nb = a ? null : { track_id: E.tid, school: it.school, label: it.label, quote, occurrence: sel!.occurrence, color, memo };
+      const nb = a ? null : { track_id: tid, school: it.school, label: it.label, quote, occurrence: sel!.occurrence, color, memo };
       try {
         let id = a?.id;
         // 고치기는 색·메모만 보낸다. 새 첨삭 몸통(고른 문장 자리 sel)은 달기일 때만 만든다 — 문장을 고르지 않은 채 [수정]을 누르면 sel 이 없다(걸음 시험에서 찾은 오류)
-        if (a) await api("admAnnotSave", { track_id: E.tid, id: a.id, base_at: a.base_at, color, memo });
+        if (a) await api("admAnnotSave", { track_id: tid, id: a.id, base_at: a.base_at, color, memo });
         else {
           id = (await api<{ id: number }>("admAnnotSave", { ...nb, ...keys.of(nb) })).id; // 새 첨삭은 다시 보내기 열쇠(항목 128)
           keys.done(nb);
         }
         kept = more();
         if (!kept) close();
-        toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok"); E.sel = null; await load(app, E.tid);
+        toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok");
+        if (!openIs(tid)) return; // 그사이 다른 학생을 엶: 그 학생이 고른 문장 · 글은 그대로
+        E.sel = null; await load(app, tid);
         if (kept) a = E.data?.annotations.find((x) => x.id === id) ?? a; // 더 쓴 메모는 방금 저장한 첨삭을 고치는 것으로 이어 저장
       } catch (e) {
         if (nb) keys.lost(nb, refused(e));
