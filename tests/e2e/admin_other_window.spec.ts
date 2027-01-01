@@ -14,6 +14,7 @@ test.beforeEach(async ({ request }) => {
   const { owner, me } = await seedBase(request);
   S.ws = (me.workspaces as J[])[0].id;
   S.c = ((action, body = {}) => call(request, owner, action, body, S.ws)) as Api;
+  for (const u of (await S.c("userList")).users as J[]) { const r = ROLES.find((x) => x.email === u.email); if (r) await S.c("userSave", { ...u, name: r.name }); } // 준비 자료의 계정은 이름이 비어 있음
   for (const name of ["가상창갑", "가상창을"]) await S.c("staffSave", { name });
   for (const name of ["가상창학교", "가상옆학교"]) await S.c("schoolSave", { name, level: "고", active: true });
   await S.c("centerSave", { name: "가상창센터", active: true });
