@@ -1,10 +1,15 @@
 // 맡지 않은 반의 기록 넣기(원장님 결정 12-28, 항목 211): 막지 않고 넣기 전에 한 번 묻는다 — 복습 점수 · 회차 빼기 · 조치 기록 · 발송 기록.
 //   맡은 반 = 그 학기 시간표(날짜별 수업 · 요일별 시간표)에 내 칸이 하나라도 있는 반(과목과 상관없음, state.ts myClasses). 관리 권한 · 시간표 이름이 없는 계정은 묻지 않는다.
 //   [그래도 넣기]를 고르면 다른 반의 것을 넣기 전까지 같은 반에서는 다시 묻지 않는다.
+import { html, nothing, type TemplateResult } from "lit-html";
 import { ask } from "../../shared/ui/ui";
 import { josa } from "../../shared/core/josa";
 import type { App } from "../../shell/app";
-import { type Cell, className, myClasses, myStaff, ownCells, S, staffName } from "./state";
+import { type Cell, className, myClasses, myStaff, noneHere, ownCells, S, staffName } from "./state";
+
+/** 다른 학기에만 맡은 칸이 있는 선생님에게 왜 잠겼는지 한 줄(그 밖에는 아무것도 없음). what = '시간표를' 꼴 */
+export const noneWhy = (app: App, area: "class" | "scores_weekly", what: string): TemplateResult | typeof nothing => noneHere(app, area)
+  ? html`<p class="note" data-testid="none-here" style="margin:0 0 8px">이 학기 시간표에 맡은 칸이 없어 ${what} 고칠 수 없습니다. 실전특강 관리 선생님께 요청하세요.</p>` : nothing;
 
 let okd = "", asking: { key: string; p: Promise<boolean> } | null = null;
 
@@ -39,8 +44,8 @@ export function moveOk(app: App, was: string, now: string, cells: Cell[]): true 
   return o ? ask("다른 분 칸이 든 줄입니다", `${was} 줄에 ${o} 그 칸도 같이 ${now} 줄로 옮겨집니다. 바꿀까요?`, "그래도 바꾸기") : true;
 }
 /** 담당 선생님이 자기 칸을 비우기 전에 한 번 묻는다: 비운 칸에는 자기 이름을 다시 넣지 못한다(서버 403 not_mine).
- *  마지막 남은 칸이면 묻지 않는다 — 맡은 칸이 없는 계정은 서버가 가리지 않아 다시 넣을 수 있다 */
+ *  마지막 남은 칸이면 묻지 않는다 — 이 과정의 어느 학기에도 맡은 칸이 없는 계정은 서버가 가리지 않아 다시 넣을 수 있다(다른 학기에 맡은 칸이 있으면 못 넣으므로 묻는다) */
 export function clearOk(app: App, cur: Cell | undefined): true | Promise<boolean> {
-  if (!cur?.staff_id || !myStaff(app).has(cur.staff_id) || (ownCells(app, "class")?.length ?? 0) < 2) return true;
+  if (!cur?.staff_id || !myStaff(app).has(cur.staff_id) || ((ownCells(app, "class")?.length ?? 0) < 2 && !S.term?.own_else)) return true;
   return ask("내 칸 비우기", "비우면 다시 넣을 때 관리 선생님께 요청해야 합니다. 비울까요?", "비우기");
 }

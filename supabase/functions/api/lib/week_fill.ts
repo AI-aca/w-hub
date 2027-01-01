@@ -8,16 +8,22 @@ import { ready0060, SCI } from "./class_sci.ts";
 import { fail } from "./util.ts";
 
 type Pick = { only?: number; except?: number[] };
-/** 이 회차에 넣은 점수가 있는 반(없으면 null) — 회차 삭제 · 휴강으로 바꾸기 · 반 칸 비우기를 막을지 정한다. lib/week_has.ts FILLED 와 같은 조건 + 응시한 복습 점수.
+/** 이 회차에 넣은 점수가 있는 반(없으면 null) — 회차 삭제 · 휴강으로 바꾸기 · 반 칸 비우기를 막을지 정한다. lib/week_has.ts FILLED 와 같은 조건 + 응시한 복습 점수. 다만 교재는 미지참일 때만(표시를 지우면 거짓으로 남아, 칸을 다 비워도 계속 막혔다).
  *  값을 모두 비운 기록 줄은 점수가 아니다(전에는 줄만 남아도 '성적을 먼저 비우세요'로 계속 막혔다). 이 수업에서 본 복습 테스트는 점수다(전에는 그냥 지워져 본 날이 사라졌다).
- *  pick: only = 그 반만, except = 그 반들은 빼고. 회차 줄을 잠근 뒤에 부른다 */
-async function scoredIn(tx: Tx, sessionId: number, pick: Pick): Promise<{ name: string } | null> {
+ *  pick: only = 그 반만, except = 그 반들은 빼고. 회차 줄을 잠근 뒤에 부른다.
+ *  rev = 막는 글 뒤에 붙일 말(응시한 복습 점수가 들었을 때만, 아니면 빈 글): 주간 기록 칸은 다 비어 보여도 복습 때문에 막힌 것과 비울 자리를 알게 */
+async function scoredIn(tx: Tx, sessionId: number, pick: Pick): Promise<{ name: string; rev: string } | null> {
   const [r] = await tx`select coalesce(k.name, '') as name from (
-      select r.class_id from class.records r where r.session_id = ${sessionId} and num_nonnulls(r.att, r.book, r.beh, r.nt, r.hw, r.act, r.act_g, r.test, r.mock) > 0
+      select r.class_id from class.records r where r.session_id = ${sessionId} and (r.book or num_nonnulls(r.att, r.beh, r.nt, r.hw, r.act, r.act_g, r.test, r.mock) > 0)
       union select v.class_id from class.review_scores v where v.session_id = ${sessionId} and v.score is not null and v.state = '응시') x
     left join class.classes k on k.id = x.class_id
     where true ${pick.only != null ? tx`and x.class_id = ${pick.only}` : tx``} ${pick.except ? tx`and not (coalesce(x.class_id, 0) = any(${pick.except}))` : tx``} order by k.sort, k.id limit 1`;
-  return r ? { name: String(r.name) } : null;
+  if (!r) return null;
+  const rv = await tx`select s.name, v.no::int as no, count(*)::int as n from class.review_scores v join class.subjects s on s.id = v.subject_id
+    where v.session_id = ${sessionId} and v.score is not null and v.state = '응시'
+      ${pick.only != null ? tx`and v.class_id = ${pick.only}` : tx``} ${pick.except ? tx`and not (coalesce(v.class_id, 0) = any(${pick.except}))` : tx``}
+    group by s.name, s.sort, s.id, v.no order by s.sort, s.id, v.no`;
+  return { name: String(r.name), rev: rv.length ? ` 이 회차에 복습 테스트 점수가 들어 있습니다(${rv.map((x) => `${x.name} ${x.no}회 ${x.n}명`).join(", ")}). 주간 기록의 복습 테스트에서 그 점수를 비우세요.` : "" };
 }
 
 interface Mark { student: string; subject: number; no: number; state: string; score: number | null; name: string }
@@ -37,7 +43,7 @@ export async function markedIn(tx: Tx, sessionId: number, pick: Pick = {}): Prom
 /** 점수가 든 회차 · 반 칸이면 멈춘다. 막는 것이 옛 표시뿐이면 학생 이름과 까닭을 알린다(400 old_marks — 화면이 [표시 비우기]를 준다). what = "회차를 삭제할" 처럼 못 하는 일 */
 export async function stopScored(tx: Tx, sessionId: number, pick: Pick, what: string, say: (cls: string) => string, code?: string): Promise<void> {
   const hit = await scoredIn(tx, sessionId, pick);
-  if (hit) fail(say(hit.name), 400, code);
+  if (hit) fail(say(hit.name) + hit.rev, 400, code);
   const old = await markedIn(tx, sessionId, pick);
   if (old) fail(`전에 미응시 · 빼기로 둔 복습 테스트 칸이 남아 있어 ${what} 수 없습니다. ${old.who}.`, 400, "old_marks");
 }
