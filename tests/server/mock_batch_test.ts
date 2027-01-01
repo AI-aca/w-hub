@@ -212,7 +212,7 @@ Deno.test({ name: "③ mockTakerAdd 한 번에 넣기: 줄 차례 · 바뀐 내�
 
 Deno.test({ name: "④ mockTakerAdd 501명: 자르지 않고 까닭을 달아 거절(아무도 넣지 않음) · 500명은 들어감 · added 는 실제로 들어간 수 · 학생 목록은 500명에서 잘리지 않음", ...opts, fn: async () => {
   const many = (await sql`insert into people.students (workspace_id, name, center_id) select 'weiz', '가상많음' || lpad(g::text, 4, '0'), ${C.A} from generate_series(1, 501) g returning id::text as id`).map((r) => r.id as string);
-  const id = ok200(await W("owner", "mockCreate", { school_year: 2047, round: 1, title: "가상 많은 학생" })).id as number;
+  const id = ok200(await W("owner", "mockCreate", { school_year: 2071, round: 1, title: "가상 많은 학생" })).id as number;
   const count = async () => (await sql`select count(*)::int as n from assess.attempts where assessment_id = ${id}`)[0].n as number;
   const list = ok200(await W("owner", "mockStudents", { id, q: "가상많음" }));
   eq([list.rows.length, list.more], [501, false], "고를 목록에 모두 나옴");
