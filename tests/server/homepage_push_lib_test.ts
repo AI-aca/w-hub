@@ -95,6 +95,16 @@ Deno.test("문항별 표: 비고를 뗀 세부 내용 · 학생 이름이 있으
   assertEquals((await failOfAsync(send("문의 010-1111-2222", []))).code, "pii_detected");
 });
 
+Deno.test("총평의 '[메모]' 줄부터는 요약 · 총평 어디에도 나가지 않음 · 첫 줄이 메모면 기본 글 · 글 가운데의 말은 그대로", async () => {
+  const send = (comment: string) => buildAnalysisPayload(analysisIn({ comment }));
+  const base = await send(""), dflt = [base.summary, base.analysis.overview];
+  assertEquals(dflt[0], "총 4문항, 상위 난이도 50%");
+  for (const [c, w] of [["가상 총평 첫 줄\n둘째 줄\n[메모] 내부 글\n그 아래 줄", ["가상 총평 첫 줄", "가상 총평 첫 줄\n둘째 줄"]], ["가상 총평\r\n ［ 메모 ］ 내부 글", ["가상 총평", "가상 총평"]],
+    ["[메모] 내부 글\n둘째 줄", dflt], ["\n\n[메모] 내부 글", dflt], ["가상 총평 [메모] 라는 말", ["가상 총평 [메모] 라는 말", "가상 총평 [메모] 라는 말"]]] as [string, string[]][]) {
+    const p = await send(c);
+    assertEquals([p.summary, p.analysis.overview], w, c); assert(!JSON.stringify(p).includes("내부 글"), c);
+  }
+});
 Deno.test("여러 칸 붙여넣기의 세부 내용: 줄바꿈은 빈칸으로, '[메모]' 줄 앞만 남아 메모가 나가지 않음", () => {
   for (const [v, w, out] of [["가\n나", "가 나", "가 나"], ["가\n나\n[메모] 다\n라", "가 나\n[메모] 다 라", "가 나"], ["가\n\n ［ 메모 ］ 다", "가\n\n ［ 메모 ］ 다", "가"], ["[메모] 다", "[메모] 다", ""]]) assertEquals([memoLines(v), publicContent(memoLines(v))], [w, out], v);
 });

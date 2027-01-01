@@ -11,6 +11,7 @@ import { fail, Fail, numIn, numOpt, str } from "../../lib/util.ts";
 import { PAPER_LIMIT, publicContent, QF, type QField, type Question } from "../../lib/paper_calc.ts";
 import { askMemo, backupInfo, backupOf, keepMemo, memoOf, paperKey, questionsIn, textIn } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
+import { wasIn } from "../../lib/mock_setcell.ts";
 import { seenNotes } from "../../lib/paper_notes.ts";
 import {
   blankRow, bumpPaper, ensurePaper, idIn, isPaperField, isQField, logCell, PAPER_FIELD_KO, type PaperField, paperById, paperNow,
@@ -23,13 +24,13 @@ const AREA = "analysis";
 export const MAX_CELLS = 2000;
 const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? " …" : ""}`;
 
-interface Cell { q_id: number | null; field: QField | PaperField; value: unknown; from: unknown }
+interface Cell { q_id: number | null; field: QField | PaperField; value: unknown; from: unknown; was: unknown[] }
 /** 칸 하나 받기(줄 번호가 있으면 문항 칸, 없으면 시험 칸) */
 function cellIn(x: Record<string, unknown>): Cell {
   const q = qIdIn(x.q_id);
   if (q === null ? !isPaperField(x.field) : !isQField(x.field)) fail(q === null ? "시험 칸은 작성자·총평·비고입니다." : "고칠 수 없는 칸입니다.");
   if (q !== null && x.field === "note") fail("비고 칸은 세부 내용으로 합칩니다. 지금은 비고를 고칠 수 없습니다(적어 둔 비고는 그대로 있습니다). 잠시 뒤 화면을 새로 고쳐 세부 내용에 적어 주세요.", 400, "old_screen");
-  return { q_id: q, field: x.field as QField | PaperField, value: x.value, from: x.from };
+  return { q_id: q, field: x.field as QField | PaperField, value: x.value, from: x.from, was: wasIn(x.was) };
 }
 const fromText = (v: unknown) => (v == null ? "" : String(v));
 
@@ -109,7 +110,7 @@ export default [
   }),
 
   defineAction({
-    // 여러 칸 한 번에(엑셀에서 붙여넣기 · 존칭·오타 정정 적용): cells = [{ q_id?, field, value, from }], why = 'paste' | 'spell'(바뀐 내역 이름).
+    // 여러 칸 한 번에(엑셀에서 붙여넣기 · 존칭·오타 정정 적용): cells = [{ q_id?, field, value, from, was?(답을 잃은 앞 값들) }], why = 'paste' | 'spell'(바뀐 내역 이름).
     //   아무것도 넣지 않고 목록을 알리는 경우: 틀린 칸(400 bad_value) · 그사이 다른 분이 바꾼 칸·없어진 줄(409 cell_conflict) · 2,000칸 초과(400 too_many).
     //   빈 줄이 된 줄은 지운다(칸 하나와 같음). 붙여넣어 세부 내용의 메모가 없어지면 409 memo_lost(memo_ok = 보고 그대로 하라고 함). 돌려줌: 시험 전체(paper·questions) · ver · changed(바뀐 칸 수) · removed(지운 줄 번호).
     name: "anaCells", who: { area: AREA, need: "editor" },
@@ -138,7 +139,9 @@ export default [
         }
         const now = r ? r[c.field as QField] : String(p[c.field as PaperField] ?? "");
         if (v === now) continue;
-        if (fromText(c.from) !== now) { clash.push(where); continue; }
+        // was = 이 화면이 앞서 보냈지만 답을 잃은 값들: 지금 값이 그것이면 다른 분이 바꾼 것이 아니다(답만 끊긴 뒤 고친 표를 다시 붙임)
+        const mine = () => c.was.some((w) => { try { return (r ? qValue(c.field as QField, w, k, "") : paperValue(c.field as PaperField, w)) === now; } catch { return false; } });
+        if (fromText(c.from) !== now && !mine()) { clash.push(where); continue; }
         if (r && why === "paste" && c.field === "content" && memoOf(now) && memoOf(v) !== memoOf(now)) {
           if (!memoOf(v) && publicContent(v) === publicContent(now) && now.length <= PAPER_LIMIT.content) continue; // 세부 내용은 그대로이고 메모만 빠진 글 → 메모를 남긴다(합쳐서 한도를 넘으면 keepMemo 와 같이 묻는다)
           lost.push(r.no ? `${r.no}번` : "번호 없는 줄");

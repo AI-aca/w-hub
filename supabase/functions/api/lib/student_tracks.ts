@@ -6,7 +6,7 @@
 //                   등록 줄이 여러 해면 해마다 따로(한 학생이 해에 따라 다른 구분일 수 있음). sci(등록 여부)는 모의고사 응시자 고르기가 그대로 쓴다.
 //   실전특강      = 수업 반 등록(class.enrollments). '지금' 구분은 쓰는 중인 과정에 수강 중 · 휴회(원장님 01-01), 연도별 구분은 그 해에 다닌 반 등록
 //                   — 조건은 아래 specialFrom·specialNow·specialYear 한 곳에만 적는다(검수 L-a)
-//   내신          = 지금 학교 학년도(3월에 넘어감, 한국 시간 — lib/naesin_calc.ts thisSchoolYear)에 내신 성적(assess kind 'naesin' 응시 줄, 삭제 표시 줄 빼고)이 있음 — 5단계 자료 전에는 0명
+//   내신          = 성적 화면이 처음 여는 학년도(올해 성적 줄이 있으면 올해, 없으면 줄이 있는 가장 최근 해 — lib/naesin_year.ts, 총괄 결정 01-01)에 내신 성적(assess kind 'naesin' 응시 줄, 삭제 표시 줄 빼고)이 있음 — 5단계 자료 전에는 0명
 //                   삭제 표시 칸(deleted_at)은 0014 가 만든다. 서버가 0014 보다 먼저 나가도 학생 탭이 멈추지 않게 칸이 있을 때만 그 조건을 붙인다(5-A 검수 M-1, 5-B).
 // 보존용 응시 기록(assess.attempts.student_id 가 빈 줄)은 명부 학생이 아니므로 어떤 구분에도 들어가지 않는다.
 // 지금 구분이 하나도 없는 학생 = 지난 학년도 등(처음 화면에 안 보이고 찾을 때만 보임). 따로 상태값을 두지 않는다.
@@ -15,7 +15,7 @@ import { naesinReady } from "./naesin_rows.ts";
 import { ADM_WS_SET, trackOfWs } from "./admission_scope.ts";
 import { WORK_KO } from "./admission_work.ts";
 import { MOCK_YEAR_MONTH } from "./year_pick.ts";
-import { thisSchoolYear } from "./naesin_calc.ts";
+import { naesinYearOf } from "./naesin_year.ts";
 import { classTextCol, ready0060 } from "./class_sci.ts";
 
 /** 학생 구분을 쓰는 작업공간(작업공간 A). 작업공간 B는 구분(실전특강·내신)이 없고 입시 등록(외고·국제고, track 'foreign')만 있다(7단계, admRegsOf). */
@@ -67,11 +67,11 @@ const specialYear = (tx: Tx, ws: string) => tx`
                                  when cardinality(rc.ys) > 0 then rc.ys
                                  else array[rc.y0] end) as sy(y)`;
 
-/** 학생별 구분. ids 를 주면 그 학생들만, null 이면 작업공간 전체. 구분을 쓰지 않는 작업공간이면 빈 Map. */
-export async function tracksOf(tx: Tx, ws: string, ids: string[] | null): Promise<Map<string, Tracks>> {
+/** 학생별 구분. ids 를 주면 그 학생들만, null 이면 작업공간 전체. centers = 보는 사람의 센터(내신 학년도를 성적 화면과 같게 고르려고, null = 전체). 구분을 쓰지 않는 작업공간이면 빈 Map. */
+export async function tracksOf(tx: Tx, ws: string, ids: string[] | null, centers: number[] | null = null): Promise<Map<string, Tracks>> {
   const out = new Map<string, Tracks>();
   if (!usesTracks(ws)) return out;
-  const live = (await naesinReady(tx)) ? tx`and a.deleted_at is null` : tx``;
+  const live = (await naesinReady(tx)) ? tx`and a.deleted_at is null` : tx``, naeYear = await naesinYearOf(tx, ws, centers);
   const rows = await tx`
     select s.id::text as id,
       coalesce((select array_agg(t.school_year order by t.school_year) from people.student_tracks t
@@ -86,7 +86,7 @@ export async function tracksOf(tx: Tx, ws: string, ids: string[] | null): Promis
       exists (select 1 from ${specialFrom(tx, ws)} where e.student_id = s.id and ${specialNow(tx)} and e.status = 'active') as studying,
       exists (select 1 from assess.attempts a join assess.assessments x on x.id = a.assessment_id
               where a.student_id = s.id and x.kind = 'naesin' and x.status = 'active' and x.workspace_id = ${ws}
-                and x.school_year = ${thisSchoolYear()} ${live}) as naesin
+                and x.school_year = ${naeYear} ${live}) as naesin
     from people.students s
     where s.workspace_id = ${ws} and (${ids === null} or s.id = any(${ids ?? []}::uuid[]))`;
   for (const r of rows) {
@@ -111,9 +111,9 @@ export function countTracks(ids: string[], map: Map<string, Tracks>): Record<Tra
  * 학생 한 명의 구분과 근거(학생 상세). list·naesin = 지금 구분(모의고사 응시자 고르기와 같은 기준, API 호환용).
  * 학생 화면은 목록과 같게 years(연도별 구분)로 보인다(검수 M-3). 실전특강 근거 = 반 등록 줄 전부(지금 수강 중 여부·들어가는 해와 함께).
  */
-export async function trackDetailOf(tx: Tx, ws: string, id: string) {
+export async function trackDetailOf(tx: Tx, ws: string, id: string, centers: number[] | null = null) {
   if (!usesTracks(ws)) return null;
-  const t = (await tracksOf(tx, ws, [id])).get(id);
+  const t = (await tracksOf(tx, ws, [id], centers)).get(id);
   // 등록 줄마다 입시 관리 표시(work_manage)와 입시 칸 번호(profile_ver — 입시 화면 admProfileSave 로 바꿀 때 씀)
   const sci_regs = await tx`select t.id::int as id, t.school_year, t.status, t.memo, t.ver, t.updated_at, t.updated_by, coalesce(u.name, '') as updated_by_name,
                                    coalesce(p.work_manage, true) as work_manage, coalesce(p.ver, 0) as profile_ver

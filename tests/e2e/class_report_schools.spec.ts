@@ -87,8 +87,9 @@ test("평가 화면(명단 · 상세 표 · 1지망 줄)도 같은 글: 0.03 모
     cutoffs: [line("서울, 경기, KSA", 146.03), line("인천, 대구, 대전", 156.03), line("광주", 145.97), line(SJ, 146)] });
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/dash/${S.cls}`, 60_000);
   const row = page.locator("table.ev tbody tr", { hasText: kid(0) });
-  await expect(row.locator("td").last()).toContainText(`${SCHOOL_NAMES[0]} · 합격선 0.1 미만 모자람`);
-  await expect(row.locator("td").last().locator(".chip").first()).toHaveText("근접");
+  // 표의 끝 세 칸: 1지망 · 1지망 판단 · 합격선과 차이(한 칸에 한 가지)
+  await expect(page.locator("table.ev thead th").filter({ hasText: /1지망|합격선/ })).toHaveText(["1지망", "1지망 판단", "합격선과 차이"]);
+  await expect.poll(async () => (await row.locator("td").allInnerTexts()).slice(-3).map((x) => x.replace(/\s+/g, " ").trim())).toEqual([SCHOOL_NAMES[0], "근접", "0.1 미만 모자람"]);
   await row.locator('[data-act="detail"]').click();
   const sheet = page.locator("dialog.ev-sheet"), tb = sheet.locator("table", { hasText: "영재학교" });
   await expect(sheet.locator(".rec")).toContainText(`1지망 ${SCHOOL_NAMES[0]} → 근접 (합격선 0.1 미만 모자람)`);
