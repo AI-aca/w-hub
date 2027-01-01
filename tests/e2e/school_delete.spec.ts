@@ -45,6 +45,6 @@ test("답만 잃고 다시 눌러도 끝남 · 그사이 다른 창이 바꿨으
   const a = page.getByRole("dialog", { name: "학교 추가" }), save = a.getByRole("button", { name: "저장", exact: true });
   await card.getByRole("button", { name: "+ 추가" }).click(); await a.getByLabel("이름 (40자까지)").fill("가상다시중"); lose = "schoolSave"; await save.click(); await expect(save).toBeEnabled(); await expect(page.locator("#net .net-band")).toContainText("저장됐는지 알 수 없습니다");
   const y = ((await call(request, S.tk, "orgList", {}, "weiz")).schools as J[]).find((s) => s.name === "가상다시중")!; await call(request, S.tk, "schoolDelete", { id: y.id }, "weiz");
-  await save.click(); await expect(a).toContainText("앞서 보낸 것은 이미 들어갔고, 그 뒤에 지워졌습니다. 그래도 넣으려면 [저장]을 한 번 더 누르세요."); expect(await names(request)).toEqual(["가상쓴중"]);
+  await save.click(); await expect(a).toContainText("앞서 보낸 것은 이미 들어갔고, 그 뒤에 지워졌습니다. 그래도 넣으려면 [저장]을 한 번 더 누르세요."); await expect(page.locator("#net .net-band"), "앞 저장이 어떻게 됐는지 알았으니 띠는 걷힘").toHaveCount(0); await shot(page, "05_추가한_학교가_지워짐"); expect(await names(request)).toEqual(["가상쓴중"]);
   await save.click(); await expect(a).toHaveCount(0); expect(await names(request)).toEqual(["가상다시중", "가상쓴중"]);
 });

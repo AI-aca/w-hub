@@ -58,7 +58,7 @@ for (const c of CASES) {
     ok(await W(c.action, { ...x, ...(c.action === "staffSave" ? { memo: "다른 분" } : { sort: 9 }) }, "two")); const now = await rows();
     const r = await B({ client_key: k2, was_keys: [k1] }); eq([r.status, r.json.code, await rows()], [409, "conflict", now]);
     await c.clear(); const again = await B({ client_key: k2, was_keys: [k1] });
-    if (c.action === "schoolSave") { eq([again.status, again.json.code, await rows()], [404, "not_found", []]); ok(await B({ client_key: key() })); } else ok(again);
+    if (c.action === "schoolSave") { eq([again.status, again.json.code, again.json.sent_changed, await rows()], [404, "not_found", true, []], "들어갔던 것을 알림 — 화면의 '알 수 없습니다' 띠가 걷힘"); ok(await B({ client_key: key() })); } else ok(again);
     eq(await rows(), [wb]);
   });
   t("다른 분이 보낸 열쇠는 쓰지 않음 · 고치기에는 열쇠가 아무 일도 안 함", async () => {
