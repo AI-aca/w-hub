@@ -25,7 +25,7 @@ const said = (p: Page, t: RegExp) => p.locator("#toasts .toast.bad:not(.out), .d
 
 test("학급 평균: 다른 분이 먼저 고침 → 붉은 알림 → 확인하고 다시 [저장] → 걷힘", async ({ page }) => {
   await openAs(page, "tdd-de@test.kr", `/#/${WS}/diag/settings?t=avg`);
-  const cell = page.getByLabel("가상A반 듣기"), save = page.getByTestId("diag-avg-save"), NO = /그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다/;
+  const cell = page.getByLabel("가상A반 Listening"), save = page.getByTestId("diag-avg-save"), NO = /그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다/;
   await expect(cell).toBeVisible();
   const d = await call("diagClassAvg"); // 다른 분: 다른 학급을 먼저 저장
   await call("diagClassAvgSave", { grade: "중2", stamp: d.stamps["중2"] ?? "", rows: [{ class_name: "가상B반", listening: 2, reading: 1, writing: 1, vocab: 1, grammar: 1, total: 6 }] });
@@ -56,12 +56,17 @@ test("성적표의 [학급 저장]: 다른 분이 먼저 고침 → 붉은 알�
   await page.getByTestId("diag-report-list").locator("tr", { hasText: "가상알림생" }).getByRole("button", { name: "보기" }).click();
   const v = page.getByRole("dialog", { name: "진단 성적표" }), cls = v.getByTestId("diag-report-class"), save = v.getByTestId("diag-report-class-save"), NO = /그사이 다른 분이 이 응시 기록을 고쳤습니다/;
   await expect(v.locator(".pv-pages")).toContainText("가상알림생");
-  const row = (await call("diagAttempts", { paper_id: S.p.pid })).rows[0];
-  await call("diagAttemptSave", { id: row.id, ver: row.ver, values: { test_date: "2026-12-01" } });
-  const pick = async () => { await cls.selectOption("가상B반"); const q = page.getByRole("dialog", { name: "학급 고르기" }); await expect(q.or(save.and(page.locator(":enabled"))).first()).toBeVisible(); if (await q.count()) await q.getByRole("button", { name: "고르기" }).click(); await expect(save).toBeEnabled(); await save.click(); };
+  // 학급을 고르면 성적표를 새로 받으므로, 겹침은 고른 뒤 [학급 저장]을 누르기 전에 다른 분이 고친 때에 생긴다
+  const pick = async () => {
+    const fresh = page.waitForResponse((x) => x.request().method() === "POST" && (x.request().postDataJSON() as J | null)?.action === "diagReport"); await cls.selectOption("가상B반");
+    const q = page.getByRole("dialog", { name: "학급 고르기" }); await expect(q.or(save.and(page.locator(":enabled"))).first()).toBeVisible(); if (await q.count()) await q.getByRole("button", { name: "고르기" }).click();
+    await fresh; await expect(save).toBeEnabled();
+  };
   await pick();
+  const row = (await call("diagAttempts", { paper_id: S.p.pid })).rows[0]; await call("diagAttemptSave", { id: row.id, ver: row.ver, values: { test_date: "2026-12-01" } });
+  await save.click();
   await expect(said(page, NO).first()).toBeVisible(); await both(page, "5_학급저장_전");
-  await pick();
+  await pick(); await save.click();
   await expect(v.getByTestId("diag-report-class-name").first()).toContainText("가상B반");
   await expect(said(page, NO)).toHaveCount(0); await both(page, "6_학급저장_뒤");
 });
