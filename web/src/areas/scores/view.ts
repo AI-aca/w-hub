@@ -9,7 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { go, href, markQ, onlyHere, qChanged, replaceHash, withQ } from "../../shared/core/route";
+import { go, href, markQ, onlyHere, qChanged, withQ } from "../../shared/core/route";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { refused } from "../../shared/ui/save_state";
 import { errMsg, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
@@ -18,6 +18,7 @@ import { failHere } from "../../shared/ui/net";
 import type { App, View } from "../../shell/app";
 import { deniedMain, unknownScreen } from "../../shell/denied";
 import { can, wsName } from "../../shell/app";
+import { settle } from "../../shell/settle";
 import { head, screenNav, type Tab } from "../../shell/layout";
 import { applyQ, ensureWatch, isPast, listSync, loadList, loadSheet, M, qOf, reset, type Sheet, visible } from "./state";
 import { classPick, ensureClasses } from "./class_pick";
@@ -96,7 +97,7 @@ export function mockView(app: App): View {
   if (!ex) {
     const first = firstExam(M.year, tab);
     // 메뉴 주소만(#/<ws>/mock)이면 첫 시험으로 바꿔 넣는다 — 방문 기록을 쌓으면 [뒤로]가 다시 여기로 와 갇힌다(미리 훑기 ①)
-    if (first) { M.auto = first.id === firstExam(M.year, "input")?.id ? 0 : first.id; replaceHash(mockHref(app, first.id, want0 || home)); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; }
+    if (first) { M.auto = first.id === firstExam(M.year, "input")?.id ? 0 : first.id; settle(app, mockHref(app, first.id, want0 || home)); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; }
     return noExam(app, tab);
   }
   if (M.year !== ex.school_year) M.year = ex.school_year;
