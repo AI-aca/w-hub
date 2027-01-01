@@ -17,7 +17,7 @@ import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { badNum } from "../../shared/ui/numguard";
-import { leftGrade, seeGrade, seenGrade } from "./grade_seen";
+import { leftPick, seePick, seenPick } from "../../shared/ui/pick_seen";
 import { addItems, carryCut, carryCutLeave, commitCutoff, cur, delCutoff, delItem, heldInv, type Kind, moveRow, type NewCut, pasteSetup, saveSetup, SD, SET_DEL, SK, sKey, SSAVING } from "./setup_save";
 import { labelOfCell, txt } from "./setup_value";
 import { DEL_MOVED, loadList, M, savedFirst, scoredNow, type Sheet, type Subj, SUBJ_KO } from "./state";
@@ -81,11 +81,11 @@ function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
   const its = s.items[sb], areas = s.exam.areas[sb], base = sb === "math" ? 0 : 20;
   const total = tell(s.items, s.exam.areas, s.exam.conv).max[sb];
   const area = (id: number, was: string, i: number) => {
-    const k = sKey("item", id, "area"), x = SD.value(k, was); // 저장되는 동안 · 못 보낸 동안에도 고른 값이 보이게. 고치기 전 값은 칸을 펼칠 때 보던 값(grade_seen) — 펼쳐 둔 사이 다른 분이 바꾼 영역을 묻지 않고 덮지 않게
+    const k = sKey("item", id, "area"), x = SD.value(k, was); // 저장되는 동안 · 못 보낸 동안에도 고른 값이 보이게. 고치기 전 값은 칸을 펼칠 때 보던 값(pick_seen) — 펼쳐 둔 사이 다른 분이 바꾼 영역을 묻지 않고 덮지 않게
     const label = `${SUBJ_KO[sb]} ${its[i].no}번 영역`;
-    return html`<select class="sel" aria-label=${label} aria-invalid=${heldInv(k)} data-gr=${i} data-gc=${base + 1} @mousedown=${(e: Event) => seeGrade(e, k, x, 0)} @blur=${leftGrade}
-      @keydown=${(e: KeyboardEvent) => { seeGrade(e, k, x, 0); gridMove(e, i, base + 1); }}
-      @input=${(e: Event) => { const o = seenGrade(k); if (o && SD.from(k) === undefined) SD.value(k, o.grade); SD.input(k)(e); }} @change=${(e: Event) => void saveSetup(app, "item", id, "area", (e.target as HTMLSelectElement).value, label)}>
+    return html`<select class="sel" aria-label=${label} aria-invalid=${heldInv(k)} data-gr=${i} data-gc=${base + 1} @mousedown=${(e: Event) => seePick(e, k, x, 0)} @blur=${leftPick}
+      @keydown=${(e: KeyboardEvent) => { seePick(e, k, x, 0); gridMove(e, i, base + 1); }}
+      @input=${(e: Event) => { const o = seenPick(k); if (o && SD.from(k) === undefined) SD.value(k, o.val); SD.input(k)(e); }} @change=${(e: Event) => void saveSetup(app, "item", id, "area", (e.target as HTMLSelectElement).value, label)}>
       <option value="" .selected=${live(!x)}>-</option>${areas.map((a) => html`<option .selected=${live(a === x)}>${a}</option>`)}${x && !areas.includes(x) ? html`<option .selected=${live(true)}>${x}</option>` : nothing}</select>`;
   };
   return html`<div class="card"><div class="ch"><h3>${SUBJ_KO[sb]} 문항</h3><span class="note">${its.length}문항 · 만점 ${fmax(total)}</span><div class="sp"></div>
