@@ -5,7 +5,6 @@ import { call, cellOf, expect, goExam, grade, hash, held, hold, idle, rowGrade, 
 import { type J } from "./daily_kit";
 import { homepageOn } from "./homepage_on";
 import { API } from "./urls";
-import { API } from "./urls";
 
 test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
