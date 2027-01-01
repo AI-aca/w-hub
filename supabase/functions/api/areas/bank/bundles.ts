@@ -4,7 +4,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { toTrashBundle } from "../../lib/bank_trash.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { type Resend, resendOf, sameAsSent } from "../../lib/resend.ts";
 import { fail, numIn } from "../../lib/util.ts";
 import { BANK, lockPaper, mediaIn, paperOf, paperParts, relink, richIn, verIn } from "../../lib/bank_data.ts";
 
@@ -28,7 +28,7 @@ async function qidsIn(tx: Tx, paperId: number, v: unknown): Promise<number[]> {
 }
 
 export default [
-  /** 묶음 만들기 { paper_id, client_key, values } · 고치기 { id, ver, values }. values: title · body_html · image_media_id · audio_media_id · audio_max_play · question_ids
+  /** 묶음 만들기 { paper_id, client_key, was_keys?, values }(답을 못 받은 앞 묶음이 들어가 있으면 그 묶음을 고침) · 고치기 { id, ver, values }. values: title · body_html · image_media_id · audio_media_id · audio_max_play · question_ids
    *  고칠 때는 question_ids(묶을 문항 전부) 대신 add_ids · remove_ids(내가 켜고 끈 문항만)를 보낼 수 있다 — 그사이 다른 분이 묶은 문항을 풀지 않게 */
   defineAction({
     name: "bankBundleSave", who: { area: BANK, need: "admin" },
@@ -51,22 +51,31 @@ export default [
       const some = !isNew && (v.add_ids != null || v.remove_ids != null), add = some ? await qidsIn(tx, paperId, v.add_ids) : [];
       if (some && v.remove_ids != null && (!Array.isArray(v.remove_ids) || v.remove_ids.length > 200)) fail("풀 문항 목록이 올바르지 않습니다.");
       const off = some ? ((v.remove_ids ?? []) as unknown[]).map((x) => numIn(x, "문항 번호")).filter((x) => !add.includes(x)) : []; // 그사이 지워진 문항은 풀 것이 없으니 그냥 지나감
-      let id: number;
+      let id: number, rs: Resend | null = null, old: { id: number; ver: number } | undefined;
       if (isNew) {
-        const rs = await resendOf(tx, ws, "bankBundleSave", body.client_key, me.email);
-        if (rs.had) return await out(tx, ws, paperId, { again: true, id: Number(rs.had) });
+        rs = await resendOf(tx, ws, "bankBundleSave", body.client_key, me.email, body.was_keys);
+        if (rs.had && !rs.fix) return await out(tx, ws, paperId, { again: true, id: Number(rs.had) });
+        if (rs.had) [old] = await tx`select id::int as id, ver from bank.bundles where id = ${Number(rs.had)} and paper_id = ${paperId}` as unknown as [typeof old];
+        if (old) sameAsSent(old.ver, rs);
+      }
+      const made = isNew && !old;
+      if (made) {
         const [s] = await tx`select coalesce(max(sort), -1)::int + 1 as n from bank.bundles where paper_id = ${paperId}`;
         const [b] = await tx`insert into bank.bundles (paper_id, title, body_html, image_media_id, audio_media_id, audio_max_play, sort, created_by, updated_by)
           values (${paperId}, ${vals.title}, ${vals.body_html}, ${image}, ${audio}, ${maxPlay}, ${s.n}, ${me.email}, ${me.email}) returning id::int as id`;
         id = b.id;
-        await rs.keep(id);
+        await rs!.keep(id);
       } else {
-        const [b] = await tx`select id::int as id, ver from bank.bundles where id = ${numIn(body.id, "묶음 번호")}`;
-        if (!b) fail("이미 삭제한 묶음입니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
-        if (verIn(body.ver) !== b.ver) return await out(tx, ws, paperId, { conflict: true, id: b.id });
-        id = b.id;
+        if (!old) {
+          const [b] = await tx`select id::int as id, ver from bank.bundles where id = ${numIn(body.id, "묶음 번호")}`;
+          if (!b) fail("이미 삭제한 묶음입니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
+          if (verIn(body.ver) !== b.ver) return await out(tx, ws, paperId, { conflict: true, id: b.id });
+          old = { id: b.id, ver: b.ver };
+        }
+        id = old.id;
         await tx`update bank.bundles set title = ${vals.title}, body_html = ${vals.body_html}, image_media_id = ${image}, audio_media_id = ${audio}, audio_max_play = ${maxPlay},
                  ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${id}`;
+        await rs?.keep(id, old.ver + 1);
       }
       if (some) {
         if (off.length) await tx`update bank.questions set bundle_id = null, ver = ver + 1, updated_by = ${me.email}, updated_at = now()
@@ -75,12 +84,12 @@ export default [
                  where paper_id = ${paperId} and id = any(${add}::bigint[]) and bundle_id is distinct from ${id}`;
       } else if (v.question_ids != null) {
         await tx`update bank.questions set bundle_id = null, ver = ver + 1, updated_by = ${me.email}, updated_at = now()
-                 where paper_id = ${paperId} and bundle_id = ${id} and not (id = any(${qids}::bigint[]))`;
+                 where paper_id = ${paperId} and bundle_id = ${id} and not (id = any(${qids}::bigint[])) and (${!rs} or updated_by = ${me.email})`; // 답을 못 받은 앞 묶음을 고칠 때: 그사이 다른 분이 이 묶음에 넣은 문항은 풀지 않는다
         if (qids.length) await tx`update bank.questions set bundle_id = ${id}, ver = ver + 1, updated_by = ${me.email}, updated_at = now()
                  where paper_id = ${paperId} and id = any(${qids}::bigint[]) and bundle_id is distinct from ${id}`;
       }
       await relink(tx, paperId);
-      await log(tx, me.email, isNew ? "묶음 만들기" : "묶음 고치기", { paper_id: paperId, id, ...(some ? { add: add.length, remove: off.length } : { questions: qids.length }) }, ws, BANK);
+      await log(tx, me.email, made ? "묶음 만들기" : "묶음 고치기", { paper_id: paperId, id, ...(some ? { add: add.length, remove: off.length } : { questions: qids.length }) }, ws, BANK);
       return await out(tx, ws, paperId, { id });
     },
   }),

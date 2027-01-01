@@ -11,6 +11,7 @@ import { sameVer, termOf, ymdDate, ymdRead } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, uuidIn, strIn } from "../../lib/util.ts";
 import { pctOf } from "../../lib/weekly_report.ts";
 import { EV } from "../../lib/class_words.ts";
+import { mustTeach } from "../../lib/class_change.ts";
 import { evalData, examWorld, groupRank, termPre, type World } from "./dashboard.ts";
 import { alertsCalc, focusTop } from "./focus.ts";
 import { isOpen } from "../../lib/weekly_alerts.ts";
@@ -159,8 +160,9 @@ export default [
    *  평가(evalClass skips)와 [바뀐 내역](classLog)이 그 학생 · 회차의 마지막 빼기 기록에서 읽는다. */
   defineAction({
     name: "mockSkipSave", who: { area: "scores_weekly", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
+      await mustTeach(tx, ws, me, access, t.id);
       const R = await lockRound(tx, t, numIn(body.mock_id, "회차"), "share");
       const sid = uuidIn(body.student_id, "학생");
       if (typeof body.skip !== "boolean") fail("빼기는 켬·끔(true·false)입니다.");

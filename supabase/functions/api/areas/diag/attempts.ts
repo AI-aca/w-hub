@@ -49,12 +49,17 @@ export default [
     run: async ({ tx, ws, me, body }) => {
       await lockForRename(tx, ws, body.link);
       const a = await attemptOf(tx, ws, body.id, true);
-      if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, ...(await list(tx, ws, null, false)) };
       const v = (body.values && typeof body.values === "object" ? body.values : {}) as Record<string, unknown>;
       const name = v.taker_name === undefined ? a.taker_name : textIn(v.taker_name, 40, "이름", true).trim();
       if (!name) fail("이름을 넣으세요.");
       const grade = v.grade === undefined ? a.grade_at : normGrade(textIn(v.grade, 10, "학년", true)) || null;
       const cls = v.class_name === undefined ? a.class_name : textIn(v.class_name, 40, "학급", true).trim();
+      if (verIn(body.ver) !== a.ver) {
+        // 답만 잃고 그대로 다시 누른 것: 마지막으로 고친 사람이 나이고 보낸 칸이 이미 그 값이면 앞 저장이 들어간 것이다(다른 분이 고쳤다고 하지 않음)
+        const [same] = await tx`select 1 from assess.attempts where id = ${a.id} and updated_by = ${me.email} and taker_name = ${name} and grade_at is not distinct from ${grade} and class_name = ${cls}
+          and (${v.test_date === undefined} or test_date is not distinct from ${v.test_date === undefined ? null : testDateIn(v.test_date)}::date)`;
+        return { ok: true, ...(same ? { again: true } : { conflict: true }), ...(await list(tx, ws, null, false)) };
+      }
       const ask_link = await renameLink(tx, { ws, id: a.id, was: a.taker_name, now: name, link: body.link, by: me.email });
       if (ask_link) return { ok: true, ask_link, ...(await list(tx, ws, null, false)) };
       await tx`update assess.attempts set taker_name = ${name}, grade_at = ${grade}, class_name = ${cls},

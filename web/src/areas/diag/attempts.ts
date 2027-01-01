@@ -10,6 +10,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { normGrade } from "../../shared/core/diag_calc";
+import { refused } from "../../shared/ui/save_state";
 import { sortRows, table, type Col, type TableState } from "../../shared/ui/table";
 import { ask, busyFlag, errMsg, nw, openDialog, savingLeave, toast, ymd, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -173,6 +174,14 @@ function editDialog(app: App, r: AttemptRow): void {
   const f = { taker_name: r.taker_name, grade: r.grade_at ?? "", class_name: r.class_name, test_date: ymdIn(r.test_date) };
   const sv = busyFlag();
   let err = "", at = r;
+  /** 보냈는데 답을 못 받은 값들. 목록의 지금 줄이 그 가운데 하나와 같으면 내 앞 저장이 들어간 것이다 — 다른 분이 고쳤다고 하지 않고 그 판에서 이어 저장한다 */
+  const unsure: string[] = [], sigOf = (n: string, g: string, c: string, d: string) => JSON.stringify([n.trim(), normGrade(g.trim()), c.trim(), d]);
+  const mineNow = (x: Resp): boolean => {
+    const now = x.rows.find((y) => y.id === r.id);
+    if (!now || !unsure.includes(sigOf(now.taker_name, now.grade_at ?? "", now.class_name, ymdIn(now.test_date)))) return false;
+    at = now;
+    return true;
+  };
   /** 그사이 다른 분이 고침: 창을 닫지 않고, 내가 고친 칸은 그대로 · 나머지는 새 값으로 바꿔 다시 저장할 수 있게(그 기록이 없어졌으면 false) */
   const again = (x: Resp): boolean => {
     take(x); C.sel.clear(); app.redraw();
@@ -192,9 +201,14 @@ function editDialog(app: App, r: AttemptRow): void {
   };
   const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string) => {
     err = "";
+    const edit = action === "diagAttemptSave", sig = sigOf(f.taker_name, f.grade, f.class_name, f.test_date);
     const put = (more?: Record<string, unknown>) => sv.run(redraw, () => api<Resp>(action, { ...body, ...more }));
-    try { const x = action === "diagAttemptSave" ? await sendRename(f.taker_name.trim(), (link) => put({ link })) : await put(); if (x?.conflict && action === "diagAttemptSave" && again(x)) redraw(); else if (x) took(x, msg, close); }
-    catch (e) { err = errMsg(e); redraw(); }
+    const go = () => (edit ? sendRename(f.taker_name.trim(), (link) => put({ link, ver: at.ver })) : put());
+    try {
+      let x = await go();
+      if (edit && x?.conflict && mineNow(x)) x = await go();
+      if (x?.conflict && edit && again(x)) redraw(); else if (x) took(x, msg, close);
+    } catch (e) { if (edit && !refused(e)) unsure.push(sig); err = errMsg(e); redraw(); }
   };
   const gone = !!r.deleted_at;
   openDialog(gone ? "삭제한 응시 기록" : "응시 기록 고치기", (close, redraw) => html`<div class="db"><div class="form">

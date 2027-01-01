@@ -93,7 +93,7 @@ test("준비: 두 영역 켜기·계정(관리·입력)·과목·학교·선택 
   await call(request, S.owner, "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: ["상", "중", "하"] });
   const q = (no: string, difficulty: string) => ({ no, form: "객관식", source: "", qtype: "계산", unit: "[중2] 일차함수 (22개정)", difficulty, variant: "", content: "", note: "" });
   await call(request, S.owner, "anaSave", { school_id: S.school, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간",
-    comment: "기본 개념 위주의 시험이었습니다.", questions: [q("1", "상"), q("2", "중"), q("3", "하")] });
+    comment: "기본 개념 위주의 시험이었습니다.\n[메모] 총평 아래 내부 글", questions: [q("1", "상"), q("2", "중"), q("3", "하")] });
   const stu: string[] = [];
   for (const n of ["푸른솔", "하늘빛", "바다별"]) stu.push((await call(request, S.owner, "studentSave", { name: n, center_id: S.cid })).id);
   const ex = (await call(request, S.owner, "naesinExamEnsure", { center_id: S.cid, school_year: year, semester: 1, period: "중간", subject: "수학" })).id;
@@ -127,8 +127,17 @@ test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안�
   await expect(btn).not.toHaveClass(/pri/);
   await expect(tools.locator(".btn.pri")).toHaveCount(1);
   await shot(page, "hp_01_분석리포트_단추_1440");
+  // 총평도 세부 내용처럼 '[메모]' 줄부터는 리포트 · 보기·인쇄 · 보내기 창에 나오지 않는다(총괄 결정 01-01)
+  await expect(page.locator(".rs-comment")).toContainText("기본 개념 위주의 시험이었습니다.");
+  await expect(page.locator("main")).not.toContainText("총평 아래 내부 글");
+  await tools.getByRole("button", { name: "보기·인쇄" }).click();
+  await expect(page.locator("dialog[open] .rp-comment")).toContainText("기본 개념 위주의 시험이었습니다.");
+  await expect(page.locator("dialog[open]")).not.toContainText("총평 아래 내부 글");
+  await page.locator("dialog[open]").getByRole("button", { name: "닫기", exact: true }).last().click();
   await btn.click();
   const dlg = page.locator("dialog[open]");
+  await expect(dlg).toContainText("기본 개념 위주의 시험이었습니다.");
+  await expect(dlg).not.toContainText("총평 아래 내부 글");
   await expect(dlg.getByRole("heading", { name: "홈페이지로 보내기" })).toBeVisible();
   await expect(dlg).toContainText("홈가중");
   await expect(dlg).toContainText("2학년"); // 화면 표기는 다른 곳과 같이 "2학년"(보내는 값은 열쇠 그대로)

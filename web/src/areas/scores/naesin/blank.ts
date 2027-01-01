@@ -17,8 +17,8 @@ const B = { on: "", key: "", data: null as BlankCount | null, err: "", all: fals
 export function applyBlankQ(q: Record<string, string>): void { B.on = q.b ?? ""; B.key = ""; B.all = false; B.sheet = ""; }
 export const blankQ = (): Record<string, string> => (B.on ? { b: B.on } : {});
 
-/** 점수를 넣어야 하는데 빈 줄(미응시 · 휴회로 표시한 줄은 넣을 점수가 없어 뺌 — 서버 lib/naesin_blank.ts 와 같은 조건) */
-export const noScore = (r: Row): boolean => r.score === null && r.status !== "미응시" && r.status !== "휴회";
+/** 점수를 넣어야 하는데 빈 줄(미응시 · 휴회로 표시한 줄과 명단에서 뺀 학생의 줄은 넣을 점수가 없어 뺌 — 서버 lib/naesin_blank.ts 와 같은 조건) */
+export const noScore = (r: Row): boolean => r.score === null && r.status !== "미응시" && r.status !== "휴회" && !r.off;
 /** 점수가 빈 줄 + 열어 둔 동안 채운 줄 */
 export function blankOnly(rows: Row[]): Row[] {
   if (!B.on) return rows;
