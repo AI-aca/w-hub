@@ -1,6 +1,6 @@
 // 사용 안내 글(뼈대 11절): 설명 글이 아니라 '하려는 일' 목록. 일 하나 = 단계 3~5개, 단계 하나 = 글 한 줄 + 움직이는 그림(clip) + [그 화면으로 가기](go).
 //   전체 사용법 = 처음 쓰는 분이 읽는 한 쪽(위 띠·왼쪽 목록·조건 줄·창·학생 한 명 찾기). 예시는 메뉴마다 한 벌(GENERAL_BY_MENU) —
-//   이 계정·작업공간 위 띠에 보이는 메뉴 가운데 맨 앞 메뉴의 한 벌을 보이고, 한 벌도 없으면 어느 메뉴에도 매이지 않은 공통 글(GENERAL_BASE, 그림은 조건 줄 첫 단계 하나).
+//   이 계정·작업공간 위 띠에 보이는 메뉴 가운데 맨 앞 메뉴의 한 벌을 보이고, 한 벌도 없으면 어느 메뉴에도 매이지 않은 공통 글(GENERAL_BASE, 그림은 조건 줄 일 둘에만 — 작업공간 A 첫 단계 하나 · 작업공간 B 세 단계).
 //   메뉴별 사용법은 그 메뉴를 새로 만들 때 채운다(지금은 모의고사·실전특강·내신·일일보고·학생·홈·관리·입시 네 메뉴). 입시 네 메뉴는 하려는 일 아래에 옛 입시 사용 안내 글을 그대로 둔다(guide.ts).
 // 일에 권한(need)이 있으면 그 권한이 있는 분에게만 보인다(guide.ts 가 can() 으로 거름). owner 가 붙은 일은 원장 계정에게만.
 // 글 속 [ ] 안의 이름 = 그 단계가 누르는 화면 요소 이름. 누르는 동작(tests/e2e/guide_steps.ts)은 이름을 따로 적지 않고 ui() 로 이 글에서 꺼내 쓴다 —
@@ -390,7 +390,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
   ...DIAG_MENUS,
 };
 
-/** 그림이 있는 모든 일(차례 = 찍는 차례). 공통 글(GENERAL_BASE)은 그림 있는 단계가 있는 일만(지금 b-cond 첫 단계 하나) — 맨 뒤에 찍는다 */
+/** 그림이 있는 모든 일(차례 = 찍는 차례). 공통 글(GENERAL_BASE)은 그림 있는 단계가 있는 일만(지금 b-cond-b 세 단계 · b-cond 첫 단계) — 맨 뒤에 찍는다 */
 export const clipTasks = (): GuideTask[] => [...Object.values(GENERAL_BY_MENU).flat(), ...Object.values(BY_MENU).flatMap((m) => m.tasks), ...GENERAL_BASE].filter((t) => t.steps.some((s) => s.clip));
 /** 모든 단계의 그림 이름(겹치지 않아야 한다 — 시험이 본다) */
 export const allClips = (): string[] => clipTasks().flatMap((t) => t.steps.flatMap((s) => (s.clip ? [s.clip] : [])));
