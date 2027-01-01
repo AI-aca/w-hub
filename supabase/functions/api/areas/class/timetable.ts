@@ -14,7 +14,7 @@ import { seenVer } from "../../lib/seen.ts";
 const DEL_STALE = "그사이 다른 분이 이 줄이나 반 칸을 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요."; // 시각 · 반 칸 — 반 칸 저장도 줄의 판을 올린다
 /** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
 const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? 0 : numIn(v, what));
-import { type Change, diffs, logChanges, mustTeach, ownElse, same } from "../../lib/class_change.ts";
+import { type Change, diffs, logChanges, mustTeach, ownElse } from "../../lib/class_change.ts";
 import { type Cell, cellChanges, cellsSnap, followWeek, mustOwnCells, SESSION_FIELDS, sentSession, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow, weekKey } from "../../lib/class_tt.ts";
 import cells from "./cells.ts";
 import { nextWait } from "./next.ts";
