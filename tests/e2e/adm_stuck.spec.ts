@@ -9,7 +9,7 @@ import { testDb } from "./test_db";
 import { failShown } from "./toast_kit";
 import { API } from "./urls";
 
-const PR = 0;
+const PR = 1006;
 test.describe.configure({ mode: "serial", timeout: 240_000 });
 const expect = base.configure({ timeout: 30_000 });
 test.beforeAll(resetDb);
