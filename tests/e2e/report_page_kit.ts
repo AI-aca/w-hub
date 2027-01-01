@@ -2,6 +2,7 @@
 import type { Locator } from "@playwright/test";
 import { SCHOOL_NAMES } from "../../supabase/functions/api/lib/weekly_admit";
 import type { J } from "./daily_kit";
+import { linkMock } from "./term_mock_seed";
 
 type Call = (a: string, b?: J) => Promise<J>;
 /** 돌려줌 = 과정 · 학기 · 반 번호 · 학기에 잇지 않은 시험 둘 */
@@ -26,7 +27,7 @@ export async function seedPaper(call: Call, math: string[], sci: string[], kids:
       items: { math: it(math), sci: it(sci) }, cutoffs: SCHOOL_NAMES.map((s, k) => ({ name: s === "한국과학영재학교" ? "KSA" : s.slice(0, 2), math: 90, sci: 60 - 3 * k, grp: null })) });
     g = await call("mockTakerAdd", { id, student_ids: ids });
     await call("mockPaste", { id, cells: (g.takers as J[]).flatMap((t, j) => [...g.items.math, ...g.items.sci].map((x: J) => ({ attempt_id: t.id, item_id: x.id, value: 15 - 2 * j, from: null }))) });
-    if (i < 3) await call("termMockSave", { term_id: term, assessment_id: id }); else nov.push(id);
+    if (i < 3) linkMock(term, id, i + 1); else nov.push(id);
   }
   for (const id of ids) for (const [field, value] of [["hope1", "한국과학영재학교"], ["hope2", SCHOOL_NAMES[6]]]) await call("hopeSave", { term_id: term, student_id: id, field, value, from: "" });
   for (const [i, sub] of (m.subjects as J[]).entries()) {

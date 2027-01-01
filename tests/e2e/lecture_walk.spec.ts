@@ -198,16 +198,16 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await expect(page.locator("table.tt tbody tr").first()).toContainText("대수");
   done("6. 요일별 시간표(시간대 둘 · 칸 넷)", "남음");
 
-  // 7. 평가에 넣는 모의고사: [실전특강 설정] → [평가·경보 기준]. 시험 날은 모의고사의 시행일 하나만 쓰고 여기서는 보기만(12-25 — 시행일은 준비에서 넣음: 2주차 토요일)
+  // 7. 평가에 드는 모의고사: [실전특강 설정] → [평가·경보 기준]. 시험 날은 모의고사의 시행일 하나만 쓰고 여기서는 보기만(12-25 — 시행일은 준비에서 넣음: 2주차 토요일)
   await press(side(page, "실전특강 설정"));
   await press(page.getByRole("tab", { name: "평가·경보 기준" }).or(page.getByRole("link", { name: "평가·경보 기준", exact: true })).first());
-  // 과정의 학년도를 정하면 그 학년도 시험이 저절로 들어가므로 여기서는 보기만 한다
+  // 과정의 학년도를 정하면 그 학년도 시험이 보이고, 과정 학생의 점수가 들어오면 저절로 평가에 들어가므로 여기서는 보기만 한다
   await call(request, "setupCell", { kind: "course", id: S.course, field: "school_year", value: 2026, from: null });
   await page.reload();
-  const tm = page.getByRole("table", { name: "평가에 넣는 모의고사 표" }).locator("tbody tr").filter({ hasText: "가상 걷기 모의" });
+  const tm = page.getByRole("table", { name: "평가에 드는 모의고사 표" }).locator("tbody tr").filter({ hasText: "가상 걷기 모의" });
   await expect(tm).toContainText("2026-11-14", LOAD);
-  await expect(tm.getByLabel("2026학년도 1회 평가 · 리포트에 넣기")).toBeChecked();
-  done("7. 평가에 넣는 모의고사 확인", "-");
+  await expect(tm).toContainText("점수를 넣으면 들어갑니다");
+  done("7. 평가에 드는 모의고사 확인", "-");
 
   // 8. 여러 주 수업 한꺼번에 만들기: [시간표] → [여러 주 수업 한꺼번에 만들기] 한 번, 몇 주 = 3(1주차 11-07 · 2주차 11-14 · 3주차 11-21) → 날짜별 수업
   await press(side(page, "시간표"));
@@ -548,8 +548,8 @@ test("③ 주간 기록 ~ 특이사항 · 요청(1707)", async ({ page, request 
   done("18. 3주차 과제 엑셀 붙여넣기(세 줄)", "남음(셋)");
 
   // 19. 평가 › 반 명단(A반 · B반): 과목 종합 · 최종 = 손 계산
-  await press(side(page, "평가"));
-  await expect(page.locator("main h1")).toHaveText("평가", LOAD);
+  await press(side(page, "평가 기록 대시보드"));
+  await expect(page.locator("main h1")).toHaveText("평가 기록 대시보드", LOAD);
   const ev = page.locator("table.ev");
   // 반 명단 표: 머리 칸 이름으로 열을 찾아 숫자 비교(화면은 소수 한 자리 — 손 계산과 차이 0.05 이하. 꼭 반올림 경계(…5)는 부동소수 차이로 위 · 아래 어느 쪽도 됨)
   const near = (a: number, b: number) => Math.abs(a - b) <= 0.05 + 1e-9;

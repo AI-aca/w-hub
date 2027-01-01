@@ -44,7 +44,7 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
   const b = A.boot;
   if (!b.centers.length) return empty("볼 수 있는 센터가 없습니다. 관리자에게 담당 센터를 요청하세요.");
   if (!b.centers.some((c) => c.id === A.center)) A.center = b.centers[0].id;
-  if (!A.year) A.year = pickYear(thisSchoolYear(), b.years); // 올해 자료가 있으면 올해, 없으면 가장 최근 해(1월 1일 빈 화면 막기 — shared/core/year_pick.ts)
+  if (!A.year) A.year = pickYear(thisSchoolYear(), b.filled); // 올해 자료(성적 줄 · 문항 분석)가 있으면 올해, 없으면 가장 최근 해(1월 1일 빈 화면 막기 — shared/core/year_pick.ts)
   const subs = activeSubjects();
   if (!subs.some((s) => s.name === A.subject)) A.subject = subs[0]?.name ?? "";
   if (A.school && !schoolOf()) A.school = 0;
