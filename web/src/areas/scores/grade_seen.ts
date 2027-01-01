@@ -13,6 +13,8 @@ export function seeGrade(e: Event, key: string, grade: string, ver: number): voi
   }
   Object.assign(S, { key, grade, ver, open });
 }
+/** 내가 고른 학년이 저장됨: 답이 오기 전에 그 칸을 다시 펼쳤으면 본 값은 내 것이므로 판만 새것으로(내가 이어서 고치는 것을 다른 분이 바꿨다고 묻지 않게) */
+export const gradeSaved = (key: string, grade: string, ver: number): void => { if (S.key === key && S.grade === grade) S.ver = ver; };
 /** @blur */
 export const leftGrade = (): void => { S.key = ""; S.open = false; };
 /** 고른 때: 그 칸을 펼칠 때 본 것(없으면 null — 지금 자료를 쓴다). 한 번 쓰면 지운다 */

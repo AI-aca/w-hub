@@ -16,7 +16,7 @@ import { busy, dropCalc, type Item, labelOf, layTakers, loadList, loadSheet, M, 
 import { setQ } from "./cond";
 import { askCell } from "../../shared/ui/conflict";
 import { OTHER, saidOther } from "./said_other";
-import { seenGrade } from "./grade_seen";
+import { gradeSaved, seenGrade } from "./grade_seen";
 
 export const D = drafts();
 export const UI = { pend: 0, saved: "", failed: false };
@@ -119,7 +119,7 @@ async function putGrade(q: Q): Promise<string> {
       throw new Conflict({ ok: false, value: now.grade });
     }
   }, true);
-  setGrade(q, r);
+  setGrade(q, r); gradeSaved(q.key, r.grade, r.ver);
   if (M.id === q.exam && M.sheet) myRevs(M.sheet, r.revs);
   const next = RQ.current(q.key);
   if (next && next !== q) next.ver = r.ver;
