@@ -39,11 +39,13 @@ export type StartResult = { ok: true; session: string; examinee: Examinee } | En
 
 /** 응시 화면이 부르는 서버 동작(주입). 실패는 Error(쉬운 말 메시지)로 던진다 */
 export interface DiagExamClient {
-  enter(code: string, name: string): Promise<EnterResult>;
-  start(code: string, name: string): Promise<StartResult>;
+  /** key = 이 탭의 열쇠. [시험 시작]의 답을 잃고 다시 보내면 서버가 앞서 시작한 그 응시로 이어 준다(다른 기기는 열쇠가 달라 막힘) */
+  enter(code: string, name: string, key: string): Promise<EnterResult>;
+  start(code: string, name: string, key: string): Promise<StartResult>;
   load(session: string): Promise<ExamPaper>;
   save(session: string, answers: Record<string, string>, quit?: boolean): Promise<void>;
-  playAudio(session: string, bundleId: string): Promise<{ url: string; left: number }>;
+  /** heard = 이 화면이 소리를 받은 횟수(답을 잃은 누름은 서버가 횟수를 더 쓰지 않고 다시 준다) */
+  playAudio(session: string, bundleId: string, heard: number): Promise<{ url: string; left: number }>;
   /** 돌려주는 값 = 시간이 끝난 뒤에 닿아 서버가 받지 않은 답의 문항 id(보통은 빈 목록) */
   submit(session: string, answers: Record<string, string>): Promise<string[]>;
 }
@@ -52,6 +54,8 @@ export interface DiagExamClient {
 export const MAX_TRIES = 5;
 /** 새로 고침·잠깐 꺼짐 뒤 이어 보기용 세션 열쇠(sessionStorage — 탭을 닫거나 [다음 응시자]면 사라짐). 입장 코드는 저장하지 않는다 */
 export const SESSION_KEY = "whub_diag_session";
+/** 이 탭의 열쇠(아무 글자나 — 이름 · 코드와 상관없음). [시험 시작]의 답을 잃고 새로 고쳐도 같은 코드로 이어 들어가게 [다음 응시자] · [그만두기]까지 둔다 */
+export const START_KEY = "whub_diag_tab";
 /** 아직 서버에 못 보낸 답(인터넷이 끊긴 동안 쓴 답 — 새로 고침해도 남게). { session, answers }. 저장되면·제출·[다음 응시자]면 지운다 */
 export const ANSWERS_KEY = "whub_diag_answers";
 
