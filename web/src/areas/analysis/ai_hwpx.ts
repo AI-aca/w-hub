@@ -21,6 +21,7 @@ import { ask, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { A, centerName, keyArgs, layoutOf, schoolOf } from "./state";
 import { E } from "./editor";
+import { outReady } from "./out_ready";
 import { cropPng } from "./ai_image";
 
 /** 쪽 본 그림 긴 변 2000px ≈ A4 긴 변 → 원래 크기에 가깝게(작성기가 단 폭으로 줄인다) */
@@ -103,11 +104,11 @@ function mathNote(issues: HwpxIssue[]): string {
 type Row = { id: number; no: string; form?: string; content: string; unit: string; qtype: string; difficulty: string };
 
 export async function downloadHwpx(app: App): Promise<void> {
+  if (E.busy) return;
+  // 문항 칸 저장이 가는 중이면 끝난 뒤에 만들고(늦은 저장이 빠진 한글 파일이 되지 않게 — 검수 Rv267Km6), 저장하지 못한 칸 · 새 줄이 있으면 먼저 묻는다(틀321)
+  if (!await outReady("내려받기") || E.busy) return;
   const rows = E.rows.filter((r) => r.id > 0);
   if (!rows.length) { toast("저장된 문항이 없습니다.", "bad"); return; }
-  if (E.busy) return;
-  // 문항 칸 저장이 남았으면 만들지 않는다(늦은 저장이 빠진 한글 파일이 되지 않게 — 검수 Rv267Km6)
-  if (E.pend > 0) { toast("문항 저장이 아직 끝나지 않았습니다. 저장된 뒤 다시 눌러 주세요.", "bad"); return; }
   E.busy = true; app.redraw();
   try {
     const name = `${schoolOf()?.name ?? ""} ${A.grade}학년 ${A.sem}학기 ${A.period} ${A.subject}`.trim(), o = { year: A.year, name, english: layoutOf() === "english", tags: HX.tags }; // 누른 때의 시험(그림을 받는 사이 다른 시험으로 옮긴다)
