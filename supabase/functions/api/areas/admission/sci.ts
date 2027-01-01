@@ -135,10 +135,11 @@ export default [
     name: "admHide", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, access, me, body: b }) => {
       const t = await trackOf(tx, ws, access!, b.track_id);
-      sameVer(t.ver, b.track_ver);
       const hide = b.hidden === true, status = hide ? "done" : "active";
-      if (!hide && t.student_status !== "active") fail("명단에서 뺀 학생입니다. 학생 화면에서 먼저 [명단에 다시 넣기]를 누르세요.");
+      // 이미 그 상태면 된 것으로 답한다(판 번호를 견주기 전에) — 답을 못 받아 다시 누른 것을 '다른 분이 먼저 고쳤습니다'로 막지 않게
       if (t.status === status) return { ok: true, track_ver: t.ver, links_closed: 0 };
+      sameVer(t.ver, b.track_ver);
+      if (!hide && t.student_status !== "active") fail("명단에서 뺀 학생입니다. 학생 화면에서 먼저 [명단에 다시 넣기]를 누르세요.");
       const [r] = await tx`update people.student_tracks set status = ${status}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${t.id} returning ver`;
       // 링크는 학생 단위 — 학생 잠금을 잡은 뒤 다른 active 학년도를 확인해 복수 트랙 동시 끝냄 Write Skew 를 막는다
       if (hide) await lockLink(tx, t.student_id);

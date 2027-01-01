@@ -89,6 +89,22 @@ Deno.test({ name: "모의면접 날짜: 앞서 들어간 날짜에 그사이 학
   await c.clear();
 }});
 
+Deno.test({ name: "자소서 문항의 새 학교: 답만 잃고 다시 · 고쳐 다시 보내도 한 학교 — 그사이 다른 분이 고쳤으면 409", ...opts, fn: async () => {
+  const q = (limit: number) => [{ label: Q1, content: "가상 새 문항", limit_chars: limit, details: [] }], put = (b: J) => W("admEssaySchoolSave", { school_year: "", include_spaces: true, questions: q(300), ...b }, "owner");
+  const list = async () => (await sql`select s.school_name, q.limit_chars from admission.essay_schools s left join admission.essay_questions q on q.school_id = s.id where s.workspace_id = 'weiz' and s.school_name like '가상새학교%' order by s.school_name`).map((x) => `${x.school_name} ${x.limit_chars}`);
+  const k1 = key(), k2 = key(), a = ok(await put({ school_name: "가상새학교", client_key: k1 })); // 이 답을 화면이 못 받음
+  const r = ok(await put({ school_name: "가상새학교", client_key: k1 }));
+  eq([r.id, r.ver, r.again, await list()], [a.id, a.ver, true, ["가상새학교 300"]], "그대로 다시 누름 — '이미 있습니다'로 막지 않음");
+  const f = ok(await put({ school_name: "가상새학교둘", questions: q(500), client_key: k2, was_keys: [k1] }));
+  eq([f.id, f.ver > a.ver, await list()], [a.id, true, ["가상새학교둘 500"]], "이름을 고쳐 다시 보내도 한 학교");
+  // 열쇠가 다르면(일부러 새로 추가) 전처럼 이미 있다고 막는다
+  eq((await put({ school_name: "가상새학교둘", client_key: key() })).status, 409);
+  ok(await put({ id: f.id, ver: f.ver, school_name: "가상새학교둘", questions: q(700) })); // 그사이 다른 분이 고침
+  const c = await put({ school_name: "가상새학교셋", client_key: key(), was_keys: [k2] });
+  eq([c.status, c.json.sent_changed, await list()], [409, true, ["가상새학교둘 700"]], "다른 분 것을 덮지도 새로 만들지도 않음");
+  await sql`delete from admission.essay_schools where workspace_id = 'weiz' and school_name like '가상새학교%'`;
+}});
+
 // ── 학생 링크: 답만 잃은 뒤 글을 더 고쳐 다시 저장(자소서 · 예상질문 · 공통과제). 화면은 보냈지만 답을 못 받은 글(was)을 같이 보내고, 서버는 그 글을 다른 분 것으로 치지 않는다
 const ST = (action: string, link: string, b: J = {}) => call({ action, link, ...b });
 const linkOf = async (track: number, ws = "weiz") => ok(await call({ action: "admLink", token: T.owner, ws, track_id: track })).token as string;
