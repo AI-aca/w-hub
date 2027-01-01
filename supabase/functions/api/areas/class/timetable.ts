@@ -6,7 +6,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { hhmm, refsOf, termOf, timesIn, ymdDate } from "../../lib/scope.ts"; import { sameVerOrMine } from "../../lib/class_mine.ts";
+import { hhmm, refsOf, termOf, timesIn, ymdDate } from "../../lib/scope.ts"; import { sentGone, verOrMine } from "../../lib/class_mine.ts";
 import { sameNames } from "../../lib/same_name.ts";
 import { schoolNames } from "../../lib/school_names.ts";
 import { fail, numIn, numMsg, strIn } from "../../lib/util.ts";
@@ -197,11 +197,12 @@ export default [
       if (!v.start_t || !v.end_t) fail("시작 시각과 끝 시각을 모두 넣으세요."); else timesIn(v.start_t, v.end_t); // 비면 '토요일 ~' 줄이 생기고 그 줄로 만든 회차도 시각이 없음
       let id = rowId(body.id, "시간대");
       const own = await mustTeach(tx, ws, me, access, t.id);
-      // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 시간대가 있으면 또 만들지 않는다(lib/resend.ts). 답을 못 받고 값을 고쳐 보냈으면 그 줄을 고친다(rs.fix). 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
+      // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 시간대가 있으면 또 만들지 않는다(lib/resend.ts). 답을 못 받고 값을 고쳐 보냈으면 그 줄을 고친다(rs.fix). 처음 것이 그사이 지워졌으면 되살리지 않고 알린다(sentGone)
       const rs = id ? null : await resendOf(tx, ws, "slotSave", body.client_key, me.email, body.was_keys);
       const [old] = rs?.had ? await tx`select ver from class.slots where id = ${Number(rs.had)} and term_id = ${t.id} for update` : [];
       if (old && !rs!.fix) return { ...(await termData(tx, t.id)), again: true };
       if (old) { sameAsSent(old.ver, rs!); id = Number(rs!.had); }
+      else if (rs?.had) sentGone(rs, (await tx`select 1 from class.slots where id = ${Number(rs.had)}`).length);
       const given = !id || body.cells !== undefined, cells = given ? await cellsOf(tx, ws, t.course_id, body.cells) : [];
       const sc = given ? own : null;
       let was: Record<string, unknown> | null = null, wasCells = new Map();
@@ -209,9 +210,9 @@ export default [
         const [s] = await tx`select ver, (select email from class.change_log where ref_id = ${id} and target in ('slot', 'slot_cell') order by id desc limit 1) as updated_by from class.slots where id = ${id} and term_id = ${t.id} for update`;
         if (!s) fail("없는 시간대입니다.", 404, "not_found");
         was = await slotRow(tx, id); wasCells = await cellsSnap(tx, "slot", id);
-        if (!old) sameVerOrMine({ ...s, ...was }, body, me.email, SLOT_FIELDS); // 이 표에는 고친 사람 칸이 없어 바뀐 내역의 마지막 줄로
+        const ver = old ? old.ver + 1 : verOrMine({ ...s, ...was }, body, me.email, SLOT_FIELDS); // 이 표에는 고친 사람 칸이 없어 바뀐 내역의 마지막 줄로
         if (sc) mustOwnCells(sc.staff, wasCells, cells);
-        await tx`update class.slots set ${tx(v)}, ver = ver + 1 where id = ${id}`;
+        await tx`update class.slots set ${tx(v)}, ver = ${ver} where id = ${id}`;
         if (given) await tx`delete from class.slot_cells where slot_id = ${id}`;
       } else {
         if (sc) mustOwnCells(sc.staff, new Map(), cells);
@@ -284,7 +285,7 @@ export default [
         const [s] = await tx`select ver, week_label, updated_by from class.sessions where id = ${id} and term_id = ${t.id} for update`;
         if (!s) fail("없는 회차입니다.", 404, "not_found");
         was = await sessionRow(tx, id); wasCells = await cellsSnap(tx, "session", id);
-        if (!sent) sameVerOrMine({ ...s, ...was }, body.rename_week === true && s.week_label !== v.week_label ? { ver: body.ver } : body, me.email, SESSION_FIELDS); // 주차 이름을 또 바꾸며 '같이 바꾸기'면 내 앞 저장이어도 409 — 앞 저장이 옮겨 간 주차의 다른 회차까지 바뀐다
+        const ver = sent ? s.ver + 1 : verOrMine({ ...s, ...was }, body.rename_week === true && s.week_label !== v.week_label && Array.isArray(body.was) ? { ver: body.ver, was: body.was.map(() => null) } : body, me.email, SESSION_FIELDS); // 주차 이름을 또 바꾸며 '같이 바꾸기'면 내 앞 저장이어도 409 — 앞 저장이 옮겨 간 주차의 다른 회차까지 바뀐다
         if (sc) mustOwnCells(sc.staff, wasCells, cells);
         // 주차 이름을 바꾸면서 '같은 주차 다른 회차도 같이'를 고르면(화면이 물음) 같은 이름의 다른 회차도 바꾼다.
         // 평가는 주차 이름으로 한 주를 묶으므로 한 줄만 바뀌면 같은 주가 둘로 갈라진다. 빈 이름(날짜로 묶음)은 묶음이 아니라 바꾸지 않는다.
@@ -297,7 +298,7 @@ export default [
         // 성적이 입력된 반의 칸은 지우지 않는다(칸을 지우면 그 칸의 성적도 지워지므로 막는다).
         const keep = cells.map((c) => c.class_id);
         if (given) await stopScored(tx, id, { except: keep }, "비우거나 휴강으로 바꿀", (k) => `${k} 칸에 입력된 성적이 있어 비우거나 휴강으로 바꿀 수 없습니다.`);
-        await tx`update class.sessions set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${id}`;
+        await tx`update class.sessions set ${tx(v)}, ver = ${ver}, updated_at = now() where id = ${id}`;
         if (given) await tx`delete from class.session_cells where session_id = ${id} and not (class_id = any(${keep}))`;
       } else {
         if (sc) mustOwnCells(sc.staff, new Map(), cells);

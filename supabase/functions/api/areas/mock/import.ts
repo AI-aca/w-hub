@@ -1,10 +1,11 @@
 // 성적 › 모의고사 › 시험 목록: 엑셀 가져오기(관리, Q-03·D-05 — 서버가 막는다). 원본 wmock 가져오기(L1858~L1961, 서버 examSave overwrite)에 해당한다.
 // 화면이 엑셀(기존 성적입력 툴 양식)을 읽어 학년도·차수·문항·커트라인·학생 줄을 보내면, 서버가 미리보기(mockImportCheck)와 실행(mockImport)을 같은 규칙으로 한다.
-// 규칙(칸 저장·붙여넣기와 같음): 만점 초과·음수·숫자 아님은 하나라도 있으면 아무것도 넣지 않고 목록(Q-05) · 한 번에 5,000칸까지 · 전부 넣거나 전부 안 넣기(트랜잭션 하나) ·
+// 규칙: 만점을 넘는 점수는 그 문항 만점으로 맞춰 넣고 몇 개인지 알림(원본 runImport L1946 · L1948 과 같음, 2027-01-01 — 전에는 거절 Q-05) · 음수·숫자 아님은 하나라도 있으면 아무것도 넣지 않고 목록 ·
+//   칸 수 한도 없음(원본과 같음, 학생 줄은 3,000까지) · 전부 넣거나 전부 안 넣기(트랜잭션 하나) ·
 //   미리보기 뒤 그사이 다른 분이 이 시험을 바꿨으면 거절(충돌) · 바뀐 칸마다 칸 기록(attempt_log 'import', 되돌리기 가능).
 // 학생: 파일에 학생 번호 칸이 있으면 그 번호의 학생(이름이 다르면 넣지 않음). 없으면 지금 운영 센터 줄 = 명부 학생(이름+저장된 번호+센터가 하나로 맞아야 함, 없거나 여럿이면 아무것도 넣지 않음 · 괄호 숫자는 거절), 과거 자료용 센터 줄 = 성적 보존용 기록(작업 카드 2-4).
-// 원본과 일부러 다른 곳(51번 16절): 만점 초과를 깎지 않고 거절 · 이미 있는 시험은 점수만 넣고 시험 설정(이름·환산 비율·커트라인·문항)은 바꾸지 않음 ·
-//   파일에 없는 응시자는 지우지 않음 · 과목·센터로 나눠 넣기(5,000칸 한도).
+// 원본과 일부러 다른 곳(51번 16절): 이미 있는 시험은 점수만 넣고 시험 설정(이름·환산 비율·커트라인·문항)은 바꾸지 않음 ·
+//   파일에 없는 응시자는 지우지 않음.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -24,11 +25,12 @@ import { type Findable, isNamed, splitTag } from "../../lib/name_find.ts";
 import { sameNamesOf } from "../../lib/same_name.ts";
 
 const AREA = "scores_mock";
-/** 한 번에 넣는 칸 = 고른 학생 줄 × 고른 과목 문항 수. 붙여넣기와 같은 한도 */
-export const MAX_CELLS = 5000;
 /** 엑셀로 만드는 새 시험의 환산 비율(처음 값) */
 const NEW_CONV = { math: "1.2", sci: "2/3" };
 const MAX_ROWS = 3000, MAX_CUTS = 20;
+/** 점수 · 칸 기록을 한 문장에 쓰는 칸 수. 큰 파일도 한 문장이 DB 문장 시간 한도(20초, lib/db.ts)에 걸리지 않게 나눠 쓴다 — 거래는 하나라 전부 들어가거나 전부 안 들어간다 */
+const STEP = 20_000;
+const steps = <T>(a: T[]): T[][] => Array.from({ length: Math.ceil(a.length / STEP) }, (_, i) => a.slice(i * STEP, (i + 1) * STEP));
 /** 센터 글자 정리(원본 normCenter L1413): 공백 빼고 끝의 '센터' 떼기(‘센터’ 한 글자만이면 그대로) */
 const normCenter = (v: unknown) => { const t = String(v ?? "").replace(/\s+/g, ""); return t !== "센터" ? t.replace(/센터$/, "") : t; };
 
@@ -46,6 +48,8 @@ async function looseCenters(tx: Tx, ws: string, text: string): Promise<CenterRow
 interface Row { name: string; center: string; sid: string; m: Num[]; s: Num[] }
 /** 0.1 단위로 맞추면서 값이 달라진 점수 칸(틀108 — 막지 않고 미리 보기에서 알린다) */
 interface Rounded { name: string; center: string; subj: Subj; no: string; raw: number; v: number }
+/** 문항 만점을 넘어 만점으로 맞춘 점수 칸(raw → max). 막지 않고 미리 보기와 확인 창에서 알린다 */
+interface Capped { name: string; center: string; subj: Subj; no: string; raw: number; max: number }
 interface Known extends Findable { id: string; status: string; center_id: number | null }
 /** 파일의 학생 번호 → 명부 학생. 구별 글은 파일 전체 · 한 명씩 보는 명단 어느 쪽으로 적혀 있어도 알아보게 이름이 같은 학생 모두를 놓고 만든다 */
 async function byNumber(tx: Tx, ws: string, sids: string[]): Promise<Map<string, Known>> {
@@ -62,7 +66,7 @@ interface Plan {
   year: number; round: number; title: string; exists: boolean; examId: number; ver: number; revs: Record<Subj, number>;
   areas: Record<Subj, string[]>; items: Record<Subj, ItemIn[]>; setItems: Subj[]; cutoffs: { name: string; math: Num; sci: Num }[]; subj: Subj[]; center: string;
   targets: Target[]; centers: CenterHit[]; cells: number; changes: { t: Target; s: Subj; i: number; before: Num; after: Num }[];
-  keepN: number; regN: number; newTakers: number; untouched: number; blankKept: number; errors: string[]; notes: string[]; /** 넣은 뒤에도 알릴 글(환산 만점 · 영역이 빈 문항) */ about: string[]; rounded: Rounded[];
+  keepN: number; regN: number; newTakers: number; untouched: number; blankKept: number; errors: string[]; notes: string[]; /** 넣은 뒤에도 알릴 글(환산 만점 · 영역이 빈 문항) */ about: string[]; rounded: Rounded[]; capped: Capped[];
 }
 const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? ` … (모두 ${a.length}건)` : ""}`;
 const same = (a: Num, b: Num) => (a == null || b == null ? a === b : R9(a) === R9(b));
@@ -86,7 +90,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   const rawRows = (Array.isArray(body.rows) ? body.rows : []) as Record<string, unknown>[];
   if (rawRows.length > MAX_ROWS) fail(`학생 줄은 ${MAX_ROWS}줄까지입니다.`);
   const errors: string[] = [], notes: string[] = [], bad: string[] = [], far: string[] = [];
-  const rows: Row[] = [], near: Rounded[] = [];
+  const rows: Row[] = [], near: Rounded[] = [], tall: Capped[] = [];
   for (const x of rawRows) {
     const name = String(x?.name ?? "").replace(/\s+/g, "");
     if (!name) continue; // 이름 없는 줄은 버림(원본 parseTool·서버 examSave 와 같음)
@@ -96,7 +100,8 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
       const arr = Array.isArray(x?.[s === "math" ? "m" : "s"]) ? x[s === "math" ? "m" : "s"] as unknown[] : [];
       if (arr.length > items[s].length) fail(`${name} 줄의 ${SUBJ_KO[s]} 점수 칸 수(${arr.length})가 문항 수(${items[s].length})보다 많습니다.`);
       r[s === "math" ? "m" : "s"] = items[s].map((it, i) => {
-        const c = checkScore(arr[i], it.max);
+        const c = checkScore(arr[i], it.max), over = !c.ok && it.max > 0 && checkScore(arr[i], Infinity).ok; // 배점이 0 인 문항은 맞출 만점이 없어 아래 틀린 칸으로
+        if (over) { tall.push({ name, center: r.center, subj: s, no: it.no, raw: R9(Number(arr[i])), max: it.max }); return it.max; }
         if (!c.ok) { bad.push(`${name}(${r.center}) ${SUBJ_KO[s]} ${it.no}번 ${str(arr[i], 10)}: ${(c as { err: string }).err}`); return null; }
         const v = (c as { v: Num }).v;
         if (v != null && R9(Number(arr[i])) !== R9(v)) near.push({ name, center: r.center, subj: s, no: it.no, raw: R9(Number(arr[i])), v });
@@ -107,7 +112,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   }
   if (!rows.length) fail("이름이 있는 학생 줄이 없습니다.");
   if (far.length) errors.push(`이름이 40자를 넘는 줄 ${far.length}개(자르지 않습니다 — 엑셀에서 이름을 고친 뒤 다시 고르세요): ${list(far)}`);
-  if (bad.length) errors.push(`틀린 점수 칸 ${bad.length}개(만점 초과는 깎지 않습니다 — 엑셀을 고친 뒤 다시 고르세요): ${list(bad)}`);
+  if (bad.length) errors.push(`틀린 점수 칸 ${bad.length}개(엑셀을 고친 뒤 다시 고르세요): ${list(bad)}`);
   const seen = new Map<string, number>();
   for (const r of rows) if (!r.sid) seen.set(`${r.name}|${r.center}`, (seen.get(`${r.name}|${r.center}`) ?? 0) + 1); // 학생 번호가 있는 줄은 아래에서 학생으로 견준다
   const dup = [...seen].filter(([, n]) => n > 1).map(([k]) => k.replace("|", "·"));
@@ -206,7 +211,8 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   if (!e) errors.push(...[...dupCuts(cutoffs), ...overCuts(cutoffs, cutLimit(items, areas, NEW_CONV))].map((x) => x.text));
   const newTakers = targets.filter((t) => !existing.has(t.student_id ?? `${t.center_id}|${t.taker}`)).length;
   const cells = sel.length * subj.reduce((a, s) => a + items[s].length, 0);
-  if (cells > MAX_CELLS) errors.push(`한 번에 넣을 수 있는 칸은 ${MAX_CELLS.toLocaleString()}칸입니다(고른 범위 ${cells.toLocaleString()}칸 = 학생 ${sel.length}줄 × 문항 ${cells / sel.length}). 과목이나 센터로 나눠 넣으세요.`);
+  const mine = (x: { subj: Subj; center: string }) => subj.includes(x.subj) && (!center || x.center === center), capped = tall.filter(mine);
+  if (capped.length) notes.push(`문항 만점을 넘는 점수 ${capped.length}개는 문항 만점으로 맞춰 가져옵니다.`);
   const changes: Plan["changes"] = [];
   let blankKept = 0; // 파일 빈칸인데 이미 점수가 있는 칸: 지우지 않고 그대로 둔다(검수 L-3, 지우기는 성적 입력 화면에서)
   for (const t of targets) {
@@ -224,14 +230,14 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   if (keepN) notes.push(`과거 자료용 센터 줄 ${keepN}줄은 성적 보존용 기록으로 넣습니다(학생 명부·구분에는 넣지 않음).`);
   return { year, round, title, exists: !!e, examId, ver, revs, areas, items, setItems, cutoffs, subj, center, targets, centers, cells, changes,
     keepN, regN: targets.length - keepN, newTakers, untouched, blankKept, errors, notes, about,
-    rounded: near.filter((x) => subj.includes(x.subj) && (!center || x.center === center)) };
+    rounded: near.filter(mine), capped };
 }
 
 const summary = (p: Plan) => ({
   ok: true, school_year: p.year, round: p.round, title: p.title, exists: p.exists, exam_id: p.examId || null, ver: p.ver, revs: p.revs,
   subj: p.subj, center: p.center, rows: p.targets.length, reg: p.regN, keep: p.keepN, new_takers: p.newTakers, untouched: p.untouched, blank_kept: p.blankKept,
   cells: p.cells, changes: p.changes.length, centers: p.centers.map((c) => ({ text: c.text, name: c.name, kind: c.kind, n: c.n })),
-  errors: p.errors, notes: p.notes, about: p.about, rounded: p.rounded, max_cells: MAX_CELLS,
+  errors: p.errors, notes: p.notes, about: p.about, rounded: p.rounded, capped: p.capped, max_cells: p.cells, // max_cells: 한도가 있던 때의 화면이 읽는다
 });
 
 /** 닫은 열쇠의 표시(core.resends.ref): 답을 못 받은 가져오기가 들어가지 않은 것을 확인하고 닫음 — 그 요청이 뒤늦게 도착해도 넣지 않는다 */
@@ -264,7 +270,7 @@ export default [
         await tx.savepoint(async (sp) => { const t = sp as unknown as Tx; await undoImport(t, ws, sent, me); throw new Peek(await plan(t, ws, access!, body, false)); });
       } catch (e) {
         if (e instanceof Peek) return { ...summary(e.p), ...more };
-        if (e instanceof Fail && e.status === 400) return { ok: true, errors: [e.message], notes: [], max_cells: MAX_CELLS, ...more };
+        if (e instanceof Fail && e.status === 400) return { ok: true, errors: [e.message], notes: [], max_cells: 0, ...more };
         throw e;
       }
     },
@@ -321,15 +327,18 @@ export default [
       // 새 응시 줄의 학년은 시험 본 날의 학교 학년([+ 학생 넣기]와 같은 규칙 — lib/mock_grade.ts). 새로 만든 시험은 시행일이 없어 빈칸, 이미 있는 줄의 학년은 바꾸지 않는다
       const grades = await takerGrades(tx, examId, p.targets.flatMap((t) => (t.student_id ? [t.student_id] : [])));
       const filled: Record<string, string> = {}; // 새 응시 줄 번호 → 저절로 채운 학년(시행일을 고칠 때 사람이 고친 학년과 가르는 데 씀 — lib/mock_regrade.ts)
-      for (const t of p.targets) {
-        if (t.student_id) {
-          const [r] = await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by) values (${examId}, ${t.center_id}, ${t.student_id}, ${grades.get(t.student_id) ?? null}, ${me.email}, ${me.email})
-                   on conflict (assessment_id, student_id) where kind = 'mock' and student_id is not null do nothing returning id::int as id`;
-          if (r && grades.has(t.student_id)) filled[r.id as number] = grades.get(t.student_id)!;
-        } else {
-          await tx`insert into assess.attempts (assessment_id, center_id, taker_name, created_by, updated_by) values (${examId}, ${t.center_id}, ${t.taker}, ${me.email}, ${me.email})
-                   on conflict (assessment_id, coalesce(center_id, 0), taker_name) where kind = 'mock' and student_id is null do nothing`;
-        }
+      // 줄마다 묻지 않고 한 번에(칸 수 한도를 없애 학생이 많은 파일도 한 번에 들어온다)
+      const reg = p.targets.filter((t) => t.student_id), old = p.targets.filter((t) => !t.student_id);
+      if (reg.length) {
+        const made = await tx`insert into assess.attempts (assessment_id, center_id, student_id, grade_at, created_by, updated_by)
+                 select ${examId}, u.c, u.s, u.g, ${me.email}, ${me.email} from unnest(${reg.map((t) => t.center_id)}::bigint[], ${reg.map((t) => t.student_id)}::uuid[], ${reg.map((t) => grades.get(t.student_id!) ?? null)}::text[]) with ordinality as u(c, s, g, n) order by u.n
+                 on conflict (assessment_id, student_id) where kind = 'mock' and student_id is not null do nothing returning id::int as id, student_id::text as sid`;
+        for (const r of made) if (grades.has(r.sid as string)) filled[r.id as number] = grades.get(r.sid as string)!;
+      }
+      if (old.length) {
+        await tx`insert into assess.attempts (assessment_id, center_id, taker_name, created_by, updated_by)
+                 select ${examId}, u.c, u.t, ${me.email}, ${me.email} from unnest(${old.map((t) => t.center_id)}::bigint[], ${old.map((t) => t.taker)}::text[]) with ordinality as u(c, t, n) order by u.n
+                 on conflict (assessment_id, coalesce(center_id, 0), taker_name) where kind = 'mock' and student_id is null do nothing`;
       }
       const att = await tx`select id::int as id, student_id::text as sid, center_id::int as cid, taker_name from assess.attempts where assessment_id = ${examId}`;
       const attOf = new Map(att.map((a) => [a.sid ?? `${a.cid}|${a.taker_name}`, a.id as number]));
@@ -339,19 +348,19 @@ export default [
       }
       const todo = p.changes.map((c) => ({ a: attOf.get(c.t.student_id ?? `${c.t.center_id}|${c.t.taker}`)!, i: itemIds[c.s][c.i], key: c.s, before: c.before, v: c.after }));
       const ups = todo.filter((x) => x.v != null), dels = todo.filter((x) => x.v == null);
-      if (ups.length) {
+      for (const part of steps(ups)) {
         await tx`insert into assess.item_scores (attempt_id, item_id, score, updated_by)
-                 select u.a, u.i, u.s, ${me.email} from unnest(${ups.map((x) => x.a)}::bigint[], ${ups.map((x) => x.i)}::bigint[], ${ups.map((x) => x.v)}::numeric[]) as u(a, i, s)
+                 select u.a, u.i, u.s, ${me.email} from unnest(${part.map((x) => x.a)}::bigint[], ${part.map((x) => x.i)}::bigint[], ${part.map((x) => x.v)}::numeric[]) as u(a, i, s)
                  on conflict (attempt_id, item_id) do update set score = excluded.score, ver = assess.item_scores.ver + 1, updated_at = now(), updated_by = excluded.updated_by`;
       }
       if (dels.length) {
         await tx`delete from assess.item_scores sc using unnest(${dels.map((x) => x.a)}::bigint[], ${dels.map((x) => x.i)}::bigint[]) as u(a, i)
                  where sc.attempt_id = u.a and sc.item_id = u.i`;
       }
-      if (todo.length) {
+      for (const part of steps(todo)) {
         await tx`insert into assess.attempt_log (assessment_id, attempt_id, item_id, field, before, after, email)
                  select ${examId}, u.a, u.i, 'import', to_jsonb(u.b), to_jsonb(u.v), ${me.email}
-                 from unnest(${todo.map((x) => x.a)}::bigint[], ${todo.map((x) => x.i)}::bigint[], ${todo.map((x) => x.before)}::numeric[], ${todo.map((x) => x.v)}::numeric[]) as u(a, i, b, v)`;
+                 from unnest(${part.map((x) => x.a)}::bigint[], ${part.map((x) => x.i)}::bigint[], ${part.map((x) => x.before)}::numeric[], ${part.map((x) => x.v)}::numeric[]) as u(a, i, b, v)`;
       }
       const touched = new Set<Subj>(todo.map((x) => x.key));
       if (p.newTakers) touched.add("math");

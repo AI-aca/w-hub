@@ -24,6 +24,14 @@ export function undoWhy(l: { before: unknown; after: unknown }, now: number | nu
   if (!c.ok) return { msg: `되돌릴 값이 지금 배점에 맞지 않습니다(${c.err}).`, status: 400, code: "bad_score" };
   return null;
 }
+/** 답만 끊긴 뒤 다시 누른 되돌리기인가: 이 칸의 마지막 기록이 내가 바로 그 값으로 되돌린 것이고 지금 값도 그 값 → 이미 됐다(또 쓰지 않고 됐다고 알린다).
+ *  다른 분이 되돌렸거나 그 뒤에 누가 또 고친 칸은 아니다(undoWhy 의 '또 바뀌었습니다' 그대로) */
+export async function undoneByMe(tx: Tx, l: { id: number; attempt_id: number; item_id: number; before: unknown; after: unknown }, now: number | null, email: string): Promise<boolean> {
+  const n = (v: unknown) => (v == null ? null : Number(v));
+  if (!sameNum(now, n(l.before))) return false;
+  const [x] = await tx`select id::int as id, field, before, after, email from assess.attempt_log where attempt_id = ${l.attempt_id} and item_id = ${l.item_id} and field = any(${UNDO_FIELDS}) order by id desc limit 1`;
+  return !!x && x.id > l.id && x.field === "revert" && x.email === email && sameNum(n(x.before), n(l.after)) && sameNum(n(x.after), n(l.before));
+}
 const SCORE = ["score", "paste", "revert", "import", "taker_delete"], TAKER = ["taker_add", "taker_remove", "grade"];
 const SETUP_ONE = ["config_save", "exam_create", "exam_delete", "exam_import", "item_add", "item_delete", "item_move", "cutoff_add", "cutoff_delete", "cutoff_move"];
 export const GROUPS = { score: "점수", taker: "응시자", setup: "시험 설정" } as const;
