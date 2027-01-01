@@ -85,7 +85,7 @@ export const PAPER_KEYS: Record<string, string> = { qinput: "input", qreport: "r
 const PAPER_FROM_OLD = Object.fromEntries(Object.entries(PAPER_KEYS).map(([k, v]) => [v, k]));
 
 /** 옛 주소 → 새 주소(즐겨찾기·옛 링크가 깨지지 않게 세부 주소까지 살림, docs/계획서.md 3-4). 옮길 것이 없으면 null.
- *  scores/naesin/<탭> → naesin/<탭> · scores/<시험>/<탭> → mock/<시험>/<탭> · analysis/<탭> → naesin/q<탭> · calendar·bank → home
+ *  scores/naesin/<탭> → naesin/<탭> · scores/<시험>/<탭> → mock/<시험>/<탭> · scores 만 → mock(작업공간 B 는 naesin) · analysis/<탭> → naesin/q<탭> · calendar·bank → home
  *  · class/<학기>/tasks(없앤 업무 일정) → class/<학기>/overview
  *  · admission/…(입시 한 메뉴 시절) → 입시 네 메뉴(record·essay·interview·apply)의 같은 화면(shared/core/admroute.ts). 옛 전체 목록(없앤 화면)은 생기부 목록으로
  *  · 입시 메뉴에 맞지 않는 세부 주소(예: essay/mock · record/materials · record/<학생>/essay/<번호>) → 그 화면이 매인 메뉴로 */
@@ -100,6 +100,7 @@ export function legacyRoute(r0: Route): Route | null {
 }
 function oldMenu(r: Route): Route | null {
   const [a, ...rest] = r.parts;
+  if (r.menu === "scores" && !a && r.ws === "yonsei") return { ...r, menu: "naesin" }; // 작업공간 B 에는 모의고사가 없다 — '이 화면이 없습니다'로 가던 것
   if (r.menu === "scores") return a === "naesin" ? { ...r, menu: "naesin", parts: rest } : { ...r, menu: "mock" };
   if (r.menu === "analysis") return { ...r, menu: "naesin", parts: [PAPER_FROM_OLD[a ?? ""] ?? "qinput"] };
   if (r.menu === "calendar" || r.menu === "bank") return { ...r, menu: "home", parts: [], q: {} };

@@ -216,7 +216,9 @@ Deno.test({ name: "S1 문항: 더하기(+ 10문항·자리·client_key 한 번�
   // 삭제: 점수 있으면 확인 뒤, 지워지는 점수를 기록에
   eq(code(await W(T.adm, "mockItemDelete", { id: I.e, item_id: I.m[2] })), [409, "has_scores"], "점수가 있는 문항");
   eq((await get()).items.math.some((x: J) => x.id === I.m[2]), true, "확인 전에는 안 지움");
-  const d = ok200(await W(T.adm, "mockItemDelete", { id: I.e, item_id: I.m[2], confirm: true }));
+  eq(code(await W(T.adm, "mockItemDelete", { id: I.e, item_id: I.m[2], confirm: true, scores: 0 })), [409, "has_scores"], "물은 뒤 점수가 늘었으면 다시 묻게 함");
+  eq((await get()).items.math.some((x: J) => x.id === I.m[2]), true, "다시 묻는 동안 안 지움");
+  const d = ok200(await W(T.adm, "mockItemDelete", { id: I.e, item_id: I.m[2], confirm: true, scores: 1 }));
   eq([d.deleted_scores, d.order.includes(I.m[2])], [1, false]);
   const del = (await logs()).filter((l: J) => l.field === "item_delete").at(-1)!;
   eq([del.item_id, del.before.no, del.before.area, del.before.max, del.before.scores], [null, "3", "기하", 8, [{ a: I.가, v: 8 }]], "지운 문항의 번호·영역·배점·점수(문항 번호 칸은 비워짐)");
