@@ -161,7 +161,7 @@ test("(라) 한 주 두 회차: 그 주 그 반 · 과목 회차가 둘이면 '�
   // 항목별 출결: 2주차 칸 안에 토 · 일 따로
   await page.goto(`/#/weiz/class/${S.term}/week/item/${S.A}/${S.alg}/att`);
   await expect(page.getByLabel("가상하나 2주차 (일) 출결", { exact: true })).toHaveValue("결석", LOAD);
-  await expect(page.getByLabel("가상하나 2주차 (토) 출결", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("가상하나 2주차 (토) 출결", { exact: true })).toHaveAttribute("data-def", "def");
   await expect(page.getByLabel("가상하나 1주차 출결", { exact: true })).toBeVisible();
   // 입력 현황: 2주차 가상가반 대수 = 두 회차 × 학생 둘 = 4명 중 1명
   await page.goto(`/#/weiz/class/${S.term}/week/fill/${S.A}/${S.alg}/all`);

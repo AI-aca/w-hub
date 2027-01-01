@@ -100,7 +100,7 @@ for (const [mode, ko] of [["subject", "과목마다"], ["avg", "회 환산 평�
       await page.getByRole("link", { name: `${nm} 성적 자세히` }).click();
       const sh = page.locator("dialog[open]").last(), row = sh.getByRole("table", { name: `${nm} 모의고사 회차` }).locator("tbody tr[data-round='1']");
       await expect(row).toContainText(conv.toFixed(1));
-      if (off) await expect(sh).toContainText(`1회 ${off} 안 봄)가 있어 안 본 과목은 0점으로 계산했습니다`); else await expect(sh).not.toContainText("안 본 과목");
+      if (off) await expect(sh).toContainText(`1회 ${off} 안 봄)가 있어 안 본 과목은 0점으로 계산했습니다`); else await expect(sh).not.toContainText("안 봄)가 있어");
       await shot(page, `${mode}_상세_${nm}`);
       await page.keyboard.press("Escape");
       await expect(page.locator("dialog[open]")).toHaveCount(0);

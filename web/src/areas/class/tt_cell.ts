@@ -7,6 +7,7 @@ import { ask, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { type Cell, S, type Session, type Slot, staffName, subjName, type TermData, termDirty } from "./state";
 import { conflictAsk, isCode, saveErr, saveOnce } from "./log";
+import { marksHeld } from "./tt_marks";
 
 /** 담당 선생님이 선생님이 정해지지 않은 칸(빈칸 포함)에 넣으려 할 때: 무엇이 안 되고 누가 넣는지(총괄 결정 12-29). 첫 문장은 서버 글 그대로 — 달라지면 실패 띠(net.ts)가 같은 까닭을 또 띄운다. 다른 선생님 칸은 saveErr 의 글 그대로 */
 const EMPTY_CELL = "담당하신 반·과목의 칸만 고칠 수 있습니다. 이 칸은 관리 권한이 넣습니다. 실전특강 관리 선생님께 요청하세요.";
@@ -86,7 +87,7 @@ async function sendCell(app: App, kind: "slot" | "session", row: Row, classId: n
       return kept ? { conflict: true } : { ok: true };
     }, !next);
   } catch (e) {
-    toast(isCode(e, "not_mine") && !cur?.staff_id ? EMPTY_CELL : saveErr(e), "bad");
+    if (!marksHeld(app, e, { session_id: row.id, class_id: classId })) toast(isCode(e, "not_mine") && !cur?.staff_id ? EMPTY_CELL : saveErr(e), "bad");
     return { ok: false, gap };
   }
   if (stop) return { ok: false, gap }; // 고치던 창은 열어 둔다
