@@ -124,8 +124,7 @@ test("319 작업공간 A 계정 삭제: 취소 → 이름이 같은 두 분 가�
   await top(page).getByRole("button", { name: "삭제", exact: true }).dblclick();
   await expect(toasts(page)).toContainText("삭제했습니다");
   console.log("[319 두 번 누른 뒤 열린 창]", JSON.stringify(await page.locator("dialog[open]").evaluateAll((L) => L.map((x) => x.getAttribute("aria-label")))));
-  if (await page.locator("dialog[open]").count()) await top(page).getByRole("button", { name: "기다리기" }).click(); // 저장 중 둘째 누름이 '창 바깥'으로 읽혀 닫기 물음이 남음(보고서에 적음)
-  await noDialog(page);
+  await expect(page.locator("dialog[open]"), "저장 중에 또 눌러도 '닫을까요?'가 남지 않음").toHaveCount(0);
   expect(q.sent.length).toBe(1); q.off();
   await fresh(page);
   await expect(line(page, T2)).toHaveCount(0); await expect(line(page, T1)).toHaveCount(1);

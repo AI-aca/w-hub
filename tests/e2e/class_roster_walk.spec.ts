@@ -266,11 +266,18 @@ test("293 그만둠: 이름이 같은 다른 학생은 그대로 · 날짜 비�
   // 되돌리기 두 번: 다시 수강 → 그만둠 → 처음
   for (const st of ["그만둠", "수강 중"]) {
     await page.getByRole("button", { name: "바뀐 내역", exact: true }).click();
+    const q = await slow(page, "classUndo", 1500);
     await top(page).getByRole("button", { name: /되돌리기/ }).first().click();
     if (await page.locator("dialog[open]").count() > 1) await top(page).getByRole("button", { name: "되돌리기", exact: true }).click();
-    await expect(page.locator("dialog[open]")).toHaveCount(1);
-    await expect.poll(async () => (await of("첫"))!.status).toBe(st === "그만둠" ? "left" : "active"); await page.waitForTimeout(500); // 저장 중에 Esc 를 누르면 '닫을까요?' 물음(찾은 것 4)
-    await page.keyboard.press("Escape"); await noDialog(page);
+    await expect.poll(() => q.sent.length, "저장을 보냄").toBe(1);
+    await page.keyboard.press("Escape"); // 저장이 끝나기 전에 떠남(기다리지 않음) → 물음은 저장이 되면 스스로 닫힘
+    const asked = page.getByRole("dialog", { name: "닫을까요?" });
+    console.log("[293 저장 중 Esc]", st, await asked.count(), JSON.stringify(await page.locator("dialog[open]").evaluateAll((L) => L.map((x) => x.getAttribute("aria-label")))));
+    await expect.poll(async () => (await of("첫"))!.status).toBe(st === "그만둠" ? "left" : "active");
+    await expect(asked, "저장이 끝난 뒤 물음이 남지 않음").toHaveCount(0);
+    if (await page.locator("dialog[open]").count()) await page.keyboard.press("Escape");
+    await noDialog(page);
+    expect(q.sent.length, "한 번만 보냄").toBe(1); q.off();
     await fresh(page);
     if (st === "그만둠") await page.getByLabel("그만둔 학생도 보기").check();
     console.log("[293 되돌린 뒤]", st, JSON.stringify(await r1.locator("[data-st]").allInnerTexts()), (await of("첫"))!.left_on);
