@@ -227,8 +227,7 @@ test("작업공간 B 문자 복사 · 자소서 체크리스트 탭(입력)", as
     // 체크리스트 탭
     await page.goto(`/#/${WS}/essay/${S.F1}/${S.tF1}`);
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-    await page.getByRole("tab", { name: "빠진 것 점검" }).click();
-    const side = page.locator(".ps-side");
+    const side = page.locator(".ps-chk"); // 폭 1200 부터는 왼쪽 칸에 늘 보임
     const ex = side.locator(".ck-ex");
     await expect(ex).toContainText("쓰면 안 되는 내용이 있습니다. 아래 문장을 고치거나 빼세요.");
     await expect(ex, "그림 글자 없음(원장님 12-18)").not.toContainText(/\p{Extended_Pictographic}/u);

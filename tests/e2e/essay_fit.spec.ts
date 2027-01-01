@@ -103,10 +103,10 @@ for (const cs of CASES) {
   }
 }
 
-// 옛 과학고 사이트 자소서 창(2027SCI index.html 625~)처럼 체크리스트를 보면서 의견을 쓴다: 폭 1600 부터 세 칸, 그보다 좁으면 오른쪽 탭
+// 옛 과학고 사이트 자소서 창(2027SCI index.html 625~)처럼 체크리스트를 보면서 의견을 쓴다: 폭 1200 부터 세 칸(1280 노트북 포함), 그보다 좁으면 오른쪽 탭
 const CK = JSON.stringify({ exclusions: { found: false, detail: "" }, checklist: ["지원 동기가 드러나는지", "스스로 한 탐구 과정", "협력한 경험", "앞으로의 계획", "문항이 묻는 것에 답했는지", "맞춤법 · 띄어쓰기", "같은 말 되풀이"]
   .map((category, i) => ({ category, status: ["완료", "보완", "위기"][i % 3], feedback: "가상 확인: 이 항목에 해당하는 문장이 한 군데뿐입니다. 무엇을 왜 했는지 한두 문장을 더 쓰면 좋겠습니다." })) });
-test("넓은 창(1707): 빠진 것 점검을 왼쪽에 두고 의견을 씀 · 1280 은 탭 그대로 · 폭을 바꿔도 쓰던 의견이 남음", async ({ page }) => {
+test("넓은 창(1707): 빠진 것 점검을 왼쪽에 두고 의견을 씀 · 1280 도 세 칸이 잘리지 않고 들어옴 · 1199 는 오른쪽 탭 · 폭을 바꿔도 쓰던 의견이 남음", async ({ page }) => {
   sql(`update admission.profiles set essay_status = '작성중', gifted_school = '', student_memo = '${MEMO}' where track_id = ${S.tid}`);
   sql(`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${S.tid}, 'checklist', '${SCI}', '가상 동기', '${CK}', 'test-model')`);
   await openEssay(page, 897);
@@ -123,13 +123,26 @@ test("넓은 창(1707): 빠진 것 점검을 왼쪽에 두고 의견을 씀 · 1
   expect(m.scroll, "본문 전체 굴림 없음").toBeLessThanOrEqual(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "옆으로 밀리지 않음").toBe(true);
   await shot(page, "자소서_세칸_1707");
-  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const w of [1280, 1200]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await expect(left.locator(".ck-st"), `${w}: 점검이 왼쪽에`).toHaveCount(7);
+    await page.waitForTimeout(300);
+    const s = await page.evaluate(() => {
+      const c = document.querySelector("main.main>.content")!, low = c.getBoundingClientRect().bottom, r = [".ps-chk", ".ps-main", ".ps-side"].map((q) => document.querySelector(q)!.getBoundingClientRect());
+      return { order: r[0]!.right <= r[1]!.left && r[1]!.right <= r[2]!.left, out: r.filter((x) => x.bottom > low).length, roll: c.scrollHeight - c.clientHeight, side: document.documentElement.scrollWidth - innerWidth,
+        cut: [...document.querySelectorAll<HTMLElement>(".ps-grid *")].filter((e) => e.clientWidth && getComputedStyle(e).display !== "inline" && e.scrollWidth > e.clientWidth + 1).map((e) => `${e.tagName}.${e.className}`),
+        tabs: new Set([...document.querySelectorAll(".ps-side [role=tab]")].map((e) => Math.round(e.getBoundingClientRect().top))).size };
+    });
+    expect(s, `${w}: 차례대로 옆에 · 아래 끝이 창 안 · 본문 굴림 없음 · 옆으로 밀리거나 잘린 것 없음 · 탭은 한 줄`).toEqual({ order: true, out: 0, roll: 0, side: 0, cut: [], tabs: 1 });
+    await expect(fb, "쓰던 의견이 남음").toHaveValue("가상 의견: 탐구 과정을 한 문장 더 쓰세요.");
+    await shot(page, `자소서_세칸_${w}`);
+  }
+  await page.setViewportSize({ width: 1199, height: 800 });
   await expect(left).toHaveCount(0);
   await expect(fb, "쓰던 의견이 남음").toHaveValue("가상 의견: 탐구 과정을 한 문장 더 쓰세요.");
-  await shot(page, "자소서_두칸_1280_의견");
   await tabs.getByRole("tab", { name: "빠진 것 점검" }).click();
   await expect(page.locator(".ps-side .ck-st")).toHaveCount(7);
-  await shot(page, "자소서_두칸_1280_점검");
+  await shot(page, "자소서_두칸_1199_점검");
   await page.setViewportSize({ width: 1707, height: 897 });
   await expect(left.locator(".ck-st")).toHaveCount(7);
   await expect(page.locator(".ps-side .ck-st"), "같은 결과가 두 번 나오지 않음").toHaveCount(0);
@@ -195,9 +208,12 @@ test("긴 자소서 · 작은 문항 넷: 1707 세 칸은 쓰는 칸이 창 안�
         await shot(page, `자소서_${file}_1707_끝까지`);
       }
       await page.setViewportSize({ width: 1280, height: 800 });
-      await expect(page.locator(".ps-chk")).toHaveCount(0);
+      await expect(page.locator(".ps-chk .ck-st")).toHaveCount(7);
       await shot(page, `자소서_${file}_1280`);
-      console.log(`[잰 값] ${ws} ${file} 1280 ${JSON.stringify(await look())}`);
+      const n = await look();
+      console.log(`[잰 값] ${ws} ${file} 1280 ${JSON.stringify(n)}`);
+      expect(n.bottom, "1280: 쓰는 칸 아래 끝이 창 안").toBeLessThanOrEqual(n.view);
+      expect(n.page, "1280: 본문 전체 굴림 없음").toBeLessThanOrEqual(0);
       await page.setViewportSize({ width: 1707, height: 897 });
     }
   }

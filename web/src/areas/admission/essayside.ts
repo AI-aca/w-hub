@@ -22,8 +22,8 @@ import { annotMarks, layoutAnnots } from "./annot_layout";
 import { annotGoTo } from "./annot_field";
 export { md };
 
-/** 세 칸(원본 과학고 사이트 index.html 625줄부터: 왼쪽 체크리스트)으로 놓을 만큼 넓은지. 열람은 점검을 보지 않으므로 늘 두 칸 */
-const wide = typeof matchMedia === "function" ? matchMedia("(min-width:1600px)") : null;
+/** 세 칸(원본 과학고 사이트 index.html 625줄부터: 왼쪽 체크리스트)으로 놓을 만큼 넓은지(폭 1200 부터 — 1280 노트북에서도 점검을 보면서 씀, 총괄 2027-01-02). 열람은 점검을 보지 않으므로 늘 두 칸 */
+const wide = typeof matchMedia === "function" ? matchMedia("(min-width:1200px)") : null;
 let redraw: (() => void) | null = null;
 wide?.addEventListener("change", () => redraw?.());
 export function threePanes(app: App): boolean { redraw = app.redraw; return !!wide?.matches && can(app, "admission", "editor"); }
