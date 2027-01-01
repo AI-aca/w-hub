@@ -29,6 +29,7 @@ import { mockDays } from "./tt_more";
 import { scheduleTable, timeTables, type Two, twoCells } from "./letter_tables";
 import { copyBtn, fillGuide, guideBad, type GuideFill, loadPhones, phoneCell, phoneErr, phoneOk } from "./send_extra";
 import { otherOk } from "./own_ask";
+import { wipForget, wipKept } from "./syllabus_keep";
 import { weeklyDirty } from "./week_state";
 import { cellSave, heldInv, heldRaw, keptNote, saveView, sendingCell } from "./log";
 import "./letter.css";
@@ -114,15 +115,15 @@ function textCell(o: { key: string; label: string; saved: string; rec?: number; 
 export function syllabusMain(app: App): TemplateResult {
   const sel = (label: string, cur: string, opts: [string, string][], on: (v: string) => void) => html`<select class="sel" style=${SEL_W} aria-label=${label}
     @change=${(e: Event) => { on((e.target as HTMLSelectElement).value); app.redraw(); }}>${opts.map(([v, l]) => html`<option value=${v} .selected=${live(v === cur)}>${l}</option>`)}</select>`;
-  const body = cf(html`${sel("수학/과학", YF.cat, [["", "모든 과목"], ["수학", "수학"], ["과학", "과학"]], (v) => { YF.cat = v; })}
-    ${sel("상태", YF.st, [["all", "모든 상태"], ["wip", "덜 쓴 과목만"]], (v) => { YF.st = v as typeof YF.st; })}
+  const body = cf(html`${sel("수학/과학", YF.cat, [["", "모든 과목"], ["수학", "수학"], ["과학", "과학"]], (v) => { YF.cat = v; wipForget(); })}
+    ${sel("상태", YF.st, [["all", "모든 상태"], ["wip", "덜 쓴 과목만"]], (v) => { YF.st = v as typeof YF.st; wipForget(); })}
     <span class="note" style="margin-left:auto">${Y.data ? `네 칸을 다 쓴 과목 ${Y.data.subjects.filter(done).length} / ${Y.data.subjects.length}` : ""}</span>`);
   const hd = head({ cond: classCond(app, { summary: [YF.cat || "모든 과목", YF.st === "wip" ? "덜 쓴 과목만" : ""].filter(Boolean).join(" · "), lead: planTabs(app, "syllabus"), body }),
     title: "진도·계획", save: saveView(app, "plan", !!Y.data?.subjects.some((s) => s.can)) });
   const wait = ready(app, hd);
   if (wait) return wait;
   const d = Y.data!;
-  const shown = d.subjects.filter((s) => (!YF.cat || s.category === YF.cat) && (YF.st === "all" || !done(s)));
+  const inCat = d.subjects.filter((s) => !YF.cat || s.category === YF.cat), shown = YF.st === "all" ? inCat : wipKept(inCat, `${app.ws}|${S.termId}|${YF.cat}`, done);
   const card = (s: Sub) => html`<section class="card" style="padding:var(--sp-4)" aria-label=${`${s.name} 수업 계획서`}>
     <div style="display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)">
       <h3 style="margin:0">${s.name}</h3><span class="note">${s.teachers.length ? s.teachers.join(", ") : "선생님 미정"}</span>
@@ -135,7 +136,7 @@ export function syllabusMain(app: App): TemplateResult {
     <div class="note" style="margin-top:var(--sp-2)">${s.updated_at ? `저장 ${seoulDay(String(s.updated_at))} · ${s.updated_name || "-"}` : "아직 쓰지 않음"}</div>
   </section>`;
   return html`${hd}<div class="content">
-    ${shown.length ? html`<div style=${`display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(420px,100%),calc((100% - ${colsOf(shown.length) - 1} * var(--sp-4)) / ${colsOf(shown.length)})),1fr));gap:var(--sp-4)`}>${shown.map(card)}</div>`
+    ${shown.length ? html`<div style=${`display:grid;grid-template-columns:repeat(auto-fit,minmax(max(min(420px,100%),calc((100% - ${colsOf(shown.length) - 1} * var(--sp-4)) / ${colsOf(shown.length)})),1fr));gap:var(--sp-4)`}>${repeat(shown, (s) => s.id, card)}</div>`
       : html`<div class="card"><div class="empty">${d.subjects.length ? "조건에 맞는 과목이 없습니다." : html`과목이 없습니다.${setupGo(app, "과목")}`}</div></div>`}
   </div>`;
 }
