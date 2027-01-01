@@ -18,7 +18,10 @@ const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq
 const kid = (i: number) => `가상${String(i).padStart(3, "0")}`;
 const scores = async (rq: APIRequestContext, id: number) => new Map(((await call(rq, "mockGet", { id })).takers as J[]).map((t) => [t.name as string, t.m as (number | null)[]]));
 const filled = async (rq: APIRequestContext) => [...(await scores(rq, S.big)).values()].filter((m) => m.some((v) => v != null)).length;
-const cell = (p: Page, n: string, no: number) => p.getByLabel(new RegExp(`^${n}\\S* 수학 ${no}번$`));
+// 입력 칸이 만 개가 넘는 표라 칸 · 창을 이름(역할)으로 찾으면 한 번에 몇 초씩 걸린다 → 글자 그대로 CSS 로 찾는다
+const cell = (p: Page, n: string, no: number) => p.locator(`input[aria-label="${n} 수학 ${no}번"]`);
+const win = (p: Page, title: string) => p.locator("dialog", { has: p.locator("h2", { hasText: title }) });
+const press = (p: Page, title: string, name: string) => win(p, title).locator("button", { hasText: name }).last().click(LOAD);
 async function pasteAt(p: Page, n: string, text: string): Promise<void> {
   await cell(p, n, 1).focus();
   await p.evaluate((t) => { const d = new DataTransfer(); d.setData("text/plain", t); document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, text);
@@ -62,17 +65,17 @@ test("붙여넣기: 틀린 칸만 빼고 넣고 어느 학생 · 문항인지 �
   await openAs(p, ME, `/#/weiz/mock/${S.small}/input`, 60_000);
   await expect(cell(p, kid(1), 1)).toBeVisible(LOAD);
   await pasteAt(p, kid(1), "9\t11\t8\n7\t여덟\t-1\n6\t5\t10");
-  const d = p.getByRole("dialog", { name: "넣지 않은 칸이 있습니다" });
+  const d = win(p, "넣지 않은 칸이 있습니다");
   await expect(d).toContainText("6칸을 넣고, 틀린 3칸은 뺐습니다.", LOAD);
   await expect(d.getByTestId("paste-skipped").locator("div")).toHaveText([/가상001.* · 수학 2번: 11 \(만점\(10\) 초과\)/, /가상002.* · 수학 2번: 여덟 \(숫자가 아닙니다\)/, /가상002.* · 수학 3번: -1 \(음수입니다\)/]);
   await expect(p.locator("#toasts")).toContainText("6칸을 붙여넣어 저장했습니다(바뀐 칸 6 · 뺀 칸 3).");
   await prPhoto(p, PR, "paste-skipped"); await prPhoto(p, PR, "paste-skipped-1280", 1280);
-  await d.getByRole("button", { name: "확인" }).click(); await expect(d).toHaveCount(0);
+  await press(p, "넣지 않은 칸이 있습니다", "확인"); await expect(d).toHaveCount(0);
   expect([...(await scores(rq, S.small)).entries()].sort()).toEqual([[kid(1), [9, null, 8]], [kid(2), [7, 4, null]], [kid(3), [6, 5, 10]]]);
   await expect(p.locator("td.over")).toHaveCount(3); await expect(cell(p, kid(1), 2)).toHaveValue("11"); await expect(cell(p, kid(2), 2)).toHaveValue("여덟");
   await prPhoto(p, PR, "paste-red"); await prPhoto(p, PR, "paste-red-1280", 1280);
   for (const [n, no, v] of [[kid(1), 2, "10"], [kid(2), 2, "8"], [kid(2), 3, "1"]] as const) { await cell(p, n, no).fill(v); await cell(p, n, no).press("Tab"); }
-  await expect(p.locator("td.over")).toHaveCount(0, LOAD); await expect(p.getByRole("dialog"), "혼자인데 다른 분이 바꿨다고 묻지 않음").toHaveCount(0);
+  await expect(p.locator("td.over")).toHaveCount(0, LOAD); await expect(p.locator("dialog[open]"), "혼자인데 다른 분이 바꿨다고 묻지 않음").toHaveCount(0);
   await expect.poll(async () => [...(await scores(rq, S.small)).entries()].sort(), LOAD).toEqual([[kid(1), [9, 10, 8]], [kid(2), [7, 8, 1]], [kid(3), [6, 5, 10]]]);
 });
 
@@ -85,10 +88,10 @@ test("붙여넣기 10,800칸: 한 번 누름으로 나눠 차례로 모두 들�
   await expect(p.getByTestId("paste-parts")).toContainText("붙여넣는 중… 4,920 / 10,800칸", LOAD);
   await prPhoto(p, PR, "paste-parts"); await prPhoto(p, PR, "paste-parts-1280", 1280);
   open();
-  const d = p.getByRole("dialog", { name: "넣지 않은 칸이 있습니다" });
+  const d = win(p, "넣지 않은 칸이 있습니다");
   await expect(d).toContainText("10,798칸을 넣고, 틀린 2칸은 뺐습니다.", LOAD); await expect(p.getByTestId("paste-parts")).toHaveCount(0);
   await expect(d.getByTestId("paste-skipped").locator("div")).toHaveText([/가상001.* · 수학 2번: 99/, /가상090.* · 수학 120번: 없음/]);
-  await d.getByRole("button", { name: "확인" }).click();
+  await press(p, "넣지 않은 칸이 있습니다", "확인");
   expect(sent).toEqual([4920, 4920, 960]);
   const all = await scores(rq, S.big), vals = [...all.values()].flat();
   expect([vals.length, vals.filter((v) => v === 7).length, all.get(kid(1))![1], all.get(kid(90))![119]]).toEqual([10_800, 10_798, null, null]);
@@ -102,18 +105,18 @@ test("붙여넣기 10,800칸: 도중에 끊기면 어디까지 들어갔는지 �
   // 둘째 묶음은 서버에 들어갔는데 답만 끊김
   let sent = await watchPaste(p, async (n) => (n === 2 ? "lost" : undefined));
   await pasteAt(p, kid(1), grid(5));
-  await expect(toasts).toContainText("10,800칸 가운데 4,920칸까지 넣고 멈췄습니다. 가상042", LOAD); await expect(toasts).toContainText("들어갔는지 알 수 없습니다"); await expect(toasts).toContainText("같은 것을 다시 붙여넣으면 이어서 들어갑니다");
+  await expect(toasts).toContainText("10,800칸 가운데 4,920칸까지 넣고 멈췄습니다. 가상042", LOAD); await expect(toasts).toContainText("들어갔는지 알 수 없습니다"); await expect(toasts).toContainText("같은 것을 다시 붙여넣으면 이어서 들어갑니다"); await expect(p.locator(".savest").first()).toHaveText("저장 안 됨");
   await prPhoto(p, PR, "paste-stopped"); await prPhoto(p, PR, "paste-stopped-1280", 1280);
   expect([sent.length, await filled(rq)]).toEqual([2, 82]); await expect(cell(p, kid(41), 1)).toHaveValue("5");
   await p.unrouteAll({ behavior: "wait" }); sent = await watchPaste(p);
   await pasteAt(p, kid(1), grid(5));
-  await expect.poll(() => filled(rq), LOAD).toBe(KIDS); await expect(toasts).toContainText("10,800칸을 붙여넣어 저장했습니다", LOAD); await expect(toasts, "혼자인데 다른 분이라 하지 않음").not.toContainText("다른 분");
+  await expect.poll(() => filled(rq), LOAD).toBe(KIDS); await expect(toasts).toContainText("10,800칸을 붙여넣어 저장했습니다", LOAD); await expect(toasts, "혼자인데 다른 분이라 하지 않음").not.toContainText("다른 분"); await expect(p.locator(".savest").first()).toHaveText("저장됨");
   // 둘째 묶음에 다른 분이 바꾼 칸: 첫 묶음은 들어가고 그 묶음부터 넣지 않음
   await p.unrouteAll({ behavior: "wait" });
   const g = await call(rq, "mockGet", { id: S.big }), other = (g.takers as J[]).find((t) => t.name === kid(50))!;
   sent = await watchPaste(p, async (n) => { if (n === 2) await call(rq, "mockCell", { id: S.big, attempt_id: other.id, item_id: g.items.math[0].id, value: "1", from: 5 }); });
   await pasteAt(p, kid(1), grid(6));
-  await p.getByRole("dialog", { name: "이미 값이 있는 칸을 바꿉니다" }).getByRole("button", { name: "계속" }).click(LOAD);
+  await press(p, "이미 값이 있는 칸을 바꿉니다", "계속");
   await expect(toasts).toContainText("가상042 학생 줄부터는 넣지 않았습니다", LOAD); await expect(toasts).toContainText("다른 분이 바꾼 칸이 1개 있어 그 묶음은 넣지 않았습니다: 가상050");
   let all = await scores(rq, S.big);
   expect([sent.length, all.get(kid(41))![0], all.get(kid(42))![0], all.get(kid(50))![0]]).toEqual([2, 6, 5, 1]); await expect(cell(p, kid(50), 1), "그분이 넣은 값이 보임").toHaveValue("1", LOAD);
@@ -122,9 +125,9 @@ test("붙여넣기 10,800칸: 도중에 끊기면 어디까지 들어갔는지 �
   let open = () => {}; const gate = new Promise<void>((ok) => { open = ok; });
   sent = await watchPaste(p, async (n) => { if (n === 2) await gate; });
   await pasteAt(p, kid(1), grid(8));
-  await p.getByRole("dialog", { name: "이미 값이 있는 칸을 바꿉니다" }).getByRole("button", { name: "계속" }).click(LOAD);
-  const run = p.getByRole("dialog", { name: "붙여넣는 중" }); await expect(run).toContainText("4,920 / 10,800칸", LOAD);
-  await run.getByRole("button", { name: "닫기" }).first().click(); await p.getByRole("button", { name: "멈추고 닫기" }).click();
+  await press(p, "이미 값이 있는 칸을 바꿉니다", "계속");
+  const run = win(p, "붙여넣는 중"); await expect(run).toContainText("4,920 / 10,800칸", LOAD);
+  await run.locator(".dh button").click(); await p.locator("dialog button", { hasText: "멈추고 닫기" }).click();
   open();
   await expect(toasts).toContainText("10,800칸 가운데 9,840칸까지 넣고 멈췄습니다. 가상083", LOAD); await expect(toasts).toContainText("멈추기를 눌렀습니다");
   all = await scores(rq, S.big); expect([sent.length, all.get(kid(82))![0], all.get(kid(83))![0]]).toEqual([2, 8, 5]);

@@ -302,6 +302,7 @@ export async function paste(app: App, rows: Taker[], cols: [Subj, number][], r0:
     parts.length = 0; dlg?.close();
     const n = put.length - out.length;
     if (r) UI.saved = `${n}칸 붙여넣음(바뀐 칸 ${changed}) ${hm()}`;
+    if (put.length < cells.length && (r || (bad && !refused(bad.e)))) { UI.failed = true; UI.saved = "붙여넣기가 도중에 멈췄습니다 · 같은 것을 다시 붙여넣어 주세요"; } else if (!bad && !RQ.size) UI.failed = false;
     if (put.length < cells.length && (put.length || !bad)) {
       const next = cells[put.length], what = bad ? errMsg(bad.e).replace("아무것도 넣지 않았습니다", "그 묶음은 넣지 않았습니다") : "멈추기를 눌렀습니다.";
       toast(`${cells.length.toLocaleString()}칸 가운데 ${put.length.toLocaleString()}칸까지 넣고 멈췄습니다. ${nameOf(next)} 학생 줄부터는 ${bad && !refused(bad.e) ? "들어갔는지 알 수 없습니다" : "넣지 않았습니다"}. 같은 것을 다시 붙여넣으면 이어서 들어갑니다. (${what})`, "bad");
