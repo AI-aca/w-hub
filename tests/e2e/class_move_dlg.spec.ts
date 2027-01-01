@@ -35,8 +35,8 @@ const JEONG = "가상옮김정", BYEONG = "가상옮김병";
 const comp = ([m, s]: [number, number]) => m * 3 + s * 8 / 3;
 const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 const f1 = (x: number | null) => (x == null ? "-" : (Math.round(x * 10) / 10).toFixed(1));
-/** 최종(기록 없음): 20 + 0.35 × (본 회 환산 평균 ÷ 2) — 휴회 · 결시 회는 모두 셈에서 뺌 */
-const finalOf = (sc: Sc[]) => { const c = sc.filter((x): x is [number, number] => !!x).map(comp); return 20 + 0.35 * (c.length ? mean(c)! / 2 : 0); };
+/** 최종(기록 없음): (20 + 넣지 않은 과제 B 60 × 0.15 + 0.35 × (본 회 환산 평균 ÷ 2)) ÷ 0.75(한 번도 안 본 테스트 25% 를 뺌) — 휴회 · 결시 회는 모두 셈에서 뺌 */
+const finalOf = (sc: Sc[]) => { const c = sc.filter((x): x is [number, number] => !!x).map(comp); return (20 + 9 + 0.35 * (c.length ? mean(c)! / 2 : 0)) / 0.75; };
 /** 안 본 회의 글: 시험 날이 휴회 기간(시작 날 ≤ 날 < 복귀 날, 복귀 날이 없으면 끝없음) 안이면 휴회, 아니면 결시 */
 type Per = { start: string; end: string | null };
 const whyOf = (m: number, ps: Per[]) => (ps.some((p) => p.start <= DATES[m - 1] && (p.end == null || DATES[m - 1] < p.end)) ? "휴회" : "미응시");
