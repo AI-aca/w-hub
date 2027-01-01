@@ -181,9 +181,9 @@ test("299 경보 기준 네 칸: 저장 → 새로 고쳐도 그대로 · 관리
   await expect(page.locator(".kpi", { hasText: "경보 뒤 9일 안에 조치한 비율" })).toBeVisible();
 });
 
-test("300 평가에 넣는 모의고사: 석차 기준을 '응시자 전체'로 — 취소하면 그대로, 바꾸면 새로 고쳐도 그대로 · 빼고 다시 넣기", async ({ page }) => {
+test("300 평가에 드는 모의고사: 석차 기준을 '응시자 전체'로 — 취소하면 그대로, 바꾸면 새로 고쳐도 그대로 · 넣고 빼는 체크 칸은 없고 두 회가 저절로 듦", async ({ page }) => {
   await openAs(page, OWNER, url("rules"));
-  const sel = page.getByLabel("2097학년도 1회 석차 기준"), other = page.getByLabel("2097학년도 2회 석차 기준"), ask = dlg(page, "석차 기준 바꾸기"), tick = page.getByLabel("2097학년도 1회 평가 · 리포트에 넣기");
+  const sel = page.getByLabel("2097학년도 1회 석차 기준"), other = page.getByLabel("2097학년도 2회 석차 기준"), ask = dlg(page, "석차 기준 바꾸기"), tb = page.getByRole("table", { name: "평가에 드는 모의고사 표" });
   await expect(sel).toHaveValue("course");
   await sel.selectOption("all");
   await ask.getByRole("button", { name: "취소", exact: true }).click();
@@ -195,14 +195,8 @@ test("300 평가에 넣는 모의고사: 석차 기준을 '응시자 전체'로 
   await expect(sel).toHaveValue("all");
   await expect(other, "다른 회차는 그대로").toHaveValue("course");
   await shot(page, "300_석차기준");
-  await tick.click();
-  await dlg(page, "평가 · 리포트에서 뺄까요?").getByRole("button", { name: "빼기", exact: true }).click();
-  await expect(tick).not.toBeChecked();
-  await page.reload();
-  await expect(tick).not.toBeChecked();
-  await tick.click();
-  await dlg(page, "평가 · 리포트에 넣을까요?").getByRole("button", { name: "넣기", exact: true }).click();
-  await expect(tick).toBeChecked();
+  await expect(tb.getByRole("checkbox")).toHaveCount(0);
+  for (const n of [1, 2]) await expect(tb.locator("tbody tr").filter({ hasText: `2097학년도 ${n}회` }).locator("td").nth(5), "이 학기 평가").toHaveText(`${n}회`);
 });
 
 test("298 설정의 반 표: 학생이 휴회해도 '학생' 칸의 수가 그대로이고 '그만둔 학생'으로 세지 않음", async ({ page }) => {

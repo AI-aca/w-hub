@@ -32,21 +32,23 @@ test.beforeAll(async ({ playwright }) => {
     rows: KIDS.map(([name, , school], j) => ({ student_id: id(name, school), m: Math.max(0, P[j][2] - i * (j + 2)), s: Math.round(P[j][2] * 0.7) })), cutoffs: [{ name: "경기", math: 90, sci: 60 }, { name: "인천", math: 80, sci: 55 }] });
 });
 
-test("277 모의고사를 평가에서 빼기 · 다시 넣기: 취소 → 빼기 → 새로 고침 · 평가 점수가 바뀜 → 다시 넣으면 처음 값", async ({ page }) => {
+// 어느 시험이 평가에 드는지는 사람이 고르지 않는다(PR 931): 과정 학생 점수가 있으면 저절로 들고, 모의고사 설정의 '모의 종합에 반영'을 끈 시험만 빠진다
+test("277 모의고사를 평가에서 빼기 · 다시 넣기: 모의고사 설정에서 '모의 종합에 반영'을 끔 → 새로 고침 · 평가 점수가 바뀜 → 다시 켜면 처음 값", async ({ page }) => {
   await openAs(page, OWNER, url(`dash/${S.cls.가상일반}`));
   await expect(table(page).locator("tbody tr").first()).toBeVisible();
   const scores = async () => (await table(page).locator("tbody tr").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-  const first = await scores();
+  const rounds = async () => (await call("evalRounds", { term_id: S.term })).rounds as J[];
+  const first = await scores(), last = (await rounds()).at(-1)!, set = `/#/weiz/mock/${last.assessment_id}/settings`;
   console.log("[277 처음]", JSON.stringify(first));
-  await goto(page, url("rules"));
-  const tb = page.getByRole("table", { name: "평가에 넣는 모의고사 표" }), tick = tb.locator("tbody tr").last().getByRole("checkbox");
+  const tick = page.getByLabel(/모의 종합에 반영/), row = page.getByRole("table", { name: "평가에 드는 모의고사 표" }).locator("tbody tr").last();
+  await goto(page, set);
   await expect(tick).toBeChecked();
-  await tick.click(); await answer(page, "취소"); await noDialog(page);
-  await expect(tick).toBeChecked();
-  await tick.click(); await answer(page, "빼기"); await noDialog(page);
-  await expect(tick).not.toBeChecked();
+  await tick.uncheck(); // 누르면 바로 저장
+  await expect.poll(async () => (await rounds()).length).toBe(1);
   await fresh(page);
   await expect(tick).not.toBeChecked();
+  await goto(page, url("rules"));
+  await expect(row, "빠진 까닭이 보임").toContainText("모의 종합 반영을 끈 시험이라 안 들어감");
   await shot(page, "277_뺀뒤");
   await goto(page, url(`dash/${S.cls.가상일반}`));
   await fresh(page);
@@ -54,17 +56,15 @@ test("277 모의고사를 평가에서 빼기 · 다시 넣기: 취소 → 빼�
   const off = await scores();
   console.log("[277 뺀 뒤]", JSON.stringify(off));
   expect(off, "뺀 모의고사가 평균에서 빠짐").not.toEqual(first);
-  expect((await call("evalRounds", { term_id: S.term })).rounds).toHaveLength(1);
+  await goto(page, set);
+  await tick.check();
+  await expect.poll(async () => (await rounds()).length).toBe(2);
   await goto(page, url("rules"));
-  await tick.click();
-  if (await page.locator("dialog[open]").count()) await top(page).locator(".df button.pri").click();
-  await expect(tick).toBeChecked();
-  await fresh(page);
-  await expect(tick).toBeChecked();
+  await expect(row).not.toContainText("안 들어감");
   await goto(page, url(`dash/${S.cls.가상일반}`));
   await fresh(page);
   await expect(table(page).locator("tbody tr").first()).toBeVisible();
-  expect(await scores(), "다시 넣으면 처음과 글자까지 같음").toEqual(first);
+  expect(await scores(), "다시 켜면 처음과 글자까지 같음").toEqual(first);
 });
 
 test("279 · 280 지망: 저장이 끝나기 전에 다음 학생 · 이름이 같은 둘에 따로 → 새로 고침 → 엑셀 = 화면 → 비우기", async ({ page }) => {
