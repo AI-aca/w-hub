@@ -25,7 +25,7 @@ async function open(page: Page, w = 1707): Promise<void> {
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.email);
   await page.goto(`/#/${S.wsA}/class/${S.term}/care/class/all?f=all`);
-  await expect(page.locator(".main h1")).toHaveText("평가");
+  await expect(page.locator(".main h1")).toHaveText("평가 기록 대시보드");
 }
 /** 창이 열리는 움직임이 끝날 때까지 */
 const still = (page: Page) => page.evaluate(() => Promise.race([Promise.allSettled(document.getAnimations().map((a) => a.finished)), new Promise((r) => setTimeout(r, 1000))]).then(() => undefined));

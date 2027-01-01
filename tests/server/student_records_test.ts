@@ -207,6 +207,7 @@ Deno.test({ name: "탭 조회 [실전특강]: 과정·반·평가 요약(evalCla
   const row = (ev.rows as J[]).find((r) => r.student_id === S.기록가)!;
   ok(row.final != null, "평가 값이 있음");
   eq([c.weekly.eval.final, c.weekly.eval.rank, c.weekly.eval.avg, c.weekly.eval.n], [row.final, row.rank, ev.st.final, ev.st.n], "평가 = evalClass 와 같음");
+  eq(c.weekly.eval.mock_n, row.trend.length, "모의고사 번수 = 그 학생이 본 회(학생 상세와 같음)");
   const fd = ok200(await W(T.owner, "focusData", { term_id: I.term }));
   const fc = (fd.classes as J[]).find((x) => x.id === I.W3)!;
   eq([c.weekly.focus.k, c.weekly.focus.in_focus], [fd.k, (fc.focus as J[]).some((x) => x.student_id === S.기록가)], "집중관리 = focusData 와 같음");

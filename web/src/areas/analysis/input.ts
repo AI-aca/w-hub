@@ -1,4 +1,4 @@
-// 기출 분석 › 문항 입력(공용 입력 표 shared/ui/grid · 자동 저장 editor.ts · 엑셀로 올리기 · 존칭·오타 검사 · 바뀐 내역).
+// 기출 분석 › 문항 입력(공용 입력 표 shared/ui/grid · 자동 저장 editor.ts · 엑셀로 넣기 · 존칭·오타 검사 · 바뀐 내역).
 // 제목 아래 시험 이름 되풀이 없음 · 총평은 자동 높이 글 칸(grow(), 손잡이 없음) · 줄 [위로](올리기 칸) · [아래로](내리기 칸) · [삭제](삭제 칸)는 공용 .btn.sm — 칸 하나에 단추 하나(총괄 msg_7f6aa2614db5 3)(총괄 공통 규칙 2 · 결정 msg_cf40a2eaba08 2).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -95,7 +95,7 @@ export function inputMain(app: App): TemplateResult {
   </tr>${whyRow(row, i, cols.length + (ro ? 1 : 4))}`)}`;
   // 긴 입력 방법은 [설명] 풍선으로(짜임 글 4)
   const note = ed
-    ? html`칸을 벗어나면 바로 저장됩니다 ${qtip("Enter·화살표로 칸 이동 · 엑셀에서 복사해 붙여넣기 · 번호만 있는 빈 줄은 저장되지 않습니다")} 세부 내용의 [메모] 로 시작하는 줄부터는 ${app.ws === "weiz" ? "홈페이지 · " : ""}리포트로 나가지 않습니다.`
+    ? html`칸을 벗어나면 바로 저장됩니다 ${qtip("Enter·화살표로 칸 이동 · 엑셀에서 복사해 붙여넣기 · 번호만 있는 빈 줄은 저장되지 않습니다")} 세부 내용과 총평의 [메모] 로 시작하는 줄부터는 ${app.ws === "weiz" ? "홈페이지 · " : ""}리포트로 나가지 않습니다.`
     : "";
   const ak = cKey(0, "author"), mk = cKey(0, "memo"), ck = cKey(0, "comment");
   const author = QK.raw(ak, E.author), memo = QK.raw(mk, E.memo), comment = QK.raw(ck, E.comment); // 저장되지 않아 남긴 글이 있으면 그 글

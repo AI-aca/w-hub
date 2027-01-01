@@ -90,6 +90,12 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_exam_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q report_set_test.ts)
+bash tests/local/db_reset.sh >/dev/null
+(cd tests/server && "${DENO[@]}" test -A -q term_rounds_speed_test.ts)
+bash tests/local/db_reset.sh >/dev/null
+(cd tests/server && "${DENO[@]}" test -A -q first_term_fix_test.ts)
+bash tests/local/db_reset.sh >/dev/null
+(cd tests/server && "${DENO[@]}" test -A -q review_dates_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q class_review_test.ts)
 bash tests/local/db_reset.sh
@@ -150,6 +156,12 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q naesin_order_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q naesin_input_test.ts naesin_same_name_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q naesin_resend_edit_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q naesin_paste_was_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q naesin_first_year_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q naesin_result_test.ts)
 bash tests/local/db_reset.sh

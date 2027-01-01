@@ -11,6 +11,7 @@
 // 사용: deno run -A tools/migrate/ysie_compare.ts --source=cli:<옛 ref> --target=cli:<W-HUB ref>   (또는 SOURCE_DB_URL·TARGET_DB_URL)
 import { deepStrictEqual } from "node:assert";
 import { purgedKeys } from "./purged.ts";
+import { essayRemoved } from "./removed.ts";
 import postgres from "postgres";
 import { sha256 } from "./lib.ts";
 import type { ExtractResult } from "./lib.ts";
@@ -213,6 +214,7 @@ export async function compareYsie(sql: postgres.Sql | postgres.TransactionSql, d
   for (const c of set("schools")?.schools ?? []) {
     const [e] = await sql`select id::int as id, include_spaces, updated_by from admission.essay_schools where workspace_id = ${WS_B} and school_name = ${c.name}
       and coalesce(school_year, 0) = ${c.year ?? 0}`;
+    if (!e && await essayRemoved(sql, WS_B, c)) { note("W-HUB 에서 지운 학교 설정(다시 넣지 않음)"); continue; }
     if (!e) { bad("학교 설정", "학교별 문항 없음"); continue; }
     if (e.updated_by !== BY) { note("학교 설정은 사람이 만든 것(덮지 않음)"); continue; }
     res.schools++;
