@@ -93,6 +93,19 @@ t("학생 화면 [입시 등록]: 그대로 다시 = 200 · 고쳐 다시 = 하�
   const r = await reg(2030, { client_key: k3, was_keys: [k1, k2] }); eq([r.status, r.json.code, await regs(a)], [409, "conflict", ["2029 관리", "2031 관리"]]);
   const h = ok(await W("studentGet", { id: a })).history.map((x: J) => x.detail.changes?.["영재학교·과학고"]).filter(Boolean); eq(h.some((x: string[]) => x[0] === "입시 2028학년도 관리 중" && x[1] === "입시 2029학년도 관리 중 · 생기부 진단만"), true);
 });
+t("여러 명: 고치거나 뺀 줄의 앞 열쇠를 past_keys 로 물으면 이미 들어간 학생 이름만 알림(고치지 않음) · 안 들어간 것 · 이번 줄 · 남의 것 · 명단에서 뺀 학생은 안 나옴", async () => {
+  const [k1, k2, k3, k4] = [key(), key(), key(), key()], many = (rows: J[], top: J = {}, u = "one") => W("studentBulkSave", { rows: rows.map((r, i) => ({ key: String(i), ...r })), ...top }, u);
+  const first = ok(await many([{ ...A, client_key: k1 }, { ...B, client_key: k2 }, { ...A, name: "가상다시병", client_key: k3 }])).results as J[], before = await kids();
+  const r = ok(await many([{ ...A, client_key: k1 }, { ...B, name: "가상다시정", client_key: key() }], { past_keys: [k2, k3, k4] }));
+  eq([r.results.map((x: J) => x.result), r.past], [["saved", "saved"], [{ id: first[1].id, name: "가상다시을" }, { id: first[2].id, name: "가상다시병" }].sort((a, b) => (a.name < b.name ? -1 : 1))]);
+  eq((await kids()).length, before.length + 1);
+  eq("past" in ok(await many([{ ...A, client_key: k1 }], { past_keys: [k1, k4] })), false); // 이번 줄의 학생 · 안 들어간 열쇠
+  eq("past" in ok(await many([{ ...A, client_key: k1 }])), false);
+  eq("past" in ok(await many([{ ...A, name: "가상다시무", client_key: key() }], { past_keys: [k2] }, "two")), false); // 남의 열쇠
+  await sql`update people.students set status = 'archived' where id = ${first[1].id}`;
+  eq(ok(await many([{ ...A, client_key: k1 }], { past_keys: [k2, k3] })).past.map((x: J) => x.name), ["가상다시병"]);
+  eq((await many([{ ...A, client_key: k1 }], { past_keys: "x" })).status, 400);
+});
 Deno.test({ name: "작업공간 B: 새 학생 + 외고·국제고 등록(담당 · 지원학교)도 고쳐 다시 넣으면 하나", ...opts, fn: async () => {
   await sql`update core.workspace_areas set ready = true where workspace_id = 'yonsei'`; const Y = { ...SCI, ws: "yonsei" }, [k1, k2] = [key(), key()], adm = (s: string, w: string) => ({ target_school: s, teacher_name: w, class_group: "", is_reference: false });
   const a = await add({ ...A, client_key: k1, adm: adm("가상외고", "가상담당") }, Y); eq(await regs(a.id), ["2028 관리 가상외고 가상담당"]);

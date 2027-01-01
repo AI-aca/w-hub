@@ -12,6 +12,7 @@ import { ask, busyFlag, dt, dtcell, errMsg, personName, toast } from "../../shar
 import { filePick } from "../../shared/ui/file_pick";
 import { qtip } from "../../shared/ui/qtip";
 import { refused } from "../../shared/ui/save_state";
+import { unbound } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { calcOf, type ExamRow, loadList, M, nameIn, type Sheet, visible } from "./state";
@@ -67,12 +68,21 @@ const oddText = (o: OddCell): string => o.kind === "noname" ? `${o.row}줄 이�
 /** 읽지 못한 칸 n칸 · 이름이 없어 빠지는 줄 n줄 */
 const lostSum = (a: OddCell[]): string => { const no = a.filter((o) => o.kind === "noname").length, bad = a.length - no;
   return [bad ? `읽지 못한 ${bad}칸은 빈칸으로 들어갑니다` : "", no ? `이름이 없는 ${no}줄은 넣지 않습니다` : ""].filter(Boolean).join(" · "); };
+/** 답을 못 받은 [가져오기 실행]이 보낸 그대로(열쇠 → 몸통) */
+const SENT = new Map<string, Record<string, unknown>>();
+/** 들어간 것을 확인한 뒤: 보낸 그대로 한 번 더 보내 답을 받는다(같은 열쇠라 서버는 아무것도 새로 넣지 않고 앞 결과만 답한다). 답을 받으면 화면 위 '저장됐는지 알 수 없습니다' 줄이 내려간다 — 또 못 받으면 그 줄은 그대로 */
+function hearAgain(key: string): void {
+  const b = SENT.get(key);
+  if (!b) return;
+  SENT.delete(key);
+  void unbound(() => api("mockImport", b)).catch(() => {});
+}
 const lateText = (n: number) => `넣음: 바뀐 칸 ${n}개(답이 끊겨 다시 확인함)`;
 async function check(app: App, x: Pend): Promise<void> {
   if (!x.p) return;
   x.checking = true; app.redraw();
   try { x.check = await api<Check>("mockImportCheck", sendBody(x)); } catch (e) { x.check = { ok: false, errors: [errMsg(e)], notes: [], max_cells: 5000 }; }
-  if (x.check.done) { x.done = lateText(x.check.done.changed); KEYS.done(payload(x)); } // 답을 못 받아 모르던 것이 들어가 있음
+  if (x.check.done) { x.done = lateText(x.check.done.changed); hearAgain(KEYS.of(payload(x))); KEYS.done(payload(x)); } // 답을 못 받아 모르던 것이 들어가 있음
   x.checking = false; app.redraw();
 }
 async function addFiles(app: App, files: File[]): Promise<void> {
@@ -134,16 +144,16 @@ async function run(app: App): Promise<void> {
   let n = 0, why = "";
   try {
     for (const x of ok) {
-      const c = x.check!;
+      const c = x.check!, b = { ...sendBody(x), expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } };
       try {
-        const r = await api<{ changed: number; exam_id: number; about?: string[] }>("mockImport", { ...sendBody(x), expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } });
+        const r = await api<{ changed: number; exam_id: number; about?: string[] }>("mockImport", b);
         x.done = `넣음: 바뀐 칸 ${r.changed}개`; x.about = r.about;
       } catch (e) {
         if (refused(e)) throw e;
-        noteLost(x);
+        noteLost(x); SENT.set(KEYS.of(payload(x)), b);
         const got = await landed(x); // 답만 끊겼을 수 있다 — 넣지 않았다고 말하기 전에 서버에서 다시 읽는다
         if (!got) { why = got === false ? LOST.none : LOST.unsure; throw e; }
-        x.done = lateText(got.changed);
+        x.done = lateText(got.changed); hearAgain(KEYS.of(payload(x)));
         KEYS.done(payload(x)); n++; app.redraw();
         continue;
       }
@@ -153,7 +163,8 @@ async function run(app: App): Promise<void> {
     }
     toast(`${n}개 파일을 가져왔습니다.`, "ok");
   } catch (e) {
-    toast(why ? `${n}개 파일까지 넣고 멈췄습니다. ${why}` : `${n}개 파일까지 넣고 멈췄습니다(그 파일은 아무것도 넣지 않음): ${errMsg(e)}`, "bad");
+    // 하나도 못 넣었으면 '0개 파일까지 넣고'라고 말하지 않는다
+    toast(why ? `${n ? `${n}개 파일까지 넣고 멈췄습니다. ` : ""}${why}` : `${n ? `${n}개 파일까지 넣고 멈췄습니다(그 파일은 아무것도 넣지 않음)` : "가져오지 못했습니다(아무것도 넣지 않음)"}: ${errMsg(e)}`, "bad");
   } finally {
     P.running = false;
     await loadList(app);
@@ -256,16 +267,15 @@ export function manageMain(app: App): TemplateResult {
       <p class="note" style="margin:0">엑셀(.xlsx) 파일을 여러 개 고릅니다 ${qtip(html`성적을 넣어 둔 엑셀(.xlsx) 파일을 여러 개 한꺼번에 고르세요. 학년도·차수·문항·배점·학생 점수·커트라인을 읽습니다. 만점을 넘는 점수는 깎지 않고 그 파일을 넣지 않습니다(목록 표시). 우리 센터 학생은 학생 명부의 학생(이름·센터)과 이어야 하고, 과거 자료용 센터 줄은 성적 보존용 기록으로 들어갑니다. 한 번에 ${(5000).toLocaleString()}칸(학생 줄 × 문항)까지 넣습니다. 넘으면 과목이나 센터를 골라 나눠 넣으세요.`)}</p>
       <div style="margin:8px 0 12px">${filePick({ label: "엑셀 파일 고르기", name: "가져올 엑셀 파일", accept: ".xlsx", multiple: true,
         hint: "여러 개를 한꺼번에 고를 수 있습니다(.xlsx)", onFiles: (fs) => addFiles(app, fs) })}</div>
-      ${P.list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>파일</th><th>학년도</th><th>차수</th><th>수학</th><th>과학</th><th>학생</th><th>커트라인</th><th>이것만 넣기</th><th>미리 보기</th></tr></thead><tbody>
+      ${P.list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>파일</th><th>학년도</th><th>차수</th><th>수학</th><th>과학</th><th>학생</th><th>커트라인</th><th>넣을 과목</th><th>넣을 센터</th><th>미리 보기</th></tr></thead><tbody>
         ${P.list.map((x) => x.p ? html`<tr>
           <td class="l" style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title=${x.file}>${x.file}</td><td>${x.p.year}</td><td>${x.p.round}차</td>
           <td>${x.p.config.math.items.length}문항</td><td>${x.p.config.sci.items.length}문항</td><td>${x.p.students.length}명</td><td>${x.p.config.cutoffs.length}줄</td>
-          <td style="white-space:nowrap">
-            <select class="sel" style="width:auto" aria-label="과목" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.subj = (e.target as HTMLSelectElement).value as Pend["subj"]; void check(app, x); }}>
-              ${[["both", "수학 · 과학"], ["math", "수학만"], ["sci", "과학만"]].map(([v, l]) => html`<option value=${v} .selected=${live(x.subj === v)}>${l}</option>`)}</select>
-            <select class="sel" style="width:auto" aria-label="센터" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.center = (e.target as HTMLSelectElement).value; void check(app, x); }}>
+          <td><select class="sel" style="width:auto" aria-label="넣을 과목" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.subj = (e.target as HTMLSelectElement).value as Pend["subj"]; void check(app, x); }}>
+              ${[["both", "수학 · 과학"], ["math", "수학만"], ["sci", "과학만"]].map(([v, l]) => html`<option value=${v} .selected=${live(x.subj === v)}>${l}</option>`)}</select></td>
+          <td><select class="sel" style="width:auto" aria-label="넣을 센터" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.center = (e.target as HTMLSelectElement).value; void check(app, x); }}>
               <option value="">전체 센터</option>${centersOf(x.p).map(([c, name]) => html`<option value=${c} .selected=${live(x.center === c)}>${name}</option>`)}</select></td>
-          <td>${statusOf(app, x)}</td></tr>` : html`<tr><td>${x.file}</td><td colspan="8">${statusOf(app, x)}</td></tr>`)}
+          <td>${statusOf(app, x)}</td></tr>` : html`<tr><td>${x.file}</td><td colspan="9">${statusOf(app, x)}</td></tr>`)}
       </tbody></table></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
         <button class="btn" ?disabled=${P.running} @click=${() => { P.list = []; app.redraw(); }}>목록 비우기</button>

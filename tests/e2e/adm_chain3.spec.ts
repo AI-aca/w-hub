@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
 import { DEFAULT_SCORING, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
@@ -102,8 +103,18 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await expect(short).toContainText("학생이 2명 있습니다", { timeout: 60_000 });
   await expect(short).toContainText(`${A}`);
   await shot(page, "5_일괄진단_학기확인");
-  await short.getByRole("button", { name: "없는 학기는 만점으로 치고 진단하기" }).click();
+  // 먼저 [이 학생들은 빼기]: 끝 알림이 뺀 수와 까닭을 말하고(예전에는 '모두 끝났습니다 (끝남 0명)'), 목록에 남아 이어서 할 수 있다
+  await short.getByRole("button", { name: "이 학생들은 빼기" }).click();
   const fin = dlg(page, "진단 끝");
+  await expect(fin).toContainText("끝남 0명 · 다시 해야 함 0명 · 뺀 학생 2명(");
+  for (const t of [A, B, "고른 반영 학기의 내용이 생기부 글에 보이지 않아 진단하지 않았습니다."]) await expect(fin).toContainText(t);
+  await expect(fin).not.toContainText("모두 끝났습니다");
+  await prPhoto(page, 0, "bulk-left-out");
+  await fin.getByRole("button", { name: "확인" }).click();
+  await expect(dc.getByRole("status")).toHaveText("끝남 0 · 다시 해야 함 0 · 하는 중 0 · 안 함 2");
+  await dc.getByRole("button", { name: "실패·중지된 것 다시 진단" }).click();
+  await expect(short).toContainText("학생이 2명 있습니다", { timeout: 60_000 });
+  await short.getByRole("button", { name: "없는 학기는 만점으로 치고 진단하기" }).click();
   await expect(fin).toContainText("진단이 모두 끝났습니다. (끝남 2명)", { timeout: 150_000 });
   await expect(page.getByLabel("진단 진행 로그")).toContainText(`${A} 완료 (${WANT}점)`);
   await expect(page.getByLabel("진단 진행 로그")).toContainText(`${B} 완료 (${WANT}점)`);

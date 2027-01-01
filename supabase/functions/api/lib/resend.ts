@@ -10,7 +10,7 @@
 //   · 앞 것이 고친 것보다 늦게 도착하면: 고친 것을 남길 때 앞 열쇠들에도 같은 번호를 남겨 두어, 늦게 온 앞 것은 '이미 있음'으로 끝난다(새로 만들지도, 고친 값을 덮지도 않음).
 //   · 그 줄이 우리가 보낸 뒤에 바뀌었으면(다른 분이 고침 · 다른 창에서 고침): 남겨 둔 판(ver)과 달라 409 로 알리고 덮지 않는다(sameAsSent).
 import type { Tx } from "./db.ts";
-import { fail } from "./util.ts";
+import { Fail, fail } from "./util.ts";
 
 /** 화면 열쇠 읽기: 없으면 null(옛 화면 — 막지 않음), 모양이 틀리면 400 */
 export function clientKeyIn(v: unknown): string | null {
@@ -27,14 +27,26 @@ function wasKeysIn(v: unknown): string[] {
   return [...new Set((v as unknown[]).map(clientKeyIn).filter((k): k is string => k != null))];
 }
 
-/** fix 로 고치기 전에: 그 줄이 우리가 남긴 판 그대로인가. 아니면 409 — 그사이 바뀐 줄을 답 못 받은 옛 창이 덮지 않게 */
+/** fix 로 고치기 전에: 그 줄이 우리가 남긴 판 그대로인가. 아니면 409 — 그사이 바뀐 줄을 답 못 받은 옛 창이 덮지 않게.
+ *  sent_changed = 앞서 보낸 것이 들어간 것은 확인됨 — 화면이 그 저장의 '저장됐는지 알 수 없습니다' 띠를 거둔다(net.ts fail). 이름 conflict 는 그대로(목록을 다시 받는 화면이 본다) */
 export function sameAsSent(ver: unknown, rs: Resend): void {
-  if (Number(ver) !== rs.ver) fail("앞서 보낸 것이 이미 들어갔고, 그 뒤에 다른 곳에서 바뀌었습니다. 창을 닫고 목록에서 확인한 뒤 고쳐 주세요.", 409, "conflict");
+  if (Number(ver) !== rs.ver) throw new Fail("앞서 보낸 것이 이미 들어갔고, 그 뒤에 다른 곳에서 바뀌었습니다. 창을 닫고 목록에서 확인한 뒤 고쳐 주세요.", 409, "conflict", { sent_changed: true });
 }
 
 /** 같은 열쇠 요청 둘이 같은 순간에 와도 차례로 보게 잠근다(트랜잭션 끝까지). 잠금 이름 = `scope|작업공간|열쇠` */
 export async function keyLock(tx: Tx, scope: string, ws: string, ck: string): Promise<void> {
   await tx`select pg_advisory_xact_lock(hashtext(${`${scope}|${ws}|${ck}`}))`;
+}
+
+/** 앞에 보내고 답을 못 받은 열쇠들(고치지 않고 묻기만)로 이미 들어간 것의 번호 — 여러 명 등록에서 고치거나 뺀 줄이 앞서 들어갔는지 화면이 알리게(내가 보낸 것만).
+ *  앞 요청이 아직 도는 중이면 끝날 때까지 기다린다. 자기 줄들의 열쇠를 모두 잡은 뒤(저장 끝에) 부른다 */
+export async function landedOf(tx: Tx, ws: string, action: string, raw: unknown, by: string): Promise<string[]> {
+  if (raw == null) return [];
+  if (!Array.isArray(raw) || raw.length > 500) fail("화면 열쇠가 올바르지 않습니다. 새로 고침한 뒤 다시 해 주세요.");
+  const ks = [...new Set((raw as unknown[]).map(clientKeyIn).filter((k): k is string => k != null))];
+  for (const k of ks) await keyLock(tx, `resend|${action}`, ws, k);
+  const rows = ks.length ? await tx`select distinct ref from core.resends where workspace_id = ${ws} and action = ${action} and client_key = any(${ks}) and created_by = ${by}` : [];
+  return [...new Set(rows.map((r) => String(r.ref).split("@v")[0]!))];
 }
 
 export interface Resend {

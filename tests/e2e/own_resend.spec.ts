@@ -12,7 +12,7 @@ import { prPhoto } from "./pr_photo";
 import { SHEET_RULES } from "./sheet_rules";
 import { API } from "./urls";
 
-const PR = 979, LOAD = { timeout: 30_000 }, S: J = {}, ME = "or-me@test.kr";
+const PR = 990, LOAD = { timeout: 30_000 }, S: J = {}, ME = "or-me@test.kr";
 test.use({ viewport: { width: 1707, height: 897 } });
 test.describe.configure({ timeout: 120_000 });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -63,10 +63,10 @@ test.beforeAll(async ({ request: rq }) => {
 });
 
 /** 이 동작의 답을 잃게 한다: 서버까지 가서 저장된 뒤 끊김. stop() 뒤로는 그대로 보낸다 */
-async function lose(page: Page, action: string): Promise<{ n: number; stop: () => void }> {
+async function lose(page: Page, action: string, times = Infinity): Promise<{ n: number; stop: () => void }> {
   const s = { n: 0, on: true, stop: () => { s.on = false; } };
   await page.route((u) => u.href === API, async (r) => {
-    if (!s.on || (r.request().postDataJSON() as J | null)?.action !== action) return r.fallback();
+    if (!s.on || s.n >= times || (r.request().postDataJSON() as J | null)?.action !== action) return r.fallback();
     await r.fetch(); s.n++;
     await r.abort("internetdisconnected");
   });
@@ -79,6 +79,8 @@ interface Cell {
   server: () => Promise<unknown>;
   /** 다른 분이 from 값을 to 로 바꿈 */
   other: (from: string, to: string) => Promise<unknown>;
+  /** 겹치면 창 대신 알림으로 말하는 표(복습 테스트 표 — week_state.ts conflict): 그 알림의 글 */
+  told?: string;
 }
 const box = (p: Page) => p.getByRole("dialog", { name: /다른 분이 먼저 바꿨습니다/ });
 async function both(p: Page, c: Cell): Promise<void> {
@@ -101,11 +103,11 @@ async function both(p: Page, c: Cell): Promise<void> {
   await c.other(lost, theirs);
   expect(await now()).toBe(theirs);
   await el.fill(mine); s.stop(); await el.press("Tab");
-  await expect(box(p), `${c.name}: 다른 분이 바꾼 것은 묻는다`).toBeVisible(LOAD);
-  await expect(box(p)).toContainText(theirs); await expect(box(p)).toContainText(mine);
+  if (c.told) await expect(p.locator("#toasts"), `${c.name}: 다른 분이 바꾼 것은 알린다`).toContainText(c.told, LOAD);
+  else { await expect(box(p), `${c.name}: 다른 분이 바꾼 것은 묻는다`).toBeVisible(LOAD); await expect(box(p)).toContainText(theirs); await expect(box(p)).toContainText(mine); }
   expect(await now(), `${c.name}: 창이 뜬 동안 덮지 않음`).toBe(theirs);
   if (c.name === "모의고사 점수") { await prPhoto(p, PR, "ask-other"); await prPhoto(p, PR, "ask-other-1280", 1280); }
-  await box(p).getByRole("button", { name: /그대로 두기$/ }).click();
+  if (!c.told) await box(p).getByRole("button", { name: /그대로 두기$/ }).click();
   await expect(el).toHaveValue(theirs, LOAD);
   expect(await now()).toBe(theirs);
   // ③ 창을 닫은 뒤 이어서 고치면 묻지 않고 들어간다(답을 잃은 값의 기억이 남아 있지 않음)
@@ -147,8 +149,10 @@ test("주간 기록 · 복습 점수 · 수강생 메모", async ({ page: p, req
   const st = S.st[0], rec = async () => ((await call(rq, "weeklySheet", { session_id: S.ses, class_id: S.cls })).records as J[]).find((x) => x.student_id === st)?.beh;
   await both(p, { name: "주간 기록", action: "recordSave", at: (x) => x.getByLabel("가상하나 태도 지적", { exact: true }), v: ["2", "3", "4"], server: rec,
     other: (from, to) => call(rq, "recordSave", { session_id: S.ses, class_id: S.cls, student_id: st, field: "beh", value: Number(to), from: Number(from) }) });
-  const rev = async () => ((await call(rq, "weekSheet", { term_id: S.term, class_id: S.cls, subject_id: S.alg, week_id: S.week })).review as J[]).find((x) => x.no === 1)?.rows.find((x: J) => x.student_id === st)?.score;
-  await both(p, { name: "복습 점수", action: "reviewSave", at: (x) => x.getByLabel("가상하나 복습 1차", { exact: true }), v: ["70", "75", "95"], server: rev,
+  // 날짜가 붙지 않은 복습 점수는 한 항목씩 쓰기 › 복습 테스트에서 넣는다(날짜가 붙은 점수는 주간 입력의 테스트 칸 — recordSave)
+  await p.goto(`/#/weiz/class/${S.term}/week/item/${S.cls}/${S.alg}/review`);
+  const rev = async () => ((await call(rq, "reviewScores", { term_id: S.term, subject_id: S.alg, class_id: S.cls })).rows as J[]).find((x) => x.student.student_id === st)?.scores[0].score;
+  await both(p, { name: "복습 점수", action: "reviewSave", at: (x) => x.getByLabel("가상하나 복습 1회 점수", { exact: true }), v: ["70", "75", "95"], server: rev, told: "다른 분이 먼저 바꿔 내 값(75)을 저장하지 않았습니다",
     other: (from, to) => call(rq, "reviewSave", { term_id: S.term, subject_id: S.alg, student_id: st, no: 1, score: Number(to), from: { score: Number(from), state: "응시" } }) });
   await p.goto(`/#/weiz/class/${S.term}/roster`);
   const note = async () => ((await call(rq, "rosterList", { course_id: S.course })).rows as J[]).find((x) => x.student_id === st)!.note;
@@ -172,10 +176,12 @@ test("새 시험 만들기: 답을 잃고 차수를 고쳐 다시 눌러도 시�
   const s = await lose(p, "mockCreate");
   await go.click(); await expect.poll(() => s.n, LOAD).toBe(1);
   await expect(go).toBeEnabled(LOAD); expect(await list(), "답만 잃음").toEqual(["2차 가상 새 시험"]);
+  const band = p.locator("#net .net-band"), body = d.locator(".db");
+  await expect(band).toContainText("저장됐는지 알 수 없습니다", LOAD); await expect(body, "같은 뜻의 붉은 글은 하나만").not.toContainText("서버에 연결하지 못했습니다");
   await prPhoto(p, PR, "new-exam-lost"); await prPhoto(p, PR, "new-exam-lost-1280", 1280);
   await d.getByLabel("차수").fill("3"); s.stop(); await go.click();
   await expect(d).toHaveCount(0, LOAD); await expect(p).toHaveURL(/\/settings/);
-  expect(await list()).toEqual(["3차 가상 새 시험"]);
+  expect(await list()).toEqual(["3차 가상 새 시험"]); await expect(band).toHaveCount(0);
 });
 
 test("엑셀 가져오기: 답만 잃으면 들어간 대로 말하고, 정말 안 들어갔으면 안 들어갔다고 말함", async ({ page: p, request: rq }) => {
@@ -186,8 +192,9 @@ test("엑셀 가져오기: 답만 잃으면 들어간 대로 말하고, 정말 �
   const box = p.locator(".mk-imp"), run = async () => { await p.getByRole("button", { name: "가져오기 실행" }).click(); await p.getByRole("dialog", { name: "가져오기 실행" }).getByRole("button", { name: "가져오기", exact: true }).click(); };
   await p.locator("input[type=file]").setInputFiles(file(1));
   await expect(box).toContainText("넣을 점수 4 /", LOAD);
-  const s = await lose(p, "mockImport"); await run();
+  const s = await lose(p, "mockImport", 1), band = p.locator("#net .net-band"); await run();
   await expect(box, "들어간 것을 다시 확인해 말함").toContainText("넣음: 바뀐 칸 4개(답이 끊겨 다시 확인함)", LOAD); expect(await list()).toEqual(["1차 응시 2"]);
+  await p.waitForTimeout(1000); await expect(band, "들어간 것을 알린 뒤에는 '저장됐는지 알 수 없습니다'가 남지 않음").toHaveCount(0, LOAD); expect(await list(), "다시 물어도 더 넣지 않음").toEqual(["1차 응시 2"]);
   await prPhoto(p, PR, "import-lost"); await prPhoto(p, PR, "import-lost-1280", 1280);
   s.stop();
   // 서버에 닿지도 못함
@@ -198,6 +205,8 @@ test("엑셀 가져오기: 답만 잃으면 들어간 대로 말하고, 정말 �
   await p.route((u) => u.href === API, (r) => (cut && (r.request().postDataJSON() as J | null)?.action === "mockImport" ? r.abort("internetdisconnected") : r.fallback()));
   await run();
   await expect(p.locator("#toasts")).toContainText("그 파일은 아직 들어간 것이 없습니다", LOAD); expect(await list()).toEqual(["1차 응시 2"]);
+  await expect(p.locator("#toasts"), "하나도 못 넣은 때는 끊긴 말부터").not.toContainText("0개 파일"); await expect(p.locator("#toasts").getByText(/^답을 받지 못해 다시 확인했더니/)).toBeVisible();
+  await prPhoto(p, PR, "import-none"); await prPhoto(p, PR, "import-none-1280", 1280);
   cut = false; await run();
   await expect(p.locator("#toasts")).toContainText("1개 파일을 가져왔습니다", LOAD); expect((await list()).sort()).toEqual(["1차 응시 2", "2차 응시 2"]);
 });
@@ -258,7 +267,8 @@ test("엑셀 가져오기(틀191): 답을 잃은 뒤 고친 엑셀을 올리면 
   await expect(box).toContainText("넣을 점수 4 /", LOAD);
   const a = await lose(p, "mockImport"), b = await lose(p, "mockImportCheck");
   await run(); await expect.poll(() => a.n, LOAD).toBe(1);
-  await expect(p.locator("#toasts")).toContainText("들어갔는지 확인하지 못했습니다", LOAD); expect(await list()).toEqual(["1차 응시 2"]);
+  await expect(p.locator("#toasts")).toContainText("들어갔는지 확인하지 못했습니다", LOAD); await expect(p.locator("#toasts")).not.toContainText("0개 파일"); expect(await list()).toEqual(["1차 응시 2"]);
+  await expect(p.locator("#net .net-band"), "모르면 그대로 남음").toContainText("저장됐는지 알 수 없습니다", LOAD);
   a.stop(); b.stop();
   // 점수 하나를 지우고 차수를 고쳐 다시 올림
   await pick.setInputFiles(file(2, [["가상하나", [7, null]], ["가상둘", [6, 5]]]));

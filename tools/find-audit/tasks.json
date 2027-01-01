@@ -50,7 +50,7 @@
     { "id": "cl-roster", "say": "실전특강 아이들 반 옮기기", "why": "실전특강 = 수업 이름", "ws": "A", "role": "관리", "at": "^class/:n/roster", "doSel": "main table" },
     { "id": "cl-status", "say": "점수를 아직 안 적은 반이 어디인지", "ws": "A", "role": "원장", "at": "^class/:n/week/fill", "doSel": "main table" },
     { "id": "cl-dash", "say": "실전특강 아이마다 받은 등급", "why": "실전특강 = 수업 이름", "ws": "A", "role": "열람", "at": "^class/:n/dash", "doSel": "main .kpis", "note": "고침: 끝 = 화면의 첫 내용(요약 숫자 칸) — 요약이 표보다 먼저 오는 차례는 그 화면의 뜻(총괄 결정 12-17)" },
-    { "id": "cl-mock", "say": "실전특강 회차 시험 점수표", "why": "실전특강 = 수업 이름", "ws": "A", "role": "입력", "at": "^class/:n/mockscore", "doSel": "main table" },
+    { "id": "cl-mock", "say": "실전특강 회차 시험 점수표", "why": "실전특강 = 수업 이름", "ws": "A", "role": "입력", "at": "^mock/:n/input$", "doSel": "main table input" },
     { "id": "cl-report", "say": "학부모께 보낼 실전특강 아이 소식지", "why": "실전특강 = 수업 이름", "ws": "A", "role": "원장", "at": "^class/:n/report", "do": "보내기|이미지|PDF|인쇄|내려받기|저장" },
     { "id": "cl-alerts", "say": "실전특강 점수가 뚝 떨어진 아이", "why": "실전특강 = 수업 이름", "ws": "A", "role": "관리", "at": "^class/:n/care", "doSel": "main table, main .empty" },
     { "id": "cl-focus", "say": "실전특강에서 더 챙겨야 할 아이", "why": "실전특강 = 수업 이름", "ws": "A", "role": "열람", "at": "^class/:n/care", "doSel": "main table, main .empty" },
