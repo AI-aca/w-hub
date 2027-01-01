@@ -25,7 +25,8 @@ export const GATE_CLS: Record<Exclude<Gate, "">, string> = { pass: "chip ok", wa
 export const gateOf = (g: { status: Exclude<Gate, "">; counted: number }): Exclude<Gate, ""> => (g.status === "pass" && !g.counted ? "blank" : g.status);
 export const GATE_BLANK = "반영할 과목 성취도를 찾지 못해 내신으로 지원할 수 있는지 판단하지 않았습니다. 생기부에 성적이 있는지 확인해 주세요.";
 
-export interface Last { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; owner_ask?: boolean }
+export interface Last { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; owner_ask?: boolean;
+  /** 성적이 없는 학기를 채워 셈한 점수(목록 '빠진 학기' 칸): 어느 학기 · 성적이 하나도 없음 · 옮겨 온 채점이라 학기는 모름 */ no_terms?: string[]; no_grade?: boolean; miss?: boolean }
 export interface Row {
   track_id: number; student_id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string;
   school_year: number; track_status: "active" | "done"; student_status: string; files: number; last: Last | null;
