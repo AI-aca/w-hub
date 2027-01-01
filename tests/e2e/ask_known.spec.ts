@@ -23,10 +23,11 @@ const { notSaved, lookedUp } = new Function(`${stripTypeScriptTypes(api.slice(at
 
 const NET = "서버에 연결하지 못했습니다.", SAID = "가상 화면이 지은 글입니다.";
 const left = () => boxes.filter((b) => !b.gone).map((b) => b.dataset.msg), band = () => n.lostSave()?.id;
+const red = (msg: string) => { boxes.push({ gone: false, dataset: { msg, at: String(Date.now()), kind: "bad" }, querySelector: () => null }); };
 /** 서버가 답하고 받지 않음 → 화면이 제 글로 붉게 알림(of = 그 자리가 saidAs 에 넘기는 대상 칸) */
 async function no(id: string, of?: string[]): Promise<void> {
   await wait(); n.declineSave(id); n.saidAs(SAID, { of });
-  boxes.push({ gone: false, dataset: { msg: SAID, at: String(Date.now()), kind: "bad" }, querySelector: () => null }); await wait();
+  red(SAID); await wait();
 }
 /** 답을 잃음 → 0.3초 뒤 띠(net.ts fail). 까닭만 적힌 알림은 띠가 대신하므로(bandSaid) 세우지 않는다 */
 async function lose(id: string): Promise<void> { await wait(); n.refuseSave(id, NET, true); n.missSave(id, NET).band = true; await wait(); }
@@ -49,6 +50,7 @@ const cellOf = (kind: string): string[] => { const m = new RegExp(`\\b${kind}: \
 const set = { term_id: 7, no: 1, ver: 3 }, trash = ["term_id", "no"];
 const make = { term_id: 7, name: "가상 리포트", mocks_only: false, from: { term_id: 7, on: "2026-03-02", week: "1주" }, to: { term_id: 7, on: "2026-03-29", week: "4주" }, mock_ids: [1, 2], target: "all", class_ids: [], student_ids: [] };
 const run = { run_id: 5, draft_ver: 2, force: false }, date = { id: 7, field: "date", value: "2026-03-25", from: "2026-02-25" }, max = { id: 7, field: "max", value: 5, from: 10, item_id: 3 };
+const cls = { grade: "중1", stamp: "1", rows: [{ id: 1, name: "가상 B" }] };
 interface Place { what: string; act: string; file: string; kind: string; first: Body; sure: Body; of?: () => string[] }
 /** first = 처음 보낸 내용 · sure = 물음에 답하고 보내는 내용(둘 다 화면 코드가 보내는 꼴) */
 const PLACES: Place[] = [
@@ -81,6 +83,21 @@ test("다른 대상을 되물은 답으로는 걷지 않음 · 되물은 뒤 확
   await answer(one, ask); expect(band(), "처음 내용으로 되물은 것으로는 확인한 저장이 됐는지 모름").toBe(sure);
   await answer(sure, { ok: true, ver: 4 }); expect(band()).toBeUndefined();
 });
+// 확인 칸(무엇을 보고 눌렀는지 알리는 칸)만 다른 저장은 같은 저장이다(net_lost.ts SEND_KEYS). 서버가 오류로 막은 알림은 까닭 글 그대로 뜨고 대상 칸(saidAs of)이 없어, 내용이 같아야 걷힌다
+const row = { id: 7, school_id: 1, grade_at: "중2", student_id: "가상", score: 90 }, kid = { record_file_id: 3, diagnose: true };
+for (const [what, act, first, sure, more] of [
+  ["리포트 정말 삭제(seen)", "reportSetPurge", set, { ...set, seen: "1|1|0" }, { ...set, no: 2, seen: "1|1|0" }],
+  ["진단 학급 목록(avg_seen)", "diagClassesSave", { ...cls, avg_seen: "" }, { ...cls, avg_seen: "가상" }, { ...cls, rows: [{ id: 1, name: "가상 C" }], avg_seen: "가상" }],
+  ["내신 줄 더하기(ask_grade)", "naesinRowAdd", { ...row, ask_grade: true }, row, { ...row, student_id: "가상 둘" }],
+  ["생기부 진단 시작(check)", "admDiagStart", { ...kid, check: true }, kid, { ...kid, record_file_id: 4 }],
+] as [string, string, Body, Body, Body][]) {
+  test(`서버가 오류로 막은 저장의 붉은 알림 — ${what}: 되물을 때 남고, 확인하고 저장되면 걷힘 · 다른 내용이 저장된 것으로는 남음`, async () => {
+    n.refuseSave(key(act, first), SAID, false); red(SAID); await wait();
+    await answer(key(act, first), { ok: true, need_ack: true }); expect(left(), "되물음").toEqual([SAID]);
+    await answer(key(act, more), { ok: true, ver: 4 }); expect(left(), "다른 내용").toEqual([SAID]);
+    await answer(key(act, sure), { ok: true, ver: 4 }); expect(left(), "확인하고 저장").toEqual([]);
+  });
+}
 test("api.ts 는 두 판정을 따로 넘김: 되묻는 답 = 저장 안 됨 · 그러나 앞 저장은 아는 답", () => {
   expect(api).toContain("done(net, notSaved(r as Record<string, unknown>), lookedUp(r as Record<string, unknown>)");
   const see = (r: Body) => [notSaved(r), lookedUp(r)];
