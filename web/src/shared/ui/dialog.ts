@@ -10,7 +10,7 @@ import { html, nothing, render, type TemplateResult } from "lit-html";
 import { logo } from "../core/brand";
 import { onlyHere, parseRoute, replaceHash } from "../core/route";
 import { type ErrRow, errRow } from "./dlgerr";
-import { leaveCell, leaveOk, wordsFor } from "./leave_wait";
+import { leaveFirst, leaveOk, shownHash, wordsFor } from "./leave_wait";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
@@ -168,7 +168,7 @@ let cur = 0, reverting: string | null = null;
 const idxOf = (): number | undefined => (history.state as { wIdx?: number } | null)?.wIdx;
 const stamp = (i: number) => { history.replaceState({ ...(history.state ?? {}), wIdx: i }, ""); cur = i; };
 if (typeof window !== "undefined") {
-  if (idxOf() == null) stamp(0); else cur = idxOf()!;
+  if (idxOf() == null) stamp(0); else cur = idxOf()!; addEventListener("popstate", () => leaveFirst(shownHash(), cur, idxOf()));
   // Esc 는 브라우저에 맡기지 않고 여기서(closedby=none): 고친 것이 있으면 몇 번을 눌러도 묻는다. 커서가 창 밖(본문)에 있어도 맨 위 창이 받는다.
   //   한글 조합 중의 Esc 는 조합 취소로 두고 창은 그대로(isComposing)
   addEventListener("keydown", (e) => { const t = top(); if (e.key === "Escape" && t && !e.isComposing) { e.preventDefault(); e.stopPropagation(); if (!t.escFirst?.()) t.cancel(); } }, true);
@@ -183,8 +183,8 @@ if (typeof window !== "undefined") {
       reverting = null;
       if (back) { cur = idxOf() ?? cur; here = onlyHere(); return; }
     }
-    const old = hashOf(e.oldURL), now = location.hash, at = idxOf(); // 화면이 바뀌거나 뒤로 · 앞으로 가기면(? 뒤만 바뀌어도) 쓰던 칸을 먼저 떠난다. 화면이 스스로 바꾼 조건(찾기 칸 …)이면 두고
-    if (pathOf(old) !== pathOf(now) || (at != null && at !== cur)) leaveCell(old);
+    const old = hashOf(e.oldURL), now = location.hash, at = idxOf();
+    leaveFirst(old, cur, at);
     for (const x of OPEN) if (x.sheet && old !== now && x.keep?.(now) && (x.dirty() || x.leave?.("move"))) console.error("keep 으로 남는 옆 창에 고친 것·저장 중이 있습니다 — keep 은 고친 칸이 남지 않는 옆 창에만 씁니다");
     const shut = closing(old, now), gs = () => GUARDS.filter((g) => held(g) && g.leaves(old, now));
     const left = () => closing(old, now).some((x) => x.dirty()) || !!gs().length || !!leaveAsk(closing(old, now));

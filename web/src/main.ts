@@ -13,7 +13,7 @@ import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
 import { after, errMsg, holdToasts, leavingPage, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
 import { initNet, quietly, savesLive } from "./shared/ui/net";
-import { wouldLose } from "./shared/ui/leave_wait";
+import { shownAt, wouldLose } from "./shared/ui/leave_wait";
 import { watchStickHeads } from "./shared/ui/stickhead";
 import { watchGridFit } from "./shared/ui/fit";
 import { watchNumbers } from "./shared/ui/numguard";
@@ -102,7 +102,7 @@ const MAX_REDRAWS = 10;
 function draw(): void {
   if (drawing) { drawAgain = true; return; }
   drawing = true;
-  try { drawNow(); } finally { drawing = false; }
+  try { drawNow(); } finally { drawing = false; shownAt(); }
   if (!drawAgain) { redraws = 0; return; }
   drawAgain = false;
   if (++redraws > MAX_REDRAWS) {

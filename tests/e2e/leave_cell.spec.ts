@@ -58,7 +58,7 @@ const settle = async (p: Page) => { await expect(p.locator(".loading")).toHaveCo
 const to = async (p: Page, h: string) => { await p.evaluate((x) => { location.hash = x; }, h); await settle(p); };
 const start = async (p: Page) => { await prepare(p); await p.goto("/"); await loginAs(p, OWNER.email, OWNER.name); await settle(p); };
 const nae = (e: string) => `#/${S.ws}/naesin/input?c=${S.c}&y=${Y}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent(e)}`;
-const naeCell = (p: Page) => p.locator('.main input[aria-label$=" 점수"]:not([disabled])').first();
+const naeCell = (p: Page) => p.locator('.main input[aria-label$=" 점수"]:not([disabled], [aria-label^="새 줄"])').first(); // 새 줄(학생이 없는 빈 줄)은 이름까지 넣어야 저장한다
 const mockCell = (p: Page) => p.locator(".main table.mki td.inp input:not([disabled])").first();
 const saves = (p: Page) => { const a: string[] = []; p.on("request", (r) => { if (r.url() !== API) return; const x = (r.postDataJSON() as J | null)?.action ?? ""; if (/Save$|Cell$/.test(x)) a.push(x); }); return a; };
 /** 칸에 v 를 치고 칸을 떠나지 않는다 */
@@ -119,6 +119,23 @@ test("내신: 같은 화면의 앞 시험으로 뒤로 · 앞으로 가도 치�
   await expect(naeCell(page)).toHaveValue("64");
   await to(page, nae("1-중간"));
   await expect(naeCell(page)).toHaveValue("71");
+});
+
+test("내신: 뒤로 가기의 신호(hashchange)보다 다시 그리기가 먼저 와도 치던 점수가 저장됨", async ({ page }) => {
+  await start(page);
+  const got = saves(page);
+  await to(page, nae("1-중간"));
+  await to(page, nae("1-기말"));
+  const was = await naeCell(page).inputValue(), v = was === "55" ? "56" : "55";
+  await type(page, naeCell(page), v);
+  // 늦게 온 답이 그 틈에 화면을 그린 것과 같게: 주소가 바뀌는 그때(popstate) 옆 칸의 input 처리로 다시 그리게 한다
+  await page.evaluate(() => { const two = [...document.querySelectorAll<HTMLInputElement>('.main input[aria-label$=" 점수"]:not([disabled], [aria-label^="새 줄"])')][1]; addEventListener("popstate", () => two.dispatchEvent(new Event("input", { bubbles: true })), { once: true }); });
+  await page.goBack();
+  await expect.poll(() => got.filter((x) => x === "naesinCell").length, "저장이 나감").toBe(1);
+  await to(page, nae("1-기말"));
+  await expect(naeCell(page)).toHaveValue(v);
+  await page.reload(); await settle(page);
+  await expect(naeCell(page), "새로 고쳐도").toHaveValue(v);
 });
 
 test("화면이 스스로 주소를 바꾸는 찾기 칸: 치는 도중 칸을 잃지 않음(학생 목록 · 입시 목록)", async ({ page }) => {

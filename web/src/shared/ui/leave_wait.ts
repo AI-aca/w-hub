@@ -11,11 +11,21 @@ export const wordsFor = (now: string | undefined, s: string): string => now !== 
 /** 화면을 옮기기 바로 앞(묻기 전 · 그리기 전): 본문에서 쓰던 글 칸을 떠나게 해, 그 저장이 앞 화면의 것(과정 · 학기 · 시험)으로 나가고 틀린 값은 떠나기 전에 빨간 칸이 되게 한다(틀110, 총괄 01-01).
  *  뒤로 가기는 칸을 떠나지 않은 채 옮긴다 — 두면 칸이 지워지면서 저장이 불리는데 그때는 화면 값이 이미 새 과정이고, 빨간 칸은 옮긴 뒤에 생겨 다른 화면에서 늦게 물었다.
  *  old = 떠나는 주소: 주소는 벌써 바뀌어 있으므로 칸을 떠나는 동안만 되돌려 둔다(칸의 처리가 부르는 다시 그리기가 새 화면을 먼저 그리지 않게) */
-export function leaveCell(old: string): void {
+function leaveCell(old: string): void {
   const el = document.activeElement, now = location.hash;
   if (!(el instanceof HTMLElement && el.closest("main") && el.matches("textarea, input:not([type=checkbox], [type=radio])"))) return;
   history.replaceState(history.state, "", old);
   try { el.blur(); } finally { history.replaceState(history.state, "", now); }
+}
+/** 마지막으로 그린 화면의 주소(main.ts draw 가 적음) */
+let shown = "";
+export const shownAt = (): void => { shown = location.hash; };
+export const shownHash = (): string => shown || location.hash;
+/** 쓰던 칸을 먼저 떠나게 할 옮김인가: 화면이 바뀌거나, 뒤로 · 앞으로 가기면(? 뒤만 바뀌어도). 화면이 스스로 바꾼 조건(찾기 칸 …)이면 둔다. cur → at = 기록 칸 번호(dialog.ts).
+ *  주소가 바뀌는 바로 그때(popstate)와 그 신호(hashchange) 두 번 부른다 — 신호는 조금 늦게 와서, 그 틈에 늦게 온 답이 새 화면을 먼저 그리면 쓰던 칸이 지워졌다(01-01, shell/fresh.ts 와 같은 틈) */
+export function leaveFirst(old: string, cur: number, at: number | undefined): void {
+  const path = (h: string) => h.split("?")[0];
+  if (path(old) !== path(location.hash) || (at != null && at !== cur)) leaveCell(old);
 }
 /** 지금 새로 불러오면 잃는 것(쓰던 글 · 보내는 중인 저장)이 있는가 — 창을 닫을 때 화면마다 거는 경고(beforeunload)에 그대로 묻는다(새 목록을 따로 두지 않게) */
 export const wouldLose = (): boolean => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
