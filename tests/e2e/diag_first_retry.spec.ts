@@ -51,6 +51,9 @@ test("본문이 따로 열리는 화면(응시 기록)은 왼쪽 시험지 칸 �
   await openAs(page, "owner@test.kr", `/#/${WS}/diag/attempts`);
   const pick = page.getByTestId("diag-paper-pick"), again = page.locator(".diag-pick + button", { hasText: "다시 불러오기" });
   await expect(again).toBeVisible(LOAD);
+  await page.waitForTimeout(1000); // 붉은 줄은 실패 0.3초 뒤에 뜬다
+  await expect(page.locator("#net .net-band"), "까닭은 왼쪽 칸이 알림 — 본문은 새로 받은 자료라 '앞 자료입니다' 붉은 줄이 뜨지 않음").toHaveCount(0);
+  await expect(page.locator("main.main")).toContainText("아직 응시 기록이 없습니다.");
   await shot(page, "cut_attempts");
   f.off();
   await again.click();

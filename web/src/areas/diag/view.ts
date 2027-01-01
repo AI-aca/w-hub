@@ -145,7 +145,7 @@ async function pickGuarded(app: App, el: HTMLSelectElement): Promise<void> {
 
 /** 왼쪽 위 칸: 시험지 고르기(메뉴 전체에 걸침) */
 // side = 왼쪽 위 [+ 입장 코드 발급]을 보일지(응시 관리는 머리에 같은 단추가 있어 숨김 — 총괄 msg_da223386d3d5)
-// again = 시험지 목록을 못 받았을 때 여기에도 [다시 불러오기]를 둘지(본문에 같은 단추가 있는 화면이면 두지 않음)
+// again = 시험지 목록을 못 받았을 때 여기에도 [다시 불러오기]를 둘지(본문에 같은 단추가 있는 화면이면 두지 않음). 이때 까닭을 알리는 곳은 여기뿐이라 role=alert — 맨 위 붉은 줄이 같은 까닭을 '지금 보이는 것은 앞 자료'라며 또 말하지 않는다
 function paperPick(app: App, side: boolean, again: boolean): TemplateResult {
   const rows = S.papers ?? [];
   return html`<label class="diag-pick"><span class="cf-l">시험지</span>
@@ -153,7 +153,7 @@ function paperPick(app: App, side: boolean, again: boolean): TemplateResult {
       @change=${(e: Event) => void pickGuarded(app, e.target as HTMLSelectElement)}>
       <option value="">${S.papers === null ? S.err ? "불러오지 못했습니다" : "불러오는 중…" : rows.length ? "시험지를 고르세요" : "시험지가 없습니다"}</option>
       ${rows.map((p) => html`<option value=${String(p.id)} ?selected=${p.id === S.pid}>${p.name}</option>`)}
-    </select>${S.err ? html`<span class="note bad">${S.err}</span>` : nothing}</label>
+    </select>${S.err ? html`<span class="note bad" role=${again ? "alert" : nothing}>${S.err}</span>` : nothing}</label>
     ${again && S.err && !S.papers ? html`<button class="btn sm diag-gap" @click=${() => retryPapers(app)}>다시 불러오기</button>` : nothing}
     ${side && S.pid && can(app, DG, "editor") ? html`<button class="btn sm diag-gap" data-testid="diag-issue-side" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>` : nothing}`;
 }
