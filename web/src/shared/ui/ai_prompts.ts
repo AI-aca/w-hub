@@ -55,14 +55,20 @@ async function fetchOne(kit: AiPromptKit, key: string): Promise<void> {
 async function save(kit: AiPromptKit, restore: boolean): Promise<void> {
   if (D.busy || !D.one) return;
   if (restore && !D.restore) { D.err = "되돌릴 버전을 고르세요."; dlg?.redraw(); return; }
+  // 누른 때의 창 · 지시문. 답을 기다리는 사이 닫고 다른 지시문을 열었으면 그 창을 닫거나 고치지 않는다(쓰던 글이 사라졌다)
+  const mine = dlg, { key, restore: back } = D, name = kit.rows?.find((r) => r.key === key)?.name ?? "", here = () => !!mine && dlg === mine;
+  let saved = false;
   D.busy = true; D.err = ""; dlg?.redraw();
   try {
-    const v = await kit.save(D.key, D.one.current, restore ? { restore: D.restore } : { content: D.text, note: D.note.trim() });
-    toast(restore ? `${D.restore}판으로 되돌렸습니다(${v}판).` : `저장했습니다(${v}판).`, "ok");
-    D.busy = false;
-    dlg?.close();
+    const v = await kit.save(key, D.one.current, restore ? { restore: back } : { content: D.text, note: D.note.trim() });
+    saved = true;
+    toast(`${here() ? "" : `[${name}] `}${restore ? `${back}판으로 되돌렸습니다(${v}판).` : `저장했습니다(${v}판).`}`, "ok");
+    if (here()) { D.busy = false; mine?.close(); }
     await kit.after();
-  } catch (e) { D.err = errMsg(e); } finally { D.busy = false; dlg?.redraw(); }
+  } catch (e) {
+    if (here()) D.err = errMsg(e);
+    else toast(saved ? errMsg(e) : `[${name}] 지시문을 저장하지 못했습니다(${errMsg(e)}). 다시 열어 저장해 주세요.`, "bad", { keep: !saved });
+  } finally { if (here() || !dlg) D.busy = false; dlg?.redraw(); }
 }
 
 function body(kit: AiPromptKit, row: AiPromptRow): TemplateResult {

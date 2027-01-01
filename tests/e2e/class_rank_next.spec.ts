@@ -127,8 +127,9 @@ test("새 학기 반 나누기: 고르기 · 끌어 놓기 · 정원 넘침 빨�
   // 석차 묶음이 둘(가묶음 · 가3반)이라 묶음 차례로 모이고 묶음 칸이 보인다
   expect(await page.locator('table[aria-label="새 학기 반 나누기 명단"] tbody tr').evaluateAll((trs) => trs.map((tr) => [...(tr as HTMLTableRowElement).cells].slice(0, 2).map((c) => c.textContent!.trim()))))
     .toEqual([["가묶음", "1"], ["가묶음", "1"], ["가묶음", "3"], ["가묶음", "4"], ["가3반", "1"], ["가3반", "2"]]);
-  expect((await page.locator('table[aria-label="새 학기 반 나누기 명단"] thead th').allTextContents()).slice(0, 5), "센터는 이름 바로 뒤(요구 1 · 화면_기준.md)").toEqual(["같이 석차 낼 반", "석차", "학생", "센터", "새 학기 반"]);
-  await expect(row(page, 0).locator("td").nth(4).locator("select"), "값 칸도 머리와 같은 차례").toHaveCount(1);
+  expect((await page.locator('table[aria-label="새 학기 반 나누기 명단"] thead th').allTextContents()).slice(0, 6), "학교는 이름 바로 오른쪽(원장님 12-29), 그다음 센터").toEqual(["같이 석차 낼 반", "석차", "학생", "학교", "센터", "새 학기 반"]);
+  await expect(row(page, 0).locator("td").nth(5).locator("select"), "값 칸도 머리와 같은 차례").toHaveCount(1);
+  await expect(page.getByTestId("next-count"), "몇 명 가운데인지").toHaveText("수강생 6명 모두 · 같이 석차 낼 반마다 석차순");
   const btns = await page.locator(".head .hrow button").allTextContents();
   expect(btns.map((t) => t.trim()).filter((t) => /^(임시 저장|새 학기에 넣기)$/.test(t))).toEqual(["임시 저장", "새 학기에 넣기"]);
   await expect(page.getByTestId("next-how")).toHaveText("임시 저장한 반은 [새 학기에 넣기]를 눌러야 다음 학기 명단에 들어갑니다(다음 학기 시작일부터)");

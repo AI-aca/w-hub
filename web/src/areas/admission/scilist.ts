@@ -23,6 +23,7 @@ import { L, label, loadList, regSaved, type Row, sch, shownIn } from "./state";
 import { refPick } from "../../shared/ui/ref_student";
 import { refBlank } from "./work";
 import { lastDay } from "../../shared/core/kst";
+import { copyTurn } from "../../shared/core/copyturn";
 import { essayLink, giftedOpen, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
 import { passWord } from "../../shared/ui/adm_school";
 import { josa } from "../../shared/core/josa";
@@ -167,15 +168,24 @@ export const untilNote = (until: string) => (until ? ` 이 링크는 ${until}까
 export async function copy(text: string, ok: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast(ok, "ok"); } catch { toast("복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.", "bad"); }
 }
-/** 학생 링크 복사 — 합격·링크 표와 자소서·면접 화면 머리(셋째 찾기 시험 A36)가 같이 쓴다 */
-export async function copyLink(r: Pick<Row, "track_id">): Promise<void> {
-  try { const l = await linkOf(r); await copy(l.url, "학생 링크를 복사했습니다." + untilNote(l.until)); } catch (e) { toast(errMsg(e), "bad"); }
+/** 학생 링크 복사 — 합격·링크 표와 자소서·면접 화면 머리(셋째 찾기 시험 A36)가 같이 쓴다. who = 알림에 적을 학생 이름.
+ *  답이 오기 전에 다른 것을 복사했으면 이 답은 버린다: 뒤에 누른 학생의 링크를 앞 학생 것이 덮지 않게(틀298) */
+export async function copyLink(r: Pick<Row, "track_id">, who: string): Promise<void> {
+  const last = copyTurn();
+  try { const l = await linkOf(r); if (last()) await copy(l.url, `${who} 학생 링크를 복사했습니다.` + untilNote(l.until)); } catch (e) { toast(errMsg(e), "bad"); }
+}
+/** [새 링크 만들기]의 답: 그사이 다른 것을 복사했으면 덮지 않고 그렇다고 알린다(앞 링크는 이미 막혀 새 링크를 보내야 하므로 말없이 버리지 않음) */
+export async function copyRenewed(who: string, last: () => boolean, l: { url: string; until: string }): Promise<void> {
+  if (last()) await copy(l.url, `${who} 학생의 새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다.` + untilNote(l.until));
+  else toast(`${who} 학생의 새 링크를 만들었지만, 그사이 다른 것을 복사해 이 링크는 복사하지 않았습니다. 앞 링크는 이제 열리지 않으니 [링크]를 눌러 복사해 보내 주세요.`, "warn");
 }
 export async function copySms(app: App, r: Row): Promise<void> {
+  const last = copyTurn(), ws = app.ws;
   try {
     const l = await linkOf(r, { sms: true });
+    if (!last()) return;
     // 작업공간 B: 머리말은 설정 글(sms_head, 코드에 기관 글자를 적지 않음 — 54번 E-8 ②)
-    await copy(smsText(cn(app, r.center_id), r.name, l.url, l.notice, l.head !== undefined ? { head: l.head } : undefined, app.me.workspaces.find((w) => w.id === app.ws)?.name ?? ""), "문자 글과 링크를 복사했습니다. 카카오톡이나 문자 앱에 붙여넣기 하세요." + untilNote(l.until));
+    await copy(smsText(cn(app, r.center_id), r.name, l.url, l.notice, l.head !== undefined ? { head: l.head } : undefined, app.me.workspaces.find((w) => w.id === ws)?.name ?? ""), `${label(r)} 학생의 문자 글과 링크를 복사했습니다. 카카오톡이나 문자 앱에 붙여넣기 하세요.` + untilNote(l.until));
   } catch (e) { toast(errMsg(e), "bad"); }
 }
 /** 입시 관리 끝내기 결과 알림(서버 links_closed = 막은 학생 링크 수). 같은 학생의 다른 학년도 입시 관리가 남아 있으면 링크는 그대로 열린다(링크는 학생 단위) */
@@ -204,7 +214,7 @@ export function sciCols(app: App): Col<Row>[] {
     { key: "of", label: `${KIND_KO[other(L.kind)]} 최종`, value: otherFinal, cell: (r) => { const v = otherFinal(r); return html`<div style="width:var(--pass-of,88px);margin-inline:auto">${v ? html`<span class=${PASS_CLS[v]}>${passWord(v)}</span>` : nothing}</div>`; } }, // 너비 고정 — 구분을 바꿔 머리 글이 달라져도 칸이 그대로
     ...(ed ? [
       refBlank({ key: "lk", label: "링크 복사", value: () => null, cell: (r: Row) => (noLink(r) ? html``
-        : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>링크</button>`) }),
+        : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r, label(r)); }}>링크</button>`) }),
       refBlank({ key: "sm", label: "문자 글", value: () => null, cell: (r: Row) => (noLink(r) ? html``
         : html`<button class="btn sm" aria-label=${`${label(r)} 문자에 붙일 글 복사`} @click=${(e: Event) => { stop(e); void copySms(app, r); }}>문자</button>`) }),
       { key: "m", label: "고치기", value: () => null, cell: (r: Row) => html`<button class="btn sm" aria-label=${`${label(r)} 지원학교 · 담당 고치기`} @click=${(e: Event) => { stop(e); editDialog(app, r); }}>고치기</button>` },
@@ -313,8 +323,7 @@ export function editDialog(app: App, r: Row): void {
     }, redraw)}>${r.track_status === "active" ? "입시 끝내기(학생이 자소서를 못 열게 됨)" : "다시 관리"}</button>
     ${noLink(r) ? nothing : html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async (send) => {
       if (!await ask("새 링크 만들기", "새 링크를 만들면 지금까지 보낸 링크는 바로 막힙니다. 새 링크는 복사되니 학생에게 다시 보내 주세요.", "새 링크 만들기")) return;
-      const l = await send(() => linkOf(r, { renew: true }));
-      await copy(l.url, "새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다." + untilNote(l.until));
+      await copyRenewed(label(r), copyTurn(), await send(() => linkOf(r, { renew: true })));
     }, redraw)}>새 링크 만들기</button>`}` : nothing}
     <div class="sp"></div>
     <button class="btn" @click=${cancel}>닫기</button>

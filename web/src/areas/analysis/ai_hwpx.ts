@@ -110,8 +110,8 @@ export async function downloadHwpx(app: App): Promise<void> {
   if (E.pend > 0) { toast("문항 저장이 아직 끝나지 않았습니다. 저장된 뒤 다시 눌러 주세요.", "bad"); return; }
   E.busy = true; app.redraw();
   try {
-    const name = `${schoolOf()?.name ?? ""} ${A.grade}학년 ${A.sem}학기 ${A.period} ${A.subject}`.trim();
-    await build(rows, await figureBlocks(saved), { year: A.year, name, english: layoutOf() === "english", tags: HX.tags });
+    const name = `${schoolOf()?.name ?? ""} ${A.grade}학년 ${A.sem}학기 ${A.period} ${A.subject}`.trim(), o = { year: A.year, name, english: layoutOf() === "english", tags: HX.tags }; // 누른 때의 시험(그림을 받는 사이 다른 시험으로 옮긴다)
+    await build(rows, await figureBlocks(saved), o);
   } catch (e) { toast(`한글 파일을 만들지 못했습니다: ${errMsg(e)}`, "bad"); } finally { E.busy = false; app.redraw(); }
 }
 
