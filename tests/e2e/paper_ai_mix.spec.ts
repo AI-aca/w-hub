@@ -32,10 +32,11 @@ async function hold(page: Page, action: string, when: (b: J) => boolean = () => 
   return h;
 }
 const held = (h: { n: number }) => expect.poll(() => h.n, "답을 붙잡음").toBe(1);
-/** 창이 열린 채 다른 시험의 주소로: 묻는 창에서 [옮기기] */
-async function leaveTo(page: Page, e: string): Promise<void> {
-  await page.evaluate((x) => { location.hash = x; }, url(e).slice(1));
-  await page.getByRole("button", { name: "옮기기", exact: true }).click(); await expect(card(page).first()).toContainText(e.replace("-", "학기 "));
+/** 저장을 기다리는 창을 닫고(묻는 창에서 [닫기]) 다른 시험을 누른다 */
+async function leaveTo(page: Page, name: string, e: string): Promise<void> {
+  await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 저장은 끝까지 됩니다.")).toBeVisible();
+  await page.getByRole("button", { name: "닫기", exact: true }).last().click(); await expect(page.getByRole("dialog", { name })).toHaveCount(0);
+  await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: new RegExp(e.replace("-", "학기 ")) }).click(); await expect(card(page).first()).toContainText(e.replace("-", "학기 "));
 }
 /** 멈춘 분석 하나 · 그 분석의 읽은 쪽 하나 */
 const put = (e: string, status: string, meta: J | null = null) => sql(`insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, meta_check) values ('weiz', ${S.sch}, ${year}, '수학', 1, ${e[0]}, '${e.slice(2)}', '{}'::jsonb, '${status}', ${meta ? `'${JSON.stringify(meta)}'::jsonb` : "null"})`);
@@ -48,7 +49,7 @@ function png(w: number, h: number): Buffer {
   const crc = (b: Buffer) => { let c = ~0; for (const x of b) { c ^= x; for (let i = 0; i < 8; i++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0); } const o = Buffer.alloc(4); o.writeUInt32BE(~c >>> 0); return o; };
   const part = (t: string, d: Buffer) => { const n = Buffer.alloc(4), b = Buffer.concat([Buffer.from(t), d]); n.writeUInt32BE(d.length); return Buffer.concat([n, b, crc(b)]); };
   const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head.set([8, 0, 0, 0, 0], 8);
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part("IHDR", head), part("IDAT", deflateSync(Buffer.alloc((w + 1) * h, 255))), part("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part("IHDR", head), part("IDAT", deflateSync(Buffer.concat(Array.from({ length: h }, () => Buffer.concat([Buffer.alloc(1), Buffer.alloc(w, 255)]))))), part("IEND", Buffer.alloc(0))]);
 }
 /** JPEG 의 가로 · 세로(SOF 표지) → 누운 그림인가. JPEG 가 아니면 null */
 function wide(b: Buffer): boolean | null {
@@ -126,7 +127,7 @@ test("시험 정보를 고쳐 다시 비교하는 답이 늦은 사이 다른 �
   await openAs(page, OWNER, url("1-중간"), 30_000); await edit.click(); await school.fill("가상갑중 고침");
   const h = await hold(page, "anaAiGet", (b) => b.with_text === true);
   await dlg.getByRole("button", { name: "고친 정보로 다시 비교" }).click(); await held(h);
-  await leaveTo(page, "1-기말"); await edit.click(); await expect(school).toHaveValue("가상을중");
+  await leaveTo(page, "시험 정보가 다릅니다", "1-기말"); await edit.click(); await expect(school).toHaveValue("가상을중");
   const edited = async (e: string) => { const p = (await call("anaAiGet", { run_id: (await openRun(e))!.id, with_text: true })).pages[0]; return (p.transcript_edit?.detected_meta?.school?.text ?? "") as string; };
   h.go(); await expect.poll(() => edited("1-중간"), "앞 시험의 원문에 적힌 학교").toBe("가상갑중 고침"); await page.waitForTimeout(800);
   await expect(school, "옮긴 시험의 창과 적던 값").toHaveValue("가상을중"); expect(await edited("1-기말")).toBe("");
@@ -152,8 +153,7 @@ test("원문 고치기: 다른 분이 먼저 고쳤다는 답이 늦은 사이 �
   let free = () => {}; const gate = new Promise<void>((ok) => { free = ok; }), h = { n: 0 };
   await page.route(API, async (r) => { if ((r.request().postDataJSON() as J)?.action !== "anaAiPageEdit" || h.n) return r.fallback(); const res = await r.fetch(); h.n++; await gate; return r.fulfill({ response: res }); });
   await page.getByRole("button", { name: "이 쪽 원문 저장" }).click(); await held(h);
-  await page.evaluate((x) => { location.hash = x; }, url("1-기말").slice(1));
-  await page.getByRole("button", { name: "옮기기", exact: true }).click(); await expect(card(page).first()).toContainText("1학기 기말");
+  await leaveTo(page, "시험지 원문 보기·고치기", "1-기말");
   free(); await page.getByRole("button", { name: "내 것으로 바꾸기" }).click(); await page.waitForTimeout(1000);
   expect((await shown("1-기말")).t, "옮긴 시험의 원문").toBe("기말 원문"); await expect.poll(async () => (await shown("1-중간")).t).toBe("내가 고친 중간");
 });
