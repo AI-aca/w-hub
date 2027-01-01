@@ -89,7 +89,7 @@ test("앞 학기에만 맡은 선생님: 뒤 학기 시간표 · 주간 기록�
   await expect(why(page)).toBeVisible();
   for (const n of [/회차 추가/, /휴강 추가/, /칸 고치기$/, /날짜·시간 고치기$/]) await expect(page.getByRole("button", { name: n })).toHaveCount(0);
   await goto(page, url(S.t2, `week/item/${S.ga}/${S.sub}/review`));
-  const box = page.getByLabel("가상학생하나 복습 1차 점수");
+  const box = page.getByLabel("가상학생하나 복습 1회 점수");
   await expect(box).toBeDisabled(long);
   await expect(why(page)).toHaveText("이 학기 시간표에 맡은 칸이 없어 주간 기록을 고칠 수 없습니다. 실전특강 관리 선생님께 요청하세요.");
   await expect(page.getByText("쓰는 대로 저장됩니다"), "고칠 수 없는 화면").toHaveCount(0);
