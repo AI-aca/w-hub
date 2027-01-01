@@ -74,3 +74,22 @@ test("커트라인: 첫 줄을 아래로 옮기는 답을 기다리는 사이 �
   await expect(p.locator("#toasts")).toContainText("2칸을 붙여넣어 저장했습니다", LOAD);
   expect((await cuts(rq)).slice(0, 2)).toEqual([[was[1][0], null, null], [was[0][0], 21, 11]]);
 });
+
+for (const [what, action, btn, no, want, all] of [["삭제하는", "mockItemDelete", "수학 1번 문항 삭제", 2, "2:75 3:10 4:10 5:10"], ["아래로 옮기는", "mockItemMove", "수학 1번 아래로", 2, "2:75 1:10 3:10 4:10 5:10"],
+  ["아래로 옮기는", "mockItemMove", "수학 1번 아래로", 1, "2:10 1:75 3:10 4:10 5:10"], ["아래로 옮기는", "mockItemMove", "수학 1번 아래로", 1, "2:10 1:75 3:10 4:10 5:10", "75"]] as const) {
+  test(`1번을 ${what} 답을 기다리는 사이 ${no}번 배점을 ${all ? "다 치고 그대로 떠나도" : "치고 있으면"}, 줄이 바뀐 뒤에도 친 값은 ${no}번에`, async ({ page: p, request: rq }) => {
+    const h = await holdBack(p, action), at = () => p.evaluate(() => [document.activeElement?.getAttribute("aria-label"), (document.activeElement as HTMLInputElement).value]);
+    await p.getByRole("button", { name: btn, exact: true }).click(); await h.got;
+    await max(p, no).focus(); await p.keyboard.press("ControlOrMeta+a"); await p.keyboard.type(all ?? "7"); h.open();
+    await expect.poll(() => p.locator("input[aria-label$='번 배점'][aria-label^='수학']").first().getAttribute("aria-label"), LOAD).toBe("수학 2번 배점");
+    await p.waitForTimeout(300); expect.soft(await at(), "치던 칸 · 친 글 그대로").toEqual([`수학 ${no}번 배점`, all ?? "7"]);
+    if (!all) await p.keyboard.type("5"); await p.keyboard.press("Tab");
+    await expect.poll(async () => (await maxes(rq)).includes("75"), LOAD).toBe(true); expect(await maxes(rq)).toBe(want);
+  });
+}
+
+test("[아래로]를 눌러 줄이 옮겨 간 뒤에도 커서는 그 줄의 [아래로]에", async ({ page: p }) => {
+  const b = p.getByRole("button", { name: "수학 1번 아래로", exact: true }), first = () => p.locator("input[aria-label$='번 배점'][aria-label^='수학']").evaluateAll((a) => a.map((x) => x.getAttribute("aria-label")!.replace(/\D/g, "")).join(""));
+  await b.focus(); await p.keyboard.press("Enter"); await expect.poll(first, LOAD).toBe("21345");
+  await expect(b).toBeFocused(); await p.keyboard.press("Enter"); await expect.poll(first, LOAD).toBe("23145");
+});
