@@ -89,8 +89,7 @@ export function sessionsMain(app: App): TemplateResult {
     <div class="card"><div class="ch"><h3>응시 화면 주소</h3><span class="note">시험 보는 PC 에서 이 주소를 열어 두세요. 학생은 입장 코드와 이름을 넣고 들어갑니다.</span></div>
       <div class="cb diag-row"><code class="diag-url" data-testid="diag-exam-url">${examUrl()}</code>
         <button class="btn sm" @click=${() => void navigator.clipboard?.writeText(examUrl()).then(() => toast("주소를 복사했습니다.", "ok"), () => toast("복사하지 못했습니다. 주소를 직접 골라 복사하세요.", "bad"))}>주소 복사</button></div></div>
-    ${cutLine({ total: C.total, n: rows.length, busy: C.more, testid: "diag-sess-more", narrow: "더 오래된 코드도 그대로 남아 있습니다.", more: () => { C.want = rows.length + STEP; C.more = true; app.redraw(); void load(app); } })}
-    <div class="card"><div class="cb flush" data-testid="diag-sessions">${table(rows, cols, TS, { redraw: app.redraw, narrow: ["name", "st", "resume", "close", "revoke"],
+    <div class="card">${cutLine({ total: C.total, n: rows.length, busy: C.more, testid: "diag-sess-more", narrow: "더 오래된 코드도 그대로 남아 있습니다.", more: () => { C.want = rows.length + STEP; C.more = true; app.redraw(); void load(app); } })}<div class="cb flush" data-testid="diag-sessions">${table(rows, cols, TS, { redraw: app.redraw, narrow: ["name", "st", "resume", "close", "revoke"],
       empty: "아직 발급한 입장 코드가 없습니다. 머리의 ‘+ 입장 코드 발급’을 누르세요." })}</div></div>
   </div>`);
 }

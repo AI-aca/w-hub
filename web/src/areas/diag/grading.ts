@@ -83,8 +83,7 @@ export function gradingMain(app: App): TemplateResult {
   ];
   return withHead(hd, html`<div class="content diag">
     ${C.aiOff ? html`<div class="callout al-in" role="status" data-testid="diag-ai-off">${C.aiOff}</div>` : nothing}
-    ${cutLine({ total: C.total, n: rows.length, busy: C.more, testid: "diag-grade-more", narrow: "더 오래된 응시는 시험지나 응시 연도를 골라 보세요.", more: () => { C.want = rows.length + STEP; C.more = true; app.redraw(); void load(app); } })}
-    <div class="card"><div class="cb flush" data-testid="diag-grading">${table(rows, cols, TS, { redraw: app.redraw, narrow: ["name", "score", "gs", "go"],
+    <div class="card">${cutLine({ total: C.total, n: rows.length, busy: C.more, testid: "diag-grade-more", narrow: "더 오래된 응시는 시험지나 응시 연도를 골라 보세요.", more: () => { C.want = rows.length + STEP; C.more = true; app.redraw(); void load(app); } })}<div class="cb flush" data-testid="diag-grading">${table(rows, cols, TS, { redraw: app.redraw, narrow: ["name", "score", "gs", "go"],
       empty: C.years.length ? "고른 조건에 맞는 응시가 없습니다. ‘최근 1개월만’을 끄거나 연도를 바꿔 보세요." : "채점할 응시가 없습니다." })}</div></div>
     <p class="note">[채점하기]를 누르면 문항별 답과 점수를 보고 고칠 수 있습니다. 점수가 빈 문항이 없어야 [확정]할 수 있습니다.</p>
   </div>`);

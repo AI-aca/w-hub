@@ -36,11 +36,11 @@ export const pickFirst = (what: string, app: App): TemplateResult => !S.papers ?
     : html`아직 시험지가 없습니다. 시험지를 만들면 여기서 고릅니다(문제은행 권한).`
   : html`시험지를 고르면 여기에 ${what} 화면이 나옵니다.${paperLinks()}`}</div></div></div>`;
 
-/** 긴 목록이 잘렸을 때 한 줄(채점 관리 · 응시 관리). 서버 lib/diag_more.ts 와 같은 수: 500건씩, 5,000건까지 */
+/** 긴 목록이 잘렸을 때 표 카드의 머리 한 줄(채점 관리 · 응시 관리). 서버 lib/diag_more.ts 와 같은 수: 500건씩, 5,000건까지 */
 export const STEP = 500, MAX_ROWS = 5000;
 export const cutLine = (o: { total: number; n: number; busy: boolean; testid: string; narrow: string; more: () => void }): TemplateResult | typeof nothing => o.total <= o.n ? nothing
-  : html`<div class="diag-row" role="status" data-testid=${o.testid}><span class="note">${o.total.toLocaleString()}건 가운데 최근 ${o.n.toLocaleString()}건만 보입니다. 칸 머리를 눌러 늘어놓는 것도 보이는 줄 안에서만 됩니다.${o.n >= MAX_ROWS ? ` ${o.narrow}` : ""}</span>
-    ${o.n >= MAX_ROWS ? nothing : html`<button class="btn sm" ?disabled=${o.busy} @click=${o.more}>${o.busy ? "불러오는 중…" : "더 불러오기"}</button>`}</div>`;
+  : html`<div class="ch"><div class="diag-row" role="status" data-testid=${o.testid}><span class="note">${o.total.toLocaleString()}건 가운데 최근 ${o.n.toLocaleString()}건만 보입니다. 칸 머리를 눌러 늘어놓는 것도 보이는 줄 안에서만 됩니다.${o.n >= MAX_ROWS ? ` ${o.narrow}` : ""}</span>
+    ${o.n >= MAX_ROWS ? nothing : html`<button class="btn sm" ?disabled=${o.busy} @click=${o.more}>${o.busy ? "불러오는 중…" : "더 불러오기"}</button>`}</div></div>`;
 
 /** 고른 시험지 이름 칩 */
 export const paperChip = (): TemplateResult | typeof nothing => {
