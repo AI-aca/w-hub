@@ -194,6 +194,22 @@ test("다른 과정의 이미 시작한 학기: 적용하면 수강 등록이 �
   await expect(out.locator(".chip")).toHaveText(NAMES.filter((_, i) => i !== 1));
   await expect(dlg(page).getByTestId("next-drop")).toHaveCount(0);
   await shot(page, 8, "적용창_바뀌는학생");
+  // 창을 연 뒤 다른 분이 예정을 바꾸면 적용하지 않고 새 미리 보기(할 일 65번의 같은 꼴) — 다시 되돌려 놓으면 또 묻고, 그대로면 적용된다
+  const other = async (class_id: number | null) => { const b = await call(request, "classBoard", { term_id: S.t1, view: "next", next_term_id: S.t3 }); await call(request, "nextPlace", { term_id: S.t1, next_term_id: S.t3, from: b.from, rows: [{ student_id: S.ids[2], class_id }] }); };
+  const stale = dlg(page).getByTestId("next-stale"), go = dlg(page).getByRole("button", { name: "적용", exact: true });
+  await expect(stale).toHaveCount(0);
+  await other(S.kx);
+  await go.click();
+  await expect(stale).toHaveText("미리 본 뒤에 반 예정이나 지금 반이 달라져 적용하지 않았습니다. 아래는 지금 값으로 다시 만든 미리 보기입니다. 확인하고 다시 적용하세요.", LOAD);
+  await expect(stale).toBeInViewport();
+  await expect(dlg(page).getByTestId("next-sum")).toContainText("새로 등록 2명");
+  await expect(dlg(page).getByRole("table", { name: "적용하면 바뀌는 것" }).locator("tbody tr")).toHaveCount(2);
+  expect((await call(request, "rosterList", { course_id: S.c2 })).rows, "아무도 들어가지 않음").toHaveLength(0);
+  await shot(page, 10, "적용창_그사이바뀜"); await shot(page, 10, "적용창_그사이바뀜", 1280);
+  await other(null);
+  await go.click();
+  await expect(dlg(page).getByTestId("next-sum")).toContainText("새로 등록 1명", LOAD);
+  expect((await call(request, "rosterList", { course_id: S.c2 })).rows).toHaveLength(0);
   await dlg(page).getByRole("button", { name: "적용", exact: true }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
   await expect(page.locator("#toasts")).toContainText("새로 등록 1명 · 반 바꿈 0명 · 휴회 0명)");
