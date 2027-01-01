@@ -76,9 +76,9 @@ async function save(app: App): Promise<void> {
   const to = { ws: C.ws, year: C.year, school: C.school }; // 누른 때의 작업공간 · 학년도 · 학교
   const g = C.data!.groups.find((x) => x.school_name === C.school);
   const qs = C.qs.map((q) => q.trim()).filter(Boolean);
-  // 빠진 질문은 저장하면 삭제된다 — 수와 함께 묻고, 지운 글은 관리 › 변경 기록에 남긴다(지우기 훑기 12-23)
+  // 빠진 질문은 저장하면 삭제된다 — 수와 함께 묻고, 지운 글은 관리 › 바뀐 내역에 남긴다(지우기 훑기 12-23)
   const gone = (g?.questions ?? []).filter((q) => !qs.includes(q)).length;
-  if (gone && !await ask("질문 삭제", `저장하면 이 학교 공통면접질문 ${gone}개가 삭제됩니다(고친 질문은 고치기 전 글이 삭제됨). 삭제한 질문 글은 관리 › 변경 기록에 남습니다. 저장할까요?`, "저장")) return;
+  if (gone && !await ask("질문 삭제", `저장하면 이 학교 공통면접질문 ${gone}개가 삭제됩니다(고친 질문은 고치기 전 글이 삭제됨). 삭제한 질문 글은 관리 › 바뀐 내역에 남습니다. 저장할까요?`, "저장")) return;
   const here = () => `${C.ws}|${C.year}|${C.school}`, at = `${to.ws}|${to.year}|${to.school}`, now = () => JSON.stringify([C.qs, C.ex]), sent = now();
   if (here() !== at) return; // 묻는 사이 옮김
   C.busy = true; clearMsg(); app.redraw();

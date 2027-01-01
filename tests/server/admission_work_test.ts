@@ -222,7 +222,7 @@ Deno.test({ name: "⑦ 끈 학생: 자소서·예상질문 저장·잠금·첨�
 }});
 
 // PR #150 검수 높음 1(확인)·낮음 1·낮음 3
-Deno.test({ name: "⑧ 첫 화면 '진단 전 입시 학생' = 생기부 파일을 올렸는데 진단이 없는 학생만 · 옛 구분 값 sci = 입시 관리 ∪ 생기부 진단만 · 한 명 등록도 구분을 고름", ...opts, fn: async () => {
+Deno.test({ name: "⑧ 첫 화면 '생기부 · 진단할 학생' = 생기부 파일을 올렸는데 진단이 없는 학생만 · 옛 구분 값 sci = 입시 관리 ∪ 생기부 진단만 · 한 명 등록도 구분을 고름", ...opts, fn: async () => {
   const home = async () => ((ok200(await call({ action: "homeData", token: T.ad, ws: "weiz" })).todos as J[]).find((x) => x.key === "admission")?.total ?? 0) as number;
   // 최종 결과가 정해진 학생은 할 일이 아님(총괄 결정 12-25) — 학생마다 가장 큰 학년도 줄로, lib(resultDone)를 쓰지 않고 여기서 따로 센다.
   //   CI 는 입시 시험 여러 파일을 한 DB 에서 이어 돌려 앞 파일이 남긴 '결과가 정해진 학생'도 있다
