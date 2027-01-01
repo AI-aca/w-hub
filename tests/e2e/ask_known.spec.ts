@@ -40,7 +40,7 @@ async function answer(id: string, r: unknown): Promise<void> {
 }
 /** 서버 코드가 되묻는 답을 그대로 읽어 만든다: 그 자리에서 need_ack 이 빠지면 진다 */
 function asks(file: string, kind: string): Body {
-  const rows = read(`supabase/functions/api/areas/${file}`).split("\n").filter((x) => new RegExp(`return .*[{,] need_ack: true, ([a-z]+: [a-z]+, )?${kind}[:,]`).test(x));
+  const rows = read(`supabase/functions/api/areas/${file}`).split("\n").filter((x) => new RegExp(`return .*[{,] need_ack: true, ([a-z]+: [a-z]+, )?${kind}[:,}\\s]`).test(x));
   expect(rows.length, `${file}: 쓰지 않고 되묻는 답(need_ack · ${kind}) 자리 수`).toBe(1);
   return { ok: true, need_ack: true, [kind]: [{}] };
 }
@@ -67,6 +67,8 @@ const PLACES: Place[] = [
   // 학급을 고쳐 다시 넣음: 답을 못 받은 앞 기록과 이름만 같으면 같은 학생인지 묻는다
   { what: "진단 점수 직접 넣기(같은 학생)", act: "diagManualSave", file: "diag/manual.ts", kind: "ask_same", first: put("k1", "가상 A"), again: put("k2", "가상 B", ["k1"]), sure: { ...put("k2", "가상 B", ["k1"]), same_student: true }, quiet: true },
   { what: "진단 점수 직접 넣기(다른 학생)", act: "diagManualSave", file: "diag/manual.ts", kind: "ask_same", first: put("k1", "가상 A"), again: put("k2", "가상 B", ["k1"]), sure: put("k3", "가상 B"), quiet: true },
+  // 앞 저장이 들어가지 않은 것을 서버가 열쇠로 본 뒤에, 같은 이름 · 응시일 · 총점의 다른 기록이 있는지 묻는다
+  { what: "진단 점수 직접 넣기(같은 기록이 이미 있음)", act: "diagManualSave", file: "diag/manual.ts", kind: "ask_dup", first: { ...put("k1", "가상 A"), dup_ok: false }, sure: { ...put("k1", "가상 A"), dup_ok: true }, quiet: true },
   { what: "진단 학급 목록(평균이 이미 있음)", act: "diagClassesSave", file: "bank/classes.ts", kind: "avg_ask", first: { ...cls, avg_seen: "" }, sure: { ...cls, avg_seen: "가상" }, of: () => ["grade"] },
 ];
 test.beforeEach(() => { boxes = []; });
