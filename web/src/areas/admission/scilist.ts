@@ -27,6 +27,7 @@ import { essayLink, giftedOpen, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KE
 import { passWord } from "../../shared/ui/adm_school";
 import { josa } from "../../shared/core/josa";
 import { failHandled } from "../../shared/ui/net";
+import { saidAs } from "../../shared/ui/net_lost";
 
 type PassKey = typeof PASS_KEYS[number];
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
@@ -108,7 +109,7 @@ async function send(app: App, r: Row, k: PassKey, v: string, chosenVer: number |
       // 동시 수정(서버 ver 검사 409): 남의 값을 덮어쓰지 않는다 — 최신 값을 다시 불러와 보이고, 확인한 뒤 다시 고르게 한다
       PS.err = `다른 분이 먼저 ${label(r)} 학생의 결과를 바꿨습니다. 최신 값을 다시 불러왔으니 확인한 뒤 다시 골라 주세요.`;
       PS.retry = null; // 앞서 실패한 다른 칸의 다시 보내기 단추도 남기지 않는다(새 값을 본 뒤 다시 고르게)
-      toast(PS.err, "bad");
+      toast(saidAs(PS.err, { why: errMsg(e), of: ["track_id", "key"] }), "bad");
     } else {
       PS.err = `지원 결과 저장 실패: ${errMsg(e)}`;
       toast(PS.err, "bad");
