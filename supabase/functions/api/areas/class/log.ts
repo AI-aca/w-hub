@@ -22,6 +22,7 @@ import { holdEnroll } from "../../lib/class_follow.ts";
 import { LATER, type ULog, undoWhy } from "../../lib/class_undo.ts";
 import { cellWay, lockCell, mockInfo } from "../weekly/actions.ts";
 import { cellVal, type Field, lockStudents, logRecords, putRecord } from "../../lib/weekly_cell.ts";
+import { marksOn, putMark } from "../../lib/week_test.ts";
 import { rosterWrite } from "./roster.ts";
 import { currWrite } from "./plan.ts";
 
@@ -54,6 +55,9 @@ function validAt(s: string): boolean {
 const COLS = (tx: Tx) => tx`l.id::int as id, l.course_id::int as course_id, l.term_id::int as term_id, l.target, l.kind, l.field,
   l.session_id::int as session_id, l.class_id::int as class_id, l.subject_id::int as subject_id, l.student_id::text as student_id, l.ref_id::int as ref_id,
   l.before, l.after, l.row_new, l.email, ${LATER(tx)} as later`;
+
+/** 이 학기는 날짜 붙은 복습 점수를 '테스트' 칸으로 보는가(복습 테스트로도 세는 학기) */
+const revOf = (tx: Tx) => async (course_id: number, term_id: number): Promise<boolean> => (await cellWay(tx, { course_id, term_id }, "test")).rev;
 
 /** 진도 주차 줄의 갈래(수학 · 과학): 이름이 같은 주차 둘이 한 줄로 읽히지 않게 이름 앞에 붙인다. 이름 바꿈 줄에는 갈래가 없어 지금 주차에서, 지운 주차면 그 삭제 줄에서 */
 const WEEK_CAT = (tx: Tx) => tx`case when l.target = 'week' then coalesce(l.after->>'category', l.before->>'category', (select w.category from class.weeks w where w.id = l.ref_id),
@@ -121,7 +125,7 @@ export default [
       const page = events.slice(0, limit);
       const more = events.length > limit;
       // can_undo = 되돌리기(classUndo)와 같은 판정 하나(lib/class_undo.ts undoWhy — 검수 중간-2). 열람이면 영역 편집 권한이 없어 모두 false
-      const why = await undoWhy(tx, ws, me, page.filter((r) => r.src === "c") as unknown as ULog[]);
+      const why = await undoWhy(tx, ws, me, page.filter((r) => r.src === "c") as unknown as ULog[], revOf(tx));
       const out: Record<string, unknown>[] = [];
       const tags = page.some((r) => r.sname != null) ? await sameNames(tx, cid) : {}; // 같은 이름의 구별 글은 화면 표와 같게
       for (const r of page) {
@@ -163,7 +167,7 @@ export default [
       const id = numIn(body.log_id, "기록 번호");
       if (!(await changeLogReady(tx))) fail("바뀐 내역 저장을 아직 쓸 수 없어 되돌릴 수 없습니다.", 503, "not_ready");
       const read = async () => (await tx`select ${COLS(tx)} from class.change_log l where l.id = ${id} and l.workspace_id = ${ws}`)[0] as unknown as (ULog & { row_new: boolean }) | undefined;
-      const judge = async (l: ULog) => { const w = (await undoWhy(tx, ws, me, [l])).get(l.id); if (w) fail(w.msg, w.status, w.code); };
+      const judge = async (l: ULog) => { const w = (await undoWhy(tx, ws, me, [l], revOf(tx))).get(l.id); if (w) fail(w.msg, w.status, w.code); };
       let L0 = await read();
       if (!L0) fail("없는 기록입니다.", 404, "not_found");
       if (L0!.target === "record") { await holdEnroll(tx, L0!.course_id, [String(L0!.student_id)]); L0 = await read(); } // 그사이 반이 옮겨져 기록이 새 칸으로 갔으면 그 칸으로
@@ -184,7 +188,13 @@ export default [
       if (L.target === "record") {
         const c = await cellOf(tx, ws, L.session_id, L.class_id);
         const [row] = await tx`select ${tx(f)} as v, act_g from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${L.student_id}`;
-        const { five } = await cellWay(tx, c, f as Field), now = cellVal(f as Field, row, five);
+        const { five, rev } = await cellWay(tx, c, f as Field), now = cellVal(f as Field, row, five);
+        const mk = rev ? (await marksOn(tx, c, String(L.student_id), true)).get(String(L.student_id)) : undefined;
+        if (mk) { // 그 칸이 날짜 붙은 복습 점수면 되돌릴 때도 그 점수를
+          const v = (L.before == null ? null : Number(L.before)), ver = await putMark(tx, ws, me.email, c, mk, v, true);
+          const [lid] = await logRecords(tx, ws, me.email, c, "undo", [{ student_id: String(L.student_id), field: f as Field, before: mk.score, after: v, row_new: false }]);
+          return { ok: true, target: "record", field: f, value: v, ver, log_id: lid ?? null };
+        }
         const put = await putRecord(tx, c, String(L.student_id), f as Field, L.before, me.email, await mockInfo(tx, c), five);
         if (L.row_new) { // 이 기록이 만든 줄: 되돌려 모든 칸이 비면 줄을 지운다(저장 전과 같게). 남이 다른 칸에 쓴 값이 있으면 줄은 남음
           await tx`delete from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${L.student_id}

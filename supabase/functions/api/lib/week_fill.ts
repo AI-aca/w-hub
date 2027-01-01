@@ -26,11 +26,11 @@ async function scoredIn(tx: Tx, sessionId: number, pick: Pick): Promise<{ name: 
   return { name: String(r.name), rev: rv.length ? ` 이 회차에 복습 테스트 점수가 들어 있습니다(${rv.map((x) => `${x.name} ${x.no}회 ${x.n}명`).join(", ")}). 주간 기록의 복습 테스트에서 그 점수를 비우세요.` : "" };
 }
 
-interface Mark { student: string; subject: number; no: number; state: string; score: number | null; name: string }
+interface Mark { student: string; subject: number; class_id: number | null; no: number; state: string; score: number | null; name: string }
 /** 이 회차의 복습 테스트 칸 가운데 전에 '미응시' · '빼기'로 둔 것(줄을 잠근다). 화면은 이제 점수 칸 하나라 점수 없이 표시만 남은 칸은 빈칸으로 보인다 —
  *  그래서 막을 때 누구의 칸인지 적고, 비우는 길(reviewUnmark)을 따로 둔다. who = 화면에 보인 그대로 되돌려 받아, 그사이 달라졌는지 본다 */
 export async function markedIn(tx: Tx, sessionId: number, pick: Pick = {}): Promise<{ rows: Mark[]; kids: number; scores: number; who: string } | null> {
-  const rows = await tx`select v.student_id::text as student, v.subject_id::int as subject, v.no::int as no, v.state, v.score::float as score, s.name || case when s.name_no > 0 then s.name_no::text else '' end as name
+  const rows = await tx`select v.student_id::text as student, v.subject_id::int as subject, v.class_id::int as class_id, v.no::int as no, v.state, v.score::float as score, s.name || case when s.name_no > 0 then s.name_no::text else '' end as name
     from class.review_scores v join people.students s on s.id = v.student_id
     where v.session_id = ${sessionId} and v.state <> '응시' ${pick.only != null ? tx`and v.class_id = ${pick.only}` : tx``} ${pick.except ? tx`and not (coalesce(v.class_id, 0) = any(${pick.except}))` : tx``}
     order by s.name, s.name_no, v.student_id, v.subject_id, v.no for update of v` as unknown as Mark[];
