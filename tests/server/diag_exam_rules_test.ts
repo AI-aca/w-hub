@@ -217,6 +217,7 @@ Deno.test("응시 불러오기 응답: 비밀 칸 0 · 자기 답은 response �
   const s = submitReply(at(38));
   deepStrictEqual(s, { ok: true, submitted_at: at(38).toISOString() });
   deepStrictEqual(Object.keys(s).sort(), ["ok", "submitted_at"]);
+  deepStrictEqual(submitReply(at(38), [], true), { ok: true, submitted_at: at(38).toISOString(), again: true });
 });
 
 Deno.test("한 번 흐름: 코드 발급 → 4번 틀림 → 맞는 코드로 시작 → 듣기 상한 → 제출(초과 표시) → 같은 세션·코드로 다시 못 들어옴", async () => {

@@ -13,7 +13,7 @@ import { stuButtons, stuJob, stuWho } from "./stupaper";
 import { refused, type SaveSt } from "../../shared/ui/save_state";
 import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs, statusOf } from "./essayschools";
 import { type Left, leftOf } from "./essayleft";
-import { retryable, stuFail } from "./stufail";
+import { retryable, saveDone, saveFailed, stuFail } from "./stufail";
 import "./essay.css";
 import { kstDay } from "../../shared/core/kst";
 
@@ -189,11 +189,11 @@ export async function save(): Promise<void> {
     if (!r) return;
     P.just = { ...P.just, ...putOf(body.items) }; dropSent(P.texts, sent);
     if (r.saved && r.last) P.base = r.last; // 저장하는 동안 더 쓴 글은 방금 저장한 판을 보고 쓴 것
-    P.st = "saved";
+    P.st = "saved"; saveDone("essay");
     // 저장하는 동안 더 쓴 글이 남았으면(보낸 그대로인 칸만 비우므로 남은 것 = 그사이 쓴 글) 그 글까지 저장된 것으로 읽히지 않게
     toast(Object.keys(P.texts).length ? "저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다." : "전체 문항의 저장이 성공적으로 완료되었습니다.", Object.keys(P.texts).length ? "warn" : "ok");
     await load();
-  } catch (e) { noteLost(e, body.items); P.st = "failed"; P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
+  } catch (e) { noteLost(e, body.items); P.st = "failed"; P.stMsg = lockMsg(e); saveFailed("essay", P.stMsg); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }
 
 /** 모든 문항을 최종본으로 제출하기(원본 #btn-submit-ps-final) */
@@ -216,10 +216,10 @@ export async function submit(): Promise<void> {
     const r = await send("stuEssaySubmit", body, `${OVERWRITE} (저장한 뒤 바로 최종 제출합니다)`, "그래도 저장·제출");
     if (!r) return;
     P.just = { ...P.just, ...putOf(body.items) }; for (const i of items()) delete P.texts[i.key];
-    P.st = "saved";
+    P.st = "saved"; saveDone("essay", "submit");
     toast(`${r.saved ? `제출 전에 고친 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}${two ? `성공적으로 최종 제출 처리되어 ${sch} 자소서가 잠겼습니다. 다른 학교 자소서는 계속 쓸 수 있습니다.` : "성공적으로 최종 제출 처리되어 자소서 쓰는 칸이 잠겼습니다."}`, "ok");
     await load(); void loadHome();
-  } catch (e) { noteLost(e, body.items); P.st = refused(e) && !ch.length ? "" : "failed"; /* 고친 글 없이 제출만 막혔으면 저장할 것이 없음 */ P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
+  } catch (e) { noteLost(e, body.items); P.st = refused(e) && !ch.length ? "" : "failed"; /* 고친 글 없이 제출만 막혔으면 저장할 것이 없음 */ P.stMsg = lockMsg(e); saveFailed("submit", P.stMsg); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }
 
 const cnt = (pr: Home["progress"] | undefined) => (pr ? html`<span class="ps-cnt">${pr.written.toLocaleString()} / ${pr.limit.toLocaleString()}자</span>` : html`<span class="note">정보없음</span>`);
@@ -232,7 +232,7 @@ export async function saveMemo(): Promise<void> {
   if (P.memo === null) return;
   const sent = P.memo;
   P.busy = "memo"; redraw();
-  try { await sapi("stuMemoSave", { memo: sent }); if (P.memo === sent) P.memo = null; toast(P.memo === null ? "메모를 저장했습니다." : "메모를 저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다.", P.memo === null ? "ok" : "warn"); await load(); } catch (e) { toast(`저장 실패: ${errMsg(e)}`, "bad"); } finally { P.busy = ""; redraw(); }
+  try { await sapi("stuMemoSave", { memo: sent }); if (P.memo === sent) P.memo = null; saveDone("memo"); toast(P.memo === null ? "메모를 저장했습니다." : "메모를 저장했습니다. 저장하는 동안 더 쓴 글은 아직 저장 전입니다.", P.memo === null ? "ok" : "warn"); await load(); } catch (e) { saveFailed("memo", `저장 실패: ${errMsg(e)}`); } finally { P.busy = ""; redraw(); }
 }
 
 /** 저장 확인 한 줄: 칩(상태) + 문항 */

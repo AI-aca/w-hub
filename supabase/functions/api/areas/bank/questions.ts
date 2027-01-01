@@ -7,7 +7,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { toTrashQuestion } from "../../lib/bank_trash.ts";
 import { askTaking, questionWhat } from "../../lib/diag_taking.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { fail, numIn } from "../../lib/util.ts";
 import { BANK, lockPaper, mediaIn, paperOf, paperParts, qValuesIn, relink, renumber, verIn } from "../../lib/bank_data.ts";
 
@@ -38,7 +38,7 @@ export default [
     },
   }),
 
-  /** 문항 만들기 { paper_id, client_key, values } (맨 뒤 번호) · 고치기 { id, ver, values, taking } → 시험지의 문항·묶음 · 그사이 바뀜 { conflict: true } */
+  /** 문항 만들기 { paper_id, client_key, was_keys?, values } (맨 뒤 번호 · 답을 못 받은 앞 문항이 들어가 있으면 그 문항을 고침) · 고치기 { id, ver, values, taking } → 시험지의 문항·묶음 · 그사이 바뀜 { conflict: true } */
   defineAction({
     name: "bankQuestionSave", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
@@ -46,11 +46,33 @@ export default [
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail("문항 칸이 올바르지 않습니다.");
       const v = qValuesIn(raw as Record<string, unknown>);
       const r = raw as Record<string, unknown>;
+      /** 있는 문항을 이번 값으로 고친다. 학생이 풀고 있어 먼저 물어야 하면 고치지 않고 그 물음을 돌려준다 */
+      const change = async (q: { id: number; paper_id: number; bundle_id: number | null }) => {
+        const image = await mediaIn(tx, ws, r.image_media_id, "image", "문항 그림");
+        const bundle = "bundle_id" in r ? await bundleIn(tx, q.paper_id, r.bundle_id) : q.bundle_id;
+        const [was] = await tx`select qtype, answer, model_answer, choices, score::float8 as score, title_html, passage_html, image_media_id::int as image_media_id, label_type from bank.questions where id = ${q.id}`;
+        const asked = await askTaking(tx, q.paper_id, body.taking, questionWhat(was as never, { ...v, image_media_id: image }));
+        if (asked) return asked;
+        await tx`update bank.questions set section = ${v.section}, sub_type = ${v.sub_type}, qtype = ${v.qtype}, difficulty = ${v.difficulty}, score = ${v.score},
+                 title_html = ${v.title_html}, passage_html = ${v.passage_html}, image_media_id = ${image}, choices = ${tx.json(v.choices)}, answer = ${v.answer},
+                 model_answer = ${v.model_answer}, bundle_id = ${bundle}, label_type = ${v.label_type}, ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${q.id}`;
+        if (bundle !== q.bundle_id) await relink(tx, q.paper_id);
+        await log(tx, me.email, "문항 고치기", { paper_id: q.paper_id, id: q.id }, ws, BANK);
+        return null;
+      };
       if (body.id == null || body.id === "") {
         const p = await paperOf(tx, ws, body.paper_id);
         await lockPaper(tx, p.id);
-        const rs = await resendOf(tx, ws, "bankQuestionSave", body.client_key, me.email);
-        if (rs.had) return await out(tx, ws, p.id, { again: true, id: Number(rs.had) });
+        const rs = await resendOf(tx, ws, "bankQuestionSave", body.client_key, me.email, body.was_keys);
+        if (rs.had && !rs.fix) return await out(tx, ws, p.id, { again: true, id: Number(rs.had) });
+        const [old] = rs.had ? await tx`select id::int as id, paper_id::int as paper_id, bundle_id::int as bundle_id, ver from bank.questions where id = ${Number(rs.had)} and paper_id = ${p.id}` : [];
+        if (old) {
+          sameAsSent(old.ver, rs);
+          const asked = await change(old as never);
+          if (asked) return { ok: true, ...asked };
+          await rs.keep(old.id as number, rs.ver + 1);
+          return await out(tx, ws, p.id, { id: old.id });
+        }
         const image = await mediaIn(tx, ws, r.image_media_id, "image", "문항 그림");
         const bundle = await bundleIn(tx, p.id, r.bundle_id);
         const [n] = await tx`select count(*)::int as n from bank.questions where paper_id = ${p.id}`;
@@ -68,16 +90,8 @@ export default [
       await lockPaper(tx, q0.paper_id);
       const q = await questionOf(tx, ws, body.id);
       if (verIn(body.ver) !== q.ver) return await out(tx, ws, q.paper_id, { conflict: true, id: q.id });
-      const image = await mediaIn(tx, ws, r.image_media_id, "image", "문항 그림");
-      const bundle = "bundle_id" in r ? await bundleIn(tx, q.paper_id, r.bundle_id) : q.bundle_id;
-      const [was] = await tx`select qtype, answer, model_answer, choices, score::float8 as score, title_html, passage_html, image_media_id::int as image_media_id, label_type from bank.questions where id = ${q.id}`;
-      const asked = await askTaking(tx, q.paper_id, body.taking, questionWhat(was as never, { ...v, image_media_id: image }));
+      const asked = await change(q);
       if (asked) return { ok: true, ...asked };
-      await tx`update bank.questions set section = ${v.section}, sub_type = ${v.sub_type}, qtype = ${v.qtype}, difficulty = ${v.difficulty}, score = ${v.score},
-               title_html = ${v.title_html}, passage_html = ${v.passage_html}, image_media_id = ${image}, choices = ${tx.json(v.choices)}, answer = ${v.answer},
-               model_answer = ${v.model_answer}, bundle_id = ${bundle}, label_type = ${v.label_type}, ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${q.id}`;
-      if (bundle !== q.bundle_id) await relink(tx, q.paper_id);
-      await log(tx, me.email, "문항 고치기", { paper_id: q.paper_id, id: q.id }, ws, BANK);
       return await out(tx, ws, q.paper_id, { id: q.id });
     },
   }),

@@ -7,7 +7,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { fail, numIn, numOpt } from "../../lib/util.ts";
 import { codeExpiresAt, entryCodeHash, newEntryCode, timeLimitMin } from "../../lib/diag_exam_rules.ts";
 import { textIn } from "../../lib/bank_data.ts";
@@ -45,7 +45,8 @@ export default [
     run: async ({ tx, ws, body }) => ({ ok: true, rows: await list(tx, ws, numOpt(body.paper_id, "시험지 번호")) }),
   }),
 
-  /** 코드 발급: { client_key, paper_id, taker_name, grade, class_name?, hours? } → { id, code(한 번만), expires_at } */
+  /** 코드 발급: { client_key, was_keys?, paper_id, taker_name, grade, class_name?, hours? } → { id, code(한 번만), expires_at }
+   *  답을 못 받고 값을 고쳐 보냈으면 앞서 들어간 발급 줄을 고치고 코드를 새로 준다(앞 코드는 아무도 보지 못했고 이제 쓰이지 않음) — 응시할 사람이 둘로 남지 않게 */
   defineAction({
     name: "diagSessionIssue", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
@@ -56,14 +57,17 @@ export default [
       if (!name) fail("응시자 이름을 넣으세요.");
       const grade = normGrade(textIn(body.grade ?? "", 10, "학년", true));
       const cls = textIn(body.class_name ?? "", 40, "학급", true).trim();
-      const rs = await resendOf(tx, ws, "diagSessionIssue", body.client_key, me.email);
-      if (rs.had) return { ok: true, again: true, id: Number(rs.had), rows: await list(tx, ws, null) };
+      const rs = await resendOf(tx, ws, "diagSessionIssue", body.client_key, me.email, body.was_keys);
+      if (rs.had && !rs.fix) return { ok: true, again: true, id: Number(rs.had), rows: await list(tx, ws, null) };
+      const [old] = rs.had ? await tx`select id::int as id, ver from assess.diag_sessions where id = ${Number(rs.had)} and workspace_id = ${ws} and cleared_at is null for update` : [];
+      if (old) sameAsSent(old.ver, rs);
       const { code, hash } = await freshCode(tx);
       const exp = codeExpiresAt(new Date(), typeof body.hours === "number" ? body.hours : undefined);
-      const [s] = await tx`insert into assess.diag_sessions (workspace_id, paper_id, code_hash, taker_name, grade, class_name, time_limit_min, code_expires_at, created_by)
+      const [s] = old ? await tx`update assess.diag_sessions set paper_id = ${p.id}, code_hash = ${hash}, taker_name = ${name}, grade = ${grade}, class_name = ${cls},
+        time_limit_min = ${timeLimitMin(live.time_limit_min)}, code_expires_at = ${exp}, ver = ver + 1, updated_at = now() where id = ${old.id} returning id::int as id` : await tx`insert into assess.diag_sessions (workspace_id, paper_id, code_hash, taker_name, grade, class_name, time_limit_min, code_expires_at, created_by)
         values (${ws}, ${p.id}, ${hash}, ${name}, ${grade}, ${cls}, ${timeLimitMin(live.time_limit_min)}, ${exp}, ${me.email}) returning id::int as id`;
-      await rs.keep(s.id as number);
-      await log(tx, me.email, "진단 입장 코드 발급", { id: s.id, paper_id: p.id }, ws, DIAG);
+      await rs.keep(s.id as number, old ? rs.ver + 1 : 1);
+      await log(tx, me.email, old ? "진단 입장 코드 다시 발급" : "진단 입장 코드 발급", { id: s.id, paper_id: p.id }, ws, DIAG);
       return { ok: true, id: s.id, code, expires_at: exp.toISOString(), rows: await list(tx, ws, null) };
     },
   }),
