@@ -4,6 +4,7 @@ import { html, type TemplateResult } from "lit-html";
 export { ask, busyFlag, openChoice, openDialog, openHelp, openSheet, savingLeave } from "./dialog";
 import { cssMs, dialogError, dialogSaid, dialogSaved, leaveDirty, placeToasts, raiseToasts, topDialog } from "./dialog";
 import { saidIn } from "./dlgerr";
+import { typing } from "./drafts";
 
 /** 로그아웃·만료로 화면을 다시 불러올 때 그 직전 알림(만료·버린 칸)을 다시 불러온 뒤에도 보이게 잠시 이 창(sessionStorage)에 맡긴다 */
 const HELD = "whub_held_toasts";
@@ -18,8 +19,8 @@ export function replayToasts(): void {
 let leaving = false;
 export const leavingPage = (): boolean => leaving;
 export function reloadPage(): void { leaving = true; location.reload(); }
-// 고친 창이 열린 채 새로 고침·탭 닫기: 브라우저 기본 물음(화면 안 이동은 dialog.ts 가 묻는다, #156 확인 검수 M-B)
-if (typeof window !== "undefined") addEventListener("beforeunload", (e) => { if (!leaving && leaveDirty()) { e.preventDefault(); e.returnValue = ""; } });
+// 고친 창이 열린 채 · 칸에 글을 치던 채(drafts.ts typing) 새로 고침·탭 닫기: 브라우저 기본 물음(화면 안 이동은 dialog.ts 가 묻는다, #156 확인 검수 M-B)
+if (typeof window !== "undefined") addEventListener("beforeunload", (e) => { if (!leaving && (leaveDirty() || typing())) { e.preventDefault(); e.returnValue = ""; } });
 
 /** 알림(화면_기준 4-6): 상자 하나, 자리는 오른쪽 아래(좁은 화면은 아래 가운데). 창이 열려 있으면 상자가 맨 위 창 안으로 옮겨 붙는다(dialog.ts raiseToasts —
  *  읽히고 눌리게, 가득 창에서는 머리 줄 바로 아래) · 같은 알림이 이어 나면 하나로 합침 · 새 알림이 오면 1초 넘게 앞서 난 보통·성공 알림은 접음(앞 단계 알림이 쌓여 표·그림·창 글을

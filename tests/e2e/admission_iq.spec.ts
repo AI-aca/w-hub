@@ -56,6 +56,8 @@ async function open(page: Page, email: string, path = "/#/weiz/record") {
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
+/** 학생 탭 이름 아래 한 줄(그 일의 지금 상태) */
+const under = (page: Page, k: string) => page.locator(`.head .tabs a[data-tab=${k}] small`);
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
 /** 지원학교 고르기: 긴 학교 이름도 칸 안에 다 보임(152px 고정이면 10자쯤에서 잘렸음). 칸에 가상 긴 이름을 넣어 재고 되돌린다 */
 async function schoolFits(page: Page) {
@@ -310,22 +312,46 @@ test("진행 보기: 만드는 중 작업이 있으면 안내·단추 꺼짐 · 
   await db`update core.jobs set status = 'failed', error = 'AI 응답이 끊겼습니다. 다시 눌러 주세요.', message = 'AI 응답이 끊겼습니다. 다시 눌러 주세요.', finished_at = now() where id = ${j.id}`;
   await expect(page.locator("#toasts")).toContainText("AI 응답이 끊겼습니다", { timeout: 10_000 });
   await expect(page.getByRole("button", { name: "질문 만들기", exact: true })).toBeEnabled();
+  // 끝까지 만들어지면 탭 이름 아래 '질문 N개'도 새로 고침 없이 바뀜(만들기는 서버에서 끝난다)
+  await expect(under(page, "interview")).toHaveText("질문 3개");
+  await db`update core.jobs set status = 'running', error = null, message = '생기부 예상질문 만드는 중…', finished_at = null, heartbeat_at = now() where id = ${j.id}`;
+  await page.reload();
+  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부로 만든/ }).click();
+  await expect(page.getByRole("button", { name: "만드는 중…" })).toBeDisabled();
+  await expect(under(page, "interview")).toHaveText("질문 3개");
+  await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tA}, 'record', ${db.json(QS.slice(0, 2))}, '가상', 'test-model', 'owner@test.kr')`;
+  await db`update core.jobs set status = 'done', message = '가상 끝', finished_at = now() where id = ${j.id}`;
+  await expect(page.locator("#toasts")).toContainText("개를 만들었습니다", { timeout: 10_000 });
+  await expect(under(page, "interview"), "만든 두 개가 더해짐").toHaveText("질문 5개");
+  await db`delete from admission.interviews where track_id = ${S.tA} and kind = 'record'`; // 뒤 시험이 보던 상태 그대로
 });
 
-test("질문과 답 삭제: 답이 있으면 관리는 까닭만(원장만 — 서버도 막음) · 원장은 지울 질문·답 개수를 보이는 확인 창 → 지움 → 미생성 · 목록도 미생성", async ({ page, browser }) => {
+test("질문과 답 삭제: 답이 있으면 관리는 까닭만(원장만 — 서버도 막음) · 원장은 지울 질문·답 개수를 보이는 확인 창(묻는 사이 학생이 답을 쓰면 지우지 않고 새 수로 다시 물음 · 취소하면 그 답이 보임) → 지움 → 미생성 · 목록도 미생성", async ({ page, browser }) => {
   const pa = await browser.newPage();
   await open(pa, "iq-ad@test.kr", iqUrl());
   await expect(pa.locator("[data-act=iq-reset-blocked]")).toHaveText("학생 답이 있어 원장님만 삭제할 수 있습니다");
   await expect(pa.getByRole("button", { name: /질문과 답 삭제/ })).toHaveCount(0);
   await pa.close();
+  // 답이 없을 때 열어 둔 화면 → 확인 창은 0개 → 그사이 학생이 답을 씀 → [삭제]해도 지우지 않고 새 수로 다시 물음(전수조사 169)
+  const d = dlg(page, "자소서 질문과 답 삭제"), count = async () => (await db`select (select count(*) from admission.interviews where track_id = ${S.tA} and kind = 'ps')::int as q, (select count(*) from admission.interview_answers where track_id = ${S.tA})::int as a`)[0];
+  await db`delete from admission.interview_answers where track_id = ${S.tA}`;
   await open(page, "owner@test.kr", iqUrl());
   await page.getByRole("button", { name: "자소서 질문과 답 삭제" }).click();
-  const d = dlg(page, "자소서 질문과 답 삭제");
+  await expect(d).toContainText("질문 3개 · 학생 답 0개가 삭제됩니다");
+  await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T1}, ${ANS})`;
+  await d.getByRole("button", { name: "삭제" }).click();
+  await expect(d).toContainText("그사이 학생이 답을 더 써 0개에서 1개가 되었습니다. 질문 3개 · 학생 답 1개가 삭제됩니다");
+  for (const w of [1707, 1280] as const) await prPhoto(page, 0, `iq-reset-again-${w}`, w);
+  await d.getByRole("button", { name: "취소" }).click();
+  await expect(page.getByRole("textbox", { name: "학생 답(읽기만)" }), "취소하면 그사이 쓴 답이 보임").toHaveValue(ANS);
+  expect(await count()).toEqual({ q: 1, a: 1 });
+  await page.getByRole("button", { name: "자소서 질문과 답 삭제" }).click();
   await expect(d).toContainText("질문 3개 · 학생 답 1개가 삭제됩니다");
   await shot(page, "06_초기화_확인창", false);
   await d.getByRole("button", { name: "삭제" }).click();
   await expect(page.locator("#toasts")).toContainText("자소서 질문 3개와 학생 답 1개를 삭제했습니다");
   await expect(page.getByText("아직 만든 자소서 예상질문이 없습니다")).toBeVisible();
+  await expect(under(page, "interview"), "탭 이름 아래 한 줄도 바로").toHaveText("기록 없음");
   expect((await db`select count(*)::int as n from admission.interview_answers where track_id = ${S.tA}`)[0].n).toBe(0);
   await page.locator(".head .crumb").getByRole("link", { name: "면접" }).click(); // 경로 = 지금 입시 메뉴(누르면 그 목록, 항목 117)
   await page.locator(".top").getByRole("link", { name: "면접", exact: true }).click();

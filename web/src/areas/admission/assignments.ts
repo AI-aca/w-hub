@@ -146,7 +146,9 @@ export function asgTeacherCard(app: App, tid: number): TemplateResult {
 
 // ── ③ 학생 링크: 공통과제 연습 ───────────────────────────────────────────────
 type Sapi = <R>(action: string, body?: Record<string, unknown>) => Promise<R>;
-const P = { open: false, data: null as Answers | null, err: "", again: false, drafts: {} as Record<string, string>, busy: false, st: "" as SaveSt, msg: "", conflict: false };
+const P = { open: false, data: null as Answers | null, err: "", again: false, drafts: {} as Record<string, string>, busy: false, st: "" as SaveSt, msg: "", conflict: false,
+  /** 과제 이름 → 보냈지만 답을 못 받은 답(서버에는 들어갔을 수 있음). 더 고쳐 다시 보낼 때 같이 보내, 내 앞 저장을 '다른 창에서 먼저 저장'으로 알리지 않게 */
+  lost: {} as Record<string, string[]> };
 const draftOf = (x: Item) => P.drafts[x.label] ?? x.answer;
 function stuDirty(): boolean { return P.open && !!P.data && P.data.items.some((x) => draftOf(x) !== x.answer); }
 
@@ -181,7 +183,7 @@ function asgJob(h: Home): StuJob {
     ${d.items.map((x) => html`<tr><td><b>${x.label}</b><div>${x.content}</div></td><td>${draftOf(x)}</td></tr>`)}</tbody></table></div>`, `[공통과제] ${h.student.name}`);
 }
 async function stuLoad(sapi: Sapi, redraw: () => void, drop: boolean): Promise<void> {
-  try { P.data = await sapi<Answers>("stuAsgGet"); P.err = ""; if (drop) { P.drafts = {}; P.conflict = false; P.st = ""; } } catch (e) { P.err = errMsg(e); P.again = retryable(e); }
+  try { P.data = await sapi<Answers>("stuAsgGet"); P.err = ""; P.lost = {}; if (drop) { P.drafts = {}; P.conflict = false; P.st = ""; } } catch (e) { P.err = errMsg(e); P.again = retryable(e); }
   redraw();
 }
 export function stuAsgOpen(sapi: Sapi, redraw: () => void): void {
@@ -194,10 +196,12 @@ async function stuSave(sapi: Sapi, redraw: () => void): Promise<void> {
   const sent = { ...P.drafts }; // 저장 중에 더 쓴 답은 남긴다(보낸 그대로인 칸만 비움)
   P.busy = true; P.st = "saving"; P.msg = ""; redraw();
   try {
-    const r = await sapi<Answers & { saved: number }>("stuAsgSave", { school_year: d.school_year, items: ch.map((x) => ({ label: x.label, answer: draftOf(x), ver: x.ver })) });
+    const r = await sapi<Answers & { saved: number }>("stuAsgSave", { school_year: d.school_year, items: ch.map((x) => ({ label: x.label, answer: draftOf(x), ver: x.ver, ...(P.lost[x.label] ? { was: P.lost[x.label] } : {}) })) });
+    P.lost = {};
     for (const x of ch) if (P.drafts[x.label] === sent[x.label]) delete P.drafts[x.label];
     P.data = r; P.st = "saved"; toast("답을 저장했습니다.", "ok");
   } catch (e) {
+    if (retryable(e)) for (const x of ch) P.lost[x.label] = [...(P.lost[x.label] ?? []), sent[x.label] ?? x.answer].slice(-20);
     P.st = "failed"; P.msg = errMsg(e);
     const code = e instanceof ApiError ? e.code : "";
     if (code === "conflict") P.conflict = true;

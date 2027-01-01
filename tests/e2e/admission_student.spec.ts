@@ -396,6 +396,16 @@ test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바�
   expect(errs, "학생 링크 답 첨삭(색 층 · 390): 콘솔 오류 0건").toEqual([]);
 });
 
+test("입학요강을 누르고 답이 오기 전에 기출문제를 누르면, 늦게 온 입학요강 목록은 버림", async ({ page }) => {
+  await page.goto(`/?student=${encodeURIComponent(S.link)}`);
+  let go = () => {}; const held = new Promise<void>((ok) => { go = ok; });
+  await page.route(API, async (r) => { const b = r.request().postData() ?? ""; if (b.includes('"stuMatList"') && b.includes('"guide"')) await held; await r.fallback(); });
+  await nav(page, "입학요강").click(); await nav(page, "기출문제").click();
+  const card = page.getByLabel("기출문제 목록"); await expect(card.locator(".loading")).toHaveCount(0); const before = await card.innerText();
+  const late = page.waitForResponse((x) => (x.request().postData() ?? "").includes('"guide"')); go(); await late; await page.waitForTimeout(300);
+  expect(await card.innerText(), "기출문제 자리는 그대로").toBe(before);
+  await nav(page, "입학요강").click(); await expect(page.getByLabel("입학요강 목록").locator(".stu-files li").first()).toBeVisible();
+});
 test("입학요강·지난 입학시험·사용안내: 목록(보기만) · 매뉴얼 문구", async ({ page }) => {
   await openStu(page);
   await nav(page, "입학요강").click();

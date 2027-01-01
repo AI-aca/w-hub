@@ -3,6 +3,7 @@
 //   새 서버 동작 없음(me 그대로). 자주 부르지 않게: 창 돌아오기는 15초에 한 번, 옮길 때와 403 은 3초에 한 번. 실패해도 알리지 않는다(다음 차례에 다시).
 import { api, ApiError, setForbiddenHandler } from "../shared/core/api";
 import { ask, askLeave } from "../shared/ui/dialog";
+import { wouldLose } from "../shared/ui/leave_wait";
 import { quietly } from "../shared/ui/net";
 import { after, every, inBackground } from "../shared/ui/ui";
 import { RECHECK_MS } from "./pendwatch";
@@ -17,8 +18,6 @@ export const accessSig = (me: MeResp): string => JSON.stringify([
   me.areas.filter((a) => a.ready).map((a) => a.workspace_id + "/" + a.area).sort(),
 ]);
 
-/** 지금 새로 불러오면 잃는 것(쓰던 글 · 보내는 중인 저장)이 있는가 — 창을 닫을 때 화면마다 거는 경고(beforeunload)에 그대로 묻는다(새 목록을 따로 두지 않게) */
-export const wouldLose = (): boolean => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
 /** 로그아웃해도 되는가: 열린 창 · 떠날 때 묻기(askLeave)에 이어, 창 닫기 경고만 거는 화면(자소서 첨삭 · 내신 새 줄 · 저장하는 중 …)에 남은 것이 있으면 한 번 더 묻는다 */
 export const askLogout = async (): Promise<boolean> => await askLeave() && (!wouldLose() ||
   await ask("로그아웃할까요?", "저장하지 않은 내용이 있거나 저장하는 중입니다. 지금 로그아웃하면 그 내용이 없어질 수 있습니다.", "버리고 로그아웃", "머무르기"));

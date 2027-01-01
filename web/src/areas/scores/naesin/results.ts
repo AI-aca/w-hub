@@ -23,6 +23,12 @@ import { stuSees } from "../../../shell/studentreg";
 const Q = { key: "", rows: null as QRow[] | null, err: "", stale: true, person: "" };
 /** 원자료를 다시 받기([다시 불러오기] 단추). 마지막으로 받은 화면(app)으로 다시 그린다 */
 let again = (): void => {};
+/** 창 폭이 바뀌면 그래프를 새 폭으로 다시 그린다(그림이 줄어 글자가 작아지지 않게 — result_view.ts lineW) */
+let resized = (): void => {}, waiting = false;
+if (typeof window !== "undefined") addEventListener("resize", () => {
+  if (waiting || !document.querySelector(".nr-line")) return;
+  waiting = true; requestAnimationFrame(() => { waiting = false; resized(); });
+});
 /** 성적 입력·변경 기록 탭에 있으면 다음에 결과 탭을 열 때 새로 받는다 */
 export function markStale(): void { Q.stale = true; }
 export function resetResults(): void { Object.assign(Q, { key: "", rows: null, err: "", stale: true, person: "" }); }
@@ -95,6 +101,7 @@ export function statsMain(app: App, why?: TemplateResult): TemplateResult {
 
 /** 학교별 재원생 평균 추이(원본 rRenderTSchool): 전 학년도, 학년·학교급만 거름 */
 export function schoolMain(app: App): TemplateResult {
+  resized = app.redraw;
   const all = qRows(app, true);
   if (!all) return loading;
   const t = schoolTrend(all, { school: N.school, schoolName: schoolName(), grade: N.grade, level: N.level });
@@ -111,6 +118,7 @@ export function schoolMain(app: App): TemplateResult {
 
 /** 학생별 점수 추이(원본 rRenderTStudent): 위 = 이름 검색(센터 전체)·학생 고르기·앞 학생 · 다음 학생, 아래 = 학교 표 또는 한 학생 */
 export function studentMain(app: App): TemplateResult {
+  resized = app.redraw;
   const all = qRows(app, true);
   if (!all) return loading;
   const people = peopleOf(all, N.year), inSchool = inSchoolOf(people, N.school, N.grade);

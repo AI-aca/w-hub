@@ -93,7 +93,7 @@ for (const c of CASES.slice(0, 2)) for (const who of ["two", "owner"]) Deno.test
   const other = c.action === "slotSave" ? { term_id: I.t, id, ver: 1, weekday: 0, start_t: "15:00", end_t: "16:00" } : { term_id: I.t, id, ver: 1, on_date: "2026-12-09", title: "가상 고침" };
   ok(await W(c.action, other, who)); const now = await c.rows();
   const r = await W(c.action, { ...c.b(), client_key: k2, was_keys: [k1] });
-  eq([r.status, r.json.code, await c.rows()], [409, "conflict", now]); await c.clear();
+  eq([r.status, r.json.code, r.json.sent_changed, await c.rows()], [409, "conflict", true, now], "이름은 그대로 · 앞 것이 들어갔다는 표시"); await c.clear();
 }});
 Deno.test({ name: "시간대: 앞서 들어간 줄에 그사이 반 칸을 넣었으면 409 — 칸이 그대로 · 고친 뒤 다시 고쳐 보내면(판이 우리 것) 그대로 고침", ...opts, fn: async () => {
   const c = CASES[0], [k1, k2, k3] = [key(), key(), key()]; ok(await W("slotSave", { ...c.a(), client_key: k1 }));
