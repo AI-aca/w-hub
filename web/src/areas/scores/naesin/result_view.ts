@@ -28,10 +28,19 @@ export function donut(bands: [string, number][], n: number): TemplateResult {
 }
 
 /** 꺾은선 그래프(여러 선). y 는 0~100 점수 눈금 */
+/** 그림 안쪽 폭(어림 — 왼쪽 목록을 편 때): 좁은 카드에서 그림을 통째로 줄이면 글자도 줄어 읽기 어려우므로(1280 에서 8px), 카드가 760 보다 좁으면 그 폭으로 그린다. 두 그래프는 1100 부터 나란히 */
+function lineW(fill: boolean): number {
+  if (typeof window === "undefined") return 760;
+  const w = window.innerWidth, main = w - (w >= 768 ? 252 : 0) - 64;
+  return Math.max(260, Math.min(760, (!fill && w >= 1100 ? (main - 16) / 2 : main) - 34));
+}
 /** fill = 카드 한 장 폭을 혼자 쓰는 그래프(학생별 점수 변화): 넓은 화면(1400 이상)에서는 그림 폭을 넓혀 카드 폭을 채우고 높이는 그대로(총괄 판정 msg_3b47c89607e6) */
 export function lines(labels: string[], sets: Series[], unit = "", fill = false): TemplateResult {
   const wide = fill && window.innerWidth >= 1400;
-  const W = wide ? 1300 : 760, H = 270, L = 52, R = 40, T = 14, B = 28; // 왼쪽 · 오른쪽 여백: 눈금 · 회차 글(14.5px — result.css)이 잘리지 않게
+  const W = wide ? 1300 : lineW(fill), L = 52, R = 40, T = 14; // 왼쪽 · 오른쪽 여백: 눈금 · 회차 글(14.5px — result.css)이 잘리지 않게
+  // 회차 글("25·1 기말")이 서로 닿을 만큼 촘촘하면 두 줄로, 그래도 닿으면 몇 회차마다 하나씩(마지막 회차는 늘)
+  const gap = labels.length > 1 ? (W - L - R) / (labels.length - 1) : W, two = gap < 66, step = two ? Math.ceil(38 / gap) : 1, B = two ? 46 : 28;
+  const H = W < 760 ? Math.max(230, Math.round(W * 0.355)) : 270;
   const vals = sets.flatMap((s) => s.data).filter((v): v is number => v !== null);
   const lo = Math.min(50, ...vals.map((v) => Math.floor(v / 10) * 10)), hi = 100, span = hi - lo || 1;
   const x = (j: number) => L + (labels.length <= 1 ? (W - L - R) / 2 : ((W - L - R) * j) / (labels.length - 1));
@@ -42,7 +51,7 @@ export function lines(labels: string[], sets: Series[], unit = "", fill = false)
   const path = (d: (number | null)[]) => { let p = "", on = false; d.forEach((v, j) => { if (v === null) return; p += `${on ? "L" : "M"}${x(j).toFixed(1)} ${y(v).toFixed(1)} `; on = true; }); return p; };
   return html`<div class="nr-line"><svg viewBox="0 0 ${W} ${H}" width="100%" height=${wide ? H : nothing} preserveAspectRatio="xMidYMid meet" role="img" aria-label="점수 변화 그래프">
       ${chartYAxis(ticks, y, L, W - R, (t) => `${t}${unit}`)}
-      ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 8} text-anchor="middle" font-size="11" style="fill:var(--chart-text)">${l}</text>`)}
+      ${labels.map((l, j) => { const [a, ...b] = two ? l.split(" ") : [l]; return (labels.length - 1 - j) % step ? nothing : svg`<text x=${x(j)} y=${H - (b.length ? 26 : 8)} text-anchor="middle" font-size="11" style="fill:var(--chart-text)">${a}${b.length ? svg` <tspan x=${x(j)} dy="18">${b.join(" ")}</tspan>` : nothing}</text>`; })}
       ${sets.map((s, i) => svg`<path d=${path(s.data)} fill="none" style=${`stroke:${look[i].color}`} stroke-width="2" stroke-dasharray=${look[i].dash || "none"}/>
         ${s.data.map((v, j) => (v === null ? nothing : chartMark(look[i].mark, x(j), y(v), 3, `${s.label} ${labels[j]}: ${v}${unit}`, look[i].color)))}`)}
     </svg>

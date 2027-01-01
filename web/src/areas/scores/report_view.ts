@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { type AvgLine, avgList, type Calc, f1, fmax, fp, GRADE_MIN, gradeScoredN, GRADES, isNum, type MockExam, type Num, scoredN } from "../../shared/core/mock_calc";
 import { round1 } from "../../shared/core/round1";
-import { convNa } from "./conv_bad";
+import { emptyWhy } from "./conv_bad";
 import { scorePic, verdict, verdictPic } from "./report_pic";
 
 /** logo = 그 작업공간 출력물 로고(관리 설정 '로고'의 doc 자리, data: 주소). 없으면 글자 표시(W 상자). org = 작업공간 이름(서버가 주는 값 — 머리 그림 설명·꼬리 글) */
@@ -29,7 +29,7 @@ const mark = (w: Who): TemplateResult => (w.logo ? html`<img src=${w.logo} alt=$
 export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): TemplateResult {
   const r = k.rows[i];
   const mA = k.mA, sA = k.sA;
-  const val = (key: string) => k.cols[key].v[i], pct = (key: string) => fp(k.cols[key].pct[i], key === "conv" ? convNa(ex.config, "미응시") : "미응시");
+  const val = (key: string) => k.cols[key].v[i], pct = (key: string) => fp(k.cols[key].pct[i], emptyWhy(ex.config, key));
   const head = html`<tr><th rowspan="2" style="width:74px">구분</th><th colspan=${String(mA.length + 1)} data-sum>수학</th><th colspan=${String(sA.length + 1)} data-sum>과학</th><th rowspan="2">총점</th></tr>
     <tr>${mA.map((a) => html`<th>${a}</th>`)}<th data-sum>수학 계</th>${sA.map((a) => html`<th>${a}</th>`)}<th data-sum>과학 계</th></tr>`;
   // data-sum = 합계 칸 표시(모양만 — 수학 계 · 과학 계 · 종합, 환산 표는 환산 총점)

@@ -17,7 +17,7 @@ import { stuSees } from "../../shell/studentreg";
 import { stuName } from "../../shared/ui/stuname";
 import { openDialog } from "../../shared/ui/ui";
 import { classReady, classWait, classText, inClass } from "./class_pick";
-import { convNa } from "./conv_bad";
+import { convNa, emptyWhy } from "./conv_bad";
 import { otherExam } from "./cond";
 import { putXls } from "./xls_btn";
 
@@ -56,6 +56,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
       <table class="t mk-band"><thead><tr><th>구분</th>${k.bands.map((b) => html`<th>${Math.round(b.lo * 100)}~${Math.round(b.hi * 100)}%</th>`)}</tr></thead>
       <tbody><tr><td class="l">수학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.m)}</td>`)}</tr><tr><td>과학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.s)}</td>`)}</tr></tbody></table></div></div>`, { leave: null });
   // 반을 고르면 평균 · 응시 수는 그 반의 것(같은 계산 파일에 그 반 학생만 넣어 셈). 석차 · 백분위는 시험 전체(k)
+  const cf = toCalc(s).config;
   const byCls = !!M.cls && classReady(), ak = byCls ? calc({ ...toCalc(s), students: toCalc(s).students.filter((_, i) => inClass(s.takers[i])) }) : k;
   const avgOf = (key: string) => (key === "mt" ? ak.A.mt : key === "st" ? ak.A.st : key === "tot" ? ak.A.tot : key === "conv" ? ak.A.ct : ak.cols[key].avg);
   const vis = keys.filter(([key]) => (key[0] === "m" && key !== "mt" ? !R.foldM : key[0] === "s" && key !== "st" ? !R.foldS : true));
@@ -64,7 +65,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
   const sumCls = (key: string) => (["mt", "st", "tot", "conv"].includes(key) ? "sum" : "");
   const xls = () => {
     const rows: Cell[][] = [["번호", "이름", "센터", "학교", "학년", "반(지금)", ...keys.flatMap(([, l]) => [l, l + " 석차", l + " 상위 %"])]];
-    shownIdx.forEach((i, n) => { const t = s.takers[i]; rows.push([n + 1, nameIn(t), t.center, t.school || "", t.grade || "", classText(t), ...keys.flatMap(([key]) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "미응시") : "미응시"; return [isNum(c.v[i]) ? numFmt(c.v[i], "0.0") : "-", c.rk[i] ?? na, pctCell(c.pct[i], na)]; })]); });
+    shownIdx.forEach((i, n) => { const t = s.takers[i]; rows.push([n + 1, nameIn(t), t.center, t.school || "", t.grade || "", classText(t), ...keys.flatMap(([key]) => { const c = k.cols[key], na = emptyWhy(cf, key); return [isNum(c.v[i]) ? numFmt(c.v[i], "0.0") : "-", c.rk[i] ?? na, pctCell(c.pct[i], na)]; })]); });
     downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}${gradeTag()}${M.cls ? "_" + M.cls : ""}.xlsx`, [{ name: "종합성적", rows, head: 1 }]);
   };
   putXls(xls, classWait() ? "반을 받은 뒤에 내보낼 수 있습니다." : "");
@@ -85,7 +86,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
       </thead>
       <tbody>${shownIdx.length ? shownIdx.map((i, n) => { const t = s.takers[i]; return html`<tr class=${isPast(t) ? "past" : ""}>
         <td class="num">${n + 1}</td><td class="nw stk">${nameLink(app, t)}</td><td class="nw">${t.center || "-"}</td><td class="nw">${t.school || "-"}</td><td class="nw">${t.grade || "-"}</td><td class="nw">${classText(t)}</td>
-        ${vis.map(([key]) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "미응시") : "미응시"; return html`<td class="num ${sumCls(key)}">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? na}</td><td class="num note">${fp(c.pct[i], na)}</td>`; })}</tr>`; })
+        ${vis.map(([key]) => { const c = k.cols[key], na = emptyWhy(cf, key); return html`<td class="num ${sumCls(key)}">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? na}</td><td class="num note">${fp(c.pct[i], na)}</td>`; })}</tr>`; })
         : html`<tr><td colspan=${6 + vis.length * 3} class="empty">고른 센터·학년·반에 해당하는 학생이 없습니다. 제목 옆에서 [전체 센터]를, 조건 줄에서 [전체 학년]·[전체 반]을 고르세요.</td></tr>`}
       </tbody></table></div>
     <p class="note" style="margin:var(--sp-2) 0 0">석차·상위 %는 전체 센터 기준입니다. ${byCls ? `평균은 ${M.cls} 학생의 평균입니다. ` : ""}반은 지금 수강 중인 실전특강 반 기준입니다(시험 날의 반이 아님). 머리글의 [수학]·[과학]을 누르면 영역별 점수를 접거나 펼칩니다. ${PCT_NOTE}</p></div>`;
@@ -95,12 +96,12 @@ const BY: Record<string, string> = { mt: "수학", st: "과학", tot: "총점", 
 export function rankMain(app: App, s: Sheet): TemplateResult {
   const k = calcOf(s);
   if (!k.N) return noTakers(app, s, "rank");
-  const col = k.cols[R.by], gRk = gradeRank(k, col);
+  const col = k.cols[R.by], gRk = gradeRank(k, col), cf = toCalc(s).config;
   const gN = (g: string) => k.rows.filter((r, i) => r.grade === g && col.rk[i] != null).length;
   const first = k.rows.map((_, i) => i).filter((i) => col.rk[i] != null && shown(s.takers[i]))
     .sort((a, b) => col.rk[a]! - col.rk[b]! || labelOf(s.takers[a]).localeCompare(labelOf(s.takers[b]), "ko"));
   const sr = R.sort, [sk, sf] = (sr?.key ?? "").split(".") as [string, Part], idx = sr ? sortBy(first, (i) => k.cols[sk][sf][i], sr.asc) : first;
-  const c3 = (key: string, i: number) => { const c = k.cols[key], na = key === "conv" ? convNa(s.exam, "미응시") : "미응시"; return html`<td class="num">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? na}</td><td class="num note">${fp(c.pct[i], na)}</td>`; };
+  const c3 = (key: string, i: number) => { const c = k.cols[key], na = emptyWhy(cf, key); return html`<td class="num">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? na}</td><td class="num note">${fp(c.pct[i], na)}</td>`; };
   const xls = () => downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 ${BY[R.by]} 석차${M.center ? "_" + M.center : ""}${gradeTag()}.xlsx`, [{ name: "석차", rows: [
     ["석차", "학년 석차", "이름", "센터", "학교", "학년", "수학", "수학 석차", "수학 상위 %", "과학", "과학 석차", "과학 상위 %", "총점", "총점 석차", "총점 상위 %", "환산", "환산 석차", "환산 상위 %"],
     ...idx.map((i) => [col.rk[i] ?? "", gRk[i] ?? "-", nameIn(s.takers[i]), s.takers[i].center, s.takers[i].school || "", k.rows[i].grade || "-",

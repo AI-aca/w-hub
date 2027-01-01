@@ -16,7 +16,7 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
 import { prPhoto } from "./pr_photo";
 import { linesOf, sameLines, takeSaved, watchSaved } from "./saved_lines";
-import { orgFree, tableTokens, tokens, perSubject } from "./mock_tokens";
+import { orgFree, perSubject, reportOff, tableTokens, tokens, trendOff } from "./mock_tokens";
 import { API, SIGN, WEB } from "./urls";
 import { whubTmp } from "../../tools/tmp.mjs";
 
@@ -129,7 +129,7 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   for (const n of [NAMES[0], NAMES[13], NAMES[23]]) {
     const i = g.takers.findIndex((t: J) => labelOf(t) === n);
     await openRp(page, n);
-    expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), `${n} 성적표`).toEqual(orgFree(tokens(O.reportHtml(ex, k, i), true)));
+    expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), `${n} 성적표`).toEqual(reportOff(orgFree(tokens(O.reportHtml(ex, k, i), true)), ex.config));
     await closeRp(page);
   }
   // 중1 학생(10명 이상 학년) 기본값 = 중1 평균 + 중2 평균
@@ -148,7 +148,7 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   await expect(page.locator(".avgbar")).toContainText("직접 선택:");
   O.S.avgMode = "custom"; O.S.avgSel = ["all", "중1"];
   await openRp(page, NAMES[0]);
-  expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "직접 고른 평균").toEqual(orgFree(tokens(O.reportHtml(ex, k, i0), true)));
+  expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "직접 고른 평균").toEqual(reportOff(orgFree(tokens(O.reportHtml(ex, k, i0), true)), ex.config));
   await closeRp(page);
   O.S.stu = i0;
   expect(tokens(await page.locator(".avgbar").evaluate((e) => e.outerHTML)), "평균 칩").toEqual(tokens(O.avgBarOrig(ex, k)));
@@ -263,7 +263,7 @@ test("검수 L-4: 문항이 아주 많아(과목당 80) 2쪽이 넘쳐도 잘리
   const g2 = await call(request, S.owner, "mockGet", { id });
   const ex = forReport(origExam(g2)), i = g2.takers.findIndex((t: J) => labelOf(t) === NAMES[0]);
   O.S.avgMode = "default"; O.S.avgSel = [];
-  expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "문항 많은 성적표도 글자·표는 원본과 같음").toEqual(orgFree(tokens(O.reportHtml(ex, O.calc(ex), i), true)));
+  expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "문항 많은 성적표도 글자·표는 원본과 같음").toEqual(reportOff(orgFree(tokens(O.reportHtml(ex, O.calc(ex), i), true)), ex.config));
   if (shots) await page.locator("dialog.pv .mrp").nth(1).screenshot({ path: `${shots}/54c_모의_성적표_2쪽_문항80.png` });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("dialog.pv").getByRole("button", { name: "PDF로 저장" }).click()]);
   const pdf = readFileSync((await dl.path())!);
@@ -292,7 +292,7 @@ test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균(머리 
     const st = tr.students.find((s: J) => labelOf(s) === n);
     await page.getByLabel("학생", { exact: true }).selectOption({ label: `${n} (${st.center})` });
     const o = O.trendOrig(data, `${n}\u0001${st.center}`);
-    expect(tableTokens(await page.locator(".mtrend table.mk-tr").first().evaluate((e) => e.outerHTML)), `${n} 추이 표`).toEqual(tableTokens(o.table));
+    expect(tableTokens(await page.locator(".mtrend table.mk-tr").first().evaluate((e) => e.outerHTML)), `${n} 추이 표`).toEqual(trendOff(tableTokens(o.table), data.filter((d: J) => d.ex.students.some((s: J) => s.name === n && s.center === st.center)).map((d: J) => d.ex.config)));
   }
   // 회차가 셋보다 적으면 그래프 없이 표와 안내 한 줄(내신 추이와 같은 규칙 — 원장님 결정 12-22 8번): 1회 · 2회 학생은 표만, 3회 학생은 그래프
   const rowsOf = (n: string) => data.filter((d: J) => d.ex.students.some((s: J) => s.name === n)).length;
