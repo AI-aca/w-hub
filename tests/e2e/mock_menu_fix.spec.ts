@@ -2,7 +2,7 @@
 // ③ "1e1" 같은 글은 점수가 아님 ④ '저장 안 됨' 줄은 표 끝까지. 자료는 모두 가상. PR 사진은 pr_photo.ts.
 import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
-import { apiCall, type J, openAs, token } from "./daily_kit";
+import { apiCall, digits, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 
@@ -11,14 +11,6 @@ test.describe.configure({ mode: "serial" });
 test.use({ viewport: { width: 1707, height: 897 } });
 const cell = (p: Page, who: string, no: number) => p.getByLabel(`${who} 수학 ${no}번`, { exact: true }), savest = (p: Page) => p.locator(".hsave .savest");
 const photo = async (p: Page, name: string) => { await prPhoto(p, PR, `${name}_1707`); await prPhoto(p, PR, `${name}_1280`, 1280); };
-/** 날짜 칸에 이어 칠 숫자 여덟 개. 칸 차례가 브라우저 말에 따라 달라(한국어 = 연월일, GitHub 검사의 영어 = 월일연) 빈 날짜 칸에 먼저 쳐 보고 맞춘다 */
-async function digits(p: Page, y: string, md: string): Promise<string> {
-  await p.evaluate(() => { const i = Object.assign(document.createElement("input"), { type: "date", max: "9999-12-31", id: "date-order" }); document.body.append(i); i.focus(); });
-  await p.keyboard.type("20261112");
-  const ymd = (await p.locator("#date-order").inputValue()) === "2026-11-12";
-  await p.locator("#date-order").evaluate((e) => e.remove());
-  return ymd ? y + md : md + y;
-}
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(180_000);
@@ -81,7 +73,7 @@ test("시행일: 숫자 여덟 개를 이어 치면 저장되고, 덜 채우고 
   await expect(c).toHaveValue("", LOAD);
   const k = await digits(p, "2026", "1212"); // 앞 네 자리만 치면 어느 차례든 덜 채운 날짜
   await c.focus(); await p.keyboard.type(k.slice(0, 4)); await p.keyboard.press("Tab"); await p.getByLabel("시험 이름", { exact: true }).focus();
-  await expect(p.locator("#toasts")).toContainText("시행일: 날짜가 덜 채워져 저장하지 않았습니다", LOAD);
+  await expect(p.locator("#toasts")).toContainText("시행일: 연 · 월 · 일을 다 채우지 않아 넣지 않았습니다", LOAD);
   await c.fill(""); await c.focus(); await p.keyboard.type(k); await p.getByLabel("시험 이름", { exact: true }).focus();
   await expect(savest(p)).toHaveText("저장됨", LOAD);
   await p.reload();
