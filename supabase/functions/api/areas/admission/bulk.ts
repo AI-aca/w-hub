@@ -16,6 +16,9 @@ import { exAutoForStudent } from "../../lib/admission_exauto.ts";
 import { ownerCols, ownerNow, ownerOf, ownerOut, type OwnerRow } from "../../lib/admission_owner.ts";
 import { withSame } from "../../lib/same_tag.ts";
 
+/** 진단할 생기부 목록에 한 번에 보내는 수(옛 서버 listPendingRecords 와 같음) */
+const PENDING_MAX = 1000;
+
 export default [
   defineAction({
     // 올린 생기부의 읽은 글 전체(빈칸 뺌)에 등록한 이름·학교가 있는지(원본 bulkOne 은 앞 3,000자). 글자는 돌려주지 않는다
@@ -31,7 +34,7 @@ export default [
   }),
 
   defineAction({
-    // 진단할 생기부(관리): 글자로 바꿨고 이 파일로 만든 진단이 없는 것. 관리 중 등록 학생·맡은 센터만. 오래된 것부터 위로. 원본(옛 서버 listPendingRecords)은 일괄로 올린 것만·최근부터였다 — 일부러 다름, 52번 4-6 B-15
+    // 진단할 생기부(관리): 글자로 바꿨고 이 파일로 만든 진단이 없는 것. 관리 중 등록 학생·맡은 센터만. 최근 올린 것부터 1,000개(옛 서버 listPendingRecords 와 같음). 옛 서버는 일괄로 올린 것만 보냈다 — 한 명 화면에서 올린 것도 넣는 것은 일부러 다름, 52번 4-6 B-15
     // 끝나지 않은 작업은 한 번에 훑어 붙인다(학생마다 작업 표를 다시 훑으면 작업이 쌓일수록 느려짐 — 52번 4-6 측정: 학생 1,000명·작업 6만 건에서 10초 → 14ms, 색인 없이)
     name: "admPending", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, access }) => {
@@ -53,8 +56,8 @@ export default [
           and exists (select 1 from people.student_tracks t left join admission.profiles p on p.track_id = t.id
                       where t.student_id = s.id and t.track = 'sci' and t.status = 'active' and p.diag_hidden_at is null) -- 생기부 목록에서 숨긴 줄은 빼고(0030 · 항목 116 71번)
           and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
-        order by f.uploaded_at, f.id
-        limit 500`;
+        order by f.uploaded_at desc, f.id desc
+        limit ${PENDING_MAX}`;
       return { ok: true, items: (await withSame(tx, rows)).map((r) => ownerOut(r as unknown as OwnerRow)) };
     },
   }),

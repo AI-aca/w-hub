@@ -148,6 +148,7 @@ async function carry(tx: Tx, ws: string, email: string, course: number, only: { 
     const to = pairs(at(v.class_id as number, v), at(t, v)).get(v.session_id as number);
     if (!to) { if (ses == null || v.session_id === ses) f.kept++; continue; }
     await tx`update class.review_scores set session_id = ${to.session_id}, class_id = ${to.class_id}, ver = ver + 1 where term_id = ${v.term_id} and subject_id = ${v.subject_id} and student_id = ${v.student_id} and no = ${v.no}`;
+    if (logOn) await tx`update class.change_log set session_id = ${to.session_id}, class_id = ${to.class_id} where target = 'record' and field in ('test', ${`rv${v.no}`}) and student_id = ${v.student_id} and session_id = ${v.session_id} and class_id = ${v.class_id}`; // 내역도 새 칸으로(되돌리기)
     f.moved++;
   }
   return f;

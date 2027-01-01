@@ -169,8 +169,9 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   await expect(tabs(page)).toHaveText(["생기부 진단", "여러 명 한 번에", "합격한 학생 목록", "지난 작업 보기", "생기부 설정"]); // 항목 169: 합격 사례 올리기 → 합격 사례(보기 전용) · 올리기·진단 기록
   const card = page.getByLabel("올린 생기부 진단");
   await expect(card.locator("tbody tr")).toHaveCount(2);
-  await expect(card.locator("tbody tr").nth(0)).toContainText("가상다");
-  await expect(card.locator("tbody tr").nth(1)).toContainText("가상라");
+  // 최근 올린 것부터: 가상라(1시간 전) → 가상다(2시간 전)
+  await expect(card.locator("tbody tr").nth(0)).toContainText("가상라");
+  await expect(card.locator("tbody tr").nth(1)).toContainText("가상다");
   // 6-A: 주 단추는 화면에 하나 — 파일을 고르기 전에는 ② 진단, 파일을 골라 업로드 준비가 되면 ① 업로드 시작
   const pri = page.locator(".main .btn.pri");
   await expect(pri).toHaveCount(1);
@@ -223,10 +224,10 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   expect(started.sort()).toEqual([S.rfC, S.rfD].sort());
   await end.getByRole("button", { name: "확인" }).click();
   await expect(card.getByRole("status"), "창 · 표와 같은 이름, 같은 수").toHaveText("끝남 1 · 다시 해야 함 1 · 하는 중 0 · 안 함 0");
-  await expect(card.locator("tbody tr").nth(0)).toContainText("끝남");
-  await expect(card.locator("tbody tr").nth(0).getByRole("link", { name: "결과 열기" })).toHaveAttribute("href", `#/weiz/record/${S.C}/report/4321/parent`);
-  await expect(card.locator("tbody tr").nth(1)).toContainText("다시 해야 함");
-  await expect(card.locator("tbody tr").nth(1)).toContainText("가상 오류로 멈췄습니다.");
+  await expect(card.locator("tbody tr").nth(1)).toContainText("끝남");
+  await expect(card.locator("tbody tr").nth(1).getByRole("link", { name: "결과 열기" })).toHaveAttribute("href", `#/weiz/record/${S.C}/report/4321/parent`);
+  await expect(card.locator("tbody tr").nth(0)).toContainText("다시 해야 함");
+  await expect(card.locator("tbody tr").nth(0)).toContainText("가상 오류로 멈췄습니다.");
   await expect(page.getByLabel("진단 진행 로그")).toContainText("가상다 완료 (287.5점)");
   await expect(card.getByRole("button", { name: "실패·중지된 것 다시 진단" })).toBeEnabled();
   await clean(page, "일괄 진단 끝");
@@ -331,15 +332,29 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   await expect(sc).toContainText("지금은 처음 값");
   await expect(page.getByLabel("다른 곳에 있는 설정")).toContainText("센터·학교·선생님");
   await sc.getByLabel("목표 점수").fill("300");
-  await sc.getByLabel("2번째 구간 점수").fill("320");
+  await sc.getByLabel("2번째 구간 점수").fill("310");
   await sc.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(sc.getByRole("alert")).toHaveText("구간 점수는 위에서 아래로 높은 점수부터 넣으세요(같은 점수는 안 됩니다).");
+  await expect(sc.getByRole("alert")).toHaveText("310점 구간이 두 줄입니다. 점수를 서로 다르게 넣으세요.");
   await sc.getByLabel("2번째 구간 점수").fill("295");
   await sc.getByRole("button", { name: "저장", exact: true }).click();
   await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
   S.ad = await token(request, "bk-ad@test.kr", "일괄관리");
   const st = await call(request, "admSettings", {}, S.ad);
   expect([st.scoring.target, st.scoring.cutoffs.map((c: J) => c.min)]).toEqual([300, [310, 295, 270, 250, null]]);
+  // 차례가 뒤섞이면 저장할 때 높은 점수부터 세우고, 바뀐 차례와 그 말이 바로 보인다(옛 생기부분석과 같음)
+  await sc.getByLabel("2번째 구간 점수").fill("320");
+  const [lab1, lab2] = [st.scoring.cutoffs[0].label, st.scoring.cutoffs[1].label];
+  await sc.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(sc.getByRole("status")).toHaveText("저장했습니다. 점수가 높은 구간부터 차례를 바꿨습니다. 이후 진단부터 적용됩니다.");
+  for (const [i, v, l] of [[1, "320", lab2], [2, "310", lab1], [3, "270", st.scoring.cutoffs[2].label]] as const) {
+    await expect(sc.getByLabel(`${i}번째 구간 점수`)).toHaveValue(v);
+    await expect(sc.getByLabel(`${i}번째 구간 문구`)).toHaveValue(l);
+  }
+  await shot(page, "05_점수구간_차례바뀜");
+  // 처음 모양으로 되돌림(차례가 그대로면 그 말은 나오지 않음)
+  for (const [i, v, l] of [[1, "310", lab1], [2, "295", lab2]] as const) { await sc.getByLabel(`${i}번째 구간 점수`).fill(v); await sc.getByLabel(`${i}번째 구간 문구`).fill(l); }
+  await sc.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
   // [+ 1줄](원본 [+ 줄 추가] — 기능 지도 244): '나머지' 줄 앞에 빈 줄 → 채워 저장 → 서버에 한 줄 더 · 다시 [삭제]하고 저장하면 앞 모양
   await sc.getByRole("button", { name: "+ 1줄" }).click();
   await expect(sc.getByLabel("5번째 구간 점수")).toHaveValue("");

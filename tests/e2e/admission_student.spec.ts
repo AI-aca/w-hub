@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
+import { fakePdf } from "./fake_pdf";
 import { prShot } from "./pr_shot";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -414,6 +415,24 @@ test("입학요강·지난 입학시험·사용안내: 목록(보기만) · 매�
   await expect(page.getByRole("button", { name: /내려받기|업로드|올리기|숨기기/ })).toHaveCount(0);
   await clean(page, "입학요강");
   await shot(page, "09_입학요강");
+  // [보기] = 새 창이 아니라 화면 안 창(옛 과학고 학생 모드와 같음). 좁은 휴대폰 폭에서도 가로로 넘치지 않음
+  await page.route(`${WEB}/__fake_pdf/**`, (r) => r.fulfill({ status: 200, contentType: "application/pdf", body: fakePdf(2), headers: { "access-control-allow-origin": "*" } }));
+  await page.route(API, (r) => ((r.request().postData() ?? "").includes('"stuMatUrl"') ? r.fulfill({ json: { ok: true, url: `${WEB}/__fake_pdf/stu.pdf`, seconds: 600 } }) : r.fallback()));
+  const pops: string[] = [];
+  page.on("popup", (p) => pops.push(p.url()));
+  await page.getByRole("button", { name: "2028_가상링크과고_요강.pdf 보기" }).click();
+  const view = dlg(page, "2028_가상링크과고_요강.pdf");
+  await expect(view.getByRole("document").getByRole("img", { name: "1쪽 / 2쪽" })).toHaveAttribute("data-drawn", "1", { timeout: 15_000 });
+  await expect(view.getByRole("button", { name: "새 창으로 열기" })).toBeVisible();
+  expect(pops).toEqual([]);
+  await clean(page, "입학요강 보기 창");
+  const was = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await shot(page, "09b_입학요강_보기창_390");
+  await page.setViewportSize(was);
+  await page.keyboard.press("Escape");
+  await expect(view).toHaveCount(0);
   await nav(page, "기출문제").click();
   await expect(page.getByText("파일이 없습니다.")).toBeVisible();
   await nav(page, "사용안내").click();

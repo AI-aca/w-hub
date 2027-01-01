@@ -52,6 +52,8 @@ export const scoredN = (rounds: { has: boolean }[]): number => rounds.filter((x)
 export const anyMock = (rounds: { has: boolean; date: string }[], today: string): boolean => rounds.some((x) => x.has || (!!x.date && x.date <= today));
 /** 한 회도 없을 때의 글 */
 export const NO_MOCK = `이 학기 기간에 본 ${EV}가 아직 없습니다`;
+/** 그때 모의고사 몫을 어떻게 셈하는지(평가 학생 창 · 리포트 종이가 같이 쓰는 글) */
+export const MOCK_OFF = `본 ${EV}가 없어 ${EV} 몫은 빼고 남은 비율로 셈합니다`;
 /** 모의고사 빼기(그 회를 그 학생 셈에서 뺌) · 까닭 한 줄(옛 기록은 "") · 뺀 때 · 뺀 분(계정 이름) */
 export interface EvSkip { mock_id: number; student_id: string; reason: string; at: string; by_name: string }
 export interface EvSubject { id: number; name: string; category: string; sort: number }
