@@ -12,7 +12,7 @@ import { log } from "./audit.ts";
 import { download, sha256Bytes } from "./storage.ts";
 import { aiKey, geminiJson, geminiPdf, missingPrompts, PARSE_AI, type PromptKey, promptsOf } from "./admission_ai.ts";
 import { STAGES } from "./admission_score.ts";
-import { AREA } from "./admission_scope.ts";
+import { AREA, RECORD_BUCKET, RECORD_MAX } from "./admission_scope.ts";
 import { applyKeep, EX_DOC_MIN, EXEMPLAR_BUCKET, type ExItem, exItemsOf, exRowsToAdd, keepList, keepTargets } from "./admission_exemplar.ts";
 import { exNorm, findSchool } from "./admission_exwords.ts";
 
@@ -37,7 +37,7 @@ export async function exParse(ws: string, fileId: number, by: string, until: num
       if (!p.pdf) fail("AI 지시문이 아직 없습니다(PDF 읽기).");
       return { bucket: String(r.storage_bucket), path: String(r.storage_path), key: key!, prompt: p.pdf! };
     });
-    const buf = await download(prep.bucket, prep.path, EXEMPLAR_BUCKET.maxBytes);
+    const buf = await download(prep.bucket, prep.path, prep.bucket === RECORD_BUCKET.id ? RECORD_MAX : EXEMPLAR_BUCKET.maxBytes); // 자동으로 등록한 사례는 생기부 저장소의 파일을 그대로 가리킨다
     if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 합격생 생기부 PDF 파일을 다시 올려 주세요.");
     const hash = await sha256Bytes(buf);
     const { text } = await geminiPdf(prep.key, buf, prep.prompt, until);
