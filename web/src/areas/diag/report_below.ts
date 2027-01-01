@@ -15,6 +15,7 @@ import { ask } from "../../shared/ui/dialog";
 import { quietly } from "../../shared/ui/net";
 import { redrawViewer, reloadViewer } from "../../shared/ui/paper_viewer";
 import { grow } from "../../shared/ui/textbox";
+import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import { MORE } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
@@ -57,7 +58,7 @@ export function below(app: App, key: string): TemplateResult {
     R.busy = true; redrawViewer();
     try {
       const x = await api<{ conflict?: boolean }>("diagAttemptSave", { id: a.id, ver: a.ver, values: { class_name: picked } });
-      if (x.conflict) toast("그사이 다른 분이 이 응시 기록을 고쳤습니다. 다시 불러온 뒤 고르세요.", "bad");
+      if (x.conflict) toast(saidAs("그사이 다른 분이 이 응시 기록을 고쳤습니다. 다시 불러온 뒤 고르세요."), "bad");
       else { toast(`학급을 ${josa(`‘${picked || "없음"}’`, "으로")} 저장했습니다.`, "ok"); hooks.classSaved(a.id, picked, a.ver + 1); }
       if ((R.cls.get(key) ?? picked) === picked) R.cls.delete(key); // 저장하는 동안 다른 학급을 골랐으면 그대로
       reloadViewer();

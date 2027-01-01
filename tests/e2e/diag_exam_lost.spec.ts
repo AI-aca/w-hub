@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, shooter } from "./daily_kit";
-import { diagAccounts, diagAudio, diagIssue, diagPaper, examCall, WS } from "./diag_kit";
+import { diagAccounts, diagAudio, diagIssue, diagPaper, examCall, hop, listen, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
 
@@ -71,7 +71,7 @@ test("② 선생님이 응시를 막음: 다시 보내기를 멈추고 까닭 ·
   const c = await diagIssue(request, S.T.de, S.p.pid, "가상막힘");
   let saves = 0; page.on("request", (r) => { if ((r.postData() ?? "").includes('"diagSave"')) saves++; });
   await page.goto("/?diag=1"); await enter(page, c.code, "가상막힘"); await go(page);
-  await page.getByRole("button", { name: "3번", exact: true }).click(); await page.getByLabel("3번 답").fill("막히기 전 답"); await expect.poll(() => saves).toBeGreaterThan(0);
+  await hop(page, page.getByRole("button", { name: "3번", exact: true })); await page.getByLabel("3번 답").fill("막히기 전 답"); await expect.poll(() => saves).toBeGreaterThan(0);
   await apiCall(request, "diagSessionRevoke", { id: c.id }, S.T.de, WS);
   await page.getByLabel("3번 답").fill("막힌 뒤에 쓴 답");
   const box = page.getByRole("dialog", { name: "이 시험은 더 이어 쓸 수 없습니다" }); await expect(box).toBeVisible();
@@ -100,7 +100,7 @@ test("③ 그만두기의 답을 잃음: 다시 누르면 끝남 · 돌아가 �
   for (const [name, more] of [["가상그만하나", false], ["가상그만둘", true]] as const) {
     const c = await diagIssue(request, S.T.de, S.p.pid, name), lost = await loseAnswer(page, "diagSave", 1, (b) => b.quit === true);
     await page.goto("/?diag=1"); await enter(page, c.code, name); await go(page);
-    await page.getByRole("button", { name: "3번", exact: true }).click(); await page.getByLabel("3번 답").fill("그만두기 전 답");
+    await hop(page, page.getByRole("button", { name: "3번", exact: true })); await page.getByLabel("3번 답").fill("그만두기 전 답");
     await page.locator(".dx-bar").getByRole("button", { name: "그만두기" }).click();
     const box = page.getByRole("dialog", { name: "시험을 그만둘까요?" }); await box.getByRole("button", { name: "그만두기" }).click();
     await expect(box.getByRole("alert")).toContainText("그만둘 수 없습니다"); expect((await session(name)).status, "서버는 이미 그만둠").toBe("open");
@@ -123,9 +123,9 @@ test("④ 듣기의 답을 잃음: 한 번만 듣는 문제도 다시 누르면 
   await page.route((u) => u.href.includes("/storage/v1/object/sign/"), (r) => r.fulfill({ contentType: "audio/wav", body: wav }));
   await page.goto("/?diag=1"); await enter(page, c.code, "가상듣기끊김");
   const who = page.getByRole("region", { name: "응시자 확인" }); await who.getByRole("button", { name: "소리 확인" }).click(); await who.getByRole("checkbox", { name: "소리가 잘 들렸습니다" }).check({ timeout: 10_000 }); await go(page);
-  const box = page.locator(".dx-audio"); await box.getByRole("button", { name: "듣기" }).click();
+  const box = page.locator(".dx-audio"); await listen(page);
   await expect(page.getByRole("alert")).toContainText("듣기 횟수에서 빠지지 않습니다"); await expect(box).toContainText("남은 듣기 1 / 1번"); await shots(page, "4_듣기의_답을_잃음");
-  await box.getByRole("button", { name: "듣기" }).click(); await expect(box).toContainText("남은 듣기 0 / 1번"); expect(lost.n).toBe(2);
+  await listen(page); await expect(box).toContainText("남은 듣기 0 / 1번"); expect(lost.n).toBe(2);
   await expect(box.getByRole("button", { name: "듣기를 다 썼습니다" })).toBeDisabled({ timeout: 10_000 }); await expect(page.locator(".dx-exam > .dx-warn")).toHaveCount(0);
 });
 
@@ -156,7 +156,7 @@ for (const c of [{ n: "시간이 끝나 저절로 다시 제출", name: "가상�
 test(`⑤ 제출의 답을 잃음 · ${c.n}`, async ({ page, request }) => {
   const code = await diagIssue(request, S.T.de, S.p.pid, c.name); if (c.clock) await page.clock.install();
   const s = await loseSubmit(page, c.old); await page.goto("/?diag=1"); await enter(page, code.code, c.name); await go(page);
-  await page.getByRole("button", { name: "3번", exact: true }).click(); await page.getByLabel("3번 답").fill("제출할 때 답");
+  await hop(page, page.getByRole("button", { name: "3번", exact: true })); await page.getByLabel("3번 답").fill("제출할 때 답");
   await page.locator(".dx-bar").getByRole("button", { name: "제출" }).click();
   const box = page.getByRole("dialog", { name: "제출할까요?" }), press = box.getByRole("button", { name: "제출", exact: true });
   await press.click(); await expect(box.getByRole("alert")).toContainText("제출하지 못했습니다"); expect((await session(c.name)).status, "서버에는 제출됨").toBe("locked");
