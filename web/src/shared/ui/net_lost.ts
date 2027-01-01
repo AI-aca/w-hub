@@ -108,8 +108,14 @@ export function refuseSave(id: string, msg: string, unsure: boolean): void {
   refused = refused.filter((x) => at - x.at < 1000 || shown.some((t) => t.includes(x.msg)));
   if (msg) refused.push({ id, msg, at, wall: Date.now(), unsure, ok: false });
 }
-/** 보낼 때마다 바뀌는 칸(무작위 열쇠 · 화면이 본 판)을 뺀 내용: 막힌 것을 그대로 다시 누른 저장은 이것이 같다 */
-const SEND_KEYS = new Set(["client_key", "was_keys", "req", "ver", "base", "base_at"]);
+/** 화면이 까닭(why) 대신 제 글(text)로 알릴 때: 방금 안 된 그 저장을 이 글로도 찾게 하고 글을 그대로 돌려준다. 같은 까닭으로 함께 안 된 저장이 있으면 어느 것의 글인지 모르므로 모두 되어야 거둔다 */
+export function saidAs(why: string, text: string): string {
+  const at = performance.now();
+  refused.push(...refused.filter((x) => !x.ok && x.msg === why && at - x.at < 1000).map((x) => ({ ...x, msg: text })));
+  return text;
+}
+/** 보낼 때마다 바뀌는 칸(무작위 열쇠 · 화면이 본 판 · 옮길 때 화면이 본 옆 줄 · 이미 있는 것을 확인했다는 표시)을 뺀 내용: 막힌 것을 그대로 다시 누른 저장은 이것이 같다 */
+const SEND_KEYS = new Set(["client_key", "was_keys", "req", "ver", "base", "base_at", "over", "dup_ok"]);
 const bare = (id: string): string => JSON.stringify(JSON.parse(id), (k, v: unknown) => SEND_KEYS.has(k) ? undefined : v);
 /** 저장 하나(id, 시작한 때 at)를 서버가 받음 → 그것과 같은 앞 저장에 '됨'을 적는다. 하나라도 있으면 true.
  *  서버가 답하고 막은 저장: 들어가지 않은 것이 확실하므로 내용이 같으면 같은 저장이다. 들어갔는지 모르는 저장: 띠와 똑같이 그 값이 어떻게 됐는지 아는 저장(settles)만 */

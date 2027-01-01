@@ -79,6 +79,25 @@ test("들어갔는지 모르는 저장: 새 열쇠로 하나 더 넣은 것으�
   await k.bad(make("라", "k5"), NET, { unsure: true }); await k.ok(make("라", "k5")); expect(k.left()).toEqual([]);
   await k.bad(make("마", "k6"), NO); await k.ok(make("마", "k7")); expect(k.left(), "서버가 막은 것은 안 들어간 것이 확실함").toEqual([]);
 });
+test("화면이 까닭 대신 제 글로 알린 것(saidAs): 그 저장이 되면 거두고, 다른 저장이 되면 둠", async () => {
+  const k = kit(), MOVED = "다른 분이 과목 순서를 먼저 바꿨습니다. 최신 목록을 불러옵니다.";
+  const move = (id: number, dir: string, over: number) => key("naesinSubjectMove", { center_id: 1, id, dir, over }), note = (name: string, text: string) => key("anaUnitNoteSave", { subject: "가상과목", level: "중", name, note: text });
+  const tell = async (id: string, text: string, unsure = false) => { n.refuseSave(id, NO, unsure); expect(n.saidAs(NO, text), "글은 그대로").toBe(text); boxes.push(new Box(text, Date.now())); await wait(); };
+  await tell(move(3, "up", 2), MOVED);
+  await k.ok(move(4, "up", 3)); expect(k.left(), "다른 과목").toEqual([MOVED]);
+  await k.ok(move(3, "down", 4)); expect(k.left(), "다른 쪽으로").toEqual([MOVED]);
+  await k.ok(move(3, "up", 5)); expect(k.left(), "새 차례에서 같은 과목을 같은 쪽으로(옆 과목은 달라짐)").toEqual([]);
+  const said = "가상 단원 설명을 저장하지 못했습니다.";
+  await tell(note("가상 단원", "가"), said, true);
+  await k.ok(note("가상 단원 둘", "가")); expect(k.left(), "다른 단원").toEqual([said]);
+  await k.ok(note("가상 단원", "가")); expect(k.left(), "[다시 저장]").toEqual([]);
+  const up = (dup: boolean) => key("anaAiStart", { exam: "가상", files: [{ seq: 1, size: 9 }], dup_ok: dup });
+  await tell(up(false), "이미 등록된 시험입니다."); await k.ok(up(true)); expect(k.left(), "확인하고 다시 올림").toEqual([]);
+  // 같은 까닭으로 둘이 함께 안 됐으면 어느 것의 글인지 모른다: 둘 다 되어야 거둔다
+  n.refuseSave(move(7, "up", 6), NO, false); await tell(move(8, "up", 7), MOVED);
+  await k.ok(move(7, "up", 6)); expect(k.left()).toEqual([MOVED]);
+  await k.ok(move(8, "up", 7)); expect(k.left()).toEqual([]);
+});
 test("단추가 달린 알림 · 꼭 볼 알림 · 커서가 든 알림은 저장이 되어도 둠", async () => {
   const k = kit();
   for (const [i, has] of [{ act: true }, { keep: true }, { focus: true }].entries()) {

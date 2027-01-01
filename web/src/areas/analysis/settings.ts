@@ -13,6 +13,7 @@ import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, nw, toast } from "../../shared/ui/ui";
 import { askCell, askConflict } from "../../shared/ui/conflict";
 import { failHere } from "../../shared/ui/net";
+import { saidAs } from "../../shared/ui/net_lost";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerName, centerOf, codesOf, loadBoot, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { importBox } from "./import";
@@ -129,7 +130,7 @@ async function moveSubject(app: App, list: Subject[], idx: number, dir: "up" | "
       putSubjects(r.subjects, at);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.code === "order_changed") {
-        toast("다른 분이 과목 순서를 먼저 바꿨습니다. 최신 목록을 불러옵니다.", "bad");
+        toast(saidAs(errMsg(e), "다른 분이 과목 순서를 먼저 바꿨습니다. 최신 목록을 불러옵니다."), "bad");
         await loadBoot(app);
         SG.st = "";
         return;

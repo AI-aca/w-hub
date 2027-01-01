@@ -14,6 +14,7 @@ import { clientKey } from "../../shared/core/resend";
 import { href, onlyHere, withQ } from "../../shared/core/route";
 import { filePick } from "../../shared/ui/file_pick";
 import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
+import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, openChoice, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { A, activeSubjects, layoutOf, schoolsOf, yearOptions } from "./state";
@@ -265,6 +266,6 @@ async function upload(app: App): Promise<void> {
   } catch (e) {
     if (e instanceof ApiError && e.code === "run_cancelled") changed(); // 취소된 분석은 잇지 않음 — 다음 [올리기]는 새로 시작(검수 Rv267Fn2)
     SD.msg = SD.runId ? "올리기가 중간에 멈췄습니다. [맞습니다, 올리기]를 다시 누르면 이어서 올립니다." : "";
-    toast(e instanceof ApiError && e.code === "duplicate" ? "이미 등록된 시험입니다. 다시 확인해 주세요." : errMsg(e), "bad");
+    toast(e instanceof ApiError && e.code === "duplicate" ? saidAs(errMsg(e), "이미 등록된 시험입니다. 다시 확인해 주세요.") : errMsg(e), "bad");
   } finally { SD.busy = false; redraw(app); }
 }
