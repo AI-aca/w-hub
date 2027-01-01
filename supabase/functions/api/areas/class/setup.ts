@@ -6,7 +6,7 @@ import { purgeTerm } from "../../lib/report_trash.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
-import { sentGone } from "../../lib/class_mine.ts";
+import { seenOrMine, sentGone } from "../../lib/class_mine.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, ymdDate } from "../../lib/scope.ts";
@@ -236,7 +236,8 @@ export default [
     name: "classOrder", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const cid = await courseOf(tx, ws, body.course_id);
-      const ids = Array.isArray(body.ids) ? body.ids.map((x) => numIn(x, "반")) : [];
+      const ids = Array.isArray(body.ids) ? body.ids.map((x) => numIn(x, "반")) : [], from = Array.isArray(body.from) ? body.from.map(Number).join() : null; // from = 화면이 보던 순서
+      const rs = await resendOf(tx, ws, "classOrder", body.client_key, me.email, body.was_keys);
       // 반 줄을 id 순서로 먼저 잠근다: 두 창이 서로 반대 순서로 보내도 교착(40P01 → 500) 없이 차례로.
       // for no key update: 순서(sort)만 바꾸므로 열쇠를 바꾸지 않는 잠금이면 충분하다. for update 는 칸·성적 줄을 넣을 때의
       // 외래 키 잠금(KEY SHARE)과도 부딪혀, 칸을 반 번호 거꾸로 넣는 회차 저장(sessionSave)과 교착이 났다(검수 PR #96 높음-1).
@@ -245,10 +246,12 @@ export default [
       // 화면을 연 뒤에 다른 분이 반을 더하거나 지운 것 — 화면이 목록을 다시 받는다(409)
       if (ids.length !== have.length || !ids.every((x) => have.includes(x))) fail("그사이 반이 늘거나 줄어 순서를 바꾸지 않았습니다. 반 목록을 확인한 뒤 다시 눌러 주세요.", 409, "conflict");
       const old = (await tx`select id::int as id from class.classes where course_id = ${cid} order by sort, id`).map((r) => r.id as number);
+      const same = seenOrMine(rs, old.join(), ids.join(), from, "그사이 반 순서가 바뀌어 저장하지 않았습니다. 지금 순서를 확인한 뒤 다시 눌러 주세요.");
       for (const [i, x] of ids.entries()) await tx`update class.classes set sort = ${i + 1} where id = ${x}`;
-      if (old.join() !== ids.join()) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "class", kind: "order", field: "sort", before: old, after: ids }]);
+      await rs.keep(ids.join());
+      if (!same) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "class", kind: "order", field: "sort", before: old, after: ids }]);
       await log(tx, me.email, "반 순서 바꿈", { course_id: cid, ids }, ws, "class");
-      return await meta(tx, ws, me.email);
+      return { ...(await meta(tx, ws, me.email)), ...(same ? { again: true } : {}) };
     },
   }),
 

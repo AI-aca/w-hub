@@ -32,3 +32,12 @@ export function verOrMine(row: Record<string, unknown>, body: Record<string, unk
 export function sentGone(rs: Resend | null, there: unknown): void {
   if (rs?.had && !there) throw new Fail("앞서 보낸 것은 이미 들어갔고, 그 뒤에 지워졌습니다. 그래도 넣으려면 [저장]을 한 번 더 누르세요.", 404, "not_found", { sent_changed: true });
 }
+
+/** 순서 · 이름처럼 값 하나를 통째로 바꾸는 저장: 화면이 보던 값(from)이 지금 값(cur)과 다르면 409(msg) — 늦게 닿은 첫 저장도, 다른 분이 바꾼 것도 덮지 않는다.
+ *  true = 이미 바꿀 값(want) 그대로라 쓸 것이 없음. 답을 잃은 내 앞 저장이 남긴 값이면(rs.fix) 그 위에 이어 바꾼다. 이미 끝난 열쇠면 쓰지 않는다.
+ *  쓴 뒤와 true 일 때 rs.keep(want) 로 남긴다. from 을 안 보내는 옛 화면은 전처럼 */
+export function seenOrMine(rs: Resend, cur: string, want: string, from: string | null, msg: string): boolean {
+  if (cur === want) return true;
+  if (rs.had ? !rs.fix || (rs.had !== cur && from !== cur) : from != null && from !== cur) throw new Fail(msg, 409, "conflict", rs.had ? { sent_changed: true } : {});
+  return false;
+}

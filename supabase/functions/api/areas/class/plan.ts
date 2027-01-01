@@ -2,7 +2,7 @@
 import { log } from "../../lib/audit.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts"; import { sentGone, verOrMine } from "../../lib/class_mine.ts";
+import { refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts"; import { seenOrMine, sentGone, verOrMine } from "../../lib/class_mine.ts";
 import { fail, numIn, numMsg, str, strIn } from "../../lib/util.ts";
 /** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
 const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? null : numIn(v, what));
@@ -105,6 +105,8 @@ export default [
       let renamed = 0; // 주차 이름을 따라 같이 바뀐 회차 수
       try {
         if (wid != null) {
+          // 이름 바꾸기: 화면이 보던 이름(from)이 지금 이름과 다르면 덮지 않는다. 열쇠에는 '='를 붙여 남긴다(빈 이름도 남게)
+          const rs = await resendOf(tx, ws, "weekName", body.client_key, me.email, body.was_keys);
           // 학기 주차(수학 줄)의 이름을 고치면 그 이름의 회차도 같이 바꾼다 — 회차는 이름으로 주차에 붙어, 주차만 바꾸면 그 주 점수가 주간 기록에서 안 보였다.
           //   잠그는 차례는 회차 저장(sessionSave)과 같게: 회차(번호 차례) → 주차 열쇠 → 주차 줄
           const [p] = await tx`select label, category from class.weeks where id = ${wid} and term_id = ${t.id}`;
@@ -114,6 +116,9 @@ export default [
           await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}|${p.category}`}))`;
           const [o] = await tx`select label from class.weeks where id = ${wid} and term_id = ${t.id} for update`;
           if (o && o.label !== old) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
+          const same = seenOrMine(rs, `=${old}`, `=${label}`, typeof body.from === "string" ? `=${body.from.trim()}` : null, `그사이 주차 이름이 바뀌어 저장하지 않았습니다(지금 이름: ${old || "비어 있음"}). 그래도 바꾸려면 [저장]을 한 번 더 누르세요.`);
+          await rs.keep(`=${label}`);
+          if (same) return { ...(await termData(tx, t.id)), renamed, again: true };
           // 회차가 붙어 있는 것은 같은 이름 가운데 첫 줄(fillWeekId) — 같은 이름의 뒤 줄을 고칠 때는 회차를 옮기지 않는다
           const mine = ss.length > 0 && !(await tx`select 1 from class.weeks where term_id = ${t.id} and category = '수학' and label = ${old} and id < ${wid} limit 1`).length;
           if (mine) {
