@@ -1,0 +1,112 @@
+// 내신 성적 입력: 칸을 떠나지 않아도 잠시 멈추면 저장한다(틀262 — 전에는 떠날 때만). 덜 친 점수는 보내지 않고, 이어 친 글은 그대로 이어서 저장한다. 자료는 모두 가상.
+import { expect as expect0, type Locator, type Page, test } from "@playwright/test";
+import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { naesinYear } from "./naesin_year";
+import { prPhoto } from "./pr_photo";
+import { testDb } from "./test_db";
+import { API } from "./urls";
+
+const expect = expect0.configure({ timeout: 20_000 }), S: J = {}, Y = naesinYear - 1;
+test.describe.configure({ mode: "serial", timeout: 120_000 });
+test.use({ viewport: { width: 1707, height: 897 } });
+const db = testDb();
+test.afterAll(() => db.end());
+test.beforeAll(resetDb);
+
+const settle = async (p: Page) => { await expect(p.locator(".loading")).toHaveCount(0); };
+const to = async (p: Page, h: string) => { await p.evaluate((x) => { location.hash = x; }, h); await settle(p); };
+const start = async (p: Page) => { await prepare(p); await p.goto("/"); await loginAs(p, OWNER.email, OWNER.name); await settle(p); };
+/** 이 동작의 답을 붙잡는다: open() 을 부를 때까지 화면에 오지 않는다. n = 서버로 보낸 수 */
+async function holdAnswer(p: Page, action: string): Promise<{ n: number; open: () => void }> {
+  let open = () => {};
+  const gate = new Promise<void>((ok) => { open = ok; }), h = { n: 0, open };
+  await p.route(API, async (r) => {
+    if ((r.request().postDataJSON() as J | null)?.action !== action) return r.fallback();
+    const x = await r.fetch(); h.n++;
+    await gate; await r.fulfill({ response: x });
+  });
+  return h;
+}
+
+test("준비", async ({ request }) => {
+  test.setTimeout(150_000);
+  const { owner, me } = await seedBase(request);
+  Object.assign(S, await seedNormal(request, owner, me));
+  S.ws = S.wsA; S.c = S.cA;
+});
+
+const nae = (e: string) => `#/${S.ws}/naesin/input?c=${S.c}&y=${Y}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent(e)}`;
+const row = (p: Page) => p.locator(".main tr[data-row]").first();
+const box = (p: Page, f: string): Locator => row(p).locator(`input[data-f="${f}"]`);
+const inDb = async (id: number): Promise<J> => (await db`select score::float8 as score, memo from assess.attempts where id = ${id}`)[0];
+const sent = (p: Page) => { const a: J[] = []; p.on("request", (r) => { if (r.url() === API) { const x = r.postDataJSON() as J | null; if (x?.action === "naesinCell") a.push(x); } }); return a; };
+const openRow = async (p: Page): Promise<number> => { await start(p); await to(p, nae("2-기말")); await expect(box(p, "score")).toBeEnabled(); return Number(await row(p).getAttribute("data-row")); };
+const retype = async (p: Page, c: Locator, v: string) => { await c.click(); await p.keyboard.press("Control+A"); await p.keyboard.type(v); };
+const IDLE = 1900; // 멈춤(1.2초)보다 길게
+
+test("내신 점수: 칸을 떠나지 않아도 잠시 멈추면 저장 · 덜 친 점수는 보내지 않음 · 떠날 때 또 보내지 않음", async ({ page }) => {
+  const id = await openRow(page), got = sent(page), c = box(page, "score");
+  await retype(page, c, "61");
+  await expect.poll(async () => (await inDb(id)).score, "머문 채 저장됨").toBe(61);
+  await expect(c).toBeFocused();
+  await expect(page.locator(".main .savest")).toHaveText("저장됨");
+  await prPhoto(page, 0, "stay-saved"); await prPhoto(page, 0, "stay-saved-1280", 1280);
+  await expect(c, "사진을 찍어도 커서는 그 칸").toBeFocused();
+  await page.keyboard.type(".");
+  await page.waitForTimeout(IDLE); // 보내지 않는 것을 본다
+  expect(got.length, "덜 친 점수(61.)").toBe(1);
+  await expect(c, "빨간 칸도 아님").not.toHaveAttribute("aria-invalid", "true");
+  await page.keyboard.type("5");
+  await expect.poll(async () => (await inDb(id)).score, "이어 친 점수").toBe(61.5);
+  await expect(c).toHaveValue("61.5");
+  await c.blur();
+  await page.waitForTimeout(IDLE);
+  expect(got.map((x) => x.value), "떠날 때 같은 값을 또 보내지 않음").toEqual(["61", "61.5"]);
+  await retype(page, c, "615");
+  await page.waitForTimeout(IDLE);
+  expect(got.length, "머무는 동안 틀린 점수는 보내지 않음").toBe(2);
+  await c.blur();
+  await expect(c, "떠나면 전처럼 빨간 칸").toHaveAttribute("aria-invalid", "true");
+  await retype(page, c, "62"); await c.blur();
+  await expect.poll(async () => (await inDb(id)).score).toBe(62);
+  await expect(page.getByTestId("conflict")).toHaveCount(0);
+});
+
+test("내신 비고: 멈출 때마다 저장되고 치던 자리와 띄어쓰기가 그대로 · 되돌려 치면 되돌린 글이 저장됨", async ({ page }) => {
+  const id = await openRow(page), c = box(page, "memo");
+  await retype(page, c, "가상 비고 ");
+  await expect.poll(async () => (await inDb(id)).memo).toBe("가상 비고");
+  await expect(page.locator(".main .savest")).toHaveText("저장됨");
+  await expect(c, "끝의 띄어쓰기가 남아 이어 칠 수 있음").toHaveValue("가상 비고 ");
+  await page.keyboard.type("둘째");
+  await expect.poll(async () => (await inDb(id)).memo).toBe("가상 비고 둘째");
+  await expect(c).toBeFocused();
+  await page.keyboard.type(" ");
+  await page.waitForTimeout(IDLE); // 띄어쓰기만 더한 채 멈춤: 보낼 것이 없고 칸도 그대로
+  await expect(c, "멈춘 사이 띄어쓰기가 사라지지 않음").toHaveValue("가상 비고 둘째 ");
+  await retype(page, c, "가상 비고");
+  await expect.poll(async () => (await inDb(id)).memo, "앞 글로 되돌린 것도 저장").toBe("가상 비고");
+  await c.blur();
+  await page.reload(); await settle(page);
+  await expect(box(page, "memo")).toHaveValue("가상 비고");
+});
+
+test("내신 비고: 머문 채 저장이 겹쳤다는 답을 기다리는 사이 더 친 글도 묻고 나서 저장(말없이 덮지 않음)", async ({ page }) => {
+  const id = await openRow(page), c = box(page, "memo");
+  const h = await holdAnswer(page, "naesinCell");
+  await db`update assess.attempts set memo = '다른 분이 먼저 쓴 비고', ver = ver + 1 where id = ${id}`; // 시험 번호(rev)는 그대로라 화면은 아직 모른다
+  await retype(page, c, "내가 머문 채 친 글");
+  await expect.poll(() => h.n).toBe(1);
+  await page.keyboard.type(" 더 침");
+  h.open();
+  const ask = page.getByTestId("conflict");
+  await expect(ask).toContainText("다른 분이 먼저 쓴 비고");
+  await expect(ask, "그사이 더 친 글까지").toContainText("내가 머문 채 친 글 더 침");
+  await prPhoto(page, 0, "stay-clash"); await prPhoto(page, 0, "stay-clash-1280", 1280);
+  await page.waitForTimeout(IDLE);
+  expect((await inDb(id)).memo, "고르기 전에는 덮지 않음").toBe("다른 분이 먼저 쓴 비고");
+  await page.getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await expect.poll(async () => (await inDb(id)).memo).toBe("내가 머문 채 친 글 더 침");
+  await expect(c).toHaveValue("내가 머문 채 친 글 더 침");
+});
