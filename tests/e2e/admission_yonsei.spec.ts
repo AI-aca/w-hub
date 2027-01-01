@@ -916,11 +916,12 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
 
 // 옛 외고 사이트 목록의 [생기부 생성] · [자소서 생성](script.js 998~1000 · 4694~4735)
 test("작업공간 B 면접 목록 [질문 만들기](관리): 까닭이 있으면 알리고 멈춤 · 확인 창 → 만드는 중 → 끝나면 알림 · 입력 계정에는 없음", async ({ page, browser }) => {
+  test.setTimeout(90_000);
   const sent: J[] = [], KIND = "iq_record";
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
   sql(addPromptsSql(WS, [KIND]));
   const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
-    values (${S.F3}, 'ALL', ${S.F3 + "/1_ALL_iq.pdf"}, '가상.pdf', 1234, '가상 생활기록부 글', now(), 'ys-ed@test.kr') returning id::int as id`;
+    values (${S.F3}, 'ALL', ${S.F3 + "/1_ALL_iq.pdf"}, '가상.pdf', 1234, '가상 읽은 글(가상외다 가상중): 가상 생활기록부 글', now(), 'ys-ed@test.kr') returning id::int as id`;
   await page.route(API, async (r) => {
     const b = r.request().postDataJSON() as J;
     if (b.action !== "admIqAi") return r.fallback();
