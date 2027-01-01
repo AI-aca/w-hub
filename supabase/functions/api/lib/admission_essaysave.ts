@@ -211,10 +211,13 @@ export interface SaveItem { school: string; label: string; content: string }
 export interface FbItem { school: string; label: string; feedback: string; ver: number }
 export type SaveResult =
   | { ok: true; saved: number; feedback: number; status: string; last: number }
-  | { ok: false; conflict: { at: string; writer: string; by_name: string; what: "essay" | "feedback" } };
+  | { ok: false; conflict: { at: string; writer: string; by_name: string; what: "essay" | "feedback"; /** 지금 있는 마지막 줄 — 화면이 이것까지 보고 '그래도 저장'을 고른다 */ last?: number } };
 
-/** 저장(원본 #btn-save-ps + savePersonalStatement). base = 창을 열 때 본 마지막 자소서 줄 번호. 학생은 피드백을 보내지 않는다 */
-export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string; items: SaveItem[]; feedback?: FbItem[]; base: number; force: boolean }): Promise<SaveResult> {
+/** 화면이 보냈지만 답을 못 받은 글들(body.was) 읽기: 20개까지, 모양이 틀린 것은 없는 것으로(그러면 전처럼 한 번 묻는다) */
+export const wasItems = (v: unknown): SaveItem[] => (Array.isArray(v) ? v.slice(-20) as Record<string, unknown>[] : []).filter((x) => typeof x?.content === "string")
+  .map((x) => ({ school: String(x.school ?? ""), label: String(x.label ?? ""), content: x.content as string }));
+/** 저장(원본 #btn-save-ps + savePersonalStatement). base = 창을 열 때(또는 '그래도 저장'을 고를 때) 본 마지막 자소서 줄 번호. was = 보냈지만 답을 못 받은 내 글들. 학생은 피드백을 보내지 않는다 */
+export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string; items: SaveItem[]; feedback?: FbItem[]; base: number; force: boolean; was?: SaveItem[] }): Promise<SaveResult> {
   if (p.who === "학생") {
     // 선생님 잠금이 먼저, 그다음 저장하려는 학교마다 최종제출인지(학교마다 따로 — 영재학교를 제출해도 과학고 글은 저장된다). 지금 지원학교가 아닌 학교((구) 문항)는 첫 학교 상태를 따른다
     const stOf = (school: string) => (ctx.schools.find((x) => x.name === school) ?? ctx.schools[0])?.status ?? ctx.profile.essay_status;
@@ -243,12 +246,13 @@ export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string
     fbs.push(f);
   }
   const last = rows.reduce((m, r) => Math.max(m, r.id), 0);
-  // 창을 연 뒤(base 뒤) 들어온 글 가운데 내가 지금 보내는 글과 같은 것은 충돌로 치지 않는다 — 응답을 못 받은 내 앞 저장(항목 128 L8)
+  // 창을 연 뒤(base 뒤) 들어온 글 가운데 내가 지금 보내는 글과 같은 것은 충돌로 치지 않는다 — 응답을 못 받은 내 앞 저장(항목 128 L8). 그 뒤에 더 고쳤으면 앞에 보낸 글(was)로 알아본다
   const mine = new Map(p.items.map((i) => [`${i.school}|${i.label}`, i.content]));
-  const other = rows.filter((x) => x.id > p.base && mine.get(`${x.school_name}|${x.question_label}`) !== x.content).reduce((m, x) => Math.max(m, x.id), 0);
+  const sent = (x: ERow) => x.writer === p.who && !!p.was?.some((i) => i.school === x.school_name && i.label === x.question_label && i.content === x.content);
+  const other = rows.filter((x) => x.id > p.base && mine.get(`${x.school_name}|${x.question_label}`) !== x.content && !sent(x)).reduce((m, x) => Math.max(m, x.id), 0);
   if (items.length && other && !p.force) {
     const r = rows.find((x) => x.id === other)!;
-    return { ok: false, conflict: { at: r.saved_at, writer: r.writer || "이름 없음", by_name: r.by_name, what: "essay" } };
+    return { ok: false, conflict: { at: r.saved_at, writer: r.writer || "이름 없음", by_name: r.by_name, what: "essay", last } };
   }
   let newLast = last;
   if (items.length) {

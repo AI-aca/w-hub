@@ -18,7 +18,7 @@ export const recordName = (name: string, school: string, stage: Stage): string =
   ("[생기부] " + [name, school.trim().replace(/\s+/g, " ").replace(/중학교$/, "중"), STAGES[stage].label.replace(/\s*완료$/, "")].filter(Boolean).join(" ") + ".pdf")
     .replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ");
 
-const pathFor = (sid: string, stage: string) => {
+const pathFor = (sid: string, stage: Stage) => {
   const r = Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, "0")).join("");
   return `${sid}/${Date.now()}_${stage}_${r}.pdf`;
 };
@@ -32,7 +32,7 @@ export default [
     name: "admUploadUrl", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }): Promise<Prep> => {
       const s = await admStudent(tx, ws, access!, b.student_id);
-      stageFor(ws, b.stage);
+      const stage = stageFor(ws, b.stage);
       const diagnose = b.diagnose === true;
       if (diagnose && isForeign(ws)) fail("외고·국제고 입시는 이 진단을 쓰지 않습니다(160점 채점은 학생 화면의 점수 근거에서 합니다).", 404, "not_found");
       if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 관리자에게 요청하세요.", 403, "forbidden");
@@ -41,7 +41,7 @@ export default [
       if (size > RECORD_MAX) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
       if (await runningJob(tx, ws, s.id)) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
       await jobReady(tx, ws, diagnose, false);
-      return { path: pathFor(s.id, String(b.stage)) };
+      return { path: pathFor(s.id, stage) };
     },
     after: async (prep) => {
       const p = prep as Prep;

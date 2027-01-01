@@ -12,6 +12,7 @@ import { courseOf, refsOf, sameVer, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, str, uuidIn, strIn } from "../../lib/util.ts";
 import { seenVer } from "../../lib/seen.ts";
 import { splitOn } from "../../lib/class_sci.ts";
+import { sameVerOrMine } from "../../lib/class_mine.ts";
 
 export const INCIDENT_KINDS = ["학생 생활", "건강·안전", "수업 운영", "학부모 연락", "기타"] as const;
 export const REQUEST_KINDS = ["수업 자료", "운영", "물품", "기타"] as const;
@@ -43,7 +44,7 @@ async function studentIn(tx: Tx, courseId: number, sid: string | null, classId: 
 
 async function incidentOf(tx: Tx, ws: string, id: unknown) {
   const n = numIn(id, "기록 번호");
-  const [r] = await tx`select i.*, i.course_id::int as course_id from class.incidents i join class.courses c on c.id = i.course_id where i.id = ${n} and c.workspace_id = ${ws} for update of i`;
+  const [r] = await tx`select i.*, i.course_id::int as course_id, i.on_date::text as on_date from class.incidents i join class.courses c on c.id = i.course_id where i.id = ${n} and c.workspace_id = ${ws} for update of i`;
   if (!r) fail("없는 기록입니다.", 404, "not_found");
   return r;
 }
@@ -51,7 +52,7 @@ async function incidentOf(tx: Tx, ws: string, id: unknown) {
 const unchecks = (r: Record<string, unknown>, text: string, level: string): boolean => !!r.checked_at && (r.body !== text || r.level !== level);
 async function requestOf(tx: Tx, ws: string, id: unknown) {
   const n = numIn(id, "요청 번호");
-  const [r] = await tx`select q.*, q.course_id::int as course_id from class.requests q join class.courses c on c.id = q.course_id where q.id = ${n} and c.workspace_id = ${ws} for update of q`;
+  const [r] = await tx`select q.*, q.course_id::int as course_id, q.on_date::text as on_date from class.requests q join class.courses c on c.id = q.course_id where q.id = ${n} and c.workspace_id = ${ws} for update of q`;
   if (!r) fail("없는 요청입니다.", 404, "not_found");
   return r;
 }
@@ -92,7 +93,7 @@ export default [
       if (body.id != null) {
         const r = await incidentOf(tx, ws, body.id);
         if (r.created_by !== me.email) fail("직접 쓴 기록만 고칠 수 있습니다.", 403, "forbidden");
-        sameVer(r.ver, body.ver);
+        sameVerOrMine(r, body, me.email, ["on_date", "kind", "level", "class_id", "student_id", "body"]); // 답만 잃은 내 앞 저장이면 그 위에 이어 고친다
         const ref = await refsOf(tx, ws, r.course_id, { class_id: body.class_id });
         // 적힌 반과 학생을 그대로 두고 글만 고치면 지금 반을 보지 않는다 — 그 뒤 반을 옮기거나 그만둔 학생의 옛 글을 못 고치던 것
         if (sid !== r.student_id || ref.class_id !== (r.class_id == null ? null : Number(r.class_id))) await studentIn(tx, r.course_id, sid, ref.class_id);
@@ -145,7 +146,7 @@ export default [
         const r = await requestOf(tx, ws, body.id);
         if (r.created_by !== me.email) fail("직접 쓴 요청만 고칠 수 있습니다.", 403, "forbidden");
         if (r.status === "done") fail("끝난 요청은 고칠 수 없습니다. 답글로 남기세요.");
-        sameVer(r.ver, body.ver);
+        sameVerOrMine(r, body, me.email, ["on_date", "kind", "title", "body"]);
         const [x] = await tx`update class.requests set on_date = ${on}, kind = ${kind}, title = ${title}, body = ${text}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                              where id = ${r.id} returning ver`;
         await log(tx, me.email, "요청 고침", { id: r.id }, ws, "class");

@@ -2,6 +2,7 @@
 //   알림은 창 안 노란 상자 하나 — 서버 글을 상자 첫 줄에 그대로 담아 알림(toast) · 창 안 빨간 줄 · 맨 위 실패 띠(net.ts)가 같은 일을 또 알리지 않는다(학생 정보 고치기 창과 같은 길, 총괄 12-24).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { errMsg, toast } from "../../shared/ui/ui";
+import { refused } from "../../shared/ui/save_state";
 import { isCode } from "./log";
 
 /** 줄 고치기 창의 바탕 줄(ver · 칸). 처음에는 창을 연 줄로 보낸다(그사이 다른 분이 고쳤으면 서버가 409 — 쓴 값으로 말없이 덮지 않음).
@@ -10,9 +11,13 @@ import { isCode } from "./log";
  *  칸은 이 창에서 고치지 않으므로 늘 바탕 줄의 칸을 보낸다(옛 칸으로 다른 분 칸을 되돌리지 않게) */
 export function rowBase<R extends { id: number; ver: number }, F extends object>(s: R | null, f: F, find: (id: number) => R | undefined) {
   let row = s, clash: R | null = null, seen = { ...f }, msg = "", wait = false;
+  const lost: F[] = []; // 보냈지만 답을 못 받은 값들(서버에는 들어갔을 수 있음)
   return {
+    /** 고칠 때 같이 보낼 것: 답을 못 받은 앞 값들 — 지금 줄이 그 하나면 서버가 내 앞 저장으로 알아보고 '다른 분이 먼저'로 막지 않는다(서버 lib/class_mine.ts) */
+    was: (): { was?: F[] } => (s && lost.length ? { was: lost.slice(-20) } : {}),
     /** 저장 실패가 409 이면 true(알림을 띄우지 말고 창을 다시 그림 — 최신 줄을 받는 동안도 상자가 그 글을 보인다) */
     hit(e: unknown): boolean {
+      if (s && !refused(e)) lost.push({ ...f });
       if (!s || !isCode(e, "conflict")) return false;
       msg = errMsg(e); wait = true;
       return true;
