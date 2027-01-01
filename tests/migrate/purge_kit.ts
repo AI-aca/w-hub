@@ -58,3 +58,30 @@ export async function purgeStep(sql: postgres.Sql, eq: (a: unknown, b: unknown, 
   eq((await o.compare(d)).diffs, diffs0, "전수 대조가 '없음'으로 세지 않음");
   await dropPurgeLogs(sql);
 }
+
+/** 과학고 · 외고가 같이 쓰는 한 바퀴: 학교별 자소서 문항을 화면에서 지우면(서버 areas/admission/sciset.ts 의 기록) 다시 옮겨도 되살아나지 않는다. 기록이 없으면 전처럼 들어온다 */
+export async function essaySchoolStep(sql: postgres.Sql, eq: (a: unknown, b: unknown, m?: string) => void, o: { job: Job; url: string; opts: LoadOpt["opts"]; ws: string; by: string;
+  // deno-lint-ignore no-explicit-any
+  compare: (d: ExtractResult) => Promise<any> }): Promise<void> {
+  const d = await extract(o.job, o.url), go = () => loadAsIs(o.job, o.url, d, { apply: true, runBy: "test", opts: o.opts });
+  const list = async () => (await sql`select school_name, school_year from admission.essay_schools where workspace_id = ${o.ws} and updated_by = ${o.by} order by 1, 2`).map((r) => [r.school_name, r.school_year]);
+  await go();
+  const all = await list(), [name, year] = all[0], diffs0 = (await o.compare(d)).diffs;
+  const cut = () => sql`delete from admission.essay_schools where workspace_id = ${o.ws} and school_name = ${name} and school_year is not distinct from ${year} returning id::int as id`;
+  await cut();
+  await go();
+  eq(await list(), all, "지운 기록이 없으면 전처럼 들어옴");
+  const [{ id }] = await cut();
+  const log = (school_year: number | null, ws: string) => sql`insert into core.audit_log (email, action, detail, workspace_id, area) values ('test-human', '자소서 문항 지우기', ${sql.json({ id, school: name, school_year })}, ${ws}, 'admission')`;
+  await log((year ?? 2030) + 1, o.ws); // 다른 학년도 · 다른 작업공간의 기록은 상관없음
+  await log(year, o.ws === "weiz" ? "yonsei" : "weiz");
+  // deno-lint-ignore no-explicit-any
+  const gone = async () => ((await preview(o.job, o.url, d, o.opts)) as any).removed_essay_schools;
+  eq(await gone(), []);
+  await log(year, o.ws);
+  eq(await gone(), [{ school: name, year }], "미리 보기가 알림");
+  await go();
+  eq(await list(), all.slice(1), "다시 돌려도 들어오지 않음");
+  eq((await o.compare(d)).diffs, diffs0, "전수 대조가 '없음'으로 세지 않음");
+  await sql`delete from core.audit_log where email = 'test-human' and action = '자소서 문항 지우기'`;
+}

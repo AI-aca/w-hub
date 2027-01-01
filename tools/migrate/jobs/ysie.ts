@@ -21,6 +21,7 @@ import { BY, extract, L_AI, L_ANN, L_BASIS, L_CIQ, L_FB, L_FLAG, L_IVN, L_MID, L
 import { CENTER_PLAN, CENTER_REPORT, CENTER_UNDO, CENTER_UNDO_REPORT } from "./ysie_center.ts";
 import { CU, CU_KEY, IN_ACTS, LK, MATCH, PF_FIELDS, PV, RES, RES_FREE, ROWS_ANY, TS_SQL } from "./ysie_parts.ts";
 import { PURGED } from "../purged.ts";
+import { ESSAY_REMOVED_LIST } from "../removed.ts";
 import { CU_X, CUR_X, FLAG_JOIN, J_CIQ, J_MID, J_MIS, OLD_GONE_X, UNDO_X, UNDO_X_REPORT } from "./ysie_extra.ts";
 import { INROWS, load, TID } from "./ysie_load.ts";
 
@@ -103,7 +104,7 @@ const plan = String.raw`with st as (${MATCH}), lk as (${LK}), res as (${RES("st"
   st2 as (select s.*, (select t.id from people.student_tracks t where t.student_id = s.sid and t.track = 'foreign' and t.school_year = s.yr) as tid from st s),
   pv as (${PV("st2")}), cu as (${CU("st2", "res", "pv")} union all ${CU_X("st2", "res")})
 select jsonb_build_object(
-  'center_alias', ${CENTER_PLAN}, 'catchup', ${CU_SUMMARY("cu")}, 'old_gone', ${OLD_GONE},
+  'center_alias', ${CENTER_PLAN}, 'catchup', ${CU_SUMMARY("cu")}, 'old_gone', ${OLD_GONE}, 'removed_essay_schools', ${ESSAY_REMOVED_LIST(WS_B, ROWS("set"))},
   'students', (select jsonb_object_agg(act, n) from (select act, count(*) as n from st group by 1) q),
   'school_years', coalesce((select d->'opts'->'school_years' from _in), '"모두(미리 보기만 — 넣기는 --school-years 가 꼭 있어야 함)"'::jsonb),
   'by_year', (select jsonb_object_agg(coalesce(yr::text, '-'), n) from (select yr, count(*) as n from st group by 1) q),

@@ -13,6 +13,7 @@
 // 사용: deno run -A tools/migrate/sci_compare.ts --source=cli:<옛 ref> --target=cli:<W-HUB ref>   (또는 SOURCE_DB_URL·TARGET_DB_URL)
 import { deepStrictEqual } from "node:assert";
 import { purgedKeys } from "./purged.ts";
+import { essayRemoved } from "./removed.ts";
 import postgres from "postgres";
 import { scoreByStage, toSciShape } from "../../supabase/functions/api/lib/admission_score.ts";
 import { sha256 } from "./lib.ts";
@@ -267,6 +268,7 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
     if (s.key === "schools") {
       for (const c of schoolsOf(s.value).schools) {
         const [e] = await sql`select id::int as id, include_spaces, updated_by from admission.essay_schools where workspace_id = 'weiz' and school_name = ${c.name} and coalesce(school_year, 0) = ${c.year ?? 0}`;
+        if (!e && await essayRemoved(sql, "weiz", c)) { note("W-HUB 에서 지운 학교 설정(다시 넣지 않음)"); continue; }
         if (!e) { bad(`학교 설정`, "학교 설정 없음"); continue; }
         if (e.updated_by !== BY) { note("학교 설정은 사람이 만든 것(덮지 않음)"); continue; }
         res.schools++;

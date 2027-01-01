@@ -24,6 +24,8 @@
 //  3-1) 새 사이트에서 사람이 바꾼 것(다시 옮길 때):
 //       · 학생만 이은 것(확인 목록에 답함·성적 화면에서 학생을 고침 — 변경 기록 칸 'student_id')은 그 학생을 지킨 채 단위를 다시 채운다.
 //         답한 묶음에 옛 사이트에서 새로 생긴 줄도 같은 학생에 잇는다(둘로 나눈 묶음은 학교가 같은 쪽, 정할 수 없으면 보존용 줄).
+//       · 도구가 저절로 이은 묶음(별칭 있음)도 같다: 사람이 모두 다른 학생으로 바꿨으면 그 학생을 따른다(answered). 일부만 바꿨으면 남은 줄은 그대로 두고
+//         새로 생긴 줄만 학교가 같은 줄의 학생에게, 그 학교에 학생이 둘이면 보존용 줄로(answered_part). 별칭(처음 학생)은 고치지 않는다.
 //       · 점수 등 다른 칸을 고쳤거나 줄을 더하고 지운 단위는 통째로 건너뜀(kept) — 미리 보기 kept_units 에 까닭과 옛 사이트에서 그 뒤 바뀐 줄 수.
 //       · 다시 채울 때 바뀐 줄만 제자리에서 고친다(응시 줄 번호 그대로 — 확인 목록의 되돌리기·코멘트가 그 번호를 쓴다). 사람이 남긴 변경 기록은 지우지 않는다.
 //  4) A-6 담당자: 글자 그대로(teacher_name). 강사 명부와 이름이 정확히 하나 맞는지는 미리 보기에서 센다(응시 줄에 강사 번호 칸이 없어 저장하지 않음 — 보고).
@@ -135,6 +137,16 @@ hl as materialized (
 ),
 hr as (select rs.gk, rs.sname, hl.student_id from rs join hl on hl.legacy_ref = '${REF}' || rs.id),
 hg as materialized (select gk, array_agg(distinct student_id) as sids from hr group by gk),
+-- 이미 옮긴 줄 가운데 사람이 잇지 않은 것(도구가 이은 학생 그대로). 별칭 묶음을 사람이 모두 바꿨는지 일부만 바꿨는지 가른다
+au as materialized (
+  select rs.id, rs.gk, rs.sname, t.student_id, t.deleted_at is null as live from rs join assess.attempts t on t.kind = 'naesin' and t.legacy_ref = '${REF}' || rs.id
+  where t.student_id is not null and rs.gk in (select gk from hg) and not exists (select 1 from hl where hl.legacy_ref = t.legacy_ref)
+),
+-- 묶음 · 학교마다 지금 이어진 학생이 하나일 때만 그 학생(사람이 이은 줄과 도구가 이은 줄을 함께 봄)
+ps as materialized (
+  select gk, sname, min(student_id::text) as one from (select gk, sname, student_id from hr union all select gk, sname, student_id from au where live) z
+  group by gk, sname having count(distinct student_id) = 1
+),
 hs as materialized (select gk, sname, min(student_id::text) as one from hr group by gk, sname having count(distinct student_id) = 1),
 ky as (select okey, gk, pk, lv, oid, entry, count(*) as n from rs group by okey, gk, pk, lv, oid, entry),
 gr as materialized (
@@ -163,12 +175,14 @@ ga as materialized (
     exists (select 1 from people.students p where p.workspace_id = gr.ws and p.status = 'active' and p.center_id = gr.center_id and p.name = gr.name
             and p.name_no <> gr.no
             and not exists (select 1 from gr o where o.ws = gr.ws and o.center_id = gr.center_id and o.name = gr.name and o.no = p.name_no)) as name_other_no,
+    exists (select 1 from au where au.gk = gr.gk and au.live and not au.student_id = any(hg.sids)) as part,
     gr.ws in (select ws from nw) as newmode, coalesce(hg.sids, '{}'::uuid[]) as hsids
   from gr left join hg on hg.gk = gr.gk
 ),
 gd as (
   select ga.*,
     case when cardinality(al) > 1 then 'q_alias'
+         when cardinality(al) = 1 and cardinality(hsids) > 0 and hsids <> al then case when part or cardinality(hsids) > 1 then 'answered_part' else 'answered' end
          when cardinality(al) = 1 then 'alias'
          when cardinality(hsids) = 1 then 'answered'
          when cardinality(hsids) > 1 then 'answered_split'
@@ -191,11 +205,13 @@ gs as materialized (
 -- 답한 묶음에 따라온 새 줄이 한 시험에서 그 학생의 다른 줄과 겹치면 잇지 않고 보존용 줄로 둔다
 rk as (
   select rs.*, gs.act, gs.sid_key, hl.student_id is not null as hum,
-         coalesce(hl.student_id::text, gs.sid_key, case when gs.act = 'answered_split' then hs.one end) as key0
-  from rs join gs on gs.gk = rs.gk left join hl on hl.legacy_ref = '${REF}' || rs.id left join hs on hs.gk = rs.gk and hs.sname = rs.sname
+         cardinality(gs.al) = 1 and gs.act like 'answered%' as relinked, cardinality(gs.al) = 1 and gs.act like 'answered%' and au.id is not null as auto,
+         coalesce(hl.student_id::text, case when cardinality(gs.al) = 1 and gs.act like 'answered%' then au.student_id::text end, gs.sid_key,
+                  case gs.act when 'answered_split' then hs.one when 'answered_part' then ps.one end) as key0
+  from rs join gs on gs.gk = rs.gk left join au on au.id = rs.id left join ps on ps.gk = rs.gk and ps.sname = rs.sname left join hl on hl.legacy_ref = '${REF}' || rs.id left join hs on hs.gk = rs.gk and hs.sname = rs.sname
 ),
 rw as materialized (
-  select rk.*, case when not hum and not deleted and act like 'answered%' and key0 is not null
+  select rk.*, case when not hum and not auto and not deleted and act like 'answered%' and key0 is not null
                          and count(*) filter (where not deleted) over (partition by unit, sid, lv, grade, detail, key0) > 1 then null else key0 end as key from rk
 ),
 un as (select unit, ws, center_id, center_name, region, year, sem, term, subject, count(*) as n from rs group by 1, 2, 3, 4, 5, 6, 7, 8, 9),
@@ -324,7 +340,8 @@ select jsonb_build_object(
   'whub_changes', jsonb_build_object(
      'kept_units', (select count(*) from wu where action = 'kept'),
      'linked_rows', (select count(*) from rw where hum), 'linked_units', (select count(distinct unit) from rw where hum), 'answered_groups', (select count(*) from gs where act like 'answered%'),
-     'new_rows_following', (select count(*) from rw where not hum and act like 'answered%' and key is not null),
+     'relinked_groups', (select count(distinct gk) from rw where relinked),
+     'new_rows_following', (select count(*) from rw where not hum and not auto and act like 'answered%' and key is not null),
      'new_rows_not_linked', (select count(*) from rw where not hum and act like 'answered%' and key is null),
      'renamed_students', (select count(distinct p.id) from rw join people.students p on p.id::text = rw.key where not rw.hum and rw.act not like 'answered%' and (p.name <> rw.name or p.name_no <> rw.no)),
      'renamed_schools', (select coalesce(jsonb_agg(distinct sid), '[]') from so where sid is not null and wname <> sname)),
@@ -364,6 +381,8 @@ select jsonb_build_object(
      union all select '새 사이트에서 고쳐 건너뛸 시험 단위 ' || count(*) || '개(kept_units) — 옛 사이트에서 그 뒤 바뀐 것은 손으로 맞춰야 함' from wu where action = 'kept' having count(*) > 0
      union all select '확인 목록에 이미 있던 묶음 중 이번에는 확인이 필요 없는 것 ' || count(*) || '건(열린 채 둠)'
        from people.merge_queue q where q.source = 'naesin' and q.status = 'open' and q.source_key not in (select 'grp:' || gk from gs where act like 'q\_%' or act like 'answered%') having count(*) > 0
+     union all select '이은 학생을 새 사이트에서 일부만 바꾼 사람의 새 성적 ' || count(*) || '줄은 누구 것인지 정할 수 없어 학생 없이 넣음 — 성적 화면에서 학생을 이을 것'
+       from rw where relinked and key is null and not deleted having count(*) > 0
      union all select '옛 변경 기록 중 줄을 찾지 못한 것 ' || count(*) || '건' from lgu where unit is null having count(*) > 0) q),
   'review_how', '옛 사이트(내신 › 학생 성적)에서 그 센터·과목·학년도·학기·시험을 열고 학교·학년 묶음에서 학생을 찾습니다. 이름은 이 파일에 없고 W-HUB 확인 목록(people.merge_queue, source naesin, 번호 queue_key)에 있습니다. candidates 는 W-HUB 학생 번호: https://ai-aca.github.io/w-hub/#/<작업공간>/students/<번호>',
   'review', (select coalesce(jsonb_agg(jsonb_build_object('no', rn, 'kind', act, 'workspace', ws, 'center', center_name, 'rows', n, 'takes', takes,
