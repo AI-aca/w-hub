@@ -601,10 +601,11 @@ Deno.test({ name: "시행일을 고치면 저절로 채워진 학년만 따라 �
   const a = await day("2045-01-09", "2044-01-09", { regrade: 0 });
   eq([a.value, a.exam.date, a.regrade.n, a.regrade.list.map((x: J) => `${x.was} → ${x.to}`).sort()], ["2044-01-09", "2044-01-09", 4, ["중1 → 중2", "중1 → 중2", "중1 → 중2", "중2 → 중3"]], "넣기 · 졸업 · 채움 · 옛 넷");
   eq([(await get()).exam.date, of(await get())], ["2044-01-09", ["중1", "중1", "중3", "중1", "중1", "중2", "중1"]], "쓰지 않음");
+  eq(a.need_ack, true, "쓰지 않고 먼저 묻는 답 = 저장 안 됨");
   // 본 수가 다르면 다시 묻고, 옛 화면(regrade 없음)은 전처럼 시행일만
   eq((await day("2045-01-09", "2044-01-09", { regrade: 3 })).regrade.n, 4, "그사이 달라지면 다시 물음");
   const rev = (await get()).exam.revs.math, b = await day("2045-01-09", "2044-01-09", { regrade: 4 });
-  eq([b.value, b.regraded, "regrade" in b], ["2045-01-09", 4, false]);
+  eq([b.value, b.regraded, "regrade" in b, "need_ack" in b], ["2045-01-09", 4, false, false]);
   let sh = await get();
   eq([of(sh), sh.exam.revs.math], [["중2", "중2", "중3", "중1", "중1", "중3", "중2"], rev + 1], "손으로 고친 둘과 기록 없는 줄은 그대로");
   const lg = ok200(await W(T.ed, "mockLog", { id, v: 2, kind: "taker" })).rows.filter((r: J) => r.field_ko === "학년").slice(0, 4).map((r: J) => `${r.before} → ${r.after}`).sort();
