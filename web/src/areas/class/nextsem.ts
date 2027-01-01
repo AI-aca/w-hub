@@ -14,6 +14,7 @@ import { saveWait } from "../../shared/ui/leave_wait";
 import { failHere } from "../../shared/ui/net";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { refused } from "../../shared/ui/save_state";
+import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
@@ -108,8 +109,10 @@ async function save(app: App, key: string, next: number): Promise<void> {
     if (!x.conflict) for (const [id, p] of mine) if (N.edit.get(id) === p) N.edit.delete(id);
     const left = SW.now() !== wait; // 답을 기다리지 않고 [그래도 옮기기]로 떠남 — 고친 것은 그때 버렸다
     done(!x.conflict);
+    // 같은 배정을 다시 저장하면 거두는 알림(다시 읽기 전에 이어 둔다). 고친 학생 줄만 보내는 저장이라 대상 칸(of)은 적지 않음 — 다른 학생이 저장됐다고 걷히면 안 된다
+    const said = x.conflict && left ? saidAs("다른 분이 먼저 저장해 새 학기 반 배정이 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 배정해 주세요.") : "";
     await load(app, key, next);
-    if (x.conflict && left) toast("다른 분이 먼저 저장해 새 학기 반 배정이 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 배정해 주세요.", "bad", { away: true });
+    if (said) toast(said, "bad", { away: true });
     else if (x.conflict) {
       // 다른 분이 먼저 저장함: 새로 받은 배정 위에 내가 고친 것은 그대로 두고, 둘이 같이 고친 학생을 알린다. 한 번 더 [저장]하면 내 것으로
       //   지금 값이 내가 고친 값 그대로인 학생은 빼고(고를 것이 없음)

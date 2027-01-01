@@ -6,6 +6,7 @@ import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../../shared/core/api";
 import { lostKeys, sendKeys } from "../../../shared/core/resend";
 import { richEdit } from "../../../shared/ui/rich_edit";
+import { saidAs } from "../../../shared/ui/net_lost";
 import { ask, busyFlag, errMsg, openDialog, toast } from "../../../shared/ui/ui";
 import { refused } from "../../../shared/ui/save_state";
 import { moreNote, typedMore } from "../../../shared/ui/typed_more";
@@ -39,7 +40,7 @@ export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: nu
       setParts(paperId, r);
       app.redraw();
       // 창은 연 때의 판을 들고 있어 다시 눌러도 막힌다 — 삭제는 창을 닫아 새 내용을 보게, 저장은 쓴 글이 남게 창 안에 알린다
-      if (r.conflict && action === "bankBundleDelete") { toast(DEL_CONFLICT, "bad"); close(); return; }
+      if (r.conflict && action === "bankBundleDelete") { toast(saidAs(DEL_CONFLICT), "bad"); close(); return; }
       if (r.conflict) { err = CONFLICT; redraw(); return; }
       done?.();
       toast(msg, "ok");

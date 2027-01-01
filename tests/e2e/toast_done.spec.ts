@@ -15,8 +15,11 @@ class Box {
 }
 let boxes: Box[] = [];
 const G = globalThis as unknown as Record<string, unknown>;
-G.location ??= { hash: "#/a/scores" };
-G.document ??= { querySelectorAll: (sel: string) => { const nots = [...sel.matchAll(/:not\(([^)]*)\)/g)].map((x) => x[1]!); return boxes.filter((b) => !b.gone && !nots.some((n) => b.out(n))); } };
+// 가짜 창 값은 이 파일의 시험 동안만 둔다 — 남기면 같은 묶음에서 뒤에 도는 시험이 lit 을 읽다 진다(createTreeWalker is not a function)
+const FAKE: Record<string, unknown> = { location: { hash: "#/a/scores" },
+  document: { querySelectorAll: (sel: string) => { const nots = [...sel.matchAll(/:not\(([^)]*)\)/g)].map((x) => x[1]!); return boxes.filter((b) => !b.gone && !nots.some((n) => b.out(n))); } } };
+test.beforeAll(() => { Object.assign(G, FAKE); });
+test.afterAll(() => { for (const k of Object.keys(FAKE)) delete G[k]; });
 
 type Body = Record<string, unknown>;
 const key = (action: string, body: Body, ws = "a") => JSON.stringify([action, ws, body]);

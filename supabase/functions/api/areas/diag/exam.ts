@@ -4,6 +4,7 @@
 //   시간·듣기 횟수는 서버 기록만 본다. 시간이 끝난 뒤(여유 GRACE_SEC 지나서)는 저장·듣기를 받지 않고, 제출은 받되 새 답은 쓰지 않는다(Q-05 — 초과 표시).
 //   듣기 횟수는 응시 화면을 새로 열 때(diagLoad — 이어하기 코드 · 새로 고침)마다 비운다: 튕긴 학생은 다시 듣는다(원장님 결정 12-28, 원본과 같음).
 //     화면을 연 채로 치르는 동안에는 그대로 센다.
+//   문항 · 묶음 · 듣기 · 정답은 시작할 때의 것(lib/diag_paper.ts) — 푸는 중에 선생님이 고치거나 삭제해도 그대로 풀고 채점된다.
 //   응답에 정답·모범답안·배점·점수·코멘트가 없다(문지기가 한 번 더 지움). 제출 응답은 제출 시각뿐(점수 0바이트).
 import type { Tx } from "../../lib/db.ts";
 import { BY, defineDiagExamAction, diagOpen, overGrace, placeHash, sameName, sessionOf } from "../../lib/diag_exam.ts";
@@ -12,6 +13,7 @@ import {
   newSessionToken, sessionTokenHash, type SessionRow, sessionVerdict, startToken, submitReply,
 } from "../../lib/diag_exam_rules.ts";
 import { gradeStep1All, syncItems } from "../../lib/diag_grade.ts";
+import { BUNDLE, QUESTION } from "../../lib/diag_paper.ts";
 import { aiGradeLater } from "../../lib/diag_ai.ts";
 import { MEDIA_BUCKET, VIEW_SECONDS } from "../../lib/bank_media.ts";
 import { signView } from "../../lib/storage.ts";
@@ -93,15 +95,15 @@ function answersIn(v: unknown): Map<number, string> {
 async function writeAnswers(tx: Tx, attemptId: number, ans: Map<number, string>): Promise<number> {
   if (!ans.size) return 0;
   const r = await tx`update assess.item_scores s set answer = x.a, updated_at = now(), updated_by = ${BY}
-    from (select * from unnest(${[...ans.keys()]}::bigint[], ${[...ans.values()]}::text[]) as t(q, a)) x, assess.items i
-    where s.attempt_id = ${attemptId} and i.id = s.item_id and i.bank_question_id = x.q and s.answer is distinct from x.a returning s.item_id`;
+    from (select * from unnest(${[...ans.keys()]}::bigint[], ${[...ans.values()]}::text[]) as t(q, a)) x, assess.items i left join assess.snaps n on n.id = i.snap_id
+    where s.attempt_id = ${attemptId} and i.id = s.item_id and coalesce(n.src_id, i.bank_question_id) = x.q and s.answer is distinct from x.a returning s.item_id`;
   return r.length;
 }
 /** 시간이 끝난 뒤에 닿아 쓰지 않을 답 가운데 저장된 답과 다른 문항(응시 줄에 든 것만) — 학생에게 알리려고 */
 async function lateAnswers(tx: Tx, attemptId: number, ans: Map<number, string>): Promise<number[]> {
   if (!ans.size) return [];
   const r = await tx`select x.q::int as q from (select * from unnest(${[...ans.keys()]}::bigint[], ${[...ans.values()]}::text[]) as t(q, a)) x
-    join assess.items i on i.bank_question_id = x.q join assess.item_scores s on s.item_id = i.id and s.attempt_id = ${attemptId}
+    join (assess.item_scores s join assess.items i on i.id = s.item_id left join assess.snaps n on n.id = i.snap_id) on s.attempt_id = ${attemptId} and coalesce(n.src_id, i.bank_question_id) = x.q
     where coalesce(s.answer, '') <> x.a order by i.sort, x.q`;
   return r.map((x) => x.q as number);
 }
@@ -149,15 +151,16 @@ export default [
     run: async ({ tx, body, now }) => {
       const s = await sessionOf(tx, body);
       const [paper] = await tx`select name as title from bank.papers where id = ${s.paper_id}`;
-      const qs = await tx`select q.id::int as id, q.no, q.section, q.qtype, q.title_html, q.passage_html, q.image_media_id::int as image_media_id, q.choices,
+      const qs = await tx`select q.id::int as id, coalesce(q.no, i.sort) as no, coalesce(q.section, i.area) as section, q.qtype, q.title_html, q.passage_html, q.image_media_id::int as image_media_id, q.choices,
           q.label_type, q.bundle_id::int as bundle_id,
           case when q.qtype = '객관형' then greatest(1, (select count(*)::int from unnest(string_to_array(q.answer, ',')) x where btrim(x) <> '')) else 1 end as pick,
           s.answer as response
-        from assess.item_scores s join assess.items i on i.id = s.item_id join bank.questions q on q.id = i.bank_question_id
-        where s.attempt_id = ${s.attempt_id} order by i.sort, q.no`;
+        from assess.item_scores s join assess.items i on i.id = s.item_id ${QUESTION(tx)}
+        where s.attempt_id = ${s.attempt_id} and q.id is not null order by i.sort, i.id`;
       const bids = [...new Set(qs.map((q) => q.bundle_id).filter((b) => b != null))] as number[];
-      const bs = bids.length ? await tx`select id::int as id, title, body_html, image_media_id::int as image_media_id, audio_media_id is not null as has_audio, audio_max_play
-        from bank.bundles where id = any(${bids}::bigint[]) order by sort, id` : [];
+      const bs = bids.length ? await tx`select * from (select distinct on (b.id) b.id::int as id, b.title, b.body_html, b.image_media_id::int as image_media_id, b.audio_media_id is not null as has_audio,
+          b.audio_max_play, b.sort, m.storage_path as sound from assess.item_scores s join assess.items i on i.id = s.item_id ${QUESTION(tx)} ${BUNDLE(tx)} left join bank.media m on m.id = b.audio_media_id
+        where s.attempt_id = ${s.attempt_id} and b.id is not null order by b.id) x order by sort, id` : [];
       // 화면을 새로 열었다 = 들은 횟수를 처음부터(원본 startExamSequence 도 열 때마다 비움). 답·시작 시각은 건드리지 않는다
       await tx`update assess.attempts set audio_plays = '{}'::jsonb, updated_at = now() where id = ${s.attempt_id} and audio_plays <> '{}'::jsonb`;
       const mids = [...new Set([...qs, ...bs].map((x) => x.image_media_id).filter((m) => m != null))] as number[];
@@ -173,9 +176,8 @@ export default [
       });
       // 듣기 미리 받기(대조서 B-04 — 원본 preloadBundleAudios): 남은 횟수가 있는 듣기만 주소(PRELOAD_SECONDS 초)를 함께 준다. 횟수는 [듣기] 때 diagAudioPlay 가 센다
       const left = pay.audio_left as Record<string, number>;
-      const sounds = bids.length ? (await tx`select b.id::int as id, m.storage_path from bank.bundles b join bank.media m on m.id = b.audio_media_id where b.id = any(${bids}::bigint[])`)
-        .filter((b) => (left[String(b.id)] ?? 0) > 0) : [];
-      return { ...pay, name: s.taker_name, media: media.map((m) => ({ id: m.id, path: m.storage_path })), sounds: sounds.map((b) => ({ id: b.id, path: b.storage_path })) };
+      const sounds = bs.filter((b) => b.sound && (left[String(b.id)] ?? 0) > 0);
+      return { ...pay, name: s.taker_name, media: media.map((m) => ({ id: m.id, path: m.storage_path })), sounds: sounds.map((b) => ({ id: b.id, path: b.sound })) };
     },
     after: async (prep) => {
       const { media, sounds, ...rest } = prep as { media: { id: number; path: string }[]; sounds: { id: number; path: string }[] } & Record<string, unknown>;
@@ -216,8 +218,13 @@ export default [
       const s = await sessionOf(tx, body);
       if (overGrace(s, now)) fail("시험 시간이 끝나 더 들을 수 없습니다.", 409, "time_over");
       const bid = numIn(body.bundle_id, "듣기 번호");
-      const [b] = await tx`select b.audio_max_play, m.storage_path from bank.bundles b join bank.media m on m.id = b.audio_media_id
-        where b.id = ${bid} and b.paper_id = ${s.paper_id}`;
+      // 시작할 때의 듣기. 한 벌이 없는 옛 응시는 전처럼 시험지의 지금 듣기
+      const [b] = await tx`select v.max as audio_max_play, m.storage_path from (
+          (select (n.body ->> 'audio_max_play')::int as max, (n.body ->> 'audio_media_id')::bigint as media from assess.item_scores s join assess.items i on i.id = s.item_id
+            join assess.snaps n on n.id = i.bundle_snap_id where s.attempt_id = ${s.attempt_id} and n.src_id = ${bid} limit 1)
+          union all select b.audio_max_play, b.audio_media_id from bank.bundles b where b.id = ${bid} and b.paper_id = ${s.paper_id}
+            and not exists (select 1 from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${s.attempt_id} and i.snap_id is not null)) v
+        join bank.media m on m.id = v.media`;
       if (!b) fail("없는 듣기입니다.", 404, "not_found");
       const [a] = await tx`select audio_plays from assess.attempts where id = ${s.attempt_id} for update`;
       const p = audioPlay(a.audio_plays, String(bid), b.audio_max_play, body.heard);
