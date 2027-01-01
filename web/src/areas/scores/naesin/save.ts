@@ -13,7 +13,7 @@ import { calm, cursorIn, cursorTo, idleSave } from "../../../shared/ui/row_carry
 import { keptAny, keptDetail, type KeptText, keptTexts, toBadCell } from "../../../shared/ui/kept_text";
 import { refused, saveState } from "../../../shared/ui/save_state";
 import { askCell } from "../../../shared/ui/conflict";
-import { ask, clearToast, errMsg, openChoice, toast } from "../../../shared/ui/ui";
+import { ask, clearToast, errMsg, openChoice, toast } from "../../../shared/ui/ui"; import { saidAs } from "../../../shared/ui/net_lost";
 import { type App, can } from "../../../shell/app";
 import { askOther, fillRow } from "./new_ask";
 import { leftName } from "./pick";
@@ -70,7 +70,7 @@ const RQ = cellQueue<Q>({
   dropped: (q, e) => { if (TEXT_F.includes(q.field)) NK.keep(q, e); D.drop(q.key, e && !(e instanceof Conflict) ? q.raw : undefined); },
   skipped: (q) => D.saved(q.key, q.raw),
   failed: async (q, e) => {
-    if (e instanceof Conflict) { if (examId() === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${e.message}`, "bad"); return; }
+    if (e instanceof Conflict) { if (examId() === q.exam) void conflict(q, e.res); else toast(saidAs(`${q.label}: ${e.message}`), "bad"); return; }
     if (e instanceof ApiError && e.code === "bad_score") { const r = N.sheet?.rows.find((x) => x.id === q.aid); if (r && examId() === q.exam) BAD.set(q.key, { raw: q.raw, why: e.message, base: shown(r, "score") }); return; }
     if (e instanceof ApiError && (e.code === "dup_row" || e.code === "row_deleted") && examId() === q.exam) await loadSheet(q.app, true); },
   quiet: (e) => e instanceof Conflict, // 충돌 창이 알린다
