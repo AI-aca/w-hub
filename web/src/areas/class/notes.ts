@@ -179,7 +179,7 @@ function editIncident(app: App, i: Inc | null): void {
         const b = { ...(i ? { id: i.id } : { course_id: cid }), ...f, class_id: f.class_id || "", student_id: f.student_id || "" };
         const ok = await sv.run(redraw, async () => {
           try {
-            await api("incidentSave", { ...b, ...(i ? { ver } : keys.of(b)) }); keys.done(b);
+            await api("incidentSave", { ...b, ...(i ? { ver, ...base.was() } : keys.of(b)) }); keys.done(b);
             return true;
           } catch (e) { err = e; if (!i) keys.lost(b, refused(e)); told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
         }) || (base.settle(ver) && base.same()); // 답만 끊긴 내 저장이 이미 들어가 있으면 저장된 것
@@ -245,7 +245,7 @@ function editRequest(app: App, q: Req | null, after?: () => void): void {
         const ver = base.row()?.ver; let err: unknown, told = false;
         const b = { ...(q ? { id: q.id } : { course_id: S.courseId }), ...f };
         const ok = await sv.run(redraw, async () => {
-          try { await api("requestSave", { ...b, ...(q ? { ver } : keys.of(b)) }); keys.done(b); return true; }
+          try { await api("requestSave", { ...b, ...(q ? { ver, ...base.was() } : keys.of(b)) }); keys.done(b); return true; }
           catch (e) { err = e; if (!q) keys.lost(b, refused(e)); told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
         }) || (base.settle(ver) && base.same());
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }

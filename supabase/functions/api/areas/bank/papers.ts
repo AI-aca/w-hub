@@ -3,6 +3,7 @@
 // 시험지 하나 = 진단 시험(assess.assessments kind 'diag') 하나 — 응시 기록은 그 시험에 쌓인다(8-B). 지우기는 표시만(되살리기 가능, 원본 '백업' 폴더).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
+import { askTaking } from "../../lib/diag_taking.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { fail, numIn } from "../../lib/util.ts";
@@ -137,12 +138,14 @@ export default [
     },
   }),
 
-  /** 지우기(표시만 — 목록에서 숨김, 응시 기록·문항은 그대로): { id, ver } */
+  /** 지우기(표시만 — 목록에서 숨김, 응시 기록·문항은 그대로): { id, ver, taking }. 학생이 풀고 있으면 { taking, what } 으로 답하고 지우지 않는다(lib/diag_taking.ts — 비우기도 같음) */
   defineAction({
     name: "bankPaperDelete", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
       const p = await paperOf(tx, ws, body.id, true, true);
       if (verIn(body.ver) !== p.ver) return { ok: true, conflict: true, rows: await paperList(tx, ws, false) };
+      const asked = await askTaking(tx, p.id, body.taking, ["paper"]);
+      if (asked) return { ok: true, ...asked };
       await tx`update bank.papers set deleted_at = now(), deleted_by = ${me.email}, ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${p.id}`;
       await log(tx, me.email, "시험지 삭제", { id: p.id }, ws, BANK);
       return { ok: true, rows: await paperList(tx, ws, false) };
@@ -164,7 +167,7 @@ export default [
     },
   }),
 
-  /** 비우기(문항·묶음 모두 삭제, 시험지는 남김): { id, ver }. 올린 파일 줄은 남긴다(다른 시험지가 같은 파일을 가리킬 수 있음). 지운 것은 되살리기 상자에 한 묶음으로 */
+  /** 비우기(문항·묶음 모두 삭제, 시험지는 남김): { id, ver, taking }. 올린 파일 줄은 남긴다(다른 시험지가 같은 파일을 가리킬 수 있음). 지운 것은 되살리기 상자에 한 묶음으로 */
   defineAction({
     name: "bankPaperClear", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
@@ -176,6 +179,8 @@ export default [
       if ((body.q_count != null && numIn(body.q_count, "문항 수", 0) !== n.q) || (body.bundle_count != null && numIn(body.bundle_count, "묶음 수", 0) !== n.b)) {
         return { ok: true, conflict: true, rows: await paperList(tx, ws, false) };
       }
+      const asked = await askTaking(tx, p.id, body.taking, ["clear"]);
+      if (asked) return { ok: true, ...asked };
       await toTrashClear(tx, ws, p.id, me.email);
       const q = await tx`delete from bank.questions where paper_id = ${p.id} returning id`;
       const b = await tx`delete from bank.bundles where paper_id = ${p.id} returning id`;

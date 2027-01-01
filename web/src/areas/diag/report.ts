@@ -55,7 +55,7 @@ export function reportMain(app: App): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, rows: null, err: "", year: "", grade: "", recent: true, mine: false });
   // 학생 화면 › 온라인 진단에서 온 주소(?p=<시험지>&a=<응시>): 목록을 받으면 그 응시의 성적표를 바로 연다('최근 1개월만'은 끔). a 는 처음 그릴 때만 주소에 있어 받아 둔다
   if (/^\d+$/.test(app.route.q.a ?? "")) C.want = Number(app.route.q.a);
-  if (!S.pid) return withHead(head({ title: "성적표" }), pickFirst("이 시험지의 성적표", app.ws));
+  if (!S.pid) return withHead(head({ title: "성적표" }), pickFirst("이 시험지의 성적표", app));
   if (C.pid !== S.pid) { C.rows = null; C.year = ""; C.grade = ""; void load(app); } else if (C.at !== enterNo()) void load(app);
   const all = C.rows;
   const rows = shownRows();

@@ -6,7 +6,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { hhmm, refsOf, sameVer, termOf, timesIn, ymdDate } from "../../lib/scope.ts";
+import { hhmm, refsOf, termOf, timesIn, ymdDate } from "../../lib/scope.ts"; import { sameVerOrMine } from "../../lib/class_mine.ts";
 import { sameNames } from "../../lib/same_name.ts";
 import { schoolNames } from "../../lib/school_names.ts";
 import { fail, numIn, numMsg, strIn } from "../../lib/util.ts";
@@ -218,10 +218,10 @@ export default [
       const sc = given ? await teacherScope(tx, ws, me, access, { term_id: t.id }) : null;
       let was: Record<string, unknown> | null = null, wasCells = new Map();
       if (id) {
-        const [s] = await tx`select ver from class.slots where id = ${id} and term_id = ${t.id} for update`;
+        const [s] = await tx`select ver, (select email from class.change_log where ref_id = ${id} and target in ('slot', 'slot_cell') order by id desc limit 1) as updated_by from class.slots where id = ${id} and term_id = ${t.id} for update`;
         if (!s) fail("없는 시간대입니다.", 404, "not_found");
-        if (!old) sameVer(s.ver, body.ver);
         was = await slotRow(tx, id); wasCells = await cellsSnap(tx, "slot", id);
+        if (!old) sameVerOrMine({ ...s, ...was }, body, me.email, SLOT_FIELDS); // 이 표에는 고친 사람 칸이 없어 바뀐 내역의 마지막 줄로
         if (sc) mustOwnCells(sc.staff, wasCells, cells);
         await tx`update class.slots set ${tx(v)}, ver = ver + 1 where id = ${id}`;
         if (given) await tx`delete from class.slot_cells where slot_id = ${id}`;
@@ -292,10 +292,10 @@ export default [
                    order by id for update`;
         }
         // for update: 성적 칸 저장이 회차 줄을 잠그므로, 아래 '성적 있는 반 칸' 확인과 칸 지우기 사이에 성적이 들어오지 않는다(D1)
-        const [s] = await tx`select ver, week_label from class.sessions where id = ${id} and term_id = ${t.id} for update`;
+        const [s] = await tx`select ver, week_label, updated_by from class.sessions where id = ${id} and term_id = ${t.id} for update`;
         if (!s) fail("없는 회차입니다.", 404, "not_found");
-        if (!sent) sameVer(s.ver, body.ver);
         was = await sessionRow(tx, id); wasCells = await cellsSnap(tx, "session", id);
+        if (!sent) sameVerOrMine({ ...s, ...was }, body.rename_week === true && s.week_label !== v.week_label ? { ver: body.ver } : body, me.email, SESSION_FIELDS); // 주차 이름을 또 바꾸며 '같이 바꾸기'면 내 앞 저장이어도 409 — 앞 저장이 옮겨 간 주차의 다른 회차까지 바뀐다
         if (sc) mustOwnCells(sc.staff, wasCells, cells);
         // 주차 이름을 바꾸면서 '같은 주차 다른 회차도 같이'를 고르면(화면이 물음) 같은 이름의 다른 회차도 바꾼다.
         // 평가는 주차 이름으로 한 주를 묶으므로 한 줄만 바뀌면 같은 주가 둘로 갈라진다. 빈 이름(날짜로 묶음)은 묶음이 아니라 바꾸지 않는다.
