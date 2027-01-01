@@ -4,7 +4,7 @@ import { refused } from "../../shared/ui/save_state";
 
 /** 서버가 한 번에 받는 수 */
 export const TAKERS_AT_ONCE = 500;
-const n = (x: number) => x.toLocaleString("ko-KR");
+const n = (x: number) => x.toLocaleString();
 
 export interface Added<S> {
   /** 마지막으로 받은 입력표(하나도 못 보냈으면 null) */ sheet: S | null;
