@@ -162,7 +162,7 @@ for (const [ws, wsName] of [["weiz", "A"], ["yonsei", "B"]] as const) {
       await expect(page.locator(".content .card").first()).toBeVisible({ timeout: 60_000 });
       await shot(page, `05_${title}_${wsName}`);
       note(`${title} ${wsName}`, "본문", await controls(page));
-      const ed = page.locator(".content").getByRole("button", { name: /^고치기$|고치기$/ }).first();
+      const ed = page.locator(".content").getByRole("button", { name: /(?<!한 번에 )고치기$/ }).first(); // 한 줄의 [고치기]만([여러 학교 한 번에 고치기]는 학교가 없으면 눌리지 않음)
       if (await ed.isVisible().catch(() => false)) {
         await ed.click();
         const d = page.getByRole("dialog").last();

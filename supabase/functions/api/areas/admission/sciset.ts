@@ -2,11 +2,12 @@
 //   화면은 6-5 설정 화면 하나에 카드로 덧붙인다(설정 화면을 둘로 만들지 않음). 서버 동작만 이 파일에 둔다.
 //   ① 학교별 자소서 문항(admission.essay_schools → essay_questions → essay_question_details):
 //      학교 이름 · 적용 학년도(빈 값 = 모든 학년도에 쓰는 기본 세트) · 공백 포함 계산 · 문항(항목명·문항 내용·글자 수) · 세부 항목(소문항 제목·글자 수).
-//      원본은 설정 전체를 한 번에 덮어썼다 → W-HUB 는 학교 하나씩 저장(ver 로 덮어쓰기 막음, 52번 4-8 S-10). 문항은 저장 때 통째로 바꾼다
+//      원본은 설정 전체를 한 번에 덮어썼다 → W-HUB 는 학교 하나씩 저장(ver 로 덮어쓰기 막음, 52번 4-8 S-10), 여러 학교를 한 번에 고치는 저장은 sciset_all.ts. 문항은 저장 때 통째로 바꾼다
 //      (자소서 글은 문항 줄 번호가 아니라 항목명 글자로 이어지므로 줄을 바꿔도 글은 그대로 — 항목명을 바꾸면 그 문항의 옛 글은 새 이름에 이어지지 않음, 화면이 알림).
 //   ② 문자 추가 안내(core.settings 'admission_sms_notice', 1000자): 배포용 문자 문구 가운데 들어감(lib admission_sci smsText).
 //      7단계: 작업공간마다 다른 키(sci.ts smsKeyOf — 작업공간 B 는 'admission_sms_notice_<작업공간>') + 작업공간 B 만 문자 머리말(smsHeadKeyOf, 40자, 54번 E-8 ②).
 import { log } from "../../lib/audit.ts";
+import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { sameVer } from "../../lib/scope.ts";
@@ -54,6 +55,27 @@ export function checkQuestions(raw: unknown): Question[] {
   });
 }
 
+/** 저장할 학교 하나 확인: 이름 60자 · 적용 학년도(비면 모든 학년도) · 공백 포함 계산 · 문항들 */
+export interface SchoolIn { school_name: string; school_year: number | null; include_spaces: boolean; questions: Question[] }
+export function schoolIn(b: Record<string, unknown>): SchoolIn {
+  const name = str(b.school_name, 100).replace(/\s+/g, " ");
+  if (!name) fail("학교 이름을 넣으세요.");
+  if (name.length > 60) fail("학교 이름은 60자까지입니다.");
+  const year = b.school_year === "" || b.school_year == null ? null : Number(b.school_year);
+  if (year !== null && (!Number.isInteger(year) || year < 2000 || year > 2100)) fail("적용 학년도를 확인하세요(예: 2028, 비우면 모든 학년도).");
+  return { school_name: name, school_year: year, questions: checkQuestions(b.questions), include_spaces: b.include_spaces !== false };
+}
+/** 학교 하나의 문항을 통째로 바꿈 */
+export async function putQuestions(tx: Tx, id: number, qs: Question[]): Promise<void> {
+  await tx`delete from admission.essay_questions where school_id = ${id}`;
+  for (const [i, q] of qs.entries()) {
+    const [qr] = await tx`insert into admission.essay_questions (school_id, label, content, limit_chars, sort) values (${id}, ${q.label}, ${q.content}, ${q.limit_chars}, ${i}) returning id`;
+    for (const [j, d] of q.details.entries()) {
+      await tx`insert into admission.essay_question_details (question_id, title, limit_chars, sort) values (${qr.id}, ${d.title}, ${d.limit_chars}, ${j})`;
+    }
+  }
+}
+
 export default [
   defineAction({
     // 설정 화면의 과학고 쪽 카드 한 번에: 학교별 문항(세부 항목까지) + 문자 추가 안내
@@ -82,12 +104,7 @@ export default [
     run: async ({ tx, ws, me, body: b, access }) => {
       admWs(ws);
       admWideOnly(access!, "학교별 자소서 문항");
-      const name = str(b.school_name, 100).replace(/\s+/g, " ");
-      if (!name) fail("학교 이름을 넣으세요.");
-      if (name.length > 60) fail("학교 이름은 60자까지입니다.");
-      const year = b.school_year === "" || b.school_year == null ? null : Number(b.school_year);
-      if (year !== null && (!Number.isInteger(year) || year < 2000 || year > 2100)) fail("적용 학년도를 확인하세요(예: 2028, 비우면 모든 학년도).");
-      const qs = checkQuestions(b.questions), spaces = b.include_spaces !== false;
+      const { school_name: name, school_year: year, include_spaces: spaces, questions: qs } = schoolIn(b);
       const [dup] = await tx`select id::int as id from admission.essay_schools where workspace_id = ${ws} and school_name = ${name} and coalesce(school_year, 0) = ${year ?? 0}`;
       let id: number, ver: number;
       // 새로 추가: 답을 못 받아 다시 보낸 것이면 또 만들지 않고, 고쳐서 다시 보낸 것이면 앞서 들어간 학교를 고친다(lib/resend.ts)
@@ -103,7 +120,6 @@ export default [
           where id = ${cur.id} returning ver`
           .catch((e) => { if ((e as { code?: string }).code === "23505") fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict"); throw e; });
         id = cur.id; ver = r.ver;
-        await tx`delete from admission.essay_questions where school_id = ${id}`;
       } else {
         if (dup) fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict");
         const [o] = await tx`select coalesce(max(sort), -1)::int + 1 as n from admission.essay_schools where workspace_id = ${ws}`;
@@ -112,12 +128,7 @@ export default [
           .catch((e) => { if ((e as { code?: string }).code === "23505") fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict"); throw e; });
         id = r.id; ver = r.ver;
       }
-      for (const [i, q] of qs.entries()) {
-        const [qr] = await tx`insert into admission.essay_questions (school_id, label, content, limit_chars, sort) values (${id}, ${q.label}, ${q.content}, ${q.limit_chars}, ${i}) returning id`;
-        for (const [j, d] of q.details.entries()) {
-          await tx`insert into admission.essay_question_details (question_id, title, limit_chars, sort) values (${qr.id}, ${d.title}, ${d.limit_chars}, ${j})`;
-        }
-      }
+      await putQuestions(tx, id, qs);
       await rs?.keep(id, ver);
       await log(tx, me.email, "자소서 문항 저장", { id, school: name, school_year: year, questions: qs.length }, ws, AREA);
       return { ok: true, id, ver };
