@@ -17,7 +17,7 @@ import { type DialogHandle, openDialog } from "../../shared/ui/dialog";
 import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, openChoice, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { A, activeSubjects, layoutOf, schoolsOf, yearOptions } from "./state";
+import { A, activeSubjects, keyStr, layoutOf, schoolsOf, yearOptions } from "./state";
 import { unitGap } from "./ai_checks";
 import { asFile, type Deg, kindOf, type PageImages, pageImages, readImage } from "./ai_image";
 import { AIS, follow, subjectOff } from "./ai_state";
@@ -27,13 +27,16 @@ import { estimate } from "./ai_view";
 interface Item { file: number; no: number | null; src: ImageBitmap | Blob; deg: Deg; img: PageImages }
 interface Src { file: File; kind: "jpg" | "png" | "pdf" }
 type Mode = "full" | "hwpx";
-const SD = {
+/** 창 하나의 값. 창을 열 때마다 새로 만든다 — 올리거나 쪽을 만드는 동안 창을 닫고 다시 열어도, 앞 일은 제 것(s)만 읽고 쓴다(전에는 다시 고른 시험의 쪽이 앞 시험의 분석에 올라갔다) */
+const fresh = () => ({
   step: "pick" as "pick" | "confirm", school: 0, year: 0, grade: 1, sem: 1, period: "중간", subject: "", mode: "full" as Mode,
   files: [] as Src[], items: [] as Item[], note: "", busy: false, msg: "",
   /** PDF 쪽 그림 만들기 진행(n/N · 남은 시간) */ render: "",
   /** 올리기 요청 열쇠와 그 분석 — 중간에 실패해 다시 누르면 같은 열쇠로 같은 분석·새 올릴 주소를 받아 이어 올린다(고른 것을 바꾸면 새로) */
   ck: "", runId: 0,
-};
+});
+type Sd = ReturnType<typeof fresh>;
+let SD: Sd = fresh();
 let dlg: DialogHandle | null = null;
 const MAX = 60, MAX_FILES = 20;
 /** 파일 한 개 한도(서버 저장소 EXAM_BUCKET.maxBytes 와 같은 값) */
@@ -41,12 +44,14 @@ export const FILE_MAX = 30 * 1024 * 1024;
 const mb = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))}KB` : `${(n / 1024 / 1024).toFixed(1)}MB`);
 const secs = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}분 ${Math.round(s % 60)}초` : `${Math.max(1, Math.round(s))}초`);
 const redraw = (app: App) => { dlg?.redraw(); app.redraw(); };
-const schoolName = () => schoolsOf().find((s) => s.id === SD.school)?.name ?? "";
-const keyOf = () => ({ school_id: SD.school, school_year: SD.year, subject: SD.subject, grade: SD.grade, semester: SD.sem, period: SD.period });
+const schoolName = (s: Sd) => schoolsOf().find((x) => x.id === s.school)?.name ?? "";
+const keyOf = (s: Sd) => ({ school_id: s.school, school_year: s.year, subject: s.subject, grade: s.grade, semester: s.sem, period: s.period });
+/** 그 일을 시작한 창이 아직 열려 있는가 */
+const mine = (s: Sd): boolean => SD === s && !!dlg;
 const close1 = (it: Item) => { URL.revokeObjectURL(it.img.thumbUrl); if (!(it.src instanceof Blob)) it.src.close(); };
-const free = () => { for (const it of SD.items) close1(it); SD.items = []; SD.files = []; };
+const free = (s = SD) => { for (const it of s.items) close1(it); s.items = []; s.files = []; };
 /** 고른 것이 바뀌면 새 분석(열쇠를 버림) */
-const changed = () => { SD.ck = ""; SD.runId = 0; };
+const changed = (s = SD) => { s.ck = ""; s.runId = 0; };
 /** 이 과목 형식·할 일로 시작할 수 없는 까닭(분석까지: AI 대상 과목 · AI 키·지시문 / 한글 변환만: AI 키·지시문 — 대상 과목 제한 없음, 검수 Rv286 2차 7) */
 const modeBlock = (m: Mode) => (m === "full" ? subjectOff(SD.subject) : null) ?? (AIS.ready ? (m === "hwpx" ? AIS.ready.hwpx : AIS.ready[layoutOf(SD.subject) === "english" ? "english" : "basic"]) : null);
 
@@ -54,7 +59,7 @@ const modeBlock = (m: Mode) => (m === "full" ? subjectOff(SD.subject) : null) ??
 export function openAiStart(app: App): void {
   if (dlg) return;
   free();
-  Object.assign(SD, { step: "pick", school: A.school, year: Math.max(gradeYear(), A.year), grade: A.grade || 1, sem: A.sem || 1, period: A.period || "중간", subject: A.subject, note: "", busy: false, msg: "", render: "", ck: "", runId: 0 });
+  SD = Object.assign(fresh(), { step: "pick", school: A.school, year: Math.max(gradeYear(), A.year), grade: A.grade || 1, sem: A.sem || 1, period: A.period || "중간", subject: A.subject, note: "", busy: false, msg: "", render: "", ck: "", runId: 0 });
   SD.mode = modeBlock("full") && !modeBlock("hwpx") ? "hwpx" : "full";
   dlg = openDialog("시험지 사진·PDF 올려 분석", () => body(app), {
     size: "l", leave: savingLeave(() => SD.busy),
@@ -64,34 +69,35 @@ export function openAiStart(app: App): void {
 }
 
 async function addFiles(app: App, files: File[]): Promise<void> {
-  const notes: string[] = [];
-  SD.busy = true; changed(); redraw(app);
+  const notes: string[] = [], s = SD;
+  s.busy = true; changed(s); redraw(app);
   try {
     for (const f of files) {
       const kind = kindOf(f);
       if (!kind) { notes.push(`${f.name}: JPG·PNG 그림이나 PDF 만 올릴 수 있습니다.`); continue; }
       if (f.size > FILE_MAX) { notes.push(`${f.name}: ${mb(f.size)} — 파일 한 개는 30MB 까지입니다. 쪽을 나누거나 용량을 줄여 주세요.`); continue; }
-      if (SD.items.length >= MAX) { notes.push(`시험지 쪽은 ${MAX}장까지입니다.`); break; }
-      if (SD.files.length >= MAX_FILES) { notes.push(`파일은 ${MAX_FILES}개까지입니다.`); break; }
-      const fi = SD.files.push({ file: f, kind }) - 1;
-      if (kind === "pdf") await addPdf(app, f, fi, notes);
-      else { const bmp = await readImage(f); SD.items.push({ file: fi, no: null, src: bmp, deg: 0, img: await pageImages(bmp, 0) }); }
+      if (s.items.length >= MAX) { notes.push(`시험지 쪽은 ${MAX}장까지입니다.`); break; }
+      if (s.files.length >= MAX_FILES) { notes.push(`파일은 ${MAX_FILES}개까지입니다.`); break; }
+      const fi = s.files.push({ file: f, kind }) - 1;
+      if (kind === "pdf") await addPdf(app, f, fi, notes, s);
+      else { const bmp = await readImage(f); s.items.push({ file: fi, no: null, src: bmp, deg: 0, img: await pageImages(bmp, 0) }); }
       redraw(app);
     }
-  } catch (e) { notes.push(errMsg(e)); } finally { SD.busy = false; SD.render = ""; prune(); SD.note = notes.join(" "); redraw(app); }
+  } catch (e) { notes.push(errMsg(e)); } finally { s.busy = false; s.render = ""; if (mine(s)) prune(s); else free(s); s.note = notes.join(" "); redraw(app); }
 }
 /** PDF 를 쪽마다 그려 쪽 그림으로(pdf.js 는 이때 처음 불러온다 — 첫 화면 묶음에 넣지 않음) */
-async function addPdf(app: App, f: File, fi: number, notes: string[]): Promise<void> {
+async function addPdf(app: App, f: File, fi: number, notes: string[], s: Sd): Promise<void> {
   const { renderPdf } = await import("./ai_pdfpage");
   const t0 = performance.now();
   let total = 0, done = 0;
   const bad: number[] = [];
   await renderPdf(await f.arrayBuffer(), (n) => { total = n; }, (no, img) => {
-    if (SD.items.length >= MAX) { URL.revokeObjectURL(img.thumbUrl); notes.push(`시험지 쪽은 ${MAX}장까지입니다(${f.name} ${no}쪽부터 뺌).`); return false; }
-    SD.items.push({ file: fi, no, src: img.main, deg: 0, img });
+    if (!mine(s)) { URL.revokeObjectURL(img.thumbUrl); return false; } // 창을 닫음: 남은 쪽은 만들지 않는다
+    if (s.items.length >= MAX) { URL.revokeObjectURL(img.thumbUrl); notes.push(`시험지 쪽은 ${MAX}장까지입니다(${f.name} ${no}쪽부터 뺌).`); return false; }
+    s.items.push({ file: fi, no, src: img.main, deg: 0, img });
     done++;
     const left = ((performance.now() - t0) / done) * (total - done) / 1000;
-    SD.render = `${f.name}: 쪽 그림 만드는 중 ${done}/${total}${done < total ? ` · 남은 시간 약 ${secs(left)}` : ""}`;
+    s.render = `${f.name}: 쪽 그림 만드는 중 ${done}/${total}${done < total ? ` · 남은 시간 약 ${secs(left)}` : ""}`;
     redraw(app);
     return true;
   }, (no) => { bad.push(no); done++; });
@@ -99,19 +105,19 @@ async function addPdf(app: App, f: File, fi: number, notes: string[]): Promise<v
   if (bad.length) notes.push(`${f.name}: ${bad.join(", ")}쪽을 그림으로 바꾸지 못해 뺐습니다(전체 ${total}쪽). 그 쪽 문항이 빠지니 PDF 를 다시 저장하거나 그 쪽을 사진으로 더해 주세요.`);
 }
 /** 쪽이 하나도 남지 않은 파일은 뺀다(쪽의 파일 순번을 당김) */
-function prune(): void {
-  const used = SD.files.map((_, i) => SD.items.some((it) => it.file === i));
+function prune(s = SD): void {
+  const used = s.files.map((_, i) => s.items.some((it) => it.file === i));
   const at = used.map((_, i) => used.slice(0, i).filter(Boolean).length);
-  SD.files = SD.files.filter((_, i) => used[i]);
-  for (const it of SD.items) it.file = at[it.file];
+  s.files = s.files.filter((_, i) => used[i]);
+  for (const it of s.items) it.file = at[it.file];
 }
 async function turn(app: App, i: number): Promise<void> {
-  const it = SD.items[i];
-  SD.busy = true; changed(); redraw(app);
+  const s = SD, it = s.items[i];
+  s.busy = true; changed(s); redraw(app);
   try {
     const deg = ((it.deg + 90) % 360) as Deg, bmp = it.src instanceof Blob ? await createImageBitmap(it.src) : it.src;
     try { const img = await pageImages(bmp, deg); URL.revokeObjectURL(it.img.thumbUrl); it.deg = deg; it.img = img; } finally { if (it.src instanceof Blob) bmp.close(); }
-  } catch (e) { SD.note = errMsg(e); } finally { SD.busy = false; redraw(app); }
+  } catch (e) { s.note = errMsg(e); } finally { s.busy = false; redraw(app); }
 }
 function move(app: App, i: number, d: -1 | 1): void {
   const j = i + d;
@@ -120,16 +126,16 @@ function move(app: App, i: number, d: -1 | 1): void {
 }
 function drop(app: App, i: number): void { const [it] = SD.items.splice(i, 1); close1(it); prune(); changed(); redraw(app); }
 /** 서버에 보낼 쪽: 한 파일 안에서 쪽 번호가 늘어나는 차례면 실제 쪽 번호(no), 선생님이 차례를 바꿨으면 그 파일은 번호 없이(서버가 차례대로 매김) */
-function pagesBody(): { file: number; width: number; height: number; no?: number }[] {
-  const ok = SD.files.map((_, fi) => {
-    const ns = SD.items.filter((it) => it.file === fi).map((it) => it.no);
+function pagesBody(s: Sd): { file: number; width: number; height: number; no?: number }[] {
+  const ok = s.files.map((_, fi) => {
+    const ns = s.items.filter((it) => it.file === fi).map((it) => it.no);
     return ns.every((n, k) => n !== null && (k === 0 || n > (ns[k - 1] as number)));
   });
-  return SD.items.map((it) => ({ file: it.file + 1, width: it.img.w, height: it.img.h, ...(ok[it.file] && it.no !== null ? { no: it.no } : {}) }));
+  return s.items.map((it) => ({ file: it.file + 1, width: it.img.w, height: it.img.h, ...(ok[it.file] && it.no !== null ? { no: it.no } : {}) }));
 }
 const label = (it: Item, i: number) => (it.no !== null ? `${i + 1}쪽(PDF ${it.no}쪽)` : `${i + 1}쪽`);
 
-const summary = () => `${SD.year}학년도 ${schoolName()} ${SD.grade}학년 ${SD.sem}학기 ${SD.period} ${SD.subject}`;
+const summary = (s: Sd) => `${s.year}학년도 ${schoolName(s)} ${s.grade}학년 ${s.sem}학기 ${s.period} ${s.subject}`;
 
 /** 원본 파일 하나를 빼기(그 파일의 쪽 모두) */
 function dropFile(app: App, fi: number): void {
@@ -141,7 +147,7 @@ function body(app: App): TemplateResult {
   const hx = SD.mode === "hwpx";
   if (SD.step === "confirm") {
     const n = SD.items.length, pdfN = SD.files.filter((x) => x.kind === "pdf").length;
-    return html`<div class="db"><p class="ai-sum">${summary()}, 시험지 ${n}쪽${pdfN ? ` (PDF ${pdfN}개 포함)` : ""} — 맞습니까?</p>
+    return html`<div class="db"><p class="ai-sum">${summary(SD)}, 시험지 ${n}쪽${pdfN ? ` (PDF ${pdfN}개 포함)` : ""} — 맞습니까?</p>
       <p class="note">${hx ? html`한글 변환만: 올린 뒤 AI 가 쪽 방향 확인 → 시험지 글자 읽기까지 하고 멈춥니다. 원문을 확인한 뒤 한글 파일로 받습니다(저장된 시험은 바꾸지 않음). 나중에 같은 원문으로 분석·총평을 이어 할 수 있습니다(약 ${estimate(n)} 안쪽).`
         : html`올린 뒤 AI 가 쪽 방향 확인 → 시험지 글자 읽기 → 문항 분석까지 하고, 검수해 확정하면 확정한 문항으로 총평을 씁니다(${n}쪽 — 약 ${estimate(n)}).`} 다른 화면으로 가도 계속됩니다.</p>
       ${SD.msg ? html`<p class="note" role="status">${SD.msg}</p>` : nothing}</div>
@@ -202,30 +208,29 @@ function choose(title: string, msg: string, btns: [string, string, boolean?][]):
 const savedDay = (at: string | null | undefined): string => { const d = new Date(at ?? ""); return Number.isNaN(d.getTime()) ? "" : kstDay(d); };
 interface CheckRes { paper: { n: number; at: string; by: string } | null; open_run: { id: number; created_by: string } | null; block: { msg: string } | null }
 /** 같은 열쇠 확인 → 이어 갈지. 돌려줌: 'new' 새로 분석 · 'dup' 저장된 시험이 있어도 새로 · '' 그만 */
-async function guard(app: App): Promise<"new" | "dup" | ""> {
-  const c = await api<CheckRes>("anaAiCheck", { ...keyOf(), mode: SD.mode });
+async function guard(app: App, s: Sd): Promise<"new" | "dup" | ""> {
+  const c = await api<CheckRes>("anaAiCheck", { ...keyOf(s), mode: s.mode });
   if (c.block) { toast(c.block.msg, "bad"); return ""; }
   // 지난번 누름이 올리는 중에 끊긴 자기 분석이면 같은 열쇠로 이어 올린다(다른 분의 분석으로 보지 않음)
-  if (c.open_run && SD.ck && c.open_run.id === SD.runId) return "new";
+  if (c.open_run && s.ck && c.open_run.id === s.runId) return "new";
   if (c.open_run) {
-    const v = await choose("이미 분석 중인 시험입니다", `이 시험(${summary()})은 이미 AI 로 분석하고 있습니다. 그 분석을 열어 이어 가거나, 그 분석을 취소한 뒤 다시 해 주세요.`,
+    const v = await choose("이미 분석 중인 시험입니다", `이 시험(${summary(s)})은 이미 AI 로 분석하고 있습니다. 그 분석을 열어 이어 가거나, 그 분석을 취소한 뒤 다시 해 주세요.`,
       [["", "닫기"], ["open", "그 분석 보기", true]]);
-    if (v === "open") { closeAndGo(app); follow(app, c.open_run.id); }
+    if (v === "open") { closeAndGo(app, s); follow(app, c.open_run.id); }
     return "";
   }
-  if (c.paper && c.paper.n > 0 && SD.mode === "full") {
+  if (c.paper && c.paper.n > 0 && s.mode === "full") {
     const v = await choose("이미 등록된 시험입니다", `이미 분석 자료가 있습니다(문항 ${c.paper.n}개, 마지막 저장 ${savedDay(c.paper.at)}${c.paper.by ? `, ${c.paper.by}님` : ""}).
 새로 분석해 확정하면 지금 내용은 이전 버전으로 보관됩니다.`, [["", "취소"], ["open", "기존 것 열기"], ["dup", "그래도 새로 분석", true]]);
-    if (v === "open") { closeAndGo(app); return ""; }
+    if (v === "open") { closeAndGo(app, s); return ""; }
     return v === "dup" ? "dup" : "";
   }
   return "new";
 }
-/** 창을 닫고 조건 줄을 이 시험으로(문항 입력 화면이 그 시험을 연다) */
-function closeAndGo(app: App, here?: ReturnType<typeof onlyHere>): boolean {
-  const s = schoolsOf().find((x) => x.id === SD.school);
-  const q = { c: A.center, y: SD.year, s: SD.subject, l: s?.level ?? A.level, sc: SD.school, g: SD.grade, e: `${SD.sem}-${SD.period}` };
-  const d = dlg; dlg = null; free(); d?.close();
+/** 창을 닫고 조건 줄을 이 시험으로(문항 입력 화면이 그 시험을 연다). 그사이 창을 다시 열었으면 새 창은 그대로 둔다 */
+function closeAndGo(app: App, s: Sd, here?: ReturnType<typeof onlyHere>): boolean {
+  const q = { c: A.center, y: s.year, s: s.subject, l: schoolsOf().find((x) => x.id === s.school)?.level ?? A.level, sc: s.school, g: s.grade, e: `${s.sem}-${s.period}` };
+  if (SD === s) { const d = dlg; dlg = null; free(s); d?.close(); } else if (dlg) return false;
   const move = () => { location.hash = withQ(href(app.ws, "naesin", "qinput"), q); };
   if (here) return here(move); // 올리는 사이 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
   move();
@@ -234,38 +239,38 @@ function closeAndGo(app: App, here?: ReturnType<typeof onlyHere>): boolean {
 
 interface StartRes { run_id: number; again: boolean; status: string; files: { seq: number; url: string }[]; pages: { page_key: string; thumb_url: string; image_url: string }[] }
 async function upload(app: App): Promise<void> {
-  if (SD.busy) return;
-  const here = onlyHere();
-  SD.busy = true; SD.msg = "같은 시험이 있는지 확인하는 중…"; redraw(app);
+  const s = SD, { files, items } = s; // 창을 닫으면 s 의 목록은 비워지므로, 올릴 것은 누른 때의 것을 쥐고 있는다
+  if (s.busy) return;
+  const here = onlyHere(), at = keyStr(), body = { ...keyOf(s), mode: s.mode, files: files.map((x) => ({ kind: x.kind, size: x.file.size })), pages: pagesBody(s) };
+  s.busy = true; s.msg = "같은 시험이 있는지 확인하는 중…"; redraw(app);
   try {
-    const g = await guard(app);
+    const g = await guard(app, s);
     if (!g) return;
-    SD.msg = "올리기 시작하는 중…"; redraw(app);
-    SD.ck ||= clientKey();
-    const r = await api<StartRes>("anaAiStart", { ...keyOf(), dup_ok: g === "dup", client_key: SD.ck, mode: SD.mode,
-      files: SD.files.map((x) => ({ kind: x.kind, size: x.file.size })), pages: pagesBody() });
-    SD.runId = r.run_id;
+    s.msg = "올리기 시작하는 중…"; redraw(app);
+    s.ck ||= clientKey();
+    const r = await api<StartRes>("anaAiStart", { ...body, dup_ok: g === "dup", client_key: s.ck });
+    s.runId = r.run_id;
     const total = r.files.length + r.pages.length * 2;
     let n = 0;
-    const step = () => { n++; SD.msg = `올리는 중 ${n}/${total}`; redraw(app); };
+    const step = () => { n++; s.msg = `올리는 중 ${n}/${total}`; redraw(app); };
     // 이어 올리기(again)면 지난번에 다 올라간 파일은 저장소가 '이미 있음'(409, 또는 400 + 본문 409·Duplicate — isDupUpload)으로 거절한다 — 올라간 것으로 보고 넘어간다(크기는 anaAiUploaded 가 확인)
     const put = async (url: string, f: File) => {
       try { await putFile(url, f); } catch (e) { if (!(r.again && isDupUpload(e))) throw e; }
       step();
     };
-    for (const f of r.files) await put(f.url, SD.files[f.seq - 1].file);
+    for (const f of r.files) await put(f.url, files[f.seq - 1].file);
     for (const [i, p] of r.pages.entries()) {
-      await put(p.thumb_url, asFile(SD.items[i].img.thumb, `${p.page_key}_t.jpg`));
-      await put(p.image_url, asFile(SD.items[i].img.main, `${p.page_key}.jpg`));
+      await put(p.thumb_url, asFile(items[i].img.thumb, `${p.page_key}_t.jpg`));
+      await put(p.image_url, asFile(items[i].img.main, `${p.page_key}.jpg`));
     }
     await api("anaAiUploaded", { run_id: r.run_id });
-    SD.busy = false;
-    if (closeAndGo(app, here)) follow(app, r.run_id);
+    s.busy = false;
+    if ((mine(s) || keyStr() === at) && closeAndGo(app, s, here)) follow(app, r.run_id);
     else if (!AIS.runId) AIS.key = ""; // 그 시험을 열면 진행 중 분석을 다시 찾아 보인다
-    toast("시험지를 올렸습니다. AI 분석이 진행됩니다.", "ok");
+    toast(SD === s ? "시험지를 올렸습니다. AI 분석이 진행됩니다." : `[${summary(s)}] 시험지를 올렸습니다. AI 분석이 진행됩니다.`, "ok");
   } catch (e) {
-    if (e instanceof ApiError && e.code === "run_cancelled") changed(); // 취소된 분석은 잇지 않음 — 다음 [올리기]는 새로 시작(검수 Rv267Fn2)
-    SD.msg = SD.runId ? "올리기가 중간에 멈췄습니다. [맞습니다, 올리기]를 다시 누르면 이어서 올립니다." : "";
-    toast(e instanceof ApiError && e.code === "duplicate" ? saidAs("이미 등록된 시험입니다. 다시 확인해 주세요.", { why: errMsg(e) }) : errMsg(e), "bad");
-  } finally { SD.busy = false; redraw(app); }
+    if (e instanceof ApiError && e.code === "run_cancelled") changed(s); // 취소된 분석은 잇지 않음 — 다음 [올리기]는 새로 시작(검수 Rv267Fn2)
+    s.msg = s.runId ? "올리기가 중간에 멈췄습니다. [맞습니다, 올리기]를 다시 누르면 이어서 올립니다." : "";
+    toast(e instanceof ApiError && e.code === "duplicate" ? saidAs("이미 등록된 시험입니다. 다시 확인해 주세요.", { why: errMsg(e) }) : mine(s) ? errMsg(e) : `[${summary(s)}] 시험지를 끝까지 올리지 못했습니다(${errMsg(e)}). 그 시험을 열어 다시 올려 주세요.`, "bad", { keep: !mine(s) });
+  } finally { s.busy = false; redraw(app); }
 }
