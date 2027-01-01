@@ -155,7 +155,7 @@ export async function loadDetail(app: App, id: string): Promise<void> {
   Object.assign(S, { detailId: id, detail: null, detailErr: "", conflict: null, saveBusy: false });
   S.tabs = { id, scores: {}, cls: {}, adm: {} };
   try {
-    const d = await api<Detail>("studentGet", { id });
+    const d = await api<Detail>("studentGet", { id, include_archived: S.archived }); // 명단에서 뺀 학생도 보고 있으면 이름의 구별 글도 그 명단과 같게
     if (S.detailId !== id || d.student.id !== id) return; // 늦게 온 앞 학생 응답은 버림
     if (!stillHere(id)) { S.detailId = ""; return; } // 주소가 다른 학생으로: 버리고, 다시 열면 새로 받게
     S.detail = d; got();

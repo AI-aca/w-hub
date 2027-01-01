@@ -40,18 +40,30 @@ function soundCheck(s: EntryState, on: EntryActions): TemplateResult {
     ${s.soundErr ? html`<p class="dx-warn" role="alert">${s.soundErr}</p>` : s.sound === "played" && !s.heard ? html`<p class="note">안 들리면 PC 소리 크기·이어폰을 확인하고 다시 들어 보세요.</p>` : nothing}
   </div>`;
 }
+/** 시험 안내(원본 14589 ~ 14594 의 여섯 가지) — 지금 화면의 동작과 단추 이름으로. 듣기가 없는 시험지는 듣기 · 소리 글 셋을 뺀다 */
+export function rules(e: Examinee): string[] {
+  const go = e.resumed ? "시험 이어 하기" : "시험 시작", what = [e.paper_title, e.grade, e.name].filter(Boolean).join(" · ");
+  return [
+    `[${go}]${e.resumed ? "를" : "을"} 누르면 이 시험이 ${e.resumed ? "이어집니다" : "시작됩니다"}: ${what}`,
+    !e.time_limit_min ? "시간 제한이 없습니다. 다 풀면 [제출]을 누르세요."
+      : e.resumed ? "남은 시간은 처음 시작한 때부터 이어서 줄어들고, 시간이 끝나면 저절로 제출됩니다." : `누르는 때부터 ${e.time_limit_min}분이 줄어들고, 시간이 끝나면 저절로 제출됩니다.`,
+    ...(e.has_audio ? ["듣기는 문제에 적힌 횟수만큼만 들을 수 있습니다. 멈추거나 빨리 감거나 되감을 수 없습니다.", "아래 [소리 확인]을 눌러 소리가 나는지 본 뒤 시작하세요.", "소리가 안 들리면 바로 선생님께 말하세요."] : []),
+    "화면이 이상하거나 창이 닫혀도 당황하지 말고 바로 선생님께 말하세요. 앞에 쓴 답은 저절로 저장되어 있습니다.",
+  ];
+}
 const locked = (r: EnterResult | null) => !!r && !r.ok && r.reason === "locked";
 
 export function entryView(s: EntryState, on: EntryActions): TemplateResult {
   if (s.step === "confirm" && s.examinee) {
     const e = s.examinee;
-    return html`<section class="dx-card" aria-label="응시자 확인">
+    return html`<section class="dx-card dx-ready" aria-label="응시자 확인">
       <h1 class="dx-h">본인 확인</h1>
       <dl class="dx-who">
         <dt>이름</dt><dd>${e.name}</dd><dt>학년</dt><dd>${e.grade || "-"}</dd>
         <dt>시험지</dt><dd>${e.paper_title}</dd><dt>시험 시간</dt><dd>${e.time_limit_min ? `${e.time_limit_min}분` : "제한 없음"}</dd>
       </dl>
-      <p class="note">${e.resumed ? "이어 보는 시험입니다. 이름이 맞으면 [시험 이어 하기]를 누르세요(쓴 답은 그대로, 시간은 처음 시작한 때부터 이어서 흐릅니다)." + (e.has_audio ? " 듣기는 처음부터 다시 들을 수 있습니다." : "") : "맞으면 [시험 시작]을 누르세요. 누르는 때부터 시간이 줄어듭니다."}</p>
+      <p class="note">${e.resumed ? "이어 보는 시험입니다. 이름이 맞으면 [시험 이어 하기]를 누르세요(쓴 답은 그대로, 시간은 처음 시작한 때부터 이어서 흐릅니다)." + (e.has_audio ? " 듣기는 처음부터 다시 들을 수 있습니다." : "") : "이름과 시험지가 맞으면 아래 시험 안내를 잘 읽고 [시험 시작]을 누르세요."}</p>
+      <div class="dx-rules" role="group" aria-labelledby="dx-rules-h"><p id="dx-rules-h" class="dx-sub">시험 안내</p><ol>${rules(e).map((t) => html`<li>${t}</li>`)}</ol></div>
       ${e.has_audio ? soundCheck(s, on) : nothing}
       ${s.err ? html`<p class="dx-warn" role="alert">${s.err}</p>` : nothing}
       <div class="dx-btns"><button class="btn" ?disabled=${s.busy} @click=${on.back}>아니요, 처음으로</button>

@@ -396,7 +396,7 @@ test("학생 리포트 출력물 머리: 출력물 로고가 있으면 그림, �
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
 });
 
-test("평가 › 관리 대상(옛 집중관리·과목 경보)·실전특강 성적표: 고르기는 조건 줄 · 요약 복사는 머리 · 학생 이름 링크 · 그림 문자 없음 · 옛 주소", async ({ page }) => {
+test("평가 › 관리 대상(옛 집중관리·과목 경보)·실전특강 성적표: 고르기는 조건 줄 · 처리할 것 복사는 머리 · 학생 이름 링크 · 그림 문자 없음 · 옛 주소", async ({ page }) => {
   await owner(page, "care/class/all?f=all");
   await expect(page.getByRole("heading", { name: "평가 기록 대시보드", exact: true })).toBeVisible();
   const cond = page.locator(".head .cond");
@@ -409,7 +409,7 @@ test("평가 › 관리 대상(옛 집중관리·과목 경보)·실전특강 �
   await expect(page).toHaveURL(/\/care\/teacher\/all\?/);
   await expect(cond.getByLabel("선생님", { exact: true })).toBeVisible();
   await expect(page.locator(".content .seg[aria-label='교사']")).toHaveCount(0);
-  await expect(page.locator(".head").getByRole("button", { name: "요약 복사" })).toBeVisible();
+  await expect(page.locator(".head").getByRole("button", { name: "처리할 것 복사" })).toBeVisible();
   await expect(page.locator(".content")).not.toContainText("🔔");
 
   // 옛 집중관리 · 과목 경보 주소(즐겨찾기 · 홈 카드)는 관리 대상의 같은 묶음으로

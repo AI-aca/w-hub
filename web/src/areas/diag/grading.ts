@@ -1,7 +1,7 @@
 // 온라인 진단 › 채점 관리(성적·온라인 진단 편집): 제출한 응시의 채점 상태 · 줄을 누르면 옆 창(문항별 학생 답·정답·AI 판정 · 점수 고치기·확정 · AI 채점 다시 하기).
 //   제출 즉시 객관형·단답형은 1단계 자동 채점, 서술형은 AI 가 매긴다(실패하면 점수 빈 칸 + 'AI 실패'). 선생님이 고친 뒤 [확정].
 //   AI 를 못 쓰면(키 없음 · 주관형 채점 지시문 없음) 목록 위와 채점 창에 까닭을 보인다(서버 ai_off — 지시문은 온라인 진단 설정 › AI 지시문).
-//   목록 거르기(원본 loadAIGradeList): 응시 연도(응시일, 없으면 제출일) · '최근 1개월만'(기본 켬 — 원본과 같음, 응시일이 한 달 안. 최근 것이 없고 앞 것만 있으면 끈 채로 엶 — 12-30, 일부러 다름).
+//   목록 거르기(원본 loadAIGradeList): 서버가 거른 뒤 최근 것부터 500건씩 준다(잘리면 그렇다고 말하고 [더 불러오기]). 응시 연도(응시일, 없으면 제출일) · '최근 1개월만'(기본 켬 — 원본과 같음, 응시일이 한 달 안. 최근 것이 없고 앞 것만 있으면 끈 채로 엶 — 12-30, 일부러 다름).
 //   [AI 채점 다시 하기] 옆 '끝나면 바로 확정'(원본 runAIGradeAndVerify 의 autoConfirm): 켜면 AI 채점 뒤 빈 점수가 없을 때 바로 확정한다(빈 점수가 남으면 확정하지 않고 알림).
 //   [다시 채점]: 정답을 바로잡은 뒤 객관식만 지금 정답으로(regrade.ts — 바뀌는 점수를 먼저 보임). 시험지를 골라야 눌린다.
 //   서버: diagGradeList · diagGradeGet · diagGradeSave · diagGradeAi(supabase/functions/api/areas/diag/grade.ts).
@@ -11,13 +11,14 @@ import { api } from "../../shared/core/api";
 import { SECTION_KO } from "../../shared/core/diag_calc";
 import { noPicText } from "../../shared/core/nopic";
 import { table, type Col, type TableState } from "../../shared/ui/table";
+import { saidAs } from "../../shared/ui/net_lost";
 import { busyFlag, errMsg, nw, openSheet, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import { MORE, moreNote } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
 import { condBar, head, withHead } from "../../shell/layout";
 import { S } from "./bank/state";
-import { type AttemptRow, gradeChip, paperChip, pt, score, waiting } from "./common";
-import { diagRecent, diagYear, diagYears, recentOn } from "./dates";
+import { type AttemptRow, cutLine, gradeChip, paperChip, pt, score, STEP, waiting } from "./common";
+import { monthAgo } from "./dates";
 import { ANSWER_MAX, answerLen } from "./exam/answers";
 import { enterNo, newest } from "./bank/fresh";
 import { regradeDialog } from "./regrade";
@@ -26,29 +27,36 @@ type Row = AttemptRow & { pending: number; ai_failed: number };
 interface Item {
   item_id: number; question_id: number | null; no: number; section: string; difficulty: string; max: number; answer: string | null; score: number | null; correct: boolean | null;
   ai_graded: boolean; ai_failed: boolean; feedback: string; qtype: string | null; title: string; key: string | null; model_answer: string | null;
+  /** 학생이 시작한 뒤 고친 지금 정답(그때와 다를 때만). key = 학생이 시작할 때의 정답 */
+  key_now?: string | null;
 }
 /** 0점보다 크고 만점보다 작은 점수 = 부분 점수(성적표 △와 같은 뜻 — 4점에 3점을 준 문항이 '틀림'으로 적히던 것, 찾기 시험 B08) */
 const partial = (it: Item): boolean => it.score !== null && it.score > 0 && it.score < it.max;
 interface One { ai_off?: string; attempt: { id: number; taker_name: string; paper_title: string; ver: number; grade_status: string; total_score: number | null; max_score: number | null }; items: Item[]; conflict?: boolean; graded?: number; failed?: number }
 
 const FILTERS = [{ k: "", l: "전체" }, { k: "ungraded", l: "채점 중" }, { k: "graded", l: "채점함" }, { k: "confirmed", l: "확정" }] as const;
-const C = { ws: "", key: "", rows: null as Row[] | null, err: "", status: "", aiOff: "", year: "", recent: true, mine: false, auto: false, opened: "", at: 0 }, turn = newest();
+const C = { ws: "", key: "", rows: null as Row[] | null, total: 0, years: [] as string[], want: STEP, more: false, err: "", status: "", aiOff: "", year: "", recent: true, mine: false, auto: false, opened: "", at: 0 }, turn = newest();
 const TS: TableState = { sort: "", desc: false };
 
+/** 지금 고른 조건. 사람이 '최근 1개월만'을 누르기 전에는 서버가 정한다(최근 응시가 없고 앞 것만 있으면 끔) */
+const cond = (): string => [S.pid, C.status, C.year, C.mine ? C.recent : "auto"].join("|");
 async function load(app: App): Promise<void> {
-  C.key = `${S.pid}|${C.status}`; C.at = enterNo();
+  C.key = cond(); C.at = enterNo();
   const on = turn();
-  try { const d = await api<{ rows: Row[]; ai_off?: string }>("diagGradeList", { ...(S.pid ? { paper_id: S.pid } : {}), status: C.status }); if (!on()) return; C.rows = d.rows; C.aiOff = d.ai_off ?? ""; C.err = ""; if (!C.mine) C.recent = recentOn(C.rows); } catch (e) { if (!on()) return; C.err = errMsg(e); }
+  try { const d = await api<{ rows: Row[]; total: number; years: string[]; recent: boolean; ai_off?: string }>("diagGradeList", { ...(S.pid ? { paper_id: S.pid } : {}), status: C.status, year: C.year, want: C.want,
+      ...(C.mine ? (C.recent ? { since: monthAgo() } : {}) : { since: monthAgo(), auto: true }) });
+    if (!on()) return;
+    Object.assign(C, { rows: d.rows, total: d.total, years: d.years, aiOff: d.ai_off ?? "", err: "", more: false }); if (!C.mine) C.recent = d.recent;
+  } catch (e) { if (!on()) return; C.err = errMsg(e); if (C.more) { C.more = false; C.want -= STEP; if (C.rows) toast(C.err, "bad"); } }
   app.redraw();
 }
 
 export function gradingMain(app: App): TemplateResult {
-  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, key: "", rows: null, err: "", status: "", year: "", recent: true, mine: false });
-  if (C.key !== `${S.pid}|${C.status}`) { C.rows = null; void load(app); } else if (C.at !== enterNo()) void load(app);
-  const all = C.rows, years = diagYears(all ?? []);
-  const rows = all ? all.filter((r) => (!C.year || diagYear(r) === C.year) && (!C.recent || diagRecent(r))) : null;
+  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, key: "", rows: null, total: 0, years: [], err: "", status: "", year: "", recent: true, mine: false });
+  if (C.key !== cond()) { Object.assign(C, { rows: null, want: STEP, more: false }); void load(app); } else if (C.at !== enterNo()) void load(app);
+  const rows = C.rows, years = C.year && !C.years.includes(C.year) ? [...C.years, C.year].sort().reverse() : C.years; // 고른 해의 응시가 없는 상태로 바꿔도 고른 해는 보이게
   const hd = head({
-    title: "채점 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
+    title: "채점 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${C.total > rows.length ? `${rows.length.toLocaleString()} / ${C.total.toLocaleString()}건` : `${rows.length}건`}</span>` : nothing}`,
     actions: html`<button class="btn" data-testid="diag-regrade-open" ?disabled=${!S.pid} title=${S.pid ? "정답을 바로잡은 뒤 객관식만 지금 정답으로 다시 매깁니다" : "시험지를 먼저 고르세요"} @click=${() => void regradeDialog(S.pid!, () => void load(app))}>다시 채점</button>
       <button class="btn" @click=${() => void load(app)}>다시 불러오기</button>`,
     // 거름은 공용 조건 줄 한 곳(항목 117 — 고르기가 줄 끝까지 늘어나 두 줄로 쌓이던 것)
@@ -78,8 +86,8 @@ export function gradingMain(app: App): TemplateResult {
   ];
   return withHead(hd, html`<div class="content diag">
     ${C.aiOff ? html`<div class="callout al-in" role="status" data-testid="diag-ai-off">${C.aiOff}</div>` : nothing}
-    <div class="card"><div class="cb flush" data-testid="diag-grading">${table(rows, cols, TS, { redraw: app.redraw, narrow: ["name", "score", "gs", "go"],
-      empty: all?.length ? "고른 조건에 맞는 응시가 없습니다. ‘최근 1개월만’을 끄거나 연도를 바꿔 보세요." : "채점할 응시가 없습니다." })}</div></div>
+    <div class="card">${cutLine({ total: C.total, n: rows.length, busy: C.more, testid: "diag-grade-more", narrow: "더 오래된 응시는 시험지나 응시 연도를 골라 보세요.", more: () => { C.want = rows.length + STEP; C.more = true; app.redraw(); void load(app); } })}<div class="cb flush" data-testid="diag-grading">${table(rows, cols, TS, { redraw: app.redraw, narrow: ["name", "score", "gs", "go"],
+      empty: C.years.length ? "고른 조건에 맞는 응시가 없습니다. ‘최근 1개월만’을 끄거나 연도를 바꿔 보세요." : "채점할 응시가 없습니다." })}</div></div>
     <p class="note">[채점하기]를 누르면 문항별 답과 점수를 보고 고칠 수 있습니다. 점수가 빈 문항이 없어야 [확정]할 수 있습니다.</p>
   </div>`);
 }
@@ -113,7 +121,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
       }
     } else { mine.clear(); for (const [k, v] of at) if (edit.get(k) === v) edit.delete(k); }
     one = r; more = !r.conflict && Object.keys(scores()).length > 0; void load(app);
-    if (r.conflict) toast(`그사이 다른 분이 이 채점을 고쳤습니다. ${Object.keys(scores()).length ? "새 점수를 불러왔고 내가 친 점수는 칸에 남겨 두었습니다. 확인하고 다시 저장해 주세요." : "다시 불러온 값을 보고 다시 해 주세요."}`, "bad");
+    if (r.conflict) toast(saidAs(`그사이 다른 분이 이 채점을 고쳤습니다. ${Object.keys(scores()).length ? "새 점수를 불러왔고 내가 친 점수는 칸에 남겨 두었습니다. 확인하고 다시 저장해 주세요." : "다시 불러온 값을 보고 다시 해 주세요."}`, { of: ["attempt_id"] }), "bad"); // [저장] · [확정]은 이 응시에서 아직 저장하지 않은 점수를 늘 모두 보낸다
     else if (more) toast(MORE.replace("저장했습니다.", msg.endsWith(".") ? msg : `${msg}.`), "warn"); // 남은 것이 있으면 초록 알림을 내지 않음
     else toast(msg, "ok");
   };
@@ -147,7 +155,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
       <tbody>${one.items.map((it) => html`<tr>
         <td>${it.no}</td><td>${SECTION_KO[it.section as keyof typeof SECTION_KO] ?? it.section}</td>
         <td class="l">${it.title || "-"}</td><td class="l">${shown(it.answer)}${answerLen(it.answer ?? "") >= ANSWER_MAX ? html`<div class="note" data-testid="diag-ans-full"><b>한도(${ANSWER_MAX.toLocaleString()}자)까지 찬 답</b> — 시간이 끝날 때 넘긴 글이 잘려 제출됐을 수 있습니다. 학생이 내려받은 답 파일이 있는지 확인하세요.</div>` : nothing}</td>
-        <td class="l">${shown(it.key)}${it.model_answer ? html`<div class="note">모범답안: ${it.model_answer}</div>` : nothing}</td>
+        <td class="l">${shown(it.key)}${it.key_now ? html`<div class="note" data-testid=${`diag-keynow-${it.no}`}>시작할 때의 정답입니다. 지금 정답: <b>${it.key_now}</b></div>` : nothing}${it.model_answer ? html`<div class="note">모범답안: ${it.model_answer}</div>` : nothing}</td>
         <td>${it.ai_failed ? html`<span class="chip bad">AI 실패</span>` : it.ai_graded ? html`<span class="chip">AI</span>` : it.correct === true ? "맞음" : it.correct === false ? (partial(it) ? "부분 점수" : "틀림") : "-"}
           ${it.feedback ? html`<div class="note">${noPicText(it.feedback)}</div>` : nothing}</td>
         <td><span class="diag-inline"><input class="diag-score" type="number" min="0" max=${it.max} step="0.5" inputmode="decimal" aria-label=${`${it.no}번 점수`}

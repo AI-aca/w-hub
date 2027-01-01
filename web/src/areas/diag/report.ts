@@ -2,9 +2,9 @@
 //   연도·학년·최근 1개월 고르기(원본 onReportYearChange 8216 · onReportGradeChange 8242 · chk-report-recent-1m 8118 — 처음 켜짐)는 목록만 거른다.
 //   백분위·전체 평균은 늘 이 시험지를 본 전체 학생 기준(원본과 같음). 날짜는 응시일(없으면 제출 시각을 한국 날짜로).
 //   종이 = report_sheet.ts, 종이 아래(평균 보이기·인쇄 모양·등록 학급·코멘트) = report_below.ts.
-//   인쇄(원본 printReport 9572): 세로·가로 · 고치던 코멘트가 있거나 학습 TIP 이 없으면 먼저 묻는다.
+//   인쇄(원본 printReport 9572): 세로·가로 · 등록 학급이 비었으면 알리고 학급 칸으로(인쇄 안 함) · 고치던 코멘트가 있거나 학습 TIP 이 없으면 먼저 묻는다.
 //   서버: diagReport · diagCommentSave · diagCommentAi · diagAttemptSave(supabase/functions/api/areas/diag/report.ts·comments.ts·attempts.ts).
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { normGrade } from "../../shared/core/diag_calc";
@@ -25,14 +25,14 @@ import { below, clearBelow, commentDirty, hooks, R } from "./report_below";
 import { commentOf, type Rep, V, OVERALL_KO } from "./report_data";
 import { fitPages, sheet } from "./report_sheet";
 
-const C = { ws: "", pid: -1, rows: null as AttemptRow[] | null, err: "", year: "", grade: "", recent: true, mine: false, cols: [] as Col<AttemptRow>[], want: 0, at: 0 }, turn = newest();
+const C = { ws: "", pid: -1, rows: null as AttemptRow[] | null, more: false, err: "", year: "", grade: "", recent: true, mine: false, cols: [] as Col<AttemptRow>[], want: 0, at: 0 }, turn = newest();
 const TS: TableState = { sort: "", desc: false };
 // 응시 연도·최근 1개월 = 한국 날짜 기준 공용 규칙(dates.ts — 채점 관리·응시 기록과 같음)
 
 async function load(app: App): Promise<void> {
   C.pid = S.pid; C.at = enterNo();
   const on = turn();
-  try { const d = await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid }); if (!on()) return; C.rows = d.rows.filter((r) => r.status === "submitted"); C.err = ""; if (!C.mine) C.recent = recentOn(C.rows); } catch (e) { if (!on()) return; C.err = errMsg(e); }
+  try { const d = await api<{ rows: AttemptRow[]; more?: boolean }>("diagAttempts", { paper_id: S.pid }); if (!on()) return; C.more = !!d.more; C.rows = d.rows.filter((r) => r.status === "submitted"); C.err = ""; if (!C.mine) C.recent = recentOn(C.rows); } catch (e) { if (!on()) return; C.err = errMsg(e); }
   app.redraw();
 }
 
@@ -81,7 +81,7 @@ export function reportMain(app: App): TemplateResult {
     else toast("그 응시를 찾을 수 없습니다. 삭제한 기록일 수 있습니다.", "bad");
   }
   C.cols = cols; // 보기 창의 앞·뒤 학생 = 표에 보이는 차례(고른 정렬·거름 그대로)
-  return withHead(hd, html`<div class="content diag"><div class="card"><div class="cb flush" data-testid="diag-report-list">${table(rows, cols, TS,
+  return withHead(hd, html`<div class="content diag">${C.more ? html`<p class="note" role="status" data-testid="diag-report-more">이 시험지의 기록이 5,000건을 넘어 최근 5,000건 안에서만 보입니다. 이전 · 다음 학생 넘기기도 그 안에서 됩니다.</p>` : nothing}<div class="card"><div class="cb flush" data-testid="diag-report-list">${table(rows, cols, TS,
     { redraw: app.redraw, narrow: ["name", "go"], empty: all.length ? `고른 조건에 맞는 응시가 없습니다.${C.recent ? " ‘최근 1개월만’을 끄면 지난 응시도 보입니다." : ""}` : "아직 제출한 응시가 없습니다." })}</div></div>
     <p class="note">고르기는 목록만 거릅니다. 백분위·전체 평균은 이 시험지를 본 전체 학생 기준입니다.</p></div>`);
 }
@@ -93,12 +93,22 @@ async function fetchRep(key: string): Promise<Rep> {
   return r;
 }
 
+/** 등록 학급이 비어 있으면 알리고 학급 칸으로(원본 9587 ~ 9592 — 인쇄하지 않음). 종이의 '배정 반'은 저장한 학급이라, 고르기만 한 것도 저장해야 한다 */
+function noClass(r: Rep): boolean {
+  if (r.attempt.class_name) return false;
+  const picked = R.cls.get(String(r.attempt.id)) ?? r.chosen, box = document.querySelector<HTMLElement>("[data-testid=diag-report-class]");
+  toast(picked ? `학급이 아직 저장되지 않아 인쇄할 수 없습니다. ‘${picked}’ 옆 [학급 저장]을 누른 뒤 인쇄하세요.` : "학급이 비어 있어 인쇄할 수 없습니다. 학급을 고르고 [학급 저장]을 누른 뒤 인쇄하세요.", "bad");
+  box?.scrollIntoView({ block: "center" });
+  box?.focus();
+  return true;
+}
+
 function open(app: App, id: number): void {
   hooks.classSaved = (aid, cls, ver) => { const x = C.rows?.find((r) => r.id === aid); if (x) { x.class_name = cls; x.ver = ver; } app.redraw(); }; // 창 뒤 목록 줄도 바로
   const list = () => sortRows(shownRows(), C.cols, TS).map((r) => ({ key: String(r.id), label: `${r.taker_name}${r.class_name ? ` (${r.class_name})` : ""}` }));
   const print = async (key: string) => {
     const r = R.cache.get(key);
-    if (!r) return;
+    if (!r || noClass(r)) return;
     if (commentDirty() && !(await ask("인쇄", "저장하지 않고 고치던 코멘트가 있습니다. 저장한 글로 인쇄할까요?", "인쇄"))) return;
     if (!commentOf(r, "overall")?.body && !(await ask("인쇄", `${OVERALL_KO} 글이 아직 없습니다. 이 글 없이 인쇄할까요?`, "인쇄"))) return;
     return printPapers(() => sheet(app, r), fitPages, `${r.attempt.taker_name} 성적표`);
@@ -106,7 +116,7 @@ function open(app: App, id: number): void {
   const spec: ViewerSpec = {
     title: "진단 성적표", list, print,
     load: async (key) => { const r = await fetchRep(key); spec.width = V.land ? 1123 : 794; return sheet(app, r); },
-    pdf: (key) => { toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요."); return print(key); },
+    pdf: (key) => { const r = R.cache.get(key); if (r && noClass(r)) return; toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르세요."); return print(key); },
     edit: can(app, "scores_diag", "editor") ? (key) => { location.hash = withQ(href(app.ws, "diag", "grading"), { p: S.pid, a: key }); } : undefined, // 그 학생 채점 창까지
     below: (key) => below(app, key), dirty: commentDirty, moved: clearBelow, onClose: clearBelow,
     width: V.land ? 1123 : 794,

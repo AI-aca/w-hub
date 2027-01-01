@@ -255,6 +255,7 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
     subtitle: [SCREEN_KO[screen], course, byCourse ? "" : term, scope.extra ?? ""].filter(Boolean).join(" · "),
     empty: "이 화면에서 바뀐 내역이 아직 없습니다.",
     get note() { return box.note; },
+    why: undoable && !edit ? `되돌리기는 실전특강 ${screen === "weekly" ? "점수" : "수업"} 입력 권한이 있는 분만 할 수 있습니다.` : undefined,
     load: async ({ more }) => {
       const r = await api<{ ready: boolean; rows: LogRow[]; next: typeof next }>("classLog", { ...(byCourse ? { course_id: S.courseId } : { term_id: S.termId }), screen: SERVER_SCREEN[screen], ...where, limit: 100, ...(more && next ? { before: next } : {}) });
       next = r.next;

@@ -116,7 +116,7 @@ Deno.test({ name: "영역 켜짐 + --no-ai: AI·올리기 단계는 건너뜀, �
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
   eq(calls.length, n, "AI 를 부르지 않음");
   const st = Object.fromEntries(rep2.steps.map((s: J) => [s.name, s.result]));
-  eq([st["학생 링크(자소서 화면 열기·최종 제출)"], st["자소서 저장"], st["생기부 PDF 올리기(작은 것)"], st["진단·조언(AI)"], st["18MB 넘는 PDF 거절"], st["여러 명 등록 3줄"]],
+  eq([st["학생 링크(자소서 화면 열기·최종 제출)"], st["자소서 저장"], st["생기부 PDF 올리기(작은 것)"], st["진단·조언(AI)"], st["20MB 넘는 PDF 거절"], st["여러 명 등록 3줄"]],
     ["통과", "통과", "건너뜀", "건너뜀", "통과", "통과"]);
   eq(rep2.steps.filter((s: J) => s.result === "실패"), []);
   ok(rep2.ai_unchecked >= 6, "--no-ai 면 AI 단계가 모두 'AI 는 점검하지 못함'으로 셈 " + rep2.ai_unchecked);

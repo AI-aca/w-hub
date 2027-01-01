@@ -198,6 +198,7 @@ Deno.test({ name: "대상: 반 · 학생만 골라도 반 평균 · 석차는 �
   eq([d.students.map((x: J) => x.student_id), r.n], [[kid(1)], 2], "한 명만 싣고 반 인원은 2명");
   eq((await rep(no, "B")).d.reports, []);
   const b = await ok(W("mgr", "reportSetSave", { ...base, target: "class", class_ids: [I.A], student_ids: [] }));
+  eq([b.need_ack, a.need_ack], [true, undefined], "되묻는 답은 저장 안 됨 표시(need_ack)");
   eq([b.dup, b.sets], [{ again: false, total: 2, in: 1, rest: 1, merged: 2, day: "2026-10-10", lost: 0, changed: 0, fresh: 0, over: 0, sum: "2026-10-10|0|0|0|0", sets: [{ no, ver: 1, n: 1, both: 1, mocks: false, classes: ["가상 A반"] }] }, undefined], "묻기만 하고 쓰지 않음");
   const c = await ok(W("mgr", "reportSetSave", { ...base, mock_ids: [I.m1, I.m2], target: "class", class_ids: [I.B], student_ids: [] }));
   eq(c.made.no !== no, true, "겹치는 학생이 없으면 따로");
@@ -403,7 +404,7 @@ Deno.test({ name: "범위 고치기: 끝 학기가 바뀌면 총평 · 실행 �
   eq((await ok(W("mgr", "reportSetPurge", { term_id: I.t1, no, ver: s2.ver, seen: "1|1|1" }))).gone, true);
   await ok(W("tch", "reportPlanSave", { term_id: I.t1, student_id: kid(1), k: no, line: 2, field: "title", value: "가상 계획 둘", from: "" }));
   await ok(W("tch", "reportSetDelete", { term_id: I.t1, no, ver: s2.ver }));
-  for (const seen of [undefined, "1|1|1"]) eq((await ok(W("mgr", "reportSetPurge", { term_id: I.t1, no, ver: s2.ver + 1, seen }))).ask, { n: 1, texts: 1, plans: 2 });
+  for (const seen of [undefined, "1|1|1"]) { const r = await ok(W("mgr", "reportSetPurge", { term_id: I.t1, no, ver: s2.ver + 1, seen })); eq([r.ask, r.need_ack], [{ n: 1, texts: 1, plans: 2 }, true]); }
   eq((await purge(I.t1, no, s2.ver + 1)).n, 1);
   eq((await bin()).some((z) => z.no === no && z.term_id === I.t1), false);
   // 지워진 글 전체가 바뀐 내역에 학생마다 한 줄로(쓴 사람과 함께) · 실행 계획은 저장할 때도 앞뒤 글이 남음
@@ -442,8 +443,8 @@ Deno.test({ name: "되살릴 때 이름 · 범위가 같은 새 리포트와 학
   await ok(W("tch", "reportSetDelete", { term_id: I.t2, no: one, ver: 1 }));
   const two = await mk(); await write(two, "가상 나중 글"); // 감춘 것과는 겹침을 묻지 않음
   eq(two > one, true);
-  const d = (await ok(W("mgr", "reportSetRestore", { term_id: I.t2, no: one, ver: 2 }))).dup;
-  eq([d.name, d.n > 0], ["가상 되살림 (되살림)", true]);
+  const { dup: d, need_ack } = await ok(W("mgr", "reportSetRestore", { term_id: I.t2, no: one, ver: 2 }));
+  eq([d.name, d.n > 0, need_ack], ["가상 되살림 (되살림)", true, true]);
   eq((await ok(W("mgr", "reportSetRestore", { term_id: I.t2, no: one, ver: 2, name: "아무 이름" }))).dup.name, d.name, "물은 이름이 아니면 다시 물음");
   eq((await ok(W("mgr", "reportSetRestore", { term_id: I.t2, no: one, ver: 2, name: d.name }))).name, d.name);
   const L = (await ok(W("viewer", "reportSets", { term_id: I.t2 }))).sets as J[];

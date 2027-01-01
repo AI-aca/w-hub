@@ -1,4 +1,4 @@
-// 입시 › 학생 한 명 — 생기부 올리기 칸(반영 학기 + PDF, 18MB)과 작업 진행 표시. 6-3.
+// 입시 › 학생 한 명 — 생기부 올리기 칸(반영 학기 + PDF, 20MB)과 작업 진행 표시. 6-3.
 // 원본(생기부분석 viewStudent #run): 업로드 → ① PDF를 텍스트로 → ② 근거 추출·채점 → ③ 조언, '진단에는 2~5분 걸립니다. 창을 닫지 말고 기다려 주세요.'
 // W-HUB: 파일은 브라우저가 비공개 저장소에 바로 올리고(올리는 동안만 창 닫기 경고), 나머지는 서버 작업(core.jobs)이 한 번에 한 단계씩 한다.
 //   진행은 3초마다 서버에 묻고(공용 주기 장치 every), 그 물음이 다음 단계를 시작한다(원본처럼 화면이 단계를 부름, 52번 4-4 D-8).
@@ -13,14 +13,13 @@ import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave,
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { admGo, admHref, onlyHere } from "../../shared/core/route";
-import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, openStudent, type Row, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
+import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, openStudent, REC_MAX, type Row, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
 import { STAGES_A } from "./stagepick";
 import { aiWhy, blockOf } from "./ailock";
 import { aiStarting, startOnce } from "./recview";
 import { ownerOk, whyText } from "./owner";
 import { askShort, fileShortTerms } from "./termcheck";
 
-const MAX = 18 * 1024 * 1024;
 let uploading = false;
 /** 저장소에 올렸는데 등록 응답을 못 받은 파일(항목 128 L11): 같은 파일을 다시 올리면 새로 올리지 않고 같은 위치로 다시 등록한다.
  *  서버(admRecordAdd)는 같은 위치면 새 줄 없이 앞 등록을 알려 준다(again) — 파일이 둘이 되지 않는다 */
@@ -64,7 +63,7 @@ export function uploadCard(app: App, sid: string, bare = false): TemplateResult 
         ${last ? html`<small class="note" data-testid="last-stage">앞서 올린 생기부: ${TERM_UP[last.stage]} · ${ymd(last.uploaded_at)}</small>` : nothing}</label>
       <div class="fld"><span>올릴 생기부 PDF</span>
         <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
-          hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "18MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
+          hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "20MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
     </div>
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
@@ -82,7 +81,7 @@ function foUploadCard(app: App, sid: string, bare = false): TemplateResult {
   return html`<div style=${bare ? "" : "padding-bottom:12px;border-bottom:1px solid var(--line)"} aria-label="생기부 올리기">
     <div class="fld"><span>생기부 PDF (3학년 1학기까지의 성적·출결이 들어간 최종 생기부)</span>
       <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
-        hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "18MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
+        hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "20MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
@@ -99,7 +98,7 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
   u.err = "";
   if (!fo && !u.stage) { u.err = "올릴 생기부의 학기를 고르세요."; app.redraw(); return; }
   if (!u.file) { u.err = "PDF 파일을 고르세요."; app.redraw(); return; }
-  if (u.file.size > MAX) { u.err = "파일이 18MB를 넘습니다."; app.redraw(); return; }
+  if (u.file.size > REC_MAX) { u.err = `파일이 20MB를 넘습니다(지금 ${(Math.ceil(u.file.size / 1024 / 1024 * 10) / 10).toFixed(1)}MB). 용량을 줄여 주세요.`; app.redraw(); return; }
   if (!/\.pdf$/i.test(u.file.name) && u.file.type !== "application/pdf") { u.err = "PDF 파일만 올릴 수 있습니다."; app.redraw(); return; }
   const stage = fo ? "ALL" : u.stage as Stage, file = u.file;
   if (diagnose && !fo) { // 고른 반영 학기보다 PDF 의 학기가 모자라면 올리기 전에 한 번 묻는다(막지 않음)

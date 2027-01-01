@@ -4,6 +4,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
 import { cellQueue, type Held, sayHeld } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
+import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
@@ -168,9 +169,12 @@ export const RQ = cellQueue<Q>({
   // 다시 보내지 않고 버린 칸: 지금 표를 새로 받아 서버 값으로 되돌리고, 그사이 다른 분이 바꿨으면 두 값을 보여 고르게 한다(옛 성적 입력과 같음 — PR #80 검수 R-1)
   failed: async (q, e) => {
     UI.failed = true;
-    const here = isHere(q);
+    const here = isHere(q), clash = isCode(e, "cell_conflict");
+    // 다시 불러오기 전에 이 칸의 저장과 이어 둔다(1초가 지나면 못 잇는다). 점수 칸(reviewSave)은 받지 않음으로 답하고, 나머지 칸은 오류로 막는다
+    const said = clash ? saidAs(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`,
+      q.t === "rec" ? { why: errMsg(e) } : { of: ["term_id", "subject_id", "student_id", "no"] }) : "";
     if (here) await loadSheet(q.app, q.cid, q.sub, W.sheet!.week.id, true); else refresh(q.app);
-    if (isCode(e, "cell_conflict")) void conflict(q, here); // 기다리지 않는다(창이 열린 동안 이 칸 저장 줄이 막히지 않게)
+    if (clash) void conflict(q, here, said); // 기다리지 않는다(창이 열린 동안 이 칸 저장 줄이 막히지 않게)
     else if (isCode(e, "not_mine")) toast(`${q.label}: ${NOT_MINE}`, "bad");
   },
   // 충돌은 두 값을 고르는 창이 알린다(알림의 '다시 넣어 주세요'와 창의 고르기가 엇갈리지 않게)
@@ -226,9 +230,9 @@ function valOf(sh: Sheet, q: Q): unknown {
 const showVal = (q: Q, v: unknown): string =>
   q.f === "book" ? (v === true || v === "true" ? "미지참" : "지참") : v == null || v === "" || (["nt", "beh", "act"].includes(q.f) && String(v) === "0") ? "빈칸" : ["nt", "beh", "act"].includes(q.f) ? `${v}회` : String(v);
 /** 충돌 창: 내가 처음 본 뒤 다른 분이 이 칸을 바꿨다 → 덮지 않고 두 값을 보여 고르게 한다(옛 성적 입력 weekly.ts 와 같음 — PR #80 검수 R-1). 닫으면 '그대로 두기' */
-async function conflict(q: Q, here: boolean): Promise<void> {
+async function conflict(q: Q, here: boolean, said: string): Promise<void> {
   const sh = here ? W.sheet : q.wk ? await api<Sheet>("weekSheet", { term_id: q.exam, class_id: q.cid, subject_id: q.sub, week_id: q.wk, session_id: q.sid }).catch(() => null) : null;
-  if (!sh) { toast(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`, "bad"); return; }
+  if (!sh) { toast(said, "bad"); return; }
   const theirs = valOf(sh, q);
   const mine = showVal(q, q.raw), t = showVal(q, theirs);
   const pick = await askCell({ what: q.label, theirs: t, mine, testid: "weekly-conflict" });

@@ -191,6 +191,7 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q ai_fallback_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q daily_schema_test.ts daily_calc_test.ts josa_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q b64_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q daily_test.ts)
 bash tests/local/db_reset.sh
@@ -214,8 +215,11 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_exam_lost_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q diag_taking_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q diag_start_paper_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_grade_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q diag_list_more_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_manual_resend_test.ts)
 bash tests/local/db_reset.sh

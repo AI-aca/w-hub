@@ -16,6 +16,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect as baseExpect, test, type Locator, type Page } from "@playwright/test";
 import { apiCall, type J, token } from "./daily_kit";
+import { hop } from "./diag_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { WEB } from "./urls";
 
@@ -255,7 +256,7 @@ test("(가) 온라인 진단 걷기 — 관리 계정(1707)", async ({ page, bro
     for (const [i, v] of a.entries()) {
       if (v == null) continue;
       const target = Array.isArray(v) ? ex.getByRole("checkbox", { name: new RegExp(v[0]) }) : i === 2 || i === 4 ? ex.getByLabel(`${i + 1}번 답`) : ex.getByRole("radio", { name: new RegExp(v) });
-      for (let k = 0; k < 6 && !(await target.isVisible()); k++) await press(ex.getByRole("button", { name: "다음 ▶" }));
+      for (let k = 0; k < 6 && !(await target.isVisible()); k++) { clicks++; await hop(ex, ex.getByRole("button", { name: "다음 ▶" })); }
       if (Array.isArray(v)) for (const c of v) await tick(ex.getByRole("checkbox", { name: new RegExp(c) }));
       else if (i === 2 || i === 4) await type(target, v);
       else await tick(target);

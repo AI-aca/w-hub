@@ -7,7 +7,7 @@ import { api } from "../../shared/core/api";
 import { josa } from "../../shared/core/josa";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { lostOr } from "./rowbase";
-import { ask, busyFlag, openDialog, savingLeave } from "../../shared/ui/ui";
+import { ask, busyFlag, mdw, openDialog, savingLeave } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import type { App } from "../../shell/app";
@@ -21,6 +21,7 @@ import { planTabs } from "./inner";
 import { SEL_FIT, SEL_W } from "./syllabus";
 import { href } from "../../shared/core/route";
 import { catSpans, nowOf, wordOf } from "./open_at";
+import { mockDays, weekSplit } from "./tt_more";
 import { cellSave, classLogButton, heldInv, heldRaw, isCode, keptNote, saveOnce, saveView, sendingCell } from "./log";
 
 type Cat = "수학" | "과학";
@@ -87,7 +88,7 @@ function editWeek(app: App, cat: Cat, w: Week | null): void {
   openDialog(w ? "주차 이름 바꾸기" : "주차 추가", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld full"><span>주차 이름</span><input placeholder="비우면 ‘N주차’" aria-invalid=${L.bad("label")} .value=${f.label} @input=${(e: Event) => { f.label = (e.target as HTMLInputElement).value; L.input("label", f.label, redraw); }}>${L.why("label")}</label>
   </div></div><div class="df">
-    ${w ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도${((n) => n ? ` ${n}칸을` : "를")(S.term!.curriculum.filter((x) => x.week_id === w.id && x.content.trim()).length)} 모두 삭제할까요?${leftOf(cat, w)} 삭제한 진도 글은 [바뀐 내역]의 주차 삭제 줄에 남습니다.`, "삭제") && await sv.run(redraw, (sent) => call({ category: cat, id: w.id, remove: true }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
+    ${w ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도${((n) => n ? ` ${n}칸을` : "를")(S.term!.curriculum.filter((x) => x.week_id === w.id && x.content.trim()).length)} 모두 삭제할까요? 화면에서 고른 반 · 과목과 상관없이 이 주차의 모든 반 · 과목 진도가 삭제됩니다.${leftOf(cat, w)} 삭제한 진도 글은 [바뀐 내역]의 주차 삭제 줄에 남습니다.`, "삭제") && await sv.run(redraw, (sent) => call({ category: cat, id: w.id, remove: true }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (L.stop()) return; if (await sv.run(redraw, save)) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
@@ -109,6 +110,16 @@ function rollTo(key: string): void {
   requestAnimationFrame(() => document.querySelector("main table.plan tr[data-now]")?.scrollIntoView({ block: "center" }));
 }
 
+/** 지금 보는 과목(반)의 수업 날을 주차 이름마다(옛 사이트 진도 표의 날짜 칸을 되살림 — 총괄 결정 2027-01-01). 주차 이름은 앞뒤 빈칸을 빼고 견준다 */
+function datesOf(cat: Cat, mode: "subject" | "class", pick: number): Map<string, string[]> {
+  const ids = new Set(subjects(cat).map((s) => s.id)), m = new Map<string, Set<string>>();
+  for (const s of S.term!.sessions) if (s.kind === "class" && s.cells.some((c) => c.subject_id != null && ids.has(c.subject_id) && (mode === "subject" ? c.subject_id : c.class_id) === pick)) {
+    const k = s.week_label.trim();
+    m.set(k, (m.get(k) ?? new Set()).add(s.on_date));
+  }
+  return new Map([...m].map(([k, v]) => [k, [...v].sort()]));
+}
+
 export function planMain(app: App, cat: Cat): TemplateResult {
   const ed = can(app, "class", "editor");
   const v = { mode: V.mode, pick: V.pick[cat] };
@@ -125,6 +136,11 @@ export function planMain(app: App, cat: Cat): TemplateResult {
   const catIds = new Set(subjects(cat).map((s) => s.id)), spans = new Map(weeks.map((w) => [w.id, catSpans(w.label, S.term!.sessions, (id) => catIds.has(id))])), spanOf = (w: Week) => spans.get(w.id) ?? [];
   const now = nowOf(weeks, spanOf, today()), nowWord = now ? wordOf(spanOf(now), today()) : "";
   if (nowWord && S.term!.sessions.some((s) => s.on_date >= today())) rollTo(`${S.termId}:${cat}`);
+  // 수업 날짜 · 주 종류(시간표 아래 '보통 주 / 모의고사 보는 주'와 같은 나눔 — 학기에 이은 모의고사가 없으면 칸을 두지 않는다)
+  const days = datesOf(cat, v.mode, v.pick), known = new Set(weeks.map((w) => w.label.trim())), lost = [...days].filter(([k]) => !known.has(k));
+  const mk = mockDays(app), kindOf = new Map(mk.length ? weekSplit(mk).flatMap((k) => k.weeks.map((ss) => [ss[0].week_label.trim(), k] as const)) : []);
+  const when = (w: Week) => { const d = days.get(w.label.trim()); return d ? d.map((x) => html`<div class="nw">${mdw(x)}</div>`) : days.size ? html`<span class="note" title="시간표의 날짜별 수업에 이 주차 이름으로 적힌 수업이 없습니다">시간표에 없음</span>` : "-"; };
+  const kind = (w: Week) => { const k = days.has(w.label.trim()) ? kindOf.get(w.label.trim()) : undefined; return !k ? "-" : k.mock ? html`<span class="chip">${k.name}</span>` : k.name; };
   const sc = (colId: number) => (v.mode === "subject" ? [v.pick, colId] : [colId, v.pick]) as [number, number];
   const pickName = opts.find((o) => o.id === v.pick)?.name ?? "";
   const unit = v.mode === "subject" ? "과목" : "반";
@@ -138,7 +154,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
       ${all.length ? html`<select class="sel fit" style=${SEL_FIT} aria-label=${`보기 ${unit}`} @change=${(e: Event) => { const o = all.find((x) => String(x.id) === (e.target as HTMLSelectElement).value); if (o) { V.pick[o.cat] = o.id; toCat(o.cat); } }}>
         ${opts.length ? nothing : html`<option value="" .selected=${live(true)}>${unit} 고르기</option>`}${all.map((o) => html`<option value=${String(o.id)} .selected=${live(o.id === v.pick)}>${o.name}</option>`)}</select>` : html`<span class="note">고를 ${cat} ${unit}이 없습니다</span>`}`),
   });
-  // 담당 선생님은 맡은 반·과목 칸만(주간 기록과 같음): 남의 칸은 처음부터 잠그고 머리에 담당 선생님 이름을 보인다
+  // 담당 선생님은 맡은 반·과목 칸만(주간 기록과 같음): 남의 칸은 처음부터 잠근다. 머리의 담당 선생님 이름은 모든 계정에 보인다(옛 사이트처럼 — 총괄 결정 2027-01-01)
   const mine = ed ? myCells(app) : null;
   const canCol = (colId: number) => { const [s, k] = sc(colId); return ed && (!mine || mine.has(`${k}:${s}`)); };
   const who = (colId: number) => { const [s, k] = sc(colId); return teachersOf(k, s) || "정하지 않음"; };
@@ -158,14 +174,14 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     : inputGrid({
       label: `${cat} 진도 표`, cls: "plan", style: "width:100%",
       // 머리 한 줄: 반(과목) 이름마다 진도 글 칸 하나([중요] 칸은 뺌 — 원장님 12-27 항목 208). 주차 이름 바꾸기 · 삭제는 맨 왼쪽 주차 이름을 눌러서(맨 오른쪽 [고치기] 칸은 없앰 — 원장님 12-29)
-      head: html`<tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:160px">${c.name}${mine ? html`<div class="note">담당 ${who(c.id)}</div>` : nothing}</th>`)}</tr>`,
+      head: html`<tr><th class="fx" style="left:0;min-width:90px">주차</th><th style="width:1%">수업 날짜</th>${kindOf.size ? html`<th style="width:1%">주 종류</th>` : nothing}${cols.map((c) => html`<th style="min-width:160px">${c.name}<div class="note">담당 ${who(c.id)}</div></th>`)}</tr>`,
       body: html`${weeks.map((w, r) => html`<tr ?data-now=${!!nowWord && w.id === now!.id}><td class="fx" style="left:0;text-align:center"><div style="display:flex;gap:6px;align-items:center;justify-content:center;width:max-content;min-width:100%;max-width:220px">${ed ? html`<button class="lnk" style="white-space:normal" title="이름 바꾸기 · 삭제" aria-label=${`${w.label} 이름 바꾸기 · 삭제`} @click=${() => editWeek(app, cat, w)}>${w.label}</button>` : html`<b>${w.label}</b>`}${nowWord && w.id === now!.id ? html`<span class="chip info" style="flex:none">${nowWord}</span>` : nothing}</div></td>
-        ${cols.map((c, ci) => cell(w, r, ci, c))}</tr>`)}`,
+        <td class="c">${when(w)}</td>${kindOf.size ? html`<td class="c nw">${kind(w)}</td>` : nothing}${cols.map((c, ci) => cell(w, r, ci, c))}</tr>`)}`,
     });
   return html`${head({ cond, title: "진도·계획",
     save: saveView(app, "plan", ed),
     // 과목 · 반이 없어 본문이 안내뿐이면 주차를 넣어도 칸이 없다 — 단추를 흐리게(총괄 12-23)
     primary: ed ? html`<button class="btn pri" ?disabled=${!cols.length || !opts.length} title=${!cols.length || !opts.length ? `${cat} 과목 · 반을 먼저 넣으세요` : ""} @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined,
     actions: classLogButton(app, "plan", () => loadTerm(app, S.termId)) })}
-  <div class="content">${mine && weeks.length ? html`<div class="note" role="note" data-testid="plan-own" style="margin:0 0 8px"><b>담당하신 반·과목의 칸만 고칠 수 있습니다.</b> 다른 칸은 그 칸 담당 선생님이 넣습니다.</div>` : nothing}${grid}</div>`;
+  <div class="content">${mine && weeks.length ? html`<div class="note" role="note" data-testid="plan-own" style="margin:0 0 8px"><b>담당하신 반·과목의 칸만 고칠 수 있습니다.</b> 다른 칸은 그 칸 담당 선생님이 넣습니다.</div>` : nothing}${weeks.length && cols.length && lost.length ? html`<div class="note" role="note" data-testid="plan-lost" style="margin:0 0 8px"><b>시간표에는 있는데 이 표에 없는 주차 이름:</b> ${lost.slice(0, 5).map(([k, d]) => `${k || "주차 없음"}(${d.slice(0, 3).map(mdw).join(" · ")}${d.length > 3 ? ` 외 ${d.length - 3}일` : ""})`).join(", ")}${lost.length > 5 ? ` 외 ${lost.length - 5}개` : ""}. 두 곳의 주차 이름을 같게 적으면 수업 날짜가 나옵니다.</div>` : nothing}${grid}</div>`;
 }
