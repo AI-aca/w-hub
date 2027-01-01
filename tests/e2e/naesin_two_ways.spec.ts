@@ -191,10 +191,10 @@ for (const [tab, name] of [["stats", "성적 통계"], ["school", "학교별 점
     const h = await hold(page, "naesinQuery", (b) => b.subject === "수학");
     await hash(page, url(tab, "2-기말", tab === "student" ? { sc: String(S.sch["가상길중"]) } : {})); await held(h);
     await page.getByLabel("과목", { exact: true }).selectOption("과학"); await idle(page);
-    const main = page.locator(".content"), want = await main.innerText();
+    const main = page.locator(".content"), want = (await main.textContent())!; // 받는 중에는 빈 안내가 가려져 innerText 로는 달라 보인다
     expect(want.length, "과학 화면이 떠 있음").toBeGreaterThan(20);
     h.go(); await page.waitForTimeout(800);
-    expect(await main.innerText()).toBe(want);
+    expect(await main.textContent()).toBe(want);
   });
 }
 
@@ -205,7 +205,7 @@ test("성적 통계: 처음 받는 답이 늦은 사이 성적 입력에서 점�
   await nav.getByRole("link", { name: "성적 입력" }).click(); await score(page, "다하나").fill("15"); await score(page, "다하나").blur(); await idle(page);
   await expect.poll(async () => (await scores("2-기말")).다하나).toBe(15);
   await nav.getByRole("link", { name: "성적 통계" }).click(); await idle(page);
-  const main = page.locator(".content"), want = await main.innerText();
+  const main = page.locator(".content"), want = (await main.textContent())!; // 받는 중에는 빈 안내가 가려져 innerText 로는 달라 보인다
   expect(want, "새 평균(91 · 92 · 93 · 94 · 15)").toContain("77");
   h.go(); await page.waitForTimeout(800);
   expect(await main.innerText(), "늦게 온 옛 답 뒤").toBe(want);
