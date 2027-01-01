@@ -18,7 +18,7 @@ import { refused } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { accessOf, can, centersOf } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
-import { calcOf, GRADES, isPast, type Item, labelOf, loadList, M, nameIn, ownItem, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
+import { calcOf, GRADES, isPast, type Item, labelOf, layTakers, loadList, M, nameIn, ownItem, qOf, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
 import { badOf, D, grade, gradeKey, gradeShown, heldInv, keyOf, paste, removeTaker, roundOf, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
 import { addedText, addTakers, stopText } from "./taker_add";
 import { mockHref } from "./cond";
@@ -186,9 +186,10 @@ function addDialog(app: App): void {
   const st = { q: "", rows: null as Cand[] | null, pick: new Set<string>(), names: new Map<string, string>(), err: "", ferr: "", busy: false, searched: false, more: false, prog: "" };
   /** 고른 학생 가운데 지금 목록에 없는 학생(앞서 찾아 고름)의 이름 */
   const unseen = () => { const on = new Set(st.rows?.map((r) => r.id)); return [...st.pick].filter((x) => !on.has(x)).map((x) => st.names.get(x) ?? ""); };
+  let no = 0; // 찾기 번호: 먼저 부른 목록의 답이 늦게 와 나중에 찾은 결과를 덮지 않게
   const load = async (redraw: () => void) => {
-    st.rows = null; st.ferr = ""; redraw();
-    try { const r = await api<{ rows: Cand[]; searched: boolean; more?: boolean }>("mockStudents", { id, q: st.q }); st.rows = r.rows; st.searched = r.searched; st.more = !!r.more; } catch (e) { st.ferr = errMsg(e); }
+    const me = ++no; st.rows = null; st.ferr = ""; redraw();
+    try { const r = await api<{ rows: Cand[]; searched: boolean; more?: boolean }>("mockStudents", { id, q: st.q }); if (me !== no) return; st.rows = r.rows; st.searched = r.searched; st.more = !!r.more; } catch (e) { if (me !== no) return; st.ferr = errMsg(e); }
     redraw();
   };
   /** [학생 등록] 창에서 만든 학생을 목록 맨 위에 골라 둔 채로 보인다 */
@@ -230,7 +231,7 @@ function addDialog(app: App): void {
         const ids = [...st.pick];
         st.busy = true; st.err = "";
         const r = await addTakers(ids, (student_ids) => api<Sheet & { added: number }>("mockTakerAdd", { id, student_ids }), refused, (done) => { st.prog = done ? ` ${done} / ${ids.length}명` : ""; redraw(); });
-        if (r.sheet && M.id === id) M.sheet = r.sheet;
+        if (r.sheet && M.id === id) layTakers(r.sheet);
         if (!r.stop) { toast(addedText(r), "ok"); close(); await loadList(app); return; }
         // 멈춤: 들어간 학생은 목록과 고른 것에서 빼고, 남은 학생은 고른 채로 둔다
         const done = new Set(r.done);

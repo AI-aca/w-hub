@@ -34,7 +34,7 @@ interface Check {
   sent?: { school_year: number; round: number; file: string; new_exam: boolean; changed: number; touched: boolean };
 }
 type How = "swap" | "keep";
-interface Pend { /** 답을 잃은 뒤에 고른 파일 */ after?: boolean; how?: How; file: string; p?: ToolExam; /** 숫자로 읽지 못했거나 빈칸으로 본 글(tool.ts readTool) */ odd?: OddCell[]; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; done?: string; /** 넣은 뒤 알릴 글(환산 만점 · 영역이 빈 문항) */ about?: string[] }
+interface Pend { /** 답을 잃은 뒤에 고른 파일 */ after?: boolean; how?: How; file: string; p?: ToolExam; /** 숫자로 읽지 못했거나 빈칸으로 본 글(tool.ts readTool) */ odd?: OddCell[]; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; /** 미리 보기를 부른 번호 */ asked?: number; done?: string; /** 넣은 뒤 알릴 글(환산 만점 · 영역이 빈 문항) */ about?: string[] }
 /** 답을 받지 못한 가져오기(들어갔는지 모름) — 그 뒤에 고른 파일을 넣을 때 함께 보내 서버가 찾아 본다. keys = 보낸 차례(바꾸기로 다시 보낸 것은 이어 붙음) */
 interface Lost { year: number; round: number; keys: string[] }
 const P = { list: [] as Pend[], running: false, lost: [] as Lost[] };
@@ -96,8 +96,12 @@ async function shut(x: Pend): Promise<{ changed: number } | false> {
 const lateText = (n: number) => `넣음: 바뀐 칸 ${n}개(답이 끊겨 다시 확인함)`;
 async function check(app: App, x: Pend): Promise<void> {
   if (!x.p) return;
+  const me = x.asked = (x.asked ?? 0) + 1; // 과목 · 센터를 잇달아 바꾸면 앞에 고른 것의 답이 늦게 와 지금 고른 것의 미리 보기를 덮지 않게
   x.checking = true; app.redraw();
-  try { x.check = await api<Check>("mockImportCheck", sendBody(x)); } catch (e) { x.check = { ok: false, errors: [errMsg(e)], notes: [] }; }
+  let c: Check;
+  try { c = await api<Check>("mockImportCheck", sendBody(x)); } catch (e) { c = { ok: false, errors: [errMsg(e)], notes: [] }; }
+  if (me !== x.asked) return;
+  x.check = c;
   if (x.check.done) { x.done = lateText(x.check.done.changed); hearAgain(KEYS.of(payload(x))); KEYS.done(payload(x)); } // 답을 못 받아 모르던 것이 들어가 있음
   x.checking = false; app.redraw();
 }
