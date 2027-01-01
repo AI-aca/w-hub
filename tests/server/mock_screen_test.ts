@@ -896,6 +896,32 @@ Deno.test({ name: "과목 되돌리기 — 삭제한 문항: 점수·자리·번
 
 // 동시 저장 시험 틀(race.ts)로 [모의고사] 저장 동작마다: 같은 줄·같은 칸을 같은 순간에 → 하나만 쓰고 다른 쪽은 충돌·없음, 500·멈춤 0, 남은 자료가 이긴 쪽과 맞음.
 // 새 시험(2046학년도)에서만 — 앞 시험들이 보는 2041학년도 자료는 건드리지 않는다. 회마다 잠금(시험 줄) 한 번이라 결과가 정해져 있다(확률에 기대지 않음).
+Deno.test({ name: "되돌리기를 다시 보냄: 내가 방금 그 기록을 되돌린 칸이면 이미 됨(again) — 다른 분이 되돌렸거나 그 뒤에 또 바뀐 칸은 전처럼 거절", ...opts, fn: async () => {
+  const e = ok200(await W(T.adm, "mockCreate", { school_year: 2055, round: 1, title: "다시 되돌리기" })).id as number;
+  const it = ok200(await W(T.adm, "mockItemAdd", { id: e, subject: "math", items: [{ no: "1", area: "대수", max: 10 }] })).items[0].id as number;
+  const a = taker(ok200(await W(T.ed, "mockTakerAdd", { id: e, student_ids: [S.가] })), "가").id as number;
+  const put = async (u: string, value: unknown, from: unknown) => ok200(await W(T[u], "mockCell", { id: e, attempt_id: a, item_id: it, value, from }));
+  const top = async () => ok200(await W(T.adm, "mockLog", { id: e, attempt_id: a, limit: 1 })).rows[0].id as number;
+  const now = async () => taker(ok200(await W(T.adm, "mockGet", { id: e })), "가").m[0];
+  const logs = async () => (await sql`select count(*)::int as n from assess.attempt_log where assessment_id = ${e}`)[0].n;
+  await put("ed", 3, null); await put("ed", 7, 3);
+  const l = await top(), undo = (u: string, log_id = l) => W(T[u], "mockRevert", { id: e, log_id });
+  eq(ok200(await undo("ed")).value, 3);
+  const n = await logs();
+  const again = ok200(await undo("ed"), "답만 끊긴 뒤 다시 누름");
+  eq([again.again, again.value, await now(), await logs()], [true, 3, 3, n], "이미 되돌려짐 — 점수도 기록도 그대로");
+  eq(code(await undo("adm")), [409, "cell_conflict"], "다른 분이 되돌린 칸은 알린다");
+  // 되돌린 뒤 다른 분이 같은 값으로 오간 칸 · 다른 값이 된 칸: 마지막 기록이 내 되돌리기가 아니면 거절
+  await put("adm", 9, 3);
+  eq(code(await undo("ed")), [409, "cell_conflict"], "그 뒤에 바뀐 칸은 덮지 않음"); eq(await now(), 9);
+  await put("adm", 3, 9);
+  eq(code(await undo("ed")), [409, "cell_conflict"], "값은 같아도 그 뒤에 다른 분이 고침");
+  // 빈칸으로 되돌린 것도 같다
+  await put("ed", "", 3); await put("ed", 5, null);
+  const l2 = await top();
+  eq(ok200(await undo("ed", l2)).value, null); eq([ok200(await undo("ed", l2)).again, await now()], [true, null]);
+}});
+
 Deno.test({ name: "동시 저장(틀): 응시자 넣기·고치기·빼기·커트라인 줄·칸·문항 지우기·옮기기·표 붙여넣기·되돌리기·시험 삭제", ...opts, fn: async () => {
   const e = ok200(await W(T.adm, "mockCreate", { school_year: 2046, round: 1, title: "동시" })).id as number;
   const its = (ok200(await W(T.adm, "mockItemAdd", { id: e, subject: "math", items: [1, 2, 3, 4].map((n) => ({ no: String(n), area: "대수", max: 10 })) })).items as J[]).map((x) => x.id as number);
