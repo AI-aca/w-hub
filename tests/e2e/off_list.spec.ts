@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { expect as base, request as rqNew, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 
 const expect = base.configure({ timeout: 30_000 });
@@ -40,6 +41,7 @@ test.beforeAll(async () => {
     sql(`insert into org.schools (workspace_id, center_id, name, level) values ('${ws}', ${c.id}, '${SCH}', '중')`);
     for (const [kind, names] of [["difficulty", ["상", "중", "하"]], ["form", ["객관식", "서답형"]]] as const) await call(rq, "anaCodesSave", { kind, subject: "수학", level: "중", names }, ws);
     const school = ((await call(rq, "naesinPick", { area: "analysis" }, ws)).schools as J[]).find((s) => s.name === SCH)!.id;
+    S[ws].school = school;
     const id = S[ws].paper = (await call(rq, "anaEnsure", { school_id: school, school_year: YEAR, subject: "수학", grade: 2, semester: 1, period: "중간" }, ws)).id;
     for (const n of [1, 2, 3]) await call(rq, "anaRowAdd", { id, values: { no: String(n), form: "객관식", difficulty: "중", content: `가상 문항 ${n}` }, client_key: `off-${ws}-${n}` }, ws);
   }
@@ -133,6 +135,32 @@ for (const [ws, nm] of WS) test(`기출 엑셀 올리기(작업공간 ${nm}): �
   await expect(odd).toContainText("목록에 없는 값 1칸"); await expect(odd).toContainText("3줄 난이도 ‘7.5점’");
   await box.getByRole("button", { name: "적용" }).click(); await expect(box).toHaveCount(0);
   await expect(page.locator("td.ai-out")).toHaveCount(1);
+});
+
+// 전에는 '특별' 한 칸을 '목록에 없는 값 2칸 — 적힌 그대로 넣습니다'로 적고 '특상'으로 바꿔 넣었다
+for (const [ws, nm] of WS) test(`기출 엑셀 올리기(작업공간 ${nm}): 바꿔 넣는 값(특별 → 특상)은 따로 한 줄 · 한 칸은 한 번만 셈 · 미리 보기 글과 들어간 값이 같음`, async ({ page }) => {
+  const has = nm === "A"; // A 는 '특상'이 선택 목록에 있고 B 는 없다
+  await call(page.request, "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: ["상", "중", "하", ...(has ? ["특상"] : [])] }, ws);
+  await load(page, `/#/${ws}/naesin/qinput`);
+  await pick(page, ws);
+  await expect(page.getByRole("table", { name: "문항 입력 표" })).toBeVisible();
+  const box = page.getByRole("dialog", { name: "엑셀로 넣기" }), off = page.getByTestId("up-odd"), swap = page.getByTestId("up-swap");
+  const diffs = ["상", "특별", "7.5점", "특별", "하"];
+  const csv = [["학교", "학기", "중간/기말", "학년", "번호", "형태", "유형", "단원", "난이도", "문항 내용"], ...diffs.map((x, i) => [SCH, `${YEAR}학년도 1학기`, "중간", "2", String(i + 1), "객관식", "", "", x, `가상 바꿈 ${i + 1}`])].map((r) => r.join(",")).join("\n");
+  const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".head").getByRole("button", { name: "엑셀로 넣기" }).click()]);
+  await fc.setFiles({ name: "가상문항.csv", mimeType: "text/csv", buffer: Buffer.from("\ufeff" + csv) });
+  await expect(off.locator("b")).toHaveText("목록에 없는 값 1칸"); await expect(off.locator("div")).toHaveText(["4줄 난이도 ‘7.5점’"]);
+  const tail = has ? "" : "(선택 목록에 없는 값)";
+  await expect(swap.locator("b")).toHaveText("바꿔 넣는 값 2칸"); await expect(swap.locator("div")).toHaveText([`3줄 난이도 ‘특별’ → ‘특상’${tail}`, `5줄 난이도 ‘특별’ → ‘특상’${tail}`]);
+  // 미리 보기가 말한 값(줄 → 값). 적지 않은 줄은 엑셀에 적힌 그대로여야 한다
+  const said = [...diffs];
+  for (const t of [...await off.locator("div").allTextContents(), ...await swap.locator("div").allTextContents()]) said[Number(t.split("줄")[0]) - 2] = [...t.matchAll(/‘([^’]*)’/g)].at(-1)![1];
+  await prPhoto(page, 0, `swap-${nm.toLowerCase()}`); await prPhoto(page, 0, `swap-${nm.toLowerCase()}-1280`, 1280);
+  await box.getByRole("button", { name: "적용" }).click(); await expect(box).toHaveCount(0);
+  await expect(page.getByLabel("5번째 줄 세부 내용")).toHaveValue("가상 바꿈 5");
+  const got = ((await call(page.request, "anaSheet", { school_id: S[ws].school, school_year: YEAR, subject: "수학", grade: 2, semester: 1, period: "중간" }, ws)).questions as J[]).map((q) => q.difficulty);
+  expect(got, "미리 보기 글 = 들어간 값").toEqual(said);
+  await expect(page.locator("td.ai-out"), "목록에 없는 칸만 빨간 칸").toHaveCount(has ? 1 : 3);
 });
 
 test("새 과목 추가(틀53): 저장하는 동안 쓴 다음 과목 이름이 남고, 바로 이어서 추가 · 이어 쓰지 않으면 칸이 비워짐", async ({ page }) => {
