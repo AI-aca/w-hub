@@ -225,6 +225,10 @@ Deno.test({ name: "학생 링크·문자: 24자 링크(DB 에는 지문만)·다
   eq((await W(T.ad, "admHide", { track_id: K.A, hidden: true, track_ver: a.track_ver - 1 })).status, 409, "옛 등록 ver");
   const h = ok200(await W(T.ad, "admHide", { track_id: K.A, hidden: true, track_ver: a.track_ver }));
   eq(h.links_closed, 1);
+  // 답을 잃고 같은 단추를 다시 누름: 이미 끝낸 학생이면 옛 판 번호라도 된 것으로 답한다(기록도 판 번호도 늘지 않음) · 다른 일(다시 관리)은 옛 판 번호면 그대로 막는다
+  const again = ok200(await W(T.ad, "admHide", { track_id: K.A, hidden: true, track_ver: a.track_ver }));
+  eq([again.track_ver, again.links_closed], [h.track_ver, 0], "다시 눌러도 된 것으로");
+  eq((await W(T.ad, "admHide", { track_id: K.A, hidden: false, track_ver: a.track_ver })).status, 409, "옛 판 번호로 다시 관리는 막음");
   eq((await rows(T.ad))["가상과가:2028"], undefined, "관리 중 목록에서 빠짐");
   a = (await rows(T.ad, { include_done: true }))["가상과가:2028"];
   eq([a.track_status, a.result_final], ["done", "합"], "끝낸 학생 보기에서는 보이고 입시 칸은 그대로");
