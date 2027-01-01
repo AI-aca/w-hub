@@ -189,9 +189,15 @@ test("안내장 보낸 날: 있던 날짜를 이어 쳐 고치면 저장은 한 
   await expect(c).toBeVisible(LOAD); { const w = saved(); await c.fill(day(-5)); await w; }
   const reqs = dated(p); await enter(c); await p.keyboard.type(typed(day(-1)), { delay: 60 }); { const w = saved(); await p.keyboard.press("Enter"); await w; }
   expect(reqs.filter((x) => x.startsWith("sendSave")).map((x) => x.split(" ")[1].split(",")[0])).toEqual([day(-1)]);
-  await enter(c); await p.keyboard.press("Backspace"); await p.locator(".main h1, .main h2").first().click();
+  // 다 친 뒤 Tab 한 번(커서는 칸 안 달력 그림으로 감)에도 저장이 간다
+  reqs.length = 0; await enter(c); await p.keyboard.type(typed(day(-2)), { delay: 60 }); { const w = saved(); await p.keyboard.press("Tab"); await w; }
+  expect(reqs.filter((x) => x.startsWith("sendSave")).map((x) => x.split(" ")[1].split(",")[0])).toEqual([day(-2)]);
+  // 덜 친 채 새로 고치면 묻는다. 그대로 둔 칸은 묻지 않는다
+  const asks = () => p.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+  await p.locator(".main h1, .main h2").first().click(); await expect.poll(asks, LOAD).toBe(false);
+  await enter(c); expect(await asks()).toBe(false); await p.keyboard.press("Backspace"); expect(await asks()).toBe(true); await p.locator(".main h1, .main h2").first().click();
   await expect(failed(p, "다 채우지 않아")).toBeVisible(); await prPhoto(p, PR, "half-date"); await prPhoto(p, PR, "half-date-1280", 1280);
-  await p.reload(); await expect(c).toHaveValue(day(-1), LOAD);
+  await p.reload(); await expect(c).toHaveValue(day(-2), LOAD);
 });
 test("기준값 날짜: 다 친 뒤에 한 번만 물음 · 취소하면 있던 날짜", async ({ page: p }) => {
   test.setTimeout(120_000); await openAs(p, OWNER.email, `/#/${S.wsB}/daily/settings`, 45_000);

@@ -6,12 +6,12 @@
 // 앞뒤 제한(min · max)이 같은 해면 브라우저가 연도를 잠가 20270115 가 2월 15일이 된다 → 고치는 동안만 min 을 떼어 연도도 치게 하고, 앞 날짜는 여기서 되돌린다.
 // 덜 채운 날짜 · 2000 ~ 2100년 밖(27 만 친 0027년)은 넣지 않고 있던 날짜로 되돌리고 알린다. 정말 비운 칸(셋 다 지움)은 그대로 지워진다. 서버도 같은 해만 받는다(lib/scope.ts yearOk).
 import { nameOf } from "./numguard";
-import { toast } from "./ui";
+import { leavingPage, toast } from "./ui";
 
 type El = HTMLInputElement;
 /** 고치는 중인 칸: base = 고치기 전 날짜, typed = 글자로 쳤음, hold = 지금 치는 중(change 를 붙든다), held = 붙들어 둔 change 가 있음, mute = 덜 채운 동안의 input 을 붙들었음, back = 치는 동안 화면이 다시 그리며 넣으려던 날짜,
- *  said = 치는 동안 화면에 알린 날짜들(화면이 이것을 도로 넣는 것은 밖에서 온 값이 아니다) */
-let cur: { el: El; base: string; typed: boolean; hold: boolean; held: boolean; mute: boolean; back?: string; said: Set<string> } | null = null;
+ *  said = 치는 동안 화면에 알린 날짜들(화면이 이것을 도로 넣는 것은 밖에서 온 값이 아니다) · run = 쉬지 않고 이어 친 숫자 수(여덟이면 연월일을 다 친 것) */
+let cur: { el: El; base: string; typed: boolean; hold: boolean; held: boolean; mute: boolean; back?: string; said: Set<string>; run: number } | null = null;
 /** 지금 누르는 중인 마우스: bad = 누르느라 떠난 칸을 되돌렸음 → 이어지는 단추 누름(저장)을 한 번 막는다(numguard.ts 와 같음) */
 let press: { bad: boolean } | null = null;
 
@@ -22,7 +22,7 @@ let turn = false;
 const dateEl = (t: EventTarget | null): El | null => (t instanceof HTMLInputElement && t.type === "date" && !t.disabled && !t.readOnly ? t : null);
 const inYears = (v: string): boolean => v >= "2000-01-01" && v <= "2100-12-31";
 const kept = (v: string): string => (v ? `있던 날짜(${v})는 그대로입니다.` : "칸은 비어 있던 그대로입니다.");
-const track = (el: El) => (cur?.el === el ? cur : (cur = { el, base: el.value, typed: false, hold: false, held: false, mute: false, said: new Set() }));
+const track = (el: El) => (cur?.el === el ? cur : (cur = { el, base: el.value, typed: false, hold: false, held: false, mute: false, said: new Set(), run: 0 }));
 
 /** 치는 동안 화면이 뒤에서 다시 그려져도(늦게 온 답 · 다른 칸의 저장) 치던 날짜를 옛 날짜로 덮지 않게 한다: 그때 넣으려던 값은 적어만 두고, 칸을 떠날 때 그 값을 '있던 날짜'로 본다 */
 const VAL = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
@@ -122,15 +122,24 @@ function onKey(e: KeyboardEvent): void {
     if (done(el)) { e.preventDefault(); e.stopImmediatePropagation(); } // 되돌린 날짜로 창이 저장되거나 아래 칸으로 넘어가지 않게
     return;
   }
-  const c = track(el);
+  const c = track(el), full = c.run >= 8;
+  c.run = /^\d$/.test(e.key) ? c.run + 1 : 0;
+  // 다 친 뒤의 Tab 은 칸을 떠나지 않고 칸 안의 달력 그림으로 간다(브라우저가 그렇다) → 친 분께는 끝낸 것이므로 여기서 보낸다
+  if (e.key === "Tab" && !e.shiftKey && full) { done(el); return; }
   if (/^\d$/.test(e.key) || e.key === "Backspace" || e.key === "Delete") hold(c);
   else if (c.typed && (e.key === "ArrowLeft" || e.key === "ArrowRight")) e.stopImmediatePropagation(); // 치는 동안의 좌우 화살표는 연 · 월 · 일 사이만(표가 옆 칸으로 옮기지 않게)
   else if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === " " || e.key === "F4") free(c); // 하나씩 올리고 내리기 · 달력 열기
+}
+/** 친 날짜를 아직 보내지 않은 채(커서가 칸 안) 새로 고치거나 창을 닫으면 브라우저가 묻게 한다 */
+function onUnload(e: BeforeUnloadEvent): void {
+  if (!cur?.typed || !cur.el.isConnected || (cur.el.value === cur.base && !cur.el.validity.badInput) || leavingPage()) return;
+  e.preventDefault(); e.returnValue = "";
 }
 function onDown(e: Event): void {
   press = { bad: false };
   const el = dateEl(e.target);
   if (el && el !== document.activeElement) freeYear(el, false); // 커서가 들어가기 전에 떼어야 누른 구획에 그대로 들어간다
+  if (cur) cur.run = 0;
   if (el && cur?.el === el) free(cur); // 달력 그림을 눌러 고르면 바로 가게. 다시 글자를 치면 또 붙든다
 }
 function onClick(e: MouseEvent): void {
@@ -166,4 +175,5 @@ export function watchDates(): void {
   window.addEventListener("pointerdown", onDown, true);
   window.addEventListener("click", onClick, true);
   window.addEventListener("paste", onPaste);
+  window.addEventListener("beforeunload", onUnload);
 }
