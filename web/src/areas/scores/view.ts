@@ -8,7 +8,7 @@
 //   권한이 없는 화면 주소로 들어오면 말없이 다른 화면으로 보내지 않고 까닭과 갈 곳을 보인다(화면_기준 5-4).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { go, href, markQ, onlyHere, qChanged, replaceHash, withQ } from "../../shared/core/route";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { refused } from "../../shared/ui/save_state";
@@ -193,6 +193,6 @@ function createDialog(app: App): void {
           const about = r.about?.length ? ` ${r.about.join(" ")}` : ""; // 앞 차수를 복사한 시험: 환산 만점이 몇 점인지. 200 이 아니거나 영역이 빈 문항이 있으면 닫을 때까지 둔다
           toast((moved ? `시험을 만들었습니다.${about ? "" : " 문항 구성을 입력하세요."}` : `${f.year}학년도 ${f.round}차 시험을 만들었습니다.${about ? "" : " 문항 구성은 [모의고사 설정]에서 입력하세요."}`) + about, "ok", { keep: !!r.odd });
           await loadList(app);
-        } catch (e) { keys.lost(b, refused(e)); f.err = errMsg(e); f.busy = false; redraw(); if (refused(e)) void loadList(app); } // 막힌 까닭(이미 있는 차수 등)이 목록에서도 보이게
+        } catch (e) { keys.lost(b, refused(e)); f.err = e instanceof ApiError && (e.code === "network" || e.code === "timeout") ? "" : errMsg(e); f.busy = false; redraw(); if (refused(e)) void loadList(app); } // 답을 못 받은 것은 창 위 붉은 줄('저장됐는지 알 수 없습니다')이 말한다 — 같은 뜻을 둘로 적지 않는다. 막힌 까닭(이미 있는 차수 등)이 목록에서도 보이게
       }}>만들기</button></div>`; }, { leave: savingLeave(() => f.busy), lock: () => f.busy });
 }
