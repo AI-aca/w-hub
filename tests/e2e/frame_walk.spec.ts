@@ -39,9 +39,10 @@ for (const ws of ["weiz", "yonsei"] as const) {
       soft([...seen].sort(), `${email} 메뉴`).toEqual([...names].sort());
       for (const n of seen) {
         await links(page).filter({ hasText: new RegExp(`^\\s*${n}\\s*$`) }).first().click(); await calm(page);
+        // 누른 직후에는 앞 메뉴에 표시가 남아 있을 수 있어(GitHub 처럼 느린 컴퓨터) 옮겨 갈 때까지 기다려 본다
+        await expect.soft.poll(async () => (await page.locator("header.top nav.menu a.on, header.top nav.menu a[aria-current=page]").allInnerTexts()).map((x) => x.trim()), { message: `${email} ${n}: 고른 메뉴 표시`, timeout: 15_000 }).toContain(n);
         soft(await page.getByTestId("denied").count(), `${email} ${n}: 막히지 않음`).toBe(0);
         soft(await page.locator("#net .net-band").count(), `${email} ${n}: 붉은 줄 없음`).toBe(0);
-        soft((await page.locator("header.top nav.menu a.on, header.top nav.menu a[aria-current=page]").allInnerTexts()).map((x) => x.trim()), `${email} ${n}: 고른 메뉴 표시`).toContain(n);
       }
       for (const m of MENUS.filter((x) => !names.includes(x.name))) {
         await page.goto(`/#/${ws}/${m.key}`); const no = page.getByTestId("denied"); await expect(no).toBeVisible({ timeout: 15_000 });
