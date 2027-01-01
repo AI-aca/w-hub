@@ -6,6 +6,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf, ymdRead } from "../../lib/scope.ts";
+import { mustTeach } from "../../lib/class_change.ts";
 import { fail, numIn, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
 import { holdEnroll } from "../../lib/class_follow.ts";
 import { classFor, membersOf, pausedOn } from "../../lib/class_on.ts";
@@ -86,8 +87,9 @@ export default [
    *  score·state 중 보낸 것만 바꾼다. from = { score, state }(보던 값) — 지금 값과 다르면 쓰지 않고 { conflict, score, state, ver }. */
   defineAction({
     name: "reviewSave", who: { area: "scores_weekly", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
+      await mustTeach(tx, ws, me, access, t.id);
       const S = await subjectAndN(tx, t, body.subject_id);
       const sid = uuidIn(body.student_id, "학생");
       const no = numIn(body.no, "차수");
@@ -129,8 +131,9 @@ export default [
    *  줄에 from = { score, state }(보던 값)이 있으면 reviewSave 와 같은 규칙으로 그사이 바뀐 칸만 빼고 저장 → { rows(넣은 줄 수), blocked: [{ student_id, score, state }] }. 없으면 전처럼 */
   defineAction({
     name: "reviewPaste", who: { area: "scores_weekly", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
+      await mustTeach(tx, ws, me, access, t.id);
       const S = await subjectAndN(tx, t, body.subject_id);
       const no = numIn(body.no, "차수");
       if (!Number.isInteger(no) || no < 1 || no > S.n) fail(`복습 테스트는 1~${S.n}회입니다(평가 설정에서 바꿈).`);
@@ -180,8 +183,9 @@ export default [
    *  told = 화면이 보여 준 알림 글(400 old_marks). 그사이 칸이 달라졌으면 지우지 않고 409 old_marks 로 새 글을 준다. 비운 값은 관리 기록에 남긴다 */
   defineAction({
     name: "reviewUnmark", who: { area: "scores_weekly", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id), id = numIn(body.session_id, "회차"), cls = numOpt(body.class_id, "반");
+      await mustTeach(tx, ws, me, access, t.id);
       const [s] = await tx`select 1 from class.sessions where id = ${id} and term_id = ${t.id} for update`;
       if (!s) fail("없는 회차입니다.", 404, "not_found");
       const old = await markedIn(tx, id, cls == null ? {} : { only: cls });

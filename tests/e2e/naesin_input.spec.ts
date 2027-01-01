@@ -454,6 +454,8 @@ test("좁은 화면(900): 표 상자가 넘쳐 오른쪽 끝이 흐려도(가로
   // 끝 흐림이 쌓임 층을 만들어 목록을 상자 안에 가두면 아래 단추 줄이 누름을 가로챈다 → 5초 안에 못 누르면 실패
   await opt.click({ timeout: 5_000 });
   await expect(page.getByRole("listbox", { name: "명부 학생" })).toHaveCount(0);
+  // 이 학생은 앞 시험에서 고등학교 줄로 들어가 있다 → 학년이 다르므로 먼저 묻는다(naesin_four.spec.ts ③)
+  await page.getByRole("dialog", { name: "이 시험에 다른 학년으로 이미 있는 학생입니다" }).getByRole("button", { name: "따로 넣기", exact: true }).click();
   // 고르면 곧바로 저장돼 새 줄이 저장된 줄로 바뀐다 — 바뀌기 전 잠깐의 새 줄 글자가 아니라 저장된 줄을 본다
   await expect(page.getByLabel(/^소라중 중\d 입력라 점수$/)).toBeVisible();
 });

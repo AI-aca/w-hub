@@ -186,9 +186,9 @@ async function screenMock(u: string) { // scores/view.ts: 학년도 = pickYear(�
   const ex = list.filter((e) => e.school_year === year).sort((a, b) => b.round - a.round)[0];
   return { id: ex?.id, takers: ex?.takers ?? 0 };
 }
-async function screenNaesin(u: string, ws = "weiz") { // scores/naesin/view.ts: 학년도 = pickYear(올해, boot.years), 센터마다 시험 목록의 rows 합 — 고를 수 있는(사용 중) 과목만(state.ts subjectsOf)
+async function screenNaesin(u: string, ws = "weiz") { // scores/naesin/view.ts: 학년도 = pickYear(올해, boot.filled), 센터마다 시험 목록의 rows 합 — 고를 수 있는(사용 중) 과목만(state.ts subjectsOf)
   const b = ok200(await W(T[u], "naesinBoot", { area: "scores_naesin" }, ws));
-  const year = pickYear(NY, b.years as number[]);
+  const year = pickYear(NY, b.filled as number[]);
   let n = 0;
   for (const c of b.centers as J[]) {
     const subs = (b.subjects as J[]).filter((x) => x.center_id === c.id && x.active).map((x) => x.name);
@@ -196,9 +196,9 @@ async function screenNaesin(u: string, ws = "weiz") { // scores/naesin/view.ts: 
   }
   return n;
 }
-async function screenAnalysis(u: string, ws = "weiz") { // analysis/view.ts: 학년도 = pickYear(올해, boot.years), 센터 × 사용 중 과목(activeSubjects)마다 anaList 합
+async function screenAnalysis(u: string, ws = "weiz") { // analysis/view.ts: 학년도 = pickYear(올해, boot.filled), 센터 × 사용 중 과목(activeSubjects)마다 anaList 합
   const b = ok200(await W(T[u], "naesinBoot", { area: "analysis" }, ws));
-  const year = pickYear(NY, b.years as number[]);
+  const year = pickYear(NY, b.filled as number[]);
   let n = 0;
   for (const c of b.centers as J[]) for (const s of (b.subjects as J[]).filter((x) => x.center_id === c.id && x.active))
     n += (ok200(await W(T[u], "anaList", { center_id: c.id, subject: s.name, school_year: year }, ws)).papers as J[]).length;

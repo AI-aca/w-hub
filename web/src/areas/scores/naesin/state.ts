@@ -4,7 +4,7 @@
 // 이 폴더는 영역 격리 규칙 때문에 scores 의 다른 파일을 가져오지 않는다(shared·shell 만).
 import { api, ApiError, token } from "../../../shared/core/api";
 import { thisSchoolYear } from "../../../shared/core/naesin_calc";
-import type { NaesinMarks, NaesinPickRes, PickCenter, PickSchool, PickSubject } from "../../../shared/core/naesin_pick";
+import { bootOf, type NaesinMarks, type NaesinPickRes, type PickBoot, type PickCenter, type PickSchool, type PickSubject } from "../../../shared/core/naesin_pick";
 import { shownIn, withTag } from "../../../shared/core/same_name";
 import { errMsg, every, inBackground } from "../../../shared/ui/ui";
 import { syncGuard } from "../../../shared/ui/cell_queue";
@@ -12,7 +12,7 @@ import type { App } from "../../../shell/app";
 import { parseRoute } from "../../../shared/core/route";
 import { currentWs } from "../../../shared/core/ws";
 import { kstMonth } from "../../../shared/core/kst";
-const onInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "input") === "input"; }; // 내신 › 성적 입력 화면에 있는지(주소 뒤 조건 ?… 은 상관없음)
+export const onInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "input") === "input"; }; // 내신 › 성적 입력 화면에 있는지(주소 뒤 조건 ?… 은 상관없음)
 
 export type Center = PickCenter;
 export type Subject = PickSubject;
@@ -22,6 +22,8 @@ export interface Row {
   id: number; school_id: number; school_name: string; level: string; grade_at: string; student_id: string | null; name: string; name_no: number;
   detail_subject: string; score: number | null; status: string; achievement: string; rank_grade: string; teacher_name: string; memo: string;
   ver: number; updated_at: string; updated_by: string; by_name: string; source: string; deleted?: boolean;
+  /** 명단에서 뺀 학생의 줄 */
+  off?: boolean;
 }
 /** 같은 이름 구별 글(학생 번호 → 글, 서버 lib/same_name.ts). 줄이 늘거나 줄면 다른 줄의 글도 바뀌므로 시험 전체의 것을 받는다 */
 export type Same = Record<string, string>;
@@ -29,7 +31,7 @@ export interface Sheet { exam: { id: number; title: string; rev: number } | null
 export const SLOTS: { sem: number; period: string }[] = [{ sem: 1, period: "중간" }, { sem: 1, period: "기말" }, { sem: 2, period: "중간" }, { sem: 2, period: "기말" }];
 
 export const N = {
-  ws: "", err: "", pushReady: undefined as boolean | undefined, boot: null as null | { centers: Center[]; subjects: Subject[]; schools: School[]; years: number[] },
+  ws: "", err: "", pushReady: undefined as boolean | undefined, boot: null as null | PickBoot,
   center: 0, year: 0, subject: "", sem: 1, period: "중간", level: "", school: 0, grade: 0,
   /** 첫 화면 시험을 저절로 고를지(주소에 시험이 없을 때 — 기록 있는 가장 최근 시험, 덧붙임 9-8). autoYear = 학년도도 거슬러 찾음(주소에 학년도도 없을 때) */
   auto: true, autoYear: true, userExam: false, triedYears: [] as number[],
@@ -83,7 +85,7 @@ export async function loadBoot(app: App): Promise<void> {
   try {
     const { r, key } = await bootPick();
     if (N.ws !== ws) return; // 받는 사이 다른 작업공간의 내신을 열었음: 앞 작업공간의 센터 · 과목을 넣지 않는다
-    N.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years }; N.pushReady = r.push_ready;
+    N.boot = bootOf(r); N.pushReady = r.push_ready;
     if (key && r.marks !== undefined) { N.marks = r.marks; N.marksKey = key; N.marksAt = key; }
   } catch (e) { if (N.ws !== ws) return; N.err = errMsg(e); }
   app.redraw();
@@ -97,7 +99,7 @@ export async function loadMarks(app: App, force = false): Promise<void> {
   try {
     const r = await read<NaesinPickRes>("naesinPick", { area: "scores_naesin", center_id: N.center, school_year: N.year, subject: N.subject });
     if (N.marksKey === key) {
-      N.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years }; N.pushReady = r.push_ready;
+      N.boot = bootOf(r); N.pushReady = r.push_ready;
       N.marks = r.marks; N.marksAt = key; // marksKey 는 부르기 전에 바뀌므로, 받은 기록 점이 어느 범위 것인지는 marksAt
     }
   } catch (e) {

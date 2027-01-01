@@ -107,6 +107,18 @@ test("평가·경보 기준: 답만 잃고 그대로 · 더 고쳐 다시 → �
   await box.fill("7"); await press(); await expect(page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" })).toBeVisible(LOAD); expect(await now()).toBe(9);
 });
 
+test("평가·경보 기준: 답을 잃은 뒤 쓸 곳을 바꿔 저장해도 앞 저장의 붉은 줄은 남음 · 그 쓸 곳으로 돌아가 다시 저장하면 내려감", async ({ page }) => {
+  await open(page, "rules");
+  const box = page.locator(".card", { has: page.getByText("노트 미흡 감점", { exact: true }) }).locator("input[type=number]"), save = page.getByRole("button", { name: "저장", exact: true }), at = page.getByLabel("기준을 쓸 곳", { exact: true });
+  const press = async () => { await save.click(LOAD); await page.getByRole("dialog", { name: "평가·경보 기준 바꾸기" }).getByRole("button", { name: "바꾸기", exact: true }).click(LOAD); };
+  const to = async (v: number, drop: boolean) => { await at.selectOption(String(v), LOAD); if (drop) await page.getByRole("dialog", { name: "고친 것 버리기" }).getByRole("button", { name: "버리고 옮기기" }).click(LOAD); await expect(at).toHaveValue(String(v), LOAD); await expect(box).toBeEnabled(LOAD); };
+  await to(0, false); await box.fill("3"); const x = await lostReply(page, "rulesSave"); await press(); await expect.poll(() => x.n, LOAD).toBe(1); await expect(band(page)).toContainText("저장됐는지 알 수 없습니다", LOAD);
+  await to(S.term, true); await box.fill("2"); await sent(page, "rulesSave", press); await expect(page.locator("#toasts")).toContainText("저장했습니다", LOAD); await page.waitForTimeout(800);
+  await expect(band(page), "과정 공통 저장은 아직 모름").toHaveCount(1); await shot(page, "기준_쓸곳바꿈_앞줄남음");
+  // 과정 공통으로 돌아가면 들어간 값(3)이 보임 → 고쳐 다시 저장(학기가 하나뿐이고 그 학기가 따로 정했으므로 다시 계산되는 기록이 없어 묻지 않음)
+  await to(0, false); await expect(box).toHaveValue("3", LOAD); await box.fill("4"); await sent(page, "rulesSave", () => save.click(LOAD)); await expect(band(page)).toHaveCount(0, LOAD); await expect(other(page)).toHaveCount(0);
+});
+
 test("그만둠 · 다시 수강: 답만 잃고 날짜를 고쳐 다시 → 고친 날짜로", async ({ page, request }) => {
   const kid = async () => ((await call(request, "rosterList", { course_id: S.course })).rows as J[]).find((r) => r.student_id === S.ids[4])!;
   const hist = async () => ((await call(request, "classHistory", { course_id: S.course, term_id: S.term, student_id: S.ids[4] })).moves as J[]).map((m) => `${m.on_date} ${m.kind}`);
@@ -153,4 +165,32 @@ test("붙여넣기: 답만 잃었으면 '아무것도 넣지 않았습니다'라
   await d.getByLabel("붙여넣을 내용").fill(`${KIDS[0]}\tB`); await lose(page, "recordsPaste", put);
   await expect(d).toContainText("붙여넣은 값이 저장됐는지 알 수 없습니다. 연결되면 [넣기]를 다시 눌러 주세요", LOAD); await expect(d).not.toContainText("아무것도 넣지 않았습니다."); await shot(page, "붙여넣기_답을잃음");
   await sent(page, "recordsPaste", () => put.click(LOAD)); await expect(d).toContainText("1명에게 넣었습니다", LOAD); await expect(other(page)).toHaveCount(0); // 다시 보낼 때 앞 값(was)을 덧붙이므로 공통 붉은 줄은 남는다(공개 뒤 목록)
+});
+
+// 늦게 닿은 저장 · 다른 분이 바꾼 것을 덮지 않게 화면이 보던 순서 · 이름을 같이 보냄(2027-01-01)
+test("반 순서: 답만 잃고 그대로 다시 → 한 칸만 · 잇달아 눌러도 됨 · 다른 분이 바꿨으면 알리고 지금 순서를 보인 뒤 다시 누르면 됨", async ({ page, request }) => {
+  const now = async () => ((await call(request, "classMeta")).classes as J[]).filter((c) => c.course_id === S.course), names = async () => (await now()).map((c) => c.name as string);
+  while ((await now()).length < 3) await call(request, "classSetup", { kind: "class", course_id: S.course, name: `가상순서${(await now()).length}`, sort: 99 });
+  await open(page, "setup"); const ks = page.getByRole("table", { name: "반 목록" }), up = (n: string) => ks.getByRole("button", { name: `${n} 위로`, exact: true });
+  const [a, b, c, ...z] = await names() as [string, string, string], rows = (...n: string[]) => expect(ks.locator("tbody tr td:first-child")).toHaveText([...n, ...z], LOAD);
+  await rows(a, b, c); await lose(page, "classOrder", up(c)); expect(await names(), "서버에는 들어감").toEqual([a, c, b, ...z]); await rows(a, b, c);
+  await again(page, "classOrder", up(c)); await rows(a, c, b); expect(await names()).toEqual([a, c, b, ...z]);
+  await up(c).click(); await up(b).click(); await rows(c, b, a); await expect.poll(names, LOAD).toEqual([c, b, a, ...z]); // 답을 기다리지 않고 잇달아
+  const ids = (await now()).map((x) => x.id as number); await call(request, "classOrder", { course_id: S.course, ids: [ids[1], ids[0], ...ids.slice(2)] });
+  await sent(page, "classOrder", () => up(a).click()); await expect(page.locator("#toasts")).toContainText("그사이 반 순서가 바뀌어 저장하지 않았습니다. 지금 순서를 확인한 뒤 다시 눌러 주세요.", LOAD);
+  await rows(b, c, a); expect(await names(), "다른 분 순서를 덮지 않음").toEqual([b, c, a, ...z]); await shot(page, "반순서_다른분이_바꿈");
+  await sent(page, "classOrder", () => up(a).click()); await rows(b, a, c); expect(await names()).toEqual([b, a, c, ...z]);
+});
+
+test("주차 이름 바꾸기: 답만 잃고 그대로 · 고쳐 다시 → 됨 · 다른 분이 바꿨으면 지금 이름을 알리고 한 번 더 누르면 바뀜", async ({ page, request }) => {
+  const id = ((await call(request, "weekSave", { term_id: S.term, category: "수학", label: "가상이름주" })).weeks as J[]).find((w) => w.label === "가상이름주")!.id;
+  const now = async () => ((await call(request, "classTerm", { term_id: S.term })).weeks as J[]).find((w) => w.id === id)!.label;
+  await open(page, "math"); const d = page.getByRole("dialog", { name: "주차 이름 바꾸기" }), save = d.getByRole("button", { name: "저장", exact: true }), box = d.locator("input").first();
+  const start = async (n: string) => { await page.locator("main table.plan").getByText(n, { exact: true }).click(LOAD); await expect(box).toHaveValue(n); };
+  await start("가상이름주"); await box.fill("가상이름주 보강"); await lose(page, "weekSave", save); expect(await now()).toBe("가상이름주 보강"); await again(page, "weekSave", save); await expect(d).toHaveCount(0, LOAD); expect(await now()).toBe("가상이름주 보강");
+  await start("가상이름주 보강"); await box.fill("가상이름주 하나"); await lose(page, "weekSave", save); await box.fill("가상이름주 둘"); await again(page, "weekSave", save); await expect(d).toHaveCount(0, LOAD); expect(await now()).toBe("가상이름주 둘");
+  await start("가상이름주 둘"); await call(request, "weekSave", { term_id: S.term, category: "수학", id, label: "가상이름주 남" });
+  await box.fill("가상이름주 나"); await sent(page, "weekSave", () => save.click());
+  await expect(page.getByText("그사이 주차 이름이 바뀌어 저장하지 않았습니다(지금 이름: 가상이름주 남). 그래도 바꾸려면 [저장]을 한 번 더 누르세요.").first()).toBeVisible(LOAD); expect(await now()).toBe("가상이름주 남"); await expect(box).toHaveValue("가상이름주 나"); await shot(page, "주차이름_다른분이_바꿈");
+  await expect(save).toBeEnabled(LOAD); await sent(page, "weekSave", () => save.click()); await expect(d).toHaveCount(0, LOAD); expect(await now()).toBe("가상이름주 나");
 });

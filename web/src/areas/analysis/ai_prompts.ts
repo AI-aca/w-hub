@@ -15,8 +15,9 @@ const P = { ws: "", list: null as Prompt[] | null, err: "" };
 /** 지시문 이름의 동그라미 숫자(서버 이름 ① ~ ⑨)는 '1.' 꼴로 보인다 — 입시 쪽과 같게(항목 117 총괄 판정 msg_d25bb3d6a1a7) */
 const nameOf = (label: string): string => label.replace(/[①-⑨]/g, (c) => `${c.charCodeAt(0) - 0x245f}.`);
 
+const fetchList = async (): Promise<void> => { P.list = (await api<{ prompts: Prompt[] }>("anaAiPrompts", {})).prompts; P.err = ""; };
 async function load(app: App): Promise<void> {
-  try { P.list = (await api<{ prompts: Prompt[] }>("anaAiPrompts", {})).prompts; P.err = ""; } catch (e) { P.err = errMsg(e); }
+  try { await fetchList(); } catch (e) { P.err = errMsg(e); }
   app.redraw();
 }
 export const stalePrompts = (): void => { P.ws = ""; };
@@ -30,8 +31,9 @@ export function promptsCard(app: App): TemplateResult {
   const byKey = (k: string) => P.list?.find((x) => x.key === k);
   const kit: AiPromptKit = {
     label: "AI 지시문 목록", edit: wide, apply: "다음 분석부터", note: true,
-    rows: P.list ? P.list.map((p) => ({ key: p.key, name: nameOf(p.label), version: p.version, at: p.at, by: p.by })) : null,
-    get: async (k) => { const p = byKey(k); return { content: p?.content ?? "", current: p?.version ?? 0, versions: p?.versions ?? [] }; },
+    get rows() { return P.list ? P.list.map((p) => ({ key: p.key, name: nameOf(p.label), version: p.version, at: p.at, by: p.by })) : null; }, // 열려 있는 창의 '지금 버전'도 새로 받은 목록으로
+    // 창을 열 때마다 새로 받는다: 다른 분이 고쳤거나 내 저장의 답을 잃은 뒤, 처음 받은 글 · 판 번호로는 다시 열어도 저장이 계속 막혔다(틀243)
+    get: async (k) => { await fetchList(); app.redraw(); const p = byKey(k); return { content: p?.content ?? "", current: p?.version ?? 0, versions: p?.versions ?? [] }; },
     save: async (key, base, what) => (await api<{ version: number }>("anaAiPromptSave", { key, base, ...what })).version,
     after: async () => { AIS.readyWs = ""; await load(app); }, // 준비 상태(지시문 있음/없음) 다시 받기
     addon: (k) => byKey(k)?.addon,
