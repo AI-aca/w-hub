@@ -6,10 +6,10 @@
 //     화면을 연 채로 치르는 동안에는 그대로 센다.
 //   응답에 정답·모범답안·배점·점수·코멘트가 없다(문지기가 한 번 더 지움). 제출 응답은 제출 시각뿐(점수 0바이트).
 import type { Tx } from "../../lib/db.ts";
-import { BY, defineDiagExamAction, diagOpen, GRACE_SEC, placeHash, sameName, sessionOf } from "../../lib/diag_exam.ts";
+import { BY, defineDiagExamAction, diagOpen, overGrace, placeHash, sameName, sessionOf } from "../../lib/diag_exam.ts";
 import {
   addFail, audioPlay, codeFail, entryCodeHash, entryVerdict, examClock, examPayload, failBlocked, isOvertime, maxPlays,
-  newSessionToken, sessionTokenHash, type SessionRow, submitReply,
+  newSessionToken, sessionTokenHash, type SessionRow, sessionVerdict, startToken, submitReply,
 } from "../../lib/diag_exam_rules.ts";
 import { gradeStep1All, syncItems } from "../../lib/diag_grade.ts";
 import { aiGradeLater } from "../../lib/diag_ai.ts";
@@ -48,7 +48,7 @@ async function entry(tx: Tx, body: Record<string, unknown>, place: string, now: 
   const [p] = await tx`select count, since from assess.diag_entry_fails where place_hash = ${place}`;
   const blocked = !!p && failBlocked({ count: p.count as number, since: p.since as Date }, now);
   const h = await entryCodeHash(body.code);
-  const [r] = h ? await tx`select s.id::int as id, s.workspace_id, s.paper_id::int as paper_id, s.status, s.fails, s.code_expires_at, s.taker_name, s.grade,
+  const [r] = h ? await tx`select s.id::int as id, s.workspace_id, s.paper_id::int as paper_id, s.status, s.fails, s.code_expires_at, s.session_hash, s.taker_name, s.grade,
       s.class_name, s.time_limit_min, s.submitted_at, s.attempt_id::int as attempt_id, a.status as attempt_status, p.name as paper_title, p.assessment_id::int as assessment_id, p.deleted_at,
       exists(select 1 from bank.bundles b where b.paper_id = s.paper_id and b.audio_media_id is not null) as has_audio
     from assess.diag_sessions s join bank.papers p on p.id = s.paper_id left join assess.attempts a on a.id = s.attempt_id
@@ -57,6 +57,9 @@ async function entry(tx: Tx, body: Record<string, unknown>, place: string, now: 
     if (blocked) return { deny: no("locked") };
     return { deny: no((await placeFail(tx, place, now)) ? "locked" : "wrong") };
   }
+  // 시작의 답을 잃고 같은 브라우저가 다시 보냄(열쇠가 같음): 이미 시작한 그 세션으로 이어 준다. 다른 기기 · 다른 이름은 아래에서 지금처럼 막힌다
+  const token = (await startToken(h!, body.start_key)) ?? newSessionToken();
+  if (r.session_hash && sessionVerdict(r as unknown as SessionRow).ok && r.session_hash === (await sessionTokenHash(token)) && sameName(body.name, r.taker_name as string)) return { row: r, token, again: true };
   const v = entryVerdict(r as unknown as SessionRow, now);
   if (!v.ok) return { deny: no(v.why === "revoked" ? "locked" : v.why === "expired" ? "expired" : "used") };
   if (r.deleted_at || !r.assessment_id) return { deny: no("expired") };
@@ -67,7 +70,7 @@ async function entry(tx: Tx, body: Record<string, unknown>, place: string, now: 
     return { deny: no(c.status === "revoked" || blocked ? "locked" : "wrong") }; // 막힌 곳에서는 없는 코드와 같은 답
   }
   await tx`delete from assess.diag_entry_fails where place_hash = ${place}`;
-  return { row: r };
+  return { row: r, token };
 }
 
 const examinee = (r: Record<string, unknown>) => ({ name: r.taker_name, grade: r.grade, paper_title: r.paper_title, time_limit_min: r.time_limit_min ?? 0, has_audio: r.has_audio === true,
@@ -103,10 +106,9 @@ async function lateAnswers(tx: Tx, attemptId: number, ans: Map<number, string>):
   return r.map((x) => x.q as number);
 }
 const timeLeft = (s: { started_at: Date; time_limit_min: number | null }, now: Date) => examClock(s.started_at, s.time_limit_min, now);
-const overGrace = (s: { started_at: Date; time_limit_min: number | null }, now: Date) => timeLeft(s, now).overtime_sec > GRACE_SEC;
 
 export default [
-  /** 입장: { code, name } → { ok, examinee } · 아니면 { ok: false, reason, left } (실패도 기록해야 하므로 200 으로 답함) */
+  /** 입장: { code, name, start_key? } → { ok, examinee } · 아니면 { ok: false, reason, left } (실패도 기록해야 하므로 200 으로 답함) */
   defineDiagExamAction({
     name: "diagEnter",
     run: async ({ tx, body, ctx, now }) => {
@@ -115,14 +117,15 @@ export default [
     },
   }),
 
-  /** 시작: { code, name } → { session }(세션 토큰은 이때 한 번만 나감). 응시 줄·문항 줄을 만들고 코드는 소진 */
+  /** 시작: { code, name, start_key? } → { session }. 응시 줄·문항 줄을 만들고 코드는 소진.
+   *  세션 토큰은 이때만 나간다. start_key = 그 브라우저 탭의 열쇠 — 답을 잃고 같은 열쇠로 다시 보내면 앞서 시작한 세션을 그대로 준다(줄 · 시각을 건드리지 않음) */
   defineDiagExamAction({
     name: "diagStart",
     run: async ({ tx, body, ctx, now }) => {
       const e = await entry(tx, body, await placeHash(ctx), now);
       if (e.deny) return e.deny;
-      const r = e.row!;
-      const token = newSessionToken();
+      const r = e.row!, token = e.token!;
+      if (e.again) return { session: token, examinee: examinee(r) };
       if (r.attempt_id) { // 이어하기 코드: 같은 응시 줄(답·시작 시각 그대로 — 듣기 횟수는 이어서 부르는 diagLoad 가 비움)
         await tx`update assess.diag_sessions set status = 'active', session_hash = ${await sessionTokenHash(token)}, ver = ver + 1, updated_at = now() where id = ${r.id}`;
         return { session: token, examinee: examinee(r) };
@@ -186,15 +189,18 @@ export default [
   /** 답 저장(바꿀 때마다): { session, answers: { 문항 번호: 답 }, quit? } → { saved, remaining_sec }. 시간이 끝나면 받지 않음.
    *  quit: true = 응시 PC 의 [그만두기](12-22 총괄 결정): 답을 저장한 뒤 세션을 닫는다(이 세션 토큰은 더 못 씀). 응시 줄은 그대로(이어하기).
    *    표시: 상태 'open' + 코드 기한 = 시작 시각(이미 지난 값 — 쓴 코드는 다시 못 들어옴). 응시 관리 목록은 '그만둠(이어하기 가능)'으로 보인다
-   *    (이어하기 코드를 받은 줄은 기한이 시작 뒤라 따로 보임). 새 칸을 더하지 않으려고 있는 칸으로 나타냄 */
+   *    (이어하기 코드를 받은 줄은 기한이 시작 뒤라 따로 보임). 새 칸을 더하지 않으려고 있는 칸으로 나타냄.
+   *    세션 지문은 남겨 둔다 — 답을 잃은 화면이 [그만두기]를 다시 보내면 그만둔 것으로 끝낸다(상태가 'open' 이라 다른 일에는 못 쓰고, 이어하기 코드를 주면 비워진다) */
   defineDiagExamAction({
     name: "diagSave",
     run: async ({ tx, body, now }) => {
-      const s = await sessionOf(tx, body);
+      const s = await sessionOf(tx, body, body.quit === true ? "quit" : undefined), ans = answersIn(body.answers);
+      if (s.done && overGrace(s, now) && !(await lateAnswers(tx, s.attempt_id, ans)).length) return { saved: 0, quit: true }; // 이미 그만뒀고 더 쓴 답도 없음
       if (overGrace(s, now)) fail("시험 시간이 끝나 답을 더 저장할 수 없습니다. [제출]을 눌러 주세요.", 409, "time_over");
-      const saved = await writeAnswers(tx, s.attempt_id, answersIn(body.answers));
+      const saved = await writeAnswers(tx, s.attempt_id, ans);
+      if (s.done) return { saved, quit: true };
       if (body.quit === true) {
-        await tx`update assess.diag_sessions set status = 'open', session_hash = null, code_expires_at = coalesce(started_at, now()), fails = 0,
+        await tx`update assess.diag_sessions set status = 'open', code_expires_at = coalesce(started_at, now()), fails = 0,
                  ver = ver + 1, updated_at = now() where id = ${s.id}`;
         return { saved, quit: true };
       }
@@ -202,7 +208,8 @@ export default [
     },
   }),
 
-  /** 듣기 한 번: { session, bundle_id } → { url, left }. 남은 횟수가 없거나 시간이 끝나면 거절(서버 기록으로 셈) */
+  /** 듣기 한 번: { session, bundle_id, heard? } → { url, left }. 남은 횟수가 없거나 시간이 끝나면 거절(서버 기록으로 셈).
+   *  heard = 화면이 소리를 받은 횟수 — 앞 누름의 답을 잃었으면 횟수를 더 쓰지 않고 다시 준다(audioPlay) */
   defineDiagExamAction({
     name: "diagAudioPlay",
     run: async ({ tx, body, now }) => {
@@ -213,7 +220,7 @@ export default [
         where b.id = ${bid} and b.paper_id = ${s.paper_id}`;
       if (!b) fail("없는 듣기입니다.", 404, "not_found");
       const [a] = await tx`select audio_plays from assess.attempts where id = ${s.attempt_id} for update`;
-      const p = audioPlay(a.audio_plays, String(bid), b.audio_max_play);
+      const p = audioPlay(a.audio_plays, String(bid), b.audio_max_play, body.heard);
       if (!p.ok) fail("이 듣기는 정해진 횟수를 다 들었습니다.", 409, "audio_used");
       await tx`update assess.attempts set audio_plays = ${tx.json(p.plays as never)}, updated_at = now() where id = ${s.attempt_id}`;
       return { path: b.storage_path, left: p.left };
@@ -230,7 +237,7 @@ export default [
   defineDiagExamAction({
     name: "diagSubmit",
     run: async ({ tx, body, now }) => {
-      const s = await sessionOf(tx, body, true);
+      const s = await sessionOf(tx, body, "submit");
       if (s.done) return { again: true, at: (s.submitted_at as Date).toISOString() };
       const ans = answersIn(body.answers), late = overGrace(s, now) ? await lateAnswers(tx, s.attempt_id, ans) : [];
       if (!overGrace(s, now)) await writeAnswers(tx, s.attempt_id, ans);

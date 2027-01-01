@@ -10,7 +10,7 @@ import { html, nothing, render, type TemplateResult } from "lit-html";
 import { logo } from "../core/brand";
 import { onlyHere, parseRoute, replaceHash } from "../core/route";
 import { type ErrRow, errRow } from "./dlgerr";
-import { leaveOk, wordsFor } from "./leave_wait";
+import { leaveFirst, leaveOk, shownHash, wordsFor } from "./leave_wait";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
@@ -168,7 +168,7 @@ let cur = 0, reverting: string | null = null;
 const idxOf = (): number | undefined => (history.state as { wIdx?: number } | null)?.wIdx;
 const stamp = (i: number) => { history.replaceState({ ...(history.state ?? {}), wIdx: i }, ""); cur = i; };
 if (typeof window !== "undefined") {
-  if (idxOf() == null) stamp(0); else cur = idxOf()!;
+  if (idxOf() == null) stamp(0); else cur = idxOf()!; addEventListener("popstate", () => leaveFirst(shownHash(), cur, idxOf()));
   // Esc 는 브라우저에 맡기지 않고 여기서(closedby=none): 고친 것이 있으면 몇 번을 눌러도 묻는다. 커서가 창 밖(본문)에 있어도 맨 위 창이 받는다.
   //   한글 조합 중의 Esc 는 조합 취소로 두고 창은 그대로(isComposing)
   addEventListener("keydown", (e) => { const t = top(); if (e.key === "Escape" && t && !e.isComposing) { e.preventDefault(); e.stopPropagation(); if (!t.escFirst?.()) t.cancel(); } }, true);
@@ -184,6 +184,7 @@ if (typeof window !== "undefined") {
       if (back) { cur = idxOf() ?? cur; here = onlyHere(); return; }
     }
     const old = hashOf(e.oldURL), now = location.hash, at = idxOf();
+    leaveFirst(old, cur, at);
     for (const x of OPEN) if (x.sheet && old !== now && x.keep?.(now) && (x.dirty() || x.leave?.("move"))) console.error("keep 으로 남는 옆 창에 고친 것·저장 중이 있습니다 — keep 은 고친 칸이 남지 않는 옆 창에만 씁니다");
     const shut = closing(old, now), gs = () => GUARDS.filter((g) => held(g) && g.leaves(old, now));
     const left = () => closing(old, now).some((x) => x.dirty()) || !!gs().length || !!leaveAsk(closing(old, now));
@@ -191,8 +192,7 @@ if (typeof window !== "undefined") {
     e.stopImmediatePropagation();
     // 되돌리는 걸음: 링크로 새로 쌓인 칸이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로, 같은 칸을 바꿔 적었으면(replaceHash) 그 칸의 주소만 되돌림
     const r = at == null ? -1 : cur - at;
-    if (r === 0) { history.replaceState(history.state, "", old); here = onlyHere(); }
-    else { reverting = old; history.go(r); }
+    if (r === 0) { history.replaceState(history.state, "", old); here = onlyHere(); } else { reverting = old; history.go(r); }
     if (leaving) return;
     leaving = true;
     void leaveOk(openChoice, gs, left, () => askMove(gs(), leaveAsk(closing(old, now)), now), now).then((go) => {
@@ -254,11 +254,11 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (top()?.d === d) placeToasts(); }) : null;
   ro?.observe(d);
   const below = watchBelow(d);
-  let shut = false;
+  let shut = false, q: Live | undefined; // q = 이 창이 띄운 '닫을까요?' 물음 — 저장이 끝나 창이 닫히면 함께 닫는다(남으면 없는 창을 묻는다, 총괄 01-01)
   const er = errRow(d);
   const close = () => {
     if (shut) return;
-    shut = true;
+    shut = true; q?.close();
     ro?.disconnect();
     below.stop();
     const i = OPEN.findIndex((x) => x.d === d);
@@ -282,21 +282,21 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   d.addEventListener("focusin", snap, true);
   d.addEventListener("pointerdown", snap, true);
   const isDirty = () => (opt.dirty ? opt.dirty() : [...touched].some((x) => x.isConnected && d.contains(x) && (!before.has(x) || valOf(x) !== before.get(x))));
-  // 저장 성공(성공 알림)이면 '고친 것'을 지우되, 이 창에서 단추를 누르거나 칸에서 Enter 를 친 그때의 값만 저장된 것으로 친다
-  //   — 창과 상관없는 성공 알림(다른 곳 자동 저장 등)이 이 창의 고친 글을 지우지 않게, 누른 뒤 더 고친 칸은 그대로 고친 것(#156 확인 검수 낮음 3)
+  // 저장 성공(성공 알림)이면 '고친 것'을 지우되, 이 창에서 단추를 누르거나 칸에서 Enter 를 친 그때의 값만 저장된 것으로 친다 — 창과 상관없는 성공 알림(다른 곳 자동 저장 등)이 이 창의 고친 글을 지우지 않게, 누른 뒤 더 고친 칸은 그대로 고친 것(#156 확인 검수 낮음 3)
   let sent: Map<Element, string> | null = null;
   const mark = () => { er.clear(); sent = new Map([...touched].map((x) => [x, valOf(x)])); };
   const clean = () => { if (!sent) return; for (const [x, v] of sent) before.set(x, v); sent = null; };
-  let asking = false;
+  let asking = false, done = false; // done = 묻는 사이 저장이 됨(성공 알림). 보내는 것도 고친 것도 남지 않았으면 물음을 거둔다 — 저장 뒤에도 열려 있는 창(요청 답글)에서 끝난 저장을 계속 묻지 않게(총괄 01-01)
+  const quit = () => { if (asking && done && !opt.leave?.("close") && !isDirty()) q?.close(); };
   const cancel = () => {
     if (shut || asking) return;
     const la = opt.leave?.("close") ?? null;
     if (!la && !isDirty()) { close(); return; }
-    asking = true;
-    void ask("닫을까요?", la?.msg ?? "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", la?.go ?? "버리고 닫기", la?.stay ?? "취소").then((y) => { asking = false; if (y) close(); });
+    asking = true; done = false;
+    void ask("닫을까요?", la?.msg ?? "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", la?.go ?? "버리고 닫기", la?.stay ?? "취소").then((y) => { asking = false; if (y) close(); }); q = top(); if (q) q.clean = () => { clean(); done = true; quit(); };
   };
   // 오류 줄은 본문을 다시 그리지 않고 글만 바꾼다(다시 그리면 live() 로 묶인 칸이 저장된 값으로 되돌아가 사람이 쓴 글이 없어짐 — 총평 3000자 넘김 등)
-  const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); if (opt.lock) d.querySelector(".db")?.toggleAttribute("inert", opt.lock()); er.show(); below.look(); } };
+  const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); if (opt.lock) d.querySelector(".db")?.toggleAttribute("inert", opt.lock()); er.show(); below.look(); quit(); } };
   const onEdit = (e: Event) => {
     const t = e.target;
     if (isField(t)) touched.add(t);
@@ -323,10 +323,10 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     if (e.shiftKey && (at === first || !d.contains(at))) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && (at === last || !d.contains(at))) { e.preventDefault(); first.focus(); }
   });
-  // 바깥(어두운 바탕) 누르기: 누름과 뗌이 둘 다 바탕일 때만(창 안 글을 끌어 고르다 바깥에서 뗀 것은 닫지 않는다). 고친 것이 있으면 묻는다(모든 창 같은 규칙)
-  let downOut = false;
-  d.addEventListener("pointerdown", (e) => { downOut = e.target === d; });
-  d.addEventListener("click", (e) => { if (e.target === d && downOut) cancel(); downOut = false; });
+  // 바깥(어두운 바탕) 누르기: 누름과 뗌이 둘 다 바탕일 때만(창 안 글을 끌어 고르다 바깥에서 뗀 것은 닫지 않는다). 고친 것이 있으면 묻는다(모든 창 같은 규칙). 저장하는 동안(lock) 막아 둔 본문을 누르면 창 자신을 누른 것으로 오므로 자리로 가른다 — 창 네모 안이면 바깥이 아니다(저장 단추 두 번 누르기, 총괄 01-01)
+  let downOut = false; const out = (e: MouseEvent) => { const r = d.getBoundingClientRect(); return e.target === d && !(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom); };
+  d.addEventListener("pointerdown", (e) => { downOut = out(e); });
+  d.addEventListener("click", (e) => { if (out(e) && downOut) cancel(); downOut = false; });
   redraw();
   d.showModal();
   OPEN.push({ d, cancel, close, err: opt.confirm ? null : er, clean, dirty: isDirty, plain: kind === "dialog" && !opt.confirm && !opt.ownRoute, sheet: kind === "sheet", leave: opt.leave, keep: opt.keep, escFirst: opt.escFirst });

@@ -5,6 +5,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { failAction, lostReply, noFalseSaved, oneNotice, secondWindow, sent, shot, shotNames } from "./save_walk_kit";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(async () => { await resetDb(); shotNames(); });
@@ -231,4 +232,39 @@ test("답글 · 상태: 서버 오류·끊김이면 쓴 답글이 남음 → 답
   await b.context().close();
   await page.reload();
   await expect(rows(page).first(), "새로 고쳐도 끝남").toContainText("끝남", { timeout: 45_000 });
+});
+
+test("답글: 저장하는 동안 띄운 '닫을까요?'는 저장이 되면 거두고(창은 그대로) · 서버 오류면 쓴 글과 함께 남음", async ({ page }) => {
+  await openAs(page, "owner@test.kr", url("requests"));
+  await page.getByRole("link", { name: "늦게 고친 제목" }).click();
+  const s = dlg(page, "요청·건의"), q = dlg(page, "닫을까요?"), save = s.getByRole("button", { name: "저장", exact: true });
+  for (const ok of [false, true]) {
+    let n = 0, release: () => void = () => {};
+    const gate = new Promise<void>((go) => { release = go; });
+    await page.route(API, async (r) => {
+      if ((r.request().postDataJSON() as J | null)?.action !== "requestAnswer") return r.fallback();
+      n++; await gate;
+      await (ok ? r.fallback() : r.fulfill({ status: 500, json: { ok: false, error: "가상 서버 오류", code: "server" } }));
+    });
+    await s.getByLabel("답글").fill("가상 기다린 답글");
+    await save.dblclick();
+    await expect.poll(() => n, "저장을 보냄").toBe(1);
+    await expect(q, "창 안을 두 번 눌러도 안 물음").toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(q).toContainText("저장하는 중입니다");
+    release();
+    if (ok) {
+      await expect(q, "저장이 되면 물음을 거둠").toHaveCount(0);
+      await expect(s.getByLabel("답글"), "창은 그대로, 답글 칸은 빔").toHaveValue("");
+      await page.keyboard.press("Escape");
+      await expect(s, "거둔 뒤에도 닫기는 전처럼 됨").toHaveCount(0);
+      await expect(q).toHaveCount(0);
+    } else {
+      await expect(save, "실패가 온 뒤").toBeEnabled();
+      await expect(q, "쓴 글이 남아 있어 물음도 그대로").toBeVisible();
+      await q.getByRole("button", { name: "기다리기", exact: true }).click();
+      await expect(s.getByLabel("답글")).toHaveValue("가상 기다린 답글");
+    }
+    await page.unroute(API);
+  }
 });
