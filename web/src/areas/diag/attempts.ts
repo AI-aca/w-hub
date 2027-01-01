@@ -211,7 +211,9 @@ function editDialog(app: App, r: AttemptRow): void {
     } catch (e) { if (edit && !refused(e)) unsure.push(sig); err = errMsg(e); redraw(); }
   };
   const gone = !!r.deleted_at;
-  openDialog(gone ? "삭제한 응시 기록" : "응시 기록 고치기", (close, redraw) => html`<div class="db"><div class="form">
+  let rd: (() => void) | null = null;
+  if (!gone) void loadClasses(app.ws, () => rd?.()); // 등록 학급을 받는 중에 열었으면 받은 뒤 창도 다시 그림
+  openDialog(gone ? "삭제한 응시 기록" : "응시 기록 고치기", (close, redraw) => { rd = redraw; return html`<div class="db"><div class="form">
     <p class="fld full note">${r.paper_title} · ${STATUS_KO[r.status] ?? r.status} · 점수 ${score(r.total, r.max)}</p>
     <label class="fld"><span>이름</span><input data-testid="diag-att-name" data-max="40" ?disabled=${gone} .value=${live(f.taker_name)} @input=${(e: Event) => { f.taker_name = (e.target as HTMLInputElement).value; redraw(); }}></label>
     ${gone ? html`<p class="fld note">학년 ${f.grade || "-"} · 학급 ${f.class_name || "-"}</p>` : html`
@@ -229,5 +231,5 @@ function editDialog(app: App, r: AttemptRow): void {
     <div class="sp"></div><button class="btn" @click=${close}>${gone ? "닫기" : "취소"}</button>
     ${gone ? nothing : html`<button class="btn pri" data-testid="diag-att-save" ?disabled=${sv.busy || !f.taker_name.trim()}
       @click=${() => send(redraw, close, "diagAttemptSave", { id: r.id, ver: at.ver, values: { taker_name: f.taker_name.trim(), grade: f.grade.trim(), class_name: f.class_name.trim(), test_date: f.test_date } }, "저장했습니다.")}>저장</button>`}
-  </div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
+  </div>`; }, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
