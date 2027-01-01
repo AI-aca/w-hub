@@ -58,7 +58,7 @@ for (const [ws, k, name, other, mine, otherCol, mineCol] of [["weiz", "a", "가�
     const box = await openInfo(page, name), save = box.getByRole("button", { name: "저장", exact: true }), my = ws === "weiz" ? "가상 내 선생님" : SCH2;
     const put = async (v: string) => { const f = box.getByLabel(mine, { exact: true }); if (ws === "weiz") await f.fill(v); else await f.selectOption(v); };
     await put(my);
-    const r = await row(page, k, ws); await call(page, "admProfileSave", { track_id: S[k], ver: r.ver, track_ver: r.track_ver, [otherCol]: "가상 다른 분" }, ws); // 다른 창이 먼저 저장
+    const r = await row(page, k, ws); await call(page, "admProfileSave", { track_id: S[k], ver: r.ver, track_ver: r.track_ver, target_school: SCH, [otherCol]: "가상 다른 분" }, ws); // 다른 창이 먼저 저장
     const press = async () => { await save.click(); if (ws === "yonsei") await yes(page, "바꾸기"); };
     await press();
     await expect(box.getByRole("alert")).toContainText(`그사이 바뀌어 저장하지 않았습니다. 새 값을 불러왔습니다(${other} '빈칸' → '가상 다른 분')`);
@@ -72,18 +72,18 @@ for (const [ws, k, name, other, mine, otherCol, mineCol] of [["weiz", "a", "가�
   });
 }
 
-test("[지원학교 · 담당] 창: 답만 잃은 저장을 다시 누르면 이미 저장됐다고 알린다 · 답만 잃은 [입시 끝내기]는 다시 누르면 된다", async ({ page }) => {
+test("[지원학교 · 담당] 창: 답만 잃은 저장을 다시 누르면 닫힌다 · 답만 잃은 [입시 끝내기]는 다시 누르면 된다", async ({ page }) => {
   await openAs(page, OWNER, "/#/weiz/apply?y=all");
-  const box = await openInfo(page, "가상막힘병"), save = box.getByRole("button", { name: "저장", exact: true });
+  let box = await openInfo(page, "가상막힘병"); const save = box.getByRole("button", { name: "저장", exact: true });
   await loseAnswer(page, "admProfileSave");
   await box.getByLabel("수학 선생님", { exact: true }).fill("가상 병 선생님");
   await save.click(); await expect(box.getByRole("alert")).not.toBeEmpty(); await expect(save).toBeEnabled();
-  await save.click(); await expect(box.getByRole("alert")).toContainText("지금 창에 적힌 값으로 이미 저장돼 있습니다");
+  await save.click(); await expect(box, "이미 그 값이면 막지 않음").toHaveCount(0);
   expect((await row(page, "c", "weiz")).math_teacher).toBe("가상 병 선생님");
   // 입시 끝내기
-  await loseAnswer(page, "admHide");
+  await loseAnswer(page, "admHide"); box = await openInfo(page, "가상막힘병");
   const end = box.getByRole("button", { name: /^입시 끝내기/ });
-  await end.click(); await yes(page, "끝내기"); await expect(box.getByRole("alert")).not.toContainText("이미 저장돼"); await expect(end).toBeEnabled();
+  await end.click(); await yes(page, "끝내기"); await expect(box.getByRole("alert")).not.toBeEmpty(); await expect(end).toBeEnabled();
   expect((await row(page, "c", "weiz")).track_status, "서버에는 들어감").toBe("done");
   await end.click(); await yes(page, "끝내기"); await expect(box).toHaveCount(0);
   await expect(page.getByRole("button", { name: "가상막힘병 지원학교 · 담당 고치기" }), "관리 중 목록에서 빠짐").toHaveCount(0);

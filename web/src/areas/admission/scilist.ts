@@ -253,9 +253,7 @@ export async function movedRow<F extends Record<string, string | boolean>>(app: 
   if (L.err || (x && x.ver === r.ver && x.track_ver === r.track_ver)) return null;
   if (!x) return { r, err: "그사이 이 학생의 입시가 끝났거나 목록에서 빠져 저장하지 않았습니다. 창을 닫고 목록에서 확인해 주세요." };
   const was = at(r), now = at(x), say = (v: string | boolean) => (typeof v === "boolean" ? (v ? "예" : "아니요") : v || "빈칸");
-  const ks = Object.keys(ko) as (keyof F)[], ch = ks.filter((k) => was[k] !== now[k]);
-  // 답만 잃고 다시 누른 저장(또는 다른 분이 같은 값을 넣음) — 고친 것이 이미 그대로 들어 있다
-  if (x.track_status === r.track_status && ks.some((k) => f[k] !== was[k]) && ks.every((k) => f[k] === now[k])) return { r: x, err: "지금 창에 적힌 값으로 이미 저장돼 있습니다. 더 할 일이 없으면 창을 닫아 주세요." };
+  const ch = (Object.keys(ko) as (keyof F)[]).filter((k) => was[k] !== now[k]);
   for (const k of ch) if (f[k] === was[k]) f[k] = now[k];
   const ended = x.track_status !== r.track_status ? [x.track_status === "done" ? "입시가 끝남" : "다시 관리 중"] : [];
   const list = [...ended, ...ch.map((k) => `${ko[k]} '${say(was[k])}' → '${say(now[k])}'`)];
