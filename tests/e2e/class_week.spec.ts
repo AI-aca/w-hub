@@ -126,34 +126,35 @@ test("항목 117 A37: 저장 뒤 새 표를 받는 사이에도 고른 값이 �
   });
   const saved = (f: string) => page.waitForResponse((r) => r.url() === API && (r.request().postDataJSON() as J | null)?.action === "recordSave" && (r.request().postDataJSON() as J).field === f);
   const a = saved("att");
-  await att.selectOption("결석");
+  await att.selectOption("지각");
   await a;
   const h = saved("hw");
-  await hw.selectOption("B");
+  await hw.selectOption("C");
   await h;
   await expect.poll(() => held.length, LOAD).toBeGreaterThan(0); // 앞 칸 저장 뒤 새 표를 받으러 감(붙잡힘)
   await page.waitForTimeout(300); // 저장 응답 뒤 다시 그리기까지
-  await expect(att, "저장 뒤 새 표를 기다리는 동안에도 고른 출결").toHaveValue("결석");
-  await expect(hw, "저장 뒤 새 표를 기다리는 동안에도 고른 과제").toHaveValue("B");
+  await expect(att, "저장 뒤 새 표를 기다리는 동안에도 고른 출결").toHaveValue("지각");
+  await expect(hw, "저장 뒤 새 표를 기다리는 동안에도 고른 과제").toHaveValue("C");
   // 저장이 끝난 칸은 새 표를 기다리는 동안 옅어지지 않는다(전: 방금 고른 줄의 고르기 칸만 aria-busy 로 흐림 — 뜻 없는 진하기 차이, 셋째 찾기 시험 뒤 사진)
   await expect(att, "저장 끝난 출결 칸은 바쁜 모양 없음").not.toHaveAttribute("aria-busy", "true");
   await expect(hw, "저장 끝난 과제 칸은 바쁜 모양 없음").not.toHaveAttribute("aria-busy", "true");
   hold = false;
   for (const ok of held.splice(0)) ok(); // 앞 칸 저장 뒤 떠난 표(과제가 들기 전) — 늦게 옴
   await page.waitForTimeout(300);
-  await expect(hw, "늦게 온 옛 표가 새 과제를 덮지 않음").toHaveValue("B");
-  await expect(att).toHaveValue("결석");
+  await expect(hw, "늦게 온 옛 표가 새 과제를 덮지 않음").toHaveValue("C");
+  await expect(att).toHaveValue("지각");
   await page.reload();
-  await expect(att).toHaveValue("결석", LOAD);
-  await expect(hw).toHaveValue("B");
+  await expect(att).toHaveValue("지각", LOAD);
+  await expect(hw).toHaveValue("C");
 });
 
-// 다섯 명 동시 저장 시험(12-25) 뒤: 저장할 때 빈 출결과 '출석'을 다른 값으로 견준다. 내가 '출석'을 넣고 새 표가 오기 전에 곧바로 '지각'으로 바꿔도 내 저장과 부딪히지 않고,
+// 다섯 명 동시 저장 시험(12-25) 뒤: 저장할 때 빈 출결과 '출석'을 다른 값으로 견준다. 내가 '지각'을 넣고 새 표가 오기 전에 곧바로 '결석'으로 바꿔도 내 저장과 부딪히지 않고,
 //   그사이 다른 분이 '출석'을 넣은 빈칸에 '지각'을 넣으면 덮지 않고 충돌 창이 뜬다
-test("빈 출결: 출석 → 곧바로 지각은 그대로 저장 · 다른 분이 넣은 출석은 덮지 않고 충돌 창", async ({ page, request }) => {
+test("빈 출결(흐린 출석): 지각 → 곧바로 결석은 그대로 저장 · 다른 분이 넣은 출석은 덮지 않고 충돌 창", async ({ page, request }) => {
   await owner(page, `week/now/${S.B}/${S.phy}/${S.w2}`);
   const att = page.getByLabel("가상세찬 출결", { exact: true }), dlg = page.getByTestId("weekly-conflict");
-  await expect(att).toHaveValue("", LOAD);
+  const blank = async () => { await expect(att).toHaveAttribute("data-def", "def", LOAD); await expect(att).toHaveValue("출석"); }; // 넣지 않은 칸 = 흐린 기본값
+  await blank();
   const cell = { session_id: S.s2, class_id: S.B };
   const db = async () => (await call(request, "weeklySheet", cell)).records.find((r: J) => r.student_id === S.kid.가상세찬)?.att ?? null;
   const held: (() => void)[] = [];
@@ -163,7 +164,7 @@ test("빈 출결: 출석 → 곧바로 지각은 그대로 저장 · 다른 분�
     return r.continue();
   });
   const saved = () => page.waitForResponse((r) => r.url() === API && (r.request().postDataJSON() as J | null)?.action === "recordSave");
-  for (const v of ["출석", "지각"]) {
+  for (const v of ["지각", "결석"]) {
     const s = saved();
     await att.selectOption(v);
     expect((await s).status(), v).toBe(200);
@@ -173,11 +174,11 @@ test("빈 출결: 출석 → 곧바로 지각은 그대로 저장 · 다른 분�
   for (const ok of held.splice(0)) ok();
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await expect(dlg).toHaveCount(0);
-  expect(await db()).toBe("지각");
+  expect(await db()).toBe("결석");
   // 빈칸으로 돌려 놓고 다시 연 뒤, 다른 분이 '출석'을 넣음
   await call(request, "recordSave", { ...cell, student_id: S.kid.가상세찬, field: "att", value: null });
   await page.reload();
-  await expect(att).toHaveValue("", LOAD);
+  await blank();
   await call(request, "recordSave", { ...cell, student_id: S.kid.가상세찬, field: "att", value: "출석" });
   await att.selectOption("지각");
   await expect(dlg).toBeVisible(LOAD);

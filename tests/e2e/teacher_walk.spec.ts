@@ -400,7 +400,7 @@ const REC: Record<string, [W | null, W]> = {
 function hand(nm: string, R: J): J {
   const ws = REC[nm].filter((w): w is W => !!w);
   const abs = ws.filter((w) => w[0] === "결석").length, late = ws.filter((w) => w[0] === "지각").length;
-  const hw = ws.map((w) => Number(R.hw_scale[w[1]]));
+  const hw = REC[nm].map((w) => Number(R.hw_scale[!w ? "B" : w[0] === "결석" ? "D" : w[1]])); // 결석한 수업의 과제는 D, 다른 학생만 기록이 있는 수업은 기본값 B(원장님 답 12-31)
   const tests = ws.map((w) => w[4]).filter((v): v is number => v != null);
   const c = {
     att: Math.max(0, 100 - 5 * abs - 2 * late), book: 100, beh: Math.max(0, 100 - 3 * ws.reduce((a, w) => a + w[2], 0)),
@@ -438,7 +438,9 @@ test("3 주간 기록 → 평가 학생 상세 항목별 점수 = 손 계산(출
       const w = ws[wi];
       if (!w) continue;
       await pick(page.getByLabel(`${nm} 출결`, { exact: true }), w[0]);
-      await pick(page.getByLabel(`${nm} 과제`, { exact: true }), w[1]);
+      const hw = page.getByLabel(`${nm} 과제`, { exact: true });
+      if (w[0] === "결석") { await expect(hw).toBeDisabled(); await expect(hw).toHaveValue("D"); } // 결석이면 D 로 굳어 고르지 않음
+      else await pick(hw, w[1]);
       if (w[2]) await typeTab(page.getByLabel(`${nm} 태도 지적`, { exact: true }), String(w[2]));
       if (w[3]) await typeTab(page.getByLabel(`${nm} 발표`, { exact: true }), String(w[3]));
       if (w[4] != null) await typeTab(page.getByLabel(`${nm} 테스트`, { exact: true }), String(w[4]));

@@ -20,8 +20,8 @@ import { SKIP_ACTION } from "../../lib/class_mock.ts";
 import { changeLogReady, FIELD_KO, kindKo, type Target, TARGET_KO, valueKo } from "../../lib/class_change.ts";
 import { holdEnroll } from "../../lib/class_follow.ts";
 import { LATER, type ULog, undoWhy } from "../../lib/class_undo.ts";
-import { lockCell, logRecords, mockInfo } from "../weekly/actions.ts";
-import { type Field, lockStudents, putRecord, recVal } from "../../lib/weekly_cell.ts";
+import { cellWay, lockCell, mockInfo } from "../weekly/actions.ts";
+import { cellVal, type Field, lockStudents, logRecords, putRecord } from "../../lib/weekly_cell.ts";
 import { rosterWrite } from "./roster.ts";
 import { currWrite } from "./plan.ts";
 
@@ -179,12 +179,12 @@ export default [
       await judge(L);
       if (L.target === "record") {
         const c = await cellOf(tx, ws, L.session_id, L.class_id);
-        const [row] = await tx`select att, book, beh, nt, hw, act, test, mock from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${L.student_id}`;
-        const now = recVal(f as Field, row?.[f]);
-        const put = await putRecord(tx, c, String(L.student_id), f as Field, L.before, me.email, await mockInfo(tx, c));
+        const [row] = await tx`select ${tx(f)} as v, act_g from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${L.student_id}`;
+        const { five } = await cellWay(tx, c, f as Field), now = cellVal(f as Field, row, five);
+        const put = await putRecord(tx, c, String(L.student_id), f as Field, L.before, me.email, await mockInfo(tx, c), five);
         if (L.row_new) { // 이 기록이 만든 줄: 되돌려 모든 칸이 비면 줄을 지운다(저장 전과 같게). 남이 다른 칸에 쓴 값이 있으면 줄은 남음
           await tx`delete from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${L.student_id}
-                   and att is null and book is null and beh is null and nt is null and hw is null and act is null and test is null and mock is null`;
+                   and att is null and book is null and beh is null and nt is null and hw is null and act is null and act_g is null and test is null and mock is null`;
         }
         const [lid] = await logRecords(tx, ws, me.email, c, "undo", [{ student_id: String(L.student_id), field: f as Field, before: now, after: put.value, row_new: !row }]);
         return { ok: true, target: "record", field: f, value: put.value, ver: put.ver, log_id: lid ?? null };
