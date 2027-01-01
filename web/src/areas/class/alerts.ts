@@ -1,4 +1,4 @@
-// 실전특강 과목 경보의 공용 조각: 경보 모양(Alert) · 처리할 경보인지 · 상태 칩. 왼쪽 [평가] 숫자는 관리 대상 '처리할 것'(care.ts careBadge).
+// 실전특강 과목 경보의 공용 조각: 경보 모양(Alert) · 처리할 경보인지 · 상태 칩. 왼쪽 [평가 기록 대시보드] 숫자는 관리 대상 '처리할 것'(care.ts careBadge).
 // 경보 목록 화면은 평가 › 관리 대상(care.ts)에 합침(짜임 글 2절 5번). 계산은 서버 lib/weekly_alerts.ts(참고사이트 computeAlerts 와 같은 규칙).
 import { html } from "lit-html";
 import type { Fu } from "./followup";

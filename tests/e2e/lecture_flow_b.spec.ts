@@ -161,9 +161,8 @@ test("평가·경보 기준: 셈 방식을 바꿔 저장하면 안 보이게 되
   // 과정의 학년도를 정하면 시행일 없는 시험도 목록에 보이고, 왜 안 들어가는지 · 어디서 넣는지 알린다
   sql(`update class.courses set school_year = 2026 where id = ${S.course}`);
   await page.reload();
-  const row = page.getByRole("table", { name: "평가에 넣는 모의고사 표" }).locator("tbody tr").filter({ hasText: "가상 시행일 없는 모의" }), tick = row.getByLabel(/평가 · 리포트에 넣기$/);
+  const row = page.getByRole("table", { name: "평가에 드는 모의고사 표" }).locator("tbody tr").filter({ hasText: "가상 시행일 없는 모의" });
   await expect(row).toContainText("시험 날이 없어 아직 안 들어감 — 모의고사 설정에서 시행일을 넣으세요", LOAD);
-  await expect(tick).toBeChecked();
   await expect(page.getByLabel("시험 날")).toHaveCount(0);
   await row.scrollIntoViewIfNeeded();
   await shot(page, 8, "시험_날");
@@ -171,8 +170,7 @@ test("평가·경보 기준: 셈 방식을 바꿔 저장하면 안 보이게 되
   await page.reload();
   await expect(row).toContainText(day(1, 5), LOAD);
   await expect(row).not.toContainText("안 들어감");
-  await tick.click();
-  await expect(row.getByLabel("2026학년도 3회 석차 기준")).toHaveCount(0, LOAD); // 점수가 없는 시험은 묻지 않고 바로 빠짐 — 아래 시험의 셈은 그대로
+  await expect(row).toContainText("점수를 넣으면 들어갑니다"); // 아직 점수가 없는 시험이라 아래 시험의 셈은 그대로
   await page.getByLabel("테스트", { exact: true }).last().selectOption("review");
   await page.getByRole("button", { name: "저장", exact: true }).first().click();
   await expect(dlg(page)).toContainText("테스트 점수에 복습 테스트 점수를 함께 평균합니다.");

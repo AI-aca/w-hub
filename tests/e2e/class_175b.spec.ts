@@ -5,6 +5,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { linkMock } from "./term_mock_seed";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -46,9 +47,9 @@ test("준비: 과정 · 학기 · 과목 둘 · 반 둘 · 선생님 둘 · 토�
   // 모의고사(점수 없음): 1회 = 2주차 토요일, 2회 = 수업 없는 날
   for (const [round, d] of [[1, "2026-11-14"], [2, "2026-11-28"]] as [number, string][]) {
     const mid = (await call(request, "mockCreate", { school_year: 2096, round, title: `가상 시간표 모의 ${round}` })).id;
-    await call(request, "termMockSave", { term_id: S.term, assessment_id: mid, on_date: d });
+    linkMock(S.term, mid, round, d);
   }
-  expect((await call(request, "termMockDays", { term_id: S.term })).days).toEqual([{ no: 1, date: "2026-11-14" }, { no: 2, date: "2026-11-28" }]);
+  expect((await call(request, "termMockDays", { term_id: S.term })).days).toMatchObject([{ no: 1, date: "2026-11-14" }, { no: 2, date: "2026-11-28" }]);
 });
 
 test("8 날짜별 수업: 모의고사 날 회차 = '1회'(같은 날 마지막 회차) · 그 뒤 첫 수업 = '1회 해설' · 수업 없는 날 모의고사는 표 아래 한 줄", async ({ page }) => {

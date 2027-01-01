@@ -3,7 +3,7 @@
 import type { Tx } from "./db.ts";
 import type { AreaAccess } from "./perm.ts";
 import { fail } from "./util.ts";
-import { cleanValue, curVal, type Field, FIELD_KO, gradeOf, logRow, type NRow, rowsOf, sameRow, schoolOf, studentOf, labelIn, tagsOf } from "./naesin_rows.ts";
+import { cleanValue, cmpVal, curVal, type Field, FIELD_KO, FIELDS, gradeOf, logRow, type NRow, rowCmp, rowsOf, sameRow, schoolOf, studentOf, labelIn, tagsOf } from "./naesin_rows.ts";
 import { josa } from "./josa.ts";
 
 export interface NExam { id: number; center_id: number }
@@ -15,7 +15,7 @@ async function noDup(tx: Tx, e: NExam, r: NRow, k: Partial<Pick<NRow, "school_id
 
 /** 칸 값을 바꾸고 변경 기록을 남긴다. 값이 그대로면 아무것도 하지 않는다(changed=false). action = 'edit' · 'paste' · 'undo' */
 export async function applyCell(tx: Tx, ws: string, e: NExam, access: AreaAccess, r: NRow, f: Field, value: unknown, by: string, action = "edit"): Promise<{ row: NRow; changed: boolean }> {
-  if (r.deleted) fail("다른 분이 이 줄을 삭제했습니다. [변경 기록]에서 되살린 뒤 고치세요.", 409, "row_deleted");
+  if (r.deleted) fail("다른 분이 이 줄을 삭제했습니다. [바뀐 내역]에서 되살린 뒤 고치세요.", 409, "row_deleted");
   const set: Record<string, unknown> = {};
   const logs: [Field, unknown, unknown][] = [];
   if (f === "school_id") {
@@ -53,4 +53,19 @@ export async function applyCell(tx: Tx, ws: string, e: NExam, access: AreaAccess
   }
   for (const [lf, b, a] of logs) await logRow(tx, e.id, r.id, action, lf, b, a, by);
   return { row: (await rowsOf(tx, e.id, { ids: [r.id] }))[0], changed: true };
+}
+
+/** 새 줄로 보낸 값 한 벌(검사를 마친 것). 학교 · 학생은 기록에 남길 이름도 같이 */
+export interface NewLine { school: { id: number; name: string }; grade_at: string; student: { id: string; label: string }; v: Record<"detail_subject" | "status" | "achievement" | "rank_grade" | "teacher_name" | "memo", string> & { score: string | number | null } }
+/** 답만 잃은 뒤 고쳐 다시 보낸 새 줄(lib/resend.ts 의 fix): 앞서 들어간 줄을 이번 값으로 한 번에 고친다. 바뀐 칸마다 기록이 남아 칸 고치기처럼 되돌릴 수 있다.
+ *  칸을 하나씩 고치면(applyCell) 학교만 바뀐 사이 모양이 다른 줄과 겹쳐 거절될 수 있어 한 문장으로 한다. 같은 학생 줄이 있는지는 부르는 쪽이 먼저 본다 */
+export async function fixRow(tx: Tx, e: NExam, r: NRow, n: NewLine, by: string): Promise<NRow> {
+  const want: Record<Field, unknown> = { school_id: n.school.id, grade_at: n.grade_at, student_id: n.student.id, ...n.v };
+  const after = (f: Field) => (f === "school_id" ? { id: n.school.id, name: n.school.name } : f === "student_id" ? { id: n.student.id, name: n.student.label } : want[f]);
+  const diff = FIELDS.filter((f) => cmpVal(f, want[f]) !== rowCmp(r, f));
+  if (!diff.length) return r;
+  const set = { school_id: n.school.id, school_name_at: n.school.name, grade_at: n.grade_at, student_id: n.student.id, taker_name: "", taker_no: 0, ...n.v };
+  await tx`update assess.attempts set ${tx(set as unknown as Record<string, string>)}, ver = ver + 1, updated_at = now(), updated_by = ${by} where id = ${r.id}`;
+  for (const f of diff) await logRow(tx, e.id, r.id, "edit", f, curVal(r, f), after(f), by);
+  return (await rowsOf(tx, e.id, { ids: [r.id] }))[0];
 }

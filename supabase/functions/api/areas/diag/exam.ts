@@ -240,7 +240,7 @@ export default [
 
   /** 제출: { session, answers? } → { submitted_at }만(점수 없음). 시간이 끝난 뒤에 닿은 답은 쓰지 않고 그 문항 번호를 not_saved 로 알린다. 1단계 자동 채점·저장은 같은 거래에서 끝내고 바로 답한다.
    *  AI 채점은 응답 뒤에서 잇는다(lib/diag_ai.ts aiGradeLater — 끊기면 채점 관리의 [AI 채점 다시 하기]).
-   *  같은 세션이 제출을 다시 보내면(응답을 못 받은 화면의 재시도) 오류가 아니라 처음 제출 시각을 그대로 준다(새 답은 쓰지 않음) */
+   *  같은 세션이 제출을 다시 보내면(응답을 못 받은 화면의 재시도) 오류가 아니라 처음 제출 시각을 그대로 주고 again 으로 알린다(새 답은 쓰지 않음) */
   defineDiagExamAction({
     name: "diagSubmit",
     run: async ({ tx, body, now }) => {
@@ -256,9 +256,9 @@ export default [
       return { ws: s.workspace_id, attempt_id: s.attempt_id, need_ai: needAi, at: now.toISOString(), late };
     },
     after: (prep) => {
-      const p = prep as { ws?: string; attempt_id?: number; need_ai?: number; at: string; late?: number[] };
+      const p = prep as { ws?: string; attempt_id?: number; need_ai?: number; at: string; late?: number[]; again?: boolean };
       if (p.ws && p.attempt_id && (p.need_ai ?? 0) > 0) aiGradeLater(p.ws, p.attempt_id); // 기다리지 않음(실패는 문항에 ai_failed 표시)
-      return Promise.resolve(submitReply(new Date(p.at), p.late));
+      return Promise.resolve(submitReply(new Date(p.at), p.late, p.again));
     },
   }),
 ];

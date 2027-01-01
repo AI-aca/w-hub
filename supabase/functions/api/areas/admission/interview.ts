@@ -19,18 +19,18 @@ import { withSame } from "../../lib/same_tag.ts";
 
 /** 면접 답 확인 대기(항목 117 뼈대 5, 총괄 결정 1 · #179 검수 중간 1·2): 묶음(kind·basis)마다 학생의 마지막 답(지금 질문에 달린, 빈 답 빼고) 뒤에
  *  그 묶음에 남긴 선생님 첨삭(interview_annotations)이 없으면 그 묶음은 대기. 한 묶음이라도 대기면 그 등록 줄은 대기. 시각 비교는 SQL 안에서.
- *  질문 펼치기는 한 번(등록 줄마다 두 번 펼치지 않음). 목록(admIqList review_wait)과 홈('면접 · 답 확인 대기', core/home.ts)이 같이 쓴다 — 돌려주는 것 = 대기인 등록 줄 번호 */
+ *  목록(admIqList review_wait)과 홈('면접 · 답 확인 대기', core/home.ts)이 같이 쓴다 — 돌려주는 것 = 대기인 등록 줄 번호 */
 export async function iqReviewWait(tx: Tx, tids: number[]): Promise<Set<number>> {
   if (!tids.length) return new Set();
-  // 등록 줄 거르기는 unnest 와 잇기(큰 번호 목록을 줄마다 any 로 견주지 않음) · 답은 지금 질문 제목으로 (등록 줄·종류·기준·제목) 열쇠를 바로 찾는다
-  const rows = await tx`with q as (select i.track_id, i.kind, i.basis, left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
-           || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) as title
-          from unnest(${tids}::bigint[]) t(id) join admission.interviews i on i.track_id = t.id cross join jsonb_array_elements(i.questions_json) q),
-        a as (select q.track_id, q.kind, q.basis, max(x.updated_at) as at
-          from q join admission.interview_answers x on x.track_id = q.track_id and x.kind = q.kind and x.basis = q.basis and x.question_title = q.title
-          where trim(x.answer) <> '' group by 1, 2, 3),
-        n as (select x.track_id, x.kind, x.basis, max(x.updated_at) as at from unnest(${tids}::bigint[]) t(id) join admission.interview_annotations x on x.track_id = t.id group by 1, 2, 3)
-    select distinct a.track_id::int as track_id from a left join n using (track_id, kind, basis) where n.at is null or n.at < a.at`;
+  // '마지막 답 > 마지막 첨삭' = '첨삭보다 늦은 답이 하나라도 있음'. 그래서 묶음마다 하나를 찾으면 멈춘다 — 답을 모두 읽어 다듬고 질문 제목을 모두 짓지 않음(500명에서 약 3분의 1)
+  const rows = await tx`select t.id::int as track_id from unnest(${tids}::bigint[]) t(id) cross join lateral (
+    select 1 from admission.interviews i
+      cross join lateral (select max(n.updated_at) as at from admission.interview_annotations n where n.track_id = i.track_id and n.kind = i.kind and n.basis = i.basis) n
+      cross join lateral (select 1 from admission.interview_answers x
+        where x.track_id = i.track_id and x.kind = i.kind and x.basis = i.basis and (n.at is null or x.updated_at > n.at) and trim(x.answer) <> ''
+          and exists (select 1 from jsonb_array_elements(i.questions_json) q where left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
+            || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) = x.question_title) limit 1) a
+    where i.track_id = t.id limit 1) z`;
   return new Set(rows.map((r) => r.track_id as number));
 }
 

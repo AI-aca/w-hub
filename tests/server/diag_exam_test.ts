@@ -169,8 +169,9 @@ Deno.test({ name: "⑤ 제출 뒤 다시 들어오기 불가: 같은 세션(불�
   for (const a of ["diagLoad", "diagSave", "diagAudioPlay"]) eq(no(await call({ action: a, session: b.session, bundle_id: P.bundle }), 409, a).code, "submitted");
   // 같은 세션이 제출을 다시 보냄(응답을 못 받은 화면의 재시도) → 오류가 아니라 같은 제출 결과 · 새 답은 쓰지 않음(검수 Rv274 낮음 2)
   const again = ok200(await call({ action: "diagSubmit", session: b.session, answers: { [P.q[1]]: "가상 늦은 답" } }));
-  eq(again, first, "같은 제출 결과");
-  eq(Object.keys(again).sort(), ["ok", "submitted_at"]);
+  eq(first.again, undefined, "처음 제출에는 없음");
+  eq(again, { ...first, again: true }, "같은 제출 결과 · 다시 보낸 것임을 알림");
+  eq(Object.keys(again).sort(), ["again", "ok", "submitted_at"], "점수 · 정답은 없음");
   eq((await sql`select s.answer from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${b.attempt} and i.bank_question_id = ${P.q[1]}`)[0].answer, "가상 처음 답");
   eq(ok200(await call({ action: "diagEnter", code: b.code, name: "가상여섯" }, "10.2.2.2")).reason, "used");
   eq(ok200(await call({ action: "diagStart", code: b.code, name: "가상여섯" }, "10.2.2.2")).reason, "used");

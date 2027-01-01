@@ -26,7 +26,7 @@ export const WORK_KO = { manage: "입시 관리", record: "생기부 진단만" 
 /** 입시 관리까지 하는 줄인지(값이 없으면 = 켬: 작업공간 B·입시 칸이 없는 줄) */
 export const isManage = (r: { work_manage?: boolean } | undefined): boolean => r?.work_manage !== false;
 /** 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생 / 생기부 없음 = 올린 파일도 없음(검수 높음 1). 끝낸 학생 · 최종 결과가 정해진 학생은 할 일이 아니라 뺀다(총괄 결정 12-25).
- *  작업공간 B 는 파일과 상관없이 진단이 없는 학생. 홈 '진단 전 입시 학생'(서버 core/home.ts admission)과 같은 조건 — 홈의 수 = 간 목록의 줄 수 */
+ *  작업공간 B 는 파일과 상관없이 진단이 없는 학생. 홈 '생기부 · 진단할 학생'(서버 core/home.ts admission)과 같은 조건 — 홈의 수 = 간 목록의 줄 수 */
 export const waiting = (r: Row): boolean => { const fo = r.class_group !== undefined; return !r.last && (fo || r.files > 0) && r.track_status === "active" && r.student_status === "active" && !resultDone(r, foTarget(r.target_school), fo); };
 export const noFile = (r: Row): boolean => !r.last && !r.files;
 /** 참고용 학생 줄: 자소서 · 예상질문 · 링크 · 문자를 쓰지 않는다(작업공간 B 는 합격 결과 · 모의면접도) — 칸은 '-', 그 거름 칩에도 세지 않음(홈 할 일도 같음) */

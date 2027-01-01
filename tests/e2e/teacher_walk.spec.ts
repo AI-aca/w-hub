@@ -222,18 +222,18 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
     const p1 = await todo(page, A, "adm_pass");
     expect(p1.n, "원장 홈도 같이 줄어듦").toBe(p0.n - 1);
     done("1c. 결과 안 넣은 학생: 원장 · 센터 하나 선생님 수 = 목록 → 줄 누름 → 최종 합불 → 둘 다 줄어듦", "-", `원장 ${p0.n} · 선생님 ${t0.n} → 선생님 ${t1.n} · 원장 ${p1.n}`);
-    // 1d. 작업공간 B: 진단 전 입시 학생 — 원장 = 센터 하나 선생님(B 는 센터 하나) = 생기부 목록 '진단 전'
+    // 1d. 작업공간 B: 생기부 · 진단할 학생 — 원장 = 센터 하나 선생님(B 는 센터 하나) = 생기부 목록 '진단 전'
     const b0 = await todo(page, B, "admission");
     const bt = await todo(tp, B, "admission");
     expect(bt.n, "B 센터 하나 선생님 = 원장(센터 하나)").toBe(b0.n);
     await tp.goto(`/#/${B}/home`);
     await idle(tp);
     await shot(tp, "05_센터하나_선생님_홈_B");
-    done("1d. B 진단 전 입시 학생: 원장 = 센터 하나 선생님", "-", `${b0.n} = ${bt.n}`);
+    done("1d. B 생기부 · 진단할 학생: 원장 = 센터 하나 선생님", "-", `${b0.n} = ${bt.n}`);
     // 1e(총괄 판단 5 — 원장님께 여쭐 것, 사진만): 센터 하나만 맡은 선생님이 실전특강 › 평가 반 명단에서 둘째 센터 학생(가상학생13, 가1반)을 보는가.
     //   실전특강은 센터로 나누지 않는 짜임 — 고치지 않고 보이는 범위만 남긴다
     await tp.goto(`/#/${A}/class`);
-    await press(side(tp, "평가"));
+    await press(side(tp, "평가 기록 대시보드"));
     await expect(tp.locator("main table").first()).toBeVisible(LOAD);
     await idle(tp);
     const other = await tp.locator("main table tbody tr", { hasText: "가상학생13" }).count();
@@ -454,7 +454,7 @@ test("3 주간 기록 → 평가 학생 상세 항목별 점수 = 손 계산(출
   done("3a. 주간 기록 두 주(셋 × 출결 · 과제 · 태도 지적 · 발표 · 테스트)", "새로 고친 뒤 남음");
 
   // 3b. 평가 › 반 명단 → 학생 상세 [보기] → 항목별 점수 표(과목 가상대수 줄)
-  await press(side(page, "평가"));
+  await press(side(page, "평가 기록 대시보드"));
   await idle(page);
   const out: string[] = [];
   const near = (a: number, b: number) => Math.abs(a - b) <= 0.05 + 1e-9;

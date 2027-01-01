@@ -5,11 +5,13 @@ import { classOther, subjectUsage, termAreas, termUsage } from "../../lib/class_
 import { purgeTerm } from "../../lib/report_trash.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
+import { seenOrMine, sentGone } from "../../lib/class_mine.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, numOpt, str, strIn } from "../../lib/util.ts";
-import { type Change, diffs, logChanges, pickedTerm } from "../../lib/class_change.ts";
+import { type Change, changeLogReady, diffs, logChanges, pickedTerm } from "../../lib/class_change.ts";
 import { ready0060, splitOn } from "../../lib/class_sci.ts";
 import { noActiveStudents, noSciStudents, SETUP_FIELDS, type SetupKind, setupSnap } from "../../lib/class_tt.ts";
 import logActions from "./log.ts";
@@ -102,7 +104,7 @@ export default [
     name: "classSetup", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const kind = str(body.kind, 10);
-      const id = numOpt(body.id, "항목");
+      let id = numOpt(body.id, "항목");
       const remove = body.remove === true;
       const name = strIn(body.name, kind === "class" || kind === "subject" ? 30 : 60, "이름은"); // DB 칸 한도와 같게(과목 · 반 30자 — setupCell 도 같음)
       const sort = body.sort == null || body.sort === "" ? 0 : numMsg(body.sort, "순서가 올바르지 않습니다.", -1000000);
@@ -111,7 +113,17 @@ export default [
       if (!remove && !name) fail("이름을 입력하세요.");
       // 바뀐 내역(0020): 고치기 전 사진(이 작업공간 것인지는 아래 각 갈래가 확인 — 아니면 fail 로 끝나 기록도 남지 않음)
       const sk = (["course", "term", "subject", "class"].includes(kind) ? kind : "course") as SetupKind;
-      const was = id ? await setupSnap(tx, sk, id) : null;
+      let was = id ? await setupSnap(tx, sk, id) : null;
+      // 더하기의 답만 잃고 다시(항목 128): 같은 열쇠면 앞서 만든 것이 있다고 답하고, 이름 · 날짜를 고쳐 다시 보냈으면 앞서 만든 그 항목을 고친다(둘이 되지 않게). 그사이 누가 고쳤으면 409
+      const rs = id || remove ? null : await resendOf(tx, ws, `classSetup.${sk}`, body.client_key, me.email, body.was_keys);
+      const lastLog = async (ref: number) => !(await changeLogReady(tx)) ? 1 : Number((await tx`select max(id) as n from class.change_log where workspace_id = ${ws} and target = ${sk} and ref_id = ${ref}`)[0]?.n ?? 1);
+      const sent = rs?.had ? await setupSnap(tx, sk, Number(rs.had)) : null;
+      sentGone(rs, sent); // 지운 것을 되살리지 않음
+      if (rs && sent && (sk === "course" || Number(sent.course_id) === Number(body.course_id))) {
+        if (!rs.fix) return { ...(await meta(tx, ws, me.email)), again: true };
+        sameAsSent(await lastLog(Number(rs.had)), rs);
+        id = Number(rs.had); was = sent;
+      }
       let home: { term: number; from: string | null; to: string | null } | null = null; // 고른 학기에 적은 반 담임
       let made = 0;
       try {
@@ -202,6 +214,7 @@ export default [
           ? diffs({ course_id: course, target: sk, kind: "edit", ref_id: ref, label: String(was.name ?? "") }, { split_sci: false, ...was }, { split_sci: false, ...now }, SETUP_FIELDS[sk])
           : [{ course_id: course, target: sk, kind: "add", field: "", ref_id: ref, before: null, after: now, label: String(now?.name ?? "") } as Change]);
         if (home && home.from !== home.to) await logChanges(tx, ws, me.email, [await homeChange(tx, course, ref, String(now?.name ?? ""), home)]);
+        await rs?.keep(ref, await lastLog(ref));
       }
       return await meta(tx, ws, me.email);
     },
@@ -223,17 +236,22 @@ export default [
     name: "classOrder", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const cid = await courseOf(tx, ws, body.course_id);
-      const ids = Array.isArray(body.ids) ? body.ids.map((x) => numIn(x, "반")) : [];
+      const ids = Array.isArray(body.ids) ? body.ids.map((x) => numIn(x, "반")) : [], from = Array.isArray(body.from) ? body.from.map(Number).join() : null; // from = 화면이 보던 순서
+      const rs = await resendOf(tx, ws, "classOrder", body.client_key, me.email, body.was_keys);
       // 반 줄을 id 순서로 먼저 잠근다: 두 창이 서로 반대 순서로 보내도 교착(40P01 → 500) 없이 차례로.
       // for no key update: 순서(sort)만 바꾸므로 열쇠를 바꾸지 않는 잠금이면 충분하다. for update 는 칸·성적 줄을 넣을 때의
       // 외래 키 잠금(KEY SHARE)과도 부딪혀, 칸을 반 번호 거꾸로 넣는 회차 저장(sessionSave)과 교착이 났다(검수 PR #96 높음-1).
       const have = (await tx`select id::int as id from class.classes where course_id = ${cid} order by id for no key update`).map((r) => r.id as number);
-      if (ids.length !== have.length || new Set(ids).size !== ids.length || !ids.every((x) => have.includes(x))) fail("이 과정의 반 전부를 한 번씩 보내야 합니다.");
+      if (!ids.length || new Set(ids).size !== ids.length) fail("이 과정의 반 전부를 한 번씩 보내야 합니다.");
+      // 화면을 연 뒤에 다른 분이 반을 더하거나 지운 것 — 화면이 목록을 다시 받는다(409)
+      if (ids.length !== have.length || !ids.every((x) => have.includes(x))) fail("그사이 반이 늘거나 줄어 순서를 바꾸지 않았습니다. 반 목록을 확인한 뒤 다시 눌러 주세요.", 409, "conflict");
       const old = (await tx`select id::int as id from class.classes where course_id = ${cid} order by sort, id`).map((r) => r.id as number);
+      const same = seenOrMine(rs, old.join(), ids.join(), from, "그사이 반 순서가 바뀌어 저장하지 않았습니다. 지금 순서를 확인한 뒤 다시 눌러 주세요.");
       for (const [i, x] of ids.entries()) await tx`update class.classes set sort = ${i + 1} where id = ${x}`;
-      if (old.join() !== ids.join()) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "class", kind: "order", field: "sort", before: old, after: ids }]);
+      await rs.keep(ids.join());
+      if (!same) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "class", kind: "order", field: "sort", before: old, after: ids }]);
       await log(tx, me.email, "반 순서 바꿈", { course_id: cid, ids }, ws, "class");
-      return await meta(tx, ws, me.email);
+      return { ...(await meta(tx, ws, me.email)), ...(same ? { again: true } : {}) };
     },
   }),
 

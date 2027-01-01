@@ -4,23 +4,39 @@
 // 원본과 다른 점(53번 15-6): 입력자 = 로그인 계정(D-02), 학생 = 명부(D-03), 붙여넣기는 하나라도 틀리거나 남이 바꾼 칸이 있으면 아무것도 안 넣음(4-B 검수 A·B).
 // 잠금 순서: 시험 줄 → 응시 줄(번호 순) → 변경 번호(lib/naesin_rows.ts).
 import { log } from "../../lib/audit.ts";
+import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { chars, fail, Fail, str } from "../../lib/util.ts";
 import { naesinExamOf } from "../../lib/naesin_scope.ts";
-import { applyCell } from "../../lib/naesin_cell.ts";
+import { applyCell, fixRow } from "../../lib/naesin_cell.ts";
+import { resendOf } from "../../lib/resend.ts";
+import { wasIn } from "../../lib/mock_setcell.ts";
 import {
-  bump, cleanValue, cmpVal, type Field, FIELD_KO, gradeOf, isField, labelIn, lockRow, logRow, type NRow, PASTE_FIELDS, rowCmp, rowsOf, sameRow, schoolOf, studentOf, tagsOf, TEXT_MAX,
+  bump, cleanValue, cmpVal, type Field, FIELD_KO, gradeOf, isField, labelIn, lockRow, logRow, type NRow, otherGrade, PASTE_FIELDS, rowCmp, rowsOf, sameRow, schoolOf, studentOf, tagsOf, TEXT_MAX,
 } from "../../lib/naesin_rows.ts";
 
 const AREA = "scores_naesin";
+/** 다시 보내기 기록에 '만들지 않고 이미 있던 줄을 알려 준 것'으로 남기는 판. 그 줄은 다른 분의 것일 수 있어, 고쳐 다시 보내도 그 줄을 고치지 않는다 */
+const NOT_MINE = -1;
 /** 한 번에 붙여넣을 수 있는 칸 수(모의고사와 같음). 넘으면 말없이 자르지 않고 아무것도 넣지 않는다 */
 export const MAX_PASTE = 5000;
+/** 줄에 삭제 표시([바뀐 내역]에서 되살린다) */
+async function dropRow(tx: Tx, examId: number, id: number, by: string): Promise<void> {
+  await tx`update assess.attempts set deleted_at = now(), deleted_by = ${by}, ver = ver + 1, updated_at = now(), updated_by = ${by} where id = ${id}`;
+  await logRow(tx, examId, id, "delete", "", { deleted: false }, { deleted: true }, by);
+}
 /** 화면이 보낸 값의 비교 글자(학교·학생·학년은 그대로, 나머지는 저장할 모양으로 정리한 뒤) */
 const wantCmp = (f: Field, v: unknown) => (f === "school_id" || f === "student_id" || f === "grade_at" ? cmpVal(f, v == null ? "" : String(v).trim()) : cmpVal(f, cleanValue(f, v)));
+
+/** 지금 값(now)이 이 화면이 앞서 보냈지만 답을 잃은 값(was) 가운데 하나인가 — 그러면 다른 분이 바꾼 것이 아니다(답만 끊긴 뒤 고친 표를 다시 붙임) */
+const mineWas = (f: Field, was: unknown, now: string): boolean => wasIn(was).some((w) => { try { return cmpVal(f, cleanValue(f, w)) === now; } catch { return false; } });
 
 export default [
   defineAction({
     // 새 줄: 학교·학년·학생(명부)이 다 있어야 만든다(원본 resultAdd). 같은 학생·학교·학년·상세 과목 줄이 있으면 만들지 않고 그 줄을 돌려준다(B-54 합치기).
+    //   ask_grade(새 화면만 보냄) = 같은 학생이 그 시험에 다른 학년으로 이미 있으면 만들지 않고 그 줄을 other 로 돌려준다 — 화면이 [그 줄 고치기][따로 넣기][취소]를 묻고, 따로 넣기면 ask_grade 없이 다시 보낸다(막지는 않음).
+    // 답만 잃은 뒤(lib/resend.ts): 그대로 다시 보내면 앞서 들어간 줄을(again), 고쳐 보내면 그 줄을 고쳐 돌려준다 — 학년 · 학교 · 학생을 고치면 앞 줄이 남아 응시가 둘로 세어졌다.
+    //   고친 값의 줄이 이미 있으면 앞서 들어간 내 줄은 삭제 표시하고(변경 기록에서 되살림) 그 줄로 합치기를 묻게 한다.
     name: "naesinRowAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me, access }) => {
       const e = await naesinExamOf(tx, ws, access!, b.id, true);
@@ -32,14 +48,31 @@ export default [
         achievement: String(cleanValue("achievement", b.achievement)), rank_grade: String(cleanValue("rank_grade", b.rank_grade)),
         teacher_name: String(cleanValue("teacher_name", b.teacher_name)), memo: String(cleanValue("memo", b.memo)),
       };
-      const ex = await sameRow(tx, e.id, { school_id: sc.id, grade_at: g, detail_subject: v.detail_subject, student_id: s.id });
-      if (ex) return { ok: true, exists: true, row: ex, rev: e.rev, same: await tagsOf(tx, e.id) };
+      const rs = await resendOf(tx, ws, "naesinRowAdd", b.client_key, me.email, b.was_keys);
+      const [had] = rs.had && !(rs.fix && rs.ver === NOT_MINE) ? await rowsOf(tx, e.id, { ids: [Number(rs.had)] }) : [];
+      const mine = had?.deleted ? undefined : had; // 그사이 지워졌으면 새로 만든다
+      if (mine && !rs.fix) return { ok: true, [rs.ver === NOT_MINE ? "exists" : "again"]: true, row: mine, same: await tagsOf(tx, e.id) };
+      if (mine && mine.ver !== rs.ver) fail("앞서 보낸 줄이 이미 들어갔고, 그 뒤에 다른 곳에서 바뀌었습니다. 표에서 그 줄을 확인해 고치고, 이 새 줄은 삭제해 주세요.", 409, "conflict");
+      const ex = await sameRow(tx, e.id, { school_id: sc.id, grade_at: g, detail_subject: v.detail_subject, student_id: s.id }, mine?.id);
+      if (ex) {
+        if (mine) await dropRow(tx, e.id, mine.id, me.email);
+        await rs.keep(ex.id, NOT_MINE);
+        return { ok: true, exists: true, row: ex, rev: mine ? await bump(tx, e.id, me.email) : e.rev, gone: mine?.id, same: await tagsOf(tx, e.id) };
+      }
+      const other = b.ask_grade === true ? await otherGrade(tx, e.id, { grade_at: g, detail_subject: v.detail_subject, student_id: s.id }, mine?.id) : null; // 앞서 들어간 내 줄(mine)의 학년을 고치는 것은 묻지 않는다
+      if (other) return { ok: true, other, rev: e.rev, same: await tagsOf(tx, e.id) };
+      if (mine) {
+        const row = await fixRow(tx, e, mine, { school: sc, grade_at: g, student: s, v }, me.email);
+        await rs.keep(row.id, row.ver);
+        return { ok: true, row, rev: await bump(tx, e.id, me.email), same: await tagsOf(tx, e.id) };
+      }
       const [n] = await tx`insert into assess.attempts ${tx({
         assessment_id: e.id, center_id: e.center_id, student_id: s.id, school_id: sc.id, school_name_at: sc.name, grade_at: g, ...v, created_by: me.email, updated_by: me.email,
       } as unknown as Record<string, string>)} returning id::int as id`;
       await logRow(tx, e.id, n.id, "add", "", { deleted: true }, { deleted: false }, me.email);
-      const rev = await bump(tx, e.id, me.email);
-      return { ok: true, row: (await rowsOf(tx, e.id, { ids: [n.id] }))[0], rev, same: await tagsOf(tx, e.id) };
+      const rev = await bump(tx, e.id, me.email), row = (await rowsOf(tx, e.id, { ids: [n.id] }))[0];
+      await rs.keep(row.id, row.ver);
+      return { ok: true, row, rev, same: await tagsOf(tx, e.id) };
     },
   }),
 
@@ -63,7 +96,7 @@ export default [
   }),
 
   defineAction({
-    // 붙여넣기(엑셀에서 여러 칸): 있는 줄의 점수·상태·상세 과목·성취도·등급·담당자·비고만. 칸마다 화면이 보던 값(from)을 같이 받는다.
+    // 붙여넣기(엑셀에서 여러 칸): 있는 줄의 점수·상태·상세 과목·성취도·등급·담당자·비고만. 칸마다 화면이 보던 값(from)과 답을 잃은 앞 값들(was)을 같이 받는다.
     //   아무것도 넣지 않고 목록을 알리는 경우: 틀린 칸 · 그사이 다른 분이 바꾼 칸 · 삭제된 줄 · 5,000칸 초과. 줄을 모두 잠그고(번호 순) 한 번에 읽고 쓴다.
     name: "naesinPaste", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me, access }) => {
@@ -95,7 +128,7 @@ export default [
         }
         const now = rowCmp(r, f);
         if (cmpVal(f, v) === now) continue;
-        if (cmpVal(f, x.from == null || (f === "score" && String(x.from).trim() === "") ? null : x.from) !== now) { clash.push([r, ` ${FIELD_KO[f]}(지금 ${now || "빈칸"})`]); continue; }
+        if (cmpVal(f, x.from == null || (f === "score" && String(x.from).trim() === "") ? null : x.from) !== now && !mineWas(f, x.was, now)) { clash.push([r, ` ${FIELD_KO[f]}(지금 ${now || "빈칸"})`]); continue; }
         todo.push({ r, f, before: f === "status" ? (r.status || "정상") : r[f], v });
       }
       const tags = bad.length || long.length || clash.length ? await tagsOf(tx, e.id) : {}; // 이름의 구별 글은 틀렸을 때만 만든다
@@ -140,8 +173,7 @@ export default [
       const e = await naesinExamOf(tx, ws, access!, b.id, true);
       const r = await lockRow(tx, e.id, b.attempt_id);
       if (r.deleted) return { ok: true };
-      await tx`update assess.attempts set deleted_at = now(), deleted_by = ${me.email}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${r.id}`;
-      await logRow(tx, e.id, r.id, "delete", "", { deleted: false }, { deleted: true }, me.email);
+      await dropRow(tx, e.id, r.id, me.email);
       return { ok: true, rev: await bump(tx, e.id, me.email), same: await tagsOf(tx, e.id) };
     },
   }),

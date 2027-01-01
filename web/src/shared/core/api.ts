@@ -66,10 +66,10 @@ export function api<T = Record<string, unknown>>(action: string, body: Record<st
 async function send<T>(action: string, body: Record<string, unknown>, key: string): Promise<T> {
   // 그만두기([그만두기], net.ts) 또는 60초 시간 넘김으로 끊는다
   const stop = new AbortController();
-  const net = begin(() => stop.abort(), action, false, key);
+  const net = begin(() => stop.abort(), action, false, key), at = performance.now();
   try {
     const r = await call<T>(action, body, stop);
-    done(net, notSaved(r as Record<string, unknown>));
+    done(net, notSaved(r as Record<string, unknown>), lookedUp(r as Record<string, unknown>), { id: key, at });
     return r;
   } catch (e) {
     fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "", e instanceof ApiError ? e.status : 0, e instanceof ApiError && e.sent);
@@ -77,6 +77,8 @@ async function send<T>(action: string, body: Record<string, unknown>, key: strin
   }
 }
 
+/** 앞서 답을 못 받은 저장이 어떻게 됐는지까지 아는 답인가: 저장했거나, 앞 것을 찾아본 뒤 같은 학생인지 되물음(학생 등록의 same — 서버는 앞 열쇠를 먼저 찾는다) */
+const lookedUp = (d: Record<string, unknown> | null | undefined): boolean => !notSaved(d) || Array.isArray(d?.results) && d.results.length > 0 && d.results.every((x: { result?: string }) => x.result === "same");
 /** 200 이지만 "저장하지 않음"인 답(#161 확인 검수 N2) — 여기 한 곳에서 판정한다. 서버 동작 전부의 return 칸에서 뽑음(2026-12-15):
  *  · conflict(참 또는 내용) — 그사이 다른 분이 고쳐 저장하지 않음(33곳 + 자소서 저장의 ok:false·conflict 2곳)
  *  · ok: false(오류 글 없이) — 받지 않음(로그인 대기·막힘, 자소서 제출 조건)

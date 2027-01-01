@@ -122,7 +122,7 @@ Deno.test({ name: "한도를 넘긴 글은 자르지 않고 거절 · 날짜로 
   // 자소서 첨삭 메모 2,000 · 잠금 메모 300: 자르지 않고 거절
   const an0 = { track_id: K.A, school: SCH, label: Q1, quote: "탐구를", occurrence: 0, color: "green" };
   refused("A", "자소서 첨삭 메모", "2,001자", await A("admAnnotSave", { ...an0, memo: "사".repeat(2001) }), 400, "메모는 2,000자까지입니다(지금 2,001자). 줄여서 다시 저장해 주세요.");
-  refused("A", "자소서 잠금 메모", "301자", await A("admEssayLock", { track_id: K.A, lock: true, note: "아".repeat(301) }), 400, "잠금 메모는 300자까지입니다(지금 301자). 줄여서 다시 저장해 주세요.");
+  refused("A", "자소서 잠금 메모", "301자", await A("admEssayLock", { track_id: K.A, lock: true, note: "아".repeat(301) }), 400, "학생에게 보일 메모는 300자까지입니다(지금 301자). 줄여서 다시 저장해 주세요.");
   const n = ok200(await A("admAnnotSave", { ...an0, memo: "사".repeat(2000) }));
   eq((await sql`select length(memo)::int as n from admission.annotations where id = ${n.id}`)[0].n, 2000);
   // 모의면접 학교별 실제 면접일: 날짜인지 보지 않음(40자 안의 글이면 저장)

@@ -8,7 +8,7 @@ import { db, type Tx } from "./db.ts";
 import { log } from "./audit.ts";
 import { errLog } from "./errlog.ts";
 import { Fail, fail, numMsg, sha256, strIn } from "./util.ts";
-import { cleanUnit, countBy, diffRank, type CodeKind, type Question, reportView } from "./paper_calc.ts";
+import { cleanUnit, countBy, diffRank, type CodeKind, publicContent, type Question, reportView } from "./paper_calc.ts";
 import { type HonorListRow, honorListOrder, honorListScore, round2 } from "./naesin_calc.ts";
 import { josa } from "./josa.ts";
 import { detailOf, type QuestionRow } from "./homepage_detail.ts";
@@ -136,7 +136,7 @@ export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPa
   const grade = `${a.school.level}${a.paper.grade}`, semester = `${e.sem}학기`, exam_name = `${e.period}고사`;
   const title = `${a.school.name} ${grade} ${e.year}학년도 ${semester} ${exam_name} ${e.subject} 기출 분석`;
   const rv = reportView(qs, a.layout, a.school.level, e.year, a.paper.grade, a.codes);
-  const comment = String(a.paper.comment ?? "").trim();
+  const comment = publicContent(String(a.paper.comment ?? "")); // '[메모]' 줄부터는 내부 글 — 세부 내용과 같은 규칙(총괄 결정 01-01). 남는 글이 없으면 아래 기본 글
   const units = new Map<string, number>();
   for (const [u, c] of countBy(qs, "unit")) if (u !== "(미입력)") { const k = cleanUnit(u); units.set(k, (units.get(k) ?? 0) + c); }
   const body = {

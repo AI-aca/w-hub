@@ -4,6 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError, token } from "../../shared/core/api";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { CODE_KINDS, type CodeKind, KIND_LABEL } from "../../shared/core/paper_calc";
 import { card } from "../../shared/ui/card";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
@@ -138,14 +139,23 @@ async function moveSubject(app: App, list: Subject[], idx: number, dir: "up" | "
   });
 }
 
+/** 새 과목의 다시 보내기 열쇠(shared/core/resend.ts): 답만 잃은 뒤 이름을 고쳐 다시 넣으면 앞서 만든 과목을 고친다(잘못 적은 과목이 남지 않게).
+ *  이 칸은 창이 아니라 늘 떠 있으므로, 센터를 바꾸거나 답을 못 받은 과목이 목록에 보이면(들어간 것이 확인됨 — 그 뒤는 하나 더 넣는 것) 새로 시작한다 */
+const KEYS = sendKeys();
+let ADD = { at: "", lost: [] as string[], keys: lostKeys(KEYS) };
 async function addSubject(app: App): Promise<void> {
   const name = SG.newName.trim(), layout = SG.newLayout, at = here(app), subs = subjectsOf(at.center);
   if (SG.adding) return; // 같은 과목을 두 번 만들지 않게(두 번 누름)
   if (!name) { toast("과목 이름을 입력하세요.", "bad"); return; }
   SG.adding = true;
+  const spot = `${at.ws}|${at.center}`, p = { spot, name, layout };
+  if (ADD.at !== spot || subs.some((s) => ADD.lost.includes(s.name))) ADD = { at: spot, lost: [], keys: lostKeys(KEYS) };
+  const mine = ADD;
   await run(app, async () => {
     const sort = (subs.length + 1) * 10;
-    const r = await api<{ subjects: Subject[] }>("naesinSubjectSave", { ws: at.ws, center_id: at.center, name, layout, sort, active: true });
+    const r = await api<{ subjects: Subject[] }>("naesinSubjectSave", { ws: at.ws, center_id: at.center, name, layout, sort, active: true, ...mine.keys.of(p) })
+      .catch((e) => { mine.keys.lost(p, refused(e)); if (!refused(e)) mine.lost.push(name); throw e; });
+    mine.keys.done(p); mine.lost = [];
     putSubjects(r.subjects, at);
     let copied = "";
     const from = subs.find((x) => x.layout === layout && x.name !== name && (A.codes ?? []).some((c) => c.subject === x.name));

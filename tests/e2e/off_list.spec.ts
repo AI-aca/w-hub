@@ -119,7 +119,7 @@ for (const [ws, nm] of WS) test(`기출 엑셀 올리기(작업공간 ${nm}): �
   await load(page, `/#/${ws}/naesin/qinput`);
   await pick(page, ws);
   await expect(page.getByRole("table", { name: "문항 입력 표" })).toBeVisible();
-  const box = page.getByRole("dialog", { name: "엑셀로 올리기" }), odd = page.getByTestId("up-odd");
+  const box = page.getByRole("dialog", { name: "엑셀로 넣기" }), odd = page.getByTestId("up-odd");
   const up = async (diffs: string[]) => {
     const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".head").getByRole("button", { name: "엑셀로 넣기" }).click()]);
     await fc.setFiles({ name: "가상문항.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(xlsxBytes([{ name: "문항", rows: [["학교", "학기", "중간/기말", "학년", "번호", "형태", "유형", "단원", "난이도", "문항 내용"], ...diffs.map((x, i) => [SCH, `${YEAR}학년도 1학기`, "중간", "2", String(i + 1), "객관식", "", "", x, `가상 올림 ${i + 1}`])] }])) });

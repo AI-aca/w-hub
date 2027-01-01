@@ -121,7 +121,7 @@ test("이어서 하기 › 실전특강 · 모의고사: 진도 · 조치 · 시
   const al = ((await api(request, "alertsTerm", { term_id: S.term })).alerts as J[]).find((x) => x.student_id === S.ids[0])!; // 화면의 [조치 기록 쓰기]와 같게 그 경보에
   await api(request, "followupSave", { term_id: S.term, student_id: S.ids[0], subject_id: al.subject_id, staff_id: null, on_date: TODAY, kind: "보충수업", body: "가상 보충 40분", alert_key: al.id });
   await press(page, "조치 기록", "2_홈_조치기록");
-  await expect(h1(page)).toHaveText("평가");
+  await expect(h1(page)).toHaveText("평가 기록 대시보드");
   await expect(tab(page, "관리 대상")).toHaveAttribute("aria-selected", "true");
   await expect(body(page).filter({ hasText: "가상 보충 40분" }).first()).toContainText("가상학생11");
   await shots(page, "2_누른화면_관리대상");
@@ -142,7 +142,7 @@ test("이어서 하기 › 실전특강 · 모의고사: 진도 · 조치 · 시
     ["class", "휴강 저장", { session_id: S.ses, on_date: S.sesDay }, "시간표", "날짜별 수업"],
     ["class", "주차 일괄 생성", {}, "시간표", "날짜별 수업"],
     ["scores_weekly", "리포트 총평 저장", { k: 1 }, "학생 리포트", "리포트"],
-    ["scores_weekly", "지망 학교 저장", {}, "평가", "반별 성적"],
+    ["scores_weekly", "지망 학교 저장", {}, "평가 기록 대시보드", "반별 성적"],
   ] as [string, string, J, string, string][]) {
     only(area, act, { [area === "class" ? "term_id" : "term"]: S.term, ...d });
     await press(page, SHOWN[act] ?? act);
