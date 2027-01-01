@@ -395,8 +395,12 @@ Deno.test({ name: "새 학기: 과학 반 예정 · 인원 · 미리 보기 · �
   const v = await view(), row = (x: string) => v.rows.find((r: J) => r.student.id === x), cnt = (k: number) => { const c = v.target.classes.find((x: J) => x.id === k); return [c.count, c.sci_count]; };
   eq([v.target.split_sci, row(p).next_class, row(p).next_sci_class, row(q).now_sci_class, row(q).next_sci_class], [true, I.W1, I.W2, I.W4, null]);
   eq([cnt(I.W1), cnt(I.W2)], [[3, 2], [1, 2]], "4번 → W2 · 5번 W1 · p 수학 W1 과학 W2 · q W1");
-  const pv = (await O("nextPreview", { next_term_id: I.t2 })).changes, ch = (x: string) => { const c = pv.find((y: J) => y.student_id === x); return [c.action, c.from_class, c.to_class, c.from_sci, c.to_sci]; };
+  const P0 = await O("nextPreview", { next_term_id: I.t2, term_id: w.terms[0] }), pv = P0.changes, ch = (x: string) => { const c = pv.find((y: J) => y.student_id === x); return [c.action, c.from_class, c.to_class, c.from_sci, c.to_sci]; };
   eq([ch(p), ch(q), ch(w.students[5])], [["반 바꿈", I.W1, I.W1, null, I.W2], ["반 바꿈", I.W1, I.W1, I.W4, null], ["그대로", I.W1, I.W1, null, null]]);
+  // 예정이 없는 학생: 과학 반이 수학 반과 다른 학생에게만 과학 반을 함께 줌
+  const un = P0.unplanned.find((y: J) => y.student_id === g); eq([un.what, un.class_id, un.sci_class_id], ["drop", gone, gsci]);
+  const E = new Map((await sql`select student_id::text as sid, class_id::int as c, sci_class_id::int as s from class.enrollments where course_id = ${I.P}`).map((e) => [e.sid as string, e]));
+  ok(P0.unplanned.length > 1); for (const y of P0.unplanned as J[]) { const e = E.get(y.student_id)!; eq(["sci_class_id" in y, y.sci_class_id ?? null], e.s != null && e.s !== e.c ? [true, e.s] : [false, null], y.name); }
   const r = await O("nextApply", { next_term_id: I.t2 }); eq([r.moved, r.same, r.skipped], [3, 1, []]);
   eq([(await enr(p)).sci, (await enr(q)).sci], [I.W2, null]);
   eq([await sciRows(p), (await sciRows(q)).at(-1)], [[[day(-1), null, I.W2, "새학기"]], [day(-1), I.W4, null, "새학기"]]);

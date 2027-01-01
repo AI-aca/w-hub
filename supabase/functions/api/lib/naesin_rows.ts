@@ -34,23 +34,26 @@ export interface NRow {
   id: number; school_id: number; school_name: string; level: string; grade_at: string; student_id: string | null; name: string; name_no: number;
   detail_subject: string; score: number | null; status: string; achievement: string; rank_grade: string; teacher_name: string; memo: string;
   ver: number; updated_at: string; updated_by: string; by_name: string; source: string; deleted: boolean;
+  /** 명단에서 뺀 학생의 줄(그럴 때만 있음) — '점수 안 넣은 줄만' 보기에서 뺀다(lib/naesin_blank.ts 와 같은 셈) */
+  off?: true;
 }
 
 /** 줄 읽기: 시험 하나 전부(삭제 안 된 줄) · 번호 목록 · 어느 시각 이후 바뀐 줄(삭제 포함). 이름은 명부 학생 이름, 명부 밖 보존용 줄은 옛 이름 글자 */
 export async function rowsOf(tx: Tx, examId: number, opt: { ids?: number[]; since?: string } = {}): Promise<NRow[]> {
   const ids = opt.ids ?? null, since = opt.since ?? null;
-  return await tx`
+  const rows = await tx`
     select a.id::int as id, a.school_id::int as school_id, coalesce(sc.name, a.school_name_at) as school_name, coalesce(sc.level, left(a.grade_at, 1)) as level, a.grade_at,
            a.student_id::text as student_id, coalesce(s.name, a.taker_name) as name, coalesce(s.name_no, a.taker_no)::int as name_no,
            a.detail_subject, a.score::float8 as score, a.status, a.achievement, a.rank_grade, a.teacher_name, a.memo, a.ver,
-           a.updated_at, a.updated_by, coalesce(u.name, '') as by_name, a.source, a.deleted_at is not null as deleted
+           a.updated_at, a.updated_by, coalesce(u.name, '') as by_name, a.source, a.deleted_at is not null as deleted, coalesce(s.status, 'active') <> 'active' as off
     from assess.attempts a left join org.schools sc on sc.id = a.school_id left join people.students s on s.id = a.student_id
          left join core.users u on u.email = a.updated_by
     where a.assessment_id = ${examId} and a.kind = 'naesin'
       and (${ids === null} or a.id = any(${ids ?? []}::bigint[]))
       and (${since !== null} or ${ids !== null} or a.deleted_at is null)
       and (${since === null} or a.updated_at > nullif(${since ?? ""}::text, '')::timestamptz - interval '30 seconds')
-    order by sc.sort, school_name, a.grade_at, name, name_no, a.id` as unknown as NRow[];
+    order by sc.sort, school_name, a.grade_at, name, name_no, a.id`;
+  return rows.map(({ off, ...r }) => (off ? { ...r, off } : r)) as unknown as NRow[];
 }
 
 /** 이 시험에 보이는 학생(삭제 안 된 줄의 명부 학생)의 같은 이름 구별 글(학생 번호 → 글, lib/same_name.ts). 화면에는 same 으로 준다 —
@@ -149,6 +152,12 @@ export async function studentOf(tx: Tx, ws: string, centerIds: number[] | null, 
   return { id: s.id, label: s.name + (s.name_no ? String(s.name_no) : "") };
 }
 
+/** 같은 시험에 같은 학생이 다른 학년으로 들어간 줄(삭제 표시 줄 제외 · 상세 과목이 같은 줄 먼저). except = 지금 고치는 줄 */
+export async function otherGrade(tx: Tx, examId: number, k: { grade_at: string; detail_subject: string; student_id: string }, except = 0): Promise<NRow | null> {
+  const [r] = await tx`select id::int as id from assess.attempts where assessment_id = ${examId} and kind = 'naesin' and deleted_at is null and id <> ${except}
+                       and student_id = ${k.student_id}::uuid and grade_at <> ${k.grade_at} order by detail_subject <> ${k.detail_subject}, id limit 1`;
+  return r ? (await rowsOf(tx, examId, { ids: [r.id as number] }))[0] : null;
+}
 /** 같은 시험에 같은 학생·학교·학년·상세 과목 줄이 이미 있는지(원본 유일 키, 삭제 표시 줄 제외). except = 지금 고치는 줄 */
 export async function sameRow(tx: Tx, examId: number, k: { school_id: number; grade_at: string; detail_subject: string; student_id: string | null }, except = 0): Promise<NRow | null> {
   if (!k.student_id) return null;
