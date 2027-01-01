@@ -53,6 +53,7 @@ for (const ws of Object.keys(WS) as Ws[]) {
     { name: "학생이 든 칸을 펼쳐 둔 사이 다른 분이 다른 학생으로 바꿈 → 빈 칸을 골라도 지우지 않음", was: "가상펼라", them: "가상펼나", kind: "학생", v: "", left: ["가상펼나", 1] },
     { name: "차수를 펼쳐 둔 사이 다른 분이 학생을 바꿈 → 바뀐 학생의 차수를 바꾸지 않음", was: "가상펼라", them: "가상펼나", kind: "차수", v: "2", left: ["가상펼나", 1] },
     { name: "펼쳐 둔 사이 다른 분이 바꾸지 않음 → 고른 학생이 그대로 저장됨", was: "가상펼라", them: "", kind: "학생", v: "가상펼다", left: ["가상펼다", 1] },
+    { name: "앞 칸을 고른 뒤 곧바로 다음 칸을 마우스로 펼침 → 앞 칸을 떠나도 펼칠 때 본 것이 남아, 다른 분의 학생을 덮지 않음", was: "", them: "가상펼나", kind: "학생", v: "가상펼다", left: ["가상펼나", 1], mouse: true },
   ] as const;
   for (const [i, c] of CASES.entries())
     test(`${W.name} 모의면접 일정 — ${c.name}`, async ({ page }) => {
@@ -60,8 +61,8 @@ for (const ws of Object.keys(WS) as Ws[]) {
       await openAs(page, OWNER, `/#/${ws}/interview/mock${W.q}`, 60_000);
       const at = (t: string, who: string, k: string) => page.getByLabel(new RegExp(`${t} ${who} ${k}$`)), cell = at("09:30", I2, c.kind);
       const h = await hold(page, "admMockGet");
-      await at("09:00", I1, "학생").selectOption(sid(ws, "가상펼가")); await h.seen; // 앞 칸은 저장됐고, 새 일정은 아직 오지 않음
-      await expect(cell).toBeEnabled(); await cell.focus(); await cell.dispatchEvent("mousedown");
+      const mouse = "mouse" in c; if (mouse) await at("09:00", I1, "학생").click(); await at("09:00", I1, "학생").selectOption(sid(ws, "가상펼가")); await h.seen; // 앞 칸은 저장됐고, 새 일정은 아직 오지 않음
+      await expect(cell).toBeEnabled(); if (mouse) await cell.click(); else { await cell.focus(); await cell.dispatchEvent("mousedown"); }
       if (c.them) await put(c.them);
       h.free(); await expect(at("09:00", I1, "차수"), "새 일정이 옴").toBeVisible(); await expect(at("09:30", I2, "학생")).toHaveValue(sid(ws, c.them || "가상펼라"));
       await shot(page, `${ws}_일정${i + 1}_1_펼친채`);
@@ -77,17 +78,18 @@ for (const ws of Object.keys(WS) as Ws[]) {
   const list = async (page: Page) => { await db`update admission.profiles set result_1st = '', result_2nd = '', result_final = ''`; await openAs(page, OWNER, `/#/${ws}/apply`, 60_000); if (ws === "weiz") await expect(page.getByRole("tab", { name: "과학고" })).toHaveAttribute("aria-selected", "true"); };
   const pass = (page: Page, n: Kid, k: string) => page.getByLabel(`${n} ${k}`, { exact: true });
 
-  test(`${W.name} 지원 결과 — 다른 화면에서 돌아와 펼쳐 둔 사이 다른 분이 넣은 최종 결과가 보임 → 덮지 않고 알림`, async ({ page }) => {
+  for (const mouse of [false, true]) test(`${W.name} 지원 결과 — 다른 화면에서 돌아와 ${mouse ? "앞 칸을 고르고 곧바로 마우스로 " : ""}펼쳐 둔 사이 다른 분이 넣은 최종 결과가 보임 → 덮지 않고 알림`, async ({ page }) => {
     await list(page);
     const one = sent(page, "admPassSave"); await pass(page, "가상펼가", W.last).selectOption("합"); await one;
     await page.evaluate((h) => { location.hash = h; }, `#/${ws}/home`); await expect(page.locator(".adm-list")).toHaveCount(0);
     const h = await hold(page, "admList"), cell = pass(page, "가상펼나", W.last);
     await page.evaluate((u) => { location.hash = u; }, `#/${ws}/apply`); await h.seen;
-    await cell.focus(); await cell.dispatchEvent("mousedown");
+    if (mouse) { const two = sent(page, "admPassSave"); await pass(page, "가상펼라", W.last).click(); await pass(page, "가상펼라", W.last).selectOption("합"); await cell.click(); await two; }
+    else { await cell.focus(); await cell.dispatchEvent("mousedown"); }
     const r = ((await api(ws, "admList")).rows as J[]).find((x) => x.track_id === tid(ws, "가상펼나"))!; await api(ws, "admPassSave", { track_id: r.track_id, key: "result_final", value: "합", ver: r.ver });
-    h.free(); await expect(cell, "다른 분이 넣은 결과가 보임").toHaveValue("합"); await shot(page, `${ws}_결과_1_펼친채`);
+    h.free(); await expect(cell, "다른 분이 넣은 결과가 보임").toHaveValue("합"); await shot(page, `${ws}_결과${mouse ? 2 : 1}_1_펼친채`);
     const done = sent(page, "admPassSave"); await cell.selectOption("불"); await done;
-    await expect.soft(toasts(page)).toContainText("다른 분이 먼저"); await page.waitForTimeout(600); await shot(page, `${ws}_결과_2_고른뒤`);
+    await expect.soft(toasts(page)).toContainText("다른 분이 먼저"); await page.waitForTimeout(600); await shot(page, `${ws}_결과${mouse ? 2 : 1}_2_고른뒤`);
     expect((await row("가상펼나")).z, "다른 분이 넣은 결과가 남음").toBe("합"); await expect(cell).toHaveValue("합");
   });
   test(`${W.name} 지원 결과 — 내 앞 칸의 답을 기다리는 사이 같은 학생의 최종을 펼침 → 둘 다 저장됨`, async ({ page }) => {
