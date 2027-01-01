@@ -11,7 +11,7 @@ import { prPhoto } from "./pr_photo";
 import { failShown } from "./toast_kit";
 import { API } from "./urls";
 
-const PR = 0, LOAD = { timeout: 45_000 }, S: J = {};
+const PR = 994, LOAD = { timeout: 45_000 }, S: J = {};
 const day = (n: number) => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10), dig = (d: string) => d.replaceAll("-", "");
 test.use({ viewport: { width: 1707, height: 897 } });
 /** 날짜 칸의 차례는 브라우저 말을 따른다(한국어 = 연월일, GitHub 검사의 영어 = 월일연). 빈 칸에 쳐 보고 알아낸 뒤 그 차례로 친다 */
