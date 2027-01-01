@@ -28,6 +28,24 @@ const old = (attempt: number) => sql`update assess.items set snap_id = null, bun
 const still = (r: J) => { const { remaining_sec: _r, images: _i, audio_urls: _a, now: _n, ...x } = r; return x; };
 const grade = async (attempt: number) => ok200(await W("de", "diagGradeGet", { attempt_id: attempt })).items as J[];
 
+interface Line { no: number; what: string; v: string; want: string }
+/** 총괄이 실제 DB 에서 돌릴 확인 문장을, 있던 표를 읽기만 하고 우리 함수는 부를 수 없고 새 표는 읽을 권한이 없는 자리로 돌려 봄(끝나면 모두 되돌림) */
+async function look(which: "before" | "after", lock = "bypassrls"): Promise<Line[]> {
+  const file = await Deno.readTextFile(new URL(`../../tools/migrate/sql/diag_start_paper_${which}.sql`, import.meta.url));
+  eq(file.replace(/^--.*$/gm, "").split(";").filter((x) => x.trim()).length, 1, "문장 하나");
+  let out: Line[] = [];
+  const undo = new Error("되돌림");
+  await sql.begin(async (tx) => {
+    await tx.unsafe(`create role wh_look nologin ${lock}; grant usage on schema assess, bank to wh_look; grant select on all tables in schema assess, bank to wh_look;
+      revoke execute on all functions in schema assess, bank, core, class, people, org from public;`);
+    if (which === "after") await tx.unsafe("revoke all on assess.snaps from wh_look");
+    await tx.unsafe("set local role wh_look; set local transaction_read_only = on");
+    out = (await tx.unsafe(file)).map((r) => ({ no: r["번호"], what: r["보는 것"], v: r["값"], want: r["이래야 함"] }));
+    throw undo;
+  }).catch((e: unknown) => { if (e !== undo) throw e; });
+  return out;
+}
+
 Deno.test({ name: "준비: 계정 · AI 지시문", ...opts, fn: async () => {
   await accounts("dp");
   await sql`delete from core.settings where key in ('gemini_key', 'gemini_model')`;
@@ -111,16 +129,25 @@ Deno.test({ name: "④ 0065 을 넣어도 이미 낸 응시는 그대로: 표가
   const file = await Deno.readTextFile(new URL("../../supabase/migrations/0065_diag_start_paper.sql", import.meta.url));
   const p = await paper("가상 넣기 앞"), a = await begin(p.pid, "가상앞하나"), b = await begin(p.pid, "가상앞둘");
   await submit(a.session, { [p.q[0]]: "2", [p.q[1]]: "apple", [p.q[2]]: "가상 답", [p.q[3]]: "1" }); await submit(b.session, { [p.q[0]]: "3" });
+  await begin(p.pid, "가상아직푸는이"); // 확인 문장의 12번(지금 풀고 있는 응시)
   // 파일에 적은 되돌리는 문장 그대로
   const undo = file.split("\n").filter((l) => /^--   (alter table assess\.items drop|drop table)/.test(l)).map((l) => l.slice(5)).join("\n"); eq(undo.split(";").length, 3, undo);
   await sql.unsafe(undo);
   const sums = async () => (await sql`select (select md5(string_agg(a::text, ',' order by a.id)) from assess.attempts a) as a, (select md5(string_agg(s::text, ',' order by s.attempt_id, s.item_id)) from assess.item_scores s) as s,
     (select md5(string_agg((to_jsonb(i) - 'snap_id' - 'bundle_snap_id')::text, ',' order by i.id)) from assess.items i) as i`)[0];
-  const was = { ...(await sums()) };
+  const was = { ...(await sums()) }, before = await look("before");
+  eq(before.filter((r) => /^\d/.test(r.want)).map((r) => [r.no, r.v === r.want]).slice(0, 3), [[1, true], [2, true], [3, true]], "넣기 전 확인: 새 표 · 새 칸 없음, 값이 달라지는 줄 0");
+  eq([before[0].v, (await look("before", "nobypassrls"))[0].v], ["읽음", "못 읽음"], "줄 잠금에 막힌 자리면 그렇게 말함");
+  ok(before.some((r) => r.no === 12 && r.what.includes("가상 넣기 앞") && r.v === "1"), `지금 풀고 있는 시험지 ${JSON.stringify(before.filter((r) => r.no === 12))}`);
   for (let i = 0; i < 2; i++) { await sql.unsafe(file); eq({ ...(await sums()) }, was, `${i + 1}번째 넣은 뒤 한 글자도 안 바뀜`); }
   const [n] = await sql`select count(*)::int as n, count(snap_id)::int as f, count(bundle_snap_id)::int as g from assess.items`; eq([n.f, n.g, n.n > 0], [0, 0, true], "두 칸은 비어 있음");
   eq([await total(a.attempt), await total(b.attempt)], [[8, 10], [0, 10]]);
   eq((await grade(a.attempt)).map((x) => [x.title, x.key, x.score]), [["가상 듣기 질문", "2", 2], ["가상 독해 질문", "apple, (red) car", 3], ["가상 작문 질문", "", 3], ["가상 문법 질문", "1,3", 0]]);
+  const after = await look("after"), of = (l: Line[], k: number) => l.find((r) => r.no === k)!.v;
+  eq(after.filter((r) => /^\d+$/.test(r.want)).map((r) => [r.no, r.v]), after.filter((r) => /^\d+$/.test(r.want)).map((r) => [r.no, r.want]), "넣은 뒤 확인: 이래야 함과 같음");
+  eq([of(after, 0), Number(of(after, 4)) > 0, Number(of(after, 7)) > 0], ["읽음", true, true]);
+  eq([4, 5, 6, 7, 8, 9, 10, 11].map((k) => of(after, k)), [4, 5, 6, 7, 8, 9, 10, 11].map((k) => of(before, k)), "앞뒤로 같은 여덟 값");
+  ok(!/가상앞하나|가상앞둘|가상아직|@/.test(JSON.stringify([before, after])), "이름 · 메일이 나오지 않음");
   // 화면으로 읽기만 해서는 아무것도 바뀌지 않음
   ok200(await W("de", "diagStats", { paper_id: p.pid })); ok200(await W("de", "diagReport", { attempt_id: a.attempt }));
   eq({ ...(await sums()) }, was);
