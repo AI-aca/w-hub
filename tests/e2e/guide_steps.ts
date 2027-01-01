@@ -167,6 +167,24 @@ async function seedFo(p: Page): Promise<void> {
   sql(`update admission.diagnoses set created_at = ${AT} where student_id = '${AD.fo}'`);
 }
 
+/** 작업공간 B 의 공통 · 학생 그림(s-*-b · b-cond-b)의 가상 자료 — 첫 일(s-tabs-b)의 시작 화면에서 한 번 넣는다(앞 그림들의 화면이 바뀌지 않게 seed 가 아니라 여기서).
+ *  온유 · 다온을 작업공간 B 학생으로(입시 명단에는 넣지 않음 — 뒤 입시 그림의 목록이 그대로이게) · 온유의 메모를 한 번 고침(바뀐 내역의 이전 · 바뀐 값) · 가상중 2학년 2025 1학기 중간 · 기말 수학 점수 */
+const SB = { nc: 0, id: "", url: (screen: string) => `/#/${WSB}/naesin/${screen}?c=${SB.nc}&y=${NS.year}&s=${encodeURIComponent(NS.subject)}&e=${encodeURIComponent("1-기말")}` };
+async function seedStuB(p: Page): Promise<void> {
+  const c = SB.nc = (await pcall(p, "naesinBoot", { area: "scores_naesin" }, WSB)).centers[0].id as number, ids: string[] = [];
+  for (const n of [NAMES[2], NAMES[3]]) ids.push((await pcall(p, "studentSave", { name: n, center_id: c, school_name: NS.m1 }, WSB)).id as string);
+  const s = (await pcall(p, "studentGet", { id: SB.id = ids[0] }, WSB)).student as J;
+  await pcall(p, "studentSave", { ...s, memo: "가상 메모: 오후에 전화" }, WSB);
+  await pcall(p, "naesinSubjectSave", { center_id: c, name: NS.subject, layout: "basic" }, WSB);
+  sql(`insert into org.schools (workspace_id, center_id, name, level, sort) values ('${WSB}', ${c}, '${NS.m1}', '중', 1)`);
+  for (const [period, sc] of [["중간", [88, 93]], ["기말", [94, 85]]] as const) {
+    const id = (await pcall(p, "naesinExamEnsure", { center_id: c, school_year: NS.year, semester: 1, period, subject: NS.subject }, WSB)).id as number;
+    sql(`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name, updated_by) select ${id}, x.id::uuid, ${c}, (select id from org.schools where workspace_id = '${WSB}' and center_id = ${c} and name = '${NS.m1}'), '중2', x.score, '정상', '가상 담당', '${OWNER.email}' from (values ${ids.map((x, i) => `('${x}', ${sc[i]})`).join(", ")}) x(id, score)`);
+  }
+}
+/** 작업공간 B 의 입시 · 온라인 진단 메뉴를 그 그림들에서만 켠다(끝에서 끔 — 앞뒤 그림의 위 띠가 그대로이게) */
+const menusB = (on: boolean): void => sql(`update core.workspace_areas set ready = ${on} where workspace_id = '${WSB}' and area in ('admission', 'scores_diag')`);
+
 /** 내신 가상 자료(그림 n-*): 첫 센터에 학교 셋 · 2024학년도 2학기 기말 + 2025학년도 1학기 중간·기말·2학기 중간 성적(응시자 넷 + 하람).
  *  시우(NAMES[4])는 넣지 않는다 — 성적 입력 단계에서 2025 1학기 기말에 새 줄로 넣는다. 기출 분석은 가상중 2학년 2025 1학기 중간 두 문항 */
 async function seedNaesin(rq: APIRequestContext, tk: string, ids: string[]): Promise<void> {
@@ -1334,6 +1352,22 @@ export const TASKS: Task[] = [
     },
   } },
   // 학생(그림 s-*): 한별(NAMES[0]) 학생 화면 · 새 학생 가람(NEW) 등록 · 모의고사 성적 입력 표의 이름 → 요약 옆 창 · 생기부 탭 진단 이력 → 큰 창
+  // 작업공간 B 의 학생 화면(content_b.ts): 입시 · 온라인 진단 탭까지 보이게 메뉴를 켜고 찍은 뒤 끈다
+  { id: "s-tabs-b", prep: async (p) => { await seedStuB(p); menusB(true); await go(p, `/#/${WSB}/students`, true); }, steps: {
+    "s-tab-b-1": async (p) => {
+      await type(p, p.getByLabel("학생 검색", { exact: true }), NAMES[2]);
+      await click(p, p.locator(".main table tbody tr", { hasText: NAMES[2] }).first());
+      await expect(p.getByRole("heading", { name: NAMES[2] })).toBeVisible(LOAD);
+      await point(p, stuTab(p, ui("s-tab-b-1")));
+      await point(p, p.getByTestId("stu-info"));
+    },
+    "s-tab-b-2": async (p) => { await click(p, stuTab(p, ui("s-tab-b-2"))); await expect(p.getByTestId("stu-naesin")).toBeVisible(LOAD); await rest(p, 600); },
+    "s-tab-b-3": async (p) => {
+      await point(p, stuTab(p, ui("s-tab-b-3", 0)));
+      await click(p, stuTab(p, ui("s-tab-b-3", 1))); await expect(p.getByTestId("stu-diag")).toBeVisible(LOAD); await rest(p, 600);
+      await click(p, stuTab(p, "생기부")); await idle(p); await rest(p, 600);
+    },
+  }, done: async () => menusB(false) },
   { id: "s-tabs", prep: (p) => { mergeDone(); return go(p, `/#/${WS}/students`); }, steps: {
     "s-tab-1": async (p) => {
       await p.getByLabel("학생 검색", { exact: true }).fill(""); // 앞 단계(목록 검색)의 글이 남아 있을 수 있음
@@ -1421,6 +1455,32 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 600);
     },
   }, done: async () => { sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`); } },
+  { id: "s-hist-b", prep: async (p) => { menusB(true); await go(p, `/#/${WSB}/students/${SB.id}`, true); }, steps: {
+    "s-hist-b-1": async (p) => { await click(p, p.locator(".head").getByRole("button", { name: ui("s-hist-b-1"), exact: true })); await expect(dlg(p).locator("tbody tr").first()).toBeVisible(LOAD); },
+    "s-hist-b-2": async (p) => { const r = dlg(p).locator("tbody tr", { hasText: "메모" }).first(); await point(p, r.locator("td").first()); await point(p, r.locator("td").last()); await rest(p, 600); },
+    "s-hist-b-3": async (p) => { await point(p, dlg(p).getByRole("button", { name: "닫기", exact: true }).last()); await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 600); },
+  } },
+  { id: "s-sheet-b", prep: (p) => go(p, SB.url("input")), steps: {
+    "s-sheet-b-1": async (p) => {
+      await point(p, side(p, ui("s-sheet-b-1")));
+      const see = p.locator(".main table").getByRole("link", { name: `${NAMES[2]} 학생 요약`, exact: true });
+      await expect(see).toHaveText(ui("s-sheet-b-1", 1)); // 읽어 주는 이름은 '누구 학생 요약', 보이는 글은 [보기]
+      await click(p, see);
+      await expect(p.getByTestId("stu-sheet")).toBeVisible(LOAD);
+    },
+    "s-sheet-b-2": async (p) => {
+      await point(p, p.getByTestId("stu-sheet").getByLabel("일마다 지금 상태"));
+      await point(p, dlg(p).getByRole("button", { name: "닫기", exact: true }).last()); await p.keyboard.press("Escape");
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD); await rest(p, 600);
+    },
+    "s-sheet-b-3": async (p) => {
+      await click(p, p.locator(".main table").getByRole("link", { name: `${NAMES[2]} 학생 요약`, exact: true }));
+      await click(p, dlg(p).getByRole("link", { name: ui("s-sheet-b-3", 0), exact: true }));
+      await expect(p.getByRole("heading", { name: NAMES[2] })).toBeVisible(LOAD);
+      await click(p, p.locator("aside.side").getByRole("link", { name: ui("s-sheet-b-3", 1), exact: true }));
+      await expect(p.locator(".main table").first()).toBeVisible(LOAD);
+    },
+  }, done: async () => menusB(false) },
   // 입시 네 메뉴(r-*·e-*·i-*·p-*): 입시 영역은 첫 일(r-up)의 시작 화면에서 켜고 가상 자료를 넣는다(seedAdm) — 마지막 일(p-pass, 작업공간 B 는 p-fo) 끝에서 다시 끈다(뒤 b-cond 그림의 위 띠가 그대로이게).
   //   AI 를 부르는 단추([올리고 진단하기]·[올리기]·[고른 N건 추출]·[만들기])는 가리키기만 한다. 복사 단추는 브라우저 클립보드 대신 적어 둔다(시험 브라우저 권한과 상관없이)
   { id: "r-up", prep: async (p) => { await seedAdm(p); await go(p, `/#/${WS}/home`, true); }, steps: {
@@ -2001,6 +2061,22 @@ export const TASKS: Task[] = [
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
   } },
+  // 공통 글 b-cond-b(작업공간 B, 단계마다 그림): 입시 네 메뉴가 같이 쓰는 학년도 = 조건 줄 · 내신 조건 줄 · 고른 조건은 옆 화면에서도 그대로
+  { id: "b-cond-b", prep: async (p) => { menusB(true); await go(p, `/#/${WSB}/record`, true); }, pre: { "b-cond-b-2": (p) => go(p, SB.url("input")) }, steps: {
+    "b-cond-b-1": async (p) => {
+      const y = hcond(p).getByLabel(`입시 ${ui("b-cond-b-1")}`, { exact: true }); // 읽어 주는 이름은 '입시 학년도'
+      await point(p, y); await rest(p, 900);
+    },
+    "b-cond-b-2": async (p) => { for (const n of [0, 1, 2]) { await point(p, hcond(p).getByLabel(ui("b-cond-b-2", n), { exact: true })); await rest(p, 300); } },
+    "b-cond-b-3": async (p) => {
+      await point(p, side(p, ui("b-cond-b-3", 0)));
+      await choose(p, hcond(p).getByLabel("학년", { exact: true }), "2"); await idle(p);
+      await click(p, side(p, ui("b-cond-b-3", 1))); await idle(p);
+      await expect(p.getByRole("heading", { level: 1, name: ui("b-cond-b-3", 1), exact: true })).toBeVisible(LOAD);
+      await expect(hcond(p).getByLabel("학년", { exact: true })).toHaveValue("2", LOAD);
+      await point(p, hcond(p).getByLabel("학년", { exact: true })); await rest(p, 600);
+    },
+  }, done: async () => menusB(false) },
   // 공통 글 b-cond 첫 단계(그림 하나): 메뉴 전체 고르기는 왼쪽 위 칸, 화면 조건(주·반)은 조건 줄
   { id: "b-cond", prep: (p) => go(p, `/#/${WS}/class/c${S.cB}/summary`, true), steps: {
     "b-cond-1": async (p) => {

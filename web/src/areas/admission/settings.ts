@@ -238,15 +238,16 @@ async function saveScoring(app: App): Promise<void> {
   S.sBusy = true; S.sMsg = ""; svSet("saving"); app.redraw(); pDlg?.redraw();
   const done = SW.start();
   try {
-    const last = S.cuts.length - 1;
+    const last = S.cuts.length - 1, sent = S.cuts.map((c, i) => ({ min: i === last ? null : c.min === "" ? "" : Number(c.min), label: c.label }));
     const r = await api<{ scoring: Scoring; updated_at: string }>("admScoringSave", {
       target: S.target === "" ? "" : Number(S.target), base_at: S.data!.scoring_at ?? "",
-      cutoffs: S.cuts.map((c, i) => ({ min: i === last ? null : c.min === "" ? "" : Number(c.min), label: c.label })),
+      cutoffs: sent,
     });
     const kept = more(); // 저장하는 동안 더 고친 값은 칸에 그대로 둔다
+    const moved = r.scoring.cutoffs.some((c, i) => i < last && String(c.min) !== String(Number(sent[i].min))); // 서버가 높은 점수부터 다시 세웠다
     if (!kept) putScoring(r.scoring);
     S.data!.scoring = r.scoring; S.data!.scoring_saved = true; S.data!.scoring_at = r.updated_at;
-    S.sMsg = kept ? MORE : "저장했습니다. 이후 진단부터 적용됩니다."; S.sOk = true; svSet(kept ? "" : "saved", "목표 점수와 구간 기준을 저장했습니다."); done(true);
+    S.sMsg = kept ? MORE : `저장했습니다.${moved ? " 점수가 높은 구간부터 차례를 바꿨습니다." : ""} 이후 진단부터 적용됩니다.`; S.sOk = true; svSet(kept ? "" : "saved", "목표 점수와 구간 기준을 저장했습니다."); done(true);
   } catch (e) {
     done(false);
     S.sOk = false; svSet("failed", errMsg(e));
