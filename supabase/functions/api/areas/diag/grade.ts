@@ -11,6 +11,7 @@ import { resum, resumMany } from "../../lib/diag_grade.ts";
 import { lockAttempts, lockPaper } from "../../lib/diag_locks.ts";
 import { regradePlan, regradeWrite } from "../../lib/diag_regrade.ts";
 import { afterAi, aiGradeAttempt, diagAiOff } from "../../lib/diag_ai.ts";
+import { QUESTION } from "../../lib/diag_paper.ts";
 import { attemptOf, DIAG, paperAssessment, scoreIn } from "../../lib/diag_data.ts";
 
 const plain = (h: unknown) => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
@@ -38,10 +39,12 @@ async function list(tx: Tx, ws: string, c: Cond) {
     order by coalesce(a.submitted_at, a.test_date::timestamptz) desc nulls last, a.id desc limit ${c.want}`;
   return { ...cut(rows), years: (h.years as string[]).sort().reverse(), recent };
 }
+/** 문항마다 학생이 본 질문과 그때의 정답(시작할 때의 시험지). key_now = 뒤에 고친 지금 정답 — 그때와 다를 때만 */
 async function detail(tx: Tx, attemptId: number) {
   const rows = await tx`select s.item_id::int as item_id, i.bank_question_id::int as question_id, i.no, i.area as section, i.difficulty, i.max::float8 as max, s.answer, s.score::float8 as score, s.correct,
-      s.ai_graded, s.ai_failed, s.feedback, q.qtype, q.title_html, q.answer as key, q.model_answer
-    from assess.item_scores s join assess.items i on i.id = s.item_id left join bank.questions q on q.id = i.bank_question_id
+      s.ai_graded, s.ai_failed, s.feedback, q.qtype, q.title_html, q.answer as key, q.model_answer,
+      case when n.qtype = q.qtype and btrim(n.answer) <> btrim(q.answer) then n.answer end as key_now
+    from assess.item_scores s join assess.items i on i.id = s.item_id ${QUESTION(tx)} left join bank.questions n on n.id = i.bank_question_id
     where s.attempt_id = ${attemptId} order by i.sort, i.id`;
   return rows.map(({ title_html, ...r }) => ({ ...r, title: plain(title_html) }));
 }

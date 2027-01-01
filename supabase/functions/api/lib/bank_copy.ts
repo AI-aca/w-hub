@@ -1,6 +1,7 @@
 // 시험지 복사의 '학생 기록 복사'(대조서 S-17 — 원본 COPY_EXAM 이 학생 시트까지 복사하던 것).
 //   옛 시험지의 진단 시험(assess) 아래 문항 줄 · 응시 줄(지운 표시가 없는 것) · 문항 점수 · 코멘트를 새 시험지의 진단 시험으로 복사한다.
 //   문항 줄의 문제은행 문항(bank_question_id)은 같이 복사한 새 문항으로 바꾸고, 문항을 복사하지 않았으면 비운다.
+//   시작할 때의 시험지(assess.snaps)는 내용 그대로 새 시험으로 복사한다(문제은행 번호도 옛것 — 그때 본 문항이라는 표시).
 //   입장 코드(diag_sessions)와 칸 변경 기록은 복사하지 않는다(코드는 한 번 쓰는 것, 기록은 옛 시험의 것).
 //   칸 목록은 DB 에서 읽는다(뒤에 칸이 더해져도 빠뜨리지 않게). 줄은 jsonb 로 읽어 번호만 바꾼 뒤 jsonb_populate_record 로 넣는다.
 import type { Tx } from "./db.ts";
@@ -27,12 +28,17 @@ export async function copyRecords(tx: Tx, fromA: number, toA: number, qmap: Map<
       on conflict (assessment_id, key) do update set name = excluded.name returning id::int as id`;
     secs.set(s.id as number, n.id as number);
   }
+  const snaps = new Map<number, number>();
+  for (const s of await tx`with made as (insert into assess.snaps (assessment_id, kind, src_id, hash, body) select ${toA}, kind, src_id, hash, body from assess.snaps where assessment_id = ${fromA}
+      on conflict (assessment_id, kind, src_id, hash) do nothing returning id, kind, src_id, hash)
+    select o.id::int as was, m.id::int as now from assess.snaps o join made m using (kind, src_id, hash) where o.assessment_id = ${fromA}`) snaps.set(s.was as number, s.now as number);
+  const snapOf = (v: unknown) => (v == null ? null : snaps.get(Number(v)) ?? null);
   const ic = await colsOf(tx, "items"), ac = await colsOf(tx, "attempts");
   const items = new Map<number, number>();
   for (const r of await tx`select to_jsonb(i) as j from assess.items i where assessment_id = ${fromA} order by id`) {
     const it = r.j as Row;
     const qid = it.bank_question_id == null ? null : qmap.get(Number(it.bank_question_id)) ?? null;
-    const v = { ...it, assessment_id: toA, section_id: secs.get(Number(it.section_id)), bank_question_id: qid };
+    const v = { ...it, assessment_id: toA, section_id: secs.get(Number(it.section_id)), bank_question_id: qid, snap_id: snapOf(it.snap_id), bundle_snap_id: snapOf(it.bundle_snap_id) };
     const [n] = await tx`insert into assess.items (${tx(ic)}) select ${tx(ic)} from jsonb_populate_record(null::assess.items, ${tx.json(v as never)}) returning id::int as id`;
     items.set(Number(it.id), n.id as number);
   }
