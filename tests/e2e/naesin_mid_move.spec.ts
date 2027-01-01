@@ -20,7 +20,7 @@ async function makeStudent(page: Page, box: string | RegExp, name: string): Prom
 /** 만들기를 기다리는 창을 닫고(묻는 창에서 [닫기]) 다른 시험을 누른다 */
 async function leaveTo(page: Page, e: string): Promise<void> {
   await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 저장은 끝까지 됩니다.")).toBeVisible();
-  await page.getByRole("button", { name: "닫기", exact: true }).last().click(); await expect(page.getByRole("dialog", { name: "명부에 새 학생 만들기" })).toHaveCount(0);
+  await page.getByRole("dialog", { name: "닫을까요?" }).locator(".df").getByRole("button", { name: "닫기", exact: true }).click(); await expect(page.getByRole("dialog", { name: "명부에 새 학생 만들기" })).toHaveCount(0);
   await goExam(page, e);
 }
 const remove = async (page: Page, who: string) => {
