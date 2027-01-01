@@ -32,7 +32,7 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult, wh
   const b = N.boot;
   if (!b.centers.length) return { main: html`${head({ title: "내신" })}<div class="content"><div class="card"><div class="empty">볼 수 있는 센터가 없습니다. 관리자에게 담당 센터를 요청하세요.</div></div></div>` };
   if (!b.centers.some((c) => c.id === N.center)) N.center = b.centers[0].id;
-  if (!N.year) N.year = pickYear(thisSchoolYear(), b.years); // 올해 자료가 있으면 올해, 없으면 가장 최근 해(shared/core/year_pick.ts)
+  if (!N.year) N.year = pickYear(thisSchoolYear(), b.filled); // 올해 성적 줄이 있으면 올해, 없으면 줄이 있는 가장 최근 해(shared/core/year_pick.ts) — 시험만 만들어 둔 해는 세지 않음
   const subs = subjectsOf(N.center);
   if (!subs.some((s) => s.name === N.subject)) N.subject = subs[0]?.name ?? "";
   if (N.school && !schoolsOf(N.center).some((s) => s.id === N.school)) N.school = 0;
@@ -41,7 +41,7 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult, wh
   // 첫 화면은 기록이 있는 가장 최근 시험으로(덧붙임 9-8): 이 학년도 기록 점을 받을 때까지 시험 한 장을 받지 않는다(빈 시험을 먼저 그리지 않음)
   if (N.auto && N.subject) {
     if (N.marksAt !== `${N.center}|${N.year}|${N.subject}` || !N.marks) return { main: html`<div class="loading">불러오는 중…</div>` };
-    if (autoPick(b.years)) { void loadMarks(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
+    if (autoPick(b.filled)) { void loadMarks(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   }
   if (N.subject && N.sheetKey !== keyOf()) void loadSheet(app);
   else ensureWatch(app);

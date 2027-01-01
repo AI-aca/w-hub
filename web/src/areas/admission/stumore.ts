@@ -1,8 +1,9 @@
 // 학생 링크 화면 › 입학요강 · 기출문제 · 사용안내(6-11). 원본(과학고 사이트 eb11e38) 학생 모드의 PDF 목록과 '학생 시스템 이용 매뉴얼'.
-//   입학요강·기출: 숨기지 않은 파일 목록(연도·학교 거르기) → [보기] = 비공개 저장소의 10분 보기 주소를 새 창으로(원본은 화면 안 뷰어). 학생은 올리기·내려받기·고치기가 없다.
+//   입학요강·기출: 숨기지 않은 파일 목록(연도·학교 거르기) → [보기] = 비공개 저장소의 10분 보기 주소를 화면 안 창으로(matview.ts — 원본도 화면 안 뷰어). 학생은 올리기·내려받기·고치기가 없다.
 //   사용안내: 원본 학생 매뉴얼 문구(1. 자소서 · 2. 면접 예상질문 · 3. 입학요강·기출) + [기기 권장 및 보안 경고]. W-HUB 에서 달라진 곳만 말을 맞췄다.
 import { html, type TemplateResult } from "lit-html";
-import { errMsg, toast, ymd } from "../../shared/ui/ui";
+import { errMsg, ymd } from "../../shared/ui/ui";
+import { openMat } from "./matview";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
 import { redraw, sapi } from "./studentpage";
 import { retryable, stuFail } from "./stufail";
@@ -18,10 +19,7 @@ async function load(kind: MatKind): Promise<void> {
   try { const { rows } = await sapi<{ rows: Mat[] }>("stuMatList", { kind }); if (M.kind !== kind) return; M.rows = rows; M.err = ""; } catch (e) { if (M.kind !== kind) return; M.err = errMsg(e); M.again = retryable(e); }
   redraw();
 }
-async function view(m: Mat): Promise<void> {
-  const w = window.open("about:blank", "_blank");
-  try { const u = (await sapi<{ url: string }>("stuMatUrl", { id: m.id })).url; if (w) w.location.href = u; else location.assign(u); } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
-}
+const view = (m: Mat): void => void openMat(m.file_name, async () => (await sapi<{ url: string }>("stuMatUrl", { id: m.id })).url);
 
 export function matPage(kind: MatKind, fo = false): TemplateResult {
   if (M.kind !== kind) { Object.assign(M, { kind, rows: null, err: "", year: "", school: "" }); void load(kind); }
@@ -42,7 +40,7 @@ export function matPage(kind: MatKind, fo = false): TemplateResult {
             <span class="note">${schoolOf(m)} · ${mb(m.file_size)} · ${ymd(m.created_at)}</span></div>
             <button class="btn sm" aria-label=${`${m.file_name} 보기`} @click=${() => view(m)}>보기</button></li>`)}</ul>`
         : html`<div class="empty">${all.length ? "조건에 맞는 파일이 없습니다." : "파일이 없습니다."}</div>`}
-      <p class="note">[보기]를 누르면 새 창에서 열립니다(10분 동안 열리는 주소).</p>
+      <p class="note">[보기]를 누르면 이 화면 위에 열립니다.</p>
     </div></div>`;
 }
 

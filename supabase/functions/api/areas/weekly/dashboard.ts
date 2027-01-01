@@ -16,6 +16,7 @@ import { type SubCell, subjectsOn, trackOf } from "../../lib/class_track.ts";
 import { withDefaults } from "../../lib/week_default.ts";
 import { otherHas } from "../../lib/week_has.ts";
 import { kstToday as todayKST } from "../../lib/week_score.ts";
+import { classOnly, type Kind, type RawRecord, recordsOf, type TermCell } from "../../lib/term_records.ts";
 import { rules } from "./actions.ts";
 import { sameSubj } from "../../lib/subject_name.ts";
 
@@ -134,27 +135,21 @@ export type World = Awaited<ReturnType<typeof examWorld>>;
 
 /** 한 학기의 수업 · 기록 · 복습 테스트 · 수업 칸 · 옮겨 온 횟수. 고른 범위의 리포트는 학기마다 이것을 읽어 잇는다(weekly/report_range.ts) */
 export async function termRows(tx: Tx, termId: number) {
-  const [sessions, records, reviews, cells, carried] = await Promise.all([tx`select id::int as id, on_date::text as on_date, start_t, week_label from class.sessions where term_id = ${termId} and kind = 'class' order by on_date, start_t, id` as unknown as Promise<Session[]>, // sessionsOf 와 같은 순서
-    // 기록은 학기 전체(수천 줄)라 줄을 배열로 받아 직접 객체로 만든다(드라이버가 줄마다 객체를 만드는 것보다 빠름 — 첫 화면 속도, 값은 같음)
-    tx`select r.session_id::int, r.class_id::int, r.student_id, c.subject_id::int, c.session_id is not null,
-                                  r.att, r.book, r.beh, r.nt, r.hw, r.act_g, r.act, r.test::float
-                           from class.records r join class.sessions s on s.id = r.session_id
-                           left join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id where s.term_id = ${termId}
-                           order by s.on_date, s.start_t, r.session_id, r.class_id, r.student_id`.values().then((rows) => rows.map((x) => ({
-      session_id: x[0] as number, class_id: x[1] as number, student_id: x[2] as string, subject_id: x[3] as number | null, hc: x[4] as boolean,
-      att: x[5] as string | null, book: x[6] as boolean | null, beh: x[7] as number | null, nt: x[8] as number | null, hw: x[9] as string | null, act_g: x[10] as string | null,
-      act: x[11] as number | null, test: x[12] as number | null,
-    }))),
+  // 수업 · 칸은 휴강까지 읽는다 — 휴강에 남은 기록도 과목과 차례를 얻는다. 돌려주는 것은 전처럼 수업만(아래)
+  const [days, raw, reviews, allCells, carried] = await Promise.all([tx`select id::int as id, on_date::text as on_date, start_t, week_label, kind from class.sessions where term_id = ${termId} order by on_date, start_t, id` as unknown as Promise<(Session & Kind)[]>, // sessionsOf 와 같은 순서
+    // 기록은 학기 전체(수천 줄)라 줄을 배열로 받고, 과목 잇기와 차례 맞추기는 recordsOf 가 한다(DB 가 하면 줄마다 칸을 찾고 글자를 견주어 몇 배 느렸다 — 값 · 차례는 같음)
+    tx`select r.session_id::int, r.class_id::int, r.student_id, r.att, r.book, r.beh, r.nt, r.hw, r.act_g, r.act, r.test::float
+                           from class.records r where r.session_id in (select id from class.sessions where term_id = ${termId})`.values() as unknown as Promise<RawRecord[]>,
     tx`select v.student_id, v.subject_id::int as subject_id, v.no::int as no, v.score::float as score, v.state, v.class_id::int as class_id,
                                   s.on_date::text as on_date, (v.updated_at at time zone 'Asia/Seoul')::date::text as upd
                            from class.review_scores v left join class.sessions s on s.id = v.session_id where v.term_id = ${termId}
                            order by v.student_id, v.subject_id, v.no`,
-    tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id, s.on_date::text as on_date
-                         from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${termId} and s.kind = 'class'
-                         order by c.session_id, c.class_id, c.subject_id, c.staff_id`, // 늘 같은 순서(경보 줄 순서가 흔들리지 않게)
+    tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id, s.on_date::text as on_date, s.kind
+                         from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${termId}
+                         order by c.session_id, c.class_id, c.subject_id, c.staff_id` as unknown as Promise<(TermCell & Kind)[]>, // 늘 같은 순서(경보 줄 순서가 흔들리지 않게)
     tx`select student_id::text as student_id, subject_id::int as subject_id, abs::int as abs, late::int as late, book::int as book, beh::int as beh
                          from class.carried_counts where term_id = ${termId} order by student_id, subject_id` as unknown as Promise<Carried[]>]);
-  return { sessions, records, reviews, cells, carried };
+  return { sessions: classOnly(days), records: recordsOf(raw, days, allCells), reviews, cells: classOnly(allCells), carried };
 }
 
 /** 학기 기록에 과제 기본값을 채운 것(lib/week_default.ts — 빈 과제 B · 결석 D). 셈에 드는 기록은 모두 이것을 거친다 */
@@ -168,6 +163,9 @@ export async function termPre(tx: Tx, t: { id: number; course_id: number }, give
     /** 고른 범위의 자료(weekly/report_range.ts): 넣은 시험을 날짜로 다시 거르지 않는다 */ picked?: boolean } & Awaited<ReturnType<typeof termRows>>;
 }
 export type TermPre = Awaited<ReturnType<typeof termPre>>;
+
+/** 본 모의고사가 한 회도 없음(점수도 없고 시험 날이 지난 회도 없음) — 모의고사 몫을 빼고 셈(원장님 12-31). 고른 범위의 리포트는 거기 넣은 모의고사만 본다. 화면 evaltext.ts anyMock 과 같은 규칙 */
+export const noMock = (rounds: World["rounds"]): boolean => !rounds.some((x) => x.has || (x.date && x.date <= todayKST()));
 
 /** 학생 몇 명의 평가(학기 전체 기록 — 반과 무관, 6절). upto: 이 날짜까지의 기록·시험만. 반 평가(evalData)·주간 기록 항목별 학기 점수(week.ts)가 같이 쓴다. */
 export function evalOf(P: TermPre, students: readonly Record<string, unknown>[], upto = "9999-12-31") {
@@ -186,7 +184,7 @@ export function evalOf(P: TermPre, students: readonly Record<string, unknown>[],
     students: students as unknown as { student_id: string; name: string; name_no: number }[],
     records: records as unknown as Rec[], reviews: reviews as unknown as Review[],
     carried: P.carried, // 날짜가 없으므로 upto 와 상관없이 그 학기 전체에 더한다
-    exam: { none: !P.picked && !W.rounds.some((x) => x.has || (x.date && x.date <= todayKST())), rounds: W.rounds.filter((x) => P.picked || x.date <= upto).map((x) => x.round), of: W.ofEval, areasOf: W.areasEval, badOf: (no, sid) => badTook(W.statsOf(no), sid) },
+    exam: { none: noMock(W.rounds), rounds: W.rounds.filter((x) => P.picked || x.date <= upto).map((x) => x.round), of: W.ofEval, areasOf: W.areasEval, badOf: (no, sid) => badTook(W.statsOf(no), sid) },
     subjectsOf,
   });
 }
@@ -282,18 +280,30 @@ export async function groupRank(tx: Tx, t: { id: number; course_id: number }, gr
   return { on: ds[0]?.on ?? on ?? todayKST(), classes: cls.map((k) => k.id as number), rows, subjects: ds[0]?.subjects ?? [] };
 }
 
+/** 반 명단 '전체'(원장님 12-31): 과정의 보이는 반마다 evalData 를 그대로 돌려 한 줄로 잇는다. rank = 모두 가운데 석차, crank = 반 석차(반 하나를 볼 때와 같은 값), st = 모두의 평균, class_st = 반마다의 평균(학생 상세의 '반 평균') */
+export async function evalAll(tx: Tx, t: { id: number; course_id: number }, on?: string) {
+  const [P, vis] = await Promise.all([termPre(tx, t), tx`select id::int as id from class.classes where course_id = ${t.course_id} and active order by sort, id`]);
+  if (!vis.length) fail("이 과정에 보이는 반이 없습니다.");
+  const ds: { id: number; d: EvalD }[] = [];
+  for (const k of vis) ds.push({ id: k.id as number, d: await evalData(tx, t.id, t.course_id, k.id as number, { on, pre: P }) });
+  const rows0 = ds.flatMap((x) => x.d.rows), ids = new Set(rows0.map((r) => r.student_id));
+  const all = evalOf(P, P.world.enr.filter((e) => ids.has(e.student_id as string))), rank = new Map(all.rows.map((r) => [r.student_id, r.rank]));
+  return { ...ds[0].d, rows: rows0.map((r) => ({ ...r, crank: r.rank, rank: rank.get(r.student_id) ?? 0 })), st: all.st, subjects: all.subjects, mockMiss: [...new Set(ds.flatMap((x) => x.d.mockMiss))],
+    class_st: Object.fromEntries(ds.map((x) => [x.id, x.d.st])) as Record<number, EvalD["st"]> };
+}
+
 export default [
   defineAction({
     name: "evalClass", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const classId = numMsg(body.class_id, "반을 골라 주세요."); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400)
       const on = body.on_date == null || body.on_date === "" ? undefined : ymdRead(body.on_date);
-      const d = await evalData(tx, t.id, t.course_id, classId, { on });
+      const all = body.class_id === "all" ? await evalAll(tx, t, on) : null; // 반 명단 '전체'
+      const d = all ?? await evalData(tx, t.id, t.course_id, numMsg(body.class_id, "반을 골라 주세요."), { on }); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400)
       // skips = 이 반 학생들의 모의고사 빼기와 까닭(학생 상세의 회차 표 — 뺀 회는 흐리게 · 까닭 한 줄). mock_mode = 학생 상세 머리글 안내를 셈 방식에 맞춤
       const skips = await skipNotes(tx, ws, t.id, d.rows.map((r) => r.student_id));
       return { ok: true, on_date: d.on, rows: d.rows, cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, st: d.st, weeks: d.weeks, rounds: d.rounds, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights,
-        mock_mode: d.rules.mock_mode, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, points: d.rules.points, mock_miss: d.mockMiss, skips }; // 셈 방식 셋 = 항목 이름 · 계산식 글을 맞춤
+        mock_mode: d.rules.mock_mode, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, points: d.rules.points, mock_miss: d.mockMiss, skips, ...(all ? { class_st: all.class_st } : {}) }; // 셈 방식 셋 = 항목 이름 · 계산식 글을 맞춤
     },
   }),
 ];
