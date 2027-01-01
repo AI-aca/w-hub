@@ -157,8 +157,8 @@ function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: str
   });
 }
 
-/** 긴 학교 이름(인천과학예술영재학교)은 칸이 좁을 때만 '영재학교' 앞에서 줄이 나뉜다 — 한 낱말이 칸을 붙잡아 글꼴이 넓은 컴퓨터의 1280 에서 표가 넘쳤다 */
-const wbSchool = (x: string) => x.split(/(?<=\S)(?=영재학교)/).map((p, i) => (i ? html`<wbr>${p}` : p));
+/** 학교 이름은 칸이 좁을 때만 낱말 사이(서울|과학고 · 인천|과학예술|영재학교)에서 줄이 나뉜다 — 한 낱말이 칸을 붙잡으면 1280 에서 표가 넘치거나 '서울과학 / 고'로 꺾였다 */
+const wbSchool = (x: string) => x.split(/(?<=\S)(?=과학(?:고|예술|영재)|영재학교)/).map((p, i) => (i ? html`<wbr>${p}` : p));
 /** 관리 대상 칸에 적는 까닭(관리 대상 표의 종류와 같은 말 — care.ts KIND) */
 /** 합격선과의 차이: 숫자면 '점'까지('+3.2점'), 글이면 그대로('0.1 미만 모자람') */
 const gapPt = (m: number | null | undefined): string => lineGap(m ?? null).replace(/\d$/, "$&점");
@@ -177,7 +177,7 @@ function colsOf(d: EvResp): Col[] {
     ...math.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => noRec(r) ? null : r.sub[s.id] ?? null, num: true })), { k: "math", l: "수학 평균", v: (r) => noRec(r) ? null : r.math, num: true },
     ...sci.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => noRec(r) ? null : r.sub[s.id] ?? null, num: true })), { k: "sci", l: "과학 평균", v: (r) => noRec(r) ? null : r.sci, num: true },
     { k: "ntM", l: "오답노트 미흡", v: (r) => noRec(r) ? null : r.ntM, num: true }, { k: "ntS", l: "이론노트 미흡", v: (r) => noRec(r) ? null : r.ntS, num: true },
-    { k: "mock", l: mockMean(scoredN(d.rounds), meanFull(d, d.rows)), v: (r) => r.mockRecent, num: true }, { k: "final", l: "총점", v: (r) => noRec(r) ? null : r.final, num: true },
+    { k: "mock", l: mockMean(scoredN(d.rounds), meanFull(d, d.rows)), v: (r) => r.mockRecent, num: true }, { k: "miss", l: "안 본 과목", v: (r) => r.mockPart?.length || null }, { k: "final", l: "총점", v: (r) => noRec(r) ? null : r.final, num: true },
     { k: "hope", l: "1지망", v: (r) => r.hope1 || null }, { k: "h1", l: "1지망 판단", v: (r) => r.h1?.m ?? null }, { k: "gap", l: "합격선과 차이", v: (r) => (r.hope1 ? r.h1 : nearOf(r))?.m ?? null, num: true },
   ];
 }
@@ -199,7 +199,7 @@ function sorted(d: EvResp, cols: Col[]): EvRow[] {
 /** 엑셀: 시트 하나(머리 한 줄 + 학생 줄). 1지망 판단은 학교 · 판단 · 합격선과의 차이 세 칸으로 나눔. 1지망을 넣지 않은 학생은 '지망 없음' · 가장 가까운 학교 · 그 학교와의 차이 */
 function exportDash(d: EvResp, cname: string): void {
   const gap = (m: number | null | undefined) => numFmt(m ?? null, `0.${"0".repeat(gapDigits(m ?? 0))}`);
-  const cols = colsOf(d).filter((c) => !["hope", "h1", "gap"].includes(c.k)), low = lowWords(d);
+  const cols = colsOf(d).filter((c) => !["miss", "hope", "h1", "gap"].includes(c.k)), low = lowWords(d);
   const rows = sorted(d, colsOf(d)).map((r) => [...cols.map((c) => { const v = c.v(r); return typeof v === "number" ? numFmt(v, c.k === "rank" || c.k === "crank" || c.k === "ntM" || c.k === "ntS" ? "0" : "0.0") : c.k === "final" && noRec(r) ? "기록 없음" : v ?? ""; }),
     ...(r.hope1 ? [r.hope1, r.h1?.pv ?? "", gap(r.h1?.m)] : ["지망 없음", schoolLabel(nearOf(r)?.gname ?? ""), gap(nearOf(r)?.m)]), low.get(r.student_id) ?? ""]);
   // 파일 이름 날짜 = 실전특강 화면의 오늘(class/state today — PR 316 에서 한국 날짜 kstDay 로 바뀜)
@@ -229,7 +229,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   // 학생 상세 = '성적 자세히' 칸의 단추 [자세히](한 줄이어야 1280 에서 표가 상자 안에 든다. 줄 누르기 없음 — 틀 기준 12-20: 이름은 학생 요약, 같은 곳 두 번째 길 없음). 닫으면 커서가 이 링크로 돌아옴
   const see = (r: EvRow) => html`<a class="btn sm" href=${`${base}/${encodeURIComponent(r.student_id)}`} data-act="detail" aria-label=${`${r.name} 성적 자세히`}
     @click=${(e: MouseEvent) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); choose(r.student_id, e.currentTarget as HTMLElement); }}>자세히</a>`;
-  // 안 본 과목 있음 표는 바로 앞 모의고사 칸에만 둔다(한 칸에 한 가지). 판단에 쓴 회의 것은 학생 상세의 학교 표에 있다
+  // 안 본 과목 표시는 모의고사 평균 바로 뒤의 제 칸에 둔다(한 칸에 한 가지. 엑셀에는 전부터 없는 칸). 판단에 쓴 회의 것은 학생 상세의 학교 표에 있다
   const dash1 = html`<span class="note">-</span>`, near1 = (r: EvRow) => { const n = nearOf(r); return n ? html`<span class="note" title="1지망이 없어 합격선과의 차이가 가장 작은 학교를 적었습니다">${wbSchool(schoolLabel(n.gname))}</span>` : dash1; };
   const h1 = (r: EvRow) => !r.hope1 ? near1(r) : r.h1?.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span>` : dash1;
   const nPart = list.filter((r) => r.mockPart?.length).length;
@@ -248,7 +248,7 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   ${anyMock(d.rounds, today()) ? nothing : html`<div class="callout" role="status" data-testid="no-term-mock" style="margin-bottom:var(--sp-3)">${NO_MOCK}</div>`}
   ${ratioBanner(d.rounds.filter((x) => x.bad && x.has).map((x) => ({ name: `${x.round}회`, bad: x.bad! })))}${oddBanner(d.rounds.filter((x) => x.full && x.has).map((x) => ({ name: `${x.round}회`, full: x.full! })))}
   ${d.mock_miss?.length ? html`<div class="callout" role="status" data-testid="mock-miss" style="margin-bottom:var(--sp-3)">${EV}에 같은 이름의 과목 칸이 없어 ${EV} 점수를 빼고 셈한 과목: <b>${d.mock_miss.join(", ")}</b>. 과목 이름을 ${EV} 설정의 영역 이름과 같게 하면 들어갑니다.</div>` : nothing}
-  ${phone() ? cards(rows, fset, inRow, see) : html`<div class="card" style="margin-bottom:12px"><div class="ch"><b>반별 성적</b><span class="note">과목 점수는 100점 만점 · 출결 · 과제 · 모의고사 합산 · 머리글을 누르면 정렬 · 1지망이 없으면 1지망 판단 칸에 가장 가까운 학교${all ? " · 전체 석차 = 이 표의 학생 모두 가운데 · 반 석차 = 그 반 안에서" : ""}</span></div>
+  ${phone() ? cards(rows, fset, inRow, see) : html`<div class="card" style="margin-bottom:12px"><div class="ch"><b style="white-space:nowrap">반별 성적</b><span class="note">과목 점수는 100점 만점 · 출결 · 과제 · 모의고사 합산 · 머리글을 누르면 정렬 · 1지망이 없으면 1지망 판단 칸에 가장 가까운 학교${all ? " · 전체 석차 = 이 표의 학생 모두 가운데 · 반 석차 = 그 반 안에서" : ""}</span></div>
     <div class="tbox"><table class="t ev dense"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num sort" : c.k === "name" ? "l sort" : "sort"} @click=${() => sortBy(c.k)}>${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>${c.k === "sch" ? html`<th class="c">성적 자세히</th><th class="c" title="총점이 반에서 아래 5명 · 반이 5명 이하이면 반 평균보다 낮은 학생만(관리 대상 › 반별)">관리 대상</th>` : nothing}`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class=${r.student_id === pick ? "pick" : ""} data-sid=${r.student_id}>${cols.map((c) => {
       const v = c.v(r);
@@ -260,7 +260,8 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
       if (c.k === "gap") return html`<td class="num">${v == null ? dash1 : lineGap(v as number)}</td>`;
       if (c.k === "hope") return html`<td>${r.hope1 ? wbSchool(schoolLabel(r.hope1)) : html`<span class="note">지망 없음</span>`}</td>`;
       if (c.k === "h1") return html`<td>${h1(r)}</td>`; // 이름은 한 줄로 두고 학교 이름 칸이 좁을 때만 띄어쓰기에서 꺾인다(글꼴이 넓은 컴퓨터의 1280 에서도 표가 상자 안에)
-      if (c.k === "mock") return html`<td class="num" style="white-space:nowrap">${f1(v as number | null)}${partTag(r.mockPart, r.trend)}</td>`;
+      if (c.k === "mock") return html`<td class="num">${f1(v as number | null)}</td>`;
+      if (c.k === "miss") return html`<td>${v ? partTag(r.mockPart, r.trend, "있음") : dash1}</td>`;
       if (c.k === "ntM" || c.k === "ntS") return html`<td class="num">${v == null ? html`<span class="note">-</span>` : v ? html`<b style="color:var(--warn)">${v}</b>` : html`<span class="note">0</span>`}</td>`;
       return html`<td class="num">${c.k === "final" ? html`<b>${f1(v as number | null)}</b>` : f1(v as number | null)}</td>`;
     })}</tr>`)}</tbody></table></div></div>`}`;

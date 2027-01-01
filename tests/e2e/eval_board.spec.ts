@@ -30,6 +30,7 @@ const KIDS: Record<string, [string, number, number][]> = {
 };
 const ALL = Object.values(KIDS).flat();
 const HOPE = ["가상은하", "가상단비"]; // 가2반에서 1지망을 넣은 학생
+const MISS = "가상여울"; // 3회에서 과학을 안 본 학생(한 명)
 
 async function open(page: Page, path: string, width = 1707): Promise<void> {
   await prepare(page);
@@ -92,7 +93,7 @@ test("준비: 과정(학년도만 정함) · 반 셋에 학생 17명 · 모의�
   for (const r of (await call(request, "rosterList", { course_id: course })).rows as J[]) await call(request, "rosterSave", { course_id: course, student_id: r.student_id, ver: r.ver, class_id: S.cls[Object.keys(KIDS).find((c) => KIDS[c].some(([n]) => S.sid[n] === r.student_id))!] });
   const mock = (round: number, d: number, rows: J[]) => seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2031, round, date: plus(d), mathMax: 50, sciMax: 50, rows: rows as never, link: false,
     cutoffs: [{ name: "서울, 경기, KSA", math: 96, sci: 62 }, { name: "인천, 대구", math: 82, sci: 54 }] });
-  for (const [i, d] of [-45, -30, -15].entries()) await mock(i + 1, d, ALL.map(([n, a, b], j) => ({ student_id: S.sid[n], m: a - ((i + j) % 3), s: b - ((i * 2 + j) % 3) })));
+  for (const [i, d] of [-45, -30, -15].entries()) await mock(i + 1, d, ALL.map(([n, a, b], j) => ({ student_id: S.sid[n], m: a - ((i + j) % 3), s: n === MISS && i === 2 ? null : b - ((i * 2 + j) % 3) })));
   const out = (await call(request, "studentSave", { name: "가상과정밖" })).id;
   await mock(4, -8, [{ student_id: out, m: 40, s: 40 }]);
   await mock(5, 10, []);
@@ -137,15 +138,26 @@ test("반 '전체': 맨 앞 · 보이는 반의 학생 모두 · 반 칸 · 전�
   const mean = T.reduce((a, [, c]) => a + Number(c["총점"]), 0) / T.length;
   expect(Math.abs(Number(await page.locator(".kpi", { hasText: "총점 평균" }).locator(".v").innerText()) - mean)).toBeLessThan(0.11);
   await expect(page.locator(".kpi", { hasText: "1지망 합격선을 넘은 학생" })).toContainText(/1지망 넣은 2명 가운데 · 10점 안쪽으로 모자란 학생 \d+명 · 지망 없음 15명/);
+  // 모의고사 평균 칸은 점수만, 안 본 과목 표시는 바로 뒤 제 칸에(한 칸에 한 가지)
+  const H = Object.keys(T[0][1]), mk = H.findIndex((h) => h.startsWith("최근 모의고사"));
+  expect(H.slice(mk, mk + 3)).toEqual(["최근 모의고사 3번 평균(200점)", "안 본 과목", "총점"]);
+  for (const [n, c] of T) { expect(c[H[mk]], n).toMatch(/^\d+\.\d$/); expect(c["안 본 과목"], n).toBe(n === MISS ? "있음" : "-"); }
+  await expect(ev(page).locator("tbody tr", { hasText: MISS }).getByText("있음", { exact: true })).toHaveAttribute("title", /^3회\(물리 안 봄\) — /);
   await snap(page, "roster-all");
   await snap(page, "roster-all-1280", 1280);
   await fits(page, "전체");
+  const by = (h: string) => ev(page).locator("thead th", { hasText: h }).click();
+  await by("안 본 과목");
+  expect((await table(page))[0][0], "안 본 과목으로 정렬: 그런 학생이 먼저").toBe(MISS);
+  await snap(page, "roster-missed");
+  await snap(page, "roster-missed-1280", 1280);
   await page.setViewportSize({ width: 1707, height: 897 });
+  await by("전체 석차");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기", exact: true }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^실전특강_평가_전체_\d{8}\.xlsx$/);
   const xl = (await readXlsx(new Uint8Array(readFileSync(await dl.path()))))[0].rows as unknown[][];
-  expect(xl[0].slice(0, 5)).toEqual(["전체 석차", "반", "반 석차", "이름", "학교"]);
-  expect(xl[0].slice(-4)).toEqual(["1지망", "1지망 판단(지망 없으면 가까운 학교)", "합격선과 차이", "관리 대상"]);
+  // 엑셀 칸은 화면과 따로 정해 둔 그대로: 안 본 과목 칸은 없고 모의고사 평균은 숫자만
+  expect(xl[0]).toEqual(["전체 석차", "반", "반 석차", "이름", "학교", "대수", "수학 평균", "물리", "과학 평균", "오답노트 미흡", "이론노트 미흡", "최근 모의고사 3번 평균(200점)", "총점", "1지망", "1지망 판단(지망 없으면 가까운 학교)", "합격선과 차이", "관리 대상"]);
   expect(xl.slice(1).map((r) => [String(r[0]), r[1], String(r[2])]), "화면과 같은 석차 · 같은 차례").toEqual(T.map(([, c]) => [c["전체 석차"], c["반"], c["반 석차"]]));
   expect(xl.slice(1).filter((r) => r.at(-4) === "지망 없음")).toHaveLength(15);
   // 학생 상세 옆 창: 반 석차와 전체 석차를 같이
