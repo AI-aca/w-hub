@@ -191,7 +191,7 @@ test("엑셀 가져오기: 답만 잃으면 들어간 대로 말하고, 정말 �
   const list = async () => ((await call(rq, "mockList")).rows as J[]).filter((x) => x.school_year === 2043).map((x) => `${x.round}차 응시 ${x.takers}`);
   const box = p.locator(".mk-imp"), run = async () => { await p.getByRole("button", { name: "가져오기 실행" }).click(); await p.getByRole("dialog", { name: "가져오기 실행" }).getByRole("button", { name: "가져오기", exact: true }).click(); };
   await p.locator("input[type=file]").setInputFiles(file(1));
-  await expect(box).toContainText("넣을 점수 4 /", LOAD);
+  await expect(box).toContainText("넣을 점수 4개", LOAD);
   const s = await lose(p, "mockImport", 1), band = p.locator("#net .net-band"); await run();
   await expect(box, "들어간 것을 다시 확인해 말함").toContainText("넣음: 바뀐 칸 4개(답이 끊겨 다시 확인함)", LOAD); expect(await list()).toEqual(["1차 응시 2"]);
   await p.waitForTimeout(1000); await expect(band, "들어간 것을 알린 뒤에는 '저장됐는지 알 수 없습니다'가 남지 않음").toHaveCount(0, LOAD); expect(await list(), "다시 물어도 더 넣지 않음").toEqual(["1차 응시 2"]);
@@ -279,7 +279,7 @@ test("엑셀 가져오기(틀191): 답을 잃은 뒤 고친 엑셀을 올리면 
   const run = async () => { await go.click(); await p.getByRole("dialog", { name: "가져오기 실행" }).getByRole("button", { name: "가져오기", exact: true }).click(); };
   // 답도, 다시 확인하는 답도 잃음 → 들어갔는지 모름
   await pick.setInputFiles(file(1, [["가상하나", [7, 8]], ["가상둘", [6, 5]]]));
-  await expect(box).toContainText("넣을 점수 4 /", LOAD);
+  await expect(box).toContainText("넣을 점수 4개", LOAD);
   const a = await lose(p, "mockImport"), b = await lose(p, "mockImportCheck");
   await run(); await expect.poll(() => a.n, LOAD).toBe(1);
   await expect(p.locator("#toasts")).toContainText("들어갔는지 확인하지 못했습니다", LOAD); await expect(p.locator("#toasts")).not.toContainText("0개 파일"); expect(await list()).toEqual(["1차 응시 2"]);
@@ -296,7 +296,7 @@ test("엑셀 가져오기(틀191): 답을 잃은 뒤 고친 엑셀을 올리면 
   expect(await list(), "시험은 하나").toEqual(["2차 응시 2"]); expect((await scores(2)).sort()).toEqual([["가상둘", 6, 5], ["가상하나", 7, null]]);
   // 다음에 올리는 파일에는 묻지 않음 · 그대로 두기를 고르면 둘 다
   await pick.setInputFiles(file(3, [["가상하나", [1, 2]]]));
-  await expect(box).toContainText("넣을 점수 2 /", LOAD); await expect(sent).toHaveCount(0);
+  await expect(box).toContainText("넣을 점수 2개", LOAD); await expect(sent).toHaveCount(0);
   const c = await lose(p, "mockImport"), d = await lose(p, "mockImportCheck");
   await run(); await expect.poll(() => c.n, LOAD).toBe(1); await expect.poll(() => d.n, LOAD).toBeGreaterThan(0);
   await expect(p.locator("#toasts")).toContainText("들어갔는지 확인하지 못했습니다", LOAD); c.stop(); d.stop();
