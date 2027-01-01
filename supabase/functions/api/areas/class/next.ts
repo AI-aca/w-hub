@@ -144,8 +144,12 @@ export default [
       await tx`select pg_advisory_xact_lock(hashtext(${`class-next|${nt.id}`}))`;
       const now = await planPrint(tx, nt.id);
       const split = await splitOn(tx, nt.course_id);
-      // 답만 잃고 다시: 지금 지문이 내 앞 저장이 남긴 그대로면(rs.had) 다른 분이 바꾼 것이 아니다
-      if (body.from !== now && rs.had !== now) return { ok: true, conflict: true, rows: await plansOf(tx, nt.id, split), from: now };
+      const warns = async () => { const quits = await quitPlans(tx, nt.id); return (await planCounts(tx, nt.course_id, (await plansOf(tx, nt.id)).filter((p) => !quits.has(p.student_id)))).warnings; };
+      // 답만 잃고 다시: 지금 지문이 내 앞 저장이 남긴 그대로면(rs.had) 다른 분이 바꾼 것이 아니다.
+      //   이미 끝난 열쇠(고쳐 다시 보낸 것이 아님)면 쓰지 않고 지금 것으로 답한다 — 고친 것보다 늦게 닿은 첫 저장이 나중 값을 덮지 않게
+      const ended = rs.had != null && !rs.fix;
+      if (ended && rs.had === now) return { ok: true, again: true, saved: 0, removed: 0, warnings: await warns(), from: now };
+      if (ended || (body.from !== now && rs.had !== now)) return { ok: true, conflict: true, rows: await plansOf(tx, nt.id, split), from: now };
       // 전부 검사한 뒤 쓴다
       const raw = body.rows as Record<string, unknown>[];
       const rows = raw.map((r) => ({ sid: uuidIn(r?.student_id, "학생"), cls: r?.class_id == null || r.class_id === "" ? null : Number(r.class_id), paused: r?.paused === true,
@@ -178,8 +182,7 @@ export default [
         if (x) saved++;
       }
       await log(tx, me.email, "새학기 반 예정 저장", { term: nt.id, from_term: t.id, saved, removed }, ws, "class");
-      const quits = await quitPlans(tx, nt.id), { warnings } = await planCounts(tx, nt.course_id, (await plansOf(tx, nt.id)).filter((p) => !quits.has(p.student_id)));
-      const from = await planPrint(tx, nt.id);
+      const warnings = await warns(), from = await planPrint(tx, nt.id);
       await rs.keep(from);
       return { ok: true, saved, removed, warnings, from };
     },

@@ -329,8 +329,9 @@ export default [
       const seen = (f: unknown, now: ReturnType<typeof ruleSet>) => JSON.stringify(ruleSet({ points: now.points, ...(f as Record<string, unknown>) }));
       // 평가·경보 기준은 한 번에 적용하는 묶음(총괄 결정 2). 같은 과정 저장은 차례로, from(화면이 연 기준)을 보내면 그사이 바뀌었는지 본다 → 409 conflict
       await tx`select pg_advisory_xact_lock(hashtext(${`weekly-rules|${cid}`}))`;
-      const was = ruleSet(await rules(tx, cid, tid));
-      if (body.from != null && seen(body.from, was) !== JSON.stringify(was) && !(await rs.mine(was))) {
+      const was = ruleSet(await rules(tx, cid, tid)), mine = await rs.mine(was);
+      if (rs.ended && mine) return { ok: true, again: true, rules: rulesOut(await rules(tx, cid, tid), me.email), own_terms: await ownTerms(tx, cid) };
+      if (rs.ended || (body.from != null && seen(body.from, was) !== JSON.stringify(was) && !mine)) {
         fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 다시 불러온 뒤 적용해 주세요.", 409, "conflict");
       }
       // 틀린 칸은 이름으로 알린다(실전특강 걷기 12-23: 어느 칸인지 말하지 않던 것)

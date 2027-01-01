@@ -126,6 +126,32 @@ Deno.test({ name: "평가·경보 기준: 그대로 · 더 고쳐 다시 → 저
   const r = ok200(await W("owner", "rulesGet", { course_id: I.c, term_id: I.t1 })).rules; eq(why(await W("a1", "rulesSave", { course_id: I.c, term_id: I.t1, ...r, note_penalty: 5, from: { ...r, note_penalty: 1 }, ...after(I.k) })), [409, "conflict"]);
 }});
 
+// 늦게 닿은 옛 저장: 첫 저장(k1)이 아직 안 닿은 채 값을 고쳐 다시 저장(k2, 앞 열쇠 k1)한 것이 들어가고, 그 뒤에 k1 이 닿음 → 나중 값을 덮지 않음(검수 01-01)
+Deno.test({ name: "새 학기 반 임시 저장: 늦게 닿은 첫 저장이 고쳐 저장한 값을 덮지 않음(반 · 뺀 학생 · 그 뒤 다른 분이 바꾼 때)", ...opts, fn: async () => {
+  const from = async () => ok200(await W("owner", "classBoard", { term_id: I.t1, view: "next", next_term_id: I.t2 })).from, f0 = await from();
+  const put = (rows: [string, number | null][], b: J, u = "a1") => W(u, "nextPlace", { term_id: I.t1, next_term_id: I.t2, from: f0, rows: rows.map(([s, class_id]) => ({ student_id: I[s], class_id })), ...b });
+  const plan = async () => Object.fromEntries((await sql`select student_id::text as s, class_id::int as c from class.next_places where term_id = ${I.t2}`).map((x) => [["가", "나", "다"].find((n) => I[n] === x.s), x.c]));
+  const p0 = await plan(); eq(p0, { 가: I.Q, 다: I.P });
+  const k1 = key(), k2 = key(), first = () => put([["가", I.P], ["나", I.P]], { client_key: k1 });
+  ok200(await put([["가", I.P], ["다", null]], { client_key: k2, was_keys: [k1] })); const f2 = await from();
+  const late = ok200(await first()); eq([await plan(), late.again, late.conflict, late.from], [{ 가: I.P }, true, undefined, f2], "옛 값으로 덮이지 않음 · 지금 값을 알림");
+  // 그 뒤 다른 분이 바꾼 다음에 닿음
+  ok200(await put([["나", I.Q]], { from: f2 }, "a2")); eq([ok200(await first()).conflict, await plan()], [true, { 가: I.P, 나: I.Q }]);
+  // 고쳐 저장한 값이 연 때와 같아져도(지문이 from 과 같아도) 늦게 닿은 것은 쓰지 않음
+  const f3 = await from(), k3 = key(); ok200(await put([["다", null]], { from: f3, ...after(k3) })); eq(await from(), f3);
+  eq([ok200(await put([["다", I.P]], { from: f3, client_key: k3 })).again, await plan()], [true, { 가: I.P, 나: I.Q }]);
+}});
+Deno.test({ name: "평가·경보 기준: 늦게 닿은 첫 저장이 고쳐 저장한 값을 덮지 않음(과정 · 학기 · 그 뒤 다른 분이 바꾼 때)", ...opts, fn: async () => {
+  for (const at of [{ course_id: I.c }, { course_id: I.c, term_id: I.t1 }] as J[]) {
+    const get = async () => ok200(await W("owner", "rulesGet", at)).rules as J, r0 = await get(), n0 = Number(r0.note_penalty), now = async () => Number((await get()).note_penalty);
+    const put = (note_penalty: number, b: J, u = "a1") => W(u, "rulesSave", { ...at, ...r0, note_penalty, from: r0, ...b }), k1 = key(), first = () => put(n0 + 1, { client_key: k1 });
+    ok200(await put(n0 + 2, after(k1)));
+    const late = ok200(await first()); eq([await now(), Number(late.rules.note_penalty), late.again], [n0 + 2, n0 + 2, true], "옛 값으로 덮이지 않음 · 지금 값을 알림");
+    ok200(await W("a2", "rulesSave", { ...at, ...r0, note_penalty: n0 + 3, from: await get() })); eq([why(await first()), await now()], [[409, "conflict"], n0 + 3]);
+    ok200(await W("a2", "rulesSave", { ...at, ...r0, from: await get() })); eq([why(await first()), await now()], [[409, "conflict"], n0], "다른 분이 연 때의 값으로 되돌린 뒤에 닿아도 쓰지 않음");
+  }
+}});
+
 Deno.test({ name: "그만둠 · 그만둔 날 고치기 · 다시 수강: 답만 잃고 날짜를 고쳐 다시 → 그 날짜 한 줄 · 다른 분이 바꿨으면 conflict", ...opts, fn: async () => {
   const s = I.라, st = (value: string, from: string, status_on: string, b: J = {}, u = "a1") => W(u, "rosterSave", { course_id: I.c, term_id: I.t1, student_id: s, field: "status", value, from, status_on, ...b });
   const k = key(); ok200(await st("left", "active", day(-5), { client_key: k }));

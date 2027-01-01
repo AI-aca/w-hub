@@ -56,7 +56,7 @@ for (const [ko, kind, list] of [["과정", "course", "courses"], ["학기", "ter
   await open(page, "setup");
   await add("가상더함 하나"); await lose(page, "classSetup", save); expect(await names(), "서버에는 이미 들어감").toEqual(["가상더함 하나"]);
   await again(page, "classSetup", save); await expect(d).toHaveCount(0, LOAD); expect(await names()).toEqual(["가상더함 하나"]);
-  if (kind === "course") await open(page, "setup"); // 새 과정을 만들면 그 과정의 설정으로 간다
+  if (kind === "course") { await page.goto(`/#/weiz/class/${S.term}/setup`); await expect(page.locator(".loading")).toHaveCount(0, LOAD); } // 새 과정을 만들면 그 과정의 설정으로 간다(이미 로그인해 있음)
   await expect(page.getByRole("table", { name: `${ko} 목록` }), "목록에 보임").toContainText("가상더함 하나", LOAD);
   await add("가상더함 둘"); await lose(page, "classSetup", save); await put("가상더함 둘 고침"); await again(page, "classSetup", save); await expect(d).toHaveCount(0, LOAD);
   expect(await names(), "둘이 되지 않음").toEqual(["가상더함 둘 고침", "가상더함 하나"]);
@@ -152,5 +152,5 @@ test("붙여넣기: 답만 잃었으면 '아무것도 넣지 않았습니다'라
   const d = page.getByRole("dialog", { name: "엑셀에서 붙여넣기" }), put = d.getByRole("button", { name: "넣기", exact: true });
   await d.getByLabel("붙여넣을 내용").fill(`${KIDS[0]}\tB`); await lose(page, "recordsPaste", put);
   await expect(d).toContainText("붙여넣은 값이 저장됐는지 알 수 없습니다. 연결되면 [넣기]를 다시 눌러 주세요", LOAD); await expect(d).not.toContainText("아무것도 넣지 않았습니다."); await shot(page, "붙여넣기_답을잃음");
-  await again(page, "recordsPaste", put); await expect(d).toContainText("1명에게 넣었습니다", LOAD);
+  await sent(page, "recordsPaste", () => put.click(LOAD)); await expect(d).toContainText("1명에게 넣었습니다", LOAD); await expect(other(page)).toHaveCount(0); // 다시 보낼 때 앞 값(was)을 덧붙이므로 공통 붉은 줄은 남는다(공개 뒤 목록)
 });

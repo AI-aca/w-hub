@@ -45,6 +45,8 @@ export async function rulesSent(tx: Tx, ws: string, email: string, body: Record<
   const rs = await resendOf(tx, ws, "rulesSave", body.client_key, email, body.was_keys);
   const print = async (r: ReturnType<typeof ruleSet>) => (await sha256(`${cid}|${tid ?? ""}|${JSON.stringify(r)}`)).slice(0, 16);
   return {
+    /** 이미 끝난 열쇠(고쳐 다시 보낸 것이 아님): 쓰지 않는다 — 고친 것보다 늦게 닿은 첫 저장이 나중 기준을 덮지 않게 */
+    ended: rs.had != null && !rs.fix,
     mine: async (r: ReturnType<typeof ruleSet>) => rs.had != null && rs.had === await print(r),
     /** 열쇠에 남기고 답으로 보낼 기준(out)을 그대로 돌려준다 */
     keep: async <O>(r: ReturnType<typeof ruleSet>, out: O): Promise<O> => { await rs.keep(await print(r)); return out; },
