@@ -171,7 +171,7 @@ function uploadCard(app: App): TemplateResult {
         <td>${u.state === "done" ? html`<span class="chip ok">완료</span>` : u.state === "up" ? html`<span class="chip info">올리는 중</span>`
           : u.state === "fail" ? html`<span class="chip bad" title=${u.msg}>실패</span> <span class="note">${u.msg}</span>` : html`<span class="chip">대기</span>`}</td>
         <td class="fit">${u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 다시 보내기`} ?disabled=${M.busy} @click=${() => { u.state = ""; u.msg = ""; void upload(app); }}>다시 보내기</button>` : "-"}</td>
-        <td class="fit">${u.state === "" || u.state === "fail" ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups.splice(i, 1); app.redraw(); }}>빼기</button>` : "-"}</td></tr>`)}
+        <td class="fit">${u.state === "" || u.state === "fail" ? html`<button class="btn sm bad" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups = M.ups.filter((x) => x !== u); app.redraw(); }}>빼기</button>` : "-"}</td></tr>`)}
     </tbody></table></div>
     <div style="margin-top:8px;display:flex;gap:8px"><button class="btn pri" ?disabled=${M.busy || !ready.length} @click=${() => upload(app)}>${ready.length}개 올리기</button>
       ${ups.some((u) => u.state === "done" || u.state === "fail") && !M.busy ? html`<button class="btn" @click=${() => { M.ups = M.ups.filter((u) => u.state === "" || u.kind !== M.kind); app.redraw(); }}>끝난 줄 빼기</button>` : nothing}</div>` : nothing}
