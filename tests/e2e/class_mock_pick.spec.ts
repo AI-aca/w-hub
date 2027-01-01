@@ -166,6 +166,6 @@ test("그만둔 학생만 점수가 있는 시험: 평가의 회차에 들어 �
   await expect(table(page).locator("tbody tr", { hasText: "2026학년도 3회" }).locator("td").nth(4), "아무도 점수가 없는 시험").toHaveText("아직 없음");
   await row.scrollIntoViewIfNeeded();
   await shot(page, 6, "그만둔_학생_점수만");
-  await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(300);
+  await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(300); await row.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${OUT}/06_그만둔_학생_점수만_1280.png` });
 });
