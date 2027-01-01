@@ -1,6 +1,6 @@
 // 온라인 진단 평가·채점 화면 시험(diag_exam · diag_admin)이 같이 쓰는 준비. 자료는 모두 지어낸 가상 자료. 영역(bank·scores_diag)은 이 시험 DB 에서만 켠다.
 import { execFileSync } from "node:child_process";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { apiCall, type J, token } from "./daily_kit";
 import { API, WEB } from "./urls";
 
@@ -68,4 +68,17 @@ export async function diagTake(rq: APIRequestContext, tk: string, pid: number, n
   const r = await examCall(rq, "diagSubmit", { session: s.session, answers });
   if (r.ok === false) throw new Error(`diagSubmit: ${r.error}`);
   return c.id;
+}
+
+/** 응시 화면에서 쪽을 옮기는 누름: 옮기기 전에 묻는 창(답하지 않은 문항 · 끊기는 듣기)이 뜨면 [옮기기] */
+export async function hop(page: Page, to: Locator): Promise<void> {
+  await to.click();
+  const yes = page.getByTestId("dx-ask-yes");
+  if (await yes.count()) await yes.click();
+}
+
+/** 응시 화면의 [듣기] → 확인 창 [듣기 시작] */
+export async function listen(page: Page): Promise<void> {
+  await page.locator(".dx-audio").getByRole("button", { name: "듣기" }).click();
+  await page.getByTestId("dx-ask").getByRole("button", { name: "듣기 시작" }).click();
 }

@@ -9,6 +9,7 @@ import { josa } from "../shared/core/josa";
 import { kstDay as today } from "../shared/core/kst";
 import { lostKeys, sendKeys } from "../shared/core/resend";
 import { refused } from "../shared/ui/save_state";
+import { saidAs } from "../shared/ui/net_lost";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../shared/ui/ui";
 import { longCells } from "../shared/ui/long_cells";
 import { type Follow, followText } from "./record_follow";
@@ -40,6 +41,9 @@ export function classOk(own: number[] | null | undefined, id: number, name: stri
 }
 
 const KEYS = sendKeys();
+/** 받지 않은 저장의 붉은 알림을 거둘 때 대상을 가르는 칸(net_lost.ts saidAs): 첫 반 = 그 학생의 반 칸 · 휴회 고치기 = 그 휴회(시작 · 복귀 · 메모를 모두 보냄).
+ *  반 옮기기 · 새 휴회 · 거두기는 하나씩 쌓이는 일이라 적지 않는다 — 그대로 다시 한 것만 같은 저장 */
+export const moveOf = (b: Record<string, unknown>): string[] | undefined => b.field ? ["course_id", "student_id", "field"] : b.id != null && !b.drop ? ["course_id", "student_id", "id"] : undefined;
 /** 창을 연다. to = 옮길 반을 미리 고름(반편성 표의 반 고르기). onDone = 저장한 뒤 바깥 화면 다시 읽기 */
 export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '자기 반'을 이 학기 것으로 본다 */ term_id?: number | null; student_id: string; name: string; to?: number | null; /** 처음 고를 '무엇을'(켜진 과정만) */ which?: Which; tab?: "move" | "pause"; onDone: () => void }): void {
   const keys = lostKeys(KEYS);
@@ -70,7 +74,7 @@ export function openMoveDialog(o: { course_id: number; /** 고른 학기 — '�
     try {
       const r = await api<T & { records?: Follow }>(action, { ...b, ...keys.of(k) }); // 답만 잃고 다시: 그대로면 서버가 이미 끝난 것으로 답하고, 고쳤으면 앞 것이 들어갔다고 막는다(409 sent)
       keys.done(k);
-      if (r.conflict) { toast("그사이 다른 분이 이 학생의 반이나 휴회를 바꿨습니다. 다시 불러왔으니 확인한 뒤 다시 하세요.", "bad"); await load(); return false; }
+      if (r.conflict) { toast(saidAs("그사이 다른 분이 이 학생의 반이나 휴회를 바꿨습니다. 다시 불러왔으니 확인한 뒤 다시 하세요.", { of: moveOf(body) }), "bad"); await load(); return false; }
       toast(`${okMsg}${followText(r.records)}`, "ok"); o.onDone(); await load(); return true;
     } catch (e) {
       if (e instanceof ApiError && e.sent) { keys.done(k); toast(errMsg(e), "bad"); await load(); return false; } // 내 앞 저장이 들어가 있음: 새로 읽은 내역을 보고 다시

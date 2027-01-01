@@ -7,6 +7,7 @@ import { SECTION_KO } from "../../../shared/core/diag_calc";
 import { href } from "../../../shared/core/route";
 import { rich } from "../../../shared/ui/rich";
 import { table, type Col, type TableState } from "../../../shared/ui/table";
+import { saidAs } from "../../../shared/ui/net_lost";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { head, withHead } from "../../../shell/layout";
@@ -35,7 +36,7 @@ async function move(app: App, q: Question, to: number): Promise<void> {
     const r = await withTaking((taking) => api<Parts & { same?: boolean }>("bankQuestionMove", { id: q.id, ver: q.ver, to, taking }));
     if (!r) return; // 풀고 있는 학생이 있어 그만둠
     setParts(S.pid, r);
-    if (r.conflict) toast("그사이 다른 분이 문항을 고쳤습니다. 다시 불러온 차례를 보고 다시 옮겨 주세요.", "bad");
+    if (r.conflict) toast(saidAs("그사이 다른 분이 문항을 고쳤습니다. 다시 불러온 차례를 보고 다시 옮겨 주세요."), "bad");
   } catch (e) {
     toast(errMsg(e), "bad");
   } finally {

@@ -14,6 +14,7 @@ import { ask, busyFlag, errMsg, openChoice, openDialog, personName, toast } from
 import type { App } from "../../shell/app";
 import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, onHeld, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
 import { askCell } from "../../shared/ui/conflict";
+import { OTHER, saidOther } from "./said_other";
 
 export const D = drafts();
 export const UI = { pend: 0, saved: "", failed: false };
@@ -84,7 +85,7 @@ export const gradeShown = (t: Taker): string => RQ.current(gradeKey(t))?.raw ?? 
 
 interface CellRes { ok: boolean; value: number | string | null; revs?: Partial<Record<Subj, number>>; conflict?: boolean; by?: string; by_name?: string; at?: string }
 /** 그사이 다른 분이 바꾼 칸: 저장되지 않았으므로 '저장됨'이 아니라 실패로 끝내고(검수 R-3) 충돌 창을 띄운다 */
-class Conflict extends ApiError { constructor(public res: CellRes) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
+class Conflict extends ApiError { constructor(public res: CellRes) { super(OTHER, "cell_conflict", 409); } }
 /** iid = 문항 번호(0 = 학년). ver · tried 는 학년만: 처음 고칠 때 본 응시 줄 판 · 이번에 보내 본 값들(답만 끊긴 내 저장을 남의 고침과 가르려고) */
 interface Q extends Held { app: App; aid: number; iid: number; before: number | string | null; ver: number; tried: string[] }
 interface GradeRes { ver: number; grade: string; revs?: Partial<Record<Subj, number>> }
@@ -96,6 +97,7 @@ async function putGrade(q: Q): Promise<string> {
     q.tried.push(q.raw);
     try { return await send(q.ver); } catch (e) {
       if (!(e instanceof ApiError && e.code === "conflict")) throw e;
+      saidOther(q.label, "grade", errMsg(e)); // 아래에서 시험을 다시 받기 전에 이어 둔다(다른 시험으로 옮겼으면 failed 가 이 글로 알림)
       const s = await api<Sheet>("mockGet", { ws: q.ws, id: q.exam }), now = s.takers.find((x) => x.id === q.aid);
       if (!now) throw e;
       if (now.grade === q.raw) return { ver: now.ver, grade: now.grade }; // 이때의 변경 번호에는 다른 분 것이 섞였을 수 있어 따라가지 않는다
@@ -130,7 +132,7 @@ const RQ = cellQueue<Q>({
   skipped: (q) => { D.saved(q.key, q.raw); touch(q.aid); },
   quiet: (e) => e instanceof Conflict,
   failed: async (q, e) => {
-    if (e instanceof Conflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${errMsg(e)}`, "bad"); return; }
+    if (e instanceof Conflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(q.iid ? saidOther(q.label, "score") : `${q.label}: ${OTHER}`, "bad"); return; }
     if (e instanceof ApiError && e.code === "bad_score" && q.iid && M.id === q.exam) { // 그사이 배점이 줄어 서버가 막음
       const v = M.sheet && valOf(M.sheet, q.aid, q.iid);
       BAD.set(q.key, { raw: q.raw, why: e.message.replace(/^.*?번: /, "").replace(/\. 저장하지 않았습니다\.$/, ""), base: v == null ? "" : String(v) }); touch(q.aid); return;

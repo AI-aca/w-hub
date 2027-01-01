@@ -62,6 +62,35 @@ test("학생 목록: 같은 글 · 새 꼴과 옛 꼴로 찾기", async ({ page 
   await box.fill("쌍둥이"); await expect(rows).toHaveCount(2);
 });
 
+for (const [ws, k] of [["weiz", "A"], ["yonsei", "B"]]) test(`학생 화면(작업공간 ${k}): 명단의 (1) · (2)를 누르면 제목 · 정보 칸 · 바뀐 내역 · [명단에서 빼기] 묻는 글이 모두 누른 그 번호`, async ({ page }) => {
+  await openAs(page, OWNER, `/#/${ws}/students`, 60_000);
+  const rail = page.getByRole("navigation", { name: "학생 명단", exact: true }).locator("a.item.stu"), title = page.locator(".main .head h1");
+  await page.locator(".content tbody tr").filter({ hasText: "쌍둥이 (2)" }).getByRole("link", { name: /^쌍둥이/ }).first().click(OPEN);
+  for (const [i, no] of [[1, 2], [0, 1]] as const) {
+    if (i === 0) await rail.filter({ hasText: "쌍둥이 (1)" }).click();
+    await expect(page).toHaveURL(new RegExp(S[ws][i]), OPEN);
+    await expect(title).toContainText(`쌍둥이 (${no})`, OPEN);
+    await expect(rail.and(page.locator("[aria-current=page]"))).toContainText(`쌍둥이 (${no})`);
+    await expect(page.getByTestId("stu-info")).toContainText(`쌍둥이 (같은 이름 구별 번호 ${no})`);
+    await shot(page, `7_${k}_제목_${no}`);
+    await page.getByRole("button", { name: "명단에서 빼기" }).click();
+    const ask = page.getByTestId("stu-archive");
+    await expect(ask).toContainText(`쌍둥이 (${no}) 학생을 명단에서 뺄까요?`);
+    await shot(page, `7_${k}_빼기_${no}`);
+    await page.setViewportSize({ width: 1280, height: 800 }); await shot(page, `7_${k}_빼기_${no}_1280`); await page.setViewportSize({ width: 1707, height: 897 });
+    await page.getByRole("dialog", { name: "명단에서 빼기" }).getByRole("button", { name: "취소" }).click();
+    await page.getByRole("button", { name: "바뀐 내역" }).first().click();
+    await expect(page.getByRole("dialog", { name: "바뀐 내역" })).toContainText(`쌍둥이 (${no})`);
+    await page.keyboard.press("Escape");
+  }
+  // 이름만 같고 학교가 다른 학생 · 혼자인 학생에게는 번호가 없음
+  await page.goto(`/#/${ws}/students/${S[ws][3]}`);
+  await expect(title).toContainText("학교쌍 (가상나중)", OPEN);
+  await expect(page.getByTestId("stu-info")).not.toContainText("구별 번호");
+  await page.goto(`/#/${ws}/students/${S[ws][4]}`);
+  await expect(title).toHaveText(/^\s*홀로가상(?! \()/, OPEN);
+});
+
 for (const [ws, k] of [["weiz", "A"], ["yonsei", "B"]]) test(`입시 네 목록(작업공간 ${k}): 같은 글`, async ({ page }) => {
   await openAs(page, OWNER, `/#/${ws}/record`, 60_000);
   await names(page, `2_${k}_생기부`, k === "A");

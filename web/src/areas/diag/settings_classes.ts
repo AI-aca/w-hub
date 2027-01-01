@@ -6,6 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { guardLeave } from "../../shared/ui/dialog";
+import { saidAs } from "../../shared/ui/net_lost";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
@@ -95,7 +96,7 @@ async function save(app: App): Promise<void> {
     turn();
     if (r.conflict && C.grade === g) {
       const lost = merge(r);
-      toast(`그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 그분이 고친 것과 내가 쓴 것을 함께 보였으니 확인하고 다시 저장해 주세요.${lost.length ? ` 둘 다 고친 이름은 그분 것을 보였습니다(내가 쓴 이름: ${lost.join(", ")}).` : ""}`, "bad");
+      toast(saidAs(`그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 그분이 고친 것과 내가 쓴 것을 함께 보였으니 확인하고 다시 저장해 주세요.${lost.length ? ` 둘 다 고친 이름은 그분 것을 보였습니다(내가 쓴 이름: ${lost.join(", ")}).` : ""}`, { of: ["grade"] }), "bad");
       return;
     }
     const left = !r.conflict && C.grade === g && more() ? rowsNow() : null;
@@ -103,7 +104,7 @@ async function save(app: App): Promise<void> {
     // 저장하는 동안 더 고친 것은 남긴다: 방금 새로 들어간 학급은 보낸 이름으로 서버가 준 번호를 찾아 붙인다(다음 저장이 같은 학급으로)
     if (left) { const now = cur()?.rows ?? []; C.edit = left.map((x) => (x.id || !sent.get(x) ? x : { ...x, id: now.find((y) => y.name === sent.get(x))?.id })); }
     if (!r.grades.some((x) => x.grade === C.grade)) C.grade = r.grades[0]?.grade ?? "";
-    if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 다시 불러온 목록을 보고 다시 고쳐 주세요.", "bad");
+    if (r.conflict) toast(saidAs("그사이 다른 분이 이 학년의 학급 목록을 고쳤습니다. 다시 불러온 목록을 보고 다시 고쳐 주세요.", { of: ["grade"] }), "bad");
     else toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
   } catch (e) { toast(errMsg(e), "bad"); } finally { C.busy = false; app.redraw(); }
 }
