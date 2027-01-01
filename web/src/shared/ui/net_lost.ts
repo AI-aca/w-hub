@@ -81,12 +81,52 @@ function sameRow(old: string, now: string): boolean {
  *  ③ 같은 줄을 고치는 저장을 값만 바꿔 다시 보낸 것(sameRow) ④ 답을 못 받은 앞 글을 함께 보낸 저장 · 학생 메모를 고쳐 다시 저장한 것(tookOver) */
 export function gotSave(id: string, at: number): string[] {
   if (!id.startsWith("[")) return [];
-  const { own: mine, was: olds } = keysOf(id), was = new Set(olds.length ? [...olds, ...mine] : []), out: string[] = []; // 여러 줄 가운데 안 고친 줄은 앞 열쇠 그대로(mine)
+  const out: string[] = [], was = wasOf(id);
   for (const m of [...unsures.values()]) {
-    const own = was.size && m.id !== id ? keysOf(m.id).own : [];
-    if (at <= m.at || !(m.id === id || own.length && own.every((k) => was.has(k)) || sameRow(m.id, id) || tookOver(m.id, id))) continue;
+    if (at <= m.at || !settles(m.id, id, was)) continue;
     m.ok = true; unsures.delete(m.id); out.push(m.id);
   }
+  return out;
+}
+/** 답을 못 받은 앞 열쇠를 들고 온 저장이면 그 열쇠들 — 여러 줄 가운데 안 고친 줄은 앞 열쇠 그대로(own) */
+const wasOf = (id: string): Set<string> => { const k = keysOf(id); return new Set(k.was.length ? [...k.was, ...k.own] : []); };
+/** 저장 now 가 되면 앞 저장 old 가 어떻게 됐는지 아는가(위 ① ~ ④) */
+function settles(old: string, now: string, was: Set<string>): boolean {
+  const own = was.size && old !== now ? keysOf(old).own : [];
+  return old === now || own.length > 0 && own.every((k) => was.has(k)) || sameRow(old, now) || tookOver(old, now);
+}
+
+// ── 안 된 저장의 붉은 알림(오른쪽 아래)을 언제 거두는가(총괄 2027-01-01): 같은 저장이 다시 되어 서버가 받아 주면. 알림에는 글만 있으므로 까닭 글로 잇는다 ──
+/** 안 된 저장 하나. at = 안 됨을 안 때(performance) · wall = 같은 때의 시각(알림의 data-at 과 견줌) · unsure = 들어갔는지 모름 · ok = 그 뒤에 됨 */
+interface Refused { id: string; msg: string; at: number; wall: number; unsure: boolean; ok: boolean }
+let refused: Refused[] = [];
+/** 떠 있는 붉은 알림 가운데 거둘 수 있는 것. 누를 단추가 있는 알림([다시 열기] 등 — 쓰던 값을 쥐고 있다) · 꼭 볼 알림 · 커서가 든 알림은 저장이 되어도 둔다 */
+const redToasts = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("#toasts > .toast.bad:not(.out):not([data-keep]):not(:focus-within)")].filter((el) => !el.querySelector(".toast-act"));
+/** 저장 하나가 안 됨. 알림이 이미 없어진 앞 실패는 잊는다(닫은 알림 때문에 뒤의 같은 글 알림이 못 걷히지 않게). 1초 안의 것은 알림이 아직 안 떴을 수 있어 남긴다 */
+export function refuseSave(id: string, msg: string, unsure: boolean): void {
+  const at = performance.now(), shown = redToasts().map((el) => el.dataset.msg ?? "");
+  refused = refused.filter((x) => at - x.at < 1000 || shown.some((t) => t.includes(x.msg)));
+  if (msg) refused.push({ id, msg, at, wall: Date.now(), unsure, ok: false });
+}
+/** 보낼 때마다 바뀌는 칸(무작위 열쇠 · 화면이 본 판)을 뺀 내용: 막힌 것을 그대로 다시 누른 저장은 이것이 같다 */
+const SEND_KEYS = new Set(["client_key", "was_keys", "req", "ver", "base", "base_at"]);
+const bare = (id: string): string => JSON.stringify(JSON.parse(id), (k, v: unknown) => SEND_KEYS.has(k) ? undefined : v);
+/** 저장 하나(id, 시작한 때 at)를 서버가 받음 → 그것과 같은 앞 저장에 '됨'을 적는다. 하나라도 있으면 true.
+ *  서버가 답하고 막은 저장: 들어가지 않은 것이 확실하므로 내용이 같으면 같은 저장이다. 들어갔는지 모르는 저장: 띠와 똑같이 그 값이 어떻게 됐는지 아는 저장(settles)만 */
+export function acceptSave(id: string, at: number): boolean {
+  if (!id.startsWith("[") || !refused.length) return false;
+  const was = wasOf(id), same = bare(id); let hit = false;
+  for (const x of refused) if (!x.ok && at > x.at && x.id.startsWith("[") && (settles(x.id, id, was) || !x.unsure && bare(x.id) === same)) hit = x.ok = true;
+  return hit;
+}
+/** 이제 거둬도 되는 붉은 알림: 그 글로 알렸을 앞 실패가 모두 그 뒤에 됐을 때만. 같은 글로 안 된 다른 저장이 하나라도 남았거나(합쳐진 알림),
+ *  같은 글로 못 받은 읽기가 이 화면에 남았거나, 어느 저장의 것인지 모르면 둔다 */
+export function doneToasts(): HTMLElement[] {
+  const all = redToasts(), out = all.filter((el) => {
+    const text = el.dataset.msg ?? "", mine = refused.filter((x) => x.wall <= Number(el.dataset.at) && text.includes(x.msg));
+    return mine.length > 0 && mine.every((x) => x.ok) && !lostReads().some((x) => !x.band && text.includes(x.msg));
+  }), left = all.filter((el) => !out.includes(el)).map((el) => el.dataset.msg ?? "");
+  refused = refused.filter((x) => !x.ok || left.some((t) => t.includes(x.msg))); // 풀린 실패는 알림과 함께 잊는다 — 뒤에 난 같은 글의 다른 알림을 이것으로 거두지 않게
   return out;
 }
 /** 띠로 알린, 아직 모르는 저장 가운데 가장 나중 것 */
