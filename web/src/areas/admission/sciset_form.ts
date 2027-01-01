@@ -27,6 +27,11 @@ export const bodyOf = (e: Edit) => ({
 /** 이름이 바뀌거나 빠진 문항(학생이 쓴 글은 문항 이름으로 이어지므로 저장 전에 알린다) */
 export const goneOf = (e: Edit): string[] => { const now = e.qs.map((q) => flat(q.label)); return e.old.filter((l) => !now.includes(l)); };
 
+/** 끄는 중인 문항(어느 학교의 몇 번째) — 같은 학교 안에서만 놓인다(옛 과학고 사이트 script.js 3617~3648 · 옛 외고 사이트 script.js 3888~3928 과 같음) */
+let drag: { e: Edit; i: number } | null = null;
+const mark = (ev: DragEvent, on: boolean) => (ev.currentTarget as HTMLElement).classList.toggle("drop", on);
+/** 문항을 그 자리로 옮김(차례는 저장할 때 통째로 실려 감) */
+const moveQ = (e: Edit, from: number, to: number) => { if (from !== to && e.qs[from] && e.qs[to]) e.qs.splice(to, 0, ...e.qs.splice(from, 1)); };
 /** 칸들. kind = 학교 낱말(과학고 · 학교), pre = 한 창에 학교가 여럿일 때 칸 이름 앞에 붙는 학교 이름, type = 글자를 칠 때마다 부를 것(고친 표시) */
 export function formOf(e: Edit, kind: string, rd: () => void, pre = "", type: () => void = () => {}): TemplateResult {
   const p = (l: string) => (pre ? `${pre} ${l}` : l);
@@ -37,10 +42,15 @@ export function formOf(e: Edit, kind: string, rd: () => void, pre = "", type: ()
       ${txt("적용 학년도", e.year, (x) => { e.year = x; }, { w: "120px", type: "number" })}
       <label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" .checked=${live(e.spaces)} @change=${(ev: Event) => { e.spaces = (ev.target as HTMLInputElement).checked; type(); }}>띄어쓰기도 글자 수로 셈</label>
     </div>
-    ${e.qs.map((q, i) => html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;display:grid;grid-template-columns:minmax(0,1fr);gap:6px">
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>${i + 1}.</b>
+    ${e.qs.map((q, i) => html`<div class="sci-q" @dragover=${(ev: DragEvent) => { if (drag?.e === e && drag.i !== i) { ev.preventDefault(); mark(ev, true); } }}
+      @dragleave=${(ev: DragEvent) => { if (!(ev.currentTarget as HTMLElement).contains(ev.relatedTarget as Node | null)) mark(ev, false); }}
+      @drop=${(ev: DragEvent) => { mark(ev, false); if (drag?.e !== e) return; ev.preventDefault(); moveQ(e, drag.i, i); drag = null; rd(); }}>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b class="sci-grip" draggable=${e.qs.length > 1 ? "true" : "false"} title="끌어서 순서 바꾸기"
+          @dragstart=${(ev: DragEvent) => { drag = { e, i }; ev.dataTransfer?.setData("text/plain", String(i + 1)); }} @dragend=${() => { drag = null; }}>${i + 1}.</b>
         ${txt(`${i + 1}번 문항 이름`, q.label, (x) => { q.label = x; })}
         ${txt(`${i + 1}번 글자 수`, q.limit, (x) => { q.limit = x; }, { w: "110px", type: "number" })}
+        <button class="btn sm" aria-label=${p(`${i + 1}번 문항 위로`)} ?disabled=${i === 0} @click=${() => { moveQ(e, i, i - 1); rd(); }}>위로</button>
+        <button class="btn sm" aria-label=${p(`${i + 1}번 문항 아래로`)} ?disabled=${i === e.qs.length - 1} @click=${() => { moveQ(e, i, i + 1); rd(); }}>아래로</button>
         <button class="btn sm" aria-label=${p(`${i + 1}번 문항 빼기`)} ?disabled=${e.qs.length < 2} @click=${() => { e.qs.splice(i, 1); rd(); }}>빼기</button></div>
       <textarea ${grow()} class="adm-ta" aria-label=${p(`${i + 1}번 문항 내용`)} placeholder="문항 내용" data-max="3000" .value=${live(q.content)} @input=${(ev: Event) => { q.content = (ev.target as HTMLTextAreaElement).value; type(); }}></textarea>
       ${q.details.map((d, j) => html`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-left:18px">└
