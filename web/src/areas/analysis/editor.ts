@@ -5,7 +5,8 @@
 import { nothing } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
 import { ensureOnce, fieldLabel, isPaperField, isText, type AnyField, type PaperField, PFS } from "./paper_field";
-import { afterOf, dropNew, inLine, isDropped, madeAs, rowNow } from "./add_line";
+import { afterOf, dropNew, inLine, isDropped, leftBlank, madeAs, rowNow } from "./add_line";
+import { sameRow } from "./row_keep";
 import { type QField, type Question } from "../../shared/core/paper_calc";
 import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route"; import { currentWs } from "../../shared/core/ws";
@@ -64,7 +65,7 @@ const put = async (q: Q): Promise<unknown> => {
     E.ver = myNextVer(E.ver, r.ver, r.prev_ver);
     if (r.removed && q.qid) {
       const idx = E.rows.findIndex((x) => x.id === q.qid);
-      if (idx >= 0) E.rows[idx] = makeBlank(E.rows[idx].no);
+      if (idx >= 0) { const b = leftBlank(q.qid, makeBlank(E.rows[idx].no)); sameRow(E.rows[idx], b); E.rows[idx] = b; }
       void loadMarks(q.app, true);
       void loadList(q.app, true, false);
       return "";
@@ -343,7 +344,7 @@ async function addRow(app: App, row: SheetQ, above: SheetQ[], paper: Promise<num
     for (const f of ROW_FIELDS) values[f] = String(row[f] ?? "").trim();
     const r = await G.saving(() => api<{ row: SheetQ; order: number[]; ver: number; prev_ver?: number; exists?: boolean }>("anaRowAdd", { ws: at.ws, id, values, after_id: afterOf(row, E.rows, above), client_key: row.ck }), () => void openEditor(app, true, true));
     if (onPaper(at)) E.ver = myNextVer(E.ver, r.ver, r.prev_ver);
-    madeAs(row, r.row.id); rowWhy.delete(row);
+    madeAs(row, r.row.id); sameRow(row, r.row); rowWhy.delete(row);
     const pos = E.rows.indexOf(row);
     // 이 줄의 '지금' 글(넣는 사이 더 쓴 칸 포함)과 서버 줄이 다른 칸
     const rest = ROW_FIELDS.filter((f) => String(row[f] ?? "").trim() !== String(r.row[f] ?? ""));
