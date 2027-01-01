@@ -91,7 +91,9 @@ async function newStudent(tx: Tx, from: Item[], by: string): Promise<string | nu
     if (c?.kind === "current") { it = x; break; }
   }
   if (!it) return null;
-  const name = it.name.slice(0, 40), school = it.school.slice(0, 60);
+  // 성적 줄에는 옮길 때의 학교 이름 글자가 남아 있다 — 그 뒤 학교 이름을 바꿨으면 지금 이름으로(명부에 없는 옛 이름의 학생이 생기지 않게)
+  const [sc] = await tx`select s.name from assess.attempts t join org.schools s on s.id = t.school_id where t.id = any(${it.rows.filter((r) => r.school.trim() === it.school).map((r) => r.id)}::bigint[]) order by t.id desc limit 1 for share of s`;
+  const name = it.name.slice(0, 40), school = String(sc?.name ?? it.school).slice(0, 60);
   const [d] = await tx`select exists (select 1 from people.students where workspace_id = ${it.ws} and status = 'active' and name = ${name}
                          and name_no = ${it.no} and center_id = ${it.center_id} and school_name = ${school}) as taken,
                        coalesce((select max(name_no) + 1 from people.students where workspace_id = ${it.ws} and name = ${name}), 0)::int as next`;
