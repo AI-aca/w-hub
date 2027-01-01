@@ -6,7 +6,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { josa } from "../../shared/core/josa";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
-import { refused } from "../../shared/ui/save_state";
+import { lostOr } from "./rowbase";
 import { ask, busyFlag, openDialog, savingLeave } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
@@ -77,7 +77,7 @@ function editWeek(app: App, cat: Cat, w: Week | null): void {
   const call = (body: Record<string, unknown>, msg: string | ((r: Record<string, unknown>) => string), sent?: () => void, lost?: (e: unknown) => void) => termCall(app, "weekSave", body, msg, (fn) => saveOnce(app, "plan", fn, body.remove === true), sent, (e) => { lost?.(e); return false; });
   const save = async (sent: () => void): Promise<boolean> => {
     const b = { category: cat, id: w?.id, label: f.label }, k = { ...b, seen };
-    const ok = await call(w ? b : { ...b, ...keys.of(k) }, (r) => (Number(r.renamed) ? `저장했습니다. 이 주차의 회차 ${r.renamed}개도 ${josa(`'${f.label.trim()}'`, "으로")} 바꿨습니다.` : "저장했습니다."), sent, (e) => { if (!w) keys.lost(k, refused(e)); });
+    const ok = await call(w ? b : { ...b, ...keys.of(k) }, (r) => (Number(r.renamed) ? `저장했습니다. 이 주차의 회차 ${r.renamed}개도 ${josa(`'${f.label.trim()}'`, "으로")} 바꿨습니다.` : "저장했습니다."), sent, (e) => { if (!w) lostOr(keys, k, e); });
     if (ok && !w) keys.done(k);
     return ok;
   };

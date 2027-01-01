@@ -3,6 +3,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf } from "../../lib/resend.ts";
+import { sentGone } from "../../lib/class_mine.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { refsOf, termOf, ymdDate } from "../../lib/scope.ts";
@@ -214,9 +215,9 @@ export default [
       if (!text) fail("내용을 입력하세요.");
       const ak = str(body.alert_key ?? "", 120) || null;
       const rs = await resendOf(tx, ws, "followupSave", body.client_key, me.email, body.was_keys); // 다시 보내기(항목 128): 같은 열쇠면 조치 기록을 또 남기지 않는다. 답을 못 받고 값을 고쳐 보냈으면 앞서 들어간 기록을 고친다(기록은 고치는 길이 없어 다른 분이 고칠 수 없음)
-      // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
       const [old] = rs.had ? await tx`select id from class.followups where id = ${Number(rs.had)} and term_id = ${t.id} and student_id = ${sid} for update` : [];
       if (old && !rs.fix) return { ok: true, id: Number(rs.had), again: true };
+      if (!old && rs.had) sentGone(rs, (await tx`select 1 from class.followups where id = ${Number(rs.had)}`).length); // 지운 기록을 되살리지 않음
       const [row] = old ? await tx`update class.followups set class_id = ${e.class_id}, subject_id = ${ref.subject_id}, staff_id = ${ref.staff_id}, on_date = ${on}, kind = ${kind}, body = ${text}, alert_key = ${ak} where id = ${old.id} returning id::int as id`
         : await tx`insert into class.followups (course_id, term_id, student_id, class_id, subject_id, staff_id, on_date, kind, body, alert_key, created_by)
                              values (${t.course_id}, ${t.id}, ${sid}, ${e.class_id}, ${ref.subject_id}, ${ref.staff_id}, ${on}, ${kind}, ${text}, ${ak}, ${me.email})

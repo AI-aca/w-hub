@@ -6,6 +6,7 @@ import { purgeTerm } from "../../lib/report_trash.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
+import { sentGone } from "../../lib/class_mine.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, ymdDate } from "../../lib/scope.ts";
@@ -117,6 +118,7 @@ export default [
       const rs = id || remove ? null : await resendOf(tx, ws, `classSetup.${sk}`, body.client_key, me.email, body.was_keys);
       const lastLog = async (ref: number) => !(await changeLogReady(tx)) ? 1 : Number((await tx`select max(id) as n from class.change_log where workspace_id = ${ws} and target = ${sk} and ref_id = ${ref}`)[0]?.n ?? 1);
       const sent = rs?.had ? await setupSnap(tx, sk, Number(rs.had)) : null;
+      sentGone(rs, sent); // 지운 것을 되살리지 않음
       if (rs && sent && (sk === "course" || Number(sent.course_id) === Number(body.course_id))) {
         if (!rs.fix) return { ...(await meta(tx, ws, me.email)), again: true };
         sameAsSent(await lastLog(Number(rs.had)), rs);

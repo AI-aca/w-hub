@@ -7,7 +7,7 @@ import { api } from "../../shared/core/api";
 import { josa } from "../../shared/core/josa";
 import { go, href, onlyHere, parseRoute, replaceHash } from "../../shared/core/route";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
-import { refused } from "../../shared/ui/save_state";
+import { lostOr } from "./rowbase";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { failHere } from "../../shared/ui/net";
@@ -207,7 +207,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     st.busy = true; redraw();
     // 더하기: 답만 잃고 다시 눌러도 둘이 되거나 '같은 이름이 이미 있습니다'로 막히지 않게 열쇠를 같이 보낸다(k = 보낼 것 + 보이던 목록 — 만든 것을 본 뒤 같은 이름을 또 넣으면 전처럼 막힘)
     const b = { kind, ...f, ...(term ? { term_id: term } : {}), course_id: kind === "course" ? undefined : at.course }, k = { ...b, seen };
-    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }, term, (e) => { st.why = e; }) : await call(app, { ...b, ...keys.of(k) }, "저장했습니다.", close, () => { st.busy = false; }, (e) => keys.lost(k, refused(e)));
+    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }, term, (e) => { st.why = e; }) : await call(app, { ...b, ...keys.of(k) }, "저장했습니다.", close, () => { st.busy = false; }, (e) => lostOr(keys, k, e));
     if (ok && !cur) keys.done(k);
     st.busy = false;
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)

@@ -8,11 +8,10 @@ import { live } from "lit-html/directives/live.js";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { EV } from "../../shared/core/class_words";
 import { ask, busyFlag, openDialog, savingLeave } from "../../shared/ui/ui";
-import { refused } from "../../shared/ui/save_state";
 import { longCells } from "../../shared/ui/long_cells";
 import { type App, can } from "../../shell/app";
 import { termGo } from "./cond";
-import { rowBase } from "./rowbase";
+import { lostOr, rowBase } from "./rowbase";
 import { classes, dlabel, type Ev, loadRoster, S, type Session, subjName, termCall, today, WD } from "./state";
 import { type MockDay, mockMarks } from "./tt_more";
 import "./timetable.css";
@@ -86,7 +85,7 @@ export function editEvent(app: App, e: Ev | null, date = ""): void {
       if (need()) { tried = true; redraw(); return; }
       if (L.stop()) return;
       const b = { id: e?.id, ver: base.row()?.ver, ...f, title: f.title.trim(), status: base.row()?.status ?? "todo" };
-      const told = (er: unknown) => { if (!e) keys.lost(b, refused(er)); const h = base.hit(er); if (h) redraw(); return h; };
+      const told = (er: unknown) => { if (!e) lostOr(keys, b, er); const h = base.hit(er); if (h) redraw(); return h; };
       if (await sv.run(redraw, (sent) => termCall(app, "eventSave", e ? { ...b, ...base.was() } : { ...b, ...keys.of(b) }, "저장했습니다.", undefined, sent, told))) { if (!e) keys.done(b); close(); }
       else { base.settle(b.ver); redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });

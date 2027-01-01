@@ -4,7 +4,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, errMsg, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
-import { refused } from "../../shared/ui/save_state";
+import { lostOr } from "./rowbase";
 import { longCells } from "../../shared/ui/long_cells";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type App, can } from "../../shell/app";
@@ -134,7 +134,7 @@ export function openFu(app: App, o: FormOpt, done: () => void): void {
       close();
       done();
       return;
-    } catch (e) { if (sent) keys.lost(sent, refused(e)); toast(errMsg(e), "bad"); }
+    } catch (e) { if (sent) lostOr(keys, sent, e); toast(errMsg(e), "bad"); }
     st.busy = false; redraw();
   };
   openDialog(`조치 기록 — ${o.name}`, (close, redraw, cancel) => { const out = outText(o.win, f.on_date); return html`<div class="db"><div class="form">

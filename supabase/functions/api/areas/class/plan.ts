@@ -2,7 +2,7 @@
 import { log } from "../../lib/audit.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts"; import { sameVerOrMine } from "../../lib/class_mine.ts";
+import { refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts"; import { sentGone, verOrMine } from "../../lib/class_mine.ts";
 import { fail, numIn, numMsg, str, strIn } from "../../lib/util.ts";
 /** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
 const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? null : numIn(v, what));
@@ -17,7 +17,9 @@ import { weekNoFor } from "../../lib/week_no.ts";
 /** 주차 추가의 답만 잃은 뒤 다시: 같은 열쇠면 앞서 만든 주차가 그대로 있는가(again). 이름을 고쳐 다시 보냈으면(fix) 앞서 만든 주차를 지우고 새로 만들게 한다 —
  *  이름의 숫자가 차례를 정하므로 이름만 바꾸면 엉뚱한 자리에 남는다. 그사이 누가 이름을 바꿨거나 진도를 적었으면 지우지 않고 409 */
 async function sentWeek(tx: Tx, ws: string, me: Me, t: { id: number; course_id: number }, rs: Awaited<ReturnType<typeof resendOf>>): Promise<boolean> {
+  if (rs.had === "0") return !rs.fix; // 같은 이름이 이미 있어 만든 것 없이 끝났던 저장
   const [w] = rs.had ? await tx`select id::int as id, category, no, label from class.weeks where id = ${Number(rs.had)} and term_id = ${t.id} for update` : [];
+  if (!w && rs.had) sentGone(rs, (await tx`select 1 from class.weeks where id = ${Number(rs.had)}`).length); // 다른 학기의 것이면 전처럼 새로 만든다
   if (!w || !rs.fix) return !!w;
   const [last] = await tx`select kind, email from class.change_log where term_id = ${t.id} and target = 'week' and ref_id = ${w.id} order by id desc limit 1`;
   const used = (await tx`select 1 from class.curriculum where week_id = ${w.id} and content <> '' limit 1`).length > 0;
@@ -148,7 +150,7 @@ export default [
             const [x] = await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, ${cat}, ${no}, ${nm}) returning id::int as id, label`;
             await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "add", field: "", ref_id: x.id, before: null, after: { category: cat, no, label: x.label }, label: String(x.label) }]);
             await rs.keep(x.id as number);
-          }
+          } else await rs.keep(0);
         }
       } catch (e) {
         if ((e as { code?: string }).code === "23505") fail("같은 주차가 이미 있습니다.");
@@ -188,14 +190,14 @@ export default [
       if (eid != null) {
         const [e] = await tx`select ver, updated_by, on_date::text as on_date, title, note, important from calendar.events where id = ${eid} and term_id = ${t.id} for update`; // 같은 ver 두 창 동시 저장: 잠금 없으면 둘 다 통과해 앞 것이 덮임
         if (!e) fail("없는 일정입니다.", 404, "not_found");
-        sameVerOrMine(e, body, me.email, ["on_date", "title", "note", "important"]);
-        await tx`update calendar.events set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${eid}`;
+        const ver = verOrMine(e, body, me.email, ["on_date", "title", "note", "important"]);
+        await tx`update calendar.events set ${tx(v)}, ver = ${ver}, updated_at = now() where id = ${eid}`;
       } else {
         const rs = await resendOf(tx, ws, "eventSave", body.client_key, me.email, body.was_keys); // 다시 보내기(항목 128): 같은 열쇠면 일정을 또 만들지 않는다. 답을 못 받고 값을 고쳐 보냈으면 앞서 들어간 줄을 고친다
-        // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
         const [old] = rs.had ? await tx`select ver from calendar.events where id = ${Number(rs.had)} and term_id = ${t.id} for update` : [];
         if (old && !rs.fix) return { ...(await termData(tx, t.id)), again: true };
         if (old) sameAsSent(old.ver, rs);
+        else if (rs.had) sentGone(rs, (await tx`select 1 from calendar.events where id = ${Number(rs.had)}`).length);
         const [e] = old ? await tx`update calendar.events set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${Number(rs.had)} returning id::int as id, ver` : await tx`insert into calendar.events ${tx({ ...v, workspace_id: ws, course_id: t.course_id, term_id: t.id, created_by: me.email })} returning id::int as id, ver`;
         await rs.keep(e.id as number, e.ver as number);
       }

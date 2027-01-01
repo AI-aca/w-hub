@@ -83,10 +83,10 @@ Deno.test({ name: "과정 · 학기 · 과목 · 반 더하기: 그대로 다시
       ok200(await W("owner", "classSetup", { kind, course_id: I.c, id: x.id, remove: true }));
     }
   }
-  // 지운 것의 열쇠로 다시: 새로 만듦
+  // 지운 것의 열쇠로 다시: 되살리지 않고 알림
   const k = key(), sub = (b: J) => W("a1", "classSetup", { kind: "subject", course_id: I.c, name: "가상지움", category: "과학", ...b }); ok200(await sub({ client_key: k }));
   const id = (ok200(await W("owner", "classMeta")).subjects as J[]).find((x) => x.name === "가상지움")!.id; ok200(await W("owner", "classSetup", { kind: "subject", course_id: I.c, id, remove: true }));
-  ok200(await sub({ client_key: k })); eq(await names("subjects"), ["가상지움"]);
+  eq([why(await sub({ client_key: k })), await names("subjects")], [[404, "not_found"], []]);
 }});
 
 Deno.test({ name: "반 순서: 그사이 반이 늘었으면 409 conflict(화면이 목록을 다시 받음) · 순서는 그대로", ...opts, fn: async () => {
@@ -191,6 +191,46 @@ Deno.test({ name: "그만둠: 늦게 닿은 첫 저장이, 그 뒤 다시 수강
 Deno.test({ name: "첫 반: 늦게 닿은 첫 저장이, 그사이 다른 분이 비운 반을 다시 채우지 않음", ...opts, fn: async () => {
   const k = key(); ok200(await cell("자", "class_id", I.P, null, after(k))); ok200(await cell("자", "class_id", null, I.P, {}, "a2")); const was = await moves(I.자);
   const r = ok200(await cell("자", "class_id", I.Q, null, { client_key: k })); eq([(await enr(I.자)).class_id, await moves(I.자), r.conflict], [null, was, true]);
+}});
+
+// 있던 줄 고치기는 열쇠가 아니라 보냈던 값(was)으로 내 앞 저장을 알아본다 — 그 값으로 되돌려 저장한 뒤에 가운데 저장이 늦게 닿아도 덮지 않는다
+Deno.test({ name: "특이사항 · 요청 · 일정 고치기: 처음 고친 값으로 되돌려 저장한 뒤 늦게 닿은 가운데 저장이 덮지 않음 · 답을 두 번 잃고 더 고친 것은 전처럼 됨", ...opts, fn: async () => {
+  const on_date = day(-1), bad: string[] = [];
+  for (const [name, act, tab, col, mk] of [
+    ["특이사항", "incidentSave", "class.incidents", "body", (v: string) => ({ course_id: I.c, on_date, kind: "기타", level: "normal", class_id: null, student_id: null, body: v })],
+    ["요청", "requestSave", "class.requests", "title", (v: string) => ({ course_id: I.c, on_date, kind: "기타", title: v, body: "" })],
+    ["일정", "eventSave", "calendar.events", "title", (v: string) => ({ term_id: I.t1, on_date, title: v, note: "", important: false })],
+  ] as [string, string, string, string, (v: string) => J][]) {
+    const one = async (v: string) => { ok200(await W("a1", act, { ...mk(v), client_key: key() })); const [r] = await sql`select id::int as id, ver::int as ver from ${sql(tab)} where ${sql(col)} = ${v}`; return { id: r.id as number, ver: r.ver as number }; };
+    const now = async (id: number) => { const [r] = await sql`select ${sql(col)} as v, ver::int as ver from ${sql(tab)} where id = ${id}`; return [r.v, r.ver]; };
+    const save = (at: J, v: string, was: string[] = []) => W("a1", act, { ...mk(v), ...at, ...(was.length ? { was: was.map(mk) } : {}) });
+    const at = await one(`${name} 처음`); // 화면은 처음 판(1)만 안다
+    ok200(await save(at, "하나")); ok200(await save(at, "하나", ["하나", "둘"])); // 하나 = 들어갔지만 답을 잃음, 둘 = 안 닿음, 다시 하나로 되돌려 저장
+    const late = await save(at, "둘", ["하나"]); if ((await now(at.id))[0] !== "하나" || late.status !== 409) bad.push(`${name}: 지금 ${(await now(at.id))[0]} · 답 ${late.status}`);
+    const b = await one(`${name} 둘째`); ok200(await save(b, "가")); ok200(await save(b, "가", ["가"])); ok200(await save(b, "나", ["가", "가"])); ok200(await save(b, "가", ["가", "가", "나"])); ok200(await save(b, "다", ["가", "가", "나", "가"])); eq((await now(b.id))[0], "다", `${name}: 잇달아 잃고 더 고침`);
+    for (const n of [0, 1, 2, 3]) eq((await save(b, "나", ["가", "가", "나", "가"].slice(0, n))).status, 409, `${name}: 앞서 보낸 ${n}번째가 늦게`); eq((await now(b.id))[0], "다");
+  }
+  eq(bad, []);
+}});
+// 새로 넣은 것을 그 뒤에 지웠으면, 늦게 닿은 저장이 지운 것을 되살리지 않는다
+Deno.test({ name: "일정 · 주차 · 조치 기록 · 학기 · 과목 · 반 추가: 지운 뒤 늦게 닿은 저장이 되살리지 않고 알림(404) · 새 열쇠면 들어감", ...opts, fn: async () => {
+  const bad: string[] = [], on_date = day(-1), setup = (kind: string, b: J = {}) => (v: string): J => ({ kind, course_id: I.c, name: v, ...b });
+  for (const [name, act, tab, col, mk, del, u] of [
+    ["일정", "eventSave", "calendar.events", "title", (v) => ({ term_id: I.t1, on_date, title: v }), (id) => ["eventSave", { term_id: I.t1, id, remove: true }], "a1"],
+    ["주차", "weekSave", "class.weeks", "label", (v) => ({ term_id: I.t1, category: "수학", label: v }), (id) => ["weekSave", { term_id: I.t1, category: "수학", id, remove: true }], "a1"],
+    ["조치 기록", "followupSave", "class.followups", "body", (v) => ({ term_id: I.t1, student_id: I.가, subject_id: null, staff_id: null, on_date, kind: "보충수업", body: v }), (id) => ["followupDelete", { id }], "a1"],
+    ["학기", "classSetup", "class.terms", "name", setup("term"), (id) => ["classSetup", { kind: "term", course_id: I.c, id, remove: true }], "owner"],
+    ["과목", "classSetup", "class.subjects", "name", setup("subject", { category: "기타" }), (id) => ["classSetup", { kind: "subject", course_id: I.c, id, remove: true }], "owner"],
+    ["반", "classSetup", "class.classes", "name", setup("class"), (id) => ["classSetup", { kind: "class", course_id: I.c, id, remove: true }], "owner"],
+  ] as [string, string, string, string, (v: string) => J, (id: number) => [string, J], string][]) {
+    const ids = async (...v: string[]) => (await sql`select id::int as id from ${sql(tab)} where ${sql(col)} = any(${v}) order by id`).map((r) => r.id as number);
+    const A = `${name} 가상하나`, B = `${name} 가상둘`, k = key();
+    ok200(await W(u, act, { ...mk(A), client_key: k })); const [id] = await ids(A); ok200(await W(u, ...del(id))); eq(await ids(A), [], `${name}: 지움`);
+    const same = await W(u, act, { ...mk(A), client_key: k }), n1 = (await ids(A)).length, more = await W(u, act, { ...mk(B), ...after(k) }), n2 = (await ids(B)).length;
+    for (const [what, r, n] of [["그대로 늦게", same, n1], ["고친 것 늦게", more, n2]] as const) if (n || r.status !== 404 || r.json.sent_changed !== true) bad.push(`${name} ${what}: 되살아남 ${n} · 답 ${r.status}`);
+    ok200(await W(u, act, { ...mk(`${name} 가상셋`), client_key: key() })); eq((await ids(`${name} 가상셋`)).length, 1, `${name}: 새 열쇠면 들어감`);
+  }
+  eq(bad, []);
 }});
 
 Deno.test({ name: "반 옮기기 · 휴회 · 첫 반: 그대로 다시 = 끝난 것(again) · 고쳐 다시 = 앞 것이 들어갔다고 알림(409) · 다른 분이 바꿨으면 그냥 conflict", ...opts, fn: async () => {
