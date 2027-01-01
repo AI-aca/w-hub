@@ -76,12 +76,17 @@ addEventListener("beforeunload", (e) => { if (PS.n && !leavingPage()) { e.preven
 /** 머리 오른쪽 저장 표시(합격·링크 보기에서만 view.ts 가 head({ save })에 넣는다). '저장 안 됨'을 누르면 고른 값을 최신 줄에 다시 보낸다(충돌이면 다시 보내지 않음) */
 export const passSave = (): TemplateResult | typeof nothing => saveState(PS.st, { retry: PS.retry ?? undefined, detail: PS.err });
 
+/** 방금 결과를 고른 줄(등록 번호). '결과 안 넣은 학생'처럼 거른 채 고르면 저장되자마자 그 줄이 빠지고 다음 학생이 같은 자리로 올라와, 이어서 누른 것이 다른 학생의 결과를 바꿀 수 있었다(틀313).
+ *  조건을 바꾸거나 이 화면을 떠날 때까지 표에 남긴다(반편성의 '미배정'과 같은 방식). at = 이 줄들을 남긴 때의 조건(view.ts) */
+export const STAY = { at: "", ids: new Set<number>() };
+addEventListener("hashchange", (e) => { const p = (u: string) => u.split("#")[1]?.split("?")[0]; if (p(e.oldURL) !== p(e.newURL)) STAY.ids.clear(); });
+
 /** baseVer = 사람이 값을 고를 때 화면에 있던 줄의 ver. [저장 안 됨]으로 다시 보낼 때도 이 값을 그대로 보낸다 —
  *  실패와 다시 보내기 사이에 다른 선생님이 같은 학생 합불을 바꿨으면 서버 ver 검사(409)가 잡아 남의 값을 덮지 않는다(PR #110 검수 중간) */
 export function savePass(app: App, r: Row, k: PassKey, v: string, baseVer?: number): Promise<void> {
   // 같은 학생의 앞 저장이 끝난 뒤 새 판 번호로 보낸다(1차 · 2차 · 최종을 이어 고르면 뒤의 값이 '다른 분이 먼저 바꿨습니다'로 거절됐다)
   const at = `${r.track_id}|${k}`, pick = { v };
-  PICKED.set(at, pick);
+  PICKED.set(at, pick); STAY.ids.add(r.track_id);
   const job = send(app, r, k, v, baseVer, LINE.get(r.track_id));
   LINE.set(r.track_id, job);
   return job.then(() => { if (LINE.get(r.track_id) === job) LINE.delete(r.track_id); if (PICKED.get(at) === pick) PICKED.delete(at); app.redraw(); });
