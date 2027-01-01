@@ -240,6 +240,9 @@ test("답글: 저장하는 동안 띄운 '닫을까요?'는 저장이 되면 거
     if (ok) {
       await expect(q, "저장이 되면 물음을 거둠").toHaveCount(0);
       await expect(s.getByLabel("답글"), "창은 그대로, 답글 칸은 빔").toHaveValue("");
+      await page.keyboard.press("Escape");
+      await expect(s, "거둔 뒤에도 닫기는 전처럼 됨").toHaveCount(0);
+      await expect(q).toHaveCount(0);
     } else {
       await expect(save, "실패가 온 뒤").toBeEnabled();
       await expect(q, "쓴 글이 남아 있어 물음도 그대로").toBeVisible();
