@@ -9,7 +9,7 @@
 import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { fail, strIn } from "../../lib/util.ts";
 import { AREA } from "../../lib/admission_scope.ts";
 import { mustBeOpen } from "../../lib/admission_essaysave.ts";
@@ -82,16 +82,18 @@ export default [
       if (!titles.includes(title)) fail("질문이 바뀌었습니다. 다시 불러온 뒤 고르세요.", 409, "conflict");
       const [a] = await tx`select answer from admission.interview_answers where track_id = ${c.track_id} and kind = ${kind} and basis = ${basis} and question_title = ${title}`;
       if (nthIndex(String(a?.answer ?? ""), quote, occ) < 0) fail("그사이 학생 답이 바뀌어 고른 문장을 찾지 못했습니다. 다시 불러온 뒤 골라 주세요.", 409, "conflict");
-      const rs = await resendOf(tx, ws, "admIqAnnotSave", b.client_key, me.email); // 다시 보내기(항목 128)
-      if (rs.had) {
-        const [o] = await tx`select id::int as id, ver from admission.interview_annotations where id = ${Number(rs.had)} and track_id = ${c.track_id}`;
-        if (o) return { ok: true, id: o.id, ver: o.ver, again: true };
-        // 그사이 지워졌으면 404 로 막지 않고 새로 단다 — keep 이 열쇠를 새 번호로 덮는다(#168 확인 검수 N5)
-      }
-      const [r] = await tx`insert into admission.interview_annotations (workspace_id, track_id, kind, basis, question_title, quote, occurrence, color, memo, created_by, updated_by)
-        values (${c.workspace_id}, ${c.track_id}, ${kind}, ${basis}, ${title}, ${quote}, ${occ}, ${color}, ${memo}, ${me.email}, ${me.email}) returning id::int as id, ver`;
-      await rs.keep(r.id as number);
-      await log(tx, me.email, "예상질문 첨삭 달기", { track_id: c.track_id, kind, id: r.id, ...(basis ? { basis } : {}) }, ws, AREA);
+      const rs = await resendOf(tx, ws, "admIqAnnotSave", b.client_key, me.email, b.was_keys); // 다시 보내기(항목 128). 답을 못 받고 색 · 메모를 고쳐 보냈으면 앞서 단 것을 고친다
+      // 앞서 단 것이 그사이 지워졌으면 404 로 막지 않고 새로 단다 — keep 이 열쇠를 새 번호로 덮는다(#168 확인 검수 N5)
+      const [sent] = rs.had ? await tx`select id::int as id, ver from admission.interview_annotations where id = ${Number(rs.had)} and track_id = ${c.track_id} for update` : [];
+      if (sent && !rs.fix) return { ok: true, id: sent.id, ver: sent.ver, again: true };
+      if (sent) sameAsSent(sent.ver, rs);
+      const [r] = sent
+        ? await tx`update admission.interview_annotations set kind = ${kind}, basis = ${basis}, question_title = ${title}, quote = ${quote}, occurrence = ${occ}, color = ${color}, memo = ${memo},
+            ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${sent.id} returning id::int as id, ver`
+        : await tx`insert into admission.interview_annotations (workspace_id, track_id, kind, basis, question_title, quote, occurrence, color, memo, created_by, updated_by)
+            values (${c.workspace_id}, ${c.track_id}, ${kind}, ${basis}, ${title}, ${quote}, ${occ}, ${color}, ${memo}, ${me.email}, ${me.email}) returning id::int as id, ver`;
+      await rs.keep(r.id as number, r.ver as number);
+      await log(tx, me.email, sent ? "예상질문 첨삭 고치기" : "예상질문 첨삭 달기", { track_id: c.track_id, kind, id: r.id, ...(basis ? { basis } : {}) }, ws, AREA);
       return { ok: true, id: r.id, ver: r.ver };
     },
   }),

@@ -144,7 +144,7 @@ export function honorMain(app: App, why?: TemplateResult): TemplateResult {
       <div class="nr-chk" role="group" aria-label="넣을 묶음">${HONOR_GROUPS.map((k) => html`<label><input type="checkbox" .checked=${H.groups[k]} aria-label=${`묶음 ${GROUP_LABEL[k]}`}
         @change=${(e: Event) => { H.groups[k] = (e.target as HTMLInputElement).checked; app.redraw(); }}>${GROUP_LABEL[k]}</label>`)}</div>
       ${admin ? html`<label class="nr-chk"><input type="checkbox" .checked=${H.show} aria-label="이름 다 보기" @change=${(e: Event) => { H.show = (e.target as HTMLInputElement).checked; app.redraw(); }}>
-        <b>이름 다 보기 (홈페이지에는 가려서 나감)</b></label>` : html`<span class="note">이름은 가려서 보입니다(이름 다 보기는 관리 권한).</span>`}
+        <b>이름 다 보기${shown ? " (홈페이지에는 가려서 나감)" : ""}</b></label>` : html`<span class="note">이름은 가려서 보입니다(이름 다 보기는 관리 권한).</span>`}
       ${shown && pushWhy && (subjOk || !canPush) ? html`<span class="note" id="nr-push-no">${pushWhy}</span>` : nothing}
     </div></div></div>`;
   return wrap(html`${why ?? nothing}${n ? duo([bar, html`
