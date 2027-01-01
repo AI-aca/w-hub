@@ -12,6 +12,8 @@ import { stuHref } from "../../shared/core/sturoute";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
 import { failHere } from "../../shared/ui/net";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
+import { refused } from "../../shared/ui/save_state";
 import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
@@ -81,7 +83,7 @@ export function nextTerms(all: Term[], cur: Term): { list: Term[]; def: Term | u
 
 async function load(app: App, key: string, next: number): Promise<void> {
   const my = ++N.seq;
-  if (N.key !== key) { N.data = null; N.edit.clear(); N.late = ""; }
+  if (N.key !== key) { N.data = null; N.edit.clear(); N.late = ""; SENT.clear(); }
   N.key = key; N.err = "";
   try {
     const d = await api<Board>("classBoard", { term_id: S.termId, view: "next", next_term_id: next });
@@ -90,15 +92,19 @@ async function load(app: App, key: string, next: number): Promise<void> {
   if (N.seq === my) app.redraw();
 }
 
+/** 임시 저장의 다시 보내기 열쇠 · 답을 못 받은 저장에 넣었던 학생 */
+const LOST = lostKeys(sendKeys()), SENT = new Set<string>(), samePlan = (a: Plan, b: Plan): boolean => a.cls === b.cls && a.paused === b.paused && a.sci === b.sci;
 async function save(app: App, key: string, next: number): Promise<void> {
   const d = N.data;
   if (!d || !N.edit.size || N.busy) return;
   const mine = new Map(N.edit), old = new Map(d.rows.map((r) => [r.student.id, saved(r)]));
   N.busy = true; N.late = "";
   const done = SW.start(), wait = SW.now();
+  // 답을 잃은 앞 저장에 넣었던 학생은 그 뒤 처음 반으로 되돌렸어도 같이 보낸다(앞 저장이 들어갔으면 그 반으로 남는다)
+  const body = { term_id: S.termId, next_term_id: next, from: d.from, rows: d.rows.filter((r) => mine.has(r.student.id) || SENT.has(r.student.id)).map((r) => { const p = mine.get(r.student.id) ?? saved(r); return { student_id: r.student.id, class_id: p.cls, paused: p.paused, note: r.next_note, ...(d.target.split_sci ? { sci_class_id: p.sci } : {}) }; }) };
   try {
-    const x = await saveOnce(app, "roster", () => api<{ conflict?: boolean; warnings?: unknown[] }>("nextPlace", { term_id: S.termId, next_term_id: next, from: d.from,
-      rows: d.rows.filter((r) => mine.has(r.student.id)).map((r) => ({ student_id: r.student.id, class_id: mine.get(r.student.id)!.cls, paused: mine.get(r.student.id)!.paused, note: r.next_note, ...(d.target.split_sci ? { sci_class_id: mine.get(r.student.id)!.sci } : {}) })) }), true);
+    const x = await saveOnce(app, "roster", () => api<{ conflict?: boolean; warnings?: unknown[] }>("nextPlace", { ...body, ...LOST.of(body) }), true);
+    LOST.done(body); SENT.clear();
     if (!x.conflict) for (const [id, p] of mine) if (N.edit.get(id) === p) N.edit.delete(id);
     const left = SW.now() !== wait; // 답을 기다리지 않고 [그래도 옮기기]로 떠남 — 고친 것은 그때 버렸다
     done(!x.conflict);
@@ -106,10 +112,11 @@ async function save(app: App, key: string, next: number): Promise<void> {
     if (x.conflict && left) toast("다른 분이 먼저 저장해 새 학기 반 배정이 저장되지 않았습니다. 고친 것은 남아 있지 않으니 다시 배정해 주세요.", "bad", { away: true });
     else if (x.conflict) {
       // 다른 분이 먼저 저장함: 새로 받은 배정 위에 내가 고친 것은 그대로 두고, 둘이 같이 고친 학생을 알린다. 한 번 더 [저장]하면 내 것으로
-      const both = (N.data?.rows ?? []).filter((r) => mine.has(r.student.id) && (old.get(r.student.id)?.cls !== r.next_class || old.get(r.student.id)?.paused !== r.next_paused || old.get(r.student.id)?.sci !== (r.next_sci_class ?? null)));
+      //   지금 값이 내가 고친 값 그대로인 학생은 빼고(고를 것이 없음)
+      const both = (N.data?.rows ?? []).filter((r) => mine.has(r.student.id) && !samePlan(saved(r), mine.get(r.student.id)!) && (old.get(r.student.id)?.cls !== r.next_class || old.get(r.student.id)?.paused !== r.next_paused || old.get(r.student.id)?.sci !== (r.next_sci_class ?? null)));
       N.late = `다른 분이 먼저 저장해 다시 불러왔습니다. 고친 것은 아직 저장되지 않았습니다.${both.length ? ` 두 분이 같이 고친 학생: ${both.map((r) => `${nameOf(r)}(다른 분: ${r.next_class ? names(r.next_class, r.next_sci_class) : "미배정"})`).join(" · ")}.` : ""} 확인하고 [임시 저장]을 다시 눌러 주세요.`;
     } else toast(x.warnings?.length ? "저장했습니다. 정원을 넘은 반이 있습니다." : "저장했습니다.", "ok");
-  } catch (e) { toast(errMsg(e), "bad", { away: true }); }
+  } catch (e) { LOST.lost(body, refused(e)); if (!refused(e)) for (const r of body.rows) SENT.add(r.student_id); toast(errMsg(e), "bad", { away: true }); }
   done(false); N.busy = false; app.redraw();
 }
 
