@@ -4,6 +4,7 @@
 // 칸 저장은 rosterSave 칸 길(field·value·from): 칸마다 따로 보내 같은 학생의 다른 칸을 두 분이 동시에 고쳐도 둘 다 남는다.
 // 공용 칸 저장 줄(log.ts cellSave — 연결 끊김 보관·충돌 창·저장 표시)과 공용 입력 표(shared/ui/grid)를 쓴다. 학생 이름을 누르면 학생 요약 옆 창(센터 밖 학생은 이름 글자만).
 import { blankLast } from "../../shared/core/blank_last";
+import { heldOrder } from "../../shared/core/col_order";
 import { numText as nt } from "../../shared/core/numtext";
 import { fix1 } from "../../shared/core/round1";
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -48,7 +49,9 @@ const DROP_KO = "새 학기에서 빠짐";
 const V = { sort: "name", desc: false, showLeft: false, cls: "all", center: 0, q: "" };
 /** 반으로 거른 채 방금 반을 바꾼 학생: 조건을 바꾸거나 이 화면을 떠날 때까지 표에 남긴다 — 답이 오자마자 줄이 빠지면 다음 학생이 같은 자리로 올라와, 이어서 누른 것이 그 학생의 반을 바꿀 수 있었다(걷기 01-02) */
 const STAY = new Set<string>();
-addEventListener("hashchange", () => STAY.clear());
+/** 표에서 바로 고치는 칸의 차례는 머리를 누른 때의 차례로 붙잡아 둔다: 고친 줄이 저장 답과 함께 옮겨 가면 이어 치던 옆 칸의 글이 잘렸다(틀317). 머리 · 조건을 다시 누르거나 화면을 옮기면 새로 셈 */
+const ORD = { n: 0, fixed: ["name", "center", "grade"] }, held = heldOrder();
+addEventListener("hashchange", () => { STAY.clear(); ORD.n++; });
 interface RosterResp { ok: boolean; conflict?: boolean; ver: number; scores: Enr["scores"]; value: unknown }
 
 /** 학생 넣기 창의 후보(아직 이 과정 학생이 아님): 서버가 센 번호만(학교 · 센터는 아래 줄에 따로 보임). 표의 이름은 다른 화면과 같은 dupName · kidView */
@@ -299,7 +302,7 @@ export function rosterMain(app: App): TemplateResult {
   const cls0 = classes(), cens = [...new Set((S.roster ?? []).map((r) => r.center_id).filter((x): x is number => x != null))].sort((x, y) => cn(x).localeCompare(cn(y), "ko"));
   if (cens.length < 2) V.center = 0;
   if (V.cls !== "all" && V.cls !== "none" && !(V.cls === "drop" ? S.roster?.some((r) => r.dropped) : cls0.some((c) => String(c.id) === V.cls))) V.cls = "all";
-  const set = (q: Partial<typeof V>) => { STAY.clear(); Object.assign(V, q); app.redraw(); };
+  const set = (q: Partial<typeof V>) => { STAY.clear(); ORD.n++; Object.assign(V, q); app.redraw(); };
   const cond = classCond(app, {
     lead: rosterViews(app, "now"),
     summary: [V.cls === "all" ? "모든 반" : V.cls === "none" ? "미배정" : V.cls === "drop" ? DROP_KO : className(Number(V.cls)), V.center ? cn(V.center) : "", V.q ? `'${V.q}' 검색` : "", V.showLeft ? "그만둔 학생 포함" : ""].filter(Boolean).join(" · "),
@@ -327,8 +330,9 @@ export function rosterMain(app: App): TemplateResult {
   const stays = all.filter((r) => !inCls(r)).length;
   const val = (r: Enr): string | number | null => V.sort === "name" ? r.name : V.sort === "center" ? cn(r.center_id) : V.sort === "class" ? className(r.class_id) : V.sort === "sci" ? className(sciOf(r))
     : V.sort === "grade" ? (r.entry_year == null ? null : -r.entry_year) : V.sort === "prev" ? r.prev_class ?? "" : V.sort === "home" ? staffName(r.homeroom_staff_id) : (r.scores[V.sort] ?? null);
-  const rows = [...all].sort((a, b) => blankLast(val(a), val(b), V.desc));
-  const th = (k: string, label: string) => html`<th class=${k === "name" ? "sort fx" : "sort"} style=${k === "name" ? "left:0" : ""} @click=${() => { V.desc = V.sort === k ? !V.desc : !["name", "center", "class", "sci", "grade", "prev", "home"].includes(k); V.sort = k; app.redraw(); }}>${label}${V.sort === k ? (V.desc ? " ▼" : " ▲") : ""}</th>`;
+  const sorted = () => [...all].sort((a, b) => blankLast(val(a), val(b), V.desc));
+  const rows = ORD.fixed.includes(V.sort) ? sorted() : held(`${S.courseId}|${S.termId}|${ORD.n}`, all, sorted);
+  const th = (k: string, label: string) => html`<th class=${k === "name" ? "sort fx" : "sort"} style=${k === "name" ? "left:0" : ""} @click=${() => { V.desc = V.sort === k ? !V.desc : !["name", "center", "class", "sci", "grade", "prev", "home"].includes(k); V.sort = k; ORD.n++; app.redraw(); }}>${label}${V.sort === k ? (V.desc ? " ▼" : " ▲") : ""}</th>`;
   const busy = (r: Enr, f: F) => (sendingCell(qk(r, f)) ? "saving" : "");
   const num = (r: Enr, i: number, f: F, c: number) => { const d = keep(r, f); return html`<td class="c ${busy(r, f)}"><input class="cin ro-num" type="number" step="0.5" min="0" aria-label=${`${nameOf(r)} ${F_KO[f]}`} aria-invalid=${heldInv(qk(r, f))}
     ?readonly=${!ed} data-gr=${i} data-gc=${c} .value=${live(d.v)} @input=${d.input} @blur=${d.blur} @keydown=${(e: KeyboardEvent) => gridMove(e, i, c)}
