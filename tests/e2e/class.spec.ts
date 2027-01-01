@@ -415,9 +415,9 @@ test("평가 › 반 명단: 석차·학생 상세·그래프", async ({ page })
   const lee = (100 * 5 + 100 * 5 + 100 * 10 + 60 * 15 + 0 * 5 + 92 * 30 + ((86 / 100) * 120 + (90 / 120) * 80) / 2 * 30) / 100;
   expect([kim.toFixed(1), lee.toFixed(1)], "손으로 셈: 8580/100 · 8108/100").toEqual(["85.8", "81.1"]);
   await expect(rows.first()).toContainText("김하나");
-  // 칸 차례: 석차 · 이름 · 학교 · 평가 상세 · 관리 대상 · 대수
-  await expect(rows.first().locator("td").nth(5)).toHaveText(kim.toFixed(1));
-  await expect(rows.nth(1).locator("td").nth(5)).toHaveText(lee.toFixed(1));
+  // 칸 차례: 석차 · 이름 · 학교 · 평가 상세 · 관리 대상 · 경보 건수 · 대수
+  await expect(rows.first().locator("td").nth(6)).toHaveText(kim.toFixed(1));
+  await expect(rows.nth(1).locator("td").nth(6)).toHaveText(lee.toFixed(1));
   await rows.nth(1).locator('[data-act="detail"]').click(); // 학생 상세 = 평가 상세 칸의 [보기](줄 누르기 없음 — 짜임 승인 12-20)
   const sheet = page.locator("dialog.ev-sheet");
   await expect(sheet.locator(".dh .note")).toContainText("이두리");
