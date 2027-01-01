@@ -11,6 +11,11 @@ import { fail, numIn, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
 import { holdEnroll } from "../../lib/class_follow.ts";
 import { classFor, membersOf, pausedOn } from "../../lib/class_on.ts";
 import { sciSubjects } from "../../lib/class_sci.ts";
+import { logChanges, same } from "../../lib/class_change.ts";
+import { logRecords } from "../../lib/weekly_cell.ts";
+import { marksOn } from "../../lib/week_test.ts";
+import { ruleSet } from "../../lib/weekly_rules_used.ts";
+import { rules } from "./actions.ts";
 import { markedIn } from "../../lib/week_fill.ts";
 
 const MAX_PASTE = 400;
@@ -43,6 +48,26 @@ async function sessionDate(tx: Tx, termId: number, subjectId: number, sessionId:
                        where s.id = ${id} and s.term_id = ${termId} and exists (select 1 from class.session_cells c where c.session_id = s.id and c.subject_id = ${subjectId}) for share of s`;
   if (!s) fail("이 학기 이 과목의 수업이 아닙니다.");
   return { id: s.id as number, date: s.d as string };
+}
+
+interface RevChange { sid: string; no: number; before: number | null; after: number | null; class_id: number | null; session_id: number | null }
+/** 복습 점수의 바뀐 내역(전수조사 26번 — 전에는 남지 않았다). 수업 날짜가 붙어 그 수업의 '테스트' 칸에 보이는 점수는 그 칸으로 남겨 되돌릴 수 있고, 나머지는 '복습 n회'로 남겨 보기만.
+ *  look = 늘 보기만: 옛 표시와 함께 비운 점수는 되돌리면 응시가 되어 평균에 들므로 되돌리기를 주지 않는다 */
+async function logReview(tx: Tx, ws: string, email: string, t: { id: number; course_id: number }, S: { sub: number; name: string }, kind: "edit" | "paste", list: RevChange[], look = false): Promise<void> {
+  const L = list.filter((x) => !same(x.before, x.after));
+  if (!L.length) return;
+  const rev = !look && L.some((x) => x.session_id != null) && ruleSet(await rules(tx, t.course_id, t.id)).test_mode !== "week";
+  const names = new Map((await tx`select id::int as id, name from class.classes where course_id = ${t.course_id}`).map((r) => [r.id as number, String(r.name)]));
+  const shown = new Map<string, Awaited<ReturnType<typeof marksOn>>>();
+  for (const x of L) {
+    if (rev && x.session_id != null && x.class_id != null) {
+      const c = { session_id: x.session_id, class_id: x.class_id, term_id: t.id, course_id: t.course_id }, k = `${x.session_id}:${x.class_id}`;
+      if (!shown.has(k)) shown.set(k, await marksOn(tx, c));
+      if (shown.get(k)!.get(x.sid)?.no === x.no) { await logRecords(tx, ws, email, c, kind, [{ student_id: x.sid, field: "test", before: x.before, after: x.after, row_new: false }]); continue; }
+    }
+    await logChanges(tx, ws, email, [{ course_id: t.course_id, term_id: t.id, target: "record", kind, field: `rv${x.no}`, student_id: x.sid, subject_id: S.sub, class_id: x.class_id, session_id: x.session_id,
+      before: x.before, after: x.after, label: `${names.get(x.class_id ?? 0) ?? ""} ${S.name}`.trim() }]);
+  }
 }
 
 export default [
@@ -120,8 +145,9 @@ export default [
                            on conflict (term_id, subject_id, student_id, no) do update set score = excluded.score, state = excluded.state,
                              class_id = coalesce(excluded.class_id, class.review_scores.class_id), session_id = coalesce(excluded.session_id, class.review_scores.session_id),
                              ver = class.review_scores.ver + 1, updated_at = now(), updated_by = excluded.updated_by
-                           returning ver::int as ver`;
+                           returning ver::int as ver, class_id::int as class_id, session_id::int as session_id`;
       await log(tx, me.email, "복습 테스트 저장", { term: t.id, subject: S.sub, no, student: sid }, ws, "scores_weekly");
+      await logReview(tx, ws, me.email, t, S, "edit", [{ sid, no, before: cur.score, after: next.score, class_id: r.class_id as number | null, session_id: r.session_id as number | null }]);
       return { ok: true, ...next, ver: r.ver };
     },
   }),
@@ -166,14 +192,18 @@ export default [
         if (r.from.score !== now.score || (r.from.state != null && r.from.state !== now.state)) blocked.push({ student_id: r.sid, state: now.state, score: now.score });
         else put.push(r);
       }
+      const done: RevChange[] = [];
       for (const r of put) {
-        await tx`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, session_id, updated_by)
+        const was = cur.get(r.sid), [x] = await tx`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, session_id, updated_by)
                  values (${t.id}, ${S.sub}, ${r.sid}, ${no}, ${r.v}, '응시', ${r.cls}, ${ses.id}, ${me.email})
                  on conflict (term_id, subject_id, student_id, no) do update set score = excluded.score,
                    state = case when excluded.score is not null and excluded.score is distinct from class.review_scores.score then '응시' else class.review_scores.state end,
                    class_id = coalesce(excluded.class_id, class.review_scores.class_id), session_id = coalesce(excluded.session_id, class.review_scores.session_id),
-                   ver = class.review_scores.ver + 1, updated_at = now(), updated_by = excluded.updated_by`;
+                   ver = class.review_scores.ver + 1, updated_at = now(), updated_by = excluded.updated_by
+                 returning score::float as score, state, class_id::int as class_id, session_id::int as session_id`;
+        done.push({ sid: r.sid, no, before: was ? was.score as number | null : null, after: x.score as number | null, class_id: x.class_id as number | null, session_id: x.session_id as number | null });
       }
+      await logReview(tx, ws, me.email, t, S, "paste", done);
       await log(tx, me.email, "복습 테스트 붙여넣기", { term: t.id, subject: S.sub, no, rows: put.length, ...(blocked.length ? { blocked: blocked.length } : {}) }, ws, "scores_weekly");
       return { ok: true, rows: put.length, ...(rows.some((r) => r.from) ? { blocked } : {}) };
     },
@@ -193,6 +223,8 @@ export default [
       if (!String(body.told ?? "").includes(old.who)) fail(`그사이 칸이 달라져 비우지 않았습니다. ${old.who}.`, 409, "old_marks");
       await tx`update class.review_scores set score = null, state = '응시', ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                where session_id = ${id} and state <> '응시' ${cls == null ? tx`` : tx`and class_id = ${cls}`}`; // 회차 줄을 잠가 그사이 새 칸이 들지 않는다
+      const subs = await tx`select id::int as sub, name from class.subjects where course_id = ${t.course_id}` as unknown as { sub: number; name: string }[];
+      for (const S of subs) await logReview(tx, ws, me.email, t, S, "edit", old.rows.filter((x) => x.subject === S.sub).map((x) => ({ sid: x.student, no: x.no, before: x.score, after: null, class_id: x.class_id, session_id: id })), true);
       await log(tx, me.email, "복습 테스트 옛 표시 비우기", { term: t.id, session: id, was: old.rows.map(({ name: _n, ...x }) => x) }, ws, "scores_weekly");
       return { ok: true, kids: old.kids, scores: old.scores };
     },

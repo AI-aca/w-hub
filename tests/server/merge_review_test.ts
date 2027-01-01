@@ -358,4 +358,17 @@ Deno.test({ name: "검수 재확인 B: 보관한 학생에게 반 배정·입시
   eq((await sql`select count(*)::int as n from assess.attempts where student_id = ${sid}::uuid`)[0].n, 0);
 }});
 
+Deno.test({ name: "학교 이름을 바꾼 뒤 대기 자료를 합치면 새 학생의 학교는 지금 이름(성적 줄에는 옮길 때의 옛 이름 글자 그대로) — 되돌리기 · 안 바꾼 학교는 전과 같음", ...opts, fn: async () => {
+  const mk = async (name: string) => (await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${cA}, ${name}, '중') returning id::int as id`)[0].id as number;
+  const a = await mk("가상옛이름중"), b = await mk("가상그대로중");
+  await naesin(cA, 2031, "중간", [["ren1", "가상개명", 0, a, "가상옛이름중", "중2", null], ["ren2", "가상그대로", 0, b, "가상그대로중", "중2", null]]);
+  const q1 = await queue("naesin", `grp:weiz|${cA}|가상개명|0|2030`, { kind: "q_entry", rows: 1 }, [], "A-4"), q2 = await queue("naesin", `grp:weiz|${cA}|가상그대로|0|2030`, { kind: "q_entry", rows: 1 }, [], "A-4");
+  ok200(await O("schoolSave", { id: a, name: "가상새이름중", level: "중", center_id: cA }));
+  const now = async (n: string) => (await sql`select school_name from people.students where name = ${n} and status = 'active'`).map((x) => x.school_name);
+  for (const id of [q1, q2]) ok200(await O("mergeDecide", { id, kind: "separate" }));
+  eq([await now("가상개명"), await now("가상그대로")], [["가상새이름중"], ["가상그대로중"]]);
+  eq((await sql`select school_name_at from assess.attempts where legacy_ref = 'ren1'`)[0].school_name_at, "가상옛이름중", "옮길 때의 글자는 보존");
+  ok200(await O("mergeUndo", { id: q1 })); eq([await now("가상개명"), await sidOf("ren1")], [[], null]);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
