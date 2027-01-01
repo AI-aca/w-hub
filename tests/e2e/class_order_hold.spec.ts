@@ -49,7 +49,7 @@ for (const w of [1707, 1280] as const) for (const [name, way] of Object.entries(
     const c = api(request), m0 = (await c("classMeta")).classes[0];
     for (const [i, k] of KIDS.entries()) {
       const put = (field: string, value: unknown) => c("rosterSave", { course_id: S.course, student_id: S[k], field, value });
-      await put("alg", String(90 - i * 10)); await put("geo", ""); await put("prev_class", `가${i + 1}`); await put("note", "");
+      await put("alg", way.next === "대수" ? "" : String(90 - i * 10)); await put("geo", ""); await put("prev_class", `가${i + 1}`); await put("note", "");
       await put("homeroom_staff_id", S.staff[i + 1]); await put("class_id", m0.id);
     }
     await page.setViewportSize(w === 1707 ? { width: 1707, height: 897 } : { width: 1280, height: 800 });
