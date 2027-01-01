@@ -119,7 +119,7 @@ function editUser(app: App, u: User | null): void {
   // 편집 창을 연 때의 계정 지문: 저장할 때 같이 보내, 그사이 다른 창·다른 분이 바꿨으면 서버가 덮지 않고 거절한다(품질 97 재검수 6-1)
   const stamp = u?.stamp ?? "";
   const guard = ownerGuard(app, u, d.users);
-  let busy = false, changed = "", err: FormErr | null = null;
+  let busy = false, changed = "", err: FormErr | null = null, lastAt = ""; // lastAt = 마지막 센터를 끄려던 영역(그 줄 아래에 까닭)
   // 승인 대기 계정은 상태가 '승인'으로 골라진 채 열린다 — 아직 승인 전이라는 것과 저장해야 승인된다는 것을 단추 · 상태 칸에(찾기 시험 A46)
   const wait = u?.status === "pending";
   const dlg = u ? "계정 고치기" : "계정 추가";
@@ -136,11 +136,12 @@ function editUser(app: App, u: User | null): void {
     const cenKo = (c: (typeof cens)[number]) => `${c.name}${c.kind === "past" ? "(과거 자료)" : c.active ? "" : "(닫음)"}`;
     const togC = (id: number | null) => {
       if (!m) return;
+      lastAt = "";
       if (id == null) m.center_ids = null;
       else {
         const s = new Set(m.center_ids ?? []);
         if (s.has(id)) s.delete(id); else s.add(id);
-        m.center_ids = s.size ? [...s] : null;
+        if (s.size) m.center_ids = [...s]; else lastAt = k; // 마지막 하나는 꺼지지 않는다 — 끄면 모든 센터를 보게 되므로 [전체 센터]는 직접 눌러야 켜진다
       }
       redraw();
     };
@@ -149,7 +150,7 @@ function editUser(app: App, u: User | null): void {
       <div class="seg" role="group" aria-label=${areaKo(a.area, a.name) + " 권한"}>${(a.area === PUSH_AREA ? ["", "admin"] as const : ["", "viewer", "editor", "admin"] as const).map((r) => html`
         <button type="button" class=${(m?.role ?? "") === r ? "on" : ""} @click=${() => setRole(r)}>${!r ? "없음" : a.area === PUSH_AREA ? "보낼 수 있음" : ROLE_KO[r]}</button>`)}</div>
       <div class="cens">${a.uses_centers && m ? html`<button type="button" class=${m.center_ids ? "" : "on"} @click=${() => togC(null)}>전체 센터</button>
-        ${cens.map((c) => html`<button type="button" class=${m.center_ids?.includes(c.id) ? "on" : ""} @click=${() => togC(c.id)}>${cenKo(c)}</button>`)}` : nothing}</div>
+        ${cens.map((c) => html`<button type="button" class=${m.center_ids?.includes(c.id) ? "on" : ""} @click=${() => togC(c.id)}>${cenKo(c)}</button>`)}${lastAt === k && m.center_ids ? html`<span class="note bad" role="alert" data-testid="last-center">센터는 하나 이상 골라야 합니다. 모든 센터를 보게 하려면 [전체 센터]를 누르세요.</span>` : nothing}` : nothing}</div>
     </div>`;
   };
   // 계정 추가의 답만 끊긴 이메일들: 들어갔을 수 있다. 주소를 고쳐 다시 넣으면 앞 주소의 계정이 권한을 가진 채 남으므로 알린다(지우는 것은 사람이)

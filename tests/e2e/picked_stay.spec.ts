@@ -155,7 +155,7 @@ test("묻는 글: 주차 · 시간대 · 회차 삭제와 여러 주 만들기�
   await photo(page, "8_관리대상");
 });
 
-test("계정 권한: 닫은 센터는 골라져 있던 계정에만 '(닫음)'으로 보이고, 끄고 저장하면 그 센터만 빠짐", async ({ page, request }) => {
+test("계정 권한: 닫은 센터는 골라져 있던 계정에만 '(닫음)'으로 보이고, 끄고 저장하면 그 센터만 빠짐 · 마지막 하나는 꺼지지 않음", async ({ page, request }) => {
   await call(request, "centerSave", { name: "가상닫을센터" }); await call(request, "centerSave", { name: "가상열린센터" });
   const list = (await call(request, "userList")).centers as J[], cen = (n: string) => list.find((x) => x.name === n)!.id as number, shut = cen("가상닫을센터"), on = cen("가상열린센터");
   for (const [email, name, ids] of [["pk1@test.kr", "가상닫힌샘", [shut, on]], ["pk2@test.kr", "가상열린샘", [on]]] as [string, string, number[]][]) {
@@ -174,6 +174,15 @@ test("계정 권한: 닫은 센터는 골라져 있던 계정에만 '(닫음)'�
   await expect(off).toHaveClass(/\bon\b/);
   await photo(page, "9_권한_닫은센터");
   await off.click(); await expect(off).not.toHaveClass(/\bon\b/); // 창을 닫기 전에는 남아 있어 되돌릴 수 있다
+  // 마지막 하나는 꺼지지 않고 까닭 한 줄 — 전체 센터는 직접 눌러야 켜진다
+  const open1 = cens.getByRole("button", { name: "가상열린센터" }), all = cens.getByRole("button", { name: "전체 센터" }), why = cens.getByTestId("last-center"), lit = /\bon\b/;
+  await open1.click();
+  await expect(open1).toHaveClass(lit); await expect(all).not.toHaveClass(lit);
+  await expect(why).toHaveText("센터는 하나 이상 골라야 합니다. 모든 센터를 보게 하려면 [전체 센터]를 누르세요.");
+  await photo(page, "12_권한_마지막센터");
+  await all.click();
+  await expect(all).toHaveClass(lit); await expect(open1).not.toHaveClass(lit); await expect(why).toHaveCount(0);
+  await open1.click(); await expect(open1).toHaveClass(lit); await expect(all).not.toHaveClass(lit);
   const q = sent(page, "userSave");
   await d.getByRole("button", { name: "저장", exact: true }).click();
   expect((await q).memberships.find((x: J) => x.area === "students").center_ids).toEqual([on]);
