@@ -54,12 +54,13 @@ const ask = (p: Page) => p.locator("dialog[open]").filter({ hasText: "저장하�
 /** 나간 것마다 갑의 값이 새것(A) · 앞것(D) · 둘 다 아님 가운데 무엇인지 */
 async function outs(p: Page): Promise<() => Promise<string[]>> {
   const files: Promise<string>[] = [];
-  const say = (k: "file" | "backup" | "paper", t: string): string => { const [a, d] = k === "backup" ? [/(^|,)A(,|$)/m.test(t), /(^|,)D(,|$)/m.test(t)] : [t.includes(S.A), t.includes(S.D)]; return a && !d ? "새 값" : d && !a ? "앞 값" : `모름: ${t.slice(0, 300)}`; };
+  const say = (k: "file" | "backup" | "paper", t: string): string => { const [a, d] = k === "backup" ? [/(^|,)A(,|$)/m.test(t), /(^|,)D(,|$)/m.test(t)] : [S.A, S.D].map((v) => (t.match(/\d+(\.\d+)?/g) ?? []).some((n) => Number(n).toFixed(1) === v)); return a && !d ? "새 값" : d && !a ? "앞 값" : `모름: ${t.slice(0, 300)}`; };
   p.on("download", (d) => files.push((async () => {
     const b = await readXlsx(new Uint8Array(readFileSync((await d.path())!))) as unknown as { rows: unknown[][] }[];
-    return say(d.suggestedFilename().includes("백업") ? "backup" : "file", b.flatMap((s) => s.rows.map((r) => r.map((c) => String(c ?? "")).join(","))).filter((r) => r.includes(KIDS[0])).join("\n"));
+    const rows = b.flatMap((s) => s.rows.map((r) => r.map((c) => String(c ?? "")))), kid = rows.filter((r) => r.includes(KIDS[0]));
+    return d.suggestedFilename().includes("백업") ? say("backup", kid.map((r) => r.join(",")).join("\n")) : say("file", kid.map((r) => r[rows[0].findIndex((h) => ["총점", "최종"].includes(h))]).join("\n")); // 총점 칸만
   })()));
-  await p.evaluate(() => { const w = window as unknown as { __pr: string[] }; w.__pr = []; window.print = () => { w.__pr.push((document.querySelector("#paper-print .rp-sheet") as HTMLElement | null)?.innerText ?? ""); dispatchEvent(new Event("afterprint")); }; });
+  await p.evaluate(() => { const w = window as unknown as { __pr: string[] }; w.__pr = []; window.print = () => { w.__pr.push([...document.querySelectorAll<HTMLElement>("#paper-print .rp-sheet")[0]?.querySelectorAll<HTMLElement>(".rp-kpi > div") ?? []].find((x) => x.innerText.includes("최종 종합점수"))?.innerText ?? ""); dispatchEvent(new Event("afterprint")); }; });
   return async () => [...await Promise.all(files), ...(await p.evaluate(() => (window as unknown as { __pr: string[] }).__pr)).map((t) => say("paper", t))];
 }
 /** action 을 붙듦: 서버에 닿기 전부터 늦음(느린 연결). bad = 풀 때 보낼 잘못된 답, n = 몇 번째부터 */
