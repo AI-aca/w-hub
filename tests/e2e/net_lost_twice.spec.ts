@@ -5,7 +5,9 @@ import { readFileSync } from "node:fs";
 import * as n from "../../web/src/shared/ui/net_lost";
 
 const G = globalThis as unknown as Record<string, unknown>;
-G.location ??= { hash: "#/a/daily" };
+// 가짜 주소는 이 파일의 시험 동안만 둔다(뒤에 도는 시험에 남기지 않음)
+test.beforeAll(() => { G.location = { hash: "#/a/daily" }; });
+test.afterAll(() => { delete G.location; });
 const key = (action: string, body: Record<string, unknown>) => JSON.stringify([action, "a", body]);
 const MSG = "서버에 연결하지 못했습니다.", tick = () => new Promise((r) => setTimeout(r, 3));
 /** 저장의 답을 잃음 → 0.3초 뒤에 할 일(net.ts fail 의 예약과 같은 셈). 돌려주는 것을 부르면 그때가 된 것이고, 띠를 띄웠으면 true */
