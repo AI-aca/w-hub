@@ -16,16 +16,18 @@ import { DIAG, paperAssessment } from "../../lib/diag_data.ts";
 import { BY } from "../../lib/diag_exam.ts";
 import { gradeStep1All } from "../../lib/diag_grade.ts";
 import { aiGradeLater } from "../../lib/diag_ai.ts";
+import { cut, wantIn } from "../../lib/diag_more.ts";
 
-async function list(tx: Tx, ws: string, paperId: number | null) {
-  return await tx`select s.id::int as id, s.paper_id::int as paper_id, p.name as paper_title, s.taker_name, s.grade, s.class_name, s.status, s.fails,
+/** want = 화면이 바라는 줄 수([더 불러오기]). 단추의 답도 그 시험지 것만 — 작업공간 전체의 최근 것을 주면 다른 시험지 줄에 밀려 이 시험지 줄이 사라진다 */
+async function list(tx: Tx, ws: string, paperId: number | null, want: unknown) {
+  return cut(await tx`select count(*) over()::int as n, s.id::int as id, s.paper_id::int as paper_id, p.name as paper_title, s.taker_name, s.grade, s.class_name, s.status, s.fails,
       s.time_limit_min, s.code_expires_at, s.started_at, s.submitted_at, s.created_at, s.attempt_id::int as attempt_id, s.ver, coalesce(u.name, s.created_by) as created_by_name,
       case when s.revoked_at is null then '' when s.revoked_by = ${BY} then 'fails' else 'teacher' end as revoke_why
     from assess.diag_sessions s join bank.papers p on p.id = s.paper_id left join core.users u on u.email = s.created_by
-    where s.workspace_id = ${ws} and s.cleared_at is null and (${paperId}::bigint is null or s.paper_id = ${paperId}) order by s.created_at desc, s.id desc limit 300`;
+    where s.workspace_id = ${ws} and s.cleared_at is null and (${paperId}::bigint is null or s.paper_id = ${paperId}) order by s.created_at desc, s.id desc limit ${wantIn(want)}`);
 }
 const sessionOfWs = async (tx: Tx, ws: string, id: unknown) => {
-  const [s] = await tx`select id::int as id, status, attempt_id::int as attempt_id, ver from assess.diag_sessions where id = ${numIn(id, "응시 번호")} and workspace_id = ${ws} for update`;
+  const [s] = await tx`select id::int as id, status, attempt_id::int as attempt_id, paper_id::int as paper_id, ver from assess.diag_sessions where id = ${numIn(id, "응시 번호")} and workspace_id = ${ws} for update`;
   if (!s) fail("없는 응시입니다. 목록을 다시 불러온 뒤 해 주세요.", 404, "not_found");
   return s;
 };
@@ -39,10 +41,10 @@ async function freshCode(tx: Tx): Promise<{ code: string; hash: string }> {
 }
 
 export default [
-  /** 응시 목록: { paper_id? } → rows(최근 300) */
+  /** 응시 목록: { paper_id?, want?(줄 수) } → rows(최근 것부터) · total(전체 수 — rows 보다 많으면 잘린 것). 아래 단추들의 답도 같은 꼴(그 시험지의 목록) */
   defineAction({
     name: "diagSessions", who: { area: DIAG, need: "editor" },
-    run: async ({ tx, ws, body }) => ({ ok: true, rows: await list(tx, ws, numOpt(body.paper_id, "시험지 번호")) }),
+    run: async ({ tx, ws, body }) => ({ ok: true, ...(await list(tx, ws, numOpt(body.paper_id, "시험지 번호"), body.want)) }),
   }),
 
   /** 코드 발급: { client_key, was_keys?, paper_id, taker_name, grade, class_name?, hours? } → { id, code(한 번만), expires_at }
@@ -58,7 +60,7 @@ export default [
       const grade = normGrade(textIn(body.grade ?? "", 10, "학년", true));
       const cls = textIn(body.class_name ?? "", 40, "학급", true).trim();
       const rs = await resendOf(tx, ws, "diagSessionIssue", body.client_key, me.email, body.was_keys);
-      if (rs.had && !rs.fix) return { ok: true, again: true, id: Number(rs.had), rows: await list(tx, ws, null) };
+      if (rs.had && !rs.fix) return { ok: true, again: true, id: Number(rs.had), ...(await list(tx, ws, p.id as number, body.want)) };
       const [old] = rs.had ? await tx`select id::int as id, ver from assess.diag_sessions where id = ${Number(rs.had)} and workspace_id = ${ws} and cleared_at is null for update` : [];
       if (old) sameAsSent(old.ver, rs);
       const { code, hash } = await freshCode(tx);
@@ -68,7 +70,7 @@ export default [
         values (${ws}, ${p.id}, ${hash}, ${name}, ${grade}, ${cls}, ${timeLimitMin(live.time_limit_min)}, ${exp}, ${me.email}) returning id::int as id`;
       await rs.keep(s.id as number, old ? rs.ver + 1 : 1);
       await log(tx, me.email, old ? "진단 입장 코드 다시 발급" : "진단 입장 코드 발급", { id: s.id, paper_id: p.id }, ws, DIAG);
-      return { ok: true, id: s.id, code, expires_at: exp.toISOString(), rows: await list(tx, ws, null) };
+      return { ok: true, id: s.id, code, expires_at: exp.toISOString(), ...(await list(tx, ws, p.id as number, body.want)) };
     },
   }),
 
@@ -82,7 +84,7 @@ export default [
         await tx`update assess.diag_sessions set status = 'revoked', revoked_at = now(), revoked_by = ${me.email}, ver = ver + 1, updated_at = now() where id = ${s.id}`;
         await log(tx, me.email, "진단 입장 코드 폐기", { id: s.id }, ws, DIAG);
       }
-      return { ok: true, rows: await list(tx, ws, null) };
+      return { ok: true, ...(await list(tx, ws, s.paper_id as number, body.want)) };
     },
   }),
 
@@ -100,7 +102,7 @@ export default [
       await tx`update assess.diag_sessions set status = 'open', code_hash = ${hash}, session_hash = null, fails = 0, code_expires_at = ${exp},
                revoked_at = null, revoked_by = '', ver = ver + 1, updated_at = now() where id = ${s.id}`;
       await log(tx, me.email, "진단 이어하기 코드 발급", { id: s.id }, ws, DIAG);
-      return { ok: true, id: s.id, code, expires_at: exp.toISOString(), rows: await list(tx, ws, null) };
+      return { ok: true, id: s.id, code, expires_at: exp.toISOString(), ...(await list(tx, ws, s.paper_id as number, body.want)) };
     },
   }),
 
@@ -112,7 +114,7 @@ export default [
       const s = await sessionOfWs(tx, ws, body.id);
       if (!s.attempt_id) fail("아직 시작하지 않은 응시입니다. 제출할 답이 없습니다.", 409, "not_started");
       const [a] = await tx`select status from assess.attempts where id = ${s.attempt_id} for update`;
-      if (a?.status === "submitted") return { again: true, rows: await list(tx, ws, null) };
+      if (a?.status === "submitted") return { again: true, ...(await list(tx, ws, s.paper_id as number, body.want)) };
       if (s.status !== "revoked") fail("코드를 못 쓰게 한 응시만 선생님이 제출시킬 수 있습니다. 응시 중이면 먼저 코드를 못 쓰게 하세요.", 409, "not_revoked");
       if (a?.status !== "in_progress") fail("제출시킬 수 없는 응시입니다.", 409, "not_started");
       // 시간 넘김 표시는 학생이 낸 제출에만(선생님 마감 시각은 학생 시간이 아님)
@@ -121,12 +123,12 @@ export default [
       await tx`update assess.diag_sessions set status = 'locked', submitted_at = now(), ver = ver + 1, updated_at = now() where id = ${s.id}`;
       const needAi = await gradeStep1All(tx, ws, s.attempt_id as number);
       await log(tx, me.email, "진단 응시 제출로 마감", { id: s.id, attempt_id: s.attempt_id }, ws, DIAG);
-      return { attempt_id: s.attempt_id, need_ai: needAi, rows: await list(tx, ws, null) };
+      return { attempt_id: s.attempt_id, need_ai: needAi, ...(await list(tx, ws, s.paper_id as number, body.want)) };
     },
     after: (prep, { ws }) => {
-      const p = prep as { again?: boolean; attempt_id?: number; need_ai?: number; rows: unknown };
+      const p = prep as { again?: boolean; attempt_id?: number; need_ai?: number; rows: unknown; total: number };
       if (p.attempt_id && (p.need_ai ?? 0) > 0) aiGradeLater(ws, p.attempt_id);
-      return Promise.resolve({ ok: true, ...(p.again ? { again: true } : {}), rows: p.rows });
+      return Promise.resolve({ ok: true, ...(p.again ? { again: true } : {}), rows: p.rows, total: p.total });
     },
   }),
 ];
