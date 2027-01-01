@@ -69,7 +69,7 @@ export default [
       admWideOnly(access!, "입학요강·지난 입학시험");
       const kind = kindIn(b.kind, ws), size = Number(b.size);
       if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
-      if (size > MAT_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
+      if (size > MAT_BUCKET.maxBytes) fail("파일이 20MB를 넘습니다. 용량을 줄여 주세요.");
       return Promise.resolve({ path: matPath(kind) });
     },
     after: async (prep) => {
@@ -92,7 +92,7 @@ export default [
       const p = prep as { kind: MatKind; path: string; file_name: string; school: string };
       const size = await fileSize(MAT_BUCKET.id, p.path);
       if (size == null) fail("올린 파일을 찾지 못했습니다. 다시 올려 주세요.", 404, "not_found");
-      if (size! > MAT_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
+      if (size! > MAT_BUCKET.maxBytes) fail("파일이 20MB를 넘습니다. 용량을 줄여 주세요.");
       // 내용이 정말 PDF 인지(이름만 .pdf 인 파일이 '완료'로 들어가 학생 화면 목록에 나오고 열리지 않았다)
       if (!pdfHeadOk(await download(MAT_BUCKET.id, p.path, MAT_BUCKET.maxBytes))) fail("올린 파일이 PDF가 아닙니다. PDF 파일을 다시 올려 주세요.");
       return { ok: true, ...(await registerMaterial(ws, me.email, { ...p, size: size! })) };
