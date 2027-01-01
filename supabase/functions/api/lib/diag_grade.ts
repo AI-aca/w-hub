@@ -3,22 +3,25 @@
 //   채점 상태(attempts.grade_status): ungraded = 점수 빈 문항이 있음(AI 대기·AI 실패) · graded = 모두 점수 있음(확정 전) · confirmed = 선생님 확정.
 import type { Tx } from "./db.ts";
 import { lockItems } from "./diag_locks.ts";
+import { QUESTION, snapPaper } from "./diag_paper.ts";
 import { DEFAULT_PROPER_NOUNS, gradeStep1, pnPairs, SECTIONS, sumScores } from "./diag_calc.ts";
 
-/** 시험지 문항 → 진단 시험의 문항 줄(assess.items). 같은 문항·번호·배점·영역·난이도의 줄이 있으면 그 줄, 없으면 새 줄(지난 응시의 줄은 그대로) */
+/** 시험지 문항 → 진단 시험의 문항 줄(assess.items). 같은 문항·번호·배점·영역·난이도에 내용(한 벌, lib/diag_paper.ts)까지 같은 줄이 있으면 그 줄, 없으면 새 줄(지난 응시의 줄은 그대로) */
 export async function syncItems(tx: Tx, assessmentId: number, paperId: number): Promise<{ item_id: number; question_id: number }[]> {
   await lockItems(tx, assessmentId);
   await tx`insert into assess.sections (assessment_id, key, name) values (${assessmentId}, 'diag', '진단') on conflict (assessment_id, key) do nothing`;
   const [sec] = await tx`select id::int as id from assess.sections where assessment_id = ${assessmentId} and key = 'diag'`;
   // 문항 줄에 외래 키 잠금(FOR KEY SHARE)을 번호 차례로 미리 건다 — 문항을 넣을 때마다 하나씩 걸면 시험지 비우기(번호 차례로 지움)와 엇갈려 교착(lib/diag_locks.ts 8)
-  const qs = await tx`select id::int as id, no, section, difficulty, score::float8 as score from bank.questions where paper_id = ${paperId} order by no, id for key share`;
+  await tx`select id from bank.questions where paper_id = ${paperId} order by no, id for key share`;
+  const qs = await snapPaper(tx, assessmentId, paperId);
   const out: { item_id: number; question_id: number }[] = [];
   for (const q of qs) {
     const [had] = await tx`select id::int as id from assess.items where assessment_id = ${assessmentId} and bank_question_id = ${q.id}
-      and no = ${String(q.no)} and area = ${q.section} and difficulty = ${q.difficulty} and max = ${q.score} order by id desc limit 1`;
-    const id = had ? had.id as number : (await tx`insert into assess.items (assessment_id, section_id, no, area, max, sort, bank_question_id, difficulty)
-      values (${assessmentId}, ${sec.id}, ${String(q.no)}, ${q.section}, ${q.score}, ${q.no}, ${q.id}, ${q.difficulty}) returning id::int as id`)[0].id as number;
-    out.push({ item_id: id, question_id: q.id as number });
+      and no = ${String(q.no)} and area = ${q.section} and difficulty = ${q.difficulty} and max = ${q.score}
+      and snap_id = ${q.snap_id} and bundle_snap_id is not distinct from ${q.bundle_snap_id} order by id desc limit 1`;
+    const id = had ? had.id as number : (await tx`insert into assess.items (assessment_id, section_id, no, area, max, sort, bank_question_id, difficulty, snap_id, bundle_snap_id)
+      values (${assessmentId}, ${sec.id}, ${String(q.no)}, ${q.section}, ${q.score}, ${q.no}, ${q.id}, ${q.difficulty}, ${q.snap_id}, ${q.bundle_snap_id}) returning id::int as id`)[0].id as number;
+    out.push({ item_id: id, question_id: q.id });
   }
   return out;
 }
@@ -30,15 +33,15 @@ export async function pairsOf(tx: Tx, ws: string): Promise<[string, string][]> {
   return pnPairs(g);
 }
 
-/** 1단계 자동 채점: 점수가 아직 없는(사람·AI 가 매기지 않은) 문항만. 돌려주는 값 = AI 로 넘길 문항 수 */
+/** 1단계 자동 채점(정답 = 시작할 때의 것): 점수가 아직 없는(사람·AI 가 매기지 않은) 문항만. 돌려주는 값 = AI 로 넘길 문항 수 */
 export async function gradeStep1All(tx: Tx, ws: string, attemptId: number): Promise<number> {
   const pairs = await pairsOf(tx, ws);
   const rows = await tx`select s.item_id::int as item_id, s.answer, i.max::float8 as max, q.qtype, q.answer as key
-    from assess.item_scores s join assess.items i on i.id = s.item_id left join bank.questions q on q.id = i.bank_question_id
+    from assess.item_scores s join assess.items i on i.id = s.item_id ${QUESTION(tx)}
     where s.attempt_id = ${attemptId} and s.score is null and not s.ai_graded`;
   let needAi = 0;
   for (const r of rows) {
-    // 문제은행 문항이 지워진 문항은 정답을 알 수 없어 0점(채점 관리에서 고칠 수 있음)
+    // 한 벌이 없는 옛 응시에서 문제은행 문항이 지워진 문항은 정답을 알 수 없어 0점(채점 관리에서 고칠 수 있음)
     const g = r.qtype == null ? { score: 0, correct: false, graded: true, needAi: false }
       : gradeStep1({ qtype: r.qtype as string, answer: r.key as string, student: r.answer as string | null, max: r.max as number }, pairs);
     if (g.needAi) { needAi++; continue; }

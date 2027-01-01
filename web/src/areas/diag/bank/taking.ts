@@ -3,23 +3,21 @@
 import { html, type TemplateResult } from "lit-html";
 import { ask } from "../../../shared/ui/ui";
 
-/** 달라지는 것마다 한 줄(서버의 TakingWhat 과 같은 열쇠) */
+/** 늘 적는 글: 학생은 시작할 때의 시험지로 풀고 채점된다(서버 lib/diag_paper.ts). 시험지 삭제만 새로 시작할 학생이 없어 아래 paper 한 줄로 */
+const KEEP = "그 학생들은 고치기 전 시험지로 풀고 채점됩니다. 이어하기 코드로 다시 들어와도 같습니다. 고친 시험지는 이 뒤에 시작하는 학생부터 나옵니다.";
+
+/** 달라지는 것 가운데 더 알릴 것이 있는 것만 한 줄(서버의 TakingWhat 과 같은 열쇠). 보기 · 배점 · 질문 · 순서 · 추가는 위 글로 충분하다 */
 const WHAT_KO: Record<string, string> = {
-  answer: "정답: 새 정답으로 채점됩니다. 이미 낸 학생은 채점 관리의 [다시 채점]으로 맞춥니다.",
-  choices: "보기: 이미 고른 답이 같은 자리의 다른 보기로 채점됩니다.",
-  score: "배점: 이미 시작한 학생은 시작할 때의 배점으로 채점됩니다.",
-  text: "질문·지문·그림: 열어 둔 화면에는 고치기 전 내용이 보이고, 다시 들어오면 고친 내용이 보입니다.",
-  delete: "문항 삭제: 그 학생들은 이 문항이 0점이 되고 만점은 그대로입니다.",
-  move: "문항 순서: 답과 채점은 달라지지 않습니다. 다시 들어온 학생에게는 바뀐 번호가 보입니다.",
-  add: "문항 추가: 지금 풀고 있는 학생에게는 추가한 문항이 나오지 않습니다.",
-  clear: "시험지 비우기: 그 학생들은 모든 문항이 0점이 되고 만점은 그대로입니다. 다시 들어오면 문항이 보이지 않습니다.",
-  paper: "시험지 삭제: 그 학생들은 그대로 풀고 낼 수 있습니다.",
+  answer: "틀린 정답을 바로잡은 것이면, 그 학생들이 낸 뒤 채점 관리에서 [다시 채점]을 눌러야 새 정답으로 채점됩니다(객관식).",
+  delete: "삭제한 문항도 그 학생들에게는 그대로 나오고 채점됩니다.",
+  clear: "비운 문항도 그 학생들에게는 그대로 나오고 채점됩니다.",
+  paper: "그 학생들은 그대로 풀고 낼 수 있습니다.",
 };
 interface Taking { taking?: number; what?: string[] }
 
 const words = (n: number, was: number, what: string[]): TemplateResult => html`<div data-testid="diag-taking">
   <p><b>지금 풀고 있는 학생 ${n}명</b>이 있습니다.${was ? ` 그사이 시작한 학생이 있어 ${was}명에서 ${n}명이 되었습니다.` : ""} 아직 저장하지 않았습니다.</p>
-  ${what.map((k) => html`<p>${WHAT_KO[k] ?? k}</p>`)}</div>`;
+  ${what.includes("paper") ? "" : html`<p>${KEEP}</p>`}${what.map((k) => WHAT_KO[k] ? html`<p>${WHAT_KO[k]}</p>` : "")}</div>`;
 
 /** 저장을 보내고, 서버가 물으면 묻는다. send(seen): 본 수를 body.taking 에 넣어 보냄. 취소했거나 보내지 않았으면 null(저장된 것 없음) */
 export async function withTaking<R extends object>(send: (seen: number) => Promise<R | null | undefined>): Promise<R | null> {

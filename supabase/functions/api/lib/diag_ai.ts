@@ -14,6 +14,7 @@ import { download } from "./storage.ts";
 import { SECTION_KO, SECTIONS } from "./diag_calc.ts";
 import { resum } from "./diag_grade.ts";
 import { lockAttempts } from "./diag_locks.ts";
+import { BUNDLE, QUESTION } from "./diag_paper.ts";
 
 export const DIAG_PROMPT_AREA = "diag";
 /** 진단 AI 지시문 키: common 공통 지침(채점·코멘트 호출 앞) · grade 주관형 채점 · overall 학습 TIP · section 영역별 코멘트 ·
@@ -79,10 +80,10 @@ type Graded = { score: number; correct: boolean; feedback: string } | null;
  *  돌려주는 값 = 채점한 수·실패 수 */
 export async function aiGradeAttempt(ws: string, attemptId: number, until: number): Promise<{ graded: number; failed: number }> {
   const prep = await db(async (tx) => {
-    const rows = await tx`select s.item_id::int as item_id, s.answer, i.max::float8 as max, q.section, q.title_html, q.passage_html, q.model_answer, q.answer as key,
+    const rows = await tx`select s.item_id::int as item_id, s.answer, i.max::float8 as max, coalesce(q.section, i.area) as section, q.title_html, q.passage_html, q.model_answer, q.answer as key,
         b.title as b_title, b.body_html as b_body, qm.storage_path as q_img, qm.mime as q_mime, bm.storage_path as b_img, bm.mime as b_mime
-      from assess.item_scores s join assess.items i on i.id = s.item_id join bank.questions q on q.id = i.bank_question_id
-      left join bank.bundles b on b.id = q.bundle_id left join bank.media qm on qm.id = q.image_media_id left join bank.media bm on bm.id = b.image_media_id
+      from assess.item_scores s join assess.items i on i.id = s.item_id ${QUESTION(tx)} ${BUNDLE(tx)}
+      left join bank.media qm on qm.id = q.image_media_id left join bank.media bm on bm.id = b.image_media_id
       where s.attempt_id = ${attemptId} and s.score is null and q.qtype = '주관형' and coalesce(btrim(s.answer), '') <> '' order by i.sort`;
     return { rows, key: await aiKey(tx, "diag_grade").catch(() => null), p: await diagPrompts(tx, ws) };
   });
