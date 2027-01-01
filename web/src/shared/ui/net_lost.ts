@@ -51,9 +51,6 @@ export function gotSave(id: string, at: number): string[] {
   }
   return out;
 }
-/** 저장이 거절됨: 새로 넣는 저장(열쇠를 보냄)에 '앞서 보낸 것이 이미 들어갔고 그 뒤에 바뀌었다'(409 conflict — 서버 lib/resend.ts)로 답했으면 앞 저장이 됐는지는 이제 안다 → 푼다(총괄 2027-01-01).
- *  400 같은 다른 거절은 서버가 앞 것을 찾아보기 전의 답이라 풀지 않는다 */
-export const gotTold = (id: string, at: number, status: number, code: string): string[] => (status === 409 && code === "conflict" && keysOf(id).own.length ? gotSave(id, at) : []);
 /** 띠로 알린, 아직 모르는 저장 가운데 가장 나중 것 */
 export const lostSave = (): Unsure | undefined => [...unsures.values()].filter((x) => x.band).at(-1);
 /** 띠를 거둠(닫기 · 주소 바뀜): 띠로 알린 표시를 모두 내린다 */

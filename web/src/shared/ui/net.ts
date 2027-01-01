@@ -22,7 +22,7 @@
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { saidCount, shownSomewhere } from "./dlgerr";
-import { type Band, gotRead, gotSave, gotTold, lostReads, lostSave, missRead, missSave, readAgain, readHandled, unbandAll } from "./net_lost";
+import { type Band, gotRead, gotSave, lostReads, lostSave, missRead, missSave, readAgain, readHandled, unbandAll } from "./net_lost";
 import { onHere } from "./net_here";
 import { after, bandSaid, inLoop, toast } from "./ui";
 
@@ -197,7 +197,7 @@ export function done(r: Req | null, unsaved = false, known = !unsaved): void {
  *  code = api.ts 의 오류 종류(cancel 그만두기 · timeout 60초 · network 연결 · 그 밖 서버 답). 누름이 저장됐는지 모르게 끝났으면 화면이 알렸어도 띠([다시 불러오기]) */
 export function fail(r: Req | null, msg: string, code = "", status = 0): void {
   if (r === null) { if (++bgFails === BG_FAILS) showConn(); return; }
-  release(r); if (gotTold(r.id ?? "", r.at, status, code).includes(bandId)) settle(); // 앞 저장이 됐는지 아는 거절이면 그 띠를 거두고 그 답만 보인다
+  release(r);
   if (code === "cancel" || r.kind === "quiet") return;
   if (r.held && (code === "timeout" || code === "network" || status >= 500)) return; // 칸 저장이 보관하고 스스로 알린다(heldSave)
   const hash = location.hash, kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
