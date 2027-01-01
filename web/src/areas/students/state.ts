@@ -121,17 +121,23 @@ onAccessChange((old, now) => {
 
 /** 명단이 낡았는지(다른 메뉴에서 바꾸고 돌아옴 — shell/fresh.ts) */
 export const LIST = newFresh();
+/** 명단 요청 번호: 마지막에 부른 것의 답만 쓴다([명단에서 뺀 학생도 보기]를 켰다 바로 끄면 켰을 때의 답이 나중에 와 뺀 학생이 섞이던 것 — 틀294) */
+let listNo = 0;
+/** 작업공간을 바꿈: 기다리던 답을 버리고 새로 부를 수 있게 한다(앞 작업공간의 학생이 남던 것 — 틀295) */
+export function dropList(): void { listNo++; S.loading = false; S.err = ""; }
 export async function loadList(app: App): Promise<void> {
+  const my = ++listNo;
   S.loading = true;
   const got = freshStart(LIST);
   try {
     const r = await api<{ rows: Row[]; counts: Record<string, number> | null }>("studentList", { include_archived: S.archived });
+    if (my !== listNo) return;
     S.rows = r.rows;
     S.tracked = r.counts != null;
     if (!S.year) { S.year = FIRST_YEAR; S.yearNote = ""; }
     if (S.tracked && !S.pick) S.pick = defaultPick(app);
     S.loaded = true; S.err = ""; got();
-  } catch (e) { S.err = errMsg(e); }
+  } catch (e) { if (my !== listNo) return; S.err = errMsg(e); }
   S.loading = false;
   app.redraw();
 }
