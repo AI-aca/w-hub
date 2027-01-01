@@ -14,7 +14,7 @@ export const inView = (r: Row): boolean => !out(r).length;
 /** 방금 저장한 줄이 거르기 밖이면 알린다(전에는 줄이 말없이 사라져 지워진 줄 알았다). to = 바꾼 값("" = 새 줄) */
 export function tellHidden(id: number, to = ""): void {
   const r = N.sheet?.rows.find((x) => x.id === id), why = r ? out(r) : [];
-  if (r && why.length) toast(`${nameOf(r)} 학생을 ${to ? josa(to, "으로") + " " : ""}저장했습니다. 지금은 ${why.join(" · ")}만 보고 있어 표에 없습니다.`, "ok");
+  if (r && why.length) toast(`${nameOf(r)} 학생을 ${to ? josa(to, "으로") + " " : ""}저장했습니다. 지금은 ${why.join(" · ")}만 보고 있어 이 표에서는 빠집니다.`, "ok");
 }
 
 /** 머리의 [저장 안 됨]: 첫 빨간 칸(sel)으로. 거르기에 가려 보이지 않으면 그 줄(has)이 보이게 거르기를 푼 뒤 간다(전에는 눌러도 아무 일이 없었다 — 모의고사 input_save.ts goBad 와 같은 동작) */
