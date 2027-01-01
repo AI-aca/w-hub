@@ -166,6 +166,6 @@ test("13. 안내장: 시간표 칸을 고치고 저장 답이 오기 전에 옮�
   const printed = await caught(page); await call("slotSave", { term_id: S.t2, weekday: 6, start_t: "09:30", end_t: "11:30", cells: [] });
   await open(page, `/${WS}/class/${S.t2}/summary`); await idle(page); await page.getByRole("button", { name: "토 09:30 가상매화 칸 고치기" }).click(); const h = await hold(page, "slotCellSave");
   const d = page.locator("dialog[open]").last(); await d.getByLabel("과목").selectOption({ label: "대수" }); await d.getByRole("button", { name: "저장" }).click(); await held(h);
-  await hash(page, letter(S.t2, "letter", S.c1)); await press(page); await expect(page.locator("#toasts")).toContainText("방금 고친 것을 저장한 뒤 인쇄합니다."); await page.waitForTimeout(400); expect(await printed()).toBe("");
+  await hash(page, letter(S.t2, "letter", S.c1)); await page.getByRole("button", { name: "옮기기", exact: true }).click(); await press(page); await expect(page.locator("#toasts")).toContainText("방금 고친 것을 저장한 뒤 인쇄합니다."); await page.waitForTimeout(400); expect(await printed()).toBe("");
   h.go(); await page.getByRole("button", { name: "그대로 인쇄" }).click(); await expect.poll(printed).toContain("09:30"); expect(await printed()).toContain("대수");
 });
