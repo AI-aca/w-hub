@@ -52,6 +52,7 @@ import { ADV_REPORT, CLS, CU_SUMMARY, FILL_REPORT, FILL_SCHOOL, FP, KEEP_STUDENT
   UNDO_STATE_REPORT, WS }
   from "./admission_common.ts";
 import { PURGED } from "../purged.ts";
+import { ESSAY_REMOVED, ESSAY_REMOVED_LIST } from "../removed.ts";
 import { deriveSci, OLD_MAT_BUCKET, OLD_REC_BUCKET } from "./sci_derive.ts";
 import { BY as RECORD_BY } from "./record.ts";
 
@@ -502,10 +503,11 @@ update admission.record_files e set parsed_text = r.x->>'content', parsed_at = c
 update admission.diagnoses e set total = case when jsonb_typeof(r.x->'total') = 'number' then (r.x->>'total')::numeric end, missing_terms = coalesce((r.x->>'missing')::boolean, false),
     extracted_json = coalesce(r.x->'details', '{}'), report_md = r.x->>'report'
   from ${INROWS("basis")} r join _cu c on c.t = 'basis' and c.id = r.x->>'id' and c.cls = 'fix' where e.legacy_key = '${REF.basis}' || (r.x->>'id') and e.advice_json is null;
--- 7) 학교별 문항 설정(같은 학교×학년도가 이미 있으면 그 학교는 넣지 않음)
+-- 7) 학교별 문항 설정(같은 학교×학년도가 이미 있거나 화면에서 지웠으면 그 학교는 넣지 않음)
 for v_rec in select s.value as sc, s.ordinality as n from ${INROWS("set")} q, jsonb_array_elements(q.x->'schools') with ordinality s where q.x->>'key' = 'schools' loop
   if not exists (select 1 from admission.essay_schools e where e.workspace_id = '${WS}' and e.school_name = v_rec.sc->>'name'
-                 and coalesce(e.school_year, 0) = coalesce((v_rec.sc->>'year')::int, 0)) then
+                 and coalesce(e.school_year, 0) = coalesce((v_rec.sc->>'year')::int, 0))
+     and not ${ESSAY_REMOVED(WS, "v_rec.sc")} then
     with es as (insert into admission.essay_schools (workspace_id, school_name, school_year, include_spaces, sort, updated_by)
                 values ('${WS}', v_rec.sc->>'name', (v_rec.sc->>'year')::int, (v_rec.sc->>'spaces')::boolean, v_rec.n, '${BY}') returning id),
          eq as (insert into admission.essay_questions (school_id, label, content, limit_chars, sort)
@@ -602,7 +604,7 @@ const plan = String.raw`with st as (${MATCH}), lk as (${LK}), res as (${RES("st"
   st2 as (select s.*, (select t.id from people.student_tracks t where t.student_id = s.sid and t.track = 'sci' and t.school_year = s.yr) as tid from st s),
   pv as (${PV("st2")}), cu as (${CU("st2", "res", "pv")})
 select jsonb_build_object(
-  'catchup', ${CU_SUMMARY("cu")}, 'old_gone', ${OLD_GONE},
+  'catchup', ${CU_SUMMARY("cu")}, 'old_gone', ${OLD_GONE}, 'removed_essay_schools', ${ESSAY_REMOVED_LIST(WS, ROWS("set"))},
   'students', (select jsonb_object_agg(act, n) from (select act, count(*) as n from st group by 1) q),
   'school_years', coalesce((select d->'opts'->'school_years' from _in), '"모두(미리 보기만 — 넣기는 --school-years 가 꼭 있어야 함)"'::jsonb),
   'by_year', (select jsonb_object_agg(coalesce(yr::text, '-'), n) from (select yr, count(*) as n from st group by 1) q),

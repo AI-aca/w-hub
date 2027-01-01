@@ -232,7 +232,7 @@ function savedCard(wide: boolean): TemplateResult {
 const openEx = (x: ExRow) => openExEdit(x, X, () => loadSaved());
 async function del(x: ExRow): Promise<void> {
   if (ROW.busy || !await ask("문장 삭제", "이 문장을 삭제할까요? 삭제하면 되돌릴 수 없습니다.", "삭제")) return;
-  try { await ROW.run(() => flow.redraw(), async () => { await api("admExDelete", { ws: W, id: x.id }); toast("삭제했습니다.", "ok"); await Promise.all([loadSaved(), loadFiles()]); }); } catch (e) { toast(errMsg(e), "bad"); }
+  try { await ROW.run(() => flow.redraw(), async () => { await api("admExDelete", { ws: W, id: x.id }); toast("삭제했습니다.", "ok"); await Promise.all([loadSaved(), loadFiles()]); }); } catch (e) { toast(errMsg(e), "bad"); if (e instanceof ApiError && e.status === 404) await reloadAll(); } // 이미 삭제된 문장이면 줄이 남지 않게
 }
 // ── ③ 보관된 원본 PDF ─────────────────────────────────────────────
 const FS: TableState = { sort: "", desc: false };
@@ -280,7 +280,7 @@ async function reparse(f: ExFile): Promise<void> {
     const j = await waitJob(r.job_id, () => {}, "admExJobGet", W);
     toast(j.status === "done" ? "PDF 읽기를 마쳤습니다." : j.error || j.message, j.status === "done" ? "ok" : "bad");
     await loadFiles();
-  } catch (e) { toast(errMsg(e), "bad"); }
+  } catch (e) { toast(errMsg(e), "bad"); if (e instanceof ApiError && e.status === 409) await reloadAll(); } // 이미 읽은 파일이면 [다시 읽기]가 남지 않게
 }
 async function hide(f: ExFile, on: boolean): Promise<void> {
   if (ROW.busy || (on && !await ask("파일 숨기기", `${nameOf(f)} 파일을 목록에서 숨길까요? 원본 PDF와 읽은 글은 삭제하지 않으며, '숨긴 파일 보기'에서 다시 보이게 할 수 있습니다. 이 파일에서 저장한 문장 ${f.cases}개는 그대로 남습니다.`, "숨기기"))) return;

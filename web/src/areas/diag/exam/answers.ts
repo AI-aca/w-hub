@@ -24,11 +24,11 @@ export const shownAnswer = (q: ExamQuestion, v: string | undefined): string => {
   return !a ? "(답 없음)" : q.kind === "choice" ? a.split(",").filter(Boolean).map((k) => choiceMark(q.label, Number(k) - 1)).join(" ") : a;
 };
 
-/** 파일 글. cut = 제출은 됐지만 한도를 넘겨 잘린 답이 있을 때 */
-export function answerText(name: string, p: ExamPaper, answers: Record<string, string>, now = new Date(), cut = false): string {
+/** 파일 글. cut = 제출은 됐지만 한도를 넘겨 잘린 답이 있을 때 · again = 앞서 제출된 뒤에 고친 답이 있을 때 */
+export function answerText(name: string, p: ExamPaper, answers: Record<string, string>, now = new Date(), why: "" | "cut" | "again" = ""): string {
   const lines = p.questions.map((q) => `${q.no}번: ${shownAnswer(q, answers[q.id]).replace(/\r?\n/g, " / ")}`);
   return [
-    cut ? `[답 전체 — ${ANSWER_MAX.toLocaleString()}자를 넘어 앞부분만 제출된 답이 있어 내려받은 파일]` : "[답 백업 — 제출이 되지 않아 내려받은 파일]",
+    why === "again" ? "[답 전체 — 앞서 제출된 뒤에 고친 답이 있어 내려받은 파일]" : why === "cut" ? `[답 전체 — ${ANSWER_MAX.toLocaleString()}자를 넘어 앞부분만 제출된 답이 있어 내려받은 파일]` : "[답 백업 — 제출이 되지 않아 내려받은 파일]",
     `응시자: ${name}`,
     `시험지: ${p.title}`,
     `내려받은 때: ${ymd(now)} ${kstHm(now)}`,
@@ -45,6 +45,6 @@ export function answerText(name: string, p: ExamPaper, answers: Record<string, s
 export const answerFileName = (name: string, now = new Date()): string => `${(name || "응시자").replace(/[\\/:*?"<>|]/g, "")}(${ymd(now)}).txt`;
 
 /** 내려받기(브라우저) */
-export function downloadAnswers(name: string, p: ExamPaper, answers: Record<string, string>, cut = false): void {
-  download(new TextEncoder().encode(answerText(name, p, answers, new Date(), cut)), answerFileName(name), "text/plain;charset=utf-8");
+export function downloadAnswers(name: string, p: ExamPaper, answers: Record<string, string>, why: "" | "cut" | "again" = ""): void {
+  download(new TextEncoder().encode(answerText(name, p, answers, new Date(), why)), answerFileName(name), "text/plain;charset=utf-8");
 }

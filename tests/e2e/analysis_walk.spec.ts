@@ -110,7 +110,7 @@ test("기출 분석 걷기(1707): 엑셀 올리기 → 존칭·오타 검사 →
     [SCH, `${year}학년도 1학기`, "중간", "2", "2", "객관식", "개념", unit, "하", "가상 다항식의 덧셈"],
     [SCH, `${year}학년도 1학기`, "중간", "2", "서답형 1", "서답형", "추론", unit, "상", "가상 식의 값 서술"], [], ["총평", "기본 계산 위주의 시험이였습니다."]];
   const xlsx = Buffer.from(xlsxBytes([{ name: "문항", rows }]));
-  const box = page.getByRole("dialog", { name: "엑셀로 올리기" });
+  const box = page.getByRole("dialog", { name: "엑셀로 넣기" });
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), press(page.locator(".head").getByRole("button", { name: "엑셀로 넣기" }))]);
   await fc.setFiles({ name: "가상문항.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: xlsx });
   await expect(box).toContainText("문항 3개");

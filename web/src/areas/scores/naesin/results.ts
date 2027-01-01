@@ -11,9 +11,11 @@ import { gradeTxt, inSchoolOf, peopleOf, personKey, personView, type QRow, qFilt
 import { isNamed } from "../../../shared/core/name_find";
 import { api } from "../../../shared/core/api";
 import { errMsg, toast } from "../../../shared/ui/ui";
+import { mySaves } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { N, nameBy, schoolsOf, SLOTS } from "./state";
+import { UI } from "./save";
 import { lines, personTable, statsBody, studentBack, studentTable, table } from "./result_view";
 import { duo } from "../../../shared/ui/duo";
 import { MIN_TREND, trendFew } from "../../../shared/ui/chart";
@@ -41,13 +43,15 @@ export const studentQ = (): Record<string, string> => (/^[0-9a-f-]{36}$/i.test(Q
  *  조건 줄(shell/naesin.ts 학교 목록)이 본문보다 먼저 부르므로 여기서 막는다(누름 점검 항목 117: 빈 자료에서 naesinQuery 400 '과목을 고르세요') */
 export function qRows(app: App, all: boolean): QRow[] | null {
   if (!N.center || !N.subject) return [];
-  const key = `${N.center}|${N.subject}|${all ? "*" : N.year}`;
+  const ask = { center_id: N.center, subject: N.subject, ...(all ? {} : { school_year: N.year }) }, key = `${N.center}|${N.subject}|${all ? "*" : N.year}`;
   again = () => { Q.stale = true; app.redraw(); };
   if (Q.key !== key || Q.stale) {
     Q.key = key; Q.stale = false; Q.rows = null; Q.err = "";
     void (async () => {
       try {
-        const r = await api<{ rows: QRow[] }>("naesinQuery", { center_id: N.center, subject: N.subject, ...(all ? {} : { school_year: N.year }) });
+        await mySaves(() => UI.pend); // 성적 입력에서 방금 고친 칸의 저장이 끝난 뒤에 받는다(먼저 받으면 고치기 전 점수로 셈한 결과가 그대로 남는다)
+        if (Q.key !== key) return;
+        const r = await api<{ rows: QRow[] }>("naesinQuery", ask);
         if (Q.key === key) Q.rows = r.rows;
       } catch (e) { if (Q.key === key) { Q.err = errMsg(e); Q.rows = []; } }
       app.redraw();

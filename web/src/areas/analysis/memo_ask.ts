@@ -1,4 +1,4 @@
-// 문항을 통째로 바꾸면(엑셀로 올리기 · 기록 가져오기 · AI 확정 · 여러 칸 붙여넣기) 적어 둔 메모가 없어질 때: 서버가 저장하지 않고 memo_lost 로 알린다(lib/paper_scope.ts askMemo) → 물어보고, 그대로 하겠다고 하면 다시 보낸다.
+// 문항을 통째로 바꾸면(엑셀로 넣기 · 기록 가져오기 · AI 확정 · 여러 칸 붙여넣기) 적어 둔 메모가 없어질 때: 서버가 저장하지 않고 memo_lost 로 알린다(lib/paper_scope.ts askMemo) → 물어보고, 그대로 하겠다고 하면 다시 보낸다.
 import { ApiError } from "../../shared/core/api";
 import { ask } from "../../shared/ui/ui";
 

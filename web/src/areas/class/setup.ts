@@ -6,6 +6,9 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { josa } from "../../shared/core/josa";
 import { go, href, onlyHere, parseRoute, replaceHash } from "../../shared/core/route";
+import { lostKeys, type LostKeys, sendKeys } from "../../shared/core/resend";
+import { lostOr } from "./rowbase";
+import { refused } from "../../shared/ui/save_state";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { failHere } from "../../shared/ui/net";
@@ -57,6 +60,7 @@ const FIELDS: Record<Kind, string[]> = {
   subject: ["name", "category", "emoji", "sort", "active"], class: ["name", "short", "sort", "active", "homeroom_staff_id", "cap", "rank_grp"],
 };
 const FIELD_KO: Record<string, string> = { name: "이름", school_year: "학년도", short: "짧은 이름", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "반 담임", cap: "정원", rank_grp: "같이 석차 낼 반", split_sci: "수학 반과 과학 반을 따로 두기", category: "구분", emoji: "과목 앞 그림 글자", starts_on: "시작일", ends_on: "끝나는 날" };
+const KEYS = sendKeys();
 const ARR = { course: "courses", term: "terms", subject: "subjects", class: "classes" } as const;
 /** 창의 글 → 보낼 값(순서는 숫자, 보이기는 참·거짓, 날짜·담임·정원은 비우면 null) */
 const norm = (k: string, v: unknown): unknown => k === "cap" || k === "school_year" ? (v === "" || v == null ? null : Number(v)) : k === "sort" ? (v === "" || v == null ? 0 : Number(v)) : k === "active" ? v !== false : k === "split_sci" ? v === true
@@ -125,7 +129,7 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
 }
 
 /** sent = 서버 응답을 받은 때(성공·실패 모두). 창의 '저장 중'(바쁨)을 여기서 끈다 — 이어서 주소를 바꾸면(새 과정·지운 학기) 저장 중 물음이 뜨지 않게 */
-async function call(app: App, body: Record<string, unknown>, msg: string, close?: () => void, sent?: () => void): Promise<boolean> {
+async function call(app: App, body: Record<string, unknown>, msg: string, close?: () => void, sent?: () => void, /** 저장이 안 됐을 때(더하기의 답을 잃은 열쇠를 기억) */ lost?: (e: unknown) => void): Promise<boolean> {
   const here = onlyHere(); // 기다리는 사이 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
   try {
     const before = new Set((S.meta?.courses ?? []).map((c) => c.id));
@@ -147,7 +151,8 @@ async function call(app: App, body: Record<string, unknown>, msg: string, close?
     app.redraw();
     return true;
   } catch (e) {
-    sent?.();
+    sent?.(); lost?.(e);
+    if (isCode(e, "conflict", "not_found")) await loadMeta(app); // 그사이 바뀌었거나 이미 지워진 것(삭제의 답만 잃고 다시 누름)이 목록에 옛 모양으로 남지 않게
     if ((e as { code?: string }).code === "class_has_students") await toRoster(app, errMsg(e), close, body.remove === true ? "삭제" : "숨기기");
     else toast(errMsg(e), "bad");
     return false;
@@ -193,6 +198,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; L.input(k, String(f[k]), redraw); }}>${L.why(k)}</label>`;
   const bad = () => kind === "term" && badDates(String(f.starts_on ?? ""), String(f.ends_on ?? ""));
   const term = kind === "class" ? S.termId : 0; // 반 담임은 학기마다(0057) — 창을 연 때의 학기에 적는다
+  const keys = lostKeys(KEYS), seen = (S.meta![ARR[kind]] as { id: number }[]).map((x) => x.id).join();
   const st = { busy: false, newGrp: false, asking: false, why: "" }; // 저장을 기다리는 동안 저장 단추를 막는다(느린 인터넷에서 두 번 눌러 두 개 생기지 않게)
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
@@ -200,7 +206,10 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     if (L.stop()) return;
     const at = hereAt();
     st.busy = true; redraw();
-    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }, term, (e) => { st.why = e; }) : await call(app, { kind, ...f, ...(term ? { term_id: term } : {}), course_id: kind === "course" ? undefined : at.course }, "저장했습니다.", close, () => { st.busy = false; });
+    // 더하기: 답만 잃고 다시 눌러도 둘이 되거나 '같은 이름이 이미 있습니다'로 막히지 않게 열쇠를 같이 보낸다(k = 보낼 것 + 보이던 목록 — 만든 것을 본 뒤 같은 이름을 또 넣으면 전처럼 막힘)
+    const b = { kind, ...f, ...(term ? { term_id: term } : {}), course_id: kind === "course" ? undefined : at.course }, k = { ...b, seen };
+    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }, term, (e) => { st.why = e; }) : await call(app, { ...b, ...keys.of(k) }, "저장했습니다.", close, () => { st.busy = false; }, (e) => lostOr(keys, k, e));
+    if (ok && !cur) keys.done(k);
     st.busy = false;
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
   };
@@ -279,16 +288,29 @@ function noArea(x: { name: string; category: string; active?: boolean }): boolea
 function subjectCard(app: App): TemplateResult {
   const xs = subjects() as unknown as Record<string, unknown>[];
   const miss = subjects().filter(noArea), has = (cat: string) => U.areas.filter((a) => a.term_id === S.termId && a.cat === cat).map((a) => a.area).join(", ");
-  const warn = miss.length ? html`<div class="cb"><div class="callout" role="status" data-testid="no-area">이 학기 평가에 넣은 모의고사에 같은 이름의 영역이 없는 과목: <b>${miss.map((x) => x.name).join(", ")}</b>.
+  const warn = miss.length ? html`<div class="cb"><div class="callout" role="status" data-testid="no-area">이 학기에 보는 모의고사에 같은 이름의 영역이 없는 과목: <b>${miss.map((x) => x.name).join(", ")}</b>.
     그 과목 선생님은 모의고사 점수를 넣을 수 없고, 평가에서도 모의고사 점수가 빠질 수 있습니다. [고치기]로 과목 이름을 영역 이름과 같게 맞추세요(있는 영역 — ${[...new Set(miss.map((x) => x.category))].map((c) => `${c}: ${has(c) || "없음"}`).join(" · ")}).</div></div>` : nothing;
   return setCard(app, "subject", xs.length, ["과목", "구분", "고치기"], xs.map((x) => html`<tr>${nameTd(x)}<td style=${NW}>${x.category}${miss.some((m) => m.id === x.id) ? html` <span class="note nw">· 모의고사에 같은 과목 없음</span>` : nothing}</td>${editTd(app, "subject", x)}</tr>`), noneMsg("subject"), warn);
 }
 
-async function move(app: App, id: number, d: -1 | 1): Promise<void> {
-  const ids = classes(true).map((c) => c.id), i = ids.indexOf(id), j = i + d;
+/** 위로 · 아래로: 보던 순서(from)와 열쇠를 같이 보낸다 — 늦게 닿은 앞 누름이 나중 순서를 덮지 않고, 다른 분이 바꿨으면 알리고 목록을 새로 받는다 */
+const ORDER = new Map<number, LostKeys>();
+async function moveNow(app: App, id: number, d: -1 | 1): Promise<void> {
+  const from = classes(true).map((c) => c.id), ids = [...from], i = ids.indexOf(id), j = i + d, course_id = S.courseId!;
   if (i < 0 || j < 0 || j >= ids.length) return;
   [ids[i], ids[j]] = [ids[j], ids[i]];
-  try { setMeta(await saveOnce(app, "setup", () => api<Meta>("classOrder", { course_id: S.courseId, ids }), true)); app.redraw(); } catch (e) { toast(errMsg(e), "bad"); }
+  const keys = ORDER.get(course_id) ?? lostKeys(sendKeys()), b = { course_id, ids, from };
+  ORDER.set(course_id, keys);
+  try { const r = await saveOnce(app, "setup", () => api<Meta>("classOrder", { ...b, ...keys.of(b) }), true); keys.done(b); setMeta(r); app.redraw(); }
+  catch (e) { keys.lost(b, refused(e)); toast(errMsg(e), "bad"); if (isCode(e, "conflict")) await loadMeta(app); }
+}
+/** 앞 누름의 답을 받은 뒤 그 순서에서 이어 옮긴다(잇달아 누른 것끼리 '그사이 바뀌었다'고 막지 않게). 같은 단추를 겹쳐 누른 것은 전처럼 하나 */
+let moving: Promise<void> = Promise.resolve();
+const waiting = new Set<string>();
+function move(app: App, id: number, d: -1 | 1): void {
+  const k = `${id}:${d}`;
+  if (waiting.has(k)) return;
+  waiting.add(k); moving = moving.then(() => moveNow(app, id, d)).finally(() => waiting.delete(k));
 }
 
 /** 반 표: 반 · 짧은 이름 · 딸린 기록(학생·시간표·진도·성적 — 칸마다 숫자 하나, 원장님 '한 열에 여러 개면 열 구분' 12-29) · 담임 · 고치기 · 위로 · 아래로 — 칸마다 한 줄(줄 높이 같게, 총괄 12-21) */
@@ -303,8 +325,8 @@ function classList(app: App): TemplateResult {
   return setCard(app, "class", ks.filter((k) => k.active).length, ["반", "짧은 이름", { name: "딸린 기록", subs: cols.map((c) => c.h) }, "반 담임", "정원", "같이 석차 낼 반", "고치기", "위로", "아래로"], ks.map((k, i) => {
     const x = k as unknown as Record<string, unknown>, u = usageOf(k.id);
     return html`<tr>${nameTd(x)}<td style=${NW}>${k.short || "-"}</td>${cols.map((c) => html`<td data-use=${c.t}>${u ? c.v(u) : "-"}</td>`)}<td style=${NW}>${hr(k) ?? "-"}</td><td style=${NW}>${k.cap ?? "-"}</td><td style=${NW}>${k.rank_grp || "-"}</td>${editTd(app, "class", x)}
-      <td class="act"><button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>위로</button></td>
-      <td class="act"><button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>아래로</button></td></tr>`;
+      <td class="act"><button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => move(app, k.id, -1)}>위로</button></td>
+      <td class="act"><button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => move(app, k.id, 1)}>아래로</button></td></tr>`;
   }), S.courseId ? "아직 반이 없습니다. [+ 반 추가]로 넣으세요." : "없습니다.", err);
 }
 

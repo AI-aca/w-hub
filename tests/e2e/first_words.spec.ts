@@ -106,7 +106,7 @@ test("관리 대상: 조치 전 · 조치함 · 왼쪽 메뉴 [평가] 옆 할 �
   await expect(rows.first()).toBeVisible();
   await shot(page, "8_관리대상");
   await prPhoto(page, 816, "care");
-  await expect(page.locator(".side").getByRole("link", { name: "평가", exact: true }).locator("small")).toHaveText(/^할 일 \d+$/);
+  await expect(page.locator(".side").getByRole("link", { name: "평가 기록 대시보드", exact: true }).locator("small")).toHaveText(/^할 일 \d+$/);
   await expect(page.locator('table.fu tbody tr[data-kind="low5"] .chip').filter({ hasText: /^조치 전$/ }).first()).toBeVisible();
   await expect(page.locator('table.fu tbody tr[data-kind="alert"] .chip').filter({ hasText: /^조치 전 · (\d+일 (남음|지남)|오늘까지)$/ }).first()).toBeVisible();
   await expect(page.locator(".main")).not.toContainText(/미조치|대응 대기|기한 경과|조치 완료|늦은 조치/);

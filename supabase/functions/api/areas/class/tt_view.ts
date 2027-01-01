@@ -11,7 +11,6 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { kstToday } from "../../lib/week_score.ts";
 import { termWeeks, type Week } from "../weekly/week.ts";
 import { inWeek, weekNext, weekNow } from "../../lib/week_days.ts";
-import { termMocks } from "../../lib/class_mock.ts";
 
 const dowOf = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
 interface S { id: number; on_date: string; start_t: string; end_t: string; kind: string; note: string; week_id: number | null; ver: number }
@@ -32,8 +31,9 @@ export default [
            from class.sessions where term_id = ${t.id} order by on_date, start_t, id` as unknown as Promise<S[]>,
         tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id::text as staff_id
            from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} order by c.session_id, c.class_id` as unknown as Promise<C[]>,
-        // 시험 표시 = 학기에 이은 모의고사(실전특강 시험 = 모의고사, 총괄 결정 12-19). 날 = 모의고사 날짜, 비면 학기 칸 날짜
-        termMocks(tx, t.id).then((ms) => ms.flatMap((m) => m.date ? [{ no: m.no, on_date: m.date }] : [])),
+        // 시험 표시 = 그 학기 모의고사(실전특강 시험 = 모의고사, 총괄 결정 12-19). 아직 점수가 없는 시험도 보인다(0064 term_mock_plan — termMockDays 와 같은 줄). 날 = 모의고사 날짜, 비면 학기 칸 날짜
+        tx`select m.no::int as no, coalesce(a.date, m.on_date)::text as on_date from class.term_mock_plan m join assess.assessments a on a.id = m.assessment_id
+           where m.term_id = ${t.id} and coalesce(a.date, m.on_date) is not null order by m.no`,
         termWeeks(tx, t.id),
       ]);
       const cellsBy = new Map<number, C[]>();

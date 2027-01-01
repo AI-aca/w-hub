@@ -64,6 +64,8 @@ function layout(s: Sheet) {
   const cols: [Subj, number][] = subs.flatMap((sb) => s.items[sb].map((_, i) => [sb, i] as [Subj, number]));
   return { subs, rows, cols };
 }
+/** 지금 화면에 그려진 학생 줄. 값이 그대로인 줄은 다시 그리지 않으므로(아래 guard) 붙여넣기가 줄을 그릴 때 받은 목록을 쓰면, 센터를 고른 뒤 안 보이는 학생에게 들어가거나 한 줄씩 밀린다 */
+const DRAWN = { rows: [] as Taker[] };
 /** 쓰는 동안 만점 초과·숫자 아님을 칸 색으로(저장은 칸을 떠날 때 — 틀린 값은 저장하지 않음) */
 const overOf = (raw: string, max: number) => raw.trim() !== "" && !checkScore(raw, max).ok;
 const markOver = (max: number) => (e: Event) => { const el = e.target as HTMLInputElement; el.parentElement?.classList.toggle("over", overOf(el.value, max)); };
@@ -74,6 +76,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
   const cids = accessOf(app, "scores_mock")?.center_ids;
   const k = calcOf(s);
   const { subs, rows, cols } = layout(s);
+  DRAWN.rows = rows;
   const idxOf = new Map(s.takers.map((t, i) => [t.id, i]));
   // 문항 칸(52px)에 들어가는 두 글자까지는 영역 이름 그대로, 더 길면 첫 글자 + 표 위 풀이 한 줄(마우스를 올려도 전체 이름)
   const shortened = [...new Set(cols.map(([sb, i]) => s.items[sb][i].area).filter((a) => a.length > 2))];
@@ -120,7 +123,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
         const ri = idxOf.get(t.id)!, can2 = ed && (!t.keep || adm) && (!cids || (t.center_id != null && cids.includes(t.center_id)));
         // 60,000칸 입력표에서 칸 하나 저장할 때마다 모든 줄을 다시 그리면 몇 초 멈춘다 → 그 줄의 값·학년·순서·보기·보관 글 상태가 그대로면 다시 그리지 않는다
         const sig = [t.id, r, s.exam.ver, subs.join(), ed, adm, can2, t.grade, t.ver, t.center, t.school, labelOf(t), t.m.join(), t.s.join(), TOUCH.get(t.id) ?? 0, TAKER_DEL.busy, s.own?.map((o) => o.name).join()].join("|");
-        return guard([sig], () => row(app, s, t, r, ri, can2, cols, rows, areaCols, aval, subs.length === 2, del));
+        return guard([sig], () => row(app, s, t, r, ri, can2, cols, areaCols, aval, subs.length === 2, del));
       })}</tbody></table></div>
     <div class="note" style="margin-top:8px">${n < rows.length ? `아래 ${rows.length - n}줄을 그리는 중… ` : ""}${ed ? html`칸을 바꾸면 그 칸만 바로 저장됩니다. <b>0점은 0, 미응시는 빈칸</b>(빈칸은 평균·석차에서 빠집니다). 만점을 넘거나 숫자가 아니면 칸이 빨갛게 되고 저장하지 않습니다.
       엑셀에서 여러 칸을 복사해 칸에 붙여넣으면 그 칸부터 오른쪽·아래로 채웁니다(틀린 칸이 하나라도 있으면 아무것도 넣지 않음). Enter·↓ 아래 칸, ↑ 위 칸.` : nothing}</div>
@@ -143,7 +146,7 @@ function badNote(s: Sheet, t: Taker, cols: [Subj, number][], span: number): Temp
   return html`${bad.length ? html`<tr class="row-note bad" role="alert"><td colspan=${span}><span class="sub-t"><b>저장 안 됨</b> · ${labelOf(t)} ${bad.map((b) => `${b.at} "${b.raw}": ${b.why}(저장된 점수 ${b.base || "빈칸"})`).join(" · ")}</span></td></tr>` : nothing}${rd.length ? html`<tr class="row-note" role="status"><td colspan=${span}><span class="sub-t"><b>반올림</b> · ${labelOf(t)} ${rd.join(" · ")}(소수 첫째 자리까지)</span></td></tr>` : nothing}`;
 }
 
-function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean, cols: [Subj, number][], rows: Taker[],
+function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean, cols: [Subj, number][],
   areaCols: { sb: Subj; ai: number }[], aval: (sb: Subj, ai: number, ri: number) => number | null, both: boolean, del: boolean): TemplateResult {
   const k = calcOf(s);
   const name = labelOf(t), gk = gradeKey(t), gv = gradeShown(t);
@@ -155,20 +158,20 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
     <td title=${t.school || nothing}>${t.school || "-"}</td>
     <td class=${`inp sel3${SAVING.has(gk) ? " saving" : ""}`}><select aria-label=${`${name} 학년`} aria-invalid=${heldInv(gk)} ?disabled=${!can2} @change=${(e: Event) => grade(app, t.id, (e.target as HTMLSelectElement).value)}>
       <option value="" .selected=${live(!gv)}>-</option>${GRADES.map((g) => html`<option .selected=${live(gv === g)}>${g}</option>`)}</select></td>
-    ${cols.map(([sb, i], c) => cell(app, t, s.items[sb][i], sb, i, r, c, can2, ownItem(s, sb, s.items[sb][i]), rows, cols))}
+    ${cols.map(([sb, i], c) => cell(app, t, s.items[sb][i], sb, i, r, c, can2, ownItem(s, sb, s.items[sb][i]), cols))}
     ${areaCols.map((a) => html`<td class=${a.ai < 0 ? "tot" : "sum"}>${f1(aval(a.sb, a.ai, ri))}</td>`)}${both ? html`<td class="tot">${f1(k.rows[ri].tot)}</td>` : nothing}
     ${del ? html`<td class="c">${can2 ? html`<button class="btn sm bad" ?disabled=${TAKER_DEL.busy} aria-label=${`${name} 응시자 삭제`} title="이 시험 응시자에서 삭제(점수도 삭제)" @click=${() => removeTaker(app, t)}>삭제</button>` : nothing}</td>` : nothing}
   </tr>${badNote(s, t, cols, 5 + cols.length + areaCols.length + (both ? 1 : 0) + (del ? 1 : 0))}`;
 }
 
-function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: number, can2: boolean, mine: boolean, rows: Taker[], cols: [Subj, number][]): TemplateResult {
+function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: number, can2: boolean, mine: boolean, cols: [Subj, number][]): TemplateResult {
   const key = keyOf(t, it), bad = badOf(t, it, sb, i), saved = bad?.raw ?? str((sb === "math" ? t.m : t.s)[i]), v = D.value(key, saved);
   const cls = `inp${mine ? "" : " lock"}${overOf(v, it.max) ? " over" : ""}${SAVING.has(key) ? " saving" : ""}`;
   // live: 쓰는 동안의 빨강은 markOver 가 칸에 바로 붙인다 → 거절되어 앞 값으로 돌아오면 그 빨강도 지워지게 지금 class 와 견준다
   return html`<td class=${live(cls)} ?data-bad-score=${!!bad}><input inputmode="decimal" data-gr=${r} data-gc=${c} aria-label=${`${labelOf(t)} ${SUBJ_KO[sb]} ${it.no}번`} aria-invalid=${bad ? "true" : heldInv(key)} ?disabled=${!can2 || !mine}
     .value=${live(v)} @input=${(e: Event) => { D.input(key)(e); markOver(it.max)(e); }} @blur=${D.blur(key, saved)}
     @change=${(e: Event) => saveCell(app, t.id, sb, i, (e.target as HTMLInputElement).value)}
-    @keydown=${(e: KeyboardEvent) => gridMove(e, r, c)} @paste=${(e: ClipboardEvent) => paste(app, rows, cols, r, c, e)}></td>`;
+    @keydown=${(e: KeyboardEvent) => gridMove(e, r, c)} @paste=${(e: ClipboardEvent) => paste(app, DRAWN.rows, cols, r, c, e)}></td>`;
 }
 
 interface Cand { id: string; name: string; name_no: number; tag?: string; center: string; tracks: string[] }
@@ -190,10 +193,12 @@ function addDialog(app: App): void {
     st.rows = [...add, ...(st.rows ?? []).filter((r) => !add.some((c) => c.id === r.id))];
     d.redraw();
     // 새 학생과 이름이 같은 학생이 이미 있으면 구별 글이 붙는다(번호는 서버가 센다)
-    for (const name of new Set(add.map((c) => c.name))) void api<{ rows: Cand[] }>("mockStudents", { id, q: name }).then((r) => {
+    const names = [...new Set(add.map((c) => c.name))]; // 여러 명을 한꺼번에 등록하면 이름이 수백 개 — 넷씩 차례로 묻는다
+    const next = (): void => { const name = names.shift(); if (name) void api<{ rows: Cand[] }>("mockStudents", { id, q: name }).then((r) => {
       for (const c of [...add, ...(st.rows ?? [])]) { const x = r.rows.find((y) => y.id === c.id); if (x) c.tag = x.tag; }
       d.redraw();
-    }, () => {});
+    }, () => {}).then(next); };
+    for (let n = 0; n < 4; n++) next();
   };
   const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
       <div style="display:flex;gap:8px"><input class="sel" data-nodirty aria-label="이름 검색" placeholder="이름으로 검색(명부 전체)" .value=${st.q}

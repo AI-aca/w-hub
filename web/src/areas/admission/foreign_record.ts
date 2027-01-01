@@ -57,6 +57,9 @@ function reparse(app: App, f: FileRow): Promise<void> {
       const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: f.id, diagnose: false });
       toast("PDF 읽기를 시작했습니다.", "ok");
       watchJob(app, r.job_id);
-    } catch (e) { toast(errMsg(e), "bad"); }
+    } catch (e) {
+      toast(errMsg(e), "bad");
+      if (e instanceof ApiError && e.code === "already_text" && D.id) await loadStudent(app, D.id); // 이미 읽은 파일이면 [다시 읽기]가 남지 않게
+    }
   });
 }

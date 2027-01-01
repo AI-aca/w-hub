@@ -41,7 +41,8 @@ export interface DayResp {
   /** edit = 이 날 줄을 고칠 수 있음 · pre = 가등록 '오지 않음'(마감과 상관없음) */
   can: { edit: boolean; admin: boolean; future: boolean; pre: boolean };
   rows: EntryOut[]; expenses: ExpOut[]; deleted_rows: EntryOut[]; deleted_expenses: ExpOut[];
-  pending: { rows: EntryOut[]; more: boolean };
+  /** closed = 오지 않음으로 둔 가등록(나중에 둔 것부터. 옛 서버에는 없음) */
+  pending: { rows: EntryOut[]; more: boolean; closed?: EntryOut[] };
   settings: { diag_fee: number; expense_methods: string[]; type_help: string };
 }
 
@@ -49,9 +50,12 @@ export interface DayResp {
 /** ck = 새 줄의 보낸 화면 열쇠(서버에 처음 넣을 때 같이 보냄 — 응답을 못 받아 다시 보내도 서버가 한 줄만 둠, 항목 128) */
 /** old = 고치기 시작할 때 보던 값(내 고침 칸만). 서버에 '보던 값'(from)으로 보내 그 칸을 다른 분이 바꿨는지 견준다 — 다시 받은 값(srv)으로 바뀌지 않는다
  *  typing = 지금 쓰고 있는 칸에 쓰기 시작할 때 보이던 값(칸을 나가면 지움)
+ *  gone = 삭제하는 중("ask" 답을 기다림 · "yes" 지웠음 — 줄 서 있던 저장을 보내지 않는다) · clash = 다른 분과 겹친 값을 고르는 창이 떠 있음
+ *  auto = 학생을 고를 때 화면이 채워 준 학교 · 학년 · 학급(다른 학생으로 바꿔 고르면 앞 학생 것을 남기지 않는다)
  *  whole = 다시 보낸 새 줄이 이미 들어가 있었음: 무엇을 보고 고쳤는지 몰라 처음 넣은 판(ver)으로 줄 전체를 견준다 */
-export interface ERow { key: string; id: number | null; day: string; ver: number; srv: EntryVals; un: Partial<EntryVals>; old?: Partial<EntryVals>; typing?: Record<string, unknown>; whole?: boolean; meta: EntryOut | null; ck?: string }
-export interface XRow { key: string; id: number | null; day: string; ver: number; srv: ExpVals; un: Partial<ExpVals>; old?: Partial<ExpVals>; typing?: Record<string, unknown>; whole?: boolean; ck?: string }
+export type Gone = "ask" | "yes";
+export interface ERow { key: string; id: number | null; day: string; ver: number; srv: EntryVals; un: Partial<EntryVals>; old?: Partial<EntryVals>; typing?: Record<string, unknown>; whole?: boolean; meta: EntryOut | null; ck?: string; gone?: Gone; clash?: boolean; auto?: Partial<EntryVals> }
+export interface XRow { key: string; id: number | null; day: string; ver: number; srv: ExpVals; un: Partial<ExpVals>; old?: Partial<ExpVals>; typing?: Record<string, unknown>; whole?: boolean; ck?: string; gone?: Gone; clash?: boolean }
 export const curE = (r: ERow): EntryVals => ({ ...r.srv, ...r.un });
 export const curX = (r: XRow): ExpVals => ({ ...r.srv, ...r.un });
 export const EMPTY: EntryVals = { type: "new", course: null, student_name: "", student_id: null, school_name: "", grade: null, class_name: "", amount: null, memo: "" };
@@ -140,8 +144,10 @@ export const D = {
   rows: [] as ERow[], exps: [] as XRow[],
   help: null as Help | null, helpQ: "",
   /** 방금 한 일을 되돌리는 한 줄(등록으로 바꾸기·오지 않음) */
-  undo: null as null | { msg: string; run: () => Promise<void> },
+  undo: null as null | { pre: number; msg: string; run: () => Promise<void> },
   showDeleted: false,
+  /** 오지 않음으로 둔 학생 목록을 펼쳤는지 */
+  showClosed: false,
 };
 let seq = 0;
 /** 일일보고 설정 주소(관리만, 아니면 빈 글) — 안내 글에서 바로 가게. 화면을 그릴 때마다 view.ts 가 채운다 */
@@ -153,6 +159,8 @@ export const guard = syncGuard();
 
 /** 오늘(한국 시각) — 주소에 날짜가 없을 때만. 서버가 준 today 가 있으면 그것을 쓴다 */
 export const todayKst = (): string => kstDay(); // 한국 날짜 한 곳(shared/core/kst)
+/** 지금의 오늘: 화면을 켜 둔 채 자정을 넘기면 서버가 준 today 는 어제다 — 이 PC 의 오늘이 더 뒤면 그것 */
+export const nowDay = (): string => { const s = D.data?.today ?? "", k = todayKst(); return s > k ? s : k; };
 import { addDays } from "./period";
 import { kstDay } from "../../shared/core/kst";
 export { addDays };
@@ -184,7 +192,7 @@ export async function loadDay(app: App, day = D.day): Promise<void> {
     // 다른 날로 옮겨도 아직 서버가 받지 않은 내 고침이 있는 줄은 남긴다(돌아오면 그대로 보이고 이어서 고침 · 끊겨 보관 중이면 연결되면 들어감)
     D.rows = D.ws !== app.ws ? [] : D.rows.filter((r) => keepE(r) || (r.id == null && r.day === day));
     D.exps = D.ws !== app.ws ? [] : D.exps.filter((r) => keepX(r) || (r.id == null && r.day === day));
-    D.data = null; D.undo = null; D.showDeleted = false;
+    D.data = null; D.undo = null; D.showDeleted = D.showClosed = false;
   }
   D.day = day; D.ws = app.ws; D.err = ""; D.loading = true;
   const g = guard.begin();
@@ -215,5 +223,7 @@ export async function loadHelp(q: string, redraw?: () => void): Promise<void> {
     redraw?.();
   } catch { /* 후보가 없어도 입력은 된다 */ }
 }
+/** 후보를 고른 순간 부름: 고르기 전에 물어본 답이 뒤늦게 와 목록이 갈리면 고른 글이 어느 후보인지 못 찾아 그 글 전체가 이름으로 저장된다 — 그 답은 버림 */
+export const holdHelp = (): void => { helpSeq++; };
 /** 명부 후보를 고른 글자: '이름 · 명부 · 학교' — 고르는 목록에만 새 이름 글(센터 · 번호. 학교는 뒤에 보임). 저장되는 글은 rows.ts studentPatch 의 옛 꼴 그대로 */
 export const rosterLabel = (s: Help["students"][number]): string => `${shownIn(s, { school: s.school_name })} · 명부 · ${s.school_name || "학교 없음"}`;

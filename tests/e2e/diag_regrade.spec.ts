@@ -95,7 +95,10 @@ test("같은 학생 확인: 이름 · 학년이 같은 두 학생의 응시를 �
 test("통계의 만점은 시험지의 지금 만점 · 만점이 다른 응시 수를 같은 줄에", async ({ page }) => {
   const q = ((await call("bankQuestions", { paper_id: S.a.pid })).questions as J[])[0], now = ((await call("diagStats", { paper_id: S.a.pid })).total as J).max as number;
   await call("bankQuestionSave", { id: q.id, ver: q.ver, values: { ...q, score: Number(q.score) + 2 } });
-  await open(page, "diag/stats"); await expect(box(page, "diag-stats")).toContainText(new RegExp(`만점 ${now + 2}점 · 만점이 다른 응시 \\d+건도 섞여 있음`), LOAD); await shot(page, "4_통계_만점");
+  await open(page, "diag/stats"); await expect(box(page, "diag-stats")).toContainText(new RegExp(`만점 ${now + 2}점 · 응시 \\d+건 모두 만점이 지금과 다름`), LOAD); await expect(box(page, "diag-stats")).not.toContainText("섞여 있음"); await shot(page, "4_통계_만점_모두다름");
+  // 지금 만점으로 본 응시가 하나라도 있으면 섞였다고 적음
+  await call("diagManualSave", { paper_id: S.a.pid, client_key: `rgmax${Date.now()}`, values: { taker_name: "가상지금만점", grade: "중2", class_name: "", test_date: "", mode: "sections", sections: { Reading: 1 }, items: {} } });
+  await page.reload(); await expect(box(page, "diag-stats")).toContainText(new RegExp(`만점 ${now + 2}점 · 만점이 다른 응시 \\d+건도 섞여 있음`), LOAD); await shot(page, "4_통계_만점_섞임");
   await page.getByRole("navigation", { name: "온라인 진단 화면" }).getByRole("link", { name: "성적표", exact: true }).click(); await expect(row(page, "diag-report-list", "가상구름")).toBeVisible(LOAD);
 });
 

@@ -111,4 +111,22 @@ Deno.test({ name: "작업공간 B: 새 학생 + 외고·국제고 등록(담당 
   const a = await add({ ...A, client_key: k1, adm: adm("가상외고", "가상담당") }, Y); eq(await regs(a.id), ["2028 관리 가상외고 가상담당"]);
   eq((await add({ ...B, client_key: k2, was_keys: [k1], adm: adm("나라외고", "") }, { ...Y, school_year: 2029 })).id, a.id); eq([await regs(a.id), await kids()], [["2029 관리 나라외고"], ["가상다시을 나라중 둘"]]); await clear();
 } });
+// 여러 명 등록은 한 번에 100명까지 — 101명 이상은 화면이 100명씩 나눠 차례로 보낸다(옛 생기부분석은 줄 수를 막지 않음)
+t("여러 명 251줄을 100명씩 나눠: 가운데 묶음의 답을 잃고 다시 보내도 · 다음 묶음과 같은 순간에 와도 학생마다 하나 · 묶음이 달라도 같은 학생은 알아봄 · 입시 등록도 하나", async () => {
+  const rows = Array.from({ length: 251 }, (_, i) => ({ key: `n${i}`, name: `가상다시${String(i).padStart(3, "0")}`, school_name: "가상중", client_key: key() }));
+  rows[250] = { ...rows[3]!, key: "n250", client_key: key() }; // 첫 묶음의 넷째와 같은 학생
+  const top = { sci: true, school_year: 2028, adm_work: "manage" }, go = (L: typeof rows, x: J = {}) => W("studentBulkSave", { rows: L, ...top, ...x });
+  const n = async () => (await sql`select count(*)::int as n, count(distinct s.name)::int as u, (select count(*)::int from people.student_tracks t join people.students k on k.id = t.student_id where k.name like '가상다시%') as r from people.students s where s.name like '가상다시%'`).map((r) => [r.n, r.u, r.r])[0];
+  eq((await go(rows)).status, 400, "한 번에는 100명까지"); eq(await n(), [0, 0, 0]);
+  const t0 = performance.now(), a = ok(await go(rows.slice(0, 100))); console.log(`100명 한 묶음 ${Math.round(performance.now() - t0)}ms`);
+  eq(a.results.every((r: J) => r.result === "saved"), true);
+  const lost = ok(await go(rows.slice(100, 200))); // 들어갔는데 답을 잃음
+  const [again, last] = await Promise.all([go(rows.slice(100, 200)), go(rows.slice(200))]);
+  eq(ok(again).results, lost.results, "같은 학생을 그대로 돌려줌"); const z = ok(last).results as J[];
+  eq(z.slice(0, 50).every((r) => r.result === "saved"), true); eq([z[50]!.key, z[50]!.result, z[50]!.same.id], ["n250", "same", a.results[3].id]);
+  eq(await n(), [250, 250, 250]);
+  // 답을 잃은 묶음에서 한 줄을 뺐으면 남은 99줄과 함께 past_keys 로 물음 → 이미 들어간 그 학생을 알림
+  const p = ok(await go(rows.slice(100, 199), { past_keys: [rows[199]!.client_key] })); eq(p.past.map((x: J) => x.name), ["가상다시199"]); eq(await n(), [250, 250, 250]);
+});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

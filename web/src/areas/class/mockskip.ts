@@ -12,9 +12,9 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { type EvResp, type EvRow, f1, fullIn } from "./evaltext";
 import { saveErr, saveOnce } from "./log";
-import { otherOk } from "./own_ask";
+import { noneWhy, otherOk } from "./own_ask";
 import { RATIO_BAD } from "./ratio_bad";
-import { hereAt } from "./state";
+import { hereAt, noneHere } from "./state";
 import { weeklyDirty } from "./week_state";
 
 /** 까닭 한 줄 최대 글자(서버 SKIP_WHY_MAX 와 같음) */
@@ -47,9 +47,9 @@ async function save(app: App, cls: number, r: EvRow, mockId: number, skip: boole
 /** 학기 모의고사 회차 표(학생 한 명, cls = 보고 있는 반). 회차가 없으면 그리지 않는다 */
 export function mockSkipTable(app: App, cls: number, d: EvResp, r: EvRow): TemplateResult | typeof nothing {
   if (!d.rounds.length) return nothing;
-  const ed = can(app, "scores_weekly", "editor");
+  const ed = can(app, "scores_weekly", "editor") && !noneHere(app, "scores_weekly");
   const skips = d.skips ?? [], full = fullIn(d.rounds), odd = d.rounds.some((x) => x.full); // 환산 만점이 200 이 아닌 회가 있으면 만점을 칸마다 적는다
-  return html`<h4>평가에 넣는 ${EV} 회차 <span class="note" style="font-weight:400">뺀 시험은 이 학생의 점수와 석차 계산에 넣지 않습니다. 안 본 시험과 쉬는 동안의 시험도 넣지 않습니다. 바꾼 점수 = 수학과 과학 점수를 그 시험의 환산 비율(처음 값 수학 60% + 과학 40%)로 바꾼 점수</span></h4>
+  return html`${noneWhy(app, "scores_weekly", "뺀 시험을")}<h4>평가에 넣는 ${EV} 회차 <span class="note" style="font-weight:400">뺀 시험은 이 학생의 점수와 석차 계산에 넣지 않습니다. 안 본 시험과 쉬는 동안의 시험도 넣지 않습니다. 바꾼 점수 = 수학과 과학 점수를 그 시험의 환산 비율(처음 값 수학 60% + 과학 40%)로 바꾼 점수</span></h4>
     <div class="tbox" style="overflow:auto"><table class="t" aria-label=${`${r.name} ${EV} 회차`}><thead><tr><th class="c">회</th><th>${EV}</th><th class="num">${odd ? "바꾼 점수 / 만점" : "바꾼 점수(200점)"}</th><th>점수 계산에</th>${ed ? html`<th>빼기 · 다시 넣기</th>` : nothing}</tr></thead>
       <tbody>${d.rounds.map((x) => {
         const sk = skips.find((s) => s.mock_id === x.id && s.student_id === r.student_id);

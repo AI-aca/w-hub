@@ -4,6 +4,7 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { rosterReady } from "../../lib/new_student.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { fail, str, strIn } from "../../lib/util.ts";
 import { naesinCenter, naesinExamOf, yearIn } from "../../lib/naesin_scope.ts";
 import type { Tx } from "../../lib/db.ts";
@@ -25,6 +26,10 @@ function freeNo(had: Iterable<Record<string, unknown>>): number {
   while (used.has(n)) n++;
   return n;
 }
+/** 바뀐 칸 [전, 후](변경 기록의 칸 이름은 학생 탭과 같게 — areas/students/actions.ts 의 KO) */
+const STU_KO = { name: "이름", name_no: "동명 번호", school_name: "학교", entry_year: "중1 입학 연도" } as const;
+const diffOf = (a: Record<string, unknown>, b: Record<keyof typeof STU_KO, unknown>): Record<string, [unknown, unknown]> =>
+  Object.fromEntries((Object.keys(STU_KO) as (keyof typeof STU_KO)[]).filter((k) => String(a[k] ?? "") !== String(b[k] ?? "")).map((k) => [STU_KO[k], [a[k], b[k]]]));
 const like = (q: string) => q.replace(/[%_\\]/g, "\\$&") + "%";
 
 export default [
@@ -60,6 +65,8 @@ export default [
     // 명부에 없는 학생 새로 만들기: 내신 입력 권한(그 센터까지 — unitOf 가 봄). 센터 = 시험 센터, 학교 = 고른 학교.
     //   입학연도: 중학생은 그 학년도 기준 중1 입학 학년도(명부 규칙), 고등학생은 규칙이 정해지기 전이라 비움(Q-08 ④).
     //   이름 끝 1~2자리 숫자는 동명이인 번호로 나눈다(원본 C-10). 괄호 숫자는 화면이 센 차례라 번호로 저장하지 않는다. 같은 센터에 같은 이름·번호가 있으면 만들지 않고 빈 번호를 권한다.
+    //   답만 잃은 뒤(lib/resend.ts): 그대로 다시 보내면 앞서 만든 학생을(again), 이름 등을 고쳐 보내면 그 학생을 고쳐 돌려준다 — 전에는 잘못 적은 이름의 학생이 명부에 남았다.
+    //   그 학생을 그사이 누가 고쳤거나 성적 · 반에 쓰기 시작했으면 고치지 않고 409.
     name: "naesinStudentAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me, access }) => {
       const e = await unitOf(tx, ws, access!, b);
@@ -75,16 +82,27 @@ export default [
       if (!Number.isInteger(no) || no < 0 || no > 99) fail("동명이인 번호는 0~99 입니다.");
       // 같은 센터·같은 이름을 두 분이 동시에 만들면 차례로(검수 L-3): 뒤 요청은 앞 요청이 만든 학생을 보고 409 로 안내한다
       await tx`select pg_advisory_xact_lock(hashtext(${`student-name|${ws}|${e.center_id}|${name}`}))`;
-      const same = await tx`select name_no from people.students where workspace_id = ${ws} and status = 'active' and center_id = ${e.center_id} and name = ${name}`;
+      const rs = await resendOf(tx, ws, "naesinStudentAdd", b.client_key, me.email, b.was_keys);
+      const [mine] = rs.had ? await tx`select id::text as id, name, name_no, school_name, entry_year, ver from people.students
+                                       where id = ${rs.had}::uuid and workspace_id = ${ws} and status = 'active' and center_id = ${e.center_id} for update` : [];
+      const reply = async (s: { id: string; name: string; name_no: number }) => ({ id: s.id, name: s.name, name_no: s.name_no, tag: (await tagsOf(tx, e.id, [s.id]))[s.id] ?? "" });
+      if (mine && !rs.fix) return { ok: true, again: true, student: await reply(mine as unknown as { id: string; name: string; name_no: number }) };
+      if (mine) {
+        sameAsSent(mine.ver, rs);
+        const [u] = await tx`select 1 where exists (select 1 from assess.attempts where student_id = ${mine.id}::uuid) or exists (select 1 from class.enrollments where student_id = ${mine.id}::uuid)`;
+        if (u) fail(`앞서 보낸 ${mine.name}${mine.name_no || ""} 학생이 이미 명부에 있고, 그사이 다른 곳에서 쓰기 시작했습니다. 창을 닫고 목록에서 고르거나 학생 탭에서 고쳐 주세요.`, 409, "conflict");
+      }
+      const not = (mine?.id ?? null) as string | null; // 같은 이름 검사에서 내가 앞서 만든 학생은 뺀다
+      const same = await tx`select name_no from people.students where workspace_id = ${ws} and status = 'active' and center_id = ${e.center_id} and name = ${name} and id is distinct from ${not}::uuid`;
       if (at.parts) {
-        const had = order ? same : await tx`select name_no from people.students where workspace_id = ${ws} and status = 'active' and center_id = ${e.center_id} and name = ${at.base}`;
+        const had = order ? same : await tx`select name_no from people.students where workspace_id = ${ws} and status = 'active' and center_id = ${e.center_id} and name = ${at.base} and id is distinct from ${not}::uuid`;
         if (had.length) fail(`이 센터에 ${at.base} 학생이 이미 명부에 ${had.length}명 있습니다. 같은 학생이면 목록에서 고르세요. 다른 학생이면 괄호 없이 ${at.base}${freeNo(had)} 처럼 적어 만드세요(괄호 숫자는 명부에 저장하지 않습니다).`, 409, "same_name");
       }
       // 이름 글자 그대로(끝 숫자까지)인 학생이 이미 있으면 같은 학생으로 본다 — '가상학생13'(번호 0)이 있는데
       //   '가상학생' 번호 13 을 새로 만들어 같은 학생이 둘이 되지 않게(A06)
       const raw = str(b.name, 40).replace(/\s+/g, "");
       if (!at.parts && raw !== name) {
-        const [dup] = await tx`select 1 from people.students where workspace_id = ${ws} and status = 'active' and center_id = ${e.center_id} and name = ${raw}`;
+        const [dup] = await tx`select 1 from people.students where workspace_id = ${ws} and status = 'active' and center_id = ${e.center_id} and name = ${raw} and id is distinct from ${not}::uuid`;
         if (dup) fail(`이 센터에 ${raw} 학생이 이미 명부에 있습니다. 같은 학생이면 목록에서 고르세요.`, 409, "same_name");
       }
       const used = new Set(same.map((x) => Number(x.name_no)));
@@ -92,16 +110,19 @@ export default [
         fail(`이 센터에 ${name}${no || ""} 학생이 이미 명부에 있습니다. 같은 학생이면 목록에서 고르고, 다른 학생이면 번호 ${freeNo(same)}로 만드세요.`, 409, "same_name");
       }
       const entry = sc.level === "중" ? e.school_year - Number(g.slice(1)) + 1 : null;
-      let s: { id: string };
+      let s: { id: string; ver: number };
       try {
-        [s] = await tx`insert into people.students (workspace_id, name, name_no, center_id, school_name, entry_year, created_by, updated_by)
-                       values (${ws}, ${name}, ${no}, ${e.center_id}, ${sc.name}, ${entry}, ${me.email}, ${me.email}) returning id::text as id` as unknown as { id: string }[];
+        [s] = await (mine ? tx`update people.students set name = ${name}, name_no = ${no}, school_name = ${sc.name}, entry_year = ${entry}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+                               where id = ${mine.id}::uuid returning id::text as id, ver` : tx`insert into people.students (workspace_id, name, name_no, center_id, school_name, entry_year, created_by, updated_by)
+                       values (${ws}, ${name}, ${no}, ${e.center_id}, ${sc.name}, ${entry}, ${me.email}, ${me.email}) returning id::text as id, ver`) as unknown as { id: string; ver: number }[];
       } catch (err) { // 다른 길(학생 탭 등)로 같은 이름·번호·센터·학교 학생이 그사이 생김 → 500 대신 안내
         if ((err as { code?: string }).code === "23505") fail(`${name}${no || ""} 학생이 그사이 명부에 생겼습니다. 목록에서 고르거나 다른 번호로 만드세요.`, 409, "same_name");
         throw err;
       }
-      await log(tx, me.email, "학생 등록", { id: s.id, from: "내신 성적 입력" }, ws, "students"); // 이름은 남기지 않음(학생 번호로 명부에서 찾음)
-      return { ok: true, student: { id: s.id, name, name_no: no, tag: (await tagsOf(tx, e.id, [s.id]))[s.id] ?? "" } };
+      await rs.keep(s.id, s.ver);
+      if (mine) await log(tx, me.email, "학생 변경", { id: s.id, name, changes: diffOf(mine, { name, name_no: no, school_name: sc.name, entry_year: entry }) }, ws, "students"); // 학생 탭에서 고친 것과 같은 모양
+      else await log(tx, me.email, "학생 등록", { id: s.id, from: "내신 성적 입력" }, ws, "students"); // 이름은 남기지 않음(학생 번호로 명부에서 찾음)
+      return { ok: true, student: await reply({ id: s.id, name, name_no: no }) };
     },
   }),
 ];

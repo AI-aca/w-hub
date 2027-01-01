@@ -22,7 +22,7 @@ export async function storeKit(sql: postgres.Sql, url: string) {
   const env: Record<string, string> = {
     WHUB_SUPABASE_CLI: new globalThis.URL("fake_supabase_cli.mjs", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), WHUB_TEST_TARGET_REF: REF,
     FAKE_STORE: "1", FAKE_SRC_URL: url, FAKE_CLI_LOG: log,
-    FAKE_PG_HOST: u.hostname, FAKE_PG_PORT: u.port || "5432", FAKE_PG_USER: "cli_login_postgres", FAKE_PG_PASSWORD: pass,
+    FAKE_PG_HOST: u.hostname, FAKE_PG_PORT: u.port || "5432", FAKE_PG_DB: u.pathname.slice(1), FAKE_PG_USER: "cli_login_postgres", FAKE_PG_PASSWORD: pass,
   };
   const t = (r: string) => sql(`fs_${r}`);
   return {
