@@ -30,7 +30,7 @@ const DR = drafts();
 //   쓰기 시작할 때 보던 값도 적어 둔다(seeing): 쓰는 사이 다른 분 값이 실려 와도 그 값을 보고 고친 것으로 치지 않게
 const keep = (r: ERow | XRow, f: string, saved: string) => {
   const k = `${r.key}:${f}`, input = DR.input(k), blur = DR.blur(k, saved);
-  return { v: live(DR.value(k, saved)), input: (e: Event) => { seeing(r, f); input(e); }, blur: () => { unseeing(r, f); blur(); } };
+  return { was: saved, v: live(DR.value(k, saved)), input: (e: Event) => { seeing(r, f); input(e); }, blur: () => { unseeing(r, f); blur(); } };
 };
 const cellCls = (base: string, r: { key: string }, kind: "e" | "x") => `${base} ${sendingRow(kind, r.key) ? "saving" : ""} ${heldRow(kind, r.key) ? "over" : ""}`;
 
@@ -106,7 +106,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
   const typeTitle = lockedPre ? "등록으로 바꾼 가등록은 구분을 바꿀 수 없습니다" : chain ? `${chain} 꺼진 구분은 고를 수 없습니다.` : "";
   const mv = (c: number) => (e: KeyboardEvent) => gridMove(e, i, c);
   const txt = (f: "school_name" | "class_name" | "memo", c: number, label: string, extra: TemplateResult | typeof nothing = nothing, list = "") => { const d = keep(r, f, v[f] ?? ""); return html`<td class=${cellCls("inp l", r, "e")}>
-    <input aria-label=${lab(label)} aria-invalid=${inv(f)} ?disabled=${!ed} data-gr=${i} data-gc=${c} list=${list || nothing} .value=${d.v} @input=${d.input} @blur=${d.blur} @keydown=${mv(c)}
+    <input aria-label=${lab(label)} aria-invalid=${inv(f)} ?disabled=${!ed} data-gr=${i} data-gc=${c} list=${list || nothing} data-was=${d.was} .value=${d.v} @input=${d.input} @blur=${d.blur} @keydown=${mv(c)}
       @change=${(e: Event) => editEntry(app, r, { [f]: (e.target as HTMLInputElement).value.trim() })}>${extra}</td>`; };
   const ds = keep(r, "student_name", v.student_name), da = keep(r, "amount", money(v.amount));
   const amountBad = feeMissing(v);
@@ -122,7 +122,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
         <option value="" .selected=${live(!v.course)}>유형 고르기</option>
         ${COURSE_OPTS.map(([c, l]) => html`<option value=${c} .selected=${live(v.course === c)}>${l}</option>`)}</select>`}</td>
     <td class=${cellCls(`inp l ${miss === "student_name" ? "need" : ""}`, r, "e")}><div class="name-wrap"><div>
-      <input aria-label=${lab("학생")} aria-invalid=${inv("student_name")} ?disabled=${!ed} data-gr=${i} data-gc=${3} list="daily-stu" placeholder=${miss === "student_name" ? "학생 이름" : ""} .value=${ds.v} @blur=${ds.blur}
+      <input aria-label=${lab("학생")} aria-invalid=${inv("student_name")} ?disabled=${!ed} data-gr=${i} data-gc=${3} list="daily-stu" placeholder=${miss === "student_name" ? "학생 이름" : ""} data-was=${ds.was} .value=${ds.v} @blur=${ds.blur}
         @keydown=${mv(3)} @input=${(e: Event) => { ds.input(e); const q = (e.target as HTMLInputElement).value.trim(); if (!ed || !q) return; if (q.includes("·")) holdHelp(); else void loadHelp(q, app.redraw); }}
         @change=${(e: Event) => editEntry(app, r, studentPatch(r, v, (e.target as HTMLInputElement).value))}></div>
       ${v.student_id && toStu ? html`<a class="lnk" data-name=${v.student_name} href=${href(app.ws, "students", v.student_id)} data-sheet=${v.student_id} title="명부에서 고른 학생 — 학생 요약 보기" aria-label=${`${v.student_name} 학생 요약`}>요약</a>` : nothing}</div></td>
@@ -133,7 +133,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
     ${txt("class_name", 6, "학급", nothing, "daily-cls")}
     <td class=${cellCls(`inp amt ${amountBad ? "need" : ""}`, r, "e")} title=${feeName(v.type)}>
       <input aria-label=${lab(feeName(v.type))} aria-invalid=${inv("amount")} inputmode="numeric" list=${v.type === "diag" ? nothing : "daily-amt"} ?disabled=${!ed || v.type === "pre"} data-gr=${i} data-gc=${7}
-        placeholder=${v.type === "pre" ? "없음" : amountBad ? "수강료 필요" : v.type === "diag" ? "진단비" : "수강료"} .value=${da.v} @input=${da.input} @blur=${da.blur} @keydown=${mv(7)}
+        placeholder=${v.type === "pre" ? "없음" : amountBad ? "수강료 필요" : v.type === "diag" ? "진단비" : "수강료"} data-was=${da.was} .value=${da.v} @input=${da.input} @blur=${da.blur} @keydown=${mv(7)}
         @change=${(e: Event) => {
           const el = e.target as HTMLInputElement, n = num(el.value);
           if (Number.isNaN(n)) { el.value = money(v.amount); toast("금액은 숫자(원 단위)로 넣으세요.", "bad"); return; }
@@ -178,9 +178,9 @@ function expRow(app: App, r: XRow, i: number, ed: boolean): TemplateResult {
       @change=${(e: Event) => editExpense(app, r, { method: (e.target as HTMLSelectElement).value })}>
       ${opts.map((m) => html`<option value=${m} .selected=${live(v.method === m)}>${m}</option>`)}</select></td>
     <td class=${cellCls(`inp amt ${miss === "amount" || miss === "zero" ? "need" : ""}`, r, "x")}><input aria-label=${`비용 ${i + 1}번째 줄 금액`} aria-invalid=${long.has("amount") ? "true" : nothing} inputmode="numeric" ?disabled=${!ed} data-gr=${g} data-gc=${2}
-      placeholder=${v.amount == null ? "금액을 넣으세요" : ""} .value=${da.v} @input=${da.input} @blur=${da.blur} @keydown=${mv(2)}
+      placeholder=${v.amount == null ? "금액을 넣으세요" : ""} data-was=${da.was} .value=${da.v} @input=${da.input} @blur=${da.blur} @keydown=${mv(2)}
       @change=${(e: Event) => { const el = e.target as HTMLInputElement, n = num(el.value); if (Number.isNaN(n)) { el.value = money(v.amount); toast("금액은 숫자(원 단위)로 넣으세요.", "bad"); return; } editExpense(app, r, { amount: n }); }}></td>
-    <td class=${cellCls("inp l", r, "x")}><input aria-label=${`비용 ${i + 1}번째 줄 내용`} aria-invalid=${long.has("note") ? "true" : nothing} ?disabled=${!ed} data-gr=${g} data-gc=${3} .value=${dn.v} @input=${dn.input} @blur=${dn.blur} @keydown=${mv(3)}
+    <td class=${cellCls("inp l", r, "x")}><input aria-label=${`비용 ${i + 1}번째 줄 내용`} aria-invalid=${long.has("note") ? "true" : nothing} ?disabled=${!ed} data-gr=${g} data-gc=${3} data-was=${dn.was} .value=${dn.v} @input=${dn.input} @blur=${dn.blur} @keydown=${mv(3)}
       @change=${(e: Event) => editExpense(app, r, { note: (e.target as HTMLInputElement).value.trim() })}></td>
     ${ed ? html`<td class="act"><button class="btn sm bad" ?disabled=${onceBusy()} aria-label=${`비용 ${i + 1}번째 줄 삭제`} @click=${() => void deleteExpense(app, r)}>삭제</button></td>` : nothing}
   </tr>${waitingX(r) ? html`<tr class="daily-wait-row"><td colspan=${ed ? 4 : 3} class=${`daily-wait ${r.id == null && miss !== "zero" && !long.size ? "soft" : ""}`} role="note" data-testid="daily-wait-x">${waitWhyX(r, i + 1)}</td></tr>` : nothing}`;

@@ -22,6 +22,7 @@ import { ensureRange, monday, nextDay, nextOpen, type Scr, shift, STEP_KO } from
 import { addEntryRow, addExpenseRow, entryGrid, expenseGrid } from "./rows";
 import { closeMonth, onceBusy, openMonth, queueSize, resetSaveView, saveView, unsavedHere } from "./save";
 import { setupMain } from "./settings";
+import { keepCursor } from "./settings_row";
 import { resetSetup } from "./setup";
 import { addDays, D, isDay, loadDay, NAV, nowDay, todayKst, waitingE, waitingX } from "./state";
 import { weekMain } from "./week";
@@ -165,6 +166,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
   const chain = ed ? chainWhy(d.later_closed, can(app, "daily", "admin")) : ""; // 까닭 한마디는 권한별(period.ts unlockMsg)
   const other = [...new Set([...D.rows.filter(waitingE), ...D.exps.filter(waitingX)].map((r) => r.day).filter((x) => x !== D.day))].sort();
   phoneApp = app;
+  keepCursor(); // 저장의 답으로 줄 자리가 바뀌거나 줄이 없어져도 쓰던 글이 말없이 사라지지 않게
   const work = html`<div class="card" data-testid="daily-rows-card"><div class="ch"><h3>그날 줄</h3><span class="chip">${D.rows.filter((r) => r.day === D.day).length}줄</span>
       <span class="note">구분이 진단이면 유형은 없음 · 금액은 진단비(기본 ${d.settings.diag_fee.toLocaleString()}원) · 가등록은 금액 없음 · 그 밖은 수강료</span></div>
       <div class="cb flush">${d.settings.type_help ? html`<div class="daily-typehelp" role="note" data-testid="daily-typehelp">${d.settings.type_help}</div>` : nothing}${entryGrid(app, ed)}</div></div>
