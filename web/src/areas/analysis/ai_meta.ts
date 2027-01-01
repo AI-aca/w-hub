@@ -21,7 +21,12 @@ const FIELDS = ["school", "year", "grade", "semester", "period", "subject"];
 /** 단위는 숫자에만 붙인다 — 쪽마다 다르게 읽힌 글('2학년 / 3학년')에는 이미 들어 있다 */
 const show = (v: unknown, f: string) => (v === null || v === undefined || v === "" ? "(못 읽음)" : /^\d+$/.test(String(v)) && f === "grade" ? `${v}학년` : /^\d+$/.test(String(v)) && f === "semester" ? `${v}학기` : String(v));
 let dlg: DialogHandle | null = null;
-const M = { busy: false, edit: false, vals: {} as Record<string, string> };
+/** 창 하나의 값. 창을 열 때마다 새로 만든다 — 답을 기다리는 사이 다른 시험의 창이 열려도 앞 일은 제 것만 읽고 쓴다(전에는 옮긴 시험의 학교 · 학년도가 앞 시험의 원문에 적혔다) */
+const fresh = () => ({ busy: false, edit: false, vals: {} as Record<string, string> });
+let M = fresh();
+/** 누른 때의 분석과 창. here() = 아직 그것을 보고 있는가, away() = 떠났으면 알림 앞에 붙일 시험 이름 */
+const pressed = (id = AIS.runId) => { const m = M, r = AIS.got?.run, here = () => AIS.runId === id && M === m;
+  return { id, m, here, away: () => (here() || !r ? "" : `[${r.school} ${r.grade}학년 ${r.semester}학기 ${r.period} ${r.subject}] `) }; };
 
 /** 칸별 표 "고른 값 / 시험지 값" */
 export function metaTable(c: MetaCheck): TemplateResult {
@@ -36,7 +41,7 @@ export function metaTable(c: MetaCheck): TemplateResult {
 export function openMeta(app: App): void {
   if (!can(app, "analysis", "editor")) return;
   if (dlg) { dlg.redraw(); return; }
-  M.busy = false; M.edit = false; M.vals = {};
+  M = fresh();
   dlg = openDialog("시험 정보가 다릅니다", () => body(app), { size: "m", leave: savingLeave(() => M.busy), lock: () => M.busy, dirty: () => M.edit, onClose: () => { dlg = null; app.redraw(); } });
 }
 
@@ -67,18 +72,20 @@ function startEdit(c: MetaCheck): void {
 }
 
 async function run(app: App, fn: () => Promise<void>): Promise<void> {
-  if (M.busy) return;
-  M.busy = true; dlg?.redraw();
-  try { await fn(); } catch (e) { toast(errMsg(e), "bad"); } finally { M.busy = false; dlg?.redraw(); app.redraw(); }
+  const at = pressed(), m = at.m;
+  if (m.busy) return;
+  m.busy = true; dlg?.redraw();
+  try { await fn(); } catch (e) { toast(`${at.away()}${errMsg(e)}`, "bad"); } finally { m.busy = false; dlg?.redraw(); app.redraw(); }
 }
 
 /** 열쇠를 시험지 값으로 → 조건 줄도 그 시험으로 */
 async function toSheet(app: App, dup = false, id = AIS.runId): Promise<void> {
+  const at = pressed(id);
   const here = onlyHere();
   await run(app, async () => {
     try { await api("anaAiMeta", { run_id: id, choice: "sheet", dup_ok: dup }); } catch (e) {
       if (e instanceof ApiError && e.code === "duplicate") {
-        M.busy = false;
+        at.m.busy = false;
         if (await ask("이미 등록된 시험입니다", `${e.message}`, "그래도 새로 분석")) await toSheet(app, true, id);
         return;
       }
@@ -115,12 +122,12 @@ async function recheck(app: App): Promise<void> {
     toast(`${many.map((f) => META_KO[f]).join(", ")}에는 시험지에 인쇄된 값 하나만 적어 주세요.`, "bad");
     return;
   }
-  const id = AIS.runId;
+  const at = pressed(), id = at.id, vals = { ...at.m.vals }; // 누른 때 적힌 값
   await run(app, async () => {
     const g = await api<{ pages: { page_key: string; transcript?: Record<string, unknown> | null; transcript_edit?: Record<string, unknown> | null; status: string; ea?: string }[] }>(
       "anaAiGet", { run_id: id, with_text: true });
     const meta = Object.fromEntries(FIELDS.map((f) => {
-      const t = (M.vals[f] ?? "").trim(), n = Number(t);
+      const t = (vals[f] ?? "").trim(), n = Number(t);
       const d = t.match(/\d+/)?.[0];
       return [f, t ? (f === "school" || f === "subject" || f === "period" ? { text: t, value: t } : { text: t, value: Number.isInteger(n) ? n : d ? Number(d) : null }) : null];
     }));
@@ -131,35 +138,32 @@ async function recheck(app: App): Promise<void> {
       if (w.conflict) throw new Error("그사이 다른 분이 이 시험지 원문을 고쳤습니다. 창을 닫았다가 다시 열어 주세요.");
     }
     const r = await api<{ mismatch: boolean }>("anaAiMeta", { run_id: id, choice: "recheck" });
-    if (r.mismatch) { M.edit = false; await tick(app); toast("고친 정보도 고른 값과 다릅니다. 표를 확인해 주세요.", "bad"); return; }
-    dlg?.close();
-    toast("시험 정보가 맞습니다. 문항 분석을 시작합니다.", "ok");
-    follow(app, AIS.runId);
+    if (r.mismatch) { at.m.edit = false; if (at.here()) await tick(app); toast(`${at.away()}고친 정보도 고른 값과 다릅니다. 표를 확인해 주세요.`, "bad"); return; }
+    toast(`${at.away()}시험 정보가 맞습니다. 문항 분석을 시작합니다.`, "ok");
+    if (at.here()) { dlg?.close(); follow(app, id); }
   });
 }
 
 /** 학교 이름만 다르게 적힌 같은 학교: 선생님 확인 → 다시 판정(다른 칸이 같으면 분석으로) */
 async function schoolOk(app: App): Promise<void> {
-  const id = AIS.runId;
+  const at = pressed(), id = at.id;
   const x = AIS.got?.run.meta_check?.fields.school;
   if (!(await ask("같은 학교가 맞습니까?", `시험지에는 '${x?.text || x?.sheet || "?"}', 고른 학교는 '${x?.cur ?? ""}' 입니다. 지역 이름·꼬리말을 떼어도 이름이 다릅니다. 시험지를 보고 같은 학교가 맞을 때만 확인해 주세요.`, "같은 학교가 맞음", "돌아가기"))) return;
   await run(app, async () => {
     const r = await api<{ mismatch: boolean }>("anaAiMeta", { run_id: id, choice: "school_ok" });
-    await tick(app);
-    if (r.mismatch) { toast("학교는 같다고 확인했습니다. 다른 칸이 아직 다릅니다.", "bad"); return; }
-    dlg?.close();
-    toast("시험 정보가 맞습니다. 다음 단계로 넘어갑니다.", "ok");
-    follow(app, AIS.runId);
+    if (at.here()) await tick(app);
+    if (r.mismatch) { toast(`${at.away()}학교는 같다고 확인했습니다. 다른 칸이 아직 다릅니다.`, "bad"); return; }
+    toast(`${at.away()}시험 정보가 맞습니다. 다음 단계로 넘어갑니다.`, "ok");
+    if (at.here()) { dlg?.close(); follow(app, id); }
   });
 }
 
 async function cancelRun(app: App): Promise<void> {
-  const id = AIS.runId;
+  const at = pressed(), id = at.id;
   if (!(await ask("분석 취소", "이 AI 분석을 취소할까요? 올린 시험지는 남지만 분석은 다시 처음부터 해야 합니다.", "분석 취소", "돌아가기"))) return;
   await run(app, async () => {
     await api("anaAiCancel", { run_id: id });
-    dlg?.close();
-    await tick(app);
-    toast("분석을 취소했습니다.", "ok");
+    if (at.here()) { dlg?.close(); await tick(app); }
+    toast(`${at.away()}분석을 취소했습니다.`, "ok");
   });
 }
