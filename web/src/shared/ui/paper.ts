@@ -69,6 +69,8 @@ export function marginBoxes(): boolean {
 }
 /** 흐르는 종이(.paper.flow)의 인쇄 쪽 꾸밈: 종이마다 이름 붙은 쪽(@page)을 만들어 여백 칸에 찍는다 — 둘째 쪽부터 위에 짧은 머리(출력물 이름 · 사실 줄),
  *  모든 쪽 아래에 만든 날 · n / 전체 쪽 · 작업공간(꼬리 글 그대로). 표 머리 줄은 쪽마다 되풀이(paper.css thead). 공용 틀 한곳(화면마다 따로 만들지 않음).
+ *  여러 명을 한 번에 인쇄하면(흐르는 종이가 둘 이상 — 안내장 [모든 학생 인쇄]) 쪽 번호와 짧은 머리를 빼고, 쪽 번호 자리에 그 종이의 사실 줄(누구 것인지)을 쪽마다 적는다:
+ *  브라우저의 쪽 번호와 '첫 쪽'은 학생마다가 아니라 전체에서 세어, 둘째 학생 종이에 '3 / 8'이 찍히고 큰 머리 위에 짧은 머리가 또 찍혔다(총괄 2027-01-01)
  *  돌려준 style 은 인쇄가 끝나면 지운다 */
 export function flowPages(root: HTMLElement): HTMLStyleElement | null {
   const flows = [...root.querySelectorAll<HTMLElement>(".paper.flow")];
@@ -76,6 +78,7 @@ export function flowPages(root: HTMLElement): HTMLStyleElement | null {
   const q = (v: string) => JSON.stringify(v.replace(/\s+/g, " ").trim()); // CSS 글자(따옴표·역빗금 처리는 JSON 과 같음)
   const txt = (e: Element | null | undefined) => e?.textContent ?? "";
   const box = "font-size:var(--p-fs-1);color:var(--p-mute);font-family:inherit";
+  const many = flows.length > 1;
   const rules = flows.map((p, i) => {
     const name = `paper-flow-${i}`;
     p.style.setProperty("page", name);
@@ -83,9 +86,9 @@ export function flowPages(root: HTMLElement): HTMLStyleElement | null {
     const head = [txt(p.querySelector(".paper-title")), txt(p.querySelector(".paper-info"))].map((x) => x.trim()).filter(Boolean).join(" · ");
     const foot = [...p.querySelectorAll(":scope > .paper-f > span")].map((x) => txt(x));
     return `@page ${name}{size:A4 ${p.classList.contains("land") ? "landscape" : "portrait"};margin:14mm 0 12mm;`
-      + `@top-left{content:${q(head)};${box};padding-left:var(--p-pad-x);padding-bottom:6px;vertical-align:bottom}`
+      + (many ? "" : `@top-left{content:${q(head)};${box};padding-left:var(--p-pad-x);padding-bottom:6px;vertical-align:bottom}`)
       + `@bottom-left{content:${q(foot[0] ?? "")};${box};padding-left:var(--p-pad-x)}`
-      + `@bottom-center{content:counter(page) " / " counter(pages);${box}}`
+      + `@bottom-center{content:${many ? q(txt(p.querySelector(".paper-info"))) : 'counter(page) " / " counter(pages)'};${box}}`
       + `@bottom-right{content:${q(foot[2] ?? "")};${box};padding-right:var(--p-pad-x)}}`
       + `@page ${name}:first{@top-left{content:none}}`;
   });
