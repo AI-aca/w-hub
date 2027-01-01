@@ -586,6 +586,15 @@ Deno.test({ name: "과학 진도 주차(총괄 결정 12-22): 요일 틀에 과�
   ok(ses.every((s) => math.has(s.week_id)), "회차는 수학 주차에 붙음");
   // 바뀐 내역: 과학 주차 '더함' 줄(새로 생긴 1 · 3주차 둘 + weekSave 하나)
   eq((await sql`select count(*)::int as n from class.change_log where term_id = ${ts} and target = 'week' and kind = 'add' and after->>'category' = '과학'`)[0].n, 3);
+  // 바뀐 내역 읽기: 이름이 같은 주차 둘이 수학 · 과학으로 갈려 읽힘. 이름 바꿈 줄(갈래를 적지 않음)도, 그 주차를 지운 뒤에도 같음
+  const wl = async () => (ok200(await W("ne", "classLog", { term_id: ts, screen: "plan", limit: 100 })).rows as J[]).filter((r) => r.target === "week").map((r) => `${r.kind} ${r.label}`);
+  eq((await wl()).filter((x) => x.endsWith("1주차")).sort(), ["add 과학 · 1주차", "add 수학 · 1주차"]);
+  const s3 = all.find((w) => w[0] === "과학" && w[2] === "3주차")!;
+  ok200(await W("ne", "weekSave", { term_id: ts, category: "과학", id: s3[3], label: "보강주" }));
+  eq((await wl())[0], "edit 과학 · 3주차", "이름 바꿈");
+  ok200(await W("ne", "weekSave", { term_id: ts, category: "과학", id: s3[3], remove: true }));
+  eq((await wl()).slice(0, 2), ["delete 과학 · 보강주", "edit 과학 · 3주차"], "지운 뒤에도 갈래가 남음");
+  ok200(await W("ne", "weekSave", { term_id: ts, category: "과학", label: "3주차" })); // 아래 견줌을 위해 다시 넣음
   // 진도 화면(planGrid 과학)에 그 주차가 바로 보임
   const g = ok200(await W("ne", "classTerm", { term_id: ts }));
   eq(g.weeks.filter((w: J) => w.category === "과학").map((w: J) => w.label), ["1주차", "2주차", "3주차"]);
