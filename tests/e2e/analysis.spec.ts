@@ -502,8 +502,9 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지·PDF 파일 
   // 새로 고쳐도 고른 시험 유지
   await page.reload();
   await expect(rs.locator(".rs-head h2")).toContainText("문항중 2학년 1학기 중간고사");
-  // 단원은 출제 통계와 같은 꼴 그대로(학년 머리 [중2] 를 떼지 않음 — 걷기 (다) 총괄 msg_2e9e8eb39a46)
-  await expect(rs.locator(".rs-q tbody td.u").first()).toHaveText(/^\[중2\] 수와 식( \(22개정\))?$/); // 서버가 개정을 붙여 저장할 수 있음
+  // 단원은 원본처럼 학년 머리 [중2] 와 (22개정) 을 떼고 보임(표 · 그림 — 27번 ①. 저장된 값은 그대로)
+  await expect(rs.locator(".rs-q tbody td.u").first()).toHaveText("수와 식");
+  await expect(rs.locator(".rs-charts"), "그림의 단원 이름도 줄임").not.toContainText(/\[중2\]|개정\)/);
   // 1280px 표 오른쪽 잘림 0(검수 중간-1) · 360px 학년도 두 줄 꺾임 0(검수 중간-2)
   //   한 너비에서만 재면 사이드바 너비·글꼴에 따라 우연히 통과할 수 있어 1280 근처 여러 너비, 좁은 화면 여러 너비에서 잰다.
   const clipAt: Record<number, number> = {};
