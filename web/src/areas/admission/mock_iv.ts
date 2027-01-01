@@ -17,6 +17,7 @@ import { moreNote, typedMore } from "../../shared/ui/typed_more";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveWait } from "../../shared/ui/leave_wait";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
+import { leftPick, seenPick, seePick } from "../../shared/ui/pick_seen";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -164,12 +165,18 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
   const slotAt = (t: string, who: string) => d.slots.find((s) => s.day_id === x.id && s.slot_time === t && s.interviewer === who);
   const warn = new Set(d.warn_cells), byId = new Map(d.students.map((s) => [s.id, s]));
   const pick = d.students.filter((s) => !s.hidden && !s.other_center && !s.ref), got = gotBy(d);
+  /** 칸(학생 · 차수)을 펼칠 때 보던 값과 그 자리의 번호 · 판. 펼쳐 둔 사이 새 일정을 받아 그 칸이 다른 분의 값이 되었으면 펼칠 때의 것으로 보내, 서버가 덮지 않고 알리게 한다(틀363) */
+  const see = (e: Event, key: string, now: string, s: Slot | undefined) => seePick(e, key, `${now}|${s?.id ?? ""}`, s?.ver ?? 0);
+  const base = (key: string, now: string, s: Slot | undefined): Pick<Slot, "id" | "ver"> | undefined => {
+    const o = seenPick(key), i = o?.val.lastIndexOf("|") ?? 0;
+    return !o || o.val.slice(0, i) === now ? s : { id: Number(o.val.slice(i + 1)), ver: o.ver }; // 번호 0 = 펼칠 때 빈 칸
+  };
   /** 칸 저장(학생 v · 차수 r — 안 고르면 서버가 자동). 같은 시간 · 같은 차수가 겹치면 먼저 묻고, [취소]면 저장된 값 그대로 */
-  const put = async (t: string, who: string, s: Slot | undefined, v: string, r?: 1 | 2) => {
+  const put = async (t: string, who: string, s: Pick<Slot, "id" | "ver"> | undefined, v: string, r?: 1 | 2) => {
     const others = (got.get(v) ?? []).filter((g) => g.s.id !== s?.id), al = v ? slotAlerts(others, x.day_date, t, r ?? autoOf(others)) : [];
     if (al.length && !await ask("그대로 저장할까요?", html`<p style="margin:0 0 6px"><b>${stuName(byId.get(v))}</b> · ${dayLabel(x.day_date)} ${t} ${who}</p>${al.map((m) => html`<p style="margin:0">${m}</p>`)}`, "그대로 저장")) { app.redraw(); return; }
     Object.assign(SENT, { at: `${x.id}|${t}|${who}`, v, r: r ?? 0 }); // 저장이 오가는 동안 고른 값을 보인다
-    await run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id ?? "", ver: s?.ver ?? 0, student_id: v, ...(r ? { round: r } : {}) }), "칸을 저장했습니다.");
+    await run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id || "", ver: s?.ver ?? 0, student_id: v, ...(r ? { round: r } : {}) }), "칸을 저장했습니다.");
     SENT.at = ""; app.redraw();
   };
   const cell = (t: string, who: string) => {
@@ -186,12 +193,14 @@ function dayCard(app: App, d: Resp, x: Day): TemplateResult {
     return html`<td style=${s && warn.has(s.id) ? "outline:2px solid var(--warn);outline-offset:-2px" : ""}>
       <span style="display:inline-grid;grid-template-columns:204px 72px;gap:4px;align-items:center;white-space:nowrap" title=${locked ? OTHER_CENTER : nothing}>
       <select class="sel" style="width:100%;text-align:center;text-align-last:center" title=${shown} aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} aria-description=${locked ? OTHER_CENTER : nothing} ?disabled=${M.busy || locked}
-        @change=${(e: Event) => void put(t, who, s, (e.target as HTMLSelectElement).value)}>
+        @mousedown=${(e: Event) => see(e, `mock|${at}`, on, s)} @keydown=${(e: Event) => see(e, `mock|${at}`, on, s)} @blur=${leftPick}
+        @change=${(e: Event) => void put(t, who, base(`mock|${at}`, on, s), (e.target as HTMLSelectElement).value)}>
         <option value="" .selected=${live(!on)}>빈 칸</option>
         ${opts.map((o) => html`<option value=${o.id} .selected=${live(on === o.id)}>${lab(o)}${o.id !== on && more(o) ? ` · ${more(o)}` : ""}</option>`)}
         ${s && !cur ? html`<option value=${s.student_id} .selected=${live(on === s.student_id)}>${stuName(undefined)}</option>` : nothing}</select>
       ${!s ? nothing : locked || !cur ? html`<span class="chip">${rd}차</span>` : html`<select class="sel" style="width:100%" aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 차수`} ?disabled=${M.busy}
-        @change=${(e: Event) => void put(t, who, s, s.student_id, (e.target as HTMLSelectElement).value === "2" ? 2 : 1)}>
+        @mousedown=${(e: Event) => see(e, `round|${at}`, `${on}|${rd}`, s)} @keydown=${(e: Event) => see(e, `round|${at}`, `${on}|${rd}`, s)} @blur=${leftPick}
+        @change=${(e: Event) => void put(t, who, base(`round|${at}`, `${on}|${rd}`, s), s.student_id, (e.target as HTMLSelectElement).value === "2" ? 2 : 1)}>
         <option value="1" .selected=${live(rd === 1)}>1차</option><option value="2" .selected=${live(rd === 2)}>2차</option></select>`}</span>
       ${locked ? html`<div class="note" style="max-width:260px;white-space:normal">${OTHER_CENTER}</div>` : nothing}</td>`;
   };

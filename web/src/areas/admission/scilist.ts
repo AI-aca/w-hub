@@ -29,6 +29,7 @@ import { passWord } from "../../shared/ui/adm_school";
 import { josa } from "../../shared/core/josa";
 import { failHandled } from "../../shared/ui/net";
 import { saidAs } from "../../shared/ui/net_lost";
+import { leftPick, seenPick, seePick } from "../../shared/ui/pick_seen";
 
 type PassKey = typeof PASS_KEYS[number];
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
@@ -96,6 +97,15 @@ export function savePass(app: App, r: Row, k: PassKey, v: string, baseVer?: numb
 const PICKED = new Map<string, { v: string }>();
 export const picked = (r: Row, k: PassKey): string | undefined => PICKED.get(`${r.track_id}|${k}`)?.v;
 const LINE = new Map<number, Promise<boolean>>();
+/** 결과 칸의 지금 값(보내는 중이면 고른 값) */
+const passNow = (r: Row, k: PassKey): string => picked(r, k) ?? shown(r[k]);
+/** 결과 칸을 펼칠 때(누름 · 글쇠) 보던 값과 판을 적어 둔다 */
+export const seePass = (e: Event, r: Row, k: PassKey): void => seePick(e, `pass|${r.track_id}|${k}`, passNow(r, k), r.ver);
+/** 결과를 고름. 펼쳐 둔 사이 목록을 새로 받아 그 칸이 다른 분의 값이 되었으면 펼칠 때의 판으로 보내, 서버가 덮지 않고 알리게 한다(틀365) */
+export function pickPass(app: App, r: Row, k: PassKey, v: string): void {
+  const s = seenPick(`pass|${r.track_id}|${k}`);
+  void savePass(app, r, k, v, s && s.val !== passNow(r, k) ? s.ver : undefined);
+}
 async function send(app: App, r: Row, k: PassKey, v: string, chosenVer: number | undefined, before: Promise<boolean> | undefined): Promise<boolean> {
   PS.n++; PS.st = "saving"; PS.err = ""; PS.retry = null; app.redraw();
   if (before && !(await before)) { // 앞 값이 저장되지 않아 목록을 다시 불러오는 중 — 뒤의 값도 보내지 않고 알린다(까닭은 앞 저장이 이미 알림)
@@ -153,7 +163,7 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
   if (!can(app, "admission", "editor") || !schoolOf(r, kind)?.trim()) return html`<div style=${W}><span class=${PASS_CLS[v] ?? "chip"}>${passWord(v)}</span></div>`;
   // 값(.selected)으로 맞춘다: 사람이 한 번 고른 칸은 'selected' 속성 바뀜을 따르지 않아, 학교 구분 탭을 오가면 앞 탭의 값이 남아 보였다(2차 '불'이 '합'으로 — 입시 걷기 12-25)
   return html`<div style=${W}><select class="sel pass" style="text-align-last:center" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
-    @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
+    @mousedown=${(e: Event) => seePass(e, r, k)} @keydown=${(e: Event) => seePass(e, r, k)} @blur=${leftPick} @change=${(e: Event) => pickPass(app, r, k, (e.target as HTMLSelectElement).value)}>
     ${["대기", "합", "불"].map((o) => html`<option value=${o} .selected=${live(v === o)}>${passWord(o)}</option>`)}</select></div>`;
 }
 /** 다른 구분의 최종(합·불만, 없으면 빈칸) — 한 줄에서 두 구분의 최종을 한눈에. 보던 구분의 최종 칸에 붙어 있어 '- 과학고 불'로 읽히던 것을 따로 칸으로(원장님 12-29).
