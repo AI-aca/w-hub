@@ -62,6 +62,7 @@ function watch(app: App): void {
     if (app.ws !== ws || app.route.parts.at(-1) !== "cases" || !open.length) { tick = null; return false; }
     let left = 0;
     for (const f of open) {
+      if (app.ws !== ws) { tick = null; return false; } // 묻는 사이 작업공간을 옮김: 남은 것을 옮긴 작업공간으로 묻지 않음
       try {
         const j = (await api<{ job: { status: string } }>("admExJobGet", { job_id: f.job_id })).job;
         if (j.status === "queued" || j.status === "running") left++;

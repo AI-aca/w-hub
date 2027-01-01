@@ -250,16 +250,17 @@ export async function save(app: App): Promise<boolean> {
 /** AI 도움받기·체크리스트 시작 → 진행 보기. 같은 글로 이미 받았으면 묻고 다시(redo) */
 export async function startAi(app: App, kind: AiKind, it: Item): Promise<void> {
   if (E.busy) return;
-  const body = { track_id: E.tid, kind, school: it.school, label: it.label, text: toSave(it) };
+  const tid = E.tid, who = label(E.data!.student), body = { track_id: tid, kind, school: it.school, label: it.label, text: toSave(it) };
   E.busy = "ai"; app.redraw();
   try {
     let r: { job_id: string };
     try { r = await api("admEssayAi", { ...body, req: crypto.randomUUID() }); } catch (e) {
       if ((e as { code?: string }).code !== "same_text") throw e;
+      if (!openIs(tid)) { toast(`${who} 학생은 같은 글로 이미 받은 결과가 있어 새로 받지 않았습니다.`, "warn"); return; } // 옮긴 화면에 앞 학생의 물음을 띄우지 않음
       if (!(await ask("같은 글로 이미 받은 결과가 있습니다", `${errMsg(e)} 그래도 다시 받으시겠습니까?`, "다시 받기"))) return;
       r = await api("admEssayAi", { ...body, req: crypto.randomUUID(), redo: true });
     }
-    watch(app, kind, it.key, r.job_id);
+    if (openIs(tid)) watch(app, kind, it.key, r.job_id); // 그사이 다른 학생을 엶: 돌아오면 그 학생의 작업을 이어 본다(load 의 jobs)
   } catch (e) { toast(errMsg(e), "bad"); } finally { E.busy = ""; app.redraw(); }
 }
 function watch(app: App, kind: AiKind, key: string, id: string): void {
@@ -268,6 +269,7 @@ function watch(app: App, kind: AiKind, key: string, id: string): void {
   const stop = every(2000, async () => {
     if (E.tid !== tid) return false;
     const j = (await api<{ job: AiJob }>("admEssayAiJob", { track_id: tid, job_id: id })).job;
+    if (!openIs(tid)) return false; // 묻는 사이 다른 학생을 엶: 앞 학생을 다시 불러 지금 학생의 칸을 지우지 않음
     if (E.jobs[jk]) E.jobs[jk].msg = j.message;
     if (["queued", "running"].includes(j.status)) { app.redraw(); return true; }
     delete E.jobs[jk];

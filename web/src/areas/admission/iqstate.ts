@@ -140,6 +140,7 @@ function watch(app: App, kind: IqKind, b: IqBasis, id: string): void {
   const stop = every(2000, async () => {
     if (Q.tid !== tid) return false;
     const j = (await api<{ job: IqJob }>("admIqAiJob", { track_id: tid, job_id: id })).job;
+    if (!openIs(tid)) return false; // 묻는 사이 다른 학생을 엶: 앞 학생을 다시 불러 지금 학생의 칸을 지우지 않음
     const cur = Q.jobs[key];
     if (cur) cur.msg = j.message;
     if (["queued", "running"].includes(j.status)) { app.redraw(); return true; }
