@@ -154,6 +154,25 @@ Deno.test({ name: "기록 따라가기: 지난 날짜로 옮기면 그날부터�
   const fix = ok200(await mv(F.가, { kind: "바로잡음" })); eq(fix.records, { moved: 6, kept: 0, clash: 0 }); eq(await recsOf(F.가), before, "바로잡으면 모두 제자리"); eq(await final(F.가, F.W1), ev);
 }});
 
+Deno.test({ name: "기록 따라가기: 0~5점 학기의 발표는 숫자와 전에 든 글자가 칸 하나(새 반 점수를 옛 글자가 덮지 않음) · 날짜 붙은 복습 점수만 남은 학생도 앞 반 장에 보이고 고쳐짐", ...opts, fn: async () => {
+  await sql`insert into class.rules (course_id, act_mode, test_mode) values (${F.c}, 'grade', 'review')`;
+  const act = async (s: string) => (await sql`select class_id::int as c, hw, act::float as act, act_g from class.records where student_id = ${s} and session_id = ${S.같}`).map((r) => [ko(r.c as number), r.hw, r.act, r.act_g]);
+  const two = async (name: string, a: J, b: J) => { const s = await kid(name, F.W1);
+    for (const [cls, v] of [[F.W1, a], [F.W2, b]] as [number, J][]) await sql`insert into class.records ${sql({ session_id: S.같, class_id: cls, student_id: s, ...v })}`;
+    return [s, ok200(await mv(s, { to_class: F.W2, on_date: day(-35) })).records] as [string, J]; };
+  const [a, ra] = await two("발표점수", { act_g: "A" }, { act: 4 }); eq([ra, await act(a), (await sheet("같", F.W2)).row(a).act], [{ moved: 1, kept: 0, clash: 1 }, [["W2", null, 4, null]], 4]);
+  const log = (await O("classLog", { course_id: F.c, student_id: a })).rows.find((x: J) => x.target === "record"); eq([log.field, log.before, log.after], ["act", 5, 4]);
+  ok200(await W("owner", "classUndo", { log_id: log.id })); eq((await sheet("같", F.W2)).row(a).act, 5, "되돌리면 앞 반의 값");
+  const [b, rb] = await two("발표같음", { act_g: "A" }, { act: 5 }); eq([rb.clash, await act(b)], [0, [["W2", null, 5, null]]]);
+  const [c, rc] = await two("발표빈칸", { act_g: "B" }, { hw: "D" }); eq([rc.clash, await act(c), (await sheet("같", F.W2)).row(c).act], [0, [["W2", "D", null, "B"]], 3], "빈칸이면 든 그대로 채움");
+  const s = await kid("복습만", F.W1); ok200(await W("owner", "reviewSave", { term_id: F.t, subject_id: F.alg, student_id: s, no: 1, score: 80, session_id: S.없 }));
+  eq(ok200(await mv(s, { to_class: F.W2, on_date: day(-35) })).records, { moved: 0, kept: 1, clash: 0 });
+  const old = await sheet("없", F.W1); eq([old.row(s).test, old.row(s).moved_out, old.fill.total], [80, true, 1], "앞 반 장의 '반 옮김' 줄(인원은 W1 에 남은 한 명)");
+  ok200(await rec("없", F.W1, s, 85, "test")); eq((await sheet("없", F.W1)).row(s).test, 85, "고칠 수 있음");
+  const g = (await O("weekItemGrid", { term_id: F.t, class_id: F.W1, subject_id: F.alg, item: "test" })).rows.find((x: J) => x.student.id === s); eq([g.moved_out, g.cells.flat().filter((x: J) => x.member && x.v != null).map((x: J) => x.v)], [true, [85]]);
+  await sql`delete from class.rules where course_id = ${F.c}`;
+}});
+
 Deno.test({ name: "기록 따라가기: 같은 날 두 번 옮김 · 하루 두 번 수업이 한 번인 반으로 · 값이 부딪힌 칸은 새 반 것을 남기고 바뀐 내역에서 되돌림 · 기록이 없으면 답에 안 실음", ...opts, fn: async () => {
   const s = await kid("두번", F.W1); for (const [k, v] of ALL) ok200(await rec(k, F.W1, s, v));
   eq(ok200(await mv(s, { to_class: F.W2, on_date: day(-35) })).records.moved, 4);
@@ -208,11 +227,12 @@ Deno.test({ name: "기록 따라가기: 회차의 날짜를 옮긴 날 너머로
   ok200(await W("owner", "reviewSave", { term_id: F.t, subject_id: F.alg, student_id: s, no: 1, score: 70, session_id: S.날1 }));
   for (const x of [s, c]) eq("records" in ok200(await mv(x, { to_class: F.W2, on_date: day(-35) })), false, "옮긴 날 앞의 기록은 그대로");
   await sql`insert into class.records (session_id, class_id, student_id, hw) values (${S.날2}, ${F.W2}, ${c}, 'D')`; // 새 반의 그날 칸에 이미 값
-  const ev = await final(s, F.W2);
+  const ev0 = await final(s, F.W2);
   const r = ok200(await at("날1", -20)); eq(r.records, { moved: 3, kept: 0, clash: 1 }, "과제 둘 · 복습 하나");
   eq([await recsOf(s), await recsOf(c), await recsOf(z)], [["날3 W1 C", "날2 W2 B"], ["날2 W2 D"], ["날1 W1 B"]]);
   const sh = await sheet("날2", F.W2); eq([sh.row(s).hw, sh.row(s).moved_out, (await sheet("날1", F.W1)).row(s), sh.review[0].rows.find((x: J) => x.student_id === s)?.score], ["B", undefined, undefined, 70], "새 반 장에 보임");
-  eq(await final(s, F.W2), ev, "평가 값은 그대로"); ok200(await rec("날2", F.W2, s, "A")); ok200(await rec("날2", F.W2, s, "B"));
+  // 옮기기 전에는 날2 의 빈 줄도 과제 B 로 세었다(lib/week_default.ts). 옮긴 뒤에는 그 줄이 날1 에서 온 기록이라 B 하나가 줄 뿐, 나머지는 같다
+  const ev = await final(s, F.W2); eq([ev[0], Math.round(ev0[2] / 20 * 6) - Math.round(ev[2] / 20 * 5), Math.round(ev[2])], [ev0[0], 3, 52], "평가 값은 그대로"); ok200(await rec("날2", F.W2, s, "A")); ok200(await rec("날2", F.W2, s, "B"));
   // 날짜를 되돌려도 날1 에는 옮겨 간 줄이 없다. 기록이 든 날2 를 앞으로 보내면 그날의 반(W1)으로
   ok200(await at("날1", -50)); const b = ok200(await at("날2", -50)); eq(b.records, { moved: 3, kept: 0, clash: 0 }); eq([await recsOf(s), await final(s, F.W2)], [["날3 W1 C", "날1 W1 B"], ev]);
   // 새 반에 그날 수업이 없으면 앞 반 장에 '반 옮김' 줄로 → 그날 새 반 칸이 생기면(칸 저장 · 회차 추가) 따라간다

@@ -11,7 +11,7 @@ test.use({ viewport: { width: 1707, height: 897 } });
 test.beforeAll(resetDb);
 const S: J = {}, shot = shooter("class_report_none");
 const call = (rq: APIRequestContext, a: string, b: J = {}) => apiCall(rq, a, b, S.owner, "weiz");
-/** 가상과제있음 = 다 넣음 · 가상과제없음 = 같은 반, 출결만 · 가상주간없음 = 같은 반, 주간 기록이 하나도 없음 · 가상기록없음 = 다른 반에 혼자, 주간 기록이 하나도 없음 */
+/** 가상과제있음 = 다 넣음 · 가상과제없음 = 같은 반, 출결만(그 수업에 기록이 있어 빈 과제는 B 로 셈, 원장님 12-31) · 가상주간없음 = 같은 반, 주간 기록이 하나도 없음 · 가상기록없음 = 다른 반에 혼자, 주간 기록이 하나도 없음 */
 const KID = { full: "가상과제있음", noHw: "가상과제없음", none: "가상기록없음", mix: "가상주간없음" };
 
 test("준비: 반 둘 · 학생 넷 · 모의고사 세 회", async ({ request }) => {
@@ -46,7 +46,7 @@ const habit = async (root: Locator) => (await root.locator(".rp-page").nth(2).lo
 const goals = async (root: Locator) => (await root.locator(".rp-page").nth(2).locator(".rp-plan").innerText()).replace(/\s+/g, " ").trim();
 const kpi = async (root: Locator) => (await root.locator(".rp-kpi > div").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
 
-for (const [who, cls, want] of [["noHw", "a", ["기록 없음 · 반 60.0"]], ["full", "a", ["B 60.0점 · 반 60.0"]], ["none", "b", ["기록 없음"]], ["mix", "a", ["기록 없음 · 반 60.0"]]] as [keyof typeof KID, "a" | "b", string[]][]) {
+for (const [who, cls, want] of [["noHw", "a", ["B 60.0점 · 반 60.0"]], ["full", "a", ["B 60.0점 · 반 60.0"]], ["none", "b", ["기록 없음"]], ["mix", "a", ["기록 없음 · 반 60.0"]]] as [keyof typeof KID, "a" | "b", string[]][]) {
   test(`${KID[who]}: 과제 칸 '${want[0]}' · 기호만 겹친 칸 없음 · 인쇄도 같은 글`, async ({ page }) => {
     await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/report/${S[cls]}/1`, 60_000);
     await page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr", { hasText: KID[who] }).locator(".pv-open").click();
