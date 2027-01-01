@@ -50,17 +50,22 @@ export async function gradeStep1All(tx: Tx, ws: string, attemptId: number): Prom
 }
 
 /** 합계(총점·만점·영역 5·난이도 5)와 채점 상태를 문항 점수에서 다시 쓴다. 영역별만 직접 넣은 점수(문항 줄 없음)는 그 값 그대로 */
-export async function resum(tx: Tx, attemptId: number): Promise<void> {
-  const lines = await tx`select i.area as section, i.difficulty, s.score::float8 as score, i.max::float8 as max
-    from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${attemptId}`;
-  if (!lines.length) return;
-  const sum = sumScores(lines.map((l) => ({ section: l.section as string, difficulty: l.difficulty as string, score: l.score as number | null, max: l.max as number })));
-  const pending = lines.some((l) => l.score == null);
-  const breakdown = { sections: sum.sections, difficulties: sum.difficulties, mode: "items" };
-  await tx`update assess.attempts set total_score = ${sum.total}, max_score = ${sum.max}, score_breakdown = ${tx.json(breakdown as never)},
-      grade_status = case when ${pending} then 'ungraded' when grade_status = 'confirmed' then 'confirmed' else 'graded' end,
-      ver = ver + 1, updated_at = now()
-    where id = ${attemptId}`;
+export const resum = (tx: Tx, attemptId: number): Promise<void> => resumMany(tx, [attemptId]);
+/** 위와 같은 일을 응시 여럿에 한꺼번에(다시 채점) */
+export async function resumMany(tx: Tx, attemptIds: number[]): Promise<void> {
+  const lines = await tx`select s.attempt_id::int as a, i.area as section, i.difficulty, s.score::float8 as score, i.max::float8 as max
+    from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = any(${attemptIds}::bigint[])`;
+  const by = new Map<number, typeof lines[number][]>();
+  for (const l of lines) by.set(l.a as number, [...(by.get(l.a as number) ?? []), l]);
+  if (!by.size) return;
+  const v = [...by].map(([id, ls]) => {
+    const sum = sumScores(ls.map((l) => ({ section: l.section as string, difficulty: l.difficulty as string, score: l.score as number | null, max: l.max as number })));
+    return { id, t: sum.total, m: sum.max, b: { sections: sum.sections, difficulties: sum.difficulties, mode: "items" }, p: ls.some((l) => l.score == null) };
+  });
+  await tx`update assess.attempts a set total_score = v.t, max_score = v.m, score_breakdown = v.b,
+      grade_status = case when v.p then 'ungraded' when a.grade_status = 'confirmed' then 'confirmed' else 'graded' end,
+      ver = a.ver + 1, updated_at = now()
+    from jsonb_to_recordset(${tx.json(v as never)}) as v(id bigint, t numeric, m numeric, b jsonb, p boolean) where a.id = v.id`;
 }
 
 /** 응시 한 건의 영역별 점수(성적표·통계·학급 평균 계산의 기록 한 줄) */
