@@ -254,6 +254,8 @@ test("지원학교 바꾸기: [입시 정보] 창에서 학교를 바꾸면 확�
   await row(page, "가상외다").getByRole("button", { name: "지원학교 · 담당" }).click();
   const d = dlg(page, "지원학교 · 담당");
   await expect(d).toBeVisible();
+  await expect(d.getByTestId("tgt-add"), "학교를 더할 수 없는 분께는 누가 하는지").toHaveText("찾는 학교가 없으면 자소서 › 자소서 설정에서 원장님이나 전체 센터를 맡은 입시 관리 권한이 있는 분이 추가합니다.");
+  for (const w of [1707, 1280]) { await page.setViewportSize({ width: w, height: 897 }); await shot(page, `05a_지원학교_창_입력_${w}`, false); }
   await d.getByLabel("지원학교").selectOption(SCH1);
   await d.locator(".df .btn.pri").click();
   const c = dlg(page, "지원학교 바꾸기");
@@ -490,7 +492,15 @@ test("설정(관리): 생기부 설정에 400점 구간 없음 · 면접 설정�
   await expect(page.getByRole("heading", { name: "생기부 설정" })).toBeVisible();
   await expect(page.getByLabel("AI 지시문", { exact: true })).toBeVisible();
   await expect(page.getByText("400점")).toHaveCount(0);
+  const li = page.getByLabel("다른 곳에 있는 설정").getByRole("listitem").filter({ hasText: "지원학교 목록에 없는 학교" });
+  await expect(li).toHaveText("지원학교 목록에 없는 학교 → 자소서 설정에서 추가합니다");
+  for (const w of [1707, 1280]) { await page.setViewportSize({ width: w, height: 897 }); await shot(page, `11_다른곳설정_${w}`, false); }
   await widths(page, "생기부 설정", "11_설정_기본");
+  await page.goto(`/#/${WS}/record/settings`); await li.getByRole("link", { name: "자소서 설정" }).click();
+  await expect(page.getByRole("button", { name: "+ 학교 추가" }), "링크가 가는 화면에서 바로 추가").toBeVisible();
+  await page.goto(`/#/${WS}/apply`); await row(page, "가상외다").getByRole("button", { name: "지원학교 · 담당" }).click();
+  await expect(dlg(page, "지원학교 · 담당").getByTestId("tgt-add")).toHaveText("찾는 학교가 없으면 자소서 › 자소서 설정에서 추가합니다.");
+  await shot(page, "05b_지원학교_창_관리_1280", false); await dlg(page, "지원학교 · 담당").getByRole("button", { name: "닫기" }).first().click();
   // #163 검수: 작업공간 B 의 자소서 설정(학교별 문항·글자수)·지원·합격 설정(입시 전체 백업·문자 추가 안내)도 열린다(예전에는 B 기본 탭이 같이 보였음)
   await page.goto(`/#/${WS}/essay/settings`);
   await expect(page.getByRole("heading", { name: "자소서 설정" })).toBeVisible();
