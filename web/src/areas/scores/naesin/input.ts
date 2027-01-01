@@ -86,6 +86,7 @@ function lastOf() {
 }
 /** 머리의 주된 단추 [+ 줄 추가](항목 117 E — 내신 성적 입력의 주된 일 = 줄 넣기): 누르면 1·5·10줄 고르기. 입력 권한만 */
 let addOpen = false;
+const SCORE_MIN = "min-width:56px"; // 1280 폭에서도 소수점 점수(85.5)가 … 로 잘리지 않게
 /** 좁은 화면(767 아래)은 이름 칸을 맨 앞에(고정), 바로 다음에 넣는 칸(점수) — 번호 · 학교 · 학년은 그 뒤(총괄 12-19 P3 · 051252 고침 9: 점수 칸이 옆으로 밀어야 나왔다). 넓이가 바뀌면 다시 그림 */
 const nameMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
 let lastApp: App | null = null;
@@ -156,7 +157,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ? html`<td class="inp stk" title=${dispName}><div class="name-wrap">${nameCell(app, { k: `r${r.id}`, now: seen, find: dispName, school: r.school_id, grade: r.grade_at, disabled: !r.student_id,
           label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPaste: noNames, onPick: (p) => { ROSTER.set(r.id, { school: p.school_name ?? "", ey: p.entry_year }); void saveCell(app, r.id, "student_id", p.id); } })}</div></td>`
       : html`<td>${stuName(seen, stuHref, { sheet: r.student_id ?? undefined, label: dispName })}</td>`;
-    const scoreTd = inp("score", 3, "점수", "font-weight:700");
+    const scoreTd = inp("score", 3, "점수", `font-weight:700;${SCORE_MIN}`);
     return html`<tr data-row=${r.id}>${nf ? html`${nameTd}${scoreTd}` : nothing}
       <td class="c note">${i + 1}</td>
       ${selR({ min: SCH_W, lab: `${label(r)} 학교`, val: String(r.school_id), opts: schoolOpts(r.school_id, r.school_name), dis: !ed, r: i, c: 0, k: cellKey(r.id, "school_id"), on: (v) => { void saveCell(app, r.id, "school_id", v).then(() => follow(`tr[data-row="${r.id}"]`)); } })}
@@ -176,7 +177,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const i = ri++, lv = lvOf(n), cols: NewCol[] = ["name", ...vcolsOf(hi) as NewCol[]];
     const paste = (c: NewCol) => (e: ClipboardEvent) => void pasteNew(app, e, bNews, bNews.indexOf(n), cols, cols.indexOf(c));
     const set = (k: keyof NewRow["f"]) => (e: Event) => { n.f[k] = (e.target as HTMLInputElement).value; if (k === "score") app.redraw(); };
-    const txt = (k: keyof NewRow["f"], c: number, lab: string, cls = "") => html`<td class="inp ${cls}"><input data-f=${k} aria-label=${`새 줄 ${lab}`} data-gr=${i} data-gc=${c} .value=${live(n.f[k])} @input=${set(k)}
+    const txt = (k: keyof NewRow["f"], c: number, lab: string, cls = "") => html`<td class="inp ${cls}"><input data-f=${k} style=${k === "score" ? SCORE_MIN : nothing} aria-label=${`새 줄 ${lab}`} data-gr=${i} data-gc=${c} .value=${live(n.f[k])} @input=${set(k)}
       @keydown=${(e: KeyboardEvent) => move(e, i, c)} @paste=${paste(k)}></td>`;
     const b = band(/^\d{1,3}(\.\d)?$/.test(n.f.score) ? n.f.score : null);
     const nameTd = html`<td class="inp stk">${nameCell(app, { k: `n${n.lk}`, now: n.student ? nameBy(n.student, schools.find((s) => s.id === n.school_id)?.name ?? "") : "", find: n.student?.label, school: n.school_id, grade: lv && n.grade ? lv + n.grade : "", disabled: !!n.busy, label: "새 줄 이름",

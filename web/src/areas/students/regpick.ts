@@ -88,7 +88,7 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
     P.busy = false;
     if (P.alive) redraw(); else if (P.note) toast(`입시 명단에 넣기: ${P.note}`, "bad", { away: true });
   };
-  const foot = html`<button class="btn" type="button" @click=${cancel}>취소</button>
+  const foot = html`${one ? html`<span class="note" data-testid="pick-who">고른 학생: <b>${shownName(one)}</b></span><div class="sp"></div>` : nothing}<button class="btn" type="button" @click=${cancel}>취소</button>
     <button class="btn pri" type="button" data-act="reg-pick-save" ?disabled=${P.busy || !canReg || !one} @click=${() => void send()}>${P.busy ? "넣는 중…" : one ? `${P.year}학년도 명단에 넣기` : "입시 명단에 넣기"}</button>`;
   return { body, foot };
 }

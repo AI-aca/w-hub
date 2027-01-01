@@ -648,7 +648,7 @@ test("평가 › 관리 대상(옛 집중관리 · 과목 경보): 담임 지정
   await expect(page.locator('table.fu tbody tr[data-kind="low5"]')).toContainText("김하나");
   await expect(row).toContainText("과제 C·D 2회 연속");
   await expect(row).toContainText(/조치 전 · \d+일 지남/);
-  await expect(page.locator(".head").getByRole("button", { name: "요약 복사" })).toBeEnabled();
+  await expect(page.locator(".head").getByRole("button", { name: "처리할 것 복사" })).toBeEnabled();
   await shot(page, "24_관리대상_경보");
   await row.getByRole("button", { name: "조치 기록 쓰기" }).click();
   await expect(dlg(page)).toHaveAttribute("aria-label", "조치 기록 — 김하나");

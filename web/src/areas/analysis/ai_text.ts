@@ -21,7 +21,8 @@ import { josa } from "../../shared/core/josa";
 type J = Record<string, unknown>;
 interface TPage { page_key: string; seq: number; status: string; transcript?: J | null; transcript_edit?: J | null; edited_by?: string; edited_at?: string | null; ea?: string }
 interface Edit { id: number; at: string; by: string; reset: boolean; transcript: J | null }
-const T = { pages: [] as TPage[], at: 0, work: null as J | null, url: "", pdf: false, busy: false, dirty: false, ed: false, hist: null as Edit[] | null };
+/** run = 창을 연 분석. 저장 · 다시 받기는 지금 보는 시험(AIS.runId)이 아니라 이것으로 한다 — 답을 기다리는 사이 옮기면 옮긴 시험의 원문을 덮었다 */
+const T = { run: 0, pages: [] as TPage[], at: 0, work: null as J | null, url: "", pdf: false, busy: false, dirty: false, ed: false, hist: null as Edit[] | null };
 let dlg: DialogHandle | null = null;
 
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -35,9 +36,9 @@ function pick(i: number): void {
   T.at = i; T.dirty = false; T.url = ""; T.pdf = false; T.hist = null;
   const p = cur();
   T.work = p ? structuredClone((p.transcript_edit ?? p.transcript ?? {}) as J) : null;
-  const id = AIS.runId;
+  const id = T.run;
   if (p) void api<{ url: string; pdf?: boolean }>("anaAiImage", { run_id: id, page_key: p.page_key, which: "fixed" }).then((r) => {
-    if (AIS.runId === id && cur()?.page_key === p.page_key) { T.url = r.url; T.pdf = r.pdf === true; dlg?.redraw(); }
+    if (T.run === id && cur()?.page_key === p.page_key) { T.url = r.url; T.pdf = r.pdf === true; dlg?.redraw(); }
   }, () => {});
 }
 
@@ -110,7 +111,7 @@ async function move(i: number): Promise<void> {
 
 let appRef: App | null = null;
 async function save(reset: boolean): Promise<void> {
-  const p = cur(), id = AIS.runId;
+  const p = cur(), id = T.run;
   if (!p || T.busy || !T.ed) return;
   if (reset && !(await ask("AI 원본으로", "이 쪽에서 사람이 고친 원문을 삭제하고 AI 가 읽은 원문으로 되돌릴까요?", "되돌리기", "돌아가기"))) return;
   T.busy = true; dlg?.redraw();
@@ -121,31 +122,35 @@ async function save(reset: boolean): Promise<void> {
       const keep = T.work;
       T.busy = false;
       const mine = await askConflict(`이 쪽 원문을 ${josa(r.edited_by || "다른 분", "이")} 먼저 고쳐 저장했습니다. 그분의 원문을 불러올까요? [내 것으로 바꾸기]를 누르면 그분의 고침 위에 내 고침을 저장합니다(그분의 고침은 [고친 기록]에 남음).`, { mine: "내 것으로 바꾸기", keep: "그분 원문 불러오기" });
-      await load();
+      if (T.run !== id) { toast("다른 시험의 원문을 열어 고침을 저장하지 않았습니다. 그 시험의 원문을 다시 열어 고쳐 주세요.", "bad", { keep: true }); return; }
+      if (!await load()) return;
       if (mine) { T.work = keep; T.dirty = true; await save(reset); }
       return;
     }
-    await load();
+    if (T.run === id) await load();
     toast(reset ? "AI 원문으로 되돌렸습니다." : "원문을 저장했습니다. 분석에 반영하려면 [분석 다시]를 눌러 주세요.", "ok");
     if (appRef) await tick(appRef);
   } catch (e) { toast(errMsg(e), "bad"); } finally { T.busy = false; dlg?.redraw(); }
 }
 
-async function load(): Promise<void> {
-  const g = await api<{ pages: TPage[] }>("anaAiGet", { run_id: AIS.runId, with_text: true });
+/** false = 받는 사이 다른 분석의 원문을 열었음(늦게 온 쪽을 그 창에 넣으면 앞 시험의 글이 그 시험에 저장된다) */
+async function load(): Promise<boolean> {
+  const id = T.run, g = await api<{ pages: TPage[] }>("anaAiGet", { run_id: id, with_text: true });
+  if (T.run !== id) return false;
   const key = cur()?.page_key;
   T.pages = g.pages.filter((x) => x.status === "read");
   const i = Math.max(0, T.pages.findIndex((x) => x.page_key === key));
   pick(i);
+  return true;
 }
 
 /** [고친 기록]: 이 쪽의 최근 판들을 받아 원문 자리에 보인다(창을 겹치지 않음) */
 async function history(): Promise<void> {
-  const p = cur();
+  const p = cur(), id = T.run;
   if (!p) return;
   try {
-    const list = (await api<{ edits: Edit[] }>("anaAiPageEdits", { run_id: AIS.runId, page_key: p.page_key })).edits;
-    if (cur()?.page_key !== p.page_key) return; // 받는 사이 다른 쪽으로 갔음
+    const list = (await api<{ edits: Edit[] }>("anaAiPageEdits", { run_id: T.run, page_key: p.page_key })).edits;
+    if (T.run !== id || cur()?.page_key !== p.page_key) return; // 받는 사이 다른 쪽으로 갔음
     T.hist = list; dlg?.redraw();
   } catch (e) { toast(errMsg(e), "bad"); }
 }
@@ -154,6 +159,8 @@ async function history(): Promise<void> {
 export async function openTranscript(app: App): Promise<void> {
   appRef = app;
   T.ed = can(app, "analysis", "editor");
-  try { T.pages = []; T.at = 0; await load(); } catch (e) { toast(errMsg(e), "bad"); return; }
+  const id = AIS.runId;
+  // 받는 사이 다른 시험으로 옮겼으면 열지 않는다(창에 시험 이름이 없어 옮긴 시험의 원문인 줄 알고 고치게 된다)
+  try { T.run = id; T.pages = []; T.at = 0; if (!await load() || AIS.runId !== id) return; } catch (e) { toast(errMsg(e), "bad"); return; }
   dlg = openDialog(T.ed ? "시험지 원문 보기·고치기" : "시험지 원문 보기", body, { size: "l", leave: savingLeave(() => T.busy), dirty: () => T.ed && T.dirty, onClose: () => { dlg = null; } });
 }
