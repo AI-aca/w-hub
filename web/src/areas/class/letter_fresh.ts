@@ -22,8 +22,9 @@ const sig = (app: App, d: Plan | null): string => JSON.stringify([d?.subjects.ma
   S.roster?.map((r) => [r.student_id, r.name, r.class_id, r.sci_class_id, r.status, r.drop_here]).sort(), mockDays(app).map((m) => [m.no, m.date, m.review_on])]);
 let on = false;
 
-/** 저장하지 못한 글: 계획서의 '안내장에 나갈 한 줄' · 과정 글 셋 */
-const leftOf = (d: Plan): string[] => [...d.subjects.map((s) => [`syl:${S.termId}:${s.id}:summary`, `${s.name} 학부모 안내장에 나갈 한 줄`] as const), ...PARTS.map((p) => [`letter:${S.courseId}:${p}`, PART_KO[p]] as const)]
+/** 저장하지 못한 칸: 계획서의 '안내장에 나갈 한 줄' · 과정 글 셋 · 학생·반편성의 반(안내장에 '어느 반에 배정되었습니다'로 나간다) */
+const leftOf = (d: Plan): string[] => [...d.subjects.map((s) => [`syl:${S.termId}:${s.id}:summary`, `${s.name} 학부모 안내장에 나갈 한 줄`] as const), ...PARTS.map((p) => [`letter:${S.courseId}:${p}`, PART_KO[p]] as const),
+  ...(S.roster ?? []).flatMap((r) => (["class_id", "sci_class_id", "status"] as const).map((f) => [`roster:${S.courseId}:${r.student_id}:${f}`, `${r.name} ${f === "status" ? "수강 상태" : f === "class_id" ? "반" : "과학 반"}`] as const))]
   .filter(([k]) => heldRaw(k) !== undefined).map(([, n]) => n);
 export const noKid = (): void => toast("받는 학생이 그사이 이 명단에서 빠졌습니다. 받는 분을 다시 골라 주세요.", "bad");
 
@@ -45,5 +46,5 @@ export async function letterFresh<R extends Plan>(app: App, out: Out, Y: { data:
   } catch (e) { toast(`새 내용을 받지 못해 안내장을 ${NOT[out]} 않았습니다. 다시 눌러 주세요. ${errMsg(e)}`, "bad"); return false; }
   finally { on = false; }
   const left = leftOf(Y.data!);
-  return !left.length || out === "보기" || await ask("저장하지 못한 글", `저장하지 못한 글이 ${left.length}칸 있습니다: ${left.join(", ")}. 그대로 ${out}하면 이 칸은 고치기 전 글로 나갑니다. 먼저 저장해 주세요.`, `그대로 ${out}`);
+  return !left.length || await ask("저장하지 못한 칸", `저장하지 못한 칸이 ${left.length}개 있습니다: ${left.slice(0, 10).join(", ")}${left.length > 10 ? ` 외 ${left.length - 10}개` : ""}. 그대로 ${out === "보기" ? "보면" : `${out}하면`} 이 칸은 고치기 전 값으로 나갑니다. 먼저 저장해 주세요.`, `그대로 ${out}`);
 }

@@ -149,6 +149,15 @@ test("11. 안내장: 저장하지 못한 한 줄이 남아 있으면 인쇄하�
   const printed = await caught(page); await setLine("남은 앞 줄"); await open(page, plan(S.t2)); await idle(page);
   await page.route(API, (r) => ((r.request().postDataJSON() as J | null)?.action === "syllabusSave" ? r.abort() : r.fallback()));
   const line = page.locator('section[aria-label="대수 수업 계획서"]').getByLabel("학부모 안내장에 나갈 한 줄", { exact: true }); await line.fill("못 보낸 한 줄"); await line.blur(); await expect(page.getByText("저장 안 됨").first()).toBeVisible();
-  await hash(page, letter(S.t2, "letter")); await press(page); const box = page.getByRole("dialog", { name: "저장하지 못한 글" }); await expect(box).toContainText("1칸 있습니다: 대수 학부모 안내장에 나갈 한 줄");
+  await hash(page, letter(S.t2, "letter")); await press(page); const box = page.getByRole("dialog", { name: "저장하지 못한 칸" }); await expect(box).toContainText("1개 있습니다: 대수 학부모 안내장에 나갈 한 줄");
   await box.getByRole("button", { name: "취소" }).click(); await page.waitForTimeout(500); expect(await printed()).toBe("");
+});
+
+test("12. 안내장: 저장하지 못한 반 고르기가 남아 있으면 [인쇄] · [종이로 보기] 모두 먼저 묻고, [취소]하면 나가지 않는다", async ({ page }) => {
+  const printed = await caught(page), id = (await call("studentSave", { name: "가상네찌", school_name: "가상중" })).id; await call("rosterAdd", { course_id: S.course, student_ids: [id] });
+  await open(page, `/${WS}/class/${S.t2}/roster`); await idle(page); await page.route(API, (r) => ((r.request().postDataJSON() as J | null)?.action === "rosterSave" ? r.abort() : r.fallback()));
+  await page.getByLabel("가상네찌 반", { exact: true }).selectOption({ label: "가상매화" }); await expect(page.getByText("저장 안 됨").first()).toBeVisible();
+  await hash(page, letter(S.t2, "letter")); await page.getByLabel("받는 분", { exact: true }).selectOption({ label: "가상네찌" }); const box = page.getByRole("dialog", { name: "저장하지 못한 칸" });
+  for (const b of ["인쇄", "종이로 보기"]) { await press(page, b); await expect(box, b).toContainText("1개 있습니다: 가상네찌 반"); await box.getByRole("button", { name: "취소" }).click(); await page.waitForTimeout(400); }
+  expect(await printed()).toBe(""); await expect(page.getByRole("dialog", { name: "학부모 안내장" })).toHaveCount(0);
 });
