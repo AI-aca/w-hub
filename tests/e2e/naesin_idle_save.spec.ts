@@ -114,6 +114,7 @@ test("내신 비고: 머문 채 저장이 겹쳤다는 답을 기다리는 사�
 for (const W of ["A", "B"] as const) test(`내신 점수(작업공간 ${W}): 1280 폭에서도 85.5 와 100 이 저장된 줄 · 새 줄에서 잘리지 않음`, async ({ page }) => {
   await start(page);
   const [ws, c] = W === "A" ? [S.wsA, S.cA] : [S.wsB, S.cB], all = page.locator('.main tr[data-row] input[data-f="score"]');
+  await db`delete from assess.attempts where center_id = ${c} and kind = 'naesin' and grade_at like '고%'`; // 고등학생이 섞이면 표가 둘로 나뉘며 칸 폭이 60px 로 묶인다 — 잘리던 것은 중학교만 있는 표
   await to(page, `#/${ws}/naesin/input?c=${c}&y=${naesinYear}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`);
   await expect.poll(() => all.count(), "저장된 줄이 둘 이상인 시험").toBeGreaterThan(1);
   const ids = await page.locator(".main tr[data-row]").evaluateAll((a) => a.map((e) => Number((e as HTMLElement).dataset.row)));
