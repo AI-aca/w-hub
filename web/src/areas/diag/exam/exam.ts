@@ -17,7 +17,7 @@
 import { html, render, type TemplateResult } from "lit-html";
 import { errMsg, every } from "../../../shared/ui/ui";
 import { getFile } from "../../../shared/core/api";
-import { unbound } from "../../../shared/ui/net";
+import { heldSave, unbound } from "../../../shared/ui/net";
 import { ANSWERS_KEY, type DiagExamClient, type ExamPaper, LATE_KEY, SESSION_KEY, START_KEY } from "./types";
 import { entryInit, type EntryState, entryView } from "./entry";
 import { type PaperState, paperView } from "./paper";
@@ -218,7 +218,8 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     saving = true; dirty = false;
     const over = overAnswers(s.paper, s.answers); // 넘긴 답이 있으면 이 PC 에 적어 둔 전체 글을 지우지 않는다
     try {
-      await client.save(session, sendAnswers(s.answers)); sent = [];
+      // 못 보낸 답은 이 화면에 있고 저절로 다시 보낸다(saveNote 로 알림). 보기를 누르며 나간 저장의 답을 잃으면 '저장됐는지 알 수 없습니다 · [다시 불러오기]' 붉은 줄이 떴는데, 그 뒤 다른 답까지 담아 저장돼도 줄이 남았다
+      await heldSave(() => client.save(session, sendAnswers(s.answers))); sent = [];
       s.saveNote = over.length ? `${overText(over)} 지금은 앞 ${ANSWER_MAX.toLocaleString()}자까지만 저장되어 있습니다.` : "";
       if (!dirty && !over.length) dropLocal();
     } catch (e) {

@@ -2,6 +2,7 @@
 //   ① [시험 시작]의 답을 잃음 → 다시 누르면 그 시험이 이어 열림(새로 고쳐 코드를 다시 넣어도) · 다른 PC 는 지금처럼 막힘
 //   ② 선생님이 응시를 막음 · 다른 PC 에서 이어 봄 → 다시 보내기를 멈추고 까닭을 알림 · 쓴 답은 파일로
 //   ③ [그만두기]의 답을 잃음 → 다시 누르면 끝남 · 돌아가 답을 더 써도 저장된 뒤 끝남 ④ [듣기]의 답을 잃음 → 횟수가 줄지 않고 다시 들림
+//   ④-2 보기를 누르며 나간 저장의 답을 잃음 → 저절로 다시 저장되고 붉은 줄이 남지 않음
 //   ⑤ [제출]의 답을 잃고 답을 더 고친 뒤 다시 제출됨 → 들어가지 않은 답을 알리고 파일로(틀245) · 고치지 않았거나 서버가 옛것이면 전과 같은 끝 화면
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -126,6 +127,15 @@ test("④ 듣기의 답을 잃음: 한 번만 듣는 문제도 다시 누르면 
   await expect(page.getByRole("alert")).toContainText("듣기 횟수에서 빠지지 않습니다"); await expect(box).toContainText("남은 듣기 1 / 1번"); await shots(page, "4_듣기의_답을_잃음");
   await box.getByRole("button", { name: "듣기" }).click(); await expect(box).toContainText("남은 듣기 0 / 1번"); expect(lost.n).toBe(2);
   await expect(box.getByRole("button", { name: "듣기를 다 썼습니다" })).toBeDisabled({ timeout: 10_000 }); await expect(page.locator(".dx-exam > .dx-warn")).toHaveCount(0);
+});
+
+test("④-2 보기를 누르며 나간 저장의 답을 잃음: 붉은 줄 없이 저절로 다시 저장됨(다른 보기로 바꿔도)", async ({ page, request }) => {
+  const c = await diagIssue(request, S.T.de, S.p.pid, "가상보기끊김"), lost = await loseAnswer(page, "diagSave", 1);
+  await page.goto("/?diag=1"); await enter(page, c.code, "가상보기끊김"); await go(page);
+  await page.getByRole("radio", { name: /가상 하나/ }).check(); await expect.poll(() => lost.n).toBe(1);
+  await page.getByRole("radio", { name: /가상 둘/ }).check(); await expect.poll(() => lost.n).toBeGreaterThan(1); await expect(page.locator(".dx-exam")).not.toContainText("답을 저장하지 못했습니다");
+  await page.waitForTimeout(500); await expect(page.locator("#net .net-band")).toHaveCount(0);
+  const r = await apiCall(request, "diagSessionResume", { id: c.id }, S.T.de, WS); expect(await saved(r.code, "가상보기끊김", S.p.q[0])).toBe("2");
 });
 
 /** [제출]은 서버까지 가고 답만 잃음. 그 뒤로 off 인 동안은 아무것도 서버에 닿지 않음(인터넷 끊김). old = 다시 보냈다는 표시(again)가 없는 옛 서버 흉내 */

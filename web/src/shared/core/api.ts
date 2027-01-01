@@ -1,7 +1,7 @@
 // 서버 함수 호출. 토큰은 이 브라우저에만 보관한다.
 import { currentWs } from "./ws";
 import { timeoutSignal } from "../ui/ui";
-import { begin, done, fail, isReadAction } from "../ui/net";
+import { begin, done, fail, loopSaved, isReadAction } from "../ui/net";
 const API_URL = import.meta.env.VITE_API_URL;
 const PUB_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "";
 const TOKEN_KEY = "whub_token";
@@ -66,10 +66,11 @@ export function api<T = Record<string, unknown>>(action: string, body: Record<st
 async function send<T>(action: string, body: Record<string, unknown>, key: string): Promise<T> {
   // 그만두기([그만두기], net.ts) 또는 60초 시간 넘김으로 끊는다
   const stop = new AbortController();
-  const net = begin(() => stop.abort(), action, false, key);
+  const net = begin(() => stop.abort(), action, false, key), at = performance.now();
   try {
     const r = await call<T>(action, body, stop);
     done(net, notSaved(r as Record<string, unknown>), lookedUp(r as Record<string, unknown>));
+    if (!net && lookedUp(r as Record<string, unknown>)) loopSaved(key, at);
     return r;
   } catch (e) {
     fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "", e instanceof ApiError ? e.status : 0, e instanceof ApiError && e.sent);
