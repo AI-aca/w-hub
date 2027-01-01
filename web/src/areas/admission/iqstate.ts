@@ -1,10 +1,11 @@
 // 입시 › 예상질문(선생님 화면) — 상태·서버 응답 모양·불러오기·만들기·초기화. 6-10. 화면은 iqview.ts, 목록 칸은 iqlist.ts.
 //   원본(과학고 사이트): 예상 면접 질문 연습 창(답변 확인) · 목록의 [생성] · '○○ 예상질문 전체 초기화'. 만들기·초기화는 관리만(서버도 막음).
 //   AI 는 서버에서만 돈다. 누를 때마다 요청 번호(req)를 만들어 보내 같은 요청이 두 번 가도 작업은 하나(요금 한 번).
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, every, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import type { AnnotView } from "./annot_layout";
+import { stuSlot } from "../../shell/stuslot";
 
 export type IqKind = "ps" | "record";
 export const IQ_KO: Record<IqKind, string> = { ps: "자소서", record: "생기부" };
@@ -72,6 +73,7 @@ function firstKind(d: IqResp): IqKind {
   if (d.sets.some((s) => s.kind === "ps")) return "ps";
   return d.sets.some((s) => s.kind === "record") ? "record" : "ps";
 }
+const total = (d: IqResp): number => d.sets.reduce((a, s) => a + s.questions.length, 0);
 /** 지금 질문 묶음 중 학생이 답을 쓴 질문 수(빈 답 제외) */
 export const answered = (k: IqKind): number => (setOf(k)?.questions ?? []).filter((q) => (answerOf(k, q.title)?.answer ?? "").trim()).length;
 /** 링크를 이 탭에서 여는 누름인지(Ctrl·⌘·Shift·Alt 누름·왼쪽 아닌 단추 = 새 탭·새 창 → 이 탭에 고른 상태를 남기지 않음, PR #143 확인 검수 낮음) */
@@ -96,6 +98,7 @@ export async function load(app: App, tid: number): Promise<void> {
     if (Q.tid !== tid) { stopAll(); Object.assign(Q, { sel: "", kind: w?.kind ?? firstKind(d), basis: w?.basis ?? firstBasis(d) }); }
     else if (w) Object.assign(Q, { sel: "", kind: w.kind, ...(w.basis !== null ? { basis: w.basis } : {}) });
     if (w) dropWant();
+    if (Q.tid === tid && Q.data && total(Q.data) !== total(d)) stuSlot.changed?.(d.student.id); // 만들기 · 삭제 뒤: 탭 이름 아래 '질문 N개'도 새로(만들기는 서버에서 끝나 저장 수로는 모른다)
     Q.tid = tid; Q.data = d; Q.err = ""; Q.loads++;
     for (const j of d.jobs) if (!Q.jobs[jobKey(j.kind, j.basis ?? "")]) watch(app, j.kind, j.basis ?? "", j.id);
   } catch (e) {
@@ -144,18 +147,30 @@ function watch(app: App, kind: IqKind, b: IqBasis, id: string): void {
   Q.jobs[key] = { id, msg: `${ko} 예상질문 만드는 중…`, stop };
 }
 
-/** 전체 초기화(원본 두 번 확인 → 한 번에 무엇이 사라지는지 개수까지 보여 주고 확인). 지금 보는 묶음만(다른 기준 묶음은 그대로) */
+/** 전체 초기화(원본 두 번 확인 → 한 번에 무엇이 사라지는지 개수까지 보여 주고 확인). 지금 보는 묶음만(다른 기준 묶음은 그대로).
+ *  물은 답 수를 함께 보내, 묻는 사이 학생이 답을 더 썼으면 서버가 지우지 않고(409 answers_grew) 새 수로 다시 묻는다. 거기서 취소하면 그 답이 보이게 다시 불러온다 */
 export async function reset(app: App, kind: IqKind): Promise<void> {
   if (Q.busy) return;
   const d = Q.data!, b = bOf(kind), s = setOf(kind, b), ko = setKo(kind, b);
   if (!s) return;
-  const titles = new Set(s.questions.map((q) => q.title)), n = (d.answers ?? []).filter((a) => a.kind === kind && (a.basis ?? "") === b && titles.has(a.title)).length;
-  if (!(await ask(`${ko} 질문과 답 삭제`, `질문 ${s.questions.length}개 · 학생 답 ${n}개가 삭제됩니다. 되돌릴 수 없고, 다시 만들기 전까지 '아직 없음'으로 보입니다.`, "삭제")) || Q.busy) return;
+  const sure = (n: number, more = "") => ask(`${ko} 질문과 답 삭제`, `${more}질문 ${s.questions.length}개 · 학생 답 ${n}개가 삭제됩니다. 되돌릴 수 없고, 다시 만들기 전까지 '아직 없음'으로 보입니다.`, "삭제");
+  let n = answered(kind);
+  if (!(await sure(n)) || Q.busy) return;
   Q.busy = `reset-${jobKey(kind, b)}`; app.redraw();
   try {
-    const r = await api<{ deleted: { questions: number; answers: number } }>("admIqReset", { track_id: d.track_id, kind, ...(split(kind) ? { basis: b } : {}) });
-    toast(`${ko} 질문 ${r.deleted.questions}개와 학생 답 ${r.deleted.answers}개를 삭제했습니다.`, "ok");
-    Q.sel = "";
+    for (;;) {
+      try {
+        const r = await api<{ deleted: { questions: number; answers: number } }>("admIqReset", { track_id: d.track_id, kind, answers: n, ...(split(kind) ? { basis: b } : {}) });
+        toast(`${ko} 질문 ${r.deleted.questions}개와 학생 답 ${r.deleted.answers}개를 삭제했습니다.`, "ok");
+        Q.sel = "";
+        break;
+      } catch (e) {
+        const now = e instanceof ApiError && e.code === "answers_grew" ? Number(/(\d+)개가 되었/.exec(e.message)?.[1]) : NaN; // 새 수는 서버 글에서
+        if (!(now > n)) throw e;
+        const was = n; n = now;
+        if (!(await sure(n, `그사이 학생이 답을 더 써 ${was}개에서 ${n}개가 되었습니다. `))) break;
+      }
+    }
     await load(app, d.track_id);
   } catch (e) { toast(errMsg(e), "bad"); } finally { Q.busy = ""; app.redraw(); }
 }

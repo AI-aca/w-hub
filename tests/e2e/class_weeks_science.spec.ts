@@ -69,4 +69,11 @@ test("[여러 주 수업 한꺼번에 만들기] 두 주 → 진도 수학 · �
   await shot(page, "weeks_sci_01_진도_과학_주차_1707");
   const t = await call(page.request, "classTerm", { term_id: S.term });
   expect(t.weeks.map((w: J) => `${w.category} ${w.label}`).sort()).toEqual(["과학 1주차", "과학 2주차", "수학 1주차", "수학 2주차"]);
+  // 바뀐 내역: 이름이 같은 주차 둘이 수학 · 과학으로 갈려 읽힌다(전에는 '진도 주차 · 1주차' 두 줄)
+  await page.getByRole("button", { name: "바뀐 내역", exact: true }).click();
+  const log = page.locator("dialog[open]").last();
+  for (const w of ["수학 1주차", "과학 1주차", "수학 2주차", "과학 2주차"]) await expect(log.getByText(`진도 주차 · ${w}`)).toHaveCount(1, LOAD);
+  await shot(page, "weeks_sci_02_바뀐내역_1707");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await shot(page, "weeks_sci_02_바뀐내역_1280");
 });
