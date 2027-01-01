@@ -20,6 +20,7 @@ import { type NewCol, pasteNew } from "./paste_new";
 import { scoreSummary } from "./summary";
 import { blankBar, blankOnly, noScore } from "./blank";
 import { addRows, badScore, carryInput, carryLeave, cellKey, commitNew, D, type Field, FIELD_KO, heldInv, label, newRows, type NewRow, NK, paste, removeRow, ROSTER, saveCell, shown, TEXT_F } from "./save";
+import { inView, tellHidden } from "./hidden";
 import { tellPast } from "./new_ask";
 import { stuSees } from "../../../shell/studentreg";
 import { stuName } from "../../../shared/ui/stuname";
@@ -33,7 +34,7 @@ const md = (v: unknown) => mdw(v).split(" ")[0]; // 입력일 칸('12-19') — �
 const schoolOrder = (id: number) => { const s = N.boot?.schools ?? []; const i = s.findIndex((x) => x.id === id); return i < 0 ? 9999 : i; };
 /** 지금 고른 학교급·학교·학년에 맞는 줄(원본 rVisibleRaw), 학교 → 학년 → 이름 순 */
 export function visibleRows(rows: Row[]): Row[] {
-  return rows.filter((r) => (!N.level || r.level === N.level) && (!N.school || r.school_id === N.school) && (!N.grade || Number(r.grade_at.slice(1)) === N.grade))
+  return rows.filter(inView)
     .sort((a, b) => schoolOrder(a.school_id) - schoolOrder(b.school_id) || a.school_name.localeCompare(b.school_name) || a.grade_at.localeCompare(b.grade_at)
       || a.name.localeCompare(b.name) || a.name_no - b.name_no || a.id - b.id);
 }
@@ -97,6 +98,7 @@ export function addLinesBtn(app: App): TemplateResult | undefined {
   return html`<span class="addwrap"><button class="btn pri" aria-haspopup="menu" aria-expanded=${addOpen ? "true" : "false"} @click=${() => { addOpen = !addOpen; app.redraw(); }}>+ 줄 추가</button>
     ${addOpen ? html`<span class="addpop" role="menu" aria-label="넣을 줄 수">${[1, 5, 10].map((n) => html`<button class="btn" role="menuitem" @click=${() => add(n)}>${n}줄</button>`)}</span>` : nothing}</span>`;
 }
+const now = (id: number) => N.sheet?.rows.find((x) => x.id === id);
 const addLines = (n: number) => addRows(n, lastOf());
 
 export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
@@ -160,8 +162,8 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const scoreTd = inp("score", 3, "점수", `font-weight:700;${SCORE_MIN}`);
     return html`<tr data-row=${r.id}>${nf ? html`${nameTd}${scoreTd}` : nothing}
       <td class="c note">${i + 1}</td>
-      ${selR({ min: SCH_W, lab: `${label(r)} 학교`, val: String(r.school_id), opts: schoolOpts(r.school_id, r.school_name), dis: !ed, r: i, c: 0, k: cellKey(r.id, "school_id"), on: (v) => { void saveCell(app, r.id, "school_id", v).then(() => follow(`tr[data-row="${r.id}"]`)); } })}
-      ${selR({ lab: `${label(r)} 학년`, val: r.grade_at.slice(1), opts: gradeOpts.slice(1), dis: !ed, r: i, c: 1, k: cellKey(r.id, "grade_at"), on: (v) => saveCell(app, r.id, "grade_at", r.level + v) })}
+      ${selR({ min: SCH_W, lab: `${label(r)} 학교`, val: String(r.school_id), opts: schoolOpts(r.school_id, r.school_name), dis: !ed, r: i, c: 0, k: cellKey(r.id, "school_id"), on: (v) => { void saveCell(app, r.id, "school_id", v).then(() => { follow(`tr[data-row="${r.id}"]`); if (now(r.id)?.school_id === Number(v)) tellHidden(r.id, now(r.id)!.school_name); }); } })}
+      ${selR({ lab: `${label(r)} 학년`, val: r.grade_at.slice(1), opts: gradeOpts.slice(1), dis: !ed, r: i, c: 1, k: cellKey(r.id, "grade_at"), on: (v) => void saveCell(app, r.id, "grade_at", r.level + v).then(() => { if (now(r.id)?.grade_at === r.level + v) tellHidden(r.id, `${v}학년`); }) })}
       ${nf ? nothing : html`${nameTd}${scoreTd}`}
       <td class="c">${b ? html`<span class="chip">${b}</span>` : html`<span class="note">-</span>`}</td>
       ${selR({ f: "status", lab: `${label(r)} 상태`, val: shown(r, "status"), opts: STATUSES.map((s) => [s, s]), dis: !ed, r: i, c: 4, k: cellKey(r.id, "status"), on: (v) => saveCell(app, r.id, "status", v) })}

@@ -136,7 +136,7 @@ export async function loadSheet(app: App, keep = false, tell = false): Promise<v
   const t = G.begin();
   // 같은 범위에서 다른 시험으로 옮김: 보던 시험은 화면의 줄로 세었으므로, 고친 점수 · 상태가 든 기록 점을 새로 받는다(학교 옆 점수 수가 옛 수로 돌아가지 않게)
   if (N.sheet && N.sheetKey !== key && N.marksKey === `${N.center}|${N.year}|${N.subject}`) void loadMarks(app, true);
-  if (!keep || N.sheetKey !== key) { N.sheetKey = key; N.sheet = null; N.loading = key; N.fresh = ""; } // 앞 시험의 '다른 분이 …'가 다른 시험에 남아 보이지 않게
+  if (!keep || N.sheetKey !== key) { N.sheetKey = key; N.sheet = null; N.loading = key; N.fresh = ""; N.viewers = []; } // 앞 시험의 '다른 분이 …' · '지금 같이 보는 분'이 다른 시험에 남아 보이지 않게
   try {
     const r = await read<Sheet>("naesinExamGet", { center_id: N.center, school_year: N.year, semester: N.sem, period: N.period, subject: N.subject });
     if (N.sheetKey !== key) return;
@@ -191,7 +191,7 @@ function watch(app: App, key: string): void {
   let tick = 0;
   const ping = async (id: number) => {
     const v = (await read<{ viewers: string[] }>("naesinPing", { id }, ws)).viewers;
-    if (v.join() !== N.viewers.join()) { N.viewers = v; app.redraw(); }
+    if (keyOf() === key && v.join() !== N.viewers.join()) { N.viewers = v; app.redraw(); } // 시험을 옮긴 뒤 늦게 온 앞 시험의 이름은 얹지 않는다
   };
   const id0 = examId();
   void inBackground(() => ping(id0)); // 첫 신호도 5초 확인과 같은 배경 요청(누른 링크의 요청으로 잡히면 그 링크가 잠깐 눌리지 않았다)
@@ -199,6 +199,7 @@ function watch(app: App, key: string): void {
     if (keyOf() !== key || examId() !== id0 || !onInput()) { if (N.watchKey === key) N.watchKey = ""; return false; }
     if (++tick % 3 === 0) await ping(id0);
     const r = await read<{ rev: number }>("naesinRev", { id: id0 }, ws);
+    if (keyOf() !== key) { if (N.watchKey === key) N.watchKey = ""; return false; } // 묻는 사이 시험을 옮김: 아래 G.begin() 이 새 시험의 답을 낡은 것으로 만들어 '불러오는 중'에 멈췄다
     if (r.rev === N.rev) return true;
     const t = G.begin();
     const ch = await read<{ rows: Row[]; rev: number; same?: Same }>("naesinChanged", { id: id0, since: N.since }, ws);

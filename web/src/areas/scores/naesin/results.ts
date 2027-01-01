@@ -22,6 +22,7 @@ import { MIN_TREND, trendFew } from "../../../shared/ui/chart";
 import "./result.css";
 import { stuSees } from "../../../shell/studentreg";
 
+let asked = 0; // 마지막으로 물은 번호: 범위가 같아도 앞서 물은 답이 늦게 오면 버린다(통계를 열고 답이 오기 전에 점수를 고치고 돌아오면 고치기 전 점수가 새 통계를 덮었다)
 const Q = { key: "", rows: null as QRow[] | null, err: "", stale: true, person: "" };
 /** 원자료를 다시 받기([다시 불러오기] 단추). 마지막으로 받은 화면(app)으로 다시 그린다 */
 let again = (): void => {};
@@ -46,14 +47,14 @@ export function qRows(app: App, all: boolean): QRow[] | null {
   const ask = { center_id: N.center, subject: N.subject, ...(all ? {} : { school_year: N.year }) }, key = `${N.center}|${N.subject}|${all ? "*" : N.year}`;
   again = () => { Q.stale = true; app.redraw(); };
   if (Q.key !== key || Q.stale) {
-    Q.key = key; Q.stale = false; Q.rows = null; Q.err = "";
+    Q.key = key; Q.stale = false; Q.rows = null; Q.err = ""; const my = ++asked, mine = () => my === asked && Q.key === key;
     void (async () => {
       try {
         await mySaves(() => UI.pend); // 성적 입력에서 방금 고친 칸의 저장이 끝난 뒤에 받는다(먼저 받으면 고치기 전 점수로 셈한 결과가 그대로 남는다)
-        if (Q.key !== key) return;
+        if (!mine()) return;
         const r = await api<{ rows: QRow[] }>("naesinQuery", ask);
-        if (Q.key === key) Q.rows = r.rows;
-      } catch (e) { if (Q.key === key) { Q.err = errMsg(e); Q.rows = []; } }
+        if (mine()) Q.rows = r.rows;
+      } catch (e) { if (mine()) { Q.err = errMsg(e); Q.rows = []; } }
       app.redraw();
     })();
   }

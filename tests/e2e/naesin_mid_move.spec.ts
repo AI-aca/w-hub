@@ -3,6 +3,7 @@
 import { test, type Page } from "@playwright/test";
 import { call, cellOf, expect, goExam, grade, hash, held, hold, idle, rowGrade, S, school, setup, walk } from "./naesin_ways_kit";
 import { type J } from "./daily_kit";
+import { API } from "./urls";
 
 test.describe.configure({ timeout: 120_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
@@ -99,6 +100,26 @@ for (const what of ["되살리기", "되돌리기"] as const) test(`바뀐 내�
   await expect(cellOf(page, "나하나")).toHaveValue("21"); await expect(cellOf(page, "가하나")).toHaveCount(0);
   expect([await w.scores(A), await w.scores(B)]).toEqual([{ 가하나: 11, 가두리: 12 }, { 나하나: 21 }]);
   await goExam(page, A); await expect(cellOf(page, "가하나")).toHaveValue("11");
+});
+
+test("앞 시험을 다른 분이 고쳤는지 묻는 답이 시험을 옮기는 사이 먼저 와도, 옮긴 시험의 표가 나온다", async ({ page }) => {
+  const w = await walk({ [A]: { 가하나: 11 }, [B]: { 나하나: 21 } });
+  await w.open(page, "input", A); await expect(cellOf(page, "가하나")).toHaveValue("11");
+  const rev = await hold(page, "naesinRev"), get = await hold(page, "naesinExamGet", (b) => b.period === "기말");
+  const r = (await w.rows(A))[0];
+  await call("naesinCell", { id: (await call("naesinExamEnsure", w.key(A))).id, attempt_id: r.id, field: "score", value: "12", from: 11 });
+  await held(rev); await goExam(page, B); await held(get);
+  const came = page.waitForResponse((x) => (x.request().postDataJSON() as J | null)?.action === "naesinRev"); rev.go(); await came; await page.waitForTimeout(300);
+  get.go(); await expect(cellOf(page, "나하나")).toHaveValue("21"); await expect(page.locator(".loading")).toHaveCount(0);
+});
+
+for (const late of [true, false]) test(`지금 같이 보는 분: ${late ? "앞 시험의 답이 옮긴 뒤에 와도 옮긴 시험에 앞 시험의 이름이 뜨지 않는다" : "기록이 없는 시험으로 옮기면 앞 시험의 이름이 남지 않는다"}`, async ({ page }) => {
+  const w = await walk({ [A]: { 가하나: 11 }, [B]: { 나하나: 21 } }), id = (await call("naesinExamEnsure", w.key(A))).id, who = page.getByText("지금 같이 보는 분: 가상선생"); let n = 0, free = () => {};
+  const gate = late ? new Promise<void>((done) => { free = done; }) : Promise.resolve();
+  await page.route(API, async (r) => { const b = r.request().postDataJSON() as J; if (b?.action !== "naesinPing") return r.fallback(); if (b.id !== id) return r.fulfill({ json: { ok: true, viewers: [] } }); n++; await gate; return r.fulfill({ json: { ok: true, viewers: ["가상선생"] } }).catch(() => {}); });
+  await w.open(page, "input", A); await expect(cellOf(page, "가하나")).toHaveValue("11"); await expect.poll(() => n).toBeGreaterThan(0); if (!late) await expect(who).toBeVisible();
+  if (late) { await goExam(page, B); await expect(cellOf(page, "나하나")).toHaveValue("21"); } else { await goExam(page, "2-중간"); await expect(cellOf(page, "가하나")).toHaveCount(0); await idle(page); }
+  free(); await page.waitForTimeout(800); await expect(who).toHaveCount(0);
 });
 
 test("시험과 과목을 잇달아 바꾸고 처음 답이 맨 뒤에 와도 마지막에 고른 것만 보인다", async ({ page }) => {
