@@ -7,7 +7,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str, strIn } from "../../lib/util.ts";
 import { askMemo, keepMemo, keptRows, lockKey, paperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
-import { PAPER_LIMIT } from "../../lib/paper_calc.ts";
+import { FIELD_LABEL, PAPER_LIMIT, type QField } from "../../lib/paper_calc.ts";
 import { subjectIn } from "../../lib/naesin_scope.ts";
 import { writePaper } from "./papers.ts";
 import { CATEGORIES, codeIssues, EXAM_KEY_KO, EXAM_KEYS, type ExamKey, isExamKey, listFields, PROMPT_AREA, TRANSCRIPT_MAX, EXAM_ADDON } from "../../lib/exam_ai.ts";
@@ -105,7 +105,7 @@ export default [
       if (!qs.length) fail("확정할 문항이 없습니다.");
       const lists = await codeLists(tx, ws, k.subject, k.level, k.grade, k.year);
       const bad = codeIssues(qs, Object.fromEntries(listFields(k.layout).map((f) => [f, lists[f as keyof typeof lists]])) as Parameters<typeof codeIssues>[1]);
-      if (bad.length) fail(`선택 목록에 없는 값이 있습니다: ${bad.slice(0, 5).map((x) => `${x.row}번째 줄 ${x.field} '${x.value}'`).join(", ")}${bad.length > 5 ? ` 외 ${bad.length - 5}개` : ""}. 목록에서 고른 뒤 확정해 주세요.`, 400, "bad_value");
+      if (bad.length) fail(`선택 목록에 없는 값이 있습니다: ${bad.slice(0, 5).map((x) => `${x.row}번째 줄 ${FIELD_LABEL[x.field as QField]} '${x.value}'`).join(", ")}${bad.length > 5 ? ` 외 ${bad.length - 5}개` : ""}. 목록에서 고른 뒤 확정해 주세요.`, 400, "bad_value");
       await lockKey(tx, k);
       const p = await paperOf(tx, ws, k, true);
       // 판(ver)과 시험 번호를 함께 본다: 시작 뒤 지워지고 다시 만들어져 판이 우연히 같아도 충돌(검수 Rv265 L-1). 0037 전 분석(base_paper_id null)은 판만

@@ -8,6 +8,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { gradeYear } from "./naesin_year";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -138,7 +139,8 @@ test("학생 입력 + 입시 입력: [입시 등록]은 있고, 관리 중인 �
   await expect(card(page)).toContainText("관리 중");
   await expect(card(page).getByRole("button", { name: "다른 학년도 입시 등록" })).toBeVisible();
   await expect(card(page).getByRole("button", { name: "끝냄" })).toHaveCount(0);
-  await expect(card(page)).toContainText("입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다.");
+  await expect(card(page)).toContainText("여기서 입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다. 입시 관리 권한이 있으면 지원·합격의 '지원학교 · 담당' 창에서 할 수 있습니다.");
+  for (const w of [1707, 1280] as const) await prPhoto(page, 0, `reg-end-note-${w}`, w);
 });
 
 test("입시 화면의 [정보 고치기]: 학생 입력 + 입시 입력이면 있음 · 입시 입력만이면 그 까닭(센터 밖이라고 하지 않음) · 메뉴가 꺼진 때의 홈 글", async ({ page, browser, request }) => {
