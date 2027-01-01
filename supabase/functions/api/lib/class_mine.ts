@@ -9,7 +9,7 @@ import { Fail } from "./util.ts";
 const norm = (v: unknown): string => (v == null || v === 0 || v === false ? "" : String(v).trim());
 
 /** 판 견줌. row = 지금 줄(ver · updated_by 와 keys 의 칸), body = 받은 것(ver · was) */
-export function sameVerOrMine(row: Record<string, unknown>, body: Record<string, unknown>, me: string, keys: string[]): void {
+function sameVerOrMine(row: Record<string, unknown>, body: Record<string, unknown>, me: string, keys: string[]): void {
   if (Number(body.ver) === Number(row.ver)) return;
   const was = Array.isArray(body.was) ? body.was.slice(-20) as unknown[] : [];
   const mine = (w: unknown) => !!w && typeof w === "object" && keys.every((k) => k in w && norm((w as Record<string, unknown>)[k]) === norm(row[k]));

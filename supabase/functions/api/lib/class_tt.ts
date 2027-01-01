@@ -2,6 +2,7 @@
 // 칸 값은 그때 이름과 함께 남긴다: 과목·강사 = {id, name}, 메모 = 글. 칸이 생기면 kind add(이후 = 칸 전체), 없어지면 delete(이전 = 칸 전체).
 import type { Tx } from "./db.ts";
 import { resendOf, sameAsSent } from "./resend.ts";
+import { sentGone } from "./class_mine.ts";
 import { fail } from "./util.ts";
 import { type Change, diffs, mustOwn, refName, same } from "./class_change.ts";
 import { splitOn } from "./class_sci.ts";
@@ -43,11 +44,12 @@ export function cellChanges(base: Omit<Change, "field" | "before" | "after" | "k
 /** 회차 줄(칸 말고) 사진: 날짜·시간·구분·주차 이름·메모·중요·평가 회차 */
 export const SESSION_FIELDS = ["on_date", "start_t", "end_t", "kind", "week_label", "note", "important", "mock"];
 /** 새 회차 저장의 다시 보내기(항목 128): 같은 열쇠면 또 만들지 않는다(again). 답을 못 받고 값을 고쳐 보냈으면 앞서 들어간 회차 번호(id)를 돌려줘 그 회차를 고치게 한다 —
- *  그사이 바뀐 회차면 409(sameAsSent). 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다 */
+ *  그사이 바뀐 회차면 409(sameAsSent). 처음 것이 그사이 지워졌으면 되살리지 않고 알린다(sentGone) */
 export async function sentSession(tx: Tx, ws: string, termId: number, body: Record<string, unknown>, by: string) {
   const rs = await resendOf(tx, ws, "sessionSave", body.client_key, by, body.was_keys);
   const [old] = rs.had ? await tx`select id::int as id, ver from class.sessions where id = ${Number(rs.had)} and term_id = ${termId} for update` : [];
   if (old && rs.fix) sameAsSent(old.ver, rs);
+  if (!old && rs.had) sentGone(rs, (await tx`select 1 from class.sessions where id = ${Number(rs.had)}`).length);
   return { again: !!old && !rs.fix, id: old ? old.id as number : null, keep: (id: number) => rs.keep(id, old ? Number(old.ver) + 1 : 1) };
 }
 export async function sessionRow(tx: Tx, id: number): Promise<Record<string, unknown> | null> {
