@@ -9,13 +9,8 @@ import { cellOf, courseOf, termOf } from "../../lib/scope.ts";
 import { Fail, fail, numIn, numVal, str, uuidIn } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { EV } from "../../lib/class_words.ts";
-<<<<<<< HEAD
 import { ruleKo, ruleSet, rulesSent, usedBy } from "../../lib/weekly_rules_used.ts";
-import { changeLogReady, logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
-=======
-import { ruleKo, ruleSet, usedBy } from "../../lib/weekly_rules_used.ts";
 import { logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
->>>>>>> origin/redesign
 import { pointsOf, RULES_DEF } from "../../lib/weekly_eval.ts";
 import { cellDays, holdEnroll, stayed } from "../../lib/class_follow.ts";
 import { classFor, lostKid, membersOf, pausedOn, quitOf, stay } from "../../lib/class_on.ts";
