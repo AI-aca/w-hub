@@ -231,7 +231,8 @@ test("326 작업공간 B 메뉴 끄고 켜기: 끄면 원장 메뉴 · 선생님
   await expect(menu).toHaveCount(1);
   await line.getByRole("button", { name: /이 메뉴 끄기$/ }).click();
   const off = page.getByRole("dialog", { name: "이 메뉴를 끌까요?" });
-  await expect(off).toContainText("선생님 1명은 이 화면과 자료를 바로 볼 수 없습니다");
+  const n = (await users()).filter((u) => u.status === "approved" && (u.memberships as J[]).some((m) => m.workspace_id === B && m.area === "scores_naesin")).length; // 이 파일을 차례로 다 돌리면 318 이 만든 선생님도 있다
+  expect(n).toBeGreaterThan(0); await expect(off).toContainText(`선생님 ${n}명은 이 화면과 자료를 바로 볼 수 없습니다`);
   await shot(page, "326_끄기_묻기");
   await off.getByRole("button", { name: "취소", exact: true }).click();
   await expect(line).toContainText("켜짐");
