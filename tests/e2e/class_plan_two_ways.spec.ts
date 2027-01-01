@@ -126,3 +126,54 @@ test("발송 기록: 보낸 날의 저장 답이 늦은 채 반을 바꿔 다른
   await page.getByLabel("반", { exact: true }).selectOption({ label: "모든 반" });
   await expect(sentCell(page, "가상하나")).toHaveValue("2026-03-25"); await expect(sentCell(page, "가상세나")).toHaveValue("2026-03-26"); await expect(sentCell(page, "가상두리")).toHaveValue("");
 });
+
+for (const what of ["반", "학기"] as const) test(`안내장: [인쇄]를 누르고 로고를 기다리는 사이 ${what}을 바꿔도 누른 반 · 누른 학생의 안내장이 나온다`, async ({ page }) => {
+  await page.addInitScript(() => { const w = window as unknown as { print: () => void; __p: string[] }; w.__p = []; w.print = () => { w.__p.push(...[...document.querySelectorAll<HTMLElement>("#paper-print .paper")].map((x) => x.textContent ?? "")); }; });
+  const h = await hold(page, "brandGet"); await open(page, letter(S.t2, "letter", S.c1)); await idle(page); await held(h);
+  await page.getByLabel("받는 분", { exact: true }).selectOption({ label: "가상하나" }); await page.getByRole("button", { name: "인쇄", exact: true }).click(); await page.getByRole("button", { name: "그대로 인쇄" }).click();
+  if (what === "반") { await page.getByLabel("반", { exact: true }).selectOption({ label: "가상난초" }); await expect(page.getByRole("button", { name: "반 전체 인쇄 (1명)" })).toBeVisible(); } else { await hash(page, letter(S.t1, "letter")); await expect(page.getByRole("button", { name: "모든 학생 인쇄 (3명)" })).toBeVisible(); }
+  h.go(); const got = () => page.evaluate(() => (window as unknown as { __p: string[] }).__p); await expect.poll(async () => (await got()).length).toBe(1);
+  const t = (await got())[0]!; expect(t).toContain("가상하나 학생 학부모님께"); expect(t, "누른 반의 안내").toContain("가상매화 2명"); expect(t, "바꾼 반은 없음").not.toContain("가상난초");
+});
+
+test("발송 기록: 메모의 저장 답이 늦은 채 차례를 바꿔 다른 학생의 메모를 적어도 둘 다 제 학생에게", async ({ page }) => {
+  const memo = (who: string) => page.getByLabel(`${who} 메모`, { exact: true }), notes = async (): Promise<J> => Object.fromEntries(((await call("syllabusList", { term_id: S.t2 })).sends as J[]).filter((s) => s.note).map((s) => [S.name[s.student_id], s.note]));
+  await open(page, letter(S.t2, "sends")); await idle(page); const h = await hold(page, "sendSave", (b) => b.field === "note");
+  await memo("가상하나").fill("첫 메모"); await memo("가상하나").blur(); await held(h);
+  await page.getByRole("columnheader", { name: "메모" }).click(); await memo("가상세나").fill("둘째 메모"); await memo("가상세나").blur();
+  h.go(); await idle(page); await expect.poll(notes).toEqual({ 가상하나: "첫 메모", 가상세나: "둘째 메모" });
+  await expect(memo("가상하나")).toHaveValue("첫 메모"); await expect(memo("가상세나")).toHaveValue("둘째 메모"); await expect(memo("가상두리")).toHaveValue("");
+});
+
+test("발송 기록: 1차에 적은 보낸 날의 답이 늦은 채 2차로 옮겨도 1차에만 들어간다", async ({ page }) => {
+  const was = await sent(S.t2); await open(page, letter(S.t1, "sends")); await idle(page); const h = await hold(page, "sendSave");
+  await sentCell(page, "가상두리").fill("2026-03-27"); await sentCell(page, "가상두리").blur(); await held(h);
+  await hash(page, letter(S.t2, "sends")); await expect(sentCell(page, "가상두리")).toHaveValue(""); h.go(); await idle(page); await expect(sentCell(page, "가상두리")).toHaveValue("");
+  expect((await sent(S.t1)).가상두리).toBe("2026-03-27"); expect(await sent(S.t2)).toEqual(was);
+});
+
+test("설정의 안내장 글: 저장 답이 늦은 채 다른 과정으로 옮겨도 처음 과정에만 들어간다", async ({ page }) => {
+  await call("classSetup", { kind: "course", name: "가상 둘째과정" }); const c2 = ((await call("classMeta")).courses as J[]).find((c) => c.name === "가상 둘째과정")!.id;
+  await call("classSetup", { kind: "term", course_id: c2, name: "한 학기", starts_on: day(-3), ends_on: day(60) }); const t3 = ((await call("classMeta")).terms as J[]).find((t) => t.course_id === c2)!.id;
+  const box = page.getByLabel("운영 개요", { exact: true }), text = async (t: number) => (await call("syllabusList", { term_id: t })).texts.overview.body as string;
+  await open(page, `/${WS}/class/${S.t2}/setup`); await idle(page); const h = await hold(page, "letterTextSave");
+  await box.fill("첫 과정의 운영 개요"); await box.blur(); await held(h); await hash(page, `/${WS}/class/${t3}/setup`); await expect(box).toHaveValue("");
+  h.go(); await idle(page); await expect(box).toHaveValue(""); expect([await text(S.t2), await text(t3)]).toEqual(["첫 과정의 운영 개요", ""]);
+  await hash(page, `/${WS}/class/${S.t2}/setup`); await expect(box).toHaveValue("첫 과정의 운영 개요");
+});
+
+test("안내장: 명단이 오기 전에는 인쇄할 수 없고(반 배정 안내가 빠진 종이가 나가지 않게), 오면 반마다 학생 수가 든 안내장이 나온다", async ({ page }) => {
+  await page.addInitScript(() => { const w = window as unknown as { print: () => void; __p: string[] }; w.__p = []; w.print = () => { w.__p.push(...[...document.querySelectorAll<HTMLElement>("#paper-print .paper")].map((x) => x.textContent ?? "")); }; });
+  const h = await hold(page, "rosterList"); await open(page, "/" + WS + "/home"); await hash(page, letter(S.t2, "letter")); await held(h);
+  const go = page.getByRole("button", { name: "인쇄", exact: true }); await expect(page.locator(".content .loading").first(), "명단을 받는 중").toBeVisible(); await expect(go).toHaveCount(0);
+  h.go(); await go.click(); await page.getByRole("button", { name: "그대로 인쇄" }).click(); const got = () => page.evaluate(() => (window as unknown as { __p: string[] }).__p);
+  await expect.poll(async () => (await got()).length).toBe(1); expect((await got())[0]).toContain("가상매화 2명"); expect((await got())[0]).toContain("가상난초 1명");
+});
+
+test("안내장: 받는 분을 고른 채 반을 바꾸면 그 학생은 풀리고, 인쇄는 바꾼 반의 이름 없는 한 장이다", async ({ page }) => {
+  await page.addInitScript(() => { const w = window as unknown as { print: () => void; __p: string[] }; w.__p = []; w.print = () => { w.__p.push(...[...document.querySelectorAll<HTMLElement>("#paper-print .paper")].map((x) => x.textContent ?? "")); }; });
+  await open(page, letter(S.t2, "letter", S.c1)); await idle(page); const to = page.getByLabel("받는 분", { exact: true }); await to.selectOption({ label: "가상두리" });
+  await page.getByLabel("반", { exact: true }).selectOption({ label: "가상난초" }); await expect(page.getByRole("button", { name: "반 전체 인쇄 (1명)" })).toBeVisible(); await expect(to).toHaveValue("");
+  await page.getByRole("button", { name: "인쇄", exact: true }).click(); await page.getByRole("button", { name: "그대로 인쇄" }).click(); const got = () => page.evaluate(() => (window as unknown as { __p: string[] }).__p);
+  await expect.poll(async () => (await got()).length).toBe(1); const x = (await got())[0]!; expect(x).toContain("가상난초 1명"); expect(x).not.toContain("가상두리"); expect(x).not.toContain("가상매화");
+});

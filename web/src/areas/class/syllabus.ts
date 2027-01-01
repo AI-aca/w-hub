@@ -177,10 +177,12 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
   const hd = head({ cond: classCond(app, { summary: L.cls ? className(L.cls) : "모든 반", lead: planTabs(app, L.view, L.cls), body }),
     title: "진도·계획", save: saveView(app, "plan", L.view === "sends" && can(app, "class", "editor")),
     // 주 단추 [인쇄], 바로 뒤에 [PDF로 저장](파일로 — 옛 'PDF 저장' · '3개 반 공용 PDF' · 학생별 PDF). 단추 이름 · 차례는 사이트 어디서나 같게
-    primary: L.view === "letter" && Y.data && S.term ? html`<span class="pbtns"><button class="btn pri" @click=${() => void outLetters(app, [to1()], "인쇄")}>인쇄</button><button class="btn" @click=${() => void outLetters(app, [to1()], "저장")}>PDF로 저장</button></span>` : undefined,
-    actions: L.view === "letter" && Y.data && S.term ? html`<button class="btn" @click=${() => viewLetter(app, to1())}>종이로 보기</button>${kids.length ? html`<button class="btn" @click=${() => void outLetters(app, kids, "인쇄")}>${L.cls ? "반 전체" : "모든 학생"} 인쇄 (${kids.length}명)</button>` : nothing}` : undefined });
+    primary: L.view === "letter" && Y.data && S.term && S.roster ? html`<span class="pbtns"><button class="btn pri" @click=${() => void outLetters(app, [to1()], "인쇄")}>인쇄</button><button class="btn" @click=${() => void outLetters(app, [to1()], "저장")}>PDF로 저장</button></span>` : undefined,
+    actions: L.view === "letter" && Y.data && S.term && S.roster ? html`<button class="btn" @click=${() => viewLetter(app, to1())}>종이로 보기</button>${kids.length ? html`<button class="btn" @click=${() => void outLetters(app, kids, "인쇄")}>${L.cls ? "반 전체" : "모든 학생"} 인쇄 (${kids.length}명)</button>` : nothing}` : undefined });
   const wait = ready(app, hd);
   if (wait) return wait;
+  // 명단이 와야 반 배정 안내 · 받는 분 · 과학 반이 다른 학생을 안다 — 오기 전에 인쇄하면 그 글이 빠진 종이가 말없이 나갔다
+  if (L.view === "letter" && !S.roster) return html`${hd}<div class="content">${S.rosterErr ? failHere(S.rosterErr, () => { S.rosterErr = ""; void loadRoster(app, S.courseId); app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>`;
   return html`${hd}<div class="content">${L.view === "letter" ? letterPaper(app) : sendsTable(app, { kind: "letter", k: 0, cls: L.cls, sends: Y.data!.sends })}</div>`;
 }
 
@@ -207,11 +209,12 @@ async function askMissing(who: (Enr | null)[], out: Out): Promise<boolean> {
   const miss = [...new Set(who.flatMap((r) => letterMissing(twoOf(r))))];
   return !miss.length || await ask("빈 칸이 있는 안내장", `아직 넣지 않은 칸이 있습니다: ${miss.join(", ")}. 그대로 ${out}하면 이 칸은 종이에 나오지 않습니다.`, `그대로 ${out}`);
 }
-/** 안내장 종이(받는 분마다 새 쪽 — null = 공용). 보기 창 · 인쇄 · PDF 가 같은 종이 */
-function letterSheets(app: App, who: (Enr | null)[]): TemplateResult {
+/** 안내장 종이(받는 분마다 새 쪽 — null = 공용). 보기 창 · 인쇄 · PDF 가 같은 종이. 글은 누른 때 담아 둔다 — 로고를 기다린 뒤에 그리므로, 그때 읽으면 그사이 바꾼 반 · 학기의 안내장이 나간다 */
+function letterSheets(app: App, who: (Enr | null)[]): () => TemplateResult {
   const course = S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? "";
   const meta = (r: Enr | null): PaperMeta => ({ ws: app.ws, org: wsName(app), title: `${course} 안내`, info: r ? `${r.name} 학생 학부모님께 · ${r.class_id ? classText(r) : ""}` : `${L.cls ? className(L.cls) : "모든 반"} 공용`, center: r?.center_id ?? undefined });
-  return html`${who.map((r) => paperSheet(meta(r), letterBody(app, r, true), { page: 1, pages: 1, cls: "flow lt-page" }))}`;
+  const xs = who.map((r) => ({ m: meta(r), b: letterBody(app, r, true) }));
+  return () => html`${xs.map((x) => paperSheet(x.m, x.b, { page: 1, pages: 1, cls: "flow lt-page" }))}`;
 }
 /** 파일 이름 = 과정 · 반 · 안내장. 한 학생 것을 PDF 로 저장하면 그 이름까지(학생마다 파일이 따로라 가려지게) */
 const letterFile = (who: (Enr | null)[] = []): string => `${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""} ${L.cls ? className(L.cls) : "통합"}${who.length === 1 && who[0] ? ` ${who[0].name}` : ""} 안내장`;
@@ -220,14 +223,14 @@ async function outLetters(app: App, who0: (Enr | null)[], out: Out): Promise<voi
   const far = farOf(who0), who = [...who0, ...far];
   if (far.length && !await ask("과학 반이 다른 학생", `${className(L.cls)}에 과학 반이 다른 학생이 ${far.length}명 있습니다: ${far.map((r) => dupName(r)).join(", ")}. 이름 없는 한 장에 적힌 과학 시간은 이 학생들과 다릅니다. 이 학생들 것은 이름을 넣어 한 장씩 이어서 ${out}합니다.`, `모두 ${who.length}장 ${out}`)) return;
   if (!await askMissing(who, out)) return;
-  if (out === "저장") return savePdf({ t: () => letterSheets(app, who), name: letterFile(who) });
+  if (out === "저장") return savePdf({ t: letterSheets(app, who), name: letterFile(who) });
   if (who.length > 1) toast("인쇄 창이 열리면 대상(프린터)에서 ‘PDF로 저장’을 고르면 학생마다 새 쪽에서 시작해 한 파일로 저장됩니다.");
-  return printPapers(() => letterSheets(app, who), undefined, letterFile());
+  return printPapers(letterSheets(app, who), undefined, letterFile());
 }
 /** [종이로 보기]: 내보낼 종이 그대로(빈 칸은 빠지고, 과학 반이 다른 학생 것도 이어서). 창 안의 [인쇄] · [PDF로 저장]도 빈 칸을 먼저 묻는다 */
 function viewLetter(app: App, r: Enr | null): void {
   const far = farOf([r]), who = [r, ...far], at = L.cls ? className(L.cls) : "모든 반";
-  openPaperOne({ title: "학부모 안내장", label: `${r ? `${dupName(r)} · ` : ""}${at}${far.length ? ` · 과학 반이 다른 학생 ${far.length}명 것까지 ${who.length}장` : ""}`, pages: () => letterSheets(app, who), file: letterFile(who), before: (out) => askMissing(who, out) });
+  openPaperOne({ title: "학부모 안내장", label: `${r ? `${dupName(r)} · ` : ""}${at}${far.length ? ` · 과학 반이 다른 학생 ${far.length}명 것까지 ${who.length}장` : ""}`, pages: letterSheets(app, who), file: letterFile(who), before: (out) => askMissing(who, out) });
 }
 
 function letterPaper(app: App): TemplateResult {
