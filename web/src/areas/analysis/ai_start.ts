@@ -266,6 +266,6 @@ async function upload(app: App): Promise<void> {
   } catch (e) {
     if (e instanceof ApiError && e.code === "run_cancelled") changed(); // 취소된 분석은 잇지 않음 — 다음 [올리기]는 새로 시작(검수 Rv267Fn2)
     SD.msg = SD.runId ? "올리기가 중간에 멈췄습니다. [맞습니다, 올리기]를 다시 누르면 이어서 올립니다." : "";
-    toast(e instanceof ApiError && e.code === "duplicate" ? saidAs(errMsg(e), "이미 등록된 시험입니다. 다시 확인해 주세요.") : errMsg(e), "bad");
+    toast(e instanceof ApiError && e.code === "duplicate" ? saidAs("이미 등록된 시험입니다. 다시 확인해 주세요.", { why: errMsg(e) }) : errMsg(e), "bad");
   } finally { SD.busy = false; redraw(app); }
 }

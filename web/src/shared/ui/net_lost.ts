@@ -97,8 +97,8 @@ function settles(old: string, now: string, was: Set<string>): boolean {
 }
 
 // ── 안 된 저장의 붉은 알림(오른쪽 아래)을 언제 거두는가(총괄 2027-01-01): 같은 저장이 다시 되어 서버가 받아 주면. 알림에는 글만 있으므로 까닭 글로 잇는다 ──
-/** 안 된 저장 하나. at = 안 됨을 안 때(performance) · wall = 같은 때의 시각(알림의 data-at 과 견줌) · unsure = 들어갔는지 모름 · ok = 그 뒤에 됨 */
-interface Refused { id: string; msg: string; at: number; wall: number; unsure: boolean; ok: boolean }
+/** 안 된 저장 하나. at = 안 됨을 안 때(performance) · wall = 같은 때의 시각(알림의 data-at 과 견줌) · unsure = 들어갔는지 모름 · ok = 그 뒤에 됨 · of = 대상을 가르는 칸(saidAs) */
+interface Refused { id: string; msg: string; at: number; wall: number; unsure: boolean; ok: boolean; of?: string[] }
 let refused: Refused[] = [];
 /** 떠 있는 붉은 알림 가운데 거둘 수 있는 것. 누를 단추가 있는 알림([다시 열기] 등 — 쓰던 값을 쥐고 있다) · 꼭 볼 알림 · 커서가 든 알림은 저장이 되어도 둔다 */
 const redToasts = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("#toasts > .toast.bad:not(.out):not([data-keep]):not(:focus-within)")].filter((el) => !el.querySelector(".toast-act"));
@@ -108,21 +108,36 @@ export function refuseSave(id: string, msg: string, unsure: boolean): void {
   refused = refused.filter((x) => at - x.at < 1000 || shown.some((t) => t.includes(x.msg)));
   if (msg) refused.push({ id, msg, at, wall: Date.now(), unsure, ok: false });
 }
-/** 화면이 까닭(why) 대신 제 글(text)로 알릴 때: 방금 안 된 그 저장을 이 글로도 찾게 하고 글을 그대로 돌려준다. 같은 까닭으로 함께 안 된 저장이 있으면 어느 것의 글인지 모르므로 모두 되어야 거둔다 */
-export function saidAs(why: string, text: string): string {
-  const at = performance.now();
-  refused.push(...refused.filter((x) => !x.ok && x.msg === why && at - x.at < 1000).map((x) => ({ ...x, msg: text })));
+/** 서버가 200 으로 답하며 받지 않은 저장("그사이 다른 분이 고쳤습니다" 류 — api.ts notSaved). 답에 까닭 글이 없어 이 표로 적어 두고, 화면이 saidAs 로 제 글을 이어 준다 */
+const DECLINED = "\u0000";
+export const declineSave = (id: string): void => refuseSave(id, DECLINED, false);
+/** 화면이 지은 글(text)로 저장이 안 됐다고 알릴 때: 방금 안 된 그 저장을 이 글로도 찾게 하고 글을 그대로 돌려준다 — toast(saidAs("…"), "bad").
+ *  답을 받은 바로 뒤, 다시 부르기(await) 전에 부른다. 함께 안 된 저장이 있으면 어느 것의 글인지 모르므로 모두 되어야 거둔다.
+ *  why = 서버가 오류로 막은 까닭 글(errMsg). 없으면 200 으로 답하며 받지 않은 것("그사이 다른 분이 고쳤습니다" 류).
+ *  of = 대상을 가르는 칸 이름들(예: ["attempt_id"] · ["grade"]). 적으면 값은 보지 않고 대상만 같아도 같은 저장으로 본다.
+ *    그 저장이 대상의 전부를 한 번에 보내는 자리에서만 적는다. 칸 하나씩 보내는 자리에서는 칸 이름까지 적는다(["attempt_id", "field"]) — 다른 칸이 저장됐다고 안 들어간 칸의 알림이 걷히면 안 된다.
+ *    줄 번호(id)와 판(ver), 또는 칸 하나(value · from)를 보내는 저장은 적지 않아도 알아본다(sameRow) */
+export function saidAs(text: string, { why = DECLINED, of }: { why?: string; of?: string[] } = {}): string {
+  const at = performance.now(), mine = refused.filter((x) => !x.ok && x.msg === why && at - x.at < 1000);
+  for (const x of mine) x.of ??= of; // 글에 까닭이 함께 들었으면 까닭으로 적은 것도 이 알림에 걸린다
+  if (why === DECLINED) refused = refused.filter((x) => !mine.includes(x)); // 이 글이 가져간 것 — 바로 뒤에 난 다른 저장의 글이 또 가져가지 않게
+  refused.push(...mine.map((x) => ({ ...x, msg: text, of })));
   return text;
 }
-/** 보낼 때마다 바뀌는 칸(무작위 열쇠 · 화면이 본 판 · 옮길 때 화면이 본 옆 줄 · 이미 있는 것을 확인했다는 표시)을 뺀 내용: 막힌 것을 그대로 다시 누른 저장은 이것이 같다 */
-const SEND_KEYS = new Set(["client_key", "was_keys", "req", "ver", "base", "base_at", "over", "dup_ok"]);
+/** 보낼 때마다 바뀌는 칸을 뺀 내용: 막힌 것을 그대로 다시 누른 저장은 이것이 같다. 무작위 열쇠 · 화면이 본 판이나 앞 값(from) · 옮길 때 화면이 본 옆 줄(over) · 물어 보고 확인했다는 표시 */
+const SEND_KEYS = new Set(["client_key", "was_keys", "req", "ver", "draft_ver", "from_ver", "stamp", "base", "base_at", "from", "over", "dup_ok", "memo_ok", "force", "acks"]);
 const bare = (id: string): string => JSON.stringify(JSON.parse(id), (k, v: unknown) => SEND_KEYS.has(k) ? undefined : v);
+/** 대상이 같은 저장: 동작 · 작업공간과 자리가 적은 대상 칸(of)들이 모두 같음 — 값은 보지 않는다 */
+function sameTarget(old: string, now: string, of: string[] = []): boolean {
+  const [a, w, o] = JSON.parse(old) as [string, unknown, Row], [b, x, n] = JSON.parse(now) as [string, unknown, Row];
+  return of.length > 0 && a === b && w === x && plain(o) && plain(n) && of.every((k) => o[k] != null && o[k] === n[k]);
+}
 /** 저장 하나(id, 시작한 때 at)를 서버가 받음 → 그것과 같은 앞 저장에 '됨'을 적는다. 하나라도 있으면 true.
  *  서버가 답하고 막은 저장: 들어가지 않은 것이 확실하므로 내용이 같으면 같은 저장이다. 들어갔는지 모르는 저장: 띠와 똑같이 그 값이 어떻게 됐는지 아는 저장(settles)만 */
 export function acceptSave(id: string, at: number): boolean {
   if (!id.startsWith("[") || !refused.length) return false;
   const was = wasOf(id), same = bare(id); let hit = false;
-  for (const x of refused) if (!x.ok && at > x.at && x.id.startsWith("[") && (settles(x.id, id, was) || !x.unsure && bare(x.id) === same)) hit = x.ok = true;
+  for (const x of refused) if (!x.ok && at > x.at && x.id.startsWith("[") && (settles(x.id, id, was) || !x.unsure && (bare(x.id) === same || sameTarget(x.id, id, x.of)))) hit = x.ok = true;
   return hit;
 }
 /** 이제 거둬도 되는 붉은 알림: 그 글로 알렸을 앞 실패가 모두 그 뒤에 됐을 때만. 같은 글로 안 된 다른 저장이 하나라도 남았거나(합쳐진 알림),

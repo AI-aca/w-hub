@@ -22,7 +22,7 @@
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { saidCount, shownSomewhere } from "./dlgerr";
-import { acceptSave, type Band, doneToasts, gotRead, gotSave, lostReads, lostSave, missRead, missSave, readAgain, readHandled, refuseSave, unbandAll } from "./net_lost";
+import { acceptSave, type Band, declineSave, doneToasts, gotRead, gotSave, lostReads, lostSave, missRead, missSave, readAgain, readHandled, refuseSave, unbandAll } from "./net_lost";
 import { onHere } from "./net_here"; import { keptWords, unsureMsg } from "./leave_wait";
 import { after, bandSaid, foldToasts, inLoop, toast } from "./ui";
 
@@ -181,7 +181,7 @@ export function whenQuiet(fn: () => void): void {
 export const savesLive = (): boolean => [...live].some(saving);
 /** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) · known = 앞서 답을 못 받은 저장이 어떻게 됐는지까지 아는 답(api.ts lookedUp) · loop = 화면 안 반복(ui.ts every)이 저절로 보낸 요청(r 이 null)의 열쇠와 시작한 때 — 띠는 켜지 않지만, 앞서 답을 못 받은 저장이 풀렸으면 그 띠는 거둔다(진단 응시: 시간이 끝나 저절로 다시 제출된 뒤에도 붉은 줄이 남던 것) */
 export function done(r: Req | null, unsaved = false, known = !unsaved, loop?: { id: string; at: number }): void {
-  if (!unsaved && !r?.read) landed(r?.all ?? loop?.id ?? "", r?.at ?? loop?.at ?? 0); if (r === null) { if (loop && known && gotSave(loop.id, loop.at).includes(bandId)) settle(); if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
+  if (!r?.read) { if (!unsaved) landed(r?.all ?? loop?.id ?? "", r?.at ?? loop?.at ?? 0); else if (r) declineSave(r.all ?? ""); } if (r === null) { if (loop && known && gotSave(loop.id, loop.at).includes(bandId)) settle(); if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
   // 같은 저장이 다시 성공했거나, 못 받은 그 읽기(같은 동작 · 같은 내용)를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다. 다른 저장 · 다른 반이나 학생을 부른 같은 이름의 읽기의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다(총괄 12-31). 못 받은 읽기가 더 있으면 띠는 남는다(settle)
   if (r.read) { if (gotRead(r.id ?? "", r.at) && bandWhy) settle(); }
