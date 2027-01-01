@@ -1,7 +1,7 @@
 // 평가 결과 자료 모양과 '강점·보완할 점' 문구(참고사이트 strengths 와 같은 기준: 반 평균과 ±3점). 칸 이름 mock = 실전특강 평가(문서 61).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { EV } from "../../shared/core/class_words";
-import { fix1 as f1, sign1 as sg } from "../../shared/core/round1";
+import { fix1 as f1, lineGap, sign1 as sg } from "../../shared/core/round1";
 import { FULL, fullShort } from "../../shared/core/mock_full";
 export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number;
   /** 옮겨 온 횟수(날짜를 모르는 지난 결석 · 지각 · 교재 미지참 · 태도 지적). 0 이 아닐 때만 옴 — 위 점수에 이미 더해져 있다 */
@@ -18,7 +18,9 @@ export interface Trend { round: number; math: number | null; sci: number | null;
 export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
 export interface EvRow {
   student_id: string; name: string; name_no: number; comp: Record<string, Comp>; sub: Record<string, number>;
-  math: number | null; sci: number | null; final: number | null; weak: number | null; rank: number;
+  math: number | null; sci: number | null; final: number | null; weak: number | null; rank: number; class_id?: number | null;
+  /** 반 명단 '전체'에서만: 반 석차(rank 는 표에 나온 학생 모두 가운데 석차) */
+  crank?: number;
   note: number; ntM: number; ntS: number; ntBy: { m: Record<string, number>; s: Record<string, number> };
   agg: { att: number | null; hw: number | null; test: number | null; act: number };
   trend: Trend[]; mockMath: number | null; mockSci: number | null; mockRecent: number | null;
@@ -55,7 +57,8 @@ export interface EvSkip { mock_id: number; student_id: string; reason: string; a
 export interface EvSubject { id: number; name: string; category: string; sort: number }
 export type Cut = Record<string, Record<string, number | null>>;
 export interface EvResp {
-  rows: EvRow[]; st: EvStats; weeks: EvWeek[]; rounds: EvRound[]; subjects: EvSubject[]; cat_weights: Record<string, number>; weights: Record<string, number>;
+  /** st = 표에 나온 학생의 평균. class_st = '전체'에서만: 반마다의 평균(학생 상세의 '반 평균') */
+  rows: EvRow[]; st: EvStats; class_st?: Record<string, EvStats>; weeks: EvWeek[]; rounds: EvRound[]; subjects: EvSubject[]; cat_weights: Record<string, number>; weights: Record<string, number>;
   cut: Cut; groups: string[]; schools: [string, number][];
   /** 모의 몫 셈 방식(avg = 회 환산 평균 · subject = 과목마다) */
   mock_mode: string; skips: EvSkip[];
@@ -90,6 +93,11 @@ export const pvClass = (pv: string | null | undefined) => pv === "안전" ? "ok"
 export const schoolLabel = (n: string) => (n === "한국과학영재학교" ? n + "(부산)" : n);
 
 export { f1, sg };
+
+/** 1지망을 넣지 않은 학생의 한 줄 글(휴대폰 카드 — 표는 세 칸으로 나눔, 원장님 12-31): 지망 없음 · 가장 가까운 학교 (안전선과의 차이). 견줄 모의고사나 안전선이 없으면 '지망 없음'만 */
+export const noHope = (r: EvRow): string => { const n = nearOf(r); return n ? `지망 없음 · ${schoolLabel(n.gname)} (${lineGap(n.m)})` : "지망 없음"; };
+/** 가장 가까운 학교 = 합격선과의 차이가 (넘었든 모자라든) 가장 작은 학교, 같으면 학교 차례. '우리 판단'(rec = 합격선을 넘은 첫 학교)과 다르다 */
+export const nearOf = (r: EvRow): Adm | null => r.adm.filter((a) => a.m != null).reduce<Adm | null>((p, a) => (!p || Math.abs(a.m!) < Math.abs(p.m!) ? a : p), null);
 
 interface Item { d: number; t: string; s: string }
 /** 강점·보완할 점 각 3개까지(원본 strengths 와 같은 항목·기준·문구) */

@@ -101,6 +101,7 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   // 조건 줄에서 센터 · 학교 · 학년 · 시험(1학기 기말) · 과목을 고르면 [시험지 사진·PDF 올려 분석] 단추가 나온다(고르기 전에는 "조건 줄에서 학교·학년·시험을 고르세요")
   const head = page.locator("main .head");
   if (await head.getByLabel("센터", { exact: true }).count()) await head.getByLabel("센터", { exact: true }).selectOption(String(S.cid));
+  await head.getByLabel("학년도", { exact: true }).selectOption(String(year)); // 처음에는 성적 줄이 있는 해(없으면 오늘의 학년도)로 열린다
   await head.getByLabel("학교", { exact: true }).selectOption(String(S.sc));
   await head.getByLabel("학년", { exact: true }).selectOption("2");
   await head.getByRole("button", { name: "1학기 기말", exact: true }).click();

@@ -233,7 +233,7 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
     // 1e(총괄 판단 5 — 원장님께 여쭐 것, 사진만): 센터 하나만 맡은 선생님이 실전특강 › 평가 반 명단에서 둘째 센터 학생(가상학생13, 가1반)을 보는가.
     //   실전특강은 센터로 나누지 않는 짜임 — 고치지 않고 보이는 범위만 남긴다
     await tp.goto(`/#/${A}/class`);
-    await press(side(tp, "평가"));
+    await press(side(tp, "평가 기록 대시보드"));
     await expect(tp.locator("main table").first()).toBeVisible(LOAD);
     await idle(tp);
     const other = await tp.locator("main table tbody tr", { hasText: "가상학생13" }).count();
@@ -454,7 +454,7 @@ test("3 주간 기록 → 평가 학생 상세 항목별 점수 = 손 계산(출
   done("3a. 주간 기록 두 주(셋 × 출결 · 과제 · 태도 지적 · 발표 · 테스트)", "새로 고친 뒤 남음");
 
   // 3b. 평가 › 반 명단 → 학생 상세 [보기] → 항목별 점수 표(과목 가상대수 줄)
-  await press(side(page, "평가"));
+  await press(side(page, "평가 기록 대시보드"));
   await idle(page);
   const out: string[] = [];
   const near = (a: number, b: number) => Math.abs(a - b) <= 0.05 + 1e-9;
