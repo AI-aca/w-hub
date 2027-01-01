@@ -31,9 +31,9 @@ const STU: [string, [number, number], [number, number] | null][] = [
 const comp = ([m, s]: [number, number]) => m * 120 / 40 + s * 80 / 30; // 환산(200)
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 const took = (r: (typeof STU)[number]) => [r[1], ...(r[2] ? [r[2]] : [])];
-/** 기본 비율(출결 5 · 교재 5 · 태도 10 · 과제 15 · 적극성 5 · 복습 25 · 모의 35): 기록 없음 = 출결 · 교재 · 태도 100, 과제 · 적극성 · 복습 0 → 20 + 0.35 × 모의 */
+/** 기본 비율(출결 5 · 교재 5 · 태도 10 · 과제 15 · 적극성 5 · 복습 25 · 모의 35): 기록 없음 = 출결 · 교재 · 태도 100, 과제 B 60, 적극성 0, 한 번도 안 본 복습은 뺌 → (20 + 9 + 0.35 × 모의) ÷ 0.75 */
 //   셈 방식을 과목마다로 바꾸면 빈 과제 · 적극성 · 복습은 빼고 남은 비율(5 + 5 + 10 + 35 = 55)로 나눈다(항목 186)
-const sub = (mock: number, mode: "avg" | "subject") => (20 + 0.35 * mock) / (mode === "avg" ? 1 : 0.55);
+const sub = (mock: number, mode: "avg" | "subject") => (mode === "avg" ? (29 + 0.35 * mock) / 0.75 : (20 + 0.35 * mock) / 0.55);
 function hand(mode: "avg" | "subject") {
   return Object.fromEntries(STU.map((r) => {
     const t = took(r);
