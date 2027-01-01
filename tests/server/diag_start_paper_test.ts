@@ -1,7 +1,7 @@
 // 온라인 진단: 시작할 때의 시험지로 풀고 채점(0065 assess.snaps · lib/diag_paper.ts, 총괄 결정 2027-01-01).
 //   ① 푸는 중에 정답 · 보기 · 배점 · 질문 · 듣기를 고치거나 문항을 삭제해도 처음 것으로 보이고 저장되고 채점됨(이어하기도) · 그 뒤 시작한 학생은 고친 것
 //   ② 학생에게 가는 답에 정답이 없음 ③ 한 벌이 없는 옛 응시는 전처럼 지금 문항 ④ 0065 을 넣어도 이미 낸 응시의 점수 · 합계 · 보이는 값이 그대로
-//   ⑤ 같은 내용이면 한 벌 · AI 채점 · 다시 채점 · 채점 관리 · 시험지 복사 · 되살리기 ⑥ 같은 순간 ⑦ 문항이 하나도 없는 시험지로는 시작하지 않음
+//   ⑤ 같은 내용이면 한 벌 · AI 채점 · 다시 채점 · 채점 관리 · 시험지 복사 · 되살리기 ⑥ 같은 순간 ⑦ 문항이 하나도 없는 시험지로는 시작하지 않음 ⑧ 그 전에 선생님께 알림(발급의 문항 수 · 비우기의 아직 시작하지 않은 학생 수)
 // 로컬 Postgres(db_reset 뒤) + 가짜 구글 · 가짜 파일 저장소 · 가짜 AI. 자료는 모두 지어낸 가상 자료.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual as eq, ok } from "node:assert";
@@ -221,6 +221,24 @@ Deno.test({ name: "⑦ 비운 시험지: 시작은 까닭을 알리고 받지 �
   const t = (ok200(await W("owner", "bankTrash", { paper_id: p.pid })).rows as J[]).find((x) => x.kind === "clear")!;
   ok200(await W("owner", "bankTrashRestore", { id: t.id }));
   eq((await load(ok200(await go()).session)).questions.length, 4);
+}});
+
+Deno.test({ name: "⑧ 선생님께 알림: 발급 답의 문항 수 · 시험지 목록의 아직 시작하지 않은 학생 수(시작 · 못 쓰게 함 · 기한 지남 · 이어하기는 빼고) · 비우는 사이 늘었으면 지우지 않음", ...opts, fn: async () => {
+  const p = await paper("가상 알림 시험지"), issue = async (name: string) => ok200(await W("de", "diagSessionIssue", { client_key: key(), paper_id: p.pid, taker_name: name, grade: "중2", class_name: "" }));
+  const row = async () => (ok200(await W("owner", "bankPapers", {})).rows as J[]).find((x) => x.id === p.pid)!;
+  eq([(await row()).code_wait, (await issue("가상알림하나")).q_count, (await row()).code_wait], [0, 4, 1]);
+  const began = await begin(p.pid, "가상알림시작"), off = await issue("가상알림막음"), past = await issue("가상알림지남");
+  ok200(await W("de", "diagSessionRevoke", { id: off.id })); await sql`update assess.diag_sessions set code_expires_at = now() - interval '1 minute' where id = ${past.id}`;
+  eq((await row()).code_wait, 1, "시작함 · 못 쓰게 함 · 기한 지남은 세지 않음");
+  ok200(await call({ action: "diagSave", session: began.session, quit: true, answers: {} })); ok200(await W("de", "diagSessionResume", { id: began.id }));
+  eq((await row()).code_wait, 1, "이어하기 코드는 시작할 때의 시험지로 풀므로 세지 않음");
+  const clear = async (code_wait?: number) => ok200(await W("owner", "bankPaperClear", { id: p.pid, ver: (await row()).ver, q_count: 4, bundle_count: 1, taking: 1, code_wait }));
+  const r = await clear(0); eq([r.conflict, r.why, r.rows.find((x: J) => x.id === p.pid).code_wait, (await row()).q_count], [true, "codes", 1, 4], "본 수보다 늘었으면 지우지 않고 새 수를 줌");
+  const done = await clear(2); eq([done.conflict, (await row()).q_count, (await row()).code_wait], [undefined, 0, 1], "줄어든 것은 막지 않음 · 코드는 남음");
+  eq((await issue("가상알림빈")).q_count, 0, "빈 시험지도 발급은 됨");
+  // 그 수를 보내지 않는 화면(옛 화면)은 전처럼 비워짐
+  const o = await paper("가상 알림 옛 화면"); await Wd.issue(o.pid, "가상옛"); const ov = (await sql`select ver from bank.papers where id = ${o.pid}`)[0].ver;
+  eq(ok200(await W("owner", "bankPaperClear", { id: o.pid, ver: ov })).conflict, undefined);
 }});
 
 Deno.test({ name: "닫기", ...opts, fn: async () => { await aiIdle(); await sql.end(); } });

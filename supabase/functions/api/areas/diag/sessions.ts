@@ -45,7 +45,7 @@ export default [
     run: async ({ tx, ws, body }) => ({ ok: true, rows: await list(tx, ws, numOpt(body.paper_id, "시험지 번호")) }),
   }),
 
-  /** 코드 발급: { client_key, was_keys?, paper_id, taker_name, grade, class_name?, hours? } → { id, code(한 번만), expires_at }
+  /** 코드 발급: { client_key, was_keys?, paper_id, taker_name, grade, class_name?, hours? } → { id, code(한 번만), expires_at, q_count(시험지의 지금 문항 수 — 0 이면 학생이 시작할 수 없다고 화면이 알림) }
    *  답을 못 받고 값을 고쳐 보냈으면 앞서 들어간 발급 줄을 고치고 코드를 새로 준다(앞 코드는 아무도 보지 못했고 이제 쓰이지 않음) — 응시할 사람이 둘로 남지 않게 */
   defineAction({
     name: "diagSessionIssue", who: { area: DIAG, need: "editor" },
@@ -68,7 +68,8 @@ export default [
         values (${ws}, ${p.id}, ${hash}, ${name}, ${grade}, ${cls}, ${timeLimitMin(live.time_limit_min)}, ${exp}, ${me.email}) returning id::int as id`;
       await rs.keep(s.id as number, old ? rs.ver + 1 : 1);
       await log(tx, me.email, old ? "진단 입장 코드 다시 발급" : "진단 입장 코드 발급", { id: s.id, paper_id: p.id }, ws, DIAG);
-      return { ok: true, id: s.id, code, expires_at: exp.toISOString(), rows: await list(tx, ws, null) };
+      const [q] = await tx`select count(*)::int as n from bank.questions where paper_id = ${p.id}`;
+      return { ok: true, id: s.id, code, expires_at: exp.toISOString(), q_count: q.n, rows: await list(tx, ws, null) };
     },
   }),
 

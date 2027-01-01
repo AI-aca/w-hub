@@ -13,6 +13,7 @@ export const NO_TIME = "제한 시간(분)을 적어 주세요. 시간을 제한
 export interface Paper {
   id: number; name: string; classification: string; target_grade: string; time_limit_min: number; sort: number;
   deleted_at: string | null; ver: number; updated_at: string; updated_by_name: string; q_count: number; score_sum: number; bundle_count: number;
+  /** 입장 코드를 받고 아직 시작하지 않은 학생 수 */ code_wait?: number;
 }
 export interface Question {
   id: number; no: number; section: string; sub_type: string; qtype: string; difficulty: string; score: number; title_html: string; passage_html: string;
