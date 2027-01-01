@@ -3,6 +3,8 @@
 
 export type Scr = "day" | "week" | "month";
 
+/** 연도를 글자판으로 치는 중(2 → 0002, 20 → 0020 …)인 날짜 칸의 값: 아직 날짜로 보지 않는다. 그때마다 되돌리면 연도를 칠 수 없다. 치다 말고 칸을 나가면 보던 날로 */
+export const halfDay = (v: string): boolean => v !== "" && v < "2000-01-01";
 /** n 일 뒤(앞) */
 export function addDays(day: string, n: number): string {
   const [y, m, d] = day.split("-").map(Number);

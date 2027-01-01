@@ -94,15 +94,19 @@ export default [
     },
   }),
 
-  /** 비용 지우기(표시만): { id, ver } */
+  /** 비용 지우기(표시만): { id, ver } · 아직 답을 못 받은 새 줄은 { client_key }(entries.ts 와 같음) */
   defineAction({
     name: "dailyExpenseDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me }) => {
-      const id = numIn(body.id, "비용 줄 번호");
+      const ck = body.id == null ? clientKeyIn(body.client_key) : null;
+      const had = ck ? (await keyedRows(tx, "expenses", ws, ck, [ck]))[0] : undefined;
+      if (ck && had == null) return { ok: true, same: true, row: null };
+      const id = had ?? numIn(body.id, "비용 줄 번호");
       const day = await dayOf(tx, ws, id);
       await openFor(tx, ws, day);
       const r = await lockExpense(tx, ws, id);
-      if (r.day !== day || Number(body.ver) !== r.ver) return { ok: true, conflict: true, row: await expenseOne(tx, ws, id) };
+      if (had != null && r.deleted) return { ok: true, row: await expenseOne(tx, ws, id), same: true };
+      if (r.day !== day || (had == null ? Number(body.ver) : 1) !== r.ver) return { ok: true, conflict: true, row: await expenseOne(tx, ws, id) };
       if (r.deleted) return { ok: true, row: await expenseOne(tx, ws, id), same: true };
       await tx`update daily.expenses set deleted_at = now(), ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${id}`;
       await changeLog(tx, ws, me.email, "expense", id, day, "", "delete", valsOf(r), null);
