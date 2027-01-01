@@ -2,7 +2,7 @@
 // ③ "1e1" 같은 글은 점수가 아님 ④ '저장 안 됨' 줄은 표 끝까지. 자료는 모두 가상. PR 사진은 pr_photo.ts.
 import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
-import { apiCall, type J, openAs, token } from "./daily_kit";
+import { apiCall, digits, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 
@@ -11,14 +11,6 @@ test.describe.configure({ mode: "serial" });
 test.use({ viewport: { width: 1707, height: 897 } });
 const cell = (p: Page, who: string, no: number) => p.getByLabel(`${who} 수학 ${no}번`, { exact: true }), savest = (p: Page) => p.locator(".hsave .savest");
 const photo = async (p: Page, name: string) => { await prPhoto(p, PR, `${name}_1707`); await prPhoto(p, PR, `${name}_1280`, 1280); };
-/** 날짜 칸에 이어 칠 숫자 여덟 개. 칸 차례가 브라우저 말에 따라 달라(한국어 = 연월일, GitHub 검사의 영어 = 월일연) 빈 날짜 칸에 먼저 쳐 보고 맞춘다 */
-async function digits(p: Page, y: string, md: string): Promise<string> {
-  await p.evaluate(() => { const i = Object.assign(document.createElement("input"), { type: "date", max: "9999-12-31", id: "date-order" }); document.body.append(i); i.focus(); });
-  await p.keyboard.type("20261112");
-  const ymd = (await p.locator("#date-order").inputValue()) === "2026-11-12";
-  await p.locator("#date-order").evaluate((e) => e.remove());
-  return ymd ? y + md : md + y;
-}
 
 test.beforeAll(async ({ playwright }) => {
   test.setTimeout(180_000);
