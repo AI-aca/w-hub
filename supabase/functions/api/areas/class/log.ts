@@ -147,7 +147,7 @@ export default [
         }
         const tg = r.target as Target, f = String(r.field);
         out.push({ key: `c${r.id}`, id: r.id, at: r.at, by_name: r.by_name, target: tg, target_ko: TARGET_KO[tg], kind: r.kind, kind_ko: kindKo(tg, String(r.kind), f, r.after),
-          field: f, field_ko: FIELD_KO[tg]?.[f] ?? f, label: r.cat ? `${r.cat} · ${r.label}` : r.label, student_id: r.student_id, name, session_id: r.session_id, class_id: r.class_id,
+          field: f, field_ko: FIELD_KO[tg]?.[f] ?? f, label: r.cat ? `${r.cat} ${r.label}` : r.label, student_id: r.student_id, name, session_id: r.session_id, class_id: r.class_id,
           subject_id: r.subject_id, ref_id: r.ref_id, before: r.before, after: r.after, before_ko: valueKo(tg, f, r.before), after_ko: valueKo(tg, f, r.after), can_undo: why.get(Number(r.id)) === null });
       }
       const last = page.at(-1);
