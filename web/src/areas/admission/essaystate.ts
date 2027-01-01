@@ -11,6 +11,7 @@ import { activeSchool, currentItem, type School, schoolItems, schoolsOf } from "
 import { mergeFeedback } from "./essaymerge";
 import { type Left, leftOf } from "./essayleft";
 import { stuSlot } from "../../shell/stuslot";
+import { label } from "./state";
 import { cameBack, newSeen } from "../../shell/fresh";
 
 export const SPLIT = SPLIT_MARK;
@@ -176,13 +177,15 @@ export async function load(app: App, tid: number, sent: Sent = { texts: [], fbs:
   app.redraw();
   return ok;
 }
+/** 지금 열려 있는 것이 이 등록인지(다른 학생을 불러오는 중이면 아님) — 저장 답이 온 뒤 화면을 바꾸기 전에 본다 */
+export const openIs = (tid: number): boolean => E.tid === tid && (!E.loadingTid || E.loadingTid === tid);
 /** [다시 시도]: 오류를 지우고 그 등록을 다시 부른다 */
 export function retry(app: App, tid: number): void { E.err = ""; void load(app, tid); app.redraw(); }
 
 /** 저장하기(원본 #btn-save-ps): 바뀐 글·피드백을 모아 확인 → 저장. 다른 사람이 먼저 저장했으면 묻고 다시. 저장했으면 true */
 export async function save(app: App): Promise<boolean> {
   if (E.busy) return false; // 저장·AI 시작 응답을 기다리는 중에는 새로 보내지 않는다(두 번 누름 막기)
-  const d = E.data!;
+  const d = E.data!, here = () => openIs(d.track_id);
   const all = items();
   const its = all.filter((i) => changed(i.key) && !blank(text(i.key)));
   const empty = all.filter((i) => changed(i.key) && blank(text(i.key)));
@@ -209,7 +212,7 @@ export async function save(app: App): Promise<boolean> {
     // 다른 분이 먼저 저장함: 지금 것을 새로 읽어 보인 뒤 정하게 하고, 본 판으로 다시 보낸다 — 묻는 사이에 또 저장됐으면 다시 묻는다(force 는 쓰지 않는다: 못 본 피드백까지 덮는다)
     while (!r.ok && r.conflict) {
       const c = r.conflict;
-      if (E.tid !== d.track_id || !(await load(app, d.track_id))) throw new Error("다른 분이 먼저 저장했는데 그 글을 불러오지 못해 저장하지 않았습니다. 다시 저장해 주세요.");
+      if (!here() || !(await load(app, d.track_id))) throw new Error("다른 분이 먼저 저장했는데 그 글을 불러오지 못해 저장하지 않았습니다. 다시 저장해 주세요.");
       E.st = ""; app.redraw(); // 묻는 동안은 '저장 중'이 아니다
       if (c.what === "feedback") {
         const both = fbs.filter((i) => fbChanged(i.key) && (fbOf(i.key)?.ver ?? 0) !== seenFbVer(i.key)).map((i) => ({ i, f: fbOf(i.key) }));
@@ -223,7 +226,10 @@ export async function save(app: App): Promise<boolean> {
       }
       r = await send();
     }
-    if (E.tid === d.track_id) { E.just = { ...E.just, ...put }; E.justFb = { ...E.justFb, ...Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])) }; } // 받아 오기가 실패한 앞 저장 것도 남게 더한다
+    // 답을 기다리는 사이 다른 학생을 엶: 저장된 것만 알린다 — 앞 학생을 다시 부르면 지금 학생의 칸에 치던 글이 지워진다(틀302)
+    if (!here()) { toast(`${label(d.student)} 학생 자소서를 저장했습니다.`, "ok"); return true; }
+    E.just = { ...E.just, ...put }; // 받아 오기가 실패한 앞 저장 것도 남게 더한다
+    E.justFb = { ...E.justFb, ...Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])) };
     for (const i of [...its, ...empty]) if (E.texts[i.key] === sentT[i.key]) delete E.texts[i.key];
     for (const i of fbs) if (E.fbs[i.key] === sentF[i.key]) delete E.fbs[i.key];
     if (r.saved && r.last) E.base = r.last; // 저장하는 동안 더 쓴 글은 방금 저장한 판을 보고 쓴 것
@@ -232,6 +238,7 @@ export async function save(app: App): Promise<boolean> {
     await load(app, d.track_id, { texts: its.map((i) => i.key), fbs: Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])) });
     return true;
   } catch (e) {
+    if (!here()) { toast(`${label(d.student)} 학생 자소서를 저장하지 못했습니다. ${errMsg(e)}`, "bad"); return false; } // 지금 보는 학생의 저장 표시 · 글은 건드리지 않음
     // 저장 안 됨: 고친 글(E.texts·E.fbs)은 그대로 남는다(칸 글이 사라지지 않게). 머리 표시를 누르면 다시 보낸다
     E.st = "failed"; E.stMsg = errMsg(e); toast(E.stMsg, "bad");
     // 연 뒤에 지원학교 · 문항이 바뀌어 거절(409): 새 문항을 받아 보이고, 갈 문항이 없는 글은 상자(left)로 남긴다
