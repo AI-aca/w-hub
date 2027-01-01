@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 시험용 가짜 supabase CLI(실서버에 닿지 않음). tools/migrate/conn.ts 가 WHUB_SUPABASE_CLI 로 이것을 부른다.
-//   db dump --dry-run --remote=<ref>               → 진짜 CLI 처럼 PG* 변수가 든 스크립트를 표준 출력에(FAKE_PG_HOST·FAKE_PG_PORT·FAKE_PG_PASSWORD)
+//   db dump --dry-run --remote=<ref>               → 진짜 CLI 처럼 PG* 변수가 든 스크립트를 표준 출력에(FAKE_PG_HOST·FAKE_PG_PORT·FAKE_PG_DB·FAKE_PG_PASSWORD)
 //   db query --read-only --remote=<ref> -o json -f <파일> → 로컬 DB(FAKE_SRC_URL)에서 읽기 전용으로 돌려 진짜 CLI 와 같은 JSON 모양으로
 //   FAKE_STORE=1 이면 저장소도 흉내(storage cp · rm, seed buckets — store_kit.ts): 프로젝트마다 로컬 DB 의 스키마 "fs_<ref>" 의 objects(내용 포함)·buckets 를 쓰고,
 //     질의 속 storage.objects·storage.buckets 도 그 스키마로 읽는다. 실제 CLI 3.4.0 과 맞춰 본 동작: 하나 올리기는 덮지 않음(409) · 'C:/…' 경로는 거절 · 받기는 새 파일에만 · 쓰기(cp 올리기 · rm · seed buckets)는 --yes 필요(묻지 못하는 실행이라 멈춤 — 12-25 실서버에서 본 글)
@@ -24,7 +24,7 @@ hint: password ${pw} PGPASSWORD=${pw} password=${pw}
 } else if (args[0] === "db" && args[1] === "dump" && args.includes("--dry-run")) {
   process.stderr.write(`Target: project ${ref}\nInitialising login role...\nDRY RUN: *only* printing the pg_dump script to console.\n`);
   process.stdout.write(`#!/usr/bin/env bash\nset -euo pipefail\n\nexport PGHOST="${process.env.FAKE_PG_HOST ?? "localhost"}"\nexport PGPORT="${process.env.FAKE_PG_PORT ?? "5433"}"\n` +
-    `export PGUSER="${process.env.FAKE_PG_USER ?? `cli_login_postgres.${ref}`}"\nexport PGPASSWORD="${process.env.FAKE_PG_PASSWORD ?? ""}"\nexport PGDATABASE="postgres"\n\npg_dump --schema-only\n`);
+    `export PGUSER="${process.env.FAKE_PG_USER ?? `cli_login_postgres.${ref}`}"\nexport PGPASSWORD="${process.env.FAKE_PG_PASSWORD ?? ""}"\nexport PGDATABASE="${process.env.FAKE_PG_DB ?? "postgres"}"\n\npg_dump --schema-only\n`);
 } else if (args[0] === "db" && args[1] === "query" && args.includes("--read-only")) {
   const file = args[args.indexOf("-f") + 1];
   const sql = postgres(process.env.FAKE_SRC_URL, { prepare: false, max: 1, onnotice: () => {} });
