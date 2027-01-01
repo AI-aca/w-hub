@@ -7,7 +7,8 @@ const PUB_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "";
 const TOKEN_KEY = "whub_token";
 
 export class ApiError extends Error {
-  constructor(message: string, public code: string, public status: number) { super(message); }
+  /** sent = 거절이지만 앞서 답을 못 받은 저장이 들어간 것은 서버가 확인함(서버 lib/resend.ts sameAsSent 의 sent_changed) */
+  constructor(message: string, public code: string, public status: number, public sent = false) { super(message); }
 }
 
 /** 로그인이 바뀔 때(로그인·로그아웃·만료) 알림을 받을 곳 — 앞 사람 화면에 남은 보낼 값을 비우게(예: 모의고사 입력 보관) */
@@ -71,7 +72,7 @@ async function send<T>(action: string, body: Record<string, unknown>, key: strin
     done(net, notSaved(r as Record<string, unknown>));
     return r;
   } catch (e) {
-    fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "", e instanceof ApiError ? e.status : 0);
+    fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "", e instanceof ApiError ? e.status : 0, e instanceof ApiError && e.sent);
     throw e;
   }
 }
@@ -139,7 +140,7 @@ async function call<T>(action: string, body: Record<string, unknown>, stop: Abor
   if (!res.ok || data.ok === false && data.error) {
     // 401 인데 몸을 못 읽었으면 세션 만료로 본다(서버의 401 은 로그인 확인 google_invalid 와 세션 no_session 둘뿐 — lib/auth.ts)
     const code = String(data.code ?? (res.status === 401 && action !== "login" ? "no_session" : ""));
-    const err = new ApiError(String(data.error ?? `요청에 실패했습니다 (${res.status})`), code, res.status);
+    const err = new ApiError(String(data.error ?? `요청에 실패했습니다 (${res.status})`), code, res.status, data.sent_changed === true);
     if (res.status === 401 && err.code === "no_session") { ended.blocked = String(data.blocked ?? ""); if (action !== "me") onExpired(); }
     if (res.status === 403 && action !== "me") onForbidden();
     throw err;
