@@ -103,13 +103,14 @@ test("새로 고침: 치던 글이 있으면 물음 · 머무르면 글이 그�
 test("내신: 같은 화면의 앞 시험으로 뒤로 · 앞으로 가도 치던 점수가 그 시험에 저장됨", async ({ page }) => {
   await start(page);
   const got = saves(page);
-  await to(page, nae("1-중간"));
+  await to(page, nae("2-기말"));
   const mid = await naeCell(page).inputValue();
+  expect(mid, "그 시험에 점수가 있는 학생이 있음").not.toBe("");
   await to(page, nae("1-기말"));
   await type(page, naeCell(page), "64");
   await page.goBack();
   await expect.poll(() => got.filter((x) => x === "naesinCell").length, "저장이 나감").toBe(1);
-  await expect(page).toHaveURL(new RegExp(`e=${encodeURIComponent("1-중간")}`));
+  await expect(page).toHaveURL(new RegExp(`e=${encodeURIComponent("2-기말")}`));
   await expect(naeCell(page), "옮겨 온 시험의 점수는 그대로").toHaveValue(mid);
   await type(page, naeCell(page), "71");
   await page.goForward();
@@ -117,14 +118,14 @@ test("내신: 같은 화면의 앞 시험으로 뒤로 · 앞으로 가도 치�
   await expect.poll(() => got.filter((x) => x === "naesinCell").length, "앞으로 가기도 저장").toBe(2);
   await page.reload(); await settle(page);
   await expect(naeCell(page)).toHaveValue("64");
-  await to(page, nae("1-중간"));
+  await to(page, nae("2-기말"));
   await expect(naeCell(page)).toHaveValue("71");
 });
 
 test("내신: 뒤로 가기의 신호(hashchange)보다 다시 그리기가 먼저 와도 치던 점수가 저장됨", async ({ page }) => {
   await start(page);
   const got = saves(page);
-  await to(page, nae("1-중간"));
+  await to(page, nae("2-기말"));
   await to(page, nae("1-기말"));
   const was = await naeCell(page).inputValue(), v = was === "55" ? "56" : "55";
   await type(page, naeCell(page), v);
