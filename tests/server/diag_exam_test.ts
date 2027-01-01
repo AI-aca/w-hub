@@ -135,7 +135,8 @@ Deno.test({ name: "④ 시간·듣기 서버 강제: 화면이 보낸 시간 칸
   await sql`update assess.diag_sessions set started_at = now() - interval '32 minutes' where id = ${b.id}`;
   eq(no(await call({ action: "diagSave", session: s2.session, answers: { [P.q[1]]: "늦은 답" } }), 409).code, "time_over");
   eq(ok200(await call({ action: "diagLoad", session: s2.session })).remaining_sec, 0);
-  ok200(await call({ action: "diagSubmit", session: s2.session, answers: { [P.q[1]]: "늦은 답" } }));
+  const late = ok200(await call({ action: "diagSubmit", session: s2.session, answers: { [P.q[1]]: "늦은 답", [P.q[0]]: "" } }));
+  eq([Object.keys(late).sort(), late.not_saved], [["not_saved", "ok", "submitted_at"], [P.q[1]]], "안 쓴 답의 문항 번호만 알림(저장된 것과 같은 빈 답은 빼고 · 점수 없음)");
   const [a] = await sql`select is_overtime, status from assess.attempts where id = ${b.attempt}`;
   eq([a.is_overtime, a.status], [true, "submitted"]);
   eq((await sql`select s.answer from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${b.attempt} and i.bank_question_id = ${P.q[1]}`)[0].answer, "제때 답", "늦은 답은 안 씀");

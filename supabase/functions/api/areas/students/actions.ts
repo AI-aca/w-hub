@@ -73,7 +73,7 @@ async function saveSciTrack({ tx, ws, access, me }: Ctx, studentId: string, body
   if (cur) {
     sameVer(cur.ver, body.ver);
     if (cur.status === status) return await trackOut(tx, ws, String(s.id));
-    if (ROLE_RANK[access.role] < ROLE_RANK.admin) fail("입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다. 관리자에게 요청하세요.", 403, "forbidden");
+    if (ROLE_RANK[access.role] < ROLE_RANK.admin) fail("여기서 입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다. 입시 관리 권한이 있으면 지원·합격의 '지원학교 · 담당' 창에서 할 수 있습니다.", 403, "forbidden");
     await tx`update people.student_tracks set status = ${status}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${cur.id}`;
     if (status === "done") {
       // 링크는 학생 단위 — 학생 잠금을 잡은 뒤 다른 active 학년도를 확인해 복수 트랙 동시 done Write Skew 와 링크 발급 경합을 막는다

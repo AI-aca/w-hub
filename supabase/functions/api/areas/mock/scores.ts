@@ -26,14 +26,14 @@ import { josa } from "../../lib/josa.ts";
 const AREA = "scores_mock";
 const isAdmin = (a: AreaAccess) => ROLE_RANK[a.role] >= ROLE_RANK.admin;
 
-interface Att { id: number; student_id: string | null; center_id: number | null; ver: number; name: string | null }
+interface Att { id: number; student_id: string | null; center_id: number | null; ver: number; name: string | null; grade?: string | null }
 /** 알림 글의 학생 이름(화면 표와 같은 구별 글). 틀렸을 때만 부른다 */
 const whoOf = (tags: Record<string, string>, t: Att): string => (t.student_id ? tagged(tags, t.student_id, t.name) : "보존용 기록");
 /** 응시 줄을 잠그고 읽는다(for update): 같은 학생 줄의 칸을 동시에 저장하면 차례로 처리돼, 나중 요청은 앞 요청이 쓴 값을 보고 충돌을 판단한다.
  *  빈칸(행 없음)은 item_scores 행으로 잠글 수 없어 응시 줄을 잠근다. 잠그는 순서는 늘 응시 줄 → 과목 변경 번호(sections) → 시험(assessments). */
 async function attemptOf(tx: Tx, e: Exam, id: unknown, a: AreaAccess): Promise<Att> {
   const [t] = await tx`select x.id::int as id, x.student_id::text as student_id, x.center_id::int as center_id, x.ver,
-                              s.name
+                              s.name, x.grade_at as grade
                        from assess.attempts x left join people.students s on s.id = x.student_id
                        where x.id = ${numIn(id, "응시 줄 번호")} and x.assessment_id = ${e.id} for update of x`;
   if (!t) fail("이 시험의 응시 줄이 아닙니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
@@ -226,7 +226,7 @@ export default [
       if (g && !MOCK_GRADES.includes(g)) fail("학년은 초6·중1·중2·중3 중에서 고르세요.");
       const [r] = await tx`update assess.attempts set grade_at = ${g || null}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                            where id = ${t.id} returning ver`;
-      await tx`insert into assess.attempt_log (assessment_id, attempt_id, field, after, email) values (${e.id}, ${t.id}, 'grade', ${tx.json(g as never)}, ${me.email})`;
+      await tx`insert into assess.attempt_log (assessment_id, attempt_id, field, before, after, email) values (${e.id}, ${t.id}, 'grade', ${tx.json((t.grade ?? "") as never)}, ${tx.json(g as never)}, ${me.email})`;
       await bump(tx, e.id, "math", me.email);
       return { ok: true, ver: r.ver, grade: g, revs: { math: (await revsOf(tx, e.id)).math } };
     },
