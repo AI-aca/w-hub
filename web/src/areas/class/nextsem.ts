@@ -40,7 +40,7 @@ interface Board { from: string; target: { course_id: number; term_id: number; cl
 interface Plan { cls: number | null; paused: boolean; sci: number | null }
 interface Change { student_id: string; name: string; action: string; from_class: number | null; to_class: number | null; pause: boolean; why: string; from_sci?: number | null; to_sci?: number | null; /** 예정이 있지만 그만둔 학생 */ quit?: boolean; /** 반이 바뀌는데 새 학기 기록이 이미 있음 */ has?: true }
 /** 예정이 없는 학생: drop 적용하면 새 학기에서 빠짐 · keep 그대로 둠 · out 다른 과정이라 바꾸는 것 없음 · quit 예정이 있지만 그만둬서 넣지 않음(서버 lib/class_drop.ts) */
-interface Unplanned { student_id: string; name: string; what: "drop" | "keep" | "out" | "quit"; class_id: number | null; /** 빠지는데 새 학기 기록이 이미 있음 */ has?: true }
+interface Unplanned { student_id: string; name: string; what: "drop" | "keep" | "out" | "quit"; class_id: number | null; /** 과학 반이 수학 반과 다를 때만 */ sci_class_id?: number | null; /** 빠지는데 새 학기 기록이 이미 있음 */ has?: true }
 interface Preview { starts_on: string; can_apply: boolean; unplanned?: Unplanned[]; changes: Change[]; summary: { made: number; moved: number; paused: number; same: number; skipped: number; quit?: number } }
 
 /** edit = 저장하지 않은 고침(학생 → 배정 반 · 휴회). late = 저장하는 사이 다른 분이 바꾼 학생 이름 */
@@ -124,7 +124,7 @@ async function save(app: App, key: string, next: number): Promise<void> {
 function unplannedBox(L: Unplanned[], what: TemplateResult, todo: string, id: Unplanned["what"], term = ""): TemplateResult | typeof nothing {
   if (!L.length) return nothing;
   return html`<div class="callout" role="status" data-testid=${`next-${id}`} style="margin-bottom:var(--sp-3)">${what}
-    <div style="display:flex;flex-wrap:wrap;gap:var(--sp-1);margin:var(--sp-1) 0;max-height:160px;overflow:auto">${L.map((x) => html`<span class="chip">${kidView(x)}${id === "out" ? "" : ` · ${className(x.class_id) || "반 없음"}`}${x.has ? html` · <b data-has>${term} 기록 있음</b>` : nothing}</span>`)}</div>${todo}</div>`;
+    <div style="display:flex;flex-wrap:wrap;gap:var(--sp-1);margin:var(--sp-1) 0;max-height:160px;overflow:auto">${L.map((x) => html`<span class="chip">${kidView(x)}${id === "out" ? "" : ` · ${names(x.class_id, x.sci_class_id) || "반 없음"}`}${x.has ? html` · <b data-has>${term} 기록 있음</b>` : nothing}</span>`)}</div>${todo}</div>`;
 }
 
 /** [새 학기에 넣기] 창: 무엇이 바뀌는지 → [적용]. 시작일 전이면 [적용]을 잠그고 까닭을 적는다 */
@@ -143,7 +143,7 @@ async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
     ${p.can_apply ? html`<p class="note" style="margin:0 0 var(--sp-3)">적용하면 ${p.starts_on} 날짜로 수강 등록과 반 옮긴 기록에 들어갑니다. 여러 번 눌러도 바뀐 것만 들어갑니다.</p>`
       : html`<div class="callout" role="status" data-testid="next-wait" style="margin-bottom:var(--sp-3)">다음 학기 시작일(${p.starts_on})부터 적용할 수 있습니다. 그 전에는 배정을 저장해 두고 고칠 수 있습니다.</div>`}
     ${unplannedBox(of("drop"), html`<b>${nextName} 반 예정이 없는 학생 ${of("drop").length}명 — ${nextName}에서 빠집니다</b>(${curName} 기록 · 평가 · 리포트는 그대로 남습니다)`, "잘못 빠진 학생이 있으면 닫고 반을 넣으세요.", "drop", nt.name)}
-    ${unplannedBox(Q.map((c) => ({ student_id: c.student_id, name: c.name, what: "quit", class_id: c.to_class })), html`<b>그만둔 학생 ${Q.length}명 — 반 예정이 있지만 넣지 않습니다</b>(이름 옆은 예정한 반)`, "다시 받으려면 [지금 반]에서 [다시 수강]을 먼저 누른 뒤 여기서 적용하세요. 반 예정은 그대로 남아 있습니다.", "quit")}
+    ${unplannedBox(Q.map((c) => ({ student_id: c.student_id, name: c.name, what: "quit", class_id: c.to_class, sci_class_id: c.to_sci })), html`<b>그만둔 학생 ${Q.length}명 — 반 예정이 있지만 넣지 않습니다</b>(이름 옆은 예정한 반)`, "다시 받으려면 [지금 반]에서 [다시 수강]을 먼저 누른 뒤 여기서 적용하세요. 반 예정은 그대로 남아 있습니다.", "quit")}
     ${unplannedBox(of("out"), html`<b>${nextName} 반 예정이 없는 학생 ${of("out").length}명</b> — ${nextName}에 나오지 않습니다(지금 과정에서 바뀌는 것은 없습니다)`, "새 과정을 듣는 학생이 있으면 닫고 반을 넣으세요.", "out")}
     ${unplannedBox(of("keep"), html`예정은 없지만 이미 ${nextName}에 들어와 있는 학생 ${of("keep").length}명 — 지금 반 그대로 둡니다`, "", "keep")}
     ${L.length ? html`<div class="tbox" style="max-height:360px;overflow:auto"><table class="t" aria-label="적용하면 바뀌는 것"><thead><tr><th class="l">학생</th><th>하는 일</th>${now2 ? html`<th>지금 수학 반</th><th>지금 과학 반</th>` : html`<th>지금 반</th>`}${new2 ? html`<th>새 수학 반</th><th>새 과학 반</th>` : html`<th>새 반</th>`}<th class="l">비고</th></tr></thead>

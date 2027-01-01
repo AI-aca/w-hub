@@ -6,7 +6,8 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { josa } from "../../shared/core/josa";
 import { go, href, onlyHere, parseRoute, replaceHash } from "../../shared/core/route";
-import { lostKeys, sendKeys } from "../../shared/core/resend";
+import { lostKeys, type LostKeys, sendKeys } from "../../shared/core/resend";
+import { lostOr } from "./rowbase";
 import { refused } from "../../shared/ui/save_state";
 import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
@@ -207,7 +208,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     st.busy = true; redraw();
     // 더하기: 답만 잃고 다시 눌러도 둘이 되거나 '같은 이름이 이미 있습니다'로 막히지 않게 열쇠를 같이 보낸다(k = 보낼 것 + 보이던 목록 — 만든 것을 본 뒤 같은 이름을 또 넣으면 전처럼 막힘)
     const b = { kind, ...f, ...(term ? { term_id: term } : {}), course_id: kind === "course" ? undefined : at.course }, k = { ...b, seen };
-    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }, term, (e) => { st.why = e; }) : await call(app, { ...b, ...keys.of(k) }, "저장했습니다.", close, () => { st.busy = false; }, (e) => keys.lost(k, refused(e)));
+    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }, term, (e) => { st.why = e; }) : await call(app, { ...b, ...keys.of(k) }, "저장했습니다.", close, () => { st.busy = false; }, (e) => lostOr(keys, k, e));
     if (ok && !cur) keys.done(k);
     st.busy = false;
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
@@ -292,11 +293,24 @@ function subjectCard(app: App): TemplateResult {
   return setCard(app, "subject", xs.length, ["과목", "구분", "고치기"], xs.map((x) => html`<tr>${nameTd(x)}<td style=${NW}>${x.category}${miss.some((m) => m.id === x.id) ? html` <span class="note nw">· 모의고사에 같은 과목 없음</span>` : nothing}</td>${editTd(app, "subject", x)}</tr>`), noneMsg("subject"), warn);
 }
 
-async function move(app: App, id: number, d: -1 | 1): Promise<void> {
-  const ids = classes(true).map((c) => c.id), i = ids.indexOf(id), j = i + d;
+/** 위로 · 아래로: 보던 순서(from)와 열쇠를 같이 보낸다 — 늦게 닿은 앞 누름이 나중 순서를 덮지 않고, 다른 분이 바꿨으면 알리고 목록을 새로 받는다 */
+const ORDER = new Map<number, LostKeys>();
+async function moveNow(app: App, id: number, d: -1 | 1): Promise<void> {
+  const from = classes(true).map((c) => c.id), ids = [...from], i = ids.indexOf(id), j = i + d, course_id = S.courseId!;
   if (i < 0 || j < 0 || j >= ids.length) return;
   [ids[i], ids[j]] = [ids[j], ids[i]];
-  try { setMeta(await saveOnce(app, "setup", () => api<Meta>("classOrder", { course_id: S.courseId, ids }), true)); app.redraw(); } catch (e) { toast(errMsg(e), "bad"); if (isCode(e, "conflict")) await loadMeta(app); }
+  const keys = ORDER.get(course_id) ?? lostKeys(sendKeys()), b = { course_id, ids, from };
+  ORDER.set(course_id, keys);
+  try { const r = await saveOnce(app, "setup", () => api<Meta>("classOrder", { ...b, ...keys.of(b) }), true); keys.done(b); setMeta(r); app.redraw(); }
+  catch (e) { keys.lost(b, refused(e)); toast(errMsg(e), "bad"); if (isCode(e, "conflict")) await loadMeta(app); }
+}
+/** 앞 누름의 답을 받은 뒤 그 순서에서 이어 옮긴다(잇달아 누른 것끼리 '그사이 바뀌었다'고 막지 않게). 같은 단추를 겹쳐 누른 것은 전처럼 하나 */
+let moving: Promise<void> = Promise.resolve();
+const waiting = new Set<string>();
+function move(app: App, id: number, d: -1 | 1): void {
+  const k = `${id}:${d}`;
+  if (waiting.has(k)) return;
+  waiting.add(k); moving = moving.then(() => moveNow(app, id, d)).finally(() => waiting.delete(k));
 }
 
 /** 반 표: 반 · 짧은 이름 · 딸린 기록(학생·시간표·진도·성적 — 칸마다 숫자 하나, 원장님 '한 열에 여러 개면 열 구분' 12-29) · 담임 · 고치기 · 위로 · 아래로 — 칸마다 한 줄(줄 높이 같게, 총괄 12-21) */
@@ -311,8 +325,8 @@ function classList(app: App): TemplateResult {
   return setCard(app, "class", ks.filter((k) => k.active).length, ["반", "짧은 이름", { name: "딸린 기록", subs: cols.map((c) => c.h) }, "반 담임", "정원", "같이 석차 낼 반", "고치기", "위로", "아래로"], ks.map((k, i) => {
     const x = k as unknown as Record<string, unknown>, u = usageOf(k.id);
     return html`<tr>${nameTd(x)}<td style=${NW}>${k.short || "-"}</td>${cols.map((c) => html`<td data-use=${c.t}>${u ? c.v(u) : "-"}</td>`)}<td style=${NW}>${hr(k) ?? "-"}</td><td style=${NW}>${k.cap ?? "-"}</td><td style=${NW}>${k.rank_grp || "-"}</td>${editTd(app, "class", x)}
-      <td class="act"><button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>위로</button></td>
-      <td class="act"><button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>아래로</button></td></tr>`;
+      <td class="act"><button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => move(app, k.id, -1)}>위로</button></td>
+      <td class="act"><button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => move(app, k.id, 1)}>아래로</button></td></tr>`;
   }), S.courseId ? "아직 반이 없습니다. [+ 반 추가]로 넣으세요." : "없습니다.", err);
 }
 
