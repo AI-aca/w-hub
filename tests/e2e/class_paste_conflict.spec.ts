@@ -90,6 +90,29 @@ test("두 창: 그사이 다른 분이 고친 칸만 막고 나머지는 저장 
   await expect(cell(page, 1)).toHaveAttribute("aria-invalid", "false");
 });
 
+test("답만 끊긴 붙여넣기(틀193): 저장됐는지 알 수 없다고 알리고, 고쳐 다시 넣으면 들어감 · 그사이 다른 분이 고친 칸은 막음", async ({ page, request }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "가상원장");
+  await page.goto(`/#/weiz/class/${S.term}/input/${S.s}/${S.A}`);
+  await expect(cell(page, 0)).toHaveValue("A", LOAD);
+  await open(page);
+  // 서버에는 들어갔는데 답만 못 받음(한 번)
+  let cut = 0;
+  await page.route(API, async (r) => {
+    if (cut || !(r.request().postData() ?? "").includes('"recordsPaste"')) return r.fallback();
+    cut++; await r.fetch(); await r.abort();
+  });
+  await paste(page, `${NAMES[0]} B\n${NAMES[1]} C\n${NAMES[2]} C`);
+  await expect(dlg(page)).toContainText("저장됐는지 알 수 없습니다", LOAD);
+  await expect(dlg(page)).not.toContainText("아무것도 넣지 않았습니다.");
+  expect([cut, await hw(request)]).toEqual([1, ["B", "C", "C"]]);
+  await other(request, 1, "A");
+  await paste(page, `${NAMES[0]} D\n${NAMES[1]} D\n${NAMES[2]} C`);
+  await expect(page.getByText("1칸은 그사이 다른 분이 고쳐 붙여넣지 않았습니다")).toHaveCount(1, LOAD);
+  expect(await hw(request), "내가 앞서 보낸 칸은 고친 값으로 · 다른 분이 고친 가상두리 칸만 그대로").toEqual(["D", "A", "C"]);
+});
+
 test("보던 값을 보내지 않는 옛 화면의 붙여넣기는 지금처럼 모두 넣는다", async ({ request }) => {
   await other(request, 0, "D");
   const r = await call(request, "recordsPaste", { session_id: S.s, class_id: S.A, field: "hw", rows: S.st.map((id: string) => ({ student_id: id, value: "B" })) });
