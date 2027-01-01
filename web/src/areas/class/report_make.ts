@@ -180,7 +180,8 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
     const flip = <T>(x: Set<T>, v: T) => (e: Event) => { if ((e.target as HTMLInputElement).checked) x.add(v); else x.delete(v); redraw(); };
     // 누구 것의 명단 = 저장할 때와 같은 날의 반: 고른 범위의 끝 주(모의고사만이면 그 학기의 지금). 끝 주를 바꾸면 따라 바뀐다
     const now = d.terms.find((t) => t.id === (s?.term_id ?? S.termId))?.cls, ends = (f.only ? now : W[f.b]?.cls ?? now) ?? [], all = d.roll.flatMap((r, i) => { const c = ends[i]; return c == null ? [] : [{ ...r, class_id: c }]; });
-    const kids = all.filter((k) => (!f.kc || k.class_id === f.kc) && k.name.includes(f.q.trim()));
+    const fits = (k: (typeof all)[number]) => (!f.kc || k.class_id === f.kc) && k.name.includes(f.q.trim());
+    const kids = all.filter(fits), kept = all.filter((k) => f.kids.has(k.id) && !fits(k)); // kept = 반 · 이름으로 추려 안 보이게 된 고른 학생(맨 위에 남긴다)
     const blank = !f.only && (f.a < 0 || f.b < 0), back = !f.only && !blank && f.a > f.b, eq = <T>(x: Set<T>, y: T[]) => x.size === y.length && y.every((v) => x.has(v));
     // 고치는 창에서 범위 · 대상을 그대로 두면 서버가 만든 때의 명단을 그대로 둔다(빠지는 학생 없음)
     const same = !!s?.class_on && s.target === f.target && s.mocks_only === f.only && (f.only || (f.a === a0 && f.b === b0 && !blank)) && (f.target === "all" || (f.target === "class" ? eq(f.cls, s.class_ids) : eq(f.kids, s.student_ids)));
@@ -203,7 +204,7 @@ export function makeDialog(app: App, d: SetsResp, s?: RSet): void {
         ${f.target === "class" ? html`<div class="picks">${d.classes.map((c) => html`<label class="ck"><input type="checkbox" .checked=${live(f.cls.has(c.id))} @change=${flip(f.cls, c.id)}> <span>${c.name} <small class="note">${all.filter((k) => k.class_id === c.id).length}명</small></span></label>`)}</div>`
         : f.target === "student" ? html`<div class="row"><select class="sel fit" aria-label="반으로 추리기" @change=${(e: Event) => { f.kc = Number((e.target as HTMLSelectElement).value); redraw(); }}><option value="0" .selected=${live(!f.kc)}>모든 반</option>${d.classes.map((c) => html`<option value=${String(c.id)} .selected=${live(f.kc === c.id)}>${c.name}</option>`)}</select>
             <input type="search" aria-label="학생 이름 검색" placeholder="이름 검색" .value=${live(f.q)} @input=${(e: Event) => { f.q = (e.target as HTMLInputElement).value; redraw(); }}></div>
-          <div class="picks kids">${kids.map((k) => html`<label class="ck"><input type="checkbox" .checked=${live(f.kids.has(k.id))} @change=${flip(f.kids, k.id)}> <span>${k.name} <small class="note">${className(k.class_id)}</small></span></label>`)}${kids.length ? nothing : html`<p class="note">찾는 학생이 없습니다.</p>`}</div>` : nothing}
+          <div class="picks kids">${[...kept, ...kids].map((k) => html`<label class="ck"><input type="checkbox" .checked=${live(f.kids.has(k.id))} @change=${flip(f.kids, k.id)}> <span>${k.name} <small class="note">${className(k.class_id)}</small></span></label>`)}${kids.length ? nothing : html`<p class="note">찾는 학생이 없습니다.</p>`}</div>` : nothing}
         ${f.target === "all" ? nothing : html`<p class="note">반 평균과 석차는 늘 반 전체로 냅니다.</p>`}</fieldset>
       ${s ? html`<p class="note">이름이나 모의고사만 고치면 만든 때의 학생 명단이 그대로입니다. 범위나 누구 것을 바꾸면 학생 명단을 새로 정합니다.</p>` : nothing}
       ${s?.edited ? html`<p class="note">손으로 고친 총평 · 실행 계획이 있는 학생 ${s.edited}명의 글은 그대로 남습니다. 범위에 맞는지 다시 읽어 주세요.</p>` : nothing}

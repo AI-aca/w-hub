@@ -130,7 +130,10 @@ function editUser(app: App, u: User | null): void {
       if (!r) f.mem.delete(k); else f.mem.set(k, { workspace_id: a.workspace_id, area: a.area, role: r, center_ids: m?.center_ids ?? null });
       redraw();
     };
-    const cens = d.centers.filter((c) => c.workspace_id === a.workspace_id && c.active && c.kind !== "past"); // 과거 자료용 센터는 권한 범위로 못 고름
+    // 닫은 센터 · 과거 자료용 센터는 새로 못 고르지만, 이 계정에 이미 골라져 있던 것은 보여 끌 수 있게 한다(안 보이는 채 저장에 들어가지 않게)
+    const had = u?.memberships.find((x) => x.workspace_id === a.workspace_id && x.area === a.area)?.center_ids ?? [];
+    const cens = d.centers.filter((c) => c.workspace_id === a.workspace_id && ((c.active && c.kind !== "past") || had.includes(c.id)));
+    const cenKo = (c: (typeof cens)[number]) => `${c.name}${c.kind === "past" ? "(과거 자료)" : c.active ? "" : "(닫음)"}`;
     const togC = (id: number | null) => {
       if (!m) return;
       if (id == null) m.center_ids = null;
@@ -146,7 +149,7 @@ function editUser(app: App, u: User | null): void {
       <div class="seg" role="group" aria-label=${areaKo(a.area, a.name) + " 권한"}>${(a.area === PUSH_AREA ? ["", "admin"] as const : ["", "viewer", "editor", "admin"] as const).map((r) => html`
         <button type="button" class=${(m?.role ?? "") === r ? "on" : ""} @click=${() => setRole(r)}>${!r ? "없음" : a.area === PUSH_AREA ? "보낼 수 있음" : ROLE_KO[r]}</button>`)}</div>
       <div class="cens">${a.uses_centers && m ? html`<button type="button" class=${m.center_ids ? "" : "on"} @click=${() => togC(null)}>전체 센터</button>
-        ${cens.map((c) => html`<button type="button" class=${m.center_ids?.includes(c.id) ? "on" : ""} @click=${() => togC(c.id)}>${c.name}</button>`)}` : nothing}</div>
+        ${cens.map((c) => html`<button type="button" class=${m.center_ids?.includes(c.id) ? "on" : ""} @click=${() => togC(c.id)}>${cenKo(c)}</button>`)}` : nothing}</div>
     </div>`;
   };
   // 계정 추가의 답만 끊긴 이메일들: 들어갔을 수 있다. 주소를 고쳐 다시 넣으면 앞 주소의 계정이 권한을 가진 채 남으므로 알린다(지우는 것은 사람이)
