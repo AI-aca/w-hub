@@ -9,6 +9,7 @@ import { SECTION_KO } from "../../../shared/core/diag_calc";
 import { lostKeys, sendKeys } from "../../../shared/core/resend";
 import { href, withQ } from "../../../shared/core/route";
 import { table, type Col, type TableState } from "../../../shared/ui/table";
+import { saidAs } from "../../../shared/ui/net_lost";
 import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../../shared/ui/ui";
 import { refused } from "../../../shared/ui/save_state";
 import { moreNote, typedMore } from "../../../shared/ui/typed_more";
@@ -33,7 +34,7 @@ const SAVE_CONFLICT = "그사이 다른 분이 이 시험지를 고쳐 저장하
 function took(app: App, r: Rows, msg: string): boolean {
   setPapers(r.rows);
   app.redraw();
-  if (r.conflict) { toast(CONFLICT, "bad"); return false; }
+  if (r.conflict) { toast(saidAs(CONFLICT), "bad"); return false; }
   toast(msg, "ok");
   return true;
 }

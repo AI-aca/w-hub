@@ -136,7 +136,7 @@ function send(app: App, ws: string, what: string, key: string, fn: (d: SetupResp
       else failed.set(key, { msg: `${what}: ${errMsg(e)}`, again });
       settle("");
       const off = app.ws !== ws; // 다른 작업공간으로 옮긴 뒤: 어느 화면의 것인지, 쓴 값이 어디 남아 있는지
-      toast(`${off ? `[${wsName(app, ws)} 일일보고 설정] ` : ""}${rejected ? why : saidAs(errMsg(e), `${josa(what, "을")} 저장하지 못했습니다. ${off ? "쓴 값은 그 화면에 남아 있습니다. 돌아가" : "연결을 확인하고"} 머리의 ‘저장 안 됨’을 누르세요.`)}`, "bad", { keep: off || !!left });
+      toast(`${off ? `[${wsName(app, ws)} 일일보고 설정] ` : ""}${rejected ? why : saidAs(`${josa(what, "을")} 저장하지 못했습니다. ${off ? "쓴 값은 그 화면에 남아 있습니다. 돌아가" : "연결을 확인하고"} 머리의 ‘저장 안 됨’을 누르세요.`, { why: errMsg(e) })}`, "bad", { keep: off || !!left });
       return rejected ? "rejected" : "failed";
     } finally { pend--; app.redraw(); }
   };
@@ -230,7 +230,7 @@ export async function editBase(app: App, b: Base, patch: Partial<BaseVals>, keys
     if (r === "failed") return;
     if (ST.ws !== ws) { if (r !== "rejected" && r.conflict) away(app, ws, "기준값", TAKEN); return; }
     dropSent(was); app.redraw();
-    if (r !== "rejected" && r.conflict) toast("그사이 다른 분이 이 기준값을 바꿨습니다. 새 값을 불러왔으니 확인한 뒤 다시 고치세요.", "bad");
+    if (r !== "rejected" && r.conflict) toast(saidAs("그사이 다른 분이 이 기준값을 바꿨습니다. 새 값을 불러왔으니 확인한 뒤 다시 고치세요."), "bad");
   };
   await go();
 }
@@ -246,7 +246,7 @@ export async function deleteBase(app: App, b: Base): Promise<void> {
       { made: (d) => !d.baselines.some((x) => x.id === b.id) });
     if (typeof r === "string") return;
     if (r.conflict && ST.ws !== ws) away(app, ws, "기준값 삭제", TAKEN);
-    else if (r.conflict) toast("그사이 다른 분이 이 기준값을 바꿨습니다. 새 값을 불러왔으니 확인한 뒤 다시 하세요.", "bad");
+    else if (r.conflict) toast(saidAs("그사이 다른 분이 이 기준값을 바꿨습니다. 새 값을 불러왔으니 확인한 뒤 다시 하세요."), "bad");
     else { const k = `b:${b.id}:memo`; DV.delete(k); if (dropLong(`base:${b.id}:${k}`) && !pend) settle("saved"); toast(`${ymd(b.day)} 학생수 보정을 삭제했습니다.`, "ok"); app.redraw(); }
   };
   await go();

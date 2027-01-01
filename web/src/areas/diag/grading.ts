@@ -11,6 +11,7 @@ import { api } from "../../shared/core/api";
 import { SECTION_KO } from "../../shared/core/diag_calc";
 import { noPicText } from "../../shared/core/nopic";
 import { table, type Col, type TableState } from "../../shared/ui/table";
+import { saidAs } from "../../shared/ui/net_lost";
 import { busyFlag, errMsg, nw, openSheet, savingLeave, toast, ymdhm } from "../../shared/ui/ui";
 import { MORE, moreNote } from "../../shared/ui/typed_more";
 import type { App } from "../../shell/app";
@@ -113,7 +114,7 @@ async function gradeDialog(app: App, id: number): Promise<void> {
       }
     } else { mine.clear(); for (const [k, v] of at) if (edit.get(k) === v) edit.delete(k); }
     one = r; more = !r.conflict && Object.keys(scores()).length > 0; void load(app);
-    if (r.conflict) toast(`그사이 다른 분이 이 채점을 고쳤습니다. ${Object.keys(scores()).length ? "새 점수를 불러왔고 내가 친 점수는 칸에 남겨 두었습니다. 확인하고 다시 저장해 주세요." : "다시 불러온 값을 보고 다시 해 주세요."}`, "bad");
+    if (r.conflict) toast(saidAs(`그사이 다른 분이 이 채점을 고쳤습니다. ${Object.keys(scores()).length ? "새 점수를 불러왔고 내가 친 점수는 칸에 남겨 두었습니다. 확인하고 다시 저장해 주세요." : "다시 불러온 값을 보고 다시 해 주세요."}`, { of: ["attempt_id"] }), "bad"); // [저장] · [확정]은 이 응시에서 아직 저장하지 않은 점수를 늘 모두 보낸다
     else if (more) toast(MORE.replace("저장했습니다.", msg.endsWith(".") ? msg : `${msg}.`), "warn"); // 남은 것이 있으면 초록 알림을 내지 않음
     else toast(msg, "ok");
   };

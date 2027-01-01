@@ -9,6 +9,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { guardLeave } from "../../shared/ui/dialog";
+import { saidAs } from "../../shared/ui/net_lost";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import { MORE, typedMore } from "../../shared/ui/typed_more";
 import { type App, can } from "../../shell/app";
@@ -152,12 +153,12 @@ export function avgTab(app: App): { body: TemplateResult; primary?: TemplateResu
       turn();
       if (r.conflict && C.grade === g) {
         const lost = merge(r);
-        toast(`그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 그분이 고친 값과 내가 친 값을 함께 보였으니 확인하고 다시 저장해 주세요.${lost.length ? ` 둘 다 고친 칸은 그분 값을 보였습니다(내가 친 값: ${lost.join(", ")}).` : ""}`, "bad");
+        toast(saidAs(`그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 그분이 고친 값과 내가 친 값을 함께 보였으니 확인하고 다시 저장해 주세요.${lost.length ? ` 둘 다 고친 칸은 그분 값을 보였습니다(내가 친 값: ${lost.join(", ")}).` : ""}`, { of: ["grade"] }), "bad");
         app.redraw(); return;
       }
       const left = !r.conflict && C.grade === g && more(); // 저장하는 동안 더 고친 값은 칸에 남긴다
       C.data = r; if (!left) { C.edit = null; C.note.clear(); }
-      if (r.conflict) toast("그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 다시 불러온 값을 보고 다시 고쳐 주세요.", "bad"); else toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
+      if (r.conflict) toast(saidAs("그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다. 다시 불러온 값을 보고 다시 고쳐 주세요.", { of: ["grade"] }), "bad"); else toast(left ? MORE : "저장했습니다.", left ? "warn" : "ok");
     } catch (e) { toast(errMsg(e), "bad"); }
     app.redraw();
   };
