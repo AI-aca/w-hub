@@ -275,18 +275,18 @@ export default [
     },
   }),
 
-  /** 아직 이 과정에 없는 학생(명부에서 골라 넣기) */
+  /** 아직 이 과정에 없는 학생(명부에서 골라 넣기). 이름 차례로 앞 100명만 보내고, 찾은 학생이 모두 몇 명인지(total)를 함께 보내 화면이 잘렸다고 알린다 */
   defineAction({
     name: "rosterCandidates", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body }) => {
       const cid = await courseOf(tx, ws, body.course_id);
       const q = str(body.q, 40);
-      const rows = await tx`select id, name, name_no, center_id::int as center_id, school_name from people.students s
+      const rows = await tx`select id, name, name_no, center_id::int as center_id, school_name, (count(*) over ())::int as n from people.students s
                             where workspace_id = ${ws} and status = 'active' and (${q} = '' or name like ${"%" + q + "%"} or school_name like ${"%" + q + "%"})
                               and not exists (select 1 from class.enrollments e where e.course_id = ${cid} and e.student_id = s.id)
                             order by name limit 100`;
       const nos = await sameNumbers(tx, rows.map((r) => r.id as string));
-      return { ok: true, rows: rows.map((r) => ({ ...r, same_no: nos[r.id as string] ?? 0 })) };
+      return { ok: true, rows: rows.map(({ n: _n, ...r }) => ({ ...r, same_no: nos[r.id as string] ?? 0 })), total: (rows[0]?.n as number | undefined) ?? 0 };
     },
   }),
 

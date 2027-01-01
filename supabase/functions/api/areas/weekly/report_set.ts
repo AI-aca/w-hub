@@ -16,7 +16,7 @@ import { type MockData, oddFulls, termMocks } from "../../lib/class_mock.ts";
 import type { Carried, Session } from "../../lib/weekly_eval.ts";
 import { EV } from "../../lib/class_words.ts";
 import { novData } from "../class/report_more.ts";
-import { defaulted, evalData, type TermPre, termPre, termRows, type World, type XRow } from "./dashboard.ts";
+import { defaulted, evalData, noMock, type TermPre, termPre, termRows, type World, type XRow } from "./dashboard.ts";
 import { rules } from "./actions.ts";
 import { ruleSet } from "../../lib/weekly_rules_used.ts";
 import { sciMarkOf } from "../../lib/class_sci.ts";
@@ -91,7 +91,7 @@ export async function setData(tx: Tx, ws: string, t: T, classId: number, s: RSet
   const reports = await reportsOf(tx, ws, { t, d, W, R: rounds, k: s.no, pname: s.name, saved, tch, wins: [], follows, range: { from: s.from_on!, to: s.to_on!, label, skipped, notesOf } });
   const has = new Set(reports.map((x) => x.student_id as string));
   return { ...head, win: { k: s.no, upto: s.to_on!, from: s.from_on!, to: s.to_on!, label }, students: mine(d.rows.map((r) => ({ student_id: r.student_id, name: r.name, ...sciMarkOf(d, r.student_id), has: has.has(r.student_id), ...noneOf(W, rounds, r.student_id, has.has(r.student_id)) }))),
-    reports: mine(reports as { student_id: string }[]), cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, ...badRounds(W, rounds) };
+    reports: mine(reports as { student_id: string }[]), cut: d.cut, groups: SCHOOL_NAMES, schools: SCHOOLS, act_mode: d.rules.act_mode, test_mode: d.rules.test_mode, ...(noMock(W.rounds) && Number(d.rules.weights.mock) > 0 ? { mock_off: true } : {}), ...badRounds(W, rounds) };
 }
 
 const day1 = (s: string) => { const [y, m, d] = s.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10); };

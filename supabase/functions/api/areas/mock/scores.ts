@@ -1,7 +1,7 @@
 // 성적 › 모의고사 › 성적 입력: 칸 단위 저장·붙여넣기·응시자 넣기/빼기·학년·칸 기록·되돌리기(영역 scores_mock).
 // 칸 하나 = 응시 줄 × 문항. 그 칸만 저장하므로 여러 명이 같은 시험의 다른 칸을 동시에 넣어도 서로 지우지 않는다(원본 cellSet).
 // 같은 칸을 두 사람이 고치면: 화면이 '고치기 전 값(from)'을 같이 보내고, 그사이 값이 바뀌었으면 거절한다(충돌 알림).
-// 만점 초과·음수·숫자 아님은 저장 거절(원본 서버도 거절, D-04). 붙여넣기는 하나라도 틀리면 아무것도 넣지 않고 목록을 알린다(Q-05).
+// 만점 초과·음수·숫자 아님은 저장 거절(원본 서버도 거절, D-04). 붙여넣기는 틀린 칸만 빼고 넣는다(skip_bad — 아래 mockPaste).
 // 권한(Q-03): 점수 입력·응시자·학년 = 입력, 되돌리기·보존용 기록 고치기/빼기 = 관리. 센터 범위가 있는 계정은 그 센터 줄만.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
@@ -17,7 +17,7 @@ import { wasIn } from "../../lib/mock_setcell.ts";
 import { isNamed, splitTag, squash } from "../../lib/name_find.ts";
 import { tagged } from "../../lib/same_name.ts";
 import { seenScores } from "../../lib/seen.ts";
-import { logOpts, logPage, OLD_FIELDS, UNDO_FIELDS, undoWhy } from "../../lib/mock_log.ts";
+import { logOpts, logPage, OLD_FIELDS, UNDO_FIELDS, undoneByMe, undoWhy } from "../../lib/mock_log.ts";
 import { mockOwn, notMine, ownArea, ownPart } from "../../lib/mock_own.ts";
 import syncActions from "./sync.ts";
 import { restorePoints, restorePreview, restoreTo } from "../../lib/mock_restore.ts";
@@ -103,7 +103,8 @@ export default [
   }),
 
   /** 엑셀 붙여넣기: 여러 칸을 한꺼번에(칸 단위 저장과 같은 규칙). 칸마다 화면이 보던 값(from)을 같이 받는다.
-   *  아무것도 넣지 않고 목록을 알리는 경우: ① 틀린 칸(만점 초과·음수·숫자 아님, Q-05) ② 그사이 다른 분이 바꾼 칸(충돌) ③ 5,000칸 초과.
+   *  틀린 칸(만점 초과·음수·숫자 아님)은 넣지 않고 그 칸만 돌려준다(skipped — 원본 onGridPaste L1078 과 같음, 2027-01-01). skip_bad 를 보내지 않는 앞 화면에는 전처럼 아무것도 넣지 않고 거절한다.
+   *  아무것도 넣지 않고 목록을 알리는 경우: ① 그사이 다른 분이 바꾼 칸(충돌) ② 남의 과목 칸 ③ 5,000칸 초과(화면이 5,000칸씩 나눠 차례로 보낸다).
    *  붙여넣을 응시 줄을 모두 잠그고(번호 순서) 한 번에 읽고 쓴다. */
   defineAction({
     name: "mockPaste", who: { area: AREA, need: "editor" },
@@ -130,7 +131,7 @@ export default [
       const now = new Map((await tx`select attempt_id::int as a, item_id::int as i, score::float as v from assess.item_scores
                                     where attempt_id = any(${aids}) and score is not null`).map((r) => [`${r.a}:${r.i}`, r.v as number]));
       const own = await mockOwn(tx, ws, e.id, me, access!); // 과목 선생님이면 남의 과목 칸을 바꾸는 붙여넣기는 통째로 거절(값이 같은 칸은 상관없음)
-      const bad: [Att, string][] = [], clash: [Att, string][] = [], lock: string[] = [], todo: { a: number; i: number; key: Subj; before: number | null; v: number | null }[] = [];
+      const bad: [Att, string][] = [], skipped: { t: Att; item_id: number; subj: Subj; no: string; value: string; why: string }[] = [], clash: [Att, string][] = [], lock: string[] = [], todo: { a: number; i: number; key: Subj; before: number | null; v: number | null }[] = [];
       const seen = new Set<string>();
       for (const x of cells) {
         const t = atts.get(Number(x.attempt_id))!, it = items.get(Number(x.item_id));
@@ -139,7 +140,10 @@ export default [
         if (seen.has(k)) continue;
         seen.add(k);
         const c = checkScore(x.value, it.max);
-        if (!c.ok) { bad.push([t, `${it.no}번(${str(x.value, 10)}: ${c.err})`]); continue; }
+        if (!c.ok) {
+          bad.push([t, `${it.no}번(${str(x.value, 10)}: ${c.err})`]); skipped.push({ t, item_id: it.id, subj: it.key, no: it.no, value: str(x.value, 20), why: c.err });
+          continue;
+        }
         const before = now.get(k) ?? null, v = (c as { v: number | null }).v;
         if (same(before, v)) continue;
         if (own && !ownArea(own, it.key, it.area)) { lock.push(`${it.no}번(${it.area || "영역 없음"})`); continue; }
@@ -151,7 +155,7 @@ export default [
       const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? " …" : ""}`;
       if (own && lock.length) notMine(own, `남의 과목 칸 ${lock.length}개가 섞여 아무것도 넣지 않았습니다: ${list([...new Set(lock)])}.`);
       const tags = bad.length || clash.length ? await examTags(tx, e.id) : {}, named = (a: [Att, string][]) => list(a.map(([t, x]) => `${whoOf(tags, t)} ${x}`));
-      if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${named(bad)}`, 400, "bad_score");
+      if (bad.length && body.skip_bad !== true) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${named(bad)}`, 400, "bad_score");
       if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${named(clash)}. 새 값을 확인한 뒤 다시 붙여넣어 주세요.`, 409, "cell_conflict");
       const ups = todo.filter((x) => x.v != null), dels = todo.filter((x) => x.v == null);
       if (ups.length) {
@@ -169,8 +173,8 @@ export default [
                  from unnest(${todo.map((x) => x.a)}::bigint[], ${todo.map((x) => x.i)}::bigint[], ${todo.map((x) => x.before)}::numeric[], ${todo.map((x) => x.v)}::numeric[]) as u(a, i, b, v)`;
       }
       for (const s of new Set(todo.map((x) => x.key))) await bump(tx, e.id, s, me.email);
-      await log(tx, me.email, "모의 성적 붙여넣기", { id: e.id, cells: cells.length, changed: todo.length }, ws, AREA);
-      return { ...(await sheetOut(tx, await examOf(tx, ws, e.id), true)), ...(own ? { own } : {}), changed: todo.length }; // 바꾼 뒤 시험(고친 사람·시각)을 다시 읽어 보냄(검수 J6n9 낮음 9)
+      await log(tx, me.email, "모의 성적 붙여넣기", { id: e.id, cells: cells.length, changed: todo.length, ...(skipped.length ? { skipped: skipped.length } : {}) }, ws, AREA);
+      return { ...(await sheetOut(tx, await examOf(tx, ws, e.id), true)), ...(own ? { own } : {}), changed: todo.length, skipped: skipped.map(({ t, ...x }) => ({ attempt_id: t.id, who: whoOf(tags, t), ...x })) }; // 바꾼 뒤 시험(고친 사람·시각)을 다시 읽어 보냄(검수 J6n9 낮음 9)
     },
   }),
 
@@ -310,7 +314,7 @@ export default [
     run: async ({ tx, ws, body, me, access }) => {
       if (body.subj != null) return await restoreTo(tx, ws, body, me, access!); // 한 과목을 고른 시점으로(lib/mock_restore.ts)
       const e = await examOf(tx, ws, body.id, true);
-      const [l] = await tx`select attempt_id::int as attempt_id, item_id::int as item_id, field, before, after from assess.attempt_log
+      const [l] = await tx`select id::int as id, attempt_id::int as attempt_id, item_id::int as item_id, field, before, after from assess.attempt_log
                            where id = ${numIn(body.log_id, "기록 번호")} and assessment_id = ${e.id}`;
       if (!l || l.attempt_id == null || l.item_id == null || !UNDO_FIELDS.includes(l.field)) fail("되돌릴 수 있는 기록이 아닙니다.");
       const t = await attemptOf(tx, e, l.attempt_id, access!);
@@ -319,6 +323,7 @@ export default [
       if (own && !ownArea(own, it.key, it.area)) notMine(own, `${it.no}번(${it.area || "영역 없음"})은`);
       const now = await cur(tx, t.id, it.id), before = l.before == null ? null : Number(l.before);
       const why = undoWhy({ before: l.before, after: l.after }, now, it.max); // 바뀐 내역의 can_undo 와 같은 검사
+      if (why?.code === "cell_conflict" && await undoneByMe(tx, { id: l.id, attempt_id: t.id, item_id: it.id, before: l.before, after: l.after }, now, me.email)) return { ok: true, again: true, value: before, revs: await revsOf(tx, e.id) };
       if (why) fail(why.msg, why.status, why.code);
       await put(tx, e, t.id, it.id, now, before, me.email, "revert");
       await bump(tx, e.id, it.key, me.email);

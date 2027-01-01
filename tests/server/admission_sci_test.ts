@@ -271,8 +271,9 @@ Deno.test({ name: "입학요강·지난 입학시험: 올리기(비공개 저장
   const pdf = new TextEncoder().encode("%PDF-1.4 가상 입학요강");
   const u = ok200(await W(T.ad, "admMatUploadUrl", { kind: "guide", size: pdf.length }));
   ok(/^guide\/\d{10,16}_[0-9a-f]{12}\.pdf$/.test(u.path), "위치는 종류/시각_난수");
-  eq(store.buckets.get("materials"), { public: false, limit: 18 * 1024 * 1024, mime: ["application/pdf"] }, "비공개·18MB·PDF");
-  eq((await W(T.ad, "admMatUploadUrl", { kind: "guide", size: 19 * 1024 * 1024 })).json.error, "파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
+  eq(store.buckets.get("materials"), { public: false, limit: 20 * 1024 * 1024, mime: ["application/pdf"] }, "비공개·20MB(옛 과학고와 같은 한도)·PDF");
+  eq((await W(T.ad, "admMatUploadUrl", { kind: "guide", size: 20 * 1024 * 1024 + 1 })).json.error, "파일이 20MB를 넘습니다. 용량을 줄여 주세요.");
+  eq((await W(T.ad, "admMatUploadUrl", { kind: "guide", size: 20 * 1024 * 1024 })).status, 200, "딱 20MB 는 됨");
   eq((await W(T.ad, "admMatUploadUrl", { kind: "nope", size: 10 })).json.error, "입학요강·지난 입학시험 중에서 고르세요.");
   eq((await W(T.ad, "admMatAdd", { kind: "guide", path: u.path, file_name: "x.pdf" })).status, 404, "아직 올리지 않은 파일");
   eq((await real(u.url, { method: "PUT", body: pdf, headers: { "content-type": "application/pdf", "x-upsert": "false" } })).status, 200);

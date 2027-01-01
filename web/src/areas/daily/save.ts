@@ -48,7 +48,7 @@ interface Job extends Held { app: App; row: ERow | XRow; kind: "e" | "x"; lost?:
 /** 저장하지 못하고 버리는 내 고침을 글로(쓴 글이 있을 때만 — 고르기 · 금액뿐이면 다시 고르면 되므로 빈 글). 알림에 실어 다시 옮겨 적을 수 있게 한다 */
 const lostKo = (un: Record<string, unknown>): string =>
   ["student_name", "school_name", "class_name", "memo", "note"].some((f) => typeof un[f] === "string" && un[f] !== "") ? Object.entries(un).map(([f, v]) => `${F_KO[f] ?? f} ‘${showVal(f, v)}’`).join(" · ") : "";
-const UI = { pend: 0, saved: "", failed: false, pastDay: false };
+export const UI = { pend: 0, saved: "", failed: false, pastDay: false };
 const asking = new WeakSet<Job>();
 const now = () => hm(new Date().toISOString());
 const isE = (j: Job): j is Job & { row: ERow } => j.kind === "e";
@@ -223,7 +223,7 @@ let ONCE = false;
 export const onceBusy = (): boolean => ONCE || asked;
 /** 마감 확인 창을 준비하거나 보이는 중(두 번 눌러 창이 겹치지 않게) */
 let asked = false;
-async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown>, done: string): Promise<boolean> {
+export async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown>, done: string): Promise<boolean> {
   if (ONCE) return false;
   ONCE = true;
   UI.pend++; UI.pastDay = !!D.data && D.day < nowDay(); app.redraw();
@@ -245,7 +245,7 @@ async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown
 }
 const nameOf = (r: ERow) => curE(r).student_name || "새";
 /** 이 줄에 가는 중인 내 저장이 끝날 때까지 기다린다(삭제 · 등록으로 바꾸기 전). 기다리지 않으면 옛 판(ver)으로 보내 내가 방금 고친 것을 '다른 분이 바꿨다'고 하거나, 새 줄이 지운 뒤에 도로 들어간다 */
-async function mineDone(kind: "e" | "x", r: ERow | XRow): Promise<void> {
+export async function mineDone(kind: "e" | "x", r: ERow | XRow): Promise<void> {
   await mySaves(() => (flying.has(r) || sendingRow(kind, r.key) ? 1 : 0));
   if (r.clash) throw new ApiError("다른 분과 겹친 값을 먼저 고른 뒤 다시 해 주세요.", "clash", 409);
 }
@@ -284,47 +284,6 @@ export async function restoreExpense(app: App, o: ExpOut): Promise<void> {
   await once(app, () => api("dailyExpenseRestore", { id: o.id, ver: o.ver }), "되살렸습니다.");
 }
 
-/** 가등록 줄의 지금 판: 같은 날 표에서 방금 고친 저장이 끝나기를 기다린 뒤의 것(되돌리기도 — 그사이 내가 기록을 고쳤으면 판이 올라가 있다) */
-async function preVer(p: EntryOut): Promise<number> {
-  const r = D.rows.find((x) => x.id === p.id);
-  if (!r) return p.ver;
-  await mineDone("e", r);
-  return Math.max(r.ver, p.ver);
-}
-/** 가등록 → 지금 보는 날짜에 등록(신규) 줄. 끝나면 '되돌리기'(만든 등록 줄 삭제 → 다시 등록 대기) */
-export async function convertPre(app: App, p: EntryOut): Promise<void> {
-  const day = D.day;
-  let made: EntryOut | null = null;
-  const ok = await once(app, async () => {
-    const r = await api<{ row?: EntryOut; conflict?: boolean }>("dailyPreConvert", { id: p.id, ver: await preVer(p), day });
-    made = r.row ?? null;
-    return r;
-  }, "");
-  if (!ok || !made) return;
-  const m: EntryOut = made;
-  D.undo = { msg: `${p.student_name} 학생을 ${day} 등록(신규)으로 바꿨습니다. 수강료를 넣어 주세요.`, run: async () => {
-    if (ONCE) return;
-    D.undo = null;
-    const cur = D.rows.find((x) => x.id === m.id);
-    await once(app, async () => { if (cur) await mineDone("e", cur); return api("dailyEntryDelete", { id: m.id, ver: cur?.ver ?? m.ver }); }, "되돌렸습니다. 다시 등록 대기에 있습니다.");
-  } };
-  toast("등록으로 바꿨습니다.", "ok");
-  app.redraw();
-}
-/** 오지 않음(확인 창) → 등록 대기에서 빠짐. '되돌리기'로 다시 등록 대기 */
-export async function closePre(app: App, p: EntryOut): Promise<void> {
-  if (!(await ask("오지 않음", `${p.student_name} 학생을 ‘오지 않음’으로 둘까요? 등록 대기 목록에서 빠집니다(가등록 수는 그대로). 바로 아래 ‘되돌리기’로 되돌릴 수 있습니다.`, "오지 않음"))) return;
-  let after: EntryOut | null = null;
-  const ok = await once(app, async () => { const r = await api<{ row?: EntryOut; conflict?: boolean }>("dailyPreClose", { id: p.id, ver: await preVer(p) }); after = r.row ?? null; return r; }, "");
-  if (!ok || !after) return;
-  const a: EntryOut = after;
-  D.undo = { msg: `${p.student_name} 학생을 ‘오지 않음’으로 두었습니다.`, run: async () => {
-    if (ONCE) return;
-    D.undo = null;
-    await once(app, async () => api("dailyPreReopen", { id: a.id, ver: await preVer(a) }), "되돌렸습니다. 다시 등록 대기에 있습니다.");
-  } };
-  app.redraw();
-}
 /** 마감 풀기(관리자, 확인 창). after = 끝난 뒤 다시 받을 것(월별 보고) */
 export async function openMonth(app: App, after?: () => void): Promise<void> {
   const m = D.day.slice(0, 7);
