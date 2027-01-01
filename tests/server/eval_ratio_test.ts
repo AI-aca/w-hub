@@ -54,7 +54,7 @@ Deno.test("평가 · 성적표: 비율 오류 회는 추이 · 평균에서 빠�
   const one = run({ 1: good }, sheet), two = run({ 1: good, 2: bad }, sheet), only = run({ 2: bad }, sheet);
   deepStrictEqual(["a", "b"].map((s) => [of(two, s).final, of(two, s).rank, of(two, s).trend]), ["a", "b"].map((s) => [of(one, s).final, of(one, s).rank, of(one, s).trend]), "바른 회만으로 낸 값과 같음");
   deepStrictEqual([two.st.round[2], two.st.mockRecent], [undefined, one.st.mockRecent], "반 평균에도 안 듦");
-  deepStrictEqual([of(only, "a").comp[1].mock, of(only, "a").comp[1].off, of(only, "c").comp[1].mock], [null, ["mock"], 0], "비율 오류 회만 본 학생은 모의 몫을 뺌 · 안 본 학생은 전과 같이 0");
+  deepStrictEqual([of(only, "a").comp[1].mock, of(only, "a").comp[1].off, of(only, "c").comp[1].mock], [null, ["test", "mock"], 0], "비율 오류 회만 본 학생은 모의 몫을 뺌(본 테스트도 없어 그 몫도 뺌) · 안 본 학생은 전과 같이 0");
   const s1 = run({ 1: good }, { mock_mode: "subject" }), s2 = run({ 1: bad }, { mock_mode: "subject" });
   deepStrictEqual(["a", "b"].map((s) => of(s2, s).sub), ["a", "b"].map((s) => of(s1, s).sub), "과목마다 셈은 원점수로 하므로 비율과 상관없이 같음");
   const T = mockTable(of(two, "a"), 1, 2, subjects, (m) => m === 1 ? good : bad, () => "", [1, 2]);
