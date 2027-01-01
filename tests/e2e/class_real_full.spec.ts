@@ -1,5 +1,5 @@
 // 실전특강 평가 · 학생 리포트가 박아 둔 만점 · 폭 · 요일 대신 그 시험의 만점을 읽는지: 만점 200 · 240 · 수학만(120)인 시험에서 지원 판단의 폭과 풀이 글,
-//   수학만 있는 시험의 환산이 모의고사 종합성적과 같은 수, 실행 계획의 처음 글에 요일이 없음, 과목 구분 '기타'의 한 줄. 셈은 서버 시험(weekly_admit · eval_ratio)이 견준다. 자료는 모두 가상.
+//   수학만 있는 시험의 환산이 모의고사 종합성적과 같은 수, 실행 계획의 처음 글에 요일이 없음. 셈은 서버 시험(weekly_admit · eval_ratio)이 견준다. 자료는 모두 가상.
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
