@@ -397,7 +397,7 @@ Deno.test({ name: "homeroomRotate: 권한 · 값 검사 · 미리보기(쓰지 �
   }
   const before = await hrOf();
   const p = ok200(await W("hm", "homeroomRotate", b));
-  eq(await hrOf(), before, "미리보기는 쓰지 않음"); eq(p.need_ack, true, "쓰지 않은 답(화면 공용 notSaved)");
+  eq(await hrOf(), before, "미리보기는 쓰지 않음"); eq("need_ack" in p, false, "미리보기 답에는 need_ack 가 없음(다시 받으면 끊김 띠가 걷힘)");
   const want = [[3, "나"], [1, "가"], [2, "나"], [4, "가"], [7, "나"], [5, "가"], [6, "나"]];
   eq(p.rows.map((r: J) => [r.student_id, r.staff_id, r.order]), want.map(([i, t], k) => [H[`s${i}`], H[`t${t}`], k + 1]), "합계 → 2차 → 이름, 점수 빠진 학생은 맨 뒤 이름순, 선생님 차례대로 한 명씩");
   eq([p.changed, p.overwrite], [7, 1], "담1 은 이미 담임(다)이 있어 덮어씀");

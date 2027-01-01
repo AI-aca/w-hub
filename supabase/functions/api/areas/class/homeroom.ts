@@ -120,7 +120,8 @@ export default [
   /** 담임 돌려 맡기: exam_a · exam_b(모의고사 두 시험) · staff_ids(맡을 선생님, 창에서 정한 차례). apply=false → 미리보기만, true → 저장(바뀐 내역은 바뀐 학생만).
    *  학기를 고르면 나눠 준 학생 모두를 그 학기 줄로 적는다(이어받던 분과 같아도 — keep = 그런 학생 수).
    *  seen = 미리 보기에서 본 [학생, 지금 담임, 새 담임]: 그사이 달라졌으면(다른 분이 먼저 적용 · 점수가 바뀜) 쓰지 않고 { stale: true } 와 새 미리 보기를 준다.
-   *  need_ack = 쓰지 않은 답(미리보기 · stale): 화면 공용 셈(notSaved)이 저장됨으로 여겨 앞서 안 된 저장의 붉은 알림을 걷지 않게 */
+   *  need_ack = 적용을 눌렀는데 쓰지 않은 답(stale): 화면 공용 셈(notSaved)이 저장됨으로 여겨 앞서 안 된 저장의 붉은 알림을 걷지 않게.
+   *  미리보기 답에는 넣지 않는다(답을 잃었다가 다시 받아도 끊김 띠가 남는다) */
   defineAction({
     name: "homeroomRotate", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
@@ -148,7 +149,7 @@ export default [
       const res = { ok: true, a: p.a, b: p.b, rows: plan.map((x) => ({ ...x, before: cur.get(x.student_id) ?? null, ...(p.map.get(x.student_id) ?? {}) })),
         changed: diff.length, overwrite: diff.filter((x) => cur.get(x.student_id) != null).length,
         keep: plan.filter((x) => inh.has(x.student_id) && cur.get(x.student_id) === x.staff_id).length };
-      if (!apply) return { ...res, need_ack: true };
+      if (!apply) return res;
       if (Array.isArray(body.seen)) {
         const was = new Set(body.seen.map((x) => (Array.isArray(x) ? x.slice(0, 3).map((v) => v ?? "").join("|") : "")));
         if (was.size !== plan.length || plan.some((x) => !was.has(`${x.student_id}|${cur.get(x.student_id) ?? ""}|${x.staff_id}`))) return { ...res, stale: true, need_ack: true };
