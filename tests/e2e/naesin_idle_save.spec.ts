@@ -111,23 +111,28 @@ test("내신 비고: 머문 채 저장이 겹쳤다는 답을 기다리는 사�
   await expect(c).toHaveValue("내가 머문 채 친 글 더 침");
 });
 
-test("내신 점수: 1280 폭에서도 소수점 점수가 저장된 줄 · 새 줄에서 잘리지 않음", async ({ page }) => {
-  const id = await openRow(page);
-  await db`update assess.attempts set score = 88.5 where id = ${id}`;
+for (const W of ["A", "B"] as const) test(`내신 점수(작업공간 ${W}): 1280 폭에서도 85.5 와 100 이 저장된 줄 · 새 줄에서 잘리지 않음`, async ({ page }) => {
+  await start(page);
+  const [ws, c] = W === "A" ? [S.wsA, S.cA] : [S.wsB, S.cB], all = page.locator('.main tr[data-row] input[data-f="score"]');
+  await to(page, `#/${ws}/naesin/input?c=${c}&y=${naesinYear}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`);
+  await expect.poll(() => all.count(), "저장된 줄이 둘 이상인 시험").toBeGreaterThan(1);
+  const ids = await page.locator(".main tr[data-row]").evaluateAll((a) => a.map((e) => Number((e as HTMLElement).dataset.row)));
+  await db`update assess.attempts set score = case when id = ${ids[0]} then 85.5 else 100 end where id in (${ids[0]}, ${ids[1]})`;
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.reload(); await settle(page);
-  await expect(box(page, "score")).toHaveValue("88.5");
+  await expect(all.nth(0)).toHaveValue("85.5");
+  await expect(all.nth(1)).toHaveValue("100");
   await page.getByRole("button", { name: "+ 줄 추가" }).click();
   await page.getByRole("menuitem", { name: "1줄", exact: true }).click();
   const fresh = page.getByLabel("새 줄 점수").first();
-  await fresh.fill("88.5"); await fresh.blur();
-  for (const [c, at] of [[box(page, "score"), "저장된 줄"], [fresh, "새 줄"]] as const) {
-    await expect.poll(() => c.evaluate((e: HTMLInputElement) => { // 글자 폭 + 안쪽 여백이 칸 안에 드는지
+  await fresh.fill("85.5"); await fresh.blur();
+  for (const [box1, at] of [[all.nth(0), "저장된 85.5"], [all.nth(1), "저장된 100"], [fresh, "새 줄 85.5"]] as const) {
+    await expect.poll(() => box1.evaluate((e: HTMLInputElement) => { // 글자 폭 + 안쪽 여백이 칸 안에 드는지
       const st = getComputedStyle(e), g = document.createElement("canvas").getContext("2d")!;
       g.font = st.font;
       return e.clientWidth - g.measureText(e.value).width - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
     }), { message: `${at}: 점수 칸에 남는 폭` }).toBeGreaterThanOrEqual(0);
   }
   await expect.poll(() => page.locator(".main table th").evaluateAll((a) => a.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)), "잘린 머리 글자").toEqual([]);
-  await prPhoto(page, 0, "score-1280", 1280); await prPhoto(page, 0, "score");
+  await prPhoto(page, 0, `score-${W.toLowerCase()}-1280`, 1280); await prPhoto(page, 0, `score-${W.toLowerCase()}`);
 });
