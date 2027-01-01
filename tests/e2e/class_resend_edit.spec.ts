@@ -150,3 +150,38 @@ test("조치 기록: 답을 잃고 내용을 고쳐 다시 넣으면 한 줄", a
   expect(await fus()).toEqual(["학생 상담 가상 상담으로 바꿈"]);
   await shot(page, "조치_한_줄");
 });
+
+// 답을 잃은 추가를 그사이 누가 지웠으면 말없이 되살리지 않는다: 알리고 창은 그대로, 알림대로 한 번 더 누르면 들어감(2027-01-01)
+const GONE = "앞서 보낸 것은 이미 들어갔고, 그 뒤에 지워졌습니다. 그래도 넣으려면 [저장]을 한 번 더 누르세요.";
+async function goneThenAgain(page: Page, d: Locator, name: string, rows: () => Promise<number>, del: () => Promise<unknown>): Promise<void> {
+  const band = page.locator("#net .net-band"), save = d.getByRole("button", { name: "저장", exact: true });
+  await expect(band).toContainText("저장됐는지 알 수 없습니다", long); expect(await rows(), "서버에는 들어감").toBe(1);
+  await del(); expect(await rows(), "그사이 지움").toBe(0);
+  await save.click(); await expect(failShown(page).filter({ hasText: GONE }).first()).toBeVisible(long);
+  await expect(d, "창과 쓴 글은 그대로").toHaveCount(1); expect(await rows(), "되살아나지 않음").toBe(0); await expect(band, "앞 저장이 어떻게 됐는지 알았으므로 내림").toHaveCount(0, long);
+  for (const [w, h] of [[1280, 800], [1707, 897]]) { await page.setViewportSize({ width: w!, height: h! }); await shot(page, `지운뒤_${name}_${w}`); }
+  await save.click(); await expect(d).toHaveCount(0, long); expect(await rows(), "한 번 더 누르면 하나").toBe(1);
+}
+test("답을 잃은 추가를 그사이 지웠으면(업무 일정 · 주차 · 학기 · 조치 기록): 되살리지 않고 알림 · 한 번 더 누르면 하나", async ({ page, request }) => {
+  const find = async (list: string, k: string, v: string) => ((await term(request))[list] as J[]).filter((x) => x[k] === v);
+  await open(page, "calendar/2026-05");
+  await page.getByRole("button", { name: "+ 일정 추가", exact: true }).click(long); let d = dlg(page, "일정 추가"), s = await lose(page, "eventSave", 1);
+  await d.getByLabel("일정 날짜", { exact: true }).fill("2026-05-13"); await d.getByLabel("일정 제목", { exact: true }).fill("가상 지울 일정"); await lostSave(d, s, 1);
+  const ev = () => find("events", "title", "가상 지울 일정");
+  await goneThenAgain(page, d, "일정", async () => (await ev()).length, async () => call(request, "eventSave", { term_id: S.term, id: (await ev())[0]!.id, remove: true }));
+  await page.unroute(API); await page.goto(`/#/weiz/class/${S.term}/math`);
+  await page.getByRole("button", { name: "+ 주차 추가", exact: true }).click(long); d = dlg(page, "주차 추가"); s = await lose(page, "weekSave", 1);
+  await d.getByPlaceholder("비우면 ‘N주차’").fill("가상 지울 주"); await lostSave(d, s, 1);
+  const wk = () => find("weeks", "label", "가상 지울 주");
+  await goneThenAgain(page, d, "주차", async () => (await wk()).length, async () => call(request, "weekSave", { term_id: S.term, category: "수학", id: (await wk())[0]!.id, remove: true }));
+  await page.unroute(API); await page.goto(`/#/weiz/class/${S.term}/setup`);
+  await page.getByRole("button", { name: "+ 학기 추가", exact: true }).click(long); d = dlg(page, "학기 추가"); s = await lose(page, "classSetup", 1);
+  await d.getByLabel("이름", { exact: true }).fill("가상 지울 학기"); await lostSave(d, s, 1);
+  const tm = async () => ((await call(request, "classMeta")).terms as J[]).filter((x) => x.name === "가상 지울 학기");
+  await goneThenAgain(page, d, "학기", async () => (await tm()).length, async () => call(request, "classSetup", { kind: "term", course_id: S.course, id: (await tm())[0]!.id, remove: true }));
+  await page.unroute(API); await page.goto(`/#/weiz/class/${S.term}/care?f=all`);
+  await page.locator('table.fu tbody tr[data-kind="low5"]').first().getByRole("button", { name: "조치 기록 쓰기" }).click(long); d = dlg(page, /^조치 기록/); s = await lose(page, "followupSave", 1);
+  await d.getByLabel("날짜").fill("2026-03-26"); await d.locator(".fu-body").fill("가상 지울 기록"); await lostSave(d, s, 1);
+  const fu = async () => ((await call(request, "focusData", { term_id: S.term })).follows as J[]).filter((x) => x.body === "가상 지울 기록");
+  await goneThenAgain(page, d, "조치", async () => (await fu()).length, async () => call(request, "followupDelete", { id: (await fu())[0]!.id }));
+});

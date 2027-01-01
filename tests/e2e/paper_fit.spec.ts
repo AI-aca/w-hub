@@ -65,6 +65,7 @@ async function printKeeps(page: Page, base: number, n: number): Promise<void> {
   await expect(ask.or(ready).first()).toBeAttached();
   if (await ask.count()) await ask.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(ready).toBeAttached();
+  await expect(page.locator("body")).toHaveClass(/pr-paper/); // 종이는 한 프레임 먼저 붙는다 — 인쇄 모양을 입은 뒤(끝을 기다리는 중)에 끝을 알림
   await page.emulateMedia({ media: "print" });
   const got = await page.locator("#paper-print :is(.paper,.rp-page,.mrp)").evaluateAll((ps) => ps.map((p) => Math.round(p.getBoundingClientRect().width)));
   await page.emulateMedia({ media: "screen" });

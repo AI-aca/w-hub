@@ -177,7 +177,7 @@ Deno.test({ name: "고치기의 답만 잃은 뒤 다시: 내 앞 저장이면 �
     eq((await W(u, act, { ...v("30"), ...at, was: [v("25")] })).status, 409, `${name}: 보낸 적 없는 값이면 409`);
     for (const bad of [null, "x", [null], [[]], [{}], [{ ...v("20"), on_date: undefined, weekday: undefined }]]) eq((await W(u, act, { ...v("30"), ...at, was: bad })).status, 409, `${name}: 모양이 틀린 was`);
     ok200(await W(u, act, { ...v("20"), ...at, was: [v("20")] })); ok(/20/.test(await now()), `${name}: 그대로 다시`);
-    ok200(await W(u, act, { ...v("30"), ...at, was: [v("20")] })); ok(/30/.test(await now()), `${name}: 더 고쳐 다시`);
+    ok200(await W(u, act, { ...v("30"), ...at, was: [v("20"), v("20")] })); ok(/30/.test(await now()), `${name}: 더 고쳐 다시`);
     // 그 뒤 다른 값으로 바뀜(다른 창 · 다른 분)
     const ver = (await sql`select ver from ${sql({ incidentSave: "class.incidents", requestSave: "class.requests", sessionSave: "class.sessions", slotSave: "class.slots", eventSave: "calendar.events" }[act]!)} where id = ${a.id}`)[0].ver;
     ok200(await W(u2 || u, act, { ...v("40"), id: a.id, ver }));
