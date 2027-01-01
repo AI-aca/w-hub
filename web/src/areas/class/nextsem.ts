@@ -84,12 +84,13 @@ export function nextTerms(all: Term[], cur: Term): { list: Term[]; def: Term | u
   return { list, def: later.find((t) => t.course_id === cur.course_id) ?? later[0] };
 }
 
+/** key = '이번 학기:다음 학기'. 부를 학기도 key 에서 읽는다(답을 기다리는 동안 왼쪽에서 학기를 바꿔도 앞 학기 자리에 다른 학기 것이 들어가지 않게) */
 async function load(app: App, key: string, next: number): Promise<void> {
   const my = ++N.seq;
   if (N.key !== key) { N.data = null; N.edit.clear(); N.late = ""; SENT.clear(); }
   N.key = key; N.err = "";
   try {
-    const d = await api<Board>("classBoard", { term_id: S.termId, view: "next", next_term_id: next });
+    const d = await api<Board>("classBoard", { term_id: Number(key.split(":")[0]), view: "next", next_term_id: next });
     if (N.seq === my) N.data = d;
   } catch (e) { if (N.seq === my) N.err = errMsg(e); }
   if (N.seq === my) app.redraw();
@@ -134,15 +135,18 @@ function unplannedBox(L: Unplanned[], what: TemplateResult, todo: string, id: Un
 
 /** [새 학기에 넣기] 창: 무엇이 바뀌는지 → [적용]. 시작일 전이면 [적용]을 잠그고 까닭을 적는다 */
 async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
+  const from = S.termId, now2 = splitOn(); // 누른 때의 학기: 미리 보기가 뜨기 전에 학기를 바꿔도 미리 본 것과 [적용]이 같은 학기다(틀296)
   let p: Preview;
-  try { p = await api<Preview>("nextPreview", { term_id: S.termId, next_term_id: nt.id }); } catch (e) { toast(errMsg(e), "bad"); return; }
+  try { p = await api<Preview>("nextPreview", { term_id: from, next_term_id: nt.id }); } catch (e) { toast(errMsg(e), "bad"); return; }
   // 이름 차례는 여기서 정한다(가나다 → 학교 → 번호) — 서버가 준 차례는 DB 의 글자 정렬 설정을 따라 기계마다 다르다
   const byName = kidOrder<{ student_id: string; name: string }>({ by: "name", desc: false }, (x) => ({ id: x.student_id, name: x.name }));
   const show = (x: Preview) => { p = x; p.changes.sort(byName); p.unplanned?.sort(byName); };
   show(p);
-  const st = { busy: false, stale: false }, cn = (id: number | null) => className(id) || "미배정", now2 = splitOn(), new2 = splitOn(nt.course_id);
-  const curName = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "이번 학기";
-  const nextName = nt.course_id === S.meta?.terms.find((t) => t.id === S.termId)?.course_id ? nt.name : `${S.meta?.courses.find((c) => c.id === nt.course_id)?.name ?? ""} · ${nt.name}`;
+  const st = { busy: false, stale: false }, cn = (id: number | null) => className(id) || "미배정", new2 = splitOn(nt.course_id);
+  // 창 뒤의 배정 표를 새로 받는다. 그사이 다른 학기 표로 옮겼으면 그 표를(고치던 배정은 그대로 둠)
+  const again = (): Promise<void> => { const k = N.key || key; return load(app, k, Number(k.split(":")[1])); };
+  const curName = S.meta?.terms.find((t) => t.id === from)?.name ?? "이번 학기";
+  const nextName = nt.course_id === S.meta?.terms.find((t) => t.id === from)?.course_id ? nt.name : `${S.meta?.courses.find((c) => c.id === nt.course_id)?.name ?? ""} · ${nt.name}`;
   openDialog(`${nt.name} 반 적용`, (close, redraw) => {
     const s = p.summary, Q = p.changes.filter((c) => c.quit), L = p.changes.filter((c) => c.action !== "그대로" && !c.quit), of = (w: Unplanned["what"]) => (p.unplanned ?? []).filter((x) => x.what === w);
     return html`<div class="db">
@@ -161,14 +165,14 @@ async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
     <button class="btn pri" ?disabled=${!p.can_apply || !(of("drop").length || L.some((c) => c.action !== "건너뜀")) || st.busy} @click=${async () => {
       st.busy = true; redraw();
       try {
-        const r = await saveOnce(app, "roster", () => api<(Preview & { stale: true }) | { stale?: false; made: number; moved: number; paused: number; dropped?: number; quit?: number; records?: Follow }>("nextApply", { term_id: S.termId, next_term_id: nt.id, seen: p.print }));
+        const r = await saveOnce(app, "roster", () => api<(Preview & { stale: true }) | { stale?: false; made: number; moved: number; paused: number; dropped?: number; quit?: number; records?: Follow }>("nextApply", { term_id: from, next_term_id: nt.id, seen: p.print }));
         st.busy = false;
         if (r.stale) { // 쓰지 않음: 새 미리 보기를 보이고 다시 누르게 한다. 창 뒤의 배정 표도 새로 받는다
           show(r); st.stale = true; redraw(); document.getElementById("next-stale")?.scrollIntoView({ block: "nearest" });
-          void load(app, key, nt.id); return;
+          void again(); return;
         }
         toast(`적용했습니다(새로 등록 ${r.made}명 · 반 바꿈 ${r.moved}명 · 휴회 ${r.paused}명${r.dropped ? ` · 빠짐 ${r.dropped}명` : ""}).${r.quit ? ` 그만둔 학생 ${r.quit}명은 넣지 않았습니다.` : ""}${followText(r.records)}`, "ok");
-        S.rosterCourse = 0; close(); await load(app, key, nt.id);
+        S.rosterCourse = 0; close(); await again();
       } catch (e) { st.busy = false; toast(errMsg(e), "bad"); redraw(); }
     }}>${st.busy ? "적용 중…" : "적용"}</button></div>`;
   }, { size: "l", leave: savingLeave(() => st.busy), lock: () => st.busy });

@@ -3,7 +3,7 @@
 // 자료는 모두 가상(날짜는 돌리는 날에 맞춤). 사진은 SHOTS_DIR 아래 class_rank_next/(왼쪽 위에 번호).
 import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
@@ -377,10 +377,23 @@ test("2차 반 예정이 없는 학생은 2차에서 빠짐: 적용 창의 이�
   await pickOf("가상남음").selectOption({ label: "나2반" }, LOAD); await pickOf("가상옮김").selectOption({ label: "나1반" });
   await page.getByRole("button", { name: "임시 저장 (2명)" }).click();
   await expect(page.getByRole("button", { name: "임시 저장", exact: true })).toBeDisabled(LOAD);
+  // 미리 보기가 늦게 오는 동안 다른 학기로 옮겨도, 창과 [적용]은 누른 때의 학기 그대로(틀296)
+  let go = () => {};
+  const held = new Promise<void>((ok) => { go = ok; }), slow = async (r: Route) => { if ((r.request().postData() ?? "").includes('"action":"nextPreview"')) await held; await r.fallback(); };
+  await page.route(API, slow);
+  const asked = page.waitForRequest((r) => (r.postData() ?? "").includes('"action":"nextPreview"'));
   await page.getByRole("button", { name: "새 학기에 넣기" }).click();
+  await asked;
+  await page.goto(`/#/weiz/class/${S.t1}/roster/next/${t2}`);
+  await expect(page.locator(`table[aria-label="새 학기 반 나누기 명단"] tr[data-sid="${S.ids[0]}"]`)).toBeVisible(LOAD);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  go();
   await expect(dlg(page).locator("table tbody tr")).toHaveText([/가상남음\s*반 바꿈\s*나1반\s*나2반\s*2차 기록 있음/, /가상옮김\s*반 바꿈\s*나2반\s*나1반\s*-/], LOAD);
   await shot(page, 19, "다시_적용"); await shot(page, 19, "다시_적용", 1280);
+  const body = page.waitForRequest((r) => (r.postData() ?? "").includes('"action":"nextApply"')).then((r) => JSON.parse(r.postData()!) as J);
   await dlg(page).getByRole("button", { name: "적용", exact: true }).click();
+  expect([(await body).term_id, (await body).next_term_id]).toEqual([t1, t2]);
+  await page.unroute(API, slow);
   await expect(page.locator("#toasts")).toContainText("반 바꿈 2명", LOAD);
   await page.goto(`/#/weiz/class/${t1}/dash/${a1}`);
   for (const n of ["가상남음", "가상옮김"]) await expect(main.locator(`[data-sid="${K[n]}"]`).first(), `1차에는 ${n} 그대로 나1반`).toBeVisible(LOAD);
