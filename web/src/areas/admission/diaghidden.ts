@@ -1,6 +1,6 @@
 // 입시 › 생기부 설정 › 숨긴 학생(항목 116 전수 대조 71·25·92 — 옛 생기부분석 설정의 숨긴 학생 표와 [복구], 문서 52 202줄).
 //   생기부 목록에서만 숨긴 등록 줄(0030 admission.profiles.diag_hidden_at — 서버 diaghide.ts)을 보이고 [다시 보이기]로 되돌린다.
-//   숨긴 줄은 생기부 목록·일괄 올리기·일괄 진단 대상·홈 '진단 전'에서만 빠진다. 자소서·면접·지원·합격 목록과 학생 링크는 그대로다.
+//   숨긴 줄은 생기부 목록·일괄 올리기·일괄 진단 대상·홈 '진단할 학생'에서만 빠진다. 자소서·면접·지원·합격 목록과 학생 링크는 그대로다.
 //   요청 번호(seq): 작업공간을 바꾸거나 다시 부르면 늦게 온 앞 응답은 버린다. 다시 보이기가 409(그새 다른 선생님이 입시 칸을 고침)면 표를 다시 읽고 알린다.
 //   숨기기·다시 보이기는 학생 단위(PR #195 검수 1): 두 학년도에 관리 중인 학생은 그 줄 모두를 한 번에(서버가 한 트랜잭션, 하나라도 409 면 모두 되돌림).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -77,7 +77,7 @@ export function hideBtn(app: App, sid: string): TemplateResult | undefined {
 }
 async function toggle(app: App, sid: string, act: Reg[], hide: boolean): Promise<void> {
   const who = D.data?.student ? label(D.data.student) : "이 학생";
-  if (hide && !await ask("생기부 목록에서 숨기기", `${who} 학생을 생기부 목록·일괄 올리기·일괄 진단·홈 '진단 전'에서만 뺍니다. 자소서·면접·지원·합격과 학생 링크, 진단 기록은 그대로입니다. 생기부 설정 › 숨긴 학생에서 다시 보이게 할 수 있습니다.`, "숨기기")) return;
+  if (hide && !await ask("생기부 목록에서 숨기기", `${who} 학생을 생기부 목록·일괄 올리기·일괄 진단·홈 '진단할 학생'에서만 뺍니다. 자소서·면접·지원·합격과 학생 링크, 진단 기록은 그대로입니다. 생기부 설정 › 숨긴 학생에서 다시 보이게 할 수 있습니다.`, "숨기기")) return;
   const send = hide ? act : act.filter((r) => r.diag_hidden);
   HB.busy = true; app.redraw();
   try {
