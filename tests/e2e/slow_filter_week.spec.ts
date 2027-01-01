@@ -231,14 +231,14 @@ test("7 내 수업만으로 거른 채: 수를 눌러 들어가 치고 답을 �
   await enter(page, `fill/${S.A}/${S.alg}/all`, TEACHER);
   await pick(page, "누구 수업", "mine");
   const t = page.getByRole("table", { name: "주간 기록 안 쓴 곳" }), link = (n: number) => t.getByRole("link", { name: `3주차 가상나반 가상대수 ${n}/3명 입력`, exact: true });
-  await expect(t.locator("thead th"), "주 + 내 수업 둘").toHaveCount(3, LOAD);
+  await expect(t.locator("thead th"), "주 · 시작 날짜 · 때 + 내 수업 둘").toHaveCount(5, LOAD);
   await link(0).click(); await expect(cell(page, B[0], "테스트")).toBeVisible(LOAD);
   const h = await holdAnswers(page, ["recordSave"]);
   await type(page, B[0], "테스트", "5"); await type(page, B[2], "테스트", "6"); await h.wait(2);
   await hash(page, `fill/${S.B}/${S.alg}/mine`);
   await h.free();
   await expect.soft(link(2), "답이 온 뒤 수(새로 고치지 않아도)").toBeVisible(LOAD);
-  await expect.soft(page.getByLabel("누구 수업", { exact: true })).toHaveValue("mine"); await expect.soft(t.locator("thead th")).toHaveCount(3);
+  await expect.soft(page.getByLabel("누구 수업", { exact: true })).toHaveValue("mine"); await expect.soft(t.locator("thead th")).toHaveCount(5);
   expect.soft(await vals(3, B, "test", { cls: S.B, sub: S.alg })).toEqual([5, null, 6]);
   await quiet(page, "부딪힘 글 없음"); await shot(page, "7_내수업만");
 });
