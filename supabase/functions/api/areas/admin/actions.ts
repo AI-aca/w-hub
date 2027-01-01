@@ -1,6 +1,5 @@
 // 관리(원장 전용): 계정·영역 권한·센터·학교·강사·기록
 import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
-import type { Tx } from "../../lib/db.ts";
 import { actionName, actionNames, AI_CALL, areaDetail, areaNamed, log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { schoolCenter, usableCenter } from "../../lib/centers.ts";
