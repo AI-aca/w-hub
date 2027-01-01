@@ -9,6 +9,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { card } from "../../shared/ui/card";
 import { askCell } from "../../shared/ui/conflict";
+import { saidAs } from "../../shared/ui/net_lost";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { accessOf, type App } from "../../shell/app";
 import { inTurn } from "./in_turn";
@@ -100,14 +101,14 @@ async function sendNote(app: App, name: string, note: string, k: string, at: At)
     if (C.draft[k] !== undefined || WAIT.get(k)! > 1) C.base[k] = r.note; else delete C.base[k];
     toast("단원 설명을 저장했습니다.", "ok");
     return true;
-  } catch (e) { C.draft[k] ??= note; C.sent[k] = note.trim(); C.failed[k] = errMsg(e); toast(`${name} 설명을 저장하지 못했습니다. 쓴 글은 칸에 남겨 두었습니다. [다시 저장]을 눌러 주세요.`, "bad"); return false; }
+  } catch (e) { C.draft[k] ??= note; C.sent[k] = note.trim(); C.failed[k] = errMsg(e); toast(saidAs(`${name} 설명을 저장하지 못했습니다. 쓴 글은 칸에 남겨 두었습니다. [다시 저장]을 눌러 주세요.`, { why: errMsg(e), of: ["subject", "level", "name"] }), "bad"); return false; }
 }
 
 /** 그사이 다른 분이 바꿈: 그 표가 보이면 두 글을 보여 고르게 하고, 떠났으면 쓴 글을 남기고 알린다(돌아와 [다시 저장]을 누르면 고르는 창) */
 async function clash(app: App, name: string, theirs: string, k: string, at: At): Promise<void> {
   if (C.key !== at.key || !document.querySelector("table[aria-label='단원 설명']")) {
     C.failed[k] = "다른 분이 먼저 바꿨습니다";
-    toast(`${name} 설명은 다른 분이 먼저 바꿔서 저장하지 않았습니다. 쓴 글은 칸에 남겨 두었습니다. 내신 설정에서 [다시 저장]을 눌러 주세요.`, "bad");
+    toast(saidAs(`${name} 설명은 다른 분이 먼저 바꿔서 저장하지 않았습니다. 쓴 글은 칸에 남겨 두었습니다. 내신 설정에서 [다시 저장]을 눌러 주세요.`, { of: ["subject", "level", "name"] }), "bad");
     return;
   }
   ASK.add(k);
