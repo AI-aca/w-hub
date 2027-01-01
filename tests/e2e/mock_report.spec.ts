@@ -364,12 +364,12 @@ test("종합성적 › 두 시험 합산 · 비교: 1차 + 2차 합계 석차 ·
     await expect(cells.nth(7)).toHaveText(f1(r.a));
     await expect(cells.nth(10)).toHaveText(f1(r.b));
     await expect(cells.nth(11)).toHaveText(f1(r.sum));
-    await expect(cells.nth(12)).toHaveText(upDown(r.diff));
+    await expect(cells.nth(12)).toHaveText(r.diff == null ? "-" : upDown(r.diff)); // 두 시험의 환산 만점이 다르면 '-'
     await expect(cells.nth(13)).toHaveText(cutGap(r.avg - k.cuts[0].tot));
   }
   await expect(page.locator(".kpis")).toContainText(`${k.N}명`);
-  await expect(page.locator(".kpis .kpi").filter({ hasText: "오른 학생" })).toContainText(`${k.up}명`);
-  await expect(page.locator(".kpis .kpi").filter({ hasText: "내린 학생" })).toContainText(`${k.down}명`);
+  await expect(page.locator(".kpis .kpi").filter({ hasText: "오른 학생" })).toContainText(k.even ? `${k.up}명` : "-");
+  await expect(page.locator(".kpis .kpi").filter({ hasText: "내린 학생" })).toContainText(k.even ? `${k.down}명` : "-");
   await expect(page.locator(".content")).toContainText(`1차만 ${k.onlyA}명`);
   await expect(tb).not.toContainText("옛응시"); // 보존용 기록(명부 학생 아님)은 잇지 못해 빠짐
   await shot(page, "56a_모의_시험둘합계");
