@@ -70,16 +70,19 @@ const KEYS = sendKeys();
 export function editEvent(app: App, e: Ev | null, date = ""): void {
   const f = { on_date: e?.on_date ?? date, title: e?.title ?? "", note: e?.note ?? "", important: e?.important ?? false };
   const sv = busyFlag(), keys = lostKeys(KEYS), L = longCells("event", { title: ["일정 제목은", 60], note: ["일정 메모는", 300] });
+  let tried = false; // 날짜나 제목을 비운 채 [저장]을 눌렀음
+  const need = () => (!f.on_date ? "날짜를 넣으세요." : !f.title.trim() ? "제목을 넣으세요." : "");
   openDialog(e ? "일정 고치기" : "일정 추가", (close, redraw) => html`<div class="db"><div class="form">
-    <label class="fld"><span>날짜</span><input type="date" aria-label="일정 날짜" .value=${live(f.on_date)} @input=${(ev: Event) => { f.on_date = (ev.target as HTMLInputElement).value; }}></label>
-    <label class="fld"><span>제목</span><input aria-invalid=${L.bad("title")} aria-label="일정 제목" placeholder="예: 자소서특강 · 캠프 · 휴원" .value=${live(f.title)} @input=${(ev: Event) => { f.title = (ev.target as HTMLInputElement).value; L.input("title", f.title, redraw); }}>${L.why("title")}</label>
+    <label class="fld"><span>날짜</span><input type="date" aria-label="일정 날짜" .value=${live(f.on_date)} @input=${(ev: Event) => { f.on_date = (ev.target as HTMLInputElement).value; if (tried) redraw(); }}></label>
+    <label class="fld"><span>제목</span><input aria-invalid=${L.bad("title")} aria-label="일정 제목" placeholder="예: 자소서특강 · 캠프 · 휴원" .value=${live(f.title)} @input=${(ev: Event) => { f.title = (ev.target as HTMLInputElement).value; L.input("title", f.title, redraw); if (tried) redraw(); }}>${L.why("title")}</label>
     <label class="fld full"><span>메모</span><input aria-invalid=${L.bad("note")} aria-label="일정 메모" .value=${live(f.note)} @input=${(ev: Event) => { f.note = (ev.target as HTMLInputElement).value; L.input("note", f.note, redraw); }}>${L.why("note")}</label>
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${live(f.important)} @change=${(ev: Event) => { f.important = (ev.target as HTMLInputElement).checked; }}>달력에 ‘중요’ 딱지 붙이기</label>
+    ${tried && need() ? html`<p class="note bad full" role="alert" style="margin:0">${need()}</p>` : nothing}
   </div><p class="note">달력의 그날 칸에 제목이 붙고, 학부모 안내장 일정 표에도 제목이 나갑니다(메모는 나가지 않습니다). 휴강은 시간표 › 날짜별 수업의 [+ 휴강 추가]로 넣습니다.</p></div><div class="df">
     ${e ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("일정 삭제", `${dlabel(e.on_date)} ‘${e.title}’ 일정을 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => termCall(app, "eventSave", { id: e.id, remove: true }, "삭제했습니다.", undefined, sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
-      if (!f.on_date || !f.title.trim()) { redraw(); return; }
+      if (need()) { tried = true; redraw(); return; }
       if (L.stop()) return;
       const b = { id: e?.id, ver: e?.ver, ...f, title: f.title.trim(), status: e?.status ?? "todo" };
       if (await sv.run(redraw, (sent) => termCall(app, "eventSave", e ? b : { ...b, ...keys.of(b) }, "저장했습니다.", undefined, sent, (er) => { if (!e) keys.lost(b, refused(er)); return false; }))) { if (!e) keys.done(b); close(); }
