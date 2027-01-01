@@ -8,6 +8,7 @@ import { gradeOf } from "../../shared/core/grade";
 import { type LostKeys, lostKeys, sendKeys } from "../../shared/core/resend";
 import { namedAs, shownName } from "../../shared/core/same_name";
 import { admYearAway, admYearOf, admYearSel } from "../../shared/ui/admyear";
+import { failHere } from "../../shared/ui/net";
 import { refused } from "../../shared/ui/save_state";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { can, centersOf, type App } from "../../shell/app";
@@ -57,7 +58,7 @@ export function pickForm(app: App, P: PickState, r: StudentRegOpt, redraw: () =>
         ${admYearSel({ value: P.year, style: "width:auto", onChange: (v) => { P.year = v; P.yearSet = true; redraw(); } })}</label>
     </div>
     ${P.rows === null ? html`<div class="loading" role="status">불러오는 중…</div>`
-      : P.err.trim() ? html`<div class="callout al-in" role="alert">${P.err}</div>`
+      : P.err.trim() ? failHere(P.err, () => { P.rows = null; P.err = ""; redraw(); })
       : !hits.length ? html`<div class="empty">${q ? "찾는 학생이 없습니다. 새 학생이면 [한 명] 탭에서 등록하세요." : "학생 명단이 비어 있습니다."}</div>`
       : html`<div role="radiogroup" aria-label="넣을 학생" style="display:flex;flex-direction:column;gap:2px;max-height:300px;overflow:auto">
           ${hits.slice(0, SHOW).map((s) => html`<label style="display:flex;gap:8px;align-items:center;padding:4px 2px">

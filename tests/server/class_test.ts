@@ -83,6 +83,7 @@ Deno.test({ name: "수업: 시간표 요약 → 주차 일괄 생성 → 상세 
   d = (await W(ed, "slotSave", { term_id: ids.term, weekday: 0, start_t: "15:00", end_t: "18:00", cells })).json;
   eq(d.slots.map((s: J) => s.weekday), [6, 0], "토 다음 일");
   eq((await W(ed, "slotSave", { term_id: ids.term, weekday: 6, start_t: "25:00", cells })).status, 400, "시간 형식");
+  for (const v of [{}, { start_t: "10:00" }, { end_t: "12:00" }]) eq([(await W(ed, "slotSave", { term_id: ids.term, weekday: 5, cells, ...v })).status, (await sql`select count(*)::int as n from class.slots where term_id = ${ids.term} and weekday = 5`)[0].n], [400, 0], "시각을 비운 시간대는 넣지 않음");
   // 끝 시각이 시작보다 이르거나 같으면 막음(시간대 · 회차 · 이미 뒤바뀐 시간대에서 회차 만들기). 휴강은 시각을 보지 않음
   for (const end_t of ["18:00", "19:00"]) {
     const x = await W(ed, "slotSave", { term_id: ids.term, weekday: 5, start_t: "19:00", end_t, cells });

@@ -47,6 +47,8 @@ async function incidentOf(tx: Tx, ws: string, id: unknown) {
   if (!r) fail("없는 기록입니다.", 404, "not_found");
   return r;
 }
+/** 확인한 뒤 쓴 사람이 글이나 중요도를 고치면 확인을 푼다(총괄 결정 2027-01-01) — 부원장이 읽지 않은 글이 '확인함'으로 남지 않게 */
+const unchecks = (r: Record<string, unknown>, text: string, level: string): boolean => !!r.checked_at && (r.body !== text || r.level !== level);
 async function requestOf(tx: Tx, ws: string, id: unknown) {
   const n = numIn(id, "요청 번호");
   const [r] = await tx`select q.*, q.course_id::int as course_id from class.requests q join class.courses c on c.id = q.course_id where q.id = ${n} and c.workspace_id = ${ws} for update of q`;
@@ -95,8 +97,8 @@ export default [
         // 적힌 반과 학생을 그대로 두고 글만 고치면 지금 반을 보지 않는다 — 그 뒤 반을 옮기거나 그만둔 학생의 옛 글을 못 고치던 것
         if (sid !== r.student_id || ref.class_id !== (r.class_id == null ? null : Number(r.class_id))) await studentIn(tx, r.course_id, sid, ref.class_id);
         const [x] = await tx`update class.incidents set on_date = ${on}, kind = ${kind}, level = ${level}, class_id = ${ref.class_id}, student_id = ${sid}, body = ${text},
-                               ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${r.id} returning ver`;
-        await log(tx, me.email, "특이사항 고침", { id: r.id }, ws, "class");
+                               ver = ver + 1, updated_at = now(), updated_by = ${me.email}${unchecks(r, text, level) ? tx`, checked_at = null, checked_by = null` : tx``} where id = ${r.id} returning ver`;
+        await log(tx, me.email, "특이사항 고침", { id: r.id, ...(unchecks(r, text, level) ? { uncheck: true } : {}) }, ws, "class");
         return { ok: true, id: Number(r.id), ver: x.ver };
       }
       const cid = await courseOf(tx, ws, body.course_id);
