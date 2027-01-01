@@ -6,7 +6,7 @@ import { resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 import { testDb } from "./test_db";
 
-const PR = 0, WS = "yonsei", Y = 2028, LOAD = { timeout: 20_000 }, db = testDb({ max: 1 }), HASH = `/#/${WS}/interview/assign?y=${Y}`;
+const PR = 1002, WS = "yonsei", Y = 2028, LOAD = { timeout: 20_000 }, db = testDb({ max: 1 }), HASH = `/#/${WS}/interview/assign?y=${Y}`;
 test.use({ viewport: { width: 1707, height: 897 } });
 test.describe.configure({ timeout: 90_000 });
 test.afterAll(() => db.end());
