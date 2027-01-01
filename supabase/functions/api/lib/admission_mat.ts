@@ -5,7 +5,8 @@ import { log } from "./audit.ts";
 import { AREA } from "./admission_scope.ts";
 import type { MatKind } from "./admission_sci.ts";
 
-export const MAT_BUCKET = { id: "materials", maxBytes: 18 * 1024 * 1024, mime: ["application/pdf"] };
+/** 20MB = 옛 과학고 사이트의 올리기 한도(script.js 2465줄)와 같게 */
+export const MAT_BUCKET = { id: "materials", maxBytes: 20 * 1024 * 1024, mime: ["application/pdf"] };
 /** 저장소 위치: '<종류>/<시각>_<난수12>.pdf' (서버가 만든 모양만 받음) */
 export const MAT_PATH_RE = /^(guide|exam)\/\d{10,16}_[0-9a-f]{12}\.pdf$/;
 export const matPath = (kind: MatKind): string =>
