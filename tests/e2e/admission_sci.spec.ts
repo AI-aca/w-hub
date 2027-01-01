@@ -183,7 +183,7 @@ test("지원 결과(입력): 원본 칸 · 학교 구분(영재학교·과학고
   await a.getByRole("button", { name: "가상과갑 링크 복사" }).click();
   await expect(page.locator(".toast").last()).toContainText("학생 링크를 복사했습니다.");
   // 6-A: 링크가 열리는 마지막 날(서버 expires_at)을 공용 날짜 형식으로 알림
-  await expect(page.locator(".toast").last()).toContainText(/이 링크는 \d{4}-\d{2}-\d{2} \([월화수목금토일]\)까지 열립니다\./);
+  await expect(page.locator(".toast").last()).toContainText(/이 링크는 \d{4}-02-2[89] \([월화수목금토일]\)까지 열립니다\./);
   await a.getByRole("button", { name: "가상과갑 문자에 붙일 글 복사" }).click();
   await expect(page.locator(".toast").last()).toContainText("문자 글과 링크를 복사했습니다.");
   const [link, sms] = await copied(page);

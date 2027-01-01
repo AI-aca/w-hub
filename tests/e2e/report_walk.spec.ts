@@ -42,7 +42,7 @@ function hand(k: number) {
   const upto = 3 * k, R = Array.from({ length: upto }, (_, j) => j + 1); // 회 번호(1부터)
   const took = (sc: Sc[], m: number) => sc[m - 1];
   const rAvg = (m: number, f: (x: [number, number]) => number) => mean(STU.map(([, sc]) => took(sc, m)).filter((x): x is [number, number] => !!x).map(f));
-  const finalOf = (sc: Sc[]) => { const c = sc.slice(0, upto).filter((x): x is [number, number] => !!x).map(comp); const mk = c.length ? mean(c)! / 2 : 0; return 20 + 0.35 * mk; };
+  const finalOf = (sc: Sc[]) => { const c = sc.slice(0, upto).filter((x): x is [number, number] => !!x).map(comp); const mk = c.length ? mean(c)! / 2 : 0; return (20 + 9 + 0.35 * mk) / 0.75; }; // 기록 없음: 출결 · 교재 · 태도 20 + 넣지 않은 과제 B 60 × 0.15, 한 번도 안 본 테스트 25% 는 뺌
   const finals = STU.map(([, sc]) => finalOf(sc));
   return Object.fromEntries(STU.map(([nm, sc], i) => {
     const mine = R.filter((m) => took(sc, m));

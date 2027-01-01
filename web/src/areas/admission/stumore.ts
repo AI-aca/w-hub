@@ -14,7 +14,8 @@ const schoolOf = (m: Mat) => m.school_name || (M.fo ? "" : matSchoolOf(m.file_na
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
 
 async function load(kind: MatKind): Promise<void> {
-  try { M.rows = (await sapi<{ rows: Mat[] }>("stuMatList", { kind })).rows; M.err = ""; } catch (e) { M.err = errMsg(e); M.again = retryable(e); }
+  // 답이 오기 전에 다른 종류(입학요강 ↔ 기출문제)를 눌렀으면 늦게 온 답은 버린다 — 앞 종류의 목록이 지금 자리에 보이지 않게
+  try { const { rows } = await sapi<{ rows: Mat[] }>("stuMatList", { kind }); if (M.kind !== kind) return; M.rows = rows; M.err = ""; } catch (e) { if (M.kind !== kind) return; M.err = errMsg(e); M.again = retryable(e); }
   redraw();
 }
 async function view(m: Mat): Promise<void> {
@@ -31,7 +32,7 @@ export function matPage(kind: MatKind, fo = false): TemplateResult {
     <div class="card" aria-label=${`${MAT_KIND_KO[kind]} 목록`}><div class="cb">
       <div class="ps-row">
         <select class="sel" aria-label="연도" .value=${M.year} @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; redraw(); }}>
-          <option value="">전체 연도</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
+          <option value="">모든 연도</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
         <select class="sel" aria-label="학교" .value=${M.school} @change=${(e: Event) => { M.school = (e.target as HTMLSelectElement).value; redraw(); }}>
           <option value="">전체 학교</option>${(fo ? [...new Set([...all.map(schoolOf).filter((s) => s !== "기타"), "기타"])]
             : [...new Set([...MAT_SCHOOLS, ...all.map(schoolOf).filter((s) => s !== "기타"), "기타"])]).map((s) => html`<option value=${s}>${s}</option>`)}</select>
@@ -52,7 +53,7 @@ export function helpPage(fo = false): TemplateResult {
     <div class="card stu-guide"><div class="cb">
       <h3>1. 자소서 작성 및 관리</h3><ul>
         ${li("맞춤형 문항 배정:", "본인이 지원하는 학교에 맞춰 문항과 글자 수가 자동으로 설정됩니다.")}
-        ${li("빠진 것 점검:", "쓰는 창 오른쪽 [빠진 것 점검]를 확인하여 감점 요인(금지어 등)이나 핵심 요점 누락을 방지하세요.")}
+        ${li("빠진 것 점검:", "쓰는 창 오른쪽 [빠진 것 점검]을 확인하여 감점 요인(금지어 등)이나 핵심 요점 누락을 방지하세요.")}
         ${li("학생 메모 활용:", "쓰는 창 오른쪽 위 [학생 메모]에 브레인스토밍이나 참고할 내용을 자유롭게 메모할 수 있습니다([메모 저장]).")}
         ${li("글자 수 체크:", html`쓰는 칸 아래의 글자 수는 <b>지원학교 기준(띄어쓰기 포함/제외)</b>에 맞춰 실시간으로 자동 계산됩니다.`)}
         ${li("수시 저장:", html`작성 중에는 반드시 <b>[저장]</b> 단추를 눌러 내용을 안전하게 보관하세요.`)}

@@ -8,6 +8,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { diagStarted, REC_ACT } from "../../shared/core/rec_words";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
+import { stuSlot } from "../../shell/stuslot";
 import { ask, errMsg, every, inBackground, leavingPage, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -167,8 +168,8 @@ export function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void
       app.redraw();
     } catch (e) {
       toast(errMsg(e), "bad");
-      // 그사이 다른 선생님이 진단한 경우: 목록을 새로 읽어 [다시 진단]으로 바뀌게
-      if (e instanceof ApiError && e.code === "already_diagnosed" && D.id) { await loadStudent(app, D.id); app.redraw(); }
+      // 그사이 다른 선생님이 진단했거나 이미 읽은 파일: 목록을 새로 읽어 [다시 진단] · [진단]으로 바뀌게
+      if (e instanceof ApiError && (e.code === "already_diagnosed" || e.code === "already_text") && D.id) { await loadStudent(app, D.id); app.redraw(); }
     }
   });
 }
@@ -246,6 +247,7 @@ export function watchJob(app: App, id: string): void {
       D.jobStop = null;
       if (j.status === "done") toast(j.message, j.result?.owner_ask ? "bad" : "ok"); else toast(j.error || j.message, "bad");
       await loadStudent(app, sid);
+      stuSlot.changed?.(sid); // 서버에서 끝난 일이라 저장 수로는 모른다: 탭 이름 아래 '진단 전' → '진단 월.일'
       const did = Number(j.result?.diagnosis_id ?? 0);
       // 작업공간 B 의 AI 자동 채점 결과는 [생기부 채점] 화면이 새로 읽는다(foreign_basis.ts) — 400점 진단 요약은 없음
       if (did && j.kind !== "record_fo") await loadDiag(app, did);

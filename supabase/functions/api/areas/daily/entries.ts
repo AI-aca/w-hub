@@ -202,15 +202,20 @@ export default [
     },
   }),
 
-  /** 줄 지우기(표시만): { id, ver } → { ok, row } · 그사이 바뀜 { ok, conflict: true, row } */
+  /** 줄 지우기(표시만): { id, ver } → { ok, row } · 그사이 바뀜 { ok, conflict: true, row }
+   *  아직 답을 못 받은 새 줄은 번호를 모르므로 { client_key }(넣을 때 보낸 열쇠) → 들어와 있으면 그 줄을, 없으면 지울 것이 없음 { ok, same: true, row: null } */
   defineAction({
     name: "dailyEntryDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me }) => {
-      const id = numIn(body.id, "줄 번호");
+      const ck = body.id == null ? clientKeyIn(body.client_key) : null;
+      const had = ck ? (await keyedRows(tx, "entries", ws, ck, [ck]))[0] : undefined;
+      if (ck && had == null) return { ok: true, same: true, row: null };
+      const id = had ?? numIn(body.id, "줄 번호");
       const day = await dayOfEntry(tx, ws, id);
       await openFor(tx, ws, day);
       const r = await entryLock(tx, ws, id);
-      if (r.day !== day || Number(body.ver) !== r.ver) return { ok: true, conflict: true, row: await entryOne(tx, ws, id) };
+      if (had != null && r.deleted) return { ok: true, row: await entryOne(tx, ws, id), same: true };
+      if (r.day !== day || (had == null ? Number(body.ver) : 1) !== r.ver) return { ok: true, conflict: true, row: await entryOne(tx, ws, id) }; // 열쇠로 지울 때는 처음 넣은 판(1) 그대로일 때만 — 그사이 다른 분이 고쳤으면 묻게
       if (r.deleted) return { ok: true, row: await entryOne(tx, ws, id), same: true };
       if (chainKey(valsOf(r))) await chainOpen(tx, ws, day);
       if (r.kind === "pre") {

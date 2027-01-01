@@ -13,9 +13,11 @@ import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
 import { after, errMsg, holdToasts, leavingPage, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
 import { initNet, quietly, savesLive } from "./shared/ui/net";
+import { shownAt, wouldLose } from "./shared/ui/leave_wait";
 import { watchStickHeads } from "./shared/ui/stickhead";
 import { watchGridFit } from "./shared/ui/fit";
 import { watchNumbers } from "./shared/ui/numguard";
+import { watchDates } from "./shared/ui/dateguard";
 import { watchLengths } from "./shared/ui/lenguard";
 import { watchMiniTip } from "./shell/minitip";
 import type { App } from "./shell/app";
@@ -25,7 +27,7 @@ import { stuSlot, visibleStudents } from "./shell/stuslot";
 import { studentSheet } from "./shell/studentreg";
 import { renderGate } from "./shell/gate";
 import { type LoginResp, stopPendingWatch, watchPending } from "./shell/pendwatch";
-import { stopNoareaWatch, tellAccessChange, watchAccess, watchNoarea, wouldLose } from "./shell/permwatch";
+import { stopNoareaWatch, tellAccessChange, watchAccess, watchNoarea } from "./shell/permwatch";
 import { layout, visibleMenus, watchMore } from "./shell/layout";
 import { MENUS } from "./shared/core/menu";
 import { menuDenied } from "./shell/denied";
@@ -101,7 +103,7 @@ const MAX_REDRAWS = 10;
 function draw(): void {
   if (drawing) { drawAgain = true; return; }
   drawing = true;
-  try { drawNow(); } finally { drawing = false; }
+  try { drawNow(); } finally { drawing = false; shownAt(); }
   if (!drawAgain) { redraws = 0; return; }
   drawAgain = false;
   if (++redraws > MAX_REDRAWS) {
@@ -109,12 +111,6 @@ function draw(): void {
     throw new Error(`화면이 그리는 중에 다시 그리기를 ${MAX_REDRAWS}번 넘게 이어서 불렀습니다(그리는 코드 안에서 redraw 를 부르는 곳을 고쳐야 함).`);
   }
   queueMicrotask(draw);
-}
-/** 다른 화면을 그리기 바로 앞: 본문에서 쓰던 글 칸을 떠나게 해, 그 저장이 앞 화면의 것(과정 · 학기 · 시험)으로 나가게 한다(틀110).
- *  뒤로 가기는 칸을 떠나지 않은 채 옮긴다 — 두면 칸이 지워지면서 저장이 불리는데 그때는 화면 값이 이미 새 과정이다 */
-function leaveCell(): void {
-  const el = document.activeElement;
-  if (el instanceof HTMLElement && el.closest("main") && el.matches("textarea, input:not([type=checkbox], [type=radio])")) el.blur();
 }
 function drawNow(): void {
   if (!app) return;
@@ -149,7 +145,6 @@ function drawNow(): void {
   // 다른 화면으로 가면 쪽 굴림을 맨 위로: 좁은 화면은 main 전체가 굴러가고 main 은 화면을 바꿔도 그대로 남는다(항목 117 총괄 051252 고침 7). 조건(주소 뒤 값)만 바뀌면 그대로
   const moved = r.ws !== app.ws || r.menu !== app.route.menu || r.parts.join("/") !== app.route.parts.join("/");
   if (moved) countMove([r.ws, ...(one ? ["학생", r.parts[0]] : [r.menu, ...r.parts])].join("/")); // 받아 둔 목록을 다시 볼 때 낡았는지(shell/fresh.ts)
-  if (moved) leaveCell();
   app.ws = r.ws; app.route = r; setCurrentWs(r.ws);
   document.body.classList.toggle("yonsei", r.ws === "yonsei");
   applyIcon(r.ws);
@@ -276,6 +271,7 @@ async function boot(): Promise<void> {
   watchGridFit(); // 본문 표 상자 높이를 창에 남은 높이로(shared/ui/fit.ts)
   watchStickHeads(); // 좁은 화면에서 쪽을 굴리면 표 머리 줄이 위에 따라옴(항목 117 총괄 051252 고침 8)
   watchNumbers(); // 숫자 칸에 읽히지 않는 글(95+)을 넣으면 저장을 막고 있던 값으로(shared/ui/numguard.ts)
+  watchDates(); // 날짜 칸은 치는 도중에 저장하지 않고 떠날 때 한 번만 · 덜 채운 날짜와 0027년을 알림(shared/ui/dateguard.ts)
   watchMiniTip(); // 접은 왼쪽 목록 아이콘에 올리면 이름을 띄움(shell/minitip.ts)
   watchMore(); // 가로로 넘치는 줄의 '더 있음' 표시(탭 줄 밖 단추 묶음·표 상자도, 117 2절 표 25~28)
   // 로고(로그인 없이 받음): 바뀌면 지금 화면을 다시 그린다 — 로그인 화면이면 로그인 화면을, 들어온 뒤면 위 띠를

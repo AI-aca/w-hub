@@ -37,12 +37,14 @@ const rate = (r: number | null) => (r == null ? "-" : `${pt(r)}%`);
 const bar = (v: number | null): TemplateResult => html`<span class="diag-bar" aria-hidden="true"><i style=${`width:${Math.max(0, Math.min(100, v ?? 0))}%`}></i></span>`;
 const ko = (s: string) => SECTION_KO[s as keyof typeof SECTION_KO] ?? s;
 
+/** 배점을 고치기 전에 본 응시(만점이 지금과 다름)가 평균에 든 수: 일부면 섞여 있다고, 모두면 모두라고 */
+const maxNote = (n: number, all: number): string => (!n ? "" : n < all ? ` · 만점이 다른 응시 ${n}건도 섞여 있음` : ` · 응시 ${n}건${n > 1 ? " 모두" : "의"} 만점이 지금과 다름`);
 export function statsMain(app: App): TemplateResult {
   if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, data: null, err: "" });
   const tab = app.route.q.t === "students" ? "students" : "questions";
   const base = withQ(href(app.ws, "diag", "stats"), S.pid ? { p: S.pid } : {});
   const tabs: Tab[] = [{ key: "questions", label: "문항 통계", href: base }, { key: "students", label: "학생 통계", href: withQ(href(app.ws, "diag", "stats"), { ...(S.pid ? { p: S.pid } : {}), t: "students" }) }];
-  if (!S.pid) return withHead(head({ title: "통계", tabs, tab }), pickFirst("이 시험지의 통계", app.ws));
+  if (!S.pid) return withHead(head({ title: "통계", tabs, tab }), pickFirst("이 시험지의 통계", app));
   if (tab === "students") return studentStats(app, tabs);
   if (C.pid !== S.pid) { C.data = null; void load(app); } else if (C.at !== enterNo()) void load(app);
   const d = C.data;
@@ -53,7 +55,7 @@ export function statsMain(app: App): TemplateResult {
     <h3 class="diag-h4">응시 결과</h3>
     ${kpiGrid([
       { k: "제출한 응시", v: `${d.count}명`, s: d.ungraded ? `채점 중 ${d.ungraded}명은 평균에서 뺌` : undefined },
-      { k: "총점 평균", v: d.total.avg == null ? "-" : `${pt(d.total.avg)}점`, s: d.total.max != null ? `만점 ${pt(d.total.max)}점${d.total.other_max ? ` · 만점이 다른 응시 ${d.total.other_max}건도 섞여 있음` : ""}` : undefined },
+      { k: "총점 평균", v: d.total.avg == null ? "-" : `${pt(d.total.avg)}점`, s: d.total.max != null ? `만점 ${pt(d.total.max)}점${maxNote(d.total.other_max ?? 0, d.graded)}` : undefined },
       { k: "최고", v: d.total.top == null ? "-" : `${pt(d.total.top)}점` },
       { k: "최저", v: d.total.low == null ? "-" : `${pt(d.total.low)}점` },
     ], 4)}

@@ -238,7 +238,7 @@ Deno.test({ name: "옛 9자 링크(ysie): 새 링크 줄이 있으면 작업공�
   eq(closed(await P("stuHome", "gasang9ch")), CLOSED, "새 링크를 만들면 옛 링크도 막힘");
 }});
 
-Deno.test({ name: "예상질문 답 첨삭(iv_annot): 작업공간 B 도 같은 기능 · 학생 링크로 읽기 · A 에서는 404", ...opts, fn: async () => {
+Deno.test({ name: "예상질문 답 첨삭(iv_annot): 작업공간 B 도 같은 기능 · 학생 링크로 읽기 · A 에서는 404 · 묻는 사이 답이 늘면 질문과 답을 삭제하지 않음", ...opts, fn: async () => {
   const QS = [{ qNum: 1, mainCategory: "가상 대분류", subCategory: "가상 중분류", subTitle: "가상 소제목", mainQuestion: "가상 면접 질문", intention: "가상 의도", tailQuestions: [] }];
   const TT = "📝 Q1. [가상 대분류 - 가상 중분류] 가상 소제목";
   await sql`insert into admission.interviews (track_id, kind, questions_json) values (${K.F1}, 'record', ${sql.json(QS)})`;
@@ -249,6 +249,10 @@ Deno.test({ name: "예상질문 답 첨삭(iv_annot): 작업공간 B 도 같은 
   const a = ok200(await Y(T.yed, "admIqAnnotSave", base));
   eq((ok200(await Y(T.yvw, "admIqGet", { track_id: K.F1 })).annotations as J[]).map((x) => x.id), [a.id], "선생님 보기");
   eq((ok200(await P("stuIqGet", L.F1)).annotations as J[]).map((x) => [x.id, x.memo]), [[a.id, "가상 메모"]], "학생 링크로 읽기");
+  // 질문과 답 삭제: 확인 창이 말한 답 수보다 지금 답이 많으면 지우지 않고 새 수를 알림(전수조사 169 — 작업공간 A 와 같은 함수)
+  const g = await Y(T.owner, "admIqReset", { track_id: K.F1, kind: "record", answers: 0 });
+  eq([g.status, g.json.code, /0개에서 1개가 되었습니다/.test(g.json.error)], [409, "answers_grew", true]);
+  eq((ok200(await Y(T.yvw, "admIqGet", { track_id: K.F1 })).answers as J[]).length, 1, "답은 그대로");
 }});
 
 Deno.test({ name: "검수 L-3: 작업공간 B 의 기출 자료 줄은 보기·고치기·숨기기 모두 404(입학요강 줄은 됨)", ...opts, fn: async () => {
@@ -299,6 +303,7 @@ Deno.test({ name: "7-D 올리기: AI 키·지시문 없으면 올리기 전에 �
   }
   eq((await Y(T.yed, "admUploadUrl", { ...pre, diagnose: true })).status, 404, "올리면서 채점은 없음(채점은 [AI 자동 채점])");
   const u = ok200(await Y(T.yed, "admUploadUrl", pre));
+  ok(/_ALL_[0-9a-f]{12}\.pdf$/.test(ok200(await Y(T.yed, "admUploadUrl", { ...pre, stage: "../../가상" })).path), "보낸 학기 글자는 파일 위치에 넣지 않음(늘 ALL)");
   eq((await realFetch(u.url, { method: "PUT", body: PDF, headers: { "content-type": "application/pdf", "x-upsert": "false" } })).status, 200);
   eq((await A(T.wad, "admRecordAdd", { student_id: S.F2, stage: "B", path: u.path })).status, 404, "작업공간 A 에서 B 학생 등록");
   const add = ok200(await Y(T.yed, "admRecordAdd", { student_id: S.F2, stage: "Z", path: u.path }));
@@ -375,7 +380,7 @@ Deno.test({ name: "엑셀 백업(B): 학생 시트는 이 작업공간의 칸(�
   await sql`insert into admission.common_interview_questions (workspace_id, school_year, school_name, question) values ('yonsei', ${tr.y}, '전체', '가상 백업 공통 질문')`;
   await sql`insert into admission.assignments (workspace_id, school_year, label, content) values ('yonsei', ${tr.y}, '가상 백업 과제', '가상 과제 글')`;
   const b = ok200(await Y(T.yad, "admBackup")), rows = (n: string) => (b.sheets as J[]).find((x) => x.name === n)!.rows as unknown[][];
-  eq(rows("학생")[0], ["학생", "학교", "학생 연락처", "학부모 연락처", "학급", "입시 학년도", "입시 관리", "학생 상태", "참고용", "지원학교", "담당 선생님", "서류 전형", "최종 합격", "자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"]);
+  eq(rows("학생")[0], ["학생", "학교", "학생 연락처", "학부모 연락처", "학급", "입시 학년도", "입시 관리", "학생 상태", "참고용", "지원학교", "담당 선생님", "서류 전형", "최종 합격", "자소서 상태", "학생이 못 고치게 함", "학생에게 보일 메모", "학생 메모"]);
   const [p] = await sql`select class_group from admission.profiles where track_id = ${K.F1}`;
   eq(rows("학생").find((r) => r[0] === "가상외가")![4], p.class_group, "학급");
   // 합불은 화면과 같은 낱말(DB 값은 합 · 불 · 대기 그대로)

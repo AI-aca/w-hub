@@ -1,0 +1,214 @@
+// 실전특강 저장의 답만 잃고 다시 누름(나머지 여덟 곳 — 로컬 Postgres, db_reset 후): 과정 · 학기 · 과목 · 반 더하기 · 반 순서 · 새 학기 반 임시 저장 · 평가·경보 기준 · 그만둠 · 다시 수강 · 반 옮기기 · 휴회.
+// 앞 저장이 서버에 들어갔으면 둘이 되지 않고, 내가 한 것을 '다른 분이 바꿨다'고 하지 않는다. 정말 다른 분이 바꿨으면 전처럼 덮지 않는다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
+import { deepStrictEqual } from "node:assert";
+import { watch } from "./race.ts";
+import postgres from "postgres";
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { testPort } from "../local/ports.mjs";
+
+const ok = (v: unknown, m?: string) => deepStrictEqual(!!v, true, m);
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8095);
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+const jwks = serveJwks(JWKS_PORT);
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+async function call(body: J): Promise<{ status: number; json: J }> {
+  const res = await handle(new Request("http://x/api", { method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body) }));
+  return { status: res.status, json: await res.json() };
+}
+const login = async (email: string) => (await call({ action: "login", credential: await googleToken({ email, name: email }) })).json.token as string;
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const T: Record<string, string> = {}, I: J = {};
+const W = (u: string, action: string, b: J = {}) => call({ action, token: T[u], ws: "weiz", ...b });
+const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
+const why = (r: { status: number; json: J }) => [r.status, r.json.code ?? r.json.error?.code];
+const day = (n: number) => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10), today = day(0);
+const key = () => crypto.randomUUID();
+/** 고쳐 다시 보낼 때 화면이 같이 보내는 앞 열쇠 */
+const after = (...prev: string[]) => ({ client_key: key(), was_keys: prev });
+const names = async (list: string) => ((ok200(await W("owner", "classMeta"))[list] as J[]).filter((x) => list === "courses" || x.course_id === I.c)).map((x) => x.name as string).sort();
+const enr = async (sid: string) => (await sql`select class_id::int as class_id, status, ver::int as ver from class.enrollments where course_id = ${I.c} and student_id = ${sid}`)[0];
+const moves = async (sid: string) => (await sql`select on_date::text as d, kind, to_class::int as t from class.class_moves where course_id = ${I.c} and student_id = ${sid} order by on_date, id`).map((m) => [m.d, m.kind, m.t]);
+
+Deno.test({ name: "준비: 과정 하나(학기 둘 · 반 둘) · 학생 아홉 · 관리 계정 둘", ...opts, fn: async () => {
+  T.owner = await login("owner@test.kr");
+  await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly')`;
+  for (const u of ["a1", "a2"]) {
+    await login(`${u}@test.kr`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `${u}@test.kr`, name: `가상${u}`, status: "approved", memberships: ["class", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role: "admin" })) }));
+    T[u] = await login(`${u}@test.kr`);
+  }
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상 나머지과정" }));
+  I.c = ok200(await W("owner", "classMeta")).courses.find((c: J) => c.name === "가상 나머지과정").id;
+  for (const [name, a, b] of [["이번", -60, 20], ["다음", 21, 90]] as [string, number, number][]) ok200(await W("owner", "classSetup", { kind: "term", course_id: I.c, name, starts_on: day(a), ends_on: day(b) }));
+  for (const n of ["P반", "Q반"]) ok200(await W("owner", "classSetup", { kind: "class", course_id: I.c, name: n }));
+  const m = ok200(await W("owner", "classMeta")), at = (l: string, n: string) => (m[l] as J[]).find((x) => x.course_id === I.c && x.name === n)!.id;
+  Object.assign(I, { t1: at("terms", "이번"), t2: at("terms", "다음"), P: at("classes", "P반"), Q: at("classes", "Q반") });
+  for (const n of ["가", "나", "다", "라", "마", "바", "사", "아", "자"]) {
+    const s = ok200(await W("owner", "studentSave", { name: `가상나머지${n}` }));
+    ok200(await W("owner", "rosterAdd", { course_id: I.c, student_ids: [s.id] }));
+    if (n !== "바" && n !== "자") ok200(await W("owner", "rosterSave", { course_id: I.c, student_id: s.id, field: "class_id", value: I.P }));
+    I[n] = s.id;
+  }
+}});
+
+Deno.test({ name: "과정 · 학기 · 과목 · 반 더하기: 그대로 다시 = 하나 · 이름을 고쳐 다시 = 앞 것을 고침 · 그사이 다른 분이 고쳤으면 409 · 늦게 온 앞 것은 만들지 않음 · 열쇠가 없으면 전처럼", ...opts, fn: async () => {
+  for (const [kind, list, more] of [["course", "courses", {}], ["term", "terms", { starts_on: day(100), ends_on: day(120) }], ["subject", "subjects", { category: "수학" }], ["class", "classes", { short: "가", cap: 12 }]] as [string, string, J][]) {
+    const add = (name: string, b: J = {}, u = "a1") => W(u, "classSetup", { kind, ...(kind === "course" ? {} : { course_id: I.c }), name, ...more, ...b }), n0 = (await names(list)).length;
+    const k = key(); ok200(await add("가상더함", { client_key: k }));
+    eq(why(await add("가상더함")), [400, "bad_request"], `${kind}: 열쇠가 없으면(또 넣은 것) 전처럼 막힘`);
+    const again = ok200(await add("가상더함", { client_key: k })); eq([again.again, (await names(list)).length], [true, n0 + 1], `${kind}: 그대로 다시`);
+    ok((again[list] as J[]).some((x) => x.name === "가상더함"), "목록을 함께 줌");
+    const k2 = key(); ok200(await add("가상더함 고침", { client_key: k2, was_keys: [k] })); eq([(await names(list)).length, (await names(list)).filter((x) => x.startsWith("가상더함"))], [n0 + 1, ["가상더함 고침"]], `${kind}: 고쳐 다시`);
+    ok200(await add("가상더함", { client_key: k })); eq((await names(list)).filter((x) => x.startsWith("가상더함")), ["가상더함 고침"], `${kind}: 늦게 온 앞 것`);
+    // 두 번째 고침도 같은 줄 · 그 뒤 다른 분이 이름을 바꾸면 덮지 않음
+    const k3 = key(); ok200(await add("가상더함 셋", { client_key: k3, was_keys: [k, k2] }));
+    const id = (ok200(await W("owner", "classMeta"))[list] as J[]).find((x) => x.name === "가상더함 셋")!.id;
+    ok200(await W("a2", "setupCell", { kind, id, field: "name", value: "가상다른분", from: "가상더함 셋" }));
+    eq([why(await add("가상더함 넷", after(k, k2, k3))), (await names(list)).filter((x) => /^가상(더함|다른분)/.test(x))], [[409, "conflict"], ["가상다른분"]], `${kind}: 다른 분이 고침`);
+    // 남의 열쇠로는 그분 것을 고치지 못함
+    ok200(await add("가상더함 남", after(k3), "a2")); eq((await names(list)).length, n0 + 2, `${kind}: 남의 열쇠`);
+    if (kind !== "course") for (const x of (ok200(await W("owner", "classMeta"))[list] as J[]).filter((y) => /^가상(더함|다른분)/.test(y.name))) {
+      ok200(await W("owner", "classSetup", { kind, course_id: I.c, id: x.id, remove: true }));
+    }
+  }
+  // 지운 것의 열쇠로 다시: 새로 만듦
+  const k = key(), sub = (b: J) => W("a1", "classSetup", { kind: "subject", course_id: I.c, name: "가상지움", category: "과학", ...b }); ok200(await sub({ client_key: k }));
+  const id = (ok200(await W("owner", "classMeta")).subjects as J[]).find((x) => x.name === "가상지움")!.id; ok200(await W("owner", "classSetup", { kind: "subject", course_id: I.c, id, remove: true }));
+  ok200(await sub({ client_key: k })); eq(await names("subjects"), ["가상지움"]);
+}});
+
+Deno.test({ name: "반 순서: 그사이 반이 늘었으면 409 conflict(화면이 목록을 다시 받음) · 순서는 그대로", ...opts, fn: async () => {
+  const order = async () => (ok200(await W("owner", "classMeta")).classes as J[]).filter((c) => c.course_id === I.c).map((c) => c.name), was = await order();
+  ok200(await W("a2", "classSetup", { kind: "class", course_id: I.c, name: "R반", sort: 99 })); const r = (ok200(await W("owner", "classMeta")).classes as J[]).find((c) => c.name === "R반")!.id;
+  eq([why(await W("a1", "classOrder", { course_id: I.c, ids: [I.Q, I.P] })), await order()], [[409, "conflict"], [...was, "R반"]]);
+  ok200(await W("a1", "classOrder", { course_id: I.c, ids: [I.Q, I.P, r] })); eq(await order(), ["Q반", "P반", "R반"]);
+}});
+
+Deno.test({ name: "새 학기 반 임시 저장: 그대로 · 더 고쳐 다시 → 저장 · 그 뒤 다른 분이 바꿨으면 conflict", ...opts, fn: async () => {
+  const from = async () => ok200(await W("owner", "classBoard", { term_id: I.t1, view: "next", next_term_id: I.t2 })).from, f0 = await from();
+  const put = (rows: [string, number | null][], b: J, u = "a1") => W(u, "nextPlace", { term_id: I.t1, next_term_id: I.t2, from: f0, rows: rows.map(([s, class_id]) => ({ student_id: I[s], class_id })), ...b });
+  const plan = async () => Object.fromEntries((await sql`select student_id::text as s, class_id::int as c from class.next_places where term_id = ${I.t2}`).map((x) => [["가", "나", "다"].find((n) => I[n] === x.s), x.c]));
+  const k = key(); ok200(await put([["가", I.P], ["나", I.P]], { client_key: k }));
+  eq(ok200(await put([["가", I.P], ["나", I.P]], {})).conflict, true, "열쇠가 없으면 전처럼");
+  eq([ok200(await put([["가", I.P], ["나", I.P]], { client_key: k })).conflict, await plan()], [undefined, { 가: I.P, 나: I.P }], "그대로 다시");
+  // 나를 되돌리고 가를 다른 반으로
+  const k2 = key(); eq([ok200(await put([["가", I.Q], ["나", null]], { client_key: k2, was_keys: [k] })).conflict, await plan()], [undefined, { 가: I.Q }], "고쳐 다시");
+  ok200(await put([["다", I.P]], { from: await from() }, "a2"));
+  eq([ok200(await put([["가", I.P]], after(k, k2))).conflict, await plan()], [true, { 가: I.Q, 다: I.P }], "다른 분이 바꿈");
+  eq([ok200(await put([["가", I.Q], ["나", null]], { client_key: k2 })).conflict, await plan()], [true, { 가: I.Q, 다: I.P }], "같은 열쇠여도 그 뒤에 바뀌었으면 알림");
+}});
+
+Deno.test({ name: "평가·경보 기준: 그대로 · 더 고쳐 다시 → 저장 · 그 뒤 다른 분이 바꿨으면 409 · 과정과 학기 기준은 따로 봄", ...opts, fn: async () => {
+  for (const [scope, other] of [[{}, 9], [{ term_id: I.t1 }, 10]] as [J, number][]) {
+    const at = { course_id: I.c, ...scope }, get = async () => ok200(await W("owner", "rulesGet", at)).rules as J, r0 = await get();
+    const put = (note_penalty: number, b: J, u = "a1") => W(u, "rulesSave", { ...at, ...r0, note_penalty, from: r0, ...b }), now = async () => Number((await get()).note_penalty);
+    const k = key(); ok200(await put(7, { client_key: k }));
+    eq(why(await put(8, {})), [409, "conflict"], "열쇠가 없으면 전처럼");
+    ok200(await put(7, { client_key: k })); eq(await now(), 7);
+    const k2 = key(); ok200(await put(8, { client_key: k2, was_keys: [k] })); eq(await now(), 8, "고쳐 다시");
+    ok200(await W("a2", "rulesSave", { ...at, ...r0, note_penalty: other, from: await get() }));
+    eq([why(await put(6, after(k, k2))), await now()], [[409, "conflict"], other], "다른 분이 바꿈");
+    if (!scope.term_id) I.k = k2;
+  }
+  // 과정 기준의 열쇠가 학기 기준을 덮는 데 쓰이지 않음
+  const r = ok200(await W("owner", "rulesGet", { course_id: I.c, term_id: I.t1 })).rules; eq(why(await W("a1", "rulesSave", { course_id: I.c, term_id: I.t1, ...r, note_penalty: 5, from: { ...r, note_penalty: 1 }, ...after(I.k) })), [409, "conflict"]);
+}});
+
+// 늦게 닿은 옛 저장: 첫 저장(k1)이 아직 안 닿은 채 값을 고쳐 다시 저장(k2, 앞 열쇠 k1)한 것이 들어가고, 그 뒤에 k1 이 닿음 → 나중 값을 덮지 않음(검수 01-01)
+Deno.test({ name: "새 학기 반 임시 저장: 늦게 닿은 첫 저장이 고쳐 저장한 값을 덮지 않음(반 · 뺀 학생 · 그 뒤 다른 분이 바꾼 때)", ...opts, fn: async () => {
+  const from = async () => ok200(await W("owner", "classBoard", { term_id: I.t1, view: "next", next_term_id: I.t2 })).from, f0 = await from();
+  const put = (rows: [string, number | null][], b: J, u = "a1") => W(u, "nextPlace", { term_id: I.t1, next_term_id: I.t2, from: f0, rows: rows.map(([s, class_id]) => ({ student_id: I[s], class_id })), ...b });
+  const plan = async () => Object.fromEntries((await sql`select student_id::text as s, class_id::int as c from class.next_places where term_id = ${I.t2}`).map((x) => [["가", "나", "다"].find((n) => I[n] === x.s), x.c]));
+  const p0 = await plan(); eq(p0, { 가: I.Q, 다: I.P });
+  const k1 = key(), k2 = key(), first = () => put([["가", I.P], ["나", I.P]], { client_key: k1 });
+  ok200(await put([["가", I.P], ["다", null]], { client_key: k2, was_keys: [k1] })); const f2 = await from();
+  const late = ok200(await first()); eq([await plan(), late.again, late.conflict, late.from], [{ 가: I.P }, true, undefined, f2], "옛 값으로 덮이지 않음 · 지금 값을 알림");
+  // 그 뒤 다른 분이 바꾼 다음에 닿음
+  ok200(await put([["나", I.Q]], { from: f2 }, "a2")); eq([ok200(await first()).conflict, await plan()], [true, { 가: I.P, 나: I.Q }]);
+  // 고쳐 저장한 값이 연 때와 같아져도(지문이 from 과 같아도) 늦게 닿은 것은 쓰지 않음
+  const f3 = await from(), k3 = key(); ok200(await put([["다", null]], { from: f3, ...after(k3) })); eq(await from(), f3);
+  eq([ok200(await put([["다", I.P]], { from: f3, client_key: k3 })).again, await plan()], [true, { 가: I.P, 나: I.Q }]);
+}});
+Deno.test({ name: "평가·경보 기준: 늦게 닿은 첫 저장이 고쳐 저장한 값을 덮지 않음(과정 · 학기 · 그 뒤 다른 분이 바꾼 때)", ...opts, fn: async () => {
+  for (const at of [{ course_id: I.c }, { course_id: I.c, term_id: I.t1 }] as J[]) {
+    const get = async () => ok200(await W("owner", "rulesGet", at)).rules as J, r0 = await get(), n0 = Number(r0.note_penalty), now = async () => Number((await get()).note_penalty);
+    const put = (note_penalty: number, b: J, u = "a1") => W(u, "rulesSave", { ...at, ...r0, note_penalty, from: r0, ...b }), k1 = key(), first = () => put(n0 + 1, { client_key: k1 });
+    ok200(await put(n0 + 2, after(k1)));
+    const late = ok200(await first()); eq([await now(), Number(late.rules.note_penalty), late.again], [n0 + 2, n0 + 2, true], "옛 값으로 덮이지 않음 · 지금 값을 알림");
+    ok200(await W("a2", "rulesSave", { ...at, ...r0, note_penalty: n0 + 3, from: await get() })); eq([why(await first()), await now()], [[409, "conflict"], n0 + 3]);
+    ok200(await W("a2", "rulesSave", { ...at, ...r0, from: await get() })); eq([why(await first()), await now()], [[409, "conflict"], n0], "다른 분이 연 때의 값으로 되돌린 뒤에 닿아도 쓰지 않음");
+  }
+}});
+
+Deno.test({ name: "그만둠 · 그만둔 날 고치기 · 다시 수강: 답만 잃고 날짜를 고쳐 다시 → 그 날짜 한 줄 · 다른 분이 바꿨으면 conflict", ...opts, fn: async () => {
+  const s = I.라, st = (value: string, from: string, status_on: string, b: J = {}, u = "a1") => W(u, "rosterSave", { course_id: I.c, term_id: I.t1, student_id: s, field: "status", value, from, status_on, ...b });
+  const k = key(); ok200(await st("left", "active", day(-5), { client_key: k }));
+  eq(ok200(await st("left", "active", day(-4))).conflict, true, "열쇠가 없으면 전처럼");
+  eq(ok200(await st("left", "active", day(-5), { client_key: k })).left_on, day(-5), "그대로 다시");
+  const k2 = key(), b = ok200(await st("left", "active", day(-4), { client_key: k2, was_keys: [k] })); eq([b.conflict, b.left_on, await moves(s)], [undefined, day(-4), [[day(-4), "그만둠", null]]], "날짜를 고쳐 다시");
+  // 그만둔 날 고치기(보던 날 = -4) 답을 잃고 또 고침
+  const k3 = key(); ok200(await st("left", "left", day(-3), { from_on: day(-4), client_key: k3 })); eq(ok200(await st("left", "left", day(-6), { from_on: day(-4), ...after(k3) })).left_on, day(-6));
+  ok200(await st("left", "left", day(-7), { from_on: day(-6) }, "a2"));
+  eq([ok200(await st("left", "left", day(-2), { from_on: day(-4), ...after(k3) })).conflict, await moves(s)], [true, [[day(-7), "그만둠", null]]], "다른 분이 고친 날은 덮지 않음");
+  // 다시 수강
+  const r = key(); ok200(await st("active", "left", day(-3), { client_key: r }));
+  eq([ok200(await st("active", "left", day(-3), { client_key: r })).conflict, (await moves(s)).length], [undefined, 2], "그대로 다시");
+  const r2 = key(); eq([ok200(await st("active", "left", day(-1), { client_key: r2, was_keys: [r] })).conflict, await moves(s)], [undefined, [[day(-7), "그만둠", null], [day(-1), "입반", I.P]]], "다시 듣는 날을 고쳐 다시");
+  eq([why(await st("active", "left", day(-8), after(r, r2))), (await moves(s)).at(-1)![0]], [[400, "move_order"], day(-1)], "그만둔 날보다 앞은 막음");
+  eq([ok200(await st("active", "left", day(-2), {}, "a2")).conflict, (await moves(s)).at(-1)![0]], [true, day(-1)], "다른 분이 다른 날로 다시 수강시킨 뒤면 됐다고 하지 않음");
+  eq(ok200(await st("active", "left", day(-1), {}, "a2")).conflict, undefined, "같은 날이면 됨");
+}});
+
+// 늦게 닿은 첫 저장(검수 01-01): 첫 저장이 안 닿은 채 고쳐 다시 저장한 것(앞 열쇠 = 첫 저장)이 들어가고 그 뒤에 첫 저장이 닿음. 견주는 값(from · from_on)이 우연히 지금과 같아도 쓰지 않는다
+const cell = (who: string, field: string, value: unknown, from: unknown, b: J = {}, u = "a1") => W(u, "rosterSave", { course_id: I.c, term_id: I.t1, student_id: I[who], field, value, from, ...b });
+const say3 = (j: J) => [j.again, j.conflict, j.left_on];
+Deno.test({ name: "그만둔 날 고치기: 처음 날짜로 되돌려 저장한 뒤 늦게 닿은 첫 저장이 그 날짜를 덮지 않음 · 다른 칸만 바뀌었으면 그대로 다시는 됨", ...opts, fn: async () => {
+  const st = (status_on: string, from: string, b: J = {}, u = "a1") => cell("사", "status", "left", from, { status_on, ...b }, u), rows = () => moves(I.사);
+  ok200(await st(day(-5), "active")); const was = await rows(), k1 = key(), k2 = key(), first = () => st(day(-3), "left", { from_on: day(-5), client_key: k1 });
+  eq(ok200(await st(day(-5), "left", { from_on: day(-5), client_key: k2, was_keys: [k1] })).left_on, day(-5));
+  const r = ok200(await first()); eq([await rows(), say3(r), !!r.left_text], [was, [true, undefined, day(-5)], true], "처음 날짜 그대로 · 지금 값으로 답");
+  ok200(await cell("사", "note", "가상 메모", "", {}, "a2"));
+  eq(say3(ok200(await st(day(-5), "left", { from_on: day(-5), client_key: k2 }))), [true, undefined, day(-5)], "메모만 바뀐 뒤 그대로 다시 = 이미 그 값");
+  ok200(await cell("사", "note", "가상 메모 둘", "가상 메모", {}, "a2")); eq([ok200(await first()).conflict, await rows()], [true, was], "그 뒤에 바뀐 학생이면 알림");
+}});
+Deno.test({ name: "그만둠: 늦게 닿은 첫 저장이, 그 뒤 다시 수강한 학생을 그만두게 하지 않음", ...opts, fn: async () => {
+  const st = (value: string, from: string, status_on: string, b: J = {}, u = "a1") => cell("아", "status", value, from, { status_on, ...b }, u), k = key();
+  ok200(await st("left", "active", day(-4), after(k))); ok200(await st("active", "left", day(-2), {}, "a2")); const was = await moves(I.아);
+  const r = ok200(await st("left", "active", today, { client_key: k })); eq([await moves(I.아), (await enr(I.아)).status, r.conflict], [was, "active", true]);
+}});
+Deno.test({ name: "첫 반: 늦게 닿은 첫 저장이, 그사이 다른 분이 비운 반을 다시 채우지 않음", ...opts, fn: async () => {
+  const k = key(); ok200(await cell("자", "class_id", I.P, null, after(k))); ok200(await cell("자", "class_id", null, I.P, {}, "a2")); const was = await moves(I.자);
+  const r = ok200(await cell("자", "class_id", I.Q, null, { client_key: k })); eq([(await enr(I.자)).class_id, await moves(I.자), r.conflict], [null, was, true]);
+}});
+
+Deno.test({ name: "반 옮기기 · 휴회 · 첫 반: 그대로 다시 = 끝난 것(again) · 고쳐 다시 = 앞 것이 들어갔다고 알림(409) · 다른 분이 바꿨으면 그냥 conflict", ...opts, fn: async () => {
+  const s = I.마, v0 = (await enr(s)).ver as number, at = { course_id: I.c, term_id: I.t1, student_id: s };
+  const mv = (to_class: number, b: J, u = "a1") => W(u, "classMove", { ...at, to_class, on_date: day(-5), kind: "기타", note: "", from_ver: v0, ...b }), say = (j: J) => [j.again, j.conflict], mine = (r: { status: number; json: J }) => [r.status, r.json.sent_changed];
+  const k = key(), a = ok200(await mv(I.Q, { client_key: k })); eq(say(a), [undefined, undefined]);
+  eq(say(ok200(await mv(I.Q, {}))), [undefined, true], "열쇠가 없으면 전처럼");
+  eq([say(ok200(await mv(I.Q, { client_key: k }))), (await enr(s)).ver, (await moves(s)).length], [[true, undefined], a.ver, 1], "그대로 다시 — 한 줄");
+  eq([mine(await mv(I.Q, { on_date: day(-3), ...after(k) })), await moves(s)], [[409, true], [[day(-5), "기타", I.Q]]], "고쳐 다시");
+  // 옮기기의 답을 잃고 휴회를 넣음: 같은 줄이므로 다른 분이라고 하지 않음
+  const ps = (b: J, u = "a1") => W(u, "classPauseSet", { ...at, start: day(-2), end: null, note: "", from_ver: v0, ...b }); eq(mine(await ps(after(k))), [409, true]);
+  const p = key(), v1 = (await enr(s)).ver; ok200(await ps({ from_ver: v1, client_key: p })); eq(say(ok200(await ps({ from_ver: v1, client_key: p }))), [true, undefined]);
+  eq([(await enr(s)).status, (await moves(s)).filter((m) => m[1] === "휴회").length], ["paused", 1]);
+  ok200(await W("a2", "classPauseSet", { ...at, start: day(-1), end: today, id: (await sql`select id::int as id from class.class_moves where student_id = ${s} and kind = '휴회'`)[0].id, from_ver: (await enr(s)).ver }));
+  eq([say(ok200(await ps({ from_ver: v1, client_key: p }))), say(ok200(await ps({ from_ver: v1, start: day(-3), ...after(p) })))], [[undefined, true], [undefined, true]], "그 뒤 다른 분이 바꿈");
+  // 첫 반 넣기(반편성 저장과 같은 길)
+  const j = (value: number, joined_on: string, b: J) => W("a1", "rosterSave", { course_id: I.c, term_id: I.t1, student_id: I.바, field: "class_id", value, from: null, joined_on, note: "", ...b });
+  const q = key(); ok200(await j(I.P, day(-5), { client_key: q })); eq(say(ok200(await j(I.P, day(-5), { client_key: q }))), [true, undefined]);
+  eq([mine(await j(I.P, day(-4), after(q))), mine(await j(I.Q, day(-5), after(q))), await moves(I.바)], [[409, true], [409, true], [[day(-5), "입반", I.P]]], "날짜나 반을 고쳐 다시 — 됐다고 하지 않고 알림");
+}});
+Deno.test({ name: "치우기", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); }});

@@ -79,6 +79,8 @@ interface Cell {
   server: () => Promise<unknown>;
   /** 다른 분이 from 값을 to 로 바꿈 */
   other: (from: string, to: string) => Promise<unknown>;
+  /** 겹치면 창 대신 알림으로 말하는 표(복습 테스트 표 — week_state.ts conflict): 그 알림의 글 */
+  told?: string;
 }
 const box = (p: Page) => p.getByRole("dialog", { name: /다른 분이 먼저 바꿨습니다/ });
 async function both(p: Page, c: Cell): Promise<void> {
@@ -101,11 +103,11 @@ async function both(p: Page, c: Cell): Promise<void> {
   await c.other(lost, theirs);
   expect(await now()).toBe(theirs);
   await el.fill(mine); s.stop(); await el.press("Tab");
-  await expect(box(p), `${c.name}: 다른 분이 바꾼 것은 묻는다`).toBeVisible(LOAD);
-  await expect(box(p)).toContainText(theirs); await expect(box(p)).toContainText(mine);
+  if (c.told) await expect(p.locator("#toasts"), `${c.name}: 다른 분이 바꾼 것은 알린다`).toContainText(c.told, LOAD);
+  else { await expect(box(p), `${c.name}: 다른 분이 바꾼 것은 묻는다`).toBeVisible(LOAD); await expect(box(p)).toContainText(theirs); await expect(box(p)).toContainText(mine); }
   expect(await now(), `${c.name}: 창이 뜬 동안 덮지 않음`).toBe(theirs);
   if (c.name === "모의고사 점수") { await prPhoto(p, PR, "ask-other"); await prPhoto(p, PR, "ask-other-1280", 1280); }
-  await box(p).getByRole("button", { name: /그대로 두기$/ }).click();
+  if (!c.told) await box(p).getByRole("button", { name: /그대로 두기$/ }).click();
   await expect(el).toHaveValue(theirs, LOAD);
   expect(await now()).toBe(theirs);
   // ③ 창을 닫은 뒤 이어서 고치면 묻지 않고 들어간다(답을 잃은 값의 기억이 남아 있지 않음)
@@ -147,8 +149,10 @@ test("주간 기록 · 복습 점수 · 수강생 메모", async ({ page: p, req
   const st = S.st[0], rec = async () => ((await call(rq, "weeklySheet", { session_id: S.ses, class_id: S.cls })).records as J[]).find((x) => x.student_id === st)?.beh;
   await both(p, { name: "주간 기록", action: "recordSave", at: (x) => x.getByLabel("가상하나 태도 지적", { exact: true }), v: ["2", "3", "4"], server: rec,
     other: (from, to) => call(rq, "recordSave", { session_id: S.ses, class_id: S.cls, student_id: st, field: "beh", value: Number(to), from: Number(from) }) });
-  const rev = async () => ((await call(rq, "weekSheet", { term_id: S.term, class_id: S.cls, subject_id: S.alg, week_id: S.week })).review as J[]).find((x) => x.no === 1)?.rows.find((x: J) => x.student_id === st)?.score;
-  await both(p, { name: "복습 점수", action: "reviewSave", at: (x) => x.getByLabel("가상하나 복습 1차", { exact: true }), v: ["70", "75", "95"], server: rev,
+  // 날짜가 붙지 않은 복습 점수는 한 항목씩 쓰기 › 복습 테스트에서 넣는다(날짜가 붙은 점수는 주간 입력의 테스트 칸 — recordSave)
+  await p.goto(`/#/weiz/class/${S.term}/week/item/${S.cls}/${S.alg}/review`);
+  const rev = async () => ((await call(rq, "reviewScores", { term_id: S.term, subject_id: S.alg, class_id: S.cls })).rows as J[]).find((x) => x.student.student_id === st)?.scores[0].score;
+  await both(p, { name: "복습 점수", action: "reviewSave", at: (x) => x.getByLabel("가상하나 복습 1회 점수", { exact: true }), v: ["70", "75", "95"], server: rev, told: "다른 분이 먼저 바꿔 내 값(75)을 저장하지 않았습니다",
     other: (from, to) => call(rq, "reviewSave", { term_id: S.term, subject_id: S.alg, student_id: st, no: 1, score: Number(to), from: { score: Number(from), state: "응시" } }) });
   await p.goto(`/#/weiz/class/${S.term}/roster`);
   const note = async () => ((await call(rq, "rosterList", { course_id: S.course })).rows as J[]).find((x) => x.student_id === st)!.note;
@@ -203,8 +207,23 @@ test("엑셀 가져오기: 답만 잃으면 들어간 대로 말하고, 정말 �
   await expect(p.locator("#toasts")).toContainText("그 파일은 아직 들어간 것이 없습니다", LOAD); expect(await list()).toEqual(["1차 응시 2"]);
   await expect(p.locator("#toasts"), "하나도 못 넣은 때는 끊긴 말부터").not.toContainText("0개 파일"); await expect(p.locator("#toasts").getByText(/^답을 받지 못해 다시 확인했더니/)).toBeVisible();
   await prPhoto(p, PR, "import-none"); await prPhoto(p, PR, "import-none-1280", 1280);
+  await expect(band, "확인한 것을 서버에 알리지 못하면 붉은 줄이 남음(뒤늦게 들어갈 수 있다)").toContainText("저장됐는지 알 수 없습니다", LOAD);
   cut = false; await run();
   await expect(p.locator("#toasts")).toContainText("1개 파일을 가져왔습니다", LOAD); expect((await list()).sort()).toEqual(["1차 응시 2", "2차 응시 2"]);
+  await expect(band, "같은 것을 다시 보내 들어갔으면 내려감").toHaveCount(0, LOAD);
+  // 보내는 길 하나만 끊김: 안 들어간 것을 확인하면 그 가져오기를 닫고 붉은 줄도 내린다. 끊긴 요청이 뒤늦게 도착해도 넣지 않는다
+  await p.locator("input[type=file]").setInputFiles(file(3));
+  await expect(box.getByText("새로 추가")).toBeVisible(LOAD);
+  const keep = p.getByTestId("mock-sent").getByRole("radio", { name: /^앞 것은 그대로 두고/ }); if (await keep.count()) await keep.check();
+  const sent: J[] = [];
+  await p.route((u) => u.href === API, (r) => { const b = r.request().postDataJSON() as J | null; if (b?.action !== "mockImport") return r.fallback(); sent.push(b); return sent.length === 1 ? r.abort("connectionreset") : r.fallback(); });
+  await run();
+  await expect.poll(() => sent.map((b) => b.close === true), LOAD).toEqual([false, true, false]);
+  await expect(p.locator("#toasts")).toContainText("그 파일은 아직 들어간 것이 없습니다", LOAD); await expect(band, "안 들어간 것을 확인했으면 '저장됐는지 알 수 없습니다'가 남지 않음").toHaveCount(0, LOAD);
+  expect((await list()).sort(), "뒤늦게 도착한 것은 넣지 않음").toEqual(["1차 응시 2", "2차 응시 2"]);
+  await prPhoto(p, PR, "import-shut"); await prPhoto(p, PR, "import-shut-1280", 1280);
+  await run();
+  await expect.poll(async () => (await list()).sort(), LOAD).toEqual(["1차 응시 2", "2차 응시 2", "3차 응시 2"]); expect(sent[3]!.client_key, "다시 실행은 새 열쇠").not.toBe(sent[0]!.client_key); await expect(band).toHaveCount(0);
 });
 
 /** 표에 붙여넣기. 값이 든 칸을 바꾼다고 물으면 [계속] */

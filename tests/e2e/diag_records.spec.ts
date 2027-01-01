@@ -9,6 +9,7 @@ import { okIfAsked } from "./ask_ok";
 import { expectBad, resetDb } from "./fixtures";
 import { testDb } from "./test_db";
 import { prShot } from "./pr_shot";
+import { prPhoto } from "./pr_photo";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -203,6 +204,8 @@ test("응시 기록: 연도·학년 거르기 · 여럿 골라 삭제 → 삭제
   await expect(bt.getByTestId("diag-att-batch-left")).toHaveText("남은 1건 / 2건");
   expect((await live()).filter((id: number) => id === S.a1 || id === S.a2).length).toBe(1);
   await bt.getByTestId("diag-att-batch-restore").click();
+  await expect(dlg(page, "묶음 되살리기")).toBeVisible();
+  await prPhoto(page, 965, "words-restore"); await prPhoto(page, 965, "words-restore-1280", 1280);
   await dlg(page, "묶음 되살리기").getByRole("button", { name: "되살리기" }).click();
   await expect(toast(page)).toContainText("1건 되살렸습니다.");
   await expect(page.getByTestId("diag-att-batch")).toHaveCount(0);

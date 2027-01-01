@@ -22,9 +22,11 @@ import { awayWhy } from "./student";
 import { L, label, loadList, regSaved, type Row, sch, shownIn } from "./state";
 import { refPick } from "../../shared/ui/ref_student";
 import { refBlank } from "./work";
+import { lastDay } from "../../shared/core/kst";
 import { essayLink, giftedOpen, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
 import { passWord } from "../../shared/ui/adm_school";
 import { josa } from "../../shared/core/josa";
+import { failHandled } from "../../shared/ui/net";
 
 type PassKey = typeof PASS_KEYS[number];
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
@@ -157,9 +159,9 @@ function otherFinal(r: Row): "합" | "불" | null {
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
 export async function linkOf(r: Pick<Row, "track_id">, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string; head?: string }> {
   const t = await api<{ token: string; notice: string; expires_at?: string; sms_head?: string }>("admLink", { track_id: r.track_id, ...o });
-  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: ymd(t.expires_at), head: t.sms_head };
+  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: t.expires_at ? ymd(lastDay(t.expires_at)) : "", head: t.sms_head };
 }
-/** 링크가 열리는 마지막 날(서버 expires_at, 공용 날짜 형식) — 복사 알림 끝에 붙인다 */
+/** 링크가 열리는 마지막 날(서버 expires_at 바로 앞 날, 공용 날짜 형식) — 복사 알림 끝에 붙인다. 학생 화면의 복사(students/tab_admission.ts)도 같은 글 */
 export const untilNote = (until: string) => (until ? ` 이 링크는 ${until}까지 열립니다.` : "");
 export async function copy(text: string, ok: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast(ok, "ok"); } catch { toast("복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.", "bad"); }
@@ -242,6 +244,24 @@ export function editStudentBtn(app: App, r: Row, o: { dirty: () => boolean; clos
 export const askSwap = (what: string, from: string, to: string, more = ""): Promise<boolean> => ask("지원학교 바꾸기",
   `${what}를 '${from}'에서 ${josa(`'${to || "미정"}'`, "으로")} 바꿉니다. 자소서 상태를 새 학교 글 기준으로 다시 계산하고, 최종 제출했으면 최종 제출이 풀립니다. 이미 쓴 글은 삭제되지 않습니다.${more}`, "바꾸기");
 
+/** [지원학교 · 담당] 창의 저장이 막힌 뒤(409): 목록을 새로 받아 이 줄의 새 값 · 새 판 번호로 바꾼다 — 다시 누르면 저장되게. 손대지 않은 칸(f)은 새 값으로, 고친 칸은 쓴 그대로 두고 무엇이 바뀌었는지 적는다.
+ *  at = 줄에서 창의 칸을 읽는 법 · ko = 칸 이름. 돌려줌 = 새 줄과 창에 적을 글. 그사이 바뀐 것이 없으면(막힌 까닭이 다른 것) null */
+export async function movedRow<F extends Record<string, string | boolean>>(app: App, r: Row, f: F, at: (x: Row) => F, ko: Record<keyof F, string>): Promise<{ r: Row; err: string } | null> {
+  for (const a of ["admProfileSave", "admHide"]) failHandled(a); // 까닭은 창 안 붉은 글로 알린다(위 붉은 띠로 또 알리지 않게)
+  await loadList(app); // 비우지 않고 새로 받는다(뒤 목록이 '불러오는 중'으로 바뀌지 않게)
+  const x = L.data?.rows.find((y) => y.track_id === r.track_id);
+  if (L.err || (x && x.ver === r.ver && x.track_ver === r.track_ver)) return null;
+  if (!x) return { r, err: "그사이 이 학생의 입시가 끝났거나 목록에서 빠져 저장하지 않았습니다. 창을 닫고 목록에서 확인해 주세요." };
+  const was = at(r), now = at(x), say = (v: string | boolean) => (typeof v === "boolean" ? (v ? "예" : "아니요") : v || "빈칸");
+  const ch = (Object.keys(ko) as (keyof F)[]).filter((k) => was[k] !== now[k]);
+  for (const k of ch) if (f[k] === was[k]) f[k] = now[k];
+  const ended = x.track_status !== r.track_status ? [x.track_status === "done" ? "입시가 끝남" : "다시 관리 중"] : [];
+  const list = [...ended, ...ch.map((k) => `${ko[k]} '${say(was[k])}' → '${say(now[k])}'`)];
+  return { r: x, err: `이 학생의 입시 정보가 그사이 바뀌어 저장하지 않았습니다. 새 값을 불러왔습니다${list.length ? `(${list.join(" · ")})` : ""}. 내가 고친 칸은 그대로 있으니 확인한 뒤 다시 눌러 주세요.` };
+}
+const EDIT_KO = { gifted: "영재학교 지원학교", target: "과학고 지원학교", math: "수학 선생님", sci: "과학 선생님", ref: "참고용 학생", year: "입시 학년도" };
+const editAt = (r: Row) => ({ gifted: r.gifted_school, target: r.target_school, math: r.math_teacher, sci: r.science_teacher, ref: r.is_reference, year: String(r.school_year) });
+
 /** [입시 정보] 창 */
 export function editDialog(app: App, r: Row): void {
   const admin = can(app, "admission", "admin");
@@ -258,7 +278,11 @@ export function editDialog(app: App, r: Row): void {
   const run = async (fn: (send: <T>(p: () => Promise<T>) => Promise<T>) => Promise<void>, redraw: () => void) => {
     const send = async <T>(p: () => Promise<T>): Promise<T> => { f.saving = true; redraw(); try { return await p(); } finally { f.saving = false; redraw(); } };
     f.busy = true; f.err = ""; f.kept = false; redraw();
-    try { await fn(send); } catch (e) { f.err = errMsg(e); }
+    try { await fn(send); } catch (e) {
+      f.err = errMsg(e);
+      const m = e instanceof ApiError && e.status === 409 ? await movedRow(app, r, f as ReturnType<typeof editAt>, editAt, EDIT_KO) : null;
+      if (m) { r = m.r; f.err = m.err; }
+    }
     f.busy = false; redraw();
   };
   const inp = (lab: string, v: string, set: (x: string) => void, o: { max?: number; list?: string } = {}) => html`<label class="fld"><span>${lab}</span>
