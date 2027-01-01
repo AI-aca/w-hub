@@ -131,7 +131,7 @@ export default [
       const now = new Map((await tx`select attempt_id::int as a, item_id::int as i, score::float as v from assess.item_scores
                                     where attempt_id = any(${aids}) and score is not null`).map((r) => [`${r.a}:${r.i}`, r.v as number]));
       const own = await mockOwn(tx, ws, e.id, me, access!); // 과목 선생님이면 남의 과목 칸을 바꾸는 붙여넣기는 통째로 거절(값이 같은 칸은 상관없음)
-      const bad: [Att, string][] = [], skipped: { t: Att; subj: Subj; no: string; value: string; why: string }[] = [], clash: [Att, string][] = [], lock: string[] = [], todo: { a: number; i: number; key: Subj; before: number | null; v: number | null }[] = [];
+      const bad: [Att, string][] = [], skipped: { t: Att; item_id: number; subj: Subj; no: string; value: string; why: string }[] = [], clash: [Att, string][] = [], lock: string[] = [], todo: { a: number; i: number; key: Subj; before: number | null; v: number | null }[] = [];
       const seen = new Set<string>();
       for (const x of cells) {
         const t = atts.get(Number(x.attempt_id))!, it = items.get(Number(x.item_id));
@@ -141,7 +141,7 @@ export default [
         seen.add(k);
         const c = checkScore(x.value, it.max);
         if (!c.ok) {
-          bad.push([t, `${it.no}번(${str(x.value, 10)}: ${c.err})`]); skipped.push({ t, subj: it.key, no: it.no, value: str(x.value, 20), why: c.err });
+          bad.push([t, `${it.no}번(${str(x.value, 10)}: ${c.err})`]); skipped.push({ t, item_id: it.id, subj: it.key, no: it.no, value: str(x.value, 20), why: c.err });
           continue;
         }
         const before = now.get(k) ?? null, v = (c as { v: number | null }).v;
@@ -174,7 +174,7 @@ export default [
       }
       for (const s of new Set(todo.map((x) => x.key))) await bump(tx, e.id, s, me.email);
       await log(tx, me.email, "모의 성적 붙여넣기", { id: e.id, cells: cells.length, changed: todo.length, ...(skipped.length ? { skipped: skipped.length } : {}) }, ws, AREA);
-      return { ...(await sheetOut(tx, await examOf(tx, ws, e.id), true)), ...(own ? { own } : {}), changed: todo.length, skipped: skipped.map(({ t, ...x }) => ({ who: whoOf(tags, t), ...x })) }; // 바꾼 뒤 시험(고친 사람·시각)을 다시 읽어 보냄(검수 J6n9 낮음 9)
+      return { ...(await sheetOut(tx, await examOf(tx, ws, e.id), true)), ...(own ? { own } : {}), changed: todo.length, skipped: skipped.map(({ t, ...x }) => ({ attempt_id: t.id, who: whoOf(tags, t), ...x })) }; // 바꾼 뒤 시험(고친 사람·시각)을 다시 읽어 보냄(검수 J6n9 낮음 9)
     },
   }),
 

@@ -196,7 +196,7 @@ Deno.test({ name: "붙여넣기: 하나라도 만점 초과면 아무것도 넣�
   eq(taker(ok200(await W(T.ed, "mockGet", { id: I.e })), "라").s, [null, null], "앞의 맞는 칸도 안 들어감");
   // 새 화면(skip_bad): 틀린 칸만 빼고 넣고, 뺀 칸이 누구 · 몇 번 · 왜인지 돌려준다(원본 onGridPaste 와 같음). 이미 있던 점수는 그대로
   const some = ok200(await W(T.ed, "mockPaste", { id: I.e, cells, skip_bad: true }));
-  eq([taker(some, "라").s, some.changed, some.skipped], [[8, null], 1, [{ who: "라", subj: "sci", no: sh.items.sci[1].no, value: String(cells[1].value), why: "만점(10) 초과" }]]);
+  eq([taker(some, "라").s, some.changed, some.skipped], [[8, null], 1, [{ attempt_id: cells[1].attempt_id, item_id: cells[1].item_id, who: "라", subj: "sci", no: sh.items.sci[1].no, value: String(cells[1].value), why: "만점(10) 초과" }]]);
   const odd = [{ ...cells[0], value: "여덟", from: 8 }, { ...cells[1], value: -1 }];
   const none = ok200(await W(T.ed, "mockPaste", { id: I.e, cells: odd, skip_bad: true }));
   eq([taker(none, "라").s, none.changed, none.skipped.map((x: J) => [x.value, x.why])], [[8, null], 0, [["여덟", "숫자가 아닙니다"], ["-1", "음수입니다"]]], "모두 틀리면 아무 칸도 안 바뀌고 있던 점수도 그대로");
