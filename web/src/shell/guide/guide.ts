@@ -27,7 +27,7 @@ import "./guide.css";
 const CLIPS = import.meta.glob<string>("./clips/*.webm", { eager: true, query: "?url", import: "default" });
 const clipUrl = (name: string): string | undefined => CLIPS[`./clips/${name}.webm`];
 /** 메뉴별 '규칙 · 셈 설명' 글. 내신 = 성적 글 + 기출 분석 글. 없는 메뉴: 홈 · 학생 · 온라인 진단 · 관리 */
-const RULES: Partial<Record<string, (app: App) => Topic[]>> = { mock: mockGuideText, class: (app) => classGuideText(wsName(app)), naesin: () => [...naesinGuideText(), ...analysisGuideText()], daily: dailyGuideText };
+const RULES: Partial<Record<string, (app: App) => Topic[]>> = { mock: mockGuideText, class: (app) => classGuideText(wsName(app)), naesin: (app) => [...naesinGuideText(app.ws === "weiz"), ...analysisGuideText()], daily: dailyGuideText };
 
 let A: App | null = null;
 /** 위 띠 오른쪽 단추(내 계정 단추 바로 앞): 1400 이상 '사용 안내' · 1399 아래는 짧은 글자 '안내'(이름은 aria-label·title) */
