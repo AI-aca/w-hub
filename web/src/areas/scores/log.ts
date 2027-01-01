@@ -54,6 +54,7 @@ export function openMockLog(app: App, seen: number): void {
     filters: FILTERS,
     empty: "바뀐 내역이 없습니다. [성적 입력]·[모의고사 설정]에서 칸을 바꾸면 여기에 남습니다.",
     note: "새것부터 200건씩 봅니다. 점수 칸의 바뀐 내역(입력·붙여넣기·되돌리기·엑셀 가져오기)은 그 칸이 그 뒤에 또 바뀌지 않았을 때만 되돌릴 수 있습니다. 모의고사 설정 기록은 보기만 합니다.",
+    get why() { return M.sheet?.exam.id === id && M.sheet.own ? "되돌리기는 맡은 과목의 점수만 할 수 있습니다. 다른 과목 점수는 그 과목 선생님이 되돌립니다." : undefined; },
     load: async ({ filter, more }) => {
       const me = ++run, look = find && !filter && !more;
       find = false;

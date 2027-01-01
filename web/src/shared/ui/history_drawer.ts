@@ -29,6 +29,8 @@ export function openHistoryDrawer(o: {
   /** 되돌리기. 서버에 쓰는 부름만 send 로 감싼다 — 그 동안만 닫기·옮기기에 '저장 중' 물음(확인 창·뒤의 다시 읽기는 빼고) */
   onUndo?: (r: HistoryRow, send: <T>(p: () => Promise<T>) => Promise<T>) => Promise<boolean>;
   note?: string;
+  /** [되돌리기]가 없는 까닭(고칠 권한이 없는 분 · 맡은 과목만 되는 분) — 표 위 한 줄. 줄이 하나도 없으면 적지 않는다 */
+  why?: string;
   empty?: string;
   /** 거르기 단추(첫 것이 처음 고른 것, 보통 '전체') */
   filters?: { key: string; label: string }[];
@@ -45,7 +47,7 @@ export function openHistoryDrawer(o: {
     if (st.loading) return html`${filters}<div class="loading">불러오는 중…</div>`;
     if (st.err) return html`${filters}<div class="empty" role="alert">${st.err}<div style="margin-top:10px"><button class="btn sm" @click=${() => void reload()}>다시 시도</button></div></div>`;
     const canUndo = !!o.onUndo;
-    return html`${filters}
+    return html`${filters}${o.why && st.rows.length ? html`<div class="note" role="note" data-testid="undo-why" style="margin:0 0 8px">${o.why}</div>` : nothing}
       <div class="tbox"><table class="t hd-t" aria-label="바뀐 내역">
         <thead><tr><th>시각</th><th>누가</th><th>한 일</th><th>무엇을</th><th>고친 칸</th><th>바꾸기 전 → 바꾼 뒤</th>${canUndo ? html`<th>되돌리기</th>` : nothing}</tr></thead>
         <tbody>${st.rows.length ? st.rows.map((r) => html`<tr>

@@ -237,6 +237,17 @@ Deno.test({ name: "모의면접: 칸 시각(끝을 넘는 칸 없음)·날짜 �
   eq(ok200(await put(S.G1, "09:00", "가")).round, 1);
   eq(ok200(await put(S.G1, "09:20", "나")).round, 2, "1차가 있으면 2차");
   eq((await put(S.G2, "09:00", "가")).status, 409, "이미 든 칸에 칸 번호 없이");
+  // 차수 고르기(원본 mock_iv.js 445): 같은 학생이 든 칸에 round 를 보내면 차수만 · 안 보내거나 같은 차수면 그대로 · 판이 다르면 409 · 1 · 2 밖은 400
+  const at = async () => (await sql`select id::int as id, ver, round, student_id::text as s from admission.mock_interview_slots where day_id = ${d1.id} and slot_time = '09:20' and interviewer = '나'`)[0];
+  let c = await at();
+  eq((await put(S.G1, "09:20", "나", { slot_id: c.id, ver: c.ver, round: 3 })).status, 400, "없는 차수");
+  eq(ok200(await put(S.G1, "09:20", "나", { slot_id: c.id, ver: c.ver, round: 1 })).round, 1, "1차로 바꿈(같은 차수가 이미 있어도 막지 않음)");
+  eq((await put(S.G1, "09:20", "나", { slot_id: c.id, ver: c.ver, round: 2 })).status, 409, "앞 판으로 바꾸기");
+  c = await at();
+  eq([c.round, c.s, ok200(await put(S.G1, "09:20", "나", { slot_id: c.id, ver: c.ver, round: 1 })).unchanged, ok200(await put(S.G1, "09:20", "나", { slot_id: c.id, ver: c.ver })).unchanged], [1, S.G1, true, true]);
+  eq(ok200(await put(S.G1, "09:20", "나", { slot_id: c.id, ver: c.ver, round: 2 })).round, 2);
+  eq(ok200(await put(S.G2, "09:40", "나", { round: 2 })).round, 2, "처음 넣을 때도 고른 차수로");
+  await sql`delete from admission.mock_interview_slots where day_id = ${d1.id} and slot_time = '09:40' and interviewer = '나'`;
   await sql`update people.students set status = 'archived' where id = ${S.G3}`; // 보관한 학생은 칸에 넣지 않음(PR #305 재확인 B)
   eq([(await put(S.G3, "09:40", "나")).json.code, (await sql`select count(*)::int as n from admission.mock_interview_slots where student_id = ${S.G3}`)[0].n], ["archived", 0]);
   await sql`update people.students set status = 'active' where id = ${S.G3}`;
