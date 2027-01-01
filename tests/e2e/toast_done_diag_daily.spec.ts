@@ -33,6 +33,14 @@ const SITES: Site[] = [
   { name: "일일보고 기준값 고치기(setup 232)", no: ["dailyBaselineSave", { ws: "b", id: 1, ver: 2, day: "2026-03-01", regular: 1, special: 0, separate: 0, memo: "" }], other: [["dailyBaselineSave", { ws: "b", id: 2, ver: 2, day: "2026-03-01", regular: 1, special: 0, separate: 0, memo: "" }]], again: ["dailyBaselineSave", { ws: "b", id: 1, ver: 3, day: "2026-03-01", regular: 2, special: 0, separate: 0, memo: "" }] },
   { name: "일일보고 기준값 삭제(setup 248)", no: ["dailyBaselineDelete", { ws: "b", id: 1, ver: 2 }], other: [["dailyBaselineDelete", { ws: "b", id: 2, ver: 2 }]], again: ["dailyBaselineDelete", { ws: "b", id: 1, ver: 3 }] },
 ];
+/** 끊겨서 들어갔는지 모르는 저장(setup 138): 제 글로 알린 뒤 머리의 '저장 안 됨'을 눌러 바로 그것을 다시 보냄 */
+test("일일보고 설정이 끊겨 못 저장됨(setup 138): 다시 보내 되면 거두고, 다른 설정이 된 것으로는 둠", async () => {
+  const NET = "서버에 연결하지 못했습니다.", one: Call = ["dailySettingsSave", { ws: "b", ver: 3, goal: "10" }];
+  n.refuseSave(key(one), NET, true); boxes.push(new Box(n.saidAs(NET, "목표를 저장하지 못했습니다."))); await wait();
+  const ok = async (c: Call) => { await wait(); if (n.acceptSave(key(c), performance.now())) for (const b of n.doneToasts() as unknown as Box[]) b.gone = true; };
+  await ok(["dailySettingsSave", { ws: "b", ver: 3, memo: "가상" }]); expect(boxes.filter((b) => !b.gone).length).toBe(1);
+  await ok(one); expect(boxes.filter((b) => !b.gone).length).toBe(0);
+});
 const SAID = "그사이 다른 분이 고쳤습니다. 가상 알림";
 test.beforeEach(() => { boxes = []; });
 for (const s of SITES) test(s.name, async () => {

@@ -19,6 +19,7 @@ import { askCell } from "../../shared/ui/conflict";
 import { leavesWs } from "../../shared/core/route";
 import { guardLeave } from "../../shared/ui/dialog";
 import { toBadCell, whyNote } from "../../shared/ui/kept_text";
+import { saidAs } from "../../shared/ui/net_lost";
 import { type App, wsName } from "../../shell/app";
 import { closedWhy, monthWhy } from "./period";
 import { addDays, type Counts, type DayResp } from "./state";
@@ -135,7 +136,7 @@ function send(app: App, ws: string, what: string, key: string, fn: (d: SetupResp
       else failed.set(key, { msg: `${what}: ${errMsg(e)}`, again });
       settle("");
       const off = app.ws !== ws; // 다른 작업공간으로 옮긴 뒤: 어느 화면의 것인지, 쓴 값이 어디 남아 있는지
-      toast(`${off ? `[${wsName(app, ws)} 일일보고 설정] ` : ""}${rejected ? why : `${josa(what, "을")} 저장하지 못했습니다. ${off ? "쓴 값은 그 화면에 남아 있습니다. 돌아가" : "연결을 확인하고"} 머리의 ‘저장 안 됨’을 누르세요.`}`, "bad", { keep: off || !!left });
+      toast(`${off ? `[${wsName(app, ws)} 일일보고 설정] ` : ""}${rejected ? why : saidAs(errMsg(e), `${josa(what, "을")} 저장하지 못했습니다. ${off ? "쓴 값은 그 화면에 남아 있습니다. 돌아가" : "연결을 확인하고"} 머리의 ‘저장 안 됨’을 누르세요.`)}`, "bad", { keep: off || !!left });
       return rejected ? "rejected" : "failed";
     } finally { pend--; app.redraw(); }
   };
