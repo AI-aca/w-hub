@@ -68,6 +68,14 @@ const shut = async (page: Page) => {
   await a.locator(".df").getByRole("button", { name: "닫기", exact: true }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 };
+/** 고친 것이 있는 창을 [취소]로 닫는다: 물으면 버린다 */
+const drop = async (page: Page, d: Locator) => {
+  await d.getByRole("button", { name: "취소", exact: true }).click();
+  const b = page.getByRole("button", { name: "버리고 닫기", exact: true });
+  await expect.poll(async () => await b.count() > 0 || await d.count() === 0).toBe(true);
+  if (await b.count()) await b.click();
+  await expect(d).toHaveCount(0);
+};
 /** 삭제를 누르고 물음에 그렇다고 답한다 */
 const yes = async (page: Page, d: Locator, title: string) => { await d.getByRole("button", { name: "삭제", exact: true }).click(); await dlg(page, title).locator(".df .btn").last().click(); };
 const rows = (page: Page) => page.locator(".main table.tt tbody tr");
@@ -276,9 +284,7 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     if (await more.count()) await more.click();
     await expect(d.getByTestId("tt-clash")).toContainText("15:00");
     expect(await slotOf("15")).toMatchObject({ end_t: "16:00" });
-    await d.getByRole("button", { name: "취소", exact: true }).click();
-    const drop = page.getByRole("button", { name: "버리고 닫기" }); if (await drop.count()) await drop.click();
-    await expect(d).toHaveCount(0);
+    await drop(page, d);
     await rows(page).filter({ hasText: "15:00" }).getByRole("button", { name: /시간 고치기$/ }).click();
     const s2 = await slotOf("15");
     await S.c("slotSave", { ...at, ver: s2.ver, start_t: "15:30", end_t: "16:30" });
@@ -297,7 +303,7 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     await d.getByLabel("해설 날").fill(plus(21)); await save(d);
     await expect(d.getByRole("alert")).toBeVisible();
     expect(await now(), "말없이 덮지 않음").toBe(plus(14));
-    await d.getByRole("button", { name: "취소", exact: true }).click(); await expect(d).toHaveCount(0);
+    await drop(page, d);
     await review(page).first().click();
     await expect(d.getByLabel("해설 날"), "지금 값으로 열림").toHaveValue(plus(14));
     await d.getByLabel("해설 날").fill(plus(21)); await save(d); await expect(d).toHaveCount(0);
