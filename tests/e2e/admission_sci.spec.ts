@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
+import { fakePdf } from "./fake_pdf";
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
@@ -440,6 +441,41 @@ test("입학요강(열람): 목록·보기만(업로드·내려받기·고치기
   await expect(list.locator("thead th"), "권한 없는 일 칸은 빠짐").toHaveText(["파일 이름", "학교", "크기", "올린 날", "올린 사람", "보기"]);
   await expect(list.getByRole("button", { name: /보기$/ })).toHaveCount(2);
   await clean(page, "입학요강(열람)");
+});
+
+// 옛 과학고 사이트처럼 화면을 떠나지 않고 본다(script.js 4270~4279줄 — 원본은 구글 문서 뷰어, W-HUB 는 창 안에 직접 그림)
+test("입학요강 [보기]: 새 창이 아니라 화면 안 창에 그림 · [새 창으로 열기]는 주소를 새로 받음 · 못 그리면 쉬운 글과 새 창 길", async ({ page, context }) => {
+  await open(page, "sci-vw@test.kr", "/#/weiz/apply/materials");
+  let n = 0;
+  await context.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: r.request().url().includes("bad") ? "PDF 가 아닌 가상 글" : fakePdf(3), headers: { "access-control-allow-origin": "*" } }));
+  let bad = false;
+  await page.route(API, async (r: Route) => ((r.request().postDataJSON() as J).action === "admMatUrl" ? r.fulfill({ json: { ok: true, url: `${WEB}/__fake_pdf/${bad ? "bad" : "mat"}_${++n}.pdf`, seconds: 600 } }) : r.continue()));
+  const pops: string[] = [];
+  page.on("popup", (p) => pops.push(p.url()));
+  const line = page.getByLabel("입학요강 목록").locator("tbody tr").first();
+  const name = (await line.locator("td").first().innerText()).trim();
+  await line.getByRole("button", { name: /보기$/ }).click();
+  const d = dlg(page, name), doc = d.getByRole("document", { name });
+  await expect(doc).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+  await expect(doc.getByRole("img")).toHaveCount(3);
+  await expect(doc.getByRole("img", { name: "1쪽 / 3쪽" })).toHaveAttribute("data-drawn", "1");
+  expect(pops, "보기는 새 창을 열지 않음").toEqual([]);
+  await clean(page, "입학요강 보기 창");
+  await shot(page, "05b_입학요강_보기창", false);
+  const was = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await shot(page, "05c_입학요강_보기창_1280", false);
+  await page.setViewportSize(was);
+  const [pop] = await Promise.all([page.waitForEvent("popup"), d.getByRole("button", { name: "새 창으로 열기" }).click()]);
+  await expect.poll(() => n, "새 창은 10분 주소를 새로 받음").toBe(2);
+  await pop.close();
+  await page.keyboard.press("Escape");
+  await expect(d).toHaveCount(0);
+  bad = true;
+  await line.getByRole("button", { name: /보기$/ }).click();
+  await expect(d.getByRole("alert")).toHaveText("원본을 창 안에 그리지 못했습니다. 새 창으로 열기", { timeout: 15_000 });
+  await page.keyboard.press("Escape");
+  await expect(d).toHaveCount(0);
 });
 
 test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → 저장 · 학년도 거르기) · 학생에게 보낼 문자 글 저장", async ({ page }) => {

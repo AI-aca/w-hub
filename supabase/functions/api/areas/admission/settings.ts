@@ -32,7 +32,8 @@ const toScreen = (s: { target: number; cutoffs: { min: number; label: string }[]
   target: s.target, cutoffs: s.cutoffs.map((c) => ({ min: Number.isFinite(c.min) ? c.min : null, label: c.label })),
 });
 
-/** 저장할 구간 확인(원본 setScoring 과 같은 모양 + lib normalizeScoring 이 받는 범위): 목표 0~400, 2~10줄, 점수는 높은 순(같으면 안 됨), 문구 1~40자, 마지막 = 나머지 */
+/** 저장할 구간 확인(원본 setScoring 과 같은 모양 + lib normalizeScoring 이 받는 범위): 목표 0~400, 2~10줄, 문구 1~40자, 마지막 = 나머지.
+ *  점수 차례는 원본처럼 저장할 때 높은 것부터 세운다(화면이 바뀐 차례를 바로 보인다). 같은 점수 둘은 어느 문구를 쓸지 알 수 없어 막는다 */
 export function checkScoring(raw: unknown): { target: number; cutoffs: { min: number; label: string }[] } {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const target = Number(r.target);
@@ -49,10 +50,10 @@ export function checkScoring(raw: unknown): { target: number; cutoffs: { min: nu
     if (last) { out.push({ min: -1000, label }); return; }
     const min = Number(c.min);
     if (c.min === "" || c.min == null || !Number.isFinite(min) || min < -999 || min > 400) fail(`${i + 1}번째 구간의 점수를 -999~400 사이 숫자로 넣으세요.`);
-    if (i > 0 && min >= out[i - 1].min) fail("구간 점수는 위에서 아래로 높은 점수부터 넣으세요(같은 점수는 안 됩니다).");
+    if (out.some((x) => x.min === min)) fail(`${min}점 구간이 두 줄입니다. 점수를 서로 다르게 넣으세요.`);
     out.push({ min, label });
   });
-  return { target, cutoffs: out };
+  return { target, cutoffs: out.sort((a, b) => b.min - a.min) }; // 나머지 줄(-1000)은 늘 맨 아래
 }
 
 export default [
