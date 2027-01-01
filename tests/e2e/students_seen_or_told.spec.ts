@@ -14,7 +14,9 @@ test.beforeAll(async ({ request }) => {
   resetDb();
   const { owner, me } = await seedBase(request);
   S.ws = (me.workspaces as J[]).map((w) => w.id as string);
-  S.cens = S.ws.map((ws: string) => (me.centers as J[]).filter((c) => c.workspace_id === ws && c.active !== false && c.kind !== "past"));
+  await call(request, owner, "centerSave", { name: "가상둘째센터", sort: 90, active: true }, S.ws[1]); // 작업공간 B 는 센터가 하나라 고를 것이 없다 — 하나 더
+  S.cens = [];
+  for (const ws of S.ws) S.cens.push(((await call(request, owner, "orgList", {}, ws)).centers as J[]).filter((c) => c.active !== false && c.kind !== "past"));
   for (const [k, ws] of S.ws.entries()) await call(request, owner, "studentSave", { name: "가상있던학생", center_id: S.cens[k][0].id, school_name: "가상중" }, ws);
 });
 async function open(page: Page, path: string, w: 1707 | 1280): Promise<void> {

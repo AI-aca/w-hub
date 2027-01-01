@@ -41,7 +41,7 @@ test.beforeAll(async ({ request }) => {
     await c("rosterSave", { course_id: course, student_id: S[name], field: "class_id", value: i < 2 ? S.k1 : S.k2 });
   }
   for (const name of [...NEW, FIND]) await kid(name);
-  for (const [round, date] of [[1, plus(-20)], [2, plus(-10)]] as const) {
+  for (const [round, date] of [[1, plus(-30)], [2, plus(-20)], [3, plus(-10)]] as const) {
     await seedTermMock(c, { term_id: S.t1, school_year: 2097, round, date, mathMax: 40, sciMax: 30, rows: KIDS.map((n, j) => ({ student_id: S[n], m: 20 + round * 5 - j * 4, s: 20 - j * 3 })) });
   }
 });
@@ -171,14 +171,17 @@ for (const [i, w] of ([1707, 1280] as const).entries()) {
 
     test("담임: 시험을 바꾸고 답이 오기 전에는 나눠 주기가 잠기고, 온 뒤에는 표가 고른 시험의 점수", async ({ page }) => {
       await open(page, at("roster/homeroom"));
+      // 처음 고른 두 시험은 2회 · 3회. 앞 시험을 1회로 바꾼다(두 시험은 서버가 늘 회차 차례로 놓아, 맞바꾸는 것으로는 점수가 달라지지 않는다)
       const top = page.getByRole("table", { name: "담임 학생 목록" }).locator("tbody tr", { hasText: KIDS[0] }), pair = async () => (await top.locator("td").allInnerTexts()).slice(5, 7), was = await pair();
-      expect(was[0], "두 시험의 점수가 달라야 자리 바꿈을 알 수 있음").not.toBe(was[1]);
-      const h = await hold(page, "homeroomList"), btn = page.getByRole("button", { name: "담임 차례로 나눠 주기" });
-      await page.getByLabel("앞 시험", { exact: true }).selectOption(await page.getByLabel("뒤 시험", { exact: true }).inputValue()); // 같은 시험을 고르면 두 칸이 맞바뀜
+      const h = await hold(page, "homeroomList"), btn = page.getByRole("button", { name: "담임 차례로 나눠 주기" }), sel = page.getByLabel("앞 시험", { exact: true });
+      await expect(sel.locator("option:checked")).toContainText("2차");
+      await sel.selectOption({ label: (await sel.locator("option", { hasText: "1차" }).innerText()).trim() });
       await h.ready;
       await expect(btn).toBeDisabled();
+      await prPhoto(page, 0, `담임_시험바꿈_기다림_${w}`, w);
       await h.late();
-      await expect.poll(pair, { timeout: 5_000 }).toEqual([was[1], was[0]]);
+      await expect.poll(async () => (await pair())[0], { timeout: 5_000 }).not.toBe(was[0]);
+      expect((await pair())[1], "뒤 시험은 그대로").toBe(was[1]);
       await expect(btn).toBeEnabled();
     });
 
