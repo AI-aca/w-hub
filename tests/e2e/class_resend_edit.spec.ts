@@ -169,7 +169,7 @@ test("답을 잃은 추가를 그사이 지웠으면(업무 일정 · 주차 · 
   await d.getByLabel("일정 날짜", { exact: true }).fill("2026-05-13"); await d.getByLabel("일정 제목", { exact: true }).fill("가상 지울 일정"); await lostSave(d, s, 1);
   const ev = () => find("events", "title", "가상 지울 일정");
   await goneThenAgain(page, d, "일정", async () => (await ev()).length, async () => call(request, "eventSave", { term_id: S.term, id: (await ev())[0]!.id, remove: true }));
-  await page.unroute(API); await page.goto(`/#/weiz/class/${S.term}/plan`);
+  await page.unroute(API); await page.goto(`/#/weiz/class/${S.term}/math`);
   await page.getByRole("button", { name: "+ 주차 추가", exact: true }).click(long); d = dlg(page, "주차 추가"); s = await lose(page, "weekSave", 1);
   await d.getByPlaceholder("비우면 ‘N주차’").fill("가상 지울 주"); await lostSave(d, s, 1);
   const wk = () => find("weeks", "label", "가상 지울 주");
