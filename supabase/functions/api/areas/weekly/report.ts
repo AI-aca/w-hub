@@ -25,6 +25,7 @@ import { followsOf } from "./focus.ts";
 import { classTextCol, ready0060 } from "../../lib/class_sci.ts";
 import { EV } from "../../lib/class_words.ts";
 import { logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
+import { exportRecords } from "../../lib/term_export.ts";
 
 
 const hopeIn = (v: unknown, what: string): string => {
@@ -200,12 +201,7 @@ export default [
       const stu = await tx`select e.student_id, s.name, s.name_no, ${classTextCol(tx, await ready0060(tx))} as class_name, o.name as center, s.school_name, s.entry_year, e.hope1, e.hope2, e.note, e.status
                            from class.enrollments e join class.courses c on c.id = e.course_id join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
                            left join org.centers o on o.id = s.center_id where e.course_id = ${t.course_id} and e.status in ('active', 'paused') order by s.name, s.name_no`;
-      const records = await tx`select s.on_date::text as on_date, s.week_label, k.name as class_name, r.student_id::text as student_id, st.name as student, c.subject_id::int as subject_id,
-                                      r.att, r.book, r.beh, r.nt, r.hw, r.act_g, r.act, r.test
-                               from class.records r join class.sessions s on s.id = r.session_id
-                               join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
-                               join class.classes k on k.id = r.class_id join people.students st on st.id = r.student_id
-                               where s.term_id = ${t.id} order by s.on_date, s.start_t, k.sort, st.name, st.name_no, c.subject_id`;
+      const records = await exportRecords(tx, t.id);
       const reviews = await tx`select v.no::int as no, v.subject_id::int as subject_id, v.student_id::text as student_id, st.name as student, v.score::float as score, v.state, v.class_id::int as class_id
                                from class.review_scores v join people.students st on st.id = v.student_id
                                where v.term_id = ${t.id} order by v.subject_id, st.name, st.name_no, v.no`;

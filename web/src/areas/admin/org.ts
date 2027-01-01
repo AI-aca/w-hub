@@ -131,10 +131,17 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
     }
     catch (e) {
       busy = false;
-      if (!cur) { keys.lost(body, refused(e)); if (e instanceof ApiError && e.code === "conflict") void loadOrg(app); } // 앞서 들어간 줄이 바뀌어 있으면 창 뒤 목록도 새로
+      if (!cur) { if (e instanceof ApiError && e.code === "not_found") keys.done(body); else keys.lost(body, refused(e)); if (e instanceof ApiError && e.code === "conflict") void loadOrg(app); } // 앞서 들어간 줄이 바뀌어 있으면 창 뒤 목록도 새로
       if (isChanged(e)) { changed = errMsg(e); redraw(); showChanged("org-changed"); }
       else { err = formErr(e); redraw(); showErr(title, err); } // 창 뒤에 가리는 알림 대신 창 안에(검수 R-2)
     }
+  };
+  /** 학교 삭제: 쓰인 적 없는 학교만(서버가 세어 막고 어디에 몇 건인지 알림) */
+  const del = async (close: () => void, redraw: () => void) => {
+    if (!cur || !(await ask("학교를 삭제할까요?", `'${cur.name}' 학교를 명부에서 삭제합니다. 삭제한 뒤에는 되돌릴 수 없고, 필요하면 [+ 추가]로 다시 넣습니다. 이 학교를 쓰는 학생 · 성적 · 기출 분석 · 입시 자료가 하나라도 있으면 삭제되지 않습니다.`, "삭제"))) return;
+    busy = true; err = null; changed = ""; redraw();
+    try { const r = await api<{ gone?: boolean }>("schoolDelete", { id: cur.id, stamp: cur.stamp }); toast(r.gone ? "이미 삭제된 학교입니다." : "삭제했습니다.", "ok"); close(); await loadOrg(app); }
+    catch (e) { busy = false; if (isChanged(e)) { changed = errMsg(e); redraw(); showChanged("org-changed"); } else { err = formErr(e); redraw(); showErr(title, err); } }
   };
   /** 명부를 새로 받고 그 항목의 지금 값으로 창을 다시 연다. 못 받았으면 창을 그대로(고치던 값 유지), 그사이 지워졌으면 닫고 알린다 */
   const reopen = async (close: () => void, redraw: () => void) => {
@@ -165,5 +172,5 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
         @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; redraw(); }}>사용 중</span></label>
       ${kind === "center" && cur?.active && !f.active ? html`<p class="note full" role="status" data-testid="center-off" style="margin:0">'사용 중'을 끄면 이 센터는 고르는 칸에서 빠지고, 이 센터의 내신 성적과 기출 분석이 화면에 보이지 않습니다. 자료는 그대로 남고, 다시 켜면 보입니다.</p>` : nothing}
     </div></div>
-    <div class="df"><button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`, { dirty: () => JSON.stringify(f) !== snap, leave: savingLeave(() => busy), lock: () => busy });
+    <div class="df">${kind === "school" && cur ? html`<button class="btn bad" ?disabled=${busy} @click=${() => del(close, redraw)}>삭제</button><div class="sp"></div>` : nothing}<button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`, { dirty: () => JSON.stringify(f) !== snap, leave: savingLeave(() => busy), lock: () => busy });
 }

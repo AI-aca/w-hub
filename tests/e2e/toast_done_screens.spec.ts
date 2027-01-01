@@ -19,7 +19,7 @@ test.use({ viewport: { width: 1707, height: 897 } });
 test.beforeAll(async ({ request }) => {
   test.setTimeout(180_000);
   resetDb();
-  sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area in ('scores_mock', 'scores_naesin', 'class', 'scores_weekly')`);
+  sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area in ('scores_mock', 'scores_naesin', 'class', 'scores_weekly', 'analysis')`);
   const T = await diagAccounts(request, "td"), call = (action: string, body: J = {}) => apiCall(request, action, body, T.owner!, WS);
   const cid = ((await call("me")).centers as J[]).find((c) => c.workspace_id === WS)!.id;
   const ids: string[] = [];
@@ -38,6 +38,11 @@ test.beforeAll(async ({ request }) => {
     await call("naesinRowAdd", { id: exam, school_id: school, grade_at: "중2", student_id: id, score: "88" });
   }
   S.naesin = `/#/${WS}/naesin?c=${cid}&y=${calYear}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`;
+  // 기출 분석: 문항 하나가 든 시험 하나
+  const paper = { school_id: school, school_year: calYear, subject: "수학", grade: 2, semester: 1, period: "중간" };
+  S.paper = (await call("anaEnsure", paper)).id;
+  await call("anaRowAdd", { id: S.paper, values: { no: "1", content: "가상 문항" }, client_key: "toast-one" });
+  S.ana = `/#/${WS}/analysis/input?c=${cid}&y=${calYear}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${school}&g=2&e=${encodeURIComponent("1-중간")}`;
   // 실전특강: 반 하나 · 수업 하나
   await call("classSetup", { kind: "course", name: "가상 알림과정" });
   const course = (await call("classMeta")).courses[0].id;
@@ -113,4 +118,18 @@ test("온라인 진단 응시 관리: 막힌 [코드 못 쓰게 하기]를 다�
     await page.getByRole("dialog", { name: "코드 못 쓰게 하기" }).getByRole("button", { name: "못 쓰게 하기" }).click();
   };
   await walk(page, "diag", "diagSessionRevoke", () => press(A), () => press(B));
+});
+test("기출 시험 삭제: 그사이 다른 분이 고쳐 서버가 받지 않았다고 답한 것(까닭 글 없음)도 새로 보고 다시 삭제하면 거둠", async ({ page, request }) => {
+  await openAs(page, OWNER, S.ana);
+  const del = page.locator(".main .an-danger").getByRole("button", { name: "시험 삭제" }), SAID = "다른 분이 먼저 고쳤습니다. 최신 내용을 불러옵니다.";
+  await expect(del).toBeEnabled();
+  await apiCall(request, "anaRowAdd", { id: S.paper, values: { no: "2", content: "가상 다른 분이 넣은 문항" }, client_key: "toast-two" }, await token(request, OWNER, "원장"), WS);
+  const press = async () => { await del.click(); await page.getByRole("dialog", { name: "시험 삭제" }).getByRole("button", { name: "삭제", exact: true }).click(); };
+  await press();
+  await expect(red(page)).toHaveText(SAID);
+  await expect(page.locator("main table tbody tr").nth(1), "다른 분이 넣은 줄까지 새로 보임").toBeVisible();
+  for (const w of [1707, 1280] as const) await prPhoto(page, 0, `paper-before${w === 1707 ? "" : "-1280"}`, w);
+  await press();
+  await expect(red(page), "다시 삭제해 되면 거둠").toHaveCount(0);
+  for (const w of [1707, 1280] as const) await prPhoto(page, 0, `paper-after${w === 1707 ? "" : "-1280"}`, w);
 });

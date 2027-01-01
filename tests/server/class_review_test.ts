@@ -211,6 +211,19 @@ Deno.test({ name: "빼기로 둔 점수: 그대로 보임 · 같은 값을 다�
   eq([await sheet(), (await cell(I.라, 1)).state], [[78, undefined], "응시"]);
   ok200(await put("tch", I.라, 1, { state: "빼기" })); ok200(await recp(79));
   eq([await sheet(), (await cell(I.라, 1)).state], [[79, undefined], "응시"], "붙여넣기로 바꿔도");
+  // 뺀 점수를 비웠다가 바뀐 내역에서 되돌리면 뺀 채로 돌아온다(평균에 슬쩍 들지 않음)
+  ok200(await put("tch", I.라, 1, { state: "빼기" })); ok200(await rec(null, 79)); eq(await sheet(), [null, undefined]);
+  const lg = ok200(await W("owner", "classLog", { term_id: I.term, screen: "input", session_id: I.ses1, class_id: I.B, student_id: I.라 })).rows[0]; eq([lg.field, lg.before, lg.after, lg.can_undo], ["test", 79, null, true]);
+  ok200(await W("owner", "classUndo", { log_id: lg.id })); eq([await sheet(), (await cell(I.라, 1)).state], [[79, true], "빼기"]);
+  // 뺀 점수를 고친 것(79 → 81)도 저장된 점수로 남고 되돌리면 79 로 돌아온다. 고치면서 응시가 되었으므로 되돌린 79 는 평균에 든다(앞 표시는 내역에 없음 — 화면에 '평균에서 뺌'이 없어 보임)
+  const last = async () => ok200(await W("owner", "classLog", { term_id: I.term, screen: "input", session_id: I.ses1, student_id: I.라 })).rows[0];
+  ok200(await rec(81, 79)); const l2 = await last(); eq([l2.field, l2.before, l2.after, l2.can_undo], ["test", 79, 81, true]);
+  ok200(await W("owner", "classUndo", { log_id: l2.id })); eq([await sheet(), (await cell(I.라, 1)).state], [[79, undefined], "응시"]);
+  // [표시 비우기]로 함께 비운 점수는 내역에 남되 보기만(되돌리면 뺀 점수가 응시로 돌아와 평균에 든다)
+  ok200(await put("tch", I.라, 1, { state: "빼기" }));
+  const un = async (told: string) => await W("tch", "reviewUnmark", { term_id: I.term, session_id: I.ses1, told });
+  ok200(await un((await un("")).json.error)); eq([await sheet(), (await cell(I.라, 1)).state], [[null, undefined], "응시"]);
+  const l3 = await last(); eq([l3.field, l3.before, l3.after, !!l3.can_undo], ["rv1", 79, null, false]);
 }});
 
 Deno.test({ name: "테스트를 하나도 안 본 학생(원장님 12-31 · 엑셀 기록표 방식): 0점이 아니라 그 몫을 빼고 셈 — 과목 점수 · 총점 · 반 평균 · 석차 · 관리 대상 · 주간 기록 칸", ...opts, fn: async () => {
