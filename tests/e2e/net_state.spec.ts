@@ -380,6 +380,7 @@ for (const w of [1440, 390]) {
     await shot(page, `dialog_long_save_${w}`);
     const band = dlg.locator("#net .net-band");
     await expect(band).toContainText("저장됐는지 알 수 없습니다", { timeout: 10_000 });
+    await expect(band, "쓴 글이 없는 창이면 전과 같은 글").toContainText("저장됐는지 확인하려면 [다시 불러오기]를 누르세요.");
     await expect(band.getByRole("button", { name: "다시 불러오기" })).toBeVisible();
     expect(await hit("dialog[open] #net .net-band"), "실패 띠가 창 안에서 맨 위").toBe(true);
     await shot(page, `dialog_band_${w}`);
