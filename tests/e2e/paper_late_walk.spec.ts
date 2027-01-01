@@ -146,3 +146,14 @@ test("기록 가져오기: 첫 과목의 답이 늦은 사이 작업공간을 �
   await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click(); const log = page.getByRole("table", { name: "바뀐 내역" });
   await expect(log, "단추 이름과 같은 말").toContainText("기록 가져오기"); await expect(log).not.toContainText("일괄 가져오기");
 });
+
+test("엑셀로 넣기: 새 시험을 만드는 답이 늦은 사이 영어 시험으로 옮겨도, 묻는 창 없이 누른 시험에 미리 보기대로 들어간다", async ({ page }) => {
+  await call("naesinSubjectSave", { center_id: S.cid, name: "영어", layout: "english", sort: 30 }); const N2 = "2-중간"; await open(page, 1, N2);
+  const head = ["학교", "학기", "중간/기말", "학년", "번호", "문항 내용", "난이도"], buffer = Buffer.from(xlsxBytes([{ name: "문항", rows: [head, [SCH, `${year}학년도 2학기`, "중간", "1", "1", "엑셀 새 문항", "특별"]] }]));
+  const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".head").getByRole("button", { name: "엑셀로 넣기" }).click()]);
+  await fc.setFiles({ name: "가상.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer });
+  const d = page.getByRole("dialog", { name: "엑셀로 넣기" }), h = await hold(page, "anaEnsure"); await expect(d).toContainText("특상"); await d.getByRole("button", { name: "적용" }).click(); await held(h);
+  await shut(page, "엑셀로 넣기"); await page.evaluate((x) => { location.hash = x; }, `/weiz/naesin/qinput?${new URLSearchParams({ c: String(S.cid), y: String(year), s: "영어", l: "중", sc: String(S.sch), g: "1", e: A })}`); await expect(page.getByLabel("과목", { exact: true })).toHaveValue("영어");
+  h.go(); await expect.poll(async () => ((await call("anaSheet", keyOf(1, N2))).questions as J[]).map((x) => [x.content, x.difficulty])).toEqual([["엑셀 새 문항", "특상"]]);
+  await expect(page.getByText("다른 분이 먼저 고쳤습니다")).toHaveCount(0); expect((await call("anaSheet", keyOf(1, A, "영어"))).questions).toEqual([]);
+});
