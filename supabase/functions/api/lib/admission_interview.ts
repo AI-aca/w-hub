@@ -280,20 +280,23 @@ export async function iqRows(tx: Tx, trackId: number) {
 }
 
 /** 초기화(원본 resetAIQuestions, 관리만): 그 묶음(종류 × 기준) 질문을 지우고, 그 질문들에 쓴 그 묶음 학생 답도 함께 지운다(원본과 같음 — 다른 답·다른 기준 묶음은 그대로). 돌려줌 = 지운 개수
+ *  told = 확인 창이 말한 학생 답 수(보낸 때만 견줌). 묻는 사이 학생이 답을 더 썼으면 지우지 않고 409 answers_grew — 화면이 새 수로 다시 묻는다(전수조사 169)
  *  학생 답이 하나라도 있는 묶음은 원장만 지운다(다시 만들기 startIq 와 같은 규칙 · 같은 셈 — 원장님 12-19 '기존 답변이 있는 경우 … 원천적으로 막아주세요. 이건 저만', 총괄 msg_6193d5f6fc2e) */
-export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis = "", owner = false): Promise<{ questions: number; answers: number }> {
+export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis = "", owner = false, told: number | null = null): Promise<{ questions: number; answers: number }> {
   mustBeOpen(ctx, "선생님", "iq");
   const ko = setKo(ctx.workspace_id, kind, basis, splitOf(ctx, kind, basis));
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
+  await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq-ans|${ctx.track_id}|${kind}|${basis}`}))`; // 답 저장(saveAnswers)과 같은 잠금 — 세고 나서 지우기 전에 들어온 답이 말없이 지워지지 않게
   const [has] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis}`;
   const answered = has ? await iqAnswered(tx, ctx.track_id, kind, basis, has.q) : 0;
   if (answered && !owner) fail(`학생 답이 ${answered}개 있어 ${ko} 예상질문을 삭제할 수 없습니다(삭제하면 학생 답도 함께 삭제됩니다). 원장만 삭제할 수 있습니다.`, 403, "has_answers");
+  if (told != null && answered > told) fail(`학생이 그사이 답을 더 써 ${told}개에서 ${answered}개가 되었습니다. 삭제하지 않았습니다. 다시 불러온 뒤 확인하세요.`, 409, "answers_grew");
   await keepSet(tx, ctx.track_id, kind, basis, "reset", by); // 지우기 전 질문을 남김(답 지우기는 그대로, 총괄 msg_d224a6557dcf)
   const [set] = await tx`delete from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis} returning questions_json as q`;
   if (!set) fail(`삭제할 ${ko} 예상질문이 없습니다. 다시 불러온 뒤 확인하세요.`, 404, "not_found");
   const titles = (Array.isArray(set.q) ? set.q as IqQuestion[] : []).map(questionTitle);
-  const a = await tx`delete from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis} and question_title = any(${titles}::text[]) returning id`;
-  const n = { questions: titles.length, answers: a.length };
+  await tx`delete from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis} and question_title = any(${titles}::text[])`;
+  const n = { questions: titles.length, answers: answered }; // 확인 창과 같은 셈(빈칸 답은 세지 않음)
   await log(tx, by, `예상질문 초기화(${ko})`, { track_id: ctx.track_id, ...n, ...(basis ? { basis } : {}) }, ctx.workspace_id, AREA);
   return n;
 }
@@ -329,7 +332,7 @@ export async function iqAnswersAt(tx: Tx, trackId: number, kind: IqKind, basis: 
 /** 학생 답 저장(원본 saveStudentAnswers, 학생 링크 화면 6-11 이 부른다 — 범위 확인(링크가 그 학생 것인지)은 부르는 쪽 몫, 칸 모양(글자인지)은 여기서도 본다).
  *  지금 질문 묶음에 있는 제목만 받는다. 바뀐 답만 저장하고(원본은 바뀐 것이 없으면 '저장할 내용이 없다'), 빈 답으로 바꾸는 것도 저장한다(원본과 같음). 돌려줌 = 저장한 개수 */
 export async function saveAnswers(
-  tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis, items: { title: string; answer: string }[], baseAtRaw?: unknown,
+  tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis, items: { title: string; answer: string }[], baseAtRaw?: unknown, wasRaw?: unknown,
 ): Promise<{ saved: number }> {
   const baseAt = baseAtOpt(baseAtRaw);
   mustBeOpen(ctx, "학생", "iq");
@@ -352,11 +355,14 @@ export async function saveAnswers(
     return (cur.get(i.title) ?? "").trim() !== i.answer.trim();
   });
   // 보낸 답이 모두 지금 값과 같으면(응답을 못 받은 내 앞 저장을 다시 보냄 등) 판(base_at)이 달라도 충돌이 아니다(항목 128 L8).
-  //   바뀐 답이 있으면: 기준 시각 뒤에 바뀐 답 가운데 내가 지금 보내는 값과 다른 것이 있을 때만 충돌(내 앞 저장과 같은 값은 충돌로 치지 않음)
+  //   바뀐 답이 있으면: 기준 시각 뒤에 바뀐 답 가운데 내가 지금 보내는 값과 다른 것이 있을 때만 충돌(내 앞 저장과 같은 값은 충돌로 치지 않음).
+  //   was = 화면이 보냈지만 답을 못 받은 내 답들([{ title, answer }] 20개까지) — 그 뒤에 더 고쳐 보내도 내 앞 저장을 남의 것으로 치지 않는다
   if (!ch.length) return { saved: 0 };
   if (baseAt !== undefined && (curMaxAt ?? "") !== baseAt) {
     const mine = new Map(items.map((i) => [i.title, i.answer.trim()]));
-    if (curRows.some((r) => ok.has(r.question_title as string) && String(r.updated_at) > baseAt && mine.get(r.question_title as string) !== String(r.answer).trim())) sameAt(curMaxAt, baseAt);
+    const was = (Array.isArray(wasRaw) ? wasRaw.slice(-20) as Record<string, unknown>[] : []).filter((x) => typeof x?.answer === "string");
+    const sent = (r: Record<string, unknown>) => was.some((x) => x.title === r.question_title && String(x.answer).trim() === String(r.answer).trim());
+    if (curRows.some((r) => ok.has(r.question_title as string) && String(r.updated_at) > baseAt && mine.get(r.question_title as string) !== String(r.answer).trim() && !sent(r))) sameAt(curMaxAt, baseAt);
   }
   await tx`with mx as (
       select greatest(now(), coalesce(max(updated_at) + interval '1 microsecond', now())) as at

@@ -99,7 +99,7 @@ test("붉은 줄: 끊긴 창을 닫고 새 창에서 다른 것을 넣은 저장
 test("업무 일정: 답을 잃고 고쳐 다시 넣으면 한 줄 · 그사이 다른 분이 고쳤으면 덮지 않고 알림", async ({ page, request }) => {
   await open(page, "calendar/2026-04");
   const events = async () => ((await term(request)).events as J[]).map((x) => `${x.on_date} ${x.title}`);
-  const add = page.getByRole("button", { name: "+ 일정 추가", exact: true }), d = dlg(page, "일정 추가");
+  const add = page.getByRole("button", { name: "+ 일정 추가", exact: true }), d = dlg(page, "일정 추가"), band = page.locator("#net .net-band"), changed = failShown(page).filter({ hasText: "앞서 보낸 것이 이미 들어갔고, 그 뒤에 다른 곳에서 바뀌었습니다" }).first();
   const fill = async (day: string, title: string) => { await d.getByLabel("일정 날짜", { exact: true }).fill(day); await d.getByLabel("일정 제목", { exact: true }).fill(title); };
   await add.click(long);
   let s = await lose(page, "eventSave", 1);
@@ -111,16 +111,31 @@ test("업무 일정: 답을 잃고 고쳐 다시 넣으면 한 줄 · 그사이 
   await page.unroute(API);
   // 그사이 다른 창에서 고침
   await add.click(); s = await lose(page, "eventSave", 1);
-  await fill("2026-04-20", "가상 상담"); await lostSave(d, s, 1);
+  await fill("2026-04-20", "가상 상담"); await lostSave(d, s, 1); await expect(band).toContainText("저장됐는지 알 수 없습니다", long);
   const e = ((await term(request)).events as J[]).find((x) => x.title === "가상 상담")!;
   await call(request, "eventSave", { term_id: S.term, id: e.id, ver: e.ver, on_date: "2026-04-21", title: "가상 상담(다른 분)" });
   await d.getByLabel("일정 제목", { exact: true }).fill("가상 상담(나)"); await d.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(failShown(page).filter({ hasText: "앞서 보낸 것이 이미 들어갔고, 그 뒤에 다른 곳에서 바뀌었습니다" }).first()).toBeVisible(long);
-  await page.waitForTimeout(600); await expect(page.locator("#net .net-band"), "답이 왔으면 붉은 줄은 거둠").toHaveCount(0);
+  await expect(changed).toBeVisible(long);
+  await expect(band, "앞 저장이 들어간 것을 알았으므로 붉은 줄은 내림").toHaveCount(0); await page.waitForTimeout(600); await expect(band).toHaveCount(0);
   await expect(d.getByLabel("일정 제목", { exact: true }), "쓴 글은 창에 그대로").toHaveValue("가상 상담(나)");
   expect((await events()).sort()).toEqual(["2026-04-16 가상 캠프(이틀)", "2026-04-21 가상 상담(다른 분)"]);
   await expect(page.locator('.cal-day[data-date="2026-04-21"] [data-kind="event"]'), "창 뒤 달력은 지금 값으로").toHaveText("가상 상담(다른 분)", long);
   for (const [w, h] of [[1707, 897], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `일정_그사이_바뀜_${w}`); }
+  // 서버가 옛 판(표시 없음)이면 전처럼 붉은 줄이 남고, 그 저장을 모르는 동안에는 다른 저장이 풀려도 붉은 줄이 남는다
+  const shut = async () => { await d.getByRole("button", { name: "취소", exact: true }).click(); const drop = page.getByRole("button", { name: /^버리고/ }); if (await drop.isVisible()) await drop.click(); await expect(d).toHaveCount(0); };
+  for (const [day, title, old] of [["2026-04-22", "가상 옛 서버", true], ["2026-04-23", "가상 다른 저장", false]] as const) {
+    await shut(); await page.unroute(API); await add.click(); s = await lose(page, "eventSave", 1);
+    await fill(day, title); await lostSave(d, s, 1); await expect(band).toContainText("저장됐는지 알 수 없습니다", long);
+    const x = ((await term(request)).events as J[]).find((v) => v.title === title)!;
+    await call(request, "eventSave", { term_id: S.term, id: x.id, ver: x.ver, on_date: day, title: `${title}(다른 분)` });
+    const marks: unknown[] = [];
+    await page.route(API, async (r) => { if ((r.request().postDataJSON() as J | null)?.action !== "eventSave") return r.fallback(); const a = await r.fetch(), j = await a.json() as J; marks.push(j.code, j.sent_changed); if (old) delete j.sent_changed; await r.fulfill({ response: a, json: j }); });
+    await d.getByLabel("일정 제목", { exact: true }).fill(`${title}(나)`); await d.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(changed).toBeVisible(long); await expect(d.getByLabel("일정 제목", { exact: true })).toHaveValue(`${title}(나)`);
+    await page.waitForTimeout(600); await expect(band, old ? "표시가 없는 옛 서버: 전처럼 남음" : "앞의 다른 저장은 아직 모름").toContainText("저장됐는지 알 수 없습니다");
+    expect(marks).toEqual(["conflict", true]);
+    await expect(page.locator(`.cal-day[data-date="${day}"] [data-kind="event"]`), "conflict 를 보고 목록을 다시 받음").toHaveText(`${title}(다른 분)`, long);
+  }
 });
 
 test("조치 기록: 답을 잃고 내용을 고쳐 다시 넣으면 한 줄", async ({ page, request }) => {
