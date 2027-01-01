@@ -288,7 +288,7 @@ function noArea(x: { name: string; category: string; active?: boolean }): boolea
 function subjectCard(app: App): TemplateResult {
   const xs = subjects() as unknown as Record<string, unknown>[];
   const miss = subjects().filter(noArea), has = (cat: string) => U.areas.filter((a) => a.term_id === S.termId && a.cat === cat).map((a) => a.area).join(", ");
-  const warn = miss.length ? html`<div class="cb"><div class="callout" role="status" data-testid="no-area">이 학기 평가에 넣은 모의고사에 같은 이름의 영역이 없는 과목: <b>${miss.map((x) => x.name).join(", ")}</b>.
+  const warn = miss.length ? html`<div class="cb"><div class="callout" role="status" data-testid="no-area">이 학기에 보는 모의고사에 같은 이름의 영역이 없는 과목: <b>${miss.map((x) => x.name).join(", ")}</b>.
     그 과목 선생님은 모의고사 점수를 넣을 수 없고, 평가에서도 모의고사 점수가 빠질 수 있습니다. [고치기]로 과목 이름을 영역 이름과 같게 맞추세요(있는 영역 — ${[...new Set(miss.map((x) => x.category))].map((c) => `${c}: ${has(c) || "없음"}`).join(" · ")}).</div></div>` : nothing;
   return setCard(app, "subject", xs.length, ["과목", "구분", "고치기"], xs.map((x) => html`<tr>${nameTd(x)}<td style=${NW}>${x.category}${miss.some((m) => m.id === x.id) ? html` <span class="note nw">· 모의고사에 같은 과목 없음</span>` : nothing}</td>${editTd(app, "subject", x)}</tr>`), noneMsg("subject"), warn);
 }

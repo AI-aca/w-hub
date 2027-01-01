@@ -85,12 +85,12 @@ export default [
 
   defineAction({
     // 시험 하나 열기(원본 examGet S-18): 시험(없으면 null)·문항·직전 저장본 정보·저장 표시(ver).
-    //   문항 리포트(화면 · 인쇄 · 저장 그림)만 부른다 — 고치는 화면은 anaSheet. 그래서 내부 메모('[메모]' 줄부터)는 여기서 뺀다(새로 고치지 않은 옛 화면에서도 나가지 않게)
+    //   문항 리포트(화면 · 인쇄 · 저장 그림)만 부른다 — 고치는 화면은 anaSheet. 그래서 내부 메모('[메모]' 줄부터)는 세부 내용과 총평에서 모두 뺀다(새로 고치지 않은 옛 화면에서도 나가지 않게)
     name: "anaGet", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const k = await paperKey(tx, ws, access!, b);
       const p = await paperOf(tx, ws, k);
-      return { ok: true, layout: k.layout, level: k.level, paper: p, questions: p ? (await questionsOf(tx, p.id)).map((q) => ({ ...q, content: publicContent(q.content) })) : [], backup: backupInfo(await backupOf(tx, ws, k)), ver: p?.ver ?? 0 };
+      return { ok: true, layout: k.layout, level: k.level, paper: p && { ...p, comment: publicContent(p.comment) }, questions: p ? (await questionsOf(tx, p.id)).map((q) => ({ ...q, content: publicContent(q.content) })) : [], backup: backupInfo(await backupOf(tx, ws, k)), ver: p?.ver ?? 0 };
     },
   }),
 

@@ -247,10 +247,10 @@ function modeCard(app: App, f: Rules, ad: boolean): TemplateResult {
     <p class="note" style="margin:0;flex:1 1 100%" data-testid="blank-how">${sheetWay(f) ? "빈 항목: 발표 · 모의고사는 0점으로 셈(엑셀 기록표 방식), 안 본 테스트는 빼고 남은 비율로 셈" : "빈 항목: 테스트 · 모의고사가 비면 빼고 남은 비율로 셈"}</p></div></div>`;
 }
 
-/** 평가 · 리포트에 넣는 모의고사: 체크칸과 석차 기준(점수·커트라인은 모의고사에서 넣음) */
+/** 평가 · 리포트에 드는 모의고사: 시험 목록과 석차 기준(점수·커트라인은 모의고사에서 넣음) */
 function termMockCard(app: App, ad: boolean): TemplateResult {
-  return html`<div class="card" style="margin-top:12px"><div class="ch"><b>평가 · 리포트에 넣는 모의고사</b>
-    <span class="note">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""} · ${ad ? "체크하면 바로 바뀜" : "보기 전용(관리 권한이 바꿈)"}</span></div>
+  return html`<div class="card" style="margin-top:12px"><div class="ch"><b>평가 · 리포트에 드는 모의고사</b>
+    <span class="note">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""} · ${ad ? "석차 기준은 고르면 바로 바뀜" : "보기 전용(관리 권한이 바꿈)"}</span></div>
     <div class="cb">${mockPick(app)}
     <div class="note" style="margin-top:8px">시험 날(시행일)·점수·만점·커트라인은 <a href=${href(app.ws, "mock")}>모의고사</a>에서 넣습니다.</div></div></div>`;
 }

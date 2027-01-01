@@ -46,7 +46,7 @@ export function planCard(app: App, days: MockDay[]): TemplateResult {
       ${row("기간", cls.length ? html`${day(cls[0].on_date)} ~ ${day(cls[cls.length - 1].on_date)}` : none)}
       ${row("수업", cls.length ? `${cls.length}회${byWd.length ? ` (${byWd.map(([w, n]) => `${WD[w]} ${n}회`).join(" · ")})` : ""}` : none)}
       ${row("휴강", hol.length ? html`<span class="kvt-li"><b>${hol.length}일</b>${hol.map((s) => html`<span>${day(s.on_date)}${s.note ? ` ${s.note}` : ""}</span>`)}</span>` : "없음")}
-      ${row(EV, days.length ? html`${days.length}회 (${day(days[0].date)} ~ ${day(days[days.length - 1].date)})` : html`<span class="note">이 학기 평가에 넣은 회차 없음${can(app, "scores_weekly", "admin") ? html` — ${termGo(app, "rules", "실전특강 설정 › 평가·경보 기준")}에서 넣습니다.` : ""}</span>`)}
+      ${row(EV, days.length ? html`${days.length}회 (${day(days[0].date)} ~ ${day(days[days.length - 1].date)})` : html`<span class="note">이 학기 기간에 잡힌 회차 없음</span>`)}
       ${row("과목별 수업 시간 합계", subs.length ? html`${subs.map((s, i) => { const v = [...acc.get(s.id)!.values()]; const lo = Math.min(...v), hi = Math.max(...v);
         return html`${i ? " · " : ""}<span class="nw">${s.name} ${lo === hi ? hours(lo) : `${hours(lo)}~${hours(hi)}`}시간</span>`; })}` : none)}
       ${row("준비 현황", html`${ks.length ? nothing : "반 없음"}${ks.map((k, i) => html`${i ? " · " : ""}<span class="nw">${k.name} ${roster.filter((r) => r.class_id === k.id).length}명</span>`)}
@@ -94,7 +94,7 @@ export function editEvent(app: App, e: Ev | null, date = ""): void {
 /** '모의고사 일정' 보기: 회차 · 날짜 · 그날 수업 · 해설 회차 · 남은 날 */
 export function mockList(days: MockDay[]): TemplateResult {
   const t = S.term!;
-  if (!days.length) return html`<div class="card"><div class="empty">이 학기 평가에 넣은 ${EV}가 없습니다. 실전특강 설정 › 평가·경보 기준에서 넣습니다.</div></div>`;
+  if (!days.length) return html`<div class="card"><div class="empty">이 학기 기간에 잡힌 ${EV}가 없습니다. 모의고사 설정에서 시험 날(시행일)을 넣으면 보입니다.</div></div>`;
   const mk = mockMarks(t.sessions, days);
   const review = new Map<number, Session>(); // 회차 번호 → 해설하는 수업(글을 잘라 읽지 않음)
   for (const s of t.sessions) for (const no of mk.rno.get(s.id) ?? []) review.set(no, s);

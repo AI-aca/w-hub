@@ -91,9 +91,8 @@ export interface FormOpt { student_id: string; name: string; /** 그 줄의 반(
 /** 날짜가 목록의 기간 밖이면 알릴 글, 안이거나 빈 날짜면 "" */
 function outText(w: FormOpt["win"], d: string): string {
   if (!w || !d || (d >= w.from && d < w.to)) return "";
-  const last = new Date(Date.parse(`${w.to}T00:00:00Z`) - 864e5).toISOString().slice(0, 10); // to 는 다음 기간 첫날
-  const span = w.from < "1000" ? `${md(last)}까지` : `${md(w.from)} ~ ${w.to > "9999" ? "학기 끝" : md(last)}`; // 차수가 없으면(지금까지) 처음 날이 없음
-  return `이 기록은 고른 기간(${span}) 밖이라 이 목록에는 안 보${w.logs ? "입니다." : "이고 ‘조치 전’으로 남습니다."}`;
+  // 관리 대상의 기간은 늘 학기 처음 ~ 오늘(원장님 12-31) — 학기 시작 날을 안 적은 학기는 처음 날이 없음
+  return `이 기록은 ${w.from < "1000" ? "" : `학기 처음(${md(w.from)}) ~ `}오늘까지의 기록이 아니라 이 목록에는 안 보${w.logs ? "입니다." : "이고 ‘조치 전’으로 남습니다."}`;
 }
 /** 조치 기록 적기 창(뼈대 9절 — 30초 일, 끝나면 보던 표로 돌아옴). 날짜·유형·작성 선생님·내용. 저장되면 done().
  *  고친 것이 있는 채 닫으면 묻고, [버리고 닫기]면 적던 것을 지운다(물음 글 그대로). 묻지 않고 닫힌 것(고친 것 없음)은 남겨 같은 학생·과목·경보로 다시 열면 그대로(F.key).
