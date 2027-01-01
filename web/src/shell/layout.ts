@@ -12,7 +12,7 @@ import { myPerms } from "../areas/home/myperm";
 import type { App, View } from "./app";
 import { logo } from "../shared/core/brand";
 import { guideBtn } from "./guide/guide";
-import { fitAgain, fitTables } from "./table_fit";
+import { changedBoxes, fitAgain, fitTables } from "./table_fit";
 import { pickMenu } from "../shared/ui/pick_menu";
 
 /** 위 띠 왼쪽 로고(흰 바탕, 항목 117 공용 틀): 서버가 준 그 작업공간의 top 로고 → 작업공간 A 는 저장소의 확정 로고(원 + W, 밝은 바탕용 — 홈페이지 머리와 같은 판)
@@ -191,7 +191,7 @@ export const withHead = (hd: TemplateResult, body: TemplateResult): TemplateResu
 /** 넘치는 가로 줄의 '더 있음' 표시(둘러보기 8): 왼쪽·오른쪽에 숨은 것이 있으면 data-more="l"/"r"/"lr" — 그 끝을 흐리게(app.css [data-more]).
  *  굴릴 때·크기가 바뀔 때 다시 잰다(요소마다 한 번만 붙임) */
 const watched = new WeakSet<HTMLElement>();
-export function markMore(box: HTMLElement): void {
+export function markMore(box: HTMLElement, refit = true): void {
   const set = (fit = true) => {
     if (fit && box.matches(".tbox")) fitTables(box); // 목록 표 남는 폭 나눔(table_fit.ts) — 넘침을 재기 전에
     // 머리 단추 묶음(.hacts): 가장 넓은 단추 폭(+ 초점 테두리 자리) = 제목 줄에 남아야 하는 폭(app.css 767 아래 flex-basis). 그만큼 남으면 제목 줄에서 밀고,
@@ -214,7 +214,7 @@ export function markMore(box: HTMLElement): void {
     if (v.includes("r") && box.style.getPropertyValue("--more-t") !== t) box.style.setProperty("--more-t", t);
   };
   if (!watched.has(box)) {
-    watched.add(box);
+    watched.add(box); refit = true;
     box.addEventListener("scroll", () => set(false), { passive: true }); // 굴릴 때는 칸 폭이 그대로라 표를 다시 맞추지 않는다
     // 크기 바뀜은 다음 그림에서 잰다(상자마다 하나만 기다림). 감시 콜백 안에서 --hacts-min 을 바로 고치면 그 상자 크기가 같은 차례에 또 바뀌어
     //   'ResizeObserver loop completed with undelivered notifications' 경고가 난다. 그림 틀에서 고친 크기는 다음 차례에 새 알림으로 온다.
@@ -231,16 +231,16 @@ export function markMore(box: HTMLElement): void {
       if (r.left < l) box.scrollLeft -= l - r.left; else if (r.right > rt) box.scrollLeft += r.right - rt;
     });
   }
-  set();
+  set(refit);
 }
 /** 화면 어디든 가로로 넘치는 줄(탭 줄·단추 묶음 .seg·좁은 위 띠의 입시 보조 메뉴·390 위 메뉴 줄·표 상자)에 '더 있음' 표시(항목 117 2절 표 25~28).
  *  본문·창(dialog)이 바뀌면 그 차례가 끝날 때(그리기 전) 한 번 모아서 단다(속성 바뀜은 보지 않아 data-more 를 다는 것으로 다시 불리지 않음). main.ts 가 처음 한 번 켠다.
  *  다음 그림 차례로 미루면 표 맞춤 전의 표가 한 번 그려져 카드 밖으로 넘친 채 보이고(가로 굴림 막대 깜빡임), 그 틈에 잰 시험이 실패했다(CI admission_sci 277, 총괄 msg_713b3f42516f) */
 const MORE_SEL = ".tabs, .seg, .top .msub, .top .menu, .tbox, .gridwrap, .hacts, .hchips";
 export function watchMore(root: HTMLElement = document.body): void {
-  const run = () => { for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el); };
-  new MutationObserver(run).observe(root, { childList: true, subtree: true, characterData: true });
-  document.fonts?.addEventListener("loadingdone", run); // 글꼴이 늦게 오면 상자 폭은 그대로여도 글 폭이 바뀐다
+  const run = (hit?: Set<Element>) => { for (const el of root.querySelectorAll<HTMLElement>(MORE_SEL)) markMore(el, !hit || hit.has(el)); };
+  new MutationObserver((rs) => run(changedBoxes(rs))).observe(root, { childList: true, subtree: true, characterData: true });
+  document.fonts?.addEventListener("loadingdone", () => run()); // 글꼴이 늦게 오면 상자 폭은 그대로여도 글 폭이 바뀐다
   run();
 }
 /** 탭 줄이 넘쳐 옆으로 밀릴 때 켜진 탭이 보이게(뼈대 확정 3절 — 좁은 화면). 그릴 때마다 켜진 탭이 상자 밖이면 그만큼만 민다.

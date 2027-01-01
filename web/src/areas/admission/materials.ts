@@ -1,5 +1,5 @@
 // 입시 › [입학요강·기출] 탭(6-8) — 원본 과학고 사이트(eb11e38) '입학요강 목록'·'기출문제 목록'.
-//   종류 고르기(입학요강·기출문제) → 연도·학교 거르기(원본과 같게 파일 이름의 20xx·학교 이름) → 목록(최근 올린 것부터) → [보기](새 창, 10분 주소)·[내려받기](입력 이상).
+//   종류 고르기(입학요강·기출문제) → 연도·학교 거르기(원본과 같게 파일 이름의 20xx·학교 이름) → 목록(최근 올린 것부터) → [보기](화면 안 창 — matview.ts, 10분 주소)·[내려받기](입력 이상).
 //   관리: 올리기(PDF 여러 개, 학교는 파일 이름에서 찾아 미리 채움 — 고칠 수 있음), 이름·학교 고치기, 숨기기·숨긴 파일 보기(원본 영구 삭제 대신 — 52번 4-8 S-9).
 //   올리기는 6-3·6-6 과 같은 방식(서버가 준 주소로 비공개 저장소에 바로 → 서버가 크기 확인 후 등록).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -13,15 +13,16 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
+import { openMat } from "./matview";
 import { admWide, wideNote } from "./wide";
 import { sortTh } from "../../shared/ui/sort_th";
 import { sortRows, type TableState } from "../../shared/ui/table";
 
-const MAX = 18 * 1024 * 1024, NAME_MAX = 200;
+const MAX = 20 * 1024 * 1024 /* 서버 lib/admission_mat.ts MAT_BUCKET 과 같게 */, NAME_MAX = 200;
 /** 올릴 수 없는 까닭("" = 올림). 이름이 길면 서버가 잘라 넣지 않고 거절하므로, 파일을 다 보낸 뒤가 아니라 고를 때 알린다(틀96) */
 const refuse = (f: File): string => {
   const n = [...f.name.normalize("NFC").trim()].length;
-  return !/\.pdf$/i.test(f.name) ? "PDF 파일만 올릴 수 있습니다." : f.size > MAX ? "파일이 18MB를 넘습니다. 용량을 줄여 주세요."
+  return !/\.pdf$/i.test(f.name) ? "PDF 파일만 올릴 수 있습니다." : f.size > MAX ? "파일이 20MB를 넘습니다. 용량을 줄여 주세요."
     : n > NAME_MAX ? `파일 이름은 ${NAME_MAX}자까지입니다(지금 ${n}자). 파일 이름을 줄인 뒤 다시 고르세요.` : "";
 };
 interface Mat { id: number; school_name: string; file_name: string; file_size: number; created_at: string; by_name: string }
@@ -94,8 +95,8 @@ export function materialsMain(app: App): TemplateResult {
         <thead><tr>${th("n", "파일 이름")}${th("s", "학교", "fit")}${th("z", "크기", "fit")}${th("at", "올린 날", "fit")}${th("by", "올린 사람", "fit")}<th class="fit">보기</th>${ed ? html`<th class="fit">내려받기</th>` : nothing}${wide ? html`<th class="fit">고치기</th><th class="fit">${M.archived ? "다시 보이기" : "숨기기"}</th><th class="fit">완전히 삭제</th>` : nothing}</tr></thead>
         <tbody>${list.length ? list.map((m) => html`<tr>
           <td class="l" data-wrap style="text-align:left;overflow-wrap:anywhere"><b>${m.file_name}</b></td><td class="fit">${schoolOf(m)}</td><td class="num fit">${mb(m.file_size)}</td><td class="fit">${nw(ymd(m.created_at))}</td><td class="fit">${m.by_name || "-"}</td>
-          <td class="fit"><button class="lnk" style="min-height:24px" aria-label=${`${m.file_name} 보기`} @click=${() => void open(m, false)}>보기</button></td>
-          ${ed ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => open(m, true)}>내려받기</button></td>` : nothing}
+          <td class="fit"><button class="lnk" style="min-height:24px" aria-label=${`${m.file_name} 보기`} @click=${() => void openMat(m.file_name, () => matUrl(m, false))}>보기</button></td>
+          ${ed ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => void download(m)}>내려받기</button></td>` : nothing}
           ${wide ? html`<td class="fit"><button class="btn sm" aria-label=${`${m.file_name} 고치기`} @click=${() => editDialog(app, m)}>고치기</button></td>
             <td class="fit"><button class="btn sm" ?disabled=${ARC.busy} aria-label=${`${m.file_name} ${M.archived ? "다시 보이기" : "숨기기"}`} @click=${() => archive(app, m)}>${M.archived ? "다시 보이기" : "숨기기"}</button></td>
             <td class="fit"><button class="btn sm bad" ?disabled=${ARC.busy} aria-label=${`${m.file_name} 완전히 삭제`} @click=${() => purge(app, m)}>완전히 삭제</button></td>` : nothing}
@@ -104,13 +105,10 @@ export function materialsMain(app: App): TemplateResult {
   </div>`;
 }
 
-/** 보기 = 새 창(10분 주소), 내려받기 = 파일 이름으로 받기 */
-async function open(m: Mat, download: boolean): Promise<void> {
-  const w = download ? null : window.open("about:blank", "_blank");
-  try {
-    const u = (await api<{ url: string }>("admMatUrl", { id: m.id, download })).url;
-    if (w) w.location.href = u; else location.assign(u);
-  } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
+/** 10분 주소: 보기(창 안) · 내려받기(파일 이름으로 받기) */
+const matUrl = async (m: Mat, dl: boolean): Promise<string> => (await api<{ url: string }>("admMatUrl", { id: m.id, download: dl })).url;
+async function download(m: Mat): Promise<void> {
+  try { location.assign(await matUrl(m, true)); } catch (e) { toast(errMsg(e), "bad"); }
 }
 /** 숨기기·다시 보이기: 응답 동안 다시 누르지 못하게(?disabled=${ARC.busy}) */
 const ARC = busyFlag();
@@ -153,7 +151,7 @@ function uploadCard(app: App): TemplateResult {
   return html`<div class="card" aria-label=${`${MAT_KIND_KO[M.kind]} 올리기`}><div class="cb">
     <h2 style="font-size:var(--fs-l);margin:0 0 6px">${MAT_KIND_KO[M.kind]} 올리기 <span class="note">(관리 권한)</span></h2>
     <p class="note" style="margin:0 0 8px">PDF 를 고르면 학교를 파일 이름에서 찾아 채웁니다. 다르면 고친 뒤 올리세요. 로그인한 선생님만 볼 수 있습니다.</p>
-    ${filePick({ name: `${MAT_KIND_KO[M.kind]} PDF 고르기`, label: "PDF 고르기", accept: "application/pdf,.pdf", multiple: true, disabled: M.busy, hint: "18MB 까지", onFiles: pick })}
+    ${filePick({ name: `${MAT_KIND_KO[M.kind]} PDF 고르기`, label: "PDF 고르기", accept: "application/pdf,.pdf", multiple: true, disabled: M.busy, hint: "20MB 까지", onFiles: pick })}
     ${ups.length ? html`<div class="tbox" style="margin-top:8px"><table class="t"><thead><tr><th>파일</th><th>크기</th><th>학교</th><th>상태</th><th>다시 보내기</th><th>빼기</th></tr></thead><tbody>
       ${ups.map((u, i) => html`<tr><td class="l">${u.name}</td><td>${mb(u.file.size)}</td>
         <td><select class="sel" aria-label=${`${i + 1}번째 파일 학교`} style="width:auto" ?disabled=${u.state !== ""} .value=${live(u.school)}

@@ -125,7 +125,7 @@ test("생기부 설정(작업공간 A): 목표·구간 틀린 값 → 막음 · 
   await tg.fill("350");
   const c1 = page.getByLabel("1번째 구간 점수"), c2 = page.getByLabel("2번째 구간 점수");
   const o2 = await c2.inputValue();
-  await c2.fill(await c1.inputValue()); await clear(page); await save.click(); must("구간 점수 겹침", `${await c1.inputValue()} = ${await c1.inputValue()}`, await seen(page), "같은 점수는 안 됩니다");
+  await c2.fill(await c1.inputValue()); await clear(page); await save.click(); must("구간 점수 겹침", `${await c1.inputValue()} = ${await c1.inputValue()}`, await seen(page), "구간이 두 줄입니다. 점수를 서로 다르게 넣으세요.");
   await c2.fill("-2000"); await clear(page); await save.click(); must("구간 점수 음수 큰 수", "-2000", await seen(page), "-999~400 사이 숫자로 넣으세요");
   await c2.fill(o2);
   await page.getByLabel("1번째 구간 문구").fill(""); await clear(page); await save.click(); must("구간 문구 빈 값", "", await seen(page), "1번째 구간의 문구를 넣으세요.");
