@@ -125,7 +125,8 @@ test("입시 명단에 넣기: 검색을 바꿔도 누구를 넣는지 단추 �
 });
 
 test("묻는 글: 주차 · 시간대 · 회차 삭제와 여러 주 만들기는 거른 것과 상관없이 모두라고 적음 · 관리 대상은 [처리할 것 복사]", async ({ page }) => {
-  await open(page, `${S.wsA}/class/${S.term}/plan`);
+  test.setTimeout(120_000); // 창 다섯을 열고 사진까지
+  await open(page, `${S.wsA}/class/${S.term}/math`);
   await page.getByRole("button", { name: "1주차 이름 바꾸기 · 삭제" }).click();
   await page.getByRole("dialog", { name: "주차 이름 바꾸기" }).getByRole("button", { name: "삭제", exact: true }).click();
   const week = page.getByRole("dialog", { name: "주차 삭제" });
