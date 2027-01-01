@@ -169,4 +169,6 @@ export async function loadDiag(app: App, id: number): Promise<void> {
 
 /** 학교 표시: 끝의 '중학교' → '중'(원본 sch). 화면 상태와 떨어진 순수 함수 파일에 두고 여기서 다시 내보낸다(원본 대조 시험이 Node 에서 읽게) */
 export { sch } from "./bulkmatch";
+/** 올리는 생기부 PDF 한 개의 한도(서버 admission_scope.ts RECORD_MAX 와 같게) */
+export const REC_MAX = 20 * 1024 * 1024;
 export { namedAs, shownIn, shownName as label } from "../../shared/core/same_name";

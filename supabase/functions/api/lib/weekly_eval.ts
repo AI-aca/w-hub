@@ -60,7 +60,7 @@ export interface Rec {
 /** 복습 테스트 한 칸(점수 셈은 week_score.ts reviewScore — 적은 점수만, 비었거나 전에 빼기 · 미응시로 둔 칸은 안 본 것, 셀 것이 없으면 null) */
 export interface Review { student_id: string; subject_id: number; no: number; score: number | null; state: string }
 /** 시험 회차의 학생 값(lib/exam_calc.ts examOf): 'skip' = 빼기 회, null = 안 본 회 */
-export interface ExamIn { rounds: number[]; of: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number>; even?: number } | "skip" | null;
+export interface ExamIn { rounds: number[]; of: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number>; even?: number; full?: number } | "skip" | null;
   /** 이 학기 기간에 본 모의고사가 한 회도 없음 — 기록표 방식(빈 항목 0점)이어도 모의 몫을 빼고 셈(원장님 12-31) */
   none?: boolean;
   /** 봤지만 환산 비율이 잘못돼 환산이 없는 회(비율 오류) */
@@ -87,8 +87,8 @@ export interface Comp {
   /** 비율에서 뺀 항목(값이 없는 항목). 엑셀 기록표 방식에서는 본 점수가 없는 테스트와, 학기에 시험이 없을 때의 모의뿐 */
   off: string[];
 }
-/** round = 시험 회차 번호. math·sci = 그 회 수학·과학 백분율, comp = 환산(200). part = 빈 칸(미응시·빈칸) 이름 */
-export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
+/** round = 시험 회차 번호. math·sci = 그 회 수학·과학 백분율, comp = 환산(200). part = 빈 칸(미응시·빈칸) 이름 · full = 그 회 환산 만점(200 이 아닐 때만) */
+export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[]; full?: number }
 export interface Row {
   student_id: string; name: string; name_no: number; comp: Record<number, Comp>; sub: Record<number, number>;
   math: number | null; sci: number | null; final: number | null; weak: number | null; rank: number;
@@ -193,7 +193,7 @@ export function evaluate(inp: Input) {
       if (o === "skip") continue;
       if (!o && inp.exam.badOf?.(no, s.student_id)) { r.raw[no] = {}; bad++; } // 비율 오류: 원점수는 성적표에 싣고 추이 · 평균에는 넣지 않음
       if (!o) { const ar = bySubj ? inp.exam.areasOf?.(no, s.student_id) : null; if (ar && Object.keys(ar).length) { areaBy.push(ar); only++; } continue; }
-      r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}) });
+      r.trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}), ...(o.full ? { full: o.full } : {}) });
       r.raw[no] = {};
       areaBy.push(o.areas ?? {});
       sum += o.even ?? o.comp; n++;

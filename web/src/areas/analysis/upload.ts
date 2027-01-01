@@ -13,7 +13,6 @@ import { A, codesOf, keyStr, loadList, loadMarks, schoolOf } from "./state";
 import { anyList } from "./offlist";
 import { withMemoAsk } from "./memo_ask";
 import { applySheetRes, E, ensurePaper, onPaper, openEditor, paperHere, type PaperRow, type SheetQ } from "./editor";
-import { josa } from "../../shared/core/josa";
 
 // key = 미리 보기를 만든 시험(keyStr). 시험을 바꾸면 앞 시험의 미리 보기는 버린다 — 앞 시험 문항이 새 시험에 저장되지 않게(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
 export const UP = { open: false, name: "", info: "", err: "", plan: null as Extracted | null, key: "" };
@@ -53,11 +52,14 @@ async function pick(app: App, files: File[]): Promise<void> {
 }
 
 const skipText = (x: SkipRow): string => `${x.sheet} ${x.row}줄 — ${x.why}`;
-/** 넣기는 하지만 알릴 값: 선택 목록에 없는 값 · 난이도 '특별'은 '특상'으로 바뀜(normValue) */
-function oddOf(p: Extracted): string[] {
-  const qs = toQuestions(E.layout, p.qs);
-  return [...offList(E.layout, E.level, A.year, A.grade, qs, (k) => codesOf(k, A.subject, E.level), anyList).map((x) => `${p.rows[x.i]}줄 ${FIELD_LABEL[x.field]} ‘${x.value}’`),
-    ...p.qs.flatMap((o, i) => (o.difficulty && qs[i].difficulty !== o.difficulty ? [`${p.rows[i]}줄 난이도 ‘${o.difficulty}’ → ${josa(`‘${qs[i].difficulty}’`, "으로")} 바꿔 넣음`] : []))];
+/** 넣기는 하지만 알릴 값 둘 — 한 칸은 한 쪽에만 센다: swap = 바꿔 넣는 칸(난이도 '특별' → '특상', normValue) · off = 적힌 그대로 넣는, 선택 목록에 없는 값 */
+function oddOf(p: Extracted): { off: string[]; swap: string[] } {
+  const qs = toQuestions(E.layout, p.qs), swapped = (i: number) => !!p.qs[i].difficulty && qs[i].difficulty !== p.qs[i].difficulty;
+  const list = offList(E.layout, E.level, A.year, A.grade, qs, (k) => codesOf(k, A.subject, E.level), anyList);
+  return {
+    off: list.filter((x) => !(x.field === "difficulty" && swapped(x.i))).map((x) => `${p.rows[x.i]}줄 ${FIELD_LABEL[x.field]} ‘${x.value}’`),
+    swap: p.qs.flatMap((o, i) => (swapped(i) ? [`${p.rows[i]}줄 난이도 ‘${o.difficulty}’ → ‘${qs[i].difficulty}’${list.some((x) => x.i === i && x.field === "difficulty") ? "(선택 목록에 없는 값)" : ""}`] : [])),
+  };
 }
 /** 다섯 개까지 보이고 나머지는 접어 둔다 */
 const some = (a: string[]): TemplateResult => html`${a.slice(0, 5).map((t) => html`<div>${t}</div>`)}${a.length > 5 ? html`<details><summary>나머지 ${a.length - 5}개</summary>${a.slice(5).map((t) => html`<div>${t}</div>`)}</details>` : nothing}`;
@@ -118,7 +120,7 @@ export function uploadGuard(): void { if (UP.open && UP.key && UP.key !== keyStr
 
 /** 미리 보기 창 본문: 안내·미리 보기·[다른 파일 고르기] · 아래 줄 [닫기][적용] */
 function uploadBody(app: App): TemplateResult {
-  const sc = schoolOf()?.name ?? "", p = UP.plan, odd = p?.qs.length ? oddOf(p) : [];
+  const sc = schoolOf()?.name ?? "", p = UP.plan, { off, swap } = p?.qs.length ? oddOf(p) : { off: [], swap: [] };
   return html`<div class="db an-up">
     <div><b>엑셀(.xlsx) 또는 CSV 파일</b>로 지금 시험(${sc} ${A.grade}학년 ${A.sem}학기 ${A.period})의 문항을 한꺼번에 넣습니다.<br>
       반드시 <b>${reqNames().join(" · ")}</b> 열이 있어야 합니다.${E.layout === "english" ? " 세부 내용 열은 있으면 함께 들어갑니다(없어도 됨). 비고 열이 있으면 세부 내용 뒤에 붙입니다." : " 비고 열이 있으면 세부 내용 뒤에 붙입니다."}
@@ -127,7 +129,8 @@ function uploadBody(app: App): TemplateResult {
     <div style="margin-top:8px;white-space:pre-line">${UP.info}${UP.err ? html`<span class="err">${UP.err}</span>` : nothing}
       ${p ? html`<b>미리 보기</b> · ${UP.name}<br>${p.total ? html`<span data-testid="up-count">엑셀 <b>${p.total}줄</b> 가운데 넣는 문항 <b>${p.qs.length}개</b> · 빠지는 줄 <b>${p.skips.length}개</b></span><br>` : nothing}문항 <b>${p.qs.length}개</b>${p.qs.length ? "" : " (문항은 그대로 둡니다)"} · 총평 <b>${p.comment ? "있음" : "없음"}</b> · 작성자 <b>${p.author || "없음"}</b>
         <br><span class="note">읽은 시트: ${p.used.join(", ")}</span>${p.errors.length ? html`<br><span style="color:var(--warn)">${p.errors.join("\n")}</span>` : nothing}` : nothing}</div>
-    ${odd.length ? html`<div class="note" style="margin-top:8px" data-testid="up-odd"><b>목록에 없는 값 ${odd.length}칸</b> — 적힌 그대로 넣습니다${some(odd)}</div>` : nothing}
+    ${off.length ? html`<div class="note" style="margin-top:8px" data-testid="up-odd"><b>목록에 없는 값 ${off.length}칸</b> — 적힌 그대로 넣습니다${some(off)}</div>` : nothing}
+    ${swap.length ? html`<div class="note" style="margin-top:8px" data-testid="up-swap"><b>바꿔 넣는 값 ${swap.length}칸</b> — 오른쪽 값으로 넣습니다${some(swap)}</div>` : nothing}
     <div class="an-tools" style="margin:10px 0 0">${uploadButton(app, "다른 파일 고르기", E.busy)}</div>
     ${p?.skips.length ? html`<div class="callout" style="margin-top:10px" data-testid="up-skip"><div><b>빠지는 줄 ${p.skips.length}개</b> — 넣으려면 엑셀을 고쳐 다시 고르세요${some(p.skips.map(skipText))}</div></div>` : nothing}
   </div>
