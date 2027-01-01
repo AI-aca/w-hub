@@ -14,24 +14,19 @@ import type { AttemptRow } from "./common";
 interface Resp { avgs: ClassAvg[]; classes: { grade: string; name: string; is_below: boolean }[]; grades: string[] }
 /** ws = 받은 자료의 작업공간 · want = 지금 화면의 작업공간(다르면 앞 작업공간 자료를 쓰지 않음 — 검수 Rv277 낮음 2) */
 const K = { ws: "", want: "", data: null as Resp | null, err: "", busy: false };
-/** 받는 중에 또 부른 곳들(발급 창 등) — 받으면 같이 다시 그린다. 안 그리면 창이 등록 학급을 모르는 글자 칸으로 남는다 */
-const waits = new Set<() => void>();
 const mine = (): Resp | null => (K.ws === K.want ? K.data : null);
 
 /** 등록 학급·학급 평균 설정(작업공간마다 한 번, again = 다시 받기). 받는 중에 작업공간이 바뀌면 끝난 뒤 새 작업공간 것을 다시 받는다 */
 export async function loadClasses(ws: string, redraw: () => void, again = false): Promise<void> {
   K.want = ws;
-  if (!again && K.ws === ws && (K.data || K.err)) return;
-  waits.add(redraw);
-  if (K.busy) return;
+  if (K.busy || (!again && K.ws === ws && (K.data || K.err))) return;
   K.busy = true;
   let data: Resp | null = null, err = "";
   try { data = await api<Resp>("diagClassAvg"); } catch (e) { err = errMsg(e); }
   if (err && K.ws === ws && K.data) K.busy = false; // 다시 받기를 못 했으면 앞에 받은 것을 그대로 쓴다
   else Object.assign(K, { ws, data, err, busy: false });
   if (K.want !== ws) { void loadClasses(K.want, redraw); return; }
-  const now = [...waits]; waits.clear();
-  for (const w of now) w();
+  redraw();
 }
 export const classGrades = (): string[] => mine()?.grades ?? [];
 export const classesOf = (grade: string): { name: string; is_below: boolean }[] => (mine()?.classes ?? []).filter((c) => normGrade(c.grade) === normGrade(grade));

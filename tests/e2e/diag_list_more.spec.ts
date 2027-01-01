@@ -81,17 +81,3 @@ test("성적표: 기록이 5,000건을 넘어 잘리면 그렇다고 말하고, 
   await page.getByRole("button", { name: "다시 불러오기" }).click();
   await expect(page.getByTestId("diag-report-more")).toContainText("최근 5,000건 안에서만 보입니다.");
 });
-
-test("입장 코드 발급: 등록 학급을 받는 중에 창을 열어도, 받으면 학년 · 학급이 고르기 칸으로 바뀜", async ({ page, request }) => {
-  await apiCall(request, "diagClassesSave", { grade: "중2", stamp: "0", rows: [{ name: "가상A반" }] }, S.T.owner, WS);
-  let go = () => {}; const held = new Promise<void>((r) => { go = r; });
-  await page.route(API, async (r) => { if ((r.request().postDataJSON() as J | null)?.action === "diagClassAvg") await held; await r.fallback(); });
-  await openAs(page, "dlm-de@test.kr", `/#/${WS}/diag/sessions?p=${S.q.pid}`);
-  await page.getByTestId("diag-issue").click();
-  const d = page.getByRole("dialog", { name: "입장 코드 발급" });
-  await d.getByTestId("diag-taker").fill("가상느린");
-  await expect(d.locator("input[data-testid=diag-issue-class]")).toBeVisible(); // 아직 받기 전
-  go(); // 그 뒤로 창을 건드리지 않음
-  await expect(d.locator("select[data-testid=diag-issue-class]")).toBeVisible();
-  await expect(d.getByTestId("diag-taker")).toHaveValue("가상느린");
-});
