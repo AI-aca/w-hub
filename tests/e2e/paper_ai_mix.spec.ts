@@ -35,7 +35,7 @@ const held = (h: { n: number }) => expect.poll(() => h.n, "답을 붙잡음").to
 /** 저장을 기다리는 창을 닫고(묻는 창에서 [닫기]) 다른 시험을 누른다 */
 async function leaveTo(page: Page, name: string, e: string): Promise<void> {
   await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 저장은 끝까지 됩니다.")).toBeVisible();
-  await page.getByRole("button", { name: "닫기", exact: true }).last().click(); await expect(page.getByRole("dialog", { name })).toHaveCount(0);
+  await page.getByRole("dialog", { name: "닫을까요?" }).locator(".df").getByRole("button", { name: "닫기", exact: true }).click(); await expect(page.getByRole("dialog", { name })).toHaveCount(0);
   await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: new RegExp(e.replace("-", "학기 ")) }).click(); await expect(card(page).first()).toContainText(e.replace("-", "학기 "));
 }
 /** 멈춘 분석 하나 · 그 분석의 읽은 쪽 하나 */
@@ -79,7 +79,7 @@ async function pick(page: Page, e: string, files: Buffer[]): Promise<void> {
 async function sendAndClose(page: Page, h: { n: number }): Promise<void> {
   await win(page).getByRole("button", { name: "다음" }).click(); await win(page).getByRole("button", { name: "맞습니다, 올리기" }).click(); await held(h);
   await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 저장은 끝까지 됩니다.")).toBeVisible();
-  await page.getByRole("button", { name: "닫기", exact: true }).last().click(); await expect(win(page)).toHaveCount(0);
+  await page.getByRole("dialog", { name: "닫을까요?" }).locator(".df").getByRole("button", { name: "닫기", exact: true }).click(); await expect(win(page)).toHaveCount(0);
 }
 const openRun = async (e: string) => (await call("anaAiCheck", keyOf(e))).open_run as J | null;
 const runState = async (e: string) => { const r = await openRun(e); return r ? (await call("anaAiGet", { run_id: r.id })).run.status as string : "없음"; };
@@ -165,7 +165,7 @@ for (const bad of [false, true]) test(`AI 지시문: 저장 답이 늦은 사이
   await last.click(); await expect(box).toHaveValue(/EX_SUMMARY|총평/); const was = await now();
   await box.fill(`가상 총평 고친 글 ${bad}`); if (bad) await call("anaAiPromptSave", { key: "summary", content: "가상 총평 다른 분 글", base: was.version });
   const h = await hold(page, "anaAiPromptSave"); await page.getByTestId("ai-prompt-save").click(); await held(h);
-  await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 저장은 끝까지 됩니다.")).toBeVisible(); await page.getByRole("button", { name: "닫기", exact: true }).last().click(); await expect(box).toHaveCount(0);
+  await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 저장은 끝까지 됩니다.")).toBeVisible(); await page.getByRole("dialog", { name: "닫을까요?" }).locator(".df").getByRole("button", { name: "닫기", exact: true }).click(); await expect(box).toHaveCount(0);
   await edit.first().click(); await expect(box).toHaveValue(/공통/); await box.fill("쓰고 있는 공통 글");
   h.go(); await page.waitForTimeout(800);
   await expect(box, "지금 연 창").toBeVisible(); await expect(box).toHaveValue("쓰고 있는 공통 글"); await expect(page.getByTestId("ai-prompt-save")).toBeEnabled();
