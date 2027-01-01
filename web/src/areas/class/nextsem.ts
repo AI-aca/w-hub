@@ -26,7 +26,7 @@ import { f1 } from "./evaltext";
 import { saveOnce, saveView } from "./log";
 import { rankGroups } from "./rank";
 import { SAME, twoClass } from "../../shared/core/two_class";
-import { classes, className, dupName, S, subjects, type Term } from "./state";
+import { classCols, classes, className, dupName, S, splitOn, subjects, type Term } from "./state";
 import { kidOrder, kidView } from "./kid_name";
 import { nextWaitLine } from "./next_wait";
 import { SEL_FIT } from "./syllabus";
@@ -134,7 +134,7 @@ async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
   // 이름 차례는 여기서 정한다(가나다 → 학교 → 번호) — 서버가 준 차례는 DB 의 글자 정렬 설정을 따라 기계마다 다르다
   const byName = kidOrder<{ student_id: string; name: string }>({ by: "name", desc: false }, (x) => ({ id: x.student_id, name: x.name }));
   p.changes.sort(byName); p.unplanned?.sort(byName);
-  const st = { busy: false }, s = p.summary, cn = (id: number | null, sci?: number | null) => names(id, sci) || "미배정";
+  const st = { busy: false }, s = p.summary, cn = (id: number | null) => className(id) || "미배정", now2 = splitOn(), new2 = splitOn(nt.course_id);
   const Q = p.changes.filter((c) => c.quit), L = p.changes.filter((c) => c.action !== "그대로" && !c.quit), of = (w: Unplanned["what"]) => (p.unplanned ?? []).filter((x) => x.what === w);
   const curName = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "이번 학기";
   const nextName = nt.course_id === S.meta?.terms.find((t) => t.id === S.termId)?.course_id ? nt.name : `${S.meta?.courses.find((c) => c.id === nt.course_id)?.name ?? ""} · ${nt.name}`;
@@ -146,8 +146,8 @@ async function applyDialog(app: App, key: string, nt: Term): Promise<void> {
     ${unplannedBox(Q.map((c) => ({ student_id: c.student_id, name: c.name, what: "quit", class_id: c.to_class })), html`<b>그만둔 학생 ${Q.length}명 — 반 예정이 있지만 넣지 않습니다</b>(이름 옆은 예정한 반)`, "다시 받으려면 [지금 반]에서 [다시 수강]을 먼저 누른 뒤 여기서 적용하세요. 반 예정은 그대로 남아 있습니다.", "quit")}
     ${unplannedBox(of("out"), html`<b>${nextName} 반 예정이 없는 학생 ${of("out").length}명</b> — ${nextName}에 나오지 않습니다(지금 과정에서 바뀌는 것은 없습니다)`, "새 과정을 듣는 학생이 있으면 닫고 반을 넣으세요.", "out")}
     ${unplannedBox(of("keep"), html`예정은 없지만 이미 ${nextName}에 들어와 있는 학생 ${of("keep").length}명 — 지금 반 그대로 둡니다`, "", "keep")}
-    ${L.length ? html`<div class="tbox" style="max-height:360px;overflow:auto"><table class="t" aria-label="적용하면 바뀌는 것"><thead><tr><th class="l">학생</th><th>하는 일</th><th>지금 반</th><th>새 반</th><th class="l">비고</th></tr></thead>
-      <tbody>${L.map((c) => html`<tr><td class="l">${kidView(c)}</td><td>${c.action}</td><td>${c.from_class == null ? "-" : cn(c.from_class, c.from_sci)}</td><td>${c.action === "건너뜀" ? "-" : cn(c.to_class, c.to_sci)}</td><td class="l" data-wrap>${[c.why, !c.why && c.pause ? "쉬면서 시작" : "", c.has ? `${nt.name} 기록 있음` : ""].filter(Boolean).join(" · ") || "-"}</td></tr>`)}</tbody></table></div>`
+    ${L.length ? html`<div class="tbox" style="max-height:360px;overflow:auto"><table class="t" aria-label="적용하면 바뀌는 것"><thead><tr><th class="l">학생</th><th>하는 일</th>${now2 ? html`<th>지금 수학 반</th><th>지금 과학 반</th>` : html`<th>지금 반</th>`}${new2 ? html`<th>새 수학 반</th><th>새 과학 반</th>` : html`<th>새 반</th>`}<th class="l">비고</th></tr></thead>
+      <tbody>${L.map((c) => html`<tr><td class="l">${kidView(c)}</td><td>${c.action}</td>${[c.from_class, ...(now2 ? [c.from_sci ?? c.from_class] : [])].map((x) => html`<td>${x == null ? "-" : cn(x)}</td>`)}${[c.to_class, ...(new2 ? [c.to_sci ?? c.to_class] : [])].map((x) => html`<td>${c.action === "건너뜀" ? "-" : cn(x)}</td>`)}<td class="l" data-wrap>${[c.why, !c.why && c.pause ? "쉬면서 시작" : "", c.has ? `${nt.name} 기록 있음` : ""].filter(Boolean).join(" · ") || "-"}</td></tr>`)}</tbody></table></div>`
       : of("drop").length || Q.length ? nothing : html`<div class="empty">${p.changes.length ? "바뀌는 학생이 없습니다." : "저장한 예정이 없습니다. 닫고 [새 학기 반] 칸을 고른 뒤 [임시 저장]을 누르세요."}</div>`}
   </div><div class="df"><div class="sp"></div><button class="btn" @click=${close}>닫기</button>
     <button class="btn pri" ?disabled=${!p.can_apply || !(of("drop").length || L.some((c) => c.action !== "건너뜀")) || st.busy} @click=${async () => {
@@ -202,8 +202,8 @@ export function nextMain(app: App, part?: string): TemplateResult {
     ${okTerm ? nothing : html`<div class="callout al-in" role="alert" data-testid="next-past" style="margin-bottom:var(--sp-3)">${nt.starts_on ? `이 학기는 ${nt.starts_on}에 시작해 이번 학기보다 뒤가 아닙니다.` : "이 학기는 시작일이 없습니다."} 반 배정을 저장하거나 적용할 수 없습니다. 다음 학기를 먼저 만드세요.${setupGo(app, "다음 학기")}</div>`}
     ${N.late ? html`<div class="callout al-in" role="alert" data-testid="next-late" style="margin-bottom:var(--sp-3)">${N.late}</div>` : nothing}
     ${!ks.length ? html`<div class="callout" role="status" style="margin-bottom:var(--sp-3)">다음 학기 과정에 반이 없습니다.${setupGo(app, "반")}</div>` : nothing}
-    ${d.rows.length ? html`<div class="two" style="align-items:start">${table(app, d, ed)}${boxes(app, d, ed)}</div>` : html`<div class="card"><div class="empty">수강생이 없습니다. [지금 반]에서 학생을 먼저 넣으세요.</div></div>`}
-    <p class="note" style="margin-top:var(--sp-2)">${ed ? `이름 줄을 오른쪽 반 칸으로 끌어 놓거나 ${d.target.split_sci ? "[수학 반]" : "[새 학기 반]"} 칸에서 고릅니다.${d.target.split_sci ? " 과학 반이 다른 학생만 [과학 반]을 고릅니다." : ""} 정원을 넘어도 저장은 됩니다.` : admin ? "보기 전용입니다. 이번 학기보다 뒤에 시작하는 학기에만 배정합니다." : "보기 전용입니다. 배정은 수업 관리 권한이 있는 분이 합니다."}
+    ${d.rows.length ? html`<div class="nx">${table(app, d, ed)}${boxes(app, d, ed)}</div>` : html`<div class="card"><div class="empty">수강생이 없습니다. [지금 반]에서 학생을 먼저 넣으세요.</div></div>`}
+    <p class="note" style="margin-top:var(--sp-2)">${ed ? `이름 줄을 그 반 상자로 끌어 놓거나 ${d.target.split_sci ? "[수학 반]" : "[새 학기 반]"} 칸에서 고릅니다.${d.target.split_sci ? " 과학 반이 다른 학생만 [과학 반]을 고릅니다." : ""} 정원을 넘어도 저장은 됩니다.` : admin ? "보기 전용입니다. 이번 학기보다 뒤에 시작하는 학기에만 배정합니다." : "보기 전용입니다. 배정은 수업 관리 권한이 있는 분이 합니다."}
       석차는 이번 학기 석차입니다(같이 석차 낼 반을 정했으면 그 반끼리 한 석차입니다).</p></div>`;
 }
 
@@ -212,7 +212,7 @@ function table(app: App, d: Board, ed: boolean): TemplateResult {
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "-";
   const sp = d.target.split_sci === true, NW = "white-space:nowrap", { rows, name: grp } = byGroup(d);
   return html`<div class="card"><div class="ch"><b>이번 학기 명단</b><span class="note">${d.rows.length}명 · ${grp ? "같이 석차 낼 반마다 석차순" : "석차순"}</span></div>
-    <div class="tbox"><table class="t" aria-label="새 학기 반 나누기 명단"><thead><tr>${grp ? html`<th>같이 석차 낼 반</th>` : nothing}<th class="num">석차</th><th class="l">학생</th><th>센터</th><th>${sp ? "수학 반" : "새 학기 반"}</th>${sp ? html`<th>과학 반</th>` : nothing}<th>쉬면서 시작</th><th>지금 반</th>${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">${EV} 과학 평균</th><th class="num">최종</th></tr></thead>
+    <div class="tbox"><table class=${subs.length + (sp ? 2 : 0) > 5 ? "t nx-t nx-many" : "t nx-t"} aria-label="새 학기 반 나누기 명단"><thead><tr>${grp ? html`<th>같이 석차 낼 반</th>` : nothing}<th class="num">석차</th><th class="l">학생</th><th>센터</th><th>${sp ? "수학 반" : "새 학기 반"}</th>${sp ? html`<th>과학 반</th>` : nothing}<th>쉬면서 시작</th>${classCols().map((c) => html`<th>지금 ${c.label}</th>`)}${subs.map((s) => html`<th class="num">${s.name}</th>`)}<th class="num">${EV} 과학 평균</th><th class="num">최종</th></tr></thead>
     <tbody>${repeat(rows, (r) => r.student.id, (r) => {
       const p = planOf(r), id = r.student.id;
       return html`<tr data-sid=${id} draggable=${ed ? "true" : "false"} style=${ed ? "cursor:grab" : ""} @dragstart=${(e: DragEvent) => { e.dataTransfer?.setData("text/plain", id); }}>
@@ -223,11 +223,11 @@ function table(app: App, d: Board, ed: boolean): TemplateResult {
           @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; setPlan(r, { ...p, sci: v ? Number(v) : null }); app.redraw(); }}>
           <option value="" ?selected=${p.sci == null}>${SAME}</option>${d.target.classes.filter((k) => k.id !== p.cls).map((k) => html`<option value=${String(k.id)} ?selected=${k.id === p.sci}>${k.name}</option>`)}</select></td>` : nothing}
         <td><input type="checkbox" aria-label=${`${nameOf(r)} 쉬면서 시작`} ?disabled=${!ed || N.busy} .checked=${live(p.paused)} @change=${(e: Event) => { setPlan(r, { ...p, paused: (e.target as HTMLInputElement).checked }); app.redraw(); }}></td>
-        <td style=${NW}>${names(r.now_class, r.now_sci_class) || "-"}</td>${subs.map((s) => html`<td class="num">${f1(r.sub[s.id])}</td>`)}<td class="num">${f1(r.sci100)}</td><td class="num"><b>${f1(r.final)}</b></td></tr>`;
+        ${classCols().map((c) => html`<td style=${NW}>${c.text({ class_id: r.now_class, sci_class_id: r.now_sci_class }) || "-"}</td>`)}${subs.map((s) => html`<td class="num">${f1(r.sub[s.id])}</td>`)}<td class="num">${f1(r.sci100)}</td><td class="num"><b>${f1(r.final)}</b></td></tr>`;
     })}</tbody></table></div></div>`;
 }
 
-/** 오른쪽 반 칸(끌어 놓는 자리): 인원/정원 · 배정한 학생 이름(석차 차례) + 미배정 칸 */
+/** 반 상자(끌어 놓는 자리 — 넓은 화면은 표 오른쪽, 1280 은 표 위): 인원/정원 · 배정한 학생 이름(석차 차례) + 미배정 칸 */
 function boxes(app: App, d: Board, ed: boolean): TemplateResult {
   const box = (id: number, name: string, L: Row[], cnt: number, cap: number | null) => {
     const over = cap != null && cnt > cap, other = cnt - L.length;
@@ -242,5 +242,5 @@ function boxes(app: App, d: Board, ed: boolean): TemplateResult {
   };
   const none = d.rows.filter((r) => planOf(r).cls == null);
   // 명단이 길어도 반 칸이 화면에 남아 끌어 놓을 수 있게 붙여 둔다(칸이 많으면 그 안에서 굴림)
-  return html`<div role="group" aria-label="다음 학기 반" style="position:sticky;top:var(--sp-2);max-height:calc(100vh - 120px);overflow:auto">${d.target.classes.map((k) => box(k.id, k.name, d.rows.filter((r) => planOf(r).cls === k.id), countOf(d, k), k.cap))}${box(0, "미배정", none, none.length, null)}</div>`;
+  return html`<div role="group" aria-label="다음 학기 반" class="nx-box">${d.target.classes.map((k) => box(k.id, k.name, d.rows.filter((r) => planOf(r).cls === k.id), countOf(d, k), k.cap))}${box(0, "미배정", none, none.length, null)}</div>`;
 }

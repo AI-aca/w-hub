@@ -2,7 +2,7 @@
 //   꺼진 과정: 반편성 표 · 반 옮기기 창 · 새 학기 반 나누기 · 리포트 종이가 전과 같다(칸 머리와 낱말까지).
 //   켠 과정의 걸음: 설정에서 켜기 → 학생의 과학 반 정하기 → 주간 기록 과학 장이 새 반으로 → 리포트 종이 '수학 ○ · 과학 ○' → 끄기는 막힘 → 새 학기 과학 반 칸 → 바로잡기.
 //   자료는 모두 가상. 날짜는 돌리는 날에 맞춘다(수업 = 14일 전 · 7일 전 · 오늘).
-import { expect as baseExpect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
@@ -37,29 +37,38 @@ async function paperIs(p: Page, cls: number, i: number, want: string): Promise<v
   await to(p, `${S.term}/report/${cls}/${S.rep}?o=${S.stu[i]}`);
   await expect(p.locator(".rp-id .pill.t").first()).toHaveText(want);
 }
-/** 글로 반을 적는 다른 자리(안내장 · 안내장과 리포트의 발송 기록 · 학생별 담임)에서 i 번 학생의 반 글 */
-async function wordsIs(p: Page, i: number, want: string, tag = ""): Promise<void> {
-  const cell = (table: string) => p.getByRole("table", { name: table }).locator("tbody tr").filter({ hasText: KIDS[i] });
+/** 표의 반 칸: 켠 과정은 [수학 반] · [과학 반] 두 칸(한 칸에 둘을 적지 않음), 꺼진 과정은 [반] 한 칸. cells = 그 칸들의 글 */
+async function cellsAre(t: Locator, tr: Locator, cells: string[], pre = ""): Promise<void> {
+  const labels = (cells.length === 2 ? ["수학반", "과학반"] : ["반"]).map((x) => pre + x);
+  await expect(tr).toBeVisible();
+  const h = await heads(t), at = h.indexOf(labels[0]);
+  expect(h.filter((x) => /^(지금)?(수학|과학)?반$/.test(x) && x.startsWith(pre)), "반 칸 머리").toEqual(labels);
+  for (const [j, x] of cells.entries()) await expect(tr.locator("td").nth(at + j)).toHaveText(x);
+  await expect(t, "한 칸에 둘을 적지 않음").not.toContainText(/수학 가상W\d · 과학/);
+}
+const both = (p: Page, tag: string) => prPhoto(p, PR, tag).then(() => prPhoto(p, PR, `${tag}-1280`, 1280));
+/** 반을 적는 다른 자리: 안내장 글(want) · 안내장과 리포트의 발송 기록 표 · 학생별 담임 표(cells)에서 i 번 학생의 반 */
+async function wordsIs(p: Page, i: number, want: string, cells: string[], tag = ""): Promise<void> {
   await to(p, `${S.term}/letter/letter/0`);
   await p.getByLabel("받는 분").selectOption({ label: KIDS[i] });
   await expect(p.getByTestId("letter-to")).toHaveText(`${KIDS[i]} 학생 학부모님께 — ${want}에 배정되었습니다.`);
   if (tag) await prPhoto(p, PR, `${tag}-letter`);
   for (const [path, name] of [[`letter/sends/0`, "sends"], [`reportsend/${S.w1}/${S.rep}`, "reportsend"]]) {
     await to(p, `${S.term}/${path}`);
-    await expect(p.locator(".content table tbody tr").filter({ hasText: KIDS[i] }).getByRole("cell", { name: want, exact: true })).toBeVisible();
-    if (tag) await prPhoto(p, PR, `${tag}-${name}`);
+    const t = p.locator(".content table.t.wide");
+    await cellsAre(t, t.locator("tbody tr").filter({ hasText: KIDS[i] }), cells);
+    if (tag) await both(p, `${tag}-${name}`);
   }
   await to(p, `${S.term}/roster/homeroom`);
-  await expect(cell("담임 학생 목록").getByRole("cell", { name: want, exact: true })).toBeVisible();
-  if (tag) await prPhoto(p, PR, `${tag}-homeroom`);
+  const hr = p.getByRole("table", { name: "담임 학생 목록" });
+  await cellsAre(hr, hr.locator("tbody tr").filter({ hasText: KIDS[i] }), cells);
+  if (tag) await both(p, `${tag}-homeroom`);
 }
-/** 관리 대상의 '반 하위 5' 줄(반 평균보다 낮은 학생만 나옴)에서 i 번 학생의 반 글 */
-async function careIs(p: Page, i: number, want: string, tag = ""): Promise<void> {
+/** 관리 대상의 '반 하위 5' 줄(반 평균보다 낮은 학생만 나옴)에서 i 번 학생의 반 칸 */
+async function careIs(p: Page, i: number, cells: string[], tag = ""): Promise<void> {
   await to(p, `${S.term}/care/class/all?f=all`);
-  const low5 = p.locator(`[data-sid="${S.stu[i]}"][data-kind=low5]`).first();
-  await expect(low5).toContainText(want);
-  if (!want.startsWith("수학 ")) await expect(low5).not.toContainText(`과학 ${W2}`);
-  if (tag) await prPhoto(p, PR, `${tag}-care`);
+  await cellsAre(p.getByRole("table", { name: "관리 대상" }), p.locator(`tr[data-sid="${S.stu[i]}"][data-kind=low5]`).first(), cells);
+  if (tag) await both(p, `${tag}-care`);
 }
 /** 학부모 안내장을 인쇄해 종이마다의 글을 받는다(cls = 반, who = 받는 분, all = 학생마다 한 장). far = 과학 반이 다른 학생이 있다고 먼저 묻는 창에 있어야 할 글 */
 async function sheets(p: Page, cls: number, { who = "", all = false, far = [] as string[], pages = 0, tag = "" } = {}): Promise<string[]> {
@@ -131,8 +140,8 @@ test("꺼진 과정: 칸 머리 · 반 옮기기 창 · 새 학기 · 리포트 
   expect(h).toContain("새학기반");
   await expect(page.locator(".content")).not.toContainText(/수학 반|과학 반/);
   await paperIs(page, S.w1, 0, W1);
-  await wordsIs(page, 0, W1);
-  await careIs(page, 0, W1);
+  await wordsIs(page, 0, W1, [W1]);
+  await careIs(page, 0, [W1]);
   // 켠 뒤와 견줄 안내장 종이 글(공용 한 장 · 학생마다 한 장)
   S.offOne = await sheets(page, S.w1);
   S.offAll = [await sheets(page, S.w1, { all: true }), await sheets(page, S.w2, { all: true })];
@@ -184,12 +193,17 @@ test("설정에서 켜고 과학 반을 정하면 주간 기록 과학 장과 �
   await paperIs(page, S.w1, 1, W1);
 });
 
-test("글로 반을 적는 다른 자리: 다른 학생만 '수학 ○ · 과학 ○', 과학 반이 빈 학생은 반 하나", async ({ page }) => {
+test("반을 적는 다른 자리: 글은 다른 학생만 '수학 ○ · 과학 ○', 표는 [수학 반] · [과학 반] 두 칸(과학 반이 빈 학생은 두 칸이 같은 반)", async ({ page }) => {
   await open(page, `${S.term}/roster`);
-  await wordsIs(page, 0, `수학 ${W1} · 과학 ${W2}`, "two");
-  await careIs(page, 0, `수학 ${W1} · 과학 ${W2}`, "two");
-  await wordsIs(page, 1, W1);
-  await careIs(page, 1, W1);
+  await wordsIs(page, 0, `수학 ${W1} · 과학 ${W2}`, [W1, W2], "two");
+  await careIs(page, 0, [W1, W2], "two");
+  await wordsIs(page, 1, W1, [W1, W1]);
+  await careIs(page, 1, [W1, W1]);
+  // [과학 반] 머리로 정렬: 과학이 W1 인 학생이 먼저, W2 인 학생(첫째 · 넷째)이 뒤
+  await to(page, `${S.term}/roster/homeroom`);
+  const hr = page.getByRole("table", { name: "담임 학생 목록" }), sciAt = (await heads(hr)).indexOf("과학반");
+  await hr.getByRole("columnheader", { name: "과학 반" }).click();
+  await expect(hr.locator(`tbody tr td:nth-child(${sciAt + 1})`)).toHaveText([W1, W1, W2, W2]);
 });
 
 test("학부모 안내장: 과학 반이 다른 학생의 종이는 과학 시간이 그 학생의 과학 반 것, 나머지 종이는 켜기 전과 한 글자도 같음", async ({ page }) => {
@@ -222,7 +236,7 @@ test("학부모 안내장: 과학 반이 다른 학생의 종이는 과학 시�
   await prPhoto(page, PR, "two-letter-time"); await prPhoto(page, PR, "two-letter-time-1280", 1280);
 });
 
-test("담임을 차례로 맡기는 창의 미리 보기 표: 과학 반이 다른 학생만 '수학 ○ · 과학 ○'", async ({ page, request }) => {
+test("담임을 차례로 맡기는 창의 미리 보기 표도 [수학 반] · [과학 반] 두 칸", async ({ page, request }) => {
   for (const name of ["가상두반강사갑", "가상두반강사을"]) await call(request, "staffSave", { name, title: "", phone: "010-0000-0000", memo: "", subjects: ["수학"] });
   for (const [round, date] of [[1, plus(-60)], [2, plus(-40)]] as [number, string][])
     await seedTermMock((a, b) => call(request, a, b), { term_id: S.term, school_year: 2097, round, date, mathMax: 100, sciMax: 100, link: false, rows: (S.stu as string[]).map((student_id, j) => ({ student_id, m: 90 - 10 * j, s: 50 })) });
@@ -234,9 +248,7 @@ test("담임을 차례로 맡기는 창의 미리 보기 표: 과학 반이 다�
   const pv = d.getByRole("table", { name: /나눠 주기 미리 보기/ });
   await expect(pv.locator("tbody tr")).toHaveCount(4);
   const kid = (i: number) => pv.locator("tbody tr").filter({ hasText: KIDS[i] });
-  await expect(kid(0).getByRole("cell", { name: `수학 ${W1} · 과학 ${W2}`, exact: true })).toBeVisible();
-  await expect(kid(1).getByRole("cell", { name: W1, exact: true })).toBeVisible();
-  await expect(kid(3).getByRole("cell", { name: W2, exact: true })).toBeVisible();
+  await cellsAre(pv, kid(0), [W1, W2]); await cellsAre(pv, kid(1), [W1, W1]); await cellsAre(pv, kid(3), [W2, W2]);
   for (const [name, w] of [["two-preview", 1707], ["two-preview-1280", 1280]] as [string, 1707 | 1280][]) {
     await pv.scrollIntoViewIfNeeded();
     await prPhoto(page, PR, name, w);
@@ -300,6 +312,17 @@ test("새 학기 반 나누기: 과학 반 칸을 골라 저장하면 예정에 
   await expect(next(page).locator("tbody tr")).toHaveCount(4);
   const h = await heads(next(page));
   expect(h.indexOf("과학반")).toBe(h.indexOf("수학반") + 1);
+  const kid = (i: number) => next(page).locator(`tr[data-sid="${S.stu[i]}"]`);
+  await cellsAre(next(page), kid(0), [W1, W1], "지금"); await cellsAre(next(page), kid(1), [W2, W1], "지금");
+  // 표의 모든 칸이 밀지 않아도 보이고, 반 상자는 1707 에서 표 오른쪽 · 1280 에서 표 위
+  for (const [width, height] of [[1707, 897], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => next(page).evaluate((t) => { const b = t.closest<HTMLElement>(".tbox")!; return Math.max(0, b.scrollWidth - b.clientWidth - 1); }), { message: `${width} 에서 표가 옆으로 넘친 px` }).toBe(0);
+    const t = (await next(page).boundingBox())!, g = (await page.getByRole("group", { name: "다음 학기 반" }).boundingBox())!;
+    expect(width > 1599 ? g.x >= t.x + t.width : g.y + g.height <= t.y, `${width} 의 반 상자 자리`).toBe(true);
+    console.log(`[새 학기 반 ${width}] 표 ${Math.round(t.width)} · 상자 ${Math.round(g.width)}x${Math.round(g.height)}`);
+  }
+  await page.setViewportSize({ width: 1707, height: 897 });
   const math = next(page).getByLabel(`${KIDS[0]} 수학 반`, { exact: true }), sci = next(page).getByLabel(`${KIDS[0]} 과학 반`, { exact: true });
   await expect(sci).toBeDisabled(); // 수학 반을 먼저
   await math.selectOption(String(S.w1));
@@ -311,6 +334,13 @@ test("새 학기 반 나누기: 과학 반 칸을 골라 저장하면 예정에 
   await expect(sci).toHaveValue(String(S.w2));
   const r = ((await call(request, "classBoard", { course_id: S.course, term_id: S.term, view: "next", next_term_id: S.nextTerm })).rows as J[]).find((x) => x.student.id === S.stu[0])!;
   expect([r.next_class, r.next_sci_class]).toEqual([S.w1, S.w2]);
+  // [새 학기에 넣기] 창의 표도 지금 · 새 반이 두 칸씩
+  await page.getByRole("button", { name: "새 학기에 넣기", exact: true }).click();
+  const ap = page.getByRole("dialog", { name: "가상 다음학기 반 적용" }), chg = ap.getByRole("table", { name: "적용하면 바뀌는 것" });
+  await expect(chg.locator("tbody tr")).toHaveCount(1);
+  expect(await heads(chg)).toEqual(["학생", "하는일", "지금수학반", "지금과학반", "새수학반", "새과학반", "비고"]);
+  expect((await chg.locator("tbody td").allInnerTexts()).slice(2, 6)).toEqual([W1, W1, W1, W2]);
+  await both(page, "next-apply");
 });
 
 test("과학 반을 모두 비우면 끌 수 있고, 끄면 표가 전과 같아짐", async ({ page, request }) => {
@@ -325,6 +355,6 @@ test("과학 반을 모두 비우면 끌 수 있고, 끄면 표가 전과 같아
   await page.getByRole("navigation").getByRole("link", { name: "학생·반편성" }).click(); // 새로 고치지 않고 가도 옛 값이 남지 않음
   await expect(table(page).locator("tbody tr")).toHaveCount(4);
   expect((await heads(table(page))).slice(4, 6)).toEqual(["반", "지난반"]);
-  await wordsIs(page, 0, W1); // 과학 반이 따로 있었던 학생도 반 하나로
-  await careIs(page, 1, W2); // 앞 시험에서 수학 반만 옮겨 과학 반이 따로 있던 학생
+  await wordsIs(page, 0, W1, [W1]); // 과학 반이 따로 있었던 학생도 반 하나로
+  await careIs(page, 1, [W2]); // 앞 시험에서 수학 반만 옮겨 과학 반이 따로 있던 학생
 });
