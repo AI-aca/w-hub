@@ -493,7 +493,7 @@ Deno.test({ name: "수업: 반 이름·약어 바꾸기(감사 기록)·묶인 �
   }
   // 순서 바꾸기: 이 과정의 반 전부를 한 번씩
   const all = (await meta()).classes.filter((c: J) => c.course_id === ids.course).map((c: J) => c.id as number);
-  eq((await W(owner, "classOrder", { course_id: ids.course, ids: all.slice(1) })).status, 400, "일부만 보내면 거절");
+  eq((await W(owner, "classOrder", { course_id: ids.course, ids: all.slice(1) })).status, 409, "일부만 보내면(그사이 반이 늘어남) 거절");
   eq((await W(owner, "classOrder", { course_id: ids.course, ids: [all[0], all[0], ...all.slice(2)] })).status, 400, "중복 거절");
   const rev = [...all].reverse();
   eq((await W(owner, "classOrder", { course_id: ids.course, ids: rev })).json.classes.filter((c: J) => c.course_id === ids.course).map((c: J) => c.id), rev);
