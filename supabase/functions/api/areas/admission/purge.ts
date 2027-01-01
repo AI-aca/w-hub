@@ -24,8 +24,7 @@ const idOf = (v: unknown): number => {
   return n;
 };
 /** 이미 끝난 줄(done) · 미리 세기(dry)는 아무것도 바꾸지 않고 답만 */
-//   미리 세기의 답에는 need_ack 를 붙인다: 삭제하지 않은 답이라 화면(api.ts notSaved)이 앞서 안 된 저장의 붉은 알림을 거두지 않게
-type Plan = PurgePlan | { done: true; need_ack?: true; diagnoses?: number; ex_files?: number; ex_cases?: number };
+type Plan = PurgePlan | { done: true; diagnoses?: number; ex_files?: number; ex_cases?: number };
 const OK = (p: Plan): p is Extract<Plan, { done: true }> => "done" in p;
 export default [
   defineAction({
@@ -39,7 +38,7 @@ export default [
       await lockStudentJobs(tx, f0.student_id); // 진단 시작 · 숨기기와 같은 학생 잠금
       const [f] = await tx`select storage_bucket as bucket, storage_path as path, file_name, legacy_key, storage_path is null and parsed_text = '' as purged from admission.record_files where id = ${n}`;
       if (!f) fail("없는 생기부 파일입니다.", 404, "not_found");
-      if (f.purged) return b.dry === true ? { done: true, need_ack: true } : { done: true };
+      if (f.purged) return { done: true };
       const [c] = await tx`select (select count(*) from admission.diagnoses where record_file_id = ${n})::int as diagnoses, count(*)::int as ex_files,
         coalesce(sum((select count(*) from admission.exemplars e where e.file_id = x.id)), 0)::int as ex_cases from admission.exemplar_files x where x.record_file_id = ${n}`;
       if (c.ex_files) admWideOnly(access!, "합격한 학생 목록에 등록된 생기부");
@@ -47,7 +46,7 @@ export default [
         and (target->>'record_file_id' = ${String(n)} or result->>'src_record_file_id' = ${String(n)}
           or target->>'exemplar_file_id' in (select x.id::text from admission.exemplar_files x where x.record_file_id = ${n})) limit 1`;
       if (j) fail("이 생기부 파일로 작업이 진행 중입니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
-      if (b.dry === true) return { done: true, need_ack: true, diagnoses: c.diagnoses, ex_files: c.ex_files, ex_cases: c.ex_cases };
+      if (b.dry === true) return { done: true, diagnoses: c.diagnoses, ex_files: c.ex_files, ex_cases: c.ex_cases };
       await tx`update admission.record_files set status = 'archived' where id = ${n}`;
       await startLog(tx, "record", n, me.email, ws, { student_id: f0.student_id, file_name: f.file_name, legacy_key: f.legacy_key });
       return { kind: "record", id: n, bucket: f.bucket, path: f.path };

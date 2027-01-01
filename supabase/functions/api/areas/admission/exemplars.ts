@@ -369,7 +369,7 @@ export default [
       admWideOnly(access!, "합격생 생기부 문장");
       const rows = await fillTracks(tx, ws);
       const go = rows.filter((r) => r.ok), missing = rows.length - go.length;
-      if (b.dry === true) return { ok: true, need_ack: true, can: go.length, missing }; // 세기만 한 답 = 저장 안 됨(화면 api.ts notSaved — 앞서 안 된 저장의 붉은 알림을 거두지 않게)
+      if (b.dry === true) return { ok: true, can: go.length, missing };
       let added = 0, shared = 0;
       for (const r of go) {
         const x = await exAutoSync(tx, ws, Number(r.id), me.email, false);
