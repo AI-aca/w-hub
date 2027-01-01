@@ -68,7 +68,7 @@ function saveText(app: App, w: Week, s: number, c: number, name: string, el: HTM
 function leftOf(cat: Cat, w: Week): string {
   const t = S.term!, own = cat === "수학" && !!w.label && t.weeks.find((x) => x.category === "수학" && x.label === w.label)?.id === w.id;
   const n = own ? t.sessions.filter((s) => s.kind === "class" && s.week_label === w.label).length : 0;
-  return n ? ` 이 주의 수업 ${n}회는 삭제되지 않고 '주차 없음'으로 남습니다. 시간표의 [고치기]에서 주차를 다시 정할 수 있습니다.` : "";
+  return n ? ` 이 주의 수업 ${n}회와 거기에 적힌 점수는 삭제되지 않고 '주차 없음'으로 남습니다. 시간표의 [고치기]에서 주차를 다시 정할 수 있습니다.` : "";
 }
 const KEYS = sendKeys();
 function editWeek(app: App, cat: Cat, w: Week | null): void {

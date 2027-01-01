@@ -347,7 +347,7 @@ export function teacherMain(app: App, want?: string): TemplateResult {
     .sort((a, b) => staffName(a).localeCompare(staffName(b), "ko"));
   const mine = S.meta?.staff.find((x) => x.email && x.email === app.me.user.email)?.id;
   const sid = want && ids.includes(want) ? want : mine && ids.includes(mine) ? mine : ids[0] ?? "";
-  const sel0 = html`<select class="sel" aria-label="선생님" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), "byteacher", (e.target as HTMLSelectElement).value); }}>
+  const sel0 = html`<select class="sel fit" style=${SEL_FIT} aria-label="선생님" @change=${(e: Event) => { location.hash = href(app.ws, "class", String(S.termId), "byteacher", (e.target as HTMLSelectElement).value); }}>
     ${ids.map((i) => html`<option value=${i} .selected=${live(i === sid)}>${staffName(i)}${i === mine ? " (나)" : ""}</option>`)}</select>`;
   const today = kstDay(), hide = pastHidden(pastSel(), ss.filter((s) => s.cells.some((x) => x.staff_id === sid)).map((s) => s.on_date), today);
   const cond = classCond(app, { summary: sid ? `${staffName(sid)}${hide ? " · 지난 회차 숨김" : ""}` : "선생님 없음", lead: viewTabs(app, "timetable", "byteacher"), body: sid ? condRow(html`${cf(sel0)}${cf(pastBox(app, hide))}`) : undefined });
