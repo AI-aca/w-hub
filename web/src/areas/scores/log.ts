@@ -4,6 +4,7 @@
 import { api } from "../../shared/core/api";
 import { stuHref } from "../../shared/core/sturoute";
 import { type HistoryRow, openHistoryDrawer } from "../../shared/ui/history_drawer";
+import { refused } from "../../shared/ui/save_state";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -84,7 +85,10 @@ export function openMockLog(app: App, seen: number): void {
         toast("되돌렸습니다.", "ok");
         if (M.id === id) await syncSheet(app, id);
         return true;
-      } catch (err) { toast(errMsg(err), "bad"); return false; }
+      } catch (err) {
+        toast(errMsg(err), "bad");
+        return refused(err); // 그사이 다른 분이 그 칸을 또 고쳤거나 그 학생이 빠짐: 내역을 새로 받아, 누를 때마다 막히는 옛 줄의 [되돌리기]가 남지 않게
+      }
     },
   });
 }

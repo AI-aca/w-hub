@@ -15,7 +15,7 @@ import { refused } from "../../shared/ui/save_state";
 import { quietly, unbound } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { calcOf, type ExamRow, listSync, loadList, longWork, M, nameIn, savedFirst, type Sheet, visible } from "./state";
+import { calcOf, DEL_MOVED, type ExamRow, listSync, loadList, longWork, M, nameIn, savedFirst, scoredNow, type Sheet, visible } from "./state";
 import { normCenter, type OddCell, readTool, type ToolExam, toolSheets } from "./tool";
 import { mockHref } from "./cond";
 import { yearText } from "./year_text";
@@ -208,12 +208,15 @@ async function exportExam(e: ExamRow): Promise<void> {
  *  확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(?disabled=${DEL.busy}, UX 3차 점검 1) */
 const DEL = busyFlag();
 async function del(app: App, e: ExamRow): Promise<void> {
-  if (DEL.busy || !(await savedFirst()) || DEL.busy) return;
+  if (DEL.busy) return;
+  const was = await savedFirst(e.id).catch(async (err) => { toast(errMsg(err), "bad"); if (refused(err)) await loadList(app); return null; }); // 이미 지워진 시험이면 목록을 새로
+  if (!was || DEL.busy) return;
   listSync(); e = M.list?.find((x) => x.id === e.id) ?? e; // 방금 고친 것이 저장된 뒤의 판으로 묻는다(내가 고친 것을 다른 분이 고쳤다고 막지 않게)
   const seen = { ver: e.ver, takers: e.takers }; // 묻는 동안 줄이 새 값으로 바뀌어도(listSync) 확인 창이 말한 것을 보낸다
-  if (!(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험(응시 ${e.takers}명)을 삭제할까요? 모든 화면에서 사라지고 실전특강 연결도 풀립니다. 응시 줄·점수 기록은 남지만, 화면에서 되살리는 기능은 없습니다.`, "삭제"))) return;
+  if (!(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험(응시 ${e.takers}명 · 넣은 점수 ${was.n.toLocaleString()}칸)을 삭제할까요? 모든 화면에서 사라지고 실전특강 연결도 풀립니다. 응시 줄·점수 기록은 남지만, 화면에서 되살리는 기능은 없습니다.`, "삭제"))) return;
   await DEL.run(() => app.redraw(), async () => {
     try {
+      if ((await scoredNow(e.id)).sig !== was.sig) { toast(DEL_MOVED, "bad"); await loadList(app); return; } // 묻는 사이 다른 분이 점수를 넣음
       const ver = seen.ver ?? (await api<Sheet>("mockGet", { id: e.id })).exam.ver; // 판이 없는 목록(배포 전 서버)이면 전처럼
       await api("mockDelete", { id: e.id, ver, takers: seen.takers });
       if (M.id === e.id) { M.id = 0; M.sheet = null; }

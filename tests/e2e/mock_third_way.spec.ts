@@ -49,10 +49,15 @@ test("시험 목록: 목록을 연 뒤 다른 분이 점수를 넣은 시험은 
   await d.getByRole("button", { name: "삭제", exact: true }).click(); await p.waitForTimeout(3000); if (!told) expect(await list(rq)).toEqual(["1:가상 걷기 하나", "2:가상 걷기 둘"]);
 });
 
-test("시험 목록: 확인 창을 띄운 사이 다른 분이 점수를 넣으면 지우지 않고 알림", async ({ page: p, request: rq }) => {
-  await see(p, "manage"); await line(p, "가상 걷기 둘").getByRole("button", { name: "삭제", exact: true }).click(LOAD); const d = p.getByRole("dialog", { name: "시험 삭제" }); await expect(d).toBeVisible(LOAD);
-  await other(rq, "가상나", 7, null, S.e2); await d.getByRole("button", { name: "삭제", exact: true }).click(); await p.waitForTimeout(3000); expect(await list(rq)).toEqual(["1:가상 걷기 하나", "2:가상 걷기 둘"]); expect(await got(rq, S.e2)).toBe("가상나:7,-,-");
-});
+for (const at of ["시험 목록", "모의고사 설정"] as const) {
+  test(`${at} [삭제]: 확인 창에 넣은 점수 칸 수를 적고, 창을 띄운 사이 다른 분이 점수를 넣으면 지우지 않고 알림. 다시 누르면 지금 수로 묻고 삭제됨`, async ({ page: p, request: rq }) => {
+    await other(rq, "가상가", 4, null, S.e2); await see(p, at === "시험 목록" ? "manage" : "settings", S.e2);
+    const del = at === "시험 목록" ? line(p, "가상 걷기 둘").getByRole("button", { name: "삭제", exact: true }) : p.getByRole("button", { name: "시험 삭제" }), d = p.getByRole("dialog", { name: "시험 삭제" }), yes = d.getByRole("button", { name: "삭제", exact: true });
+    await del.click(LOAD); await expect(d).toBeVisible(LOAD); await expect.soft(d).toContainText("점수 1칸"); await other(rq, "가상나", 7, null, S.e2); await yes.click(); await p.waitForTimeout(3000);
+    expect(await list(rq)).toEqual(["1:가상 걷기 하나", "2:가상 걷기 둘"]); expect(await got(rq, S.e2)).toBe("가상가:4,-,- 가상나:7,-,-"); await expect(said(p)).toContainText("다른 분이 이 시험을 고쳐 삭제하지 않았습니다");
+    await del.click(); await expect(d).toContainText("점수 2칸", LOAD); await yes.click(); await expect.poll(() => list(rq), LOAD).toEqual(["1:가상 걷기 하나"]);
+  });
+}
 
 test("시험 목록: 그사이 다른 분이 삭제한 시험을 열거나 엑셀로 받으면, 다른 시험이 아니라 없다고 알림", async ({ page: p, request: rq }) => {
   await other(rq, "가상가", 4); await see(p, "manage"); await expect(line(p, "가상 걷기 둘")).toBeVisible(LOAD); await call(rq, "mockDelete", { id: S.e2, ver: (await exam(rq, S.e2)).exam.ver });
