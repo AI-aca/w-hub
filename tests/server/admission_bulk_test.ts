@@ -192,7 +192,7 @@ Deno.test({ name: "점수 구간 기준: 처음 값 → 잘못된 값 막음 →
   eq(j.status, "done");
   const [d] = await sql`select scores_json from admission.diagnoses where record_file_id = ${F.A}`;
   eq(d.scores_json.currentBand, "가상 모두 위");
-  const logs = await sql`select detail from core.audit_log where action = '생기부 점수 기준 저장'`;
+  const logs = await sql`select detail from core.audit_log where action = '생기부 점수 기준 저장' order by id`;
   eq(logs.map((x) => x.detail), [{ target: 300, cutoffs: 5 }, { target: 100, cutoffs: 2 }]);
 }});
 
