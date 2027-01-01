@@ -3,8 +3,10 @@
 import { deepStrictEqual } from "node:assert";
 import { admission, cutBySchool, gapOf, grpOf, GROUPS, isSchool, pvOf, recommend, schoolInRow, SCHOOL_NAMES, SCHOOL_WORDS, SCHOOLS, schoolOf } from "../../supabase/functions/api/lib/weekly_admit.ts";
 import { fuSummary, mockStats, mockTable, pctOf, roundSubjects, sg, sumPct, vsCut } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { pvPaper, pvSpan } from "../../supabase/functions/api/lib/mock_full.ts";
 import { fix1, gapDigits, lineGap } from "../../supabase/functions/api/lib/round1.ts";
-import type { Row, Subject } from "../../supabase/functions/api/lib/weekly_eval.ts";
+import { type EPart, type EScore, examOf, examStats } from "../../supabase/functions/api/lib/exam_calc.ts";
+import type { Row, Subject, Trend } from "../../supabase/functions/api/lib/weekly_eval.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 Deno.test("학교·그룹: 8개 학교가 4개 그룹에, 부산은 이름에만 붙음", () => {
@@ -44,8 +46,66 @@ Deno.test("리포트 글의 안전선 차이도 표와 같은 값: 같음 · 바
   eq([0, 0.03, -0.03, -10.03, 2.5].map(at), ["과 같습니다.", " 바로 위입니다.", " 바로 아래입니다.", "과의 차이는 −10.03점입니다.", "과의 차이는 +2.5점입니다."]);
 });
 Deno.test("판단 구간: 0 이상 안전, −10 이상 근접, −20 이상 소신, 그 아래 도전(경계 포함)", () => {
-  eq([0, 12, -0.1, -10, -10.1, -20, -20.1, -300].map(pvOf), ["안전", "안전", "근접", "근접", "소신", "소신", "도전", "도전"]);
+  eq([0, 12, -0.1, -10, -10.1, -20, -20.1, -300].map((m) => pvOf(m)), ["안전", "안전", "근접", "근접", "소신", "소신", "도전", "도전"]);
   eq(pvOf(null), null);
+});
+
+Deno.test("만점이 200 이 아닌 회: 근접 · 소신의 폭(10 · 20점)을 그 회 만점에 맞춤 · 차이 숫자는 그대로 · 같은 백분율이면 같은 판단", () => {
+  const one = (full: number, stu: number, cut: number) => {
+    const a = admission([{ round: 1, math: null, sci: null, comp: stu * full / 100, ...(full === 200 ? {} : { full }) }], { 1: { 0: cut * full / 100 } }, ["가상"])[0];
+    return [Math.round(a.m! * 1e6) / 1e6, a.pv, a.full];
+  };
+  // 안전선 80%. 학생 80 · 75 · 74.9 · 70 · 69.9%
+  eq([80, 75, 74.9, 70, 69.9].map((s) => one(200, s, 80)), [[0, "안전", undefined], [-10, "근접", undefined], [-10.2, "소신", undefined], [-20, "소신", undefined], [-20.2, "도전", undefined]]);
+  eq([80, 75, 74.9, 70, 69.9].map((s) => one(240, s, 80)), [[0, "안전", 240], [-12, "근접", 240], [-12.24, "소신", 240], [-24, "소신", 240], [-24.24, "도전", 240]]);
+  eq([80, 75, 74.9, 70, 69.9].map((s) => one(120, s, 80)[1]), ["안전", "근접", "소신", "소신", "도전"]);
+  // 만점이 섞인 두 회(200 · 240): 폭은 만점의 평균 220 → 11 · 22점
+  const mix = (gap: number) => admission([{ round: 1, math: null, sci: null, comp: 150 }, { round: 2, math: null, sci: null, comp: 150, full: 240 }], { 1: { 0: 150 + gap }, 2: { 0: 150 + gap } }, ["가상"])[0].pv;
+  eq([mix(11), mix(11.1), mix(22), mix(22.1)], ["근접", "소신", "소신", "도전"]);
+  // 안전선이 없는 회의 만점은 폭에 들지 않음
+  eq(admission([{ round: 1, math: null, sci: null, comp: 140 }, { round: 2, math: null, sci: null, comp: 150, full: 240 }], { 1: { 0: 150.5 } }, ["가상"])[0].pv, "소신");
+});
+Deno.test("만점이 200 인 시험은 한 점도 안 달라짐: 환산 · 차이 · 판단이 폭을 맞추기 전 셈(늘 0 · −10 · −20)과 소수 끝자리까지 같음 — 무작위 4000명", () => {
+  // 바꾸기 전 셈 그대로(통합본 56495fac2 의 pvOf · gapOf · admission · 환산)
+  const OLD = [[0, "안전"], [-10, "근접"], [-20, "소신"], [-1e9, "도전"]] as const, avg = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  const oldOf = (trend: Trend[], cut: Record<number, Record<number, number | null>>, gi: number) => {
+    const rs = trend.filter((t) => cut[t.round] != null).slice(-3).filter((t) => cut[t.round][gi] != null);
+    if (!rs.length) return { cut: null, stu: null, m: null, pv: null };
+    const c = avg(rs.map((t) => cut[t.round][gi] as number)), s = avg(rs.map((t) => t.comp)), d = s - c, m = OLD.find(([b]) => Math.abs(d - b) < 1e-9)?.[0] ?? d;
+    return { cut: c, stu: s, m, pv: OLD.find((p) => m >= p[0])![1] };
+  };
+  let z = 20270101; const rnd = () => (z = (z * 1103515245 + 12345) % 2147483648) / 2147483648; // 늘 같은 무작위
+  // 수학 둘 + 과학 둘(만점 200 이 되는 배점과 비율 셋), 수학만 · 과학만인데 환산 만점이 200 인 시험
+  const KINDS = [[[50, 50, 60, 60], 1.2, 2 / 3], [[40, 60, 50, 50], 1.2, 0.8], [[30, 70, 20, 80], 1, 1], [[40, 60, 0, 0], 2, 2 / 3], [[0, 0, 30, 70], 1.2, 2]] as [number[], number, number][];
+  const seen: Record<string, number> = {}; let edge = 0;
+  for (let k = 0; k < 4000; k++) {
+    const trend: Trend[] = [], cut: Record<number, Record<number, number | null>> = {}, off = [0, -10, -20][k % 3], exact = k % 4 === 0;
+    for (let no = 1; no <= 1 + Math.floor(rnd() * 5); no++) {
+      const [max, km, ks] = KINDS[Math.floor(rnd() * KINDS.length)];
+      const parts = max.flatMap((m, i): EPart[] => m ? [{ id: i + 1, key: i + 1, label: `칸${i}`, category: i < 2 ? "수학" : "과학", max: m, sort: i }] : []);
+      const got = parts.map((p): EScore => ({ part_id: p.id, student_id: "a", score: Math.round(rnd() * p.max! * 10) / 10, state: "응시", class_id: 1 }));
+      const S = examStats(parts, got, { km, ks }, null), o = examOf(S, "a", String);
+      if (!o || o === "skip") throw new Error("환산이 없음");
+      eq([S.top, S.full, "full" in o, "even" in o], [undefined, undefined, false, false], "만점 200 인 회에는 만점을 따로 싣지 않음");
+      const of = (sci: boolean) => { const ps = parts.filter((p) => (p.category === "과학") === sci); return ps.length ? [got.filter((x) => ps.some((p) => p.id === x.part_id)).reduce((a, x) => a + x.score!, 0), ps.reduce((a, p) => a + p.max!, 0)] : null; };
+      const m = of(false), s = of(true), A = (m?.[1] ?? 0) * km, B = (s?.[1] ?? 0) * ks;
+      eq(o.comp, m && s ? m[0] / m[1] * A + s[0] / s[1] * B : (m ?? s)![0] / (m ?? s)![1] * 200, `${k} ${no}회 환산`);
+      trend.push({ round: no, math: o.math, sci: o.sci, comp: o.comp });
+      if (rnd() < 0.9) cut[no] = { 0: rnd() < 0.1 ? null : exact ? Number((o.comp - off).toFixed(6)) : Math.round((o.comp + (rnd() - 0.4) * 60) * 10) / 10, 1: exact ? o.comp - off : null };
+    }
+    const now = admission(trend, cut, ["가상 1", "가상 2"]);
+    for (const a of now) {
+      eq({ cut: a.cut, stu: a.stu, m: a.m, pv: a.pv }, oldOf(trend, cut, a.gi), `${k} 그룹 ${a.gi}`);
+      eq("full" in a, false); seen[String(a.pv)] = (seen[String(a.pv)] ?? 0) + 1; if (a.m === 0 || a.m === -10 || a.m === -20) edge++;
+    }
+  }
+  if (["안전", "근접", "소신", "도전"].some((w) => !(seen[w] > 200)) || edge < 300) throw new Error(`견준 판단이 적음: ${JSON.stringify(seen)} · 경계 ${edge}`);
+});
+Deno.test("판단 풀이 글: 200점 만점은 전과 같은 글자 · 만점이 다르면 그 폭 · 줄마다 만점이 다르면 만점의 5% · 10%", () => {
+  const w = (...fs: (number | undefined)[]) => pvPaper(fs.map((full) => ({ m: -1, ...(full ? { full } : {}) })));
+  eq([w(undefined, undefined), w(240), w(186.7), w(undefined, 240), pvPaper([])], ["안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래", "안전: 안전선 이상 · 근접: −12점 이내 · 소신: −24점 이내 · 도전: 그 아래",
+    "안전: 안전선 이상 · 근접: −9.3점 이내 · 소신: −18.7점 이내 · 도전: 그 아래", "안전: 안전선 이상 · 근접: 만점의 5% 이내 · 소신: 만점의 10% 이내 · 도전: 그 아래", "안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래"]);
+  eq(pvSpan([{ m: -3, full: 240 }, { m: null }, null]), { near: "12점", far: "24점", pct: false }, "판단이 없는 줄은 세지 않음");
 });
 
 Deno.test("커트라인 판단: 커트라인이 있는 최근 3회만, 그룹마다 값이 있는 회차만 평균", () => {
