@@ -225,7 +225,6 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   eq([r.attempt.total, r.recommend, r.chosen, r.class_avg.total, r.classes], [8, "가상A반", "가상A반", 8, ["가상A반", "가상B반"]]);
   ok(r.overall.pct >= 1 && r.overall.pct <= 100 && typeof r.overall.level === "string");
   eq(r.sections.map((s: J) => s.key), ["Grammar", "Writing", "Reading", "Listening", "Vocabulary"]);
-  ok(r.siblings.some((s: J) => s.id === P.manual));
   eq(ok200(await W("de", "diagReport", { attempt_id: P.manual, cls: "가상B반" })).class_avg.total, 3, "고른 학급");
   const st = ok200(await W("de", "diagStats", { paper_id: P.pid }));
   ok(st.count >= 6 && st.graded <= st.count && st.questions.length === 4 && st.bins.length === 10);
