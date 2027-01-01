@@ -22,9 +22,9 @@
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { saidCount, shownSomewhere } from "./dlgerr";
-import { type Band, gotRead, gotSave, lostReads, lostSave, missRead, missSave, readAgain, readHandled, unbandAll } from "./net_lost";
+import { acceptSave, type Band, declineSave, doneToasts, gotRead, gotSave, lostReads, lostSave, missRead, missSave, readAgain, readHandled, refuseSave, unbandAll } from "./net_lost";
 import { onHere } from "./net_here"; import { keptWords, unsureMsg } from "./leave_wait";
-import { after, bandSaid, inLoop, toast } from "./ui";
+import { after, bandSaid, foldToasts, inLoop, toast } from "./ui";
 
 /** 읽기만 하는 서버 동작(이 밖은 저장으로 본다). 이름 목록만 빌드 때 web/vite.config.ts 가 tests/server/race_map.json 에서 뽑아 넣는다
  *  (목록 파일 전체를 공개 묶음에 싣지 않게 — #161 확인 검수 N5). vite 밖(노드에서 바로 부른 시험)에서는 빈 목록 = 모두 저장으로 본다 */
@@ -46,8 +46,8 @@ const CHAIN_MS = 60;
 const BG_FAILS = 3;
 
 type Kind = "nav" | "press" | "quiet";
-/** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) · held = 못 보내면 보관했다가 다시 보내는 칸 저장(heldSave) · stopped = [그만두기]로 끊은 읽기(끊김이 돌아오기 전까지 8초 안내에서 셈하지 않음) */
-interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean; block?: boolean; action?: string; id?: string; held?: boolean }
+/** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) · held = 못 보내면 보관했다가 다시 보내는 칸 저장(heldSave) · all = 요청을 가르는 글(조용한 요청까지 — 붉은 알림을 거두는 데만 씀) · stopped = [그만두기]로 끊은 읽기(끊김이 돌아오기 전까지 8초 안내에서 셈하지 않음) */
+interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean; block?: boolean; action?: string; id?: string; held?: boolean; all?: string }
 /** 동작마다 시작한 저장 수 — 실패 0.3초 뒤 확인 때 같은 저장을 그새 다시 시작했으면(다시 누름) 앞 실패의 띠를 띄우지 않는다(그 결과는 새 요청이 알린다). 읽기는 요청마다(net_lost.ts) */
 const started = new Map<string, number>();
 /** 저장 — 읽기·저장 가름은 누른 것의 종류(링크·탭·고르기 칸·단추)가 아니라 동작 이름으로만 한다(#161 확인 검수 N1).
@@ -115,7 +115,7 @@ export function begin(abort: () => void, action = "", asRead = false, key = ""):
   if (inLoop()) return null;
   const t = now(), read = asRead || READS.has(action), id = key || action;
   if (read) readAgain(id); else started.set(action, (started.get(action) ?? 0) + 1);
-  if (hush || fieldChange || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t };
+  if (hush || fieldChange || QUIET.has(action)) return { el: null, kind: "quiet", read, abort, at: t, all: id };
   // 종류(띠 · 8초 안내 · 실패 띠): 방금 누른 것(1초) → 이어받기 → 처음 그리기. 단추를 바쁘게 하는지와는 따로 가른다(아래 act)
   let r: Req | null = null;
   if (armed && t - armed.at < ARM_MS) { r = { el: null, kind: armed.kind, read, abort, at: t }; lastSave = false; }
@@ -131,8 +131,8 @@ export function begin(abort: () => void, action = "", asRead = false, key = ""):
     r = { ...(r ?? { read, abort, at: t }), el: a.el, kind: a.kind };
     r.block = saving(r);
   }
-  if (r) { r.action = action; r.id = id; r.held = holding; }
-  if (!r) return { el: null, kind: "quiet", read, abort, at: t, action, id }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
+  if (r) { r.action = action; r.id = id; r.all = id; r.held = holding; }
+  if (!r) return { el: null, kind: "quiet", read, abort, at: t, action, id, all: id }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
   live.add(r);
   lastKind = r.kind; if (saving(r)) lastSave = true;
   if (r.el) {
@@ -181,7 +181,7 @@ export function whenQuiet(fn: () => void): void {
 export const savesLive = (): boolean => [...live].some(saving);
 /** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) · known = 앞서 답을 못 받은 저장이 어떻게 됐는지까지 아는 답(api.ts lookedUp) · loop = 화면 안 반복(ui.ts every)이 저절로 보낸 요청(r 이 null)의 열쇠와 시작한 때 — 띠는 켜지 않지만, 앞서 답을 못 받은 저장이 풀렸으면 그 띠는 거둔다(진단 응시: 시간이 끝나 저절로 다시 제출된 뒤에도 붉은 줄이 남던 것) */
 export function done(r: Req | null, unsaved = false, known = !unsaved, loop?: { id: string; at: number }): void {
-  if (r === null) { if (loop && known && gotSave(loop.id, loop.at).includes(bandId)) settle(); if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
+  if (!r?.read) { if (!unsaved) landed(r?.all ?? loop?.id ?? "", r?.at ?? loop?.at ?? 0); else if (r) declineSave(r.all ?? ""); } if (r === null) { if (loop && known && gotSave(loop.id, loop.at).includes(bandId)) settle(); if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
   // 같은 저장이 다시 성공했거나, 못 받은 그 읽기(같은 동작 · 같은 내용)를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다. 다른 저장 · 다른 반이나 학생을 부른 같은 이름의 읽기의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다(총괄 12-31). 못 받은 읽기가 더 있으면 띠는 남는다(settle)
   if (r.read) { if (gotRead(r.id ?? "", r.at) && bandWhy) settle(); }
@@ -198,7 +198,7 @@ export function done(r: Req | null, unsaved = false, known = !unsaved, loop?: { 
 export function fail(r: Req | null, msg: string, code = "", status = 0, sent = false): void {
   if (r === null) { if (++bgFails === BG_FAILS) showConn(); return; }
   release(r); if (sent && !r.read && gotSave(r.id ?? "", r.at).includes(bandId)) settle();
-  if (code === "cancel" || r.kind === "quiet") return;
+  if (!r.read) refuseSave(r.all ?? "", msg, !!r.long || status === 0 || status >= 500 || code === "bad_body"); if (code === "cancel" || r.kind === "quiet") return;
   if (r.held && (code === "timeout" || code === "network" || status >= 500)) return; // 칸 저장이 보관하고 스스로 알린다(heldSave)
   const hash = location.hash, kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
   const miss = r.read && r.id ? missRead(r.id, msg, kind) : null;
@@ -324,7 +324,7 @@ function showLong(): void {
   place();
 }
 /** 지금 띠의 저장 동작 이름('저장됐는지 모름'이면 비움) — 같은 저장이 성공하면 거둔다(done). bandId = '저장됐는지 모름' 띠의 요청(net_lost.ts) — 바로 그 저장이 다시(또는 그 열쇠를 들고 고쳐서) 성공해야 거둔다. bandWhy = 읽기 띠의 까닭 글(화면 안 failHere 가 같은 글을 보이면 거둔다) */
-let bandOf = "", bandWhy = "", bandId = "";
+let bandOf = "", bandWhy = "", bandId = ""; const landed = (id: string, at: number): void => { if (acceptSave(id, at)) foldToasts(doneToasts()); }; // landed = 저장이 됨 → 그 저장의 앞 실패 알림(오른쪽 아래)을 거둔다
 function dropBand(): void { unbandAll(); ui.band?.remove(); ui.band = null; bandOf = bandWhy = bandId = ""; place(); }
 /** 띠의 실패 하나가 풀림: 됐는지 모르는 저장이 더 있으면 그 글로, 띠로 알린 못 받은 읽기가 더 있으면 띠를 두고(글이 풀린 것이면 남은 것의 글로), 없으면 거둔다 */
 function settle(): void {

@@ -16,7 +16,7 @@ import type { App } from "../../shell/app";
 import { head, withHead } from "../../shell/layout";
 import { loadPapers, paperOf, S } from "./bank/state";
 import { classesOf, classField, gradeField, loadClasses } from "./classpick";
-import { paperChip, pickFirst, waiting } from "./common";
+import { cutLine, paperChip, pickFirst, STEP, waiting } from "./common";
 import { enterNo, newest } from "./bank/fresh";
 import { emptyIssue } from "./bank/empty_words";
 
@@ -40,30 +40,32 @@ function stText(r: Row): string {
 const resumable = (r: Row) => r.status !== "locked" && !!r.attempt_id && !r.submitted_at;
 /** [제출로 마감]이 되는 줄: 응시를 시작한 뒤 폐기한 것 */
 const closable = (r: Row) => r.status === "revoked" && !!r.attempt_id && !r.submitted_at;
-const C = { ws: "", pid: -1, at: 0, rows: null as Row[] | null, err: "" }, turn = newest();
+const C = { ws: "", pid: -1, at: 0, rows: null as Row[] | null, total: 0, want: STEP, more: false, err: "" }, turn = newest();
 const TS: TableState = { sort: "", desc: false };
 const KEYS = sendKeys();
 const b = busyFlag();
 
+/** 서버의 목록 답: 최근 것부터 want 건까지 · total = 그 시험지의 전체 수 */
+interface List { rows: Row[]; total: number }
 async function load(app: App): Promise<void> {
   C.pid = S.pid; C.at = enterNo();
   const on = turn();
-  try { const d = await api<{ rows: Row[] }>("diagSessions", { paper_id: S.pid }); if (!on()) return; C.rows = d.rows; C.err = ""; } catch (e) { if (!on()) return; C.err = errMsg(e); }
+  try { const d = await api<List>("diagSessions", { paper_id: S.pid, want: C.want }); if (!on()) return; Object.assign(C, { rows: d.rows, total: d.total, err: "", more: false }); }
+  catch (e) { if (!on()) return; C.err = errMsg(e); if (C.more) { C.more = false; C.want -= STEP; if (C.rows) toast(C.err, "bad"); } }
   app.redraw();
 }
 /** 저장 답으로 온 목록을 넣는다(그 시험지를 아직 보고 있을 때만). 앞서 보낸 목록 답이 늦게 와 덮지 않게 차례도 넘긴다 */
-function took(app: App, pid: number, rows: Row[]): void { if (pid === S.pid) { turn(); C.rows = rows; } app.redraw(); }
-const mine = (rows: Row[]) => rows.filter((r) => r.paper_id === S.pid);
+function took(app: App, pid: number, d: List): void { if (pid === S.pid) { turn(); Object.assign(C, { rows: d.rows, total: d.total, more: false }); } app.redraw(); }
 /** 응시 화면 주소(이 사이트 + ?diag=1) */
 export const examUrl = (): string => `${location.origin}${location.pathname}?diag=1`;
 
 export function sessionsMain(app: App): TemplateResult {
-  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, rows: null, err: "" });
+  if (C.ws !== app.ws) Object.assign(C, { ws: app.ws, pid: -1, rows: null, total: 0, err: "" });
   if (!S.pid) return withHead(head({ title: "응시 관리" }), pickFirst("이 시험지의 응시", app));
-  if (C.pid !== S.pid) { C.rows = null; void load(app); } else if (C.at !== enterNo()) void load(app);
+  if (C.pid !== S.pid) { Object.assign(C, { rows: null, want: STEP, more: false }); void load(app); } else if (C.at !== enterNo()) void load(app);
   const rows = C.rows;
   const hd = head({
-    title: "응시 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${rows.length}건</span>` : nothing}`,
+    title: "응시 관리", chips: html`${paperChip()}${rows ? html`<span class="chip">${C.total > rows.length ? `${rows.length.toLocaleString()} / ${C.total.toLocaleString()}건` : `${rows.length}건`}</span>` : nothing}`,
     primary: html`<button class="btn pri" data-testid="diag-issue" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>`,
     actions: html`<button class="btn" data-testid="diag-this-pc" @click=${() => void thisPc()}>이 PC에서 응시 시작</button><button class="btn" @click=${() => void load(app)}>다시 불러오기</button>`,
   });
@@ -88,7 +90,7 @@ export function sessionsMain(app: App): TemplateResult {
     <div class="card"><div class="ch"><h3>응시 화면 주소</h3><span class="note">시험 보는 PC 에서 이 주소를 열어 두세요. 학생은 입장 코드와 이름을 넣고 들어갑니다.</span></div>
       <div class="cb diag-row"><code class="diag-url" data-testid="diag-exam-url">${examUrl()}</code>
         <button class="btn sm" @click=${() => void navigator.clipboard?.writeText(examUrl()).then(() => toast("주소를 복사했습니다.", "ok"), () => toast("복사하지 못했습니다. 주소를 직접 골라 복사하세요.", "bad"))}>주소 복사</button></div></div>
-    <div class="card"><div class="cb flush" data-testid="diag-sessions">${table(mine(rows), cols, TS, { redraw: app.redraw, narrow: ["name", "st", "resume", "close", "revoke"],
+    <div class="card">${cutLine({ total: C.total, n: rows.length, busy: C.more, testid: "diag-sess-more", narrow: "더 오래된 코드도 그대로 남아 있습니다.", more: () => { C.want = rows.length + STEP; C.more = true; app.redraw(); void load(app); } })}<div class="cb flush" data-testid="diag-sessions">${table(rows, cols, TS, { redraw: app.redraw, narrow: ["name", "st", "resume", "close", "revoke"],
       empty: "아직 발급한 입장 코드가 없습니다. 머리의 ‘+ 입장 코드 발급’을 누르세요." })}</div></div>
   </div>`);
 }
@@ -97,8 +99,8 @@ async function revoke(app: App, r: Row): Promise<void> {
   const msg = r.status === "active" ? `${r.taker_name} 학생이 응시 중입니다. 코드를 못 쓰게 하면 그 화면은 다음 저장부터 막힙니다(이미 저장한 답은 남습니다). 못 쓰게 할까요?` : `${r.taker_name} 학생의 입장 코드를 못 쓰게 할까요?`;
   if (!(await ask("코드 못 쓰게 하기", msg, "못 쓰게 하기"))) return;
   try {
-    const x = await b.run(app.redraw, () => api<{ rows: Row[] }>("diagSessionRevoke", { id: r.id }));
-    if (x) { took(app, r.paper_id, x.rows); toast("코드를 못 쓰게 했습니다.", "ok"); }
+    const x = await b.run(app.redraw, () => api<List>("diagSessionRevoke", { id: r.id, want: C.want }));
+    if (x) { took(app, r.paper_id, x); toast("코드를 못 쓰게 했습니다.", "ok"); }
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
@@ -106,16 +108,16 @@ async function revoke(app: App, r: Row): Promise<void> {
 async function closeAttempt(app: App, r: Row): Promise<void> {
   if (!(await ask("선생님이 제출시키기", `${r.taker_name} 학생의 응시를 지금까지 저장된 답으로 제출 처리합니다. 저장되지 않은 답은 들어가지 않고, 제출시킨 뒤에는 되돌릴 수 없습니다. 제출시킬까요?`, "제출시키기"))) return;
   try {
-    const x = await b.run(app.redraw, () => api<{ rows: Row[]; again?: boolean }>("diagSessionClose", { id: r.id }));
-    if (x) { took(app, r.paper_id, x.rows); toast(x.again ? "이미 제출된 응시입니다." : "제출시켰습니다. 채점 관리에서 점수를 볼 수 있습니다.", "ok"); }
+    const x = await b.run(app.redraw, () => api<List & { again?: boolean }>("diagSessionClose", { id: r.id, want: C.want }));
+    if (x) { took(app, r.paper_id, x); toast(x.again ? "이미 제출된 응시입니다." : "제출시켰습니다. 채점 관리에서 점수를 볼 수 있습니다.", "ok"); }
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
 async function resume(app: App, r: Row): Promise<void> {
   if (!(await ask("이어하기 코드", `${r.taker_name} 학생에게 새 코드를 줍니다. 지금 열려 있는 응시 화면은 끊기고, 새 코드로 들어오면 답과 남은 시간은 그대로 이어지고, 듣기는 처음부터 다시 들을 수 있습니다.`, "새 코드 받기"))) return;
   try {
-    const x = await b.run(app.redraw, () => api<{ rows: Row[]; code: string; expires_at: string }>("diagSessionResume", { id: r.id }));
-    if (x) { took(app, r.paper_id, x.rows); showCode(r.taker_name, x.code, x.expires_at, true); }
+    const x = await b.run(app.redraw, () => api<List & { code: string; expires_at: string }>("diagSessionResume", { id: r.id, want: C.want }));
+    if (x) { took(app, r.paper_id, x); showCode(r.taker_name, x.code, x.expires_at, true); }
   } catch (e) { toast(errMsg(e), "bad"); void load(app); }
 }
 
@@ -162,9 +164,9 @@ export function issueDialog(app: App): void {
       const v = { paper_id: S.pid, taker_name: f.taker_name.trim(), grade: f.grade.trim(), class_name: f.class_name.trim(), hours: Number(f.hours) || 2 };
       err = "";
       try {
-        const r = await sv.run(redraw, () => api<{ rows: Row[]; code?: string; expires_at?: string; again?: boolean; q_count?: number }>("diagSessionIssue", { ...v, ...keys.of(v) }));
+        const r = await sv.run(redraw, () => api<List & { code?: string; expires_at?: string; again?: boolean; q_count?: number }>("diagSessionIssue", { ...v, want: C.want, ...keys.of(v) }));
         if (!r) return;
-        keys.done(v); took(app, v.paper_id, r.rows); close();
+        keys.done(v); took(app, v.paper_id, r); close();
         if (r.code) showCode(v.taker_name, r.code, r.expires_at ?? "", false, r.q_count);
         else toast("앞서 발급한 코드가 있습니다. 코드를 잃었으면 그 코드를 못 쓰게 한 뒤 새로 발급하세요.", "bad");
       } catch (e) { err = errMsg(e); keys.lost(v, refused(e)); if (e instanceof ApiError && e.sent) void load(app); redraw(); }
