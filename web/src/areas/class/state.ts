@@ -4,7 +4,7 @@ import { api } from "../../shared/core/api";
 import { errMsg, mdw, toast, ymd } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { kstDay, kstYear } from "../../shared/core/kst";
-import { twoClass } from "../../shared/core/two_class";
+import { sciOf, twoClass } from "../../shared/core/two_class";
 
 export interface Course { id: number; name: string; sort: number; active: boolean; /** 수학 반과 과학 반을 따로 둔다(0060). 꺼져 있으면 화면은 전과 같다 */ split_sci?: boolean }
 export interface Term { id: number; course_id: number; name: string; starts_on: string | null; ends_on: string | null; sort: number }
@@ -194,6 +194,11 @@ export const classes = (all = false): Klass[] => {
 export const splitOn = (courseId = S.courseId): boolean => S.meta?.courses.find((c) => c.id === courseId)?.split_sci === true;
 /** 학생의 반을 글로: 켜진 과정에서 둘이 다를 때만 '수학 W1 · 과학 W2' */
 export const classText = (r: { class_id: number | null; sci_class_id?: number | null }): string => twoClass(className(r.class_id), splitOn() ? className(r.sci_class_id ?? null) : "");
+type Two = { class_id: number | null; sci_class_id?: number | null };
+/** 표의 반 칸: 두 반을 따로 둔 과정은 [수학 반] · [과학 반] 두 칸(한 칸에 둘을 적지 않는다), 아니면 [반] 한 칸. 과학 반이 비면 수학 반과 같은 반. at = 정렬 값(설정의 반 차례) */
+export const classCols = (): { by: string; label: string; id: (r: Two) => number | null; text: (r: Two) => string; at: (r: Two) => number | null }[] =>
+  (splitOn() ? [["class", "수학 반", (r: Two) => r.class_id], ["sci", "과학 반", sciOf]] as const : [["class", "반", (r: Two) => r.class_id]] as const).map(([by, label, id]) => ({ by, label, id, text: (r) => className(id(r)),
+    at: (r) => { const i = classes().findIndex((c) => c.id === id(r)); return i < 0 ? null : i; } }));
 export const termName = (id: number): string => S.meta?.terms.find((t) => t.id === id)?.name ?? "";
 export const terms = () => (S.meta?.terms ?? []).filter((t) => t.course_id === S.courseId);
 export const subjName = (id: number | null) => (S.meta?.subjects.find((s) => s.id === id)?.name ?? "");
