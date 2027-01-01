@@ -70,6 +70,7 @@ bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q admin_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q org_resend_edit_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q school_delete_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q merge_review_test.ts)
 bash tests/local/db_reset.sh

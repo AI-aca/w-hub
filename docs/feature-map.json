@@ -148,6 +148,14 @@
    ]
   },
   {
+   "action": "schoolDelete",
+   "area": "admin",
+   "does": "쓰인 적 없는 학교 삭제(원장만 — 쓰는 자료가 하나라도 있으면 어디에 몇 건인지 알리고 막음)",
+   "from": [
+    "내신 saveSchools(deleteIds)"
+   ]
+  },
+  {
    "action": "staffSave",
    "area": "admin",
    "does": "강사 저장(이름 · 이메일 · 연락처 · 과목 · 메모 · 직함 · 사용 여부 · 센터. 직함은 0044, 항목 175 — 0044 없는 DB 면 직함은 읽지도 쓰지도 않음)",

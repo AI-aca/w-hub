@@ -10,6 +10,7 @@ import { boolOpt, centerStamp, escLike, optPosInt, posInt, schoolStamp, sortInt,
 import { endSessions } from "../../lib/auth.ts";
 import { phoneIn } from "../../lib/contact.ts";
 import { idsNamed, namesIn } from "../../lib/log_names.ts";
+import { needWs } from "../../lib/need_ws.ts";
 import { renameKids } from "../../lib/school_rename.ts";
 import { orgAdd } from "../../lib/org_add.ts";
 import adminAreas from "./areas.ts"; // 영역 열기·닫기(handler.ts 는 이 묶음 하나로 받는다)
@@ -18,13 +19,6 @@ type B = Record<string, unknown>;
 const STATUS = ["approved", "pending", "blocked"] as const, ROLES = ["admin", "editor", "viewer"] as const;
 const STATUS_KO: Record<string, string> = { approved: "승인", pending: "승인 대기", blocked: "차단" }, ROLE_KO: Record<string, string> = { admin: "관리", editor: "입력", viewer: "열람" };
 
-async function needWs(tx: Tx, raw: unknown): Promise<string> {
-  if (typeof raw !== "string") fail("작업공간 형식이 올바르지 않습니다.");
-  const ws = str(raw, 20);
-  const [w] = await tx`select id from core.workspaces where id = ${ws}`;
-  if (!w) fail("없는 작업공간입니다.");
-  return ws;
-}
 /** 계정의 지금 상태 지문(판): 이름·상태·원장·영역 권한을 정해진 순서로 묶어 해시한 것.
  *  목록을 받을 때 같이 주고, 저장할 때 돌려받아 그사이 다른 창·다른 분이 같은 계정을 바꿨는지 알아본다(품질 97 재검수 6-1).
  *  DB 에 판 칸을 새로 만들지 않으려고 내용으로 만든다(같은 내용으로 되돌린 경우는 '안 바뀜'으로 본다 — 덮어써도 잃는 것이 없음). */

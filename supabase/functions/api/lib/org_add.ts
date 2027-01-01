@@ -5,6 +5,7 @@ import { centerStamp, schoolStamp, staffStamp } from "./admin_check.ts";
 import type { Tx } from "./db.ts";
 import { ready0044, staffTitleCol } from "./class_homeroom.ts";
 import { resendOf, sameAsSent } from "./resend.ts";
+import { fail } from "./util.ts";
 
 type Kind = "center" | "school" | "staff";
 const uuid = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i;
@@ -33,6 +34,8 @@ export async function orgAdd(tx: Tx, ws: string, kind: Kind, body: Record<string
   if (body.id !== undefined && body.id !== null) return { id: body.id, again: false, keep: async () => {} };
   const rs = await resendOf(tx, ws, `${kind}Save`, body.client_key, by, body.was_keys);
   const now = rs.had == null ? null : await mark(tx, ws, kind, rs.had);
+  // 학교는 지울 수 있으므로(schools.ts), 답을 못 받은 사이 지워진 것을 말없이 되살리지 않는다
+  if (kind === "school" && rs.had != null && now == null) fail("앞서 보낸 것은 이미 들어갔고, 그 뒤에 지워졌습니다. 그래도 넣으려면 [저장]을 한 번 더 누르세요.", 404, "not_found");
   if (now != null && rs.fix) sameAsSent(now, rs);
   return { id: now == null ? null : rs.had, again: now != null && !rs.fix, keep: async (id) => { const v = await mark(tx, ws, kind, String(id)); if (v != null) await rs.keep(String(id), v); } };
 }
