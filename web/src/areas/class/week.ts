@@ -22,6 +22,7 @@ import { classCond, condRow } from "./cond";
 import { classLogButton } from "./log";
 import { className, noneHere, S, subjName } from "./state";
 import { AREA, firstCol, GRID, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGrid, loadSheet, loadStatus, myCol, openWeek, type Pick, refresh, RQ, SHEET, sheetKey, staffNames, STAT, status, type Status, statusKey, termStaff, toHref, UI, type View, VIEWS, W, weeklyDirty, weekOfSession, weekStaff, type Wk } from "./week_state";
+import { outReady } from "./out_ready";
 import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
 import { nowView } from "./week_now";
@@ -108,8 +109,10 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
 
 /** 엑셀 백업(관리 권한만, 옛 입력 현황 화면에서 옮김 — 결정 4): 서버가 시트 자료를 주면 브라우저에서 .xlsx 로 만들어 내려받는다(연락처는 안 들어감). */
 async function backup(app: App): Promise<void> {
+  const term = S.termId;
+  if (!(await outReady("내보내기", () => S.termId === term))) return;
   try {
-    const d = await api<{ term: string; sheets: XSheet[] }>("weeklyBackup", { term_id: S.termId });
+    const d = await api<{ term: string; sheets: XSheet[] }>("weeklyBackup", { term_id: term });
     const name = `실전특강_${d.term.replace(/[\\/:*?"<>|]/g, " ").trim() || "학기"}_백업_${kstStamp()}.xlsx`;
     downloadXlsx(name, d.sheets);
     toast(`${josa(name, "을")} 내려받습니다.`, "ok");

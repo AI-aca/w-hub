@@ -33,6 +33,7 @@ import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./week_state";
 import { cellSave, classLogButton, heldInv, liveRaw, saveView } from "./log";
 import { mockFromScores } from "./mockread";
+import { outReady } from "./out_ready";
 import { carriedTable } from "./carried";
 import { mockHow, mockSkipTable } from "./mockskip";
 import { oddBanner, ratioBanner } from "./ratio_bad";
@@ -44,7 +45,7 @@ import { SEL_FIT } from "./syllabus";
 import { cameBack, newSeen } from "../../shell/fresh";
 
 /** seq = 요청 번호: 같은 반을 잇달아 다시 읽을 때(1지망·2지망 저장 뒤 등) 늦게 온 앞 읽기가 뒤 결과를 덮지 않게 마지막 요청의 답만 쓴다(#161 세 번째 확인 검수 L4) */
-const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0 };
+const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0, got: 0, wait: Promise.resolve(), again: () => Promise.resolve() };
 
 /** 학생 상세 옆 창: h = 열린 창 · sid = 주소의 학생 · last = 마지막으로 보인 학생(닫은 뒤 커서) · order = 지금 표 차례 · ctx = 그릴 때 쓸 것(화면을 그릴 때마다 새로)
  *  from = 누른 것(줄·칩 — 누름으로 커서가 옮겨지지 않는 브라우저가 있어 직접 기억) · pushed = 이 화면에서 줄·칩을 눌러 기록 칸을 하나 쌓았음(다음에 열리는 창이 받음) · byClick = 지금 창이 그렇게 열렸음 · stepped = 연 뒤 다른 학생으로 넘김 */
@@ -54,13 +55,15 @@ const SH = { h: null as DialogHandle | null, sid: "", last: "", order: [] as str
 const urlStu = (hash = location.hash): string => { const p = parseRoute(hash); return p.menu === "class" && p.parts[1] === "dash" ? p.parts[3] ?? "" : ""; };
 
 const SEEN = newSeen();
-async function load(app: App, key: string, classId: number | "all"): Promise<void> {
+const load = (app: App, key: string, classId: number | "all"): Promise<void> => D.wait = read(app, key, classId);
+async function read(app: App, key: string, classId: number | "all"): Promise<void> {
   // 같은 반을 다시 계산할 때는 지금 화면을 그대로 둔다(칸에 쓰던 글자가 사라지지 않게). 다른 반이면 비운다.
   const same = D.key === key;
   const my = ++D.seq;
-  D.key = key; D.dirty = weeklyDirty.n; if (!same) D.data = null; D.err = "";
+  D.key = key; D.dirty = weeklyDirty.n; if (!same) D.data = null; D.err = ""; D.again = () => load(app, key, classId);
   try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: classId, ...onBody() }); if (D.seq !== my) return; D.data = { ...d, rows: d.rows.map((r) => ({ ...r, name: dupName(r) })) }; }
   catch (e) { if (D.seq !== my) return; D.err = errMsg(e); }
+  D.got = my;
   app.redraw();
 }
 
@@ -78,6 +81,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const d = D.key === key ? D.data : null;
   const subj = (id: number | null) => d?.subjects.find((s) => s.id === id)?.name ?? "";
   const reload = () => { D.dirty = -1; app.redraw(); };
+  const xlsx = async () => { if (await outReady("내보내기", () => D.key === key && app.route.menu === "class" && app.route.parts[1] === "dash", D, () => D.dirty !== weeklyDirty.n) && D.data) exportDash(D.data, k.name); };
   const found = !!d && !!sPart && d.rows.some((r) => r.student_id === sPart);
   SH.sid = found ? sPart! : "";
   // 그린 뒤에(그리는 중에 주소·창을 바꾸지 않게): 반 칸이 바른 모양이 아니면 바꿔 적고, 자료를 받았는데 명단에 없는 학생이면 학생을 빼고 알림. 그다음 옆 창을 맞춤
@@ -89,7 +93,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   return html`${head({ cond: classCond(app, { summary: k.name, lead: evalTabs(app, "dash"), body: condRow(html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="반" @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; to(v === "all" ? v : Number(v)); }}>
     <option value="all" .selected=${live(k.id === "all")}>전체</option>${cls.map((c) => html`<option value=${String(c.id)} .selected=${live(c.id === k.id)}>${c.name}</option>`)}</select>`, "반")}${evalOnPick(app)}`) }), title: "평가 기록 대시보드", save: saveView(app, "dash"),
     // 엑셀로 내보내기(옛 평가 대시보드 단추 — 총괄 항목 175): 지금 표(화면 정렬 차례 그대로). 학생 이름 · 점수가 든 파일이라 주간 기록 백업과 같게 관리 권한만
-    actions: html`${classLogButton(app, "dash", reload)}${d && can(app, "scores_weekly", "admin") && d.rows.some((r) => r.final != null) ? html`<button class="btn" @click=${() => exportDash(d, k.name)}>엑셀로 내보내기</button>` : nothing}` })}
+    actions: html`${classLogButton(app, "dash", reload)}${d && can(app, "scores_weekly", "admin") && d.rows.some((r) => r.final != null) ? html`<button class="btn" @click=${xlsx}>엑셀로 내보내기</button>` : nothing}` })}
   <div class="content">${D.err ? failHere(D.err, reload) : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, SH.sid, (s, el) => { SH.pushed = true; SH.from = el ?? null; to(k.id, s); }, subj, () => app.redraw(), String(k.id), reload)}</div>`;
 }
 
