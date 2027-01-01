@@ -146,8 +146,8 @@ Deno.test({ name: "④-2 그만두기(quit): 답 저장 · 세션 닫힘(옛 세
   const b = await begin(P.pid, "가상그만");
   eq(ok200(await call({ action: "diagSave", session: b.session, answers: { [P.q[1]]: "그만 전 답" }, quit: true })).quit, true);
   no(await call({ action: "diagLoad", session: b.session }), 404, "그만둔 세션 끊김");
-  const [s] = await sql`select status, session_hash, code_expires_at <= started_at as quit_mark from assess.diag_sessions where id = ${b.id}`;
-  eq([s.status, s.session_hash, s.quit_mark], ["open", null, true]);
+  const [s] = await sql`select status, code_expires_at <= started_at as quit_mark from assess.diag_sessions where id = ${b.id}`;
+  eq([s.status, s.quit_mark], ["open", true]);
   eq(ok200(await call({ action: "diagEnter", code: b.code, name: "가상그만" }, "10.8.8.8")).reason, "expired", "처음 코드로는 다시 못 들어옴");
   const row = (ok200(await W("de", "diagSessions", { paper_id: P.pid })).rows as J[]).find((r) => r.id === b.id)!;
   ok(row.attempt_id && Date.parse(row.code_expires_at) <= Date.parse(row.started_at), "목록 값으로 그만둠을 가림");

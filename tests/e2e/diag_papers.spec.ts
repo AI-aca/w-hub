@@ -173,6 +173,7 @@ test("④ 문항 보조 AI: 제안만 보이고 칸은 그대로 → [넣기]를
   await expect(q.getByTestId("diag-q-choice-4")).toContainText("가상 AI");
   await shot(page, "ai_help_1440");
   await q.getByTestId("diag-q-save").click();
+  await dlg(page, "풀고 있는 시험지").getByRole("button", { name: "그래도 저장" }).click(); // 앞 시험의 가상서식생이 아직 풀고 있음
   await expect(q).toHaveCount(0);
   const one = (await apiCall(request, "bankQuestions", { paper_id: S.p.pid }, S.T.owner, WS)).questions.find((x: J) => x.id === S.p.q[0]);
   expect(one.difficulty).toBe("상");
