@@ -7,6 +7,7 @@ import { REF_MSG } from "../../shared/ui/ref_student";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { NO_PT, ptText } from "../../shared/core/adm_pt";
 import { lastDay } from "../../shared/core/kst";
+import { copyTurn } from "../../shared/core/copyturn";
 import { essayLink } from "../../../../supabase/functions/api/lib/admission_sci";
 import { api } from "../../shared/core/api";
 import { admHref, href, withQ } from "../../shared/core/route";
@@ -23,12 +24,14 @@ const IQ_KO = { ps: "자소서", record: "생기부", record_gifted: "생기부(
 
 /** 학생 링크 복사(입시 › 합격·링크 표의 [링크]와 같은 서버 값 · 같은 알림 — 찾기 시험 A36: 학생 화면에서도 바로 복사).
  *  학생 링크로 학생이 자소서를 쓰고 면접 질문을 연습하므로 [자소서]·[면접]·[지원·합격] 탭과 [학생 정보] 구분 카드(tracks.ts)가 같이 쓴다(셋째 찾기 시험 A36) */
-export async function copyLink(trackId: number): Promise<void> {
+export async function copyLink(trackId: number, who: string): Promise<void> {
+  const last = copyTurn(); // 답이 오기 전에 다른 학생의 것을 복사했으면 덮지 않음(틀298)
   try {
     const t = await api<{ token: string; expires_at?: string }>("admLink", { track_id: trackId });
+    if (!last()) return;
     const until = t.expires_at ? ymd(lastDay(t.expires_at)) : "";
     await navigator.clipboard.writeText(essayLink(location.origin + location.pathname, t.token));
-    toast("학생 링크를 복사했습니다." + (until ? ` 이 링크는 ${until}까지 열립니다.` : ""), "ok");
+    toast(`${who} 학생 링크를 복사했습니다.` + (until ? ` 이 링크는 ${until}까지 열립니다.` : ""), "ok");
   } catch (e) { toast(e instanceof DOMException ? "복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요." : errMsg(e), "bad"); }
 }
 
@@ -53,7 +56,7 @@ export type AdmPart = "record" | "essay" | "interview" | "apply";
 /** 작업공간 A '생기부 진단만'(입시 관리 끔, 0025): 자소서·면접·지원·합격은 대상 아님 */
 const recOnly = (app: App, t: AdmTrack) => app.ws !== "yonsei" && t.work_manage === false;
 
-function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateResult {
+function trackCard(app: App, sid: string, who: string, t: FoTrack, part: AdmPart): TemplateResult {
   const d = t.last_diag, e = t.essay, iq = t.interview, fo = app.ws === "yonsei";
   const rec = recOnly(app, t);
   const tid = String(t.track_id);
@@ -68,7 +71,7 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
   const resGo = go(withQ(href(app.ws, "apply"), { y: String(t.school_year), s: sid }), "결과 고치기"); // 결과가 있어도 고치러 갈 곳을 보임(12-30 낱말 목록)
   // 학생 링크: 관리 중 · 참고용 아님(입시 목록 noLink 와 같은 조건 — 끝낸 학생은 서버가 까닭을 알림)
   const linkBtn = ed && t.track_status === "active" && !t.is_reference
-    ? html`<button class="btn sm" data-act="stu-link-copy" @click=${() => void copyLink(t.track_id)}>학생 링크 복사</button>` : nothing;
+    ? html`<button class="btn sm" data-act="stu-link-copy" @click=${() => void copyLink(t.track_id, who)}>학생 링크 복사</button>` : nothing;
   const line = (k: string, v: TemplateResult) => html`<li><div class="d">${k}</div><div class="t">${v}</div></li>`;
   let rows: TemplateResult;
   if (part === "record") {
@@ -122,12 +125,12 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
 }
 
 /** 입시 탭 하나(생기부·자소서·면접·지원·합격)의 본문. admission 이 null 이면 null(탭이 숨는 경우) */
-export function admissionTab(app: App, sid: string, d: AdmResp, part: AdmPart): TemplateResult | null {
+export function admissionTab(app: App, sid: string, who: string, d: AdmResp, part: AdmPart): TemplateResult | null {
   const a = d.admission;
   if (a == null) return null;
   if (!a.registered) {
     return html`<div class="card" data-testid="stu-adm-none"><div class="cb"><div class="empty">이 학생은 입시 관리에 등록되지 않았습니다. 등록은 [학생 정보] 탭의 ${app.ws === "yonsei" ? "'외고·국제고 입시' 카드" : "구분 카드"}(학생 관리, 또는 학생 입력 + 입시 입력 권한)에서 합니다.</div></div></div>`;
   }
   const tracks = [...a.tracks].sort((x, y) => y.school_year - x.school_year);
-  return html`${tracks.map((t) => trackCard(app, sid, t, part))}`;
+  return html`${tracks.map((t) => trackCard(app, sid, who, t, part))}`;
 }

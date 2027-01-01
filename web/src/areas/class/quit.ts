@@ -11,7 +11,7 @@ import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { type Follow, followText } from "../../shell/record_follow";
 import { saveOnce } from "./log";
-import { dupName, type Enr, loadRoster, S } from "./state";
+import { dupName, type Enr, loadRoster, rosterSaving, S } from "./state";
 
 const before = (d: string): string => new Date(Date.parse(`${d}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
 const ko = (d: string): string => `${d.slice(0, 4) === today().slice(0, 4) ? "" : `${d.slice(0, 4)}년 `}${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
@@ -30,7 +30,7 @@ export function openQuit(app: App, r: Enr, what: "quit" | "day" | "back"): void 
     busy = true; err = ""; redraw();
     const b = { course_id: course, term_id: term || undefined, student_id: r.student_id, field: "status", value: back ? "active" : "left", from, status_on: on, ...(what === "day" ? { from_on: r.left_on ?? null } : {}) };
     try {
-      const x = await saveOnce(app, "roster", () => api<Resp>("rosterSave", { ...b, ...keys.of(b) }));
+      const x = await saveOnce(app, "roster", () => rosterSaving(app, () => api<Resp>("rosterSave", { ...b, ...keys.of(b) })));
       keys.done(b);
       busy = false; close();
       if (x.conflict) toast(saidAs("그사이 다른 분이 이 학생의 수강 상태를 바꿨습니다. 다시 불러왔으니 확인한 뒤 다시 하세요.", { of: ["course_id", "student_id", "field"] }), "bad"); // 날짜를 고쳐 다시 해도 같은 칸
