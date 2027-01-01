@@ -132,14 +132,15 @@ const noteLeft = (e: Event, on = true) => {
 };
 
 /** 칸 하나 저장. 글 칸(점수·메모)은 raw = 쓴 글, 보낼 값은 숫자·null 로 */
-function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop: (sent?: string) => void }): void {
+function save(app: App, r: Enr, f: F, raw: string, done?: { ok: () => void; drop: (sent?: string) => void; /** 쓰기 시작할 때 칸에 보이던 글(없으면 지금 값) */ seen?: string }): void {
   const c0 = S.rosterCourse, t0 = S.rosterTerm;
   // 저장을 기다리는 사이 명단을 새로 받았으면 r 은 화면에서 빠진 옛 줄이다 — 지금 보이는 그 학생의 줄에 적는다
   const live = (): Enr => (S.rosterCourse === c0 && S.rosterTerm === t0 ? S.roster?.find((x) => x.student_id === r.student_id) : undefined) ?? r;
   if (f === "class_id") STAY.add(r.student_id);
+  const seen = done?.seen, was = seen === undefined ? valOf(r, f) : f === "note" || f === "prev_class" ? seen : seen === "" ? null : Number(seen);
   const value = f === "class_id" || f === "sci_class_id" ? (raw ? Number(raw) : null) : f === "homeroom_staff_id" ? (raw || null) : f === "status" || f === "note" || f === "prev_class" ? raw : raw.trim() === "" ? null : Number(raw);
   void cellSave({
-    app, screen: "roster", key: qk(r, f), label: `${nameOf(r)} ${F_KO[f]}`, raw, before: valOf(r, f),
+    app, screen: "roster", key: qk(r, f), label: `${nameOf(r)} ${F_KO[f]}`, raw, before: was,
     put: async (from, at) => {
       const x = await rosterSaving(app, () => api<RosterResp>("rosterSave", { course_id: at.course, term_id: at.term || undefined, student_id: r.student_id, field: f, value, from })), w = live();
       w.ver = x.ver; w.scores = x.scores;
@@ -160,9 +161,9 @@ const keep = (r: Enr, f: F) => {
 };
 /** 칸 글 저장(change): 성공이면 보낸 글과 같은 보관을 바로 지우고(서버가 85.50→85.5 로 돌려줘도 남지 않게), 실패면 버린다 */
 const saveText = (app: App, r: Enr, f: F, v: string) => {
-  const k = dk(r, f);
+  const k = dk(r, f), seen = D.from(k); // 쓰는 사이 명단을 새로 받아 다른 분의 값이 실려 왔어도, 내가 보고 고친 값을 보내 묻고 덮는다
   D.sending(k);
-  save(app, r, f, v, { ok: () => D.saved(k, v), drop: (sent) => D.drop(k, sent) });
+  save(app, r, f, v, { seen, ok: () => D.saved(k, v), drop: (sent) => D.drop(k, sent) });
 };
 
 type Cand = { id: string; name: string; name_no: number; center_id: number | null; school_name: string; same_no?: number };

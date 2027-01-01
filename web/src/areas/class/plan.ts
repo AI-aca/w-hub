@@ -61,9 +61,9 @@ function saveField(app: App, w: Week, s: number, c: number, name: string, value:
 }
 /** 칸 글 저장(change): 저장이 끝나면 그 칸의 보관 글을 정리한다 */
 function saveText(app: App, w: Week, s: number, c: number, name: string, el: HTMLTextAreaElement): void {
-  const k = key(w.id, s, c), v = el.value;
+  const k = key(w.id, s, c), v = el.value, before = D.from(k) ?? find(w.id, s, c)?.content ?? ""; // 쓰기 시작할 때 보이던 글: 쓰는 사이 학기를 새로 받아 다른 분의 글이 실려 왔어도 묻고 덮는다
   D.sending(k);
-  saveField(app, w, s, c, name, v, find(w.id, s, c)?.content ?? "", { ok: () => D.saved(k, v), drop: (sent) => D.drop(k, sent) });
+  saveField(app, w, s, c, name, v, before, { ok: () => D.saved(k, v), drop: (sent) => D.drop(k, sent) });
 }
 
 /** 주차를 지우면 '주차 없음'으로 남는 그 주의 수업 회차 수. 회차는 이름으로 수학 주차에 붙는다(같은 이름이 둘이면 앞 줄 — 서버 timetable.ts fillWeekId 와 같은 셈), 과학 주차에는 붙지 않는다 */

@@ -123,6 +123,31 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     expect(((await term()).weeks as J[]).map((x) => x.label)).toEqual(["1주차", "다른이름", "3주차"]);
   });
 
+  test("진도 5: 글을 치는 사이 학기를 새로 받아 그 칸에 다른 창의 글이 실려 와도, 처음 본 글을 견주어 덮지 않고 묻는다", async ({ page }) => {
+    const put = async (value: string, from: string) => S.c("currSave", { week_id: await weekId("2주차"), subject_id: S.sub, class_id: S.k[0], field: "content", value, from });
+    await put("처음 글", "");
+    await open(page, "math");
+    const box = page.getByLabel(`2주차 ${CLS[0]}`, { exact: true }), one = page.getByLabel(`1주차 ${CLS[0]}`, { exact: true });
+    await write(one, "되돌릴 글"); // 되돌리면 학기를 새로 받는다
+    await expect.poll(async () => (await plan())[`1주차/${CLS[0]}`]).toBe("되돌릴 글");
+    await put("다른 창의 글", "처음 글");
+    const h = await hold(page, "classTerm"), log = page.locator("dialog.drawer");
+    await page.getByRole("button", { name: "바뀐 내역" }).click();
+    await log.locator("tbody tr").filter({ hasText: "되돌릴 글" }).getByRole("button", { name: "되돌리기", exact: true }).click();
+    await page.locator("dialog[open]:not(.drawer)").getByRole("button", { name: "되돌리기", exact: true }).click();
+    await h.ready;
+    await log.getByRole("button", { name: /닫기/ }).first().click(); await expect(log).toHaveCount(0);
+    await expect(box).toHaveValue("처음 글");
+    await box.click(); await page.keyboard.press("Control+End"); await box.pressSequentially(" 내");
+    await h.late();
+    await expect(one, "새로 받음").toHaveValue("");
+    await page.keyboard.type(" 글"); await box.blur();
+    await expect(clash(page)).toContainText("다른 창의 글");
+    expect((await plan())[`2주차/${CLS[0]}`], "덮지 않음").toBe("다른 창의 글");
+    await keep(page);
+    await expect(box).toHaveValue("다른 창의 글");
+  });
+
   // ── 시간표 날짜별 회차 ──
   test("회차 1: 다른 창이 앞에 회차를 넣은 뒤 둘째 회차의 칸을 고치면, 둘째 회차에만 들어간다", async ({ page }) => {
     await open(page, "detail");
@@ -217,6 +242,30 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     await write(page.getByLabel(`${KIDS[2]} 메모`, { exact: true }), "내 메모");
     await expect.poll(async () => (await ros(KIDS[2])).note).toBe("내 메모");
     expect((await ros(KIDS[2])).status).toBe("left");
+  });
+
+  test("반편성 5: 메모 · 점수를 치는 사이 명단을 새로 받아 그 칸에 다른 창의 값이 실려 와도, 처음 본 값을 견주어 덮지 않고 묻는다", async ({ page }) => {
+    const put = (field: string, value: string) => S.c("rosterSave", { course_id: S.course, term_id: S.term, student_id: S[KIDS[0]], field, value });
+    await put("note", "처음 메모"); await put("alg", "60");
+    await open(page, "roster");
+    for (const [i, [col, f, other, a, b]] of ([["메모", "note", "다른 창 메모", " 내", " 글"], ["대수", "alg", "71", "8", "2"]] as const).entries()) {
+      const box = page.getByLabel(`${KIDS[0]} ${col}`, { exact: true });
+      await put(f, other);
+      const h = await hold(page, "rosterList");
+      await page.getByRole("button", { name: `${KIDS[3 - i]} 그만둠` }).click(); // 내 저장이 명단을 다시 받게 한다
+      await page.locator("dialog[open] .df .btn.pri").click();
+      await h.ready;
+      await box.click(); if (f === "alg") await box.fill(""); else await page.keyboard.press("End");
+      await box.pressSequentially(a);
+      await h.late();
+      await expect(page.getByLabel(`${KIDS[3 - i]} 메모`, { exact: true }), "새로 받음(그만둔 학생이 표에서 빠짐)").toHaveCount(0);
+      await page.keyboard.type(b); await box.blur();
+      await expect(clash(page)).toContainText(other);
+      const now = await ros(KIDS[0]);
+      expect(String(f === "alg" ? now.scores.alg : now.note), "덮지 않음").toBe(other);
+      await keep(page);
+      await expect(box).toHaveValue(other);
+    }
   });
 
   // ── [담임] 탭 ──
