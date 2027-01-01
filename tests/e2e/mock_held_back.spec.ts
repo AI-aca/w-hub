@@ -89,7 +89,8 @@ test("[바뀐 내역]의 되돌리기: 답을 기다리는 사이 다른 시험�
   for (const id of [S.e, S.e2]) { const a = (await takers(rq, id)).find((x) => x.name === "가상가")!.id, it = (await exam(rq, id)).items.math[0].id; await call(rq, "mockCell", { id, attempt_id: a, item_id: it, value: 4 }); }
   await see(p, "input"); await expect(cell(p, "가상가")).toHaveValue("4", LOAD); await p.getByRole("button", { name: "바뀐 내역", exact: true }).click(); const dr = p.locator("dialog.drawer[open]"), h = await late(p, "mockRevert");
   await dr.locator("tbody tr", { hasText: "→ 4" }).getByRole("button", { name: "되돌리기" }).click(LOAD); await p.getByRole("dialog", { name: "칸 되돌리기" }).getByRole("button", { name: "되돌리기", exact: true }).click(); await h.got;
-  await see(p, "input", S.e2); await expect(p.getByLabel("시험", { exact: true })).toHaveValue(String(S.e2), LOAD); await expect(cell(p, "가상가")).toHaveValue("4", LOAD); h.open(); await h.done; await p.waitForTimeout(1200);
+  await see(p, "input", S.e2); await p.locator("dialog[open]").last().getByRole("button", { name: "옮기기", exact: true }).click(LOAD); // 저장하는 중이라 묻는다
+  await expect(p.getByLabel("시험", { exact: true })).toHaveValue(String(S.e2), LOAD); await expect(cell(p, "가상가")).toHaveValue("4", LOAD); h.open(); await h.done; await p.waitForTimeout(1200);
   await expect(cell(p, "가상가")).toHaveValue("4"); expect([await got(rq), await got(rq, S.e2)]).toEqual(["", "가상가:4,-,-"]); await expect(p.getByText("다른 분이 입력한 내용을 반영했습니다")).toHaveCount(0);
 });
 
