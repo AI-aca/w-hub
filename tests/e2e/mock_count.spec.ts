@@ -25,7 +25,7 @@ const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-resul
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 // deno-lint-ignore no-explicit-any
 type J = any;
-const S: J = {};
+const S: J = {}, PR = 0;
 /** 학생 13명: 01~09 센터 1(중1) · 10~13 센터 2(중1 셋, 13 만 중3). 12 · 13 은 점수가 하나도 없음, 11 은 수학만 → 응시 줄 13, 점수가 있는 학생 11 */
 const NAMES = Array.from({ length: 13 }, (_, i) => `가상인원${String(i + 1).padStart(2, "0")}`);
 
@@ -223,13 +223,28 @@ test("7: 엑셀 나눠 넣기의 센터 이름은 파일에 적힌 그대로, �
   const file = xlsxBytes(toolSheets({ year: mockYear + 2, round: 1, title: "가상 모의고사", items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [],
     rows: [{ name: NAMES[0], center: "센터 1", m: [7], s: [5] }, { name: NAMES[1], center: "센터 1", m: [6], s: [4] }, { name: NAMES[9], center: "센터 2", m: [8], s: [3] }], avg: { m: [7], s: [4] } }));
   await page.locator("input[type=file]").setInputFiles({ name: "가상.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(file) });
-  const sel = page.locator(".mk-imp").getByLabel("센터", { exact: true });
+  const sel = page.locator(".mk-imp").getByLabel("넣을 센터", { exact: true }), subj = page.locator(".mk-imp").getByLabel("넣을 과목", { exact: true });
   await expect(page.locator(".mk-imp")).toContainText("넣을 점수 6 /");
   await sel.scrollIntoViewIfNeeded();
   await sel.selectOption({ index: 1 });
   await expect(page.locator(".mk-imp")).toContainText("넣을 점수 4 /");
   await shot(page, "7_나눠넣기_센터");
   expect(await sel.locator("option").allTextContents()).toEqual(["전체 센터", "센터 1", "센터 2"]);
+  // 한 칸에 한 가지: 과목과 센터를 고르는 칸이 저마다 제 머리 아래에 있고, 둘을 함께 걸 수 있다
+  await subj.selectOption({ label: "수학만" });
+  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 2 /");
+  await page.locator("input[type=file]").setInputFiles({ name: "가상 못 읽는 파일.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from("엑셀이 아님") });
+  const rows = page.locator(".mk-imp tbody tr"), width = (i: number) => rows.nth(i).locator("td").evaluateAll((l) => (l as HTMLTableCellElement[]).reduce((n, x) => n + x.colSpan, 0));
+  await expect(rows).toHaveCount(2);
+  const heads = (await page.locator(".mk-imp thead th").allTextContents()).map((t) => t.trim()), cell = async (l: typeof sel) => l.evaluate((e) => (e.closest("td") as HTMLTableCellElement).cellIndex);
+  expect([heads[await cell(subj)], heads[await cell(sel)], await width(0), await width(1)]).toEqual(["넣을 과목", "넣을 센터", heads.length, heads.length]);
+  expect(await rows.first().locator("td").evaluateAll((l) => l.filter((x) => x.querySelectorAll("select").length > 1).length), "칸 하나에 고르기 하나").toBe(0);
+  for (const w of [1707, 1280] as const) {
+    await page.setViewportSize({ width: w, height: w === 1707 ? 897 : 800 });
+    await expect.poll(() => page.locator(".mk-imp .tbox").evaluate((e) => e.scrollWidth - e.clientWidth), { message: `${w}: 표가 카드 안에 듦` }).toBeLessThanOrEqual(1);
+    await sel.scrollIntoViewIfNeeded();
+    await prPhoto(page, PR, w === 1707 ? "import-cols" : "import-cols-1280", w);
+  }
 });
 
 test("2: 엑셀로 만든 새 시험 — 시행일이 없어 학년은 빈칸(앞 차수 학년을 가져오지 않음)", async ({ page }) => {
