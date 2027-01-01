@@ -201,7 +201,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ${txt("teacher_name", 5, "담당 선생님")}
       ${hi ? html`${txt("detail_subject", 6, "상세 과목")}${txt("achievement", 7, "성취도")}${txt("rank_grade", 8, "등급")}` : nothing}
       ${txt("memo", hi ? 9 : 6, "비고", "l")}
-      <td class="note">${n.busy ? "저장 중…" : n.err ? html`<span style="color:var(--bad)" title=${n.err}>저장 안 됨</span> <button class="btn sm" @click=${() => commitNew(app, n)}>다시</button>` : "새 줄"}</td><td class="note">-</td>
+      <td class="note" style=${n.err ? "white-space:normal" : nothing}>${n.busy ? "저장 중…" : n.err ? html`<span style="color:var(--bad);white-space:nowrap" title=${n.err}>저장 안 됨</span> <button class="btn sm" @click=${() => commitNew(app, n)}>다시</button>` : "새 줄"}</td><td class="note">-</td>
       ${acts(nothing, html`<button class="lnk bad" aria-label="새 줄 삭제" @click=${() => { const l = newRows(); l.splice(l.indexOf(n), 1); app.redraw(); }}>삭제</button>`)}
     </tr>`;
   };

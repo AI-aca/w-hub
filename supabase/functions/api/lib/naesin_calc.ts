@@ -227,13 +227,15 @@ export const detailName = (d: string): string => d || "상세 과목 없음";
 /** 한 시험에 학년만 다른 줄이 둘이면(학년을 잘못 고른 채 하나 더 넣음) 시험마다 첫 줄(by '')과, 남는 줄을 넣은 학년마다 한 줄. 보통은 { by: '', mine } 하나 —
  *  첫 줄만 집으면 둘째 줄의 점수가 표에서 말없이 사라졌다(총괄 결정 01-01) */
 function byGrade(mine: QRow[]): { by: string; mine: QRow[] }[] {
-  const first: QRow[] = [], more = new Map<string, QRow[]>(), seen = new Set<number>();
+  const first = new Map<number, QRow>(), more = new Map<string, QRow[]>();
   for (const r of mine) {
-    if (!seen.has(qOrd(r))) { seen.add(qOrd(r)); first.push(r); continue; }
+    const f = first.get(qOrd(r));
+    if (!f) { first.set(qOrd(r), r); continue; }
+    if (f.level === r.level && f.grade === r.grade) continue; // 학년까지 같은 줄은 원본처럼 첫 줄 하나(서버의 유일 키가 막아 실제로는 없음)
     const by = `${josa(`${r.level}${r.grade}`, "으로")} 넣은 줄`;
     more.set(by, [...(more.get(by) ?? []), r]);
   }
-  return [{ by: "", mine: first }, ...[...more].map(([by, m]) => ({ by, mine: m }))];
+  return [{ by: "", mine: [...first.values()] }, ...[...more].map(([by, m]) => ({ by, mine: m }))];
 }
 /** sub = 이름 옆에 붙이는 상세 과목 · 'n학년으로 넣은 줄'(한 줄짜리 학생은 '') */
 export interface TableLine { key: string; name: string; sub: string; grade: string; cells: { text: string; tone: string }[]; spark: string; diff: { text: string; dir: number } }
