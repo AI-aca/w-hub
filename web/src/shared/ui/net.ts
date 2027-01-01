@@ -241,7 +241,7 @@ function box(): HTMLElement {
 }
 function say(text: string): void { if (ui.say) ui.say.textContent = text; }
 /** 자리: 창이 열려 있으면 그 창의 머리 줄(제목·✕) 바로 아래·창 폭, 창 안 내용은 그 높이만큼 내린다(--net-h).
- *  아니면 본문(main)의 왼쪽 끝·폭(위 띠가 없는 학생 링크 화면은 맨 위), 띠가 본문 머리를 가리지 않게 본문을 그 높이만큼 내린다 */
+ *  아니면 본문(main)의 왼쪽 끝·폭(위 띠가 없는 학생 링크 화면은 맨 위), 띠가 본문 머리를 가리지 않게 본문을 그 높이만큼 내린다(학생 링크 화면은 본문 위의 이름 줄 · 메뉴까지 든 .stu-wrap 째 — 두 줄 띠가 메뉴를 덮어 눌리지 않았다) */
 function place(): void {
   const m = mainEl(), b = ui.box;
   if (!b) return;
@@ -263,7 +263,7 @@ function place(): void {
   if (m) {
     const r = m.getBoundingClientRect();
     b.style.left = `${r.left}px`; b.style.width = `${r.width}px`;
-    m.style.paddingTop = shown ? `${Math.ceil(b.getBoundingClientRect().height)}px` : "";
+    (m.closest<HTMLElement>(".stu-wrap") ?? m).style.paddingTop = shown ? `${Math.ceil(b.getBoundingClientRect().height)}px` : "";
   } else { b.style.left = "0px"; b.style.width = "100%"; } // 본문이 아직 없음(시작 화면): 맨 위 온 폭
 }
 function btn(label: string, fn: () => void): HTMLButtonElement {

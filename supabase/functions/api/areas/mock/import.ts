@@ -234,9 +234,17 @@ const summary = (p: Plan) => ({
   errors: p.errors, notes: p.notes, about: p.about, rounded: p.rounded, max_cells: MAX_CELLS,
 });
 
+/** 닫은 열쇠의 표시(core.resends.ref): 답을 못 받은 가져오기가 들어가지 않은 것을 확인하고 닫음 — 그 요청이 뒤늦게 도착해도 넣지 않는다 */
+const SHUT = "shut";
 /** 답만 잃은 앞 가져오기(client_key · was_keys, lib/resend.ts): done = 바로 이 파일이 이미 들어가 있음 · sent = 고치기 전 파일이 들어가 있음(바꿀지 그대로 둘지 사람이 고른다) */
-async function earlier(tx: Tx, ws: string, rs: Resend): Promise<{ done: SentImport | null; sent: SentImport | null }> {
-  const s = rs.had ? await sentImport(tx, ws, Number(rs.had)) : null;
+async function earlier(tx: Tx, ws: string, rs: Resend, by: string, was: unknown): Promise<{ done: SentImport | null; sent: SentImport | null }> {
+  let had = rs.had;
+  // 앞 열쇠 가운데 닫은 것은 들어간 적이 없다 → 닫지 않은 것에서 다시 찾는다
+  if (had === SHUT && rs.fix) {
+    const [o] = await tx`select ref from core.resends where workspace_id = ${ws} and action = 'mockImport' and client_key = any(${was as string[]}) and created_by = ${by} and ref <> ${SHUT} order by created_at desc, ref desc limit 1`;
+    had = (o?.ref as string | undefined) ?? null;
+  }
+  const s = had && had !== SHUT ? await sentImport(tx, ws, Number(had)) : null;
   return rs.fix ? { done: null, sent: s } : { done: s, sent: null };
 }
 const MOVED = "앞서 올린 것이 들어간 뒤에 그 시험이 바뀌어, 이 파일로 바꿀 수 없습니다. 앞 것은 그대로 두고 넣거나, 시험 목록에서 그 시험을 확인해 주세요.";
@@ -249,7 +257,7 @@ export default [
   defineAction({
     name: "mockImportCheck", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me, access }) => {
-      const { done, sent } = await earlier(tx, ws, await resendOf(tx, ws, "mockImport", body.client_key, me.email, body.was_keys)), more = { ...(done ? { done: { changed: done.changed } } : {}), ...(sent ? { sent } : {}) };
+      const { done, sent } = await earlier(tx, ws, await resendOf(tx, ws, "mockImport", body.client_key, me.email, body.was_keys), me.email, body.was_keys), more = { ...(done ? { done: { changed: done.changed } } : {}), ...(sent ? { sent } : {}) };
       try {
         if (!sent || body.sent_how !== "swap") return { ...summary(await plan(tx, ws, access!, body, false)), ...more };
         if (sent.touched) fail(MOVED);
@@ -267,7 +275,13 @@ export default [
     name: "mockImport", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me, access }) => {
       // 같은 학년도·차수를 두 창에서 동시에 가져오거나 시험 만들기와 겹치면 차례로 처리(뒤 요청은 앞 요청이 만든 시험을 보고 409, 검수 L-1·4-D)
-      const rs = await resendOf(tx, ws, "mockImport", body.client_key, me.email, body.was_keys), { done, sent } = await earlier(tx, ws, rs);
+      const rs = await resendOf(tx, ws, "mockImport", body.client_key, me.email, body.was_keys), { done, sent } = await earlier(tx, ws, rs, me.email, body.was_keys);
+      // 화면이 답을 못 받고 다시 확인했더니 들어간 것이 없음 → 닫는다. 도는 중이던 것이 있으면 위에서 끝나기를 기다렸으므로 done 으로 알린다
+      if (body.close === true) {
+        if (!done && rs.had !== SHUT) await rs.keep(SHUT);
+        return { ok: true, closed: !done, ...(done ? { again: true, exam_id: done.exam_id, changed: done.changed } : {}) };
+      }
+      if (rs.had === SHUT && !rs.fix) throw new Fail("들어가지 않은 것을 확인하고 닫은 가져오기입니다. 아무것도 넣지 않았습니다. 다시 실행하세요.", 409, "import_closed", { sent_changed: true }); // sent_changed: 앞 저장이 어떻게 됐는지 확인됨 → 화면의 붉은 줄이 내려감(net.ts fail)
       if (done) return { ok: true, again: true, exam_id: done.exam_id, changed: done.changed }; // 답만 잃고 같은 파일을 다시 보냄
       if (sent && body.sent_how !== "swap" && body.sent_how !== "keep") {
         fail(`앞서 올린 파일(${sent.school_year}학년도 ${sent.round}차)이 이미 들어가 있어 아무것도 넣지 않았습니다. 앞 것을 이 파일로 바꿀지, 그대로 둘지 고른 뒤 다시 실행하세요.`, 409, "sent_first");
