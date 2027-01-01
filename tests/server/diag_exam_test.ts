@@ -82,7 +82,8 @@ Deno.test({ name: "② 정답 미노출: 시작·불러오기·저장·듣기·�
   const [q0] = await sql`select title_html, passage_html, choices from bank.questions where id = ${P.q[0]}`;
   await sql`update bank.questions set title_html = ${"<u>밑줄</u><img src=x onerror=alert(1)><script>alert(1)</script>"}, passage_html = ${"<b onclick=x>굵게</b>"},
     choices = ${sql.json(["<a href=\"javascript:alert(1)\">가</a>", "나", "다"])} where id = ${P.q[0]}`;
-  const lx = ok200(await call({ action: "diagLoad", session: b.session })).questions.find((q: J) => q.id === P.q[0]);
+  const bx = await begin(P.pid, "가상둘거름"); // 시험지는 시작할 때의 것이라 넣은 뒤에 시작한 학생으로 본다
+  const lx = ok200(await call({ action: "diagLoad", session: bx.session })).questions.find((q: J) => q.id === P.q[0]);
   eq([lx.title_html, lx.passage_html, lx.choices], ["<u>밑줄</u>", "<b>굵게</b>", ["가", "나", "다"]], "불러오기 거름");
   await sql`update bank.questions set title_html = ${q0.title_html}, passage_html = ${q0.passage_html}, choices = ${sql.json(q0.choices)} where id = ${P.q[0]}`;
   all.push(ok200(await call({ action: "diagSubmit", session: b.session, answers: { [P.q[1]]: "apple" } })));

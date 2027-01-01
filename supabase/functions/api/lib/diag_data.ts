@@ -8,6 +8,7 @@ import {
   allAvg, AVG_KEY, type ClassCtx, classAvg, type DiagClass, DIFFS, levelOf, lowestClassAvg, normGrade, pctLabel, recommendClass, SECTION_KO, SECTIONS, shifts, upperPct,
 } from "./diag_calc.ts";
 import { sectionScores } from "./diag_grade.ts";
+import { QUESTION } from "./diag_paper.ts";
 
 export const DIAG = "scores_diag";
 
@@ -80,8 +81,8 @@ export async function reportOf(tx: Tx, ws: string, a: AttemptRow, chosen = "", l
   const grade = normGrade(a.grade_at);
   const recommend = recommendClass(ctx, a.total_score, grade || null);
   const cls = chosen || a.class_name || recommend || "";
-  const items = await tx`select i.no, i.area as section, i.difficulty, s.score::float8 as score, i.max::float8 as max, s.correct, q.qtype, q.sub_type
-    from assess.item_scores s join assess.items i on i.id = s.item_id left join bank.questions q on q.id = i.bank_question_id
+  const items = await tx`select i.no, i.area as section, i.difficulty, s.score::float8 as score, i.max::float8 as max, s.correct, q.qtype, coalesce(n.sub_type, q.sub_type) as sub_type
+    from assess.item_scores s join assess.items i on i.id = s.item_id ${QUESTION(tx)} left join bank.questions n on n.id = i.bank_question_id
     where s.attempt_id = ${a.id} order by i.sort, i.id`;
   const comments = await tx`select kind, section, body, source, ver from assess.attempt_comments where attempt_id = ${a.id} order by kind, section`;
   const classes = ctx.classes.filter((c) => normGrade(c.grade) === grade).sort((p, q) => p.sort - q.sort).map((c) => c.name);

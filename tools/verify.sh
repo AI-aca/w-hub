@@ -185,6 +185,7 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_exam_lost_test.ts)
 (cd tests/server && "${DENO[@]}" test -A -q diag_taking_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q diag_start_paper_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q diag_grade_test.ts)
 bash tests/local/db_reset.sh
