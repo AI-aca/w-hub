@@ -12,7 +12,7 @@ import { richPlain } from "../../../shared/core/rich_text";
 import { ask, busyFlag, errMsg, openDialog, toast } from "../../../shared/ui/ui";
 import { moreNote, typedMore } from "../../../shared/ui/typed_more";
 import type { App } from "../../../shell/app";
-import { type Parts, type Question, S, setParts } from "./state";
+import { dropOldUrls, type Parts, type Question, S, setParts } from "./state";
 import { mediaField, type Uploading, upLeave, upNote } from "./media";
 import { aiPanel, aiState, type QForm } from "./qai";
 import { bankHelp } from "./words";
@@ -30,6 +30,7 @@ export function questionDialog(app: App, paperId: number, q: Question | null): v
     title_html: q?.title_html ?? "", passage_html: q?.passage_html ?? "", image_media_id: q?.image_media_id ?? null,
     choices: [...(q?.choices ?? ["", "", "", ""])], answer: q?.answer ?? "", model_answer: q?.model_answer ?? "", bundle_id: q?.bundle_id ?? null, label_type: q?.label_type ?? "number",
   };
+  dropOldUrls();
   const picked = () => new Set(f.answer.split(",").map((x) => x.trim()).filter(Boolean));
   const toggle = (n: number) => { const s = picked(); const k = String(n); if (s.has(k)) s.delete(k); else s.add(k); f.answer = [...s].sort((a, b) => Number(a) - Number(b)).join(","); };
   const sv = busyFlag(), up: Uploading = new Set();

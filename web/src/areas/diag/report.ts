@@ -20,17 +20,19 @@ import { href, withQ } from "../../shared/core/route";
 import { S } from "./bank/state";
 import { type AttemptRow, gradeChip, paperChip, pickFirst, score, waiting } from "./common";
 import { diagRecent as recent, diagYear as yearOf, diagYears, recentOn } from "./dates";
+import { enterNo, newest } from "./bank/fresh";
 import { below, clearBelow, commentDirty, hooks, R } from "./report_below";
 import { commentOf, type Rep, V, OVERALL_KO } from "./report_data";
 import { fitPages, sheet } from "./report_sheet";
 
-const C = { ws: "", pid: -1, rows: null as AttemptRow[] | null, err: "", year: "", grade: "", recent: true, mine: false, cols: [] as Col<AttemptRow>[], want: 0 };
+const C = { ws: "", pid: -1, rows: null as AttemptRow[] | null, err: "", year: "", grade: "", recent: true, mine: false, cols: [] as Col<AttemptRow>[], want: 0, at: 0 }, turn = newest();
 const TS: TableState = { sort: "", desc: false };
 // 응시 연도·최근 1개월 = 한국 날짜 기준 공용 규칙(dates.ts — 채점 관리·응시 기록과 같음)
 
 async function load(app: App): Promise<void> {
-  C.pid = S.pid;
-  try { C.rows = (await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid })).rows.filter((r) => r.status === "submitted"); C.err = ""; if (!C.mine) C.recent = recentOn(C.rows); } catch (e) { C.err = errMsg(e); }
+  C.pid = S.pid; C.at = enterNo();
+  const on = turn();
+  try { const d = await api<{ rows: AttemptRow[] }>("diagAttempts", { paper_id: S.pid }); if (!on()) return; C.rows = d.rows.filter((r) => r.status === "submitted"); C.err = ""; if (!C.mine) C.recent = recentOn(C.rows); } catch (e) { if (!on()) return; C.err = errMsg(e); }
   app.redraw();
 }
 
@@ -54,7 +56,7 @@ export function reportMain(app: App): TemplateResult {
   // 학생 화면 › 온라인 진단에서 온 주소(?p=<시험지>&a=<응시>): 목록을 받으면 그 응시의 성적표를 바로 연다('최근 1개월만'은 끔). a 는 처음 그릴 때만 주소에 있어 받아 둔다
   if (/^\d+$/.test(app.route.q.a ?? "")) C.want = Number(app.route.q.a);
   if (!S.pid) return withHead(head({ title: "성적표" }), pickFirst("이 시험지의 성적표", app.ws));
-  if (C.pid !== S.pid) { C.rows = null; C.year = ""; C.grade = ""; void load(app); }
+  if (C.pid !== S.pid) { C.rows = null; C.year = ""; C.grade = ""; void load(app); } else if (C.at !== enterNo()) void load(app);
   const all = C.rows;
   const rows = shownRows();
   const hd = head({ title: "성적표", chips: html`${paperChip()}${all ? html`<span class="chip">${rows.length === all.length ? `${all.length}명` : `${rows.length} / ${all.length}명`}</span>` : ""}`,

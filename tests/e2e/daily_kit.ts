@@ -64,3 +64,11 @@ export async function repCounts(page: Page, label: string): Promise<number[]> {
   const t = page.getByRole("table", { name: label, exact: true });
   return (await t.locator("tbody tr td:nth-child(2)").allInnerTexts()).map((s) => Number(s.replace(/,/g, "")));
 }
+/** 날짜 칸에 이어 칠 숫자. 칸 차례가 브라우저 말에 따라 달라(한국어 = 연월일, GitHub 검사의 영어 = 월일연) 빈 날짜 칸에 먼저 쳐 보고 맞춘다 — 날짜 칸에 초점을 두기 전에 부른다 */
+export async function digits(p: Page, y: string, md: string): Promise<string> {
+  await p.evaluate(() => { const i = Object.assign(document.createElement("input"), { type: "date", max: "9999-12-31", id: "date-order" }); document.body.append(i); i.focus(); });
+  await p.keyboard.type("20261112");
+  const ymd = (await p.locator("#date-order").inputValue()) === "2026-11-12";
+  await p.locator("#date-order").evaluate((e) => e.remove());
+  return ymd ? y + md : md + y;
+}
