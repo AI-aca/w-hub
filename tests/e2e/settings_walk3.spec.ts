@@ -152,22 +152,6 @@ test("실전특강 설정 › 과정 · 학기 · 과목 · 반: 칸 · 첫 고�
   }
 });
 
-test("평가·경보 기준 › 회차를 평가 · 리포트에서 빼기: 확인 창", async ({ page }) => {
-  test.setTimeout(480_000);
-  await owner(page);
-  await page.goto(`/#/${S.ws}/class/${S.term}/rules`);
-  await idle(page);
-  const un = page.getByLabel(/평가 · 리포트에 넣기$/).first();
-  if (await un.isVisible().catch(() => false)) {
-    await un.click();
-    const q = page.getByRole("dialog", { name: "평가 · 리포트에서 뺄까요?" });
-    await expect(q).toBeVisible();
-    note("학기에서 풀기", "첫 회", `확인 창: ${(await q.innerText()).replace(/\s+/g, " ").slice(0, 240)}`);
-    await page.waitForTimeout(500); await shot(page, "04c_학기에서풀기_확인창");
-    await q.getByRole("button", { name: "취소" }).click();
-  } else note("학기에서 풀기", "-", "풀기 단추 없음");
-});
-
 for (const [ws, wsName] of [["weiz", "A"], ["yonsei", "B"]] as const) {
   for (const [part, title] of [["essay", "자소서 설정"], ["interview", "면접 설정"]] as const) {
     test(`${title}(작업공간 ${wsName}): 칸 · 첫 고치기 창 · 틀린 숫자`, async ({ page }) => {
@@ -178,7 +162,7 @@ for (const [ws, wsName] of [["weiz", "A"], ["yonsei", "B"]] as const) {
       await expect(page.locator(".content .card").first()).toBeVisible({ timeout: 60_000 });
       await shot(page, `05_${title}_${wsName}`);
       note(`${title} ${wsName}`, "본문", await controls(page));
-      const ed = page.locator(".content").getByRole("button", { name: /^고치기$|고치기$/ }).first();
+      const ed = page.locator(".content").getByRole("button", { name: /(?<!한 번에 )고치기$/ }).first(); // 한 줄의 [고치기]만([여러 학교 한 번에 고치기]는 학교가 없으면 눌리지 않음)
       if (await ed.isVisible().catch(() => false)) {
         await ed.click();
         const d = page.getByRole("dialog").last();

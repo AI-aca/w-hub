@@ -63,9 +63,9 @@ test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(700KB 이�
   expect(TASKS.map((t) => t.id), "하려는 일 차례").toEqual(tasks.map((t) => t.id));
   for (const t of tasks) expect(Object.keys(TASKS.find((x) => x.id === t.id)!.steps), t.id).toEqual(t.steps.flatMap((s) => (s.clip ? [s.clip] : [])));
   for (const t of [...tasks, ...GENERAL_BASE]) { expect(t.steps.length, `${t.title}: 단계 3~5개`).toBeGreaterThanOrEqual(3); expect(t.steps.length, t.title).toBeLessThanOrEqual(5); }
-  // 메뉴 예시·메뉴별 사용법은 그림이 있으면 단계마다. 공통 글(GENERAL_BASE)은 b-cond 첫 단계 하나만(총괄 결정 — 왼쪽 위 칸과 조건 줄의 자리)
+  // 메뉴 예시·메뉴별 사용법은 그림이 있으면 단계마다. 공통 글(GENERAL_BASE)은 조건 줄 일만: 작업공간 A 의 b-cond 첫 단계 하나(총괄 결정 — 왼쪽 위 칸과 조건 줄의 자리) · 작업공간 B 의 b-cond-b 는 단계마다(총괄 01-01)
   for (const t of tasks.filter((x) => !GENERAL_BASE.includes(x))) expect(t.steps.every((s) => s.clip), `${t.id}: 그림이 있는 일은 단계마다 그림`).toBe(true);
-  expect(GENERAL_BASE.flatMap((t) => t.steps.flatMap((s, i) => (s.clip ? [`${t.id}:${i + 1}:${s.clip}`] : []))), "공통 글의 그림 = b-cond 1단계 하나").toEqual(["b-cond:1:b-cond-1"]);
+  expect(GENERAL_BASE.flatMap((t) => t.steps.flatMap((s, i) => (s.clip ? [`${t.id}:${i + 1}:${s.clip}`] : []))), "공통 글의 그림 = 조건 줄 일만").toEqual(["b-cond-b:1:b-cond-b-1", "b-cond-b:2:b-cond-b-2", "b-cond-b:3:b-cond-b-3", "b-cond:1:b-cond-1"]);
   if (REC) return; // 찍는 중에는 파일을 새로 만든다(찍은 뒤 아래 시험에서 본다)
   const files = readdirSync(CLIPS).filter((f) => f.endsWith(".webm")).map((f) => f.replace(/\.webm$/, ""));
   expect(files.sort(), "그림 파일 = 단계 그림").toEqual([...clips].sort());
@@ -409,7 +409,7 @@ test("권한으로 거름: 열람은 '시험 열기'와 보기 일(종합성적�
   }
 });
 
-test("전체 사용법 예시는 켜진 메뉴에 맞춤: 모의고사가 없는 작업공간 B 는 공통 글(그림 없음, 글만이라고 알림)", async ({ page }) => {
+test("전체 사용법 예시는 켜진 메뉴에 맞춤: 모의고사가 없는 작업공간 B 는 공통 글(첫 일은 글만이라고 알림 · 조건 줄은 이 작업공간 화면의 그림)", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   const baseB = GENERAL_BASE.filter((t) => t.ws !== WS);
   await open(page, `/#/yonsei/home`);
@@ -423,12 +423,12 @@ test("전체 사용법 예시는 켜진 메뉴에 맞춤: 모의고사가 없는
   await expect(guide(page).locator(".gd-note")).toHaveText("이 일은 그림 없이 글로만 안내합니다.");
   await expect(guide(page).getByRole("link", { name: "그 화면으로 가기" })).toHaveCount(0);
   await snap(page, "g06_사용안내_모의고사없음_공통글");
-  // 조건 줄 일: 작업공간 A 의 그림(실전특강 화면)은 이 작업공간에 없는 메뉴라 두지 않고, 이 작업공간의 글로 보인다
+  // 조건 줄 일: 작업공간 A 의 그림(실전특강 화면)은 이 작업공간에 없는 메뉴라 두지 않고, 이 작업공간의 글과 그림으로 보인다
   await guide(page).getByRole("button", { name: baseB[1].title }).click();
   const st = guide(page).locator(".gd-step");
   await expect(st).toHaveCount(baseB[1].steps.length);
-  await expect(guide(page).locator(".gd-step video")).toHaveCount(0);
-  await expect(st.first()).toContainText("왼쪽 목록 맨 위 칸");
+  await expect(guide(page).locator(".gd-step video")).toHaveCount(baseB[1].steps.length);
+  await expect(st.first()).toContainText("제목 아래 조건 줄");
   await expect(guide(page).locator(".gd-steps")).not.toContainText(/실전특강|모의고사/);
   await snap(page, "g06b_사용안내_공통글_조건줄_그림");
 });
@@ -451,7 +451,7 @@ test("실전특강 '이 메뉴 사용법': 하려는 일(과정·학기 고르�
   await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
   await expect(guide(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`#/${WS}/class/${S.tA2}/dash$`));
-  await expect(page.getByRole("heading", { level: 1, name: "평가", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "평가 기록 대시보드", exact: true })).toBeVisible();
   // 권한: 평가 열람은 성적 입력 일이 없음, 평가 입력은 있음. 둘 다 수업 열람뿐이라 시간표·진도·수강생(수업 입력)과 설정(수업 관리)은 없음
   const see = ["c-pick", "c-dash", "c-status", "c-sheet", "c-report", "c-focus"];
   for (const [email, ids] of [[USERS.viewer, see], [USERS.editor, ["c-input", ...see]]] as const) {
@@ -577,6 +577,7 @@ test("작업공간 B 의 학생 '이 메뉴 사용법': 없는 화면(모의고�
   for (const t of st) {
     await titles(page).filter({ hasText: t.title }).click();
     await expect(guide(page).locator(".gd-step")).toHaveCount(t.steps.length);
+    await expect(guide(page).locator(".gd-step video"), `${t.id}: 단계마다 그림`).toHaveCount(t.steps.length);
     await expect(guide(page).locator(".gd-steps"), t.id).not.toContainText(/실전특강 탭|\[실전특강\]|모의고사/);
   }
 });

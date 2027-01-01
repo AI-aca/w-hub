@@ -5,7 +5,7 @@
 //   · 예상질문 답 첨삭(iv_annotations → interview_annotations, 6-14 후속: 옛 표가 없을 때 0줄 · 두 번 넣어도 같음 · 따라잡기 · 되돌리기)
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
-import { purgeStep } from "./purge_kit.ts";
+import { essaySchoolStep, purgeStep } from "./purge_kit.ts";
 import postgres from "postgres";
 import { assertLiveOk, extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";
 import { loadOver } from "./conflict_kit.ts";
@@ -569,6 +569,9 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   await sql`delete from admission.profiles where track_id = ${recTrack}`;
   await sql`delete from people.students where id = (select student_id from people.student_tracks where id = ${recTrack})`;
   await sql`delete from admission.essay_schools where school_name = '경기북과학고' and updated_by = 'owner@test.kr'`;
+  await t.step("W-HUB 에서 지운 학교별 자소서 문항: 다시 들어오지 않음 · 기록이 없으면 들어옴 · 미리 보기가 알림 · 대조", async () => {
+    await essaySchoolStep(sql, eq, { job, url: URL, opts, ws: "weiz", by: BY, compare: (d) => compareSci(sql, d) });
+  });
   await t.step("W-HUB 에서 완전히 삭제한 생기부 · 입학요강: 다시 들어오지 않음 · 기록이 없으면 들어옴(재현) · 미리 보기 건수 · PDF 짝에서 빠짐 · 대조", async () => {
     await purgeStep(sql, eq, { job, url: URL, opts, ref: REF, fileRules: FILE_JOBS.sci.rules, compare: (d) => compareSci(sql, d) });
     await sql`delete from people.student_access where created_by = ${BY}`;

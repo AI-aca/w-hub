@@ -3,7 +3,7 @@
 // 계산은 하지 않는다 — shared/core/paper_calc(서버와 같은 파일)로 그때그때 낸다. 영역 격리: 다른 영역 화면을 가져오지 않는다.
 import { api, ApiError } from "../../shared/core/api";
 import { thisSchoolYear } from "../../shared/core/naesin_calc";
-import type { NaesinMarks, NaesinPickRes, PickCenter, PickSchool, PickSubject } from "../../shared/core/naesin_pick";
+import { bootOf, type NaesinMarks, type NaesinPickRes, type PickBoot, type PickCenter, type PickSchool, type PickSubject } from "../../shared/core/naesin_pick";
 import type { CodeKind } from "../../shared/core/paper_calc";
 import { errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -19,7 +19,7 @@ export interface PaperItem {
 }
 
 export const A = {
-  ws: "", err: "", boot: null as null | { centers: Center[]; subjects: Subject[]; schools: School[]; years: number[] },
+  ws: "", err: "", boot: null as null | PickBoot,
   codes: null as Code[] | null, ai: false, pushReady: undefined as boolean | undefined,
   center: 0, year: 0, subject: "", level: "", school: 0, grade: 1, sem: 0, period: "",
   list: null as PaperItem[] | null, listKey: "",
@@ -89,7 +89,7 @@ async function bootPick(): Promise<{ r: NaesinPickRes; key: string }> {
 export async function loadBoot(app: App): Promise<void> {
   try {
     const [{ r: b, key }, c] = await Promise.all([bootPick(), api<{ codes: Code[]; ai: boolean }>("anaCodes", {})]);
-    A.boot = { centers: b.centers, subjects: b.subjects, schools: b.schools, years: b.years }; A.pushReady = b.push_ready; A.codes = c.codes; A.ai = c.ai;
+    A.boot = bootOf(b); A.pushReady = b.push_ready; A.codes = c.codes; A.ai = c.ai;
     if (key && b.marks !== undefined) { A.marks = b.marks; A.marksKey = A.marksAt = key; }
   } catch (e) { A.err = errMsg(e); }
   app.redraw();
@@ -102,7 +102,7 @@ export async function loadMarks(app: App, force = false): Promise<void> {
   try {
     const r = await api<NaesinPickRes>("naesinPick", { area: "analysis", center_id: A.center, school_year: A.year, subject: A.subject });
     if (A.marksKey === key) {
-      A.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years }; A.pushReady = r.push_ready;
+      A.boot = bootOf(r); A.pushReady = r.push_ready;
       A.marks = r.marks; A.marksAt = key;
     }
   } catch { /* 다음 갱신에 */ }

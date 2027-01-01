@@ -340,7 +340,17 @@ test("새 학기 반 나누기: 과학 반 칸을 골라 저장하면 예정에 
   await expect(chg.locator("tbody tr")).toHaveCount(1);
   expect(await heads(chg)).toEqual(["학생", "하는일", "지금수학반", "지금과학반", "새수학반", "새과학반", "비고"]);
   expect((await chg.locator("tbody td").allInnerTexts()).slice(2, 6)).toEqual([W1, W1, W1, W2]);
+  // 빠지는 학생 이름표: 두 반이 다른 학생만 둘 다 적음(전에는 수학 반만 — 과학 반이 다른 것이 안 보였다)
+  const chips = (id: string) => ap.getByTestId(id).locator(".chip");
+  await expect.poll(async () => (await chips("next-drop").allInnerTexts()).sort()).toEqual([`${KIDS[1]} · 수학 ${W2} · 과학 ${W1}`, `${KIDS[2]} · ${W2}`, `${KIDS[3]} · ${W2}`].sort());
   await both(page, "next-apply");
+  // 그만둔 학생 이름표의 '예정한 반'도 같음 → 되돌려 둠
+  const st = (value: string) => call(request, "rosterSave", { course_id: S.course, student_id: S.stu[0], field: "status", value, status_on: today });
+  await st("left"); await page.reload();
+  await page.getByRole("button", { name: "새 학기에 넣기", exact: true }).click();
+  await expect(chips("next-quit")).toHaveText([`${KIDS[0]} · 수학 ${W1} · 과학 ${W2}`]);
+  await both(page, "next-quit");
+  await st("active"); const back = await row(request, 0); expect([back.status, back.class_id, back.sci_class_id]).toEqual(["active", S.w1, null]);
 });
 
 test("과학 반을 모두 비우면 끌 수 있고, 끄면 표가 전과 같아짐", async ({ page, request }) => {

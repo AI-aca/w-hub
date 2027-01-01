@@ -41,6 +41,7 @@ async function look(page: Page, path: string, tag: string, names: string[], page
   await page.emulateMedia({ media: "print" });
   await expect(page.locator("#paper-print .rp-page")).toHaveCount(pages);
   await seen("인쇄", page.locator("#paper-print"));
+  await expect(page.locator("body")).toHaveClass(/pr-paper/); // 종이는 한 프레임 먼저 붙는다 — 인쇄 모양을 입은 뒤(끝을 기다리는 중)에 끝을 알림
   await page.emulateMedia({ media: "screen" });
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   await page.keyboard.press("Escape");
