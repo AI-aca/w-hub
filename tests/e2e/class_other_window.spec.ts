@@ -5,6 +5,7 @@ import { type APIRequestContext, expect as baseExpect, type Locator, type Page, 
 import { call as callAs, type J, OWNER, seedBase, sql } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { hold } from "./late_kit";
+import { prPhoto } from "./pr_photo";
 import { seedTermMock } from "./term_mock_seed";
 
 const expect = baseExpect.configure({ timeout: 10_000 });
@@ -100,9 +101,17 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     await page.getByRole("button", { name: "3주차 이름 바꾸기 · 삭제" }).click();
     await dlg(page, "주차 이름 바꾸기").getByRole("button", { name: "삭제", exact: true }).click();
     const a = dlg(page, "주차 삭제");
+    await expect(a).toContainText("3주차 줄과 그 주 진도를 모두 삭제할까요?");
     await a.locator(".df .btn").last().click();
-    await page.waitForTimeout(1_500);
+    await expect(said(page)).toContainText("그사이 다른 분이 이 주차의 이름이나 진도를 고쳐 삭제하지 않았습니다");
     expect((await plan())[`3주차/${CLS[1]}`], "못 본 글이 그대로").toBe("지우면 안 되는 글");
+    await expect(page.getByLabel(`3주차 ${CLS[1]}`, { exact: true }), "그 글이 표에 보임").toHaveValue("지우면 안 되는 글");
+    await prPhoto(page, 0, "주차삭제_다른분글", w);
+    // 보고 나서 다시 누르면 칸 수를 대며 묻고, 그때는 삭제된다
+    await dlg(page, "주차 이름 바꾸기").getByRole("button", { name: "삭제", exact: true }).click();
+    await expect(a).toContainText("3주차 줄과 그 주 진도 1칸을 모두 삭제할까요?");
+    await a.locator(".df .btn").last().click();
+    await expect.poll(async () => ((await term()).weeks as J[]).map((x) => x.label)).toEqual(["1주차", "2주차"]);
   });
   test("진도 4: 다른 창이 이름을 바꾼 주차의 이름을 내가 바꾸면, 말없이 덮지 않고 알린다", async ({ page }) => {
     await open(page, "math");
