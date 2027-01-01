@@ -1,6 +1,6 @@
 // 막힌 뒤에도 이어서 할 수 있나(2027-01-01): 다른 창이 먼저 저장했거나 답만 못 받은 뒤, 창을 닫았다 열거나 새로 고치지 않고 다시 누르면 된다.
 //   ① [지원학교 · 담당] 창(두 작업공간): 그사이 바뀐 것을 창에 적고 손대지 않은 칸은 새 값으로, 내가 고친 칸은 그대로 → 다시 [저장]하면 들어간다 ② 답만 잃은 저장 · [입시 끝내기]를 다시 누름
-//   ③ 자소서 문항의 새 학교: 답을 잃고 이름을 고쳐 다시 저장해도 한 학교 ④ 이미 바뀐 줄(돌려준 글 · 삭제된 예상질문 · 삭제된 문장)은 막힌 뒤 지금 상태가 보인다. 자료는 모두 지어낸 가상 자료. AI 는 부르지 않는다
+//   ③ 자소서 문항의 새 학교: 답을 잃고 이름을 고쳐 다시 저장해도 한 학교 ④ 이미 바뀐 줄(돌려준 글 · 삭제된 예상질문 · 삭제된 문장)은 막힌 뒤 지금 상태가 보인다. ⑤ [입시 끝내기] · [다시 관리](두 작업공간): 다른 창이 먼저 바꿔 막히거나 답만 잃어도, 그 창에서 다시 누르면 된다. 자료는 모두 지어낸 가상 자료. AI 는 부르지 않는다
 import { expect as base, type Locator, type Page, test } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
@@ -115,3 +115,32 @@ test("이미 바뀐 줄: 돌려준 글 · 삭제된 예상질문 · 삭제된 �
   await call(page, "admExDelete", { id: (await db`select id::int as id from admission.exemplars where workspace_id = 'weiz'`)[0].id });
   await line.getByRole("button", { name: "삭제" }).click(); await yes(page, "삭제"); await expect(line, "없는 문장이 남지 않음").toHaveCount(0);
 });
+
+for (const [ws, k, name] of [["weiz", "a", "가상막힘갑"], ["yonsei", "b", "가상막힘을"]] as const) {
+  test(`[입시 끝내기] · [다시 관리](${ws === "weiz" ? "작업공간 A" : "작업공간 B"}): 다른 창이 먼저 바꿔 막혀도 · 답만 잃어도, 창을 닫지 않고 다시 누르면 된다`, async ({ page }) => {
+    const status = async () => (await row(page, k, ws)).track_status;
+    /** 다른 창이 상태를 바꿨다가 되돌림(상태는 같고 판만 오름) */
+    const other = async () => { const on = await status() === "active"; for (const h of [on, !on]) await call(page, "admHide", { track_id: S[k], hidden: h, track_ver: (await row(page, k, ws)).track_ver }, ws); };
+    const moved = (box: Locator) => expect(box.getByRole("alert")).toContainText("그사이 바뀌어 저장하지 않았습니다. 새 값을 불러왔습니다");
+    const line = page.getByRole("button", { name: `${name} 지원학교 · 담당 고치기` });
+    await openAs(page, OWNER, `/#/${ws}/apply?y=all`);
+    // 끝내기: 막힘 → 다시 누름
+    let box = await openInfo(page, name); const end = box.getByRole("button", { name: /^입시 끝내기/ });
+    await other(); await end.click(); await yes(page, "끝내기"); await moved(box); expect(await status(), "막힌 것은 들어가지 않음").toBe("active");
+    await page.waitForTimeout(600); await expect(page.locator("#net .net-band"), "까닭은 창 안에만(위 붉은 띠 없음)").toHaveCount(0);
+    for (const w of [1707, 1280] as const) await prPhoto(page, PR, `end_${ws === "weiz" ? "a" : "b"}_${w}`, w);
+    await expect(end).toBeEnabled(); await end.click(); await yes(page, "끝내기"); await expect(box).toHaveCount(0); expect(await status()).toBe("done");
+    await expect(line, "관리 중 목록에서 빠짐").toHaveCount(0);
+    // 다시 관리: 막힘 → 다시 누름
+    await page.getByLabel("끝낸 학생도 보기").check(); box = await openInfo(page, name); const back = box.getByRole("button", { name: "다시 관리", exact: true });
+    await other(); await back.click(); await yes(page, "다시 관리"); await moved(box); expect(await status()).toBe("done");
+    await expect(back).toBeEnabled(); await back.click(); await yes(page, "다시 관리"); await expect(box).toHaveCount(0); expect(await status()).toBe("active");
+    // 답만 잃음(두 단추): 서버에는 들어갔고, 다시 누르면 창이 닫힌다
+    for (const [b, ok, to] of [[end, "끝내기", "done"], [back, "다시 관리", "active"]] as const) {
+      await loseAnswer(page, "admHide"); await openInfo(page, name);
+      await b.click(); await yes(page, ok); await expect(box.getByRole("alert")).not.toBeEmpty(); expect(await status(), "서버에는 들어감").toBe(to);
+      await expect(b).toBeEnabled(); await b.click(); await yes(page, ok); await expect(box).toHaveCount(0); expect(await status()).toBe(to);
+    }
+    await expect(line).toHaveCount(1); await expect(failShown(page)).toHaveCount(0);
+  });
+}

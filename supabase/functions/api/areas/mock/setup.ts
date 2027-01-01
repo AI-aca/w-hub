@@ -66,9 +66,9 @@ export default [
       const subj: Subj[] = [];
       let filled = 0; // 시행일을 넣어 학년을 채운 줄 수
       let turn: Regrade[] = []; // 시행일이 바뀌어 학년도 바뀌는 줄(저절로 채워진 것만)
-      if (f === "date" && b.regrade != null) {
+      if (f === "date" && b.regrade != null) { // need_ack = 아직 쓰지 않고 먼저 묻는 답(화면 공용 notSaved 가 '저장 안 됨'으로 셈). 아래 mockItemCell 의 over 도 같음
         turn = await regradeRows(tx, e.id, want as string);
-        if (turn.length !== Number(b.regrade)) return await out({ value: now, regrade: await regradeAsk(tx, e.id, turn), ver: e.ver });
+        if (turn.length !== Number(b.regrade)) return await out({ need_ack: true, value: now, regrade: await regradeAsk(tx, e.id, turn), ver: e.ver });
       }
       if (f === "school_year" || f === "round") {
         const y = f === "school_year" ? want as number : e.school_year, r = f === "round" ? want as number : e.round;
@@ -136,7 +136,7 @@ export default [
         const max = want as number, over = await overCells(tx, e.id, it, max);
         if (over.length) {
           const sig = (l: { a?: unknown; score?: unknown }[]) => l.map((c) => `${c?.a}:${c?.score}`).sort().join();
-          if (sig(b.cap) !== sig(over)) return { ok: true, over: over.map(({ a, who, score }) => ({ a, who, score })), value: it.max, item: itemOut(it), ver: e.ver };
+          if (sig(b.cap) !== sig(over)) return { ok: true, need_ack: true, over: over.map(({ a, who, score }) => ({ a, who, score })), value: it.max, item: itemOut(it), ver: e.ver };
           const own = await mockOwn(tx, ws, e.id, me, access!);
           if (own && !ownArea(own, s, it.area)) notMine(own, `${it.no}번(${it.area || "영역 없음"}) 점수는`);
           if (over.some((c) => !inCenters(access!, c.center_id))) fail("담당 센터가 아닌 학생의 점수가 있어 맞추지 않았습니다. 관리자에게 요청하세요.", 403, "forbidden");

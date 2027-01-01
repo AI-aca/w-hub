@@ -61,9 +61,9 @@ Deno.test("평가 · 성적표: 비율 오류 회는 추이 · 평균에서 빠�
   deepStrictEqual(T.map((t) => [t.round, t.rows.at(-1)!.c.v, r6(t.conv.v), t.bad]), [[1, 170, 156, undefined], [2, 170, null, true]], "성적표: 원점수는 두 회 모두, 환산은 바른 회만");
 });
 
-Deno.test("환산 만점: 과목 만점 합계 × 비율 — 200 을 넘어도 못 미쳐도 그 수, 한 과목뿐이거나 비율 오류면 200", () => {
+Deno.test("환산 만점: 과목 만점 합계 × 비율 — 200 을 넘어도 못 미쳐도 그 수, 수학이나 과학 하나뿐이면 그 과목의 만점, 비율 오류 · 배점 없음이면 200", () => {
   const c = { km: 1.2, ks: 2 / 3 };
-  deepStrictEqual([fullOf(100, 120, c), fullOf(100, 100, c), fullOf(100, 180, c), fullOf(100, null, c), fullOf(0, 120, c), fullOf(100, 100, null)], [200, 186.7, 240, 200, 200, 200]);
+  deepStrictEqual([fullOf(100, 120, c), fullOf(100, 100, c), fullOf(100, 180, c), fullOf(100, null, c), fullOf(0, 120, c), fullOf(100, 100, null), fullOf(0, 0, c)], [200, 186.7, 240, 120, 80, 200, 200]);
   const of = (m: number) => (m === 3 ? 186.7 : 200);
   deepStrictEqual([fullShort([1, 2], of), fullShort([1, 2], of, "점"), fullShort([3], of, "점"), fullShort([1, 2, 3], of, "점"), fullShort([], of, "점")], ["200", "200점", "186.7점", "만점 200 · 186.7", "200점"]);
   deepStrictEqual([fullWord([1, 2], of), fullWord([3], of), fullWord([3, 1, 2], of), fullWord([1, 3], of, (m) => `11월 ${m}차`), fullWord([], of)],
@@ -82,6 +82,29 @@ Deno.test("환산 만점이 200 이 아닌 시험: 성적표 · 총평 · 흐름
   deepStrictEqual([say([1]), say([1], full), say([2], full), say([1, 2, 3], full)].map((x) => x.match(/점\((.*?)\)으로/)?.[1]), ["200점 만점", "200점 만점", "180점 만점", "만점 1회 200점, 2회 180점, 3회 240점"]);
   const flow = (f?: (m: number) => number) => strengths(row, st, [], undefined, undefined, undefined, undefined, f).good.map((x) => x.t);
   deepStrictEqual([flow(), flow(full), flow(() => 180)], [["모의고사 종합 1회 156.0 → 3회 186.0 (+30.0, 200점)"], [], ["모의고사 종합 1회 156.0 → 3회 186.0 (+30.0, 180점)"]], "만점이 같은 회끼리만 견줌");
+});
+
+Deno.test("수학이나 과학 하나만 있는 시험: 환산이 모의고사 종합성적과 같은 수 · 모의 몫 · 경보에 쓰는 100점 값은 전(백분율)과 같음", () => {
+  for (const [only, km, ks] of [["math", undefined, undefined], ["sci", undefined, undefined], ["math", "1.1", undefined], ["sci", undefined, "0.7"]] as const) {
+    const e = exam({ ...(km ? { math: km } : {}), ...(ks ? { sci: ks } : {}) }) as unknown as { config: Record<string, unknown>; students: { m: unknown[]; s: unknown[] }[] };
+    if (only === "math") { e.config.sci = { areas: [], items: [] }; for (const s of e.students) s.s = []; } else { e.config.math = { areas: [], items: [] }; for (const s of e.students) s.m = []; }
+    const x = mockParts(e as unknown as MockExam, ["a", "b", "c"], 0), S = examStats(keyed(x.parts), x.scores, x.conv, null), C = calc(e as unknown as MockExam);
+    const mine = ["a", "b"].map((k) => r6(S.by[k].conv)), pct = ["a", "b"].map((k) => S.by[k].pt!);
+    deepStrictEqual(mine, C.rows.slice(0, 2).map((r) => r6(r.conv)), `${only} ${km ?? ks ?? ""}: 종합성적과 같은 수`);
+    deepStrictEqual(["a", "b"].map((k) => r6(in200(S, S.by[k].conv!) / 2)), pct.map(r6), "100점 값 = 백분율");
+    const o = examOf(S, "a", name); deepStrictEqual(o && o !== "skip" && [o.full, r6(o.even! / 2)], [S.full, r6(pct[0])]);
+  }
+});
+
+Deno.test("실행 계획의 처음 글: 요일 · 과목 수 · 시험 시간을 박아 두지 않음(수업 요일이 다른 반의 학부모 종이에도 나가는 글)", () => {
+  const sub = (v: number) => ({ 1: v, 2: v }), subjects = [{ id: 1, name: "대수", category: "수학", sort: 1 }, { id: 2, name: "물리", category: "과학", sort: 2 }] as never;
+  const low = (o: Record<string, unknown>) => ({ student_id: "a", name: "가", sub: sub(80), agg: { att: null, hw: 80, test: 80, act: 80 }, note: 0, ntM: 0, ntS: 0, mockMath: 80, mockSci: 80, trend: [], ...o }) as never;
+  const st = { sub: sub(80), round: {}, note: 0, act: 80, test: 80, hw: 80, mockMath: 80, mockSci: 80 } as never;
+  const rows = [{ sub: { 1: 50, 2: 80 } }, { sub: { 1: 80, 2: 50 } }, { mockMath: 50 }, { mockSci: 50 }, { agg: { att: null, hw: 80, test: 50, act: 80 } }, { agg: { att: null, hw: 20, test: 80, act: 80 } }, { note: 3, ntM: 2, ntS: 1 }, { agg: { att: null, hw: 80, test: 80, act: 40 } }, {}];
+  const plans = rows.flatMap((o) => actionPlan(low(o), st, [], subjects, "", () => "가상", { tw: "위클리테스트" }));
+  deepStrictEqual(plans.map((p) => p.t), ["대수 보강", "물리 개념 다지기", "모의고사 수학", "모의고사 과학", "위클리테스트", "과제 성실도", "오답노트 · 이론노트 정리", "수업 발표", "지금의 흐름 유지"]);
+  const text = plans.map((p) => `${p.a} ${p.h} ${p.goal}`).join("\n");
+  deepStrictEqual(text.match(/[월화수목금토일]요일|주말|평일|저녁|[두세네]\s?과목|\d+분 시간 배분/g), null);
 });
 
 Deno.test("만점이 다른 두 회: 같은 백분율이어도 점수가 달라지므로 상승 · 하락 글 · 총평 · 목표 · 흐름 회복 계획을 내지 않음", () => {

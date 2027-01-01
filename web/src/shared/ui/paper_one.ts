@@ -11,6 +11,7 @@ export interface PaperOne {
   /** 창 머리 한 줄(무엇인지, 예: '3회 · 1반') */ label: string;
   /** 종이들(쪽마다 paperSheet) — 열 때·인쇄할 때 다시 그린다 */ pages: () => TemplateResult;
   /** A4 가로 종이면 true(창 폭 맞추기 기준 1123px) */ land?: boolean;
+  /** 내보내기 직전에 물을 것(false = 그만둠). 없으면 묻지 않는다 */ before?: (out: "인쇄" | "저장") => Promise<boolean>;
   /** PDF 파일 이름(확장자 없이). 없으면 제목 + 머리 한 줄 */ file?: string;
   /** PDF 그림에 더 넣을 모양(저장소 안 글꼴 등) */ css?: () => Promise<string>;
   /** 머리에 더 놓을 단추(예: 이미지로 저장) */ more?: () => TemplateResult;
@@ -22,8 +23,8 @@ export function openPaperOne(o: PaperOne): void {
     title: o.title,
     list: () => [{ key: "1", label: o.label }],
     load: () => html`${o.pages()}`,
-    print: () => printJob({ t: o.pages, name }),
-    pdf: async () => { await savePapers({ t: o.pages, name: o.file ?? name, css: o.css }); },
+    print: async () => { if (!o.before || await o.before("인쇄")) await printJob({ t: o.pages, name }); },
+    pdf: async () => { if (!o.before || await o.before("저장")) await savePapers({ t: o.pages, name: o.file ?? name, css: o.css }); },
     more: o.more ? () => o.more!() : undefined,
     moved: () => undefined,
     onClose: () => undefined,
