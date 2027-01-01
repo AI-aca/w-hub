@@ -122,7 +122,9 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     draw();
   }
   /** [다음 응시자]: 이 PC 의 세션을 비우고 입장 코드 화면으로 */
-  function reset(): void { tab = ""; try { store.removeItem(START_KEY); } catch { /* 무시 */ } toEntry(); }
+  function reset(): void { dropTab(); toEntry(); }
+  /** 이 탭의 열쇠도 비움: 이 PC 에서 그 응시가 끝났을 때([다음 응시자] · [그만두기]) */
+  function dropTab(): void { tab = ""; try { store.removeItem(START_KEY); } catch { /* 무시 */ } }
 
   const entryOn = {
     input: (v: string) => { if (ph.at === "entry") { ph.s.code = v.toUpperCase(); draw(); } },
@@ -251,7 +253,7 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
       if (lost(e)) s.quitTried = true;
       s.quit = true; s.err = `답을 저장하지 못해 그만둘 수 없습니다: ${errMsg(e)}`; draw(); return;
     }
-    toEntry(note);
+    dropTab(); toEntry(note);
   }
 
   const paperOn = {
