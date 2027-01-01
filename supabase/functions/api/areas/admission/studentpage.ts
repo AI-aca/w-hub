@@ -13,7 +13,7 @@ import { log } from "../../lib/audit.ts";
 import { signView } from "../../lib/storage.ts";
 import { AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { type EssayRow, essayCharMap, essayProgress, SPLIT_MARK } from "../../lib/admission_essay.ts";
-import { essayCtx, essayRows, latestOf, overallStatus, saveEssay, type SaveItem, setProfile, submitFinal } from "../../lib/admission_essaysave.ts";
+import { essayCtx, essayRows, latestOf, overallStatus, saveEssay, type SaveItem, setProfile, submitFinal, wasItems } from "../../lib/admission_essaysave.ts";
 import { BASIS_KO, basisOf, iqAnswersAt, type IqBasis, type IqKind, type IqQuestion, questionTitle, saveAnswers, setKey, splitOf } from "../../lib/admission_interview.ts";
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
 import { iqAnnotsFor } from "./iq_annots.ts";
@@ -44,8 +44,8 @@ async function saveRoom(tx: Tx, trackId: number, adding: number): Promise<void> 
 }
 /** 덮어쓰기 경고에서 선생님 이름(by_name)을 뺀다 — 학생에게는 쓴 사람 '학생/선생님'만(PR #58 검수 낮음 1, 52번 L-10) */
 const noName = <T extends { ok: boolean }>(r: T): T => {
-  const c = (r as { conflict?: { at: string; writer: string; what: string } }).conflict;
-  return (c ? { ...r, conflict: { at: c.at, writer: c.writer, what: c.what } } : r) as T;
+  const c = (r as { conflict?: { at: string; writer: string; what: string; last?: number } }).conflict;
+  return (c ? { ...r, conflict: { at: c.at, writer: c.writer, what: c.what, last: c.last } } : r) as T;
 };
 
 export default [
@@ -102,12 +102,12 @@ export default [
   }),
 
   defineStudentAction({
-    // 저장하기(원본 학생 저장): 바뀐·빈 칸 아닌 문항만. 선생님 잠금·최종 제출·끝냄이면 lib 가 거부. 다른 사람이 먼저 저장했으면 conflict → 화면이 묻고 force
+    // 저장하기(원본 학생 저장): 바뀐·빈 칸 아닌 문항만. 선생님 잠금·최종 제출·끝냄이면 lib 가 거부. 다른 사람이 먼저 저장했으면 conflict(last = 그때 마지막 줄) → 화면이 묻고 그 last 를 base 로 다시 보냄(묻는 사이 또 저장됐으면 다시 conflict). force 는 옛 화면만
     name: "stuEssaySave",
     run: async ({ tx, link, body: b }) => {
       const c = await essayCtx(tx, link.track_id, true), items = itemsIn(b.items);
       await saveRoom(tx, c.track_id, items.length);
-      return noName(await saveEssay(tx, c, { who: "학생", by: BY, items, base: Number(b.base ?? 0), force: b.force === true }));
+      return noName(await saveEssay(tx, c, { who: "학생", by: BY, items, base: Number(b.base ?? 0), force: b.force === true, was: wasItems(b.was) }));
     },
   }),
 
@@ -121,7 +121,7 @@ export default [
       let saved = 0;
       if (items.length) {
         await saveRoom(tx, c.track_id, items.length);
-        const r = noName(await saveEssay(tx, c, { who: "학생", by: BY, items, base: Number(b.base ?? 0), force: b.force === true }));
+        const r = noName(await saveEssay(tx, c, { who: "학생", by: BY, items, base: Number(b.base ?? 0), force: b.force === true, was: wasItems(b.was) }));
         if (!r.ok) return r;
         saved = r.saved;
       }
@@ -180,7 +180,7 @@ export default [
     run: async ({ tx, link, body: b }) => {
       const c = await essayCtx(tx, link.track_id, true);
       const kind = kindIq(b.kind), basis = await basisOf(tx, c, kind, b.basis, true);
-      const r = await saveAnswers(tx, c, BY, kind, basis, b.items as { title: string; answer: string }[], b.base_at);
+      const r = await saveAnswers(tx, c, BY, kind, basis, b.items as { title: string; answer: string }[], b.base_at, b.was);
       return { ...r, answers_updated_at: await iqAnswersAt(tx, c.track_id, kind, basis) };
     },
   }),

@@ -13,7 +13,7 @@ import { classHome, homeChange, homeTermOf, ownClass, putClassHome } from "../..
 import type { AreaAccess } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { scoredIn } from "../../lib/week_fill.ts";
+import { stopScored } from "../../lib/week_fill.ts";
 import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, strIn } from "../../lib/util.ts";
@@ -47,8 +47,7 @@ async function cellSave(tx: Tx, ws: string, me: Me, access: AreaAccess | null, t
       const f = body.from as Record<string, unknown>;
       if (CELL_FIELDS.some((k) => !same((before as unknown as Record<string, unknown>)[k], f[k]))) return { ok: true, conflict: true, cell: plain(before), ver: await curVer() };
     }
-    const hit = kind === "session" ? await scoredIn(tx, id, { only: classId }) : null;
-    if (hit) fail(`${before.cls} 칸에 입력된 성적이 있어 비울 수 없습니다.${hit.rev}`, 400, "has_records");
+    if (kind === "session") await stopScored(tx, id, { only: classId }, `${before.cls} 칸을 비울`, () => `${before.cls} 칸에 입력된 성적이 있어 비울 수 없습니다.`, "has_records");
     if (kind === "slot") await tx`delete from class.slot_cells where slot_id = ${id} and class_id = ${classId}`;
     else await tx`delete from class.session_cells where session_id = ${id} and class_id = ${classId}`;
     const v = await ver();

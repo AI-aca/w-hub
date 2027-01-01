@@ -66,7 +66,7 @@ test("회차 삭제: 복습 점수가 붙은 회차는 삭제되지 않고 까�
   let ask = await open(L1);
   await expect(ask).toContainText("성적(복습 테스트 포함)이 들어간 회차는 삭제되지 않습니다", long);
   await ask.getByRole("button", { name: "삭제", exact: true }).click();
-  await expect(page.getByText("성적(복습 테스트 포함)이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요. 이 회차에 복습 테스트가 들어 있습니다(가상대수 1차 2명). 주간 기록에서 그 차수의 점수와 응시 표시를 비우세요.").first()).toBeVisible(long);
+  await expect(page.getByText("성적(복습 테스트 포함)이 입력된 회차는 삭제할 수 없습니다. 성적을 먼저 비우세요. 이 회차에 복습 테스트 점수가 들어 있습니다(가상대수 1회 2명). 주간 기록의 복습 테스트에서 그 점수를 비우세요.").first()).toBeVisible(long);
   for (const w of [1707, 1280] as const) await prPhoto(page, PR, `session-delete-review-${w}`, w);
   expect(await days(request)).toEqual(["2026-03-07", "2026-03-14", "2026-03-21"]);
   await page.getByRole("dialog", { name: "회차 고치기" }).getByRole("button", { name: "취소", exact: true }).click();

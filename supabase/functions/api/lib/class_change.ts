@@ -11,6 +11,7 @@ import { classNameOf, STATUS_KO } from "./class_log.ts";
 import { SAME_AS_MATH } from "./class_sci.ts";
 import { josa } from "./josa.ts";
 import { EV } from "./class_words.ts";
+import { actPoint } from "./week_score.ts";
 import { GROUPS } from "./weekly_admit.ts";
 import { fail, numIn } from "./util.ts";
 
@@ -154,7 +155,7 @@ export const KIND_KO: Record<Kind, string> = { edit: "고침", paste: "붙여넣
 const CELL_F = { subject_id: "과목", staff_id: "선생님", note: "메모", "": "칸" };
 const PLAN_KO = Object.fromEntries([1, 2, 3].flatMap((n) => [["title", "제목"], ["academy", "학원에서 할 일"], ["home", "가정에서 할 일"], ["goal", "목표"]].map(([f, l]) => [`p${n}_${f}`, `실행 계획 ${n} ${l}`])));
 export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
-  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "수업 참여" },
+  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수`, act_g: "발표" },
   slot: { weekday: "요일", start_t: "시작", end_t: "끝", "": "시간대" },
   slot_cell: CELL_F, session_cell: CELL_F,
   session: { on_date: "날짜", start_t: "시작", end_t: "끝", kind: "구분", week_label: "주차 이름", note: "메모", important: "중요", mock: `${EV} 회차`, "": "회차" },
@@ -177,10 +178,10 @@ export function valueKo(target: string, field: string, v: unknown): string {
     if ("name" in o && "id" in o) return String(o.name ?? "") || "빈칸";
     if (target === "rules") {
       const w = (o.weights ?? {}) as Record<string, number>, cw = (o.cat_weights ?? {}) as Record<string, number>;
-      const how = [o.mock_mode === "subject" ? "모의 과목별" : "", o.act_mode === "count" ? "발표 횟수로 셈" : "", o.test_mode === "week" ? "테스트 수업마다" : "",
+      const how = [o.mock_mode === "subject" ? "모의 과목별" : "", o.act_mode === "count" ? "발표 횟수로 셈" : o.act_mode === "grade" ? "발표 0~5점으로 셈" : "", o.test_mode === "week" ? "테스트 수업마다" : "",
         o.review_n != null && Number(o.review_n) !== 2 ? `복습 ${o.review_n}차` : "",
         ...(o.points ? ([["abs", "결석 −"], ["late", "지각 −"], ["book", "교재 −"], ["beh", "태도 −"], ["act", "발표 +"]] as const).filter(([k]) => pointsOf(o.points)[k] !== RULES_DEF.points[k]).map(([k, l]) => `${l}${pointsOf(o.points)[k]}`) : [])].filter(Boolean);
-      return `${Object.entries(w).map(([k, x]) => `${k === "act" && o.act_mode === "grade" ? "수업 참여" : RULE_KO[k] ?? k} ${x}`).join(" · ")} / 수학 ${cw["수학"] ?? 60} : 과학 ${cw["과학"] ?? 40}${how.length ? ` / ${how.join(" · ")}` : ""}`;
+      return `${Object.entries(w).map(([k, x]) => `${RULE_KO[k] ?? k} ${x}`).join(" · ")} / 수학 ${cw["수학"] ?? 60} : 과학 ${cw["과학"] ?? 40}${how.length ? ` / ${how.join(" · ")}` : ""}`;
     }
     const parts = [o.subject, o.staff].map((x) => (x && typeof x === "object" ? String((x as Record<string, unknown>).name ?? "") : "")).filter(Boolean);
     if ("note" in o && o.note) parts.push(String(o.note));
@@ -196,6 +197,7 @@ export function valueKo(target: string, field: string, v: unknown): string {
     if (field === "mock") return v ? `${EV} 회차` : "아님";
     return v ? "예" : "아니오";
   }
+  if (target === "record" && field === "act_g") return String(actPoint(v, null) ?? v); // 발표 칸에 전에 넣은 A · B · C — 화면의 칸과 같은 숫자로
   if (target === "roster" && field === "status") return STATUS_KO[String(v)] ?? String(v);
   if (target === "session" && field === "kind") return v === "holiday" ? "휴강" : "수업";
   if (target === "slot" && field === "weekday") return WD[Number(v)] ?? String(v);

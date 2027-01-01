@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { failAction, sent, shot, shotNames } from "./save_walk_kit";
 import { API } from "./urls";
 
@@ -64,11 +65,16 @@ test("저장이 끊김: 저장됐는지 모른다는 실패 띠 하나 — 창 �
   await d.getByLabel("이름").fill("가상 끊긴 과정");
   const f = await failAction(page, "classSetup", "cut");
   await d.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(page.locator("#net .net-band")).toContainText("저장됐는지 알 수 없습니다", { timeout: 15_000 });
+  const band = page.locator("#net .net-band");
+  await expect(band).toContainText("저장됐는지 알 수 없습니다", { timeout: 15_000 });
+  await expect(band, "잃을 글이 있으면 다시 불러오라고 하지 않음").toContainText("쓴 글은 이 화면에 남아 있습니다. 같은 화면의 저장을 다시 눌러 주세요.");
+  await expect(band).not.toContainText("저장됐는지 확인하려면");
+  await expect(band.getByRole("button", { name: "다시 불러오기" })).toBeVisible();
   f.off();
   await expect(row(page)).toBeHidden();
   await expect(toasts(page)).toHaveCount(0);
   await expect(d.getByLabel("이름")).toHaveValue("가상 끊긴 과정");
+  await prPhoto(page, 0, "band-kept"); await prPhoto(page, 0, "band-kept-1280", 1280);
   await shot(page, "창_저장_끊김");
 });
 

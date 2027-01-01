@@ -20,6 +20,7 @@ import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { type Cell, classes, className, dlabel, loadTerm, noneHere, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD, badTimes } from "./state";
 import { saveCell } from "./tt_cell";
+import { marksHeld } from "./tt_marks";
 import { rowBase } from "./rowbase";
 import { clearOk, delWhat, moveOk, noneWhy } from "./own_ask";
 import { classCond, condRow, setupGo, termGo } from "./cond";
@@ -99,7 +100,7 @@ function editCell(app: App, title: string, cur: Cell | undefined, classId: numbe
  *  그때는 창을 닫고 새로 받은 표를 보이며 까닭을 알린다 — 창은 옛 줄을 보이고 있어 남겨 두면 못 본 채 다시 누르게 됨 */
 async function delRow(app: App, action: "slotDelete" | "sessionDelete", id: number, ver: number | undefined, run: (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean | undefined>, close: () => void): Promise<void> {
   const stale = (e: unknown): boolean => {
-    if (!isCode(e, "conflict")) return false;
+    if (!isCode(e, "conflict")) return marksHeld(app, e, { session_id: id }); // 전에 둔 미응시 · 빼기 표시가 막음
     close(); toast(errMsg(e), "bad"); // 곧바로(표를 새로 받기 전에) 알린다 — 늦으면 맨 위 실패 띠(net.ts 0.3초)가 같은 글을 또 알림
     return true;
   };
@@ -129,7 +130,7 @@ function editSlot(app: App, s: Slot | null): void {
       const r = base.row() ?? s, at = (x: { weekday: number; start_t: string; end_t: string }) => `${WD[x.weekday]}요일 ${x.start_t}~${x.end_t}`;
       if (r && !await moveOk(app, at(r), at(f), r.cells)) return;
       const b = { id: s?.id, ver: base.row()?.ver, ...f, ...(s ? {} : { cells: [] }) }; // 고칠 때 반 칸은 안 보냄(서버가 그대로 둠 — 칸은 따로 저장)
-      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? b : { ...b, ...keys.of(b) }, "저장했습니다.", sent, told(redraw, b)))) { keys.done(b); close(); }
+      if (await sv.run(redraw, (sent) => call(app, "slotSave", s ? { ...b, ...base.was() } : { ...b, ...keys.of(b) }, "저장했습니다.", sent, told(redraw, b)))) { keys.done(b); close(); }
       else { base.settle(b.ver); redraw(); }
     }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy });
 }
@@ -243,7 +244,7 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
   </div></div><div class="df">
     ${s ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} ${delWhat(app, (base.row() ?? s).cells)}${s.mock ? ` ${EV} 회차라 이 회차의 회차별 만점도 함께 삭제됩니다.` : ""} 성적(복습 테스트 포함)이 들어간 회차는 삭제되지 않습니다. 삭제한 줄은 [바뀐 내역]에 남습니다.`, "삭제")) await delRow(app, "sessionDelete", s.id, base.row()?.ver, (fn) => sv.run(redraw, fn), close); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => { if (L.stop()) return; const r = base.row() ?? s; if (r && !await moveOk(app, whenOf(r), whenOf(f), r.cells)) return; const v = base.row()?.ver; if (await saveSession(app, s, f, keys, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
+    <button class="btn pri" ?disabled=${sv.busy || bad()} @click=${async () => { if (L.stop()) return; const r = base.row() ?? s; if (r && !await moveOk(app, whenOf(r), whenOf(f), r.cells)) return; const v = base.row()?.ver; if (await saveSession(app, s, { ...f, ...base.was() }, keys, (fn) => sv.run(redraw, fn), base.row(), (e) => { const h = base.hit(e); if (h) redraw(); return h; })) close(); else { base.settle(v); redraw(); } }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }
 
 /** 회차 저장. 주차 이름을 바꿨고 같은 주차의 다른 회차가 있으면 같이 바꿀지 묻는다(평가는 주차 이름으로 한 주를 묶음 — 한 줄만 바뀌면 같은 주가 둘로 갈라짐). */

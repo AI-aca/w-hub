@@ -1,16 +1,17 @@
 // 실전특강 복습 테스트(D2) 읽기·저장 (성적·주말반 권한). 화면 짜임 '실전특강' 1절(주간 기록)·8-2·부록 A2.
-// 표 class.review_scores(0038): 학기 × 과목 × 학생 × 차수(1..rules.review_n). 응시·미응시·빼기('빼기' = 그 차수를 평균에서 뺌 — 기록표 '2차만 반영').
+// 표 class.review_scores(0038): 학기 × 과목 × 학생 × 차수(1..rules.review_n). 응시 · 미응시 · 빼기. 화면은 점수 칸 하나(원장님 답 12-31): 적은 점수만 셈하고 비우면 안 본 것. 전에 빼기 · 미응시로 둔 점수는 '평균에서 뺌'으로 보이고, 점수를 실제로 바꿀 때만 응시가 되어 평균에 든다(총괄 01-01 — 같은 값을 다시 저장하거나 붙여넣는 것으로는 풀리지 않음).
 // 계산(복습 = 응시한 차수 평균, 없으면 0)은 lib/weekly_eval.ts, 읽기는 dashboard.ts termPre 가 이 표를 그대로 읽는다.
 // 반 = 본 날(수업 칸이 있으면 그 수업 날, 없으면 오늘)의 반(반 이력). 같이 쓰기: 학생·과목·차수마다 잠금(빈 칸도 from 검사를 차례로).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { termOf, ymdDate } from "../../lib/scope.ts";
+import { termOf, ymdRead } from "../../lib/scope.ts";
 import { mustTeach } from "../../lib/class_change.ts";
 import { fail, numIn, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
 import { holdEnroll } from "../../lib/class_follow.ts";
 import { classFor, membersOf, pausedOn } from "../../lib/class_on.ts";
 import { sciSubjects } from "../../lib/class_sci.ts";
+import { markedIn } from "../../lib/week_fill.ts";
 
 const MAX_PASTE = 400;
 /** 복습 테스트 응시 표시(옛 lib/exam_input.ts 에 있던 것 — 실전특강 시험 점수 입력을 없애며 여기로) */
@@ -53,7 +54,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       const S = await subjectAndN(tx, t, body.subject_id);
       const cls = numOpt(body.class_id, "반");
-      const day = body.on_date ? ymdDate(body.on_date) : todayKST();
+      const day = body.on_date ? ymdRead(body.on_date) : todayKST();
       const mem = await membersOf(tx, t.course_id), sci = (await sciSubjects(tx, t.course_id)).has(S.sub); // 과학 과목은 과학 반(0060)
       const marks = await tx`select v.student_id::text as student_id, v.no::int as no, v.score::float as score, v.state, v.class_id::int as class_id,
                                     v.session_id::int as session_id, v.ver::int as ver
@@ -92,7 +93,7 @@ export default [
       const S = await subjectAndN(tx, t, body.subject_id);
       const sid = uuidIn(body.student_id, "학생");
       const no = numIn(body.no, "차수");
-      if (!Number.isInteger(no) || no < 1 || no > S.n) fail(`복습 차수는 1~${S.n} 입니다(평가 설정에서 바꿈).`);
+      if (!Number.isInteger(no) || no < 1 || no > S.n) fail(`복습 테스트는 1~${S.n}회입니다(평가 설정에서 바꿈).`);
       const hasScore = "score" in body, hasState = "state" in body;
       if (!hasScore && !hasState) fail("바꿀 값이 없습니다.");
       const score = hasScore ? reviewScore(body.score) : undefined;
@@ -105,12 +106,13 @@ export default [
       const [had] = await tx`select score::float as score, state, ver::int as ver from class.review_scores
                              where term_id = ${t.id} and subject_id = ${S.sub} and student_id = ${sid} and no = ${no} for update`;
       const cur = { score: had ? (had.score as number | null) : null, state: had ? (had.state as string) : "응시" };
-      const next = { score: score !== undefined ? score : cur.score, state: state ?? (score != null && cur.state === "미응시" ? "응시" : cur.state) };
+      const next = { score: score !== undefined ? score : cur.score, state: state ?? (score != null && score !== cur.score ? "응시" : cur.state) };
       if ("from" in body) {
         const f = (body.from ?? {}) as Record<string, unknown>;
         if (had && cur.score === next.score && cur.state === next.state) return { ok: true, ...cur, ver: had.ver };
-        const fs = reviewScore(f.score), fst = f.state == null || f.state === "" ? "응시" : String(f.state);
-        if (fs !== cur.score || fst !== cur.state) return { ok: true, conflict: true, ...cur, ver: had?.ver ?? 0 };
+        // 보던 값 = 화면에 보이는 점수. 응시 표시를 같이 보내는 옛 화면이면 그것도 견준다
+        const fs = reviewScore(f.score), fst = f.state == null || f.state === "" ? null : String(f.state);
+        if (fs !== cur.score || (fst != null && fst !== cur.state)) return { ok: true, conflict: true, state: cur.state, score: cur.score, ver: had?.ver ?? 0 };
       }
       const cls = classFor(m, ses.date, (await sciSubjects(tx, t.course_id)).has(S.sub));
       const [r] = await tx`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, session_id, updated_by)
@@ -125,7 +127,7 @@ export default [
   }),
 
   /** 복습 테스트 붙여넣기(입력 권한): { term_id, subject_id, no, session_id?, rows: [{ student_id, score }] } — 한 차수 한 열.
-   *  전부 검사한 뒤 쓴다(하나라도 틀리면 하나도 안 씀). 빈 값은 그 칸을 비운다. 미응시였던 칸에 점수가 오면 응시로.
+   *  전부 검사한 뒤 쓴다(하나라도 틀리면 하나도 안 씀). 빈 값은 그 칸을 비운다. 평균에서 뺀 칸에 다른 점수가 오면 응시로(같은 점수면 뺀 채로).
    *  줄에 from = { score, state }(보던 값)이 있으면 reviewSave 와 같은 규칙으로 그사이 바뀐 칸만 빼고 저장 → { rows(넣은 줄 수), blocked: [{ student_id, score, state }] }. 없으면 전처럼 */
   defineAction({
     name: "reviewPaste", who: { area: "scores_weekly", need: "editor" },
@@ -134,7 +136,7 @@ export default [
       await mustTeach(tx, ws, me, access, t.id);
       const S = await subjectAndN(tx, t, body.subject_id);
       const no = numIn(body.no, "차수");
-      if (!Number.isInteger(no) || no < 1 || no > S.n) fail(`복습 차수는 1~${S.n} 입니다(평가 설정에서 바꿈).`);
+      if (!Number.isInteger(no) || no < 1 || no > S.n) fail(`복습 테스트는 1~${S.n}회입니다(평가 설정에서 바꿈).`);
       const raw = Array.isArray(body.rows) ? body.rows as Record<string, unknown>[] : [];
       if (!raw.length) fail("붙여넣을 줄이 없습니다.");
       if (raw.length > MAX_PASTE) fail(`한 번에 ${MAX_PASTE}줄까지 붙여넣을 수 있습니다.`);
@@ -150,7 +152,7 @@ export default [
         let v: number | null;
         try { v = reviewScore(x?.score); } catch (e) { fail(`${i + 1}번째 줄: ${(e as Error).message}`); }
         const from = "from" in x ? (x.from ?? {}) as Record<string, unknown> : null;
-        return { sid, v: v!, cls: classFor(m, ses.date, sci), from: from && { score: reviewScore(from.score), state: from.state == null || from.state === "" ? "응시" : String(from.state) } };
+        return { sid, v: v!, cls: classFor(m, ses.date, sci), from: from && { score: reviewScore(from.score), state: from.state == null || from.state === "" ? null : String(from.state) } };
       });
       // 같은 차수 열을 통째로 쓰므로 학생 차례(번호 차례)로 잠가 붙여넣기 둘이 엇갈려도 교착 없이 차례로
       for (const r of [...rows].sort((a, b) => a.sid.localeCompare(b.sid))) await tx`select pg_advisory_xact_lock(hashtext(${`review|${t.id}|${S.sub}|${r.sid}|${no}`}))`;
@@ -160,20 +162,39 @@ export default [
       for (const r of rows) {
         const had = cur.get(r.sid), now = had ?? { score: null, state: "응시" };
         if (!r.from) { put.push(r); continue; }
-        if (had && now.score === r.v && !(r.v != null && now.state === "미응시")) continue; // 이미 그 값
-        if (r.from.score !== now.score || r.from.state !== now.state) blocked.push({ student_id: r.sid, ...now });
+        if (had && now.score === r.v) continue; // 이미 그 값
+        if (r.from.score !== now.score || (r.from.state != null && r.from.state !== now.state)) blocked.push({ student_id: r.sid, state: now.state, score: now.score });
         else put.push(r);
       }
       for (const r of put) {
         await tx`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, session_id, updated_by)
                  values (${t.id}, ${S.sub}, ${r.sid}, ${no}, ${r.v}, '응시', ${r.cls}, ${ses.id}, ${me.email})
                  on conflict (term_id, subject_id, student_id, no) do update set score = excluded.score,
-                   state = case when excluded.score is not null and class.review_scores.state = '미응시' then '응시' else class.review_scores.state end,
+                   state = case when excluded.score is not null and excluded.score is distinct from class.review_scores.score then '응시' else class.review_scores.state end,
                    class_id = coalesce(excluded.class_id, class.review_scores.class_id), session_id = coalesce(excluded.session_id, class.review_scores.session_id),
                    ver = class.review_scores.ver + 1, updated_at = now(), updated_by = excluded.updated_by`;
       }
       await log(tx, me.email, "복습 테스트 붙여넣기", { term: t.id, subject: S.sub, no, rows: put.length, ...(blocked.length ? { blocked: blocked.length } : {}) }, ws, "scores_weekly");
       return { ok: true, rows: put.length, ...(rows.some((r) => r.from) ? { blocked } : {}) };
+    },
+  }),
+
+  /** 전에 '미응시' · '빼기'로 둔 복습 칸 비우기(입력 권한): { term_id, session_id, class_id?, told }. 이 회차(반을 보내면 그 반)의 옛 표시와 그 칸에 남은 점수만 지운다 — 응시한 점수는 그대로.
+   *  told = 화면이 보여 준 알림 글(400 old_marks). 그사이 칸이 달라졌으면 지우지 않고 409 old_marks 로 새 글을 준다. 비운 값은 관리 기록에 남긴다 */
+  defineAction({
+    name: "reviewUnmark", who: { area: "scores_weekly", need: "editor" },
+    run: async ({ tx, ws, body, me, access }) => {
+      const t = await termOf(tx, ws, body.term_id), id = numIn(body.session_id, "회차"), cls = numOpt(body.class_id, "반");
+      await mustTeach(tx, ws, me, access, t.id);
+      const [s] = await tx`select 1 from class.sessions where id = ${id} and term_id = ${t.id} for update`;
+      if (!s) fail("없는 회차입니다.", 404, "not_found");
+      const old = await markedIn(tx, id, cls == null ? {} : { only: cls });
+      if (!old) return { ok: true, kids: 0, scores: 0 };
+      if (!String(body.told ?? "").includes(old.who)) fail(`그사이 칸이 달라져 비우지 않았습니다. ${old.who}.`, 409, "old_marks");
+      await tx`update class.review_scores set score = null, state = '응시', ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+               where session_id = ${id} and state <> '응시' ${cls == null ? tx`` : tx`and class_id = ${cls}`}`; // 회차 줄을 잠가 그사이 새 칸이 들지 않는다
+      await log(tx, me.email, "복습 테스트 옛 표시 비우기", { term: t.id, session: id, was: old.rows.map(({ name: _n, ...x }) => x) }, ws, "scores_weekly");
+      return { ok: true, kids: old.kids, scores: old.scores };
     },
   }),
 ];

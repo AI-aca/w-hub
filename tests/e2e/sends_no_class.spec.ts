@@ -114,6 +114,8 @@ test("133 리포트 뒤 반을 옮긴 학생도 그 리포트의 발송 기록�
   await open(page, sends());
   await expect(row(page)).toBeVisible();
   const before = await rows.locator("td:first-child").allInnerTexts();
+  const heads = async () => (await main.locator("table.t.wide thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim());
+  expect(await heads(), "옮긴 학생이 없으면 칸도 없음").not.toContain("지금 반");
   await same("옮기기 전");
   await q("sendSave", { term_id: S.term, student_id: (await one("가상학생12")).student_id, kind: "report", k: 1, field: "sent_on", value: "2026-12-21", from: "" });
   // 가1반 학생 하나는 가2반으로, 가2반 학생 하나는 가1반으로(오늘 — 리포트 기간이 끝난 뒤)
@@ -129,8 +131,12 @@ test("133 리포트 뒤 반을 옮긴 학생도 그 리포트의 발송 기록�
     await expect.soft(rows.filter({ hasText: "가상학생21" }), "뒤에 온 학생은 넣지 않음").toHaveCount(0, { timeout: 3_000 });
     if (process.env.BEFORE) return;
     expect(await rows.locator("td:first-child").allInnerTexts(), "옮기기 전과 같은 학생").toEqual(before);
-    await expect(got.locator("[data-now-class]")).toHaveText("(지금은 가2반)");
-    await expect(main.locator("[data-now-class]"), "옮기지 않은 학생에게는 없음").toHaveCount(1);
+    // 그때 반과 지금 반은 칸이 따로(한 칸에 두 가지를 넣지 않음)
+    const at = (await heads()).indexOf("반");
+    expect((await heads())[at + 1]).toBe("지금 반");
+    await expect(got.locator("td").nth(at)).toHaveText("가1반"); await expect(got.locator("td").nth(at + 1)).toHaveText("가2반");
+    await expect(row(page).locator("td").nth(at + 1), "옮기지 않은 학생은 같은 반").toHaveText("가1반");
+    await expect(main.locator("[data-now-class]"), "옮긴 학생 한 명").toHaveCount(1);
     await expect(page.getByLabel("가상학생12 보낸 날", { exact: true })).toHaveValue("2026-12-21");
     await expect(got.locator("textarea"), "안내 문구는 리포트를 낸 반").toHaveValue(/가1반/);
     // 옮긴 학생 줄에서도 저장됨 · 새로 고쳐도 그대로

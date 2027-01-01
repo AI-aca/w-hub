@@ -10,6 +10,7 @@
 //   D 출결 = MAX(0,100-5*B결석-2*C지각) · F 교재 = MAX(0,100-5*E미지참) · H 태도 = MAX(0,100-3*G저해) — G = 지적 횟수 합(총괄 결정 12-20, 옛 D3 '한 주 한 과목 1회'를 바꿈)
 //   R 과제 = (A×5+B×3+C×1)/COUNTA(과제1~9) → S = R×20, 하나도 없으면 0 · AC 적극성 = (A×5+B×3+C×1)/COUNTA(적극성1~9) → AD = AC×20, 없으면 0
 //   AG 복습 = IFERROR(AVERAGE(복습1:복습2),0) · '2차만 반영' 학생은 AG = 복습2(빈칸이면 0)
+//     (본 복습이 하나도 없으면 W-HUB 는 0 이 아니라 그 몫을 뺌 — 기록표와 일부러 다름, 아래 sheetSubject)
 //   AJ 모의 = 회마다 (수학/100×120 + 과학합/120×80), 안 본 과목은 0점(원장님 결정 12-29 — 기록표는 과학 빈칸 = 0, 수학이 빈 회는 뺐음: 수학 빈칸만 기록표와 일부러 다름), 다 빈 회는 빼고 → (1회+2회)/2/본 회 수, 하나도 없으면 0 — 세 과목 시트 같은 값
 //   AK 과목종합 = D*0.05+F*0.05+H*0.1+S*0.15+AD*0.05+AG*0.25+AJ*0.35
 //   종합 시트 최종 = AVERAGE(대수 AK, 기하 AK, 조합 AK) · 반내석차·통합석차 = RANK(내림차순, 같은 값 같은 석차)
@@ -46,7 +47,10 @@ function sheetSubject(x: Stu["sub"][number], AJ: number): number {
     return IFERROR(() => { const n = filled.length; if (!n) throw new Error("#DIV/0!"); return (cnt("A") * pts.A + cnt("B") * pts.B + cnt("C") * pts.C) / n; }, 0);
   };
   const S = grade(x.hw, { A: 5, B: 3, C: 1 }) * 20, AD = grade(x.act, { A: 5, B: 3, C: 1 }) * 20;
-  const AG = x.only2 ? (x.rv2 ?? 0) : IFERROR(() => AVERAGE([x.rv1, x.rv2]), 0);
+  // 일부러 다름(원장님 말씀 12-31, 총괄 결정 01-01): 기록표는 본 복습이 하나도 없으면 AG = 0. W-HUB 는 0점이 아니라 안 본 것 — 복습 25% 를 뺀 나머지 75% 를 100점으로
+  const seen = (x.only2 ? [x.rv2] : [x.rv1, x.rv2]).some((v) => v != null);
+  if (!seen) return (D * 0.05 + F * 0.05 + H * 0.1 + S * 0.15 + AD * 0.05 + AJ * 0.35) * 100 / 75;
+  const AG = x.only2 ? x.rv2! : AVERAGE([x.rv1, x.rv2]);
   return D * 0.05 + F * 0.05 + H * 0.1 + S * 0.15 + AD * 0.05 + AG * 0.25 + AJ * 0.35;
 }
 /** 한 회 환산: 한 과목도 안 봤으면 null, 안 본 과목은 0점 */

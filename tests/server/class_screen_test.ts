@@ -350,7 +350,7 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   // 틀린 칸 알림의 이름 = 화면 칸 이름(셈 방식에 따라)
   const why = async (k: "act" | "test", act_mode: string, test_mode: string) => (await W("adm", "rulesSave", { ...body, weights: { ...body.weights, [k]: -1 }, act_mode, test_mode })).json.error;
   eq([await why("act", "grade", "review"), await why("test", "grade", "review"), await why("act", "count", "week"), await why("test", "count", "week")],
-    ["수업 참여 점수", "복습 테스트", "발표 점수", "위클리테스트"].map((n) => `항목 가중치 ${n} 칸은 0~100 사이 수로 넣어 주세요.`));
+    ["발표 점수", "테스트", "발표 점수", "위클리테스트"].map((n) => `항목 가중치 ${n} 칸은 0~100 사이 수로 넣어 주세요.`));
   ok200(await W("adm", "rulesSave", { ...body, weights: { ...body.weights, test: 25, mock: 45 }, mock_mode: "avg", act_mode: "grade", test_mode: "review", review_n: r0.review_n }));
 }});
 
@@ -1265,7 +1265,7 @@ Deno.test({ name: "회차 삭제(총괄 결정 12-31): 값을 모두 비운 기�
   const a = await make("2025-04-05");
   for (const [f, v, none] of [["att", "출석", null], ["book", true, false], ["act_g", "A", null], ["test", 0, null]] as [string, unknown, unknown][]) {
     await put(a, f, v);
-    const no = await del(a); eq([code(no), String(no.json.error).includes("복습 테스트가 들어")], [[400, "bad_request"], false], `${f} 값이 있음 · 복습 말은 없음`);
+    const no = await del(a); eq([code(no), String(no.json.error).includes("복습 테스트 점수가 들어")], [[400, "bad_request"], false], `${f} 값이 있음 · 복습 말은 없음`);
     eq((await W("owner", "sessionCellSave", { term_id: I.term, session_id: a, class_id: I.A, remove: true })).status, 400, `${f} 값이 있는 칸 비우기`);
     await put(a, f, none);
   }
@@ -1277,9 +1277,9 @@ Deno.test({ name: "회차 삭제(총괄 결정 12-31): 값을 모두 비운 기�
   // 복습 점수가 붙은 회차: 막음(점수가 본 날을 잃지 않게). 값을 비우면(응시만 남은 빈 줄) 삭제됨
   const b = await make("2025-04-12"), rv = async (more: J) => ok200(await W("owner", "reviewSave", { term_id: I.term, subject_id: I.alg, student_id: I.가상가, no: 1, session_id: b, ...more }));
   await rv({ score: 88 }); const no = await del(b); eq(code(no), [400, "bad_request"], "복습 점수가 있음");
-  const alg = (await sql`select name from class.subjects where id = ${I.alg}`)[0].name; ok(String(no.json.error).includes(`복습 테스트가 들어 있습니다(${alg} 1차 1명)`), no.json.error);
-  const c = await W("owner", "sessionCellSave", { term_id: I.term, session_id: b, class_id: I.A, remove: true }); eq([code(c), String(c.json.error).includes(`${alg} 1차 1명`)], [[400, "has_records"], true], c.json.error);
-  await rv({ score: null, state: "미응시" }); eq(code(await del(b)), [400, "bad_request"], "미응시 표시가 있음");
+  const alg = (await sql`select name from class.subjects where id = ${I.alg}`)[0].name; ok(String(no.json.error).includes(`복습 테스트 점수가 들어 있습니다(${alg} 1회 1명)`), no.json.error);
+  const c = await W("owner", "sessionCellSave", { term_id: I.term, session_id: b, class_id: I.A, remove: true }); eq([code(c), String(c.json.error).includes(`${alg} 1회 1명`)], [[400, "has_records"], true], c.json.error);
+  await rv({ score: null, state: "미응시" }); eq(code(await del(b)), [400, "old_marks"], "미응시 표시가 있음");
   await rv({ state: "응시" }); ok200(await del(b)); eq(await sess(b), undefined);
   await sql`delete from class.review_scores where term_id = ${I.term}`;
 }});

@@ -5,7 +5,7 @@
 //   - 학생 답 첨삭(색·메모, 6-14)은 iq_annots.ts(달기·고치기·지우기 = 입력 이상). 보기는 admIqGet 의 annotations.
 import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, numOpt, str } from "../../lib/util.ts";
 import { AREA, centerIds, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
 import { blockUndecided } from "../../lib/admission_essaysave.ts";
 import { aiReady, missingPrompts, promptsOf } from "../../lib/admission_ai.ts";
@@ -123,12 +123,13 @@ export default [
   defineAction({
     // 전체 초기화(원본 '○○ 예상질문 전체 초기화', 관리자만): 그 종류 질문 + 그 질문들에 쓴 학생 답을 지움. 화면이 지울 개수를 보여 주고 확인한 뒤에만 부른다
     //   학생 답이 있는 묶음은 원장만(owner — 다시 만들기와 같은 규칙, lib resetIq)
+    //   answers = 확인 창이 말한 학생 답 수(보낸 때만 견줌). 지금 답이 더 많으면 409 answers_grew(지우지 않음)
     name: "admIqReset", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id, true);
       await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 진단만)은 쓰기·AI 막음
       const kind = kindOf(b.kind);
-      return { ok: true, deleted: await resetIq(tx, c, me.email, kind, await basisOf(tx, c, kind, b.basis, true), access!.role === "owner") };
+      return { ok: true, deleted: await resetIq(tx, c, me.email, kind, await basisOf(tx, c, kind, b.basis, true), access!.role === "owner", numOpt(b.answers, "학생 답 수", 0)) };
     },
   }),
   ...annots,
