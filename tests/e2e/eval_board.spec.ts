@@ -53,11 +53,15 @@ async function table(page: Page): Promise<[string, Record<string, string>][]> {
 async function fits(page: Page, name: string): Promise<void> {
   const over = () => ev(page).evaluate((t) => Math.max(0, t.scrollWidth - t.parentElement!.clientWidth - 1));
   const tall = () => ev(page).locator("tbody td.l b").evaluateAll((L) => L.filter((e) => e.getBoundingClientRect().height > 30).map((e) => e.textContent));
+  // 폭을 바꾸면 그 폭으로 맞춤이 끝날 때까지 기다린다 — 1707 을 거치자마자 1280 으로 줄이면 상자 폭이 그대로라 다시 맞추지 않아 앞 글꼴로 맞춘 표를 잰다
+  const done = (w: number) => expect.poll(() => ev(page).evaluate((t) => { const b = t.parentElement!; return innerWidth + " " + (b.dataset.fitW === String(b.clientWidth)); }), `${name} ${w}: 표 맞춤 끝`).toBe(`${w} true`);
   for (const gap of ["", ".09em"]) {
     const at = `${name} 1280${gap && " · 넓은 글꼴"}`;
     await page.setViewportSize({ width: 1707, height: 897 });
+    await done(1707);
     await ev(page).evaluate((t, x) => { t.style.letterSpacing = x; }, gap);
     await page.setViewportSize({ width: 1280, height: 800 });
+    await done(1280);
     await expect.poll(over, `${at}: 넘친 px`).toBe(0);
     await expect.poll(tall, `${at}: 꺾인 이름`).toEqual([]);
     if (gap) await page.screenshot({ path: `test-results/shots/eval_board/${name}_1280_넓은글꼴.png` });
