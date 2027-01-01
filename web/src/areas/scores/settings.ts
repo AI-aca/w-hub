@@ -11,6 +11,7 @@ import { FULL } from "../../shared/core/mock_full";
 import { noneText, tell } from "../../shared/core/mock_tell";
 import { dayOut } from "../../shared/core/mock_year";
 import { go, href, onlyHere } from "../../shared/core/route";
+import { mySaves } from "../../shared/ui/cell_queue";
 import { gridMove } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
@@ -19,7 +20,7 @@ import { type App, can } from "../../shell/app";
 import { badNum } from "../../shared/ui/numguard";
 import { addItems, carryCut, carryCutLeave, commitCutoff, cur, delCutoff, delItem, heldInv, type Kind, moveRow, type NewCut, pasteSetup, saveSetup, SD, SET_DEL, SK, sKey, SSAVING } from "./setup_save";
 import { labelOfCell, txt } from "./setup_value";
-import { loadList, M, type Sheet, type Subj, SUBJ_KO } from "./state";
+import { busy, loadList, M, type Sheet, type Subj, SUBJ_KO } from "./state";
 import { yearText } from "./year_text";
 
 /** 아직 서버에 없는 커트라인 새 줄(이름을 넣으면 만든다) */
@@ -123,6 +124,9 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
     <p class="note" style="margin-top:12px">다음 할 일: 문항·배점을 다 넣었으면 <a href=${href(app.ws, "mock", String(e.id), "input")}>성적 입력</a>에서 [+ 학생 넣기]로 응시 학생을 넣고 점수를 넣습니다.</p>
     <!-- [시험 삭제]는 내신 문항 입력과 같은 자리 — 본문 맨 아래 오른쪽(항목 117 총괄 판정 msg_d25bb3d6a1a7). 삭제는 관리 권한만(서버 mockDelete · 시험 목록과 같게) -->
     ${!can(app, "scores_mock", "admin") ? nothing : html`<div class="mk-danger"><button class="btn bad" ?disabled=${SET_DEL.busy} @click=${async () => {
+      if (SET_DEL.busy) return;
+      await mySaves(() => (busy() ? 1 : 0)); // 방금 고친 칸이 저장된 뒤의 판으로 묻는다(앞 판을 보내면 내가 고친 것을 '다른 분이 고쳐 삭제하지 않았습니다'라고 말한다)
+      const e = M.id === s.exam.id && M.sheet ? M.sheet.exam : s.exam;
       if (SET_DEL.busy || !(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험을 목록에서 삭제합니다. 모든 화면에서 사라지고 실전특강 연결도 풀립니다. 응시자·점수 기록은 남지만, 화면에서 되살리는 기능은 없습니다. 삭제할까요?`, "삭제"))) return;
       const here = onlyHere();
       await SET_DEL.run(() => app.redraw(), async () => {

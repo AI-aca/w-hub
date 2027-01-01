@@ -180,3 +180,14 @@ test("성적 추이: 10초 확인의 답이 학년도를 바꾼 뒤에 와도 �
   const asked: number[] = []; p.on("request", (r) => { const b = r.url() === API ? r.postDataJSON() as J | null : null; if (b?.action === "mockTrend") asked.push(Number(b.school_year)); });
   h.open(); await h.done; await p.waitForTimeout(1000); expect.soft(asked, "앞 학년도를 다시 부르지 않음").toEqual([]); await expect(y).toHaveValue("2045"); await expect(p.getByRole("button", { name: /다시 불러오기/ })).toHaveCount(0);
 });
+
+for (const at of ["모의고사 설정", "시험 목록"] as const) {
+  test(`시험 이름을 고친 답이 오기 전에 ${at}의 [삭제]를 눌러도, 내가 고친 것을 다른 분 것으로 알리지 않고 삭제됨`, async ({ page: p, request: rq }) => {
+    await openAs(p, ME, `/#/weiz/mock/${S.e}/settings`, 60_000); const t = p.getByLabel("시험 이름", { exact: true }); await expect(t).toHaveValue("가상 걷기 하나", LOAD); const h = await late(p, "mockExamCell");
+    await t.fill("가상 걷기 고침"); await p.keyboard.press("Tab"); await h.got; setTimeout(h.open, 2500);
+    if (at === "시험 목록") { await p.getByRole("link", { name: "시험 목록", exact: true }).click(); await p.getByRole("row", { name: /1차/ }).getByRole("button", { name: "삭제" }).click(); } else await p.getByRole("button", { name: "시험 삭제" }).click();
+    const d = p.locator("dialog[open]"); await expect(d).toContainText("삭제할까요", LOAD); await h.done; await d.getByRole("button", { name: "삭제", exact: true }).click();
+    await expect(p.getByText(/삭제했습니다/).first()).toBeVisible(LOAD); await expect.soft(p.getByText(/다른 분/)).toHaveCount(0);
+    expect(((await call(rq, "mockList")).rows as J[]).map((x) => x.id)).not.toContain(S.e);
+  });
+}
