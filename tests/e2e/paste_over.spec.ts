@@ -20,7 +20,7 @@ test.beforeAll(async () => {
   S.id = (await S.call("mockCreate", { school_year: 2026, round: 1, title: "가상 붙여넣기 모의" })).id;
   const g = await S.call("mockGet", { id: S.id }), area = S.area = g.exam.areas.math[0];
   await S.call("mockConfigSave", { id: S.id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2026, round: 1, title: g.exam.title, date: "2026-11-07", conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: true,
-    cutoffs: [{ name: "가상하나고", math: 30, sci: 20 }, { name: "가상두리고", math: 28, sci: 18 }], items: { math: [1, 2].map((n) => ({ no: String(n), area, max: 10 })), sci: [] } });
+    cutoffs: [{ name: "가상하나고", math: 14, sci: 20 }, { name: "가상두리고", math: 12, sci: 18 }], items: { math: [1, 2].map((n) => ({ no: String(n), area, max: 10 })), sci: [] } });
 });
 
 test("문항 · 커트라인 붙여넣기: 표 오른쪽 밖으로 넘친 칸을 보이고 묻고, 취소면 그대로 · 넘치지 않으면 묻지 않음", async ({ page }) => {
@@ -42,11 +42,11 @@ test("문항 · 커트라인 붙여넣기: 표 오른쪽 밖으로 넘친 칸을
   await ask.getByRole("button", { name: "빼고 붙여넣기" }).click();
   await expect.poll(async () => (await now()).max).toEqual([7, 8]);
   // 커트라인: 총점까지 복사한 네 칸
-  await paste(page, "커트라인 1 이름", "가상하나고\t31\t21\t52\n가상두리고\t29\t19\t48");
+  await paste(page, "커트라인 1 이름", "가상하나고\t15\t21\t36\n가상두리고\t13\t19\t32");
   await expect(ask).toContainText("2칸은 표 오른쪽 끝을 넘어");
   await shot(page, "2_커트라인_넘침");
   await ask.getByRole("button", { name: "빼고 붙여넣기" }).click();
-  await expect.poll(async () => (await now()).cut).toEqual([["가상하나고", 31, 21], ["가상두리고", 29, 19]]);
+  await expect.poll(async () => (await now()).cut).toEqual([["가상하나고", 15, 21], ["가상두리고", 13, 19]]);
   // 원래 되던 길: 넘치지 않으면 묻지 않고, 아래로 넘친 줄은 새 줄로
   await paste(page, "수학 1번째 문항번호", `1\t${S.area}\t9\n2\t${S.area}\t9\n3\t${S.area}\t5`);
   await expect.poll(async () => { const n = await now(); return [n.no, n.max]; }).toEqual([["1", "2", "3"], [9, 9, 5]]);
