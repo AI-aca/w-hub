@@ -1,6 +1,6 @@
-// 온라인 진단: 시작할 때의 시험지로 풀고 채점(0066 assess.snaps · lib/diag_paper.ts, 총괄 결정 2027-01-01).
+// 온라인 진단: 시작할 때의 시험지로 풀고 채점(0065 assess.snaps · lib/diag_paper.ts, 총괄 결정 2027-01-01).
 //   ① 푸는 중에 정답 · 보기 · 배점 · 질문 · 듣기를 고치거나 문항을 삭제해도 처음 것으로 보이고 저장되고 채점됨(이어하기도) · 그 뒤 시작한 학생은 고친 것
-//   ② 학생에게 가는 답에 정답이 없음 ③ 한 벌이 없는 옛 응시는 전처럼 지금 문항 ④ 0066 을 넣어도 이미 낸 응시의 점수 · 합계 · 보이는 값이 그대로
+//   ② 학생에게 가는 답에 정답이 없음 ③ 한 벌이 없는 옛 응시는 전처럼 지금 문항 ④ 0065 을 넣어도 이미 낸 응시의 점수 · 합계 · 보이는 값이 그대로
 //   ⑤ 같은 내용이면 한 벌 · AI 채점 · 다시 채점 · 채점 관리 · 시험지 복사 · 되살리기 ⑥ 같은 순간
 // 로컬 Postgres(db_reset 뒤) + 가짜 구글 · 가짜 파일 저장소 · 가짜 AI. 자료는 모두 지어낸 가상 자료.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
@@ -22,7 +22,7 @@ const lines = async (attempt: number) => (await sql`select i.no, i.max::float8 a
   .map((r) => [r.no, r.max, r.answer, r.score, r.correct]);
 const total = async (attempt: number) => { const [a] = await sql`select total_score::float8 as t, max_score::float8 as m from assess.attempts where id = ${attempt}`; return [a.t, a.m]; };
 const snaps = async (pid: number) => (await sql`select s.kind, count(*)::int as n from assess.snaps s join bank.papers p on p.assessment_id = s.assessment_id where p.id = ${pid} group by 1 order by 1`).map((r) => [r.kind, r.n]);
-/** 0066 앞에 시작한 응시처럼 한 벌을 뗌 */
+/** 0065 앞에 시작한 응시처럼 한 벌을 뗌 */
 const old = (attempt: number) => sql`update assess.items set snap_id = null, bundle_snap_id = null where id in (select item_id from assess.item_scores where attempt_id = ${attempt})`;
 /** 남은 시간처럼 부를 때마다 달라지는 값과 짧은 주소는 빼고 */
 const still = (r: J) => { const { remaining_sec: _r, images: _i, audio_urls: _a, now: _n, ...x } = r; return x; };
@@ -96,7 +96,7 @@ Deno.test({ name: "② 학생에게 가는 답에 정답 · 모범답안 · 배�
   await aiIdle();
 }});
 
-Deno.test({ name: "③ 한 벌이 없는 옛 응시(0066 앞에 시작): 전처럼 지금 문항으로 보이고 채점 · 지금 듣기 · 삭제한 문항은 빠지고 0점", ...opts, fn: async () => {
+Deno.test({ name: "③ 한 벌이 없는 옛 응시(0065 앞에 시작): 전처럼 지금 문항으로 보이고 채점 · 지금 듣기 · 삭제한 문항은 빠지고 0점", ...opts, fn: async () => {
   const p = await paper("가상 옛 응시"), [q1, q2, , q4] = p.q, a = await begin(p.pid, "가상옛날"), was = still(await load(a.session));
   await old(a.attempt); eq(still(await load(a.session)), was, "고치기 전에는 같은 답");
   await edit(p.pid, q1, { answer: "1", title_html: "가상 고친 듣기 질문" }); await drop(q4);
@@ -107,8 +107,8 @@ Deno.test({ name: "③ 한 벌이 없는 옛 응시(0066 앞에 시작): 전처�
   eq((await grade(a.attempt)).map((x) => [x.title, x.key, x.key_now]), [["가상 고친 듣기 질문", "1", null], ["가상 독해 질문", "apple, (red) car", null], ["가상 작문 질문", "", null], ["", null, null]]);
 }});
 
-Deno.test({ name: "④ 0066 을 넣어도 이미 낸 응시는 그대로: 표가 없던 때로 되돌렸다가 다시 넣어 점수 · 합계 · 채점 관리 · 성적표 · 통계를 견줌 · 두 번 넣어도 같음", ...opts, fn: async () => {
-  const file = await Deno.readTextFile(new URL("../../supabase/migrations/0066_diag_start_paper.sql", import.meta.url));
+Deno.test({ name: "④ 0065 을 넣어도 이미 낸 응시는 그대로: 표가 없던 때로 되돌렸다가 다시 넣어 점수 · 합계 · 채점 관리 · 성적표 · 통계를 견줌 · 두 번 넣어도 같음", ...opts, fn: async () => {
+  const file = await Deno.readTextFile(new URL("../../supabase/migrations/0065_diag_start_paper.sql", import.meta.url));
   const p = await paper("가상 넣기 앞"), a = await begin(p.pid, "가상앞하나"), b = await begin(p.pid, "가상앞둘");
   await submit(a.session, { [p.q[0]]: "2", [p.q[1]]: "apple", [p.q[2]]: "가상 답", [p.q[3]]: "1" }); await submit(b.session, { [p.q[0]]: "3" });
   // 파일에 적은 되돌리는 문장 그대로
