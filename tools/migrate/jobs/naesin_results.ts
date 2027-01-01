@@ -86,6 +86,17 @@ const HAVE = (t: string) => String.raw`jsonb_build_array(${t}.legacy_ref, ${t}.s
   ${t}.grade_at, ${t}.detail_subject, ${t}.score, ${t}.achievement, ${t}.rank_grade, ${t}.status, ${t}.teacher_name, ${t}.memo, ${t}.legacy_created_by,
   ${t}.legacy_updated_by, ${t}.deleted_at is not null, ${t}.created_at, ${t}.updated_at)`;
 
+/** 사람이 고친 응시 줄 t 를 옮길 때의 값과 옛 줄 r 의 지금 값이 다른가. 고친 때(updated_at)는 사람이 고치면서 바뀌므로 쓸 수 없다.
+ *  옮길 때의 값 = 그 칸을 처음 고친 기록의 앞 값, 고친 적 없는 칸은 지금 값. 이름처럼 값으로 알 수 없는 것은 옛 변경 기록이 늘었는지로 본다 */
+const OLD_CHANGED = (t: string, r: string) => String.raw`(select
+    (select count(*) from lgu where lgu.rid = ${r}.id) > (select count(*) from assess.attempt_log l where l.attempt_id = ${t}.id and l.email = '${BY}')
+    or (b.v->>'score')::numeric is distinct from (${r}.j->>'score')::numeric or coalesce((b.v->''->>'deleted')::boolean, ${t}.deleted_at is not null) <> ${r}.deleted
+    or coalesce(b.v->'school_id'->>'id', b.v->>'school_id') is distinct from ${r}.sid::text or coalesce(nullif(b.v->>'status', ''), '정상') <> coalesce(nullif(${r}.j->>'status', ''), '정상')
+    or (coalesce(b.v->>'grade_at', ''), coalesce(b.v->>'detail_subject', ''), coalesce(b.v->>'achievement', ''), coalesce(b.v->>'rank_grade', ''), coalesce(b.v->>'teacher_name', ''), coalesce(b.v->>'memo', ''))
+       <> (${r}.lv || ${r}.grade, ${r}.detail, coalesce(${r}.j->>'ach', ''), coalesce(${r}.j->>'rank', ''), coalesce(${r}.j->>'teacher', ''), coalesce(${r}.j->>'memo', ''))
+  from (select to_jsonb(${t}) || coalesce((select jsonb_object_agg(h.field, coalesce(h.before, 'null')) from (select distinct on (l.field) l.field, l.before
+          from assess.attempt_log l where l.attempt_id = ${t}.id and l.email <> '${BY}' order by l.field, l.id) h), '{}') as v) b)`;
+
 /** 계획(쓰지 않음). 미리 보기와 넣기가 같은 식. 임시 표 _in(d) 만 읽는다. */
 const CTE = String.raw`
 op as (select coalesce(d->'opts', '{}'::jsonb) as o from _in),
@@ -326,7 +337,7 @@ select jsonb_build_object(
                              or exists (select 1 from assess.attempt_log l where l.attempt_id = t.id and l.email <> '${BY}'))) as edited,
                           (select count(*) from rs where rs.unit = wu.unit and not exists (select 1 from assess.attempts t where t.assessment_id = wu.aid and t.legacy_ref = '${REF}' || rs.id)) as fresh,
                           (select count(*) from rs join assess.attempts t on t.assessment_id = wu.aid and t.legacy_ref = '${REF}' || rs.id
-                           where rs.unit = wu.unit and t.updated_by = '${BY}' and t.updated_at <> (rs.j->>'ua')::timestamptz) as changed) k
+                           where rs.unit = wu.unit and case when t.updated_by = '${BY}' then t.updated_at <> (rs.j->>'ua')::timestamptz else ${OLD_CHANGED("t", "rs")} end) as changed) k
                  where wu.action = 'kept'),
   'stops', (select coalesce(jsonb_agg(w), '[]') from (
      select '옛 센터를 새 사이트에서 찾지 못함 ' || count(*) || '곳' as w from cm where center_id is null having count(*) > 0
