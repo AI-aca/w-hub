@@ -71,6 +71,28 @@ test("모의고사 성적 입력: 붙여넣고 곧바로 다른 시험으로 옮
   expect.soft(await page.locator(".main").innerText(), "앞 시험의 응시자는 없음").not.toContain("늦음모하나");
 });
 
+test("모의고사 칸: 옮긴 뒤 '다른 분이 바꿔 저장하지 않았습니다'는 답이 오면 붉은 알림, 돌아와 그 칸을 다시 저장하면 걷힘(옆 칸을 저장한 것으로는 남음) — 점수 · 학년 · 설정", async ({ page }) => {
+  await openAs(page, OWNER, `/#/weiz/mock/${S.m1}/input`, 60_000);
+  const main = page.locator(".main"), red = page.locator("#toasts .toast.bad", { hasText: "그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다." });
+  const to = async (n: 1 | 2, tab = "input") => { await hash(page, `/weiz/mock/${S[`m${n}`]}/${tab}`); await expect(main).toContainText(tab === "input" ? (n === 1 ? "늦음모하나" : "늦음모두리") : "시행일", { timeout: 40_000 }); await page.waitForTimeout(800); };
+  const g = await call("mockGet", { id: S.m1 }), t = g.takers[0], item = g.items.math[0];
+  const m1 = page.getByLabel(/늦음모하나.*수학 1번/).first(), m2 = page.getByLabel(/늦음모하나.*수학 2번/).first(), gr = page.getByLabel(/늦음모하나.*학년/).first();
+  const title = page.getByLabel("시험 이름", { exact: true }).first(), day = page.getByLabel(/시행일/).first();
+  const go = async (action: string, other: () => Promise<unknown>, mine: () => Promise<void>, back: () => Promise<void>, near: () => Promise<void>, again: () => Promise<void>) => {
+    await other(); // 다른 분이 그사이 바꿈(화면은 아직 옛 값)
+    const h = await hold(page, action); await mine(); await held(h);
+    await to(2); h.go(); await expect(red, `${action}: 붉은 알림`).toHaveCount(1); await page.unrouteAll({ behavior: "ignoreErrors" });
+    await back(); await near(); await after(page); await expect(red, `${action}: 옆 칸 저장으로는 남음`).toHaveCount(1);
+    await again(); await after(page); await expect(red, `${action}: 그 칸이 저장되면 걷힘`).toHaveCount(0);
+  };
+  await go("mockCell", () => call("mockCell", { id: S.m1, attempt_id: t.id, item_id: item.id, value: "3", from: t.m[0], soft: true }), () => write(m1, "5"), () => to(1), () => write(m2, "4"), () => write(m1, "6"));
+  const now = (await call("mockGet", { id: S.m1 })).takers[0];
+  await go("mockTakerSave", () => call("mockTakerSave", { id: S.m1, attempt_id: now.id, ver: now.ver, grade: "초6" }), async () => { await gr.selectOption("중3"); }, () => to(1), () => write(m2, "6"), async () => { await gr.selectOption("중1"); });
+  await to(1, "settings"); const was = await title.inputValue();
+  await go("mockExamCell", () => call("mockExamCell", { id: S.m1, field: "title", value: "가상 남이 바꾼 이름", from: was }), () => write(title, "가상 내 이름"), () => to(1, "settings"), () => write(day, "2026-11-08"), () => write(title, "가상 다시 쓴 이름"));
+  const end = await call("mockGet", { id: S.m1 }); expect([end.takers[0].m[0], end.takers[0].grade, end.exam.title]).toEqual([6, "중1", "가상 다시 쓴 이름"]);
+});
+
 test("모의고사 응시자 넣기: 넣는 답이 오기 전에 다른 시험으로 옮겨도 옮긴 시험의 표가 그대로", async ({ page }) => {
   await openAs(page, OWNER, `/#/weiz/mock/${S.m1}/input`, 60_000);
   await page.getByRole("button", { name: /학생 넣기/ }).first().click();

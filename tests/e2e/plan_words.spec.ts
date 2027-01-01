@@ -3,6 +3,7 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 const S: J = {};
@@ -67,14 +68,42 @@ test("수업 계획서: 안 씀 → 쓰는 중 → 다 씀 · n자 씀 · 네 �
   await shot(page, "4_수업계획서_쓴뒤");
 });
 
-test("학부모 안내장: 발송 기록은 탭 · 모든 반 · 이름 없이 한 장 · [인쇄·PDF]는 맨 오른쪽 노란 단추", async ({ page }) => {
+test("학부모 안내장: 발송 기록은 탭 · 모든 반 · 이름 없이 한 장 · [인쇄]는 노란 단추 · 바로 뒤에 [PDF로 저장] · [종이로 보기] 창에서도 빈 칸을 먼저 물음", async ({ page }) => {
   await open(page, "letter");
   await shot(page, "5_안내장");
   await expect(page.locator(".head .cond").getByLabel("반", { exact: true }).locator("option:checked")).toHaveText("모든 반");
   await expect(page.getByLabel("받는 분", { exact: true }).locator("option:checked")).toHaveText("이름 없이 한 장");
-  const all = page.getByRole("button", { name: /^모든 학생 인쇄 \(\d+명\)$/ }), one = page.getByRole("button", { name: "인쇄·PDF", exact: true });
+  const all = page.getByRole("button", { name: /^모든 학생 인쇄 \(\d+명\)$/ }), one = page.getByRole("button", { name: "인쇄", exact: true });
   await expect(one).toHaveClass(/pri/);
   expect((await one.boundingBox())!.x, "[모든 학생 인쇄]가 그 왼쪽").toBeGreaterThan((await all.boundingBox())!.x);
+  const pdf = page.locator(".head").getByRole("button", { name: "PDF로 저장", exact: true }), a = (await one.boundingBox())!, b = (await pdf.boundingBox())!;
+  expect([Math.round(b.y - a.y), b.x > a.x, b.x - a.x - a.width < 20], "[인쇄] 바로 뒤, 같은 줄").toEqual([0, true, true]);
+  await prPhoto(page, 0, "letter-head"); await prPhoto(page, 0, "letter-head-1280", 1280); await prPhoto(page, 0, "letter-head-390", 390);
+  await page.evaluate(() => { const w = window as unknown as { __p: number }; w.__p = 0; window.print = () => { w.__p++; }; });
+  const ask = page.getByRole("dialog", { name: "빈 칸이 있는 안내장" }), files: string[] = [];
+  page.on("download", (d) => files.push(d.suggestedFilename()));
+  await pdf.click();
+  await expect(ask).toContainText("그대로 저장하면 이 칸은 종이에 나오지 않습니다.");
+  await ask.getByRole("button", { name: "취소", exact: true }).click();
+  await page.getByRole("button", { name: "종이로 보기", exact: true }).click();
+  const v = page.locator("dialog.pv"), sheet = v.locator(".paper.lt-page");
+  await expect(sheet).toHaveCount(1);
+  await expect(sheet).toContainText("시간표");
+  await expect(sheet, "빈 칸은 종이처럼 빠짐").not.toContainText("아직 넣지 않음");
+  await prPhoto(page, 0, "letter-view"); await prPhoto(page, 0, "letter-view-1280", 1280);
+  for (const [n, go] of [["인쇄", "그대로 인쇄"], ["PDF로 저장", "그대로 저장"]]) { // 창 안에서도 묻고, 그만두면 내보내지 않음
+    await v.getByRole("button", { name: n, exact: true }).click();
+    await expect(ask.getByRole("button", { name: go })).toBeVisible();
+    await ask.getByRole("button", { name: "취소", exact: true }).click();
+    await expect(ask).toHaveCount(0);
+  }
+  await page.waitForTimeout(1500); // 나가지 않는 것을 본다
+  expect([await page.evaluate(() => (window as unknown as { __p: number }).__p), files], "취소하면 인쇄도 저장도 안 함").toEqual([0, []]);
+  await v.getByRole("button", { name: "PDF로 저장", exact: true }).click();
+  await ask.getByRole("button", { name: "그대로 저장" }).click();
+  await expect.poll(() => files.length, "그대로 저장").toBe(1);
+  await v.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(v).toHaveCount(0);
   await page.getByRole("tab", { name: "안내장 보낸 날 적기" }).click();
   await expect(page).toHaveURL(/letter\/sends\/0$/);
   await expect(page.getByRole("tab", { name: "안내장 보낸 날 적기" })).toHaveAttribute("aria-selected", "true");
