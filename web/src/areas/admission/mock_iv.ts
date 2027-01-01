@@ -101,7 +101,7 @@ export function mockMain(app: App): TemplateResult {
   const tabKo = tab ? `${KIND_KO[tab]} ` : "";
   const cond = oneYearCond(app);
   const hd = head({ title: "모의면접 일정", cond, tabs: kTabs, tab: tab || undefined, save: saveState(M.st, { detail: M.msg }),
-    chips: M.data ? html`<span class="chip">면접 보는 날 ${M.data.days.length}일</span><span class="chip">잡힌 학생 ${M.data.slots.length}명</span><span class="note">칸에 학생을 고르면 바로 저장</span>` : undefined,
+    chips: M.data ? html`<span class="chip">면접 보는 날 ${M.data.days.length}일</span><span class="chip">잡힌 학생 ${new Set(M.data.slots.map((s) => s.student_id)).size}명</span><span class="note">칸에 학생을 고르면 바로 저장</span>` : undefined,
     primary: html`<button class="btn pri" ?disabled=${M.busy || !M.data} @click=${() => dayDialog(app, null)}>+ 날짜 추가</button>` });
   if (M.err) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${M.err}
     <div style="margin-top:12px"><button class="btn" @click=${() => { M.err = ""; app.redraw(); }}>다시 시도</button></div></div></div></div>`;
