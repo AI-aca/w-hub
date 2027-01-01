@@ -78,7 +78,7 @@ for (const c of CASES) {
   t("앞서 들어간 줄을 그사이 다른 분이 고쳤으면 409 — 덮지도 새로 만들지도 않는다", async () => {
     const k1 = key(); ok(await A({ client_key: k1 })); ok(await W(c.action, await c.other(), "two")); const now = await c.rows();
     const r = await B({ client_key: key(), was_keys: [k1] });
-    eq([r.status, r.json.code, await c.rows()], [409, "conflict", now]);
+    eq([r.status, r.json.code, r.json.sent_changed, await c.rows()], [409, "conflict", true, now], "이름은 그대로 · 앞 것이 들어갔다는 표시");
   });
 }
 Deno.test({ name: "모의면접 날짜: 앞서 들어간 날짜에 그사이 학생을 넣었고 고친 값이 그 칸을 없애면 409 — 학생이 든 칸이 그대로", ...opts, fn: async () => {
