@@ -25,7 +25,7 @@ const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-resul
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 // deno-lint-ignore no-explicit-any
 type J = any;
-const S: J = {}, PR = 0;
+const S: J = {}, PR = 1000;
 /** 학생 13명: 01~09 센터 1(중1) · 10~13 센터 2(중1 셋, 13 만 중3). 12 · 13 은 점수가 하나도 없음, 11 은 수학만 → 응시 줄 13, 점수가 있는 학생 11 */
 const NAMES = Array.from({ length: 13 }, (_, i) => `가상인원${String(i + 1).padStart(2, "0")}`);
 
