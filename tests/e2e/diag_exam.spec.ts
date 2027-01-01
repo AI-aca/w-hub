@@ -7,7 +7,7 @@
 //       · 듣다가 창이 닫힘 → 이어하기 코드로 다시 들어오면 다시 들림(답 · 시작 시각 그대로 → 제출 → 채점). 치르는 동안에는 횟수 제한, 새로 고침도 다시 들음(원본과 같음).
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token, widthsCheck } from "./daily_kit";
-import { diagAccounts, diagAudio, diagIssue, diagPaper, examCall, WS } from "./diag_kit";
+import { diagAccounts, diagAudio, diagIssue, diagPaper, examCall, hop, listen, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
 
@@ -151,11 +151,11 @@ test("이어 보기: 시작 뒤 시험지를 못 받아도 같은 PC 에서 [다
   await expect(page.getByRole("timer", { name: "남은 시간" })).toBeVisible();
   // 저장이 끊긴 동안 쓴 답 → 새로 고침해도 이 PC 에 남음
   noSave = true;
-  await page.getByRole("button", { name: "3번", exact: true }).click();
+  await hop(page, page.getByRole("button", { name: "3번", exact: true }));
   await page.getByLabel("3번 답").fill("가상 끊김 답");
   await expect(page.locator(".dx-save")).toContainText("답을 저장하지 못했습니다");
   await page.reload();
-  await page.getByRole("button", { name: /^3번/ }).click(); // 답한 문항은 '3번 (답함)'
+  await hop(page, page.getByRole("button", { name: /^3번/ })); // 답한 문항은 '3번 (답함)'
   await expect(page.getByLabel("3번 답")).toHaveValue("가상 끊김 답");
   // 다시 이어지면 서버에 저장되고 이 PC 의 보관은 지워짐
   noSave = false;
@@ -187,18 +187,18 @@ test("듣기: 같은 묶음 안에서 문항을 옮겨도 소리가 끊기지 �
   await who.getByRole("button", { name: "시험 시작" }).click();
   await expect(page.getByTestId("diag-exam-range")).toHaveText("[1~2]"); // 묶음 머리의 문항 범위(원본 14952-14992 '[1~2] 묶음 글')
   const box = page.locator(".dx-audio");
-  await box.getByRole("button", { name: "듣기" }).click();
+  await listen(page);
   await expect(box).toContainText("남은 듣기 1 / 2번");
   await expect(box.getByRole("button", { name: "듣는 중…" })).toBeDisabled();
   const player = page.locator("audio.dx-player");
   await expect(player).toHaveCount(1);
   await player.evaluate((a) => { a.dataset.mark = "first"; });
-  await page.getByRole("button", { name: "다음 ▶" }).click(); // 2번 = 같은 묶음
+  await hop(page, page.getByRole("button", { name: "다음 ▶" })); // 2번 = 같은 묶음
   await expect(page.getByText("정답 2개를 고르세요.")).toBeVisible(); // 복수정답은 정답 수만큼(원본 '(정답 N개)')
   await expect(page.locator("audio.dx-player")).toHaveAttribute("data-mark", "first"); // 같은 소리 칸 그대로(새로 틀지 않음)
   await expect(box).toContainText("남은 듣기 1 / 2번");
   // 묶음 밖 문항(3번)으로 가면 멈춤
-  await page.getByRole("button", { name: "다음 ▶" }).click();
+  await hop(page, page.getByRole("button", { name: "다음 ▶" }));
   await expect(page.locator("audio.dx-player")).toHaveCount(0);
   await expect(page.getByTestId("diag-exam-range")).toHaveCount(0); // 묶음 밖 문항은 범위 없음
 });
@@ -234,7 +234,7 @@ test("듣기 1회: 듣다가 창이 닫힘 → 이어하기 코드 → 다시 �
   await start(a, c.code, "시험 시작");
   const t0 = await startedAt();
   await a.getByRole("radio", { name: /가상 둘/ }).check();
-  await box.getByRole("button", { name: "듣기" }).click();
+  await listen(a);
   await expect(box).toContainText("남은 듣기 0 / 1번");
   await expect(box.getByRole("button", { name: "듣는 중…" })).toBeDisabled();
   await shot(a, "resume_1_듣는중");
@@ -260,13 +260,13 @@ test("듣기 1회: 듣다가 창이 닫힘 → 이어하기 코드 → 다시 �
   expect(await startedAt(), "시작 시각 그대로").toBe(t0);
   expect(await left(b), "남은 시간은 이어서 줄어듦").toBeLessThanOrEqual(before);
   expect(await left(b)).toBeGreaterThan(before - 180);
-  await box2.getByRole("button", { name: "듣기" }).click();
+  await listen(b);
   await expect(b.locator("audio.dx-player")).toHaveCount(1); // 다시 들림
   await expect(box2).toContainText("남은 듣기 0 / 1번");
   await shot(b, "resume_5_다시들음");
   // 튕기지 않고 치르는 동안: 다른 문항에 다녀와도 횟수는 그대로 — 다시 못 누름
-  await b.getByRole("button", { name: "다음 ▶" }).click();
-  await b.getByRole("button", { name: /^1번/ }).click();
+  await hop(b, b.getByRole("button", { name: "다음 ▶" }));
+  await hop(b, b.getByRole("button", { name: /^1번/ }));
   await expect(box2).toContainText("남은 듣기 0 / 1번");
   await expect(box2.getByRole("button", { name: "듣기" })).toBeDisabled();
   // 새로 고침도 다시 들음(옛 사이트: 새로 고침 → 이어보기 → 횟수 비움)

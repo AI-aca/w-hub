@@ -154,6 +154,21 @@ Deno.test("pairCalc: 명부 학생으로 잇기 · 합계 석차(같은 점수 �
   deepStrictEqual(tie.rows.map((r) => r.rk), [1, 1]);
 });
 
+// 만점이 다른 두 시험: 둘 다 90% 인 학생이 180.0 → 168.0 이라 '내린 학생'으로 세이던 것
+Deno.test("pairCalc: 두 시험의 환산 만점이 다르면 변화 · 오른/내린 학생을 셈하지 않고, 합계 · 석차는 그대로. 소수 끝자리만 다른 만점은 같은 만점", () => {
+  const ex = (sci: number, conv: { math: string; sci: string }, st: [number, number][]) => W.calc({
+    config: { math: { areas: ["가"], items: [{ no: "1", area: "가", max: 100 }] }, sci: { areas: ["나"], items: [{ no: "1", area: "나", max: sci }] }, conv, cutoffs: [] },
+    students: st.map(([m, s], i) => ({ name: `#${i}`, center: "센터 1", grade: "중2", m: [m], s: [s] })) });
+  const std = { math: "1.2", sci: "2/3" }, ids = ["가", "나"];
+  const a = ex(120, std, [[90, 108], [50, 60]]), b = ex(100, std, [[90, 90], [80, 80]]);
+  const k = W.pairCalc(a, b, ids, ids);
+  deepStrictEqual([W.fmax(a.max.ct), W.fmax(b.max.ct), k.even], ["200", "186.7", false]);
+  deepStrictEqual(k.rows.map((r) => [r.key, W.f1(r.sum), r.diff, r.rk]), [["가", "348.0", null, 1], ["나", "249.3", null, 2]]);
+  deepStrictEqual([k.up, k.down, k.same], [0, 0, 0]);
+  const c = ex(100, { math: "1.2", sci: "0.8" }, [[90, 90], [80, 80]]), e = W.pairCalc(a, c, ids, ids); // 만점 200(120 × 2/3 = 80 의 소수 끝자리와 상관없이)
+  deepStrictEqual([e.even, e.rows.map((r) => W.f1(r.diff)), e.up, e.down, e.same], [true, ["0.0", "60.0"], 1, 0, 1]);
+});
+
 // 총괄 결정 12-25: 성적표 평균의 인원과 '10명 미만' 규칙 = 점수가 하나라도 있는 학생 수
 Deno.test("성적표 평균: 응시 줄 10 · 점수 9명인 학년은 빠지고, 한 명이 한 과목이라도 보면 들어감. 0점은 본 것", () => {
   const ex = (last: [number | null, number | null]): W.MockExam => ({
