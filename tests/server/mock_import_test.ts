@@ -138,16 +138,18 @@ Deno.test({ name: "덮어쓰기: 점수만·바뀐 칸만, 파일의 빈칸은 �
   eq(ok200(await W(T["imp-adm"], "mockGet", { id: I.e })).takers.find((x: J) => x.name === "가온").m, [10, 0]);
 }});
 
+/** 이 학생의 센터 이름 */
+const at = async (n: string) => (await sql`select c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${S[n]}`)[0].name as string;
 Deno.test({ name: "전부 아니면 없음: 음수·숫자 아님·배점 0 을 넘는 점수·명부에 없는 학생·같은 이름 여럿·없는 센터·담당 아닌 센터·같은 줄 두 번·문항 구성 다름", ...opts, fn: async () => {
-  const n0 = await count();
+  const n0 = await count(), c1 = await at("가온"), c2 = await at("다솜");
   const errs = async (tk: string, rows: J[], o: J = {}) => {
     const c = ok200(await W(T[tk], "mockImportCheck", base(rows, o)));
     const r = await W(T[tk], "mockImport", { ...base(rows, o), expect: expectOf(c) });
     eq(r.status, 400, JSON.stringify(r.json)); eq(r.json.code, "import_invalid");
     return c.errors.join(" / ");
   };
-  ok((await errs("imp-adm", [{ name: "가온", center: "송도", m: ["1e1", 0], s: [1] }, { name: "다솜", center: "청라", m: [11, 1], s: [-1] }])).match(/틀린 점수 칸 2개.*숫자가 아닙니다.*음수/), "숫자 아님·음수(만점 초과 11 은 세지 않음)");
-  ok((await errs("imp-adm", [{ name: "가온", center: "송도", m: [1, 1], s: [1] }], { round: 9, items: { math: [{ no: "1", area: "대수", max: 0 }, { no: "2", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] } })).match(/틀린 점수 칸 1개.*만점\(0\) 초과/), "배점이 0 인 문항은 0점으로 맞추지 않고 거절");
+  ok((await errs("imp-adm", [{ name: "가온", center: c1, m: ["1e1", 0], s: [1] }, { name: "다솜", center: c2, m: [11, 1], s: [-1] }])).match(/틀린 점수 칸 2개.*숫자가 아닙니다.*음수/), "숫자 아님·음수(만점 초과 11 은 세지 않음)");
+  ok((await errs("imp-adm", [{ name: "가온", center: c1, m: [1, 1], s: [1] }], { round: 9, items: { math: [{ no: "1", area: "대수", max: 0 }, { no: "2", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] } })).match(/틀린 점수 칸 1개.*만점\(0\) 초과/), "배점이 0 인 문항은 0점으로 맞추지 않고 거절");
   // 틀106: 40자를 넘는 이름은 잘라서 찾지 않고 까닭을 말한다(앞 40자가 같은 다른 이름으로 이어지거나 잘린 이름이 남지 않게)
   ok((await errs("imp-adm", [{ name: "가상긴이름".repeat(9), center: "달빛", m: [1, 1], s: [1] }])).match(/이름이 40자를 넘는 줄 1개\(자르지 않습니다.*달빛, 45자\)/), "40자 넘는 이름");
   ok((await errs("imp-adm", [{ name: "없는학생", center: "송도", m: [1, 1], s: [1] }])).includes("명부에 없는 학생 1명"));
@@ -235,12 +237,12 @@ Deno.test({ name: "칸 수 한도 없음(원본과 같음): 보존용 기록 51�
 }});
 
 Deno.test({ name: "만점을 넘는 점수: 문항 만점으로 맞춰 넣고 몇 개 · 어느 칸인지 알림(원본 runImport 와 같음) — 고른 과목 · 센터 것만 셈, 다시 넣으면 바뀌는 것 없음", ...opts, fn: async () => {
-  const rows = [{ name: "가온", center: "송도", m: [11, 0], s: [99.5] }, { name: "다솜", center: "청라", m: ["10.04", 7], s: [3] }], o = { school_year: 2090, round: 1 };
+  const c1 = await at("가온"), c2 = await at("다솜"), rows = [{ name: "가온", center: c1, m: [11, 0], s: [99.5] }, { name: "다솜", center: c2, m: ["10.04", 7], s: [3] }], o = { school_year: 2090, round: 1 };
   const c = ok200(await W(T["imp-adm"], "mockImportCheck", base(rows, o)));
   eq(c.errors, []);
-  eq(c.capped, [{ name: "가온", center: "송도", subj: "math", no: "1", raw: 11, max: 10 }, { name: "가온", center: "송도", subj: "sci", no: "1-1", raw: 99.5, max: 10 }, { name: "다솜", center: "청라", subj: "math", no: "1", raw: 10.04, max: 10 }, { name: "다솜", center: "청라", subj: "math", no: "2", raw: 7, max: 5 }]);
+  eq(c.capped, [{ name: "가온", center: c1, subj: "math", no: "1", raw: 11, max: 10 }, { name: "가온", center: c1, subj: "sci", no: "1-1", raw: 99.5, max: 10 }, { name: "다솜", center: c2, subj: "math", no: "1", raw: 10.04, max: 10 }, { name: "다솜", center: c2, subj: "math", no: "2", raw: 7, max: 5 }]);
   ok(c.notes.includes("문항 만점을 넘는 점수 4개는 문항 만점으로 맞춰 가져옵니다."), JSON.stringify(c.notes));
-  eq([ok200(await W(T["imp-adm"], "mockImportCheck", base(rows, { ...o, subj: "sci" }))).capped.length, ok200(await W(T["imp-adm"], "mockImportCheck", base(rows, { ...o, center: "청라" }))).capped.length], [1, 2], "고른 범위의 것만");
+  eq([ok200(await W(T["imp-adm"], "mockImportCheck", base(rows, { ...o, subj: "sci" }))).capped.length, ok200(await W(T["imp-adm"], "mockImportCheck", base(rows, { ...o, center: c2 }))).capped.length], [1, 2], "고른 범위의 것만");
   const r = ok200(await W(T["imp-adm"], "mockImport", { ...base(rows, o), expect: expectOf(c) }));
   eq(r.capped.length, 4);
   const sh = ok200(await W(T["imp-adm"], "mockGet", { id: r.exam_id })), of = (n: string) => sh.takers.find((t: J) => t.name === n);
@@ -249,11 +251,11 @@ Deno.test({ name: "만점을 넘는 점수: 문항 만점으로 맞춰 넣고 �
 }});
 
 Deno.test({ name: "큰 파일 한 번에: 명부 학생 500명 × 50문항(25,000칸) — 모두 들어가고, 넣는 시간을 적는다", ...opts, fn: async () => {
-  const [{ id: cid }] = await sql`select id from org.centers where workspace_id = 'weiz' and name = '송도'`;
+  const c1 = await at("가온"), cid = C[c1];
   await sql`insert into people.students (workspace_id, name, center_id) select 'weiz', '큰파일' || chr(44032 + n) || chr(45208 + n % 50), ${cid} from generate_series(1, 500) n`;
   const names = (await sql`select name from people.students where workspace_id = 'weiz' and name like '큰파일%' order by name`).map((x) => x.name as string);
   const it = (n: number, area: string) => Array.from({ length: n }, (_, i) => ({ no: String(i + 1), area, max: 4 })), items = { math: it(25, "대수"), sci: it(25, "화학") };
-  const rows = names.map((name, i) => ({ name, center: "송도", m: items.math.map((_, j) => (i + j) % 5), s: items.sci.map((_, j) => (i * 3 + j) % 5) }));
+  const rows = names.map((name, i) => ({ name, center: c1, m: items.math.map((_, j) => (i + j) % 5), s: items.sci.map((_, j) => (i * 3 + j) % 5) }));
   const body = base(rows, { school_year: 2090, round: 2, items, cutoffs: [] }), t0 = performance.now();
   const c = ok200(await W(T["imp-adm"], "mockImportCheck", body)), t1 = performance.now();
   eq([c.cells, c.errors, c.new_takers, c.changes], [25000, [], 500, 25000]);
