@@ -182,13 +182,13 @@ test("267 인쇄: 이름이 같은 두 학생을 따로 고름 · 종이에 그 
   const names = (await to.locator("option").allTextContents()).map((t) => t.trim());
   console.log("[267 받는 분]", JSON.stringify(names));
   expect(new Set(names).size, "이름이 같은 두 학생이 구별됨").toBe(3);
-  await page.getByRole("button", { name: "인쇄·PDF", exact: true }).click();
+  await page.locator(".head").getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(top(page)).toContainText("학생 관리 원칙");
   await answer(page, "취소"); await noDialog(page);
   expect(await printed()).toHaveLength(0);
   for (const i of [1, 2]) {
     await to.selectOption({ index: i });
-    await page.getByRole("button", { name: "인쇄·PDF", exact: true }).click();
+    await page.locator(".head").getByRole("button", { name: "인쇄", exact: true }).click();
     await answer(page, "그대로 인쇄");
     await expect.poll(async () => (await printed()).length).toBe(i);
     const p = (await printed())[i - 1];
