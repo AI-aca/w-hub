@@ -19,13 +19,15 @@ test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 test.afterAll(() => db.end());
 
 const ed = (p: Page) => p.getByRole("dialog", { name: "문장 고치기" }), box = (p: Page) => ed(p).getByLabel("고칠 내용"), toasts = (p: Page) => p.locator("#toasts");
+/** 지금 창에 보이는 까닭(알림 상자 밖) */
+const said = (p: Page) => ed(p).evaluate((d) => [...d.querySelectorAll("[role=alert]")].filter((x) => !x.closest("#toasts") && x.getClientRects().length).map((x) => x.textContent?.trim()));
 const texts = async (ws: string) => (await db`select content from admission.exemplars where workspace_id = ${ws} order by id`).map((r) => r.content as string);
 
 for (const [ws, W] of Object.entries(WS)) for (const [what, fake, say] of [
   ["됨", null, "앞서 고친 문장을 저장했습니다"],
   ["오류", { status: 500, json: { ok: false, error: "가상 서버 오류" } }, "앞서 고친 문장은 저장하지 못했습니다"],
   ["같은 내용", { status: 409, json: { ok: false, error: "같은 내용이 이미 있습니다.", code: "conflict" } }, "앞서 고친 문장은 저장하지 못했습니다"],
-  ["먼저 고침", "other", ""]] as [string, { status: number; json: J } | "other" | null, string][])
+  ["먼저 고침", "other", "앞서 고친 문장은 저장하지 못했습니다"]] as [string, { status: number; json: J } | "other" | null, string][])
   test(`${W} 문장 고치기 저장 답(${what})을 기다리는 사이 다른 문장을 열어 글을 침: 그 창과 친 글이 남고, 그 글은 그 문장에 저장됨`, async ({ page: p }) => {
     await openAs(p, OWNER, `/#/${ws}/record/exemplars`, 60_000);
     const card = p.getByLabel("저장된 문장"), fix = (t: string) => card.locator("tbody tr").filter({ hasText: t }).getByRole("button", { name: "고치기" });
@@ -40,8 +42,8 @@ for (const [ws, W] of Object.entries(WS)) for (const [what, fake, say] of [
     await fix(ONE).click(); await box(p).fill(NEW1); await ed(p).getByRole("button", { name: "저장", exact: true }).click(); await expect.poll(() => sent).toBe(1);
     await ed(p).getByRole("button", { name: "취소" }).click(); await p.getByRole("button", { name: "닫기", exact: true }).last().click(); await expect(ed(p)).toHaveCount(0);
     await fix(TWO).click(); await expect(box(p)).toHaveValue(TWO); await box(p).fill(NEW2); free(); await p.waitForTimeout(1200); await shot(p, `${ws}_309_${what.replace(" ", "_")}`);
-    await expect(ed(p), "둘째 문장의 창이 그대로 열려 있음").toBeVisible(); await expect(box(p)).toHaveValue(NEW2); await expect(ed(p).getByRole("alert"), "앞 문장의 까닭이 이 창에 뜨지 않음").toHaveCount(0);
-    if (say) await expect(toasts(p)).toContainText(say); else await expect(card).toContainText("다른 분이 이 문장을 먼저 고쳤습니다");
+    await expect(ed(p), "둘째 문장의 창이 그대로 열려 있음").toBeVisible(); await expect(box(p)).toHaveValue(NEW2); expect(await said(p), "앞 문장의 까닭이 이 창에 뜨지 않음").toEqual([]);
+    await expect(toasts(p)).toContainText(say); if (fake === "other") await expect(card).toContainText("다른 분이 이 문장을 먼저 고쳤습니다");
     await ed(p).getByRole("button", { name: "저장", exact: true }).click(); await expect(ed(p)).toHaveCount(0);
     expect(await texts(ws)).toEqual([what === "됨" ? NEW1 : fake === "other" ? "가상으로 먼저 고친 글" : ONE, NEW2]);
   });
