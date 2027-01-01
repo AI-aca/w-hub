@@ -23,7 +23,7 @@ async function makeStudent(page: Page, box: string | RegExp, name: string): Prom
 /** 만들기를 기다리는 창을 닫고(묻는 창에서 [닫기]) 다른 시험을 누른다 */
 async function leaveTo(page: Page, e: string): Promise<void> {
   await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 저장은 끝까지 됩니다.")).toBeVisible();
-  await page.getByRole("button", { name: "닫기", exact: true }).last().click(); await expect(page.getByRole("dialog", { name: "명부에 새 학생 만들기" })).toHaveCount(0);
+  await page.getByRole("dialog", { name: "닫을까요?" }).locator(".df").getByRole("button", { name: "닫기", exact: true }).click(); await expect(page.getByRole("dialog", { name: "명부에 새 학생 만들기" })).toHaveCount(0);
   await goExam(page, e);
 }
 const remove = async (page: Page, who: string) => {
@@ -199,7 +199,7 @@ test("우수자 명단 [홈페이지에 명단 보내기]: 보내는 사이 창�
   await page.getByRole("table", { name: "학교별 우수자 수" }).locator("tbody tr").filter({ hasText: "가상길고" }).click(); await expect(list.locator("tbody tr")).toHaveCount(1);
   await page.getByRole("button", { name: "홈페이지에 명단 보내기" }).click(); const d = page.getByRole("dialog", { name: "홈페이지로 명단 보내기" }); await expect(d).toContainText("센터 전체"); await expect(d).toContainText("3명");
   await d.getByRole("checkbox").check(); await d.getByRole("button", { name: "보내기", exact: true }).dblclick(); await expect.poll(() => sent.length).toBe(1); await expect(d.getByRole("button", { name: "보내는 중…" })).toBeDisabled();
-  await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 보내기는 끝까지 됩니다.")).toBeVisible(); await page.getByRole("button", { name: "닫기", exact: true }).last().click(); await expect(d).toHaveCount(0);
+  await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 보내기는 끝까지 됩니다.")).toBeVisible(); await page.getByRole("dialog", { name: "닫을까요?" }).locator(".df").getByRole("button", { name: "닫기", exact: true }).click(); await expect(d).toHaveCount(0);
   await goExam(page, B); await expect(list.locator("tbody tr")).toHaveCount(1); free(); await expect(page.getByText("홈페이지로 보냈습니다.")).toBeVisible(); await expect(list.locator("tbody tr")).toHaveCount(1); await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(sent.map((b) => [b.center_id, b.subject, b.semester, b.period, b.cut, [...b.groups].sort()])).toEqual([[S.cid, "수학", 1, "중간", 90, ["고등", "중1", "중2"]]]);
 });

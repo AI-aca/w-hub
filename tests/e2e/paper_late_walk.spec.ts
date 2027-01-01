@@ -40,7 +40,7 @@ const same = { q: ["기말 문항 1", "기말 문항 2"], c: "기말 총평이�
 /** 창이 열려 있으면 묻는 창에서 [닫기] */
 async function shut(page: Page, name: string): Promise<void> {
   const d = page.getByRole("dialog", { name }); await page.keyboard.press("Escape"); await page.waitForTimeout(300); // 묻는 창이 뜰 틈
-  const ask = page.getByText("닫아도 저장은 끝까지 됩니다."); if (await ask.isVisible().catch(() => false)) await page.getByRole("button", { name: "닫기", exact: true }).last().click();
+  const ask = page.getByText("닫아도 저장은 끝까지 됩니다."); if (await ask.isVisible().catch(() => false)) await page.getByRole("dialog", { name: "닫을까요?" }).locator(".df").getByRole("button", { name: "닫기", exact: true }).click();
   await expect(d).toHaveCount(0);
 }
 /** 답을 놓은 뒤 옮긴 시험이 그대로인지 */

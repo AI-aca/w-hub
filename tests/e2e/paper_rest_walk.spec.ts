@@ -43,7 +43,7 @@ test("문항 리포트 [홈페이지로 보내기]: 보내는 사이 창을 닫�
   await page.route(API, async (r) => { const b = r.request().postDataJSON() as J; if (b?.action !== "anaPushHomepage") return r.fallback(); sent.push(b); await gate; return r.fulfill({ json: { ok: true, deduplicated: false, post_id: "p", review_url: null } }); });
   await open(page, "qreport", 2, A); await page.getByRole("button", { name: "홈페이지로 보내기" }).click();
   const d = page.getByRole("dialog", { name: "홈페이지로 보내기" }); await expect(d).toContainText("2문항"); await d.getByRole("button", { name: "보내기", exact: true }).click(); await expect.poll(() => sent.length).toBe(1);
-  await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 보내기는 끝까지 됩니다.")).toBeVisible(); await page.getByRole("button", { name: "닫기", exact: true }).last().click(); await expect(d).toHaveCount(0);
+  await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 보내기는 끝까지 됩니다.")).toBeVisible(); await page.getByRole("dialog", { name: "닫을까요?" }).locator(".df").getByRole("button", { name: "닫기", exact: true }).click(); await expect(d).toHaveCount(0);
   await goExam(page, B); await expect(page.locator("main")).toContainText(`${B} 문항 3`); free(); await expect(page.getByText("홈페이지로 보냈습니다.")).toBeVisible();
   await expect(page.locator("main")).toContainText(`${B} 문항 3`); await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(sent.map((b) => [b.school_id, b.grade, b.semester, b.period])).toEqual([[S.sch[SCH], 2, 1, "중간"]]);
