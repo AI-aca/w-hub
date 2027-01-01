@@ -510,4 +510,27 @@ Deno.test({ name: "답만 잃은 뒤 고친 엑셀(틀191): 앞 것이 들어갔
   await sql`update assess.assessments set status = 'deleted' where school_year = ${y}`;
 }});
 
+Deno.test({ name: "답을 못 받았는데 들어가지 않은 가져오기 닫기: 늦게 도착한 그 요청은 아무것도 넣지 않음(sent_changed) · 새 열쇠로는 들어감 · 이미 들어갔으면 닫지 않고 그 결과 · 닫은 열쇠가 섞여도 앞서 들어간 것을 찾음 · 남의 열쇠 · 권한", ...opts, fn: async () => {
+  const A = T["imp-adm"], y = 2036, k = (n: number) => `mock-import-shut-${n}`;
+  const there = (await sql`select c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${S.가온}`)[0].name;
+  const f = (m: unknown[], o: J = {}) => base([{ name: "가온", center: there, m, s: [] }], { school_year: y, cutoffs: [], ...o });
+  const check = async (b: J) => ok200(await W(A, "mockImportCheck", b)), run = async (b: J) => W(A, "mockImport", { ...b, expect: expectOf(await check(b)) });
+  const exams = async () => (ok200(await W(A, "mockList")).rows as J[]).filter((x) => x.school_year === y).map((x) => x.round), shut = (n: number, t = A) => W(t, "mockImport", { client_key: k(n), close: true });
+  const a = f([10, 5], { client_key: k(1) }), ex = expectOf(await check(a));
+  eq(ok200(await shut(1)).closed, true); eq(ok200(await shut(1)).closed, true, "두 번 닫아도 같음");
+  const late = await W(A, "mockImport", { ...a, expect: ex });
+  eq([late.status, late.json.code, late.json.sent_changed, await exams()], [409, "import_closed", true, []], "늦게 온 요청은 넣지 않음");
+  // 다시 실행 = 새 열쇠. 닫은 열쇠를 앞 열쇠로 같이 보내도 앞 것이 있다고 하지 않음
+  const b = f([10, 5], { client_key: k(2), was_keys: [k(1)] });
+  eq([(await check(b)).sent, (await check(b)).done], [undefined, undefined]); ok200(await run(b)); eq(await exams(), [1]);
+  const c = ok200(await shut(2)); eq([c.closed, c.again, c.changed], [false, true, 2], "이미 들어간 것은 닫지 않고 결과를 알림");
+  // 들어간 것(2) 뒤에 닫은 것(3)이 섞여도 들어간 것을 찾음
+  eq(ok200(await shut(3)).closed, true); eq((await check(f([9, 5], { client_key: k(4), was_keys: [k(2), k(3)] }))).sent.round, 1);
+  eq([(await W(T["imp-ed"], "mockImport", { client_key: k(5), close: true })).status, (await sql`select count(*)::int as n from core.resends where client_key = ${k(5)}`)[0].n], [403, 0], "관리 권한만");
+  // 도는 중인 요청과 닫기가 겹침: 하나도 안 들어갔거나(닫힘) 들어갔거나 둘 중 하나로만 말함
+  const d = f([8, 5], { round: 2, client_key: k(6) }), dx = expectOf(await check(d)), [r1, r2] = await Promise.all([W(A, "mockImport", { ...d, expect: dx }), shut(6)]);
+  eq([r1.status === 200, (await exams()).includes(2)], [!r2.json.closed, !r2.json.closed]);
+  await sql`update assess.assessments set status = 'deleted' where school_year = ${y}`;
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

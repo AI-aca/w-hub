@@ -33,6 +33,7 @@ test("한 명: 답만 끊긴 뒤 이름을 고쳐 다시 [등록]하면 한 번 
   await expect(q).toHaveCount(0); await expect(d.getByLabel("1번째 줄 이름")).toHaveValue("가상바른이"); expect(await names(request), "취소하면 보내지 않음").toEqual(["가상있던이", "가상틀린이"]);
   await go.click(); await q.getByRole("button", { name: "앞 학생 고치기" }).click();
   await expect(d).toHaveCount(0); await expect(page.locator("#toasts")).toContainText("앞서 보낸 등록이 이미 들어가 있어, 새로 만들지 않고 그 학생을 고쳤습니다(가상틀린이 → 가상바른이).");
+  await expect(page.locator("#net .net-band"), "앞 저장이 어떻게 됐는지 답이 왔으니 붉은 줄도 거둠").toHaveCount(0);
   await shot(page, "01_한명_고쳤다고_알림"); expect(await names(request)).toEqual(["가상바른이", "가상있던이"]);
 });
 
@@ -54,7 +55,7 @@ test("여러 명: 답만 끊긴 뒤 그대로 다시 누르면 안 묻고 끝남
     await d.getByLabel("1번째 줄 이름").fill(a); await d.getByLabel("2번째 줄 이름").fill(b); L.next("studentBulkSave"); const n = L.n(); await go.click(); await expect.poll(L.n).toBe(n + 1); await expect(go).toBeEnabled();
   };
   await open("가상여럿하나", "가상여럿둘"); await go.click(); await expect(d).toHaveCount(0); await expect(q).toHaveCount(0);
-  expect((await names(request)).filter((n) => n.startsWith("가상여럿"))).toEqual(["가상여럿둘", "가상여럿하나"]);
+  expect((await names(request)).filter((n) => n.startsWith("가상여럿"))).toEqual(["가상여럿둘", "가상여럿하나"]); await expect(page.locator("#net .net-band"), "그대로 다시 보내 저장됐으니 붉은 줄도 거둠").toHaveCount(0);
   await open("가상다음하나", "가상다음둘"); await d.getByLabel("2번째 줄 이름").fill("가상다음셋"); await go.click();
   await expect(q).toContainText("고친 줄 1개(가상다음셋)를 등록하면 고치기 전 학생과 고친 학생이 둘 다 남을 수 있습니다."); await shot(page, "02_여러명_묻기");
   await q.getByRole("button", { name: "취소" }).click(); await expect(q).toHaveCount(0); await expect(d.getByLabel("2번째 줄 이름")).toHaveValue("가상다음셋"); expect((await names(request)).filter((n) => n.startsWith("가상다음"))).toEqual(["가상다음둘", "가상다음하나"]);

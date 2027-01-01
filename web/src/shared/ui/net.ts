@@ -179,13 +179,13 @@ export function whenQuiet(fn: () => void): void {
 
 /** 저장이 도는 중인가 — 화면을 다시 불러오기 전에(main.ts dropStale). 읽기는 끊겨도 잃는 것이 없다 */
 export const savesLive = (): boolean => [...live].some(saving);
-/** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) */
-export function done(r: Req | null, unsaved = false): void {
+/** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) · known = 앞서 답을 못 받은 저장이 어떻게 됐는지까지 아는 답(api.ts lookedUp) */
+export function done(r: Req | null, unsaved = false, known = !unsaved): void {
   if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
   // 같은 저장이 다시 성공했거나, 못 받은 그 읽기(같은 동작 · 같은 내용)를 그 뒤에 다시 불러 받았으면 그 띠를 거둔다. 다른 저장 · 다른 반이나 학생을 부른 같은 이름의 읽기의 성공은 거두지 않는다 — 그 실패는 아직 풀리지 않았다(총괄 12-31). 못 받은 읽기가 더 있으면 띠는 남는다(settle)
   if (r.read) { if (gotRead(r.id ?? "", r.at) && bandWhy) settle(); }
-  else if (!unsaved && (gotSave(r.id ?? "", r.at).includes(bandId) || ui.band && r.kind !== "quiet" && bandOf === r.action)) settle();
+  else if (known && gotSave(r.id ?? "", r.at).includes(bandId) || !unsaved && ui.band && r.kind !== "quiet" && bandOf === r.action) settle();
   // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다. 읽기가 아직 돌면 안내를 읽기 글([그만두기] [다시 시도])로 바꾼다(그 밖 1)
   if (saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) {
     if (!unsaved) toast("기다리던 저장이 끝났습니다.", "ok");
@@ -238,7 +238,7 @@ function box(): HTMLElement {
 }
 function say(text: string): void { if (ui.say) ui.say.textContent = text; }
 /** 자리: 창이 열려 있으면 그 창의 머리 줄(제목·✕) 바로 아래·창 폭, 창 안 내용은 그 높이만큼 내린다(--net-h).
- *  아니면 본문(main)의 왼쪽 끝·폭(위 띠가 없는 학생 링크 화면은 맨 위), 띠가 본문 머리를 가리지 않게 본문을 그 높이만큼 내린다 */
+ *  아니면 본문(main)의 왼쪽 끝·폭(위 띠가 없는 학생 링크 화면은 맨 위), 띠가 본문 머리를 가리지 않게 본문을 그 높이만큼 내린다(학생 링크 화면은 본문 위의 이름 줄 · 메뉴까지 든 .stu-wrap 째 — 두 줄 띠가 메뉴를 덮어 눌리지 않았다) */
 function place(): void {
   const m = mainEl(), b = ui.box;
   if (!b) return;
@@ -260,7 +260,7 @@ function place(): void {
   if (m) {
     const r = m.getBoundingClientRect();
     b.style.left = `${r.left}px`; b.style.width = `${r.width}px`;
-    m.style.paddingTop = shown ? `${Math.ceil(b.getBoundingClientRect().height)}px` : "";
+    (m.closest<HTMLElement>(".stu-wrap") ?? m).style.paddingTop = shown ? `${Math.ceil(b.getBoundingClientRect().height)}px` : "";
   } else { b.style.left = "0px"; b.style.width = "100%"; } // 본문이 아직 없음(시작 화면): 맨 위 온 폭
 }
 function btn(label: string, fn: () => void): HTMLButtonElement {
