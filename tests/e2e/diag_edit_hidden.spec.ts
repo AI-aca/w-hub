@@ -14,6 +14,7 @@ test.beforeAll(async ({ playwright }) => {
   resetDb();
   const rq = await playwright.request.newContext();
   S.T = await diagAccounts(rq, "eh"); S.p = await diagPaper(rq, S.T.owner, "가상 거른시험", 40);
+  for (const grade of ["중1", "중2", "중3"]) await apiCall(rq, "diagClassesSave", { grade, stamp: "0", rows: [{ name: `가상${grade}A반`, is_below: false }] }, S.T.owner, WS); // 등록 학급이 있어야 학년이 고르기 칸
   for (const [i, [taker_name, grade, test_date]] of KIDS.entries()) await apiCall(rq, "diagManualSave", { paper_id: S.p.pid, client_key: `e2e${Date.now()}eh${i}`, values: { taker_name, grade, class_name: "", test_date, mode: "sections", items: {}, sections: { Reading: 1 } } }, S.T.owner, WS);
   await rq.dispose();
 });
