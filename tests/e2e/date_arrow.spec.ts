@@ -5,7 +5,7 @@ import { resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 import { testDb } from "./test_db";
 
-const PR = 0, OWNER = "owner@test.kr", LOAD = { timeout: 30_000 }, WHY = "시행일: 연 · 월 · 일을 다 채우지 않아 넣지 않았습니다";
+const PR = 1009, OWNER = "owner@test.kr", LOAD = { timeout: 30_000 }, WHY = "시행일: 연 · 월 · 일을 다 채우지 않아 넣지 않았습니다";
 test.use({ viewport: { width: 1707, height: 897 } });
 let id = 0;
 test.beforeAll(async ({ request: rq }) => {
