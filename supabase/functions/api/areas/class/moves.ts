@@ -190,8 +190,8 @@ export default [
         if (!target) fail("거둘 휴회를 고르세요.");
         await tx`delete from class.class_moves where id = any(${[target!.id, ...(target!.endId != null ? [target!.endId] : [])]}) and course_id = ${b.cid} and student_id = ${b.sid}`;
       } else {
-        const start = ymdDate(body.start);
-        const end = body.end == null || body.end === "" ? null : ymdDate(body.end);
+        const start = ymdDate(body.start, target?.start);
+        const end = body.end == null || body.end === "" ? null : ymdDate(body.end, target?.end);
         const today = kstToday();
         if (start > today || (end != null && end > today)) fail("오늘 뒤 날짜로는 적을 수 없습니다. 복귀 날이 아직 오지 않았으면 비워 두고 그날 복귀를 넣으세요.");
         if (end != null && end <= start) fail("복귀 날은 휴회 시작 날 뒤여야 합니다.");

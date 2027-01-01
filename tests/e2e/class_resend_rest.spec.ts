@@ -151,6 +151,6 @@ test("붙여넣기: 답만 잃었으면 '아무것도 넣지 않았습니다'라
   await page.getByRole("button", { name: /붙여넣기/ }).first().click(LOAD);
   const d = page.getByRole("dialog", { name: "엑셀에서 붙여넣기" }), put = d.getByRole("button", { name: "넣기", exact: true });
   await d.getByLabel("붙여넣을 내용").fill(`${KIDS[0]}\tB`); await lose(page, "recordsPaste", put);
-  await expect(d).toContainText("들어갔는지 알 수 없습니다. 그대로 [넣기]를 다시 누르세요", LOAD); await expect(d).not.toContainText("아무것도 넣지 않았습니다."); await shot(page, "붙여넣기_답을잃음");
+  await expect(d).toContainText("붙여넣은 값이 저장됐는지 알 수 없습니다. 연결되면 [넣기]를 다시 눌러 주세요", LOAD); await expect(d).not.toContainText("아무것도 넣지 않았습니다."); await shot(page, "붙여넣기_답을잃음");
   await again(page, "recordsPaste", put); await expect(d).toContainText("1명에게 넣었습니다", LOAD);
 });

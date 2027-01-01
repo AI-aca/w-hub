@@ -165,7 +165,7 @@ export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, p
   const today = todayKST();
   const alerts = toNow(computeAlerts({
     cfg, subjects: P.subjects as unknown as { id: number; name: string; category: string }[], sessions: P.sessions, cells,
-    students, records: P.records as unknown as ARec[], reviews, exam, follows: follows as unknown as AFollow[], today, testWord: byWeek ? "테스트" : undefined,
+    students, records: P.records.filter((x) => !(x as { auto?: true }).auto) as unknown as ARec[], reviews, exam, follows: follows as unknown as AFollow[], today, five: r.act_mode === "grade", testWord: byWeek ? "테스트" : undefined,
   }), assign);
   return { alerts, assign, cfg, today, sessions: P.sessions, cells };
 }
