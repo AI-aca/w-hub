@@ -1,5 +1,5 @@
 // 모의고사 › 성적 입력 · 시험 목록: 여러 줄에 하는 일과 칸에서 바로 저장하는 자리를 ① 센터 · 학년 · 과목 탭으로 거른 채 ② 저장(찾기) 답을 늦춰 놓고 다음 칸 · 다음 학생 · 다른 시험으로 옮기며 걷는다.
-//   거르지 않고 답을 기다려 가며 하면 안 보이는 흠(옆 학생에게 저장 · 늦은 답이 새 답을 덮음 · 내 저장을 남의 것으로 알림)을 지킨다. 붙여넣기는 mock_paste_rows, 학년 칸은 mock_grade_keep, 설정 표는 mock_setup_paste_rows. 자료는 모두 가상.
+//   거르지 않고 답을 기다려 가며 하면 안 보이는 흠(옆 학생에게 저장 · 늦은 답이 새 답을 덮음 · 내 저장을 남의 것으로 알림)을 지킨다. 붙여넣기는 mock_paste_rows, 학년 칸은 mock_grade_keep, 설정 표는 mock_setup_paste_rows, 시험을 바꾼 뒤 온 5초 확인은 mock_switch_keep. 자료는 모두 가상.
 import { execFileSync } from "node:child_process";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { toolSheets } from "../../web/src/areas/scores/tool";
@@ -162,15 +162,6 @@ test("엑셀 가져오기: [넣을 과목]을 바꾸고 답이 오기 전에 또
   const row = p.locator("tr", { hasText: "가상 가져오기.xlsx" }); await expect(row).toContainText("넣을 점수 12개", LOAD);
   const h = await late(p, "mockImportCheck"); await row.getByLabel("넣을 과목").selectOption("math"); await h.got; await row.getByLabel("넣을 과목").selectOption("sci"); await expect(row).toContainText("넣을 점수 4개", LOAD);
   h.open(); await h.done; await p.waitForTimeout(500); await expect(row, "과학만의 수").toContainText("넣을 점수 4개");
-});
-
-test("5초 확인의 답이 시험을 바꾼 뒤에 와도, 새로 연 시험의 표가 그대로이고 치던 점수가 남음", async ({ page: p, request: rq }) => {
-  await call(rq, "mockCutoffAdd", { id: S.e, rows: [{ name: "가상고" }] }); await go(p); /* 두 시험의 판이 다르게 */ const h = await late(p, "mockRev"); await h.got;
-  await p.getByLabel("시험", { exact: true }).selectOption(String(S.e2)); await expect(p.getByLabel("시험", { exact: true })).toHaveValue(String(S.e2)); await expect(cell(p, "가상나")).toBeVisible(LOAD);
-  const asked: number[] = []; p.on("request", (r) => { const b = r.url() === API ? r.postDataJSON() as J | null : null; if (b && b.action === "mockChanged") asked.push(Number(b.id)); });
-  await cell(p, "가상나").focus(); await p.keyboard.type("7"); h.open(); await h.done; await p.waitForTimeout(1500);
-  expect.soft(asked, "앞 시험을 다시 부르지 않음").not.toContain(Number(S.e)); await expect.soft(cell(p, "가상나")).toBeFocused(); await p.keyboard.type(".5"); await p.keyboard.press("Tab");
-  await expect.poll(() => got(rq, S.e2), LOAD).toBe("가상나:7.5,-,-"); expect(await got(rq)).toBe("");
 });
 
 test("함께 보는 분의 이름은 시험을 바꾸면 곧바로 사라지고, 늦게 온 앞 시험의 답으로 다시 뜨지 않음", async ({ page: p, request: rq }) => {
