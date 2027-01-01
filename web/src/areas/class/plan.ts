@@ -13,7 +13,7 @@ import { gridMove, inputGrid } from "../../shared/ui/grid";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { classes, type Curr, loadTerm, myCells, S, subjects, teachersOf, termCall, today, type Week } from "./state";
+import { classes, type Curr, loadTerm, myCells, planEdit, S, subjects, teachersOf, termCall, today, type Week } from "./state";
 import { classCond, setupGo } from "./cond";
 import { drafts } from "../../shared/ui/drafts";
 import { grow } from "../../shared/ui/textbox";
@@ -37,6 +37,7 @@ interface CurrResp { ok: boolean; conflict?: boolean; ver: number; value: unknow
 /** 화면 자료의 그 칸에 값을 넣는다(없으면 줄을 만든다) */
 function put(w: number, s: number, c: number, patch: Partial<Curr>): void {
   if (!S.term?.weeks.some((x) => x.id === w)) return; // 다른 학기로 옮긴 뒤 끝난 저장(자료를 아직 받는 중일 수도 있음)
+  planEdit.n++;
   const cur = find(w, s, c);
   if (cur) Object.assign(cur, patch);
   else S.term.curriculum.push({ week_id: w, subject_id: s, class_id: c, content: "", important: false, ver: 0, updated_at: "", ...patch });

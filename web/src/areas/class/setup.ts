@@ -301,7 +301,13 @@ async function moveNow(app: App, id: number, d: -1 | 1): Promise<void> {
   [ids[i], ids[j]] = [ids[j], ids[i]];
   const keys = ORDER.get(course_id) ?? lostKeys(sendKeys()), b = { course_id, ids, from };
   ORDER.set(course_id, keys);
-  try { const r = await saveOnce(app, "setup", () => api<Meta>("classOrder", { ...b, ...keys.of(b) }), true); keys.done(b); setMeta(r); app.redraw(); }
+  const n = metaDirty.n;
+  try {
+    const r = await saveOnce(app, "setup", () => api<Meta>("classOrder", { ...b, ...keys.of(b) }), true);
+    keys.done(b);
+    if (metaDirty.n !== n) { await loadMeta(app); return; } // 답을 기다리는 사이 다른 칸을 저장했다 — 이 답에는 그것이 없을 수 있다
+    setMeta(r); app.redraw();
+  }
   catch (e) { keys.lost(b, refused(e)); toast(errMsg(e), "bad"); if (isCode(e, "conflict")) await loadMeta(app); }
 }
 /** 앞 누름의 답을 받은 뒤 그 순서에서 이어 옮긴다(잇달아 누른 것끼리 '그사이 바뀌었다'고 막지 않게). 같은 단추를 겹쳐 누른 것은 전처럼 하나 */
