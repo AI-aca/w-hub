@@ -145,7 +145,7 @@ async function pickGuarded(app: App, el: HTMLSelectElement): Promise<void> {
 
 /** 왼쪽 위 칸: 시험지 고르기(메뉴 전체에 걸침) */
 // side = 왼쪽 위 [+ 입장 코드 발급]을 보일지(응시 관리는 머리에 같은 단추가 있어 숨김 — 총괄 msg_da223386d3d5)
-// again = 시험지 목록을 못 받았을 때 여기에도 [다시 불러오기]를 둘지(본문에 같은 단추가 있는 화면이면 두지 않음). 이때 까닭을 알리는 곳은 여기뿐이라 role=alert(맨 위 붉은 줄은 bank/state.ts loadPapers 가 거둔다)
+// again = 시험지 목록을 못 받았을 때 여기에도 [다시 불러오기]를 둘지(본문에 같은 단추가 있는 화면이면 두지 않음). 이때 까닭을 알리는 곳은 여기뿐이라 role=alert 를 둔다. 맨 위 붉은 줄은 bank/state.ts loadPapers 가 거둔다
 function paperPick(app: App, side: boolean, again: boolean): TemplateResult {
   const rows = S.papers ?? [];
   return html`<label class="diag-pick"><span class="cf-l">시험지</span>
