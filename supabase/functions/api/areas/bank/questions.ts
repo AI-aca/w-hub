@@ -1,10 +1,12 @@
 // 온라인 진단 › 문항 관리(영역 bank). 원본: 마스터 코드의 문항 등록·수정(SAVE_FULL_TEST_DATA · UPDATE_QUESTION) — 대조표 55번 C-04·C-06·R-28.
 // 원본은 시험지 문항 전체를 한 번에 덮어썼다(문항 0개면 저장 자체가 안 됨, F-07). W-HUB 는 문항 한 개씩 저장하고, 번호는 서버가 1부터 빈틈 없이 매긴다.
+// 학생이 풀고 있는 시험지면 저장하기 전에 묻는다: 고치기 · 순서 · 삭제가 { taking: 풀고 있는 수, what } 으로 답하면 저장하지 않은 것(lib/diag_taking.ts).
 // 권한: 보기 = 문제은행 보기 · 만들기·고치기·순서·삭제 = 문제은행 편집. 같은 시험지를 두 분이 같이 고치면 시험지 잠금으로 차례대로, 문항마다 ver 로 그사이 바뀜을 알린다.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { toTrashQuestion } from "../../lib/bank_trash.ts";
+import { askTaking, questionWhat } from "../../lib/diag_taking.ts";
 import { resendOf } from "../../lib/resend.ts";
 import { fail, numIn } from "../../lib/util.ts";
 import { BANK, lockPaper, mediaIn, paperOf, paperParts, qValuesIn, relink, renumber, verIn } from "../../lib/bank_data.ts";
@@ -36,7 +38,7 @@ export default [
     },
   }),
 
-  /** 문항 만들기 { paper_id, client_key, values } (맨 뒤 번호) · 고치기 { id, ver, values } → 시험지의 문항·묶음 · 그사이 바뀜 { conflict: true } */
+  /** 문항 만들기 { paper_id, client_key, values } (맨 뒤 번호) · 고치기 { id, ver, values, taking } → 시험지의 문항·묶음 · 그사이 바뀜 { conflict: true } */
   defineAction({
     name: "bankQuestionSave", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
@@ -68,6 +70,9 @@ export default [
       if (verIn(body.ver) !== q.ver) return await out(tx, ws, q.paper_id, { conflict: true, id: q.id });
       const image = await mediaIn(tx, ws, r.image_media_id, "image", "문항 그림");
       const bundle = "bundle_id" in r ? await bundleIn(tx, q.paper_id, r.bundle_id) : q.bundle_id;
+      const [was] = await tx`select qtype, answer, model_answer, choices, score::float8 as score, title_html, passage_html, image_media_id::int as image_media_id, label_type from bank.questions where id = ${q.id}`;
+      const asked = await askTaking(tx, q.paper_id, body.taking, questionWhat(was as never, { ...v, image_media_id: image }));
+      if (asked) return { ok: true, ...asked };
       await tx`update bank.questions set section = ${v.section}, sub_type = ${v.sub_type}, qtype = ${v.qtype}, difficulty = ${v.difficulty}, score = ${v.score},
                title_html = ${v.title_html}, passage_html = ${v.passage_html}, image_media_id = ${image}, choices = ${tx.json(v.choices)}, answer = ${v.answer},
                model_answer = ${v.model_answer}, bundle_id = ${bundle}, label_type = ${v.label_type}, ver = ver + 1, updated_by = ${me.email}, updated_at = now() where id = ${q.id}`;
@@ -77,7 +82,7 @@ export default [
     },
   }),
 
-  /** 문항 삭제: { id, ver } — 뒤 문항 번호가 하나씩 당겨진다(원본 updateQuestionNumbers). 지난 응시의 시험 시점 문항(assess.items)은 그대로 */
+  /** 문항 삭제: { id, ver, taking } — 뒤 문항 번호가 하나씩 당겨진다(원본 updateQuestionNumbers). 지난 응시의 시험 시점 문항(assess.items)은 그대로 */
   defineAction({
     name: "bankQuestionDelete", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
@@ -86,6 +91,8 @@ export default [
       const [q] = await tx`select id::int as id, ver from bank.questions where id = ${q0.id}`;
       if (!q) fail("이미 삭제한 문항입니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       if (verIn(body.ver) !== q.ver) return await out(tx, ws, q0.paper_id, { conflict: true });
+      const asked = await askTaking(tx, q0.paper_id, body.taking, ["delete"]);
+      if (asked) return { ok: true, ...asked };
       await toTrashQuestion(tx, ws, q0.paper_id, q.id, me.email);
       await tx`delete from bank.questions where id = ${q.id}`;
       await renumber(tx, q0.paper_id);
@@ -95,7 +102,7 @@ export default [
     },
   }),
 
-  /** 문항 순서 바꾸기: { id, ver, to(새 번호 1~) } — 번호를 다시 매기고 묶음 연결 번호도 고친다 */
+  /** 문항 순서 바꾸기: { id, ver, to(새 번호 1~), taking } — 번호를 다시 매기고 묶음 연결 번호도 고친다 */
   defineAction({
     name: "bankQuestionMove", who: { area: BANK, need: "admin" },
     run: async ({ tx, ws, me, body }) => {
@@ -107,6 +114,8 @@ export default [
       if (verIn(body.ver) !== ids[at].ver) return await out(tx, ws, q0.paper_id, { conflict: true });
       const to = Math.min(numIn(body.to, "옮길 번호"), ids.length);
       if (to === at + 1) return await out(tx, ws, q0.paper_id, { same: true });
+      const asked = await askTaking(tx, q0.paper_id, body.taking, ["move"]);
+      if (asked) return { ok: true, ...asked };
       const order = ids.map((x) => x.id as number);
       order.splice(at, 1);
       order.splice(to - 1, 0, q0.id);

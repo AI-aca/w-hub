@@ -222,14 +222,14 @@ test("1 홈: 할 일 수 = 목록 수 · 누르면 그 자리 · 끝내면 줄�
     const p1 = await todo(page, A, "adm_pass");
     expect(p1.n, "원장 홈도 같이 줄어듦").toBe(p0.n - 1);
     done("1c. 결과 안 넣은 학생: 원장 · 센터 하나 선생님 수 = 목록 → 줄 누름 → 최종 합불 → 둘 다 줄어듦", "-", `원장 ${p0.n} · 선생님 ${t0.n} → 선생님 ${t1.n} · 원장 ${p1.n}`);
-    // 1d. 작업공간 B: 진단 전 입시 학생 — 원장 = 센터 하나 선생님(B 는 센터 하나) = 생기부 목록 '진단 전'
+    // 1d. 작업공간 B: 생기부 · 진단할 학생 — 원장 = 센터 하나 선생님(B 는 센터 하나) = 생기부 목록 '진단 전'
     const b0 = await todo(page, B, "admission");
     const bt = await todo(tp, B, "admission");
     expect(bt.n, "B 센터 하나 선생님 = 원장(센터 하나)").toBe(b0.n);
     await tp.goto(`/#/${B}/home`);
     await idle(tp);
     await shot(tp, "05_센터하나_선생님_홈_B");
-    done("1d. B 진단 전 입시 학생: 원장 = 센터 하나 선생님", "-", `${b0.n} = ${bt.n}`);
+    done("1d. B 생기부 · 진단할 학생: 원장 = 센터 하나 선생님", "-", `${b0.n} = ${bt.n}`);
     // 1e(총괄 판단 5 — 원장님께 여쭐 것, 사진만): 센터 하나만 맡은 선생님이 실전특강 › 평가 반 명단에서 둘째 센터 학생(가상학생13, 가1반)을 보는가.
     //   실전특강은 센터로 나누지 않는 짜임 — 고치지 않고 보이는 범위만 남긴다
     await tp.goto(`/#/${A}/class`);
@@ -400,7 +400,7 @@ const REC: Record<string, [W | null, W]> = {
 function hand(nm: string, R: J): J {
   const ws = REC[nm].filter((w): w is W => !!w);
   const abs = ws.filter((w) => w[0] === "결석").length, late = ws.filter((w) => w[0] === "지각").length;
-  const hw = ws.map((w) => Number(R.hw_scale[w[1]]));
+  const hw = REC[nm].map((w) => Number(R.hw_scale[!w ? "B" : w[0] === "결석" ? "D" : w[1]])); // 결석한 수업의 과제는 D, 다른 학생만 기록이 있는 수업은 기본값 B(원장님 답 12-31)
   const tests = ws.map((w) => w[4]).filter((v): v is number => v != null);
   const c = {
     att: Math.max(0, 100 - 5 * abs - 2 * late), book: 100, beh: Math.max(0, 100 - 3 * ws.reduce((a, w) => a + w[2], 0)),
@@ -438,7 +438,9 @@ test("3 주간 기록 → 평가 학생 상세 항목별 점수 = 손 계산(출
       const w = ws[wi];
       if (!w) continue;
       await pick(page.getByLabel(`${nm} 출결`, { exact: true }), w[0]);
-      await pick(page.getByLabel(`${nm} 과제`, { exact: true }), w[1]);
+      const hw = page.getByLabel(`${nm} 과제`, { exact: true });
+      if (w[0] === "결석") { await expect(hw).toBeDisabled(); await expect(hw).toHaveValue("D"); } // 결석이면 D 로 굳어 고르지 않음
+      else await pick(hw, w[1]);
       if (w[2]) await typeTab(page.getByLabel(`${nm} 태도 지적`, { exact: true }), String(w[2]));
       if (w[3]) await typeTab(page.getByLabel(`${nm} 발표`, { exact: true }), String(w[3]));
       if (w[4] != null) await typeTab(page.getByLabel(`${nm} 테스트`, { exact: true }), String(w[4]));
