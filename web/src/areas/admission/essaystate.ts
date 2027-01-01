@@ -85,10 +85,10 @@ const ofNow = (): boolean => items().some((i) => i.key === E.key && !i.old);
 export const curSchool = (): School<Conf> | undefined => activeSchool(schools(), items(), E.key, E.school);
 /** 학교 고르기: 그 학교 첫 문항으로 */
 export function pickSchool(name: string): void { E.school = name; E.key = items().find((i) => !i.old && i.school === name)?.key ?? ""; E.sel = null; E.hist = ""; }
-/** 목록에서 학생을 열 때 그 목록의 학교 탭으로: 이미 불러온 학생이면 바로 바꾸고, 아니면 불러올 때(load) 고른다 */
+/** 목록에서 학생을 열 때 그 목록의 학교 탭으로: 보던 학생이면 바로 바꾸고, 아니면 불러올 때(load) 고른다 */
 export function preferKind(tid: number, kind: "" | "gifted" | "sci"): void {
   E.pref = kind;
-  if (kind && E.tid === tid && E.data && !E.loadingTid) pickKind(kind);
+  if (kind && E.tid === tid && E.data) pickKind(kind); // 그 학생을 뒤에서 새로 읽는 중이어도 — 읽기가 끝나도 고른 학교는 그대로다(load). 전에는 그때 누르면 앞에 보던 학교로 열렸다
 }
 function pickKind(kind: "gifted" | "sci"): void {
   const s = schools().find((x) => x.kind === kind);
