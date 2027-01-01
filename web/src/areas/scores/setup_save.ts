@@ -238,7 +238,7 @@ export async function addItems(app: App, sb: Subj, n: number): Promise<void> {
 }
 /** 설정 화면의 삭제(시험·문항·커트라인) 중: 확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(settings.ts ?disabled=${SET_DEL.busy}, UX 3차 점검 1) */
 export const SET_DEL = busyFlag();
-/** 문항 삭제: 점수가 있으면 서버가 거절(has_scores) → 확인 창 → confirm 으로 다시 */
+/** 문항 삭제: 점수가 있으면 서버가 거절(has_scores) → 확인 창 → 물은 점수 수와 함께 다시. 묻는 사이 점수가 더 들어왔으면 서버가 또 거절해 새 수로 다시 묻는다 */
 export async function delItem(app: App, it: Item, sb: Subj): Promise<void> {
   if (SET_DEL.busy) return; // 점수 확인 창·응답을 기다리는 동안 다시 누름은 아무것도 하지 않는다
   await SET_DEL.run(() => app.redraw(), () => delItemOnce(app, it, sb));
@@ -246,18 +246,19 @@ export async function delItem(app: App, it: Item, sb: Subj): Promise<void> {
 async function delItemOnce(app: App, it: Item, sb: Subj): Promise<void> {
   const s = M.sheet;
   if (!s || it.id == null) return;
-  const id = M.id, ws = app.ws, go = (confirm: boolean) => api("mockItemDelete", { ws, id, item_id: it.id, confirm });
-  UI.pend++; app.redraw();
+  const id = M.id, ws = app.ws, name = `${SUBJ_KO[sb]} ${it.no}번 문항`; UI.pend++; app.redraw();
   try {
-    try { await saving(app, () => go(false)); ok(); toast(`${SUBJ_KO[sb]} ${it.no}번 문항을 삭제했습니다.`, "ok"); return; }
-    catch (e) {
-      if (!(e instanceof ApiError && e.code === "has_scores")) { toast(errMsg(e), "bad"); return; }
-      // 개수는 서버 409 글에서(5초 확인 전에 다른 분이 넣은 점수까지 센다). 글 모양이 달라지면 화면 자료로 센다.
-      const i = s.items[sb].findIndex((x) => x.id === it.id);
-      const m = /점수가 (\d+)개/.exec(e.message);
-      const n = m ? Number(m[1]) : s.takers.filter((t) => (sb === "math" ? t.m : t.s)[i] != null).length;
-      if (!(await ask("문항 삭제", `${SUBJ_KO[sb]} ${it.no}번 문항을 삭제합니다. 삭제하면 이 문항의 점수 ${n}개도 함께 삭제됩니다. 삭제한 점수는 [바뀐 내역]에 남습니다.`, "삭제"))) return;
-      try { const r = await saving(app, () => go(true)); ok(); toast(`${SUBJ_KO[sb]} ${it.no}번 문항과 점수 ${typeof r.deleted_scores === "number" ? r.deleted_scores : n}개를 삭제했습니다.`, "ok"); } catch (e2) { toast(errMsg(e2), "bad"); }
+    for (let told: number | undefined; ;) {
+      try {
+        const r = await saving(app, () => api("mockItemDelete", { ws, id, item_id: it.id, confirm: told !== undefined, scores: told }));
+        ok(); toast(told === undefined ? `${name}을 삭제했습니다.` : `${name}과 점수 ${typeof r.deleted_scores === "number" ? r.deleted_scores : told}개를 삭제했습니다.`, "ok"); return;
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === "has_scores")) return void toast(errMsg(e), "bad");
+        const i = s.items[sb].findIndex((x) => x.id === it.id); // 개수는 서버 409 글에서(5초 확인 전에 다른 분이 넣은 점수까지 센다). 글 모양이 달라지면 화면 자료로 센다
+        const n = Number(/점수가 (\d+)개/.exec(e.message)?.[1] ?? s.takers.filter((t) => (sb === "math" ? t.m : t.s)[i] != null).length);
+        if (!(await ask("문항 삭제", `${told === undefined ? "" : `그사이 다른 분이 점수를 더 넣어 ${told}개에서 ${n}개가 되었습니다. `}${name}을 삭제합니다. 삭제하면 이 문항의 점수 ${n}개도 함께 삭제됩니다. 삭제한 점수는 [바뀐 내역]에 남습니다.`, "삭제"))) return;
+        told = n;
+      }
     }
   } finally { UI.pend--; await loadSheet(app, M.id, true); }
 }
