@@ -64,8 +64,11 @@ test("18 · 19 · 20 작업공간 B 목록: 연도를 고르면 그 해 학생�
   await expect.poll(names).toEqual(["가상내신이", "가상입시이", "가상자료없이"]);
   console.log("[연도]", JSON.stringify(await year.locator("option").allInnerTexts()));
   await expect(page.getByRole("combobox", { name: /구분/ }), "작업공간 B 에는 구분이 없음").toHaveCount(0);
-  await year.selectOption(String(Y - 1));
+  await year.selectOption(String(Y - 2));
   await expect.poll(names).toEqual(["가상내신이"]);
+  // 입시 학년도 S 로 등록한 학생은 준비하는 해(S − 2)와 치르는 해(S − 1) 두 해에 든다(lib/student_tracks.ts yearsOf)
+  await year.selectOption(String(Y - 1));
+  await expect.poll(names).toEqual(["가상내신이", "가상입시이"]);
   await expect(page).toHaveURL(new RegExp(`y=${Y - 1}`));
   await year.selectOption(String(Y));
   await expect.poll(names).toEqual(["가상입시이"]);
