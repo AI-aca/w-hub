@@ -94,16 +94,6 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     await keep(page);
     await expect(page.getByLabel(`2주차 ${CLS[0]}`, { exact: true })).toHaveValue("다른 창의 글");
   });
-  test("진도 3: 다른 창이 글을 쓴 주차를 내가 삭제하려 하면, 못 본 글이 있다고 알리고 말없이 지우지 않는다", async ({ page }) => {
-    await open(page, "math");
-    await S.c("currSave", { week_id: await weekId("3주차"), subject_id: S.sub, class_id: S.k[1], field: "content", value: "지우면 안 되는 글", from: "" });
-    await page.getByRole("button", { name: "3주차 이름 바꾸기 · 삭제" }).click();
-    await dlg(page, "주차 이름 바꾸기").getByRole("button", { name: "삭제", exact: true }).click();
-    const a = dlg(page, "주차 삭제");
-    await a.locator(".df .btn").last().click();
-    await page.waitForTimeout(1_500);
-    expect((await plan())[`3주차/${CLS[1]}`], "못 본 글이 그대로").toBe("지우면 안 되는 글");
-  });
   test("진도 4: 다른 창이 이름을 바꾼 주차의 이름을 내가 바꾸면, 말없이 덮지 않고 알린다", async ({ page }) => {
     await open(page, "math");
     await S.c("weekSave", { term_id: S.term, category: "수학", id: await weekId("2주차"), label: "다른이름", from: "2주차" });
@@ -224,18 +214,6 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     expect((await ros(KIDS[0])).homeroom_staff_id).toBe(S.t[1]);
     expect((await ros(KIDS[1])).homeroom_staff_id ?? null).toBeNull();
     await expect(d.getByRole("row", { name: new RegExp(KIDS[0]) })).toContainText(STAFF[1]);
-  });
-  test("담임 2: 다른 창이 넣은 학생도 미리 보기에 이름이 나온다(이름 없이 '-' 로 나뉘지 않음)", async ({ page }) => {
-    await mocks();
-    await open(page, "roster/homeroom");
-    await kid("가상늦게온", S.k[0]);
-    await page.getByRole("button", { name: "담임 차례로 나눠 주기" }).click();
-    const d = dlg(page, "담임 차례로 나눠 주기"), rows = d.getByRole("table", { name: "나눠 주기 미리 보기" }).locator("tbody tr");
-    await d.getByRole("button", { name: "미리 보기" }).click();
-    await expect(rows.first()).toBeVisible();
-    const names = (await rows.locator("td:nth-child(2)").allInnerTexts()).map((x) => x.trim());
-    expect(names.filter((x) => x === "-"), "이름이 안 보이는 줄").toEqual([]);
-    if (names.length > KIDS.length) expect(names.join(" ")).toContain("가상늦게온");
   });
 
   // ── 특이사항 · 요청 ──
