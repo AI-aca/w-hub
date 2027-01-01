@@ -107,6 +107,18 @@ test("평가·경보 기준: 답만 잃고 그대로 · 더 고쳐 다시 → �
   await box.fill("7"); await press(); await expect(page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" })).toBeVisible(LOAD); expect(await now()).toBe(9);
 });
 
+test("평가·경보 기준: 답을 잃은 뒤 쓸 곳을 바꿔 저장해도 앞 저장의 붉은 줄은 남음 · 그 쓸 곳으로 돌아가 다시 저장하면 내려감", async ({ page }) => {
+  await open(page, "rules");
+  const box = page.locator(".card", { has: page.getByText("노트 미흡 감점", { exact: true }) }).locator("input[type=number]"), save = page.getByRole("button", { name: "저장", exact: true }), at = page.getByLabel("기준을 쓸 곳", { exact: true });
+  const press = async () => { await save.click(LOAD); await page.getByRole("dialog", { name: "평가·경보 기준 바꾸기" }).getByRole("button", { name: "바꾸기", exact: true }).click(LOAD); };
+  const to = async (v: number, drop: boolean) => { await at.selectOption(String(v), LOAD); if (drop) await page.getByRole("dialog", { name: "고친 것 버리기" }).getByRole("button", { name: "버리고 옮기기" }).click(LOAD); await expect(at).toHaveValue(String(v), LOAD); await expect(box).toBeEnabled(LOAD); };
+  await to(0, false); await box.fill("3"); const x = await lostReply(page, "rulesSave"); await press(); await expect.poll(() => x.n, LOAD).toBe(1); await expect(band(page)).toContainText("저장됐는지 알 수 없습니다", LOAD);
+  await to(S.term, true); await box.fill("2"); await sent(page, "rulesSave", press); await expect(page.locator("#toasts")).toContainText("저장했습니다", LOAD); await page.waitForTimeout(800);
+  await expect(band(page), "과정 공통 저장은 아직 모름").toHaveCount(1); await shot(page, "기준_쓸곳바꿈_앞줄남음");
+  // 과정 공통으로 돌아가면 들어간 값(3)이 보임 → 고쳐 다시 저장
+  await to(0, false); await expect(box).toHaveValue("3", LOAD); await box.fill("4"); await sent(page, "rulesSave", press); await expect(band(page)).toHaveCount(0, LOAD); await expect(other(page)).toHaveCount(0);
+});
+
 test("그만둠 · 다시 수강: 답만 잃고 날짜를 고쳐 다시 → 고친 날짜로", async ({ page, request }) => {
   const kid = async () => ((await call(request, "rosterList", { course_id: S.course })).rows as J[]).find((r) => r.student_id === S.ids[4])!;
   const hist = async () => ((await call(request, "classHistory", { course_id: S.course, term_id: S.term, student_id: S.ids[4] })).moves as J[]).map((m) => `${m.on_date} ${m.kind}`);
