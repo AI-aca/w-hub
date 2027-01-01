@@ -10,7 +10,7 @@ import { api } from "../../shared/core/api";
 import { kstDay, kstHm } from "../../shared/core/kst";
 import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { markQ, parseRoute, qChanged } from "../../shared/core/route";
-import { busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { ApiError } from "../../shared/core/api";
 import { refused } from "../../shared/ui/save_state";
@@ -142,6 +142,8 @@ async function check(app: App, i: Inc): Promise<void> {
   await reload(app);
 }
 
+/** 확인한 글의 내용이나 중요도를 고쳤나 — 저장하면 확인이 풀린다(서버 board_notes.ts unchecks 와 같은 셈) */
+const unchecks = (r: Inc | null, f: { body: string; level: string }): boolean => !!r?.checked_at && (r.body !== f.body.trim() || r.level !== f.level);
 /** 새 글의 다시 보내기 열쇠. 답을 못 받은 뒤 글을 고쳐 다시 올리면 앞 열쇠를 같이 보내 서버가 앞서 들어간 글을 고친다(전에는 창마다 열쇠가 하나라 고친 글이 버려지고도 '올렸습니다'라 했다) */
 const NEW = sendKeys();
 function editIncident(app: App, i: Inc | null): void {
@@ -150,7 +152,7 @@ function editIncident(app: App, i: Inc | null): void {
   const keys = lostKeys(NEW), splitSci = (S.meta?.courses.find((c) => c.id === S.courseId) as { split_sci?: boolean } | undefined)?.split_sci === true; // 과학 반을 따로 두는 과정(0060)
   const sv = busyFlag();
   const base = rowBase(i, f, (id) => { const x = N.data?.incidents.find((y) => y.id === id); return x && ({ ...x, class_id: x.class_id ?? 0, student_id: x.student_id ?? "" } as Inc); });
-  const L = longCells("incident", { body: ["내용은", 2000] });
+  const L = longCells("incident", { body: ["내용은", 2000] }), cid = S.courseId; // 확인을 푸는 물음에 답하는 동안 과정이 바뀌어도 창을 연 과정에
   const nowText = (x: Inc) => [x.on_date, x.kind, LEVEL_KO[x.level] ?? x.level, x.class_id ? className(x.class_id) : "", incWho(x), x.body, x.checked_at ? "(확인함)" : ""].filter(Boolean).join(" · ");
   const h = openDialog(i ? "특이사항 고치기" : "특이사항 쓰기", (close, redraw) => {
     const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id || (splitSci && (r as { sci_class_id?: number | null }).sci_class_id === f.class_id)))
@@ -172,8 +174,9 @@ function editIncident(app: App, i: Inc | null): void {
       <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
         if (!f.body.trim()) { toast("내용을 입력하세요.", "bad"); return; }
         if (L.stop()) return;
+        if (unchecks(base.row(), f) && !await ask("확인을 풀고 저장할까요?", "이미 확인한 글입니다. 내용이나 중요도를 바꿔 저장하면 '확인 전'으로 돌아가, 부원장 · 원장이 다시 확인합니다.", "저장")) return;
         const ver = base.row()?.ver; let err: unknown, told = false;
-        const b = { ...(i ? { id: i.id } : { course_id: S.courseId }), ...f, class_id: f.class_id || "", student_id: f.student_id || "" };
+        const b = { ...(i ? { id: i.id } : { course_id: cid }), ...f, class_id: f.class_id || "", student_id: f.student_id || "" };
         const ok = await sv.run(redraw, async () => {
           try {
             await api("incidentSave", { ...b, ...(i ? { ver } : keys.of(b)) }); keys.done(b);

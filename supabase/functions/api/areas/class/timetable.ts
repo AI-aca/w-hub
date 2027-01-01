@@ -207,7 +207,7 @@ export default [
       const wd = numMsg(body.weekday, "요일을 고르세요.", 0);
       if (!Number.isInteger(wd) || wd < 0 || wd > 6) fail("요일을 고르세요.");
       const v = { weekday: wd, start_t: hhmm(body.start_t), end_t: hhmm(body.end_t) };
-      timesIn(v.start_t, v.end_t);
+      if (!v.start_t || !v.end_t) fail("시작 시각과 끝 시각을 모두 넣으세요."); else timesIn(v.start_t, v.end_t); // 비면 '토요일 ~' 줄이 생기고 그 줄로 만든 회차도 시각이 없음
       let id = rowId(body.id, "시간대");
       // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 시간대가 있으면 또 만들지 않는다(lib/resend.ts). 답을 못 받고 값을 고쳐 보냈으면 그 줄을 고친다(rs.fix). 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
       const rs = id ? null : await resendOf(tx, ws, "slotSave", body.client_key, me.email, body.was_keys);
