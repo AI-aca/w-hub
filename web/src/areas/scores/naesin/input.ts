@@ -132,7 +132,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ${o.opts.map(([v, l]) => html`<option value=${v} .selected=${live(o.val === v)}>${l}</option>`)}</select></td>`;
   /** 저장된 줄(수백 줄)의 고르기 칸: 보기는 칸을 쓰려는 순간에 채운다(shared/ui/lazy_opts) */
   const selR = (o: Sel & { k: string; /** 칸을 펼칠 때(save.ts pickOpen) */ open: (e: Event) => void }) =>
-    html`<td class="inp sel3" style=${o.min ? `min-width:${o.min}px` : nothing}><select ${lazyOpts(o.opts, D.value(o.k, o.val))} data-f=${o.f ?? nothing} aria-invalid=${heldInv(o.k)} aria-label=${o.lab} ?disabled=${o.dis} data-gr=${o.r} data-gc=${o.c} @mousedown=${o.open} @keydown=${(e: KeyboardEvent) => { o.open(e); move(e, o.r, o.c); }} @blur=${() => { leftPick(); kidLeft(o.k); }}
+    html`<td class="inp sel3" style=${o.min ? `min-width:${o.min}px` : nothing}><select ${lazyOpts(o.opts, D.value(o.k, o.val))} data-f=${o.f ?? nothing} aria-invalid=${heldInv(o.k)} aria-label=${o.lab} ?disabled=${o.dis} data-gr=${o.r} data-gc=${o.c} @mousedown=${o.open} @keydown=${(e: KeyboardEvent) => { o.open(e); move(e, o.r, o.c); }} @blur=${(e: Event) => { leftPick(e); kidLeft(o.k); }}
       @input=${pickInput(o.k)} @change=${(e: Event) => o.on((e.target as HTMLSelectElement).value)}></select></td>`;
   const schoolOpts = (cur: number, name: string): [string, string][] => {
     const l: [string, string][] = schools.filter((s) => s.active || s.id === cur).map((s) => [String(s.id), s.name]);
