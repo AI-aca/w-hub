@@ -107,3 +107,12 @@ test("다른 분이 바꾼 학년을 본 뒤에 펼쳐 고르거나, 내가 막 
   const h = await hold(p); await c.dispatchEvent("mousedown"); await c.selectOption("중1"); await h.got; await expect(c).toHaveValue("중1"); await c.dispatchEvent("mousedown"); h.open(); await p.waitForTimeout(1500); await c.selectOption("초6"); // 답이 오기 전에 다시 펼침
   await expect.poll(async () => (await grades(rq)).가상나, LOAD).toBe("초6"); await expect(d).toHaveCount(0); await expect(c).toHaveValue("초6");
 });
+
+test("학년 칸을 마우스로 잇달아 두 줄 펼쳐도, 둘째 줄을 펼쳐 둔 사이 다른 분이 바꾼 학년을 덮지 않고 묻는다", async ({ page: p, request: rq }) => {
+  await call(rq, "mockTakerAdd", { id: S.e, student_ids: NAMES.map((n) => S.ids[n]) });
+  await openAs(p, ME, `/#/weiz/mock/${S.e}/input`, 60_000); const a = gr(p, "가상가"), b = gr(p, "가상나"), d = p.locator("dialog[open]"); await expect(a).toBeVisible(LOAD);
+  await a.focus(); await a.dispatchEvent("mousedown"); await a.selectOption("중1"); await b.click(); // 진짜 누름: 둘째 칸의 누름 → 첫째 칸의 떠남 차례로 온다
+  await expect.poll(async () => (await grades(rq)).가상가, LOAD).toBe("중1"); await theirs(p, rq, "가상나", "중2"); await b.selectOption("중3");
+  await expect(d).toContainText("가상나", LOAD); await expect(d).toContainText("중2"); expect((await grades(rq)).가상나).toBe("중2");
+  await d.getByRole("button", { name: "그대로 두기" }).click(); await expect(b).toHaveValue("중2"); expect(await grades(rq)).toMatchObject({ 가상가: "중1", 가상나: "중2" });
+});
