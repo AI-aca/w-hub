@@ -171,3 +171,30 @@ for (const bad of [false, true]) test(`AI 지시문: 저장 답이 늦은 사이
   await expect(box, "지금 연 창").toBeVisible(); await expect(box).toHaveValue("쓰고 있는 공통 글"); await expect(page.getByTestId("ai-prompt-save")).toBeEnabled();
   await expect(page.locator("#toasts")).toContainText("[4. 총평]"); expect((await now()).content).toBe(bad ? "가상 총평 다른 분 글" : `가상 총평 고친 글 ${bad}`);
 });
+
+/** 원문까지 받는 부름(anaAiGet with_text)의 n 번째 답을 붙잡는다 */
+async function holdText(page: Page, nth: number): Promise<{ n: number; go: () => void }> {
+  let free = () => {}, i = 0; const gate = new Promise<void>((ok) => { free = ok; }), h = { n: 0, go: () => free() };
+  await page.route(API, async (r) => { const b = r.request().postDataJSON() as J; if (b?.action !== "anaAiGet" || !b.with_text || ++i !== nth) return r.fallback(); const res = await r.fetch(); h.n++; await gate; return r.fulfill({ response: res }).catch(() => {}); });
+  return h;
+}
+const textOf = async (e: string): Promise<string> => { const r = (await call("anaAiCheck", { school_id: S.sch, school_year: year, subject: "수학", grade: 1, semester: 1, period: e.slice(2) })).open_run.id as number;
+  const p = (await call("anaAiGet", { run_id: r, with_text: true })).pages[0]; return (p.transcript_edit ?? p.transcript).questions[0].blocks[0].text as string; };
+const TX = "시험지 원문 보기·고치기", txBox = (page: Page) => page.getByLabel("1번 문항 1번째 글");
+
+test("원문 고치기: 원문을 받는 사이 다른 시험으로 옮기면, 앞 시험의 원문 창이 옮긴 시험 위에 뜨지 않는다", async ({ page }) => {
+  for (const [e, t] of [["1-중간", "중간 원문"], ["1-기말", "기말 원문"]]) { put(e, "review"); page1(e, text(t)); }
+  await openAs(page, OWNER, url("1-중간"), 30_000); const h = await holdText(page, 1), open = page.getByRole("button", { name: "원문 보기·고치기" });
+  await open.click(); await held(h); await page.evaluate((x) => { location.hash = x; }, url("1-기말").slice(1)); await expect(page.getByLabel("1번째 줄 세부 내용")).toBeVisible(); await expect(open).toBeVisible();
+  h.go(); await page.waitForTimeout(1000); await expect(page.getByRole("dialog", { name: TX })).toHaveCount(0);
+  await open.click(); await expect(txBox(page)).toHaveValue("기말 원문");
+});
+
+test("원문 고치기: 저장한 뒤 다시 받는 사이 창을 닫고 옮긴 시험의 원문을 고쳐 저장해도, 두 시험의 원문이 섞이지 않는다", async ({ page }) => {
+  for (const [e, t] of [["1-중간", "중간 원문"], ["1-기말", "기말 원문"]]) { put(e, "review"); page1(e, text(t)); }
+  await openAs(page, OWNER, url("1-중간"), 30_000); const h = await holdText(page, 2), open = page.getByRole("button", { name: "원문 보기·고치기" });
+  await open.click(); await expect(txBox(page)).toHaveValue("중간 원문"); await txBox(page).fill("고친 중간"); await page.getByRole("button", { name: "이 쪽 원문 저장" }).click(); await held(h);
+  await leaveTo(page, TX, "1-기말"); await open.click(); await expect(txBox(page)).toHaveValue("기말 원문");
+  h.go(); await page.waitForTimeout(1000); await expect(txBox(page), "옮긴 시험의 원문 그대로").toHaveValue("기말 원문");
+  await txBox(page).fill("고친 기말"); await page.getByRole("button", { name: "이 쪽 원문 저장" }).click(); await expect.poll(() => textOf("1-기말")).toBe("고친 기말"); expect(await textOf("1-중간")).toBe("고친 중간");
+});

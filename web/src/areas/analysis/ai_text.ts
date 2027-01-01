@@ -123,7 +123,7 @@ async function save(reset: boolean): Promise<void> {
       T.busy = false;
       const mine = await askConflict(`이 쪽 원문을 ${josa(r.edited_by || "다른 분", "이")} 먼저 고쳐 저장했습니다. 그분의 원문을 불러올까요? [내 것으로 바꾸기]를 누르면 그분의 고침 위에 내 고침을 저장합니다(그분의 고침은 [고친 기록]에 남음).`, { mine: "내 것으로 바꾸기", keep: "그분 원문 불러오기" });
       if (T.run !== id) { toast("다른 시험의 원문을 열어 고침을 저장하지 않았습니다. 그 시험의 원문을 다시 열어 고쳐 주세요.", "bad", { keep: true }); return; }
-      await load();
+      if (!await load()) return;
       if (mine) { T.work = keep; T.dirty = true; await save(reset); }
       return;
     }
@@ -133,12 +133,15 @@ async function save(reset: boolean): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); } finally { T.busy = false; dlg?.redraw(); }
 }
 
-async function load(): Promise<void> {
-  const g = await api<{ pages: TPage[] }>("anaAiGet", { run_id: T.run, with_text: true });
+/** false = 받는 사이 다른 분석의 원문을 열었음(늦게 온 쪽을 그 창에 넣으면 앞 시험의 글이 그 시험에 저장된다) */
+async function load(): Promise<boolean> {
+  const id = T.run, g = await api<{ pages: TPage[] }>("anaAiGet", { run_id: id, with_text: true });
+  if (T.run !== id) return false;
   const key = cur()?.page_key;
   T.pages = g.pages.filter((x) => x.status === "read");
   const i = Math.max(0, T.pages.findIndex((x) => x.page_key === key));
   pick(i);
+  return true;
 }
 
 /** [고친 기록]: 이 쪽의 최근 판들을 받아 원문 자리에 보인다(창을 겹치지 않음) */
@@ -156,6 +159,8 @@ async function history(): Promise<void> {
 export async function openTranscript(app: App): Promise<void> {
   appRef = app;
   T.ed = can(app, "analysis", "editor");
-  try { T.run = AIS.runId; T.pages = []; T.at = 0; await load(); } catch (e) { toast(errMsg(e), "bad"); return; }
+  const id = AIS.runId;
+  // 받는 사이 다른 시험으로 옮겼으면 열지 않는다(창에 시험 이름이 없어 옮긴 시험의 원문인 줄 알고 고치게 된다)
+  try { T.run = id; T.pages = []; T.at = 0; if (!await load() || AIS.runId !== id) return; } catch (e) { toast(errMsg(e), "bad"); return; }
   dlg = openDialog(T.ed ? "시험지 원문 보기·고치기" : "시험지 원문 보기", body, { size: "l", leave: savingLeave(() => T.busy), dirty: () => T.ed && T.dirty, onClose: () => { dlg = null; } });
 }
