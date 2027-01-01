@@ -20,6 +20,7 @@ import { accessOf, can, centersOf } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { calcOf, GRADES, isPast, type Item, labelOf, layTakers, loadList, M, nameIn, ownItem, qOf, saving, type Sheet, shown, type Subj, SUBJ_KO, type Taker } from "./state";
 import { badOf, D, grade, gradeKey, gradeShown, heldInv, keyOf, paste, removeTaker, roundOf, saveCell, SAVING, TAKER_DEL, TOUCH } from "./input_save";
+import { leftGrade, seeGrade } from "./grade_seen";
 import { addedText, addTakers, stopText } from "./taker_add";
 import { mockHref } from "./cond";
 import { type RegStudent, studentReg, stuSees } from "../../shell/studentreg";
@@ -159,7 +160,8 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
     <td class="fx" style="left:40px" title=${name}>${nameEl}${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>
     <td title=${t.center}>${t.center || "-"}</td>
     <td title=${t.school || nothing}>${t.school || "-"}</td>
-    <td class=${`inp sel3${SAVING.has(gk) ? " saving" : ""}`}><select aria-label=${`${name} 학년`} aria-invalid=${heldInv(gk)} ?disabled=${!can2} @change=${(e: Event) => grade(app, t.id, (e.target as HTMLSelectElement).value)}>
+    <td class=${`inp sel3${SAVING.has(gk) ? " saving" : ""}`}><select aria-label=${`${name} 학년`} aria-invalid=${heldInv(gk)} ?disabled=${!can2} @mousedown=${(e: Event) => seeGrade(e, gk, gv, t.ver)} @keydown=${(e: Event) => seeGrade(e, gk, gv, t.ver)} @blur=${leftGrade}
+      @change=${(e: Event) => grade(app, t.id, (e.target as HTMLSelectElement).value)}>
       <option value="" .selected=${live(!gv)}>-</option>${GRADES.map((g) => html`<option .selected=${live(gv === g)}>${g}</option>`)}</select></td>
     ${cols.map(([sb, i], c) => cell(app, t, s.items[sb][i], sb, i, r, c, can2, ownItem(s, sb, s.items[sb][i]), cols))}
     ${areaCols.map((a) => html`<td class=${a.ai < 0 ? "tot" : "sum"}>${f1(aval(a.sb, a.ai, ri))}</td>`)}${both ? html`<td class="tot">${f1(k.rows[ri].tot)}</td>` : nothing}
