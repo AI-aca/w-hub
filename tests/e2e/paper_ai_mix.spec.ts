@@ -157,3 +157,17 @@ test("원문 고치기: 다른 분이 먼저 고쳤다는 답이 늦은 사이 �
   free(); await page.getByRole("button", { name: "내 것으로 바꾸기" }).click(); await page.waitForTimeout(1000);
   expect((await shown("1-기말")).t, "옮긴 시험의 원문").toBe("기말 원문"); await expect.poll(async () => (await shown("1-중간")).t).toBe("내가 고친 중간");
 });
+
+for (const bad of [false, true]) test(`AI 지시문: 저장 답이 늦은 사이 창을 닫고 다른 지시문을 열어 글을 쓰면, ${bad ? "저장이 막혔다는 답이 와도 그 창은 그대로이고 막힌 것을 이름과 함께 알린다" : "앞 저장의 답이 와도 그 창과 쓰던 글이 그대로다"}`, async ({ page }) => {
+  await openAs(page, OWNER, "/#/weiz/naesin/qsettings", 30_000);
+  const edit = page.getByRole("table", { name: "AI 지시문 목록" }).getByRole("button", { name: /고치기$/ }), box = page.getByTestId("ai-prompt-text"), now = async () => ((await call("anaAiPrompts")).prompts as J[]).find((x) => x.key === "summary")!;
+  const last = page.getByRole("table", { name: "AI 지시문 목록" }).getByRole("button", { name: "4. 총평 고치기" });
+  await last.click(); await expect(box).toHaveValue(/EX_SUMMARY|총평/); const was = await now();
+  await box.fill(`가상 총평 고친 글 ${bad}`); if (bad) await call("anaAiPromptSave", { key: "summary", content: "가상 총평 다른 분 글", base: was.version });
+  const h = await hold(page, "anaAiPromptSave"); await page.getByTestId("ai-prompt-save").click(); await held(h);
+  await page.keyboard.press("Escape"); await expect(page.getByText("닫아도 저장은 끝까지 됩니다.")).toBeVisible(); await page.getByRole("button", { name: "닫기", exact: true }).last().click(); await expect(box).toHaveCount(0);
+  await edit.first().click(); await expect(box).toHaveValue(/공통/); await box.fill("쓰고 있는 공통 글");
+  h.go(); await page.waitForTimeout(800);
+  await expect(box, "지금 연 창").toBeVisible(); await expect(box).toHaveValue("쓰고 있는 공통 글"); await expect(page.getByTestId("ai-prompt-save")).toBeEnabled();
+  await expect(page.locator("#toasts")).toContainText("[4. 총평]"); expect((await now()).content).toBe(bad ? "가상 총평 다른 분 글" : `가상 총평 고친 글 ${bad}`);
+});
