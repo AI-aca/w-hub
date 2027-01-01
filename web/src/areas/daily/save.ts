@@ -7,15 +7,16 @@
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { cellQueue, type Held, mySaves } from "../../shared/ui/cell_queue";
 import { refused, saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
+import { after, ask, errMsg, hm, openChoice, toast } from "../../shared/ui/ui";
 import { askConflict } from "../../shared/ui/conflict";
 import type { App } from "../../shell/app";
 import {
-  COURSE_KO, curE, curX, D, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, overPart, sendable, stuckE, stuckX, todayKst, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
+  COURSE_KO, curE, curX, D, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, overPart, sendable, stuckE, stuckX, nowDay, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
 } from "./state";
 import { mko, monthLeft, openBefore } from "./period";
+import { rangeAgain } from "./range";
 import { type SetupResp, syncClosed } from "./setup";
 
 // ---- 충돌 창 ----
@@ -42,11 +43,16 @@ const conflictAsk = (label: string, diffs: [string, string, string][]): Promise<
     <tbody>${diffs.map(([f, a, b]) => html`<tr><td class="l">${f}</td><td>${a}</td><td><b>${b}</b></td></tr>`)}</tbody></table></div>`, { testid: "daily-conflict" });
 
 // ---- 저장 줄 ----
-interface Job extends Held { app: App; row: ERow | XRow; kind: "e" | "x"; /** 방금 보낸 칸들(답을 잃으면 cell_queue 가 적어 둔다) */ sent?: Vals }
+interface Job extends Held { app: App; row: ERow | XRow; kind: "e" | "x"; lost?: string; /** 방금 보낸 칸들(답을 잃으면 cell_queue 가 적어 둔다) */ sent?: Vals }
+/** 저장하지 못하고 버리는 내 고침을 글로(쓴 글이 있을 때만 — 고르기 · 금액뿐이면 다시 고르면 되므로 빈 글). 알림에 실어 다시 옮겨 적을 수 있게 한다 */
+const lostKo = (un: Record<string, unknown>): string =>
+  ["student_name", "school_name", "class_name", "memo", "note"].some((f) => typeof un[f] === "string" && un[f] !== "") ? Object.entries(un).map(([f, v]) => `${F_KO[f] ?? f} ‘${showVal(f, v)}’`).join(" · ") : "";
 const UI = { pend: 0, saved: "", failed: false, pastDay: false };
 const asking = new WeakSet<Job>();
 const now = () => hm(new Date().toISOString());
 const isE = (j: Job): j is Job & { row: ERow } => j.kind === "e";
+/** 지금 서버의 답을 기다리는 줄(처음 보냄 · 끊겨 다시 보냄 모두) */
+const flying = new Set<ERow | XRow>();
 
 /** 새 줄·새 비용 줄이 처음 들어갈 때의 판(0024 의 ver 기본값) */
 const FIRST_VER = 1;
@@ -74,6 +80,13 @@ function edit(r: ERow | XRow, patch: Vals): void {
 }
 /** 보낼 칸(내 고침)을 지금 값으로 묶는다. 보낸 뒤 서버가 받은 칸은 un 에서 뺀다(그사이 더 고친 칸은 남김) */
 async function put(j: Job): Promise<unknown> {
+  const r = j.row;
+  while (r.gone === "ask") await new Promise<void>((ok) => { after(50, ok); }); // 이 줄을 삭제하는 중 — 삭제의 답을 보고 보낼지 정한다
+  if (r.gone) return 1; // 삭제한 줄은 다시 보내지 않는다(전에는 지웠다고 한 줄이 연결된 뒤 도로 들어갔다)
+  flying.add(r);
+  try { return await putRow(j); } finally { flying.delete(r); }
+}
+async function putRow(j: Job): Promise<unknown> {
   const r = j.row, sent = sendable(r, !isE(j));
   if (!Object.keys(sent).length) return 1; // 차례를 기다리는 사이 한도를 넘었거나 칸이 비었음(글은 칸에 남고 그 줄 아래 까닭) · 앞 저장이 이미 다 넣었음
   const day = r.day, isNew = r.id == null;
@@ -97,7 +110,7 @@ async function put(j: Job): Promise<unknown> {
   // 보내는 사이 또 고친 칸: 보던 값은 방금 넣은 값. 보내지 않은 칸은 고치기 시작할 때의 값을 그대로 둔다(그사이 다른 분이 바꿨으면 다음 저장에서 창이 뜬다)
   for (const k of Object.keys(un)) if (isNew || k in sent) ((r.old ??= {}) as Vals)[k] = srv[k];
   //   이어 보내는 고침은 '처음 넣은 판(ver)'으로 보낸다: 그사이 다른 분이 그 줄을 고쳤으면(지금 ver 가 더 큼) 덮지 않고 충돌 창이 뜬다(검수 지적 2)
-  if (r.whole && Object.keys(un).length > 0) return put(j);
+  if (r.whole && Object.keys(un).length > 0) return putRow(j);
   r.whole = false;
   return 1;
 }
@@ -106,9 +119,12 @@ const Q = cellQueue<Job>({
   what: "일일보고",
   line: true, was: (j) => j.sent,
   put,
-  dropped: (j) => { if (j.row.id != null) j.row.un = overPart(j.row, !isE(j)); }, // 서버가 거절: 서버 값으로 되돌려 보인다(새 줄은 고쳐 다시 넣게, 한도를 넘어 보내지 않은 글은 그대로 남김)
-  failed: async (j, e) => { if (e instanceof Conflict) { asking.add(j); await conflict(j, e); } },
-  quiet: (e) => e instanceof Conflict,
+  dropped: (j, e) => { if (j.row.id == null) return; const long = overPart(j.row, !isE(j)); if (e && !(e instanceof Conflict)) j.lost = lostKo(Object.fromEntries(Object.entries(j.row.un).filter(([f]) => !(f in long)))); j.row.un = long; }, // 서버가 거절: 서버 값으로 되돌려 보인다(새 줄은 고쳐 다시 넣게, 한도를 넘어 보내지 않은 글은 그대로 남김)
+  failed: async (j, e) => {
+    if (e instanceof Conflict) { asking.add(j); j.row.clash = true; try { await conflict(j, e); } finally { j.row.clash = false; } }
+    else if (j.lost) toast(`${errMsg(e)} 저장하지 못한 값: ${j.label} — ${j.lost}`, "bad", { keep: true }); // 쓴 글은 말없이 버리지 않는다
+  },
+  quiet: (e, j) => e instanceof Conflict || !!j.lost,
   busy: () => guard.inflight > 0 || D.rows.some(waitingE) || D.exps.some(waitingX), // 칸이 비어 기다리는 줄도 창 닫기 전에 묻는다
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
@@ -125,7 +141,12 @@ async function retryNow(app: App): Promise<void> { await Q.retryNow(); status();
 async function conflict(j: Job, c: Conflict): Promise<void> {
   const r = j.row, theirs = c.now;
   r.un = { ...c.mine, ...r.un } as typeof r.un;
-  if (!theirs || theirs.deleted) { r.un = {}; toast("그사이 다른 분이 이 줄을 삭제했습니다. 화면을 다시 불러왔습니다.", "bad"); await loadDay(j.app); return; }
+  if (!theirs || theirs.deleted) {
+    const lost = lostKo(r.un as Vals);
+    r.un = {};
+    toast(`그사이 다른 분이 이 줄을 삭제했습니다. 화면을 다시 불러왔습니다.${lost ? ` 저장하지 못한 값: ${j.label} — ${lost}` : ""}`, "bad", lost ? { keep: true } : {});
+    await loadDay(j.app); return;
+  }
   const long = overPart(r, !isE(j)), mine = Object.fromEntries(Object.entries(r.un).filter(([f]) => !(f in long))); // 한도를 넘어 보내지 않은 글은 묻지 않고 남긴다
   const now = theirs as unknown as Record<string, unknown>;
   const label = isE(j) ? (theirs as EntryOut).student_name : (theirs as ExpOut).method;
@@ -149,14 +170,14 @@ async function conflict(j: Job, c: Conflict): Promise<void> {
 /** 이 줄 보내기(같은 줄은 차례로). 새 줄은 꼭 있어야 할 칸이 다 찼을 때만 부른다 */
 export function send(app: App, row: ERow | XRow, kind: "e" | "x"): void {
   const j: Job = { app, row, kind, key: `${kind}:${row.key}`, label: kind === "e" ? curE(row as ERow).student_name : curX(row as XRow).method, raw: "", ...Q.stamp(), exam: 0, fails: 0 };
-  UI.pend++; UI.pastDay = !!D.data && row.day < D.data.today; app.redraw();
+  UI.pend++; UI.pastDay = !!D.data && row.day < nowDay(); app.redraw();
   void (async () => {
     try {
       const s = await Q.send(j);
-      if (s === "ok") { UI.saved = `저장됨 ${now()}`; UI.failed = false; void loadDay(app); }
+      if (s === "ok") { UI.saved = `저장됨 ${now()}`; UI.failed = false; void loadDay(app); rangeAgain(app, D.day); }
       else if (s === "fail") { if (asking.has(j)) UI.saved = ""; else UI.failed = true; if (!asking.has(j)) void loadDay(app); }
       // 알림은 띄우지 않는다: 화면 안의 안내 줄(view.ts '저장하지 못한 줄 N개를 … 보관하고 있습니다')이 줄 수와 함께 계속 보인다(총괄 12-25 — 같은 말은 하나)
-      else if (s === "offline") Q.arm(() => { status(); app.redraw(); if (!Q.size) void loadDay(app); });
+      else if (s === "offline") Q.arm(() => { status(); app.redraw(); if (!Q.size) { void loadDay(app); rangeAgain(app, D.day); } });
     } finally { UI.pend--; status(); app.redraw(); }
   })();
 }
@@ -204,7 +225,7 @@ let asked = false;
 async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown>, done: string): Promise<boolean> {
   if (ONCE) return false;
   ONCE = true;
-  UI.pend++; UI.pastDay = !!D.data && D.day < D.data.today; app.redraw();
+  UI.pend++; UI.pastDay = !!D.data && D.day < nowDay(); app.redraw();
   try {
     const r = await guard.saving(fn, () => void loadDay(app)) as { conflict?: boolean } | null;
     if (r?.conflict) { toast("그사이 다른 분이 이 줄을 바꿨습니다. 화면을 다시 불러왔으니 확인한 뒤 다시 해 주세요.", "bad"); if (!UI.failed) UI.saved = ""; return false; }
@@ -218,16 +239,37 @@ async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown
     return false;
   } finally {
     UI.pend--; status();
-    try { await loadDay(app); } finally { ONCE = false; app.redraw(); }
+    try { await loadDay(app); rangeAgain(app, D.day); } finally { ONCE = false; app.redraw(); }
   }
 }
 const nameOf = (r: ERow) => curE(r).student_name || "새";
+/** 이 줄에 가는 중인 내 저장이 끝날 때까지 기다린다(삭제 · 등록으로 바꾸기 전). 기다리지 않으면 옛 판(ver)으로 보내 내가 방금 고친 것을 '다른 분이 바꿨다'고 하거나, 새 줄이 지운 뒤에 도로 들어간다 */
+async function mineDone(kind: "e" | "x", r: ERow | XRow): Promise<void> {
+  await mySaves(() => (flying.has(r) || sendingRow(kind, r.key) ? 1 : 0));
+  if (r.clash) throw new ApiError("다른 분과 겹친 값을 먼저 고른 뒤 다시 해 주세요.", "clash", 409);
+}
+/** 줄 하나 삭제. 한 번도 보내지 않은 새 줄은 화면에서만 빼고, 보냈는데 답을 못 받은 새 줄은 보낸 열쇠(client_key)로 서버에서 찾아 지운다 */
+async function removeRow(app: App, kind: "e" | "x", r: ERow | XRow): Promise<void> {
+  const key = `${kind}:${r.key}`;
+  const off = () => { D.rows = D.rows.filter((x) => x !== r); D.exps = D.exps.filter((x) => x !== r); };
+  if (r.id == null && !Q.current(key) && !flying.has(r)) { off(); toast("삭제했습니다.", "ok"); app.redraw(); return; }
+  await once(app, async () => {
+    await mineDone(kind, r);
+    r.gone = "ask";
+    try {
+      const res = await api<{ conflict?: boolean }>(kind === "e" ? "dailyEntryDelete" : "dailyExpenseDelete", r.id != null ? { id: r.id, ver: r.ver } : { client_key: r.ck });
+      if (res.conflict) return res;
+      r.gone = "yes"; off();
+      if (Q.has(key)) await Q.send({ ...Q.get(key)!, ...Q.stamp(), stuck: false }); // 보관 중이던 저장을 비운다(put 이 보내지 않고 끝냄)
+      return res;
+    } finally { if (r.gone === "ask") r.gone = undefined; }
+  }, "삭제했습니다.");
+}
 
 /** 그날 줄 삭제(확인 창). 아직 서버에 없는 새 줄은 화면에서만 뺀다 */
 export async function deleteEntry(app: App, r: ERow): Promise<void> {
   if (!(await ask("줄 삭제", `${nameOf(r)} 줄을 삭제할까요? 학생수 표에서도 빠집니다. 삭제한 줄은 아래 ‘삭제한 줄’에서 되살릴 수 있습니다.`, "삭제"))) return;
-  if (r.id == null) { D.rows = D.rows.filter((x) => x !== r); toast("삭제했습니다.", "ok"); app.redraw(); return; }
-  await once(app, () => api("dailyEntryDelete", { id: r.id, ver: r.ver }), "삭제했습니다.");
+  await removeRow(app, "e", r);
 }
 export async function restoreEntry(app: App, o: EntryOut): Promise<void> {
   await once(app, () => api("dailyEntryRestore", { id: o.id, ver: o.ver }), "되살렸습니다.");
@@ -235,19 +277,25 @@ export async function restoreEntry(app: App, o: EntryOut): Promise<void> {
 export async function deleteExpense(app: App, r: XRow): Promise<void> {
   const v = curX(r);
   if (!(await ask("비용 줄 삭제", `${v.method || "새"} ${v.amount != null ? `${v.amount.toLocaleString()}원 ` : ""}비용 줄을 삭제할까요?`, "삭제"))) return;
-  if (r.id == null) { D.exps = D.exps.filter((x) => x !== r); toast("삭제했습니다.", "ok"); app.redraw(); return; }
-  await once(app, () => api("dailyExpenseDelete", { id: r.id, ver: r.ver }), "삭제했습니다.");
+  await removeRow(app, "x", r);
 }
 export async function restoreExpense(app: App, o: ExpOut): Promise<void> {
   await once(app, () => api("dailyExpenseRestore", { id: o.id, ver: o.ver }), "되살렸습니다.");
 }
 
+/** 가등록 줄의 지금 판: 같은 날 표에서 방금 고친 저장이 끝나기를 기다린 뒤의 것(되돌리기도 — 그사이 내가 기록을 고쳤으면 판이 올라가 있다) */
+async function preVer(p: EntryOut): Promise<number> {
+  const r = D.rows.find((x) => x.id === p.id);
+  if (!r) return p.ver;
+  await mineDone("e", r);
+  return Math.max(r.ver, p.ver);
+}
 /** 가등록 → 지금 보는 날짜에 등록(신규) 줄. 끝나면 '되돌리기'(만든 등록 줄 삭제 → 다시 등록 대기) */
 export async function convertPre(app: App, p: EntryOut): Promise<void> {
   const day = D.day;
   let made: EntryOut | null = null;
   const ok = await once(app, async () => {
-    const r = await api<{ row?: EntryOut; conflict?: boolean }>("dailyPreConvert", { id: p.id, ver: p.ver, day });
+    const r = await api<{ row?: EntryOut; conflict?: boolean }>("dailyPreConvert", { id: p.id, ver: await preVer(p), day });
     made = r.row ?? null;
     return r;
   }, "");
@@ -257,7 +305,7 @@ export async function convertPre(app: App, p: EntryOut): Promise<void> {
     if (ONCE) return;
     D.undo = null;
     const cur = D.rows.find((x) => x.id === m.id);
-    await once(app, () => api("dailyEntryDelete", { id: m.id, ver: cur?.ver ?? m.ver }), "되돌렸습니다. 다시 등록 대기에 있습니다.");
+    await once(app, async () => { if (cur) await mineDone("e", cur); return api("dailyEntryDelete", { id: m.id, ver: cur?.ver ?? m.ver }); }, "되돌렸습니다. 다시 등록 대기에 있습니다.");
   } };
   toast("등록으로 바꿨습니다.", "ok");
   app.redraw();
@@ -266,13 +314,13 @@ export async function convertPre(app: App, p: EntryOut): Promise<void> {
 export async function closePre(app: App, p: EntryOut): Promise<void> {
   if (!(await ask("오지 않음", `${p.student_name} 학생을 ‘오지 않음’으로 둘까요? 등록 대기 목록에서 빠집니다(가등록 수는 그대로). 바로 아래 ‘되돌리기’로 되돌릴 수 있습니다.`, "오지 않음"))) return;
   let after: EntryOut | null = null;
-  const ok = await once(app, async () => { const r = await api<{ row?: EntryOut; conflict?: boolean }>("dailyPreClose", { id: p.id, ver: p.ver }); after = r.row ?? null; return r; }, "");
+  const ok = await once(app, async () => { const r = await api<{ row?: EntryOut; conflict?: boolean }>("dailyPreClose", { id: p.id, ver: await preVer(p) }); after = r.row ?? null; return r; }, "");
   if (!ok || !after) return;
   const a: EntryOut = after;
   D.undo = { msg: `${p.student_name} 학생을 ‘오지 않음’으로 두었습니다.`, run: async () => {
     if (ONCE) return;
     D.undo = null;
-    await once(app, () => api("dailyPreReopen", { id: a.id, ver: a.ver }), "되돌렸습니다. 다시 등록 대기에 있습니다.");
+    await once(app, async () => api("dailyPreReopen", { id: a.id, ver: await preVer(a) }), "되돌렸습니다. 다시 등록 대기에 있습니다.");
   } };
   app.redraw();
 }
@@ -311,7 +359,7 @@ async function closeAsk(app: App, m: string): Promise<boolean> {
   let s: SetupResp | null = null;
   try { s = await api<SetupResp>("dailySettingsGet", {}); } catch { /* 앞 달을 못 봐도 마감은 할 수 있다 — 창에 그렇게 적는다 */ }
   if (app.ws !== ws || D.day.slice(0, 7) !== m) return false; // 받는 사이 작업공간이나 달을 옮김
-  const left = monthLeft(m, s?.today ?? D.data?.today ?? todayKst());
+  const left = monthLeft(m, s?.today ?? nowDay());
   const from = (s?.baselines ?? []).map((b) => b.day).sort()[0];
   const open = s && from ? openBefore(m, s.closed.map((c) => c.month), from) : [];
   const msg = html`<p style="margin:0">${mko(m)}을 마감할까요? 마감하면 이 달 줄·비용·기준값을 넣거나 고칠 수 없습니다. 고쳐야 하면 ‘마감 풀기’를 누르세요.</p>
