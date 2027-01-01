@@ -110,7 +110,7 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     await page.getByRole("button", { name: "2주차 이름 바꾸기 · 삭제" }).click();
     const d = dlg(page, "주차 이름 바꾸기");
     await d.getByLabel("주차 이름").fill("내이름"); await save(d);
-    await expect(said(page)).toContainText("다른 분이 먼저");
+    await expect(said(page)).toContainText("그사이 주차 이름이 바뀌어");
     expect(((await term()).weeks as J[]).map((x) => x.label)).toEqual(["1주차", "다른이름", "3주차"]);
   });
 
@@ -202,7 +202,7 @@ for (const w of [1707, 1280] as const) test.describe(`너비 ${w}`, () => {
     await keep(page);
     await expect(page.getByLabel("가상미배정 반", { exact: true }).locator("option:checked")).toHaveText(CLS[1]);
   });
-  test("반편성 4: 다른 창이 그만둠으로 바꾼 학생의 메모를 써도 수강 중으로 되살아나지 않고, 그만둔 것이 화면에 보인다", async ({ page }) => {
+  test("반편성 4: 다른 창이 그만둠으로 바꾼 학생의 메모를 써도 수강 중으로 되살아나지 않는다", async ({ page }) => {
     await open(page, "roster");
     await S.c("rosterSave", { course_id: S.course, term_id: S.term, student_id: S[KIDS[2]], field: "status", value: "left" });
     await write(page.getByLabel(`${KIDS[2]} 메모`, { exact: true }), "내 메모");
