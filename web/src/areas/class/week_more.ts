@@ -7,6 +7,7 @@ import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
+import { refused } from "../../shared/ui/save_state";
 import { ask, busyFlag, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -198,7 +199,8 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
           W.pmsg = `${rows.length}명에게 넣었습니다${p.byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.${blank ? ` 빈 줄 ${blank}명은 있던 값을 그대로 두었습니다.` : ""}`;
           W.pt = "";
           refresh(app);
-        } catch (e) { W.pmsg = `${saveErr(e)} 아무것도 넣지 않았습니다.`; }
+        // 서버가 답하고 막은 것만 '넣지 않음'이다 — 답을 못 받았으면 들어갔을 수 있다(다시 눌러도 이미 같은 값인 칸은 그대로 둔다)
+        } catch (e) { W.pmsg = refused(e) ? `${saveErr(e)} 아무것도 넣지 않았습니다.` : `${saveErr(e)} 들어갔는지 알 수 없습니다. 그대로 [넣기]를 다시 누르세요(두 번 들어가지 않습니다).`; }
       }
       redraw();
     };

@@ -1,5 +1,7 @@
 // 실전특강 평가·경보 기준(areas/weekly/actions.ts rulesGet · rulesSave)이 같이 쓰는 것: 칸 이름(틀린 칸 알림) · 기준을 바꾸면 다시 계산되는 기록 수.
 import type { Tx } from "./db.ts";
+import { resendOf } from "./resend.ts";
+import { sha256 } from "./util.ts";
 import { hiddenKs } from "./report_trash.ts";
 import { pointsOf, RULES_DEF as DEF } from "./weekly_eval.ts";
 
@@ -36,5 +38,15 @@ export function ruleSet(r: Record<string, unknown>) {
     weights: o(r.weights, Object.keys(DEF.weights)), hw_scale: o(r.hw_scale, ["A", "B", "C", "D"]), note_penalty: Number(r.note_penalty ?? DEF.note_penalty),
     alert: o(r.alert, ["drop", "gap", "rep", "days"]), mock_default: o(r.mock_default), cat_weights: o(r.cat_weights ?? DEF.cat_weights, ["수학", "과학"]),
     review_n: Number(r.review_n ?? DEF.review_n), mock_mode: String(r.mock_mode ?? DEF.mock_mode), act_mode: String(r.act_mode ?? DEF.act_mode), test_mode: String(r.test_mode ?? DEF.test_mode), points: pointsOf(r.points),
+  };
+}
+/** 기준 저장의 답만 잃고 다시(항목 128): 저장이 끝나면 열쇠에 그 기준의 지문을 남기고, 지금 기준이 내 앞 저장 그대로면(mine) 다른 분이 바꾼 것으로 보지 않는다 */
+export async function rulesSent(tx: Tx, ws: string, email: string, body: Record<string, unknown>, cid: number, tid: number | null) {
+  const rs = await resendOf(tx, ws, "rulesSave", body.client_key, email, body.was_keys);
+  const print = async (r: ReturnType<typeof ruleSet>) => (await sha256(`${cid}|${tid ?? ""}|${JSON.stringify(r)}`)).slice(0, 16);
+  return {
+    mine: async (r: ReturnType<typeof ruleSet>) => rs.had != null && rs.had === await print(r),
+    /** 열쇠에 남기고 답으로 보낼 기준(out)을 그대로 돌려준다 */
+    keep: async <O>(r: ReturnType<typeof ruleSet>, out: O): Promise<O> => { await rs.keep(await print(r)); return out; },
   };
 }
