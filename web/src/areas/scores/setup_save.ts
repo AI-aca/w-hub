@@ -17,6 +17,7 @@ import type { App } from "../../shell/app";
 import { askCell } from "../../shared/ui/conflict";
 import { busy, type Cutoff, dropCalc, type Exam, type Item, layPasted, loadSheet, M, myVer, numIn, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 import { josa } from "../../shared/core/josa";
+import { OTHER, saidOther } from "./said_other";
 import { type Over, OverMax, overMsg, type Turn, TurnGrade, turnMsg } from "./setup_ask";
 
 export const SD = drafts();
@@ -88,7 +89,7 @@ function apply(kind: Kind, row: number, r: Res): void {
   myVer(r.ver);
 }
 
-class SetConflict extends ApiError { constructor(public res: Res) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
+class SetConflict extends ApiError { constructor(public res: Res) { super(OTHER, "cell_conflict", 409); } }
 interface Q extends Held { app: App; kind: Kind; row: number; field: string; cap?: Over[]; regrade?: number }
 const ACT: Record<Kind, string> = { exam: "mockExamCell", item: "mockItemCell", cutoff: "mockCutoffCell" };
 const RQ = cellQueue<Q>({
@@ -112,7 +113,7 @@ const RQ = cellQueue<Q>({
   skipped: (q) => SD.saved(q.key, q.raw),
   quiet: (e) => e instanceof SetConflict || e instanceof OverMax || e instanceof TurnGrade,
   failed: async (q, e) => {
-    if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${e.message}`, "bad"); return; }
+    if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(saidOther(q.label, q.kind), "bad"); return; }
     if (e instanceof OverMax || e instanceof TurnGrade) { if (M.id === q.exam) void (e instanceof OverMax ? overAsk(q, e.over) : turnAsk(q, e.turn)); else toast(`${q.label}: ${e.message}`, "bad"); return; }
     if (e instanceof ApiError && e.status === 404 && M.id === q.exam) await loadSheet(q.app, M.id, true);
   },
@@ -342,7 +343,6 @@ async function addCutoff(app: App, row: { name: string; math: string; sci: strin
   const r = await addKeyed(app, "mockCutoffAdd", { id: M.id, rows: [{ name: row.name.trim(), math: numIn(row.math), sci: numIn(row.sci) }] }) as { cutoffs?: Cutoff[] } | null;
   return r?.cutoffs?.[0] ?? null;
 }
-
 /** 문항·커트라인 표에 엑셀 붙여넣기: 저장된 줄의 칸은 mockSetupPaste 한 번에(하나라도 틀리면 아무것도 넣지 않음), 표 밖으로 넘친 줄은 줄 더하기로.
  *  저절로 다시 보내지 않는다(실패하면 새로 받은 뒤 사람이 다시 붙여넣는다). */
 export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r0: number, c0: number, e: ClipboardEvent): Promise<void> {
