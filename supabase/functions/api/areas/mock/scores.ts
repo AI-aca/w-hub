@@ -103,7 +103,8 @@ export default [
   }),
 
   /** 엑셀 붙여넣기: 여러 칸을 한꺼번에(칸 단위 저장과 같은 규칙). 칸마다 화면이 보던 값(from)을 같이 받는다.
-   *  아무것도 넣지 않고 목록을 알리는 경우: ① 틀린 칸(만점 초과·음수·숫자 아님, Q-05) ② 그사이 다른 분이 바꾼 칸(충돌) ③ 5,000칸 초과.
+   *  틀린 칸(만점 초과·음수·숫자 아님)은 넣지 않고 그 칸만 돌려준다(skipped — 원본 onGridPaste L1078 과 같음, 2027-01-01). skip_bad 를 보내지 않는 앞 화면에는 전처럼 아무것도 넣지 않고 거절한다.
+   *  아무것도 넣지 않고 목록을 알리는 경우: ① 그사이 다른 분이 바꾼 칸(충돌) ② 남의 과목 칸 ③ 5,000칸 초과(화면이 5,000칸씩 나눠 차례로 보낸다).
    *  붙여넣을 응시 줄을 모두 잠그고(번호 순서) 한 번에 읽고 쓴다. */
   defineAction({
     name: "mockPaste", who: { area: AREA, need: "editor" },
@@ -130,7 +131,7 @@ export default [
       const now = new Map((await tx`select attempt_id::int as a, item_id::int as i, score::float as v from assess.item_scores
                                     where attempt_id = any(${aids}) and score is not null`).map((r) => [`${r.a}:${r.i}`, r.v as number]));
       const own = await mockOwn(tx, ws, e.id, me, access!); // 과목 선생님이면 남의 과목 칸을 바꾸는 붙여넣기는 통째로 거절(값이 같은 칸은 상관없음)
-      const bad: [Att, string][] = [], clash: [Att, string][] = [], lock: string[] = [], todo: { a: number; i: number; key: Subj; before: number | null; v: number | null }[] = [];
+      const bad: [Att, string][] = [], skipped: { t: Att; subj: Subj; no: string; value: string; why: string }[] = [], clash: [Att, string][] = [], lock: string[] = [], todo: { a: number; i: number; key: Subj; before: number | null; v: number | null }[] = [];
       const seen = new Set<string>();
       for (const x of cells) {
         const t = atts.get(Number(x.attempt_id))!, it = items.get(Number(x.item_id));
@@ -139,7 +140,10 @@ export default [
         if (seen.has(k)) continue;
         seen.add(k);
         const c = checkScore(x.value, it.max);
-        if (!c.ok) { bad.push([t, `${it.no}번(${str(x.value, 10)}: ${c.err})`]); continue; }
+        if (!c.ok) {
+          bad.push([t, `${it.no}번(${str(x.value, 10)}: ${c.err})`]); skipped.push({ t, subj: it.key, no: it.no, value: str(x.value, 20), why: c.err });
+          continue;
+        }
         const before = now.get(k) ?? null, v = (c as { v: number | null }).v;
         if (same(before, v)) continue;
         if (own && !ownArea(own, it.key, it.area)) { lock.push(`${it.no}번(${it.area || "영역 없음"})`); continue; }
@@ -151,7 +155,7 @@ export default [
       const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? " …" : ""}`;
       if (own && lock.length) notMine(own, `남의 과목 칸 ${lock.length}개가 섞여 아무것도 넣지 않았습니다: ${list([...new Set(lock)])}.`);
       const tags = bad.length || clash.length ? await examTags(tx, e.id) : {}, named = (a: [Att, string][]) => list(a.map(([t, x]) => `${whoOf(tags, t)} ${x}`));
-      if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${named(bad)}`, 400, "bad_score");
+      if (bad.length && body.skip_bad !== true) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${named(bad)}`, 400, "bad_score");
       if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${named(clash)}. 새 값을 확인한 뒤 다시 붙여넣어 주세요.`, 409, "cell_conflict");
       const ups = todo.filter((x) => x.v != null), dels = todo.filter((x) => x.v == null);
       if (ups.length) {
@@ -169,8 +173,8 @@ export default [
                  from unnest(${todo.map((x) => x.a)}::bigint[], ${todo.map((x) => x.i)}::bigint[], ${todo.map((x) => x.before)}::numeric[], ${todo.map((x) => x.v)}::numeric[]) as u(a, i, b, v)`;
       }
       for (const s of new Set(todo.map((x) => x.key))) await bump(tx, e.id, s, me.email);
-      await log(tx, me.email, "모의 성적 붙여넣기", { id: e.id, cells: cells.length, changed: todo.length }, ws, AREA);
-      return { ...(await sheetOut(tx, await examOf(tx, ws, e.id), true)), ...(own ? { own } : {}), changed: todo.length }; // 바꾼 뒤 시험(고친 사람·시각)을 다시 읽어 보냄(검수 J6n9 낮음 9)
+      await log(tx, me.email, "모의 성적 붙여넣기", { id: e.id, cells: cells.length, changed: todo.length, ...(skipped.length ? { skipped: skipped.length } : {}) }, ws, AREA);
+      return { ...(await sheetOut(tx, await examOf(tx, ws, e.id), true)), ...(own ? { own } : {}), changed: todo.length, skipped: skipped.map(({ t, ...x }) => ({ who: whoOf(tags, t), ...x })) }; // 바꾼 뒤 시험(고친 사람·시각)을 다시 읽어 보냄(검수 J6n9 낮음 9)
     },
   }),
 
