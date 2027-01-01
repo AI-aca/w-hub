@@ -273,11 +273,13 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     })}</tr>`)}</tbody></table></div></div>`}`;
 }
 
+/** 고르기 칸을 펼친 때의 학교: 펼쳐 둔 사이 새 명단이 와도 보고 고른 값을 앞 값으로 보낸다(지금 값을 보내면 다른 분이 방금 넣은 학교를 묻지 않고 덮음, 목록 98번) */
+const opened = { key: "", was: "" };
 /** 학교 고르기(영재학교 8곳). 입력 권한이 있을 때만 바꿀 수 있다. */
 function schoolSel(app: App, d: EvResp, r: EvRow, f: "hope1" | "hope2", ed: boolean): TemplateResult {
-  const key = `dash:hope:${S.termId}:${r.student_id}:${f}`, cur = liveRaw(key) ?? r[f]; // 저장 중에 화면을 옮겼다 와도 고른 학교가 보이게(틀101)
-  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(key)} ?disabled=${!ed} .value=${live(cur ?? "")}
-    @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = r[f] ?? ""; r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
+  const key = `dash:hope:${S.termId}:${r.student_id}:${f}`, cur = liveRaw(key) ?? r[f], hold = () => { Object.assign(opened, { key, was: r[f] ?? "" }); }; // 저장 중에 화면을 옮겼다 와도 고른 학교가 보이게(틀101)
+  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} aria-invalid=${heldInv(key)} ?disabled=${!ed} .value=${live(cur ?? "")} @focus=${hold} @mousedown=${hold}
+    @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = opened.key === key ? opened.was : r[f] ?? ""; opened.was = r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
     <option value="">고르지 않음</option>${d.groups.map((g) => html`<option value=${g} ?selected=${cur === g}>${schoolLabel(g)}</option>`)}</select>`;
 }
 
