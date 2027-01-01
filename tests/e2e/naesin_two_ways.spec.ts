@@ -208,7 +208,7 @@ test("성적 통계: 처음 받는 답이 늦은 사이 성적 입력에서 점�
   const main = page.locator(".content"), want = (await main.textContent())!; // 받는 중에는 빈 안내가 가려져 innerText 로는 달라 보인다
   expect(want, "새 평균(91 · 92 · 93 · 94 · 15)").toContain("77");
   h.go(); await page.waitForTimeout(800);
-  expect(await main.innerText(), "늦게 온 옛 답 뒤").toBe(want);
+  expect(await main.textContent(), "늦게 온 옛 답 뒤").toBe(want);
 });
 
 test("성적 통계: 자료의 답이 늦은 채 작업공간을 바꾸면 늦게 온 답이 다른 작업공간 화면에 섞이지 않는다", async ({ page }) => {

@@ -25,11 +25,11 @@ test.beforeAll(async () => {
 test.afterAll(() => S.rq?.dispose());
 
 test("AI 분석 [확정 저장]: 답이 늦은 사이 옮겨 글을 쳐도 그 글이 남고, 확정은 누른 시험에만 된다", async ({ page }) => {
-  await put(1, B, 2);
+  await put(1, B, 2); for (const [kind, name] of [["form", "객관식"], ["difficulty", "중"]]) await call("anaCodesSave", { kind, subject: "수학", level: "중", names: [name] }); // 목록에 없는 값이면 확정할 수 없다
   sql(`insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, draft, draft_ver) values ('weiz', ${S.sch[SCH]}, ${year}, '수학', 1, 1, '중간', '{}'::jsonb, 'review', '${JSON.stringify({ questions: [{ no: "1", form: "객관식", source: "", qtype: "", unit: "", difficulty: "중", variant: "", content: "확정할 초안", note: "" }], comment: "", author: "" })}'::jsonb, 1)`);
   await open(page, "qinput", 1, A);
   const card = page.locator(".ai-card"), ok = card.getByRole("button", { name: "확정 저장" }), todo = card.getByRole("checkbox", { name: /^확인함/ });
-  await expect(ok).toBeVisible(); for (let i = 0, n = await todo.count(); i < n; i++) await todo.nth(i).check();
+  await expect(async () => { for (const c of await todo.all()) if (!(await c.isChecked())) await c.check(); await expect(ok).toBeEnabled({ timeout: 1000 }); }).toPass({ timeout: 15_000 }); // 확인할 것은 늦게 온다
   const h = await hold(page, "anaAiConfirm"); await ok.click(); await held(h);
   await goExam(page, B); await expect(cell(page, 2)).toHaveValue(`${B} 문항 2`); await cell(page, 2).click(); await page.keyboard.press("End"); await page.keyboard.type(" 이어 씀");
   h.go(); await expect(page.getByText(/중간.*확정했습니다/)).toBeVisible(); await page.waitForTimeout(800);
