@@ -312,7 +312,7 @@ function sumCard(app: App, r: Run, j: Job | null, ed: boolean): TemplateResult {
   const busy = !!j && ["queued", "running"].includes(j.status), bad = !busy && j?.status === "failed";
   if (!busy && !bad) return html``;
   return html`<div class="card ai-card" role="region" aria-label="AI 총평"><div class="ch"><h3>④ 총평 · ${title(r)}</h3></div><div class="cb">
-    ${busy ? html`<p class="note" role="status">확정한 문항으로 총평을 쓰고 있습니다. 끝나면 총평 칸에 들어갑니다(그동안 홈페이지로 보내기는 기다려 주세요).</p>`
+    ${busy ? html`<p class="note" role="status">확정한 문항으로 총평을 쓰고 있습니다. 끝나면 총평 칸에 들어갑니다${app.ws === "weiz" ? "(그동안 홈페이지로 보내기는 기다려 주세요)" : ""}.</p>`
       : html`<p class="ai-warn" role="alert">총평을 쓰지 못했습니다: ${j?.error || r.error || "알 수 없는 까닭"}</p>`}
     ${bad && ed ? html`<div class="an-tools"><button class="btn pri" ?disabled=${AIS.acting} @click=${() => void redo(app, "summary")}>총평 다시</button>
       <button class="btn" @click=${() => { resetAi(); app.redraw(); }}>닫기</button></div>` : nothing}</div></div>`;

@@ -144,7 +144,7 @@ test("입학요강 파일 고치기 · 모의면접 날짜 고치기", async ({ 
   const mat = () => page.getByRole("button", { name: /^가상 .*고치기$/ }).click();
   await mat(); await plain(page, box);
   await mat(); await f.fill("가상 요강 새 이름.pdf"); await keeps(page, box, f, "가상 요강 새 이름.pdf", "요강");
-  await page.goto("/#/weiz/interview/mock");
+  await page.goto("/#/weiz/interview/mock?kind=gifted");
   box = dlg(page, "날짜 고치기"); f = box.getByLabel("면접관", { exact: true });
   const day = () => page.locator('[data-act="mock-day-edit"]').click();
   await day(); await plain(page, box);

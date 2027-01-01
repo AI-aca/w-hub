@@ -3,6 +3,8 @@
 
 /** 합불 값(원본 '합'·'불'·'대기', 빈 값 = 아직 안 정함) */
 export const PASS_VALUES = ["", "대기", "합", "불"] as const;
+/** 저장된 합불 값(합 · 불 · 대기)을 화면 · 백업 엑셀에 보이는 글로. 값은 그대로 두고 보일 때만 바꾼다. 빈 값은 빈 채로 */
+export const passWord = (v: string): string => ({ 합: "합격", 불: "불합격", 대기: "발표 전" })[v] ?? v;
 /** 합불 칸: 영재학교 1차·2차·최종(0017) · 과학고 1차·2차·최종(0015). 영재학교가 먼저(시험이 먼저, 떨어지면 과학고에 지원 — 원장님 12-08) */
 export const PASS_KEYS = ["gifted_1st", "gifted_2nd", "gifted_final", "result_1st", "result_2nd", "result_final"] as const;
 export const PASS_KO: Record<typeof PASS_KEYS[number], string> = {
