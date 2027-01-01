@@ -148,8 +148,8 @@ export function carryInput(app: App, r: Row, f: Field, raw: string): void {
     if (examId() === exam && N.sheet?.rows.some((x) => x.id === r.id)) void saveCell(app, r.id, f, raw);
     else void sendCell(cellQ(app, exam, r, f, v, st)); // 그사이 다른 시험으로 옮김: 그 시험 번호로 마저 보낸다
   };
-  const same = (): boolean => !RQ.current(k) && !BAD.has(k) && !NK.get(k) && N.sheet?.rows.some((x) => x.id === r.id && shown(x, f) === v) === true; // 띄어쓰기만 더함: 저장할 것이 없고, 칸을 다시 그리면 그 띄어쓰기가 사라진다
-  if (!CARRY.typed(k, go)) { STAY.arm(k); if (whole(f, v)) STAY.typed(k, () => { if (same()) app.redraw(); else go(); }); }
+  const same = (): boolean => !RQ.current(k) && !BAD.has(k) && !NK.get(k) && N.sheet?.rows.some((x) => x.id === r.id && shown(x, f) === v) === true; // 저장된 값을 다시 쳤거나 띄어쓰기만 더함: 저장할 것이 없다(새로 고침도 묻지 않음). 칸을 다시 그리면 그 띄어쓰기가 사라진다
+  if (!CARRY.typed(k, go)) { STAY.arm(k); if (whole(f, v) && !same()) STAY.typed(k, () => { if (same()) app.redraw(); else go(); }); }
   if (CARRY.waiting || (was && !waits())) app.redraw(); // 머리의 '저장 중…'(STAY 는 보낼 때 그린다 — 줄이 많은 표에서 글자마다 다시 그리지 않게)
 }
 /** 그 칸을 떠남(@blur): 아직 안 보낸 글이 있으면 바로 보낸다 */
