@@ -174,7 +174,7 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
   eq(m.classes.find((c: J) => c.id === I.A).homeroom_staff_id, I.staff, "담임 칸을 안 보내면 그대로");
   eq((await W(owner, "classSetup", { kind: "class", course_id: I.course, id: I.A, name: "A반", homeroom_staff_id: "00000000-0000-0000-0000-000000000000" })).status, 400);
   let f = (await W(tch, "focusData", { term_id: I.term })).json;
-  eq([f.k, f.wins.length, f.wins[0].label, f.me_staff], [0, 1, "지금까지", I.staff], "모의 3회 미만 → 지금까지");
+  eq([f.k, f.wins.length, f.wins[0].label, f.me_staff], [0, 1, "학기 처음 ~ 오늘", I.staff], "점수 기간은 늘 학기 처음 ~ 오늘(0064)");
   const A = f.classes.find((c: J) => c.id === I.A);
   // A반은 2명(5명 이하) → 반 평균보다 낮은 학생만(원장님 12-22 18번 — 예전에는 둘 다)
   eq([A.homeroom_staff_id, A.n, A.focus.length, A.focus[0].score < A.focus[0].avg], [I.staff, 2, 1, true], "작은 반: 평균 아래 한 명");
@@ -189,9 +189,9 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
   const r1 = (await W(tch, "followupSave", fk)).json, r2 = (await W(tch, "followupSave", fk)).json;
   eq([r2.id, r2.again], [r1.id, true]);
   eq((await W(tch, "followupDelete", { id: r1.id })).status, 200);
-  // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 '저장됨'만 뜨지 않고 새로 남긴다(#168 확인 검수 N4)
-  const r3 = (await W(tch, "followupSave", fk)).json, r4 = (await W(tch, "followupSave", fk)).json;
-  eq([r3.id !== r1.id, r3.again ?? false, r4.id, r4.again], [true, false, r3.id, true], "지운 뒤 다시 = 새 기록 하나");
+  // 처음 것이 그사이 지워졌으면 '저장됨'이라 하지도(#168 확인 검수 N4) 지운 기록을 되살리지도(2027-01-01) 않고 알린다. 한 번 더 누르면(새 열쇠) 새로 남음
+  const gone = await W(tch, "followupSave", fk); eq([gone.status, gone.json.code, gone.json.sent_changed], [404, "not_found", true], "지운 뒤 다시 = 알림");
+  const r3 = (await W(tch, "followupSave", { ...fk, client_key: crypto.randomUUID() })).json; eq([r3.id !== r1.id, r3.again ?? false], [true, false], "새 열쇠 = 새 기록 하나");
   eq((await W(tch, "followupDelete", { id: r3.id })).status, 200);
   const id2 = (await W(owner, "followupSave", { ...fu, subject_id: null, kind: "학부모 상담", body: "전화 15분" })).json.id;
   f = (await W(tch, "focusData", { term_id: I.term })).json;

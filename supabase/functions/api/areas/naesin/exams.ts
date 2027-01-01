@@ -6,9 +6,11 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { requireArea } from "../../lib/perm.ts";
-import { fail, str, strIn } from "../../lib/util.ts";
+import { fail, sha256, str, strIn } from "../../lib/util.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { examName } from "../../lib/naesin_calc.ts";
 import { naesinAdminScope, naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
+import { paperYears, scoreYears } from "../../lib/naesin_year.ts";
 import { rowsOf, tagsOf } from "../../lib/naesin_rows.ts"; // 한 시험의 응시 줄(삭제 안 된 것) — 입력(5-B)과 같은 모양
 import results from "./results.ts"; // 성적 결과 원자료(5-C) — handler.ts 를 고치지 않으려고 이 파일이 같이 내보낸다
 import pick from "./pick.ts"; // 조건 줄 한 번 조회·과목 순서(새 [내신] 메뉴 화면용, 서버 바탕 3) — 같은 까닭으로 이 파일이 같이 내보낸다
@@ -17,7 +19,7 @@ import homepage from "./homepage.ts"; // 우수자 명단 → 홈페이지로 �
 const AREA = "scores_naesin";
 const BOTH = ["scores_naesin", "analysis"];
 
-/** 그 센터들에 자료(내신 시험·기출 분석)가 있는 학년도(큰 것부터). 처음 화면(naesinBoot)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
+/** 그 센터들에 시험(내신 시험·기출 분석)이 있는 학년도(큰 것부터) — 고르는 칸의 목록. 처음 여는 해는 이것이 아니라 filled(lib/naesin_year.ts)로 정한다 */
 export async function naesinYears(tx: Tx, ws: string, ids: number[]): Promise<number[]> {
   const years = await tx`select distinct school_year from (
                            select school_year from assess.assessments where workspace_id = ${ws} and kind = 'naesin' and status = 'active' and center_id = any(${ids})
@@ -35,6 +37,17 @@ export async function naesinExams(tx: Tx, ws: string, cid: number, year: number)
     where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = ${cid} and x.school_year = ${year}
     order by x.subject, x.semester, x.period desc`;
 }
+
+const subjectList = (tx: Tx, cid: number) => tx`select id::int as id, center_id::int as center_id, name, layout, sort, active
+                                                    from exam_analysis.subjects where center_id = ${cid} order by sort, name`;
+/** 그 과목으로 넣은 기록(내신 시험 · 문항 분석 시험)이 있는가 */
+async function subjectUsed(tx: Tx, cid: number, name: string): Promise<boolean> {
+  const [r] = await tx`select (exists (select 1 from assess.assessments where kind = 'naesin' and center_id = ${cid} and subject = ${name})
+                          or exists (select 1 from exam_analysis.papers p join org.schools sc on sc.id = p.school_id where sc.center_id = ${cid} and p.subject = ${name})) as used`;
+  return r.used as boolean;
+}
+/** 과목 줄에는 판(ver)이 없어 내용으로 만든 숫자를 판 대신 쓴다(lib/resend.ts keep · sameAsSent). 순서는 다른 과목을 옮겨도 바뀌므로 넣지 않는다 */
+const subjectVer = async (s: Record<string, unknown>): Promise<number> => parseInt((await sha256(JSON.stringify([s.name, s.layout, s.active === true]))).slice(0, 12), 16);
 
 export default [
   defineAction({
@@ -55,7 +68,7 @@ export default [
                                 from exam_analysis.subjects where center_id = any(${ids}) order by center_id, sort, name`;
       const schools = await tx`select id::int as id, center_id::int as center_id, name, level, sort, active
                                from org.schools where workspace_id = ${ws} and center_id = any(${ids}) and level in ('중', '고') order by center_id, level, sort, name`;
-      return { ok: true, centers, subjects, schools, years: await naesinYears(tx, ws, ids) };
+      return { ok: true, centers, subjects, schools, years: await naesinYears(tx, ws, ids), filled: await (area === AREA ? scoreYears : paperYears)(tx, ws, ids) };
     },
   }),
 
@@ -113,6 +126,7 @@ export default [
     //   센터 범위(검수 K4mN 중간-1): 성적 화면·분석 화면이 같이 부르고 두 영역의 센터 범위가 다를 수 있으므로,
     //   '관리 권한 있고 열린' 영역마다 따로 확인해 그중 하나라도 이 센터를 맡으면 통과(registry 가 넘긴 access 는 앞 영역 하나뿐).
     //   단계가 모자라거나 닫힌 영역의 범위는 넣지 않는다 — 넓어져 새는 길 없음.
+    //   새 과목의 답만 잃은 뒤(lib/resend.ts): 이름 · 형식을 고쳐 다시 보내면 앞서 만든 과목을 고친다(잘못 적은 과목이 남지 않게).
     name: "naesinSubjectSave", who: { area: BOTH, need: "admin" },
     run: async ({ tx, ws, body: b, me, access }) => {
       const scope = await naesinAdminScope(tx, me, ws, access!); // 과목 순서(naesinSubjectMove)와 같은 범위 계산(lib/naesin_scope.ts)
@@ -124,11 +138,21 @@ export default [
         const name = strIn(b.name, 20, "과목 이름은"), layout = String(b.layout);
         if (!name) fail("과목 이름을 입력하세요.");
         if (layout !== "basic" && layout !== "english") fail("입력 형식은 단원·난이도형 또는 출처·유형형입니다.");
-        const [d] = await tx`select 1 from exam_analysis.subjects where center_id = ${cid} and name = ${name}`;
+        const rs = await resendOf(tx, ws, "naesinSubjectSave", b.client_key, me.email, b.was_keys);
+        const [old] = rs.had ? await tx`select id::int as id, name, layout, active from exam_analysis.subjects where id = ${Number(rs.had)} and center_id = ${cid} for update` : [];
+        if (old && !rs.fix) return { ok: true, again: true, subjects: await subjectList(tx, cid) };
+        if (old) {
+          sameAsSent(await subjectVer(old), rs);
+          if (await subjectUsed(tx, cid, old.name as string)) fail(`앞서 보낸 ${old.name} 과목이 이미 만들어졌고, 그사이 그 과목으로 넣은 기록이 있습니다. 화면을 새로 고친 뒤 과목 목록을 확인해 주세요.`, 409, "conflict");
+        }
+        const [d] = await tx`select 1 from exam_analysis.subjects where center_id = ${cid} and name = ${name} and id <> ${old?.id ?? 0}`;
         if (d) fail("같은 이름의 과목이 이미 있습니다.", 409, "conflict");
-        const [n] = await tx`insert into exam_analysis.subjects (workspace_id, center_id, name, layout, sort, active)
-                             values (${ws}, ${cid}, ${name}, ${layout}, ${sort}, ${active}) returning id::int as id`;
-        id = n.id;
+        const [n] = old
+          ? await tx`update exam_analysis.subjects set name = ${name}, layout = ${layout} where id = ${old.id} returning id::int as id, name, layout, active` // 순서 · 사용은 그대로
+          : await tx`insert into exam_analysis.subjects (workspace_id, center_id, name, layout, sort, active)
+                     values (${ws}, ${cid}, ${name}, ${layout}, ${sort}, ${active}) returning id::int as id, name, layout, active`;
+        await rs.keep(n.id as number, await subjectVer(n));
+        id = n.id as number;
       } else {
         const sid = Number(b.id);
         if (typeof b.id === "boolean" || Array.isArray(b.id) || !Number.isSafeInteger(sid) || sid < 1) fail("과목 번호가 올바르지 않습니다."); // 검수 L-2
@@ -136,8 +160,7 @@ export default [
         if (!s) fail("없는 과목입니다.", 404, "not_found");
         if ((b.name != null && str(b.name, 20) !== s.name) || (b.layout != null && String(b.layout) !== s.layout)) fail("과목 이름·형식은 만든 뒤 바꿀 수 없습니다.");
         id = s.id;
-        const [{ used }] = await tx`select (exists (select 1 from assess.assessments where kind = 'naesin' and center_id = ${cid} and subject = ${s.name})
-                                     or exists (select 1 from exam_analysis.papers p join org.schools sc on sc.id = p.school_id where sc.center_id = ${cid} and p.subject = ${s.name})) as used`;
+        const used = await subjectUsed(tx, cid, s.name as string);
         if (b.delete === true) {
           if (used) fail("기록이 있는 과목은 삭제할 수 없습니다. 사용을 끄세요.", 409, "conflict");
           await tx`delete from exam_analysis.subjects where id = ${id}`;
@@ -148,9 +171,7 @@ export default [
       const [{ n }] = await tx`select count(*)::int as n from exam_analysis.subjects where center_id = ${cid} and active`;
       if (n < 1) fail("사용 중인 과목이 하나 이상 있어야 합니다.");
       await log(tx, me.email, "내신 과목 저장", { center_id: cid, id, delete: b.delete === true }, ws, AREA);
-      const subjects = await tx`select id::int as id, center_id::int as center_id, name, layout, sort, active
-                                from exam_analysis.subjects where center_id = ${cid} order by sort, name`;
-      return { ok: true, subjects };
+      return { ok: true, subjects: await subjectList(tx, cid) };
     },
   }),
   ...results,

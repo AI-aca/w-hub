@@ -227,7 +227,7 @@ interface LogRow {
 /** 되돌리면 맡지 않은 반으로 들어가는 반편성 기록이면 그 알림 글(원장님 결정 12-29), 아니면 빈 글 */
 const backTo = (l: LogRow): string => (l.target === "roster" && l.field === "class_id" ? notMine(S.own, (l.before as { id?: number } | null)?.id ?? null, l.before_ko) : "");
 const SCREEN_KO: Record<LogScreen, string> = { timetable: "시간표", plan: "진도", roster: "학생·반편성", setup: "과정·반 설정", rules: "평가·경보 기준",
-  weekly: "주간 기록", dash: "평가 › 반별 성적", report: "학생 리포트" };
+  weekly: "주간 기록", dash: "평가 기록 대시보드 › 반별 성적", report: "학생 리포트" };
 const SERVER_SCREEN: Record<LogScreen, string> = { timetable: "timetable", plan: "plan", roster: "roster", setup: "setup", rules: "rules", weekly: "input", dash: "dash", report: "report" };
 const NOTE_UNDO = "최근 것부터 100건씩 보입니다. 되돌리기는 그 칸의 가장 최근 기록부터 됩니다. 되돌린 것도 기록에 남고 다시 되돌릴 수 있습니다.";
 const NOTE_VIEW = "최근 것부터 100건씩 보입니다. 이 화면의 기록은 보기만 합니다(되돌리기는 성적·진도·반편성 칸만 됩니다).";

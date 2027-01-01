@@ -25,6 +25,12 @@ export function defaultRuleDiff(def: { weights: Record<string, number>; note_pen
 const near = (a: number, b: number) => Math.abs(a - b) < 0.005;
 const bump = (o: Record<string, number>, k: string) => { o[k] = (o[k] ?? 0) + 1; };
 
+/** 모의 점수만 바꿔 넣은 과목 종합점수. 서버 셈(weekly_eval.ts)처럼 값이 없는 항목(off)의 비율은 빼고 나눈다 — 과정 학생의 점수가 있는 시험이 아직 없으면 모의도 빠져 있으므로, 바꿔 넣을 때 그 비율을 되돌려 넣는다 */
+export function mockSwap(c: Comp, mock: number, weights: Record<string, number>): number {
+  const all = Object.entries(weights).reduce((a, [key, w]) => a + (c.off.includes(key) ? 0 : Number(w)), 0), w = Number(weights.mock), was = c.off.includes("mock") ? 0 : w;
+  return Math.max(0, ((c.total + c.ded) * all - (c.mock ?? 0) * was + mock * w) / (all - was + w) - c.ded);
+}
+
 export async function check(target: Target, data: ExtractResult, opts: Record<string, unknown>, totals: Total[], timeoutMin?: number) {
   const m = await preview({ ...job, plan: matchPlan }, target, data, opts, undefined, timeoutMin) as { term: number | null; course: number | null; who: { k: string; sid: string | null }[]; subjects: Record<string, number> };
   if (!m.term || !m.course) throw new Error("과정이나 기록 학기를 찾지 못했습니다.");
@@ -41,10 +47,10 @@ export async function check(target: Target, data: ExtractResult, opts: Record<st
       const id = sid.get(t.p);
       if (!id) { none++; continue; }
       lines++;
-      const c = comp.get(id)?.[m.subjects[t.subject]] as unknown as Record<string, number | null> | undefined;
+      const k = comp.get(id)?.[m.subjects[t.subject]], c = k as unknown as Record<string, number | null> | undefined;
       const diff = Object.entries(PARTS).filter(([p, f]) => { const ok = near(c?.[f.comp] ?? 0, t.parts[p]); part[p][ok ? "같음" : "다름"]++; return !ok; }).map(([p]) => p);
       if (near(c?.total ?? 0, t.total)) same++;
-      const swapped = (c?.total ?? 0) + (t.parts["모의"] - (c?.mock ?? 0)) * Number((r.weights as Record<string, number>).mock) / sum;
+      const swapped = k ? mockSwap(k, t.parts["모의"], r.weights as Record<string, number>) : t.parts["모의"] * Number((r.weights as Record<string, number>).mock) / sum;
       if (near(swapped, t.total)) sameMock++;
       else { bump(why, diff.filter((p) => p !== "모의").join(" · ") || "식"); bump(by, `${t.cls}반 ${t.subject}`); }
     }
