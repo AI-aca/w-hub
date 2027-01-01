@@ -8,7 +8,7 @@ import { chartColor, chartMark, chartYAxis } from "../../shared/ui/chart";
 import { type Avgs, calc, type Calc, f1, fp, isNum, type MockExam, type Num, scoredN } from "../../shared/core/mock_calc";
 import { round1 } from "../../shared/core/round1";
 import { convNa, hasItems } from "./conv_bad";
-import { labelSpots } from "./trend_label";
+import { labelSpots, textW } from "./trend_label";
 
 export interface TExam { id: number; round: number; title: string; ex: MockExam; k: Calc; idx: Map<string, number> }
 /** na = 환산 칸이 빈 까닭(비율이 잘못된 시험이면 '비율 오류') */
@@ -40,6 +40,14 @@ export function trendChart(rows: TRow[], g: string, t: string): { raw: Num[]; ma
 
 /** 값마다 차트 갈래 번호(차트 공용 부품 shared/ui/chart.ts — 색 --chart-n · 점 모양): 환산 1 남색 · 총점 3 중간 파랑 · 수학 4 구리 · 과학 6 회남색 */
 const IDX: Record<string, number> = { conv: 0, tot: 2, mt: 3, st: 5 };
+/** 값 글자(13px 굵게)의 폭: 글꼴이 넓은 PC 에서는 어림값보다 넓어 선이 글자에 닿았다 — 그 PC 의 글꼴로 재어 더 넓은 쪽을 쓴다(01-01) */
+let pen: CanvasRenderingContext2D | null = null;
+function valW(t: string): number {
+  pen ??= document.createElement("canvas").getContext("2d");
+  if (!pen) return textW(t);
+  pen.font = `700 13px ${getComputedStyle(document.body).fontFamily}`;
+  return Math.max(textW(t), pen.measureText(t).width);
+}
 /** 꺾은선 그래프(SVG). reverse = 위가 작은 값(석차·백분위). 값이 없는 차수는 선을 끊는다(원본 spanGaps false). i = 갈래 번호(lineIdx) */
 export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, reverse: boolean, fmt: (y: number) => string, i: number): TemplateResult {
   const color = chartColor(i);
@@ -54,7 +62,7 @@ export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, re
   if (cur) segs.push(cur);
   const ticks = [lo, lo + span / 2, hi];
   const at = raw.map((v, j) => (v == null ? null : { x: x(j), y: y(v) })), text = raw.map((v) => (v == null ? "" : fmt(v)));
-  const spots = labelSpots(at, text, { x0: L - 2, x1: W - 1, y0: 1, y1: H - 17 }); // 선이 값 글자를 지나가지 않는 자리(trend_label.ts)
+  const spots = labelSpots(at, text, { x0: L - 2, x1: W - 1, y0: 1, y1: H - 17 }, valW); // 선이 값 글자를 지나가지 않는 자리(trend_label.ts)
   return svg`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
     ${chartYAxis(ticks, y, L + 1, W - R, (t) => String(Math.round(t * 10) / 10))}
     ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 6} text-anchor="middle" class="tr-lab">${l}</text>`)}

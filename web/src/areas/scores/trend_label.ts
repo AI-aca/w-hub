@@ -17,12 +17,12 @@ function inside(b: Box, ax: number, ay: number, bx: number, by: number): number 
   return t1 <= t0 ? 0 : (t1 - t0) * Math.hypot(bx - ax, by - ay);
 }
 const cross = (a: Box, b: Box): number => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
-/** pts = 점의 자리(점수가 없는 회차는 null — 선이 끊긴다) · text = 값 글자 · room = 글자가 있어도 되는 자리(눈금 오른쪽 · 회차 이름 위). 돌려주는 것 = 가운데 맞춤 글자의 x 와 밑줄 y */
-export function labelSpots(pts: (Spot | null)[], text: string[], room: Box): (Spot | null)[] {
+/** pts = 점의 자리(점수가 없는 회차는 null — 선이 끊긴다) · text = 값 글자 · room = 글자가 있어도 되는 자리(눈금 오른쪽 · 회차 이름 위) · width = 글자 폭(화면은 실제 글꼴로 잰다 — trend_view.ts). 돌려주는 것 = 가운데 맞춤 글자의 x 와 밑줄 y */
+export function labelSpots(pts: (Spot | null)[], text: string[], room: Box, width: (t: string) => number = textW): (Spot | null)[] {
   const segs = pts.flatMap((p, i) => (p && pts[i + 1] ? [[p, pts[i + 1]!] as const] : [])), put: Box[] = [];
   return pts.map((p, i) => {
     if (!p) return null;
-    const w = textW(text[i]) / 2, near = [pts[i - 1], pts[i + 1]].filter((q): q is Spot => !!q), valley = near.length === 2 && near.every((q) => q.y < p.y);
+    const w = width(text[i]) / 2, near = [pts[i - 1], pts[i + 1]].filter((q): q is Spot => !!q), valley = near.length === 2 && near.every((q) => q.y < p.y);
     const above = p.y - 9, below = p.y + 9 + UP, side = [w * 0.55, w, w + 6].flatMap((d) => [d, -d]);
     const rows = valley ? [below, above] : [above, below];
     const tries: Spot[] = [...rows.map((y) => ({ x: p.x, y })), ...side.flatMap((d) => rows.map((y) => ({ x: p.x + d, y }))), ...[4, -3, 11].flatMap((d) => [{ x: p.x + w + 8, y: p.y + d }, { x: p.x - w - 8, y: p.y + d }]), { x: p.x, y: p.y - 14 }];

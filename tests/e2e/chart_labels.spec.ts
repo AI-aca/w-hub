@@ -119,6 +119,10 @@ test("값 글자의 자리 고르기: 골짜기는 점 아래 · 무작위 그�
   expect([sv[0]!.y < v[0].y, sv[1]!.y > v[1].y, sv[1]!.x === v[1].x, sv[2]!.y < v[2].y], "골짜기만 아래, 가운데 맞춤").toEqual([true, true, true, true]);
   const low = labelSpots(at([24, 168, 24]), ["1등", "6등", "1등"], room)[1]!;
   expect([low.y <= 171, low.x !== 161], "맨 아래 골짜기는 회차 이름에 닿지 않게 옆으로").toEqual([true, true]);
+  // 글꼴이 넓은 PC(굵은 숫자 9px · % 13px): 그 폭으로 재면 골짜기의 100.0% 를 두 선이 지나지 않는다(어림값으로는 닿았다)
+  const big = (t: string) => [...t].reduce((w, c) => w + (c === "." ? 5 : c === "%" ? 13 : 9.05), 0), deep = [62, 128, 194, 260].map((x, i) => ({ x, y: i === 2 ? 168 : 48 })), p3 = labelSpots(deep, ["16.7%", "16.7%", "100.0%", "16.7%"], room, big)[2]!;
+  const cut = (q: { x: number; y: number }, r: { x: number; y: number }) => Array.from({ length: 301 }, (_, k) => ({ x: q.x + ((r.x - q.x) * k) / 300, y: q.y + ((r.y - q.y) * k) / 300 })).some((c) => Math.abs(c.x - p3.x) < big("100.0%") / 2 - 0.5 && c.y > p3.y - 9.6 && c.y < p3.y + 0.9);
+  expect([cut(deep[1], deep[2]), cut(deep[2], deep[3])], "글꼴이 넓어도 골짜기 글자에 선이 닿지 않음").toEqual([false, false]);
   let seed = 7, all = 0, bad = 0;
   const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
   for (let t = 0; t < 1200; t++) {
