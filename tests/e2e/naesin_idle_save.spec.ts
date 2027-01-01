@@ -111,6 +111,73 @@ test("내신 비고: 머문 채 저장이 겹쳤다는 답을 기다리는 사�
   await expect(c).toHaveValue("내가 머문 채 친 글 더 침");
 });
 
+/** 다른 분이 그 칸을 고침. seen = 내 화면의 5초 확인이 받아 오게(시험 번호도 올림) */
+const otherSets = async (id: number, score: number, seen: boolean) => {
+  await db`update assess.attempts set score = ${score}, ver = ver + 1, updated_at = now() where id = ${id}`;
+  if (seen) await db`update assess.assessments set rev = rev + 1, updated_at = now() where id = (select assessment_id from assess.attempts where id = ${id})`;
+};
+/** 겹침을 묻고, 고르기 전에는 다른 분 값 그대로인지. 그다음 단추를 누른다 */
+const asked = async (page: Page, id: number, theirs: number, mine: string, pick: "그대로 두기" | "내 값으로 바꾸기") => {
+  const ask = page.getByTestId("conflict");
+  await expect(ask, "말없이 덮지 않고 물음").toContainText(`다른 분이 넣은 값: ${theirs}`);
+  await expect(ask).toContainText(`내가 넣은 값: ${mine}`);
+  await page.waitForTimeout(IDLE);
+  expect((await inDb(id)).score, "고르기 전에는 다른 분 값 그대로").toBe(theirs);
+  await page.getByRole("button", { name: pick === "그대로 두기" ? /^다른 분 값.*그대로 두기$/ : /^내 값.*으로 바꾸기$/ }).click();
+  await expect(ask).toHaveCount(0);
+};
+
+test("내신 점수: 다른 분이 먼저 바꾼 칸에 머문 채 저장되면 묻고 덮지 않음 · 그대로 두기 · 내 값으로 바꾸기", async ({ page }) => {
+  const id = await openRow(page), c = box(page, "score");
+  await otherSets(id, 70, false); // 화면은 아직 모른다
+  await retype(page, c, "95");
+  await asked(page, id, 70, "95", "그대로 두기");
+  await expect(c).toHaveValue("70");
+  expect((await inDb(id)).score).toBe(70);
+  await otherSets(id, 71, false);
+  await retype(page, c, "95");
+  await asked(page, id, 71, "95", "내 값으로 바꾸기");
+  await expect.poll(async () => (await inDb(id)).score).toBe(95);
+  await expect(c).toHaveValue("95");
+});
+
+for (const seen of [false, true]) test(`내신 점수: 머문 채 저장된 뒤 다른 분이 고치고 이어 치면 묻고 덮지 않음(${seen ? "새 값이 내 화면에 온 뒤" : "내 화면이 아직 모를 때"})`, async ({ page }) => {
+  const id = await openRow(page), c = box(page, "score");
+  await retype(page, c, seen ? "81" : "82");
+  await expect.poll(async () => (await inDb(id)).score).toBe(seen ? 81 : 82);
+  await expect(page.locator(".main .savest")).toHaveText("저장됨");
+  await otherSets(id, 70, seen);
+  if (seen) await expect(c, "5초 확인이 받아 온 값").toHaveValue("70");
+  await expect(c, "칸을 떠나지 않음").toBeFocused();
+  await page.keyboard.press("End"); await page.keyboard.type(".5"); // 모르고 이어 침
+  const mine = seen ? "70.5" : "82.5";
+  await asked(page, id, 70, mine, "내 값으로 바꾸기");
+  await expect.poll(async () => (await inDb(id)).score).toBe(Number(mine));
+  await retype(page, c, "83"); // 답한 뒤에는 혼자 고치는 것이라 묻지 않음
+  await expect.poll(async () => (await inDb(id)).score).toBe(83);
+  await c.blur();
+  await otherSets(id, 60, true);
+  await expect(c).toHaveValue("60");
+  await retype(page, c, "84"); await c.blur(); // 떠났다가 새로 본 값을 고친 것도 묻지 않음
+  await expect.poll(async () => (await inDb(id)).score).toBe(84);
+  await expect(page.getByTestId("conflict")).toHaveCount(0);
+});
+
+test("내신 점수: 저장 답을 기다리는 사이 더 치고, 그사이 다른 분이 고쳤으면 묻고 덮지 않음", async ({ page }) => {
+  const id = await openRow(page), c = box(page, "score"), h = await holdAnswer(page, "naesinCell");
+  await retype(page, c, "9");
+  await expect.poll(() => h.n).toBe(1);
+  await page.keyboard.type("1."); // 덜 친 글이라 아직 보내지 않음
+  await otherSets(id, 70, true);
+  h.open();
+  await expect(page.locator(".main .savest")).toHaveText("저장됨");
+  await page.waitForTimeout(6000); // 5초 확인이 다른 분 값을 받아 온다
+  await expect(c, "치던 글은 그대로").toHaveValue("91.");
+  await page.keyboard.type("5");
+  await asked(page, id, 70, "91.5", "그대로 두기");
+  await expect(c).toHaveValue("70");
+});
+
 for (const W of ["A", "B"] as const) test(`내신 점수(작업공간 ${W}): 1280 폭에서도 85.5 와 100 이 저장된 줄 · 새 줄에서 잘리지 않음`, async ({ page }) => {
   await start(page);
   const [ws, c] = W === "A" ? [S.wsA, S.cA] : [S.wsB, S.cB], all = page.locator('.main tr[data-row] input[data-f="score"]');
