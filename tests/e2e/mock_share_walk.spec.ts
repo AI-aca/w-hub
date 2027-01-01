@@ -174,7 +174,7 @@ test("모의고사 순위별 정리 · 두 시험 합산 · 비교 → 실전특
   const tbl = page.getByRole("table", { name: "평가에 드는 모의고사 표" });
   for (const t of MOCK) {
     const row = tbl.locator("tbody tr").filter({ hasText: t });
-    await expect(row.locator("td").nth(4)).toHaveText("있음");
+    await expect(row.locator("td").nth(4), "본 수강생 몇 명 가운데 몇 명의 점수").toHaveText(/^(\d+)명 중 \1명$/);
     await expect(row.locator("td").nth(5), "이 학기 평가의 회차 번호").toHaveText(/^\d+회$/);
   }
   await expect(tbl.getByRole("checkbox")).toHaveCount(0);

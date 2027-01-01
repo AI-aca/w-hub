@@ -74,7 +74,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     save: ed ? saveState(E.st === "saved" && dirty() ? "" : E.st, { detail: E.stMsg, retry: E.st === "failed" ? () => void save(app) : undefined }) : nothing,
     primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !unsaved()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장"}</button>` : undefined,
     actions: html`${sh.back}<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기</a>
-      ${ed && open ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 자소서를 씁니다" @click=${() => void copyLink({ track_id: tid })}>학생 링크 복사</button>` : nothing}
+      ${ed && open ? html`<button class="btn" data-act="adm-link-copy" title="학생이 이 링크로 자소서를 씁니다" @click=${() => void copyLink({ track_id: tid }, label(d.student))}>학생 링크 복사</button>` : nothing}
       ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "다시 고치게 하기" : "학생이 못 고치게 하기"}</button>` : nothing}`, // [다시 고치게 돌려주기]는 머리가 아니라 최종 제출 안내 띠 안(머리 단추가 다섯이면 [저장하기]가 둘째 줄로 내려감 — 원장님 지적 12-23)
   })}<div class="content">
     ${callouts(app, open)}${leftBox(left(), (x) => { delete (x.what ? E.fbs : E.texts)[x.key]; app.redraw(); })}
