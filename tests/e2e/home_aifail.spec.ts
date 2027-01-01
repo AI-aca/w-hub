@@ -88,10 +88,10 @@ test("홈: 일곱 건 가운데 다섯 줄 · [더 보기]로 그 자리에서 �
   await expect(rows).toHaveCount(5);
   for (const t of ["면접 예상질문 자소서 · 가상다시가", "생기부 진단 · 가상다시나", "문항 분석 총평 · 가상다시중 2학년 수학"]) {
     await expect(line(page, t)).toHaveCount(1);
-    await expect(line(page, t).locator("> span"), t).toHaveText(/\d\d-\d\d \d\d:\d\d · .{4,}/);
+    await expect(line(page, t).locator(".ht-tx > span"), t).toHaveText(/\d\d-\d\d \d\d:\d\d · .{4,}/);
   }
   // 이름도 까닭도 잘리지 않음(말줄임이면 까닭을 읽을 수 없음)
-  const cut = () => g.locator("li:not([hidden]) a > b, li:not([hidden]) a > span").evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => e.textContent));
+  const cut = () => g.locator("li:not([hidden]) .ht-tx > b, li:not([hidden]) .ht-tx > span").evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => e.textContent));
   expect(await cut()).toEqual([]);
   await shot(page, "home_aifail_1707");
   await page.setViewportSize({ width: 390, height: 844 });

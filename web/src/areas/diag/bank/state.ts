@@ -63,6 +63,8 @@ export async function loadPapers(app: App, withDeleted = false): Promise<void> {
   }
   app.redraw();
 }
+/** 처음 받기에 실패한 목록을 다시 받는다 — 안내 글을 지우고 그리면 view.ts 가 처음 열 때처럼 받는다('불러오는 중'이 보인다) */
+export function retryPapers(app: App): void { S.err = ""; app.redraw(); }
 /** 저장 응답의 목록(rows)을 그대로 넣는다 — 지운 시험지는 따로 */
 export function setPapers(rows: Paper[]): void {
   papersTurn(); // 앞서 보낸 목록 답이 늦게 와도 이 목록을 덮지 않게

@@ -103,12 +103,12 @@ test("실전특강 항목별(테스트 · 복습) · 학생·반편성 점수", 
   await page.reload();
   await page.getByRole("tab", { name: "한 항목씩 쓰기" }).click();
   await page.getByRole("combobox", { name: "항목" }).selectOption({ label: "복습 테스트" });
-  const rev = page.getByLabel(/복습 1차 점수$/).first();
+  const rev = page.getByLabel(/복습 1회 점수$/).first();
   await sent(page, "reviewSave", () => put(rev, "88"));
   await junk(page, rev, "88"); await page.reload(); await expect(rev).toHaveValue("88");
   await page.goto(`/#/${S.wsA}/class/${S.term}/week/now/${S.cls}/${S.sub}`);
-  const now = page.locator('.main input[data-f^="rev"]:enabled').first();
-  await sent(page, "reviewSave", () => put(now, "77"));
+  const now = page.locator('.main input[data-f="test"]:enabled').first();
+  await sent(page, "recordSave", () => put(now, "77"));
   await junk(page, now, "77"); await page.reload(); await expect(now).toHaveValue("77");
   await page.goto(`/#/${S.wsA}/class/${S.term}/roster`);
   const alg = page.getByLabel("가상학생11 대수", { exact: true });

@@ -142,7 +142,7 @@ export async function termCall(app: App, action: string, body: Record<string, un
   } catch (e) {
     sent?.();
     if (!told?.(e)) toast(errMsg(e), "bad");
-    if ((e as { code?: string }).code === "conflict") await loadTerm(app, S.termId);
+    if (["conflict", "not_found"].includes((e as { code?: string }).code ?? "")) await loadTerm(app, S.termId); // not_found = 이미 지워진 줄(삭제의 답만 잃고 다시 누름 · 다른 분이 지움)이 화면에 남지 않게
     return false;
   }
 }

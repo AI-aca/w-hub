@@ -6,9 +6,9 @@ import { pointsOf, RULES_DEF as DEF } from "./weekly_eval.ts";
 /** 기준 칸 이름(틀린 칸 알림) — 화면 rules.ts 의 이름과 같게 */
 export const RULE_KO: Record<string, string> = { att: "출결", book: "교재", beh: "태도 점수", act: "발표 점수", hw: "과제", test: "위클리테스트", mock: "모의고사",
   abs: "결석", late: "지각", drop: "반 평균 대비 위치 하락", gap: "반 평균보다 낮음", rep: "연속 횟수", days: "대응 기한", p: "노트 미흡 감점" };
-/** 기준 칸 이름 하나: 발표 · 테스트는 셈 방식에 따라(화면 evaltext.ts actWord · testWord 와 같은 이름) */
-export const ruleKo = (k: string, m: { act_mode?: unknown; test_mode?: unknown }): string =>
-  k === "act" && m.act_mode === "grade" ? "수업 참여 점수" : k === "test" && m.test_mode === "review" ? "복습 테스트" : RULE_KO[k] ?? k;
+/** 기준 칸 이름 하나: 테스트는 셈 방식에 따라(화면 evaltext.ts testWord 와 같은 이름) */
+export const ruleKo = (k: string, m: { test_mode?: unknown }): string =>
+  k === "test" && m.test_mode === "review" ? "테스트" : RULE_KO[k] ?? k;
 /** 기준을 바꾸면 다시 계산되는 기록(주간 기록 · 복습 테스트)이 있는 학기 수 · 학생 수: termId 를 주면 그 학기, 없으면 기준을 따로 정하지 않은 과정의 학기 모두 */
 export async function usedBy(tx: Tx, courseId: number, termId: number | null = null): Promise<{ terms: number; students: number }> {
   const only = termId != null ? tx`t.id = ${termId}` : tx`not exists (select 1 from class.term_rules o where o.term_id = t.id)`;

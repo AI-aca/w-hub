@@ -240,7 +240,8 @@ T("규칙 넣기(옵션) · 못 이음 두 쪽 · 대조: 엑셀 종합점수 = 
   await sql`delete from class.enrollments where course_id = ${cid} and student_id = ${ids.get("가상네온")!}`;
   const [extra] = await sql`insert into people.students (workspace_id, name, created_by) values ('weiz', '다라추가', 'test:class_import') returning id`;
   await sql`insert into class.enrollments (course_id, student_id, class_id) select ${cid}, ${extra.id}, id from class.classes where course_id = ${cid} and name = 'W1반'`;
-  const x = excel((_c, s, name, r) => { if (name === "나라하나" && s === "대수") r.typed = { hw: 99 }; if (name === "나라두리" && s === "기하") r.avg = 88; });
+  const typed = (s: string, name: string, r: Rec) => { if (name === "나라하나" && s === "대수") r.typed = { hw: 99 }; if (name === "나라두리" && s === "기하") r.avg = 88; };
+  const x = excel((_c, s, name, r) => typed(s, name, r));
   const S = readRecordSheets(await readXlsx(x));
   deepStrictEqual(S.summary.typed, { 과제: 1, 적극성: 0, 복습: 1 });
   strictEqual(S.totals.length, 36);
@@ -256,8 +257,10 @@ T("규칙 넣기(옵션) · 못 이음 두 쪽 · 대조: 엑셀 종합점수 = 
   const was = await dump(), c = await check(URL, D, opts, S.totals) as J;
   strictEqual(await dump(), was, "대조는 쓰지 않음");
   deepStrictEqual(c["과목 종합점수(학생 × 과목)"], { 견준_줄: 33, 같음: 0, 다름: 33, 못_이은_학생의_줄: 3 }, "모의 점수를 넣지 않았으므로 모의 몫만큼 다름");
-  deepStrictEqual(c["모의 몫만 엑셀 값으로 바꾸면"], { 같음: 31, 다름: 2, 다른_까닭: { 과제: 1, 복습: 1 }, 다른_반_과목: { "Q반 대수": 1, "Q반 기하": 1 } });
-  deepStrictEqual([c["항목마다"].출결, c["항목마다"].태도, c["항목마다"].과제, c["평가 규칙 줄"].이_학기], [{ 같음: 33, 다름: 0 }, { 같음: 33, 다름: 0 }, { 같음: 32, 다름: 1 }, 1]);
+  deepStrictEqual(c["모의 몫만 엑셀 값으로 바꾸면"], { 같음: 29, 다름: 4, 다른_까닭: { 과제: 3, 복습: 1 }, 다른_반_과목: { "Q반 대수": 2, "Q반 기하": 2 } }, "손으로 친 두 줄 + 6주차 과제가 빈 나라네온 두 줄(엑셀은 빼고 셈, 서버는 빈 과제를 B 로 셈 — lib/week_default.ts. 조합은 평균이 B 와 같아 안 갈림)");
+  const filled = readRecordSheets(await readXlsx(excel((_c, s, name, r) => { typed(s, name, r); if (name === "나라네온") r.hw[2] = "B"; })));
+  deepStrictEqual((await check(URL, D, opts, filled.totals) as J)["모의 몫만 엑셀 값으로 바꾸면"], { 같음: 31, 다름: 2, 다른_까닭: { 과제: 1, 복습: 1 }, 다른_반_과목: { "Q반 대수": 1, "Q반 기하": 1 } }, "엑셀의 그 빈칸을 B 로 적으면 손으로 친 두 줄만 다름");
+  deepStrictEqual([c["항목마다"].출결, c["항목마다"].태도, c["항목마다"].과제, c["평가 규칙 줄"].이_학기], [{ 같음: 33, 다름: 0 }, { 같음: 33, 다름: 0 }, { 같음: 30, 다름: 3 }, 1]);
   deepStrictEqual(defaultRuleDiff(), [], "새 사이트 기본 규칙 = 지금 사이트 식");
   strictEqual(defaultRuleDiff({ weights: { mock: 40, test: 20, hw: 10, att: 5, book: 5, beh: 5, act: 5 }, note_penalty: 2, cat_weights: { 수학: 60, 과학: 40 } }).length, 1);
   ok(!JSON.stringify([{ ...p, 어디에: null }, c]).match(/가상|나라|다라/), "결과 글에 이름이 없음(과정 · 학기 이름은 적음)");
@@ -268,7 +271,7 @@ T("규칙 넣기(옵션) · 못 이음 두 쪽 · 대조: 엑셀 종합점수 = 
   await load(job, URL, E, { apply: true, runBy: "test", opts });
   const m = await check(URL, E, opts, S.totals) as J;
   deepStrictEqual([m["이은 모의고사"], m["항목마다"].모의], [{ 시험: 2, 점수_있는_시험: 2 }, { 같음: 33, 다름: 0 }]);
-  deepStrictEqual(m["과목 종합점수(학생 × 과목)"], { 견준_줄: 33, 같음: 31, 다름: 2, 못_이은_학생의_줄: 3 }, "잇고 나면 손으로 친 두 줄만 다름");
+  deepStrictEqual(m["과목 종합점수(학생 × 과목)"], { 견준_줄: 33, 같음: 29, 다름: 4, 못_이은_학생의_줄: 3 }, "잇고 나면 손으로 친 두 줄과 빈 과제 두 줄만 다름");
   // 다시 넣어도 0줄 · 되돌리면 규칙도 빠짐 · 규칙 줄이 이미 있으면 넣지 않음
   ok(nothing((await load(job, URL, D, { apply: true, runBy: "test", opts }) as J).report));
   await undo(job, URL, true);
