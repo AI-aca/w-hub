@@ -1,4 +1,5 @@
 // 저장 걷기 — 관리: 계정·권한 편집 창 · 기준 자료(강사 편집 창) · 로고 올리기.
+//   [삭제] 두 번 누르기: 저장하는 동안 막힌 본문을 누른 것이 창 바깥으로 읽히지 않음(총괄 01-01).
 //   동작마다: 넣기 → 새로 고침 → 그대로 · 두 창에서 같은 것을 고침(늦은 쪽은 덮지 않고 안내) · 서버 오류·끊김 때 거짓 저장됨 없음 + 쓴 것 남음.
 //   이미 다른 시험이 보는 것: 강사 편집 창을 연 사이 다른 창이 먼저 바꿈(admin SV2) · 로고 형식 거절(brand) · 원장 보호 거절(admin SV6).
 //   로고 자리는 판(ver) 확인 없이 늦게 올린 그림이 그 자리 그림이 된다(그림 바꾸기라 일부러 — 보고서 표).
@@ -7,8 +8,10 @@ import { deflateSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { failAction, lastToast, noFalseSaved, secondWindow } from "./save_walk_kit";
 import { failShown } from "./toast_kit";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 }); // 실패 두 번(500·끊김) + 다시 저장 + 새로 고침을 한 시험에서 하므로 기본 30초로는 모자람
 test.beforeAll(resetDb);
@@ -156,5 +159,34 @@ test("계정 삭제: 묻기([취소]면 그대로) · 서버 오류·끊김이�
   await page.reload();
   await expect(page.getByRole("row", { name: /owner@test.kr/ })).toBeVisible({ timeout: 45_000 });
   await expect(page.getByRole("row", { name: new RegExp(EM) })).toHaveCount(0);
+  expect(await userOf(request)).toBeUndefined();
+});
+
+test("계정 삭제: 확인 단추를 두 번 눌러도 '닫을까요?'가 뜨지 않음 · 창 바깥은 전처럼 물음 · 저장이 끝나 창이 닫히면 떠 있던 물음도 닫힘", async ({ page, request }) => {
+  await call(request, "userSave", { email: EM, name: "가상두번누름", status: "approved", memberships: [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
+  await openAs(page, "owner@test.kr", "/#/weiz/admin/users");
+  let n = 0, release: () => void = () => {};
+  const gate = new Promise<void>((ok) => { release = ok; });
+  await page.route(API, async (r) => {
+    if ((r.request().postDataJSON() as J | null)?.action === "userDelete") { n++; await gate; }
+    await r.fallback();
+  });
+  await page.getByRole("button", { name: "가상두번누름 고치기" }).click();
+  const d = page.getByRole("dialog", { name: "계정 고치기" }), q = page.getByRole("dialog", { name: "닫을까요?" });
+  await d.getByRole("button", { name: "삭제", exact: true }).click();
+  await page.getByRole("dialog", { name: "계정 삭제" }).getByRole("button", { name: "삭제", exact: true }).dblclick();
+  await expect.poll(() => n, "삭제를 보냄").toBe(1);
+  await expect(d.locator(".db"), "보내는 동안 본문은 막힘").toHaveAttribute("inert", "");
+  const b = (await d.locator(".db").boundingBox())!;
+  await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+  await prPhoto(page, 0, "twice-saving");
+  await expect(q, "창 안을 누른 것은 바깥이 아님").toHaveCount(0);
+  await page.mouse.click(5, 5);
+  await expect(q, "바깥을 누르면 전처럼 물음").toContainText("저장하는 중입니다");
+  release();
+  await expect(d, "삭제가 끝나면 닫힘").toHaveCount(0, { timeout: 15_000 });
+  await expect(q, "떠 있던 물음도 함께 닫힘").toHaveCount(0);
+  await expect(lastToast(page)).toContainText("삭제했습니다");
+  expect(n, "두 번 눌러도 보낸 것은 하나").toBe(1);
   expect(await userOf(request)).toBeUndefined();
 });
