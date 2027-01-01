@@ -178,7 +178,7 @@ test("주차 이름 바꾸기: 답만 잃고 그대로 · 고쳐 다시 → 됨 
   await start("가상이름주"); await box.fill("가상이름주 보강"); await lose(page, "weekSave", save); expect(await now()).toBe("가상이름주 보강"); await again(page, "weekSave", save); await expect(d).toHaveCount(0, LOAD); expect(await now()).toBe("가상이름주 보강");
   await start("가상이름주 보강"); await box.fill("가상이름주 하나"); await lose(page, "weekSave", save); await box.fill("가상이름주 둘"); await again(page, "weekSave", save); await expect(d).toHaveCount(0, LOAD); expect(await now()).toBe("가상이름주 둘");
   await start("가상이름주 둘"); await call(request, "weekSave", { term_id: S.term, category: "수학", id, label: "가상이름주 남" });
-  await box.fill("가상이름주 나"); await sent(page, "weekSave", () => save.click());
-  await expect(page.getByText("그사이 주차 이름이 바뀌어 저장하지 않았습니다(지금 이름: 가상이름주 남). 그래도 바꾸려면 [저장]을 한 번 더 누르세요.").first()).toBeVisible(LOAD); expect(await now()).toBe("가상이름주 남"); await expect(box).toHaveValue("가상이름주 나"); await shot(page, "주차이름_다른분이_바꿈");
+  await box.fill("가상이름주 나"); const green = page.locator("#toasts .toast.ok"); await expect(green, "앞 저장의 초록 알림이 사라진 뒤에 누름").toHaveCount(0, LOAD); await sent(page, "weekSave", () => save.click());
+  await expect(page.getByText("그사이 주차 이름이 바뀌어 저장하지 않았습니다(지금 이름: 가상이름주 남). 그래도 바꾸려면 [저장]을 한 번 더 누르세요.").first()).toBeVisible(LOAD); expect(await now()).toBe("가상이름주 남"); await expect(box).toHaveValue("가상이름주 나"); await expect(green, "막힌 저장은 초록 알림을 내지 않음").toHaveCount(0); await shot(page, "주차이름_다른분이_바꿈");
   await expect(save).toBeEnabled(LOAD); await sent(page, "weekSave", () => save.click()); await expect(d).toHaveCount(0, LOAD); expect(await now()).toBe("가상이름주 나");
 });

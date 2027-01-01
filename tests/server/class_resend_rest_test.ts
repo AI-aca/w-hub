@@ -254,6 +254,42 @@ Deno.test({ name: "일정 · 주차 · 조치 기록 · 학기 · 과목 · 반 
   eq(bad, []);
 }});
 
+// 시간표: 시간대 · 회차 고치기와 추가도 위와 같음
+Deno.test({ name: "시간대 · 회차 고치기: 처음 고친 값으로 되돌려 저장한 뒤 늦게 닿은 가운데 저장이 덮지 않음 · 답을 잇달아 잃고 더 고친 것은 전처럼 됨", ...opts, fn: async () => {
+  const bad: string[] = [], T = (v: string) => ({ start_t: "10:00", end_t: v });
+  for (const [name, act, tab, mk] of [
+    ["시간대", "slotSave", "class.slots", (v: string) => ({ term_id: I.t1, weekday: 2, ...T(v) })],
+    ["회차", "sessionSave", "class.sessions", (v: string) => ({ term_id: I.t1, on_date: day(3), ...T(v), kind: "class", week_label: "", note: "", important: false, mock: false })],
+  ] as [string, string, string, (v: string) => J][]) {
+    const top = async () => (await sql`select id::int as id, ver::int as ver, end_t::text as v from ${sql(tab)} where term_id = ${I.t1} order by id desc limit 1`)[0];
+    const now = async (id: number) => (await sql`select end_t::text as v from ${sql(tab)} where id = ${id}`)[0].v.slice(0, 5);
+    const one = async () => { ok200(await W("a1", act, { ...mk("11:00"), cells: [], client_key: key() })); const x = await top(); return { id: x.id as number, ver: x.ver as number }; };
+    const save = (o: J, v: string, was: string[] = []) => W("a1", act, { ...mk(v), ...o, rename_week: false, ...(was.length ? { was: was.map(mk) } : {}) });
+    const a = await one(); ok200(await save(a, "11:10")); ok200(await save(a, "11:10", ["11:10", "11:20"]));
+    const late = await save(a, "11:20", ["11:10"]); if (await now(a.id) !== "11:10" || late.status !== 409) bad.push(`${name}: 지금 ${await now(a.id)} · 답 ${late.status}`);
+    const b = await one(), sends = ["11:10", "11:10", "11:20", "11:10", "11:30"]; for (const [n, v] of sends.entries()) ok200(await save(b, v, sends.slice(0, n)));
+    eq(await now(b.id), "11:30", `${name}: 잇달아 잃고 더 고침`);
+    for (const n of [0, 1, 2, 3]) { const r = await save(b, sends[n]!, sends.slice(0, n)); if (r.status !== 409 || await now(b.id) !== "11:30") bad.push(`${name}: 앞서 보낸 ${n}번째가 늦게 · 답 ${r.status}`); }
+    for (const x of [a, b]) ok200(await W("owner", act.replace("Save", "Delete"), { term_id: I.t1, id: x.id }));
+  }
+  eq(bad, []);
+}});
+Deno.test({ name: "시간대 · 회차 · 휴강 추가: 지운 뒤 늦게 닿은 저장이 되살리지 않고 알림(404) · 새 열쇠면 들어감", ...opts, fn: async () => {
+  const bad: string[] = [];
+  for (const [name, act, tab, mk] of [
+    ["시간대", "slotSave", "class.slots", (v: string) => ({ term_id: I.t1, weekday: 2, start_t: "13:00", end_t: v, cells: [] })],
+    ["회차", "sessionSave", "class.sessions", (v: string) => ({ term_id: I.t1, on_date: day(3), start_t: "13:00", end_t: v, kind: "class", cells: [] })],
+    ["휴강", "sessionSave", "class.sessions", (v: string) => ({ term_id: I.t1, on_date: day(4), kind: "holiday", note: `가상 ${v}` })],
+  ] as [string, string, string, (v: string) => J][]) {
+    const ids = async () => (await sql`select id::int as id from ${sql(tab)} where term_id = ${I.t1} order by id`).map((r) => r.id as number), was = await ids(), fresh = async () => (await ids()).filter((x) => !was.includes(x));
+    const k = key(), del = async () => { for (const id of await fresh()) ok200(await W("owner", act.replace("Save", "Delete"), { term_id: I.t1, id })); };
+    ok200(await W("a1", act, { ...mk("14:00"), client_key: k })); eq((await fresh()).length, 1); await del();
+    for (const [what, b] of [["그대로 늦게", { ...mk("14:00"), client_key: k }], ["고친 것 늦게", { ...mk("14:30"), ...after(k) }]] as const) { const r = await W("a1", act, b), n = (await fresh()).length; if (n || r.status !== 404 || r.json.sent_changed !== true) bad.push(`${name} ${what}: 되살아남 ${n} · 답 ${r.status}`); await del(); }
+    ok200(await W("a1", act, { ...mk("14:30"), client_key: key() })); eq((await fresh()).length, 1, `${name}: 새 열쇠면 들어감`); await del();
+  }
+  eq(bad, []);
+}});
+
 Deno.test({ name: "반 옮기기 · 휴회 · 첫 반: 그대로 다시 = 끝난 것(again) · 고쳐 다시 = 앞 것이 들어갔다고 알림(409) · 다른 분이 바꿨으면 그냥 conflict", ...opts, fn: async () => {
   const s = I.마, v0 = (await enr(s)).ver as number, at = { course_id: I.c, term_id: I.t1, student_id: s };
   const mv = (to_class: number, b: J, u = "a1") => W(u, "classMove", { ...at, to_class, on_date: day(-5), kind: "기타", note: "", from_ver: v0, ...b }), say = (j: J) => [j.again, j.conflict], mine = (r: { status: number; json: J }) => [r.status, r.json.sent_changed];

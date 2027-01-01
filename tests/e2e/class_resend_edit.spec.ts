@@ -185,3 +185,20 @@ test("답을 잃은 추가를 그사이 지웠으면(업무 일정 · 주차 · 
   const fu = async () => ((await call(request, "focusData", { term_id: S.term })).follows as J[]).filter((x) => x.body === "가상 지울 기록");
   await goneThenAgain(page, d, "조치", async () => (await fu()).length, async () => call(request, "followupDelete", { id: (await fu())[0]!.id }));
 });
+
+test("답을 잃은 추가를 그사이 지웠으면(시간대 · 회차 · 휴강): 되살리지 않고 알림 · 한 번 더 누르면 하나", async ({ page, request }) => {
+  const find = async (list: string, ok: (x: J) => boolean) => ((await term(request))[list] as J[]).filter(ok);
+  const del = async (action: string, x: J) => call(request, action, { term_id: S.term, id: x.id, ver: x.ver });
+  await open(page, "summary");
+  await page.getByRole("button", { name: "+ 시간대 추가", exact: true }).click(long); let d = dlg(page, "시간대 추가"), s = await lose(page, "slotSave", 1);
+  await d.getByLabel("시작").fill("07:10"); await d.getByLabel("끝", { exact: true }).fill("07:50"); await lostSave(d, s, 1);
+  const sl = () => find("slots", (x) => x.start_t === "07:10");
+  await goneThenAgain(page, d, "시간대", async () => (await sl()).length, async () => del("slotDelete", (await sl())[0]!));
+  for (const [what, note, name] of [["회차", "메모", "가상 지울 회차"], ["휴강", "휴강 사유", "가상 지울 휴강"]] as const) {
+    await page.unroute(API); await page.goto(`/#/weiz/class/${S.term}/detail`);
+    await page.getByRole("button", { name: `+ ${what} 추가`, exact: true }).click(long); d = dlg(page, `${what} 추가`); s = await lose(page, "sessionSave", 1);
+    await d.getByLabel("날짜").fill("2026-05-20"); await d.getByLabel(note).fill(name); await lostSave(d, s, 1);
+    const ss = () => find("sessions", (x) => x.note === name);
+    await goneThenAgain(page, d, what, async () => (await ss()).length, async () => del("sessionDelete", (await ss())[0]!));
+  }
+});
