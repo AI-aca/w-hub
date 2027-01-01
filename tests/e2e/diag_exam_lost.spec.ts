@@ -2,6 +2,7 @@
 //   ① [시험 시작]의 답을 잃음 → 다시 누르면 그 시험이 이어 열림(새로 고쳐 코드를 다시 넣어도) · 다른 PC 는 지금처럼 막힘
 //   ② 선생님이 응시를 막음 · 다른 PC 에서 이어 봄 → 다시 보내기를 멈추고 까닭을 알림 · 쓴 답은 파일로
 //   ③ [그만두기]의 답을 잃음 → 다시 누르면 끝남 · 돌아가 답을 더 써도 저장된 뒤 끝남 ④ [듣기]의 답을 잃음 → 횟수가 줄지 않고 다시 들림
+//   ⑤ [제출]의 답을 잃고 답을 더 고친 뒤 다시 제출됨 → 들어가지 않은 답을 알리고 파일로(틀245) · 고치지 않았거나 서버가 옛것이면 전과 같은 끝 화면
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, shooter } from "./daily_kit";
@@ -125,4 +126,42 @@ test("④ 듣기의 답을 잃음: 한 번만 듣는 문제도 다시 누르면 
   await expect(page.getByRole("alert")).toContainText("듣기 횟수에서 빠지지 않습니다"); await expect(box).toContainText("남은 듣기 1 / 1번"); await shots(page, "4_듣기의_답을_잃음");
   await box.getByRole("button", { name: "듣기" }).click(); await expect(box).toContainText("남은 듣기 0 / 1번"); expect(lost.n).toBe(2);
   await expect(box.getByRole("button", { name: "듣기를 다 썼습니다" })).toBeDisabled({ timeout: 10_000 }); await expect(page.locator(".dx-exam > .dx-warn")).toHaveCount(0);
+});
+
+/** [제출]은 서버까지 가고 답만 잃음. 그 뒤로 off 인 동안은 아무것도 서버에 닿지 않음(인터넷 끊김). old = 다시 보냈다는 표시(again)가 없는 옛 서버 흉내 */
+async function loseSubmit(page: Page, old = false) {
+  const s = { off: false, sent: 0 };
+  await page.route((u) => u.href === API, async (r) => {
+    const a = (r.request().postDataJSON() as J | null)?.action;
+    if (s.off) return r.abort("internetdisconnected");
+    if (a !== "diagSubmit") return r.fallback();
+    if (++s.sent === 1) { await r.fetch(); s.off = true; return r.abort("internetdisconnected"); }
+    if (!old) return r.fallback();
+    const x = await r.fetch(), j = await x.json() as J; expect(j.again).toBe(true); delete j.again; return r.fulfill({ response: x, json: j });
+  });
+  return s;
+}
+const answerNow = async (name: string) => JSON.stringify((await apiCall(S.rq, "diagGradeGet", { attempt_id: (await session(name)).attempt_id }, S.T.de, WS)).items);
+for (const c of [{ n: "시간이 끝나 저절로 다시 제출", name: "가상제출하나", edit: true, clock: true }, { n: "고치지 않고 [제출]을 다시 누름", name: "가상제출둘", edit: false }, { n: "고쳤지만 서버가 옛것", name: "가상제출셋", edit: true, old: true }] as { n: string; name: string; edit: boolean; clock?: boolean; old?: boolean }[])
+test(`⑤ 제출의 답을 잃음 · ${c.n}`, async ({ page, request }) => {
+  const code = await diagIssue(request, S.T.de, S.p.pid, c.name); if (c.clock) await page.clock.install();
+  const s = await loseSubmit(page, c.old); await page.goto("/?diag=1"); await enter(page, code.code, c.name); await go(page);
+  await page.getByRole("button", { name: "3번", exact: true }).click(); await page.getByLabel("3번 답").fill("제출할 때 답");
+  await page.locator(".dx-bar").getByRole("button", { name: "제출" }).click();
+  const box = page.getByRole("dialog", { name: "제출할까요?" }), press = box.getByRole("button", { name: "제출", exact: true });
+  await press.click(); await expect(box.getByRole("alert")).toContainText("제출하지 못했습니다"); expect((await session(c.name)).status, "서버에는 제출됨").toBe("locked");
+  if (c.edit) { await box.getByRole("button", { name: "돌아가기" }).click(); await page.getByLabel("3번 답").fill("끊긴 뒤 고친 답"); }
+  if (c.clock) { await page.clock.fastForward("41:00"); await expect(box.getByRole("alert"), "끊긴 채 시간이 끝남").toContainText("제출하지 못했습니다"); }
+  else if (c.edit) { await page.locator(".dx-bar").getByRole("button", { name: "제출" }).click(); }
+  s.off = false; if (!c.clock) await press.click();
+  const done = page.getByRole("region", { name: "제출 끝" }), kept = page.getByTestId("dx-kept"); await expect(done).toBeVisible({ timeout: 15_000 });
+  if (c.edit && !c.old) {
+    await expect(kept).toContainText("앞서 [제출]을 눌렀을 때의 답으로 이미 제출되어 있습니다. 그 뒤에 고친 3번 답은 제출되지 않았습니다."); await expect(kept).toContainText("끊긴 뒤 고친 답"); await expect(done).not.toContainText("지금까지 쓴 답으로"); await shots(page, "5_제출_뒤에_고친_답");
+    const [file] = await Promise.all([page.waitForEvent("download"), done.getByRole("button", { name: "답 파일 내려받기" }).click()]), text = readFileSync(await file.path(), "utf8");
+    expect(text).toContain("앞서 제출된 뒤에 고친 답이 있어"); expect(text).toContain("3번: 끊긴 뒤 고친 답");
+    await done.getByRole("button", { name: "다음 응시자" }).click(); await expect(page.getByLabel("입장 코드", { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem("whub_diag_late")), "쓴 답은 이 탭에 남음").toContain("끊긴 뒤 고친 답");
+  } else { await expect(kept).toHaveCount(0); await expect(done).toContainText("제출했습니다"); await expect(done.getByRole("button", { name: "답 파일 내려받기" })).toHaveCount(0); }
+  const now = await answerNow(c.name); expect(now, "서버의 답은 제출한 때 그대로").toContain("제출할 때 답"); expect(now).not.toContain("끊긴 뒤 고친 답");
+  await page.unrouteAll();
 });

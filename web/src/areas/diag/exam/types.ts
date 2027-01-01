@@ -46,8 +46,8 @@ export interface DiagExamClient {
   save(session: string, answers: Record<string, string>, quit?: boolean): Promise<void>;
   /** heard = 이 화면이 소리를 받은 횟수(답을 잃은 누름은 서버가 횟수를 더 쓰지 않고 다시 준다) */
   playAudio(session: string, bundleId: string, heard: number): Promise<{ url: string; left: number }>;
-  /** 돌려주는 값 = 시간이 끝난 뒤에 닿아 서버가 받지 않은 답의 문항 id(보통은 빈 목록) */
-  submit(session: string, answers: Record<string, string>): Promise<string[]>;
+  /** late = 시간이 끝난 뒤에 닿아 서버가 받지 않은 답의 문항 id(보통은 빈 목록) · again = 앞서 이미 제출된 시험이라 이번 답은 쓰지 않음(옛 서버는 알리지 않음 → false) */
+  submit(session: string, answers: Record<string, string>): Promise<{ late: string[]; again: boolean }>;
 }
 
 /** 코드 대입 막기: 이 횟수만큼 틀리면 서버가 막는다(코드는 맞고 이름이 틀리면 그 코드 폐기 · 없는 코드면 이 자리 15분 막힘, 설계 4-3) */
@@ -101,6 +101,6 @@ export function fakeDiagClient(o: { code?: string; remaining_sec?: number } = {}
       played++;
       return Promise.resolve({ url: "", left: 2 - played });
     },
-    submit: (_s, a) => { calls.push("submit"); Object.assign(saved, a); submitted = true; return Promise.resolve([]); },
+    submit: (_s, a) => { calls.push("submit"); Object.assign(saved, a); submitted = true; return Promise.resolve({ late: [], again: false }); },
   };
 }

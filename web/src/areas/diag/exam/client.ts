@@ -49,6 +49,6 @@ export const diagClient: DiagExamClient = {
   },
   submit: async (session, answers) => {
     const r = await api<J>("diagSubmit", { session, answers });
-    return Array.isArray(r.not_saved) ? r.not_saved.map(String) : [];
+    return { late: Array.isArray(r.not_saved) ? r.not_saved.map(String) : [], again: r.again === true };
   },
 };

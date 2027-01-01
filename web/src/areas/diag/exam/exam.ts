@@ -12,6 +12,7 @@
 //   끊긴 채 시간이 끝나 서버가 받지 않은 답은 끝 화면이 문항 번호와 쓴 답을 그대로 보이고, 이 탭에도 남겨 둔다(LATE_KEY).
 //   다시 보내도 될 수 없는 답(선생님이 응시를 막음 · 다른 PC 에서 이어 봄 · 이미 제출됨)이 오면 다시 보내기를 멈추고 까닭을 알린다(leave — 답은 파일로 건짐).
 //   답만 잃은 누름: [시험 시작]은 같은 탭의 열쇠(START_KEY)로, [그만두기]는 같은 세션으로, [듣기]는 받은 횟수로 다시 보내면 서버가 앞의 것으로 이어 준다.
+//   [제출]의 답만 잃고 답을 더 고친 뒤 다시 제출되면 서버는 앞 제출을 그대로 둔다 → 끝 화면이 그 뒤에 고친 답을 보이고 파일로 남기게 한다(missed — 틀245).
 //   제출이 안 되면 확인 창에 [답 파일 내려받기](answers.ts — 원본 _downloadAnswerTxt).
 import { html, render, type TemplateResult } from "lit-html";
 import { errMsg, every } from "../../../shared/ui/ui";
@@ -43,6 +44,14 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
   let dirty = false, saving = false;
   /** 한도를 넘겨 앞부분만 제출된 답이 있을 때: 쓴 글 전체 내려받기([다음 응시자]를 누르기 전까지) */
   let full: (() => void) | null = null;
+  /** 서버가 받았는지 모르는 [제출]에 실어 보낸 답들. 그 뒤 답 저장이 되면 제출되지 않은 것이므로 비운다 */
+  let sent: Record<string, string>[] = [];
+  /** 앞서 제출된 시험에 다시 보낸 답 가운데 앞 [제출]과 다른 것(없으면 null). 앞에 보낸 것을 모르면 쓴 답을 모두 보인다 */
+  function missed(p: ExamPaper, now: Record<string, string>): { ids: Set<string>; sure: boolean } | null {
+    const diff = (b: Record<string, string>, id: string) => (b[id] ?? "") !== (now[id] ?? "");
+    const ids = p.questions.map((q) => q.id).filter((id) => (sent.length ? sent.some((b) => diff(b, id)) : !!now[id]));
+    return ids.length ? { ids: new Set(ids), sure: sent.length > 0 && ids.every((id) => sent.every((b) => diff(b, id))) } : null;
+  }
   const overText = (o: { no: number | string; n: number }[]) => o.map((x) => `${x.no}번 답은 ${ANSWER_MAX.toLocaleString()}자까지입니다(지금 ${x.n.toLocaleString()}자).`).join(" ");
   /** 미리 받은 듣기 소리(묶음 id → 이 화면 안 주소). 세션이 바뀌면 비운다 */
   const sounds = new Map<string, string>();
@@ -82,7 +91,7 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     return true;
   }
   /** 시험 중 · 받지 않은 답을 보이는 동안 창 닫기 경고 */
-  const warn = (e: BeforeUnloadEvent) => { if (ph.at === "paper" && !ph.s.submitting || ph.at === "done" && ph.s.late?.length) { e.preventDefault(); e.returnValue = ""; } };
+  const warn = (e: BeforeUnloadEvent) => { if (ph.at === "paper" && !ph.s.submitting || ph.at === "done" && (ph.s.late?.length || ph.s.kept)) { e.preventDefault(); e.returnValue = ""; } };
   globalThis.addEventListener?.("beforeunload", warn);
 
   const draw = () => render(frame(), root);
@@ -116,7 +125,7 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
   }
 
   function toEntry(err = ""): void {
-    stopTimer?.(); stopTimer = null; session = ""; who = ""; dirty = false; full = null;
+    stopTimer?.(); stopTimer = null; session = ""; who = ""; dirty = false; full = null; sent = [];
     store.removeItem(SESSION_KEY); dropLocal(); dropSounds();
     ph = { at: "entry", s: { ...entryInit(), err } };
     draw();
@@ -209,7 +218,7 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     saving = true; dirty = false;
     const over = overAnswers(s.paper, s.answers); // 넘긴 답이 있으면 이 PC 에 적어 둔 전체 글을 지우지 않는다
     try {
-      await client.save(session, sendAnswers(s.answers));
+      await client.save(session, sendAnswers(s.answers)); sent = [];
       s.saveNote = over.length ? `${overText(over)} 지금은 앞 ${ANSWER_MAX.toLocaleString()}자까지만 저장되어 있습니다.` : "";
       if (!dirty && !over.length) dropLocal();
     } catch (e) {
@@ -226,19 +235,23 @@ export function mountDiagExam(root: HTMLElement, client: DiagExamClient, opt: Di
     const timeUp = s.limited && Date.now() >= deadline; // 시간이 끝난 뒤 [제출]을 다시 누른 것도 줄일 시간이 없으니 막지 않는다
     if (over.length && !auto && !timeUp) { s.err = `제출 안 됨 · ${overText(over)} 쓴 글은 그대로 있습니다. 줄인 뒤 다시 제출하세요.`; s.confirm = true; draw(); return; }
     s.submitting = true; s.err = ""; draw();
+    const body = sendAnswers(s.answers);
     try {
-      const lost = new Set(await client.submit(session, sendAnswers(s.answers))); // 시간이 끝난 제출은 막을 수 없어 넘긴 답은 앞 10,000자까지 내고 끝 화면에서 알린다(총괄 결정 12-28)
+      const r = await client.submit(session, body), lost = new Set(r.late); // 시간이 끝난 제출은 막을 수 없어 넘긴 답은 앞 10,000자까지 내고 끝 화면에서 알린다(총괄 결정 12-28)
       const name = who, paper = s.paper, all = { ...s.answers };
-      full = over.length ? () => downloadAnswers(name, paper, all, true) : null;
-      const late = paper.questions.filter((q) => lost.has(q.id)).map((q) => ({ no: q.no, answer: shownAnswer(q, all[q.id]) }));
-      if (late.length) keepLate(name, paper.title, Object.fromEntries(late.map((x) => [x.no, x.answer])));
+      const miss = r.again ? missed(paper, body) : null, rowsOf = (has: (id: string) => boolean) => paper.questions.filter((q) => has(q.id)).map((q) => ({ no: q.no, answer: shownAnswer(q, all[q.id]) }));
+      const kept = miss && { rows: rowsOf((id) => miss.ids.has(id)), sure: miss.sure };
+      full = kept || over.length ? () => downloadAnswers(name, paper, all, kept ? "again" : "cut") : null;
+      const late = rowsOf((id) => lost.has(id)), keep = kept ? rowsOf(() => true) : late;
+      if (keep.length) keepLate(name, paper.title, Object.fromEntries(keep.map((x) => [x.no, x.answer])));
       stopTimer?.(); stopTimer = null; dirty = false;
       store.removeItem(SESSION_KEY); dropLocal(); dropSounds();
-      ph = { at: "done", s: { name: who, title: s.paper.title, auto, cut: over.filter((x) => !late.some((l) => l.no === String(x.no))).map((x) => x.no), late } };
+      ph = { at: "done", s: { name: who, title: s.paper.title, auto, cut: over.filter((x) => ![...late, ...(kept?.rows ?? [])].some((l) => l.no === String(x.no))).map((x) => x.no), late, kept } };
       draw();
     } catch (e) {
       s.submitting = false;
       if (leave(s, e)) return;
+      if (lost(e)) sent.push(body);
       s.err = `제출하지 못했습니다: ${errMsg(e)}`; s.failed++; s.confirm = true; draw();
     }
   }
