@@ -34,18 +34,18 @@ async function saveEdit(x: ExRow): Promise<void> {
   try {
     const r = await api<{ ver: number }>("admExUpdate", { id: x.id, ver: x.ver, category: X.editCat, content: X.editText });
     x.ver = r.ver; X.sv = "saved"; X.svMsg = "문장을 고쳤습니다.";
-    if (!here()) { toast("앞서 고친 문장을 저장했습니다.", "ok"); await reload(); return; }
+    if (!here()) { rdx(); toast("앞서 고친 문장을 저장했습니다.", "ok", { away: true }); await reload(); return; } // 다시 그려야 지금 창의 [저장]이 눌린다
     if (X.edit === x.id && more()) { kept = true; X.sv = ""; X.svMsg = ""; rdx(); } else exDlg?.close(); // 저장하는 동안 더 쓴 글이 있으면 닫지 않는다
     toast("고쳤습니다.", "ok"); await reload(); // 바쁨을 끈 뒤 닫기
   } catch (e) {
     const st = e instanceof ApiError ? e.status : 0, msg = errMsg(e);
     X.sv = "failed"; X.svMsg = msg;
+    if (!here()) toast(`앞서 고친 문장은 저장하지 못했습니다. ${msg}`, "bad", { away: true }); // 지금 열린 창의 일로 읽히지 않게
     if (st === 409 || st === 403) await reload().catch(() => {});
     if (st === 403 || (st === 409 && X.rows.find((r) => r.id === x.id)?.ver !== x.ver)) {
       if (here()) exDlg?.close();
       X.clash = st === 403 ? msg : "다른 분이 이 문장을 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.";
     } else if (here()) X.editErr = msg;
-    else toast(`앞서 고친 문장은 저장하지 못했습니다. ${msg}`, "bad");
     rdx();
   }
 }

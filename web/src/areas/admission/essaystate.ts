@@ -227,7 +227,7 @@ export async function save(app: App): Promise<boolean> {
       r = await send();
     }
     // 답을 기다리는 사이 다른 학생을 엶: 저장된 것만 알린다 — 앞 학생을 다시 부르면 지금 학생의 칸에 치던 글이 지워진다(틀302)
-    if (!here()) { toast(`${label(d.student)} 학생 자소서를 저장했습니다.`, "ok"); return true; }
+    if (!here()) { toast(`${label(d.student)} 학생 자소서를 저장했습니다.`, "ok", { away: true }); return true; }
     E.just = { ...E.just, ...put }; // 받아 오기가 실패한 앞 저장 것도 남게 더한다
     E.justFb = { ...E.justFb, ...Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])) };
     for (const i of [...its, ...empty]) if (E.texts[i.key] === sentT[i.key]) delete E.texts[i.key];
@@ -238,7 +238,7 @@ export async function save(app: App): Promise<boolean> {
     await load(app, d.track_id, { texts: its.map((i) => i.key), fbs: Object.fromEntries(fbs.map((i) => [i.key, sentF[i.key] ?? ""])) });
     return true;
   } catch (e) {
-    if (!here()) { toast(`${label(d.student)} 학생 자소서를 저장하지 못했습니다. ${errMsg(e)}`, "bad"); return false; } // 지금 보는 학생의 저장 표시 · 글은 건드리지 않음
+    if (!here()) { toast(`${label(d.student)} 학생 자소서를 저장하지 못했습니다. ${errMsg(e)}`, "bad", { away: true }); return false; } // 지금 보는 학생의 저장 표시 · 글은 건드리지 않음
     // 저장 안 됨: 고친 글(E.texts·E.fbs)은 그대로 남는다(칸 글이 사라지지 않게). 머리 표시를 누르면 다시 보낸다
     E.st = "failed"; E.stMsg = errMsg(e); toast(E.stMsg, "bad");
     // 연 뒤에 지원학교 · 문항이 바뀌어 거절(409): 새 문항을 받아 보이고, 갈 문항이 없는 글은 상자(left)로 남긴다

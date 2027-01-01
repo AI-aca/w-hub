@@ -121,7 +121,7 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
     await save(app);
     // 저장을 기다리는 사이 다른 학생 · 다른 화면으로 옮김: 여기서 창을 열면 이 학생의 문장이 옮긴 학생에게 달린다(틀303)
     const at = parseRoute().parts;
-    if (!openIs(tid) || !at.includes(sid) || !at.includes(String(tid))) { toast(`${who} 학생의 첨삭은 달지 않았습니다. 그 학생의 자소서를 열어 다시 달아 주세요.`, "warn"); return; }
+    if (!openIs(tid) || !at.includes(sid) || !at.includes(String(tid))) { toast(`${who} 학생의 첨삭은 달지 않았습니다. 그 학생의 자소서를 열어 다시 달아 주세요.`, "warn", { away: true }); return; }
     if (changed(it.key)) return;
   }
   let color: Annot["color"] = a?.color ?? "red", memo = a?.memo ?? "";
