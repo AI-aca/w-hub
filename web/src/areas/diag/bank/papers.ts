@@ -4,12 +4,13 @@
 // 구분(A/B)은 만들 때만 고른다(대조서 S-16, 고치기 때 잠김). 복사는 복사 창(paper_copy.ts), 되살리기·학생 기록 비우기는 trash.ts.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api } from "../../../shared/core/api";
+import { api, ApiError } from "../../../shared/core/api";
 import { SECTION_KO } from "../../../shared/core/diag_calc";
-import { sendKeys } from "../../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../../shared/core/resend";
 import { href, withQ } from "../../../shared/core/route";
 import { table, type Col, type TableState } from "../../../shared/ui/table";
 import { ask, busyFlag, errMsg, openDialog, savingLeave, toast, ymdhm } from "../../../shared/ui/ui";
+import { refused } from "../../../shared/ui/save_state";
 import { moreNote, typedMore } from "../../../shared/ui/typed_more";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
@@ -118,10 +119,12 @@ function paperDialog(app: App, p: Paper | null): void {
   const ed = can(app, "bank", "admin"), admin = ed; // 만들기·고치기·복사도 문제은행 관리(Q-14 — 서버와 같음)
   const f = { name: p?.name ?? "", classification: p?.classification ?? "A", target_grade: p?.target_grade ?? "", time_limit_min: String(p?.time_limit_min ?? 40) };
   const sv = busyFlag();
+  /** 답을 못 받은 앞 열쇠를 함께 보낸다 — 값을 고쳐 다시 보내도 둘이 되지 않고 앞서 들어간 것이 고쳐지게(shared/core/resend.ts) */
+  const keys = lostKeys(KEYS);
   /** 지금 저장된 판(저장하는 동안 더 쓴 글이 남으면 새 판으로 바꿔 이어 저장한다). null 이면 아직 만들기 전 */
   let err = "", kept = false, at = p;
   const values = () => ({ name: f.name.trim(), classification: f.classification, target_grade: f.target_grade.trim(), time_limit_min: Number(f.time_limit_min) });
-  const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string, done?: (r: Rows) => void) => {
+  const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string, done?: (r: Rows) => void, lost?: (e: unknown) => void) => {
     err = ""; kept = false;
     const more = typedMore(() => f);
     try {
@@ -132,7 +135,7 @@ function paperDialog(app: App, p: Paper | null): void {
       const row = action === "bankPaperSave" && more() ? r.rows.find((x) => x.id === r.id) : undefined;
       if (row) { at = row; kept = true; redraw(); return; } // 저장하는 동안 더 쓴 글이 있으면 닫지 않고 저장된 판으로 이어 저장
       close(); // 삭제·비우기가 막혔을 때도 닫는다(새로 받은 목록에서 다시 열어 하게)
-    } catch (e) { err = errMsg(e); redraw(); }
+    } catch (e) { err = errMsg(e); lost?.(e); redraw(); }
   };
   /** 비우기: 지우기 직전에 다시 받아, 그사이 문항·묶음 수가 달라졌으면 멈추고 새 수로 다시 묻는다
    *  (문항·묶음 저장은 시험지의 판을 올리지 않음). 받은 뒤 비우기까지의 짧은 틈은 본 수를 같이 보내 서버가 막는다(저장 걷기 12-24) */
@@ -191,6 +194,7 @@ function paperDialog(app: App, p: Paper | null): void {
       if (!f.time_limit_min.trim()) { err = NO_TIME; redraw(); return; }
       const v = values();
       if (at) await send(redraw, close, "bankPaperSave", { id: at.id, ver: at.ver, values: v }, "저장했습니다.");
-      else await send(redraw, close, "bankPaperSave", { client_key: KEYS.of(v), values: v }, "시험지를 만들었습니다.", (r) => { KEYS.done(v); if (r.id) pickPaper(app, r.id); }); // 만든 시험지를 바로 고름(왼쪽 위 칸)
+      else await send(redraw, close, "bankPaperSave", { ...keys.of(v), values: v }, "시험지를 만들었습니다.", (r) => { keys.done(v); if (r.id) pickPaper(app, r.id); }, // 만든 시험지를 바로 고름(왼쪽 위 칸)
+        (e) => { keys.lost(v, refused(e)); if (e instanceof ApiError && e.sent) void loadPapers(app, showDeleted); }); // 앞서 들어간 시험지가 바뀌어 있으면 창 뒤 목록도 새로
     }}>${at ? "저장" : "만들기"}</button>` : nothing}</div>`, { leave: ed ? savingLeave(() => sv.busy) : null });
 }

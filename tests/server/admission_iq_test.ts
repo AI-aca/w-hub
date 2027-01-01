@@ -509,6 +509,49 @@ Deno.test({ name: "글 속 점수 글자: 입시 관리가 아닌 계정의 [점
   } finally { await sql`delete from admission.diagnoses where id in ${sql([ids.sci, ids.rec].filter(Boolean))}`; }
 }});
 
+// 면접 답 확인 대기(iqReviewWait): 질의 모양을 바꾸기 전 것과 무작위 자료로 견준다(홈 · 목록이 같이 쓰는 함수). 자료는 거래 안에서만 만들고 되돌린다
+Deno.test({ name: "답 확인 대기: 바꾸기 전 질의와 결과가 같음(무작위 가상 등록 줄 400 × 3 · 빈 답 · 옛 질문의 답 · 첨삭과 같은 때 · 두 기준 · 질문 없음)", ...opts, fn: async () => {
+  const { iqReviewWait } = await import("../../supabase/functions/api/areas/admission/interview.ts");
+  let seed = 20270101;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648, pick = <V>(a: V[]): V => a[Math.floor(rnd() * a.length)];
+  const before = async (tx: typeof sql, tids: number[]) => new Set((await tx`with q as (select i.track_id, i.kind, i.basis, left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
+           || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) as title
+          from unnest(${tids}::bigint[]) t(id) join admission.interviews i on i.track_id = t.id cross join jsonb_array_elements(i.questions_json) q),
+        a as (select q.track_id, q.kind, q.basis, max(x.updated_at) as at
+          from q join admission.interview_answers x on x.track_id = q.track_id and x.kind = q.kind and x.basis = q.basis and x.question_title = q.title
+          where trim(x.answer) <> '' group by 1, 2, 3),
+        n as (select x.track_id, x.kind, x.basis, max(x.updated_at) as at from unnest(${tids}::bigint[]) t(id) join admission.interview_annotations x on x.track_id = t.id group by 1, 2, 3)
+    select distinct a.track_id::int as track_id from a left join n using (track_id, kind, basis) where n.at is null or n.at < a.at`).map((r) => r.track_id as number));
+  const at = (m: number) => new Date(Date.UTC(2027, 0, 1, 0, m)).toISOString();
+  for (let round = 0; round < 3; round++) {
+    await sql.begin(async (x) => {
+      const tx = x as unknown as typeof sql;
+      const tids = (await tx`with s as (insert into people.students (workspace_id, name, center_id) select 'weiz', '가상대기' || g, (select min(id) from org.centers where workspace_id = 'weiz') from generate_series(1, 400) g returning id)
+        insert into people.student_tracks (student_id, track, school_year) select id, 'sci', 2031 from s returning id::int as id`).map((r) => r.id as number);
+      const iv: J[] = [], an: J[] = [], no: J[] = [];
+      for (const t of tids) {
+        for (const [kind, basis] of [["record", ""], ["record", "gifted"], ["ps", ""]]) {
+          if (rnd() < 0.3) continue;
+          const qs = Array.from({ length: pick([0, 1, 3, 10]) }, (_, i) => ({ ...(rnd() < 0.1 ? {} : { qNum: i + 1 }), ...(rnd() < 0.2 ? { mainCategory: "" } : { mainCategory: "가상대" }), subCategory: pick(["가상중", ""]), subTitle: pick(["가상소", "", "가상 긴 제목 ".repeat(150)]), mainQuestion: "가상" }));
+          const titles = [...new Set([...qs.map((q) => I.questionTitle(q as never)), "📝 Q1. [옛대 - 옛중] 옛 질문"])], put = (a: J[], p: number, more: () => J) => titles.forEach((title) => rnd() < p && a.push({ track_id: t, kind, basis, question_title: title, updated_at: at(Math.floor(rnd() * 6)), ...more() }));
+          if (rnd() < 0.95) iv.push({ track_id: t, kind, basis, questions_json: tx.json(qs as never) }); // 가끔 질문 묶음 없이 답만
+          put(an, pick([0, 0.3, 1]), () => ({ answer: pick(["가상 답", "", "   ", "\n", " 가상 "]) }));
+          put(no, pick([0, 0, 0.3]), () => ({ workspace_id: "weiz", quote: "가상", color: "red" }));
+        }
+      }
+      await tx`insert into admission.interviews ${tx(iv as never)}`;
+      await tx`insert into admission.interview_answers ${tx(an as never)}`;
+      await tx`insert into admission.interview_annotations ${tx(no as never)}`;
+      const want = [...await before(tx, tids)].sort((a, b) => a - b), some = tids.filter((t) => t % 3 === 0);
+      ok(want.length > 40 && want.length < 360, `대기와 대기 아님이 섞임(${want.length})`);
+      eq([...await iqReviewWait(x as never, tids)].sort((a, b) => a - b), want);
+      eq([...await iqReviewWait(x as never, some)].sort((a, b) => a - b), want.filter((t) => t % 3 === 0), "일부 등록 줄만 물어도");
+      eq((await iqReviewWait(x as never, [])).size, 0);
+      throw new Error("되돌림");
+    }).catch((e) => { if ((e as Error).message !== "되돌림") throw e; });
+  }
+}});
+
 Deno.test({ name: "기록(감사)에 질문·답·생기부 글이 없음 · 정리", ...opts, fn: async () => {
   const logs = await sql`select action, detail::text as d from core.audit_log where action like '예상질문%'`;
   ok(logs.length >= 4);
