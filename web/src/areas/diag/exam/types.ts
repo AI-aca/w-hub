@@ -54,7 +54,7 @@ export interface DiagExamClient {
 export const MAX_TRIES = 5;
 /** 새로 고침·잠깐 꺼짐 뒤 이어 보기용 세션 열쇠(sessionStorage — 탭을 닫거나 [다음 응시자]면 사라짐). 입장 코드는 저장하지 않는다 */
 export const SESSION_KEY = "whub_diag_session";
-/** 이 탭의 열쇠(아무 글자나 — 이름 · 코드와 상관없음). [시험 시작]의 답을 잃고 새로 고쳐도 같은 코드로 이어 들어가게 [다음 응시자]까지 둔다 */
+/** 이 탭의 열쇠(아무 글자나 — 이름 · 코드와 상관없음). [시험 시작]의 답을 잃고 새로 고쳐도 같은 코드로 이어 들어가게 [다음 응시자] · [그만두기]까지 둔다 */
 export const START_KEY = "whub_diag_tab";
 /** 아직 서버에 못 보낸 답(인터넷이 끊긴 동안 쓴 답 — 새로 고침해도 남게). { session, answers }. 저장되면·제출·[다음 응시자]면 지운다 */
 export const ANSWERS_KEY = "whub_diag_answers";
