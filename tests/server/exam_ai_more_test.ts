@@ -221,6 +221,22 @@ Deno.test({ name: "단원 설명(프롬프트 63줄): 저장·보기·지우기 
   eq(ok200(await W("vw", "anaUnitNotes", { subject: "수학", level: "중" })).notes, { "[중2] 일차함수 (22개정)": "가상 설명: 기울기·절편" });
   await race(["anaUnitNoteSave"], { calls: same(2, (_s, i) => W("ad", "anaUnitNoteSave", { subject: "수학", level: "중", name: "[중2] 확률 (22개정)", note: `가상 ${i}` })), ok: 2,
     check: async () => { eq((await sql`select count(*)::int as n from exam_analysis.unit_notes where name = '[중2] 확률 (22개정)'`)[0].n, 1); } });
+  // 고치기 전에 본 글(from)이 지금 글과 다르면 쓰지 않고 지금 글을 준다(틀279)
+  const put = (who: string, note: string, from?: string) => W(who, "anaUnitNoteSave", { subject: "수학", level: "중", name: "[중2] 확률 (22개정)", note, ...(from === undefined ? {} : { from }) });
+  const now = async () => (await sql`select note from exam_analysis.unit_notes where name = '[중2] 확률 (22개정)'`)[0]?.note;
+  ok200(await put("ad", "앞 글"));
+  const late = ok200(await put("ad", "늦은 글", ""));
+  eq([late.conflict, late.note, await now()], [true, "앞 글", "앞 글"], "그사이 바뀐 글은 덮지 않음");
+  eq([ok200(await put("ad", "", "옛 글")).conflict, await now()], [true, "앞 글"], "그사이 바뀐 글은 지우지도 않음");
+  eq([ok200(await put("ad", "앞 글", "옛 글")).conflict, await now()], [undefined, "앞 글"], "이미 같은 글이면 저장된 것");
+  eq([ok200(await put("ad", "둘째 글", "앞 글")).conflict, await now()], [undefined, "둘째 글"], "본 글 그대로면 저장");
+  eq([ok200(await put("ad", "", "둘째 글")).conflict, await now()], [undefined, undefined], "본 글 그대로면 지움");
+  for (const [from, what] of [["", "없던 글"], ["처음", "있던 글"]]) { // 두 분이 같은 글을 보고 같이 저장: 하나만 들어가고 다른 분은 알림을 받는다
+    ok200(await put("ad", from));
+    const two = (await Promise.all([put("ad", `${what} 가`, from), put("ad", `${what} 나`, from)])).map((r) => ok200(r));
+    eq(two.filter((r) => r.conflict).length, 1, what);
+    eq([two[0].note, two[1].note], [await now(), await now()], `${what}: 둘 다 남은 글을 받음`);
+  }
   ok200(await W("ad", "anaUnitNoteSave", { subject: "수학", level: "중", name: "[중2] 확률 (22개정)", note: "" }));
   eq(Object.keys(ok200(await W("vw", "anaUnitNotes", { subject: "수학", level: "중" })).notes), ["[중2] 일차함수 (22개정)"], "빈 설명 = 지움");
   AI.inputs.length = 0;
