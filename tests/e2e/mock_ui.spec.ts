@@ -259,8 +259,8 @@ test("권한 없는 주소는 까닭과 갈 곳 · 보존용 기록 줄은 관�
   await expect(card).toHaveAttribute("data-kind", "perm");
   await expect(card).toContainText("입력 권한");
   await snap(page, "c13_권한없음_시험설정");
-  await card.getByRole("link", { name: "‘성적 입력’ 화면으로 가기" }).click();
-  await expect(page).toHaveURL(/\/input/);
+  await card.getByRole("link", { name: "‘종합성적’ 화면으로 가기" }).click(); // 열람의 메뉴 첫 화면
+  await expect(page).toHaveURL(/\/total/);
   await page.goto(`/#/weiz/mock/${S.e1}/log`);
   await expect(page.getByTestId("denied")).toContainText("입력 권한");
   // 모의고사 영역은 센터 범위를 쓰지 않는다(core.workspace_areas.uses_centers = false) — 다른 센터 줄 대신 보존용 기록 줄로 잠김을 본다

@@ -2,11 +2,14 @@
 // 약속은 setup.ts 와 같다(칸마다 from 비교, 그사이 바뀜 = HTTP 200 { conflict: true }, 저장할 때마다 시험 ver 올림, 바뀐 내역은 assess.attempt_log).
 // 커트라인 총점(total)은 늘 수학 + 과학(둘 다 빈칸이면 빈칸) — 통째 저장과 같다. 이름 빈 줄은 두지 않는다(통째 저장은 이름 빈 줄을 버림).
 import { defineAction } from "../../lib/registry.ts";
+import { guardItems } from "../../lib/mock_own.ts";
 import { Fail, fail, numIn, numOpt, str } from "../../lib/util.ts";
-import { areasOf, examOf, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
+import { badText, type CutIn, cutLimit, dupCuts, dupNos, fresh, overCuts } from "../../lib/mock_dup.ts";
+import type { Tx } from "../../lib/db.ts";
+import { areasOf, convOf, type Exam, examOf, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
 import { bumpExam, cutNameIn, cutRows, type CutRow, examPart, itemRows, type ItemRow, MAX_CUTS, numOrNull, setLog, writeSort } from "../../lib/mock_setup.ts";
 import {
-  addAt, CUT_FIELD_KO, cutWant, fromOf, isCutField, isItemField, ITEM_FIELD_KO, itemOut, itemWant, moveOrder, overMax, putCut, putItem, sameVal,
+  addAt, CUT_FIELD_KO, cutWant, fromOf, isCutField, isItemField, ITEM_FIELD_KO, itemOut, itemWant, moveOrder, overMax, putCut, putItem, sameVal, wasIn,
 } from "../../lib/mock_setcell.ts";
 
 const AREA = "scores_mock";
@@ -14,6 +17,13 @@ const AREA = "scores_mock";
 export const MAX_SETUP_CELLS = 2000;
 const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? " …" : ""}`;
 const cutSnap = (c: CutRow, afterName: string) => ({ id: c.id, name: c.name, math: c.math, sci: c.sci, after_name: afterName });
+
+/** 이번 저장으로 같은 이름 커트라인이 둘이 되거나 만점보다 큰 커트라인이 생기면 받지 않는다(lib/mock_dup.ts) */
+async function cutsOk(tx: Tx, e: Exam, before: CutIn[], after: CutIn[]): Promise<void> {
+  const lim = cutLimit({ math: await itemRows(tx, e.id, "math"), sci: await itemRows(tx, e.id, "sci") }, { math: areasOf(e, "math"), sci: areasOf(e, "sci") }, convOf(e));
+  const of = (l: CutIn[]) => [...dupCuts(l), ...overCuts(l, lim)], bad = fresh(of(before), of(after));
+  if (bad.length) fail(`${badText(bad)}. 저장하지 않았습니다.`, 400, "bad_cutoff");
+}
 
 export default [
   defineAction({
@@ -25,11 +35,12 @@ export default [
       if (!isCutField(b.field)) fail("커트라인 칸은 name·math·sci 입니다.");
       const f = b.field as "name" | "math" | "sci";
       const e = await examOf(tx, ws, b.id, true);
-      const c = (await cutRows(tx, e.id)).find((x) => x.id === cid);
+      const rows = await cutRows(tx, e.id), c = rows.find((x) => x.id === cid);
       if (!c) return { ok: true, conflict: true, deleted: true, cutoff: null, ver: e.ver };
       const want = cutWant(f, b.value, c);
       if (sameVal(f, want, c[f])) return { ok: true, value: c[f], cutoff: c };
       if (!sameVal(f, fromOf(f, b.from), c[f])) return { ok: true, conflict: true, value: c[f], cutoff: c, ver: e.ver };
+      await cutsOk(tx, e, rows, rows.map((x) => (x.id === cid ? { ...x, [f]: want } : x)));
       const next = await putCut(tx, e.id, c, f, want, me.email);
       return { ok: true, value: want, cutoff: next, ver: await bumpExam(tx, e.id, me.email) };
     },
@@ -60,6 +71,7 @@ export default [
       }
       if (rows.length + rowsIn.length > MAX_CUTS) fail(`커트라인 줄은 ${MAX_CUTS}개까지입니다(지금 ${rows.length}줄).`, 400, "too_many");
       const { at, moved } = addAt(ids, aid);
+      await cutsOk(tx, e, rows, [...rows.slice(0, at), ...rowsIn, ...rows.slice(at)]);
       const made: CutRow[] = [];
       for (const x of rowsIn) {
         const total = x.math == null && x.sci == null ? null : (x.math ?? 0) + (x.sci ?? 0);
@@ -119,7 +131,7 @@ export default [
     //   하나라도 틀리면 400 bad_value(배점을 줄여 넘치는 점수가 생기는 칸 포함), 그사이 다른 분이 바꾼 칸·없어진 줄이 있으면 409 cell_conflict — 아무것도 넣지 않는다.
     //   표 밖으로 넘친 줄은 화면이 mockItemAdd·mockCutoffAdd 로 만든다(저장된 줄의 칸만 받음). 돌려줌: { exam, items{math,sci}, cutoffs, ver, changed }.
     name: "mockSetupPaste", who: { area: AREA, need: "editor" },
-    run: async ({ tx, ws, body: b, me }) => {
+    run: async ({ tx, ws, body: b, me, access }) => {
       const raw = (Array.isArray(b.cells) ? b.cells : []) as Record<string, unknown>[];
       if (!raw.length) fail("넣을 값이 없습니다.");
       if (raw.length > MAX_SETUP_CELLS) fail(`한 번에 넣을 수 있는 칸은 ${MAX_SETUP_CELLS}칸까지입니다(보낸 칸 ${raw.length}). 아무것도 넣지 않았습니다.`, 400, "too_many");
@@ -127,7 +139,7 @@ export default [
         const c = x && typeof x === "object" ? x : {};
         if (c.table !== "item" && c.table !== "cutoff") fail("칸의 표는 item 또는 cutoff 입니다.");
         if (c.table === "item" ? !isItemField(c.field) : !isCutField(c.field)) fail("고칠 수 없는 칸입니다.");
-        return { table: c.table as "item" | "cutoff", id: numIn(c.row_id, "줄 번호"), field: c.field as string, value: c.value, from: c.from };
+        return { table: c.table as "item" | "cutoff", id: numIn(c.row_id, "줄 번호"), field: c.field as string, value: c.value, from: c.from, was: wasIn(c.was) };
       });
       const e = await examOf(tx, ws, b.id, true);
       const items = new Map<number, { it: ItemRow; s: Subj }>();
@@ -152,11 +164,19 @@ export default [
           throw err;
         }
         if (sameVal(c.field, want, now)) continue;
-        if (!sameVal(c.field, fromOf(c.field, c.from), now)) { clash.push(where); continue; }
+        if (![c.from, ...c.was].some((v) => sameVal(c.field, fromOf(c.field, v), now))) { clash.push(where); continue; } // was = 이 화면이 보냈지만 답을 잃은 값들(내 값이면 다른 분이 바꾼 것이 아님)
         todo.push({ table: c.table, id: c.id, field: c.field, want });
       }
       if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${list(bad)}`, 400, "bad_value");
       if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${list(clash)}. 다시 불러온 뒤 해 주세요.`, 409, "cell_conflict");
+      await guardItems(tx, ws, e.id, me, access!, todo.filter((t) => t.table === "item" && t.field === "area").map((t) => ({ ...items.get(t.id)!.it, s: items.get(t.id)!.s })));
+      // 다 넣었을 때의 모습으로 본다(번호를 서로 바꾸는 붙여넣기는 된다)
+      const will = <R extends { id: number }>(table: string, rows: R[]): R[] => rows.map((r) => todo.filter((t) => t.table === table && t.id === r.id).reduce((x, t) => ({ ...x, [t.field]: t.want }), r));
+      for (const s of SUBJ) {
+        const rows = [...items.values()].filter((x) => x.s === s).map((x) => x.it), dup = fresh(dupNos(rows, SUBJ_KO[s]), dupNos(will("item", rows), SUBJ_KO[s]));
+        if (dup.length) fail(`${badText(dup)}. 아무것도 넣지 않았습니다.`, 400, "dup_no");
+      }
+      if (todo.some((t) => t.table === "cutoff")) await cutsOk(tx, e, [...cuts.values()], will("cutoff", [...cuts.values()]));
       const subj = new Set<Subj>();
       for (const t of todo) {
         if (t.table === "item") {

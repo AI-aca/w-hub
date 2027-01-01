@@ -112,5 +112,7 @@
 .mk-imp td{vertical-align:top;white-space:nowrap}
 .mk-imp td:last-child{white-space:normal}
 .mk-imp .err{color:var(--bad);font-size:var(--fs-s);margin-top:var(--sp-1)}
+.mk-sent{margin:var(--sp-1) 0;padding:var(--sp-2);border:1px solid var(--warn);border-radius:var(--r-m);font-size:var(--fs-s);text-align:left}
+.mk-how{display:flex;gap:var(--sp-1);align-items:flex-start;margin-top:var(--sp-1)}
 .mk-imp .ok2{color:var(--ink2);font-size:var(--fs-s);margin-top:var(--sp-1)}
 /* 인쇄: 출력물 공용 규칙(shared/styles/paper.css #paper-print — A4·쪽 나누기·여백 한곳) */
