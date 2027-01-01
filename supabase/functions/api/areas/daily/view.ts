@@ -40,13 +40,16 @@ async function expensesOf(tx: Tx, ws: string, from: string, to: string, deleted:
                     and ${deleted ? tx`x.deleted_at is not null` : tx`x.deleted_at is null`}
                   order by x.day, x.sort, x.id`;
 }
-/** 등록 대기: 지우지 않았고 '오지 않음'이 아니고 아직 등록 줄과 이어지지 않은 가등록(날짜 상관없이) */
+/** 등록 대기: 지우지 않았고 '오지 않음'이 아니고 아직 등록 줄과 이어지지 않은 가등록(날짜 상관없이) · closed = 오지 않음으로 둔 가등록(나중에 둔 것부터 — 새로 고친 뒤에도 되돌릴 곳) */
 async function pendingOf(tx: Tx, ws: string) {
   const rows = await tx`select ${ENTRY_COLS(tx)} from daily.entries e left join core.users u on u.email = e.updated_by
                         where e.workspace_id = ${ws} and e.kind = 'pre' and e.deleted_at is null and not e.pre_closed
                           and not exists (select 1 from daily.entries l where l.pre_id = e.id and l.deleted_at is null)
                         order by e.day, e.sort, e.id limit ${MAX_PENDING + 1}`;
-  return { rows: rows.slice(0, MAX_PENDING).map(entryOut), more: rows.length > MAX_PENDING };
+  const closed = await tx`select ${ENTRY_COLS(tx)} from daily.entries e left join core.users u on u.email = e.updated_by
+                          where e.workspace_id = ${ws} and e.kind = 'pre' and e.deleted_at is null and e.pre_closed
+                          order by e.updated_at desc, e.id desc limit ${MAX_PENDING}`;
+  return { rows: rows.slice(0, MAX_PENDING).map(entryOut), more: rows.length > MAX_PENDING, closed: closed.map(entryOut) };
 }
 /** 마감을 풀어 둔 달인지: 지금 마감이 아니고 그 달의 마지막 마감 기록이 '풀기' — 화면이 '다시 마감' 한 줄을 보인다(12-15 확인 검수 낮음 3) */
 async function reopenedOf(tx: Tx, ws: string, month: string, closed: boolean): Promise<boolean> {

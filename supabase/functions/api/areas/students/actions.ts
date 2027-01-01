@@ -24,7 +24,7 @@ import { centerOf, changesOf, clean, DUP, KO, nameLock, nameOf, sameName, sameSt
 import records from "./records.ts";
 import { studentHistory } from "../../lib/student_history.ts";
 import { tabSummary } from "../../lib/student_summary.ts";
-import { withNumber, withSame } from "../../lib/same_tag.ts";
+import { tagsFor, withNumber, withSame } from "../../lib/same_tag.ts";
 import { classTextCol, ready0060 } from "../../lib/class_sci.ts";
 
 export { NAME_SPACE } from "../../lib/student_ident.ts";
@@ -119,6 +119,14 @@ export async function studentRows(tx: Tx, ws: string, cids: number[] | null, all
   return { rows, ym: await yearsOf(tx, ws, rows.map((r) => String(r.id))) };
 }
 
+/** 한 명의 구별 글(same_tag) — 명단(studentRows)에서 이름이 같은 학생을 함께 놓고 갈라 명단과 같은 글이 된다.
+ *  all = 명단에서 뺀 학생도 함께 보고 있음(그 학생이 명단에서 뺀 학생이면 늘 그렇다) */
+async function oneTag(tx: Tx, ws: string, cids: number[] | null, s: { id?: unknown; name?: unknown; status?: unknown }, all: boolean): Promise<string> {
+  const same = await tx`select id from people.students where workspace_id = ${ws} and name = ${String(s.name)}
+    and (${all || s.status !== "active"} or status = 'active') and (${cids === null} or center_id = any(${cids ?? []}))`;
+  return (await tagsFor(tx, same, "id"))[String(s.id)] ?? "";
+}
+
 export default [
   defineAction({
     name: "studentList", who: { area: ["students", "admission"], need: "viewer" },
@@ -169,7 +177,7 @@ export default [
       const [who] = await tx`select coalesce(name, '') as name from core.users where email = ${s.updated_by}`;
       // years = 연도별 구분(두 작업공간 같음, 작업공간 B는 구분 없이 해만 — 검수 L-5). 학생 화면은 목록과 같은 이 값으로 상세를 보인다(M-3)
       const years = (await yearsOf(tx, ws, [String(s.id)])).get(String(s.id)) ?? {};
-      return { ok: true, student: { ...s, updated_by_name: who?.name ?? "" }, aliases, history, years, tracks: await trackDetailOf(tx, ws, String(s.id), access!.center_ids),
+      return { ok: true, student: { ...s, same_tag: await oneTag(tx, ws, access!.center_ids, s, body.include_archived === true), updated_by_name: who?.name ?? "" }, aliases, history, years, tracks: await trackDetailOf(tx, ws, String(s.id), access!.center_ids),
         ...(isForeign(ws) ? { adm_regs: await admRegsOf(tx, ws, String(s.id)) } : {}), active_classes,
         // 탭 상태 한 줄·흐린 탭(뼈대 확정 3절). 볼 수 없는 묶음은 null — 화면은 그 탭을 숨긴다(lib/student_summary.ts)
         summary: await tabSummary(tx, me, ws, String(s.id), (s.center_id ?? null) as number | null) };

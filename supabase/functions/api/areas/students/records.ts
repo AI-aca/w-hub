@@ -136,6 +136,7 @@ export default [
           for (const r of shown) r.name = nameOf.get(`${r.term_id}|${r.k}`) ?? (Number(r.k) ? `${r.k}차` : "11월 진단");
           report_ks = sets.flatMap((s) => { const cls = kidsAt.of(s, dayOf(s, terms.find((x) => x.id === s.term_id)!)).find((x) => x.sid === sid)?.cls ?? null;
             return cls != null ? [{ term_id: s.term_id, class_id: cls, k: s.no, label: `${s.name} · ${s.mocks_only ? "모의고사만" : rangeLabel(terms, s)}` }] : []; });
+          report_ks = report_ks.map((x) => report_ks.some((y) => y !== x && y.label === x.label) ? { ...x, label: `${terms.find((t) => t.id === x.term_id)?.name ?? ""} · ${x.label}` } : x); // 두 학기에 이름 · 주가 같은 리포트가 있으면 학기 이름을 앞에
           c.weekly = { eval: ev, focus, report_ks, reports: shown };
         }
         courses.push(c);

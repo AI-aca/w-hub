@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { expect as base, request as rqNew, test, type Locator, type Page } from "@playwright/test";
 import { apiCall, type J, openAs as open, shooter } from "./daily_kit";
-import { diagAccounts, diagIssue, diagPaper, diagTake, WS } from "./diag_kit";
+import { diagAccounts, diagIssue, diagPaper, diagTake, hop, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
 import { testDb } from "./test_db";
 
@@ -118,7 +118,7 @@ const answers = async (name: string): Promise<string[]> =>
 test("틀99 응시: 10,000자까지 그대로 들어가고, 넘기면 글이 남은 채 제출 · 그만두기가 막힘 → 새로 고쳐도 그대로 → 줄이면 제출", async ({ page }) => {
   const box = await enter(page, S.hand.code, "가상직접제출"), n = page.getByTestId("dx-count"), bar = page.locator(".dx-bar");
   // 짧은 답 칸: 전에는 200자에서 말없이 잘렸다 — 한도는 서술형과 같은 10,000자(서버가 문항 종류를 가리지 않음)
-  await page.getByRole("button", { name: "3번", exact: true }).click();
+  await hop(page, page.getByRole("button", { name: "3번", exact: true }));
   const short = page.getByLabel("3번 답");
   await put(page, short, long(230));
   await shot(page, "15_응시_짧은답_230자");

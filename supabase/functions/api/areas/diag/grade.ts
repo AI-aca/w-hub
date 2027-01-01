@@ -6,39 +6,59 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, numOpt } from "../../lib/util.ts";
 import { verIn } from "../../lib/bank_data.ts";
+import { cut, sinceIn, wantIn } from "../../lib/diag_more.ts";
 import { resum, resumMany } from "../../lib/diag_grade.ts";
 import { lockAttempts, lockPaper } from "../../lib/diag_locks.ts";
 import { regradePlan, regradeWrite } from "../../lib/diag_regrade.ts";
 import { afterAi, aiGradeAttempt, diagAiOff } from "../../lib/diag_ai.ts";
+import { QUESTION } from "../../lib/diag_paper.ts";
 import { attemptOf, DIAG, paperAssessment, scoreIn } from "../../lib/diag_data.ts";
 
 const plain = (h: unknown) => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
-async function list(tx: Tx, ws: string, paperId: number | null, status: string) {
-  return await tx`select a.id::int as id, p.id::int as paper_id, p.name as paper_title, a.taker_name, a.grade_at, a.class_name, a.submitted_at, a.test_date, a.is_overtime,
+/** 거르는 조건. since = 최근 1개월의 첫날(한국 날짜, 화면이 보냄) · auto = 그날 뒤 응시가 없고 앞 것만 있으면 기간을 안 거름(화면을 처음 열 때) */
+interface Cond { paperId: number | null; status: string; year: string; since: string | null; auto: boolean; want: number }
+/** 응시 날짜 = 응시일 → 제출 시각 → 시작 시각(한국 날짜). 화면 dates.ts 와 같은 규칙. 거른 뒤에 자르므로 오래된 해를 골라도 모두 나온다 */
+async function list(tx: Tx, ws: string, c: Cond) {
+  const [h] = await tx`select count(*)::int as n, count(*) filter (where d.day >= ${c.since}::date)::int as near,
+      coalesce(array_agg(distinct to_char(d.day, 'YYYY')) filter (where d.day is not null), '{}') as years
+    from assess.attempts a join assess.assessments x on x.id = a.assessment_id join bank.papers p on p.assessment_id = x.id
+      cross join lateral (select coalesce(a.test_date, (coalesce(a.submitted_at, a.started_at) at time zone 'Asia/Seoul')::date) as day) d
+    where x.workspace_id = ${ws} and x.kind = 'diag' and a.kind = 'diag' and a.status = 'submitted' and a.deleted_at is null
+      and (${c.paperId}::bigint is null or p.id = ${c.paperId}) and (${c.status} = '' or a.grade_status = ${c.status})`;
+  const recent = c.since !== null && !(c.auto && h.n > 0 && h.near === 0);
+  const rows = await tx`select count(*) over()::int as n, a.id::int as id, p.id::int as paper_id, p.name as paper_title, a.taker_name, a.grade_at, a.class_name, a.submitted_at, a.test_date, a.is_overtime,
       a.total_score::float8 as total, a.max_score::float8 as max, a.grade_status, a.source, a.ver,
       (select count(*)::int from assess.item_scores s where s.attempt_id = a.id and s.score is null) as pending,
       (select count(*)::int from assess.item_scores s where s.attempt_id = a.id and s.score is null and s.ai_failed) as ai_failed
     from assess.attempts a join assess.assessments x on x.id = a.assessment_id join bank.papers p on p.assessment_id = x.id
+      cross join lateral (select coalesce(a.test_date, (coalesce(a.submitted_at, a.started_at) at time zone 'Asia/Seoul')::date) as day) d
     where x.workspace_id = ${ws} and x.kind = 'diag' and a.kind = 'diag' and a.status = 'submitted' and a.deleted_at is null
-      and (${paperId}::bigint is null or p.id = ${paperId}) and (${status} = '' or a.grade_status = ${status})
-    order by coalesce(a.submitted_at, a.test_date::timestamptz) desc nulls last, a.id desc limit 500`;
+      and (${c.paperId}::bigint is null or p.id = ${c.paperId}) and (${c.status} = '' or a.grade_status = ${c.status})
+      and (${c.year} = '' or to_char(d.day, 'YYYY') = ${c.year}) and (not ${recent}::boolean or d.day >= ${c.since}::date)
+    order by coalesce(a.submitted_at, a.test_date::timestamptz) desc nulls last, a.id desc limit ${c.want}`;
+  return { ...cut(rows), years: (h.years as string[]).sort().reverse(), recent };
 }
+/** 문항마다 학생이 본 질문과 그때의 정답(시작할 때의 시험지). key_now = 뒤에 고친 지금 정답 — 그때와 다를 때만 */
 async function detail(tx: Tx, attemptId: number) {
   const rows = await tx`select s.item_id::int as item_id, i.bank_question_id::int as question_id, i.no, i.area as section, i.difficulty, i.max::float8 as max, s.answer, s.score::float8 as score, s.correct,
-      s.ai_graded, s.ai_failed, s.feedback, q.qtype, q.title_html, q.answer as key, q.model_answer
-    from assess.item_scores s join assess.items i on i.id = s.item_id left join bank.questions q on q.id = i.bank_question_id
+      s.ai_graded, s.ai_failed, s.feedback, q.qtype, q.title_html, q.answer as key, q.model_answer,
+      case when n.qtype = q.qtype and btrim(n.answer) <> btrim(q.answer) then n.answer end as key_now
+    from assess.item_scores s join assess.items i on i.id = s.item_id ${QUESTION(tx)} left join bank.questions n on n.id = i.bank_question_id
     where s.attempt_id = ${attemptId} order by i.sort, i.id`;
   return rows.map(({ title_html, ...r }) => ({ ...r, title: plain(title_html) }));
 }
 
 export default [
-  /** 채점 목록: { paper_id?, status?('ungraded'|'graded'|'confirmed') } → rows(점수 빈 문항 수 · AI 실패 수) */
+  /** 채점 목록: { paper_id?, status?('ungraded'|'graded'|'confirmed'), year?('2026'), since?(이날 뒤 응시만), auto?, want?(줄 수) }
+   *  → rows(점수 빈 문항 수 · AI 실패 수) · total(조건에 맞는 전체 수 — rows 보다 많으면 잘린 것) · years(연도 · 기간을 거르기 전의 응시 연도들) · recent(기간을 걸렀는지) */
   defineAction({
     name: "diagGradeList", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, body }) => {
       const st = typeof body.status === "string" && ["ungraded", "graded", "confirmed"].includes(body.status) ? body.status : "";
-      return { ok: true, rows: await list(tx, ws, numOpt(body.paper_id, "시험지 번호"), st), ai_off: await diagAiOff(tx, ws) };
+      const year = typeof body.year === "string" && /^\d{4}$/.test(body.year) ? body.year : "";
+      const c = { paperId: numOpt(body.paper_id, "시험지 번호"), status: st, year, since: sinceIn(body.since), auto: body.auto === true, want: wantIn(body.want) };
+      return { ok: true, ...(await list(tx, ws, c)), ai_off: await diagAiOff(tx, ws) };
     },
   }),
 

@@ -51,7 +51,11 @@ export function readPaste(text: string, list: PStu[], f: Field, off: PStu[] = []
   const byName = rows.some((c) => (c.length > 1 && isName(c[0])) || (c.length === 1 && names.has(c[0])));
   const unknown: string[] = [], seen = new Set<string>();
   // 화면에 보이는 이름 글과 똑같거나 이름만 같은 학생이 이 반에 꼭 한 명일 때만(화면 · 엑셀의 이름을 복사해 붙여넣는 길, 총괄 12-29)
-  const find = (nm: string): PStu | null => { const L = [...list, ...off].filter((s) => shownOf(s) === nm || s.name === nm); return L.length === 1 && list.includes(L[0]) ? L[0] : null; };
+  // 이름이 같은 학생이 둘이면 바로 옆 칸이 학교일 때(표에서 이름 · 학교 · 값을 함께 복사) 그 학교로 가른다
+  const find = (nm: string, next = ""): PStu | null => {
+    const all = [...list, ...off].filter((s) => shownOf(s) === nm || s.name === nm), L = all.length > 1 && next ? all.filter((s) => shownOf(s) === `${nm} (${next})`) : all;
+    return L.length === 1 && list.includes(L[0]) ? L[0] : null;
+  };
   const lines: PLine[] = [];
   rows.forEach((c, i) => {
     const blank = c.every((x) => x === "");
@@ -59,7 +63,7 @@ export function readPaste(text: string, list: PStu[], f: Field, off: PStu[] = []
     if (blank) return; // 이름으로 맞출 때 빈 줄은 누구의 것도 아님
     const nm = c[0];
     if (!isName(nm)) { lines.push({ no: i + 1, stu: null, value: c[c.length - 1], bad: "이름이 없습니다" }); return; }
-    const stu = find(nm);
+    const stu = find(nm, c.length > 2 ? c[1] : "");
     if (!stu) { unknown.push(nm); lines.push({ no: i + 1, stu: null, value: c.slice(1).join(" "), bad: `‘${nm}’ 학생을 하나로 찾지 못했습니다` }); return; }
     const v = c.length > 1 ? valueOf(f, c[c.length - 1], md) : { value: "", bad: "" };
     lines.push({ no: i + 1, stu, value: v.value, bad: seen.has(stu.id) ? "같은 이름이 두 번 있습니다" : v.bad });

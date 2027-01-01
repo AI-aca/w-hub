@@ -131,6 +131,11 @@ Deno.test({ name: "학생 목록 · 입시 목록 · 변경 기록 · 홈: 모�
   eq(shown(all), want, "학생 목록");
   eq(all.find((r: J) => r.id === S.b2).name_no, 2, "저장된 동명 번호는 바꾸지 않음");
   eq(shown(ok200(await W(T.owner, "studentList", { include_archived: true })).rows)[S.d0], "쌍보관 (1)");
+  // 한 명의 답(학생 화면 제목 · 빼기 묻는 글 · 학생 요약 옆 창)도 명단과 같은 글 — 전에는 글이 없어 저장된 번호가 붙고 (2)가 (1)로 보였다
+  const arch = shown(ok200(await W(T.owner, "studentList", { include_archived: true })).rows);
+  const got = async (id: string, b: J = {}) => { const s = ok200(await W(T.owner, "studentGet", { id, ...b })).student; ok(typeof s.same_tag === "string"); return [s.name, s.same_tag].filter(Boolean).join(" "); };
+  for (const id of Object.keys(want)) eq([await got(id), await got(id, { include_archived: true })], [want[id], arch[id]], `한 명 = 명단: ${want[id]}`);
+  for (const id of Object.values(S).filter((x) => typeof x === "string" && arch[x] && !want[x])) eq(await got(id), arch[id], "명단에서 뺀 학생 = 뺀 학생도 보이는 명단");
   const pick = shown(ok200(await W(T.owner, "studentList", { via: "admission" })).rows);
   eq([pick[S.a0], pick[S.a1], pick[S.e0], pick[S.h0]], ["쌍영일 (1)", "쌍영일 (2)", "쌍학교", "홀로가상"], "학교 · 센터가 옆에 보이는 고르기에는 번호만");
   for (const id of Object.keys(want)) await sql`insert into people.student_tracks (student_id, track, school_year) values (${id}, 'sci', ${Y})`;

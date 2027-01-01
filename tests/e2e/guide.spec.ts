@@ -63,9 +63,9 @@ test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(700KB 이�
   expect(TASKS.map((t) => t.id), "하려는 일 차례").toEqual(tasks.map((t) => t.id));
   for (const t of tasks) expect(Object.keys(TASKS.find((x) => x.id === t.id)!.steps), t.id).toEqual(t.steps.flatMap((s) => (s.clip ? [s.clip] : [])));
   for (const t of [...tasks, ...GENERAL_BASE]) { expect(t.steps.length, `${t.title}: 단계 3~5개`).toBeGreaterThanOrEqual(3); expect(t.steps.length, t.title).toBeLessThanOrEqual(5); }
-  // 메뉴 예시·메뉴별 사용법은 그림이 있으면 단계마다. 공통 글(GENERAL_BASE)은 b-cond 첫 단계 하나만(총괄 결정 — 왼쪽 위 칸과 조건 줄의 자리)
+  // 메뉴 예시·메뉴별 사용법은 그림이 있으면 단계마다. 공통 글(GENERAL_BASE)은 조건 줄 일만: 작업공간 A 의 b-cond 첫 단계 하나(총괄 결정 — 왼쪽 위 칸과 조건 줄의 자리) · 작업공간 B 의 b-cond-b 는 단계마다(총괄 01-01)
   for (const t of tasks.filter((x) => !GENERAL_BASE.includes(x))) expect(t.steps.every((s) => s.clip), `${t.id}: 그림이 있는 일은 단계마다 그림`).toBe(true);
-  expect(GENERAL_BASE.flatMap((t) => t.steps.flatMap((s, i) => (s.clip ? [`${t.id}:${i + 1}:${s.clip}`] : []))), "공통 글의 그림 = b-cond 1단계 하나").toEqual(["b-cond:1:b-cond-1"]);
+  expect(GENERAL_BASE.flatMap((t) => t.steps.flatMap((s, i) => (s.clip ? [`${t.id}:${i + 1}:${s.clip}`] : []))), "공통 글의 그림 = 조건 줄 일만").toEqual(["b-cond-b:1:b-cond-b-1", "b-cond-b:2:b-cond-b-2", "b-cond-b:3:b-cond-b-3", "b-cond:1:b-cond-1"]);
   if (REC) return; // 찍는 중에는 파일을 새로 만든다(찍은 뒤 아래 시험에서 본다)
   const files = readdirSync(CLIPS).filter((f) => f.endsWith(".webm")).map((f) => f.replace(/\.webm$/, ""));
   expect(files.sort(), "그림 파일 = 단계 그림").toEqual([...clips].sort());
@@ -213,13 +213,13 @@ const MOCK_OLD: [string, string[]][] = [
   ["새 시험 만들기 · 앞 차수 복사(입력)", ["[+ 새 시험 만들기]로 만들고", "앞 차수의 문항 구성·배점·환산 비율을 복사할 수 있습니다"]],
   ["모의고사 설정 전체", ["그 칸만 바로 저장됩니다(저장 단추 없음)", "[내 값으로 바꾸기]·[그대로 두기]를 묻습니다", "학년도·차수가 다른 시험과 겹치면 저장되지 않습니다", "점수가 있는 문항을 삭제하면 그 점수도 함께 삭제되므로"]],
   ["성적 입력: 학생 넣기·칸 저장·0점과 빈칸", ["[+ 학생 넣기]로 학생 명부의 학생을 응시자로 넣고", "0점은 0, 시험을 안 본 문항은 빈칸"]],
-  ["성적 입력: 과목 고르기·여러 분 동시 입력·엑셀 붙여넣기", ["[수학만]·[과학만]·[전체]", "여러 분이 같이 넣어도 서로 덮어쓰지 않습니다", "만점을 넘거나 틀린 칸이 하나라도 있으면 아무것도 넣지 않고"]],
+  ["성적 입력: 과목 고르기·여러 분 동시 입력·엑셀 붙여넣기", ["[수학만]·[과학만]·[전체]", "여러 분이 같이 넣어도 서로 덮어쓰지 않습니다", "만점을 넘거나 틀린 칸만 빼고 넣은 뒤"]],
   ["종합성적: 석차 전체 기준", ["석차 늘 전체 센터 기준"]],
   ["종합성적: 백분위·엑셀·이름 누르기", ["상위 %(백분위) 석차 ÷ 응시자 수", "[엑셀로 내보내기]", "학생 이름을 누르면 학생 요약이 옆에 열립니다"]], // 이 한 줄만 바뀐 동작에 맞춤(#204 검수 7 총괄 결정)
   ["성적표", ["기본값 = 자기 학년 평균 + 바로 윗학년 평균", "[모두 PDF로 받기]·[모두 이미지로 받기]"]],
   ["성적 추이", ["고른 학년도의 모든 시험을 함께 봅니다", "[다시 불러오기]"]],
   ["시험 목록 열기", ["시험을 열거나"]],
-  ["입력 양식·가져오기", ["[점수 엑셀 받기]", "미리 보기(새로 추가/덮어쓰기, 넣을 칸 수, 오류 목록)", "전부 넣거나 전부 안 넣습니다", "파일의 빈칸은 이미 있는 점수를 삭제하지 않습니다", "한 번에 5,000칸까지"]],
+  ["입력 양식·가져오기", ["[점수 엑셀 받기]", "미리 보기(새로 추가/덮어쓰기, 넣을 칸 수, 오류 목록)", "전부 넣거나 전부 안 넣습니다", "파일의 빈칸은 이미 있는 점수를 삭제하지 않습니다", "칸 수와 관계없이 한 파일을 한 번에"]],
   ["바뀐 내역 보기·거르기·더 보기·되돌리기", ["머리의 [바뀐 내역]을 누르면", "[더 보기]로 이전 내역", "이전 값으로 되돌릴 수 있습니다"]],
   ["과거 자료용 센터·보존용 기록", ["성적 보존용 기록", "[과거 자료 보기]를 켤 때만 보입니다"]],
 ];
@@ -409,7 +409,7 @@ test("권한으로 거름: 열람은 '시험 열기'와 보기 일(종합성적�
   }
 });
 
-test("전체 사용법 예시는 켜진 메뉴에 맞춤: 모의고사가 없는 작업공간 B 는 공통 글(그림 없음, 글만이라고 알림)", async ({ page }) => {
+test("전체 사용법 예시는 켜진 메뉴에 맞춤: 모의고사가 없는 작업공간 B 는 공통 글(첫 일은 글만이라고 알림 · 조건 줄은 이 작업공간 화면의 그림)", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   const baseB = GENERAL_BASE.filter((t) => t.ws !== WS);
   await open(page, `/#/yonsei/home`);
@@ -423,12 +423,12 @@ test("전체 사용법 예시는 켜진 메뉴에 맞춤: 모의고사가 없는
   await expect(guide(page).locator(".gd-note")).toHaveText("이 일은 그림 없이 글로만 안내합니다.");
   await expect(guide(page).getByRole("link", { name: "그 화면으로 가기" })).toHaveCount(0);
   await snap(page, "g06_사용안내_모의고사없음_공통글");
-  // 조건 줄 일: 작업공간 A 의 그림(실전특강 화면)은 이 작업공간에 없는 메뉴라 두지 않고, 이 작업공간의 글로 보인다
+  // 조건 줄 일: 작업공간 A 의 그림(실전특강 화면)은 이 작업공간에 없는 메뉴라 두지 않고, 이 작업공간의 글과 그림으로 보인다
   await guide(page).getByRole("button", { name: baseB[1].title }).click();
   const st = guide(page).locator(".gd-step");
   await expect(st).toHaveCount(baseB[1].steps.length);
-  await expect(guide(page).locator(".gd-step video")).toHaveCount(0);
-  await expect(st.first()).toContainText("왼쪽 목록 맨 위 칸");
+  await expect(guide(page).locator(".gd-step video")).toHaveCount(baseB[1].steps.length);
+  await expect(st.first()).toContainText("제목 아래 조건 줄");
   await expect(guide(page).locator(".gd-steps")).not.toContainText(/실전특강|모의고사/);
   await snap(page, "g06b_사용안내_공통글_조건줄_그림");
 });
@@ -577,6 +577,7 @@ test("작업공간 B 의 학생 '이 메뉴 사용법': 없는 화면(모의고�
   for (const t of st) {
     await titles(page).filter({ hasText: t.title }).click();
     await expect(guide(page).locator(".gd-step")).toHaveCount(t.steps.length);
+    await expect(guide(page).locator(".gd-step video"), `${t.id}: 단계마다 그림`).toHaveCount(t.steps.length);
     await expect(guide(page).locator(".gd-steps"), t.id).not.toContainText(/실전특강 탭|\[실전특강\]|모의고사/);
   }
 });

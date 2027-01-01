@@ -64,7 +64,7 @@ export function timeTables(cls: Klass[], mocks: MockDay[], two?: Two): TemplateR
   const t = S.term!, cols = colsOf(cls, two);
   const table = (name: string, note: string, rows: { when: string; cells: string[][] }[]) => {
     const body = rows.filter((r) => r.cells.some((c) => c.length));
-    return body.length ? html`<div class="lt-tt">${note ? html`<h4>${name} <small class="note">${note}</small></h4>` : nothing}
+    return body.length ? html`<div class="lt-tt p-keep">${note ? html`<h4>${name} <small class="note">${note}</small></h4>` : nothing}
       <div class="tbox"><table class="t" aria-label=${`안내장 ${name}`}><thead><tr><th>요일 · 시간</th>${cols.map((c) => html`<th>${c.name}</th>`)}</tr></thead>
         <tbody>${body.map((r) => html`<tr><td class="nw">${r.when}</td>${r.cells.map((c) => html`<td>${c.length ? c.map((x) => html`<div>${x}</div>`) : "-"}</td>`)}</tr>`)}</tbody></table></div></div>` : nothing;
   };
@@ -72,7 +72,7 @@ export function timeTables(cls: Klass[], mocks: MockDay[], two?: Two): TemplateR
   if (kinds.length) {
     const labels = (ws: Session[][]) => weekRanges(ws.map((w) => w[0].week_label));
     // 반이 셋까지면 두 표를 나란히(종이 1쪽에 담기게), 넷부터는 칸이 좁아져 위아래로
-    return html`<div class=${cols.length <= 3 ? "lt-two" : ""}>${kinds.map(({ name, weeks }) => {
+    return html`<div class=${cols.length <= 3 ? "lt-two p-keep" : ""}>${kinds.map(({ name, weeks }) => {
       const all = weeks.flat().sort((a, b) => a.on_date.localeCompare(b.on_date));
       return table(`${name} 시간표`, `${weeks.length}주 · ${labels(weeks)}`, slotKeys(all).map((k) => {
         const [w, a, b] = k.split("|"), ss = all.filter((s) => slotKey(s) === k);

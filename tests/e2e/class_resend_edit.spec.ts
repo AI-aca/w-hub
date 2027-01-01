@@ -154,11 +154,11 @@ test("조치 기록: 답을 잃고 내용을 고쳐 다시 넣으면 한 줄", a
 // 답을 잃은 추가를 그사이 누가 지웠으면 말없이 되살리지 않는다: 알리고 창은 그대로, 알림대로 한 번 더 누르면 들어감(2027-01-01)
 const GONE = "앞서 보낸 것은 이미 들어갔고, 그 뒤에 지워졌습니다. 그래도 넣으려면 [저장]을 한 번 더 누르세요.";
 async function goneThenAgain(page: Page, d: Locator, name: string, rows: () => Promise<number>, del: () => Promise<unknown>): Promise<void> {
-  const band = page.locator("#net .net-band"), save = d.getByRole("button", { name: "저장", exact: true });
+  const band = page.locator("#net .net-band"), save = d.getByRole("button", { name: "저장", exact: true }), green = page.locator("#toasts .toast.ok");
   await expect(band).toContainText("저장됐는지 알 수 없습니다", long); expect(await rows(), "서버에는 들어감").toBe(1);
-  await del(); expect(await rows(), "그사이 지움").toBe(0);
+  await del(); expect(await rows(), "그사이 지움").toBe(0); await expect(green, "앞 저장의 초록 알림이 사라진 뒤에 누름").toHaveCount(0, long);
   await save.click(); await expect(failShown(page).filter({ hasText: GONE }).first()).toBeVisible(long);
-  await expect(d, "창과 쓴 글은 그대로").toHaveCount(1); expect(await rows(), "되살아나지 않음").toBe(0); await expect(band, "앞 저장이 어떻게 됐는지 알았으므로 내림").toHaveCount(0, long);
+  await expect(d, "창과 쓴 글은 그대로").toHaveCount(1); expect(await rows(), "되살아나지 않음").toBe(0); await expect(band, "앞 저장이 어떻게 됐는지 알았으므로 내림").toHaveCount(0, long); await expect(green, "막힌 저장은 초록 알림을 내지 않음").toHaveCount(0);
   for (const [w, h] of [[1280, 800], [1707, 897]]) { await page.setViewportSize({ width: w!, height: h! }); await shot(page, `지운뒤_${name}_${w}`); }
   await save.click(); await expect(d).toHaveCount(0, long); expect(await rows(), "한 번 더 누르면 하나").toBe(1);
 }
@@ -184,4 +184,21 @@ test("답을 잃은 추가를 그사이 지웠으면(업무 일정 · 주차 · 
   await d.getByLabel("날짜").fill("2026-03-26"); await d.locator(".fu-body").fill("가상 지울 기록"); await lostSave(d, s, 1);
   const fu = async () => ((await call(request, "focusData", { term_id: S.term })).follows as J[]).filter((x) => x.body === "가상 지울 기록");
   await goneThenAgain(page, d, "조치", async () => (await fu()).length, async () => call(request, "followupDelete", { id: (await fu())[0]!.id }));
+});
+
+test("답을 잃은 추가를 그사이 지웠으면(시간대 · 회차 · 휴강): 되살리지 않고 알림 · 한 번 더 누르면 하나", async ({ page, request }) => {
+  const find = async (list: string, ok: (x: J) => boolean) => ((await term(request))[list] as J[]).filter(ok);
+  const del = async (action: string, x: J) => call(request, action, { term_id: S.term, id: x.id, ver: x.ver });
+  await open(page, "summary");
+  await page.getByRole("button", { name: "+ 시간대 추가", exact: true }).click(long); let d = dlg(page, "시간대 추가"), s = await lose(page, "slotSave", 1);
+  await d.getByLabel("시작").fill("07:10"); await d.getByLabel("끝", { exact: true }).fill("07:50"); await lostSave(d, s, 1);
+  const sl = () => find("slots", (x) => x.start_t === "07:10");
+  await goneThenAgain(page, d, "시간대", async () => (await sl()).length, async () => del("slotDelete", (await sl())[0]!));
+  for (const [what, note, name] of [["회차", "메모", "가상 지울 회차"], ["휴강", "휴강 사유", "가상 지울 휴강"]] as const) {
+    await page.unroute(API); await page.goto(`/#/weiz/class/${S.term}/detail`);
+    await page.getByRole("button", { name: `+ ${what} 추가`, exact: true }).click(long); d = dlg(page, `${what} 추가`); s = await lose(page, "sessionSave", 1);
+    await d.getByLabel("날짜").fill("2026-05-20"); await d.getByLabel(note).fill(name); await lostSave(d, s, 1);
+    const ss = () => find("sessions", (x) => x.note === name);
+    await goneThenAgain(page, d, what, async () => (await ss()).length, async () => del("sessionDelete", (await ss())[0]!));
+  }
 });
