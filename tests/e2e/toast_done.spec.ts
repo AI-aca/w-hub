@@ -1,6 +1,8 @@
 // 저장이 안 되어 뜬 붉은 알림(오른쪽 아래)을, 같은 저장이 다시 되면 거두는가 — 셈만 브라우저 없이 본다(shared/ui/net_lost.ts refuseSave · acceptSave · doneToasts).
 //   다른 저장의 알림 · 들어갔는지 모르는 값이 남은 알림 · 단추가 달린 알림 · 꼭 볼 알림은 두어야 한다. 화면에서 정말 그런지는 toast_done_screens.spec.ts. 이름 · 값은 모두 가상.
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import * as n from "../../web/src/shared/ui/net_lost";
 
 /** 알림 하나(가짜): 고르는 셈이 쓰는 것만 */
@@ -112,6 +114,18 @@ test("서버가 받지 않았다고 답한 것(까닭 글 없음): 화면이 글
   boxes = []; await wait(1050); // 이어 주지 않은 것이 아래 글에 걸리지 않게(1초 안의 것을 잇는다)
   await declined(row(4, 1, "가"), "가상 글 하나"); await declined(row(5, 1, "가"), "가상 글 둘"); // 잇달아 난 둘은 저마다 제 글로
   await k.ok(row(5, 2, "가")); expect(k.left()).toEqual(["가상 글 하나"]); await k.ok(row(4, 2, "가")); expect(k.left()).toEqual([]);
+});
+test("AI 검수 [확정 저장]에 확인할 것이 남았다는 답(need_ack): 저장됨으로 세지 않고, 확인한 뒤 다시 확정해 되면 거둠", async () => {
+  // api.ts 는 빌드 때 넣는 값을 읽어 여기서 그대로 부를 수 없다 — 판정 함수만 떼어 진짜 코드로 본다
+  const src = readFileSync(`${import.meta.dirname}/../../web/src/shared/core/api.ts`, "utf8"), from = src.indexOf("const WROTE ="), to = src.indexOf("\n}\n", from) + 2;
+  const notSaved = new Function(`${stripTypeScriptTypes(src.slice(from, to).replace("export function", "function"))}; return notSaved;`)() as (d: unknown) => boolean;
+  const k = kit(), confirm = (draft_ver: number, acks: string[], run_id = 9) => key("anaAiConfirm", { ws: "a", run_id, draft_ver, force: false, acks }), SAID = "확인할 것이 1개 남았습니다. 확인한 뒤 다시 [확정 저장]을 눌러 주세요.";
+  expect([{ ok: true, need_ack: true, todo: ["가상"] }, { ok: true, conflict: true }, { ok: true, need_ack: false, n: 3 }, { ok: true, n: 3 }].map(notSaved)).toEqual([true, true, false, false]);
+  /** net.ts done 과 같은 갈래: 저장 안 함이면 적어 두고, 저장됨이면 거둔다 */
+  const answer = async (id: string, r: unknown) => { if (notSaved(r)) await declined(id, SAID); else await k.ok(id); };
+  await answer(confirm(3, []), { ok: true, need_ack: true, todo: ["가상"] }); expect(k.left()).toEqual([SAID]);
+  await answer(confirm(3, [], 10), { ok: true, n: 3 }); expect(k.left(), "다른 시험의 확정").toEqual([SAID]);
+  await answer(confirm(4, ["가상"]), { ok: true, n: 3 }); expect(k.left(), "새 판에서 확인하고 다시 확정").toEqual([]);
 });
 test("대상 칸(of)을 적은 자리: 값이 달라도 대상이 같으면 거두고, 대상이 다르거나 들어갔는지 모르는 저장이면 둠", async () => {
   const k = kit(), SAID = "그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다.", avg = (grade: string, rows: unknown[], stamp: string) => key("diagClassAvgSave", { grade, stamp, rows });

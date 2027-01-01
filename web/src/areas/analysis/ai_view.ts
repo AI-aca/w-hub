@@ -271,8 +271,9 @@ async function confirmOnce(app: App, force: boolean, at: RunAt & { acks: string[
     }
     if (r.need_ack) {
       // 그사이 확인 거리가 바뀜(다른 분이 원문·표를 고침 등) — 새 목록을 받아 다시 확인받는다
+      const said = saidAs(`확인할 것이 ${r.todo?.length ?? ""}개 남았습니다. 확인한 뒤 다시 [확정 저장]을 눌러 주세요.`);
       await reloadDraft(app);
-      toast(`확인할 것이 ${r.todo?.length ?? ""}개 남았습니다. 확인한 뒤 다시 [확정 저장]을 눌러 주세요.`, "bad");
+      toast(said, "bad");
       return;
     }
     if (r.conflict && r.draft) {
