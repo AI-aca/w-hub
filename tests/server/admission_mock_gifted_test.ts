@@ -74,6 +74,7 @@ Deno.test({ name: "날짜·칸: 구분별 날짜 · 탭 밖 학생 거절 · 미
   const g2 = ok200(await W(T.ed, "admMockDaySave", { ...DAY, kind: "gifted", day_date: "2029-04-12" }));
   const s1 = ok200(await W(T.ed, "admMockDaySave", { ...DAY, kind: "sci", day_date: "2029-04-06" }));
   eq((await W(T.vw, "admMockDaySave", { ...DAY, kind: "gifted", day_date: "2029-04-07" })).status, 403);
+  eq((await W(T.ed, "admMockDaySave", { ...DAY, kind: "gifted", day_date: "0029-04-07" })).status, 400, "연도를 두 자리로 친 날짜");
   eq((await W(T.ed, "admMockDaySave", { ...DAY, kind: "x", day_date: "2029-04-07" })).status, 400);
   eq((await sql`select kind from admission.mock_interview_days where id = any(${[g1.id, g2.id, s1.id]}::bigint[]) order by id`).map((r) => r.kind), ["gifted", "gifted", ""]);
   eq([(await get("gifted")).days.map((d: J) => d.day_date), (await get("sci")).days.map((d: J) => d.day_date)], [["2029-04-05", "2029-04-12"], ["2029-04-06"]]);
