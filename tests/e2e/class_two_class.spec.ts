@@ -21,7 +21,7 @@ const call = (rq: APIRequestContext, a: string, b: J = {}) => apiCall(rq, a, b, 
 const open = async (p: Page, path: string) => { await p.setViewportSize({ width: 1707, height: 897 }); await openAs(p, OWNER, `/#/weiz/class/${path}`, 60_000); };
 const to = async (p: Page, path: string) => { await p.goto(`/#/weiz/class/${path}`); await expect(p.locator(".loading")).toHaveCount(0, { timeout: 60_000 }); };
 const table = (p: Page) => p.getByRole("table", { name: "학생·반편성 표" });
-const next = (p: Page) => p.getByRole("table", { name: "새 학기 반 명단" });
+const next = (p: Page) => p.getByRole("table", { name: "새 학기 반 나누기 명단" });
 const heads = async (t: ReturnType<typeof table>) => (await t.locator("thead tr").last().locator("th").allInnerTexts()).map((x) => x.replace(/[▲▼\s]/g, ""));
 const dlg = (p: Page) => p.getByRole("dialog", { name: "반 옮기기 · 휴회" });
 const row = async (rq: APIRequestContext, i: number): Promise<J> => ((await call(rq, "rosterList", { course_id: S.course })).rows as J[]).find((r) => r.student_id === S.stu[i])!;

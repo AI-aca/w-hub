@@ -62,6 +62,12 @@ function saveText(app: App, w: Week, s: number, c: number, name: string, el: HTM
   saveField(app, w, s, c, name, v, find(w.id, s, c)?.content ?? "", { ok: () => D.saved(k, v), drop: (sent) => D.drop(k, sent) });
 }
 
+/** 주차를 지우면 '주차 없음'으로 남는 그 주의 수업 회차 수. 회차는 이름으로 수학 주차에 붙는다(같은 이름이 둘이면 앞 줄 — 서버 timetable.ts fillWeekId 와 같은 셈), 과학 주차에는 붙지 않는다 */
+function leftOf(cat: Cat, w: Week): string {
+  const t = S.term!, own = cat === "수학" && !!w.label && t.weeks.find((x) => x.category === "수학" && x.label === w.label)?.id === w.id;
+  const n = own ? t.sessions.filter((s) => s.kind === "class" && s.week_label === w.label).length : 0;
+  return n ? ` 이 주의 수업 ${n}회는 삭제되지 않고 '주차 없음'으로 남습니다. 시간표의 [고치기]에서 주차를 다시 정할 수 있습니다.` : "";
+}
 function editWeek(app: App, cat: Cat, w: Week | null): void {
   const f = { label: w?.label ?? "" };
   const call = (body: Record<string, unknown>, msg: string | ((r: Record<string, unknown>) => string), sent?: () => void) => termCall(app, "weekSave", body, msg, (fn) => saveOnce(app, "plan", fn, body.remove === true), sent);
@@ -69,7 +75,7 @@ function editWeek(app: App, cat: Cat, w: Week | null): void {
   openDialog(w ? "주차 이름 바꾸기" : "주차 추가", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld full"><span>주차 이름</span><input placeholder="비우면 ‘N주차’" aria-invalid=${L.bad("label")} .value=${f.label} @input=${(e: Event) => { f.label = (e.target as HTMLInputElement).value; L.input("label", f.label, redraw); }}>${L.why("label")}</label>
   </div></div><div class="df">
-    ${w ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도${((n) => n ? ` ${n}칸을` : "를")(S.term!.curriculum.filter((x) => x.week_id === w.id && x.content.trim()).length)} 모두 삭제할까요? 삭제한 진도 글은 [바뀐 내역]의 주차 삭제 줄에 남습니다.`, "삭제") && await sv.run(redraw, (sent) => call({ category: cat, id: w.id, remove: true }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
+    ${w ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도${((n) => n ? ` ${n}칸을` : "를")(S.term!.curriculum.filter((x) => x.week_id === w.id && x.content.trim()).length)} 모두 삭제할까요?${leftOf(cat, w)} 삭제한 진도 글은 [바뀐 내역]의 주차 삭제 줄에 남습니다.`, "삭제") && await sv.run(redraw, (sent) => call({ category: cat, id: w.id, remove: true }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (L.stop()) return; if (await sv.run(redraw, (sent) => call({ category: cat, id: w?.id, label: f.label }, (r) => (Number(r.renamed) ? `저장했습니다. 이 주차의 회차 ${r.renamed}개도 ${josa(`'${f.label.trim()}'`, "으로")} 바꿨습니다.` : "저장했습니다."), sent))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy), lock: () => sv.busy, onClose: L.clear });
 }

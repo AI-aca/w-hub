@@ -16,11 +16,12 @@ import { saveState } from "../../shared/ui/save_state";
 import { errMsg, mdw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
+import { cameBackStale } from "../../shell/fresh";
 import { cf, head } from "../../shell/layout";
 import { classCond, condRow } from "./cond";
 import { classLogButton } from "./log";
 import { className, S, subjName } from "./state";
-import { AREA, firstCol, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGrid, loadSheet, loadStatus, myCol, openWeek, type Pick, refresh, RQ, sheetKey, staffNames, status, type Status, statusKey, termStaff, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, weekStaff, type Wk } from "./week_state";
+import { AREA, firstCol, GRID, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGrid, loadSheet, loadStatus, myCol, openWeek, type Pick, refresh, RQ, SHEET, sheetKey, staffNames, STAT, status, type Status, statusKey, termStaff, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, weekStaff, type Wk } from "./week_state";
 import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
 import { nowView } from "./week_now";
@@ -32,7 +33,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   if (W.skey !== statusKey(S.termId)) void loadStatus(app, S.termId);
   // 입력 현황은 칸 수(n/m)를 보이므로, 받은 뒤 칸을 저장했으면(weeklyDirty — 다른 보기 · 다른 창에서 넣은 것 포함) 들어올 때 새로 받는다(보이는 표는 둔 채).
   //   다른 보기(주간 입력 · 항목별)는 주차 목록만 쓰므로 저장마다 다시 받지 않는다(걷기 12-23 — 출석을 넣고 입력 현황에 와도 0/3 그대로였다)
-  else if (parts[0] === "fill" && W.st && W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId, true);
+  else if (parts[0] === "fill" && [cameBackStale(STAT), W.sdirty !== weeklyDirty.n].some(Boolean) && W.st) void loadStatus(app, S.termId, true);
   // 주소에 주가 없으면(왼쪽 메뉴로 들어옴) 기록이 있는 주를 보고 열 주를 정하므로, 그사이 저장한 것이 있으면 먼저 새로 받는다
   else if ((parts[0] ?? "now") === "now" && !parts[3] && W.st && W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId);
   const st = W.st;
@@ -81,12 +82,15 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   }
   const cond = pickCond(app, st, p, vt);
   if (view === "item") {
+    if (cameBackStale(GRID) && W.gkey === gridKey(cls, sub, x as Item) && W.grid) { W.grid = null; void loadGrid(app, cls, sub, x as Item, true); }
     if (W.gkey !== gridKey(cls, sub, x as Item)) void loadGrid(app, cls, sub, x as Item);
     const g = W.gkey === gridKey(cls, sub, x as Item) ? W.grid : null;
     return shell(W.gerr ? retryCard(W.gerr, () => loadGrid(app, cls, sub, x as Item)) : !g ? html`<div class="loading">불러오는 중…</div>` : itemView(app, { ...g, rows: weekOrder(g.rows) }, p),
       { cond, actions: logBtn(app, null, cls) });
   }
   const [wk, sid] = weekSid(x);
+  // 옛 명단에 쓰지 않게 보던 표는 치우고 받는다(서버가 막아 칸에 남은 표시는 그대로)
+  if (cameBackStale(SHEET) && W.key === sheetKey(cls, sub, wk, sid) && W.sheet) { W.sheet = null; void loadSheet(app, cls, sub, wk, true, sid); }
   if (W.key !== sheetKey(cls, sub, wk, sid)) {
     void loadSheet(app, cls, sub, wk, false, sid);
     if (W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId, true); // 주 고르기의 '기록 있음'도 방금 저장한 것까지
