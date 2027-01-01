@@ -25,17 +25,17 @@ Deno.test({ name: "줄 수: 안 보내거나 이상한 값이면 500 · 5,000 �
   eq(web.match(/STEP = (\d+), MAX_ROWS = (\d+)/)?.slice(1).map(Number), [STEP, MAX]);
 }});
 
-Deno.test({ name: "준비: 시험지 둘 · 가상 응시 1,285건(작년 640 · 재작년 640 · 한 달 안 5)", ...opts, fn: async () => {
+Deno.test({ name: "준비: 시험지 둘 · 가상 응시 1,245건(작년 600 · 재작년 640 · 한 달 안 5)", ...opts, fn: async () => {
   await accounts("dg"); Object.assign(A, await paper("가상 긴 시험지")); Object.assign(B, await paper("가상 다른 시험지"));
-  await add(A, 640, "가상작년", { day: "2025-05-05" }); await add(B, 340, "가상재작년", { day: "2024-05-05" }); await add(A, 300, "가상재작년채점", { day: "2024-06-06", st: "graded" });
+  await add(A, 600, "가상작년", { day: "2025-05-05" }); await add(B, 340, "가상재작년", { day: "2024-05-05" }); await add(A, 300, "가상재작년채점", { day: "2024-06-06", st: "graded" });
   await add(B, 5, "가상최근", { day: "2026-12-20" });
 }});
 
 Deno.test({ name: "채점 관리: 시험지를 안 고르고 오래된 해를 골라도 그해 응시가 모두 셈에 들고, 늘려 받으면 다 나옴", ...opts, fn: async () => {
   const all = await grade(); // 거르지 않음(앞 판 화면도 이렇게 부름)
-  eq([...count(all), all.recent, all.years], [500, 1285, false, ["2026", "2025", "2024"]]);
+  eq([...count(all), all.recent, all.years], [500, 1245, false, ["2026", "2025", "2024"]]);
   const more = await grade({ want: 1500 });
-  eq([...count(more), new Set((more.rows as J[]).map((r) => r.id)).size], [1285, 1285, 1285]);
+  eq([...count(more), new Set((more.rows as J[]).map((r) => r.id)).size], [1245, 1245, 1245]);
   eq((more.rows as J[]).slice(0, 500).map((r) => r.id), (all.rows as J[]).map((r) => r.id), "늘려 받아도 앞줄은 그대로");
   const y = await grade({ year: "2024" });
   eq([...count(y), (y.rows as J[]).every((r) => String(r.test_date).startsWith("2024"))], [500, 640, true], "최근 500건 밖의 해");
@@ -49,7 +49,7 @@ Deno.test({ name: "채점 관리: 최근 1개월 — 최근 것만 · 처음 열
   const since = "2026-12-01", got = async (b: J) => { const d = await grade({ since, ...b }); return [...count(d), d.recent]; };
   eq(await got({}), [5, 5, true]);
   eq(await got({ auto: true }), [5, 5, true]);
-  eq(await got({ auto: true, paper_id: A.pid }), [500, 940, false], "최근 응시가 없는 시험지");
+  eq(await got({ auto: true, paper_id: A.pid }), [500, 900, false], "최근 응시가 없는 시험지");
   eq(await got({ paper_id: A.pid }), [0, 0, true]);
   eq((await grade({ since, paper_id: A.pid })).years, ["2025", "2024"], "연도 고르기는 거르기 전의 해");
   eq(await got({ year: "2024" }), [0, 0, true]);
