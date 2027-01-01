@@ -6,7 +6,7 @@ import { fix1 } from "../../shared/core/round1";
 import { go, href } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
-import { netDown, serverErr } from "../../shared/ui/cell_queue";
+import { mySaves, netDown, serverErr } from "../../shared/ui/cell_queue";
 import { grow } from "../../shared/ui/textbox";
 import { ask, busyFlag, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -21,7 +21,7 @@ import { noneWhy } from "./own_ask";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
 import { CUT_HELP, CUT_STYLE, cutNote, cutOn } from "./week_cut";
 import { five, type PRead, range, readPaste } from "./week_paste";
-import { ABS_TIP, AREA, BLOCKED, actLine, BOX_SEL, D, DEF_TIP, fresh, type Field, type Grid, type GRow, held, hwLine, hwOf, itemScore, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, recValue, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, W, weeklyDirty, who, type Wk, myCol, staffNames, termStaff, weekStaff } from "./week_state";
+import { ABS_TIP, AREA, BLOCKED, actLine, BOX_SEL, D, DEF_TIP, fresh, type Field, type Grid, type GRow, held, hwLine, hwOf, itemScore, KO, mark, nowWeek, numStyle, weekWord, type Pick, qKey, recValue, refresh, revAt, RQ, savedVal, send, type Sheet, shown, type Status, toHref, UI, W, weeklyDirty, who, type Wk, myCol, staffNames, termStaff, weekStaff } from "./week_state";
 
 // ---- 항목별 ----
 export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
@@ -161,10 +161,13 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
   W.pmsg = ""; W.pt = "";
   // 창을 열 때 보던 값(칸마다 서버에 같이 보냄 — 칸 하나 저장의 from 과 같음). 방금 내가 저장했는데 표가 아직 옛것이면 저장한 값
   const seen = new Map<string, unknown>();
+  // 답이 아직 안 온 내 칸 저장: 그 값이 '보던 값'이다(아래 apply 가 끝나기를 기다린 뒤 견준다 — 모의고사 · 내신 붙여넣기와 같음)
+  const mine = new Map<string, { at: string; was: unknown }>();
   const see = (st: string, r: Record<string, unknown>) => { for (const f of PASTE_F) seen.set(`${st}:${f}`, r[f] ?? null); };
   for (const r of list) {
     see(r.student.id, r as unknown as Record<string, unknown>);
     for (const f of PASTE_F) { const x = fresh(qKey("rec", sid, cls, r.student.id, f)); if (x !== undefined) seen.set(`${r.student.id}:${f}`, x); }
+    for (const f of PASTE_F) { const k = qKey("rec", sid, cls, r.student.id, f), q = RQ.has(k) ? undefined : RQ.current(k), at = `${r.student.id}:${f}`; if (q) { mine.set(k, { at, was: seen.get(at) }); seen.set(at, recValue(f, q.raw)); } }
   }
   const sv = busyFlag();
   openDialog("엑셀에서 붙여넣기", (close, redraw, cancel) => {
@@ -175,6 +178,9 @@ export function pasteDialog(app: App, sh: Sheet, cls: number): void {
     /** 창을 열 때 보던 값(칸에 보이는 글). 빈칸은 "" */
     const nowOf = (st: string) => { const v = seen.get(`${st}:${W.pf}`); return v == null ? "" : String(v); };
     const apply = async () => {
+      if (UI.pend) await sv.run(redraw, () => mySaves(() => UI.pend));
+      for (const [k, x] of mine) if (RQ.has(k)) seen.set(x.at, x.was); // 끝내 못 보낸 칸은 전처럼 표의 값(답을 잃은 값은 was 로 보냄)
+      mine.clear();
       const p = read(), n = p.lines.length, bad = p.lines.filter((l) => l.bad);
       const rows = p.lines.filter((l) => l.stu && l.value !== "" && !l.bad).map((l) => ({ student_id: l.stu!.id, value: l.value }));
       const blank = p.lines.filter((l) => l.stu && l.value === "").length;
