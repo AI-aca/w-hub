@@ -4,7 +4,7 @@
 //   **안 본 과목(빈칸·미응시)은 0점으로 센다**(원장님 결정 12-29) — 과목 칸 · 합계 · 환산 · 석차 · 평균 모두. 수학을 안 보고 과학만 봤으면 수학이 0점이다(전에는 안 본 회).
 //     한 과목도 안 봤거나 어느 칸이든 '빼기'면 그 회는 '안 본 회'(환산·석차 없음 — 셈에서 뺌).
 //     그 회에 아무도 점수가 없는 과목은 안 본 것이 아니라 아직 넣기 전이라 과목 칸은 비워 둔다(합계 · 환산에는 전처럼 0). 수학을 아무도 안 넣은 회는 전처럼 환산을 내지 않는다.
-//   그 회에 과학 칸이 아예 없으면 수학 백분율 × 2, 수학 칸이 없으면 과학 백분율 × 2(기록표에 없는 경우 — 일부러 정함).
+//   그 회에 과학 칸이 아예 없으면 수학 환산만, 수학 칸이 없으면 과학 환산만(모의고사 종합성적과 같은 수 — 예: 108/120. 전에는 백분율 × 2 라 두 화면이 달랐다). 100점으로 바꾸는 셈은 그 회 만점(top)으로 나눠 전과 같다.
 // 석차 = 같은 점수 같은 석차(1,1,3). 기준 인원 = rank_basis 'course'(특강 수강생만) · 'all'(점수가 있는 응시자 전체).
 // 결과는 옛 성적표 계산(lib/weekly_report.ts MockS)과 같은 모양이라 성적표·리포트·엑셀 백업이 그대로 읽는다. 칸 번호 = 학기 안 칸 이름 번호(key).
 import { R9, rankAmong as rankIn } from "./round1.ts";
@@ -71,8 +71,8 @@ export function examStats(parts: EPart[], scores: EScore[], conv: { km: number; 
     if (basis == null || basis.has(sid)) counted.push(sid); // 원점수 · 합계의 평균과 상위 % 는 비율과 상관없이 낸다
     if (!conv) continue; // 비율 오류 — 환산과 그 석차 · 평균만 없음
     if (math.length && sci.length) { o.cm = o.ms! / mxAll! * A; o.cs = o.ss! / sxAll! * B; o.conv = o.ms! / mxAll! * A + o.ss! / sxAll! * B; }
-    else if (math.length) { o.cm = o.ms! / mxAll! * 200; o.conv = o.cm; }
-    else { o.cs = o.ss! / sxAll! * 200; o.conv = o.cs; }
+    else if (math.length) { o.cm = o.ms! / mxAll! * A; o.conv = o.cm; }
+    else { o.cs = o.ss! / sxAll! * B; o.conv = o.cs; }
     if (basis == null || basis.has(sid)) ranked.add(sid);
   }
   const col = (k: string | number): number[] => counted.map((sid) => (typeof k === "number" ? markOf(by[sid], k) : (by[sid] as Record<string, number>)[k])).filter((v): v is number => v != null && Number.isFinite(v));
@@ -106,11 +106,11 @@ export function areasOf(S: ExamS, sid: string, nameOf: (key: number) => string):
 
 /** 시험 한 회의 학생 값(평가 계산 evaluate 의 추이 한 칸). skip = '빼기' 회 */
 /** areas = 그 회 과목 칸 이름 → 만점 대비 100점(안 본 과목은 0) — 과정 설정 '모의 몫 = 과목마다'(mock_mode subject)가 쓴다 */
-export interface ExamOf { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number>; /** 만점이 200 이 아닌 회에만: 200점 만점으로 바꾼 환산(모의 몫 셈) */ even?: number }
+export interface ExamOf { math: number | null; sci: number | null; comp: number; part?: string[] | null; areas?: Record<string, number>; /** 만점이 200 이 아닌 회에만: 200점 만점으로 바꾼 환산(모의 몫 셈) · 그 회 만점(지원 판단의 폭) */ even?: number; full?: number }
 export function examOf(S: ExamS, sid: string, nameOf: (key: number) => string): ExamOf | "skip" | null {
   if (S.skip.has(sid)) return "skip";
   const o = S.by[sid];
   if (!o || o.conv == null) return null;
   const areas = areasOf(S, sid, nameOf) ?? {};
-  return { math: o.pm ?? null, sci: o.ps ?? null, comp: o.conv, part: o.miss ? o.miss.map(nameOf) : null, areas, ...(S.top ? { even: in200(S, o.conv) } : {}) };
+  return { math: o.pm ?? null, sci: o.ps ?? null, comp: o.conv, part: o.miss ? o.miss.map(nameOf) : null, areas, ...(S.top ? { even: in200(S, o.conv), full: S.full } : {}) };
 }

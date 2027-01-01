@@ -10,6 +10,7 @@ import { failHandled, failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { ask, clearToast, errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import { modelKey } from "./ai_order";
 
 interface Stat { calls: number; failed: number; moved: number; limit: number; busy: number; last_model: string; last_at: string }
 interface Feat { id: string; group: string; name: string; old: string[]; src: string; temp: number; models: string[]; no_temp: boolean; stat: Stat | null }
@@ -111,7 +112,7 @@ export function aiModelsCard(app: App): TemplateResult {
   const cols: Col<Feat>[] = [
     { key: "group", label: "메뉴", value: (f) => f.group },
     { key: "name", label: "기능", left: true, value: (f) => f.name },
-    { key: "models", label: "지금 모델(차례대로)", value: (f) => now(f).text, cell: (f) => html`<input class="aim-in" aria-label=${`${f.group} ${f.name} 모델 차례`}
+    { key: "models", label: "지금 모델(차례대로)", value: modelKey, cell: (f) => html`<input class="aim-in" aria-label=${`${f.group} ${f.name} 모델 차례`}
       placeholder="공통 모델" spellcheck="false" autocomplete="off" ?disabled=${off} .value=${live(now(f).text)}
       @input=${(e: Event) => set(f, { text: (e.target as HTMLInputElement).value })}>${S.hit.has(f.id) && changed(f) ? html`<div class="note aim-hit" role="alert"><b class="aim-bad">그사이 바뀐 값:</b> ${f.models.length ? f.models.join(" → ") : "공통 모델"}${f.no_temp ? " · 온도 빼기" : ""}
         <button type="button" class="btn sm" ?disabled=${off} @click=${() => { delete S.e[f.id]; S.hit.delete(f.id); app.redraw(); }}>그 값 쓰기</button> 저장하면 내가 고친 값으로 바뀝니다.</div>` : nothing}${splitModels(now(f).text).some((m) => marksOf(m).length) ? html`<div class="note">${listOf(splitModels(now(f).text).filter((m) => marksOf(m).length))}</div>` : nothing}` },

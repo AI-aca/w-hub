@@ -75,7 +75,7 @@ async function sheets(p: Page, cls: number, { who = "", all = false, far = [] as
   await to(p, `${S.term}/letter/letter/${cls}`);
   await p.getByLabel("받는 분").selectOption(who ? { label: who } : { index: 0 }); // 맨 앞 = 공용(앞에서 고른 분이 남아 있음)
   await p.evaluate(() => { const w = window as unknown as { __pp: string[]; print: () => void }; w.__pp = []; w.print = () => { w.__pp = [...document.querySelectorAll<HTMLElement>("#paper-print section.paper")].map((x) => x.innerText); }; });
-  await p.getByRole("button", { name: all ? /^(반 전체|모든 학생) 인쇄/ : /^인쇄·PDF$/ }).click();
+  await p.getByRole("button", { name: all ? /^(반 전체|모든 학생) 인쇄/ : /^인쇄$/ }).click();
   const ask = p.getByRole("dialog", { name: "과학 반이 다른 학생" });
   if (far.length) {
     for (const x of far) await expect(ask).toContainText(x);
@@ -224,6 +224,13 @@ test("학부모 안내장: 과학 반이 다른 학생의 종이는 과학 시�
   expect(all.filter((_, i) => i !== at), "과학 반이 빈 학생").toEqual((S.offAll[0] as string[]).filter((_, i) => i !== at));
   expect(await sheets(page, S.w2, { all: true }), "다른 반").toEqual(S.offAll[1]);
   // 이름 없는 공용 한 장: 먼저 알리고, 공용 뒤에 그 학생 것을 이어서
+  await to(page, `${S.term}/letter/letter/${S.w1}`);
+  await page.getByLabel("받는 분").selectOption({ index: 0 });
+  await page.getByRole("button", { name: "종이로 보기", exact: true }).click(); // 공용을 보면 과학 반이 다른 학생 것도 이어서
+  await expect(page.locator("dialog.pv .pv-who")).toContainText("과학 반이 다른 학생 1명 것까지 2장");
+  await expect(page.locator("dialog.pv .paper.lt-page")).toHaveCount(2);
+  await expect(page.locator("dialog.pv .paper.lt-page").nth(1)).toContainText(`${KIDS[0]} 학생 학부모님께`);
+  await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
   const common = await sheets(page, S.w1, { far: ["1명", KIDS[0]], pages: 2, tag: "two-letter-ask" });
   expect(common).toEqual([S.offOne[0], one[0]]);
   // 화면에 보이는 안내장도 같은 표
