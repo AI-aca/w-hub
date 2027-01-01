@@ -15,8 +15,8 @@ import { cf } from "../../shell/layout";
 import { classCond } from "./cond";
 import { carText } from "./evaltext";
 import { track } from "./busy";
-import { saveErr } from "./log";
-import { className, classes, noneHere, S, subjName } from "./state";
+import { NOT_MINE, saveErr } from "./log";
+import { className, classes, myStaff, noneHere, ownCells, S, subjName } from "./state";
 import { noneWhy } from "./own_ask";
 import { kidCol, kidTh, schoolTd, WEEK_SORT } from "./kid_name";
 import { CUT_HELP, CUT_STYLE, cutNote, cutOn } from "./week_cut";
@@ -58,6 +58,11 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
     })}`;
   }
   const f = g.item as Field;
+  // 맡은 칸만 고칠 수 있는 분에게는 다른 선생님 수업의 칸을 미리 잠근다(한 주씩 쓰기 · 서버 mustOwnCell 과 같은 규칙) — 쳐 넣은 뒤에야 막히던 것(전수조사 26번)
+  const me = ed && ownCells(app, AREA) ? myStaff(app) : null;
+  const others = (sid: number): boolean => { const c = me && S.term?.sessions.find((x) => x.id === sid)?.cells.find((x) => x.class_id === p.cls); return !!c && !(c.staff_id && me!.has(c.staff_id)); };
+  const sids = g.weeks.flatMap((w) => (w.sessions?.length ? w.sessions.map((x) => x.session_id) : w.session_id ? [w.session_id] : [])), nShut = sids.filter(others).length;
+  const lock = !nShut ? nothing : html`<div class="callout warn" data-testid="item-lock" style="margin-bottom:var(--sp-3)">${nShut === sids.length ? "선생님이 맡지 않은 수업입니다." : "선생님이 맡지 않은 주의 칸은 잠겨 있습니다."} ${NOT_MINE}</div>`;
   // 한 주에 이 반 · 과목 수업이 둘 이상이면 그 주 칸 안에 회차마다 값을 따로 둔다(열을 나누면 표가 넓어짐 — 총괄 결정 12-22). 화살표 이동 열 번호는 회차마다 하나
   const base: number[] = [];
   g.weeks.reduce((n, w) => { base.push(n); return n + Math.max(1, w.sessions?.length ?? 1); }, 0);
@@ -92,14 +97,14 @@ export function itemView(app: App, g: Grid, p: Pick): TemplateResult {
       // 회차마다 한 줄: 요일 · 값(그 회차에 이 반이 아니던 학생은 '이 반 아님')
       return html`<td class="c"><div style="display:flex;flex-direction:column;gap:var(--sp-1);align-items:center">${parts.map((c, k) => {
         const day = mdw(ss[k].on_date).slice(-3);
-        return html`<div style="display:flex;align-items:center;gap:var(--sp-1)"><span class="note">${day}</span>${c.member ? ctl(r, ri, base[j] + k, c.session_id, w.week, c.v, !ed || c.paused, day, c.abs, c.cut) : html`<span class="note">이 반 아님</span>`}</div>`;
+        return html`<div style="display:flex;align-items:center;gap:var(--sp-1)"><span class="note">${day}</span>${c.member ? ctl(r, ri, base[j] + k, c.session_id, w.week, c.v, !ed || c.paused || others(c.session_id), day, c.abs, c.cut) : html`<span class="note">이 반 아님</span>`}</div>`;
       })}</div></td>`;
     }
     if (!w.session_id) return noClass;
     if (!r.member[j]) return off;
-    return html`<td class="c">${ctl(r, ri, base[j], w.session_id, w.week, r.values[j], !ed || r.paused[j], "", parts?.[0]?.abs, parts?.[0]?.cut)}</td>`;
+    return html`<td class="c">${ctl(r, ri, base[j], w.session_id, w.week, r.values[j], !ed || r.paused[j] || others(w.session_id), "", parts?.[0]?.abs, parts?.[0]?.cut)}</td>`;
   };
-  return html`${why}${inputGrid({
+  return html`${why}${lock}${inputGrid({
     label: `${className(p.cls)} ${subjName(p.sub)} ${KO[f]} 표`, cls: "wk full",
     head: html`<tr>${kidTh(WEEK_SORT, "name", app.redraw, true)}${kidTh(WEEK_SORT, "school", app.redraw)}${g.weeks.map((w) => html`<th title=${w.week.from ? mdw(w.week.from) : ""}>${w.week.label}</th>`)}<th>${itemScore(f)}</th></tr>`,
     body: html`${g.rows.map((r, ri) => html`<tr>${name(r)}${g.weeks.map((_, j) => cellOf(r, ri, j))}${scoreTd(r)}</tr>`)}`,

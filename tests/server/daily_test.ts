@@ -336,9 +336,13 @@ Deno.test({ name: "가등록: 등록으로 바꾸기(내용 옮김·이음) → 
   const q = await add("ed", "2025-04-01", row("pre", "regular", "가상학생21"));
   const qc = ok200(await W("ed", "dailyPreClose", { id: q.id, ver: q.ver })).row;
   ok(qc.pre_closed && !(await dayView("2025-04-05")).pending.rows.some((x: J) => x.id === q.id), "오지 않음 → 목록에서 빠짐");
+  ok((await dayView("2025-06-30")).pending.closed[0]?.id === q.id, "오지 않음으로 둔 목록: 다른 날을 봐도 있고, 나중에 둔 것이 먼저(틀246)");
   deepStrictEqual(bad(await W("ed", "dailyPreConvert", { id: q.id, ver: qc.ver, day: "2025-04-05" }), 409).code, "pre_closed");
   const qr = ok200(await W("ed", "dailyPreReopen", { id: q.id, ver: qc.ver })).row;
   ok(!qr.pre_closed && (await dayView("2025-04-05")).pending.rows.some((x: J) => x.id === q.id), "되돌리기 → 다시 보임");
+  ok(!(await dayView("2025-04-05")).pending.closed.some((x: J) => x.id === q.id), "되돌리면 오지 않음 목록에서 빠짐");
+  const again = ok200(await W("ed", "dailyPreReopen", { id: q.id, ver: qc.ver }));
+  ok(again.conflict && !again.row.pre_closed, "답을 잃고 같은 되돌리기를 다시 보내면 지금 줄을 돌려줌(화면이 된 것으로 안다)");
   deepStrictEqual((await dayView("2025-04-01")).report.pre, 2, "가등록 수는 가등록한 날에 그대로");
   bad(await W("ed", "dailyPreConvert", { id: S.r02.id, ver: S.r02.ver, day: "2025-04-05" }), 400, "가등록 줄이 아님");
 }});
