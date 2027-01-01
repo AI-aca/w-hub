@@ -2,7 +2,7 @@
 import { log } from "../../lib/audit.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts"; import { seenOrMine, sentGone, verOrMine } from "../../lib/class_mine.ts";
+import { refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts"; import { seenVer } from "../../lib/seen.ts"; import { seenOrMine, sentGone, verOrMine } from "../../lib/class_mine.ts";
 import { fail, numIn, numMsg, str, strIn } from "../../lib/util.ts";
 /** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
 const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? null : numIn(v, what));
@@ -81,6 +81,7 @@ export async function currWrite(tx: Tx, ws: string, me: Me, access: AreaAccess |
   return cellMode ? { ok: true, ver, value: f === "content" ? content : important } : { ok: true, ver };
 }
 
+const EV_STALE = "그사이 다른 분이 이 일정을 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요.";
 const WEEK_STALE = "그사이 다른 분이 이 주차의 이름이나 진도를 고쳐 삭제하지 않았습니다. 바뀐 내용을 확인한 뒤 다시 삭제해 주세요.";
 
 export default [
@@ -189,8 +190,10 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
       if (body.remove === true) {
-        const [r] = await tx`delete from calendar.events where id = ${numIn(body.id, "일정")} and term_id = ${t.id} returning id`;
+        const [r] = await tx`select id, ver from calendar.events where id = ${numIn(body.id, "일정")} and term_id = ${t.id} for update`;
         if (!r) fail("없는 일정입니다.", 404, "not_found");
+        seenVer(r.ver, body.ver, EV_STALE); // 화면이 본 뒤 다른 분이 고쳤으면 지우지 않는다(보내지 않는 옛 화면은 전처럼)
+        await tx`delete from calendar.events where id = ${r.id}`;
         await log(tx, me.email, "업무 일정 삭제", { term_id: t.id, id: r.id }, ws, "class");
         return await termData(tx, t.id);
       }
