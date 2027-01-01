@@ -3175,7 +3175,15 @@
    "from": [
     "온라인 진단 기능:CALL_GEMINI(채점)"
    ]
+  },  {
+   "action": "diagRegrade",
+   "area": "scores_diag",
+   "does": "작업공간 B 온라인 진단 — 다시 채점(편집): 정답을 바로잡은 뒤 객관식만 지금 정답으로, 바뀌는 응시와 점수(앞 → 뒤)를 먼저 보임 · 손으로 고친 점수와 서술형은 그대로",
+   "from": [
+    "새 기능"
+   ]
   },
+
   {
    "action": "diagAttempts",
    "area": "scores_diag",

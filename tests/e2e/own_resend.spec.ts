@@ -1,6 +1,6 @@
 // 저장은 됐는데 답만 잃은 뒤 값을 고침(2027-01-01, 공용 shared/ui/cell_queue.ts): 앞에는 혼자 쓰는데도 '다른 분이 먼저 바꿨습니다'가 떴고, 큰 단추 [그대로 두기]를 누르면 고친 값이 버려졌다.
 //   칸마다 ① 80 을 보내고 답을 잃음 → 85 로 고침 → 묻지 않고 85 가 들어감 ② 답을 잃은 뒤 다른 분이 같은 칸을 정말 바꿈 → 전처럼 창이 뜨고, [그대로 두기]면 그분 값.
-//   모의고사 점수 · 배점 · 내신 점수 · 기출 문항 내용 · 주간 기록 · 복습 점수 · 수강생 메모 · 일일보고. 끝 둘 = 새 시험 만들기 · 엑셀 가져오기의 답을 잃음. 자료는 모두 지어낸 가상 자료.
+//   모의고사 점수 · 배점 · 내신 점수 · 기출 문항 내용 · 주간 기록 · 복습 점수 · 수강생 메모 · 일일보고. 그 뒤 = 새 시험 만들기 · 엑셀 가져오기 · 표 붙여넣기의 답을 잃음(틀191 · 틀193). 자료는 모두 지어낸 가상 자료.
 import { execFileSync } from "node:child_process";
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { toolSheets } from "../../web/src/areas/scores/tool";
@@ -12,7 +12,7 @@ import { prPhoto } from "./pr_photo";
 import { SHEET_RULES } from "./sheet_rules";
 import { API } from "./urls";
 
-const PR = 0, LOAD = { timeout: 30_000 }, S: J = {}, ME = "or-me@test.kr";
+const PR = 979, LOAD = { timeout: 30_000 }, S: J = {}, ME = "or-me@test.kr";
 test.use({ viewport: { width: 1707, height: 897 } });
 test.describe.configure({ timeout: 120_000 });
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -193,10 +193,90 @@ test("엑셀 가져오기: 답만 잃으면 들어간 대로 말하고, 정말 �
   // 서버에 닿지도 못함
   await p.locator("input[type=file]").setInputFiles(file(2));
   await expect(box.getByText("새로 추가")).toBeVisible(LOAD);
+  await p.getByTestId("mock-sent").getByRole("radio", { name: /^앞 것은 그대로 두고/ }).check(LOAD); // 앞 파일의 답을 잃은 뒤라 새 파일이 그것을 고친 것인지 묻는다(틀191)
   let cut = true;
   await p.route((u) => u.href === API, (r) => (cut && (r.request().postDataJSON() as J | null)?.action === "mockImport" ? r.abort("internetdisconnected") : r.fallback()));
   await run();
   await expect(p.locator("#toasts")).toContainText("그 파일은 아직 들어간 것이 없습니다", LOAD); expect(await list()).toEqual(["1차 응시 2"]);
   cut = false; await run();
   await expect(p.locator("#toasts")).toContainText("1개 파일을 가져왔습니다", LOAD); expect((await list()).sort()).toEqual(["1차 응시 2", "2차 응시 2"]);
+});
+
+/** 표에 붙여넣기. 값이 든 칸을 바꾼다고 물으면 [계속] */
+async function pasteAt(p: Page, at: Locator, text: string, sure = true): Promise<void> {
+  await at.focus();
+  await at.evaluate((el, t) => { const d = new DataTransfer(); d.setData("text/plain", t); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, text);
+  if (sure) await p.getByRole("dialog", { name: "이미 값이 있는 칸을 바꿉니다" }).getByRole("button", { name: "계속" }).click(LOAD);
+}
+test("점수 표 · 설정 표 붙여넣기(틀193): 답만 잃은 뒤 고친 표를 다시 붙이면 들어가고, 다른 분이 바꾼 칸이면 전처럼 하나도 안 넣음", async ({ page: p, request: rq }) => {
+  const id = (await call(rq, "mockCreate", { school_year: 2044, round: 1, title: "가상 붙임" })).id;
+  await call(rq, "mockItemAdd", { id, subject: "math", items: [{ no: "1", area: "대수", max: 100 }, { no: "2", area: "대수", max: 100 }] });
+  await call(rq, "mockTakerAdd", { id, student_ids: S.st });
+  const g = async () => await call(rq, "mockGet", { id }), kid = async () => ((await g()).takers as J[]).find((x) => x.name === "가상하나")!, m = async () => (await kid()).m as number[];
+  await openAs(p, ME, `/#/weiz/mock/${id}/input`, 45_000);
+  const one = p.getByLabel(/가상하나.*수학 1번$/), two = p.getByLabel(/가상하나.*수학 2번$/), toasts = p.locator("#toasts");
+  await expect(one).toBeVisible(LOAD);
+  let s = await lose(p, "mockPaste");
+  await pasteAt(p, one, "30\t31.25", false); await expect.poll(() => s.n, LOAD).toBe(1);
+  expect(await m(), "답만 잃음 — 서버에는 들어감").toEqual([30, 31.3]);
+  s.stop(); await pasteAt(p, one, "30\t35", false);
+  await expect(two).toHaveValue("35", LOAD); expect(await m()).toEqual([30, 35]);
+  await expect(toasts, "혼자인데 다른 분이라 하지 않음").not.toContainText("다른 분");
+  // 답을 잃은 뒤 다른 분이 한 칸을 정말 바꿈
+  s = await lose(p, "mockPaste");
+  await pasteAt(p, one, "40\t41"); await expect.poll(() => s.n, LOAD).toBe(1);
+  await call(rq, "mockCell", { id, attempt_id: (await kid()).id, item_id: (await g()).items.math[1].id, value: "50", from: 41 });
+  s.stop(); await pasteAt(p, one, "42\t43");
+  await expect(toasts).toContainText("다른 분이 바꾼 칸이 1개", LOAD); expect(await m(), "하나도 안 넣음").toEqual([40, 50]);
+  await expect(two).toHaveValue("50", LOAD);
+  await pasteAt(p, one, "42\t43"); await expect.poll(m, LOAD).toEqual([42, 43]); // 새로 받은 값을 보고 다시 붙이면 들어감
+  await p.unrouteAll({ behavior: "ignoreErrors" });
+  // 설정 표: 답을 잃은 뒤 다시 받는 것이 늦어 화면이 아직 옛 값일 때 고쳐 다시 붙임
+  const max = async () => ((await g()).items.math as J[]).map((x) => x.max);
+  await p.goto(`/#/weiz/mock/${id}/settings`);
+  const top = p.getByLabel("수학 1번 배점"); await expect(top).toBeVisible(LOAD);
+  s = await lose(p, "mockSetupPaste"); let open = (): void => {}, slow = 0; const gate = new Promise<void>((ok) => { open = ok; });
+  await p.route((u) => u.href === API, async (r) => { if (["mockGet", "mockChanged", "mockRev"].includes((r.request().postDataJSON() as J | null)?.action)) { slow++; await gate; } await r.fallback(); });
+  await pasteAt(p, top, "80\n81", false); await expect.poll(() => s.n, LOAD).toBe(1); await expect.poll(() => slow, LOAD).toBeGreaterThan(0);
+  await expect(top, "화면은 옛 값인 채").toHaveValue("100");
+  expect(await max()).toEqual([80, 81]);
+  s.stop(); await pasteAt(p, top, "80\n85", false);
+  await expect.poll(max, { ...LOAD, message: "고친 설정 표가 들어감" }).toEqual([80, 85]);
+  open(); await expect(p.getByLabel("수학 2번 배점")).toHaveValue("85", LOAD); await expect(toasts).not.toContainText("다른 분");
+});
+
+test("엑셀 가져오기(틀191): 답을 잃은 뒤 고친 엑셀을 올리면 앞 것이 들어갔다고 알리고 고르게 함 — 바꾸면 지운 점수도 앞 시험도 남지 않음", async ({ page: p, request: rq }) => {
+  await openAs(p, ME, `/#/weiz/mock/${S.mock}/manage`, 45_000);
+  const file = (round: number, rows: [string, (number | null)[]][]) => ({ name: `가상 되올림 ${round}차 ${rows.length}줄.xlsx`, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(xlsxBytes(toolSheets({ year: 2045, round, title: `가상 되올림 ${round}차`,
+    items: { math: [{ no: "1", area: "대수", max: 10 }, { no: "2", area: "대수", max: 10 }], sci: [] }, cutoffs: [], rows: rows.map(([name, m]) => ({ name, center: S.center.name, m, s: [] })), avg: { m: [5, 5], s: [] } }))) });
+  const list = async () => ((await call(rq, "mockList")).rows as J[]).filter((x) => x.school_year === 2045).map((x) => `${x.round}차 응시 ${x.takers}`).sort();
+  const scores = async (round: number) => { const e = ((await call(rq, "mockList")).rows as J[]).find((x) => x.school_year === 2045 && x.round === round)!; return ((await call(rq, "mockGet", { id: e.id })).takers as J[]).map((t) => [t.name, ...t.m]); };
+  const box = p.locator(".mk-imp"), sent = p.getByTestId("mock-sent"), pick = p.locator("input[type=file]"), go = p.getByRole("button", { name: "가져오기 실행" });
+  const run = async () => { await go.click(); await p.getByRole("dialog", { name: "가져오기 실행" }).getByRole("button", { name: "가져오기", exact: true }).click(); };
+  // 답도, 다시 확인하는 답도 잃음 → 들어갔는지 모름
+  await pick.setInputFiles(file(1, [["가상하나", [7, 8]], ["가상둘", [6, 5]]]));
+  await expect(box).toContainText("넣을 점수 4 /", LOAD);
+  const a = await lose(p, "mockImport"), b = await lose(p, "mockImportCheck");
+  await run(); await expect.poll(() => a.n, LOAD).toBe(1);
+  await expect(p.locator("#toasts")).toContainText("들어갔는지 확인하지 못했습니다", LOAD); expect(await list()).toEqual(["1차 응시 2"]);
+  a.stop(); b.stop();
+  // 점수 하나를 지우고 차수를 고쳐 다시 올림
+  await pick.setInputFiles(file(2, [["가상하나", [7, null]], ["가상둘", [6, 5]]]));
+  await expect(sent).toContainText("앞서 올린 파일이 이미 들어가 있습니다", LOAD); await expect(sent).toContainText("2045학년도 1차");
+  await expect(go, "고르기 전에는 실행할 것이 없음").toBeDisabled();
+  await prPhoto(p, PR, "import-choose"); await prPhoto(p, PR, "import-choose-1280", 1280);
+  await sent.getByRole("radio", { name: /^앞 것을 이 파일로 바꾸기/ }).check();
+  await expect(go).toBeEnabled(LOAD); await run();
+  await expect(p.locator("#toasts")).toContainText("1개 파일을 가져왔습니다", LOAD);
+  expect(await list(), "시험은 하나").toEqual(["2차 응시 2"]); expect((await scores(2)).sort()).toEqual([["가상둘", 6, 5], ["가상하나", 7, null]]);
+  // 다음에 올리는 파일에는 묻지 않음 · 그대로 두기를 고르면 둘 다
+  await pick.setInputFiles(file(3, [["가상하나", [1, 2]]]));
+  await expect(box).toContainText("넣을 점수 2 /", LOAD); await expect(sent).toHaveCount(0);
+  const c = await lose(p, "mockImport"), d = await lose(p, "mockImportCheck");
+  await run(); await expect.poll(() => c.n, LOAD).toBe(1); await expect.poll(() => d.n, LOAD).toBeGreaterThan(0);
+  await expect(p.locator("#toasts")).toContainText("들어갔는지 확인하지 못했습니다", LOAD); c.stop(); d.stop();
+  await pick.setInputFiles(file(4, [["가상둘", [3, 4]]]));
+  await sent.getByRole("radio", { name: /^앞 것은 그대로 두고/ }).check(LOAD);
+  await expect(go).toBeEnabled(LOAD); await run();
+  await expect.poll(list, LOAD).toEqual(["2차 응시 2", "3차 응시 1", "4차 응시 1"]);
 });

@@ -6,6 +6,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
+import { guardItems } from "../../lib/mock_own.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { sameVer, ymdDate } from "../../lib/scope.ts";
@@ -146,7 +147,7 @@ export default [
    *  배점을 줄여 이미 넣은 점수가 만점을 넘게 되면 깎지 않고 거절 + 목록(D-04, 원본은 깎음 — 일부러 다름). */
   defineAction({
     name: "mockConfigSave", who: { area: AREA, need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    run: async ({ tx, ws, body, me, access }) => {
       // 잠금 순서: 학년도·차수 잠금 → 시험 줄(가져오기·옛 자료 옮기기와 같은 순서 — 서로 기다리다 막히지 않게, 4-D 확인 검수 L-A)
       const year = yearOf(body.school_year), round = roundOf(body.round);
       const pre = await examOf(tx, ws, body.id);
@@ -174,6 +175,11 @@ export default [
         if (sameItems(sh.items[s], items[s])) continue;
         if (Number(revs[s]) !== sh.sec[s].rev) fail(`다른 분이 그사이 ${SUBJ_KO[s]} 문항이나 점수를 바꿨습니다. 다시 불러온 뒤 해 주세요.`, 409, "conflict");
         changed.push(s);
+      }
+      // 과목 선생님: 점수가 든 남의 과목 문항은 빼거나 영역을 바꾸지 못한다(칸 하나 · 삭제와 같은 규칙)
+      for (const s of changed) {
+        const to = new Map(items[s].map((x) => [x.id, x.area]));
+        await guardItems(tx, ws, e.id, me, access!, sh.items[s].filter((o) => to.get(o.id) !== o.area).map((o) => ({ ...o, s })));
       }
       // 배점을 줄인 문항에 만점을 넘는 점수가 있으면 거절(목록)
       const over: string[] = [];
