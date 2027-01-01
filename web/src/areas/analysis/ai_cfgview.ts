@@ -87,7 +87,7 @@ async function sendNote(name: string, note: string, k: string, at: { ws: string;
     delete C.failed[k];
     toast("단원 설명을 저장했습니다.", "ok");
     return true;
-  } catch (e) { C.draft[k] ??= note; C.failed[k] = errMsg(e); toast(saidAs(errMsg(e), `${name} 설명을 저장하지 못했습니다. 쓴 글은 칸에 남겨 두었습니다. [다시 저장]을 눌러 주세요.`), "bad"); return false; }
+  } catch (e) { C.draft[k] ??= note; C.failed[k] = errMsg(e); toast(saidAs(`${name} 설명을 저장하지 못했습니다. 쓴 글은 칸에 남겨 두었습니다. [다시 저장]을 눌러 주세요.`, { why: errMsg(e), of: ["subject", "level", "name"] }), "bad"); return false; }
 }
 
 export function unitNotesCard(app: App): TemplateResult {

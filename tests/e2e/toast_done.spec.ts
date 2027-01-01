@@ -82,7 +82,7 @@ test("들어갔는지 모르는 저장: 새 열쇠로 하나 더 넣은 것으�
 test("화면이 까닭 대신 제 글로 알린 것(saidAs): 그 저장이 되면 거두고, 다른 저장이 되면 둠", async () => {
   const k = kit(), MOVED = "다른 분이 과목 순서를 먼저 바꿨습니다. 최신 목록을 불러옵니다.";
   const move = (id: number, dir: string, over: number) => key("naesinSubjectMove", { center_id: 1, id, dir, over }), note = (name: string, text: string) => key("anaUnitNoteSave", { subject: "가상과목", level: "중", name, note: text });
-  const tell = async (id: string, text: string, unsure = false) => { n.refuseSave(id, NO, unsure); expect(n.saidAs(NO, text), "글은 그대로").toBe(text); boxes.push(new Box(text, Date.now())); await wait(); };
+  const tell = async (id: string, text: string, unsure = false) => { n.refuseSave(id, NO, unsure); expect(n.saidAs(text, { why: NO }), "글은 그대로").toBe(text); boxes.push(new Box(text, Date.now())); await wait(); };
   await tell(move(3, "up", 2), MOVED);
   await k.ok(move(4, "up", 3)); expect(k.left(), "다른 과목").toEqual([MOVED]);
   await k.ok(move(3, "down", 4)); expect(k.left(), "다른 쪽으로").toEqual([MOVED]);
@@ -97,6 +97,41 @@ test("화면이 까닭 대신 제 글로 알린 것(saidAs): 그 저장이 되�
   n.refuseSave(move(7, "up", 6), NO, false); await tell(move(8, "up", 7), MOVED);
   await k.ok(move(8, "up", 7)); expect(k.left()).toEqual([MOVED]);
   await k.ok(move(7, "up", 6)); expect(k.left()).toEqual([]);
+});
+/** 서버가 200 으로 답하며 받지 않음(net.ts done 이 적어 둠) → 화면이 제 글로 알림 */
+const declined = async (id: string, text: string, of?: string[]) => { n.declineSave(id); boxes.push(new Box(n.saidAs(text, { of }), Date.now())); await wait(); };
+test("서버가 받지 않았다고 답한 것(까닭 글 없음): 화면이 글을 이어 주면 같은 저장이 될 때 거두고, 이어 주지 않은 글은 둠", async () => {
+  const k = kit(), SAID = "그사이 다른 분이 고쳤습니다. 다시 확인해 주세요.", row = (id: number, ver: number, name: string) => key("가상줄", { id, ver, name });
+  await declined(row(1, 1, "가"), SAID);
+  await k.ok(row(2, 1, "가")); expect(k.left(), "다른 줄").toEqual([SAID]);
+  await k.ok(row(1, 2, "나")); expect(k.left(), "새 판을 받아 고쳐 저장").toEqual([]);
+  await declined(key("anaDelete", { exam: "가상", base: 1, base_id: 5 }), SAID); await k.ok(key("anaDelete", { exam: "가상", base: 2, base_id: 5 })); expect(k.left(), "새로 본 판으로 다시").toEqual([]);
+  const name = (from: string) => key("가상이름", { center_id: 1, display_name: "가상관", from });
+  await declined(name("옛"), SAID); await k.ok(name("새")); expect(k.left(), "화면이 본 앞 값만 달라짐").toEqual([]);
+  n.declineSave(row(3, 1, "가")); boxes.push(new Box(SAID, Date.now())); await wait(); await k.ok(row(3, 1, "가")); expect(k.left(), "이어 주지 않은 글").toEqual([SAID]);
+  boxes = []; await wait(1050); // 이어 주지 않은 것이 아래 글에 걸리지 않게(1초 안의 것을 잇는다)
+  await declined(row(4, 1, "가"), "가상 글 하나"); await declined(row(5, 1, "가"), "가상 글 둘"); // 잇달아 난 둘은 저마다 제 글로
+  await k.ok(row(5, 2, "가")); expect(k.left()).toEqual(["가상 글 하나"]); await k.ok(row(4, 2, "가")); expect(k.left()).toEqual([]);
+});
+test("대상 칸(of)을 적은 자리: 값이 달라도 대상이 같으면 거두고, 대상이 다르거나 들어갔는지 모르는 저장이면 둠", async () => {
+  const k = kit(), SAID = "그사이 다른 분이 이 학년의 학급 평균을 고쳤습니다.", avg = (grade: string, rows: unknown[], stamp: string) => key("diagClassAvgSave", { grade, stamp, rows });
+  const A = [{ class_name: "가상1반", v: 70 }], B = [...A, { class_name: "가상2반", v: 80 }];
+  await declined(avg("중1", A, "1"), SAID, ["grade"]);
+  await k.ok(avg("중2", A, "1")); expect(k.left(), "다른 학년").toEqual([SAID]);
+  await k.ok(key("diagClassAvgSave", { grade: "중1", stamp: "2", rows: B }, "b")); expect(k.left(), "다른 작업공간").toEqual([SAID]);
+  await k.ok(avg("중1", B, "2")); expect(k.left()).toEqual([]);
+  await declined(avg("중1", A, "1"), SAID); await k.ok(avg("중1", B, "2")); expect(k.left(), "대상을 적지 않으면 값이 다른 것은 모름").toEqual([SAID]);
+  boxes = []; n.refuseSave(avg("중1", A, "1"), NET, true); boxes.push(new Box(n.saidAs("가상 답 끊김 글", { why: NET, of: ["grade"] }), Date.now())); await wait();
+  await k.ok(avg("중1", B, "2")); expect(k.left(), "들어갔는지 모르는 저장은 대상만으로 거두지 않음").toEqual(["가상 답 끊김 글"]);
+  await k.ok(avg("중1", A, "1")); expect(k.left()).toEqual([]);
+  await declined(key("가상대상", { rows: [1] }), SAID, ["grade"]); await k.ok(key("가상대상", { rows: [2] })); expect(k.left(), "그 칸이 없으면 대상을 모름").toEqual([SAID]);
+});
+test("대상 칸(of)의 조건: 칸 하나씩 보내는 자리에서는 칸 이름까지 적어야 다른 칸의 저장이 안 들어간 칸의 알림을 거두지 않음", async () => {
+  const k = kit(), SAID = "그사이 다른 분이 이 칸을 바꿨습니다.", cell = (attempt_id: number, field: string, value: string) => key("가상칸하나", { attempt_id, field, value });
+  await declined(cell(1, "kor", "90"), SAID, ["attempt_id", "field"]);
+  await k.ok(cell(1, "eng", "80")); expect(k.left(), "같은 학생의 다른 칸").toEqual([SAID]);
+  await k.ok(cell(2, "kor", "80")); expect(k.left(), "다른 학생의 같은 칸").toEqual([SAID]);
+  await k.ok(cell(1, "kor", "95")); expect(k.left(), "그 칸").toEqual([]);
 });
 test("단추가 달린 알림 · 꼭 볼 알림 · 커서가 든 알림은 저장이 되어도 둠", async () => {
   const k = kit();

@@ -7,6 +7,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { type CodeKind, FIELD_LABEL, fieldsOf, type QField, type Question, unitOptions } from "../../shared/core/paper_calc";
 import { href, withQ } from "../../shared/core/route";
+import { saidAs } from "../../shared/ui/net_lost";
 import { ask, errMsg, toast, clearToast } from "../../shared/ui/ui";
 import { can, type App } from "../../shell/app";
 import { codesOf, loadList, loadMarks, subjectsOf } from "./state";
@@ -113,7 +114,7 @@ function saveDraft(app: App, at = runHere(app)): void {
     try {
       const r = await api<{ draft_ver: number; conflict?: boolean; draft?: Draft }>("anaAiDraft", { ws: at.ws, run_id: id, draft_ver: vers.get(d), ...d });
       ends.set(d, r.conflict ? "clash" : ""); vers.set(d, r.draft_ver);
-      if (r.conflict) toast(`${away(at)}다른 분이 먼저 고친 초안${AIS.draft === d ? "을 불러왔습니다. 다시 확인해 주세요." : "이 있어 고친 것을 저장하지 않았습니다. 그 시험을 열어 확인해 주세요."}`, "bad");
+      if (r.conflict) toast(saidAs(`${away(at)}다른 분이 먼저 고친 초안${AIS.draft === d ? "을 불러왔습니다. 다시 확인해 주세요." : "이 있어 고친 것을 저장하지 않았습니다. 그 시험을 열어 확인해 주세요."}`, { of: ["run_id"] }), "bad");
       if (AIS.draft === d) { AIS.draftVer = r.draft_ver; if (r.conflict && r.draft) AIS.draft = structuredClone(r.draft); else ends.set(d, ""); }
       // 확인 거리(총평 낡음·문항 수 등)는 표에 따라 바뀜 — 검수 중에는 진행 확인이 쉬므로 저장 뒤 다시 받는다
       if (AIS.runId !== id) return;
@@ -276,12 +277,13 @@ async function confirmOnce(app: App, force: boolean, at: RunAt & { acks: string[
     }
     if (r.conflict && r.draft) {
       // 초안 번호가 다름 = 다른 분이 검수 초안을 먼저 고침. '다른 길 저장'이 아니므로 덮어쓰기를 묻지 않고 새 초안을 불러와 다시 확인받는다
+      const said = saidAs("다른 분이 먼저 고친 초안을 불러왔습니다. 확인한 뒤 다시 [확정 저장]을 눌러 주세요.");
       await reloadDraft(app);
-      toast("다른 분이 먼저 고친 초안을 불러왔습니다. 확인한 뒤 다시 [확정 저장]을 눌러 주세요.", "bad");
+      toast(said, "bad");
       return;
     }
     if (r.conflict) {
-      if (force) { toast("확정하지 못했습니다. 다시 시도해 주세요.", "bad"); return; }
+      if (force) { toast(saidAs("확정하지 못했습니다. 다시 시도해 주세요."), "bad"); return; }
       if (!(await ask("다른 분이 먼저 저장했습니다", `분석을 시작한 뒤 이 시험을 ${r.by ? `${r.by}님이 ` : ""}다른 길로 저장했습니다. 그래도 AI 분석 내용으로 바꿀까요? 지금 내용은 이전 버전으로 보관됩니다.`, "그래도 확정"))) return;
       if (AIS.runId === at.id) await confirmOnce(app, true, at);
       return;
