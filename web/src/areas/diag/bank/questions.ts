@@ -31,11 +31,12 @@ const mark = (tr: Element | null) => { if (marked === tr) return; marked?.classL
 async function move(app: App, q: Question, to: number): Promise<void> {
   if (moving) return;
   moving = true;
+  const pid = S.pid;
   app.redraw();
   try {
     const r = await withTaking((taking) => api<Parts & { same?: boolean }>("bankQuestionMove", { id: q.id, ver: q.ver, to, taking }));
     if (!r) return; // 풀고 있는 학생이 있어 그만둠
-    setParts(S.pid, r);
+    if (S.pid === pid) setParts(pid, r); // 답을 기다리는 사이 시험지를 바꿨으면 지금 보는 시험지의 문항을 덮지 않는다(돌아오면 새로 받음)
     if (r.conflict) toast(saidAs("그사이 다른 분이 문항을 고쳤습니다. 다시 불러온 차례를 보고 다시 옮겨 주세요."), "bad");
   } catch (e) {
     toast(errMsg(e), "bad");
