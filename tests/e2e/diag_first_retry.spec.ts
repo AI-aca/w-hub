@@ -60,3 +60,12 @@ test("본문이 따로 열리는 화면(응시 기록)은 왼쪽 시험지 칸 �
   await expect(pick.locator("option", { hasText: "가상 진단" })).toHaveCount(2, LOAD);
   await expect(again).toHaveCount(0);
 });
+
+test("왼쪽 목록을 접어 시험지 칸이 안 보이면 붉은 줄이 알림", async ({ page }) => {
+  await openAs(page, "owner@test.kr", `/#/${WS}/diag/attempts`);
+  await page.getByRole("button", { name: "화면 목록 접기" }).click();
+  await failAction(page, "bankPapers", "cut"); await page.reload();
+  await expect(page.locator("#net .net-band")).toContainText(SAY.cut, LOAD);
+  await expect(page.getByTestId("diag-paper-pick")).toBeHidden();
+  await page.getByRole("button", { name: "화면 목록 펼치기" }).click();
+});

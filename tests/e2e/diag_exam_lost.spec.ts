@@ -133,7 +133,7 @@ async function loseSubmit(page: Page, old = false) {
   const s = { off: false, sent: 0 };
   await page.route((u) => u.href === API, async (r) => {
     const a = (r.request().postDataJSON() as J | null)?.action;
-    if (s.off) return r.abort("internetdisconnected");
+    if (s.off || s.sent && a === "diagSave") return r.abort("internetdisconnected"); // 답 저장은 끝까지 안 됨 — 먼저 닿으면 '이미 제출된 시험' 안내가 뜬다
     if (a !== "diagSubmit") return r.fallback();
     if (++s.sent === 1) { await r.fetch(); s.off = true; return r.abort("internetdisconnected"); }
     if (!old) return r.fallback();
@@ -142,7 +142,7 @@ async function loseSubmit(page: Page, old = false) {
   return s;
 }
 const answerNow = async (name: string) => JSON.stringify((await apiCall(S.rq, "diagGradeGet", { attempt_id: (await session(name)).attempt_id }, S.T.de, WS)).items);
-for (const c of [{ n: "시간이 끝나 저절로 다시 제출", name: "가상제출하나", edit: true, clock: true }, { n: "고치지 않고 [제출]을 다시 누름", name: "가상제출둘", edit: false }, { n: "고쳤지만 서버가 옛것", name: "가상제출셋", edit: true, old: true }] as { n: string; name: string; edit: boolean; clock?: boolean; old?: boolean }[])
+for (const c of [{ n: "시간이 끝나 저절로 다시 제출", name: "가상제출하나", edit: true, clock: true }, { n: "고치고 [제출]을 다시 누름", name: "가상제출넷", edit: true }, { n: "고치지 않고 [제출]을 다시 누름", name: "가상제출둘", edit: false }, { n: "고쳤지만 서버가 옛것", name: "가상제출셋", edit: true, old: true }] as { n: string; name: string; edit: boolean; clock?: boolean; old?: boolean }[])
 test(`⑤ 제출의 답을 잃음 · ${c.n}`, async ({ page, request }) => {
   const code = await diagIssue(request, S.T.de, S.p.pid, c.name); if (c.clock) await page.clock.install();
   const s = await loseSubmit(page, c.old); await page.goto("/?diag=1"); await enter(page, code.code, c.name); await go(page);
@@ -156,7 +156,8 @@ test(`⑤ 제출의 답을 잃음 · ${c.n}`, async ({ page, request }) => {
   s.off = false; if (!c.clock) await press.click();
   const done = page.getByRole("region", { name: "제출 끝" }), kept = page.getByTestId("dx-kept"); await expect(done).toBeVisible({ timeout: 15_000 });
   if (c.edit && !c.old) {
-    await expect(kept).toContainText("앞서 [제출]을 눌렀을 때의 답으로 이미 제출되어 있습니다. 그 뒤에 고친 3번 답은 제출되지 않았습니다."); await expect(kept).toContainText("끊긴 뒤 고친 답"); await expect(done).not.toContainText("지금까지 쓴 답으로"); await shots(page, "5_제출_뒤에_고친_답");
+    await expect(kept).toContainText("앞서 [제출]을 눌렀을 때의 답으로 이미 제출되어 있습니다. 그 뒤에 고친 3번 답은 제출되지 않았" + (c.clock ? "을 수 있습니다." : "습니다.")); // 끊긴 동안 고친 답으로도 여러 번 보냈으면 어느 것이 닿았는지 화면은 모른다
+    await expect(kept).toContainText("끊긴 뒤 고친 답"); await expect(done).not.toContainText("지금까지 쓴 답으로"); await shots(page, c.clock ? "5_시간이_끝나_다시_제출" : "5_제출_뒤에_고친_답");
     const [file] = await Promise.all([page.waitForEvent("download"), done.getByRole("button", { name: "답 파일 내려받기" }).click()]), text = readFileSync(await file.path(), "utf8");
     expect(text).toContain("앞서 제출된 뒤에 고친 답이 있어"); expect(text).toContain("3번: 끊긴 뒤 고친 답");
     await done.getByRole("button", { name: "다음 응시자" }).click(); await expect(page.getByLabel("입장 코드", { exact: true })).toBeVisible();
