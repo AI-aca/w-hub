@@ -68,7 +68,7 @@ function tell(el: El, c: { mute: boolean }): void {
 /** 치던 것을 끝냄(칸을 떠남 · Enter): 틀리면 되돌리고 true, 맞으면 붙들어 둔 change 를 한 번 보낸다 */
 function done(el: El): boolean {
   const c = cur;
-  if (c?.el !== el || !c.typed) return false;
+  if (c?.el !== el || !c.typed && !el.validity.badInput) return false; // 글자로 치지 않았어도 빈 칸에서 위아래 화살표로 일부만 넣고 떠나면 아래에서 되돌리고 알린다
   free(c); c.typed = false;
   const held = c.held, v = el.value;
   c.held = false;

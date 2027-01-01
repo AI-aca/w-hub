@@ -90,6 +90,16 @@ export async function quitDay(tx: Tx, email: string, at: At, cls: number | null,
   return q?.on_date ?? null;
 }
 
+/** 이미 다시 수강 중인 학생의 다시 듣는 날: 같은 날이거나 날짜 줄이 없으면 null(고칠 것 없음) · 내 앞 저장이 아니거나(mine) 고칠 수 없으면 false · 고쳤으면 앞 날짜 */
+export async function backDay(tx: Tx, email: string, at: At, day: string, mine: boolean): Promise<string | null | false> {
+  const ms = await movesOf(tx, at.course_id, at.student_id), live = turnsOf(ms), end = live.at(-1);
+  if (end?.kind !== "입반" || live.at(-2)?.kind !== QUIT || end.on_date === day) return null;
+  if (!mine) return false;
+  moveDateOk(ms.filter((m) => m.id !== end.id), "입반", day);
+  await tx`update class.class_moves set on_date = ${day}, ver = ver + 1, updated_at = now(), updated_by = ${email} where id = ${end.id}`;
+  return end.on_date;
+}
+
 /** 그만둔 날과 그 뒤 수업에 적힌 기록 · 복습 점수의 수(명단에 안 나와 보이지 않게 되는 칸 — 화면이 알린다) */
 export async function lateCount(tx: Tx, at: At, day: string): Promise<number> {
   const [r] = await tx`select (select count(*) from class.records r join class.sessions s on s.id = r.session_id join class.terms t on t.id = s.term_id
