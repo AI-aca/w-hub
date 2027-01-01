@@ -155,6 +155,7 @@ test(`⑤ 제출의 답을 잃음 · ${c.n}`, async ({ page, request }) => {
   else if (c.edit) { await page.locator(".dx-bar").getByRole("button", { name: "제출" }).click(); }
   s.off = false; if (!c.clock) await press.click();
   const done = page.getByRole("region", { name: "제출 끝" }), kept = page.getByTestId("dx-kept"); await expect(done).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(c.clock ? 0 : 500); await expect(page.locator("#net .net-band"), "제출된 것을 확인했으므로 저장됐는지 알 수 없다는 붉은 줄은 없음").toHaveCount(0);
   if (c.edit && !c.old) {
     await expect(kept).toContainText("앞서 [제출]을 눌렀을 때의 답으로 이미 제출되어 있습니다. 그 뒤에 고친 3번 답은 제출되지 않았" + (c.clock ? "을 수 있습니다." : "습니다.")); // 끊긴 동안 고친 답으로도 여러 번 보냈으면 어느 것이 닿았는지 화면은 모른다
     await expect(kept).toContainText("끊긴 뒤 고친 답"); await expect(done).not.toContainText("지금까지 쓴 답으로"); await shots(page, c.clock ? "5_시간이_끝나_다시_제출" : "5_제출_뒤에_고친_답");
