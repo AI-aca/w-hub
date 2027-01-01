@@ -212,5 +212,5 @@ export function examPayload(a: {
   };
 }
 
-/** diagSubmit 응답: 점수·채점 결과 없이 이것만(Q-03·Q-13) */
-export const submitReply = (submitted_at: Date) => ({ ok: true as const, submitted_at: submitted_at.toISOString() });
+/** diagSubmit 응답: 점수·채점 결과 없이 이것만(Q-03·Q-13). not_saved = 시간이 끝난 뒤에 닿아 쓰지 않은 답의 문항 번호(있을 때만 — 화면이 학생에게 알림) */
+export const submitReply = (submitted_at: Date, not_saved: number[] = []) => ({ ok: true as const, submitted_at: submitted_at.toISOString(), ...(not_saved.length ? { not_saved } : {}) });

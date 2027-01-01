@@ -6,17 +6,20 @@ import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { api } from "../../shared/core/api";
 import { badRatios, fmax, parseRatio } from "../../shared/core/mock_calc";
+import { cutLimit, dupCuts, dupNos, overCuts, type SetBad } from "../../shared/core/mock_dup";
 import { FULL } from "../../shared/core/mock_full";
 import { noneText, tell } from "../../shared/core/mock_tell";
+import { dayOut } from "../../shared/core/mock_year";
 import { go, href, onlyHere } from "../../shared/core/route";
 import { gridMove } from "../../shared/ui/grid";
 import { grow } from "../../shared/ui/textbox";
 import { qtip } from "../../shared/ui/qtip";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { type App, can } from "../../shell/app";
 import { badNum } from "../../shared/ui/numguard";
 import { addItems, carryCut, carryCutLeave, commitCutoff, cur, delCutoff, delItem, heldInv, type Kind, labelOfCell, moveRow, type NewCut, pasteSetup, saveSetup, SD, SET_DEL, SK, sKey, SSAVING, txt } from "./setup_save";
 import { loadList, M, type Sheet, type Subj, SUBJ_KO } from "./state";
+import { yearText } from "./year_text";
 
 /** 아직 서버에 없는 커트라인 새 줄(이름을 넣으면 만든다) */
 const NEW: NewCut[] = [];
@@ -25,14 +28,20 @@ let nk = 0, newFor = 0; // newFor = NEW 가 속한 시험(시험을 바꾸면 �
 /** 자동 저장 칸 하나(input). type 은 text·number·date */
 function cell(app: App, kind: Kind, row: number, field: string, label: string, o: { type?: string; gr?: number; gc?: number; cls?: string; ph?: string } = {}): TemplateResult {
   const key = sKey(kind, row, field), saved = SK.raw(key, txt(cur(kind, row, field))), v = SD.value(key, saved);
+  const day = o.type === "date"; // 날짜 칸은 max 가 없으면 연도를 여섯 자리까지 받아 20261212 를 이어 치면 '202612-12-' 로 남고 저장되지 않는다 → 네 자리로. 덜 채운 날짜는 떠날 때 알린다
   const cut = kind === "cutoff"; // 커트라인은 새 줄에서 커서가 옮겨 온 칸일 수 있다(carryCut)
-  return html`<input data-f=${field} class=${o.cls ?? "sel"} type=${o.type ?? "text"} aria-label=${label} aria-invalid=${heldInv(key)} placeholder=${o.ph ?? nothing}
+  return html`<input data-f=${field} class=${o.cls ?? "sel"} type=${o.type ?? "text"} aria-label=${label} aria-invalid=${heldInv(key)} placeholder=${o.ph ?? nothing} max=${day ? "9999-12-31" : nothing}
     data-gr=${o.gr ?? nothing} data-gc=${o.gc ?? nothing} .value=${live(v)} @input=${(e: Event) => { SD.input(key)(e); if (cut && !badNum(e)) carryCut(app, row, field, (e.target as HTMLInputElement).value, label); }}
-    @blur=${() => { SD.blur(key, saved)(); if (cut) carryCutLeave(row, field); }}
+    @blur=${(e: Event) => { if (day && badNum(e)) toast(`${label}: 날짜가 덜 채워져 저장하지 않았습니다. 연 · 월 · 일을 모두 넣어 주세요.`, "bad"); SD.blur(key, saved)(); if (cut) carryCutLeave(row, field); }}
     @keydown=${o.gr != null ? (e: KeyboardEvent) => gridMove(e, o.gr!, o.gc!) : nothing}
     @change=${(e: Event) => void saveSetup(app, kind, row, field, (e.target as HTMLInputElement).value, label)}>`;
 }
 const tdCls = (kind: Kind, row: number, field: string) => `inp${SSAVING.has(sKey(kind, row, field)) ? " saving" : ""}`;
+
+/** 막지 않고 알리기만 하는 줄(없으면 그리지 않음) */
+const warnBox = (id: string, l: string[]) => (l.some(Boolean) ? html`<div class="callout al-in" role="status" data-testid=${id}><span>${yearText(l.filter(Boolean).join(". "))}</span></div>` : nothing);
+/** 전에 저장된 시험에 같은 문항번호 · 같은 이름 커트라인 · 만점보다 큰 커트라인이 있으면 알린다(새로 저장하는 것은 서버가 막음 — mock_dup.ts) */
+const badBox = (id: string, l: SetBad[]) => warnBox(id, l.length ? [...l.map((x) => x.text), "고쳐 주세요"] : []);
 
 function basic(app: App, s: Sheet): TemplateResult {
   const e = s.exam, f = (field: string, type = "text") => html`<label>${labelOfCell("exam", field)}${cell(app, "exam", e.id, field, labelOfCell("exam", field), { type })}${SK.why(sKey("exam", e.id, field))}</label>`;
@@ -40,13 +49,13 @@ function basic(app: App, s: Sheet): TemplateResult {
   const ok = !badRatios(e.conv).length, km = ok ? parseRatio(e.conv.math) : NaN, ks = ok ? parseRatio(e.conv.sci) : NaN, mk = sKey("exam", e.id, "memo"), was = SK.raw(mk, e.memo ?? ""), memo = SD.value(mk, was);
   return html`<div class="mk-cols">
     <div class="card"><div class="ch"><h3>기본 정보</h3></div><div class="cb frm">
-      ${f("school_year", "number")}${f("round", "number")}${f("title")}${f("date", "date")}${f("conv.math")}${f("conv.sci")}
+      ${f("school_year", "number")}${f("round", "number")}${f("title")}${f("date", "date")}${warnBox("year-out", [dayOut(e.school_year, e.date)])}${f("conv.math")}${f("conv.sci")}
       <label>메모${SK.why(mk)}<textarea ${grow()} class="cellta" aria-label="메모" aria-invalid=${heldInv(mk)} .value=${live(memo)} @input=${SD.input(mk)} @blur=${SD.blur(mk, was)}
         @change=${(ev: Event) => void saveSetup(app, "exam", e.id, "memo", (ev.target as HTMLTextAreaElement).value, "메모")}></textarea></label>
       <div class="note">성적표 제목: [ ${e.school_year}학년도 영재학교 대비 ] ${e.title} [${e.round}차] 결과표</div>
       <div class="note">환산 만점: 수학 ${fmax(mt * km)} + 과학 ${fmax(st * ks)} = <b>${fmax(mt * km + st * ks)}</b>${mt + st ? nothing : html` <span class="chip warn">배점 없음</span>`}</div>
       ${none ? html`<div class="callout al-in" role="status" data-testid="area-none">${none}</div>` : nothing}
-      ${full === FULL ? nothing : html`<div class="callout al-in" role="status" data-testid="full-odd">이 시험의 환산 만점은 <b>${full}점</b>입니다. 보통은 ${FULL}점입니다(처음 값 수학 100 × 1.2 + 과학 120 × 2/3). 배점과 위의 환산 비율이 맞는지 확인하세요. 커트라인을 이미 넣은 시험은 비율을 고치면 환산 점수만 바뀌어 커트라인과 눈금이 어긋날 수 있습니다.</div>`}
+      ${full === FULL ? nothing : html`<div class="callout al-in" role="status" data-testid="full-odd"><span>이 시험의 환산 만점은 <b>${full}점</b>입니다. 보통은 ${FULL}점입니다(처음 값 수학 100 × 1.2 + 과학 120 × 2/3). 배점과 위의 환산 비율이 맞는지 확인하세요. 커트라인을 이미 넣은 시험은 비율을 고치면 환산 점수만 바뀌어 커트라인과 눈금이 어긋날 수 있습니다.</span></div>`}
     </div></div>
     <div class="card"><div class="ch"><h3>모의 종합 반영</h3></div><div class="cb frm">
       <label class="mk-chk"><input type="checkbox" aria-invalid=${heldInv(sKey("exam", e.id, "in_mock_total"))} .checked=${live(e.in_mock_total)}
@@ -78,7 +87,7 @@ function itemTable(app: App, s: Sheet, sb: Subj): TemplateResult {
         <td class=${tdCls("item", id, "area")}>${area(id, x.area, i)}</td>
         <td class=${tdCls("item", id, "max")} @paste=${(e: ClipboardEvent) => void pasteSetup(app, "item", sb, i, 2, e)}>${cell(app, "item", id, "max", `${rl} 배점`, { type: "number", gr: i, gc: base + 2, cls: "" })}</td>
         <td class="mk-act"><button class="btn sm" aria-label=${`${rl} 위로`} ?disabled=${i === 0} @click=${() => void moveRow(app, "item", id, "up", its[i - 1].id!)}>위로</button></td><td class="mk-act"><button class="btn sm" aria-label=${`${rl} 아래로`} ?disabled=${i === its.length - 1} @click=${() => void moveRow(app, "item", id, "down", its[i + 1].id!)}>아래로</button></td><td class="mk-act"><button class="btn sm bad" ?disabled=${SET_DEL.busy} aria-label=${`${rl} 문항 삭제`} @click=${() => void delItem(app, x, sb)}>삭제</button></td></tr>`; })}
-    </tbody></table></div>${its.length ? html`<div class="note" style="margin-top:6px">엑셀에서 번호·영역·배점을 복사해 번호 칸에 붙여넣으면 한 번에 들어갑니다(넘친 줄은 새 문항으로).</div>` : html`<div class="empty">문항이 없습니다. [+ 문항]·[+ 10문항]으로 문항을 추가하세요.</div>`}</div></div>`;
+    </tbody></table></div>${badBox(`dup-${sb}`, dupNos(its, SUBJ_KO[sb]))}${its.length ? html`<div class="note" style="margin-top:6px">엑셀에서 번호·영역·배점을 복사해 번호 칸에 붙여넣으면 한 번에 들어갑니다(넘친 줄은 새 문항으로).</div>` : html`<div class="empty">문항이 없습니다. [+ 문항]·[+ 10문항]으로 문항을 추가하세요.</div>`}</div></div>`;
 }
 
 function cutTable(app: App, s: Sheet): TemplateResult {
@@ -99,7 +108,7 @@ function cutTable(app: App, s: Sheet): TemplateResult {
           @input=${(e: Event) => { n[k] = (e.target as HTMLInputElement).value; }} @change=${() => void make(n)}>`;
         return html`<tr class="mk-new" data-newcut=${n.k}><td class="inp">${inp("name", "이름")}</td><td class="inp">${inp("math", "수학", "number")}</td><td class="inp">${inp("sci", "과학", "number")}</td><td class="note">${n.busy ? "저장 중…" : "이름을 넣으면 저장"}</td><td class="mk-act">-</td><td class="mk-act">-</td>
           <td class="mk-act"><button class="btn sm bad" ?disabled=${!!n.busy} @click=${() => { NEW.splice(NEW.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`; })}
-    </tbody></table></div>${cs.length || NEW.length ? nothing : html`<div class="empty">커트라인 줄이 없습니다. [+ 커트라인]을 누르고 학교 이름을 넣으세요.</div>`}</div></div>`;
+    </tbody></table></div>${badBox("bad-cut", [...dupCuts(cs), ...overCuts(cs, cutLimit(s.items, s.exam.areas, s.exam.conv))])}${cs.length || NEW.length ? nothing : html`<div class="empty">커트라인 줄이 없습니다. [+ 커트라인]을 누르고 학교 이름을 넣으세요.</div>`}</div></div>`;
 }
 
 export function settingsMain(app: App, s: Sheet): TemplateResult {
@@ -111,8 +120,8 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
     <div class="mk-cols" style="margin-top:12px">${itemTable(app, s, "math")}${itemTable(app, s, "sci")}</div>
     ${cutTable(app, s)}
     <p class="note" style="margin-top:12px">다음 할 일: 문항·배점을 다 넣었으면 <a href=${href(app.ws, "mock", String(e.id), "input")}>성적 입력</a>에서 [+ 학생 넣기]로 응시 학생을 넣고 점수를 넣습니다.</p>
-    <!-- [시험 삭제]는 내신 문항 입력과 같은 자리 — 본문 맨 아래 오른쪽(항목 117 총괄 판정 msg_d25bb3d6a1a7) -->
-    <div class="mk-danger"><button class="btn bad" ?disabled=${SET_DEL.busy} @click=${async () => {
+    <!-- [시험 삭제]는 내신 문항 입력과 같은 자리 — 본문 맨 아래 오른쪽(항목 117 총괄 판정 msg_d25bb3d6a1a7). 삭제는 관리 권한만(서버 mockDelete · 시험 목록과 같게) -->
+    ${!can(app, "scores_mock", "admin") ? nothing : html`<div class="mk-danger"><button class="btn bad" ?disabled=${SET_DEL.busy} @click=${async () => {
       if (SET_DEL.busy || !(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험을 목록에서 삭제합니다. 모든 화면에서 사라지고 실전특강 연결도 풀립니다. 응시자·점수 기록은 남지만, 화면에서 되살리는 기능은 없습니다. 삭제할까요?`, "삭제"))) return;
       const here = onlyHere();
       await SET_DEL.run(() => app.redraw(), async () => {
@@ -124,6 +133,6 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
           await loadList(app);
         } catch (err) { toast(errMsg(err), "bad"); }
       });
-    }}>시험 삭제</button></div>
+    }}>시험 삭제</button></div>`}
   </div>`;
 }

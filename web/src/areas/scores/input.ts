@@ -158,7 +158,7 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
     ${cols.map(([sb, i], c) => cell(app, t, s.items[sb][i], sb, i, r, c, can2, ownItem(s, sb, s.items[sb][i]), rows, cols))}
     ${areaCols.map((a) => html`<td class=${a.ai < 0 ? "tot" : "sum"}>${f1(aval(a.sb, a.ai, ri))}</td>`)}${both ? html`<td class="tot">${f1(k.rows[ri].tot)}</td>` : nothing}
     ${del ? html`<td class="c">${can2 ? html`<button class="btn sm bad" ?disabled=${TAKER_DEL.busy} aria-label=${`${name} 응시자 삭제`} title="이 시험 응시자에서 삭제(점수도 삭제)" @click=${() => removeTaker(app, t)}>삭제</button>` : nothing}</td>` : nothing}
-  </tr>${badNote(s, t, cols, 4 + cols.length + areaCols.length + (both ? 1 : 0) + (del ? 1 : 0))}`;
+  </tr>${badNote(s, t, cols, 5 + cols.length + areaCols.length + (both ? 1 : 0) + (del ? 1 : 0))}`;
 }
 
 function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: number, can2: boolean, mine: boolean, rows: Taker[], cols: [Subj, number][]): TemplateResult {

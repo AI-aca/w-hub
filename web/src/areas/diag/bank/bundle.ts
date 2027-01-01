@@ -9,7 +9,7 @@ import { richEdit } from "../../../shared/ui/rich_edit";
 import { ask, busyFlag, errMsg, openDialog, toast } from "../../../shared/ui/ui";
 import { moreNote, typedMore } from "../../../shared/ui/typed_more";
 import type { App } from "../../../shell/app";
-import { type Bundle, type Parts, plain, S, setParts } from "./state";
+import { type Bundle, dropOldUrls, type Parts, plain, S, setParts } from "./state";
 import { mediaField, type Uploading, upLeave, upNote } from "./media";
 
 const KEYS = sendKeys();
@@ -18,6 +18,7 @@ const DEL_CONFLICT = "그사이 다른 분이 이 묶음을 고쳐 삭제하지 
 
 export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: number): void {
   const qs = S.parts?.questions ?? [];
+  dropOldUrls();
   const f = {
     title: b?.title ?? "", body_html: b?.body_html ?? "", image_media_id: b?.image_media_id ?? null, audio_media_id: b?.audio_media_id ?? null,
     audio_max_play: String(b?.audio_max_play || 1), question_ids: qs.filter((q) => b && q.bundle_id === b.id).map((q) => q.id),
