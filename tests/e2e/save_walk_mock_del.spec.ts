@@ -11,7 +11,7 @@ import { between, failAction, lastToast, noFalseSaved, sent, shot, shotNames } f
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const PR = 0, S: J = {};
+const PR = 990, S: J = {};
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const get = (rq: APIRequestContext) => call(rq, "mockGet", { id: S.id });
 const url = (tab: string) => `/#/weiz/mock/${S.id}/${tab}`;
