@@ -183,8 +183,10 @@ export default [
     name: "mockTakerAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
       const e = await examOf(tx, ws, body.id, true);
-      const ids = (Array.isArray(body.student_ids) ? body.student_ids : []).map((x) => str(x, 40)).filter(Boolean).slice(0, 500);
+      const ids = [...new Set((Array.isArray(body.student_ids) ? body.student_ids : []).map((x) => str(x, 40)).filter(Boolean))];
       if (!ids.length) fail("넣을 학생을 고르세요.");
+      // 넘으면 자르지 않고 거절(예전: 앞 500명만 넣고 나머지는 말없이 빠졌다). 화면은 500명씩 나눠 보낸다(taker_add.ts)
+      if (ids.length > 500) fail(`학생은 한 번에 500명까지 넣을 수 있습니다(지금 ${ids.length}명). 아무도 넣지 않았습니다. 화면을 새로 고친 뒤 다시 넣어 주세요.`);
       // 잠금(보관과 차례를 정함, lib/student_live.ts)은 번호 차례로 따로 — 응시 줄을 만드는 차례(성적표 줄 차례)는 아래 읽기대로 = 화면이 보낸 학생 차례
       await tx`select 1 from people.students where id::text = any(${ids}) and workspace_id = ${ws} order by id for share`;
       const studs = await tx`select s.id::text as id, s.center_id::int as center_id, coalesce(c.name, '') as center from people.students s left join org.centers c on c.id = s.center_id
@@ -215,7 +217,7 @@ export default [
       }
       const added = ins.length;
       if (added) { await bump(tx, e.id, "math", me.email); await log(tx, me.email, "모의 응시자 넣기", { id: e.id, added }, ws, AREA); }
-      return { ...(await sheetOut(tx, await examOf(tx, ws, e.id), true)), ...(await ownPart(tx, ws, e.id, me, access!)) }; // 바꾼 뒤 시험을 다시 읽어 보냄(고친 사람 이름)
+      return { ...(await sheetOut(tx, await examOf(tx, ws, e.id), true)), ...(await ownPart(tx, ws, e.id, me, access!)), added }; // 바꾼 뒤 시험을 다시 읽어 보냄(고친 사람 이름) · added = 실제로 들어간 수(이미 있던 학생은 빼고)
     },
   }),
 
@@ -272,14 +274,15 @@ export default [
                             where s.workspace_id = ${ws} and s.status = 'active' and (${cids === null} or s.center_id = any(${cids ?? []}))
                               and (${q === ""} or regexp_replace(s.name || case when s.name_no > 0 then s.name_no::text else '' end, '\\s', '', 'g') like ${like} or s.name like ${`%${q.replace(/[%_\\]/g, "\\$&")}%`})
                               and not exists (select 1 from assess.attempts a where a.assessment_id = ${e.id} and a.student_id = s.id)
-                            order by s.name, s.name_no limit 2000`;
+                            order by s.name, s.name_no limit 2001`; // 하나 더 읽어 넘쳤는지 안다
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
       // 기본 목록 = 영재학교·과학고 등록(입시 관리·생기부 진단만 모두, Tracks.sci) ∪ 실전특강
       const seen = rows.filter((r) => { const t = map.get(String(r.id)); return q !== "" || !!t?.sci || (!!t?.special && !t.paused); }); // 휴회만인 학생은 전처럼 이름으로 찾을 때만
       const tags = await examTags(tx, e.id, seen.map((r) => r.id as string));
       const out = seen.map((r) => ({ ...r, tag: tags[r.id as string] ?? "", tracks: trackList(map.get(String(r.id))) }))
         .filter((r) => !tag.parts || isNamed(q, r as unknown as Parameters<typeof isNamed>[1])); // 괄호까지 적었으면 그 학생만
-      return { ok: true, rows: out.slice(0, 500), searched: q !== "" };
+      // 예전에는 500명에서 말없이 잘랐다 — 다 보내고, 명부에서 읽는 한도(2,000명)를 넘으면 more 로 알린다
+      return { ok: true, rows: out, searched: q !== "", more: rows.length > 2000 };
     },
   }),
 
