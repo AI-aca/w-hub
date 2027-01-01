@@ -64,12 +64,11 @@ export const saveImages = (app: App, ex: MockExam, k: Calc, s: Sheet, i: number)
 });
 
 /** 일괄 ZIP: PDF 또는 이미지(학생마다 JPG 2장). 같은 파일 이름이면 덮어쓰지 않고 ' (2)'.
- *  점수가 하나도 없는 학생은 빼고, 만들기 전에 이름을 보여 준다(원본은 빈 성적표까지 만듦 — 일부러 다름, 총괄 결정 12-25) */
-export async function zipAll(app: App, s: Sheet, ex: MockExam, k: Calc, all: number[], kind: "pdf" | "img"): Promise<void> {
-  if (!all.length || RP.busy) return;
-  const list = all.filter((i) => isNum(k.rows[i].tot)), none = all.filter((i) => !isNum(k.rows[i].tot));
-  const left = none.length ? `점수가 없어 뺀 학생 ${none.length}명: ${none.map((i) => labelOf(s.takers[i])).join(", ")}` : "";
-  if (!list.length) { toast(`${left}. 내려받을 성적표가 없습니다.`, "bad"); return; }
+ *  점수가 하나도 없는 학생의 성적표(점수 '-' · 상위 % '미응시')도 넣는다(원본 zipAll L1795 과 같음, 원장님 12-28). 그 이름은 만들기 전에 보여 준다 */
+export async function zipAll(app: App, s: Sheet, ex: MockExam, k: Calc, list: number[], kind: "pdf" | "img"): Promise<void> {
+  if (!list.length || RP.busy) return;
+  const none = list.filter((i) => !isNum(k.rows[i].tot));
+  const left = none.length ? `점수가 없어 빈 성적표로 들어가는 학생 ${none.length}명: ${none.map((i) => labelOf(s.takers[i])).join(", ")}` : "";
   const g = M.grade ? ` · ${M.grade === "none" ? "학년 미입력" : M.grade}` : "";
   const avgTxt = RP.mode === "default" ? "평균: 기본값(학생마다 자기 학년 평균 + 윗학년 평균, 학년이 없으면 전체 평균)" : "평균(직접 고름): " + avgMsg(avsOf(ex, k, list[0]));
   const what = kind === "img" ? "문자·카톡용 이미지(학생마다 JPG 2장: 1쪽·2쪽)" : "성적표 PDF";
