@@ -203,8 +203,23 @@ test("엑셀 가져오기: 답만 잃으면 들어간 대로 말하고, 정말 �
   await expect(p.locator("#toasts")).toContainText("그 파일은 아직 들어간 것이 없습니다", LOAD); expect(await list()).toEqual(["1차 응시 2"]);
   await expect(p.locator("#toasts"), "하나도 못 넣은 때는 끊긴 말부터").not.toContainText("0개 파일"); await expect(p.locator("#toasts").getByText(/^답을 받지 못해 다시 확인했더니/)).toBeVisible();
   await prPhoto(p, PR, "import-none"); await prPhoto(p, PR, "import-none-1280", 1280);
+  await expect(band, "확인한 것을 서버에 알리지 못하면 붉은 줄이 남음(뒤늦게 들어갈 수 있다)").toContainText("저장됐는지 알 수 없습니다", LOAD);
   cut = false; await run();
   await expect(p.locator("#toasts")).toContainText("1개 파일을 가져왔습니다", LOAD); expect((await list()).sort()).toEqual(["1차 응시 2", "2차 응시 2"]);
+  await expect(band, "같은 것을 다시 보내 들어갔으면 내려감").toHaveCount(0, LOAD);
+  // 보내는 길 하나만 끊김: 안 들어간 것을 확인하면 그 가져오기를 닫고 붉은 줄도 내린다. 끊긴 요청이 뒤늦게 도착해도 넣지 않는다
+  await p.locator("input[type=file]").setInputFiles(file(3));
+  await expect(box.getByText("새로 추가")).toBeVisible(LOAD);
+  const keep = p.getByTestId("mock-sent").getByRole("radio", { name: /^앞 것은 그대로 두고/ }); if (await keep.count()) await keep.check();
+  const sent: J[] = [];
+  await p.route((u) => u.href === API, (r) => { const b = r.request().postDataJSON() as J | null; if (b?.action !== "mockImport") return r.fallback(); sent.push(b); return sent.length === 1 ? r.abort("connectionreset") : r.fallback(); });
+  await run();
+  await expect.poll(() => sent.map((b) => b.close === true), LOAD).toEqual([false, true, false]);
+  await expect(p.locator("#toasts")).toContainText("그 파일은 아직 들어간 것이 없습니다", LOAD); await expect(band, "안 들어간 것을 확인했으면 '저장됐는지 알 수 없습니다'가 남지 않음").toHaveCount(0, LOAD);
+  expect((await list()).sort(), "뒤늦게 도착한 것은 넣지 않음").toEqual(["1차 응시 2", "2차 응시 2"]);
+  await prPhoto(p, PR, "import-shut"); await prPhoto(p, PR, "import-shut-1280", 1280);
+  await run();
+  await expect.poll(async () => (await list()).sort(), LOAD).toEqual(["1차 응시 2", "2차 응시 2", "3차 응시 2"]); expect(sent[3]!.client_key, "다시 실행은 새 열쇠").not.toBe(sent[0]!.client_key); await expect(band).toHaveCount(0);
 });
 
 /** 표에 붙여넣기. 값이 든 칸을 바꾼다고 물으면 [계속] */

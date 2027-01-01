@@ -12,7 +12,7 @@ import { ask, busyFlag, dt, dtcell, errMsg, personName, toast } from "../../shar
 import { filePick } from "../../shared/ui/file_pick";
 import { qtip } from "../../shared/ui/qtip";
 import { refused } from "../../shared/ui/save_state";
-import { unbound } from "../../shared/ui/net";
+import { quietly, unbound } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { calcOf, type ExamRow, loadList, M, nameIn, type Sheet, visible } from "./state";
@@ -77,6 +77,20 @@ function hearAgain(key: string): void {
   SENT.delete(key);
   void unbound(() => api("mockImport", b)).catch(() => {});
 }
+/** 들어가지 않은 것을 확인한 뒤: 서버에 그 열쇠를 닫는다(보낸 것이 뒤늦게 도착해도 넣지 않게). 닫았으면 보낸 그대로 한 번 더 물어 붉은 줄을 내리고, 열쇠는 버린다(다시 실행은 새 열쇠).
+ *  돌려주는 값 = 닫는 사이 들어간 것이 확인되면 그 수. 닫지 못하면 전처럼 열쇠와 붉은 줄이 남는다 */
+async function shut(x: Pend): Promise<{ changed: number } | false> {
+  const key = KEYS.of(payload(x));
+  try {
+    const r = await quietly(() => api<{ closed?: boolean; changed?: number }>("mockImport", { client_key: key, close: true }));
+    if (r.closed === false) return { changed: r.changed ?? 0 };
+    if (!r.closed) return false; // 닫기를 모르는 옛 서버
+  } catch { return false; }
+  hearAgain(key);
+  P.lost = P.lost.map((l) => ({ ...l, keys: l.keys.filter((k) => k !== key) })).filter((l) => l.keys.length);
+  KEYS.done(payload(x));
+  return false;
+}
 const lateText = (n: number) => `넣음: 바뀐 칸 ${n}개(답이 끊겨 다시 확인함)`;
 async function check(app: App, x: Pend): Promise<void> {
   if (!x.p) return;
@@ -128,6 +142,7 @@ const ready = (x: Pend) => !!x.p && !!x.check?.ok && !x.check.errors.length && !
 function settled(x: Pend): void {
   const l = lostOf(x), key = KEYS.of(payload(x)), over = !!l && ((x.how === "swap" && !!x.check?.sent) || (l.year === x.p!.year && l.round === x.p!.round) || !P.list.some((y) => y !== x && y.after && !y.done));
   P.lost = P.lost.filter((y) => !(over && y === l) && !y.keys.includes(key));
+  hearAgain(key); // 답을 잃었다가 다시 실행해 들어간 것: 두 번째 몸통은 앞 것과 달라(was_keys) 붉은 줄이 저절로 내려가지 않는다
   KEYS.done(payload(x));
 }
 async function run(app: App): Promise<void> {
@@ -151,7 +166,7 @@ async function run(app: App): Promise<void> {
       } catch (e) {
         if (refused(e)) throw e;
         noteLost(x); SENT.set(KEYS.of(payload(x)), b);
-        const got = await landed(x); // 답만 끊겼을 수 있다 — 넣지 않았다고 말하기 전에 서버에서 다시 읽는다
+        let got = await landed(x); if (got === false) got = await shut(x); // 답만 끊겼을 수 있다 — 넣지 않았다고 말하기 전에 서버에서 다시 읽는다
         if (!got) { why = got === false ? LOST.none : LOST.unsure; throw e; }
         x.done = lateText(got.changed); hearAgain(KEYS.of(payload(x)));
         KEYS.done(payload(x)); n++; app.redraw();
