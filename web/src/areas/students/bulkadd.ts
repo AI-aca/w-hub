@@ -11,13 +11,17 @@
 //     실전특강·내신은 저장하는 구분이 아니라(반 등록·내신 성적에서 계산) 고르지 않는다.
 //     입시 등록을 켜면 '입시 관리 / 생기부 진단만'을 고른다(항목 116, 0025). 입시 화면에서 오면 그 목록이 주소 ?w= 로 미리 고른다.
 //   - 같은 학생으로 보이는 줄은 원본처럼 '이미 등록됨'으로 건너뛰지 않고 사람이 고른다: 이미 있는 학생으로 · 동명이인으로 새로(동명 번호) · 빼기.
+//   - 줄 수를 막지 않음(원본과 같음). 서버는 한 번에 100명까지 받으므로 화면이 나눠 차례로 보낸다(bulkGroups). 도중에 멈추면 어느 줄까지 됐는지 줄 아래와 표 아래에 보인다.
 //   - 한 줄이 실패해도 나머지는 저장(원본과 같음). 저장된 줄은 표에서 빠지고 남은 줄 옆에 사유가 보인다(원본과 같음).
 // 좁은 화면(390px)에서는 한 줄의 칸들이 아래로 접힌다.
+import { refPick } from "../../shared/ui/ref_student";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { type LostKeys, lostKeys, sendKeys } from "../../shared/core/resend";
 import { href } from "../../shared/core/route";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { refused } from "../../shared/ui/save_state";
+import { ask, errMsg, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { NEW_REG_WHY, newCenters, newRegOk, type RegStudent } from "../../shell/studentreg";
 import { accessOf, can, centersOf } from "../../shell/app";
@@ -50,12 +54,17 @@ interface Line {
   /** 서버가 입시 칸 때문에 그 줄을 실패시킨 사유 · 어느 칸인지(모르면 '') */
   admErr: string; admBad: "" | "tgt" | "gif" | "tch" | "cls" | "ref";
   msg: string; same: Same | null; next_no: number; choice: "" | "existing" | "new" | "skip";
+  /** 다시 보내기 열쇠(shared/core/resend.ts) · 답만 잃은 앞 보내기에 입시 칸이 있었는가(비워서 다시 보내도 비우게) */
+  lk: LostKeys; admSent: boolean;
+  /** 답만 잃은 앞 보내기의 이름(한 명 탭: 그 뒤 이름이 달라졌으면 묻는다) · 앞 학생을 고친다고 고른 이름(다시 묻지 않게) */
+  was: string; fix: string;
 }
-type Result = { key: string; result: "saved" | "existing" | "no_name" | "same" | "failed"; id?: string; sci?: boolean; message?: string; same?: Same; next_no?: number };
+type Result = { key: string; result: "saved" | "existing" | "no_name" | "same" | "failed"; id?: string; sci?: boolean; message?: string; same?: Same; next_no?: number; /** 답만 잃은 앞 등록이 들어가 있어 그 학생을 고침 — 고치기 전 이름 */ fixed?: string };
 
+const KEYS = sendKeys();
 let seq = 0;
 const line = (): Line => ({ key: `n${++seq}`, name: "", school: "", grade: "", center: "", sp: "", pp: "", entry: "", memo: "", tgt: "", gif: "", tch: "", cls: "", ref: false,
-  admErr: "", admBad: "", msg: "", same: null, next_no: 0, choice: "" });
+  admErr: "", admBad: "", msg: "", same: null, next_no: 0, choice: "", lk: lostKeys(KEYS), admSent: false, was: "", fix: "" });
 /** 입시 정보 칸에 쓴 것이 있는가 */
 const admFilled = (l: Line) => !!(l.tgt.trim() || l.gif.trim() || l.tch.trim() || l.cls || l.ref);
 /** 입시 등록을 고를 수 있는가: 입시 관리가 있는 작업공간(A = 영재학교·과학고, B = 외고·국제고)이고 그 입시 영역이 켜져 있음(원장은 예외 — 서버 areaOpen, 검수 2) */
@@ -85,7 +94,7 @@ const fresh = (F: { one: boolean; center: string }): Line[] => (F.one ? [{ ...li
 const blank = (l: Line) => !l.name.trim() && !l.school.trim() && !l.grade;
 
 /** 등록 칸 한 벌(창의 탭마다 하나 — 탭을 오가도 쓴 줄이 남음, #199 검수 1). alive = 그 창이 열려 있음(닫힌 뒤 온 응답은 그 창에 쓰지 않음, 검수 6) */
-export interface BulkState { /** 창을 연 다른 영역(없으면 학생 화면) */ via?: string; one: boolean; lines: Line[]; center: string; sci: boolean; year: string; year0: string; /** 창을 연 입시 명단이 보던 학년도("" = 없음) */ view: string; yearSet: boolean; work: "manage" | "record"; busy: boolean; note: string; alive: boolean; schools: string[] }
+export interface BulkState { /** 창을 연 다른 영역(없으면 학생 화면) */ via?: string; one: boolean; lines: Line[]; center: string; sci: boolean; year: string; year0: string; /** 창을 연 입시 명단이 보던 학년도("" = 없음) */ view: string; yearSet: boolean; work: "manage" | "record"; busy: boolean; note: string; alive: boolean; schools: string[]; /** 답을 못 받은 등록에 보낸 줄 열쇠 — 다음에 보낼 때 들어갔는지 물어(past_keys) 알린다 */ lost: Set<string>; /** 나눠 보내는 동안 '100 / 251명' · 나눠 보내다 멈춘 적이 있음(줄 아래 까닭을 다시 적음) */ prog: string; part: boolean }
 /** 입시 화면에서 열 때(항목 117): 입시 등록을 켜 두고(등록할 수 있을 때 — newRegOk) 그 메뉴의 구분·학년도를 미리 고름 */
 export interface BulkOpt { via?: string; one?: boolean; sci?: boolean; work?: "manage" | "record"; year?: string; schools?: string[] }
 /** 새 칸 한 벌 — 원본처럼 처음 3줄(한 명 탭은 1줄) */
@@ -95,7 +104,7 @@ export function bulkNew(app: App, o: BulkOpt = {}): BulkState {
   const center = o.one || cens.length === 1 ? first : "";
   return { via: o.via, one: !!o.one, lines: fresh({ one: !!o.one, center: first }), center,
     sci: !!o.sci && admWs(app) && newRegOk(app), year: admYearOf(null), year0: admYearOf(null), view: o.year ?? "", yearSet: false, // 보던 명단의 학년도를 처음 값으로 쓰지 않음 — 넣는 화면에 따라 학년도가 달라지던 것(찾기 시험 여섯째 3절)
-    work: app.ws === "yonsei" ? "manage" : o.work ?? (app.route.q.w === "record" ? "record" : "manage"), busy: false, note: "", alive: true, schools: o.schools ?? [] };
+    work: app.ws === "yonsei" ? "manage" : o.work ?? (app.route.q.w === "record" ? "record" : "manage"), busy: false, note: "", alive: true, schools: o.schools ?? [], lost: new Set(), prog: "", part: false };
 }
 /** 학년(또는 중1 입학 연도)을 고르면 입시 학년도도 그 학년에 맞춘다(중3 = 다음 학년도, 총괄 12-25). 학년도를 사람이 고친 뒤에는 그대로.
  *  학년도는 창에 하나라 [여러 명] 탭은 쓴 줄의 학년이 모두 같을 때만 맞추고, 학년이 없거나 섞이면 처음 값 */
@@ -141,13 +150,13 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
     const sel = (lab: string, k: "tgt" | "cls", opts: [string, string][]) => html`<label class="fld"><span>${lab}</span>
       <select class="sel" aria-label=${lab} aria-invalid=${bad(k)} .value=${live(l[k])} @change=${txt2(l, k)}>${opts.map(([v, t]) => html`<option value=${v} ?selected=${l[k] === v}>${t}</option>`)}</select></label>`;
     const ref = html`<label style="display:flex;gap:6px;align-items:center;grid-column:1/-1"><input type="checkbox" aria-label="참고용 학생" aria-invalid=${bad("ref")} .checked=${live(l.ref)}
-      @change=${(e: Event) => { l.ref = (e.target as HTMLInputElement).checked; }}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>`;
+      @change=${refPick(fo, (on) => { l.ref = on; })}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>`;
     const inScope = admCenterOk(app, centerOf(F, l));
-    return html`<div role="group" aria-label="입시 정보" style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3);margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:1px dashed var(--line)">
-      <b style="grid-column:1/-1">입시 정보${admEd && inScope ? html` <small class="note">비워도 됩니다(나중에 지원·합격 표의 [고치기]에서 고침)</small>` : nothing}</b>
+    return html`<div role="group" aria-label="지원학교 · 담당" style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3);margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:1px dashed var(--line)">
+      <b style="grid-column:1/-1">지원학교 · 담당${admEd && inScope ? html` <small class="note">비워도 됩니다(나중에 지원·합격 표의 [고치기]에서 고침)</small>` : nothing}</b>
       ${l.admErr ? html`<div role="alert" style="grid-column:1/-1;color:var(--bad);font-size:var(--fs-s)">${l.admErr}</div>` : nothing}
-      ${!admEd ? html`<span class="note" style="grid-column:1/-1">입시 정보를 넣으려면 입시 입력 권한이 필요합니다.</span>`
-        : !inScope ? html`<span class="note" style="grid-column:1/-1">이 센터 학생의 입시 정보를 넣으려면 그 센터 입시 권한이 필요합니다.</span>`
+      ${!admEd ? html`<span class="note" style="grid-column:1/-1">지원학교 · 담당을 넣으려면 입시 입력 권한이 필요합니다.</span>`
+        : !inScope ? html`<span class="note" style="grid-column:1/-1">이 센터 학생의 지원학교 · 담당을 넣으려면 그 센터 입시 권한이 필요합니다.</span>`
         : fo ? html`${F.schools.length ? sel("지원학교", "tgt", [["", "미정(아직 정하지 않음)"], ...F.schools.map((s): [string, string] => [s, s])]) : inp("지원학교", "tgt", 60)}
           ${inp("담당 선생님", "tch", 40)}${sel("학급", "cls", [["", "미정"], ...FO_CLASSES.map((c): [string, string] => [c, c])])}${ref}`
         : html`${inp("영재학교 지원학교", "gif", 60, "reg-adm-schools")}${inp("과학고 지원학교", "tgt", 60, "reg-adm-schools")}
@@ -211,15 +220,38 @@ export function bulkForm(app: App, F: BulkState, done: Done, cancel: () => void)
         </div>` : nothing}
       </div>`)}
     </div>
-    ${F.note ? html`<div role="status" style="margin-top:8px;color:var(--bad)">${F.note}</div>` : nothing}
+    ${F.note ? html`<div role=${F.part ? "alert" : "status"} style="margin-top:8px;color:var(--bad)">${F.note}</div>` : nothing}
     ${F.one ? nothing : html`<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
       <button class="btn" type="button" @click=${() => add(1)}>+ 1줄</button>
       <button class="btn" type="button" @click=${() => add(5)}>+ 5줄</button></div>`}
   </div></div>`;
   const foot = html`<button class="btn" type="button" @click=${cancel}>취소</button>
-      <button class="btn pri" type="button" ?disabled=${F.busy} @click=${submit}>${F.busy ? "등록 중…" : "등록"}</button>`;
+      <button class="btn pri" type="button" ?disabled=${F.busy} @click=${submit}>${F.busy ? `등록 중…${F.prog && ` ${F.prog}`}` : "등록"}</button>`;
   return { body, foot, submit };
 }
+
+/** 한 명 탭에서 답을 못 받은 뒤 이름이 달라짐 — 이름을 고친 것인지 다른 학생인지 화면은 모른다. "" = 취소 */
+const askFix = (was: string, now: string) => new Promise<"fix" | "new" | "">((ok) => {
+  let v: "fix" | "new" | "" = "";
+  openChoice("앞서 보낸 학생을 고칠까요?", (close) => {
+    const go = (x: typeof v) => () => { v = x; close(); };
+    return html`<div class="db">앞서 [등록]을 눌렀을 때 답을 받지 못했습니다. 그때 보낸 '${was}' 학생이 이미 명단에 들어갔을 수 있습니다.<br>이름을 고친 것이면 [앞 학생 고치기]를, 다른 학생이면 [새로 넣기]를 누르세요.</div>
+      <div class="df"><button class="btn" type="button" @click=${close}>취소</button><div class="sp"></div>
+      <button class="btn" type="button" @click=${go("new")}>'${now}' 새로 넣기</button>
+      <button class="btn pri" type="button" @click=${go("fix")}>앞 학생 고치기</button></div>`;
+  }, { size: "s", leave: null, onClose: () => ok(v) });
+});
+
+/** 서버가 한 번에 받는 줄 수(areas/students/actions.ts BULK_MAX) */
+const MAX = 100;
+/** 나눠 보낼 묶음. 답을 못 받은 줄(was)은 저희끼리 맨 앞 묶음 — 고치지 않았으면 앞과 똑같은 요청이 되어, 답이 오면 앞 요청이 어떻게 됐는지도 안다(붉은 줄이 걷힘) */
+export function bulkGroups<T>(rows: T[], was: (r: T) => boolean): T[][] {
+  const cut = (L: T[]) => Array.from({ length: Math.ceil(L.length / MAX) }, (_, i) => L.slice(i * MAX, (i + 1) * MAX));
+  return [...cut(rows.filter(was)), ...cut(rows.filter((r) => !was(r)))];
+}
+const NO_ANSWER = "답을 받지 못해 들어갔는지 모릅니다. [등록]을 다시 누르면 확인하고, 이미 들어갔으면 두 번 넣지 않습니다.", NOT_SENT = "아직 보내지 않았습니다.";
+/** 줄 묶음을 사람이 찾을 수 있게: '가' ~ '나' 100줄 */
+const span = (L: { name: string }[]) => (L.length > 1 ? `'${L[0]!.name || "(이름 없음)"}' ~ '${L.at(-1)!.name || "(이름 없음)"}' ${L.length}줄` : `'${L[0]!.name || "(이름 없음)"}' 1줄`);
 
 async function send(app: App, F: BulkState, done: Done): Promise<void> {
   if (F.busy) return;
@@ -231,57 +263,97 @@ async function send(app: App, F: BulkState, done: Done): Promise<void> {
   const y = Number(F.year);
   if (F.sci && (!Number.isInteger(y) || y < 2000 || y > 2100)) { F.note = "입시 학년도를 확인하세요(예: 2028)."; app.redraw(); return; }
   if (sendL.some((l) => l.entry.trim() && !/^\d{4}$/.test(l.entry.trim()))) { F.note = "중1 입학 연도를 확인하세요(예: 2024)."; app.redraw(); return; }
+  const one = F.one ? sendL[0]! : null, name = one?.name.trim() ?? "";
+  if (one?.was && one.was !== name && one.fix !== name) {
+    const a = await askFix(one.was, name);
+    if (!a) { app.redraw(); return; }
+    if (a === "new") Object.assign(one, { lk: lostKeys(KEYS), admSent: false, was: "" }); else one.fix = name; // 새로 = 앞 열쇠를 보내지 않음(앞 학생은 그대로)
+  }
   const admOn = admBox(app, F) && admEdit(app), fo = app.ws === "yonsei";
   const now = gradeYear(); // 학년은 3월에 오름(shared/core/grade.ts — 학생 화면 머리의 학년과 같은 셈)
+  const pays = new Map<Line, unknown>(); // 줄마다 보내는 내용(열쇠의 짝) — 줄 번호가 들어 있어 같은 이름 두 줄이 한 열쇠를 쓰지 않는다
+  const redo: string[] = [], redoN: string[] = []; // 답을 못 받은 뒤 고친 줄의 열쇠 · 이름
   const rows = sendL.map((l) => {
     const c = centerOf(F, l);
-    return {
+    const row = {
       key: l.key, name: l.name.trim(), school_name: l.school.trim(), entry_year: l.entry.trim() ? Number(l.entry) : entryOf(l.grade, now), center_id: c ? Number(c) : null,
       ...(l.sp.trim() || l.pp.trim() || l.memo.trim() ? { student_phone: l.sp.trim(), parent_phone: l.pp.trim(), memo: l.memo.trim() } : {}),
       ...(l.same && l.choice === "existing" ? { existing_id: l.same.id } : {}),
       ...(l.same && l.choice === "new" ? { name_no: l.next_no } : {}),
-      ...(admOn && admFilled(l) && admCenterOk(app, c) ? { adm: fo ? { target_school: l.tgt.trim(), teacher_name: l.tch.trim(), class_group: l.cls, is_reference: l.ref }
+      ...(admOn && (admFilled(l) || l.admSent) && admCenterOk(app, c) ? { adm: fo ? { target_school: l.tgt.trim(), teacher_name: l.tch.trim(), class_group: l.cls, is_reference: l.ref }
         : { target_school: l.tgt.trim(), gifted_school: l.gif.trim(), is_reference: l.ref } } : {}),
     };
+    const pay = { ...row, ...(F.sci ? { y, work: F.work } : {}) }, k = l.lk.of(pay);
+    pays.set(l, pay);
+    if (k.was_keys) { redo.push(l.key); redoN.push(row.name); }
+    return { ...row, ...(F.one ? k : { client_key: k.client_key }) }; // 한 명: 앞서 들어간 학생을 고침 · 여러 명: 어느 줄이 어느 학생인지 알 수 없어 아래에서 물음
   });
+  if (!F.one && redo.length && !await ask("앞서 보낸 등록을 먼저 확인할까요?", `앞서 [등록]을 눌렀을 때 답을 받지 못했습니다. 그때 보낸 학생이 이미 명단에 들어갔을 수 있습니다. 그 뒤에 고친 줄 ${redo.length}개(${redoN.slice(0, 5).join(", ")}${redo.length > 5 ? " …" : ""})를 등록하면 고치기 전 학생과 고친 학생이 둘 다 남을 수 있습니다. 학생 목록에서 먼저 확인해 주세요.`, "그대로 등록")) { app.redraw(); return; }
   const sci = F.sci, ws = app.ws;
-  F.busy = true; app.redraw();
-  try {
-    const r = await api<{ results: Result[] }>("studentBulkSave", { rows, sci, ...(F.via ? { via: F.via } : {}), ...(sci ? { school_year: y, adm_work: F.work } : {}) });
-    const by = new Map(r.results.map((x) => [x.key, x]));
-    let saved = 0, lastId = "";
-    const made: RegStudent[] = [];
-    const skipped = F.lines.filter((l) => l.choice === "skip").length;
-    F.lines = F.lines.filter((l) => {
-      if (l.choice === "skip") return false;
-      const x = by.get(l.key);
-      if (!x) return !blank(l);
-      if (x.result === "saved" || x.result === "existing") {
-        saved++; lastId = x.id ?? "";
-        const w = rows.find((rw) => rw.key === l.key)!;
-        made.push(x.result === "existing" && l.same ? { ...l.same, entry_year: null } : { id: lastId, name: w.name, name_no: l.choice === "new" ? l.next_no : 0, school_name: w.school_name, center_id: w.center_id, entry_year: w.entry_year });
-        return false;
+  const skipped = F.lines.filter((l) => l.choice === "skip").length, groups = bulkGroups(rows, (w) => F.lost.has(w.client_key) || redo.includes(w.key));
+  const used = new Set(rows.flatMap((w) => [w.client_key, ...("was_keys" in w ? w.was_keys ?? [] : [])])), past = [...F.lost].filter((k) => !used.has(k)).slice(-500); // 고치거나 뺀 줄 · [새로 넣기]로 남겨 둔 앞 학생(서버는 한 번에 500개까지)
+  let saved = 0, lastId = "", fixed = "", also = "", stop = "", at = 0;
+  const made: RegStudent[] = [];
+  F.busy = true;
+  for (const [i, g] of groups.entries()) {
+    F.prog = groups.length > 1 ? `${at} / ${rows.length}명` : ""; app.redraw();
+    const ask1 = i ? [] : past; // 앞서 답을 못 받은 것은 첫 묶음에 한 번만 묻는다
+    try {
+      const r = await api<{ results: Result[]; past?: { id: string; name: string }[] }>("studentBulkSave", { rows: g, sci, ...(ask1.length ? { past_keys: ask1 } : {}), ...(F.via ? { via: F.via } : {}), ...(sci ? { school_year: y, adm_work: F.work } : {}) });
+      for (const k of [...ask1, ...g.flatMap((w) => [w.client_key, ...("was_keys" in w ? w.was_keys ?? [] : [])])]) F.lost.delete(k);
+      if (r.past?.length) also = ` 앞서 답을 못 받은 등록도 들어가 있습니다: ${r.past.slice(0, 5).map((x) => x.name).join(", ")}${r.past.length > 5 ? ` 외 ${r.past.length - 5}명` : ""}. 잘못 들어간 학생이면 학생 화면에서 [명단에서 빼기]를 누르세요.`;
+      const by = new Map(r.results.map((x) => [x.key, x]));
+      F.lines = F.lines.filter((l) => {
+        if (l.choice === "skip") return false;
+        const x = by.get(l.key);
+        if (!x) return !blank(l);
+        if (x.result === "saved" || x.result === "existing") {
+          saved++; lastId = x.id ?? "";
+          const w = g.find((rw) => rw.key === l.key)!;
+          l.lk.done(pays.get(l));
+          if (x.fixed !== undefined) fixed = `앞서 보낸 등록이 이미 들어가 있어, 새로 만들지 않고 그 학생을 고쳤습니다${x.fixed === w.name ? "" : `(${x.fixed} → ${w.name})`}.`;
+          made.push(x.result === "existing" && l.same ? { ...l.same, entry_year: null } : { id: lastId, name: w.name, name_no: l.choice === "new" ? l.next_no : 0, school_name: w.school_name, center_id: w.center_id, entry_year: w.entry_year });
+          return false;
+        }
+        l.same = x.result === "same" ? x.same ?? null : null;
+        l.next_no = x.next_no ?? 0;
+        l.choice = "";
+        l.msg = x.result === "no_name" ? "이름 비어 있음" : x.result === "failed" ? x.message ?? "등록하지 못했습니다." : "";
+        const ak = admKey(l.msg);
+        l.admErr = g.find((rw) => rw.key === l.key && "adm" in rw) && ak !== null ? l.msg : ""; l.admBad = ak ?? "";
+        return true;
+      });
+      at += g.length;
+    } catch (e) {
+      const sure = refused(e), keys = new Set(g.map((w) => w.key)), rest = groups.slice(i + 1).flat(), dim = g.some((w) => F.lost.has(w.client_key)) ? " 앞서 보낸 것이 들어갔는지는 아직 모릅니다." : ""; // dim = 답을 못 받은 줄을 다시 보냈는데 이번에는 막힘
+      if (!sure) for (const w of g) F.lost.add(w.client_key);
+      for (const [l, p] of pays) { if (!keys.has(l.key)) continue; l.lk.lost(p, sure); if (sure) continue; l.was = l.name.trim(); if (g.some((rw) => rw.key === l.key && "adm" in rw)) l.admSent = true; }
+      stop = errMsg(e);
+      // 나눠 보내다 멈춤: 들어간 수 · 모르는 줄 · 보내지 않은 줄을 표 아래에, 줄마다 까닭을 줄 아래에
+      if (groups.length > 1 || F.part) {
+        F.part = true;
+        for (const l of F.lines) { if (keys.has(l.key)) l.msg = sure ? stop + dim : NO_ANSWER; else if (rest.some((w) => w.key === l.key)) l.msg ||= NOT_SENT; }
+        stop = `${saved ? `${saved}명을 등록했고, 그다음에서 멈췄습니다. ` : "등록하다가 멈췄습니다. "}${sure ? `${stop} ${dim ? "들어갔는지 모르는 줄" : "등록되지 않은 줄"}: ` : "서버의 답을 받지 못했습니다(인터넷 연결을 확인해 주세요). 들어갔는지 모르는 줄: "}${span(g)}${rest.length ? ` · 아직 보내지 않은 줄: ${span(rest)}` : ""}. [등록]을 다시 누르면 남은 줄만 이어서 등록합니다${sure ? "" : "(이미 들어간 학생은 두 번 넣지 않음)"}.`;
       }
-      l.same = x.result === "same" ? x.same ?? null : null;
-      l.next_no = x.next_no ?? 0;
-      l.choice = "";
-      l.msg = x.result === "no_name" ? "이름 비어 있음" : x.result === "failed" ? x.message ?? "등록하지 못했습니다." : "";
-      const ak = admKey(l.msg);
-      l.admErr = rows.find((rw) => rw.key === l.key && "adm" in rw) && ak !== null ? l.msg : ""; l.admBad = ak ?? "";
-      return true;
-    });
-    const left = F.lines.length;
-    if (!left) {
-      // 한 명 등록 뒤에는 목록에 남고(보던 자리) 알림에 [학생 화면 열기](검수 8). 창이 이미 닫혔으면 알림만(창 쪽 자리를 쓰지 않음)
-      const open = F.one && saved === 1 && lastId && can(app, "students", "viewer") && (!F.via || F.via === "admission") ? { label: "학생 화면 열기", run: () => { location.hash = href(ws, "students", lastId); } } : undefined;
-      toast(`${saved}명을 등록했습니다.${sci ? ` (입시 ${y}학년도 등록까지)` : ""}${skipped ? ` 뺀 줄 ${skipped}개는 등록하지 않았습니다.` : ""}`, "ok", { away: !F.alive, keep: skipped > 0, ...(open ? { act: open } : {}) }); // 뺀 줄이 있으면 [닫기]까지 남김
-      F.lines = fresh(F);
-      done(saved, sci, true, made);
-    } else {
-      F.note = F.one && F.lines[0]?.msg ? F.lines[0].msg : saved ? `${saved}명을 등록했습니다. 표에 남은 ${left}줄은 등록되지 않았습니다(줄 아래 사유 확인).` : `등록한 학생이 없습니다. 표에 남은 ${left}줄의 줄 아래 사유를 확인하세요.`;
-      if (!F.alive) toast(F.note, saved ? "" : "bad", { away: true });
-      if (saved) done(saved, sci, false, made);
+      break;
     }
-  } catch (e) { F.note = errMsg(e); if (!F.alive) toast(`학생 등록: ${F.note}`, "bad", { away: true }); }
+  }
+  F.prog = "";
+  const left = F.lines.length, top = () => { if (F.alive && (F.part || groups.length > 1)) toast(F.note, "bad"); }; // 줄이 많으면 표 아래 글이 안 보인다 — 창 맨 위 오류 줄에도(표 아래 글이 보이면 그 줄은 숨음)
+  if (stop) {
+    F.note = stop + also; if (!F.alive) toast(`학생 등록: ${F.note}`, "bad", { away: true }); top();
+    if (saved) done(saved, sci, false, made);
+  } else if (!left) {
+    // 한 명 등록 뒤에는 목록에 남고(보던 자리) 알림에 [학생 화면 열기](검수 8). 창이 이미 닫혔으면 알림만(창 쪽 자리를 쓰지 않음)
+    const open = F.one && saved === 1 && lastId && can(app, "students", "viewer") && (!F.via || F.via === "admission") ? { label: "학생 화면 열기", run: () => { location.hash = href(ws, "students", lastId); } } : undefined;
+    toast(`${fixed || `${saved}명을 등록했습니다.`}${sci ? ` (입시 ${y}학년도 등록까지)` : ""}${skipped ? ` 뺀 줄 ${skipped}개는 등록하지 않았습니다.` : ""}${also}`, "ok", { away: !F.alive, keep: skipped > 0 || !!fixed || !!also, ...(open ? { act: open } : {}) }); // 뺀 줄이 있으면 [닫기]까지 남김
+    F.lines = fresh(F); F.part = false;
+    done(saved, sci, true, made);
+  } else {
+    F.note = F.one && F.lines[0]?.msg ? F.lines[0].msg : saved ? `${saved}명을 등록했습니다. 표에 남은 ${left}줄은 등록되지 않았습니다(줄 아래 사유 확인).` : `등록한 학생이 없습니다. 표에 남은 ${left}줄의 줄 아래 사유를 확인하세요.`;
+    F.note += also; top();
+    if (!F.alive) toast(F.note, saved ? "" : "bad", { away: true });
+    if (saved) done(saved, sci, false, made);
+  }
   F.busy = false; app.redraw();
 }

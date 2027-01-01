@@ -9,8 +9,12 @@ import { apiCall, type J, openAs, shooter, widthsCheck } from "./daily_kit";
 import { audit } from "./uiux_audit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { prepare, resetDb } from "./fixtures";
+import { highFirst } from "./high_first";
+import { prShot } from "./pr_shot";
 import { auditPrint } from "./print_audit";
 import { failShown } from "./toast_kit";
+import { API } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -20,7 +24,7 @@ const S: J = {};
 const PRINT_OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`;
 const url = (scr: string, p?: number, t?: string) => `/#/${WS}/diag/${scr}${p ? `?p=${p}${t ? `&t=${t}` : ""}` : ""}`;
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
-const thisYear = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date());
+const thisYear = String(calYear);
 
 async function openReport(page: Page, name: string) {
   await page.getByTestId("diag-report-list").locator("tr", { hasText: name }).getByRole("button", { name: "보기" }).click();
@@ -95,6 +99,50 @@ test("성적표: 그래프 셋 · 평균 보이기(모두·전체만·학급만)
   await shot(page, "report_land");
   await v.getByRole("button", { name: "세로", exact: true }).click();
   await v.getByTestId("diag-report-qtable").uncheck();
+});
+
+test("채점 관리 · 성적표: 최근 1개월 응시가 없고 앞 것만 있으면 '최근 1개월만'을 끈 채로 열고, 누르면 그대로 따름", async ({ page }) => {
+  await page.route(API, async (r) => {
+    const a = (r.request().postDataJSON() as J | null)?.action;
+    if (a !== "diagGradeList" && a !== "diagAttempts") { await r.fallback(); return; }
+    const res = await r.fetch(), d = await res.json();
+    await r.fulfill({ response: res, json: { ...d, rows: d.rows.map((x: J) => ({ ...x, test_date: "2025-03-02" })) } });
+  });
+  for (const [scr, box, list] of [["grading", "diag-grade-recent", "diag-grading"], ["report", "diag-report-recent", "diag-report-list"]] as const) {
+    if (scr === "grading") await openAs(page, "dr-de@test.kr", url(scr, S.p.pid));
+    else { await page.goto(url(scr, S.p.pid)); await page.reload(); } // 로그인은 한 번만(이미 들어온 창에는 로그인 단추가 없음)
+    await expect(page.getByTestId(list).locator("tbody tr"), scr).toHaveCount(3);
+    await expect(page.getByTestId(box), scr).not.toBeChecked();
+    await prShot(page, 863, scr);
+    await page.getByTestId(box).check();
+    await expect(page.getByTestId(list)).not.toContainText("가상학생일");
+  }
+});
+
+test("폭 1280: '시간 넘김' 칸이 든 응시 기록 · 채점 관리 표가 상자 안에 들어감(시험지를 고르지 않아 칸이 가장 많을 때)", async ({ page }) => {
+  await page.route(API, async (r) => { // 응답만 바꿔 한 줄을 시간 넘김으로
+    const a = (r.request().postDataJSON() as J | null)?.action;
+    if (a !== "diagGradeList" && a !== "diagAttempts") { await r.fallback(); return; }
+    const res = await r.fetch(), d = await res.json();
+    await r.fulfill({ response: res, json: { ...d, rows: d.rows.map((x: J, i: number) => ({ ...x, is_overtime: i === 0 })) } });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const [scr, list] of [["attempts", "diag-attempts"], ["grading", "diag-grading"]] as const) {
+    if (scr === "attempts") await openAs(page, "dr-de@test.kr", url(scr)); else await page.goto(url(scr));
+    const box = page.getByTestId(list);
+    if (scr === "grading") await page.getByTestId("diag-grade-recent").uncheck();
+    await expect(box.locator("tbody tr"), scr).toHaveCount(3);
+    await expect(box.locator("thead"), `${scr}: 시험지 칸까지 보임`).toContainText("시험지");
+    await expect(box.locator("tbody .chip", { hasText: "넘김" })).toHaveCount(1);
+    const oneLine = async (re: RegExp) => await box.locator("tbody td", { hasText: re }).evaluateAll((tds) => tds.map((td) => { const r = document.createRange(); r.selectNodeContents(td); return r.getBoundingClientRect().height < 2 * parseFloat(getComputedStyle(td).fontSize); }));
+    expect(await oneLine(/^\s*\d+\s\/\s\d+\s*$/), `${scr}: 점수가 한 줄`).toEqual([true, true, true]);
+    if (scr === "attempts") {
+      expect(await oneLine(/^\s*\d{4}-\d\d-\d\d \(.\)\s*$/), "응시일이 한 줄").toEqual([true, true, true]);
+      await prShot(page, 922, "attempts-1280", 1280);
+    }
+    const over = await box.evaluate((e) => Math.max(...[e, ...e.querySelectorAll("*")].map((x) => (/auto|scroll|hidden/.test(getComputedStyle(x).overflowX) || x === e ? x.scrollWidth - x.clientWidth : 0))));
+    expect(over, `${scr}: 표가 옆으로 넘치지 않음`).toBeLessThanOrEqual(1);
+  }
 });
 
 test("성적표: 연도·학년 고르기는 목록만 거르고 백분위·모집단은 그대로(이 시험지를 본 전체 학생)", async ({ page }) => {
@@ -175,13 +223,15 @@ test("성적표: 코멘트 — 선생님 글 띄어쓰기 · 칸 하나만 AI �
   const sug = v.getByTestId("diag-comment-sug-overall");
   await expect(sug).toContainText("가상 AI 종합 코멘트");
   await expect(sug).toContainText("선생님이 쓴 글이 있어 바로 바꾸지 않았습니다.");
+  await expect(sug, "제안 글에 그림 글자 없음").not.toContainText("🎯");
   await expect(ov).toHaveValue("가상 손. 종합");
   expect(await saved()).toBe("가상 손. 종합");
   await shot(page, "report_comment_suggest");
   await v.getByTestId("diag-comment-take-overall").click();
-  await expect(ov).toHaveValue("가상 AI 종합 코멘트");
+  await expect(ov, "고치는 칸은 저장된 글 그대로(뗀 글을 넣으면 저장할 때 원문이 바뀜)").toHaveValue("🎯 가상 AI 종합 코멘트");
+  await expect(v.locator(".pv-pages .dr-ov p"), "성적표에는 그림 글자 없음").toHaveText("가상 AI 종합 코멘트");
   await expect(sug).toHaveCount(0);
-  expect(await saved()).toBe("가상 AI 종합 코멘트");
+  expect(await saved()).toBe("🎯 가상 AI 종합 코멘트");
   // [바뀐 내역]: 바뀌기 전 선생님 글 → 칸에 넣기(아직 안 바뀜) → [저장]으로 되돌림
   await v.getByTestId("diag-comment-hist-overall").click();
   const hist = v.getByTestId("diag-comment-hists-overall");
@@ -190,7 +240,7 @@ test("성적표: 코멘트 — 선생님 글 띄어쓰기 · 칸 하나만 AI �
   await shot(page, "report_comment_history");
   await hist.getByRole("button", { name: "이 글을 칸에 넣기" }).first().click();
   await expect(ov).toHaveValue("가상 손. 종합");
-  expect(await saved()).toBe("가상 AI 종합 코멘트");
+  expect(await saved()).toBe("🎯 가상 AI 종합 코멘트");
   await v.locator(".dr-edit", { has: page.getByTestId("diag-comment-overall") }).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("#toasts .toast").last()).toContainText("저장했습니다.");
   expect(await saved()).toBe("가상 손. 종합");
@@ -394,6 +444,7 @@ test("통계: 문항 통계(시험지 짜임) · 학생 통계(연도 · 학급�
   // 학년마다 그 학년 응시만: 가상B반에는 중2(가상학생이)와 중3(가상학생삼)이 섞여 있어도 학년별로 1명씩
   await expect(page.locator(".dx-donut", { has: page.locator("svg[aria-label='중3 학생 수 비율']") }).locator("li")).toHaveText([/가상B반\s*1명/]);
   await expect(page.locator(".dx-donut", { has: page.locator("svg[aria-label='중2 학생 수 비율']") }).locator("li")).toHaveText([/가상A반\s*1명/, /가상B반\s*1명/]);
+  await highFirst(cls, "점수"); // 학급별 표: 점수는 높은 학급부터
   await widthsCheck(page, "통계", "stats_students", shot);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByTestId("diag-sstats-year").selectOption("2025");
@@ -451,4 +502,21 @@ test("인쇄물 점검: 진단 성적표 세로 · 가로 — 잘림 · 넘침 �
     await expect(page.locator("#paper-print")).toHaveCount(0);
     await v.getByRole("button", { name: "닫기", exact: true }).click();
   }
+});
+
+test("학급별 통계: 점수 칸 머리를 처음 누르면 높은 학급부터 · 같은 점수 · 모두 0점인 학급은 '-' 가 아니라 0(아래 막대의 '0점'과 같은 값)", async ({ page, request }) => {
+  const p = await diagPaper(request, S.T.owner, "가상 학급 점수 차례", 40), q = p.q as number[];
+  for (const [name, cls, ans] of [["가상차례일", "가상가반", { [q[0]]: "2" }], ["가상차례이", "가상나반", { [q[0]]: "1" }], ["가상차례삼", "가상다반", { [q[0]]: "2", [q[1]]: "1,3", [q[2]]: "apple" }], ["가상차례사", "가상라반", { [q[0]]: "2" }]] as const) await diagTake(request, S.T.de, p.pid, name, ans, cls);
+  await openAs(page, "dr-de@test.kr", url("stats", p.pid, "students"));
+  const cls = page.getByTestId("diag-sstats-class");
+  await expect(cls.locator("tbody tr")).toHaveCount(4);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  expect(await highFirst(cls, "점수", async () => {
+    await expect(cls.locator("tbody tr").first()).toContainText("가상다반");
+    await expect(cls.locator("tbody tr").last()).toContainText("가상나반");
+    await cls.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await prShot(page, 936, "zero-class-stats");
+  })).toEqual([6, 2, 2, 0]);
+  const bars = page.locator("svg[aria-label$='학급별 평균 점수']");
+  await expect(bars.locator("text", { hasText: /^0(\.0)?점$/ }), "막대도 0점").toHaveCount(1);
 });

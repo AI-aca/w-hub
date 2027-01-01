@@ -6,12 +6,13 @@ import { expect as base, test, type APIRequestContext, type Locator, type Page }
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { API } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 30_000 }), OPEN = { timeout: 60_000 }, shot = shooter("paste_type_more");
 test.describe.configure({ timeout: 180_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 20_000 });
 const S: J = {}, OWNER = "owner@test.kr", SUBJ = "수학";
-const YEAR = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const YEAR = calYear;
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const paste = async (page: Page, c: Locator, text: string) => {
   await c.focus();
@@ -41,8 +42,8 @@ const CASES: Case[] = [
     now: async (rq, w) => ((await sheet(rq, w)).items.math as J[]).map((x) => String(x.max)) },
   { name: "모의고사 설정 커트라인 점수", action: "mockSetupPaste", path: mock, cell: (p, i) => p.getByLabel(`커트라인 ${i} 수학`, { exact: true }), vals: ["31", "32", "33"], typed: "40",
     now: async (rq, w) => ((await sheet(rq, w)).cutoffs as J[]).slice(0, 3).map((x) => String(x.math)) },
-  { name: "기출 문항 표 비고", action: "anaCells", path: (w) => anaUrl(GRADE[w]), cell: (p, i) => p.getByLabel(`${i}번째 줄 비고`), vals: ["붙인 하나", "붙인 둘", "붙인 셋"], typed: "친 글",
-    now: async (rq, w) => ((await call(rq, "anaSheet", anaKey(GRADE[w]))).questions as J[]).map((q) => q.note) },
+  { name: "기출 문항 표 세부 내용", action: "anaCells", path: (w) => anaUrl(GRADE[w]), cell: (p, i) => p.getByLabel(`${i}번째 줄 세부 내용`), vals: ["붙인 하나", "붙인 둘", "붙인 셋"], typed: "친 글",
+    now: async (rq, w) => ((await call(rq, "anaSheet", anaKey(GRADE[w]))).questions as J[]).map((q) => q.content) },
 ];
 
 test.beforeAll(async ({ playwright }) => {
@@ -62,7 +63,7 @@ test.beforeAll(async ({ playwright }) => {
     await call(rq, "mockItemAdd", { id, subject: "math", items: [1, 2, 3].map((n) => ({ no: String(n), area, max: 5 })), client_key: `ptm-i-${w}` });
     await call(rq, "mockCutoffAdd", { id, rows: ["가", "나", "다"].map((n) => ({ name: `가상${n}고`, math: 20, sci: 10 })), client_key: `ptm-c-${w}` });
     const paper = S[`a_${w}`] = (await call(rq, "anaEnsure", anaKey(GRADE[w]))).id;
-    for (const n of [1, 2, 3]) await call(rq, "anaRowAdd", { id: paper, values: { no: String(n), content: `가상 문항 ${n}`, note: `앞 글 ${n}` }, client_key: `ptm-${w}-${n}` });
+    for (const n of [1, 2, 3]) await call(rq, "anaRowAdd", { id: paper, values: { no: String(n), content: `앞 글 ${n}` }, client_key: `ptm-${w}-${n}` });
   }
   await rq.dispose();
 });
@@ -97,7 +98,7 @@ for (const c of [CASES[0], CASES[2]]) {
     const h = await late(page, c.action, "ask"), was = await c.now(request, "other"), theirs = c.action === "anaCells" ? "다른 분 글" : "2";
     await paste(page, c.cell(page, 1), `${c.vals.join("\n")}\n`);
     await expect.poll(() => h.on).toBe(true);
-    if (c.action === "anaCells") await call(request, "anaCell", { id: S.a_other, q_id: ((await call(request, "anaSheet", anaKey(GRADE.other))).questions as J[])[0].id, field: "note", value: theirs, from: was[0] });
+    if (c.action === "anaCells") await call(request, "anaCell", { id: S.a_other, q_id: ((await call(request, "anaSheet", anaKey(GRADE.other))).questions as J[])[0].id, field: "content", value: theirs, from: was[0] });
     else await call(request, "mockItemCell", { id: S.m_other, item_id: (await sheet(request, "other")).items.math[0].id, field: "max", value: 2, from: 5 });
     await c.cell(page, 2).fill(c.typed); await c.cell(page, 2).press("Tab");
     expect(h.done, "아직 붙여넣는 중에 침").toBe(false);
@@ -110,8 +111,8 @@ for (const c of [CASES[0], CASES[2]]) {
 for (const [where, how] of [["ask", "요청이 4초 늦음"], ["answer", "답이 4초 늦음"]] as const) {
   test(`기출 문항 표: 붙여넣는 동안 아직 저장되지 않은 새 줄에 쓴 글도 화면과 서버에 남음 — ${how}`, async ({ page, request }) => {
     const id = (await call(request, "anaEnsure", { ...anaKey(where === "ask" ? 1 : 2), semester: 2 })).id, body = { ...anaKey(where === "ask" ? 1 : 2), semester: 2 };
-    for (const n of [1, 2]) await call(request, "anaRowAdd", { id, values: { no: String(n), content: `가상 문항 ${n}`, note: `앞 글 ${n}` }, client_key: `ptm-new-${where}-${n}` });
-    const cell = (i: number) => page.getByLabel(`${i}번째 줄 비고`), want = ["붙인 하나", "붙인 둘", "새 줄에 쓴 글"];
+    for (const n of [1, 2]) await call(request, "anaRowAdd", { id, values: { no: String(n), content: `앞 글 ${n}` }, client_key: `ptm-new-${where}-${n}` });
+    const cell = (i: number) => page.getByLabel(`${i}번째 줄 세부 내용`), want = ["붙인 하나", "붙인 둘", "새 줄에 쓴 글"];
     await openAs(page, OWNER, anaUrl(where === "ask" ? 1 : 2).replace(/e=.*/, `e=${encodeURIComponent("2-중간")}`), 60_000);
     await expect(cell(2)).toHaveValue("앞 글 2", OPEN);
     await page.getByRole("button", { name: "+ 1문항" }).click(); await expect(cell(3)).toBeVisible();
@@ -121,7 +122,7 @@ for (const [where, how] of [["ask", "요청이 4초 늦음"], ["answer", "답이
     await cell(3).fill("새 줄에 쓴 글"); await cell(3).press("Tab");
     expect(h.done, "아직 붙여넣는 중에 씀").toBe(false);
     await expect(page.locator("#toasts")).toContainText("2칸을 붙여넣어 저장했습니다");
-    await expect.poll(async () => ((await call(request, "anaSheet", body)).questions as J[]).map((q) => q.note)).toEqual(want);
+    await expect.poll(async () => ((await call(request, "anaSheet", body)).questions as J[]).map((q) => q.content)).toEqual(want);
     await expect(page.locator(".savest").first()).toHaveText("저장됨");
     for (const i of [1, 2, 3]) await expect(cell(i), "새로 고치지 않아도 보임").toHaveValue(want[i - 1], { timeout: 5_000 });
   });

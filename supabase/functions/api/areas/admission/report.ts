@@ -16,7 +16,7 @@ import { inPool } from "../../lib/admission_exauto.ts";
 import { ownerAsk } from "../../lib/admission_owner.ts";
 import { withSame } from "../../lib/same_tag.ts";
 
-/** 합격자 근거 창에 보내는 사례 수 상한(분류 하나). 원본은 저장된 사례를 모두 받아 무작위 7개를 골랐다 */
+/** 합격자 근거 창에 보내는 사례 수 상한(분류 하나). 원본은 저장된 사례를 모두 받아 무작위 7개를 골랐다 — 넘으면 최근 것이 아니라 그 분류 전체에서 무작위로 뽑아 보낸다 */
 const POOL_MAX = 500;
 
 export default [
@@ -55,10 +55,11 @@ export default [
     run: async ({ tx, ws, body: b }) => {
       onlyWeizAdm(ws);
       const no = Number(b.no), cat = ITEM_CATS[no];
-      if (!cat) fail("합격 사례가 연결된 항목이 아닙니다.");
+      if (!cat) fail("합격생 문장이 이어진 항목이 아닙니다.");
       // 합격이 빠져 보관된 자동 사례의 문장은 빼고(항목 169 — lib/admission_exauto.ts inPool)
-      const rows = await tx`select e.content from admission.exemplars e where e.workspace_id = ${ws} and e.category = ${cat} and ${inPool(tx)} order by e.created_at desc, e.id desc limit 5000`;
-      const pool = [...new Set(rows.map((r) => xClean(r.content)).filter(Boolean))].slice(0, POOL_MAX);
+      const rows = await tx`select e.content from admission.exemplars e where e.workspace_id = ${ws} and e.category = ${cat} and ${inPool(tx)} order by random() limit 5000`;
+      // 겹침을 없앤 뒤에 한 번 더 섞는다 — 여러 번 저장된 문장이 앞에 와서 더 자주 뽑히지 않게
+      const pool = [...new Set(rows.map((r) => xClean(r.content)).filter(Boolean))].map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).slice(0, POOL_MAX).map((x) => x[1]);
       return { ok: true, no, items: pool };
     },
   }),

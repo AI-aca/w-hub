@@ -102,9 +102,9 @@ test.describe("화면", () => {
     await expect(odd).toContainText("10줄 이름 없음 · 점수 3칸(9 9 9)");
     await expect(page.getByTestId("mock-absent")).toContainText("안 본 것으로 적은 글(결시) 2칸은 빈칸으로 봅니다");
     // 과목을 나누면 그 과목 것만
-    await box.getByLabel("과목", { exact: true }).selectOption("sci");
+    await box.getByLabel("넣을 과목", { exact: true }).selectOption("sci");
     await expect(odd).toContainText("읽지 못한 1칸은"); await expect(odd).not.toContainText("수학 2번");
-    await box.getByLabel("과목", { exact: true }).selectOption("both");
+    await box.getByLabel("넣을 과목", { exact: true }).selectOption("both");
     await expect(run).toBeEnabled(); await run.click();
     await expect(d).toContainText("읽지 못한 2칸은 빈칸으로 들어갑니다"); await expect(d).toContainText("수학 2번 ‘8?’");
     await solid(page, d); await shot(page, "모의_확인창");
@@ -137,8 +137,8 @@ test.describe("화면", () => {
     await near.locator("summary").click(); await shot(page, "모의_반올림_펼침");
     await expect(near.locator("div")).toHaveText([/^가상알림하나\(.+\) 수학 1번 7\.25 → 7\.3$/, /^가상알림하나\(.+\) 수학 2번 3\.333333333 → 3\.3$/, /^가상알림하나\(.+\) 과학 1번 5\.04 → 5$/]);
     // 과목을 나누면 그 과목 것만
-    await box.getByLabel("과목", { exact: true }).selectOption("sci"); await expect(near).toContainText("반올림한 점수 1개");
-    await box.getByLabel("과목", { exact: true }).selectOption("both"); await expect(near).toContainText("반올림한 점수 3개");
+    await box.getByLabel("넣을 과목", { exact: true }).selectOption("sci"); await expect(near).toContainText("반올림한 점수 1개");
+    await box.getByLabel("넣을 과목", { exact: true }).selectOption("both"); await expect(near).toContainText("반올림한 점수 3개");
     await page.getByRole("button", { name: "가져오기 실행" }).click();
     await expect(d).toContainText("소수 둘째 자리 아래를 반올림한 점수 3개"); await d.getByRole("button", { name: "가져오기", exact: true }).click();
     await expect(box).toContainText("넣음:"); await expect(near, "넣은 뒤에도 남음").toContainText("반올림한 점수 3개");
@@ -162,7 +162,7 @@ test.describe("화면", () => {
     await page.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
     await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click();
     await expect(page.getByRole("table", { name: "문항 입력 표" })).toBeVisible();
-    const box = page.getByRole("dialog", { name: "엑셀로 올리기" }), chip = page.locator(".main .head .chip").filter({ hasText: "문항" }), ask = page.getByRole("dialog", { name: "빠지는 줄이 있습니다" });
+    const box = page.getByRole("dialog", { name: "엑셀로 넣기" }), chip = page.locator(".main .head .chip").filter({ hasText: "문항" }), ask = page.getByRole("dialog", { name: "빠지는 줄이 있습니다" });
     const up = async (rows: string[][]) => {
       const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".head").getByRole("button", { name: "엑셀로 넣기" }).click()]);
       await fc.setFiles({ name: "가상문항.xlsx", mimeType: XLSX, buffer: Buffer.from(xlsxBytes([{ name: "문항", rows }])) });

@@ -51,7 +51,7 @@ export const UNASSIGNED_CONF: Conf = {
 };
 /** 지원학교 미정 학생에게 막는 일(원본 blockIfTargetSchoolMissing 이 부르던 4곳) */
 export type UndecidedBlock = "submit" | "help" | "checklist" | "iq_ps";
-const UNDECIDED_WHAT: Record<UndecidedBlock, string> = { submit: "최종 제출", help: "AI 도움받기", checklist: "AI 체크리스트", iq_ps: "자소서 기반 예상질문 만들기" };
+const UNDECIDED_WHAT: Record<UndecidedBlock, string> = { submit: "최종 제출", help: "AI 의견 받기", checklist: "AI 점검", iq_ps: "자소서 기반 예상질문 만들기" };
 export function blockUndecided(ctx: EssayCtx, what: UndecidedBlock, who: Who = "선생님"): void {
   if (!ctx.undecided) return;
   fail(who === "학생"
@@ -91,11 +91,11 @@ export const BLOCK_MSG = {
 const NO_PROFILE: Profile = { essay_status: "작성전", essay_teacher_lock: false, essay_lock_note: "", essay_locked_at: null, student_memo: "" };
 
 /** 끝낸·보관 학생은 읽기만(52번 E-12): 자소서를 바꾸는 동작(저장·잠금·반려·첨삭·AI·AI 초기화)은 모두 이 확인을 먼저 거친다 */
-export const DONE_MSG = "입시 관리를 끝냈거나 명단에서 뺀 학생입니다. 자소서는 볼 수만 있습니다(학생 목록의 [입시 정보]에서 다시 관리하면 고칠 수 있습니다).";
+export const DONE_MSG = "입시를 끝냈거나 명단에서 뺀 학생입니다. 자소서는 볼 수만 있습니다(지원·합격 › 지원 결과 표의 [고치기]에서 다시 관리하면 고칠 수 있습니다).";
 /** 막는 규칙은 하나, 말만 무엇(자소서 · 예상질문)과 누구(학생 · 선생님)에 따라 다르다 — 예상질문(admission_interview.ts)도 이 함수를 쓴다 */
 const DONE_SAY = {
   essay: { 선생님: DONE_MSG, 학생: "지금은 고치거나 제출할 수 없습니다. 선생님께 요청하세요." },
-  iq: { 선생님: "입시 관리를 끝냈거나 명단에서 뺀 학생입니다. 예상질문은 볼 수만 있습니다(학생 목록의 [입시 정보]에서 다시 관리하면 만들거나 삭제할 수 있습니다).",
+  iq: { 선생님: "입시를 끝냈거나 명단에서 뺀 학생입니다. 예상질문은 볼 수만 있습니다(지원·합격 › 지원 결과 표의 [고치기]에서 다시 관리하면 만들거나 삭제할 수 있습니다).",
     학생: "지금은 답을 저장할 수 없습니다. 선생님께 요청하세요." },
 } as const;
 export function mustBeOpen(ctx: EssayCtx, who: Who = "선생님", what: keyof typeof DONE_SAY = "essay"): void {
@@ -211,17 +211,20 @@ export interface SaveItem { school: string; label: string; content: string }
 export interface FbItem { school: string; label: string; feedback: string; ver: number }
 export type SaveResult =
   | { ok: true; saved: number; feedback: number; status: string; last: number }
-  | { ok: false; conflict: { at: string; writer: string; by_name: string; what: "essay" | "feedback" } };
+  | { ok: false; conflict: { at: string; writer: string; by_name: string; what: "essay" | "feedback"; /** 지금 있는 마지막 줄 — 화면이 이것까지 보고 '그래도 저장'을 고른다 */ last?: number } };
 
-/** 저장(원본 #btn-save-ps + savePersonalStatement). base = 창을 열 때 본 마지막 자소서 줄 번호. 학생은 피드백을 보내지 않는다 */
-export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string; items: SaveItem[]; feedback?: FbItem[]; base: number; force: boolean }): Promise<SaveResult> {
+/** 화면이 보냈지만 답을 못 받은 글들(body.was) 읽기: 20개까지, 모양이 틀린 것은 없는 것으로(그러면 전처럼 한 번 묻는다) */
+export const wasItems = (v: unknown): SaveItem[] => (Array.isArray(v) ? v.slice(-20) as Record<string, unknown>[] : []).filter((x) => typeof x?.content === "string")
+  .map((x) => ({ school: String(x.school ?? ""), label: String(x.label ?? ""), content: x.content as string }));
+/** 저장(원본 #btn-save-ps + savePersonalStatement). base = 창을 열 때(또는 '그래도 저장'을 고를 때) 본 마지막 자소서 줄 번호. was = 보냈지만 답을 못 받은 내 글들. 학생은 피드백을 보내지 않는다 */
+export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string; items: SaveItem[]; feedback?: FbItem[]; base: number; force: boolean; was?: SaveItem[] }): Promise<SaveResult> {
   if (p.who === "학생") {
     // 선생님 잠금이 먼저, 그다음 저장하려는 학교마다 최종제출인지(학교마다 따로 — 영재학교를 제출해도 과학고 글은 저장된다). 지금 지원학교가 아닌 학교((구) 문항)는 첫 학교 상태를 따른다
     const stOf = (school: string) => (ctx.schools.find((x) => x.name === school) ?? ctx.schools[0])?.status ?? ctx.profile.essay_status;
     const sts = p.items.length ? p.items.map((i) => stOf(i.school)) : [ctx.profile.essay_status];
     const b = studentEssayBlock({ essay_teacher_lock: ctx.profile.essay_teacher_lock, essay_status: sts.includes("최종제출") ? "최종제출" : "" });
     if (b) fail(BLOCK_MSG[b], 423, b);
-    if (p.feedback?.length) fail("피드백은 선생님만 쓸 수 있습니다.", 403, "forbidden");
+    if (p.feedback?.length) fail("선생님 의견은 선생님만 쓸 수 있습니다.", 403, "forbidden");
   }
   mustBeOpen(ctx, p.who);
   const rows = await essayRows(tx, ctx.track_id) as unknown as ERow[];
@@ -235,7 +238,7 @@ export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string
   const fbs: FbItem[] = [];
   for (const f of p.feedback ?? []) {
     if (!ok.has(`${f.school}|${f.label}`)) fail(`'${f.label}' 문항은 이 학생의 문항이 아닙니다. 다시 불러온 뒤 해 주세요.`, 409, "conflict");
-    if (f.feedback.length > 20000) fail(`'${f.label}' 문항 피드백이 너무 깁니다(2만 자까지).`);
+    if (f.feedback.length > 20000) fail(`'${f.label}' 문항 의견이 너무 깁니다(2만 자까지).`);
     const [cur] = await tx`select f.ver, f.feedback, f.updated_at, coalesce(u.name, '') as by_name from admission.essay_feedback f left join core.users u on u.email = f.updated_by
       where f.track_id = ${ctx.track_id} and f.school_name = ${f.school} and f.question_label = ${f.label}`;
     if ((cur?.feedback ?? "") === f.feedback) continue;
@@ -243,12 +246,13 @@ export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string
     fbs.push(f);
   }
   const last = rows.reduce((m, r) => Math.max(m, r.id), 0);
-  // 창을 연 뒤(base 뒤) 들어온 글 가운데 내가 지금 보내는 글과 같은 것은 충돌로 치지 않는다 — 응답을 못 받은 내 앞 저장(항목 128 L8)
+  // 창을 연 뒤(base 뒤) 들어온 글 가운데 내가 지금 보내는 글과 같은 것은 충돌로 치지 않는다 — 응답을 못 받은 내 앞 저장(항목 128 L8). 그 뒤에 더 고쳤으면 앞에 보낸 글(was)로 알아본다
   const mine = new Map(p.items.map((i) => [`${i.school}|${i.label}`, i.content]));
-  const other = rows.filter((x) => x.id > p.base && mine.get(`${x.school_name}|${x.question_label}`) !== x.content).reduce((m, x) => Math.max(m, x.id), 0);
+  const sent = (x: ERow) => x.writer === p.who && !!p.was?.some((i) => i.school === x.school_name && i.label === x.question_label && i.content === x.content);
+  const other = rows.filter((x) => x.id > p.base && mine.get(`${x.school_name}|${x.question_label}`) !== x.content && !sent(x)).reduce((m, x) => Math.max(m, x.id), 0);
   if (items.length && other && !p.force) {
     const r = rows.find((x) => x.id === other)!;
-    return { ok: false, conflict: { at: r.saved_at, writer: r.writer || "이름 없음", by_name: r.by_name, what: "essay" } };
+    return { ok: false, conflict: { at: r.saved_at, writer: r.writer || "이름 없음", by_name: r.by_name, what: "essay", last } };
   }
   let newLast = last;
   if (items.length) {
@@ -295,7 +299,7 @@ export async function unlockFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<vo
 export async function setLock(tx: Tx, ctx: EssayCtx, by: string, lock: boolean, note: string): Promise<{ changed: boolean }> {
   mustBeOpen(ctx);
   if (ctx.profile.essay_teacher_lock === lock) return { changed: false };
-  const memo = strIn(note, 300, "잠금 메모는");
+  const memo = strIn(note, 300, "학생에게 보일 메모는");
   await setProfile(tx, ctx.track_id, by, lock ? { essay_teacher_lock: true, essay_lock_note: memo, essay_locked_at: new Date().toISOString() }
     : { essay_teacher_lock: false, essay_lock_note: "", essay_locked_at: null });
   await log(tx, by, lock ? "자소서 선생님 잠금" : "자소서 선생님 잠금 풀기", { track_id: ctx.track_id, note_chars: lock ? memo.length : 0 }, ctx.workspace_id, AREA);

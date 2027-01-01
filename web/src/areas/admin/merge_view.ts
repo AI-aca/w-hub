@@ -22,7 +22,7 @@ export interface MItem {
   exams: number; first_year: number | null; last_year: number | null; last_grade: string; rows_n: number;
   own: MCand | null; cands: MCand[]; rec: "" | "same" | "diff"; rec_to: string; decision: MDecision | null;
   /** 온라인 진단만: 응시한 것(최근부터) · 한 번에 잇기 대상 학생(없으면 "") · 1·2월 응시라 학년 해가 분명하지 않음(entries = 볼 수 있는 입학 학년도 둘) */
-  tests?: { title: string; date: string; grade: string }[]; entries?: number[]; bulk_to?: string; unsure?: boolean;
+  tests?: { id: number; title: string; date: string; grade: string; cls: string }[]; entries?: number[]; bulk_to?: string; unsure?: boolean;
 }
 export interface MTarget { id: string; name: string; name_no: number; status: string }
 /** 되돌리기가 막힌 까닭(서버 글에서 남은 자료 목록만)과 먼저 되돌릴 건 */
@@ -30,9 +30,9 @@ export interface MBlock { id: number; why: string; first: { label: string; href:
 
 /** 옮기기 도구가 남긴 까닭(코드)을 한마디로 */
 const WHY: Record<string, string> = {
-  q_alias: "다른 학생 둘에 이어짐", q_a1: "학교가 둘", q_a2: "한 시험에 두 줄", q_a3: "중·고 학년이 안 이어짐",
+  q_alias: "다른 학생 둘에 이어짐", q_a1: "학교가 둘", q_a2: "같은 시험 점수가 둘", q_a3: "중 · 고 학년이 안 맞음",
   q_roster: "명부 학생과 학년이 다름", q_name_no: "명부 학생과 번호가 다름", q_multi: "학년이 다른 같은 이름 여럿",
-  q_elsewhere: "다른 센터·명단에서 뺀 학생에 같은 이름", q_entry: "기록마다 학년이 어긋남", m_digit: "이름 끝에 숫자", m_center: "다른 센터에 같은 이름",
+  q_elsewhere: "다른 센터·명단에서 뺀 학생에 같은 이름", q_entry: "기록마다 학년이 안 맞음", m_digit: "이름 끝에 숫자", m_center: "다른 센터에 같은 이름",
   d_one: "이름·학년이 같은 학생 한 명", d_season: "1·2월 응시라 학년이 분명하지 않음", d_multi: "이름·학년이 같은 학생 여럿", d_arch: "명단에서 뺀 학생에도 같은 이름·학년",
   d_grade: "이름은 같고 학년이 다름", d_nograde: "응시한 학년이나 날짜를 모름",
 };
@@ -75,7 +75,7 @@ export function compareCard(it: MItem, o: CardOpt): TemplateResult {
   const schoolK = (c: MCand) => (it.schools.length > 1 ? (it.schools.includes(c.school) ? "eq" : cmp("x", c.school)) : cmp(it.school, c.school));
   const one = cs.length === 1;
   const sameBtn = (c: MCand, i: number) => html`<button type="button" class=${c.rec === "same" ? "btn pri mq-act" : "btn mq-act"} data-same=${c.id}
-    ?disabled=${o.busy || c.overlap > 0} @click=${() => o.same(c.id)}>합치기
+    ?disabled=${o.busy || c.overlap > 0} @click=${() => o.same(c.id)}>같은 학생으로 합치기
     ${c.overlap > 0 ? sub("같은 시험에 둘 다", "못 합침")
       : sub(one ? "같은 사람" : `후보 ${i + 1}`, c.kind === "record" ? "새 학생 하나로" : `${nm(c.name, c.name_no)}에 합침`)}</button>`;
   const sepSub = sub(it.code === "q_a1" ? "한 사람" : "다른 사람", it.own ? "지금 학생 그대로" : it.rows_n ? "새 학생으로" : "확인만 표시");
@@ -99,8 +99,8 @@ export function compareCard(it: MItem, o: CardOpt): TemplateResult {
         </tbody></table></div>` : html`<p class="mq-none"><span class="chip">명부에 같은 이름 후보 없음</span></p>`}
       <div class="mq-acts">
         ${cs.map(sameBtn)}
-        <button type="button" class=${it.rec === "diff" ? "btn pri mq-act" : "btn mq-act"} data-act="separate" ?disabled=${o.busy} @click=${o.separate}>따로 두기${sepSub}</button>
-        ${it.can_split && o.split ? html`<button type="button" class=${it.plan?.grp === "split" ? "btn pri mq-act" : "btn mq-act"} data-act="split" ?disabled=${o.busy} @click=${o.split}>둘로 나누기${sub("두 사람", "학교별로")}</button>` : nothing}
+        <button type="button" class=${it.rec === "diff" ? "btn pri mq-act" : "btn mq-act"} data-act="separate" ?disabled=${o.busy} @click=${o.separate}>다른 학생으로 두기${sepSub}</button>
+        ${it.can_split && o.split ? html`<button type="button" class=${it.plan?.grp === "split" ? "btn pri mq-act" : "btn mq-act"} data-act="split" ?disabled=${o.busy} @click=${o.split}>두 학생으로 나누기${sub("두 사람", "학교별로")}</button>` : nothing}
         <button type="button" class="btn mq-act" data-act="later" ?disabled=${o.busy} @click=${o.later}>나중에<small>목록 맨 뒤로</small></button>
       </div>
     </div></div>`;
@@ -130,16 +130,16 @@ export function doneCard(it: MItem, targets: MTarget[], o: DoneOpt): TemplateRes
     <div class="ch"><h3>${nm(it.name, it.no)}</h3><span class="chip">${whyOf(it.code)}</span></div>
     <div class="cb">
       <div class="tbox mq-box"><table class="mq-facts"><tbody>
-        <tr><th scope="row">고른 것</th><td>${whatOf(it, targets)}</td></tr>
-        ${o.mate ? html`<tr><th scope="row">함께 고른 건</th><td>${mateName}</td></tr>` : nothing}
+        <tr><th scope="row">정한 것</th><td>${whatOf(it, targets)}</td></tr>
+        ${o.mate ? html`<tr><th scope="row">함께 정한 건</th><td>${mateName}</td></tr>` : nothing}
         <tr><th scope="row">학년(지금)</th><td>${grade(it.entry)}</td></tr>
         ${it.source === "diag" ? html`<tr><th scope="row">응시한 것</th><td>${(it.tests ?? []).map((t) => html`<div>${ymd(t.date)} ${t.grade} · ${t.title}</div>`)}</td></tr>`
           : html`<tr><th scope="row">센터</th><td>${dash(it.center)}</td></tr>`}
-        <tr><th scope="row">고른 날</th><td>${it.done_at ? ymd(it.done_at) : "-"}</td></tr>
+        <tr><th scope="row">정한 날</th><td>${it.done_at ? ymd(it.done_at) : "-"}</td></tr>
       </tbody></table></div>
       ${b ? html`<div class="mq-block" role="alert"><b>되돌릴 수 없습니다</b><span>${b.why}</span>
         ${b.first.length ? html`<div class="mq-first">${b.first.map((f) => html`<a class="btn sm" href=${f.href}>먼저 되돌릴 건: ${f.label}</a>`)}</div>` : nothing}</div>`
-        : html`<div class="mq-acts mq-one"><button type="button" class="btn mq-act" data-act="undo" ?disabled=${o.busy || !it.decision} @click=${o.undo}>되돌리기<small>${o.mate ? "함께 고른 건도 같이" : "다시 고를 수 있게"}</small></button></div>`}
-      ${o.batch ? html`<p class="note mq-batch">한 번에 확정한 ${o.batch.n}건 가운데 하나입니다. <button type="button" class="btn sm" data-act="undo-batch" ?disabled=${o.busy} @click=${o.batch.undo}>${o.batch.n}건 모두 되돌리기</button></p>` : nothing}
+        : html`<div class="mq-acts mq-one"><button type="button" class="btn mq-act" data-act="undo" ?disabled=${o.busy || !it.decision} @click=${o.undo}>이 결정 되돌리기<small>${o.mate ? "함께 정한 건도 같이" : "다시 고를 수 있게"}</small></button></div>`}
+      ${o.batch ? html`<p class="note mq-batch">한 번에 정한 ${o.batch.n}건 가운데 하나입니다. <button type="button" class="btn sm" data-act="undo-batch" ?disabled=${o.busy} @click=${o.batch.undo}>${o.batch.n}건 모두 되돌리기</button></p>` : nothing}
     </div></div>`;
 }

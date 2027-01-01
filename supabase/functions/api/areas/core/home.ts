@@ -16,6 +16,7 @@ import { fail, str } from "../../lib/util.ts";
 import { naesinCenters } from "../../lib/naesin_scope.ts";
 import { thisSchoolYear } from "../../lib/naesin_calc.ts";
 import { type NaesinCount, naesinCount } from "../../lib/naesin_blank.ts";
+import { naesinYearOf, paperYears } from "../../lib/naesin_year.ts";
 import { mockSchoolYear, pickYear } from "../../lib/year_pick.ts";
 import { type Go, recent } from "../../lib/home_recent.ts";
 import { board, classTodo, type Term, weeklyTerm } from "../../lib/home_board.ts";
@@ -25,7 +26,6 @@ import { alertsCalc, assignOf, focusLight, followsOf, meStaff, mineOf } from "..
 import { termPre } from "../weekly/dashboard.ts";
 import { termWeeks } from "../weekly/week.ts";
 import { mockRows } from "../mock/exams.ts";
-import { naesinYears } from "../naesin/exams.ts";
 import { paperList } from "../analysis/papers.ts";
 import { admRows } from "../admission/students.ts";
 import { ADM_WS_SET, isForeign } from "../../lib/admission_scope.ts";
@@ -33,6 +33,7 @@ import { essayReviewWait, essaySchools, overallStatus, UNASSIGNED } from "../../
 import { passOpen, type PassRow, resultDone } from "../../lib/admission_sci.ts";
 import { iqReviewWait } from "../admission/interview.ts";
 import { nameShown } from "../../lib/same_tag.ts";
+import { classText } from "../../lib/class_sci.ts";
 import { sameNames, tagged } from "../../lib/same_name.ts";
 
 export type { Go };
@@ -102,7 +103,7 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
   const none = rows.filter((r) => r.filled === 0).sort((a, b) => `${b.on_date}${b.start_t}`.localeCompare(`${a.on_date}${a.start_t}`));
   const part = rows.filter((r) => r.filled > 0 && r.filled < r.total).length;
   // ② 과목 경보: 처리할 경보(조치 전). 순서는 전체 현황 화면과 같게(기한 지난 것 먼저, 기한 빠른 것 먼저)
-  const al = (await alertsCalc(tx, t, pre, { follows })).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
+  const al = (await alertsCalc(tx, t, pre, { assign, follows })).alerts.filter((a) => (a.st === "wait" || a.st === "over") && (!mineA || a.staff_id === mineA))
     .sort((a, b) => (a.st === "over" ? 0 : 1) - (b.st === "over" ? 0 : 1) || a.due.localeCompare(b.due));
   // ③ 집중관리(가장 최근 리포트 구간): 내 담당이면 교사별(맡은 반·과목의 과목 하위 3명), 아니면 반별(반마다 최종 하위 5명). 조치 기록이 없으면 조치 전
   const f = await focusLight(tx, t, pre, { assign, follows }); // 홈은 가벼운 길(반마다 지원 가능 판단까지 세지 않음 — 고르는 학생은 focusCalc 와 같음)
@@ -111,7 +112,7 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
       student_id: String(i.student_id), name: String(i.name), cls: c.name as string, sub: sub.get(s.subject_id) ?? "",
       done: f.follows.some((x) => x.student_id === i.student_id && x.subject_id === s.subject_id) }))))
     : f.classes.flatMap((c) => c.focus.map((i) => ({
-      student_id: String(i.student_id), name: String(i.name), cls: c.name as string, sub: "",
+      student_id: String(i.student_id), name: String(i.name), cls: classText(c.name as string, i.sci_class_id != null ? cls.get(i.sci_class_id) : null), sub: "",
       done: f.follows.some((x) => x.student_id === i.student_id) })));
   const pend = fo.filter((x) => !x.done);
   //   집중관리(같은 꼴 2): 화면 처음 보기는 반별이라, 내 담당(편집까지만인 담당 강사)은 교사별 + 그 교사로. 둘 다 센 리포트 구간(k)으로
@@ -120,13 +121,13 @@ async function weekly(tx: Tx, me: Me, ws: string, acc: AreaAccess, today: string
     t, mine: !!mine, mineA: !!mineA,
     week: { done: wk.filter((r) => r.filled > 0).length, total: wk.length, mon, sun },
     missing: { n: none.length, part, items: none.slice(0, MAX_ITEMS).map((r): Item => ({
-      text: `${cls.get(r.class_id) ?? ""} ${sub.get(r.subject_id!) ?? ""}`.trim(), sub: `${t.course} · ${weekText(r)}`,
+      text: `${cls.get(r.class_id) ?? ""} ${sub.get(r.subject_id!) ?? ""}`.trim(), sub: weekText(r), // 과정 이름은 안 적음 — 줄이 모두 같은 과정
       go: { menu: "class", screen: "input", params: { ...P, session_id: r.session_id, class_id: r.class_id } } })) },
     alerts: { n: al.length, over: al.filter((a) => a.st === "over").length, items: al.slice(0, MAX_ITEMS).map((a): Item => ({
-      text: `${tagged(same, a.student_id, a.name)} · ${sub.get(a.subject_id) ?? ""}`, sub: `${cls.get(a.class_id) ?? ""} · 조치 전 · ${(a.left ?? 0) > 0 ? `${a.left}일 남음` : a.left === 0 ? "오늘까지" : `${-(a.left ?? 0)}일 지남`}`,
+      text: `${tagged(same, a.student_id, a.name)} · ${sub.get(a.subject_id) ?? ""}`, sub: `${(a.left ?? 0) > 0 ? `${a.left}일 남음` : a.left === 0 ? "오늘까지" : `${-(a.left ?? 0)}일 지남`} · ${cls.get(a.class_id) ?? ""}`, // 며칠이 먼저 — 반 이름이 길어 줄이 잘려도 보이게
       go: { menu: "class", screen: "alerts", params: { ...AV, s: a.student_id } } })) }, // s = 그 학생 줄만
     focus: { n: fo.length, pend: pend.length, items: pend.slice(0, MAX_ITEMS).map((x): Item => ({
-      text: [tagged(same, x.student_id, x.name), x.sub].filter(Boolean).join(" · "), sub: `${x.cls} · 조치 전`, go: { menu: "class", screen: "focus", params: { ...FV, s: x.student_id } } })) },
+      text: [tagged(same, x.student_id, x.name), x.sub].filter(Boolean).join(" · "), sub: x.cls, go: { menu: "class", screen: "focus", params: { ...FV, s: x.student_id } } })) },
     go: (screen: string): Go => ({ menu: "class", screen, params: screen === "alerts" ? AV : screen === "focus" ? FV : screen === "status" ? SV : P }),
   };
 }
@@ -180,13 +181,13 @@ async function activeSubjects(tx: Tx, ws: string, ids: number[]): Promise<Map<nu
   return m;
 }
 
-/** 내신: 학년도 = 화면 기본값(web scores/naesin/view.ts · lib/year_pick.ts: 올해 자료가 있으면 올해, 없으면 가장 최근 해). 숫자 = 볼 수 있는 센터 모두의 시험 목록 응시 줄 합(화면 시험 칸 옆 'n명'의 합), 사용 중인 과목 시험만 */
+/** 내신: 학년도 = 화면 기본값(web scores/naesin/view.ts · lib/naesin_year.ts: 올해 성적 줄이 있으면 올해, 없으면 성적 줄이 있는 가장 최근 해). 숫자 = 볼 수 있는 센터 모두의 시험 목록 응시 줄 합(화면 시험 칸 옆 'n명'의 합), 사용 중인 과목 시험만 */
 function naesinCard(c: NaesinCount): Card {
   return { key: "naesin", label: "내신 성적 입력", value: c.n, unit: "건", note: `${c.year}학년도 · 점수 넣은 줄 ${c.scored}건`,
     go: { menu: "naesin", screen: "input", params: { school_year: c.year } } };
 }
 /** 내신 카드·진행 판이 같이 쓰는 셈(lib/naesin_blank.ts): 화면 기본 학년도의 것 */
-const naesinOf = async (tx: Tx, ws: string, ids: number[]) => await naesinCount(tx, ws, ids, pickYear(thisSchoolYear(), await naesinYears(tx, ws, ids)));
+const naesinOf = async (tx: Tx, ws: string, ids: number[]) => await naesinCount(tx, ws, ids, await naesinYearOf(tx, ws, ids));
 /** 내신 판을 누르면: 점수 빈 줄이 가장 많은 시험의 성적 입력을 빈 줄만 보이게(blank = 홈에서 고른 센터, 0 = 볼 수 있는 센터 모두 — 표 위 띠가 같은 범위의 나머지 시험을 보인다). 빈 줄이 없으면 전처럼 성적 입력 첫 화면 */
 const naesinGo = (c: NaesinCount, center: number): Go => { const x = c.exams[0];
   return { menu: "naesin", screen: "input", params: x ? { center_id: x.center_id, school_year: c.year, subject: x.subject, exam: `${x.semester}-${x.period}`, blank: center } : { school_year: c.year } }; };
@@ -199,13 +200,15 @@ async function studentsByCenter(tx: Tx, ws: string, acc: AreaAccess): Promise<Pr
       where c.workspace_id = ${ws} and (${cids === null} or c.id = any(${cids ?? []}::bigint[]))
       group by c.id, c.name, c.sort order by c.sort, c.id`;
   const parts = rows.map((r) => ({ name: String(r.name), n: Number(r.n) }));
+  // 센터를 정하지 않은 학생도 학생 명단에는 있다 — 전체 센터일 때만 한 줄 더(없으면 줄 없음)
+  for (const z of cids ? [] : await tx`select count(*)::int as n from people.students where workspace_id = ${ws} and status = 'active' and center_id is null`) if (z.n) parts.push({ name: "센터 없음", n: Number(z.n) });
   return { key: "students", label: "재원 학생", done: parts.reduce((a, x) => a + x.n, 0), total: null, unit: "명",
     note: parts.filter((x) => x.n > 0).map((x) => `${x.name} ${x.n}명`).join(" · ") || "재원 학생 없음", parts, go: { menu: "students" } };
 }
 
-/** 기출 분석: 학년도 = 화면 기본값(web analysis/view.ts · lib/year_pick.ts: 내신 메뉴 자료가 있는 해 기준 — 올해 있으면 올해, 없으면 가장 최근 해). 숫자 = 볼 수 있는 센터 × 사용 중인 과목마다 화면 시험 목록(anaList) 수의 합 */
+/** 기출 분석: 학년도 = 화면 기본값(web analysis/view.ts · lib/naesin_year.ts paperYears: 성적 줄이나 문항 분석이 있는 해 기준 — 올해 있으면 올해, 없으면 가장 최근 해). 숫자 = 볼 수 있는 센터 × 사용 중인 과목마다 화면 시험 목록(anaList) 수의 합 */
 async function analysisCard(tx: Tx, ws: string, ids: number[]): Promise<Card> {
-  const year = pickYear(thisSchoolYear(), await naesinYears(tx, ws, ids));
+  const year = pickYear(thisSchoolYear(), await paperYears(tx, ws, ids));
   let n = 0;
   for (const [cid, names] of await activeSubjects(tx, ws, ids)) for (const s of names) n += (await paperList(tx, ws, cid, year, s)).length;
   return { key: "analysis", label: "기출 시험", value: n, unit: "개", note: `${year}학년도`, go: { menu: "naesin", screen: "papers", params: { school_year: year } } };
@@ -216,7 +219,7 @@ async function studentsCard(tx: Tx, ws: string, acc: AreaAccess): Promise<Card> 
   const cids = acc.center_ids;
   const [{ all }] = await tx`select count(*)::int as all from people.students
     where workspace_id = ${ws} and status = 'active' and (${cids === null} or center_id = any(${cids ?? []}::bigint[]))`;
-  return { key: "students", label: "학생", value: Number(all), unit: "명", note: "전체 연도", go: { menu: "students", params: { year: "all" } } };
+  return { key: "students", label: "학생", value: Number(all), unit: "명", note: "모든 연도", go: { menu: "students", params: { year: "all" } } };
 }
 
 /** 일일보고(작업공간 B — 위 띠에서 A 의 실전특강 자리): 오늘(한국 시각) 일별 보고에 넣은 줄 수(지운 줄 빼고) · 이 달 마감 여부. 누르면 오늘 일별 보고.
@@ -242,12 +245,13 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const all = await admRows(tx, ws, acc.center_ids, false, null);
   const work = oneEach(all.filter((r) => r.work_manage !== false));
   const named: [Item, AdmRow][] = []; // 보이는 줄(이름 글은 맨 끝에 한 번)
-  const item = (r: AdmRow, what: string, go: Go): Item => { const x = { text: r.name, sub: `입시 ${r.school_year}학년도 · ${what}`, go }; named.push([x, r]); return x; };
+  const item = (r: AdmRow, go: Go): Item => { const x = { text: r.name, sub: `${r.school_year}학년도`, go }; /* 무엇인지는 묶음 제목이 말함 — 줄에 되풀이하지 않음 */ named.push([x, r]); return x; };
   // 처음 줄들(MAX_ITEMS) = 목록 화면과 같은 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로 — 같은 자리는 admRows 차례 그대로, #179 검수 낮음 4)
   const listOrder = (rs: AdmRow[]) => [...rs].sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference));
-  const group = (rs: AdmRow[], what: string, go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, what, go(r))) });
+  const group = (rs: AdmRow[], go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, go(r))) });
   const tgt = (r: AdmRow) => (r.target === UNASSIGNED ? "" : String(r.target));
   // 최종 결과가 정해진 학생은 할 일이 아님(총괄 결정 12-25 — 목록 칩도 같은 resultDone). 끝낸 등록은 admRows 가 이미 뺌
+  const refOff = (r: AdmRow) => !!r.is_reference; // 참고용 학생이 쓰지 않는 일은 할 일이 아님(web admission/work.ts refOff)
   const over = (r: AdmRow) => resultDone(r as PassRow, tgt(r), fo), live = work.filter((r) => !over(r));
   const tids = live.map((r) => r.track_id as number);
   // 자소서 상태: admEssayList 와 같은 칸·같은 학교 규칙(lib essaySchools → overallStatus)
@@ -267,11 +271,11 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const diag = oneEach(all.filter((r) => !r.diag_hidden_at));
   const rest = diag.filter((r) => !r.diag_id), none = rest.filter((r) => !over(r) && (fo || r.files > 0));
   const out = {
-    n: none.length, noFile: fo ? 0 : rest.filter((r) => !r.files).length, over: rest.filter((r) => over(r) && (fo || r.files > 0)).length, all: diag.length, done: diag.filter((r) => !!r.diag_id).length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
-    // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기·합불 미입력·진단 전은 목록 칩도 참고용을 세므로 그대로
-    essay: group(live.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
-    iq: group(live.filter((r) => ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
-    pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 합불 미입력", stu("apply")),
+    n: none.length, noFile: fo ? 0 : rest.filter((r) => !r.files).length, over: rest.filter((r) => over(r) && (fo || r.files > 0)).length, all: diag.length, done: diag.filter((r) => !!r.diag_id).length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
+    // 참고용 학생은 자소서 목록 칩(essaylist.ts — 자소서 칸 '-', 칩에 세지 않음)처럼 빼고 셈(PR #195 검수 2). 면접 답 확인 대기도 뺌 · 합불 미입력은 작업공간 B 만 뺌(A 는 합불을 적음) · 진단 전은 그대로
+    essay: group(live.filter((r) => !r.is_reference && essay(r) === "최종제출" && rv.has(r.track_id)), stu("essay")),
+    iq: group(live.filter((r) => !refOff(r) && ans.has(r.track_id)), stu("interview")),
+    pass: group(work.filter((r) => !(fo && refOff(r)) && passOpen(r, tgt(r), fo)), stu("apply")),
   };
   await nameShown(tx, named, all); // 입시 목록과 같은 명단에서 가른 글
   return out;
@@ -279,8 +283,8 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
 /** 입시 할 일 세 묶음 → 홈 할 일(0명이면 묶음 없음). 제목 앞 = 위 띠 메뉴 이름. more = 그 목록 + 같은 조건의 칩(주소 값 f — web home/go.ts) */
 const ADM_TODO = [
   { key: "adm_essay", part: "essay", title: "자소서 · 첨삭 대기", page: "essay", f: "rw" },
-  { key: "adm_iq", part: "iq", title: "면접 · 답 확인 대기", page: "interview", f: "rw" },
-  { key: "adm_pass", part: "pass", title: "지원·합격 · 합불 미입력", page: "apply", f: "nr" },
+  { key: "adm_iq", part: "iq", title: "면접 · 내가 볼 답이 있는 학생", page: "interview", f: "rw" },
+  { key: "adm_pass", part: "pass", title: "지원·합격 · 결과 안 넣은 학생", page: "apply", f: "nr" },
 ] as const;
 
 export default [
@@ -331,7 +335,7 @@ export default [
         { key: "naesin", show: !!nc, make: () => naesinCard(nc!) },
         { key: "analysis", show: !!A.analysis, make: () => analysisCard(tx, ws, aIds) },
         { key: "students", show: !!A.students, make: () => studentsCard(tx, ws, A.students) },
-        { key: "admission", show: !!adm, make: () => ({ key: "admission", label: "진단 전 입시 학생", value: adm!.n, unit: "명", note: `관리 중 ${adm!.all}명`, go: { menu: "admission", screen: "list" } }) },
+        { key: "admission", show: !!adm, make: () => ({ key: "admission", label: "생기부 · 진단할 학생", value: adm!.n, unit: "명", note: `관리 중 ${adm!.all}명`, go: { menu: "admission", screen: "list" } }) },
       ];
       // 진행 판(총괄 결정, 할 일 위 한 줄): 내신 점수 입력 · 생기부 진단 · 실전특강 이번 주 기록. 권한 있는 것만.
       //   재원 학생은 진행(끝낸 것/전체)이 아니라 진행 판에 두지 않고 제목 줄 덧글(roster)로(항목 117 18번)
@@ -359,7 +363,7 @@ export default [
         items: pending.slice(0, MAX_ITEMS).map((u) => ({ text: String(u.name || "이름 없음"), sub: `신청 ${new Date(new Date(u.created_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)}`, go: { menu: "admin", screen: "users", params: { at: new Date(u.created_at).getTime() } } })) }); // at = 신청 시각(그 계정의 승인 창을 바로 엶 — 주소에 이메일을 싣지 않음)
       todos.push(...weeklyTodos(W, true)); // 보기만 표시는 아래에서 다른 할 일과 같이 정한다
       if (ct) todos.push({ key: "class_todo", title: "과목이나 주차가 비어 있는 수업", total: ct.n, items: ct.items, more: ct.more }); // 시간표 입력 권한만
-      if (adm?.n) todos.push({ key: "admission", title: "진단 전 입시 학생", total: adm.n, items: adm.items, more: { menu: "admission", screen: "list" } });
+      if (adm?.n) todos.push({ key: "admission", title: "생기부 · 진단할 학생", total: adm.n, items: adm.items, more: { menu: "admission", screen: "list" } });
       for (const t of ADM_TODO) {
         const g = adm?.[t.part];
         if (g?.n) todos.push({ key: t.key, title: t.title, total: g.n, items: g.items, more: { menu: "admission", screen: "list", params: { page: t.page, f: t.f } } });
@@ -373,7 +377,7 @@ export default [
       }
       // 할 일은 그 일을 하는 화면의 입력 권한이 있을 때만(H3 총괄 결정). 보기만이면 view — 홈 '현황(보기만)' 묶음으로 내린다(숫자·갈 곳 그대로).
       //   그 일의 저장은 editor: recordSave · followupSave(경보·집중관리 조치) · admEssaySave · admIqAnnotSave · admPassSave. 승인 대기는 원장만 받음
-      //   '진단 전 입시 학생'의 진단(admDiagStart diagnose · admForeignSave)은 입시 admin — editor 에게는 보기만(3차 점검 C-1)
+      //   '생기부 · 진단할 학생'의 진단(admDiagStart diagnose · admForeignSave)은 입시 admin — editor 에게는 보기만(3차 점검 C-1)
       const doer = (area: string, need: "editor" | "admin") => !!A[area] && ROLE_RANK[A[area].role] >= ROLE_RANK[need];
       for (const t of todos) if (t.key !== "pending" && t.key !== "board" && t.key !== "ai_fail" && t.key !== "class_todo" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission", t.key === "admission" ? "admin" : "editor")) t.view = true;
       return { ok: true, ws, today, cards, progress, roster: roster && { n: roster.done, parts: roster.parts }, todos, recent: rc };

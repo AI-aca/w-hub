@@ -9,6 +9,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -17,7 +18,7 @@ const shot = async (page: Page, name: string, full = false) => { mkdirSync(OUT, 
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
-const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const Y = calYear;
 /** 학년 해(3월부터 — web/src/shared/core/grade.ts gradeYear 와 같은 셈). 1~2월에는 Y − 1 */
 const GY = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", month: "numeric" }).format(new Date())) >= 3 ? Y : Y - 1;
 
@@ -160,7 +161,7 @@ test("학생 입력 + 입시 입력(관리 아님): 입시 메뉴의 [+ 학생 �
   await expect(page.getByRole("button", { name: "다른 학년도 입시 등록" })).toBeVisible();
   await expect(page.getByRole("button", { name: "끝냄", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "명단에서 빼기", exact: true })).toHaveCount(0);
-  await expect(page.locator("main")).toContainText("입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다.");
+  await expect(page.locator("main")).toContainText("여기서 입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다. 입시 관리 권한이 있으면 지원·합격의 '지원학교 · 담당' 창에서 할 수 있습니다.");
 });
 
 test("좁은 화면(390px): 한 줄의 칸이 아래로 접히고 옆으로 넘치지 않음", async ({ page }) => {

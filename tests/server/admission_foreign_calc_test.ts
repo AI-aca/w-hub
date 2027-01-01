@@ -86,6 +86,7 @@ Deno.test("경계: 빈 학기 채우기 규칙 · 출결 감점 4점 상한 · �
   const s = W.scoreForeign({ englishGrades: { "2-1": "A", "2-2": "B" }, attendance: { unexcusedAbsences: 9, unexcusedLates: 5 } });
   eq([s.englishScore, s.deduction, s.alert], [152, 4, true]);
   eq(W.foreignColumns(s), { total: 148, tb_string: "미정-미정-미정-미정-미정-미정-미정-미정", alert: true });
+  eq([W.scoreText(null, "", false), W.foPt(null), W.foPt(0), W.scoreSay(null, "", false)], ["점수 없음", "점수 없음", "0점", "생기부 점수 없음"], "점수가 빈 기록(옮겨 온 것)의 글 — 0점과 다름");
   eq(W.scoreText(148, "미정-미정-미정-미정-미정-미정-미정-미정", true), O.calculateRecordScore({ englishGrades: { "2-1": "A", "2-2": "B" }, attendance: { unexcusedAbsences: 9, unexcusedLates: 5 } }).totalScore);
   let skipped = 0;
   for (const seed of SEEDS) {
@@ -101,6 +102,25 @@ Deno.test("경계: 빈 학기 채우기 규칙 · 출결 감점 4점 상한 · �
   }
   ok(skipped > 0, "원본이 멈추는 자료가 실제로 섞였어야 함");
   tally("숫자 성적(원본 멈춤 제외)", 900 - skipped, 0, skipped);
+});
+
+Deno.test("동점자 카드의 쉬운 말: '컷오프' 가 한 글자도 안 남고, 점수 · 순서 · 경고가 붙는 줄 · 다른 카드는 그대로", () => {
+  let warn = 0, calm = 0;
+  for (const seed of SEEDS) {
+    const r = rng(seed + 5);
+    for (let i = 0; i < 300; i++) {
+      const d = record(r), a = W.generateScoreCardsData(d, W.calculateRecordScore(d)), b = W.plainTie(a), t = b[2];
+      ok(!/컷오프|경합|발목/.test(JSON.stringify(b)), JSON.stringify(t));
+      eq([b[0], b[1], b[3]], [a[0], a[1], a[3]]);
+      eq([t.key, t.score, t.max, t.range, t.quote.length], [a[2].key, a[2].score, a[2].max, a[2].range, a[2].quote.length]);
+      eq(t.quote.map((q) => q.includes("(동점일 때 불리한 요인)")), a[2].quote.map((q) => q.includes("(컷오프 감점 요인)")));
+      eq(t.quote.map((q) => q.split(" 🚨")[0]), a[2].quote.map((q) => q.split(" 🚨")[0]));
+      const risky = a[2].title.includes("[컷오프 위험]");
+      eq(t.title.includes("[동점이면 밀릴 수 있음]"), risky);
+      if (risky) { warn++; eq(t.desc?.match(/: (\d+)순위\)$/)?.[1], a[2].desc?.match(/: (\d+)순위\)$/)?.[1]); } else calm++;
+    }
+  }
+  ok(warn > 0 && calm > 0, "두 경우가 모두 섞였어야 함");
 });
 
 // ── 2. 목록 정렬 ───────────────────────────────────────────────────────────

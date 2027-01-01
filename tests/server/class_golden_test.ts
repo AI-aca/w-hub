@@ -1,7 +1,7 @@
 // 실전특강 계산 고정 + 속도 (서버 바탕 5). 가상 자료(class_world.ts: 과정 2 · 반 8 · 학생 160 · 회차 40 · 과목 6)에서
 // 지금 화면이 쓰는 조회의 응답을 글자 그대로(시각만 뺀 JSON 의 sha256) 고정한다. 기준값(class_golden.json)은 고치기 전 코드(99cfe4e)로 만들었다.
 //   평가 규칙(반마다 과목이 다름 · 안 본 과목은 0점으로 합계·등수 · 등수는 그 시험을 본 학생 모두 기준)이 그대로인지를 이것으로 지킨다.
-//   응답에 칸을 더한 동작(classMeta 강사 직함 · rosterList 지난 반·담임 — 항목 175, weeklyStatus · homeData 갈 곳의 보기·범위 칸 view·t·f·k·only·s — 항목 117 누름 점검 #10, weeklyBackup 시트의 머리 줄 수 head)은 옛 칸만 골라 비교한다(더하기만 했는지).
+//   응답에 칸을 더한 동작(classMeta 강사 직함 · 학기마다 반 담임 homerooms(0057) · rosterList 지난 반·담임 — 항목 175, weeklyStatus · homeData 갈 곳의 보기·범위 칸 view·t·f·k·only·s — 항목 117 누름 점검 #10, weeklyBackup 시트의 머리 줄 수 head)은 옛 칸만 골라 비교한다(더하기만 했는지).
 //   homeData 는 공용 틀(항목 117, ui/frame-117)이 응답을 바꿨다: 진행 판 progress · 재원 roster 를 더하고, 할 일 줄 5 → 8 · 이어서 하기 3 → 12 · 카드 4장 자르기에서 할 일 카드를 뺌,
 //     이어서 하기 줄에 head · sub 를 더함. 옛 모양으로 되돌려(더한 칸 빼고 · 앞 5줄 · 앞 3건 · 앞 4장) 비교한다 — 실전특강 셈(숫자·줄·갈 곳)은 그대로인지 지킴(oldHome)
 //   12-24 기준값 다시 만듦(손셈 대조): 고치기 전 · 뒤 응답 원문을 견줘 달라진 것이 두 가지뿐임을 확인 — 글 속 점수가 소수 오차로 0.1 낮던 것 · 손셈 동점의 석차가 갈라지던 것
@@ -19,6 +19,7 @@ import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { buildWorld, type World } from "./class_world.ts";
 import { fill0052 } from "./fill_0052.ts";
+import { classOn, membersOf, pausedOn } from "../../supabase/functions/api/lib/class_on.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 import { testPort } from "../local/ports.mjs";
@@ -57,36 +58,45 @@ const HOME_OLD: Record<string, string> = { "처리할 경보": "처리할 과목
 /** '조치' 하나로 모은 말(총괄 결정 2026-12-29)도 옛 말로: 조치 전 · 2일 지남 → 기한 경과, 조치 전 · 6일 남음 → 대응 대기, 조치 전 → 미조치, 기한 지남 n → 기한 경과 n */
 const oldAct = (v: string): string => v.replace(/^전체 센터(?= · |$)/, "전 센터").replace(/ · 조치 전 · \d+일 지남$/, " · 기한 경과").replace(/ · 조치 전 · (?:\d+일 남음|오늘까지)$/, " · 대응 대기").replace(/ · 조치 전(?= \d+$|$)/, " · 미조치").replace(/ · 기한 지남(?= \d+$)/, " · 기한 경과");
 const oldNames = (j: unknown): unknown => JSON.parse(JSON.stringify(j), (_k, v) => (typeof v === "string" ? HOME_OLD[v] ?? oldAct(v) : v));
+/** 할 일 줄의 덧글(2026-12-31): 묶음 제목과 겹치는 '조치 전'을 빼고 며칠을 앞으로 옮김 — '5일 지남 · 가1반' → '가1반 · 조치 전 · 5일 지남', '가1반' → '가1반 · 조치 전' 으로 되돌려 비교 */
+const oldSub = (key: string, sub: string): string => key === "weekly_alerts" ? sub.replace(/^(\d+일 (?:지남|남음)|오늘까지) · (.*)$/, "$2 · 조치 전 · $1") : key === "weekly_focus" ? `${sub} · 조치 전` : sub;
 const oldHome = (j: J): unknown => {
   const { progress: _p, roster: _r, ...rest } = j;
-  return oldNames(oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).filter((t) => t.key !== "class_todo").map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5) })),
+  return oldNames(oldGo({ ...rest, cards: (j.cards as J[]).slice(0, 4), todos: (j.todos as J[]).filter((t) => t.key !== "class_todo").map((t) => ({ ...t, items: (t.items as J[]).slice(0, 5).map((i) => ({ ...i, sub: oldSub(t.key, i.sub) })) })),
     recent: (j.recent as J[]).slice(0, 3).map(({ head: _h, sub: _s, ...r }) => r) }) as J);
 };
 /** reportData: 자동 총평 글의 낱말만 바꿈(둘러보기 D2 — '1차 기간(… 1~3회)' → '리포트 1차 기간(… 1~3회)'. 번호 붙은 회차는 원본과 같은 'n회').
- *  실행 계획 목표 점수의 자리수('→ 74점' → '→ 74.0점')와 등급 과정의 이름('적극성' → '수업 참여'), 등급이 B 아래일 때의 목표('유지하는' → '올리는'), 과제 목표의 'B 등급 · ' 뺀 것도 되돌린다.
+ *  실행 계획 목표 점수의 자리수('→ 74점' → '→ 74.0점')와 등급 과정의 이름('적극성' → '발표', '복습 테스트' → '테스트'), 등급이 B 아래일 때의 목표('유지하는' → '올리는'), 과제 목표의 'B 등급 · ' 뺀 것도 되돌린다.
  *  옛 낱말로 되돌려 비교한다 — 계산·나머지 글은 그대로인지 지킨다 */
 /** 리포트 기간(0044)이 더한 칸 periods · saved, 표 머리 이름용 act_mode · test_mode 는 빼고 비교(더하기만 했는지) */
 const oldWords = (j0: J): unknown => { const { periods: _p, saved: _s, act_mode: _a, test_mode: _t, ...j } = j0; return oldWords0(j); };
-/** 빈 회의 글 '결시' → '미응시'(빈 회 칸 · 그래프 설명 글의 'n회는 미응시') · 같은 글의 '본 회차만으로'('본 회만으로')도 되돌린다 */
-const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/"t":"미응시"/g, '"t":"결시"').replace(/(\d+회는) 미응시/g, "$1 결시").replace(/기간 평균은 본 회차만으로/g, "기간 평균은 본 회만으로").replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회\)/g, "$1차 기간($2~$3회)")
-  .replace(/→ (\d+)\.0점 이상/g, "→ $1점 이상").replace(/(과제 평균 \d+\.\d → \d+점 이상 \()반 평균/g, "$1B 등급 · 반 평균").replace(/등급을 B 이상으로 올리는 것/g, "등급을 B 이상으로 유지하는 것").replace(/수업 참여 등급을 B/g, "수업 중 적극성 등급을 B").replace(/수업 참여 (\d+\.\d)(점| →)/g, "적극성 $1$2").replace(/수업 참여/g, "수업 적극성"));
+/** 빈 회의 글 '결시' → '미응시'(빈 회 칸 · 그래프 설명 글의 'n회는 미응시') · 같은 글의 '본 회차만으로'('본 회만으로')도 되돌린다.
+ *  성적표의 시험 날은 연도까지 보낸다(앞 학기 시험의 요일이 틀리던 것) — 옛 모양 '9/5' 로 되돌려 비교 */
+const oldWords0 = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/"round":(\d+),"date":"\d{4}-(\d\d)-(\d\d)"/g, (_a, n, m, d) => `"round":${n},"date":"${+m}/${+d}"`).replace(/"t":"미응시"/g, '"t":"결시"').replace(/(\d+회는) 미응시/g, "$1 결시").replace(/기간 평균은 본 회차만으로/g, "기간 평균은 본 회만으로").replace(/리포트 (\d+)차 기간\(([^()]*?)~(\d+)회\)/g, "$1차 기간($2~$3회)")
+  .replace(/→ (\d+)\.0점 이상/g, "→ $1점 이상").replace(/(과제 평균 \d+\.\d → \d+점 이상 \()반 평균/g, "$1B 등급 · 반 평균").replace(/등급을 B 이상으로 올리는 것/g, "등급을 B 이상으로 유지하는 것").replace(/발표 점수를 60점 이상으로 (?:유지하는|올리는) 것/g, "수업 중 적극성 등급을 B 이상으로 유지하는 것").replace(/발표 점수 (\d+\.\d)(점| →)/g, "적극성 $1$2").replace(/수업 발표/g, "수업 적극성").replace(/(?<!복습 |위클리)테스트/g, "복습 테스트"));
 /** weeklyBackup: 시트마다 더한 머리 줄 수(head — 화면 xlsx.ts 가 굵게 · 틀 고정, 항목 117 출력물 둘째 차례)만 빼고 나머지는 그대로 비교 */
 /** '성적기록' 시트 끝에 더한 두 칸(발표 횟수 · 위클리테스트)도 빼고 비교 — 앞 칸과 줄은 그대로인지 지킨다 */
 /** 네 시트(성적기록 · 복습 테스트 · 모의고사 · 조치 기록)의 '학생' 다음에 더한 '학교' 칸도 빼고 비교 */
 const noSchool = (s: J): unknown[][] => { const i = s.name === "학생" ? -1 : (s.rows[0] as unknown[]).indexOf("학교"); return i < 0 ? s.rows : s.rows.map((r: unknown[]) => r.filter((_, j) => j !== i)); };
-/** 머리 줄의 이름 셋('입학연도' → '입학 연도', '적극성' → '수업 참여', '교사' → '선생님')과 시트 이름('사후관리' → '조치 기록')도 옛 이름으로 되돌려 비교 */
-const HEAD_OLD: Record<string, string> = { "입학 연도": "입학연도", "수업 참여": "적극성", "선생님": "교사" };
+/** 머리 줄의 이름 셋('입학연도' → '입학 연도', '적극성' → '발표(0~5점)'(값 A · B · C 는 5 · 3 · 1), '교사' → '선생님')과 시트 이름('사후관리' → '조치 기록')도 옛 이름으로 되돌려 비교 */
+const HEAD_OLD: Record<string, string> = { "입학 연도": "입학연도", "발표(0~5점)": "적극성", "선생님": "교사" };
 const oldHead = (rows: unknown[][]) => rows.map((r, i) => (i ? r : r.map((v) => HEAD_OLD[v as string] ?? v)));
+/** 관리 대상의 까닭 글: '복습 테스트' → '테스트'(칸 하나로, 12-31)도 옛 이름으로 */
+const oldTest = (j: J): unknown => JSON.parse(JSON.stringify(j).replace(/(?<!복습 |위클리)테스트/g, "복습 테스트"));
+/** 복습 테스트 시트의 '빼기' 줄: 기준값은 점수를 비우고 '안 봄'으로 적은 꼴로 만들었다 — 지금은 점수를 남기고 '평균에서 뺌'으로 적으므로 그 꼴로 바꿔 견준다(점수가 남는지는 weekly_report_test 가 봄) */
+const unseen = (r: unknown[]) => { const i = r.findIndex((v) => v === "빼기" || v === "평균에서 뺌" || v === "안 봄"); return i > 0 ? r.map((v, k) => (k === i ? "안 봄" : k === i - 1 ? "" : v)) : r; };
 const noHead = (j: J): unknown => ({ ...j, sheets: (j.sheets as J[]).map((s) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k !== "head")), name: s.name === "조치 기록" ? "사후관리" : s.name,
-  rows: oldHead(s.name === "성적기록" ? noSchool(s).map((r) => r.slice(0, 11)) : noSchool(s)) })) });
+  rows: oldHead(s.name === "성적기록" ? noSchool(s).map((r) => r.slice(0, 11).map((v, i) => (i === 10 ? ({ 5: "A", 3: "B", 1: "C" } as J)[v as number] ?? v : v))) : noSchool(s).map(unseen)) })) });
 // 12-26: weeklyStatus · homeData 기준값 넷을 새로 씀 — '성적 미입력'의 셈을 입력 현황과 하나로(lib/week_fill.ts: 그 수업 날 학생에서 휴회 뺌 · 복습 테스트도 입력).
 //   셈만 옛것으로 되돌리면 옛 기준값 그대로 통과함을 확인하고 바꿨다
 // 12-26 이어서: homeData 둘 — 이 가상 자료의 수업은 진도 주차가 없어 미입력 셈('일부만 n')에서 빠지고 '정할 것이 남은 수업'(class_todo, 더한 묶음이라 비교에서 뺌)으로 간다
+// 12-30: 1차 과정의 reportData 열둘을 새로 씀 — 이 과정은 과제 등급 점수를 처음 값과 다르게(B 70) 정해 두었는데 전에는 리포트가 처음 값(B 60)으로 셌다. 앞뒤 응답을 받아 견주니
+//   달라진 칸은 과제 등급 글자(habit.hwL)와 실행 계획의 과제 목표 점수(plan.goal) 둘뿐이고, 나머지 열둘은 그대로다
 const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
 
 /** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.
  *  alertsTerm 의 alert.left 는 (due - today) 로 날짜가 지나면 하루씩 바뀌므로, 기준값(class_golden.json)을 만든 2026-12-11 기준으로 보정한다(계산 자체는 그대로 검증). */
-const DROP = new Set(["at", "updated_at", "today", "created_at"]);
+const DROP = new Set(["at", "updated_at", "today", "created_at", "updated_by", "created_by", "staff_email"]); // 뒤 셋 = 메일 칸: 남의 메일을 싣지 않게 바꿈(12-31) — 기준값은 바꾸기 전 서버 코드로 이 칸만 빼고 다시 만듦
 const GOLD_DAY = Date.parse("2026-12-11T00:00:00Z");
 function norm(v: unknown, dayShift = 0): unknown {
   if (Array.isArray(v)) return v.map((x) => norm(x, dayShift));
@@ -110,6 +120,31 @@ Deno.test({ name: "준비: 가상 자료(과정 2 · 반 8 · 학생 160 · 회�
   const emails = Array.from({ length: 6 }, (_, i) => `gold_t${i + 1}@test.kr`);
   for (const e of emails) await login(e);
   w = await buildWorld(sql, emails);
+  // 등급(A~C) · 복습으로 세던 학기에는 발표 · 테스트 숫자가 없었다(실제 1차 0건 — 12-31 조회). 이제 그 칸도 셈에 들어가므로 비우고 견준다 → 있던 자료의 점수가 그대로인지 지킨다
+  await sql`update class.records r set act = null, test = null from class.sessions s join class.terms t on t.id = s.term_id left join class.rules u on u.course_id = t.course_id where s.id = r.session_id and coalesce(u.act_mode, 'count') = 'grade'`;
+  // 12-31 기준값을 이 자료로 다시 만듦(원장님 답 12-31 — 빈 과제는 B · 결석이면 D · '미응시'는 0점이 아니라 안 본 것): 그 기본값을 자료에 글자로 넣고, 기준값은 고치기 전 코드(38d1aae36)가 이 자료에서 낸 응답으로 만들었다.
+  //   통과하면 기본값 말고는 어떤 셈도 달라지지 않은 것이다. 빈칸 그대로의 셈이 글자로 넣은 것과 같은지는 weekly_eval_test · class_week_test 가 지킨다
+  await sql`delete from class.review_scores where state = '미응시'`;
+  // 01-01 기준값을 이 자료로 다시 만듦(원장님 말씀 12-31 — 본 점수가 하나도 없는 테스트는 0점이 아니라 그 몫을 뺌): 학생 × 과목마다 본 복습 점수가 하나는 있게 채우고, 기준값은 고치기 전 코드(42719ab2a)가 이 자료에서 낸 응답으로 만들었다.
+  //   통과하면 테스트가 하나라도 있는 학생의 셈은 한 글자도 달라지지 않은 것이다. 하나도 없는 학생의 셈은 weekly_eval_test · class_review_test 가 지킨다
+  await sql`update class.review_scores v set score = coalesce(v.score, 55), state = '응시' from class.terms t left join class.rules u on u.course_id = t.course_id where t.id = v.term_id and coalesce(u.test_mode, 'week') = 'review'
+    and v.no = (select min(x.no) from class.review_scores x where x.term_id = v.term_id and x.subject_id = v.subject_id and x.student_id = v.student_id)
+    and not exists (select 1 from class.review_scores x where x.term_id = v.term_id and x.subject_id = v.subject_id and x.student_id = v.student_id and x.state = '응시' and x.score is not null)`;
+  await sql`insert into class.review_scores (term_id, subject_id, student_id, no, score, state, class_id, updated_by) select t.id, b.id, e.student_id, 1, 55, '응시', e.class_id, '' from class.terms t join class.subjects b on b.course_id = t.course_id
+    join class.enrollments e on e.course_id = t.course_id left join class.rules u on u.course_id = t.course_id where coalesce(u.test_mode, 'week') = 'review'
+    and not exists (select 1 from class.review_scores x where x.term_id = t.id and x.subject_id = b.id and x.student_id = e.student_id)`;
+  for (const [i, course] of w.courses.entries()) {
+    const mem = await sql.begin(async (tx) => await membersOf(tx as never, course));
+    const cells = await sql`select s.id::int as s, s.on_date::text as d, c.class_id::int as c from class.sessions s join class.session_cells c on c.session_id = s.id where s.term_id = ${w.terms[i]} and exists (select 1 from class.records r where r.session_id = s.id and r.class_id = c.class_id) order by 1, 3`;
+    for (const x of cells) {
+      for (const r of await sql`select student_id::text as u, att, hw from class.records where session_id = ${x.s} and class_id = ${x.c}`) {
+        const m = mem.get(r.u), hw = r.att === "결석" ? "D" : r.hw || "B";
+        if (hw !== r.hw && !(m && pausedOn(m.e, m.moves, x.d))) await sql`update class.records set hw = ${hw} where session_id = ${x.s} and class_id = ${x.c} and student_id = ${r.u}`;
+      }
+      const add = [...mem].filter(([, m]) => classOn(m.e, m.moves, x.d) === x.c && !pausedOn(m.e, m.moves, x.d)).map(([u]) => ({ session_id: x.s, class_id: x.c, student_id: u, hw: "B", updated_by: "" }));
+      if (add.length) await sql`insert into class.records ${sql(add)} on conflict do nothing`;
+    }
+  }
   // 옛 꼴로 넣은 회차 · 빼기를 실제 DB 에서처럼 0052 이 옮긴다 — 아래 기준값은 옮기기 전 코드로 만든 것이라, 통과하면 옮긴 뒤에도 평가 · 석차 · 관리 대상 · 리포트가 한 줄도 달라지지 않은 것
   await fill0052(sql);
   const [mv] = await sql`select (select count(*)::int from class.course_mocks where included) as on, (select count(*)::int from class.term_mocks) as was, (select count(*)::int from class.course_mock_skips) as skips, (select count(*)::int from class.mock_skips) as skips0`;
@@ -132,19 +167,19 @@ function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
   const [tP, tQ] = w.terms, [cP, cQ] = w.courses;
   const out: [string, string, string, J, ((j: J) => unknown)?][] = [
     // 반 줄에 정원 cap · 석차 묶음 rank_grp 를 더함(0040·실전특강 반편성) — 옛 칸만 비교
-    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, courses: j.courses.map(({ school_year: _y, ...c }: J) => c), classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, ...x }: J) => x) })], // 강사 직함(0044, 항목 175)은 더한 칸
+    ["classMeta", "owner", "classMeta", {}, (j) => ({ ...j, homerooms: undefined, courses: j.courses.map(({ school_year: _y, ...c }: J) => c), classes: j.classes.map(({ cap: _c, rank_grp: _g, ...k }: J) => k), staff: j.staff.map(({ title: _t, email: _e, phone: _h, memo: _o, ...x }: J) => x) })], // 메일 · 전화 · 비고는 12-31 에 뺌(남의 연락처 — class_test 가 지킴)
+    // 강사 직함(0044, 항목 175)은 더한 칸 · homerooms(0057, 학기마다 반 담임)는 더한 목록
     ["classTerm P", "owner", "classTerm", { term_id: tP }, noSame(cP)],
     ["classTerm Q", "owner", "classTerm", { term_id: tQ }, noSame(cQ)],
     ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
     ["weeklyStatus Q", "t1", "weeklyStatus", { term_id: tQ }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
     ["rulesGet P", "owner", "rulesGet", { course_id: cP }, ({ used: _u, own_terms: _o, ...j }: J) => { const { own: _w, points: _p, ...rules } = j.rules; return { ...j, rules }; }], // 걸리는 학기 · 학생 수 used(바꾸기 확인 창) · 학기마다 따로 정했는지 own · own_terms(0047) · 감점 가점 points(0048)는 더한 칸
     ["mockMaxList P", "owner", "mockMaxList", { term_id: tP }],
-    ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => { const { own, ...x } = noSame(cP)(j) as J; eq(own, null); return { ...x, rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, ...r }: J) => r) }; }], // 지난 반 · 담임(0044, 항목 175) · 맡은 반(own, 원장은 null)은 더한 칸
+    ["rosterList P", "owner", "rosterList", { course_id: cP }, (j) => { const { own, join: _j, ...x } = noSame(cP)(j) as J; eq(own, null); return { ...x, rows: j.rows.map(({ prev_class: _p, homeroom_staff_id: _h, home_inh: _i, moved: _m, ...r }: J) => r) }; }], // 지난 반 · 담임(0044, 항목 175) · 맡은 반(own, 원장은 null) · 들어온 날을 묻는 데 쓰는 join · moved 는 더한 칸
     ["alertsTerm P 원장", "owner", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 강사", "t2", "alertsTerm", { term_id: tP }],
     ["alertsTerm P 칸", "t1", "alertsTerm", { term_id: tP, session_id: w.sessions[0][6], class_id: w.classes[0][1] }],
-    ["focusData P", "owner", "focusData", { term_id: tP }],
-    ["focusData P k1", "t3", "focusData", { term_id: tP, k: 1 }],
+    ["focusData P", "owner", "focusData", { term_id: tP }, ({ classes, follows }: J) => oldTest({ classes, follows })], // 기간 글 · 오늘 날짜는 빼고 명단 · 점수 · 조치 기록을 고정(12-31 — 차수로 끊지 않고 반 명단과 같은 점수)
     ["homeData 원장", "owner", "homeData", {}, oldHome],
     ["homeData 강사", "t2", "homeData", {}, oldHome],
     ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }, noHead],
@@ -195,7 +230,83 @@ Deno.test({ name: "계산 고정: 지금 화면이 쓰는 조회의 응답이 �
   eq(diff, [], `응답이 달라진 조회: ${diff.join(", ")}`);
 }});
 
-Deno.test({ name: "리포트 기간(0044): 3회씩과 같은 기간을 저장해도 리포트 · 집중관리 응답이 고치기 전과 같음 · 저장본을 지우면 처음으로", ...opts, fn: async () => {
+/** 화면이 처음 보내는 명단 기준일: 오늘, 끝난 학기는 끝 날(web cond.ts onFirst) */
+const firstOn = async (t: number): Promise<string> => { const [x] = await sql`select ends_on::text as e from class.terms where id = ${t}`, now = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); return x.e && x.e < now ? x.e : now; };
+const recOn = (r: J) => r.final != null && r.nrec !== 0; // 화면 표의 '기록 있는 학생'(dash.ts list)
+
+Deno.test({ name: "관리 대상의 반 하위 5 = 반 명단에서 가장 낮은 5명(원장님 12-31): 반마다 같은 학생 · 같은 점수 — 반을 옮긴 학생 · 휴회 · 진행 중인 학기도", ...opts, fn: async () => {
+  if (WRITE) return;
+  const { focusPick } = await import("../../supabase/functions/api/lib/class_focus.ts");
+  let seen = 0;
+  const same = async (what: string) => {
+    for (const [ti, t] of w.terms.entries()) {
+      const on_date = await firstOn(t), fo = (await W("owner", "focusData", { term_id: t })).json;
+      eq(fo.classes.map((c: J) => c.id), w.classes[ti], "반마다 한 묶음");
+      for (const c of fo.classes as J[]) {
+        const ev = (await W("owner", "evalClass", { term_id: t, class_id: c.id, on_date })).json, list = (ev.rows as J[]).filter(recOn);
+        const five = list.length > 5 ? [...list].sort((a, b) => a.final - b.final).slice(0, 5).map((r) => r.final) : null; // 손으로 센 가장 낮은 다섯
+        const low = focusPick(list as { final: number | null }[]) as unknown as J[];
+        eq((c.focus as J[]).map((r) => [r.student_id, r.score]), low.map((r) => [r.student_id, r.final]), `${what} · 학기 ${ti} 반 ${c.id}`);
+        if (five) eq(low.map((r) => r.final), five, "다섯 명 모두 가장 낮은 점수");
+        seen += low.length;
+      }
+    }
+  };
+  await same("끝난 학기");
+  // 진행 중인 학기: 끝 날을 앞날로 늘리면 두 화면 모두 오늘의 반으로 본다. 그 사이 한 명이 반을 옮긴다
+  const t = w.terms[0], [e0] = await sql`select ends_on::text as e from class.terms where id = ${t}`, [c1, c2] = w.classes[0];
+  const [k] = await sql`select student_id::text as id from class.enrollments where course_id = ${w.courses[0]} and class_id = ${c1} and status = 'active' order by student_id limit 1`;
+  await sql`update class.terms set ends_on = current_date + 30 where id = ${t}`;
+  const [mv] = await sql`insert into class.class_moves (course_id, student_id, on_date, from_class, to_class, kind) values (${w.courses[0]}, ${k.id}, current_date - 3, ${c1}, ${c2}, '기타') returning id`;
+  await sql`update class.enrollments set class_id = ${c2} where course_id = ${w.courses[0]} and student_id = ${k.id}`;
+  await same("진행 중인 학기 · 반 옮김");
+  await sql`delete from class.class_moves where id = ${mv.id}`;
+  await sql`update class.enrollments set class_id = ${c1} where course_id = ${w.courses[0]} and student_id = ${k.id}`;
+  await sql`update class.terms set ends_on = ${e0.e} where id = ${t}`;
+  ok(seen >= 40, `견준 학생 ${seen}명`);
+}});
+
+Deno.test({ name: "반 명단 '전체'(원장님 12-31): 보이는 반 학생을 모두 한 번씩 · 반 석차 · 반 평균은 반 하나를 볼 때와 같음 · 전체 석차 · 카드 평균은 모두 가운데 · 숨긴 반은 빠짐", ...opts, fn: async () => {
+  if (WRITE) return;
+  for (const [ti, t] of w.terms.entries()) {
+    const on_date = await firstOn(t), all = (await W("owner", "evalClass", { term_id: t, class_id: "all", on_date })).json as J, one = new Map<number, J>();
+    for (const c of w.classes[ti]) one.set(c, (await W("owner", "evalClass", { term_id: t, class_id: c, on_date })).json);
+    eq(all.rows.length, [...one.values()].reduce((n, x) => n + x.rows.length, 0), "학생 수");
+    eq(new Set(all.rows.map((r: J) => r.student_id)).size, all.rows.length, "한 번씩");
+    for (const r of all.rows as J[]) {
+      const { crank, rank: _k, ...x } = r, { rank, ...y } = (one.get(r.class_id)!.rows as J[]).find((z) => z.student_id === r.student_id)!;
+      eq([crank, x], [rank, y], "점수 · 지망은 그대로, 반 석차 = 반 하나를 볼 때 석차");
+    }
+    const list = (all.rows as J[]).filter(recOn), avg = (f: (r: J) => number) => list.reduce((s, r) => s + f(r), 0) / list.length;
+    for (const r of list) eq(r.rank, 1 + list.filter((x) => Math.round((x.final - r.final) * 1e9) > 0).length, "전체 석차");
+    ok(list.some((r) => r.rank !== r.crank), "두 석차가 다른 학생이 있음");
+    ok(Math.abs(all.st.final - avg((r) => r.final)) < 1e-9 && Math.abs(all.st.note - avg((r) => r.note)) < 1e-9, "카드 평균 = 표의 학생 모두");
+    eq(all.class_st, Object.fromEntries([...one].map(([c, x]) => [c, x.st])), "반마다의 평균");
+    eq(one.get(w.classes[ti][0])!.class_st, undefined, "반 하나를 볼 때는 전과 같은 응답");
+  }
+  const hide = w.classes[0][3];
+  await sql`update class.classes set active = false where id = ${hide}`;
+  const less = (await W("owner", "evalClass", { term_id: w.terms[0], class_id: "all", on_date: await firstOn(w.terms[0]) })).json;
+  eq([less.rows.some((r: J) => r.class_id === hide), Object.keys(less.class_st).length], [false, 3], "숨긴 반");
+  await sql`update class.classes set active = true where id = ${hide}`;
+}});
+
+Deno.test({ name: "학생 화면 [실전특강] 탭의 평가 = 평가 화면의 그 학생 줄 · '최근 모의고사 N번'의 N = 그 학생이 본 회 수(값 대조 2026-12-31)", ...opts, fn: async () => {
+  let seen = 0, fewer = 0;
+  for (const cls of w.classes[0]) {
+    const kids = (await W("owner", "evalClass", { term_id: w.terms[0], class_id: cls })).json.rows as J[];
+    for (const k of kids.slice(0, 12)) {
+      const c = ((await W("owner", "studentClass", { id: k.student_id })).json.courses as J[]).find((x) => x.class_id === cls && x.weekly?.eval);
+      if (!c) continue; // 기록이 없는 학생은 평가가 없음
+      const d = (await W("owner", "evalClass", { term_id: c.term_id, class_id: cls })).json, me = d.rows.find((x: J) => x.student_id === k.student_id), e = c.weekly.eval;
+      eq([e.final, e.rank, e.math, e.sci, e.mock_recent, e.mock_n], [me.final, me.rank, me.math, me.sci, me.mockRecent, me.trend.length], `${cls} ${k.student_id}`);
+      seen++; if (me.trend.length < d.rounds.filter((x: J) => x.has).length) fewer++;
+    }
+  }
+  ok(seen > 5 && fewer > 0, `반보다 적게 본 학생이 있어야 뜻이 있다: 본 학생 ${seen} · 적게 본 학생 ${fewer}`);
+}});
+
+Deno.test({ name: "리포트 기간(0044): 3회씩과 같은 기간을 저장해도 리포트 · 관리 대상 응답이 고치기 전과 같음 · 저장본을 지우면 처음으로", ...opts, fn: async () => {
   if (WRITE) return;
   const want = JSON.parse(await Deno.readTextFile(GOLD)) as Record<string, string>;
   const pick = calls().filter(([n]) => n.startsWith("reportData") || n.startsWith("focusData"));

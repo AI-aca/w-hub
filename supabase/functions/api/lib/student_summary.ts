@@ -12,9 +12,10 @@ import { areaOpen } from "./area_open.ts";
 import { diagRowsOf } from "./diag_student.ts";
 import { naesinReady } from "./naesin_rows.ts";
 import { ADM_WS_SET, AREA as ADM_AREA, trackOfWs } from "./admission_scope.ts";
+import { classTextCol, ready0060 } from "./class_sci.ts";
 
 export interface AdmSum {
-  school_year: number; work_manage: boolean; files: number; diag_at: string | null;
+  school_year: number; work_manage: boolean; is_reference: boolean; files: number; diag_at: string | null;
   essay_status: string; essay_at: string | null; iq_sets: number; iq: number; target: string;
   result_1st: string; result_2nd: string; result_final: string; gifted_school: string; gifted_1st: string; gifted_2nd: string; gifted_final: string;
 }
@@ -66,10 +67,10 @@ export async function tabSummary(tx: Tx, me: Me, ws: string, sid: string, center
 
   let cls: TabSummary["class"] = null;
   if (seeClass || seeEval) {
-    // 보이는 줄: 수업 열람이면 전부, 아니면 반에 수강 중인 줄만(studentClass 와 같음). 지금 = 쓰는 과정에 수강 중인 첫 줄(탭의 차례)
-    const [r] = await tx`select count(*) filter (where ${seeClass} or (e.status = 'active' and e.class_id is not null))::int as n,
-        coalesce((array_agg(c.name || coalesce(' · ' || nullif(k.name, ''), '') order by c.sort, c.name)
-          filter (where e.status = 'active' and c.active and (${seeClass} or e.class_id is not null)))[1], '') as now
+    // 보이는 줄: 수업 열람이면 전부, 아니면 반에 든 줄만(studentClass 와 같음). 지금 = 쓰는 과정에 든 첫 줄(수강 중 먼저 — 탭의 차례). 휴회도 든 것 — 수강 중인 과정이 하나도 없으면 뒤에 '· 휴회'(총괄 결정 01-01)
+    const [r] = await tx`select count(*) filter (where ${seeClass} or (e.status <> 'left' and e.class_id is not null))::int as n,
+        coalesce((array_agg(c.name || coalesce(' · ' || nullif(${classTextCol(tx, await ready0060(tx))}, ''), '') || case when e.status = 'paused' then ' · 휴회' else '' end order by (e.status = 'active') desc, c.sort, c.name)
+          filter (where e.status <> 'left' and c.active and (${seeClass} or e.class_id is not null)))[1], '') as now
       from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws} left join class.classes k on k.id = e.class_id
       where e.student_id = ${sid}`;
     cls = { n: r.n as number, now: r.now as string };
@@ -78,7 +79,7 @@ export async function tabSummary(tx: Tx, me: Me, ws: string, sid: string, center
   let admission: TabSummary["admission"] = null;
   // 입시 권한의 센터 범위 밖이면 등록 여부와 상관없이 null(studentAdmission 과 같이 등록했는지조차 알리지 않음)
   if (aa && inCenters(aa, centerId)) {
-    const rows = await tx`select t.school_year, coalesce(p.work_manage, true) as work_manage,
+    const rows = await tx`select t.school_year, coalesce(p.work_manage, true) as work_manage, coalesce(p.is_reference, false) as is_reference,
         (select count(*)::int from admission.record_files f where f.student_id = t.student_id and f.status = 'active') as files,
         (select max(d.created_at) from admission.diagnoses d where d.student_id = t.student_id and d.status = 'active') as diag_at,
         coalesce(p.essay_status, '작성전') as essay_status, (select max(e.saved_at) from admission.essays e where e.track_id = t.id) as essay_at,

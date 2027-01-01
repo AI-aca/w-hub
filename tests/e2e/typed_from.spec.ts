@@ -9,6 +9,7 @@ import { conflictLook } from "./conflict_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { SHEET_RULES } from "./sheet_rules";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -20,7 +21,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 type J = Record<string, any>;
 const S: J = {};
 const LOAD = { timeout: 20_000 };
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const WHO = [["tf-a@test.kr", "가상선생하나"], ["tf-b@test.kr", "가상선생두리"]] as const;
 
 async function token(rq: APIRequestContext, email: string): Promise<string> {
@@ -244,7 +245,7 @@ test("기출 분석 문항 입력: 30초 넘겨 쓰는 동안 다른 분이 같�
   const { me, other, close } = await two(browser);
   for (const p of [me, other]) await openPaper(p);
   const g = () => call(request, "anaSheet", paper());
-  await clash({ name: "문항입력", me, other, cell: (p) => p.locator(".main").getByLabel("1번째 줄 문항 내용"), old: "처음 문항", theirs: "다른 분 문항", mine: "내 문항", server: async () => (await g()).questions[0].content, arrive: () => next(me, "anaSheet", 60_000) });
+  await clash({ name: "문항입력", me, other, cell: (p) => p.locator(".main").getByLabel("1번째 줄 세부 내용"), old: "처음 문항", theirs: "다른 분 문항", mine: "내 문항", server: async () => (await g()).questions[0].content, arrive: () => next(me, "anaSheet", 60_000) });
   await clash({ name: "총평", me, other, cell: (p) => p.locator(".main").getByLabel("문항 분석 총평"), old: "처음 총평", theirs: "다른 분 총평", mine: "내 총평", server: async () => (await g()).paper.comment, arrive: () => next(me, "anaSheet", 60_000) });
   await close();
 });
@@ -262,12 +263,12 @@ test("실전특강 주간 기록: 앞 칸 저장 뒤 표를 새로 받는 사이
   const g = async () => (await call(request, "weeklySheet", { session_id: S.s1, class_id: S.A })).records.find((x: J) => x.student_id === S.st[0])?.beh;
   await clash({ name: "주간기록", me, other, cell: cell("가상겹침"), old: "", theirs: "4", mine: "2", server: async () => String((await g()) ?? ""), keep: /그대로 두기$/,
     arrive: () => async () => { const n = next(me, "weekSheet"); hold = null; go(); await n(); } });
-  // 복습 점수 칸(다른 저장 길)도 같음
+  // 테스트 칸(복습 테스트로 세는 학기에서는 저장 길이 다름)도 같음
   await me.waitForTimeout(1500);
   hold = new Promise<void>((ok) => { go = ok; });
   await cell("가상나란")(me).fill("3"); await cell("가상나란")(me).blur();
-  const rev = async () => (await call(request, "weekSheet", { term_id: S.term, class_id: S.A, subject_id: S.alg, week_id: S.w1 })).review.find((x: J) => x.no === 1)?.rows.find((x: J) => x.student_id === S.st[0])?.score;
-  await clash({ name: "복습점수", me, other, cell: (p) => p.getByLabel("가상겹침 복습 1차", { exact: true }), old: "", theirs: "70", mine: "80", server: async () => String((await rev()) ?? ""),
+  const rev = async () => (await call(request, "weekSheet", { term_id: S.term, class_id: S.A, subject_id: S.alg, week_id: S.w1 })).rows.find((x: J) => x.student.id === S.st[0])?.test;
+  await clash({ name: "테스트점수", me, other, cell: (p) => p.getByLabel("가상겹침 테스트", { exact: true }), old: "", theirs: "70", mine: "80", server: async () => String((await rev()) ?? ""),
     arrive: () => async () => { const n = next(me, "weekSheet"); hold = null; go(); await n(); } });
   await close();
 });

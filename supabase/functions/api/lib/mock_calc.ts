@@ -163,7 +163,7 @@ export const ITEM_NO = /^\d+(-\d+)?$/;
 export function checkScore(raw: unknown, max: number): { ok: true; v: Num } | { ok: false; err: string } {
   if (raw == null || String(raw).trim() === "") return { ok: true, v: null };
   const n = Number(String(raw).trim());
-  if (!Number.isFinite(n)) return { ok: false, err: "숫자가 아닙니다" };
+  if (!Number.isFinite(n) || (typeof raw === "string" && /[a-z]/i.test(raw))) return { ok: false, err: "숫자가 아닙니다" }; // "1e1" · "0x10" 은 Number 가 10 · 16 으로 읽는다 — 잘못 친 글자가 점수가 되지 않게
   if (n < 0) return { ok: false, err: "음수입니다" };
   if (R9(n) > R9(max)) return { ok: false, err: `만점(${fmax(max)}) 초과` };
   return { ok: true, v: Math.round(n * 10) / 10 };

@@ -1,14 +1,19 @@
 // 수업: 과정·학기·과목·반(설정). 읽기는 열람 이상, 고치기는 관리 이상. 강사 명부는 관리 메뉴(staffSave, 원장)에서.
+import { classHome, homeChange, homeTermOf, putClassHome, ready0057 } from "../../lib/class_term_home.ts";
 import { ready0044, staffTitleCol } from "../../lib/class_homeroom.ts";
 import { classOther, subjectUsage, termAreas, termUsage } from "../../lib/class_usage.ts";
+import { purgeTerm } from "../../lib/report_trash.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
+import { seenOrMine, sentGone } from "../../lib/class_mine.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { yearIn } from "../../lib/class_year.ts";
 import { courseOf, datesIn, refsOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, numOpt, str, strIn } from "../../lib/util.ts";
-import { type Change, diffs, logChanges } from "../../lib/class_change.ts";
-import { noActiveStudents, SETUP_FIELDS, type SetupKind, setupSnap } from "../../lib/class_tt.ts";
+import { type Change, changeLogReady, diffs, logChanges, pickedTerm } from "../../lib/class_change.ts";
+import { ready0060, splitOn } from "../../lib/class_sci.ts";
+import { noActiveStudents, noSciStudents, SETUP_FIELDS, type SetupKind, setupSnap } from "../../lib/class_tt.ts";
 import logActions from "./log.ts";
 
 const CATS = ["수학", "과학", "기타"];
@@ -30,8 +35,11 @@ async function yearReady(tx: Tx): Promise<boolean> {
   return has0052;
 }
 
-async function meta(tx: Tx, ws: string) {
-  const courses = await tx`select id::int as id, name, ${await yearReady(tx) ? tx`school_year::int` : tx`null::int`} as school_year, sort, active from class.courses where workspace_id = ${ws} order by sort, id`;
+/** 과정 · 학기 · 과목 · 반 · 선생님 목록. 선생님 전화 · 비고는 싣지 않고 메일은 본 사람 자기 줄에만 싣는다('내 칸' 찾기에 씀).
+ *  연락처는 관리 › 선생님(orgList, 관리 권한)에서만 — 열람만 하는 분께 남의 연락처가 가지 않게. */
+async function meta(tx: Tx, ws: string, mail: string) {
+  const courses = await tx`select id::int as id, name, ${await yearReady(tx) ? tx`school_year::int` : tx`null::int`} as school_year, sort, active${await ready0060(tx) ? tx`, split_sci` : tx``} from class.courses where workspace_id = ${ws} order by sort, id`;
+  for (const c of courses) if (c.split_sci !== true) delete c.split_sci; // 켠 과정에만 싣는다(0060)
   const ids = courses.map((c) => c.id);
   const terms = await tx`select id::int as id, course_id::int as course_id, name, starts_on::text as starts_on, ends_on::text as ends_on, sort
                          from class.terms where course_id = any(${ids}) order by sort, id`;
@@ -41,16 +49,20 @@ async function meta(tx: Tx, ws: string) {
   const extra = (await capReady(tx)) ? tx`cap::int as cap, rank_grp` : tx`null::int as cap, ''::text as rank_grp`;
   const classes = await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id, ${extra}
                            from class.classes where course_id = any(${ids}) order by sort, id`;
-  const staff = await tx`select id, name, ${staffTitleCol(tx, await ready0044(tx))}, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
-  return { ok: true, courses, terms, subjects, classes, staff };
+  // 학기마다 정한 반 담임(0057). 줄이 없는 학기는 화면이 앞 학기 것을 이어받는다 — state.ts classes()
+  const homerooms = (await ready0057(tx)) ? await tx`select h.term_id::int as term_id, h.class_id::int as class_id, h.staff_id::text as staff_id from class.term_class_homerooms h
+                           join class.terms t on t.id = h.term_id where t.course_id = any(${ids}) order by h.term_id, h.class_id` : [];
+  const staff = await tx`select id, name, ${staffTitleCol(tx, await ready0044(tx))}, case when email = ${mail} then email end as email, subjects, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
+  return { ok: true, courses, terms, subjects, classes, homerooms, staff };
 }
 
 /** 반마다 묶인 자료 건수. 반을 지우면 시간표 칸·진도·성적이 함께 지워지고(cascade) 반편성·조치 기록은 반이 비므로, 하나라도 있으면 지우지 않고 숨긴다.
- *  students = 수강 중 학생(있으면 숨기기도 막음), left = 그만둔 학생(반 기록으로 남김). */
+ *  students = 수강 중 · 휴회 학생(있으면 숨기기도 막음 — class_tt.ts 와 같은 셈), left = 그만둔 학생(반 기록으로 남김). */
 async function classUsage(tx: Tx, courseId: number) {
+  const sci = await splitOn(tx, courseId) ? tx` or x.sci_class_id = k.id` : tx``; // 과학 반이 이 반인 학생도(0060)
   return await tx`select k.id::int as id,
-      (select count(*)::int from class.enrollments x where x.class_id = k.id and x.status = 'active') as students,
-      (select count(*)::int from class.enrollments x where x.class_id = k.id and x.status <> 'active') as "left",
+      (select count(*)::int from class.enrollments x where (x.class_id = k.id${sci}) and x.status <> 'left') as students,
+      (select count(*)::int from class.enrollments x where (x.class_id = k.id${sci}) and x.status = 'left') as "left",
       (select count(*)::int from class.slot_cells x where x.class_id = k.id) as slots,
       (select count(*)::int from class.session_cells x where x.class_id = k.id) as sessions,
       (select count(*)::int from class.curriculum x where x.class_id = k.id) as curriculum,
@@ -84,7 +96,7 @@ async function removeOrHide(tx: Tx, kind: "subject" | "class", id: number): Prom
 export default [
   defineAction({
     name: "classMeta", who: { area: ["class", "scores_weekly"], need: "viewer" },
-    run: async ({ tx, ws }) => await meta(tx, ws),
+    run: async ({ tx, ws, me }) => await meta(tx, ws, me.email),
   }),
 
   /** 과정·학기·과목·반 하나를 만들거나 고치거나 지운다. kind 로 구분. */
@@ -92,7 +104,7 @@ export default [
     name: "classSetup", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const kind = str(body.kind, 10);
-      const id = numOpt(body.id, "항목");
+      let id = numOpt(body.id, "항목");
       const remove = body.remove === true;
       const name = strIn(body.name, kind === "class" || kind === "subject" ? 30 : 60, "이름은"); // DB 칸 한도와 같게(과목 · 반 30자 — setupCell 도 같음)
       const sort = body.sort == null || body.sort === "" ? 0 : numMsg(body.sort, "순서가 올바르지 않습니다.", -1000000);
@@ -101,14 +113,28 @@ export default [
       if (!remove && !name) fail("이름을 입력하세요.");
       // 바뀐 내역(0020): 고치기 전 사진(이 작업공간 것인지는 아래 각 갈래가 확인 — 아니면 fail 로 끝나 기록도 남지 않음)
       const sk = (["course", "term", "subject", "class"].includes(kind) ? kind : "course") as SetupKind;
-      const was = id ? await setupSnap(tx, sk, id) : null;
+      let was = id ? await setupSnap(tx, sk, id) : null;
+      // 더하기의 답만 잃고 다시(항목 128): 같은 열쇠면 앞서 만든 것이 있다고 답하고, 이름 · 날짜를 고쳐 다시 보냈으면 앞서 만든 그 항목을 고친다(둘이 되지 않게). 그사이 누가 고쳤으면 409
+      const rs = id || remove ? null : await resendOf(tx, ws, `classSetup.${sk}`, body.client_key, me.email, body.was_keys);
+      const lastLog = async (ref: number) => !(await changeLogReady(tx)) ? 1 : Number((await tx`select max(id) as n from class.change_log where workspace_id = ${ws} and target = ${sk} and ref_id = ${ref}`)[0]?.n ?? 1);
+      const sent = rs?.had ? await setupSnap(tx, sk, Number(rs.had)) : null;
+      sentGone(rs, sent); // 지운 것을 되살리지 않음
+      if (rs && sent && (sk === "course" || Number(sent.course_id) === Number(body.course_id))) {
+        if (!rs.fix) return { ...(await meta(tx, ws, me.email)), again: true };
+        sameAsSent(await lastLog(Number(rs.had)), rs);
+        id = Number(rs.had); was = sent;
+      }
+      let home: { term: number; from: string | null; to: string | null } | null = null; // 고른 학기에 적은 반 담임
       let made = 0;
       try {
         if (kind === "course") {
           if (remove) fail("과정은 삭제하지 않습니다. 숨기기를 쓰세요.");
           const yr = yearIn(body.school_year), has = await yearReady(tx);
-          if (id) await tx`update class.courses set name = ${name}, sort = ${sort}, active = ${active}${has && "school_year" in body ? tx`, school_year = ${yr}` : tx``} where id = ${await courseOf(tx, ws, id)}`;
-          else made = (await tx`insert into class.courses (workspace_id, name, sort${has ? tx`, school_year` : tx``}) values (${ws}, ${name}, ${sort}${has ? tx`, ${yr}` : tx``}) returning id::int as id`)[0].id as number;
+          // 수학 반과 과학 반을 따로 둔다(0060): 보낸 경우만 바꾼다. 끄기는 과학 반이 다른 학생이 없을 때만
+          const sp = "split_sci" in body && await ready0060(tx) ? body.split_sci === true : null;
+          if (id && sp === false) await noSciStudents(tx, await courseOf(tx, ws, id));
+          if (id) await tx`update class.courses set name = ${name}, sort = ${sort}, active = ${active}${has && "school_year" in body ? tx`, school_year = ${yr}` : tx``}${sp != null ? tx`, split_sci = ${sp}` : tx``} where id = ${await courseOf(tx, ws, id)}`;
+          else made = (await tx`insert into class.courses (workspace_id, name, sort${has ? tx`, school_year` : tx``}${sp ? tx`, split_sci` : tx``}) values (${ws}, ${name}, ${sort}${has ? tx`, ${yr}` : tx``}${sp ? tx`, true` : tx``}) returning id::int as id`)[0].id as number;
         } else if (kind === "term") {
           const cid = await courseOf(tx, ws, body.course_id);
           const s = body.starts_on ? ymdDate(body.starts_on) : null, e = body.ends_on ? ymdDate(body.ends_on) : null;
@@ -118,6 +144,7 @@ export default [
             // 학기를 지우면 묶인 줄이 모두 함께 지워진다(cascade) → 하나라도 있으면 지우지 않고 무엇이 몇 개인지 말한다(지우기 훑기 12-23)
             const [u] = await termUsage(tx, cid, id);
             if (u && u.n > 0) fail(`이 학기에 묶인 자료가 있어 삭제할 수 없습니다: ${u.text}. 자료를 남기려면 학기를 그대로 두세요.`);
+            if (u) await purgeTerm(tx, ws, me.email, { id: u.id, course_id: cid }); // u = 이 과정의 학기일 때만
             const [gone] = await tx`delete from class.terms where id = ${id} and course_id = ${cid} returning id`;
             if (gone) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "term", kind: "delete", ref_id: id, before: was, after: null, label: String(was?.name ?? "") }]);
           } else if (id) await tx`update class.terms set name = ${name}, starts_on = ${s}, ends_on = ${e}, sort = ${sort} where id = ${id} and course_id = ${cid}`;
@@ -134,7 +161,7 @@ export default [
             await logChanges(tx, ws, me.email, [r === "deleted"
               ? { course_id: cid, target: kind, kind: "delete", ref_id: id, before: was, after: null, label: String(was?.name ?? "") }
               : { course_id: cid, target: kind, kind: "edit", field: "active", ref_id: id, before: was?.active ?? true, after: false, label: String(was?.name ?? "") }]);
-            return { ...(await meta(tx, ws)), result: r };
+            return { ...(await meta(tx, ws, me.email)), result: r };
           }
           if (kind === "subject") {
             const cat = str(body.category, 4);
@@ -164,7 +191,13 @@ export default [
             } else {
               cls = made = (await tx`insert into class.classes (course_id, name, short, sort) values (${cid}, ${name}, ${short ?? ""}, ${sort}) returning id::int as id`)[0].id as number;
             }
-            if (hr !== undefined) await tx`update class.classes set homeroom_staff_id = ${hr} where id = ${cls}`;
+            // 반 담임: 학기를 보내면 그 학기에만(0057), 보내지 않으면(옛 화면 · 학기가 없는 과정) 과정의 반 담임
+            const ht = hr !== undefined ? await homeTermOf(tx, await pickedTerm(tx, cid, body.term_id)) : null;
+            if (hr !== undefined && ht != null) {
+              await tx`select 1 from class.classes where id = ${cls} for update`;
+              home = { term: ht, from: await classHome(tx, ht, cls!), to: hr as string | null };
+              if (home.from !== home.to) await putClassHome(tx, ht, cls!, home.to, me.email);
+            } else if (hr !== undefined) await tx`update class.classes set homeroom_staff_id = ${hr} where id = ${cls}`;
             if (cap !== undefined) await tx`update class.classes set cap = ${cap} where id = ${cls}`;
             if (grp !== undefined) await tx`update class.classes set rank_grp = ${grp} where id = ${cls}`;
           }
@@ -178,10 +211,12 @@ export default [
         const ref = (id || made) as number, now = await setupSnap(tx, sk, ref);
         const course = Number(now?.course_id ?? ref);
         await logChanges(tx, ws, me.email, id && was && now
-          ? diffs({ course_id: course, target: sk, kind: "edit", ref_id: ref, label: String(was.name ?? "") }, was, now, SETUP_FIELDS[sk])
+          ? diffs({ course_id: course, target: sk, kind: "edit", ref_id: ref, label: String(was.name ?? "") }, { split_sci: false, ...was }, { split_sci: false, ...now }, SETUP_FIELDS[sk])
           : [{ course_id: course, target: sk, kind: "add", field: "", ref_id: ref, before: null, after: now, label: String(now?.name ?? "") } as Change]);
+        if (home && home.from !== home.to) await logChanges(tx, ws, me.email, [await homeChange(tx, course, ref, String(now?.name ?? ""), home)]);
+        await rs?.keep(ref, await lastLog(ref));
       }
-      return await meta(tx, ws);
+      return await meta(tx, ws, me.email);
     },
   }),
 
@@ -201,17 +236,22 @@ export default [
     name: "classOrder", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const cid = await courseOf(tx, ws, body.course_id);
-      const ids = Array.isArray(body.ids) ? body.ids.map((x) => numIn(x, "반")) : [];
+      const ids = Array.isArray(body.ids) ? body.ids.map((x) => numIn(x, "반")) : [], from = Array.isArray(body.from) ? body.from.map(Number).join() : null; // from = 화면이 보던 순서
+      const rs = await resendOf(tx, ws, "classOrder", body.client_key, me.email, body.was_keys);
       // 반 줄을 id 순서로 먼저 잠근다: 두 창이 서로 반대 순서로 보내도 교착(40P01 → 500) 없이 차례로.
       // for no key update: 순서(sort)만 바꾸므로 열쇠를 바꾸지 않는 잠금이면 충분하다. for update 는 칸·성적 줄을 넣을 때의
       // 외래 키 잠금(KEY SHARE)과도 부딪혀, 칸을 반 번호 거꾸로 넣는 회차 저장(sessionSave)과 교착이 났다(검수 PR #96 높음-1).
       const have = (await tx`select id::int as id from class.classes where course_id = ${cid} order by id for no key update`).map((r) => r.id as number);
-      if (ids.length !== have.length || new Set(ids).size !== ids.length || !ids.every((x) => have.includes(x))) fail("이 과정의 반 전부를 한 번씩 보내야 합니다.");
+      if (!ids.length || new Set(ids).size !== ids.length) fail("이 과정의 반 전부를 한 번씩 보내야 합니다.");
+      // 화면을 연 뒤에 다른 분이 반을 더하거나 지운 것 — 화면이 목록을 다시 받는다(409)
+      if (ids.length !== have.length || !ids.every((x) => have.includes(x))) fail("그사이 반이 늘거나 줄어 순서를 바꾸지 않았습니다. 반 목록을 확인한 뒤 다시 눌러 주세요.", 409, "conflict");
       const old = (await tx`select id::int as id from class.classes where course_id = ${cid} order by sort, id`).map((r) => r.id as number);
+      const same = seenOrMine(rs, old.join(), ids.join(), from, "그사이 반 순서가 바뀌어 저장하지 않았습니다. 지금 순서를 확인한 뒤 다시 눌러 주세요.");
       for (const [i, x] of ids.entries()) await tx`update class.classes set sort = ${i + 1} where id = ${x}`;
-      if (old.join() !== ids.join()) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "class", kind: "order", field: "sort", before: old, after: ids }]);
+      await rs.keep(ids.join());
+      if (!same) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "class", kind: "order", field: "sort", before: old, after: ids }]);
       await log(tx, me.email, "반 순서 바꿈", { course_id: cid, ids }, ws, "class");
-      return await meta(tx, ws);
+      return { ...(await meta(tx, ws, me.email)), ...(same ? { again: true } : {}) };
     },
   }),
 

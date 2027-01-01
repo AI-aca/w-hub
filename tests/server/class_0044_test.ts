@@ -97,6 +97,42 @@ Deno.test({ name: "특이사항 고치기는 쓴 사람만 · ver 확인 · 확�
   const r = ok200(await W("na", "notesList", { course_id: I.c }));
   eq(r.admin, true);
   eq([r.incidents[0].kind, r.incidents[0].class_id, r.incidents[0].checked_name], ["건강·안전", null, "가상na"]);
+  // 확인한 뒤 쓴 사람이 고침(총괄 결정 2027-01-01): 분류 · 날짜만이면 확인 그대로, 글이나 중요도면 '확인 전'으로 — 바뀐 내역에 남음
+  const at = async () => { const [z] = await sql`select ver, checked_at is not null as ck, checked_by from class.incidents where id = ${I.inc}`; return z; };
+  const put = async (o: J) => ok200(await W("ne", "incidentSave", { ...b, ver: (await at()).ver, ...o }));
+  const logs = async () => (await sql`select detail from core.audit_log where action = '특이사항 고침' and detail->>'id' = ${String(I.inc)} order by id desc limit 1`)[0].detail;
+  await put({ kind: "기타" }); eq([(await at()).ck, (await logs()).uncheck], [true, undefined], "글 · 중요도가 그대로면 확인도 그대로");
+  await put({ kind: "기타", body: "가상 확인 뒤 고친 내용" }); eq([(await at()).ck, (await at()).checked_by, (await logs()).uncheck], [false, null, true], "글을 고치면 확인이 풀림");
+  ok200(await W("na", "incidentCheck", { id: I.inc })); await put({ kind: "기타", body: "가상 확인 뒤 고친 내용", level: "urgent" });
+  eq([(await at()).ck, (await logs()).uncheck], [false, true], "중요도를 고쳐도 풀림");
+  await put({ kind: "기타", body: "가상 확인 전 고침", level: "urgent" }); eq((await logs()).uncheck, undefined, "확인 전 글은 풀 것이 없음");
+}});
+
+Deno.test({ name: "특이사항 고치기: 그 뒤 학생이 반을 옮기거나 그만둬도 글을 고칠 수 있음(적힌 반 · 학생 그대로) · 다른 학생이나 반으로 바꾸면 지금 반으로 봄 · 과학 반 학생도 됨", ...opts, fn: async () => {
+  const f = { course_id: I.c, on_date: today, kind: "기타", level: "normal", class_id: I.P, student_id: I.가, body: "가상 옮기기 전 글" };
+  const a = ok200(await W("ne", "incidentSave", f));
+  const back = await sql`select class_id, status from class.enrollments where course_id = ${I.c} and student_id = ${I.가}`, [mv] = await sql`select coalesce(max(id), 0)::int as n from class.class_moves`;
+  try {
+    ok200(await W("owner", "rosterSave", { course_id: I.c, student_id: I.가, field: "class_id", value: I.Q }));
+    const b = ok200(await W("ne", "incidentSave", { ...f, id: a.id, ver: a.ver, body: "가상 옮긴 뒤 글" }));
+    const row = async () => { const x = ok200(await W("ne", "notesList", { course_id: I.c })).incidents.find((i: J) => i.id === a.id); return [x.class_id, x.student_id, x.body]; };
+    eq(await row(), [I.P, I.가, "가상 옮긴 뒤 글"], "적힌 반과 학생은 그대로");
+    eq((await W("ne", "incidentSave", { ...f, id: a.id, ver: b.ver, student_id: I.나 })).status, 400, "다른 학생으로 바꾸면 그 반 학생이어야 함");
+    eq((await W("ne", "incidentSave", f)).status, 400, "새로 쓸 때는 지금 반 학생만");
+    ok200(await W("owner", "rosterSave", { course_id: I.c, student_id: I.가, field: "status", value: "left" }));
+    ok200(await W("ne", "incidentSave", { ...f, id: a.id, ver: b.ver, body: "가상 그만둔 뒤 글" }));
+    eq(await row(), [I.P, I.가, "가상 그만둔 뒤 글"]);
+    // 과학 반: 켠 과정에서는 과학 반 학생도 그 반 학생(꺼져 있으면 아님)
+    await sql`update class.enrollments set status = 'active', class_id = ${I.Q}, sci_class_id = ${I.P} where course_id = ${I.c} and student_id = ${I.가}`;
+    eq((await W("ne", "incidentSave", f)).status, 400, "꺼진 과정은 지금 반만");
+    await sql`update class.courses set split_sci = true where id = ${I.c}`;
+    const d = ok200(await W("ne", "incidentSave", f));
+    await sql`delete from class.incidents where id in (${a.id}, ${d.id})`;
+  } finally {
+    await sql`update class.courses set split_sci = false where id = ${I.c}`;
+    await sql`update class.enrollments set class_id = ${back[0].class_id}, status = ${back[0].status}, sci_class_id = null where course_id = ${I.c} and student_id = ${I.가}`;
+    await sql`delete from class.class_moves where course_id = ${I.c} and student_id = ${I.가} and id > ${mv.n}`; // 뒤 시험이 반 이력을 그대로 보게
+  }
 }});
 
 Deno.test({ name: "요청: 쓰기 · 상태(open → review → done) · 답글은 admin 만 · 처리 완료 뒤 고치기 막힘", ...opts, fn: async () => {
@@ -265,10 +301,10 @@ Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11�
     await sql`insert into class.term_mocks (term_id, no, assessment_id) values (${I.t}, ${i + 1}, ${aid})`;
     tm.push(aid);
   }
-  // 11월 진단 시험 둘(학기에 잇지 않음). 1차에만 커트라인 줄(서울 · 경기 · KSA = 수학 80 + 과학 50 = 130)
+  // 11월 진단 시험 둘(모의 종합 반영을 꺼 학기 평가에 안 듦 — 켜 두면 학년도 · 기간 · 점수로 저절로 듦, 0064). 1차에만 커트라인 줄(서울 · 경기 · KSA = 수학 80 + 과학 50 = 130)
   const n1 = await mockA("가상 11월 1차", "2026-11-07", [[I.가, 80, 90], [I.다, 50, 45], [I.라, 70, 120]], ["서울, 경기, KSA", 80, 50]);
   const n2 = await mockA("가상 11월 2차", "2026-11-21", [[I.가, 90, 120], [I.라, 60, 90]]);
-  await sql`insert into class.course_mocks (course_id, assessment_id, included) values (${I.c}, ${n1}, false), (${I.c}, ${n2}, false)`;
+  await sql`update assess.assessments set in_mock_total = false where id in (${n1}, ${n2})`;
   const comp = (m: number, s: number) => m * 1.2 + s * 2 / 3;
 
   let v = ok200(await W("nv", "reportPeriods", { term_id: I.t }));
@@ -324,7 +360,7 @@ Deno.test({ name: "리포트 기간: 이어지지 않는 기간(1·3회) · 11�
   const sg = ga.adm[0];
   eq([sg.gname, sg.cut, sg.pv], ["서울과학고", 130, "안전"], "커트라인은 1차 줄만(2차는 없음)");
   near(sg.stu, C1[0], "안전선 비교는 커트라인 있는 회만");
-  eq(ga.mock.map((m: J) => [m.round, m.date]), [[1, "11/7"], [2, "11/21"]]);
+  eq(ga.mock.map((m: J) => [m.round, m.date]), [[1, "2026-11-07"], [2, "2026-11-21"]]);
   eq(ga.grp.map((x: J) => [x.name, x.cut, x.pv, x.hope]), [["서울, 경기, KSA", 130, "안전", [1]]], "지원 가능 표 = 커트라인 줄(그룹) 하나씩 · 1지망이 든 줄");
   near(ga.grp[0].stu, C1[0], "그룹 학생 평균 = 그 줄이 있는 회만");
   eq(ga.rec, { gname: "서울, 경기, KSA", pv: "안전" });
@@ -559,6 +595,15 @@ Deno.test({ name: "과학 진도 주차(총괄 결정 12-22): 요일 틀에 과�
   ok(ses.every((s) => math.has(s.week_id)), "회차는 수학 주차에 붙음");
   // 바뀐 내역: 과학 주차 '더함' 줄(새로 생긴 1 · 3주차 둘 + weekSave 하나)
   eq((await sql`select count(*)::int as n from class.change_log where term_id = ${ts} and target = 'week' and kind = 'add' and after->>'category' = '과학'`)[0].n, 3);
+  // 바뀐 내역 읽기: 이름이 같은 주차 둘이 수학 · 과학으로 갈려 읽힘. 이름 바꿈 줄(갈래를 적지 않음)도, 그 주차를 지운 뒤에도 같음
+  const wl = async () => (ok200(await W("ne", "classLog", { term_id: ts, screen: "plan", limit: 100 })).rows as J[]).filter((r) => r.target === "week").map((r) => `${r.kind} ${r.label}`);
+  eq((await wl()).filter((x) => x.endsWith("1주차")).sort(), ["add 과학 1주차", "add 수학 1주차"]);
+  const s3 = all.find((w) => w[0] === "과학" && w[2] === "3주차")!;
+  ok200(await W("ne", "weekSave", { term_id: ts, category: "과학", id: s3[3], label: "보강주" }));
+  eq((await wl())[0], "edit 과학 3주차", "이름 바꿈");
+  ok200(await W("ne", "weekSave", { term_id: ts, category: "과학", id: s3[3], remove: true }));
+  eq((await wl()).slice(0, 2), ["delete 과학 보강주", "edit 과학 3주차"], "지운 뒤에도 갈래가 남음");
+  ok200(await W("ne", "weekSave", { term_id: ts, category: "과학", label: "3주차" })); // 아래 견줌을 위해 다시 넣음
   // 진도 화면(planGrid 과학)에 그 주차가 바로 보임
   const g = ok200(await W("ne", "classTerm", { term_id: ts }));
   eq(g.weeks.filter((w: J) => w.category === "과학").map((w: J) => w.label), ["1주차", "2주차", "3주차"]);
@@ -643,12 +688,12 @@ Deno.test({ name: "모의고사 날짜(termMockDays, 항목 175): 수업 열람 
   const mk = async (title: string, date: string | null) => (await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
     values ('weiz', 'mock', 2096, ${(await sql`select count(*)::int + 1 as n from assess.assessments where school_year = 2096`)[0].n}, ${title}, ${date}, ${sql.json({})}) returning id::int as id`)[0].id as number;
   const a1 = await mk("가상 모의날 1", "2027-05-08"), a2 = await mk("가상 모의날 2", null), a3 = await mk("가상 모의날 3", null);
-  ok200(await W("owner", "termMockSave", { term_id: t, assessment_id: a1 }));
+  await sql`update class.courses set school_year = 2096 where id = ${I.mc}`;
   ok200(await W("owner", "termMockSave", { term_id: t, assessment_id: a2, on_date: "2027-05-22" }));
   // 날짜 없는 이음은 저장이 막으므로(시험 날짜를 넣으세요) DB 에 바로 — 옛 자료 꼴
   await sql`insert into class.term_mocks (term_id, no, assessment_id) values (${t}, 3, ${a3})`;
   const d = ok200(await W("nv", "termMockDays", { term_id: t }));
-  eq(d.days, [{ no: 1, date: "2027-05-08" }, { no: 2, date: "2027-05-22" }]);
+  eq(d.days.map(({ id: _i, ver: _v, ...x }: J) => x), [{ assessment_id: a1, no: 1, date: "2027-05-08" }, { assessment_id: a2, no: 2, date: "2027-05-22" }], "아직 아무도 점수가 없는 시험도 보임");
   eq(Object.keys(d).sort(), ["days", "ok"], "점수 칸 없음");
 }});
 
@@ -660,9 +705,10 @@ Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면
   const mk = async (round: number, date: string) => (await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title, date, config)
     values ('weiz', 'mock', 2089, ${round}, ${`가상 해설날 ${round}`}, ${date}, ${sql.json({})}) returning id::int as id`)[0].id as number;
   const a1 = await mk(1, "2027-07-10"), a2 = await mk(2, "2027-07-24");
-  const { id } = ok200(await W("owner", "termMockSave", { term_id: t, assessment_id: a1 }));
-  const days = async () => ok200(await W("nv", "termMockDays", { term_id: t })).days;
-  const save = async (b: J, who = "owner") => { const r = ok200(await W("owner", "evalRounds", { term_id: t })).rounds.find((x: J) => x.id === id); return W(who, "termMockSave", { term_id: t, id, ver: r.ver, assessment_id: a1, ...b }); };
+  await sql`update class.courses set school_year = 2089 where id = ${I.hc}`;
+  const raw = async () => ok200(await W("nv", "termMockDays", { term_id: t })).days as J[], days = async () => (await raw()).filter((x) => x.no === 1).map(({ id: _i, ver: _v, assessment_id: _a, ...x }) => x);
+  // 화면과 같게: 시간표가 받은 회차(id · ver · assessment_id)로 고친다 — 아직 점수가 없는 시험의 해설 날도 미리 정할 수 있다
+  const save = async (b: J, who = "owner") => { const r = (await raw()).find((x) => x.assessment_id === a1)!; return W(who, "termMockSave", { term_id: t, id: r.id, ver: r.ver, assessment_id: a1, ...b }); };
   eq(await days(), [{ no: 1, date: "2027-07-10" }], "정하지 않은 회는 칸이 없음(다음 수업 날로 셈)");
   ok200(await save({ review_on: "2027-07-31" }));
   eq(await days(), [{ no: 1, date: "2027-07-10", review_on: "2027-07-31" }]);
@@ -675,7 +721,7 @@ Deno.test({ name: "해설 날(0045 review_on): 손으로 정함 · 안 보내면
   ok200(await save({ review_on: "" }));
   eq(await days(), [{ no: 1, date: "2027-07-10" }], "비우면 지움");
   ok200(await save({ review_on: "2027-07-31" }));
-  eq((await save({ assessment_id: a2 })).status, 400, "다른 모의고사로 바꾸기는 없음 — 빼고 넣는다");
+  eq((await save({ assessment_id: a2 })).status, 400, "다른 모의고사로 바꾸기는 없음");
   eq((await days())[0].review_on, "2027-07-31", "거절하면 그대로");
 }});
 

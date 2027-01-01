@@ -1,7 +1,7 @@
 // 실전특강: 끝이 시작보다 이른 시각 · 기간은 저장 전에 칸 옆에서 알리고 막음(시간표 요일별 시간표 · 날짜별 수업 · 학기), 이미 그렇게 저장된 줄은 표에 표시. 자료는 모두 가상.
 import { type APIRequestContext, expect as baseExpect, type Page, test } from "@playwright/test";
 import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_seed";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { loginAs, prepare, resetDb, showPast } from "./fixtures";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
@@ -67,6 +67,7 @@ test("이미 뒤바뀐 채 저장된 시간대 · 회차 · 학기는 표에 표
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.goto(`/#/${S.ws}/class/${S.term}/detail`);
+  await showPast(page);
   await expect(page.locator("[data-bad-time]")).toHaveText(["끝 시각이 이름"]);
   await shot(page, "detail_표시");
 

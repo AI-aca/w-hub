@@ -6,8 +6,10 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { testDb } from "./test_db";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { leavesQuietly, moveAsk, reloadAsks } from "./leave_kit";
+import { prPhoto } from "./pr_photo";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 
@@ -89,16 +91,51 @@ test("영재학교 탭: 왼쪽 한 줄 · 처음은 영재학교 · 빈 상태 �
   // 고를 학생: 영재학교 지원 둘 + 학교 미정(과학고만 지원한 학생은 없음)
   expect((await pickNames(page)).filter((x) => x !== "빈 칸").sort()).toEqual(["가상모둘다 · 가상영재고", "가상모미정 · 학교 미정", "가상모영재 · 가상영재고"]);
   await cellSel(page, 0, "09:00").selectOption({ label: "가상모영재 · 가상영재고" });
-  await expect(round(page, 0, "09:00")).toHaveText("1차");
+  await expect(round(page, 0, "09:00")).toHaveText("첫 번째");
   // 둘째 날짜(서버로 더함 — 같은 구분) → 같은 학생은 2차
   await call(request, "admMockDaySave", { school_year: YR, kind: "gifted", day_date: "2027-07-20", category: "", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: ["면접관 1"] });
   await page.reload(); await ready(page);
   await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(2);
   await cellSel(page, 1, "09:30").selectOption({ label: "가상모영재 · 가상영재고" });
-  await expect(round(page, 1, "09:30")).toHaveText("2차");
+  await expect(round(page, 1, "09:30")).toHaveText("두 번째");
   await expect(page.getByRole("alert", { name: "확인 필요" })).toHaveCount(0);
   await clean(page, "영재학교 탭");
   await shot(page, "02_영재학교_탭_1707");
+});
+
+test("한 명에 몇 분 · 시작을 바꿔 정해 둔 쉬는 시간이 빠지면 무엇이 빠지는지 먼저 묻는다([취소] = 그대로)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, "owner@test.kr");
+  await page.getByRole("button", { name: "+ 날짜 추가" }).click();
+  const dlg = page.getByRole("dialog", { name: "영재학교 모의면접 날짜 추가" }), q = page.getByRole("dialog", { name: "쉬는 시간이 빠집니다" });
+  const min = dlg.getByLabel("한 명에 몇 분"), rest = (t: string) => dlg.getByRole("checkbox", { name: t, exact: true });
+  await rest("10:00").check();
+  await rest("10:30").check();
+  // 30분 → 20분: 10:30 만 빠짐(10:00 은 20분 칸에도 있음)
+  await min.selectOption("20");
+  await expect(q).toContainText("10:30");
+  await expect(q).not.toContainText("10:00");
+  await shot(page, "05_쉬는시간_빠짐_물음_1707");
+  await q.getByRole("button", { name: "취소" }).click();
+  await expect(min, "[취소]는 30분 그대로").toHaveValue("30");
+  await expect(rest("10:30")).toBeChecked();
+  await min.selectOption("20");
+  await q.getByRole("button", { name: "바꾸기" }).click();
+  await expect(min).toHaveValue("20");
+  await expect(rest("10:00"), "그대로 있는 쉬는 시간은 남음").toBeChecked();
+  await expect(rest("10:30")).toHaveCount(0);
+  // 빠지는 것이 없으면 묻지 않음
+  await min.selectOption("30");
+  await expect(min).toHaveValue("30");
+  await expect(q).toHaveCount(0);
+  await expect(rest("10:30"), "빠진 쉬는 시간이 말없이 돌아오지 않음").not.toBeChecked();
+  // 시작을 늦춰 10:00 이 빠지면 저장할 때 묻는다
+  await dlg.getByLabel("시작", { exact: true }).fill("10:30");
+  await dlg.getByRole("button", { name: "저장" }).click();
+  await expect(q).toContainText("10:00");
+  await q.getByRole("button", { name: "취소" }).click();
+  await expect(dlg, "[취소]면 저장하지 않고 창 그대로").toBeVisible();
+  await dlg.getByRole("button", { name: "닫기" }).last().click();
 });
 
 test("과학고 탭: 주소 ?kind=sci · 영재학교 날짜는 안 보임 · 과학고 날짜의 둘다 학생은 1차(영재학교 칸은 세지 않음) · 실제 면접일 확인 필요는 이 탭만 · 다시 영재학교 탭 그대로", async ({ page }) => {
@@ -121,7 +158,7 @@ test("과학고 탭: 주소 ?kind=sci · 영재학교 날짜는 안 보임 · �
   expect((await pickNames(page)).filter((x) => x !== "빈 칸").sort(), "과학고 탭 학생: 과학고 지원 둘 + 학교 미정(영재학교만 지원한 학생은 없음)")
     .toEqual(["가상모과고 · 가상과고", "가상모둘다 · 가상과고", "가상모미정 · 학교 미정"]);
   await cellSel(page, 0, "09:00").selectOption({ label: "가상모둘다 · 가상과고" });
-  await expect(round(page, 0, "09:00")).toHaveText("1차");
+  await expect(round(page, 0, "09:00")).toHaveText("첫 번째");
   // 실제 면접일: 과학고 탭 학교 카드에 10/5 → 10/10 칸은 '확인 필요'
   const iv = page.getByLabel("가상과고 실제 면접일");
   await iv.fill("2027-10-05"); await iv.press("Enter");
@@ -135,10 +172,101 @@ test("과학고 탭: 주소 ?kind=sci · 영재학교 날짜는 안 보임 · �
   await ready(page);
   await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(2);
   await expect(page.getByRole("alert", { name: "확인 필요" })).toHaveCount(0);
-  await expect(round(page, 1, "09:30")).toHaveText("2차");
+  await expect(round(page, 1, "09:30")).toHaveText("두 번째");
   await page.reload(); await ready(page);
   await expect(tabs(page).getByRole("tab", { name: "영재학교" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".content .card[aria-label$=' 모의면접']")).toHaveCount(2);
+});
+
+test("탭을 고르지 않고 열면 지원학교가 정해진 학생이 있는 탭 · 고른 탭은 주소에 적혀 새로 고쳐도 그대로", async ({ page }) => {
+  const on = (n: string) => expect(tabs(page).getByRole("tab", { name: n })).toHaveAttribute("aria-selected", "true");
+  await open(page, "owner@test.kr");
+  await on("영재학교"); // 영재학교 · 과학고 학생이 다 있으면 영재학교
+  await expect(page).toHaveURL(/[?&]kind=gifted(&|$)/);
+  // 면접 목록에서 [과학고] 탭을 보다가 왼쪽 [모의면접 일정]으로: 과학고 탭 → 새로 고쳐도 과학고(예전에는 영재학교로 바뀌었다)
+  await page.goto(`/#/${WS}/interview?kind=sci`); await ready(page);
+  await page.locator(".side").getByRole("link", { name: "모의면접 일정" }).click();
+  await expect(page).toHaveURL(/\/interview\/mock\?.*kind=sci(&|$)/); await ready(page); // 면접 목록에도 같은 이름의 탭이 있어 주소가 옮겨 간 뒤에 본다
+  await on("과학고");
+  await page.reload(); await ready(page);
+  await on("과학고");
+  // 영재학교 지원 학생이 하나도 없으면(학교 미정 학생은 두 탭에 다 나와 세지 않음) 처음부터 과학고 탭
+  await db`update admission.profiles set gifted_school = '' where gifted_school = '가상영재고'`;
+  try {
+    await page.goto("about:blank"); await page.goto(`/#/${WS}/interview/mock`); await ready(page);
+    await on("과학고");
+    await expect(page).toHaveURL(/[?&]kind=sci(&|$)/);
+    expect(await pickNames(page), "이 탭 날짜의 칸에서 과학고 지원 학생을 고를 수 있음").toContainEqual(expect.stringContaining("가상모과고"));
+    await prPhoto(page, 0, "mock-tab-open");
+    await prPhoto(page, 0, "mock-tab-open-1280", 1280);
+  } finally { await db`update admission.profiles set gifted_school = '가상영재고' where track_id in (select id from people.student_tracks where student_id = any(${[S.G, S.B]}::uuid[]) and school_year = ${YR})`; }
+});
+
+test("실제 면접일: 날짜를 고르고 창을 닫으면 물음 · 주소를 옮기면 고른 날짜를 저장하고 옮김 · 저장이 거절되면 옮기지 않고 알림 · [저장]한 뒤에도 묻지 않음", async ({ page }) => {
+  await open(page, "owner@test.kr", `/#/${WS}/interview/mock?kind=sci`);
+  const iv = page.getByLabel("가상과고 실제 면접일"), save = page.getByRole("button", { name: "가상과고 면접일 저장" });
+  const saved = async () => (await db`select actual_date from admission.mock_interview_schools where workspace_id = ${WS} and school_name = '가상과고'`)[0].actual_date;
+  const hash = () => page.evaluate(() => location.hash.split("?")[0]), away = (h: string) => page.evaluate((x) => { location.hash = x; }, h);
+  await expect(iv).toHaveValue("2027-10-05");
+  const before = await saved();
+  await iv.click(); await iv.fill("2027-10-06");
+  await expect(save).toBeVisible();
+  expect(await reloadAsks(page)).toEqual(["beforeunload"]);
+  await expect(iv, "창 닫기에서 머무르면 그대로").toHaveValue("2027-10-06");
+  expect(await saved(), "아직 저장되지 않음").toBe(before);
+  // 옮김: 메뉴를 눌러 옮길 때처럼 칸을 먼저 떠나 저장하고 옮긴다 — 고른 날짜가 말없이 사라지지 않음(DB)
+  await away(`#/${WS}/essay`);
+  await expect.poll(saved, { message: "옮긴 뒤 DB 의 면접일" }).toBe("10/6");
+  await expect.poll(hash).toBe(`#/${WS}/essay`);
+  await expect(moveAsk(page)).toHaveCount(0);
+  // 저장이 거절되면 옮기지 않고 까닭을 알림
+  await away(`#/${WS}/interview/mock?kind=sci`); await ready(page);
+  await expect(iv).toHaveValue("2027-10-06");
+  const no = (r: Route) => r.request().postDataJSON()?.action === "admMockSchoolSave" ? r.fulfill({ status: 400, json: { ok: false, error: "가상으로 거절함" } }) : r.fallback();
+  await page.route(API, no);
+  await iv.click(); await iv.fill("2027-10-07");
+  await away(`#/${WS}/essay`);
+  await expect(page.locator("#toasts")).toContainText("가상으로 거절함");
+  await expect.poll(hash, { message: "거절되면 머무름" }).toBe(`#/${WS}/interview/mock`);
+  await expect(iv).toBeVisible();
+  expect(await saved(), "거절된 날짜는 저장되지 않음").toBe("10/6");
+  await page.unroute(API, no);
+  // [저장]을 누른 뒤에는 묻지 않음
+  await expect(iv).toBeEnabled();
+  await iv.click(); await iv.fill("2027-10-08");
+  await save.click();
+  await expect.poll(saved).toBe("10/8");
+  await expect(save).toHaveCount(0);
+  await expect(iv).toBeEnabled();
+  await leavesQuietly(page, `#/${WS}/essay`);
+});
+
+test("실제 면접일: 다른 분이 먼저 바꿔 막힌 뒤 비우면 비운 것이 저장됨 · 내가 넣은 날을 다른 분이 바꾼 뒤 같은 날을 다시 넣어도 저장됨", async ({ page, request }) => {
+  await open(page, "owner@test.kr", `/#/${WS}/interview/mock?kind=sci`);
+  const iv = page.getByLabel("가상과고 실제 면접일");
+  const row = async () => (await db`select actual_date, ver::int as ver from admission.mock_interview_schools where workspace_id = ${WS} and school_name = '가상과고'`)[0];
+  const saved = async () => (await row()).actual_date as string;
+  const other = async (d: string) => call(request, "admMockSchoolSave", { school_year: YR, school_name: "가상과고", actual_date: d, ver: (await row()).ver });
+  await expect(iv).toBeEnabled();
+  await other("11/1"); // 일정 화면을 연 사이 다른 분이 바꿈
+  await iv.fill("2027-10-25"); await iv.press("Enter");
+  await expect(page.locator("#toasts")).toContainText("최신 일정을 다시 불러왔습니다.");
+  await expect(iv, "막히면 다른 분이 넣은 날로").toHaveValue("2027-11-01");
+  await expect(iv).toBeEnabled();
+  await iv.fill(""); await iv.press("Enter");
+  await expect.poll(saved, "막힌 뒤 비운 것도 저장됨").toBe("");
+  await page.reload(); await ready(page);
+  await expect(iv, "새로 고쳐도 빈 칸").toHaveValue("");
+  // 내가 넣은 날 → 다른 분이 바꿈 → 다른 칸을 저장하며 새로 받음 → 같은 날을 다시
+  await iv.fill("2027-10-25"); await iv.press("Enter");
+  await expect.poll(saved).toBe("10/25");
+  await expect(iv).toBeEnabled();
+  await other("11/2");
+  await cellSel(page, 0, "09:30").selectOption({ label: "가상모과고 · 가상과고" });
+  await expect(iv, "다른 분이 바꾼 날").toHaveValue("2027-11-02");
+  await expect(iv).toBeEnabled();
+  await iv.fill("2027-10-25"); await iv.press("Enter");
+  await expect.poll(saved, "같은 날을 다시 넣어도 저장됨").toBe("10/25");
 });
 
 test("열람 계정: 권한 안내", async ({ page }) => {

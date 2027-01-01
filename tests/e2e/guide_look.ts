@@ -32,10 +32,11 @@ function read(page: Page, data: string[]): Promise<Look & { busy: string }> {
 
     // ① 뼈대
     const sk: string[] = [];
-    // 학생 화면 탭 아래 한 줄의 마지막 저장 날(입시 자소서 탭 '저장 3.2')도 값 — 선생님이 저장하면 찍는 날이 들어간다
+    // 학생 화면 탭 아래 한 줄의 마지막 저장 날(입시 자소서 탭 '저장 3.2' · 생기부 탭 '진단 3.2')도 값 — 선생님이 저장하거나 점수를 넣으면 찍는 날이 들어간다
     const clean = (t: string) => mask(t).replace(/센터 \d+/g, "＊").replace(/\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2}/g, "＊").replace(/\b\d{1,2}-\d{1,2} \d{2}:\d{2}/g, "＊")
       .replace(/(\d+회차) \S+ 커트라인/g, "$1 ＊ 커트라인") // 커트라인 그룹 이름은 서버 자료(값) — 지역 이름이 화면 뼈대 파일(공개)에 남지 않게
-      .replace(/저장 \d{1,2}\.\d{1,2}$/, "저장 ＊"); // 날짜·시각은 값(브라우저 시간대에 따라 글자가 다름 — CI 는 UTC)
+      .replace(/\d+일 (지남|남음)/g, "＊일 $1") // 날수는 하루마다 달라진다(홈 할 일 줄 '502일 지남') — 날수만 가리고 줄의 나머지 글은 견준다
+      .replace(/(저장|진단) \d{1,2}\.\d{1,2}$/, "$1 ＊"); // 날짜·시각은 값(브라우저 시간대에 따라 글자가 다름 — CI 는 UTC)
     const add = (k: string) => { if (!sk.includes(k)) sk.push(k); };
     for (const root of roots) {
       for (const el of root.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=tab], h1, h2, h3, th")) {

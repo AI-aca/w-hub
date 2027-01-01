@@ -14,7 +14,7 @@
 import { nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import type { SaveSt } from "../../shared/ui/save_state";
-import { ask, errMsg, toast, ymd } from "../../shared/ui/ui";
+import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
 import { askCell } from "../../shared/ui/conflict";
 import { leavesWs } from "../../shared/core/route";
 import { guardLeave } from "../../shared/ui/dialog";
@@ -49,7 +49,7 @@ let pend = 0;
 const failed = new Map<string, { msg: string; again: () => void; long?: string }>();
 /** 내 저장 줄(앞 저장이 끝나야 다음을 보냄) */
 let chain: Promise<unknown> = Promise.resolve();
-addEventListener("beforeunload", (e) => { if (pend || failed.size) { e.preventDefault(); e.returnValue = ""; } });
+addEventListener("beforeunload", (e) => { if ((pend || failed.size) && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 /** 받는 중인 작업공간. 받는 중에 작업공간을 바꾸면 새 작업공간 것을 따로 받고, 늦게 온 앞 작업공간 응답은 버린다(#161 세 번째 확인 검수 L6) */
 let loadingWs = "";
@@ -109,8 +109,10 @@ function settle(ok: SaveSt): void {
 }
 
 /** 서버에 보내는 일 하나. ws = 누른 때의 작업공간. 내 앞 저장이 끝난 뒤 fn 을 부른다(fn 은 그때 그 작업공간의 자료 d 로 ver·값을 만든다). key = 그 칸(같은 칸의 실패는 하나만 남김).
- *  끊기면 그 칸을 실패로 남기고(다시 보내기), 성공하면 화면 자료를 응답으로 바꾼다. 그사이 바뀜이어도 기준값까지 든 응답이면 새 값으로 바꾼다 */
-function send(app: App, ws: string, what: string, key: string, fn: (d: SetupResp) => Promise<SetupResp>, again: () => void): Promise<Sent> {
+ *  끊기면 그 칸을 실패로 남기고(다시 보내기), 성공하면 화면 자료를 응답으로 바꾼다. 그사이 바뀜이어도 기준값까지 든 응답이면 새 값으로 바꾼다.
+ *  없는 줄 · 이미 있는 날 · 이미 푼 달(404 · 409)이면 내가 보던 목록이 옛것이므로 새로 받는다 — 안 그러면 '다시 불러온 뒤'를 이 화면에서 할 수 없었다(틀244).
+ *  made = 새로 받은 목록에 하려던 일이 이미 되어 있는가(답만 잃었던 것을 다시 누름) → 된 것으로 끝낸다. wrote = 그 줄이 없어졌을 때 알림에 남길 쓴 값 */
+function send(app: App, ws: string, what: string, key: string, fn: (d: SetupResp) => Promise<SetupResp>, again: () => void, { made, wrote }: { made?: (d: SetupResp) => boolean; wrote?: string } = {}): Promise<Sent> {
   pend++; ST.sv = "saving"; app.redraw();
   const run = async (): Promise<Sent> => {
     try {
@@ -121,14 +123,19 @@ function send(app: App, ws: string, what: string, key: string, fn: (d: SetupResp
       settle(r.conflict ? "" : "saved");
       return r;
     } catch (e) {
-      const rejected = e instanceof ApiError && e.status >= 400 && e.status < 500;
-      if (ST.ws !== ws) { away(app, ws, what, errMsg(e)); return "rejected"; }
+      const rejected = e instanceof ApiError && e.status >= 400 && e.status < 500, old = rejected && (e.status === 404 || e.status === 409);
+      const d = old ? await api<SetupResp>("dailySettingsGet", { ws }).catch(() => null) : null;
+      if (d) put(ws, d);
+      if (d && made?.(d)) { if (ST.ws === ws) { failed.delete(key); settle("saved"); } return d; }
+      const gone = old && e.code === "not_found", left = gone && wrote ? ` 쓴 값: ${wrote}` : "";
+      const why = `${gone ? "그사이 다른 분이 삭제한 기준값입니다." : errMsg(e)}${!old ? "" : d ? " 목록을 다시 불러왔습니다." : " 목록은 다시 불러오지 못했습니다. 잠시 뒤 다시 해 주세요."}${left}`;
+      if (ST.ws !== ws) { away(app, ws, what, why); return "rejected"; }
       // 고칠 수 없는 거절(400·409)은 글로 알리고 다시 보낼 것으로 남기지 않는다(칸은 저장된 값으로). 끊김·서버 오류는 그 칸을 실패로 남겨 다시 보내기
       if (rejected) failed.delete(key);
       else failed.set(key, { msg: `${what}: ${errMsg(e)}`, again });
       settle("");
       const off = app.ws !== ws; // 다른 작업공간으로 옮긴 뒤: 어느 화면의 것인지, 쓴 값이 어디 남아 있는지
-      toast(`${off ? `[${wsName(app, ws)} 일일보고 설정] ` : ""}${rejected ? errMsg(e) : `${josa(what, "을")} 저장하지 못했습니다. ${off ? "쓴 값은 그 화면에 남아 있습니다. 돌아가" : "연결을 확인하고"} 머리의 ‘저장 안 됨’을 누르세요.`}`, "bad", { keep: off });
+      toast(`${off ? `[${wsName(app, ws)} 일일보고 설정] ` : ""}${rejected ? why : `${josa(what, "을")} 저장하지 못했습니다. ${off ? "쓴 값은 그 화면에 남아 있습니다. 돌아가" : "연결을 확인하고"} 머리의 ‘저장 안 됨’을 누르세요.`}`, "bad", { keep: off || !!left });
       return rejected ? "rejected" : "failed";
     } finally { pend--; app.redraw(); }
   };
@@ -192,7 +199,8 @@ function current(d: SetupResp, b: Base, fields: (keyof BaseVals)[]): Base {
 
 /** 새 기준값(시작 기준값 또는 학생수 보정)을 넣는다. 묻는 것은 창(settings.ts)에서 이미 함 → 넣으면 true */
 export async function addBase(app: App, v: BaseVals, ws = app.ws): Promise<boolean> {
-  const r = await send(app, ws, "기준값", `add:${v.day}`, () => api<SetupResp>("dailyBaselineSave", { ws, ...v }), () => void addBase(app, v, ws));
+  const r = await send(app, ws, "기준값", `add:${v.day}`, () => api<SetupResp>("dailyBaselineSave", { ws, ...v }), () => void addBase(app, v, ws),
+    { made: (d) => d.baselines.some((b) => b.day === v.day && C3.every((k) => b[k] === v[k]) && b.memo === v.memo.trim()) });
   if (typeof r === "string") return false;
   toast(`${ymd(v.day)} 기준값을 넣었습니다. 그 날부터 학생수를 새로 셉니다.`, "ok");
   return true;
@@ -216,7 +224,8 @@ export async function editBase(app: App, b: Base, patch: Partial<BaseVals>, keys
   }
   const fields = Object.keys(patch) as (keyof BaseVals)[], was = typedOf(keys);
   const go = async (): Promise<void> => {
-    const r = await send(app, ws, "기준값", `base:${b.id}:${keys.join(",")}`, (d) => { const c = current(d, b, fields); return api<SetupResp>("dailyBaselineSave", { ws, id: b.id, ver: c.ver, ...valsOf(c), ...patch }); }, () => void go());
+    const r = await send(app, ws, "기준값", `base:${b.id}:${keys.join(",")}`, (d) => { const c = current(d, b, fields); return api<SetupResp>("dailyBaselineSave", { ws, id: b.id, ver: c.ver, ...valsOf(c), ...patch }); }, () => void go(),
+      { wrote: patch.memo ?? `${ymd(next.day)} ${countsKo(next)}` });
     if (r === "failed") return;
     if (ST.ws !== ws) { if (r !== "rejected" && r.conflict) away(app, ws, "기준값", TAKEN); return; }
     dropSent(was); app.redraw();
@@ -232,7 +241,8 @@ export async function deleteBase(app: App, b: Base): Promise<void> {
   const msg = `${ymd(b.day)} 학생수 보정(${countsKo(b)})을 삭제합니다. 삭제하면 ${affected(b.day, b.id)}의 학생수를 앞 기준값부터 넣은 줄로 다시 셉니다. 바뀐 내역에 남으니 같은 값을 다시 넣어 되돌릴 수 있습니다. 삭제할까요?`;
   if (!(await ask("학생수 보정 삭제", msg, "삭제"))) return;
   const go = async (): Promise<void> => {
-    const r = await send(app, ws, "기준값 삭제", `del:${b.id}`, (d) => api<SetupResp>("dailyBaselineDelete", { ws, id: b.id, ver: current(d, b, ["day", "regular", "special", "separate", "memo"]).ver }), () => void go());
+    const r = await send(app, ws, "기준값 삭제", `del:${b.id}`, (d) => api<SetupResp>("dailyBaselineDelete", { ws, id: b.id, ver: current(d, b, ["day", "regular", "special", "separate", "memo"]).ver }), () => void go(),
+      { made: (d) => !d.baselines.some((x) => x.id === b.id) });
     if (typeof r === "string") return;
     if (r.conflict && ST.ws !== ws) away(app, ws, "기준값 삭제", TAKEN);
     else if (r.conflict) toast("그사이 다른 분이 이 기준값을 바꿨습니다. 새 값을 불러왔으니 확인한 뒤 다시 하세요.", "bad");
@@ -246,6 +256,7 @@ export async function openClosed(app: App, month: string, title: string): Promis
   const ws = app.ws;
   const still = closedWhy(month, closedMonths().filter((m) => m !== month));
   if (!(await ask("마감 풀기", `${title} 마감을 풉니다. 풀면 그 달 줄과 기준값을 다시 고칠 수 있습니다.${still ? ` 다만 ${still}` : ""} 고친 뒤에는 다시 마감하세요(월별 보고의 ‘이 달 마감’ — 마감을 푼 달의 일별·월별 화면에도 ‘다시 마감’이 보입니다). 풀까요?`, "마감 풀기"))) return;
-  const r = await send(app, ws, "마감 풀기", `open:${month}`, () => api<SetupResp>("dailyMonthOpen", { ws, month: month.slice(0, 7) }), () => void openClosed(app, month, title));
+  const r = await send(app, ws, "마감 풀기", `open:${month}`, () => api<SetupResp>("dailyMonthOpen", { ws, month: month.slice(0, 7) }), () => void openClosed(app, month, title),
+    { made: (d) => !d.closed.some((c) => c.month === month) });
   if (typeof r !== "string") toast(`${title} 마감을 풀었습니다.`, "ok");
 }

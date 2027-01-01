@@ -6,8 +6,8 @@
 import { db, type Tx } from "./db.ts";
 import { fail } from "./util.ts";
 import { englishStats, EXAM_ADDON, examStats, stepPrompts, textOnly } from "./exam_ai.ts";
-import { latexText } from "./exam_ai_text.ts";
-import { curOf } from "./paper_calc.ts";
+import { latexText, plainEnds } from "./exam_ai_text.ts";
+import { curOf, publicContent } from "./paper_calc.ts";
 import { questionsOf } from "./paper_scope.ts";
 import { bumpPaper, logCell } from "./paper_cells.ts";
 import { codeLists, layoutOf, qsSig, runById, type RunRow } from "./exam_ai_run.ts";
@@ -30,8 +30,8 @@ export async function summaryStep(ws: string, runId: number, until: number, by: 
     return { r: r!, qs, order, english: (await layoutOf(tx, r!.center_id, r!.subject)) === "english", p: await stepPrompts(tx, ws, "exam_summary", ["common", "summary"]) };
   });
   const qs = prep.qs, en = prep.english, stats = { ...(en ? englishStats : examStats)(qs, prep.order), sig: qsSig(qs) };
-  const input = { exam: examInfo(prep.r), stats, questions: qs.map((q) => ({ no: q.no, form: q.form, ...(en ? { qtype: q.qtype, source: q.source, variant: q.variant } : { unit: q.unit }), difficulty: q.difficulty, content: q.content })) };
-  const { text, model } = await textOnly(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text.summary}${en ? `\n\n${EXAM_ADDON.summary_english}` : ""}\n\n[입력]\n${JSON.stringify(input)}`, until);
+  const input = { exam: examInfo(prep.r), stats, questions: qs.map((q) => ({ no: q.no, form: q.form, ...(en ? { qtype: q.qtype, source: q.source, variant: q.variant } : { unit: q.unit }), difficulty: q.difficulty, content: publicContent(q.content) })) };
+  const { text, model } = await textOnly(prep.p.key, `${prep.p.text.common}\n\n${prep.p.text.summary}${en ? `\n\n${EXAM_ADDON.summary_english}` : ""}\n\n${EXAM_ADDON.tone_summary}\n\n[입력]\n${JSON.stringify(input)}`, until);
   const summary = latexText(text.trim()).slice(0, 10000);
   return {
     write: async (tx) => {
@@ -52,7 +52,7 @@ export async function summaryStep(ws: string, runId: number, until: number, by: 
 /** 총평 작업 끝 글: 총평 칸에 들어갔는지 */
 export async function summaryDone(tx: Tx, runId: number): Promise<string> {
   const [x] = await tx`select r.summary, p.comment from exam_analysis.ai_runs r left join exam_analysis.papers p on p.id = r.paper_id where r.id = ${runId}`;
-  return x && x.comment === x.summary ? "확정한 문항으로 총평을 써서 총평 칸에 넣었습니다." : "총평을 썼지만 그사이 고친 총평이 있어 넣지 않았습니다(문항 입력의 총평을 확인해 주세요).";
+  return x && x.comment === x.summary ? `확정한 문항으로 총평을 써서 총평 칸에 넣었습니다.${plainEnds(String(x.comment ?? ""), true).length ? " '~입니다 · ~합니다'로 끝나지 않은 문장이 있습니다. 문항 입력의 [존칭·오타 검사]로 고쳐 주세요." : ""}` : "총평을 썼지만 그사이 고친 총평이 있어 넣지 않았습니다(문항 입력의 총평을 확인해 주세요).";
 }
 
 /** ③ 결과 여럿(문항을 나눠 부른 것) 합치기: 문항은 차례대로 · 과목 확인은 하나라도 mismatch 면 mismatch, 모두 같으면 그 값, 그 밖은 unknown · 출제 단원은 합침 */

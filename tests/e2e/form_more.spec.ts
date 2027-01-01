@@ -53,7 +53,7 @@ for (const ws of ["yonsei", "weiz"]) test(`자소서 문항 고치기 창(${ws =
   // 새 학교: 저장되는 동안 더 써도 학교가 둘 생기지 않고 이어 저장
   await page.getByRole("button", { name: /^\+ .* 추가$/ }).click();
   await box.getByLabel(/^(학교|과학고)명$/).fill("가상새로고");
-  await box.getByLabel("1번 항목명").fill("가상 항목"); await box.getByLabel("1번 문항 내용").fill("가상 새 문항");
+  await box.getByLabel("1번 문항 이름").fill("가상 항목"); await box.getByLabel("1번 문항 내용").fill("가상 새 문항");
   await page.route(API, async (r) => { if (!(r.request().postData() ?? "").includes('"admEssaySchoolSave"')) return r.fallback(); const x = await r.fetch(); await new Promise((ok) => setTimeout(ok, LATE)); await r.fulfill({ response: x }); });
   const sent = page.waitForRequest((q) => (q.postData() ?? "").includes('"admEssaySchoolSave"'));
   await box.getByRole("button", { name: "자소서 문항 저장" }).click(); await sent;
@@ -65,13 +65,13 @@ for (const ws of ["yonsei", "weiz"]) test(`자소서 문항 고치기 창(${ws =
   expect(await one(db`select count(*)::int as v from admission.essay_schools where workspace_id = ${ws} and school_name = '가상새로고'`)).toBe("1");
 });
 
-test("문자 추가 안내 · 목표 점수(창이 아닌 칸)", async ({ page }) => {
+test("학생에게 보낼 문자 글 · 목표 점수(창이 아닌 칸)", async ({ page }) => {
   await openAs(page, OWNER, "/#/weiz/apply/settings");
-  const sms = page.getByLabel("문자 추가 안내", { exact: true }).filter({ has: page.locator("textarea") });
+  const sms = page.getByLabel("학생에게 보낼 문자 글", { exact: true }).filter({ has: page.locator("textarea") });
   await walk(page, { action: "admSmsNoticeSave", field: sms.locator("textarea"), save: sms.getByRole("button", { name: "저장" }),
     stored: () => one(db`select value #>> '{}' as v from core.settings where key = 'admission_sms_notice'`), v: ["가상 안내 하나", "가상 안내 둘", "가상 안내 둘에 이어 씀"] });
   await page.goto("/#/weiz/record/settings");
-  const sc = page.getByLabel("목표 점수와 구간 기준");
+  const sc = page.getByLabel("목표 점수 · 몇 점이면 무엇이라고 적을지");
   await walk(page, { action: "admScoringSave", field: sc.getByLabel("목표 점수"), save: sc.getByRole("button", { name: "저장", exact: true }),
     stored: () => one(db`select value ->> 'target' as v from core.settings where key = 'admission_scoring'`), v: ["311", "312", "313"] });
 });
@@ -80,7 +80,7 @@ test("첨삭 메모: 자소서 · 예상질문 답(고치기) — 새로 달기�
   await openAs(page, OWNER, `/#/weiz/essay/${S.a}/${S.ta}`);
   const ta = page.getByRole("textbox", { name: "자소서 글" });
   await expect(ta).toHaveValue(TXT, { timeout: 15_000 });
-  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await page.getByRole("tab", { name: /문장 표시/ }).click();
   await ta.evaluate((el: HTMLTextAreaElement) => { const s = el.value.indexOf("가상 실험"); el.focus(); el.setSelectionRange(s, s + 5); el.dispatchEvent(new Event("mouseup", { bubbles: true })); });
   await page.getByRole("button", { name: "색·메모 달기" }).click();
   const add = dlg(page, "첨삭 달기"), memo = add.getByLabel(/^메모/);
@@ -108,19 +108,19 @@ test("첨삭 메모: 자소서 · 예상질문 답(고치기) — 새로 달기�
     stored: () => one(db`select memo as v from admission.interview_annotations where track_id = ${S.ta}`), v: ["가상 답 메모 하나", "가상 답 메모 둘", "가상 답 메모 둘에 이어 씀"] });
 });
 
-for (const [ws, k, lab, col] of [["weiz", "ta", "수학 담당 선생님", "math_teacher"], ["yonsei", "tb", "담당 선생님", "teacher_name"]] as const) {
+for (const [ws, k, lab, col] of [["weiz", "ta", "수학 선생님", "math_teacher"], ["yonsei", "tb", "담당 선생님", "teacher_name"]] as const) {
   test(`입시 정보 창(${ws === "weiz" ? "작업공간 A" : "작업공간 B"})`, async ({ page }) => {
     await openAs(page, OWNER, `/#/${ws}/apply?y=all`); // 처음 학년도 거르기에 가상 학생의 2028 이 빠질 수 있어 전체로
-    const box = dlg(page, "입시 정보");
-    await walk(page, { action: "admProfileSave", open: () => page.getByRole("button", { name: /입시 정보 고치기$/ }).click(), box, field: box.getByLabel(lab, { exact: true }), save: box.getByRole("button", { name: "저장" }),
+    const box = dlg(page, "지원학교 · 담당");
+    await walk(page, { action: "admProfileSave", open: () => page.getByRole("button", { name: /지원학교 · 담당 고치기$/ }).click(), box, field: box.getByLabel(lab, { exact: true }), save: box.getByRole("button", { name: "저장" }),
       stored: () => one(db`select ${db(col)} as v from admission.profiles where track_id = ${S[k]}`), v: ["가상 갑", "가상 을", "가상 을 병"] });
   });
 }
 
 test("합격 사례 글 · 원본 이름 · 입학요강 파일 이름 · 모의면접 날짜", async ({ page }) => {
   await openAs(page, OWNER, "/#/weiz/record/exemplars");
-  let box = dlg(page, "사례 고치기");
-  await walk(page, { action: "admExUpdate", open: () => page.getByLabel("저장된 합격 사례").locator("tbody tr").getByRole("button", { name: "고치기" }).click(), box, field: box.getByLabel("고칠 내용"), save: box.getByRole("button", { name: "저장" }),
+  let box = dlg(page, "문장 고치기");
+  await walk(page, { action: "admExUpdate", open: () => page.getByLabel("저장된 문장").locator("tbody tr").getByRole("button", { name: "고치기" }).click(), box, field: box.getByLabel("고칠 내용"), save: box.getByRole("button", { name: "저장" }),
     stored: () => one(db`select content as v from admission.exemplars where workspace_id = 'weiz'`), v: ["가상 사례 문장 하나", "가상 사례 문장 둘", "가상 사례 문장 둘에 이어 씀"] });
   box = dlg(page, "이름·학교 고치기");
   await walk(page, { action: "admExFileSave", open: () => page.getByLabel("보관된 원본 PDF").getByRole("button", { name: "이름·학교 고치기" }).click(), box, field: box.getByLabel("합격자 이름"), save: box.getByRole("button", { name: "저장" }),
@@ -129,7 +129,7 @@ test("합격 사례 글 · 원본 이름 · 입학요강 파일 이름 · 모의
   box = dlg(page, "파일 고치기");
   await walk(page, { action: "admMatSave", open: () => page.getByRole("button", { name: /^가상 .*고치기$/ }).click(), box, field: box.getByLabel("파일 이름"), save: box.getByRole("button", { name: "저장" }),
     stored: () => one(db`select file_name as v from admission.materials where workspace_id = 'weiz'`), v: ["가상 요강 하나.pdf", "가상 요강 둘.pdf", "가상 요강 둘 고침.pdf"] });
-  await page.goto("/#/weiz/interview/mock");
+  await page.goto("/#/weiz/interview/mock?kind=gifted");
   box = dlg(page, "날짜 고치기");
   await walk(page, { action: "admMockDaySave", open: () => page.locator('[data-act="mock-day-edit"]').click(), box, field: box.getByLabel("면접관", { exact: true }), save: box.getByRole("button", { name: "저장" }),
     stored: () => one(db`select array_to_string(interviewers, ', ') as v from admission.mock_interview_days where workspace_id = 'weiz'`), v: ["가상 면접관 갑", "가상 면접관 을", "가상 면접관 을, 가상 면접관 병"] });

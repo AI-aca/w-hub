@@ -178,7 +178,7 @@ Deno.test({ name: "잠금: 선생님 잠금이면 학생 저장·최종 제출 �
   const stu = (fn: (tx: J, c: J) => Promise<unknown>) => db(async (tx) => fn(tx, await L.essayCtx(tx, K.A, true)));
   const stuSave = (content: string) => stu((tx, c) => L.saveEssay(tx as never, c as never, { who: "학생", by: "", items: [{ school: SCH, label: Q1, content }], base: 999999999, force: false }));
   const over = await W(T.ed, "admEssayLock", { track_id: K.A, lock: true, note: "가상 잠금 메모".padEnd(400, "가") }); // 전에는 300자로 잘라 잠갔다(틀91)
-  eq([over.status, over.json.error], [400, "잠금 메모는 300자까지입니다(지금 400자). 줄여서 다시 저장해 주세요."], "넘친 메모는 자르지 않고 거절");
+  eq([over.status, over.json.error], [400, "학생에게 보일 메모는 300자까지입니다(지금 400자). 줄여서 다시 저장해 주세요."], "넘친 메모는 자르지 않고 거절");
   eq((await get()).profile.essay_teacher_lock, false, "거절되면 잠기지 않음");
   let r = ok200(await W(T.ed, "admEssayLock", { track_id: K.A, lock: true, note: "가상 잠금 메모".padEnd(300, "가") }));
   eq([r.changed, r.locked], [true, true]);
@@ -321,7 +321,7 @@ Deno.test({ name: "끝낸·보관 학생: 저장·잠금·반려·첨삭·AI·AI
     for (const a of [...WRITE, ...ADMIN]) {
       const r = await W(T.ad, a, b);
       eq([r.status, r.json.code], [409, "track_done"], `끝낸 학생 ${a}`);
-      ok(/입시 관리를 끝냈거나/.test(r.json.error) && !/숨/.test(r.json.error), "끝냄 말로");
+      ok(/입시를 끝냈거나/.test(r.json.error) && !/숨/.test(r.json.error), "끝냄 말로");
     }
     ok200(await W(T.vw, "admEssayGet", { track_id: K.A9 }));
     for (const f of [(tx: J, c: J) => L.saveEssay(tx as never, c as never, { who: "학생", by: "", items: [], base: 0, force: false }), (tx: J, c: J) => L.submitFinal(tx as never, c as never, "")]) {

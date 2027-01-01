@@ -5,15 +5,17 @@
 // 발송 기록(class.sends, kind report · letter): 학생 × 기간(k, 안내장은 0)마다 보낸 날 · 메모. 보낸 날을 넣으면 보낸 사람 = 넣은 계정. 칸 하나씩 저장.
 // 사람은 이름으로 돌려준다(이메일은 보내지 않음).
 import type { Tx } from "../../lib/db.ts";
-import { K_MAX } from "../../lib/report_periods.ts";
 import { log } from "../../lib/audit.ts";
 import { type AreaAccess, ROLE_RANK } from "../../lib/perm.ts";
 import type { Me } from "../../lib/auth.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { courseOf, termOf, ymdDate } from "../../lib/scope.ts";
+import { courseOf, termOf } from "../../lib/scope.ts";
 import { mustOwn, same, teacherScope } from "../../lib/class_change.ts";
-import { fail, numIn, str, strIn, uuidIn } from "../../lib/util.ts";
+import { fail, numIn, str, strIn } from "../../lib/util.ts";
 import { GUIDE_DEF, GUIDE_MAX, guideSlots, guideTexts } from "../../lib/send_guide.ts";
+import { splitOn } from "../../lib/class_sci.ts";
+import { membersOf } from "../../lib/class_on.ts";
+import { trackOf } from "../../lib/class_track.ts";
 
 /** 수업 계획서 칸: 화면 이름 · 저장 한도(권장 글자 수의 두 배 — 권장은 화면에서 보여 줌) */
 export const SYL_FIELDS = { goal: ["목표는", 140], content: ["내용은", 260], diff: ["정규 수업과 다른 점은", 260], summary: ["학부모 안내장에 나갈 한 줄은", 160] } as const;
@@ -28,10 +30,13 @@ async function subjectOf(tx: Tx, courseId: number, id: unknown): Promise<{ id: n
   return s as { id: number; name: string };
 }
 
-/** 발송 기록 목록(한 학기 · 한 종류) — 리포트 화면도 이것을 쓴다 */
-export async function sendsOf(tx: Tx, termId: number, kind: "report" | "letter") {
-  return await tx`select s.student_id::text as student_id, s.k, s.sent_on::text as sent_on, coalesce(u.name, '') as sent_by, s.note, s.guide, s.ver
-                  from class.sends s left join core.users u on u.email = s.sent_by where s.term_id = ${termId} and s.kind = ${kind} order by s.student_id, s.k`;
+/** 발송 기록 목록(한 학기 · 한 종류) — 리포트 화면도 이것을 쓴다. 수학 반과 과학 반을 따로 두는 과정(0060)은 줄마다 보낸 날의 과학 반(같거나 안 보냈으면 빈 값) */
+export async function sendsOf(tx: Tx, t: { id: number; course_id: number }, kind: "report" | "letter") {
+  const rows = await tx`select s.student_id::text as student_id, s.k, s.sent_on::text as sent_on, coalesce(u.name, '') as sent_by, s.note, s.guide, s.ver
+                  from class.sends s left join core.users u on u.email = s.sent_by where s.term_id = ${t.id} and s.kind = ${kind} order by s.student_id, s.k`;
+  if (!(await splitOn(tx, t.course_id))) return rows;
+  const tr = trackOf(await membersOf(tx, t.course_id));
+  return rows.map((r) => ({ ...r, sci_class_id: (r.sent_on ? tr.sciMark(r.student_id as string, r.sent_on as string).sci_class_id : null) ?? null }) as typeof r);
 }
 
 export default [
@@ -58,7 +63,7 @@ export default [
         subjects: subs.map((s) => ({ ...s, can: editor && (!sc || mineSub.has(s.id as number)) })),
         texts: Object.fromEntries(PARTS.map((p) => { const r = texts.find((x) => x.part === p); return [p, { body: r ? String(r.body) : "", ver: r ? Number(r.ver) : 0 }]; })),
         guide: await guideTexts(tx, t.course_id, t.id),
-        sends: await sendsOf(tx, t.id, "letter"),
+        sends: await sendsOf(tx, t, "letter"),
       };
     },
   }),
@@ -135,47 +140,6 @@ export default [
       else await tx`insert into class.guide_texts (course_id, term_id, body, updated_by) values (${cid}, ${tid}, ${val}, ${me.email})`;
       await log(tx, me.email, "안내 문구 틀 저장", { course_id: cid, term_id: tid, from: now, to: val }, ws, "class");
       return { ok: true, ver: Number(cur?.ver ?? 0) + 1, value: val };
-    },
-  }),
-
-  /** 발송 기록 칸 하나: { term_id, student_id, kind, k, field: sent_on | note | guide(안내 문구, 0050), value, from }. 보낸 날을 넣으면 보낸 사람 = 이 계정, 비우면 보낸 사람도 비움.
-   *  guide 는 null 이 자동 문구(틀을 채운 글), 글(빈 글도)이 손으로 고친 글: value null = 자동으로 되돌림, from null = 자동이던 줄 */
-  defineAction({
-    name: "sendSave", who: { area: "class", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
-      const t = await termOf(tx, ws, body.term_id);
-      const sid = uuidIn(body.student_id, "학생");
-      const kind = body.kind === "report" ? "report" : body.kind === "letter" ? "letter" : fail("리포트 · 안내장 가운데 고르세요.");
-      const k = kind === "letter" ? 0 : numIn(body.k, "리포트 번호", 0);
-      if (k < 0 || k > K_MAX) fail("리포트 번호가 올바르지 않습니다.");
-      const [e] = await tx`select 1 from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
-      if (!e) fail("이 과정의 학생이 아닙니다.");
-      const f = String(body.field ?? "");
-      if (f !== "sent_on" && f !== "note" && f !== "guide") fail("보낸 날 · 메모 · 안내 문구 칸만 고칠 수 있습니다.");
-      await tx`select pg_advisory_xact_lock(hashtext(${`class-send|${t.id}|${sid}|${kind}|${k}`}))`;
-      const [cur] = await tx`select sent_on::text as sent_on, note, guide, ver from class.sends where term_id = ${t.id} and student_id = ${sid} and kind = ${kind} and k = ${k}`;
-      if (f === "guide") {
-        const old = (cur?.guide ?? null) as string | null, next = body.value == null ? null : strIn(body.value, 1000, "안내 문구는", old);
-        if (old === next) return { ok: true, ver: Number(cur?.ver ?? 0), value: old };
-        if ("from" in body && old !== (body.from == null ? null : str(body.from, Infinity))) return { ok: true, conflict: true, value: old, ver: Number(cur?.ver ?? 0) };
-        const [x] = await tx`insert into class.sends ${tx({ term_id: t.id, student_id: sid, kind, k, guide: next, updated_by: me.email })}
-                             on conflict (term_id, student_id, kind, k) do update set guide = excluded.guide, ver = class.sends.ver + 1, updated_at = now(), updated_by = excluded.updated_by returning ver`;
-        await log(tx, me.email, next === null ? "안내 문구 자동으로 되돌림" : "안내 문구 고침", { term_id: t.id, k, field: f }, ws, "class");
-        return { ok: true, ver: Number(x.ver), value: next };
-      }
-      const now = cur ? String(cur[f] ?? "") : "";
-      const val = f === "note" ? strIn(body.value, 200, "메모는", now) : body.value ? ymdDate(body.value) : "";
-      if (same(now, val)) return { ok: true, ver: Number(cur?.ver ?? 0), value: now };
-      if ("from" in body && !same(now, str(body.from, Infinity))) return { ok: true, conflict: true, value: now, ver: Number(cur?.ver ?? 0) };
-      const v = f === "note" ? { note: val } : { sent_on: val || null, sent_by: val ? me.email : "" };
-      const [x] = cur
-        ? await tx`update class.sends set ${tx(v)}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
-                   where term_id = ${t.id} and student_id = ${sid} and kind = ${kind} and k = ${k} returning ver`
-        : await tx`insert into class.sends ${tx({ term_id: t.id, student_id: sid, kind, k, ...v, updated_by: me.email })} returning ver`;
-      await log(tx, me.email, kind === "report" ? "리포트 발송 기록" : "안내장 발송 기록", { term_id: t.id, k, field: f }, ws, "class");
-      const [nm] = await tx`select coalesce((select name from core.users where email = s.sent_by), '') as sent_by from class.sends s
-                            where term_id = ${t.id} and student_id = ${sid} and kind = ${kind} and k = ${k}`;
-      return { ok: true, ver: Number(x.ver), value: val, sent_by: nm?.sent_by ?? "" };
     },
   }),
 ];

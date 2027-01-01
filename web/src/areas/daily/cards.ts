@@ -1,20 +1,26 @@
 // 일일보고 › 카드: 학생수(보고 표 세 덩어리 — 일별·주별·월별이 같이 씀) · 등록 대기(가등록) · 삭제한 줄 · 엑셀에서 붙여넣기 창 · 사용법 · 이미지로 저장.
 // 보고 표는 공용 모양 하나(app.css table.t.rep — 머리·칸 모두 가운데 정렬, 화면_기준 4-3)를 쓴다. 숫자는 서버가 준 그대로(화면에서 셈하지 않음).
-import { html, nothing, type TemplateResult } from "lit-html";
+import { html, nothing, render, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import { api } from "../../shared/core/api";
+import { pasteRows } from "../../shared/core/paste_grid";
 import { href, withQ } from "../../shared/core/route";
+import { brandSettled } from "../../shared/core/brand";
 import { krFontCss } from "../../shared/core/font_kr";
 import APP_CSS from "../../shared/styles/app.css?inline";
+import FRAME_CSS from "../../shared/styles/frame.css?inline";
+import PAPER_CSS from "../../shared/styles/paper.css?inline";
 import DAILY_CSS from "./daily.css?inline";
 import { downloadUrl, imageName, pngOf } from "../../shared/ui/image_save";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
 import { grow } from "../../shared/ui/textbox";
-import { dt, errMsg, mdw, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, dt, errMsg, mdw, nw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { refused } from "../../shared/ui/save_state";
 import { type App, can, wsName } from "../../shell/app";
 import { chainWhy, mko, sideOf, unlockMsg } from "./period";
-import { closePre, convertPre, onceBusy, restoreEntry, restoreExpense } from "./save";
+import { closePre, convertPre, reopenPre } from "./pre";
+import { onceBusy, restoreEntry, restoreExpense } from "./save";
 import { sendKeys } from "../../shared/core/resend";
 import { type Counts, COURSE_KO, D, type DayResp, type EntryOut, loadDay, NAV, type Report, type Type, TYPE_KO } from "./state";
 
@@ -116,7 +122,18 @@ export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
         <thead><tr><th>학생</th>${pe ? html`<th>등록으로 바꾸기</th><th>오지 않음</th>` : nothing}<th>가등록한 날</th><th>유형</th><th>학교</th><th>학년</th><th>학급</th></tr></thead>
         <tbody>${rows.map(line)}</tbody></table></div>` : html`<div class="note">등록 대기 중인 가등록 학생이 없습니다.</div>`}
       ${d.pending.more ? html`<div class="note" style="margin-top:8px">먼저 가등록한 500명까지 보입니다.</div>` : nothing}
+      ${pe ? closedPre(app, d.pending.closed ?? []) : nothing}
     </div></div>`;
+}
+/** 오지 않음으로 둔 학생(접혀 있음) — 새로 고친 뒤에도 여기서 되돌린다 */
+function closedPre(app: App, rows: EntryOut[]): TemplateResult | typeof nothing {
+  if (!rows.length) return nothing;
+  return html`<div data-testid="daily-pre-closed" style="margin-top:8px"><span class="note">오지 않음으로 둔 학생 ${rows.length}명</span>
+      <button class="btn sm" aria-expanded=${D.showClosed ? "true" : "false"} @click=${() => { D.showClosed = !D.showClosed; app.redraw(); }}>${D.showClosed ? "접기" : "펼치기"}</button>
+    ${D.showClosed ? html`<div class="tbox" style="margin-top:8px"><table class="t daily-pend" aria-label="오지 않음으로 둔 학생">
+      <thead><tr><th>학생</th><th>되돌리기</th><th>가등록한 날</th><th>유형</th><th>학교</th><th>학년</th><th>학급</th></tr></thead>
+      <tbody>${rows.map((p) => html`<tr><td>${p.student_name}</td><td class="act"><button class="btn sm" ?disabled=${onceBusy()} aria-label=${`${p.student_name} 되돌리기`} @click=${() => void reopenPre(app, p)}>되돌리기</button></td>
+        <td>${nw(mdw(p.day))}</td><td>${p.course ? COURSE_KO[p.course] : ""}</td><td>${p.school_name}</td><td>${p.grade ? `${p.grade}학년` : ""}</td><td>${p.class_name}</td></tr>`)}</tbody></table></div>` : nothing}</div>`;
 }
 
 /** 삭제한 줄(이 날) — 되살리기 */
@@ -139,31 +156,40 @@ export function deletedCard(app: App, d: DayResp, ed: boolean): TemplateResult |
 const TYPE_IN: Record<string, string> = { 신규: "new", 재등록: "re", 퇴원: "quit", 휴원: "pause", 진단: "diag", 가등록: "pre", "가등록(등록예약)": "pre" };
 const COURSE_IN: Record<string, string> = { 정규: "regular", 특강: "special", 별도: "separate" };
 /** 붙여 넣은 글(엑셀·시트에서 복사: 칸은 탭, 줄은 줄바꿈) → 서버에 보낼 줄. 칸 차례 = 표와 같음(구분·유형·학생·학교·학년·학급·금액·기록) */
-export function parsePaste(text: string): Record<string, unknown>[] {
-  return text.replace(/\r/g, "").split("\n").filter((l) => l.trim() !== "").map((l) => {
-    const c = l.split("\t").map((s) => s.trim());
+export const parsePaste = (text: string): Record<string, unknown>[] => pasteLines(text).map((l) => l.v);
+/** at = 붙여 넣은 표에서의 줄 번호(빈 줄도 셈 — 엑셀에서 찾기 쉽게) · more = 여덟 칸 뒤에 더 있는 글(넣을 자리가 없음). 읽기는 공용 paste_grid(칸 안 줄바꿈은 빈칸으로) */
+function pasteLines(text: string): { at: number; v: Record<string, unknown>; more: string }[] {
+  return pasteRows(text).map((l, i) => ({ at: i + 1, c: l.map((s) => s.trim()) })).filter((l) => l.c.some(Boolean)).map(({ at, c }) => {
     const g = (c[4] ?? "").replace(/학년$/, "");
-    return {
+    return { at, more: c.slice(8).filter(Boolean).join(" · "), v: {
       type: TYPE_IN[c[0] ?? ""] ?? c[0] ?? "", course: c[1] ? COURSE_IN[c[1]] ?? c[1] : null, student_name: c[2] ?? "", school_name: c[3] ?? "",
       grade: g === "" ? null : g, class_name: c[5] ?? "", amount: c[6] ? c[6] : null, memo: c[7] ?? "",
-    };
+    } };
   });
 }
 /** 여러 줄 붙여넣기: 전부 아니면 없음 — 한 줄이라도 틀리면 아무것도 넣지 않고 몇 번째 줄 어느 칸이 왜 틀렸는지 보인다 */
 export function pasteDialog(app: App, first = ""): void {
   // 보낸 화면 열쇠: 이 창에서 같은 글을 다시 넣으면(응답을 못 받아 다시 누름) 같은 열쇠라 서버가 두 번 넣지 않는다(항목 128).
   //   글마다 열쇠를 기억한다 — 글을 고쳤다가 처음 글로 되돌려 넣어도 처음 열쇠로 간다(검수 지적 5)
-  const st = { text: first, busy: false, errors: [] as { row: number; field_ko: string; error: string }[], keys: sendKeys() };
+  const st = { text: first, busy: false, errors: [] as { row: number; field_ko: string; error: string }[], keys: sendKeys(),
+    /** 답을 못 받은(들어갔는지 모르는) 앞 글과 줄 수. 글을 고쳐 다시 넣으면 새 열쇠라 앞 줄이 들어가 있을 때 같은 학생이 두 번 들어간다 → 그날 줄을 다시 받아 놓고 묻는다 */ unsure: null as null | { text: string; n: number } };
   const go = async (close: () => void, redraw: () => void) => {
-    const rows = parsePaste(st.text);
+    const lines = pasteLines(st.text), rows = lines.map((l) => l.v);
     if (!rows.length) { toast("붙여 넣은 줄이 없습니다.", "bad"); return; }
+    const over = lines.filter((l) => l.more); // 넣을 자리가 없는 글을 말없이 버리지 않는다
+    if (over.length) { st.errors = over.map((l) => ({ row: l.at, field_ko: "", error: `칸이 여덟 개보다 많아 ‘${l.more}’ 글을 넣을 자리가 없습니다. 칸 차례를 맞추거나 그 칸을 비우세요.` })); redraw(); return; }
+    if (st.unsure && st.unsure.text !== st.text) {
+      const was = st.unsure.n;
+      void loadDay(app);
+      if (!(await ask("앞서 보낸 줄", `앞서 보낸 ${was}줄이 들어갔는지 답을 받지 못했습니다. 이미 들어갔다면 지금 넣는 줄과 겹쳐 두 번 들어갑니다. [취소]를 누르고 창을 닫아 그날 줄을 먼저 확인하세요. 그래도 넣을까요?`, "그래도 넣기"))) return;
+    }
     st.busy = true; st.errors = []; redraw();
     try {
       const ck = st.keys.of(st.text);
       const r = await api<{ added: number; errors: typeof st.errors; again?: boolean }>("dailyEntryPaste", { day: D.day, rows, client_key: ck });
-      if (r.errors.length) { st.errors = r.errors; st.busy = false; redraw(); return; }
+      if (r.errors.length) { st.errors = r.errors.map((x) => ({ ...x, row: lines[x.row - 1]?.at ?? x.row })); st.busy = false; redraw(); return; }
       toast(r.again ? `이 ${r.added}줄은 앞서 이미 넣었습니다(다시 넣지 않았습니다).` : `${r.added}줄을 넣었습니다.`, "ok"); close(); void loadDay(app);
-    } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
+    } catch (e) { if (!refused(e)) st.unsure = { text: st.text, n: rows.length }; toast(errMsg(e), "bad"); st.busy = false; redraw(); }
   };
   const chain = chainWhy(D.data?.later_closed, can(app, "daily", "admin"));
   /** 뒤에 마감한 달이 있는 날: 신규·재등록·퇴원·휴원 줄이 들어 있으면 넣기를 끄고 까닭(서버 chainOpen) */
@@ -178,44 +204,56 @@ export function pasteDialog(app: App, first = ""): void {
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${st.busy || !st.text.trim() || chainBad()} @click=${() => void go(close, redraw)}>넣기</button></div>`, { leave: savingLeave(() => st.busy), lock: () => st.busy });
 }
 
-/** 화면 한 부분을 PNG 로 저장(공용 이미지 저장 부품, 흰 배경). 일별 = 학생수 카드, 주별·월별 = 보고 카드 묶음.
- *  그림만 받아 보는 사람도 무슨 보고인지·언제 것인지 알게 맨 위에 제목 줄(head)을 붙인 사본을 화면 밖에 그려 저장한다.
- *  모양은 app.css + daily.css(세 표 나란히 — app.css 만 넣으면 표가 세로로 쌓여 그림 아래가 잘렸다) · 화면에서 누르는 안내(.noprint)는 뺀다(출력물 둘러보기 12-17) */
-export async function saveImage(id: string, base: string, headText: string): Promise<void> {
-  const el = document.getElementById(id);
-  if (!el) return;
-  const box = document.createElement("div");
-  box.className = "daily daily-img";
-  box.style.width = `${el.offsetWidth}px`;
-  const h = document.createElement("div");
-  h.className = "daily-img-h";
-  h.textContent = headText;
-  const c = el.cloneNode(true) as HTMLElement;
-  c.removeAttribute("id");
-  c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
-  box.append(h, c);
-  const hold = document.createElement("div"); // 화면 밖 자리(그림에는 box 만 들어간다)
-  hold.className = "daily-img-hold";
-  hold.append(box);
-  document.body.append(hold);
-  try {
-    const css = APP_CSS + DAILY_CSS + (await krFontCss());
-    downloadUrl(await pngOf(box, css, "light"), imageName(base, "light"));
-  } catch (e) { toast(errMsg(e), "bad"); } finally { hold.remove(); }
+/** 보고 하나의 종이: id = 화면 카드(묶음이면 안의 카드 모두, 이어지는 종이 한 장), base = 그림 파일 이름 */
+export interface DailyPaper { title: string; info: string; id: string; base: string }
+/** 베낀 카드의 표에서 화면 폭 맞춤(shell/table_fit.ts 가 칸에 바로 쓴 여백 · 이름표)을 뺀다. 보기 창 · 인쇄에서는 표 맞춤이 지우지만,
+ *  [PDF로 저장]은 화면과 떨어진 곳에 그려 아무도 지우지 않아 표가 종이 폭을 넘고 서로 겹쳤다 */
+function unfit(card: Element): void {
+  for (const x of card.querySelectorAll<HTMLElement>(".tbox")) { x.classList.remove("fit-roll"); delete x.dataset.fitW; }
+  for (const t of card.querySelectorAll("table")) {
+    t.classList.remove("fit-wrap", "fit-tight", "fit-lnk", "fit-any");
+    for (const r of t.rows) for (const c of r.cells) { c.style.paddingLeft = ""; c.style.paddingRight = ""; }
+  }
 }
-export const saveCountImage = (): Promise<void> => saveImage("daily-count", `일별 보고_${D.day}`, `일별 보고 · ${D.day} · 학생수`);
-
-/** 보고 카드를 공용 보기 창(종이 · 인쇄)으로 — 그림 저장(saveImage)은 그대로 두고 나란히(총괄 결정). 종이 안은 화면 카드를 그대로 옮겨 담는다(값·칸이 화면과 같음).
- *  id = 화면 카드(묶음이면 안의 카드 모두, 이어지는 종이 한 장), base = 그림 파일 이름 */
-export function openDailyPaper(app: App, o: { title: string; info: string; id: string; base: string }): void {
+/** 보고 카드를 담은 공용 종이. [보기·인쇄]와 [이미지로 저장]이 같은 것을 쓴다(원장님 12-29 "다 따로 노네요" — 전에는 그림만 화면 카드에 제목 줄을 붙여 따로 그렸다).
+ *  종이 안은 화면 카드를 그대로 옮겨 담는다(값·칸이 화면과 같음) */
+function dailySheet(app: App, o: DailyPaper): (() => TemplateResult) | null {
   const src = document.getElementById(o.id);
-  if (!src) return;
+  if (!src) return null;
   const kids = src.classList.contains("card") ? [src] : [...src.children]; // 카드 하나(일별 학생수)면 그 카드, 묶음(주별·월별)이면 그 안 카드들
   const meta = { ws: app.ws, org: wsName(app), title: o.title, info: o.info };
   // 옮겨 담을 때 id 는 뺀다(화면에 같은 id 가 둘이 되지 않게). 단추·링크(요일로 가기 등)는 종이에서 눌러도 아무 일이 없으므로
   // 묶음 전체를 inert(누를 수도 초점이 갈 수도 없음)로 두고 모양은 글자로(daily.css .daily-paper)
-  const fill = (el: Element | undefined) => { if (!el) return; el.replaceChildren(...kids.map((k) => { const c = k.cloneNode(true) as Element; c.removeAttribute("id"); c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id")); return c; })); };
+  const fill = (el: Element | undefined) => { if (!el) return; el.replaceChildren(...kids.map((k) => { const c = k.cloneNode(true) as Element; c.removeAttribute("id"); c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id")); unfit(c); return c; })); };
   // 이어지는 종이 한 장(.paper.flow): 주별·월별은 카드 수·날짜 줄 수가 달라 쪽 높이를 정해 두면 잘린다. 인쇄는 카드 단위로 쪽이 넘어간다(paper.css)
-  const pages = () => paperSheet(meta, html`<div class="daily daily-paper" inert ${ref((el) => fill(el))}></div>`, { page: 1, pages: 1, cls: "daily-sheet flow" });
-  openPaperOne({ title: o.title, label: o.info, pages, more: () => html`<button class="btn" @click=${() => void saveImage(o.id, o.base, `${o.title} · ${o.info}`)}>이미지로 저장</button>` });
+  return () => paperSheet(meta, html`<div class="daily daily-paper" inert ${ref((el) => fill(el))}></div>`, { page: 1, pages: 1, cls: "daily-sheet flow" });
+}
+/** 이미지로 저장: 그 종이를 화면 밖에 그려 PNG 하나로(공용 이미지 저장 부품) */
+export async function saveDailyImage(app: App, o: DailyPaper): Promise<void> {
+  const sheet = dailySheet(app, o);
+  if (!sheet) return;
+  const hold = document.createElement("div"); // 화면 밖 자리(그림에는 종이만 들어간다)
+  hold.className = "daily-img-hold";
+  try {
+    await brandSettled(); // 로고를 다 받은 뒤 — 보기 창과 같은 머리
+    const css = APP_CSS + FRAME_CSS + PAPER_CSS + DAILY_CSS + (await krFontCss());
+    document.body.append(hold);
+    render(sheet(), hold);
+    await Promise.all([...hold.querySelectorAll("img")].map((i) => i.decode().catch(() => undefined)));
+    const p = hold.querySelector<HTMLElement>(".paper")!;
+    p.classList.add("shot"); // 화면에서 종이를 띄워 보이는 테두리만 뺌(인쇄와 같게)
+    downloadUrl(await pngOf(p, css), imageName(o.base));
+  } catch (e) { toast(errMsg(e), "bad"); } finally { render(nothing, hold); hold.remove(); }
+}
+/** 공용 보기 창(종이 · 인쇄) */
+export function openDailyPaper(app: App, o: DailyPaper): void {
+  const pages = dailySheet(app, o);
+  void krFontCss().catch(() => undefined); // 저장 그림과 같은 글꼴을 화면에도(다 받으면 종이가 그 글꼴로 바뀜, 못 받으면 컴퓨터 글꼴)
+  if (pages) openPaperOne({ title: o.title, label: o.info, pages, css: krFontCss, more: () => html`<button class="btn" @click=${() => void saveDailyImage(app, o)}>이미지로 저장</button>` });
+}
+/** 머리의 [보기·인쇄] · [이미지로 저장](일별 · 주별 · 월별이 같은 부품, 차례는 문항 리포트와 같음 — 총괄 12-31). what = 종이에 담기는 것 · pri = 주 단추로(그 화면에 다른 주 단추가 있으면 false) */
+export function dailyPaperBtns(app: App, o: DailyPaper | null, what: string, pri = true): TemplateResult {
+  const two = html`<button class=${pri ? "btn pri" : "btn"} ?disabled=${!o} title=${`${what} 종이 모양으로 보고 인쇄하거나 PDF로 저장`} @click=${() => o && openDailyPaper(app, o)}>보기·인쇄</button>
+      <button class="btn" ?disabled=${!o} @click=${() => o && void saveDailyImage(app, o)}>이미지로 저장</button>`;
+  return pri ? html`<span class="pbtns">${two}</span>` : two; // 주 단추일 때만 한 묶음(보조 단추 줄 안에서는 그 줄의 단추로 하나씩)
 }

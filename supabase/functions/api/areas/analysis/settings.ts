@@ -6,7 +6,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 import { naesinCenter, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { CODE_KINDS, type CodeKind, PAPER_LIMIT, type Question, statsOf } from "../../lib/paper_calc.ts";
-import { baseIn, lockKey, moved, type PaperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
+import { askMemo, baseIn, keepMemo, lockKey, moved, type PaperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import { writePaper } from "./papers.ts";
 import { josa } from "../../lib/josa.ts";
@@ -57,7 +57,7 @@ export default [
     //   목록은 작업공간 모든 센터 공통(Q-14)이라 원장·작업공간 전체 관리(센터 제한 없음)만 바꾼다(검수 L-3).
     name: "anaCodesSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      if (access!.center_ids) fail("선택 목록은 모든 센터가 같이 쓰므로 원장님이나 모든 센터를 맡은 관리 권한만 바꿀 수 있습니다.", 403, "forbidden");
+      if (access!.center_ids) fail("선택 목록은 전체 센터가 같이 쓰므로 원장님이나 전체 센터를 맡은 관리 권한만 바꿀 수 있습니다.", 403, "forbidden");
       const kind = kindIn(b.kind), level = levelIn(b.level), subject = str(b.subject, 20);
       if (!subject) fail("과목을 고르세요.");
       if (!Array.isArray(b.names)) fail("목록이 올바르지 않습니다.");
@@ -138,6 +138,7 @@ export default [
       if (missing.length) fail(`학교 명부에 없는 학교가 있어 가져오지 않았습니다: ${missing.join(", ")}. 원장님이 관리 › 센터·학교에서 학교를 먼저 추가한 뒤 다시 가져오세요.`);
       await tx`select pg_advisory_xact_lock(hashtext(${`paper-codes|${ws}`}))`;
       let exams = 0, questions = 0;
+      const lost: string[] = []; // 없어질 메모(시험 이름 + 번호) — 끝까지 본 뒤 한 번에 묻는다(물으면 이 묶음은 하나도 저장되지 않음)
       const blocked: { at: number; by: string; saved_at: string | null }[] = [];
       for (const [i, raw] of groups.entries()) {
         const name = names[i], s = known.get(name)!;
@@ -149,7 +150,8 @@ export default [
         const base = baseIn(raw.base), baseId = baseIn(raw.base_id);
         await lockKey(tx, k);
         const p = await paperOf(tx, ws, k, true);
-        const qs = raw.questions == null ? (p ? await questionsOf(tx, p.id) : []) : questionsIn(raw.questions, k.year, k.grade);
+        const had = p ? await questionsOf(tx, p.id) : [];
+        const m = raw.questions == null ? null : keepMemo(had, questionsIn(raw.questions, k.year, k.grade)), qs = m?.questions ?? had;
         const c = {
           author: raw.author == null ? p?.author ?? "" : textIn(raw.author, PAPER_LIMIT.author, "작성자"),
           comment: raw.comment == null ? p?.comment ?? "" : textIn(raw.comment, PAPER_LIMIT.comment, "총평"),
@@ -158,9 +160,10 @@ export default [
         const diff = moved(p, base, baseId);
         if (!p && diff) { blocked.push({ at: i, by: "", saved_at: null }); continue; } // 그사이 다른 분이 지운 시험
         if (p) {
-          const old = { author: p.author, comment: p.comment, memo: p.memo, questions: await questionsOf(tx, p.id), saved_at: p.updated_at, saved_by: p.by_name };
+          const old = { author: p.author, comment: p.comment, memo: p.memo, questions: had, saved_at: p.updated_at, saved_by: p.by_name };
           if (old.author === c.author && old.comment === c.comment && sameQs(old.questions, qs)) { exams++; questions += qs.length; continue; }
           if (diff) { blocked.push({ at: i, by: p.by_name, saved_at: p.updated_at }); continue; }
+          lost.push(...(m?.lost ?? []).map((x) => `${name} ${grade}학년 ${k.semester}학기 ${k.period} ${x}`));
           await putBackup(tx, ws, k, old, me.email);
         }
         await writePaper(tx, ws, k, p, c, me.email, "import");
@@ -177,6 +180,7 @@ export default [
         }
         exams++; questions += qs.length;
       }
+      askMemo(lost, b.memo_ok);
       await log(tx, me.email, "문항 분석 일괄 가져오기", { center_id: cid, subject: subj.name, exams, questions, ...(blocked.length ? { blocked: blocked.length } : {}) }, ws, AREA);
       return { ok: true, exams, questions, ...(groups.some((x) => x.base != null) ? { blocked } : {}) };
     },

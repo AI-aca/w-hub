@@ -111,7 +111,7 @@ test("[바뀐 내역] 세 화면(평가 · 학생 리포트 · 설정): 창 닫�
   const h = await open(page);
   const drawer = page.locator("dialog.drawer");
   let n = 0;
-  for (const [name, hash] of [["평가", `dash/${S.cls}`], ["학생 리포트", `report/${S.cls}/1`], ["설정", "rules"]] as const) {
+  for (const [name, hash] of [["평가 기록 대시보드", `dash/${S.cls}`], ["학생 리포트", `report/${S.cls}/1`], ["설정", "rules"]] as const) {
     await page.goto(`/#/weiz/class/${S.term}/${hash}`);
     await idle(page);
     await listen(page);

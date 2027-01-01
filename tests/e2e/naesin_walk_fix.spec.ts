@@ -7,12 +7,13 @@ import { execFileSync } from "node:child_process";
 import { expect as baseExpect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial", timeout: 90_000 });
 test.beforeAll(resetDb);
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const S: J = {};
 const call = (rq: APIRequestContext, ws: string, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, ws);
 const SCH = "가상갈래중", HIGH = "가상갈래고";
@@ -53,7 +54,7 @@ test("① 성적 입력(전체 학년) → 문항 입력: 학년 칸은 '학년�
   await expect(page.getByText("조건 줄에서 학교·학년·시험을 고르세요.")).toBeVisible();
   await expect.poll(() => shown(page, "학년"), { message: "아직 안 고른 학년이 고른 것처럼 보이지 않음" }).toBe("학년을 고르세요");
   await page.getByLabel("학년", { exact: true }).selectOption({ label: "2학년" });
-  await expect(cellOf(page, 1, "문항 내용")).toHaveValue("가상 2학년");
+  await expect(cellOf(page, 1, "세부 내용")).toHaveValue("가상 2학년");
   await expect(page.getByLabel("학년", { exact: true }).locator("option")).toHaveCount(3);
 });
 
@@ -74,14 +75,14 @@ test("② 출제 통계(전체 학년) → 기출 시험 목록: 고른 학교�
 for (const [level, key, last] of [["중", "sb", ["난이도", "중"]], ["고", "sh", ["변형 유무", "유"]]] as [string, string, [string, string]][]) {
   test(`③ 작업공간 B 영어(${level}): [+ 1문항] 새 줄이 앞 줄의 출처 · ${last[0]}까지 복사 · 내용을 넣으면 그대로 저장됨`, async ({ page }) => {
     await openAs(page, "owner@test.kr", `/#/yonsei/naesin/qinput?c=${S.b}&y=${year}&s=${encodeURIComponent("영어")}&l=${encodeURIComponent(level)}&sc=${S[key]}&g=2&e=${encodeURIComponent("1-중간")}`);
-    await expect(cellOf(page, 1, "문항 내용")).toHaveValue("가상 영어");
+    await expect(cellOf(page, 1, "세부 내용")).toHaveValue("가상 영어");
     await page.getByRole("button", { name: "+ 1문항" }).click();
     const want: [string, string][] = [["번호", "2"], ["형태", "객관식"], ["출처", "모의고사"], ["유형", "어법"], last];
     for (const [name, v] of want) await expect(cellOf(page, 2, name), `새 줄 ${name}`).toHaveValue(v);
-    await cellOf(page, 2, "문항 내용").fill("가상 둘째");
-    await cellOf(page, 2, "문항 내용").blur();
+    await cellOf(page, 2, "세부 내용").fill("가상 둘째");
+    await cellOf(page, 2, "세부 내용").blur();
     await expect(page.locator(".head .chip").filter({ hasText: "문항" })).toHaveText("2문항");
     await page.reload();
-    for (const [name, v] of [...want, ["문항 내용", "가상 둘째"] as [string, string]]) await expect(cellOf(page, 2, name), `새로 고친 뒤 ${name}`).toHaveValue(v);
+    for (const [name, v] of [...want, ["세부 내용", "가상 둘째"] as [string, string]]) await expect(cellOf(page, 2, name), `새로 고친 뒤 ${name}`).toHaveValue(v);
   });
 }

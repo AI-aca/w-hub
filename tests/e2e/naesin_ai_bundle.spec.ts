@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -19,7 +20,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
   return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
@@ -104,7 +105,7 @@ test("준비: 영역·과목·가상 학교·선택 목록·AI 키·지시문(�
 /** 시작 창: 한글 변환만 → 파일 고르기 → 다음 → 올리기. 시작 요청 본문을 돌려줌 */
 async function startHwpx(page: Page, files: { name: string; mimeType: string; buffer: Buffer }[], shotName = ""): Promise<J> {
   await page.goto(qinput());
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   await dlg.getByRole("radio", { name: "한글 변환만(글자 읽기까지)" }).check();
   await dlg.getByLabel("시험지 그림 파일").setInputFiles(files);

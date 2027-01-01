@@ -132,7 +132,7 @@ Deno.test({ name: "만들기: 먼저 할 것(자소서 최종제출·생기부 �
   let r = await W(T.ad, "admIqAi", { track_id: K.A9, kind: "ps", req: "p0" });
   eq([r.status, r.json.code], [409, "not_ready"], "자소서가 최종제출이 아님");
   ok(/자소서가 최종 제출 전입니다/.test(r.json.error), r.json.error);
-  eq((await W(T.ad, "admIqAi", { track_id: K.B, kind: "record", req: "p0b" })).json.code, "not_ready", "글자로 바꾼 생기부 없음");
+  eq((await W(T.ad, "admIqAi", { track_id: K.B, kind: "record", req: "p0b" })).json.code, "not_ready", "읽어 둔 생기부 없음");
   r = await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "p1" });
   eq([r.status, r.json.code], [409, "ai_off"]);
   await sql`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`;
@@ -159,7 +159,7 @@ Deno.test({ name: "만들기: 먼저 할 것(자소서 최종제출·생기부 �
   r = await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "p4" });
   eq([r.status, r.json.code, AI.calls.length], [409, "exists", 1], "이미 있으면 확인 없이 다시 안 부름");
   ok(/되돌릴 수 없습니다/.test(r.json.error));
-  // 생기부 기반: 글자로 바꾼 생기부를 씀
+  // 생기부 기반: 읽어 둔 생기부를 씀
   const jr = await waitJob(ok200(await W(T.ad, "admIqAi", { track_id: K.A, kind: "record", req: "p5" })).job_id);
   eq(jr.status, "done");
   ok(AI.calls[1].text.includes("가상 지시문 iq_record") && AI.calls[1].text.includes(REC));
@@ -390,7 +390,17 @@ Deno.test({ name: "초기화: 관리만 · 학생 답이 있으면 원장만(관
   ok(/학생 답이 1개 있어/.test(rb.json.error) && /원장만/.test(rb.json.error), "까닭에 답 수와 원장만");
   eq((await sql`select count(*)::int as n from admission.interviews where track_id = ${K.A} and kind = 'ps'`)[0].n, 1, "막히면 그대로");
   eq((await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n, h0, "막히면 지난 묶음 줄도 없음");
-  eq(ok200(await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps" })).deleted, { questions: 2, answers: 1 });
+  // 확인 창이 말한 답 수(answers)보다 지금 답이 많으면 원장도 지우지 않고 새 수를 알림(전수조사 169) · 빈칸 답은 세지 않음
+  await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${K.A}, 'ps', ${T2}, ' ') on conflict (track_id, kind, basis, question_title) do update set answer = ' '`;
+  const kept = async () => (await sql`select (select count(*) from admission.interviews where track_id = ${K.A} and kind = 'ps')::int as q, (select count(*) from admission.interview_answers where track_id = ${K.A} and kind = 'ps')::int as a`)[0];
+  const k0 = await kept(), grew = await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", answers: 0 });
+  eq([grew.status, grew.json.code], [409, "answers_grew"], "원장: 0개라고 물었는데 1개면 지우지 않음");
+  ok(/0개에서 1개가 되었습니다/.test(grew.json.error), `새 수가 글에: ${grew.json.error}`);
+  eq(await kept(), k0, "질문 · 답 그대로");
+  eq((await sql`select count(*)::int as n from admission.interview_history where track_id = ${K.A} and kind = 'ps'`)[0].n, h0, "막히면 지난 묶음 줄도 없음");
+  eq((await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", answers: "가상" })).status, 400);
+  eq((await W(T.ad, "admIqReset", { track_id: K.A, kind: "ps", answers: 0 })).json.code, "has_answers", "관리는 전처럼 원장만");
+  eq(ok200(await W(T.owner, "admIqReset", { track_id: K.A, kind: "ps", answers: 1 })).deleted, { questions: 2, answers: 1 }, "빈칸 답은 세지 않음");
   // 지우기 전 질문 묶음은 지난 묶음 표에 남음(0043 — 답 지우기는 그대로, 총괄 msg_d224a6557dcf)
   const [h] = await sql`select questions_json as q, created_at, answered, why, replaced_by from admission.interview_history where track_id = ${K.A} and kind = 'ps' order by id desc limit 1`;
   eq([h.q, +h.created_at, h.answered, h.why, h.replaced_by], [before.q, +before.created_at, 1, "reset", "owner@test.kr"], "초기화 전 묶음이 그대로 남음");
@@ -406,7 +416,7 @@ Deno.test({ name: "끝낸·보관 학생: 만들기·초기화·학생 답 저�
     for (const a of ["admIqAi", "admIqReset"]) {
       const r = await W(T.ad, a, { track_id: K.A, kind: "record", req: "d1", redo: true });
       eq([r.status, r.json.code], [409, "track_done"], a);
-      ok(/입시 관리를 끝냈거나/.test(r.json.error) && !/숨/.test(r.json.error));
+      ok(/입시를 끝냈거나/.test(r.json.error) && !/숨/.test(r.json.error));
     }
     ok200(await W(T.vw, "admIqGet", { track_id: K.A }));
     let err: J = {};
@@ -415,18 +425,35 @@ Deno.test({ name: "끝낸·보관 학생: 만들기·초기화·학생 답 저�
   } finally { await sql`update people.student_tracks set status = 'active' where id = ${K.A}`; }
 }});
 
-Deno.test({ name: "채점 근거(P-3): 옛 과학고 결과를 원본 화면처럼 · 관리 = 점수·설명·소계 · 그 밖 = 점수 · 배점을 뺀 카드, 결과표가 있는 진단은 거절 · 보고서 다듬기 · 없으면 빈 화면", ...opts, fn: async () => {
+Deno.test({ name: "채점 근거: 점수도 근거도 빈 옮겨 온 기록은 카드도 영역 점수 줄도 없이 저장된 글만 · 근거나 점수가 하나라도 있으면 전과 같이 30개", ...opts, fn: async () => {
+  const rep = "가상 옛 총평입니다.\n\n**학업역량 (210점 만점)**: 12 점";
+  const add = async (engine: string, total: number | null, ex: J) => (await sql`insert into admission.diagnoses (student_id, engine, stage, total, extracted_json, scores_json, report_md)
+    values (${S.A}, ${engine}, 'ALL', ${total}, ${sql.json(ex)}, '{}', ${rep}) returning id::int as id`)[0].id as number;
+  const ids: number[] = [], see = async (t: string, id: number) => ok200(await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: id })).basis;
+  try {
+    for (const engine of ["sci", "record"]) {
+      const none = await add(engine, null, {}); ids.push(none);
+      for (const t of [T.ad, T.vw]) { const b = await see(t, none); eq([b.none, b.total, b.cards, b.missing, b.recomputed, b.report.trim()], [true, null, [], [], false, "가상 옛 총평입니다."], engine); }
+      for (const [total, ex] of [[0, {}], [null, { schoolViolence: "해당 사항 없음" }]] as [number | null, J][]) {
+        const id = await add(engine, total, ex); ids.push(id);
+        const b = await see(T.ad, id); eq([b.none, b.cards.length], [undefined, 30], `${engine} 점수 ${total} · 근거 ${JSON.stringify(ex)}`);
+      }
+    }
+  } finally { await sql`delete from admission.diagnoses where id = any(${ids}::int[])`; }
+}});
+
+Deno.test({ name: "채점 근거(P-3): 옛 과학고 결과를 원본 화면처럼 · 관리 = 점수·설명·소계 · 그 밖 = 점수 · 배점을 뺀 카드(새 진단도 같음) · 보고서 다듬기 · 없으면 빈 화면", ...opts, fn: async () => {
   const a = ok200(await W(T.ad, "admSciBasis", { student_id: S.A }));
   const [rec] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, extracted_json, scores_json) values (${S.A}, 'record', 'ALL', 222, '{}', '{}') returning id::int as id`;
   try {
     for (const t of [T.vw, T.ed, T.sed]) {
-      const v = ok200(await W(t, "admSciBasis", { student_id: S.A })), raw = JSON.stringify(v.basis.cards);
-      eq([v.list.length, v.basis.id, v.basis.engine, v.basis.cards.length], [1, a.basis.id, "sci", 30], "옮겨 온 채점만");
+      const v = ok200(await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: a.basis.id })), raw = JSON.stringify(v.basis.cards);
+      eq([v.list.length, v.basis.id, v.basis.engine, v.basis.cards.length], [2, a.basis.id, "sci", 30], "고르기에는 새 진단도");
       ok(v.basis.cards.every((c: J) => Object.keys(c).sort().join() === "quote,title"), "점수 · 배점 · 탐색 범위 · 설명 칸이 응답에 없음");
       ok(!/소계|\(-\d+점\)/.test(raw) && raw.includes("가상 깊은 탐구"), raw.slice(0, 400));
       ok(!/SYSTEM_DATA|가상 관리자 전용|999/.test(v.basis.report) && v.basis.report.includes("가상 보고서"));
-      const no = await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: rec.id });
-      eq([no.status, no.json.basis, no.json.list], [403, undefined, undefined], "결과표가 있는 진단은 관리만");
+      const nw = ok200(await W(t, "admSciBasis", { student_id: S.A })).basis;
+      eq([nw.id, nw.engine, nw.cards.length, nw.cards.every((c: J) => Object.keys(c).sort().join() === "quote,title")], [rec.id, "record", 30, true], "가장 최근 = 새 진단도 점수 없는 카드");
       eq((await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: 999999999 })).status, 404);
     }
   } finally { await sql`delete from admission.diagnoses where id = ${rec.id}`; }
@@ -458,16 +485,17 @@ Deno.test({ name: "글 속 점수 글자: 입시 관리가 아닌 계정의 [점
   const count = (v: unknown) => (JSON.stringify(v).replace(/[*_`~]/g, "").match(/\d\s*점/g) ?? []).length;
   try {
     const res = async (t: string) => ({
-      basis: ok200(await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: ids.sci })),
+      basis: ok200(await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: ids.sci })), basisRec: ok200(await W(t, "admSciBasis", { student_id: S.A, diagnosis_id: ids.rec })),
       parent: ok200(await W(t, "admReport", { diagnosis_id: ids.rec, mode: "parent" })), teacher: ok200(await W(t, "admReport", { diagnosis_id: ids.rec, mode: "teacher" })),
       rec: ok200(await W(t, "admDiagGet", { diagnosis_id: ids.rec })), sci: ok200(await W(t, "admDiagGet", { diagnosis_id: ids.sci })), student: ok200(await W(t, "admStudent", { student_id: S.A })),
     });
     for (const t of [T.vw, T.ed, T.sed]) {
       const r = await res(t);
-      const own = (r.basis.basis.report as string).split("\n").filter((l) => /^\*\*(학업역량|진로적합성|인성|🔥 종합 생기부 평가 점수)/.test(l));
-      eq(own.length, 4, "영역 세 줄과 총점은 남음");
+      const four = (x: J): string[] => { const all = (x.report as string).split("\n"), hit = all.filter((l) => /^\*\*(학업역량|진로적합성|인성|🔥 종합 생기부 평가 점수)/.test(l)); x.report = all.filter((l) => !hit.includes(l)).join("\n"); return hit; };
+      const own = four(r.basis.basis), ownRec = four(r.basisRec.basis);
+      eq([own.length, ownRec.length], [4, 4], "영역 세 줄과 총점은 남음");
+      ok(ownRec[3].includes("201 점 / 400점 만점"), ownRec.join(" | "));
       ok(own.every((l) => !l.includes("999")) && own[3].includes("201 점 / 400점 만점"), "저장된 글이 아니라 숫자 칸에서: " + own.join(" | "));
-      r.basis.basis.report = r.basis.basis.report.split("\n").filter((l: string) => !own.includes(l)).join("\n");
       for (const [k, v] of Object.entries(r)) eq(count(v), 0, `${k}: ${JSON.stringify(v).match(/.{0,60}\d\s*점.{0,30}/)?.[0]}`);
       ok(/가상 머리 글/.test(r.basis.basis.report) && /가상 끝 글/.test(r.basis.basis.report) && /독서활동/.test(r.basis.basis.report), r.basis.basis.report);
       ok(JSON.stringify(r.basis.basis.cards).includes("가상 깊은 탐구") && r.teacher.report.roadmap.tasks[0].what.startsWith("가상 할 일"), "글은 남고 점수만 빠짐");
@@ -476,9 +504,52 @@ Deno.test({ name: "글 속 점수 글자: 입시 관리가 아닌 계정의 [점
       ok([g.advice.summary, g.advice.items[0].advice, r.rec.diagnosis.summary].every((x: string) => x.includes(want)), "총평 · 조언도");
     }
     const a = await res(T.ad);
-    for (const k of ["basis", "teacher", "rec"] as const) ok(count(a[k]) > 0, "관리에게는 지금처럼: " + k);
+    for (const k of ["basis", "basisRec", "teacher", "rec"] as const) ok(count(a[k]) > 0, "관리에게는 지금처럼: " + k);
     eq(count(a.parent), 0, "학부모용은 관리가 열어도(종이로 나감)");
   } finally { await sql`delete from admission.diagnoses where id in ${sql([ids.sci, ids.rec].filter(Boolean))}`; }
+}});
+
+// 면접 답 확인 대기(iqReviewWait): 질의 모양을 바꾸기 전 것과 무작위 자료로 견준다(홈 · 목록이 같이 쓰는 함수). 자료는 거래 안에서만 만들고 되돌린다
+Deno.test({ name: "답 확인 대기: 바꾸기 전 질의와 결과가 같음(무작위 가상 등록 줄 400 × 3 · 빈 답 · 옛 질문의 답 · 첨삭과 같은 때 · 두 기준 · 질문 없음)", ...opts, fn: async () => {
+  const { iqReviewWait } = await import("../../supabase/functions/api/areas/admission/interview.ts");
+  let seed = 20270101;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648, pick = <V>(a: V[]): V => a[Math.floor(rnd() * a.length)];
+  const before = async (tx: typeof sql, tids: number[]) => new Set((await tx`with q as (select i.track_id, i.kind, i.basis, left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
+           || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) as title
+          from unnest(${tids}::bigint[]) t(id) join admission.interviews i on i.track_id = t.id cross join jsonb_array_elements(i.questions_json) q),
+        a as (select q.track_id, q.kind, q.basis, max(x.updated_at) as at
+          from q join admission.interview_answers x on x.track_id = q.track_id and x.kind = q.kind and x.basis = q.basis and x.question_title = q.title
+          where trim(x.answer) <> '' group by 1, 2, 3),
+        n as (select x.track_id, x.kind, x.basis, max(x.updated_at) as at from unnest(${tids}::bigint[]) t(id) join admission.interview_annotations x on x.track_id = t.id group by 1, 2, 3)
+    select distinct a.track_id::int as track_id from a left join n using (track_id, kind, basis) where n.at is null or n.at < a.at`).map((r) => r.track_id as number));
+  const at = (m: number) => new Date(Date.UTC(2027, 0, 1, 0, m)).toISOString();
+  for (let round = 0; round < 3; round++) {
+    await sql.begin(async (x) => {
+      const tx = x as unknown as typeof sql;
+      const tids = (await tx`with s as (insert into people.students (workspace_id, name, center_id) select 'weiz', '가상대기' || g, (select min(id) from org.centers where workspace_id = 'weiz') from generate_series(1, 400) g returning id)
+        insert into people.student_tracks (student_id, track, school_year) select id, 'sci', 2031 from s returning id::int as id`).map((r) => r.id as number);
+      const iv: J[] = [], an: J[] = [], no: J[] = [];
+      for (const t of tids) {
+        for (const [kind, basis] of [["record", ""], ["record", "gifted"], ["ps", ""]]) {
+          if (rnd() < 0.3) continue;
+          const qs = Array.from({ length: pick([0, 1, 3, 10]) }, (_, i) => ({ ...(rnd() < 0.1 ? {} : { qNum: i + 1 }), ...(rnd() < 0.2 ? { mainCategory: "" } : { mainCategory: "가상대" }), subCategory: pick(["가상중", ""]), subTitle: pick(["가상소", "", "가상 긴 제목 ".repeat(150)]), mainQuestion: "가상" }));
+          const titles = [...new Set([...qs.map((q) => I.questionTitle(q as never)), "📝 Q1. [옛대 - 옛중] 옛 질문"])], put = (a: J[], p: number, more: () => J) => titles.forEach((title) => rnd() < p && a.push({ track_id: t, kind, basis, question_title: title, updated_at: at(Math.floor(rnd() * 6)), ...more() }));
+          if (rnd() < 0.95) iv.push({ track_id: t, kind, basis, questions_json: tx.json(qs as never) }); // 가끔 질문 묶음 없이 답만
+          put(an, pick([0, 0.3, 1]), () => ({ answer: pick(["가상 답", "", "   ", "\n", " 가상 "]) }));
+          put(no, pick([0, 0, 0.3]), () => ({ workspace_id: "weiz", quote: "가상", color: "red" }));
+        }
+      }
+      await tx`insert into admission.interviews ${tx(iv as never)}`;
+      await tx`insert into admission.interview_answers ${tx(an as never)}`;
+      await tx`insert into admission.interview_annotations ${tx(no as never)}`;
+      const want = [...await before(tx, tids)].sort((a, b) => a - b), some = tids.filter((t) => t % 3 === 0);
+      ok(want.length > 40 && want.length < 360, `대기와 대기 아님이 섞임(${want.length})`);
+      eq([...await iqReviewWait(x as never, tids)].sort((a, b) => a - b), want);
+      eq([...await iqReviewWait(x as never, some)].sort((a, b) => a - b), want.filter((t) => t % 3 === 0), "일부 등록 줄만 물어도");
+      eq((await iqReviewWait(x as never, [])).size, 0);
+      throw new Error("되돌림");
+    }).catch((e) => { if ((e as Error).message !== "되돌림") throw e; });
+  }
 }});
 
 Deno.test({ name: "기록(감사)에 질문·답·생기부 글이 없음 · 정리", ...opts, fn: async () => {

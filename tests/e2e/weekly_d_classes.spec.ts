@@ -116,7 +116,7 @@ for (const n of [3, 5]) {
     await expect(page.locator("table.tt thead")).toContainText(`W${n}반`);
     await shot(page, `60_반${n}개_시간표요약`);
     await ownerAt(page, T, "detail"); await heading("시간표");
-    await expect(page.locator("table.tt thead th")).toHaveCount(n + 6); // 주차 · 날짜 · 시간 · 반들 · 모의고사(시험 · 해설) · 구분 · 고치기
+    await expect(page.locator("table.tt thead th")).toHaveCount(n + 7); // 주차 · 날짜 · 시간 · 반들 · 모의고사 · 해설 수업 날 · 구분 · 고치기
     await ownerAt(page, T, "math"); await heading("진도·계획");
     await expect(page.getByLabel(`1주 W${n}반`)).toHaveValue(`진도 ${S[n].cls[n - 1]}`);
     await shot(page, `61_반${n}개_진도`);
@@ -129,9 +129,9 @@ for (const n of [3, 5]) {
     await expect(st.locator("thead th").last()).toContainText(`W${n}반`);
     await expect(st.locator("thead th").last()).toHaveAttribute("title", "반과학");
     await shot(page, `62_반${n}개_입력현황`);
-    await ownerAt(page, T, `dash/${S[n].cls[n - 1]}`); await heading("평가");
+    await ownerAt(page, T, `dash/${S[n].cls[n - 1]}`); await heading("평가 기록 대시보드");
     const clsPick = page.locator(".head .cond").getByLabel("반", { exact: true });
-    await expect(clsPick.locator("option")).toHaveCount(n); // 평가의 반 고르기는 고르기 칸(보기 탭과 모양을 나눔)
+    await expect(clsPick.locator("option")).toHaveText(["전체", ...Array.from({ length: n }, (_, i) => `W${i + 1}반`)]); // 맨 앞은 "전체"(원장님 12-31). 평가의 반 고르기는 고르기 칸(보기 탭과 모양을 나눔)
     await expect(clsPick).toHaveValue(String(S[n].cls[n - 1]));
     await expect(page.locator("table.ev tbody tr")).toHaveCount(2);
     await shot(page, `63_반${n}개_평가_반명단`);
@@ -144,12 +144,12 @@ for (const n of [3, 5]) {
     await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
     await expect(page.locator("dialog.pv")).toHaveCount(0);
     // 평가 › 관리 대상(옛 집중관리 · 과목 경보): 반 고르기 = 전체 + 반 n개 · 반 하위 5(반에 2명 — 5명 이하라 반 평균보다 낮은 학생2 만, 원장님 12-22 18번)
-    await ownerAt(page, T, "care/class/all?f=all"); await heading("평가");
+    await ownerAt(page, T, "care/class/all?f=all"); await heading("평가 기록 대시보드");
     await expect(page.locator(".head .cond").getByLabel("반", { exact: true }).locator("option")).toHaveCount(n + 1);
     await expect(page.locator("table.fu tbody tr[data-kind=\"low5\"]")).toHaveCount(n);
     await expect(page.locator("table.fu tbody tr[data-kind=\"low5\"]").filter({ hasText: "학생1" })).toHaveCount(0);
     await shot(page, `66_반${n}개_관리대상`);
-    await ownerAt(page, T, "care/teacher/all"); await heading("평가");
+    await ownerAt(page, T, "care/teacher/all"); await heading("평가 기록 대시보드");
     await shot(page, `67_반${n}개_관리대상_선생님별`);
     await ownerAt(page, T, "roster"); await heading("학생·반편성");
     await expect(page.locator(`.kpi[title="W${n}반"] .v`)).toHaveText("2명"); // 위 숫자 칸: 반마다 인원
@@ -186,7 +186,7 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   await shot(page, "69_반설정_목록");
   // 이름·약어 바꾸기
   await card.getByRole("button", { name: "W1반 고치기" }).click();
-  await dlg(page).getByLabel("이름").fill("Photon");
+  await dlg(page).getByRole("textbox", { name: "이름", exact: true }).fill("Photon");
   await dlg(page).getByLabel(/^짧은 이름/).fill("P");
   await shot(page, "70_반설정_이름바꾸기");
   await dlg(page).getByRole("button", { name: "저장" }).click();
@@ -229,7 +229,7 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   await ownerAt(page, T, "detail");
   await expect(page.locator("table.tt thead th").nth(3)).toHaveText("W2반");
   await expect(page.locator("table.tt thead th").nth(4)).toHaveText("Photon");
-  await expect(page.locator("table.tt thead th")).toHaveCount(8); // 주차 · 날짜 · 시간 · W2반 · Photon · 모의고사(시험 · 해설) · 구분 · 고치기
+  await expect(page.locator("table.tt thead th")).toHaveCount(9); // 주차 · 날짜 · 시간 · W2반 · Photon · 모의고사 · 해설 수업 날 · 구분 · 고치기
   // 주간 기록 › 입력 현황: 칸 머리 = 반 이름 + 과목(새 이름), 숨긴 반은 빠짐
   await ownerAt(page, T, "status");
   const st = page.getByRole("table", { name: "주간 기록 안 쓴 곳" });

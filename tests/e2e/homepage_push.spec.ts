@@ -7,8 +7,10 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 import { homepageOn } from "./homepage_on";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -24,7 +26,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
   return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
@@ -91,7 +93,7 @@ test("준비: 두 영역 켜기·계정(관리·입력)·과목·학교·선택 
   await call(request, S.owner, "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: ["상", "중", "하"] });
   const q = (no: string, difficulty: string) => ({ no, form: "객관식", source: "", qtype: "계산", unit: "[중2] 일차함수 (22개정)", difficulty, variant: "", content: "", note: "" });
   await call(request, S.owner, "anaSave", { school_id: S.school, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간",
-    comment: "기본 개념 위주의 시험이었습니다.", questions: [q("1", "상"), q("2", "중"), q("3", "하")] });
+    comment: "기본 개념 위주의 시험이었습니다.\n[메모] 총평 아래 내부 글", questions: [q("1", "상"), q("2", "중"), q("3", "하")] });
   const stu: string[] = [];
   for (const n of ["푸른솔", "하늘빛", "바다별"]) stu.push((await call(request, S.owner, "studentSave", { name: n, center_id: S.cid })).id);
   const ex = (await call(request, S.owner, "naesinExamEnsure", { center_id: S.cid, school_year: year, semester: 1, period: "중간", subject: "수학" })).id;
@@ -125,8 +127,17 @@ test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안�
   await expect(btn).not.toHaveClass(/pri/);
   await expect(tools.locator(".btn.pri")).toHaveCount(1);
   await shot(page, "hp_01_분석리포트_단추_1440");
+  // 총평도 세부 내용처럼 '[메모]' 줄부터는 리포트 · 보기·인쇄 · 보내기 창에 나오지 않는다(총괄 결정 01-01)
+  await expect(page.locator(".rs-comment")).toContainText("기본 개념 위주의 시험이었습니다.");
+  await expect(page.locator("main")).not.toContainText("총평 아래 내부 글");
+  await tools.getByRole("button", { name: "보기·인쇄" }).click();
+  await expect(page.locator("dialog[open] .rp-comment")).toContainText("기본 개념 위주의 시험이었습니다.");
+  await expect(page.locator("dialog[open]")).not.toContainText("총평 아래 내부 글");
+  await page.locator("dialog[open]").getByRole("button", { name: "닫기", exact: true }).last().click();
   await btn.click();
   const dlg = page.locator("dialog[open]");
+  await expect(dlg).toContainText("기본 개념 위주의 시험이었습니다.");
+  await expect(dlg).not.toContainText("총평 아래 내부 글");
   await expect(dlg.getByRole("heading", { name: "홈페이지로 보내기" })).toBeVisible();
   await expect(dlg).toContainText("홈가중");
   await expect(dlg).toContainText("2학년"); // 화면 표기는 다른 곳과 같이 "2학년"(보내는 값은 열쇠 그대로)
@@ -134,6 +145,8 @@ test("기출 분석 리포트(관리 권한): 확인 창 → 설정 없음 안�
   await expect(dlg).toContainText("3문항");
   await expect(dlg).toContainText("학생 개인정보와 비고는 포함되지 않습니다.");
   await fits(page);
+  expect(new Set((await dlg.locator("table th").evaluateAll((xs) => xs.map((x) => getComputedStyle(x).borderRightWidth)))), "맨 위 정보 표: 항목과 값 사이 세로 선").toEqual(new Set(["1px"]));
+  await prShot(page, 920, "push-info");
   await shot(page, "hp_02_분석리포트_확인창_1440");
   // 시험 서버에는 홈페이지 설정이 없다(단추만 homepageOn 으로 켬) → 503 안내(창은 그대로, 다시 누를 수 있음)
   await dlg.getByRole("button", { name: "보내기", exact: true }).click();
@@ -269,7 +282,7 @@ test("우수자(관리 권한): 홈페이지로는 명단 단추만(그림 보�
   expect([r.status, r.j.code]).toEqual([410, "kind_retired"]);
 });
 
-test("관리 › 계정·권한에서 홈페이지 보내기를 켜고 끔: 켜면 그 계정 단추가 켜지고, 끄면 다시 꺼짐 · 메뉴와 영역 열기·닫기에는 나오지 않음", async ({ page, browser }) => {
+test("관리 › 계정·권한에서 홈페이지 보내기를 켜고 끔: 켜면 그 계정 단추가 켜지고, 끄면 다시 꺼짐 · 메뉴와 메뉴 켜기·끄기에는 나오지 않음", async ({ page, browser }) => {
   await page.setViewportSize({ width: 1707, height: 897 });
   await prepare(page);
   await page.goto("/");

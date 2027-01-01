@@ -11,6 +11,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { whubTmp } from "../../tools/tmp.mjs";
 import { Film, SCREEN } from "./guide_film";
+import { prShot } from "./pr_shot";
 import { atDiff, look, pack, type Saved, settled, textDiff } from "./guide_look";
 import { CURSOR, DATA, DAY0, NS, OWNER, S, TASKS, USERS, WS, WSB, seed, setPace, unusedUi } from "./guide_steps";
 import { pnMask } from "../../tools/arch-check.mjs";
@@ -132,6 +133,7 @@ test.describe(() => {
           expect.soft({ 없던_글: d.fresh.map((x) => pnMask(x)), 없어진_줄: d.gone }, `${clip}: 화면의 글이 그림을 찍을 때와 다름 — 다시 찍어야 함`).toEqual({ 없던_글: [], 없어진_줄: 0 });
           for (const x of atDiff(l, looks[clip])) moved.push({ task: t.id, line: `${clip}: ${x}` });
         }
+        await t.done?.(page);
         shot.push(...part); // 끝까지 찍은 일만
       }
     // 도중에 멈춰도 끝까지 찍은 일은 남긴다(20분 찍은 것을 버리지 않게) — 시험은 그대로 실패하고, 남은 일만 GUIDE_ONLY 로 이어 찍는다
@@ -449,7 +451,7 @@ test("실전특강 '이 메뉴 사용법': 하려는 일(과정·학기 고르�
   await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
   await expect(guide(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`#/${WS}/class/${S.tA2}/dash$`));
-  await expect(page.getByRole("heading", { level: 1, name: "평가", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "평가 기록 대시보드", exact: true })).toBeVisible();
   // 권한: 평가 열람은 성적 입력 일이 없음, 평가 입력은 있음. 둘 다 수업 열람뿐이라 시간표·진도·수강생(수업 입력)과 설정(수업 관리)은 없음
   const see = ["c-pick", "c-dash", "c-status", "c-sheet", "c-report", "c-focus"];
   for (const [email, ids] of [[USERS.viewer, see], [USERS.editor, ["c-input", ...see]]] as const) {
@@ -482,7 +484,7 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   await expect(tasksOf(page, "이 메뉴 · 내신")).toBeVisible();
   await eachTask(page, ns);
   await titles(page).filter({ hasText: ns[2].title }).click();
-  await snap(page, "g13_사용안내_내신_1440");
+  await snap(page, "g13_사용안내_내신_1440"); await prShot(page, 861, "guide-naesin");
   await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
   await expect(guide(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`#/${WS}/naesin/honor\\?.*c=${S.nc}&y=${NS.year}`));
@@ -502,7 +504,7 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   await expect(tasksOf(page, "이 메뉴 · 일일보고")).toBeVisible();
   await eachTask(page, dl);
   await titles(page).filter({ hasText: dl.find((t) => t.id === "d-view")!.title }).click();
-  await snap(page, "g14_사용안내_일일보고_1440");
+  await snap(page, "g14_사용안내_일일보고_1440"); await prShot(page, 861, "guide-daily");
   await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
   await expect(guide(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`#/${WSB}/daily/week\\?d=${DAY0}$`));
@@ -520,7 +522,7 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   await expect(titles(page)).toHaveText(ns.map((t) => t.title));
   expect(ns.flatMap((t) => t.steps.flatMap((s) => uiNames(s.text))), "내신 글에 [센터] 없음").not.toContain("센터");
   await page.keyboard.press("Escape");
-  // 권한: 열람 = 우수자 명단·추이 / 주별·월별 보기, 입력 = 성적·문항 입력·시험지로 AI 분석까지 / 오늘 보고 적기까지(달 마감·일일보고 설정은 관리만)
+  // 권한: 열람 = 우수자 명단·추이 / 주별·월별 보기, 입력 = 성적·문항 입력·시험지 사진·PDF 올려 분석까지 / 오늘 보고 적기까지(달 마감·일일보고 설정은 관리만)
   for (const [email, nIds, dIds] of [
     [USERS.viewer, ["n-honor", "n-trend", "n-stats", "n-qstats"], ["d-view"]],
     [USERS.editor, ["n-input", "n-paper", "n-honor", "n-trend", "n-stats", "n-qstats", "n-ai", "n-ai-ok", "n-ai-hx"], ["d-day", "d-both", "d-view"]],

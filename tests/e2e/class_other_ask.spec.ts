@@ -17,7 +17,7 @@ const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq
 const shot = shooter("class_other_ask");
 const url = (scr: string) => `/#/weiz/class/${S.term}/${scr}`;
 const asked = (p: Page) => p.getByRole("dialog", { name: "맡지 않은 반입니다" });
-const review = (p: Page, kid: string) => p.getByLabel(`${kid} 복습 1차 점수`);
+const review = (p: Page, kid: string) => p.getByLabel(`${kid} 복습 1회 점수`);
 const goto = async (p: Page, scr: string) => { await p.evaluate((h) => { location.hash = h; }, url(scr).slice(2)); };
 const saved = async (rq: APIRequestContext, cls: number) => ((await call(rq, "weekItemGrid", { term_id: S.term, class_id: cls, subject_id: S.sub, item: "review" })).rows as J[])[0].values[0];
 
@@ -102,8 +102,10 @@ test("조치 기록 · 계산에서 빼기: 맡지 않은 반이면 물음 · [�
   await save.click();
   await asked(p).getByRole("button", { name: "그래도 넣기" }).click(long);
   await expect(d).toHaveCount(0, long);
-  const f = (await call(request, "focusData", { term_id: S.term, k: null })).follows as J[];
-  expect(f.map((x) => [x.body, x.created_by]), "누가 넣었는지 그대로 남음").toEqual([["가상 전화 상담", TEACHER]]);
+  // 누가 넣었는지는 그대로 남는다. 메일은 쓴 사람 자기 답에만 실리고(자기 기록의 [삭제]에 씀) 다른 분께는 빈 글
+  const logs = async (tk: string) => ((await apiCall(request, "focusData", { term_id: S.term, k: null }, tk, "weiz")).follows as J[]).map((x) => [x.body, x.created_by]);
+  expect(await logs(await token(request, TEACHER, "가상강사하나")), "누가 넣었는지 그대로 남음").toEqual([["가상 전화 상담", TEACHER]]);
+  expect(await logs(S.owner), "남의 메일은 싣지 않음").toEqual([["가상 전화 상담", ""]]);
   await p.reload();
   await goto(p, `dash/${S.na}`);
   await p.getByRole("link", { name: "가상학생둘 성적 자세히" }).click(long);

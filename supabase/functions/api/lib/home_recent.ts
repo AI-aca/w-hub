@@ -43,7 +43,7 @@ export const ALLOW = new Map<string, Rule>([
   ...R("students", "student", "id", ["학생 등록", "학생 변경", "구분 변경", "학생 보관", "학생 복원"]),
   ...R("admission", "adm_track", "track_id", ["합불 고치기", "입시 정보 고치기", "입시 관리 끝냄", "입시 다시 관리", "자소서 첨삭 고치기", "자소서 첨삭 달기",
     "자소서 AI 결과 초기화", "자소서 저장", "자소서 최종 제출", "자소서 최종 제출 반려", "자소서 선생님 잠금", "자소서 선생님 잠금 풀기"]),
-  ...R("admission", "adm_student", "student_id", ["생기부 올리기", "생기부 일괄 올리기", "생기부 진단", "생기부 진단 숨기기", "생기부 진단 다시 보이기",
+  ...R("admission", "adm_student", "student_id", ["생기부 올리기", "생기부 일괄 올리기", "생기부 진단", "외고 생기부 채점 저장", "외고 생기부 AI 채점", "생기부 진단 숨기기", "생기부 진단 다시 보이기",
     "생기부 원본 숨기기", "생기부 원본 다시 보이기", "생기부 원본 완전히 삭제"]),
   ...R("scores_mock", "mock", "id", ["모의 시험 만들기", "모의 시험 설정", "모의 가져오기", "모의 성적 붙여넣기", "모의 응시자 넣기", "모의 응시자 빼기", "모의 칸 되돌리기", "모의 과목 되돌리기"]),
   ...R("scores_naesin", "naesin", "id", ["내신 시험 만들기", "내신 성적 붙여넣기", "내신 되돌리기"]),
@@ -87,7 +87,7 @@ interface Hit { key: string; what: string; head?: string; sub?: string; go: Go; 
 const APPLY = new Set(["합불 고치기", "입시 정보 고치기", "입시 관리 끝냄", "입시 다시 관리"]);
 /** 학기 기록 → 그 일을 하는 실전특강 화면. '진도 저장' · '진도 주차 저장'은 분야(수학 · 과학)로, 회차 · 일정은 그 회차 · 그 달로(termGo) */
 const TERM_SCREEN: Record<string, string> = {
-  "조치 기록": "care", "리포트 총평 저장": "report", "커트라인 저장": "report", "지망 학교 저장": "dash", [`${EV} 만점`]: "mockscore",
+  "조치 기록": "care", "리포트 총평 저장": "report", "커트라인 저장": "report", "지망 학교 저장": "dash",
   "업무 일정 저장": "calendar", "시간표 요약 저장": "summary", "휴강 저장": "detail", "시간표 상세 저장": "detail", "주차 일괄 생성": "detail",
 };
 function termGo(id: number, c: Cand, sci: Set<number>): Go {

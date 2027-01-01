@@ -4,7 +4,6 @@ const PIC = /[\p{Extended_Pictographic}\uFE0F\u200D]/gu;
 /** 그림 글자를 빼고 겹친 빈칸을 하나로 */
 export const noPic = (s: string): string => s.replace(PIC, "").replace(/\s{2,}/g, " ").trim();
 
-/** 여러 줄 글(마크다운)용: 그림 글자와 바로 뒤 빈칸 하나만 지운다(줄바꿈·들여쓰기는 그대로) */
-export const noPicText = (s: string): string => s.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]+ ?/gu, "");
+export { noPicText } from "../../shared/core/nopic";
 /** 꼬리 질문 앞에 AI 가 적은 '<꼬리질문>' 표시를 화면 · 인쇄에서만 뗀다(저장된 질문은 그대로) */
 export const tailText = (s: string): string => s.replace(/^\s*<\s*꼬리\s*질문\s*\d*\s*>\s*:?\s*/, "");

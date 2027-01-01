@@ -4,6 +4,7 @@
 import { expect as base, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { testDb } from "./test_db";
 
 const expect = base.configure({ timeout: 30_000 }), db = testDb(), shot = shooter("essay_reread"), OW = "owner@test.kr";
@@ -25,10 +26,11 @@ async function target(school: string): Promise<void> {
 /** 화면에서 지원·합격 › 입시 정보 창으로 바꿈 */
 async function targetByHand(p: Page, school: string): Promise<void> {
   await p.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "지원·합격", exact: true }).click();
-  await p.getByRole("button", { name: `${NAME} 입시 정보` }).click();
-  const d = p.getByRole("dialog", { name: "입시 정보" });
+  await p.getByRole("button", { name: `${NAME} 지원학교 · 담당 고치기` }).click();
+  const d = p.getByRole("dialog", { name: "지원학교 · 담당" });
   await d.getByLabel("과학고 지원학교").fill(school);
   await d.getByRole("button", { name: "저장", exact: true }).click();
+  await p.getByRole("dialog", { name: "지원학교 바꾸기" }).getByRole("button", { name: "바꾸기", exact: true }).click();
   await expect(d).toHaveCount(0);
 }
 async function save(p: Page): Promise<void> {
@@ -68,12 +70,12 @@ test("자소서를 본 뒤 지원·합격에서 지원학교를 바꾸고 다시
   await expect(p.getByRole("tab", { name: /지원·합격/ }), "탭 줄도 새 학교").toContainText(B);
   await shot(p, "1_새학교_문항");
   await target(A);
-  await p.getByRole("link", { name: "보기·인쇄" }).click();
+  await p.getByRole("link", { name: "보기", exact: true }).click();
   await expect(p.locator(".ev-page"), "편집에서 보기로 곧장").toContainText(`${A} 문항 내용입니다.`);
   // 인쇄: 화면을 열어 둔 채 바뀌어도 지금 것으로
   await target(B);
   await p.evaluate(() => { const w = window as unknown as { __pt: string[] }; w.__pt = []; window.print = () => { w.__pt.push(document.title); }; });
-  await p.getByRole("button", { name: "인쇄·PDF" }).click();
+  await p.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(p.locator("#paper-print .paper")).toContainText(`${B} 문항 내용입니다.`);
   expect(await p.evaluate(() => (window as unknown as { __pt: string[] }).__pt), "파일 이름도 지금 학교").toEqual([expect.stringContaining(B)]);
   await p.evaluate(() => dispatchEvent(new Event("afterprint")));
@@ -83,6 +85,11 @@ test("자소서를 본 뒤 지원·합격에서 지원학교를 바꾸고 다시
     if (i) await target(s);
     await go(p, `#/weiz/essay?v=e.${S.sid}.${S.tid}`);
     await expect(big, `큰 창 ${i + 1}번째`).toContainText(`${s} 문항 내용입니다.`);
+    if (!i) {
+      expect((await big.locator(".bv-h button").allInnerTexts()).filter((x) => /인쇄|PDF/.test(x)), "차례는 어디서나 [인쇄] [PDF로 저장]").toEqual(["인쇄", "PDF로 저장"]);
+      await expect(big.locator(".bv-h .btn.pri"), "주 단추는 [인쇄] 하나").toHaveText(["인쇄"]);
+      await prPhoto(p, 0, "essay-big"); await prPhoto(p, 0, "essay-big-1280", 1280);
+    }
     await go(p, "#/weiz/essay");
     await expect(big).toHaveCount(0);
   }
@@ -94,7 +101,7 @@ test("쓰는 사이 지원학교가 바뀌어 저장이 거절돼도 쓰던 글�
   await expect(p.locator(".ps-main")).toContainText(`${A} 문항 내용입니다.`);
   const T = "가상 선생님이 오래 쓴 글입니다.", FB = "가상 피드백 글입니다.";
   await ta(p).fill(T);
-  await p.getByRole("tab", { name: /피드백/ }).click();
+  await p.getByRole("tab", { name: /선생님 의견/ }).click();
   await p.locator(".ps-grid").getByRole("textbox").last().fill(FB);
   await target(B);
   await save(p);
@@ -185,7 +192,7 @@ test("옛 학교에 저장한 글이 있어도 다시 열면 새 학교 문항�
   await targetByHand(p, A);
   await go(p, ed());
   await expect(p.locator(".ps-main")).toContainText(`${A} 문항 내용입니다.`);
-  await p.getByLabel("문항", { exact: true }).selectOption({ label: `(지금 문항에 없음) [${B}] ${QB}` });
+  await p.getByLabel("문항", { exact: true }).selectOption({ label: `(앞 지원학교) [${B}] ${QB}` });
   await expect(ta(p)).toHaveValue("가상 선생님 마지막 글.");
   await go(p, "#/weiz/essay"); await go(p, ed());
   await expect(ta(p), "일부러 고른 옛 문항은 다시 열어도 그대로").toHaveValue("가상 선생님 마지막 글.");
@@ -218,11 +225,11 @@ for (const [ws, ko] of [["weiz", "A"], ["yonsei", "B"]] as const) {
     const essay = `#/${ws}/essay/${sid}/${tid}`, list = `#/${ws}/apply`, main = p.locator(".ps-main");
     /** 화면의 입시 정보 창에서 지원학교를 바꾸고 [저장]까지 */
     const pick = async (x: Page, s: string) => {
-      await x.getByRole("button", { name: `${nm} 입시 정보` }).click();
-      const d = x.getByRole("dialog", { name: "입시 정보" }), f = d.getByLabel(ws === "weiz" ? "과학고 지원학교" : "지원학교", { exact: true });
+      await x.getByRole("button", { name: `${nm} 지원학교 · 담당 고치기` }).click();
+      const d = x.getByRole("dialog", { name: "지원학교 · 담당" }), f = d.getByLabel(ws === "weiz" ? "과학고 지원학교" : "지원학교", { exact: true });
       if (ws === "weiz") await f.fill(s); else await f.selectOption(s);
       await d.getByRole("button", { name: "저장", exact: true }).click();
-      if (ws !== "weiz") await x.getByRole("dialog").last().getByRole("button", { name: "바꾸기", exact: true }).click(); // 작업공간 B 는 바꾸기 전에 한 번 더 묻는다
+      await x.getByRole("dialog", { name: "지원학교 바꾸기" }).getByRole("button", { name: "바꾸기", exact: true }).click(); // 정해 둔 학교를 바꾸기 전에 한 번 더 묻는다(두 작업공간)
     };
     await set(A);
     await openAs(p, OW, `/${essay}`, 60_000);
@@ -252,7 +259,7 @@ for (const [ws, ko] of [["weiz", "A"], ["yonsei", "B"]] as const) {
     await p2.goto(`/${list}`); await idle(p2);
     await go(p, list);
     await pick(p2, B);
-    await expect(p2.getByRole("dialog", { name: "입시 정보" })).toHaveCount(0);
+    await expect(p2.getByRole("dialog", { name: "지원학교 · 담당" })).toHaveCount(0);
     await p2.close();
     await go(p, essay);
     await expect(main, "다른 탭에서 바꾼 뒤").toContainText(`${B} 문항 내용입니다.`);

@@ -16,11 +16,12 @@ Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
-import type { RecChange } from "../../supabase/functions/api/areas/weekly/actions.ts";
+import type { RecChange } from "../../supabase/functions/api/lib/weekly_cell.ts";
 import type { Field } from "../../supabase/functions/api/lib/weekly_cell.ts";
 const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 // 서버 모듈은 위 환경 값을 넣은 뒤에 읽어야 해서 여기서도 import() 로 부른다
-const { default: weeklyActions, logRecords, mockInfo } = await import("../../supabase/functions/api/areas/weekly/actions.ts");
+const { default: weeklyActions, mockInfo } = await import("../../supabase/functions/api/areas/weekly/actions.ts");
+const { logRecords } = await import("../../supabase/functions/api/lib/weekly_cell.ts");
 const { putRecord, recVal } = await import("../../supabase/functions/api/lib/weekly_cell.ts");
 const { same } = await import("../../supabase/functions/api/lib/class_change.ts");
 const { cellOf } = await import("../../supabase/functions/api/lib/scope.ts");
@@ -173,7 +174,7 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
   eq(m.classes.find((c: J) => c.id === I.A).homeroom_staff_id, I.staff, "담임 칸을 안 보내면 그대로");
   eq((await W(owner, "classSetup", { kind: "class", course_id: I.course, id: I.A, name: "A반", homeroom_staff_id: "00000000-0000-0000-0000-000000000000" })).status, 400);
   let f = (await W(tch, "focusData", { term_id: I.term })).json;
-  eq([f.k, f.wins.length, f.wins[0].label, f.me_staff], [0, 1, "지금까지", I.staff], "모의 3회 미만 → 지금까지");
+  eq([f.k, f.wins.length, f.wins[0].label, f.me_staff], [0, 1, "학기 처음 ~ 오늘", I.staff], "점수 기간은 늘 학기 처음 ~ 오늘(0064)");
   const A = f.classes.find((c: J) => c.id === I.A);
   // A반은 2명(5명 이하) → 반 평균보다 낮은 학생만(원장님 12-22 18번 — 예전에는 둘 다)
   eq([A.homeroom_staff_id, A.n, A.focus.length, A.focus[0].score < A.focus[0].avg], [I.staff, 2, 1, true], "작은 반: 평균 아래 한 명");
@@ -188,9 +189,9 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
   const r1 = (await W(tch, "followupSave", fk)).json, r2 = (await W(tch, "followupSave", fk)).json;
   eq([r2.id, r2.again], [r1.id, true]);
   eq((await W(tch, "followupDelete", { id: r1.id })).status, 200);
-  // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 '저장됨'만 뜨지 않고 새로 남긴다(#168 확인 검수 N4)
-  const r3 = (await W(tch, "followupSave", fk)).json, r4 = (await W(tch, "followupSave", fk)).json;
-  eq([r3.id !== r1.id, r3.again ?? false, r4.id, r4.again], [true, false, r3.id, true], "지운 뒤 다시 = 새 기록 하나");
+  // 처음 것이 그사이 지워졌으면 '저장됨'이라 하지도(#168 확인 검수 N4) 지운 기록을 되살리지도(2027-01-01) 않고 알린다. 한 번 더 누르면(새 열쇠) 새로 남음
+  const gone = await W(tch, "followupSave", fk); eq([gone.status, gone.json.code, gone.json.sent_changed], [404, "not_found", true], "지운 뒤 다시 = 알림");
+  const r3 = (await W(tch, "followupSave", { ...fk, client_key: crypto.randomUUID() })).json; eq([r3.id !== r1.id, r3.again ?? false], [true, false], "새 열쇠 = 새 기록 하나");
   eq((await W(tch, "followupDelete", { id: r3.id })).status, 200);
   const id2 = (await W(owner, "followupSave", { ...fu, subject_id: null, kind: "학부모 상담", body: "전화 15분" })).json.id;
   f = (await W(tch, "focusData", { term_id: I.term })).json;
@@ -243,6 +244,55 @@ Deno.test({ name: "과목 경보 읽기: 강사로 연결되지 않은 열람 �
   ok(staffs.has(I.staff) && staffs.has(st2), "두 교사의 경보가 모두 옴(교사별 보기에서 어느 교사를 골라도 그 교사 것 전부)");
   const a = (v.json.alerts as J[]).find((x) => x.staff_id === st2)!;
   eq((await W(vw, "followupSave", { term_id: I.term, student_id: a.student_id, subject_id: a.subject_id, staff_id: st2, on_date: "2026-09-27", kind: "학생 상담", body: "가상 상담", alert_key: a.id })).status, 403, "조치 저장은 편집부터");
+}});
+
+Deno.test({ name: "남의 메일은 실전특강 답에 없음: 열람 · 담당 강사 · 관리 권한마다 성적 입력표 · 시간표 · 평가 기준 · 관리 대상 · 경보 — 자기 조치 기록의 메일만(삭제 단추에 씀)", ...opts, fn: async () => {
+  const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1, onnotice: () => {} });
+  await login("m@test.kr");
+  await call({ action: "userSave", token: owner, email: "m@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "admin" }] });
+  const who: [string, string, string][] = [["열람", "v@test.kr", await login("v@test.kr")], ["담당 강사", "t@test.kr", tch], ["관리", "m@test.kr", await login("m@test.kr")]];
+  await sql`update core.users set name = '' where email = any(${who.map((x) => x[1])}) or email = 'owner@test.kr'`; // 이름이 없는 계정이어도 메일이 대신 나가지 않아야 함
+  // 넷이 저마다 남긴 것: 진도 · 성적 · 조치 기록 · 평가 기준(과정과 학기)
+  const [wk] = await sql`insert into class.weeks (term_id, category, no, label) values (${I.term}, '수학', 90, '가상 주차') returning id::int as id`;
+  await sql`insert into class.curriculum (week_id, subject_id, class_id, content, updated_by) values (${wk.id}, ${I.sub}, ${I.A}, '가상 진도', 'owner@test.kr'), (${wk.id}, ${I.sub}, ${I.B}, '가상 진도 둘', 't@test.kr')`;
+  const cell = (await sql`select r.session_id::int as session_id, r.class_id::int as class_id from class.records r join class.sessions s on s.id = r.session_id
+    where s.term_id = ${I.term} and r.class_id = ${I.A} and r.updated_by <> '' order by 1 limit 1`)[0];
+  const fu = { term_id: I.term, student_id: I.가학생, subject_id: I.sub, staff_id: I.staff, on_date: "2026-09-28", kind: "보충수업" };
+  const made: Record<string, number> = {};
+  for (const [name, email, token] of [["원장", "owner@test.kr", owner], ...who.slice(1)]) made[email] = (await W(token, "followupSave", { ...fu, body: `가상 ${name}` })).json.id;
+  const now = (await W(owner, "rulesGet", { course_id: I.course })).json.rules;
+  eq((await W(owner, "rulesSave", { ...now, course_id: I.course })).status, 200);
+  const mails = (j: unknown) => [...new Set(JSON.stringify(j).match(/[\w.]+@test\.kr/g) ?? [])].sort();
+  for (const [name, email, token] of who) {
+    const see = async (action: string, b: J, own: string[] = []) => {
+      const r = await W(token, action, b);
+      eq(r.status, 200, `${name} ${action}`);
+      eq(mails(r.json), own, `${name} ${action}: 답에 있는 메일`);
+      return r.json;
+    };
+    const mine = made[email] ? [email] : [];
+    const sh = await see("weeklySheet", cell);
+    ok(sh.records.length && sh.info.staff !== undefined && !("staff_email" in sh.info) && sh.records.every((x: J) => !("updated_by" in x)), "성적 입력표에 메일 칸이 없음");
+    const ct = await see("classTerm", { term_id: I.term });
+    ok(ct.curriculum.filter((x: J) => x.week_id === wk.id).length === 2 && ct.curriculum.every((x: J) => !("updated_by" in x)), "진도 줄에 메일 칸이 없음");
+    const ru = await see("rulesGet", { course_id: I.course });
+    eq([ru.rules.updated_by, ru.rules.updated_by_name, !!ru.rules.updated_at], ["", "", true], "이름이 없는 분이 저장했으면 빈칸");
+    const fo = await see("focusData", { term_id: I.term }, mine);
+    eq(fo.follows.filter((x: J) => x.created_by).map((x: J) => x.id).filter((x: number) => Object.values(made).includes(x)), made[email] ? [made[email]] : [], "자기가 쓴 기록에만 표시");
+    ok(fo.follows.some((x: J) => x.id === made["owner@test.kr"]), "남의 기록도 줄은 그대로 보임");
+    const al = await see("alertsTerm", { term_id: I.term }, mine);
+    ok(al.alerts.some((a: J) => a.logs.some((x: J) => x.id === made["owner@test.kr"])), "경보에 딸린 조치 기록도 줄은 그대로");
+  }
+  // 저장한 뒤의 답: 붙여넣기(담당 강사) · 기준 저장(관리 — 자기 메일은 자기에게만)
+  eq(mails((await W(tch, "recordsPaste", { ...cell, field: "test", rows: [{ student_id: I.가학생, value: 70 }] })).json), [], "붙여넣은 뒤의 답");
+  const sv = await W(who[2][2], "rulesSave", { ...now, course_id: I.course });
+  eq([sv.status, sv.json.rules.updated_by, mails(sv.json)], [200, "m@test.kr", ["m@test.kr"]], "내가 저장했으면 내 메일");
+  eq((await W(tch, "rulesGet", { course_id: I.course })).json.rules.updated_by, "", "다른 분께는 빈칸");
+  // 자기 기록은 그대로 지울 수 있음
+  eq((await W(tch, "followupDelete", { id: made["owner@test.kr"] })).status, 403);
+  for (const id of [made["t@test.kr"], made["m@test.kr"], made["owner@test.kr"]]) eq((await W(id === made["t@test.kr"] ? tch : who[2][2], "followupDelete", { id })).status, 200);
+  await sql`delete from class.weeks where id = ${wk.id}`;
+  await sql.end();
 }});
 
 Deno.test({ name: "같이 쓰기: 성적 칸 저장과 회차 삭제가 겹쳐도 저장된 성적이 사라지지 않음(20번)", ...opts, fn: async () => {
@@ -474,6 +524,35 @@ Deno.test({ name: "붙여넣기 두 창: 보던 값(from)을 보내면 그사이
   // 옛 화면(from 없음): 전처럼 덮어쓰고 답의 모양도 전과 같음
   const old = await paste("hw", [{ student_id: a, value: "A" }]);
   eq([old.status, "blocked" in old.json, of(old.json, "hw")[0]], [200, false, "A"]);
+}});
+
+Deno.test({ name: "붙여넣기 답만 잃은 뒤 고친 표를 다시 붙임(틀193): 앞서 보낸 내 값(was)은 다른 분 값이 아니다 · 정말 다른 분이 바꾼 칸은 막음 · was 가 없거나 모양이 다르면 전처럼", ...opts, fn: async () => {
+  const on = "2027-04-10", ids: string[] = [];
+  for (const n of ["답하나", "답두리", "답세찬"]) {
+    const s = (await W(owner, "studentSave", { name: n })).json;
+    await W(owner, "rosterAdd", { course_id: I.course, student_ids: [s.id] });
+    const r = (await W(owner, "rosterList", { course_id: I.course })).json.rows.find((x: J) => x.student_id === s.id);
+    eq((await W(owner, "rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: I.A })).status, 200);
+    ids.push(s.id);
+  }
+  const [a, b, c] = ids;
+  const t = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub, staff_id: I.staff }] })).json;
+  const cell = { session_id: t.sessions.find((x: J) => x.on_date === on).id as number, class_id: I.A as number };
+  const paste = async (field: string, rows: J[]) => { const r = await W(owner, "recordsPaste", { ...cell, field, rows }); eq(r.status, 200); return { blocked: r.json.blocked, v: ids.map((x) => r.json.records.find((y: J) => y.student_id === x)?.[field] ?? null) }; };
+  // 첫 붙여넣기는 서버에 들어갔는데 답만 끊김 → 화면은 아직 빈칸을 봄. 하나를 고쳐 다시 붙임
+  await paste("hw", [{ student_id: a, value: "A", from: null }, { student_id: b, value: "B", from: null }, { student_id: c, value: "C", from: null }]);
+  eq(await paste("hw", [{ student_id: a, value: "D", from: null, was: ["A"] }, { student_id: b, value: "B", from: null, was: ["B"] }, { student_id: c, value: "C", from: null, was: ["C"] }]),
+    { blocked: [], v: ["D", "B", "C"] });
+  // 두 번 잃어도(A → D 를 보냈고 지금은 D) · 그사이 다른 분이 정말 바꾼 칸(둘째)만 막고 나머지는 넣는다
+  eq((await W(tch, "recordSave", { ...cell, student_id: b, field: "hw", value: "D" })).status, 200);
+  eq(await paste("hw", [{ student_id: a, value: "C", from: null, was: ["A", "D"] }, { student_id: b, value: "A", from: null, was: ["B"] }]),
+    { blocked: [{ student_id: b, value: "D" }], v: ["C", "D", "C"] });
+  // 숫자 칸: 글자로 와도 같음
+  await paste("nt", [{ student_id: a, value: 3, from: null }]);
+  eq(await paste("nt", [{ student_id: a, value: 4, from: null, was: ["3"] }]), { blocked: [], v: [4, null, null] });
+  // was 가 없거나(옛 화면) 모양이 다르거나 20개를 넘으면 없는 것으로
+  for (const was of [undefined, "4", { 0: 4 }, Array(21).fill(4)])
+    eq((await paste("nt", [{ student_id: a, value: 5, from: null, ...(was === undefined ? {} : { was }) }])).blocked, [{ student_id: a, value: 4 }]);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

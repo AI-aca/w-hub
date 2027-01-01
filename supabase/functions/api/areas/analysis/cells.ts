@@ -8,9 +8,11 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, Fail, numIn, numOpt, str } from "../../lib/util.ts";
-import { PAPER_LIMIT, QF, type QField, type Question } from "../../lib/paper_calc.ts";
-import { backupInfo, backupOf, paperKey, questionsIn, textIn } from "../../lib/paper_scope.ts";
+import { PAPER_LIMIT, publicContent, QF, type QField, type Question } from "../../lib/paper_calc.ts";
+import { askMemo, backupInfo, backupOf, keepMemo, memoOf, paperKey, questionsIn, textIn } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
+import { wasIn } from "../../lib/mock_setcell.ts";
+import { seenNotes } from "../../lib/paper_notes.ts";
 import {
   blankRow, bumpPaper, ensurePaper, idIn, isPaperField, isQField, logCell, PAPER_FIELD_KO, type PaperField, paperById, paperNow,
   paperValue, pickQ, qIdIn, qRows, Q_KO, qValue, rowLabel, snapOf, writeOrder,
@@ -22,12 +24,13 @@ const AREA = "analysis";
 export const MAX_CELLS = 2000;
 const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? " …" : ""}`;
 
-interface Cell { q_id: number | null; field: QField | PaperField; value: unknown; from: unknown }
+interface Cell { q_id: number | null; field: QField | PaperField; value: unknown; from: unknown; was: unknown[] }
 /** 칸 하나 받기(줄 번호가 있으면 문항 칸, 없으면 시험 칸) */
 function cellIn(x: Record<string, unknown>): Cell {
   const q = qIdIn(x.q_id);
   if (q === null ? !isPaperField(x.field) : !isQField(x.field)) fail(q === null ? "시험 칸은 작성자·총평·비고입니다." : "고칠 수 없는 칸입니다.");
-  return { q_id: q, field: x.field as QField | PaperField, value: x.value, from: x.from };
+  if (q !== null && x.field === "note") fail("비고 칸은 세부 내용으로 합칩니다. 지금은 비고를 고칠 수 없습니다(적어 둔 비고는 그대로 있습니다). 잠시 뒤 화면을 새로 고쳐 세부 내용에 적어 주세요.", 400, "old_screen");
+  return { q_id: q, field: x.field as QField | PaperField, value: x.value, from: x.from, was: wasIn(x.was) };
 }
 const fromText = (v: unknown) => (v == null ? "" : String(v));
 
@@ -99,6 +102,7 @@ export default [
         return { ok: true, removed: true, row: null, ver: await bumpPaper(tx, p.id, me.email), prev_ver: p.ver };
       }
       await tx`update exam_analysis.paper_questions set ${tx({ [f]: want } as Record<string, string>)} where id = ${r.id}`;
+      if (f === "content") await seenNotes(tx, [r.id]);
       await logCell(tx, ws, me.email, { paper_id: p.id, q_id: r.id, field: f, kind: "edit", before: now, after: want, label: where });
       const ver = await bumpPaper(tx, p.id, me.email);
       return { ok: true, row: { ...r, [f]: want }, ver, prev_ver: p.ver };
@@ -106,9 +110,9 @@ export default [
   }),
 
   defineAction({
-    // 여러 칸 한 번에(엑셀에서 붙여넣기 · 존칭·오타 정정 적용): cells = [{ q_id?, field, value, from }], why = 'paste' | 'spell'(바뀐 내역 이름).
+    // 여러 칸 한 번에(엑셀에서 붙여넣기 · 존칭·오타 정정 적용): cells = [{ q_id?, field, value, from, was?(답을 잃은 앞 값들) }], why = 'paste' | 'spell'(바뀐 내역 이름).
     //   아무것도 넣지 않고 목록을 알리는 경우: 틀린 칸(400 bad_value) · 그사이 다른 분이 바꾼 칸·없어진 줄(409 cell_conflict) · 2,000칸 초과(400 too_many).
-    //   빈 줄이 된 줄은 지운다(칸 하나와 같음). 돌려줌: 시험 전체(paper·questions) · ver · changed(바뀐 칸 수) · removed(지운 줄 번호).
+    //   빈 줄이 된 줄은 지운다(칸 하나와 같음). 붙여넣어 세부 내용의 메모가 없어지면 409 memo_lost(memo_ok = 보고 그대로 하라고 함). 돌려줌: 시험 전체(paper·questions) · ver · changed(바뀐 칸 수) · removed(지운 줄 번호).
     name: "anaCells", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const raw = (Array.isArray(b.cells) ? b.cells : []) as Record<string, unknown>[];
@@ -120,6 +124,7 @@ export default [
       const rows = await qRows(tx, p.id), byId = new Map(rows.map((r) => [r.id, r]));
       const bad: string[] = [], clash: string[] = [], seen = new Set<string>();
       const todo: { c: Cell; where: string; before: string; v: string }[] = [];
+      const lost: string[] = []; // 붙여넣으면 없어질 메모(문항 번호) — 엑셀로 올리기와 같이 저장하기 전에 묻는다
       for (const c of cells) {
         const sk = `${c.q_id ?? 0}:${c.field}`;
         if (seen.has(sk)) continue;
@@ -134,11 +139,18 @@ export default [
         }
         const now = r ? r[c.field as QField] : String(p[c.field as PaperField] ?? "");
         if (v === now) continue;
-        if (fromText(c.from) !== now) { clash.push(where); continue; }
+        // was = 이 화면이 앞서 보냈지만 답을 잃은 값들: 지금 값이 그것이면 다른 분이 바꾼 것이 아니다(답만 끊긴 뒤 고친 표를 다시 붙임)
+        const mine = () => c.was.some((w) => { try { return (r ? qValue(c.field as QField, w, k, "") : paperValue(c.field as PaperField, w)) === now; } catch { return false; } });
+        if (fromText(c.from) !== now && !mine()) { clash.push(where); continue; }
+        if (r && why === "paste" && c.field === "content" && memoOf(now) && memoOf(v) !== memoOf(now)) {
+          if (!memoOf(v) && publicContent(v) === publicContent(now) && now.length <= PAPER_LIMIT.content) continue; // 세부 내용은 그대로이고 메모만 빠진 글 → 메모를 남긴다(합쳐서 한도를 넘으면 keepMemo 와 같이 묻는다)
+          lost.push(r.no ? `${r.no}번` : "번호 없는 줄");
+        }
         todo.push({ c, where, before: now, v });
       }
       if (bad.length) fail(`틀린 칸이 ${bad.length}개 있어 아무것도 넣지 않았습니다: ${list(bad)}`, 400, "bad_value");
       if (clash.length) fail(`그사이 다른 분이 바꾼 칸이 ${clash.length}개 있어 아무것도 넣지 않았습니다: ${list(clash)}. 다시 불러온 뒤 해 주세요.`, 409, "cell_conflict");
+      askMemo(lost, b.memo_ok);
       const next = new Map(rows.map((r) => [r.id, pickQ(r)]));
       const pset: Record<string, string> = {};
       for (const t of todo) {
@@ -150,8 +162,9 @@ export default [
       const removed = touched.filter((id) => blankRow(next.get(id)!));
       for (const id of touched) {
         if (removed.includes(id)) continue;
-        await tx`update exam_analysis.paper_questions set ${tx(next.get(id)! as unknown as Record<string, string>, ...QF)} where id = ${id}`;
+        await tx`update exam_analysis.paper_questions set ${tx(next.get(id)! as unknown as Record<string, string>, ...QF.filter((f) => f !== "note"))} where id = ${id}`;
       }
+      await seenNotes(tx, todo.filter((t) => t.c.field === "content").map((t) => t.c.q_id!));
       if (removed.length) await tx`delete from exam_analysis.paper_questions where id = any(${removed}::bigint[])`;
       for (const t of todo) {
         if (t.c.q_id !== null && removed.includes(t.c.q_id)) continue;
@@ -180,7 +193,8 @@ export default [
       }
       const vals = (b.values && typeof b.values === "object" && !Array.isArray(b.values) ? b.values : {}) as Record<string, unknown>;
       const where = `${rows.length + 1}번째 줄`;
-      const q = Object.fromEntries(QF.map((f) => [f, qValue(f, vals[f], k, where)])) as Question;
+      const q = pickQ(Object.fromEntries(QF.map((f) => [f, qValue(f, vals[f], k, where)])) as Question);
+      if (q.note) fail(`${where}은 비고를 세부 내용에 합치면 ${PAPER_LIMIT.content.toLocaleString()}자를 넘습니다. 글을 줄여 주세요.`); // 새로 고치지 않은 화면이 보낸 비고
       if (blankRow(q)) fail("빈 줄은 저장하지 않습니다. 번호 말고 칸 하나 이상에 값을 넣어 주세요.", 400, "empty_row");
       if (rows.length >= PAPER_LIMIT.questions) fail(`문항은 ${PAPER_LIMIT.questions}개까지입니다.`, 400, "too_many");
       let at = rows.length, moved = false;
@@ -213,7 +227,7 @@ export default [
       const now = rows.find((r) => r.id === qid)!, from = b.from as Record<string, unknown> | null | undefined;
       if (from != null) {
         if (typeof from !== "object" || Array.isArray(from)) fail("화면이 본 줄이 올바르지 않습니다.");
-        if (QF.some((f) => f in from && fromText(from[f]) !== now[f])) return { ok: true, conflict: true, row: now, ver: p.ver, prev_ver: p.ver };
+        if (QF.some((f) => f !== "note" && f in from && fromText(from[f]) !== now[f])) return { ok: true, conflict: true, row: now, ver: p.ver, prev_ver: p.ver };
       }
       await tx`delete from exam_analysis.paper_questions where id = ${qid}`;
       await logCell(tx, ws, me.email, { paper_id: p.id, q_id: qid, field: "", kind: "delete", before: s, after: null, label: rowLabel(rows, qid) });
@@ -264,7 +278,8 @@ export default [
       }
       const rows = await qRows(tx, p.id);
       const before = { author: p.author, comment: p.comment, questions: rows.map((r) => ({ id: r.id, ...pickQ(r) })) };
-      if (qs) await writeOrder(tx, p.id, qs.map((q) => ({ q: pickQ(q) })));
+      const kept = qs && keepMemo(before.questions, qs);
+      if (kept) { askMemo(kept.lost, b.memo_ok); await writeOrder(tx, p.id, kept.questions.map((q) => ({ q: pickQ(q) }))); }
       await tx`update exam_analysis.papers set author = ${author}, comment = ${comment} where id = ${p.id}`;
       const now = await qRows(tx, p.id);
       const after = { author, comment, questions: now.map((r) => ({ id: r.id, ...pickQ(r) })) };

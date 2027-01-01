@@ -1,4 +1,4 @@
-// 내신 › 성적 결과 탭(5-C): 성적 통계(원본 V-10) · 학교별 추이(V-11) · 학생별 추이(V-12). 우수자 명단(V-13)은 honor.ts.
+// 내신 › 성적 결과 탭(5-C): 성적 통계(원본 V-10) · 학교별 점수 변화(V-11) · 학생별 점수 변화(V-12). 우수자 명단(V-13)은 honor.ts.
 // 원자료는 서버 naesinQuery(원본 resultQuery S-35): 통계·우수자는 고른 학년도, 추이는 전 학년도. 계산·글자는 계산 파일(naesin_calc)이 내고
 // 여기서는 그리기만 한다(result_view.ts). 사이드바의 학교·학년·학교급·시험을 그대로 쓴다(원본과 같음).
 // 다른 탭(성적 입력)에 다녀오면 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
@@ -11,9 +11,11 @@ import { gradeTxt, inSchoolOf, peopleOf, personKey, personView, type QRow, qFilt
 import { isNamed } from "../../../shared/core/name_find";
 import { api } from "../../../shared/core/api";
 import { errMsg, toast } from "../../../shared/ui/ui";
+import { mySaves } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { N, nameBy, schoolsOf, SLOTS } from "./state";
+import { UI } from "./save";
 import { lines, personTable, statsBody, studentBack, studentTable, table } from "./result_view";
 import { duo } from "../../../shared/ui/duo";
 import { MIN_TREND, trendFew } from "../../../shared/ui/chart";
@@ -23,11 +25,17 @@ import { stuSees } from "../../../shell/studentreg";
 const Q = { key: "", rows: null as QRow[] | null, err: "", stale: true, person: "" };
 /** 원자료를 다시 받기([다시 불러오기] 단추). 마지막으로 받은 화면(app)으로 다시 그린다 */
 let again = (): void => {};
+/** 창 폭이 바뀌면 그래프를 새 폭으로 다시 그린다(그림이 줄어 글자가 작아지지 않게 — result_view.ts lineW) */
+let resized = (): void => {}, waiting = false;
+if (typeof window !== "undefined") addEventListener("resize", () => {
+  if (waiting || !document.querySelector(".nr-line")) return;
+  waiting = true; requestAnimationFrame(() => { waiting = false; resized(); });
+});
 /** 성적 입력·변경 기록 탭에 있으면 다음에 결과 탭을 열 때 새로 받는다 */
 export function markStale(): void { Q.stale = true; }
 export function resetResults(): void { Object.assign(Q, { key: "", rows: null, err: "", stale: true, person: "" }); }
 
-/** 학생별 추이의 고른 학생 ↔ 주소(st = 명부 학생 번호 — 학생 화면 [학생별 추이]에서 옴 · 새로 고쳐도 남음). 명부와 이어지지 않은 기록은 번호가 없어 적지 않는다 */
+/** 학생별 점수 변화의 고른 학생 ↔ 주소(st = 명부 학생 번호 — 학생 화면 [학생별 점수 변화]에서 옴 · 새로 고쳐도 남음). 명부와 이어지지 않은 기록은 번호가 없어 적지 않는다 */
 export const applyStudentQ = (q: Record<string, string>): void => { if (q.st) Q.person = q.st; };
 export const studentQ = (): Record<string, string> => (/^[0-9a-f-]{36}$/i.test(Q.person) ? { st: Q.person } : {});
 
@@ -35,13 +43,15 @@ export const studentQ = (): Record<string, string> => (/^[0-9a-f-]{36}$/i.test(Q
  *  조건 줄(shell/naesin.ts 학교 목록)이 본문보다 먼저 부르므로 여기서 막는다(누름 점검 항목 117: 빈 자료에서 naesinQuery 400 '과목을 고르세요') */
 export function qRows(app: App, all: boolean): QRow[] | null {
   if (!N.center || !N.subject) return [];
-  const key = `${N.center}|${N.subject}|${all ? "*" : N.year}`;
+  const ask = { center_id: N.center, subject: N.subject, ...(all ? {} : { school_year: N.year }) }, key = `${N.center}|${N.subject}|${all ? "*" : N.year}`;
   again = () => { Q.stale = true; app.redraw(); };
   if (Q.key !== key || Q.stale) {
     Q.key = key; Q.stale = false; Q.rows = null; Q.err = "";
     void (async () => {
       try {
-        const r = await api<{ rows: QRow[] }>("naesinQuery", { center_id: N.center, subject: N.subject, ...(all ? {} : { school_year: N.year }) });
+        await mySaves(() => UI.pend); // 성적 입력에서 방금 고친 칸의 저장이 끝난 뒤에 받는다(먼저 받으면 고치기 전 점수로 셈한 결과가 그대로 남는다)
+        if (Q.key !== key) return;
+        const r = await api<{ rows: QRow[] }>("naesinQuery", ask);
         if (Q.key === key) Q.rows = r.rows;
       } catch (e) { if (Q.key === key) { Q.err = errMsg(e); Q.rows = []; } }
       app.redraw();
@@ -95,6 +105,7 @@ export function statsMain(app: App, why?: TemplateResult): TemplateResult {
 
 /** 학교별 재원생 평균 추이(원본 rRenderTSchool): 전 학년도, 학년·학교급만 거름 */
 export function schoolMain(app: App): TemplateResult {
+  resized = app.redraw;
   const all = qRows(app, true);
   if (!all) return loading;
   const t = schoolTrend(all, { school: N.school, schoolName: schoolName(), grade: N.grade, level: N.level });
@@ -111,6 +122,7 @@ export function schoolMain(app: App): TemplateResult {
 
 /** 학생별 점수 추이(원본 rRenderTStudent): 위 = 이름 검색(센터 전체)·학생 고르기·앞 학생 · 다음 학생, 아래 = 학교 표 또는 한 학생 */
 export function studentMain(app: App): TemplateResult {
+  resized = app.redraw;
   const all = qRows(app, true);
   if (!all) return loading;
   const people = peopleOf(all, N.year), inSchool = inSchoolOf(people, N.school, N.grade);

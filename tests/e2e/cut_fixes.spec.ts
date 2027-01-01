@@ -6,10 +6,11 @@ import { type J, OWNER, seedBase, seedMany, seedNormal, sql } from "./click_audi
 import { seedRecordList } from "./frame_seed";
 import { testDb } from "./test_db";
 import { namePinned } from "./pin_name";
+import { naesinYear } from "./naesin_year";
 
 let A = "", B = "";
 let term = 0, mock = 0;
-const EXAM = `c=1&y=2026&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=1&g=2&e=${encodeURIComponent("1-중간")}`; // seedNormal 이 만드는 기출 한 건
+const EXAM = `c=1&y=${naesinYear}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=1&g=2&e=${encodeURIComponent("1-중간")}`; // seedNormal 이 만드는 기출 한 건
 test.describe.configure({ mode: "serial" }); // 준비에서 만든 값(A · B · 시험 번호)을 뒤 시험이 쓴다 — 하나가 실패하면 준비부터 다시
 test.use({ viewport: { width: 1707, height: 897 } });
 
@@ -117,7 +118,7 @@ test("기출: 문항 리포트는 내려도 표 머리가 보임 · 출제 통�
   await expect.poll(() => page.locator("main .rs-q thead th").first().evaluate((th) => Math.round(th.getBoundingClientRect().top - document.querySelector("main.main>.content")!.getBoundingClientRect().top))).toBe(0);
   await expect.poll(() => cutBy(page)).toBeLessThanOrEqual(1);
   await page.goto(`/#/${A}/naesin/qstats?${EXAM}`);
-  const names = page.locator("main .an-bars span");
+  const names = page.locator("main .rp-panel .lg em");
   await expect(names.filter({ hasText: "것 8" })).toBeVisible();
   expect(await names.evaluateAll((a) => a.filter((e) => e.scrollWidth > e.clientWidth + 1).length)).toBe(0);
 });
@@ -263,7 +264,7 @@ test("AI 분석 검수: 방향을 못 정한 쪽이 스무 장이어도 안내�
   const Q = JSON.stringify({ questions: [{ no: "1", form: "객관식", source: "", qtype: "계산", unit: "", difficulty: "중", variant: "", content: "가상 문항", note: "" }], comment: "", author: "" });
   sql(`with p as (select workspace_id, school_id from exam_analysis.papers where workspace_id = '${A}' order by id limit 1),
       r as (insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, status, draft, draft_ver, created_by)
-        select workspace_id, school_id, 2026, '수학', 3, 2, '기말', jsonb_build_object('school_id', school_id, 'school_year', 2026, 'subject', '수학', 'grade', 3, 'semester', 2, 'period', '기말'), 'review', '${Q}'::jsonb, 1, 'owner@test.kr' from p returning id),
+        select workspace_id, school_id, ${naesinYear}, '수학', 3, 2, '기말', jsonb_build_object('school_id', school_id, 'school_year', ${naesinYear}, 'subject', '수학', 'grade', 3, 'semester', 2, 'period', '기말'), 'review', '${Q}'::jsonb, 1, 'owner@test.kr' from p returning id),
       f as (insert into exam_analysis.ai_files (run_id, seq, kind, storage_bucket, storage_path, file_size) select id, 1, 'jpg', 'exam', 'zz/orient.jpg', 1000 from r returning id, run_id)
     insert into exam_analysis.ai_pages (run_id, file_id, seq, page_key, thumb_path, image_path, width, height, status, rotate_cw, orient_note, transcript)
       select f.run_id, f.id, g, 'f1p' || g, 'zz/t' || g, 'zz/i' || g, 1000, 1414, 'read', case when g in (3, 4) then 0 end, case when g = 7 then '글자가 옆으로 누움' else '' end, '{"kind":"문항","review":[],"shared":[],"questions":[]}'::jsonb from f, generate_series(1, 20) g`);
@@ -355,7 +356,7 @@ test("줄 맞춤이 옮겨 가는 사이에 또 굴려도 떠난 줄로 되돌�
   }
 });
 
-test("폭 1280 · 움직임 줄이기: 성적 통계 · 학생별 추이 · 계정 · 합격·링크 표가 상자 안에 들어감", async ({ page }) => {
+test("폭 1280 · 움직임 줄이기: 성적 통계 · 학생별 점수 변화 · 계정 · 지원 결과 표가 상자 안에 들어감", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: "reduce" });

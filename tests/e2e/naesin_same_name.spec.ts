@@ -5,12 +5,13 @@ import { expect as base, request as rqNew, test, type Page } from "@playwright/t
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 25_000 });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 20_000 });
 const S: J = {}, shot = shooter("naesin_same_name"), OWNER = "owner@test.kr";
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const call = (a: string, b: J = {}): Promise<J> => apiCall(S.rq, a, b, S.owner, "weiz");
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const shown = ["쌍둥이 (1)", "쌍둥이 (2)", "쌍둥이 (3)", "학교쌍 (가상가중)", "학교쌍 (가상나중)", "홀로가상"];
@@ -48,7 +49,20 @@ test("성적 입력 표: 첫째도 (1), 학교가 다르면 학교 · 바뀐 내
     await c.click(); await expect(list.getByRole("option")).toHaveCount(2); await expect(list).toContainText("학교쌍 (가상가중)");
     await c.press("Escape"); await c.blur(); await expect(c).toHaveValue("학교쌍"); await expect(c).toHaveAttribute("aria-invalid", "false");
   }
-  await shot(page, "1_성적입력"); await prPhoto(page, 891, "naesin-input"); await prPhoto(page, 891, "naesin-input-1280", 1280);
+  await shot(page, "1_성적입력"); await prPhoto(page, 891, "naesin-input"); await prPhoto(page, 891, "naesin-input-1280", 1280); await prPhoto(page, 944, "naesin-card"); await prPhoto(page, 944, "naesin-card-1280", 1280);
+  const was = page.viewportSize()!; // 학교는 학교 칸에만 있으므로 좁은 창에서도 그 칸이 줄어 이름이 잘리지 않아야 한다
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await page.locator(".main td", { has: page.locator('select[aria-label$=" 학교"]') }).first().boundingBox())!.width, { message: "1280 의 학교 칸 폭" }).toBeGreaterThanOrEqual(115);
+  // 학교 칸을 지키느라 표가 상자를 넘으면 [삭제]가 화면 밖으로 나간다(891 검수: 58px 넘침)
+  const fit = await page.getByRole("table", { name: /^내신 성적/ }).evaluate((t) => {
+    const b = t.closest(".gridwrap")!, B = b.getBoundingClientRect(), del = [...t.querySelectorAll("tbody tr:first-child button")].find((x) => x.textContent!.trim() === "삭제")!;
+    return { over: b.scrollWidth - b.clientWidth, del: del.getBoundingClientRect().right <= B.right, cut: [...t.querySelectorAll<HTMLInputElement>('input[aria-label$=" 이름"]')].filter((x) => { // 칸보다 긴 글은 … 로 줄어 scrollWidth 로는 안 잡힌다 — 글 폭을 직접 잰다
+      const c = getComputedStyle(x), g = document.createElement("canvas").getContext("2d")!; g.font = c.font; g.letterSpacing = c.letterSpacing;
+      return g.measureText(x.value).width > x.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+    }).map((x) => x.value) };
+  });
+  expect(fit, "1280 에서 표가 상자에 딱 맞고 이름이 잘리지 않음").toEqual({ over: 0, del: true, cut: [] });
+  await page.setViewportSize(was);
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   const d = page.getByRole("dialog"); for (const n of shown) await expect(d).toContainText(`가상가중 중2 ${n}`);
 });
@@ -68,7 +82,7 @@ test("이름 칸: 같은 이름이 여럿이면 모두 보이고 Enter 로 넣�
   await c.press("Escape");
 });
 
-test("학생별 추이의 이름 찾기: 새 꼴 · 옛 꼴로 한 명 · 여럿이면 고르지 않고 알림", async ({ page }) => {
+test("학생별 점수 변화의 이름 찾기: 새 꼴 · 옛 꼴로 한 명 · 여럿이면 고르지 않고 알림", async ({ page }) => {
   await openAs(page, OWNER, url("student"), 60_000);
   const box = page.getByLabel("학생 이름 검색"), now = page.getByLabel("학생", { exact: true });
   const go = async (q: string) => { await box.fill(q); await box.press("Enter"); await box.blur(); };

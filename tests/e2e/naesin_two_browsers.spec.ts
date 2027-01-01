@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -17,7 +18,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
   return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
@@ -130,7 +131,7 @@ const qContent = async (rq: APIRequestContext) => ((await call(rq, S.owner, "ana
 test("② 기출 분석 문항 입력: 같은 문항 내용을 두 화면에서 동시에 → 한쪽만 충돌 창, 서버·다시 연 화면 같음", async ({ browser, request }) => {
   test.setTimeout(120_000);
   const { pages, close } = await twoPages(browser);
-  const cell = (p: Page) => p.locator(".main").getByLabel("1번째 줄 문항 내용");
+  const cell = (p: Page) => p.locator(".main").getByLabel("1번째 줄 세부 내용");
   for (const p of pages) { await openPaper(p); await expect(cell(p)).toHaveValue("처음 문항"); }
   const a = await race(pages, cell, ["A 가 고친 문항", "B 가 고친 문항"]);
   await expect(a.dlg).toContainText(`다른 분이 넣은 값: ${a.theirs}`);

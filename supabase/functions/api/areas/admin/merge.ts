@@ -76,7 +76,10 @@ export default [
       if (kind === "same" && !/^([0-9a-f-]{36}|q:[0-9]{1,15})$/i.test(to ?? "")) fail("합칠 학생을 고르세요.");
       const id = idIn(b.id), dg = await isDiag(tx, ws, id);
       if (dg && kind === "split") fail("온라인 진단은 두 사람으로 나눌 수 없습니다.");
-      return { ok: true, ...(dg ? await decideDiag(tx, ws, id, kind as Exclude<Kind, "split">, to, me.email) : await decide(tx, ws, id, kind, to, me.email)) };
+      // 온라인 진단: 묶음 가운데 고른 응시만(attempts, 없으면 묶음 전체)
+      const only = b.attempts == null ? null : [...new Set((Array.isArray(b.attempts) ? b.attempts : []).map(idIn))];
+      if (only && (!dg || !only.length)) fail("이을 응시를 고르세요.");
+      return { ok: true, ...(dg ? await decideDiag(tx, ws, id, kind as Exclude<Kind, "split">, to, me.email, only) : await decide(tx, ws, id, kind, to, me.email)) };
     },
   }),
   defineAction({

@@ -6,13 +6,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { diagAccounts, diagPaper, diagTake, WS } from "./diag_kit";
 import { resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial", timeout: 90_000 });
 test.beforeAll(resetDb);
 const OWNER = "owner@test.kr", A = "weiz", LOAD = { timeout: 15_000 };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const shoot = shooter("why_shown");
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const S: J = {};
 /** 두 너비 사진(작업공간 · 센터 이름은 화면에서만 가림) */
 async function shots(page: Page, name: string): Promise<void> {
@@ -121,8 +122,8 @@ test("④ 문항 입력: 지운 시험은 [되살리기] 한 줄 → 누르면 �
   await page.setViewportSize({ width: 1707, height: 897 });
   await openAs(page, OWNER, at("qinput"));
   await expect(page.getByTestId("ana-restore")).toHaveCount(0);
-  await expect(page.locator("main .content").getByTestId("ai-why"), "시험지 AI 분석을 못 쓰는 까닭은 본문에").toContainText("[시험지로 AI 분석]");
-  await expect(page.getByRole("button", { name: "시험지로 AI 분석" })).toBeDisabled();
+  await expect(page.locator("main .content").getByTestId("ai-why"), "시험지 AI 분석을 못 쓰는 까닭은 본문에").toContainText("[시험지 사진·PDF 올려 분석]");
+  await expect(page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" })).toBeDisabled();
   const ver = (await apiCall(request, "anaSheet", S.key, S.o, A)).paper.ver;
   await apiCall(request, "anaDelete", { ...S.key, base: ver }, S.o, A);
   await page.reload();

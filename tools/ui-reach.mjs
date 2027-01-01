@@ -39,7 +39,7 @@ const SCREEN = {
   "web/src/areas/scores/log.ts": ["모의고사 › 바뀐 내역", 2],
   "web/src/shell/naesin.ts": ["내신(조건 줄: 센터·학년도·과목·학교·학년·시험)", 1],
   "web/src/areas/scores/naesin/state.ts": ["내신 › 성적(모든 화면)", 1], "web/src/areas/scores/naesin/save.ts": ["내신 › 성적 입력", 1],
-  "web/src/areas/scores/naesin/pick.ts": ["내신 › 성적 입력(이름 고르기)", 1], "web/src/areas/scores/naesin/results.ts": ["내신 › 성적 통계·학교별·학생별 추이", 2],
+  "web/src/areas/scores/naesin/pick.ts": ["내신 › 성적 입력(이름 고르기)", 1], "web/src/areas/scores/naesin/results.ts": ["내신 › 성적 통계·학교별·학생별 점수 변화", 2],
   "web/src/areas/scores/naesin/log.ts": ["내신 › 성적 입력 › 바뀐 내역", 2], "web/src/areas/scores/naesin/honor.ts": ["내신 › 우수자 명단", 2],
   "web/src/areas/analysis/state.ts": ["내신 › 기출 분석(모든 화면)", 2], "web/src/areas/analysis/editor.ts": ["내신 › 기출 분석 › 문항 입력", 2],
   "web/src/areas/analysis/import.ts": ["내신 › 기출 분석 › 내신 설정 › 가져오기", 2], "web/src/areas/analysis/report.ts": ["내신 › 기출 분석 › 문항 리포트", 2],

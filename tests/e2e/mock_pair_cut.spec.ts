@@ -9,21 +9,20 @@ import { prPhoto } from "./pr_photo";
 
 const expect = baseExpect.configure({ timeout: 20_000 }); // 첫 불러오기가 느린 컴퓨터
 const S: J = {};
-const YEAR = 2031;
 // 만점 100 · 환산 비율 1 이라 환산 총점 = 수학 + 과학. 학생마다 [수학, 과학]
 const EX: { cuts: [string, number, number][]; v: [number, number][] }[] = [
   { cuts: [["가상 가컷", 50, 50], ["가상 앞컷", 10, 10]], v: [[60, 40], [80, 80], [50, 50]] },
   { cuts: [["가상 가컷", 60, 60], ["가상 뒤컷", 20, 20]], v: [[70, 50], [70, 70], [40, 40]] },
 ];
 
-async function exam(rq: APIRequestContext, owner: string, round: number, year = YEAR, sciMax = 100): Promise<number> {
-  const id = (await call(rq, owner, "mockCreate", { school_year: year, round, title: `가상 모의고사 ${round}` }, S.wsA)).id;
+async function exam(rq: APIRequestContext, owner: string, round: number, YEAR = 2031, sciToo = true, sciMax = 100): Promise<number> {
+  const id = (await call(rq, owner, "mockCreate", { school_year: YEAR, round, title: `가상 모의고사 ${round}` }, S.wsA)).id;
   let g = await call(rq, owner, "mockGet", { id }, S.wsA);
   const { cuts, v } = EX[round - 1], one = (area: string, max = 100) => [{ id: null, no: "1", area, max }];
-  g = await call(rq, owner, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: year, round, title: g.exam.title, date: "", conv: { math: "1", sci: "1" }, memo: "",
-    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: one("대수"), sci: one("물리", sciMax) }, cutoffs: cuts.map(([name, math, sci]) => ({ name, math, sci, grp: null })) }, S.wsA);
+  g = await call(rq, owner, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: YEAR, round, title: g.exam.title, date: "", conv: { math: "1", sci: "1" }, memo: "",
+    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: one("대수"), sci: sciToo ? one("물리", sciMax) : [] }, cutoffs: cuts.map(([name, math, sci]) => ({ name, math, sci, grp: null })) }, S.wsA);
   g = await call(rq, owner, "mockTakerAdd", { id, student_ids: S.who }, S.wsA);
-  const cells = (g.takers as J[]).flatMap((t) => (["math", "sci"] as const).map((s, i) => ({ attempt_id: t.id, item_id: g.items[s][0].id, value: v[S.who.indexOf(t.student_id)][i], from: null })));
+  const cells = (g.takers as J[]).flatMap((t) => (["math", "sci"] as const).slice(0, sciToo ? 2 : 1).map((s, i) => ({ attempt_id: t.id, item_id: g.items[s][0].id, value: v[S.who.indexOf(t.student_id)][i], from: null })));
   await call(rq, owner, "mockPaste", { id, cells }, S.wsA);
   return id;
 }
@@ -32,7 +31,7 @@ test.beforeAll(async ({ request }) => {
   test.setTimeout(240_000);
   resetDb();
   const { owner, me } = await seedBase(request);
-  Object.assign(S, await seedNormal(request, owner, me));
+  Object.assign(S, await seedNormal(request, owner, me), { owner });
   S.who = [S.ids[0], S.ids[1], S.ids[3]]; // 앞 둘은 첫 반, 셋째는 둘째 반
   S.e1 = await exam(request, owner, 1);
   S.e2 = await exam(request, owner, 2);
@@ -63,6 +62,13 @@ test("두 시험 합산 · 비교: 커트라인이 시험마다 다르면 두 �
   await expect(note).toContainText("커트라인은 두 시험 커트라인의 평균입니다.");
   await expect(note).toContainText("1차에만 있는 커트라인(가상 앞컷)은 뺐습니다.");
   await expect(note).toContainText("2차에만 있는 커트라인(가상 뒤컷)은 뺐습니다.");
+  // 만점이 같은 두 시험(200 · 200): 표 위 만점 글이 없고 오르내린 점수를 셈하며, 엑셀 첫 줄은 머리 줄
+  await expect(page.getByTestId("pair-full-diff")).toHaveCount(0);
+  await expect(tb.locator("tbody tr td:nth-child(13)"), "앞 시험보다").toHaveText(["▼20.0", "▲20.0", "▼20.0"]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
+  const sheet = (await readXlsx(new Uint8Array(readFileSync(await dl.path()))))[0].rows.map((r) => [...r].map((c) => String(c ?? "")));
+  expect([sheet[0][0], sheet[0][11], sheet[0][12], Number(sheet[1][12])], "엑셀 첫 줄 = 머리 줄").toEqual(["합계 석차", "합계(만점 400)", "앞 시험보다", -20]);
+  await prPhoto(page, 884, "pair-same"); await prPhoto(page, 884, "pair-same-1280", 1280);
 });
 
 test("두 시험 합산 · 비교 › 반 고르기: 줄 · 응시 수 · 평균 · 오른/내린 학생 · 커트라인 이상 수가 그 반의 것 · 석차는 전체 그대로", async ({ page }) => {
@@ -106,7 +112,7 @@ test("두 시험 합산 · 비교: 커트라인에 0.1점도 안 되게 모자�
   test.setTimeout(120_000);
   const owner = await token(request, OWNER.email, OWNER.email), g = await call(request, owner, "mockGet", { id: S.e2 }, S.wsA);
   // 2차 커트라인 수학 60 → 60.06: 커트라인 평균 110.03, 두 시험 평균이 110 인 학생은 0.03 모자람
-  await call(request, owner, "mockConfigSave", { id: S.e2, ver: g.exam.ver, revs: g.exam.revs, school_year: YEAR, round: 2, title: g.exam.title, date: "", conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: true, class_session_id: null,
+  await call(request, owner, "mockConfigSave", { id: S.e2, ver: g.exam.ver, revs: g.exam.revs, school_year: 2031, round: 2, title: g.exam.title, date: "", conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: true, class_session_id: null,
     items: g.items, cutoffs: [{ name: "가상 가컷", math: 60.06, sci: 60, grp: null }] }, S.wsA);
   await page.setViewportSize({ width: 1707, height: 897 });
   await prepare(page);
@@ -118,12 +124,28 @@ test("두 시험 합산 · 비교: 커트라인에 0.1점도 안 되게 모자�
   await page.screenshot({ path: "test-results/shots/mock_pair_cut_tiny.png" });
 });
 
+test("두 시험 합산 · 비교: 한 시험이 과학을 보지 않으면 그 시험의 과학 만점 · 평균은 '-'", async ({ page, request }) => {
+  test.setTimeout(150_000);
+  await exam(request, S.owner, 1, 2032, false);
+  const id = await exam(request, S.owner, 2, 2032);
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, OWNER.email, OWNER.email);
+  await page.goto(`/#/${S.wsA}/mock/${id}/total?w=sum`);
+  const row = async (t: string) => (await page.getByTestId(t).locator("th").allInnerTexts()).map((x) => x.trim());
+  await expect(page.getByTestId("pair-avg")).toBeVisible();
+  await page.screenshot({ path: "test-results/shots/mock_pair_nosci_1707.png" });
+  await prPhoto(page, 827, "pair-max");
+  expect((await row("pair-max")).slice(5, 12)).toEqual(["100", "-", "100", "100", "100", "200", "300"]);
+  expect((await row("pair-avg")).slice(3, 6)).toEqual(["63.3", "-", "63.3"]);
+});
+
 // 환산 만점이 다른 두 시험(200 · 220): 점수를 그대로 빼면 제자리인 학생도 오르내린 것으로 나온다 → 앞 시험보다 · 오른/내린 학생을 '-' 로 두고 까닭을 적는다
 test("두 시험 합산 · 비교: 두 시험의 환산 만점이 다르면 오르내린 점수와 오른 · 내린 학생을 셈하지 않고 까닭을 적음", async ({ page, request }) => {
   test.setTimeout(120_000);
-  const owner = await token(request, OWNER.email, OWNER.email), year = YEAR + 1;
-  await exam(request, owner, 1, year);
-  const e2 = await exam(request, owner, 2, year, 120);
+  await exam(request, S.owner, 1, 2033);
+  const e2 = await exam(request, S.owner, 2, 2033, true, 120);
   await page.setViewportSize({ width: 1707, height: 897 });
   await prepare(page);
   await page.goto("/");

@@ -16,30 +16,36 @@ import { saveState } from "../../shared/ui/save_state";
 import { errMsg, mdw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
+import { cameBack, cameBackStale, newSeen } from "../../shell/fresh";
 import { cf, head } from "../../shell/layout";
 import { classCond, condRow } from "./cond";
 import { classLogButton } from "./log";
-import { className, S, staffName, subjName } from "./state";
-import { AREA, firstCol, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGrid, loadSheet, loadStatus, openWeek, type Pick, refresh, RQ, sheetKey, status, type Status, statusKey, toHref, UI, VIEWS, type View, W, weeklyDirty, weekOfSession, type Wk } from "./week_state";
+import { className, noneHere, S, subjName } from "./state";
+import { AREA, firstCol, GRID, gridKey, hasRec, type Item, itemsOf, lessonDays, loadGrid, loadSheet, loadStatus, myCol, openWeek, type Pick, refresh, RQ, SHEET, sheetKey, staffNames, STAT, status, type Status, statusKey, termStaff, toHref, UI, type View, VIEWS, W, weeklyDirty, weekOfSession, weekStaff, type Wk } from "./week_state";
 import { weekOrder } from "./kid_name";
 import { fillCond, fillView, itemView, pasteDialog } from "./week_more";
 import { nowView } from "./week_now";
+import { nextWaitLine } from "./next_wait";
 
 export { clearWeekQueue } from "./week_state";
 
+const SEEN = newSeen();
 export function weekMain(app: App, parts: string[]): TemplateResult {
+  // 떠났다가 다시 열거나 보기를 바꾸면 새로 받는다: 한 항목씩에서 고친 값 · 되돌린 값 · 다른 화면에서 옮긴 반이 한 주씩에 옛 표로 남아 있고, 그 칸을 고치면 '다른 분이 바꿨다'고 묻던 것(전수조사 26번)
+  const back = cameBack(SEEN, parts[0] ?? "now");
+  if (back) { W.key = ""; W.gkey = ""; }
   if (W.skey !== statusKey(S.termId)) void loadStatus(app, S.termId);
   // 입력 현황은 칸 수(n/m)를 보이므로, 받은 뒤 칸을 저장했으면(weeklyDirty — 다른 보기 · 다른 창에서 넣은 것 포함) 들어올 때 새로 받는다(보이는 표는 둔 채).
   //   다른 보기(주간 입력 · 항목별)는 주차 목록만 쓰므로 저장마다 다시 받지 않는다(걷기 12-23 — 출석을 넣고 입력 현황에 와도 0/3 그대로였다)
-  else if (parts[0] === "fill" && W.st && W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId, true);
+  else if (parts[0] === "fill" && [back, cameBackStale(STAT), W.sdirty !== weeklyDirty.n].some(Boolean) && W.st) void loadStatus(app, S.termId, true);
   // 주소에 주가 없으면(왼쪽 메뉴로 들어옴) 기록이 있는 주를 보고 열 주를 정하므로, 그사이 저장한 것이 있으면 먼저 새로 받는다
   else if ((parts[0] ?? "now") === "now" && !parts[3] && W.st && W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId);
   const st = W.st;
   // 쓰면 바로 저장 글(auto)은 고칠 수 있는 분에게만 — 열람 계정에는 숨김(총괄 12-21)
   const shell = (body: TemplateResult, o: { cond?: TemplateResult; actions?: TemplateResult } = {}) =>
     html`${head({ title: "주간 기록", cond: o.cond ?? classCond(app), actions: o.actions,
-      save: saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "", { detail: UI.pend ? "" : W.saved, retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined, auto: parts[0] !== "fill" && can(app, "scores_weekly", "editor") }) })}
-    <div class="content">${noWeek(app, st)}${body}</div>`;
+      save: saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "", { detail: UI.pend ? "" : W.saved, retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined, auto: parts[0] !== "fill" && can(app, "scores_weekly", "editor") && !noneHere(app, "scores_weekly") }) })}
+    <div class="content">${noWeek(app, st)}${nextWaitLine(app, "week")}${body}</div>`;
   if (W.serr) return shell(html`<div class="card"><div class="empty">${W.serr}<br><button class="btn" style="margin-top:var(--sp-3)" @click=${() => loadStatus(app, S.termId)}>다시 불러오기</button></div></div>`);
   if (!st) return shell(html`<div class="loading">불러오는 중…</div>`);
   if (!st.weeks.length) {
@@ -67,7 +73,7 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
     if (sid && firstSid(w, cls, sub) === sid) sid = 0;
     x = sid ? `${w.id}.${sid}` : String(w.id);
   } else if (view === "item") x = itemsOf(st.modes).some(([k]) => k === x) ? x : "att";
-  else x = x === "all" || x === "mine" ? x : st.me_staff && st.cols.some((c) => c.staff_id === st.me_staff) ? "mine" : "all";
+  else x = x === "all" || x === "mine" ? x : st.cols.some((c) => myCol(st, c)) ? "mine" : "all";
   const p: Pick = { view, cls, sub, x };
   if (v0 !== view || Number(c0) !== cls || Number(s0) !== sub || x0 !== x) { replaceHash(toHref(app, p)); return html`<div class="loading">불러오는 중…</div>`; }
 
@@ -80,12 +86,15 @@ export function weekMain(app: App, parts: string[]): TemplateResult {
   }
   const cond = pickCond(app, st, p, vt);
   if (view === "item") {
+    if (cameBackStale(GRID) && W.gkey === gridKey(cls, sub, x as Item) && W.grid) { W.grid = null; void loadGrid(app, cls, sub, x as Item, true); }
     if (W.gkey !== gridKey(cls, sub, x as Item)) void loadGrid(app, cls, sub, x as Item);
     const g = W.gkey === gridKey(cls, sub, x as Item) ? W.grid : null;
     return shell(W.gerr ? retryCard(W.gerr, () => loadGrid(app, cls, sub, x as Item)) : !g ? html`<div class="loading">불러오는 중…</div>` : itemView(app, { ...g, rows: weekOrder(g.rows) }, p),
       { cond, actions: logBtn(app, null, cls) });
   }
   const [wk, sid] = weekSid(x);
+  // 옛 명단에 쓰지 않게 보던 표는 치우고 받는다(서버가 막아 칸에 남은 표시는 그대로)
+  if (cameBackStale(SHEET) && W.key === sheetKey(cls, sub, wk, sid) && W.sheet) { W.sheet = null; void loadSheet(app, cls, sub, wk, true, sid); }
   if (W.key !== sheetKey(cls, sub, wk, sid)) {
     void loadSheet(app, cls, sub, wk, false, sid);
     if (W.sdirty !== weeklyDirty.n) void loadStatus(app, S.termId, true); // 주 고르기의 '기록 있음'도 방금 저장한 것까지
@@ -107,9 +116,9 @@ async function backup(app: App): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
 }
-/** 그 주(날짜 범위) 그 반 · 과목의 첫 수업 회차 id(없으면 0) — 서버 weekSheet 의 첫 칸과 같은 차례(날짜 · 시작 · 번호) */
+/** 그 주(주차 이름) 그 반 · 과목의 첫 수업 회차 id(없으면 0) — 서버 weekSheet 의 첫 칸과 같은 차례(날짜 · 시작 · 번호) */
 function firstSid(w: Wk, cls: number, sub: number): number {
-  const ss = (S.term?.sessions ?? []).filter((s) => s.kind === "class" && w.from && s.on_date >= w.from && s.on_date <= w.to && s.cells.some((c) => c.class_id === cls && c.subject_id === sub))
+  const ss = (S.term?.sessions ?? []).filter((s) => s.kind === "class" && s.week_label === w.label && s.cells.some((c) => c.class_id === cls && c.subject_id === sub))
     .sort((a, b) => a.on_date.localeCompare(b.on_date) || a.start_t.localeCompare(b.start_t) || a.id - b.id);
   return ss[0]?.id ?? 0;
 }
@@ -164,7 +173,9 @@ function pickCond(app: App, st: Status, p: Pick, vt: TemplateResult): TemplateRe
       ${itemsOf(st.modes).map(([k, l]) => html`<option value=${k} .selected=${live(k === p.x)}>${l}</option>`)}</select>`, "항목");
     sum = `${itemsOf(st.modes).find(([k]) => k === p.x)?.[1] ?? ""} · ${className(p.cls)} · ${subjName(p.sub)}`;
   }
+  // 선생님 이름 = 보고 있는 주에 맡은 분(학기 도중 바뀌어도 전 주에는 그때 선생님). 여러 주를 보는 항목별은 맡은 차례로 모두
+  const tchOf = (s: number) => staffNames(p.view === "now" ? weekStaff(st, st.weeks.find((k) => k.id === weekSid(p.x)[0]), p.cls, s) : termStaff(st, p.cls, s));
   return classCond(app, { summary: sum, short, lead: vt, body: condRow(html`${first}
     ${pickOne("반", clsIds.map((c) => [c, className(c)]), p.cls, toCls)}
-    ${pickOne("과목", subs.map((c) => [c.subject_id, `${subjName(c.subject_id)}${staffName(c.staff_id) ? ` · ${staffName(c.staff_id)}` : ""}`]), p.sub, (s) => to({ sub: s }))}`) }); // 고르기를 왼쪽에 붙임(총괄 12-20)
+    ${pickOne("과목", subs.map((c) => [c.subject_id, `${subjName(c.subject_id)}${tchOf(c.subject_id) ? ` · ${tchOf(c.subject_id)}` : ""}`]), p.sub, (s) => to({ sub: s }))}`) }); // 고르기를 왼쪽에 붙임(총괄 12-20)
 }

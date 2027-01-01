@@ -81,7 +81,7 @@ Deno.test({ name: "준비: 두 영역 켜기·계정(관리·입력·열람·센
     SC[k] = s.id;
   }
   ok200(await W("owner", "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: ["상", "중", "하"] }));
-  ok200(await W("ad", "anaSave", { ...key(), comment: "기본 개념 위주의 시험입니다.\n둘째 줄", memo: "내부 메모 비밀", author: "작성 가명",
+  ok200(await W("ad", "anaSave", { ...key(), comment: "기본 개념 위주의 시험입니다.\n둘째 줄\n[메모] 총평 아래 비밀", memo: "내부 메모 비밀", author: "작성 가명",
     questions: [q("1"), q("2", { difficulty: "중", form: "서술형" }), q("3", { difficulty: "하", unit: "[중2] 연립방정식" })] }));
   ok200(await W("ad", "anaSave", { ...key({ subject: "영어" }), comment: "영어 총평", questions: [q("1", { unit: "" })] }));
   ok200(await W("owner", "anaSave", { ...key({ school_id: SC.Y }), comment: "B 총평", questions: [q("1")] }, "yonsei"));
@@ -100,12 +100,13 @@ Deno.test({ name: "① 기출 분석 정상 전송: 서명 통과·허용 칸만
   ok(got.analysis.unit_weights.every((x: J) => typeof x.weight === "number" && x.weight >= 0 && x.weight <= 100 && !("ratio" in x)), "unit_weights 는 weight 키(받는 쪽 규격)");
   ok(/^\d+$/.test(r1.post_id), `받는 쪽 숫자 post_id 를 글자로: ${r1.post_id}`);
   const raw = JSON.stringify(got);
-  for (const bad of ["내부 메모", "작성 가명", "내부 비고", "문항 원문", "hp-ad@"]) ok(!raw.includes(bad), `보낸 글에 ${bad} 없음`);
+  eq(got.analysis.overview, "기본 개념 위주의 시험입니다.\n둘째 줄", "총평은 '[메모]' 줄 앞까지");
+  for (const bad of ["내부 메모", "총평 아래 비밀", "작성 가명", "내부 비고", "문항 원문", "hp-ad@"]) ok(!raw.includes(bad), `보낸 글에 ${bad} 없음`);
   const r2 = ok200(await W("ad", "anaPushHomepage", key()));
   eq([r2.deduplicated, r2.post_id], [true, r1.post_id], "같은 내용 = 같은 키");
   eq(fake.received[n0 + 1].key, fake.received[n0].key);
-  // 내용을 고쳐 저장(ver 증가) → 새 키 → 새 건
-  ok200(await W("ad", "anaSave", { ...key(), comment: "고친 총평입니다.", memo: "내부 메모 비밀", author: "작성 가명", questions: [q("1"), q("2")] }));
+  // 내용을 고쳐 저장(ver 증가) → 새 키 → 새 건(메모가 있는 문항을 일부러 빼므로 memo_ok — 물음은 question_note_test)
+  ok200(await W("ad", "anaSave", { ...key(), memo_ok: true, comment: "고친 총평입니다.", memo: "내부 메모 비밀", author: "작성 가명", questions: [q("1"), q("2")] }));
   const r3 = ok200(await W("ad", "anaPushHomepage", key()));
   eq(r3.deduplicated, false);
   ok(fake.received[n0 + 2].key !== fake.received[n0].key, "새 멱등 키");
@@ -151,9 +152,13 @@ Deno.test({ name: "③ 개인정보: 총평·설명의 전화번호·이메일�
   eq(fake.received.length, n0);
 }});
 
-Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고, 켜면 유형 분포 · 문항 줄이 나가고 비고는 안 나감, 그 센터 학생 이름이 세부 내용에 있으면 막음", ...opts, fn: async () => {
-  const n0 = fake.received.length, k = key({ period: "기말" }), save = (content: string, note = "") => W("ad", "anaSave", { ...k, comment: "가상 총평", questions: [q("1", { content, note, qtype: "계산" }), q("2", { qtype: "" })] });
-  ok200(await save("가상 세부 글", "내부 비고 비밀"));
+Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고, 켜면 유형 분포 · 문항 줄이 나가고 세부 내용으로 옮긴 옛 비고(0054)는 안 나감, 그 센터 학생 이름이 세부 내용에 있으면 막음", ...opts, fn: async () => {
+  const n0 = fake.received.length, k = key({ period: "기말" }), save = (content: string) => W("ad", "anaSave", { ...k, memo_ok: true, comment: "가상 총평", questions: [q("1", { content, note: "", qtype: "계산" }), q("2", { qtype: "", note: "" })] });
+  ok200(await save("가상 세부 글"));
+  // 옛 화면에서 적은 비고가 0054 로 옮겨 붙은 줄
+  await sql`update exam_analysis.paper_questions set note = '내부 비고 비밀' where content = '가상 세부 글'`;
+  await sql.unsafe(Deno.readTextFileSync(new URL("../../supabase/migrations/0054_question_note_merge.sql", import.meta.url))).simple();
+  eq((await sql`select content from exam_analysis.paper_questions where note = '내부 비고 비밀'`)[0].content, "가상 세부 글\n[메모] 내부 비고 비밀", "옮겨 붙음");
   ok200(await W("ad", "anaPushHomepage", k));
   ok(!("type_dist" in (fake.received[n0].body as J).analysis) && !("questions" in (fake.received[n0].body as J).analysis), "기본은 꺼짐");
   Deno.env.set("WHUB_HOMEPAGE_QUESTION_DETAIL", "on");
@@ -168,8 +173,24 @@ Deno.test({ name: "③-2 문항별 표(켰을 때만): 끄면 두 칸이 없고,
     code(await W("ad", "anaPushHomepage", k), 400, "student_name", "그 센터 학생 이름");
     ok200(await save("가상다른솔 이야기"));
     ok200(await W("ad", "anaPushHomepage", k));
+    // 번호 12자까지는 보내고, 넘으면 어느 줄인지 알리고 막음(받는 쪽이 글 전체를 거절하므로)
+    const nos = (no: string) => W("ad", "anaSave", { ...k, memo_ok: true, comment: "가상 총평", questions: [q("1"), q(no)] });
+    ok200(await nos("서술형 가상 1-2번".padEnd(13, "가")));
+    const long = await W("ad", "anaPushHomepage", k);
+    code(long, 400, "question_no_long", "13자");
+    ok(/2번째 줄/.test(long.json.error) && !/1번째 줄/.test(long.json.error), long.json.error);
+    // 빈 번호 · 겹친 번호("13번" = 13)도 받는 쪽이 거절하므로 먼저 막음
+    ok200(await nos(""));
+    const blank = await W("ad", "anaPushHomepage", k);
+    code(blank, 400, "question_no_blank"); ok(/\(2번째 줄\)/.test(blank.json.error), blank.json.error);
+    ok200(await nos("1 번"));
+    const twice = await W("ad", "anaPushHomepage", k);
+    code(twice, 400, "question_no_twice"); ok(/1 — 1 · 2번째 줄/.test(twice.json.error), twice.json.error);
+    eq(fake.received.length, n0 + 3, "보내지 않음");
+    ok200(await nos("서술형 1-2번".padEnd(12, "가")));
+    ok200(await W("ad", "anaPushHomepage", k));
   } finally { Deno.env.delete("WHUB_HOMEPAGE_QUESTION_DETAIL"); await sql`delete from exam_analysis.papers where period = '기말' and comment = '가상 총평'`; }
-  eq(fake.received.length, n0 + 3);
+  eq(fake.received.length, n0 + 4);
 }});
 
 Deno.test({ name: "④ 설정 없음 503(비밀값·주소 안 보임) · 센터 짝 없음 400", ...opts, fn: async () => {
@@ -235,7 +256,7 @@ Deno.test({ name: "⑦ 동시: 같은 내용 두 번 동시 → 받는 쪽 새 �
   const one = (rs: R[]) => eq(rs.map((r) => r.json.deduplicated).sort(), [false, true]);
   await race(["anaPushHomepage"], {
     rounds: 3, ok: 2, check: one,
-    setup: async (i) => { ok200(await W("ad", "anaSave", { ...k, comment: `동시 ${i}회 총평`, questions: [q("1"), q(String(i + 2))] })); },
+    setup: async (i) => { ok200(await W("ad", "anaSave", { ...k, memo_ok: true, comment: `동시 ${i}회 총평`, questions: [q("1"), q(String(i + 2))] })); },
     calls: same(2, () => W("ad", "anaPushHomepage", k)),
   });
   const keys = fake.received.slice(-6).map((x) => x.key);

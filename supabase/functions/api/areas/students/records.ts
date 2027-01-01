@@ -23,9 +23,13 @@ import { naesinRowsOfStudent } from "../naesin/results.ts";
 import { evalData, termPre } from "../weekly/dashboard.ts";
 import { focusTop, focusWin } from "../weekly/focus.ts";
 import { courseWeeks, dayOf, kidsOf, rangeLabel, setsOf } from "../../lib/report_range.ts";
+import { hiddenKs } from "../../lib/report_trash.ts";
+import { dropTexts } from "../../lib/class_drop.ts";
+import { quitTexts } from "../../lib/class_quit.ts";
 import admStudents from "../admission/students.ts";
 import admEssay from "../admission/essay.ts";
 import admIq from "../admission/interview.ts";
+import { classTextCol, ready0060 } from "../../lib/class_sci.ts";
 
 type J = Record<string, unknown>;
 
@@ -89,7 +93,7 @@ export default [
       const seeEval = !!(await areaOpen(tx, me, ws, "scores_weekly"));
       if (!seeClass && !seeEval) return { ok: true, student_id: sid, courses: null, see_eval: false };
       const rows = await tx`
-        select e.course_id::int as course_id, c.name as course, c.active as course_active, e.class_id::int as class_id, coalesce(k.name, '') as class_name,
+        select e.course_id::int as course_id, c.name as course, c.active as course_active, e.class_id::int as class_id, ${classTextCol(tx, await ready0060(tx))} as class_name,
                e.status, e.hope1, e.hope2, ${termPick(tx)}::int as term_id
         from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws} left join class.classes k on k.id = e.class_id
         where e.student_id = ${sid}
@@ -103,6 +107,10 @@ export default [
         const now = e.status !== "left" && e.course_active === true;
         const c: J = { course_id: e.course_id, course: e.course, course_active: e.course_active, class_id: e.class_id, class_name: e.class_name,
           status: e.status, now, term_id: term, term: t?.name ?? "", weekly: null };
+        const gone = e.class_id == null && e.status !== "left" ? (await dropTexts(tx, e.course_id as number, sid)).get(sid) : undefined;
+        const quit = e.status === "left" ? (await quitTexts(tx, e.course_id as number, sid)).get(sid) : undefined;
+        if (quit) c.left_text = quit.text; // "그만둠 (12월 30일까지 수강)"
+        if (gone) c.dropped = gone.text; // 새 학기에서 빠진 학생: "2차에서 빠짐 (1차까지 수강)"
         if (evalRow) {
           c.hope1 = e.hope1 ?? ""; c.hope2 = e.hope2 ?? "";
           const reports = await tx`select r.term_id::int as term_id, t.name as term, r.k, r.updated_at from class.reports r join class.terms t on t.id = r.term_id
@@ -113,22 +121,23 @@ export default [
             const pre = await termPre(tx, { id: term, course_id: e.course_id as number });
             const d = await evalData(tx, term, e.course_id as number, e.class_id as number, { pre });
             const me1 = d.rows.find((x) => x.student_id === sid);
-            if (me1 && me1.final != null && me1.nrec > 0) { // 기록 없음(nrec 0)은 평가 없음으로(석차 · 반 통계에서 빠짐)
-              ev = { final: me1.final, rank: me1.rank, n: d.st.n, avg: d.st.final, math: me1.math, sci: me1.sci, mock_recent: me1.mockRecent,
+            if (me1 && me1.final != null && me1.nrec > 0) { // 기록 없음(nrec 0)은 평가 없음으로(석차 · 반 통계에서 빠짐) · mock_n = 이 학생이 본 회 수(평가 화면의 학생 줄과 같음)
+              ev = { final: me1.final, rank: me1.rank, n: d.st.n, avg: d.st.final, math: me1.math, sci: me1.sci, mock_recent: me1.mockRecent, mock_n: me1.trend.length,
                 weak: me1.weak, weak_name: me1.weak != null ? (d.subjects.find((x) => x.id === me1.weak)?.name ?? "") : "" };
             }
-            const { w } = await focusWin(tx, term, undefined, pre);
-            // 집중관리 차수(그 날짜까지)를 집중관리 화면과 같은 반으로 계산(반 = 차수 끝 날의 반)
-            const d2 = await evalData(tx, term, e.course_id as number, e.class_id as number, { upto: w.upto, pre });
+            const { w, on } = await focusWin(tx, term); // 관리 대상 화면과 같은 기준일(끝난 학기는 끝 날의 반)
+            const d2 = on === d.on ? d : await evalData(tx, term, e.course_id as number, e.class_id as number, { on, pre });
             focus = { k: w.k, label: w.label, in_focus: focusTop(d2.list).some((x) => x.student_id === sid) };
             }
           // 이 학생이 든 리포트(과정의 모든 학기 · 나중에 만든 것 먼저)와 그때의 반
-          const terms = await courseWeeks(tx, e.course_id as number), kidsAt = await kidsOf(tx, e.course_id as number), sets = await setsOf(tx, terms.map((x) => x.id));
+          const terms = await courseWeeks(tx, e.course_id as number), kidsAt = await kidsOf(tx, e.course_id as number), sets = await setsOf(tx, terms.map((x) => x.id), false, terms);
           const nameOf = new Map(sets.map((s) => [`${s.term_id}|${s.no}`, s.name]));
-          for (const r of reports) r.name = nameOf.get(`${r.term_id}|${r.k}`) ?? (Number(r.k) ? `${r.k}차` : "11월 진단");
+          const hid = new Set((await hiddenKs(tx, terms.map((x) => x.id))).map((h) => `${h.term_id}|${h.k}`)), shown = reports.filter((r) => !hid.has(`${r.term_id}|${r.k}`)); // 삭제한(감춘) 리포트의 총평은 빼고
+          for (const r of shown) r.name = nameOf.get(`${r.term_id}|${r.k}`) ?? (Number(r.k) ? `${r.k}차` : "11월 진단");
           report_ks = sets.flatMap((s) => { const cls = kidsAt.of(s, dayOf(s, terms.find((x) => x.id === s.term_id)!)).find((x) => x.sid === sid)?.cls ?? null;
             return cls != null ? [{ term_id: s.term_id, class_id: cls, k: s.no, label: `${s.name} · ${s.mocks_only ? "모의고사만" : rangeLabel(terms, s)}` }] : []; });
-          c.weekly = { eval: ev, focus, report_ks, reports };
+          report_ks = report_ks.map((x) => report_ks.some((y) => y !== x && y.label === x.label) ? { ...x, label: `${terms.find((t) => t.id === x.term_id)?.name ?? ""} · ${x.label}` } : x); // 두 학기에 이름 · 주가 같은 리포트가 있으면 학기 이름을 앞에
+          c.weekly = { eval: ev, focus, report_ks, reports: shown };
         }
         courses.push(c);
       }

@@ -1,5 +1,5 @@
 // 저장 걷기 — 실전특강 진도 · 평가 · 리포트: 주차(weekSave) · 조치 기록 쓰기·삭제(followupSave · followupDelete) · 리포트 실행 계획·총평(reportPlanSave · reportTextSave)
-//   · 리포트 발송 기록(sendSave) · 학기 모의고사 풀기(termMockDelete).
+//   · 리포트 발송 기록(sendSave) · 모의고사 석차 기준(termMockSave).
 //   동작마다: 넣기 → 새로 고침 → 그대로 · 두 창(늦은 쪽은 묻기·안내) · 서버 오류·끊김 때 거짓 저장됨 없음 + 쓴 것 남음 · 지우기에 확인.
 //   이미 다른 시험이 보는 것: 진도 칸 두 창·되돌리기(class_4a) · 조치 기록 창 닫기 물음(class) · 기준 묶음(save_walk_class). 자료는 모두 지어낸 가상 자료.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -124,6 +124,7 @@ test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 
   const recs = (p: Page) => p.getByRole("dialog", { name: /^조치 기록 보기/ });
   const del = async (p: Page) => {
     if (!await recs(p).count()) await low(p).first().getByRole("button", { name: /기록 \d+건 보기$/ }).click();
+    await expect(recs(p).locator("thead th.act"), "[삭제] 칸 머리는 정렬하지 않음").not.toHaveClass(/sort/);
     await recs(p).getByRole("button", { name: /기록 삭제$/ }).click();
     await dlg(p, "기록 삭제").getByRole("button", { name: "삭제" }).click();
   };
@@ -146,21 +147,22 @@ test("조치 기록: 쓰기 답이 끊긴 뒤 다시 눌러도 하나 · 새로 
   await b.context().close();
 });
 
-test("조치 기록 날짜가 고른 기간 밖: 저장 전에 그 자리에 한 줄로 알림(막지 않음) · 기간 안으로 고치면 사라짐 · 끝날과 다음 날 · 그대로 저장하면 목록에 없고 미조치", async ({ page, request }) => {
+test("조치 기록 날짜가 학기 처음 ~ 오늘 밖: 저장 전에 그 자리에 한 줄로 알림(막지 않음) · 기간 안으로 고치면 사라짐 · 끝날과 다음 날 · 그대로 저장하면 목록에 없고 미조치", async ({ page, request }) => {
   shotNames();
   await openAs(page, "owner@test.kr", `${url("care")}?f=all`);
   const row = page.locator('table.fu tbody tr[data-kind="low5"]').first();
   await row.getByRole("button", { name: "조치 기록 쓰기" }).click();
   const d = page.getByRole("dialog", { name: /^조치 기록/ }), day = d.getByLabel("날짜"), note = d.locator("#fu-out");
-  const OUT = "이 기록은 고른 기간(03-21 (토) ~ 06-30 (화)) 밖이라 이 목록에는 안 보이고 ‘조치 전’으로 남습니다.";
+  const OUT = "이 기록은 학기 처음(03-01 (일)) ~ 오늘까지의 기록이 아니라 이 목록에는 안 보이고 ‘조치 전’으로 남습니다.";
   await day.fill("2026-04-01");
   await expect(note, "기간 안이면 없음").toHaveCount(0);
-  for (const [v, out] of [["2026-03-20", true], ["2026-03-21", false], ["2026-06-30", false], ["2026-07-01", true]] as const) {
+  const kst = (add: number) => new Date(Date.now() + 9 * 36e5 + add * 864e5).toISOString().slice(0, 10);
+  for (const [v, out] of [[kst(0), false], [kst(1), true], ["2026-03-01", false], ["2026-02-28", true]] as const) {
     await day.fill(v);
     if (out) await expect(note, v).toHaveText(OUT); else await expect(note, v).toHaveCount(0);
   }
   await d.getByLabel("내용").fill("가상 기간 밖 상담");
-  await expect(day, "다시 그려도 고른 날짜 그대로").toHaveValue("2026-07-01");
+  await expect(day, "다시 그려도 고른 날짜 그대로").toHaveValue("2026-02-28");
   await shot(page, "care_period_note");
   await sent(page, "followupSave", () => d.getByRole("button", { name: "저장", exact: true }).click());
   await expect(d).toHaveCount(0);
@@ -347,35 +349,81 @@ test("다시 열면 새로 받음(12-27): 다른 메뉴에 있는 동안 다른 
   }
 });
 
-test("모의고사 평가에서 빼기: 묻기 · 서버 오류·끊김이면 남음 · 두 창 — 다른 창이 바꾼 회차는 빼지 않고 안내 → 빼기 · 새로 고쳐도 없음(점수는 남음)", async ({ page, request }) => {
+test("칸 머리 정렬: 발송 기록(적는 동안 줄이 옮겨 다니지 않음 · 세 번째 누르면 처음 차례) · 학생 리포트 목록(앞 · 다음 학생도 같은 차례) · 관리 대상", async ({ page, request }) => {
+  const A = "가상걷기일", B = "가상걷기이";
+  const day = async (n: string, value: string) => { const s = ((await call(request, "reportExtra", { term_id: S.term, k: 1 })).sends as J[]).find((x) => x.student_id === S.stu[n]); await call(request, "sendSave", { term_id: S.term, student_id: S.stu[n], kind: "report", k: 1, field: "sent_on", value, from: s?.sent_on ?? "" }); };
+  await day(A, "2026-04-09"); await day(B, "2026-04-05");
+  const names = async (p: Page, sel: string) => (await p.locator(`${sel} tbody tr`).allInnerTexts()).map((x) => [A, B].find((n) => x.includes(n))).filter(Boolean);
+  await openAs(page, "owner@test.kr", url(`reportsend/${S.cls}/1`));
+  const th = (sel: string, h: string) => page.locator(`${sel} thead th`, { hasText: new RegExp(`^${h}`) }), sent1 = th("table.t", "보낸 날");
+  await expect(sent1).toBeVisible({ timeout: 30_000 });
+  const first = await names(page, "table.t");
+  await sent1.click(); await expect(sent1).toContainText("▲"); expect(await names(page, "table.t")).toEqual([B, A]);
+  await sent(page, "sendSave", () => page.getByLabel(`${B} 보낸 날`).fill("2026-04-20"));
+  await expect(page.getByLabel(`${B} 보낸 날`)).toHaveValue("2026-04-20");
+  expect(await names(page, "table.t"), "적어도 줄은 그 자리").toEqual([B, A]);
+  await sent1.click(); await expect(sent1).toContainText("▼"); expect(await names(page, "table.t"), "다시 누르면 새 값으로").toEqual([B, A]);
+  await sent1.click(); await expect(sent1).toHaveText("보낸 날"); expect(await names(page, "table.t")).toEqual(first);
+  // 리포트 목록: 모의 평균은 처음 누르면 높은 것부터 = 일 → 이, 다시 누르면 이 → 일. 보기 창의 다음 학생도 그 차례
+  await page.goto(url(`report/${S.cls}/1`));
+  const avg = th(".rp-list", "넣은 .*평균");
+  await expect(avg).toBeVisible({ timeout: 30_000 });
+  await avg.click(); await expect(avg).toContainText("▼"); expect(await names(page, ".rp-list"), "점수는 높은 것부터").toEqual([A, B]);
+  await avg.click(); await expect(avg).toContainText("▲"); expect(await names(page, ".rp-list")).toEqual([B, A]);
+  // 고른 학생 인쇄 · 반 전체 인쇄도 보이는 차례
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.locator(".rp-list thead input[type=checkbox]").check();
+  for (const b of [/^고른 학생 인쇄/, /^반 전체 인쇄/]) {
+    await page.getByRole("button", { name: b }).click();
+    const pages = page.locator("#paper-print .rp-page");
+    await expect(pages.first()).toContainText(B); await expect(pages.last()).toContainText(A);
+    await expect(page.locator("body")).toHaveClass(/pr-paper/); // 종이는 한 프레임 먼저 붙는다 — 인쇄 모양을 입은 뒤(끝을 기다리는 중)에 끝을 알림
+    await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+    await expect(pages).toHaveCount(0);
+  }
+  await page.locator(".rp-list button.pv-open").first().click();
+  const v = page.locator("dialog.pv");
+  await expect(v.locator(".namebox").first()).toHaveText(B);
+  await v.getByRole("button", { name: "다음 학생 ▶" }).click();
+  await expect(v.locator(".namebox").first(), "다음 학생 = 목록의 다음 줄").toHaveText(A);
+  await page.goto(`${url("care")}?f=all`);
+  const kind = th("table.fu", "종류"), kinds = () => page.locator("table.fu tbody tr td:nth-child(5)").allInnerTexts();
+  await expect(kind).toBeVisible({ timeout: 30_000 });
+  const was = await kinds(), ko = [...was].sort((a, b) => a.localeCompare(b, "ko"));
+  await kind.click(); await expect(kind).toContainText("▲"); expect(await kinds()).toEqual(ko);
+  await kind.click(); await kind.click(); await expect(kind).toHaveText("종류"); expect(await kinds(), "처음 차례 = 처리할 것 먼저").toEqual(was);
+});
+
+test("모의고사 석차 기준 바꾸기: 묻기 · 서버 오류·끊김이면 그대로 · 두 창 — 다른 창이 바꾼 회차는 덮지 않고 안내 → 바꾸기 · 새로 고쳐도 그대로 · 넣고 빼는 칸 없음", async ({ page, request }) => {
   await openAs(page, "owner@test.kr", url("rules"));
-  const tb = page.getByRole("table", { name: "평가에 넣는 모의고사 표" }), row = tb.locator("tbody tr").last(), tick = row.getByRole("checkbox");
+  const tb = page.getByRole("table", { name: "평가에 드는 모의고사 표" }), sel = tb.locator("tbody tr").last().getByLabel(/3회 석차 기준$/);
   await expect(tb.locator("tbody tr")).toHaveCount(3, { timeout: 30_000 });
-  const ask = dlg(page, "평가 · 리포트에서 뺄까요?"), off = async () => { await tick.click(); await ask.getByRole("button", { name: "빼기" }).click(); };
-  const rounds = async () => (await call(request, "evalRounds", { term_id: S.term })).rounds as J[];
-  await tick.click();
+  await expect(tb.getByRole("checkbox"), "어느 시험이 드는지는 셈으로 정함(원장님 12-31)").toHaveCount(0);
+  const ask = dlg(page, "석차 기준 바꾸기"), to = async (v: string) => { await sel.selectOption(v); await ask.getByRole("button", { name: "바꾸기" }).click(); };
+  const three = async () => ((await call(request, "evalRounds", { term_id: S.term })).rounds as J[]).find((x) => x.no === 3)!;
+  await expect(sel).toHaveValue("course");
+  await sel.selectOption("all");
   await ask.getByRole("button", { name: "취소" }).click();
+  await expect(sel, "취소하면 그대로").toHaveValue("course");
   for (const how of ["500", "cut"] as const) {
-    const f = await failAction(page, "termMockDelete", how);
-    await off();
+    const f = await failAction(page, "termMockSave", how);
+    await to("all");
     await expect.poll(() => f.hit.length).toBeGreaterThan(0);
     f.off();
-    await noFalseSaved(page, /리포트에서 뺐습니다/);
-    await expect(tick, `${how}: 남음`).toBeEnabled({ timeout: 15_000 });
-    await expect(tick, `${how}: 남음`).toBeChecked();
+    await noFalseSaved(page, /석차 기준을 바꿨습니다/);
+    await expect(sel, `${how}: 그대로`).toBeEnabled({ timeout: 15_000 });
+    await expect(sel, `${how}: 그대로`).toHaveValue("course");
   }
-  // 다른 창이 석차 기준을 바꿈 → 이 창의 풀기는 거절 · 표를 새로 받음
-  const r = (await rounds()).find((x) => x.no === 3)!;
-  await call(request, "termMockSave", { term_id: S.term, id: r.id, ver: r.ver, assessment_id: r.assessment_id, on_date: r.own_date ?? "", rank_basis: "all" });
-  await sent(page, "termMockDelete", off);
-  await noFalseSaved(page, /리포트에서 뺐습니다/);
-  await expect(row.getByLabel(/3회 석차 기준$/), "다른 창이 바꾼 기준을 받아 옴").toHaveValue("all", { timeout: 15_000 });
-  expect(await rounds()).toHaveLength(3);
-  await sent(page, "termMockDelete", off);
-  await expect(tick).not.toBeChecked({ timeout: 15_000 });
+  // 다른 창이 먼저 바꿈 → 이 창의 저장은 거절 · 표를 새로 받음
+  const r = await three();
+  await call(request, "termMockSave", { term_id: S.term, ver: r.ver, assessment_id: r.assessment_id, rank_basis: "all" });
+  await sent(page, "termMockSave", () => to("all"));
+  await noFalseSaved(page, /석차 기준을 바꿨습니다/);
+  await expect(sel, "다른 창이 바꾼 기준을 받아 옴").toHaveValue("all", { timeout: 15_000 });
+  await sent(page, "termMockSave", () => to("course"));
+  await expect(sel).toBeEnabled({ timeout: 15_000 });
   await page.reload();
-  await expect(tb.locator("tbody tr"), "목록에는 남고").toHaveCount(3, { timeout: 45_000 });
-  await expect(tick, "새로 고쳐도 체크가 꺼져 있음").not.toBeChecked();
-  expect((await rounds()).map((x) => x.no)).toEqual([1, 2]);
-  expect((await call(request, "mockGet", { id: r.assessment_id })).takers, "모의고사 점수는 남음").toHaveLength(2);
+  await expect(tb.locator("tbody tr")).toHaveCount(3, { timeout: 45_000 });
+  await expect(sel, "새로 고쳐도 바꾼 기준").toHaveValue("course");
+  expect((await three()).rank_basis).toBe("course");
 });

@@ -51,6 +51,11 @@ export async function loadRange(app: App, scr: "week" | "month", day: string): P
     if (my === seq) app.redraw();
   }
 }
+/** 일별에서 친 값의 저장이 끝나기 전에 주별 · 월별로 옮겨 왔으면, 저장이 끝난 뒤 지금 보는 보고를 다시 받는다(옛 값이 남지 않게) */
+export function rangeAgain(app: App, day: string): void {
+  const [scr] = app.route.parts;
+  if (app.route.menu === "daily" && R.ws === app.ws && day && (scr === "week" || scr === "month")) void loadRange(app, scr, day);
+}
 /** 지금 보는 작업공간·날짜에 맞는 자료만(다른 작업공간·주·달의 옛 응답은 '불러오는 중') */
 export const weekOf = (ws: string, day: string): WeekResp | null => (R.ws === ws && R.week && R.week.from <= day && day <= R.week.to ? R.week : null);
 export const monthOf = (ws: string, day: string): MonthResp | null => (R.ws === ws && R.month && R.month.from <= day && day <= R.month.to ? R.month : null);

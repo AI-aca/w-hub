@@ -53,6 +53,29 @@ Deno.test({ name: "수업: 설정(과정·학기·과목·반)은 관리 권한"
   eq((await call({ action: "classMeta", token: owner, ws: "yonsei" })).status, 403, "작업공간 B에는 수업 영역 없음");
 }});
 
+Deno.test({ name: "수업: 선생님 연락처 — 수업 화면이 받는 목록에 전화 · 비고는 없고 메일은 자기 줄에만(열람 · 입력 · 원장 모두) · 관리 › 선생님은 그대로", ...opts, fn: async () => {
+  for (const [name, email] of [["가상 연락처 하나", "vw@test.kr"], ["가상 연락처 둘", "ed@test.kr"]]) {
+    eq((await call({ action: "staffSave", token: owner, ws: "weiz", name, email, phone: "010-0000-1234", memo: "가상 비고 글", subjects: ["수학"] })).status, 200);
+  }
+  const row = (r: { json: J }, name: string) => (r.json.staff as J[]).find((x) => x.name === name)!;
+  const seen = async (r: { status: number; json: J }, mine: string | null, why: string) => {
+    eq(r.status, 200, why);
+    for (const x of r.json.staff as J[]) ok(!("phone" in x) && !("memo" in x), why + ": 전화 · 비고 칸이 없음");
+    eq((r.json.staff as J[]).filter((x) => x.email).map((x) => x.name), mine ? [mine] : [], why + ": 메일은 자기 줄에만");
+    ok(!/010-0000-1234|가상 비고 글/.test(JSON.stringify(r.json)), why + ": 답 어디에도 전화 · 비고 글이 없음");
+  };
+  await seen(await W(vw, "classMeta"), "가상 연락처 하나", "열람");
+  await seen(await W(ed, "classMeta"), "가상 연락처 둘", "입력");
+  await seen(await W(owner, "classMeta"), null, "원장");
+  // 설정을 저장한 뒤의 답도 같음(같은 목록을 다시 보냄)
+  await seen(await W(owner, "classSetup", { kind: "subject", id: ids.phy, course_id: ids.course, name: "물리", category: "과학", sort: 0 }), null, "설정 저장 뒤");
+  eq(row(await W(vw, "classMeta"), "가상 연락처 둘").subjects, ["수학"], "이름 · 과목은 그대로 보임");
+  const org = await call({ action: "orgList", token: owner, ws: "weiz" });
+  eq([row(org, "가상 연락처 둘").phone, row(org, "가상 연락처 둘").memo, row(org, "가상 연락처 둘").email], ["010-0000-1234", "가상 비고 글", "ed@test.kr"], "관리 › 선생님은 그대로");
+  eq((await call({ action: "orgList", token: vw, ws: "weiz" })).status, 403, "관리 화면 목록은 열람만으로 못 받음");
+  await sql`delete from org.staff where name in ('가상 연락처 하나', '가상 연락처 둘')`;
+}});
+
 Deno.test({ name: "수업: 시간표 요약 → 주차 일괄 생성 → 상세 수정·휴강", ...opts, fn: async () => {
   const cells = [{ class_id: ids.P, subject_id: ids.alg }, { class_id: ids.Q, subject_id: ids.phy }];
   eq((await W(vw, "slotSave", { term_id: ids.term, weekday: 6, start_t: "18:30", end_t: "21:30", cells })).status, 403, "열람은 못 고침");
@@ -60,6 +83,7 @@ Deno.test({ name: "수업: 시간표 요약 → 주차 일괄 생성 → 상세 
   d = (await W(ed, "slotSave", { term_id: ids.term, weekday: 0, start_t: "15:00", end_t: "18:00", cells })).json;
   eq(d.slots.map((s: J) => s.weekday), [6, 0], "토 다음 일");
   eq((await W(ed, "slotSave", { term_id: ids.term, weekday: 6, start_t: "25:00", cells })).status, 400, "시간 형식");
+  for (const v of [{}, { start_t: "10:00" }, { end_t: "12:00" }]) eq([(await W(ed, "slotSave", { term_id: ids.term, weekday: 5, cells, ...v })).status, (await sql`select count(*)::int as n from class.slots where term_id = ${ids.term} and weekday = 5`)[0].n], [400, 0], "시각을 비운 시간대는 넣지 않음");
   // 끝 시각이 시작보다 이르거나 같으면 막음(시간대 · 회차 · 이미 뒤바뀐 시간대에서 회차 만들기). 휴강은 시각을 보지 않음
   for (const end_t of ["18:00", "19:00"]) {
     const x = await W(ed, "slotSave", { term_id: ids.term, weekday: 5, start_t: "19:00", end_t, cells });
@@ -119,19 +143,23 @@ Deno.test({ name: "수업: 주차 일괄 생성 — 같은 시각 시간대 두 
   const v1 = (await W(ed, "eventSave", vk)).json, v2 = (await W(ed, "eventSave", vk)).json;
   const evs = (d: J) => (d.events as J[]).filter((x) => x.title === vk.title);
   eq([evs(v1).length, evs(v2).length, v2.again], [1, 1, true]);
-  // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 '저장됨'만 뜨지 않고 새로 만든다(#168 확인 검수 N4) — 시간대·회차·업무 일정
+  // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 '저장됨'이라 하지도(#168 확인 검수 N4) 되살리지도 않고 알림(2027-01-01), 새 열쇠면 들어감 — 시간대 · 회차 · 업무 일정
+  const shut = async (act: string, b: J, what: string) => { const g = await W(ed, act, b); eq([g.status, g.json.code, g.json.sent_changed], [404, "not_found", true], what); b.client_key = crypto.randomUUID(); };
   const sid1 = (s1.slots as J[]).find((s) => s.weekday === 3 && s.start_t.startsWith("14:00"))!.id;
   eq((await W(ed, "slotDelete", { term_id: T, id: sid1 })).status, 200);
+  await shut("slotSave", sk, "지운 시간대");
   const s3 = (await W(ed, "slotSave", sk)).json, s4 = (await W(ed, "slotSave", sk)).json;
   eq([nSlots(s3), s3.again ?? false, nSlots(s4), s4.again], [4, false, 4, true], "지운 시간대: 다시 = 새 시간대 하나");
   const eid1 = (e1.sessions as J[]).find((s) => s.on_date === WED && s.start_t.startsWith("14:00"))!.id;
   eq((await W(ed, "sessionDelete", { term_id: T, id: eid1 })).status, 200);
+  await shut("sessionSave", ek, "지운 회차");
   const e3 = (await W(ed, "sessionSave", ek)).json, e4 = (await W(ed, "sessionSave", ek)).json;
   eq([wed(e3).length, e3.again ?? false, wed(e4).length, e4.again], [4, false, 4, true], "지운 회차: 다시 = 새 회차 하나");
   const v0 = (await W(ed, "eventSave", { term_id: T, remove: true, id: evs(v2)[0].id })).json;
   eq(evs(v0).length, 0);
-  const v3 = (await W(ed, "eventSave", vk)).json, v4 = (await W(ed, "eventSave", vk)).json;
-  eq([evs(v3).length, v3.again ?? false, evs(v4).length, v4.again], [1, false, 1, true], "지운 일정: 다시 = 새 일정 하나");
+  const gone = await W(ed, "eventSave", vk); eq([gone.status, gone.json.code, gone.json.sent_changed], [404, "not_found", true], "지운 일정: 되살리지 않고 알림");
+  const v4 = (await W(ed, "eventSave", { ...vk, client_key: crypto.randomUUID() })).json;
+  eq([evs(v4).length, v4.again ?? false], [1, false], "한 번 더 누르면(새 열쇠) 새 일정 하나");
   const last = (await W(ed, "eventSave", { term_id: T, remove: true, id: evs(v4)[0].id })).json;
   eq((await W(ed, "slotSave", { ...sk, client_key: "a b" })).status, 400, "틀린 열쇠");
   // 치움: 이 시험의 시간대·회차를 지워 뒤 시험(토·일 틀만 있다고 봄)에 섞이지 않게
@@ -469,7 +497,7 @@ Deno.test({ name: "수업: 반 이름·약어 바꾸기(감사 기록)·묶인 �
   }
   // 순서 바꾸기: 이 과정의 반 전부를 한 번씩
   const all = (await meta()).classes.filter((c: J) => c.course_id === ids.course).map((c: J) => c.id as number);
-  eq((await W(owner, "classOrder", { course_id: ids.course, ids: all.slice(1) })).status, 400, "일부만 보내면 거절");
+  eq((await W(owner, "classOrder", { course_id: ids.course, ids: all.slice(1) })).status, 409, "일부만 보내면(그사이 반이 늘어남) 거절");
   eq((await W(owner, "classOrder", { course_id: ids.course, ids: [all[0], all[0], ...all.slice(2)] })).status, 400, "중복 거절");
   const rev = [...all].reverse();
   eq((await W(owner, "classOrder", { course_id: ids.course, ids: rev })).json.classes.filter((c: J) => c.course_id === ids.course).map((c: J) => c.id), rev);

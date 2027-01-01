@@ -25,6 +25,13 @@ const savest = (page: Page) => page.locator(".hsave .savest");
 const T1 = "t4b1@test.kr";
 const T2 = "t4b2@test.kr"; // 성적 열람 전용 · 가상강사이와 연결
 const side = (page: Page) => page.getByLabel("실전특강 화면");
+/** PR 사진(docs/화면_기준.md): 1707x897 로 찍고 원래 크기로. 작업공간 이름은 가림 */
+async function prShot(page: Page, name: string): Promise<void> {
+  const was = page.viewportSize()!;
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await page.screenshot({ path: `${process.env.SHOTS_DIR ?? "test-results/shots"}/pr/890/${name}.png`, mask: [page.getByText(S.ws), page.locator(".brand-top"), page.locator(".top .ws, .top .ws-pick, .top .wsname")] });
+  await page.setViewportSize(was);
+}
 
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
@@ -142,7 +149,7 @@ test("주간 기록 › 주간 입력: 주·반·과목은 조건 줄 고르기 
   await expect(t).toHaveValue("A");
   // 평가 › 반 명단 대수 칸: 되돌리기 뒤 새로 고침 없이 처음 값으로 돌아와야 한다(검수 M-1, 되돌리기도 다른 화면 다시 읽기 신호)
   const dashCell = page.locator("table.ev tbody tr", { hasText: "가상가일" }).locator("td").nth(5); // 석차 · 이름 · 학교 · 평가 상세 · 관리 대상 · 대수
-  const toDash = async () => { await side(page).getByRole("link", { name: "평가", exact: true }).click(); await expect(dashCell).toBeVisible(); };
+  const toDash = async () => { await side(page).getByRole("link", { name: "평가 기록 대시보드", exact: true }).click(); await expect(dashCell).toBeVisible(); };
   const back = async () => { await page.goBack(); await expect(t).toBeVisible(); };
   await toDash();
   const v0 = (await dashCell.textContent())!.trim();
@@ -173,12 +180,12 @@ test("주간 기록 › 주간 입력: 주·반·과목은 조건 줄 고르기 
   // 붙여넣기는 창 안에서(주 단추 [넣기]는 창 안에만)
   await expect(page.locator(".head .btn.pri")).toHaveCount(0);
   await page.getByRole("button", { name: "엑셀에서 붙여넣기" }).click();
-  await dlg(page).getByLabel("붙여넣을 항목").selectOption("act_g");
+  await dlg(page).getByLabel("붙여넣을 항목").selectOption("act");
   await dlg(page).getByLabel("붙여넣을 내용").fill("가상가일\tB");
   await dlg(page).getByRole("button", { name: "넣기", exact: true }).click();
   await expect(dlg(page).locator(".note b", { hasText: "1명에게 넣었습니다(이름으로 맞춤)" })).toBeVisible();
   await dlg(page).getByRole("button", { name: "닫기", exact: true }).last().click();
-  await expect(page.getByLabel("가상가일 수업 참여")).toHaveValue("B");
+  await expect(page.getByLabel("가상가일 발표")).toHaveValue("3"); // 전에 쓰던 B 를 붙여넣어도 3 으로
   // 다른 주 = 주 고르기 칸(같은 반 · 과목)
   await cond.getByLabel("주", { exact: true }).selectOption(String(S.wk[1]));
   await expect(page).toHaveURL(new RegExp(`week/now/${S.A}/${S.alg}/${S.wk[1]}$`));
@@ -225,15 +232,17 @@ test("주간 기록 › 입력 현황: 목록 표 · 담당 강사는 처음에 
   await expect(table.locator("tbody tr")).toHaveCount(3);
   await cond.getByLabel("누구 수업", { exact: true }).selectOption("all");
   await expect(table.locator("thead th")).toHaveCount(5); // 주 + 가반·나반 × 대수·물리
+  await prShot(page, "week-status");
   await expect(page.getByRole("button", { name: "학기 기록 전체 엑셀로 내보내기", exact: true })).toHaveCount(0); // 백업은 관리 권한만
   await table.locator("tbody tr").first().getByRole("link").first().click();
   await expect(cond.getByRole("tab", { name: "한 주씩 쓰기", exact: true })).toHaveAttribute("aria-selected", "true");
+  await prShot(page, "week-input");
 });
 
 test("평가 › 반 명단: 커트라인 표 없음·모의고사 바로가기 · 지망 칸 저장(from) · 충돌 창 · [바뀐 내역] · 학생 이름 링크", async ({ page, request }) => {
   const got = spy(page);
   await owner(page, `dash/${S.A}`);
-  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "평가 기록 대시보드", exact: true })).toBeVisible();
   const rows = page.locator("table.ev tbody tr");
   const sheet = page.locator("dialog.ev-sheet");
   await rows.filter({ hasText: "가상가이" }).locator('[data-act="detail"]').click(); // 학생 상세 = 평가 상세 칸의 [보기](줄 누르기 없음 — 짜임 승인 12-20)
@@ -306,6 +315,7 @@ test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기
   await expect(dlg.locator(".namebox")).toHaveText("가상가이");
   await expect(dlg.locator(".rp-page")).toHaveCount(3);
   await expect(dlg.locator(".paper-org").first()).toHaveText(S.ws);
+  await prShot(page, "report-view");
   await expect(dlg.locator(".paper-info").first()).toContainText("가상 평가과정");
   await expect(dlg.locator(".paper-f span").last()).toHaveText(S.ws);
   await expect(dlg.locator(".rp-sum textarea")).toHaveCount(0); // 보기 창은 읽기·인쇄만
@@ -388,10 +398,10 @@ test("학생 리포트 출력물 머리: 출력물 로고가 있으면 그림, �
 
 test("평가 › 관리 대상(옛 집중관리·과목 경보)·실전특강 성적표: 고르기는 조건 줄 · 요약 복사는 머리 · 학생 이름 링크 · 그림 문자 없음 · 옛 주소", async ({ page }) => {
   await owner(page, "care/class/all?f=all");
-  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "평가 기록 대시보드", exact: true })).toBeVisible();
   const cond = page.locator(".head .cond");
   await expect(cond.getByRole("tab", { name: "관리 대상" })).toHaveAttribute("aria-selected", "true");
-  await expect(cond.getByLabel("볼 때", { exact: true }).locator("option", { hasText: /^03-21 .*~/ })).toHaveCount(1);
+  await expect(cond.getByLabel("볼 때", { exact: true }), "점수는 반 명단과 같은 학기 처음 ~ 오늘 하나뿐(원장님 12-31)").toHaveCount(0);
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
   await expect(page.locator("table.fu").first().locator("a[data-sheet]").first()).toHaveAttribute("href", /\/class\/[0-9a-f-]{36}$/); // 학생 한 명 화면의 [실전특강] 탭(차례 4-2)
   await expect(cond.getByLabel("반", { exact: true }).locator("option", { hasText: "가반" })).toHaveCount(1);
@@ -407,7 +417,7 @@ test("평가 › 관리 대상(옛 집중관리·과목 경보)·실전특강 �
   await expect(page).toHaveURL(/\/care\/class\/all\?f=open$/);
   await page.goto(`/#/weiz/class/${S.term}/focus/class`);
   await expect(page).toHaveURL(/\/care\/class\/all\?f=open$/);
-  await expect(page.getByRole("heading", { name: "평가", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "평가 기록 대시보드", exact: true })).toBeVisible();
 
   // 옛 실전특강 성적표 주소는 모의고사로 간다(성적표·종합성적은 모의고사 한 곳 — 짜임 글 3절)
   await page.goto(`/#/weiz/class/${S.term}/mock`);
@@ -425,7 +435,7 @@ test("4-A 검수 낮음: 반 0개 → 기준 탭 → 반 추가 → 돌아와도
   await loginAs(page, "owner@test.kr", "원장");
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${term}/rules`);
-  const cut = page.locator(".card:not([data-card=report-periods])", { hasText: "평가 · 리포트에 넣는 모의고사" }) // 리포트 카드 글에도 "이 학기 평가에 넣은 모의고사"가 있음(0044);
+  const cut = page.locator(".card:not([data-card=report-periods])", { hasText: "평가 · 리포트에 드는 모의고사" }) // 리포트 카드 글에도 "이 학기 평가에 넣은 모의고사"가 있음(0044);
   await expect(cut).toContainText("이 과정이 몇 학년도인지 알 수 없어 모의고사를 찾지 못했습니다");
   await page.getByRole("tab", { name: "과정·반" }).click();
   await page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) }).getByRole("button", { name: "+ 반 추가" }).click();
@@ -456,8 +466,8 @@ test("사진: 평가 화면(1440·1280·390) · 주간 기록 바뀐 내역 옆 
   await owner(page, "status");
   const snap = async (name: string, w: number) => { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(200); await page.screenshot({ path: `${dir}/${name}_${w}.png`, fullPage: true }); };
   const screens: [string, string, string][] = [
-    ["input", `input/${S.sess[0].alg}/${S.A}`, "주간 기록"], ["status", "status", "주간 기록"], ["dash", `dash/${S.A}`, "평가"],
-    ["report", `report/${S.A}/1`, "학생 리포트"], ["care", "care/class/all", "평가"], ["care_t", "care/teacher/all", "평가"]];
+    ["input", `input/${S.sess[0].alg}/${S.A}`, "주간 기록"], ["status", "status", "주간 기록"], ["dash", `dash/${S.A}`, "평가 기록 대시보드"],
+    ["report", `report/${S.A}/1`, "학생 리포트"], ["care", "care/class/all", "평가 기록 대시보드"], ["care_t", "care/teacher/all", "평가 기록 대시보드"]];
   for (const [name, path, heading] of screens) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/#/weiz/class/${S.term}/${path}`);

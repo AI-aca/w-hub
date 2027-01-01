@@ -8,7 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { sendKeys } from "../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
@@ -68,10 +68,10 @@ export function notesCard(app: App, k: IqKind, title: string, answer: string): T
       <span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span>
       ${x.s >= 0 && !x.overlap ? html`<button class="iq-qbtn ps-q qline" title="답 칸에서 이 문장 고르기" @click=${() => annotGoTo(document.querySelector(".iq-detail") ?? document, x)}>${cut(x.a.quote, 120)}</button>`
         : html`<span class="ps-q">${cut(x.a.quote, 120)}</span>`}
-      ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
+      ${x.s < 0 ? html`<span class="chip warn">학생이 글을 고침 · 자리 확인</span>` : x.overlap ? html`<span class="chip">다른 표시와 겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>
       ${ed ? html`<div class="iq-abtn"><button class="btn sm" @click=${() => edit(app, k, title, x.a)}>고치기</button>
-        <button class="btn sm" ?disabled=${DEL.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}</li>`)}</ol>`
+        <button class="btn sm bad" ?disabled=${DEL.busy} @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}</li>`)}</ol>`
       : html`<div class="empty">이 질문에는 아직 첨삭이 없습니다.</div>`}
   </div></div>`;
 }
@@ -91,14 +91,15 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
     ${err ? html`<div class="callout al-in" role="alert" style="margin-top:8px">${err}
       ${stale ? html`<div style="margin-top:6px"><button class="btn sm" @click=${async () => { close(); A.sel = null; await load(app, tid); }}>다시 불러오기</button></div>` : nothing}</div>` : nothing}${moreNote(kept)}</div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${busy || stale} @click=${() => go()}>${busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => busy) });
+  const keys = lostKeys(KEYS); // 답을 못 받고 색 · 메모를 고쳐 다시 달아도 첨삭이 둘이 되지 않게
   const go = async (): Promise<void> => {
     const more = typedMore(() => [color, memo]);
     busy = true; err = ""; kept = false; A.tid = tid; A.st = "saving"; A.msg = ""; A.retry = null; dlg.redraw(); app.redraw();
     // 새 첨삭은 지금 보고 있는 묶음(종류 × 기준, 항목 116 (나))에 단다
     const body = a ? { track_id: tid, id: a.id, ver: a.ver, color, memo } : { track_id: tid, kind: k, basis, question_title: title, quote, occurrence: sel!.occurrence, color, memo };
     try {
-      const r = await api<{ id: number; ver: number }>("admIqAnnotSave", a ? body : { ...body, client_key: KEYS.of(body) }); // 새 첨삭은 다시 보내기 열쇠(항목 128)
-      if (!a) KEYS.done(body);
+      const r = await api<{ id: number; ver: number }>("admIqAnnotSave", a ? body : { ...body, ...keys.of(body) }); // 새 첨삭은 다시 보내기 열쇠(항목 128)
+      if (!a) keys.done(body);
       kept = more(); A.st = kept ? "" : "saved";
       if (!kept) dlg.close();
       toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok");
@@ -106,6 +107,7 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
       if (kept) a = { ...(a ?? { quote, occurrence: sel!.occurrence }), id: r.id, ver: r.ver, color, memo } as IqAnnot; // 더 쓴 메모는 방금 저장한 첨삭을 고치는 것으로 이어 저장
       if (Q.tid === tid) await load(app, tid);
     } catch (e) {
+      if (!a) keys.lost(body, refused(e));
       const x = e as { status?: number };
       A.st = "failed"; A.msg = err = errMsg(e);
       stale = x.status === 409 || x.status === 404;

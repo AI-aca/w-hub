@@ -5,6 +5,7 @@ import { expect as base, test, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { testDb } from "./test_db";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 20_000 }), db = testDb(), OW = "owner@test.kr";
 const LISTS = ["생기부", "자소서", "면접", "지원·합격"], NEW = "가상새얼굴", OLD = "가상먼저";
@@ -24,7 +25,7 @@ const row = (p: Page, name: string) => p.locator(".content table tbody tr").filt
 for (const ws of ["weiz", "yonsei"]) test(`다른 화면에서 등록 · 보관 → 새로 고침 없이 입시 목록 넷 · 학생 목록이 따라옴 (${ws === "weiz" ? "작업공간 A" : "작업공간 B"})`, async ({ page: p, request: rq }) => {
   test.setTimeout(180_000);
   const tk = await token(rq, OW), call = (a: string, b: J = {}) => apiCall(rq, a, b, tk, ws);
-  const cid = ((await call("me")).centers as J[]).find((c) => c.workspace_id === ws)!.id, year = new Date().getFullYear() + 1;
+  const cid = ((await call("me")).centers as J[]).find((c) => c.workspace_id === ws)!.id, year = calYear + 1;
   const add = async (name: string) => {
     const id = (await call("studentSave", { name, center_id: cid, school_name: "가상중학교" })).id as string;
     await call("studentTrackSave", { student_id: id, school_year: year });
@@ -81,16 +82,16 @@ test("학생 한 명: 같은 학생 확인에서 진단을 잇고 되돌린 뒤 
   await tab.click(); await idle(p);
   expect(calls.filter((x) => x === "studentGet"), "탭 사이는 다시 받지 않음").toEqual([]);
   await go("/#/yonsei/admin/merge?s=diag");
-  await p.getByRole("button", { name: "후보 찾기" }).click();
-  await p.getByTestId("mq-bulk").getByRole("button", { name: "고른 1건 잇기" }).click();
-  await p.getByRole("dialog").getByRole("button", { name: "잇기", exact: true }).click();
-  await expect(slot).toContainText("1건을 이었습니다.");
+  await p.getByRole("button", { name: "같은 이름 검색" }).click();
+  await p.getByTestId("mq-bulk").getByRole("button", { name: "고른 1건 합치기" }).click();
+  await p.getByRole("dialog").getByRole("button", { name: "합치기", exact: true }).click();
+  await expect(slot).toContainText("1건을 합쳤습니다.");
   await go(`/#/yonsei/students/${s.id}`);
-  await expect(tab, "이은 뒤").toContainText("1회");
+  await expect(tab, "합친 뒤").toContainText("1회");
   await go("/#/yonsei/admin/merge?s=diag");
-  await p.getByRole("button", { name: /고른 것 1건/ }).click();
+  await p.getByRole("button", { name: /이미 정한 것 1건/ }).click();
   await p.locator(".mq-list a").filter({ hasText: "가상이음" }).click();
-  await p.locator(".mq-card[data-item]").getByRole("button", { name: /^되돌리기/ }).click();
+  await p.locator(".mq-card[data-item]").getByRole("button", { name: /^이 결정 되돌리기/ }).click();
   await expect(slot).toContainText("되돌렸습니다.");
   await go(`/#/yonsei/students/${s.id}`);
   await expect(tab, "되돌린 뒤").toContainText("기록 없음");

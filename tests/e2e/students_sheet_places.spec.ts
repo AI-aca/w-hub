@@ -9,8 +9,7 @@ import { call, type J, OWNER, ROLES, seedBase, seedNormal } from "./click_audit_
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const D: J = {};
-const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
-const DAY = `${Y}-01-15`;
+const DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()); // 오늘(일일보고는 앞날에 넣을 수 없다 — 올해 1월 15일로 두면 1월 앞쪽에 진다)
 
 test("준비: 보통 가상 자료 + 작업공간 B 일일보고 줄 하나(명부 학생과 이음)", async ({ request }) => {
   test.setTimeout(180_000);
@@ -42,7 +41,7 @@ const PLACES: [string, () => string, ((p: Page) => Promise<void>) | null, (p: Pa
   ["모의고사 종합성적", () => `${D.wsA}/mock/${D.mock}/total`, null, first],
   ["내신 성적 입력(학생 요약 칸의 보기)", () => `${D.wsA}/${nsq("input")}`, null, (p) => p.locator(".main td.act a[data-sheet]").first()],
   ["내신 우수자 명단(실제 이름)", () => `${D.wsA}/${nsq("honor")}`, async (p) => { await p.getByLabel("이름 다 보기", { exact: true }).check(); }, first],
-  ["내신 학생별 추이(학생 이름 제목)", () => `${D.wsA}/${nsq("student")}`, async (p) => { await p.getByLabel("학생", { exact: true }).selectOption({ index: 1 }); }, (p) => p.locator(".main h3 a[data-sheet]")],
+  ["내신 학생별 점수 변화(학생 이름 제목)", () => `${D.wsA}/${nsq("student")}`, async (p) => { await p.getByLabel("학생", { exact: true }).selectOption({ index: 1 }); }, (p) => p.locator(".main h3 a[data-sheet]")],
 ];
 
 /** 한 자리를 눌러 봄 */

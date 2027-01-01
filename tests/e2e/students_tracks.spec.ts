@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -22,7 +23,7 @@ const row = (page: Page, name: string) => page.locator(".main table tbody tr", {
 const pick = (page: Page) => page.getByRole("combobox", { name: "구분", exact: true });
 const yearSel = (page: Page) => page.getByRole("combobox", { name: "연도" });
 /** 올해(한국 시간 1월 기준). 시험 자료의 입시 학년도는 이것에 맞춰 정한다(날짜가 바뀌어도 같은 결과) */
-const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const Y = calYear;
 
 /** 실전특강 과정 하나에 n명(이름 '실전001'…)을 수강 등록. 센터는 우리 센터 다섯 곳에 돌려 가며. */
 function seedSpecial(from: number, n: number): void {
@@ -137,7 +138,7 @@ test("연도·구분: 처음에는 전체 연도, 올해·지난 해·연도 없
   // 끝냄 → 바뀐 내역에 남음. 그 해 입시 관리 학생이었으므로 그 해 명단·상세 머리(같은 기준)에는 남는다(검수 M-3)
   await row(page, "실전001").click();
   await card.getByRole("button", { name: "끝냄" }).click();
-  await page.getByRole("dialog", { name: "입시 관리 끝내기" }).getByRole("button", { name: "끝내기" }).click(); // 확인 창(학생 링크가 닫힘 — #220 검수 4)
+  await page.getByRole("dialog", { name: "입시 끝내기" }).getByRole("button", { name: "끝내기" }).click(); // 확인 창(학생 링크가 닫힘 — #220 검수 4)
   await expect(card).toContainText("끝냄");
   await expect(card.locator(".ch")).toContainText(new RegExp(`${Y}년\\s*입시 관리\\s*실전특강`));
   await expect(side(page).getByRole("link", { name: /실전001/ })).toBeVisible(); // 명단에는 남음(칩 없이 한 줄)

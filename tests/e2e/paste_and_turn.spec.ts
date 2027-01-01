@@ -5,19 +5,20 @@ import { expect as base, request as rqNew, test, type Locator, type Page } from 
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { API } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 180_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 20_000 });
 const OWNER = "owner@test.kr", S: J = {}, shot = shooter("paste_and_turn"), WS = ["weiz", "yonsei"] as const;
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (a: string, b: J = {}, ws = "weiz"): Promise<J> => apiCall(S.rq, a, b, S.T, ws);
 const key = (ws: string, grade: number, period = "중간", semester = 1) => ({ school_id: S[`sc_${ws}`], school_year: year, subject: "수학", grade, semester, period });
 const url = (ws: string, grade: number, e = "1-중간") => `/#/${ws}/naesin/qinput?c=${S[`c_${ws}`]}&y=${year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${S[`sc_${ws}`]}&g=${grade}&e=${encodeURIComponent(e)}`;
-/** 저장된 문항: 번호 · 문항 내용 · 비고 */
-const rows = async (ws: string, grade: number) => ((await call("anaSheet", key(ws, grade), ws)).questions as J[]).map((q) => [q.no, q.content, q.note]);
-const cell = (page: Page, i: number, f = "문항 내용") => page.getByLabel(`${i}번째 줄 ${f}`);
+/** 저장된 문항: 번호 · 세부 내용. 붙여넣기는 번호 칸부터 여섯 칸(번호 · 형태 · 유형 · 단원 · 난이도 · 세부 내용) 가운데 두 칸을 채운다 */
+const rows = async (ws: string, grade: number) => ((await call("anaSheet", key(ws, grade), ws)).questions as J[]).map((q) => [q.no, q.content]);
+const cell = (page: Page, i: number, f = "세부 내용") => page.getByLabel(`${i}번째 줄 ${f}`);
 /** 엑셀에서 복사한 글을 그 칸에 붙여넣기. 화면이 막지 않으면 브라우저처럼 그 칸에 글 그대로 */
 async function paste(page: Page, c: Locator, text: string, html = ""): Promise<void> {
   await c.focus();
@@ -27,7 +28,8 @@ async function paste(page: Page, c: Locator, text: string, html = ""): Promise<v
     if (el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }))) document.execCommand("insertText", false, t);
   }, [text, html]);
 }
-const SIX = "가상 문항 하나\t비고 하나\r\n가상 문항 둘\t비고 둘\r\n가상 문항 셋\t비고 셋\r\n";
+const NO = "번호", line = (no: string, content: string) => `${no}\t\t\t\t\t${content}`;
+const SIX = `${line("가1", "가상 문항 하나")}\r\n${line("가2", "가상 문항 둘")}\r\n${line("가3", "가상 문항 셋")}\r\n`;
 const toasts = (page: Page) => page.locator("#toasts");
 
 test.beforeAll(async () => {
@@ -49,12 +51,12 @@ test.afterAll(() => S.rq?.dispose());
 
 for (const ws of WS) test(`빈 시험의 첫 줄에 세 줄 × 두 칸: 줄과 칸으로 나뉘어 저장(작업공간 ${ws === "weiz" ? "A" : "B"})`, async ({ page }) => {
   await openAs(page, OWNER, url(ws, 1), 60_000);
-  await paste(page, cell(page, 1), SIX);
+  await paste(page, cell(page, 1, NO), SIX);
   await expect(toasts(page)).toContainText("6칸을 붙여넣어 저장했습니다(새 줄 3개)."); // 알림은 2.5초 뒤 사라지므로 붙인 바로 뒤에 본다
   await shot(page, `1_빈시험_첫줄_${ws}`);
   await cell(page, 1).blur(); await page.waitForTimeout(3000); await expect(page.getByText("저장 중…")).toHaveCount(0);
-  for (const [i, n] of [[1, "하나"], [2, "둘"], [3, "셋"]] as const) { await expect(cell(page, i)).toHaveValue(`가상 문항 ${n}`); await expect(cell(page, i, "비고")).toHaveValue(`비고 ${n}`); }
-  const want = [["1", "가상 문항 하나", "비고 하나"], ["2", "가상 문항 둘", "비고 둘"], ["3", "가상 문항 셋", "비고 셋"]];
+  for (const [i, n] of [[1, "하나"], [2, "둘"], [3, "셋"]] as const) { await expect(cell(page, i)).toHaveValue(`가상 문항 ${n}`); await expect(cell(page, i, NO)).toHaveValue(`가${i}`); }
+  const want = [["가1", "가상 문항 하나"], ["가2", "가상 문항 둘"], ["가3", "가상 문항 셋"]];
   await expect.poll(() => rows(ws, 1)).toEqual(want);
   await page.reload(); await expect(cell(page, 3)).toHaveValue("가상 문항 셋", { timeout: 60_000 });
   expect(await rows(ws, 1)).toEqual(want);
@@ -66,29 +68,29 @@ test("저장된 줄에서 시작해 새 줄 · 모자란 줄까지: 차례 그�
   await openAs(page, OWNER, url("weiz", 2), 60_000);
   await expect(cell(page, 2)).toHaveValue("앞 문항 2");
   await page.getByRole("button", { name: "+ 1문항" }).click(); await expect(cell(page, 3)).toBeVisible(); // 저장 안 된 새 줄 하나, 넷째 · 다섯째 줄은 없음
-  await paste(page, cell(page, 2), "새 글 2\t비고 2\t넘친 글\n새 글 3\t비고 3\n\t\n새 글 5\t비고 5\n");
-  await expect(toasts(page)).toContainText("6칸을 붙여넣어 저장했습니다(바뀐 칸 2 · 새 줄 2개).");
+  await paste(page, cell(page, 2, NO), `${line("나2", "새 글 2")}\t넘친 글\n${line("나3", "새 글 3")}\n\t\n${line("나5", "새 글 5")}\n`);
+  await expect(toasts(page)).toContainText("10칸을 붙여넣어 저장했습니다(바뀐 칸 2 · 새 줄 2개).");
   await expect(toasts(page)).toContainText("표 밖으로 넘친 1칸은 넣지 않았습니다: 2번째 줄 ‘넘친 글’");
-  await expect.poll(() => rows("weiz", 2)).toEqual([["1", "앞 문항 1", ""], ["2", "새 글 2", "비고 2"], ["3", "새 글 3", "비고 3"], ["5", "새 글 5", "비고 5"]]);
+  await expect.poll(() => rows("weiz", 2)).toEqual([["1", "앞 문항 1"], ["나2", "새 글 2"], ["나3", "새 글 3"], ["나5", "새 글 5"]]);
   await expect(cell(page, 5)).toHaveValue("새 글 5");
   // 새 줄에서 시작해도 같다
   await page.getByRole("button", { name: "+ 1문항" }).click();
-  await paste(page, cell(page, 6), "새 글 6\t비고 6\n새 글 7\t비고 7");
-  await expect.poll(async () => (await rows("weiz", 2)).slice(4)).toEqual([["6", "새 글 6", "비고 6"], ["7", "새 글 7", "비고 7"]]);
+  await paste(page, cell(page, 6, NO), `${line("다6", "새 글 6")}\n${line("다7", "새 글 7")}`);
+  await expect.poll(async () => (await rows("weiz", 2)).slice(4)).toEqual([["다6", "새 글 6"], ["다7", "새 글 7"]]);
   // 저장된 줄 안에서만 붙이면 원래대로
-  await paste(page, cell(page, 1), "고친 1\t메모 1\n고친 2\t메모 2");
-  await expect(toasts(page)).toContainText("4칸을 붙여넣어 저장했습니다(바뀐 칸 4).");
-  await expect.poll(async () => (await rows("weiz", 2)).slice(0, 2)).toEqual([["1", "고친 1", "메모 1"], ["2", "고친 2", "메모 2"]]);
+  await paste(page, cell(page, 1, NO), `${line("라1", "고친 1")}\n${line("라2", "고친 2")}`);
+  await expect(toasts(page)).toContainText("12칸을 붙여넣어 저장했습니다(바뀐 칸 4).");
+  await expect.poll(async () => (await rows("weiz", 2)).slice(0, 2)).toEqual([["라1", "고친 1"], ["라2", "고친 2"]]);
 });
 
 test("한 칸짜리 여러 줄 글: 엑셀의 한 칸 · 문서에서 복사한 글은 나누지 않고 그 칸에", async ({ page }) => {
   await openAs(page, OWNER, url("weiz", 3), 60_000);
   await paste(page, cell(page, 1), "다음을 읽고\n물음에 답하시오", "<p>다음을 읽고</p><p>물음에 답하시오</p>"); await cell(page, 1).blur();
   await expect.poll(async () => (await rows("weiz", 3)).length).toBe(1);
-  await paste(page, cell(page, 2), "\"둘째 문항\n이어지는 줄\"\t비고"); // 줄바꿈이 든 칸 + 옆 칸
-  await expect.poll(async () => (await rows("weiz", 3)).slice(1)).toEqual([["2", "둘째 문항 이어지는 줄", "비고"]]);
+  await paste(page, cell(page, 2, NO), line("나2", "\"둘째 문항\n이어지는 줄\"")); // 줄바꿈이 든 칸 + 옆 칸
+  await expect.poll(async () => (await rows("weiz", 3)).slice(1)).toEqual([["나2", "둘째 문항 이어지는 줄"]]);
   await paste(page, cell(page, 3), "한 줄 글"); await cell(page, 3).blur();
-  await expect.poll(async () => (await rows("weiz", 3)).slice(2)).toEqual([["3", "한 줄 글", ""]]);
+  await expect.poll(async () => (await rows("weiz", 3)).slice(2)).toEqual([["3", "한 줄 글"]]);
   expect((await rows("weiz", 3))[0][1].replace(/\s+/g, " ")).toBe("다음을 읽고 물음에 답하시오");
 });
 
@@ -177,7 +179,7 @@ test("기출 문항 입력: 30초 확인이 내 저장과 엇갈려도 '다른 �
   go(); await again; await page.waitForTimeout(2000);
   await expect(toasts(page)).not.toContainText(SAID);
   await expect(cell(page, 1)).toHaveValue("내가 고친 글");
-  await call("anaCell", { id, q_id: (await now()).questions[0].id, field: "note", value: "다른 곳에서 고침", from: "" });
-  await expect(cell(page, 1, "비고")).toHaveValue("다른 곳에서 고침", { timeout: 45_000 });
+  await call("anaCell", { id, q_id: (await now()).questions[0].id, field: "content", value: "다른 곳에서 고침", from: "내가 고친 글" });
+  await expect(cell(page, 1)).toHaveValue("다른 곳에서 고침", { timeout: 45_000 });
   await expect(toasts(page)).toContainText(SAID);
 });

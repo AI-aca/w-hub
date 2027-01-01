@@ -5,7 +5,8 @@
 // 이 파일은 그리기만 한다(이벤트는 평균 칩에서 넘겨받은 함수만). 원본에서 바꾼 것: 이름·센터는 계산 줄이 아니라 명부 학생에서 받는다(D-01).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { type AvgLine, avgList, type Calc, f1, fmax, fp, GRADE_MIN, gradeScoredN, GRADES, isNum, type MockExam, type Num, scoredN } from "../../shared/core/mock_calc";
-import { convNa } from "./conv_bad";
+import { round1 } from "../../shared/core/round1";
+import { emptyWhy } from "./conv_bad";
 import { scorePic, verdict, verdictPic } from "./report_pic";
 
 /** logo = 그 작업공간 출력물 로고(관리 설정 '로고'의 doc 자리, data: 주소). 없으면 글자 표시(W 상자). org = 작업공간 이름(서버가 주는 값 — 머리 그림 설명·꼬리 글) */
@@ -14,7 +15,7 @@ export interface Who { year: number; round: number; title: string; name: string;
 /** 성적표 그래프 값(원본 drawChart L1657~L1677 의 datasets 와 같은 값·같은 반올림). 점수가 없으면 원본은 0, 여기는 null → 막대 없이 '-'(표와 같게 — 일부러 다름, 총괄 결정 12-25) */
 export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[]; sets: { label: string; data: Num[] }[] } {
   const r = k.rows[i];
-  const z = (x: Num): Num => (isNum(x) ? Math.round(x * 10) / 10 : null);
+  const z = (x: Num): Num => (isNum(x) ? round1(x) : null); // 표(f1)와 같은 반올림 — 따로 반올림하면 40.45 같은 평균이 표보다 0.1 낮게 그려졌다
   return {
     labels: ["수학 환산", "과학 환산", "환산 총점"],
     sets: [{ label: "만점", data: [k.max.cm, k.max.cs, k.max.ct].map(z) },
@@ -28,7 +29,7 @@ const mark = (w: Who): TemplateResult => (w.logo ? html`<img src=${w.logo} alt=$
 export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): TemplateResult {
   const r = k.rows[i];
   const mA = k.mA, sA = k.sA;
-  const val = (key: string) => k.cols[key].v[i], pct = (key: string) => fp(k.cols[key].pct[i], key === "conv" ? convNa(ex.config, "미응시") : "미응시");
+  const val = (key: string) => k.cols[key].v[i], pct = (key: string) => fp(k.cols[key].pct[i], emptyWhy(ex.config, key));
   const head = html`<tr><th rowspan="2" style="width:74px">구분</th><th colspan=${String(mA.length + 1)} data-sum>수학</th><th colspan=${String(sA.length + 1)} data-sum>과학</th><th rowspan="2">총점</th></tr>
     <tr>${mA.map((a) => html`<th>${a}</th>`)}<th data-sum>수학 계</th>${sA.map((a) => html`<th>${a}</th>`)}<th data-sum>과학 계</th></tr>`;
   // data-sum = 합계 칸 표시(모양만 — 수학 계 · 과학 계 · 종합, 환산 표는 환산 총점)

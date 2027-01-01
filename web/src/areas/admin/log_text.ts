@@ -5,6 +5,7 @@
 // 칸 이름 목록은 서버 log(…) 호출(supabase/functions/api/**)의 detail 최상위 키를 모두 훑어 채웠다(2026-12-11). 새 칸이 생기면 여기에 한 줄 더한다.
 import { html, render, type TemplateResult } from "lit-html";
 import { KIND_LABEL } from "../../shared/core/paper_calc";
+import { areaKo } from "../../shared/core/menu";
 import type { MeResp } from "../../shared/core/types";
 
 const KEY: Record<string, string> = {
@@ -47,11 +48,13 @@ const KEY_BY_AREA: Record<string, Record<string, string>> = {
 const KEY_ANY: Record<string, string> = { round: "차수", changed: "바뀐 칸 수" };
 /** 같은 칸 이름이 동작마다 뜻이 다른 것(동작 이름 = 기록의 '무엇을') */
 const KEY_BY_ACTION: Record<string, Record<string, string>> = {
-  "영역 닫기": { ready: "상태" }, "영역 열기": { ready: "상태" },
+  "영역 닫기": { ready: "상태" }, "영역 열기": { ready: "상태" }, "학교 저장": { was: "바꾸기 전 이름", students: "함께 바꾼 학생 수" },
   "문항 분석 선택 목록 저장": { n: "항목 수" }, "AI 지시문 저장": { key: "지시문" }, "AI 지시문 되돌리기": { key: "지시문", from: "되돌리기 전 버전" }, "진도 주차 삭제": { no: "주차 번호" }, "모의고사 응시자 넣기": { added: "넣은 학생 수" },
   "공통면접질문 저장": { school_year: "학년도", school: "학교", count: "질문 수", exclude_common: "전체 공통 빼기", removed: "삭제한 질문" },
   "학생 리포트 만들기": { no: "리포트 번호", from: "시작", to: "끝", mocks: "넣은 시험 수", mocks_only: "모의고사만", target: "누구 것", students: "학생 수", merged: "합친 리포트 번호", hidden: "글 하나가 안 보이게 된 학생 수" }, "학생 리포트 범위 고치기": { no: "리포트 번호", from: "시작", to: "끝", mocks: "넣은 시험 수", mocks_only: "모의고사만", target: "누구 것", students: "학생 수", merged: "합친 리포트 번호" },
-  "학생 리포트 삭제": { no: "리포트 번호", edited: "고친 총평이 있던 학생 수" },
+  "학생 리포트 되살림": { no: "리포트 번호" }, "학생 리포트 정말 삭제": { no: "리포트 번호", edited: "고친 글이 있던 학생 수", texts: "삭제한 총평 수", plans: "삭제한 실행 계획 수" },
+  "학생 리포트 삭제": { no: "리포트 번호", edited: "고친 글이 있던 학생 수", texts: "삭제한 총평 수", plans: "삭제한 실행 계획 수" },
+  "특이사항 고침": { uncheck: "확인을 풀었음" },
   "리포트에 넣는 모의고사 저장": { from: "바꾸기 전 리포트", periods: "새 리포트", no: "리포트 번호", n: "넣은 시험 수" },
 };
 /** 값 이름(영어 코드 → 한국어) */
@@ -76,7 +79,7 @@ function membership(s: string, c: Ctx): TemplateResult | string {
   const m = s.match(/^([^/]+)\/([^:]+):([^@]*)(?:@(.*))?$/);
   if (!m) return s;
   const ws = c.me.workspaces.find((w) => w.id === m[1])?.name ?? m[1];
-  const area = c.me.areas.find((a) => a.workspace_id === m[1] && a.area === m[2])?.name ?? m[2];
+  const area = areaKo(m[2], c.me.areas.find((a) => a.workspace_id === m[1] && a.area === m[2])?.name);
   // 영역 이름('성적·실전특강')은 표 칸에서 '·' 뒤로 꺾이지 않게 한 줄로(화면_기준 4-3). 글자는 그대로.
   return html`${ws} <span class="nw">${area}:</span> ${m[3]}${m[4] ? `(${m[4].split("+").join("·")})` : ""}`;
 }
@@ -85,7 +88,7 @@ function membership(s: string, c: Ctx): TemplateResult | string {
 function val(v: unknown, k: string, c: Ctx): TemplateResult | string {
   if (v === "" && k === "center") return "전체 센터"; // 모의 가져오기: 센터를 고르지 않음 = 전체
   if (v === null || v === undefined || v === "") return "없음";
-  if (k === "ready" && typeof v === "boolean") return v ? "열림" : "닫힘"; // 영역 열기 · 닫기
+  if (k === "ready" && typeof v === "boolean") return v ? "켜짐" : "꺼짐"; // 영역 열기 · 닫기
   if (v === true) return "예";
   if (v === false) return "아니요";
   if (typeof v === "string") {

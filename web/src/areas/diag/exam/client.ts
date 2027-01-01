@@ -2,7 +2,9 @@
 //   서버 응답(정답·점수 없음)을 화면 모양(types.ts)으로 바꾼다. 응시 동작은 로그인 없이 세션 열쇠만 본다(서버 who public — 로그인 값을 읽지 않음). 이 PC 의 선생님 로그인은 [시험 시작] 때 푼다(boot.ts signOutTeacher).
 //   문항·지문·보기 글은 허용한 서식(굵게·밑줄 등)만 남겨 넘기고(shared/core/rich_text — 서버와 같은 거름), 화면은 shared/ui/rich 로 그린다. 그림은 서버가 준 짧은 시간 유효 주소.
 import { api } from "../../../shared/core/api";
+import { type LostKeys, lostKeys, sendKeys } from "../../../shared/core/resend";
 import { cleanRich, richPlain } from "../../../shared/core/rich_text";
+import { refused } from "../../../shared/ui/save_state";
 import type { DiagExamClient, EnterFail, EnterResult, ExamBundle, ExamPaper, ExamQuestion, Examinee, StartResult } from "./types";
 
 type J = Record<string, unknown>;
@@ -32,20 +34,30 @@ export function toPaper(r: J): ExamPaper {
     audio_urls: Object.fromEntries(Object.entries((r.audio_urls ?? {}) as Record<string, unknown>).filter(([, u]) => typeof u === "string" && u)) as Record<string, string> };
 }
 
+/** 답을 못 받은 앞 제출의 열쇠(세션마다) — 답을 고쳐 다시 제출한 것이 되면 앞 제출이 들어갔는지도 이제 알므로, 위의 '저장됐는지 알 수 없습니다' 붉은 줄이 내려간다(shared/ui/net_lost.ts). 서버는 이 열쇠를 보지 않는다 */
+let sub: { session: string; keys: LostKeys } | null = null;
+const submitKeys = (session: string): LostKeys => (sub?.session === session ? sub : (sub = { session, keys: lostKeys(sendKeys()) })).keys;
+
 export const diagClient: DiagExamClient = {
-  enter: async (code, name): Promise<EnterResult> => {
-    const r = await api<J>("diagEnter", { code, name });
+  enter: async (code, name, start_key): Promise<EnterResult> => {
+    const r = await api<J>("diagEnter", { code, name, start_key });
     return r.ok === true ? { ok: true, examinee: who((r.examinee ?? {}) as J) } : fail(r);
   },
-  start: async (code, name): Promise<StartResult> => {
-    const r = await api<J>("diagStart", { code, name });
+  start: async (code, name, start_key): Promise<StartResult> => {
+    const r = await api<J>("diagStart", { code, name, start_key });
     return r.ok === true ? { ok: true, session: String(r.session), examinee: who((r.examinee ?? {}) as J) } : fail(r);
   },
   load: async (session) => toPaper(await api<J>("diagLoad", { session })),
   save: async (session, answers, quit) => { await api("diagSave", { session, answers, ...(quit ? { quit: true } : {}) }); },
-  playAudio: async (session, bundleId) => {
-    const r = await api<J>("diagAudioPlay", { session, bundle_id: Number(bundleId) });
+  playAudio: async (session, bundleId, heard) => {
+    const r = await api<J>("diagAudioPlay", { session, bundle_id: Number(bundleId), heard });
     return { url: String(r.url ?? ""), left: Number(r.left) || 0 };
   },
-  submit: async (session, answers) => { await api("diagSubmit", { session, answers }); },
+  submit: async (session, answers) => {
+    const keys = submitKeys(session);
+    let r: J;
+    try { r = await api<J>("diagSubmit", { session, answers, ...keys.of(answers) }); } catch (e) { keys.lost(answers, refused(e)); throw e; }
+    keys.done(answers);
+    return { late: Array.isArray(r.not_saved) ? r.not_saved.map(String) : [], again: r.again === true };
+  },
 };

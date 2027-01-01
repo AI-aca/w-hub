@@ -1,8 +1,8 @@
 // 응시 화면: 제출이 끝내 안 될 때 답을 파일로 내려받기(대조서 B-05 — 원본 _downloadAnswerTxt, 제출 실패 때 TXT 만 남기던 것).
-//   선생님이 이 파일을 보고 응시 기록을 손으로 넣거나(성적 › 온라인 진단 수동 입력) 이어하기 코드로 다시 보게 한다.
+//   선생님이 이 파일을 보고 응시 기록을 손으로 넣거나(성적 › 온라인 진단 점수 직접 넣기) 이어하기 코드로 다시 보게 한다.
 //   파일 = 사람이 읽는 줄(번호·고른 보기·쓴 답) + 마지막 줄에 문항 번호 → 답(JSON). 점수·정답은 없다(화면에도 없음).
 import { download } from "../../../shared/core/pdf";
-import type { ExamPaper } from "./types";
+import type { ExamPaper, ExamQuestion } from "./types";
 import { choiceMark } from "./paper";
 import { kstDay, kstHm } from "../../../shared/core/kst";
 
@@ -18,15 +18,17 @@ export const overAnswers = (p: ExamPaper, answers: Record<string, string>): { no
 export const sendAnswers = (answers: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(answers).map(([k, v]) => [k, answerLen(v) > ANSWER_MAX ? [...v].slice(0, ANSWER_MAX).join("") : v]));
 
-/** 파일 글. cut = 제출은 됐지만 한도를 넘겨 잘린 답이 있을 때 */
-export function answerText(name: string, p: ExamPaper, answers: Record<string, string>, now = new Date(), cut = false): string {
-  const lines = p.questions.map((q) => {
-    const a = (answers[q.id] ?? "").trim();
-    const shown = !a ? "(답 없음)" : q.kind === "choice" ? a.split(",").filter(Boolean).map((k) => choiceMark(q.label, Number(k) - 1)).join(" ") : a;
-    return `${q.no}번: ${shown.replace(/\r?\n/g, " / ")}`;
-  });
+/** 사람이 읽는 답: 객관식은 고른 보기 번호 모양, 글은 그대로 */
+export const shownAnswer = (q: ExamQuestion, v: string | undefined): string => {
+  const a = (v ?? "").trim();
+  return !a ? "(답 없음)" : q.kind === "choice" ? a.split(",").filter(Boolean).map((k) => choiceMark(q.label, Number(k) - 1)).join(" ") : a;
+};
+
+/** 파일 글. cut = 제출은 됐지만 한도를 넘겨 잘린 답이 있을 때 · again = 앞서 제출된 뒤에 고친 답이 있을 때 */
+export function answerText(name: string, p: ExamPaper, answers: Record<string, string>, now = new Date(), why: "" | "cut" | "again" = ""): string {
+  const lines = p.questions.map((q) => `${q.no}번: ${shownAnswer(q, answers[q.id]).replace(/\r?\n/g, " / ")}`);
   return [
-    cut ? `[답 전체 — ${ANSWER_MAX.toLocaleString()}자를 넘어 앞부분만 제출된 답이 있어 내려받은 파일]` : "[답 백업 — 제출이 되지 않아 내려받은 파일]",
+    why === "again" ? "[답 전체 — 앞서 제출된 뒤에 고친 답이 있어 내려받은 파일]" : why === "cut" ? `[답 전체 — ${ANSWER_MAX.toLocaleString()}자를 넘어 앞부분만 제출된 답이 있어 내려받은 파일]` : "[답 백업 — 제출이 되지 않아 내려받은 파일]",
     `응시자: ${name}`,
     `시험지: ${p.title}`,
     `내려받은 때: ${ymd(now)} ${kstHm(now)}`,
@@ -43,6 +45,6 @@ export function answerText(name: string, p: ExamPaper, answers: Record<string, s
 export const answerFileName = (name: string, now = new Date()): string => `${(name || "응시자").replace(/[\\/:*?"<>|]/g, "")}(${ymd(now)}).txt`;
 
 /** 내려받기(브라우저) */
-export function downloadAnswers(name: string, p: ExamPaper, answers: Record<string, string>, cut = false): void {
-  download(new TextEncoder().encode(answerText(name, p, answers, new Date(), cut)), answerFileName(name), "text/plain;charset=utf-8");
+export function downloadAnswers(name: string, p: ExamPaper, answers: Record<string, string>, why: "" | "cut" | "again" = ""): void {
+  download(new TextEncoder().encode(answerText(name, p, answers, new Date(), why)), answerFileName(name), "text/plain;charset=utf-8");
 }

@@ -158,7 +158,7 @@ Deno.test({ name: "⑤ 저장·잠금·덮어쓰기·최종 제출: 6-9 lib 규�
   ok200(await W(T.ad, "admEssaySave", { track_id: K.A9, base: g.base, items: [{ school: SCH, label: Q1, content: "가상 선생님이 먼저 저장" }] }));
   const c = ok200(await P("stuEssaySave", L.A, { base: g.base, items: [{ school: SCH, label: Q1, content: "가상 학생 새 글" }] }));
   eq([c.ok, c.conflict?.writer], [false, "선생님"], "다른 사람이 먼저 저장했으면 덮어쓰기 경고");
-  eq(Object.keys(c.conflict).sort(), ["at", "what", "writer"], "덮어쓰기 경고에 선생님 이름(by_name) 없음(PR #58 검수 낮음 1)");
+  eq(Object.keys(c.conflict).sort(), ["at", "last", "what", "writer"], "덮어쓰기 경고에 선생님 이름(by_name) 없음(PR #58 검수 낮음 1)");
   ok(!JSON.stringify(c).includes("학생화면관리"), "선생님 이름 글자 없음");
   const tc = ok200(await W(T.ad, "admEssaySave", { track_id: K.A9, base: g.base, items: [{ school: SCH, label: Q1, content: "가상 선생님 둘째 글" }] }));
   eq(tc.conflict?.by_name !== undefined, true, "선생님 화면 응답은 그대로(이름 칸 있음)");
@@ -264,7 +264,7 @@ Deno.test({ name: "⑥ 옛 링크(D-20 B안, 대소문자·숫자 10~15자): 새
   eq(await P("stuHome", "gasang0old34"), CLOSED, "새 링크를 만들면 옛 링크도 막힘");
 }});
 
-Deno.test({ name: "⑦ 입학요강·기출: 숨기지 않은 파일 목록과 10분 보기 주소만(내려받기 이름 없음·숨긴 파일 404·올린 사람 안 보냄)", ...opts, fn: async () => {
+Deno.test({ name: "⑦ 입학요강·지난 입학시험: 숨기지 않은 파일 목록과 10분 보기 주소만(내려받기 이름 없음·숨긴 파일 404·올린 사람 안 보냄)", ...opts, fn: async () => {
   const [a] = await sql`insert into admission.materials (workspace_id, kind, school_name, file_name, storage_bucket, storage_path, file_size, created_by)
     values ('weiz', 'guide', ${SCH}, '2028_가상요강.pdf', 'materials', 'guide/1700000000001_aaaaaaaaaaaa.pdf', 10, 'sad@test.kr') returning id::int as id`;
   const [h] = await sql`insert into admission.materials (workspace_id, kind, school_name, file_name, storage_bucket, storage_path, file_size, status, created_by)
@@ -568,6 +568,19 @@ Deno.test({ name: "동시 저장(틀): 학생 자소서 두 창·학생 저장�
       eq(rs.status, 200, "초기화는 늘 됨");
       ok(sv.status === 200 || (sv.status >= 400 && sv.status < 500), `답 저장 ${sv.status}`);
       eq(await iqLeft(track), { q: 0, a: 0 }, "초기화 뒤 질문·답 0");
+    } });
+  // 답 0개라고 묻고 지우는 순간 학생이 첫 답을 쓰면: 지워지거나(답은 저장 안 됨) 남거나(답이 남음) 둘 중 하나 — 저장됐다고 한 답이 지워지는 일은 없음(전수조사 169)
+  await race(["admIqReset", "stuIqSave"], { rounds: 8,
+    setup: async (i) => {
+      const a = await freshLink(`가상초기화영${i}`);
+      await sql`insert into admission.interviews (track_id, kind, questions_json, model, created_by) values (${a.track}, 'ps', ${sql.json(QS)}, 'gasang-model', 'sad@test.kr')`;
+      return a;
+    },
+    calls: [({ track }) => W(T.owner, "admIqReset", { track_id: track, kind: "ps", answers: 0 }), ({ link }) => P("stuIqSave", link, { kind: "ps", items: [{ title: QT, answer: "가상 첫 답" }] })],
+    check: async ([rs, sv], { track }) => {
+      const left = await iqLeft(track);
+      if (sv.status === 200) eq([rs.status, rs.json.code, left.a], [409, "answers_grew", 1], "저장된 답은 남음");
+      else eq([rs.status, sv.status, left], [200, 409, { q: 0, a: 0 }], "먼저 지웠으면 저장이 막힘");
     } });
   await race(["admIqReset"], { rounds: 3, statuses: [200, 404],
     setup: (i) => iqSetup(i, "둘"),

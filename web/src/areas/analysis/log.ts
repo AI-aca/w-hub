@@ -14,7 +14,7 @@ interface AnaLogRow {
 }
 const KIND_KO: Record<string, string> = {
   edit: "고치기", paste: "붙여넣기", spell: "존칭·오타 고치기", add: "줄 추가", delete: "줄 삭제",
-  move: "순서 바꾸기", upload: "엑셀로 모두 바꾸기", undo: "되돌리기", save: "저장", restore: "되돌리기", import: "일괄 가져오기",
+  move: "순서 바꾸기", upload: "엑셀로 넣기", undo: "되돌리기", save: "저장", restore: "되돌리기", import: "일괄 가져오기",
 };
 const PAPER_FIELD: Record<string, string> = { author: "총평 작성자", comment: "문항 분석 총평", memo: "비고", "#order": "순서", "*": "전체" };
 const fieldKo = (f: string) => PAPER_FIELD[f] ?? FIELD_LABEL[f as QField] ?? f;
@@ -35,7 +35,7 @@ function fmtVal(v: unknown, kind: string): string {
 }
 function fmtDiff(l: AnaLogRow): string {
   if (l.before == null && l.after == null) return "";
-  if (l.kind === "move") return "줄 순서 이동";
+  if (l.kind === "move" || l.field === "#order") return "줄 순서 이동"; // 되돌린 기록(kind undo)도: 값은 위 줄의 안 번호라 보이지 않는다
   return `${fmtVal(l.before, l.kind)} → ${fmtVal(l.after, l.kind)}`;
 }
 
@@ -56,7 +56,7 @@ export function openPaperLog(app: App): void {
         at: l.at,
         who: l.by_name || l.email,
         action: KIND_KO[l.kind] ?? l.kind,
-        target: l.label || (l.field ? fieldKo(l.field) : "시험"),
+        target: l.kind === "upload" ? "시험 전체" : l.label.replace("엑셀로 올리기 되돌리기", "엑셀로 넣기") /* 서버에 이미 적힌 옛 이름도 지금 이름으로 */ || (l.field ? fieldKo(l.field) : "시험"),
         field: l.field && l.field !== "*" && l.field !== "#order" ? fieldKo(l.field) : "",
         diff: fmtDiff(l),
         undoable: ed && l.undoable && !E.busy,

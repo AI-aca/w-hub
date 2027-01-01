@@ -17,6 +17,7 @@ import { missingTermsOf } from "../../lib/admission_score.ts";
 import { FO_MIN_TEXT } from "../../lib/admission_foai.ts";
 import { askCol, ownerCols, ownerOut, type OwnerRow } from "../../lib/admission_owner.ts";
 import { withSame } from "../../lib/same_tag.ts";
+import { noTermsFo } from "../../lib/admission_foreign.ts";
 
 /** 학생 목록 원자료(등록 줄마다 한 줄, 가장 최근 진단·끝나지 않은 작업 포함). 학생 목록 화면(admList)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
 export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone: boolean, only: string | null) {
@@ -33,7 +34,7 @@ export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone
                d.id as diag_id, d.stage as diag_stage, d.total::float8 as diag_total, d.gate_status as diag_gate, d.created_at as diag_at, d.engine as diag_engine, d.tb_string as diag_tb, d.alert as diag_alert,
                coalesce((select ${askCol(tx)} from admission.record_files f where f.id = d.record_file_id), false) as diag_ask, -- 그 진단이 읽은 생기부에 학생 이름이나 학교가 없음(표시만)
                j.status as job,
-               -- 작업공간 B: [진단하기]가 고를 파일(진단 안 한 가장 최근 글자 파일)의 바꾼 글자가 진단 최소보다 짧은가 — 화면은 단추 대신 까닭(서버 막이는 그대로)
+               -- 작업공간 B: [진단하기]가 고를 파일(진단 안 한 가장 최근 글자 파일)의 읽은 글이 진단 최소보다 짧은가 — 화면은 단추 대신 까닭(서버 막이는 그대로)
                case when ${isForeign(ws)} then coalesce((select length(btrim(f.parsed_text, E' \t\r\n')) < ${FO_MIN_TEXT} from admission.record_files f
                  where f.student_id = s.id and f.status = 'active' and f.parsed_text is not null
                    and not exists (select 1 from admission.diagnoses x where x.record_file_id = f.id and x.status = 'active')
@@ -50,6 +51,21 @@ export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone
         order by t.school_year desc, s.name, s.name_no`;
 }
 
+/** 목록 점수 옆 '빠진 학기' 표시(총괄 2027-01-01 — 셈은 그대로, 표시만): 성적이 없는 학기를 채워 셈한 점수인가.
+ *  no_terms = 어느 학기(학생 화면 진단 기록과 같은 판정) · no_grade = 성적이 하나도 없음 · miss = 옮겨 온 채점이라 학기는 모르고 빠진 것만 앎 */
+type NoGrade = { no_terms?: string[]; no_grade?: true; miss?: true };
+async function noGrades(tx: Tx, ids: number[]): Promise<Map<number, NoGrade>> {
+  const rows = ids.length ? await tx`select id::int as id, engine, stage, missing_terms, coalesce(scores_json->'gate'->>'counted' = '0', false) as blank,
+      jsonb_build_object('mathGrades', extracted_json->'mathGrades', 'sciGrades', extracted_json->'sciGrades', 'allGrades', extracted_json->'allGrades',
+        'englishGrades', extracted_json->'englishGrades', 'koreanGrades', extracted_json->'koreanGrades', 'socialGrades', extracted_json->'socialGrades') as grades
+    from admission.diagnoses where id = any(${ids}::int[]) and total is not null` : [];
+  return new Map(rows.map((r) => {
+    const fo = r.engine === "foreign" ? noTermsFo(r.grades) : null;
+    const terms = fo ? fo.terms : r.engine === "record" ? missingTermsOf(r.grades, r.stage) : [];
+    return [r.id as number, { ...(terms.length ? { no_terms: terms } : {}), ...((fo ? fo.none : r.blank) ? { no_grade: true as const } : {}), ...(!fo && !terms.length && r.missing_terms ? { miss: true as const } : {}) }];
+  }));
+}
+
 // 내신 관문 'blank' = 반영할 성적이 한 과목도 없는 진단(저장 값은 원본 셈대로 'pass' — lib/admission_score.ts gateBlank)
 export default [
   defineAction({
@@ -59,6 +75,7 @@ export default [
       const fo = isForeign(ws);
       const ids = centerIds(access!), withDone = b.include_done === true, only = onlyStudent(b);
       const rows = await withSame(tx, await admRows(tx, ws, ids, withDone, only));
+      const no = await noGrades(tx, [...new Set(rows.flatMap((r) => (r.diag_id ? [r.diag_id as number] : [])))]);
       const years = await tx`select t.school_year, count(*) filter (where t.status = 'active' and s.status = 'active')::int as active, count(*)::int as all
         from people.student_tracks t join people.students s on s.id = t.student_id
         where s.workspace_id = ${ws} and t.track = ${trackOfWs(ws)} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
@@ -83,7 +100,7 @@ export default [
           track_ver: r.track_ver, ver: r.ver, is_reference: r.is_reference, math_teacher: r.math_teacher, science_teacher: r.science_teacher, target_school: r.target,
           result_1st: r.result_1st, result_2nd: r.result_2nd, result_final: r.result_final,
           gifted_school: r.gifted_school, gifted_1st: r.gifted_1st, gifted_2nd: r.gifted_2nd, gifted_final: r.gifted_final,
-          last: r.diag_id ? { id: r.diag_id, stage: r.diag_stage, total: r.diag_total, gate: r.diag_gate, created_at: r.diag_at, engine: r.diag_engine, ...(r.diag_ask ? { owner_ask: true } : {}) } : null,
+          last: r.diag_id ? { id: r.diag_id, stage: r.diag_stage, total: r.diag_total, gate: r.diag_gate, created_at: r.diag_at, engine: r.diag_engine, ...(r.diag_ask ? { owner_ask: true } : {}), ...no.get(r.diag_id) } : null,
         })),
       };
     },
@@ -96,7 +113,7 @@ export default [
       const s = await admStudent(tx, ws, access!, b.student_id);
       const fo = isForeign(ws);
       const regs = await tx`select t.id::int as id, t.school_year, t.status, coalesce(p.work_manage, true) as work_manage,
-          coalesce(p.ver, 0) as ver, p.diag_hidden_at is not null as diag_hidden
+          coalesce(p.ver, 0) as ver, p.diag_hidden_at is not null as diag_hidden, coalesce(p.is_reference, false) as is_reference
         from people.student_tracks t left join admission.profiles p on p.track_id = t.id
         where t.student_id = ${s.id} and t.track = ${trackOfWs(ws)} order by t.school_year desc`;
       // 작업공간 A: 등록 줄마다 입시 관리 표시·입시 칸 번호(ver)와, 끌 때 확인 글에 쓸 자료 개수(lib/admission_work.ts). 작업공간 B 는 전과 같은 세 칸 + 생기부 목록 숨기기에 쓰는 ver·diag_hidden(PR #195 검수 10)
@@ -117,7 +134,7 @@ export default [
       const [hid] = await tx`select (select count(*)::int from admission.record_files where student_id = ${s.id} and status = 'archived')
           + (select count(*)::int from admission.diagnoses where student_id = ${s.id} and status = 'archived') as n`;
       const jid = await runningJob(tx, ws, s.id);
-      return { ok: true, student: (await withSame(tx, [{ ...s }], "id"))[0], regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status, ver: r.ver, diag_hidden: r.diag_hidden })) : regs, ...(fo ? {} : { work }), files: files.map((f) => ownerOut(f as unknown as OwnerRow)), diagnoses: diags.map(({ grades, ...d }) => ({ ...d, no_terms: d.engine === "record" ? missingTermsOf(grades, d.stage) : [] })), hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx), ready: await recordReady(tx, ws) };
+      return { ok: true, student: (await withSame(tx, [{ ...s }], "id"))[0], regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status, ver: r.ver, diag_hidden: r.diag_hidden, is_reference: r.is_reference })) : regs, ...(fo ? {} : { work }), files: files.map((f) => ownerOut(f as unknown as OwnerRow)), diagnoses: diags.map(({ grades, ...d }) => ({ ...d, no_terms: d.engine === "record" ? missingTermsOf(grades, d.stage) : [] })), hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx), ready: await recordReady(tx, ws) };
     },
   }),
 ];

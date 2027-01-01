@@ -86,12 +86,12 @@ Deno.test({ name: "입시: 종류마다 한 줄 · 언제 · 까닭 · 갈 곳, 
   await job("iq_record", { track_id: String(S.tr["나"]), basis: "gifted" });
   const [x] = await sql`insert into admission.exemplar_files (workspace_id, outcome, display_name, school_name, storage_path, parse_status) values (${A}, 'sci_final', '', '가상사례중', '가상/ex.pdf', 'done') returning id::int as id`;
   await job("ex_extract", { exemplar_file_id: x.id });
-  const all = ["면접 예상질문 생기부(영재학교용) · 가상실패나", "생기부 글자로 바꾸기 · 가상실패나", "생기부 진단 · 가상실패가", "자소서 AI 도움받기 · 가상실패가 가상 동기", "합격 사례 뽑기 · 가상사례중"];
+  const all = ["면접 예상질문 생기부(영재학교용) · 가상실패나", "생기부 PDF 읽기 · 가상실패나", "생기부 진단 · 가상실패가", "자소서 AI 의견 받기 · 가상실패가 가상 동기", "합격생 문장 모으기 · 가상사례중"];
   for (const u of ["owner", "adm"]) { const h = await fails(u); eq(h.texts(), all, u); eq(h.see.total, 0, u); }
   const d = ((await fails("adm")).do.items as J[]).find((i) => i.text.startsWith("생기부 진단"))!;
   ok(/^\d\d-\d\d \d\d:\d\d · 가상 AI 가 붐벼 답하지 못했습니다$/.test(d.sub), d.sub);
   eq(d.go, { menu: "admission", screen: "student", params: { student_id: S.st["가"] } });
-  // 입력: 자소서 AI·글자로 바꾸기만 다시 돌릴 수 있음 — 진단·예상질문은 현황(보기만). 합격 사례는 관리 화면이라 주지 않음
+  // 입력: 자소서 AI·PDF 읽기만 다시 돌릴 수 있음 — 진단·예상질문은 현황(보기만). 합격 사례는 관리 화면이라 주지 않음
   const e = await fails("ed");
   eq(e.texts(), [all[1], all[3]]); eq(e.texts(true), [all[0], all[2]]);
   const v = await fails("vw");

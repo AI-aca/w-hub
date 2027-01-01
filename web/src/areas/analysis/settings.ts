@@ -4,6 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError, token } from "../../shared/core/api";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { CODE_KINDS, type CodeKind, KIND_LABEL } from "../../shared/core/paper_calc";
 import { card } from "../../shared/ui/card";
 import { refused, saveState, type SaveSt } from "../../shared/ui/save_state";
@@ -77,15 +78,17 @@ function run(app: App, fn: () => Promise<void>, del = false, cell: Cell = { key:
 }
 /** what = 글이 든 칸(떠나기 전에 묻는다) · name = 글이 아닌 일의 이름 */
 interface Cell { key: string; what: string; name?: string; raw?: string }
-async function runNow(app: App, fn: () => Promise<void>, del: boolean, cell: Cell): Promise<void> {
+async function runNow(app: App, fn: () => Promise<void>, del: boolean, cell: Cell): Promise<boolean> {
   SG.st = "saving"; SG.stMsg = ""; FAILS.delete(""); FAILS.delete(cell.key); app.redraw();
   try {
     await fn();
     if (SG.st === "saving") { SG.st = "saved"; SG.stMsg = `자동 저장됨 ${nowHm()}`; }
+    return true;
   } catch (e) {
     if (del && refused(e)) SG.st = "";
     else { SG.st = "failed"; SG.stMsg = errMsg(e); FAILS.set(cell.key, { ...cell, msg: cell.name ? `${cell.name}: ${SG.stMsg}` : SG.stMsg, again: () => run(app, fn, del, cell) }); }
     toast(cell.name ? `${cell.name}: ${errMsg(e)}` : errMsg(e), "bad");
+    return false;
   } finally { app.redraw(); }
 }
 
@@ -136,14 +139,23 @@ async function moveSubject(app: App, list: Subject[], idx: number, dir: "up" | "
   });
 }
 
+/** 새 과목의 다시 보내기 열쇠(shared/core/resend.ts): 답만 잃은 뒤 이름을 고쳐 다시 넣으면 앞서 만든 과목을 고친다(잘못 적은 과목이 남지 않게).
+ *  이 칸은 창이 아니라 늘 떠 있으므로, 센터를 바꾸거나 답을 못 받은 과목이 목록에 보이면(들어간 것이 확인됨 — 그 뒤는 하나 더 넣는 것) 새로 시작한다 */
+const KEYS = sendKeys();
+let ADD = { at: "", lost: [] as string[], keys: lostKeys(KEYS) };
 async function addSubject(app: App): Promise<void> {
   const name = SG.newName.trim(), layout = SG.newLayout, at = here(app), subs = subjectsOf(at.center);
   if (SG.adding) return; // 같은 과목을 두 번 만들지 않게(두 번 누름)
   if (!name) { toast("과목 이름을 입력하세요.", "bad"); return; }
   SG.adding = true;
+  const spot = `${at.ws}|${at.center}`, p = { spot, name, layout };
+  if (ADD.at !== spot || subs.some((s) => ADD.lost.includes(s.name))) ADD = { at: spot, lost: [], keys: lostKeys(KEYS) };
+  const mine = ADD;
   await run(app, async () => {
     const sort = (subs.length + 1) * 10;
-    const r = await api<{ subjects: Subject[] }>("naesinSubjectSave", { ws: at.ws, center_id: at.center, name, layout, sort, active: true });
+    const r = await api<{ subjects: Subject[] }>("naesinSubjectSave", { ws: at.ws, center_id: at.center, name, layout, sort, active: true, ...mine.keys.of(p) })
+      .catch((e) => { mine.keys.lost(p, refused(e)); if (!refused(e)) mine.lost.push(name); throw e; });
+    mine.keys.done(p); mine.lost = [];
     putSubjects(r.subjects, at);
     let copied = "";
     const from = subs.find((x) => x.layout === layout && x.name !== name && (A.codes ?? []).some((c) => c.subject === x.name));
@@ -215,7 +227,7 @@ function subjectsCard(app: App): TemplateResult {
         <td class="act"><button class="btn sm" ?disabled=${i === list.length - 1} aria-label=${`${s.name} 아래로`} @click=${() => void moveSubject(app, list, i, "down")}>아래로</button></td>
         <td><label><input type="checkbox" .checked=${live(FLIP.get(s.id) ?? s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${FLIP.get(s.id) ?? s.active ? "사용" : "사용 안 함"}</label></td>
         <td class="note">${cnt(s.name) ?? (SG.countErr ? "?" : "…")}${cnt(s.name) === null ? "" : "건"}</td>
-        <td><button class="btn sm" ?disabled=${cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>삭제</button></td></tr>`)}</tbody></table></div>
+        <td><button class="btn sm bad" ?disabled=${cnt(s.name) !== 0} aria-label=${`${s.name} 삭제`} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>삭제</button></td></tr>`)}</tbody></table></div>
     <div class="an-tools" style="margin-top:10px"><input class="sel" style="width:220px" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
       <select class="sel" style="width:auto" aria-label="새 과목 입력 형식" @change=${(e: Event) => { SG.newLayout = (e.target as HTMLSelectElement).value; }}>
         <option value="basic" .selected=${live(SG.newLayout === "basic")}>단원·난이도형</option><option value="english" .selected=${live(SG.newLayout === "english")}>출처·유형형</option></select>
@@ -242,13 +254,13 @@ function codesCard(app: App): TemplateResult {
       <label>학교급<select class="sel" @change=${(e: Event) => void change({ cLevel: (e.target as HTMLSelectElement).value })}>${["중", "고"].map((l) => html`<option value=${l} .selected=${live(l === SG.cLevel)}>${l === "중" ? "중학교" : "고등학교"}</option>`)}</select></label>
       <label>종류<select class="sel" @change=${(e: Event) => void change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} .selected=${live(k === SG.cKind)}>${KIND_LABEL[k]}</option>`)}</select></label>
     </div>
-    ${wide ? nothing : html`<p class="note" style="margin:0 0 var(--sp-2)">보기만 ${qtip("선택 목록은 모든 센터가 같이 씁니다. 모든 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다.")}</p>`}
+    ${wide ? nothing : html`<p class="note" style="margin:0 0 var(--sp-2)">보기만 ${qtip("선택 목록은 전체 센터가 같이 씁니다. 전체 센터를 맡은 관리 권한이 있어야 바꿀 수 있습니다.")}</p>`}
     <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--input-line);border-radius:8px" .value=${live(text)}
       @input=${(e: Event) => { SG.cText = (e.target as HTMLTextAreaElement).value; }}
       @change=${(e: Event) => void saveCodes(app, (e.target as HTMLTextAreaElement).value, curList)}></textarea>
     ${SG.cKind === "unit" ? html`<div class="note" style="margin-top:6px">단원은 <b>[중2] 단원명 (22개정)</b> 형식으로 적습니다(칸을 벗어나면 자동 저장).</div>` : html`<div class="note" style="margin-top:6px">한 줄에 하나씩 적고 칸을 벗어나면 자동 저장됩니다.</div>`}
     ${SG.cKind === "variant" ? html`<div class="note" data-testid="variant-hint" style="margin-top:4px">문항 리포트의 변형 문항 비율은 <b>유</b>로 시작하는 값(예: 유 · 유(변형))만 변형으로 셉니다.</div>` : nothing}`,
-    "모든 센터 공통 · 위에서부터 표시 순서 · 자동 저장");
+    "전체 센터 공통 · 위에서부터 표시 순서 · 자동 저장");
 }
 
 function centerCard(app: App): TemplateResult {
@@ -283,11 +295,11 @@ export function settingsMain(app: App): TemplateResult {
     ${centerCard(app)}
     ${promptsCard(app)}
     ${aiSubjectsCard(app)}
-    ${card("존칭·오타 분석(AI)", html`<div>모든 센터 공통 · ${A.ai ? html`<span class="chip ok">키 설정됨</span>` : "키 없음(검사 안 함 — 문항 입력은 그대로 됩니다)"}</div>
+    ${card("존칭·오타 분석(AI)", html`<div>전체 센터 공통 · ${A.ai ? html`<span class="chip ok">키 설정됨</span>` : "키 없음(검사 안 함 — 문항 입력은 그대로 됩니다)"}</div>
       <div class="note">AI 키와 모델 이름은 서버 설정에서 넣습니다(화면에는 키를 보이지 않음).</div>`)}</div>`;
 }
 /** 맨 위 바로 가기: 카드가 열 장 가까이 길게 이어져 아래 것(AI 지시문 등)이 첫 화면에 보이지 않는다(찾기 시험 12-26). 누르면 그 카드로 굴린다 */
-const JUMP: [string, string][] = [["학교 목록", "학교 목록"], ["선택 목록", "선택 목록"], ["단원 설명", "단원 설명(AI 문항 분석)"], ["기록 가져오기", "기록 가져오기"], ["AI 지시문", "AI 지시문(시험지로 AI 분석)"], ["AI 분석 대상 과목", "AI 분석 대상 과목"]];
+const JUMP: [string, string][] = [["학교 목록", "학교 목록"], ["선택 목록", "선택 목록"], ["단원 설명", "단원 설명(AI 문항 분석)"], ["기록 가져오기", "기록 가져오기"], ["AI 지시문", "AI 지시문(시험지 사진·PDF 올려 분석)"], ["AI 분석 대상 과목", "AI 분석 대상 과목"]];
 const cardAt = (title: string) => [...document.querySelectorAll<HTMLElement>("main .set-stack .card")].find((c) => (c.querySelector("h3")?.textContent ?? "").trim().startsWith(title));
 function jumpLine(): TemplateResult {
   return html`<nav class="ana-jump" aria-label="설정 바로 가기">${JUMP.map(([label, title]) => html`<button class="btn sm" @click=${() => cardAt(title)?.scrollIntoView({ block: "start", behavior: "smooth" })}>${label}</button>`)}</nav>`;

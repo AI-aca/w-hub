@@ -9,6 +9,7 @@ import { expect as baseExpect, test, type Locator, type Page } from "@playwright
 import { apiCall, type J, token } from "./daily_kit";
 import { measure, measureDialog } from "./fit_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 30_000 });
 test.describe.configure({ mode: "serial" });
@@ -21,7 +22,7 @@ const T = { email: "wt-day2@test.kr", name: "가상비쌤" };
 const SCH = "가상비중학교", FOR = "가상외국어고", C2 = "가상센터둘";
 const WHO = "가상비갑", MATE = "가상비을", OTHER = "가상비정"; // 갑 = 선생님이 화면에서 등록 · 을 = 같은 센터 · 정 = 둘째 센터
 const AREAS = ["students", "scores_naesin", "analysis", "admission", "daily", "bank", "scores_diag"];
-const year = new Date().getFullYear();
+const year = calYear;
 const call = (rq: Parameters<typeof token>[0], action: string, body: J = {}) => apiCall(rq, action, body, S.owner, WS);
 /** fake_ai.ts 표지(adm_walk 와 같은 글) */
 const PROMPTS: Record<string, string> = { pdf: "PDF 지시문", common: "공통 지시문", area1: "<<A1>>", iq_ps: "<<IQ>>", iq_record: "<<IQ>>", essay_help: "<<ESSAY>>", essay_check: "<<ESSAY>>" };
@@ -178,7 +179,7 @@ test("3 내신: 성적 입력 → 통계 · 추이 · 우수자 명단 → 기�
   for (const [nm, v] of [[WHO, "91"], [MATE, "88.5"]]) await expect(page.getByLabel(`${SCH} 중2 ${nm} 점수`)).toHaveValue(v);
   await look(page, "내신_성적입력");
   done("3a. 내신 성적 둘", "새로 고친 뒤 남음");
-  for (const s of ["성적 통계", "학교별 추이", "학생별 추이", "우수자 명단"]) { await press(side(page, s)); await idle(page); await page.waitForTimeout(400); await look(page, `내신_${s.replace(" ", "")}`); if (s === "성적 통계") expect(await text(page), "평균 (91+88.5)/2 = 89.75").toMatch(/89\.[78]/); }
+  for (const s of ["성적 통계", "학교별 점수 변화", "학생별 점수 변화", "우수자 명단"]) { await press(side(page, s)); await idle(page); await page.waitForTimeout(400); await look(page, `내신_${s.replace(" ", "")}`); if (s === "성적 통계") expect(await text(page), "평균 (91+88.5)/2 = 89.75").toMatch(/89\.[78]/); }
   done("3b. 성적 통계 · 추이 둘 · 우수자 명단", "-", "평균 손 계산 89.75");
   await press(side(page, "문항 입력"));
   await idle(page);
@@ -191,14 +192,14 @@ test("3 내신: 성적 입력 → 통계 · 추이 · 우수자 명단 → 기�
     const f = (k: string) => main.getByLabel(`${i + 1}번째 줄 ${k}`, { exact: true });
     await type(f("번호"), q[0]);
     for (const [k, v] of [["형태", q[1]], ["출처", q[2]], ["유형", q[3]], ["난이도", q[4]]]) await pick(f(k), v);
-    await type(f("문항 내용"), q[5]); await f("문항 내용").blur();
+    await type(f("세부 내용"), q[5]); await f("세부 내용").blur();
     await saved(page);
   }
   await type(main.getByLabel("문항 분석 총평"), "가상 총평입니다."); await main.getByLabel("문항 분석 총평").blur();
   await saved(page);
   await reload(page);
   await expect(main.getByLabel("2번째 줄 출처")).toHaveValue("듣기");
-  await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("가상 영어 문항 둘");
+  await expect(main.getByLabel("2번째 줄 세부 내용")).toHaveValue("가상 영어 문항 둘");
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue("가상 총평입니다.");
   await look(page, "기출_문항입력");
   S.btn = (await main.locator("button").evaluateAll((b) => b.filter((x) => (x as HTMLElement).offsetParent).map((x) => (x as HTMLElement).innerText.trim()))).filter(Boolean);
@@ -261,7 +262,7 @@ test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → �
   await expect(ta).toHaveValue(TXT);
   await look(page, "자소서_저장뒤");
   done("4c. 자소서 쓰기 → 저장", "새로 고친 뒤 남음");
-  await press(page.getByRole("tab", { name: /첨삭/ }));
+  await press(page.getByRole("tab", { name: /문장 표시/ }));
   await ta.evaluate((el: HTMLTextAreaElement) => { const s = el.value.indexOf("영어 신문"); el.focus(); el.setSelectionRange(s, s + 5); el.dispatchEvent(new Event("mouseup", { bubbles: true })); });
   await press(page.getByRole("button", { name: "색·메모 달기" }));
   await type(dlg(page, "첨삭 달기").getByLabel("메모(2,000자까지)"), "가상 첨삭 메모");
@@ -269,7 +270,7 @@ test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → �
   await press(dlg(page, "첨삭 달기").getByRole("button", { name: "저장" }));
   await expect(dlg(page, "첨삭 달기")).toHaveCount(0);
   await reload(page);
-  await press(page.getByRole("tab", { name: /첨삭/ }));
+  await press(page.getByRole("tab", { name: /문장 표시/ }));
   await expect(page.locator(".ps-side")).toContainText("가상 첨삭 메모");
   await look(page, "자소서_첨삭뒤");
   done("4d. 첨삭 달기", "새로 고친 뒤 남음");
@@ -309,7 +310,7 @@ test("4 입시: 생기부 올리기(학기 고르기 없음) → 결과표 → �
   await reload(page);
   for (const k of ["서류 전형 합불", "최종 합격 합불"]) await expect(page.getByLabel(new RegExp(`${WHO}.* ${k}$`))).toHaveValue("합");
   await look(page, "지원합격");
-  await press(row(page, WHO).getByRole("button", { name: /입시 정보 고치기|고치기/ }));
+  await press(row(page, WHO).getByRole("button", { name: /지원학교 · 담당 고치기|고치기/ }));
   await expect(page.locator("dialog[open]")).toBeVisible();
   await pick(page.locator("dialog[open]").getByLabel("지원학교"), FOR);
   await look(page, "지원합격_입시정보창");
@@ -360,15 +361,15 @@ test("6 관리: 선생님에게는 없음 · 원장은 학교 · 선생님 넣�
   const op = await (await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1707, height: 897 } })).newPage();
   await open(op, "owner@test.kr", "원장");
   await press(op.locator(".top").getByRole("link", { name: "관리", exact: true }));
-  await expect(side(op, "변경 기록")).toBeVisible();
-  const SCR = ["계정·권한", "센터·학교·선생님", "영역 열기·닫기", "같은 학생 확인", "변경 기록", "관리 설정"];
+  await expect(side(op, "바뀐 내역")).toBeVisible();
+  const SCR = ["계정·권한", "센터·학교·선생님", "메뉴 켜기·끄기", "같은 학생 확인", "바뀐 내역", "관리 설정"];
   for (const a of SCR) { await press(side(op, a)); await idle(op); await look(op, `관리_${a}`, true); }
   done("6a. 관리 화면 여섯", "-", SCR.join(" / "));
   // 학교 · 강사 넣기 → 새로 고침
   await press(side(op, "센터·학교·선생님"));
   await idle(op);
   for (const [kind, nm] of [["학교", "가상비둘중학교"], ["선생님", "가상비강사"]]) {
-    await press(op.locator(".card").filter({ has: op.getByRole("heading", { name: kind, exact: true }) }).getByRole("button", { name: "+ 추가" }));
+    await press(op.locator(".card").filter({ has: op.getByRole("heading", { name: kind, exact: true }) }).getByRole("button", { name: kind === "선생님" ? "+ 선생님 추가" : "+ 추가" }));
     const d = dlg(op, `${kind} 추가`);
     await type(d.locator("[data-f=name]"), nm);
     await look(op, `관리_${kind}추가창`, true);

@@ -78,7 +78,7 @@ Deno.test({ name: "너무 긴 글 · 빈 칸 · 고를 수 없는 값: 막고 �
   refused("A", "자소서 글 저장", "10만 1자", await A("admEssaySave", { track_id: K.A, base: 1, items: [{ school: SCH, label: Q1, content: "가".repeat(100001) }] }),
     400, `'${Q1}' 문항 글이 너무 깁니다(10만 자까지).`);
   refused("A", "자소서 피드백 저장", "2만 1자", await A("admEssaySave", { track_id: K.A, base: 1, items: [], feedback: [{ school: SCH, label: Q1, feedback: "가".repeat(20001), ver: 0 }] }),
-    400, `'${Q1}' 문항 피드백이 너무 깁니다(2만 자까지).`);
+    400, `'${Q1}' 문항 의견이 너무 깁니다(2만 자까지).`);
   // 작업공간 A — 자소서 문항 설정
   const q = (o: J) => ({ school_name: "가상설정과학고", school_year: "", include_spaces: true, questions: [{ label: "가상 문항", content: "가상", limit_chars: 500, details: [], ...o }] });
   refused("A", "자소서 문항 설정 · 학교 이름", "61자", await A("admEssaySchoolSave", { ...q({}), school_name: "가".repeat(61) }), 400, /60자/);
@@ -87,9 +87,9 @@ Deno.test({ name: "너무 긴 글 · 빈 칸 · 고를 수 없는 값: 막고 �
   // 작업공간 B — 합불 · 문자 머리말 · 공통과제 · 공통면접질문 · 모의면접
   const bv = await trackVer("B");
   refused("B", "합불 · 받지 않는 칸(2차)", "result_2nd", await B("admPassSave", { track_id: K.B, key: "result_2nd", value: "합", ver: bv }), 400,
-    "외고·국제고 합불은 서류 1단계·최종 2단계 중에서 고르세요.");
-  refused("B", "합불 · 빈 값", "''", await B("admPassSave", { track_id: K.B, key: "result_1st", value: "", ver: bv }), 400, "합불은 대기·합·불 중에서 고르세요.");
-  refused("B", "문자 머리말", "41자", await B("admSmsNoticeSave", { notice: "가상 안내", head: "가".repeat(41) }), 400, "문자 머리말은 40자까지입니다.");
+    "외고·국제고 합불은 서류 전형·최종 합격 중에서 고르세요.");
+  refused("B", "합불 · 빈 값", "''", await B("admPassSave", { track_id: K.B, key: "result_1st", value: "", ver: bv }), 400, "합격 · 불합격 · 발표 전 중에서 고르세요.");
+  refused("B", "문자 첫 줄", "41자", await B("admSmsNoticeSave", { notice: "가상 안내", head: "가".repeat(41) }), 400, "문자 첫 줄은 40자까지입니다.");
   const asg = (o: J) => ({ school_year: YR, sig: "", items: [{ label: "가상과제", content: "가상 내용", ...o }] });
   refused("B", "공통과제 · 이름", "빈 칸", await B("admAsgSave", asg({ label: "" })), 400, /과제/);
   refused("B", "공통과제 · 이름", "41자", await B("admAsgSave", asg({ label: "가".repeat(41) })), 400, /40자/);
@@ -122,7 +122,7 @@ Deno.test({ name: "한도를 넘긴 글은 자르지 않고 거절 · 날짜로 
   // 자소서 첨삭 메모 2,000 · 잠금 메모 300: 자르지 않고 거절
   const an0 = { track_id: K.A, school: SCH, label: Q1, quote: "탐구를", occurrence: 0, color: "green" };
   refused("A", "자소서 첨삭 메모", "2,001자", await A("admAnnotSave", { ...an0, memo: "사".repeat(2001) }), 400, "메모는 2,000자까지입니다(지금 2,001자). 줄여서 다시 저장해 주세요.");
-  refused("A", "자소서 잠금 메모", "301자", await A("admEssayLock", { track_id: K.A, lock: true, note: "아".repeat(301) }), 400, "잠금 메모는 300자까지입니다(지금 301자). 줄여서 다시 저장해 주세요.");
+  refused("A", "자소서 잠금 메모", "301자", await A("admEssayLock", { track_id: K.A, lock: true, note: "아".repeat(301) }), 400, "학생에게 보일 메모는 300자까지입니다(지금 301자). 줄여서 다시 저장해 주세요.");
   const n = ok200(await A("admAnnotSave", { ...an0, memo: "사".repeat(2000) }));
   eq((await sql`select length(memo)::int as n from admission.annotations where id = ${n.id}`)[0].n, 2000);
   // 모의면접 학교별 실제 면접일: 날짜인지 보지 않음(40자 안의 글이면 저장)

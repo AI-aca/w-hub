@@ -14,7 +14,9 @@ import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { auditPrint } from "./print_audit";
-import { orgFree, tableTokens, tokens, perSubject } from "./mock_tokens";
+import { prPhoto } from "./pr_photo";
+import { linesOf, sameLines, takeSaved, watchSaved } from "./saved_lines";
+import { orgFree, perSubject, reportOff, tableTokens, tokens, trendOff } from "./mock_tokens";
 import { API, SIGN, WEB } from "./urls";
 import { whubTmp } from "../../tools/tmp.mjs";
 
@@ -127,7 +129,7 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   for (const n of [NAMES[0], NAMES[13], NAMES[23]]) {
     const i = g.takers.findIndex((t: J) => labelOf(t) === n);
     await openRp(page, n);
-    expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), `${n} 성적표`).toEqual(orgFree(tokens(O.reportHtml(ex, k, i), true)));
+    expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), `${n} 성적표`).toEqual(reportOff(orgFree(tokens(O.reportHtml(ex, k, i), true)), ex.config));
     await closeRp(page);
   }
   // 중1 학생(10명 이상 학년) 기본값 = 중1 평균 + 중2 평균
@@ -146,7 +148,7 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   await expect(page.locator(".avgbar")).toContainText("직접 선택:");
   O.S.avgMode = "custom"; O.S.avgSel = ["all", "중1"];
   await openRp(page, NAMES[0]);
-  expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "직접 고른 평균").toEqual(orgFree(tokens(O.reportHtml(ex, k, i0), true)));
+  expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "직접 고른 평균").toEqual(reportOff(orgFree(tokens(O.reportHtml(ex, k, i0), true)), ex.config));
   await closeRp(page);
   O.S.stu = i0;
   expect(tokens(await page.locator(".avgbar").evaluate((e) => e.outerHTML)), "평균 칩").toEqual(tokens(O.avgBarOrig(ex, k)));
@@ -170,8 +172,9 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   await closeRp(page);
 });
 
-test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 파일 이름) · 보존용 기록은 '과거 자료 보기'일 때만", async ({ page }) => {
+test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 파일 이름) · 보존용 기록은 '과거 자료 보기'일 때만 · 저장한 것의 줄 꺾임 = 화면", async ({ page }) => {
   test.setTimeout(120_000);
+  await watchSaved(page);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
@@ -181,6 +184,15 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   await openRp(page, NAMES[1]);
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("dialog.pv").getByRole("button", { name: "PDF로 저장" }).click()]);
   expect(dl.suggestedFilename()).toBe(`가상 11.07 모의고사 [1차] 결과표 [송도] ${NAMES[1]}.pdf`);
+  // 줄 꺾임: 보기 창의 종이 = PDF 에 담긴 그림 = [이미지로 저장]의 그림
+  await page.locator("dialog.pv .pv-pages").evaluate((e: HTMLElement) => e.style.setProperty("zoom", "")); // 보기 창은 종이를 창 폭에 맞춰 키워 보인다 — 저장한 것과는 종이(A4) 크기로 견줌(daily_image.spec.ts 와 같게)
+  const inPdf = await takeSaved(page), see = (await linesOf(page, "dialog.pv .mrp")).map((x) => x[0]);
+  expect(inPdf.length, "PDF 2쪽").toBe(2);
+  expect(inPdf[0].live.map((x) => x[0]), "보기 창 1쪽의 줄 = 저장하는 종이의 줄").toEqual(see);
+  await sameLines(page, inPdf, "성적표 PDF");
+  await Promise.all([page.waitForEvent("download"), page.locator("dialog.pv").getByRole("button", { name: "이미지로 저장" }).click()]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __saved: unknown[] }).__saved.length)).toBe(2);
+  await sameLines(page, await takeSaved(page), "성적표 그림");
   const pdf = readFileSync((await dl.path())!);
   expect(pdf.subarray(0, 8).toString("latin1")).toBe("%PDF-1.4");
   expect(pdf.toString("latin1")).toContain("/Count 2");
@@ -251,7 +263,7 @@ test("검수 L-4: 문항이 아주 많아(과목당 80) 2쪽이 넘쳐도 잘리
   const g2 = await call(request, S.owner, "mockGet", { id });
   const ex = forReport(origExam(g2)), i = g2.takers.findIndex((t: J) => labelOf(t) === NAMES[0]);
   O.S.avgMode = "default"; O.S.avgSel = [];
-  expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "문항 많은 성적표도 글자·표는 원본과 같음").toEqual(orgFree(tokens(O.reportHtml(ex, O.calc(ex), i), true)));
+  expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "문항 많은 성적표도 글자·표는 원본과 같음").toEqual(reportOff(orgFree(tokens(O.reportHtml(ex, O.calc(ex), i), true)), ex.config));
   if (shots) await page.locator("dialog.pv .mrp").nth(1).screenshot({ path: `${shots}/54c_모의_성적표_2쪽_문항80.png` });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("dialog.pv").getByRole("button", { name: "PDF로 저장" }).click()]);
   const pdf = readFileSync((await dl.path())!);
@@ -280,7 +292,7 @@ test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균(머리 
     const st = tr.students.find((s: J) => labelOf(s) === n);
     await page.getByLabel("학생", { exact: true }).selectOption({ label: `${n} (${st.center})` });
     const o = O.trendOrig(data, `${n}\u0001${st.center}`);
-    expect(tableTokens(await page.locator(".mtrend table.mk-tr").first().evaluate((e) => e.outerHTML)), `${n} 추이 표`).toEqual(tableTokens(o.table));
+    expect(tableTokens(await page.locator(".mtrend table.mk-tr").first().evaluate((e) => e.outerHTML)), `${n} 추이 표`).toEqual(trendOff(tableTokens(o.table), data.filter((d: J) => d.ex.students.some((s: J) => s.name === n && s.center === st.center)).map((d: J) => d.ex.config)));
   }
   // 회차가 셋보다 적으면 그래프 없이 표와 안내 한 줄(내신 추이와 같은 규칙 — 원장님 결정 12-22 8번): 1회 · 2회 학생은 표만, 3회 학생은 그래프
   const rowsOf = (n: string) => data.filter((d: J) => d.ex.students.some((s: J) => s.name === n)).length;
@@ -389,7 +401,7 @@ test("종합성적 › 두 시험 합산 · 비교: 원장 1707 · 1440 · 390 �
   await page.setViewportSize({ width: 1360, height: 860 });
 });
 
-test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 → 덮어쓰기(바뀐 칸 1) → 만점 초과 파일은 실행 막힘, 입력 계정은 가져오기 없음 + 캡처", async ({ page, request }) => {
+test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 → 덮어쓰기(바뀐 칸 1) → 음수가 있는 파일은 실행 막힘(만점 넘는 점수는 만점으로 맞춘다고 알림), 입력 계정은 가져오기 없음 + 캡처", async ({ page, request }) => {
   test.setTimeout(120_000);
   await prepare(page);
   await page.goto("/");
@@ -436,14 +448,20 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   await expect(imp2).toContainText("넣음: 바뀐 칸 1개");
   const log = (await call(request, S.owner, "mockLog", { id: e3.id })).rows;
   expect(log[0].field).toBe("import");
-  // 만점 초과가 있는 파일: 미리보기에 목록, 실행 단추 막힘(아무것도 안 넣음)
+  // 음수가 있는 파일: 미리보기에 목록, 실행 단추 막힘(아무것도 안 넣음). 만점 넘는 점수는 막지 않고 몇 개를 만점으로 맞추는지 알린다(옛 사이트와 같음)
   await page.getByRole("button", { name: "목록 비우기" }).click();
-  await input.setInputFiles(file("4차 넘침.xlsx", 4, (rows) => { rows[0].m[0] = 11; }));
-  const imp3 = page.locator(".mk-imp tbody tr", { hasText: "4차 넘침.xlsx" });
+  await input.setInputFiles(file("4차 음수.xlsx", 4, (rows) => { rows[0].m[0] = -1; rows[1].m[0] = 11; }));
+  const imp3 = page.locator(".mk-imp tbody tr", { hasText: "4차 음수.xlsx" });
   await expect(imp3).toContainText("틀린 점수 칸 1개");
-  await expect(imp3).toContainText("만점(10) 초과");
+  await expect(imp3).toContainText("음수입니다");
+  await expect(imp3).toContainText("문항 만점을 넘는 점수 1개는 문항 만점으로 맞춰 가져옵니다.");
+  await expect(imp3.locator(".chip.bad")).toHaveText("가져올 수 없음"); // 그림 글자(✕) 대신 글(원장님 12-18)
+  await expect(imp3).not.toContainText("✕");
   await expect(page.getByRole("button", { name: "가져오기 실행" })).toBeDisabled();
-  await shot(page, "61_모의_가져오기_만점초과");
+  await shot(page, "61_모의_가져오기_막힘");
+  await page.setViewportSize({ width: 1280, height: 800 }); // 사진 크기로 먼저 줄인 뒤 그 줄을 가운데로(줄이면 자리가 밀려 사진에 안 찍힘)
+  await imp3.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await prPhoto(page, 910, "mock-import-blocked", 1280);
   expect((await call(request, S.owner, "mockList")).rows.some((e: J) => e.round === 4)).toBeFalsy();
 });
 
@@ -657,7 +675,8 @@ test("로고 크기 상한: 아주 넓은 것(40:1)·아주 높은 것(1:40)·�
   const head = async () => page.evaluate(() => {
     const p = document.querySelector("dialog.pv .mrp")!.getBoundingClientRect(), t = document.querySelector("dialog.pv .mrp .hd .tt")!.getBoundingClientRect();
     const i = document.querySelector("dialog.pv .mrp .hd img, dialog.pv .mrp .hd .wmark")!.getBoundingClientRect();
-    return { iw: Math.round(i.width), ih: Math.round(i.height), title_in: t.right <= p.right + 0.5 && t.left >= p.left - 0.5 && t.width > 100 };
+    const z = Number(document.querySelector<HTMLElement>("dialog.pv .pv-pages")!.style.getPropertyValue("zoom")) || 1; // 보기 창은 종이를 키워 보인다 — 상한은 종이(A4) 크기로 잰다
+    return { iw: Math.round(i.width / z), ih: Math.round(i.height / z), title_in: t.right <= p.right + 0.5 && t.left >= p.left - 0.5 && t.width > 100 };
   });
   for (const [name, w, h] of [["넓은", 2000, 50], ["높은", 40, 1600], ["없음", 0, 0]] as const) {
     if (w) await call(request, S.owner, "brandSave", { slot: "doc", data: fakeLogo(w, h) });

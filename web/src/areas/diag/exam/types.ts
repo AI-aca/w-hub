@@ -39,20 +39,28 @@ export type StartResult = { ok: true; session: string; examinee: Examinee } | En
 
 /** 응시 화면이 부르는 서버 동작(주입). 실패는 Error(쉬운 말 메시지)로 던진다 */
 export interface DiagExamClient {
-  enter(code: string, name: string): Promise<EnterResult>;
-  start(code: string, name: string): Promise<StartResult>;
+  /** key = 이 탭의 열쇠. [시험 시작]의 답을 잃고 다시 보내면 서버가 앞서 시작한 그 응시로 이어 준다(다른 기기는 열쇠가 달라 막힘) */
+  enter(code: string, name: string, key: string): Promise<EnterResult>;
+  start(code: string, name: string, key: string): Promise<StartResult>;
   load(session: string): Promise<ExamPaper>;
   save(session: string, answers: Record<string, string>, quit?: boolean): Promise<void>;
-  playAudio(session: string, bundleId: string): Promise<{ url: string; left: number }>;
-  submit(session: string, answers: Record<string, string>): Promise<void>;
+  /** heard = 이 화면이 소리를 받은 횟수(답을 잃은 누름은 서버가 횟수를 더 쓰지 않고 다시 준다) */
+  playAudio(session: string, bundleId: string, heard: number): Promise<{ url: string; left: number }>;
+  /** late = 시간이 끝난 뒤에 닿아 서버가 받지 않은 답의 문항 id(보통은 빈 목록) · again = 앞서 이미 제출된 시험이라 이번 답은 쓰지 않음(옛 서버는 알리지 않음 → false) */
+  submit(session: string, answers: Record<string, string>): Promise<{ late: string[]; again: boolean }>;
 }
 
 /** 코드 대입 막기: 이 횟수만큼 틀리면 서버가 막는다(코드는 맞고 이름이 틀리면 그 코드 폐기 · 없는 코드면 이 자리 15분 막힘, 설계 4-3) */
 export const MAX_TRIES = 5;
 /** 새로 고침·잠깐 꺼짐 뒤 이어 보기용 세션 열쇠(sessionStorage — 탭을 닫거나 [다음 응시자]면 사라짐). 입장 코드는 저장하지 않는다 */
 export const SESSION_KEY = "whub_diag_session";
+/** 이 탭의 열쇠(아무 글자나 — 이름 · 코드와 상관없음). [시험 시작]의 답을 잃고 새로 고쳐도 같은 코드로 이어 들어가게 [다음 응시자] · [그만두기]까지 둔다 */
+export const START_KEY = "whub_diag_tab";
 /** 아직 서버에 못 보낸 답(인터넷이 끊긴 동안 쓴 답 — 새로 고침해도 남게). { session, answers }. 저장되면·제출·[다음 응시자]면 지운다 */
 export const ANSWERS_KEY = "whub_diag_answers";
+
+/** 시간이 끝난 뒤에 닿아 서버가 받지 않은 답(이 탭에만, 응시자마다 한 줄 [{ name, title, answers: { 문항 번호: 답 } }]). 제출 · [다음 응시자] 때 지우지 않는다 — 탭을 닫으면 사라짐 */
+export const LATE_KEY = "whub_diag_late";
 
 /** 시험용 가짜 클라이언트: 코드 'ABCD2345' + 이름 '가상학생' 만 맞음, 5번 틀리면 막힘. 가상 시험지(묶음 하나·듣기 2회, 객관식 둘·주관식·서술형) */
 export function fakeDiagClient(o: { code?: string; remaining_sec?: number } = {}): DiagExamClient & { calls: string[]; saved: Record<string, string>; submitted: boolean } {
@@ -93,6 +101,6 @@ export function fakeDiagClient(o: { code?: string; remaining_sec?: number } = {}
       played++;
       return Promise.resolve({ url: "", left: 2 - played });
     },
-    submit: (_s, a) => { calls.push("submit"); Object.assign(saved, a); submitted = true; return Promise.resolve(); },
+    submit: (_s, a) => { calls.push("submit"); Object.assign(saved, a); submitted = true; return Promise.resolve({ late: [], again: false }); },
   };
 }

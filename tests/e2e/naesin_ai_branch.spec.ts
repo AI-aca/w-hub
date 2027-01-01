@@ -1,4 +1,4 @@
-// 항목 150 갈림길(1707x897): 시험지로 AI 분석에서 곧은 길이 아닌 단추를 화면에서 눌러 봄 — 앞의 걷기(naesin_ai · walk150 · walk_b · science)는 [그래도 새로 분석] · [시험지 정보로 바꾸기]만 눌렀다.
+// 항목 150 갈림길(1707x897): 시험지 사진·PDF 올려 분석에서 곧은 길이 아닌 단추를 화면에서 눌러 봄 — 앞의 걷기(naesin_ai · walk150 · walk_b · science)는 [그래도 새로 분석] · [시험지 정보로 바꾸기]만 눌렀다.
 //   ① 이미 있음 → [기존 것 열기] ② 시험지 학교가 명부에 없음: 안내 · 바꾸기 단추 꺼짐 ③ 다른 분이 같은 시험을 시작 → [그 분석 보기] → [같은 학교가 맞음] → 검수
 //   ④ 명부에 학교를 넣은 뒤 다시 비교 → 시험지 정보로 바꾸기(화면이 새 학교를 앎) ⑤ 쪽마다 다르게 읽힘: 바꾸기 단추 꺼짐 · 빈 칸이면 막음 → 적고 다시 비교 → 검수
 //   ⑥ 시험지 학교가 다른 센터 학교 → 센터까지 옮겨 검수
@@ -8,6 +8,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { failShown } from "./toast_kit";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -25,7 +26,7 @@ const shot = async (page: Page, name: string) => {
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
@@ -55,7 +56,7 @@ async function open(page: Page, email: string, e: Exam) {
 }
 /** 시작 창에서 시험을 고르고(조건 줄과 달라도 됨) 사진 n장을 올린다 */
 async function startOf(page: Page, e: Exam, n = 1) {
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   await dlg.getByLabel("학기", { exact: true }).selectOption(e[0]);
   await dlg.getByLabel("시험", { exact: true }).selectOption(e.slice(2));
@@ -96,7 +97,7 @@ test("① 이미 있음 → [기존 것 열기]: 창이 닫히고 그 시험이 
   await box(page, "이미 등록된 시험입니다").getByRole("button", { name: "기존 것 열기" }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(examBtn(page, "1학기 기말")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("table", { name: "문항 입력 표" }).getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 저장된 문항");
+  await expect(page.getByRole("table", { name: "문항 입력 표" }).getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 저장된 문항");
   await expect(page.locator(".ai-card")).toHaveCount(0);
   expect((await call(request, "anaAiCheck", keyOf("1-기말"))).open_run).toBeNull();
 });
@@ -126,7 +127,7 @@ test("③ 같은 시험을 다른 선생님이 시작 → [닫기]는 그대로 
   await expect(busy).toContainText("가상길중 2학년 2학기 중간 수학");
   await shot(page, "br_02_이미분석중");
   await busy.getByRole("button", { name: "닫기", exact: true }).last().click();
-  const dlg = box(page, "시험지로 AI 분석");
+  const dlg = box(page, "시험지 사진·PDF 올려 분석");
   await expect(dlg).toBeVisible();
   await dlg.getByRole("button", { name: "맞습니다, 올리기" }).click();
   await busy.getByRole("button", { name: "그 분석 보기" }).click();

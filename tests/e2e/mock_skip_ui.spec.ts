@@ -28,14 +28,14 @@ const STU: [string, [number, number], [number, number] | null][] = [
   ["가상회차갑", [40, 15], [20, 15]], ["가상회차을", [30, 30], null], ["가상회차병", [10, 0], [40, 30]],
 ];
 
-// ---- 손 계산: 기록 없음 = 출결 · 교재 · 태도 100 → 과목 = 20 + 0.35 × 모의 몫, 최종 = 대수 × 0.6 + 물리 × 0.4. 빼거나 결시한 회는 셈에서 뺌 ----
+// ---- 손 계산: 기록 없음 = 출결 · 교재 · 태도 100 → 과목 = (20 + 넣지 않은 과제 B 60 × 0.15 + 0.35 × 모의 몫) ÷ 0.75(한 번도 안 본 테스트 25% 를 뺌), 최종 = 대수 × 0.6 + 물리 × 0.4. 빼거나 결시한 회는 셈에서 뺌 ----
 const comp = ([m, s]: [number, number]) => m * 120 / 40 + s * 80 / 30;
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 /** out = 뺀 회 [학생, 회(0 · 1)] */
 function hand(out: [string, number][] = []) {
   const rows = STU.map(([nm, a, b]) => {
     const t = [a, b].map((v, i) => (v && !out.some(([o, k]) => o === nm && k === i) ? v : null)).filter((v): v is [number, number] => !!v);
-    const mock = t.length ? mean(t.map(comp)) / 2 : 0, s = 20 + 0.35 * mock;
+    const mock = t.length ? mean(t.map(comp)) / 2 : 0, s = (20 + 9 + 0.35 * mock) / 0.75;
     return { nm, mock, final: s * 0.6 + s * 0.4 };
   });
   const finals = rows.map((r) => r.final);
@@ -146,7 +146,7 @@ test("학생 상세 회차 표: 이 회차 빼기(까닭) → 모의 몫 · 최�
   await expect(row(1)).toContainText("넣음");
   await expect(row(1).locator("td").nth(2)).toHaveText(comp(STU[2][1]).toFixed(1));
   await expect(row(2).locator("td").nth(2)).toHaveText(comp(STU[2][2]!).toFixed(1));
-  await expect(sh.locator("th", { hasText: /^모의고사\s*\(전체의 \d+%\)$/ })).toHaveAttribute("title", /회 환산 총점\(200점\) ÷ 2 의 평균/);
+  await expect(sh.locator("th", { hasText: /^모의고사\s*\(전체의 \d+%\)$/ })).toHaveAttribute("title", /회마다 환산 총점 ÷ 그 회 만점 × 100 의 평균/);
   await shot(page, "학생상세_회차표", rt);
 
   // 2. [1회 빼기] → 까닭 한 줄 → [빼기 저장]: 그 회 흐리게 · 까닭 · 뺀 분, 최종 · 석차 다시 셈(병 1회 30점을 빼면 200점 한 회 → 3위 → 1위)

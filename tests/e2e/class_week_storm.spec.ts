@@ -75,11 +75,12 @@ test("칸 16개를 빨리 넣어도 focusData · alertsTerm · weekSheet 는 한
   await expect(page.getByLabel(`${NAMES[0]} 출결`, { exact: true })).toBeVisible(LOAD);
   await expect.poll(() => HEAVY.every((a) => !now[a]), LOAD).toBe(true); // 처음 읽기가 끝난 뒤부터 센다
   for (const a of HEAVY) { top[a] = 0; sent[a] = 0; }
-  // 학생 넷 × 출결 · 과제 · 수업 참여 · 태도 지적 = 16칸을 기다리지 않고 넣는다
+  // 학생 넷 × 출결 · 과제 · 발표 · 태도 지적 = 16칸을 기다리지 않고 넣는다
   for (const n of NAMES) {
     await page.getByLabel(`${n} 출결`, { exact: true }).selectOption("지각");
     await page.getByLabel(`${n} 과제`, { exact: true }).selectOption("B");
-    await page.getByLabel(`${n} 수업 참여`, { exact: true }).selectOption("A");
+    const act = page.getByLabel(`${n} 발표`, { exact: true });
+    await act.fill("5"); await act.press("Tab");
     const beh = page.getByLabel(`${n} 태도 지적`, { exact: true });
     await beh.fill("2"); await beh.press("Tab");
   }
@@ -94,7 +95,7 @@ test("칸 16개를 빨리 넣어도 focusData · alertsTerm · weekSheet 는 한
   for (const n of NAMES) {
     await expect(page.getByLabel(`${n} 출결`, { exact: true })).toHaveValue("지각", LOAD);
     await expect(page.getByLabel(`${n} 과제`, { exact: true })).toHaveValue("B");
-    await expect(page.getByLabel(`${n} 수업 참여`, { exact: true })).toHaveValue("A");
+    await expect(page.getByLabel(`${n} 발표`, { exact: true })).toHaveValue("5");
     await expect(page.getByLabel(`${n} 태도 지적`, { exact: true })).toHaveValue("2");
   }
 });

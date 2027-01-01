@@ -7,18 +7,19 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { apiCall, type J, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { between, countSent, failAction, lastToast, lostReply, noFalseSaved, sent, shot, shotNames } from "./save_walk_kit";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
 const S: J = {};
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const key = () => ({ school_id: S.school, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
 const sheet = async (rq: APIRequestContext) => await call(rq, "anaSheet", key());
 const contents = async (rq: APIRequestContext) => ((await sheet(rq)).questions as J[]).map((q) => q.content);
 const main = (page: Page) => page.locator(".main");
-const cell = (page: Page, i: number) => main(page).getByLabel(`${i}번째 줄 문항 내용`);
+const cell = (page: Page, i: number) => main(page).getByLabel(`${i}번째 줄 세부 내용`);
 const confirm = (page: Page, name: string) => page.getByRole("dialog", { name }).getByRole("button", { name: "삭제", exact: true });
 
 /** 고르기(센터 · 학년도 · 학교 · 학년 · 1학기 중간) — 새로 고친 뒤에도 같은 순서로 */
@@ -44,7 +45,7 @@ async function reload(page: Page): Promise<void> {
 }
 /** 화면 줄 차례대로 문항 내용(값이 있는 줄만 · 앞 n 줄까지 — 줄이 그보다 적어도 기다리지 않음) */
 async function shown(page: Page, n: number): Promise<string[]> {
-  const v = await main(page).getByLabel(/^\d+번째 줄 문항 내용$/).evaluateAll((es) => es.map((e) => (e as HTMLTextAreaElement).value));
+  const v = await main(page).getByLabel(/^\d+번째 줄 세부 내용$/).evaluateAll((es) => es.map((e) => (e as HTMLTextAreaElement).value));
   return v.slice(0, n).filter(Boolean);
 }
 

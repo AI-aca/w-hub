@@ -7,6 +7,8 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { gradeYear } from "./naesin_year";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -17,7 +19,7 @@ type J = Record<string, unknown>;
 const S: Record<string, string> = {};
 const SCH = "가상카드외고";
 /** 입시 학년도(가상): 고르기에 늘 있는 값 = 올해 학년도(3월 기준, 한국 시간) + 2 */
-const AY = (() => { const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date()); const y = Number(p.find((x) => x.type === "year")!.value); return String((Number(p.find((x) => x.type === "month")!.value) >= 3 ? y : y - 1) + 2); })();
+const AY = String(gradeYear + 2);
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -71,7 +73,7 @@ test("[입시 등록] 창: 학년도 + 지원학교·담당 선생님·학급 �
   await card(page).getByRole("button", { name: "입시 등록" }).click();
   const dlg = page.getByRole("dialog", { name: "입시 등록" });
   await dlg.getByLabel("외고·국제고 입시 학년도").selectOption(AY);
-  const box = dlg.getByRole("group", { name: "입시 정보" });
+  const box = dlg.getByRole("group", { name: "지원학교 · 담당" });
   await box.getByLabel("지원학교").fill(SCH);
   await box.getByLabel("담당 선생님").fill("가상강사");
   await box.getByLabel("학급").selectOption("B반");
@@ -107,7 +109,7 @@ test("같은 학년도는 다시 넣지 않음(창이 다른 학년도를 처음
   const stuHome = async () => (await (await request.post(API, { headers: { origin: WEB }, data: { action: "stuHome", link: tok } })).json()) as J;
   expect((await stuHome()).ok, "끝내기 전 학생 링크 열림").not.toBe(false);
   await card(page).getByRole("button", { name: "끝냄" }).click();
-  const ask = page.getByRole("dialog", { name: "입시 관리 끝내기" });
+  const ask = page.getByRole("dialog", { name: "입시 끝내기" });
   await expect(ask).toContainText("관리 중인 다른 학년도가 없으면 이 학생의 학생 링크가 닫힙니다.");
   await ask.getByRole("button", { name: "끝내기" }).click();
   await expect(page.getByText(`입시 ${AY}학년도 관리를 끝냈습니다. 학생 링크 1개를 닫았습니다.`)).toBeVisible({ timeout: 15_000 });
@@ -123,7 +125,7 @@ test("학생 관리 권한 + 입시 열람: 창에 입시 칸 대신 안내 · �
   await open(page, "freg-sa@test.kr", `/#/yonsei/students/${S.b}`);
   await card(page).getByRole("button", { name: "입시 등록" }).click();
   const dlg = page.getByRole("dialog", { name: "입시 등록" });
-  await expect(dlg.getByRole("group", { name: "입시 정보" })).toHaveCount(0);
+  await expect(dlg.getByRole("group", { name: "지원학교 · 담당" })).toHaveCount(0);
   await expect(dlg).toContainText("입시 입력 권한");
   await dlg.getByLabel("외고·국제고 입시 학년도").selectOption(AY);
   await dlg.getByRole("button", { name: "입시 등록" }).click();
@@ -137,18 +139,19 @@ test("학생 입력 + 입시 입력: [입시 등록]은 있고, 관리 중인 �
   await expect(card(page)).toContainText("관리 중");
   await expect(card(page).getByRole("button", { name: "다른 학년도 입시 등록" })).toBeVisible();
   await expect(card(page).getByRole("button", { name: "끝냄" })).toHaveCount(0);
-  await expect(card(page)).toContainText("입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다.");
+  await expect(card(page)).toContainText("여기서 입시를 끝내거나 다시 관리하려면 학생 관리 권한이 필요합니다. 입시 관리 권한이 있으면 지원·합격의 '지원학교 · 담당' 창에서 할 수 있습니다.");
+  for (const w of [1707, 1280] as const) await prPhoto(page, 0, `reg-end-note-${w}`, w);
 });
 
 test("입시 화면의 [정보 고치기]: 학생 입력 + 입시 입력이면 있음 · 입시 입력만이면 그 까닭(센터 밖이라고 하지 않음) · 메뉴가 꺼진 때의 홈 글", async ({ page, browser, request }) => {
   test.setTimeout(90_000);
   await open(page, "freg-ed@test.kr", "/#/yonsei/apply?y=all", 1707);
-  await page.getByRole("button", { name: "가상카드을 입시 정보" }).click();
+  await page.getByRole("button", { name: "가상카드을 지원학교 · 담당 고치기" }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "정보 고치기" })).toBeVisible();
   await call(request, "userSave", { email: "freg-ao@test.kr", status: "approved", memberships: [{ workspace_id: "yonsei", area: "admission", role: "editor", center_ids: null }] });
   const p2 = await browser.newPage();
   await open(p2, "freg-ao@test.kr", "/#/yonsei/apply?y=all", 1707);
-  await p2.getByRole("button", { name: "가상카드을 입시 정보" }).click();
+  await p2.getByRole("button", { name: "가상카드을 지원학교 · 담당 고치기" }).click();
   await expect(p2.getByRole("dialog").getByTestId("adm-away")).toContainText("학생 권한이 없어 학생 화면은 열 수 없습니다");
   await expect(p2.getByRole("dialog")).not.toContainText("센터 밖");
   await expect(p2.getByRole("dialog").getByRole("button", { name: "정보 고치기" })).toHaveCount(0);

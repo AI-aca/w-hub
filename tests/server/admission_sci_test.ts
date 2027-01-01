@@ -9,6 +9,7 @@ import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
+import { lastDay } from "../../web/src/shared/core/kst.ts";
 import { essayLink, NEW_LINK_RE, smsText } from "../../supabase/functions/api/lib/admission_sci.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
@@ -123,29 +124,29 @@ Deno.test({ name: "합불: 원본 연쇄(1차 불 → 2·최종 불, 1차 합·�
   // 영재학교 1차·2차·최종(0017): 과학고와 같은 연쇄·잠금을 영재학교 안에서만 — 과학고 칸은 건드리지 않음
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "gifted_1st", value: "불", ver: r.ver }));
   eq([pass(r), gift(r)], [["불", "불", "불"], ["불", "불", "불"]], "영재학교 1차 불 → 영재학교 2차·최종 불, 과학고 그대로");
-  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "gifted_2nd", value: "합", ver: r.ver })).json.error, "영재학교 1차가 '불'이면 2차·최종은 '불'로 고정됩니다. 1차를 먼저 바꾸세요.");
-  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "gifted_final", value: "합격", ver: r.ver })).json.error, "합불은 대기·합·불 중에서 고르세요.");
+  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "gifted_2nd", value: "합", ver: r.ver })).json.error, "영재학교 1차가 '불합격'이면 2차·최종은 '불합격'으로 고정됩니다. 1차를 먼저 바꾸세요.");
+  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "gifted_final", value: "합격", ver: r.ver })).json.error, "합격 · 불합격 · 발표 전 중에서 고르세요.");
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "gifted_1st", value: "합", ver: r.ver }));
   eq(gift(r), ["합", "대기", "대기"]);
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "gifted_final", value: "합", ver: r.ver }));
   eq([pass(r), gift(r)], [["불", "불", "불"], ["합", "대기", "합"]], "영재학교 최종 합 — 이미 있던 과학고 값은 지우지 않음");
   // 영재학교 최종 합격 = 과학고 지원 안 함(원장님 12-08): 과학고 합불은 고칠 수 없음. 영재학교 최종을 바꾸면 다시 고칠 수 있음
   eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_1st", value: "합", ver: r.ver })).json.error,
-    "영재학교 합격 — 과학고 지원 안 함. 과학고 합불을 고치려면 영재학교 최종을 먼저 바꾸세요.");
+    "영재학교 합격 — 과학고 지원 안 함. 과학고 결과를 고치려면 영재학교 최종을 먼저 바꾸세요.");
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "gifted_final", value: "불", ver: r.ver }));
-  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_2nd", value: "합", ver: r.ver })).json.error, "과학고 1차가 '불'이면 2차·최종은 '불'로 고정됩니다. 1차를 먼저 바꾸세요.");
+  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_2nd", value: "합", ver: r.ver })).json.error, "과학고 1차가 '불합격'이면 2차·최종은 '불합격'으로 고정됩니다. 1차를 먼저 바꾸세요.");
   eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_1st", value: "합", ver })).status, 409, "옛 ver");
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_1st", value: "합", ver: r.ver }));
   eq([pass(r), gift(r)], [["합", "대기", "대기"], ["합", "대기", "불"]], "과학고 1차를 바꿔도 영재학교는 그대로");
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_2nd", value: "불", ver: r.ver }));
   eq(pass(r), ["합", "불", "불"]);
-  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_final", value: "합", ver: r.ver })).json.error, "과학고 2차가 '불'이면 최종은 '불'로 고정됩니다. 2차를 먼저 바꾸세요.");
+  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_final", value: "합", ver: r.ver })).json.error, "과학고 2차가 '불합격'이면 최종은 '불합격'으로 고정됩니다. 2차를 먼저 바꾸세요.");
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_2nd", value: "합", ver: r.ver }));
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_final", value: "합", ver: r.ver }));
   eq(pass(r), ["합", "합", "합"]);
   await sql`update admission.profiles set gifted_school = '' where track_id = ${K.A}`;
   ver = r.ver;
-  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_1st", value: "", ver })).json.error, "합불은 대기·합·불 중에서 고르세요.");
+  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_1st", value: "", ver })).json.error, "합격 · 불합격 · 발표 전 중에서 고르세요.");
   eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "nope", value: "합", ver })).json.error, "영재학교·과학고의 1차·2차·최종 중에서 고르세요.");
   const lr = (await rows(T.vw))["가상과가:2028"];
   eq([pass(lr), gift(lr)], [["합", "합", "합"], ["합", "대기", "불"]], "목록에 보임(영재학교 포함)");
@@ -193,9 +194,10 @@ Deno.test({ name: "입시 정보: 지원학교·담당·참고용(입력) · 입
 Deno.test({ name: "학생 링크·문자: 24자 링크(DB 에는 지문만)·다시 복사하면 같은 링크·새 링크는 앞 링크 막음·참고용은 없음·숨기면 막힘·숨김 풀면 새 링크", ...opts, fn: async () => {
   const l1 = ok200(await W(T.ed, "admLink", { track_id: K.A }));
   ok(NEW_LINK_RE.test(l1.token), "24자 영문·숫자·-·_");
-  eq(l1.notice, "", "문자 추가 안내 없음");
+  eq(l1.notice, "", "학생에게 보낼 문자 글 없음");
   const acc = await sql`select token_hash, expires_at from people.student_access where student_id = ${S.A} and purpose = 'essay'`;
   eq([acc.length, acc[0].token_hash, new Date(acc[0].expires_at).toISOString()], [1, await hex(l1.token), "2028-02-29T15:00:00.000Z"], "지문만 · 만료 = 입시 학년도 3월 1일(한국 시간)");
+  eq([l1.expires_at, "2027-02-28T15:00:00.000Z", "2027-01-31T05:20:00.000Z"].map(lastDay), ["2028-02-29", "2027-02-28", "2027-01-31"], "복사 알림의 '○○까지 열립니다' = 끝나는 때 바로 앞 날(윤년 29일 · 보통 해 28일 · 30일짜리는 끝나는 그날)");
   eq((await sql`select count(*)::int as n from people.student_access where token_hash = ${l1.token}`)[0].n, 0, "링크 값 자체는 DB 에 없음");
   const l2 = ok200(await W(T.ad, "admLink", { track_id: K.A, sms: true }));
   eq(l2.token, l1.token, "다시 복사하면 같은 링크");
@@ -210,7 +212,7 @@ Deno.test({ name: "학생 링크·문자: 24자 링크(DB 에는 지문만)·다
   ok(t.startsWith(`[${String(wsr.name).trim()} 소라]\n\n과학고 합격을 위한 개별 관리 링크를 보내드립니다.`) && t.includes("작성해 주세요.\n가상 안내 문장입니다.\n둘째 줄\n* 모바일이 아닌") && t.endsWith("링크를 외부 유출하지 말아주세요."), "원본 문구 모양");
   ok(smsText("소라", "가", "u", "", undefined, "  ").startsWith("[소라]\n\n과학고"), "작업공간 이름이 비면 [센터] 만");
   ok(!smsText("소라", "가", "u", "").includes("\n\n*") && smsText("소라", "가", "u", "").includes("작성해 주세요.\n* 모바일"), "안내가 없으면 그 줄을 뺌");
-  eq((await W(T.ad, "admSmsNoticeSave", { notice: "가".repeat(1001) })).json.error, "문자 추가 안내는 1000자까지입니다.");
+  eq((await W(T.ad, "admSmsNoticeSave", { notice: "가".repeat(1001) })).json.error, "학생에게 보낼 문자 글은 1000자까지입니다.");
   // 새 링크(관리): 앞 링크는 바로 막힘
   const n1 = ok200(await W(T.ad, "admLink", { track_id: K.A, renew: true }));
   ok(n1.token !== l1.token);
@@ -223,11 +225,15 @@ Deno.test({ name: "학생 링크·문자: 24자 링크(DB 에는 지문만)·다
   eq((await W(T.ad, "admHide", { track_id: K.A, hidden: true, track_ver: a.track_ver - 1 })).status, 409, "옛 등록 ver");
   const h = ok200(await W(T.ad, "admHide", { track_id: K.A, hidden: true, track_ver: a.track_ver }));
   eq(h.links_closed, 1);
+  // 답을 잃고 같은 단추를 다시 누름: 이미 끝낸 학생이면 옛 판 번호라도 된 것으로 답한다(기록도 판 번호도 늘지 않음) · 다른 일(다시 관리)은 옛 판 번호면 그대로 막는다
+  const again = ok200(await W(T.ad, "admHide", { track_id: K.A, hidden: true, track_ver: a.track_ver }));
+  eq([again.track_ver, again.links_closed], [h.track_ver, 0], "다시 눌러도 된 것으로");
+  eq((await W(T.ad, "admHide", { track_id: K.A, hidden: false, track_ver: a.track_ver })).status, 409, "옛 판 번호로 다시 관리는 막음");
   eq((await rows(T.ad))["가상과가:2028"], undefined, "관리 중 목록에서 빠짐");
   a = (await rows(T.ad, { include_done: true }))["가상과가:2028"];
   eq([a.track_status, a.result_final], ["done", "합"], "끝낸 학생 보기에서는 보이고 입시 칸은 그대로");
   eq((await sql`select count(*)::int as n from people.student_access where student_id = ${S.A} and expires_at > now()`)[0].n, 0, "링크 막힘");
-  eq((await W(T.ed, "admLink", { track_id: K.A })).json.error, "입시 관리를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
+  eq((await W(T.ed, "admLink", { track_id: K.A })).json.error, "입시를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
   eq((await sql`select status from people.students where id = ${S.A}`)[0].status, "active", "학생 자체는 그대로([학생]에 보임)");
   ok200(await W(T.ad, "admHide", { track_id: K.A, hidden: false, track_ver: h.track_ver }));
   const back = ok200(await W(T.ed, "admLink", { track_id: K.A }));
@@ -261,13 +267,13 @@ Deno.test({ name: "링크 만료(PR #55 검수 낮음 1): 입시 학년도 3월 
   eq(await inTx((tx) => untilOf(tx, sid)), null, "관리 중 등록이 모두 끝나면 다시 null");
 }});
 
-Deno.test({ name: "입학요강·기출: 올리기(비공개 저장소·서버가 만든 위치·크기 확인·학교) · 목록·보기(열람)·내려받기(입력) · 이름·학교 고치기 · 숨기기(지우지 않음)", ...opts, fn: async () => {
+Deno.test({ name: "입학요강·지난 입학시험: 올리기(비공개 저장소·서버가 만든 위치·크기 확인·학교) · 목록·보기(열람)·내려받기(입력) · 이름·학교 고치기 · 숨기기(지우지 않음)", ...opts, fn: async () => {
   const pdf = new TextEncoder().encode("%PDF-1.4 가상 입학요강");
   const u = ok200(await W(T.ad, "admMatUploadUrl", { kind: "guide", size: pdf.length }));
   ok(/^guide\/\d{10,16}_[0-9a-f]{12}\.pdf$/.test(u.path), "위치는 종류/시각_난수");
   eq(store.buckets.get("materials"), { public: false, limit: 18 * 1024 * 1024, mime: ["application/pdf"] }, "비공개·18MB·PDF");
   eq((await W(T.ad, "admMatUploadUrl", { kind: "guide", size: 19 * 1024 * 1024 })).json.error, "파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
-  eq((await W(T.ad, "admMatUploadUrl", { kind: "nope", size: 10 })).json.error, "입학요강·기출 중에서 고르세요.");
+  eq((await W(T.ad, "admMatUploadUrl", { kind: "nope", size: 10 })).json.error, "입학요강·지난 입학시험 중에서 고르세요.");
   eq((await W(T.ad, "admMatAdd", { kind: "guide", path: u.path, file_name: "x.pdf" })).status, 404, "아직 올리지 않은 파일");
   eq((await real(u.url, { method: "PUT", body: pdf, headers: { "content-type": "application/pdf", "x-upsert": "false" } })).status, 200);
   // 이름만 .pdf 인 파일은 등록하지 않는다(학생 화면 목록에 나오는데 열리지 않았다)

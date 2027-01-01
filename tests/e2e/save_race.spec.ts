@@ -12,11 +12,12 @@ import { apiCall, type J, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { testDb } from "./test_db";
 import { API } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ mode: "serial" });
 test.use({ actionTimeout: 15_000, viewport: { width: 1707, height: 960 } });
-const WS = "yonsei", YR = new Date().getFullYear() + 2;
+const WS = "yonsei", YR = calYear + 2;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const db = testDb({ max: 1 });
 const S: J = {};
@@ -198,7 +199,7 @@ test("학생 링크 예상질문 답(저장 2초 늦춤): [답 저장] 뒤 저�
   await page.goto(`/?student=${encodeURIComponent(S.link)}`);
   await idle(page);
   await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
-  await page.locator(".card, li, tr, div").filter({ hasText: /자소서 기반/ }).last().waitFor();
+  await page.locator(".card, li, tr, div").filter({ hasText: /자소서로 만든/ }).last().waitFor();
   await page.getByRole("button", { name: "연습하기" }).last().click();
   const ta = page.getByLabel("내 답", { exact: true });
   await ta.fill("가상 답.");
@@ -213,6 +214,59 @@ test("학생 링크 예상질문 답(저장 2초 늦춤): [답 저장] 뒤 저�
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await save();
   await expect.poll(ans).toEqual(["가상 답. 저장 중에 더 쓴 답."]);
+});
+
+/** 이 동작의 다음 저장 하나: 서버는 받아 저장하고, 화면은 답을 못 받음(연결 끊김) */
+async function loseAnswer(page: Page, action: string): Promise<void> {
+  let left = 1;
+  await page.route(API, async (r) => {
+    if (!left || !(r.request().postData() ?? "").includes(`"action":"${action}"`)) return r.fallback();
+    left--; await r.fetch(); await r.abort();
+  });
+}
+test("학생 링크: 저장의 답만 잃은 뒤 더 고쳐 저장해도 '먼저 저장했습니다'가 뜨지 않음(자소서 · 공통과제 · 예상질문) · '그래도 저장'을 고르는 사이 선생님이 또 저장하면 다시 물음", async ({ page, request }) => {
+  test.setTimeout(300_000);
+  await prepare(page);
+  await page.goto(`/?student=${encodeURIComponent(S.link)}`);
+  await idle(page);
+  const essay = async () => (await db`select writer, content from admission.essays where track_id = ${S.tid} order by id desc limit 1`)[0], clash = dlg(page, "다른 분이 먼저 저장했습니다");
+  const save = async () => { await page.getByRole("button", { name: "저장", exact: true }).click(); await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click(); };
+  // 자소서
+  await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
+  const ta = page.getByLabel("자소서 글");
+  await ta.fill("가상 답 잃은 글."); await loseAnswer(page, "stuEssaySave"); await save();
+  await expect(page.locator(".savest").first()).toContainText("저장 안 됨");
+  expect((await essay()).content, "서버에는 들어감").toBe("가상 답 잃은 글.");
+  await ta.fill("가상 답 잃은 글. 더 씀."); await save();
+  await expect(page.locator("#toasts")).toContainText("전체 문항의 저장이 성공적으로 완료되었습니다."); await expect(clash).toHaveCount(0);
+  expect(await essay()).toEqual({ writer: "학생", content: "가상 답 잃은 글. 더 씀." });
+  // 선생님이 먼저 저장 → 묻는 동안 선생님이 또 저장 → 다시 물음 → 취소하면 선생님 글이 지금 글
+  const teacher = async (content: string) => call(request, "admEssaySave", { track_id: S.tid, base: (await call(request, "admEssayGet", { track_id: S.tid })).base, items: [{ school: SCH, label: Q1, content }], feedback: [] });
+  await teacher("가상 선생님 하나"); await ta.fill("가상 학생이 이어 쓴 글."); await save(); await expect(clash).toBeVisible();
+  await teacher("가상 선생님 둘"); const again = page.waitForResponse((x) => (x.request().postData() ?? "").includes('"action":"stuEssaySave"'));
+  await clash.getByRole("button", { name: "그래도 저장" }).click(); expect((await (await again).json()).ok).toBe(false);
+  await expect(clash, "그사이 또 저장됐으면 다시 물음").toBeVisible(); expect((await essay()).content).toBe("가상 선생님 둘");
+  await shot(page, "07_그래도저장_다시물음");
+  await clash.getByRole("button", { name: "그래도 저장" }).click();
+  await expect.poll(essay).toEqual({ writer: "학생", content: "가상 학생이 이어 쓴 글." });
+  await page.getByRole("button", { name: "← 닫기" }).click();
+  // 공통과제
+  await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
+  await page.getByLabel("내 과제 및 예상질문 연습").getByRole("button", { name: "연습하기" }).first().click();
+  const asg = page.getByLabel("공통과제 1 내 답"), asgNow = async () => (await db`select answer from admission.assignment_answers where track_id = ${S.tid}`)[0].answer;
+  await asg.fill("가상 과제 답 잃음."); await loseAnswer(page, "stuAsgSave"); await page.getByRole("button", { name: "답 저장" }).click();
+  await expect(page.locator(".savest").first()).toContainText("저장 안 됨"); expect(await asgNow()).toBe("가상 과제 답 잃음.");
+  await asg.fill("가상 과제 답 잃음. 더 씀."); await page.getByRole("button", { name: "답 저장" }).click();
+  await expect.poll(asgNow).toBe("가상 과제 답 잃음. 더 씀."); await expect(page.getByText("다른 창에서 먼저 저장한 답이 있습니다.")).toHaveCount(0);
+  await page.getByRole("button", { name: "← 닫기" }).click();
+  // 예상질문 답(앞 시험이 넣은 질문)
+  await page.getByRole("button", { name: "연습하기" }).last().click();
+  const iq = page.getByLabel("내 답", { exact: true }), iqNow = async () => (await db`select answer from admission.interview_answers where track_id = ${S.tid} and kind = 'ps'`)[0].answer;
+  const saveIq = async () => { await page.getByRole("button", { name: "답 저장" }).click(); await dlg(page, "답 저장").getByRole("button", { name: "저장" }).click(); };
+  await iq.fill("가상 질문 답 잃음."); await loseAnswer(page, "stuIqSave"); await saveIq();
+  await expect(page.locator(".savest").first()).toContainText("저장 안 됨"); expect(await iqNow()).toBe("가상 질문 답 잃음.");
+  await iq.fill("가상 질문 답 잃음. 더 씀."); await saveIq();
+  await expect.poll(iqNow).toBe("가상 질문 답 잃음. 더 씀."); await expect(page.getByLabel("저장 충돌")).toHaveCount(0);
 });
 
 test("입시 설정 공통면접질문(저장 2초 늦춤): [저장] 뒤 저장이 도는 동안 더 고친 질문이 새로 받은 글로 덮이지 않음 → 다시 저장하면 서버에도", async ({ page }) => {

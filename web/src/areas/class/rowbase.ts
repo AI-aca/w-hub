@@ -1,8 +1,14 @@
 // 고치기 창이 409(다른 분이 먼저 고침)를 만났을 때: 창을 닫지 않고 지금 값을 보이고, 내가 고친 칸만 얹어 다시 저장(시간표 줄 · 특이사항 · 요청).
 //   알림은 창 안 노란 상자 하나 — 서버 글을 상자 첫 줄에 그대로 담아 알림(toast) · 창 안 빨간 줄 · 맨 위 실패 띠(net.ts)가 같은 일을 또 알리지 않는다(학생 정보 고치기 창과 같은 길, 총괄 12-24).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { ApiError } from "../../shared/core/api";
+import type { LostKeys } from "../../shared/core/resend";
 import { errMsg, toast } from "../../shared/ui/ui";
+import { refused } from "../../shared/ui/save_state";
 import { isCode } from "./log";
+
+/** 추가가 실패했을 때의 열쇠: 앞서 보낸 것이 들어갔다가 지워졌다는 답(서버 lib/class_mine.ts sentGone)이면 열쇠를 버린다 — 알림대로 한 번 더 누르면 새로 들어가게. 그 밖은 전과 같음 */
+export const lostOr = (keys: LostKeys, p: unknown, e: unknown): void => { if (e instanceof ApiError && e.sent && e.code === "not_found") keys.done(p); else keys.lost(p, refused(e)); };
 
 /** 줄 고치기 창의 바탕 줄(ver · 칸). 처음에는 창을 연 줄로 보낸다(그사이 다른 분이 고쳤으면 서버가 409 — 쓴 값으로 말없이 덮지 않음).
  *  409 로 학기를 다시 받았으면 after() 가 새 줄을 바탕으로 삼고 box 로 지금 값을 창에 보인다. 창 칸(f)은 내가 고친 칸만 쓴 값 그대로,
@@ -10,9 +16,13 @@ import { isCode } from "./log";
  *  칸은 이 창에서 고치지 않으므로 늘 바탕 줄의 칸을 보낸다(옛 칸으로 다른 분 칸을 되돌리지 않게) */
 export function rowBase<R extends { id: number; ver: number }, F extends object>(s: R | null, f: F, find: (id: number) => R | undefined) {
   let row = s, clash: R | null = null, seen = { ...f }, msg = "", wait = false;
+  const lost: F[] = []; // 보냈지만 답을 못 받은 값들(서버에는 들어갔을 수 있음)
   return {
+    /** 고칠 때 같이 보낼 것: 답을 못 받은 앞 값들 — 지금 줄이 그 하나면 서버가 내 앞 저장으로 알아보고 '다른 분이 먼저'로 막지 않는다(서버 lib/class_mine.ts) */
+    was: (): { was?: F[] } => (s && lost.length ? { was: lost.slice(-20) } : {}),
     /** 저장 실패가 409 이면 true(알림을 띄우지 말고 창을 다시 그림 — 최신 줄을 받는 동안도 상자가 그 글을 보인다) */
     hit(e: unknown): boolean {
+      if (s && !refused(e)) lost.push({ ...f });
       if (!s || !isCode(e, "conflict")) return false;
       msg = errMsg(e); wait = true;
       return true;

@@ -55,6 +55,13 @@ const END = { 1: "2026-03-21", 2: "2026-04-11" } as const;
 type K = 1 | 2;
 /** 그 기간 끝까지 그 학생이 있었던 반의 과목(그날 반의 시간표) + 기록이 있는 과목 */
 const subsOf = (s: Stu, k: K) => [...new Set(WEEKS.filter((d) => d <= END[k]).flatMap((d) => SUBS[s.cls(d)]))];
+/** 과제 등급(원장님 답 12-31): 그날 그 반 · 과목 수업에 기록이 하나라도 있으면 빈 칸은 B, 결석이면 D. 아무도 안 넣은 수업은 세지 않음 */
+const hwOf = (s: Stu, n: string, wk: number) => WEEKS.slice(0, wk).flatMap((d, i) => {
+  const cls = s.cls(d);
+  if (!SUBS[cls].includes(n) || !STU.some((x) => x.cls(d) === cls && x.rec[n]?.[i])) return [];
+  const c = s.rec[n]?.[i];
+  return [c?.att === "결석" ? "D" : c?.hw ?? "B"];
+});
 function hand(s: Stu, k: K) {
   const wk = WEEKS.filter((d) => d <= END[k]).length;
   const seen = s.mock.slice(0, 3 * k).filter((x): x is [number, number] => !!x);
@@ -64,10 +71,11 @@ function hand(s: Stu, k: K) {
     const L = (s.rec[n] ?? []).slice(0, wk).filter((x): x is C => !!x), cnt = (f: (c: C) => boolean) => L.filter(f).length;
     const c = {
       att: 100 - 5 * cnt((x) => x.att === "결석") - 2 * cnt((x) => x.att === "지각"), book: 100 - 5 * cnt((x) => !!x.book), beh: 100 - 3 * L.reduce((a, x) => a + (x.beh ?? 0), 0),
-      hw: mean(L.filter((x) => x.hw).map((x) => ({ A: 100, B: 60, C: 20, D: 0 })[x.hw!])), act: mean(L.filter((x) => x.act_g).map((x) => ({ A: 100, B: 60, C: 20 })[x.act_g!])),
-      test: s.rev[n] ?? 0, mock: mk,
+      hw: mean(hwOf(s, n, wk).map((x) => ({ A: 100, B: 60, C: 20, D: 0 })[x]!)), act: mean(L.filter((x) => x.act_g).map((x) => ({ A: 100, B: 60, C: 20 })[x.act_g!])),
+      test: s.rev[n] as number | undefined, mock: mk,
     };
-    sub[n] = { ...c, total: c.att * .05 + c.book * .05 + c.beh * .1 + c.hw * .15 + c.act * .05 + c.test * .25 + c.mock * .35 };
+    const rest = c.att * .05 + c.book * .05 + c.beh * .1 + c.hw * .15 + c.act * .05 + c.mock * .35;
+    sub[n] = { ...c, total: c.test == null ? rest / .75 : rest + c.test * .25 }; // 복습 테스트를 하나도 안 본 과목은 그 몫(25)을 빼고 남은 75 로(원장님 12-31)
   }
   const cat = (x: "m" | "s") => mean(Object.keys(sub).filter((n) => CAT[n] === x).map((n) => sub[n].total));
   return { sub, mk, final: cat("m") * .6 + cat("s") * .4 };
@@ -76,6 +84,11 @@ function hand(s: Stu, k: K) {
 const LAST = { 1: "2026-03-21", 2: "2026-04-04" } as const;
 const inClass = (cls: string, k: K) => STU.filter((s) => s.cls(LAST[k]) === cls), nowClass = (cls: string) => STU.filter((s) => s.cls(END[2]) === cls);
 const rankIn = (cls: string, k: K, s: Stu, L = inClass(cls, k)) => 1 + L.filter((x) => hand(x, k).final > hand(s, k).final + 1e-9).length;
+/** 관리 대상(반 하위 5): 6명 이상 = 낮은 5명, 5명 이하 = 반 평균 아래만. 낮은 차례 */
+function lowFive(L: Stu[]): Stu[] {
+  const avg = mean(L.map((x) => hand(x, 2).final)), up = [...L].sort((a, b) => hand(a, 2).final - hand(b, 2).final);
+  return L.length > 5 ? up.slice(0, 5) : up.filter((x) => hand(x, 2).final < avg - 1e-9);
+}
 /** 첫 쪽 숫자 넷(값 · 반 평균, 1차 = 1~3회 · 2차 = 1~6회를 넣은 리포트): 환산 · 수학 · 과학 = 넣은 회 가운데 본 회 평균, 반 평균 = 본 회마다 그 반이 본 학생 평균을 다시 평균 */
 function kpi(cls: string, k: K, s: Stu): [string, string][] {
   const mine = Array.from({ length: 3 * k }, (_, i) => i).filter((i) => s.mock[i]);
@@ -164,10 +177,10 @@ test("준비: 과정 · 반 둘(과목이 다름) · 학생 열 · 주간 기록
 test("손셈 견줌값: 표에서 낸 셈이 손으로 적은 숫자와 같음(다 넣은 학생 · 일부만 · 모의고사 안 봄)", () => {
   // 다 넣음 1차: 환산 (108 + 72) · (96 + 64) · (120 + 80) = 180 · 160 · 200 → 모의 몫 90. 대수 5 + 5 + 10 + 15 + 5 + 22.5 + 31.5 = 94,
   //   물리(지각 1 · 과제 A·B·A 86.667 · 적극성 86.667 · 복습 80) 4.9 + 5 + 10 + 13 + 4.3333 + 20 + 31.5 = 88.7333 → 94 × 0.6 + 88.7333 × 0.4 = 91.8933
-  // 일부만 1차: 환산 100 · 104 → 51. 대수 지적 4회 88 · 과제 C 20 → 5 + 5 + 8.8 + 3 + 17.85 = 39.65, 물리 결석 1 → 4.75 + 5 + 10 + 17.85 = 37.6 → 38.83
+  // 일부만 1차: 환산 100 · 104 → 51. 대수 지적 4회 88 · 과제 B · C · B 46.667 → (5 + 5 + 8.8 + 7 + 17.85) ÷ 0.75 = 58.2(복습 테스트를 안 봐 그 몫 25 를 뺌), 물리 결석 1 · 과제 B · B · D 40 → (4.75 + 5 + 10 + 6 + 17.85) ÷ 0.75 = 58.1333 → 58.1733
   // 모의고사 안 봄 1차: 모의 몫 0. 대수 5 + 5 + 10 + 15 + 5 + 17.5 = 57.5, 물리 55 → 56.5
   const h = Object.fromEntries(STU.map((s) => [s.n, hand(s, 1)]));
-  expect([f1(h["가상표다넣음"].final), f1(h["가상표일부"].final), h["가상표일부"].sub["대수"].beh, f1(h["가상표모의없음"].final), h["가상표모의없음"].mk]).toEqual(["91.9", "38.8", 88, "56.5", 0]);
+  expect([f1(h["가상표다넣음"].final), f1(h["가상표일부"].final), h["가상표일부"].sub["대수"].beh, f1(h["가상표모의없음"].final), h["가상표모의없음"].mk]).toEqual(["91.9", "58.2", 88, "56.5", 0]);
 });
 
 /** 서버가 낸 리포트 · 평가의 숫자(글자로)와 손셈 */
@@ -194,7 +207,7 @@ test("반을 옮긴 학생: 이미 끝난 1차 리포트의 숫자와 석차는 
 });
 
 test("막 옮긴 학생(새 반 수업이 아직 없음): 새 반 과목은 평가 점수에 들어가지 않음 — 수업을 한 번 들은 학생은 들어감", async ({ request }) => {
-  // 모의 몫 (90 + 40) ÷ 2 = 65. 대수 = 물리 = 5 + 5 + 10 + 15 + 5 + 80 × 0.25 + 65 × 0.35 = 82.75. 기하 · 화학(빈 과목 42.75)을 넣으면 62.75 로 내려감
+  // 모의 몫 (90 + 40) ÷ 2 = 65. 대수 = 물리 = 5 + 5 + 10 + 15 + 5 + 80 × 0.25 + 65 × 0.35 = 82.75. 기하 · 화학(빈 과목 42.75 ÷ 0.75 = 57)을 넣으면 69.875 로 내려감
   const d = await call(request, "evalClass", { term_id: S.term, class_id: S.cls[K2] });
   const of = (n: string) => { const r = (d.rows as J[]).find((x) => x.name === n)!; return [Object.keys(CAT).filter((k) => r.sub[S.sub[k]] != null), f1(r.final)]; };
   expect([of("가상표막옮김"), of("가상표옮김")]).toEqual([[["대수", "물리"], "82.8"], [["대수", "기하", "물리", "화학"], f1(hand(STU.find((s) => s.n === "가상표옮김")!, 2).final)]]);
@@ -215,10 +228,8 @@ for (const cls of [K1, K2]) {
     await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/dash/${S.cls[cls]}`, 60_000);
     await expect(page.locator("table.t.ev tbody tr")).toHaveCount(nowClass(cls).length);
     const got = await evalTable(page), L = nowClass(cls);
-    // 관리 대상: 6명 이상 = 낮은 5명, 5명 이하 = 반 평균 아래만
-    const avg = mean(L.map((x) => hand(x, 2).final));
-    const low = new Set((L.length > 5 ? [...L].sort((a, b) => hand(a, 2).final - hand(b, 2).final).slice(0, 5) : L.filter((x) => hand(x, 2).final < avg - 1e-9)).map((x) => x.n));
-    for (const s of L) expect.soft([got[s.n]?.["석차"], got[s.n]?.["총점"], Object.values(got[s.n] ?? {}).includes("반에서 아래 5명")], s.n).toEqual([String(rankIn(cls, 2, s, L)), f1(hand(s, 2).final), low.has(s.n)]);
+    const low = new Set(lowFive(L).map((x) => x.n));
+    for (const s of L) expect.soft([got[s.n]?.["석차"], got[s.n]?.["총점"], Object.values(got[s.n] ?? {}).includes(L.length > 5 ? "반에서 아래 5명" : "반 평균보다 낮음")], s.n).toEqual([String(rankIn(cls, 2, s, L)), f1(hand(s, 2).final), low.has(s.n)]);
     for (const s of L) {
       await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls[cls]}/${S.stu[s.n]}`);
       const d = page.getByRole("dialog", { name: "학생 상세" }), h = hand(s, 2);
@@ -234,11 +245,12 @@ for (const cls of [K1, K2]) {
   });
 }
 
-test("관리 대상 화면: 1차 — 8명 반의 하위 5명(손셈 차례) · 옮긴 학생은 1차에 옛 반", async ({ request }) => {
-  const d = await call(request, "focusData", { term_id: S.term, k: 1 });
-  const L = inClass(K1, 1);
-  expect(L.length).toBe(8);
-  expect((d.classes as J[]).find((c) => c.name === K1)!.focus.map((x: J) => [x.name, f1(x.score)])).toEqual([...L].sort((a, b) => hand(a, 1).final - hand(b, 1).final).slice(0, 5).map((x) => [x.n, f1(hand(x, 1).final)]));
+test("관리 대상 화면: 8명 반의 하위 5명(손셈 차례) = 반 명단에서 가장 낮은 5명 — 학기 처음 ~ 오늘, 지금 반(원장님 12-31)", async ({ request }) => {
+  const d = await call(request, "focusData", { term_id: S.term });
+  for (const c of [K1, K2]) {
+    const L = nowClass(c), got = (d.classes as J[]).find((x) => x.name === c)!.focus.map((x: J) => [x.name, f1(x.score)]);
+    expect(got, c).toEqual(lowFive(L).map((x) => [x.n, f1(hand(x, 2).final)]));
+  }
 });
 
 test("리포트를 고르지 않고 열면 만든 리포트 목록(나중에 만든 것이 위) → 이름을 누르면 그 리포트", async ({ page }) => {
@@ -284,8 +296,8 @@ for (const [cls, k] of [[K1, 1], [K2, 2]] as [string, K][]) {
 test("학기 첫 주: 모의고사 한 회뿐(주간 기록은 아직 없음) — 목록에는 앞 학기 리포트만 있고, 만들면 한 회로 열림 · 숫자 = 손셈 · 종이 3쪽", async ({ page, request }) => {
   test.setTimeout(180_000);
   const s = STU[0], sid = S.stu[s.n];
-  // 같은 과정의 앞 학기 시험은 새 학기에도 누적으로 들어온다 → 체크를 풀어 '한 회뿐'인 학기로 만든다(마지막 시험이라 앞 학기 값은 더 보지 않음)
-  for (const x of ((await call(request, "evalRounds", { term_id: S.term2 })).year_mocks as J[]).filter((y) => y.on)) await call(request, "termMockDelete", { term_id: S.term2, assessment_id: x.assessment_id, ver: x.ver });
+  // 앞 학기에 본 시험은 새 학기 평가에 들지 않는다(학기 기간 안에 본 시험만)
+  expect((await call(request, "evalRounds", { term_id: S.term2 })).rounds).toEqual([]);
   await seedTermMock((a, b) => call(request, a, b), { term_id: S.term2, school_year: 2027, round: 1, date: "2026-09-05", mathMax: 40, sciMax: 30, title: "가상 첫 주 모의", rows: [{ student_id: sid, m: 30, s: 18 }] });
   await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term2}/report/${S.cls[K1]}`, 60_000);
   // 만든 리포트 목록은 과정의 모든 학기 것을 함께 보인다(범위에 학기 이름이 붙음) — 새 학기 것은 아직 없음
@@ -297,8 +309,8 @@ test("학기 첫 주: 모의고사 한 회뿐(주간 기록은 아직 없음) �
   await page.getByRole("table", { name: "학생 리포트 목록" }).locator("tbody tr").filter({ hasText: s.n }).locator(".pv-open").click();
   const v = page.getByRole("dialog", { name: "학생 리포트" });
   await expect(v.locator(".rp-kpi")).toBeVisible();
-  // 환산 90 + 48 = 138 → 모의 몫 69. 기록이 없어 과제 · 적극성 · 복습 0: 5 + 5 + 10 + 24.15 = 44.15(대수 · 물리 같음)
-  expect(await kpis(v)).toEqual([["138.0", "138.0"], ["75.0", "75.0"], ["60.0", "60.0"], ["44.2", "44.2"]]);
+  // 환산 90 + 48 = 138 → 모의 몫 69. 기록이 없어 적극성 0 · 과제는 석차에 드는 학생이라 B(60점 × 0.15 = 9), 복습은 본 것이 없어 그 몫 25 를 뺌: (5 + 5 + 10 + 9 + 24.15) ÷ 0.75 = 70.8667(대수 · 물리 같음)
+  expect(await kpis(v)).toEqual([["138.0", "138.0"], ["75.0", "75.0"], ["60.0", "60.0"], ["70.9", "70.9"]]);
   await printOk(page, v, "첫 주");
   await shot(page, "첫주_보기");
 });

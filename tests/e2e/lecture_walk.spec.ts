@@ -167,7 +167,7 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   const confirm = page.locator("dialog[open]").last();
   if (await confirm.filter({ hasText: "덮어쓰기" }).isVisible().catch(() => false)) await press(confirm.getByRole("button", { name: "적용" }));
   await expect(page.locator("dialog[open]")).toHaveCount(0, LOAD);
-  const homes = (await call(request, "rosterList", { course_id: S.course })).rows.map((r: J) => r.homeroom_staff_id);
+  const homes = (await call(request, "rosterList", { course_id: S.course, term_id: S.term })).rows.map((r: J) => r.homeroom_staff_id);
   expect(homes.filter(Boolean)).toHaveLength(6);
   await page.reload();
   await expect(page.getByLabel("담임 고르기", { exact: true })).toContainText("6", LOAD);
@@ -198,16 +198,16 @@ test("① 만들기 ~ 시간표(1707)", async ({ page, request }) => {
   await expect(page.locator("table.tt tbody tr").first()).toContainText("대수");
   done("6. 요일별 시간표(시간대 둘 · 칸 넷)", "남음");
 
-  // 7. 평가에 넣는 모의고사: [실전특강 설정] → [평가·경보 기준]. 시험 날은 모의고사의 시행일 하나만 쓰고 여기서는 보기만(12-25 — 시행일은 준비에서 넣음: 2주차 토요일)
+  // 7. 평가에 드는 모의고사: [실전특강 설정] → [평가·경보 기준]. 시험 날은 모의고사의 시행일 하나만 쓰고 여기서는 보기만(12-25 — 시행일은 준비에서 넣음: 2주차 토요일)
   await press(side(page, "실전특강 설정"));
   await press(page.getByRole("tab", { name: "평가·경보 기준" }).or(page.getByRole("link", { name: "평가·경보 기준", exact: true })).first());
-  // 과정의 학년도를 정하면 그 학년도 시험이 저절로 들어가므로 여기서는 보기만 한다
+  // 과정의 학년도를 정하면 그 학년도 시험이 보이고, 과정 학생의 점수가 들어오면 저절로 평가에 들어가므로 여기서는 보기만 한다
   await call(request, "setupCell", { kind: "course", id: S.course, field: "school_year", value: 2026, from: null });
   await page.reload();
-  const tm = page.getByRole("table", { name: "평가에 넣는 모의고사 표" }).locator("tbody tr").filter({ hasText: "가상 걷기 모의" });
+  const tm = page.getByRole("table", { name: "평가에 드는 모의고사 표" }).locator("tbody tr").filter({ hasText: "가상 걷기 모의" });
   await expect(tm).toContainText("2026-11-14", LOAD);
-  await expect(tm.getByLabel("2026학년도 1회 평가 · 리포트에 넣기")).toBeChecked();
-  done("7. 평가에 넣는 모의고사 확인", "-");
+  await expect(tm).toContainText("점수를 넣으면 들어갑니다");
+  done("7. 평가에 드는 모의고사 확인", "-");
 
   // 8. 여러 주 수업 한꺼번에 만들기: [시간표] → [여러 주 수업 한꺼번에 만들기] 한 번, 몇 주 = 3(1주차 11-07 · 2주차 11-14 · 3주차 11-21) → 날짜별 수업
   await press(side(page, "시간표"));
@@ -387,7 +387,7 @@ test("② 진도 ~ 학부모 안내장(1707)", async ({ page, request }) => {
 
 // ③ 기록 ~ 리포트: A반 대수 주간 기록(한 주 두 회차 · 엑셀 붙여넣기) → 평가 반 명단 · 관리 대상 · 엑셀 → 학생 리포트 → 특이사항 · 요청.
 // 손 계산(아래 hand): 항목 점수 = 새 과정 기본 방식(구성 정리 문서, 항목 186: 출결 100−5×결석 수업−2×지각 수업 · 교재 100−5×미지참 수업 · 태도 100−3×지적 횟수 · 과제 A100 B60 C20 D0 평균
-//   · 적극성 발표 1회 5점, 최대 100 · 테스트 = 넣은 위클리테스트 평균) · 모의 몫 = 그 과목 원점수 ÷ 만점 × 100 · 과목 종합 = 비율 합 − 노트 미흡 1회 2점(빈 과제 · 테스트 · 모의는 빼고 남은 비율로) · 최종 = 수학 60 : 과학 40.
+//   · 적극성 발표 1회 5점, 최대 100 · 테스트 = 넣은 위클리테스트 평균) · 모의 몫 = 그 과목 원점수 ÷ 만점 × 100 · 과목 종합 = 비율 합 − 노트 미흡 1회 2점(빈 테스트 · 모의는 빼고 남은 비율로. 기록이 있는 수업의 빈 과제는 B, 결석이면 D) · 최종 = 수학 60 : 과학 40.
 type Rec = { att?: string; book?: boolean; beh?: number; hw?: string; act?: number; test?: number; nt?: number };
 // A반 학생 셋의 대수 기록: w1 · w2a(11-14 토) · w2b(11-18 수 — 같은 2주차 두 번째 회차) · w3(엑셀 붙여넣기 과제만)
 const REC: Record<string, { w1: Rec; w2a: Rec; w2b: Rec; w3: Rec }> = {
@@ -417,7 +417,7 @@ function hand(name: string, W: Record<string, number>, CW: Record<string, number
       att: 100 - 5 * all.filter((x) => x.att === "결석").length - 2 * all.filter((x) => x.att === "지각").length,
       book: 100 - 5 * all.filter((x) => x.book).length,
       beh: Math.max(0, 100 - 3 * all.reduce((a, x) => a + (x.beh ?? 0), 0)),
-      hw: avg(all.filter((x) => x.hw).map((x) => PT[x.hw!])), act: Math.min(100, 5 * all.reduce((a, x) => a + (x.act ?? 0), 0)),
+      hw: avg(all.map((x) => x.att === "결석" ? 0 : PT[x.hw ?? "B"])), act: Math.min(100, 5 * all.reduce((a, x) => a + (x.act ?? 0), 0)),
       test: avg(all.filter((x) => x.test != null).map((x) => x.test!)), mock: mAlg,
     };
   }
@@ -505,8 +505,6 @@ test("③ 주간 기록 ~ 특이사항 · 요청(1707)", async ({ page, request 
   };
   await pickStarts(cond.getByLabel("주", { exact: true }), "1주차");
   await expect(page.getByLabel(`가상특강일 출결`, { exact: true })).toBeVisible(LOAD);
-  // 새 과정 기본 방식(항목 186): 칸 = 발표(횟수) · 테스트(점수) · 노트 미흡(횟수). 수업 참여(A~C) · 복습 칸은 없음
-  for (const x of ["수업 참여", "복습 1차"]) await expect(page.getByLabel(`가상특강일 ${x}`, { exact: true })).toHaveCount(0);
   for (const [n, r] of Object.entries(REC)) await fillRec(r.w1, n);
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await shot(page, "16_주간기록_1주차");
@@ -518,7 +516,7 @@ test("③ 주간 기록 ~ 특이사항 · 요청(1707)", async ({ page, request 
   for (const [n, r] of Object.entries(REC)) await fillRec(r.w2a, n);
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await pickStarts(ses, "11-18");
-  await expect(page.getByLabel("가상특강일 출결", { exact: true })).toHaveValue("", LOAD); // 두 번째 회차는 따로
+  await expect(page.getByLabel("가상특강일 출결", { exact: true })).toHaveAttribute("data-def", "def", LOAD); // 두 번째 회차는 따로
   for (const [n, r] of Object.entries(REC)) await fillRec(r.w2b, n);
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨", LOAD);
   await page.reload();
@@ -550,8 +548,8 @@ test("③ 주간 기록 ~ 특이사항 · 요청(1707)", async ({ page, request 
   done("18. 3주차 과제 엑셀 붙여넣기(세 줄)", "남음(셋)");
 
   // 19. 평가 › 반 명단(A반 · B반): 과목 종합 · 최종 = 손 계산
-  await press(side(page, "평가"));
-  await expect(page.locator("main h1")).toHaveText("평가", LOAD);
+  await press(side(page, "평가 기록 대시보드"));
+  await expect(page.locator("main h1")).toHaveText("평가 기록 대시보드", LOAD);
   const ev = page.locator("table.ev");
   // 반 명단 표: 머리 칸 이름으로 열을 찾아 숫자 비교(화면은 소수 한 자리 — 손 계산과 차이 0.05 이하. 꼭 반올림 경계(…5)는 부동소수 차이로 위 · 아래 어느 쪽도 됨)
   const near = (a: number, b: number) => Math.abs(a - b) <= 0.05 + 1e-9;
@@ -570,7 +568,7 @@ test("③ 주간 기록 ~ 특이사항 · 요청(1707)", async ({ page, request 
         cmp.push(`${n}: 기록 없음`);
         continue;
       }
-      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("총점")]), mock: td[at("최근 모의고사 평균(200점)")].trim() === "-" ? 0 : Number(td[at("최근 모의고사 평균(200점)")]) }; // 응시 안 함 = '-'(모의 몫 0)
+      const got = { alg: Number(td[at("대수")]), phy: Number(td[at("물리")]), final: Number(td[at("총점")]), mock: td[hd.findIndex((h) => h.startsWith("최근 모의고사"))].trim() === "-" ? 0 : Number(td[hd.findIndex((h) => h.startsWith("최근 모의고사"))]) }; // 응시 안 함 = '-'(모의 몫 0)
       const want = { alg: H[n].alg, phy: H[n].phy, final: H[n].final, mock: H[n].mock * 2 };
       cmp.push(`${n}: 대수 ${got.alg}/${want.alg.toFixed(3)} · 물리 ${got.phy}/${want.phy.toFixed(3)} · 최종 ${got.final}/${want.final.toFixed(3)} · 환산 ${got.mock}/${want.mock.toFixed(3)}`);
       expect([near(got.alg, want.alg), near(got.phy, want.phy), near(got.final, want.final), near(got.mock, want.mock)], cmp[cmp.length - 1]).toEqual([true, true, true, true]);

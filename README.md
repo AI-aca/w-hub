@@ -35,3 +35,12 @@ tests/                    server · e2e · local(시험용 Postgres :5433, 가�
 bash tests/local/db_up.sh     # 시험용 Postgres
 npm run verify                # 전부 검사 + 캡처(test-results/shots)
 ```
+
+### 화면 시험을 빨리 돌리기
+
+`E2E_BUILT=1 npm run test:e2e -- <시험 파일>` 은 개발 서버 대신 배포와 같은 한 묶음(`vite build` → `dist/`)을 띄웁니다. 기본은 꺼짐이고 CI 는 쓰지 않습니다. 올리기 전의 판단은 CI(개발 서버)로 합니다.
+
+- 시작할 때 한 번 묶으므로, 도는 동안 고친 화면 코드는 다음 실행부터 보입니다.
+- **못 돌리는 시험**: 브라우저 안에서 `/src/…` · `/@id/…` 를 부르는 것. 한 묶음에는 그 주소가 없어 늘 실패합니다. 이렇게 찾습니다(`toast_kit.ts` 가 나오면 그것을 쓰는 시험도 모두).
+  `grep -rlE "[\"'(]/(src|@id)/|\\\\/src\\\\/" tests/e2e`
+- lit 의 개발용 경고가 나오지 않습니다. 오류 글의 함수 이름과 줄 번호는 줄인 코드의 것입니다. 화면이 늦게 떠서 나는 잘못은 덜 드러납니다.

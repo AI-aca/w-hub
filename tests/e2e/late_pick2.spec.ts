@@ -7,12 +7,13 @@ import { addPromptsSql } from "./ai_prompts";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { API } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 150_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
 const OWNER = "owner@test.kr", S: J = {}, shot = shooter("late_pick2");
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (a: string, b: J = {}, ws = "weiz"): Promise<J> => apiCall(S.rq, a, b, S.T, ws);
 
@@ -117,8 +118,8 @@ test("일일보고 설정: 옮긴 뒤에 저장이 끊기면 어느 작업공간
   expect(((await call("dailySettingsGet", {}, "yonsei")).settings as J).diag_fee).toBe(88000);
 });
 
-test("합격 사례 뽑기: 뽑는 사이 다른 작업공간으로 옮겨도 남은 파일까지 연 작업공간으로", async ({ page }) => {
-  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do nothing`); // 뽑기 잠금을 푸는 가짜 값
+test("문장 모으기: 뽑는 사이 다른 작업공간으로 옮겨도 남은 파일까지 연 작업공간으로", async ({ page }) => {
+  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do nothing`); // 문장 모으기 잠금을 푸는 가짜 값
   sql(addPromptsSql("weiz", ["pdf", "common", "area1", "area2", "area3"]));
   sql(`insert into admission.exemplar_files (workspace_id, outcome, display_name, school_name, storage_bucket, storage_path, file_size, parse_status, parsed_text, created_by)
     select 'weiz', 'gifted_doc', n, '가상중', 'exemplars', '170000000000' || i || '_cccccccccccc.pdf', 1000, 'done', repeat('가상 생기부 글자 ', 40), '${OWNER}' from unnest(array['가상갑','가상을','가상병']) with ordinality as t(n, i)`);
@@ -131,11 +132,11 @@ test("합격 사례 뽑기: 뽑는 사이 다른 작업공간으로 옮겨도 �
     return r.fallback();
   });
   await openAs(page, OWNER, "/#/weiz/record/exemplars", 60_000);
-  const card = page.getByLabel("뽑을 파일 고르기");
+  const card = page.getByLabel("문장 모을 파일 고르기");
   await expect(card.getByRole("checkbox", { name: / 고르기$/ }), "목록을 받음").toHaveCount(3, { timeout: 40_000 });
-  await card.getByRole("button", { name: "전체 고르기" }).click(); await card.getByRole("button", { name: "고른 3건 뽑기" }).click();
-  await page.getByRole("dialog", { name: "합격 사례 뽑기" }).getByRole("button", { name: "확인" }).click();
-  await expect.poll(() => n, { message: "두 파일을 뽑는 중", timeout: 40_000 }).toBe(2);
+  await card.getByRole("button", { name: "전체 고르기" }).click(); await card.getByRole("button", { name: "고른 3명 문장 모으기" }).click();
+  await page.getByRole("dialog", { name: "문장 모으기" }).getByRole("button", { name: "확인" }).click();
+  await expect.poll(() => n, { message: "두 파일을 문장 모으는 중", timeout: 40_000 }).toBe(2);
   await hash(page, "/yonsei/home"); await page.waitForTimeout(1000);
   free();
   await expect.poll(() => sent.filter((x) => x.startsWith("admExExtractStart")).length, { timeout: 30_000 }).toBe(3);

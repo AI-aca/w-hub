@@ -6,6 +6,7 @@
 //   4: 점수 없는 막대는 0.0 이 아니라 '-'(막대 없음)
 //   5: 만점 넘는 값이 거절되어 앞 값으로 돌아오면 빨강도 지움
 //   6: 새 시험 만들기 창에서 학년도를 바꾸면 차수와 '복사할 시험'이 그 학년도 것으로
+//   8: 앞 차수를 복사해 만든 직후 환산 만점과 영역이 빈 문항 수를 알리고, 설정 화면의 만점은 점수에 드는 문항만으로
 //   7: 나눠 넣기의 센터 이름은 파일에 적힌 그대로(띄어쓰기 유지)
 // 사진은 SHOTS_DIR 아래 mock_count/.
 import { execFileSync } from "node:child_process";
@@ -15,6 +16,8 @@ import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { toolSheets } from "../../web/src/areas/scores/tool";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
+import { prPhoto } from "./pr_photo";
+import { mockYear } from "./naesin_year";
 
 const expect = expect0.configure({ timeout: 20_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
@@ -22,7 +25,7 @@ const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-resul
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 // deno-lint-ignore no-explicit-any
 type J = any;
-const S: J = {};
+const S: J = {}, PR = 1000;
 /** 학생 13명: 01~09 센터 1(중1) · 10~13 센터 2(중1 셋, 13 만 중3). 12 · 13 은 점수가 하나도 없음, 11 은 수학만 → 응시 줄 13, 점수가 있는 학생 11 */
 const NAMES = Array.from({ length: 13 }, (_, i) => `가상인원${String(i + 1).padStart(2, "0")}`);
 
@@ -48,8 +51,8 @@ test.beforeAll(async () => {
   const ids: string[] = [];
   for (const [i, n] of NAMES.entries()) ids.push((await call(rq, "studentSave", { name: n, center_id: cid(i < 9 ? "센터 1" : "센터 2") })).id);
   const make = async (year: number, round: number) => (await call(rq, "mockCreate", { school_year: year, round, title: `가상 ${round}차 모의고사` })).id as number;
-  S.e1 = await make(2028, 1); S.e2 = await make(2028, 2); await make(2029, 5);
-  S.e3 = await make(2027, 1); // 중1 응시 줄 10 · 점수가 있는 학생 9(열째는 점수 없음)
+  S.e1 = await make(mockYear, 1); S.e2 = await make(mockYear, 2); await make(mockYear + 1, 5);
+  S.e3 = await make(mockYear - 1, 1); // 중1 응시 줄 10 · 점수가 있는 학생 9(열째는 점수 없음)
   for (const id of [S.e1, S.e2, S.e3]) {
     const small = id === S.e3, who = small ? ids.slice(0, 10) : ids;
     let g = await call(rq, "mockGet", { id });
@@ -191,23 +194,23 @@ test("6: 새 시험 만들기 — 학년도를 바꾸면 차수와 복사할 시
   await open(page, `${S.e2}/manage`);
   await page.getByRole("button", { name: "+ 새 시험 만들기" }).first().click();
   const dlg = page.getByRole("dialog", { name: "새 시험 만들기" }), year = dlg.getByLabel("학년도"), round = dlg.getByLabel("차수"), copy = dlg.getByRole("checkbox");
-  await expect(year).toHaveValue("2028");
+  await expect(year).toHaveValue(String(mockYear));
   await expect(round).toHaveValue("3");
   await expect(dlg).toContainText("2차 시험의 문항 구성");
-  await year.fill("2029");
+  await year.fill(String(mockYear + 1));
   await page.waitForTimeout(400); // 여는 움직임(사진용)
   await shot(page, "6_새시험_학년도_바꿈");
   await expect(round).toHaveValue("6");
   await expect(dlg).toContainText("5차 시험의 문항 구성");
-  await year.fill("2031"); // 시험이 없는 학년도
+  await year.fill(String(mockYear + 3)); // 시험이 없는 학년도
   await expect(round).toHaveValue("1");
   await expect(copy).toHaveCount(0);
   await round.fill("4"); // 손으로 고친 뒤 학년도를 바꿔도 그 학년도 차수로
-  await year.fill("2028");
+  await year.fill(String(mockYear));
   await expect(round).toHaveValue("3");
   await expect(copy).toBeChecked();
   await copy.uncheck(); // 끈 것은 학년도를 바꿔도 그대로
-  await year.fill("2029");
+  await year.fill(String(mockYear + 1));
   await expect(copy).not.toBeChecked();
   await copy.check();
   await dlg.getByRole("button", { name: "만들기" }).click();
@@ -217,27 +220,45 @@ test("6: 새 시험 만들기 — 학년도를 바꾸면 차수와 복사할 시
 
 test("7: 엑셀 나눠 넣기의 센터 이름은 파일에 적힌 그대로, 고르면 그 센터 줄만", async ({ page }) => {
   await open(page, `${S.e2}/manage`);
-  const file = xlsxBytes(toolSheets({ year: 2030, round: 1, title: "가상 모의고사", items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [],
+  const file = xlsxBytes(toolSheets({ year: mockYear + 2, round: 1, title: "가상 모의고사", items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [],
     rows: [{ name: NAMES[0], center: "센터 1", m: [7], s: [5] }, { name: NAMES[1], center: "센터 1", m: [6], s: [4] }, { name: NAMES[9], center: "센터 2", m: [8], s: [3] }], avg: { m: [7], s: [4] } }));
   await page.locator("input[type=file]").setInputFiles({ name: "가상.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(file) });
-  const sel = page.locator(".mk-imp").getByLabel("센터", { exact: true });
+  const sel = page.locator(".mk-imp").getByLabel("넣을 센터", { exact: true }), subj = page.locator(".mk-imp").getByLabel("넣을 과목", { exact: true });
   await expect(page.locator(".mk-imp")).toContainText("넣을 점수 6 /");
   await sel.scrollIntoViewIfNeeded();
   await sel.selectOption({ index: 1 });
   await expect(page.locator(".mk-imp")).toContainText("넣을 점수 4 /");
   await shot(page, "7_나눠넣기_센터");
   expect(await sel.locator("option").allTextContents()).toEqual(["전체 센터", "센터 1", "센터 2"]);
+  // 한 칸에 한 가지: 과목과 센터를 고르는 칸이 저마다 제 머리 아래에 있고, 둘을 함께 걸 수 있다
+  await subj.selectOption({ label: "수학만" });
+  await expect(page.locator(".mk-imp")).toContainText("넣을 점수 2 /");
+  await page.locator("input[type=file]").setInputFiles({ name: "가상 못 읽는 파일.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from("엑셀이 아님") });
+  const rows = page.locator(".mk-imp tbody tr"), width = (i: number) => rows.nth(i).locator("td").evaluateAll((l) => (l as HTMLTableCellElement[]).reduce((n, x) => n + x.colSpan, 0));
+  await expect(rows).toHaveCount(2);
+  const heads = (await page.locator(".mk-imp thead th").allTextContents()).map((t) => t.trim()), cell = async (l: typeof sel) => l.evaluate((e) => (e.closest("td") as HTMLTableCellElement).cellIndex);
+  expect([heads[await cell(subj)], heads[await cell(sel)], await width(0), await width(1)]).toEqual(["넣을 과목", "넣을 센터", heads.length, heads.length]);
+  expect(await rows.first().locator("td").evaluateAll((l) => l.filter((x) => x.querySelectorAll("select").length > 1).length), "칸 하나에 고르기 하나").toBe(0);
+  for (const w of [1707, 1280] as const) {
+    await page.setViewportSize({ width: w, height: w === 1707 ? 897 : 800 });
+    await expect.poll(() => page.locator(".mk-imp .tbox").evaluate((e) => e.scrollWidth - e.clientWidth), { message: `${w}: 표가 카드 안에 듦` }).toBeLessThanOrEqual(1);
+    await sel.scrollIntoViewIfNeeded();
+    await prPhoto(page, PR, w === 1707 ? "import-cols" : "import-cols-1280", w);
+  }
 });
 
 test("2: 엑셀로 만든 새 시험 — 시행일이 없어 학년은 빈칸(앞 차수 학년을 가져오지 않음)", async ({ page }) => {
   await open(page, `${S.e2}/manage`);
-  const file = xlsxBytes(toolSheets({ year: 2028, round: 3, title: "가상 3차 모의고사", items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [],
+  const file = xlsxBytes(toolSheets({ year: mockYear, round: 3, title: "가상 3차 모의고사", items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] }, cutoffs: [],
     rows: NAMES.map((name, i) => ({ name, center: i < 9 ? "센터 1" : "센터 2", m: [i % 10], s: [5] })), avg: { m: [5], s: [5] } }));
   await page.locator("input[type=file]").setInputFiles({ name: "가상 3차.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(file) });
   await expect(page.locator(".mk-imp")).toContainText("명부 학생 13명");
   await page.getByRole("button", { name: "가져오기 실행" }).click();
   await page.getByRole("dialog", { name: "가져오기 실행" }).getByRole("button", { name: "가져오기", exact: true }).click();
   await expect(page.locator(".mk-imp")).toContainText("넣음: 바뀐 칸 26개");
+  await expect(page.getByTestId("mock-about")).toContainText("환산 만점은 18.7점입니다(수학 10점 × 1.2 + 과학 10점 × 2/3). 보통은 200점입니다."); // 넣은 뒤에도 남음
+  await shot(page, "2_엑셀_새시험_환산만점");
+  await prPhoto(page, 872, "import-full");
   await page.locator("tr", { hasText: "가상 3차 모의고사" }).getByRole("link", { name: "열기" }).click();
   await expect(page).toHaveURL(/\/input/);
   await expect(page.getByLabel(`${NAMES[0]} 학년`, { exact: true })).toHaveValue("");
@@ -246,10 +267,10 @@ test("2: 엑셀로 만든 새 시험 — 시행일이 없어 학년은 빈칸(�
   await expect(page.getByText("1개 파일을 가져왔습니다.")).toHaveCount(0);
   await shot(page, "2_엑셀_새시험_학년");
   // 시행일을 넣으면 학년이 빈칸인 줄만 그날의 학교 학년으로 채우고, 채운 수를 알림(입학 연도를 모르는 학생은 빈칸 그대로)
-  sql(`update people.students set entry_year = 2026 where name in ('${NAMES[0]}', '${NAMES[1]}')`);
+  sql(`update people.students set entry_year = ${mockYear - 2} where name in ('${NAMES[0]}', '${NAMES[1]}')`);
   await page.goto(page.url().replace(/\/mock\/(\d+)\/.*$/, "/mock/$1/settings"));
   await expect(page.locator(".loading")).toHaveCount(0);
-  await page.getByLabel("시행일").fill("2027-03-01");
+  await page.getByLabel("시행일").fill(`${mockYear - 1}-03-01`);
   await page.getByLabel("시행일").blur();
   await expect(page.locator("#toasts")).toContainText("학년이 비어 있던 2명을 채웠습니다.");
   await shot(page, "2_시행일_학년채움");
@@ -258,4 +279,25 @@ test("2: 엑셀로 만든 새 시험 — 시행일이 없어 학년은 빈칸(�
   await expect(page.getByLabel(`${NAMES[0]} 학년`, { exact: true })).toHaveValue("중2");
   await expect(page.getByLabel(`${NAMES[1]} 학년`, { exact: true })).toHaveValue("중2");
   await expect(last).toHaveValue("");
+});
+
+test("8: 앞 차수를 복사해 만들면 환산 만점 · 영역이 빈 문항을 바로 알림", async ({ page, request }) => {
+  const id = (await call(request, "mockCreate", { school_year: mockYear + 4, round: 1, title: "가상 1차 모의고사" })).id;
+  await call(request, "mockItemAdd", { id, subject: "math", items: [{ no: "1", area: "대수", max: 60 }, { no: "2", area: "기하", max: 40 }, { no: "3", area: "", max: 5 }] });
+  await call(request, "mockItemAdd", { id, subject: "sci", items: [{ no: "1", area: "물리", max: 100 }] });
+  await open(page, `${id}/manage`);
+  await page.getByRole("button", { name: "+ 새 시험 만들기" }).first().click();
+  const dlg = page.getByRole("dialog", { name: "새 시험 만들기" });
+  await dlg.getByLabel("학년도").fill(String(mockYear + 4));
+  await expect(dlg).toContainText("1차 시험의 문항 구성");
+  await dlg.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings/);
+  const note = page.locator("#toasts");
+  await expect(note).toContainText("환산 만점은 186.7점입니다(수학 100점 × 1.2 + 과학 100점 × 2/3)");
+  await expect(note).toContainText("영역이 빈 문항 1개(수학 1)는 점수와 만점에 들어가지 않습니다.");
+  await expect(page.getByTestId("area-none")).toContainText("영역이 빈 문항 1개(수학 1)");
+  await expect(page.getByTestId("full-odd")).toContainText("186.7점"); // 빈 영역 5점까지 세면 192.7
+  await expect(page.getByLabel("환산 비율(수학)").or(page.locator("[data-f='conv.math']")).first()).toHaveValue("1.2");
+  await shot(page, "8_앞차수_복사_환산만점");
+  await prPhoto(page, 872, "copy-full");
 });

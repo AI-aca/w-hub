@@ -12,7 +12,7 @@ import { failHandled } from "../../shared/ui/net";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { type App, centersOf } from "../../shell/app";
-import { FIRST_YEAR, inYear, type Pick, savedPick, type Track, type TrackDetail, tracksIn, type TrackRow, type YearPick } from "./tracks";
+import { FIRST_YEAR, inYear, nowYear, type Pick, savedPick, type Track, type TrackDetail, tracksIn, type TrackRow, type YearPick } from "./tracks";
 import type { ForeignReg } from "./foreign_reg";
 
 export interface Row extends TrackRow { id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
@@ -20,7 +20,7 @@ export interface Row extends TrackRow { id: string; name: string; name_no: numbe
 export interface Student extends Row { student_phone: string; parent_phone: string; memo: string; ver: number; created_at: string; created_by: string; updated_by: string; updated_by_name?: string }
 /** 바뀐 내역 한 줄. area = students(학생 정보) / class(실전특강 수강 — detail.course 에 그때 과정 이름) */
 export interface Hist { at: string; email: string; name?: string; action: string; area?: string; detail: Record<string, unknown> }
-export interface ActiveClass { course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string }
+export interface ActiveClass { course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string; paused?: boolean }
 export interface Detail {
   student: Student; aliases: { source: string; source_key: string }[]; history: Hist[]; years?: Record<string, Track[]>; tracks: TrackDetail | null;
   /** 작업공간 B 의 외고·국제고 입시 등록 줄(작업공간 A 는 없음 — 구분 카드 tracks 의 sci_regs) */
@@ -31,7 +31,7 @@ export interface Detail {
 }
 /** 입시 등록 줄 하나의 요약(입시 학년도 늦은 차례) */
 export interface AdmSum {
-  school_year: number; work_manage: boolean; files: number; diag_at: string | null; essay_status: string; essay_at: string | null; iq_sets: number; iq: number; target: string;
+  school_year: number; work_manage: boolean; is_reference?: boolean; files: number; diag_at: string | null; essay_status: string; essay_at: string | null; iq_sets: number; iq: number; target: string;
   result_1st: string; result_2nd: string; result_final: string; gifted_school: string; gifted_1st: string; gifted_2nd: string; gifted_final: string;
 }
 export interface TabSummary {
@@ -81,7 +81,7 @@ export interface NaesinRow {
 export interface DiagRow { id: number; paper_id: number; paper: string; date: string; grade: string; class_name: string; total: number | null; max: number | null; grade_status: string }
 export interface Scores { mock: { exams: MockExam[]; rows: MockRow[] } | null; naesin: { rows: NaesinRow[] } | null; diag: { rows: DiagRow[] } | null }
 export interface Weekly {
-  eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; weak: number | null; weak_name: string } | null;
+  eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; /** 이 학기에 그 학생이 본 모의고사 회 수(옛 응답에는 없음) */ mock_n?: number; weak: number | null; weak_name: string } | null;
   focus: { k: number; label: string; in_focus: boolean } | null;
   report_ks: { term_id: number; class_id: number; k: number; label: string }[];
   reports: { term_id: number; term: string; k: number; name: string; updated_at: string }[];
@@ -89,6 +89,8 @@ export interface Weekly {
 export interface Course {
   course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string; status: "active" | "paused" | "left"; now: boolean;
   hope1?: string; hope2?: string; term_id: number | null; term: string; weekly: Weekly | null;
+  /** 새 학기에서 빠진 학생만: 읽는 글("2차에서 빠짐 (1차까지 수강)") */ dropped?: string;
+  /** 날짜가 있는 그만둠: 읽는 글("그만둠 (12월 30일까지 수강)") */ left_text?: string;
 }
 export interface ClassResp { courses: Course[] | null; see_eval: boolean }
 export interface AdmTrack {
@@ -221,7 +223,7 @@ export function retryTab(app: App, id: string, key: TabBundle): void {
 
 export const byCenter = (r: Row) => !S.center || String(r.center_id ?? "") === S.center;
 /** 고른 연도의 학생만, 구분은 그 연도의 구분으로 바꿔서(구분 건수·명단·표가 모두 같은 값을 씀) */
-export const inYearRows = (rows: Row[]): Row[] => rows.filter((r) => inYear(r, S.year)).map((r) => ({ ...r, tracks: tracksIn(r, S.year) }));
+export const inYearRows = (rows: Row[]): Row[] => rows.filter((r) => inYear(r, S.year)).map((r) => ({ ...r, tracks: tracksIn(r, S.year), paused: r.paused && nowYear(S.year) }));
 
 /** 주소 조건 ↔ 상태(y 연도 · k 구분 · c 센터 · q 검색 · ar 보관 학생도) */
 export const qOf = () => ({ y: S.year, k: S.pick, c: S.center, q: S.q.trim(), ar: S.archived ? 1 : 0 });

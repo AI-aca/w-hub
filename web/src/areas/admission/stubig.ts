@@ -1,13 +1,13 @@
 // 학생 화면 쪽 진단 결과표·점수 근거 미리 보기(항목 117 뼈대 9절 6번): 화면을 옮기지 않고 입시 목록과 같은 큰 겹침(bigview.ts) 하나로 연다.
 //   주소 = 지금 학생 화면 주소 + ?v=r.<학생>.<진단>.<종류>(진단 결과표) · ?v=b.<학생>.<진단>(점수 근거) — 뒤로 가기는 창을 닫고, 새로 고쳐도·주소를 주어도 같은 창.
 //   앞·뒤 학생은 없다(한 학생 화면). [고치러 가기] = 예전 결과표·점수 근거 화면(report·basis 주소는 그대로 산다).
-//   결과표가 있는 진단의 점수 근거는 입시 관리 권한만(원장님 12-29) — 권한이 없으면 여는 자리가 없고, 주소로 와도 안내만(basis.ts basisBody). 옮겨 온 채점은 모두 열되 점수는 관리만.
+//   점수 근거는 입시를 보는 계정이면 모두 열고, 점수 · 배점은 관리 권한에만 온다(원장님 12-29, 서버 admSciBasis).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { admHref, href, replaceHash, withQ } from "../../shared/core/route";
 import type { App } from "../../shell/app";
 import { basisBody, type BasisState } from "./basis";
 import { newSeen } from "../../shell/fresh";
-import { bigView, closeTo, markOpen } from "./bigview";
+import { bigView, closeTo, fixLink, markOpen } from "./bigview";
 import { reportDialog } from "./report";
 import { D, L, label, loadList } from "./state";
 
@@ -46,7 +46,7 @@ export function stuBig(app: App, sid: string): TemplateResult | typeof nothing {
       html`<a role="tab" aria-selected="false" href=${bigHref(app, "r", sid, a, x)} @click=${(e: Event) => { e.preventDefault(); replaceHash(bigHref(app, "r", sid, a, x)); }}>${({ parent: "학부모용", teacher: "선생님용" })[x]}</a>`)}
       <a role="tab" aria-selected="true" class="on">점수 근거</a></div>`;
     return bigView({ label: "점수 근거", title: html`${st ? label(st) : ""} 점수 근거`, close, tabs,
-      actions: html`<a class="btn sm" href=${admHref(app.ws, sid, "basis", a)}>고치러 가기</a>`,
+      actions: fixLink(app, admHref(app.ws, sid, "basis", a)),
       body: basisBody(app, sid, Number(a), (v) => replaceHash(bigHref(app, "b", sid, v)), true, BIG, true) });
   }
   const mode = m === "teacher" ? m : "parent";

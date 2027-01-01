@@ -8,13 +8,14 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { naesinCenter, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
-import { PAPER_LIMIT, type Question } from "../../lib/paper_calc.ts";
+import { foldNote, PAPER_LIMIT, publicContent, type Question } from "../../lib/paper_calc.ts";
 import { band, type Band, BANDS, isValid, type ScoreRow, stat } from "../../lib/naesin_calc.ts";
 import {
-  backupInfo, backupOf, baseIn, type BackupData, keyText, lockKey, moved, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
+  askMemo, backupInfo, backupOf, baseIn, type BackupData, keepMemo, keyText, lockKey, moved, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
 } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import { logWhole, type WholeKind, wholeSum } from "../../lib/paper_cells.ts";
+import { carryNotes } from "../../lib/paper_notes.ts";
 
 const AREA = "analysis";
 
@@ -37,12 +38,13 @@ const dataOf = async (tx: Tx, p: PaperRow): Promise<BackupData> =>
 async function writeQs(tx: Tx, id: number, qs: Question[]) {
   // 범주(0037 category — AI 확정이 쓰는 칸, 수동 입력 칸이 아님)는 통째로 다시 쓸 때 번호·내용이 같은 줄에 이어 둔다(총괄 결정 6).
   //   일부러: 손으로 다시 저장(anaSave)해도 범주가 지워지지 않게 하려는 것. AI 확정은 이 뒤에 초안 범주로 덮어쓰되, AI 가 모름(빈 값)이라 한 줄은 덮지 않아 옛 범주가 남는다(검수 Rv286 2차 8)
-  const kept = await tx`select no, content, category from exam_analysis.paper_questions where paper_id = ${id} and category <> ''`;
-  const cat = new Map(kept.map((r) => [`${r.no}\u0000${r.content}`, r.category as string]));
+  const kept = await tx`select no, content, category, note from exam_analysis.paper_questions where paper_id = ${id} and (category <> '' or note <> '')`; // note = 옛 비고 원본(0054 를 되돌릴 때 씀, 화면에는 나가지 않음)
+  const cat = new Map(kept.map((r) => [`${r.no}\u0000${r.content}`, r]));
   await tx`delete from exam_analysis.paper_questions where paper_id = ${id}`;
   if (!qs.length) return;
-  const rows = qs.map((q, i) => ({ paper_id: id, seq: i + 1, ...q, category: cat.get(`${q.no}\u0000${q.content}`) ?? "" }));
+  const rows = qs.map((q, i) => ({ paper_id: id, seq: i + 1, ...q, note: cat.get(`${q.no}\u0000${q.content}`)?.note ?? q.note, category: cat.get(`${q.no}\u0000${q.content}`)?.category ?? "" }));
   await tx`insert into exam_analysis.paper_questions ${tx(rows, "paper_id", "seq", "no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note", "category")}`;
+  await carryNotes(tx, id, kept.map((r) => r.note as string).filter(Boolean));
 }
 
 /** 내용 쓰기(새 시험이면 만들고). 돌려줌 = 새 ver.
@@ -82,12 +84,13 @@ export default [
   }),
 
   defineAction({
-    // 시험 하나 열기(원본 examGet S-18): 시험(없으면 null)·문항·직전 저장본 정보·저장 표시(ver)
+    // 시험 하나 열기(원본 examGet S-18): 시험(없으면 null)·문항·직전 저장본 정보·저장 표시(ver).
+    //   문항 리포트(화면 · 인쇄 · 저장 그림)만 부른다 — 고치는 화면은 anaSheet. 그래서 내부 메모('[메모]' 줄부터)는 세부 내용과 총평에서 모두 뺀다(새로 고치지 않은 옛 화면에서도 나가지 않게)
     name: "anaGet", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const k = await paperKey(tx, ws, access!, b);
       const p = await paperOf(tx, ws, k);
-      return { ok: true, layout: k.layout, level: k.level, paper: p, questions: p ? await questionsOf(tx, p.id) : [], backup: backupInfo(await backupOf(tx, ws, k)), ver: p?.ver ?? 0 };
+      return { ok: true, layout: k.layout, level: k.level, paper: p && { ...p, comment: publicContent(p.comment) }, questions: p ? (await questionsOf(tx, p.id)).map((q) => ({ ...q, content: publicContent(q.content) })) : [], backup: backupInfo(await backupOf(tx, ws, k)), ver: p?.ver ?? 0 };
     },
   }),
 
@@ -115,6 +118,7 @@ export default [
       if (b.force !== true && moved(p, base, baseId)) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
       if (!p) await subjectIn(tx, k.center_id, k.subject, true); // 새 시험은 사용 중 과목만
       const old = p ? await dataOf(tx, p) : null;
+      if (old) { const m = keepMemo(old.questions, c.questions); askMemo(m.lost, b.memo_ok); c.questions = m.questions; }
       if (old && sameContent(old, c)) return { ok: true, n: c.questions.length, id: p!.id, ver: p!.ver, unchanged: true };
       if (old) await putBackup(tx, ws, k, old, me.email);
       const ver = await writePaper(tx, ws, k, p, c, me.email, "save");
@@ -137,7 +141,7 @@ export default [
       const bk = await backupOf(tx, ws, k);
       if (!bk) fail("이전 버전이 없습니다.", 404, "not_found");
       const d = bk!.data;
-      const c = { author: String(d.author ?? ""), comment: String(d.comment ?? ""), memo: String(d.memo ?? ""), questions: (d.questions || []) as Question[] };
+      const c = { author: String(d.author ?? ""), comment: String(d.comment ?? ""), memo: String(d.memo ?? ""), questions: ((d.questions || []) as Question[]).map(foldNote) }; // 0054 전 저장본의 비고는 세부 내용으로
       if (p) await putBackup(tx, ws, k, await dataOf(tx, p), me.email);
       else await tx`delete from exam_analysis.paper_backups where id = ${bk!.id}`;
       const ver = await writePaper(tx, ws, k, p, c, me.email, "restore");

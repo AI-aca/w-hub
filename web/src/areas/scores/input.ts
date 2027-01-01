@@ -158,7 +158,7 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
     ${cols.map(([sb, i], c) => cell(app, t, s.items[sb][i], sb, i, r, c, can2, ownItem(s, sb, s.items[sb][i]), rows, cols))}
     ${areaCols.map((a) => html`<td class=${a.ai < 0 ? "tot" : "sum"}>${f1(aval(a.sb, a.ai, ri))}</td>`)}${both ? html`<td class="tot">${f1(k.rows[ri].tot)}</td>` : nothing}
     ${del ? html`<td class="c">${can2 ? html`<button class="btn sm bad" ?disabled=${TAKER_DEL.busy} aria-label=${`${name} 응시자 삭제`} title="이 시험 응시자에서 삭제(점수도 삭제)" @click=${() => removeTaker(app, t)}>삭제</button>` : nothing}</td>` : nothing}
-  </tr>${badNote(s, t, cols, 4 + cols.length + areaCols.length + (both ? 1 : 0) + (del ? 1 : 0))}`;
+  </tr>${badNote(s, t, cols, 5 + cols.length + areaCols.length + (both ? 1 : 0) + (del ? 1 : 0))}`;
 }
 
 function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: number, can2: boolean, mine: boolean, rows: Taker[], cols: [Subj, number][]): TemplateResult {
@@ -190,10 +190,12 @@ function addDialog(app: App): void {
     st.rows = [...add, ...(st.rows ?? []).filter((r) => !add.some((c) => c.id === r.id))];
     d.redraw();
     // 새 학생과 이름이 같은 학생이 이미 있으면 구별 글이 붙는다(번호는 서버가 센다)
-    for (const name of new Set(add.map((c) => c.name))) void api<{ rows: Cand[] }>("mockStudents", { id, q: name }).then((r) => {
+    const names = [...new Set(add.map((c) => c.name))]; // 여러 명을 한꺼번에 등록하면 이름이 수백 개 — 넷씩 차례로 묻는다
+    const next = (): void => { const name = names.shift(); if (name) void api<{ rows: Cand[] }>("mockStudents", { id, q: name }).then((r) => {
       for (const c of [...add, ...(st.rows ?? [])]) { const x = r.rows.find((y) => y.id === c.id); if (x) c.tag = x.tag; }
       d.redraw();
-    }, () => {});
+    }, () => {}).then(next); };
+    for (let n = 0; n < 4; n++) next();
   };
   const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
       <div style="display:flex;gap:8px"><input class="sel" data-nodirty aria-label="이름 검색" placeholder="이름으로 검색(명부 전체)" .value=${st.q}

@@ -6,8 +6,9 @@
 /** el 을 width × height(px) 그림으로. scale = 해상도 배수(원본 pixelRatio 2) */
 export async function pageImage(el: HTMLElement, css: string, width: number, height: number, scale = 2): Promise<HTMLCanvasElement> {
   const xhtml = new XMLSerializer().serializeToString(el);
+  // lang="ko": 한글 글꼴(font_kr)은 한국어 글에서 띄어쓰기를 더 넓은 글자로 바꾼다. 그림 안은 화면의 <html lang>을 물려받지 않아, 빼면 저장한 그림만 띄어쓰기가 좁아지고 줄이 다르게 꺾일 수 있다
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="100%" height="100%">` +
-    `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px;height:${height}px;background:#fff"><style>${css.replace(/</g, "\\3c ")}</style>${xhtml}</div></foreignObject></svg>`;
+    `<div xmlns="http://www.w3.org/1999/xhtml" lang="ko" style="width:${width}px;height:${height}px;background:#fff"><style>${css.replace(/</g, "\\3c ")}</style>${xhtml}</div></foreignObject></svg>`;
   // data: 주소로 넣는다(blob: 주소로 넣은 foreignObject 그림은 브라우저가 '오염된 그림'으로 보고 JPEG 로 꺼내지 못하게 막는다)
   const img = new Image();
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
@@ -39,21 +40,21 @@ function jpegSize(b: Uint8Array): { w: number; h: number } {
   throw new Error("JPEG 크기를 읽지 못했습니다.");
 }
 
-/** JPEG 여러 장 → A4 세로 PDF(한 쪽에 한 장, 여백 없이 꽉 채움) */
-export function pdfOfJpegs(pages: Uint8Array[]): Uint8Array {
+/** JPEG 여러 장 → A4 PDF(한 쪽에 한 장, 여백 없이 꽉 채움). land = 쪽마다 가로 종이인지(없으면 모두 세로) */
+export function pdfOfJpegs(pages: Uint8Array[], land: boolean[] = []): Uint8Array {
   const enc = new TextEncoder();
   const parts: Uint8Array[] = [];
   const offs: number[] = [];
   let len = 0;
   const put = (x: string | Uint8Array) => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
   const obj = (n: number, body: () => void) => { offs[n] = len; put(`${n} 0 obj\n`); body(); put("\nendobj\n"); };
-  const W = 595.28, H = 841.89; // A4(pt)
+  const size = (i: number) => (land[i] ? [841.89, 595.28] : [595.28, 841.89]); // A4(pt)
   const n = pages.length;
   put("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n");
   obj(1, () => put("<< /Type /Catalog /Pages 2 0 R >>"));
   obj(2, () => put(`<< /Type /Pages /Count ${n} /Kids [${pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}] >>`));
   pages.forEach((jpg, i) => {
-    const pg = 3 + i * 3, im = pg + 1, ct = pg + 2, { w, h } = jpegSize(jpg);
+    const pg = 3 + i * 3, im = pg + 1, ct = pg + 2, { w, h } = jpegSize(jpg), [W, H] = size(i);
     obj(pg, () => put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${i} ${im} 0 R >> >> /Contents ${ct} 0 R >>`));
     obj(im, () => { put(`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`); put(jpg); put("\nendstream"); });
     const c = `q ${W} 0 0 ${H} 0 0 cm /Im${i} Do Q`;

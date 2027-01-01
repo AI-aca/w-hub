@@ -8,14 +8,15 @@ import { db, type Tx } from "./db.ts";
 import { log } from "./audit.ts";
 import { errLog } from "./errlog.ts";
 import { Fail, fail, numMsg, sha256, strIn } from "./util.ts";
-import { cleanUnit, countBy, diffRank, type CodeKind, type Question, reportView } from "./paper_calc.ts";
+import { cleanUnit, countBy, diffRank, type CodeKind, publicContent, type Question, reportView } from "./paper_calc.ts";
 import { type HonorListRow, honorListOrder, honorListScore, round2 } from "./naesin_calc.ts";
 import { josa } from "./josa.ts";
 import { detailOf, type QuestionRow } from "./homepage_detail.ts";
 
 export const CENTER_CODES = ["songdo", "cheongna", "baegot", "gimpo", "sanbon"] as const;
 export type CenterCode = typeof CENTER_CODES[number];
-export const PUSH_TIMEOUT_MS = 15_000;
+/** 홈페이지가 말투를 다듬으면 응답이 16초쯤 걸린다. 서버 함수 한 번의 한도(150초)와 화면이 기다리는 60초 안 */
+export const PUSH_TIMEOUT_MS = 30_000;
 const SUBJECTS: Record<string, string> = { 수학: "math", 과학: "science" };
 const PERIODS: Record<string, string> = { 중간: "mid", 기말: "final" };
 
@@ -135,7 +136,7 @@ export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPa
   const grade = `${a.school.level}${a.paper.grade}`, semester = `${e.sem}학기`, exam_name = `${e.period}고사`;
   const title = `${a.school.name} ${grade} ${e.year}학년도 ${semester} ${exam_name} ${e.subject} 기출 분석`;
   const rv = reportView(qs, a.layout, a.school.level, e.year, a.paper.grade, a.codes);
-  const comment = String(a.paper.comment ?? "").trim();
+  const comment = publicContent(String(a.paper.comment ?? "")); // '[메모]' 줄부터는 내부 글 — 세부 내용과 같은 규칙(총괄 결정 01-01). 남는 글이 없으면 아래 기본 글
   const units = new Map<string, number>();
   for (const [u, c] of countBy(qs, "unit")) if (u !== "(미입력)") { const k = cleanUnit(u); units.set(k, (units.get(k) ?? 0) + c); }
   const body = {

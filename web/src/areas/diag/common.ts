@@ -3,8 +3,9 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href } from "../../shared/core/route";
 import { fix1 } from "../../shared/core/round1";
+import type { App } from "../../shell/app";
 import { paperLinks } from "./bank/picks";
-import { S } from "./bank/state";
+import { retryPapers, S } from "./bank/state";
 
 /** 응시 기록 한 줄(diagAttempts · diagGradeList 공통 칸) */
 export interface AttemptRow {
@@ -14,7 +15,7 @@ export interface AttemptRow {
 }
 
 export const GRADE_KO: Record<string, string> = { ungraded: "채점 중", graded: "채점함", confirmed: "확정" };
-export const SOURCE_KO: Record<string, string> = { "": "온라인", online: "온라인", manual: "수동 입력", legacy: "옮겨 온 기록", import: "가져옴" };
+export const SOURCE_KO: Record<string, string> = { "": "온라인", online: "온라인", manual: "점수 직접 넣기", legacy: "옮겨 온 기록", import: "가져옴" };
 export const STATUS_KO: Record<string, string> = { in_progress: "응시 중", submitted: "제출함" };
 
 /** 점수 글(0.5 단위) */
@@ -30,8 +31,8 @@ export const waiting = (err: string, retry: () => void): TemplateResult => html`
   : html`<div class="loading">불러오는 중…</div>`}</div>`;
 
 /** 시험지를 먼저 골라야 하는 화면. 시험지가 하나도 없으면(처음 쓰는 때) 시험지 만들기로 가는 길을 보인다 — 문제은행 보기 권한이 있을 때만(없으면 안내 글만) */
-export const pickFirst = (what: string, ws: string): TemplateResult => !S.papers && !S.err ? html`<div class="content"><div class="loading">불러오는 중…</div></div>` : html`<div class="content"><div class="card"><div class="empty" data-testid="diag-pick-first">${!S.papers ? S.err : !S.papers.length
-  ? S.bankOk ? html`아직 시험지가 없습니다. 먼저 시험지를 만들고 문항을 넣으세요.<div class="diag-gap"><a class="btn pri" href=${href(ws, "diag", "papers")}>시험지 관리로 가기</a></div>`
+export const pickFirst = (what: string, app: App): TemplateResult => !S.papers ? waiting(S.err, () => retryPapers(app)) : html`<div class="content"><div class="card"><div class="empty" data-testid="diag-pick-first">${!S.papers.length
+  ? S.bankOk ? html`아직 시험지가 없습니다. 먼저 시험지를 만들고 문항을 넣으세요.<div class="diag-gap"><a class="btn pri" href=${href(app.ws, "diag", "papers")}>시험지 관리로 가기</a></div>`
     : html`아직 시험지가 없습니다. 시험지를 만들면 여기서 고릅니다(문제은행 권한).`
   : html`시험지를 고르면 여기에 ${what} 화면이 나옵니다.${paperLinks()}`}</div></div></div>`;
 

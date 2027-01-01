@@ -2,8 +2,9 @@
 //   ① 제출 즉시 1단계 자동 채점(객관형 전부 맞아야 · 주관형 키워드·괄호 펼침) ② AI 키·지시문 없음 → AI 대상은 점수 빈 칸 + ai_failed
 //   ③ 가짜 AI 채점(점수 반올림·만점으로 자름) ④ AI 실패(500) → ai_failed → [AI 채점 다시 하기]로 채워짐
 //   ④-2 제출 응답은 AI 를 기다리지 않음 · 주관형 한꺼번에(상한) · 문항·묶음 그림 보냄 · 뒤 작업 끊김 → 다시 하기(검수 Rv274 낮음 1·2) ⑤ 선생님 점수 고치기·확정(만점 넘김·0.5 단위·ver)
-//   ⑥ 수동 입력(문항별·영역별, 새로·고치기) ⑦ 성적표(백분위·학급 추천·학급 평균) · 통계 · 학급 평균 저장 · 코멘트(손·AI) · 응시 기록 고치기·지우기 ⑦-2 여럿 지우기·되살리기
-//   ⑧ 권한(보기는 성적표·기록·통계만) ⑨ 같은 순간(race): 채점 저장 · AI 채점 · 기록 고치기·지우기 · 수동 입력 · 코멘트 · AI 코멘트 · 학급 평균.
+//   ⑥ 점수 직접 넣기(문항별·영역별, 새로·고치기) ⑦ 성적표(백분위·학급 추천·학급 평균) · 통계 · 학급 평균 저장 · 코멘트(손·AI) · 응시 기록 고치기·지우기 ⑦-2 여럿 지우기·되살리기
+//   ⑧ 권한(보기는 성적표·기록·통계만) ⑨ 같은 순간(race): 채점 저장 · AI 채점 · 기록 고치기·지우기 · 점수 직접 넣기 · 코멘트 · AI 코멘트 · 학급 평균 · 다시 채점.
+//   ⑪ 다시 채점(정답을 바로잡은 뒤): 먼저 보임 → 보인 것과 같을 때만 바꿈 · 손으로 고친 점수 · 서술형 · 직접 넣은 점수는 그대로 ⑫ 성적표 모집단 = 채점이 끝난 응시 · 통계의 만점은 시험지의 지금 만점
 // 로컬 Postgres(db_reset 뒤) + 가짜 구글·가짜 파일 저장소·가짜 AI(구글 AI 주소만 가로챔). 자료는 모두 지어낸 가상 자료.
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual as eq, ok } from "node:assert";
@@ -87,7 +88,7 @@ Deno.test({ name: "제출을 다시 보내도 AI 는 한 번만: 채점이 끝�
     const first = ok200(await submit(a.session));
     await aiIdle();
     eq(grades(), 1, "첫 제출은 AI 를 한 번 부름");
-    for (let i = 0; i < 3; i++) eq(ok200(await submit(a.session)), first);
+    for (let i = 0; i < 3; i++) eq(ok200(await submit(a.session)), { ...first, again: true }, "앞 답에 again 만 더함");
     await aiIdle();
     eq(grades(), 1, "채점이 끝난 뒤 다시 보냄");
     // 채점하는 동안
@@ -181,13 +182,14 @@ Deno.test({ name: "⑤ 채점 고치기·확정: 목록 · 문항별 보기(정�
   AI.mode = "ok";
 }});
 
-Deno.test({ name: "⑥ 수동 입력: 문항별 새로(다시 보내기 안전) · 영역별 새로 · 고치기 · 만점 넘김 거절", ...opts, fn: async () => {
+Deno.test({ name: "⑥ 점수 직접 넣기: 문항별 새로(다시 보내기 안전) · 영역별 새로 · 고치기 · 만점 넘김 거절", ...opts, fn: async () => {
   const ck = key();
   const vals = { taker_name: "가상수동", grade: "중2", class_name: "가상A반", test_date: "2026-12-01", mode: "items", items: { [P.q[0]]: 2, [P.q[1]]: 3, [P.q[2]]: 2.5, [P.q[3]]: 0 } };
   const a = ok200(await W("de", "diagManualSave", { client_key: ck, paper_id: P.pid, values: vals }));
   eq(ok200(await W("de", "diagManualSave", { client_key: ck, paper_id: P.pid, values: vals })).id, a.id, "같은 열쇠");
   eq(await att(a.id).then((x) => [x.total, x.max, x.grade_status]), [7.5, 10, "confirmed"]);
   no(await W("de", "diagManualSave", { client_key: key(), paper_id: P.pid, values: { ...vals, items: { [P.q[0]]: 5 } } }), 400, "만점 넘김");
+  for (const test_date of ["0027-01-09", "1999-12-31", "2101-01-01"]) no(await W("de", "diagManualSave", { client_key: key(), paper_id: P.pid, values: { ...vals, test_date } }), 400, `응시일 ${test_date} 는 2000 ~ 2100년 밖`);
   const sec = ok200(await W("de", "diagManualSave", { client_key: key(), paper_id: P.pid, values: { ...vals, taker_name: "가상영역", mode: "sections", sections: { Listening: 1, Reading: 3, Writing: 4 } } }));
   const [sb] = await sql`select total_score::float8 as t, max_score::float8 as m, score_breakdown from assess.attempts where id = ${sec.id}`;
   eq([sb.t, sb.m, sb.score_breakdown.mode, sb.score_breakdown.sections.Grammar], [8, 10, "sections", { s: 0, m: 1 }]);
@@ -197,9 +199,9 @@ Deno.test({ name: "⑥ 수동 입력: 문항별 새로(다시 보내기 안전) 
   eq((await att(a.id)).total, 8);
   eq(ok200(await W("de", "diagManualSave", { id: a.id, ver: v, values: vals })).conflict, true);
   P.manual = a.id;
-  // 온라인 응시(옮겨 온 기록도 같음)는 수동 입력 고치기로 문항 점수를 다시 쓰지 않음 — 채점 관리에서 고친다
+  // 온라인 응시(옮겨 온 기록도 같음)는 점수 직접 넣기 고치기로 문항 점수를 다시 쓰지 않음 — 채점 관리에서 고친다
   const on = await att(P.a1);
-  no(await W("de", "diagManualSave", { id: P.a1, ver: on.ver, values: { ...vals, mode: "sections", sections: { Reading: 1 } } }), 409, "수동 입력 기록만");
+  no(await W("de", "diagManualSave", { id: P.a1, ver: on.ver, values: { ...vals, mode: "sections", sections: { Reading: 1 } } }), 409, "점수 직접 넣기 기록만");
   eq((await att(P.a1)).total, on.total, "온라인 응시 점수 그대로");
 }});
 
@@ -207,6 +209,10 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   await sql`insert into assess.diag_classes (workspace_id, grade, name, sort) values ('yonsei', '중2', '가상A반', 1), ('yonsei', '중2', '가상B반', 2)`;
   const ca = ok200(await W("de", "diagClassAvg"));
   ok(ca.grades.includes("중2"));
+  // 학년마다 응시한 시험지의 만점(다른 것만, 작은 것부터) — 설정 화면의 '지금 n점' 한 줄
+  const mx = (await sql`select distinct a.max_score::float8 as m from assess.attempts a join assess.assessments x on x.id = a.assessment_id where x.workspace_id = 'yonsei' and a.kind = 'diag'
+    and a.status = 'submitted' and a.deleted_at is null and a.total_score is not null and a.max_score > 0 and replace(replace(a.grade_at, '학년', ''), ' ', '') = '중2' order by 1`).map((r) => r.m);
+  ok(mx.length > 0, "중2 응시가 있음"); eq(ca.maxes["중2"], mx, "만점");
   ok200(await W("de", "diagClassAvgSave", { grade: "중2", stamp: ca.stamps["중2"], rows: [
     { class_name: "가상A반", listening: 2, reading: 3, writing: 3, vocab: 0, grammar: 1, total: 8 },
     { class_name: "가상B반", listening: 1, reading: 1, writing: 1, vocab: 0, grammar: 0, total: 3 }] }));
@@ -339,6 +345,7 @@ Deno.test({ name: "⑦ 성적표 · 학급 평균 · 통계 · 코멘트(손·AI
   // 응시 기록
   const rows = ok200(await W("dv", "diagAttempts", { paper_id: P.pid })).rows as J[];
   const me = rows.find((x) => x.id === P.manual)!;
+  no(await W("de", "diagAttemptSave", { id: P.manual, ver: me.ver, values: { test_date: "0027-01-09" } }), 400, "응시일 0027년");
   const s1 = ok200(await W("de", "diagAttemptSave", { id: P.manual, ver: me.ver, values: { class_name: "가상B반" } }));
   eq(s1.rows.find((x: J) => x.id === P.manual).class_name, "가상B반");
   eq(ok200(await W("de", "diagAttemptSave", { id: P.manual, ver: me.ver, values: { class_name: "가상A반" } })).conflict, true);
@@ -406,7 +413,7 @@ Deno.test({ name: "⑧ 권한: 보기는 성적표·기록·통계만 · 문제�
   no(await call({ action: "diagReport", token: Wd.T.wz, ws: "weiz", attempt_id: P.a1 }), 403, "작업공간 A");
 }});
 
-Deno.test({ name: "⑨ 같은 순간: 채점 저장 · AI 채점 · 기록 고치기·지우기 · 수동 입력 · 코멘트 · AI 코멘트 · 학급 평균", ...opts, fn: async () => {
+Deno.test({ name: "⑨ 같은 순간: 채점 저장 · AI 채점 · 기록 고치기·지우기 · 점수 직접 넣기 · 코멘트 · AI 코멘트 · 학급 평균", ...opts, fn: async () => {
   AI.mode = "ok"; AI.score = 1;
   await race(["diagGradeSave"], {
     rounds: 3, setup: async () => { const a = await sit("가상동시채점", { [P.q[2]]: "가상" }); return { a, v: (await att(a)).ver, g: ok200(await W("de", "diagGradeGet", { attempt_id: a })) }; },
@@ -457,6 +464,195 @@ Deno.test({ name: "⑨ 같은 순간: 채점 저장 · AI 채점 · 기록 고�
     statuses: [200, 200],
     check: async (rs) => eq(rs.filter((r) => r.json.conflict).length, 1, "옛 지문 하나는 충돌"),
   });
+}});
+
+Deno.test({ name: "⑩ 시험지를 고친 뒤: 문항별 정답률은 같은 문항끼리 · 직접 넣은 기록은 이름만 고치면 점수 그대로 · 없는 날 거절 · 삭제한 시험지에는 새로 못 넣음", ...opts, fn: async () => {
+  const p = await paper("가상 고칠 시험지"), [l, r, w, g] = p.q; // 듣기 2 · 독해 3 · 작문 4 · 문법 1
+  const vals = (o: J = {}) => ({ taker_name: "가상고칠이", grade: "중2", class_name: "", test_date: "2026-12-01", mode: "items", items: { [l]: 2, [r]: 0, [w]: 4, [g]: 1 }, ...o });
+  const add = async (o: J = {}) => ok200(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, values: vals(o) })).id as number;
+  const fix = async (id: number, o: J) => ok200(await W("de", "diagManualSave", { id, ver: (await att(id)).ver, values: vals(o) }));
+  const tot = async (id: number) => { const x = await att(id); return [x.total, x.max, x.grade_status]; };
+  const qs = async () => (ok200(await W("de", "diagStats", { paper_id: p.pid })).questions as J[]).map((q) => [q.no, q.gone, q.section, q.n, q.correct]);
+  const live = async (id: number) => (ok200(await W("owner", "bankQuestions", { paper_id: p.pid })).questions as J[]).find((q) => q.id === id)!;
+  const a = await add(), s = await add({ taker_name: "가상영역이", mode: "sections", items: {}, sections: { Listening: 2, Reading: 1, Writing: 0.5, Grammar: 1 } });
+  // 듣기 문항을 1번 → 2번으로 옮긴 뒤 한 명 더
+  ok200(await W("owner", "bankQuestionMove", { id: l, ver: (await live(l)).ver, to: 2 }));
+  const b = await add({ taker_name: "가상고칠둘", items: { [l]: 2, [r]: 3, [w]: 0, [g]: 1 } });
+  eq(await qs(), [["1", false, "Reading", 2, 1], ["2", false, "Listening", 2, 2], ["3", false, "Writing", 2, 1], ["4", false, "Grammar", 2, 2]], "지금 번호 · 같은 문항끼리");
+  // 듣기 문항을 지우고 문법 배점을 1 → 2 로
+  const gq = await live(g);
+  ok200(await W("owner", "bankQuestionSave", { id: g, ver: gq.ver, values: { ...gq, score: 2 } }));
+  ok200(await W("owner", "bankQuestionDelete", { id: l, ver: (await live(l)).ver }));
+  eq((await qs()).filter((q) => q[1]), [["1", true, "Listening", 1, 1], ["2", true, "Listening", 1, 1]], "지운 문항은 응시 때 번호로 따로");
+  eq((await qs()).filter((q) => !q[1]), [["1", false, "Reading", 2, 1], ["2", false, "Writing", 2, 1], ["3", false, "Grammar", 2, 2]], "남은 문항은 당겨진 번호");
+  const v0 = (await att(a)).ver;
+  await fix(a, { taker_name: "가상새이름", items: { [r]: 0, [w]: 4, [g]: 1 } });
+  eq(await tot(a), [7, 10, "confirmed"], "이름만 고침: 점수 · 만점 그대로");
+  eq([(await att(a)).ver > v0, (await sql`select taker_name as n from assess.attempts where id = ${a}`)[0].n], [true, "가상새이름"], "이름은 바뀌고 판도 오름");
+  await fix(s, { taker_name: "가상영역둘", mode: "sections", items: {}, sections: { Listening: 2, Reading: 1, Writing: 0.5, Grammar: 1 } });
+  eq(await tot(s), [4.5, 10, "confirmed"], "영역별로 넣은 기록도 그대로");
+  await fix(b, { taker_name: "가상고칠둘", items: { [r]: 3, [w]: 1, [g]: 2 } });
+  eq(await tot(b), [6, 9, "confirmed"], "점수를 고치면 지금 시험지 문항 · 배점으로");
+  // 달력에 없는 날
+  for (const d of ["2027-02-30", "2027-02-29", "2027-04-31", "2027-13-01"]) {
+    no(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, values: vals({ test_date: d }) }), 400, `새로 넣기 ${d}`);
+    no(await W("de", "diagAttemptSave", { id: a, ver: (await att(a)).ver, values: { test_date: d } }), 400, `응시 기록 고치기 ${d}`);
+  }
+  ok200(await W("de", "diagAttemptSave", { id: a, ver: (await att(a)).ver, values: { test_date: "2028-02-29" } }), "윤년 2월 29일은 됨");
+  // 삭제한 시험지: 새로 넣기는 막고, 이미 넣은 기록 고치기는 됨
+  const pv = (ok200(await W("owner", "bankPapers")).rows as J[]).find((x) => x.id === p.pid)!.ver;
+  ok200(await W("owner", "bankPaperDelete", { id: p.pid, ver: pv }));
+  no(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, values: vals() }), 400, "삭제한 시험지에 새로 넣기");
+  await fix(a, { taker_name: "가상끝이름", items: { [r]: 0, [w]: 4, [g]: 1 } });
+  eq(await tot(a), [7, 10, "confirmed"]);
+}});
+
+/** 문항 하나의 칸을 고친다(정답 · 배점) */
+async function fixQ(pid: number, id: number, v: J) {
+  const q = (ok200(await W("owner", "bankQuestions", { paper_id: pid })).questions as J[]).find((x) => x.id === id)!;
+  ok200(await W("owner", "bankQuestionSave", { id, ver: q.ver, values: { ...q, ...v } }));
+}
+/** 한 시험지에서 응시 → 제출. 서술형(가짜 AI)은 score 점, null 이면 AI 실패(채점 중으로 남음) */
+async function sitOn(pid: number, name: string, answers: J, score: number | null = 2) {
+  AI.mode = score == null ? "err" : "ok"; AI.score = score ?? 0;
+  const b = await begin(pid, name);
+  ok200(await call({ action: "diagSubmit", session: b.session, answers }));
+  await aiIdle(); AI.mode = "ok";
+  return b.attempt as number;
+}
+const handScore = async (a: number, q: number, v: number, confirm = false) => {
+  const g = ok200(await W("de", "diagGradeGet", { attempt_id: a }));
+  ok200(await W("de", "diagGradeSave", { attempt_id: a, ver: g.attempt.ver, scores: { [(g.items as J[]).find((x) => x.question_id === q)!.item_id]: v }, confirm }));
+};
+
+Deno.test({ name: "⑪ 다시 채점: 바뀌는 응시와 점수를 먼저 보임 · 객관식만 · 손으로 고친 점수 · 서술형 · 직접 넣은 점수는 그대로 · 바뀐 내역", ...opts, fn: async () => {
+  await AIKEYS();
+  const p = await paper("가상 다시채점 시험지"), [l, r, w, g] = p.q; // 듣기 객관 2점(정답 2) · 독해 3 · 작문 4(AI) · 문법 객관 1점(정답 1,3)
+  const go = (o: J = {}, who = "de") => W(who, "diagRegrade", { paper_id: p.pid, ...o });
+  // 듣기 정답을 1 로 넣어야 했는데 2 로 넣은 시험지
+  const down = await sitOn(p.pid, "가상내려감", { [l]: "2", [r]: "car", [w]: "가상 글", [g]: "3,1" }); // 2+3+2+1 = 8 → 6
+  const up = await sitOn(p.pid, "가상올라감", { [l]: "1", [w]: "가상 글" }); // 0+0+2+0 = 2 → 4
+  const same0 = await sitOn(p.pid, "가상그대로", { [l]: "3", [g]: "1,3" }); // 1 그대로
+  const hand = await sitOn(p.pid, "가상손고침", { [l]: "2", [w]: "가상 글" }); await handScore(hand, l, 1.5); // 1.5+2 = 3.5 그대로
+  const conf = await sitOn(p.pid, "가상확정", { [l]: "1", [w]: "가상 글" }); await handScore(conf, w, 3.5, true); // 0+3.5 → 5.5 · 서술형 3.5 그대로
+  const wait = await sitOn(p.pid, "가상채점중", { [l]: "1", [w]: "가상 글" }, null); // 0(작문 빈 점수) → 2
+  const gone = await sitOn(p.pid, "가상지움", { [l]: "1" }); await sql`update assess.attempts set deleted_at = now() where id = ${gone}`;
+  const typed = ok200(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, values: { taker_name: "가상직접", mode: "items", items: { [l]: 2 } } })).id as number;
+  const all = [down, up, same0, hand, conf, wait, gone, typed], tots = async () => (await Promise.all(all.map(att))).map((x) => x.total);
+  eq(await tots(), [8, 2, 1, 3.5, 3.5, 0, 0, 2]);
+  const none = ok200(await go()); eq([none.rows, none.questions, none.kept], [[], [], 1], "정답을 고치기 전에는 바뀔 것이 없음(손으로 고친 1.5점만 그대로 두는 것으로 셈)");
+  await fixQ(p.pid, l, { answer: "1" });
+  eq(await tots(), [8, 2, 1, 3.5, 3.5, 0, 0, 2], "정답만 고쳐서는 점수가 그대로");
+  const see = ok200(await go());
+  eq((see.rows as J[]).map((x) => [x.id, x.from, x.to, x.max, x.items.map((i: J) => [i.no, i.from, i.to])]).sort((a, b) => a[0] - b[0]),
+    [[down, 8, 6, 10, [[1, 2, 0]]], [up, 2, 4, 10, [[1, 0, 2]]], [conf, 3.5, 5.5, 10, [[1, 0, 2]]], [wait, 0, 2, 10, [[1, 0, 2]]]].sort((a, b) => (a[0] as number) - (b[0] as number)));
+  eq([see.questions, see.kept, see.nokey, see.done], [[{ no: 1, key: "1", up: 3, down: 1 }], 1, [], undefined]);
+  eq(await tots(), [8, 2, 1, 3.5, 3.5, 0, 0, 2], "보기만 해서는 그대로");
+  for (const who of ["dv", "be"]) no(await go({ sig: see.sig }, who), 403, `권한 ${who}`);
+  // 보던 사이 한 응시를 손으로 고치면 바꾸지 않고 새로 보임
+  await handScore(up, l, 1);
+  const c = ok200(await go({ sig: see.sig }));
+  eq([c.conflict, c.done, c.rows.length, c.kept, await tots()], [true, undefined, 3, 2, [8, 3, 1, 3.5, 3.5, 0, 0, 2]]);
+  const before = await scores(down), d = ok200(await go({ sig: c.sig }));
+  eq([d.done, d.conflict, await tots()], [3, undefined, [6, 3, 1, 3.5, 5.5, 2, 0, 2]]);
+  const now = await scores(down);
+  eq([now[l].score, now[l].correct, now[r], now[w], now[g]], [0, false, before[r], before[w], before[g]], "다른 문항은 한 칸도 안 바뀜");
+  eq([(await scores(conf))[w].score, (await att(conf)).grade_status, (await att(wait)).grade_status, (await att(down)).grade_status], [3.5, "confirmed", "ungraded", "graded"], "확정 · 채점 중은 그대로");
+  const [b] = await sql`select score_breakdown as b from assess.attempts where id = ${down}`;
+  eq([b.b.sections.Listening, b.b.sections.Reading, b.b.difficulties["중"]], [{ s: 0, m: 2 }, { s: 3, m: 3 }, { s: 0, m: 2 }], "영역 · 난이도 합계도 같이");
+  const [lg] = await sql`select email, area, detail from core.audit_log where action = '진단 다시 채점' order by id desc limit 1`;
+  eq([lg.email, lg.area, lg.detail.attempts, lg.detail.questions, (lg.detail.changed as J[]).find((x) => x.id === down)], ["dg-de@test.kr", "scores_diag", 3, [1], { id: down, from: 8, to: 6 }]);
+  // 한 번 더 눌러도 그대로 · 정답을 되돌리면 다시 매길 수 있음
+  const again = ok200(await go({ sig: c.sig })); eq([again.conflict, again.rows], [true, []]);
+  await fixQ(p.pid, l, { answer: "2" });
+  const back = ok200(await go()); eq(ok200(await go({ sig: back.sig })).done, 3);
+  eq(await tots(), [8, 3, 1, 3.5, 3.5, 0, 0, 2], "되돌리면 처음 점수");
+  // 정답이 빈 객관식은 매기지 않는다(그대로 매기면 모두 0점)
+  await sql`update bank.questions set answer = '' where id = ${l}`;
+  const blank = ok200(await go()); eq([blank.rows, blank.nokey], [[], [1]]);
+  no(await W("de", "diagRegrade", { paper_id: 999999 }), 404, "없는 시험지");
+}});
+
+Deno.test({ name: "⑪-2 같은 순간: 다시 채점 둘 → 한 번만 · 손으로 고치기와 겹쳐도 손 점수가 남음", ...opts, fn: async () => {
+  const p = await paper("가상 겹친 다시채점"), l = p.q[0];
+  const ids: number[] = []; for (let i = 0; i < 4; i++) ids.push(await sitOn(p.pid, `가상겹침${i}`, { [l]: i % 2 ? "1" : "2" }));
+  const ready = async (i: number) => { await fixQ(p.pid, l, { answer: i % 2 ? "2" : "1" }); return ok200(await W("de", "diagRegrade", { paper_id: p.pid })).sig as string; };
+  await race(["diagRegrade"], {
+    rounds: 4, setup: ready, calls: same(2, (sig: string) => W("de", "diagRegrade", { paper_id: p.pid, sig })), statuses: [200, 200],
+    check: async (rs, _s, i) => {
+      eq(rs.map((r) => r.json.done ?? 0).sort(), [0, 4], "한쪽만");
+      eq((await Promise.all(ids.map(att))).map((x) => x.total), i % 2 ? [2, 0, 2, 0] : [0, 2, 0, 2]);
+    },
+  });
+  await race(["diagRegrade", "diagGradeSave"], {
+    rounds: 4,
+    setup: async (i) => {
+      await sql`update assess.item_scores set updated_by = 'auto' where attempt_id = ${ids[0]}`;
+      const sig = await ready(i), g = ok200(await W("de", "diagGradeGet", { attempt_id: ids[0] }));
+      return { sig, ver: g.attempt.ver, hand: i % 2 ? 1 : 0.5, item: (g.items as J[]).find((x) => x.question_id === l)!.item_id };
+    },
+    calls: [(s: J) => W("de", "diagRegrade", { paper_id: p.pid, sig: s.sig }), (s: J) => W("de", "diagGradeSave", { attempt_id: ids[0], ver: s.ver, scores: { [s.item]: s.hand } })],
+    statuses: [200, 200],
+    // 앞선 쪽만 된다: 다시 채점이 먼저면 손 고치기는 옛 판(충돌), 손 고치기가 먼저면 다시 채점은 새로 보이기만
+    check: async (rs, s: J) => { eq(rs.filter((r) => r.json.conflict).length, 1); if (!rs[1].json.conflict) eq((await scores(ids[0]))[l].score, s.hand); },
+  });
+}});
+
+Deno.test({ name: "⑫ 성적표 평균 · 상위 % 는 채점이 끝난 응시만(통계와 같음) · 통계의 만점은 시험지의 지금 만점이고 만점이 다른 응시 수를 알림", ...opts, fn: async () => {
+  const p = await paper("가상 모집단 시험지"), [l, r, w, g] = p.q, full = { [l]: "2", [r]: "apple", [w]: "가상 글", [g]: "1,3" };
+  const a = await sitOn(p.pid, "가상끝하나", full, 4), b = await sitOn(p.pid, "가상끝둘", { [l]: "2", [w]: "가상 글" }, 2); // 10 · 4
+  const c = await sitOn(p.pid, "가상아직", { [l]: "2", [w]: "가상 글" }, null); // 부분 점수 2
+  eq((await Promise.all([a, b, c].map(att))).map((x) => [x.total, x.grade_status]), [[10, "graded"], [4, "graded"], [2, "ungraded"]]);
+  const rep = async (id: number) => ok200(await W("de", "diagReport", { attempt_id: id })), st = async () => ok200(await W("de", "diagStats", { paper_id: p.pid }));
+  // 고치기 전: 평균 (10+4+2)/3 = 5.3 · 가상끝둘 상위 1/3 = 34%. 고친 뒤: (10+4)/2 = 7 · 1/2 = 51%
+  const x = await rep(b), s = await st();
+  eq([x.all_avg.total, x.overall.pct, x.overall.population], [7, 51, 2]);
+  eq([s.total.avg, s.graded, s.ungraded, s.total.max, s.total.other_max], [7, 2, 1, 10, 0], "통계와 같은 평균");
+  eq((await rep(c)).overall.population, 2, "채점 중인 응시의 성적표도 견주는 것은 끝난 응시");
+  // 작문을 채점하면 모집단에 들어온다
+  await handScore(c, w, 1); eq([(await rep(b)).overall.population, (await rep(b)).all_avg.total, (await st()).total.avg], [3, 17 / 3, 5.7]);
+  // 배점을 고친 뒤 본 응시와 섞임: 몇 번을 불러도 지금 만점
+  await fixQ(p.pid, w, { score: 6 });
+  await sitOn(p.pid, "가상새배점", full, 6);
+  for (let i = 0; i < 3; i++) eq(await st().then((t) => [t.total.max, t.total.other_max, t.graded]), [12, 3, 4]);
+}});
+
+Deno.test({ name: "⑬ 학급 이름을 고치면 학급 평균을 새 이름으로 복사(추천 학급이 틀어지지 않음 · 지난 성적표의 학급 평균도 그대로) · 맞바꾸기 · 새 이름에 전에 넣어 둔 평균이 있으면 덮어쓰지 않고 먼저 알림 · 지난 응시의 학급 이름은 그대로", ...opts, fn: async () => {
+  const p = await paper("가상 학급 이름 시험지"), G = "중1", z = { reading: 0, writing: 0, vocab: 0, grammar: 0 };
+  const cls = async () => ok200(await W("owner", "diagClasses")).grades.find((g: J) => g.grade === G) as J | undefined;
+  const save = async (rows: J[], more: J = { avg_seen: "" }) => ok200(await W("owner", "diagClassesSave", { grade: G, stamp: (await cls())?.stamp ?? "0", rows, ...more }));
+  const avg = async () => Object.fromEntries(ok200(await W("de", "diagClassAvg")).avgs.filter((a: J) => a.grade === G).map((a: J) => [a.class_name, a.total]));
+  const put = async (rows: [string, number][]) => ok200(await W("de", "diagClassAvgSave", { grade: G, stamp: ok200(await W("de", "diagClassAvg")).stamps[G], rows: rows.map(([class_name, total]) => ({ class_name, listening: total, ...z, total })) }));
+  await save([{ name: "가상갑" }, { name: "가상을" }]); await put([["가상갑", 8], ["가상을", 3]]);
+  const id = ok200(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, values: { taker_name: "가상이름바꿈", grade: G, class_name: "가상갑", test_date: "2026-12-01", mode: "sections", sections: { Listening: 2, Reading: 3, Writing: 3, Grammar: 0 }, items: {} } })).id;
+  // 갑 응시자의 실제 평균(6)이 넣어 둔 평균(8)과 달라야, 지난 성적표가 넣어 둔 평균을 계속 쓰는지 보인다
+  ok200(await W("de", "diagManualSave", { client_key: key(), paper_id: p.pid, values: { taker_name: "가상둘째", grade: G, class_name: "가상갑", test_date: "2026-12-01", mode: "sections", sections: { Listening: 2, Reading: 2, Writing: 0, Grammar: 0 }, items: {} } }));
+  const rep = async () => { const x = ok200(await W("de", "diagReport", { attempt_id: id })); return [x.attempt.total, x.recommend, x.class_avg?.total ?? null]; };
+  // 지난 성적표에 보이는 평균들: 학급 평균 · 평균 차이(AI 코멘트가 쓰는 값, 넣어 둔 8 − 실제 6 = 2) · 전체 평균
+  const old = async () => { const x = ok200(await W("de", "diagReport", { attempt_id: id })); return { chosen: x.chosen, class_avg: x.class_avg, shifts: x.shifts, all: x.all_avg }; }, was = await old();
+  eq([was.chosen, was.class_avg.total, was.shifts.total], ["가상갑", 8, 2]); eq(await rep(), [8, "가상갑", 8]);
+  const [a, b] = (await cls())!.rows as J[];
+  // 고치기 전: 평균이 옛 이름에 남아 추천이 가상을(평균 3)로 틀어짐
+  eq((await save([{ id: a.id, name: "가상정" }, { id: b.id, name: "가상을" }])).avg_ask, undefined, "부딪힘이 없으면 묻지 않음");
+  eq([await rep(), await avg()], [[8, "가상정", 8], { 가상갑: 8, 가상정: 8, 가상을: 3 }], "옛 이름의 평균은 남음");
+  eq((await sql`select class_name from assess.attempts where id = ${id}`)[0].class_name, "가상갑", "지난 응시의 학급 이름은 그대로");
+  eq(await old(), was, "지난 성적표의 학급 평균 · 평균 차이도 고치기 전과 같음");
+  // 맞바꾸기 · 이어 바꾸기: 평균이 학급을 따라감(옛 이름 가상갑은 남음)
+  await save([{ id: a.id, name: "가상을" }, { id: b.id, name: "가상정" }]); eq(await avg(), { 가상갑: 8, 가상을: 8, 가상정: 3 });
+  await save([{ id: a.id, name: "가상정" }, { id: b.id, name: "가상무" }]); eq(await avg(), { 가상갑: 8, 가상을: 8, 가상정: 8, 가상무: 3 });
+  // 뺀 학급의 평균이 남아 있는 이름으로: 저장하지 않고 두 평균을 줌 → 보인 것을 보내면 저장하되 덮어쓰지 않음
+  await save([{ id: a.id, name: "가상정" }]);
+  const rows = [{ id: a.id, name: "가상무" }], q = await save(rows);
+  eq(q.avg_ask.map((c: J) => [c.from, c.to, c.now.total, c.kept.total, c.now.listening]), [["가상정", "가상무", 8, 3, 8]]);
+  eq((await cls())!.rows.map((r: J) => r.name), ["가상정"], "묻는 동안은 저장하지 않음");
+  // 묻는 사이 평균이 바뀌면 다시 묻는다
+  await put([["가상무", 4]]); const q2 = await save(rows, { avg_seen: q.avg_sig }); eq(q2.avg_ask[0].kept.total, 4);
+  await save(rows, { avg_seen: q2.avg_sig }); eq([(await cls())!.rows.map((r: J) => r.name), await avg()], [["가상무"], { 가상갑: 8, 가상을: 8, 가상정: 8, 가상무: 4 }]);
+  // 알림을 모르는 옛 화면(avg_seen 없음): 전처럼 저장되고 있던 평균은 덮어쓰지 않음
+  await save([{ id: a.id, name: "가상정" }], {}); eq([(await cls())!.rows.map((r: J) => r.name), await avg()], [["가상정"], { 가상갑: 8, 가상을: 8, 가상정: 8, 가상무: 4 }]);
+  // 새 이름의 평균이 지금과 같으면 묻지 않음
+  eq((await save([{ id: a.id, name: "가상갑" }])).avg_ask, undefined);
+  eq((await rep())[1], "가상갑");
 }});
 
 Deno.test({ name: "닫기", ...opts, fn: async () => { await sql.end(); } });

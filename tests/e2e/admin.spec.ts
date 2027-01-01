@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { API, SIGN, WEB } from "./urls";
 import { BY_MENU } from "../../web/src/shell/guide/content";
 
@@ -220,10 +221,10 @@ test("센터·학교·선생님 SV5: 선생님 이메일 겹침·이름 겹침�
   await call(request, "staffSave", { name: "가상강사갑", email: "adm-link@test.kr", subjects: ["수학"] });
   await as(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/admin/org");
-  await card(page, "선생님").getByRole("button", { name: "+ 추가" }).click();
+  await card(page, "선생님").getByRole("button", { name: "+ 선생님 추가" }).click();
   const d = page.getByRole("dialog", { name: "선생님 추가" });
   await d.getByLabel("이름 (40자까지)").fill("가상강사을");
-  await d.getByLabel("연결할 계정 이메일(선택)").fill("adm-link@test.kr");
+  await d.getByLabel("이메일(구글 계정 · 선택)").fill("adm-link@test.kr");
   await expect(d.getByTestId("no-cell-note")).toContainText("이 학기 시간표에 맡은 칸이 하나도 없으면 맡은 반 제한 없이 모든 반을 고칠 수 있습니다.");
   await d.getByRole("button", { name: "저장" }).click();
   const err = d.getByTestId("form-error");
@@ -298,7 +299,7 @@ test("센터·학교·선생님: 내신 성적이 있어 거절된 409 는 [다�
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("변경 기록: 100건씩 · [이전 기록 더 보기] · 계정 이메일·내용은 .note 밖", async ({ page }) => {
+test("바뀐 내역: 100건씩 · [이전 기록 더 보기] · 계정 이메일·내용은 .note 밖", async ({ page }) => {
   // 가상 기록 230줄(시험 DB에만): 1분 간격, 오래된 것부터
   sql(`insert into core.audit_log(at, email, workspace_id, area, action, detail)
     select now() - interval '1 day' - (g || ' minutes')::interval, 'adm-t@test.kr', 'weiz', 'students', '가상 기록', jsonb_build_object('name', '가상' || g)
@@ -338,7 +339,7 @@ test("변경 기록: 100건씩 · [이전 기록 더 보기] · 계정 이메일
   await shot2(page, "c08_변경기록_더보기끝");
 });
 
-test("변경 기록: 한국어 검색은 서버 한 번(terms) · 작업공간·기간 조건이 주소에 남는다", async ({ page }) => {
+test("바뀐 내역: 한국어 검색은 서버 한 번(terms) · 작업공간·기간 조건이 주소에 남는다", async ({ page }) => {
   sql(`insert into core.audit_log(at, email, workspace_id, area, action, detail) values
     ('2026-03-02 10:00+09','owner@test.kr','weiz','analysis','문항 분석 저장','{"key": "가상고Q 1학기 중간", "n": 25}'),
     ('2026-03-05 10:00+09','owner@test.kr','yonsei','naesin','가상 기간','{"memo": "가상B공간"}'),
@@ -361,8 +362,15 @@ test("변경 기록: 한국어 검색은 서버 한 번(terms) · 작업공간·
   await i.fill(""); await i.press("Enter");
   await page.getByLabel("종류", { exact: true }).selectOption("가상 기간");
   await expect(t.locator("tbody tr")).toHaveCount(3);
+  // 작업공간은 '무엇을'과 다른 칸 · 하나를 고르면 그 칸이 없어짐
+  const wsHead = t.locator("thead th", { hasText: "작업공간" });
+  await expect(wsHead).toHaveCount(1);
+  await expect(t.locator("tbody tr .log-ws")).toHaveCount(3);
+  await expect(t.locator("tbody td", { has: page.locator("b", { hasText: "가상 기간" }) }).first()).toHaveText("가상 기간");
+  for (const w of [1707, 1280] as const) await prPhoto(page, 922, `change-log-${w}`, w);
   await page.getByLabel("작업공간", { exact: true }).selectOption("weiz");
   await expect(t.locator("tbody tr")).toHaveCount(2);
+  await expect(wsHead).toHaveCount(0);
   await expect(t).not.toContainText("가상B공간");
   await page.getByLabel("시작 날짜").fill("2026-03-01");
   await page.getByLabel("시작 날짜").dispatchEvent("change");

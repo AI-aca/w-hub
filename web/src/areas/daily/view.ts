@@ -7,22 +7,23 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import "./daily.css";
 import { href, markQ, qChanged, withQ } from "../../shared/core/route";
-import { ask, mdw, ymd } from "../../shared/ui/ui";
+import { ask, every, mdw, ymd } from "../../shared/ui/ui";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, condBar, head, screenNav, withHead } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
-import { dayCountCard, deletedCard, parsePaste, pasteDialog, openDailyPaper, pendingCard, reopenedMonthsNote, reopenedNote, saveCountImage } from "./cards";
+import { pasteCellsOf } from "../../shared/core/paste_grid";
+import { dayCountCard, deletedCard, parsePaste, pasteDialog, dailyPaperBtns, pendingCard, reopenedMonthsNote, reopenedNote } from "./cards";
 import { monthTitle } from "./export";
 import { openLog } from "./log";
 import { monthMain } from "./month";
-import { chainWhy } from "./period";
+import { chainWhy, halfDay } from "./period";
 import { ensureRange, monday, nextDay, nextOpen, type Scr, shift, STEP_KO } from "./range";
 import { addEntryRow, addExpenseRow, entryGrid, expenseGrid } from "./rows";
 import { closeMonth, onceBusy, openMonth, queueSize, resetSaveView, saveView, unsavedHere } from "./save";
 import { setupMain } from "./settings";
 import { resetSetup } from "./setup";
-import { addDays, D, isDay, loadDay, NAV, todayKst, waitingE, waitingX } from "./state";
+import { addDays, D, isDay, loadDay, NAV, nowDay, todayKst, waitingE, waitingX } from "./state";
 import { weekMain } from "./week";
 
 export const DAILY_SCREENS = [
@@ -93,7 +94,7 @@ async function goDay(app: App, day: string, scr: Scr, el?: HTMLInputElement): Pr
 const NOT_YET: Record<Scr, string> = { day: "오늘보다 뒤 날에는 넣을 수 없습니다", week: "다음 주는 아직 오지 않았습니다", month: "다음 달은 아직 오지 않았습니다" };
 /** 조건 줄: [전날] 날짜(요일) [다음 날] [오늘] — 주별·월별은 [지난주]·[지난달] 꼴, 옆에 보는 기간. 단추는 글자(기호만 단추 금지 — 항목 117 짜임 글 22) */
 function cond(app: App, scr: Scr): TemplateResult {
-  const day = D.day, today = D.data?.today ?? todayKst();
+  const day = D.day, today = nowDay();
   const [pl, nl] = STEP_KO[scr];
   const open = nextOpen(scr, day, today);
   const mon = monday(day);
@@ -103,7 +104,8 @@ function cond(app: App, scr: Scr): TemplateResult {
   const held = scr === "day" ? queueSize() : 0;
   return condBar(app, { summary: "", lead: html`${cf(html`<span class="daily-date">
     <button class="btn sm" @click=${() => void goDay(app, shift(scr, day, -1), scr)}>${pl}</button>
-    <input class="sel" type="date" aria-label="날짜" .value=${day} max=${today} @change=${(e: Event) => { const el = e.target as HTMLInputElement; void goDay(app, el.value, scr, el); }}>
+    <input class="sel" type="date" aria-label="날짜" .value=${day} max=${today} @blur=${(e: Event) => { const el = e.target as HTMLInputElement; if (halfDay(el.value)) el.value = D.day; }}
+      @change=${(e: Event) => { const el = e.target as HTMLInputElement; if (!halfDay(el.value)) void goDay(app, el.value, scr, el); }}>
     <span class="daily-wd" aria-hidden="true">(${ymd(day).slice(-2, -1)})</span>
     <button class="btn sm" title=${open ? nothing : NOT_YET[scr]} ?disabled=${!open} @click=${() => void goDay(app, nextDay(scr, day, today), scr)}>${nl}</button>
     <button class="btn sm" ?disabled=${day === today} @click=${() => void goDay(app, today, scr)}>오늘</button>
@@ -119,23 +121,41 @@ function lockWhy(app: App): string {
   return "";
 }
 
+/** 이 날을 보기 시작한 때의 오늘 — 켜 둔 채 자정을 넘기면 어제 장부에 이어 치지 않게 알린다. 1분마다 날이 바뀌었는지만 본다(바뀌면 한 번 다시 그림) */
+const SINCE = { day: "", on: "", seen: "", watch: false };
+function rolled(app: App): TemplateResult | typeof nothing {
+  if (SINCE.day !== D.day) Object.assign(SINCE, { day: D.day, on: nowDay() });
+  const t = SINCE.seen = nowDay();
+  if (!SINCE.watch) {
+    SINCE.watch = true;
+    every(60_000, () => {
+      if (app.route.menu !== "daily") return SINCE.watch = false; // 메뉴를 나가면 멈추고, 다시 들어오면 새로 본다
+      if (nowDay() !== SINCE.seen) app.redraw();
+      return true;
+    });
+  }
+  if (SINCE.on !== D.day || t <= D.day) return nothing;
+  return html`<div class="daily-lock bad" role="alert" data-testid="daily-rolled">날짜가 바뀌었습니다. 오늘은 ${mdw(t)}이고, 지금 보는 날은 ${mdw(D.day)}입니다. 여기에 넣으면 ${mdw(D.day)} 줄로 들어갑니다.
+    <button class="btn sm" @click=${() => void goDay(app, t, "day")}>오늘로 가기</button></div>`;
+}
+
 function dayMain(app: App, c: TemplateResult): TemplateResult {
   const d = D.data && D.data.day === D.day ? D.data : null;
   const ed = !!d?.can.edit;
   const pasteFromGrid = (e: ClipboardEvent) => {
     const t = e.clipboardData?.getData("text/plain") ?? "";
-    if (!ed || !/[\t\n]/.test(t.trim())) return; // 한 칸 붙여넣기는 그 칸에 그대로
+    if (!ed || !pasteCellsOf(t)) return; // 한 칸 붙여넣기는 그 칸에 그대로
     e.preventDefault();
     if (parsePaste(t).length) pasteDialog(app, t);
   };
+  const paper = dailyPaperBtns(app, d ? { title: "일별 보고", info: `${D.day} · 학생수`, id: "daily-count", base: `일별 보고_${D.day}` } : null, "학생수 표를", !ed); // 넣는 분에게는 [+ 그날 줄]이 주 단추
   const hd = head({
     title: "일별 보고", cond: c, save: saveView(app),
     chips: d?.closed ? html`<span class="chip warn" data-testid="daily-closed">마감된 달</span>` : undefined,
-    primary: ed ? html`<button class="btn pri" @click=${() => addEntryRow(app)}>+ 그날 줄</button>` : undefined,
+    primary: ed ? html`<button class="btn pri" @click=${() => addEntryRow(app)}>+ 그날 줄</button>` : paper,
     actions: html`${d?.closed && d.can.admin ? html`<button class="btn" ?disabled=${onceBusy()} @click=${() => void openMonth(app)}>마감 풀기</button>` : nothing}
       ${ed ? html`<button class="btn" @click=${() => pasteDialog(app)}>엑셀에서 붙여넣기</button>` : nothing}
-      <button class="btn" ?disabled=${!d} @click=${() => void saveCountImage()}>이미지로 저장</button>
-      <button class="btn" ?disabled=${!d} title="학생수 표를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => openDailyPaper(app, { title: "일별 보고", info: `${D.day} · 학생수`, id: "daily-count", base: `일별 보고_${D.day}` })}>보기·인쇄</button>
+      ${ed ? paper : nothing}
       <button class="btn" @click=${() => openLog({ day: D.day })}>바뀐 내역</button>`,
   });
   if (D.err && !d) return withHead(hd, html`<div class="content"><div class="card"><div class="empty" role="alert">${D.err}
@@ -151,6 +171,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     <div class="card"><div class="ch"><h3>비용 지출</h3>${ed ? html`<button class="btn sm" @click=${() => addExpenseRow(app)}>+ 지출 줄</button>` : nothing}</div>
       <div class="cb flush">${expenseGrid(app, ed)}</div></div>`;
   return withHead(hd, html`<div class="content daily" @paste=${pasteFromGrid}>
+    ${rolled(app)}
     ${why ? html`<div class="daily-lock" role="note" data-testid="daily-lock">${why}</div>` : nothing}
     ${chain ? html`<div class="daily-lock" role="note" data-testid="daily-chain-lock">${chain} 신규·재등록·퇴원·휴원으로 바꾸기·유형·삭제·되살리기는 꺼 두었습니다. 진단·가등록 줄, 비용, 학생·학교·학년·학급·금액·기록 칸은 고칠 수 있습니다.</div>` : nothing}
     ${d.reopened ? reopenedNote(d.can.admin, () => void closeMonth(app, () => void loadDay(app))) : nothing}

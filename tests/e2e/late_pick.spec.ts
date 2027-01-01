@@ -7,12 +7,13 @@ import { okIfAsked } from "./ask_ok";
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { API, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 150_000 });
 test.use({ viewport: { width: 1707, height: 897 } });
 const OWNER = "owner@test.kr", S: J = {}, shot = shooter("late_pick");
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (a: string, b: J = {}, ws = "weiz"): Promise<J> => apiCall(S.rq, a, b, S.T, ws);
 
@@ -136,7 +137,7 @@ test("기출 문항 입력: 여러 칸을 붙여넣고 곧바로 옮겨도 옮�
     for (const i of [1, 2]) await call("anaRowAdd", { id, values: { no: String(i), content: `가상 ${n} 문항 ${i}` }, client_key: `late-${p}-${i}` });
   }
   await openAs(page, OWNER, paperUrl(2, "1-중간"), 60_000);
-  const c = (i: number) => page.getByLabel(`${i}번째 줄 문항 내용`);
+  const c = (i: number) => page.getByLabel(`${i}번째 줄 세부 내용`);
   await expect(c(1)).toHaveValue("가상 중간고사 문항 1");
   const h = await hold(page, "anaCells");
   await pasteAt(page, c(1), "붙인 글 1\n붙인 글 2"); await held(h);
@@ -253,22 +254,22 @@ async function aiRuns(page: Page, fail: boolean): Promise<{ conf: number[]; draf
   });
   await openAs(page, OWNER, paperUrl(1, "2-중간"), 60_000);
   const card = page.locator(".ai-card").first();
-  await expect(card.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 초안 901");
+  await expect(card.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 초안 901");
   return { conf, drafts, free: () => free(), card };
 }
 
 test("AI 검수: 두 칸을 잇달아 고치고 첫 저장이 끝나기 전에 다른 시험으로 옮겨도 둘째 칸까지 저장", async ({ page }) => {
   const g = await aiRuns(page, false);
-  await write(g.card.getByLabel("1번째 줄 문항 내용"), "고친 첫째"); await expect.poll(() => g.drafts.length).toBe(1);
-  await write(g.card.getByLabel("2번째 줄 문항 내용"), "고친 둘째");
-  await exam(page, "2학기 기말"); await expect(g.card.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 초안 902");
+  await write(g.card.getByLabel("1번째 줄 세부 내용"), "고친 첫째"); await expect.poll(() => g.drafts.length).toBe(1);
+  await write(g.card.getByLabel("2번째 줄 세부 내용"), "고친 둘째");
+  await exam(page, "2학기 기말"); await expect(g.card.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 초안 902");
   g.free(); await after(page); await after(page);
   await shot(page, "10_AI검수_옮긴뒤");
   expect(g.drafts.at(-1), "둘째로 고친 글도 앞 시험 초안으로").toBe("901:고친 첫째/고친 둘째");
 });
 
 test("AI 검수: 못 보낸 초안이 있는 채 다른 시험을 누르면 물음 → 머무르면 그대로 · 버리고 옮기면 옮겨짐", async ({ page }) => {
-  const g = await aiRuns(page, true), c = g.card.getByLabel("1번째 줄 문항 내용"), ask = page.getByRole("dialog", { name: "화면을 옮길까요?" });
+  const g = await aiRuns(page, true), c = g.card.getByLabel("1번째 줄 세부 내용"), ask = page.getByRole("dialog", { name: "화면을 옮길까요?" });
   await write(c, "고친 첫째"); await expect(g.card.getByText("저장 안 됨")).toBeVisible();
   await exam(page, "2학기 기말"); await expect(ask).toContainText("AI 분석 검수 초안");
   await ask.getByRole("button", { name: "머무르기" }).click(); await expect(c).toHaveValue("고친 첫째"); await expect(g.card.getByText("저장 안 됨")).toBeVisible();
@@ -278,9 +279,9 @@ test("AI 검수: 못 보낸 초안이 있는 채 다른 시험을 누르면 물�
 
 test("AI 검수: 못 보낸 초안을 다시 보내며 확정하는 사이 다른 시험으로 옮겨도 그 시험을 확정하지 않음", async ({ page }) => {
   const g = await aiRuns(page, true);
-  await write(g.card.getByLabel("1번째 줄 문항 내용"), "고친 첫째"); await expect(g.card.getByText("저장 안 됨")).toBeVisible();
+  await write(g.card.getByLabel("1번째 줄 세부 내용"), "고친 첫째"); await expect(g.card.getByText("저장 안 됨")).toBeVisible();
   await g.card.getByRole("button", { name: "확정 저장" }).click(); await expect.poll(() => g.drafts.length).toBe(2);
-  await exam(page, "2학기 기말"); await expect(g.card.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 초안 902");
+  await exam(page, "2학기 기말"); await expect(g.card.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 초안 902");
   g.free(); await after(page); await after(page);
   await shot(page, "11_AI검수확정_옮긴뒤");
   expect(g.conf, "옮긴 시험을 확정하지 않음").not.toContain(902);

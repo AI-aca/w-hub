@@ -3,12 +3,15 @@
 //   등록 줄 = 서버 studentGet 의 adm_regs(lib/student_tracks.ts admRegsOf). 끝냄·다시 관리는 구분 카드와 같은 서버 동작(studentTrackSave).
 //   [입시 등록] 창은 학생 등록 창과 같은 서버 길(studentBulkSave 의 '이미 있는 학생' 줄 existing_id)로 입시 칸(지원학교·담당 강사·학급·참고용, #207)까지 한 번에 넣는다.
 //   입시 칸은 입시 입력 권한 + 그 센터 입시 권한이 있을 때만 보인다(학생 등록 창과 같은 규칙 — 서버도 같은 검사).
+import { refPick } from "../../shared/ui/ref_student";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { qtip } from "../../shared/ui/qtip";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { FO_CLASSES } from "../../shared/core/adm_fields";
 import { admYearOf, admYearSel } from "../../shared/ui/admyear";
+import { refused } from "../../shared/ui/save_state";
 import { ask, errMsg, nw, openDialog, personName, toast, ymd } from "../../shared/ui/ui";
 import { ARCHIVED_NOTE, endAsk, linksNote } from "./tracks";
 import { accessOf, can, type App } from "../../shell/app";
@@ -45,7 +48,7 @@ export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { bu
   const flip = async (g: ForeignReg) => {
     if (o.busy) return;
     const to = g.status === "active" ? "done" : "active";
-    if (to === "done" && !await ask("입시 관리 끝내기", endAsk(g.school_year), "끝내기")) return;
+    if (to === "done" && !await ask("입시 끝내기", endAsk(g.school_year), "끝내기")) return;
     o.setBusy(true);
     try {
       const r = await api<{ links_closed?: number }>("studentTrackSave", { student_id: s.id, school_year: g.school_year, status: to, ver: g.ver });
@@ -71,13 +74,15 @@ export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { bu
     </div></div>`;
 }
 
+const KEYS = sendKeys(); // 새 입시 등록의 화면 열쇠(shared/core/resend.ts)
 /** [입시 등록] 창: 입시 학년도(학생 학년으로 처음 값) + 입시 칸(권한이 있을 때) */
 function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void): void {
   const taken = new Set(regs.map((g) => String(g.school_year)));
   let first = admYearOf(s.entry_year);
   while (taken.has(first)) first = String(Number(first) + 1);
   const f = { year: first, tgt: "", tch: "", cls: "", ref: false, busy: false, err: "" };
-  const info = admInfoOk(app, s);
+  const info = admInfoOk(app, s), keys = lostKeys(KEYS);
+  let admSent = false; // 답만 잃은 앞 보내기에 입시 칸이 있었으면, 비워서 다시 보내도 비운 값을 보냄
   const dirty = () => !!(f.tgt.trim() || f.tch.trim() || f.cls || f.ref);
   // 저장 중 창을 닫아도 저장은 끝까지 간다 — 그 뒤 실패는 닫힌 창 대신 알림으로(#220 검수 1). 성공 알림은 늘 뜸
   let alive = true;
@@ -88,34 +93,35 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
       if (f.busy) return;
       if (taken.has(f.year)) { f.err = `이미 입시 ${f.year}학년도에 등록되어 있습니다. 다른 학년도를 고르세요.`; redraw(); return; }
       f.busy = true; f.err = ""; redraw();
-      const adm = info && dirty() ? { target_school: f.tgt.trim(), teacher_name: f.tch.trim(), class_group: f.cls, is_reference: f.ref } : undefined;
+      const adm = info && (dirty() || admSent) ? { target_school: f.tgt.trim(), teacher_name: f.tch.trim(), class_group: f.cls, is_reference: f.ref } : undefined, pay = [s.id, f.year, adm];
       try {
         const r = await api<{ results: { result: string; sci?: boolean; message?: string }[] }>("studentBulkSave",
-          { rows: [{ key: "0", existing_id: s.id, name: s.name, ...(adm ? { adm } : {}) }], sci: true, school_year: Number(f.year), adm_work: "manage" });
+          { rows: [{ key: "0", existing_id: s.id, name: s.name, ...(adm ? { adm } : {}), ...keys.of(pay) }], sci: true, school_year: Number(f.year), adm_work: "manage" });
         const one = r.results[0];
         // 줄 실패(다른 사람이 먼저 등록한 뒤 입시 칸을 보냄 · 보관한 학생 등)도 다시 읽어 카드가 서버 값으로(#220 검수 2)
         if (one?.result === "failed") { failed(one.message ?? "등록하지 못했습니다.", redraw); return; }
         if (one?.result === "existing" && !one.sci) { failed(`이미 입시 ${f.year}학년도에 등록되어 있습니다.`, redraw); return; }
+        keys.done(pay);
         toast(`입시 ${f.year}학년도 ${KO}에 등록했습니다.`, "ok");
         f.busy = false;
         close();
         reload();
-      } catch (err) { failed(errMsg(err), redraw); }
+      } catch (err) { keys.lost(pay, refused(err)); if (adm && !refused(err)) admSent = true; failed(errMsg(err), redraw); }
     };
     const txt = (k: "tgt" | "tch") => (e: Event) => { f[k] = (e.target as HTMLInputElement).value; };
     return html`<form class="db" style="display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--sp-3)" @submit=${go}>
         ${f.err ? html`<div role="alert" style="color:var(--bad);font-size:var(--fs-s)">${f.err}</div>` : nothing}
         <label class="fld"><span>입시 학년도</span>${admYearSel({ value: f.year, label: `${KO} 학년도`, have: [...taken], disabled: f.busy, bad: !!f.err && f.err.startsWith("이미 입시"), onChange: (v) => { f.year = v; f.err = ""; redraw(); } })}</label>
         <p class="note" style="margin:0">처음 값은 학생 학년으로(중3 = 다음 학년도 입시). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p>
-        ${info ? html`<div role="group" aria-label="입시 정보" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3)">
-            <b style="grid-column:1/-1">입시 정보 <small class="note">비워도 됩니다(나중에 지원·합격 표의 [고치기]에서 고침)</small></b>
+        ${info ? html`<div role="group" aria-label="지원학교 · 담당" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3)">
+            <b style="grid-column:1/-1">지원학교 · 담당 <small class="note">비워도 됩니다(나중에 지원·합격 표의 [고치기]에서 고침)</small></b>
             <label class="fld"><span>지원학교</span><input aria-label="지원학교" data-max="60" ?readonly=${f.busy} .value=${live(f.tgt)} @input=${txt("tgt")}></label>
             <label class="fld"><span>담당 선생님</span><input aria-label="담당 선생님" data-max="40" ?readonly=${f.busy} .value=${live(f.tch)} @input=${txt("tch")}></label>
             <label class="fld"><span>학급</span><select class="sel" aria-label="학급" ?disabled=${f.busy} @change=${(e: Event) => { f.cls = (e.target as HTMLSelectElement).value; }}>
               <option value="" .selected=${live(!f.cls)}>미정</option>${FO_CLASSES.map((c) => html`<option value=${c} .selected=${live(f.cls === c)}>${c}</option>`)}</select></label>
             <label style="display:flex;gap:6px;align-items:center;grid-column:1/-1"><input type="checkbox" aria-label="참고용 학생" ?disabled=${f.busy} .checked=${live(f.ref)}
-              @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label></div>`
-          : html`<span class="note">입시 정보(지원학교·담당 선생님·학급)는 지원·합격 표의 [고치기]에서 넣습니다(입시 입력 권한).</span>`}
+              @change=${refPick(true, (on) => { f.ref = on; })}>참고용 학생(목록 맨 뒤, 링크·문자 없음)</label></div>`
+          : html`<span class="note">지원학교 · 담당 선생님 · 학급은 지원·합격 표의 [고치기]에서 넣습니다(입시 입력 권한).</span>`}
       </form>
       <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>
         <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;

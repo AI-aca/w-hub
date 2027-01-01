@@ -1,6 +1,6 @@
 // 화면에 숫자로 보이는 셈 값 = 가상 자료로 손셈한 값(총괄 과제 12-24). 기대 값은 모두 손으로 셈해 숫자 그대로 적는다(계산 파일을 부르지 않음).
 //   이미 다른 시험이 보는 값(원본 대조 mock_compare · naesin_compare, 리포트 숫자 넷 report_walk, 카드 = 화면 조회 home_test)은 여기서 다시 하지 않는다.
-//   보는 것: ① 모의고사 종합성적 · 순위별 정리 · 성적표 — 동점 · 안 본 과목 · 0점 · 환산 비율을 바꾼 뒤  ② 내신 통계 · 학교별 추이 · 우수자 명단 — 평균 .x5 · 빈 점수 · 0명 · 거르기
+//   보는 것: ① 모의고사 종합성적 · 순위별 정리 · 성적표 — 동점 · 안 본 과목 · 0점 · 환산 비율을 바꾼 뒤  ② 내신 통계 · 학교별 점수 변화 · 우수자 명단 — 평균 .x5 · 빈 점수 · 0명 · 거르기
 //   ③ 실전특강 평가 · 학생 리포트 — 태도 = 100 − 지적 × 3, 빈 칸 100, 동점 석차, 기록 없음  ④ 홈 진행 판 비율 · 재원 학생 수.
 // 자료는 모두 지어낸 것(가명 학생 · 학교).
 import { execFileSync } from "node:child_process";
@@ -10,6 +10,7 @@ import { SHEET_RULES } from "./sheet_rules";
 import { seedTermMock } from "./term_mock_seed";
 import { seedReport } from "./report_seed";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ mode: "serial" });
@@ -19,7 +20,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 type J = Record<string, any>;
 const S: J = {};
 const CTR = "달빛(지역)"; // 가명 센터
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 
 async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
   const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: "weiz", ...body } })).json();
@@ -165,7 +166,7 @@ test("모의고사: 종합성적 · 순위별 정리 · 성적표 — 동점 · 
   expect(p2, "성적표 나: 옛 환산 68.0 은 없음").not.toContain("68.0");
 });
 
-test("내신: 성적 통계 · 학교별 추이 · 우수자 명단 — 평균 .x5 올림 · 빈 점수 · 특강신청 · 거르기 · 0명", async ({ page }) => {
+test("내신: 성적 통계 · 학교별 점수 변화 · 우수자 명단 — 평균 .x5 올림 · 빈 점수 · 특강신청 · 거르기 · 0명", async ({ page }) => {
   test.setTimeout(120_000);
   await login(page);
   await page.goto("/#/weiz/naesin/stats");
@@ -206,22 +207,23 @@ test("실전특강: 평가 표 · 학생 상세 · 학생 리포트 — 태도 =
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
   const t = page.locator("table.t.ev");
   await expect(t.locator("tbody tr")).toHaveCount(5);
-  // 과목 종합 = 출결 5 + 교재 5 + 태도 10 + 모의 35%(환산 150 ÷ 2 = 75 → 26.25) = 46.25, 과제 · 적극성 · 복습은 빈 항목 0.
-  //   가 · 나: 환산 90 + 60 · 114 + 36 = 150(동점) → 46.3 · 다: 대수 태도 94 → 45.65, 최종 45.65 × 0.6 + 46.25 × 0.4 = 45.89 · 라: 0점 → 20 · 마: 기록 없음
+  // 과목 종합 = 출결 5 + 교재 5 + 태도 10 + 모의 35%(환산 150 ÷ 2 = 75 → 26.25) = 46.25 + 빈 과제 B(60점 × 15% = 9 — 석차에 드는 학생이면) = 55.25, 발표는 빈 항목 0.
+  //   테스트는 아무도 안 봄 → 0점이 아니라 25% 를 빼고 ÷ 75 × 100(원장님 12-31) = 73.667
+  //   가 · 나: 환산 90 + 60 · 114 + 36 = 150(동점) → 73.7 · 다: 대수 태도 94 → 54.65 ÷ 75 × 100 = 72.867, 최종 72.867 × 0.6 + 73.667 × 0.4 = 73.187 · 라: 모의 0점 → 29 ÷ 75 × 100 = 38.667 · 마: 기록 없음
   const heads = (await t.locator("thead th").allInnerTexts()).map((x) => x.replace(/[▲▼]/g, "").trim());
   const at = async (n: string, h: string) => (await cells(t, n))[heads.indexOf(h)];
-  for (const [n, rank, alg, phy, fin] of [["손셈가", "1", "46.3", "46.3", "46.3"], ["손셈나", "1", "46.3", "46.3", "46.3"], ["손셈다", "3", "45.7", "46.3", "45.9"], ["손셈라", "4", "20.0", "20.0", "20.0"]]) {
+  for (const [n, rank, alg, phy, fin] of [["손셈가", "1", "73.7", "73.7", "73.7"], ["손셈나", "1", "73.7", "73.7", "73.7"], ["손셈다", "3", "72.9", "73.7", "73.2"], ["손셈라", "4", "38.7", "38.7", "38.7"]]) {
     expect([await at(n, "석차"), await at(n, "대수"), await at(n, "물리"), await at(n, heads.find((h) => h.startsWith("총점"))!)], n).toEqual([rank, alg, phy, fin]);
   }
   expect(await at("손셈마", heads.find((h) => h.startsWith("총점"))!)).toBe("기록 없음");
-  // 반 평균: 기록 있는 4명 (46.25 + 46.25 + 45.89 + 20) ÷ 4 = 39.5975
-  await expect(page.locator(".kpi").filter({ hasText: "총점 평균" }).locator(".v")).toHaveText("39.6");
+  // 반 평균: 기록 있는 4명 (73.667 + 73.667 + 73.187 + 38.667) ÷ 4 = 64.797
+  await expect(page.locator(".kpi").filter({ hasText: "총점 평균" }).locator(".v")).toHaveText("64.8");
   // 학생 상세 항목별 표: 대수 태도 94.0 · 물리 태도 100.0(빈 칸) · 모의 75.0 · 과목 종합
   await page.getByRole("link", { name: "손셈다 성적 자세히" }).click();
   const d = page.getByRole("dialog", { name: "학생 상세" }), it = d.locator("table").filter({ has: page.getByRole("columnheader", { name: /^태도 점수/ }) });
-  expect((await cells(it, "대수")).slice(1, 8)).toEqual(["100.0", "100.0", "94.0", "0.0", "0.0", "0.0", "75.0"]);
-  expect((await cells(it, "물리")).slice(1, 8)).toEqual(["100.0", "100.0", "100.0", "0.0", "0.0", "0.0", "75.0"]);
-  expect((await cells(it, "대수"))[9]).toBe("45.7");
+  expect((await cells(it, "대수")).slice(1, 8)).toEqual(["100.0", "100.0", "94.0", "0.0", "60.0", "-", "75.0"]);
+  expect((await cells(it, "물리")).slice(1, 8)).toEqual(["100.0", "100.0", "100.0", "0.0", "60.0", "-", "75.0"]);
+  expect((await cells(it, "대수"))[9]).toBe("72.9");
   await page.keyboard.press("Escape");
   await expect(d).toHaveCount(0);
 
@@ -234,7 +236,7 @@ test("실전특강: 평가 표 · 학생 상세 · 학생 리포트 — 태도 =
   await expect(v.locator(".rp-kpi")).toBeVisible();
   const b = await v.locator(".rp-kpi > div > b").allInnerTexts(), c = await v.locator(".rp-kpi > div > small").allInnerTexts();
   // 수학 30 ÷ 40 = 75(반 (75 + 95 + 75 + 0) ÷ 4 = 61.25) · 과학 22.5 ÷ 30 = 75(반 (75 + 45 + 75 + 0) ÷ 4 = 48.75)
-  expect(b.map((x, i) => [x.trim(), c[i].trim().split(" ").at(-1)])).toEqual([["150.0", "112.5"], ["75.0", "61.3"], ["75.0", "48.8"], ["45.9", "39.6"]]);
+  expect(b.map((x, i) => [x.trim(), c[i].trim().split(" ").at(-1)])).toEqual([["150.0", "112.5"], ["75.0", "61.3"], ["75.0", "48.8"], ["73.2", "64.8"]]);
 });
 
 test("홈: 재원 학생 수 · 진행 판 수와 비율 — 다 끝났을 때만 100%, 하나라도 했으면 0% 아님, 전체 0이면 비율 없음", async ({ page, request }) => {

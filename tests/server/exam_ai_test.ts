@@ -1,4 +1,4 @@
-// 항목 150 서버 시험: 시험지로 AI 분석 — 0033(표·멱등·RLS) · anaAiReady·anaAiCheck·anaAiStart·anaAiUploaded·anaAiGet·anaAiRotate·anaAiMeta·anaAiRedo·anaAiCancel·anaAiImage
+// 항목 150 서버 시험: 시험지 사진·PDF 올려 분석 — 0033(표·멱등·RLS) · anaAiReady·anaAiCheck·anaAiStart·anaAiUploaded·anaAiGet·anaAiRotate·anaAiMeta·anaAiRedo·anaAiCancel·anaAiImage
 //   · anaAiDraft·anaAiPageEdit·anaAiConfirm·anaAiPrompts·anaAiPromptSave 를 handler 로 끝까지.
 //   ① 정상 4쪽(① 방향 → ② 읽기 → ③ 분석 → 검수 → 확정 = writePaper, 바뀐 내역 kind ai → 확정한 문항으로 ④ 총평 → 총평 칸) ② 회전 쪽(보정 그림을 읽음) ③ 미스매칭: 학교·시기·과목 각각 → 시험지 정보로 바꾸기,
 //   명부에 없는 학교는 멈춤, 인쇄 안 된 칸은 unknown 으로 진행 ④ 중복(저장된 시험 409 duplicate·dup_ok·진행 중 409 run_open) ⑤ 쪽 하나 실패 → 그 쪽만 다시 읽기
@@ -241,6 +241,11 @@ Deno.test({ name: "① 정상 4쪽: 방향 → 읽기 → 시험 정보 일치 �
   eq(Object.values(g.run.meta_check.fields).map((f) => (f as J).state), ["match", "match", "match", "match", "match", "match"]);
   eq(AI.calls.map((c) => c.kind).sort(), ["ANALYZE", "ORIENT", "ORIENT", "ORIENT", "ORIENT", "READ", "READ", "READ", "READ"], "④ 총평은 확정 뒤");
   ok(AI.calls.find((c) => c.kind === "ANALYZE")!.text.includes("[중2] 확률 (22개정)"), "③ 에 이 학년·개정 단원 목록");
+  const { EXAM_ADDON } = await import("../../supabase/functions/api/lib/exam_ai.ts");
+  // 말투(원장님 12-29): 저장한 지시문 뒤 · [입력] 앞에 '~입니다 · ~합니다' 덧붙임. 가짜 AI 의 세부 내용은 '~문항'으로 끝나서 번호를 알림
+  const tail = (kind: string, add: string) => { const t = AI.calls.find((c) => c.kind === kind)!.text, i = t.indexOf(add); ok(i > t.indexOf(`<<${kind}>>`) && i < t.indexOf("[입력]"), `${kind} 말투 덧붙임의 자리`); };
+  tail("ANALYZE", EXAM_ADDON.tone_analyze);
+  eq(g.checks.tone, g.run.draft.questions.filter((q: J) => q.content).map((q: J) => q.no), "말투가 다른 문항 번호");
   eq(g.run.draft.questions.map((q: J) => [q.no, q.form, q.unit, q.difficulty]), QS.map((q) => [q.number, q.question_format, q.unit, q.difficulty]));
   eq([g.run.draft.comment, g.ai.info[2].uncertain, g.ai.info[2].category], ["", ["difficulty"], "융합"], "검수 초안에 총평 없음");
   // 쪽 그림 보기(10분)·원문 고치기·원문 포함 보기
@@ -257,6 +262,7 @@ Deno.test({ name: "① 정상 4쪽: 방향 → 읽기 → 시험 정보 일치 �
   // ④ 총평: 확정한 문항(저장된 표)으로 앱이 센 통계 → 총평 칸(초안 총평은 쓰지 않음) · 바뀐 내역에 '총평(AI)' 한 줄
   eq(AI.calls.filter((c) => c.kind === "SUMMARY").length, 1);
   ok(AI.calls.find((c) => c.kind === "SUMMARY")!.text.includes('"total":3'), "④ 에 앱이 센 통계");
+  tail("SUMMARY", EXAM_ADDON.tone_summary);
   const pg = ok200(await W("vw", "anaGet", k));
   // 총평 작성자 = 확정한 계정의 이름(총괄 결정 12-22 — 초안에 적은 작성자는 쓰지 않음. 시험 계정 이름은 메일)
   eq([pg.paper.author, pg.paper.comment, pg.questions.map((q: J) => q.no)], ["xed@test.kr", "가상 총평: 고르게 출제되었습니다.", ["1", "2", "서답형 1"]]);
@@ -391,7 +397,9 @@ Deno.test({ name: "⑥ 확정 충돌: 시작 뒤 다른 저장 → conflict, for
   AI.unit = "목록밖 단원";
   const b = await toReview(key("다온중", { semester: 2, period: "기말" }), four(META({ school: { text: "다온중" }, semester: { value: 2 }, period: { value: "기말" } })), "owner");
   AI.unit = "";
-  code(await W("owner", "anaAiConfirm", { run_id: b.id, draft_ver: b.g.run.draft_ver }), 400, "bad_value");
+  const no = await W("owner", "anaAiConfirm", { run_id: b.id, draft_ver: b.g.run.draft_ver });
+  code(no, 400, "bad_value");
+  ok(/번째 줄 (형태|단원|난이도) '/.test(no.json.error) && !/[a-z]{3,}/.test(no.json.error.replace(/'[^']*'/g, "")), `칸 이름은 우리말로: ${no.json.error}`);
   ok200(await W("owner", "anaAiCancel", { run_id: b.id }));
 }});
 
@@ -854,6 +862,7 @@ Deno.test({ name: "⑮ 원문이 근거(총괄 ㉮~㉲): 앱 문항 id(이어진
     // 설정 화면: ② 지시문에 앱 덧붙임 글이 보임
     const pr = ok200(await W("ad", "anaAiPrompts"));
     ok(pr.prompts.find((p: J) => p.key === "read").addon.includes("detected_meta") && pr.prompts.find((p: J) => p.key === "orient").addon === "");
+    ok(["analyze_basic", "analyze_english", "summary"].every((k) => pr.prompts.find((p: J) => p.key === k).addon.includes("'~입니다' · '~합니다'")), "분석 · 총평 지시문에 말투 덧붙임이 보임");
     // 학교 작업공간 바꾸기: AI 분석만 있는 학교도 막음(검수 Rv265 L-4, 0037)
     const [sc] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C.A}, '가상L4중', '중', 9) returning id::int as id`;
     await sql`insert into exam_analysis.ai_runs (workspace_id, school_id, school_year, subject, grade, semester, period, picked, client_key, created_by)

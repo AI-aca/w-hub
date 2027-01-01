@@ -47,9 +47,9 @@ test("H6: 권한 칸은 작업공간별 요약 칩, 누르면 그 작업공간 �
   const mix = page.getByRole("row", { name: /walk-mix@test\.kr/ });
   const sum = mix.locator("button.perm-sum");
   await expect(sum).toHaveCount(1);
-  await expect(sum).toContainText("관리 2 · 입력 1 · 열람 1");
+  await expect(sum).toContainText("관리 2곳 · 입력 1곳 · 열람 1곳");
   await expect(sum).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("row", { name: /walk-all@test\.kr/ }).locator("button.perm-sum")).toContainText("모든 영역 관리");
+  await expect(page.getByRole("row", { name: /walk-all@test\.kr/ }).locator("button.perm-sum")).toContainText("모든 메뉴 관리");
   await sum.click();
   await expect(page.locator("dialog[open]")).toHaveCount(0); // 줄 누르기(계정 편집 창)로 번지지 않음
   await expect(sum).toHaveAttribute("aria-expanded", "true");
@@ -75,11 +75,11 @@ test("H5: 390 에서 계정·권한은 이름 → 권한, 변경 기록은 누�
   await shot(page, "계정권한_390");
   await page.goto("/#/weiz/admin/logs");
   await expect(page.locator(".main table.t tbody tr").first()).toBeVisible();
-  expect(await ths(page)).toEqual(["누가", "무엇을 · 내용", "시각"]); // 390: 내용은 무엇을 칸 아래 줄(걷기 M1 — 따로 두면 화면 밖으로 밀림)
+  expect(await ths(page)).toEqual(["누가", "무엇을 · 내용", "시각", "작업공간"]); // 390: 내용은 무엇을 칸 아래 줄(걷기 M1 — 따로 두면 화면 밖으로 밀림)
   await expect(page.locator(".main table.t tbody tr", { hasText: "사용자 등록" }).first().locator(".log-detail-in")).toContainText("walk-");
   await shot(page, "변경기록_390");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect.poll(() => ths(page)).toEqual(["시각", "누가", "무엇을", "내용"]);
+  await expect.poll(() => ths(page)).toEqual(["시각", "누가", "무엇을", "작업공간", "내용"]);
 });
 
 test("H4: 원장 아닌 계정(관리 단계가 있어도)은 위 띠에 [관리]가 없고, 주소로 들어오면 권한 단계 '관리'와 다르다고 안내", async ({ page }) => {
@@ -97,7 +97,9 @@ test("H4: 원장 아닌 계정(관리 단계가 있어도)은 위 띠에 [관리
 
 test("H3: 홈 할 일은 할 수 있는 것만, 보기만(view)은 아래 '다른 분이 할 일(보기만)' — 숫자·갈 곳 그대로 · 할 일이 없으면 한 줄", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  const first = page.waitForResponse((r) => r.request().method() === "POST" && (r.request().postDataJSON() as J | null)?.action === "homeData"); // 로그인하면 먼저 뜨는 홈의 답까지 받고 떠난다 — 그 답이 오기 전에 돌아오면 같은 물음은 하나로 합쳐져(shared/core/api.ts) 아래 가짜 자료 대신 진짜 답이 보인다(바쁜 PC)
   await as(page, "owner@test.kr", "원장", "/#/weiz/students");
+  await first;
   await expect(page.locator('header.top a[aria-current="page"]')).toHaveText("학생"); // 학생 화면이 된 것을 본 뒤 홈으로 — 바로 돌아가면 느린 PC 에서 홈 자료를 새로 받지 않는다(아래와 같은 까닭)
   const it = (t: string) => ({ text: t, sub: "가상", go: { menu: "class", screen: "status", params: { term_id: 1 } } });
   const todo = (key: string, title: string, view?: true) => ({ key, title, total: 2, items: [it("가상줄1")], more: { menu: "class", screen: "status", params: { term_id: 1 } }, ...(view ? { view } : {}) });

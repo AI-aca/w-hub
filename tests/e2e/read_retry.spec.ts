@@ -9,6 +9,7 @@ import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_se
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
 import { shooter } from "./daily_kit";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const shot = shooter("read_retry");
@@ -33,7 +34,7 @@ test.beforeAll(async ({ request }) => {
   await call(request, owner, "admRecordHide", { record_file_id: two.id, hidden: true }, N.wsA);
   N.sid = sid; N.did = (st.diagnoses as J[])[0].id; N.owner = owner;
   // 모의고사 응시자가 아닌 가상 학생 하나(시험 자료의 학생은 모두 응시자라 기본 목록이 비어 있다 — 이름으로 찾아 넣기 실패를 본다)
-  await call(request, owner, "studentSave", { name: "가상새학생", center_id: N.cA, school_name: "가상중학교", entry_year: new Date().getFullYear() - 1 }, N.wsA);
+  await call(request, owner, "studentSave", { name: "가상새학생", center_id: N.cA, school_name: "가상중학교", entry_year: calYear - 1 }, N.wsA);
 });
 
 /** failOnce = 다음 한 번만 500 · cutOnce = 다음 한 번만 연결을 끊음(응답 없음). login = false 면 로그인하지 않음(학생 링크 화면) */
@@ -196,7 +197,7 @@ test("내신 기출 분석 시작: 기억한 센터·과목이 있으면 naesinP
 
 // ── 입시 읽기 실패 9곳 + 훑어 찾은 1곳(항목 117) ─────────────────────────────────
 // 학생 링크 화면: 연결이 끊긴 실패에만 [다시 시도](링크·토큰·서버 응답은 그대로). 링크가 맞지 않음(404 link_closed)은 다시 해도 같아 그 말만.
-const CUR = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const CUR = calYear;
 /** ws 의 입시 등록 줄(가상 학생)마다 링크를 만들어 첫 화면을 보고, pick 이 맞는 첫 링크 */
 async function stuLink(rq: APIRequestContext, ws: string, pick: (h: J) => boolean): Promise<{ link: string; h: J }> {
   for (let y = CUR; y <= CUR + 3; y++) {
@@ -234,7 +235,7 @@ test("학생 링크 화면 5곳: 연결을 한 번 끊음 → 그 자리에 [다
   // ② 자소서 보기(stuEssayGet)
   h.cutOnce.add("stuEssayGet");
   await page.getByLabel("내 자소서").getByRole("button", { name: "보기", exact: true }).click();
-  await stuRetry(page, "stuEssayGet", () => expect(page.getByRole("button", { name: "인쇄·PDF", exact: true })).toBeVisible());
+  await stuRetry(page, "stuEssayGet", () => expect(page.getByRole("button", { name: "인쇄", exact: true })).toBeVisible());
   await page.getByRole("button", { name: "← 닫기" }).click();
   // ③ 예상질문 연습(stuIqGet)
   await nav.getByRole("button", { name: "예상질문 연습", exact: true }).click();
@@ -299,13 +300,13 @@ test("입시 선생님 화면 5곳: 읽기 실패 → 그 자리에 [다시 시�
   await expect(page.getByLabel("공통과제 답")).toBeVisible();
   // ④ 합격 사례 › 저장된 사례: 받아 둔 목록을 보던 중 거르기를 바꿔 실패(admExList)
   await page.goto(`/#/${N.wsA}/record/exemplars`);
-  const saved = page.getByLabel("저장된 합격 사례");
-  await expect(saved.getByRole("status")).toContainText("저장된 사례");
+  const saved = page.getByLabel("저장된 문장");
+  await expect(saved.getByRole("status")).toContainText("저장된 문장");
   h.failOnce.add("admExList");
   await saved.getByLabel("합격 구분 거르기").selectOption("none");
   await expect(saved.locator(".net-here")).toContainText("새로 불러오지 못했습니다");
   await teacherRetry(page, "admExList", "main");
-  await expect(saved.getByRole("status")).toContainText("저장된 사례");
+  await expect(saved.getByRole("status")).toContainText("저장된 문장");
   // ⑤ 생기부 설정 › 지시문: 한 지시문 창을 보고 닫은 뒤 다른 지시문 창을 열 때 받기 실패(admPromptGet) — 실패 자리는 창 안(항목 170: 표 + [고치기] 창)
   await page.goto(`/#/${N.wsA}/record/settings`);
   const edits = page.getByRole("table", { name: "AI 지시문 목록" }).getByRole("button");

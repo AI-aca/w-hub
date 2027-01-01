@@ -1,4 +1,4 @@
-// 분석 › 시험지로 AI 분석(항목 150) — 작업공간 설정(0037)과 한글 변환 전용 내려받기 자료.
+// 분석 › 시험지 사진·PDF 올려 분석(항목 150) — 작업공간 설정(0037)과 한글 변환 전용 내려받기 자료.
 //   anaAiSubjectsSave(관리, 센터 제한 없는 관리만): AI 분석 대상 과목(총괄 결정 11 — 보기는 anaAiReady 의 subjects).
 //   anaUnitNotes(열람)·anaUnitNoteSave(관리, 센터 제한 없는 관리만): 단원 설명(원장님 프롬프트 63줄 — 선택 목록과 같은 권한 규칙).
 //   anaAiHwpx(열람): 한글 변환 전용 분석(mode hwpx)의 원문 본문·그림 위치 + 쪽 그림 10분 주소(lib/exam_ai_hx.ts — 확정한 시험 없이).
@@ -13,7 +13,7 @@ import { directPage, viewUrl } from "../../lib/exam_ai_store.ts";
 import { josa } from "../../lib/josa.ts";
 
 const levelIn = (v: unknown): "중" | "고" => (v === "중" || v === "고" ? v : fail("학교급은 중 또는 고 입니다."));
-const wideOnly = (centerIds: unknown, what: string) => { if (centerIds) fail(`${josa(what, "은")} 모든 센터가 같이 쓰므로 원장님이나 모든 센터를 맡은 관리 권한만 바꿀 수 있습니다.`, 403, "forbidden"); };
+const wideOnly = (centerIds: unknown, what: string) => { if (centerIds) fail(`${josa(what, "은")} 전체 센터가 같이 쓰므로 원장님이나 전체 센터를 맡은 관리 권한만 바꿀 수 있습니다.`, 403, "forbidden"); };
 
 export default [
   defineAction({

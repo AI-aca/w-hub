@@ -1,8 +1,8 @@
 // 수업: 진도(주차 × 과목 × 반)와 업무 일정
 import { log } from "../../lib/audit.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts";
+import { refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts"; import { seenOrMine, sentGone, verOrMine } from "../../lib/class_mine.ts";
 import { fail, numIn, numMsg, str, strIn } from "../../lib/util.ts";
 /** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
 const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? null : numIn(v, what));
@@ -11,8 +11,23 @@ import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { type Change, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 import { fillWeekIdTerm, renameWeek, termData } from "./timetable.ts";
-import { sessionLabel, sessionRow } from "../../lib/class_tt.ts";
+import { followWeek, sessionLabel, sessionRow } from "../../lib/class_tt.ts";
 import { weekNoFor } from "../../lib/week_no.ts";
+
+/** 주차 추가의 답만 잃은 뒤 다시: 같은 열쇠면 앞서 만든 주차가 그대로 있는가(again). 이름을 고쳐 다시 보냈으면(fix) 앞서 만든 주차를 지우고 새로 만들게 한다 —
+ *  이름의 숫자가 차례를 정하므로 이름만 바꾸면 엉뚱한 자리에 남는다. 그사이 누가 이름을 바꿨거나 진도를 적었으면 지우지 않고 409 */
+async function sentWeek(tx: Tx, ws: string, me: Me, t: { id: number; course_id: number }, rs: Awaited<ReturnType<typeof resendOf>>): Promise<boolean> {
+  if (rs.had === "0") return !rs.fix; // 같은 이름이 이미 있어 만든 것 없이 끝났던 저장
+  const [w] = rs.had ? await tx`select id::int as id, category, no, label from class.weeks where id = ${Number(rs.had)} and term_id = ${t.id} for update` : [];
+  if (!w && rs.had) sentGone(rs, (await tx`select 1 from class.weeks where id = ${Number(rs.had)}`).length); // 다른 학기의 것이면 전처럼 새로 만든다
+  if (!w || !rs.fix) return !!w;
+  const [last] = await tx`select kind, email from class.change_log where term_id = ${t.id} and target = 'week' and ref_id = ${w.id} order by id desc limit 1`;
+  const used = (await tx`select 1 from class.curriculum where week_id = ${w.id} and content <> '' limit 1`).length > 0;
+  if (used || last?.kind !== "add" || last.email !== me.email) fail("앞서 보낸 주차가 이미 들어갔고, 그 뒤에 다른 곳에서 바뀌었습니다. 창을 닫고 목록에서 확인한 뒤 고쳐 주세요.", 409, "conflict");
+  await tx`delete from class.weeks where id = ${w.id}`;
+  await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "delete", ref_id: w.id, before: { category: w.category, no: w.no, label: w.label }, after: null, label: String(w.label) }]);
+  return false;
+}
 
 /** currSave 의 본체(되돌리기 areas/class/log.ts 도 같은 길 — kind "undo"). access = 수업 영역 권한 */
 export async function currWrite(tx: Tx, ws: string, me: Me, access: AreaAccess | null, body: Record<string, unknown>, kind: "edit" | "undo" = "edit") {
@@ -90,6 +105,8 @@ export default [
       let renamed = 0; // 주차 이름을 따라 같이 바뀐 회차 수
       try {
         if (wid != null) {
+          // 이름 바꾸기: 화면이 보던 이름(from)이 지금 이름과 다르면 덮지 않는다. 열쇠에는 '='를 붙여 남긴다(빈 이름도 남게)
+          const rs = await resendOf(tx, ws, "weekName", body.client_key, me.email, body.was_keys);
           // 학기 주차(수학 줄)의 이름을 고치면 그 이름의 회차도 같이 바꾼다 — 회차는 이름으로 주차에 붙어, 주차만 바꾸면 그 주 점수가 주간 기록에서 안 보였다.
           //   잠그는 차례는 회차 저장(sessionSave)과 같게: 회차(번호 차례) → 주차 열쇠 → 주차 줄
           const [p] = await tx`select label, category from class.weeks where id = ${wid} and term_id = ${t.id}`;
@@ -99,6 +116,9 @@ export default [
           await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}|${p.category}`}))`;
           const [o] = await tx`select label from class.weeks where id = ${wid} and term_id = ${t.id} for update`;
           if (o && o.label !== old) fail("다른 분이 먼저 고쳤습니다. 다시 불러온 뒤 해 주세요.", 409, "conflict");
+          const same = seenOrMine(rs, `=${old}`, `=${label}`, typeof body.from === "string" ? `=${body.from.trim()}` : null, `그사이 주차 이름이 바뀌어 저장하지 않았습니다(지금 이름: ${old || "비어 있음"}). 그래도 바꾸려면 [저장]을 한 번 더 누르세요.`);
+          await rs.keep(`=${label}`);
+          if (same) return { ...(await termData(tx, t.id)), renamed, again: true };
           // 회차가 붙어 있는 것은 같은 이름 가운데 첫 줄(fillWeekId) — 같은 이름의 뒤 줄을 고칠 때는 회차를 옮기지 않는다
           const mine = ss.length > 0 && !(await tx`select 1 from class.weeks where term_id = ${t.id} and category = '수학' and label = ${old} and id < ${wid} limit 1`).length;
           if (mine) {
@@ -110,6 +130,7 @@ export default [
           if (mine) {
             const ids = ss.map((s) => s.id as number);
             await tx`update class.sessions set week_label = ${label}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = any(${ids}::bigint[])`;
+            await followWeek(tx, t.id, old.trim(), label.trim(), ids); // 만든 리포트의 시작 주 · 끝 주도 새 이름으로
             const list: Change[] = [];
             for (const s of ids) list.push({ course_id: t.course_id, term_id: t.id, target: "session", kind: "edit", session_id: s, field: "week_label", before: old, after: label, label: sessionLabel(await sessionRow(tx, s)) });
             await logChanges(tx, ws, me.email, list);
@@ -118,8 +139,10 @@ export default [
           }
           if (o && o.label !== label) await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "edit", field: "label", ref_id: r.id, before: o.label, after: label, label: String(o.label) }]);
         } else {
+          const rs = await resendOf(tx, ws, "weekSave", body.client_key, me.email, body.was_keys); // 다시 보내기(항목 128): 이름을 비우면 다음 번호가 붙어, 답만 잃고 다시 누르면 주차가 둘 생기던 것
           // 진도 주차 더하기(plan_grid.ts weekAdd) · 시간표 저장이 같은 이름의 진도 주차를 같이 만드는 것(timetable.ts ensureWeek)과 같은 잠금 — 다음 번호를 두 저장이 같이 잡지 않게
           await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}|${cat}`}))`;
+          if (await sentWeek(tx, ws, me, t, rs)) return { ...(await termData(tx, t.id)), renamed, again: true };
           const [m] = await tx`select coalesce(max(no), 0) + 1 as n from class.weeks where term_id = ${t.id} and category = ${cat}`;
           const given = !(body.no == null || body.no === "" || body.no === 0);
           // 번호를 주지 않고 이름을 주면 이름의 숫자 차례 자리(week_no.ts — 같은 이름이 이미 있으면 자리를 만들지 않음). 이름도 없으면 지금처럼 맨 뒤
@@ -131,7 +154,8 @@ export default [
           if (!(await tx`select 1 from class.weeks where term_id = ${t.id} and category = ${cat} and label = ${nm} limit 1`).length) {
             const [x] = await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, ${cat}, ${no}, ${nm}) returning id::int as id, label`;
             await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "add", field: "", ref_id: x.id, before: null, after: { category: cat, no, label: x.label }, label: String(x.label) }]);
-          }
+            await rs.keep(x.id as number);
+          } else await rs.keep(0);
         }
       } catch (e) {
         if ((e as { code?: string }).code === "23505") fail("같은 주차가 이미 있습니다.");
@@ -169,16 +193,18 @@ export default [
         note: strIn(body.note, 500, "일정 메모는"), important: body.important === true, updated_by: me.email,
       };
       if (eid != null) {
-        const [e] = await tx`select ver from calendar.events where id = ${eid} and term_id = ${t.id} for update`; // 같은 ver 두 창 동시 저장: 잠금 없으면 둘 다 통과해 앞 것이 덮임
+        const [e] = await tx`select ver, updated_by, on_date::text as on_date, title, note, important from calendar.events where id = ${eid} and term_id = ${t.id} for update`; // 같은 ver 두 창 동시 저장: 잠금 없으면 둘 다 통과해 앞 것이 덮임
         if (!e) fail("없는 일정입니다.", 404, "not_found");
-        sameVer(e.ver, body.ver);
-        await tx`update calendar.events set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${eid}`;
+        const ver = verOrMine(e, body, me.email, ["on_date", "title", "note", "important"]);
+        await tx`update calendar.events set ${tx(v)}, ver = ${ver}, updated_at = now() where id = ${eid}`;
       } else {
-        const rs = await resendOf(tx, ws, "eventSave", body.client_key, me.email); // 다시 보내기(항목 128): 같은 열쇠면 일정을 또 만들지 않는다
-        // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
-        if (rs.had && (await tx`select 1 from calendar.events where id = ${Number(rs.had)} and term_id = ${t.id}`).length) return { ...(await termData(tx, t.id)), again: true };
-        const [e] = await tx`insert into calendar.events ${tx({ ...v, workspace_id: ws, course_id: t.course_id, term_id: t.id, created_by: me.email })} returning id::int as id`;
-        await rs.keep(e.id as number);
+        const rs = await resendOf(tx, ws, "eventSave", body.client_key, me.email, body.was_keys); // 다시 보내기(항목 128): 같은 열쇠면 일정을 또 만들지 않는다. 답을 못 받고 값을 고쳐 보냈으면 앞서 들어간 줄을 고친다
+        const [old] = rs.had ? await tx`select ver from calendar.events where id = ${Number(rs.had)} and term_id = ${t.id} for update` : [];
+        if (old && !rs.fix) return { ...(await termData(tx, t.id)), again: true };
+        if (old) sameAsSent(old.ver, rs);
+        else if (rs.had) sentGone(rs, (await tx`select 1 from calendar.events where id = ${Number(rs.had)}`).length);
+        const [e] = old ? await tx`update calendar.events set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${Number(rs.had)} returning id::int as id, ver` : await tx`insert into calendar.events ${tx({ ...v, workspace_id: ws, course_id: t.course_id, term_id: t.id, created_by: me.email })} returning id::int as id, ver`;
+        await rs.keep(e.id as number, e.ver as number);
       }
       await log(tx, me.email, "업무 일정 저장", { term_id: t.id, on_date: v.on_date }, ws, "class");
       return await termData(tx, t.id);

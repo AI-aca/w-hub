@@ -1,6 +1,7 @@
-// 내신 성적 낱말 묶음(총괄 결정 2026-12-29): 성적 입력 · 성적 통계 · 학교별 추이 · 학생별 추이 · 우수자 명단. 자료는 모두 가상
+// 내신 성적 낱말 묶음(총괄 결정 2026-12-29): 성적 입력 · 성적 통계 · 학교별 점수 변화 · 학생별 점수 변화 · 우수자 명단. 자료는 모두 가상
 import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
+import { naesinYear } from "./naesin_year";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { prPhoto } from "./pr_photo";
 
@@ -19,7 +20,7 @@ test.beforeAll(async ({ request }) => {
   resetDb();
   const { owner, me } = await seedBase(request);
   Object.assign(S, await seedNormal(request, owner, me));
-  S.year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+  S.year = naesinYear; // 가상 내신 자료의 학년도(click_audit_seed — 3월에 넘어감)
 });
 const go = async (page: Page, path: string) => {
   await page.goto(`/#/${S.wsA}/${path}`);

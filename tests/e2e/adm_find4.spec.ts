@@ -9,6 +9,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
+import { gradeYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial", timeout: 90_000 });
 test.beforeAll(resetDb);
@@ -17,7 +18,7 @@ const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-resul
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 type J = Record<string, any>; // deno-lint-ignore no-explicit-any
 const S: J = {};
-const AY = (() => { const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date()); const y = Number(p.find((x) => x.type === "year")!.value); return String((Number(p.find((x) => x.type === "month")!.value) >= 3 ? y : y - 1) + 2); })();
+const AY = String(gradeYear + 2);
 const js = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
 const qq = (n: number) => ({ qNum: n, mainCategory: "가상 대분류", subCategory: "가상 중분류", subTitle: `가상 자소서 질문 ${n}`, mainQuestion: `가상 면접 질문 ${n}`, intention: "가상 의도", tailQuestions: [] });
 /** 사진에 찍히는 작업공간 이름은 가상 이름으로(시험 DB 사본 값) */
@@ -57,7 +58,7 @@ async function open(page: Page, path: string) {
 const row = (page: Page, who: string) => page.locator(".content table.t tbody tr").filter({ hasText: who });
 const headTab = (page: Page, name: string) => page.locator(".head [role=tablist]").getByRole("tab", { name, exact: true });
 
-test("준비: 입시 영역 켜기 · 가상 학생 셋(과학고만 둘 — [영재학교] 탭은 빈 탭 · 입시 등록 없는 하나) · 한 명에 자소서 기반 질문", async ({ request }) => {
+test("준비: 입시 영역 켜기 · 가상 학생 셋(과학고만 둘 — [영재학교] 탭은 빈 탭 · 입시 등록 없는 하나) · 한 명에 자소서로 만든 질문", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   S.owner = await token(request, "owner@test.kr", "원장");
   // 시험 DB 의 가명 센터(tests/local/test_centers.sql) — 사진에 진짜 센터 이름이 찍히지 않게
@@ -83,7 +84,7 @@ test("1 면접: 학생이 있는 [과학고] 탭으로 열림 → 줄을 누르�
   if (!BEFORE) await expect(page.getByText("가상 면접 질문 1").first()).toBeVisible();
   await shot(page, "1b_줄누름_학생면접");
   if (!BEFORE) {
-    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /자소서 기반/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /자소서로 만든/ })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByText("가상 면접 질문 1").first()).toBeVisible();
   }
   // 질문이 없는 학생의 면접 화면: 빈 칸 안 [질문 만들기](생기부가 없어 꺼짐 + 까닭)
@@ -104,7 +105,7 @@ test("2·3 학생 화면 [지원·합격]: '지원·합격에서 넣기' → 그
   await shot(page, "2a_학생화면_지원합격");
   if (!BEFORE) {
     await card.getByRole("button", { name: "학생 링크 복사" }).click();
-    await expect(page.locator("#toasts")).toContainText("배포용 개별 링크가 복사되었습니다", { timeout: 20_000 });
+    await expect(page.locator("#toasts")).toContainText("학생 링크를 복사했습니다", { timeout: 20_000 });
     expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied.at(-1) ?? "")).toContain("?student=");
     await shot(page, "3_학생링크_복사");
   }

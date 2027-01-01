@@ -8,8 +8,10 @@
 //   권한이 없는 화면 주소로 들어오면 말없이 다른 화면으로 보내지 않고 까닭과 갈 곳을 보인다(화면_기준 5-4).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { go, href, markQ, onlyHere, qChanged, replaceHash, withQ } from "../../shared/core/route";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
+import { refused } from "../../shared/ui/save_state";
 import { errMsg, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import { badNum } from "../../shared/ui/numguard";
 import { failHere } from "../../shared/ui/net";
@@ -21,12 +23,14 @@ import { applyQ, ensureWatch, isPast, listSync, loadList, loadSheet, M, qOf, res
 import { classPick, ensureClasses } from "./class_pick";
 import { carryExam, examYears, firstExam, mockCond, mockHref } from "./cond";
 import { mockSchoolYear, pickYear } from "../../shared/core/year_pick";
+import { newOut, yearSpan } from "../../shared/core/mock_year";
 import { inputMain, inputTabs } from "./input";
 import { clearQueue, mockSave } from "./input_save";
 import { rankMain, totalMain } from "./results";
 import { settingsMain } from "./settings";
 import { clearSetupQueue, setupSave } from "./setup_save";
 import { openMockLog } from "./log";
+import { yearText } from "./year_text";
 import { openRestore } from "./restore";
 import { clearXls, xlsBtn } from "./xls_btn";
 import { reportActions, reportCond, reportMain, reportPrimary } from "./report";
@@ -76,11 +80,11 @@ export function mockView(app: App): View {
   const missing = unknownScreen("모의고사", want0, [...TABS.map((t) => t.key), ...OLD_KEYS], back)
     ?? (idPart && !/^\d+$/.test(idPart) ? unknownScreen("모의고사", idPart, [], back) : null);
   if (missing) return { side: nav(app, "", id), main: missing };
-  // 권한이 없는 화면 주소: 까닭과 갈 곳(성적 입력)
+  // 권한이 없는 화면 주소: 까닭과 갈 곳(열람의 메뉴 첫 화면 = 종합성적 — 막히는 것은 열람뿐)
   const def = want0 === "log" ? { label: "바뀐 내역", need: "editor" as Need } : TABS.find((t) => t.key === want0);
   if (def && !can(app, AREA, def.need)) {
     return { side: nav(app, "", id), main: deniedMain({ kind: "perm", msg: `‘${def.label}’ 화면은 입력 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`,
-      go: { href: mockHref(app, id, "input"), label: "‘성적 입력’ 화면으로 가기" } }) };
+      go: { href: mockHref(app, id, "total"), label: "‘종합성적’ 화면으로 가기" } }) };
   }
   // 메뉴 첫 화면: 입력 권한이면 성적 입력, 아니면(열람) 보는 화면 종합성적 — 주소에 화면이 있으면 그대로
   const home = can(app, AREA, "editor") ? "input" : "total";
@@ -163,13 +167,15 @@ function createDialog(app: App): void {
   const last = (y: number) => (M.list ?? []).filter((e) => e.school_year === y).sort((a, b) => b.round - a.round)[0];
   const next = (y: number) => (last(y)?.round ?? 0) + 1;
   // 같은 학년도에 앞 차수 시험이 있으면 복사 칸을 처음부터 켠다(모의고사 걷기 12-22, 총괄 결정 4) — 없으면 칸 자체가 없음
-  const f = { year, round: next(year), title: defaultTitle(app), copy: true, err: "", busy: false };
+  const f = { year, round: next(year), title: defaultTitle(app), copy: true, err: "", busy: false }, keys = lostKeys(sendKeys());
   openDialog("새 시험 만들기", (close, redraw) => { const prev = last(f.year); return html`<div class="db">
       <div class="frm">
         <label>학년도 <input class="sel" type="number" aria-label="학년도" .value=${String(year)} @input=${(e: Event) => { if (badNum(e)) return; f.year = Number((e.target as HTMLInputElement).value); f.round = next(f.year); redraw(); }}></label>
         <label>차수 <input class="sel" type="number" aria-label="차수" .value=${live(String(f.round))} @input=${(e: Event) => { if (badNum(e)) return; f.round = Number((e.target as HTMLInputElement).value); }}></label>
         <label>시험 이름 <input class="sel" aria-label="시험 이름" .value=${f.title} @input=${(e: Event) => { f.title = (e.target as HTMLInputElement).value; }}></label>
       </div>
+      <p class="note">${Number.isInteger(f.year) && f.year > 2000 ? yearText(`${yearSpan(f.year)}에 봅니다.`) : ""}</p>
+      ${f.year > 2000 && newOut(f.year) ? html`<div class="callout al-in" role="status" data-testid="year-out"><span>${yearText(newOut(f.year))}</span></div>` : nothing}
       ${prev ? html`<label style="display:flex;gap:6px;align-items:center;margin-top:12px"><input type="checkbox" .checked=${f.copy} @change=${(e: Event) => { f.copy = (e.target as HTMLInputElement).checked; }}>
         ${prev.round}차 시험의 문항 구성·영역·배점·환산 비율 복사(커트라인 값·시행일은 비움)</label>` : nothing}
       <p class="note">문항 구성·배점·커트라인은 만든 뒤 [모의고사 설정]에서 입력합니다(칸마다 바로 저장).</p>
@@ -178,13 +184,15 @@ function createDialog(app: App): void {
     <div class="df"><button class="btn" @click=${close}>취소</button>
       <button class="btn pri" ?disabled=${f.busy} @click=${async () => {
         f.busy = true; redraw();
-        const here = onlyHere();
+        const here = onlyHere(), b = { school_year: f.year, round: f.round, title: f.title, copy_from: f.copy && prev ? prev.id : null };
         try {
-          const r = await api<{ id: number }>("mockCreate", { school_year: f.year, round: f.round, title: f.title, copy_from: f.copy && prev ? prev.id : null });
+          const r = await api<{ id: number; about?: string[]; odd?: boolean }>("mockCreate", { ...b, ...keys.of(b) });
+          keys.done(b);
           close();
           const moved = here(() => { M.year = f.year; go(app.ws, "mock", String(r.id), "settings"); }); // 다른 화면으로 갔으면 끌고 가지 않는다(틀109)
-          toast(moved ? "시험을 만들었습니다. 문항 구성을 입력하세요." : `${f.year}학년도 ${f.round}차 시험을 만들었습니다. 문항 구성은 [모의고사 설정]에서 입력하세요.`, "ok");
+          const about = r.about?.length ? ` ${r.about.join(" ")}` : ""; // 앞 차수를 복사한 시험: 환산 만점이 몇 점인지. 200 이 아니거나 영역이 빈 문항이 있으면 닫을 때까지 둔다
+          toast((moved ? `시험을 만들었습니다.${about ? "" : " 문항 구성을 입력하세요."}` : `${f.year}학년도 ${f.round}차 시험을 만들었습니다.${about ? "" : " 문항 구성은 [모의고사 설정]에서 입력하세요."}`) + about, "ok", { keep: !!r.odd });
           await loadList(app);
-        } catch (e) { f.err = errMsg(e); f.busy = false; redraw(); }
+        } catch (e) { keys.lost(b, refused(e)); f.err = e instanceof ApiError && (e.code === "network" || e.code === "timeout") ? "" : errMsg(e); f.busy = false; redraw(); if (refused(e)) void loadList(app); } // 답을 못 받은 것은 창 위 붉은 줄('저장됐는지 알 수 없습니다')이 말한다 — 같은 뜻을 둘로 적지 않는다. 막힌 까닭(이미 있는 차수 등)이 목록에서도 보이게
       }}>만들기</button></div>`; }, { leave: savingLeave(() => f.busy), lock: () => f.busy });
 }

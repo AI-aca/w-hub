@@ -104,9 +104,7 @@
 /* 성적 추이(원본 L160~L162 의 3칸 그래프 판) */
 .mtrend .muted{color:var(--mute)}
 .mtrend .mk-tip{margin:calc(var(--sp-4) * -1 + var(--sp-2)) 0 var(--sp-4)} /* 표 아래 [설명](긴 안내는 풀어 보는 곳에 — 항목 117 총괄 판정 msg_d25bb3d6a1a7) */
-.mtrend .trgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-3)}
-@media (max-width:1099px){.mtrend .trgrid{grid-template-columns:1fr 1fr}}
-@media (max-width:767px){.mtrend .trgrid{grid-template-columns:1fr}}
+.mtrend .trgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(310px,30%)),1fr));gap:var(--sp-3)} /* 많아야 세 칸. 칸이 310 보다 좁으면 그림이 줄어 글자가 13px 아래로 내려가므로 칸 수를 줄인다(1280 은 세 칸) */
 .mtrend .trc{padding:var(--sp-3) var(--sp-3) var(--sp-2)}
 .mtrend .trt{font-size:var(--fs-m);font-weight:700;margin-bottom:var(--sp-dense)}
 .mtrend .trbox{height:210px}
@@ -114,5 +112,7 @@
 .mk-imp td{vertical-align:top;white-space:nowrap}
 .mk-imp td:last-child{white-space:normal}
 .mk-imp .err{color:var(--bad);font-size:var(--fs-s);margin-top:var(--sp-1)}
+.mk-sent{margin:var(--sp-1) 0;padding:var(--sp-2);border:1px solid var(--warn);border-radius:var(--r-m);font-size:var(--fs-s);text-align:left}
+.mk-how{display:flex;gap:var(--sp-1);align-items:flex-start;margin-top:var(--sp-1)}
 .mk-imp .ok2{color:var(--ink2);font-size:var(--fs-s);margin-top:var(--sp-1)}
 /* 인쇄: 출력물 공용 규칙(shared/styles/paper.css #paper-print — A4·쪽 나누기·여백 한곳) */

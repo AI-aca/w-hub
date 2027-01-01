@@ -1,5 +1,5 @@
 // 내신 › [성적](영역 scores_naesin): 왼쪽 = 내신 화면 목록, 머리 조건 줄 = 센터·학년도·과목·학교급·학교·학년·시험 4개 — [기출 분석]과 같이 씀(shell/naesin.ts),
-// 본문 = 고른 화면 [성적 입력(바뀐 내역은 머리 단추 → 옆 창) | 성적 통계 | 학교별 추이 | 학생별 추이 | 우수자 명단].
+// 본문 = 고른 화면 [성적 입력(바뀐 내역은 머리 단추 → 옆 창) | 성적 통계 | 학교별 점수 변화 | 학생별 점수 변화 | 우수자 명단].
 // 주소: #/<작업공간>/naesin/<화면>(옛 #/…/scores/naesin/<탭> 은 route.ts 가 옮김). 작업공간 B는 센터가 하나라 센터 고르기를 두지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { thisSchoolYear } from "../../../shared/core/naesin_calc";
@@ -18,7 +18,7 @@ import { markStale, resetResults, schoolMain, statsMain, studentMain } from "./r
 import { honorMain, honorPushBtn } from "./honor";
 
 /** 화면 이름(왼쪽 [성적] 묶음과 같은 순서) */
-export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: "stats", label: "성적 통계" }, { key: "school", label: "학교별 추이" }, { key: "student", label: "학생별 추이" },
+export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: "stats", label: "성적 통계" }, { key: "school", label: "학교별 점수 변화" }, { key: "student", label: "학생별 점수 변화" },
   { key: "honor", label: "우수자 명단" }];
 
 let openedLogHash = "";
@@ -32,7 +32,7 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult, wh
   const b = N.boot;
   if (!b.centers.length) return { main: html`${head({ title: "내신" })}<div class="content"><div class="card"><div class="empty">볼 수 있는 센터가 없습니다. 관리자에게 담당 센터를 요청하세요.</div></div></div>` };
   if (!b.centers.some((c) => c.id === N.center)) N.center = b.centers[0].id;
-  if (!N.year) N.year = pickYear(thisSchoolYear(), b.years); // 올해 자료가 있으면 올해, 없으면 가장 최근 해(shared/core/year_pick.ts)
+  if (!N.year) N.year = pickYear(thisSchoolYear(), b.filled); // 올해 성적 줄이 있으면 올해, 없으면 줄이 있는 가장 최근 해(shared/core/year_pick.ts) — 시험만 만들어 둔 해는 세지 않음
   const subs = subjectsOf(N.center);
   if (!subs.some((s) => s.name === N.subject)) N.subject = subs[0]?.name ?? "";
   if (N.school && !schoolsOf(N.center).some((s) => s.id === N.school)) N.school = 0;
@@ -41,7 +41,7 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult, wh
   // 첫 화면은 기록이 있는 가장 최근 시험으로(덧붙임 9-8): 이 학년도 기록 점을 받을 때까지 시험 한 장을 받지 않는다(빈 시험을 먼저 그리지 않음)
   if (N.auto && N.subject) {
     if (N.marksAt !== `${N.center}|${N.year}|${N.subject}` || !N.marks) return { main: html`<div class="loading">불러오는 중…</div>` };
-    if (autoPick(b.years)) { void loadMarks(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
+    if (autoPick(b.filled)) { void loadMarks(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   }
   if (N.subject && N.sheetKey !== keyOf()) void loadSheet(app);
   else ensureWatch(app);

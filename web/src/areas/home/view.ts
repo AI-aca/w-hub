@@ -11,6 +11,7 @@ import { menuRank } from "../../shared/core/menu";
 import { dt, hm, mdw, ymd } from "../../shared/ui/ui";
 import { type App, can, centersOf, type View } from "../../shell/app";
 import { centerPick, head, visibleMenus } from "../../shell/layout";
+import { href } from "../../shared/core/route";
 import { type Go, goHref } from "./go";
 import "./home.css";
 
@@ -86,6 +87,14 @@ function load(app: App): void {
 }
 /** 홈에 다시 들어올 때마다 새로 받는다(다른 화면에서 고친 숫자가 바로 보이게, main.ts). 보낸 요청의 응답은 버린다 */
 export const resetHome = (): void => { Object.assign(H, { ws: "", data: null, err: "", busy: "", seq: H.seq + 1 }); Object.assign(R, { fit: null, open: false }); AI_OPEN.clear(); };
+/** 홈이 떠 있을 때 위 띠의 [홈](로고도)을 다시 누르면 주소가 그대로라 아무 일도 없었다(그사이 다른 창 · 다른 분이 끝낸 일이 그대로 남음): 보이던 수와 고른 센터는 둔 채 한 번 더 읽는다 */
+if (typeof document !== "undefined") document.addEventListener("click", (e) => {
+  const a = (e.target as Element | null)?.closest?.("header.top a[href]");
+  if (!a || !R.app || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  if (R.app.route.menu !== "home" || a.getAttribute("href") !== href(R.app.ws, "home")) return;
+  if (H.err) resetHome(); else H.at = -1;
+  R.app.redraw();
+});
 /** 제목 옆 센터 표시(다른 화면과 같은 자리 — 항목 117 16번): 볼 수 있는 센터가 여럿이면 전체/센터 고르기, 하나면 이름만. 작업공간 B(센터 하나)도 이름만 — 문서의 "작업공간 B 센터 고르기를 두지 않는다"(계획서 349 · tasks 5 · 7 · 8)는 고르기 이야기라 이름만 꼴은 둠(총괄 결정 msg_4cb28463b030 다) */
 /** 제목 옆에 보이는 센터 이름(한 센터 계정 · 센터를 고른 때) — 기록 학생 상자가 같은 이름을 다시 찍지 않게(같은 글 두 번 없음, 072532 의심 4) */
 let ctrShown = "";
@@ -150,8 +159,6 @@ function progPart(app: App, ps: Prog[] | undefined, cards: Card[], roster: HomeD
 /** 할 일 묶음의 세는 말 = 같은 것을 센 위 카드와 같게(승인 대기 계정 n개 · 집중관리·진단 전 학생 n명, 나머지 건) */
 const TODO_UNIT: Record<string, string> = { pending: "개", weekly_missing: "개", weekly_focus: "명", adm_essay: "명", adm_iq: "명", adm_pass: "명", admission: "명", class_todo: "개" };
 
-/** 입시 묶음 줄의 덧글: 묶음 이름이 이미 입시 메뉴 이름이라 앞의 '입시'를 되풀이하지 않는다 — 뒤의 상태('최종 합불 미입력')가 말줄임으로 잘리지 않게(본문 폭을 맞춘 뒤, 요구 1) */
-const subOf = (key: string, sub: string): string => (key.startsWith("adm") ? sub.replace(/^입시 (?=\d{4}학년도)/, "") : sub);
 /** 급한 정도(원장님 12-19 '현대적이고 깔끔한 대시보드' — 묶음마다 건수·급한 정도가 한눈에): 학생·계정이 기다리는 일 = 급함, 이번 주 기록 = 이번 주, 나머지 = 천천히 */
 const URG: Record<string, [number, string, string]> = { weekly_alerts: [0, "bad", "급함"], weekly_focus: [0, "bad", "급함"], pending: [0, "bad", "급함"], weekly_missing: [1, "warn", "이번 주"], ai_fail: [1, "warn", "이번 주"] };
 /** 그 자리에서 펼친 묶음(AI가 못 끝낸 일 — 여러 화면의 것이라 '모두 보기'로 갈 목록이 없음). 홈에 다시 들어오면 접힌 채 */
@@ -173,7 +180,7 @@ function todoGroup(app: App, t: Todo): TemplateResult {
   // data-more = 그 묶음 전체 목록 주소('모두 보기'가 가는 곳 — 링크는 다 못 보인 줄이 있을 때만 보이므로 시험이 늘 같은 표시로 찾게, 총괄 공통 규칙 12-20 (3))
   return html`<section class="ht-g" data-u=${tone} data-key=${t.key} data-more=${goHref(app.ws, t.more, H.center)} aria-label=${t.title}>
     <div class="ht-h"><span class="ht-u">${word}</span><h4>${t.title}</h4><span class="ht-n"><b>${t.total.toLocaleString()}</b>${unit}</span></div>
-    <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span title=${i.sub}>${dt(subOf(t.key, i.sub))}</span><em class="ht-go lnk">가기</em></a></li>`)}</ul>
+    <ul class="ht-list">${t.items.map((i, n) => html`<li ?hidden=${n >= shown}><a href=${goHref(app.ws, i.go)}><div class="ht-tx"><b>${i.text}</b><span>${dt(i.sub)}</span></div><em class="ht-go lnk">가기</em></a></li>`)}</ul>
     ${here ? aiMore(app, id, opened, t.items.length - shown, t.total - t.items.length) : rest > 0 ? html`<a class="ht-more lnk" href=${goHref(app.ws, t.more, H.center)}>모두 보기 (${rest.toLocaleString()}${unit} 더)</a>` : nothing}
   </section>`;
 }
@@ -226,11 +233,11 @@ const fillLater = (): typeof nothing => { requestAnimationFrame(() => { fillRoom
 
 export function homeView(app: App): View {
   R.app = app; // 빈 곳 채우기가 다시 그릴 때 씀(이어서 하기 칸이 없을 때도 — 한 센터 계정)
-  load(app);
   // 이름이 비면 '선생님님'이 되던 것(처음 들어오는 길 둘러보기 12-17): 이름이 있으면 '이름님', 없으면 '선생님'
   const name = app.me.user.name;
   const d = H.ws === app.ws ? H.data : null;
   const title = head({ title: `${name ? `${name}님` : "선생님"}, 안녕하세요`, center: homeCenter(app), chips: d?.today ? html`<span class="hm-day">${ymd(d.today)}</span>` : undefined });
+  load(app); // 제목(homeCenter) 뒤에: 앞 작업공간에서 고른 센터를 비운 다음 읽는다 — 먼저 읽으면 '없는 센터입니다'로 홈이 안 열렸다
   if (H.ws === app.ws && H.err) {
     return { solo: true, main: html`${title}<div class="content"><div class="card"><div class="cb home-none" role="alert">홈 자료를 불러오지 못했습니다. ${H.err}
       <div class="home-retry"><button class="btn" @click=${() => { resetHome(); app.redraw(); }}>다시 불러오기</button></div></div></div></div>` };

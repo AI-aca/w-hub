@@ -3,7 +3,8 @@
 // 값(최종·등수·평균·약한 과목·집중관리)은 서버가 평가 대시보드·집중관리 화면과 같은 함수로 낸 것 그대로(화면에서 다시 계산하지 않음).
 // 건너가기: 과정 → 실전특강 › 학생·반편성(수업 권한이 없으면 평가 대시보드), 리포트 차수 → 학생 리포트(학기·반·차수), 집중관리 → 집중관리.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { MOCK_MEAN } from "../../shared/core/mock_mean";
+import { mockMean } from "../../shared/core/mock_mean";
+import { fix1 } from "../../shared/core/round1";
 import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { dt, ymd } from "../../shared/ui/ui";
@@ -12,7 +13,7 @@ import { can } from "../../shell/app";
 import { retryTab, S as SS, type ClassResp, type Course, type Weekly } from "./state";
 import { openMoveDialog } from "../../shell/classmove";
 
-const n1 = (v: number | null | undefined) => (v == null ? "-" : String(Math.round(v * 10) / 10));
+const n1 = fix1; // 평가 화면과 같은 글자(소수 한 자리)
 
 function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
   const ev = w.eval;
@@ -20,7 +21,7 @@ function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
   const report = (k: number, termId = t, cid = c.class_id) => (termId && cid ? withQ(href(app.ws, "class", termId, "report", String(cid), k ? String(k) : "nov"), { o: SS.tabs.id }) : ""); // o = 그 학생 리포트를 연 채
   return html`
     ${ev ? kpiGrid([
-      { k: "총점", v: n1(ev.final), s: `수학 평균 ${n1(ev.math)} · 과학 평균 ${n1(ev.sci)} · ${MOCK_MEAN} ${n1(ev.mock_recent)}` },
+      { k: "총점", v: n1(ev.final), s: `수학 평균 ${n1(ev.math)} · 과학 평균 ${n1(ev.sci)} · ${mockMean(ev.mock_n)} ${n1(ev.mock_recent)}` },
       { k: "반 석차", v: ev.rank == null ? "-" : `${ev.rank} / ${ev.n}`, s: `평가 학생 ${ev.n}명` },
       { k: "반 평균", v: n1(ev.avg) },
       { k: "점수가 가장 낮은 과목", v: ev.weak_name || "-", bad: !!ev.weak_name },
@@ -42,15 +43,15 @@ function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
     : c.class_id ? href(app.ws, "class", t, "dash", String(c.class_id), SS.tabs.id) : href(app.ws, "class", t, "dash");
   return html`<div class="card" style="margin-bottom:14px" data-testid="stu-course"><div class="ch">
       <h3>${c.course}</h3>
-      ${c.status === "active" ? html`<span class="chip ok">수강 중</span>` : c.status === "paused" ? html`<span class="chip warn">휴회</span>` : html`<span class="chip">그만둠</span>`}
+      ${c.dropped && c.status === "active" ? nothing : c.status === "active" ? html`<span class="chip ok">수강 중</span>` : c.status === "paused" ? html`<span class="chip warn">휴회</span>` : html`<span class="chip">그만둠</span>${c.left_text ? html` <span class="note" data-testid="stu-left">${c.left_text.replace("그만둠 ", "")}</span>` : nothing}`}
       ${c.course_active ? nothing : html`<span class="chip">쓰지 않는 과정</span>`}
       <div class="sp"></div>
-      ${can(app, "class", "editor") && c.status !== "left" ? html`<button class="btn sm" @click=${() => openMoveDialog({ course_id: c.course_id, student_id: SS.tabs.id, name: SS.detail?.student.name ?? "",
+      ${can(app, "class", "editor") && c.status !== "left" ? html`<button class="btn sm" @click=${() => openMoveDialog({ course_id: c.course_id, term_id: c.term_id, student_id: SS.tabs.id, name: SS.detail?.student.name ?? "",
         onDone: () => retryTab(app, SS.tabs.id, "cls") })}>반 옮기기·쉬기</button>` : nothing}
       <a class="btn sm" href=${go}>실전특강 화면에서 보기</a></div>
     <div class="cb">
-      <p style="margin:0 0 10px">반: <b>${c.class_name || "반 없음"}</b>${c.term ? html` <span class="note">· 학기 ${c.term}</span>` : nothing}</p>
-      ${c.weekly ? weeklyPart(app, c, c.weekly) : seeEval && c.status === "active" && !c.class_id ? html`<p class="note" style="margin:0">반을 정하면 평가 기록이 보입니다.</p>` : nothing}
+      <p style="margin:0 0 10px">반: <b>${c.dropped ?? (c.class_name || "반 없음")}</b>${c.term && !c.dropped ? html` <span class="note">· 학기 ${c.term}</span>` : nothing}</p>
+      ${c.weekly ? weeklyPart(app, c, c.weekly) : c.dropped || c.left_text ? html`<p class="note" style="margin:0">그 전까지의 기록 · 평가 · 리포트는 실전특강 화면에 그대로 있습니다(지난 학기 것은 그 학기를 고르세요).</p>` : seeEval && c.status === "active" && !c.class_id ? html`<p class="note" style="margin:0">반을 정하면 평가 기록이 보입니다.</p>` : nothing}
     </div></div>`;
 }
 

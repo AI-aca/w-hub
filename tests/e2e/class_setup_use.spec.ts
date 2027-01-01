@@ -3,6 +3,7 @@ import { type APIRequestContext, expect as baseExpect, test, type Page } from "@
 import { apiCall, type J, openAs, shooter, token } from "./daily_kit";
 import { sql } from "./click_audit_seed";
 import { resetDb } from "./fixtures";
+import { prShot } from "./pr_shot";
 
 const expect = baseExpect.configure({ timeout: 45_000 });
 test.describe.configure({ mode: "serial", timeout: 240_000 });
@@ -36,6 +37,7 @@ async function check(page: Page, cols: string[], usage: J[]): Promise<void> {
   await expect(t.locator("tbody tr")).toHaveCount(3);
   await expect(t.locator("thead tr").first().locator("th")).toHaveText(["반", "짧은 이름", "딸린 기록", "반 담임", "정원", "같이 석차 낼 반", "고치기", "위로", "아래로"]);
   await expect(t.locator("thead tr").nth(1).locator("th")).toHaveText(cols.map((c) => HEAD[c]));
+  expect(new Set((await t.locator("thead tr").nth(1).locator("th").evaluateAll((xs) => xs.map((x) => getComputedStyle(x).borderRightWidth)))), "머리 둘째 줄도 칸마다 세로 선(끝 칸 옆에 두 줄짜리 칸이 이어짐)").toEqual(new Set(["1px"]));
   for (const [i, id] of (S.cls as number[]).entries()) {
     const u = usage.find((x) => x.id === id)!;
     await expect(t.locator("tbody tr").nth(i).locator("[data-use]")).toHaveText(cols.map((c) => String(KEYS[c](u))));
@@ -59,6 +61,7 @@ for (const [w, h] of [[1707, 897], [1280, 768]]) {
   test(`${w}: 쓰임이 학생 · 시간표 · 진도 · 성적 네 칸, 칸마다 숫자 하나(0 은 0)`, async ({ page, request }) => {
     await open(page, w, h);
     await shot(page, `반표_${w}`);
+    await prShot(page, 920, `class-head-${w}`, w);
     const usage = await usageNow(request);
     expect([usage.find((u: J) => u.id === S.cls[0]).students, usage.find((u: J) => u.id === S.cls[1]).students]).toEqual([3, 0]);
     await check(page, ["학생", "시간표", "진도", "성적"], usage);
@@ -77,4 +80,40 @@ test("그만둔 학생 · 조치 기록이 있는 반이 있으면 그 칸도 �
   await open(page, 1280, 768);
   await shot(page, "반표_1280_여섯칸");
   await check(page, ["학생", "그만둔", "시간표", "진도", "성적", "조치"], big);
+});
+
+test("순서를 바꾼 뒤 새로 넣은 반은 맨 끝 · 거절된 창을 닫으면 '저장 안 됨'이 남지 않음 · [삭제]를 빠르게 두 번 눌러도 물음 창은 하나", async ({ page }) => {
+  await page.setViewportSize({ width: 1707, height: 897 });
+  await openAs(page, "owner@test.kr", `/#/weiz/class/${S.term}/setup`, 60_000);
+  const t = page.getByRole("table", { name: "반 목록" }), names = async () => (await t.locator("tbody tr td:first-child").allInnerTexts()).map((x) => x.trim());
+  await t.getByRole("button", { name: "가상쓰임3반 위로", exact: true }).click();
+  await expect.poll(names).toEqual(["가상쓰임1반", "가상쓰임3반", "가상쓰임2반"]);
+  await page.getByRole("button", { name: "+ 반 추가" }).click();
+  const d = page.locator("dialog[open]");
+  await d.getByLabel("이름", { exact: true }).fill("가상쓰임새반");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(d).toHaveCount(0);
+  await expect.poll(names).toEqual(["가상쓰임1반", "가상쓰임3반", "가상쓰임2반", "가상쓰임새반"]);
+  await shot(page, "새반_맨끝_1707");
+  await page.setViewportSize({ width: 1280, height: 768 });
+  await shot(page, "새반_맨끝_1280");
+  const edit = () => t.getByRole("button", { name: "가상쓰임새반 고치기", exact: true }).click(), said = page.locator(".head .hsave");
+  // 거절된 창을 버리고 닫으면 머리에 '저장 안 됨'이 남지 않는다
+  await edit();
+  await d.getByLabel("이름", { exact: true }).fill("가상쓰임1반");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(said).toHaveText("저장 안 됨");
+  await d.getByRole("button", { name: "취소", exact: true }).click();
+  await d.last().getByRole("button", { name: "버리고 닫기" }).click();
+  await expect(d).toHaveCount(0);
+  await expect(said).toHaveText("쓰는 대로 저장됩니다");
+  await edit();
+  await page.route("**/api", async (r) => { if (String(r.request().postData()).includes('"classUsage"')) await new Promise((ok) => setTimeout(ok, 700)); await r.continue(); });
+  await d.getByRole("button", { name: "삭제", exact: true }).dblclick();
+  await expect(d).toHaveCount(2);
+  await page.waitForTimeout(1500); // 두 번째 누름의 물음 창이 늦게 겹쳐 뜨지 않는지
+  await expect(d).toHaveCount(2);
+  await d.last().getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(d).toHaveCount(0);
+  await expect.poll(names).toEqual(["가상쓰임1반", "가상쓰임3반", "가상쓰임2반"]);
 });

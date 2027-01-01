@@ -1,12 +1,12 @@
 // 영재학교·과학고 입시 — 옛 과학고 채점 결과의 '점수 근거' 화면(52번 결정 P-3). 순수 계산(DB 없음).
 //   원본(옛 과학고 저장소 eb11e38): generateScoreCardsData(backend_logic.js L1108~L1243) · openScoreDetailsModal 의 보고서 다듬기(script.js L3779~L3795)
 //   · renderScoreBasisCards 의 역할별 근거 문장 거르기(script.js L3836~L3842)를 W-HUB 로 옮긴 것.
-//   원본 줄은 tests/server/wadmission/sci_more_original.js 에 손대지 않고 떼어 두었고 tests/server/admission_scibasis_test.ts 가 무작위 자료로 비교한다(차이 0).
+//   원본 줄은 tests/server/wadmission/sci_more_original.js 에 손대지 않고 떼어 두었고 tests/server/admission_scibasis_test.ts 가 무작위 자료로 비교한다(차이 0 — 성적 없는 학기를 이르는 말만 일부러 다름, admission_pub.ts NO_TERM).
 //   점수는 저장된 숫자가 아니라 근거 JSON 에 계산을 다시 돌려 만든다(원본과 같음 — 6-2 계산 모듈 scoreByStage 단계 '전체' = calculateRecordScore).
 //   역할: 관리 권한 = 원본 '관리자'(점수/배점·탐색 범위·설명·소계), 그 밖(열람·입력) = 원본 '교사'(근거 문장만). 거르기는 서버가 한다(원본은 화면이 숨김 — 52번 4-10).
 import { AREA_MAX, GATE_BLANK_MSG, gateBlank, scoreByStage, type Stage, STAGES, toSciShape, withinStage } from "./admission_score.ts";
 import { unknownTerms } from "./admission_termtag.ts";
-import { type Mode, noPoints, sayAi, sayTo } from "./admission_pub.ts";
+import { type Mode, NO_TERM, noPoints, noTermWord, sayAi, sayTo } from "./admission_pub.ts";
 import { cleanReport } from "./admission_reporttext.ts";
 
 /** 30항목의 탐색 범위 글(옛 과학고 원본 generateScoreCardsData 의 range, backend_logic.js 1179~1242줄 — 앞의 그림 글자만 뺌).
@@ -84,11 +84,11 @@ export function sciCards(d: unknown, scores: Record<string, number>): SciCard[] 
     if (x.korEng) list.push(...(x.korEng as Iterable<unknown>));
     if (x.socHisInfo) list.push(...(x.socHisInfo as Iterable<unknown>));
     if (x.moralTech) list.push(...(x.moralTech as Iterable<unknown>));
-    return [...new Set(list)].map((s) => (String(s).includes("누락") ? String(s).replace(/누락/g, "미산출 (만점 반영)") : s));
+    return [...new Set(list)].map((s) => (String(s).includes("누락") ? String(s).replace(/누락/g, NO_TERM) : s));
   };
   const grades = (v: unknown) => {
     const arr = getArrText(v), joined = arr.join(" ");
-    for (const term of ["2-1", "2-2", "3-1"]) if (!joined.includes(term)) arr.push(`${term}학기 미산출 (만점 반영)`);
+    for (const term of ["2-1", "2-2", "3-1"]) if (!joined.includes(term)) arr.push(`${term}학기 ${NO_TERM}`);
     return arr;
   };
   const seteuk = (v: O) => Math.min(4, count(v.deepArr) * 2 + count(v.basicArr) * 1 - count(v.negativeArr) * 1);
@@ -135,7 +135,7 @@ export function sciCards(d: unknown, scores: Record<string, number>): SciCard[] 
       () => getNestedArrText(D.peerRelationsExtracted, (v) => (count(v.altruisticArr) > 0 ? 5 : count(v.friendlyArr) > 0 ? 3 : 2))],
     ["area3_item12", "30. 부정적 평가 감점", 0, "학교폭력 -30점, 치명적 -7점, 보통 -5점, 경미 -3점 (최대 -35점)", () => getNestedArrText(D.negativeCharacterExtracted)],
   ];
-  return specs.map(([key, title, max, desc, quote]) => ({ title, max, score: scores[key] !== undefined ? scores[key] : 0, desc, quote: quote() }));
+  return specs.map(([key, title, max, desc, quote]) => ({ title, max, score: scores[key] !== undefined ? scores[key] : 0, desc, quote: quote().map((q) => (typeof q === "string" ? noTermWord(q) : q)) }));
 }
 
 /** 30개 항목 점수 → 영역 1 · 2 · 3 합. [점수 근거]의 종합 평가 글과 결과 요약의 영역 막대가 이 셈 하나를 쓴다 */
@@ -146,7 +146,7 @@ const areaSums = (cards: { score: number }[]): number[] =>
  *  지우기 두 식은 작업공간 B 와 같은 함수(lib/admission_reporttext.ts cleanReport, 기본값 = 원본 그대로) */
 export function sciReport(report: string | null | undefined, cards: { score: number }[], total: number | null | undefined): string {
   const l = sumLines(cards, total);
-  return cleanReport(report || NO_REPORT, { between: (r) => putLines(r, l) });
+  return noTermWord(cleanReport(report || NO_REPORT, { between: (r) => putLines(r, l) }));
 }
 const NO_REPORT = "진단 결과표가 아직 없습니다.";
 /** 숫자 칸으로 만드는 네 줄: 영역 1 · 2 · 3 점수와 총점 */
@@ -163,6 +163,17 @@ export function publicReport(report: string | null | undefined, cards: { score: 
   const l = sumLines(cards, total), at = l.map((_, i) => String.fromCharCode(0xe020 + i)); // 자리 표시(글에 없는 글자)
   const text = cleanReport((report || NO_REPORT).replace(/[\uE010-\uE02F]/g, ""), { strict: true, between: (r) => putLines(r, at) });
   return sayTo(text, "teacher", false).replace(/[\uE020-\uE023]/g, (c) => l[c.charCodeAt(0) - 0xe020]);
+}
+
+/** 점수도 근거도 빈 기록(옛 자료를 옮길 때 근거가 비었거나 깨진 것 — 저장된 항목 점수도 없음). 빈 근거로 다시 셈하면 '성적 없음(감점 없음)'으로 모두 만점(40/40)이 나온다.
+ *  근거가 일부라도 있는 기록은 해당하지 않는다(전과 같이 다시 셈) */
+export const noBasis = (extracted: unknown, scores0: unknown, total: number | null): boolean =>
+  total == null && !(extracted && typeof extracted === "object" && Object.keys(extracted).length) && !storedScores(scores0);
+/** 그런 기록의 점수 근거: 지어낸 카드도, 종합 평가 글의 영역 점수 네 줄(숫자 칸으로 만드는 줄)도 없이 저장된 글만(작업공간 B 는 foreign.ts 가 같은 때 카드를 비운다) */
+export function emptyBasis(report: string | null, admin: boolean) {
+  const cut = (r: string) => putLines(r, ["", "", "", ""]);
+  return { report: admin ? noTermWord(cleanReport(report ?? "", { between: cut })) : sayTo(cleanReport(report ?? "", { strict: true, between: cut }), "teacher", false),
+    cards: [], missing: [], recomputed: false, none: true };
 }
 
 /** 원본 renderScoreBasisCards 의 근거 문장 거르기: 관리자가 아니면 '소계 N점' 지움, 교사는 '(-25점)'도 지움 */
@@ -241,7 +252,7 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   const fin = total ?? (sum(0, 30) || 0), mode: Mode = admin ? "admin" : "teacher";
   // 다시 계산한 카드의 합이 진단에 저장된 총점과 다르면 둘 다 보인다(검수 낮음 4 — 어느 쪽이 화면 점수인지 숨기지 않음)
   const re = sum(0, 30);
-  const finTxt = recomputed && total != null && cards.length && re !== total ? `저장 총점 ${total}점 / 다시 계산 합 ${re}점` : `${fin} 점`;
+  const finTxt = admin && recomputed && total != null && cards.length && re !== total ? `저장 총점 ${total}점 / 다시 계산 합 ${re}점` : `${fin} 점`;
   const adv = advice0 && typeof advice0 === "object" ? o(advice0) : null;
   const gate = o(o(scores0 ?? {}).gate ?? {});
   const lines = [
@@ -253,7 +264,7 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   const parts = [lines.join("\n\n")];
   // 3학년 1학기까지(ALL)는 남은 학기가 없다 — 저장된 관문 문장('남은 학기 전 과목 A 유지')대신 끝난 생기부 문장(진단지 report.ts 와 같은 말)
   const gm = gateBlank(gate) ? GATE_BLANK_MSG : st === "ALL" && typeof gate.status === "string" && gate.status in FIN_GATE ? FIN_GATE[gate.status as keyof typeof FIN_GATE] : gate.message;
-  if (typeof gm === "string" && gm) parts.push(`**내신 관문**: ${sayTo(gm, mode, admin)}`);
+  if (typeof gm === "string" && gm) parts.push(`**내신으로 지원할 수 있나**: ${sayTo(gm, mode, admin)}`);
   const summary = adv ? sayAi(adv.summary, mode, admin).trim() : "";
   const whole = sayAi(overall, mode, admin).trim(), lost = unknownTerms(extracted, STAGES[st]);
   if (whole) parts.push(`**영역별 총평**\n\n${whole.replace(/\s*(\[종합 총평\])/, "\n\n$1")}`);
@@ -270,7 +281,7 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
     // 화면 글: 선생님이 모르는 옛 사이트 이름을 쓰지 않음(둘러보기 7)
     missing: [...(whole ? [] : [summary ? "영역별 강점·약점 글이 없어 조언 요약으로 대신합니다."
       : "영역별 강점·약점 글과 조언이 없습니다. [생기부 진단] 탭에서 조언을 만들면 나옵니다."]), ...(lost ? [`적힌 학기를 알 수 없는 기록 ${lost}건은 빼지 않고 점수에 넣었습니다.`] : [])],
-    recomputed,
+    recomputed: admin && recomputed, // '다시 계산함'은 항목 점수를 보는 관리에게만 뜻이 있다
     cards: cardsFor(cards, admin).map((c, i) => (admin && st !== "ALL" && (left.get(i + 1) ?? 0) > 0 ? { ...c, remaining: left.get(i + 1)! } : c)),
   };
 }

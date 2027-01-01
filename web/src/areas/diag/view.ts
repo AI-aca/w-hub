@@ -1,6 +1,6 @@
 // 온라인 진단(위 메뉴, 영역 scores_diag·bank — 작업공간 B): 왼쪽 화면 목록 세 칸 틀(화면_기준 3장 2번).
 //   위 칸 = '시험지' 고르기(메뉴 전체에 걸침, 주소 조건 p=) · 가운데 [평가·채점] 다음 [문제](화면 뼈대 차례) · [문제] = 문항 관리 · 시험지 관리(문제은행)
-//   · [평가·채점] = 응시 관리 · 채점 관리 · 수동 입력(성적·온라인 진단 편집) · 성적표 · 응시 기록 · 통계(성적·온라인 진단 보기)
+//   · [평가·채점] = 응시 관리 · 채점 관리 · 점수 직접 넣기(성적·온라인 진단 편집) · 성적표 · 응시 기록 · 통계(성적·온라인 진단 보기)
 //   · 아래 칸 = 온라인 진단 설정(탭 '학급 목록' — 문제은행 관리 · '학급 평균' — 성적·온라인 진단 편집, 주소 조건 t=avg · 'AI 지시문' — 성적·온라인 진단 관리, t=ai).
 // 주소: #/<작업공간>/diag/<화면>?p=<시험지 번호>
 // 서버: supabase/functions/api/areas/bank/* · areas/diag/*. 권한 없는 화면 줄은 숨긴다(흐리게가 아님).
@@ -24,15 +24,17 @@ import { reportMain } from "./report";
 import { manualMain } from "./manual";
 import { attemptsMain } from "./attempts";
 import { statsMain } from "./stats";
-import { loadParts, loadPapers, pickPaper, resetFor, S } from "./bank/state";
+import { loadParts, loadPapers, pickPaper, resetFor, retryPapers, S } from "./bank/state";
 import { wordsTab } from "./bank/words";
+import { loadClasses } from "./classpick";
+import { entered } from "./bank/fresh";
 
 const QG = "문제", EG = "평가·채점";
 export const DIAG_SCREENS = [
   { key: "sessions", label: "응시 관리", icon: "users", group: EG },
   { key: "grading", label: "채점 관리", icon: "pencil", group: EG },
   { key: "report", label: "성적표", icon: "bars", group: EG },
-  { key: "manual", label: "수동 입력", icon: "grid", group: EG },
+  { key: "manual", label: "점수 직접 넣기", icon: "grid", group: EG },
   { key: "attempts", label: "응시 기록", icon: "history", group: EG },
   { key: "stats", label: "통계", icon: "trend", group: EG },
   { key: "questions", label: "문항 관리", icon: "doc", group: QG },
@@ -85,7 +87,7 @@ export function diagView(app: App): View {
   const item = (s: (typeof DIAG_SCREENS)[number]) => ({ href: withQ(href(app.ws, "diag", s.key), q), label: s.label, icon: s.icon, on: s.key === scr });
   const group = (g: string) => DIAG_SCREENS.filter((s) => s.group === g && ok.has(s.key)).map(item);
   const nav = screenNav([{ title: EG, items: group(EG) }, { title: QG, items: group(QG) }], {
-    top: pickOk ? paperPick(app, scr !== "sessions") : undefined,
+    top: pickOk ? paperPick(app, scr !== "sessions", scr !== "papers" && !(ONE_PAPER.has(scr) && !S.pid)) : undefined,
     bottom: ok.has("settings") ? DIAG_SCREENS.filter((s) => s.key === "settings").map(item) : [],
     label: "온라인 진단 화면",
   });
@@ -96,6 +98,11 @@ export function diagView(app: App): View {
       ? `‘${DIAG_SCREENS.find((s) => s.key === scr)?.label}’ 화면은 ${NEED[scr]} 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.`
       : "온라인 진단 화면은 문제은행 또는 성적·온라인 진단 권한이 있어야 열 수 있습니다. 필요하면 관리자에게 권한을 요청하세요.";
     return { side: nav, main: deniedMain({ kind: "perm", msg, go: first ? { href: withQ(href(app.ws, "diag", first), q), label: "볼 수 있는 화면으로 가기" } : { href: href(app.ws, "home"), label: "홈으로 가기" } }) };
+  }
+  // 화면(설정 · 통계는 탭)을 옮겨 들어오면 목록을 다시 받게 번호를 올린다(bank/fresh.ts). 여러 화면이 같이 쓰는 문항 · 등록 학급은 여기서 다시 받는다
+  if (entered(`${app.ws}|${scr}|${scr === "settings" ? tab : scr === "stats" ? app.route.q.t ?? "" : ""}`)) {
+    if ((scr === "questions" || scr === "manual") && S.pid && S.parts && S.partsFor === S.pid && can(app, "bank", "viewer")) void loadParts(app);
+    if ((scr === "manual" || scr === "sessions" || scr === "attempts") && can(app, DG, "editor")) void loadClasses(app.ws, app.redraw, true);
   }
   const base = href(app.ws, "diag", "settings");
   const tabs: Tab[] = [
@@ -125,7 +132,7 @@ function aiMain(app: App, tabs: Tab[]): TemplateResult {
   return withHead(head({ title: "온라인 진단 설정", tabs, tab: "ai" }), promptsTab(app));
 }
 
-/** 시험지 고르기: 바꾸면 사라질 고친 것(수동 입력 등 — guardLeave 가 p= 바뀜을 본다)이 있으면 먼저 묻고, [머무르기]면 칸을 원래 시험지로 되돌린다.
+/** 시험지 고르기: 바꾸면 사라질 고친 것(점수 직접 넣기 등 — guardLeave 가 p= 바뀜을 본다)이 있으면 먼저 묻고, [머무르기]면 칸을 원래 시험지로 되돌린다.
  *  고르기는 주소를 바꿔 적기만 해서(keepQ) hashchange 물음을 거치지 않으므로 여기서 같은 물음을 부른다 */
 async function pickGuarded(app: App, el: HTMLSelectElement): Promise<void> {
   const id = Number(el.value) || 0, old = location.hash || "#", at = old.indexOf("?");
@@ -138,13 +145,15 @@ async function pickGuarded(app: App, el: HTMLSelectElement): Promise<void> {
 
 /** 왼쪽 위 칸: 시험지 고르기(메뉴 전체에 걸침) */
 // side = 왼쪽 위 [+ 입장 코드 발급]을 보일지(응시 관리는 머리에 같은 단추가 있어 숨김 — 총괄 msg_da223386d3d5)
-function paperPick(app: App, side: boolean): TemplateResult {
+// again = 시험지 목록을 못 받았을 때 여기에도 [다시 불러오기]를 둘지(본문에 같은 단추가 있는 화면이면 두지 않음). 이때 까닭을 알리는 곳은 여기뿐이라 role=alert 를 둔다. 맨 위 붉은 줄은 bank/state.ts loadPapers 가 거둔다
+function paperPick(app: App, side: boolean, again: boolean): TemplateResult {
   const rows = S.papers ?? [];
   return html`<label class="diag-pick"><span class="cf-l">시험지</span>
     <select class="sel" aria-label="시험지 고르기" data-testid="diag-paper-pick" .value=${live(String(S.pid || ""))}
       @change=${(e: Event) => void pickGuarded(app, e.target as HTMLSelectElement)}>
-      <option value="">${S.papers === null ? "불러오는 중…" : rows.length ? "시험지를 고르세요" : "시험지가 없습니다"}</option>
+      <option value="">${S.papers === null ? S.err ? "불러오지 못했습니다" : "불러오는 중…" : rows.length ? "시험지를 고르세요" : "시험지가 없습니다"}</option>
       ${rows.map((p) => html`<option value=${String(p.id)} ?selected=${p.id === S.pid}>${p.name}</option>`)}
-    </select>${S.err ? html`<span class="note bad">${S.err}</span>` : nothing}</label>
+    </select>${S.err ? html`<span class="note bad" role=${again ? "alert" : nothing}>${S.err}</span>` : nothing}</label>
+    ${again && S.err && !S.papers ? html`<button class="btn sm diag-gap" @click=${() => retryPapers(app)}>다시 불러오기</button>` : nothing}
     ${side && S.pid && can(app, DG, "editor") ? html`<button class="btn sm diag-gap" data-testid="diag-issue-side" @click=${() => issueDialog(app)}>+ 입장 코드 발급</button>` : nothing}`;
 }

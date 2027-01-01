@@ -56,6 +56,8 @@ test("평가·경보 기준: 틀린 값 · 합 100 · [저장] · 새로 고침 
   const save = page.getByRole("button", { name: "저장", exact: true });
   const vals = async () => Promise.all((await w.all()).map((x) => x.inputValue()));
   S.w0 = await vals();
+  const drop0 = page.getByRole("button", { name: "고친 것 버리기" });
+  await expect(drop0, "고친 것이 없으면 꺼짐").toBeDisabled();
   await shot(page, "01_평가기준_처음");
 
   // 1) 합이 100 이 아니면 [저장]이 꺼지고 까닭이 보임
@@ -80,6 +82,7 @@ test("평가·경보 기준: 틀린 값 · 합 100 · [저장] · 새로 고침 
   expect([neg.ok, neg.error], "서버도 칸 이름으로 막음").toEqual([false, "항목 가중치 교재 칸은 0~100 사이 수로 넣어 주세요."]);
   await page.getByRole("button", { name: "고친 것 버리기" }).click();
   expect(await vals(), "고친 것 버리기 → 처음 값").toEqual(S.w0);
+  await expect(drop0, "버리면 다시 꺼짐").toBeDisabled();
 
   // 3) 바른 값: 첫 칸 +5, 마지막 칸 -5(합 100 그대로) → [저장] → 확인 창(학기 · 학생 수) → [취소]면 저장 안 함 → 다시 [저장] → [바꾸기]
   expect(S.used?.students, "보통 묶음에 기록이 있는 학생").toBeGreaterThan(0);
@@ -135,7 +138,8 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   await idle(page);
   const heads = page.getByRole("table", { name: /주간 기록 표$/ }).locator("thead");
   await expect(heads).toContainText("발표(횟수)", { timeout: 30_000 });
-  await expect(page.locator(".main")).toContainText("과제 점수: A 100점");
+  await expect(page.getByTestId("week-way")).toHaveText("이 학기는 발표를 횟수로, 테스트를 점수로 넣습니다."); // 표 바로 위 한 줄도 같은 기준에서
+  await expect(page.locator(".main")).toContainText("과제 점수: A 5점");
 
   await page.goto(`/#/${S.ws}/class/${S.term}/rules`);
   await idle(page);
@@ -159,7 +163,7 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
   for (const [i, v] of [5, 5, 10, 5, 15, 25, 35].entries()) await w.nth(i).fill(String(v));
   const modes = card("셈 방식").locator("select");
   for (const [i, v] of ["avg", "grade", "review"].entries()) await modes.nth(i).selectOption(v);
-  await card("과제 등급 → 점수").locator("input").nth(1).fill("70");
+  await card("과제 등급 → 점수").locator("input").nth(1).fill("3.5");
   await expect(card("감점 · 가점").locator("input").first(), "정하지 않으면 고정값").toHaveValue("5");
   await card("감점 · 가점").getByLabel("결석 1번마다 뺌").fill("10"); // 0048
   await page.getByRole("button", { name: "저장", exact: true }).click();
@@ -174,9 +178,8 @@ test("학기마다 다른 기준(0047): 학기를 골라 저장 → 그 학기�
 
   // 열어 둔 적 있는 주간 기록도 새 셈 방식의 칸 · 환산 글로
   await page.goto(`/#/${S.ws}/class/${S.term}/week/now`);
-  await expect(heads).toContainText("수업 참여(A~C)", { timeout: 30_000 });
-  await expect(page.locator(".main")).toContainText("B 70");
-  await expect(page.locator(".main")).toContainText("과제 점수: A 100점 · B 70점");
+  await expect(heads).toContainText("발표(0~5점)", { timeout: 30_000 });
+  await expect(page.locator(".main")).toContainText("과제 점수: A 5점 · B 3.5점");
   await shot(page, "07_학기기준_주간기록");
   // 과정 공통 · 다른 학기는 그대로
   const other = (await call(request, S.owner, "classMeta", {}, S.ws)).terms.find((t: J) => t.course_id === cid && t.id !== S.term);

@@ -15,7 +15,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, strIn } from "../../lib/util.ts";
 import { admStudent, AREA, onlyForeignAdm } from "../../lib/admission_scope.ts";
-import { calculateRecordScore, foreignColumns, type ForeignRecord, generateScoreCardsData, scoreForeign, scoreText, SEMS, tieBlank } from "../../lib/admission_foreign.ts";
+import { calculateRecordScore, foreignColumns, type ForeignRecord, generateScoreCardsData, plainTie, scoreForeign, scoreText, SEMS, tieBlank } from "../../lib/admission_foreign.ts";
 import { cleanReport, type ReportOpt } from "../../lib/admission_reporttext.ts";
 import { askCol, ownerAsk } from "../../lib/admission_owner.ts";
 
@@ -104,18 +104,20 @@ export default [
           coalesce((select ${askCol(tx)} from admission.record_files f join people.students s on s.id = f.student_id where f.id = d.record_file_id), false) as owner_ask
         from admission.diagnoses d left join core.users u on u.email = d.created_by
         where d.student_id = ${s.id} and d.engine = 'foreign' and d.status = 'active' order by d.created_at desc, d.id desc`;
-      const rows = list.map((r) => ({ id: r.id as number, total: r.total as number, tb_string: r.tb_string as string, alert: r.alert as boolean, missing_terms: r.missing_terms === true, created_at: r.created_at, by_name: r.by_name as string, ai: r.ai === true, owner_ask: r.owner_ask === true, text: scoreText(Number(r.total), String(r.tb_string), r.alert === true) }));
+      const rows = list.map((r) => ({ id: r.id as number, total: r.total as number | null, tb_string: r.tb_string as string, alert: r.alert as boolean, missing_terms: r.missing_terms === true, created_at: r.created_at, by_name: r.by_name as string, ai: r.ai === true, owner_ask: r.owner_ask === true, text: scoreText(r.total as number | null, String(r.tb_string), r.alert === true) }));
       if (!rows.length) return { ok: true, list: [], basis: null };
       const want = b.diagnosis_id ? Number(b.diagnosis_id) : rows[0].id;
-      if (!rows.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
+      if (!rows.some((x) => x.id === want)) fail("진단 기록을 찾지 못했습니다. 다시 불러온 뒤 해 주세요.", 404, "not_found");
       const [d] = await tx`select id::int as id, extracted_json, report_md, missing_terms, created_at, record_file_id from admission.diagnoses where id = ${want}`;
       const data = (d.extracted_json ?? {}) as ForeignRecord, sc = scoreForeign(data);
-      const cards = tieBlank(generateScoreCardsData(data, sc), sc.tbSequence);
+      // 점수가 빈 기록(옮겨 올 때 근거가 비었거나 깨짐): 빈 근거로 다시 셈하면 모두 A 로 채워 160점이 나온다 — 점수도 근거 카드도 지어내지 않는다
+      const none = rows.find((x) => x.id === want)!.total == null;
+      const cards = none ? [] : plainTie(tieBlank(generateScoreCardsData(data, sc), sc.tbSequence));
       const admin = ROLE_RANK[access!.role] >= ROLE_RANK.admin; // 원장(owner) 포함
       return {
         ok: true, list: rows, admin,
         basis: {
-          id: d.id, created_at: d.created_at, ...foreignColumns(sc),
+          id: d.id, created_at: d.created_at, ...(none ? { total: null, tb_string: "", alert: false } : foreignColumns(sc)),
           // 성적 누락: AI 채점(옮겨 온 옛 채점 포함)이 2-1·2-2·3-1 성적 칸을 못 찾음(원본 보고서 머리 경고 — admission_foai.ts missingTerms). 손 채점 줄은 늘 false
           missing_terms: d.missing_terms === true, owner_ask: await ownerAsk(tx, d.record_file_id),
           // 관리 = 점수·배점·설명까지, 그 밖 = 근거 문장만(원본 교사 보기)

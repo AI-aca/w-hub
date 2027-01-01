@@ -7,7 +7,7 @@ import { Directive, directive, type ElementPart, type PartInfo, PartType } from 
 import { ADMIN_MENU, MENUS, type MenuDef } from "../shared/core/menu";
 import { href } from "../shared/core/route";
 import { icon, navItem } from "../shared/ui/icons";
-import { askLeave } from "../shared/ui/dialog";
+import { askLogout } from "./permwatch";
 import { myPerms } from "../areas/home/myperm";
 import type { App, View } from "./app";
 import { logo } from "../shared/core/brand";
@@ -18,7 +18,7 @@ import { pickMenu } from "../shared/ui/pick_menu";
 /** 위 띠 왼쪽 로고(흰 바탕, 항목 117 공용 틀): 서버가 준 그 작업공간의 top 로고 → 작업공간 A 는 저장소의 확정 로고(원 + W, 밝은 바탕용 — 홈페이지 머리와 같은 판)
  *  → 없으면 글자 표시 W. 옆의 'W-HUB' 글자는 늘 둔다(그림은 대체 글자를 비워 이름이 두 번 읽히지 않게) */
 const A_MARK = (h: number) => `${import.meta.env.BASE_URL}brand/a-mark-h${h}.png`;
-const topLogo = (ws: string) => {
+export const topLogo = (ws: string) => {
   const l = logo(ws, "top");
   if (l) return html`<img class="brand-top" src=${l.url} alt="" width=${l.w} height=${l.h}>`;
   return ws === "weiz" ? html`<img class="brand-top" src=${A_MARK(40)} srcset=${`${A_MARK(40)} 1x, ${A_MARK(80)} 2x, ${A_MARK(120)} 3x`} alt="" width="42" height="40">` : html`<i>W</i>`;
@@ -208,10 +208,10 @@ export function markMore(box: HTMLElement): void {
     const max = ox === "auto" || ox === "scroll" ? box.scrollWidth - box.clientWidth : 0;
     const v = max <= 1 ? "" : `${box.scrollLeft > 1 ? "l" : ""}${box.scrollLeft < max - 1 ? "r" : ""}`;
     if (v) box.dataset.more = v; else delete box.dataset.more;
-    // 표 상자의 흐림 띠(app.css ::after)가 굴려도 보이는 오른쪽 끝에 있게 굴린 거리(속성 바뀜은 watchMore 가 보지 않음)
+    // 표 상자의 흐림 띠(app.css ::after)가 굴려도 보이는 오른쪽 끝에 있게 굴린 거리(속성 바뀜은 watchMore 가 보지 않음). 띠가 있을 때(r)만 쓴다 — 쓸 때마다 표 안 모든 칸의 모양을 다시 셈해 학생 500명 표가 굴릴 때 멎었다
     const l = `${box.scrollLeft}px`, t = `${box.scrollTop}px`;
-    if (box.style.getPropertyValue("--more-l") !== l) box.style.setProperty("--more-l", l);
-    if (box.style.getPropertyValue("--more-t") !== t) box.style.setProperty("--more-t", t);
+    if (v.includes("r") && box.style.getPropertyValue("--more-l") !== l) box.style.setProperty("--more-l", l);
+    if (v.includes("r") && box.style.getPropertyValue("--more-t") !== t) box.style.setProperty("--more-t", t);
   };
   if (!watched.has(box)) {
     watched.add(box);
@@ -295,7 +295,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
       <button @click=${() => { popOpen = !popOpen; app.redraw(); }} aria-label="내 계정" title=${u.name || u.email}><i>${(u.name || u.email)[0]}</i><span class="me-n">${u.name || u.email}</span></button>
       ${popOpen ? html`<div class="pop"><div class="em">${u.name ? html`<b class="nm">${u.name}</b><br>` : nothing}${u.email}${u.is_owner ? html`<br><span class="chip info owner">원장</span>` : nothing}</div>
         ${myPerms(app)}
-        <button class="btn wide" @click=${async () => { popOpen = false; if (await askLeave()) onLogout(); else app.redraw(); }}>로그아웃</button></div>` : nothing}
+        <button class="btn wide" @click=${async () => { popOpen = false; if (await askLogout()) onLogout(); else app.redraw(); }}>로그아웃</button></div>` : nothing}
     </div>
     ${mb.sub}
   </header>

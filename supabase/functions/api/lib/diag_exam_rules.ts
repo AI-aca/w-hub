@@ -45,6 +45,14 @@ export function newSessionToken(rand: Rand = cryptoRand): string {
   return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_");
 }
 
+/** 시작의 답을 잃고 같은 브라우저가 다시 보낼 때 같은 세션으로 이어지게: 화면의 열쇠(start_key) + 그 입장 코드로 정해지는 세션 토큰.
+ *  코드가 다르면(다른 응시 · 이어하기 코드) 다른 토큰이고, 열쇠를 모르는 다른 기기는 만들 수 없다. 열쇠가 없거나 꼴이 틀리면 null(늘 새 토큰) */
+export async function startToken(codeHash: string, key: unknown): Promise<string | null> {
+  if (typeof key !== "string" || !/^[A-Za-z0-9_-]{20,64}$/.test(key)) return null;
+  const h = await sha256(`diag-start:${codeHash}:${key}`);
+  return newSessionToken((n) => Uint8Array.from({ length: n }, (_, i) => parseInt(h.slice(i * 2, i * 2 + 2), 16)));
+}
+
 /** 세션 토큰 지문. 꼴이 틀리면 null */
 export async function sessionTokenHash(input: unknown): Promise<string | null> {
   return typeof input === "string" && SESSION_RE.test(input) ? await sha256(`diag-session:${input}`) : null;
@@ -155,9 +163,11 @@ export function cleanPlays(plays: unknown): Plays {
   }
   return cur;
 }
-/** 서버 기록(attempts.audio_plays)에서 한 번 더 듣기: 남았으면 새 기록, 아니면 거절(기록 그대로). 원본 기록은 바꾸지 않는다 */
-export function audioPlay(plays: unknown, bundleId: string, max: unknown): { ok: boolean; plays: Plays; used: number; left: number } {
+/** 서버 기록(attempts.audio_plays)에서 한 번 더 듣기: 남았으면 새 기록, 아니면 거절(기록 그대로). 원본 기록은 바꾸지 않는다.
+ *  heard = 화면이 소리를 받은 횟수. 서버 기록이 그보다 딱 하나 많으면 앞 누름의 답을 화면이 못 받은 것이라 같은 누름으로 다시 준다(횟수 그대로) */
+export function audioPlay(plays: unknown, bundleId: string, max: unknown, heard?: unknown): { ok: boolean; plays: Plays; used: number; left: number } {
   const cur = cleanPlays(plays), m = maxPlays(max), used = cur[bundleId] ?? 0;
+  if (used > 0 && heard === used - 1) return { ok: true, plays: cur, used, left: Math.max(0, m - used) };
   if (used >= m) return { ok: false, plays: cur, used, left: 0 };
   const next = { ...cur, [bundleId]: used + 1 };
   return { ok: true, plays: next, used: used + 1, left: m - used - 1 };
@@ -212,5 +222,6 @@ export function examPayload(a: {
   };
 }
 
-/** diagSubmit 응답: 점수·채점 결과 없이 이것만(Q-03·Q-13) */
-export const submitReply = (submitted_at: Date) => ({ ok: true as const, submitted_at: submitted_at.toISOString() });
+/** diagSubmit 응답: 점수·채점 결과 없이 이것만(Q-03·Q-13). not_saved = 시간이 끝난 뒤에 닿아 쓰지 않은 답의 문항 번호(있을 때만 — 화면이 학생에게 알림) */
+/** again = 앞서 이미 제출된 것이라 이번에 보낸 답은 쓰지 않았음(화면이 그 사실을 알린다 — 틀245) */
+export const submitReply = (submitted_at: Date, not_saved: number[] = [], again = false) => ({ ok: true as const, submitted_at: submitted_at.toISOString(), ...(not_saved.length ? { not_saved } : {}), ...(again ? { again } : {}) });

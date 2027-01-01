@@ -2,8 +2,9 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { sendKeys } from "../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { ask, busyFlag, errMsg, mdw, openDialog, savingLeave, toast } from "../../shared/ui/ui";
+import { lostOr } from "./rowbase";
 import { longCells } from "../../shared/ui/long_cells";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { type App, can } from "../../shell/app";
@@ -13,7 +14,7 @@ import { hereAt, S, subjName, today } from "./state";
 
 export interface Fu {
   id: number; student_id: string; class_id: number | null; subject_id: number | null; staff_id: string | null; staff_name: string;
-  on_date: string; kind: string; body: string; alert_key: string | null; created_by: string;
+  on_date: string; kind: string; body: string; alert_key: string | null; /** 내가 쓴 기록이면 내 메일, 남의 것이면 빈 글(서버가 남의 메일을 싣지 않음) */ created_by: string;
 }
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
 /** 조치 기록이 바뀔 때마다 늘어남(집중관리·과목 경보가 다시 불러오는 표시) */
@@ -72,7 +73,7 @@ function openLogs(app: App, key: string, name: string, L: Fu[], after: () => voi
       { key: "body", label: "내용", wrap: true, mid: true, value: (f) => f.body },
       { key: "by", label: "쓴 사람", fit: true, value: (f) => f.staff_name || "-" },
       ...(act ? [{ key: "del", label: "삭제", act: true, value: () => "", cell: (f: Fu) => mine(f)
-        ? html`<button class="btn sm" aria-label=${`${md(f.on_date)} ${f.kind} 기록 삭제`} ?disabled=${DEL.busy} @click=${() => del(f, redraw)}>삭제</button>` : "-" }] : []),
+        ? html`<button class="btn sm bad" aria-label=${`${md(f.on_date)} ${f.kind} 기록 삭제`} ?disabled=${DEL.busy} @click=${() => del(f, redraw)}>삭제</button>` : "-" }] : []),
     ];
     return html`<div class="db">${table(rows, cols, st, { redraw, label: "조치 기록", narrow: ["date", "body"], empty: "기록 없음" })}</div>`;
   }, { size: "l", leave: savingLeave(() => DEL.busy), onClose: () => {
@@ -90,9 +91,8 @@ export interface FormOpt { student_id: string; name: string; /** 그 줄의 반(
 /** 날짜가 목록의 기간 밖이면 알릴 글, 안이거나 빈 날짜면 "" */
 function outText(w: FormOpt["win"], d: string): string {
   if (!w || !d || (d >= w.from && d < w.to)) return "";
-  const last = new Date(Date.parse(`${w.to}T00:00:00Z`) - 864e5).toISOString().slice(0, 10); // to 는 다음 기간 첫날
-  const span = w.from < "1000" ? `${md(last)}까지` : `${md(w.from)} ~ ${w.to > "9999" ? "학기 끝" : md(last)}`; // 차수가 없으면(지금까지) 처음 날이 없음
-  return `이 기록은 고른 기간(${span}) 밖이라 이 목록에는 안 보${w.logs ? "입니다." : "이고 ‘조치 전’으로 남습니다."}`;
+  // 관리 대상의 기간은 늘 학기 처음 ~ 오늘(원장님 12-31) — 학기 시작 날을 안 적은 학기는 처음 날이 없음
+  return `이 기록은 ${w.from < "1000" ? "" : `학기 처음(${md(w.from)}) ~ `}오늘까지의 기록이 아니라 이 목록에는 안 보${w.logs ? "입니다." : "이고 ‘조치 전’으로 남습니다."}`;
 }
 /** 조치 기록 적기 창(뼈대 9절 — 30초 일, 끝나면 보던 표로 돌아옴). 날짜·유형·작성 선생님·내용. 저장되면 done().
  *  고친 것이 있는 채 닫으면 묻고, [버리고 닫기]면 적던 것을 지운다(물음 글 그대로). 묻지 않고 닫힌 것(고친 것 없음)은 남겨 같은 학생·과목·경보로 다시 열면 그대로(F.key).
@@ -105,7 +105,7 @@ export function openFu(app: App, o: FormOpt, done: () => void): void {
   if (F.key !== key) { const t = today(); Object.assign(F, { key, on_date: o.from && t < o.from ? o.from : t, kind: KINDS[0], staff_id: o.staff_id ?? "", body: "" }); }
   const f = F;
   const staff = (S.meta?.staff ?? []).filter((s) => s.active || s.id === o.staff_id);
-  const st = { busy: false };
+  const st = { busy: false }, keys = lostKeys(KEYS);
   const L = longCells("followup", { body: ["내용은", 500] });
   L.input("body", f.body, () => {}); // 앞서 쓰다 남긴 글
   const b0 = { ...F }; // 연 때의 값 — 이것과 달라야 고친 것
@@ -117,12 +117,14 @@ export function openFu(app: App, o: FormOpt, done: () => void): void {
     const at = hereAt(), ok = otherOk(app, "scores_weekly", o.class_id);
     if (ok !== true && (!await ok || st.busy)) return; // 묻는 사이 한 번 더 누른 저장은 하나로
     st.busy = true; redraw();
+    let sent: unknown = null;
     try {
       const body = { term_id: at.term, student_id: o.student_id, subject_id: o.subject_id, staff_id: f.staff_id || null,
         on_date: f.on_date, kind: f.kind, body: f.body.trim(), alert_key: o.alert_key ?? null };
-      const r = await track(api<{ id: number }>("followupSave", { ...body, client_key: KEYS.of(body) }));
+      sent = body;
+      const r = await track(api<{ id: number }>("followupSave", { ...body, ...keys.of(body) }));
       fresh = Number(r.id) || 0;
-      KEYS.done(body);
+      keys.done(body);
       fuDirty.n++;
       toast("기록했습니다.", "ok");
       F.key = "";
@@ -131,7 +133,7 @@ export function openFu(app: App, o: FormOpt, done: () => void): void {
       close();
       done();
       return;
-    } catch (e) { toast(errMsg(e), "bad"); }
+    } catch (e) { if (sent) lostOr(keys, sent, e); toast(errMsg(e), "bad"); }
     st.busy = false; redraw();
   };
   openDialog(`조치 기록 — ${o.name}`, (close, redraw, cancel) => { const out = outText(o.win, f.on_date); return html`<div class="db"><div class="form">

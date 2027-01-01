@@ -1,5 +1,5 @@
 // 작업공간 B 선생님의 하루(총괄 task_0fc524d6d83c): 센터 하나만 맡은 편집 선생님 계정으로 홈 → 일일보고 쓰기·고치기 → 온라인 진단
-//   (시험지 고르기 · 입장 코드 · 학생 응시 · 채점 결과 · 성적표 · 수동 입력) → 내신 성적 입력 → 생기부 · 자소서 · 면접 · 지원·합격.
+//   (시험지 고르기 · 입장 코드 · 학생 응시 · 채점 결과 · 성적표 · 점수 직접 넣기) → 내신 성적 입력 → 생기부 · 자소서 · 면접 · 지원·합격.
 //   이미 걸은 B 차례(daily_walk_b · wsb_diag_walk 1·2 · wsb_naesin_walk · wsb_adm_walk 1~3)는 모두 '모든 센터' 계정이었다.
 //   여기서는 B 에 센터를 하나 더 만들어 둘째 센터 학생이 이 선생님 화면에 섞이지 않는지 · 홈의 수와 화면의 수가 같은지를 본다.
 //   볼 것: 새로 고친 뒤 값 · 눌러도 아무 일 없는 단추 · 권한 없는 단추 · 500/NaN/undefined.
@@ -10,6 +10,7 @@ import { expect as baseExpect, test, type Locator, type Page } from "@playwright
 import { apiCall, type J, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ mode: "serial" });
@@ -22,7 +23,7 @@ const T = { email: "wt-day@test.kr", name: "가상하루쌤" };
 const SCH = "가상하루중학교", C2 = "가상센터둘";
 const MINE = ["가상하루갑", "가상하루을", "가상하루병"], OTHER = "가상하루정"; // 앞 셋 = 선생님 센터 · 정 = 둘째 센터
 const DAY = "2026-12-21";
-const year = new Date().getFullYear();
+const year = calYear;
 const call = (rq: Parameters<typeof token>[0], action: string, body: J = {}) => apiCall(rq, action, body, S.owner, WS);
 
 // ---- 걸음 기록 ----
@@ -115,7 +116,7 @@ test("준비(다른 메뉴의 일): 둘째 센터 · 센터 하나만 맡은 선
   }
 });
 
-test("1 홈: 기록 학생 · 진단 전 입시 학생 — 선생님 센터만 · 원장보다 하나 적음 · 화면 수와 같음", async ({ page, browser }) => {
+test("1 홈: 기록 학생 · 생기부 · 진단할 학생 — 선생님 센터만 · 원장보다 하나 적음 · 화면 수와 같음", async ({ page, browser }) => {
   test.setTimeout(300_000);
   await teacher(page);
   await shot(page, "홈_선생님");
@@ -142,7 +143,7 @@ test("1 홈: 기록 학생 · 진단 전 입시 학생 — 선생님 센터만 �
   done("1. 홈 → 학생 목록", "-", `선생님 재원 ${rN} · 진단 전 ${aN} / 원장 재원 ${oRoster} · 진단 전 ${oAdm} / 학생 목록 ${stu.length}줄`);
   expect(rN, "홈 기록 학생 = 학생 목록 줄").toBe(stu.length);
   expect(rN, "선생님 센터 셋").toBe(MINE.length);
-  expect(aN, "진단 전 입시 학생 = 원장 - 1").toBe(oAdm - 1);
+  expect(aN, "생기부 · 진단할 학생 = 원장 - 1").toBe(oAdm - 1);
   expect(oRoster, "원장 재원 = 넷").toBe(MINE.length + 1);
   // 진단 전 할 일 줄을 누르면 그 학생 생기부
   await page.goto(`/#/${WS}/home`); await idle(page);
@@ -150,9 +151,9 @@ test("1 홈: 기록 학생 · 진단 전 입시 학생 — 선생님 센터만 �
   const who = (await it.locator("b").innerText()).trim();
   await press(it);
   await idle(page);
-  await expect(page.locator(".content")).toContainText(who.split(/\s|·/)[0]);
+  await expect(page.locator(".main .head")).toContainText(who.split(/\s|·/)[0]);
   await shot(page, "홈_진단전_줄_누름");
-  done("1b. 홈 '진단 전 입시 학생' 줄 누름", "-", `${who} · ${decodeURIComponent(page.url().replace(/^.*#/, "#"))}`);
+  done("1b. 홈 '생기부 · 진단할 학생' 줄 누름", "-", `${who} · ${decodeURIComponent(page.url().replace(/^.*#/, "#"))}`);
 });
 
 test("2 일일보고: 그날 줄 쓰기 → 새로 고침 → 고치기 → 새로 고침", async ({ page }) => {
@@ -184,7 +185,7 @@ test("2 일일보고: 그날 줄 쓰기 → 새로 고침 → 고치기 → 새�
   done("2b. 수강료 고치기", "새로 고친 뒤 230,000");
 });
 
-test("3 온라인 진단: 시험지 고르기 → 입장 코드 → 학생 응시 · 제출 → 채점 결과 · 확정 → 성적표 → 수동 입력", async ({ page, browser }) => {
+test("3 온라인 진단: 시험지 고르기 → 입장 코드 → 학생 응시 · 제출 → 채점 결과 · 확정 → 성적표 → 점수 직접 넣기", async ({ page, browser }) => {
   test.setTimeout(600_000);
   await teacher(page);
   await press(top(page, "온라인 진단"));
@@ -259,7 +260,7 @@ test("3 온라인 진단: 시험지 고르기 → 입장 코드 → 학생 응�
   await shot(page, "진단_성적표");
   await page.keyboard.press("Escape");
   done("3c. 성적표 보기", "-", kpi.slice(0, 80));
-  await press(dside(page, "수동 입력"));
+  await press(dside(page, "점수 직접 넣기"));
   await idle(page);
   await type(page.getByTestId("diag-man-name"), "가상하루종이");
   const gr = page.locator("select[data-testid=diag-man-grade]");
@@ -270,9 +271,9 @@ test("3 온라인 진단: 시험지 고르기 → 입장 코드 → 학생 응�
   await expect(toast(page)).toContainText(/넣었습니다|저장/);
   await page.reload(); await idle(page);
   await expect(page.getByTestId("diag-man-list")).toContainText("가상하루종이");
-  await clean(page, "수동 입력");
+  await clean(page, "점수 직접 넣기");
   await shot(page, "진단_수동입력_목록");
-  done("3d. 수동 입력(영역별 두 칸) → 넣기", "새로 고친 뒤 목록에 남음");
+  done("3d. 점수 직접 넣기(영역별 두 칸) → 넣기", "새로 고친 뒤 목록에 남음");
 });
 
 test("4 내신: 성적 입력 둘 → 새로 고침 · 둘째 센터 학생은 고르기에 없음 → 홈 수 = 화면", async ({ page }) => {
@@ -348,6 +349,6 @@ test("5 생기부 · 자소서 · 면접 · 지원·합격: 선생님 센터 학
   await shot(page, "입시_지원합격_한학생_합");
   done("5b. 지원·합격 → 학생 → [지원·합격에서 넣기] → 서류 전형 합", "새로 고친 뒤 남음", decodeURIComponent(page.url().replace(/^.*#/, "#")));
   const p1 = await homeKey(page, '.ht-g[data-key="adm_pass"]');
-  done("5c. 홈 합불 미입력 묶음", "-", `앞: ${p0 || "없음"} / 뒤: ${p1 || "없음"}`);
+  done("5c. 홈 결과 안 넣은 학생 묶음", "-", `앞: ${p0 || "없음"} / 뒤: ${p1 || "없음"}`);
   expect(BAD, "500 · 화면 오류").toEqual([]);
 });

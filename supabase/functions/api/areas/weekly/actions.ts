@@ -6,15 +6,18 @@ import { josa } from "../../lib/josa.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { cellOf, courseOf, termOf } from "../../lib/scope.ts";
-import { Fail, fail, numIn, numVal, str, uuidIn } from "../../lib/util.ts";
+import { Fail, fail, numVal, str, uuidIn } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
-import { EV } from "../../lib/class_words.ts";
-import { ruleKo, ruleSet, usedBy } from "../../lib/weekly_rules_used.ts";
-import { changeLogReady, logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
+import { ruleKo, ruleSet, rulesSent, usedBy } from "../../lib/weekly_rules_used.ts";
+import { logChanges, mustOwnCell, same } from "../../lib/class_change.ts";
 import { pointsOf, RULES_DEF } from "../../lib/weekly_eval.ts";
-import { classOn, membersOf, pausedOn } from "../../lib/class_on.ts";
+import { cellDays, holdEnroll, stayed } from "../../lib/class_follow.ts";
+import { classFor, lostKid, membersOf, pausedOn, quitOf, stay } from "../../lib/class_on.ts";
+import { sciCell, sciSubjects } from "../../lib/class_sci.ts";
 import { fillRows } from "../../lib/week_fill.ts";
-import { checkValue, clean, type Field, FIELDS, lockStudents, norm, putRecord, putRecords, recVal } from "../../lib/weekly_cell.ts";
+import { cellVal, checkValue, clean, type Field, FIELDS, lockStudents, logRecords, mustFive, norm, putRecord, putRecords, type RecChange } from "../../lib/weekly_cell.ts";
+import { wasIn } from "../../lib/mock_setcell.ts";
+import { marksOn, putMark } from "../../lib/week_test.ts";
 
 const DEF = RULES_DEF; // 규칙 줄이 없는 과정 = 구성 정리 방식(항목 186)
 /** 평가·경보 기준. termId 를 주면 그 학기에 따로 정한 기준(class.term_rules, 0047), 없으면 과정 기준(class.rules), 그것도 없으면 기본값(DEF).
@@ -30,6 +33,8 @@ export async function rules(tx: Tx, courseId: number, termId: number | null = nu
   if (r) r.points = pointsOf(r.points); // 정하지 않은 감점 · 가점은 고정값으로 채워 준다(0048)
   return r ?? { ...DEF, updated_at: null, updated_by: "", updated_by_name: "", own: false };
 }
+/** 화면에 보내는 기준: 마지막에 저장한 사람은 이름만. 메일은 본 사람 자기 것일 때만(남의 메일은 관리 › 선생님에서만) */
+const rulesOut = <T extends { updated_by?: string }>(r: T, mail: string): T => ({ ...r, updated_by: r.updated_by === mail ? mail : "" });
 /** 기준을 따로 정한 학기 번호(과정 안) */
 const ownTerms = async (tx: Tx, courseId: number): Promise<number[]> =>
   (await tx`select r.term_id::int as id from class.term_rules r join class.terms t on t.id = r.term_id where t.course_id = ${courseId} order by r.term_id`).map((x) => x.id as number);
@@ -66,23 +71,16 @@ async function maxOf(tx: Tx, sessionId: number, subjectId: number | null, course
   return r?.mx ?? null;
 }
 
-async function mockMaxRows(tx: Tx, termId: number) {
-  return await tx`select s.id::int as session_id, s.on_date::text as on_date, s.start_t, s.week_label, b.id::int as subject_id, b.name as subject,
-                         b.category, (select m.max_score::float from class.mock_max m where m.session_id = s.id and m.subject_id = b.id) as max_score,
-                         (select (x.mock_default ->> b.id::text)::float from class.rules x where x.course_id = b.course_id) as default_max
-                  from class.sessions s join class.session_cells c on c.session_id = s.id join class.subjects b on b.id = c.subject_id
-                  where s.term_id = ${termId} and s.mock group by s.id, b.id order by s.on_date, s.start_t, b.sort, b.id`;
-}
-
 async function sheet(tx: Tx, c: { session_id: number; class_id: number; course_id: number }) {
   const [info] = await tx`select s.on_date::text as on_date, s.start_t, s.end_t, s.week_label, s.mock, sc.subject_id::int as subject_id,
-                                 sb.name as subject, sb.category, f.name as staff, f.email as staff_email, k.name as class_name
+                                 sb.name as subject, sb.category, f.name as staff, k.name as class_name
                           from class.sessions s join class.session_cells sc on sc.session_id = s.id and sc.class_id = ${c.class_id}
                           join class.classes k on k.id = sc.class_id left join class.subjects sb on sb.id = sc.subject_id
                           left join org.staff f on f.id = sc.staff_id where s.id = ${c.session_id}`;
+  const sci = info?.subject_id != null && (await sciSubjects(tx, c.course_id)).has(info.subject_id as number); // 과학 과목은 과학 반(0060)
   const students = await tx`select e.student_id, s.name, s.name_no from class.enrollments e join people.students s on s.id = e.student_id
-                            where e.course_id = ${c.course_id} and e.class_id = ${c.class_id} and e.status = 'active' order by s.name, s.name_no, s.id`;
-  const records = await tx`select student_id, att, book, beh, nt, hw, act, act_g, test::float as test, mock::float as mock, ver, updated_by
+                            where e.course_id = ${c.course_id} and ${sci ? tx`coalesce(e.sci_class_id, e.class_id)` : tx`e.class_id`} = ${c.class_id} and e.status = 'active' order by s.name, s.name_no, s.id`;
+  const records = await tx`select student_id, att, book, beh, nt, hw, act, act_g, test::float as test, mock::float as mock, ver
                            from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} order by student_id`; // 차례를 정하지 않으면 읽을 때마다 줄 차례가 달라질 수 있다(저장이 되돌려진 뒤 시험이 흔들렸다)
   info.mock_max = info.mock ? await maxOf(tx, c.session_id, info.subject_id, c.course_id) : null;
   return { ok: true, info, students, records };
@@ -96,14 +94,15 @@ export async function lockCell(tx: Tx, c: { session_id: number; class_id: number
                         where s.id = ${c.session_id} for share of s`;
   if (!ok) fail("없는 회차 칸입니다. 그사이 회차가 삭제됐거나 반 칸이 빠졌습니다. 다시 불러오세요.", 404, "not_found");
 }
-/** 그 회차 날짜에 이 반이던 학생(반 이력 lib/class_on.ts — 주간 기록 weekSheet 명단과 같음) → 그날 휴회였는가.
- *  그만둔 학생은 그만두기 전 반으로 본다(지난 칸 고치기 — 옛 recordSave 는 과정 수강생이면 받았다). */
+/** 그 회차 날짜에 이 반이던 학생(반 이력 lib/class_on.ts — 주간 기록 weekSheet 명단과 같음) → 그날 휴회였는가. 반을 옮겼지만 이 칸에 남은 기록이 있는 학생도(장의 '반 옮김' 줄 — lib/class_follow.ts).
+ *  날짜 없이 그만둔 학생은 그만두기 전 반으로 본다(지난 칸 고치기 — 옛 recordSave 는 과정 수강생이면 받았다). */
 export async function onRoster(tx: Tx, c: { session_id: number; class_id: number; course_id: number }): Promise<Map<string, boolean>> {
   const [s] = await tx`select on_date::text as d from class.sessions where id = ${c.session_id}`;
-  const out = new Map<string, boolean>();
+  const out = new Map<string, boolean>(), sci = await sciCell(tx, c);
+  const left = new Set((await tx`select student_id::text as sid from class.records where session_id = ${c.session_id} and class_id = ${c.class_id}
+                             union select student_id::text from class.review_scores where session_id = ${c.session_id} and class_id = ${c.class_id}`).map((r) => r.sid as string)), days = await cellDays(tx, c, s.d);
   for (const [sid, m] of await membersOf(tx, c.course_id)) {
-    const e = m.e.status === "left" ? { ...m.e, status: "active" } : m.e;
-    if (classOn(e, m.moves, s.d) === c.class_id) out.set(sid, m.e.status !== "left" && pausedOn(m.e, m.moves, s.d));
+    if (classFor({ ...m, e: stay(m.e) }, s.d, sci) === c.class_id || (left.has(sid) && stayed(m, c.class_id, s.d, sci, days, c.session_id))) out.set(sid, !lostKid(m) && pausedOn(m.e, m.moves, s.d));
   }
   return out;
 }
@@ -114,10 +113,10 @@ async function mustBeOnRoster(tx: Tx, c: { session_id: number; class_id: number;
   if ((await onRoster(tx, c)).has(sid)) return;
   const [s] = await tx`select on_date::text as d from class.sessions where id = ${c.session_id}`;
   const m = (await membersOf(tx, c.course_id)).get(sid);
-  const k = m ? classOn(m.e.status === "left" ? { ...m.e, status: "active" } : m.e, m.moves, s.d) : null;
-  const [n] = k == null ? [] : await tx`select name from class.classes where id = ${k}`;
+  const k = m ? classFor({ ...m, e: stay(m.e) }, s.d, await sciCell(tx, c)) : null;
+  const [n] = k == null ? [] : await tx`select name from class.classes where id = ${k}`, q = m ? quitOf(m.moves) : null;
   const name = n ? String(n.name) : "";
-  throw new Fail(name ? `그날(${s.d})은 ${name} 학생입니다. 옮긴 날짜가 다르면 반편성에서 이동 날짜를 고치세요.` : `그날(${s.d})은 아직 반에 없던 학생입니다. 들어온 날짜가 다르면 반편성에서 날짜를 고치세요.`,
+  throw new Fail(name ? `그날(${s.d})은 ${name} 학생입니다. 옮긴 날짜가 다르면 반편성에서 이동 날짜를 고치세요.` : q && q.on_date <= s.d ? `${s.d} 수업 전에 그만둔 학생입니다(그만둔 날 ${q.on_date}). 날짜가 다르면 반편성에서 그만둔 날을 고치세요.` : `그날(${s.d})은 아직 반에 없던 학생입니다. 들어온 날짜가 다르면 반편성에서 날짜를 고치세요.`,
     400, "not_in_class", { class_id: k, class_name: name, on_date: s.d });
 }
 
@@ -127,18 +126,11 @@ export async function mockInfo(tx: Tx, c: { session_id: number; class_id: number
   return { mock: m.mock as boolean, max: m.mock ? await maxOf(tx, c.session_id, m.subject_id, c.course_id) : null };
 }
 
-export interface RecChange { student_id: string; field: Field; before: unknown; after: unknown; row_new: boolean }
-/** 성적 칸 바뀐 내역(0020 class.change_log, lib/class_change.ts). 칸 이름 = 그때 반 이름·회차 날짜·과목(학생 이름은 읽을 때 붙임) */
-export async function logRecords(tx: Tx, ws: string, email: string, c: { session_id: number; class_id: number; term_id: number; course_id: number }, kind: "edit" | "paste" | "undo", list: RecChange[]) {
-  if (!list.length || !(await changeLogReady(tx))) return [];
-  const [k] = await tx`select sc.subject_id::int as subject_id, coalesce(sb.name, '') as sub, k.name as cls, s.on_date::text as on_date
-                       from class.session_cells sc join class.sessions s on s.id = sc.session_id join class.classes k on k.id = sc.class_id
-                       left join class.subjects sb on sb.id = sc.subject_id where sc.session_id = ${c.session_id} and sc.class_id = ${c.class_id}`;
-  const label = k ? `${k.cls} ${k.on_date} ${k.sub}`.trim() : "";
-  return await logChanges(tx, ws, email, list.map((x) => ({
-    course_id: c.course_id, term_id: c.term_id, target: "record" as const, kind, field: x.field, session_id: c.session_id, class_id: c.class_id,
-    subject_id: k?.subject_id ?? null, student_id: x.student_id, before: x.before, after: x.after, row_new: x.row_new, label,
-  })));
+/** 이 칸을 읽고 쓰는 법: 발표를 0~5점으로 넣는 학기인가(five) · 복습 테스트로도 세는 학기인가(rev — 날짜 붙은 복습 점수를 '테스트' 칸으로 읽고 씀) */
+export async function cellWay(tx: Tx, c: { course_id: number; term_id: number }, f: Field) {
+  if (f !== "act" && f !== "act_g" && f !== "test") return { five: false, rev: false };
+  const r = ruleSet(await rules(tx, c.course_id, c.term_id));
+  return { five: r.act_mode !== "count", rev: f === "test" && r.test_mode !== "week" };
 }
 
 export default [
@@ -159,11 +151,12 @@ export default [
       const sid = uuidIn(body.student_id, "학생");
       await mustOwnCell(tx, ws, me, access, c);
       if (!(await tx`select 1 from class.enrollments where course_id = ${c.course_id} and student_id = ${sid}`).length) fail("이 과정의 수강생이 아닙니다.");
-      await mustBeOnRoster(tx, c, sid);
-      await lockCell(tx, c);
+      await holdEnroll(tx, c.course_id, [sid]);
+      await lockCell(tx, c); await mustBeOnRoster(tx, c, sid); // 회차를 잠근 뒤에 그날의 반을 본다(그사이 회차 날짜가 바뀔 수 있다)
       await lockStudents(tx, c, [sid]);
-      const [cur] = await tx`select ${tx(f)} as v, ver from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${sid}`;
-      const now = recVal(f, cur?.v);
+      const way = await cellWay(tx, c, f), mk = way.rev ? (await marksOn(tx, c, sid, true)).get(sid) : undefined;
+      const [cur] = mk ? [{ v: mk.score, ver: mk.ver }] : await tx`select ${tx(f)} as v, act_g, ver from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${sid}`;
+      const now = cellVal(f, cur, way.five);
       if ("from" in body) {
         const v = clean(f, body.value);
         // 이미 같은 값이면 그대로 둔다. 비교는 저장된 값 그대로(same) — 빈칸과 '출석'·'지참'은 보기에만 같고 저장은 다르다
@@ -174,7 +167,11 @@ export default [
           fail(`이 칸을 그사이 다른 분이 ${josa(String(shown), "으로")} 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
         }
       }
-      const r = await putRecord(tx, c, sid, f, body.value, me.email, await mockInfo(tx, c));
+      if (mk) { // 날짜 붙은 복습 점수: 그 줄을 고치고, 바뀐 내역에는 보이는 칸 그대로 테스트로
+        const v = clean(f, body.value) as number | null, ver = await putMark(tx, ws, me.email, c, mk, v);
+        if (!same(now, v)) await logRecords(tx, ws, me.email, c, "edit", [{ student_id: sid, field: f, before: now, after: v, row_new: false }]);
+        return { ok: true, ver, value: v }; }
+      const r = await putRecord(tx, c, sid, f, body.value, me.email, await mockInfo(tx, c), way.five);
       // 바뀐 내역(0020): 값이 바뀌었거나 이 저장이 기록 줄을 처음 만들었으면 한 줄(응답은 그대로)
       if (!cur || !same(now, r.value)) await logRecords(tx, ws, me.email, c, "edit", [{ student_id: sid, field: f, before: now, after: r.value, row_new: !cur }]);
       return { ok: true, ver: r.ver, value: r.value };
@@ -183,7 +180,8 @@ export default [
 
   /** 엑셀에서 붙여넣기: 한 항목을 여러 학생에게 한꺼번에. 하나라도 틀리면 아무것도 넣지 않는다.
    *  줄에 from(화면이 보던 값)이 있으면 칸 하나 저장(recordSave)과 같은 규칙으로 그 칸만 견준다: 그사이 바뀐 칸은 넣지 않고 나머지는 저장,
-   *  답에 blocked(막은 칸 = 학생 · 지금 값)를 붙인다. 이미 그 값인 칸은 그대로 둔다. from 이 없는 줄(옛 화면)은 견주지 않고 전처럼 저장. */
+   *  답에 blocked(막은 칸 = 학생 · 지금 값)를 붙인다. 이미 그 값인 칸은 그대로 둔다. from 이 없는 줄(옛 화면)은 견주지 않고 전처럼 저장.
+   *  줄의 was(답을 잃은 앞 값들) 가운데 하나가 지금 값이면 앞서 보낸 내 값이 들어간 것이라 막지 않는다(틀193). */
   defineAction({
     name: "recordsPaste", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
@@ -195,9 +193,10 @@ export default [
       if (!rows.length) fail("넣을 값이 없습니다.");
       const cleanRows = rows.map((r) => {
         if (!r || typeof r !== "object" || Array.isArray(r)) fail("붙여넣기 줄 모양이 올바르지 않습니다.");
-        const o = r as { student_id?: unknown; value?: unknown; from?: unknown };
-        return { student_id: uuidIn(o.student_id, "학생"), value: o.value, ...("from" in o ? { from: o.from } : {}) };
+        const o = r as { student_id?: unknown; value?: unknown; from?: unknown; was?: unknown };
+        return { student_id: uuidIn(o.student_id, "학생"), value: o.value, was: wasIn(o.was), ...("from" in o ? { from: o.from } : {}) };
       });
+      await holdEnroll(tx, c.course_id, cleanRows.map((r) => r.student_id));
       await lockCell(tx, c);
       // 그 수업 날 이 반이던 학생(반 이력), 그날 휴회 학생은 뺀다(옛 규칙 = 지금 반·수강 중만)
       const ok = new Set([...await onRoster(tx, c)].filter(([, p]) => !p).map(([sid]) => sid));
@@ -205,76 +204,34 @@ export default [
       await lockStudents(tx, c, cleanRows.map((r) => r.student_id));
       const mi = await mockInfo(tx, c);
       // 붙이기 전 값(바뀐 내역용): 학생마다 그 칸의 지금 값과 기록 줄이 있는지
-      const prev = new Map((await tx`select student_id::text as sid, ${tx(f)} as v from class.records where session_id = ${c.session_id} and class_id = ${c.class_id}`)
-        .map((x) => [x.sid as string, recVal(f, x.v)]));
+      const way = await cellWay(tx, c, f), marks = way.rev ? await marksOn(tx, c, null, true) : new Map();
+      const prev = new Map((await tx`select student_id::text as sid, ${tx(f)} as v, act_g from class.records where session_id = ${c.session_id} and class_id = ${c.class_id}`)
+        .map((x) => [x.sid as string, cellVal(f, x, way.five)]));
+      for (const [sid, m] of marks) prev.set(sid, m.score);
       const changes: RecChange[] = [];
       const all = cleanRows.map((r) => ({ ...r, value: checkValue(f, r.value, mi) })); // 하나라도 틀리면 여기서 멈춤(넣기 전)
+      for (const r of all) mustFive(f, r.value, way.five);
       // 견주는 값은 붙이기 전 값(같은 학생이 두 번 와도 첫 줄이 넣은 값을 남이 고친 것으로 보지 않게). 막힌 학생은 그 학생 줄 모두 넣지 않음
       const blocked = new Map<string, unknown>();
       for (const r of all) {
         const now = prev.get(r.student_id) ?? null;
-        if ("from" in r && !same(now, r.value) && norm(f, now) !== norm(f, r.from)) blocked.set(r.student_id, now);
+        if ("from" in r && !same(now, r.value) && ![r.from, ...r.was].some((x) => norm(f, x) === norm(f, now))) blocked.set(r.student_id, now);
       }
       const vals: { student_id: string; value: unknown }[] = [];
       for (const r of all) {
         const sid = r.student_id, value = r.value, had = prev.has(sid), was = had ? prev.get(sid) : null;
         if (blocked.has(sid) || ("from" in r && same(was, value))) continue;
+        const mk = marks.get(sid);
+        if (mk) { await putMark(tx, ws, me.email, c, mk, value as number | null); if (!same(was, value)) changes.push({ student_id: sid, field: f, before: was ?? null, after: value, row_new: false }); prev.set(sid, value); continue; } // 날짜 붙은 복습 점수는 그 줄을 고친다
         vals.push({ student_id: sid, value });
         if (!had || !same(was, value)) changes.push({ student_id: sid, field: f, before: was ?? null, after: value, row_new: !had });
         prev.set(sid, value); // 같은 학생이 두 번 오면 두 번째는 첫 번째 값에서
       }
-      await putRecords(tx, c, f, vals, me.email);
+      await putRecords(tx, c, f, vals, me.email, way.five);
       await logRecords(tx, ws, me.email, c, "paste", changes);
       await log(tx, me.email, "성적 붙여넣기", { session_id: c.session_id, class_id: c.class_id, field: f, count: cleanRows.length, ...(blocked.size ? { blocked: blocked.size } : {}) }, ws, "scores_weekly");
       const out = await sheet(tx, c);
       return cleanRows.some((r) => "from" in r) ? { ...out, blocked: [...blocked].map(([student_id, value]) => ({ student_id, value })) } : out;
-    },
-  }),
-
-  /** 실전특강 평가 만점 목록: 학기의 평가 회차 × 그 회차에 들어 있는 과목 */
-  defineAction({
-    name: "mockMaxList", who: { area: "scores_weekly", need: "viewer" },
-    run: async ({ tx, ws, body }) => ({ ok: true, rows: await mockMaxRows(tx, (await termOf(tx, ws, body.term_id)).id) }),
-  }),
-
-  /** 실전특강 평가 만점 저장(관리 권한). 빈 값이면 지운다. */
-  defineAction({
-    name: "mockMaxSave", who: { area: "scores_weekly", need: "admin" },
-    run: async ({ tx, ws, body, me }) => {
-      const t = await termOf(tx, ws, body.term_id);
-      const sid = numIn(body.session_id, "회차"), sub = numIn(body.subject_id, "과목");
-      const [ok] = await tx`select 1 from class.sessions s join class.session_cells c on c.session_id = s.id
-                            where s.id = ${sid} and s.term_id = ${t.id} and s.mock and c.subject_id = ${sub} limit 1`;
-      if (!ok) fail(`이 학기의 ${EV} 회차·과목이 아닙니다.`);
-      const mx = body.max_score == null || body.max_score === "" ? null : numVal(body.max_score, "만점이 올바르지 않습니다.");
-      if (mx != null && (!Number.isFinite(mx) || mx <= 0 || mx > 1000)) fail("만점이 올바르지 않습니다."); // from 비교보다 먼저(검수 낮음-3)
-      // 같은 회차·과목 만점 저장은 차례로(동시에 두 분이 고쳐도 비교·쓰기 사이에 끼지 않게). 지금 값 = 바뀐 내역의 이전 값 · from 비교
-      await tx`select pg_advisory_xact_lock(hashtext(${`weekly-max|${sid}|${sub}`}))`;
-      // 회차 줄을 for update 로 잠근다: 성적 저장(recordSave·붙여넣기·되돌리기)은 같은 줄을 for share 로 잡으므로(lockCell) 만점 줄이기와 원점수 넣기가
-      //   차례로 된다 — 어느 쪽이 먼저든 '만점을 넘는 원점수'가 남지 않음(검수 3절 참고)
-      await tx`select 1 from class.sessions where id = ${sid} for update`;
-      const [old] = await tx`select max_score::float as m from class.mock_max where session_id = ${sid} and subject_id = ${sub}`;
-      const cur = (old?.m as number | undefined) ?? null;
-      // from(새 화면, 칸 자동 저장): 보던 값과 지금 값이 다르면 쓰지 않고 지금 값으로 답한다(200 conflict — 내신 방식). 이미 그 값이면 그대로 성공
-      if ("from" in body) {
-        if (same(cur, mx)) return { ok: true, rows: await mockMaxRows(tx, t.id), max_score: cur };
-        if (!same(cur, body.from)) return { ok: true, conflict: true, max_score: cur, rows: await mockMaxRows(tx, t.id) };
-      }
-      if (mx == null) await tx`delete from class.mock_max where session_id = ${sid} and subject_id = ${sub}`;
-      else {
-        const [over] = await tx`select 1 from class.records r join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
-                                where r.session_id = ${sid} and c.subject_id = ${sub} and r.mock > ${mx} limit 1`;
-        if (over) fail(`이미 입력된 원점수 중 ${mx}점보다 큰 것이 있습니다.`);
-        await tx`insert into class.mock_max (session_id, subject_id, max_score, updated_by) values (${sid}, ${sub}, ${mx}, ${me.email})
-                 on conflict (session_id, subject_id) do update set max_score = excluded.max_score, updated_by = excluded.updated_by, updated_at = now()`;
-      }
-      await log(tx, me.email, `${EV} 만점`, { session_id: sid, subject_id: sub, max_score: mx }, ws, "scores_weekly");
-      if (!same(cur, mx)) {
-        const [lb] = await tx`select s.on_date::text as d, b.name from class.sessions s, class.subjects b where s.id = ${sid} and b.id = ${sub}`;
-        await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "mock_max", kind: "edit", field: "max_score", session_id: sid, subject_id: sub,
-          before: cur, after: mx, label: lb ? `${lb.d} ${lb.name}` : "" }]);
-      }
-      return { ok: true, rows: await mockMaxRows(tx, t.id), ...("from" in body ? { max_score: mx } : {}) };
     },
   }),
 
@@ -302,11 +259,11 @@ export default [
     name: "rulesGet", who: { area: "scores_weekly", need: "viewer" },
     // used = 이 과정에 이미 쌓인 기록(학기 수 · 학생 수) — 기준을 바꾸면 이 평가 값이 다시 계산된다고 화면이 묻는 데 씀(총괄 결정 12-23)
     // term_id 를 주면 그 학기가 쓰는 기준(own = 따로 정함). 과정 기준의 used 는 따로 정한 학기를 뺀다(과정 기준을 바꿔도 그 학기는 그대로)
-    run: async ({ tx, ws, body }) => {
+    run: async ({ tx, ws, body, me }) => {
       const { cid, tid } = await rulesAt(tx, ws, body);
       const r = await rules(tx, cid, tid);
       // used_course = 이 학기가 과정 기준을 쓸 때, 과정 기준을 바꾸면 다시 계산되는 것(화면이 과정 기준으로 열림)
-      return { ok: true, rules: r, used: await usedBy(tx, cid, tid), ...(tid != null && r.own !== true ? { used_course: await usedBy(tx, cid) } : {}), own_terms: await ownTerms(tx, cid) };
+      return { ok: true, rules: rulesOut(r, me.email), used: await usedBy(tx, cid, tid), ...(tid != null && r.own !== true ? { used_course: await usedBy(tx, cid) } : {}), own_terms: await ownTerms(tx, cid) };
     },
   }),
 
@@ -314,13 +271,14 @@ export default [
     name: "rulesSave", who: { area: "scores_weekly", need: "admin" },
     // term_id 를 주면 그 학기에 따로 둔다(0047 — 처음 저장할 때 그 학기 줄이 생김). 없으면 과정 기준
     run: async ({ tx, ws, body, me }) => {
-      const { cid, tid } = await rulesAt(tx, ws, body);
+      const { cid, tid } = await rulesAt(tx, ws, body), rs = await rulesSent(tx, ws, me.email, body, cid, tid);
       // 옛 화면이 연 기준(from)에는 감점 · 가점(points)이 없다 — 그 칸은 견주지 않는다
       const seen = (f: unknown, now: ReturnType<typeof ruleSet>) => JSON.stringify(ruleSet({ points: now.points, ...(f as Record<string, unknown>) }));
       // 평가·경보 기준은 한 번에 적용하는 묶음(총괄 결정 2). 같은 과정 저장은 차례로, from(화면이 연 기준)을 보내면 그사이 바뀌었는지 본다 → 409 conflict
       await tx`select pg_advisory_xact_lock(hashtext(${`weekly-rules|${cid}`}))`;
-      const was = ruleSet(await rules(tx, cid, tid));
-      if (body.from != null && seen(body.from, was) !== JSON.stringify(was)) {
+      const was = ruleSet(await rules(tx, cid, tid)), mine = await rs.mine(was);
+      if (rs.ended && mine) return { ok: true, again: true, rules: rulesOut(await rules(tx, cid, tid), me.email), own_terms: await ownTerms(tx, cid) };
+      if (rs.ended || (body.from != null && seen(body.from, was) !== JSON.stringify(was) && !mine)) {
         fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 다시 불러온 뒤 적용해 주세요.", 409, "conflict");
       }
       // 틀린 칸은 이름으로 알린다(실전특강 걷기 12-23: 어느 칸인지 말하지 않던 것)
@@ -346,8 +304,8 @@ export default [
         if (!ok.includes(x)) fail("셈 방식이 올바르지 않습니다.");
         return x;
       };
-      const rn = body.review_n == null || body.review_n === "" ? was.review_n : numVal(body.review_n, "복습 차수가 올바르지 않습니다.");
-      if (!Number.isInteger(rn) || rn < 1 || rn > 20) fail("복습 차수는 1~20 입니다.");
+      const rn = body.review_n == null || body.review_n === "" ? was.review_n : numVal(body.review_n, "복습 테스트 횟수가 올바르지 않습니다.");
+      if (!Number.isInteger(rn) || rn < 1 || rn > 20) fail("복습 테스트 횟수는 1~20 입니다.");
       const v = {
         weights: tx.json(weights), hw_scale: tx.json(pick(body.hw_scale, ["A", "B", "C", "D"], 100, "과제 등급")),
         mock_mode: mode("mock_mode", ["avg", "subject"]), act_mode: mode("act_mode", ["grade", "count"]), test_mode: mode("test_mode", ["review", "week"]), review_n: rn,
@@ -365,7 +323,7 @@ export default [
       await log(tx, me.email, "평가 규칙 저장", { course_id: cid, ...(tid != null ? { term_id: tid } : {}), weights }, ws, "scores_weekly");
       const now = await rules(tx, cid, tid), after = ruleSet(now);
       if (JSON.stringify(after) !== JSON.stringify(was)) await logChanges(tx, ws, me.email, [{ course_id: cid, term_id: tid, target: "rules", kind: "edit", field: "*", before: was, after, label: tid != null ? TERM_LABEL : "" }]);
-      return { ok: true, rules: now, own_terms: await ownTerms(tx, cid) };
+      return { ok: true, rules: await rs.keep(after, rulesOut(now, me.email)), own_terms: await ownTerms(tx, cid) };
     },
   }),
 
@@ -376,13 +334,13 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       await tx`select pg_advisory_xact_lock(hashtext(${`weekly-rules|${t.course_id}`}))`;
       const r0 = await rules(tx, t.course_id, t.id), was = ruleSet(r0);
-      if (r0.own !== true) return { ok: true, rules: r0, own_terms: await ownTerms(tx, t.course_id) };
+      if (r0.own !== true) return { ok: true, rules: rulesOut(r0, me.email), own_terms: await ownTerms(tx, t.course_id) };
       if (JSON.stringify(ruleSet({ points: was.points, ...((body.from ?? {}) as Record<string, unknown>) })) !== JSON.stringify(was)) fail("화면을 연 뒤에 다른 분이 평가·경보 기준을 바꿨습니다. 다시 불러온 뒤 적용해 주세요.", 409, "conflict");
       await tx`delete from class.term_rules where term_id = ${t.id}`;
       await log(tx, me.email, "학기 평가 규칙 삭제", { course_id: t.course_id, term_id: t.id }, ws, "scores_weekly");
       const now = await rules(tx, t.course_id, t.id);
       await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "rules", kind: "delete", field: "*", before: was, after: ruleSet(now), label: TERM_LABEL }]);
-      return { ok: true, rules: now, own_terms: await ownTerms(tx, t.course_id) };
+      return { ok: true, rules: rulesOut(now, me.email), own_terms: await ownTerms(tx, t.course_id) };
     },
   }),
 ];

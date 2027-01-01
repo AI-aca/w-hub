@@ -10,9 +10,11 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { conflictLook } from "./conflict_kit";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
 import { resetDb } from "./fixtures";
-import { auditPrint } from "./print_audit";
+import { prShot } from "./pr_shot";
+import { auditPrint, savedPdf } from "./print_audit";
 import { audit } from "./uiux_audit";
 import { API, WEB } from "./urls";
+import { prPhoto } from "./pr_photo";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -78,6 +80,8 @@ async function paperSame(page: import("@playwright/test").Page, src: string, tit
   await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
   await expect(page).toHaveTitle(t0);
   expect(await pageCss(), "인쇄 뒤 쪽 꾸밈 지움").toBe("");
+  await savedPdf(page, pv.getByRole("button", { name: "PDF로 저장" }), `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/print_all`, `B_일일보고_${title.replace(/\s+/g, "")}`, new RegExp(`^${title} .*20\\d\\d.*\\.pdf$`), { photo: `852/saved-${{ "일별 보고": "day", "주별 보고": "week", "월별 보고": "month" }[title] ?? "daily"}` });
+  if (title === "일별 보고") await prPhoto(page, 852, "daily");
   await pv.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(pv).toHaveCount(0);
 }
@@ -167,6 +171,21 @@ test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 �
     return { text: Math.ceil(c.measureText(el.placeholder).width), box: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
   });
   expect(fit.text, `안내 글 ${fit.text}px · 칸 ${fit.box}px`).toBeLessThanOrEqual(fit.box);
+  // 1280: 표를 옆으로 밀지 않아도 끝의 [삭제]까지 보이고, 줄인 칸의 글(고르기 · 안내 글 · 넣은 값)이 잘리지 않음
+  const was = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const ent = page.locator("table.daily-ent");
+  await expect.poll(() => ent.evaluate((t) => { const b = t.parentElement!; return b.scrollWidth - b.clientWidth; }), { message: "1280 에서 표가 넘친 폭(px)" }).toBeLessThanOrEqual(0);
+  await expect(page.getByRole("button", { name: "1번째 줄 삭제" })).toBeInViewport({ ratio: 1 });
+  expect(await ent.locator("select, input").evaluateAll((els) => els.flatMap((x) => {
+    const el = x as HTMLSelectElement & HTMLInputElement, cs = getComputedStyle(el), c = document.createElement("canvas").getContext("2d")!;
+    c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const texts = el.tagName === "SELECT" ? [...el.options].map((o) => o.text) : [el.value || el.placeholder];
+    const text = Math.ceil(Math.max(...texts.map((t) => c.measureText(t).width))), box = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    return text > box ? [`${el.getAttribute("aria-label")}: 글 ${text} · 칸 ${box}`] : [];
+  })), "1280 에서 잘린 글").toEqual([]);
+  await prShot(page, 911, "day-rows-1280", 1280);
+  await page.setViewportSize(was);
   await cell(page, 1, "수강료").fill("250,000");
   await cell(page, 1, "수강료").press("Tab");
   await cell(page, 1, "학년").selectOption("2");
@@ -189,14 +208,13 @@ test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 �
   await page.getByRole("button", { name: "펼치기" }).click();
   await page.getByRole("button", { name: "가상학생02 되살리기" }).click();
   await expect.poll(() => curCounts(page)).toEqual([100, 10, 5, 115]);
-  // 이미지로 저장(공용 부품): 학생수 카드가 PNG 로 내려받아짐 · 그림 맨 위 제목 줄(무슨 보고·언제) 만큼 카드보다 높고 세 표 모양(daily.css)이 들어가 아래가 잘리지 않음(둘러보기 12-17)
-  const cardH = await page.locator("#daily-count").evaluate((e) => (e as HTMLElement).offsetHeight);
+  // 이미지로 저장(공용 부품): 학생수 카드가 PNG 로 내려받아짐 · 그림은 [보기·인쇄]의 그 종이(A4 한 장 이상 — 모양 견줌은 daily_image.spec.ts)
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "이미지로 저장" }).click();
   const png = await dl;
   expect(png.suggestedFilename()).toMatch(/^일별 보고_2026-03-10_흰배경\.png$/);
   const ph = readFileSync(await png.path()).readUInt32BE(20) / 2; // PNG 높이(2배로 그림)
-  expect(ph, "제목 줄만큼 높음").toBeGreaterThan(cardH + 20);
+  expect(ph, "종이 한 장").toBeGreaterThanOrEqual(1123);
   await expect(page.locator(".daily-img-hold"), "화면 밖 사본은 저장 뒤 지움").toHaveCount(0);
   await paperSame(page, "#daily-count", "일별 보고", 1);
 });
@@ -322,6 +340,7 @@ test("열람: 입력 칸·단추가 잠기고 까닭이 보임", async ({ page }
   await open(page, "dd-vw@test.kr", dayUrl(DAY));
   await expect(page.getByTestId("daily-lock")).toContainText("보기만 할 수 있는 권한(열람)입니다");
   await expect(page.locator(".head").getByRole("button", { name: "+ 그날 줄" })).toHaveCount(0);
+  await expect(page.locator(".head .btn.pri"), "넣는 단추가 없는 계정은 [보기·인쇄]가 주 단추").toHaveText(["보기·인쇄"]);
   await expect(cell(page, 1, "학생")).toBeDisabled();
   await expect(page.getByRole("button", { name: "1번째 줄 삭제" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /등록으로 바꾸기/ })).toHaveCount(0);

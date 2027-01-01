@@ -1,16 +1,17 @@
-// 온라인 진단 › 수동 입력(성적·온라인 진단 편집): 종이 시험·밖에서 본 응시의 점수를 선생님이 넣는다. 원본 saveStudentScore(대조표 C-13).
+// 온라인 진단 › 점수 직접 넣기(성적·온라인 진단 편집): 종이 시험·밖에서 본 응시의 점수를 선생님이 넣는다. 원본 saveStudentScore(대조표 C-13).
 //   두 꼴: 문항별(mode 'items' — 문항마다 점수, 영역·난이도는 문항 정보로 합계) · 영역별(mode 'sections' — 영역 5칸, 난이도 점수 없음).
 //   영역 만점 = 그 시험지 문항 배점 합(원본 calcMax). 만점을 넘는 점수는 거절(원본 clampQScore 는 화면에서 막음).
 //   새로 만들기 = 응시 줄 하나(출처 manual, 제출함·확정) · 고치기 = 같은 줄의 점수를 바꿈(ver 확인).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { resendOf } from "../../lib/resend.ts";
+import { resendOf, sameAsSent } from "../../lib/resend.ts";
 import { fail } from "../../lib/util.ts";
 import { textIn, verIn } from "../../lib/bank_data.ts";
 import { normGrade, SECTIONS } from "../../lib/diag_calc.ts";
 import { resum, syncItems } from "../../lib/diag_grade.ts";
-import { attemptOf, DIAG, paperAssessment, scoreIn } from "../../lib/diag_data.ts";
+import { attemptOf, DIAG, paperAssessment, scoreIn, testDateIn } from "../../lib/diag_data.ts";
+import { lockForRename, renameLink } from "../../lib/diag_rename.ts";
 
 interface Vals { taker_name: string; grade: string; class_name: string; test_date: string | null; mode: "items" | "sections"; items: Record<string, unknown>; sections: Record<string, unknown> }
 function valsIn(v: unknown): Vals {
@@ -18,12 +19,27 @@ function valsIn(v: unknown): Vals {
   const o = v as Record<string, unknown>;
   const name = textIn(o.taker_name, 40, "이름", true).trim();
   if (!name) fail("이름을 넣으세요.");
-  const d = o.test_date == null || o.test_date === "" ? null : String(o.test_date);
-  if (d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(Date.parse(d)))) fail("응시일은 2026-12-17 꼴로 넣으세요.");
+  const d = testDateIn(o.test_date);
   const mode = o.mode === "sections" ? "sections" : "items";
   const obj = (x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {});
   return { taker_name: name, grade: normGrade(textIn(o.grade ?? "", 10, "학년", true)), class_name: textIn(o.class_name ?? "", 40, "학급", true).trim(),
     test_date: d, mode, items: obj(o.items), sections: obj(o.sections) };
+}
+
+/** 고칠 때 보낸 점수가 이미 든 점수와 모두 같은가(이름·학급·응시일만 고침).
+ *  같으면 점수를 다시 쓰지 않는다 — 다시 쓰면 지금 시험지의 문항·배점으로 맞춰져, 그사이 문항을 지웠거나 배점을 고친 시험지에서는 이름만 고쳐도 총점이 바뀐다.
+ *  지운 문항의 점수는 화면이 보낼 수 없으므로 견주지 않는다 */
+async function sameScores(tx: Tx, attemptId: number, v: Vals): Promise<boolean> {
+  const same = (sent: unknown, had: number) => (sent == null || sent === "" ? 0 : Number(sent)) === had; // 빈 칸은 0점
+  const rows = await tx`select i.bank_question_id::int as q, s.score::float8 as score from assess.item_scores s join assess.items i on i.id = s.item_id where s.attempt_id = ${attemptId}`;
+  if (v.mode === "items") {
+    const had = new Set(rows.filter((r) => r.q != null).map((r) => String(r.q)));
+    if (!rows.length || Object.entries(v.items).some(([k, s]) => s != null && s !== "" && !had.has(k))) return false; // 새 문항에 넣은 점수가 있음
+    return rows.every((r) => r.score != null && (r.q == null || same(v.items[String(r.q)], r.score as number)));
+  }
+  const [a] = await tx`select score_breakdown as b from assess.attempts where id = ${attemptId}`;
+  const b = a.b as { mode?: string; sections?: Record<string, { s: number }> } | null;
+  return !rows.length && b?.mode === "sections" && SECTIONS.every((k) => same(v.sections[k], Number(b.sections?.[k]?.s ?? 0)));
 }
 
 /** 점수 쓰기(문항별: 문항 줄마다 · 영역별: 합계 칸) */
@@ -54,33 +70,49 @@ async function writeScores(tx: Tx, attemptId: number, paper: { id: number; asses
            ver = ver + 1, updated_at = now() where id = ${attemptId}`;
 }
 
+/** 이미 넣은 기록 고치기: 점수를 고치지 않았으면 점수는 두고 판만 올린다 */
+async function rewrite(tx: Tx, attemptId: number, paper: { id: number; assessment_id: number }, v: Vals, by: string): Promise<void> {
+  if (await sameScores(tx, attemptId, v)) await tx`update assess.attempts set ver = ver + 1 where id = ${attemptId}`;
+  else await writeScores(tx, attemptId, paper, v, by);
+}
+
 export default [
-  /** 새로 만들기 { client_key, paper_id, values } · 고치기 { id, ver, values } → { id } · 그사이 바뀜 { conflict } */
+  /** 새로 만들기 { client_key, was_keys?, same_student?, paper_id, values } → { id } 또는 { ask_same, had }(답 못 받은 앞 기록이 이름만 같음) · 고치기 { id, ver, values, link? } → { id } 또는 { ask_link }(이은 응시의 이름을 다른 사람으로 — lib/diag_rename.ts) · 그사이 바뀜 { conflict } */
   defineAction({
     name: "diagManualSave", who: { area: DIAG, need: "editor" },
     run: async ({ tx, ws, me, body }) => {
       const v = valsIn(body.values);
       if (body.id == null || body.id === "") {
         const p = await paperAssessment(tx, ws, body.paper_id);
-        const rs = await resendOf(tx, ws, "diagManualSave", body.client_key, me.email);
-        if (rs.had) return { ok: true, again: true, id: Number(rs.had) };
-        const [a] = await tx`insert into assess.attempts (assessment_id, taker_name, grade_at, class_name, status, source, test_date, submitted_at, grade_status, created_by, updated_by)
+        const rs = await resendOf(tx, ws, "diagManualSave", body.client_key, me.email, body.was_keys);
+        // 답을 못 받고 점수를 고쳐 보냈으면 앞서 들어간 기록을 고친다(같은 시험지의 것만). 그사이 지운 기록이면 새로 만든다
+        const [old] = rs.had ? await tx`select ver, grade_at, class_name, total_score::float8 as total from assess.attempts where id = ${Number(rs.had)} and assessment_id = ${p.assessment_id} and deleted_at is null for update` : [];
+        if (old && !rs.fix) return { ok: true, again: true, id: Number(rs.had) };
+        if (old) sameAsSent(old.ver, rs);
+        else if ((await tx`select deleted_at from bank.papers where id = ${p.id}`)[0].deleted_at) fail("삭제한 시험지에는 점수를 새로 넣을 수 없습니다."); // 입장 코드 발급과 같은 규칙. 이미 넣은 기록 고치기는 됨
+        // 이름은 같은데 학년 · 학급이 다르면 이름이 같은 다른 학생일 수 있다 — 고치지 않고 화면이 묻게 한다(같은 학생이면 same_student 로 다시 보냄)
+        if (old && body.same_student !== true && ((old.grade_at ?? "") !== v.grade || old.class_name !== v.class_name)) return { ok: true, ask_same: true, had: { grade: old.grade_at ?? "", class_name: old.class_name, total: old.total } };
+        const [a] = old ? await tx`update assess.attempts set taker_name = ${v.taker_name}, grade_at = ${v.grade || null}, class_name = ${v.class_name}, test_date = ${v.test_date}::date,
+          updated_by = ${me.email}, updated_at = now() where id = ${Number(rs.had)} returning id::int as id` : await tx`insert into assess.attempts (assessment_id, taker_name, grade_at, class_name, status, source, test_date, submitted_at, grade_status, created_by, updated_by)
           values (${p.assessment_id}, ${v.taker_name}, ${v.grade || null}, ${v.class_name}, 'submitted', 'manual', ${v.test_date}::date, now(), 'confirmed', ${me.email}, ${me.email})
           returning id::int as id`;
-        await writeScores(tx, a.id as number, p, v, me.email);
-        await tx`update assess.attempts set grade_status = 'confirmed' where id = ${a.id}`;
-        await rs.keep(a.id as number);
-        await log(tx, me.email, "진단 수동 입력", { id: a.id, paper_id: p.id, mode: v.mode }, ws, DIAG);
+        await (old ? rewrite : writeScores)(tx, a.id as number, p, v, me.email);
+        const [now] = await tx`update assess.attempts set grade_status = 'confirmed' where id = ${a.id} returning ver`;
+        await rs.keep(a.id as number, now.ver as number);
+        await log(tx, me.email, old ? "진단 수동 입력 고치기" : "진단 수동 입력", { id: a.id, paper_id: p.id, mode: v.mode }, ws, DIAG);
         return { ok: true, id: a.id };
       }
+      await lockForRename(tx, ws, body.link);
       const a = await attemptOf(tx, ws, body.id, true);
       if (verIn(body.ver) !== a.ver) return { ok: true, conflict: true, id: a.id };
       if (a.status !== "submitted" || !a.paper_id) fail("제출한 응시만 고칠 수 있습니다.", 409, "not_submitted");
-      if (a.source !== "manual") fail("수동 입력으로 넣은 기록만 여기서 고칠 수 있습니다. 온라인 응시·옮겨 온 기록의 점수는 채점 관리에서 고치세요.", 409, "not_manual");
+      if (a.source !== "manual") fail("[점수 직접 넣기]로 넣은 기록만 여기서 고칠 수 있습니다. 온라인 응시·옮겨 온 기록의 점수는 채점 관리에서 고치세요.", 409, "not_manual");
+      const ask_link = await renameLink(tx, { ws, id: a.id, was: a.taker_name, now: v.taker_name, link: body.link, by: me.email });
+      if (ask_link) return { ok: true, ask_link, id: a.id };
       const p = await paperAssessment(tx, ws, a.paper_id);
       await tx`update assess.attempts set taker_name = ${v.taker_name}, grade_at = ${v.grade || null}, class_name = ${v.class_name}, test_date = ${v.test_date}::date,
                updated_by = ${me.email}, updated_at = now() where id = ${a.id}`;
-      await writeScores(tx, a.id, p, v, me.email);
+      await rewrite(tx, a.id, p, v, me.email);
       await tx`update assess.attempts set grade_status = 'confirmed' where id = ${a.id}`;
       await log(tx, me.email, "진단 수동 입력 고치기", { id: a.id, mode: v.mode }, ws, DIAG);
       return { ok: true, id: a.id };

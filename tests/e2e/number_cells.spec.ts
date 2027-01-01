@@ -103,12 +103,12 @@ test("실전특강 항목별(테스트 · 복습) · 학생·반편성 점수", 
   await page.reload();
   await page.getByRole("tab", { name: "한 항목씩 쓰기" }).click();
   await page.getByRole("combobox", { name: "항목" }).selectOption({ label: "복습 테스트" });
-  const rev = page.getByLabel(/복습 1차 점수$/).first();
+  const rev = page.getByLabel(/복습 1회 점수$/).first();
   await sent(page, "reviewSave", () => put(rev, "88"));
   await junk(page, rev, "88"); await page.reload(); await expect(rev).toHaveValue("88");
   await page.goto(`/#/${S.wsA}/class/${S.term}/week/now/${S.cls}/${S.sub}`);
-  const now = page.locator('.main input[data-f^="rev"]:enabled').first();
-  await sent(page, "reviewSave", () => put(now, "77"));
+  const now = page.locator('.main input[data-f="test"]:enabled').first();
+  await sent(page, "recordSave", () => put(now, "77"));
   await junk(page, now, "77"); await page.reload(); await expect(now).toHaveValue("77");
   await page.goto(`/#/${S.wsA}/class/${S.term}/roster`);
   const alg = page.getByLabel("가상학생11 대수", { exact: true });
@@ -170,7 +170,7 @@ test("내신: 우수자 기준 점수", async ({ page }) => {
 
 test("입시: 목표 점수 · 구간 점수 — 틀린 채 [저장]을 눌러도 저장하지 않음 · 외고 채점 출결", async ({ page }) => {
   await open(page, `${S.wsA}/record/settings`);
-  const card = page.getByLabel("목표 점수와 구간 기준"), t = card.getByLabel("목표 점수", { exact: true }), c1 = card.getByLabel("1번째 구간 점수"), save = card.getByRole("button", { name: "저장", exact: true });
+  const card = page.getByLabel("목표 점수 · 몇 점이면 무엇이라고 적을지"), t = card.getByLabel("목표 점수", { exact: true }), c1 = card.getByLabel("1번째 구간 점수"), save = card.getByRole("button", { name: "저장", exact: true });
   await expect(t).toHaveValue(/\d/);
   const v = await t.inputValue(), c = await c1.inputValue();
   await junk(page, c1, c);
@@ -188,7 +188,7 @@ test("입시: 목표 점수 · 구간 점수 — 틀린 채 [저장]을 눌러�
   await junk(page, ab, "4");
 });
 
-test("온라인 진단: 수동 입력 점수 · 시험지 제한 시간(창 안 알림)", async ({ page }) => {
+test("온라인 진단: 점수 직접 넣기 점수 · 시험지 제한 시간(창 안 알림)", async ({ page }) => {
   await open(page, `${S.wsB}/diag/manual?p=${S.p.pid}`);
   await page.getByTestId("diag-man-sections").click();
   const sc = page.getByLabel("듣기 점수");

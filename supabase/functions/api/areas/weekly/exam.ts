@@ -1,20 +1,22 @@
 // 실전특강의 시험 = 모의고사(원장님 확정 2026-12-19). 점수는 성적 › 모의고사 한 곳에서만 넣는다 — 여기에는 점수 넣기가 없다.
-// 여기서 하는 일: 평가 · 리포트에 넣을 모의고사 고르기(class.course_mocks — 과정마다, 관리 권한) · 빼기 표시(class.course_mock_skips, 입력 권한) · 회차 목록 · 회차 표 · 결과 보기(열람).
-//   학기의 회차 = 그 학년도 시험 가운데 넣기로 둔 것 · 그 학기가 끝나는 날까지(보기 class.term_rounds, 0052). 줄이 없는 시험은 넣은 것으로 본다.
+// 여기서 하는 일: 시험마다 석차 기준 · 해설 날(class.course_mocks — 과정마다, 관리 권한) · 빼기 표시(class.course_mock_skips, 입력 권한) · 회차 목록 · 회차 표 · 결과 보기(열람).
+//   학기의 회차 = 그 학년도 시험 가운데 그 학기 기간 안에 봤고 과정 학생이 한 명이라도 점수가 있는 것(보기 class.term_rounds, 0064). 사람이 고르지 않는다(원장님 12-31 — 체크 칸을 없앰).
+//   아직 아무도 점수가 없는 시험은 평가에는 없고 시간표 · 해설 날 · 설정에만 보인다(보기 class.term_mock_plan).
 // 계산은 lib/exam_calc.ts(회차) · lib/weekly_eval.ts(평가), 읽기는 dashboard.ts examWorld·evalData 한 곳(모의고사 점수는 lib/class_mock.ts 로 읽기만).
-// 같이 쓰기: 시험 넣기 · 빼기는 과정마다 차례로(advisory), 학생 빼기 저장은 그 잠금을 나눠 쥔다(시험 빼기와 학생 빼기가 겹쳐도 차례로).
+// 같이 쓰기: 시험 고치기는 과정마다 차례로(advisory), 학생 빼기 저장은 그 잠금을 나눠 쥔다.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { sameVer, termOf, ymdDate } from "../../lib/scope.ts";
+import { sameVer, termOf, ymdDate, ymdRead } from "../../lib/scope.ts";
 import { fail, numIn, numOpt, str, uuidIn, strIn } from "../../lib/util.ts";
 import { pctOf } from "../../lib/weekly_report.ts";
 import { EV } from "../../lib/class_words.ts";
+import { mustTeach } from "../../lib/class_change.ts";
 import { evalData, examWorld, groupRank, termPre, type World } from "./dashboard.ts";
 import { alertsCalc, focusTop } from "./focus.ts";
 import { isOpen } from "../../lib/weekly_alerts.ts";
 import { SKIP_ACTION, SKIP_WHY_MAX } from "../../lib/class_mock.ts";
-import { courseYear, lateMocks, yearMocks } from "../../lib/class_year.ts";
+import { courseYear, outMocks, yearMocks } from "../../lib/class_year.ts";
 
 const BASIS = ["course", "all"];
 
@@ -22,13 +24,13 @@ const BASIS = ["course", "all"];
 function roundList(W: World) {
   return W.rounds.map((x) => {
     const S = W.statsOf(x.round);
-    const taken = Object.values(S.by).filter((o) => o.conv != null).length;
+    const taken = Object.values(S.by).filter((o) => o.tot != null).length; // 환산 비율이 잘못된 회도 본 학생 수는 그대로
     const waiting = x.date ? W.enr.filter((e) => !S.by[e.student_id as string] && !W.track.pausedOn(e.student_id as string, x.date) && W.track.classOn(e.student_id as string, x.date) != null).length : 0;
     return {
       id: x.id, no: x.round, name: x.name, on_date: x.date, rank_basis: x.rank_basis, ver: x.ver, has: x.has,
       assessment_id: x.assessment_id, school_year: x.school_year, mock_round: x.mock_round, mock_date: x.mock_date, own_date: x.on_date,
       parts: W.partsOf(x.id).map((p) => ({ id: p.id, label: p.label, category: p.category, max_score: p.max })),
-      taken, waiting, skipped: S.skip.size, avg_conv: S.conv.avg,
+      taken, waiting, skipped: S.skip.size, avg_conv: S.conv.avg, ...(x.bad ? { bad: x.bad } : {}),
     };
   });
 }
@@ -63,7 +65,7 @@ function sheetOf(W: World, no: number, classId: number | null) {
   return { round_no: no, round_id: R.id, on_date: R.date, rank_basis: R.rank_basis, cnt: S.cnt, avg_conv: S.conv.avg, rows };
 }
 
-/** 과정의 넣기 · 빼기를 차례로 하고 회차 줄을 읽는다(학생 빼기 = share, 시험 넣기 · 빼기 = update) */
+/** 과정의 고치기를 차례로 하고 회차 줄을 읽는다(학생 빼기 = share, 시험 고치기 = update). 아직 점수가 없는 시험(해설 날을 미리 정함)도 찾는다 */
 const lockCourse = async (tx: Tx, courseId: number, mode: "share" | "update") => {
   const key = `course-mocks|${courseId}`;
   await (mode === "update" ? tx`select pg_advisory_xact_lock(hashtext(${key}))` : tx`select pg_advisory_xact_lock_shared(hashtext(${key}))`);
@@ -71,7 +73,7 @@ const lockCourse = async (tx: Tx, courseId: number, mode: "share" | "update") =>
 async function lockRound(tx: Tx, t: { id: number; course_id: number }, id: number, mode: "share" | "update") {
   await lockCourse(tx, t.course_id, mode);
   const [r] = await tx`select id::int as id, no::int as no, assessment_id::int as assessment_id, ver::int as ver, rank_basis, on_date::text as on_date, review_on::text as review_on
-                       from class.term_rounds where id = ${id} and term_id = ${t.id}`;
+                       from class.term_mock_plan where id = ${id} and term_id = ${t.id}`;
   if (!r) fail(`이 학기의 ${EV} 회차가 아닙니다. 화면을 다시 불러오세요.`, 404, "not_found");
   return r as { id: number; no: number; assessment_id: number; ver: number; rank_basis: string; on_date: string | null; review_on: string | null };
 }
@@ -85,19 +87,19 @@ async function mockOptions(tx: Tx, ws: string) {
 }
 
 export default [
-  /** 시험 회차 목록(A7 rounds) + 평가에 넣을 수 있는 모의고사 + 새 회차 기본 번호 + 과정의 학년도(year) · 그 학년도 모의고사 전부(year_mocks — 실전특강 › 모의고사 점수 목록, 학기와 상관없음. late = 이 학기가 끝난 뒤 시험이면 이 학기 끝 날과 들어갈 학기 이름) */
+  /** 시험 회차 목록(A7 rounds) + 이 작업공간의 모의고사 + 새 회차 기본 번호 + 과정의 학년도(year) · 그 학년도 모의고사(year_mocks — 설정의 모의고사 표, 학기와 상관없음. 과정 밖 학생만 본 시험은 뺌. late = 이 학기가 끝난 뒤 시험이면 이 학기 끝 날과 들어갈 학기 이름) */
   defineAction({
     name: "evalRounds", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
       const W = await examWorld(tx, t);
-      // skips = 이 회에 [이 회차 빼기]를 한 학생 수(시험을 평가에서 빼도 남아 있다가 다시 넣으면 그대로)
+      // skips = 이 회에 [이 회차 빼기]를 한 학생 수
       const ks = await tx`select k.assessment_id::int as aid, count(*)::int as n from class.course_mock_skips k where k.course_id = ${t.course_id} group by k.assessment_id`;
       const skipN = new Map(ks.map((x) => [x.aid as number, x.n as number]));
       const rounds = roundList(W).map((r) => ({ ...r, skips: skipN.get(r.assessment_id as number) ?? 0 }));
       const year = await courseYear(tx, t.course_id);
-      const list = await yearMocks(tx, ws, t, year, rounds), late = await lateMocks(tx, t.id, list.map((x) => x.assessment_id));
-      return { ok: true, rounds, mocks: await mockOptions(tx, ws), next: { no: (rounds.at(-1)?.no ?? 0) + 1 }, year, year_mocks: list.map((x) => ({ ...x, late: late.get(x.assessment_id) ?? null })) };
+      const list = (await yearMocks(tx, ws, t, year, rounds)).filter((x) => x.has || x.none), out = await outMocks(tx, t.id, list.map((x) => x.assessment_id));
+      return { ok: true, rounds, mocks: await mockOptions(tx, ws), next: { no: (rounds.at(-1)?.no ?? 0) + 1 }, year, year_mocks: list.map((x) => ({ ...x, ...(out.get(x.assessment_id) ?? { late: null, early: null }) })) };
     },
   }),
 
@@ -113,8 +115,8 @@ export default [
     },
   }),
 
-  /** 모의고사를 이 과정의 평가 · 리포트에 넣기 · 고치기(관리 권한). 보냄 { term_id, assessment_id, id?(고치기) · ver?(본 것), no?, on_date?, rank_basis?, review_on? }.
-   *  과정마다 한 줄(class.course_mocks) — 그 학년도의 어느 학기에서 해도 같다. 학기마다 들어가는 회차는 그 학기가 끝나는 날까지 본 시험(class.term_rounds).
+  /** 이 과정에서 쓰는 모의고사 한 회의 석차 기준 · 번호 · 해설 날 고치기(관리 권한). 보냄 { term_id, assessment_id, id?(학기 회차) · ver?(본 것), no?, on_date?, rank_basis?, review_on? }.
+   *  과정마다 한 줄(class.course_mocks) — 그 학년도의 어느 학기에서 해도 같다. 평가에 드는지는 여기서 정하지 않는다(0064 — 학기 기간 · 과정 학생의 점수로 셈).
    *  on_date: 모의고사 날짜가 비었을 때 쓰는 날짜(시험 날의 반을 찾는 데 씀) — 모의고사 날짜도 이 칸도 비면 거절.
    *  보내지 않은 칸은 지금 값 그대로. review_on: 손으로 정한 해설 날 — 빈 값이면 지움(다음 수업 날로 보임). 모의고사 날보다 앞이면 거절. 점수는 모의고사 영역에 그대로 있다. */
   defineAction({
@@ -130,10 +132,9 @@ export default [
       if (!a) fail("없는 모의고사입니다.", 404, "not_found");
       const R = id == null ? null : await lockRound(tx, t, id, "update");
       if (!R) await lockCourse(tx, t.course_id, "update");
-      if (R && R.assessment_id !== aid) fail("다른 모의고사로 바꿀 수 없습니다. 이 시험을 빼고 다른 시험을 넣으세요.");
-      const [cur] = await tx`select included, no::int as no, on_date::text as on_date, review_on::text as review_on, rank_basis, ver::int as ver from class.course_mocks where course_id = ${t.course_id} and assessment_id = ${aid}`;
+      if (R && R.assessment_id !== aid) fail("다른 모의고사로 바꿀 수 없습니다. 화면을 다시 불러오세요.");
+      const [cur] = await tx`select no::int as no, on_date::text as on_date, review_on::text as review_on, rank_basis, ver::int as ver from class.course_mocks where course_id = ${t.course_id} and assessment_id = ${aid}`;
       if (R || body.ver != null) sameVer(Number(cur?.ver ?? 0), body.ver);
-      if (!R && cur?.included && basisIn == null) fail("이미 평가에 넣은 모의고사입니다.");
       const on = body.on_date === undefined ? (cur?.on_date ?? R?.on_date ?? null) as string | null : day0(body.on_date);
       if (a.date == null && on == null) fail("이 모의고사에는 날짜가 없습니다. 시험 날짜를 넣으세요(시험 날의 반을 찾는 데 씁니다).");
       const was = (cur ? cur.review_on : R?.review_on ?? null) as string | null;
@@ -142,39 +143,15 @@ export default [
       const basis = basisIn ?? (cur?.rank_basis ?? R?.rank_basis ?? "course") as string;
       const no = body.no == null || body.no === "" ? (cur?.no ?? null) as number | null : numIn(body.no, "회차 번호");
       if (no != null && (no < 1 || no > 99)) fail("회차 번호는 1~99 입니다.");
-      if (body.no != null && body.no !== "" && (await tx`select 1 from class.term_rounds where term_id = ${t.id} and no = ${no} and assessment_id <> ${aid}`).length) fail(`${no}회가 이미 있습니다.`);
+      if (body.no != null && body.no !== "" && (await tx`select 1 from class.term_mock_plan where term_id = ${t.id} and no = ${no} and assessment_id <> ${aid}`).length) fail(`${no}회가 이미 있습니다.`);
+      // included(전의 체크 값)는 쓰지도 읽지도 않는다 — 있는 값은 그대로 남고 새 줄은 빈 값
       const [r] = await tx`insert into class.course_mocks (course_id, assessment_id, included, no, on_date, review_on, rank_basis, updated_by)
-          values (${t.course_id}, ${aid}, true, ${no}, ${on}, ${review}, ${basis}, ${me.email})
-        on conflict (course_id, assessment_id) do update set included = true, no = excluded.no, on_date = excluded.on_date, review_on = excluded.review_on, rank_basis = excluded.rank_basis,
+          values (${t.course_id}, ${aid}, null, ${no}, ${on}, ${review}, ${basis}, ${me.email})
+        on conflict (course_id, assessment_id) do update set no = excluded.no, on_date = excluded.on_date, review_on = excluded.review_on, rank_basis = excluded.rank_basis,
           ver = class.course_mocks.ver + 1, updated_at = now(), updated_by = excluded.updated_by returning ver::int as ver`;
-      const [now] = await tx`select id::int as id, no::int as no from class.term_rounds where term_id = ${t.id} and assessment_id = ${aid}`; // 이 학기가 끝난 뒤에 본 시험이면 없음(뒤 학기에 들어감)
-      await log(tx, me.email, R ? `${EV} 회차 고치기` : `${EV} 회차 잇기`, { term: t.id, no: now?.no ?? null, assessment: aid, ...(R && R.no !== now?.no ? { was: R.no } : {}), ...(review !== was ? { review_on: review, review_was: was } : {}) }, ws, "scores_weekly");
+      const [now] = await tx`select id::int as id, no::int as no from class.term_mock_plan where term_id = ${t.id} and assessment_id = ${aid}`; // 이 학기 기간 밖에 본 시험이면 없음(그날이 든 학기에 들어감)
+      await log(tx, me.email, `${EV} 회차 고치기`, { term: t.id, no: now?.no ?? null, assessment: aid, ...(R && R.no !== now?.no ? { was: R.no } : {}), ...(review !== was ? { review_on: review, review_was: was } : {}) }, ws, "scores_weekly");
       return { ok: true, id: now?.id ?? null, no: now?.no ?? null, ver: r.ver };
-    },
-  }),
-
-  /** 모의고사를 이 과정의 평가 · 리포트에서 빼기(관리 권한): { term_id, assessment_id 또는 id(이 학기 회차), ver }. 점수 · 커트라인 · 학생마다 한 [이 회차 빼기]는 남아 다시 넣으면 그대로 */
-  defineAction({
-    name: "termMockDelete", who: { area: "scores_weekly", need: "admin" },
-    run: async ({ tx, ws, body, me }) => {
-      const t = await termOf(tx, ws, body.term_id);
-      let aid = numOpt(body.assessment_id, "모의고사");
-      const R = aid == null ? await lockRound(tx, t, numIn(body.id, "회차"), "update") : null;
-      if (R) aid = R.assessment_id;
-      else {
-        await lockCourse(tx, t.course_id, "update");
-        if (!(await tx`select 1 from assess.assessments where id = ${aid} and workspace_id = ${ws} and kind = 'mock' and status = 'active'`).length) fail("없는 모의고사입니다.", 404, "not_found");
-      }
-      const [cur] = await tx`select included, ver::int as ver from class.course_mocks where course_id = ${t.course_id} and assessment_id = ${aid}`;
-      sameVer(Number(cur?.ver ?? 0), body.ver);
-      if (cur && !cur.included) return { ok: true, ver: cur.ver };
-      // 전에 학기에 넣어 둔 줄(term_mocks)의 석차 기준 · 날짜를 받아 적는다 — 다시 넣을 때 그대로
-      const [was] = await tx`select no::int as no, on_date::text as on_date, review_on::text as review_on, rank_basis from class.term_rounds where term_id = ${t.id} and assessment_id = ${aid}`;
-      const [r] = await tx`insert into class.course_mocks (course_id, assessment_id, included, on_date, review_on, rank_basis, updated_by)
-          values (${t.course_id}, ${aid}, false, ${was?.on_date ?? null}, ${was?.review_on ?? null}, ${was?.rank_basis ?? "course"}, ${me.email})
-        on conflict (course_id, assessment_id) do update set included = false, ver = class.course_mocks.ver + 1, updated_at = now(), updated_by = excluded.updated_by returning ver::int as ver`;
-      await log(tx, me.email, `${EV} 회차 풀기`, { term: t.id, no: was?.no ?? null, assessment_id: aid }, ws, "scores_weekly");
-      return { ok: true, ver: r.ver };
     },
   }),
 
@@ -183,8 +160,9 @@ export default [
    *  평가(evalClass skips)와 [바뀐 내역](classLog)이 그 학생 · 회차의 마지막 빼기 기록에서 읽는다. */
   defineAction({
     name: "mockSkipSave", who: { area: "scores_weekly", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
+      await mustTeach(tx, ws, me, access, t.id);
       const R = await lockRound(tx, t, numIn(body.mock_id, "회차"), "share");
       const sid = uuidIn(body.student_id, "학생");
       if (typeof body.skip !== "boolean") fail("빼기는 켬·끔(true·false)입니다.");
@@ -203,7 +181,7 @@ export default [
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
       const view = str(body.view, 8) || "class";
-      const on = body.on_date == null || body.on_date === "" ? undefined : ymdDate(body.on_date);
+      const on = body.on_date == null || body.on_date === "" ? undefined : ymdRead(body.on_date);
       const P = await termPre(tx, t), W = P.world;
       const stu = (sid: string) => { const n = W.names.get(sid); return { student_id: sid, name: n?.name ?? "", name_no: n?.name_no ?? 0 }; };
       if (view === "class") {
@@ -251,7 +229,7 @@ export default [
         const sums = rows.filter((r) => r.sum != null).map((r) => r.sum!);
         for (const r of rows) if (r.sum != null) r.sum_rank = 1 + sums.filter((v) => v > r.sum!).length;
         rows.sort((a, b) => (a.sum_rank ?? 1e9) - (b.sum_rank ?? 1e9) || a.student.name.localeCompare(b.student.name, "ko"));
-        return { ok: true, on_date: day, rounds: rounds.map((x) => ({ no: x.round, on_date: x.date, name: x.name, basis: x.rank_basis })), rows };
+        return { ok: true, on_date: day, rounds: rounds.map((x) => ({ no: x.round, on_date: x.date, name: x.name, basis: x.rank_basis, ...(x.bad ? { bad: x.bad } : {}) })), rows };
       }
       return fail("보기가 올바르지 않습니다.");
     },

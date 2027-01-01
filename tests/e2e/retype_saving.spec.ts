@@ -5,12 +5,13 @@ import { expect as base, request as rqNew, test, type Page } from "@playwright/t
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
 import { retype, slow, SPEEDS } from "./retype_kit";
+import { calYear } from "./naesin_year";
 
 const expect = base.configure({ timeout: 25_000 }), OPEN = { timeout: 60_000 };
 test.describe.configure({ timeout: 180_000 });
 test.use({ viewport: { width: 1707, height: 897 }, actionTimeout: 20_000 });
 const OWNER = "owner@test.kr", S: J = {}, SUBJ = encodeURIComponent("수학"), EXAM = encodeURIComponent("1-중간");
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const call = (a: string, b: J = {}, ws = "weiz"): Promise<J> => apiCall(S.rq, a, b, S.T, ws);
 const paper = (grade: number) => ({ school_id: S.sc_weiz, school_year: year, subject: "수학", grade, semester: 1, period: "중간" });
@@ -99,7 +100,7 @@ for (const [ms, how] of SPEEDS) {
   test(`기출: 문항 내용 · 총평을 고쳤다가 되돌림 · 새 시험을 만드는 중에 총평을 지움 — ${how}`, async ({ page }) => {
     const url = (g: number) => `/#/weiz/naesin/qinput?c=${S.c_weiz}&y=${year}&s=${SUBJ}&l=${encodeURIComponent("중")}&sc=${S.sc_weiz}&g=${g}&e=${EXAM}`;
     await openAs(page, OWNER, url(grade), 60_000);
-    const c = page.getByLabel("1번째 줄 문항 내용"), sum = page.getByLabel("문항 분석 총평"), by = page.getByLabel("총평 작성자");
+    const c = page.getByLabel("1번째 줄 세부 내용"), sum = page.getByLabel("문항 분석 총평"), by = page.getByLabel("총평 작성자");
     await expect(c).toHaveValue("앞 문항", OPEN);
     const h = await slow(page, ["anaCell", "anaEnsure"], ms);
     await retype(page, c, "고친 문항", "앞 문항", h);
@@ -117,3 +118,20 @@ for (const [ms, how] of SPEEDS) {
     await again(page); await expect(sum).toHaveValue("", OPEN); await expect(by).toHaveValue("");
   });
 }
+
+// 같은 칸을 두 번 고친 직후(첫 값을 보내는 중) 옮기면 둘째 값이 말없이 사라졌다: 묻지 않고 답을 기다린 뒤 옮긴다
+for (const how of ["작업공간 옮기기", "로그아웃"]) test(`모의고사 점수: 한 칸을 두 번 고친 직후 ${how} — 둘째 값까지 저장된 뒤 옮김`, async ({ page }) => {
+  const kid = "가상두리", to = how === "로그아웃" ? 7 : 6;
+  await openAs(page, OWNER, `/#/weiz/mock/${S.e}/input`, 60_000);
+  const c = page.getByLabel(`${kid} 수학 1번`);
+  await expect(c).toBeVisible(OPEN);
+  const h = await slow(page, ["mockCell"], 2000);
+  await c.fill("5"); await c.press("Tab"); await expect.poll(() => h.n).toBe(1);
+  await c.fill(String(to)); await c.press("Tab");
+  if (how === "로그아웃") { await page.getByRole("button", { name: "내 계정" }).click(); await page.getByRole("button", { name: "로그아웃" }).click(); }
+  else await page.evaluate(() => { location.hash = "#/yonsei/home"; });
+  await expect(page.getByRole("dialog", { name: "저장하는 중입니다…" })).toBeVisible();
+  await expect(c).toHaveCount(0);
+  expect(h.bodies.map((b) => Number(b.value))).toEqual([5, to]);
+  expect(((await mock()).takers as J[]).find((t) => t.name === kid)!.m[0]).toBe(to);
+});

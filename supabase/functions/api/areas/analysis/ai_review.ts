@@ -1,4 +1,4 @@
-// 분석 › 문항 입력 — 시험지로 AI 분석(항목 150): 검수 초안 자동 저장·원문 고치기·확정·한글 파일 문항 그림·AI 지시문 관리.
+// 분석 › 문항 입력 — 시험지 사진·PDF 올려 분석(항목 150): 검수 초안 자동 저장·원문 고치기·확정·한글 파일 문항 그림·AI 지시문 관리.
 //   확정(anaAiConfirm)은 수동 저장(anaSave)과 같은 길을 쓴다: 열쇠 잠금 → 시험 줄 잠금 → 충돌 확인(시작 때 본 저장 표시 ver) → 직전 저장본 보관 → 기존 writePaper 그대로.
 //     그래서 저장되는 표(papers·paper_questions)·칸 검사(questionsIn·단원 개정 표시)·홈페이지 보내기(anaPushHomepage, 저장된 표만 읽음)가 수동 입력과 같다.
 //     형태·단원·난이도(영어는 출처·유형·변형)는 선택 목록 안의 값만(빈칸 허용) — 목록 밖이면 400 bad_value 로 어느 줄·칸인지 알려 준다.
@@ -6,8 +6,8 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str, strIn } from "../../lib/util.ts";
-import { keptRows, lockKey, paperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
-import { PAPER_LIMIT } from "../../lib/paper_calc.ts";
+import { askMemo, keepMemo, keptRows, lockKey, paperKey, paperOf, putBackup, questionsIn, questionsOf, sameQs, textIn } from "../../lib/paper_scope.ts";
+import { FIELD_LABEL, PAPER_LIMIT, type QField } from "../../lib/paper_calc.ts";
 import { subjectIn } from "../../lib/naesin_scope.ts";
 import { writePaper } from "./papers.ts";
 import { CATEGORIES, codeIssues, EXAM_KEY_KO, EXAM_KEYS, type ExamKey, isExamKey, listFields, PROMPT_AREA, TRANSCRIPT_MAX, EXAM_ADDON } from "../../lib/exam_ai.ts";
@@ -105,7 +105,7 @@ export default [
       if (!qs.length) fail("확정할 문항이 없습니다.");
       const lists = await codeLists(tx, ws, k.subject, k.level, k.grade, k.year);
       const bad = codeIssues(qs, Object.fromEntries(listFields(k.layout).map((f) => [f, lists[f as keyof typeof lists]])) as Parameters<typeof codeIssues>[1]);
-      if (bad.length) fail(`선택 목록에 없는 값이 있습니다: ${bad.slice(0, 5).map((x) => `${x.row}번째 줄 ${x.field} '${x.value}'`).join(", ")}${bad.length > 5 ? ` 외 ${bad.length - 5}개` : ""}. 목록에서 고른 뒤 확정해 주세요.`, 400, "bad_value");
+      if (bad.length) fail(`선택 목록에 없는 값이 있습니다: ${bad.slice(0, 5).map((x) => `${x.row}번째 줄 ${FIELD_LABEL[x.field as QField]} '${x.value}'`).join(", ")}${bad.length > 5 ? ` 외 ${bad.length - 5}개` : ""}. 목록에서 고른 뒤 확정해 주세요.`, 400, "bad_value");
       await lockKey(tx, k);
       const p = await paperOf(tx, ws, k, true);
       // 판(ver)과 시험 번호를 함께 본다: 시작 뒤 지워지고 다시 만들어져 판이 우연히 같아도 충돌(검수 Rv265 L-1). 0037 전 분석(base_paper_id null)은 판만
@@ -117,9 +117,10 @@ export default [
       // 총평 작성자 = 확정한 사람(총괄 결정 12-22 — 확정 전 화면에는 'AI 초안')
       const c = { author: textIn(me.name || me.email, PAPER_LIMIT.author, "작성자"), comment: "", memo: p?.memo ?? "", questions: qs };
       if (p) {
-        const old = await questionsOf(tx, p.id);
+        const old = await questionsOf(tx, p.id), m = keepMemo(old, qs);
+        askMemo(m.lost, b.memo_ok); c.questions = m.questions;
         if (old.length || p.comment || p.author) {
-          if (!(sameQs(old, qs) && p.comment === c.comment && p.author === c.author)) {
+          if (!(sameQs(old, c.questions) && p.comment === c.comment && p.author === c.author)) {
             await putBackup(tx, ws, k, { author: p.author, comment: p.comment, memo: p.memo, questions: old, saved_at: p.updated_at, saved_by: p.by_name }, me.email);
           }
         }
@@ -178,7 +179,7 @@ export default [
         prompts: EXAM_KEYS.map((key) => {
           const all = rows.filter((x) => x.key === key), now = all[0];
           return {
-            key, label: EXAM_KEY_KO[key], addon: key === "read" ? `${EXAM_ADDON.read}\n\n(스캔 PDF 를 한 번에 읽을 때 더):\n${EXAM_ADDON.readpdf}` : key === "summary" ? `(영어 과목만):\n${EXAM_ADDON.summary_english}` : "", version: now?.version ?? 0, content: now?.content ?? "", at: now?.created_at ?? null, by: now?.created_by ?? "",
+            key, label: EXAM_KEY_KO[key], addon: key === "read" ? `${EXAM_ADDON.read}\n\n(스캔 PDF 를 한 번에 읽을 때 더):\n${EXAM_ADDON.readpdf}` : key === "summary" ? `${EXAM_ADDON.tone_summary}\n\n(영어 과목만):\n${EXAM_ADDON.summary_english}` : key === "analyze_basic" || key === "analyze_english" ? EXAM_ADDON.tone_analyze : "", version: now?.version ?? 0, content: now?.content ?? "", at: now?.created_at ?? null, by: now?.created_by ?? "",
             versions: all.slice(0, 20).map((x) => ({ version: x.version, at: x.created_at, by: x.created_by, note: x.note, chars: String(x.content).length })),
           };
         }),
@@ -190,7 +191,7 @@ export default [
     // 지시문 저장·되돌리기(센터 제한 없는 관리): content = 새 버전 · restore = 그 옛 버전의 글로 새 버전. base(화면이 본 버전)가 지금과 다르면 409(입시 지시문과 같은 약속)
     name: "anaAiPromptSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      if (access!.center_ids) fail("지시문은 모든 센터가 같이 쓰므로 원장님이나 모든 센터를 맡은 관리 권한만 바꿀 수 있습니다.", 403, "forbidden");
+      if (access!.center_ids) fail("지시문은 전체 센터가 같이 쓰므로 원장님이나 전체 센터를 맡은 관리 권한만 바꿀 수 있습니다.", 403, "forbidden");
       const key = keyIn(b.key), base = Number(b.base ?? 0), note = strIn(b.note, 200, "고친 까닭은");
       await tx`select pg_advisory_xact_lock(hashtext(${`exam-prompt|${ws}|${key}`}))`;
       const [m] = await tx`select coalesce(max(version), 0)::int as v from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key}`;

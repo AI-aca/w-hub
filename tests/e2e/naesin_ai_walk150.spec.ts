@@ -1,4 +1,4 @@
-// 항목 150 걷기(1707, 원장님 말씀 하나씩 — 총괄 지시): 위 메뉴 [내신] → 기출 분석 › 문항 입력 → [시험지로 AI 분석]부터 확정 · 리포트까지,
+// 항목 150 걷기(1707, 원장님 말씀 하나씩 — 총괄 지시): 위 메뉴 [내신] → 기출 분석 › 문항 입력 → [시험지 사진·PDF 올려 분석]부터 확정 · 리포트까지,
 //   그리고 앞 시험(naesin_ai · naesin_ai_bundle)이 보지 않은 것 — 과목 고르기와 작업공간마다 AI 대상 과목(A 수학·과학 · B 영어) · 30MB 넘는 파일 ·
 //   여러 쪽 PDF(쪽 그림으로) · 분석 중에 다른 화면에 갔다 오기 / 새로 고침(이어 보임) · ③ 문항 분석 실패 → [다시 하기] · 확정 뒤 문항 입력 표 · 총평.
 //   가짜 AI(tests/local/fake_ai.ts 표지) · 가짜 저장소. 실제 AI · 실제 시험지는 쓰지 않는다. 사진은 SHOTS_DIR 이 있을 때만.
@@ -7,6 +7,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { homepageOn } from "./homepage_on";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -16,7 +17,7 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
@@ -97,16 +98,17 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   await page.locator("aside").getByRole("link", { name: "문항 입력", exact: true }).click();
   await expect(page.locator("main h1")).toHaveText("문항 입력");
   await shot(page, "w150_01_문항입력");
-  // 조건 줄에서 센터 · 학교 · 학년 · 시험(1학기 기말) · 과목을 고르면 [시험지로 AI 분석] 단추가 나온다(고르기 전에는 "조건 줄에서 학교·학년·시험을 고르세요")
+  // 조건 줄에서 센터 · 학교 · 학년 · 시험(1학기 기말) · 과목을 고르면 [시험지 사진·PDF 올려 분석] 단추가 나온다(고르기 전에는 "조건 줄에서 학교·학년·시험을 고르세요")
   const head = page.locator("main .head");
   if (await head.getByLabel("센터", { exact: true }).count()) await head.getByLabel("센터", { exact: true }).selectOption(String(S.cid));
+  await head.getByLabel("학년도", { exact: true }).selectOption(String(year)); // 처음에는 성적 줄이 있는 해(없으면 오늘의 학년도)로 열린다
   await head.getByLabel("학교", { exact: true }).selectOption(String(S.sc));
   await head.getByLabel("학년", { exact: true }).selectOption("2");
   await head.getByRole("button", { name: "1학기 기말", exact: true }).click();
   await head.getByLabel("과목", { exact: true }).selectOption("수학");
-  await expect(page.getByRole("button", { name: "시험지로 AI 분석" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" })).toBeVisible({ timeout: 15_000 });
   await shot(page, "w150_01b_조건줄고름");
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   for (const l of ["학교", "학년도", "학년", "학기", "시험", "과목"]) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
   await dlg.getByLabel("학교", { exact: true }).selectOption(String(S.sc));
@@ -205,7 +207,7 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   }).toPass({ timeout: 20_000 });
   await rv.getByRole("button", { name: "확정 저장" }).click();
   const table = page.getByRole("table", { name: "문항 입력 표" });
-  await expect(table.getByLabel("1번째 줄 문항 내용")).toHaveValue("가상 일차함수 그래프의 기울기", { timeout: 30_000 });
+  await expect(table.getByLabel("1번째 줄 세부 내용")).toHaveValue("가상 일차함수 그래프의 기울기를 구하는 문항입니다.", { timeout: 30_000 });
   const card = page.getByRole("region", { name: "AI 총평" });
   await expect(card.getByRole("button", { name: "총평 다시" })).toBeVisible({ timeout: 60_000 });
   const failToast = page.locator("#toasts .toast.bad").filter({ hasText: "총평을 쓰지 못했습니다" });
@@ -241,11 +243,11 @@ test("걷기 1(작업공간 A): 위 메뉴 → 문항 입력 → 시작 창(학�
   await expect.poll(async () => ((await call(page.request, "anaSheet", { school_id: S.sc2, school_year: year, subject: "수학", grade: 2, semester: 1, period: "기말" })).paper?.comment ?? ""), { timeout: 20_000 }).toBe(long);
   await expect(page.getByLabel("문항 분석 총평")).toHaveValue(long);
   await shot(page, "w150_11b_총평글자수");
-  // AI 가 채운 칸(총괄 결정 12-22): 유형 = 범주가 유형 목록에 있을 때만(1 · 2번 일반/교과, 3번 융합은 목록에 없어 빈칸) · 비고 = AI note · 총평 작성자 = 확정한 사람
+  // AI 가 채운 칸(총괄 결정 12-22): 유형 = 범주가 유형 목록에 있을 때만(1 · 2번 일반/교과, 3번 융합은 목록에 없어 빈칸) · AI 메모(note)는 표에 넣지 않음(12-29) · 총평 작성자 = 확정한 사람
   await expect(table.getByLabel("1번째 줄 유형")).toHaveValue("일반/교과");
   await expect(table.getByLabel("3번째 줄 유형")).toHaveValue("");
-  await expect(table.getByLabel("1번째 줄 비고")).toHaveValue("가상 AI 비고: 그래프 그림 확인");
-  await expect(table.getByLabel("3번째 줄 비고")).toHaveValue("가상 AI 비고: 서술 기준 확인");
+  await expect(table.getByLabel(/번째 줄 비고$/)).toHaveCount(0);
+  await expect(table.getByLabel("1번째 줄 세부 내용")).not.toHaveValue(/가상 AI 비고/);
   await expect(page.getByLabel("총평 작성자", { exact: true })).not.toHaveValue("");
   expect(await cut(table), "문항 입력 표에서 고른 글이 잘린 칸").toEqual([]);
   S.headers = await table.locator("thead th").allTextContents();
@@ -264,7 +266,7 @@ test("걷기 2(작업공간 B): 영어는 대상 · 수학은 대상 아님 · �
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto(`/#/yonsei/naesin/qinput?c=${S.ycid}&y=${year}&s=${encodeURIComponent("영어")}&l=${encodeURIComponent("중")}&sc=${S.ysc}&g=2&e=${encodeURIComponent("1-기말")}`);
-  await page.getByRole("button", { name: "시험지로 AI 분석" }).click();
+  await page.getByRole("button", { name: "시험지 사진·PDF 올려 분석" }).click();
   const dlg = page.locator("dialog[open]");
   await dlg.getByLabel("과목", { exact: true }).selectOption("영어");
   await expect(dlg).not.toContainText("AI 분석 대상 과목은");

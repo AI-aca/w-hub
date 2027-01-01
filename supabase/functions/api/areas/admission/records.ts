@@ -1,6 +1,6 @@
 // 입시 › 생기부 진단 — 생기부 PDF 올리기(비공개 저장소)·원본 보기(10분 주소)·글자 보기. 6-3.
 // 원본: 생기부분석 uploadUrl·parse(파일 등록)·recordFileUrl·getParsed. 원본은 업로드·진단 모두 관리자만이었으나
-//   W-HUB 는 카드 6-C 권한대로 올리기(+ 글자로 바꾸기) = 입력, 올리고 바로 진단 = 관리, 원본 보기 = 열람, 바꾼 글자 보기 = 관리(원본 화면과 같음).
+//   W-HUB 는 카드 6-C 권한대로 올리기(+ PDF 읽기) = 입력, 올리고 바로 진단 = 관리, 원본 보기 = 열람, 읽은 글 보기 = 관리(원본 화면과 같음).
 // 흐름: ① admUploadUrl(파일 위치·올릴 주소, AI 키·지시문 미리 확인) → ② 브라우저가 저장소에 바로 올림(18MB, 서버 함수는 1MB 까지라 거치지 않음)
 //       → ③ admRecordAdd(서버가 파일 크기 확인 → 목록에 넣고 작업 시작). 파일 위치는 서버가 '학생번호/시각_단계_난수.pdf' 로 만든다(이름이 위치에 들어가지 않게).
 // 바깥(저장소)을 기다리는 동안 DB 연결을 잡지 않는다: 권한·확인은 run, 저장소는 after.
@@ -18,7 +18,7 @@ export const recordName = (name: string, school: string, stage: Stage): string =
   ("[생기부] " + [name, school.trim().replace(/\s+/g, " ").replace(/중학교$/, "중"), STAGES[stage].label.replace(/\s*완료$/, "")].filter(Boolean).join(" ") + ".pdf")
     .replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ");
 
-const pathFor = (sid: string, stage: string) => {
+const pathFor = (sid: string, stage: Stage) => {
   const r = Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, "0")).join("");
   return `${sid}/${Date.now()}_${stage}_${r}.pdf`;
 };
@@ -32,7 +32,7 @@ export default [
     name: "admUploadUrl", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }): Promise<Prep> => {
       const s = await admStudent(tx, ws, access!, b.student_id);
-      stageFor(ws, b.stage);
+      const stage = stageFor(ws, b.stage);
       const diagnose = b.diagnose === true;
       if (diagnose && isForeign(ws)) fail("외고·국제고 입시는 이 진단을 쓰지 않습니다(160점 채점은 학생 화면의 점수 근거에서 합니다).", 404, "not_found");
       if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 관리자에게 요청하세요.", 403, "forbidden");
@@ -41,7 +41,7 @@ export default [
       if (size > RECORD_MAX) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
       if (await runningJob(tx, ws, s.id)) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
       await jobReady(tx, ws, diagnose, false);
-      return { path: pathFor(s.id, String(b.stage)) };
+      return { path: pathFor(s.id, stage) };
     },
     after: async (prep) => {
       const p = prep as Prep;
@@ -51,7 +51,7 @@ export default [
   }),
 
   defineAction({
-    // 올린 파일 등록 + 작업 시작(diagnose = true 면 글자로 바꾸기 → 진단 → 조언까지, 관리만). bulk = 일괄 올리기 화면에서 올림(6-5, 원본 via_bulk)
+    // 올린 파일 등록 + 작업 시작(diagnose = true 면 PDF 읽기 → 진단 → 조언까지, 관리만). bulk = 일괄 올리기 화면에서 올림(6-5, 원본 via_bulk)
     name: "admRecordAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }): Promise<AddPrep> => {
       const s = await admStudent(tx, ws, access!, b.student_id);
@@ -98,7 +98,7 @@ export default [
   }),
 
   defineAction({
-    // 바꾼 글자 보기(원본 getParsed — 원본 화면은 관리자만, 서버는 열려 있었음 → W-HUB 는 서버도 관리만, 52번 4-0)
+    // 읽은 글 보기(원본 getParsed — 원본 화면은 관리자만, 서버는 열려 있었음 → W-HUB 는 서버도 관리만, 52번 4-0)
     name: "admRecordText", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const { rec } = await recordOf(tx, ws, access!, b.record_file_id);

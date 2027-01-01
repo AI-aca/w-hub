@@ -3,13 +3,13 @@
 //      과제를 빼도 학생이 쓴 답은 지우지 않는다(서버). 이름을 바꾸면 다른 과제가 되므로 저장 전에 알린다.
 //   ② 선생님 › 학생 한 명 › 예상질문 탭 위 '공통과제 답' 카드(열람 이상, 읽기만). 그 학년도 과제가 없으면 '미생성'.
 //   ③ 학생 링크 › [과제 및 예상질문 연습] › 공통과제 연습: 과제마다 답 쓰기 → [답 저장하기](바뀐 답만, 과제마다 ver — 다른 창에서 먼저 저장했으면 409 안내, 쓰던 글은 그대로).
-//      학년도가 바뀌었으면(등록 학년도와 다름) 서버가 거절 → 새로 불러오라고 안내. [인쇄·PDF]는 과제와 내 답 한 장.
+//      학년도가 바뀌었으면(등록 학년도와 다름) 서버가 거절 → 새로 불러오라고 안내. [인쇄] · [PDF로 저장]은 과제와 내 답 한 장.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { ref } from "lit-html/directives/ref.js";
 import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
-import { failHere } from "../../shared/ui/net";
+import { failHandled, failHere } from "../../shared/ui/net";
 import { guardLeave } from "../../shared/ui/dialog";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
@@ -18,12 +18,12 @@ import { admHref } from "../../shared/core/route";
 import { deniedMain } from "../../shell/denied";
 import { head } from "../../shell/layout";
 import { admYears } from "../../shared/ui/admyear";
-import { stuJob, stuWho } from "./stupaper";
-import { menuPrint, type PaperJob, printJob } from "../../shared/ui/paper";
+import { stuButtons, type StuJob, stuJob, stuWho } from "./stupaper";
+import { menuPrint } from "../../shared/ui/paper";
 import type { Home } from "./studentpage";
 import { oneYear, oneYearCond, oneYearReady, yearScreen } from "./yearsel";
 import { oneYearAway } from "./emptyyear";
-import { retryable, stuFail } from "./stufail";
+import { retryable, saveDone, saveFailed, stuFail } from "./stufail";
 import { admWide, wideNote } from "./wide";
 import "./iq.css";
 
@@ -33,7 +33,7 @@ interface SetRow { id: number; label: string; content: string; sort: number; ver
 interface Settings { sets: { school_year: number; items: SetRow[]; sig: string }[]; max: number; content_max: number }
 
 // ── ① 설정(관리) ─────────────────────────────────────────────────────────────
-const A = { ws: "", data: null as Settings | null, err: "", year: "", rows: [] as { label: string; content: string; was: string }[], sig: "", dirty: false, busy: false, msg: "", bad: false };
+const A = { ws: "", data: null as Settings | null, err: "", year: "", rows: [] as { label: string; content: string; was: string }[], sig: "", dirty: false, busy: false, msg: "", bad: false, stale: false };
 addEventListener("beforeunload", (e) => { if (stuDirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 // 공통과제 화면에서 고친 과제를 두고 다른 화면을 열면(주소의 ? 앞이 바뀜)·로그아웃·창 닫기 전에 먼저 묻는다 — 공용 떠날 때 묻기(dialog.ts guardLeave)
 guardLeave({
@@ -46,7 +46,7 @@ guardLeave({
 const yOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("y") ?? "";
 const pickYear = (y: string) => {
   const s = A.data?.sets.find((x) => String(x.school_year) === y);
-  A.year = y; A.sig = s?.sig ?? ""; A.dirty = false;
+  A.year = y; A.sig = s?.sig ?? ""; A.dirty = false; A.msg = ""; A.stale = false; // 앞 학년도 · 앞 글의 알림도 내림
   A.rows = (s?.items ?? []).map((r) => ({ label: r.label, content: r.content, was: r.label }));
 };
 async function loadSettings(app: App, keep = ""): Promise<void> {
@@ -89,9 +89,9 @@ export function asgSettingsTab(app: App): TemplateResult {
     </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '아직 없음'). 아래 [+ 과제 추가]를 누르세요.${oneYearAway(app, A.year) ?? nothing}</div>`}
     ${wide ? html`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn" ?disabled=${A.busy || A.rows.length >= A.data.max} @click=${() => { A.rows.push({ label: `공통과제 ${A.rows.length + 1}`, content: "", was: "" }); set(); }}>+ 과제 추가</button>
-      <button class="btn pri" ?disabled=${A.busy || !A.dirty} @click=${() => saveSettings(app)}>${A.busy ? "저장 중…" : "저장"}</button>
+      <button class="btn pri" ?disabled=${A.busy || !A.dirty} @click=${() => saveSettings(app)}>${A.busy && !A.stale ? "저장 중…" : "저장"}</button>
       ${A.dirty ? html`<span class="note">저장하지 않은 고친 내용이 있습니다.</span>` : nothing}</div>` : wideNote("공통과제")}
-    ${A.msg ? html`<div class=${A.bad ? "callout al-in" : "note"} role=${A.bad ? "alert" : "status"}>${A.msg}</div>` : nothing}
+    ${A.msg ? html`<div class=${A.bad ? "callout al-in" : "note"} role=${A.bad ? "alert" : "status"} data-testid="asg-msg">${A.msg}${A.stale ? html`<div style="margin-top:8px"><button class="btn" ?disabled=${A.busy} @click=${() => asgReload(app)}>다시 불러오기</button></div>` : nothing}</div>` : nothing}
   </div></div>`;
 }
 /** 저장(관리). 응답을 기다리는 동안은 칸·학년도·단추를 막는다(검수 L2 — 그사이 친 글이 저장 뒤 서버 값으로 덮여 사라지지 않게, 입시 설정 지시문과 같음) */
@@ -104,18 +104,31 @@ async function saveSettings(app: App): Promise<void> {
   const dropped = had.filter((l) => !A.rows.some((r) => r.was === l));
   if (dropped.length && !await ask("과제 삭제", `삭제한 과제가 ${dropped.length}개 있습니다(${dropped.join(", ")}). 저장하면 과제가 삭제되고, 학생이 이 과제에 쓴 답은 삭제되지 않지만 학생 화면 · 면접에서 보이지 않습니다(같은 이름으로 다시 만들면 다시 보임). 저장할까요?`, "저장")) return;
   if (!still()) return; // 묻는 사이 옮김
-  A.busy = true; A.msg = ""; app.redraw();
+  A.busy = true; A.msg = ""; A.stale = false; app.redraw();
   try {
     const r = await api<{ sig: string }>("admAsgSave", { ws: at.ws, school_year: Number(at.year), sig: at.sig, items: A.rows.map((x) => ({ label: x.label, content: x.content })) });
     toast("공통과제를 저장했습니다.", "ok");
     if (still()) { A.msg = ""; A.bad = false; A.sig = r.sig; await loadSettings(app, at.year); }
   } catch (e) {
-    A.bad = true;
-    A.msg = e instanceof ApiError && e.status === 409 ? "다른 분이 이 학년도 공통과제를 먼저 고쳤습니다. 덮어쓰지 않았습니다. 고친 내용을 따로 적어 두고 [다시 불러오기]를 누른 뒤 다시 고쳐 주세요." : errMsg(e);
+    A.bad = true; A.stale = e instanceof ApiError && e.status === 409;
+    if (A.stale) failHandled("admAsgSave"); // 까닭과 [다시 불러오기]를 이 화면이 보여 준다 — 위 붉은 줄에 또 적으면 다시 불러온 뒤에도 남는다
+    A.msg = A.stale ? "다른 분이 이 학년도 공통과제를 먼저 고쳤습니다. 덮어쓰지 않았습니다. 고친 내용을 따로 적어 두고 [다시 불러오기]를 누른 뒤 다시 고쳐 주세요." : errMsg(e);
   }
-  A.busy = false; app.redraw();
+  A.busy = false; app.redraw(); showMsg();
 }
-export const asgReload = (app: App): void => { A.msg = ""; void loadSettings(app, A.year); };
+/** 알림 줄은 과제들 아래라 화면 밖일 수 있다 — 보이는 데까지 내린다 */
+const showMsg = () => requestAnimationFrame(() => document.querySelector("[data-testid=asg-msg]")?.scrollIntoView({ block: "nearest" }));
+/** 다른 분이 먼저 고쳐 저장이 막혔을 때의 [다시 불러오기]: 고친 글이 사라지므로 먼저 묻고, 받지 못하면 까닭을 그 자리에 적고 고친 글을 그대로 둔다 */
+async function asgReload(app: App): Promise<void> {
+  if (A.dirty && !await ask("다시 불러오기", "먼저 저장된 공통과제를 불러옵니다. 이 화면에서 고친 내용(저장 안 됨)은 사라집니다. 불러올까요?", "불러오기")) return;
+  const ws = A.ws, year = A.year;
+  A.busy = true; app.redraw();
+  try {
+    const d = await api<Settings>("admAsgSettings", { ws });
+    if (A.ws === ws && A.year === year) { A.data = d; pickYear(year); }
+  } catch (e) { A.msg = `${errMsg(e)} 고친 내용은 그대로 있습니다. [다시 불러오기]를 다시 눌러 주세요.`; }
+  A.busy = false; app.redraw(); showMsg();
+}
 
 // ── ② 선생님 읽기 카드 ───────────────────────────────────────────────────────
 const T = { tid: 0, data: null as Answers | null, err: "", openTid: 0, shownTid: 0 };
@@ -146,7 +159,9 @@ export function asgTeacherCard(app: App, tid: number): TemplateResult {
 
 // ── ③ 학생 링크: 공통과제 연습 ───────────────────────────────────────────────
 type Sapi = <R>(action: string, body?: Record<string, unknown>) => Promise<R>;
-const P = { open: false, data: null as Answers | null, err: "", again: false, drafts: {} as Record<string, string>, busy: false, st: "" as SaveSt, msg: "", conflict: false };
+const P = { open: false, data: null as Answers | null, err: "", again: false, drafts: {} as Record<string, string>, busy: false, st: "" as SaveSt, msg: "", conflict: false,
+  /** 과제 이름 → 보냈지만 답을 못 받은 답(서버에는 들어갔을 수 있음). 더 고쳐 다시 보낼 때 같이 보내, 내 앞 저장을 '다른 창에서 먼저 저장'으로 알리지 않게 */
+  lost: {} as Record<string, string[]> };
 const draftOf = (x: Item) => P.drafts[x.label] ?? x.answer;
 function stuDirty(): boolean { return P.open && !!P.data && P.data.items.some((x) => draftOf(x) !== x.answer); }
 
@@ -157,7 +172,7 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, h: Home): TemplateRes
       if (stuDirty() && !await ask("창 닫기", "저장하지 않은 답은 사라집니다. 정말 닫으시겠습니까?", "닫기")) return;
       Object.assign(P, { open: false, data: null, drafts: {}, st: "", conflict: false }); redraw(); }}>← 닫기</button><span class="sp"></span>
     ${saveState(P.st === "saved" && stuDirty() ? "" : P.st, { detail: P.msg, retry: P.st === "failed" && !P.conflict ? () => void stuSave(sapi, redraw) : undefined })}
-    ${P.data?.generated ? html`<button class="btn sm" @click=${() => void printJob(asgJob(h))}>인쇄·PDF</button>
+    ${P.data?.generated ? html`${stuButtons(() => asgJob(h))}
       <button class="btn pri" ?disabled=${P.busy || P.conflict} @click=${() => stuSave(sapi, redraw)}>${P.busy ? "저장 중…" : "답 저장"}</button>` : nothing}</div>`;
   if (P.err) return html`${top}<div class="card">${stuFail(P.err, P.again ? () => { P.err = ""; redraw(); void stuLoad(sapi, redraw, false); } : null)}</div>`;
   if (!P.data) return html`${top}<div class="loading">불러오는 중…</div>`;
@@ -174,14 +189,14 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, h: Home): TemplateRes
         @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === x.answer) delete P.drafts[x.label]; else P.drafts[x.label] = v; redraw(); }}></textarea>
       <div class="note">${draftOf(x).length.toLocaleString()}자${x.updated_at ? ` · 마지막 저장 ${ymd(x.updated_at)}` : ""}</div></div></div>`)}`;
 }
-/** 학생 [인쇄·PDF] · 메뉴 인쇄 = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것): 과제 | 내 답(저장 전 고친 답도 그대로) */
-function asgJob(h: Home): PaperJob {
+/** 학생 [인쇄] · [PDF로 저장] · 메뉴 인쇄 = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것): 과제 | 내 답(저장 전 고친 답도 그대로) */
+function asgJob(h: Home): StuJob {
   const d = P.data!;
   return stuJob(h, "공통과제", [stuWho(h), `${d.school_year}학년도`].join(" · "), html`<div class="tbox"><table class="sp-t"><thead><tr><th>과제</th><th>내 답</th></tr></thead><tbody>
     ${d.items.map((x) => html`<tr><td><b>${x.label}</b><div>${x.content}</div></td><td>${draftOf(x)}</td></tr>`)}</tbody></table></div>`, `[공통과제] ${h.student.name}`);
 }
 async function stuLoad(sapi: Sapi, redraw: () => void, drop: boolean): Promise<void> {
-  try { P.data = await sapi<Answers>("stuAsgGet"); P.err = ""; if (drop) { P.drafts = {}; P.conflict = false; P.st = ""; } } catch (e) { P.err = errMsg(e); P.again = retryable(e); }
+  try { P.data = await sapi<Answers>("stuAsgGet"); P.err = ""; P.lost = {}; if (drop) { P.drafts = {}; P.conflict = false; P.st = ""; } } catch (e) { P.err = errMsg(e); P.again = retryable(e); }
   redraw();
 }
 export function stuAsgOpen(sapi: Sapi, redraw: () => void): void {
@@ -194,13 +209,15 @@ async function stuSave(sapi: Sapi, redraw: () => void): Promise<void> {
   const sent = { ...P.drafts }; // 저장 중에 더 쓴 답은 남긴다(보낸 그대로인 칸만 비움)
   P.busy = true; P.st = "saving"; P.msg = ""; redraw();
   try {
-    const r = await sapi<Answers & { saved: number }>("stuAsgSave", { school_year: d.school_year, items: ch.map((x) => ({ label: x.label, answer: draftOf(x), ver: x.ver })) });
+    const r = await sapi<Answers & { saved: number }>("stuAsgSave", { school_year: d.school_year, items: ch.map((x) => ({ label: x.label, answer: draftOf(x), ver: x.ver, ...(P.lost[x.label] ? { was: P.lost[x.label] } : {}) })) });
+    P.lost = {};
     for (const x of ch) if (P.drafts[x.label] === sent[x.label]) delete P.drafts[x.label];
-    P.data = r; P.st = "saved"; toast("답을 저장했습니다.", "ok");
+    P.data = r; P.st = "saved"; saveDone("asg"); toast("답을 저장했습니다.", "ok");
   } catch (e) {
+    if (retryable(e)) for (const x of ch) P.lost[x.label] = [...(P.lost[x.label] ?? []), sent[x.label] ?? x.answer].slice(-20);
     P.st = "failed"; P.msg = errMsg(e);
     const code = e instanceof ApiError ? e.code : "";
     if (code === "conflict") P.conflict = true;
-    else toast(code === "year_mismatch" ? "입시 학년도가 바뀌었습니다. 쓰던 답을 따로 옮겨 적은 뒤 화면을 다시 불러와 주세요." : P.msg, "bad");
+    else saveFailed("asg", code === "year_mismatch" ? "입시 학년도가 바뀌었습니다. 쓰던 답을 따로 옮겨 적은 뒤 화면을 다시 불러와 주세요." : P.msg);
   } finally { P.busy = false; redraw(); }
 }

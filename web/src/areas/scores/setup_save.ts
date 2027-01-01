@@ -11,44 +11,24 @@ import { cellQueue, type Held, mySaves, sayHeld } from "../../shared/ui/cell_que
 import { drafts } from "../../shared/ui/drafts";
 import { calm, cursorIn, cursorTo, idleSave } from "../../shared/ui/row_carry";
 import { keptAny, keptDetail, keptTexts, toBadCell } from "../../shared/ui/kept_text";
-import { saveState } from "../../shared/ui/save_state";
+import { refused, saveState } from "../../shared/ui/save_state";
 import { ask, busyFlag, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { askCell } from "../../shared/ui/conflict";
 import { busy, type Cutoff, dropCalc, type Exam, type Item, layPasted, loadSheet, M, myVer, numIn, saving, type Sheet, type Subj, SUBJ_KO, syncSheet } from "./state";
 import { josa } from "../../shared/core/josa";
+import { type Over, OverMax, overMsg, type Turn, TurnGrade, turnMsg } from "./setup_ask";
+import { EXAM_KO, FIELD_KO, isText, labelOfCell, toValue, txt } from "./setup_value";
 
 export const SD = drafts();
 /** 서버가 받지 않은 글(시험 이름 · 메모 · 영역 이름 · 커트라인 이름) */
 export const SK = keptTexts("mock");
-const isText = (field: string) => field === "title" || field === "memo" || field === "name" || field.startsWith("areas.");
 const UI = { pend: 0, saved: "", failed: false };
 const hm = () => new Date().toTimeString().slice(0, 5);
 /** 저장 중인 칸(td.inp.saving) */
 export const SSAVING = new Set<string>();
 export type Kind = "exam" | "item" | "cutoff";
 export const sKey = (kind: Kind, row: number, field: string) => `${M.id}:${kind}:${row}:${field}`;
-
-/** 화면에 그리는 글(칸 하나) — 영역 목록은 쉼표로 잇는다 */
-export const txt = (v: unknown): string => (v == null ? "" : Array.isArray(v) ? v.join(", ") : String(v));
-const areaList = (t: string) => t.split(",").map((x) => x.trim()).filter(Boolean);
-
-/** 칸 이름(알림·충돌 창) */
-const EXAM_KO: Record<string, string> = { title: "시험 이름", date: "시행일", school_year: "학년도", round: "차수", memo: "메모", in_mock_total: "모의 종합 반영",
-  "conv.math": "수학 환산 비율", "conv.sci": "과학 환산 비율", "areas.math": "수학 영역", "areas.sci": "과학 영역" };
-const FIELD_KO: Record<string, string> = { no: "번호", area: "영역", max: "배점", name: "이름", math: "수학 환산", sci: "과학 환산" };
-
-/** 서버로 보낼 값: 글 → 칸마다 맞는 모양 */
-function toValue(kind: Kind, field: string, raw: string): unknown {
-  if (kind === "exam") {
-    if (field === "school_year" || field === "round") return numIn(raw);
-    if (field === "in_mock_total") return raw === "1";
-    if (field.startsWith("areas.")) return areaList(raw);
-    return field === "memo" ? raw : raw.trim();
-  }
-  if (field === "max" || field === "math" || field === "sci") return numIn(raw);
-  return raw.trim();
-}
 
 /** 지금 화면 자료의 그 칸 값 */
 export function cur(kind: Kind, row: number, field: string): unknown {
@@ -69,9 +49,7 @@ function itemOf(id: number): { sb: Subj; i: number; item: Item } | null {
   return null;
 }
 
-interface Res { value: unknown; ver?: number; conflict?: boolean; deleted?: boolean; exam?: Exam; filled?: number; item?: Item | null; cutoff?: Cutoff | null; over?: Over[] }
-/** 줄인 배점보다 큰 점수(누구 · 몇 점) */
-interface Over { a: number; who: string; score: number }
+interface Res { value: unknown; ver?: number; conflict?: boolean; deleted?: boolean; exam?: Exam; filled?: number; item?: Item | null; cutoff?: Cutoff | null; over?: Over[]; regrade?: Turn; regraded?: number }
 /** 서버가 저장한 칸을 지금 화면 자료에 얹는다 */
 function apply(kind: Kind, row: number, r: Res): void {
   const s = M.sheet;
@@ -90,32 +68,31 @@ function apply(kind: Kind, row: number, r: Res): void {
 }
 
 class SetConflict extends ApiError { constructor(public res: Res) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
-/** 줄인 배점을 넘는 점수가 있어 아직 저장하지 않음(확인 창으로) */
-class OverMax extends ApiError { constructor(public over: Over[]) { super("줄인 배점보다 큰 점수가 있어 저장하지 않았습니다.", "over_max", 400); } }
-interface Q extends Held { app: App; kind: Kind; row: number; field: string; cap?: Over[] }
+interface Q extends Held { app: App; kind: Kind; row: number; field: string; cap?: Over[]; regrade?: number }
 const ACT: Record<Kind, string> = { exam: "mockExamCell", item: "mockItemCell", cutoff: "mockCutoffCell" };
 const RQ = cellQueue<Q>({
-  what: "모의고사 설정",
+  what: "모의고사 설정", was: (q) => toValue(q.kind, q.field, q.raw),
   put: async (q) => {
     const body: Record<string, unknown> = { ws: q.ws, id: q.exam, field: q.field, value: toValue(q.kind, q.field, q.raw), from: q.before };
     if (q.kind === "item") body.item_id = q.row;
     if (q.kind === "item" && q.field === "max") body.cap = q.cap ?? []; // [] = 넘는 점수가 있으면 목록만 받는다
     if (q.kind === "cutoff") body.cutoff_id = q.row;
+    if (q.field === "date") body.regrade = q.regrade ?? 0; // 0 = 학년이 바뀌는 학생이 있으면 목록만 받는다
     const r = await saving(q.app, () => api<Res>(ACT[q.kind], body));
     if (r.conflict) throw new SetConflict(r);
-    if (r.over?.length) throw new OverMax(r.over);
+    if (r.over?.length) throw new OverMax(r.over); if (r.regrade) throw new TurnGrade(r.regrade);
     if (M.id === q.exam) apply(q.kind, q.row, r);
     if (M.id === q.exam && q.field.startsWith("areas.")) void loadSheet(q.app, M.id, true); // 영역 이름을 바꾸면 서버가 그 영역 문항도 새 이름으로 바꾼다 → 문항 표도 바로 새 이름으로
-    if (r.filled) { toast(`학년이 비어 있던 ${r.filled}명을 채웠습니다.`, "ok"); if (M.id === q.exam) void loadSheet(q.app, M.id, true); } // 시행일을 넣으면 서버가 학년 빈칸을 그날의 학교 학년으로 채운다
+    if (r.filled || r.regraded) { toast([r.filled ? `학년이 비어 있던 ${r.filled}명을 채웠습니다.` : "", r.regraded ? `학년 ${r.regraded}명을 새 시행일에 맞게 바꿨습니다.` : ""].filter(Boolean).join(" "), "ok"); if (M.id === q.exam) void loadSheet(q.app, M.id, true); } // 시행일을 넣으면 서버가 학년 빈칸을 그날의 학교 학년으로 채운다
     SD.saved(q.key, q.raw);
     return r.value;
   },
   dropped: (q, e) => { SD.drop(q.key, isText(q.field) && SK.keep(q, e) ? q.raw : undefined); if (q.field === "in_mock_total" && M.id === q.exam) void loadSheet(q.app, M.id, true); },
   skipped: (q) => SD.saved(q.key, q.raw),
-  quiet: (e) => e instanceof SetConflict || e instanceof OverMax,
+  quiet: (e) => e instanceof SetConflict || e instanceof OverMax || e instanceof TurnGrade,
   failed: async (q, e) => {
     if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); else toast(`${q.label}: ${e.message}`, "bad"); return; }
-    if (e instanceof OverMax) { if (M.id === q.exam) void overAsk(q, e.over); else toast(`${q.label}: ${e.message}`, "bad"); return; }
+    if (e instanceof OverMax || e instanceof TurnGrade) { if (M.id === q.exam) void (e instanceof OverMax ? overAsk(q, e.over) : turnAsk(q, e.turn)); else toast(`${q.label}: ${e.message}`, "bad"); return; }
     if (e instanceof ApiError && e.status === 404 && M.id === q.exam) await loadSheet(q.app, M.id, true);
   },
   busy: () => busy() || CARRY.waiting || keptAny(),
@@ -125,25 +102,25 @@ const RQ = cellQueue<Q>({
 export const heldInv = (key: string) => (RQ.has(key) || SK.get(key) ? "true" : nothing);
 export const clearSetupQueue = (why: string): void => { CARRY.drop(); RQ.clear(why); };
 function status(): void {
-  if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
-  else if (UI.failed) { if (RQ.last === "ok") { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; } else UI.saved = "⚠ 저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요"; }
+  if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [저장 안 됨]을 눌러 다시 보내 주세요` : `저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
+  else if (UI.failed) { if (RQ.last === "ok") { UI.failed = false; UI.saved = `자동 저장됨 ${hm()}`; } else UI.saved = "저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요"; }
 }
 /** 머리 오른쪽 저장 표시(공용 부품 하나) */
 export function setupSave(app: App) {
   const kept = UI.pend || CARRY.waiting || RQ.size ? [] : SK.list(`${M.id}:`);
   if (kept.length) return saveState("failed", { detail: keptDetail(kept), retry: toBadCell });
   return saveState(UI.pend || CARRY.waiting ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
-  { detail: UI.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined });
+  { detail: UI.saved, retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined });
 }
-const ok = () => { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false; };
+const ok = () => { UI.saved = `자동 저장됨 ${hm()}`; UI.failed = false; };
 
 /** 칸 하나 저장(change·고르기). 화면 검사(번호 꼴·숫자)에 걸리면 보내지 않고 알린다 */
 export async function saveSetup(app: App, kind: Kind, row: number, field: string, raw: string, label: string): Promise<void> {
   if (!M.sheet) return;
   const key = sKey(kind, row, field), before = cur(kind, row, field), kept = SK.take(key), seen = SD.from(key); // seen = 쓰기 시작할 때 보이던 글
   const from = kept ? kept.before : seen === undefined || seen === txt(before) ? before : toValue(kind, field, seen);
-  CARRY.drop(key);
-  const bad = kind === "item" && field === "no" && !ITEM_NO.test(raw.trim()) ? "문항번호는 1 또는 1-1 꼴입니다"
+  CARRY.drop(key); const it = kind === "item" && field === "max" && raw.trim() === "" ? itemOf(row) : null; // 빈 배점은 서버가 0점으로 읽는다 — 든 점수가 모두 0점으로 깎이는 물음이 뜨지 않게 보내지 않는다
+  const bad = it && scored(it.sb, it.i) ? "이미 점수가 들어간 문항이라 배점을 비울 수 없습니다. 배점을 숫자로 넣어 주세요" : kind === "item" && field === "no" && !ITEM_NO.test(raw.trim()) ? "문항번호는 1 또는 1-1 꼴입니다"
     : (field === "max" || field === "math" || field === "sci" || field === "school_year" || field === "round") && raw.trim() !== "" && !Number.isFinite(Number(raw)) ? "숫자가 아닙니다"
     : kind === "exam" && field.startsWith("conv.") && !ratioOk(raw) ? "환산 비율은 1.2 나 2/3 처럼 0 보다 큰 수로 입력하세요(0 으로 나누기 · 0 · 음수 · 글자는 안 됨)" : "";
   if (bad) { SD.drop(key); toast(`${label}: ${bad}. 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
@@ -182,7 +159,7 @@ export function recalcWhy(kind: Kind, row: number, field: string, before: unknow
   }
   if (kind === "exam" && field.startsWith("areas.")) {
     const n = scored();
-    return n ? { title: "영역 바꾸기", msg: `${EXAM_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이미 점수가 들어간 학생 ${n}명의 영역 점수 · 영역 석차가 다시 계산됩니다. 목록에서 빠진 영역의 문항은 과목 합계 · 환산에서도 빠집니다. 바꿀까요?` } : null;
+    return n ? { title: "영역 바꾸기", msg: `${EXAM_KO[field]}을 ${josa(ch, "으로")} 바꾸면 이미 점수가 들어간 학생 ${n}명의 영역 점수 · 영역 석차가 다시 계산됩니다. 문항이 쓰고 있는 영역은 목록에서 뺄 수 없습니다(그 문항의 영역을 먼저 바꿔 주세요). 바꿀까요?` } : null;
   }
   if (kind === "item" && field === "area") {
     const f = itemOf(row), n = f ? scored(f.sb, f.i) : 0;
@@ -195,14 +172,14 @@ export function recalcWhy(kind: Kind, row: number, field: string, before: unknow
   }
   return null;
 }
-export const labelOfCell = (kind: Kind, field: string, rowLabel = ""): string => kind === "exam" ? EXAM_KO[field] ?? field : `${rowLabel} ${FIELD_KO[field] ?? field}`.trim();
 
 /** 줄인 배점보다 큰 점수가 있을 때(옛 화면과 같은 물음): 누구의 몇 점인지 보이고 [만점으로 맞추고 저장] · [취소]. 본 목록(cap)을 같이 보내 그사이 달라졌으면 서버가 새 목록을 다시 준다 */
 async function overAsk(q: Q, over: Over[]): Promise<void> {
-  const list = over.slice(0, 12).map((o) => `${o.who} ${o.score}점`).join(", ") + (over.length > 12 ? ` … 외 ${over.length - 12}명` : "");
-  const yes = await ask("배점보다 큰 점수", `${q.label}을 ${q.raw.trim()}점으로 줄이면 이미 넣은 점수 ${over.length}개가 배점을 넘습니다: ${list}. 이 점수를 만점(${q.raw.trim()}점)으로 맞추고 저장할까요? 맞춘 점수는 [바뀐 내역]에 남습니다.`, "만점으로 맞추고 저장");
+  const yes = await ask("배점보다 큰 점수", overMsg(q.label, q.raw, over), "만점으로 맞추고 저장");
   if (yes && M.id === q.exam) { await sendSetup({ ...q, cap: over, fails: 0 }); if (!RQ.has(q.key) && cur("item", q.row, "max") === Number(q.raw)) { toast(`점수 ${over.length}개를 만점으로 맞추고 저장했습니다.`, "ok"); await syncSheet(q.app, M.id); } }
 }
+/** 시행일을 바꾸면 저절로 채워진 학년도 바뀔 때: 누가 어떻게 바뀌는지 보이고 [바꾸고 저장] · [취소] */
+async function turnAsk(q: Q, t: Turn): Promise<void> { if (await ask("시행일과 함께 바뀌는 학년", turnMsg(q.raw, t), "바꾸고 저장") && M.id === q.exam) await sendSetup({ ...q, regrade: t.n, fails: 0 }); }
 
 async function conflict(q: Q, r: Res): Promise<void> {
   if (r.deleted) { toast(`${q.label}: 그사이 다른 분이 이 줄을 삭제해 저장하지 않았습니다.`, "bad"); await loadSheet(q.app, M.id, true); return; }
@@ -212,34 +189,57 @@ async function conflict(q: Q, r: Res): Promise<void> {
   if (a && M.id === q.exam) await saveSetup(q.app, q.kind, q.row, q.field, q.raw, q.label);
 }
 
-/** 한 번에 적용하는 일(줄 더하기·삭제·옮기기·붙여넣기): 끝나면 시험 한 장을 다시 받는다(문항 자리가 바뀌면 점수 칸 자리도 바뀜) */
-async function whole<T>(app: App, fn: () => Promise<T>, done: string): Promise<T | null> {
+/** 한 번에 적용하는 일(줄 더하기·삭제·옮기기·붙여넣기): 끝나면 시험 한 장을 다시 받는다(문항 자리가 바뀌면 점수 칸 자리도 바뀜).
+ *  unsure = 답을 못 받아 들어갔는지 모를 때 부른다 · quiet = 서버가 거절한 것은 알리지 않는다(부른 쪽이 고친 것으로 이어 보낸다) */
+async function whole<T>(app: App, fn: () => Promise<T>, done: string, o: { unsure?: () => void; quiet?: boolean } = {}): Promise<T | null> {
   UI.pend++; app.redraw();
   try { const r = await saving(app, fn); if ((r as { conflict?: boolean } | null)?.conflict) UI.saved = ""; else ok(); if (done) toast(done, "ok"); return r; }
-  catch (e) { toast(errMsg(e), "bad"); return null; }
+  catch (e) { const no = refused(e); if (!no) o.unsure?.(); if (!no || !o.quiet) toast(errMsg(e), "bad"); return null; }
   finally { UI.pend--; await loadSheet(app, M.id, true); }
 }
 /** 줄 더하기는 다시 보내기 열쇠를 붙인다(항목 128, shared/core/resend): 같은 내용을 다시 보내면(응답을 못 받아 다시 누름) 같은 열쇠라 서버가 두 번 넣지 않는다.
  *  전에는 누를 때마다 새 열쇠라 다시 누른 줄을 막지 못했다(L9). 성공하면 열쇠를 버린다 */
 const KEYS = sendKeys();
-async function addKeyed(app: App, action: "mockItemAdd" | "mockCutoffAdd", body: Record<string, unknown>): Promise<unknown> {
-  const r = await whole(app, () => api(action, { ...body, client_key: KEYS.of(body) }), "");
+type Add = "mockItemAdd" | "mockCutoffAdd";
+interface Added { exists?: boolean; cutoffs?: Cutoff[] }
+async function addKeyed(app: App, action: Add, body: Record<string, unknown>, o: Parameters<typeof whole>[3] = {}): Promise<Added | null> {
+  const r = await whole(app, () => api<Added>(action, { ...body, client_key: KEYS.of(body) }), "", o);
   if (r != null) KEYS.done(body);
   return r;
 }
+/** 답을 못 받은 줄 더하기(at.lost — 들어갔는지 모름)를 다시 누르면, 새로 셈하거나 고친 것을 보내지 않고 그때 보낸 것을 그대로 다시 보낸다: 들어갔던 것이면 서버가 더 만들지 않고 그 줄을 준다(was).
+ *  그때 것을 서버가 거절하면(들어가지 않았음) 지금 것(now)을 보낸다. 전에는 고친 이름 · 다음 번호로 새로 보내 두 줄이 됐다(2027-01-01) */
+async function addAgain<S>(app: App, action: Add, at: { lost?: S }, body: (s: S) => Record<string, unknown>, now: () => S | null): Promise<{ r: Added; sent: S; was: boolean } | null> {
+  const old = at.lost, go = async (sent: S, quiet: boolean) => {
+    at.lost = undefined;
+    const r = await addKeyed(app, action, body(sent), { quiet, unsure: () => { at.lost = sent; } });
+    return r && { r, sent, was: quiet && !!r.exists };
+  };
+  if (old) { const x = await go(old, true); if (x || at.lost) return x; }
+  const s = now();
+  return s && await go(s, false);
+}
 
+type NewItem = { no: string; area: string; max: number };
+/** 답을 못 받은 [+ 문항] · [+ 10문항](시험:과목:몇 줄마다 하나) */
+const LOST = new Map<string, { lost?: NewItem[] }>();
 /** 문항 n줄 더하기: 끝 문항 다음 번호부터, 영역은 그 과목 첫 영역, 배점은 끝 문항과 같게 */
 export async function addItems(app: App, sb: Subj, n: number): Promise<void> {
-  const s = M.sheet;
-  if (!s) return;
-  const its = s.items[sb], last = its.at(-1), base = Number(last?.no.split("-")[0]) || its.length;
-  if (its.length + n > 200) { toast("한 과목 문항은 200개까지입니다.", "bad"); return; }
-  const items = Array.from({ length: n }, (_, i) => ({ no: String(base + i + 1), area: s.exam.areas[sb][0] ?? "", max: last?.max ?? 0 }));
-  await addKeyed(app, "mockItemAdd", { id: M.id, subject: sb, items });
+  if (!M.sheet) return;
+  const id = M.id, k = `${id}:${sb}:${n}`, at = LOST.get(k) ?? {};
+  LOST.set(k, at);
+  const x = await addAgain(app, "mockItemAdd", at, (items) => ({ id, subject: sb, items }), () => {
+    const s = M.sheet;
+    if (!s || M.id !== id) return null;
+    const its = s.items[sb], last = its.at(-1), base = Math.max(0, ...its.map((y) => Number(y.no.split("-")[0]) || 0)); // 가장 큰 번호 다음부터(줄을 옮겨 끝 줄이 작은 번호여도 겹치지 않게)
+    if (its.length + n > 200) { toast("한 과목 문항은 200개까지입니다.", "bad"); return null; }
+    return Array.from({ length: n }, (_, i) => ({ no: String(base + i + 1), area: s.exam.areas[sb][0] ?? "", max: last?.max ?? 0 }));
+  });
+  if (x?.was) toast(`앞서 누른 [+ ${n === 1 ? "" : n}문항]이 이미 들어가 있습니다(답만 끊겼습니다). 더 넣으려면 한 번 더 누르세요.`, "", { keep: true });
 }
 /** 설정 화면의 삭제(시험·문항·커트라인) 중: 확인 창 뒤 응답을 기다리는 동안 [삭제]를 다시 누르지 못하게(settings.ts ?disabled=${SET_DEL.busy}, UX 3차 점검 1) */
 export const SET_DEL = busyFlag();
-/** 문항 삭제: 점수가 있으면 서버가 거절(has_scores) → 확인 창 → confirm 으로 다시 */
+/** 문항 삭제: 점수가 있으면 서버가 거절(has_scores) → 확인 창 → 물은 점수 수와 함께 다시. 묻는 사이 점수가 더 들어왔으면 서버가 또 거절해 새 수로 다시 묻는다 */
 export async function delItem(app: App, it: Item, sb: Subj): Promise<void> {
   if (SET_DEL.busy) return; // 점수 확인 창·응답을 기다리는 동안 다시 누름은 아무것도 하지 않는다
   await SET_DEL.run(() => app.redraw(), () => delItemOnce(app, it, sb));
@@ -247,18 +247,19 @@ export async function delItem(app: App, it: Item, sb: Subj): Promise<void> {
 async function delItemOnce(app: App, it: Item, sb: Subj): Promise<void> {
   const s = M.sheet;
   if (!s || it.id == null) return;
-  const id = M.id, ws = app.ws, go = (confirm: boolean) => api("mockItemDelete", { ws, id, item_id: it.id, confirm });
-  UI.pend++; app.redraw();
+  const id = M.id, ws = app.ws, name = `${SUBJ_KO[sb]} ${it.no}번 문항`; UI.pend++; app.redraw();
   try {
-    try { await saving(app, () => go(false)); ok(); toast(`${SUBJ_KO[sb]} ${it.no}번 문항을 삭제했습니다.`, "ok"); return; }
-    catch (e) {
-      if (!(e instanceof ApiError && e.code === "has_scores")) { toast(errMsg(e), "bad"); return; }
-      // 개수는 서버 409 글에서(5초 확인 전에 다른 분이 넣은 점수까지 센다). 글 모양이 달라지면 화면 자료로 센다.
-      const i = s.items[sb].findIndex((x) => x.id === it.id);
-      const m = /점수가 (\d+)개/.exec(e.message);
-      const n = m ? Number(m[1]) : s.takers.filter((t) => (sb === "math" ? t.m : t.s)[i] != null).length;
-      if (!(await ask("문항 삭제", `${SUBJ_KO[sb]} ${it.no}번 문항을 삭제합니다. 삭제하면 이 문항의 점수 ${n}개도 함께 삭제됩니다. 삭제한 점수는 [바뀐 내역]에 남습니다.`, "삭제"))) return;
-      try { const r = await saving(app, () => go(true)); ok(); toast(`${SUBJ_KO[sb]} ${it.no}번 문항과 점수 ${typeof r.deleted_scores === "number" ? r.deleted_scores : n}개를 삭제했습니다.`, "ok"); } catch (e2) { toast(errMsg(e2), "bad"); }
+    for (let told: number | undefined; ;) {
+      try {
+        const r = await saving(app, () => api("mockItemDelete", { ws, id, item_id: it.id, confirm: told !== undefined, scores: told }));
+        ok(); toast(told === undefined ? `${name}을 삭제했습니다.` : `${name}과 점수 ${typeof r.deleted_scores === "number" ? r.deleted_scores : told}개를 삭제했습니다.`, "ok"); return;
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === "has_scores")) return void toast(errMsg(e), "bad");
+        const i = s.items[sb].findIndex((x) => x.id === it.id); // 개수는 서버 409 글에서(5초 확인 전에 다른 분이 넣은 점수까지 센다). 글 모양이 달라지면 화면 자료로 센다
+        const n = Number(/점수가 (\d+)개/.exec(e.message)?.[1] ?? s.takers.filter((t) => (sb === "math" ? t.m : t.s)[i] != null).length);
+        if (!(await ask("문항 삭제", `${told === undefined ? "" : `그사이 다른 분이 점수를 더 넣어 ${told}개에서 ${n}개가 되었습니다. `}${name}을 삭제합니다. 삭제하면 이 문항의 점수 ${n}개도 함께 삭제됩니다. 삭제한 점수는 [바뀐 내역]에 남습니다.`, "삭제"))) return;
+        told = n;
+      }
     }
   } finally { UI.pend--; await loadSheet(app, M.id, true); }
 }
@@ -296,8 +297,9 @@ export async function delCutoff(app: App, c: Cutoff): Promise<void> {
     }
   });
 }
-/** 아직 서버에 없는 커트라인 새 줄 */
-export interface NewCut { k: number; name: string; math: string; sci: string; busy?: boolean }
+/** 아직 서버에 없는 커트라인 새 줄. lost = 보냈지만 답을 못 받은 값 */
+interface CutText { name: string; math: string; sci: string }
+export interface NewCut extends CutText { k: number; busy?: boolean; lost?: CutText }
 const newSel = (k: number) => `tr[data-newcut="${k}"]`, cutSel = (id: number) => `tr[data-cut="${id}"]`;
 /** 새 줄에서 저장된 줄로 커서가 옮겨 간 칸(shared/ui/row_carry) */
 const CARRY = idleSave();
@@ -313,14 +315,16 @@ export const carryCutLeave = (id: number, field: string): void => CARRY.leave(sK
  *  전에는 보내자마자 새 줄을 화면에서 뺐다가 저장된 줄을 그려, 이름 → Tab → 점수로 이어 친 글자가 아무 데도 들어가지 않았다. gone = 화면의 새 줄 빼기 */
 export async function commitCutoff(app: App, n: NewCut, gone: () => void): Promise<void> {
   if (!n.name.trim() || n.busy) return;
-  const exam = M.id, st = RQ.stamp(), sent = { name: n.name, math: n.math, sci: n.sci };
+  const exam = M.id, st = RQ.stamp();
   n.busy = true; UI.pend++;
   try {
-    const made = await addCutoff(app, sent);
-    if (!made) return; // 못 넣음: 새 줄이 쓴 글과 함께 남는다(까닭은 알림)
+    const x = await addAgain(app, "mockCutoffAdd", n, (c: CutText) => ({ id: exam, rows: [{ name: c.name.trim(), math: numIn(c.math), sci: numIn(c.sci) }] }), () => ({ name: n.name, math: n.math, sci: n.sci }));
+    const made = x?.r.cutoffs?.[0], sent = x?.sent;
+    if (!made || !sent) return; // 못 넣음: 새 줄이 쓴 글과 함께 남는다(까닭은 알림)
     await calm(newSel(n.k));
     const more = (["name", "math", "sci"] as const).filter((f) => n[f] !== sent[f]);
     const lab = (f: string) => labelOfCell("cutoff", f, `커트라인 '${made.name}'`);
+    if (x.was && more.length) toast(`앞서 보낸 '${made.name}' 줄이 이미 들어가 있어(답만 끊겼습니다) 그 줄을 고칩니다.`, "", { keep: true });
     if (M.id !== exam || !M.sheet) { // 그사이 다른 시험으로 옮김: 그 시험 번호로 마저 보낸다
       for (const f of more) void sendSetup({ key: `${exam}:cutoff:${made.id}:${f}`, app, kind: "cutoff", row: made.id!, field: f, label: lab(f), raw: n[f], before: made[f], ...st, exam, fails: 0 });
       return;
@@ -336,11 +340,6 @@ export async function commitCutoff(app: App, n: NewCut, gone: () => void): Promi
       else { SD.hold(key, n[f]); void saveSetup(app, "cutoff", made.id!, f, n[f], lab(f)); }
     }
   } finally { n.busy = false; UI.pend--; app.redraw(); }
-}
-/** 커트라인 줄 더하기: 서버가 만든 줄(실패면 null) */
-async function addCutoff(app: App, row: { name: string; math: string; sci: string }): Promise<Cutoff | null> {
-  const r = await addKeyed(app, "mockCutoffAdd", { id: M.id, rows: [{ name: row.name.trim(), math: numIn(row.math), sci: numIn(row.sci) }] }) as { cutoffs?: Cutoff[] } | null;
-  return r?.cutoffs?.[0] ?? null;
 }
 
 /** 문항·커트라인 표에 엑셀 붙여넣기: 저장된 줄의 칸은 mockSetupPaste 한 번에(하나라도 틀리면 아무것도 넣지 않음), 표 밖으로 넘친 줄은 줄 더하기로.
@@ -376,8 +375,8 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   const hits = cells.filter((c) => (table === "cutoff" ? (c.field === "math" || c.field === "sci") && txt(c.from) !== "" : c.field === "area") && txt(c.value) !== txt(c.from)).length, n = hits ? scored() : 0;
   if (n && !(await ask("붙여넣기로 계산 값 바꾸기", `붙여넣는 칸 중 ${hits}칸(${table === "cutoff" ? "커트라인 점수" : "문항 영역"})이 바뀌어, 이 시험에 점수가 들어간 학생 ${n}명의 ${table === "cutoff" ? "커트라인의 상위 % · 커트라인 넘은 학생 수" : "영역 점수 · 영역 석차"}가 다시 계산됩니다. 붙여넣을까요?`, "붙여넣기"))) return;
   if (cells.length) {
-    const at = new Map(cells.map((c) => [`${id}:${c.table}:${c.row_id}:${c.field}`, c])), send = async () => { const x = await api<Pick<Sheet, "items" | "cutoffs"> & { changed: number }>("mockSetupPaste", { ws, id, cells }); if (M.id === id) layPasted(x); for (const k of at.keys()) SD.mine(k); return x; };
-    const r = await whole(app, () => RQ.hold(send, (k, x) => { const c = at.get(k), row = c && [...x.items.math, ...x.items.sci, ...x.cutoffs].find((y) => y.id === c.row_id && (c.table === "item") === ("no" in y)); return row && row[c!.field as keyof typeof row]; }), ""); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
+    const at = new Map(cells.map((c) => [`${id}:${c.table}:${c.row_id}:${c.field}`, c])), send = async () => { const x = await api<Pick<Sheet, "items" | "cutoffs"> & { changed: number }>("mockSetupPaste", { ws, id, cells: [...at].map(([k, c]) => ({ ...c, was: RQ.tried(k) })) }); if (M.id === id) layPasted(x); for (const k of at.keys()) SD.mine(k); return x; };
+    const r = await whole(app, () => RQ.hold(send, (k, x) => { const c = at.get(k), row = c && [...x.items.math, ...x.items.sci, ...x.cutoffs].find((y) => y.id === c.row_id && (c.table === "item") === ("no" in y)); return row && row[c!.field as keyof typeof row]; }, new Map([...at].map(([k, c]) => [k, c.value]))), ""); // 붙여넣는 동안 친 칸은 끝난 뒤에 그 위에 저장한다(틀130)
     if (!r) return;
     toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok");
   }
@@ -387,7 +386,7 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   if (table === "item") {
     const items = extra.map((x) => ({ no: x.no ?? "", area: x.area ?? "", max: numIn(x.max ?? "") ?? 0 }));
     if (items.some((x) => !ITEM_NO.test(x.no))) { toast("표 밖으로 넘친 줄의 문항번호가 1 또는 1-1 꼴이 아니라 그 줄은 넣지 않았습니다.", "bad"); return; }
-    if (await addKeyed(app, "mockItemAdd", { ws, id, subject: sb, items })) toast(`${to()}문항 ${items.length}줄을 더했습니다.`, "ok");
+    if (await addKeyed(app, "mockItemAdd", { ws, id, subject: sb, items })) { const none = items.filter((x) => !x.area).length; toast(`${to()}문항 ${items.length}줄을 더했습니다.${none ? ` 그 가운데 영역이 빈 ${none}줄은 영역을 고르기 전까지 점수와 만점에 들어가지 않습니다.` : ""}`, none ? "" : "ok", { keep: !!none }); }
   } else {
     const add = extra.filter((x) => x.name);
     if (add.length !== extra.length) toast("이름이 빈 커트라인 줄은 넣지 않았습니다.", "bad");

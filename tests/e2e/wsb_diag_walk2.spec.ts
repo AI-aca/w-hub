@@ -230,6 +230,7 @@ test("(가-2) 그만두기 → 이어하기 코드 → 이어 풀고 제출 · �
     }
     await press(d.getByTestId("diag-grade-confirm"));
     await expect(toast(page)).toContainText("확정했습니다.");
+    await expect(d.getByText("보내는 중…")).toHaveCount(0); // 앞 학생의 알림이 남아 위 줄을 바로 지날 수 있다 — 이번 저장이 끝난 뒤 닫는다(도는 중에 닫으면 '닫을까요?'를 묻는다)
     if (await d.isVisible()) await press(d.locator(".df").getByRole("button", { name: "닫기" }));
   }
   await page.reload(); await idle(page);

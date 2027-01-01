@@ -4,6 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { EV } from "../../shared/core/class_words";
 import { go } from "../../shared/core/route";
 import { stuHref } from "../../shared/core/sturoute";
 import { downloadXlsx, numFmt } from "../../shared/core/xlsx";
@@ -53,11 +54,11 @@ async function load(app: App, key: string, g: Grp): Promise<void> {
 
 const nameOf = (r: Row) => [r.student.name, restTag(r.student.student_id)].filter(Boolean).join(" "); // 학교는 옆 칸에
 type Col = { k: string; l: string; v: (r: Row) => number | string | null; fmt?: string };
-/** 표와 엑셀이 같이 쓰는 칸(기록표 차례: 석차 · 이름 · 학교 · 반 · 과목마다 점수와 석차 · 과학 평균 · 총점 · 상태) */
+/** 표와 엑셀이 같이 쓰는 칸(기록표 차례: 석차 · 이름 · 학교 · 반 · 과목마다 점수와 석차 · 모의고사 과학 평균(반별 성적의 '과학 평균'은 평가 점수라 이름을 가름) · 총점 · 상태) */
 const colsOf = (d: Resp): Col[] => [
   { k: "rank", l: "석차", v: (r) => r.rank, fmt: "0" }, { k: "name", l: "이름", v: nameOf }, { k: "sch", l: "학교", v: (r) => S.schools[r.student.student_id] ?? null }, { k: "cls", l: "반", v: (r) => className(r.class_id) },
   ...d.subjects.flatMap((s): Col[] => [{ k: `s${s.id}`, l: s.name, v: (r) => r.sub[s.id]?.total ?? null, fmt: "0.0" }, { k: `r${s.id}`, l: `${s.name} 석차`, v: (r) => r.sub[s.id]?.rank ?? null, fmt: "0" }]),
-  { k: "sci", l: "과학 평균", v: (r) => r.sci100, fmt: "0.0" }, { k: "final", l: "총점", v: (r) => r.final, fmt: "0.0" }, { k: "st", l: "상태", v: (r) => (r.paused ? "휴회" : "수강 중") },
+  { k: "sci", l: `${EV} 과학 평균`, v: (r) => r.sci100, fmt: "0.0" }, { k: "final", l: "총점", v: (r) => r.final, fmt: "0.0" }, { k: "st", l: "상태", v: (r) => (r.paused ? "휴회" : "수강 중") },
 ];
 function sorted(d: Resp, cols: Col[]): Row[] {
   const c = cols.find((x) => x.k === R.sort) ?? cols[0];
@@ -79,7 +80,7 @@ function exportRank(d: Resp, g: Grp): void {
 
 export function rankMain(app: App, part?: string): TemplateResult {
   const gs = rankGroups(classes());
-  if (!gs.length) return html`${head({ cond: classCond(app, { summary: "", lead: evalTabs(app, "rank") }), title: "평가" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
+  if (!gs.length) return html`${head({ cond: classCond(app, { summary: "", lead: evalTabs(app, "rank") }), title: "평가 기록 대시보드" })}<div class="content"><div class="empty">반이 없습니다.${setupGo(app, "반")}</div></div>`;
   const want = part ? decodeURIComponent(part) : "";
   // 주소에 묶음이 없으면 둘 이상 합친 첫 묶음, 그것도 없으면 첫 반
   const g = gs.find((x) => x.key === want) ?? gs.find((x) => x.classes.length > 1) ?? gs[0];
@@ -89,7 +90,7 @@ export function rankMain(app: App, part?: string): TemplateResult {
   const cond = classCond(app, { summary: g.label, lead: evalTabs(app, "rank"), body: condRow(html`${cf(html`<select class="sel fit" style=${SEL_FIT} aria-label="같이 석차 낼 반"
     @change=${(e: Event) => go(app.ws, "class", String(S.termId), "rank", (e.target as HTMLSelectElement).value)}>
     ${gs.map((x) => html`<option value=${x.key} .selected=${live(x.key === g.key)}>${x.label}</option>`)}</select>`, "같이 석차 낼 반")}${evalOnPick(app)}`) });
-  const hd = head({ cond, title: "평가", actions: d?.rows.length && can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => exportRank(d, g)}>엑셀로 내보내기</button>` : undefined });
+  const hd = head({ cond, title: "평가 기록 대시보드", actions: d?.rows.length && can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => exportRank(d, g)}>엑셀로 내보내기</button>` : undefined });
   if (R.err) return html`${hd}<div class="content">${failHere(R.err, () => { R.key = ""; app.redraw(); })}</div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const none = !gs.some((x) => x.classes.length > 1);

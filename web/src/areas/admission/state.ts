@@ -4,7 +4,7 @@ import { api } from "../../shared/core/api";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import { stillHere } from "../../shared/core/sturoute";
-import { type App, can } from "../../shell/app";
+import type { App } from "../../shell/app";
 import { cameBack, cameBackStale, freshStart, newFresh, newSeen } from "../../shell/fresh";
 import type { AiBlock } from "./ailock";
 
@@ -12,19 +12,25 @@ export type Stage = "A" | "B" | "C" | "ALL";
 export type Gate = "pass" | "warn" | "fail" | "blank" | "";
 /** 원본 화면 말(생기부분석 index.html 의 STAGE·TERM_UP·GATE_LABEL) */
 //   ALL = 3학년 1학기까지(생기부 전체) — 옛 과학고 사이트처럼 한 번에 채점(항목 116 고칠 것 3, 작업공간 A 도 고름)
-export const STAGE_KO: Record<Stage, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "3학년 1학기까지(생기부 전체)" };
-export const TERM_UP: Record<Stage, string> = { A: "1-2까지", B: "2-1까지", C: "2-2까지", ALL: "3-1까지" };
-export const GATE_KO: Record<Exclude<Gate, "">, string> = { pass: "통과", warn: "주의", fail: "위기", blank: "성적 없음" };
+export const STAGE_KO: Record<Stage, string> = { A: "중1 2학기까지", B: "중2 1학기까지", C: "중2 2학기까지", ALL: "중3 1학기까지(생기부 전체)" };
+/** 화면에 쓰는 짧은 이름. '1-2까지'는 1~2학년으로도 읽혀 바꿨다 */
+export const TERM_UP: Record<Stage, string> = { A: "중1 2학기까지", B: "중2 1학기까지", C: "중2 2학기까지", ALL: "중3 1학기까지" };
+/** 진단 결과표(종이 · 원본 글자 대조)만 쓰는 이름 — 학부모에게 나가는 글은 원장님이 정하신 뒤 바꾼다 */
+export const TERM_PAPER: Record<Stage, string> = { A: "1-2까지", B: "2-1까지", C: "2-2까지", ALL: "3-1까지" };
+export const GATE_KO: Record<Exclude<Gate, "">, string> = { pass: "지금 가능", warn: "아슬아슬", fail: "어려움", blank: "성적 없음" };
+/** 결과표 · 결과 요약 첫 상자의 큰 글(저장된 값 pass · warn · fail 은 그대로 — 보이는 글만, 원장님 12-29) */
+export const GATE_HEAD = { pass: "지금 가능", warn: "아슬아슬 (B 2개)", fail: "어려움", blank: "성적 없음" } as const;
 export const GATE_CLS: Record<Exclude<Gate, "">, string> = { pass: "chip ok", warn: "chip warn", fail: "chip bad", blank: "chip warn" };
 /** 반영할 성적이 한 과목도 없는 관문은 통과가 아니라 '성적 없음'(원본과 일부러 다름, 대조표 52 의 12-3). 서버 글과 같은 말 */
 export const gateOf = (g: { status: Exclude<Gate, "">; counted: number }): Exclude<Gate, ""> => (g.status === "pass" && !g.counted ? "blank" : g.status);
-export const GATE_BLANK = "반영할 과목 성취도를 찾지 못해 내신 관문을 판단하지 않았습니다. 생기부에 성적이 있는지 확인해 주세요.";
+export const GATE_BLANK = "반영할 과목 성취도를 찾지 못해 내신으로 지원할 수 있는지 판단하지 않았습니다. 생기부에 성적이 있는지 확인해 주세요.";
 
-export interface Last { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; owner_ask?: boolean }
+export interface Last { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; owner_ask?: boolean;
+  /** 성적이 없는 학기를 채워 셈한 점수(목록 '빠진 학기' 칸): 어느 학기 · 성적이 하나도 없음 · 옮겨 온 채점이라 학기는 모름 */ no_terms?: string[]; no_grade?: boolean; miss?: boolean }
 export interface Row {
   track_id: number; student_id: string; name: string; name_no: number; same_tag?: string; center_id: number | null; school_name: string;
   school_year: number; track_status: "active" | "done"; student_status: string; files: number; last: Last | null;
-  /** 작업공간 B: [진단하기]가 고를 파일의 바꾼 글자가 진단 최소(100자)보다 짧음 — 단추 대신 까닭 */
+  /** 작업공간 B: [진단하기]가 고를 파일의 읽은 글이 진단 최소(100자)보다 짧음 — 단추 대신 까닭 */
   short_text?: boolean;
   /** 끝나지 않은 작업: running = 진단 중, queued = 다음 단계 대기(창이 닫혀 쉬는 중 — 학생 화면을 열면 이어짐) */
   job: "queued" | "running" | null;
@@ -43,28 +49,18 @@ export interface Row {
 /** 입시 관리 자료 개수(끌 때 확인 글 — 서버 lib/admission_work.ts workCounts) */
 export interface WorkCounts { essays: number; interviews: number; answers: number; targets: number; results: number; link: boolean }
 /** 학생 한 명의 입시 등록 줄. 작업공간 A 는 입시 관리 표시·입시 칸 번호(ver)도 온다 */
-export interface Reg { id: number; school_year: number; status: "active" | "done"; work_manage?: boolean; ver?: number; diag_hidden?: boolean }
-/** 생기부 AI 작업 판정(서버 recordReady): parse = 글자로 바꾸기(올리기 포함) · diag = 글자가 있는 파일의 진단(B: 자동 채점). 옛 서버는 없음 */
+export interface Reg { id: number; school_year: number; status: "active" | "done"; work_manage?: boolean; ver?: number; diag_hidden?: boolean; is_reference?: boolean }
+/** 생기부 AI 작업 판정(서버 recordReady): parse = PDF 읽기(올리기 포함) · diag = 글자가 있는 파일의 진단(B: 자동 채점). 옛 서버는 없음 */
 export interface RecordReady { parse: AiBlock | null; diag: AiBlock | null }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[]; ready?: RecordReady }
 /** 이름 · 학교 확인(서버 lib/admission_owner.ts): ask = 확인 필요(진단 · 예상질문에 쓰지 않음) · yes = 선생님이 맞다고 함. 옛 서버는 칸이 없음 */
 export interface OwnerInfo { check?: "" | "ok" | "ask" | "yes"; check_why?: string; read_name?: string; src_name?: string; check_by?: string; check_at?: string | null }
 export interface FileRow extends OwnerInfo { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number;
-  /** 작업공간 B: 바꾼 글자가 진단 최소(100자)보다 짧음 — [진단] 대신 까닭(서버 막이는 그대로) */ short_text?: boolean }
+  /** 작업공간 B: 읽은 글이 진단 최소(100자)보다 짧음 — [진단] 대신 까닭(서버 막이는 그대로) */ short_text?: boolean }
 export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string; missing_terms?: boolean; owner_ask?: boolean;
   /** 고른 반영 학기인데 생기부에 수학·과학 성적이 없는 학기(그 학기는 만점으로 셈) */ no_terms?: string[] }
 /** 빠진 학기 이름: "2-1" = 둘 다 없음, "2-1 과학" = 한 과목만 없음(서버 missingTermsOf) */
 export const noTermList = (ts: string[]): string => ts.map((t) => (/[가-힣]/.test(t) ? t : `${t} 수학·과학`)).join(" · ");
-/** 점수 · 배점까지 든 [점수 근거]를 볼 수 있는 계정인가: 입시 관리 권한만(원장님 12-29). 서버(admSciBasis)도 같은 권한을 본다 */
-export const canBasis = (app: App): boolean => can(app, "admission", "admin");
-/** 이 진단의 [점수 근거]를 열 수 있는가: 관리는 모두, 그 밖은 옮겨 온 채점(sci)만 — 점수 · 배점은 서버가 빼고 준다(원장님 12-29 "옛 사이트처럼") */
-export const seesBasis = (app: App, engine: string): boolean => canBasis(app) || engine === "sci";
-/** 주소로 온 점수 근거(id 0 = 가장 최근)를 열 수 있는가. 학생 자료를 아직 받지 못해 모르면 null */
-export function basisOk(app: App, sid: string, id: number): boolean | null {
-  if (canBasis(app)) return true;
-  const ds = D.data?.student.id === sid ? D.data.diagnoses : null;
-  return ds ? ds.some((d) => d.engine === "sci" && (!id || d.id === id)) : null;
-}
 
 /** 성적이 빠진 학기 알림 글(진단 이력 · 결과 요약 · 점수 근거가 같은 말) */
 export const noTermText = (ts: string[]): string => `${noTermList(ts)} 성적이 생기부에 없어 그 학기를 만점으로 본 점수입니다. 그 학기까지 적힌 생기부인지 확인하고, 아니면 반영 학기를 낮추거나 새 생기부를 올려 다시 진단하세요.`;

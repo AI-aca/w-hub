@@ -3,13 +3,14 @@
 // 서버: bankBundleSave(새로 만들기는 다시 보내기 열쇠, 고치기는 ver) · bankBundleDelete. 응답은 시험지의 문항·묶음 전부.
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api } from "../../../shared/core/api";
-import { sendKeys } from "../../../shared/core/resend";
+import { api, ApiError } from "../../../shared/core/api";
+import { lostKeys, sendKeys } from "../../../shared/core/resend";
 import { richEdit } from "../../../shared/ui/rich_edit";
 import { ask, busyFlag, errMsg, openDialog, toast } from "../../../shared/ui/ui";
+import { refused } from "../../../shared/ui/save_state";
 import { moreNote, typedMore } from "../../../shared/ui/typed_more";
 import type { App } from "../../../shell/app";
-import { type Bundle, type Parts, plain, S, setParts } from "./state";
+import { type Bundle, dropOldUrls, loadParts, type Parts, plain, S, setParts } from "./state";
 import { mediaField, type Uploading, upLeave, upNote } from "./media";
 
 const KEYS = sendKeys();
@@ -18,15 +19,18 @@ const DEL_CONFLICT = "그사이 다른 분이 이 묶음을 고쳐 삭제하지 
 
 export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: number): void {
   const qs = S.parts?.questions ?? [];
+  dropOldUrls();
   const f = {
     title: b?.title ?? "", body_html: b?.body_html ?? "", image_media_id: b?.image_media_id ?? null, audio_media_id: b?.audio_media_id ?? null,
     audio_max_play: String(b?.audio_max_play || 1), question_ids: qs.filter((q) => b && q.bundle_id === b.id).map((q) => q.id),
   };
   const sv = busyFlag(), up: Uploading = new Set();
+  /** 답을 못 받은 앞 열쇠를 함께 보낸다 — 값을 고쳐 다시 보내도 둘이 되지 않고 앞서 들어간 것이 고쳐지게(shared/core/resend.ts) */
+  const keys = lostKeys(KEYS);
   /** 지금 고치는 묶음(저장하는 동안 더 쓴 글이 남으면 저장된 판으로 바꿔 이어 저장한다). null 이면 아직 만들기 전 */
   let at = b ? { id: b.id, ver: b.ver } : null, kept = false;
   let err = "";
-  const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string, done?: () => void) => {
+  const send = async (redraw: () => void, close: () => void, action: string, body: Record<string, unknown>, msg: string, done?: () => void, lost?: (e: unknown) => void) => {
     err = ""; kept = false;
     const more = typedMore(() => f), sentIds = f.question_ids;
     try {
@@ -42,7 +46,7 @@ export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: nu
       const row = action === "bankBundleSave" && more() ? r.bundles.find((x) => x.id === r.id) : undefined;
       if (row) { at = { id: row.id, ver: row.ver }; picked0 = sentIds; kept = true; redraw(); return; } // 저장하는 동안 더 쓴 글이 있으면 닫지 않는다
       close();
-    } catch (e) { err = errMsg(e); redraw(); }
+    } catch (e) { err = errMsg(e); lost?.(e); redraw(); }
   };
   let picked0 = f.question_ids;
   /** 고치기는 내가 켜고 끈 문항만 보낸다(나머지는 서버가 그대로 둠) — 그사이 다른 분이 묶거나 다른 묶음으로 옮긴 문항을 말없이 되돌리지 않게 */
@@ -70,6 +74,9 @@ export function bundleDialog(app: App, paperId: number, b: Bundle | null, no: nu
     <button class="btn pri" data-testid="diag-b-save" ?disabled=${sv.busy || up.size > 0} @click=${async () => {
       const v = values();
       if (at) await send(redraw, close, "bankBundleSave", { ...at, values: v }, "저장했습니다.");
-      else await send(redraw, close, "bankBundleSave", { paper_id: paperId, client_key: KEYS.of([paperId, v]), values: v }, "묶음을 만들었습니다.", () => KEYS.done([paperId, v]));
+      else await send(redraw, close, "bankBundleSave", { paper_id: paperId, ...keys.of([paperId, v]), values: v }, "묶음을 만들었습니다.", () => keys.done([paperId, v]), (e) => {
+        keys.lost([paperId, v], refused(e));
+        if (e instanceof ApiError && e.sent) void loadParts(app, paperId); // 앞서 들어간 묶음이 바뀌어 있으면 창 뒤 목록도 새로
+      });
     }}>${at ? "저장" : "만들기"}</button></div>`, { size: "l", leave: upLeave(up, () => sv.busy) });
 }

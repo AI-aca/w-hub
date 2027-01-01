@@ -1,8 +1,8 @@
 // 4-C 서버 시험: 성적 › 모의고사 엑셀 가져오기(mockImportCheck·mockImport)·성적 추이 자료(mockTrend). 로컬 Postgres(db_reset 후), mock_test.ts 다음에 같은 DB 에서 돌아도 되게
 // 학년도 2030·새 계정(imp-*)·새 학생만 쓴다. 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 //   권한(관리만, 서버가 막음 D-05) · 미리보기는 아무것도 쓰지 않음 · 새 시험 만들기(문항·커트라인·응시 줄·점수·칸 기록) · 우리 센터 = 명부 학생, 과거 자료용 센터 = 보존용 기록 ·
-//   덮어쓰기(점수만, 바뀐 칸만, 파일에 없는 응시자 그대로) · 미리보기 뒤 변경 = 충돌 · 전부 아니면 없음(만점 초과·명부에 없는 학생·센터·센터 범위·문항 구성 다름) ·
-//   5,000칸 한도와 과목으로 나눠 넣기 · 가져온 칸 되돌리기 · 실전특강 연결 없음(문서 61: 가져온 점수는 실전특강 평가 칸에 들어가지 않음) · 성적 추이 자료(보존용 이름 가림·반·센터).
+//   덮어쓰기(점수만, 바뀐 칸만, 파일에 없는 응시자 그대로) · 미리보기 뒤 변경 = 충돌 · 전부 아니면 없음(음수·명부에 없는 학생·센터·센터 범위·문항 구성 다름) ·
+//   칸 수 한도 없음 · 만점을 넘는 점수는 만점으로 · 큰 파일(25,000칸) · 가져온 칸 되돌리기 · 실전특강 연결 없음(문서 61: 가져온 점수는 실전특강 평가 칸에 들어가지 않음) · 성적 추이 자료(보존용 이름 가림·반·센터).
 import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
@@ -39,7 +39,7 @@ const Y = 2030;
 const base = (rows: J[], o: J = {}) => ({
   file: "시험.xlsx", school_year: Y, round: 1, title: "가상 가져오기 모의고사",
   items: { math: [{ no: "1", area: "대수", max: 10 }, { no: "2", area: "기하", max: 5 }], sci: [{ no: "1-1", area: "물리", max: 10 }] },
-  cutoffs: [{ name: "서울, 경기, KSA", math: 50, sci: 30 }, { name: "광주", math: null, sci: 20 }], rows, ...o,
+  cutoffs: [{ name: "서울, 경기, KSA", math: 15, sci: 6 }, { name: "광주", math: null, sci: 5 }], rows, ...o,
 });
 const count = async () => (await sql`select (select count(*) from assess.assessments where workspace_id = 'weiz' and school_year = ${Y})::int as e,
   (select count(*) from assess.attempts a join assess.assessments x on x.id = a.assessment_id where x.school_year = ${Y})::int as a,
@@ -98,7 +98,7 @@ Deno.test({ name: "미리보기 → 실행: 새 시험(문항·커트라인), �
   I.e = r.exam_id; eq(r.changed, 11);
   const g = ok200(await W(T["imp-adm"], "mockGet", { id: I.e }));
   eq([g.exam.title, g.items.math.map((x: J) => [x.no, x.area, x.max]), g.items.sci.map((x: J) => x.no)], ["가상 가져오기 모의고사", [["1", "대수", 10], ["2", "기하", 5]], ["1-1"]]);
-  eq(g.cutoffs.map((x: J) => [x.name, x.math, x.sci, x.total]), [["서울, 경기, KSA", 50, 30, 80], ["광주", null, 20, 20]]);
+  eq(g.cutoffs.map((x: J) => [x.name, x.math, x.sci, x.total]), [["서울, 경기, KSA", 15, 6, 21], ["광주", null, 5, 5]]);
   const tk = (n: string) => g.takers.find((t: J) => t.name === n);
   eq([tk("가온").student_id, tk("가온").m, tk("가온").s], [S.가온, [10, 0], [7.5]], "0점은 0, 빈칸은 빈칸");
   eq([tk("나래").student_id, tk("나래").name_no, tk("나래").m], [S.나래1, 1, [3, null]], "이름 끝 숫자 = 동명이인 번호");
@@ -138,15 +138,18 @@ Deno.test({ name: "덮어쓰기: 점수만·바뀐 칸만, 파일의 빈칸은 �
   eq(ok200(await W(T["imp-adm"], "mockGet", { id: I.e })).takers.find((x: J) => x.name === "가온").m, [10, 0]);
 }});
 
-Deno.test({ name: "전부 아니면 없음: 만점 초과(깎지 않음 Q-05)·명부에 없는 학생·같은 이름 여럿·없는 센터·담당 아닌 센터·같은 줄 두 번·문항 구성 다름", ...opts, fn: async () => {
-  const n0 = await count();
+/** 이 학생의 센터 이름 */
+const at = async (n: string) => (await sql`select c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${S[n]}`)[0].name as string;
+Deno.test({ name: "전부 아니면 없음: 음수·숫자 아님·배점 0 을 넘는 점수·명부에 없는 학생·같은 이름 여럿·없는 센터·담당 아닌 센터·같은 줄 두 번·문항 구성 다름", ...opts, fn: async () => {
+  const n0 = await count(), c1 = await at("가온");
   const errs = async (tk: string, rows: J[], o: J = {}) => {
     const c = ok200(await W(T[tk], "mockImportCheck", base(rows, o)));
     const r = await W(T[tk], "mockImport", { ...base(rows, o), expect: expectOf(c) });
     eq(r.status, 400, JSON.stringify(r.json)); eq(r.json.code, "import_invalid");
     return c.errors.join(" / ");
   };
-  ok((await errs("imp-adm", [{ name: "가온", center: "송도", m: [11, 0], s: [1] }, { name: "다솜", center: "청라", m: [1, 1], s: [-1] }])).match(/틀린 점수 칸 2개.*만점\(10\) 초과.*음수/), "만점 초과·음수");
+  ok((await errs("imp-adm", [{ name: "가온", center: "송도", m: ["1e1", 0], s: [1] }, { name: "다솜", center: "청라", m: [11, 1], s: [-1] }])).match(/틀린 점수 칸 2개.*숫자가 아닙니다.*음수/), "숫자 아님·음수(만점 초과 11 은 세지 않음)");
+  ok((await errs("imp-adm", [{ name: "가온", center: c1, m: [1, 1], s: [1] }], { round: 9, items: { math: [{ no: "1", area: "대수", max: 0 }, { no: "2", area: "대수", max: 10 }], sci: [{ no: "1", area: "물리", max: 10 }] } })).match(/틀린 점수 칸 1개.*만점\(0\) 초과/), "배점이 0 인 문항은 0점으로 맞추지 않고 거절");
   // 틀106: 40자를 넘는 이름은 잘라서 찾지 않고 까닭을 말한다(앞 40자가 같은 다른 이름으로 이어지거나 잘린 이름이 남지 않게)
   ok((await errs("imp-adm", [{ name: "가상긴이름".repeat(9), center: "달빛", m: [1, 1], s: [1] }])).match(/이름이 40자를 넘는 줄 1개\(자르지 않습니다.*달빛, 45자\)/), "40자 넘는 이름");
   ok((await errs("imp-adm", [{ name: "없는학생", center: "송도", m: [1, 1], s: [1] }])).includes("명부에 없는 학생 1명"));
@@ -214,26 +217,55 @@ Deno.test({ name: "4-D: 시험 설정에서 학년도·차수를 바꾸는 저�
   });
 }});
 
-Deno.test({ name: "5,000칸 한도: 넘으면 아무것도 안 넣고, 과목으로 나눠 넣으면 됨(보존용 기록 51줄 × 수학 50·과학 50문항)", ...opts, fn: async () => {
+Deno.test({ name: "칸 수 한도 없음(원본과 같음): 보존용 기록 51줄 × 100문항 = 5,100칸도 한 번에 · 과목만 골라 넣기도 그대로", ...opts, fn: async () => {
   const items = { math: Array.from({ length: 50 }, (_, i) => ({ no: String(i + 1), area: "대수", max: 2 })), sci: Array.from({ length: 50 }, (_, i) => ({ no: String(i + 1), area: "화학", max: 2 })) };
   const rows = Array.from({ length: 51 }, (_, i) => ({ name: `옛${i}`, center: "대치", m: items.math.map((_, j) => (i + j) % 3), s: items.sci.map((_, j) => (i * j) % 3) }));
   const b = (o: J = {}) => base(rows, { round: 2, items, cutoffs: [], ...o });
   const c = ok200(await W(T["imp-adm"], "mockImportCheck", b()));
-  eq(c.cells, 5100); ok(c.errors.some((e: string) => e.includes("5,000칸")), JSON.stringify(c.errors));
-  const n0 = await count();
-  eq((await W(T["imp-adm"], "mockImport", { ...b(), expect: expectOf(c) })).status, 400);
-  eq(await count(), n0);
-  const cm = ok200(await W(T["imp-adm"], "mockImportCheck", b({ subj: "math", rows: rows.map((r) => ({ ...r, s: [] })) })));
-  eq([cm.cells, cm.errors], [2550, []]);
-  ok200(await W(T["imp-adm"], "mockImport", { ...b({ subj: "math", rows: rows.map((r) => ({ ...r, s: [] })) }), expect: expectOf(cm) }));
-  const cs = ok200(await W(T["imp-adm"], "mockImportCheck", b({ subj: "sci", rows: rows.map((r) => ({ ...r, m: [] })) })));
-  eq([cs.exists, cs.cells, cs.new_takers, cs.errors], [true, 2550, 0, []]);
-  ok200(await W(T["imp-adm"], "mockImport", { ...b({ subj: "sci", rows: rows.map((r) => ({ ...r, m: [] })) }), expect: expectOf(cs) }));
+  eq([c.cells, c.max_cells, c.errors, c.new_takers], [5100, 5100, [], 51]);
+  eq(ok200(await W(T["imp-adm"], "mockImport", { ...b(), expect: expectOf(c) })).changed, 5100);
   const g = ok200(await W(T["imp-adm"], "mockList")).rows.find((x: J) => x.school_year === Y && x.round === 2);
   const sh = ok200(await W(T["imp-adm"], "mockGet", { id: g.id }));
   eq(sh.takers.length, 51);
   eq(sh.takers.find((t: J) => t.taker_name === "옛7").m.slice(0, 3), [1, 2, 0]);
   eq(sh.takers.find((t: J) => t.taker_name === "옛7").s.slice(0, 3), [0, 1, 2]);
+  const only = { subj: "sci", rows: rows.map((r) => ({ ...r, m: [], s: r.s.map(() => 2) })) }, cs = ok200(await W(T["imp-adm"], "mockImportCheck", b(only)));
+  eq([cs.exists, cs.cells, cs.new_takers, cs.errors], [true, 2550, 0, []]);
+  ok200(await W(T["imp-adm"], "mockImport", { ...b(only), expect: expectOf(cs) }));
+  const s2 = ok200(await W(T["imp-adm"], "mockGet", { id: g.id })).takers.find((t: J) => t.taker_name === "옛7");
+  eq([s2.m.slice(0, 3), s2.s.slice(0, 3)], [[1, 2, 0], [2, 2, 2]], "과학만 바뀜");
+}});
+
+Deno.test({ name: "만점을 넘는 점수: 문항 만점으로 맞춰 넣고 몇 개 · 어느 칸인지 알림(원본 runImport 와 같음) — 고른 과목 · 센터 것만 셈, 다시 넣으면 바뀌는 것 없음", ...opts, fn: async () => {
+  const c1 = await at("가온"), c2 = await at("다솜"), rows = [{ name: "가온", center: c1, m: [11, 0], s: [99.5] }, { name: "다솜", center: c2, m: ["10.04", 7], s: [3] }], o = { school_year: 2090, round: 1 };
+  const c = ok200(await W(T["imp-adm"], "mockImportCheck", base(rows, o)));
+  eq(c.errors, []);
+  eq(c.capped, [{ name: "가온", center: c1, subj: "math", no: "1", raw: 11, max: 10 }, { name: "가온", center: c1, subj: "sci", no: "1-1", raw: 99.5, max: 10 }, { name: "다솜", center: c2, subj: "math", no: "1", raw: 10.04, max: 10 }, { name: "다솜", center: c2, subj: "math", no: "2", raw: 7, max: 5 }]);
+  ok(c.notes.includes("문항 만점을 넘는 점수 4개는 문항 만점으로 맞춰 가져옵니다."), JSON.stringify(c.notes));
+  eq([ok200(await W(T["imp-adm"], "mockImportCheck", base(rows, { ...o, subj: "sci" }))).capped.length, ok200(await W(T["imp-adm"], "mockImportCheck", base(rows, { ...o, center: c2 }))).capped.length], [1, 2], "고른 범위의 것만");
+  const r = ok200(await W(T["imp-adm"], "mockImport", { ...base(rows, o), expect: expectOf(c) }));
+  eq(r.capped.length, 4);
+  const sh = ok200(await W(T["imp-adm"], "mockGet", { id: r.exam_id })), of = (n: string) => sh.takers.find((t: J) => t.name === n);
+  eq([of("가온").m, of("가온").s, of("다솜").m], [[10, 0], [10], [10, 5]]);
+  eq(ok200(await W(T["imp-adm"], "mockImportCheck", base(rows, o))).changes, 0);
+}});
+
+Deno.test({ name: "큰 파일 한 번에: 명부 학생 500명 × 50문항(25,000칸) — 모두 들어가고, 넣는 시간을 적는다", ...opts, fn: async () => {
+  const c1 = await at("가온"), cid = C[c1];
+  await sql`insert into people.students (workspace_id, name, center_id) select 'weiz', '큰파일' || chr(44032 + n) || chr(45208 + n % 50), ${cid} from generate_series(1, 500) n`;
+  const names = (await sql`select name from people.students where workspace_id = 'weiz' and name like '큰파일%' order by name`).map((x) => x.name as string);
+  const it = (n: number, area: string) => Array.from({ length: n }, (_, i) => ({ no: String(i + 1), area, max: 4 })), items = { math: it(25, "대수"), sci: it(25, "화학") };
+  const rows = names.map((name, i) => ({ name, center: c1, m: items.math.map((_, j) => (i + j) % 5), s: items.sci.map((_, j) => (i * 3 + j) % 5) }));
+  const body = base(rows, { school_year: 2090, round: 2, items, cutoffs: [] }), t0 = performance.now();
+  const c = ok200(await W(T["imp-adm"], "mockImportCheck", body)), t1 = performance.now();
+  eq([c.cells, c.errors, c.new_takers, c.changes], [25000, [], 500, 25000]);
+  const r = ok200(await W(T["imp-adm"], "mockImport", { ...body, expect: expectOf(c) })), t2 = performance.now();
+  eq(r.changed, 25000);
+  console.log(`      500명 × 50문항: 보낸 크기 ${Math.round(JSON.stringify(body).length / 1024)}KB · 미리 보기 ${Math.round(t1 - t0)}ms · 넣기 ${Math.round(t2 - t1)}ms`);
+  const [{ n, logs, s }] = await sql`select (select count(*)::int from assess.item_scores i join assess.attempts a on a.id = i.attempt_id where a.assessment_id = ${r.exam_id}) as n,
+    (select count(*)::int from assess.attempt_log where assessment_id = ${r.exam_id} and field = 'import') as logs, (select sum(i.score)::float from assess.item_scores i join assess.attempts a on a.id = i.attempt_id where a.assessment_id = ${r.exam_id}) as s`;
+  eq([n, logs, s], [25000, 25000, rows.reduce((a, x) => a + [...x.m, ...x.s].reduce((p, q) => p + q, 0), 0)], "칸 · 기록 · 점수 합이 파일과 같음");
+  ok(t2 - t1 < 15_000, `넣기 ${Math.round(t2 - t1)}ms`);
 }});
 
 Deno.test({ name: "문서 61: 옛 화면이 실전특강 회차를 보내도 잇지 않음 — 가져온 모의고사 점수는 실전특강 평가 칸과 따로, 실전특강 쪽 입력은 그대로", ...opts, fn: async () => {
@@ -434,6 +466,103 @@ Deno.test({ name: "학년: 엑셀로 만든 새 시험은 시행일이 없어 �
   ok200(await W(T.owner, "mockTakerAdd", { id: e2, student_ids: [S.나래] }));
   eq(await gradesOf(e2), { 가온: "중2", 나래: "중3", 다솜: "" }, "3월 1일: 오른 학년");
   for (const r of entryWas) await sql`update people.students set entry_year = ${r.entry_year} where id = ${r.id}`;
+}});
+
+Deno.test({ name: "만든 직후 알림: 환산 만점 · 영역이 빈 문항 수(막지 않음) · 목록에 없는 영역은 몇 개인지 알리고 막음 · 앞 차수 복사도 같음", ...opts, fn: async () => {
+  const y = 2035, rows = [{ name: "가온", center: (await sql`select c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${S.가온}`)[0].name, m: [1, 1, 1], s: [1] }];
+  const items = { math: [{ no: "1", area: "대수", max: 60 }, { no: "2", area: "기하", max: 40 }, { no: "3", area: "", max: 5 }], sci: [{ no: "1", area: "물리", max: 100 }] };
+  const b = base(rows, { school_year: y, round: 1, items }), c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+  eq([c.errors, c.about.length], [[], 2]);
+  ok(c.about[0].startsWith("환산 만점은 186.7점입니다") && c.about[1].startsWith("영역이 빈 문항 1개(수학 1)"), JSON.stringify(c.about));
+  ok(c.about.every((x: string) => c.notes.includes(x)), "미리보기에도 같은 글");
+  const r = ok200(await W(T["imp-adm"], "mockImport", { ...b, expect: expectOf(c) }));
+  eq(r.about, c.about, "넣은 뒤 결과에도 같은 글");
+  eq(ok200(await W(T.owner, "mockGet", { id: r.exam_id })).exam.conv, { math: "1.2", sci: "2/3" }, "비율은 바꾸지 않음");
+  const again = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+  eq([again.exists, again.about], [true, []], "점수만 덮어쓸 때는 알리지 않음");
+  const cp = ok200(await W(T["imp-ed"], "mockCreate", { school_year: y, round: 2, title: "가상 복사", copy_from: r.exam_id }));
+  eq([cp.about, cp.odd], [c.about, true], "앞 차수 복사");
+  const blank = ok200(await W(T["imp-ed"], "mockCreate", { school_year: y, round: 3, title: "가상 빈 시험" }));
+  eq([blank.about, blank.odd], [[], false], "문항이 없으면 만점을 말하지 않음");
+  const half = ok200(await W(T["imp-adm"], "mockImportCheck", { ...b, round: 3, subj: "math", rows: rows.map((x) => ({ ...x, s: [] })) }));
+  eq([half.errors, half.about.length, half.about[0]?.startsWith("영역이 빈 문항 1개(수학 1)")], [[], 1, true], "한 과목만 넣으면 안 넣은 과목은 지금 시험의 문항으로(파일의 과학 만점으로 환산 만점을 말하지 않음)");
+  const off = { math: [{ no: "1", area: "확률", max: 10 }, { no: "2", area: "확률", max: 10 }, { no: "3", area: "대수", max: 10 }], sci: items.sci };
+  const bad = ok200(await W(T["imp-adm"], "mockImportCheck", { ...b, round: 4, items: off }));
+  eq(bad.errors, ["수학 문항 2개의 영역이 영역 목록에 없습니다: 1번 '확률', 2번 '확률'."]);
+  // W-HUB 에서 내보낸 엑셀은 그 시험의 영역 목록을 같이 보낸다(tool.ts) → 새 시험도 그 영역으로
+  const own = { ...b, round: 5, items: off, areas: { math: ["확률", "대수"], sci: ["물리"] } }, oc = ok200(await W(T["imp-adm"], "mockImportCheck", own));
+  eq(oc.errors, []);
+  const og = ok200(await W(T.owner, "mockGet", { id: ok200(await W(T["imp-adm"], "mockImport", { ...own, expect: expectOf(oc) })).exam_id }));
+  eq([og.exam.areas, og.items.math.map((x: J) => x.area)], [{ math: ["확률", "대수"], sci: ["물리"] }, ["확률", "확률", "대수"]]);
+  const add = await W(T["imp-ed"], "mockItemAdd", { id: blank.id, subject: "math", items: off.math });
+  eq([add.status, add.json.error], [400, bad.errors[0]], "문항 줄 더하기도 같은 글");
+}});
+Deno.test({ name: "답만 잃은 뒤 고친 엑셀(틀191): 앞 것이 들어갔다고 알리고 고르기 전에는 안 넣음 · 바꾸기 = 앞 것이 넣은 것만 되돌리고 넣음(지운 점수가 남지 않음 · 차수를 고치면 시험이 하나) · 그대로 두기 = 전처럼 · 그 뒤 바뀌었으면 못 바꿈", ...opts, fn: async () => {
+  const A = T["imp-adm"], y = 2034, k = (n: number) => `mock-import-lost-${n}`;
+  const there = (await sql`select c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${S.가온}`)[0].name;
+  const f = (rows: J[], o: J = {}) => base(rows, { school_year: y, cutoffs: [], ...o }), r = (name: string, m: unknown[], s: unknown[] = []) => ({ name, center: there, m, s });
+  const check = async (b: J) => ok200(await W(A, "mockImportCheck", b)), run = async (b: J) => W(A, "mockImport", { ...b, expect: expectOf(await check(b)) });
+  const exams = async () => (ok200(await W(A, "mockList")).rows as J[]).filter((x) => x.school_year === y).map((x) => [x.round, x.takers]);
+  const scores = async (round: number) => { const e = (ok200(await W(A, "mockList")).rows as J[]).find((x) => x.school_year === y && x.round === round)!, g = ok200(await W(A, "mockGet", { id: e.id })); return Object.fromEntries(g.takers.map((t: J) => [t.name, [t.m, t.s]])); };
+  // 새 시험: 가온 · 나래를 넣고 답을 잃음
+  const a = f([r("가온", [10, 5], [9]), r("나래", [8, 4], [7])], { client_key: k(1) }), one = ok200(await run(a));
+  const again = ok200(await W(A, "mockImport", { ...a, expect: { exists: false } }));
+  eq([again.again, again.exam_id, again.changed], [true, one.exam_id, 6], "같은 파일을 그대로 다시 = 앞서 넣은 것"); eq((await check(a)).done, { changed: 6 }, "미리 보기도 '이미 들어감'");
+  // 점수를 지우고(가온 기하) 나래를 뺀 파일: 고르기 전에는 넣지 않음
+  const b = f([r("가온", [9, ""], [9])], { client_key: k(2), was_keys: [k(1)] }), n0 = (await sql`select count(*)::int as n from assess.attempt_log`)[0].n, c0 = await check(b);
+  eq([c0.sent.file, c0.sent.round, c0.sent.changed, c0.sent.new_exam, c0.sent.touched, c0.blank_kept], ["시험.xlsx", 1, 6, true, false, 1]);
+  eq([(await run(b)).status, (await run(b)).json.code], [409, "sent_first"]);
+  // 그대로 두기의 미리 보기는 전과 같고, 바꾸기의 미리 보기는 앞 것을 되돌린 모습 — 둘 다 아무것도 남기지 않음
+  const sw = { ...b, sent_how: "swap" }, c1 = await check(sw);
+  eq([c1.exists, c1.changes, c1.blank_kept, c1.new_takers], [false, 2, 0, 1]);
+  eq([(await sql`select count(*)::int as n from assess.attempt_log`)[0].n, await exams()], [n0, [[1, 2]]], "미리 보기는 아무것도 바꾸지 않음");
+  ok200(await run(sw)); eq([await exams(), await scores(1)], [[[1, 1]], { 가온: [[9, null], [9]] }], "바꾸기: 지운 점수 · 뺀 학생이 남지 않음");
+  // 다시 답을 잃고 차수를 고침 → 시험은 하나
+  const c = f([r("가온", [9, ""], [9])], { round: 2, client_key: k(3), was_keys: [k(1), k(2)], sent_how: "swap" }); ok200(await run(c)); eq(await exams(), [[2, 1]], "차수를 고친 파일로 바꾸기");
+  // 남의 열쇠로는 앞 것을 찾지 않음
+  eq((await W(T.owner, "mockImportCheck", f([r("가온", [1, 1])], { client_key: k(9), was_keys: [k(3)] }))).json.sent, undefined);
+  // 이미 있던 시험을 덮어쓴 가져오기: 바꾸기는 그 가져오기가 바꾼 칸만 앞 값으로 · 그때 새로 들어온 학생만 뺌
+  ok200(await run(f([r("가온", [2, 3], [4]), r("나래1", [6, 1], [5])], { round: 2, client_key: k(4) })));
+  eq(await scores(2), { 가온: [[2, 3], [4]], 나래: [[6, 1], [5]] });
+  const d = f([r("가온", [7, ""], [""])], { round: 3, client_key: k(5), was_keys: [k(4)], sent_how: "swap" }); ok200(await run(d));
+  eq([await exams(), await scores(2), await scores(3)], [[[2, 1], [3, 1]], { 가온: [[9, null], [9]] }, { 가온: [[7, null], [null]] }], "2차는 덮어쓰기 앞 값으로 · 3차가 새로");
+  const e2 = (ok200(await W(A, "mockList")).rows as J[]).find((x) => x.school_year === y && x.round === 2)!.id;
+  const kinds = (ok200(await W(A, "mockLog", { id: e2, v: 2, limit: 8 })).rows as J[]).map((x) => x.kind); ok(kinds.includes("revert") && kinds.includes("taker_remove") && kinds.includes("taker_delete"), `바뀐 내역: ${kinds}`);
+  // 그대로 두기 = 따로 넣음(시험 둘)
+  ok200(await run(f([r("가온", [1, 1])], { round: 4, client_key: k(6), was_keys: [k(5)], sent_how: "keep" }))); eq(await exams(), [[2, 1], [3, 1], [4, 1]]);
+  eq((await check(f([r("가온", [1, 2])], { round: 6, client_key: k(10), was_keys: [k(5)] }))).sent.round, 3, "그대로 두고 다른 파일을 넣은 뒤에도 앞 열쇠는 앞 것(3차)을 가리킴");
+  // 들어간 뒤 누가 점수를 고쳤으면 바꾸지 못함(미리 보기 · 실행 모두)
+  const e4 = (ok200(await W(A, "mockList")).rows as J[]).find((x) => x.school_year === y && x.round === 4)!.id, g = ok200(await W(A, "mockGet", { id: e4 }));
+  ok200(await W(T["imp-ed"], "mockCell", { id: e4, attempt_id: g.takers[0].id, item_id: g.items.math[0].id, value: 5, from: 1 }));
+  const h = f([r("가온", [2, 2])], { round: 5, client_key: k(7), was_keys: [k(6)], sent_how: "swap" }), ch = await check(h);
+  eq([ch.sent.touched, ch.errors.length], [true, 1]); eq([(await W(A, "mockImport", { ...h, expect: { exists: false } })).json.code, await exams()], ["conflict", [[2, 1], [3, 1], [4, 1]]]);
+  // 앞서 올린 것이 그사이 삭제됐으면 묻지 않고 새로 넣음
+  await sql`update assess.assessments set status = 'deleted' where school_year = ${y}`;
+  ok200(await run(f([r("가온", [2, 2])], { round: 5, client_key: k(8), was_keys: [k(6)] }))); eq(await exams(), [[5, 1]]);
+  await sql`update assess.assessments set status = 'deleted' where school_year = ${y}`;
+}});
+
+Deno.test({ name: "답을 못 받았는데 들어가지 않은 가져오기 닫기: 늦게 도착한 그 요청은 아무것도 넣지 않음(sent_changed) · 새 열쇠로는 들어감 · 이미 들어갔으면 닫지 않고 그 결과 · 닫은 열쇠가 섞여도 앞서 들어간 것을 찾음 · 남의 열쇠 · 권한", ...opts, fn: async () => {
+  const A = T["imp-adm"], y = 2036, k = (n: number) => `mock-import-shut-${n}`;
+  const there = (await sql`select c.name from people.students s join org.centers c on c.id = s.center_id where s.id = ${S.가온}`)[0].name;
+  const f = (m: unknown[], o: J = {}) => base([{ name: "가온", center: there, m, s: [] }], { school_year: y, cutoffs: [], ...o });
+  const check = async (b: J) => ok200(await W(A, "mockImportCheck", b)), run = async (b: J) => W(A, "mockImport", { ...b, expect: expectOf(await check(b)) });
+  const exams = async () => (ok200(await W(A, "mockList")).rows as J[]).filter((x) => x.school_year === y).map((x) => x.round), shut = (n: number, t = A) => W(t, "mockImport", { client_key: k(n), close: true });
+  const a = f([10, 5], { client_key: k(1) }), ex = expectOf(await check(a));
+  eq(ok200(await shut(1)).closed, true); eq(ok200(await shut(1)).closed, true, "두 번 닫아도 같음");
+  const late = await W(A, "mockImport", { ...a, expect: ex });
+  eq([late.status, late.json.code, late.json.sent_changed, await exams()], [409, "import_closed", true, []], "늦게 온 요청은 넣지 않음");
+  // 다시 실행 = 새 열쇠. 닫은 열쇠를 앞 열쇠로 같이 보내도 앞 것이 있다고 하지 않음
+  const b = f([10, 5], { client_key: k(2), was_keys: [k(1)] });
+  eq([(await check(b)).sent, (await check(b)).done], [undefined, undefined]); ok200(await run(b)); eq(await exams(), [1]);
+  const c = ok200(await shut(2)); eq([c.closed, c.again, c.changed], [false, true, 2], "이미 들어간 것은 닫지 않고 결과를 알림");
+  // 들어간 것(2) 뒤에 닫은 것(3)이 섞여도 들어간 것을 찾음
+  eq(ok200(await shut(3)).closed, true); eq((await check(f([9, 5], { client_key: k(4), was_keys: [k(2), k(3)] }))).sent.round, 1);
+  eq([(await W(T["imp-ed"], "mockImport", { client_key: k(5), close: true })).status, (await sql`select count(*)::int as n from core.resends where client_key = ${k(5)}`)[0].n], [403, 0], "관리 권한만");
+  // 도는 중인 요청과 닫기가 겹침: 하나도 안 들어갔거나(닫힘) 들어갔거나 둘 중 하나로만 말함
+  const d = f([8, 5], { round: 2, client_key: k(6) }), dx = expectOf(await check(d)), [r1, r2] = await Promise.all([W(A, "mockImport", { ...d, expect: dx }), shut(6)]);
+  eq([r1.status === 200, (await exams()).includes(2)], [!r2.json.closed, !r2.json.closed]);
+  await sql`update assess.assessments set status = 'deleted' where school_year = ${y}`;
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

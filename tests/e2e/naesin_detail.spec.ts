@@ -1,10 +1,11 @@
-// 내신 › 학생별 추이: 한 시험에 상세 과목이 둘인 학생은 상세 과목마다 한 줄(둘째 점수도 보임) · 하나뿐이거나 없는 학생은 한 줄 그대로 · 한쪽만 결시.
+// 내신 › 학생별 점수 변화: 한 시험에 상세 과목이 둘인 학생은 상세 과목마다 한 줄(둘째 점수도 보임) · 하나뿐이거나 없는 학생은 한 줄 그대로 · 한쪽만 결시.
 // 자료는 모두 지어낸 가상 자료. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 naesin_detail/.
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { testDb } from "./test_db";
 import { API, SIGN, WEB } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -16,7 +17,7 @@ const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: t
 type J = Record<string, any>;
 const S: J = {};
 const WS = "weiz", LOAD = { timeout: 15_000 };
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 
 async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
   const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: WS, ...body } })).json();

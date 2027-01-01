@@ -10,7 +10,7 @@ import { watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import * as O0 from "./wadmission/foreign_original.js";
-import { foreignColumns, scoreForeign, scoreText } from "../../supabase/functions/api/lib/admission_foreign.ts";
+import { foreignColumns, noTermsFo, scoreForeign, scoreText } from "../../supabase/functions/api/lib/admission_foreign.ts";
 import { attFromAi, basisFromAi, foScore, missingTerms } from "../../supabase/functions/api/lib/admission_foai.ts";
 import { cutJson, FO_AI, geminiJson, readJson } from "../../supabase/functions/api/lib/admission_ai.ts";
 import { AI_BUSY } from "../../supabase/functions/api/lib/ai_err.ts";
@@ -228,11 +228,15 @@ Deno.test({ name: "3번 성적 누락 표시: 칸이 다 있으면 없음 · 칸
   const j2 = await waitJob(ok200(await start(f, true)).job_id);
   const [d2] = await sql`select missing_terms, extracted_json from admission.diagnoses where id = ${j2.result.diagnosis_id}`;
   eq([j2.status, d2.missing_terms, d2.extracted_json.koreanGrades], ["done", false, { "3-1": "A" }], "빈 값·Z 는 저장하지 않지만 누락 표시는 원본처럼 하지 않음");
+  // 첫 화면 '이어서 하기': 자동 채점 · 손 채점 모두 그 학생 한 줄(작업공간 A 의 '생기부 진단'과 같게)
+  const again = async () => ((ok200(await Y(T.ad, "homeData", {})).recent as J[]).filter((r) => r.go.menu === "admission" && r.go.params.student_id === S.G1)).map((r) => [r.did, r.go.screen, r.go.params.page ?? ""]);
+  eq(await again(), [["외고 생기부 AI 채점", "student", ""]]);
   // 다시 보내기 열쇠(항목 128): 같은 열쇠로 다시 저장해도 채점 이력이 한 줄 더 생기지 않고 처음 결과를 돌려줌
   const fk = { student_id: S.G1, basis: { englishGrades: { "3-1": "A" } }, client_key: crypto.randomUUID() };
   const n0 = (await sql`select count(*)::int as n from admission.diagnoses where engine = 'foreign'`)[0].n;
   const f1 = ok200(await Y(T.ad, "admForeignSave", fk)), f2 = ok200(await Y(T.ad, "admForeignSave", fk));
   eq([f2.id, f2.text, f2.total, f2.again], [f1.id, f1.text, f1.total, true]);
+  eq(await again(), [["외고 생기부 채점 저장", "student", ""]]);
   eq((await sql`select count(*)::int as n from admission.diagnoses where engine = 'foreign'`)[0].n, n0 + 1);
   const g3 = ok200(await Y(T.ad, "admForeignGet", { student_id: S.G1 }));
   eq([g3.basis.missing_terms, g3.list[0].ai, g3.list.some((x: J) => x.missing_terms)], [false, false, true], "손 채점은 표시 없음 · 이력의 지난 AI 줄 표시는 그대로");
@@ -367,11 +371,11 @@ Deno.test({ name: "D5 채점 저장 잠금만: 작업 단계를 건너 저장 �
   eq(AI.calls.filter((c) => c.kind === "area").length, 2, "작업 단계를 건너뛰었으므로 AI 는 두 번 불림(저장만 하나로)");
 }});
 
-Deno.test({ name: "L-4 지시문 없음 안내에 넣는 곳(입시 설정 › 기본 설정 › AI 지시문)", ...opts, fn: async () => {
+Deno.test({ name: "L-4 지시문 없음 안내에 넣는 곳(생기부 설정 › AI 지시문)", ...opts, fn: async () => {
   await setPrompt("area1", "");
   const r = await start(await newFile(TEXT));
   eq([r.status, r.json.code], [409, "prompt_missing"]);
-  eq(r.json.error, "AI 지시문이 아직 없습니다(영역 1). 원장님이 입시 › 입시 설정 › 기본 설정의 'AI 지시문'에서 넣은 뒤 다시 해 주세요.");
+  eq(r.json.error, "AI 지시문이 아직 없습니다(영역 1). 원장님이 생기부 › 생기부 설정의 'AI 지시문'에서 넣은 뒤 다시 해 주세요.");
   await setPrompt("area1", "가상 영역1 지시문 G");
 }});
 
@@ -418,6 +422,46 @@ Deno.test({ name: "M-A 옮겨 온 옛 보고서: 열람·입력·관리 누구�
   const [raw] = await sql`select report_md from admission.diagnoses where id = ${d.id}`;
   eq(raw.report_md, oldReport(), "DB 원문은 바꾸지 않음(옛 자료 보존)");
   await sql`delete from admission.diagnoses where id = ${d.id}`; // 이 시험이 넣은 가상 줄만
+}});
+
+Deno.test({ name: "목록 '빠진 학기'(2027-01-01): 세 학기 세 과목 값으로 봄 · 일부 학기 · 일부 과목 · 하나도 없음 가름", ...opts, fn: () => {
+  const all = { "2-1": "A", "2-2": "B", "3-1": "C" };
+  for (const [en, ko, so, want] of [
+    [all, all, all, { terms: [], none: false }],
+    [{ ...all, "3-2": "A" }, { "2-1": "A", "3-1": "A" }, all, { terms: ["2-2 국어"], none: false }],
+    [{ "3-1": "A" }, { "3-1": "A" }, { "2-2": "A", "3-1": "A" }, { terms: ["2-1", "2-2 영어·국어"], none: false }],
+    [{ "2-1": "", "2-2": "Z", "3-1": null }, {}, undefined, { terms: ["2-1", "2-2", "3-1"], none: true }],
+    [{ "3-2": "A" }, {}, {}, { terms: ["2-1", "2-2", "3-1"], none: false }],
+  ] as [J, J, J | undefined, J][]) eq(noTermsFo({ englishGrades: en, koreanGrades: ko, socialGrades: so }), want, JSON.stringify([en, ko, so]));
+  eq(noTermsFo(null), { terms: ["2-1", "2-2", "3-1"], none: true });
+}});
+
+Deno.test({ name: "작업공간 B 진단 숨기기(2027-01-01): 관리만 · 숨기면 목록 점수 · 빠진 학기 · 점수 근거가 바로 앞 진단으로 · 모두 숨기면 진단 전 · 다시 보이기 · 바뀐 내역", ...opts, fn: async () => {
+  const [{ center_id }] = await sql`select center_id from people.students where id = ${S.G1}`;
+  const sid = ok200(await Y(T.owner, "studentSave", { name: "가상숨김가", center_id, school_name: "가상중학교" })).id as string;
+  ok200(await Y(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
+  const g3 = { "2-1": "A", "2-2": "A", "3-1": "A" };
+  const save = async (basis: J) => ok200(await Y(T.ad, "admForeignSave", { student_id: sid, basis, client_key: crypto.randomUUID() })).id as number;
+  const d1 = await save({ englishGrades: { "2-1": "B", "2-2": "B", "3-1": "B", "3-2": "B" }, koreanGrades: g3, socialGrades: g3 });
+  const d2 = await save({ englishGrades: { "3-1": "A" }, koreanGrades: { "3-1": "A" }, socialGrades: { "3-1": "A" } });
+  const d3 = await save({});
+  const last = async () => { const l = ok200(await Y(T.vw, "admList")).rows.find((r: J) => r.student_id === sid).last; return l && [l.id, l.total, l.no_terms, l.no_grade]; };
+  const got = async (tk = T.vw) => { const g = ok200(await Y(tk, "admForeignGet", { student_id: sid })); return [g.basis?.id ?? null, g.list.map((x: J) => x.id)]; };
+  eq(await last(), [d3, 160, ["2-1", "2-2", "3-1"], true], "성적이 하나도 없는 진단: 점수(160)는 그대로, 표시만");
+  for (const tk of [T.vw, T.ed]) eq((await Y(tk, "admDiagHide", { diagnosis_id: d3, hidden: true })).status, 403, "관리만");
+  eq((await call({ action: "admDiagHide", token: T.owner, ws: "weiz", diagnosis_id: d3, hidden: true })).status, 404, "작업공간 A 에서는 못 숨김");
+  ok200(await Y(T.ad, "admDiagHide", { diagnosis_id: d3, hidden: true }));
+  eq([await last(), await got()], [[d2, 160, ["2-1", "2-2"], undefined], [d2, [d2, d1]]], "일부 학기만 없는 앞 진단으로");
+  eq((await Y(T.ad, "admForeignGet", { student_id: sid, diagnosis_id: d3 })).status, 404, "숨긴 진단의 점수 근거 막음");
+  ok200(await Y(T.ad, "admDiagHide", { diagnosis_id: d2, hidden: true }));
+  eq([await last(), await got()], [[d1, 144, undefined, undefined], [d1, [d1]]], "빠진 학기 없는 진단은 표시 없음");
+  ok200(await Y(T.ad, "admDiagHide", { diagnosis_id: d1, hidden: true }));
+  eq([await last(), await got()], [null, [null, []]], "모두 숨기면 진단 전");
+  eq(ok200(await Y(T.ad, "admHiddenList", { student_id: sid })).diagnoses.map((x: J) => x.id), [d3, d2, d1]);
+  for (const d of [d1, d2, d3]) ok200(await Y(T.ad, "admDiagHide", { diagnosis_id: d, hidden: false }));
+  eq([(await last())?.[0], await got()], [d3, [d3, [d3, d2, d1]]], "되돌리면 처음과 같음");
+  const logs = await sql`select action, detail::text as d from core.audit_log where workspace_id = 'yonsei' and action in ('생기부 진단 숨기기', '생기부 진단 다시 보이기') order by id`;
+  eq(logs.map((x) => x.action), [...Array(3).fill("생기부 진단 숨기기"), ...Array(3).fill("생기부 진단 다시 보이기")]);
 }});
 
 Deno.test({ name: "정리 확인: 작업 줄·기록에 생기부 글·총평 없음", ...opts, fn: async () => {

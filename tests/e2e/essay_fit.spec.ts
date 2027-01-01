@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { apiCall, type J, token } from "./daily_kit";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial" });
 const WS = "weiz";
@@ -46,7 +47,7 @@ test("준비: 가상 학생 하나 · 과학고 · 영재학교 문항 · 긴 �
   const me = await call("me");
   const c1 = (me.centers as J[]).find((c) => c.workspace_id === WS && c.name === "달빛(지역)").id;
   S.sid = (await call("studentSave", { name: "가상맞춤갑", center_id: c1, school_name: "가상맞춤중학교" })).id;
-  await call("studentTrackSave", { student_id: S.sid, school_year: new Date().getFullYear() + 2 });
+  await call("studentTrackSave", { student_id: S.sid, school_year: calYear + 2 });
   for (const sch of [SCI, GIF]) {
     await call("admEssaySchoolSave", { school_name: sch, school_year: null, include_spaces: true, questions: [
       { label: "가상 동기", content: "가상 지원 동기와 노력을 쓰세요.", limit_chars: 800, details: [] }] });
@@ -88,7 +89,7 @@ for (const cs of CASES) {
     test(`자소서 편집 오른쪽 칸 ${cs.name} 높이 ${h}: 아래 끝이 창 안 · 본문 굴림 없음`, async ({ page }) => {
       sql(cs.set.replace("$T", String(S.tid)));
       await openEssay(page, h);
-      for (const tab of ["피드백", "AI 도움받기"]) {
+      for (const tab of ["선생님 의견", "AI 의견 받기"]) {
         await page.getByRole("tablist", { name: "오른쪽 칸" }).getByRole("tab", { name: tab }).click();
         await page.waitForTimeout(400);
         const m = await measure(page, ".ps-side");
@@ -96,7 +97,7 @@ for (const cs of CASES) {
         expect.soft(m.sideBottom, `${tab}: 오른쪽 칸 아래 끝(${m.sideBottom}) ≤ 본문 아래(${m.view})`).toBeLessThanOrEqual(m.view);
         expect.soft(m.scroll, `${tab}: 본문 전체 굴림(오른쪽 칸 때문)`).toBeLessThanOrEqual(0);
         expect.soft(m.priRow, `${tab}: [저장하기]가 제목 줄에`).toBe(true);
-        if (tab === "피드백") expect.soft(m.fbH ?? 0, `피드백 칸 높이(${m.fbH})`).toBeGreaterThanOrEqual(200);
+        if (tab === "선생님 의견") expect.soft(m.fbH ?? 0, `피드백 칸 높이(${m.fbH})`).toBeGreaterThanOrEqual(200);
       }
     });
   }

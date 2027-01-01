@@ -5,8 +5,12 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, token } from "./daily_kit";
 import { resetDb } from "./fixtures";
+import { outAsk, pressLogout, reloadAsks } from "./leave_kit";
+import { prPhoto } from "./pr_photo";
 import { between, failAction, lastToast, noFalseSaved } from "./save_walk_kit";
 import { testDb } from "./test_db";
+import { API } from "./urls";
+import { calYear } from "./naesin_year";
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 test.beforeAll(resetDb);
@@ -14,7 +18,7 @@ const db = testDb();
 test.afterAll(() => db.end());
 const S: J = {};
 const OWNER = "owner@test.kr", SCH = "가상더걷기중";
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const year = calYear;
 const call = (rq: APIRequestContext, action: string, body: J = {}) => apiCall(rq, action, body, S.owner, "weiz");
 const key = (period: string) => ({ school_id: S.school, school_year: year, subject: "수학", grade: 2, semester: 1, period });
 const input = (period: string) => `/#/weiz/naesin/qinput?c=${S.cid}&y=${year}&s=${encodeURIComponent("수학")}&l=${encodeURIComponent("중")}&sc=${S.school}&g=2&e=${encodeURIComponent(`1-${period}`)}`;
@@ -68,7 +72,7 @@ test("존칭·오타 정정: 서버 오류·끊김이면 창과 고른 것이 �
     if (b?.action !== "anaSpell") return r.fallback();
     return r.fulfill({ json: b.items?.length ? { ok: true, fixes: [{ id: "comment", wrong: "이였습니다", right: "이었습니다", reason: "맞춤법" }] } : { ok: true, disabled: false } });
   });
-  await page.locator(".head").getByRole("button", { name: "존칭·오타 검사" }).click();
+  await page.getByRole("button", { name: "존칭·오타 검사" }).click();
   const d = page.getByRole("dialog", { name: "존칭·오타 검사" });
   await expect(d).toContainText("고칠 곳이 1곳", { timeout: 15_000 });
   for (const [how, name] of [["500", "모두 고치기"], ["cut", "다시 저장"]] as const) {
@@ -179,9 +183,92 @@ test("기록 가져오기: 미리 보기 → 묻기(기존 문항은 교체된�
   await expect(lastToast(page)).toContainText("가져오기를 마쳤습니다", { timeout: 15_000 });
   await page.goto(input("중간"));
   await page.reload();
-  await expect(main(page).getByLabel("2번째 줄 문항 내용")).toHaveValue("가상 가져온 문항 둘", { timeout: 45_000 });
+  await expect(main(page).getByLabel("2번째 줄 세부 내용")).toHaveValue("가상 가져온 문항 둘", { timeout: 45_000 });
   expect(await contents()).toEqual(["가상 가져온 문항 하나", "가상 가져온 문항 둘"]);
   await expect(main(page).getByLabel("문항 분석 총평"), "문항 파일만 가져오면 총평은 그대로").toHaveValue("기본 계산 위주의 시험이었습니다.");
+});
+
+/** 저장한 뒤: 창을 닫을 때 묻지 않는다 */
+const quiet = (page: Page) => expect.poll(() => page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), { message: "저장한 뒤에는 묻지 않음", timeout: 15_000 }).toBe(true);
+/** 로그아웃 → 저장되지 않은 글 물음 → [머무르기] */
+async function logoutStay(page: Page, msg: string, photo: string): Promise<void> {
+  await pressLogout(page);
+  await expect(outAsk(page)).toContainText(msg, { timeout: 15_000 });
+  await expect(outAsk(page)).toContainText("로그아웃하면 쓴 글이 없어집니다. 머무르면 글이 그대로 있고, [다시 저장]을 누르면 다시 저장합니다.");
+  await expect(outAsk(page).getByRole("button", { name: "버리고 로그아웃", exact: true })).toBeVisible();
+  await prPhoto(page, 896, photo);
+  await outAsk(page).getByRole("button", { name: "머무르기" }).click();
+  await expect(outAsk(page)).toHaveCount(0);
+}
+
+test("단원 설명: 글을 치고 창을 닫으면 묻고 머무르면 글 그대로 · 저장이 끊긴 채 로그아웃해도 물음 · 저장한 뒤에는 묻지 않음", async ({ page, request }) => {
+  const unit = "[중2] 가상 닫기 단원";
+  await call(request, "anaCodesSave", { kind: "unit", subject: "수학", level: "중", names: [unit] });
+  await openAs(page, OWNER, SET);
+  const c = page.getByLabel(`${unit} 설명`), again = page.getByRole("button", { name: "다시 저장" });
+  await page.getByLabel("단원 설명 과목").selectOption("수학", { timeout: 45_000 });
+  await expect(c).toBeEnabled({ timeout: 15_000 });
+  await c.click(); await c.fill("닫기 앞에 친 글");
+  expect(await reloadAsks(page)).toEqual(["beforeunload"]);
+  await expect(c, "머무르면 글 그대로").toHaveValue("닫기 앞에 친 글");
+  const f = await failAction(page, "anaUnitNoteSave", "cut");
+  await c.blur();
+  await expect(again).toBeVisible({ timeout: 15_000 });
+  await logoutStay(page, `${unit} 설명`, "logout-unit-note");
+  await expect(c).toHaveValue("닫기 앞에 친 글");
+  f.off();
+  await again.click();
+  await expect(again).toHaveCount(0, { timeout: 15_000 });
+  await quiet(page);
+  expect((await call(request, "anaUnitNotes", { subject: "수학", level: "중" })).notes[unit]).toBe("닫기 앞에 친 글");
+});
+
+test("AI 대상 과목: 저장을 보내는 도중 창을 닫으면 묻고 로그아웃하면 답을 기다림 → 머무르면 고른 대로 저장되고, 그 뒤에는 묻지 않음", async ({ page, request }) => {
+  await openAs(page, OWNER, SET);
+  const box = main(page).getByLabel("과학 AI 분석 대상");
+  await expect(box).toBeEnabled({ timeout: 45_000 });
+  const was = await box.isChecked();
+  let go = () => {}, sent = 0; const gate = new Promise<void>((ok) => { go = ok; });
+  await page.route(API, async (r) => {
+    if ((r.request().postDataJSON() as J | null)?.action !== "anaAiSubjectsSave") return r.fallback();
+    sent++; await gate; return r.fallback();
+  });
+  await box.click();
+  await expect.poll(() => sent, { timeout: 15_000 }).toBe(1);
+  expect(await reloadAsks(page)).toEqual(["beforeunload"]);
+  await pressLogout(page);
+  const wait = page.getByRole("dialog", { name: "저장하는 중입니다…" });
+  await expect(wait).toBeVisible({ timeout: 15_000 });
+  await expect(wait).toContainText("저장이 끝나면 로그아웃합니다.");
+  await prPhoto(page, 896, "logout-saving");
+  await wait.getByRole("button", { name: "머무르기" }).click();
+  await expect(wait).toHaveCount(0);
+  expect(await box.isChecked(), "머무르면 고른 대로").toBe(!was);
+  go();
+  await expect(lastToast(page)).toContainText("AI 대상 과목을 저장했습니다", { timeout: 15_000 });
+  await quiet(page);
+  expect(((await call(request, "anaAiReady")).subjects as string[]).includes("과학")).toBe(!was);
+});
+
+test("AI 검수 초안: 칸에 글을 치고 창을 닫으면 묻고 머무르면 글 그대로 · 저장이 끊긴 채 로그아웃해도 물음 · 저장한 뒤에는 묻지 않음", async ({ page }) => {
+  const id = await reviewRun("기말");
+  await openAs(page, OWNER, input("기말"));
+  const rv = page.getByRole("region", { name: "AI 분석 검수" }), c = rv.getByLabel("1번째 줄 세부 내용"), bad = rv.getByRole("alert").filter({ hasText: "저장 안 됨" });
+  await expect(c).toHaveValue("가상 초안 1", { timeout: 45_000 });
+  await c.click(); await c.fill("닫기 앞에 고친 초안");
+  expect(await reloadAsks(page)).toEqual(["beforeunload"]);
+  await expect(c, "머무르면 글 그대로").toHaveValue("닫기 앞에 고친 초안");
+  const f = await failAction(page, "anaAiDraft", "cut");
+  await c.blur();
+  await expect(bad).toBeVisible({ timeout: 15_000 });
+  await logoutStay(page, "AI 분석 검수 초안", "logout-ai-draft");
+  await expect(c).toHaveValue("닫기 앞에 고친 초안");
+  f.off();
+  await bad.getByRole("button", { name: "다시 저장" }).click();
+  await expect(bad).toHaveCount(0, { timeout: 15_000 });
+  await quiet(page);
+  expect((await db`select draft from exam_analysis.ai_runs where id = ${id}`)[0].draft.questions[0].content).toBe("닫기 앞에 고친 초안");
+  await db`delete from exam_analysis.ai_runs where id = ${id}`;
 });
 
 test("끝: 시험 DB 분석 영역 다시 끄기", async () => { await db`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'analysis'`; });

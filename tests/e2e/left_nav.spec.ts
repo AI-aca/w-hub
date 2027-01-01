@@ -17,8 +17,8 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 /** 메뉴마다 기대하는 왼쪽(원장 = 모든 권한): 묶음 제목 · 묶음별 줄 · 아래 칸 줄 */
 const MENUS = [
   { key: "mock", nav: "모의고사 화면", menu: "모의고사", groups: [["입력", ["성적 입력", "시험 목록"]], ["성적 보기", ["종합성적", "순위별 정리", "성적표", "성적 추이"]]], bottom: ["모의고사 설정"] },
-  { key: "naesin", nav: "내신 화면", menu: "내신", groups: [["내신 성적", ["성적 입력", "성적 통계", "학교별 추이", "학생별 추이", "우수자 명단"]], ["기출 분석", ["문항 입력", "문항 리포트", "출제 통계", "기출 시험 목록"]]], bottom: ["내신 설정"] },
-  { key: "class", nav: "실전특강 화면", menu: "실전특강", groups: [["수업", ["수업 현황", "시간표", "진도·계획"]], ["성적", ["주간 기록", "모의고사 점수", "평가", "학생 리포트"]], ["운영", ["학생·반편성", "특이사항·요청"]]], bottom: ["실전특강 설정"] },
+  { key: "naesin", nav: "내신 화면", menu: "내신", groups: [["내신 성적", ["성적 입력", "성적 통계", "학교별 점수 변화", "학생별 점수 변화", "우수자 명단"]], ["기출 분석", ["문항 입력", "문항 리포트", "출제 통계", "기출 시험 목록"]]], bottom: ["내신 설정"] },
+  { key: "class", nav: "실전특강 화면", menu: "실전특강", groups: [["수업", ["수업 현황", "시간표", "진도·계획"]], ["성적", ["주간 기록", "평가 기록 대시보드", "학생 리포트"]], ["운영", ["학생·반편성", "특이사항·요청"]]], bottom: ["실전특강 설정"] },
 ] as const;
 
 /** 실전특강 설정에서 가상 과정·학기 하나(class.spec 과 같은 길) */
@@ -64,6 +64,8 @@ for (const M of MENUS) {
       expect(g.fw).toBeGreaterThanOrEqual(700);
       expect([g.svg, g.link]).toEqual([0, false]);
     }
+    // ① 어느 줄도 두 줄로 꺾이지 않고 이름이 줄 안에 들어간다(이름은 줄이지도 꺾지도 않으므로 긴 이름은 여기서 걸림)
+    expect(await nav.locator("a.item").evaluateAll((l) => l.filter((e) => { const t = e.querySelector(".tx")!, r = t.getBoundingClientRect(); return r.height > 26 || r.right > e.getBoundingClientRect().right - 4; }).map((e) => e.textContent?.trim())), `${M.menu}: 꺾이거나 줄 밖으로 나간 이름`).toEqual([]);
     // ② 아래 칸: 설정 줄이 .s3 에 있고 가운데(.s2)에는 없다. 아래 칸 바닥 = 왼쪽 바닥
     const s3 = nav.locator(".s3");
     await expect(s3.locator("a.item .tx")).toHaveText([...M.bottom]);
