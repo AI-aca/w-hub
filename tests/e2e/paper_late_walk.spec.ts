@@ -71,7 +71,7 @@ test.afterAll(() => S.rq?.dispose());
 
 test("엑셀로 넣기: [적용] 답이 늦은 사이 창을 닫고 옮겨도 옮긴 시험은 그대로, 누른 시험에만 들어간다", async ({ page }) => {
   await seed(1); await open(page, 1, A); await expect(text(page, 1)).toHaveValue("중간 문항 1");
-  const head = ["학교", "학기", "중간/기말", "학년", "번호", "문항 내용"], buffer = Buffer.from(xlsxBytes([{ name: "문항", rows: [head, [SCH, `${year}학년도 1학기`, "중간", "1", "1", "엑셀 문항"]] }]));
+  const head = ["학교", "학기", "중간/기말", "학년", "번호", "문항 내용", "형태", "유형", "단원", "난이도"], buffer = Buffer.from(xlsxBytes([{ name: "문항", rows: [head, [SCH, `${year}학년도 1학기`, "중간", "1", "1", "엑셀 문항", "객관식", "", "", "중"]] }]));
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".head").getByRole("button", { name: "엑셀로 넣기" }).click()]);
   await fc.setFiles({ name: "가상.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer });
   const d = page.getByRole("dialog", { name: "엑셀로 넣기" }), h = await hold(page, "anaUpload"); await d.getByRole("button", { name: "적용" }).click(); await held(h);
@@ -142,14 +142,15 @@ test("기록 가져오기: 첫 과목의 답이 늦은 사이 작업공간을 �
   await page.evaluate(() => { location.hash = "/yonsei/naesin/qsettings"; }); const ask = page.getByRole("button", { name: "옮기기", exact: true }); await page.waitForTimeout(500); if (await ask.count()) await ask.click();
   await page.waitForTimeout(800); h.go(); await page.waitForTimeout(1500);
   for (const s of ["수학", "과학"]) expect.soft(((await call("anaSheet", keyOf(1, "2-중간", s))).questions as J[]).map((q) => q.content), s).toEqual([`가져온 ${s} 문항`]);
-  await openAs(page, OWNER, `/#/weiz/naesin/qinput?${new URLSearchParams({ c: String(S.cid), y: String(year), s: "수학", l: "중", sc: String(S.sch), g: "1", e: "2-중간" })}`, 30_000);
+  await page.goto(`/#/weiz/naesin/qinput?${new URLSearchParams({ c: String(S.cid), y: String(year), s: "수학", l: "중", sc: String(S.sch), g: "1", e: "2-중간" })}`); await expect(page.locator(".loading")).toHaveCount(0);
   await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click(); const log = page.getByRole("table", { name: "바뀐 내역" });
   await expect(log, "단추 이름과 같은 말").toContainText("기록 가져오기"); await expect(log).not.toContainText("일괄 가져오기");
 });
 
 test("엑셀로 넣기: 새 시험을 만드는 답이 늦은 사이 영어 시험으로 옮겨도, 묻는 창 없이 누른 시험에 미리 보기대로 들어간다", async ({ page }) => {
-  await call("naesinSubjectSave", { center_id: S.cid, name: "영어", layout: "english", sort: 30 }); const N2 = "2-중간"; await open(page, 1, N2);
-  const head = ["학교", "학기", "중간/기말", "학년", "번호", "문항 내용", "난이도"], buffer = Buffer.from(xlsxBytes([{ name: "문항", rows: [head, [SCH, `${year}학년도 2학기`, "중간", "1", "1", "엑셀 새 문항", "특별"]] }]));
+  await call("naesinSubjectSave", { center_id: S.cid, name: "영어", layout: "english", sort: 30 }); const N2 = "2-기말"; // 2-중간 은 앞 걸음(기록 가져오기)이 만든 시험이다
+  await open(page, 1, N2);
+  const head = ["학교", "학기", "중간/기말", "학년", "번호", "문항 내용", "난이도", "형태", "유형", "단원"], buffer = Buffer.from(xlsxBytes([{ name: "문항", rows: [head, [SCH, `${year}학년도 2학기`, "기말", "1", "1", "엑셀 새 문항", "특별", "객관식", "", ""]] }]));
   const [fc] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".head").getByRole("button", { name: "엑셀로 넣기" }).click()]);
   await fc.setFiles({ name: "가상.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer });
   const d = page.getByRole("dialog", { name: "엑셀로 넣기" }), h = await hold(page, "anaEnsure"); await expect(d).toContainText("특상"); await d.getByRole("button", { name: "적용" }).click(); await held(h);

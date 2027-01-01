@@ -31,10 +31,13 @@ const S = { org: null as Org | null, ws: "", err: "" };
 /** 작업공간이 바뀌었으면 새로 받는다 */
 export const ensureOrg = (app: App): void => { if (S.ws !== app.ws) { S.org = null; S.err = ""; void loadOrg(app); } };
 /** 받았으면 true(실패면 알림 뒤 false) */
-const loadOrg = async (app: App): Promise<boolean> => {
+//   잇달아 저장하면 목록도 겹쳐 받는다. 늦게 온 앞 답은 버리고 뒤의 것을 기다린다 — 뒤에 저장한 줄이 고치기 전 모습으로 돌아갔다(걷기 01-02)
+let no = 0, job: Promise<boolean> = Promise.resolve(false);
+const loadOrg = (app: App): Promise<boolean> => job = readOrg(app, ++no);
+const readOrg = async (app: App, n: number): Promise<boolean> => {
   S.ws = app.ws;
   let ok = false;
-  try { S.org = await api<Org>("orgList"); S.err = ""; ok = true; } catch (e) { if (S.org) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
+  try { const d = await api<Org>("orgList"); if (n !== no) return job; S.org = d; S.err = ""; ok = true; } catch (e) { if (n !== no) return job; if (S.org) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
   app.redraw();
   return ok;
 };
