@@ -115,6 +115,8 @@ export function bandSaid(why: string): void {
   if (!box) return;
   for (const el of box.querySelectorAll<HTMLElement>(".toast.bad:not(.out):not([data-keep])")) if (!el.querySelector(".toast-act") && el.dataset.msg === why) dropToast(el, true);
 }
+/** 고른 알림만 접는다 — 저장이 되어 풀린 실패 알림(net.ts · 고르는 것은 net_lost.ts doneToasts) */
+export function foldToasts(els: HTMLElement[]): void { for (const el of els) dropToast(el, true); }
 /** 앞서 난 실패 알림 가운데 글이 prefix 로 시작하는 것을 접는다 — 다시 하기가 성공하면 '…하지 못했습니다' 알림이 성공 알림 옆에 남지 않게(항목 150 실제 AI 확인 12-22) */
 export function clearToast(prefix: string, any = false): void {
   const box = typeof document !== "undefined" ? document.getElementById("toasts") : null;

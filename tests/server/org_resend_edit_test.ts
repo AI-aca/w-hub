@@ -53,11 +53,13 @@ for (const c of CASES) {
       eq(await rows(), [wb], `${n}번째`); await c.clear();
     }
   });
-  t("그사이 다른 분이 고쳤으면 409 — 덮지 않고 새로 만들지도 않음 · 지웠으면 새로 하나", async () => {
+  t("그사이 다른 분이 고쳤으면 409 — 덮지 않고 새로 만들지도 않음 · 지웠으면 새로 하나(학교는 지울 수 있어 되살리지 않고 알린 뒤 새 열쇠로)", async () => {
     const [k1, k2] = [key(), key()]; ok(await A({ client_key: k1 })); const [x] = await list(c.list);
     ok(await W(c.action, { ...x, ...(c.action === "staffSave" ? { memo: "다른 분" } : { sort: 9 }) }, "two")); const now = await rows();
     const r = await B({ client_key: k2, was_keys: [k1] }); eq([r.status, r.json.code, await rows()], [409, "conflict", now]);
-    await c.clear(); ok(await B({ client_key: k2, was_keys: [k1] })); eq(await rows(), [wb]);
+    await c.clear(); const again = await B({ client_key: k2, was_keys: [k1] });
+    if (c.action === "schoolSave") { eq([again.status, again.json.code, again.json.sent_changed, await rows()], [404, "not_found", true, []], "들어갔던 것을 알림 — 화면의 '알 수 없습니다' 띠가 걷힘"); ok(await B({ client_key: key() })); } else ok(again);
+    eq(await rows(), [wb]);
   });
   t("다른 분이 보낸 열쇠는 쓰지 않음 · 고치기에는 열쇠가 아무 일도 안 함", async () => {
     const [k1, k2] = [key(), key()]; ok(await A({ client_key: k1 }, "two")); ok(await B({ client_key: k2, was_keys: [k1] })); eq(await rows(), [wa, wb].sort());

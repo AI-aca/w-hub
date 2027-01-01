@@ -4,6 +4,7 @@
 //   그린 쪽은 한 장만 들고 있다(검수 Rv273 중간 — 다른 쪽을 그리거나 release 하면 앞 쪽을 놓아줌).
 //   실제 AI 가 PDF 를 보고 주는 좌표가 이 틀과 같은지는 실제 시험지로만 확인할 수 있다(이 시험의 범위 밖).
 import { expect, test } from "@playwright/test";
+import { fakeKoPdf } from "./fake_pdf";
 import { WEB } from "./urls";
 
 /** 가상 PDF(쪽마다 같은 내용 줄, 2·3·4쪽은 /Rotate 90·180·270). xref 위치를 맞게 적는다 */
@@ -70,4 +71,43 @@ test("스캔 PDF 쪽 그리기: 돌림 없는 쪽·/Rotate 90·180·270 쪽의 �
   // 쪽을 여럿 그려도 들고 있는 쪽은 한 장 · release 뒤 0장
   expect([r.held, r.released]).toEqual([1, 0]);
   expect(r.noPage).toBe("PDF 에 없는 쪽입니다.");
+});
+
+// 공용 부품(shared/ui/pdf_view)과 같은 설정으로 여는지: 글꼴을 넣지 않은 한글 PDF 는 글자표가 없으면 쪽 그림이 빈 종이로 나온다
+test("글꼴을 넣지 않은 한글 PDF: 쪽 그림 · 문항 그림에 글자가 그려짐", async ({ page }) => {
+  await page.goto(`${WEB}/`);
+  const r = await page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const m = await import(/* @vite-ignore */ "/src/areas/analysis/ai_pdfpage.ts");
+    /** 그림의 짙은 점 수(0 = 빈 종이) */
+    const ink = async (b: Blob) => {
+      const bmp = await createImageBitmap(b), cv = new OffscreenCanvas(bmp.width, bmp.height), g = cv.getContext("2d")!;
+      g.drawImage(bmp, 0, 0);
+      const d = g.getImageData(0, 0, bmp.width, bmp.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] < 128) n++;
+      return n;
+    };
+    const cut = m.pdfCropper(), url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+    const c = await cut.crop(url, 1, [0, 0, 500, 1000]);
+    const crop = await ink(new Blob([c.png], { type: "image/png" }));
+    cut.close();
+    const drawn: number[] = [], failed: number[] = [];
+    await m.renderPdf(bytes.buffer, () => {}, async (_no: number, img: { main: Blob; thumbUrl: string }) => { URL.revokeObjectURL(img.thumbUrl); drawn.push(await ink(img.main)); return true; }, (no: number) => failed.push(no));
+    return { crop, drawn, failed };
+  }, fakeKoPdf().toString("base64"));
+  expect(r.failed).toEqual([]);
+  expect(r.drawn.length).toBe(1);
+  expect(r.drawn[0], "쪽 그림(시작 창)의 글자").toBeGreaterThan(500);
+  expect(r.crop, "자른 그림(한글 파일)의 글자").toBeGreaterThan(500);
+});
+
+test("생기부 올리기의 학기 확인도 같은 설정으로 엶: 글꼴을 넣지 않은 한글 PDF 에서 학년 글자를 읽음", async ({ page }) => {
+  await page.goto(`${WEB}/`);
+  const r = await page.evaluate(async (b64) => {
+    const m = await import(/* @vite-ignore */ "/src/areas/admission/termcheck.ts");
+    const file = new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], "가상.pdf", { type: "application/pdf" });
+    return { B: await m.fileShortTerms(file, "B"), A: await m.fileShortTerms(file, "A") };
+  }, fakeKoPdf("31c7d0b3e22031c7d0b1e2").toString("base64")); // CP949 '1학년 1학기'
+  expect(r, "1학년만 있는 생기부에 2-1 이 모자람을 앎(글자를 못 읽으면 빈 목록)").toEqual({ B: ["2-1"], A: [] });
 });
