@@ -9,6 +9,7 @@ import exemplars from "./exemplars.ts";
 import sci from "./sci.ts";
 import materials from "./materials.ts";
 import sciset from "./sciset.ts";
+import scisetAll from "./sciset_all.ts";
 import essay from "./essay.ts";
 import interview from "./interview.ts";
 import scibasis from "./scibasis.ts";
@@ -24,5 +25,5 @@ import diagHide from "./diaghide.ts";
 import contacts from "./contacts.ts";
 import recLog from "./reclog.ts";
 
-export default [...students, ...records, ...diagnose, ...report, ...bulk, ...settings, ...exemplars, ...sci, ...materials, ...sciset, ...essay, ...interview, ...scibasis, ...studentpage, ...hide, ...purge, ...backup,
+export default [...students, ...records, ...diagnose, ...report, ...bulk, ...settings, ...exemplars, ...sci, ...materials, ...sciset, ...scisetAll, ...essay, ...interview, ...scibasis, ...studentpage, ...hide, ...purge, ...backup,
   ...foreign, ...assignments, ...commonIq, ...mockIv, ...diagHide, ...contacts, ...recLog];
