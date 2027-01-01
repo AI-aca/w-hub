@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { expect as baseExpect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { prPhoto } from "./pr_photo";
 import { seedTermMock } from "./term_mock_seed";
 import { API, SIGN, WEB } from "./urls";
 
@@ -93,6 +94,12 @@ test("종합성적: 반 칸 · 반 고르기(지금 반) · 석차는 전체 기
   await page.goto(`/#/weiz/mock/${S.mock}/total`);
   await expect(table(page).locator("tbody tr")).toHaveCount(5);
   if (TAG === "전") { await shot(page, "01_종합성적"); return; }
+  // 이 시험이 보지 않는 과목(대수 · 물리만 문항이 있음)은 만점 · 평균 줄이 '-'
+  const sum = async (c: string) => (await table(page).locator(`thead tr.${c} th`).allInnerTexts()).map((x) => x.trim()).filter(Boolean);
+  await shot(page, "03_만점_평균_줄");
+  await prPhoto(page, 827, "total-max");
+  expect.soft(await sum("mx")).toEqual(["만점", "-", "-", "40", "40", "30", "-", "-", "-", "30", "70", "200"]);
+  expect.soft((await sum("av")).map((x) => (x === "-" ? x : "값"))).toEqual(["값", "-", "-", "값", "값", "값", "-", "-", "-", "값", "값", "값"]);
   const all = STU.map(([n]) => n);
   // 1. 반 칸 = 지금 반(옮긴 학생은 옮긴 반, 안 다니는 학생은 '-') · '지금 반 기준' 글이 보임
   await expect(pick(page)).toBeEnabled();
@@ -115,6 +122,7 @@ test("종합성적: 반 칸 · 반 고르기(지금 반) · 석차는 전체 기
   // 3. 엑셀: 보이는 줄만, 반 칸 · 파일 이름에 반
   const x = await excel(page);
   expect(x.name).toContain(K2);
+  expect(["기하", "대수", "화학"].map((l) => x.rows[1][x.rows[0].indexOf(l)] === "-"), "엑셀도 보지 않는 과목은 '-'").toEqual([true, false, true]);
   const at = x.rows[0].indexOf("반(지금)"), nm = x.rows[0].indexOf("이름"), rk = x.rows[0].indexOf("환산 총점 석차");
   expect(x.rows.slice(1).map((r) => [r[nm], r[at], r[rk]])).toEqual([["가상반고을", K2, "2"], ["가상반고정", K2, "4"]]);
   // 4. 새로 고쳐도 고른 반 그대로 · 전체로 되돌리면 다섯

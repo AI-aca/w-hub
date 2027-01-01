@@ -8,11 +8,12 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { kstDay, kstHm } from "../../shared/core/kst";
-import { clientKey, sendKeys } from "../../shared/core/resend";
+import { lostKeys, sendKeys } from "../../shared/core/resend";
 import { markQ, parseRoute, qChanged } from "../../shared/core/route";
-import { busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
+import { ask, busyFlag, errMsg, openDialog, openSheet, savingLeave, toast } from "../../shared/ui/ui";
 import { longCells } from "../../shared/ui/long_cells";
 import { ApiError } from "../../shared/core/api";
+import { refused } from "../../shared/ui/save_state";
 import { rowBase } from "./rowbase";
 import { failHere } from "../../shared/ui/net";
 import { grow } from "../../shared/ui/textbox";
@@ -141,13 +142,17 @@ async function check(app: App, i: Inc): Promise<void> {
   await reload(app);
 }
 
+/** 확인한 글의 내용이나 중요도를 고쳤나 — 저장하면 확인이 풀린다(서버 board_notes.ts unchecks 와 같은 셈) */
+const unchecks = (r: Inc | null, f: { body: string; level: string }): boolean => !!r?.checked_at && (r.body !== f.body.trim() || r.level !== f.level);
+/** 새 글의 다시 보내기 열쇠. 답을 못 받은 뒤 글을 고쳐 다시 올리면 앞 열쇠를 같이 보내 서버가 앞서 들어간 글을 고친다(전에는 창마다 열쇠가 하나라 고친 글이 버려지고도 '올렸습니다'라 했다) */
+const NEW = sendKeys();
 function editIncident(app: App, i: Inc | null): void {
   const need = S.rosterCourse !== S.courseId || !S.roster; // 학생 고르기(반 학생) — 아직 명부가 없으면 받아 창을 다시 그린다(아래)
   const f = { on_date: i?.on_date ?? today(), kind: i?.kind ?? INCIDENT_KINDS[0], level: i?.level ?? "normal", class_id: i?.class_id ?? 0, student_id: i?.student_id ?? "", body: i?.body ?? "" };
-  const key = clientKey(), splitSci = (S.meta?.courses.find((c) => c.id === S.courseId) as { split_sci?: boolean } | undefined)?.split_sci === true; // 과학 반을 따로 두는 과정(0060)
+  const keys = lostKeys(NEW), splitSci = (S.meta?.courses.find((c) => c.id === S.courseId) as { split_sci?: boolean } | undefined)?.split_sci === true; // 과학 반을 따로 두는 과정(0060)
   const sv = busyFlag();
   const base = rowBase(i, f, (id) => { const x = N.data?.incidents.find((y) => y.id === id); return x && ({ ...x, class_id: x.class_id ?? 0, student_id: x.student_id ?? "" } as Inc); });
-  const L = longCells("incident", { body: ["내용은", 2000] });
+  const L = longCells("incident", { body: ["내용은", 2000] }), cid = S.courseId; // 확인을 푸는 물음에 답하는 동안 과정이 바뀌어도 창을 연 과정에
   const nowText = (x: Inc) => [x.on_date, x.kind, LEVEL_KO[x.level] ?? x.level, x.class_id ? className(x.class_id) : "", incWho(x), x.body, x.checked_at ? "(확인함)" : ""].filter(Boolean).join(" · ");
   const h = openDialog(i ? "특이사항 고치기" : "특이사항 쓰기", (close, redraw) => {
     const studs = (S.roster ?? []).filter((r) => r.status !== "left" && (!f.class_id || r.class_id === f.class_id || (splitSci && (r as { sci_class_id?: number | null }).sci_class_id === f.class_id)))
@@ -169,12 +174,14 @@ function editIncident(app: App, i: Inc | null): void {
       <button class="btn pri" ?disabled=${sv.busy} @click=${async () => {
         if (!f.body.trim()) { toast("내용을 입력하세요.", "bad"); return; }
         if (L.stop()) return;
+        if (unchecks(base.row(), f) && !await ask("확인을 풀고 저장할까요?", "이미 확인한 글입니다. 내용이나 중요도를 바꿔 저장하면 '확인 전'으로 돌아가, 부원장 · 원장이 다시 확인합니다.", "저장")) return;
         const ver = base.row()?.ver; let err: unknown, told = false;
+        const b = { ...(i ? { id: i.id } : { course_id: cid }), ...f, class_id: f.class_id || "", student_id: f.student_id || "" };
         const ok = await sv.run(redraw, async () => {
           try {
-            await api("incidentSave", { ...(i ? { id: i.id, ver } : { course_id: S.courseId, client_key: key }), ...f, class_id: f.class_id || "", student_id: f.student_id || "" });
+            await api("incidentSave", { ...b, ...(i ? { ver } : keys.of(b)) }); keys.done(b);
             return true;
-          } catch (e) { err = e; told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
+          } catch (e) { err = e; if (!i) keys.lost(b, refused(e)); told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
         }) || (base.settle(ver) && base.same()); // 답만 끊긴 내 저장이 이미 들어가 있으면 저장된 것
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
         if (ok) { close(); toast(i ? "고쳤습니다." : "특이사항을 올렸습니다.", "ok"); await reload(app); }
@@ -220,7 +227,7 @@ export function requestsMain(app: App): TemplateResult {
 
 function editRequest(app: App, q: Req | null, after?: () => void): void {
   const f = { on_date: q?.on_date ?? today(), kind: q?.kind ?? REQUEST_KINDS[0], title: q?.title ?? "", body: q?.body ?? "" };
-  const key = clientKey();
+  const keys = lostKeys(NEW);
   const sv = busyFlag();
   const base = rowBase(q, f, (id) => N.data?.requests.find((x) => x.id === id));
   const L = longCells("request", { title: ["제목은", 80], body: ["내용은", 2000] });
@@ -236,9 +243,10 @@ function editRequest(app: App, q: Req | null, after?: () => void): void {
         if (!f.title.trim()) { toast("제목을 입력하세요.", "bad"); return; }
         if (L.stop()) return;
         const ver = base.row()?.ver; let err: unknown, told = false;
+        const b = { ...(q ? { id: q.id } : { course_id: S.courseId }), ...f };
         const ok = await sv.run(redraw, async () => {
-          try { await api("requestSave", { ...(q ? { id: q.id, ver } : { course_id: S.courseId, client_key: key }), ...f }); return true; }
-          catch (e) { err = e; told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
+          try { await api("requestSave", { ...b, ...(q ? { ver } : keys.of(b)) }); keys.done(b); return true; }
+          catch (e) { err = e; if (!q) keys.lost(b, refused(e)); told = base.hit(e); if (told) redraw(); await fresh(app, e); return false; }
         }) || (base.settle(ver) && base.same());
         if (!ok) { if (!told) toast(errMsg(err), "bad"); redraw(); }
         if (ok) { close(); toast(q ? "고쳤습니다." : "등록했습니다.", "ok"); await reload(app); after?.(); }

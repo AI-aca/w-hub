@@ -19,6 +19,7 @@ import { type App, can } from "../../shell/app";
 import { badNum } from "../../shared/ui/numguard";
 import { addItems, carryCut, carryCutLeave, commitCutoff, cur, delCutoff, delItem, heldInv, type Kind, labelOfCell, moveRow, type NewCut, pasteSetup, saveSetup, SD, SET_DEL, SK, sKey, SSAVING, txt } from "./setup_save";
 import { loadList, M, type Sheet, type Subj, SUBJ_KO } from "./state";
+import { yearText } from "./year_text";
 
 /** 아직 서버에 없는 커트라인 새 줄(이름을 넣으면 만든다) */
 const NEW: NewCut[] = [];
@@ -38,7 +39,7 @@ function cell(app: App, kind: Kind, row: number, field: string, label: string, o
 const tdCls = (kind: Kind, row: number, field: string) => `inp${SSAVING.has(sKey(kind, row, field)) ? " saving" : ""}`;
 
 /** 막지 않고 알리기만 하는 줄(없으면 그리지 않음) */
-const warnBox = (id: string, l: string[]) => (l.some(Boolean) ? html`<div class="callout al-in" role="status" data-testid=${id}><span>${l.filter(Boolean).join(". ")}</span></div>` : nothing);
+const warnBox = (id: string, l: string[]) => (l.some(Boolean) ? html`<div class="callout al-in" role="status" data-testid=${id}><span>${yearText(l.filter(Boolean).join(". "))}</span></div>` : nothing);
 /** 전에 저장된 시험에 같은 문항번호 · 같은 이름 커트라인 · 만점보다 큰 커트라인이 있으면 알린다(새로 저장하는 것은 서버가 막음 — mock_dup.ts) */
 const badBox = (id: string, l: SetBad[]) => warnBox(id, l.length ? [...l.map((x) => x.text), "고쳐 주세요"] : []);
 

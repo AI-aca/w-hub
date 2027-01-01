@@ -8,8 +8,12 @@
 -- 넣은 뒤 확인(한 줄: jsonb · YES / 앞에서 적은 수와 같고 filled 는 0):
 --   select column_name, data_type, is_nullable from information_schema.columns where table_schema = 'class' and table_name = 'sends' and column_name = 'paper';
 --   select kind, count(*) as n, count(paper) as filled from class.sends group by 1 order by 1;
--- 되돌리는 차례: 화면 → 서버 함수를 이 칸을 읽지 않는 판으로 먼저 되돌린다. 칸은 남겨 두어도 해가 없다.
---   칸까지 없애면 보낸 때의 내용이 모두 없어지고 되살릴 수 없다. 위 filled 가 0 일 때만:
+-- 되돌리는 차례: 화면 → 서버 함수를 이 칸을 읽지 않는 판으로 되돌린다 → 아래 한 줄로 제약만 뺀다(칸과 담긴 종이는 남는다).
+--   alter table class.sends drop constraint if exists sends_paper_report;
+--   제약을 두면, 종이가 담긴 줄의 보낸 날을 옛 서버가 비울 때(옛 서버는 종이를 함께 비우지 않음) 막혀 저장 실패가 난다.
+-- 되돌린 뒤 다시 새 서버로 올릴 때: 먼저 아래 수가 0 인지 보고(0 이 아니면 제약을 걸 수 없다) 이 파일을 다시 실행한다.
+--   select count(*) from class.sends where paper is not null and (kind <> 'report' or sent_on is null);
+-- 칸까지 없애면 보낸 때의 내용이 모두 없어지고 되살릴 수 없다. 위 filled 가 0 일 때만:
 --   alter table class.sends drop constraint if exists sends_paper_report, drop column if exists paper;
 
 set lock_timeout = '5s';

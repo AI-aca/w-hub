@@ -17,6 +17,7 @@ import { can } from "../../shell/app";
 import { calcOf, type ExamRow, loadList, M, nameIn, type Sheet, visible } from "./state";
 import { normCenter, type OddCell, readTool, type ToolExam, toolSheets } from "./tool";
 import { mockHref } from "./cond";
+import { yearText } from "./year_text";
 import "./report.css";
 
 interface Check {
@@ -210,7 +211,7 @@ function statusOf(app: App, x: Pend): TemplateResult {
   return html`${c.exists === undefined ? nothing : c.exists ? html`<span class="chip warn">덮어쓰기</span>` : html`<span class="chip ok">새로 추가</span>`}
     ${c.cells != null ? html`<div class="ok2">넣을 점수 ${c.cells.toLocaleString()} / ${c.max_cells.toLocaleString()}개 · 바뀌는 점수 ${c.changes}개 · 명부 학생 ${c.reg}명${c.keep ? ` · 보존용 기록 ${c.keep}줄` : ""}${c.new_takers ? ` · 새로 들어오는 학생 ${c.new_takers}명` : ""}${c.blank_kept ? ` · 빈칸이라 있던 점수 그대로 ${c.blank_kept}개` : ""}</div>` : nothing}
     ${sentView(app, x)}
-    ${c.notes.map((n) => html`<div class="ok2">${n}</div>`)}
+    ${c.notes.map((n) => html`<div class="ok2">${yearText(n)}</div>`)}
     ${oddView(x)}
     ${roundView(x)}
     ${c.errors.length ? html`<span class="chip bad">가져올 수 없음</span>` : nothing}${c.errors.map((n) => html`<div class="err">${n}</div>`)}`;
