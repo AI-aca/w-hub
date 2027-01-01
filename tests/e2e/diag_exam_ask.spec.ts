@@ -9,7 +9,7 @@ import { prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
-const shot = shooter("diag_exam_ask"), S: J = {};
+const shot = shooter("diag_exam_ask", false), S: J = {};
 /** 무음 소리(60초) */
 function wav(): Buffer {
   const rate = 8000, n = rate * 60, b = Buffer.alloc(44 + n, 0x80);
