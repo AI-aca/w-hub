@@ -4,6 +4,7 @@ import { type APIRequestContext, expect as expect0, type Locator, type Page, tes
 import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_seed";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { naesinYear } from "./naesin_year";
+import { prPhoto } from "./pr_photo";
 import { testDb } from "./test_db";
 import { API } from "./urls";
 
@@ -96,6 +97,10 @@ for (const how of ["지움", "넣음"] as const) test(`문항 입력: 치는 사
   if (how === "지움") await api(request, "anaRowDelete", { id: x.id, q_id: x.q[0].id });
   else await api(request, "anaRowAdd", { id: x.id, after_id: 0, client_key: `other-${Date.now()}`, values: { no: "0", form: "객관식", source: "", qtype: "계산", unit: "", difficulty: "중", variant: "", content: "다른 분 문항" } });
   await expect(text(page, how === "지움" ? 5 : 7), "30초 확인이 받아 옴").toHaveValue("원래 6", { timeout: 60_000 });
+  await expect(page.locator("#toasts")).toContainText("다른 분이 고친 내용을 반영했습니다.");
+  await expect(text(page, how === "지움" ? 3 : 5), "커서와 친 글은 그 문항에 그대로").toBeFocused();
+  await expect(text(page, how === "지움" ? 3 : 5)).toHaveValue("원래 4 덧");
+  if (how === "지움") for (const w of [1707, 1280] as const) await prPhoto(page, 0, "row-removed-by-other", w);
   await page.keyboard.type("붙임"); await page.keyboard.press("Tab");
   await saved(page); await page.waitForTimeout(1500);
   const rest = how === "지움" ? {} : { 0: "다른 분 문항", 1: "원래 1" };
@@ -103,6 +108,32 @@ for (const how of ["지움", "넣음"] as const) test(`문항 입력: 치는 사
   await paste(text(page, 2), "붙임 가\n붙임 나");
   await expect.poll(async () => Object.values(await now(request, x)).filter((c) => /^붙임 [가나]/.test(c)).length).toBe(2);
   expect(await now(request, x)).toEqual(how === "지움" ? { 2: "원래 2", 3: "붙임 가", 4: "붙임 나", 5: "원래 5", 6: "원래 6" } : { 0: "다른 분 문항", 1: "붙임 가", 2: "붙임 나", 3: "원래 3", 4: "원래 4 덧붙임", 5: "원래 5", 6: "원래 6" });
+});
+
+test("문항 입력: 치던 줄을 다른 분이 지움 → 옆 문항에 들어가지 않고, 저장하지 못한 글을 보임", async ({ page, request }) => {
+  const x = await paper(page, request, "가상나중", 2, "중간");
+  await text(page, 4).click(); await page.keyboard.press("Control+End"); await page.keyboard.type(" 덧");
+  await api(request, "anaRowDelete", { id: x.id, q_id: x.q[3].id });
+  await expect(text(page, 5), "30초 확인이 받아 옴").toHaveValue("원래 6", { timeout: 60_000 });
+  await expect(page.locator("#toasts")).toContainText("쓰던 줄이 지워져 이 글은 저장하지 않았습니다: ‘원래 4 덧’");
+  await prPhoto(page, 0, "typed-row-removed", 1707);
+  await page.keyboard.type("붙임"); await page.keyboard.press("Tab");
+  await page.waitForTimeout(1500);
+  expect(await now(request, x)).toEqual({ 1: "원래 1", 2: "원래 2", 3: "원래 3", 5: "원래 5", 6: "원래 6" });
+});
+
+test("문항 입력: 새 줄이 저장되어 번호를 받아도, 윗줄을 지우는 사이 이어 친 글과 커서가 그 줄에", async ({ page, request }) => {
+  const x = await paper(page, request, "가상나중", 2, "기말");
+  await page.getByRole("button", { name: "+ 1문항" }).click();
+  const h = await hold(page, "anaRowAdd");
+  await text(page, 7).fill("새 글"); await text(page, 7).press("Tab");
+  await expect.poll(() => h.n).toBe(1);
+  await text(page, 7).click(); await page.keyboard.press("Control+End"); await page.keyboard.type(" 더");
+  h.open();
+  await expect(page.locator("table.qin tr[data-qid]").nth(6)).toHaveAttribute("data-qid", /\d+/);
+  await expect(text(page, 7), "번호를 받아도 커서는 그 칸").toBeFocused();
+  await page.keyboard.type("함"); await page.keyboard.press("Tab");
+  await expect.poll(async () => Object.values(await now(request, x))).toEqual(["원래 1", "원래 2", "원래 3", "원래 4", "원래 5", "원래 6", "새 글 더함"]);
 });
 
 // ---- 성적 입력 ----
@@ -122,11 +153,11 @@ const cond = (p: Page, lab: string) => p.locator(".head .cond").getByLabel(lab, 
 
 test("성적 입력: 학교 · 학년을 고르거나 바꾼 뒤 첫 줄에 붙여넣기 · 칸 이동은 보이는 학생에게", async ({ page, request }) => {
   const id = await exam(page, request, 1, "기말");
-  await cond(page, "학교").selectOption({ label: "가상나중" });
+  await cond(page, "학교").selectOption(String(S["가상나중"]));
   await expect(scores(page)).toHaveCount(2);
   await paste(scores(page).first(), "61\n62");
   await expect.poll(() => marks(id)).toEqual({ 21: 61, 22: 62 });
-  await cond(page, "학교").selectOption({ label: "가상중" });
+  await cond(page, "학교").selectOption(String(S["가상중"]));
   await expect(scores(page)).toHaveCount(3);
   await paste(scores(page).first(), "71\n72\n73\n74"); // 한 줄 넘침: 화면에 없는 학생에게 가지 않음
   await expect.poll(() => marks(id)).toEqual({ 11: 71, 12: 72, 13: 73, 21: 61, 22: 62 });
