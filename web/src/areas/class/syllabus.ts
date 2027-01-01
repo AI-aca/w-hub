@@ -12,6 +12,7 @@ import { kstDay } from "../../shared/core/kst";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { type PaperMeta, paperSheet, printPapers } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
+import { reloadViewer } from "../../shared/ui/paper_viewer";
 import { savePdf } from "../../shared/ui/paper_pdf";
 import { failHere } from "../../shared/ui/net";
 import { viewOnlyLine } from "../../shared/ui/grid";
@@ -31,6 +32,7 @@ import { mockDays } from "./tt_more";
 import { scheduleTable, timeTables, type Two, twoCells } from "./letter_tables";
 import { copyBtn, fillGuide, guideBad, type GuideFill, loadPhones, phoneCell, phoneErr, phoneOk } from "./send_extra";
 import { otherOk } from "./own_ask";
+import { letterFresh, noKid, type Out as OutTo, type Part, PART_KO, PARTS } from "./letter_fresh";
 import { letterOn, sendKids } from "./letter_kids";
 import { wipForget, wipKept } from "./syllabus_keep";
 import { weeklyDirty } from "./week_state";
@@ -43,8 +45,6 @@ const colsOf = (n: number): number => (n === 4 ? 2 : Math.min(Math.max(n, 1), 3)
 type Field = "goal" | "content" | "diff" | "summary";
 /** 칸 이름 · 권장 글자 수(서버 한도는 두 배) */
 export const SYL: [Field, string, number][] = [["goal", "목표", 70], ["content", "내용", 130], ["diff", "정규 수업과 다른 점", 130], ["summary", "학부모 안내장에 나갈 한 줄", 80]];
-const PART_KO: Record<Part, string> = { overview: "운영 개요", rules: "학생 관리 원칙", notice: "안내 사항" };
-type Part = "overview" | "rules" | "notice";
 /** 안내장 밖 과정 글 칸(0044): 계획 개요 '작년과 달라지는 점' · 시간표 요약 '운영 원칙' */
 export type CoursePart = "plan_diff" | "tt_rules";
 interface Sub { id: number; name: string; category: string; goal: string; content: string; diff: string; summary: string; ver: number; updated_at: string | null; updated_name: string; teachers: string[]; can: boolean }
@@ -84,9 +84,10 @@ const seoulDay = (at: string): string => { const d = new Date(at); return Number
 /** 칸 하나 저장(공용 칸 길: 연결 끊김 보관 · 충돌 창 · 저장 표시). screen = 저장 표시를 보일 화면의 saveView 키(설정의 안내장 글 = setup, 시간표의 운영 원칙 = timetable, 수업 현황의 작년과 달라지는 점 = overview) */
 function saveCell(app: App, o: { screen?: "plan" | "setup" | "timetable" | "overview"; key: string; label: string; before: string; value: string; call: (from: string, at: At) => Promise<{ conflict?: boolean; value: unknown; ver: number }>; set: (v: string) => void; /** 고르기 · 날짜 칸: 거절되면 앞 값으로(글 칸은 쓴 글을 남긴다 — 틀75) */ pick?: boolean; check?: (raw: string) => string; /** 보내기 전에 물을 것(맡지 않은 반 — own_ask.ts) */ gate?: true | Promise<boolean> }): void {
   const at = hereAt(); // 묻는 창(gate)을 기다리기 전에
+  const before = D.from(o.key) ?? o.before; // 쓰기 시작할 때 보이던 글: 쓰는 사이 화면이 새로 받은 다른 분의 글을 보내면 서버가 겹침을 몰라 묻지 않고 덮었다
   D.sending(o.key);
   gated(app, o.key, o.value, o.gate, () => void cellSave({
-    app, at, screen: o.screen ?? "plan", key: o.key, label: o.label, raw: o.value, before: o.before,
+    app, at, screen: o.screen ?? "plan", key: o.key, label: o.label, raw: o.value, before,
     put: async (from, at) => {
       const r = await o.call(String(from ?? ""), at);
       if (r.conflict) return { conflict: r.value };
@@ -173,12 +174,11 @@ export function letterMain(app: App, p1?: string, p2?: string): TemplateResult {
       <option value="0" .selected=${live(!L.cls)}>모든 반</option>${cls.map((c) => html`<option value=${String(c.id)} .selected=${live(c.id === L.cls)}>${c.name}</option>`)}</select>
     ${pick}
     ${L.view === "sends" && Y.data && S.roster ? html`<span class="note" style="margin-left:auto">${`보낸 학생 ${kids.filter(isSent).length} / ${kids.length}명`}</span>` : nothing}`);
-  const to1 = (): Enr | null => kids.find((r) => r.student_id === L.to) ?? null; // 받는 분(null = 이름 없이 한 장)
   const hd = head({ cond: classCond(app, { summary: L.cls ? className(L.cls) : "모든 반", lead: planTabs(app, L.view, L.cls), body }),
     title: "진도·계획", save: saveView(app, "plan", L.view === "sends" && can(app, "class", "editor")),
     // 주 단추 [인쇄], 바로 뒤에 [PDF로 저장](파일로 — 옛 'PDF 저장' · '3개 반 공용 PDF' · 학생별 PDF). 단추 이름 · 차례는 사이트 어디서나 같게
-    primary: L.view === "letter" && Y.data && S.term && S.roster ? html`<span class="pbtns"><button class="btn pri" @click=${() => void outLetters(app, [to1()], "인쇄")}>인쇄</button><button class="btn" @click=${() => void outLetters(app, [to1()], "저장")}>PDF로 저장</button></span>` : undefined,
-    actions: L.view === "letter" && Y.data && S.term && S.roster ? html`<button class="btn" @click=${() => viewLetter(app, to1())}>종이로 보기</button>${kids.length ? html`<button class="btn" @click=${() => void outLetters(app, kids, "인쇄")}>${L.cls ? "반 전체" : "모든 학생"} 인쇄 (${kids.length}명)</button>` : nothing}` : undefined });
+    primary: L.view === "letter" && Y.data && S.term && S.roster ? html`<span class="pbtns"><button class="btn pri" @click=${() => void outLetters(app, pickOf(L.to), "인쇄")}>인쇄</button><button class="btn" @click=${() => void outLetters(app, pickOf(L.to), "저장")}>PDF로 저장</button></span>` : undefined,
+    actions: L.view === "letter" && Y.data && S.term && S.roster ? html`<button class="btn" @click=${() => void viewLetter(app, pickOf(L.to))}>종이로 보기</button>${kids.length ? html`<button class="btn" @click=${() => void outLetters(app, letterKids, "인쇄")}>${L.cls ? "반 전체" : "모든 학생"} 인쇄 (${kids.length}명)</button>` : nothing}` : undefined });
   const wait = ready(app, hd);
   if (wait) return wait;
   // 명단이 와야 반 배정 안내 · 받는 분 · 과학 반이 다른 학생을 안다 — 오기 전에 인쇄하면 그 글이 빠진 종이가 말없이 나갔다
@@ -199,9 +199,9 @@ function letterSubs(two?: Two): Sub[] {
   return Y.data!.subjects.filter((s) => !L.cls || on.has(s.id));
 }
 /** 아직 넣지 않은 칸 이름(종이에서는 빠짐) */
-const letterMissing = (two?: Two): string[] => [...(Object.keys(PART_KO) as Part[]).filter((p) => !Y.data!.texts[p].body.trim()).map((p) => PART_KO[p]),
+const letterMissing = (two?: Two): string[] => [...PARTS.filter((p) => !Y.data!.texts[p].body.trim()).map((p) => PART_KO[p]),
   ...letterSubs(two).filter((s) => !s.summary).map((s) => `${s.name} 학부모 안내장에 나갈 한 줄`)];
-type Out = "인쇄" | "저장";
+type Out = Exclude<OutTo, "보기">;
 /** 이름 없는 공용 한 장에는 이 반의 과학 시간만 적힌다 — 과학 반이 다른 학생(이 학생들 것은 이름을 넣어 한 장씩 잇는다) */
 const farOf = (who: (Enr | null)[]): Enr[] => who.includes(null) ? letterKids().filter((r) => twoOf(r)) : [];
 /** 빈 칸이 있으면 먼저 알린다(false = 그만둠) */
@@ -218,8 +218,14 @@ function letterSheets(app: App, who: (Enr | null)[]): () => TemplateResult {
 }
 /** 파일 이름 = 과정 · 반 · 안내장. 한 학생 것을 PDF 로 저장하면 그 이름까지(학생마다 파일이 따로라 가려지게) */
 const letterFile = (who: (Enr | null)[] = []): string => `${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""} ${L.cls ? className(L.cls) : "통합"}${who.length === 1 && who[0] ? ` ${who[0].name}` : ""} 안내장`;
-/** [인쇄] · [PDF로 저장]: 과학 반이 다른 학생 · 빈 칸을 먼저 묻고 내보낸다 */
-async function outLetters(app: App, who0: (Enr | null)[], out: Out): Promise<void> {
+/** 내보내기 바로 앞에 새로 받는다(letter_fresh.ts) */
+const fresh = (app: App, out: OutTo): Promise<boolean> => letterFresh(app, out, Y, () => L.cls);
+/** 받는 분(빈 글 = 이름 없이 한 장). 새로 받은 명단에서 찾는다 — 그사이 이 반에서 빠졌으면 빈 목록 */
+const pickOf = (to: string) => (): (Enr | null)[] => (to ? letterKids().filter((r) => r.student_id === to) : [null]);
+/** [인쇄] · [PDF로 저장]: 새로 받은 뒤, 과학 반이 다른 학생 · 빈 칸을 먼저 묻고 내보낸다 */
+async function outLetters(app: App, pick: () => (Enr | null)[], out: Out): Promise<void> {
+  if (!await fresh(app, out)) return;
+  const who0 = pick(); if (!who0.length) return noKid();
   const far = farOf(who0), who = [...who0, ...far];
   if (far.length && !await ask("과학 반이 다른 학생", `${className(L.cls)}에 과학 반이 다른 학생이 ${far.length}명 있습니다: ${far.map((r) => dupName(r)).join(", ")}. 이름 없는 한 장에 적힌 과학 시간은 이 학생들과 다릅니다. 이 학생들 것은 이름을 넣어 한 장씩 이어서 ${out}합니다.`, `모두 ${who.length}장 ${out}`)) return;
   if (!await askMissing(who, out)) return;
@@ -228,9 +234,17 @@ async function outLetters(app: App, who0: (Enr | null)[], out: Out): Promise<voi
   return printPapers(letterSheets(app, who), undefined, letterFile());
 }
 /** [종이로 보기]: 내보낼 종이 그대로(빈 칸은 빠지고, 과학 반이 다른 학생 것도 이어서). 창 안의 [인쇄] · [PDF로 저장]도 빈 칸을 먼저 묻는다 */
-function viewLetter(app: App, r: Enr | null): void {
-  const far = farOf([r]), who = [r, ...far], at = L.cls ? className(L.cls) : "모든 반";
-  openPaperOne({ title: "학부모 안내장", label: `${r ? `${dupName(r)} · ` : ""}${at}${far.length ? ` · 과학 반이 다른 학생 ${far.length}명 것까지 ${who.length}장` : ""}`, pages: letterSheets(app, who), file: letterFile(who), before: (out) => askMissing(who, out) });
+async function viewLetter(app: App, pick: () => (Enr | null)[]): Promise<void> {
+  if (!await fresh(app, "보기")) return;
+  const r = pick()[0]; if (r === undefined) return noKid();
+  const far = farOf([r]), who = [r, ...far], at = L.cls ? className(L.cls) : "모든 반"; let sheets = letterSheets(app, who);
+  openPaperOne({ title: "학부모 안내장", label: `${r ? `${dupName(r)} · ` : ""}${at}${far.length ? ` · 과학 반이 다른 학생 ${far.length}명 것까지 ${who.length}장` : ""}`, pages: () => sheets(), file: letterFile(who), before: async (out) => {
+    if (!await fresh(app, out)) return false;
+    const r2 = pick();
+    if (!r2.length) { noKid(); return false; }
+    const now = [...r2, ...farOf(r2)]; sheets = letterSheets(app, now); reloadViewer(); // 보이는 종이도 나가는 종이와 같게
+    return askMissing(now, out);
+  } });
 }
 
 function letterPaper(app: App): TemplateResult {
@@ -304,9 +318,9 @@ export function sendsTable(app: App, o: { kind: "letter" | "report"; k: number; 
   /** 안내 문구 저장. v null = 자동 문구로 되돌리기. from 도 null 이면 '자동이던 줄' — 그사이 다른 분이 고쳤으면 서버가 알려 묻는다 */
   const saveGuide = (sid: string, name: string, v: string | null, before: string | null, auto: string) => {
     const key = `send:${S.termId}:${o.kind}:${o.k}:${sid}:guide`, raw = v ?? auto, set = (x: unknown) => put(sid, { guide: x == null ? null : String(x) });
-    const at = hereAt();
+    const at = hereAt(), seen = v === null ? undefined : D.from(key), from0 = seen === undefined || seen === (before ?? auto) ? before : seen === auto ? null : seen; // 쓰기 시작할 때 보이던 글(처음 글이면 null)
     D.sending(key);
-    gated(app, key, raw, gateOf(sid), () => void cellSave({ app, at, screen: "plan", key, label: `${name} 안내 문구`, raw, before,
+    gated(app, key, raw, gateOf(sid), () => void cellSave({ app, at, screen: "plan", key, label: `${name} 안내 문구`, raw, before: from0,
       put: async (from, at) => {
         const r = await api<{ conflict?: boolean; value: string | null }>("sendSave", { term_id: at.term, student_id: sid, kind: o.kind, k: o.k, field: "guide", value: v, from });
         if (r.conflict) return { conflict: r.value };
@@ -361,7 +375,7 @@ export function letterTextsCard(app: App): TemplateResult {
   const d = Y.term === S.termId ? Y.data : null;
   return html`<div class="card"><div class="ch"><h3>학부모 안내장 글</h3></div><div class="cb">
     ${!d ? (Y.err ? failHere(Y.err, () => { Y.term = 0; Y.err = ""; void load(app); }) : html`<div class="loading">불러오는 중…</div>`) : html`<div class="form">
-      ${(Object.keys(PART_KO) as Part[]).map((p) => textCell({ key: `letter:${S.courseId}:${p}`, label: PART_KO[p], saved: d.texts[p].body, edit: d.admin,
+      ${PARTS.map((p) => textCell({ key: `letter:${S.courseId}:${p}`, label: PART_KO[p], saved: d.texts[p].body, edit: d.admin,
         save: (v, before) => saveCell(app, { screen: "setup", key: `letter:${S.courseId}:${p}`, label: `안내장 ${PART_KO[p]}`, before, value: v,
           call: (from, at) => api("letterTextSave", { course_id: at.course, part: p, value: v, from }), set: (x) => { d.texts[p].body = x; } }) }))}
     </div><p class="note">비워 둔 칸은 인쇄한 안내장에 나오지 않습니다.</p>`}
