@@ -25,7 +25,8 @@ const open = async (p: Page, name: string) => {
   const v = p.getByRole("dialog", { name: "진단 성적표" }); await expect(v.locator(".pv-pages")).toContainText(name, LOAD); return v;
 };
 const box = (p: Page, k: string) => p.getByTestId(`diag-comment-${k}`), theirs = (p: Page, k: string) => p.getByTestId(`diag-comment-theirs-${k}`);
-const save = (p: Page, k: string) => p.locator(`.dr-edit:has([data-testid=diag-comment-${k}])`).getByRole("button", { name: "저장", exact: true }).click();
+// 가운데로 굴려 누른다: 단추가 화면 맨 아래에 걸치면 방금 뜬 알림이 그 위를 덮는다(알림은 마우스가 올라가 있으면 사라지지 않음)
+const save = async (p: Page, k: string) => { const b = p.locator(`.dr-edit:has([data-testid=diag-comment-${k}])`).getByRole("button", { name: "저장", exact: true }); await b.evaluate((e) => e.scrollIntoView({ block: "center" })); await b.click(); };
 
 test("1 총평을 쓰는 중에 선생님 한마디를 저장함 → 그사이 다른 분이 고친 총평을 덮지 않고 그 글을 보임 → [내 글로 바꾸기]", async ({ page }) => {
   const id = S.가상글1; await other(id, "overall", "가상 처음 총평"); await open(page, "가상글1"); await expect(box(page, "overall")).toHaveValue("가상 처음 총평"); await box(page, "overall").fill("가상 내가 길게 쓴 총평"); await other(id, "overall", "가상 다른 분이 고친 총평");
@@ -43,9 +44,12 @@ test("2 [다른 분 글로 두기] → 칸에 그 글 · 저장하지 않은 것
 });
 
 test("3 다른 칸을 [AI 로 다시 만들기] 한 답(가짜)에 다른 분의 총평이 실려 옴 → 덮지 않음", async ({ page }) => {
-  const id = S.가상글3; await other(id, "note", "가상 처음 한마디"); await open(page, "가상글3"); await box(page, "note").fill("가상 내 한마디"); await other(id, "note", "가상 다른 분 한마디");
+  const id = S.가상글3; await other(id, "note", "가상 처음 한마디");
+  // 시험 환경은 AI 를 꺼 두어 단추가 잠긴다 — 성적표 답에서 잠근 까닭만 지운다(AI 를 부르는 답은 아래에서 가짜로)
+  await page.route(`${API}**`, async (r) => { if ((r.request().postDataJSON() as J | null)?.action !== "diagReport") return r.fallback(); const x = await r.fetch(), d = await x.json() as J; await r.fulfill({ response: x, json: { ...d, comment_ai: null, attempt: { ...d.attempt, total: d.attempt.total ?? 3 } } }); });
+  await open(page, "가상글3"); await box(page, "note").fill("가상 내 한마디"); await other(id, "note", "가상 다른 분 한마디");
   await page.route(`${API}**`, async (r) => ((r.request().postDataJSON() as J | null)?.action === "diagCommentAi" ? r.fulfill({ json: { ok: true, comments: await list(id) } }) : r.fallback()));
-  const b = page.getByTestId("diag-comment-ai-overall"); test.skip(await b.isDisabled(), "AI 를 꺼 둔 곳에서는 단추가 잠겨 있음"); await b.click(); await page.getByRole("dialog", { name: "AI 코멘트 만들기" }).getByRole("button", { name: "만들기", exact: true }).click(); await page.waitForTimeout(1500);
+  const b = page.getByTestId("diag-comment-ai-overall"); await expect(b).toBeEnabled(LOAD); await b.click(); await page.getByRole("dialog", { name: "AI 코멘트 만들기" }).getByRole("button", { name: "만들기", exact: true }).click(); await page.waitForTimeout(1500);
   await save(page, "note"); await page.waitForTimeout(2000); expect.soft(await text(id, "note")).toBe("가상 다른 분 한마디"); await expect.soft(theirs(page, "note")).toContainText("가상 다른 분 한마디"); await expect.soft(box(page, "note")).toHaveValue("가상 내 한마디");
 });
 
